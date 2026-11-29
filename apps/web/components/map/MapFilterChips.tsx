@@ -1,6 +1,11 @@
 'use client';
 
-import { EXPLORE_KIND_FILTERS, type ExploreKindFilter } from '@/lib/exploreKindFilters';
+import {
+  EXPLORE_KIND_FILTERS,
+  TRANSPORT_CHIP_COLOR,
+  markerTextClass,
+  type ExploreKindFilter,
+} from '@/lib/exploreKindFilters';
 import type { TransportLayersState } from '@/lib/useTransportLayers';
 import { TRANSPORT_LAYER_META } from '@pinvi/domain';
 import type { TransportLayer } from '@pinvi/schemas';
@@ -15,12 +20,15 @@ const TRANSPORT_ICON: Record<TransportLayer, LucideIcon | undefined> = {
 
 function FilterChip({
   icon: Icon,
+  color,
   label,
   pressed,
   onToggle,
   testId,
 }: {
   icon: LucideIcon | undefined;
+  /** 아이콘 색 팔레트 키 — 지도 마커와 같은 색. */
+  color: string | undefined;
   label: string;
   pressed: boolean;
   onToggle: () => void;
@@ -38,7 +46,19 @@ function FilterChip({
           : 'border-hairline bg-canvas text-ink hover:bg-surface-soft'
       }`}
     >
-      {Icon && <Icon className="size-4 shrink-0" aria-hidden="true" />}
+      {Icon && (
+        // 아이콘은 늘 마커 색이다. 눌린(ink 채움) 칩에서는 흰 원 위에 올려 흰 칩일 때와 같은 대비를 지킨다 —
+        // 상태는 색이 아니라 채움·aria-pressed로 구분한다(소유자 결정 2026-11-30 B안).
+        <span
+          className={`-ml-1 flex size-6 shrink-0 items-center justify-center rounded-full ${
+            pressed ? 'bg-canvas' : ''
+          } ${markerTextClass(color)}`}
+          data-testid="map-chip-icon"
+          data-marker-color={color ?? ''}
+        >
+          <Icon className="size-4" aria-hidden="true" />
+        </span>
+      )}
       {label}
     </button>
   );
@@ -80,6 +100,7 @@ export function MapFilterChips({
           <FilterChip
             key={item.kind}
             icon={item.icon}
+            color={item.color}
             label={item.label}
             pressed={kinds.has(item.kind)}
             onToggle={() => onToggleKind(item.kind)}
@@ -93,6 +114,7 @@ export function MapFilterChips({
             <FilterChip
               key={meta.layer}
               icon={TRANSPORT_ICON[meta.layer]}
+              color={TRANSPORT_CHIP_COLOR[meta.layer]}
               label={meta.label}
               pressed={transport.enabled.has(meta.layer)}
               onToggle={() => transport.toggle(meta.layer)}

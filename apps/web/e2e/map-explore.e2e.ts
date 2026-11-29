@@ -172,6 +172,12 @@ test('탐색 지도는 데스크톱에서 상단 바 아래 창 전체를 지도
   }));
   expect(scroll.h).toBeLessThanOrEqual(900);
   expect(scroll.w).toBeLessThanOrEqual(1440);
+  // 데스크톱에서는 칩 5개가 한 줄에 다 보인다(가로 스크롤 없음).
+  await expect(page.getByTestId('transport-layer-toggle-highway_incident')).toBeAttached();
+  const chipScroll = await page
+    .getByTestId('map-filter-chips')
+    .evaluate((el) => el.scrollWidth - el.clientWidth);
+  expect(chipScroll).toBeLessThanOrEqual(0);
   // 제목은 화면에서 숨기고 읽기 도구용으로 남긴다(h1 1개).
   await expect(page.getByRole('heading', { level: 1, name: '탐색 지도' })).toHaveCount(1);
 });
@@ -224,6 +230,13 @@ test('탐색 지도는 390px 모바일에서 하단 탭바 위까지 지도로 �
   expect(await page.evaluate(() => document.scrollingElement!.scrollWidth)).toBeLessThanOrEqual(
     390,
   );
+  // 칩 아이콘은 지도 마커와 같은 팔레트 색이다(2026-11-30 B안) — 토큰 클래스가 실제 CSS로 생성됐는지 본다.
+  // 축제·행사 = KIND_MARKER.event P-11 #D81B60, 교통 돌발 = Map 돌발 마커 P-13 #757575.
+  await expect(page.getByTestId('map-kind-chip-event').getByTestId('map-chip-icon')).toHaveCSS(
+    'color',
+    'rgb(216, 27, 96)',
+  );
+  await expect(lastChip.getByTestId('map-chip-icon')).toHaveCSS('color', 'rgb(117, 117, 117)');
   // 칩은 터치 타깃 44px 이상이다.
   const chipBox = (await lastChip.boundingBox())!;
   expect(chipBox.height).toBeGreaterThanOrEqual(44);
@@ -401,6 +414,12 @@ test('탐색 지도 분류 칩은 고른 kind만 in-bounds로 다시 불러와 �
   const eventChip = page.getByTestId('map-kind-chip-event');
   await eventChip.click();
   await expect(eventChip).toHaveAttribute('aria-pressed', 'true');
+  // 눌린 칩은 ink 채움, 마커 색 아이콘은 흰 원 위에 그대로 남는다(대비 유지).
+  await expect(eventChip.getByTestId('map-chip-icon')).toHaveCSS(
+    'background-color',
+    'rgb(255, 255, 255)',
+  );
+  await expect(eventChip.getByTestId('map-chip-icon')).toHaveCSS('color', 'rgb(216, 27, 96)');
   await expect.poll(() => requested.at(-1)).toEqual(['event']);
   await expect(legend(CENTER_FEATURE.feature_id)).toHaveCount(0);
   await expect(legend(EVENT_FEATURE.feature_id)).toHaveCount(1);

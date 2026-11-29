@@ -8,6 +8,11 @@
   `place·event·notice`, `lib/exploreKindFilters.ts`)은 in-bounds `kinds`를 바꿔 다시 조회한다(서버 묶음까지 같은 기준,
   다중 선택, 모두 끄면 서버 기본 kind). 교통 칩(주유소·교통 돌발)은 기존 `TransportLayersState.toggle` 그대로.
   모두 `aria-pressed` 토글 버튼·44px, 눌림 = ink 채움(DESIGN.md 필터 칩과 같음), 토큰만 사용.
+- 2026-11-30 소유자 결정 B안: 칩 아이콘을 지도 마커 팔레트 색으로(`--color-marker-p-NN` 토큰, 새 hex 없음 — Common
+  tokens 0.1.9에는 분류 색이 없다). kind 칩 = `KIND_MARKER`(장소 P-08·축제·행사 P-11·공지 P-14), 교통 돌발 = Map 돌발 마커
+  P-13, 주유소 = P-15(마커는 상표 로고라 범주 색이 없고 도메인 주유소 색 P-02는 흰 칩 위 2.4:1이라 3:1 미달). 눌린 칩은
+  ink 채움 + 흰 원 위 아이콘이라 색이 그대로 남고 대비도 같다 — 상태는 채움·aria-pressed로 구분. 카테고리 칩은 2차
+  C안(`docs/tasks.md` T-MAP-CATEGORY-CHIPS).
 - 카테고리(음식·숙박 등) 칩은 넣지 않았다 — Map in-bounds `category`는 leaf 코드 정확 일치이고 PinVi API는 단일 값만
   받아 상위 분류를 표현할 수 없다. 날씨 칩도 뺐다 — weather marker는 서버 플래그가 꺼져 있으면 늘 빈 목록이라 눌러도
   아무 일이 없는 칩이 된다. 길찾기 같은 별도 주요 액션 버튼도 두지 않았다(여행·홈은 하단 탭바/상단 바에 이미 있음).

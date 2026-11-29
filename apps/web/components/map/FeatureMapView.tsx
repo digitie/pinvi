@@ -950,7 +950,7 @@ function FeatureMapViewView0Part0({ viewModel }: { viewModel: FeatureMapViewView
           받는다(빈 틈으로 지도를 끌 수 있게). `data-map-overlay`: 선택 popup이 이 스택을 덮지 않게 지도를 민다
           (popupClearance). 소유자 요청 2026-11-29 "상부 검색창과 분류 선택 ux". */}
       <div
-        className="pointer-events-none absolute top-2 right-[3.75rem] left-2 flex flex-col sm:top-3 sm:right-auto sm:left-3 sm:w-[30rem] sm:max-w-[calc(100%-4.5rem)]"
+        className="pointer-events-none absolute top-2 right-[3.75rem] left-2 flex flex-col sm:top-3 sm:right-auto sm:left-3 sm:w-[33rem] sm:max-w-[calc(100%-4.5rem)]"
         data-map-overlay=""
         data-testid="feature-map-overlay-stack"
       >
