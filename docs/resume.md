@@ -1,3 +1,28 @@
+## 2026-11-29 (claude) — 공공누리 제0유형 표시, 제2·4유형은 비상업 동안 표시(설정) — 소유자 결정, ADR-080
+
+- 결정(소유자, 2026-11-29 원문 "상용서비스 예정없고, 0유형 허용"): PinVi는 상업 서비스가 아니다 → 제2·4유형(상업적
+  이용금지) 이미지를 보인다. 제0유형(2026-01-28 신설 자유이용)도 보인다. **재검토 조건: 상용화하면 제2·4유형을 다시
+  숨긴다** — `PINVI_KOGL_NONCOMMERCIAL_IMAGES_ENABLED=false`(코드 수정 없이). 기록은 `docs/decisions.md` ADR-080.
+- 서버: `source_introduction._SHOW_KOGL_TYPE0_IMAGES`·`_SHOW_NONCOMMERCIAL_ONLY_IMAGES` 상수를 지우고 판정을
+  `kogl_type_shown()` 하나로 — 제0·1·3유형은 늘, 제2·4유형은 설정 `pinvi_kogl_noncommercial_images_enabled`(기본 true)일
+  때만. 옛 평면 키 경로(`facility_info.license`)도 Map이 원천 코드로 싣는 `Type0`·`Type2`·`Type4`를 읽고 같은 판정을 거친다.
+  `infra/docker-compose.app.yml`·`.env.example`에 env 배선(기본 true). 운영에서 끄려면 Manager compose의 PinVi API
+  environment에도 같은 줄이 필요하다(기본값이 결정값이라 지금은 배선 없이도 동작).
+- 표시 규칙(제4유형 변경금지 점검): 화면은 이미 유형과 상관없이 `object-contain`/`resizeMode="contain"`이고 크롭·필터·
+  오버레이가 없었다. 이를 `@pinvi/domain` `SOURCE_IMAGE_FIT='contain'`으로 공용화하고(웹 `style.objectFit`·모바일
+  `resizeMode`가 이 값), 마커 팝업·목록 썸네일 같은 작은 표시 지점용 `introductionThumbnail()`(대표 이미지 + 출처 줄 + 그
+  이미지의 공공누리 유형 링크)을 더했다. 근거: 제4유형 약관 "저작물을 변경하거나 2차적 저작물 등으로 작성할 수 없습니다",
+  제0유형 약관도 "일부를 잘라 이용한 사진저작물"을 저작인격권 침해 예로 든다 — `cover` 크롭은 '변경' 소지라 모든 유형
+  `contain`. 표시 지점 점검: main에 출처 이미지를 그리는 곳은 장소 상세(웹 `SourceIntroduction` — 지도 상세 카드·여행
+  `PlaceInfoPanel`, 모바일 `SourceIntroduction` — `PlaceSheet`)뿐이고 둘 다 이미지마다 유형 링크·블록마다 출처 줄이 붙는다.
+  마커 팝업 사진 썸네일은 병행 작업(pinvi-wt-ui-popup)이 `introductionThumbnail()`을 쓰면 같은 규칙을 따른다.
+- Map 짝 PR: 축제 이미지 `Type2`·`Type4`·`Type0`과 관광지 `Type0`을 Map이 버리고 있었다(관광지 1~4는 이미 담음) —
+  Map `tourapi_kogl_type()`로 고친다(digitie/kor-travel-map#1578).
+- 한계: #809 내부 모바일 빌드는 이미지 `kogl_type`이 1·3 밖이면 상세 카드 검증이 실패한다(공개 출시본 없음 — 받아들임).
+- 시험: api unit `test_visitor_info_projection`(제0유형 표시, 제2·4유형 설정 on/off, 기본값 true), `test_source_introduction`
+  (평면 키 `Type0`·`Type2`·`Type4` 읽기와 설정 on/off). domain `SOURCE_IMAGE_FIT`·`introductionThumbnail`. web
+  `SourceIntroduction`(objectFit contain, 제0·2·4유형 이미지별 링크). T-VISITOR-INFO ②④ 닫음(③ 개인정보처리방침 검토는 남음).
+
 ## 2026-11-29 (claude) — 개인정보 처리방침 구체화(draft-0.2) — 코드 전수 조사 + 웹 게시본 15절 동기
 
 - 요청(소유자): "개인정보처리방침도 최대한 구체화 해". 내부 테스트 단계라 CPO·시행일은 '미정'으로 두고 문서 상단에

@@ -9,6 +9,7 @@ import {
   type ListRenderItemInfo,
 } from 'react-native';
 import {
+  SOURCE_IMAGE_FIT,
   introductionNeedsCollapse,
   isIntroductionImageUrl,
   isKoglLicenseUrl,
@@ -22,7 +23,8 @@ const GALLERY_ITEM_WIDTH = 260;
 
 /**
  * 원본 이미지 1장 + 그 이미지의 공공누리 표시 — 원본 URL 그대로 보이고 누르면 원본을 연다. 변경금지(제3·4유형)를
- * 지키려고 모든 이미지를 크롭·모서리 깎기 없이 원본 비율(`resizeMode="contain"`)로만 그린다.
+ * 지키려고 유형과 상관없이 모든 이미지를 크롭·오버레이·모서리 깎기 없이 원본 비율(`SOURCE_IMAGE_FIT` =
+ * `resizeMode="contain"`, `@pinvi/domain` 공용 규칙 — ADR-080)로만 그린다.
  */
 function OriginalImage({
   provider,
@@ -51,7 +53,7 @@ function OriginalImage({
           source={{ uri: image.url }}
           accessibilityIgnoresInvertColors
           accessible={false}
-          resizeMode="contain"
+          resizeMode={SOURCE_IMAGE_FIT}
           onError={onError}
           style={{ width: '100%', height: 180 }}
           testID="place-sheet-introduction-image"

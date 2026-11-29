@@ -75,6 +75,53 @@ export function visibleIntroductionImages(
   );
 }
 
+/**
+ * 출처 이미지(공공누리)를 그리는 규칙 — 장소 상세 갤러리·마커 팝업·목록 썸네일 등 **모든 표시 지점**이
+ * 따른다(ADR-080).
+ *
+ * - 크롭 금지: 틀 안에 원본 비율 그대로(`contain`). `object-fit: cover`·`resizeMode="cover"`는 이미지
+ *   일부를 잘라 보이므로 변경금지(제3·4유형)의 '변경'에 해당할 소지가 있고, 제0유형 약관도 "일부를 잘라
+ *   이용한 사진저작물"을 저작인격권 침해 예로 든다 — 그래서 유형을 가리지 않고 모두 `contain`이다.
+ * - 필터·오버레이 합성 금지: 이미지 위에 글자·배지·그라데이션·색 필터를 얹지 않는다(캡션은 이미지 밖).
+ * - 표시 크기 축소(브라우저·OS가 원본을 작게 그리는 것)는 허용 — 원본 파일을 바꾸지 않는다. 서버·원천
+ *   썸네일 재생성 사본은 쓰지 않는다(`url` 원본만).
+ * - 공공누리 유형 링크(`license_label` → `license_url`)는 이미지마다, 출처 줄(`sourceAttributionLine`)은
+ *   표시 지점마다 이미지와 함께 붙인다. 제0유형은 출처 표시 의무가 없지만 같은 모양으로 붙여 둔다.
+ */
+export const SOURCE_IMAGE_FIT = 'contain' as const;
+
+/** 작은 표시 지점(마커 팝업·목록 썸네일)이 그릴 대표 이미지 1장과 반드시 함께 붙일 표시. */
+export interface IntroductionThumbnail {
+  image: SourceImage;
+  /** `SOURCE_IMAGE_FIT` — 크롭하지 않는다. */
+  fit: typeof SOURCE_IMAGE_FIT;
+  /** 출처 줄("출처: 한국관광공사 …") — 이미지 곁에 함께 보인다. */
+  attribution: string;
+  /** 공공누리 유형 문구와 kogl.or.kr 링크 — 이미지 곁에 함께 보인다. */
+  licenseLabel: string;
+  licenseUrl: string;
+}
+
+/**
+ * 대표 이미지 1장(보이는 이미지 중 첫 장) + 함께 붙일 출처·공공누리 표시. 보일 이미지가 없으면 null.
+ * 마커 팝업·목록 썸네일은 이 값만 쓰고, 이미지를 그릴 때 출처·공공누리 링크를 빼지 않는다.
+ */
+export function introductionThumbnail(
+  introduction: SourceIntroduction | null | undefined,
+  failedUrls: ReadonlySet<string> = new Set(),
+): IntroductionThumbnail | null {
+  if (!introduction || !isKnownIntroductionProvider(introduction.provider)) return null;
+  const image = visibleIntroductionImages(introduction, failedUrls)[0];
+  if (!image) return null;
+  return {
+    image,
+    fit: SOURCE_IMAGE_FIT,
+    attribution: sourceAttributionLine(introduction),
+    licenseLabel: image.license_label,
+    licenseUrl: image.license_url,
+  };
+}
+
 /** 소개문 또는 보이는 이미지가 하나라도 있으면 true — 없으면 블록·항목을 만들지 않는다. */
 export function introductionHasContent(
   introduction: SourceIntroduction | null | undefined,

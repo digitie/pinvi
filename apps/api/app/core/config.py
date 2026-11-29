@@ -850,6 +850,10 @@ class Settings(BaseSettings):
     # off(기본)면 Map을 부르지 않고 빈 목록이다. Map이 국립공원 경계를 재적재(3 km 버퍼 → 실제 경계,
     # 2026-11-27)한 **뒤에** 켠다 — 그 전엔 버퍼 면이 은평·도봉 시가지까지 "북한산 안"으로 답한다.
     pinvi_map_containing_areas_enabled: bool = False
+    # ADR-080 — 장소 상세 출처 이미지 중 공공누리 제2·4유형(상업적 이용금지)을 보일지. 기본 true는 소유자 결정
+    # (2026-11-29 "상용서비스 예정 없음")이다. **PinVi를 상용화(광고·유료 기능·제휴 수익 등)하면 false로 내린다**
+    # — 코드 수정 없이 그 유형 이미지가 상세 카드에서 빠진다. 제0·1·3유형은 상업 이용도 허용이라 영향 없다.
+    pinvi_kogl_noncommercial_images_enabled: bool = True
     # Map weather 호출 한 번의 read·connect 상한과 카드·marker 요청 하나의 전체 예산(초). Map이 죽었을 때 빨리
     # 실패하도록 Map 공용 timeout(5초)보다 짧다. trip view는 기존 view 예산(10초)을 그대로 쓴다.
     pinvi_kor_travel_map_weather_timeout_seconds: float = Field(

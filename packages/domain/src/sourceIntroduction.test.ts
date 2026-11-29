@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import type { FeatureDetailCard, SourceImage, SourceIntroduction } from '@pinvi/schemas';
 import {
+  SOURCE_IMAGE_FIT,
   cardIntroduction,
+  introductionThumbnail,
   introductionHasContent,
   introductionNeedsCollapse,
   isIntroductionImageUrl,
@@ -130,6 +132,40 @@ describe('sourceIntroduction', () => {
     // 모르는 원천은 보이지 않는다(출처 표시 조건을 모른다).
     expect(
       cardIntroduction({ ...event, introduction: intro({ provider: 'new_source' }) }),
+    ).toBeNull();
+  });
+
+  it('출처 이미지는 유형과 상관없이 크롭하지 않는다(contain) — 모든 표시 지점 공용 규칙', () => {
+    expect(SOURCE_IMAGE_FIT).toBe('contain');
+  });
+
+  it('썸네일은 보이는 첫 이미지 + 출처 줄 + 그 이미지의 공공누리 링크를 함께 준다', () => {
+    const type4 = image({
+      url: 'https://tong.visitkorea.or.kr/cms/4.jpg',
+      kogl_type: 4,
+      license_label: '공공누리 제4유형: 출처표시 + 상업적 이용금지 + 변경금지',
+      license_url: 'https://www.kogl.or.kr/info/licenseType4.do',
+    });
+    const source = intro({ reference_date: '2026-11-01', images: [image(), type4] });
+    expect(introductionThumbnail(source)).toEqual({
+      image: image(),
+      fit: 'contain',
+      attribution: '출처: 한국관광공사 · 기준일 2026-11-01',
+      licenseLabel: '공공누리 제3유형: 출처표시 + 변경금지',
+      licenseUrl: 'https://www.kogl.or.kr/info/licenseType3.do',
+    });
+    // 첫 장이 깨지면 다음 장 — 공공누리 표시도 그 이미지 것으로 바뀐다.
+    const next = introductionThumbnail(source, new Set([IMAGE]));
+    expect(next?.image.kogl_type).toBe(4);
+    expect(next?.licenseUrl).toBe('https://www.kogl.or.kr/info/licenseType4.do');
+  });
+
+  it('썸네일 — 보일 이미지가 없거나 모르는 원천·잘못된 공공누리 링크면 null', () => {
+    expect(introductionThumbnail(null)).toBeNull();
+    expect(introductionThumbnail(intro({ images: [] }))).toBeNull();
+    expect(introductionThumbnail(intro({ provider: 'new_source' }))).toBeNull();
+    expect(
+      introductionThumbnail(intro({ images: [image({ license_url: 'https://evil.example/' })] })),
     ).toBeNull();
   });
 });

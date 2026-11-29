@@ -9,11 +9,13 @@ Map은 TourAPI(관광지·문화시설·레포츠·축제)·국가유산청 설�
 
 - 출처 문구는 원천마다 PinVi가 고정한다(`SOURCE_ATTRIBUTION`) — Map 값으로 바꿔 달지 않는다. 모르는 원천
   (`source`)은 출처 표시 조건을 알 수 없으므로 통째로 싣지 않는다(fail-closed).
-- 이미지는 이미지마다 공공누리 유형(1~4)이 확인된 것만 싣는다. 제0유형은 원천 쪽 표기 근거를 확인하기
-  전까지 싣지 않는다(`_SHOW_KOGL_TYPE0_IMAGES`). 유형·변경/상업 허용 값이 서로 맞지 않거나 유형을
-  모르면 싣지 않는다. 상업적 이용금지(제2·4유형)는 PinVi의 상업성 판단 전까지 싣지 않는다
-  (`_SHOW_NONCOMMERCIAL_ONLY_IMAGES`).
-- 변경금지(제3·4유형)는 `no_derivatives=true` — 화면이 크롭·필터 없이 원본 비율로 그린다. 서버는 이미지를
+- 이미지는 이미지마다 공공누리 유형(0~4)이 확인된 것만 싣는다. 유형·변경/상업 허용 값이 서로 맞지
+  않거나 유형을 모르면 싣지 않는다. 제0유형(자유이용, 2026-01-28 신설)·제1·3유형은 늘 싣는다.
+  상업적 이용금지(제2·4유형)는 `PINVI_KOGL_NONCOMMERCIAL_IMAGES_ENABLED`(기본 true — 소유자 결정
+  2026-11-29 "상용서비스 예정 없음", ADR-080)가 켜져 있을 때만 싣는다. **PinVi를 상용화하면 이 값을
+  false로 내려 제2·4유형을 다시 숨긴다**(코드 수정 없이 env만).
+- 변경금지(제3·4유형)는 `no_derivatives=true`. 화면은 유형과 상관없이 모든 출처 이미지를 크롭·필터·
+  오버레이 없이 원본 비율로만 그린다(`@pinvi/domain` `SOURCE_IMAGE_FIT='contain'`). 서버는 이미지를
   내려받거나 줄이지 않고 원본 URL을 그대로 넘긴다(원천 썸네일 `thumbnail_url`도 쓰지 않는다).
 - 이미지 주소는 원천별로 아는 호스트의 https만 허용한다(TourAPI `*.visitkorea.or.kr`). `http://`면 같은 주소의
   https로 올린다(같은 파일을 받는 경로만 바꿀 뿐 이미지 변경이 아니다). 국가유산 이미지는 라이선스 코드가
@@ -30,6 +32,7 @@ from datetime import date
 from typing import Any, Final, cast, get_args
 from urllib.parse import urlsplit, urlunsplit
 
+from app.core.config import settings
 from app.schemas.feature import (
     AccessibilityGroup,
     AccessibilityItem,
@@ -62,12 +65,6 @@ _OVERVIEW_MAX: Final = 20000
 _GUIDE_TEXT_MAX: Final = 2000
 _ALT_MAX: Final = 200
 
-_SHOW_KOGL_TYPE0_IMAGES: Final = False
-"""공공누리 제0유형(자유이용) 이미지를 보일지 — 원천 표기 근거를 확인하기 전까지 싣지 않는다(fail-closed)."""
-
-_SHOW_NONCOMMERCIAL_ONLY_IMAGES: Final = False
-"""공공누리 제2·4유형(상업적 이용금지) 이미지를 보일지 — PinVi의 상업성 판단(소유자) 전까지 싣지 않는다."""
-
 _KOGL_LABEL: Final[dict[int, str]] = {
     0: "공공누리 제0유형: 자유이용",
     1: "공공누리 제1유형: 출처표시",
@@ -92,8 +89,12 @@ _TAG_RE: Final = re.compile(rf"</?(?:{_HTML_TAGS})(?:{_ATTR})*\s*/?>", re.IGNORE
 
 _KOGL_BY_VALUE: Final[dict[str, KoglType]] = {
     # 옛 평면 키 경로 — Map `providers/visitkorea_attractions.py` `_KOGL_LICENSE` 값과 원천 코드만 정확히 맞춘다.
+    # Map은 이름을 아는 유형(1·3)만 이름으로, 나머지는 원천 코드(`Type0`·`Type2`·`Type4`) 그대로 싣는다.
+    "type0": 0,
     "type1": 1,
+    "type2": 2,
     "type3": 3,
+    "type4": 4,
     "공공누리 제1유형(출처표시)": 1,
     "공공누리 제3유형(출처표시·변경금지)": 3,
 }
@@ -217,6 +218,16 @@ def _alt(name: str, caption: Any, index: int) -> str:
     return base[: _ALT_MAX - len(suffix)] + suffix
 
 
+def kogl_type_shown(kind: KoglType) -> bool:
+    """정책상 보여도 되는 공공누리 유형인지.
+
+    제0·1·3유형은 상업적 이용도 허용하므로 늘 보인다. 상업적 이용금지(제2·4유형)는
+    `PINVI_KOGL_NONCOMMERCIAL_IMAGES_ENABLED`가 켜져 있을 때만 — PinVi가 상업 서비스가 아니라는 소유자
+    결정(2026-11-29, ADR-080)에 기댄 값이라, 상용화하면 false로 내려 다시 숨긴다.
+    """
+    return kind in (0, 1, 3) or settings.pinvi_kogl_noncommercial_images_enabled
+
+
 def _image(url: str, alt: str, license_type: KoglType) -> SourceImage:
     return SourceImage(
         url=url,
@@ -245,11 +256,8 @@ def image_license_type(raw: Any) -> KoglType | None:
         return None
     if derivatives != (kind in (0, 1, 2)) or commercial != (kind in (0, 1, 3)):
         return None
-    if not commercial and not _SHOW_NONCOMMERCIAL_ONLY_IMAGES:
-        return None
-    if kind == 0 and not _SHOW_KOGL_TYPE0_IMAGES:
-        return None
-    return cast(KoglType, kind)
+    license_type = cast(KoglType, kind)
+    return license_type if kogl_type_shown(license_type) else None
 
 
 def visitor_info_source(info: Any) -> IntroductionProvider | None:
@@ -420,7 +428,7 @@ def tourapi_introduction(detail: Any, *, name: str) -> SourceIntroduction | None
     license_type = kogl_type(facility.get("license"))
     images: list[SourceImage] = []
     image_url = tourapi_image_url(facility.get("image_url"))
-    if image_url is not None and license_type is not None:
+    if image_url is not None and license_type is not None and kogl_type_shown(license_type):
         images.append(_image(image_url, _alt(name, None, 0), license_type))
     if overview is None and not images:
         return None

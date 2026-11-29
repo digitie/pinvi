@@ -262,7 +262,8 @@ class SourceImage(BaseModel):
     url: str = Field(max_length=2048)  # https 원본 — 화면은 이 주소를 그대로 쓴다
     alt: str = Field(max_length=200)
     kogl_type: KoglType
-    # 변경금지(제3·4유형)면 true — 화면은 크롭·필터 없이 원본 비율(object-fit: contain)로만 그린다.
+    # 변경금지(제3·4유형)면 true. 화면은 유형과 상관없이 모든 출처 이미지를 크롭·필터 없이 원본 비율
+    # (object-fit: contain, `@pinvi/domain` SOURCE_IMAGE_FIT — ADR-080)로만 그린다.
     no_derivatives: bool
     license_label: str = Field(max_length=100)
     license_url: str = Field(max_length=200)  # kogl.or.kr 유형 설명
