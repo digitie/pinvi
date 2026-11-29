@@ -341,6 +341,9 @@
   live 카탈로그 TRIP-072~074(쓰기 포함, 배포 뒤에만 통과)를 작성만 했고 돌리지 않았다. 기존 TRIP-030·시나리오 reorder
   단언은 move 요청으로 바꿨다.
 - 배포: API·web 이미지(마이그레이션 없음). 모바일은 다음 앱 빌드. 구 web은 새 API에서도 `/reorder`로 그대로 동작한다.
+- 2026-11-29 main(#806~#817) 위로 다시 리베이스: 충돌은 `TripPoiList` import(#812 `routeSummaryLine`과 합침)·
+  `trip-detail.e2e.ts` 끝 describe 두 개 병치·CHANGELOG/journal/resume 줄뿐이고 동작 변경 없음. node 26.13.1에서 lint·
+  typecheck·vitest(web 722) 통과.
 
 ## 2026-11-27 (claude) — web e2e 두 건 흔들림 원인 수정(main red 복구)
 
