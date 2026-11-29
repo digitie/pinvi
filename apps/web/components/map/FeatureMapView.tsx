@@ -11,6 +11,7 @@ import type {
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
 
 import { FeatureDetailModalController } from '@/components/map/FeatureDetailModalController';
+import { FeaturePopupCard } from '@/components/map/FeaturePopupCard';
 import { FeatureRequestDialog } from '@/components/map/FeatureRequestDialog';
 import { EXPLORE_MARKER_SIZE, ExploreFeatureMarker } from '@/components/map/ExploreFeatureMarker';
 import { MyLocationControl, useMyLocationControl } from '@/components/map/MyLocationControl';
@@ -133,16 +134,6 @@ function cachedViewport<T>(cache: Map<string, ViewportCacheEntry<T>>, key: strin
     return null;
   }
   return entry.data;
-}
-
-/** 평탄 weather metric 중 기온(℃) metric 의 현재값을 찾는다(metric_key 미확정 → 방어적). */
-function currentTempC(card: FeatureWeatherCard | null): number | null {
-  const metric = card?.metrics.find(
-    (m) =>
-      m.value_number != null &&
-      (/℃|°C/.test(m.unit ?? '') || /temp|기온|T1H|TMP|TMN|TMX/i.test(m.metric_key)),
-  );
-  return metric?.value_number ?? null;
 }
 
 export interface FeatureMapViewProps {
@@ -664,9 +655,6 @@ function useFeatureMapViewModel({
     }
   }, []);
 
-  const currentTemp = currentTempC(weather);
-  const detailAddress = detail?.address_line ?? null;
-
   return {
     renderBranch: 'render0' as const,
     apiKey,
@@ -675,9 +663,7 @@ function useFeatureMapViewModel({
     className,
     contextMenu,
     copyCoord,
-    currentTemp,
     detail,
-    detailAddress,
     detailError,
     detailFeatureId,
     detailLoading,
@@ -1100,9 +1086,7 @@ function FeatureMapViewView0Part1({ viewModel, overlayRoot }: PopupPartProps) {
     selected,
     setSelected,
     detail,
-    detailAddress,
     weather,
-    currentTemp,
     detailLoading,
     detailError,
     setDetailFeatureId,
@@ -1112,67 +1096,31 @@ function FeatureMapViewView0Part1({ viewModel, overlayRoot }: PopupPartProps) {
   const [content, setContent] = useState<HTMLDivElement | null>(null);
   usePopupClearOfOverlays(getMap, content, overlayRoot);
   if (selected == null) return null;
+  const featureId = selected.featureId ?? null;
   return (
     <Popup
       key={selected.id}
       lngLat={selected.lngLat}
-      maxWidth="260px"
+      maxWidth="300px"
       closeButton={false}
       onClose={() => setSelected((current) => (current?.id === selected.id ? null : current))}
     >
       <div
         ref={setContent}
-        className="space-y-2"
         data-testid="feature-map-popup"
         data-feature-id={selected.featureId}
         data-detail-feature-id={detail?.feature_id}
       >
-        <div className="flex items-start justify-between gap-2">
-          <p className="text-sm font-semibold text-ink">{detail?.name ?? selected.title}</p>
-          <button
-            type="button"
-            onClick={() => setSelected(null)}
-            className="text-xs text-muted hover:text-ink"
-            aria-label="닫기"
-          >
-            닫기
-          </button>
-        </div>
-        {detail?.category_label && <p className="text-xs text-muted">{detail.category_label}</p>}
-        {detailAddress && <p className="text-xs text-body">{detailAddress}</p>}
-        {weather?.is_stale && (
-          <p
-            className="text-xs text-muted"
-            title="일부 날씨 정보의 업데이트가 지연되었습니다."
-            role="status"
-          >
-            오래된 정보 포함
-          </p>
-        )}
-        {currentTemp != null && (
-          <p className="text-xs text-body">현재 기온 {currentTemp.toFixed(0)}°C</p>
-        )}
-        {detailLoading && !detail && <p className="text-xs text-muted">상세 불러오는 중…</p>}
-        {detailError && (
-          <p role="alert" className="text-xs text-error-text">
-            {detailError}
-          </p>
-        )}
-        {!!detail?.degraded_providers.length && (
-          <p role="status" className="text-xs text-muted">
-            일부 상세 정보가 지연되고 있습니다.
-          </p>
-        )}
-        {selected.featureId && (
-          <button
-            type="button"
-            onClick={() => setDetailFeatureId(selected.featureId ?? null)}
-            data-testid="feature-map-detail-open"
-            className="min-h-11 w-full rounded-sm bg-ink px-3 text-sm font-semibold text-canvas hover:bg-ink/90"
-          >
-            상세보기
-          </button>
-        )}
+        <FeaturePopupCard
+          testId="feature-map"
+          name={selected.title}
+          card={detail}
+          loading={detailLoading}
+          error={detailError}
+          weather={weather}
+          onClose={() => setSelected(null)}
+          onOpenDetail={featureId ? () => setDetailFeatureId(featureId) : undefined}
+        />
       </div>
     </Popup>
   );

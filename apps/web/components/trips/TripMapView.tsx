@@ -26,6 +26,9 @@ import {
 
 import { CirclePlaceMarker } from '@/components/map/CirclePlaceMarker';
 import { FeatureDetailModalController } from '@/components/map/FeatureDetailModalController';
+import { FeaturePopupCard } from '@/components/map/FeaturePopupCard';
+import { useFeatureDetailCard } from '@/lib/useFeatureDetailCard';
+import { useFeatureWeather } from '@/lib/useFeatureWeather';
 import { MakiIcon } from '@/components/map/MakiIcon';
 import { MyLocationControl, useMyLocationControl } from '@/components/map/MyLocationControl';
 import { TransportDetailDialog } from '@/components/map/TransportDetailDialog';
@@ -212,7 +215,10 @@ function useTripMapViewModel({
   const { notifyUserMove, isFollowing } = myLocation;
   // 여행 지도의 교통 레이어는 화면 범위가 아니라 여행 장소 반경(주유소 10 km·교통 돌발 20 km)이다.
   const transportNearPoints = useMemo(() => dedupeTransportNearPoints(points), [points]);
-  const transport = useTransportLayers({ active: transportLayers, nearPoints: transportNearPoints });
+  const transport = useTransportLayers({
+    active: transportLayers,
+    nearPoints: transportNearPoints,
+  });
   const transportVisible = transport.visible;
   // fitToPoints가 읽는 값들 — 맞춤 함수가 바뀌어(=다시 맞춤) 사용자의 시점을 빼앗지 않게 ref로 둔다.
   const transportVisibleRef = useRef(transportVisible);
@@ -815,12 +821,7 @@ function TripMapViewView0({ viewModel }: { viewModel: TripMapViewView0Model }) {
                 <CirclePlaceMarker
                   key={marker.point.poiId}
                   lngLat={marker.lngLat}
-                  icon={
-                    <MakiIcon
-                      icon={marker.point.icon}
-                      size={TRIP_MAP_ICON_SIZE}
-                    />
-                  }
+                  icon={<MakiIcon icon={marker.point.icon} size={TRIP_MAP_ICON_SIZE} />}
                   color={marker.point.color}
                   size={TRIP_MAP_MARKER_SIZE}
                   label={marker.point.title}
@@ -932,13 +933,8 @@ function TripMapViewView0({ viewModel }: { viewModel: TripMapViewView0Model }) {
 }
 
 function TripMapViewView0Part0({ viewModel }: { viewModel: TripMapViewView0Model }) {
-  const {
-    overlayStackRef,
-    overlayTopLeftClassName,
-    overlayTopLeft,
-    transport,
-    layerControls,
-  } = viewModel;
+  const { overlayStackRef, overlayTopLeftClassName, overlayTopLeft, transport, layerControls } =
+    viewModel;
   return (
     <div
       ref={overlayStackRef}
@@ -970,59 +966,60 @@ function TripMapViewView0Part2({ viewModel }: { viewModel: TripMapViewView0Model
   const { selectedFeature, setSelectedFeature, setDetailFeatureId, canAddFeature, onAddFeature } =
     viewModel;
   if (selectedFeature == null || selectedFeature.coord == null) return null;
-  const selectedRouteLine =
-    selectedFeature.kind === 'route' ? routeSummaryLine(selectedFeature.route) : null;
   return (
-    <Popup
+    <TripMapFeaturePopup
+      key={selectedFeature.feature_id}
+      feature={selectedFeature}
       lngLat={[selectedFeature.coord.lon, selectedFeature.coord.lat]}
       onClose={() => setSelectedFeature(null)}
-      maxWidth="240px"
-      closeButton={false}
-    >
-      <div className="space-y-2">
-        <div className="flex items-start justify-between gap-2">
-          <div className="min-w-0">
-            <p className="truncate text-sm font-semibold text-ink">{selectedFeature.name}</p>
-            {selectedFeature.category_label && (
-              <p className="text-xs text-muted">{selectedFeature.category_label}</p>
-            )}
-            {selectedRouteLine && (
-              <p className="text-xs text-muted" data-testid="trip-map-route-summary">
-                {selectedRouteLine}
-              </p>
-            )}
-          </div>
-          <button
-            type="button"
-            onClick={() => setSelectedFeature(null)}
-            className="text-xs text-muted hover:text-ink"
-            aria-label="닫기"
-          >
-            닫기
-          </button>
-        </div>
-        {selectedFeature.kind !== 'weather' && (
-          <button
-            type="button"
-            onClick={() => setDetailFeatureId(selectedFeature.feature_id)}
-            data-testid="trip-map-detail-open"
-            className="min-h-11 w-full rounded-sm border border-hairline px-3 text-sm font-semibold text-ink hover:bg-surface-soft"
-          >
-            상세보기
-          </button>
-        )}
-        <button
-          type="button"
-          disabled={!canAddFeature}
-          onClick={() => {
-            onAddFeature?.(selectedFeature);
-            setSelectedFeature(null);
-          }}
-          className="min-h-11 w-full rounded-sm bg-ink px-3 text-sm font-semibold text-canvas hover:bg-ink/90 disabled:opacity-50"
-        >
-          일정에 추가
-        </button>
-      </div>
+      onOpenDetail={() => setDetailFeatureId(selectedFeature.feature_id)}
+      canAdd={canAddFeature}
+      onAdd={() => {
+        onAddFeature?.(selectedFeature);
+        setSelectedFeature(null);
+      }}
+    />
+  );
+}
+
+/**
+ * 주변 feature 팝업 — 상세 미리보기 카드(`FeaturePopupCard`). 상세·날씨는 팝업이 뜰 때 따로 읽는다(느린 날씨가
+ * 상세를 기다리게 하지 않는다). weather feature는 상세 카드가 없어 읽지 않고, "상세보기"도 두지 않는다.
+ */
+function TripMapFeaturePopup({
+  feature,
+  lngLat,
+  onClose,
+  onOpenDetail,
+  canAdd,
+  onAdd,
+}: {
+  feature: FeatureSummary;
+  lngLat: [number, number];
+  onClose: () => void;
+  onOpenDetail: () => void;
+  canAdd: boolean | undefined;
+  onAdd: () => void;
+}) {
+  const detailId = feature.kind === 'weather' ? null : feature.feature_id;
+  const { card, loading, error } = useFeatureDetailCard(detailId);
+  const weather = useFeatureWeather(detailId);
+  return (
+    <Popup lngLat={lngLat} onClose={onClose} maxWidth="300px" closeButton={false}>
+      <FeaturePopupCard
+        testId="trip-map"
+        name={feature.name}
+        categoryLabel={feature.category_label}
+        extraLine={feature.kind === 'route' ? routeSummaryLine(feature.route) : null}
+        card={card}
+        loading={loading}
+        error={error}
+        weather={weather}
+        onClose={onClose}
+        onOpenDetail={detailId ? onOpenDetail : undefined}
+        onAdd={onAdd}
+        addDisabled={!canAdd}
+      />
     </Popup>
   );
 }
@@ -1095,26 +1092,24 @@ function TripMapPopups({ viewModel }: { viewModel: TripMapViewView0Model }) {
   } = viewModel;
   if (mobileLayout && detailFeatureId != null) return null;
   const showPoiPopup =
-    showSelectedPoiPopup &&
-    selected != null &&
-    (!mobileLayout || selectedResolutionNotice != null);
+    showSelectedPoiPopup && selected != null && (!mobileLayout || selectedResolutionNotice != null);
   return (
     <>
       {showPoiPopup && selected && (
-          <Popup
-            key={selected.poiId}
-            lngLat={[selected.lon, selected.lat]}
-            maxWidth="240px"
-            closeButton={false}
-            onClose={() => onSelectPoi?.(null)}
-          >
-            <div className="space-y-1">
-              <p className="text-sm font-semibold text-ink">{selected.title}</p>
-              {selectedResolutionNotice && (
-                <p className="text-xs text-error-text">{selectedResolutionNotice}</p>
-              )}
-            </div>
-          </Popup>
+        <Popup
+          key={selected.poiId}
+          lngLat={[selected.lon, selected.lat]}
+          maxWidth="240px"
+          closeButton={false}
+          onClose={() => onSelectPoi?.(null)}
+        >
+          <div className="space-y-1">
+            <p className="text-sm font-semibold text-ink">{selected.title}</p>
+            {selectedResolutionNotice && (
+              <p className="text-xs text-error-text">{selectedResolutionNotice}</p>
+            )}
+          </div>
+        </Popup>
       )}
       {selectedFeature?.coord && <TripMapViewView0Part2 viewModel={viewModel} />}
     </>

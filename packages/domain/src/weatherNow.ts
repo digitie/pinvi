@@ -14,6 +14,12 @@
  */
 import type { FeatureWeatherCard, WeatherMetric } from '@pinvi/schemas';
 
+/**
+ * 계산은 metric 목록만 본다 — 장소 날씨 카드(`FeatureWeatherCard`)와 여행 일자 카드(`TripWeatherCard`,
+ * feature_id 없음)가 같은 규칙을 쓰게 한다(일자 헤더의 날짜 옆 날씨, 2026-11-29).
+ */
+export type WeatherMetricsSource = Pick<FeatureWeatherCard, 'metrics'>;
+
 export type WeatherConditionKind =
   | 'clear'
   | 'partly'
@@ -293,7 +299,7 @@ function slotToHourly(slot: Slot): HourlyWeather {
 
 /** 지금 시각부터 `hours`시간의 시간별 예보(기온이 있는 슬롯만). */
 export function hourlyForecast(
-  card: FeatureWeatherCard | null | undefined,
+  card: WeatherMetricsSource | null | undefined,
   now: number,
   hours = 24,
 ): HourlyWeather[] {
@@ -320,7 +326,7 @@ export interface CurrentWeather {
 
 /** 관측(실황) 우선, 없으면 가장 가까운 예보 슬롯으로 현재 날씨를 만든다. */
 export function currentWeather(
-  card: FeatureWeatherCard | null | undefined,
+  card: WeatherMetricsSource | null | undefined,
   now: number,
 ): CurrentWeather | null {
   if (!card || card.metrics.length === 0) return null;
@@ -407,7 +413,7 @@ function representative(hours: HourlyWeather[]): WeatherConditionKind {
 
 /** 오늘(KST)부터 날짜별 최고/최저·최대 강수확률·대표 상태. 기상청 TMX/TMN이 있으면 그 값을 쓴다. */
 export function dailyForecast(
-  card: FeatureWeatherCard | null | undefined,
+  card: WeatherMetricsSource | null | undefined,
   now: number,
   days = 7,
 ): DailyWeather[] {
@@ -464,7 +470,7 @@ export function dailyForecast(
 
 /** 오늘(KST) 최고/최저 — 오늘 남은 예보 + 이미 지난 관측 기온. 오늘 기온이 하나도 없으면 null. */
 export function todayRange(
-  card: FeatureWeatherCard | null | undefined,
+  card: WeatherMetricsSource | null | undefined,
   now: number,
 ): { max: number; min: number } | null {
   const today = dailyForecast(card, now, 1)[0];
@@ -483,7 +489,7 @@ export interface WeatherAlert {
 
 /** 지금 유효한 기상 특보(advisory). 만료(`valid_until` 경과)된 것은 뺀다. */
 export function activeAlerts(
-  card: FeatureWeatherCard | null | undefined,
+  card: WeatherMetricsSource | null | undefined,
   now: number,
 ): WeatherAlert[] {
   if (!card) return [];

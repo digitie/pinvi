@@ -62,11 +62,18 @@ test.describe('weather · trip days', () => {
 
     const article = await openDay(page, 1);
     const section = daySection(article);
-    const kind = await expectWeatherConsistent(section, res, day1.weather_cards, day1.effective_date!);
+    const kind = await expectWeatherConsistent(
+      section,
+      res,
+      day1.weather_cards,
+      day1.effective_date!,
+    );
     expect(kind, '오늘 날짜 카드는 metric 이 있어 summary 여야 한다').toBe('summary');
     await expect(section).not.toContainText(TEXT.unavailable);
     await expect(section).toContainText(/현재|예보/);
-    await expect.soft(section, '0일 차는 관측(현재)과 단기 예보가 모두 있어야 한다').toContainText(TEXT.group.current);
+    await expect
+      .soft(section, '0일 차는 관측(현재)과 단기 예보가 모두 있어야 한다')
+      .toContainText(TEXT.group.current);
     await expect.soft(section).toContainText(TEXT.group.forecast);
     await shot(page, 'WX-001', 'day1-weather');
 
@@ -114,7 +121,9 @@ test.describe('weather · trip days', () => {
     await shot(page, 'WX-002', 'mid-forecast');
   });
 
-  test('WX-003 10일 넘게 남은 일자: 예보 범위 안내(N일 앞까지), unavailable 아님', async ({ page }) => {
+  test('WX-003 10일 넘게 남은 일자: 예보 범위 안내(N일 앞까지), unavailable 아님', async ({
+    page,
+  }) => {
     const { id } = await createTrip(page, { title: wxTitle('WX-003'), start: D(15), end: D(16) });
     trips.track(id);
     await page.goto(`/trips/${id}`);
@@ -126,7 +135,12 @@ test.describe('weather · trip days', () => {
 
     const article = await openDay(page, 1);
     const section = daySection(article);
-    const kind = await expectWeatherConsistent(section, res, day1.weather_cards, day1.effective_date!);
+    const kind = await expectWeatherConsistent(
+      section,
+      res,
+      day1.weather_cards,
+      day1.effective_date!,
+    );
     expect(kind).toBe('status');
     // 2026-11-17 결정 3: 범위 밖 날짜는 '예보는 N일 앞(M월 D일)까지만 제공됩니다.'(N은 실제 받은 예보의 마지막 날짜).
     expect(res?.state).toBe('no_data');
@@ -165,8 +179,13 @@ test.describe('weather · trip days', () => {
           metricsForDate(day1.weather_cards[cardKeyOf(res)]!, date).length === 0);
       if (kind === 'status' && upstreamGap) {
         // 문구·상태 일관성은 단언했다. 요약 자체는 상류 데이터가 있어야 검증할 수 있다.
-        annotate(`upstream gap: ${date} 상류 daily_summaries 표본 없음 (state=${res?.state ?? 'none'})`);
-        test.skip(true, `upstream gap: ${date}에 Map weather 표본이 없다 — 상류 공백(제품 결함 아님)`);
+        annotate(
+          `upstream gap: ${date} 상류 daily_summaries 표본 없음 (state=${res?.state ?? 'none'})`,
+        );
+        test.skip(
+          true,
+          `upstream gap: ${date}에 Map weather 표본이 없다 — 상류 공백(제품 결함 아님)`,
+        );
       }
       expect(kind, 'Map 경로는 지난 일자에 daily_summaries 를 준다(§9.2)').toBe('summary');
       await expect(section).toContainText(TEXT.group.daily);
@@ -178,7 +197,9 @@ test.describe('weather · trip days', () => {
     await shot(page, 'WX-004', 'past-day');
   });
 
-  test('WX-005 같은 일자 두 지역(서울역·성산일출봉): 장소별 카드 분리, 날짜 날씨=첫 장소', async ({ page }) => {
+  test('WX-005 같은 일자 두 지역(서울역·성산일출봉): 장소별 카드 분리, 날짜 날씨=첫 장소', async ({
+    page,
+  }) => {
     const { id } = await createTrip(page, { title: wxTitle('WX-005'), start: D(0), end: D(1) });
     trips.track(id);
     await page.goto(`/trips/${id}`);
@@ -220,7 +241,9 @@ test.describe('weather · trip days', () => {
     const temps = numericValues(card.metrics, TEMP_KEY_RE, TEMP_UNIT_RE);
     const hums = numericValues(card.metrics, HUMIDITY_KEY_RE);
     const pops = numericValues(card.metrics, POP_KEY_RE);
-    annotate(`temps=${temps.length} hum=${hums.length} pop=${pops.length} latest_at=${card.latest_at}`);
+    annotate(
+      `temps=${temps.length} hum=${hums.length} pop=${pops.length} latest_at=${card.latest_at}`,
+    );
     expect(temps.length, '기온 metric 이 하나는 있어야 한다').toBeGreaterThan(0);
     for (const t of temps) expect(t, 'temp °C').toBeGreaterThanOrEqual(TEMP_RANGE.min);
     for (const t of temps) expect(t, 'temp °C').toBeLessThanOrEqual(TEMP_RANGE.max);
@@ -278,7 +301,12 @@ test.describe('weather · trip days', () => {
     const res = day1.weather_by_feature_id[day1.pois[0]!.feature_id!];
     expect(['found', 'no_data'], `${name} state=${res?.state}`).toContain(res?.state);
     const article = await openDay(page, 1);
-    await expectWeatherConsistent(daySection(article), res, day1.weather_cards, day1.effective_date!);
+    await expectWeatherConsistent(
+      daySection(article),
+      res,
+      day1.weather_cards,
+      day1.effective_date!,
+    );
     annotate(`울릉 state=${res?.state}`);
     await shot(page, 'WX-008', 'island');
   });
@@ -295,12 +323,19 @@ test.describe('weather · trip days', () => {
     const article = await openDay(page, 1);
     const section = daySection(article);
     expect(await weatherKind(section)).toBe('summary');
-    const sources = section.locator('span[title^="출처: "]');
-    expect(await sources.count(), '그룹마다 출처 span').toBeGreaterThan(0);
-    const labels = (await sources.allInnerTexts()).map((t) => t.trim());
+    // 2026-11-29: 출처는 본문 괄호 대신 그룹 옆 출처 아이콘(툴팁 "출처: …" + 팝업)에 있다.
+    const sources = section.getByTestId('trip-weather-source-trigger');
+    expect(await sources.count(), '그룹마다 출처 아이콘').toBeGreaterThan(0);
+    const labels = await sources.evaluateAll((els) =>
+      els.map((el) => el.getAttribute('title') ?? ''),
+    );
     for (const label of labels) {
-      expect(label).toMatch(/^\(.+\)$/);
-      const inner = label.slice(1, -1).split(',').map((s) => s.trim());
+      expect(label).toMatch(/^출처: .+/);
+      const inner = label
+        .replace(/^출처: /, '')
+        .replace(/ · 오래된 정보 포함$/, '')
+        .split(',')
+        .map((s) => s.trim());
       for (const p of inner) {
         const known = PROVIDER_LABELS.includes(p);
         if (!known) annotate(`표에 없는 provider 원문 표시: ${p}`);
@@ -349,13 +384,21 @@ test.describe('weather · trip days', () => {
       states[dayIndex] = res?.state;
       expect(res?.state, `${dayIndex}일차`).not.toBe('unavailable');
       const article = await openDay(page, dayIndex);
-      const kind = await expectWeatherConsistent(daySection(article), res, day.weather_cards, day.effective_date!);
+      const kind = await expectWeatherConsistent(
+        daySection(article),
+        res,
+        day.weather_cards,
+        day.effective_date!,
+      );
       if (dayIndex === 1) expect(kind).toBe('summary');
       if (dayIndex === 8) expect.soft(kind, 'D+7 은 중기예보 범위').toBe('summary');
       if (dayIndex >= 12) {
         expect(kind).toBe('status');
         // 예보 범위 밖 — 전용 안내(결정 3). expectWeatherConsistent 가 문구·새로고침 없음까지 본다.
-        expect(beyondForecast(res, day.effective_date!), `${dayIndex}일차 forecast_until`).toBeTruthy();
+        expect(
+          beyondForecast(res, day.effective_date!),
+          `${dayIndex}일차 forecast_until`,
+        ).toBeTruthy();
       }
     }
     annotate(`states=${JSON.stringify(states)}`);
@@ -379,14 +422,22 @@ test.describe('weather · trip days', () => {
     for (const scope of [section, poiSec]) {
       const svgs = scope.locator('svg');
       const n = await svgs.count();
-      for (let i = 0; i < n; i += 1) await expect(svgs.nth(i)).toHaveAttribute('aria-hidden', 'true');
+      for (let i = 0; i < n; i += 1)
+        await expect(svgs.nth(i)).toHaveAttribute('aria-hidden', 'true');
     }
-    const rise = article.getByTestId('trip-day-rise-set').or(article.getByTestId('trip-day-rise-set-pending'));
+    const rise = article
+      .getByTestId('trip-day-rise-set')
+      .or(article.getByTestId('trip-day-rise-set-pending'));
     await expect(rise.first()).toBeVisible();
     const riseSvgs = rise.first().locator('svg');
-    for (let i = 0; i < (await riseSvgs.count()); i += 1) await expect(riseSvgs.nth(i)).toHaveAttribute('aria-hidden', 'true');
+    for (let i = 0; i < (await riseSvgs.count()); i += 1)
+      await expect(riseSvgs.nth(i)).toHaveAttribute('aria-hidden', 'true');
     expect(errors(), 'pageerror 없음').toEqual([]);
-    annotate(`day1 states=${Object.values(day1.weather_by_feature_id).map((r) => r.state).join(',')}`);
+    annotate(
+      `day1 states=${Object.values(day1.weather_by_feature_id)
+        .map((r) => r.state)
+        .join(',')}`,
+    );
     await shot(page, 'WX-029', 'a11y');
   });
 });

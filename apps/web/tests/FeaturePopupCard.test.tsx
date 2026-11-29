@@ -1,0 +1,214 @@
+import { describe, expect, it, vi } from 'vitest';
+import { fireEvent, render, screen } from '@testing-library/react';
+import type { FeatureDetailCard, FeatureWeatherCard } from '@pinvi/schemas';
+import { FeaturePopupCard } from '@/components/map/FeaturePopupCard';
+
+// 2026-11-30(월) 10:00 KST
+const NOW = Date.parse('2026-11-30T10:00:00+09:00');
+
+const CARD = {
+  kind: 'place',
+  feature_id: 'feat-pharmacy',
+  name: '늘푸른약국',
+  coord: null,
+  category: '약국',
+  category_label: '약국',
+  address_line: '강원 춘천시 중앙로 12',
+  marker_color: 'P-05',
+  marker_icon: 'pharmacy',
+  homepage_url: null,
+  enrichment: [],
+  degraded_providers: [],
+  containing_areas: [],
+  phone: '033-123-4567',
+  business_hours: '월요일: 09:00~19:00\n화요일: 09:00~19:00\n일요일: 휴무',
+  introduction: {
+    provider: 'tourapi',
+    attribution: '한국관광공사',
+    reference_date: null,
+    overview: '춘천 중앙시장 옆 오래된 동네 약국이다. 주말 오전에도 문을 연다.',
+    images: [
+      {
+        url: 'https://tong.visitkorea.or.kr/cms/resource/e2e/1.png',
+        alt: '늘푸른약국 외관',
+        kogl_type: 3,
+        no_derivatives: true,
+        license_label: '공공누리 제3유형: 출처표시 + 변경금지',
+        license_url: 'https://www.kogl.or.kr/info/licenseType3.do',
+      },
+    ],
+    kogl_type: null,
+    license_label: null,
+    license_url: null,
+  },
+  visit_guide: null,
+} as FeatureDetailCard;
+
+const WEATHER: FeatureWeatherCard = {
+  feature_id: 'feat-pharmacy',
+  asof: null,
+  latest_at: '2026-11-30T09:00:00+09:00',
+  is_stale: true,
+  source_styles: ['nowcast', 'short'],
+  metrics: [
+    {
+      metric_key: 'T1H',
+      forecast_style: 'nowcast',
+      provider: 'python-kma-api',
+      observed_at: '2026-11-30T09:30:00+09:00',
+      value_number: 6.4,
+      unit: 'deg_c',
+    },
+    {
+      metric_key: 'SKY',
+      forecast_style: 'short',
+      provider: 'python-kma-api',
+      valid_at: '2026-11-30T10:00:00+09:00',
+      value_number: 4,
+      unit: 'code',
+    },
+    {
+      metric_key: 'TMX',
+      forecast_style: 'short',
+      provider: 'python-kma-api',
+      valid_at: '2026-11-30T15:00:00+09:00',
+      value_number: 13,
+      unit: 'deg_c',
+    },
+    {
+      metric_key: 'TMN',
+      forecast_style: 'short',
+      provider: 'python-kma-api',
+      valid_at: '2026-11-30T06:00:00+09:00',
+      value_number: 2,
+      unit: 'deg_c',
+    },
+  ],
+} as FeatureWeatherCard;
+
+describe('FeaturePopupCard — 지도 팝업 상세 미리보기', () => {
+  it('값이 있는 미리보기 줄(분류·주소·오늘 영업·날씨·사진·소개 두 줄·출처)을 보인다', () => {
+    render(
+      <FeaturePopupCard
+        name="늘푸른약국"
+        card={CARD}
+        weather={WEATHER}
+        onClose={vi.fn()}
+        onOpenDetail={vi.fn()}
+        testId="feature-map"
+        now={NOW}
+      />,
+    );
+    expect(screen.getByTestId('feature-popup-category')).toHaveTextContent('약국');
+    expect(screen.getByTestId('feature-popup-address')).toHaveTextContent('강원 춘천시 중앙로 12');
+    // 월요일 — 오늘 영업시간 한 줄만.
+    expect(screen.getByTestId('feature-popup-schedule')).toHaveTextContent('월요일: 09:00~19:00');
+    expect(screen.getByTestId('feature-popup-schedule')).not.toHaveTextContent('화요일');
+    const weather = screen.getByTestId('feature-popup-weather');
+    expect(weather).toHaveTextContent('현재 기온 6°C');
+    expect(weather).toHaveTextContent('흐림');
+    expect(weather).toHaveTextContent('최고 13° 최저 2°');
+    expect(weather).toHaveTextContent('오래된 정보 포함');
+    // 원본 그대로(크롭·필터 없음) — 공공누리 변경금지.
+    const thumb = screen.getByTestId('feature-popup-thumbnail');
+    expect(thumb).toHaveAttribute('alt', '늘푸른약국 외관');
+    expect(thumb).toHaveClass('object-contain');
+    expect(screen.getByTestId('feature-popup-overview')).toHaveClass('line-clamp-2');
+    expect(screen.getByTestId('feature-popup-attribution')).toHaveTextContent(
+      '출처: 한국관광공사 · 공공누리 제3유형: 출처표시 + 변경금지',
+    );
+  });
+
+  it('"상세보기"는 전체 상세를 열고, "일정에 추가"는 아이콘+짧은 라벨의 컴팩트 버튼이다', () => {
+    const onOpenDetail = vi.fn();
+    const onAdd = vi.fn();
+    const onClose = vi.fn();
+    render(
+      <FeaturePopupCard
+        name="늘푸른약국"
+        card={CARD}
+        onClose={onClose}
+        onOpenDetail={onOpenDetail}
+        onAdd={onAdd}
+        testId="trip-map"
+        now={NOW}
+      />,
+    );
+    fireEvent.click(screen.getByTestId('trip-map-detail-open'));
+    expect(onOpenDetail).toHaveBeenCalledTimes(1);
+    const add = screen.getByRole('button', { name: '일정에 추가' });
+    expect(add).toHaveTextContent('추가');
+    expect(add).toHaveClass('min-h-11');
+    fireEvent.click(add);
+    expect(onAdd).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole('button', { name: '닫기' }));
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('상세가 오기 전에는 이름·분류만, 없는 값은 줄을 만들지 않는다', () => {
+    render(
+      <FeaturePopupCard
+        name="서울도서관"
+        categoryLabel="미술관/박물관"
+        loading
+        onClose={vi.fn()}
+        testId="feature-map"
+        now={NOW}
+      />,
+    );
+    expect(screen.getByText('서울도서관')).toBeInTheDocument();
+    expect(screen.getByTestId('feature-popup-category')).toHaveTextContent('미술관/박물관');
+    expect(screen.getByRole('status')).toHaveTextContent('상세 불러오는 중');
+    for (const id of [
+      'feature-popup-address',
+      'feature-popup-schedule',
+      'feature-popup-weather',
+      'feature-popup-thumbnail',
+      'feature-popup-overview',
+      'feature-popup-attribution',
+    ]) {
+      expect(screen.queryByTestId(id)).toBeNull();
+    }
+    // 상세·추가 콜백이 없으면(weather kind 등) 버튼도 없다.
+    expect(screen.queryByTestId('feature-map-detail-open')).toBeNull();
+    expect(screen.queryByRole('button', { name: '일정에 추가' })).toBeNull();
+  });
+
+  it('깨진 사진은 틀째 빼고 공공누리 표시도 함께 뺀다', () => {
+    render(
+      <FeaturePopupCard
+        name="늘푸른약국"
+        card={CARD}
+        onClose={vi.fn()}
+        testId="feature-map"
+        now={NOW}
+      />,
+    );
+    fireEvent.error(screen.getByTestId('feature-popup-thumbnail'));
+    expect(screen.queryByTestId('feature-popup-thumbnail')).toBeNull();
+    expect(screen.getByTestId('feature-popup-attribution')).toHaveTextContent('출처: 한국관광공사');
+    expect(screen.getByTestId('feature-popup-attribution')).not.toHaveTextContent('공공누리');
+  });
+
+  it('행사는 영업시간 대신 기간을 보인다', () => {
+    const event = {
+      ...CARD,
+      kind: 'event',
+      start_date: '2026-12-01',
+      end_date: '2026-12-25',
+      venue: null,
+    } as unknown as FeatureDetailCard;
+    render(
+      <FeaturePopupCard
+        name="축제"
+        card={event}
+        onClose={vi.fn()}
+        testId="feature-map"
+        now={NOW}
+      />,
+    );
+    expect(screen.getByTestId('feature-popup-schedule')).toHaveTextContent(
+      '2026-12-01 ~ 2026-12-25',
+    );
+  });
+});

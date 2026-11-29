@@ -20,6 +20,7 @@ import { TripMapView } from '@/components/trips/TripMapView';
 import { TripPoiList } from '@/components/trips/TripPoiList';
 import { TripShareLinks } from '@/components/trips/TripShareLinks';
 import { TripTelegramTargets } from '@/components/trips/TripTelegramTargets';
+import { TripDayWeatherChip } from '@/components/trips/TripDayWeatherChip';
 import { TripWeatherSummary } from '@/components/trips/TripWeatherSummary';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { apiClient, redirectToLogin } from '@/lib/api';
@@ -2244,6 +2245,14 @@ function TripPlanPanel({ viewModel }: { viewModel: TripDetailView2Model }) {
               const visible = visibleDayIndexes.size === 0 || visibleDayIndexes.has(day.day_index);
               const dayLabel = day.title ?? `${day.day_index}일차`;
               const dayHolidayLabel = holidayLabel(day.holidays);
+              // 날짜 날씨는 그 일자 첫 장소의 날씨다 — 날짜 옆 칩과 아래 요약이 같은 값을 쓴다.
+              const firstPoi = day.pois[0];
+              const dayWeather = firstPoi?.feature_id
+                ? (day.weather_by_feature_id[firstPoi.feature_id] ?? null)
+                : null;
+              const refreshDayWeather = firstPoi?.feature_id
+                ? () => refreshTripWeather(tripId, day.day_index, firstPoi.poi_id, reload)
+                : undefined;
               return (
                 <article
                   key={day.day_index}
@@ -2316,6 +2325,14 @@ function TripPlanPanel({ viewModel }: { viewModel: TripDetailView2Model }) {
                                 </span>
                               )}
                             </button>
+                            {/* 날짜 옆 날씨 — 누르면 그 날짜 예보 팝업(2026-11-29). 날짜 날씨와 같은 첫 장소 기준. */}
+                            <TripDayWeatherChip
+                              dayLabel={dayLabel}
+                              weather={dayWeather}
+                              weatherCards={day.weather_cards}
+                              date={day.effective_date}
+                              onRefresh={refreshDayWeather}
+                            />
                             <TripDayControls
                               selectedDay={day}
                               onAdd={handleAddDay}
@@ -2343,26 +2360,12 @@ function TripPlanPanel({ viewModel }: { viewModel: TripDetailView2Model }) {
                       {/* 일자 탭이 이미 날짜/공휴일/기간-벗어남을 보이므로 여기선 일출/일몰만. */}
                       <TripDayHeader day={day} showSummary={false} />
                       <TripWeatherSummary
-                        weather={
-                          day.pois[0]?.feature_id
-                            ? (day.weather_by_feature_id[day.pois[0].feature_id] ?? null)
-                            : null
-                        }
+                        weather={dayWeather}
                         weatherCards={day.weather_cards}
                         date={day.effective_date}
                         label="날짜 날씨"
                         compact={mobileWebLayout}
-                        onRefresh={
-                          day.pois[0]?.feature_id
-                            ? () =>
-                                refreshTripWeather(
-                                  tripId,
-                                  day.day_index,
-                                  day.pois[0]!.poi_id,
-                                  reload,
-                                )
-                            : undefined
-                        }
+                        onRefresh={refreshDayWeather}
                       />
                       <MapSearchBox onSelect={handleAddPlace} getBias={getSearchBias} />
                       <TripDayOptimize

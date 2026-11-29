@@ -76,6 +76,40 @@
 - 재동의 영향 없음: 문서 표시 버전(draft-0.2)과 동의 기록 버전(`ACCEPTED_CONSENT_VERSIONS=("v1.0",)`)은 별개이고,
   동의 게이트는 버전을 거르지 않는다(`apps/api/app/core/consent_deps.py`). 강제 재동의 로직은 바꾸지 않았다.
 - 법령·외부 근거 URL은 `docs/legal/README.md` "처리방침 작성 근거". 법률 자문이 아니며 변호사 검토 마커는 남겼다.
+## 2026-11-29 (claude) — 장소 정보 아이콘 항목·날짜 옆 날씨·예보 축약·지도 팝업 미리보기(화면 개선 4건)
+
+- 요청(소유자, 스크린샷 3장): ① 장소 상세 항목 칩(날씨·예보/영업 정보/메모/링크…)을 글자 없이 아이콘만 ② "날짜 날씨"도 장소별
+  예보처럼 날짜 옆에 날씨(아이콘+최고/최저), 누르면 팝업 상세 ③ 장소·날짜 예보 표시 축약 — 핵심(하늘·기온·최저/최고·강수확률)만
+  한두 줄, 출처는 본문에서 빼고 "예보" 옆 작은 아이콘 팝업(출처·갱신 시각·오래된 정보) ④ 지도 마커 팝업을 더 작게, 더 많은 정보로 —
+  "상세보기"가 열던 정보를 팝업에서 바로 축약해 보이고 "상세보기"는 전체 상세로, "일정에 추가"는 아이콘+짧은 라벨.
+- ① `PlaceInfoPanel` `SectionToggles`: 44px 정사각 아이콘 버튼. 이름은 `aria-label`·`title`(툴팁), 특보 배지는 장식 + 이름에 "(특보 있음)",
+  펼친 항목은 반전 색(ink 바탕) + 아래 표지 막대(색만으로 전하지 않음), `focus-ring`. testid는 그대로.
+- ② `TripDayWeatherChip`(신규): 일자 탭 버튼 옆에 아이콘 + 최고/최저. 값은 domain `dailyForecast`(기상청 TMX/TMN 우선, 대표 상태·최대
+  강수확률)를 "그 날짜 0시"를 기준으로 불러 고른다 — 오늘이 아닌 일자도 같은 규칙. 공통 `@kor-travel/ui/popover`로 그 날짜의
+  `TripWeatherSummary`를 띄운다(첫 장소 기준 — 아래 "날짜 날씨"와 같은 값·같은 새로고침). 그 날짜 예보가 없으면 그리지 않는다.
+  domain `weatherNow` 계산 함수의 카드 타입을 `Pick<FeatureWeatherCard,'metrics'>`(`WeatherMetricsSource`)로 넓혀 일자 카드도 쓴다(호환).
+- ③ `TripWeatherSummary`: 그룹(현재·예보·미세먼지·시간대별)마다 한 줄 — 상태 아이콘(대표 하늘·강수형태) + 이름 + 출처 아이콘 +
+  핵심 지표만. 나머지(체감온도·습도·바람·운량·강수량·"강수형태 없음")는 "+N" 펼침(`aria-expanded`/`aria-controls`, 접힘은 `hidden`).
+  핵심이 하나도 없으면 있는 값을 그대로 보인다(지어내거나 숨기지 않음). 출처 괄호 줄과 "오래된 정보 포함" 배지는 본문에서 빼고
+  `WeatherSourceInfo`(신규, 공통 Popover) 팝업으로 — 출처·갱신 시각(KST)·오래된 정보. 오래된 정보면 아이콘이 경고 색·경고 모양으로
+  바뀌고 이름·툴팁에도 적는다. 장소 날씨(`TripPoiList`)·날짜 날씨·날짜 칩 팝업이 모두 이 컴포넌트다.
+- ④ `FeaturePopupCard`(신규): 탐색 지도(`FeatureMapView`)·여행 지도(`TripMapView`) 마커 팝업 공용. 썸네일(원본 `object-contain`, 크롭·필터
+  없음)·이름·분류·닫기(X) / 주소 / 오늘 영업시간(행사·공지는 기간) / 날씨 한 줄(domain `currentWeather`·`todayRange` — "현재 기온 N°C ·
+  상태 · 최고/최저", 오래된 정보 표시) / 소개 두 줄(line-clamp) / 출처·공공누리 한 줄 — 값이 있는 것만. "상세보기"(기존 전체 상세 시트:
+  소개 전문·영업시간·사진 갤러리·공공누리·이용 안내·홈페이지·카카오/네이버)와 "+ 추가"(이름 "일정에 추가")를 한 줄 44px 버튼으로.
+  여행 지도 팝업은 상세·날씨를 팝업이 뜰 때 따로 읽는다(`useFeatureDetailCard`·신규 `useFeatureWeather`, weather feature는 읽지 않음).
+  탐색 지도의 옛 `currentTempC`(첫 기온성 metric — 최저/최고를 집을 수 있었다)는 domain `currentWeather`로 대체. popup 비키기
+  (`usePopupClearOfOverlays`, `feature-map-popup` 루트 ref)·내 위치 따라가기(#816)는 손대지 않았다. 모바일 탐색 지도 탭 → 상세 시트
+  직행(ADR-056)은 유지 — 시트를 닫으면 이 미리보기 팝업이 남는다.
+- 디자인: 새 색·폰트 없음(토큰 `ink/canvas/surface-soft/hairline/muted/warning-*`), 공개 웹은 다크 모드 없음(DESIGN.md). 작은 아이콘
+  버튼(출처 i·"+N"·닫기 X·날짜 칩)은 시각 크기는 작게 두고 `before:` 투명 표적으로 44px를 채운다.
+- 시험: vitest — `FeaturePopupCard`(5)·`TripDayWeatherChip`(3)·`TripWeatherSummary`(핵심/펼침·출처 팝업·오래된 정보로 갱신)·
+  `PlaceInfoPanel`(아이콘만·이름·툴팁·펼침 색). e2e `map-popup-weather-compact.e2e.ts`(이름 접두어 "컴팩트 팝업·날씨", `test:e2e:map-canvas`
+  grep·파일 목록에 추가): 날짜 칩 팝업, 출처 팝업(출처·갱신·오래된 정보, 핵심만 두 줄 이하), 아이콘 항목(이름·툴팁·44px·펼침 색·focus
+  outline), 탐색 지도 팝업 미리보기 → 상세보기 전체 시트, 여행 지도 팝업 컴팩트 "일정에 추가", 390px 팝업 화면 안. live 카탈로그
+  WX-009 출처 셀렉터를 `[title^="출처: "]`로(출처가 span 괄호에서 아이콘 버튼 툴팁으로 옮겼다).
+- 전/후 스크린샷: mocked canvas(`PINVI_E2E_EXPECT_VWORLD_CANVAS=1`, Docker `pinvi-pw-node26:1.65.0`) 데스크톱 1440·모바일 390.
+
 ## 2026-11-28 (claude) — 내 위치 따라가기가 검색 선택 이동을 되돌리던 문제(탐색·여행 지도, PR #816)
 
 - 보고(소유자): "dmz 자생"으로 검색해 DMZ 자생식물원을 고른 뒤 지도에서 누르려 하면 지도가 리셋되는 듯 검색 결과가 사라진다.
