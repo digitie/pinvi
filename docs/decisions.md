@@ -4064,3 +4064,48 @@ ADR-048은 geo v2 `key`를 서버 VWorld key와 같은 값으로 쓰고 geo의 `
 - 상태: accepted (2026-11-11 사용자 명시 승인)
 
 관리자 표와 overlay는 common VirtualTable/shadcn Radix를 사용하고 공급 산출물·exact 버전·lock 해시를 CI에서 검사한다. 모바일의 NativeWind4/Tailwind3 구성은 NativeWind5.0.0-rc.1/engine3.1.0-rc.1 및 웹/common과 같은 Tailwind/PostCSS4.3.5로 대체한다. 기존 웹 preset은 토큰 정본으로 유지하고 모바일용 Tailwind4 CSS를 생성한다. RC의 실기기 검증 한계는 별도 기록한다. 인증·세션 정책은 바꾸지 않는다. [공통 UI 기록](reports/common-unification-20261111.md), [모바일 이관](reports/mobile-nativewind5-20261111.md).
+
+## ADR-080: 장소 출처 이미지 — 공공누리 제0유형 표시, 제2·4유형은 비상업 동안 표시(설정), 모든 유형 크롭 금지
+
+- 상태: accepted (2026-11-29 소유자 결정 — 원문 "상용서비스 예정없고, 0유형 허용")
+- 대체: `source_introduction._SHOW_KOGL_TYPE0_IMAGES`·`_SHOW_NONCOMMERCIAL_ONLY_IMAGES`(둘 다 `False` 상수, #809·T-VISITOR-INFO ②④)
+
+### 배경
+
+장소 상세의 출처 소개(Map `visitor_info`, Map ADR-126)는 이미지마다 공공누리 유형을 준다. PinVi는 지금까지 제1·3유형만
+보였다 — 제2·4유형(상업적 이용금지)은 PinVi가 상업 서비스인지 소유자가 판단하기 전까지, 제0유형(2026-01-28 문체부 개편으로
+신설된 자유이용 — 출처표시 의무 없음·상업·변경 허용)은 원천 표기 근거를 확인하기 전까지 빼 두었다.
+
+### 결정
+
+1. **PinVi는 상업 서비스가 아니다**(현재 상용화 예정 없음). 그래서 제2·4유형 이미지를 보인다. 이 판단은 설정
+   `PINVI_KOGL_NONCOMMERCIAL_IMAGES_ENABLED`(기본 `true` = 이 결정값)로 둔다 — 상수가 아니라 env인 까닭은 상용화할 때
+   코드 수정·재검토 PR 없이 운영 env만 내려 바로 숨길 수 있게 하려는 것이다.
+2. **제0유형 이미지를 보인다**(설정 없이 늘). 상업 이용도 허용하는 유형이라 상용화 여부와 무관하다. 유형 링크는
+   `https://www.kogl.or.kr/info/licenseType0.do`(2026-11-29 응답 200, 제목 "제 0유형: 자유 이용").
+3. **모든 표시 지점은 출처 이미지를 크롭·필터·오버레이 없이 원본 비율로만 그린다**(`@pinvi/domain` `SOURCE_IMAGE_FIT =
+   'contain'`, 유형 불문). 제4유형 약관의 변경금지("저작물을 변경하거나 2차적 저작물 등으로 작성할 수 없습니다")에
+   `object-fit: cover` 크롭(일부만 잘라 보임)·색 필터·이미지 위 글자/배지 합성이 해당할 소지가 있고, 제0유형 약관도 "일부를
+   잘라 이용한 사진저작물"을 저작인격권 침해 예로 든다. 유형별로 갈라 그리는 것보다 하나로 `contain`이 단순하고 실수가
+   없다. 표시 크기 축소(브라우저·OS가 원본을 작게 그림)는 원본을 바꾸지 않으므로 허용하고, 서버·원천 썸네일 사본은 쓰지
+   않는다(원본 `url`만). 이미지마다 공공누리 유형 링크, 표시 지점마다 출처 줄을 붙인다 — 제0유형은 출처 표시 의무가 없지만
+   같은 모양으로 붙인다. 마커 팝업·목록 썸네일 같은 작은 표시 지점은 `introductionThumbnail()`(대표 이미지 + 출처 줄 + 그
+   이미지의 유형 링크)을 쓴다.
+4. 옛 평면 키 경로(`detail.facility_info.license`, Map이 `visitor_info`를 주지 않을 때)도 같은 정책이다 — Map이 원천 코드
+   그대로 싣는 `Type0`·`Type2`·`Type4`를 읽고 같은 판정(`kogl_type_shown`)을 거친다.
+
+### 재검토 조건
+
+- **PinVi를 상용화하면(광고·유료 기능·제휴 수익·유료 API 등 어떤 형태든) 제2·4유형을 다시 숨긴다** — 운영 env
+  `PINVI_KOGL_NONCOMMERCIAL_IMAGES_ENABLED=false`(Manager root `.env` + Manager compose의 PinVi API environment 배선)로
+  내리고 API를 재생성한다. 상용화 결정 PR은 이 ADR을 `superseded`로 갱신한다. 이미 사용자 기기에 캐시된 화면은 다음 상세 조회부터
+  빠진다(서버가 이미지를 저장·재배포하지 않는다).
+- 공공누리 유형 체계가 다시 바뀌거나 원천(TourAPI 등)이 제0유형을 다른 코드로 내면 이 판정을 다시 본다.
+
+### 결과
+
+- 제0·2·4유형 TourAPI 이미지가 장소 상세(웹 지도 상세 카드·여행 `PlaceInfoPanel`·모바일 `PlaceSheet`)에 보인다.
+- 한계: #809 내부 모바일 빌드는 이미지 `kogl_type`이 1·3 밖이면 상세 카드 검증이 실패한다(`docs/api/pois.md`). 공개
+  출시본이 없어 받아들인다.
+- Map 쪽: 관광지(`visitkorea_attractions`)는 `Type1~4`를 `visitor_info`에 담고, 축제(`visitkorea`)는 `Type1·3`만 담는다.
+  제0유형·축제 제2·4유형을 PinVi가 보려면 Map 매핑이 필요하다(Map PR #1578).

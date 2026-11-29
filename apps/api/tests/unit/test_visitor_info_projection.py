@@ -10,6 +10,7 @@ from typing import Any
 
 import pytest
 
+from app.core.config import Settings, settings
 from app.schemas.feature import EventDetailCard, PlaceDetailCard
 from app.services.feature_detail import build_detail_card
 from app.services.poi_place_details import extract_place_details
@@ -125,8 +126,6 @@ def test_gallery_is_capped_at_ten_and_deduplicated() -> None:
     [
         None,
         {},
-        _license(2),  # 상업적 이용금지 — PinVi 상업성 판단 전까지 싣지 않는다.
-        _license(4),
         {**_license(3), "derivatives_allowed": True},  # 유형과 모순
         {**_license(1), "commercial_allowed": False},
         {**_license(1), "kogl_type": 5},
@@ -144,15 +143,50 @@ def test_image_license_fails_closed(license_value: Any) -> None:
     assert intro.overview is not None
 
 
-def test_kogl_type0_fails_closed_until_verified() -> None:
-    """제0유형은 원천 표기 근거를 확인하기 전까지 싣지 않는다."""
-    assert image_license_type(_license(0)) is None
+def test_kogl_type0_free_use_is_shown() -> None:
+    """제0유형(자유이용, 2026-01-28 신설)은 소유자 결정(2026-11-29, ADR-080)으로 싣는다."""
+    assert image_license_type(_license(0)) == 0
     intro = visitor_introduction(
         _tourapi_info(images=[{"url": _IMG1, "license": _license(0)}]), name="x"
     )
     assert intro is not None
-    assert intro.images == []
-    assert intro.kogl_type is None
+    (image,) = intro.images
+    assert (image.kogl_type, image.no_derivatives) == (0, False)
+    assert image.license_label == "공공누리 제0유형: 자유이용"
+    assert image.license_url == "https://www.kogl.or.kr/info/licenseType0.do"
+
+
+@pytest.mark.parametrize(("kogl", "no_derivatives"), [(2, False), (4, True)])
+def test_noncommercial_only_images_follow_the_setting(
+    monkeypatch: pytest.MonkeyPatch, kogl: int, no_derivatives: bool
+) -> None:
+    """제2·4유형(상업적 이용금지)은 PinVi가 상업 서비스가 아닌 동안(기본 true) 싣고, 상용화로 설정을
+    끄면 코드 수정 없이 빠진다(ADR-080). 제0·1·3유형은 설정과 상관없이 싣는다."""
+    info = _tourapi_info(
+        images=[
+            {"url": _IMG1, "license": _license(kogl)},
+            {"url": "https://tong.visitkorea.or.kr/cms/0.jpg", "license": _license(0)},
+            {"url": "https://tong.visitkorea.or.kr/cms/1.jpg", "license": _license(1)},
+            {"url": "https://tong.visitkorea.or.kr/cms/3.jpg", "license": _license(3)},
+        ]
+    )
+    monkeypatch.setattr(settings, "pinvi_kogl_noncommercial_images_enabled", True)
+    intro = visitor_introduction(info, name="x")
+    assert intro is not None
+    assert [image.kogl_type for image in intro.images] == [kogl, 0, 1, 3]
+    assert intro.images[0].no_derivatives is no_derivatives
+    assert intro.images[0].license_url == f"https://www.kogl.or.kr/info/licenseType{kogl}.do"
+
+    monkeypatch.setattr(settings, "pinvi_kogl_noncommercial_images_enabled", False)
+    assert image_license_type(_license(kogl)) is None
+    intro = visitor_introduction(info, name="x")
+    assert intro is not None
+    assert [image.kogl_type for image in intro.images] == [0, 1, 3]
+
+
+def test_noncommercial_images_default_on() -> None:
+    """기본값이 소유자 결정값(true)이다 — env를 주지 않은 배포도 제2·4유형을 보인다."""
+    assert Settings.model_fields["pinvi_kogl_noncommercial_images_enabled"].default is True
 
 
 def test_deprecated_top_level_license_mirrors_first_image() -> None:

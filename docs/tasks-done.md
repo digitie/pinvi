@@ -1,5 +1,11 @@
 # tasks-done.md — 완료·아카이브
 
+## 2026-11-29 — T-VISITOR-INFO ②④ 공공누리 제2·4·0유형 표시(소유자 결정)
+
+- [x] ADR-080 — 제0유형 표시, 제2·4유형은 `PINVI_KOGL_NONCOMMERCIAL_IMAGES_ENABLED`(기본 true)로 표시. **상용화하면 false로
+  내려 다시 숨긴다.** 출처 이미지는 모든 유형·표시 지점에서 크롭 없이(`SOURCE_IMAGE_FIT='contain'`). ③(개인정보처리방침 검토)은
+  `docs/tasks.md`에 남는다.
+
 ## 2026-11-05 — 한도 오류 격리·일자 출몰/권한 경합 (#684)
 
 - [x] Pinvi [PR687](https://github.com/digitie/pinvi/pull/687)을6f47dad로 병합했다. handler 최대1회·독립 cache/upsert/Trip fence·관리자 이동 뒤 원래 여행 재검증을 포함한다. 실패우선12·WSL단위1988/관련PG88/실제UI5, 정확21e1 두전문최종리뷰 무차단·CI9SUCCESS·병합tree동일성을 확인했다. 운영 접근/배포/시험은 없다.

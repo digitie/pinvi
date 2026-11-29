@@ -1,6 +1,7 @@
 'use client';
 
 import {
+  SOURCE_IMAGE_FIT,
   introductionNeedsCollapse,
   sourceAttributionLine,
   visibleIntroductionImages,
@@ -14,7 +15,8 @@ const LINK_CLASS = 'text-ink underline underline-offset-2 hover:text-body';
 
 /**
  * 원본 이미지 1장 + 그 이미지의 공공누리 표시. 원본 URL을 그대로 보이고 원본으로 연결한다. 변경금지
- * (제3·4유형)를 지키려고 모든 이미지를 크롭·필터·모서리 깎기 없이 원본 비율(`object-contain`)로만 그린다.
+ * (제3·4유형)를 지키려고 유형과 상관없이 모든 이미지를 크롭·필터·오버레이·모서리 깎기 없이 원본 비율
+ * (`SOURCE_IMAGE_FIT` = `object-contain`, `@pinvi/domain` 공용 규칙 — ADR-080)로만 그린다.
  * 자리는 고정 높이 틀로 미리 잡아 이미지가 늦게 떠도 아래 내용이 밀리지 않는다. 불러오지 못하면 부모가
  * 틀과 공공누리 표시를 함께 뺀다. 공공누리 유형은 이미지마다 다를 수 있어 이미지마다 붙인다.
  */
@@ -47,6 +49,7 @@ function OriginalImage({
           referrerPolicy="no-referrer"
           onError={onError}
           className="block max-h-full max-w-full object-contain"
+          style={{ objectFit: SOURCE_IMAGE_FIT }}
           data-testid={`${testId}-image`}
           data-no-derivatives={image.no_derivatives ? 'true' : 'false'}
         />

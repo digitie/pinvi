@@ -301,13 +301,14 @@ iOS 앱 스킴(`nmap://`, `kakaomap://`) 뒤 화면이 그대로면 1.5초 뒤 �
 | `reference_date`                         | 원천 기준일(`YYYY-MM-DD`, 없으면 `null`) — 화면은 `출처: … · 기준일 …`로 적는다                                                                                                                                 |
 | `overview`                               | 소개문(TourAPI overview·국가유산 설명문·박물관 소개). 서버가 알려진 HTML 태그·제어 문자를 걷어 낸 평문(줄바꿈 보존, `<A코스>`·`<삼국유사>` 같은 본문 꺾쇠는 그대로). 20,000자를 넘으면 자르지 않고 싣지 않는다. |
 | `images[]`                               | 원본 이미지 URL(최대 10장, 첫 장이 대표). 원천 썸네일은 쓰지 않는다. `http`는 같은 주소 https로. 같은 URL은 한 번만.                                                                                            |
-| `images[].kogl_type`                     | 그 이미지의 공공누리 유형(1~4 — 제0유형은 근거 확인 전까지 싣지 않는다). 이미지마다 다를 수 있다(대표 사진 제3유형, 갤러리 제1유형 등).                                                                                                                  |
+| `images[].kogl_type`                     | 그 이미지의 공공누리 유형(0~4 — 제2·4유형은 설정이 켜져 있을 때만, ADR-080). 이미지마다 다를 수 있다(대표 사진 제3유형, 갤러리 제1유형 등).                                                                                                                  |
 | `images[].no_derivatives`                | 변경금지(제3·4유형)면 `true`                                                                                                                                                                                    |
 | `images[].license_label` / `license_url` | 표시 문구(`공공누리 제3유형: 출처표시 + 변경금지` 등)와 kogl.or.kr `licenseType{N}.do` 링크                                                                                                                     |
 
 이미지 라이선스는 fail-closed다: Map `license`의 `kogl_type`·`derivatives_allowed`·`commercial_allowed`가 서로 맞지
-않거나 유형을 모르면 그 이미지를 싣지 않는다. 상업적 이용금지(제2·4유형)는 PinVi의 상업성 판단(소유자) 전까지 싣지
-않는다(`_SHOW_NONCOMMERCIAL_ONLY_IMAGES`). 국가유산 이미지(Map이 싣지 않음)와 옛 `image_url`·파일 이미지는 허용
+않거나 유형을 모르면 그 이미지를 싣지 않는다. 제0유형(자유이용)은 싣는다. 상업적 이용금지(제2·4유형)는
+`PINVI_KOGL_NONCOMMERCIAL_IMAGES_ENABLED`(기본 true — 소유자 결정 2026-11-29 "상용서비스 예정 없음", ADR-080)가 켜져
+있을 때만 싣는다. **PinVi를 상용화하면 이 값을 false로 내려 제2·4유형을 다시 숨긴다.** 국가유산 이미지(Map이 싣지 않음)와 옛 `image_url`·파일 이미지는 허용
 호스트가 없어 보이지 않는다.
 
 `kogl_type`·`license_label`·`license_url`(최상위)은 **deprecated**다 — #809 클라이언트(이미 깔린 앱) 호환용으로 첫
@@ -366,6 +367,10 @@ infant_family, `facility` 코드, `label` 시설 한글 이름, `text` 원문), 
 - 출처 줄 `출처: {attribution}`(+ `· 기준일 {reference_date}`)은 소개·이용 안내 블록마다 늘 붙는다.
 - 이미지 URL(원천별 허용 호스트 https)과 공공누리 링크(`https://www.kogl.or.kr/`)는 화면도 `@pinvi/domain`으로 한 번 더
   거른다(서버 검증과 이중). 이미지 틀은 고정 높이(웹 `h-56`, 모바일 180)이고 모서리를 깎지 않는다.
+- 출처 이미지는 공공누리 유형과 상관없이 크롭·필터·오버레이 없이 원본 비율로만 그린다(`@pinvi/domain`
+  `SOURCE_IMAGE_FIT='contain'`, ADR-080 — `object-fit: cover`는 일부를 잘라 보여 변경금지 제3·4유형의 '변경' 소지).
+  마커 팝업·목록 썸네일처럼 작은 표시 지점도 같은 규칙이고, `introductionThumbnail()`이 주는 출처 줄과 그 이미지의 공공누리
+  유형 링크를 이미지와 함께 붙인다.
 
 ### 여행 장소 영업 정보(`trip_poi_place_details`)
 

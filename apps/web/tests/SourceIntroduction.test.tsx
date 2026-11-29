@@ -43,6 +43,7 @@ describe('SourceIntroduction', () => {
     expect(img).toHaveAttribute('referrerpolicy', 'no-referrer');
     expect(img.className).toContain('object-contain');
     expect(img.className).not.toContain('object-cover');
+    expect(img.style.objectFit).toBe('contain');
     expect(img).toHaveAttribute('data-no-derivatives', 'true');
     const link = screen.getByTestId(`${T}-image-link`);
     expect(link).toHaveAttribute('href', IMAGE);
@@ -211,6 +212,31 @@ describe('SourceIntroduction — 갤러리', () => {
     expect(screen.getByTestId(`${T}-gallery`)).toBeInTheDocument();
     expect(screen.getAllByTestId(`${T}-image`)).toHaveLength(1);
     expect(screen.getAllByTestId(`${T}-license`)).toHaveLength(1);
+  });
+
+  it('제0·2·4유형도 크롭 없이 그리고 이미지마다 그 유형 링크를 붙인다(ADR-080)', () => {
+    const images = [0, 2, 4].map((kind) => ({
+      url: `https://tong.visitkorea.or.kr/cms/${kind}.jpg`,
+      alt: `사진 ${kind}`,
+      kogl_type: kind,
+      no_derivatives: kind === 4,
+      license_label: `공공누리 제${kind}유형`,
+      license_url: `https://www.kogl.or.kr/info/licenseType${kind}.do`,
+    }));
+    render(<SourceIntroduction introduction={intro({ images })} testId={T} />);
+    const figures = screen.getAllByTestId(`${T}-figure`);
+    expect(figures).toHaveLength(3);
+    figures.forEach((figure, index) => {
+      const kind = [0, 2, 4][index];
+      const img = within(figure).getByTestId(`${T}-image`);
+      expect(img.className).toContain('object-contain');
+      expect(img.style.objectFit).toBe('contain');
+      expect(within(figure).getByTestId(`${T}-license`)).toHaveAttribute(
+        'href',
+        `https://www.kogl.or.kr/info/licenseType${kind}.do`,
+      );
+    });
+    expect(screen.getByTestId(`${T}-attribution`)).toHaveTextContent('출처: 한국관광공사');
   });
 
   it('기준일이 있으면 출처 줄에 함께 적는다', () => {

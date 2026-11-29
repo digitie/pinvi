@@ -6,6 +6,7 @@ from typing import Any
 
 import pytest
 
+from app.core.config import settings
 from app.schemas.feature import PlaceDetailCard
 from app.services.feature_detail import build_detail_card
 from app.services.source_introduction import (
@@ -72,7 +73,11 @@ def test_raw_type_codes_are_understood() -> None:
     # 정확히 아는 값만 — 비슷한 문구·여러 유형이 섞인 문구는 조건을 단정할 수 없어 None이다.
     assert kogl_type("공공누리 제 3 유형") is None
     assert kogl_type("공공누리 제1유형 … 제3유형") is None
-    assert kogl_type("Type2") is None
+    # Map은 이름을 아는 유형(1·3) 말고는 원천 코드를 그대로 싣는다 — 0·2·4도 코드로 읽는다.
+    assert kogl_type("Type0") == 0
+    assert kogl_type("Type2") == 2
+    assert kogl_type("Type4") == 4
+    assert kogl_type("Type5") is None
     assert kogl_type("") is None
     assert kogl_type(None) is None
 
@@ -240,3 +245,25 @@ def test_build_detail_card_without_tourapi_has_null_introduction() -> None:
     assert isinstance(card, PlaceDetailCard)
     assert card.introduction is None
     assert card.model_dump(mode="json")["introduction"] is None
+
+
+@pytest.mark.parametrize("code", ["Type2", "Type4"])
+def test_legacy_noncommercial_image_follows_the_setting(
+    monkeypatch: pytest.MonkeyPatch, code: str
+) -> None:
+    """옛 평면 키 경로도 `visitor_info`와 같은 정책 — 제2·4유형은 설정(ADR-080)이 켜져 있을 때만."""
+    monkeypatch.setattr(settings, "pinvi_kogl_noncommercial_images_enabled", True)
+    intro = tourapi_introduction(_detail(license=code), name="x")
+    assert intro is not None
+    assert intro.images[0].kogl_type == int(code[-1])
+    monkeypatch.setattr(settings, "pinvi_kogl_noncommercial_images_enabled", False)
+    intro = tourapi_introduction(_detail(license=code), name="x")
+    assert intro is not None
+    assert intro.images == []
+    assert intro.overview is not None
+
+
+def test_legacy_type0_image_is_shown() -> None:
+    intro = tourapi_introduction(_detail(license="Type0"), name="x")
+    assert intro is not None
+    assert intro.images[0].kogl_type == 0
