@@ -186,7 +186,7 @@ kor-travel-map OpenAPI 호출 패턴은 `docs/kor-travel-map-integration.md`.
 
 이벤트:
 
-- `poi.created` / `poi.updated` / `poi.deleted` / `poi.reordered`
+- `poi.created` / `poi.updated` / `poi.deleted` / `poi.reordered` / `poi.moved`
 - `day.created` / `day.updated` / `day.deleted`
 - `trip.updated` / `trip.member_changed` / `presence.update` / `ping` / `error`
 

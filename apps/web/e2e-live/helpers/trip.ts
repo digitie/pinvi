@@ -95,7 +95,8 @@ export function mapStats(page: Page): Locator {
 /**
  * HTML5 drag of POI row `from` onto row `to` (TripPoiList.tsx `draggable` li + onDrop). The dragged row
  * ends up at index `to`: moving up drops on the upper half of the target row (before it), moving down
- * on the lower half (after it) — TripPoiList picks the side from the pointer (`dropPlacement`).
+ * on the lower half (after it) — TripPoiList picks the gap from the pointer (`rowInsertIndex`:
+ * before the first row whose middle is below the pointer).
  */
 export async function dragPoi(page: Page, from: number, to: number): Promise<void> {
   // HTML5 drag events go straight to the source/target rows. `locator.dragTo` presses the mouse on the

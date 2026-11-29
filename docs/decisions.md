@@ -1291,7 +1291,8 @@ address/*`)도 신규 사용하지 않는다 — candidate 중심 v2만.
   - `WS /ws/trips/{trip_id}`는 access JWT cookie 또는 query token으로 인증하고,
     `app.trips.owner_user_id` / `app.trip_companions.user_id` DB 조회로 권한을 확인한다.
   - Trip/POI HTTP mutation은 DB commit 후 `trip.updated`, `poi.created`,
-    `poi.updated`, `poi.deleted`, `poi.reordered`를 같은 trip 채널에 publish한다.
+    `poi.updated`, `poi.deleted`, `poi.reordered`, `poi.moved`(2026-11-27 `POST /pois/{id}/move`)를
+    같은 trip 채널에 publish한다.
   - presence는 `presence.heartbeat` 기반으로 `viewing_day`와 online 상태를 broadcast한다.
   - Sprint 5 운영에서는 WebSocket worker 1개 또는 sticky session을 전제로 한다.
   - 다중 worker fan-out, durable replay, restart 이후 presence 보존이 필요해지면 Redis
