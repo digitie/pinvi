@@ -63,7 +63,7 @@ describe('sourceIntroduction', () => {
       attribution: '국가유산청, www.khs.go.kr',
       notice: '공공누리 유형 확인 중(내부 테스트용)',
       source_license_code: 'B/F',
-      no_derivatives: true,
+      no_derivatives: true as const,
     };
     const heritage = intro({
       provider: 'krheritage',
