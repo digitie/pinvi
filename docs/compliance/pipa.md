@@ -36,7 +36,6 @@
 | `user_agent` (`user_sessions`)  | 로그인 시   | `tos`, `privacy`      | session 만료·폐기 + 30일 ¹            |
 | `provider_email` (OAuth)        | 소셜 가입   | `tos`, `privacy`      | 탈퇴 + 30일                           |
 | Telegram `chat_id`              | target 등록 | (사용자 선택)         | 해제 시 즉시                          |
-| Gemini `secret_ref`             | 키 등록     | (사용자 선택)         | 해제 시 vault에서 삭제                |
 
 ¹ session 만료는 기본 7일 미끄럼(회전마다 연장), "로그인 유지"를 고른 세션은 로그인 + 365일이고
 어느 세션도 로그인 + 365일을 넘지 않는다(`docs/api/auth.md` §3.5). 따라서 `user_sessions`의
@@ -45,7 +44,7 @@
 
 ### 2.2 보존 만료 자동 파기
 
-Dagster job 일 1회:
+Dagster job 일 1회(**2026-11-29 확인: 매일 dry-run 점검만 하고 실제 실행은 관리자 수동 + `pinvi_retention_execute_enabled` 기본 false** — §9.2 갭):
 
 - 탈퇴 (`users.status='pending_delete'`) + 30일 경과 → PII 컬럼 NULL 또는
   `deleted+<uid>@deleted.pinvi.local`, 최종 `users.status='deleted'`
@@ -97,22 +96,27 @@ Dagster job 일 1회:
 - 일정 자동 최적화 (OR-Tools) — "단순 거리 계산. 개인 프로파일링 X"
 - Record Linkage (라이브러리 측) — "지도 데이터 중복 제거. 사용자 데이터 X"
 
-### 4.3 국외 이전 (위탁 처리자)
+### 4.3 국외 이전·위탁·외부 전송 (2026-11-29 코드 전수 조사로 재작성)
 
-| 위탁자              | 위치        | 위탁 내용                                                                                                                                                                      |
-| ------------------- | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Google              | 미국        | OAuth 인증 + Gemini AI                                                                                                                                                         |
-| Resend              | 미국 (AWS)  | 이메일 발송                                                                                                                                                                    |
-| Sentry              | 미국        | 에러 추적                                                                                                                                                                      |
-| Naver               | 국내        | OAuth 인증                                                                                                                                                                     |
-| Kakao               | 국내        | OAuth 인증 (지도 SDK / Local API는 v2에서 미사용 — ADR-015)                                                                                                                    |
-| VWorld (국토교통부) | 국내 (정부) | 지도 SDK 타일 — `vworld-map-web` 경유                                                                                                                                          |
-| Telegram            | 글로벌 (LU) | 알림 봇 (사용자 선택) — 신규 여행/동반자 초대 알림 발송. 수령 정보: 사용자가 등록한 `telegram_chat_id`만(메시지 본문에 이메일 등 PII 미포함). bot token 원본 미저장(T-106 §1). |
-| BackBlaze B2 (v2)   | 미국        | 백업 저장 (운영자 결정 시)                                                                                                                                                     |
-| OpenWeatherMap      | 국외 **[변호사 검토 필요: 정확한 소재국]** | 날씨 — `kor-travel-weather` 경유(ADR-068, T-366). 수령 정보: 여행 POI 좌표(위도/경도)만, 이메일 등 PII 미포함.                          |
-| WeatherAPI.com      | 국외 **[변호사 검토 필요: 정확한 소재국]** | 날씨 — `kor-travel-weather` 경유(ADR-068, T-366). 수령 정보: 여행 POI 좌표만.                                                            |
-| Open-Meteo          | 국외 **[변호사 검토 필요: 정확한 소재국]** | 날씨 — `kor-travel-weather` 경유(ADR-068, T-366). 수령 정보: 여행 POI 좌표만.                                                            |
-| wttr.in             | 국외 **[변호사 검토 필요: 정확한 소재국]** | 날씨 — `kor-travel-weather` 경유(ADR-068, T-366). 수령 정보: 여행 POI 좌표만.                                                            |
+처리방침 §6~§8이 사용자용 정본이다. 아래는 판정 근거다(근거 file:line은 §9).
+
+| 상대                                            | 위치                                              | 판정                                                                                                                             | 실제로 받는 것                                                  |
+| ----------------------------------------------- | ------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------- |
+| Resend (Plus Five Five, Inc.)                   | 미국 저장(발송 리전 도쿄 ap-northeast-1은 경로뿐) | **위탁 + 국외 이전**(제28조의8 ①3호 가목)                                                                                        | 수신 이메일, 제목, HTML 본문(링크·여행 제목·DSR 결과·침해 통지) |
+| Telegram Messenger Inc.                         | 국가 미특정                                       | **국외 이전**(사용자 opt-in) — 근거 조항 변호사 검토                                                                             | chat_id + 일정 본문(여행·일차·장소·메모·닉네임), 이메일 없음    |
+| Google LLC                                      | 미국                                              | 이전 아님 — 사용자가 Google에 직접 로그인, Pinvi는 결과 수신                                                                     | (Pinvi→Google) client_id·state·nonce·PKCE만                     |
+| Naver / Kakao (로그인)                          | 국내                                              | 코드는 있으나 배포 compose에 키 없음 — 켜는 경우만 해당                                                                          | 동일                                                            |
+| Kakao·Naver Local 검색 API                      | 국내                                              | 외부 API 이용, 식별정보 없음                                                                                                     | 검색어 / (Kakao) 장소 이름·좌표                                 |
+| 한국관광공사 이미지(`*.visitkorea.or.kr`)       | 국내                                              | 이용자 단말 직접 요청(제공·위탁 아님, 작성지침 "제3자 직접 수집" 안내 권장 수준)                                                 | 단말 IP·UA·시각, Referer 없음(no-referrer)                      |
+| VWorld 타일(`api.vworld.kr`)                    | 국내                                              | 이용자 단말 직접 요청                                                                                                            | 단말 IP·UA·시각·타일 좌표                                       |
+| unpkg.com (maki 아이콘)                         | 국외 CDN                                          | 이용자 단말 직접 요청 — **자체 호스팅 전환 권장(tasks)**                                                                         | 단말 IP·UA·시각, Referer 기본 정책                              |
+| kor-travel-map / geo / weather                  | 같은 운영자 내부                                  | 제3자 아님                                                                                                                       | 장소 좌표·bbox·검색어, 사용자 식별자 없음                       |
+| OpenWeatherMap·WeatherAPI·Open-Meteo·wttr.in 등 | 국외                                              | **해당 없음** — kor-travel-weather `/resolve`는 자체 DB만 읽고, 외부 provider에는 AirKorea 관측소 좌표만 Dagster 스케줄로 보낸다 | 이용자·여행 정보 없음                                           |
+| Sentry                                          | 미국                                              | **해당 없음** — API는 SDK 미초기화, ETL은 DSN 미설정                                                                             | —                                                               |
+| Gemini / BackBlaze B2                           | —                                                 | **해당 없음** — 코드·배포에 없음                                                                                                 | —                                                               |
+
+종전 표의 "해외 날씨 provider 4곳 국외 이전"(T-366)은 사실이 아니었다(Pinvi는 내부 kor-travel-weather만 부르고,
+이 서비스가 요청 좌표를 외부로 전달하지 않는다). 날씨 provider를 실시간 프록시로 바꾸면 다시 이전 대상이 된다.
 
 ### 4.4 위탁자 명시 시 추가 정보
 
@@ -207,6 +211,51 @@ ADR 필요 — Sprint 6 또는 v2.
 - [x] DSR 접수/처리 workflow (`/settings/dsr`, `/admin/dsr`, `app.dsr_requests`)
 - [x] 콘텐츠 신고/게시중단/복구/이의제기 workflow (`/settings/moderation`, `/admin/moderation`,
       `app.content_reports`)
-- [ ] 처리방침 placeholder (`docs/legal/privacy-policy.md`)
+- [x] 처리방침 구체화 (`docs/legal/privacy-policy.md` draft-0.2, 2026-11-29 — 남은 갭은 §9.2)
 - [ ] PR 템플릿에 PIPA 점검 체크리스트
 - [ ] CHANGELOG에 PII 영향 변경 명시
+
+## 9. 처리방침 draft-0.2 근거와 남은 갭 (2026-11-29 전수 조사)
+
+### 9.1 처리방침 문장 ↔ 코드 근거
+
+| 처리방침                                                                                      | 근거                                                                                                                                                                                   |
+| --------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| §2 Google 수신 항목(sub·email·email_verified·name, 사진 미저장), scope `openid email profile` | `apps/api/app/services/oauth_google.py:164,386-394,567-578`                                                                                                                            |
+| §2 네이버·카카오(키가 있을 때만)                                                              | `oauth_google.py:168-197`, 배포 compose는 Google 키만 `infra/docker-compose.app.yml:149-150`                                                                                           |
+| §2 비밀번호 Argon2id                                                                          | `apps/api/app/core/security.py:18`                                                                                                                                                     |
+| §2 세션 IP 원문·User-Agent                                                                    | `apps/api/app/models/session.py:57-58`, `apps/api/app/services/auth_session.py:139-140`                                                                                                |
+| §2 초대 이메일(비회원 가능)                                                                   | `apps/api/app/models/companion.py:33-37`, `apps/api/app/services/email_service.py:117-144`                                                                                             |
+| §2 만 14세 확인 없음                                                                          | `apps/api/app/schemas/auth.py:15-32`(가입 필드), `apps/api/app/schemas/consent.py:48`                                                                                                  |
+| §3 탈퇴 유예 30일·세션 +30일·감사 90일 skip                                                   | `apps/api/app/services/admin_etl.py:118-121`, `apps/api/app/services/admin_retention.py:634-716`                                                                                       |
+| §3 위치 확인자료 6개월 → archive(archive 파기 없음)                                           | `admin_retention.py:738-769`                                                                                                                                                           |
+| §3 휴지통 30일·신고 증거 180일·텔레그램 본문 30일·MCP 30일                                    | `apps/api/app/services/storage_lifecycle.py:27`, `apps/api/app/core/config.py:706,1014,1016`                                                                                           |
+| §3·§10 세션 7일 미끄럼 / 로그인 유지 365일 / access 10분                                      | `config.py:698-703`, `auth_session.py:103-107,172`                                                                                                                                     |
+| §4 dry-run + 수동 실행                                                                        | `admin_etl.py:194,239,245`, `config.py:1036-1037`                                                                                                                                      |
+| §6·§7 Resend 전송 필드                                                                        | `email_service.py:351-365`, `config.py:711`                                                                                                                                            |
+| §7 Telegram 본문 항목                                                                         | `apps/api/app/services/telegram_itinerary.py:30-56`, `apps/api/app/services/telegram_messages.py:22-56`                                                                                |
+| §8 visitkorea 이미지 no-referrer·lazy                                                         | `apps/web/components/map/SourceIntroduction.tsx:36,45-47`, `apps/api/app/services/source_introduction.py:56,204`                                                                       |
+| §8 VWorld 타일 단말 직접                                                                      | `apps/web/vendor/vworld-map-web-1.0.4.tgz`(`dist/vworldTileRequest.js`), `apps/web/tests/vworldTileScheme.test.ts:22`                                                                  |
+| §8 unpkg maki 아이콘                                                                          | `packages/domain/src/markerIcons.ts:12,25`, `apps/web/components/map/MakiIcon.tsx:59`                                                                                                  |
+| §8 날씨는 내부 DB만                                                                           | `apps/api/app/services/poi_weather.py:34-38`, kor-travel-weather `routers/weather.py`(`/resolve`)                                                                                      |
+| §8 Kakao·Naver 검색어·장소 좌표                                                               | `apps/api/app/api/v1/search.py:253-289`, `apps/api/app/services/poi_kakao_phone.py:91`                                                                                                 |
+| §9 기기 좌표 미전송                                                                           | `apps/web/lib/useLocationFollow.ts:18,54`, `apps/web/components/map/FeatureMapView.tsx:540-576`, `apps/web/components/map/MapSearchBox.tsx:69-72`, `apps/mobile/lib/location.ts:45-50` |
+| §9 확인자료 기록 항목                                                                         | `apps/api/app/models/audit.py:31-52`, `apps/api/app/middleware/location_audit.py:127`                                                                                                  |
+| §10 쿠키 속성                                                                                 | `apps/api/app/core/session_cookies.py:25-42`                                                                                                                                           |
+| §10 공유 토큰 sessionStorage                                                                  | `apps/web/lib/sharedTokenStash.ts:8-22`                                                                                                                                                |
+| §11 DSR 10일                                                                                  | `apps/api/app/services/dsr_requests.py:30,65`                                                                                                                                          |
+| §12 관리자 가림·사유 후 열람                                                                  | `apps/api/app/api/v1/admin/users.py:89,117-124,238-250`                                                                                                                                |
+
+### 9.2 코드·운영 갭 (공개 전 해소 — `docs/tasks.md` T-PRIVACY-GAPS)
+
+1. 파기 실행이 수동(킬스위치 기본 off) — 자동 실행 전환 또는 운영 절차 확정
+2. 탈퇴 시 단독 소유 여행·메모·댓글·첨부가 남는다
+3. `email_queue`(수신 이메일·토큰 링크) 파기 없음
+4. `location_access_log_archive` 파기 없음
+5. 백업(`pinvi_backup_dir`) 보존 기한·자동 정리 없음(T-VN-H49)
+6. API stdout에 수신 이메일 원문(`email_service.py:316,348,365`), uvicorn access log에 클라이언트 IP — 컨테이너
+   로그 회전·보존(`logging:` max-size/max-file) 설정 없음(PinVi `infra/*.yml`, Manager compose 모두)
+7. 동의·철회 이력, DSR 기록 보관 기간 미정
+8. 만 14세 미만 확인 없음
+9. unpkg.com 외부 아이콘 → 자체 호스팅이면 §8 한 줄이 빠진다
+10. 가입 시 위치 동의(`lbs_tos`, `location_collection`)가 필수인데 기기 좌표를 서버로 보내는 기능은 없다 — 최소 수집 관점 검토
