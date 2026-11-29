@@ -112,10 +112,39 @@ describe('FeaturePopupCard — 지도 팝업 상세 미리보기', () => {
     // 원본 그대로(크롭·필터 없음) — 공공누리 변경금지.
     const thumb = screen.getByTestId('feature-popup-thumbnail');
     expect(thumb).toHaveAttribute('alt', '늘푸른약국 외관');
-    expect(thumb).toHaveClass('object-contain');
+    expect(thumb).toHaveStyle({ objectFit: 'contain' });
+    expect(thumb).toHaveAttribute('data-no-derivatives', 'true');
     expect(screen.getByTestId('feature-popup-overview')).toHaveClass('line-clamp-2');
+    // 사진 곁 출처 줄 + 공공누리 유형 링크(ADR-080 결정 3) — 말줄임 없이 줄바꿈.
+    const caption = screen.getByTestId('feature-popup-attribution');
+    expect(caption).toHaveTextContent('출처: 한국관광공사 · 공공누리 제3유형: 출처표시 + 변경금지');
+    expect(caption).not.toHaveClass('truncate');
+    expect(caption).toHaveClass('break-words');
+    const license = screen.getByTestId('feature-popup-license');
+    expect(license).toHaveAttribute('href', 'https://www.kogl.or.kr/info/licenseType3.do');
+    expect(license).toHaveAttribute('target', '_blank');
+    expect(license).toHaveAttribute('data-kogl-type', '3');
+  });
+
+  it('기준일이 있으면 출처 줄에 함께 적는다', () => {
+    const dated = {
+      ...CARD,
+      introduction: {
+        ...(CARD as Extract<FeatureDetailCard, { kind: 'place' }>).introduction!,
+        reference_date: '2026-05-31',
+      },
+    } as FeatureDetailCard;
+    render(
+      <FeaturePopupCard
+        name="늘푸른약국"
+        card={dated}
+        onClose={vi.fn()}
+        testId="feature-map"
+        now={NOW}
+      />,
+    );
     expect(screen.getByTestId('feature-popup-attribution')).toHaveTextContent(
-      '출처: 한국관광공사 · 공공누리 제3유형: 출처표시 + 변경금지',
+      '출처: 한국관광공사 · 기준일 2026-05-31 · 공공누리 제3유형',
     );
   });
 

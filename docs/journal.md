@@ -76,6 +76,7 @@
 - 재동의 영향 없음: 문서 표시 버전(draft-0.2)과 동의 기록 버전(`ACCEPTED_CONSENT_VERSIONS=("v1.0",)`)은 별개이고,
   동의 게이트는 버전을 거르지 않는다(`apps/api/app/core/consent_deps.py`). 강제 재동의 로직은 바꾸지 않았다.
 - 법령·외부 근거 URL은 `docs/legal/README.md` "처리방침 작성 근거". 법률 자문이 아니며 변호사 검토 마커는 남겼다.
+
 ## 2026-11-29 (claude) — 장소 정보 아이콘 항목·날짜 옆 날씨·예보 축약·지도 팝업 미리보기(화면 개선 4건)
 
 - 요청(소유자, 스크린샷 3장): ① 장소 상세 항목 칩(날씨·예보/영업 정보/메모/링크…)을 글자 없이 아이콘만 ② "날짜 날씨"도 장소별
@@ -109,6 +110,9 @@
   outline), 탐색 지도 팝업 미리보기 → 상세보기 전체 시트, 여행 지도 팝업 컴팩트 "일정에 추가", 390px 팝업 화면 안. live 카탈로그
   WX-009 출처 셀렉터를 `[title^="출처: "]`로(출처가 span 괄호에서 아이콘 버튼 툴팁으로 옮겼다).
 - 전/후 스크린샷: mocked canvas(`PINVI_E2E_EXPECT_VWORLD_CANVAS=1`, Docker `pinvi-pw-node26:1.65.0`) 데스크톱 1440·모바일 390.
+- #818(ADR-080) rebase 후속: 팝업 사진은 domain `introductionThumbnail`(`SOURCE_IMAGE_FIT` contain)로 고르고, 사진 바로 아래 출처 줄(기준일 포함)과
+  공공누리 유형 링크(`license_url`, 새 창)를 말줄임 없이 붙인다(`truncate` 제거, 줄바꿈). 팝업의 사진·소개·출처 선택은
+  `apps/web/lib/featurePopupMedia.ts` 한 곳 — 국가유산 `unverified_images`(#822) 같은 다른 이미지 묶음은 여기서 이어 붙인다.
 
 ## 2026-11-28 (claude) — 내 위치 따라가기가 검색 선택 이동을 되돌리던 문제(탐색·여행 지도, PR #816)
 

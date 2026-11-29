@@ -1,18 +1,18 @@
 'use client';
 
 import { WeatherIcon } from '@/components/weather/WeatherIcon';
+import { featurePopupMedia } from '@/lib/featurePopupMedia';
 import { useMinuteNow } from '@/lib/usePoiWeather';
 import {
-  cardIntroduction,
   conditionLabel,
   currentWeather,
   formatTemp,
   todayHoursLine,
   todayRange,
-  visibleIntroductionImages,
+  type IntroductionThumbnail,
 } from '@pinvi/domain';
 import type { FeatureDetailCard, FeatureWeatherCard } from '@pinvi/schemas';
-import { CalendarDays, Clock, Loader2, MapPin, Plus, X } from 'lucide-react';
+import { CalendarDays, Clock, ExternalLink, Loader2, MapPin, Plus, X } from 'lucide-react';
 import { useMemo, useState, type ReactNode } from 'react';
 
 const NO_FAILED: ReadonlySet<string> = new Set();
@@ -105,27 +105,67 @@ function WeatherLine({ weather, now }: { weather: FeatureWeatherCard; now: numbe
   );
 }
 
+/** 원본 사진을 작은 틀에 크롭·필터 없이(`thumbnail.fit` = contain, ADR-080) 그린다. 글자·배지를 얹지 않는다. */
 function Thumbnail({
-  image,
+  thumbnail,
   onError,
 }: {
-  image: { url: string; alt: string };
+  thumbnail: IntroductionThumbnail;
   onError: () => void;
 }) {
   return (
     <span className="flex size-14 shrink-0 items-center justify-center border border-hairline bg-surface-soft">
       {/* eslint-disable-next-line @next/next/no-img-element -- 원본 그대로 표시(next/image 최적화 = 변형 금지) */}
       <img
-        src={image.url}
-        alt={image.alt}
+        src={thumbnail.image.url}
+        alt={thumbnail.image.alt}
         loading="lazy"
         decoding="async"
         referrerPolicy="no-referrer"
         onError={onError}
-        className="block max-h-full max-w-full object-contain"
+        style={{ objectFit: thumbnail.fit }}
+        className="block max-h-full max-w-full"
         data-testid="feature-popup-thumbnail"
+        data-no-derivatives={thumbnail.image.no_derivatives ? 'true' : 'false'}
       />
     </span>
+  );
+}
+
+/**
+ * 사진 곁 출처 줄 + 공공누리 유형 링크(사진마다, ADR-080 결정 3). 좁은 팝업에서도 말줄임하지 않고 줄바꿈한다 —
+ * 공공누리 표시가 잘리면 안 된다. 사진 없이 소개문만 있으면 출처 줄만.
+ */
+function SourceCaption({
+  thumbnail,
+  attribution,
+}: {
+  thumbnail: IntroductionThumbnail | null;
+  attribution: string | null;
+}) {
+  const line = thumbnail?.attribution ?? attribution;
+  if (!line) return null;
+  return (
+    <p className="mt-1 break-words leading-snug text-muted" data-testid="feature-popup-attribution">
+      {line}
+      {thumbnail && (
+        <>
+          {' · '}
+          <a
+            href={thumbnail.licenseUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-0.5 text-ink underline underline-offset-2 hover:text-body"
+            data-testid="feature-popup-license"
+            data-kogl-type={thumbnail.image.kogl_type}
+          >
+            {thumbnail.licenseLabel}
+            <ExternalLink className="size-3" aria-hidden="true" />
+            <span className="sr-only">(새 창)</span>
+          </a>
+        </>
+      )}
+    </p>
   );
 }
 
@@ -279,8 +319,8 @@ function PopupActions({
  * 영업시간(행사는 기간)·날씨 한 줄·대표 사진 썸네일·소개 두 줄을 **값이 있는 것만** 보이고, "상세보기"는
  * 소개 전문·영업시간·이미지 갤러리·공공누리·이용 안내가 있는 전체 상세 시트를 연다.
  *
- * 썸네일은 원본 이미지를 크롭·필터 없이(`object-contain`) 작은 틀에 그리고, 출처·공공누리 표시를 같은
- * 카드에 단다(공공누리 출처표시·변경금지 — 상세 시트와 같은 규칙).
+ * 썸네일은 domain `introductionThumbnail`(`SOURCE_IMAGE_FIT` = contain, 크롭·필터 금지)로 고르고, 사진 바로
+ * 아래 출처 줄(기준일 포함)과 공공누리 유형 링크를 말줄임 없이 붙인다(ADR-080 — 상세 시트와 같은 규칙).
  */
 export function FeaturePopupCard({
   name,
@@ -299,16 +339,8 @@ export function FeaturePopupCard({
 }: FeaturePopupCardProps) {
   const clock = useMinuteNow();
   const [failedImages, setFailedImages] = useState<ReadonlySet<string>>(NO_FAILED);
-  const introduction = cardIntroduction(card);
-  const thumbnail = introduction
-    ? (visibleIntroductionImages(introduction, failedImages)[0] ?? null)
-    : null;
-  const overview = introduction?.overview?.trim() || null;
-  // 출처·공공누리는 소개문·사진이 보일 때만 함께 단다.
-  const attribution =
-    introduction && (thumbnail || overview)
-      ? [`출처: ${introduction.attribution}`, thumbnail?.license_label].filter(Boolean).join(' · ')
-      : null;
+  // 사진·소개·출처 선택은 한 곳(`featurePopupMedia`)에서 — 팝업은 그 결과만 그린다.
+  const { thumbnail, overview, attribution } = featurePopupMedia(card, failedImages);
 
   return (
     <div
@@ -319,8 +351,8 @@ export function FeaturePopupCard({
       <div className="flex items-start gap-2">
         {thumbnail && (
           <Thumbnail
-            image={thumbnail}
-            onError={() => setFailedImages((prev) => new Set(prev).add(thumbnail.url))}
+            thumbnail={thumbnail}
+            onError={() => setFailedImages((prev) => new Set(prev).add(thumbnail.image.url))}
           />
         )}
         <PopupHeading
@@ -331,21 +363,15 @@ export function FeaturePopupCard({
           testId={testId}
         />
       </div>
+      {/* 사진이 있으면 출처·공공누리 링크를 사진 바로 아래에 붙인다(이미지와 함께). */}
+      {thumbnail && <SourceCaption thumbnail={thumbnail} attribution={null} />}
       <FactLines card={card} weather={weather} now={now ?? clock} />
       {overview && (
         <p className="mt-1.5 line-clamp-2 text-body" data-testid="feature-popup-overview">
           {overview}
         </p>
       )}
-      {attribution && (
-        <p
-          className="mt-0.5 truncate text-muted"
-          title={attribution}
-          data-testid="feature-popup-attribution"
-        >
-          {attribution}
-        </p>
-      )}
+      {!thumbnail && <SourceCaption thumbnail={null} attribution={attribution} />}
       <LoadState card={card} loading={loading} error={error} />
       <PopupActions
         onOpenDetail={onOpenDetail}

@@ -346,9 +346,15 @@ test.describe('컴팩트 팝업·날씨 — 지도 팝업', () => {
     await expect(popup.getByTestId('feature-popup-schedule')).toContainText('09:00~19:00');
     await expect(popup.getByTestId('feature-popup-weather')).toContainText(/현재 기온 6°C · 비/);
     await expect(popup.getByTestId('feature-popup-thumbnail')).toHaveCSS('object-fit', 'contain');
-    await expect(popup.getByTestId('feature-popup-attribution')).toContainText(
-      '출처: 한국관광공사 · 공공누리 제1유형',
+    const caption = popup.getByTestId('feature-popup-attribution');
+    await expect(caption).toContainText('출처: 한국관광공사 · 공공누리 제1유형: 출처표시');
+    // 공공누리 유형 링크는 사진마다, 잘리지 않는다(말줄임·넘침 없음).
+    await expect(popup.getByTestId('feature-popup-license')).toHaveAttribute(
+      'href',
+      'https://www.kogl.or.kr/info/licenseType1.do',
     );
+    expect(await caption.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+    await expect(caption).not.toHaveCSS('text-overflow', 'ellipsis');
     // 소개는 두 줄로 잘린다 — 전문은 상세 시트에.
     const overview = popup.getByTestId('feature-popup-overview');
     const clipped = await overview.evaluate((el) => el.scrollHeight > el.clientHeight + 1);
@@ -416,7 +422,12 @@ test.describe('컴팩트 팝업·날씨 — 지도 팝업', () => {
     const popup = page.getByTestId('feature-map-popup');
     await expect(popup).toBeVisible();
     await expect(popup.getByTestId('feature-popup-address')).toBeVisible();
+    // 좁은 팝업에서도 공공누리 유형 링크가 통째로 보인다(줄바꿈, 말줄임 없음).
+    const license = popup.getByTestId('feature-popup-license');
+    await expect(license).toHaveText(/공공누리 제1유형: 출처표시/);
+    const licenseBox = (await license.boundingBox())!;
     const box = (await popup.boundingBox())!;
+    expect(licenseBox.x + licenseBox.width).toBeLessThanOrEqual(box.x + box.width);
     expect(box.x).toBeGreaterThanOrEqual(0);
     expect(box.x + box.width).toBeLessThanOrEqual(390);
     const scrollWidth = await page.evaluate(() => document.scrollingElement!.scrollWidth);
