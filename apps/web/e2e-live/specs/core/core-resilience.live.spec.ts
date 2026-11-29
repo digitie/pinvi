@@ -77,7 +77,7 @@ test.describe('CORE resilience', () => {
   });
 
   test('CORE-024 팝업의 제한된 상세가 느린 날씨를 기다리지 않는다', async ({ page }, testInfo) => {
-    test.skip(isMobileViewport(page), '모바일은 상세 시트 직행');
+    test.skip(isMobileViewport(page), '데스크톱 팝업 기준 측정(모바일 팝업은 CORE-013)');
     await openExploreMap(page);
     const [pin] = await clickableFeatureMarkers(page, 1);
     expect(pin).toBeTruthy();

@@ -14,6 +14,7 @@ const tripId = '11111111-1111-4111-8111-111111111111';
 const userId = '22222222-2222-4222-8222-222222222222';
 const poiId = '44444444-4444-4444-8444-444444444444';
 const DATE = '2026-07-01';
+const DATE2 = '2026-07-02';
 const PNG = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==',
   'base64',
@@ -24,12 +25,14 @@ const forecast = (
   value: number,
   unit: string | null,
   provider = 'python-kma-api',
+  date = DATE,
 ) => ({
   metric_key: key,
   metric_name: null,
   forecast_style: 'short',
   timeline_bucket: 'forecast',
-  valid_at: `${DATE}T15:00:00+09:00`,
+  valid_at: `${date}T15:00:00+09:00`,
+  issued_at: `${DATE}T05:00:00+09:00`,
   provider,
   value_number: value,
   value_text: null,
@@ -50,6 +53,12 @@ const DAY_CARD = {
     forecast('FEELS_LIKE', 5.2, 'deg_c', 'openweathermap'),
     forecast('CLOUD_COVER', 0, '%', 'openweathermap'),
     forecast('REH', 78, '%', 'openweathermap'),
+    // 2일차(선택 안 한 일자) — 날짜 칩 팝업으로 본다.
+    forecast('TMP', 8, 'deg_c', 'python-kma-api', DATE2),
+    forecast('TMN', 2, 'deg_c', 'python-kma-api', DATE2),
+    forecast('TMX', 11, 'deg_c', 'python-kma-api', DATE2),
+    forecast('SKY', 1, 'code', 'python-kma-api', DATE2),
+    forecast('POP', 10, '%', 'python-kma-api', DATE2),
   ],
 };
 
@@ -103,6 +112,16 @@ const TRIP_VIEW = {
       weather_cards: { 'card-1': DAY_CARD },
       weather_by_feature_id: { 'feat-bella': { state: 'found', card_key: 'card-1' } },
       pois: [POI],
+    },
+    {
+      day_index: 2,
+      date: DATE2,
+      effective_date: DATE2,
+      title: '2일차',
+      holidays: [],
+      weather_cards: { 'card-1': DAY_CARD },
+      weather_by_feature_id: { 'feat-bella': { state: 'found', card_key: 'card-1' } },
+      pois: [{ ...POI, poi_id: '44444444-4444-4444-8444-444444444445', sort_order: '0200' }],
     },
   ],
   companions: [],
@@ -233,60 +252,91 @@ async function mockRoutes(page: Page) {
 const canvasOnly = () =>
   test.skip(process.env.PINVI_E2E_EXPECT_VWORLD_CANVAS !== '1', 'VWorld canvas 검증 환경에서 실행');
 
+/** 팝업 상자 크기(px) — PR 본문 전/후 표의 근거(annotation). */
+async function recordPopupSize(
+  page: Page,
+  name: string,
+): Promise<{ width: number; height: number }> {
+  const box = (await page.locator('.maplibregl-popup-content').first().boundingBox())!;
+  const size = { width: Math.round(box.width), height: Math.round(box.height) };
+  test
+    .info()
+    .annotations.push({ type: 'popup-size', description: `${name} ${size.width}x${size.height}` });
+  return size;
+}
+
 test.describe('컴팩트 팝업·날씨 — 일정', () => {
   test.use({ viewport: { width: 1440, height: 900 } });
 
-  test('컴팩트 팝업·날씨 — 날짜 옆 날씨 칩은 최고/최저를 보이고 누르면 그 날짜 예보 팝업이 열린다', async ({
+  test('컴팩트 팝업·날씨 — 날짜 옆 날씨 칩은 최고/최저를 보이고, 선택 안 한 일자는 누르면 그 날짜 예보 팝업', async ({
     page,
   }) => {
     await mockRoutes(page);
     await page.goto(`/trips/${tripId}`);
-    const chip = page.getByTestId('trip-day-weather-chip');
-    await expect(chip).toHaveText('13°/5°');
-    await expect(chip).toHaveAccessibleName(/^1일차 날씨: 흐림, 최고 13도, 최저 5도, 강수확률 30%/);
-    await chip.click();
+    const chips = page.getByTestId('trip-day-weather-chip');
+    await expect(chips).toHaveCount(2);
+    // 선택한 1일차는 아래 "날짜 날씨" 요약이 같은 내용을 보이므로 칩은 표시만(팝업 없음).
+    const day1 = chips.nth(0);
+    await expect(day1).toHaveText('13°/5°');
+    await expect(day1).toHaveAttribute('data-interactive', 'false');
+    await expect(day1).toHaveAccessibleName(/^1일차 날씨: 흐림, 최고 13도, 최저 5도, 강수확률 30%/);
+
+    const day2 = chips.nth(1);
+    await expect(day2).toHaveText('11°/2°');
+    await expect(day2).toHaveAttribute('data-interactive', 'true');
+    // 키보드로 연다 — 초점이 팝업 안으로 들어가고, Escape로 닫으면 칩으로 돌아온다.
+    await day2.focus();
+    await page.keyboard.press('Enter');
     const popover = page.getByTestId('trip-day-weather-popover');
     await expect(popover).toBeVisible();
-    await expect(popover).toContainText('최저 5°C');
-    await expect(popover).toContainText('최고 13°C');
-    await expect(popover).toContainText('강수확률 30%');
+    await expect(popover).toContainText('최저 2°C');
+    await expect(popover).toContainText('최고 11°C');
+    expect(await popover.evaluate((el) => el.contains(document.activeElement))).toBe(true);
+    // 화면 왼쪽 끝에 붙지 않는다(collisionPadding 16).
+    expect((await popover.boundingBox())!.x).toBeGreaterThanOrEqual(15);
     await page.keyboard.press('Escape');
     await expect(popover).toHaveCount(0);
-    await expect(chip).toBeFocused();
+    await expect(day2).toBeFocused();
   });
 
-  test('컴팩트 팝업·날씨 — 예보는 핵심만 보이고 출처는 아이콘 팝업(출처·갱신·오래된 정보)', async ({
+  test('컴팩트 팝업·날씨 — 예보는 핵심만 한 줄, 출처는 아이콘 팝업(그룹 갱신 시각·오래된 정보)', async ({
     page,
   }) => {
     await mockRoutes(page);
     await page.goto(`/trips/${tripId}`);
     const day = page.getByRole('region', { name: '날짜 날씨' });
     const group = day.getByTestId('trip-weather-group');
-    await expect(group).toContainText('하늘 흐림');
+    await expect(group).toContainText('흐림');
     // 출처·부가 지표는 본문에 없다.
     await expect(day).not.toContainText('OpenWeatherMap');
     await expect(day.getByText('습도 78%')).toBeHidden();
-    // 한두 줄 — 24px 줄(출처 아이콘·+N 버튼 높이) 두 줄 + 여유.
-    const box = (await group.boundingBox())!;
-    expect(box.height).toBeLessThanOrEqual(56);
+    // 데스크톱 패널에서 핵심 지표는 한 줄(24px 줄 — 출처 아이콘·+N 버튼 높이).
+    expect((await group.boundingBox())!.height).toBeLessThanOrEqual(30);
 
     await group.getByRole('button', { name: /나머지 지표 3개 더 보기/ }).click();
     await expect(day.getByText('습도 78%')).toBeVisible();
 
+    // 키보드로 출처 팝업을 연다 — 누를 것이 없어 팝업 자체가 초점을 받는다.
     const info = group.getByTestId('trip-weather-source-trigger');
     await expect(info).toHaveAttribute('data-stale', 'true');
-    await info.click();
+    await info.focus();
+    await page.keyboard.press('Enter');
     const popover = page.getByTestId('trip-weather-source-popover');
     await expect(popover).toBeVisible();
+    await expect(popover).toBeFocused();
     await expect(popover.getByTestId('trip-weather-source-providers')).toHaveText(
       /기상청.*OpenWeatherMap|OpenWeatherMap.*기상청/,
     );
-    await expect(popover.getByTestId('trip-weather-source-updated')).toHaveText('7.1 11:00');
+    // 그룹 값들의 발표 시각(카드 최신 시각 11:00이 아니다).
+    await expect(popover.getByTestId('trip-weather-source-updated')).toHaveText('7.1 05:00');
     await expect(popover.getByTestId('trip-weather-source-stale')).toContainText(
       '오래된 정보 포함',
     );
-    // 작은 팝업 — 화면 폭의 일부만.
-    expect((await popover.boundingBox())!.width).toBeLessThanOrEqual(260);
+    const box = (await popover.boundingBox())!;
+    expect(box.width).toBeLessThanOrEqual(260);
+    expect(box.x).toBeGreaterThanOrEqual(15);
+    await page.keyboard.press('Escape');
+    await expect(info).toBeFocused();
   });
 
   test('컴팩트 팝업·날씨 — 장소 정보 항목 버튼은 아이콘만, 이름·툴팁·펼침 상태를 유지한다', async ({
@@ -327,7 +377,7 @@ test.describe('컴팩트 팝업·날씨 — 일정', () => {
 });
 
 test.describe('컴팩트 팝업·날씨 — 지도 팝업', () => {
-  test('컴팩트 팝업·날씨 — 탐색 지도 팝업은 상세 미리보기, 상세보기는 전체 상세 시트를 연다', async ({
+  test('컴팩트 팝업·날씨 — 탐색 지도 팝업은 작은 상세 미리보기, 상세보기는 전체 상세 시트를 연다', async ({
     page,
   }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
@@ -344,7 +394,7 @@ test.describe('컴팩트 팝업·날씨 — 지도 팝업', () => {
     await expect(popup.getByTestId('feature-popup-category')).toHaveText('약국');
     await expect(popup.getByTestId('feature-popup-address')).toContainText('강원 춘천시 중앙로 12');
     await expect(popup.getByTestId('feature-popup-schedule')).toContainText('09:00~19:00');
-    await expect(popup.getByTestId('feature-popup-weather')).toContainText(/현재 기온 6°C · 비/);
+    await expect(popup.getByRole('img', { name: /^현재 기온 6°C, 비/ })).toBeVisible();
     await expect(popup.getByTestId('feature-popup-thumbnail')).toHaveCSS('object-fit', 'contain');
     const caption = popup.getByTestId('feature-popup-attribution');
     await expect(caption).toContainText('출처: 한국관광공사 · 공공누리 제1유형: 출처표시');
@@ -355,12 +405,15 @@ test.describe('컴팩트 팝업·날씨 — 지도 팝업', () => {
     );
     expect(await caption.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
     await expect(caption).not.toHaveCSS('text-overflow', 'ellipsis');
-    // 소개는 두 줄로 잘린다 — 전문은 상세 시트에.
-    const overview = popup.getByTestId('feature-popup-overview');
-    const clipped = await overview.evaluate((el) => el.scrollHeight > el.clientHeight + 1);
-    expect(clipped).toBe(true);
-    // 옛 팝업(이름·분류 + 큰 버튼 두 줄)보다 작은 면적 — 폭 280px 안.
-    expect((await popup.boundingBox())!.width).toBeLessThanOrEqual(282);
+    // 소개는 한 줄 말줄임 — 전문은 상세 시트에.
+    await expect(popup.getByTestId('feature-popup-overview')).toHaveCSS(
+      'text-overflow',
+      'ellipsis',
+    );
+    // 옛 팝업(이름·분류 + 전폭 버튼 두 줄, 약 200×170)과 같은 크기대.
+    const size = await recordPopupSize(page, 'desktop-explore');
+    expect(size.width).toBeLessThanOrEqual(240);
+    expect(size.height).toBeLessThanOrEqual(190);
 
     await popup.getByTestId('feature-map-detail-open').click();
     const sheet = page.getByTestId('feature-detail-modal');
@@ -390,7 +443,7 @@ test.describe('컴팩트 팝업·날씨 — 지도 팝업', () => {
     await expect(card).toBeVisible();
     await expect(card).toHaveAttribute('data-loaded', 'true');
     await expect(card.getByTestId('feature-popup-address')).toContainText('강원 춘천시 중앙로 12');
-    await expect(card.getByTestId('feature-popup-weather')).toContainText('현재 기온 6°C');
+    await expect(card.getByRole('img', { name: /^현재 기온 6°C/ })).toBeVisible();
     const add = card.getByRole('button', { name: '일정에 추가' });
     await expect(add).toHaveText('추가');
     const addBox = (await add.boundingBox())!;
@@ -398,11 +451,14 @@ test.describe('컴팩트 팝업·날씨 — 지도 팝업', () => {
     // 두 버튼은 한 줄에 — 옛 팝업의 전폭 버튼 두 줄이 아니다.
     expect(Math.abs(addBox.y - detailBox.y)).toBeLessThan(2);
     expect(addBox.width).toBeLessThan(detailBox.width);
+    const size = await recordPopupSize(page, 'desktop-trip');
+    expect(size.width).toBeLessThanOrEqual(240);
+    expect(size.height).toBeLessThanOrEqual(190);
     await card.getByTestId('trip-map-detail-open').click();
     await expect(page.getByTestId('feature-detail-modal')).toBeVisible();
   });
 
-  test('컴팩트 팝업·날씨 — 390px 모바일 탐색 지도 팝업은 화면 안에 들어가고 가로 스크롤이 없다', async ({
+  test('컴팩트 팝업·날씨 — 390px 모바일 탭은 팝업이 먼저, 상세보기 → 시트, 바깥 탭·드래그로 닫힘', async ({
     page,
   }) => {
     await page.setViewportSize({ width: 390, height: 844 });
@@ -414,23 +470,70 @@ test.describe('컴팩트 팝업·날씨 — 지도 팝업', () => {
     );
     await expect(marker).toBeVisible({ timeout: 20_000 });
     await marker.click();
-    // 모바일 탭은 상세 시트를 바로 연다(ADR-056) — 닫으면 미리보기 팝업이 남는다.
-    const sheet = page.getByTestId('feature-detail-modal');
-    await expect(sheet).toBeVisible();
-    await page.keyboard.press('Escape');
-    await expect(sheet).toHaveCount(0);
+    // ADR-056 개정(2026-11-30): 모바일도 시트 직행이 아니라 작은 팝업이 먼저.
     const popup = page.getByTestId('feature-map-popup');
     await expect(popup).toBeVisible();
+    await expect(page.getByTestId('feature-detail-modal')).toHaveCount(0);
     await expect(popup.getByTestId('feature-popup-address')).toBeVisible();
-    // 좁은 팝업에서도 공공누리 유형 링크가 통째로 보인다(줄바꿈, 말줄임 없음).
     const license = popup.getByTestId('feature-popup-license');
     await expect(license).toHaveText(/공공누리 제1유형: 출처표시/);
-    const licenseBox = (await license.boundingBox())!;
     const box = (await popup.boundingBox())!;
+    const licenseBox = (await license.boundingBox())!;
     expect(licenseBox.x + licenseBox.width).toBeLessThanOrEqual(box.x + box.width);
     expect(box.x).toBeGreaterThanOrEqual(0);
     expect(box.x + box.width).toBeLessThanOrEqual(390);
-    const scrollWidth = await page.evaluate(() => document.scrollingElement!.scrollWidth);
-    expect(scrollWidth).toBeLessThanOrEqual(390);
+    const size = await recordPopupSize(page, 'mobile-explore');
+    expect(size.width).toBeLessThanOrEqual(240);
+    expect(await page.evaluate(() => document.scrollingElement!.scrollWidth)).toBeLessThanOrEqual(
+      390,
+    );
+
+    // 상세보기 → 시트, 시트가 열리면 팝업은 내려간다.
+    await popup.getByTestId('feature-map-detail-open').click();
+    const sheet = page.getByTestId('feature-detail-modal');
+    await expect(sheet).toBeVisible();
+    await expect(popup).toHaveCount(0);
+    // 시트를 닫으면 팝업을 다시 띄우지 않는다(선택 끝).
+    await page.keyboard.press('Escape');
+    await expect(sheet).toHaveCount(0);
+    await expect(popup).toHaveCount(0);
+
+    // 다시 탭 → 팝업, 바깥(지도 빈 곳) 탭 → 닫힘.
+    await marker.click();
+    await expect(popup).toBeVisible();
+    const mapBox = (await page.getByTestId('feature-map').boundingBox())!;
+    await page.mouse.click(mapBox.x + 40, mapBox.y + mapBox.height - 140);
+    await expect(popup).toHaveCount(0);
+
+    // 다시 탭 → 팝업, 지도를 끌면 닫힘.
+    await marker.click();
+    await expect(popup).toBeVisible();
+    await page.mouse.move(mapBox.x + 200, mapBox.y + mapBox.height - 200);
+    await page.mouse.down();
+    await page.mouse.move(mapBox.x + 120, mapBox.y + mapBox.height - 260, { steps: 8 });
+    await page.mouse.up();
+    await expect(popup).toHaveCount(0);
+  });
+
+  test('컴팩트 팝업·날씨 — 390px 모바일 여행 지도도 탭하면 팝업이 먼저, 상세보기로 시트', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await mockRoutes(page);
+    await page.goto(`/trips/${tripId}`);
+    canvasOnly();
+    const marker = page.locator('.maplibregl-marker.trip-map-feature-marker').first();
+    await expect(marker).toBeVisible({ timeout: 20_000 });
+    await marker.click();
+    const card = page.getByTestId('trip-map-popup-card');
+    await expect(card).toBeVisible();
+    await expect(page.getByTestId('feature-detail-modal')).toHaveCount(0);
+    await recordPopupSize(page, 'mobile-trip');
+    await card.getByTestId('trip-map-detail-open').click();
+    await expect(page.getByTestId('feature-detail-modal')).toBeVisible();
+    await expect(card).toHaveCount(0);
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('feature-detail-modal')).toHaveCount(0);
+    await expect(card).toHaveCount(0);
   });
 });

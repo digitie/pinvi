@@ -2631,8 +2631,9 @@ soft-delete / ADR-054 외부 소스 스냅샷 POI)은 참조할 feature가 없�
   `FeatureDetailModal`, **리팩터된 `ConflictDialog`**가 모두 이 훅을 경유한다(현
   `ConflictDialog`의 trap/restoration 결여를 해소).
 - **`FeatureDetailModal`은 모바일에서 bottom sheet**다: drag-handle + X를 thumb zone에 두고
-  `overflow-y-auto overscroll-contain`, `padding: max(1rem, env(safe-area-inset-*))`. 모바일에서
-  마커 탭은 중간 아이콘 없이 **시트를 바로 연다**.
+  `overflow-y-auto overscroll-contain`, `padding: max(1rem, env(safe-area-inset-*))`. ~~모바일에서
+  마커 탭은 중간 아이콘 없이 **시트를 바로 연다**.~~ → **2026-11-30 개정(아래 "개정")**: 모바일도 작은
+  미리보기 팝업이 먼저 뜨고, "상세보기"를 눌러야 시트가 열린다.
 - **weather는 인라인 기온 팝업을 유지**하고 "상세보기"(풀스크린 모달) 대상에서 제외한다.
   `WeatherMarker` + `currentTempC` 인라인 표시는 그대로 둔다.
 
@@ -2675,6 +2676,18 @@ soft-delete / ADR-054 외부 소스 스냅샷 POI)은 참조할 feature가 없�
   두고 소스만 추가한다.
 - match-confidence 임계값은 운영 데이터로 튜닝하고, 임계 근처 로그를 남겨 오귀속/누락 비율을 관측한다.
 - `prefers-reduced-motion`(시트 슬라이드/flyTo)은 알려진 갭으로 남기고 후속에서 다룬다(ADR-055 후속과 동일).
+
+### 개정 — 2026-11-30: 모바일 마커 탭도 미리보기 팝업 먼저(소유자 결정)
+
+- **결정**: 탐색 지도(`FeatureMapView`)·여행 지도(`TripMapView`) 모두, 모바일에서도 feature 마커를 누르면 데스크톱과
+  같은 작은 미리보기 팝업(`FeaturePopupCard` — 사진·분류·날씨·주소·오늘 영업시간·출처/공공누리·소개 한 줄)이 먼저
+  뜬다. 전체 상세 시트는 팝업의 "상세보기"로만 연다. 시트가 열리면 팝업을 내리고, 시트를 닫으면 선택을 끝낸다(팝업을
+  다시 띄우거나 다시 읽지 않는다). 모바일 팝업은 다른 곳 탭(`closeOnClick`)과 지도 드래그(`dragstart`)로 닫힌다.
+- **근거**: 2026-11-29 팝업이 상세의 핵심(분류·주소·영업·날씨·사진·소개)을 작은 면적에 담게 되면서, 바로 시트로 가면
+  지도 맥락을 잃는 비용이 이득보다 커졌다(소유자 2026-11-30). 팝업 버튼은 coarse pointer에서 44px(DESIGN.md).
+- **영향**: 팝업 비키기(`usePopupClearOfOverlays`)는 두 지도 모두 적용한다 — 그 자동 `panBy`는 drag가 아니라 팝업을
+  닫지 않고 내 위치 따라가기(#816)도 끄지 않는다. 좌표 없는 검색 결과 feature는 계속 시트로 바로 간다. live 카탈로그의
+  "모바일 직행" 단계(CORE-013·CORE-019·SRCH-045)는 "팝업 → 상세보기 → 시트"로 바꿨다.
 
 ## ADR-057: 여행 POI의 원천 feature 상태는 5상태 batch로 읽고 revision-aware stale cache로 재검증한다
 

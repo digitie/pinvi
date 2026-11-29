@@ -81,6 +81,42 @@ describe('TripDayWeatherChip — 날짜 옆 날씨', () => {
     expect(screen.queryByRole('dialog', { name: '1일차 날씨 예보' })).toBeNull();
   });
 
+  it('키보드로 열면 초점이 팝업 안 첫 컨트롤로 들어간다', async () => {
+    const user = userEvent.setup();
+    render(
+      <TripDayWeatherChip
+        dayLabel="2일차"
+        weather={{ state: 'found', card_key: 'card-1' }}
+        weatherCards={cards()}
+        date="2026-07-30"
+      />,
+    );
+    await user.tab();
+    expect(screen.getByTestId('trip-day-weather-chip')).toHaveFocus();
+    await user.keyboard('{Enter}');
+    const popover = screen.getByRole('dialog', { name: '2일차 날씨 예보' });
+    expect(popover).toContainElement(document.activeElement as HTMLElement);
+    // 첫 컨트롤 = 예보 그룹의 출처 아이콘.
+    expect(document.activeElement).toHaveAccessibleName('예보 출처·갱신 정보');
+  });
+
+  it('선택한 일자(interactive=false)는 팝업 없이 표시만 한다 — 아래 "날짜 날씨"와 중복하지 않는다', () => {
+    render(
+      <TripDayWeatherChip
+        dayLabel="1일차"
+        weather={{ state: 'found', card_key: 'card-1' }}
+        weatherCards={cards()}
+        date="2026-07-30"
+        interactive={false}
+      />,
+    );
+    const chip = screen.getByTestId('trip-day-weather-chip');
+    expect(chip.tagName).toBe('SPAN');
+    expect(chip).toHaveAttribute('data-interactive', 'false');
+    expect(screen.getByRole('img', { name: /^1일차 날씨: 흐림, 최고 13도/ })).toBe(chip);
+    expect(screen.queryByRole('button')).toBeNull();
+  });
+
   it('그 날짜 예보가 없거나 날씨가 없으면 아무것도 그리지 않는다', () => {
     const { container, rerender } = render(
       <TripDayWeatherChip

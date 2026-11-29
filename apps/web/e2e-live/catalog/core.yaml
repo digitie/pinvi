@@ -210,7 +210,7 @@
   notes: mapFitPadding.ts(fit anchor=검색 입력 줄, data-map-fit-panel) 기준.
 
 - id: CORE-013
-  title: 마커 선택/해제 — 데스크톱 팝업, 모바일 상세 시트 직행
+  title: 마커 선택/해제 — 미리보기 팝업(모바일은 팝업 → 상세보기 → 시트)
   priority: P1
   tags: [desktop, mobile, poi]
   preconditions:
@@ -220,11 +220,11 @@
     - /map → 첫 feature 마커 클릭/탭 → 닫기
   expected:
     - 데스크톱: .maplibregl-popup 제목, legend data-marker-selected=true 1개, 마커 data-selected=true → 닫기 후 0
-    - 모바일: feature-detail-modal(aria-modal) → close 후 사라짐
+    - 모바일: 미리보기 팝업 → 상세보기 → feature-detail-modal(aria-modal) → close 후 사라짐
   cleanup: [없음]
   automation: scripted
   spec: specs/core/core-map.live.spec.ts#CORE-013
-  notes: ADR-056 모바일 직행.
+  notes: ADR-056 2026-11-30 개정 — 모바일도 팝업 먼저.
 
 - id: CORE-014
   title: 줌 컨트롤 — 축척 막대(m/px)가 ×2 줄었다 돌아온다
@@ -319,7 +319,7 @@
     - account: test@test.com
   data_sources: [map:*]
   steps:
-    - /map(390x844) → 마커 탭 → 시트 검사 → 3가지 닫기
+    - /map(390x844) → 마커 탭 → 팝업 상세보기 → 시트 검사 → 3가지 닫기
   expected:
     - role=dialog, body[data-scroll-locked] + 계산된 overflow-y hidden, 시트가 뷰포트 안, 본문 스크롤 가능하면 scrollTop>0
     - 닫힌 뒤 data-scroll-locked 해제·overflow-y hidden 아님
@@ -384,7 +384,7 @@
     - account: test@test.com
   data_sources: [map:*, weather:map-rest]
   steps:
-    - /map → 마커 선택 → 상세보기(모바일 직행) → feature-detail-card-body 시간 측정, weather 응답 시간 기록
+    - /map → 마커 선택 → 상세보기 → feature-detail-card-body 시간 측정, weather 응답 시간 기록
   expected:
     - 3000ms 안에 해당 detail-card HTTP 응답과 UI가 일치한다. 200이면 선택 ID·kind·본문, 503이면 FEATURE_SERVICE_UNAVAILABLE와 공개 오류 안내를 확인한다.
   cleanup: [없음]

@@ -5,7 +5,7 @@
  * feature-map-detail-open), apps/web/app/(app)/map/page.tsx (heading '탐색 지도').
  */
 import { expect, test } from '@playwright/test';
-import { clickableFeatureMarkers, ensureFeatureMarkers, loginAsUser, shot } from '../../helpers/live';
+import { clickableFeatureMarkers, ensureFeatureMarkers, loginAsUser, openFeatureDetailFromPopup, shot } from '../../helpers/live';
 import {
   clickFeatureMarker,
   desktopOnly,
@@ -77,7 +77,7 @@ test.describe('SRCH explore map (/map)', () => {
     await expect(modal.title(page)).toContainText(title.slice(0, 6));
   });
 
-  test('SRCH-045 모바일 마커 탭 → 상세 시트 바로', async ({ page }) => {
+  test('SRCH-045 모바일 마커 탭 → 미리보기 팝업 → 상세보기 → 상세 시트', async ({ page }) => {
     mobileOnly();
     await gotoExplore(page);
     // touch emulation ignores mouse-wheel zoom; zoom with the keyboard until real feature pins render
@@ -86,8 +86,8 @@ test.describe('SRCH explore map (/map)', () => {
     test.skip(!pin, 'data: no tappable feature pin in the viewport');
     const label = ((await pin!.getAttribute('aria-label')) ?? '').trim();
     await pin!.tap();
-    // mobile opens the detail sheet straight away (FeatureMapView.handlePointClick); the popup selection
-    // stays underneath by design, so assert the sheet is the tapped place rather than popup absence
+    // ADR-056 amended 2026-11-30: the compact preview popup comes first, then '상세보기' opens the sheet
+    await openFeatureDetailFromPopup(page);
     await expect(modal.root(page)).toBeVisible({ timeout: 15_000 });
     await expect(modal.title(page)).toContainText(label.slice(0, 6), { timeout: 15_000 });
     await shot(page, 'SRCH-045', 'mobile-sheet');

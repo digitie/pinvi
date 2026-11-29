@@ -14,6 +14,7 @@ import {
   ensureFeatureMarkers,
   gotoTolerant,
   loginAsUser,
+  openFeatureDetailFromPopup,
   searchAndAddPlace,
   shot,
 } from '../../helpers/live';
@@ -117,9 +118,11 @@ test.describe('CORE map — explore map (/map)', () => {
     const title = (await pin!.getAttribute('aria-label')) ?? '';
     await pin!.click();
     if (isMobileViewport(page)) {
-      // ADR-056: mobile tap opens the detail sheet directly (FeatureMapView.handlePointClick)
+      // ADR-056 amended 2026-11-30: mobile tap shows the compact popup first; '상세보기' opens the sheet
+      await expect(page.getByTestId('feature-map-popup')).toBeVisible({ timeout: 30_000 });
+      await shot(page, 'CORE-013', 'mobile-popup');
+      await openFeatureDetailFromPopup(page);
       const modal = page.getByTestId('feature-detail-modal');
-      await expect(modal).toBeVisible({ timeout: 15_000 });
       await expect(modal).toHaveAttribute('aria-modal', 'true');
       await shot(page, 'CORE-013', 'mobile-sheet');
       await page.getByTestId('feature-detail-modal-close').click();

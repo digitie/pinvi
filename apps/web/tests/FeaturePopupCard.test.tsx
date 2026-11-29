@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import type { FeatureDetailCard, FeatureWeatherCard } from '@pinvi/schemas';
 import { FeaturePopupCard } from '@/components/map/FeaturePopupCard';
 
@@ -87,7 +87,7 @@ const WEATHER: FeatureWeatherCard = {
 } as FeatureWeatherCard;
 
 describe('FeaturePopupCard — 지도 팝업 상세 미리보기', () => {
-  it('값이 있는 미리보기 줄(분류·주소·오늘 영업·날씨·사진·소개 두 줄·출처)을 보인다', () => {
+  it('값이 있는 미리보기 줄(분류·주소·오늘 영업·날씨·사진·소개 한 줄·출처)을 보인다', () => {
     render(
       <FeaturePopupCard
         name="늘푸른약국"
@@ -104,17 +104,24 @@ describe('FeaturePopupCard — 지도 팝업 상세 미리보기', () => {
     // 월요일 — 오늘 영업시간 한 줄만.
     expect(screen.getByTestId('feature-popup-schedule')).toHaveTextContent('월요일: 09:00~19:00');
     expect(screen.getByTestId('feature-popup-schedule')).not.toHaveTextContent('화요일');
-    const weather = screen.getByTestId('feature-popup-weather');
-    expect(weather).toHaveTextContent('현재 기온 6°C');
-    expect(weather).toHaveTextContent('흐림');
-    expect(weather).toHaveTextContent('최고 13° 최저 2°');
-    expect(weather).toHaveTextContent('오래된 정보 포함');
+    // 날씨는 아이콘 + 짧은 숫자, 뜻은 이름·툴팁에 온전히. 출처·오래된 정보는 출처 아이콘(일정 예보와 같은 모양).
+    const weatherLine = screen.getByTestId('feature-popup-weather');
+    expect(weatherLine).toHaveTextContent('6°13°/2°');
+    const weather = within(weatherLine).getByRole('img', {
+      name: '현재 기온 6°C, 흐림, 최고 13° 최저 2°',
+    });
+    expect(weather).toHaveAttribute('title', '현재 기온 6°C, 흐림, 최고 13° 최저 2°');
+    const source = within(weatherLine).getByTestId('feature-popup-weather-source-trigger');
+    expect(source).toHaveAttribute('data-stale', 'true');
+    expect(source).toHaveAccessibleName('날씨 출처·갱신 정보 (오래된 정보 포함)');
+    expect(source).toHaveAttribute('title', '출처: 기상청 · 오래된 정보 포함');
     // 원본 그대로(크롭·필터 없음) — 공공누리 변경금지.
     const thumb = screen.getByTestId('feature-popup-thumbnail');
     expect(thumb).toHaveAttribute('alt', '늘푸른약국 외관');
     expect(thumb).toHaveStyle({ objectFit: 'contain' });
     expect(thumb).toHaveAttribute('data-no-derivatives', 'true');
-    expect(screen.getByTestId('feature-popup-overview')).toHaveClass('line-clamp-2');
+    // 소개는 한 줄 말줄임(전문은 상세 시트) — 출처·공공누리 줄은 말줄임 금지.
+    expect(screen.getByTestId('feature-popup-overview')).toHaveClass('truncate');
     // 사진 곁 출처 줄 + 공공누리 유형 링크(ADR-080 결정 3) — 말줄임 없이 줄바꿈.
     const caption = screen.getByTestId('feature-popup-attribution');
     expect(caption).toHaveTextContent('출처: 한국관광공사 · 공공누리 제3유형: 출처표시 + 변경금지');
@@ -124,6 +131,26 @@ describe('FeaturePopupCard — 지도 팝업 상세 미리보기', () => {
     expect(license).toHaveAttribute('href', 'https://www.kogl.or.kr/info/licenseType3.do');
     expect(license).toHaveAttribute('target', '_blank');
     expect(license).toHaveAttribute('data-kogl-type', '3');
+  });
+
+  it('오늘 최고와 최저가 같으면 하나만 보인다', () => {
+    const flat = {
+      ...WEATHER,
+      metrics: WEATHER.metrics.map((metric) =>
+        metric.metric_key === 'TMX' ? { ...metric, value_number: 2 } : metric,
+      ),
+    } as FeatureWeatherCard;
+    render(
+      <FeaturePopupCard
+        name="약국"
+        weather={flat}
+        onClose={vi.fn()}
+        testId="feature-map"
+        now={NOW}
+      />,
+    );
+    expect(screen.getByTestId('feature-popup-weather')).toHaveTextContent('6°2°');
+    expect(screen.getByTestId('feature-popup-weather')).not.toHaveTextContent('2°/2°');
   });
 
   it('기준일이 있으면 출처 줄에 함께 적는다', () => {
@@ -167,7 +194,8 @@ describe('FeaturePopupCard — 지도 팝업 상세 미리보기', () => {
     expect(onOpenDetail).toHaveBeenCalledTimes(1);
     const add = screen.getByRole('button', { name: '일정에 추가' });
     expect(add).toHaveTextContent('추가');
-    expect(add).toHaveClass('min-h-11');
+    // 데스크톱은 작게, 손가락(coarse pointer)에서는 44px.
+    expect(add).toHaveClass('min-h-9', 'pointer-coarse:min-h-11');
     fireEvent.click(add);
     expect(onAdd).toHaveBeenCalledTimes(1);
     fireEvent.click(screen.getByRole('button', { name: '닫기' }));

@@ -52,6 +52,7 @@ import { getLocationConsentState } from '@/lib/locationConsent';
 import { markerZIndex } from '@/lib/markerStacking';
 import { viewportSearchBias } from '@/lib/searchBias';
 import { usePopupClearOfOverlays } from '@/lib/popupClearance';
+import { useCloseOnMapDrag } from '@/lib/useCloseOnMapDrag';
 import { useAbortableLoad } from '@/lib/useAbortableLoad';
 import { useFeatureDetailCard } from '@/lib/useFeatureDetailCard';
 import { useMobileWebLayout } from '@/lib/useMobileWebLayout';
@@ -492,13 +493,9 @@ function useFeatureMapViewModel({
       setSelected(point);
       // feature/weather marker 팝업은 동시에 두 개가 뜨면 안 된다(T-368).
       setSelectedWeatherMarker(null);
-      // 모바일: feature 마커 탭은 중간 팝업 없이 상세 시트를 바로 연다(ADR-056).
-      // weather marker는 이제 feature가 아니라 별도 경로(selectedWeatherMarker)로 처리된다(T-368).
-      if (mobileLayout && point.featureId) {
-        setDetailFeatureId(point.featureId);
-      }
+      // 모바일도 작은 미리보기 팝업이 먼저다 — 상세 시트는 팝업의 "상세보기"로 연다(ADR-056 개정, 2026-11-30).
     },
-    [flyTo, mobileLayout, notifyUserMove],
+    [flyTo, notifyUserMove],
   );
 
   // 검색 결과(feature/my_poi/address/kakao/naver)로 지도를 이동. feature source면 마커도 선택.
@@ -928,7 +925,11 @@ function FeatureMapViewView0({ viewModel }: { viewModel: FeatureMapViewView0Mode
       <FeatureDetailModalController
         featureId={detailFeatureId}
         fallbackTitle={selected?.title}
-        onClose={() => setDetailFeatureId(null)}
+        onClose={() => {
+          setDetailFeatureId(null);
+          // 모바일은 시트를 열 때 팝업을 내렸다 — 시트를 닫으면 팝업을 다시 띄우지(다시 읽지) 않고 선택을 끝낸다.
+          if (mobileLayout) setSelected(null);
+        }}
       />
       <TransportDetailDialog target={transport.detail} onClose={transport.closeDetail} />
     </div>
@@ -1091,7 +1092,10 @@ function FeatureMapViewView0Part1({ viewModel, overlayRoot }: PopupPartProps) {
     detailError,
     setDetailFeatureId,
     getMap,
+    mobileLayout,
   } = viewModel;
+  // 모바일은 지도를 끌면 팝업을 닫는다(다른 곳 탭은 popup closeOnClick).
+  useCloseOnMapDrag(getMap, mobileLayout && selected != null, () => setSelected(null));
   // popup이 날씨·상세가 붙으며 자라 왼쪽 위 검색·레이어 패널을 덮으면 지도를 밀어 비킨다(NEAR-005 mobile).
   const [content, setContent] = useState<HTMLDivElement | null>(null);
   usePopupClearOfOverlays(getMap, content, overlayRoot);
@@ -1101,8 +1105,9 @@ function FeatureMapViewView0Part1({ viewModel, overlayRoot }: PopupPartProps) {
     <Popup
       key={selected.id}
       lngLat={selected.lngLat}
-      maxWidth="300px"
+      maxWidth="240px"
       closeButton={false}
+      className="pinvi-compact-popup"
       onClose={() => setSelected((current) => (current?.id === selected.id ? null : current))}
     >
       <div

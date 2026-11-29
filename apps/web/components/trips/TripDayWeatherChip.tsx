@@ -37,6 +37,11 @@ export interface TripDayWeatherChipProps {
   weatherCards: Record<string, TripWeatherCard>;
   date: string | null;
   onRefresh?: TripWeatherSummaryProps['onRefresh'];
+  /**
+   * false면 팝업 없이 표시만 한다 — 선택한 일자는 바로 아래 "날짜 날씨" 요약이 같은 내용을 이미 보이므로
+   * 같은 정보를 두 곳에 두지 않는다(적대 리뷰 B3). 기본 true.
+   */
+  interactive?: boolean;
 }
 
 /**
@@ -50,11 +55,33 @@ export function TripDayWeatherChip({
   weatherCards,
   date,
   onRefresh,
+  interactive = true,
 }: TripDayWeatherChipProps) {
   const card = weather?.state === 'found' ? (weatherCards[weather.card_key] ?? null) : null;
   const day = useMemo(() => dayForecastFor(card, date), [card, date]);
   if (!day || !date) return null;
   const range = rangeText(day);
+  const face = (
+    <>
+      <WeatherIcon condition={day.condition} className="size-4" />
+      {range && <span className="font-semibold text-ink">{range}</span>}
+    </>
+  );
+  if (!interactive) {
+    return (
+      <span
+        role="img"
+        aria-label={`${dayLabel} 날씨: ${spokenSummary(day)}`}
+        title={`${dayLabel} 날씨`}
+        className="inline-flex min-h-9 shrink-0 items-center gap-1 px-1.5 text-sm tabular-nums text-body"
+        data-testid="trip-day-weather-chip"
+        data-weather-condition={day.condition}
+        data-interactive="false"
+      >
+        {face}
+      </span>
+    );
+  }
   return (
     <Popover>
       <PopoverTrigger asChild>
@@ -65,16 +92,16 @@ export function TripDayWeatherChip({
           className="focus-ring relative inline-flex min-h-9 shrink-0 items-center gap-1 rounded-sm px-1.5 text-sm tabular-nums text-body before:absolute before:inset-x-0 before:-inset-y-1 before:content-[''] hover:bg-surface-soft data-[state=open]:bg-surface-soft"
           data-testid="trip-day-weather-chip"
           data-weather-condition={day.condition}
+          data-interactive="true"
         >
-          <WeatherIcon condition={day.condition} className="size-4" />
-          {range && <span className="font-semibold text-ink">{range}</span>}
+          {face}
         </button>
       </PopoverTrigger>
       <PopoverContent
         align="end"
         sideOffset={6}
+        collisionPadding={16}
         aria-label={`${dayLabel} 날씨 예보`}
-        onOpenAutoFocus={(event) => event.preventDefault()}
         className="z-overlay block w-[min(20rem,calc(100vw-2rem))] rounded-sm border border-hairline bg-canvas p-3 text-ink shadow-overlay ring-0"
         data-testid="trip-day-weather-popover"
       >

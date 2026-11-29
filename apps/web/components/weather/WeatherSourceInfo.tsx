@@ -3,6 +3,7 @@
 import { formatKstStamp } from '@/lib/weatherDay';
 import { Popover, PopoverContent, PopoverTrigger } from '@kor-travel/ui/popover';
 import { AlertTriangle, Info } from 'lucide-react';
+import { useId } from 'react';
 
 export interface WeatherSourceInfoProps {
   /** 무엇의 출처인지(예: "예보") — 버튼 이름·팝업 제목에 쓴다. */
@@ -28,6 +29,7 @@ export function WeatherSourceInfo({
   stale = false,
   testId = 'trip-weather-source',
 }: WeatherSourceInfoProps) {
+  const bodyId = useId();
   const updated = formatKstStamp(latestAt);
   const sourceText = providers.length > 0 ? providers.join(', ') : '알 수 없음';
   const name = `${subject} 출처·갱신 정보${stale ? ' (오래된 정보 포함)' : ''}`;
@@ -54,37 +56,44 @@ export function WeatherSourceInfo({
       <PopoverContent
         align="start"
         sideOffset={6}
+        collisionPadding={16}
         aria-label={`${subject} 출처`}
-        onOpenAutoFocus={(event) => event.preventDefault()}
+        // 안에 누를 것이 없어 열면 팝업 자체가 초점을 받는다 — 내용 전체를 설명으로 묶어 바로 읽힌다.
+        aria-describedby={bodyId}
         className="z-overlay block w-60 rounded-sm border border-hairline bg-canvas p-3 text-xs text-body shadow-overlay ring-0"
         data-testid={`${testId}-popover`}
       >
-        <p className="mb-1.5 font-semibold text-ink">{subject} 출처</p>
-        <dl className="space-y-1">
-          <div className="flex gap-2">
-            <dt className="w-10 shrink-0 text-muted">출처</dt>
-            <dd className="min-w-0 break-words" data-testid={`${testId}-providers`}>
-              {sourceText}
-            </dd>
-          </div>
-          {updated && (
+        <div id={bodyId}>
+          <p className="mb-1.5 font-semibold text-ink">{subject} 출처</p>
+          <dl className="space-y-1">
             <div className="flex gap-2">
-              <dt className="w-10 shrink-0 text-muted">갱신</dt>
-              <dd className="tabular-nums" data-testid={`${testId}-updated`}>
-                {updated}
+              <dt className="w-10 shrink-0 text-muted">출처</dt>
+              <dd className="min-w-0 break-words" data-testid={`${testId}-providers`}>
+                {sourceText}
               </dd>
             </div>
+            {updated && (
+              <div className="flex gap-2">
+                <dt className="w-10 shrink-0 text-muted">갱신</dt>
+                <dd className="tabular-nums" data-testid={`${testId}-updated`}>
+                  {updated}
+                </dd>
+              </div>
+            )}
+          </dl>
+          {stale && (
+            <p
+              className="mt-2 flex items-start gap-1 rounded-sm bg-warning-bg px-2 py-1 text-warning-text"
+              data-testid={`${testId}-stale`}
+            >
+              <AlertTriangle className="mt-0.5 size-3 shrink-0" aria-hidden="true" />
+              <span>
+                오래된 정보 포함 — 이 장소 날씨의 일부 값이 늦게 갱신되었습니다(원천이 어느 값인지는
+                구분해 주지 않습니다).
+              </span>
+            </p>
           )}
-        </dl>
-        {stale && (
-          <p
-            className="mt-2 flex items-start gap-1 rounded-sm bg-warning-bg px-2 py-1 text-warning-text"
-            data-testid={`${testId}-stale`}
-          >
-            <AlertTriangle className="mt-0.5 size-3 shrink-0" aria-hidden="true" />
-            <span>오래된 정보 포함 — 일부 날씨 정보의 업데이트가 지연되었습니다.</span>
-          </p>
-        )}
+        </div>
       </PopoverContent>
     </Popover>
   );

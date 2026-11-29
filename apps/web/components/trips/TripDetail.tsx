@@ -2332,6 +2332,7 @@ function TripPlanPanel({ viewModel }: { viewModel: TripDetailView2Model }) {
                               weatherCards={day.weather_cards}
                               date={day.effective_date}
                               onRefresh={refreshDayWeather}
+                              interactive={!active}
                             />
                             <TripDayControls
                               selectedDay={day}

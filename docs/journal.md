@@ -113,6 +113,25 @@
 - #818(ADR-080) rebase 후속: 팝업 사진은 domain `introductionThumbnail`(`SOURCE_IMAGE_FIT` contain)로 고르고, 사진 바로 아래 출처 줄(기준일 포함)과
   공공누리 유형 링크(`license_url`, 새 창)를 말줄임 없이 붙인다(`truncate` 제거, 줄바꿈). 팝업의 사진·소개·출처 선택은
   `apps/web/lib/featurePopupMedia.ts` 한 곳 — 국가유산 `unverified_images`(#822) 같은 다른 이미지 묶음은 여기서 이어 붙인다.
+- 적대 리뷰 반영(2026-11-30, v3):
+  - A1 팝업 축소 — 옛 팝업(이름·분류 + 전폭 버튼 두 줄) 크기대로: 폭 240px 상한(카드 200px + 안쪽 여백 8·10px,
+    `.pinvi-compact-popup`), 48px 사진 옆에 이름·분류 / 날씨(아이콘·현재·최고/최저 + 출처 아이콘) / 주소 / 오늘 영업시간을
+    아이콘 + 짧은 한 줄씩(말줄임), 소개 한 줄 말줄임, 출처·공공누리 줄은 말줄임 없이 줄바꿈, 버튼 데스크톱 36px·coarse
+    pointer 44px(`pointer-coarse:min-h-11`). 날씨 뜻("현재 기온 N°C, 상태, 최고·최저")은 `role=img` 이름·툴팁에 온전히.
+  - A2 출처 팝업의 갱신 시각은 그룹(현재·예보·미세먼지·시간대별)별 — 보인 값의 `observed_at`·`issued_at` 중 가장 늦은
+    것, 없으면 줄을 만들지 않는다(카드 `latest_at`으로 대신하지 않음). "오래된 정보"는 공개 계약에 지표별 신호가 없어
+    (`is_stale`는 카드 하나 — 서버 `any(source_stale)`) 카드 단위로 두고 문구에 그 한계를 적었다.
+  - A3 날짜 칩·출처 팝업의 `onOpenAutoFocus` 막기를 없앴다 — 열면 첫 컨트롤(없으면 팝업 자체, `aria-describedby`로
+    내용 낭독)로 초점이 들어가고 Escape로 트리거에 돌아온다. A4 `useFeatureDetailCard` 첫 렌더부터 로딩. A5 두 팝업
+    `collisionPadding={16}`.
+  - A7 여행 지도 팝업에도 `usePopupClearOfOverlays`(지도 화면 상자 기준), 팝업 날씨 줄도 출처 아이콘, 최고=최저면 하나,
+    닫기 X는 `focus-visible:outline-offset-0`.
+  - B3 선택한 일자의 날짜 칩은 팝업 없이 표시만(아래 "날짜 날씨"와 중복 제거), 핵심 지표는 하늘·강수형태·기온 라벨을
+    sr-only로, 강수확률은 물방울 아이콘으로 바꿔 데스크톱 패널에서 한 줄(뜻 텍스트는 그대로 — 시험·낭독 정본).
+  - B2 여행 지도 팝업 날씨는 place만 읽고, 팝업 상세·날씨는 5분 메모리 캐시(`lib/ttlCache.ts`).
+  - 소유자 결정(2026-11-30): 모바일도 마커 탭 → 작은 팝업 먼저, "상세보기"로 시트(ADR-056 개정). 시트가 열리면 팝업을
+    내리고 시트를 닫으면 선택을 끝낸다(다시 띄우거나 읽지 않음). 모바일 팝업은 바깥 탭·지도 드래그(`useCloseOnMapDrag`)로
+    닫힌다. live 카탈로그 CORE-013·CORE-019·SRCH-045·WX-016을 새 흐름에 맞췄다.
 
 ## 2026-11-28 (claude) — 내 위치 따라가기가 검색 선택 이동을 되돌리던 문제(탐색·여행 지도, PR #816)
 

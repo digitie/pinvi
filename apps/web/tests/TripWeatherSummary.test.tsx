@@ -107,11 +107,78 @@ describe('TripWeatherSummary', () => {
     expect(within(popover).getByTestId('trip-weather-source-providers')).toHaveTextContent(
       'OpenWeatherMap',
     );
-    // 갱신 시각은 KST로 — 2026-07-30T15:00+09:00.
-    expect(within(popover).getByTestId('trip-weather-source-updated')).toHaveTextContent(
-      '7.30 15:00',
-    );
+    // 이 그룹 값에 관측·발표 시각이 없으면 갱신 줄을 만들지 않는다(카드 최신 시각으로 대신하지 않는다).
+    expect(within(popover).queryByTestId('trip-weather-source-updated')).toBeNull();
     expect(within(popover).queryByTestId('trip-weather-source-stale')).toBeNull();
+    // 안에 누를 것이 없어 팝업 자체가 초점을 받고, 내용 전체가 설명으로 읽힌다(키보드·화면낭독기).
+    expect(popover).toHaveFocus();
+    expect(popover).toHaveAccessibleDescription(/OpenWeatherMap/);
+  });
+
+  it('출처 팝업의 갱신 시각은 그룹(현재·예보·미세먼지)마다 그 값들의 관측·발표 시각이다', async () => {
+    const cardKey = 'weather-card:times';
+    const user = userEvent.setup();
+    render(
+      <TripWeatherSummary
+        weather={{ state: 'found', card_key: cardKey }}
+        weatherCards={{
+          [cardKey]: {
+            asof: '2026-07-30T00:00:00+09:00',
+            // 카드 최신 시각(미세먼지 관측) — 다른 그룹에 그대로 쓰면 안 된다.
+            latest_at: '2026-07-30T14:00:00+09:00',
+            is_stale: false,
+            source_styles: ['observed', 'short'],
+            metrics: [
+              {
+                metric_key: 'T1H',
+                forecast_style: 'observed',
+                provider: 'python-kma-api',
+                observed_at: '2026-07-30T10:00:00+09:00',
+                value_number: 24,
+                unit: 'deg_c',
+              },
+              {
+                metric_key: 'TMP',
+                forecast_style: 'short',
+                provider: 'python-kma-api',
+                valid_at: '2026-07-30T15:00:00+09:00',
+                issued_at: '2026-07-30T05:00:00+09:00',
+                value_number: 27,
+                unit: 'deg_c',
+              },
+              {
+                metric_key: 'TMP',
+                forecast_style: 'short',
+                provider: 'python-kma-api',
+                valid_at: '2026-07-30T18:00:00+09:00',
+                issued_at: '2026-07-30T08:00:00+09:00',
+                value_number: 25,
+                unit: 'deg_c',
+              },
+              {
+                metric_key: 'PM10',
+                forecast_style: 'observed',
+                provider: 'python-airkorea-api',
+                observed_at: '2026-07-30T14:00:00+09:00',
+                value_number: 30,
+                unit: 'ug/m3',
+              },
+            ],
+          },
+        }}
+        date="2026-07-30"
+      />,
+    );
+    const updatedFor = async (name: string) => {
+      await user.click(screen.getByRole('button', { name: `${name} 출처·갱신 정보` }));
+      const text = screen.getByTestId('trip-weather-source-updated').textContent;
+      await user.keyboard('{Escape}');
+      return text;
+    };
+    expect(await updatedFor('현재')).toBe('7.30 10:00');
+    // 예보는 보인 값(가장 이른 유효 시각 = 15시 슬롯)의 발표 시각이다.
+    expect(await updatedFor('예보')).toBe('7.30 05:00');
+    expect(await updatedFor('미세먼지')).toBe('7.30 14:00');
   });
 
   it('핵심 지표(하늘·기온·최저/최고·강수확률)만 늘 보이고 나머지는 "+N"으로 펼친다', async () => {

@@ -13,7 +13,7 @@ import type {
   TripWeatherResolution,
   WeatherMetric,
 } from '@pinvi/schemas';
-import { CloudSun, Loader2, RefreshCw, Wind, type LucideIcon } from 'lucide-react';
+import { CloudSun, Droplet, Loader2, RefreshCw, Wind, type LucideIcon } from 'lucide-react';
 import { useId, useMemo, useState } from 'react';
 
 const WEATHER_LABELS: Record<string, string> = {
@@ -223,11 +223,35 @@ function formatValue(metric: WeatherMetric): string | null {
 }
 
 function formatMetric(metric: WeatherMetric): string | null {
-  const value = formatValue(metric);
-  if (!value) return null;
-  const suffix = metric.severity && metric.severity !== value ? ` ${metric.severity}` : '';
-  return `${metricLabel(metric)} ${value}${suffix}`;
+  const item = toItem(metric);
+  return item ? item.text : null;
 }
+
+/**
+ * 표시 한 칸. `text`(= "라벨 값")가 뜻의 정본이다(화면낭독기·시험이 읽는다). 한 줄에 들어가도록 하늘·강수형태·기온은
+ * 라벨을 시각적으로만 숨기고(`bare`), 강수확률은 물방울 아이콘으로 라벨을 대신한다(`pop`) — 라벨은 sr-only로 남는다.
+ */
+interface SummaryItem {
+  text: string;
+  label: string;
+  value: string;
+  style: 'plain' | 'bare' | 'pop';
+}
+
+const BARE_KEYS = new Set(['SKY', 'PTY', 'TEMP']);
+
+function toItem(metric: WeatherMetric): SummaryItem | null {
+  const raw = formatValue(metric);
+  if (!raw) return null;
+  const suffix = metric.severity && metric.severity !== raw ? ` ${metric.severity}` : '';
+  const label = metricLabel(metric);
+  const value = `${raw}${suffix}`;
+  const key = summaryKey(metric);
+  const style = key === 'POP' ? 'pop' : BARE_KEYS.has(key) ? 'bare' : 'plain';
+  return { text: `${label} ${value}`, label, value, style };
+}
+
+const plainItem = (text: string): SummaryItem => ({ text, label: '', value: text, style: 'plain' });
 
 /**
  * 한두 줄 요약에 늘 보이는 핵심 지표(하늘·기온·최저/최고·강수확률, 미세먼지 그룹의 농도). 나머지
@@ -242,13 +266,30 @@ function isCore(metric: WeatherMetric): boolean {
 
 interface MetricGroup {
   /** 늘 보이는 핵심 지표. */
-  items: string[];
+  items: SummaryItem[];
   /** 펼쳐야 보이는 나머지 지표. */
-  extra: string[];
+  extra: SummaryItem[];
+  /**
+   * 이 그룹 값의 갱신 시각(ISO) — 보인 값들의 관측 시각(`observed_at`)·발표 시각(`issued_at`) 중 가장 늦은 것.
+   * 카드 전체의 최신 시각이 아니다(그룹마다 원천·주기가 다르다). 알 수 없으면 null.
+   */
+  updatedAt: string | null;
   /** 실제 표시된 값의 출처만 담는다(잘려나간 값의 출처는 포함하지 않는다). */
   providers: string[];
   /** 대표 하늘·강수형태로 고른 상태(아이콘). 근거가 없으면 null. */
   condition: WeatherConditionKind | null;
+}
+
+/** 보인 값들의 관측·발표 시각 중 가장 늦은 것(ISO). 없으면 null — 카드 최신 시각으로 대신하지 않는다. */
+function latestStamp(metrics: WeatherMetric[]): string | null {
+  let best: { at: number; iso: string } | null = null;
+  for (const metric of metrics) {
+    const iso = metric.observed_at ?? metric.issued_at ?? null;
+    if (!iso) continue;
+    const at = Date.parse(iso);
+    if (!Number.isNaN(at) && (best == null || at > best.at)) best = { at, iso };
+  }
+  return best?.iso ?? null;
 }
 
 function groupCondition(shown: WeatherMetric[]): WeatherConditionKind | null {
@@ -273,14 +314,15 @@ function toGroup(metrics: WeatherMetric[]): MetricGroup {
         summaryKey(a).localeCompare(summaryKey(b)) ||
         (canonicalUnit(a.unit) ?? '').localeCompare(canonicalUnit(b.unit) ?? ''),
     )
-    .map((metric) => ({ metric, text: formatMetric(metric)! }))
+    .map((metric) => ({ metric, item: toItem(metric)! }))
     .slice(0, 8);
   const core = shown.filter((entry) => isCore(entry.metric));
   // 핵심 지표가 하나도 없으면(체감온도만 주는 원천 등) 있는 값을 숨기지 않고 그대로 보인다.
   const visible = new Set(core.length > 0 ? core : shown);
   return {
-    items: shown.filter((entry) => visible.has(entry)).map((entry) => entry.text),
-    extra: shown.filter((entry) => !visible.has(entry)).map((entry) => entry.text),
+    items: shown.filter((entry) => visible.has(entry)).map((entry) => entry.item),
+    extra: shown.filter((entry) => !visible.has(entry)).map((entry) => entry.item),
+    updatedAt: latestStamp(shown.map((entry) => entry.metric)),
     condition: groupCondition(shown.map((entry) => entry.metric)),
     providers: Array.from(
       new Set(
@@ -306,7 +348,7 @@ function slotValue(metrics: WeatherMetric[], key: string): number | null {
 }
 
 function toDailyGroup(metrics: WeatherMetric[]): MetricGroup {
-  const items: string[] = [];
+  const items: SummaryItem[] = [];
   for (const [slot, slotLabel] of DAILY_SLOTS) {
     const slotMetrics = metrics.filter((metric) => metric.timeline_bucket === slot);
     if (slotMetrics.length === 0) continue;
@@ -319,12 +361,13 @@ function toDailyGroup(metrics: WeatherMetric[]): MetricGroup {
     else if (min != null || max != null) parts.push(`${formatNumber((min ?? max) as number)}°C`);
     if (humidity != null) parts.push(`습도 ${formatNumber(humidity)}%`);
     if (precip != null) parts.push(`강수 ${formatNumber(precip)}mm`);
-    if (parts.length > 0) items.push(`${slotLabel} ${parts.join(' ')}`);
+    if (parts.length > 0) items.push(plainItem(`${slotLabel} ${parts.join(' ')}`));
   }
   return {
     items,
     extra: [],
     condition: null,
+    updatedAt: latestStamp(metrics),
     providers: Array.from(
       new Set(
         metrics
@@ -482,15 +525,20 @@ interface SummaryGroup extends MetricGroup {
  * 그룹 한 줄 — 상태 아이콘·그룹 이름·출처 아이콘 뒤에 핵심 지표만 늘 보인다. 나머지 지표는 "+N" 버튼으로
  * 펼친다(펼치기 전에는 `hidden` — 화면낭독기도 건너뛴다). 출처는 본문에 늘어놓지 않고 아이콘 팝업으로 뺐다.
  */
-function WeatherGroupRow({
-  group,
-  latestAt,
-  stale,
-}: {
-  group: SummaryGroup;
-  latestAt: string | null;
-  stale: boolean;
-}) {
+function MetricText({ item }: { item: SummaryItem }) {
+  if (item.style === 'plain') return <>{item.text}</>;
+  return (
+    <>
+      {item.style === 'pop' && (
+        <Droplet className="mr-0.5 inline size-3 align-[-1px] text-primary" aria-hidden="true" />
+      )}
+      <span className="sr-only">{item.label} </span>
+      {item.value}
+    </>
+  );
+}
+
+function WeatherGroupRow({ group, stale }: { group: SummaryGroup; stale: boolean }) {
   const [expanded, setExpanded] = useState(false);
   const extraId = useId();
   const Icon = group.icon;
@@ -514,13 +562,13 @@ function WeatherGroupRow({
         <WeatherSourceInfo
           subject={group.label}
           providers={group.providers}
-          latestAt={latestAt}
+          latestAt={group.updatedAt}
           stale={stale}
         />
       </span>
-      {withOccurrenceKeys(group.items, (item) => item).map(({ item, key }) => (
-        <span key={key} data-testid="weather-summary-metric">
-          {item}
+      {withOccurrenceKeys(group.items, (item) => item.text).map(({ item, key }) => (
+        <span key={key} className="whitespace-nowrap" data-testid="weather-summary-metric">
+          <MetricText item={item} />
         </span>
       ))}
       {group.extra.length > 0 && (
@@ -531,9 +579,13 @@ function WeatherGroupRow({
             className={expanded ? 'contents' : undefined}
             data-testid="trip-weather-extra"
           >
-            {withOccurrenceKeys(group.extra, (item) => item).map(({ item, key }) => (
-              <span key={key} className="text-muted" data-testid="weather-summary-metric">
-                {item}
+            {withOccurrenceKeys(group.extra, (item) => item.text).map(({ item, key }) => (
+              <span
+                key={key}
+                className="whitespace-nowrap text-muted"
+                data-testid="weather-summary-metric"
+              >
+                <MetricText item={item} />
               </span>
             ))}
           </span>
@@ -605,12 +657,7 @@ export function TripWeatherSummary({
       <p className="text-xs font-semibold text-muted">{label}</p>
       <ul className="space-y-0.5">
         {groups.map((group) => (
-          <WeatherGroupRow
-            key={group.key}
-            group={group}
-            latestAt={card.latest_at}
-            stale={card.is_stale}
-          />
+          <WeatherGroupRow key={group.key} group={group} stale={card.is_stale} />
         ))}
       </ul>
     </section>
