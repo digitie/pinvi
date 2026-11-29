@@ -682,14 +682,14 @@
   expected:
     - canvas x=0, 폭 = 창 폭; 데스크톱 = 상단 바(≤ 56px) 바로 아래 ~ 창 아래 끝, 모바일 = 상단 바 숨김, 맨 위 ~ 하단 탭바 위 끝
     - scrollWidth ≤ 창 폭, scrollHeight ≤ 창 높이
-    - feature-map-overlay-stack·확대/축소·map-my-location 서로 겹치지 않고 지도 안, 내 위치 버튼은 축척 막대·출처 표기와 겹치지 않음, 내 위치 버튼·주유소 체크박스가 맨 위 요소
+    - feature-map-overlay-stack·확대/축소·map-my-location 서로 겹치지 않고 지도 안, 내 위치 버튼은 축척 막대·출처 표기와 겹치지 않음, 내 위치 버튼·주유소 칩이 맨 위 요소
   cleanup: [없음]
   automation: scripted
   spec: specs/core/core-map-fullscreen.live.spec.ts#CORE-049
   notes: 소유자 요청 2026-11-17 "지도도 전체화면으로". pending deploy.
 
 - id: CORE-050
-  title: 탐색 지도 검색으로 고른 장소 popup이 레이어 체크박스를 덮지 않는다 — popup을 닫지 않고 바로 체크
+  title: 탐색 지도 검색으로 고른 장소 popup이 레이어 칩을 덮지 않는다 — popup을 닫지 않고 바로 토글
   priority: P1
   tags: [desktop, mobile, search, nearby]
   preconditions:
@@ -697,10 +697,10 @@
     - env: PinVi ≥ 탐색 지도 전체 화면 PR(feat/explore-map-trip-markers-fullscreen) deployed
   data_sources: [map:place, transport]
   steps:
-    - /map → '서울역' 검색 선택(zoom 15, searchAndFly) → popup·지도 idle → 주유소 체크박스 토글 → 되돌리기
+    - /map → '서울역' 검색 선택(zoom 15, searchAndFly) → popup·지도 idle → 주유소 칩 토글(aria-pressed) → 되돌리기
   expected:
-    - .maplibregl-popup과 map-layer-controls 상자가 겹치지 않는다(≤ 10 s, 지도가 비켜 선다)
-    - transport-layer-toggle-fuel_station 가운데의 맨 위 요소가 체크박스 자신, force 없이 토글되고 popup은 열린 채
+    - .maplibregl-popup과 분류 칩 줄(map-filter-chips) 상자가 겹치지 않는다(≤ 10 s, 지도가 비켜 선다)
+    - transport-layer-toggle-fuel_station 가운데의 맨 위 요소가 칩 자신, force 없이 토글되고 popup은 열린 채
   cleanup: [주유소 체크 원상복구]
   automation: scripted
   spec: specs/core/core-map-fullscreen.live.spec.ts#CORE-050

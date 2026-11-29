@@ -31,13 +31,16 @@ import {
   detailDialog,
   expectLayerLineShape,
   incidentList,
+  incidentToggle,
   layerGroup,
+  layerStatusCard,
   legendMarkers,
   markersBody,
   markersQuery,
   nextMarkersResponse,
   panBy,
   searchAndFly,
+  setLayer,
   stateLine,
   toggleExpectingRequest,
   waitForControls,
@@ -52,7 +55,7 @@ test.describe('NEAR explore map panel', () => {
     await loginAsUser(page);
   });
 
-  test('NEAR-001 one layer panel: 주유소·교통 돌발 checkboxes in order (no 경로·영역), transport off, no markers request', async ({ page }) => {
+  test('NEAR-001 layer chips: 주유소·교통 돌발 toggle chips in order (no 경로·영역), transport off, no markers request', async ({ page }) => {
     const rec = new TransportRecorder(page);
     const status = waitForRequest(page, STATUS_RE);
     await page.goto('/map');
@@ -60,13 +63,13 @@ test.describe('NEAR explore map panel', () => {
     expect(statusRes.ok()).toBe(true);
     await waitForControls(page);
     // 2026-11-16: 별도 '교통 정보' 패널이 없어지고 지도 레이어 체크박스 줄이 됐다. 2026-11-27: 경로·영역 제거.
+    // 2026-11-29: 탐색 지도는 검색창 아래 분류 칩 줄의 토글 칩(aria-pressed)이다.
     await expect(controls(page).getByText('교통 정보', { exact: true })).toHaveCount(0);
-    await expect(layerGroup(page).locator('label')).toHaveText(PANEL_LABELS);
+    await expect(layerGroup(page).getByRole('button')).toHaveText(PANEL_LABELS);
     await expect(page.getByTestId('geometry-route-toggle')).toHaveCount(0);
     await expect(page.getByTestId('geometry-area-toggle')).toHaveCount(0);
     for (const layer of LAYERS) {
-      await expect(chip(page, layer)).toHaveAttribute('type', 'checkbox');
-      await expect(chip(page, layer)).not.toBeChecked();
+      await expect(chip(page, layer)).toHaveAttribute('aria-pressed', 'false');
       await expect(stateLine(page, layer)).toHaveCount(0);
     }
     expect(rec.markers(), 'no markers-in-bounds before any checkbox is on').toHaveLength(0);
@@ -104,8 +107,7 @@ test.describe('NEAR explore map panel', () => {
     await waitForControls(page);
     await zoomBy(page, -(DEFAULT_EXPLORE_ZOOM - 10)); // 12 → 10
     const mark = Date.now();
-    await chip(page, 'fuel_station').check();
-    await expect(chip(page, 'fuel_station')).toBeChecked();
+    await setLayer(page, 'fuel_station', true);
     await expect(stateLine(page, 'fuel_station')).toContainText(ZOOM_IN_TEXT);
     // requestableTransportLayers() drops fuel_station below 11 → with only that layer on, no request at all.
     await page.waitForTimeout(1_000);
@@ -145,6 +147,8 @@ test.describe('NEAR explore map panel', () => {
       await expect(incidentList(page)).toHaveCount(0);
       await expect(stateLine(page, 'highway_incident')).toContainText('0곳');
     } else {
+      // 2026-11-30: 탐색 지도 돌발 목록도 접혀 있다가 '교통 돌발' 줄(▾)로 편다(여행 지도와 같다).
+      await incidentToggle(page).click();
       await expect(incidentList(page)).toBeVisible();
       await expect(incidentList(page)).toContainText(`이 지역 교통 돌발 ${inc.items.length}건`);
       const rows = incidentList(page).getByRole('button');
@@ -172,8 +176,7 @@ test.describe('NEAR explore map panel', () => {
     await expectLayerLineShape(page, 'fuel_station');
     await expect(legendMarkers(page, 'fuel_station')).not.toHaveCount(0);
     const mark = Date.now();
-    await chip(page, 'fuel_station').uncheck();
-    await expect(chip(page, 'fuel_station')).not.toBeChecked();
+    await setLayer(page, 'fuel_station', false);
     await expect(legendMarkers(page, 'fuel_station')).toHaveCount(0);
     await expect(stateLine(page, 'fuel_station')).toHaveCount(0);
     await page.waitForTimeout(800);
@@ -264,7 +267,7 @@ test.describe('NEAR explore map panel', () => {
     const down = data.layers.filter((l) => !l.available && shown.has(l.layer));
     test.info().annotations.push({ type: 'status', description: JSON.stringify(data.layers) });
     for (const l of down) {
-      await chip(page, l.layer as (typeof LAYERS)[number]).check();
+      await setLayer(page, l.layer as (typeof LAYERS)[number], true);
       const line = stateLine(page, l.layer as (typeof LAYERS)[number]);
       await expect(line).toContainText(UNAVAILABLE_TEXT);
     }
@@ -279,7 +282,7 @@ test.describe('NEAR explore map panel', () => {
     expect((await inBounds).ok()).toBe(true);
     await waitForControls(page);
     await zoomBy(page, -1); // zoom 11: both layers requestable
-    for (const layer of LAYERS) await chip(page, layer).check();
+    for (const layer of LAYERS) await setLayer(page, layer, true);
     await nextMarkersResponse(page).catch(() => null);
     for (const layer of LAYERS) await expectLayerLineShape(page, layer);
     await expect(page.getByTestId('feature-map-error')).toHaveCount(0);
@@ -289,25 +292,25 @@ test.describe('NEAR explore map panel', () => {
     await shot(page, 'NEAR-016', 'all-layers-plus-search');
   });
 
-  test('NEAR-038 layer checkboxes are keyboard operable, named, grouped, with 44px labels', async ({ page }) => {
+  test('NEAR-038 layer chips are keyboard operable toggle buttons, named, grouped, 44px tall', async ({ page }) => {
     await page.goto('/map');
     await waitForControls(page);
     await expect(layerGroup(page)).toBeVisible();
     for (const layer of LAYERS) {
-      await expect(layerGroup(page).getByRole('checkbox', { name: LAYER_LABEL[layer] })).toBeVisible();
+      await expect(layerGroup(page).getByRole('button', { name: LAYER_LABEL[layer] })).toHaveAttribute('aria-pressed', 'false');
     }
     const incident = chip(page, 'highway_incident');
     await incident.focus();
     await expect(incident).toBeFocused();
     const pending = nextMarkersResponse(page, (q) => q.layers.includes('highway_incident'));
     await page.keyboard.press('Space');
-    await expect(incident).toBeChecked();
+    await expect(incident).toHaveAttribute('aria-pressed', 'true');
     await pending;
     await page.keyboard.press('Space');
-    await expect(incident).not.toBeChecked();
-    for (const label of await layerGroup(page).locator('label').all()) {
-      const box = await label.boundingBox();
-      expect(box?.height ?? 0, `${await label.textContent()} label is ≥44px`).toBeGreaterThanOrEqual(44);
+    await expect(incident).toHaveAttribute('aria-pressed', 'false');
+    for (const button of await layerGroup(page).getByRole('button').all()) {
+      const box = await button.boundingBox();
+      expect(box?.height ?? 0, `${await button.textContent()} chip is ≥44px`).toBeGreaterThanOrEqual(44);
     }
   });
 
@@ -372,13 +375,20 @@ test.describe('NEAR explore map — mobile layout', () => {
     const panelBox = (await controls(page).boundingBox())!;
     expect(boxesOverlap(searchBox, panelBox)).toBe(false);
     expect(panelBox.y).toBeGreaterThanOrEqual(searchBox.y + searchBox.height);
-    // #775: the overlay stack is w-80 capped at calc(100% - 3.75rem), so it never reaches the zoom buttons.
-    expect(panelBox.width).toBeLessThanOrEqual(390 - 60 + 1);
+    // 2026-11-30: on mobile the chip row runs to the screen edge and the zoom buttons sit below it.
+    expect(Math.round(panelBox.x + panelBox.width)).toBe(390);
+    const zoomCtrl = page.locator('.maplibregl-ctrl-top-right .maplibregl-ctrl-group').first();
+    if ((await zoomCtrl.count()) > 0) {
+      expect((await zoomCtrl.boundingBox())!.y).toBeGreaterThanOrEqual(panelBox.y + panelBox.height);
+    }
     const input = search.getByRole('textbox', { name: '장소·주소 검색' });
     await input.click({ position: { x: 12, y: 12 } });
     await expect(input).toBeFocused();
     await toggleExpectingRequest(page, 'fuel_station');
     await expectLayerLineShape(page, 'fuel_station');
+    // 켠 레이어의 상태 카드는 칩 줄 아래에 붙는다.
+    const statusBox = (await layerStatusCard(page).boundingBox())!;
+    expect(statusBox.y).toBeGreaterThanOrEqual(panelBox.y + panelBox.height);
     await shot(page, 'NEAR-020', 'mobile-panel');
   });
 
@@ -389,6 +399,7 @@ test.describe('NEAR explore map — mobile layout', () => {
     const res = await toggleExpectingRequest(page, 'highway_incident');
     const inc = (await markersBody(res)).layers.find((l) => l.layer === 'highway_incident')!;
     test.skip(inc.status !== 'ok' || inc.items.length === 0, 'no active highway incidents right now');
+    await incidentToggle(page).click();
     await incidentList(page).getByRole('button').first().click();
     await expect(detailDialog(page)).toBeVisible();
     const dialogBox = (await detailDialog(page).boundingBox())!;

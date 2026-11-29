@@ -5,9 +5,12 @@
 # 2026-11-16: 지도에서 공항·휴게소를 뺐고(NEAR-006·009 blocked), 교통 레이어는 경로·영역과 같은 패널의
 # 체크박스다. 여행 지도는 여행 장소 반경(주유소 10 km·교통 돌발 20 km, /transport/markers-near).
 # 2026-11-27: 쓰임이 적은 경로·영역 체크박스를 뺐다 — 패널은 주유소·교통 돌발 둘이다(교통 기능이 꺼지면 패널 없음).
+# 2026-11-29: 탐색 지도(/map)는 패널 대신 둥근 검색창 아래 분류 칩 줄(map-filter-chips)이다 — 장소 분류 칩 +
+# 주유소·교통 돌발 토글 칩(aria-pressed). 켠 레이어의 상태 줄·돌발 목록은 그 아래 카드(map-layer-status). 여행
+# 지도는 체크박스 패널(map-layer-controls) 그대로. helpers/nearby.ts `setLayer`·`expectLayerOn`이 둘을 다룬다.
 
 - id: NEAR-001
-  title: 탐색 지도 레이어 패널 — 체크박스 2개(주유소·교통 돌발) 순서·경로·영역 없음·교통 초기 꺼짐·요청 없음
+  title: 탐색 지도 레이어 칩 — 토글 칩 2개(주유소·교통 돌발) 순서·경로·영역 없음·교통 초기 꺼짐·요청 없음
   priority: P1
   tags: [desktop, mobile, nearby]
   preconditions:
@@ -16,11 +19,11 @@
   data_sources: [transport:status]
   steps:
     - 로그인 → '지도' → /map
-    - /transport/status 응답 대기, 지도 레이어 패널(map-layer-controls) 표시 확인
+    - /transport/status 응답 대기, 검색창 아래 분류 칩 줄(map-filter-chips)의 레이어 칩 표시 확인
   expected:
     - role=group '지도 레이어 표시' 안 label 텍스트가 정확히 [주유소, 교통 돌발] 순, 모두 checkbox, geometry-route/area-toggle 0개
     - 별도 '교통 정보' 제목 없음
-    - 교통 체크박스 모두 꺼짐, 레이어 상태 줄·마커 legend 없음
+    - 교통 칩 모두 꺼짐(aria-pressed=false), 레이어 상태 줄·마커 legend 없음
     - 켜기 전 markers-in-bounds 요청 0건
   cleanup: []
   automation: scripted
@@ -338,7 +341,7 @@
   spec: specs/nearby/explore-panel.live.spec.ts#NEAR-019
 
 - id: NEAR-020
-  title: 모바일(390px) 지도 레이어 패널이 검색창 아래에 쌓이고(80vw 이하) 입력란·체크박스가 눌린다
+  title: 모바일(390px) 분류 칩 줄이 둥근 검색창 아래에 쌓이고(확대 버튼 자리 제외) 입력란·칩이 눌린다
   priority: P1
   tags: [mobile, nearby]
   preconditions:
@@ -653,14 +656,14 @@
   notes: '고정 대기 2분이 필요해 자동 스위트에서 뺐다(규칙: 고정 sleep 지양).'
 
 - id: NEAR-038
-  title: 레이어 체크박스 접근성 — group 이름·체크박스 이름, 키보드 Space 토글, 44px 터치 타깃
+  title: 레이어 칩 접근성 — group 이름·토글 버튼(aria-pressed) 이름, 키보드 Space 토글, 44px 터치 타깃
   priority: P2
   tags: [desktop, mobile, a11y, nearby]
   preconditions:
     - account: test@test.com (user)
   data_sources: [transport:incident]
   steps:
-    - /map → '교통 돌발' 체크박스 focus → Space → Space
+    - /map → '교통 돌발' 칩 focus → Space → Space
   expected:
     - role=group aria-label '지도 레이어 표시' 안 checkbox '주유소'·'교통 돌발'; Space로 on(요청 발생), 다시 Space로 off; label 높이 ≥44px
   cleanup: []

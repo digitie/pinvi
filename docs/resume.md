@@ -1,3 +1,36 @@
+## 2026-11-29 (claude) — 탐색 지도 상단 검색창·분류 칩 줄(국내 지도 앱 UX 참고)
+
+- 요청(소유자): "상부 검색창과 분류 선택 ux를 참고해서 ui 업데이트"(국내 지도 앱 스크린샷 — UX 패턴만 참고, 브랜드·아이콘
+  디자인은 가져오지 않음).
+- `MapSearchBox`에 `variant="floating"`: 둥근 큰 검색창(48px, `rounded-full`, 16px 입력), `role=search`("지도 검색"),
+  오른쪽 보조 액션 자리(불러오는 중 스피너 / 검색어 지우기 44px). 기본 `card`는 여행 지도 그대로.
+- 새 `MapFilterChips`: 검색창 바로 아래 가로 스크롤 칩 줄. 분류 칩(장소·축제·행사·공지 = feature kind
+  `place·event·notice`, `lib/exploreKindFilters.ts`)은 in-bounds `kinds`를 바꿔 다시 조회한다(서버 묶음까지 같은 기준,
+  다중 선택, 모두 끄면 서버 기본 kind). 교통 칩(주유소·교통 돌발)은 기존 `TransportLayersState.toggle` 그대로.
+  모두 `aria-pressed` 토글 버튼·44px, 눌림 = ink 채움(DESIGN.md 필터 칩과 같음), 토큰만 사용.
+- 2026-11-30 소유자 결정 B안: 칩 아이콘을 지도 마커 팔레트 색으로(`--color-marker-p-NN` 토큰, 새 hex 없음 — Common
+  tokens 0.1.9에는 분류 색이 없다). kind 칩 = kind 대표색 `KIND_MARKER`(장소 P-08·축제·행사 P-11·공지 P-14 — 장소 마커 자체는 카테고리 색이 우선), 교통 돌발 = Map 돌발 마커
+  P-13, 주유소 = P-15(마커는 상표 로고라 범주 색이 없고 도메인 주유소 색 P-02는 흰 칩 위 2.4:1이라 3:1 미달). 눌린 칩은
+  ink 채움 + 흰 원 위 아이콘이라 색이 그대로 남고 대비도 같다 — 상태는 채움·aria-pressed로 구분. 카테고리 칩은 2차
+  C안(`docs/tasks.md` T-MAP-CATEGORY-CHIPS).
+- 2026-11-30 적대 리뷰 2인 반영: ① [차단] 390px에서 칩 줄이 확대/축소 버튼 자리(`right-[3.75rem]`)에서 잘려 주유소 칩
+  가운데가 지도 빈 곳에 놓였다(live CORE-049·050 모바일) → 모바일은 검색창·칩 줄이 화면 끝까지, 확대/축소 버튼
+  (`maplibregl-ctrl-top-right`)은 칩 줄 아래(`top-[6.75rem]!` — MapLibre CSS가 layer 밖이라 important 필요)로 내리고
+  popup 비키기 오버레이로 등록. 잘린 끝 흐림 마스크 + 화면 밖 눌린 칩 점(`lib/useScrollCue.ts`). mocked canvas e2e
+  '탐색 지도 390px 칩 줄은'이 모든 칩의 `elementFromPoint` 최상단·버튼 겹침 없음을 고정. ② 교통 돌발 목록 접기
+  (`collapseIncidents`, 여행 지도와 같음). ③ `data-map-overlay`를 묶음 대신 검색 줄·칩 줄·상태·카드마다. ④ `price`
+  kind는 Map 휴게소 유가(`krex` "○○휴게소 유가")로 지도에 실제 보인다 → '휴게소 유가' 칩 추가, 칩 목록 = 서버 기본
+  kind라 전부 고름 = 미선택(빈 쿼리로 접힘). ⑤ '전체' 칩, 상황별 빈 결과 문구, 걸러진 장소 popup 닫기. ⑥ `scroll-px`,
+  "칩 색 = kind 대표색"(장소 마커는 카테고리 색 우선) 문구 정정, 칩 상태 URL 미동기화는 의도(문서화).
+- 카테고리(음식·숙박 등) 칩은 넣지 않았다 — Map in-bounds `category`는 leaf 코드 정확 일치이고 PinVi API는 단일 값만
+  받아 상위 분류를 표현할 수 없다. 날씨 칩도 뺐다 — weather marker는 서버 플래그가 꺼져 있으면 늘 빈 목록이라 눌러도
+  아무 일이 없는 칩이 된다. 길찾기 같은 별도 주요 액션 버튼도 두지 않았다(여행·홈은 하단 탭바/상단 바에 이미 있음).
+- 탐색 지도 레이어 패널(`MapLayerControls collapsible`)은 칩 줄로 대체 — 켠 레이어의 상태 줄·돌발 목록은 칩 줄 아래
+  카드(`map-layer-status`). `MapLayerControls`의 접기 기능은 쓰는 곳이 없어 지웠다(여행 지도 체크박스 패널은 그대로).
+- 검증(WSL Docker `pinvi-pw-node26:1.65.0`, node 26.13.1·npm 12.0.1): tsc·eslint --max-warnings 0·vitest 120 files/726·
+  `npm run doctor` 0 issue, mocked e2e(지도·여행 지도 9파일) 50 passed, `test:e2e:map-canvas` 범위 + 새 '탐색 지도 분류
+  칩은' 19 passed. live e2e 헬퍼(`setLayer`·`expectLayerOn`)·NEAR/CORE spec·카탈로그는 칩 의미로 고쳤으나 로그인·운영
+  호출 금지라 실행하지 않았다.
 ## 2026-11-29 (claude) — 공공누리 제0유형 표시, 제2·4유형은 비상업 동안 표시(설정) — 소유자 결정, ADR-080
 
 - 결정(소유자, 2026-11-29 원문 "상용서비스 예정없고, 0유형 허용"): PinVi는 상업 서비스가 아니다 → 제2·4유형(상업적

@@ -141,7 +141,7 @@ Spec files: 67.
 | SRCH-053 | search | 병원은 마지막 | P2 | desktop, search | scripted | `specs/search/search-ranking.live.spec.ts#SRCH-053` |
 | SRCH-054 | search | 역 정확 일치 — '서울역'은 '서울역'이 첫 행(서울역사박물관 등 아님) | P2 | desktop, search | scripted | `specs/search/search-ranking.live.spec.ts#SRCH-054` |
 | SRCH-055 | search | 2글자 검색 성능 스윕('설악','부산','제주') < 8s, 상세 카드 < 3s(기록·soft) | P2 | desktop, search, perf | scripted | `specs/search/search-perf.live.spec.ts#SRCH-055` |
-| NEAR-001 | nearby | 탐색 지도 레이어 패널 — 체크박스 2개(주유소·교통 돌발) 순서·경로·영역 없음·교통 초기 꺼짐·요청 없음 | P1 | desktop, mobile, nearby | scripted | `specs/nearby/explore-panel.live.spec.ts#NEAR-001` |
+| NEAR-001 | nearby | 탐색 지도 레이어 칩 — 토글 칩 2개(주유소·교통 돌발) 순서·경로·영역 없음·교통 초기 꺼짐·요청 없음 | P1 | desktop, mobile, nearby | scripted | `specs/nearby/explore-panel.live.spec.ts#NEAR-001` |
 | NEAR-002 | nearby | 공항·휴게소 제거 — 체크박스·라벨 없음, 두 레이어를 다 켜도 rest_area·airport 요청·마커·상태 줄 없음 | P1 | desktop, nearby | scripted | `specs/nearby/explore-panel.live.spec.ts#NEAR-002` |
 | NEAR-003 | nearby | 주유소 줌 문턱 — zoom 10에서 '확대하면 보여요'·요청 없음, zoom 12에서 요청·마커 | P1 | desktop, nearby | scripted | `specs/nearby/explore-panel.live.spec.ts#NEAR-003` |
 | NEAR-004 | nearby | 주유소 마커 → 상세 대화상자(유종별 가격·상표·편의·신선도·출처) | P1 | desktop, nearby | scripted | `specs/nearby/transport-detail.live.spec.ts#NEAR-004` |
@@ -160,7 +160,7 @@ Spec files: 67.
 | NEAR-017 | nearby | transport 상세에는 POI 연결이 없다(일정에 추가·상세보기·feature 모달·외부 링크 없음) — ADR-076 D7 | P2 | desktop, nearby | scripted | `specs/nearby/transport-detail.live.spec.ts#NEAR-017` |
 | NEAR-018 | nearby | 다른 마커를 열면 내용이 바뀌고, Escape로 닫아도 마커는 남는다 | P2 | desktop, nearby | scripted | `specs/nearby/transport-detail.live.spec.ts#NEAR-018` |
 | NEAR-019 | nearby | 비로그인 /map → /login으로 이동, 패널 없음, markers 요청 없음 | P1 | desktop, mobile, auth, nearby | scripted | `specs/nearby/explore-panel.live.spec.ts#NEAR-019` |
-| NEAR-020 | nearby | 모바일(390px) 지도 레이어 패널이 검색창 아래에 쌓이고(80vw 이하) 입력란·체크박스가 눌린다 | P1 | mobile, nearby | scripted | `specs/nearby/explore-panel.live.spec.ts#NEAR-020` |
+| NEAR-020 | nearby | 모바일(390px) 분류 칩 줄이 둥근 검색창 아래에 쌓이고(확대 버튼 자리 제외) 입력란·칩이 눌린다 | P1 | mobile, nearby | scripted | `specs/nearby/explore-panel.live.spec.ts#NEAR-020` |
 | NEAR-021 | nearby | 모바일 돌발 행 탭 → 풀스크린 시트, 닫힘 | P2 | mobile, nearby | scripted | `specs/nearby/explore-panel.live.spec.ts#NEAR-021` |
 | NEAR-022 | nearby | 여행 지도 — 지도 레이어 패널이 장소 검색창 아래 한 스택에 있고 덮지 않는다(#613), 결과가 펼쳐지면 내려간다 | P1 | desktop, mobile, mutating, nearby, search | scripted | `specs/nearby/trip-map.live.spec.ts#NEAR-022` |
 | NEAR-023 | nearby | 여행 지도 첫 렌더 — 핀 4개 모두 그려지고, 북쪽 핀(고씨굴)이 검색 입력 줄·교통 패널에 가리지 않는다(#619) | P1 | desktop, mobile, mutating, nearby | scripted | `specs/nearby/trip-map.live.spec.ts#NEAR-023` |
@@ -178,7 +178,7 @@ Spec files: 67.
 | NEAR-035 | nearby | 존재하지 않는 transport id → 404 TRANSPORT_FEATURE_NOT_FOUND(4종 경로), 잘못된 id 형식 4xx | P2 | desktop, nearby | scripted | `specs/nearby/nearby-features-api.live.spec.ts#NEAR-035` |
 | NEAR-036 | nearby | markers-in-bounds·markers-near 검증 오류는 400, 국외 bbox는 200 빈 ok, 기준점 없는 markers-near는 200 빈 ok | P2 | desktop, nearby | scripted | `specs/nearby/nearby-features-api.live.spec.ts#NEAR-036` |
 | NEAR-037 | nearby | 신선도 문구가 시간에 따라 갱신된다(30초 tick) | P3 | desktop, nearby | manual |  |
-| NEAR-038 | nearby | 레이어 체크박스 접근성 — group 이름·체크박스 이름, 키보드 Space 토글, 44px 터치 타깃 | P2 | desktop, mobile, a11y, nearby | scripted | `specs/nearby/explore-panel.live.spec.ts#NEAR-038` |
+| NEAR-038 | nearby | 레이어 칩 접근성 — group 이름·토글 버튼(aria-pressed) 이름, 키보드 Space 토글, 44px 터치 타깃 | P2 | desktop, mobile, a11y, nearby | scripted | `specs/nearby/explore-panel.live.spec.ts#NEAR-038` |
 | NEAR-039 | nearby | 우클릭 '여기서 주변 보기' → zoom 15로 이동 후 켜 둔 레이어 재조회 | P3 | desktop, nearby | scripted | `specs/nearby/explore-panel.live.spec.ts#NEAR-039` |
 | NEAR-040 | nearby | legend 마커 수 = 응답 items 중 coord 있는 수(레이어별), 마커 속성 형식(feature_id·icon·color) | P2 | desktop, nearby | scripted | `specs/nearby/explore-panel.live.spec.ts#NEAR-040` |
 | NEAR-041 | nearby | 여행 지도 반경 — 모든 항목이 여행 장소에서 주유소 10 km·교통 돌발 20 km 안, distance_m=가장 가까운 장소까지, 가까운 순, 상태 줄 반경 문구 | P2 | desktop, mobile, mutating, nearby | scripted | `specs/nearby/trip-map.live.spec.ts#NEAR-041` |
@@ -411,7 +411,7 @@ Spec files: 67.
 | CORE-047 | core | (모바일) 장소 정보 패널이 열리면 내 위치 버튼이 패널 위로 올라간다 — 가려지지 않는다 | P1 | mobile, mutating | scripted | `specs/core/core-map-markers.live.spec.ts#CORE-047` |
 | CORE-048 | core | 탐색 지도(/map) 장소 마커는 여행 지도와 같은 원 + 상자 없는 이름 라벨(카테고리 색·아이콘, 날씨 아이콘 없음) | P1 | desktop, mobile | scripted | `specs/core/core-map-fullscreen.live.spec.ts#CORE-048` |
 | CORE-049 | core | 탐색 지도(/map) 전체 화면 — 지도 canvas가 창을 덮고 오버레이끼리 겹치지 않는다(가로 스크롤 없음) | P1 | desktop, mobile | scripted | `specs/core/core-map-fullscreen.live.spec.ts#CORE-049` |
-| CORE-050 | core | 탐색 지도 검색으로 고른 장소 popup이 레이어 체크박스를 덮지 않는다 — popup을 닫지 않고 바로 체크 | P1 | desktop, mobile, search, nearby | scripted | `specs/core/core-map-fullscreen.live.spec.ts#CORE-050` |
+| CORE-050 | core | 탐색 지도 검색으로 고른 장소 popup이 레이어 칩을 덮지 않는다 — popup을 닫지 않고 바로 토글 | P1 | desktop, mobile, search, nearby | scripted | `specs/core/core-map-fullscreen.live.spec.ts#CORE-050` |
 | CORE-032 | core | 로그인 사용자의 앱 셸 로고(Pinvi 홈)는 개인 홈 /home으로 간다(로그인 화면·랜딩 아님) | P1 | desktop, mobile, auth, home | scripted | `specs/core/core-home.live.spec.ts#CORE-032` |
 | CORE-033 | core | 로그인 사용자의 '홈' 메뉴(데스크톱 탭·모바일 더보기)와 랜딩(/)의 '내 홈'은 개인 홈으로 간다 | P1 | desktop, mobile, auth, home | scripted | `specs/core/core-home.live.spec.ts#CORE-033` |
 | CORE-034 | core | 익명 사용자 — /home은 /login?next=%2Fhome으로, 랜딩(/)은 그대로 | P1 | desktop, mobile, auth, home | scripted | `specs/core/core-home.live.spec.ts#CORE-034` |
