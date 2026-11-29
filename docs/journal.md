@@ -1,3 +1,23 @@
+## 2026-11-29 (claude) — 국가유산 사진(공공누리 유형 미확인) 표시 — 내부 테스트 단계(ADR-081)
+
+- 소유자 결정(원문 "테스트용이니 이미지까지 담아"): Map이 국가유산 장소 이미지를 `visitor_info.unverified_images`
+  (Map ADR-126 개정, `imageNuri` 원값 보존)로 담고 PinVi가 보인다. 내부 테스트 단계 한정 — 정식 공개 전 국가유산청 회신
+  (`imageNuri` 코드표·원본 URL 직접 표시 허용)으로 재검토, 그 전 공개 시 PinVi·Map 설정 둘 다 off.
+- 서버: 상세 카드 `introduction.unverified_images[]`(`UnverifiedSourceImage`). `images`와 섞지 않는다(옛 화면은 무시).
+  `krheritage`만, `www.khs.go.kr` https(정확 일치)(원천 `http` → 같은 경로 https), 출처는 PinVi 고정 문구, 안내 "공공누리 유형 확인
+  중(내부 테스트용)", Map이 변경·상업 허용을 주장하면 뺀다, 최대 10장·중복 URL 한 번. 설정
+  `PINVI_UNVERIFIED_HERITAGE_IMAGES_ENABLED`(기본 true, compose·.env.example).
+- 화면: 웹·모바일 `SourceIntroduction`이 확인된 이미지 뒤에 이어 그린다(같은 갤러리). 이미지마다 캡션 `출처: … · 공공누리
+유형 확인 중(내부 테스트용)`, 크롭·필터·오버레이 없음(contain), 공공누리 링크 없음. `@pinvi/domain`
+  `visibleUnverifiedImages`·`isUnverifiedIntroductionImageUrl`·`unverifiedImageCaption`, `introductionHasContent`가 미확인
+  이미지도 센다. zod `unverified_images`는 선택 필드(없으면 없음).
+- 개인정보 처리방침 §8·웹 게시본·pipa.md에 국가유산청 이미지 서버(`www.khs.go.kr`, 기기 직접 요청)를 더했다.
+- 계약: Map user OpenAPI 재vendor는 이 PR에서 하지 않았다 — Map PR 머지 뒤(다른 Map PR #1580도 user 표면을 바꾼다) 한 번에
+  재vendor하고 `PlaceVisitorInfo.unverified_images`·`UnverifiedPlaceImage`를 소비 필드 계약에 더한다(T-VISITOR-INFO ⑤).
+  그 전에는 Map 응답에 필드가 없어도(옛 Map) 아무것도 그리지 않을 뿐이다.
+- 시험: api unit(보임·설정 off·기본값·fail-closed 6종·원천 제한·10장/중복), golden에 국가유산 카드 추가(서버↔zod),
+  domain·웹 컴포넌트 vitest.
+
 ## 2026-11-30 (claude) — Map main(5a2d4fdd) user·admin/full 재vendor — 회전 짝 맞춤
 
 - Map `5a2d4fdd8c1b0ed876e30db2d1977012244e3835`(#1582)의 `openapi.user.json`·`openapi.json`을 byte-exact vendor(service 불변),
@@ -82,6 +102,7 @@
 - 재동의 영향 없음: 문서 표시 버전(draft-0.2)과 동의 기록 버전(`ACCEPTED_CONSENT_VERSIONS=("v1.0",)`)은 별개이고,
   동의 게이트는 버전을 거르지 않는다(`apps/api/app/core/consent_deps.py`). 강제 재동의 로직은 바꾸지 않았다.
 - 법령·외부 근거 URL은 `docs/legal/README.md` "처리방침 작성 근거". 법률 자문이 아니며 변호사 검토 마커는 남겼다.
+
 
 ## 2026-11-29 (claude) — 장소 정보 아이콘 항목·날짜 옆 날씨·예보 축약·지도 팝업 미리보기(화면 개선 4건)
 
@@ -277,6 +298,7 @@
 - 미구현(선택): 여행 지도에 코스 선 그리기 — in-bounds `include_geometry`·`kinds` 계약은 남아 있으나 레이어 코드는 #805가
   지웠다. 비용 대비 후속.
 - 배포: Map API 회전(ADR-128 공개 `route`) 뒤에야 값이 채워진다. 그 전에는 `route`가 없어 종전과 같다.
+
 ## 2026-11-27 (claude) — 휴게소·고속도로 주유소 상세에 한국도로공사 메뉴(먹거리) 표시
 
 - 소유자 승인 계획(조사 보고서 2순위, LLM 없음): Map(ADR-127, kor-travel-map #1568)이 transport가 모은 한국도로공사
@@ -506,6 +528,7 @@
 - 대표 anchor id(`airkorea-station-5852754068ed`)의 forecast를 바로 읽고 404·빈 응답일 때만 `/resolve`(timeout 60초)로 찾는다. resource timeout 10→30초. 재시도는 일시 오류만 지수 backoff+`Jitter.PLUS_MINUS`로 3회, `WeatherRetentionGuardError`는 `Failure(allow_retries=False)`라 임계 미달·4xx·계약 위반은 바로 실패한다.
 - 시험: `apps/etl/tests/test_weather_retention_horizon.py`에 고정 id·404/빈 응답 fallback·`/resolve` 긴 timeout·빈 id·5xx 재시도 대상·4xx 즉시 실패·retry policy jitter·resource timeout·asset 직접 실행 9건 추가. ETL 92건 통과.
 - 배포: ETL 이미지(code-server)만. 배포 다음 KST 05:00 run이 SUCCESS인지, metadata `location_id`가 위 id인지 확인.
+
 ## 2026-11-24 (claude) — 예약 알림 planner: 할 일이 있을 때만 run
 
 - 출처: Map 저장소 `docs/reports/2026-11-23-collection-failure-audit.md` §1.2·§4 #12. n150 14일 PinVi run 19,006 중 16,451이 매분 planner run이었고, prod 동의 사용자는 0명(읽기 전용 조회)이라 전부 빈 run이었다. run launch는 그 기간 code-server fd 고갈·gRPC timeout 실패의 표면이기도 했다.
@@ -673,6 +696,7 @@
   이 저장소의 재vendor PR이 머지된 뒤 한 pair 회전으로만 나간다(pair gate가 OpenAPI hash 차이를 거부한다).
 - 운영에서 `/weather/markers-in-bounds`는 상류를 부르지 않는데(마커 flag 미설정) 200 응답 6건이 평균 6.53초였다 —
   요청마다 붙는 비용(rate-limit COMMIT·사용자 조회·위치 감사 쓰기)을 먼저 재야 한다(`T-READ-PIN-05`).
+
 ## 2026-11-17 (claude) — 모바일 읽기 전용 장소 시트 (브랜치 `feat/mobile-place-sheet`, 후속 3/3)
 
 - 소유자 결정(11-17): 마커나 목록 줄의 '정보' 버튼으로 읽기 전용 장소 정보 아래 시트를 연다(웹 `PlaceInfoPanel` #754 대응).
@@ -743,6 +767,7 @@ node 시험 포함, CI에서 3건 통과). main push Marker CI artifact의 web 1
 PROVENANCE·manifest·lock을 맞췄다(core tgz는 같은 실행의 pack과 byte 동일, RN 소스 불변). #749의 임시 override
 `lib/vworldTileProtocol.ts`와 그 시험을 지우고 `tests/vworldTileScheme.test.ts`가 vendored 판을 지킨다. CORE-016 `@firefox`는
 그대로 `vworld://` 콘솔 오류 0건을 단언한다(배포 뒤 `--project desktop-firefox --area core`).
+
 ## 2026-11-17 — 장소 시도 역지오코딩(소유자 결정 4)
 
 - 지도 검색 장소의 snapshot은 좌표뿐이라 홈 '다녀온 지역'이 여행 지역 메모에 기댔다. 장소 추가·좌표 변경 뒤 응답 다음에 kor-travel-geo `/v2/reverse`를 1회(3 s, 재시도 없음) 불러 `feature_snapshot.geo_region`에 시도·시군구를 남긴다(`services/poi_region.py`). 장소 좌표라 위치 동의·확인자료 경로가 아니다(소유자 결정).
@@ -760,6 +785,7 @@ PROVENANCE·manifest·lock을 맞췄다(core tgz는 같은 실행의 pack과 byt
 - `typecheck`가 `tests/tsconfig.json`(DOM lib)도 본다. CI는 `mobile-typecheck` job(Aggregate 필수)에 `test` 단계를 더했다 —
   새 job을 만들면 aggregate-ci.yml을 고쳐야 하고 그러면 API·ETL 전 suite가 함께 돈다.
 - 첫 시험: `cameraBbox`(순수), 탐색 지도 교통 칩(상태 조회 → 칩 → 켠 레이어만 markers-in-bounds).
+
 ## 2026-11-17 — 개인 홈 후속(소유자 결정 1~3)
 
 - 동행 여행: 홈 범위 = 소유 + `trip_companions.user_id`가 나인 여행(여행 접근 권한과 같은 기준), IN 하위 질의라 중복 없음. 카드 `joined` → '동행' 표시.
@@ -850,6 +876,7 @@ Map 변경 없음(두 경로 모두 vendored user 스냅샷 d8253e85에 있음).
   `packages/vworld-map-web/src/vworld.ts`(고친 판 vendor 후 이 파일을 지운다).
 - live 카탈로그: NEAR-001/002/024/025/026/029/041 재작성(041은 blocked→scripted), NEAR-006·009 blocked,
   NEAR-036에 markers-near 검증. 배포 전이라 live는 배포 뒤 소유자 전체 실행에서 확인한다.
+
 ## 2026-11-16 — 로고·홈 → 개인 홈(/home)
 
 - 원인: 앱 셸 워드마크와 '홈' 탭이 `/`(마케팅 랜딩, 로그인·시작하기 CTA)를 가리켰다. 로그인 사용자도 로그인 화면처럼 보이는 랜딩으로 갔다(prod `/` 200 + home-hero 확인).
@@ -15587,7 +15614,6 @@ back to WSL test mirror workflow` 커밋 + origin push.
   response에 source discriminator를 노출했다. canonical import API/UI typed contract와 Playwright
   idempotency·409 recovery 시나리오를 추가했다.
 - paired Map service provenance revision을 `13e1852b8049ebd3e1ce6eb58fe16e208cea45e0`로 갱신했다.
-
 
 ## 2026-11-20 — API·ETL 전체 사용 shared Python graph 정렬
 

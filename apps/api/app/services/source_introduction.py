@@ -18,8 +18,14 @@ Map은 TourAPI(관광지·문화시설·레포츠·축제)·국가유산청 설�
   오버레이 없이 원본 비율로만 그린다(`@pinvi/domain` `SOURCE_IMAGE_FIT='contain'`). 서버는 이미지를
   내려받거나 줄이지 않고 원본 URL을 그대로 넘긴다(원천 썸네일 `thumbnail_url`도 쓰지 않는다).
 - 이미지 주소는 원천별로 아는 호스트의 https만 허용한다(TourAPI `*.visitkorea.or.kr`). `http://`면 같은 주소의
-  https로 올린다(같은 파일을 받는 경로만 바꿀 뿐 이미지 변경이 아니다). 국가유산 이미지는 라이선스 코드가
-  확인되지 않아 Map이 싣지 않고, PinVi도 허용 호스트가 없어 받지 않는다(옛 `image_url`·파일 이미지 포함).
+  https로 올린다(같은 파일을 받는 경로만 바꿀 뿐 이미지 변경이 아니다). 국가유산 이미지는 공공누리 유형이
+  확인되지 않아 `images`(유형 확인)로는 받지 않는다(옛 `image_url`·파일 이미지 포함).
+- 예외 — 공공누리 유형 **미확인** 국가유산 이미지(Map `visitor_info.unverified_images`, Map ADR-126 개정
+  2026-11-29 소유자 결정, **내부 테스트 단계 한정**): `PINVI_UNVERIFIED_HERITAGE_IMAGES_ENABLED`(기본 true)가 켜져
+  있을 때만 `unverified_images`로 따로 싣는다. 허용 호스트는 `www.khs.go.kr` https 정확 일치(원천 URL은 `http://www.khs.go.kr/…`
+  — 같은 경로 https가 같은 파일을 준다). 출처는 PinVi 고정 문구, 이미지마다 "공공누리 유형 확인 중" 안내를 붙이고,
+  조건을 모르므로 변경금지로 다룬다(Map 값이 변경·상업 허용을 주장하면 모순이라 뺀다). 정식 공개 전 국가유산청
+  회신이 없으면 이 설정을 끈다.
 - 문장은 남은 태그 꼴·제어 문자만 걷은 평문이다(줄바꿈 보존, 요약·재작성 없음). 너무 길면 자르지 않고 뺀다.
   화면은 텍스트로만 그린다(HTML로 해석하지 않는다).
 """
@@ -28,6 +34,7 @@ from __future__ import annotations
 
 import re
 import unicodedata
+from collections.abc import Callable
 from datetime import date
 from typing import Any, Final, cast, get_args
 from urllib.parse import urlsplit, urlunsplit
@@ -41,6 +48,7 @@ from app.schemas.feature import (
     KoglType,
     SourceImage,
     SourceIntroduction,
+    UnverifiedSourceImage,
     VisitFee,
     VisitGuide,
     VisitPetPolicy,
@@ -58,6 +66,13 @@ SOURCE_ATTRIBUTION: Final[dict[IntroductionProvider, str]] = {
 
 _IMAGE_HOST_SUFFIX: Final[dict[IntroductionProvider, str]] = {"tourapi": ".visitkorea.or.kr"}
 """원천별 이미지 허용 호스트. 여기 없는 원천의 이미지는 받지 않는다(국가유산 — 라이선스 코드 미확인)."""
+
+_UNVERIFIED_IMAGE_HOST: Final[dict[IntroductionProvider, str]] = {"krheritage": "www.khs.go.kr"}
+"""공공누리 유형 미확인 이미지를 받는 원천과 그 허용 호스트 — **정확 일치**(실측 호스트, 내부 테스트 단계 —
+Map ADR-126 개정 2026-11-29). Map은 호스트를 제한하지 않고 원천 URL을 그대로 낸다 — 거르는 것은 PinVi다."""
+
+UNVERIFIED_IMAGE_NOTICE: Final = "공공누리 유형 확인 중(내부 테스트용)"
+"""유형 미확인 이미지마다 붙는 화면 문구 — 공공누리 마크 대신 이용 조건을 아직 모른다는 사실을 밝힌다."""
 
 _IMAGES_MAX: Final = 10
 _OVERVIEW_MAX: Final = 20000
@@ -185,8 +200,22 @@ def guide_text(value: Any) -> str | None:
 def source_image_url(provider: IntroductionProvider, value: Any) -> str | None:
     """원천 이미지 URL → https 원본 URL. 그 원천의 허용 호스트가 아니거나 모양이 이상하면 None."""
     suffix = _IMAGE_HOST_SUFFIX.get(provider)
+    if suffix is None:
+        return None
+    return _https_image_url(value, lambda host: host.endswith(suffix))
+
+
+def unverified_image_url(provider: IntroductionProvider, value: Any) -> str | None:
+    """유형 미확인 이미지 URL → https 원본 URL(그 원천의 미확인 이미지 허용 호스트 정확 일치만, 아니면 None)."""
+    expected = _UNVERIFIED_IMAGE_HOST.get(provider)
+    if expected is None:
+        return None
+    return _https_image_url(value, lambda host: host == expected)
+
+
+def _https_image_url(value: Any, host_allowed: Callable[[str], bool]) -> str | None:
     text = _text(value)
-    if suffix is None or text is None or len(text) > 2048 or any(ch.isspace() for ch in text):
+    if text is None or len(text) > 2048 or any(ch.isspace() for ch in text):
         return None
     try:
         parts = urlsplit(text)
@@ -194,7 +223,7 @@ def source_image_url(provider: IntroductionProvider, value: Any) -> str | None:
     except ValueError:
         return None
     host = (parts.hostname or "").lower()
-    if parts.scheme.lower() not in ("http", "https") or not host.endswith(suffix):
+    if parts.scheme.lower() not in ("http", "https") or not host_allowed(host):
         return None
     if parts.username or parts.password or port not in (None, 80, 443):
         return None
@@ -283,12 +312,52 @@ def _reference_date(value: Any) -> date | None:
         return None
 
 
+def _unverified_images(
+    provider: IntroductionProvider, raw_images: Any, *, name: str, seen: set[str], first_index: int
+) -> list[UnverifiedSourceImage]:
+    """Map `visitor_info.unverified_images` → 유형 미확인 이미지(설정이 켜져 있고 허용 원천·호스트일 때만).
+
+    Map 값이 변경·상업 허용을 주장하면(유형을 모른다면서 허용) 모순이라 그 이미지를 뺀다(fail-closed). 대체
+    텍스트 번호는 `images` 뒤에 이어 센다(`first_index`).
+    """
+    if not settings.pinvi_unverified_heritage_images_enabled:
+        return []
+    if provider not in _UNVERIFIED_IMAGE_HOST or not isinstance(raw_images, list):
+        return []
+    out: list[UnverifiedSourceImage] = []
+    for raw in raw_images:
+        if len(out) >= _IMAGES_MAX:
+            break
+        if not isinstance(raw, dict):
+            continue
+        if raw.get("derivatives_allowed", False) is not False:
+            continue
+        if raw.get("commercial_allowed", False) is not False:
+            continue
+        url = unverified_image_url(provider, raw.get("url"))
+        if url is None or url in seen:
+            continue
+        seen.add(url)
+        code = _text(raw.get("source_license_code"))
+        out.append(
+            UnverifiedSourceImage(
+                url=url,
+                alt=_alt(name, raw.get("caption"), first_index + len(out)),
+                attribution=SOURCE_ATTRIBUTION[provider],
+                notice=UNVERIFIED_IMAGE_NOTICE,
+                source_license_code=code if code is not None and len(code) <= 64 else None,
+            )
+        )
+    return out
+
+
 def _introduction(
     *,
     provider: IntroductionProvider,
     reference_date: date | None,
     overview: str | None,
     images: list[SourceImage],
+    unverified_images: list[UnverifiedSourceImage] | None = None,
 ) -> SourceIntroduction:
     first = images[0] if images else None
     return SourceIntroduction(
@@ -297,6 +366,7 @@ def _introduction(
         reference_date=reference_date,
         overview=overview,
         images=images,
+        unverified_images=unverified_images or [],
         # deprecated(#809 클라이언트 호환) — 첫 이미지의 공공누리 표시. 새 화면은 이미지마다의 값을 쓴다.
         kogl_type=first.kogl_type if first else None,
         license_label=first.license_label if first else None,
@@ -326,13 +396,17 @@ def visitor_introduction(info: Any, *, name: str) -> SourceIntroduction | None:
             continue
         seen.add(url)
         images.append(_image(url, _alt(name, raw.get("caption"), len(images)), license_type))
-    if overview is None and not images:
+    unverified = _unverified_images(
+        provider, info.get("unverified_images"), name=name, seen=seen, first_index=len(images)
+    )
+    if overview is None and not images and not unverified:
         return None
     return _introduction(
         provider=provider,
         reference_date=_reference_date(info.get("reference_date")),
         overview=overview,
         images=images,
+        unverified_images=unverified,
     )
 
 

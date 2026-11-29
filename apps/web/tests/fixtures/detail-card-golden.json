@@ -41,6 +41,7 @@
           "license_url": "https://www.kogl.or.kr/info/licenseType1.do"
         }
       ],
+      "unverified_images": [],
       "kogl_type": 3,
       "license_label": "공공누리 제3유형: 출처표시 + 변경금지",
       "license_url": "https://www.kogl.or.kr/info/licenseType3.do"
@@ -129,9 +130,59 @@
           "license_url": "https://www.kogl.or.kr/info/licenseType1.do"
         }
       ],
+      "unverified_images": [],
       "kogl_type": 1,
       "license_label": "공공누리 제1유형: 출처표시",
       "license_url": "https://www.kogl.or.kr/info/licenseType1.do"
+    },
+    "visit_guide": null
+  },
+  {
+    "feature_id": "01a1c43c-f414-77d4-8e4e-addb3b650f56",
+    "name": "서울 숭례문",
+    "coord": {
+      "lon": 127.87,
+      "lat": 36.76
+    },
+    "category": "01070300",
+    "category_label": null,
+    "address_line": "충북 괴산군 칠성면 산막이옛길 88",
+    "marker_color": "P-13",
+    "marker_icon": "marker",
+    "homepage_url": null,
+    "enrichment": [],
+    "degraded_providers": [],
+    "containing_areas": [],
+    "kind": "place",
+    "phone": null,
+    "business_hours": null,
+    "introduction": {
+      "provider": "krheritage",
+      "attribution": "국가유산청, www.khs.go.kr",
+      "reference_date": null,
+      "overview": "조선시대 한양도성의 정문이다.",
+      "images": [],
+      "unverified_images": [
+        {
+          "url": "https://www.khs.go.kr/unisearch/images/national_treasure/2685609.jpg",
+          "alt": "봄 숭례문(2015)",
+          "attribution": "국가유산청, www.khs.go.kr",
+          "notice": "공공누리 유형 확인 중(내부 테스트용)",
+          "source_license_code": "B/F",
+          "no_derivatives": true
+        },
+        {
+          "url": "https://www.khs.go.kr/unisearch/images/national_treasure/2685654.jpg",
+          "alt": "서울 숭례문 사진 2",
+          "attribution": "국가유산청, www.khs.go.kr",
+          "notice": "공공누리 유형 확인 중(내부 테스트용)",
+          "source_license_code": "D/F",
+          "no_derivatives": true
+        }
+      ],
+      "kogl_type": null,
+      "license_label": null,
+      "license_url": null
     },
     "visit_guide": null
   }

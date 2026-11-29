@@ -9,8 +9,11 @@ import {
   isIntroductionImageUrl,
   isKoglLicenseUrl,
   isTourapiImageUrl,
+  isUnverifiedIntroductionImageUrl,
   sourceAttributionLine,
+  unverifiedImageCaption,
   visibleIntroductionImages,
+  visibleUnverifiedImages,
 } from './sourceIntroduction';
 
 const IMAGE = 'https://tong.visitkorea.or.kr/cms/resource/a.jpg';
@@ -50,6 +53,48 @@ describe('sourceIntroduction', () => {
     expect(isTourapiImageUrl('https://u:p@tong.visitkorea.or.kr/a.jpg')).toBe(false);
     expect(isTourapiImageUrl('javascript:alert(1)')).toBe(false);
     expect(isTourapiImageUrl('not a url')).toBe(false);
+  });
+
+  it('공공누리 유형 미확인 이미지는 국가유산 www.khs.go.kr https만, 출처·안내가 있을 때만 보인다', () => {
+    const khs = 'https://www.khs.go.kr/unisearch/images/national_treasure/2685609.jpg';
+    const unverified = {
+      url: khs,
+      alt: '봄 숭례문(2015)',
+      attribution: '국가유산청, www.khs.go.kr',
+      notice: '공공누리 유형 확인 중(내부 테스트용)',
+      source_license_code: 'B/F',
+      no_derivatives: true,
+    };
+    const heritage = intro({
+      provider: 'krheritage',
+      images: [],
+      unverified_images: [
+        unverified,
+        { ...unverified, url: 'https://evil.example/a.jpg' },
+        { ...unverified, url: 'http://www.khs.go.kr/a.jpg' },
+        { ...unverified, url: 'https://img.khs.go.kr/a.jpg' },
+        { ...unverified, url: 'https://www.khs.go.kr/b.jpg', attribution: ' ' },
+      ],
+    });
+    expect(isUnverifiedIntroductionImageUrl('krheritage', khs)).toBe(true);
+    expect(isUnverifiedIntroductionImageUrl('tourapi', IMAGE)).toBe(false);
+    expect(visibleUnverifiedImages(heritage, new Set())).toEqual([unverified]);
+    expect(visibleUnverifiedImages(heritage, new Set([khs]))).toEqual([]);
+    expect(unverifiedImageCaption(unverified)).toBe(
+      '출처: 국가유산청, www.khs.go.kr · 공공누리 유형 확인 중(내부 테스트용)',
+    );
+    // 소개문이 없어도 미확인 이미지만으로 항목이 생긴다. 필드가 없는 옛 응답은 없는 것으로 본다.
+    expect(introductionHasContent(heritage, new Set())).toBe(true);
+    expect(introductionHasContent(intro({ provider: 'krheritage', images: [] }), new Set())).toBe(
+      false,
+    );
+    // TourAPI 응답에 같은 키가 와도 받지 않는다(허용 원천이 아니다).
+    expect(
+      visibleUnverifiedImages(
+        intro({ unverified_images: [{ ...unverified, url: IMAGE }] }),
+        new Set(),
+      ),
+    ).toEqual([]);
   });
 
   it('이미지 허용 호스트가 없는 원천(국가유산 등)은 이미지를 받지 않는다', () => {

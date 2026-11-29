@@ -838,6 +838,11 @@ class Settings(BaseSettings):
     pinvi_kor_travel_map_viewport_max_concurrency: int = Field(default=4, ge=1, le=64)
     pinvi_kor_travel_map_transport_max_concurrency: int = Field(default=16, ge=1, le=64)
     pinvi_kor_travel_map_weather_max_concurrency: int = Field(default=16, ge=1, le=64)
+    # 장소 상세 출처 이미지 중 공공누리 유형 **미확인** 국가유산 이미지(Map `visitor_info.unverified_images`,
+    # Map ADR-126 개정)를 보일지. 기본 true는 소유자 결정(2026-11-29 "테스트용이니 이미지까지 담아")이고
+    # **내부 테스트 단계 한정**이다. 정식 공개 전 국가유산청 회신(imageNuri 코드표·원본 URL 직접 표시 허용)이 없으면
+    # false로 내린다 — 코드 수정 없이 그 이미지가 상세 카드에서 빠진다(소개문·확인된 공공누리 이미지는 그대로).
+    pinvi_unverified_heritage_images_enabled: bool = True
     # ADR-076 — 지도 transport 레이어(주유소·휴게소·고속도로 돌발·공항)를 Map
     # `/v1/service/transport/*`(service token 필요)로 읽는다. off(기본)면 `/transport/status`가
     # `enabled=false`를 주고 Map을 부르지 않는다 — 클라이언트는 레이어 컨트롤을 숨긴다.

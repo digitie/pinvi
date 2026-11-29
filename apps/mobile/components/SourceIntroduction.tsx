@@ -13,10 +13,17 @@ import {
   introductionNeedsCollapse,
   isIntroductionImageUrl,
   isKoglLicenseUrl,
+  isUnverifiedIntroductionImageUrl,
   sourceAttributionLine,
+  unverifiedImageCaption,
   visibleIntroductionImages,
+  visibleUnverifiedImages,
 } from '@pinvi/domain';
-import type { SourceImage, SourceIntroduction as SourceIntroductionData } from '@pinvi/schemas';
+import type {
+  SourceImage,
+  SourceIntroduction as SourceIntroductionData,
+  UnverifiedSourceImage,
+} from '@pinvi/schemas';
 
 const NO_FAILED: ReadonlySet<string> = new Set();
 const GALLERY_ITEM_WIDTH = 260;
@@ -74,18 +81,68 @@ function OriginalImage({
   );
 }
 
+/**
+ * 공공누리 유형 미확인 원본 이미지 1장(국가유산, 내부 테스트 단계) + 출처·"유형 확인 중" 안내. 조건을 모르므로
+ * 크롭·오버레이 없이 원본 비율(`SOURCE_IMAGE_FIT`, ADR-080 "모든 표시 지점" 규칙)로만 그리고 캡션은
+ * 이미지 밖에 둔다. 공공누리 링크는 없다.
+ */
+function UnverifiedImage({
+  provider,
+  image,
+  width,
+  onError,
+}: {
+  provider: string;
+  image: UnverifiedSourceImage;
+  width: number | '100%';
+  onError: () => void;
+}) {
+  return (
+    <View style={{ width }} className="gap-0.5" testID="place-sheet-introduction-unverified-figure">
+      <Pressable
+        accessibilityRole="link"
+        accessibilityLabel={`${image.alt} — 원본 이미지 열기`}
+        accessibilityHint="브라우저에서 열립니다"
+        onPress={() => {
+          if (isUnverifiedIntroductionImageUrl(provider, image.url))
+            void Linking.openURL(image.url);
+        }}
+        className="border border-hairline bg-surface-soft p-1"
+        testID="place-sheet-introduction-unverified-image-link"
+      >
+        <Image
+          source={{ uri: image.url }}
+          accessibilityIgnoresInvertColors
+          accessible={false}
+          resizeMode={SOURCE_IMAGE_FIT}
+          onError={onError}
+          style={{ width: '100%', height: 180 }}
+          testID="place-sheet-introduction-unverified-image"
+        />
+      </Pressable>
+      <Text className="text-xs text-muted" testID="place-sheet-introduction-unverified-caption">
+        {unverifiedImageCaption(image)}
+      </Text>
+    </View>
+  );
+}
+
+/** 갤러리 항목 — 공공누리 유형 확인(`kogl`) 또는 미확인(`unverified`) 이미지. */
+type GalleryItem =
+  { kind: 'kogl'; image: SourceImage } | { kind: 'unverified'; image: UnverifiedSourceImage };
+
 function GallerySeparator() {
   return <View style={{ width: 8 }} />;
 }
 
 const GALLERY_ITEM_STRIDE = GALLERY_ITEM_WIDTH + 8;
 
-function galleryItemLayout(_data: ArrayLike<SourceImage> | null | undefined, index: number) {
+function galleryItemLayout(_data: ArrayLike<GalleryItem> | null | undefined, index: number) {
   return { length: GALLERY_ITEM_STRIDE, offset: GALLERY_ITEM_STRIDE * index, index };
 }
 
-function imageKey(image: SourceImage): string {
-  return image.url;
+function imageKey(item: GalleryItem): string {
+  return item.image.url;
 }
 
 /** 여러 장 — 화면 가까이 있는 사진만 그린다(가상화). 보이지 않는 사진까지 미리 받지 않는다. */
@@ -95,18 +152,26 @@ function Gallery({
   onImageError,
 }: {
   provider: string;
-  images: SourceImage[];
+  images: GalleryItem[];
   onImageError: (url: string) => void;
 }) {
   const renderItem = useCallback(
-    ({ item }: ListRenderItemInfo<SourceImage>) => (
-      <OriginalImage
-        provider={provider}
-        image={item}
-        width={GALLERY_ITEM_WIDTH}
-        onError={() => onImageError(item.url)}
-      />
-    ),
+    ({ item }: ListRenderItemInfo<GalleryItem>) =>
+      item.kind === 'kogl' ? (
+        <OriginalImage
+          provider={provider}
+          image={item.image}
+          width={GALLERY_ITEM_WIDTH}
+          onError={() => onImageError(item.image.url)}
+        />
+      ) : (
+        <UnverifiedImage
+          provider={provider}
+          image={item.image}
+          width={GALLERY_ITEM_WIDTH}
+          onError={() => onImageError(item.image.url)}
+        />
+      ),
     [provider, onImageError],
   );
   return (
@@ -170,23 +235,44 @@ export function SourceIntroduction({
   onImageError: (url: string) => void;
 }) {
   const { overview, provider } = introduction;
-  const images = visibleIntroductionImages(introduction, failedImageUrls);
-  if (!overview && images.length === 0) return null;
+  // 공공누리 유형 미확인 이미지(국가유산, 내부 테스트 단계)는 확인된 이미지 뒤에 이어 그린다.
+  const items: GalleryItem[] = [
+    ...visibleIntroductionImages(introduction, failedImageUrls).map((image): GalleryItem => ({
+      kind: 'kogl',
+      image,
+    })),
+    ...visibleUnverifiedImages(introduction, failedImageUrls).map((image): GalleryItem => ({
+      kind: 'unverified',
+      image,
+    })),
+  ];
+  if (!overview && items.length === 0) return null;
   // 레이아웃은 처음 받은(허용된) 장수로 정한다 — 갤러리에서 한 장이 깨져 1장이 남아도 틀이 바뀌지 않게.
-  const gallery = visibleIntroductionImages(introduction, NO_FAILED).length > 1;
-  const single = !gallery ? images[0] : undefined;
+  const gallery =
+    visibleIntroductionImages(introduction, NO_FAILED).length +
+      visibleUnverifiedImages(introduction, NO_FAILED).length >
+    1;
+  const single = !gallery ? items[0] : undefined;
   return (
     <View className="gap-2" testID="place-sheet-introduction">
-      {single ? (
+      {single?.kind === 'kogl' ? (
         <OriginalImage
           provider={provider}
-          image={single}
+          image={single.image}
           width="100%"
-          onError={() => onImageError(single.url)}
+          onError={() => onImageError(single.image.url)}
         />
       ) : null}
-      {gallery && images.length > 0 ? (
-        <Gallery provider={provider} images={images} onImageError={onImageError} />
+      {single?.kind === 'unverified' ? (
+        <UnverifiedImage
+          provider={provider}
+          image={single.image}
+          width="100%"
+          onError={() => onImageError(single.image.url)}
+        />
+      ) : null}
+      {gallery && items.length > 0 ? (
+        <Gallery provider={provider} images={items} onImageError={onImageError} />
       ) : null}
       {overview ? <Overview text={overview} /> : null}
       <Text className="text-xs text-muted" testID="place-sheet-introduction-attribution">

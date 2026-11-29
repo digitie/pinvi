@@ -1,3 +1,10 @@
+## 2026-11-29 (claude) — 국가유산 사진(유형 미확인) 표시, 내부 테스트 단계(ADR-081)
+
+- 상세 카드 `introduction.unverified_images` — Map `visitor_info.unverified_images`(Map ADR-126 개정)를 `www.khs.go.kr` https(정확 일치)·
+  출처·"유형 확인 중" 안내와 함께, 크롭 없이 보인다. `PINVI_UNVERIFIED_HERITAGE_IMAGES_ENABLED`(기본 true).
+- 다음: Map PR 머지·배포·국가유산 재적재 뒤 상세에서 사진 확인 → Map user OpenAPI 재vendor(T-VISITOR-INFO ⑤). 정식 공개 전
+  국가유산청 회신이 없으면 설정 off(Map 쪽도).
+
 ## 2026-11-29 (claude) — 탐색 지도 상단 검색창·분류 칩 줄(국내 지도 앱 UX 참고)
 
 - 요청(소유자): "상부 검색창과 분류 선택 ux를 참고해서 ui 업데이트"(국내 지도 앱 스크린샷 — UX 패턴만 참고, 브랜드·아이콘
@@ -76,6 +83,7 @@
 - 재동의 영향 없음: 문서 표시 버전(draft-0.2)과 동의 기록 버전(`ACCEPTED_CONSENT_VERSIONS=("v1.0",)`)은 별개이고,
   동의 게이트는 버전을 거르지 않는다(`apps/api/app/core/consent_deps.py`). 강제 재동의 로직은 바꾸지 않았다.
 - 법령·외부 근거 URL은 `docs/legal/README.md` "처리방침 작성 근거". 법률 자문이 아니며 변호사 검토 마커는 남겼다.
+
 
 ## 2026-11-29 (claude) — 장소 정보 아이콘 항목·날짜 옆 날씨·예보 축약·지도 팝업 미리보기(화면 개선 4건)
 
@@ -253,6 +261,7 @@
   지웠다. 비용 대비 후속.
 - 배포: Map API 회전(ADR-128 공개 `route`) 뒤에야 값이 채워진다. 그 전에는 `route`가 없어 종전과 같다.
 - 다음(후속 필수): Map #1569 머지 뒤 다음 정식 Map OpenAPI 재vendor(user·service — 서비스 런타임 핀·provenance 포함, Map consumer-rollout pending receipt와 한 pair)에서 `RouteSummaryOut`·`RouteEndpointOut`과 `FeatureSummary`·`NearbyFeatureSummary`·`FeatureDetailResponse`·`FeatureTripCard`의 `route`를 `_CONSUMED_FIELD_CONTRACTS`에 고정한다. 배포 순서는 Map 먼저(아니면 PinVi 재시작 — 프로세스 캐시의 route 없는 카드).
+
 ## 2026-11-27 (claude) — 로그인 유지(1년) — refresh 회전 계열·절대 만료·재사용 감지
 
 - 출처: 소유자 요청 "로그인 시 로그인 유지기능 추가. 유지 기간은 1년."
@@ -7668,7 +7677,6 @@ trip primary region을 `poi_snapshot` source로 보강한다.
 
 - required status check는 `Aggregate CI gate`로 적용
 - T-130 `/public/*`은 완료. 앱 내부 공통 rate-limit 미들웨어만 T-195 후속.
-
 
 ## 2026-11-20 — API·ETL 전체 사용 shared Python graph 정렬
 

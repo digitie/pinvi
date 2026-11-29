@@ -229,6 +229,21 @@ export const SourceImageSchema = z.object({
 });
 export type SourceImage = z.infer<typeof SourceImageSchema>;
 
+/**
+ * 공공누리 유형을 확인하지 못한 출처 원본 이미지 1장 — 내부 테스트 단계 한정(국가유산, Map ADR-126 개정
+ * 2026-11-29). 공공누리 표시 대신 이미지마다 `attribution`(출처)과 `notice`(유형 확인 중)를 붙이고, 조건을
+ * 모르므로 크롭·필터·오버레이 없이 원본 비율로만 그린다. `source_license_code`는 원천 코드 원값(해석하지 않음).
+ */
+export const UnverifiedSourceImageSchema = z.object({
+  url: z.string().max(2048),
+  alt: z.string().max(200),
+  attribution: z.string().max(100),
+  notice: z.string().max(100),
+  source_license_code: z.string().max(64).nullable().default(null),
+  no_derivatives: z.literal(true).default(true),
+});
+export type UnverifiedSourceImage = z.infer<typeof UnverifiedSourceImageSchema>;
+
 /** 출처 장소 소개 — 소개문(평문, 줄바꿈 보존, 텍스트로만 그린다)·원본 이미지 갤러리·출처 표시. */
 export const SourceIntroductionSchema = z.object({
   provider: z.string(),
@@ -236,6 +251,11 @@ export const SourceIntroductionSchema = z.object({
   reference_date: z.string().nullable().default(null),
   overview: z.string().max(20000).nullable().default(null),
   images: z.array(SourceImageSchema).max(10).default([]),
+  /**
+   * 공공누리 유형 미확인 이미지(국가유산, 내부 테스트 단계). 서버 설정으로 꺼지면 빈 목록이다. 이 필드가 없던
+   * 서버 응답·기존 화면 데이터와 맞도록 선택 필드로 둔다(없으면 없는 것으로 본다).
+   */
+  unverified_images: z.array(UnverifiedSourceImageSchema).max(10).optional(),
   /** @deprecated #809 클라이언트 호환 — 첫 이미지의 공공누리 표시. `images[]`의 값을 쓴다. */
   kogl_type: z.number().int().nullable().default(null),
   /** @deprecated 첫 이미지의 `license_label`. */

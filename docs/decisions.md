@@ -4098,7 +4098,7 @@ ADR-048은 geo v2 `key`를 서버 VWorld key와 같은 값으로 쓰고 geo의 `
 2. **제0유형 이미지를 보인다**(설정 없이 늘). 상업 이용도 허용하는 유형이라 상용화 여부와 무관하다. 유형 링크는
    `https://www.kogl.or.kr/info/licenseType0.do`(2026-11-29 응답 200, 제목 "제 0유형: 자유 이용").
 3. **모든 표시 지점은 출처 이미지를 크롭·필터·오버레이 없이 원본 비율로만 그린다**(`@pinvi/domain` `SOURCE_IMAGE_FIT =
-   'contain'`, 유형 불문). 제4유형 약관의 변경금지("저작물을 변경하거나 2차적 저작물 등으로 작성할 수 없습니다")에
+'contain'`, 유형 불문). 제4유형 약관의 변경금지("저작물을 변경하거나 2차적 저작물 등으로 작성할 수 없습니다")에
    `object-fit: cover` 크롭(일부만 잘라 보임)·색 필터·이미지 위 글자/배지 합성이 해당할 소지가 있고, 제0유형 약관도 "일부를
    잘라 이용한 사진저작물"을 저작인격권 침해 예로 든다. 유형별로 갈라 그리는 것보다 하나로 `contain`이 단순하고 실수가
    없다. 표시 크기 축소(브라우저·OS가 원본을 작게 그림)는 원본을 바꾸지 않으므로 허용하고, 서버·원천 썸네일 사본은 쓰지
@@ -4123,3 +4123,33 @@ ADR-048은 geo v2 `key`를 서버 VWorld key와 같은 값으로 쓰고 geo의 `
   출시본이 없어 받아들인다.
 - Map 쪽: 관광지(`visitkorea_attractions`)는 `Type1~4`를 `visitor_info`에 담고, 축제(`visitkorea`)는 `Type1·3`만 담는다.
   제0유형·축제 제2·4유형을 PinVi가 보려면 Map 매핑이 필요하다(Map PR #1578).
+
+## ADR-081: 공공누리 유형 미확인 국가유산 이미지는 내부 테스트 단계에서만, 별도 목록·출처·변경 없이 보인다
+
+- 상태: accepted (2026-11-29 소유자 결정 — 원문 "테스트용이니 이미지까지 담아"), **내부 테스트 단계 한정**
+- 관계: Map ADR-126 개정(2026-11-29) — Map `visitor_info.unverified_images`의 소비. ADR-080(공공누리 0·2·4유형 표시)과
+  독립이다(이 ADR은 유형을 **모르는** 이미지다).
+
+국가유산청 이미지 API의 이용 조건 코드(`imageNuri` — `A/F`·`B/F`·`C/F`·`D/F`)가 어떤 공공누리 유형인지 확인되지 않았다.
+그래도 내부 테스트 동안 국가유산 장소 사진을 보인다. 상세 카드 `introduction`에 `images`(유형 확인)와 **따로**
+`unverified_images[]`(`url`·`alt`·`attribution`·`notice`·`source_license_code`·`no_derivatives=true`)를 둔다 — 섞으면
+`images`를 읽는 화면(옛 앱 포함)이 유형 확인된 사진으로 그리므로, 모르는 클라이언트는 새 필드를 무시해 그리지 않게
+한다. 허용 원천은 `krheritage`, 호스트는 `www.khs.go.kr` https(정확 일치)다(원천 `http://www.khs.go.kr/…`는 같은 경로 https로 올린다 —
+https 200, http는 https로 302). 출처는 PinVi 고정 "국가유산청, www.khs.go.kr"을 이미지마다 붙이고 "공공누리 유형 확인
+중(내부 테스트용)"을 함께 적는다. 조건을 모르므로 가장 엄격하게(공공누리 제4유형처럼) 다룬다 — 크롭·필터·오버레이 없이
+원본 비율(`object-contain`/`resizeMode="contain"`)로만, 캡션은 이미지 밖, 공공누리 링크 없음. Map 값이 변경·상업 허용을
+주장하면 모순이라 그 이미지를 뺀다.
+
+설정 `PINVI_UNVERIFIED_HERITAGE_IMAGES_ENABLED`(기본 true, compose 전달)로 끈다 — 끄면 그 이미지만 상세에서 빠지고
+소개문·확인된 이미지는 그대로다. **정식 공개 전 국가유산청 질의(① `imageNuri` 코드표 ② 원본 URL 직접 표시 허용)
+회신으로 재검토한다. 회신 전에 정식 공개하면 이 설정과 Map `KOR_TRAVEL_MAP_ALLOW_UNVERIFIED_HERITAGE_IMAGES`를 false로
+내린다.** 회신이 공공누리 유형을 주면 Map이 그 이미지를 `images`(유형 확인)로 옮기고 이 목록은 빈다. 개인정보 처리방침
+§8에 국가유산청 이미지 서버(`www.khs.go.kr`, 이용자 기기 직접 요청)를 더했다.
+
+그리는 규칙은 ADR-080의 "모든 표시 지점" 규칙(`@pinvi/domain` `SOURCE_IMAGE_FIT`)을 그대로 따른다. 마커 팝업·목록 썸네일
+(`introductionThumbnail`)에는 유형 미확인 이미지를 **쓰지 않는다** — 작은 표시 지점에 출처와 "유형 확인 중" 안내를 이미지마다
+함께 붙이기 어렵고, 내부 테스트 범위는 장소 상세 갤러리로 충분하다(정식 공개 전 재검토 대상이라 표시 지점을 늘리지 않는다).
+Map은 이미지 호스트를 제한하지 않고 원천 URL을 그대로 내므로 호스트 허용(정확 일치 `www.khs.go.kr`, https 올림)은 PinVi 서버와
+화면이 이중으로 한다. 계약: Map user·admin OpenAPI 재vendor와 `_CONSUMED_FIELD_CONTRACTS`(`PlaceVisitorInfo.unverified_images`·
+`UnverifiedPlaceImage`) 추가가 **필요하다** — Map 머지 → PinVi 재vendor → pair 회전 순서로, 다른 Map PR들과 한 회차로 묶는다
+(T-VISITOR-INFO ⑤).

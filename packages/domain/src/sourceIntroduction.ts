@@ -8,6 +8,7 @@ import type {
   IntroductionProvider,
   SourceImage,
   SourceIntroduction,
+  UnverifiedSourceImage,
   VisitGuide,
 } from '@pinvi/schemas';
 
@@ -18,6 +19,14 @@ const COLLAPSE_MIN_LINES = 4;
 /** 원천별 이미지 허용 호스트(서버 `_IMAGE_HOST_SUFFIX`와 같다). 없는 원천은 이미지를 받지 않는다. */
 const IMAGE_HOST_SUFFIX: Partial<Record<IntroductionProvider, string>> = {
   tourapi: '.visitkorea.or.kr',
+};
+
+/**
+ * 공공누리 유형 미확인 이미지 허용 호스트 — 정확 일치(서버 `_UNVERIFIED_IMAGE_HOST`와 같다 — 국가유산, 내부
+ * 테스트 단계, 실측 호스트 `www.khs.go.kr`). 없는 원천의 미확인 이미지는 받지 않는다.
+ */
+const UNVERIFIED_IMAGE_HOST: Partial<Record<IntroductionProvider, string>> = {
+  krheritage: 'www.khs.go.kr',
 };
 
 /** 화면이 아는 원천 — 이 밖의 원천은 출처 표시 조건을 모르므로 블록을 보이지 않는다. */
@@ -122,14 +131,44 @@ export function introductionThumbnail(
   };
 }
 
-/** 소개문 또는 보이는 이미지가 하나라도 있으면 true — 없으면 블록·항목을 만들지 않는다. */
+/** 유형 미확인 이미지 URL이 그 원천의 미확인 이미지 허용 호스트 https인지(서버와 같은 규칙 — 이중 확인). */
+export function isUnverifiedIntroductionImageUrl(provider: string, url: string): boolean {
+  const host = isKnownIntroductionProvider(provider) ? UNVERIFIED_IMAGE_HOST[provider] : undefined;
+  return host !== undefined && isHttpsOn(url, (u) => u.hostname === host && !u.port);
+}
+
+/**
+ * 지금 보여 줄 공공누리 유형 미확인 이미지 — 허용 호스트이고 출처·안내 문구가 있고 불러오기에 실패하지 않은 것.
+ * 출처를 붙일 수 없는 이미지는 그리지 않는다.
+ */
+export function visibleUnverifiedImages(
+  introduction: SourceIntroduction,
+  failedUrls: ReadonlySet<string>,
+): UnverifiedSourceImage[] {
+  return (introduction.unverified_images ?? []).filter(
+    (image) =>
+      isUnverifiedIntroductionImageUrl(introduction.provider, image.url) &&
+      image.attribution.trim().length > 0 &&
+      image.notice.trim().length > 0 &&
+      !failedUrls.has(image.url),
+  );
+}
+
+/** 유형 미확인 이미지 캡션 — "출처: 국가유산청, www.khs.go.kr · 공공누리 유형 확인 중(내부 테스트용)". */
+export function unverifiedImageCaption(image: UnverifiedSourceImage): string {
+  return `출처: ${image.attribution} · ${image.notice}`;
+}
+
+/** 소개문 또는 보이는 이미지(유형 확인·미확인)가 하나라도 있으면 true — 없으면 블록·항목을 만들지 않는다. */
 export function introductionHasContent(
   introduction: SourceIntroduction | null | undefined,
   failedUrls: ReadonlySet<string>,
 ): introduction is SourceIntroduction {
   if (!introduction) return false;
   return (
-    Boolean(introduction.overview) || visibleIntroductionImages(introduction, failedUrls).length > 0
+    Boolean(introduction.overview) ||
+    visibleIntroductionImages(introduction, failedUrls).length > 0 ||
+    visibleUnverifiedImages(introduction, failedUrls).length > 0
   );
 }
 

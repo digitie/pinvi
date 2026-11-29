@@ -19,9 +19,14 @@ const golden: unknown[] = JSON.parse(
 
 describe('detail-card golden(서버 ↔ 클라이언트 스키마 정합)', () => {
   it('서버가 만든 place·축제 카드를 블록 손실 없이 읽는다', () => {
-    const [place, festival] = golden.map((raw) => FeatureDetailCardSchema.parse(raw));
+    const [place, festival, heritage] = golden.map((raw) => FeatureDetailCardSchema.parse(raw));
     expect(place?.kind).toBe('place');
     expect(festival?.kind).toBe('event');
+    // 공공누리 유형 미확인 국가유산 이미지(내부 테스트 단계)도 블록 손실 없이 읽는다.
+    expect(cardIntroduction(heritage)?.images).toEqual([]);
+    expect(
+      cardIntroduction(heritage)?.unverified_images?.map((i) => i.source_license_code),
+    ).toEqual(['B/F', 'D/F']);
     // 블록 하나가 모양이 어긋나면 `.catch(null)`로 조용히 사라지므로, 사라지지 않았는지 따로 확인한다.
     expect(cardIntroduction(place)?.images).toHaveLength(2);
     expect(cardIntroduction(place)?.kogl_type).toBe(3);

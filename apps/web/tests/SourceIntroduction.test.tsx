@@ -52,6 +52,43 @@ describe('SourceIntroduction', () => {
     expect(link).toHaveAccessibleName('산막이옛길 대표 사진 — 원본 이미지 새 창으로 보기');
   });
 
+  it('공공누리 유형 미확인 국가유산 이미지는 출처·안내를 이미지마다 붙이고 크롭 없이 그린다', () => {
+    const khs = 'https://www.khs.go.kr/unisearch/images/national_treasure/2685609.jpg';
+    render(
+      <SourceIntroduction
+        introduction={intro({
+          provider: 'krheritage',
+          attribution: '국가유산청, www.khs.go.kr',
+          images: [],
+          unverified_images: [
+            {
+              url: khs,
+              alt: '봄 숭례문(2015)',
+              attribution: '국가유산청, www.khs.go.kr',
+              notice: '공공누리 유형 확인 중(내부 테스트용)',
+              source_license_code: 'B/F',
+              no_derivatives: true,
+            },
+          ],
+        })}
+        testId={T}
+      />,
+    );
+    const img = screen.getByTestId(`${T}-unverified-image`);
+    expect(img).toHaveAttribute('src', khs);
+    expect(img.className).toContain('object-contain');
+    expect(img.className).not.toContain('object-cover');
+    expect(img).toHaveAttribute('data-no-derivatives', 'true');
+    expect(screen.getByTestId(`${T}-unverified-caption`)).toHaveTextContent(
+      '출처: 국가유산청, www.khs.go.kr · 공공누리 유형 확인 중(내부 테스트용)',
+    );
+    // 유형을 모르므로 공공누리 링크는 없다.
+    expect(screen.queryByTestId(`${T}-license`)).toBeNull();
+    expect(screen.getByTestId(`${T}-attribution`)).toHaveTextContent(
+      '출처: 국가유산청, www.khs.go.kr',
+    );
+  });
+
   it('출처와 공공누리 유형을 링크와 함께 표시한다', () => {
     render(<SourceIntroduction introduction={intro()} testId={T} />);
     const line = screen.getByTestId(`${T}-attribution`);
