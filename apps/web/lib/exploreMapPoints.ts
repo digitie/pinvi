@@ -22,6 +22,8 @@ export type ExploreMapPoint = ClusterPoint & {
   lon: number;
   lat: number;
   category?: string | null;
+  /** feature kind(place·event·notice·price·route…) — 분류 칩으로 걸러진 선택 popup을 닫는 데 쓴다. */
+  featureKind?: string | null;
   featureId?: string;
   count?: number;
 };
@@ -52,6 +54,7 @@ export function toExplorePoints(data: FeaturesInBoundsResponse): ExploreMapPoint
         lon: f.coord.lon,
         lat: f.coord.lat,
         category: style.category,
+        featureKind: f.kind,
         featureId: f.feature_id,
       },
     ];
@@ -93,6 +96,7 @@ export function explorePointFromSearch(result: PlaceSearchResult): ExploreMapPoi
     lon: coord.lon,
     lat: coord.lat,
     category: style.category,
+    featureKind: result.kind ?? null,
     featureId: result.feature_id,
   };
 }

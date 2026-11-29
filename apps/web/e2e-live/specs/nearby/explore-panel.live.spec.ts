@@ -31,6 +31,7 @@ import {
   detailDialog,
   expectLayerLineShape,
   incidentList,
+  incidentToggle,
   layerGroup,
   layerStatusCard,
   legendMarkers,
@@ -146,6 +147,8 @@ test.describe('NEAR explore map panel', () => {
       await expect(incidentList(page)).toHaveCount(0);
       await expect(stateLine(page, 'highway_incident')).toContainText('0곳');
     } else {
+      // 2026-11-30: 탐색 지도 돌발 목록도 접혀 있다가 '교통 돌발' 줄(▾)로 편다(여행 지도와 같다).
+      await incidentToggle(page).click();
       await expect(incidentList(page)).toBeVisible();
       await expect(incidentList(page)).toContainText(`이 지역 교통 돌발 ${inc.items.length}건`);
       const rows = incidentList(page).getByRole('button');
@@ -372,9 +375,12 @@ test.describe('NEAR explore map — mobile layout', () => {
     const panelBox = (await controls(page).boundingBox())!;
     expect(boxesOverlap(searchBox, panelBox)).toBe(false);
     expect(panelBox.y).toBeGreaterThanOrEqual(searchBox.y + searchBox.height);
-    // #775: the overlay stack stops 3.75rem short of the right edge, so it never reaches the zoom buttons
-    // (2026-11-29: the chip row scrolls horizontally inside it; +4px is its shadow inset).
-    expect(panelBox.x + panelBox.width).toBeLessThanOrEqual(390 - 60 + 4 + 1);
+    // 2026-11-30: on mobile the chip row runs to the screen edge and the zoom buttons sit below it.
+    expect(Math.round(panelBox.x + panelBox.width)).toBe(390);
+    const zoomCtrl = page.locator('.maplibregl-ctrl-top-right .maplibregl-ctrl-group').first();
+    if ((await zoomCtrl.count()) > 0) {
+      expect((await zoomCtrl.boundingBox())!.y).toBeGreaterThanOrEqual(panelBox.y + panelBox.height);
+    }
     const input = search.getByRole('textbox', { name: '장소·주소 검색' });
     await input.click({ position: { x: 12, y: 12 } });
     await expect(input).toBeFocused();
@@ -393,6 +399,7 @@ test.describe('NEAR explore map — mobile layout', () => {
     const res = await toggleExpectingRequest(page, 'highway_incident');
     const inc = (await markersBody(res)).layers.find((l) => l.layer === 'highway_incident')!;
     test.skip(inc.status !== 'ok' || inc.items.length === 0, 'no active highway incidents right now');
+    await incidentToggle(page).click();
     await incidentList(page).getByRole('button').first().click();
     await expect(detailDialog(page)).toBeVisible();
     const dialogBox = (await detailDialog(page).boundingBox())!;

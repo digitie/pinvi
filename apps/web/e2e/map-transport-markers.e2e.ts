@@ -215,6 +215,15 @@ for (const viewport of [
     await page.goto('/map');
     await pressChip(page, 'transport-layer-toggle-fuel_station');
     await pressChip(page, 'transport-layer-toggle-highway_incident');
+    // 탐색 지도의 돌발 목록도 여행 지도처럼 접혀 있다가 '교통 돌발' 줄(▾)로 편다 — 지도를 덮지 않게(적대 리뷰
+    // 2026-11-30). 접힘·펼침을 고정한 뒤 다시 접어 아래 마커 검사를 가리지 않게 한다.
+    const incidentToggle = page.getByTestId('transport-incident-toggle');
+    await expect(incidentToggle).toHaveAttribute('aria-expanded', 'false');
+    await expect(page.getByTestId('transport-incident-list')).toHaveCount(0);
+    await incidentToggle.click();
+    await expect(page.getByTestId('transport-incident-list')).toBeVisible();
+    await incidentToggle.click();
+    await expect(page.getByTestId('transport-incident-list')).toHaveCount(0);
 
     const first = fuelMarker(page, SPARSE[0]!.feature_id);
     await expect(first).toBeVisible({ timeout: 20_000 });

@@ -7,9 +7,12 @@ import { MapLayerControls } from '@/components/map/MapLayerControls';
 import {
   EXPLORE_KIND_FILTERS,
   TRANSPORT_CHIP_COLOR,
+  exploreKindLabels,
   orderedExploreKinds,
+  toggleExploreKind,
   type ExploreKindFilter,
 } from '@/lib/exploreKindFilters';
+import { measureScrollCue } from '@/lib/useScrollCue';
 import { KIND_MARKER, paletteHex } from '@pinvi/domain';
 import type { TransportLayersState } from '@/lib/useTransportLayers';
 
@@ -43,6 +46,7 @@ describe('MapFilterChips', () => {
       <MapFilterChips
         kinds={new Set<ExploreKindFilter>(['event'])}
         onToggleKind={vi.fn()}
+        onClearKinds={vi.fn()}
         transport={transport()}
       />,
     );
@@ -51,7 +55,12 @@ describe('MapFilterChips', () => {
       within(kinds)
         .getAllByRole('button')
         .map((b) => b.textContent),
-    ).toEqual(['장소', '축제·행사', '공지']);
+    ).toEqual(['전체', '장소', '축제·행사', '공지', '휴게소 유가']);
+    // 분류를 골랐으면 '전체'는 눌리지 않는다.
+    expect(within(kinds).getByRole('button', { name: '전체' })).toHaveAttribute(
+      'aria-pressed',
+      'false',
+    );
     expect(within(kinds).getByRole('button', { name: '장소' })).toHaveAttribute(
       'aria-pressed',
       'false',
@@ -75,13 +84,22 @@ describe('MapFilterChips', () => {
     const user = userEvent.setup();
     const onToggleKind = vi.fn();
     const state = transport();
-    render(<MapFilterChips kinds={new Set()} onToggleKind={onToggleKind} transport={state} />);
+    render(
+      <MapFilterChips
+        kinds={new Set()}
+        onToggleKind={onToggleKind}
+        onClearKinds={vi.fn()}
+        transport={state}
+      />,
+    );
 
     await user.click(screen.getByRole('button', { name: '공지' }));
     expect(onToggleKind).toHaveBeenLastCalledWith('notice');
+    // 공지 → 휴게소 유가 → 주유소 → 교통 돌발.
 
     // Tab으로 차례로 닿고 Space/Enter로 토글된다(가로 스크롤 줄의 키보드 접근). 누른 칩(공지)에서 출발한다.
     expect(screen.getByRole('button', { name: '공지' })).toHaveFocus();
+    await user.tab();
     await user.tab();
     await user.tab();
     expect(screen.getByRole('button', { name: '교통 돌발' })).toHaveFocus();
@@ -96,6 +114,7 @@ describe('MapFilterChips', () => {
       <MapFilterChips
         kinds={new Set()}
         onToggleKind={vi.fn()}
+        onClearKinds={vi.fn()}
         transport={transport({ visible: false })}
       />,
     );
@@ -121,7 +140,14 @@ function contrast(a: string, b: string): number {
 // 소유자 결정 2026-11-30 B안 — 칩 아이콘은 지도 마커와 같은 팔레트 색이다.
 describe('칩 아이콘 분류별 색', () => {
   it('kind 칩은 마커 kind 기본색, 교통 돌발은 Map 돌발 마커 색과 같다', () => {
-    render(<MapFilterChips kinds={new Set()} onToggleKind={vi.fn()} transport={transport()} />);
+    render(
+      <MapFilterChips
+        kinds={new Set()}
+        onToggleKind={vi.fn()}
+        onClearKinds={vi.fn()}
+        transport={transport()}
+      />,
+    );
     const colorOf = (testId: string) =>
       within(screen.getByTestId(testId)).getByTestId('map-chip-icon').dataset.markerColor;
     expect(colorOf('map-kind-chip-place')).toBe(KIND_MARKER.place!.color);
@@ -148,6 +174,7 @@ describe('칩 아이콘 분류별 색', () => {
       <MapFilterChips
         kinds={new Set<ExploreKindFilter>(['place'])}
         onToggleKind={vi.fn()}
+        onClearKinds={vi.fn()}
         transport={transport()}
       />,
     );
@@ -168,6 +195,85 @@ describe('orderedExploreKinds', () => {
       'notice',
     ]);
     expect(orderedExploreKinds(new Set())).toEqual([]);
+  });
+
+  it('칩 목록은 서버 기본 kind(place·event·notice·price)와 같은 집합이라 전부 고름 = 미선택(빈 쿼리)', () => {
+    // apps/api/app/api/v1/features.py `_DEFAULT_INBOUNDS_KINDS`.
+    expect(EXPLORE_KIND_FILTERS.map((f) => f.kind)).toEqual(['place', 'event', 'notice', 'price']);
+    const all = new Set<ExploreKindFilter>(EXPLORE_KIND_FILTERS.map((f) => f.kind));
+    expect(orderedExploreKinds(all)).toEqual(orderedExploreKinds(new Set()));
+    // 마지막 칩을 켜 전부가 되면 빈 선택(= '전체')으로 접힌다.
+    let selected: ReadonlySet<ExploreKindFilter> = new Set();
+    for (const kind of ['place', 'event', 'notice'] as const) {
+      selected = toggleExploreKind(selected, kind);
+    }
+    expect([...selected]).toEqual(['place', 'event', 'notice']);
+    expect([...toggleExploreKind(selected, 'price')]).toEqual([]);
+    expect([...toggleExploreKind(new Set(), 'event')]).toEqual(['event']);
+    expect([...toggleExploreKind(new Set<ExploreKindFilter>(['event']), 'event')]).toEqual([]);
+  });
+
+  it('빈 결과 문구의 분류 이름은 칩 순서로 쉼표로 잇는다', () => {
+    expect(exploreKindLabels(new Set<ExploreKindFilter>(['notice', 'event']))).toBe(
+      '축제·행사, 공지',
+    );
+  });
+});
+
+describe("'전체' 칩", () => {
+  it('분류를 고르지 않으면 눌려 있고, 누르면 분류 선택을 푼다', async () => {
+    const user = userEvent.setup();
+    const onClearKinds = vi.fn();
+    const { rerender } = render(
+      <MapFilterChips
+        kinds={new Set()}
+        onToggleKind={vi.fn()}
+        onClearKinds={onClearKinds}
+        transport={null}
+      />,
+    );
+    const all = screen.getByTestId('map-kind-chip-all');
+    expect(all).toHaveAccessibleName('전체');
+    expect(all).toHaveAttribute('aria-pressed', 'true');
+    rerender(
+      <MapFilterChips
+        kinds={new Set<ExploreKindFilter>(['price'])}
+        onToggleKind={vi.fn()}
+        onClearKinds={onClearKinds}
+        transport={null}
+      />,
+    );
+    expect(all).toHaveAttribute('aria-pressed', 'false');
+    await user.click(all);
+    expect(onClearKinds).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('measureScrollCue', () => {
+  function box(left: number, width: number) {
+    return { left, right: left + width, width, top: 0, bottom: 44, height: 44, x: left, y: 0 };
+  }
+  it('잘린 끝과 화면 밖의 눌린 칩을 알려 준다', () => {
+    const scroller = document.createElement('div');
+    Object.defineProperties(scroller, {
+      scrollLeft: { value: 40 },
+      clientWidth: { value: 300 },
+      scrollWidth: { value: 600 },
+    });
+    scroller.getBoundingClientRect = () => box(0, 300) as DOMRect;
+    const offRight = document.createElement('button');
+    offRight.setAttribute('aria-pressed', 'true');
+    offRight.getBoundingClientRect = () => box(320, 80) as DOMRect;
+    const visible = document.createElement('button');
+    visible.setAttribute('aria-pressed', 'true');
+    visible.getBoundingClientRect = () => box(100, 80) as DOMRect;
+    scroller.append(visible, offRight);
+    expect(measureScrollCue(scroller)).toEqual({
+      start: true,
+      end: true,
+      pressedStart: false,
+      pressedEnd: true,
+    });
   });
 });
 

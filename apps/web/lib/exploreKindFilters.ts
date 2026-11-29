@@ -1,19 +1,25 @@
 import { KIND_MARKER, type MarkerColorKey } from '@pinvi/domain';
 import type { TransportLayer } from '@pinvi/schemas';
-import { MapPin, Megaphone, PartyPopper, type LucideIcon } from 'lucide-react';
+import { MapPin, Megaphone, PartyPopper, Tag, type LucideIcon } from 'lucide-react';
 
 /**
- * 탐색 지도 분류 칩이 고를 수 있는 feature kind(소유자 요청 2026-11-29). 서버 기본 조회 kind
- * (`place·event·notice·price`) 중 사용자가 이름으로 알아보는 셋이다 — `price`(유가)는 주유소 레이어가 따로
- * 그린다(ADR-076). 배열 순서가 칩 순서이자 in-bounds `kinds` 쿼리 순서다(같은 조합 = 같은 캐시 키).
+ * 탐색 지도 분류 칩이 고를 수 있는 feature kind(소유자 요청 2026-11-29). **서버 기본 조회 kind
+ * (`apps/api/app/api/v1/features.py` `_DEFAULT_INBOUNDS_KINDS` = `place·event·notice·price`)와 같은 집합**이다 —
+ * 그래서 "아무것도 안 고름"과 "전부 고름"이 같은 결과다(전부 고르면 `orderedExploreKinds`가 빈 값 = 전체로 접는다).
+ * `price`는 지금 Map의 휴게소 유가 feature(`krex` `"○○휴게소 유가"`, 좌표는 휴게소 place에서 상속)다 — 주유소
+ * 장소·가격은 서버가 transport 레이어 몫으로 뺀다(`transport_place_overlap.py`). 배열 순서가 칩 순서이자 in-bounds
+ * `kinds` 쿼리 순서다(같은 조합 = 같은 캐시 키).
  *
- * 칩 아이콘 색(소유자 결정 2026-11-30 B안)은 지도 마커와 같은 팔레트 키다 — kind 칩은 마커 kind 기본색
- * (`KIND_MARKER`)을 그대로 쓴다(칩 ↔ 마커 일관성).
+ * 칩 아이콘 색(소유자 결정 2026-11-30 B안)은 마커 **kind 기본색**(`KIND_MARKER`)이다. 지도 마커는 Map이 준 색·
+ * 카테고리 색이 먼저라(`resolveMarkerStyle`) 장소 마커는 카테고리마다 색이 다르다 — 칩 색은 "그 kind의 대표색"이지
+ * 모든 마커 색과 같다는 뜻이 아니다. 휴게소 유가는 `KIND_MARKER.price`(P-02)가 흰 칩 위 2.4:1로 3:1 미달이라 Map이
+ * 그 마커에 실제로 주는 색(`krex.REST_AREA_PRICE_MARKER_COLOR` = P-08)을 쓴다.
  */
 export const EXPLORE_KIND_FILTERS = [
   { kind: 'place', label: '장소', icon: MapPin, color: KIND_MARKER.place!.color },
   { kind: 'event', label: '축제·행사', icon: PartyPopper, color: KIND_MARKER.event!.color },
   { kind: 'notice', label: '공지', icon: Megaphone, color: KIND_MARKER.notice!.color },
+  { kind: 'price', label: '휴게소 유가', icon: Tag, color: 'P-08' },
 ] as const satisfies ReadonlyArray<{
   kind: string;
   label: string;
@@ -62,7 +68,29 @@ export function markerTextClass(color: string | null | undefined): string {
   return (color && MARKER_TEXT_CLASS[color]) || 'text-body';
 }
 
-/** 고른 kind 집합 → 칩 순서로 고정한 쿼리 값. 비면 빈 배열(= 서버 기본 kind 전체). */
+/**
+ * 고른 kind 집합 → 칩 순서로 고정한 쿼리 값. 비거나 **전부 골랐으면** 빈 배열(= 서버 기본 kind 전체) — 칩 목록이
+ * 서버 기본 kind와 같은 집합이라 둘은 같은 결과이고, 같은 캐시 키·같은 쿼리여야 한다.
+ */
 export function orderedExploreKinds(selected: ReadonlySet<ExploreKindFilter>): ExploreKindFilter[] {
-  return EXPLORE_KIND_FILTERS.map((f) => f.kind).filter((kind) => selected.has(kind));
+  const kinds = EXPLORE_KIND_FILTERS.map((f) => f.kind).filter((kind) => selected.has(kind));
+  return kinds.length === EXPLORE_KIND_FILTERS.length ? [] : kinds;
+}
+
+/** 칩 하나를 눌렀을 때의 다음 선택. 전부 고르게 되면 빈 선택(= 전체, '전체' 칩이 눌린다)으로 접는다. */
+export function toggleExploreKind(
+  selected: ReadonlySet<ExploreKindFilter>,
+  kind: ExploreKindFilter,
+): ReadonlySet<ExploreKindFilter> {
+  const next = new Set(selected);
+  if (next.has(kind)) next.delete(kind);
+  else next.add(kind);
+  return new Set(orderedExploreKinds(next));
+}
+
+/** 빈 결과 문구에 쓰는 고른 분류 이름("축제·행사, 공지"). */
+export function exploreKindLabels(selected: ReadonlySet<ExploreKindFilter>): string {
+  return EXPLORE_KIND_FILTERS.filter((f) => selected.has(f.kind))
+    .map((f) => f.label)
+    .join(', ');
 }

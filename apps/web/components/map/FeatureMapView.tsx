@@ -39,7 +39,12 @@ import {
   toExplorePoints,
   type ExploreMapPoint,
 } from '@/lib/exploreMapPoints';
-import { orderedExploreKinds, type ExploreKindFilter } from '@/lib/exploreKindFilters';
+import {
+  exploreKindLabels,
+  orderedExploreKinds,
+  toggleExploreKind,
+  type ExploreKindFilter,
+} from '@/lib/exploreKindFilters';
 import { boundsToBbox, clampZoom } from '@/lib/featureBounds';
 import { webLocationAdapter } from '@/lib/locationAdapter';
 import { getLocationConsentState } from '@/lib/locationConsent';
@@ -357,6 +362,11 @@ function useFeatureMapViewModel({
   const handleMapLoad = useCallback(
     (map: MapLibreMap) => {
       mapRef.current = map;
+      // 확대/축소 버튼 묶음도 선택 popup이 피할 오버레이다(모바일에서는 칩 줄 아래로 내려와 popup 자리와 가깝다).
+      map
+        .getContainer()
+        .querySelector('.maplibregl-ctrl-top-right')
+        ?.setAttribute('data-map-overlay', '');
       // `VWorldMap`은 moveend/zoomend만 노출한다. 자동 센터링을 취소해야 하는 것은 "사용자가
       // 직접 만졌는가"이므로 시작 이벤트를 직접 바인딩하고, 핸들러가 `originalEvent` 유무로
       // 사용자 제스처와 프로그램 이동을 가른다(`dragstart`만 사용자 전용이다).
@@ -404,15 +414,20 @@ function useFeatureMapViewModel({
     [scheduleFetch],
   );
 
-  const toggleKindFilter = useCallback(
-    (kind: ExploreKindFilter) => {
-      // ref가 정본이다 — 다시 그리기 전에 칩을 연달아 눌러도 앞의 선택을 잃지 않는다.
-      const next = new Set(kindFilterRef.current);
-      if (next.has(kind)) next.delete(kind);
-      else next.add(kind);
-      // 순서를 고정해 같은 조합이 같은 캐시 키·같은 쿼리가 되게 한다.
-      kindFilterRef.current = orderedExploreKinds(next);
-      setKindFilter(next);
+  const applyKindFilter = useCallback(
+    (next: ReadonlySet<ExploreKindFilter>) => {
+      // 순서를 고정해 같은 조합이 같은 캐시 키·같은 쿼리가 되게 한다(전부 고르면 빈 값 = 전체).
+      const ordered = orderedExploreKinds(next);
+      if (ordered.join(',') === kindFilterRef.current.join(',')) return;
+      kindFilterRef.current = ordered;
+      setKindFilter(new Set(ordered));
+      // 칩으로 걸러진 장소의 열린 popup은 닫는다 — 지도에 없는 장소의 말풍선이 남지 않게.
+      if (ordered.length > 0) {
+        const shown: readonly string[] = ordered;
+        setSelected((current) =>
+          current?.featureKind != null && !shown.includes(current.featureKind) ? null : current,
+        );
+      }
       // 디바운스 없이 바로 다시 조회한다 — 칩은 한 번 누르는 동작이다. 자동 센터링이 끝나기 전이면 보류된
       // 첫 조회가 새 값을 읽는다.
       const map = mapRef.current;
@@ -420,6 +435,13 @@ function useFeatureMapViewModel({
     },
     [fetchInBounds],
   );
+  // ref가 정본이다 — 다시 그리기 전에 칩을 연달아 눌러도 앞의 선택을 잃지 않는다.
+  const toggleKindFilter = useCallback(
+    (kind: ExploreKindFilter) =>
+      applyKindFilter(toggleExploreKind(new Set(kindFilterRef.current), kind)),
+    [applyKindFilter],
+  );
+  const clearKindFilter = useCallback(() => applyKindFilter(new Set()), [applyKindFilter]);
 
   const handleContextMenu = useCallback((event: MapMouseEvent) => {
     setContextMenu({
@@ -693,6 +715,7 @@ function useFeatureMapViewModel({
     mobileLayout,
     kindFilter,
     toggleKindFilter,
+    clearKindFilter,
   };
 }
 
@@ -753,7 +776,10 @@ function FeatureMapViewView0({ viewModel }: { viewModel: FeatureMapViewView0Mode
           {/* 지도는 상자를 **절대 위치로** 채운다 — 부모 높이가 min-height로만 정해지면 `h-full`이 풀리지
               않아 360px(min-h)에서 멈췄다(2026-11-02 prod e2e: 데스크톱 지도 아래 절반 이상이 비었다).
               absolute inset-0은 flex로 정해진 실제 상자 크기를 따른다. */}
-          <div className="absolute inset-0">
+          {/* 모바일: 확대/축소 버튼(오른쪽 위 컨트롤 묶음)을 검색창·칩 줄 아래로 내린다 — 칩 줄이 화면 끝까지
+              닿고 버튼과 겹치지 않는다(검색 48px + 간격 8px + 칩 44px + 위 여백 8px = 108px, 컨트롤 자체 여백 10px).
+              `!`(important): MapLibre CSS는 layer 밖이라 Tailwind utilities layer의 규칙을 특이도와 무관하게 이긴다. */}
+          <div className="absolute inset-0 max-sm:[&_.maplibregl-ctrl-top-right]:top-[6.75rem]!">
             <VWorldMap
               apiKey={apiKey}
               center={camera.center}
@@ -941,20 +967,24 @@ function FeatureMapViewView0Part0({ viewModel }: { viewModel: FeatureMapViewView
     camera,
     kindFilter,
     toggleKindFilter,
+    clearKindFilter,
   } = viewModel;
   const transportStatusShown = transport.visible && transport.enabled.size > 0;
+  // 칩 줄 아래 상태·교통 카드는 모바일에서 오른쪽 확대/축소 버튼 열(칩 줄 아래로 내려온다)을 비운다.
+  const belowChips = 'max-sm:mr-[3.25rem]';
   return (
     <div className="pointer-events-none absolute inset-0 z-10">
-      {/* 위쪽 오버레이 스택(둥근 검색창 → 분류 칩 줄 → 상태 → 켠 교통 레이어 상태). 오른쪽은 확대/축소
-          버튼(≈40px) 자리를 남긴다 — 390px에서도 버튼과 겹치지 않는다. 스택 자체는 클릭을 통과시키고 카드·칩만
-          받는다(빈 틈으로 지도를 끌 수 있게). `data-map-overlay`: 선택 popup이 이 스택을 덮지 않게 지도를 민다
-          (popupClearance). 소유자 요청 2026-11-29 "상부 검색창과 분류 선택 ux". */}
+      {/* 위쪽 오버레이 스택(둥근 검색창 → 분류 칩 줄 → 상태 → 켠 교통 레이어 상태). 소유자 요청 2026-11-29
+          "상부 검색창과 분류 선택 ux". 모바일은 검색창·칩 줄이 화면 폭을 다 쓰고 확대/축소 버튼은 칩 줄 아래로
+          내려간다(지도 상자의 `maplibregl-ctrl-top-right`). 데스크톱은 왼쪽 위 열(검색 33rem, 칩 줄은 칩 7개 폭)이고 버튼은 오른쪽 위 그대로.
+          스택 자체는 클릭을 통과시키고 카드·칩만 받는다(빈 틈으로 지도를 끌 수 있게).
+          `data-map-overlay`는 실제로 보이는 상자(검색 줄·칩 줄·상태·카드)마다 단다 — 묶음 전체를 달면 선택
+          popup이 빈 열까지 피해 지도를 쓸데없이 민다(popupClearance). */}
       <div
-        className="pointer-events-none absolute top-2 right-[3.75rem] left-2 flex flex-col sm:top-3 sm:right-auto sm:left-3 sm:w-[33rem] sm:max-w-[calc(100%-4.5rem)]"
-        data-map-overlay=""
+        className="pointer-events-none absolute top-2 right-2 left-2 flex flex-col sm:top-3 sm:right-auto sm:left-3 sm:w-[46rem] sm:max-w-[calc(100%-4.5rem)]"
         data-testid="feature-map-overlay-stack"
       >
-        <div className="pointer-events-auto">
+        <div className="pointer-events-auto sm:w-[33rem] sm:max-w-full" data-map-overlay="">
           <MapSearchBox
             variant="floating"
             onSelect={handleSearchSelect}
@@ -965,6 +995,7 @@ function FeatureMapViewView0Part0({ viewModel }: { viewModel: FeatureMapViewView
         <MapFilterChips
           kinds={kindFilter}
           onToggleKind={toggleKindFilter}
+          onClearKinds={clearKindFilter}
           transport={transport}
           className="mt-2"
         />
@@ -972,7 +1003,8 @@ function FeatureMapViewView0Part0({ viewModel }: { viewModel: FeatureMapViewView
         {error ? (
           <p
             role="alert"
-            className="pointer-events-auto mt-1 flex flex-wrap items-center gap-2 rounded-sm bg-error-bg px-2 py-1.5 text-xs text-error-text shadow-card"
+            className={`pointer-events-auto mt-2 flex flex-wrap items-center gap-2 self-start rounded-sm bg-error-bg px-2 py-1.5 text-xs text-error-text shadow-card ${belowChips}`}
+            data-map-overlay=""
             data-testid="feature-map-error"
           >
             <span className="min-w-0">{error}</span>
@@ -989,38 +1021,49 @@ function FeatureMapViewView0Part0({ viewModel }: { viewModel: FeatureMapViewView
           </p>
         ) : loading ? (
           <p
-            className="pointer-events-auto mt-1 rounded-sm bg-surface-soft px-2 py-1 text-xs text-body shadow-card"
+            className={`pointer-events-auto mt-2 self-start rounded-sm bg-surface-soft px-2 py-1 text-xs text-body shadow-card ${belowChips}`}
             role="status"
             aria-busy="true"
+            data-map-overlay=""
             data-testid="feature-map-loading"
           >
             장소를 불러오는 중…
           </p>
         ) : loaded && points.length === 0 ? (
           <p
-            className="pointer-events-auto mt-1 rounded-sm bg-surface-soft px-2 py-1 text-xs text-body shadow-card"
+            className={`pointer-events-auto mt-2 self-start rounded-sm bg-surface-soft px-2 py-1 text-xs text-body shadow-card ${belowChips}`}
             role="status"
+            data-map-overlay=""
             data-testid="feature-map-empty"
           >
             {kindFilter.size > 0
-              ? '이 범위에 고른 분류의 장소가 없습니다 — 분류를 바꾸거나 지도를 움직여 보세요.'
-              : '이 범위에 표시할 장소가 없습니다 — 지도를 움직여 보세요.'}
+              ? `이 범위에 고른 분류(${exploreKindLabels(kindFilter)})의 장소가 없습니다 — '전체'를 누르거나 지도를 움직여 보세요.`
+              : '이 범위에 표시할 장소가 없습니다 — 지도를 움직이거나 확대해 보세요.'}
           </p>
         ) : null}
         {notice && (
-          <p className="pointer-events-auto mt-1 rounded-sm bg-surface-soft px-2 py-1 text-xs text-body shadow-card">
+          <p
+            className={`pointer-events-auto mt-2 self-start rounded-sm bg-surface-soft px-2 py-1 text-xs text-body shadow-card ${belowChips}`}
+            data-map-overlay=""
+          >
             {notice}
           </p>
         )}
-        {/* 켠 교통 레이어의 상태 줄·돌발 목록(토글은 위 칩 줄). 켠 레이어가 없으면 그리지 않는다. 돌발 목록이
-            길어도 지도 높이의 절반을 넘지 않고 안에서 스크롤한다. */}
+        {/* 켠 교통 레이어의 상태 줄·돌발 목록(토글은 위 칩 줄). 켠 레이어가 없으면 그리지 않는다. 돌발 목록은
+            여행 지도처럼 접혀 있다가 '교통 돌발' 줄(▾)로 편다 — 펼쳐도 지도 높이의 절반을 넘지 않고 안에서
+            스크롤한다. */}
         {transportStatusShown && (
           <section
             aria-label="교통 레이어 상태"
-            className="pointer-events-auto mt-2 max-h-[50dvh] w-full overflow-y-auto rounded-md border border-hairline bg-canvas px-3 py-2 text-xs text-ink shadow-card sm:w-80"
+            className={`pointer-events-auto mt-2 max-h-[50dvh] overflow-y-auto rounded-md border border-hairline bg-canvas px-3 py-2 text-xs text-ink shadow-card sm:w-80 ${belowChips}`}
+            data-map-overlay=""
             data-testid="map-layer-status"
           >
-            <TransportLayerStatus state={transport} onOpenDetail={openTransportDetail} />
+            <TransportLayerStatus
+              state={transport}
+              onOpenDetail={openTransportDetail}
+              collapseIncidents
+            />
           </section>
         )}
       </div>

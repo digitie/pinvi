@@ -135,7 +135,13 @@ test.describe('CORE full-screen explore map', () => {
     const myLocation = await box(page.getByTestId('map-my-location'));
     const zoom = page.locator('.maplibregl-ctrl-top-right .maplibregl-ctrl-group').first();
     expect(intersects(stack, myLocation)).toBe(false);
-    if ((await zoom.count()) > 0) expect(intersects(stack, await box(zoom))).toBe(false);
+    // 2026-11-30: 모바일은 검색창·칩 줄이 화면 폭을 다 쓰고 확대/축소 버튼이 칩 줄 아래로 내려간다 — 스택 상자
+    // 대신 실제 상자(검색 줄·칩 줄)와 겹치지 않음을 본다.
+    if ((await zoom.count()) > 0) {
+      const zoomBox = await box(zoom);
+      expect(intersects(await box(page.getByRole('search', { name: '지도 검색' })), zoomBox)).toBe(false);
+      expect(intersects(await box(page.getByTestId('map-filter-chips')), zoomBox)).toBe(false);
+    }
     // 내 위치 버튼은 축척 막대·출처 표기 위에 있다(겹치지 않는다).
     for (const selector of ['.maplibregl-ctrl-scale', '.maplibregl-ctrl-attrib']) {
       const ctrl = page.locator(selector).first();
@@ -149,6 +155,8 @@ test.describe('CORE full-screen explore map', () => {
       expect(b.y + b.height).toBeLessThanOrEqual(canvas.y + canvas.height);
     }
     expect(await isTopmost(page.getByTestId('map-my-location')), '내 위치 버튼이 눌린다').toBe(true);
+    // 모바일 칩 줄은 가로로 스크롤된다 — 칩을 보이게 스크롤한 뒤 맨 위 요소인지 본다.
+    await chip(page, 'fuel_station').scrollIntoViewIfNeeded();
     expect(await isTopmost(chip(page, 'fuel_station')), '주유소 칩이 눌린다').toBe(true);
     await shot(page, 'CORE-049', 'fullscreen');
   });
@@ -167,6 +175,7 @@ test.describe('CORE full-screen explore map', () => {
       .poll(async () => intersects(await box(popup), await box(controls(page))), { timeout: 10_000 })
       .toBe(false);
     const fuel = chip(page, 'fuel_station');
+    await fuel.scrollIntoViewIfNeeded();
     // 2026-11-29: 탐색 지도의 레이어 토글은 칩 줄의 aria-pressed 칩이다.
     expect(await isTopmost(fuel), 'popup이 주유소 칩을 덮지 않는다').toBe(true);
     const wasOn = (await fuel.getAttribute('aria-pressed')) === 'true';
