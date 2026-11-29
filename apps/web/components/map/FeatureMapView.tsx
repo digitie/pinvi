@@ -12,14 +12,12 @@ import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react'
 
 import { FeatureDetailModalController } from '@/components/map/FeatureDetailModalController';
 import { FeatureRequestDialog } from '@/components/map/FeatureRequestDialog';
-import {
-  EXPLORE_MARKER_SIZE,
-  ExploreFeatureMarker,
-} from '@/components/map/ExploreFeatureMarker';
+import { EXPLORE_MARKER_SIZE, ExploreFeatureMarker } from '@/components/map/ExploreFeatureMarker';
 import { MyLocationControl, useMyLocationControl } from '@/components/map/MyLocationControl';
 import { MapSearchBox } from '@/components/map/MapSearchBox';
 import { TransportDetailDialog } from '@/components/map/TransportDetailDialog';
-import { MapLayerControls } from '@/components/map/MapLayerControls';
+import { MapFilterChips } from '@/components/map/MapFilterChips';
+import { TransportLayerStatus } from '@/components/map/TransportLayerControls';
 import { TransportMarkerLegend, TransportMarkers } from '@/components/map/TransportMarkers';
 import {
   ClusterLayer,
@@ -41,6 +39,7 @@ import {
   toExplorePoints,
   type ExploreMapPoint,
 } from '@/lib/exploreMapPoints';
+import { orderedExploreKinds, type ExploreKindFilter } from '@/lib/exploreKindFilters';
 import { boundsToBbox, clampZoom } from '@/lib/featureBounds';
 import { webLocationAdapter } from '@/lib/locationAdapter';
 import { getLocationConsentState } from '@/lib/locationConsent';
@@ -237,10 +236,16 @@ function useFeatureMapViewModel({
   // (지도 키 미설정·초기화 실패 시 지도 fallback과 모순되는 문구가 겹쳐 떴다, T-316 리뷰 P2).
   const [loaded, setLoaded] = useState(false);
 
+  // 분류 칩(소유자 요청 2026-11-29) — 고른 kind만 조회한다. 비어 있으면 서버 기본 kind 전체. 조회 콜백은
+  // 안정 참조라 최신 값을 ref로 읽는다(칩을 누른 이벤트 핸들러가 ref를 먼저 갱신하고 곧바로 다시 조회한다).
+  const [kindFilter, setKindFilter] = useState<ReadonlySet<ExploreKindFilter>>(() => new Set());
+  const kindFilterRef = useRef<readonly ExploreKindFilter[]>([]);
+
   const fetchInBounds = useCallback(async (map: MapLibreMap) => {
     const zoom = clampZoom(map.getZoom());
     const bbox = boundsToBbox(map.getBounds(), zoom);
-    const cacheKey = `${zoom}:${bbox}`;
+    const kinds = kindFilterRef.current;
+    const cacheKey = `${zoom}:${bbox}:${kinds.join(',')}`;
     const requestId = latestRequest.current + 1;
     latestRequest.current = requestId;
     // 직전 in-flight 요청을 취소해 빠른 pan에서 superseded viewport 검색이 백엔드에
@@ -261,7 +266,7 @@ function useFeatureMapViewModel({
     setLoading(true);
     try {
       const data = await featureApi(apiClient).inBounds(
-        { bbox, zoom },
+        kinds.length > 0 ? { bbox, zoom, kinds: [...kinds] } : { bbox, zoom },
         { signal: controller.signal },
       );
       if (requestId !== latestRequest.current) return;
@@ -397,6 +402,23 @@ function useFeatureMapViewModel({
       scheduleFetch(event.target as MapLibreMap);
     },
     [scheduleFetch],
+  );
+
+  const toggleKindFilter = useCallback(
+    (kind: ExploreKindFilter) => {
+      // ref가 정본이다 — 다시 그리기 전에 칩을 연달아 눌러도 앞의 선택을 잃지 않는다.
+      const next = new Set(kindFilterRef.current);
+      if (next.has(kind)) next.delete(kind);
+      else next.add(kind);
+      // 순서를 고정해 같은 조합이 같은 캐시 키·같은 쿼리가 되게 한다.
+      kindFilterRef.current = orderedExploreKinds(next);
+      setKindFilter(next);
+      // 디바운스 없이 바로 다시 조회한다 — 칩은 한 번 누르는 동작이다. 자동 센터링이 끝나기 전이면 보류된
+      // 첫 조회가 새 값을 읽는다.
+      const map = mapRef.current;
+      if (map && autoCenterSettledRef.current) void fetchInBounds(map);
+    },
+    [fetchInBounds],
   );
 
   const handleContextMenu = useCallback((event: MapMouseEvent) => {
@@ -669,6 +691,8 @@ function useFeatureMapViewModel({
     weather,
     weatherPoints,
     mobileLayout,
+    kindFilter,
+    toggleKindFilter,
   };
 }
 
@@ -915,20 +939,35 @@ function FeatureMapViewView0Part0({ viewModel }: { viewModel: FeatureMapViewView
     myLocation,
     autoCenter,
     camera,
+    kindFilter,
+    toggleKindFilter,
   } = viewModel;
+  const transportStatusShown = transport.visible && transport.enabled.size > 0;
   return (
     <div className="pointer-events-none absolute inset-0 z-10">
-      {/* 왼쪽 위 오버레이 스택(검색·상태·레이어). 폭은 오른쪽 위 확대/축소 버튼(≈40px) 자리를 남긴다 —
-          390px에서도 버튼과 겹치지 않는다. 스택 자체는 클릭을 통과시키고 카드만 받는다(빈 틈으로 지도를
-          끌 수 있게). `data-map-overlay`: 선택 popup이 이 스택을 덮지 않게 지도를 민다(popupClearance). */}
+      {/* 위쪽 오버레이 스택(둥근 검색창 → 분류 칩 줄 → 상태 → 켠 교통 레이어 상태). 오른쪽은 확대/축소
+          버튼(≈40px) 자리를 남긴다 — 390px에서도 버튼과 겹치지 않는다. 스택 자체는 클릭을 통과시키고 카드·칩만
+          받는다(빈 틈으로 지도를 끌 수 있게). `data-map-overlay`: 선택 popup이 이 스택을 덮지 않게 지도를 민다
+          (popupClearance). 소유자 요청 2026-11-29 "상부 검색창과 분류 선택 ux". */}
       <div
-        className="pointer-events-none absolute left-2 top-2 flex w-80 max-w-[calc(100%-3.75rem)] flex-col sm:left-3 sm:top-3"
+        className="pointer-events-none absolute top-2 right-[3.75rem] left-2 flex flex-col sm:top-3 sm:right-auto sm:left-3 sm:w-[30rem] sm:max-w-[calc(100%-4.5rem)]"
         data-map-overlay=""
         data-testid="feature-map-overlay-stack"
       >
         <div className="pointer-events-auto">
-          <MapSearchBox onSelect={handleSearchSelect} allowFeatureDetail getBias={getSearchBias} />
+          <MapSearchBox
+            variant="floating"
+            onSelect={handleSearchSelect}
+            allowFeatureDetail
+            getBias={getSearchBias}
+          />
         </div>
+        <MapFilterChips
+          kinds={kindFilter}
+          onToggleKind={toggleKindFilter}
+          transport={transport}
+          className="mt-2"
+        />
         {/* 상태는 상시 표가 아니라 **일이 생겼을 때만** 뜬다(DESIGN.md 상태 UI). */}
         {error ? (
           <p
@@ -963,7 +1002,9 @@ function FeatureMapViewView0Part0({ viewModel }: { viewModel: FeatureMapViewView
             role="status"
             data-testid="feature-map-empty"
           >
-            이 범위에 표시할 장소가 없습니다 — 지도를 움직여 보세요.
+            {kindFilter.size > 0
+              ? '이 범위에 고른 분류의 장소가 없습니다 — 분류를 바꾸거나 지도를 움직여 보세요.'
+              : '이 범위에 표시할 장소가 없습니다 — 지도를 움직여 보세요.'}
           </p>
         ) : null}
         {notice && (
@@ -971,13 +1012,17 @@ function FeatureMapViewView0Part0({ viewModel }: { viewModel: FeatureMapViewView
             {notice}
           </p>
         )}
-        {/* 접을 수 있는 레이어 패널. 교통 돌발 목록이 길어도 지도 높이의 절반을 넘지 않고 안에서 스크롤한다. */}
-        <MapLayerControls
-          transport={transport}
-          onOpenTransportDetail={openTransportDetail}
-          collapsible
-          className="pointer-events-auto mt-1 max-h-[50dvh] overflow-y-auto"
-        />
+        {/* 켠 교통 레이어의 상태 줄·돌발 목록(토글은 위 칩 줄). 켠 레이어가 없으면 그리지 않는다. 돌발 목록이
+            길어도 지도 높이의 절반을 넘지 않고 안에서 스크롤한다. */}
+        {transportStatusShown && (
+          <section
+            aria-label="교통 레이어 상태"
+            className="pointer-events-auto mt-2 max-h-[50dvh] w-full overflow-y-auto rounded-md border border-hairline bg-canvas px-3 py-2 text-xs text-ink shadow-card sm:w-80"
+            data-testid="map-layer-status"
+          >
+            <TransportLayerStatus state={transport} onOpenDetail={openTransportDetail} />
+          </section>
+        )}
       </div>
       {/* 오른쪽 아래, 축척 막대·출처 표기(아래 ~80px) 위 — 여행 지도와 같은 자리(구글·네이버 지도의 내 위치 버튼).
           전체 화면에서 bottom-4/10이면 축척 막대와 겹쳤다. */}

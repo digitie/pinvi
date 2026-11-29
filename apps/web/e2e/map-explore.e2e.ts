@@ -137,14 +137,17 @@ async function mockExploreRoutes(
     });
   });
   // 선택 popup의 상세·날씨 — 이 검사는 popup 자리만 보므로 일시 오류로 답한다(popup은 제목으로 degrade).
-  await page.route(/.*\/features\/[^/?]+\/(detail-card|weather)(\?.*)?$/, async (route, request) => {
-    if (!isFetch(request.resourceType())) return route.fallback();
-    await route.fulfill({
-      status: 503,
-      contentType: 'application/json',
-      body: JSON.stringify({ error: { code: 'upstream_unavailable', message: '잠시 후 다시' } }),
-    });
-  });
+  await page.route(
+    /.*\/features\/[^/?]+\/(detail-card|weather)(\?.*)?$/,
+    async (route, request) => {
+      if (!isFetch(request.resourceType())) return route.fallback();
+      await route.fulfill({
+        status: 503,
+        contentType: 'application/json',
+        body: JSON.stringify({ error: { code: 'upstream_unavailable', message: '잠시 후 다시' } }),
+      });
+    },
+  );
 }
 
 test('탐색 지도는 데스크톱에서 상단 바 아래 창 전체를 지도로 쓴다', async ({ page }) => {
@@ -193,21 +196,37 @@ test('탐색 지도는 390px 모바일에서 하단 탭바 위까지 지도로 �
   const scrollWidth = await page.evaluate(() => document.scrollingElement!.scrollWidth);
   expect(scrollWidth).toBeLessThanOrEqual(390);
 
-  // 오버레이끼리 겹치지 않는다 — 왼쪽 위 스택(검색·레이어)과 오른쪽 아래 내 위치 버튼, 그리고 둘 다 지도 안.
+  // 오버레이끼리 겹치지 않는다 — 위쪽 스택(둥근 검색창·분류 칩 줄)과 오른쪽 아래 내 위치 버튼, 그리고 둘 다
+  // 지도 안(2026-11-29 검색창·칩 UX). 교통 칩은 /transport/status 응답 뒤에 붙으므로 그 뒤에 잰다.
+  const lastChip = page.getByTestId('transport-layer-toggle-highway_incident');
+  await expect(lastChip).toBeAttached();
   const stack = (await page.getByTestId('feature-map-overlay-stack').boundingBox())!;
-  const layers = (await page.getByTestId('map-layer-controls').boundingBox())!;
+  const search = (await page.getByRole('search', { name: '지도 검색' }).boundingBox())!;
+  const chipsRow = page.getByTestId('map-filter-chips');
+  const chips = (await chipsRow.boundingBox())!;
   const myLocation = (await page.getByTestId('map-my-location').boundingBox())!;
   expect(intersects(stack, myLocation)).toBe(false);
   expect(stack.x + stack.width).toBeLessThanOrEqual(390 - 40); // 오른쪽 위 확대/축소 버튼 자리
-  expect(layers.y).toBeGreaterThanOrEqual(stack.y);
+  // 검색창은 엄지가 닿는 큰 둥근 입력(≥ 48px), 칩 줄은 그 바로 아래에서 스택 폭 안에 머문다.
+  expect(search.height).toBeGreaterThanOrEqual(48);
+  expect(chips.y).toBeGreaterThanOrEqual(search.y + search.height);
+  expect(chips.x + chips.width).toBeLessThanOrEqual(stack.x + stack.width + 4);
   expect(myLocation.y + myLocation.height).toBeLessThanOrEqual(tabbar.y);
 
-  // 레이어 패널은 접고 펼 수 있다(켠 레이어는 그대로).
-  await page.getByTestId('map-layer-controls-toggle').click();
-  await expect(page.getByTestId('map-layer-controls')).toHaveAttribute('data-collapsed', 'true');
-  await expect(page.getByTestId('transport-layer-toggle-fuel_station')).toHaveCount(0);
-  await page.getByTestId('map-layer-controls-toggle').click();
-  await expect(page.getByTestId('transport-layer-toggle-fuel_station')).toBeVisible();
+  // 390px에서 칩 줄은 가로로 스크롤된다 — 페이지는 그대로이고, Tab으로 닿은 마지막 칩이 보이게 스크롤된다.
+  const scroll = await chipsRow.evaluate((el) => ({ sw: el.scrollWidth, cw: el.clientWidth }));
+  expect(scroll.sw).toBeGreaterThan(scroll.cw);
+  await page.getByTestId('map-kind-chip-place').focus();
+  for (let i = 0; i < 4; i += 1) await page.keyboard.press('Tab');
+  await expect(lastChip).toBeFocused();
+  await expect(lastChip).toBeInViewport();
+  expect(await chipsRow.evaluate((el) => el.scrollLeft)).toBeGreaterThan(0);
+  expect(await page.evaluate(() => document.scrollingElement!.scrollWidth)).toBeLessThanOrEqual(
+    390,
+  );
+  // 칩은 터치 타깃 44px 이상이다.
+  const chipBox = (await lastChip.boundingBox())!;
+  expect(chipBox.height).toBeGreaterThanOrEqual(44);
 });
 
 test('탐색 지도 장소 마커는 여행 지도와 같은 원형 + 상자 없는 이름 라벨이다', async ({ page }) => {
@@ -246,7 +265,9 @@ test('탐색 지도 장소 마커는 여행 지도와 같은 원형 + 상자 없
   // 원과 라벨 위치는 한 프레임에서 같이 잰다(따로 재면 그 사이 카메라가 움직일 수 있다).
   const gap = await marker.evaluate((el) => {
     const d = el.querySelector('[data-testid="circle-place-marker-dot"]')!.getBoundingClientRect();
-    const l = el.querySelector('[data-testid="circle-place-marker-label"]')!.getBoundingClientRect();
+    const l = el
+      .querySelector('[data-testid="circle-place-marker-label"]')!
+      .getBoundingClientRect();
     return l.left - d.right;
   });
   expect(gap).toBeGreaterThan(-1);
@@ -258,7 +279,7 @@ test('탐색 지도 장소 마커는 여행 지도와 같은 원형 + 상자 없
   await expect(page.getByTestId('feature-map-popup')).toBeVisible();
 });
 
-test('탐색 지도 선택 popup은 왼쪽 위 레이어 체크박스를 덮지 않는다', async ({ page }) => {
+test('탐색 지도 선택 popup은 왼쪽 위 분류 칩 줄을 덮지 않는다', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await mockExploreRoutes(page, [CENTER_FEATURE]);
   await page.goto('/map');
@@ -266,7 +287,8 @@ test('탐색 지도 선택 popup은 왼쪽 위 레이어 체크박스를 덮지 
   test.skip(process.env.PINVI_E2E_EXPECT_VWORLD_CANVAS !== '1', 'VWorld canvas 검증 환경에서 실행');
   const marker = page.locator('.maplibregl-marker.explore-map-marker').first();
   await expect(marker).toBeVisible({ timeout: 20_000 });
-  const layers = page.getByTestId('map-layer-controls');
+  // 칩 줄은 내용 폭만큼만 차지한다 — 2026-11-29 전 레이어 패널 자리.
+  const layers = page.getByTestId('map-filter-chips');
   const layersBox = (await layers.boundingBox())!;
   const dot = marker.getByTestId('circle-place-marker-dot');
 
@@ -278,7 +300,9 @@ test('탐색 지도 선택 popup은 왼쪽 위 레이어 체크박스를 덮지 
       const element = document.querySelector('.maplibregl-map');
       type Fiber = {
         memoizedProps?: {
-          value?: { getSnapshot?: () => { map?: { panBy: (o: [number, number], a: object) => void } } };
+          value?: {
+            getSnapshot?: () => { map?: { panBy: (o: [number, number], a: object) => void } };
+          };
         };
         return?: Fiber;
       };
@@ -316,17 +340,92 @@ test('탐색 지도 선택 popup은 왼쪽 위 레이어 체크박스를 덮지 
       timeout: 5_000,
     })
     .toBe(false);
-  // 체크박스가 맨 위 요소다 — 무엇에도 가리지 않고 눌린다(force 없이).
+  // 칩이 맨 위 요소다 — 무엇에도 가리지 않고 눌린다(force 없이).
   const toggle = page.getByTestId('transport-layer-toggle-fuel_station');
   const covered = await toggle.evaluate((el) => {
     const r = el.getBoundingClientRect();
     const top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
-    return !(top && (top === el || el.closest('label')?.contains(top)));
+    return !(top && el.contains(top));
   });
   expect(covered).toBe(false);
-  const before = await toggle.isChecked();
+  const before = await toggle.getAttribute('aria-pressed');
   await toggle.click();
-  await expect(toggle).toBeChecked({ checked: !before });
+  await expect(toggle).toHaveAttribute('aria-pressed', before === 'true' ? 'false' : 'true');
   // popup은 그대로 열려 있다(지도만 옮겼다).
   await expect(page.getByTestId('feature-map-popup')).toBeVisible();
+});
+
+// 소유자 요청 2026-11-29 "상부 검색창과 분류 선택 ux" — 분류 칩은 in-bounds `kinds`를 바꿔 다시 불러온다(서버
+// 묶음까지 같은 기준). 여러 개 고를 수 있고 다 끄면 전체다. 마커는 지도 canvas가 있어야 불러오므로 canvas 환경.
+test('탐색 지도 분류 칩은 고른 kind만 in-bounds로 다시 불러와 마커를 거른다', async ({ page }) => {
+  test.skip(process.env.PINVI_E2E_EXPECT_VWORLD_CANVAS !== '1', 'VWorld canvas 검증 환경에서 실행');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await mockExploreRoutes(page);
+  const EVENT_FEATURE = {
+    ...CENTER_FEATURE,
+    feature_id: 'e2e-explore-event-1',
+    kind: 'event',
+    name: '서울 빛초롱 축제',
+    coord: { lon: 126.981, lat: 37.569 },
+    category: '축제',
+    category_label: '축제',
+    marker_color: 'P-11',
+    marker_icon: 'star',
+  };
+  const requested: string[][] = [];
+  // 나중에 건 route가 먼저 맞는다 — mockExploreRoutes의 in-bounds를 이 검사의 것으로 덮는다.
+  await page.route(/.*\/features\/in-bounds(\?.*)?$/, async (route, request) => {
+    if (!isFetch(request.resourceType())) return route.fallback();
+    const kinds = new URL(request.url()).searchParams.getAll('kinds');
+    requested.push(kinds);
+    const items = [CENTER_FEATURE, EVENT_FEATURE].filter(
+      (item) => kinds.length === 0 || kinds.includes(item.kind),
+    );
+    await route.fulfill({
+      contentType: 'application/json',
+      body: JSON.stringify({
+        data: { items, clusters: [], cluster_unit: 'individual', zoom: 14, bbox: BBOX },
+      }),
+    });
+  });
+  await page.goto('/map');
+
+  const legend = (id: string) =>
+    page.locator(`[data-testid="feature-map-marker-style"][data-feature-id="${id}"]`);
+  await expect(legend(CENTER_FEATURE.feature_id)).toHaveCount(1, { timeout: 20_000 });
+  await expect(legend(EVENT_FEATURE.feature_id)).toHaveCount(1);
+  expect(requested.at(-1)).toEqual([]);
+
+  // 축제·행사만 — 장소 마커가 빠진다.
+  const placeChip = page.getByTestId('map-kind-chip-place');
+  const eventChip = page.getByTestId('map-kind-chip-event');
+  await eventChip.click();
+  await expect(eventChip).toHaveAttribute('aria-pressed', 'true');
+  await expect.poll(() => requested.at(-1)).toEqual(['event']);
+  await expect(legend(CENTER_FEATURE.feature_id)).toHaveCount(0);
+  await expect(legend(EVENT_FEATURE.feature_id)).toHaveCount(1);
+
+  // 키보드로도 켠다(Space). 여러 개를 고르면 함께 조회하고, 순서는 칩 순서로 고정된다.
+  await placeChip.focus();
+  await page.keyboard.press('Space');
+  await expect(placeChip).toHaveAttribute('aria-pressed', 'true');
+  await expect.poll(() => requested.at(-1)).toEqual(['place', 'event']);
+  await expect(legend(CENTER_FEATURE.feature_id)).toHaveCount(1);
+
+  // 고른 분류에 결과가 없으면 그 사실과 회복 행동을 알린다.
+  await placeChip.click();
+  await eventChip.click();
+  const noticeChip = page.getByTestId('map-kind-chip-notice');
+  await noticeChip.click();
+  await expect.poll(() => requested.at(-1)).toEqual(['notice']);
+  await expect(page.getByTestId('feature-map-empty')).toContainText('고른 분류의 장소가 없습니다');
+
+  // 다 끄면 전체로 돌아온다(같은 화면은 캐시로 바로 그린다).
+  await noticeChip.click();
+  for (const chip of [placeChip, eventChip, noticeChip]) {
+    await expect(chip).toHaveAttribute('aria-pressed', 'false');
+  }
+  await expect(legend(CENTER_FEATURE.feature_id)).toHaveCount(1);
+  await expect(legend(EVENT_FEATURE.feature_id)).toHaveCount(1);
+  await expect(page.getByTestId('feature-map-empty')).toHaveCount(0);
 });

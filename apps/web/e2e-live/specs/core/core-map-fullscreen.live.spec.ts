@@ -25,7 +25,7 @@ import {
   waitForMapCanvas,
   type Box,
 } from '../../helpers/core';
-import { chip, controls, searchAndFly, waitForControls } from '../../helpers/nearby';
+import { chip, controls, searchAndFly, setLayer, waitForControls } from '../../helpers/nearby';
 
 const box = async (locator: Locator): Promise<Box> => {
   const b = await locator.boundingBox();
@@ -149,7 +149,7 @@ test.describe('CORE full-screen explore map', () => {
       expect(b.y + b.height).toBeLessThanOrEqual(canvas.y + canvas.height);
     }
     expect(await isTopmost(page.getByTestId('map-my-location')), '내 위치 버튼이 눌린다').toBe(true);
-    expect(await isTopmost(chip(page, 'fuel_station')), '주유소 체크박스가 눌린다').toBe(true);
+    expect(await isTopmost(chip(page, 'fuel_station')), '주유소 칩이 눌린다').toBe(true);
     await shot(page, 'CORE-049', 'fullscreen');
   });
 
@@ -167,13 +167,13 @@ test.describe('CORE full-screen explore map', () => {
       .poll(async () => intersects(await box(popup), await box(controls(page))), { timeout: 10_000 })
       .toBe(false);
     const fuel = chip(page, 'fuel_station');
-    expect(await isTopmost(fuel), 'popup이 주유소 체크박스를 덮지 않는다').toBe(true);
-    const wasChecked = await fuel.isChecked();
+    // 2026-11-29: 탐색 지도의 레이어 토글은 칩 줄의 aria-pressed 칩이다.
+    expect(await isTopmost(fuel), 'popup이 주유소 칩을 덮지 않는다').toBe(true);
+    const wasOn = (await fuel.getAttribute('aria-pressed')) === 'true';
     // popup을 닫지 않고 그대로 누른다(force 없이 — 덮였으면 'intercepts pointer events'로 실패한다).
-    await fuel.setChecked(!wasChecked);
-    await expect(fuel).toBeChecked({ checked: !wasChecked });
+    await setLayer(page, 'fuel_station', !wasOn);
     await expect(popup).toBeVisible();
     await shot(page, 'CORE-050', 'popup-and-layers');
-    await fuel.setChecked(wasChecked);
+    await setLayer(page, 'fuel_station', wasOn);
   });
 });

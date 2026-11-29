@@ -65,12 +65,40 @@ export const STALE_TEXT = '오래된 정보';
 
 export const DEFAULT_EXPLORE_ZOOM = 12; // packages/domain/src/mapCenter.ts DEFAULT_MAP_ZOOM
 
-/** 지도 레이어 패널(주유소·교통 돌발 체크박스) — 예전 '교통 정보' 패널을 합쳤다. */
-export const controls = (page: Page): Locator => page.getByTestId('map-layer-controls');
+/**
+ * 교통 레이어 토글이 사는 곳. 여행 지도는 레이어 패널(주유소·교통 돌발 **체크박스**, `map-layer-controls`), 탐색
+ * 지도(`/map`)는 2026-11-29부터 검색창 아래 분류 칩 줄(`map-filter-chips`, **aria-pressed 토글 칩**)이다. 한 화면에는
+ * 둘 중 하나만 있다.
+ */
+export const controls = (page: Page): Locator =>
+  page.getByTestId('map-layer-controls').or(page.getByTestId('map-filter-chips'));
 export const layerGroup = (page: Page): Locator =>
   controls(page).getByRole('group', { name: '지도 레이어 표시' });
+/** 탐색 지도에서 켠 교통 레이어의 상태 줄·돌발 목록 카드(칩 줄 아래, 켠 레이어가 있을 때만). */
+export const layerStatusCard = (page: Page): Locator => page.getByTestId('map-layer-status');
 export const chip = (page: Page, layer: Layer): Locator =>
   page.getByTestId(`transport-layer-toggle-${layer}`);
+
+/** 토글이 켜져 있는지 — 체크박스(`checked`)와 토글 칩(`aria-pressed`) 둘 다. */
+export async function expectLayerOn(page: Page, layer: Layer, on: boolean): Promise<void> {
+  const el = chip(page, layer);
+  if ((await el.getAttribute('aria-pressed')) !== null) {
+    await expect(el).toHaveAttribute('aria-pressed', on ? 'true' : 'false');
+  } else {
+    await expect(el).toBeChecked({ checked: on });
+  }
+}
+
+/** 토글을 원하는 상태로 둔다(이미 그 상태면 누르지 않는다). */
+export async function setLayer(page: Page, layer: Layer, on: boolean): Promise<void> {
+  const el = chip(page, layer);
+  if ((await el.getAttribute('aria-pressed')) !== null) {
+    if ((await el.getAttribute('aria-pressed')) !== String(on)) await el.click();
+  } else {
+    await el.setChecked(on);
+  }
+  await expectLayerOn(page, layer, on);
+}
 export const stateLine = (page: Page, layer: Layer): Locator =>
   page.getByTestId(`transport-layer-state-${layer}`);
 export const incidentList = (page: Page): Locator => page.getByTestId('transport-incident-list');
@@ -173,8 +201,7 @@ export async function toggleExpectingRequest(
   pred: (q: MarkersQuery) => boolean = (q) => q.layers.includes(layer),
 ): Promise<Response> {
   const pending = nextMarkersResponse(page, pred);
-  await chip(page, layer).check();
-  await expect(chip(page, layer)).toBeChecked();
+  await setLayer(page, layer, true);
   return pending;
 }
 
@@ -219,8 +246,7 @@ export async function toggleExpectingNear(
     (r) => NEAR_RE.test(r.url()) && r.request().method() === 'GET' && r.ok() && pred(nearQuery(r)),
     { timeout: 30_000 },
   );
-  await chip(page, layer).check();
-  await expect(chip(page, layer)).toBeChecked();
+  await setLayer(page, layer, true);
   return pending;
 }
 

@@ -235,3 +235,27 @@ it('상세 동작 없는 여행 검색은 좌표 없는 feature를 비활성화�
   fireEvent.click(rows[1]!);
   expect(onSelect).toHaveBeenCalledWith(point);
 });
+
+// 탐색 지도 둥근 검색창(2026-11-29) — 검색 landmark, 오른쪽 보조 액션 자리에 검색어 지우기.
+describe('MapSearchBox floating', () => {
+  it('검색 영역 landmark이고, 검색어가 있으면 지우기 버튼이 입력을 비우고 포커스를 돌려준다', () => {
+    render(<MapSearchBox onSelect={vi.fn()} variant="floating" />);
+    const input = screen.getByRole('textbox', { name: '장소·주소 검색' });
+    expect(screen.getByRole('search', { name: '지도 검색' })).toContainElement(input);
+    expect(screen.queryByRole('button', { name: '검색어 지우기' })).toBeNull();
+
+    fireEvent.change(input, { target: { value: '설' } });
+    const clear = screen.getByRole('button', { name: '검색어 지우기' });
+    fireEvent.click(clear);
+    expect(input).toHaveValue('');
+    expect(input).toHaveFocus();
+    expect(screen.queryByRole('button', { name: '검색어 지우기' })).toBeNull();
+  });
+
+  it('기본(card) 검색 줄은 그대로다 — landmark·지우기 버튼이 없다(여행 지도)', () => {
+    render(<MapSearchBox onSelect={vi.fn()} />);
+    fireEvent.change(screen.getByLabelText('장소·주소 검색'), { target: { value: '설' } });
+    expect(screen.queryByRole('search')).toBeNull();
+    expect(screen.queryByRole('button', { name: '검색어 지우기' })).toBeNull();
+  });
+});

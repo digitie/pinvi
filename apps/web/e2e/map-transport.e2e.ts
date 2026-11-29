@@ -57,17 +57,21 @@ test('교통 정보가 켜져 있으면 레이어 토글이 보이고 적재 전
 
   await page.goto('/map');
 
-  // 2026-11-16: 교통 레이어는 지도 레이어 패널의 체크박스다. 공항·휴게소는 없다(경로·영역도 2026-11-27 제거).
-  const controls = page.getByTestId('map-layer-controls');
-  await expect(controls).toBeVisible();
-  const labels = controls.getByRole('group', { name: '지도 레이어 표시' }).locator('label');
-  await expect(labels).toHaveText(['주유소', '교통 돌발']);
+  // 2026-11-29: 탐색 지도의 교통 레이어는 검색창 아래 칩 줄의 토글 칩이다(여행 지도는 체크박스 패널 그대로).
+  // 공항·휴게소는 없다(경로·영역도 2026-11-27 제거).
+  const chips = page.getByTestId('map-filter-chips');
+  await expect(chips).toBeVisible();
+  const layerChips = chips.getByRole('group', { name: '지도 레이어 표시' }).getByRole('button');
+  await expect(layerChips).toHaveText(['주유소', '교통 돌발']);
   await expect(page.getByTestId('transport-layer-toggle-airport')).toHaveCount(0);
   await expect(page.getByTestId('transport-layer-toggle-rest_area')).toHaveCount(0);
+  // 켠 레이어가 없으면 상태 카드도 없다.
+  await expect(page.getByTestId('map-layer-status')).toHaveCount(0);
   const fuel = page.getByTestId('transport-layer-toggle-fuel_station');
-  await expect(fuel).not.toBeChecked();
-  await fuel.check();
-  await expect(fuel).toBeChecked();
+  await expect(fuel).toHaveAttribute('aria-pressed', 'false');
+  await fuel.click();
+  await expect(fuel).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByTestId('map-layer-status')).toBeVisible();
   // 상태 응답에서 주유소는 NOT_LOADED — 켜면 "일시적으로 불러올 수 없음"이다.
   await expect(page.getByTestId('transport-layer-state-fuel_station')).toContainText(
     '일시적으로 불러올 수 없음',
@@ -81,8 +85,11 @@ test('교통 정보가 꺼져 있으면 지도 화면은 지금과 같다', asyn
   await page.goto('/map');
 
   await expect(page.getByTestId('feature-map')).toBeVisible();
-  // 지도 레이어 패널은 교통 레이어만 담으므로 패널 자체가 없다.
-  await expect(page.getByTestId('map-layer-controls')).toHaveCount(0);
+  // 교통 칩은 없고 분류 칩만 남는다.
+  const chips = page.getByTestId('map-filter-chips');
+  await expect(chips.getByRole('group', { name: '장소 분류' })).toBeVisible();
+  await expect(chips.getByRole('group', { name: '지도 레이어 표시' })).toHaveCount(0);
+  await expect(page.getByTestId('map-layer-status')).toHaveCount(0);
   await expect(page.getByTestId('transport-layer-toggle-fuel_station')).toHaveCount(0);
   await expect(page.getByTestId('transport-layer-toggle-highway_incident')).toHaveCount(0);
 });

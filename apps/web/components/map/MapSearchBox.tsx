@@ -6,7 +6,7 @@ import { searchResultCategory } from '@/lib/searchResultCategory';
 import { ApiError, geoApi } from '@pinvi/api-client';
 import { routeSummaryLine } from '@pinvi/domain';
 import type { PlaceSearchResult } from '@pinvi/schemas';
-import { Bookmark, ExternalLink, Loader2, MapPin, Search } from 'lucide-react';
+import { Bookmark, ExternalLink, Loader2, MapPin, Search, X } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 export interface MapSearchBoxProps {
@@ -19,6 +19,11 @@ export interface MapSearchBoxProps {
    * 지금 지도 화면. 그 범위 안의 장소가 먼저 나온다(밖의 결과도 뒤에 남는다). 없으면 null.
    */
   getBias?: () => string | null;
+  /**
+   * `card`(기본): 패널 안 검색 줄(여행 지도). `floating`: 전체 화면 지도 위에 뜬 둥근 큰 검색창 — 검색 영역
+   * landmark, 16px 입력(iOS 확대 방지), 오른쪽 보조 액션 자리(검색어 지우기·불러오는 중)를 갖는다.
+   */
+  variant?: 'card' | 'floating';
 }
 
 type Source = PlaceSearchResult['source'];
@@ -36,6 +41,65 @@ const SOURCE_META: Record<Source, { label: string; badgeClass: string; icon: 'pi
     naver: { label: '네이버 검색', badgeClass: 'bg-marker-p-05/15 text-ink', icon: 'pin' },
   };
 
+// 검색 줄 모양. card는 2026-11-29 전과 같다(여행 지도), floating은 전체 화면 지도 위 둥근 큰 검색창.
+const VARIANT_LOOK: Record<
+  NonNullable<MapSearchBoxProps['variant']>,
+  { form: string; icon: string; input: string; error: string; list: string }
+> = {
+  card: {
+    form: 'flex items-center gap-1.5 rounded-sm border border-hairline bg-canvas px-2 shadow-card',
+    icon: 'h-4 w-4 shrink-0 text-muted',
+    input: 'min-h-11 w-full min-w-0 bg-transparent text-sm text-ink outline-hidden',
+    error: 'mt-1 rounded-sm bg-error-bg px-2 py-1 text-xs text-error-text',
+    list: 'mt-1 max-h-64 overflow-auto rounded-sm border border-hairline bg-canvas shadow-card',
+  },
+  floating: {
+    form: 'flex min-h-12 items-center gap-2 rounded-full border border-hairline bg-canvas pr-0.5 pl-4 shadow-card focus-within:border-ink',
+    icon: 'size-5 shrink-0 text-ink',
+    input:
+      'min-h-11 w-full min-w-0 bg-transparent text-base text-ink outline-hidden placeholder:text-muted',
+    error: 'mt-2 rounded-md bg-error-bg px-3 py-2 text-xs text-error-text shadow-card',
+    list: 'mt-2 max-h-64 overflow-auto rounded-md border border-hairline bg-canvas py-1 shadow-card',
+  },
+};
+
+/**
+ * 검색 줄 오른쪽 보조 액션 자리 — 불러오는 중이면 스피너, floating에서 검색어가 있으면 지우기 버튼. floating은
+ * 같은 자리(44px)를 차지해 상태가 바뀌어도 입력 폭이 흔들리지 않는다.
+ */
+function SearchTrailingSlot({
+  loading,
+  floating,
+  canClear,
+  onClear,
+}: {
+  loading: boolean;
+  floating: boolean;
+  canClear: boolean;
+  onClear: () => void;
+}) {
+  if (loading) {
+    return (
+      <span className={`flex shrink-0 items-center justify-center ${floating ? 'size-11' : ''}`}>
+        <Loader2 className="h-4 w-4 animate-spin text-muted" aria-hidden="true" />
+      </span>
+    );
+  }
+  if (!floating || !canClear) return null;
+  return (
+    <button
+      type="button"
+      onClick={onClear}
+      aria-label="검색어 지우기"
+      title="검색어 지우기"
+      data-testid="map-search-clear"
+      className="focus-ring flex size-11 shrink-0 items-center justify-center rounded-full text-muted hover:bg-surface-soft hover:text-ink"
+    >
+      <X className="size-4" aria-hidden="true" />
+    </button>
+  );
+}
+
 function resultKey(r: PlaceSearchResult, index: number): string {
   return `${r.source}-${r.feature_id ?? r.poi_id ?? r.external_id ?? index}`;
 }
@@ -45,7 +109,11 @@ export function MapSearchBox({
   allowFeatureDetail = false,
   className,
   getBias,
+  variant = 'card',
 }: MapSearchBoxProps) {
+  const floating = variant === 'floating';
+  const look = VARIANT_LOOK[variant];
+  const inputRef = useRef<HTMLInputElement | null>(null);
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<PlaceSearchResult[]>([]);
   const [loading, setLoading] = useState(false);
@@ -128,28 +196,38 @@ export function MapSearchBox({
       {/* data-map-fit-anchor: 여행 지도 맞춤 여백은 이 입력 줄 아래까지만 피한다(결과 목록 제외). */}
       <form
         onSubmit={submit}
-        className="flex items-center gap-1.5 rounded-sm border border-hairline bg-canvas px-2 shadow-card"
+        role={floating ? 'search' : undefined}
+        aria-label={floating ? '지도 검색' : undefined}
+        className={look.form}
         data-map-fit-anchor=""
       >
-        <Search className="h-4 w-4 shrink-0 text-muted" aria-hidden="true" />
+        <Search className={look.icon} aria-hidden="true" />
         <input
+          ref={inputRef}
           value={query}
           onChange={(event) => setQuery(event.target.value)}
           placeholder="장소·주소 검색"
           aria-label="장소·주소 검색"
-          className="min-h-11 w-full bg-transparent text-sm text-ink outline-hidden"
+          enterKeyHint={floating ? 'search' : undefined}
+          className={look.input}
         />
-        {loading && (
-          <Loader2 className="h-4 w-4 shrink-0 animate-spin text-muted" aria-hidden="true" />
-        )}
+        <SearchTrailingSlot
+          loading={loading}
+          floating={floating}
+          canClear={query !== ''}
+          onClear={() => {
+            setQuery('');
+            inputRef.current?.focus();
+          }}
+        />
       </form>
       {error && (
-        <p role="alert" className="mt-1 rounded-sm bg-error-bg px-2 py-1 text-xs text-error-text">
+        <p role="alert" className={look.error}>
           {error}
         </p>
       )}
       {results.length > 0 && (
-        <ul className="mt-1 max-h-64 overflow-auto rounded-sm border border-hairline bg-canvas shadow-card">
+        <ul className={look.list}>
           {results.map((result, index) => {
             const meta = SOURCE_META[result.source];
             // 등산 코스 등 경로는 거리·소요시간 줄을 더한다(Map ADR-128). 이름이 같은 코스를 가르도록

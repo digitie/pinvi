@@ -187,6 +187,14 @@ async function shot(page: Page, name: string) {
   if (dir) await page.screenshot({ path: `${dir}/${name}.png` });
 }
 
+/** 탐색 지도 교통 레이어는 칩 줄의 토글 칩이다(2026-11-29) — 눌러 켜고 켜졌는지 확인한다. */
+async function pressChip(page: Page, testId: string) {
+  const chip = page.getByTestId(testId);
+  await expect(chip).toHaveAttribute('aria-pressed', 'false');
+  await chip.click();
+  await expect(chip).toHaveAttribute('aria-pressed', 'true');
+}
+
 const fuelMarker = (page: Page, id: string) =>
   page.locator(`.maplibregl-marker[data-interaction-id="transport:fuel_station:${id}"]`);
 
@@ -205,8 +213,8 @@ for (const viewport of [
     await page.setViewportSize({ width: viewport.width, height: viewport.height });
     await mockRoutes(page, SPARSE);
     await page.goto('/map');
-    await page.getByTestId('transport-layer-toggle-fuel_station').check();
-    await page.getByTestId('transport-layer-toggle-highway_incident').check();
+    await pressChip(page, 'transport-layer-toggle-fuel_station');
+    await pressChip(page, 'transport-layer-toggle-highway_incident');
 
     const first = fuelMarker(page, SPARSE[0]!.feature_id);
     await expect(first).toBeVisible({ timeout: 20_000 });
@@ -273,7 +281,7 @@ for (const viewport of [
     await page.setViewportSize({ width: viewport.width, height: viewport.height });
     await mockRoutes(page, DENSE);
     await page.goto('/map');
-    await page.getByTestId('transport-layer-toggle-fuel_station').check();
+    await pressChip(page, 'transport-layer-toggle-fuel_station');
     await expect(
       page.getByTestId('transport-marker-legend').getByTestId('transport-marker'),
     ).toHaveCount(64);
