@@ -60,8 +60,10 @@ PINVI_RETENTION_EXECUTE_CONFIRM_PHRASE="EXECUTE RETENTION"
 
 - **승인이 유효할 때만**: 가장 최근 예약 날짜(KST 어제 이후)의 영수증을 **범위마다** 보고, 어느 범위든 `failed`이고 그 뒤 같은
   범위의 성공(관리자 수동 포함, 관리자 `all` 실행은 두 범위 모두)이 없으면 실패로 알린다 — PII 실패가 같은 날 위치 성공에
-  가려지지 않는다. 마지막 예약 영수증이 2일 넘게 없어도 실패로 알린다(worker 멈춤). 원인을 고친 뒤 관리자 실행으로 그 범위의
-  그날 분을 처리한다.
+  가려지지 않는다. 원인을 고친 뒤 관리자 실행으로 그 범위의 그날 분을 처리한다.
+- **승인과 상관없이**: 마지막 예약 영수증이 2일 넘게 없거나 영수증이 하나도 없으면 실패로 알린다(worker 멈춤 — worker는 승인
+  전에도 매일 dry-run 영수증을 남긴다). 켠 직후 첫 점검(기동 약 10분 뒤) 전에 05:30 판정이 돌면 "하나도 없다"가 한 번 날 수
+  있고 다음 날 사라진다.
 - **승인이 없을 때**: 승인·예약 실행 없이 예약 dry-run만 3일 연속 쌓이면 실패로 알린다("승인 없이 dry-run만 N일째") —
   자동 무효화로 파기가 멈췄는데 아무도 재승인하지 않은 상태다. §4.2대로 원인을 보고 재승인하거나 스위치를 내린다.
 - **자동 무효화 알림**: 최근 7일 안에 사람이 누르지 않은 무효화(`approval_revoked_reason`이 `manual`이 아님)가 있으면 그
@@ -70,17 +72,19 @@ PINVI_RETENTION_EXECUTE_CONFIRM_PHRASE="EXECUTE RETENTION"
 ### 4.2 승인 무효화와 해제
 
 승인은 다음 때 자동으로 `revoked`가 되고 예약 실행은 다시 dry-run만 남긴다(재승인 필요): kill switch나 예약 실행을 내린 채
-API가 뜸, 예약 영수증이 하루 넘게 빠짐, 기간 파라미터·파기 로직 버전(`RETENTION_LOGIC_VERSION`)·파기 범주가 승인 때와 다름,
-실행 시점 후보가 항목별
+API가 뜸, 예약 영수증이 하루 넘게 빠짐, 기간 파라미터(신고 증거 보존일·토큰 링크 정리 지연 포함)·파기 코드·파기 범주가 승인
+때와 다름, 실행 시점 후보가 항목별
 `max(2 × 승인 건수, 승인 건수 + 100)`을 넘음, 승인자가 admin·cpo 권한을 잃음. 손으로 멈추려면 관리 화면의 "승인 해제"
 (`POST /admin/retention/runs/{id}/revoke`, 감사 `retention.schedule_revoke`)를 누른다. 승인은 KST 어제 이후의 가장 최근 예약
 dry-run에만 할 수 있다.
 
-**배포와 재승인**: 승인은 이미지 revision이 아니라 파기 로직 버전(`app/services/retention_guard.py`의
-`RETENTION_LOGIC_VERSION`)과 범주·기간에 묶인다. 파기와 무관한 배포는 승인을 유지한다. **파기 동작을 바꾼 배포(그 버전·범주·
-기간 기본값이 바뀐 배포)마다 재승인이 필요하다** — 배포 전에 diff에서 `RETENTION_LOGIC_VERSION` 변경 여부를 확인하고, 바뀌었으면
-배포 다음 날 새 예약 dry-run을 확인·승인한다(그때까지 파기는 멈추고 위 정보성 알림, 3일째 경보가 난다). `run-pinned-rebuild-once`
-재구축 자체는 스위치가 켜진 채 뜨므로 승인을 풀지 않는다.
+**배포와 재승인**: 승인은 이미지 revision이 아니라 파기 코드 해시·수동 버전·범주·기간에 묶인다
+(`app/services/retention_guard.py`의 `RETENTION_LOGIC_SOURCES`·`RETENTION_LOGIC_VERSION`·`retention_params`). 파기와 무관한
+배포와 주석·문서만 고친 배포는 승인을 유지한다. **파기 코드(범위 안의 SQL·조건·단계 순서·기한 계산·토큰 링크 키)·범주·기간
+기본값이 바뀐 배포마다 재승인이 필요하다** — 배포 전에 diff가 `RETENTION_LOGIC_SOURCES`의 모듈·이름을 건드리는지 본다. 건드리면
+배포 다음 날 새 예약 dry-run을 확인·승인한다(그때까지 파기는 멈추고 `app_changed` 정보성 알림, 3일째 경보가 난다). 범위 밖
+(마이그레이션의 트리거·제약 등)에서 파기 동작을 바꿨으면 `RETENTION_LOGIC_VERSION`을 올린다. `run-pinned-rebuild-once` 재구축
+자체는 스위치가 켜진 채 뜨므로 승인을 풀지 않는다.
 
 수동 실행(`POST /admin/retention/execute`)도 24시간 안에 기록한 같은 범위의 관리자 dry-run `dry_run_id`가 필요하고, 확인 문구는
 `<PINVI_RETENTION_EXECUTE_CONFIRM_PHRASE> <dry_run_id 앞 8자리>`다. 그 dry-run보다 후보가 급증하면 409 `RETENTION_SCOPE_GREW`.

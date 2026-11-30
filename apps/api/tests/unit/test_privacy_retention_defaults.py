@@ -2,10 +2,10 @@
 
 from __future__ import annotations
 
-import hashlib
 import logging
 import re
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -212,36 +212,108 @@ def test_access_log_masks_emails_in_path_and_query() -> None:
     )
 
 
-# 파기 SQL이 바뀌면 이 해시가 깨진다. 파기 동작(지우는 대상·조건·순서)이 바뀌었으면 `RETENTION_LOGIC_VERSION`을 올리고
-# (승인이 다시 필요해진다) 해시를 갱신한다. 주석·서식만 바뀌었으면 해시만 갱신한다. 둘은 한 쌍으로 고정한다.
-_RETENTION_LOGIC_PIN = (
-    "2026-11-30.1",
-    "9825270a898bb07f464f8f65859ad50d474a86fa429774b213b4a619e213685d",
+# 승인 지문의 파기 코드 범위(운영 재리뷰). 리뷰가 짚은 동작 하나하나를 바꾸면 해시가 바뀌어야 하고, 주석·docstring·
+# 서식만 바꾸면 그대로여야 한다. (모듈, 그 모듈 소스에서 한 번만 나오는 원문, 바꿀 원문)
+_BEHAVIOR_CHANGES = (
+    # 휴지통 영구 삭제·RustFS 객체·신고 증거
+    ("app.services.attachment_retention", "batch_size: int = 20", "batch_size: int = 21"),
+    (
+        "app.services.attachment_retention",
+        '_UNRESOLVED_REPORT_STATUSES = ("received", "reviewing", "hidden", "appealed")',
+        '_UNRESOLVED_REPORT_STATUSES = ("received", "reviewing", "hidden")',
+    ),
+    # 실행 단계 순서·잠금
+    ("app.services.admin_retention", "'lock_timeout', '5s'", "'lock_timeout', '6s'"),
+    (
+        "app.services.admin_retention",
+        'if scope in ("all", "location"):',
+        'if scope in ("location",):',
+    ),
+    # 탈퇴 회원 콘텐츠(이전 알림 조건)
+    (
+        "app.services.record_retention",
+        'if row["heir_status"] == "active" and row["heir_email_status"] == "active":',
+        'if row["heir_status"] == "active":',
+    ),
+    # 프로필 사진 객체 삭제
+    (
+        "app.services.admin_retention",
+        "async def finalize_avatar_purge(",
+        "async def finalize_avatar_purge2(",
+    ),
+    # 기한 계산·토큰 링크 키
+    (
+        "app.services.admin_etl",
+        "month_index = value.month - months - 1",
+        "month_index = value.month - months",
+    ),
+    (
+        "app.services.email_service",
+        '"reset_password": ("reset_url",),',
+        '"reset_password": ("reset",),',
+    ),
+    (
+        "app.services.record_retention",
+        '"email_token_cutoff": now - EMAIL_TOKEN_LINK_GRACE,',
+        '"email_token_cutoff": now,',
+    ),
+    (
+        "app.services.retention_scheduler",
+        "_drain_attachment_retention(db)",
+        "_drain_attachment_retention(db, 1)",
+    ),
 )
 
 
-def test_retention_logic_version_tracks_destructive_sql() -> None:
-    from app.services import admin_retention, record_retention, retention_guard
+def test_retention_logic_digest_covers_each_destructive_behavior() -> None:
+    from app.services.retention_guard import logic_digest, module_sources, retention_logic_digest
 
-    statements = [
-        admin_retention._EXECUTE_PII_SQL,
-        admin_retention._ARCHIVE_LOCATION_SQL,
-        admin_retention._DELETE_ARCHIVED_LOCATION_SQL,
-        record_retention._TRANSFER_SQL,
-        record_retention._WITHDRAWN_CONTENT_SQL,
-        record_retention._RECORDS_SQL,
-        record_retention._LOCATION_ARCHIVE_PURGE_SQL,
-    ]
-    digest = hashlib.sha256(
-        "\n--\n".join(str(statement) for statement in statements).encode()
-    ).hexdigest()
-    assert (retention_guard.RETENTION_LOGIC_VERSION, digest) == _RETENTION_LOGIC_PIN, (
-        "파기 SQL이 바뀌었다 — 동작이 바뀌었으면 RETENTION_LOGIC_VERSION을 올리고, 아니면 해시만 갱신하라"
-    )
-    assert retention_guard.app_fingerprint() == {
-        "logic_version": retention_guard.RETENTION_LOGIC_VERSION,
-        "categories": list(retention_guard.RETENTION_CATEGORIES),
+    sources = module_sources()
+    base = logic_digest(sources)
+    assert base == retention_logic_digest()
+    for module_name, old, new in _BEHAVIOR_CHANGES:
+        assert sources[module_name].count(old) == 1, (module_name, old)
+        changed = {**sources, module_name: sources[module_name].replace(old, new)}
+        if old.startswith("async def finalize_avatar_purge("):
+            # 이름이 사라지면 조용히 범위에서 빠지지 않고 실패한다.
+            with pytest.raises(LookupError):
+                logic_digest(changed)
+            continue
+        assert logic_digest(changed) != base, (module_name, old)
+
+
+def test_retention_logic_digest_ignores_comments_docstrings_and_unrelated_code() -> None:
+    from app.services.retention_guard import logic_digest, module_sources
+
+    sources = module_sources()
+    base = logic_digest(sources)
+    admin = sources["app.services.admin_retention"]
+    record = sources["app.services.record_retention"]
+    cosmetic = {
+        **sources,
+        # 주석 한 줄, 빈 줄, docstring 수정
+        "app.services.admin_retention": admin.replace(
+            "async def execute_retention(", "# 설명만 바뀐 줄\n\n\nasync def execute_retention(", 1
+        ),
+        "app.services.record_retention": record.replace('"""', '"""(문서만 고침) ', 1),
     }
+    assert logic_digest(cosmetic) == base
+    # 범위 밖 코드(요약 화면)는 바뀌어도 승인이 유지된다.
+    unrelated = {
+        **sources,
+        "app.services.admin_retention": admin.replace(
+            "async def build_retention_summary(", "async def build_retention_summary_v2(", 1
+        ),
+    }
+    assert logic_digest(unrelated) == base
+
+
+def test_retention_params_include_evidence_hold_and_token_grace() -> None:
+    from app.services.retention_guard import retention_params
+
+    params = retention_params(SimpleNamespace(pinvi_moderation_evidence_retention_days=90))
+    assert params["moderation_evidence_retention_days"] == 90
+    assert params["email_token_link_grace_seconds"] == 86400
 
 
 def test_unrelated_deploy_keeps_the_approval_fingerprint(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -252,3 +324,4 @@ def test_unrelated_deploy_keeps_the_approval_fingerprint(monkeypatch: pytest.Mon
     before = app_fingerprint()
     monkeypatch.setenv("PINVI_SOURCE_REVISION", "b" * 40)
     assert app_fingerprint() == before
+    assert set(before) == {"logic_version", "logic_digest", "categories"}

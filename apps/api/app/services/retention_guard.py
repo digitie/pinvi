@@ -14,7 +14,12 @@
 
 from __future__ import annotations
 
+import ast
+import hashlib
+import importlib
+import inspect
 from collections.abc import Mapping
+from functools import lru_cache
 from typing import Any, Literal
 
 from app.core.config import Settings
@@ -70,18 +75,115 @@ RETENTION_CATEGORIES: tuple[str, ...] = (
 )
 
 
-#: 파기 동작(지우는 SQL·순서·조건)의 버전. 승인 스냅샷에 들어가 승인 때와 다르면 승인이 무효가 된다.
-#: 이미지 revision을 쓰지 않는다 — 파기와 무관한 배포마다 승인이 풀리면 운영자가 매번 재승인해야 하고, 무효화가 잦으면
-#: 그 신호가 무뎌진다(운영 재리뷰). **파기 SQL·조건을 바꾸면 이 값을 올린다** — 잊지 않게
-#: `tests/unit/test_privacy_retention_defaults.py::test_retention_logic_version_tracks_destructive_sql`가 파기 SQL의
-#: 해시를 이 버전과 함께 고정한다.
+#: 수동 버전 — 아래 `RETENTION_LOGIC_SOURCES` **밖**에서 파기 동작이 바뀔 때(마이그레이션의 트리거·제약, 모델 정의 등)
+#: 올린다. 코드 쪽 변경은 `retention_logic_digest()`가 자동으로 잡는다.
 RETENTION_LOGIC_VERSION = "2026-11-30.1"
+
+#: 파기 동작을 정하는 코드(운영 재리뷰 — 승인 지문 범위). `(모듈, 최상위 이름)`이고 이름이 None이면 모듈 전체다.
+#: 지우는 SQL·조건(휴지통 영구 삭제·RustFS 객체·신고 증거 보존 포함), 실행 단계 순서, 기한 계산, 토큰 링크 키를 덮는다.
+#: 요약·화면·승인 흐름 코드는 넣지 않는다(바뀌어도 지우는 것이 같다). 이름이 사라지면 `LookupError`로 실패한다 — 이름을
+#: 바꾸고 범위에서 조용히 빠지지 않게.
+RETENTION_LOGIC_SOURCES: tuple[tuple[str, tuple[str, ...] | None], ...] = (
+    ("app.services.record_retention", None),
+    ("app.services.attachment_retention", None),
+    (
+        "app.services.admin_retention",
+        (
+            "execute_retention",
+            "_execute_pii_retention",
+            "_delete_avatar_objects",
+            "finalize_avatar_purge",
+            "_execute_location_archive",
+            "_assert_location_precheck",
+            "_EXECUTE_PII_SQL",
+            "_ARCHIVE_LOCATION_SQL",
+            "_DELETE_ARCHIVED_LOCATION_SQL",
+        ),
+    ),
+    ("app.services.retention_scheduler", ("_execute", "_drain_attachment_retention")),
+    ("app.services.email_service", ("TOKEN_LINK_PAYLOAD_KEYS", "minimized_token_payload")),
+    ("app.services.admin_etl", ("_subtract_months",)),
+    ("app.services.storage_lifecycle", ("TRASH_RETENTION_DAYS", "lock_object")),
+)
+
+
+def _drop_docstrings(tree: ast.AST) -> None:
+    for node in ast.walk(tree):
+        if not isinstance(node, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)):
+            continue
+        body = node.body
+        if (
+            body
+            and isinstance(body[0], ast.Expr)
+            and isinstance(body[0].value, ast.Constant)
+            and isinstance(body[0].value.value, str)
+        ):
+            node.body = body[1:] or [ast.Pass()]
+
+
+def _top_level_name(node: ast.stmt) -> str | None:
+    if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+        return node.name
+    if isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name):
+        return node.target.id
+    if isinstance(node, ast.Assign) and len(node.targets) == 1:
+        target = node.targets[0]
+        if isinstance(target, ast.Name):
+            return target.id
+    return None
+
+
+def normalized_logic(source: str, names: tuple[str, ...] | None) -> str:
+    """코드의 동작 부분만 — 주석·docstring·서식·줄 위치·import를 뺀 AST 덤프.
+
+    주석·docstring만 고친 배포에서 승인이 풀리지 않게 한다(오탐 줄이기). SQL 문자열 안의 `--` 주석은 SQL 본문이라
+    남는다(바뀌면 승인이 풀린다 — 보수적).
+    """
+    tree = ast.parse(source)
+    _drop_docstrings(tree)
+    statements = [node for node in tree.body if not isinstance(node, (ast.Import, ast.ImportFrom))]
+    if names is not None:
+        by_name = {_top_level_name(node): node for node in statements}
+        missing = [name for name in names if name not in by_name]
+        if missing:
+            raise LookupError(f"retention logic source missing: {', '.join(missing)}")
+        statements = [by_name[name] for name in names]
+    return "\n".join(ast.dump(node, include_attributes=False) for node in statements)
+
+
+def logic_digest(sources: Mapping[str, str]) -> str:
+    """`RETENTION_LOGIC_SOURCES`를 주어진 모듈 소스로 해시한다(시험이 변형한 소스를 넣는다)."""
+    digest = hashlib.sha256()
+    for module_name, names in RETENTION_LOGIC_SOURCES:
+        digest.update(module_name.encode())
+        digest.update(b"\0")
+        digest.update(normalized_logic(sources[module_name], names).encode())
+        digest.update(b"\0")
+    return digest.hexdigest()
+
+
+def module_sources() -> dict[str, str]:
+    return {
+        module_name: inspect.getsource(importlib.import_module(module_name))
+        for module_name, _ in RETENTION_LOGIC_SOURCES
+    }
+
+
+@lru_cache(maxsize=1)
+def retention_logic_digest() -> str:
+    """실행 중인 이미지의 파기 코드 해시. 소스를 읽지 못하면 예외 — dry-run·승인·실행이 모두 멈춘다(fail-closed)."""
+    return logic_digest(module_sources())
 
 
 def app_fingerprint() -> dict[str, Any]:
-    """승인 스냅샷에 넣는 앱 식별 — 파기 로직 버전(`RETENTION_LOGIC_VERSION`)과 파기 범주 목록."""
+    """승인 스냅샷에 넣는 앱 식별 — 파기 코드 해시·수동 버전·파기 범주.
+
+    이미지 revision을 쓰지 않는다 — 파기와 무관한 배포마다 승인이 풀리면 운영자가 매번 재승인해야 하고 무효화 신호가
+    무뎌진다. 대신 파기 동작을 정하는 코드가 바뀐 배포에서만 승인이 풀린다(`RETENTION_LOGIC_SOURCES`).
+    """
     return {
         "logic_version": RETENTION_LOGIC_VERSION,
+        "logic_digest": retention_logic_digest(),
         "categories": list(RETENTION_CATEGORIES),
     }
 
@@ -94,6 +196,7 @@ def retention_params(settings: Settings | Any) -> dict[str, int]:
         PII_RETENTION_SESSION_GRACE_DAYS,
         PII_RETENTION_USER_GRACE_DAYS,
     )
+    from app.services.record_retention import EMAIL_TOKEN_LINK_GRACE
     from app.services.storage_lifecycle import TRASH_RETENTION_DAYS
 
     return {
@@ -112,6 +215,12 @@ def retention_params(settings: Settings | Any) -> dict[str, int]:
             getattr(settings, "pinvi_dsr_record_retention_months", 36)
         ),
         "trash_retention_days": TRASH_RETENTION_DAYS,
+        # 신고된 첨부의 증거 보존 — 휴지통 영구 삭제가 이 기간이 지난 첨부만 지운다(운영 재리뷰).
+        "moderation_evidence_retention_days": int(
+            getattr(settings, "pinvi_moderation_evidence_retention_days", 180)
+        ),
+        # 발송 worker를 거치지 않은 토큰 링크의 정리 지연.
+        "email_token_link_grace_seconds": int(EMAIL_TOKEN_LINK_GRACE.total_seconds()),
     }
 
 

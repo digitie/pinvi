@@ -404,6 +404,23 @@ async def test_switch_off_restart_and_receipt_gap_and_role_loss_revoke_the_appro
     assert await _approval_state(session_factory, third.run_id) == ("revoked", "receipt_gap")
 
 
+async def test_deploy_that_changes_destructive_code_revokes_the_approval(
+    session_factory: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """파기 코드가 바뀐 배포(승인 지문의 코드 해시가 다름) 뒤 첫 예약 실행은 지우지 않고 승인을 무효로 한다."""
+    from app.services import retention_guard
+
+    _switches(monkeypatch)
+    admin = await _user(session_factory, roles=["user", "admin"])
+    approved = await _approved_schedule(session_factory, admin)
+    monkeypatch.setattr(retention_guard, "retention_logic_digest", lambda: "0" * 64)
+    tomorrow = datetime.now(UTC) + timedelta(days=1)
+    assert await retention_scheduler.run_scheduled_retention(session_factory, now=tomorrow) == (
+        "dry_run"
+    )
+    assert await _approval_state(session_factory, approved.run_id) == ("revoked", "app_changed")
+
+
 async def test_scheduler_requires_reapproval_when_scope_grew(
     session_factory: Any, monkeypatch: pytest.MonkeyPatch
 ) -> None:

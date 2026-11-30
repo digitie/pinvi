@@ -1,3 +1,17 @@
+## 2026-11-30 (claude) — 예약 파기 승인 지문의 범위 확대·멈춤 경보(ADR-083 후속)
+
+- #826 운영 최종 재리뷰의 비차단 지적(자동 파기를 켜기 전 수정): 승인 지문이 파기 SQL 7개만 덮어 휴지통 영구 삭제·RustFS 객체·
+  신고 증거(`attachment_retention`), `finalize_avatar_purge`, `execute_retention` 단계 순서, `execute_withdrawn_content`,
+  `record_retention_params`·`_subtract_months`, `TOKEN_LINK_PAYLOAD_KEYS`가 바뀌어도 승인이 유지됐다.
+- 결정: 고정 해시 시험 + 수동 버전 대신 **실행 중인 이미지가 파기 코드 소스를 AST로 정규화해 해시**한다
+  (`retention_guard.RETENTION_LOGIC_SOURCES`·`retention_logic_digest`). 주석·docstring·서식·import는 빼서 문서만 고친 배포는
+  승인을 유지하고, 동작을 바꾼 배포는 사람이 버전을 올리지 않아도 승인이 풀린다(이전 방식은 "해시만 갱신"으로 새는 길이 있었다).
+  이름이 사라지거나 소스를 못 읽으면 실패(fail-closed). `RETENTION_LOGIC_VERSION`은 범위 밖(마이그레이션 등) 변경용으로 남긴다.
+- `retention_params`에 신고 증거 보존일·토큰 링크 정리 지연을 넣었다.
+- Dagster 감시: 승인이 없어도 마지막 예약 영수증 뒤 2일이거나 영수증이 하나도 없으면 경보(worker 멈춤).
+- 시험: 리뷰가 짚은 동작 10가지를 하나씩 바꾸면 해시가 바뀌고(이름을 지우면 `LookupError`), 주석·docstring·범위 밖 코드는
+  그대로인지(unit), 해시가 바뀐 배포 뒤 첫 예약 실행이 `app_changed`로 승인을 푸는지, 승인 없는 멈춤 경보(실제 DB).
+
 ## 2026-11-30 (claude) — Map #1590(770cef68) user·admin/full 재vendor — 반려동물 필드 제거 짝
 
 - Map `770cef68fef7b1bbcbe6c34af6e72a4f67f34970`(#1590 머지 커밋, 재vendor 시점 Map main과 같음)의 `openapi.user.json`·
