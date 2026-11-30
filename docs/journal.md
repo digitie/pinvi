@@ -3,7 +3,7 @@
 - 소유자 결정(2026-11-30 "권장대로 진행"): 메일 발송 기록 30일, 서버 로그 90일·이메일/IP 가림, 동의 이력·DSR 3년,
   위치 확인자료 6개월 뒤 파기, 백업 30일, 탈퇴 유예 뒤 단독 소유 여행 파기·공동 여행 이전, 매일 자동 파기(첫날 dry-run).
   추가 결정: 네이버·카카오 로그인은 지금 쓰지 않는다.
-- 0111: `retention_runs.trigger`·`schedule_date`(예약 행은 actor 없음, CHECK, 날짜당 하나 부분 unique),
+- 0111: `retention_runs.trigger`·`schedule_date`(예약 행은 actor 없음, CHECK, `(schedule_date, scope)` 부분 unique),
   `location_access_log_purge_anchor`(파기한 마지막 행의 해시만), `audit_log_append_only()`에 아카이브 파기 GUC.
 - `retention_scheduler`(API lifespan worker): KST 04:45 뒤 하루 한 번 `scope=all` → 프로필 사진 → 휴지통 정리(최대 50묶음).
   `record_retention`: 탈퇴 회원 콘텐츠(공동 소유자 이전·휴지통·기여분 익명화·텔레그램/MCP 끊기), 메일·동의·DSR 기록 파기,
