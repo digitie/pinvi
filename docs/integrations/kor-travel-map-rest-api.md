@@ -5,6 +5,13 @@
 > **상태(중대 변화)**: 2026-06-08 기준 **kor-travel-map이 운영급 HTTP API를 이미 구축했다.**
 > 더 이상 "목표/aspirational"이 아니라 **실재하는 계약**이다 — ADR-026/027(DEC-01=B)
 > 의 전제가 충족됨.
+> **2026-11-30 재vendor (user·admin/full, Map main 짝 맞춤)**: Map `5a2d4fdd8c1b0ed876e30db2d1977012244e3835`(#1582)
+> user `6d14dba099b95d3ef5885a6402b9657d3186e1a8bfc4c5338a6c70b6e1df0597`, admin(full)
+> `b7955c83e6c89483d2c953fe0472ac1091fc2a67536dfa252b5912fab44119e4`(service `c75e0c54…` 불변). Manager 회전 preflight의
+> digest 불일치 해소용 기계적 재vendor다. 바뀐 것은 additive뿐 — `PlaceVisitorInfo.truncated_fields`·`freshness`
+> (`VisitorInfoFreshness`)·`unverified_images`(`UnverifiedPlaceImage`, 국가유산·내부 테스트 한정)와 설명문. PinVi는 아직
+> 읽지 않는다(모르는 필드 무시 규칙).
+>
 > **2026-11-28 재vendor (service·admin/full, Map main 짝 맞춤)**: Map `c82af3a1b9a8e2329793c02d46f898549a9038e3`
 > service `c75e0c54f7052dbe69e5f0bbcbfdf68156551795b04dbc7440ad4ace528cde0c`, admin(full)
 > `324e1e749bd78d4d23dd19719172e09a83734d1b81fa78fefabc87eeecd75897`(user `bcc05c77…` 불변). Manager 회전 preflight의

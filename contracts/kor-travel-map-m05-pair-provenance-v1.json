@@ -1,15 +1,15 @@
 {
   "map": {
     "admin": {
-      "openapi_sha256": "324e1e749bd78d4d23dd19719172e09a83734d1b81fa78fefabc87eeecd75897",
+      "openapi_sha256": "b7955c83e6c89483d2c953fe0472ac1091fc2a67536dfa252b5912fab44119e4",
       "runtime_operation_contract_sha256": "8b79349361c197c3c63f87e947c292a95fd387b1119aeb3a258f2186ea5a3b29",
-      "source_canonical_sha256": "03876dd7c304cb6ab77f6e723f90a15cbddfed321e3c6c138e28d3205b64015a",
+      "source_canonical_sha256": "4ec6b855ae6651e699fc57e41ee566a884dbeb038c638dead9d777df50ac6b9f",
       "source_operation_contract_sha256": "8b79349361c197c3c63f87e947c292a95fd387b1119aeb3a258f2186ea5a3b29"
     },
     "full": {
-      "openapi_sha256": "324e1e749bd78d4d23dd19719172e09a83734d1b81fa78fefabc87eeecd75897",
+      "openapi_sha256": "b7955c83e6c89483d2c953fe0472ac1091fc2a67536dfa252b5912fab44119e4",
       "runtime_operation_contract_sha256": "8b79349361c197c3c63f87e947c292a95fd387b1119aeb3a258f2186ea5a3b29",
-      "source_canonical_sha256": "03876dd7c304cb6ab77f6e723f90a15cbddfed321e3c6c138e28d3205b64015a",
+      "source_canonical_sha256": "4ec6b855ae6651e699fc57e41ee566a884dbeb038c638dead9d777df50ac6b9f",
       "source_operation_contract_sha256": "8b79349361c197c3c63f87e947c292a95fd387b1119aeb3a258f2186ea5a3b29"
     },
     "service": {
@@ -19,9 +19,9 @@
       "source_operation_contract_sha256": "1b0e7bcd6fafc4a6814772e7b202f51d95d8b1ff893d4516c34d6868c011adf3"
     },
     "user": {
-      "openapi_sha256": "bcc05c775483b1da60a5275cf93fba317658f0209469c1b54330d1b92b49b63a",
+      "openapi_sha256": "6d14dba099b95d3ef5885a6402b9657d3186e1a8bfc4c5338a6c70b6e1df0597",
       "runtime_operation_contract_sha256": "1dbdf9ef8841108c883f53806e6e5c89e56cbb525304a8c74b7d2f12a66a6bf7",
-      "source_canonical_sha256": "6427d40e10812a9041217e04d33470e0c9ba4e4d0aba7ecf32973ceaf03331d6",
+      "source_canonical_sha256": "9e2837fba5f68c22703a368dbc445a9de1982def476bd47b9ded3f2e244ddfd6",
       "source_operation_contract_sha256": "1dbdf9ef8841108c883f53806e6e5c89e56cbb525304a8c74b7d2f12a66a6bf7"
     }
   },
