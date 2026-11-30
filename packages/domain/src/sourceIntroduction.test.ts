@@ -12,6 +12,7 @@ import {
   isUnverifiedIntroductionImageUrl,
   sourceAttributionLine,
   unverifiedImageCaption,
+  unverifiedIntroductionThumbnail,
   visibleIntroductionImages,
   visibleUnverifiedImages,
 } from './sourceIntroduction';
@@ -80,6 +81,13 @@ describe('sourceIntroduction', () => {
     expect(isUnverifiedIntroductionImageUrl('tourapi', IMAGE)).toBe(false);
     expect(visibleUnverifiedImages(heritage, new Set())).toEqual([unverified]);
     expect(visibleUnverifiedImages(heritage, new Set([khs]))).toEqual([]);
+    expect(unverifiedIntroductionThumbnail(heritage)).toEqual({
+      image: unverified,
+      fit: 'contain',
+      attribution: '출처: 국가유산청, www.khs.go.kr',
+      notice: '공공누리 유형 확인 중(내부 테스트용)',
+    });
+    expect(unverifiedIntroductionThumbnail(heritage, new Set([khs]))).toBeNull();
     expect(unverifiedImageCaption(unverified)).toBe(
       '출처: 국가유산청, www.khs.go.kr · 공공누리 유형 확인 중(내부 테스트용)',
     );

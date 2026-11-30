@@ -374,7 +374,7 @@ iOS 앱 스킴(`nmap://`, `kakaomap://`) 뒤 화면이 그대로면 1.5초 뒤 �
 https로 올린다). Map 값이 변경·상업 허용을 주장하면(유형을 모른다면서 허용 — 모순) 그 이미지를 뺀다. 화면은 이미지마다
 `출처: … · 공공누리 유형 확인 중(내부 테스트용)`을 이미지 밖에 붙이고 크롭·필터·오버레이 없이 원본 비율(`object-contain`)로만
 그린다(공공누리 링크 없음). 정식 공개 전 국가유산청 회신(`imageNuri` 코드표·원본 URL 직접 표시 허용)이 없으면 이 설정을
-`false`로 내린다(Map `KOR_TRAVEL_MAP_ALLOW_UNVERIFIED_HERITAGE_IMAGES`도 함께).
+`false`로 내린다(Map `KOR_TRAVEL_MAP_ALLOW_UNVERIFIED_HERITAGE_IMAGES`도 함께). 지도 마커 팝업은 공공누리 유형 확인 사진이 없을 때만 유형 미확인 첫 장을 같은 출처·안내와 함께 쓴다(공공누리 링크 없음).
 
 `kogl_type`·`license_label`·`license_url`(최상위)은 **deprecated**다 — #809 클라이언트(이미 깔린 앱) 호환용으로 첫
 이미지의 값을 그대로 담는다(이미지가 없으면 `null`). 새 화면은 `images[]`의 값을 이미지마다 쓴다.

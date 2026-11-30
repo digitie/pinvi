@@ -11,6 +11,8 @@
 유형 확인 중(내부 테스트용)`, 크롭·필터·오버레이 없음(contain), 공공누리 링크 없음. `@pinvi/domain`
   `visibleUnverifiedImages`·`isUnverifiedIntroductionImageUrl`·`unverifiedImageCaption`, `introductionHasContent`가 미확인
   이미지도 센다. zod `unverified_images`는 선택 필드(없으면 없음).
+- 지도 마커 팝업(#820 `featurePopupMedia`): 공공누리 유형 확인 사진이 없을 때만 유형 미확인 첫 장
+  (`unverifiedIntroductionThumbnail`) — 출처 줄 + "유형 확인 중" 안내(말줄임 없음), 공공누리 링크 없음, contain. 설정 off면 없음.
 - 개인정보 처리방침 §8·웹 게시본·pipa.md에 국가유산청 이미지 서버(`www.khs.go.kr`, 기기 직접 요청)를 더했다.
 - 계약: Map user OpenAPI 재vendor는 이 PR에서 하지 않았다 — Map PR 머지 뒤(다른 Map PR #1580도 user 표면을 바꾼다) 한 번에
   재vendor하고 `PlaceVisitorInfo.unverified_images`·`UnverifiedPlaceImage`를 소비 필드 계약에 더한다(T-VISITOR-INFO ⑤).
@@ -57,6 +59,7 @@
   `npm run doctor` 0 issue, mocked e2e(지도·여행 지도 9파일) 50 passed, `test:e2e:map-canvas` 범위 + 새 '탐색 지도 분류
   칩은' 19 passed. live e2e 헬퍼(`setLayer`·`expectLayerOn`)·NEAR/CORE spec·카탈로그는 칩 의미로 고쳤으나 로그인·운영
   호출 금지라 실행하지 않았다.
+
 ## 2026-11-29 (claude) — 공공누리 제0유형 표시, 제2·4유형은 비상업 동안 표시(설정) — 소유자 결정, ADR-080
 
 - 결정(소유자, 2026-11-29 원문 "상용서비스 예정없고, 0유형 허용"): PinVi는 상업 서비스가 아니다 → 제2·4유형(상업적
@@ -102,7 +105,6 @@
 - 재동의 영향 없음: 문서 표시 버전(draft-0.2)과 동의 기록 버전(`ACCEPTED_CONSENT_VERSIONS=("v1.0",)`)은 별개이고,
   동의 게이트는 버전을 거르지 않는다(`apps/api/app/core/consent_deps.py`). 강제 재동의 로직은 바꾸지 않았다.
 - 법령·외부 근거 URL은 `docs/legal/README.md` "처리방침 작성 근거". 법률 자문이 아니며 변호사 검토 마커는 남겼다.
-
 
 ## 2026-11-29 (claude) — 장소 정보 아이콘 항목·날짜 옆 날씨·예보 축약·지도 팝업 미리보기(화면 개선 4건)
 

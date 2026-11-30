@@ -4146,9 +4146,10 @@ https 200, http는 https로 302). 출처는 PinVi 고정 "국가유산청, www.k
 내린다.** 회신이 공공누리 유형을 주면 Map이 그 이미지를 `images`(유형 확인)로 옮기고 이 목록은 빈다. 개인정보 처리방침
 §8에 국가유산청 이미지 서버(`www.khs.go.kr`, 이용자 기기 직접 요청)를 더했다.
 
-그리는 규칙은 ADR-080의 "모든 표시 지점" 규칙(`@pinvi/domain` `SOURCE_IMAGE_FIT`)을 그대로 따른다. 마커 팝업·목록 썸네일
-(`introductionThumbnail`)에는 유형 미확인 이미지를 **쓰지 않는다** — 작은 표시 지점에 출처와 "유형 확인 중" 안내를 이미지마다
-함께 붙이기 어렵고, 내부 테스트 범위는 장소 상세 갤러리로 충분하다(정식 공개 전 재검토 대상이라 표시 지점을 늘리지 않는다).
+그리는 규칙은 ADR-080의 "모든 표시 지점" 규칙(`@pinvi/domain` `SOURCE_IMAGE_FIT`)을 그대로 따른다. 지도 마커 팝업
+(`apps/web/lib/featurePopupMedia.ts`, #820)은 공공누리 유형 확인 사진이 없을 때만 유형 미확인 첫 장을 쓴다
+(`unverifiedIntroductionThumbnail`) — 사진 곁에 출처 줄("출처: 국가유산청, www.khs.go.kr")과 "공공누리 유형 확인 중" 안내를
+말줄임 없이 붙이고 공공누리 링크는 없다. 서버 설정이 꺼지면 목록이 비어 팝업에도 사진이 없다.
 Map은 이미지 호스트를 제한하지 않고 원천 URL을 그대로 내므로 호스트 허용(정확 일치 `www.khs.go.kr`, https 올림)은 PinVi 서버와
 화면이 이중으로 한다. 계약: Map user·admin OpenAPI 재vendor와 `_CONSUMED_FIELD_CONTRACTS`(`PlaceVisitorInfo.unverified_images`·
 `UnverifiedPlaceImage`) 추가가 **필요하다** — Map 머지 → PinVi 재vendor → pair 회전 순서로, 다른 Map PR들과 한 회차로 묶는다

@@ -159,6 +159,39 @@ export function unverifiedImageCaption(image: UnverifiedSourceImage): string {
   return `출처: ${image.attribution} · ${image.notice}`;
 }
 
+/**
+ * 작은 표시 지점(마커 팝업)이 그릴 공공누리 유형 **미확인** 대표 사진 1장과 반드시 함께 붙일 표시(국가유산,
+ * 내부 테스트 단계 — ADR-081). 공공누리 링크 대신 `notice`("공공누리 유형 확인 중")를 붙인다.
+ */
+export interface UnverifiedIntroductionThumbnail {
+  image: UnverifiedSourceImage;
+  /** `SOURCE_IMAGE_FIT` — 크롭하지 않는다. */
+  fit: typeof SOURCE_IMAGE_FIT;
+  /** 출처 줄("출처: 국가유산청, www.khs.go.kr …") — 이미지 곁에 함께 보인다. */
+  attribution: string;
+  /** 유형 미확인 안내 — 이미지 곁에 함께 보인다. */
+  notice: string;
+}
+
+/**
+ * 보이는 유형 미확인 사진 중 첫 장 + 출처·안내. 없으면 null. 서버 설정
+ * (`PINVI_UNVERIFIED_HERITAGE_IMAGES_ENABLED`)이 꺼지면 목록이 비어 늘 null이다.
+ */
+export function unverifiedIntroductionThumbnail(
+  introduction: SourceIntroduction | null | undefined,
+  failedUrls: ReadonlySet<string> = new Set(),
+): UnverifiedIntroductionThumbnail | null {
+  if (!introduction || !isKnownIntroductionProvider(introduction.provider)) return null;
+  const image = visibleUnverifiedImages(introduction, failedUrls)[0];
+  if (!image) return null;
+  return {
+    image,
+    fit: SOURCE_IMAGE_FIT,
+    attribution: `출처: ${image.attribution}`,
+    notice: image.notice,
+  };
+}
+
 /** 소개문 또는 보이는 이미지(유형 확인·미확인)가 하나라도 있으면 true — 없으면 블록·항목을 만들지 않는다. */
 export function introductionHasContent(
   introduction: SourceIntroduction | null | undefined,

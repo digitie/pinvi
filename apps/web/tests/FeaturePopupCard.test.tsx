@@ -247,6 +247,82 @@ describe('FeaturePopupCard — 지도 팝업 상세 미리보기', () => {
     expect(screen.getByTestId('feature-popup-attribution')).not.toHaveTextContent('공공누리');
   });
 
+  it('국가유산 유형 미확인 사진(ADR-081)은 출처·안내와 함께 contain으로, 공공누리 링크 없이 보인다', () => {
+    const khs = 'https://www.khs.go.kr/unisearch/images/national_treasure/2685609.jpg';
+    const heritage = {
+      ...CARD,
+      name: '서울 숭례문',
+      introduction: {
+        provider: 'krheritage',
+        attribution: '국가유산청, www.khs.go.kr',
+        reference_date: null,
+        overview: '조선시대 한양도성의 정문이다.',
+        images: [],
+        unverified_images: [
+          {
+            url: khs,
+            alt: '봄 숭례문(2015)',
+            attribution: '국가유산청, www.khs.go.kr',
+            notice: '공공누리 유형 확인 중(내부 테스트용)',
+            source_license_code: 'B/F',
+            no_derivatives: true,
+          },
+        ],
+        kogl_type: null,
+        license_label: null,
+        license_url: null,
+      },
+    } as FeatureDetailCard;
+    render(
+      <FeaturePopupCard
+        name="서울 숭례문"
+        card={heritage}
+        onClose={vi.fn()}
+        testId="feature-map"
+        now={NOW}
+      />,
+    );
+    const img = screen.getByTestId('feature-popup-thumbnail');
+    expect(img).toHaveAttribute('src', khs);
+    expect(img).toHaveStyle({ objectFit: 'contain' });
+    expect(img).toHaveAttribute('data-unverified', 'true');
+    expect(screen.getByTestId('feature-popup-attribution')).toHaveTextContent(
+      '출처: 국가유산청, www.khs.go.kr · 공공누리 유형 확인 중(내부 테스트용)',
+    );
+    expect(screen.queryByTestId('feature-popup-license')).toBeNull();
+  });
+
+  it('유형 미확인 사진이 서버 설정으로 꺼져(빈 목록) 있으면 사진 없이 소개·출처만', () => {
+    const heritage = {
+      ...CARD,
+      introduction: {
+        provider: 'krheritage',
+        attribution: '국가유산청, www.khs.go.kr',
+        reference_date: null,
+        overview: '조선시대 한양도성의 정문이다.',
+        images: [],
+        unverified_images: [],
+        kogl_type: null,
+        license_label: null,
+        license_url: null,
+      },
+    } as FeatureDetailCard;
+    render(
+      <FeaturePopupCard
+        name="x"
+        card={heritage}
+        onClose={vi.fn()}
+        testId="feature-map"
+        now={NOW}
+      />,
+    );
+    expect(screen.queryByTestId('feature-popup-thumbnail')).toBeNull();
+    expect(screen.getByTestId('feature-popup-attribution')).toHaveTextContent(
+      '출처: 국가유산청, www.khs.go.kr',
+    );
+    expect(screen.queryByTestId('feature-popup-unverified-notice')).toBeNull();
+  });
+
   it('행사는 영업시간 대신 기간을 보인다', () => {
     const event = {
       ...CARD,
