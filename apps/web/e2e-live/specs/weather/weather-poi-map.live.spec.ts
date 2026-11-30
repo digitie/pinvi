@@ -2,7 +2,8 @@
  * WX — explore map POI popup weather (WX-016).
  * Facts (PinVi main 620b6046, apps/web/components/map/FeatureMapView.tsx):
  *  - selecting a feature loads GET /features/{id}/weather separately (useAbortableLoad, #622);
- *  - popup shows `현재 기온 {n}°C` when currentTempC(card) finds a metric with unit ℃/°C or key temp/기온/T1H/TMP/TMN/TMX;
+ *  - popup weather line (FeaturePopupCard, 2026-11-30) is compact ("6° 13°/5°"); its role=img name/title spell
+ *    `현재 기온 {n}°C, 상태, 최고·최저` from domain currentWeather (observed/nowcast, else next forecast slot);
  *  - data-testid feature-map-detail-open ('상세보기').
  *  - MapSearchBox.tsx: input aria-label '장소·주소 검색', result rows data-testid map-search-result-{source}.
  * WX-017 (weather marker layer) is BLOCKED: pinvi_kor_travel_weather_map_markers_enabled is off in prod (coordinator 2026-11-03).
@@ -13,7 +14,7 @@ import { TEMP_KEY_RE, TEMP_RANGE, TEMP_UNIT_RE, annotate, numericValues, onMobil
 
 test.describe('weather · explore map POI', () => {
   test.setTimeout(180_000);
-  test.skip(onMobile, '데스크톱 전용(모바일은 탭 시 상세 시트로 직행)');
+  test.skip(onMobile, '데스크톱 기준(모바일 팝업은 CORE-013)');
 
   test('WX-016 서울역 팝업 "현재 기온 N°C"', async ({ page }) => {
     await loginAsUser(page);
@@ -39,13 +40,14 @@ test.describe('weather · explore map POI', () => {
     const temps = numericValues(card.metrics, TEMP_KEY_RE, TEMP_UNIT_RE);
     if (temps.length === 0) {
       annotate('카드에 기온 metric 없음 — 팝업 기온 줄 생략은 정상(값을 지어내지 않음)');
-      await expect(popup).not.toContainText('현재 기온');
+      await expect(popup.getByRole('img', { name: /현재 기온/ })).toHaveCount(0);
     } else {
-      await expect(popup).toContainText(/현재 기온 -?\d+°C/);
-      const shown = Number(/현재 기온 (-?\d+)°C/.exec(await popup.innerText())?.[1]);
+      const weather = popup.getByRole('img', { name: /현재 기온 -?\d+°C/ });
+      await expect(weather).toBeVisible();
+      const shown = Number(/현재 기온 (-?\d+)°C/.exec((await weather.getAttribute('aria-label')) ?? '')?.[1]);
       expect(shown).toBeGreaterThanOrEqual(TEMP_RANGE.min);
       expect(shown).toBeLessThanOrEqual(TEMP_RANGE.max);
-      // The popup rounds the first temp metric (currentTempC) — it must be one of the card's temps (±0.5).
+      // The popup rounds the current temp (domain currentWeather) — it must be one of the card's temps (±1).
       expect(temps.some((t) => Math.abs(Math.round(t) - shown) <= 1), '팝업 기온은 카드 값에서 나온다').toBeTruthy();
     }
     await shot(page, 'WX-016', 'seoul-station-popup');

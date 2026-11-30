@@ -30,7 +30,6 @@ import { featureResolutionNotice } from '@pinvi/domain';
 import type { PoiPlaceDetails, TripViewPoi } from '@pinvi/schemas';
 import {
   AlertTriangle,
-  ChevronDown,
   Clock,
   ClipboardList,
   CloudSun,
@@ -55,7 +54,9 @@ interface SectionDef {
   key: SectionKey;
   title: string;
   icon: ReactNode;
+  /** 아이콘 모서리의 작은 표지(예: 특보). 장식이며 뜻은 `badgeLabel`로 이름에 붙는다. */
   badge?: ReactNode;
+  badgeLabel?: string;
   content: ReactNode;
 }
 
@@ -346,6 +347,8 @@ function SectionToggles({
   panelId: string;
   onToggle: (key: SectionKey | null) => void;
 }) {
+  // 항목 버튼은 아이콘만(소유자 요청 2026-11-29) — 이름은 aria-label·title(툴팁)로 남기고, 펼친 항목은
+  // 반전 색(ink 바탕)과 아래 표지 막대로 구분한다(색만으로 전하지 않는다). 44px 터치 표적은 그대로다.
   return (
     <div
       className="mt-2 flex gap-1 overflow-x-auto border-t border-hairline pt-2"
@@ -355,24 +358,34 @@ function SectionToggles({
     >
       {sections.map((section) => {
         const expanded = section.key === openSection;
+        const name = section.badgeLabel
+          ? `${section.title} (${section.badgeLabel})`
+          : section.title;
         return (
           <button
             key={section.key}
             type="button"
             aria-expanded={expanded}
             aria-controls={`${panelId}-${section.key}`}
+            aria-label={name}
+            title={name}
             onClick={() => onToggle(expanded ? null : section.key)}
-            className={`inline-flex min-h-11 shrink-0 items-center gap-1 rounded-sm px-2.5 text-xs font-semibold ${
+            className={`focus-ring relative inline-flex size-11 shrink-0 items-center justify-center rounded-sm ${
               expanded ? 'bg-ink text-canvas' : 'bg-surface-soft text-ink hover:bg-hairline'
             }`}
             data-testid={`place-info-${section.key}-toggle`}
           >
             <span aria-hidden="true">{section.icon}</span>
-            {section.title}
-            {section.badge}
-            <ChevronDown
-              className={`h-3.5 w-3.5 transition-transform ${expanded ? 'rotate-180' : ''}`}
+            {section.badge && (
+              <span className="absolute right-1 top-1" aria-hidden="true">
+                {section.badge}
+              </span>
+            )}
+            <span
               aria-hidden="true"
+              className={`absolute inset-x-3 bottom-1 h-0.5 rounded-full ${
+                expanded ? 'bg-canvas' : 'bg-transparent'
+              }`}
             />
           </button>
         );
@@ -426,11 +439,9 @@ export function PlaceInfoPanel({
     {
       key: 'weather',
       title: '날씨·예보',
-      icon: <CloudSun className="h-4 w-4" />,
-      badge:
-        alerts.length > 0 ? (
-          <AlertTriangle className="h-4 w-4 text-error-text" aria-label="특보 있음" />
-        ) : undefined,
+      icon: <CloudSun className="h-5 w-5" />,
+      badge: alerts.length > 0 ? <AlertTriangle className="h-3 w-3 text-error-text" /> : undefined,
+      badgeLabel: alerts.length > 0 ? '특보 있음' : undefined,
       content: (
         <WeatherForecastBody
           card={card}
@@ -443,7 +454,7 @@ export function PlaceInfoPanel({
     {
       key: 'hours',
       title: '영업 정보',
-      icon: <Clock className="h-4 w-4" />,
+      icon: <Clock className="h-5 w-5" />,
       content: (
         <HoursContent
           tripId={tripId}
@@ -457,7 +468,7 @@ export function PlaceInfoPanel({
     {
       key: 'memo',
       title: '메모',
-      icon: <NotebookPen className="h-4 w-4" />,
+      icon: <NotebookPen className="h-5 w-5" />,
       content: poi.user_note ? (
         <p className="whitespace-pre-wrap text-sm text-body">{poi.user_note}</p>
       ) : (
@@ -467,7 +478,7 @@ export function PlaceInfoPanel({
     {
       key: 'links',
       title: '링크',
-      icon: <Link2 className="h-4 w-4" />,
+      icon: <Link2 className="h-5 w-5" />,
       content: <LinksContent userUrl={poi.user_url} website={details?.website ?? null} />,
     },
   ];
@@ -477,7 +488,7 @@ export function PlaceInfoPanel({
     sections.push({
       key: 'about',
       title: '소개',
-      icon: <Info className="h-4 w-4" />,
+      icon: <Info className="h-5 w-5" />,
       content: (
         <SourceIntroduction
           introduction={introduction}
@@ -495,7 +506,7 @@ export function PlaceInfoPanel({
     sections.push({
       key: 'guide',
       title: '이용 안내',
-      icon: <ClipboardList className="h-4 w-4" />,
+      icon: <ClipboardList className="h-5 w-5" />,
       content: <VisitGuide guide={visitGuide} testId="place-info-visit-guide" omit={guideOmit} />,
     });
   }
@@ -503,7 +514,7 @@ export function PlaceInfoPanel({
     sections.push({
       key: 'maps',
       title: '지도 앱',
-      icon: <MapIcon className="h-4 w-4" />,
+      icon: <MapIcon className="h-5 w-5" />,
       content: (
         <div className="flex gap-2">
           {mapLinks.map((link) => (

@@ -180,7 +180,7 @@ describe('PlaceInfoPanel', () => {
       'place-info-about-toggle',
       'place-info-maps-toggle',
     ]);
-    expect(toggle).toHaveTextContent('소개');
+    expect(toggle).toHaveAccessibleName('소개');
     expect(toggle).toHaveAttribute('aria-expanded', 'false');
     fireEvent.click(toggle);
     const section = screen.getByTestId('place-info-about');
@@ -269,7 +269,7 @@ describe('PlaceInfoPanel', () => {
       'place-info-guide-toggle',
       'place-info-maps-toggle',
     ]);
-    expect(toggle).toHaveTextContent('이용 안내');
+    expect(toggle).toHaveAccessibleName('이용 안내');
     fireEvent.click(toggle);
     const section = screen.getByTestId('place-info-guide');
     expect(within(section).getByTestId('place-info-visit-guide-fees')).toHaveTextContent(
@@ -339,6 +339,39 @@ describe('PlaceInfoPanel', () => {
     expect(api.placeDetails).toHaveBeenCalledWith('t1', POI_ID, expect.anything());
     fireEvent.click(within(panel).getByTestId('place-info-close'));
     expect(onClose).toHaveBeenCalledOnce();
+  });
+
+  it('항목 버튼은 아이콘만 — 이름은 aria-label·title(툴팁)로, 펼친 항목은 반전 색으로 구분한다', async () => {
+    api.placeDetails.mockResolvedValue(details());
+    renderPanel();
+    const sections = screen.getByTestId('place-info-sections');
+    const expected: Record<string, string> = {
+      weather: '날씨·예보 (특보 있음)',
+      hours: '영업 정보',
+      memo: '메모',
+      links: '링크',
+      maps: '지도 앱',
+    };
+    // 특보 이름은 날씨가 도착한 뒤에 붙는다.
+    await waitFor(() =>
+      expect(within(sections).getByTestId('place-info-weather-toggle')).toHaveAccessibleName(
+        expected.weather,
+      ),
+    );
+    for (const [key, name] of Object.entries(expected)) {
+      const toggle = within(sections).getByTestId(`place-info-${key}-toggle`);
+      expect(toggle).toHaveAccessibleName(name);
+      expect(toggle).toHaveAttribute('title', name);
+      // 글자 없이 아이콘만.
+      expect(toggle.textContent).toBe('');
+      expect(toggle).toHaveClass('size-11', 'focus-ring');
+      expect(toggle).toHaveClass('bg-surface-soft');
+    }
+    const hours = within(sections).getByTestId('place-info-hours-toggle');
+    fireEvent.click(hours);
+    expect(hours).toHaveAttribute('aria-expanded', 'true');
+    expect(hours).toHaveClass('bg-ink', 'text-canvas');
+    expect(hours).not.toHaveClass('bg-surface-soft');
   });
 
   it('expands one section at a time: weather, hours, memo, links, map links', async () => {

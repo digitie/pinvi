@@ -963,8 +963,19 @@ export async function clickableFeatureMarkers(page: Page, max = 5): Promise<Loca
 }
 
 /**
- * Mobile explore map: after the detail sheet closes, the selection popup (with '상세보기') stays
- * open over the pin and covers its neighbours — dismiss it via its '닫기' button.
+ * Explore map pin tap (desktop and, since the ADR-056 amendment of 2026-11-30, mobile too): the compact
+ * preview popup appears first; '상세보기' in it opens the full detail sheet/modal.
+ */
+export async function openFeatureDetailFromPopup(page: Page): Promise<void> {
+  const open = page.getByTestId('feature-map-detail-open');
+  await expect(open).toBeVisible({ timeout: 15_000 });
+  await open.click();
+  await expect(page.getByTestId('feature-detail-modal')).toBeVisible({ timeout: 15_000 });
+}
+
+/**
+ * Explore map: a selection popup that is still open covers neighbouring pins — dismiss it via its
+ * '닫기' button (no-op when no popup is open; on mobile closing the sheet already ends the selection).
  */
 export async function dismissFeaturePopup(page: Page): Promise<void> {
   const popup = page.locator('.maplibregl-popup');

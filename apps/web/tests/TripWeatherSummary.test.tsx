@@ -1,6 +1,7 @@
 import React from 'react';
 import { describe, expect, it } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import type { TripWeatherCard, TripWeatherResolution } from '@pinvi/schemas';
 import { TripWeatherSummary } from '@/components/trips/TripWeatherSummary';
 
@@ -68,7 +69,7 @@ describe('TripWeatherSummary', () => {
     expect(screen.getByTestId('trip-weather-summary')).not.toHaveTextContent('99℃');
   });
 
-  it('T-366(ADR-068 게이트 G-2): 값의 출처(provider)를 국내/국외 구분 없이 표시한다', () => {
+  it('T-366(ADR-068 게이트 G-2): 값의 출처(provider)를 국내/국외 구분 없이 출처 아이콘 팝업에 표시한다', async () => {
     const cardKey = 'weather-card:busan';
     render(
       <TripWeatherSummary
@@ -96,7 +97,150 @@ describe('TripWeatherSummary', () => {
       />,
     );
 
-    expect(screen.getByTestId('trip-weather-summary')).toHaveTextContent('OpenWeatherMap');
+    // 출처는 본문에 늘어놓지 않는다(2026-11-29 소유자 요청) — "현재" 옆 출처 아이콘의 툴팁·팝업에 있다.
+    const summary = screen.getByTestId('trip-weather-summary');
+    expect(summary).not.toHaveTextContent('OpenWeatherMap');
+    const trigger = within(summary).getByRole('button', { name: '현재 출처·갱신 정보' });
+    expect(trigger).toHaveAttribute('title', '출처: OpenWeatherMap');
+    await userEvent.setup().click(trigger);
+    const popover = screen.getByRole('dialog', { name: '현재 출처' });
+    expect(within(popover).getByTestId('trip-weather-source-providers')).toHaveTextContent(
+      'OpenWeatherMap',
+    );
+    // 이 그룹 값에 관측·발표 시각이 없으면 갱신 줄을 만들지 않는다(카드 최신 시각으로 대신하지 않는다).
+    expect(within(popover).queryByTestId('trip-weather-source-updated')).toBeNull();
+    expect(within(popover).queryByTestId('trip-weather-source-stale')).toBeNull();
+    // 안에 누를 것이 없어 팝업 자체가 초점을 받고, 내용 전체가 설명으로 읽힌다(키보드·화면낭독기).
+    expect(popover).toHaveFocus();
+    expect(popover).toHaveAccessibleDescription(/OpenWeatherMap/);
+  });
+
+  it('출처 팝업의 갱신 시각은 그룹(현재·예보·미세먼지)마다 그 값들의 관측·발표 시각이다', async () => {
+    const cardKey = 'weather-card:times';
+    const user = userEvent.setup();
+    render(
+      <TripWeatherSummary
+        weather={{ state: 'found', card_key: cardKey }}
+        weatherCards={{
+          [cardKey]: {
+            asof: '2026-07-30T00:00:00+09:00',
+            // 카드 최신 시각(미세먼지 관측) — 다른 그룹에 그대로 쓰면 안 된다.
+            latest_at: '2026-07-30T14:00:00+09:00',
+            is_stale: false,
+            source_styles: ['observed', 'short'],
+            metrics: [
+              {
+                metric_key: 'T1H',
+                forecast_style: 'observed',
+                provider: 'python-kma-api',
+                observed_at: '2026-07-30T10:00:00+09:00',
+                value_number: 24,
+                unit: 'deg_c',
+              },
+              {
+                metric_key: 'TMP',
+                forecast_style: 'short',
+                provider: 'python-kma-api',
+                valid_at: '2026-07-30T15:00:00+09:00',
+                issued_at: '2026-07-30T05:00:00+09:00',
+                value_number: 27,
+                unit: 'deg_c',
+              },
+              {
+                metric_key: 'TMP',
+                forecast_style: 'short',
+                provider: 'python-kma-api',
+                valid_at: '2026-07-30T18:00:00+09:00',
+                issued_at: '2026-07-30T08:00:00+09:00',
+                value_number: 25,
+                unit: 'deg_c',
+              },
+              {
+                metric_key: 'PM10',
+                forecast_style: 'observed',
+                provider: 'python-airkorea-api',
+                observed_at: '2026-07-30T14:00:00+09:00',
+                value_number: 30,
+                unit: 'ug/m3',
+              },
+            ],
+          },
+        }}
+        date="2026-07-30"
+      />,
+    );
+    const updatedFor = async (name: string) => {
+      await user.click(screen.getByRole('button', { name: `${name} 출처·갱신 정보` }));
+      const text = screen.getByTestId('trip-weather-source-updated').textContent;
+      await user.keyboard('{Escape}');
+      return text;
+    };
+    expect(await updatedFor('현재')).toBe('7.30 10:00');
+    // 예보는 보인 값(가장 이른 유효 시각 = 15시 슬롯)의 발표 시각이다.
+    expect(await updatedFor('예보')).toBe('7.30 05:00');
+    expect(await updatedFor('미세먼지')).toBe('7.30 14:00');
+  });
+
+  it('핵심 지표(하늘·기온·최저/최고·강수확률)만 늘 보이고 나머지는 "+N"으로 펼친다', async () => {
+    const cardKey = 'weather-card:compact';
+    const metric = (
+      key: string,
+      value: number,
+      unit: string | null,
+      provider = 'python-kma-api',
+    ) => ({
+      metric_key: key,
+      metric_name: null,
+      forecast_style: 'short',
+      provider,
+      valid_at: '2026-07-30T15:00:00+09:00',
+      value_number: value,
+      unit,
+    });
+    render(
+      <TripWeatherSummary
+        weather={{ state: 'found', card_key: cardKey }}
+        weatherCards={{
+          [cardKey]: {
+            asof: '2026-07-30T00:00:00+09:00',
+            latest_at: '2026-07-30T11:00:00+09:00',
+            is_stale: false,
+            source_styles: ['short'],
+            metrics: [
+              metric('TMP', 5.2, 'deg_c'),
+              metric('TMN', 5, 'deg_c'),
+              metric('TMX', 13, 'deg_c'),
+              metric('SKY', 4, 'code'),
+              metric('POP', 30, '%'),
+              metric('FEELS_LIKE', 5.2, 'deg_c', 'openweathermap'),
+              metric('CLOUD_COVER', 0, '%', 'openweathermap'),
+              metric('REH', 78, '%', 'openweathermap'),
+            ],
+          },
+        }}
+        date="2026-07-30"
+      />,
+    );
+    const group = screen.getByTestId('trip-weather-group');
+    const shown = within(group)
+      .getAllByTestId('weather-summary-metric')
+      .filter((el) => el.closest('[hidden]') == null)
+      .map((el) => el.textContent);
+    expect(shown).toEqual(['기온 5.2°C', '최저 5°C', '최고 13°C', '하늘 흐림', '강수확률 30%']);
+    // 대표 하늘 상태가 그룹 아이콘이 된다.
+    expect(within(group).getByRole('img', { name: '흐림' })).toBeInTheDocument();
+    const extra = within(group).getByTestId('trip-weather-extra');
+    expect(extra).not.toBeVisible();
+    const more = within(group).getByRole('button', { name: '예보 나머지 지표 3개 더 보기' });
+    expect(more).toHaveTextContent('+3');
+    expect(more).toHaveAttribute('aria-expanded', 'false');
+    expect(more).toHaveAttribute('aria-controls', extra.id);
+    await userEvent.setup().click(more);
+    expect(extra).toBeVisible();
+    expect(extra).toHaveTextContent('체감온도 5.2°C');
+    expect(extra).toHaveTextContent('습도 78%');
+    expect(more).toHaveAttribute('aria-expanded', 'true');
+    expect(more).toHaveAccessibleName('예보 나머지 지표 접기');
   });
 
   it('found card에 해당 날짜 metric이 없으면 명시적인 no-data 상태를 표시한다', () => {
@@ -172,12 +316,23 @@ describe('TripWeatherSummary', () => {
   });
 });
 
-it('오래된 정보는 기온 한 값이 아닌 날씨 카드 전체 경고로 표시한다', () => {
+it('오래된 정보는 기온 한 값이 아닌 날씨 카드 전체 경고로, 출처 아이콘·팝업에 표시한다', async () => {
   const cards = weatherCards();
   cards[CARD_KEY].is_stale = true;
   render(<TripWeatherSummary weather={foundWeather()} weatherCards={cards} date="2026-07-30" />);
-  expect(screen.getByText('오래된 정보 포함')).toBeVisible();
-  expect(screen.getByTestId('trip-weather-summary')).toHaveTextContent('24℃');
+  const summary = screen.getByTestId('trip-weather-summary');
+  expect(summary).toHaveTextContent('24℃');
+  expect(summary).toHaveAttribute('data-stale', 'true');
+  // 모든 그룹의 출처 아이콘이 경고로 바뀐다(색만이 아니라 이름·툴팁에도 적는다).
+  const triggers = within(summary).getAllByTestId('trip-weather-source-trigger');
+  expect(triggers).toHaveLength(2);
+  for (const trigger of triggers) {
+    expect(trigger).toHaveAttribute('data-stale', 'true');
+    expect(trigger.getAttribute('aria-label')).toMatch(/오래된 정보 포함/);
+    expect(trigger.getAttribute('title')).toMatch(/오래된 정보 포함/);
+  }
+  await userEvent.setup().click(triggers[0]!);
+  expect(screen.getByTestId('trip-weather-source-stale')).toHaveTextContent('오래된 정보 포함');
 });
 
 it('중기 요약은 두 제공자의 체감온도보다 실제 기온·하늘·강수 지표를 우선한다', () => {

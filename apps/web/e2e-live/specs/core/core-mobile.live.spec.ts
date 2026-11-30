@@ -5,7 +5,7 @@
  * (mobile header '패널 열기/닫기', aside#trip-detail-panel, day tabs), components/app/AppShell.tsx.
  */
 import { expect, test } from '@playwright/test';
-import { clickableFeatureMarkers, createTrip, dismissFeaturePopup, deleteTrip, e2ePrefix, ensureFeatureMarkers, loginAsUser, searchAndAddPlace, shot } from '../../helpers/live';
+import { clickableFeatureMarkers, createTrip, dismissFeaturePopup, deleteTrip, e2ePrefix, ensureFeatureMarkers, loginAsUser, openFeatureDetailFromPopup, searchAndAddPlace, shot } from '../../helpers/live';
 import {
   annotate,
   intersects,
@@ -38,8 +38,9 @@ test.describe('CORE mobile', () => {
     const [pin] = await clickableFeatureMarkers(page, 1);
     expect(pin, 'a tappable feature pin').toBeTruthy();
     await pin!.tap();
+    // ADR-056 amended 2026-11-30: the compact popup comes first; '상세보기' opens the sheet.
+    await openFeatureDetailFromPopup(page);
     const modal = page.getByTestId('feature-detail-modal');
-    await expect(modal).toBeVisible({ timeout: 15_000 });
     await expect(modal).toHaveAttribute('role', 'dialog');
     // body scroll lock (#732 공통 Radix Dialog → react-remove-scroll): body에 data-scroll-locked가
     // 붙고 그 스타일 규칙이 실제로 배경 스크롤을 막는다(계산된 overflow-y=hidden). 표식만이 아니라 효과를 본다.
@@ -63,11 +64,12 @@ test.describe('CORE mobile', () => {
     expect((await page.evaluate(bodyScrollLock)).overflowY).not.toBe('hidden');
     // 2) close button — the camera flies to the selected pin; wait for it to settle and re-pick a tappable pin
     const retap = async () => {
-      await dismissFeaturePopup(page); // selection popup stays after the sheet closes and covers pins
+      await dismissFeaturePopup(page); // no-op: closing the sheet ends the selection on mobile
       await page.waitForTimeout(1500);
       const [p] = await clickableFeatureMarkers(page, 1);
       expect(p, 'a tappable feature pin').toBeTruthy();
       await p!.tap();
+      await openFeatureDetailFromPopup(page);
     };
     await retap();
     await expect(modal).toBeVisible();

@@ -1,0 +1,407 @@
+'use client';
+
+import { WeatherIcon } from '@/components/weather/WeatherIcon';
+import { WeatherSourceInfo } from '@/components/weather/WeatherSourceInfo';
+import { featurePopupMedia } from '@/lib/featurePopupMedia';
+import { useMinuteNow } from '@/lib/usePoiWeather';
+import { providerLabel } from '@/lib/weatherProviderLabels';
+import {
+  conditionLabel,
+  currentWeather,
+  formatTemp,
+  todayHoursLine,
+  todayRange,
+  type IntroductionThumbnail,
+} from '@pinvi/domain';
+import type { FeatureDetailCard, FeatureWeatherCard } from '@pinvi/schemas';
+import { CalendarDays, Clock, ExternalLink, Loader2, MapPin, Plus, X } from 'lucide-react';
+import { useMemo, useState, type ReactNode } from 'react';
+
+const NO_FAILED: ReadonlySet<string> = new Set();
+
+export interface FeaturePopupCardProps {
+  /** 상세가 오기 전·실패 때 보이는 이름(마커 제목). */
+  name: string;
+  /** 상세가 오기 전 보이는 분류(목록 응답의 category_label). */
+  categoryLabel?: string | null;
+  /** 상세 카드(`GET /features/{id}/detail-card`) — 오면 미리보기 줄을 채운다. */
+  card?: FeatureDetailCard | null;
+  loading?: boolean;
+  error?: string | null;
+  /** 장소 날씨 카드 — 오면 날씨 한 줄. */
+  weather?: FeatureWeatherCard | null;
+  /** 길(route) feature의 요약 줄. */
+  extraLine?: string | null;
+  onClose: () => void;
+  /** 전체 상세(시트/모달) 열기. 없으면(weather kind) 버튼이 없다. */
+  onOpenDetail?: () => void;
+  /** 일정에 추가. 없으면 버튼이 없다(탐색 지도). */
+  onAdd?: () => void;
+  addDisabled?: boolean;
+  /** 접두어 — `${testId}-detail-open` 등. 탐색 지도 `feature-map`, 여행 지도 `trip-map`. */
+  testId: string;
+  /** 테스트용 기준 시각. */
+  now?: number;
+}
+
+/** 아이콘 + 짧은 한 줄(넘치면 말줄임 — 주소·영업시간은 전체 상세에 전문이 있다). */
+function Line({
+  icon,
+  children,
+  testId,
+}: {
+  icon: ReactNode;
+  children: ReactNode;
+  testId: string;
+}) {
+  return (
+    <li className="flex min-w-0 items-center gap-1" data-testid={testId}>
+      <span className="shrink-0 text-muted" aria-hidden="true">
+        {icon}
+      </span>
+      <span className="min-w-0 flex-1 truncate">{children}</span>
+    </li>
+  );
+}
+
+/** 상세 카드에서 "오늘" 한 줄 — 장소는 오늘 영업시간, 행사·공지는 기간. */
+function scheduleLine(card: FeatureDetailCard | null | undefined, now: number): string | null {
+  if (!card) return null;
+  if (card.kind === 'place' && card.business_hours) {
+    const lines = card.business_hours
+      .split('\n')
+      .map((line) => line.trim())
+      .filter(Boolean);
+    return todayHoursLine(lines, now);
+  }
+  if ((card.kind === 'event' || card.kind === 'notice') && (card.start_date || card.end_date)) {
+    return [card.start_date, card.end_date].filter(Boolean).join(' ~ ');
+  }
+  return null;
+}
+
+/** 오늘 최고/최저 — 같으면 하나만. */
+function rangeText(range: { max: number; min: number } | null): string | null {
+  if (!range) return null;
+  return Math.round(range.max) === Math.round(range.min)
+    ? formatTemp(range.max)
+    : `${formatTemp(range.max)}/${formatTemp(range.min)}`;
+}
+
+/**
+ * 날씨 한 줄 — 아이콘 + 현재 기온 + 오늘 최고/최저(짧게). 뜻은 이름·툴팁("현재 기온 6°C, 흐림, 최고·최저")에
+ * 온전히 적고, 출처·갱신·오래된 정보는 일정의 예보와 같은 출처 아이콘 팝업으로 뺀다.
+ */
+function WeatherLine({ weather, now }: { weather: FeatureWeatherCard; now: number }) {
+  const current = useMemo(() => currentWeather(weather, now), [weather, now]);
+  const range = useMemo(() => todayRange(weather, now), [weather, now]);
+  const providers = useMemo(
+    () =>
+      Array.from(
+        new Set(
+          weather.metrics
+            .map((metric) => providerLabel(metric.provider))
+            .filter((value): value is string => value != null),
+        ),
+      ),
+    [weather],
+  );
+  if (!current) return null;
+  const spoken = [
+    current.temp != null ? `현재 기온 ${Math.round(current.temp)}°C` : null,
+    current.condition !== 'unknown' ? conditionLabel(current.condition) : null,
+    range ? `최고 ${formatTemp(range.max)} 최저 ${formatTemp(range.min)}` : null,
+  ]
+    .filter(Boolean)
+    .join(', ');
+  const short = rangeText(range);
+  return (
+    <li className="flex min-w-0 items-center gap-1" data-testid="feature-popup-weather">
+      <span
+        role="img"
+        aria-label={spoken}
+        title={spoken}
+        className="inline-flex min-w-0 items-center gap-1 tabular-nums"
+      >
+        <WeatherIcon condition={current.condition} night={current.night} className="size-3.5" />
+        {current.temp != null && (
+          <span className="font-semibold text-ink">{formatTemp(current.temp)}</span>
+        )}
+        {short && <span className="text-muted">{short}</span>}
+      </span>
+      <WeatherSourceInfo
+        subject="날씨"
+        providers={providers}
+        latestAt={weather.latest_at ?? null}
+        stale={weather.is_stale}
+        testId="feature-popup-weather-source"
+      />
+    </li>
+  );
+}
+
+/** 원본 사진을 작은 틀에 크롭·필터 없이(`thumbnail.fit` = contain, ADR-080) 그린다. 글자·배지를 얹지 않는다. */
+function Thumbnail({
+  thumbnail,
+  onError,
+}: {
+  thumbnail: IntroductionThumbnail;
+  onError: () => void;
+}) {
+  return (
+    <span className="flex size-12 shrink-0 items-center justify-center border border-hairline bg-surface-soft">
+      {/* eslint-disable-next-line @next/next/no-img-element -- 원본 그대로 표시(next/image 최적화 = 변형 금지) */}
+      <img
+        src={thumbnail.image.url}
+        alt={thumbnail.image.alt}
+        loading="lazy"
+        decoding="async"
+        referrerPolicy="no-referrer"
+        onError={onError}
+        style={{ objectFit: thumbnail.fit }}
+        className="block max-h-full max-w-full"
+        data-testid="feature-popup-thumbnail"
+        data-no-derivatives={thumbnail.image.no_derivatives ? 'true' : 'false'}
+      />
+    </span>
+  );
+}
+
+/**
+ * 사진 곁 출처 줄 + 공공누리 유형 링크(사진마다, ADR-080 결정 3). 좁은 팝업에서도 말줄임하지 않고 줄바꿈한다 —
+ * 공공누리 표시가 잘리면 안 된다. 사진 없이 소개문만 있으면 출처 줄만.
+ */
+function SourceCaption({
+  thumbnail,
+  attribution,
+}: {
+  thumbnail: IntroductionThumbnail | null;
+  attribution: string | null;
+}) {
+  const line = thumbnail?.attribution ?? attribution;
+  if (!line) return null;
+  return (
+    <p className="mt-1 break-words leading-4 text-muted" data-testid="feature-popup-attribution">
+      {line}
+      {thumbnail && (
+        <>
+          {' · '}
+          <a
+            href={thumbnail.licenseUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="text-ink underline underline-offset-2 hover:text-body"
+            data-testid="feature-popup-license"
+            data-kogl-type={thumbnail.image.kogl_type}
+          >
+            {thumbnail.licenseLabel}
+            <ExternalLink className="ml-0.5 inline size-3 align-[-2px]" aria-hidden="true" />
+            <span className="sr-only">(새 창)</span>
+          </a>
+        </>
+      )}
+    </p>
+  );
+}
+
+/** 이름 + 분류(같은 줄) — 닫기 버튼은 카드 오른쪽 위에 따로. */
+function Heading({
+  title,
+  category,
+  extraLine,
+  testId,
+}: {
+  title: string;
+  category: string | null;
+  extraLine: string | null;
+  testId: string;
+}) {
+  return (
+    <li className="min-w-0 pr-6 leading-5">
+      <p className="truncate">
+        <span className="text-sm font-semibold text-ink">{title}</span>
+        {category && (
+          <span className="ml-1 text-muted" data-testid="feature-popup-category">
+            {category}
+          </span>
+        )}
+      </p>
+      {extraLine && (
+        <p className="truncate text-muted" data-testid={`${testId}-route-summary`}>
+          {extraLine}
+        </p>
+      )}
+    </li>
+  );
+}
+
+function LoadState({
+  card,
+  loading,
+  error,
+}: {
+  card: FeatureDetailCard | null;
+  loading: boolean;
+  error: string | null;
+}) {
+  if (card) {
+    return card.degraded_providers.length > 0 ? (
+      <p role="status" className="mt-1 text-muted">
+        일부 상세 정보가 지연되고 있습니다.
+      </p>
+    ) : null;
+  }
+  if (error) {
+    return (
+      <p role="alert" className="mt-1 text-error-text">
+        {error}
+      </p>
+    );
+  }
+  if (!loading) return null;
+  return (
+    <p className="mt-1 flex items-center gap-1 text-muted" role="status">
+      <Loader2 className="size-3 animate-spin" aria-hidden="true" />
+      상세 불러오는 중…
+    </p>
+  );
+}
+
+// 데스크톱은 작게(36px), 손가락 포인터(coarse)에서는 44px — DESIGN.md "sm 크기는 coarse pointer에서 44px 승격".
+const ACTION_SIZE = 'min-h-9 pointer-coarse:min-h-11';
+
+function PopupActions({
+  onOpenDetail,
+  onAdd,
+  addDisabled,
+  testId,
+}: Pick<FeaturePopupCardProps, 'onOpenDetail' | 'onAdd' | 'addDisabled' | 'testId'>) {
+  if (!onOpenDetail && !onAdd) return null;
+  return (
+    <div className="mt-1.5 flex gap-1.5">
+      {onOpenDetail && (
+        <button
+          type="button"
+          onClick={onOpenDetail}
+          data-testid={`${testId}-detail-open`}
+          className={`focus-ring inline-flex ${ACTION_SIZE} flex-1 items-center justify-center rounded-sm border border-hairline px-2 text-sm font-semibold text-ink hover:bg-surface-soft`}
+        >
+          상세보기
+        </button>
+      )}
+      {onAdd && (
+        <button
+          type="button"
+          onClick={onAdd}
+          disabled={addDisabled}
+          aria-label="일정에 추가"
+          title="일정에 추가"
+          data-testid={`${testId}-add`}
+          className={`focus-ring inline-flex ${ACTION_SIZE} shrink-0 items-center justify-center gap-1 rounded-sm bg-ink px-2.5 text-sm font-semibold text-canvas hover:bg-ink/90 disabled:opacity-50`}
+        >
+          <Plus className="size-4" aria-hidden="true" />
+          추가
+        </button>
+      )}
+    </div>
+  );
+}
+
+/**
+ * 지도 마커 팝업 카드 — 옛 팝업(이름·분류 + 전폭 버튼 두 줄)보다 작은 면적에 상세 미리보기를 담는다(소유자 요청
+ * 2026-11-29, 적대 리뷰 A1). 이름·분류 / 날씨(아이콘·현재·최고/최저 + 출처 아이콘) / 주소 / 오늘 영업시간(행사는
+ * 기간)을 48px 사진 옆에 아이콘 + 짧은 한 줄씩, 그 아래 출처·공공누리 한 줄과 소개 한 줄 — **값이 있는 것만**.
+ * "상세보기"는 소개 전문·영업시간·사진 갤러리·공공누리·이용 안내가 있는 전체 상세 시트를 연다.
+ *
+ * 사진·소개·출처는 `featurePopupMedia` 한 곳에서 고른다 — domain `introductionThumbnail`(`SOURCE_IMAGE_FIT` =
+ * contain, 크롭·필터 금지). 사진 아래 출처 줄(기준일 포함)과 공공누리 유형 링크는 말줄임하지 않는다(ADR-080).
+ */
+export function FeaturePopupCard({
+  name,
+  categoryLabel = null,
+  card = null,
+  loading = false,
+  error = null,
+  weather = null,
+  extraLine = null,
+  onClose,
+  onOpenDetail,
+  onAdd,
+  addDisabled = false,
+  testId,
+  now,
+}: FeaturePopupCardProps) {
+  const clock = useMinuteNow();
+  const at = now ?? clock;
+  const [failedImages, setFailedImages] = useState<ReadonlySet<string>>(NO_FAILED);
+  const { thumbnail, overview, attribution } = featurePopupMedia(card, failedImages);
+  const schedule = scheduleLine(card, at);
+  const dated = card?.kind === 'event' || card?.kind === 'notice';
+
+  return (
+    <div
+      className="relative w-[min(12.5rem,calc(100vw-5rem))] text-xs leading-4 text-body"
+      data-testid={`${testId}-popup-card`}
+      data-loaded={card ? 'true' : 'false'}
+    >
+      <button
+        type="button"
+        onClick={onClose}
+        aria-label="닫기"
+        title="닫기"
+        className="focus-ring absolute -right-1 -top-1 inline-flex size-6 items-center justify-center rounded-sm text-muted before:absolute before:-inset-2.5 before:content-[''] hover:bg-surface-soft hover:text-ink focus-visible:outline-offset-0"
+        data-testid={`${testId}-popup-close`}
+      >
+        <X className="size-4" aria-hidden="true" />
+      </button>
+      <div className="flex items-start gap-2">
+        {thumbnail && (
+          <Thumbnail
+            thumbnail={thumbnail}
+            onError={() => setFailedImages((prev) => new Set(prev).add(thumbnail.image.url))}
+          />
+        )}
+        <ul className="min-w-0 flex-1">
+          <Heading
+            title={card?.name || name}
+            category={card?.category_label ?? categoryLabel}
+            extraLine={extraLine}
+            testId={testId}
+          />
+          {weather && <WeatherLine weather={weather} now={at} />}
+          {card?.address_line && (
+            <Line icon={<MapPin className="size-3" />} testId="feature-popup-address">
+              {card.address_line}
+            </Line>
+          )}
+          {schedule && (
+            <Line
+              icon={dated ? <CalendarDays className="size-3" /> : <Clock className="size-3" />}
+              testId="feature-popup-schedule"
+            >
+              {schedule}
+            </Line>
+          )}
+        </ul>
+      </div>
+      {thumbnail && <SourceCaption thumbnail={thumbnail} attribution={null} />}
+      {overview && (
+        <p
+          className="mt-0.5 truncate text-body"
+          title={overview}
+          data-testid="feature-popup-overview"
+        >
+          {overview}
+        </p>
+      )}
+      {!thumbnail && <SourceCaption thumbnail={null} attribution={attribution} />}
+      <LoadState card={card} loading={loading} error={error} />
+      <PopupActions
+        onOpenDetail={onOpenDetail}
+        onAdd={onAdd}
+        addDisabled={addDisabled}
+        testId={testId}
+      />
+    </div>
+  );
+}

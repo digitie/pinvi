@@ -130,7 +130,7 @@ Spec files: 67.
 | SRCH-042 | search | 탐색 지도 진입 시 in-bounds 조회, 드래그 이동 후 재조회 | P1 | desktop, mobile, nearby | scripted | `specs/search/explore-map.live.spec.ts#SRCH-042` |
 | SRCH-043 | search | 줌 아웃 → 클러스터, 줌 인 → 개별 feature 마커 | P2 | desktop, nearby | scripted | `specs/search/explore-map.live.spec.ts#SRCH-043` |
 | SRCH-044 | search | 마커 클릭 → 팝업 카드(이름·카테고리·주소·상세보기) | P1 | desktop, nearby, poi | scripted | `specs/search/explore-map.live.spec.ts#SRCH-044` |
-| SRCH-045 | search | 모바일 마커 탭 → 상세 시트가 바로 열린다(탭한 장소) | P2 | mobile, nearby, poi | scripted | `specs/search/explore-map.live.spec.ts#SRCH-045` |
+| SRCH-045 | search | 모바일 마커 탭 → 미리보기 팝업 → 상세보기 → 상세 시트(탭한 장소) | P2 | mobile, nearby, poi | scripted | `specs/search/explore-map.live.spec.ts#SRCH-045` |
 | SRCH-046 | search | 지도 높이가 컨테이너를 채운다(#619) — 데스크톱/모바일 | P2 | desktop, mobile | scripted | `specs/search/explore-map.live.spec.ts#SRCH-046` |
 | SRCH-047 | search | 빈 범위 — 바다로 이동 시 '이 범위에 표시할 장소가 없습니다' | P3 | desktop, nearby | manual |  |
 | SRCH-048 | search | 범위 안 이벤트/공지 마커 → 상세 카드 kind별 필드 | P2 | desktop, nearby, poi | scripted | `specs/search/explore-map.live.spec.ts#SRCH-048` |
@@ -382,7 +382,7 @@ Spec files: 67.
 | CORE-010 | core | 탐색 지도 첫 렌더 마커(#613) — 상호작용 없이 핀/클러스터가 그려진다 | P1 | desktop, mobile, poi | scripted | `specs/core/core-map.live.spec.ts#CORE-010` |
 | CORE-011 | core | 여행 지도 첫 렌더 핀(#613) — 새로고침 직후 두 핀이 즉시 보인다 | P1 | desktop, mobile, mutating, poi, search | scripted | `specs/core/core-map.live.spec.ts#CORE-011` |
 | CORE-012 | core | fitBounds가 검색 카드·교통 패널·통계칩 아래에 핀을 숨기지 않는다(#619) — desktop+mobile | P1 | desktop, mobile, mutating, poi | scripted | `specs/core/core-map.live.spec.ts#CORE-012` |
-| CORE-013 | core | 마커 선택/해제 — 데스크톱 팝업, 모바일 상세 시트 직행 | P1 | desktop, mobile, poi | scripted | `specs/core/core-map.live.spec.ts#CORE-013` |
+| CORE-013 | core | 마커 선택/해제 — 미리보기 팝업(모바일은 팝업 → 상세보기 → 시트) | P1 | desktop, mobile, poi | scripted | `specs/core/core-map.live.spec.ts#CORE-013` |
 | CORE-014 | core | 줌 컨트롤 — 축척 막대(m/px)가 ×2 줄었다 돌아온다 | P2 | desktop, poi | scripted | `specs/core/core-map.live.spec.ts#CORE-014` |
 | CORE-015 | core | 내 위치 버튼 — 권한/동의 없이도 동의 다이얼로그 또는 안내 문구, 오류 없음 | P3 | desktop, mobile | scripted | `specs/core/core-map.live.spec.ts#CORE-015` |
 | CORE-016 | core | 타일 로드 — VWorld WMTS 200, 디코드/worker/WebGL 오류·tile-error 이벤트 없음(Firefox 데스크톱 포함) | P1 | desktop, mobile, firefox | scripted | `specs/core/core-map.live.spec.ts#CORE-016` |

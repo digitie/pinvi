@@ -368,6 +368,10 @@ body {
 .pinvi-map-popup {
   z-index: 20 !important;
 }
+/* 지도 마커 미리보기 팝업(FeaturePopupCard) — 라이브러리 기본 안쪽 여백(15px 10px)을 줄여 옛 팝업보다 작게 둔다. */
+.pinvi-compact-popup .maplibregl-popup-content {
+  padding: 8px 10px;
+}
 
 /* #700: vworld-map-web Marker는 클릭한 마커에 전역 카운터 z-index(1001부터 계속 증가)를 inline으로 준다.
    마커는 canvas container 안, popup은 그 형제라 둘이 같은 쌓임 맥락에서 겨뤄 클릭했던 이웃 마커가 열린
