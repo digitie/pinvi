@@ -31,6 +31,9 @@ _CONSUMED_ENDPOINTS: dict[tuple[str, str], tuple[set[str], str]] = {
             "dataset_key",
             "kind",
             "category",
+            # Map #1591이 더한 마지막 채점 판정 반복 필터. PinVi는 아직 넘기지 않지만
+            # 이 집합은 스냅샷 operation이 선언하는 query의 exact 집합이다.
+            "eligibility",
             "min_score",
             "max_score",
             "q",

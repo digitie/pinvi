@@ -5,6 +5,13 @@
 > **상태(중대 변화)**: 2026-06-08 기준 **kor-travel-map이 운영급 HTTP API를 이미 구축했다.**
 > 더 이상 "목표/aspirational"이 아니라 **실재하는 계약**이다 — ADR-026/027(DEC-01=B)
 > 의 전제가 충족됨.
+> **2026-12-01 재vendor (user·admin/full·service, Map 2차 회전 짝)**: Map `e80639d5935c9468499dc6d74fd8e65788084f10`(#1591)
+> user `08ed021d1fe98df7caca79d05bfe0131cdf8df22bf1cd2ca2f8518b3584a353a`, admin(full)
+> `1dc759ad0405ab047f607c22ad71408bd1a7b81438346556aeff7d2f48fdbed0`, service
+> `75ff85c1a4e29cffdf882113be3241943e3f5e5dfdfe4183443be6835fa75523`(설명문만). 바뀐 것은 additive — `PlaceVisitorInfo.source`
+> 3값·`beach`(`BeachProfile`), `FeatureDetailResponse.visitor_info_supplements`(`WikipediaVisitorSupplement`·
+> `ProviderVisitorSupplement`, `TextContentLicense`), dedup 후보의 `eligibility`·`match_rule`·`scored_at`와 목록 `eligibility` 필터.
+>
 > **2026-11-30 재vendor (user·admin/full, Map #1590 반려동물 필드 제거 짝)**: Map `770cef68fef7b1bbcbe6c34af6e72a4f67f34970`(#1590)
 > user `00dbddd8b397ef65f4e765181cfbf3588179a965ba0a4dbf24821e10977c9778`, admin(full)
 > `a4ffdd191645442c09daa730c3a9c01713a4e98853901756c13481e7d47d325d`(service `c75e0c54…` 불변). **파괴적 변경**:

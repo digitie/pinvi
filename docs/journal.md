@@ -1,3 +1,22 @@
+## 2026-12-01 (claude) — Map main(e80639d5) user·admin/full·service 재vendor — 2차 회전 짝
+
+- Map `e80639d5935c9468499dc6d74fd8e65788084f10`(#1591 머지, #1583~#1589 포함, migration head `468_dedup_review_rescore`)의
+  `openapi.user.json`(`08ed021d…`)·`openapi.json`(admin/full `1dc759ad…`)·`openapi.service.json`(`75ff85c1…`, 설명문만 — 두루누비
+  route)을 byte-exact vendor. user·admin 스냅샷 핀, service 핀(provenance·`.env.example`·api.yml·계약 시험 3곳) 갱신,
+  `scripts/generate_m05_pair_contract.py --write`로 M05 pair 계약 재유도.
+- `test_kor_travel_map_ops_contract._CONSUMED_ENDPOINTS`의 `GET /v1/ops/dedup-reviews` query 집합에 `eligibility`(Map #1591
+  마지막 채점 판정 필터) 추가 — 이 표는 스냅샷 operation이 선언한 query의 exact 집합이라 추가 전 시험이 정확히 그 한 값으로
+  실패했다. PinVi client는 아직 넘기지 않는다(응답 새 필드 `eligibility`·`match_rule`·`scored_at`은 `AdminDedupReviewRecord`가
+  extra 무시라 무해).
+- 소비 필드 계약(`_CONSUMED_FIELD_CONTRACTS`): `PlaceVisitorInfo.source` enum 3값(`tourapi_photo_gallery`·`gocamping`·
+  `mof_beach` — 이게 없으면 계약 시험이 실패), PinVi가 이미 읽는 `beach`/`BeachProfile`, `unverified_images`/
+  `UnverifiedPlaceImage`, `visitor_info_supplements`(source 판별 union)/`WikipediaVisitorSupplement`/`TextContentLicense`/
+  `ProviderVisitorSupplement` 고정. 판별 union 검사는 `items_discriminator_property`로 판별 필드 이름을 받게 넓혔다.
+  T-NEW-SOURCES ①·T-WIKIPEDIA ①·T-VISITOR-INFO ⑤(계약 부분) 닫음.
+- #829 리뷰 문서 Low 3건: T-NEW-SOURCES ② 닫음, T-DATA-SOURCES 하위 항목을 ①~⑨ 순서로 재배열(번호는 그대로라 다른
+  문서 참조 불변), resume·journal 항목 사이 빈 줄.
+- 앱 코드 변경 없음.
+
 ## 2026-12-01 (claude) — 데이터 출처 고지 #829 적대 리뷰 2건 반영(ADR-084 개정)
 
 - 리뷰(라이선스·데이터 정확성 / 화면·접근성·시험) 판정 둘 다 "머지 보류". main(#823 머지)으로 rebase — CHANGELOG·journal·
@@ -38,6 +57,7 @@
 - 검증(WSL Docker, 메모리 상한): 전 워크스페이스 typecheck·lint, web doctor 0, web vitest 126 files/792, domain 30 files/223,
   Playwright 빌드 후 `legal`·`settings-mcp-tokens` 8 passed, `settings-*`·`map-transport*`·`trip-detail`·`admin-feature-detail-subpages`
   45 passed(10 skipped — 기존 조건부).
+
 ## 2026-12-01 (claude) — #830 적대 리뷰 2인 반영: 이미지 URL 엄격 파싱·공공누리 출처표시·휴장 배지 기준일·관광사진 몫 (ADR-085 개정)
 
 - 판정 둘 다 "조건부 머지 가능". 머지 순서는 코디네이터 결정으로 **#830 먼저, #829를 그 위로 rebase** — 출처 고지 문서
@@ -139,6 +159,7 @@
 - 검증(WSL Docker node 26.13.1·npm 12.0.1 `npm ci`, 메모리 상한): web typecheck·eslint·doctor 0, vitest 124 files/771 passed,
   Playwright(`pinvi-pw-node26:1.65.0`, 빌드 후) `legal.e2e.ts`(5)·`maplibre-worker.e2e.ts`(3) 통과, CI e2e green.
 - 모바일 앱에는 법률 메뉴가 없어 링크를 두지 않았다(T-DATA-SOURCES ④).
+
 ## 2026-11-30 (claude) — 장소 상세 위키백과 소개(보조 칸, CC BY-SA 4.0) — ADR-082, Map ADR-131·133 소비 (#823 리뷰 반영·리베이스)
 
 - 요청(소유자, 내부 테스트 단계·비상업): 장소 상세 정보 원천에 위키백과 추가. Map이 `GET /v1/features/{id}`에
