@@ -337,3 +337,24 @@ async def test_two_pending_days_do_not_alarm_yet(session_factory: Any) -> None:
     assert result.metadata["scheduled_retention_pending_dry_run_days"] == 2
     assert result.alarm is None
     assert result.notices == ()
+
+
+async def test_worker_stall_without_approval_alarms(session_factory: Any) -> None:
+    """승인이 없어도 worker는 매일 dry-run을 남긴다 — 마지막 영수증 뒤 2일이면 경보(운영 재리뷰)."""
+    now = datetime.now(UTC)
+    today = _today()
+    async with session_factory() as db:
+        empty = await _watch(db, now=now)
+        assert empty.alarm is not None and "하나도 없다" in empty.alarm
+        await _run(
+            db,
+            mode="dry_run",
+            scope="all",
+            status="dry_run",
+            created_at=now - timedelta(days=2, minutes=1),
+            schedule_date=today - timedelta(days=2),
+        )
+        await db.commit()
+        stalled = await _watch(db, now=now)
+    assert stalled.metadata["scheduled_retention_armed"] is False
+    assert stalled.alarm is not None and "뒤로 없다" in stalled.alarm

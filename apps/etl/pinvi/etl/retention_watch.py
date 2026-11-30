@@ -8,7 +8,8 @@ outbox)을 낸다. API 통합 시험이 실제 DB의 영수증으로 같은 함�
 - **승인이 유효할 때**(무장):
   - 가장 최근 예약 날짜(KST 어제 이후)의 범위별 영수증 중 `failed`가 있고, 그 뒤 같은 범위의 성공한 실행(관리자 수동
     포함)이 없으면 실패. 범위마다 따로 본다 — PII 실패가 같은 날 위치 성공에 가려지지 않는다(재리뷰 B1).
-  - 마지막 예약 영수증이 2일 이상 지났으면 실패(worker 멈춤).
+- **승인과 상관없이**: 마지막 예약 영수증이 2일 이상 지났거나 영수증이 하나도 없으면 실패(worker 멈춤) — worker는
+  승인 전에도 매일 dry-run 영수증을 남긴다(운영 재리뷰 — 승인이 없을 때의 멈춤도 잡는다).
 - **승인이 없을 때**: 승인·예약 실행 없이 예약 dry-run만 `PENDING_APPROVAL_ALARM_DAYS`일 연속 쌓였으면 실패 — 자동
   무효화(파기 로직 버전·기간 변경, 영수증 공백, 범위 급증, 승인자 권한 상실, 스위치를 내린 채 기동)로 파기가 멈췄는데
   아무도 재승인하지 않은 상태다(재리뷰 M-a).
@@ -86,23 +87,25 @@ def judge_scheduled_retention(
 def _alarm(
     rows: Sequence[Mapping[str, Any]], *, armed: bool, pending_days: int, today_kst: date
 ) -> str | None:
-    if not armed:
-        if pending_days >= PENDING_APPROVAL_ALARM_DAYS:
-            return (
-                f"예약 파기가 승인 없이 dry-run만 {pending_days}일째 — /admin/retention에서 확인·재승인하거나 "
-                "스위치를 내린다"
-            )
-        return None
     if not rows:
-        return None
+        # 스위치가 켜졌는데 예약 영수증이 하나도 없다 — worker가 한 번도 돌지 않았다. 켠 직후 첫 점검(기동 약 10분 뒤)
+        # 전에 이 판정이 돌면 한 번 나고 다음 날 사라진다.
+        return "스위치가 켜졌는데 예약 파기 영수증이 하나도 없다 — API worker 확인"
     schedule_date: date = rows[0]["schedule_date"]
-    failed = sorted(
-        str(row["scope"]) for row in rows if row["status"] == "failed" and not row["resolved"]
-    )
-    if failed and schedule_date >= today_kst - timedelta(days=1):
-        return f"예약 자동 파기 실패({schedule_date}, 범위 {', '.join(failed)}) — /admin/retention 영수증 확인"
+    if armed:
+        failed = sorted(
+            str(row["scope"]) for row in rows if row["status"] == "failed" and not row["resolved"]
+        )
+        if failed and schedule_date >= today_kst - timedelta(days=1):
+            return f"예약 자동 파기 실패({schedule_date}, 범위 {', '.join(failed)}) — /admin/retention 영수증 확인"
+    # 승인 여부와 상관없이 worker는 매일 영수증(실행 또는 dry-run)을 남긴다 — 2일 넘게 없으면 멈춘 것이다.
     if schedule_date <= today_kst - timedelta(days=2):
         return f"예약 파기 영수증이 {schedule_date} 뒤로 없다 — API worker 확인"
+    if not armed and pending_days >= PENDING_APPROVAL_ALARM_DAYS:
+        return (
+            f"예약 파기가 승인 없이 dry-run만 {pending_days}일째 — /admin/retention에서 확인·재승인하거나 "
+            "스위치를 내린다"
+        )
     return None
 
 

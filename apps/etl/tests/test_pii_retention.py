@@ -87,9 +87,11 @@ def test_scheduled_retention_is_not_judged_when_a_switch_is_off() -> None:
         assert watch.alarm is None
         assert watch.notices == ()
         assert watch.metadata["scheduled_retention_armed"] is False
-    none = judge_scheduled_retention([], None, today_kst=_TODAY, **_ON)
-    assert none.alarm is None
-    assert none.metadata["scheduled_retention"] == "none"
+    off_none = judge_scheduled_retention(
+        [], None, today_kst=_TODAY, execute_enabled=False, auto_execute_enabled=False
+    )
+    assert off_none.alarm is None
+    assert off_none.metadata["scheduled_retention"] == "none"
 
 
 def test_each_scope_is_judged_separately() -> None:
@@ -130,6 +132,18 @@ def test_pending_approval_alarms_after_three_days_without_approval() -> None:
     # 유효한 승인이 있으면(24시간 대기 포함) 승인 대기 경보는 없다
     armed = judge_scheduled_retention(dry, _state(pending=9), today_kst=_TODAY, **_ON)
     assert armed.alarm is None
+
+
+def test_worker_stall_alarms_even_without_approval() -> None:
+    """승인이 없어도 worker는 매일 dry-run 영수증을 남긴다 — 2일 넘게 없거나 하나도 없으면 경보(운영 재리뷰)."""
+    stale = [_row(date(2026, 12, 3), "dry_run", scope="all", mode="dry_run")]
+    watch = judge_scheduled_retention(stale, _state(approved=False), today_kst=_TODAY, **_ON)
+    assert watch.alarm is not None and "2026-12-03 뒤로 없다" in watch.alarm
+    yesterday = [_row(date(2026, 12, 4), "dry_run", scope="all", mode="dry_run")]
+    ok = judge_scheduled_retention(yesterday, _state(approved=False), today_kst=_TODAY, **_ON)
+    assert ok.alarm is None
+    none = judge_scheduled_retention([], _state(approved=False), today_kst=_TODAY, **_ON)
+    assert none.alarm is not None and "하나도 없다" in none.alarm
 
 
 def _revocation(reason: str) -> dict[str, Any]:
