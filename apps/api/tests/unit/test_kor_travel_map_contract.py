@@ -50,8 +50,8 @@ from app.schemas.public import (
 )
 
 _SNAPSHOT = Path(__file__).resolve().parent.parent / "contract" / "kor-travel-map-openapi-user.json"
-_UPSTREAM_COMMIT = "770cef68fef7b1bbcbe6c34af6e72a4f67f34970"
-_SNAPSHOT_SHA256 = "00dbddd8b397ef65f4e765181cfbf3588179a965ba0a4dbf24821e10977c9778"
+_UPSTREAM_COMMIT = "e80639d5935c9468499dc6d74fd8e65788084f10"
+_SNAPSHOT_SHA256 = "08ed021d1fe98df7caca79d05bfe0131cdf8df22bf1cd2ca2f8518b3584a353a"
 
 # service profile 스냅샷 — byte-핀·재추출 절차는 cache-target 계약 테스트
 # (`test_kor_travel_map_cache_target_contract.py`)가 소유하고 본 파일은 읽기만 한다.
@@ -388,13 +388,71 @@ _CONSUMED_FIELD_CONTRACTS: dict[str, dict[str, dict[str, Any]]] = {
             "required": False,
             "nullable": True,
         },
+        # Map ADR-131·133 보조 안내 — `services/source_introduction.introduction_supplements`가
+        # `source`로 갈라 위키백과만 읽는다(`provider`는 알아보고 건너뛴다, PinVi ADR-082).
+        "visitor_info_supplements": {
+            "type": "array",
+            "items_one_of_refs": {"WikipediaVisitorSupplement", "ProviderVisitorSupplement"},
+            "items_discriminator_property": "source",
+            "items_discriminator": {
+                "wikipedia": "WikipediaVisitorSupplement",
+                "provider": "ProviderVisitorSupplement",
+            },
+            "max_items": 10,
+            "required": False,
+            "nullable": False,
+        },
+    },
+    # `services/source_introduction.wikipedia_supplement` — 하나라도 어긋나면 그 항목을 버린다(fail-closed).
+    "WikipediaVisitorSupplement": {
+        "source": {"type": "string", "const": "wikipedia", "required": True, "nullable": False},
+        "language": {"type": "string", "const": "ko", "required": False, "nullable": False},
+        "title": {"type": "string", "required": True, "nullable": False},
+        "description": {"type": "string", "required": True, "nullable": False},
+        "attribution": {"type": "string", "required": True, "nullable": False},
+        "source_url": {"type": "string", "required": True, "nullable": False},
+        "revision_id": {"type": "integer", "required": True, "nullable": False},
+        "revision_url": {"type": "string", "required": True, "nullable": False},
+        "license": {
+            "type": "object",
+            "ref": "TextContentLicense",
+            "required": True,
+            "nullable": False,
+        },
+        "truncated_fields": {
+            "type": "array",
+            "max_items": 1,
+            "required": False,
+            "nullable": False,
+        },
+    },
+    # `_cc_by_sa_license` — 이 종류와 네 조건 값이 모두 true일 때만 보인다.
+    "TextContentLicense": {
+        "kind": {"type": "string", "const": "cc_by_sa_4_0", "required": True, "nullable": False},
+        "attribution_required": {"type": "boolean", "required": True, "nullable": False},
+        "share_alike": {"type": "boolean", "required": True, "nullable": False},
+        "derivatives_allowed": {"type": "boolean", "required": True, "nullable": False},
+        "commercial_allowed": {"type": "boolean", "required": True, "nullable": False},
+    },
+    # `introduction_supplements`가 `source`만 보고 건너뛴다 — 판별 값이 바뀌면 모르는 원천으로 샌다.
+    "ProviderVisitorSupplement": {
+        "source": {"type": "string", "const": "provider", "required": True, "nullable": False},
     },
     # `services/source_introduction.py`가 읽는 방문 안내 필드(Map ADR-126). 모르는 enum 값은
     # 소비 쪽에서 버리지만, 지금 아는 값이 줄거나 이름이 바뀌면 화면에서 조용히 사라지므로 고정한다.
     "PlaceVisitorInfo": {
         "source": {
             "type": "string",
-            "enum": {"tourapi", "krheritage", "datagokr_museum", "krforest_recreation_forest"},
+            # Map 2차 원천(ADR-085 ↔ Map ADR-129·130): 관광사진 갤러리·고캠핑·해양수산부 해수욕장.
+            "enum": {
+                "tourapi",
+                "krheritage",
+                "datagokr_museum",
+                "krforest_recreation_forest",
+                "tourapi_photo_gallery",
+                "gocamping",
+                "mof_beach",
+            },
             "required": True,
             "nullable": False,
         },
@@ -437,6 +495,47 @@ _CONSUMED_FIELD_CONTRACTS: dict[str, dict[str, dict[str, Any]]] = {
             "required": False,
             "nullable": False,
         },
+        # 공공누리 유형 미확인 국가유산 사진(ADR-081, Map ADR-126 개정) — `_unverified_images`.
+        "unverified_images": {
+            "type": "array",
+            "items_ref": "UnverifiedPlaceImage",
+            "max_items": 30,
+            "required": False,
+            "nullable": False,
+        },
+        # 해수욕장 안내(ADR-085 ↔ Map ADR-129) — `beach_guide`가 `source == "mof_beach"`일 때만 읽는다.
+        "beach": {
+            "type": "object",
+            "ref": "BeachProfile",
+            "required": False,
+            "nullable": True,
+        },
+    },
+    "UnverifiedPlaceImage": {
+        "url": {"type": "string", "required": True, "nullable": False},
+        "caption": {"type": "string", "required": False, "nullable": True},
+        "source_license_code": {"type": "string", "required": False, "nullable": True},
+        # 유형을 모른다면서 허용을 주장하면 PinVi가 그 이미지를 뺀다 — Map은 늘 false다.
+        "derivatives_allowed": {
+            "type": "boolean",
+            "const": False,
+            "required": False,
+            "nullable": False,
+        },
+        "commercial_allowed": {
+            "type": "boolean",
+            "const": False,
+            "required": False,
+            "nullable": False,
+        },
+    },
+    "BeachProfile": {
+        "characteristics": {"type": "string", "required": False, "nullable": True},
+        "width_m": {"type": "number", "required": False, "nullable": True},
+        "length_m": {"type": "number", "required": False, "nullable": True},
+        "related_site_name": {"type": "string", "required": False, "nullable": True},
+        "related_site_url": {"type": "string", "required": False, "nullable": True},
+        "emergency_contact": {"type": "string", "required": False, "nullable": True},
     },
     "PlaceImage": {
         "url": {"type": "string", "required": True, "nullable": False},
@@ -1367,7 +1466,9 @@ def _assert_consumed_field(
             )
             discriminator = items.get("discriminator")
             assert isinstance(discriminator, dict), (where, "items.discriminator 아님")
-            assert discriminator.get("propertyName") == "state", (
+            assert discriminator.get("propertyName") == expected.get(
+                "items_discriminator_property", "state"
+            ), (
                 where,
                 "items.discriminator.propertyName",
             )

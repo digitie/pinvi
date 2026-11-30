@@ -38,6 +38,7 @@
 - 검증(WSL Docker, 메모리 상한): 전 워크스페이스 typecheck·lint, web doctor 0, web vitest 126 files/792, domain 30 files/223,
   Playwright 빌드 후 `legal`·`settings-mcp-tokens` 8 passed, `settings-*`·`map-transport*`·`trip-detail`·`admin-feature-detail-subpages`
   45 passed(10 skipped — 기존 조건부).
+
 ## 2026-12-01 (claude) — #830 적대 리뷰 2인 반영: 이미지 URL 엄격 파싱·공공누리 출처표시·휴장 배지 기준일·관광사진 몫 (ADR-085 개정)
 
 - 판정 둘 다 "조건부 머지 가능". 머지 순서는 코디네이터 결정으로 **#830 먼저, #829를 그 위로 rebase** — 출처 고지 문서
@@ -139,6 +140,7 @@
 - 검증(WSL Docker node 26.13.1·npm 12.0.1 `npm ci`, 메모리 상한): web typecheck·eslint·doctor 0, vitest 124 files/771 passed,
   Playwright(`pinvi-pw-node26:1.65.0`, 빌드 후) `legal.e2e.ts`(5)·`maplibre-worker.e2e.ts`(3) 통과, CI e2e green.
 - 모바일 앱에는 법률 메뉴가 없어 링크를 두지 않았다(T-DATA-SOURCES ④).
+
 ## 2026-11-30 (claude) — 장소 상세 위키백과 소개(보조 칸, CC BY-SA 4.0) — ADR-082, Map ADR-131·133 소비 (#823 리뷰 반영·리베이스)
 
 - 요청(소유자, 내부 테스트 단계·비상업): 장소 상세 정보 원천에 위키백과 추가. Map이 `GET /v1/features/{id}`에
@@ -239,6 +241,7 @@
   `occurred_at` 정확 + 다중 앵커 + 트리거 6개월 하한, bridge precheck는 체인상 직전 행, WebSocket 로그 IP 가림·
   `hide_parameters`, 텔레그램 채팅 ID 탈퇴 즉시 삭제, Dagster 감시 05:30·2일 멈춤 알림, 0111 downgrade 금지, 처리방침 정본↔웹
   단서·기간 일치 시험. #720 실패 초대 7통은 재발송하지 않는다(소유자 결정).
+
 ## 2026-11-30 (claude) — 이용 안내 반려동물 상세·배지 제거(Map ADR-126 개정 짝)
 
 - `pet_policy`·`VisitPetPolicy`·`hasPetBadge`/`petPolicyLines`·웹/모바일 반려동물 배지·소비 필드 핀
