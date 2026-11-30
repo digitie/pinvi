@@ -20,6 +20,7 @@ function placeCard(over: Partial<Extract<FeatureDetailCard, { kind: 'place' }>> 
     containing_areas: [],
     phone: '051-000-0000',
     business_hours: '09:00-22:00',
+    introduction_supplements: [],
     ...over,
   } as Extract<FeatureDetailCard, { kind: 'place' }>;
 }

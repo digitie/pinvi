@@ -4,7 +4,8 @@ import { useRouter } from 'expo-router';
 import { useMinuteNow } from '@pinvi/hooks';
 import {
   activeAlerts,
-  introductionHasContent,
+  introductionLayout,
+  type IntroductionLayout,
   omitShownHours,
   visitGuideHasContent,
   buildMapLinks,
@@ -16,7 +17,12 @@ import {
   todayHoursLine,
   type MapLink,
 } from '@pinvi/domain';
-import type { FeatureWeatherCard, PoiPlaceDetails, TripViewPoi } from '@pinvi/schemas';
+import type {
+  FeatureWeatherCard,
+  PoiPlaceDetails,
+  SourceIntroduction as SourceIntroductionData,
+  TripViewPoi,
+} from '@pinvi/schemas';
 import { useFeatureSourceInfo } from '../lib/featureIntroduction';
 import { MAP_APP_NAME, openMapLink } from '../lib/mapApps';
 import { useKakaoPhone, usePlaceDetails } from '../lib/placeDetails';
@@ -24,9 +30,10 @@ import { usePoiWeather } from '../lib/poiWeather';
 import { WeatherBadge } from './PoiWeatherBadge';
 import { SourceIntroduction } from './SourceIntroduction';
 import { VisitGuide } from './VisitGuide';
+import { WikipediaIntroduction } from './WikipediaIntroduction';
 import { Button, Muted } from './ui';
 
-type SectionKey = 'about' | 'guide' | 'hours' | 'memo' | 'links' | 'maps';
+type SectionKey = 'about' | 'wikipedia' | 'guide' | 'hours' | 'memo' | 'links' | 'maps';
 
 export interface PlaceSheetProps {
   tripId: string;
@@ -60,28 +67,32 @@ export function PlaceSheet({ tripId, poi, coord, canEdit, onClose }: PlaceSheetP
   // 출처 소개·이용 안내는 보여 줄 값이 있을 때만 항목으로 둔다(빈 항목 없음). 응답이 늦게 와도 앞 항목
   // 버튼이 밀리지 않게 고정 항목 뒤(지도 앱 앞)에 붙는다. 깨진 이미지는 시트가 기억해 항목 존재와 내용이
   // 같은 기준(`introductionHasContent`)을 쓴다 — 내용이 사라지면 항목과 펼침도 사라진다.
-  const { introduction, visitGuide } = useFeatureSourceInfo(poi.feature_id);
+  const { introduction, visitGuide, wikipedia } = useFeatureSourceInfo(poi.feature_id);
   const [failedImageUrls, setFailedImageUrls] = useState<ReadonlySet<string>>(() => new Set());
-  const about = introductionHasContent(introduction, failedImageUrls) ? (
-    <SourceIntroduction
+  // 위키백과(ADR-082): 원천 소개문이 없으면 소개 항목 안(원천 이미지 아래), 있으면 섞지 않는 별도 항목.
+  const layout = introductionLayout(introduction, wikipedia, failedImageUrls);
+  const about = layout.about ? (
+    <AboutContent
       introduction={introduction}
+      layout={layout}
       failedImageUrls={failedImageUrls}
       onImageError={(url) => setFailedImageUrls((prev) => new Set(prev).add(url))}
     />
+  ) : null;
+  const wikipediaSection = layout.wikipediaSeparate ? (
+    <WikipediaIntroduction wikipedia={layout.wikipediaSeparate} />
   ) : null;
   // 영업 정보 항목이 이미 보이는 이용시간·휴무는 이용 안내에서 뺀다(같은 원문이 두 번 보이지 않게).
   const guideOmit = omitShownHours(details, visitGuide?.provider);
   const guide = visitGuideHasContent(visitGuide, { omit: guideOmit }) ? (
     <VisitGuide guide={visitGuide} omit={guideOmit} />
   ) : null;
-  const sectionKeys: SectionKey[] = [
-    'hours',
-    'memo',
-    'links',
-    ...(about ? ['about' as const] : []),
-    ...(guide ? ['guide' as const] : []),
-    ...(mapLinks.length ? ['maps' as const] : []),
-  ];
+  const sectionKeys = sheetSectionKeys({
+    about: Boolean(about),
+    wikipedia: Boolean(wikipediaSection),
+    guide: Boolean(guide),
+    maps: mapLinks.length > 0,
+  });
   const shownSection = openSection && sectionKeys.includes(openSection) ? openSection : null;
   const openEditor = () => {
     onClose();
@@ -115,6 +126,7 @@ export function PlaceSheet({ tripId, poi, coord, canEdit, onClose }: PlaceSheetP
                 refresh={refresh}
                 mapLinks={mapLinks}
                 about={about}
+                wikipedia={wikipediaSection}
                 guide={guide}
               />
             </ScrollView>
@@ -128,8 +140,48 @@ export function PlaceSheet({ tripId, poi, coord, canEdit, onClose }: PlaceSheetP
   );
 }
 
+/** 항목 순서 — 고정 항목(영업 정보·메모·링크) 뒤에 값이 있는 항목만, 지도 앱이 마지막. */
+function sheetSectionKeys(has: {
+  about: boolean;
+  wikipedia: boolean;
+  guide: boolean;
+  maps: boolean;
+}): SectionKey[] {
+  const optional: SectionKey[] = ['about', 'wikipedia', 'guide', 'maps'];
+  return ['hours', 'memo', 'links', ...optional.filter((key) => has[key as keyof typeof has])];
+}
+
+/** `소개` 항목 — 원천 소개(있으면)와, 원천 소개문이 없을 때의 위키백과를 원천 이미지 아래에. */
+function AboutContent({
+  introduction,
+  layout,
+  failedImageUrls,
+  onImageError,
+}: {
+  introduction: SourceIntroductionData | null;
+  layout: IntroductionLayout;
+  failedImageUrls: ReadonlySet<string>;
+  onImageError: (url: string) => void;
+}) {
+  return (
+    <View className="gap-3">
+      {layout.sourceInAbout && introduction ? (
+        <SourceIntroduction
+          introduction={introduction}
+          failedImageUrls={failedImageUrls}
+          onImageError={onImageError}
+        />
+      ) : null}
+      {layout.wikipediaInAbout ? (
+        <WikipediaIntroduction wikipedia={layout.wikipediaInAbout} />
+      ) : null}
+    </View>
+  );
+}
+
 const SECTION_TITLES: Record<SectionKey, string> = {
   about: '소개',
+  wikipedia: '위키백과',
   guide: '이용 안내',
   hours: '영업 정보',
   memo: '메모',
@@ -232,6 +284,7 @@ function SectionContent({
   refresh,
   mapLinks,
   about,
+  wikipedia,
   guide,
 }: {
   section: SectionKey;
@@ -242,11 +295,14 @@ function SectionContent({
   refresh: ReturnType<typeof usePlaceDetails>['refresh'];
   mapLinks: MapLink[];
   about: ReactNode;
+  wikipedia: ReactNode;
   guide: ReactNode;
 }) {
   switch (section) {
     case 'about':
       return about;
+    case 'wikipedia':
+      return wikipedia;
     case 'guide':
       return guide;
     case 'hours':

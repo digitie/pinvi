@@ -314,6 +314,7 @@ describe('FeatureDetailCardBody — 출처 소개', () => {
       business_hours: null,
       introduction,
       visit_guide: null,
+      introduction_supplements: [],
     } as Extract<FeatureDetailCard, { kind: 'place' }>;
   }
 

@@ -864,6 +864,11 @@ class Settings(BaseSettings):
     # (2026-11-29 "상용서비스 예정 없음")이다. **PinVi를 상용화(광고·유료 기능·제휴 수익 등)하면 false로 내린다**
     # — 코드 수정 없이 그 유형 이미지가 상세 카드에서 빠진다. 제0·1·3유형은 상업 이용도 허용이라 영향 없다.
     pinvi_kogl_noncommercial_images_enabled: bool = True
+    # ADR-082 — 장소 상세의 위키백과 소개(Map `visitor_info_supplements`, Map ADR-131, CC BY-SA 4.0). 기본 true는
+    # 내부 테스트 단계 결정(2026-11-29)이다. false면 Map이 보내도 상세 카드에서 통째로 뺀다(kill switch —
+    # 오매칭·라이선스 표시 문제가 보이면 코드 수정 없이 env만 내린다). 운영은 Manager compose pinvi-api
+    # `environment`에 배선해야 env가 닿는다(kor-travel-docker-manager 짝 PR — ADR-082 결정 6).
+    pinvi_wikipedia_enabled: bool = True
     # Map weather 호출 한 번의 read·connect 상한과 카드·marker 요청 하나의 전체 예산(초). Map이 죽었을 때 빨리
     # 실패하도록 Map 공용 timeout(5초)보다 짧다. trip view는 기존 view 예산(10초)을 그대로 쓴다.
     pinvi_kor_travel_map_weather_timeout_seconds: float = Field(

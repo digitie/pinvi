@@ -28,6 +28,7 @@ function card(id: string): FeatureDetailCard {
     business_hours: null,
     introduction: null,
     visit_guide: null,
+    introduction_supplements: [],
   };
 }
 function deferred<T>() {

@@ -665,7 +665,38 @@ def _golden_cards() -> list[dict[str, Any]]:
         accommodation_available=False,
         fees=[{"audience": "adult", "amount_krw": 2000}, {"audience": "child", "amount_krw": 0}],
     )
-    place = build_detail_card(_dto(full, urls={"homepage": "https://example.com"}))
+    wikipedia = {
+        "source": "wikipedia",
+        "language": "ko",
+        "title": "산막이옛길",
+        "source_url": "https://ko.wikipedia.org/wiki/%EC%82%B0%EB%A7%89%EC%9D%B4%EC%98%9B%EA%B8%B8",
+        "revision_id": 123,
+        "revision_url": "https://ko.wikipedia.org/w/index.php?oldid=123",
+        "revision_timestamp": "2026-10-02T11:20:00+00:00",
+        "wikidata_id": "Q12345",
+        "attribution": "위키백과 '산막이옛길' 문서 도입부 발췌(평문) · CC BY-SA 4.0",
+        "license": {
+            "kind": "cc_by_sa_4_0",
+            "name": "CC BY-SA 4.0",
+            "url": "https://creativecommons.org/licenses/by-sa/4.0/deed.ko",
+            "attribution_required": True,
+            "share_alike": True,
+            "derivatives_allowed": True,
+            "commercial_allowed": True,
+        },
+        "description": "산막이옛길은 충청북도 괴산군에 있는 산책로이다.",
+        "truncated_fields": [],
+        "retrieved_at": "2026-11-29T03:10:00+09:00",
+    }
+    # Map ADR-133 판별 union — provider 항목은 아직 건너뛰고(golden에 나오지 않는다) 위키백과만 싣는다.
+    provider = {"source": "provider", "visitor_info": {"source": "tourapi", "description": "보조"}}
+    place = build_detail_card(
+        _dto(
+            full,
+            urls={"homepage": "https://example.com"},
+            visitor_info_supplements=[provider, wikipedia],
+        )
+    )
     festival = build_detail_card(
         _dto(
             {

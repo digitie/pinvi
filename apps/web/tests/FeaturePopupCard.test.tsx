@@ -42,6 +42,7 @@ const CARD = {
     license_url: null,
   },
   visit_guide: null,
+  introduction_supplements: [],
 } as FeatureDetailCard;
 
 const WEATHER: FeatureWeatherCard = {

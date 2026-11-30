@@ -438,6 +438,58 @@ infant_family, `facility` 코드, `label` 시설 한글 이름, `text` 원문). 
   마커 팝업·목록 썸네일처럼 작은 표시 지점도 같은 규칙이고, `introductionThumbnail()`이 주는 출처 줄과 그 이미지의 공공누리
   유형 링크를 이미지와 함께 붙인다.
 
+### `introduction_supplements` — 위키백과 보조 소개(ADR-082)
+
+place 카드에만 있다(기본 `[]`, 최대 1건). 정본 입력은 Map 공개 `GET /v1/features/{id}`의 `visitor_info_supplements`
+(Map ADR-131·ADR-133 — `source`로 갈리는 판별 union, Map PR #1587 머지 전이라 vendored Map OpenAPI 스냅샷에는 아직 없다).
+PinVi는 그 목록을 **항목마다** dict로 관용 있게 읽어 어긋난 항목만 버리고, 필드가 없으면 빈 목록이다
+(`source_introduction.introduction_supplements`).
+
+- `source="wikipedia"` — `language`·`title`·`source_url`·`revision_id`·`revision_url`·`revision_timestamp`·`wikidata_id`·
+  `attribution`·`license`(`TextContentLicense`)·`description`·`truncated_fields`·`retrieved_at`. 첫 유효 1건만 싣는다.
+- `source="provider"` — `{"visitor_info": PlaceVisitorInfo}`(대표가 아닌 provider·공공누리 원천의 방문 안내, Map ADR-133
+  결정 3). Map이 아직 채우지 않는다(Map 후속 T-SECONDARY-VISITOR-INFO). PinVi는 알아보고 **지금은 건너뛴다** — 이 항목의
+  `visitor_info`는 장소의 대표 소개·이용 안내로도 새지 않는다(표시 설계는 T-WIKIPEDIA ⑤). 모르는 `source`도 건너뛴다.
+
+| 필드                            | 뜻                                                                                                                        |
+| ------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| `source`                        | `wikipedia`(지금 유일). 모르는 값은 서버·화면 모두 버린다                                                                 |
+| `title`                         | 위키백과 문서 제목                                                                                                        |
+| `description`                   | 문서 도입부 평문 원문(요약·재작성·번역 없음, 줄바꿈 보존). 8,000자(코드포인트)를 넘으면 자르지 않고 싣지 않는다            |
+| `truncated`                     | Map이 8,000자에서 잘랐으면 `true` — 화면은 `위키백과에서 전체 읽기`로 문서 최신판 `source_url`에 보낸다                     |
+| `attribution`                   | Map 출처 문구 그대로 — `위키백과 '숭례문' 문서 도입부 발췌(평문) · CC BY-SA 4.0`(변경 표시 포함)                           |
+| `source_url`                    | 문서 최신판 링크(`https://ko.wikipedia.org/`만) — "전체 읽기"에만 쓴다                                                     |
+| `revision_url`                  | **보여 주는 판** 영구 링크(`?oldid=<양의 정수>`, `revision_id`와 같은 판) — 출처 링크는 이것으로 건다                         |
+| `license_kind`                  | `cc_by_sa_4_0`(모르는 값이면 화면이 보이지 않는다)                                                                        |
+| `license_label` / `license_url` | PinVi가 고정: `CC BY-SA 4.0`, `https://creativecommons.org/licenses/by-sa/4.0/deed.ko`                                    |
+
+fail-closed: Map 값의 `source != "wikipedia"`, `language != "ko"`, `license.kind != "cc_by_sa_4_0"`이거나 조건 값
+(`attribution_required`·`share_alike`·`derivatives_allowed`·`commercial_allowed`) 중 하나라도 `true`가 아니면, 문서 링크가
+`ko.wikipedia.org` https가 아니면, 판 링크가 `oldid` 하나(양의 정수, `revision_id`가 오면 같은 값)를 가진 같은 호스트 영구
+링크가 아니면, 제목·출처 문구·본문이 비면 싣지 않는다. Map의 `revision_id`·`revision_timestamp`·`wikidata_id`·
+`retrieved_at`은 화면에 필요 없어 싣지 않는다(판 식별은 `revision_url`). **kill switch** `PINVI_WIKIPEDIA_ENABLED`(기본 true —
+내부 테스트 단계)를 false로 내리면 Map이 보내도 통째로 뺀다 — 운영(Manager compose) pinvi-api `environment`에는 아직
+배선돼 있지 않아 kor-travel-docker-manager 짝 PR로 배선해야 root `.env`로 끌 수 있다(ADR-082 결정 6). Map 쪽 스위치는
+`KOR_TRAVEL_MAP_WIKIPEDIA_ENABLED`(Map api + Map Dagster code-server).
+
+클라이언트 스키마(`@pinvi/schemas` `IntroductionSupplementSchema`): `description`·`title`·`attribution` 상한은 코드포인트로
+센다(서버·Map Python `len`과 같다 — zod `.max()`의 UTF-16 셈은 보조 평면 문자가 든 정상 값을 거부한다). 목록은 항목마다
+검증해 어긋난 항목만 버린다(배열이 아니거나 3건을 넘으면 빈 목록).
+
+화면 규칙(웹 `components/map/WikipediaIntroduction.tsx`, 모바일 `components/WikipediaIntroduction.tsx`, 판정 `@pinvi/domain`
+`cardWikipedia`·`wikipediaPlacement`):
+
+- 원천 소개문(`introduction.overview`)이 있으면 그것이 소개다. 위키백과는 섞지 않는 별도 칸 — 지도 상세 카드는 이용 안내
+  뒤 `위키백과` 구역, 여행 장소 정보 패널·장소 시트는 `소개` 뒤 `위키백과` 항목(패널 항목 버튼은 다른 항목과 같은 아이콘
+  전용 규칙 — 아이콘 `h-5 w-5`, 이름은 aria-label·title).
+- 원천 소개문이 없으면 위키백과를 소개 자리에 둔다 — 지도 상세 카드는 주소 위(원천 이미지가 있으면 그 아래), 패널·시트는
+  `소개` 항목 안. 어느 쪽이든 제목 `위키백과 · 도입부 발췌`(`WIKIPEDIA_EXCERPT_LABEL`, 웹 `h3`·모바일
+  `accessibilityRole="header"`)를 붙여 원천 소개와 구분하고 발췌임을 보이며, 두 글을 한 문단으로 합치지 않는다.
+- CC BY-SA 4.0 의무로 본문과 함께 `출처: {attribution}`(**보여 준 판** `revision_url` 링크)·`CC BY-SA 4.0 라이선스`(라이선스
+  링크)를 늘 보인다. 공공누리가 아니므로 공공누리 표시를 붙이지 않는다. 본문은 텍스트로만 그리고 4줄·140자를 넘으면 접는다.
+- 화면도 문서 링크(`ko.wikipedia.org` https)·판 영구 링크(`isWikipediaRevisionUrl` — `oldid` 하나)·라이선스 링크
+  (`creativecommons.org/licenses/by-sa/4.0/`)를 한 번 더 거른다. 하나라도 어긋나면 칸을 만들지 않는다. 위키백과 이미지는
+  없다(Map 범위 밖). 지도 마커 팝업(#820)의 소개 한 줄은 원천 소개문만 쓴다(위키백과는 전체 상세에서만).
 ### 여행 장소 영업 정보(`trip_poi_place_details`)
 
 `app/services/poi_place_details.py`는 구조화 영업시간(`business_hours`)이 없을 때 `visitor_info.usage_hours`·

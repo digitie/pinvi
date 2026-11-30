@@ -27,6 +27,7 @@ from app.services.category_labels import EMPTY_CATEGORY_LABELS, CategoryLabels
 from app.services.opening_hours import opening_hours_text
 from app.services.place_search import kakao_document_to_result, naver_item_to_result
 from app.services.source_introduction import (
+    introduction_supplements,
     source_introduction,
     source_visit_guide,
     visitor_introduction,
@@ -210,6 +211,7 @@ def build_detail_card(
             business_hours=_business_hours(detail),
             introduction=source_introduction(dto, name=common["name"]),
             visit_guide=source_visit_guide(dto),
+            introduction_supplements=introduction_supplements(dto),
         )
     if kind == "event":
         return EventDetailCard(

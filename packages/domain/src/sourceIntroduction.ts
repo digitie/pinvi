@@ -6,6 +6,7 @@
 import type {
   FeatureDetailCard,
   IntroductionProvider,
+  IntroductionSupplement,
   SourceImage,
   SourceIntroduction,
   UnverifiedSourceImage,
@@ -218,6 +219,121 @@ export function cardIntroduction(
 export function cardVisitGuide(card: FeatureDetailCard | null | undefined): VisitGuide | null {
   const guide = card && (card.kind === 'place' || card.kind === 'event') ? card.visit_guide : null;
   return guide && isKnownIntroductionProvider(guide.provider) ? guide : null;
+}
+
+// ── 보조 소개(위키백과, Map ADR-131 · PinVi ADR-082) ─────────────────────────
+
+const WIKIPEDIA_HOST = 'ko.wikipedia.org';
+const CC_LICENSE_HOST = 'creativecommons.org';
+const CC_BY_SA_4_0_PATH = '/licenses/by-sa/4.0/';
+const OLDID_RE = /^[1-9][0-9]{0,18}$/;
+
+/**
+ * 위키백과 칸 제목(웹·모바일 공용) — 원천 소개와 구분하고, 문서 전체가 아니라 도입부 발췌임을 보인다(CC BY-SA 변경
+ * 표시 — 출처 문구 `attribution`의 "문서 도입부 발췌(평문)"와 같은 뜻).
+ */
+export const WIKIPEDIA_EXCERPT_LABEL = '위키백과 · 도입부 발췌';
+
+/** 위키백과 문서·판 링크가 `https://ko.wikipedia.org/…`인지(서버도 같은 규칙으로 거른다 — 이중 확인). */
+export function isWikipediaUrl(url: string | null | undefined): url is string {
+  return url != null && isHttpsOn(url, (u) => u.hostname === WIKIPEDIA_HOST && !u.port);
+}
+
+/**
+ * 보여 주는 판 영구 링크(`https://ko.wikipedia.org/…?oldid=<양의 정수>`)인지 — 출처 링크는 이 판으로 건다(최신판
+ * 문서 링크는 지금 보이는 글과 다를 수 있다). 서버도 같은 규칙으로 거른다(이중 확인).
+ */
+export function isWikipediaRevisionUrl(url: string | null | undefined): url is string {
+  return (
+    url != null &&
+    isHttpsOn(url, (u) => {
+      const oldids = u.searchParams.getAll('oldid');
+      return u.hostname === WIKIPEDIA_HOST && !u.port && oldids.length === 1 && OLDID_RE.test(oldids[0]!);
+    })
+  );
+}
+
+/** CC BY-SA 4.0 라이선스 링크가 `https://creativecommons.org/licenses/by-sa/4.0/…`인지. */
+export function isCcBySa40LicenseUrl(url: string | null | undefined): url is string {
+  return (
+    url != null &&
+    isHttpsOn(
+      url,
+      (u) => u.hostname === CC_LICENSE_HOST && !u.port && u.pathname.startsWith(CC_BY_SA_4_0_PATH),
+    )
+  );
+}
+
+/**
+ * 보일 수 있는 위키백과 보조 소개인지 — 아는 원천('wikipedia')·아는 라이선스('cc_by_sa_4_0')이고 본문·출처
+ * 문구가 비지 않았고 문서·판(영구 링크)·라이선스 링크가 모두 맞을 때만. 하나라도 어긋나면 보이지 않는다
+ * (fail-closed — CC BY-SA 출처·라이선스 표시 없이 본문만 보일 수는 없다).
+ */
+export function isShowableWikipedia(supplement: IntroductionSupplement): boolean {
+  return (
+    supplement.source === 'wikipedia' &&
+    supplement.license_kind === 'cc_by_sa_4_0' &&
+    supplement.description.trim().length > 0 &&
+    supplement.attribution.trim().length > 0 &&
+    supplement.license_label.trim().length > 0 &&
+    isWikipediaUrl(supplement.source_url) &&
+    isWikipediaRevisionUrl(supplement.revision_url) &&
+    isCcBySa40LicenseUrl(supplement.license_url)
+  );
+}
+
+/** 상세 카드의 위키백과 보조 소개 — place만 가진다. 보일 것이 없으면 null. */
+export function cardWikipedia(
+  card: FeatureDetailCard | null | undefined,
+): IntroductionSupplement | null {
+  if (!card || card.kind !== 'place') return null;
+  // 스키마를 거치지 않은 카드(옛 캐시·테스트 mock)에는 필드가 없을 수 있다.
+  const supplements: readonly IntroductionSupplement[] = card.introduction_supplements ?? [];
+  return supplements.find(isShowableWikipedia) ?? null;
+}
+
+/**
+ * 위키백과 칸을 어디에 둘지(ADR-082 · Map ADR-131 표시 규칙).
+ *
+ * - 원천 소개문(`introduction.overview` — TourAPI·국가유산청 등)이 있으면 그것이 소개다 → 위키백과는 별도
+ *   "위키백과" 칸(`'separate'`). 두 글을 한 문단으로 합치지 않는다.
+ * - 원천 소개문이 없으면 위키백과를 소개 자리에 둔다(`'intro'`) — 원천 이미지가 있으면 그 아래.
+ * - 위키백과가 없으면 null.
+ */
+export function wikipediaPlacement(
+  introduction: SourceIntroduction | null | undefined,
+  wikipedia: IntroductionSupplement | null | undefined,
+): 'intro' | 'separate' | null {
+  if (!wikipedia) return null;
+  return introduction?.overview ? 'separate' : 'intro';
+}
+
+/** 장소 정보 패널·시트의 소개 항목 구성 — 원천 소개와 위키백과를 어느 항목에 둘지 한 번에 정한다. */
+export interface IntroductionLayout {
+  /** `소개` 항목을 만들지(원천 소개가 보이거나 위키백과가 소개 자리일 때). */
+  about: boolean;
+  /** `소개` 항목 안에 원천 소개를 그릴지(`introductionHasContent`). */
+  sourceInAbout: boolean;
+  /** `소개` 항목 안(원천 이미지 아래)에 그릴 위키백과 — 원천 소개문이 없을 때만. */
+  wikipediaInAbout: IntroductionSupplement | null;
+  /** 별도 `위키백과` 항목에 그릴 위키백과 — 원천 소개문이 있을 때만. */
+  wikipediaSeparate: IntroductionSupplement | null;
+}
+
+export function introductionLayout(
+  introduction: SourceIntroduction | null | undefined,
+  wikipedia: IntroductionSupplement | null | undefined,
+  failedUrls: ReadonlySet<string>,
+): IntroductionLayout {
+  const placement = wikipediaPlacement(introduction, wikipedia);
+  const sourceInAbout = introductionHasContent(introduction, failedUrls);
+  const wikipediaInAbout = placement === 'intro' ? (wikipedia ?? null) : null;
+  return {
+    about: sourceInAbout || wikipediaInAbout !== null,
+    sourceInAbout,
+    wikipediaInAbout,
+    wikipediaSeparate: placement === 'separate' ? (wikipedia ?? null) : null,
+  };
 }
 
 /** 출처 줄 — "출처: 한국관광공사" 또는 "출처: … · 기준일 2026-05-31". */
