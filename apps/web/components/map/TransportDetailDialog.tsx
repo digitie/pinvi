@@ -9,6 +9,11 @@ import {
 } from '@/components/map/FuelStationInfo';
 import { RestAreaFoodSection } from '@/components/map/RestAreaFoodSection';
 import { isAbortError } from '@/lib/abort';
+import {
+  FUEL_SOURCE,
+  REST_AREA_FUEL_SOURCE,
+  TRANSPORT_SOURCE_LINE,
+} from '@/lib/sourceAttributionLabels';
 import { apiClient } from '@/lib/api';
 import type { TransportDetailTarget } from '@/lib/useTransportLayers';
 import { ApiError, transportApi } from '@pinvi/api-client';
@@ -175,10 +180,6 @@ function FuelHistory({ featureId }: { featureId: string }) {
     </div>
   );
 }
-
-/** transport `collectionSourceLabel`의 주유소·유가 문구 + 원천 기관. */
-const FUEL_SOURCE = '전국 주유소·유가 정보 · 한국석유공사 오피넷';
-const REST_AREA_FUEL_SOURCE = '고속도로 휴게소 유가 정보 · 한국도로공사';
 
 function FuelStationBody({ item, nowMs }: { item: FuelStationItem; nowMs: number }) {
   const [showHistory, setShowHistory] = useState(false);
@@ -418,7 +419,7 @@ function TransportDetailDialogView1({ viewModel }: { viewModel: TransportDetailD
                 label="유가"
               />
             )}
-            <p>출처: 한국석유공사·한국도로공사·한국공항공사(kor-travel-map 경유)</p>
+            <p>{TRANSPORT_SOURCE_LINE}</p>
           </div>
         ) : null
       }

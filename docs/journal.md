@@ -1,3 +1,43 @@
+## 2026-12-01 (claude) — 데이터 출처 고지 #829 적대 리뷰 2건 반영(ADR-084 개정)
+
+- 리뷰(라이선스·데이터 정확성 / 화면·접근성·시험) 판정 둘 다 "머지 보류". main(#823 머지)으로 rebase — CHANGELOG·journal·
+  resume 머리 충돌은 이 PR 항목을 위에 두고 합쳤다.
+- #830(ADR-085) 머지(`52e2fcb5`) 뒤 다시 rebase — decisions(ADR-084 → ADR-085 순)·journal·resume·CHANGELOG 충돌은 양쪽을 모두
+  남겼다. 고지의 사진 표기 방법을 #830 실제 문구로 확정: 사진마다 `'저작물명'(작성자: …) · 출처: 한국관광공사, 누리집↗ · 공공누리
+  유형↗`(관광사진 = 포토코리아 — 열면 콘텐츠랩으로 넘어감, TourAPI = 대한민국 구석구석), 마커 팝업만 압축(기관명이 누리집 링크),
+  관광사진 몫 3장·"사진 N장 더 있음", 고캠핑 휴장 배지 "현재 휴장 · YYYY-MM-DD 기준", 해수욕장 "해수욕장 안내" 칸(특징·폭·총연장·
+  관련 사이트·비상연락처). 2차 원천 "보여 주는 중"의 근거는 2차 쌍 배포 하나(Map #1583~#1588 + 이 PinVi). 대조 시험에
+  `KTO_SOURCE_SITES`(표기 방법 "출처: 한국관광공사, 포토코리아"·"…, 대한민국 구석구석" + 원문 링크)·`TEMPORARILY_CLOSED_LABEL`·
+  `BEACH_GUIDE_TITLE`과 2차 원천 출처 이름표(관광사진 갤러리·고캠핑·해양수산부)를 더했다.
+- [H-1/A2 차단] 위키백과를 3절 "보여 주는 중"으로(#823 머지·`pinvi_wikipedia_enabled` 기본 true). 표기 방법을 실제 UI로 — 제목
+  "위키백과 · 도입부 발췌", 출처 링크는 보여 준 판(`?oldid=`), 링크 글자 "위키백과 '제목' 문서 도입부 발췌(평문) · CC BY-SA 4.0".
+- 2차 원천(관광사진 Map #1584·고캠핑 #1585·두루누비 #1586·해수욕장 #1583·도시공원/농어촌체험휴양마을 #1588)을 "보여 주는 중 —
+  2차 원천 배포부터"로(코디네이터 지시: 상태 기준은 PinVi 머지가 아니라 Map 배포, 이 PR과 Map 2차 PR이 같은 2차 쌍 배포). "보여 줄
+  예정" 절은 없앴다. 관광사진은 공공누리 제1유형(포털 15101914 "제한 없음" + "공공누리 1유형의 콘텐츠"), 고캠핑은 15101933 "제한
+  없음". 두루누비 길은 PinVi 검색·여행 일정에 route로 보인다(`MapSearchBox`·`TripPoiList` route 줄). 관광사진·TourAPI 사진 표기
+  문구는 #830(ADR-085) 리뷰 반영본이 머지되면 그 실제 문구로 맞춘다.
+- [M-1] 빠진 원천: 철도역(KRIC 1294 — Map `transport_reference_places`, 2026-11-10 prod 적재), 여객선 항구(국내선박운항정보), 공항(Map
+  `krairport` — 한국공항공사·인천국제공항공사, 교통 상세 출처 줄 "한국공항공사" 포함), kor-travel-concierge YouTube 장소 후보(Map
+  월간 적재, PinVi는 이름·위치·분류만 — `youtube_*` 필드를 보이는 화면 없음). PinVi in-bounds·검색은 원천으로 거르지 않으므로 다
+  지도·검색에 나온다.
+- [M-2/A4] 카카오·네이버 "저장하지 않음"을 PinVi 직접 조회로 좁히고, "Google Places·카카오·네이버 전화번호 보강" 항목을 새로 뒀다
+  — Map `apply_place_phone_enrichment`가 저장한 `detail.phones`를 PinVi가 "공공데이터(한국 여행 지도)" 출처로 보이고
+  `trip_poi_place_details`에 저장한다. 오표기·약관 적합성은 `[공개 전 확정]` + T-DATA-SOURCES ⑧.
+- 이용약관 제10조 제2항: 고의·중대한 과실 단서 + 약관규제법 제7조 제1호 검토 마커(웹도 단서). 동의 기록 버전 `v1.0` 고정 결함은
+  T-DATA-SOURCES ⑨.
+- [A3] 로그인한 웹 앱의 설정 화면 아래 "약관·정책"(`nav`, 5문서). `lib/legalDocLinks.ts`(본문 없는 가벼운 목록 — 클라이언트 설정
+  화면이 문서 본문 묶음을 끌어오지 않게), colophon 라벨도 여기서 만든다. 모바일은 법률 메뉴·웹 주소 설정이 없어 두지 않았다.
+- [A5] 링크 목록 `ul.list-none`에 `role="list"`. [L-1] "원문 그대로"를 소개문·설명문으로 좁히고 이름표·형식 정리 문구는 시스템이
+  만든다고 밝혔다. [L-2] 기상청 "제3자 권리 포함 : 저작권 표시".
+- 시험: `dataSourcesCoverage.test.ts`(신규) — 화면 출처 문구(`@pinvi/domain` `PLACE_DETAIL_SOURCE_LABELS`, 날씨 `PROVIDER_LABELS`,
+  `lib/sourceAttributionLabels`의 카카오·네이버·교통 출처 줄, `vworld-map-core` style attribution, `WIKIPEDIA_EXCERPT_LABEL`)가
+  3절 표기 방법에 있어야 하고 다른 절에 출처 항목이 없어야 한다. 변이 확인: 정본·웹 양쪽에서 "출처: wttr.in"·브이월드 문구를
+  지우면 legalDocsSync는 통과하고 이 시험만 실패한다. 컴포넌트 안 상수는 React Doctor `only-export-components` 때문에
+  `lib/sourceAttributionLabels.ts`로 옮겼다. legalDocsSync에 링크 목록 = `LEGAL_SLUGS`, 제10조 단서. e2e `legal.e2e.ts`에 설정
+  화면(1280·390px) → 약관·정책 → 고지 2건.
+- 검증(WSL Docker, 메모리 상한): 전 워크스페이스 typecheck·lint, web doctor 0, web vitest 126 files/792, domain 30 files/223,
+  Playwright 빌드 후 `legal`·`settings-mcp-tokens` 8 passed, `settings-*`·`map-transport*`·`trip-detail`·`admin-feature-detail-subpages`
+  45 passed(10 skipped — 기존 조건부).
 ## 2026-12-01 (claude) — #830 적대 리뷰 2인 반영: 이미지 URL 엄격 파싱·공공누리 출처표시·휴장 배지 기준일·관광사진 몫 (ADR-085 개정)
 
 - 판정 둘 다 "조건부 머지 가능". 머지 순서는 코디네이터 결정으로 **#830 먼저, #829를 그 위로 rebase** — 출처 고지 문서
@@ -66,6 +106,39 @@
   피했고 법무 문서·워크플로는 건드리지 않았다. 고지의 관광사진·고캠핑·해수욕장 상태 갱신은 나중에 머지되는 쪽(T-NEW-SOURCES ②).
 - Map 계약 재vendor는 Map 2차 PR 머지 뒤 따로(T-NEW-SOURCES ①) — 해수욕장 #1583이 수정 중이라 그때 `BeachProfile` 필드를 다시 대조한다.
 
+## 2026-11-30 (claude) — 데이터 출처·라이선스 고지(`/legal/data-sources`)·이용약관 제3자 콘텐츠 조항(draft-0.2, ADR-084)
+
+- 요청(적대 리뷰 권고 2건): ① 위키백과(CC BY-SA 4.0)·공공누리(0~4유형) 출처를 한곳에 모은 페이지 ② 이용약관에 "누구나
+  편집하는 위키백과 발췌이며 정확성을 보증하지 않음". 법률 자문이 아니며 변호사 검토 마커를 남겼다.
+- 출처 조사(코드 기준): 장소 소개·이용 안내 원천 `SOURCE_ATTRIBUTION`(TourAPI·국가유산청·박물관미술관/휴양림 표준데이터),
+  날씨 제공자 라벨(`weatherProviderLabels.ts` — 기상청·환경공단·국립해양조사원·산림청·한국도로공사·국외 4곳), 교통(오피넷·
+  도로공사, 상표 GIF는 `public/fuel-brands/README.md`), 카카오·네이버 display-only(ADR-054), 지도 타일 브이월드(vendored
+  `vworld-map-core` style `attribution: '공간정보 오픈플랫폼 브이월드'` — 웹 MapLibre 기본 출처 컨트롤·RN `attributionPosition`으로
+  이미 화면에 보인다), Maki 아이콘(unpkg), Map provider 카탈로그(인허가·표준데이터·산림청·국립공원공단·파일데이터·KHOA).
+  예정: 위키백과(#823)·관광사진·고캠핑·두루누비·해수욕장·도시공원/농어촌체험휴양마을.
+- 웹 확인(공공데이터포털): TourAPI "이용허락범위 제한 없음"(사진은 공공누리 유형별, 기업 CI·BI 금지), 기상청 단기예보 제1유형,
+  **에어코리아 제3유형(변경금지)** — 화면 표기 '환경공단'과 metric 변환 문제를 T-DATA-SOURCES ②로. 브이월드·오피넷·국가유산청
+  저작권정책, Open-Meteo 라이선스는 페이지를 읽지 못해 `[공개 전 확정]`. 근거 URL은 `docs/legal/README.md`.
+- `docs/legal/data-sources.md` draft-0.1: 7절(고지·공공누리 유형·보여 주는 출처 17·보여 줄 출처 6·재사용·확인 남은 항목·변경),
+  출처마다 상태·제공기관·표시하는 정보·라이선스·표기 방법·원문 여섯 줄. 웹 `apps/web/lib/legalDataSources.ts`(`LEGAL_DOCS`
+  다섯째 문서 → colophon "데이터 출처·라이선스" 링크·정적 경로 자동). `components/legal/LegalSectionContent.tsx`: h2 절 > h3 출처,
+  `dl` 여섯 칸, 외부 링크는 새 창 `rel="noopener noreferrer"` + 아이콘 `aria-hidden` + sr-only "(새 창)", 링크 글자는 목적지 이름.
+  이름 붙은 `section`은 region 랜드마크가 되어 23개가 랜드마크 목록을 덮으므로 이름을 붙이지 않았다.
+- 이용약관 draft-0.2: 제2조 "제3자 콘텐츠" 정의, 제6조 (제3자 콘텐츠) 신설(비보증·위키백과 편집 가능성·현장 확인·원 라이선스·
+  출처 오류 알림 처리), 뒤 조 번호 하나씩 미룸(제4조 참조는 그대로). 리뷰가 말한 "제2조"는 웹 요약본의 제2조(= 정본 제5조)였다.
+  웹 게시본을 정본 11개 조 + 부칙 전부로 교체(종전 5개 조 요약본).
+- 재동의 없음(#819·#826 판단과 같음): 표시 버전 draft-0.2 ≠ 동의 기록 버전 `v1.0`, 동의 게이트는 버전을 거르지 않음, 근거는
+  내부 테스트 단계. 제6조 면책·재사용 조건은 이용자에게 불리하게 읽힐 수 있어 시행 뒤 바꾸면 30일 사전 공지 대상, 약관규제법
+  제7조 검토 마커.
+- 시험: `legalDocsSync.test.ts` 확장 — 모든 웹 문서 정본 파일·버전·시행일, README 표 경로 = `LEGAL_SLUGS`, 이용약관 조 제목·순서·
+  제6조 핵심 문구, 데이터 출처 고지는 요약·문단·참고 링크·출처 항목 글자 대조, 이름 중복 없음·https 원문 링크, `[공개 전 확정]`
+  수 일치. 변이 확인(정본 한 글자·링크·README 경로·조 제목을 바꾸면 실패). `LegalSectionContent.test.tsx` 3, e2e `legal.e2e.ts`
+  4건 추가(colophon → 고지, 제목 단계 h1→h2→h3, 외부 링크 42개 전부 새 창·noopener noreferrer, 제6조, 320·390px에서
+  가로 넘침 0·외부 링크 화면 안·44px 표적·바닥글 링크가 화면 안 — 코디네이터 지시로 모바일 너비 추가). web CI 경로를
+  `docs/legal/**`로, aggregate 게이트에 `docs/legal/` 접두(web.yml과 같은 집합).
+- 검증(WSL Docker node 26.13.1·npm 12.0.1 `npm ci`, 메모리 상한): web typecheck·eslint·doctor 0, vitest 124 files/771 passed,
+  Playwright(`pinvi-pw-node26:1.65.0`, 빌드 후) `legal.e2e.ts`(5)·`maplibre-worker.e2e.ts`(3) 통과, CI e2e green.
+- 모바일 앱에는 법률 메뉴가 없어 링크를 두지 않았다(T-DATA-SOURCES ④).
 ## 2026-11-30 (claude) — 장소 상세 위키백과 소개(보조 칸, CC BY-SA 4.0) — ADR-082, Map ADR-131·133 소비 (#823 리뷰 반영·리베이스)
 
 - 요청(소유자, 내부 테스트 단계·비상업): 장소 상세 정보 원천에 위키백과 추가. Map이 `GET /v1/features/{id}`에
