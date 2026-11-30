@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
+import json
 import os
 from collections.abc import Mapping
 from dataclasses import dataclass
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from typing import Any
 from zoneinfo import ZoneInfo
 
@@ -13,8 +14,20 @@ from dagster import Backoff, Failure, Field, RetryPolicy, asset
 from sqlalchemy.ext.asyncio import AsyncConnection
 
 from pinvi.etl.resources import PinviDatabaseResource
+from pinvi.etl.retention_watch import (
+    AUTO_REVOCATION_LOOKBACK_DAYS,
+    NOTICE_CATEGORY,
+    RetentionWatch,
+    judge_scheduled_retention,
+    pending_since,
+)
 from pinvi.etl.sql.retention import LATEST_SCHEDULED_RETENTION_SQL as _LATEST_SCHEDULED_SQL
 from pinvi.etl.sql.retention import PII_RETENTION_SUMMARY_SQL as _PII_RETENTION_SUMMARY_SQL
+from pinvi.etl.sql.retention import RETENTION_NOTICE_INSERT_SQL as _NOTICE_INSERT_SQL
+from pinvi.etl.sql.retention import (
+    SCHEDULED_RETENTION_AUTO_REVOCATIONS_SQL as _AUTO_REVOCATIONS_SQL,
+)
+from pinvi.etl.sql.retention import SCHEDULED_RETENTION_STATE_SQL as _STATE_SQL
 
 DEFAULT_USER_PII_GRACE_DAYS = 30
 DEFAULT_SESSION_GRACE_DAYS = 30
@@ -172,6 +185,7 @@ async def pinvi_pii_retention(  # type: ignore[no-untyped-def]
     db: PinviDatabaseResource,
 ) -> dict[str, Any]:
     current = datetime.now(UTC)
+    today_kst = current.astimezone(ZoneInfo("Asia/Seoul")).date()
     user_pii_grace_days = int(
         context.op_config.get("user_pii_grace_days", DEFAULT_USER_PII_GRACE_DAYS)
     )
@@ -187,64 +201,59 @@ async def pinvi_pii_retention(  # type: ignore[no-untyped-def]
                 user_pii_grace_days=user_pii_grace_days,
                 session_grace_days=session_grace_days,
             )
-            latest = (await conn.execute(_LATEST_SCHEDULED_SQL)).mappings().first()
+            rows = list((await conn.execute(_LATEST_SCHEDULED_SQL)).mappings())
+            state = (
+                (await conn.execute(_STATE_SQL, {"pending_since": pending_since(today_kst)}))
+                .mappings()
+                .first()
+            )
+            revocations = list(
+                (
+                    await conn.execute(
+                        _AUTO_REVOCATIONS_SQL,
+                        {"revoked_since": current - timedelta(days=AUTO_REVOCATION_LOOKBACK_DAYS)},
+                    )
+                ).mappings()
+            )
+        watch = judge_scheduled_retention(
+            rows,
+            state,
+            revocations,
+            today_kst=today_kst,
+            execute_enabled=_env_flag("PINVI_RETENTION_EXECUTE_ENABLED"),
+            auto_execute_enabled=_env_flag("PINVI_RETENTION_AUTO_EXECUTE_ENABLED"),
+        )
+        if watch.notices:
+            async with engine.begin() as conn:
+                await enqueue_retention_notices(conn, watch.notices)
     finally:
         await engine.dispose()
 
     context.add_output_metadata(summary.metadata())
-    context.add_output_metadata(
-        scheduled_retention_metadata(
-            latest,
-            today_kst=current.astimezone(ZoneInfo("Asia/Seoul")).date(),
-            execute_enabled=_env_flag("PINVI_RETENTION_EXECUTE_ENABLED"),
-            auto_execute_enabled=_env_flag("PINVI_RETENTION_AUTO_EXECUTE_ENABLED"),
-        )
-    )
+    context.add_output_metadata(scheduled_retention_metadata(watch))
     return summary.result()
 
 
-def scheduled_retention_metadata(
-    row: Mapping[str, Any] | None,
-    *,
-    today_kst: date | None = None,
-    execute_enabled: bool = False,
-    auto_execute_enabled: bool = False,
-) -> dict[str, Any]:
-    """마지막 예약 파기(ADR-083) 영수증을 metadata로. 알림을 태울 상태면 `Failure`(재시도 없음).
-
-    판정은 **kill switch와 예약 실행이 모두 켜져 있고 유효한 승인이 있을 때만** 한다(그 밖의 상태는 정상 — 꺼진 배포·
-    승인 전 dry-run 단계에서 경보를 내지 않는다).
-
-    - 최근(KST 어제 이후) 예약 영수증이 `failed`이고 그 뒤 성공한 실행(관리자 수동 포함)이 없으면 실패.
-    - 예약 영수증이 없거나 마지막 영수증이 2일 이상 지났으면 실패(worker 멈춤). 이 asset은 KST 05:30(예약 04:45 뒤)에 돈다.
-
-    결정적 상태라 재시도해도 같은 답이다 — `Failure(allow_retries=False)`로 RetryPolicy를 건너뛴다.
-    """
-    armed = execute_enabled and auto_execute_enabled and bool(row is not None and row["approved"])
-    if row is None:
-        # 예약 영수증이 하나도 없으면 승인도 없다 — 무장 전이라 판정하지 않는다.
-        return {"scheduled_retention": "none", "scheduled_retention_armed": False}
-    schedule_date = row["schedule_date"]
-    metadata = {
-        "scheduled_retention_date": str(schedule_date),
-        "scheduled_retention_mode": str(row["mode"]),
-        "scheduled_retention_status": str(row["status"]),
-        "scheduled_retention_armed": armed,
-    }
-    if not armed or today_kst is None:
-        return metadata
-    recent = schedule_date >= today_kst - timedelta(days=1)
-    if row["status"] == "failed" and recent and not row["resolved"]:
-        raise Failure(
-            description=f"예약 자동 파기 실패({schedule_date}) — /admin/retention 영수증 확인",
-            allow_retries=False,
+async def enqueue_retention_notices(
+    conn: AsyncConnection, notices: tuple[dict[str, Any], ...]
+) -> None:
+    """자동 무효화 정보성 알림을 system outbox에 영수증마다 한 번 넣는다(이미 있으면 건너뛴다)."""
+    for notice in notices:
+        await conn.execute(
+            _NOTICE_INSERT_SQL,
+            {
+                "category": NOTICE_CATEGORY,
+                "payload": json.dumps(notice, ensure_ascii=False),
+                "run_id": notice["retention_run_id"],
+            },
         )
-    if schedule_date <= today_kst - timedelta(days=2):
-        raise Failure(
-            description=f"예약 파기 영수증이 {schedule_date} 뒤로 없다 — API worker 확인",
-            allow_retries=False,
-        )
-    return metadata
+
+
+def scheduled_retention_metadata(watch: RetentionWatch) -> dict[str, Any]:
+    """판정(`pinvi.etl.retention_watch`)을 metadata로. 경보면 `Failure`(재시도 없음 — 결정적 상태라 같은 답이다)."""
+    if watch.alarm is not None:
+        raise Failure(description=watch.alarm, allow_retries=False)
+    return {**watch.metadata, "scheduled_retention_notices": len(watch.notices)}
 
 
 def _env_flag(name: str) -> bool:

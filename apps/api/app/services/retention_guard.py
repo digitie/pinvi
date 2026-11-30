@@ -14,7 +14,6 @@
 
 from __future__ import annotations
 
-import os
 from collections.abc import Mapping
 from typing import Any, Literal
 
@@ -71,10 +70,18 @@ RETENTION_CATEGORIES: tuple[str, ...] = (
 )
 
 
+#: 파기 동작(지우는 SQL·순서·조건)의 버전. 승인 스냅샷에 들어가 승인 때와 다르면 승인이 무효가 된다.
+#: 이미지 revision을 쓰지 않는다 — 파기와 무관한 배포마다 승인이 풀리면 운영자가 매번 재승인해야 하고, 무효화가 잦으면
+#: 그 신호가 무뎌진다(운영 재리뷰). **파기 SQL·조건을 바꾸면 이 값을 올린다** — 잊지 않게
+#: `tests/unit/test_privacy_retention_defaults.py::test_retention_logic_version_tracks_destructive_sql`가 파기 SQL의
+#: 해시를 이 버전과 함께 고정한다.
+RETENTION_LOGIC_VERSION = "2026-11-30.1"
+
+
 def app_fingerprint() -> dict[str, Any]:
-    """승인 스냅샷에 넣는 앱 식별 — 이미지 revision(`PINVI_SOURCE_REVISION`)과 파기 범주 목록."""
+    """승인 스냅샷에 넣는 앱 식별 — 파기 로직 버전(`RETENTION_LOGIC_VERSION`)과 파기 범주 목록."""
     return {
-        "revision": os.environ.get("PINVI_SOURCE_REVISION", "development"),
+        "logic_version": RETENTION_LOGIC_VERSION,
         "categories": list(RETENTION_CATEGORIES),
     }
 

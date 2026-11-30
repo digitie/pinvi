@@ -489,7 +489,7 @@ Mutation body:
   예약으로도 돈다. 예약 행은 `trigger="schedule"`·`actor_user_id=null`·`schedule_date`(KST)).
 - `POST /admin/retention/runs/{run_id}/approve`(admin·cpo, `{access_reason}`): 가장 최근 예약 dry-run 영수증을 승인한다
   (`status=approved`, 감사 `retention.schedule_approve`). 승인 24시간 뒤부터 예약 실행이 실제로 지운다. 최신이 아니거나 이미
-  승인된 영수증, KST 어제보다 오래된 영수증, 기간·앱 revision이 다른 영수증, 스위치가 꺼진 상태는 `409 RETENTION_APPROVAL_INVALID`.
+  승인된 영수증, KST 어제보다 오래된 영수증, 기간·파기 로직 버전이 다른 영수증, 스위치가 꺼진 상태는 `409 RETENTION_APPROVAL_INVALID`.
 - `POST /admin/retention/runs/{run_id}/revoke`(admin·cpo, `{access_reason}`): 승인 해제(감사 `retention.schedule_revoke`).
 - `POST /admin/retention/execute`는 `dry_run_id`(24시간 안 같은 범위 관리자 dry-run)가 필수이고 `confirm_phrase`는
   `<설정 문구> <dry_run_id 앞 8자리>`. 그 dry-run보다 후보가 급증하면 `409 RETENTION_SCOPE_GREW`, dry-run이 맞지 않으면

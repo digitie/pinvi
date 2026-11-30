@@ -3,18 +3,19 @@
 API 프로세스 안 worker가 `pinvi_retention_auto_check_interval_seconds`마다 깨어, KST로 그날의 실행 시각
 (기본 04:45)이 지났고 그날의 예약 영수증이 없으면 한 번 실행한다.
 
-- **하루 한 번**: `retention_runs`의 부분 unique(`schedule_date` WHERE trigger='schedule')가 보장한다. worker가
-  여럿(uvicorn workers)이거나 재기동해도 같은 날 두 번 지우지 않는다. 막힌 날(kill-switch·precheck)도 실패 영수증을
-  남겨 그날은 다시 시도하지 않는다.
+- **하루 한 번(범위마다)**: `retention_runs`의 부분 unique(`(schedule_date, scope)` WHERE trigger='schedule')가 보장한다
+  — 예약 실행은 `pii`·`location` 두 행, 승인 전·재승인 대기의 dry-run은 `all` 한 행이다. worker가 여럿(uvicorn workers)이거나
+  재기동해도 같은 날 같은 범위를 두 번 지우지 않는다. 막힌 날(kill-switch·precheck)도 그 범위의 실패 영수증을 남겨 그날은
+  다시 시도하지 않는다.
 - **승인 없이는 지우지 않는다**: 관리자가 가장 최근 예약 dry-run 영수증을 승인(`POST /admin/retention/runs/{id}/approve`,
   감사 기록 `retention.schedule_approve`)하고 `pinvi_retention_approval_min_wait_hours`(기본 24시간)가 지나야 실제로
   지운다. 그 전에는 매일 dry-run 영수증(후보 건수·처리 범위)만 남긴다. 복원·복제한 DB라도 승인 행이 없으면 지우지 않는다.
   예약 실행의 감사 행위자는 그 승인자다.
 - **굳은 `executing` 정리**: 실행마다 먼저 `pinvi_retention_stale_executing_hours`(기본 6시간) 넘게 `executing`인 영수증을
   `failed`(`STALE_EXECUTING`)로 바꾼다 — 프로세스가 도중에 죽거나 취소되면 남는 행이고, 그대로 두면 이후 실행이 모두 막힌다.
-- **범위**: `scope="all"`(PII 익명화·탈퇴 회원 콘텐츠·메일/동의/권리 요청 기록·위치 확인자료) 뒤 프로필 사진 파일
-  삭제, 그다음 휴지통 정리(30일 지난 여행·첨부 파일). 휴지통 정리는 실행 한 번에 묶음 상한이 있어 남은 것은 다음
-  날 이어 한다.
+- **범위**: `pii`(PII 익명화·탈퇴 회원 콘텐츠·메일/동의/권리 요청 기록) 뒤 프로필 사진 파일 삭제와 휴지통 정리(30일
+  지난 여행·첨부 파일), 그다음 `location`(위치 확인자료 아카이브·6개월 파기)을 따로 돈다 — 위치 precheck가 막혀도 PII
+  파기는 진행한다. 휴지통 정리는 실행 한 번에 묶음 상한이 있어 남은 것은 다음 날 이어 한다.
 - **로그에는 건수만** 남긴다. 사용자 식별자·이메일은 남기지 않는다. 관리자 감사 기록(`admin_audit_log`)은 사람
   행위자가 있어야 하므로 예약 실행은 `retention_runs` 영수증이 증적이다.
 """

@@ -721,7 +721,8 @@ async def approval_invalid_reason(
     """살아 있는 승인이 더는 유효하지 않은 이유. 유효하면 None.
 
     - `approver_lost_role`: 승인자가 admin·cpo가 아니거나 비활성·탈퇴 중이다.
-    - `params_changed`·`app_changed`: 기간 파라미터, 앱 revision, 파기 범주가 승인 때와 다르다.
+    - `params_changed`·`app_changed`: 기간 파라미터, 파기 로직 버전(`RETENTION_LOGIC_VERSION`), 파기 범주가 승인 때와
+      다르다.
     - `receipt_gap`: 승인 뒤 예약 영수증이 하루 넘게 빠졌다(스위치를 내렸다 올렸거나 worker가 멈췄다). 첫 실행 대기
       (승인 + 대기 시간)까지는 공백으로 보지 않는다.
     """
@@ -922,12 +923,12 @@ def kst_date(value: datetime) -> date:
 
 
 def _assert_same_basis(baseline: dict[str, Any], current: dict[str, Any]) -> None:
-    """기준 스냅샷과 지금의 기간 파라미터·앱 revision·파기 범주가 같아야 한다."""
+    """기준 스냅샷과 지금의 기간 파라미터·파기 로직 버전·파기 범주가 같아야 한다."""
     if baseline.get("params") != current.get("params"):
         raise RetentionDryRunInvalidError("retention period parameters changed since the dry-run")
     if baseline.get("app") != current.get("app"):
         raise RetentionDryRunInvalidError(
-            "app revision or retention categories changed since the dry-run"
+            "retention logic version or categories changed since the dry-run"
         )
 
 

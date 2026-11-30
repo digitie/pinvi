@@ -47,7 +47,8 @@
 **승인 후 매일 자동 실행**(2026-11-30 소유자 결정 + 적대 리뷰, ADR-083). API 안 worker(`app/services/retention_scheduler.py`)가
 KST 04:45 뒤 하루 한 번 돈다. kill-switch `pinvi_retention_execute_enabled`·`pinvi_retention_auto_execute_enabled` 기본 false.
 켜도 관리자가 예약 dry-run 영수증을 승인하고 24시간이 지나야 실제로 지운다(그 전엔 dry-run 영수증만). Dagster
-`pinvi_pii_retention`(KST 05:30)은 dry-run 집계 + 마지막 예약 영수증 감시(실패·2일 멈춤이면 알림):
+`pinvi_pii_retention`(KST 05:30)은 dry-run 집계 + 예약 영수증 감시(범위별 실패·2일 멈춤·승인 없이 3일이면 경보, 자동
+무효화는 정보성 알림 — ADR-083 §8):
 
 - 탈퇴 (`users.status='pending_delete'`) + 30일 경과 → PII 컬럼 NULL 또는
   `deleted+<uid>@deleted.pinvi.local`, 최종 `users.status='deleted'`

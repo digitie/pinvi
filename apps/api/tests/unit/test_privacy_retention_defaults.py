@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+import hashlib
 import logging
 import re
 from pathlib import Path
+
+import pytest
 
 from app.core.config import Settings
 from app.core.pii_masking import MASKED_IP, AccessLogIpMaskingFilter, mask_email, mask_ip
@@ -207,3 +210,45 @@ def test_access_log_masks_emails_in_path_and_query() -> None:
     assert record.getMessage() == (
         '203.0.113.0 - "GET /admin/users?q=a***@example.com&x=b***%40mail.co.kr HTTP/1.1" 200'
     )
+
+
+# 파기 SQL이 바뀌면 이 해시가 깨진다. 파기 동작(지우는 대상·조건·순서)이 바뀌었으면 `RETENTION_LOGIC_VERSION`을 올리고
+# (승인이 다시 필요해진다) 해시를 갱신한다. 주석·서식만 바뀌었으면 해시만 갱신한다. 둘은 한 쌍으로 고정한다.
+_RETENTION_LOGIC_PIN = (
+    "2026-11-30.1",
+    "9825270a898bb07f464f8f65859ad50d474a86fa429774b213b4a619e213685d",
+)
+
+
+def test_retention_logic_version_tracks_destructive_sql() -> None:
+    from app.services import admin_retention, record_retention, retention_guard
+
+    statements = [
+        admin_retention._EXECUTE_PII_SQL,
+        admin_retention._ARCHIVE_LOCATION_SQL,
+        admin_retention._DELETE_ARCHIVED_LOCATION_SQL,
+        record_retention._TRANSFER_SQL,
+        record_retention._WITHDRAWN_CONTENT_SQL,
+        record_retention._RECORDS_SQL,
+        record_retention._LOCATION_ARCHIVE_PURGE_SQL,
+    ]
+    digest = hashlib.sha256(
+        "\n--\n".join(str(statement) for statement in statements).encode()
+    ).hexdigest()
+    assert (retention_guard.RETENTION_LOGIC_VERSION, digest) == _RETENTION_LOGIC_PIN, (
+        "파기 SQL이 바뀌었다 — 동작이 바뀌었으면 RETENTION_LOGIC_VERSION을 올리고, 아니면 해시만 갱신하라"
+    )
+    assert retention_guard.app_fingerprint() == {
+        "logic_version": retention_guard.RETENTION_LOGIC_VERSION,
+        "categories": list(retention_guard.RETENTION_CATEGORIES),
+    }
+
+
+def test_unrelated_deploy_keeps_the_approval_fingerprint(monkeypatch: pytest.MonkeyPatch) -> None:
+    """파기와 무관한 배포(이미지 revision만 바뀜)에서는 승인이 풀리지 않는다(운영 재리뷰)."""
+    from app.services.retention_guard import app_fingerprint
+
+    monkeypatch.setenv("PINVI_SOURCE_REVISION", "a" * 40)
+    before = app_fingerprint()
+    monkeypatch.setenv("PINVI_SOURCE_REVISION", "b" * 40)
+    assert app_fingerprint() == before

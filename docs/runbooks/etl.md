@@ -41,6 +41,7 @@ apps/etl/
 │       ├── schedules.py                 # KASI cron + email/telegram/retention/location/weather cron
 │       ├── jobs.py                      # kasi_poi_rise_set_job (POI 출몰시각 one-shot)
 │       ├── sensors.py                   # pinvi_run_failure_sensor (ADR-050 실패 통지, T-291)
+│       ├── retention_watch.py           # 예약 파기 영수증 판정(ADR-083, Dagster 비의존 — API 통합 시험이 같은 함수를 쓴다)
 │       └── assets/
 │           ├── __init__.py
 │           ├── pinvi_email_outbox.py
