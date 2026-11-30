@@ -2,6 +2,7 @@
 
 import { SourceIntroduction } from '@/components/map/SourceIntroduction';
 import { VisitGuide } from '@/components/map/VisitGuide';
+import { WikipediaIntroduction } from '@/components/map/WikipediaIntroduction';
 import { PoiWeatherBadge } from '@/components/weather/WeatherBadge';
 import { WeatherForecastBody } from '@/components/weather/WeatherForecastPopup';
 import { useFeatureDetailCard } from '@/lib/useFeatureDetailCard';
@@ -17,7 +18,9 @@ import {
   activeAlerts,
   cardIntroduction,
   cardVisitGuide,
-  introductionHasContent,
+  cardWikipedia,
+  introductionLayout,
+  type IntroductionLayout,
   omitShownHours,
   visitGuideHasContent,
   hasAnyPlaceDetail,
@@ -27,9 +30,14 @@ import {
   type WeatherAlert,
 } from '@pinvi/domain';
 import { featureResolutionNotice } from '@pinvi/domain';
-import type { PoiPlaceDetails, TripViewPoi } from '@pinvi/schemas';
+import type {
+  PoiPlaceDetails,
+  SourceIntroduction as SourceIntroductionData,
+  TripViewPoi,
+} from '@pinvi/schemas';
 import {
   AlertTriangle,
+  BookOpen,
   Clock,
   ClipboardList,
   CloudSun,
@@ -48,7 +56,7 @@ import { useId, useMemo, useState, type ReactNode } from 'react';
 
 const LINK_CLASS = 'break-all text-primary underline-offset-2 hover:underline';
 
-type SectionKey = 'about' | 'guide' | 'weather' | 'hours' | 'memo' | 'links' | 'maps';
+type SectionKey = 'about' | 'wikipedia' | 'guide' | 'weather' | 'hours' | 'memo' | 'links' | 'maps';
 
 interface SectionDef {
   key: SectionKey;
@@ -58,6 +66,56 @@ interface SectionDef {
   badge?: ReactNode;
   badgeLabel?: string;
   content: ReactNode;
+}
+
+/**
+ * `소개`·`위키백과` 항목(보여 줄 것이 있을 때만 — 빈 항목 없음). 응답이 늦게 와도 앞 항목 버튼이 밀리지 않게
+ * 고정 항목 뒤(지도 앱 앞)에 붙는다. 이미지가 깨져 내용이 사라지면 항목도 사라진다(펼침도 풀린다).
+ * 위키백과(ADR-082)는 원천 소개문이 없으면 `소개` 안(원천 이미지 아래), 있으면 섞지 않는 별도 항목이다.
+ */
+function introductionSections(
+  introduction: SourceIntroductionData | null,
+  layout: IntroductionLayout,
+  failedImageUrls: ReadonlySet<string>,
+  onImageError: (url: string) => void,
+): SectionDef[] {
+  const sections: SectionDef[] = [];
+  if (layout.about) {
+    sections.push({
+      key: 'about',
+      title: '소개',
+      icon: <Info className="h-5 w-5" />,
+      content: (
+        <div className="space-y-3">
+          {layout.sourceInAbout && introduction && (
+            <SourceIntroduction
+              introduction={introduction}
+              testId="place-info-introduction"
+              failedImageUrls={failedImageUrls}
+              onImageError={onImageError}
+            />
+          )}
+          {layout.wikipediaInAbout && (
+            <WikipediaIntroduction
+              wikipedia={layout.wikipediaInAbout}
+              testId="place-info-wiki"
+            />
+          )}
+        </div>
+      ),
+    });
+  }
+  if (layout.wikipediaSeparate) {
+    sections.push({
+      key: 'wikipedia',
+      title: '위키백과',
+      icon: <BookOpen className="h-5 w-5" />,
+      content: (
+        <WikipediaIntroduction wikipedia={layout.wikipediaSeparate} testId="place-info-wiki" />
+      ),
+    });
+  }
+  return sections;
 }
 
 function DetailRow({ label, children }: { label: string; children: ReactNode }) {
@@ -482,23 +540,14 @@ export function PlaceInfoPanel({
       content: <LinksContent userUrl={poi.user_url} website={details?.website ?? null} />,
     },
   ];
-  if (introductionHasContent(introduction, failedImageUrls)) {
-    // 보여 줄 소개가 있을 때만 항목을 만든다(빈 항목 없음). 응답이 늦게 와도 앞 항목 버튼이 밀리지 않게
-    // 고정 항목 뒤(지도 앱 앞)에 붙는다. 이미지가 깨져 내용이 사라지면 항목도 사라진다(펼침도 풀린다).
-    sections.push({
-      key: 'about',
-      title: '소개',
-      icon: <Info className="h-5 w-5" />,
-      content: (
-        <SourceIntroduction
-          introduction={introduction}
-          testId="place-info-introduction"
-          failedImageUrls={failedImageUrls}
-          onImageError={(url) => setFailedImageUrls((prev) => new Set(prev).add(url))}
-        />
-      ),
-    });
-  }
+  sections.push(
+    ...introductionSections(
+      introduction,
+      introductionLayout(introduction, cardWikipedia(featureCard), failedImageUrls),
+      failedImageUrls,
+      (url) => setFailedImageUrls((prev) => new Set(prev).add(url)),
+    ),
+  );
   // 영업 정보 항목이 이미 보이는 이용시간·휴무는 이용 안내에서 뺀다(같은 원문이 두 번 보이지 않게).
   const guideOmit = omitShownHours(details, visitGuide?.provider);
   if (visitGuideHasContent(visitGuide, { omit: guideOmit })) {

@@ -183,6 +183,7 @@ describe('FeatureDetailCardBody — 이용 안내', () => {
       business_hours: null,
       introduction: null,
       visit_guide: visitGuide,
+      introduction_supplements: [],
     };
   }
 

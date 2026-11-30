@@ -1,3 +1,44 @@
+## 2026-11-30 (claude) — 장소 상세 위키백과 소개(보조 칸, CC BY-SA 4.0) — ADR-082, Map ADR-131·133 소비 (#823 리뷰 반영·리베이스)
+
+- 요청(소유자, 내부 테스트 단계·비상업): 장소 상세 정보 원천에 위키백과 추가. Map이 `GET /v1/features/{id}`에
+  `visitor_info_supplements`(Map ADR-131·ADR-133, Map PR #1587 머지 전 — `source` 판별 union `wikipedia`|`provider`)를 더한다.
+- 서버: `source_introduction.introduction_supplements()`가 Map 항목을 하나씩 dict로 관용 있게 읽어 `PlaceDetailCard.
+  introduction_supplements`(최대 1건, place만)로 투영. fail-closed — `source=wikipedia`·`language=ko`·`license.kind=cc_by_sa_4_0`
+  +조건 값 4개 true·`https://ko.wikipedia.org` 문서 링크·`oldid` 영구 판 링크(`revision_id`와 같은 값)·비지 않은 제목/출처/본문일
+  때만, 8,000자(코드포인트) 넘는 본문은 자르지 않고 뺀다. `source="provider"`(대표가 아닌 공공누리 원천 방문 안내 — Map 후속
+  T-SECONDARY-VISITOR-INFO)는 알아보고 건너뛰고, 모르는 원천도 건너뛴다(그 항목만). 라이선스 이름·링크는 PinVi 고정.
+- 화면: 웹 `WikipediaIntroduction`(지도 상세 카드·여행 `PlaceInfoPanel`), 모바일 `WikipediaIntroduction`(`PlaceSheet`). 표시
+  규칙(`@pinvi/domain` `wikipediaPlacement`): 원천 소개문이 있으면 별도 `위키백과` 칸, 없으면 소개 자리. 제목 `위키백과 · 도입부
+  발췌`(웹 `h3`, 모바일 `accessibilityRole="header"`) + `출처: {Map attribution 그대로}` 링크는 **보여 준 판**(`revision_url`,
+  `?oldid=`) + `CC BY-SA 4.0 라이선스` 링크. 잘린 본문의 `위키백과에서 전체 읽기`만 문서 최신판(`source_url`). 공공누리 표시 없음.
+- 리뷰 반영(적대 리뷰 2인): ① 패널 `위키백과` 항목 버튼을 #820 아이콘 전용 규칙(아이콘 `h-5 w-5`, aria-label·title)에 맞춤,
+  ② 출처 링크 = 보여 준 판 + 발췌 표시(Map attribution 새 문구 `위키백과 '<제목>' 문서 도입부 발췌(평문) · CC BY-SA 4.0`),
+  ③ zod 상한을 코드포인트로(보조 평면 문자 8,000자가 거부되던 문제) + `introduction_supplements`는 항목마다 검증해 어긋난
+  항목만 버림(종전 `.catch([])`는 한 건 때문에 목록 전체를 버렸다), ④ 제목을 실제 heading으로, ⑤ Map 판별 union(`provider`
+  항목 건너뛰기), ⑥ 운영 배선 문서화.
+- **운영 배선 필요(이 PR 밖)**: `PINVI_WIKIPEDIA_ENABLED`는 `infra/docker-compose.app.yml`·`.env.example`에만 있다 —
+  kor-travel-docker-manager compose의 pinvi-api `environment`에 배선해야 root `.env`로 끌 수 있다. Map 쪽
+  `KOR_TRAVEL_MAP_WIKIPEDIA_ENABLED`(Map api + Map Dagster code-server)도 같은 Manager 배선 대상.
+- Map OpenAPI 스냅샷(`apps/api/tests/contract/`) 재vendor는 Map 머지 뒤 후속(T-WIKIPEDIA). golden `detail-card-golden.json`에
+  위키백과 1건을 더해 서버 투영 ↔ 클라이언트 스키마 정합을 지킨다.
+- 리베이스: main #820(아이콘 항목)·#822(유형 미확인 국가유산 사진)·#825(pet_policy 제거)·#826/#828 위로. 충돌은
+  `PlaceInfoPanel`(main 아이콘 항목 + 위키백과 항목), golden(pet_policy 제거 + 위키백과), 추적 문서.
+- 시험: api unit `test_wikipedia_supplement`(투영·kill switch·fail-closed·판 링크·`provider`/모르는 원천 건너뛰기·URL 판정·
+  기본값) + golden, schemas `feature.test`(코드포인트 상한·항목별 버림), domain `sourceIntroduction.test`, web
+  `WikipediaIntroduction.test`(판 링크·발췌 제목 heading·텍스트로만·접기·전체 읽기·배치·fail-closed)·`PlaceInfoPanel.test`(아이콘
+  전용 항목·순서), mobile `WikipediaIntroduction.test`(header 역할·판 링크).
+- e2e(소유자 지시 — 위키백과 칸 e2e 완주): 웹 Playwright `apps/web/e2e/place-wikipedia.e2e.ts` — 여행 `PlaceInfoPanel`
+  ① 원천 소개문 있음 → 별도 아이콘 항목(순서·aria-label/title·44px·펼침/닫힘), 소개와 합치지 않음, 긴 글 `소개 더 보기`/`소개 접기`
+  (aria-expanded·aria-controls·4줄 clamp), 출처 = 보여 준 판(`?oldid=`)·Map attribution 그대로·라이선스·`전체 읽기`(새 창
+  `noopener noreferrer`) ② 원천 소개문 없음 → `소개` 항목 안 ③ 꺼짐(`introduction_supplements: []` — 서버 kill switch 결과)·옛
+  서버(필드 없음)·판 링크 아님 → 항목·칸 없음. 지도 상세 시트(실지도 canvas, `test:e2e:map-canvas` grep `위키백과 상세 시트`)
+  ④ 별도 `위키백과` 구역 ⑤ 소개 자리(주소 앞). kill switch의 실제 env 경로는 서버 시험이 맡는다 — unit
+  `test_kill_switch_env_var_is_read`, integration `test_detail_card_wikipedia_follows_env_kill_switch`(env → 공개 응답).
+  모바일은 Expo Web 산출물이 로그인 화면까지만 돈다(웹에 SecureStore가 없어 로그인 뒤 화면에 못 닿음) — 장소 시트 흐름은
+  화면 단위 `TripDetailScreen.test.tsx` 3건(별도 항목·소개 자리·꺼짐/판 링크 아님)으로 고정. 이 과정에서 모바일 testID 충돌
+  (시트 항목 `place-sheet-wikipedia(-toggle)` ↔ 컴포넌트 `place-sheet-wikipedia(-toggle)`)을 찾아 컴포넌트를 `place-sheet-wiki-*`로
+  바꿨다(웹 패널도 `place-info-wiki-*`).
+
 ## 2026-11-30 (claude) — 예약 파기 승인 지문의 범위 확대·멈춤 경보(ADR-083 후속)
 
 - #826 운영 최종 재리뷰의 비차단 지적(자동 파기를 켜기 전 수정): 승인 지문이 파기 SQL 7개만 덮어 휴지통 영구 삭제·RustFS 객체·

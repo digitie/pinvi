@@ -28,6 +28,22 @@ Map은 TourAPI(관광지·문화시설·레포츠·축제)·국가유산청 설�
   회신이 없으면 이 설정을 끈다.
 - 문장은 남은 태그 꼴·제어 문자만 걷은 평문이다(줄바꿈 보존, 요약·재작성 없음). 너무 길면 자르지 않고 뺀다.
   화면은 텍스트로만 그린다(HTML로 해석하지 않는다).
+
+보조 소개(위키백과, Map ADR-131·133 `visitor_info_supplements` → `introduction_supplements`, PinVi ADR-082):
+
+- Map 항목은 `source`로 갈리는 판별 union이다 — `wikipedia`(문서 도입부 발췌)와 `provider`(대표가 아닌 provider
+  원천의 방문 안내, Map ADR-133 결정 3). Map PR이 아직 머지 전이라 vendored Map OpenAPI 스냅샷에는 이 필드가
+  없다 — **항목마다** dict를 관용으로 읽어 어긋난 항목만 버리고, 필드가 없으면 빈 목록.
+- `provider` 항목은 Map이 아직 채우지 않는다(Map 후속 T-SECONDARY-VISITOR-INFO). PinVi는 알아보고 **지금은
+  건너뛴다** — 공공누리 이미지 규칙(ADR-080/081)과 표시 위치를 정하기 전에 보이지 않게(PinVi T-WIKIPEDIA ⑤).
+  모르는 `source`도 건너뛴다(열린 enum).
+- fail-closed: `source == "wikipedia"`·`language == "ko"`·`license.kind == "cc_by_sa_4_0"`(조건 값 4개 모두
+  true)·`ko.wikipedia.org` https 문서 링크·**보여 주는 판 영구 링크**(`oldid`가 양의 정수, `revision_id`가 오면
+  같은 값)·비지 않은 본문/제목/출처 문구일 때만 싣는다. 라이선스 이름·링크는 PinVi가 고정한다(`CC_BY_SA_4_0_URL`).
+  출처 문구(`attribution`)는 Map 값 그대로다 — 변경 표시("문서 도입부 발췌(평문)")가 들어 있다.
+- 본문은 소개문과 같은 평문 정리(`_plain`)만 하고 8,000자(코드포인트 — Map과 같은 셈)를 넘으면 자르지 않고
+  뺀다(자르는 곳은 Map 하나 — 잘렸으면 `truncated_fields`로 알려 온다). `PINVI_WIKIPEDIA_ENABLED=false`면 통째로
+  빼는 kill switch다(운영 Manager compose 배선은 별도 — ADR-082 결정 6).
 """
 
 from __future__ import annotations
@@ -37,7 +53,7 @@ import unicodedata
 from collections.abc import Callable
 from datetime import date
 from typing import Any, Final, cast, get_args
-from urllib.parse import urlsplit, urlunsplit
+from urllib.parse import parse_qs, urlsplit, urlunsplit
 
 from app.core.config import settings
 from app.schemas.feature import (
@@ -45,6 +61,7 @@ from app.schemas.feature import (
     AccessibilityItem,
     FeeAudience,
     IntroductionProvider,
+    IntroductionSupplement,
     KoglType,
     SourceImage,
     SourceIntroduction,
@@ -509,3 +526,141 @@ def source_introduction(dto: dict[str, Any], *, name: str) -> SourceIntroduction
 def source_visit_guide(dto: dict[str, Any]) -> VisitGuide | None:
     """Map 상세 dto → 이용 안내(`visitor_info`가 있을 때만)."""
     return visit_guide(visitor_info_of(dto))
+
+
+# ── 보조 소개(위키백과, Map ADR-131 · PinVi ADR-082) ─────────────────────────
+
+CC_BY_SA_4_0_LABEL: Final = "CC BY-SA 4.0"
+CC_BY_SA_4_0_URL: Final = "https://creativecommons.org/licenses/by-sa/4.0/deed.ko"
+"""CC BY-SA 4.0 라이선스 원문(한국어) 링크 — Map 값으로 바꿔 달지 않는다."""
+
+_WIKIPEDIA_HOST: Final = "ko.wikipedia.org"
+_OLDID_RE: Final = re.compile(r"[1-9][0-9]{0,18}", re.ASCII)
+"""판 영구 링크의 `oldid` 값 — 양의 정수(위키백과 개정 번호)."""
+_SUPPLEMENT_DESCRIPTION_MAX: Final = 8000
+"""Map `DESCRIPTION_MAX`와 같다(코드포인트 — Python `len`). 넘으면 PinVi는 자르지 않고 뺀다(자르는 곳은 Map 하나)."""
+PROVIDER_SUPPLEMENT_SOURCE: Final = "provider"
+"""Map `ProviderVisitorSupplement.source` — 대표가 아닌 provider 원천의 방문 안내(Map ADR-133 결정 3, 아직 미표시)."""
+_SUPPLEMENT_TITLE_MAX: Final = 300
+_SUPPLEMENT_ATTRIBUTION_MAX: Final = 400
+_CC_BY_SA_FLAGS: Final = (
+    "attribution_required",
+    "share_alike",
+    "derivatives_allowed",
+    "commercial_allowed",
+)
+
+
+def _single_line(value: Any, max_length: int) -> str | None:
+    """제목·출처 문구 → 제어 문자를 지우고 공백을 하나로 접은 한 줄. 비었거나 너무 길면 None."""
+    text = _text(value)
+    if text is None:
+        return None
+    line = " ".join(_drop_control(text).split())
+    if not line or len(line) > max_length:
+        return None
+    return line
+
+
+def wikipedia_url(value: Any) -> str | None:
+    """`https://ko.wikipedia.org/…` 문서·판 링크면 그대로, 아니면 None(다른 호스트·http·계정·포트 거부)."""
+    text = _text(value)
+    if text is None or len(text) > 2048 or any(ch.isspace() for ch in text):
+        return None
+    try:
+        parts = urlsplit(text)
+        port = parts.port
+    except ValueError:
+        return None
+    if parts.scheme != "https" or (parts.hostname or "") != _WIKIPEDIA_HOST:
+        return None
+    if parts.username or parts.password or port not in (None, 443) or not parts.path:
+        return None
+    return text
+
+
+def wikipedia_revision_url(value: Any, revision_id: Any = None) -> str | None:
+    """보여 주는 판 영구 링크(`https://ko.wikipedia.org/…?oldid=<양의 정수>`)면 그대로, 아니면 None.
+
+    출처 링크는 이 판으로 건다(최신판 문서 링크는 지금 보이는 글과 다를 수 있다 — CC BY-SA "보여 준 판" 표시).
+    `revision_id`가 오면 정수이고 `oldid`와 같아야 한다(다른 판을 가리키는 링크는 출처가 아니다).
+    """
+    url = wikipedia_url(value)
+    if url is None:
+        return None
+    oldids = parse_qs(urlsplit(url).query).get("oldid", [])
+    if len(oldids) != 1 or not _OLDID_RE.fullmatch(oldids[0]):
+        return None
+    if revision_id is not None and (type(revision_id) is not int or revision_id != int(oldids[0])):
+        return None
+    return url
+
+
+def _cc_by_sa_license(raw: Any) -> bool:
+    """Map `TextContentLicense`가 CC BY-SA 4.0이고 조건 값 4개가 모두 true인지. 모르는 종류는 False."""
+    if not isinstance(raw, dict) or raw.get("kind") != "cc_by_sa_4_0":
+        return False
+    return all(raw.get(flag) is True for flag in _CC_BY_SA_FLAGS)
+
+
+def wikipedia_supplement(raw: Any) -> IntroductionSupplement | None:
+    """Map `WikipediaVisitorSupplement` 1건 → 위키백과 보조 소개. 하나라도 어긋나면 None(fail-closed)."""
+    if not settings.pinvi_wikipedia_enabled or not isinstance(raw, dict):
+        return None
+    if raw.get("source") != "wikipedia" or raw.get("language", "ko") != "ko":
+        return None
+    if not _cc_by_sa_license(raw.get("license")):
+        return None
+    title = _single_line(raw.get("title"), _SUPPLEMENT_TITLE_MAX)
+    attribution = _single_line(raw.get("attribution"), _SUPPLEMENT_ATTRIBUTION_MAX)
+    source_url = wikipedia_url(raw.get("source_url"))
+    revision_url = wikipedia_revision_url(raw.get("revision_url"), raw.get("revision_id"))
+    description = _plain(raw.get("description"), _SUPPLEMENT_DESCRIPTION_MAX)
+    if (
+        title is None
+        or attribution is None
+        or source_url is None
+        or revision_url is None
+        or description is None
+    ):
+        return None
+    truncated_fields = raw.get("truncated_fields")
+    return IntroductionSupplement(
+        source="wikipedia",
+        title=title,
+        description=description,
+        truncated=isinstance(truncated_fields, list) and "description" in truncated_fields,
+        attribution=attribution,
+        source_url=source_url,
+        revision_url=revision_url,
+        license_kind="cc_by_sa_4_0",
+        license_label=CC_BY_SA_4_0_LABEL,
+        license_url=CC_BY_SA_4_0_URL,
+    )
+
+
+def introduction_supplements(dto: dict[str, Any]) -> list[IntroductionSupplement]:
+    """Map 상세 dto의 `visitor_info_supplements` → 보일 보조 소개(위키백과 첫 유효 1건). 꺼져 있으면 빈 목록.
+
+    항목은 `source` 판별 union이다. 항목마다 따로 판정해 어긋난 항목만 버린다(목록 전체를 버리지 않는다).
+    Map 필드가 없으면(옛 Map·Map PR 머지 전) 빈 목록이다.
+
+    - `wikipedia` → `wikipedia_supplement()`(fail-closed). 둘째 유효 항목부터는 보이지 않는다.
+    - `provider`(Map ADR-133 결정 3 — 대표가 아닌 provider 원천의 방문 안내) → **지금은 건너뛴다**. Map이 아직
+      채우지 않고(T-SECONDARY-VISITOR-INFO), 공공누리 이미지 규칙·표시 위치를 정하기 전에는 보이지 않는다.
+      이 항목의 `visitor_info`는 장소의 대표 `visitor_info`(소개·이용 안내)로도 새지 않는다.
+    - 모르는 `source` → 건너뛴다(열린 enum).
+    """
+    if not settings.pinvi_wikipedia_enabled:
+        return []
+    raw = dto.get("visitor_info_supplements")
+    for entry in raw if isinstance(raw, list) else []:
+        source = entry.get("source") if isinstance(entry, dict) else None
+        if source == PROVIDER_SUPPLEMENT_SOURCE:
+            continue  # 알아본 원천 — 표시 설계 전(PinVi T-WIKIPEDIA ⑤)
+        if source != "wikipedia":
+            continue  # 모르는 원천
+        supplement = wikipedia_supplement(entry)
+        if supplement is not None:
+            return [supplement]
+    return []

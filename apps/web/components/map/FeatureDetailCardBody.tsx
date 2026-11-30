@@ -15,7 +15,42 @@ import {
 import type { ReactNode } from 'react';
 import { SourceIntroduction } from '@/components/map/SourceIntroduction';
 import { VisitGuide } from '@/components/map/VisitGuide';
-import { cardIntroduction, cardVisitGuide, visitGuideHasContent } from '@pinvi/domain';
+import { WikipediaIntroduction } from '@/components/map/WikipediaIntroduction';
+import {
+  cardIntroduction,
+  cardVisitGuide,
+  cardWikipedia,
+  visitGuideHasContent,
+  wikipediaPlacement,
+} from '@pinvi/domain';
+
+/**
+ * 위키백과 칸(ADR-082) — `slot`이 표시 규칙(`wikipediaPlacement`)과 맞을 때만 그린다. 원천 소개문이 없으면
+ * `intro`(소개 자리, 주소 위), 있으면 `separate`(이용 안내 뒤 별도 "위키백과" 구역).
+ */
+function CardWikipedia({
+  card,
+  slot,
+  testId,
+}: {
+  card: FeatureDetailCard;
+  slot: 'intro' | 'separate';
+  testId: string;
+}) {
+  const wikipedia = cardWikipedia(card);
+  if (!wikipedia || wikipediaPlacement(cardIntroduction(card), wikipedia) !== slot) return null;
+  const block = <WikipediaIntroduction wikipedia={wikipedia} testId={`${testId}-wikipedia`} />;
+  if (slot === 'intro') return block;
+  return (
+    <section
+      aria-label="위키백과"
+      className="border-t border-hairline pt-3"
+      data-testid={`${testId}-wikipedia-section`}
+    >
+      {block}
+    </section>
+  );
+}
 
 /**
  * Feature 상세 detail-card 본문(TDR, ADR-056, F5). kind별 일반 사용자 노출 필드만 렌더하고, 옵트인
@@ -161,6 +196,7 @@ function FeatureDetailCardBodyView0Part0({
       {introduction && (
         <SourceIntroduction introduction={introduction} testId={`${testId}-introduction`} />
       )}
+      <CardWikipedia card={card} slot="intro" testId={testId} />
       {card.address_line && (
         <Row icon={<MapPin className="h-4 w-4" />} testId={`${testId}-address`}>
           {card.address_line}
@@ -187,6 +223,9 @@ function FeatureDetailCardBodyView0Part0({
           <VisitGuide guide={visitGuide} testId={`${testId}-visit-guide`} />
         </section>
       )}
+
+      {/* 원천 소개문이 있을 때의 위키백과 — 원천 소개와 섞지 않는 별도 칸(출처·CC BY-SA 링크 포함). */}
+      <CardWikipedia card={card} slot="separate" testId={testId} />
 
       {card.kind === 'price' && card.items.length > 0 && (
         <FeatureDetailCardBodyView0Part0Part0 viewModel={viewModel} />

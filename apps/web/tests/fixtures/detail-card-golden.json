@@ -87,7 +87,21 @@
           "text": "입구"
         }
       ]
-    }
+    },
+    "introduction_supplements": [
+      {
+        "source": "wikipedia",
+        "title": "산막이옛길",
+        "description": "산막이옛길은 충청북도 괴산군에 있는 산책로이다.",
+        "truncated": false,
+        "attribution": "위키백과 '산막이옛길' 문서 도입부 발췌(평문) · CC BY-SA 4.0",
+        "source_url": "https://ko.wikipedia.org/wiki/%EC%82%B0%EB%A7%89%EC%9D%B4%EC%98%9B%EA%B8%B8",
+        "revision_url": "https://ko.wikipedia.org/w/index.php?oldid=123",
+        "license_kind": "cc_by_sa_4_0",
+        "license_label": "CC BY-SA 4.0",
+        "license_url": "https://creativecommons.org/licenses/by-sa/4.0/deed.ko"
+      }
+    ]
   },
   {
     "feature_id": "01a1c43c-f414-77d4-8e4e-addb3b650f56",
@@ -178,6 +192,7 @@
       "license_label": null,
       "license_url": null
     },
-    "visit_guide": null
+    "visit_guide": null,
+    "introduction_supplements": []
   }
 ]

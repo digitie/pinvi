@@ -101,7 +101,7 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-function placeCard(introduction: unknown, visitGuide: unknown = null) {
+function placeCard(introduction: unknown, visitGuide: unknown = null, supplements: unknown[] = []) {
   return {
     kind: 'place',
     feature_id: 'f_hahoe',
@@ -120,6 +120,7 @@ function placeCard(introduction: unknown, visitGuide: unknown = null) {
     business_hours: null,
     introduction,
     visit_guide: visitGuide,
+    introduction_supplements: supplements,
   };
 }
 
@@ -211,6 +212,145 @@ describe('PlaceInfoPanel', () => {
         'false',
       );
     }
+  });
+
+  const WIKI = {
+    source: 'wikipedia',
+    title: '안동 하회마을',
+    description: '안동 하회마을은 경상북도 안동시 풍천면에 있는 민속 마을이다.',
+    truncated: false,
+    attribution: "위키백과 '안동 하회마을' 문서 도입부 발췌(평문) · CC BY-SA 4.0",
+    source_url:
+      'https://ko.wikipedia.org/wiki/%EC%95%88%EB%8F%99_%ED%95%98%ED%9A%8C%EB%A7%88%EC%9D%84',
+    revision_url: 'https://ko.wikipedia.org/w/index.php?oldid=1',
+    license_kind: 'cc_by_sa_4_0',
+    license_label: 'CC BY-SA 4.0',
+    license_url: 'https://creativecommons.org/licenses/by-sa/4.0/deed.ko',
+  };
+
+  it('원천 소개문이 없으면 위키백과를 소개 항목 안(원천 이미지 아래)에 출처·라이선스와 함께 둔다', async () => {
+    api.placeDetails.mockResolvedValue(details());
+    features.detailCard.mockResolvedValue(placeCard(hahoeIntro(null), null, [WIKI]));
+    renderPanel();
+    fireEvent.click(await screen.findByTestId('place-info-about-toggle'));
+    expect(screen.queryByTestId('place-info-wikipedia-toggle')).toBeNull();
+    const section = screen.getByTestId('place-info-about');
+    expect(within(section).getByTestId('place-info-introduction-image')).toBeVisible();
+    expect(within(section).getByTestId('place-info-wiki-text')).toHaveTextContent('민속 마을');
+    // 패널 제목(h2) 아래 h3 — 발췌 표시.
+    expect(within(section).getByRole('heading', { level: 3 })).toHaveTextContent(
+      '위키백과 · 도입부 발췌',
+    );
+    // 출처 링크는 보여 준 판(`?oldid=`).
+    expect(within(section).getByTestId('place-info-wiki-source')).toHaveAttribute(
+      'href',
+      WIKI.revision_url,
+    );
+    expect(within(section).getByTestId('place-info-wiki-license')).toHaveAttribute(
+      'href',
+      WIKI.license_url,
+    );
+  });
+
+  it('원천 소개문이 있으면 소개 항목은 원천 그대로이고 위키백과는 소개 뒤 별도 항목이다', async () => {
+    api.placeDetails.mockResolvedValue(details());
+    features.detailCard.mockResolvedValue(
+      placeCard(hahoeIntro('풍산 류씨 동성마을'), null, [WIKI]),
+    );
+    renderPanel();
+    await screen.findByTestId('place-info-wikipedia-toggle');
+    const keys = within(screen.getByTestId('place-info-sections'))
+      .getAllByRole('button')
+      .map((button) => button.getAttribute('data-testid'));
+    expect(keys).toEqual([
+      'place-info-weather-toggle',
+      'place-info-hours-toggle',
+      'place-info-memo-toggle',
+      'place-info-links-toggle',
+      'place-info-about-toggle',
+      'place-info-wikipedia-toggle',
+      'place-info-maps-toggle',
+    ]);
+    // 위키백과 항목 버튼도 다른 항목과 같은 아이콘 전용 규칙(#820) — 이름은 aria-label·title, 글자 없음, 같은 크기.
+    const toggle = screen.getByTestId('place-info-wikipedia-toggle');
+    expect(toggle).toHaveAccessibleName('위키백과');
+    expect(toggle).toHaveAttribute('title', '위키백과');
+    expect(toggle.textContent).toBe('');
+    expect(toggle).toHaveClass('size-11', 'focus-ring', 'bg-surface-soft');
+    for (const key of ['hours', 'about', 'wikipedia']) {
+      const icon = screen.getByTestId(`place-info-${key}-toggle`).querySelector('svg');
+      expect(icon).toHaveClass('h-5', 'w-5');
+    }
+    fireEvent.click(screen.getByTestId('place-info-about-toggle'));
+    expect(screen.queryByTestId('place-info-wikipedia')).toBeNull();
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    expect(toggle).toHaveClass('bg-ink', 'text-canvas');
+    const section = screen.getByTestId('place-info-wikipedia');
+    expect(section).toHaveAttribute('aria-label', '위키백과');
+    expect(within(section).getByTestId('place-info-wiki-text')).toHaveTextContent('민속 마을');
+    expect(within(section).getByRole('heading', { level: 3 })).toHaveTextContent(
+      '위키백과 · 도입부 발췌',
+    );
+  });
+
+  it('항목 순서 — 고정 항목 뒤 소개 → 위키백과 → 이용 안내 → 지도 앱', async () => {
+    api.placeDetails.mockResolvedValue(details());
+    features.detailCard.mockResolvedValue(
+      placeCard(
+        hahoeIntro('풍산 류씨 동성마을'),
+        {
+          provider: 'tourapi',
+          attribution: '한국관광공사',
+          reference_date: null,
+          usage_hours: null,
+          rest_days: null,
+          parking: '가능',
+          parking_fee: null,
+          fees: [],
+          fee_text: null,
+          discount: null,
+          reservation: null,
+          inquiry: null,
+          transport: null,
+          facilities: null,
+          capacity: null,
+          accommodation_available: null,
+          pet_note: null,
+          accessibility: [],
+        },
+        [WIKI],
+      ),
+    );
+    renderPanel();
+    await screen.findByTestId('place-info-guide-toggle');
+    const toggles = within(screen.getByTestId('place-info-sections')).getAllByRole('button');
+    expect(toggles.map((button) => button.getAttribute('data-testid'))).toEqual([
+      'place-info-weather-toggle',
+      'place-info-hours-toggle',
+      'place-info-memo-toggle',
+      'place-info-links-toggle',
+      'place-info-about-toggle',
+      'place-info-wikipedia-toggle',
+      'place-info-guide-toggle',
+      'place-info-maps-toggle',
+    ]);
+    // 모든 항목이 같은 아이콘 전용 규칙이다(글자 없음, 이름은 aria-label = title).
+    for (const toggle of toggles) {
+      expect(toggle.textContent).toBe('');
+      expect(toggle.getAttribute('title')).toBe(toggle.getAttribute('aria-label'));
+    }
+  });
+
+  it('위키백과만 있으면(원천 소개 없음) 소개 항목에 위키백과만 둔다', async () => {
+    api.placeDetails.mockResolvedValue(details());
+    features.detailCard.mockResolvedValue(placeCard(null, null, [WIKI]));
+    renderPanel();
+    fireEvent.click(await screen.findByTestId('place-info-about-toggle'));
+    expect(screen.queryByTestId('place-info-introduction')).toBeNull();
+    expect(screen.getByTestId('place-info-wiki-attribution')).toHaveTextContent(
+      "위키백과 '안동 하회마을' 문서 도입부 발췌(평문) · CC BY-SA 4.0",
+    );
   });
 
   it.each([

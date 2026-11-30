@@ -309,6 +309,34 @@ class SourceIntroduction(BaseModel):
     license_url: str | None = Field(default=None, max_length=200)
 
 
+TextLicenseKind = Literal["cc_by_sa_4_0"]
+"""보조 소개 본문의 텍스트 라이선스(Map `TextContentLicense.kind`). 공공누리(`KoglType`)와 섞지 않는다."""
+
+
+class IntroductionSupplement(BaseModel):
+    """원천 소개를 덮지 않는 보조 소개 1건 — 지금은 한국어 위키백과 문서 도입부 발췌(Map ADR-131, PinVi ADR-082).
+
+    `description`은 위키백과 도입부 평문 원문이다(요약·재작성·번역 없음, 줄바꿈 보존) — 화면은 텍스트로만
+    그리고 다른 글과 한 문단으로 합치지 않는다. CC BY-SA 4.0 의무로 화면은 본문과 함께 `attribution`(그대로 —
+    변경 표시 "문서 도입부 발췌(평문)" 포함)을 **보여 준 판** 링크(`revision_url`)로, 라이선스 링크(`license_url`)를 늘
+    보인다. 공공누리가 아니다(공공누리 표시를 붙이지 않는다). `truncated`면 Map이 8,000자(코드포인트)에서 잘랐다 —
+    "위키백과에서 전체 읽기"만 문서 최신판(`source_url`)으로 보낸다.
+    """
+
+    source: Literal["wikipedia"]
+    title: str = Field(min_length=1, max_length=300)
+    # 길이는 유니코드 코드포인트(Python `len`, Map과 같은 셈). 클라이언트 zod도 코드포인트로 센다.
+    description: str = Field(min_length=1, max_length=8000)
+    truncated: bool = False
+    # 예: "위키백과 '숭례문' 문서 도입부 발췌(평문) · CC BY-SA 4.0"(Map 값 그대로)
+    attribution: str = Field(min_length=1, max_length=400)
+    source_url: str = Field(max_length=2048)  # https://ko.wikipedia.org/… 최신판 — "전체 읽기"
+    revision_url: str = Field(max_length=2048)  # 보여 주는 판 영구 링크(`?oldid=`) — 출처 링크
+    license_kind: TextLicenseKind
+    license_label: str = Field(max_length=100)  # "CC BY-SA 4.0"
+    license_url: str = Field(max_length=200)  # creativecommons.org 라이선스 원문
+
+
 FeeAudience = Literal["adult", "youth", "child"]
 AccessibilityGroup = Literal["physical", "visual", "hearing", "infant_family"]
 
@@ -366,6 +394,12 @@ class PlaceDetailCard(DetailCardBase):
     introduction: SourceIntroduction | None = None
     # 이용 안내(이용시간·휴무·주차·요금·무장애·반려동물 동반 여부 한 줄). 보여 줄 값이 없으면 null이다.
     visit_guide: VisitGuide | None = None
+    # 보조 소개(위키백과, ADR-082). `pinvi_wikipedia_enabled`가 꺼졌거나 보일 것이 없으면 빈 목록이다.
+    # 표시 규칙: `introduction.overview`(원천 소개문)가 있으면 그것이 소개이고 이것은 별도 "위키백과" 칸,
+    # 없으면 이것을 소개 자리에 보인다.
+    introduction_supplements: list[IntroductionSupplement] = Field(
+        default_factory=list, max_length=1
+    )
 
 
 class EventDetailCard(DetailCardBase):

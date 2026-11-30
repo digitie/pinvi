@@ -1,20 +1,33 @@
 import { describe, expect, it } from 'vitest';
-import type { FeatureDetailCard, SourceImage, SourceIntroduction } from '@pinvi/schemas';
+import type {
+  FeatureDetailCard,
+  IntroductionSupplement,
+  SourceImage,
+  SourceIntroduction,
+} from '@pinvi/schemas';
 import {
   SOURCE_IMAGE_FIT,
   cardIntroduction,
+  cardWikipedia,
   introductionThumbnail,
   introductionHasContent,
+  introductionLayout,
   introductionNeedsCollapse,
   isIntroductionImageUrl,
   isKoglLicenseUrl,
+  isCcBySa40LicenseUrl,
+  isShowableWikipedia,
   isTourapiImageUrl,
   isUnverifiedIntroductionImageUrl,
+  isWikipediaRevisionUrl,
+  isWikipediaUrl,
   sourceAttributionLine,
   unverifiedImageCaption,
   unverifiedIntroductionThumbnail,
   visibleIntroductionImages,
   visibleUnverifiedImages,
+  WIKIPEDIA_EXCERPT_LABEL,
+  wikipediaPlacement,
 } from './sourceIntroduction';
 
 const IMAGE = 'https://tong.visitkorea.or.kr/cms/resource/a.jpg';
@@ -220,5 +233,143 @@ describe('sourceIntroduction', () => {
     expect(
       introductionThumbnail(intro({ images: [image({ license_url: 'https://evil.example/' })] })),
     ).toBeNull();
+  });
+});
+
+const WIKI_ARTICLE = 'https://ko.wikipedia.org/wiki/%EC%88%AD%EB%A1%80%EB%AC%B8';
+
+function wiki(over: Partial<IntroductionSupplement> = {}): IntroductionSupplement {
+  return {
+    source: 'wikipedia',
+    title: '숭례문',
+    description: '숭례문은 서울의 성곽 남쪽 정문이다.',
+    truncated: false,
+    attribution: "위키백과 '숭례문' 문서 도입부 발췌(평문) · CC BY-SA 4.0",
+    source_url: WIKI_ARTICLE,
+    revision_url: 'https://ko.wikipedia.org/w/index.php?oldid=38000000',
+    license_kind: 'cc_by_sa_4_0',
+    license_label: 'CC BY-SA 4.0',
+    license_url: 'https://creativecommons.org/licenses/by-sa/4.0/deed.ko',
+    ...over,
+  };
+}
+
+describe('위키백과 보조 소개(ADR-082)', () => {
+  const place = (supplements: IntroductionSupplement[]) =>
+    ({
+      kind: 'place',
+      feature_id: 'f',
+      name: '숭례문',
+      coord: null,
+      category: null,
+      category_label: null,
+      address_line: null,
+      marker_color: 'P-13',
+      marker_icon: 'marker',
+      homepage_url: null,
+      enrichment: [],
+      degraded_providers: [],
+      containing_areas: [],
+      phone: null,
+      business_hours: null,
+      introduction: null,
+      visit_guide: null,
+      introduction_supplements: supplements,
+    }) satisfies FeatureDetailCard;
+
+  it('문서·판 링크는 ko.wikipedia.org https만, 라이선스 링크는 CC BY-SA 4.0만 받는다', () => {
+    expect(isWikipediaUrl(WIKI_ARTICLE)).toBe(true);
+    expect(isWikipediaUrl('http://ko.wikipedia.org/wiki/a')).toBe(false);
+    expect(isWikipediaUrl('https://en.wikipedia.org/wiki/a')).toBe(false);
+    expect(isWikipediaUrl('https://ko.wikipedia.org.evil.example/wiki/a')).toBe(false);
+    expect(isWikipediaUrl('https://u:p@ko.wikipedia.org/wiki/a')).toBe(false);
+    expect(isWikipediaUrl('javascript:alert(1)')).toBe(false);
+    expect(isWikipediaUrl(null)).toBe(false);
+    expect(isCcBySa40LicenseUrl('https://creativecommons.org/licenses/by-sa/4.0/deed.ko')).toBe(
+      true,
+    );
+    expect(isCcBySa40LicenseUrl('https://creativecommons.org/licenses/by/4.0/')).toBe(false);
+    expect(isCcBySa40LicenseUrl('https://www.kogl.or.kr/info/licenseType1.do')).toBe(false);
+  });
+
+  it('출처 링크(판)는 oldid 하나를 가진 영구 링크만 받는다', () => {
+    expect(isWikipediaRevisionUrl('https://ko.wikipedia.org/w/index.php?oldid=38000000')).toBe(true);
+    expect(
+      isWikipediaRevisionUrl('https://ko.wikipedia.org/w/index.php?title=%EC%88%AD&oldid=5'),
+    ).toBe(true);
+    for (const bad of [
+      WIKI_ARTICLE, // 최신판 문서 링크 — 지금 보이는 글과 다를 수 있다
+      'https://ko.wikipedia.org/w/index.php?oldid=0',
+      'https://ko.wikipedia.org/w/index.php?oldid=12a',
+      'https://ko.wikipedia.org/w/index.php?oldid=1&oldid=2',
+      'https://en.wikipedia.org/w/index.php?oldid=1',
+      'http://ko.wikipedia.org/w/index.php?oldid=1',
+      null,
+    ]) {
+      expect(isWikipediaRevisionUrl(bad)).toBe(false);
+    }
+  });
+
+  it('위키백과 칸 제목은 발췌임을 드러낸다(웹·모바일 공용)', () => {
+    expect(WIKIPEDIA_EXCERPT_LABEL).toBe('위키백과 · 도입부 발췌');
+  });
+
+  it('모르는 원천·라이선스 종류나 비거나 틀린 표시 값이면 보이지 않는다(fail-closed)', () => {
+    expect(isShowableWikipedia(wiki())).toBe(true);
+    for (const bad of [
+      wiki({ source: 'namuwiki' }),
+      wiki({ license_kind: 'cc_by_4_0' }),
+      wiki({ description: '  ' }),
+      wiki({ attribution: '' }),
+      wiki({ source_url: 'https://evil.example/wiki/a' }),
+      wiki({ revision_url: 'http://ko.wikipedia.org/w/index.php?oldid=1' }),
+      wiki({ revision_url: WIKI_ARTICLE }), // 판 영구 링크가 아니다
+      wiki({ license_url: 'https://evil.example/' }),
+    ]) {
+      expect(isShowableWikipedia(bad)).toBe(false);
+    }
+  });
+
+  it('place 카드의 첫 표시 가능 위키백과만 고르고, 필드가 없는 카드도 견딘다', () => {
+    expect(cardWikipedia(place([wiki({ source: 'x' }), wiki({ title: '남대문' })]))?.title).toBe(
+      '남대문',
+    );
+    expect(cardWikipedia(place([]))).toBeNull();
+    expect(cardWikipedia(null)).toBeNull();
+    const { introduction_supplements: _omit, ...legacy } = place([wiki()]);
+    expect(cardWikipedia(legacy as unknown as FeatureDetailCard)).toBeNull();
+  });
+
+  it('원천 소개문이 있으면 별도 칸, 없으면 소개 자리(이미지만 있어도 소개 자리)', () => {
+    expect(wikipediaPlacement(intro({ overview: '원천 소개' }), wiki())).toBe('separate');
+    expect(wikipediaPlacement(intro({ overview: null }), wiki())).toBe('intro');
+    expect(wikipediaPlacement(null, wiki())).toBe('intro');
+    expect(wikipediaPlacement(intro({ overview: '원천 소개' }), null)).toBeNull();
+  });
+
+  it('소개 항목 구성 — 소개 안 / 별도 항목 / 이미지가 깨진 원천만이면 항목 없음', () => {
+    const none: ReadonlySet<string> = new Set();
+    expect(introductionLayout(intro({ overview: '원천' }), wiki(), none)).toMatchObject({
+      about: true,
+      sourceInAbout: true,
+      wikipediaInAbout: null,
+      wikipediaSeparate: { title: '숭례문' },
+    });
+    expect(introductionLayout(intro(), wiki(), none)).toMatchObject({
+      about: true,
+      sourceInAbout: true,
+      wikipediaInAbout: { title: '숭례문' },
+      wikipediaSeparate: null,
+    });
+    expect(introductionLayout(null, wiki(), none)).toMatchObject({
+      about: true,
+      sourceInAbout: false,
+    });
+    expect(introductionLayout(intro(), null, new Set([IMAGE]))).toEqual({
+      about: false,
+      sourceInAbout: false,
+      wikipediaInAbout: null,
+      wikipediaSeparate: null,
+    });
   });
 });

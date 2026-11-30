@@ -265,6 +265,60 @@ export const SourceIntroductionSchema = z.object({
 });
 export type SourceIntroduction = z.infer<typeof SourceIntroductionSchema>;
 
+/**
+ * 문자열 길이 상한을 유니코드 **코드포인트**로 센다 — 서버·Map(Python `len`)과 같은 셈이다. zod `.max()`는 UTF-16
+ * 단위로 세서 보조 평면 문자(이모지·일부 한자 등)가 든 정상 값을 상한 전에 거부한다. 코드포인트 수는 UTF-16 길이를
+ * 넘지 않으므로 UTF-16 길이가 상한 이하면 세지 않는다.
+ */
+function codePointString(max: number) {
+  return z.string().refine((value) => value.length <= max || [...value].length <= max, {
+    message: `${max}자(코드포인트) 이하여야 합니다.`,
+  });
+}
+
+/**
+ * 원천 소개를 덮지 않는 보조 소개 1건 — 지금은 한국어 위키백과 문서 도입부 발췌(Map ADR-131, PinVi ADR-082).
+ * `description`은 원문 평문 그대로(텍스트로만 그리고 다른 글과 합치지 않는다). CC BY-SA 4.0 — 화면은 본문과
+ * 함께 `attribution`(그대로 — 변경 표시 "문서 도입부 발췌(평문)" 포함)을 **보여 준 판** 링크(`revision_url`)로,
+ * 라이선스 링크(`license_url`)를 늘 보인다. 공공누리가 아니다. `source`·`license_kind`는 문자열로 받고 화면이 아는
+ * 값('wikipedia'·'cc_by_sa_4_0')만 보인다(관용 규칙). 글자 상한은 코드포인트로 센다(서버와 같은 셈).
+ */
+export const IntroductionSupplementSchema = z.object({
+  source: z.string(),
+  title: codePointString(300),
+  description: codePointString(8000),
+  /** true면 원문이 더 길다(Map이 8,000자에서 자름) — "위키백과에서 전체 읽기"는 문서 최신판 `source_url`로. */
+  truncated: z.boolean().default(false),
+  attribution: codePointString(400),
+  /** 문서 최신판 링크 — 잘린 본문의 "전체 읽기"에만 쓴다. */
+  source_url: z.string().max(2048),
+  /** 보여 주는 판 영구 링크(`?oldid=`) — 출처 링크는 이것으로 건다. */
+  revision_url: z.string().max(2048),
+  license_kind: z.string(),
+  license_label: z.string().max(100),
+  license_url: z.string().max(200),
+});
+export type IntroductionSupplement = z.infer<typeof IntroductionSupplementSchema>;
+
+const INTRODUCTION_SUPPLEMENTS_MAX = 3;
+
+/**
+ * 보조 소개 목록 — **항목마다** 따로 검증해 어긋난 항목만 버린다(한 항목 때문에 목록 전체를 버리지 않는다 —
+ * 서버·Map의 항목별 fail-closed와 같은 단위). 목록 자체가 배열이 아니거나 상한(3건)을 넘으면 계약 위반이라
+ * 빈 목록, 필드가 없으면 빈 목록이다(종전 `.max(3).default([]).catch([])`와 같다).
+ */
+const IntroductionSupplementsSchema = z
+  .array(z.unknown())
+  .max(INTRODUCTION_SUPPLEMENTS_MAX)
+  .default([])
+  .catch([])
+  .transform((items): IntroductionSupplement[] =>
+    items.flatMap((item) => {
+      const parsed = IntroductionSupplementSchema.safeParse(item);
+      return parsed.success ? [parsed.data] : [];
+    }),
+  );
+
 /** 요금 대상 — 표시용, 응답 파싱에는 쓰지 않음 — 응답은 문자열/정수로 받는다(아래 관용 규칙). */
 export const FeeAudienceSchema = z.enum(['adult', 'youth', 'child']);
 export type FeeAudience = z.infer<typeof FeeAudienceSchema>;
@@ -324,6 +378,8 @@ export const PlaceDetailCardSchema = z.object({
   business_hours: z.string().nullable().default(null),
   introduction: SourceIntroductionSchema.nullable().default(null).catch(null),
   visit_guide: VisitGuideSchema.nullable().default(null).catch(null),
+  /** 보조 소개(위키백과, ADR-082). 어긋난 항목만 빠지고 카드·다른 항목은 그대로다. */
+  introduction_supplements: IntroductionSupplementsSchema,
 });
 export const EventDetailCardSchema = z.object({
   ...detailCardBase,

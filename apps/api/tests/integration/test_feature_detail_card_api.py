@@ -568,6 +568,66 @@ async def test_parallel_enrichment_uses_remaining_whole_card_budget(
         _clear()
 
 
+_WIKI_REVISION = "https://ko.wikipedia.org/w/index.php?oldid=38000000"
+_WIKI_SUPPLEMENTS = [
+    # Map ADR-133 판별 union — provider 항목은 아직 건너뛴다.
+    {"source": "provider", "visitor_info": {"source": "tourapi", "description": "보조 원천"}},
+    {
+        "source": "wikipedia",
+        "language": "ko",
+        "title": "광안리해수욕장",
+        "source_url": "https://ko.wikipedia.org/wiki/%EA%B4%91%EC%95%88%EB%A6%AC",
+        "revision_id": 38000000,
+        "revision_url": _WIKI_REVISION,
+        "revision_timestamp": "2026-10-02T11:20:00+00:00",
+        "wikidata_id": "Q12345",
+        "attribution": "위키백과 '광안리해수욕장' 문서 도입부 발췌(평문) · CC BY-SA 4.0",
+        "license": {
+            "kind": "cc_by_sa_4_0",
+            "name": "CC BY-SA 4.0",
+            "url": "https://creativecommons.org/licenses/by-sa/4.0/deed.ko",
+            "attribution_required": True,
+            "share_alike": True,
+            "derivatives_allowed": True,
+            "commercial_allowed": True,
+        },
+        "description": "광안리해수욕장은 부산광역시 수영구에 있는 해수욕장이다.",
+        "truncated_fields": [],
+        "retrieved_at": "2026-11-29T03:10:00+09:00",
+    },
+]
+
+
+async def test_detail_card_wikipedia_follows_env_kill_switch(
+    client: Any,
+    verified_user: tuple[str, str],
+    auth_cookies: Any,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """`PINVI_WIKIPEDIA_ENABLED`(env) 그대로 — 켜면 공개 응답에 위키백과 1건(출처 = 보여 준 판), 끄면 빈 목록."""
+    from app.core.config import Settings
+    from app.services import source_introduction
+
+    user_id, _ = verified_user
+    _override(map_extra={"visitor_info_supplements": _WIKI_SUPPLEMENTS})
+    try:
+        for raw, expected in (("true", 1), ("false", 0)):
+            monkeypatch.setenv("PINVI_WIKIPEDIA_ENABLED", raw)
+            enabled = Settings(_env_file=None).pinvi_wikipedia_enabled
+            monkeypatch.setattr(source_introduction.settings, "pinvi_wikipedia_enabled", enabled)
+            resp = await client.get("/features/place:1/detail-card", cookies=auth_cookies(user_id))
+            assert resp.status_code == 200, resp.text
+            supplements = resp.json()["data"]["introduction_supplements"]
+            assert len(supplements) == expected
+            if expected:
+                assert supplements[0]["revision_url"] == _WIKI_REVISION
+                assert supplements[0]["attribution"].endswith(
+                    "문서 도입부 발췌(평문) · CC BY-SA 4.0"
+                )
+    finally:
+        _clear()
+
+
 class _FakeMapClientWithAreas(_FakeMapClient):
     def __init__(self) -> None:
         super().__init__()

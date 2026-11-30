@@ -1,12 +1,14 @@
 import { useQuery } from '@tanstack/react-query';
 import { featureApi } from '@pinvi/api-client';
-import { cardIntroduction, cardVisitGuide } from '@pinvi/domain';
-import type { SourceIntroduction, VisitGuide } from '@pinvi/schemas';
+import { cardIntroduction, cardVisitGuide, cardWikipedia } from '@pinvi/domain';
+import type { IntroductionSupplement, SourceIntroduction, VisitGuide } from '@pinvi/schemas';
 import { apiClient } from './api';
 
 export interface FeatureSourceInfo {
   introduction: SourceIntroduction | null;
   visitGuide: VisitGuide | null;
+  /** 위키백과 보조 소개(ADR-082) — 표시 가능 판정(`cardWikipedia`)을 통과한 값만. */
+  wikipedia: IntroductionSupplement | null;
 }
 
 /**
@@ -23,5 +25,9 @@ export function useFeatureSourceInfo(featureId: string | null): FeatureSourceInf
     staleTime: 10 * 60_000,
   });
   const card = query.data;
-  return { introduction: cardIntroduction(card), visitGuide: cardVisitGuide(card) };
+  return {
+    introduction: cardIntroduction(card),
+    visitGuide: cardVisitGuide(card),
+    wikipedia: cardWikipedia(card),
+  };
 }

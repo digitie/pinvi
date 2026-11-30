@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { FeatureDetailCardSchema } from '@pinvi/schemas';
-import { cardIntroduction, cardVisitGuide, visitGuideRows } from '@pinvi/domain';
+import { cardIntroduction, cardVisitGuide, cardWikipedia, visitGuideRows } from '@pinvi/domain';
 
 /**
  * 서버 `build_detail_card` 출력(golden, `apps/api/tests/unit/test_visitor_info_projection.py`가 같은 파일을 서버
@@ -34,6 +34,23 @@ describe('detail-card golden(서버 ↔ 클라이언트 스키마 정합)', () =
     expect(cardVisitGuide(place)?.pet_note).toBe('불가');
     expect(visitGuideRows(cardVisitGuide(place)!).map((row) => row.key)).toContain('fees');
     expect(cardIntroduction(festival)?.overview).toBe('벚꽃이 피는 봄 축제');
+    // 위키백과 보조 소개(ADR-082)도 서버 모양 그대로 읽혀 표시 가능 판정을 통과한다(출처 = 보여 준 판).
+    expect(cardWikipedia(place)?.attribution).toBe(
+      "위키백과 '산막이옛길' 문서 도입부 발췌(평문) · CC BY-SA 4.0",
+    );
+    expect(cardWikipedia(place)?.revision_url).toBe(
+      'https://ko.wikipedia.org/w/index.php?oldid=123',
+    );
+  });
+
+  it('위키백과 항목 하나가 어긋나도 그 항목만 빠지고 나머지는 남는다', () => {
+    const raw = structuredClone(golden[0]) as { introduction_supplements: unknown[] };
+    const good = raw.introduction_supplements[0];
+    raw.introduction_supplements = [{ source: 'wikipedia', title: 42 }, good];
+    const card = FeatureDetailCardSchema.parse(raw);
+    expect(card.kind === 'place' && card.introduction_supplements).toHaveLength(1);
+    expect(cardWikipedia(card)?.title).toBe('산막이옛길');
+    expect(card.name).toBe('산막이옛길');
   });
 
   it('모르는 원천·공공누리 유형·분류가 와도 카드 전체를 버리지 않는다', () => {
