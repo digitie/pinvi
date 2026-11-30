@@ -93,10 +93,11 @@
 - 시험: `legalDocsSync.test.ts` 확장 — 모든 웹 문서 정본 파일·버전·시행일, README 표 경로 = `LEGAL_SLUGS`, 이용약관 조 제목·순서·
   제6조 핵심 문구, 데이터 출처 고지는 요약·문단·참고 링크·출처 항목 글자 대조, 이름 중복 없음·https 원문 링크, `[공개 전 확정]`
   수 일치. 변이 확인(정본 한 글자·링크·README 경로·조 제목을 바꾸면 실패). `LegalSectionContent.test.tsx` 3, e2e `legal.e2e.ts`
-  2건 추가(colophon → 고지, 제목 단계 h1→h2→h3, 외부 링크 42개 전부 새 창·noopener noreferrer, 제6조). web CI 경로를
+  4건 추가(colophon → 고지, 제목 단계 h1→h2→h3, 외부 링크 42개 전부 새 창·noopener noreferrer, 제6조, 320·390px에서
+  가로 넘침 0·외부 링크 화면 안·44px 표적·바닥글 링크가 화면 안 — 코디네이터 지시로 모바일 너비 추가). web CI 경로를
   `docs/legal/**`로, aggregate 게이트에 `docs/legal/` 접두(web.yml과 같은 집합).
 - 검증(WSL Docker node 26.13.1·npm 12.0.1 `npm ci`, 메모리 상한): web typecheck·eslint·doctor 0, vitest 124 files/771 passed,
-  Playwright(`pinvi-pw-node26:1.65.0`, 빌드 후) `legal.e2e.ts`·`maplibre-worker.e2e.ts` 6 passed, 390·1440px 가로 넘침 0.
+  Playwright(`pinvi-pw-node26:1.65.0`, 빌드 후) `legal.e2e.ts`(5)·`maplibre-worker.e2e.ts`(3) 통과, CI e2e green.
 - 모바일 앱에는 법률 메뉴가 없어 링크를 두지 않았다(T-DATA-SOURCES ④).
 ## 2026-11-30 (claude) — 장소 상세 위키백과 소개(보조 칸, CC BY-SA 4.0) — ADR-082, Map ADR-131·133 소비 (#823 리뷰 반영·리베이스)
 

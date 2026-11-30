@@ -96,6 +96,51 @@ test('데이터 출처·라이선스 고지는 colophon에서 닿고, 제목 단
   ).toHaveAttribute('href', 'https://creativecommons.org/licenses/by-sa/4.0/deed.ko');
 });
 
+for (const width of [320, 390]) {
+  test(`데이터 출처·라이선스 고지는 ${width}px 모바일 너비에서 가로로 넘치지 않고 링크가 44px 표적이다`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 844 });
+    await page.goto('/legal/data-sources');
+    const doc = page.getByTestId('legal-doc');
+    await expect(
+      doc.getByRole('heading', { level: 1, name: 'Pinvi 데이터 출처·라이선스 고지' }),
+    ).toBeVisible();
+
+    // 페이지 전체가 가로로 스크롤되지 않는다(긴 출처 이름·라이선스 문구·링크 줄이 줄바꿈된다).
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth),
+    ).toBeLessThanOrEqual(0);
+
+    // 외부 링크는 화면 폭 안에 있고 터치 표적 44px(min-h-11) 이상이다.
+    const boxes = await doc.locator('a[href^="http"]').evaluateAll((els) =>
+      els.map((el) => {
+        const r = el.getBoundingClientRect();
+        return {
+          text: (el.textContent ?? '').trim(),
+          left: r.left,
+          right: r.right,
+          height: r.height,
+        };
+      }),
+    );
+    expect(boxes.length).toBeGreaterThan(20);
+    for (const box of boxes) {
+      expect(box.left, box.text).toBeGreaterThanOrEqual(0);
+      expect(box.right, box.text).toBeLessThanOrEqual(width);
+      expect(box.height, box.text).toBeGreaterThanOrEqual(44);
+    }
+
+    // 바닥글(colophon)에서 이 문서로 다시 닿는 링크가 화면 안에 보인다.
+    const footerLink = page.getByRole('contentinfo').getByRole('link', {
+      name: '데이터 출처·라이선스',
+    });
+    await footerLink.scrollIntoViewIfNeeded();
+    await expect(footerLink).toBeInViewport();
+    await expect(footerLink).toHaveAttribute('href', '/legal/data-sources');
+  });
+}
+
 test('이용약관에 제3자 콘텐츠 조항(제6조)이 있다', async ({ page }) => {
   await page.goto('/legal/terms-of-service');
   const doc = page.getByTestId('legal-doc');
