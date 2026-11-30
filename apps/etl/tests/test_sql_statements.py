@@ -19,9 +19,13 @@ from pinvi.etl.sql.outbox import (
     TELEGRAM_OUTBOX_SUMMARY_SQL,
 )
 from pinvi.etl.sql.retention import (
+    LATEST_SCHEDULED_RETENTION_SQL,
     LOCATION_LOG_ARCHIVE_PURPOSE_SQL,
     LOCATION_LOG_ARCHIVE_SUMMARY_SQL,
     PII_RETENTION_SUMMARY_SQL,
+    RETENTION_NOTICE_INSERT_SQL,
+    SCHEDULED_RETENTION_AUTO_REVOCATIONS_SQL,
+    SCHEDULED_RETENTION_STATE_SQL,
 )
 
 
@@ -36,6 +40,10 @@ def test_etl_raw_sql_statements_import_and_compile_for_postgresql() -> None:
         PII_RETENTION_SUMMARY_SQL,
         LOCATION_LOG_ARCHIVE_SUMMARY_SQL,
         LOCATION_LOG_ARCHIVE_PURPOSE_SQL,
+        LATEST_SCHEDULED_RETENTION_SQL,
+        SCHEDULED_RETENTION_STATE_SQL,
+        SCHEDULED_RETENTION_AUTO_REVOCATIONS_SQL,
+        RETENTION_NOTICE_INSERT_SQL,
     ]
 
     compiled = [str(statement.compile(dialect=dialect)) for statement in statements]

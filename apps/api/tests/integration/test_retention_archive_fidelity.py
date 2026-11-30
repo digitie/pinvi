@@ -18,6 +18,7 @@ import pytest
 from sqlalchemy import text
 
 from app.services.admin_retention import _ARCHIVE_LOCATION_SQL
+from tests.integration._retention_helpers import retention_execute
 
 pytestmark = pytest.mark.asyncio
 
@@ -779,8 +780,8 @@ async def test_route_postlude_failure_discards_work_and_records_failure(
     monkeypatch.setattr(retention_route, "append_admin_audit", _boom)
 
     res = await asyncio.wait_for(
-        client.post(
-            "/admin/retention/execute",
+        retention_execute(
+            client,
             json={
                 "scope": "location",
                 "access_reason": "T-339 route postlude test",
@@ -800,7 +801,7 @@ async def test_route_postlude_failure_discards_work_and_records_failure(
                 await db.execute(
                     text(
                         "SELECT status, error_message FROM app.retention_runs "
-                        "WHERE actor_user_id = :actor"
+                        "WHERE actor_user_id = :actor AND mode = 'execute'"
                     ),
                     {"actor": cpo_id},
                 )

@@ -184,8 +184,10 @@ def compute_content_hash(prev_hash: str, row: dict) -> str:
 이어지는지 확인한다. 미처리 `app.location_audit_outbox` 중 cutoff 이전 row가 있으면 archive 실행
 blocker로 보고한다.
 
-실제 archive/delete는 `/admin/retention`에서만 실행한다. 기본 kill-switch
-`PINVI_RETENTION_EXECUTE_ENABLED=false`가 꺼져 있으면 execute는 `409`로 차단된다. 실행 시에는
+archive/delete는 매일 예약 실행(ADR-083, `retention_scheduler`)과 `/admin/retention`에서 실행한다. kill-switch
+`PINVI_RETENTION_EXECUTE_ENABLED`(기본 false)가 꺼져 있으면 둘 다 `409`/거부로 막힌다. 예약 실행은 관리자 승인 24시간 뒤부터다. 아카이브로 옮긴 행은 같은
+실행에서 `occurred_at`이 6개월 지난 행만 파기하고(`app.retention_location_archive_purge_allowed` + 트리거의 6개월 하한),
+남는 행의 직전 행과 마지막 행의 `log_id`·`content_hash`만 `app.location_access_log_purge_anchor`에 남겨 체인 앵커로 쓴다. 실행 시에는
 후보 row를 `app.location_access_log_archive`에 **무손실 사본**으로(좌표 출처 `coord_source` 포함)
 먼저 복사하고, 같은 transaction에서
 `set_config('app.retention_location_delete_allowed', 'on', true)`를 설정한 경우에만

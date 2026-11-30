@@ -45,6 +45,10 @@ _PREV_CONTENT_HASH_SQL = text(
       SELECT log_id, content_hash FROM app.location_access_log
       UNION ALL
       SELECT log_id, content_hash FROM app.location_access_log_archive
+      UNION ALL
+      -- 6개월 뒤 파기한 행 중 마지막 하나의 해시만(개인정보 없음, ADR-083). 전부 파기된 뒤에도
+      -- 다음 append의 prev_hash와 열람 앵커가 GENESIS로 되돌아가지 않는다.
+      SELECT log_id, content_hash FROM app.location_access_log_purge_anchor
     ) chain
     -- COALESCE로 단일 부등식을 유지한다. `IS NULL OR log_id < ...` 형태는 generic plan에서
     -- Index Cond를 잃고 체인 전체를 스캔한다 — 확인자료 열람이 행 수에 비례해 느려진다.

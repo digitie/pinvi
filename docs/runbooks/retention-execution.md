@@ -35,15 +35,89 @@ curl -sS -X POST "$PINVI_API_ORIGIN/admin/retention/dry-run" \
 
 ## 4. Execute
 
-기본값은 비활성이다.
+기본값은 꺼짐이다(되돌릴 수 없는 삭제 — ADR-083). Manager root `.env`에서 켠다.
 
 ```bash
-PINVI_RETENTION_EXECUTE_ENABLED=false
+PINVI_RETENTION_EXECUTE_ENABLED=false        # 관리자·예약 실행 공통 kill switch
+PINVI_RETENTION_AUTO_EXECUTE_ENABLED=false   # 매일 KST 04:45 뒤 예약 실행(승인 전에는 dry-run만)
 PINVI_RETENTION_EXECUTE_CONFIRM_PHRASE="EXECUTE RETENTION"
 ```
 
-실행을 열 때는 배포 환경 변수에서 `PINVI_RETENTION_EXECUTE_ENABLED=true`를 설정한 뒤 API를
-재기동한다. 실행 후에는 즉시 다시 `false`로 내린다.
+### 4.1 예약 실행 켜기(첫 배포)
+
+1. Manager root `.env`에서 두 값을 `true`로 켜고 **`run-pinned-rebuild-once`로** `pinvi-api`·Dagster code-server(실패·멈춤
+   판정)를 재생성한다. `apply-core-candidate pinvi`는 쓰지 않는다 — 후보 env를 다시 만들어 root `.env`의 값이 보존되지 않는다.
+2. KST 04:45 전에 켰으면 그날 04:45 뒤, 04:45 뒤에 켰으면 기동 약 10분 뒤(worker 첫 점검)에 `/admin/retention`의 "예약 파기
+   승인"에 그날 dry-run 영수증이 보인다. 건수를 확인한다 —
+   `withdrawn_users`(과거 탈퇴자 포함 이번에 처리할 인원), 이전·휴지통 여행 수, 휴지통에 들어갈 첨부, 다른 회원 여행에 남는
+   탈퇴자 장소·첨부, 폐기할 공유 링크, 메일·동의·DSR·위치 파기 건수. 처음 켤 때는 과거 데이터가 한꺼번에 처리된다.
+3. 사유를 적고 승인한다(admin·cpo, 감사 `retention.schedule_approve`). 가장 최근 예약 dry-run만 승인할 수 있다.
+4. 승인 24시간 뒤 첫 예약 실행부터 실제로 지운다. 그 실행의 감사 행위자는 승인자다.
+
+승인 없이는(복원·복제 DB 포함) 지우지 않는다. 파기를 멈춰야 하면(사고 조사 등) 두 값을 모두 `false`로 내리고 API를
+재생성한다. 예약 실행의 영수증은 `retention_runs.trigger='schedule'`이고 날짜·범위당 1행이다(실행은 `pii`·`location` 두 행,
+승인 전·재승인 대기의 dry-run은 `all` 한 행). Dagster `pinvi_pii_retention`(KST 05:30)은 두 스위치가 켜져 있을 때만 판정한다.
+
+- **승인이 유효할 때만**: 가장 최근 예약 날짜(KST 어제 이후)의 영수증을 **범위마다** 보고, 어느 범위든 `failed`이고 그 뒤 같은
+  범위의 성공(관리자 수동 포함, 관리자 `all` 실행은 두 범위 모두)이 없으면 실패로 알린다 — PII 실패가 같은 날 위치 성공에
+  가려지지 않는다. 마지막 예약 영수증이 2일 넘게 없어도 실패로 알린다(worker 멈춤). 원인을 고친 뒤 관리자 실행으로 그 범위의
+  그날 분을 처리한다.
+- **승인이 없을 때**: 승인·예약 실행 없이 예약 dry-run만 3일 연속 쌓이면 실패로 알린다("승인 없이 dry-run만 N일째") —
+  자동 무효화로 파기가 멈췄는데 아무도 재승인하지 않은 상태다. §4.2대로 원인을 보고 재승인하거나 스위치를 내린다.
+- **자동 무효화 알림**: 최근 7일 안에 사람이 누르지 않은 무효화(`approval_revoked_reason`이 `manual`이 아님)가 있으면 그
+  영수증마다 한 번 관리자 텔레그램 정보성 알림(system outbox `retention_approval_revoked`)을 보낸다. run은 실패시키지 않는다.
+
+### 4.2 승인 무효화와 해제
+
+승인은 다음 때 자동으로 `revoked`가 되고 예약 실행은 다시 dry-run만 남긴다(재승인 필요): kill switch나 예약 실행을 내린 채
+API가 뜸, 예약 영수증이 하루 넘게 빠짐, 기간 파라미터·파기 로직 버전(`RETENTION_LOGIC_VERSION`)·파기 범주가 승인 때와 다름,
+실행 시점 후보가 항목별
+`max(2 × 승인 건수, 승인 건수 + 100)`을 넘음, 승인자가 admin·cpo 권한을 잃음. 손으로 멈추려면 관리 화면의 "승인 해제"
+(`POST /admin/retention/runs/{id}/revoke`, 감사 `retention.schedule_revoke`)를 누른다. 승인은 KST 어제 이후의 가장 최근 예약
+dry-run에만 할 수 있다.
+
+**배포와 재승인**: 승인은 이미지 revision이 아니라 파기 로직 버전(`app/services/retention_guard.py`의
+`RETENTION_LOGIC_VERSION`)과 범주·기간에 묶인다. 파기와 무관한 배포는 승인을 유지한다. **파기 동작을 바꾼 배포(그 버전·범주·
+기간 기본값이 바뀐 배포)마다 재승인이 필요하다** — 배포 전에 diff에서 `RETENTION_LOGIC_VERSION` 변경 여부를 확인하고, 바뀌었으면
+배포 다음 날 새 예약 dry-run을 확인·승인한다(그때까지 파기는 멈추고 위 정보성 알림, 3일째 경보가 난다). `run-pinned-rebuild-once`
+재구축 자체는 스위치가 켜진 채 뜨므로 승인을 풀지 않는다.
+
+수동 실행(`POST /admin/retention/execute`)도 24시간 안에 기록한 같은 범위의 관리자 dry-run `dry_run_id`가 필요하고, 확인 문구는
+`<PINVI_RETENTION_EXECUTE_CONFIRM_PHRASE> <dry_run_id 앞 8자리>`다. 그 dry-run보다 후보가 급증하면 409 `RETENTION_SCOPE_GREW`.
+
+### 4.3 백업 복원·DB 복제 전
+
+**복원·복제 전에 `PINVI_RETENTION_EXECUTE_ENABLED=false`로 내리고 재구축한다.** 복원한 DB에는 승인 행이 같이 들어오고, 기동 때
+스위치가 꺼져 있으면 그 승인이 무효가 된다. 켠 채 복원하면 복원 시점의 승인으로 예약 파기가 다시 무장될 수 있다.
+
+### 4.4 휴지통에 들어간 탈퇴 회원 여행 되살리기
+
+탈퇴 회원의 단독 여행은 status를 바꾸지 않고 `deleted_at`만 찍는다(30일 유예). 30일 안이고 휴지통 정리가 시작되지 않았으면
+(`purge_started_at IS NULL`) 되살릴 수 있다. 소유자는 익명화된 회원이므로 넘겨받을 회원을 함께 정한다.
+
+```sql
+BEGIN;
+UPDATE app.trips
+SET deleted_at = NULL,
+    owner_user_id = :new_owner_user_id,   -- 활성 회원
+    version = version + 1
+WHERE trip_id = :trip_id
+  AND deleted_at IS NOT NULL
+  AND purge_started_at IS NULL
+  AND deleted_at > now() - interval '30 days';
+-- 넘겨받은 회원이 동반자였으면 그 동반자 행을 지운다(소유자는 동반자 목록에 두지 않는다).
+DELETE FROM app.trip_companions WHERE trip_id = :trip_id AND user_id = :new_owner_user_id;
+COMMIT;
+```
+
+### 4.5 되돌릴 수 없는 것
+
+- 0111은 **downgrade 금지**다 — 실제로 파기한 실행(`result.destroyed_total > 0`, 관리자·예약 모두)이나 위치 체인 앵커가 생긴
+  DB에서는 alembic downgrade가 거부된다.
+  문제는 forward-fix로 고친다. 0111은 `pinvi-admin-bootstrap` one-shot이 적용한다(Manager 배포의 normal API는 schema를 바꾸지 않는다).
+- 인증·비밀번호 재설정 메일의 토큰 링크는 발송 직후(성공·최종 실패·억제) payload에서 지운다. 그 메일은 `/admin/emails`에서
+  재발송할 수 없다(409 `EMAIL_TOKEN_LINK_REMOVED`) — 발송 설정을 고친 뒤 실패 메일을 일괄 재발송할 수 없으니 이용자가 새
+  링크를 요청한다. (#720의 실패 초대 메일 7통은 소유자 결정으로 재발송하지 않는다, 2026-11-30 — 30일 뒤 정상 파기된다.)
 
 ```bash
 curl -sS -X POST "$PINVI_API_ORIGIN/admin/retention/execute" \
@@ -121,6 +195,11 @@ run조차 만들어지지 않은 채 막힌 경우도 남으며, 그때는 `reso
 `retention_runs.error_message`에 있다 — 실패를 조사할 때는 두 테이블을 함께 본다.
 
 ### 5.2 `executing`이 오래 남아 있을 때
+
+예약 실행은 매번 먼저 `pinvi_retention_stale_executing_hours`(기본 6시간) 넘게 `executing`인 영수증을 `failed`
+(`error_message='STALE_EXECUTING'`)로 바꾼다 — 프로세스가 파괴 트랜잭션 도중 죽거나 취소되면 남는 행이고, 트랜잭션은 연결과
+함께 되돌려졌으므로 "아무것도 지우지 않았다"가 맞다. 그대로 두면 동시 실행 방지가 이후 모든 실행을 막는다. 6시간 전에 손으로
+정리해야 하면 아래 절차를 따른다.
 
 ```sql
 SELECT run_id, started_at, now() - started_at AS age

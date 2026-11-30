@@ -90,7 +90,7 @@ schedules = [
         location_name=PINVI_LOCATION_NAME,
         name="pinvi_pii_retention_schedule",
         job=pinvi_pii_retention_job,
-        cron_schedule="15 4 * * *",
+        cron_schedule="30 5 * * *",
         execution_timezone="Asia/Seoul",
         default_status=DefaultScheduleStatus.RUNNING,
     ),

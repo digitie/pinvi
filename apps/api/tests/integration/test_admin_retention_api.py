@@ -18,6 +18,7 @@ from app.models.user import User
 from app.models.user_email_verification import UserEmailVerification
 from app.services import admin_retention as admin_retention_service
 from app.services.location_audit import append_location_log
+from tests.integration._retention_helpers import retention_execute
 
 pytestmark = pytest.mark.asyncio
 
@@ -184,7 +185,12 @@ async def test_retention_dry_run_records_audit_and_execute_requires_kill_switch(
     client: Any,
     session_factory: Any,
     auth_cookies: Any,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    # 기본값은 꺼짐(ADR-083 — 되돌릴 수 없는 삭제). 명시적으로 내린 운영의 차단 경로를 본다.
+    from app.core.config import settings
+
+    monkeypatch.setattr(settings, "pinvi_retention_execute_enabled", False)
     admin_id = await _create_user(
         session_factory,
         roles=["user", "admin"],
@@ -206,8 +212,8 @@ async def test_retention_dry_run_records_audit_and_execute_requires_kill_switch(
     assert dry_run.status_code == 200, dry_run.text
     assert dry_run.json()["data"]["status"] == "dry_run"
 
-    execute = await client.post(
-        "/admin/retention/execute",
+    execute = await retention_execute(
+        client,
         json={
             "scope": "all",
             "access_reason": "kill-switch 차단 확인",
@@ -256,8 +262,8 @@ async def test_retention_execute_anonymizes_pii_and_archives_location_logs(
         ),
     )
 
-    execute = await client.post(
-        "/admin/retention/execute",
+    execute = await retention_execute(
+        client,
         json={
             "scope": "all",
             "access_reason": "보존기간 만료 데이터 정리",
@@ -309,9 +315,11 @@ async def test_retention_execute_anonymizes_pii_and_archives_location_logs(
         archive_count = await db.scalar(
             text("SELECT count(*) FROM app.location_access_log_archive")
         )
-        archive_user_id = await db.scalar(
-            text("SELECT user_id FROM app.location_access_log_archive LIMIT 1")
-        )
+        anchor = (
+            await db.execute(
+                text("SELECT log_id, content_hash FROM app.location_access_log_purge_anchor")
+            )
+        ).one_or_none()
         actions = list(
             (await db.scalars(select(AdminAuditLog.action).order_by(AdminAuditLog.log_id))).all()
         )
@@ -319,8 +327,12 @@ async def test_retention_execute_anonymizes_pii_and_archives_location_logs(
     assert len(active_logs) == 1
     assert active_logs[0].user_id == active_user_id
     assert active_logs[0].purpose == "viewport_query"
-    assert archive_count == 1
-    assert archive_user_id == active_user_id
+    # 200일 지난 확인자료는 분리 보관을 거쳐 같은 실행에서 파기된다(6개월 보관 후 파기, ADR-083). 체인 앵커로
+    # 마지막 해시만 남는다 — 남은 active 행의 prev_hash가 그 해시를 가리킨다.
+    assert run["result"]["location"]["archive_rows_purged"] == 1
+    assert archive_count == 0
+    assert anchor is not None
+    assert anchor.content_hash == active_logs[0].prev_hash
     assert actions == ["reveal_email", "retention.execute"]
 
 
@@ -362,8 +374,8 @@ async def test_retention_execute_blocks_location_archive_when_old_outbox_is_pend
         ),
     )
 
-    execute = await client.post(
-        "/admin/retention/execute",
+    execute = await retention_execute(
+        client,
         json={
             "scope": "location",
             "access_reason": "오래된 pending outbox 차단 확인",
@@ -375,7 +387,9 @@ async def test_retention_execute_blocks_location_archive_when_old_outbox_is_pend
     assert execute.status_code == 409
     assert execute.json()["error"]["code"] == "RETENTION_PRECHECK_FAILED"
     async with session_factory() as db:
-        run_count = await db.scalar(text("SELECT count(*) FROM app.retention_runs"))
+        run_count = await db.scalar(
+            text("SELECT count(*) FROM app.retention_runs WHERE mode = 'execute'")
+        )
         active_log_count = await db.scalar(select(func.count()).select_from(LocationAccessLog))
         archive_count = await db.scalar(
             text("SELECT count(*) FROM app.location_access_log_archive")

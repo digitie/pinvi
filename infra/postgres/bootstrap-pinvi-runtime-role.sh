@@ -1302,5 +1302,9 @@ SQL
   if [ "${applied_revision}" = "20261127_0110" ]; then
     apply_runtime_acl_repair
   fi
+  # 0111은 retention_runs 예약 컬럼과 위치 확인자료 체인 앵커 표(location_access_log_purge_anchor)를 더한다.
+  if [ "${applied_revision}" = "20261130_0111" ]; then
+    apply_runtime_acl_repair
+  fi
 
 fi

@@ -14,6 +14,7 @@ import pytest
 from sqlalchemy import text
 
 from app.core.config import get_settings
+from tests.integration._retention_helpers import retention_execute
 
 pytestmark = pytest.mark.asyncio
 
@@ -75,8 +76,8 @@ async def test_anonymized_users_avatar_object_is_deleted_from_rustfs(
 
     monkeypatch.setattr(admin_retention.rustfs_admin, "delete_object", _fake_delete_object)
 
-    res = await client.post(
-        "/admin/retention/execute",
+    res = await retention_execute(
+        client,
         json={
             "scope": "pii",
             "access_reason": "T-346 avatar purge test",
@@ -128,8 +129,8 @@ async def test_rustfs_delete_failure_does_not_abort_the_run(
 
     monkeypatch.setattr(admin_retention.rustfs_admin, "delete_object", _boom)
 
-    res = await client.post(
-        "/admin/retention/execute",
+    res = await retention_execute(
+        client,
         json={
             "scope": "pii",
             "access_reason": "T-346 avatar purge failure test",
@@ -185,8 +186,8 @@ async def test_avatar_delete_runs_after_pii_anonymization_is_committed(
 
     monkeypatch.setattr(admin_retention.rustfs_admin, "delete_object", _fake_delete_object)
 
-    res = await client.post(
-        "/admin/retention/execute",
+    res = await retention_execute(
+        client,
         json={
             "scope": "pii",
             "access_reason": "T-346 avatar-delete-after-commit regression test",
@@ -225,8 +226,8 @@ async def test_avatar_purge_partial_failure_only_flags_the_failed_key(
 
     monkeypatch.setattr(admin_retention.rustfs_admin, "delete_object", _partial_delete)
 
-    res = await client.post(
-        "/admin/retention/execute",
+    res = await retention_execute(
+        client,
         json={
             "scope": "pii",
             "access_reason": "T-346 avatar partial failure test",

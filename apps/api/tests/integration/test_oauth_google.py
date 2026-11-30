@@ -326,6 +326,8 @@ async def test_providers_endpoint_exposes_configured_social_providers(client, mo
     monkeypatch.setattr(settings, "pinvi_naver_oauth_client_secret", "naver-secret")
     monkeypatch.setattr(settings, "pinvi_kakao_oauth_rest_api_key", "kakao-rest-key")
     monkeypatch.setattr(settings, "pinvi_kakao_oauth_client_secret", "")
+    monkeypatch.setattr(settings, "pinvi_naver_oauth_enabled", True)
+    monkeypatch.setattr(settings, "pinvi_kakao_oauth_enabled", True)
 
     resp = await client.get("/auth/oauth/providers")
 
@@ -336,6 +338,37 @@ async def test_providers_endpoint_exposes_configured_social_providers(client, mo
         {"provider": "naver", "enabled": True},
         {"provider": "kakao", "enabled": True},
     ]
+
+
+async def test_naver_kakao_stay_disabled_by_default_even_with_keys(client, monkeypatch) -> None:
+    """네이버·카카오 로그인은 지금 쓰지 않는다(소유자 결정 2026-11-30).
+
+    키만으로는 열리지 않는다 — 특히 카카오 로그인 키는 Kakao Local 검색이 함께 쓰므로, 검색용으로 키를
+    넣어도 로그인이 조용히 열리면 안 된다. 켜는 경로(명시 플래그)는 지우지 않고 남겨 둔다.
+    """
+    assert type(settings).model_fields["pinvi_naver_oauth_enabled"].default is False
+    assert type(settings).model_fields["pinvi_kakao_oauth_enabled"].default is False
+    monkeypatch.setattr(settings, "pinvi_google_oauth_client_id", "google-client")
+    monkeypatch.setattr(settings, "pinvi_google_oauth_client_secret", "google-secret")
+    monkeypatch.setattr(settings, "pinvi_naver_oauth_client_id", "naver-client")
+    monkeypatch.setattr(settings, "pinvi_naver_oauth_client_secret", "naver-secret")
+    monkeypatch.setattr(settings, "pinvi_kakao_oauth_rest_api_key", "kakao-rest-key")
+    monkeypatch.setattr(settings, "pinvi_naver_oauth_enabled", False)
+    monkeypatch.setattr(settings, "pinvi_kakao_oauth_enabled", False)
+
+    resp = await client.get("/auth/oauth/providers")
+
+    assert resp.status_code == 200
+    assert resp.json()["data"]["providers"] == [
+        {"provider": "google", "enabled": True},
+        {"provider": "naver", "enabled": False},
+        {"provider": "kakao", "enabled": False},
+    ]
+    for provider in ("naver", "kakao"):
+        start = await client.post(
+            f"/auth/oauth/{provider}/start", json={"return_to": "/trips", "mode": "login"}
+        )
+        assert start.status_code != 200, provider
 
 
 async def test_providers_endpoint_disables_google_without_secret(client, monkeypatch) -> None:
@@ -450,6 +483,7 @@ async def test_social_start_returns_provider_authorize_url(
 ) -> None:
     monkeypatch.setattr(settings, client_attr, client_value)
     monkeypatch.setattr(settings, secret_attr, "test-secret")
+    monkeypatch.setattr(settings, f"pinvi_{provider}_oauth_enabled", True)
 
     resp = await client.post(
         f"/auth/oauth/{provider}/start",

@@ -417,12 +417,49 @@ export type AdminLocationLogArchiveSummary = z.infer<typeof AdminLocationLogArch
 export const AdminRetentionRunStatusSchema = z.enum([
   'dry_run',
   'approved',
+  'revoked',
   'executing',
   'completed',
   'failed',
   'rolled_back',
 ]);
 export type AdminRetentionRunStatus = z.infer<typeof AdminRetentionRunStatusSchema>;
+
+// ADR-083 — 탈퇴 회원 콘텐츠·메일 발송·동의/권리 요청 기록·위치 확인자료 아카이브의 파기 후보 수.
+export const AdminRecordRetentionSummarySchema = z.object({
+  dry_run: z.boolean().default(true),
+  generated_at: Iso8601Schema,
+  email_cutoff: Iso8601Schema,
+  consent_cutoff: Iso8601Schema,
+  dsr_cutoff: Iso8601Schema,
+  location_purge_cutoff: Iso8601Schema,
+  email_retention_days: z.number().int(),
+  consent_retention_months: z.number().int(),
+  dsr_retention_months: z.number().int(),
+  location_purge_months: z.number().int(),
+  total_candidates: z.number().int().default(0),
+  withdrawn_users: z.number().int().default(0),
+  withdrawn_users_not_yet_anonymized: z.number().int().default(0),
+  withdrawn_trips_to_inactive_heir: z.number().int().default(0),
+  withdrawn_trips_held: z.number().int().default(0),
+  withdrawn_trash_attachments: z.number().int().default(0),
+  withdrawn_shared_pois_kept: z.number().int().default(0),
+  withdrawn_shared_attachments_kept: z.number().int().default(0),
+  withdrawn_share_links: z.number().int().default(0),
+  withdrawn_trips_to_transfer: z.number().int().default(0),
+  withdrawn_trips_to_trash: z.number().int().default(0),
+  withdrawn_memberships: z.number().int().default(0),
+  withdrawn_comments: z.number().int().default(0),
+  withdrawn_telegram_targets: z.number().int().default(0),
+  withdrawn_mcp_tokens: z.number().int().default(0),
+  expired_email_queue: z.number().int().default(0),
+  email_token_payloads: z.number().int().default(0),
+  expired_consent_events: z.number().int().default(0),
+  expired_user_consents: z.number().int().default(0),
+  expired_dsr_requests: z.number().int().default(0),
+  expired_location_archive: z.number().int().default(0),
+});
+export type AdminRecordRetentionSummary = z.infer<typeof AdminRecordRetentionSummarySchema>;
 
 export const AdminRetentionRunSchema = z.object({
   run_id: z.string().uuid(),
@@ -433,7 +470,16 @@ export const AdminRetentionRunSchema = z.object({
   result: AdminJsonObjectSchema.default({}),
   kill_switch_enabled: z.boolean().default(false),
   access_reason: z.string(),
-  actor_user_id: z.string().uuid(),
+  // 예약 자동 파기(ADR-083)는 관리자가 없다 — trigger='schedule'이면 null이고 schedule_date(KST)가 있다.
+  actor_user_id: z.string().uuid().nullable().default(null),
+  trigger: z.enum(['admin', 'schedule']).default('admin'),
+  schedule_date: z.string().nullable().default(null),
+  // 예약 dry-run 영수증의 관리자 승인(ADR-083) — 승인 24시간 뒤부터 예약 실행이 실제로 지운다.
+  approved_by_user_id: z.string().uuid().nullable().default(null),
+  approved_at: Iso8601Schema.nullable().default(null),
+  approval_revoked_at: Iso8601Schema.nullable().default(null),
+  approval_revoked_reason: z.string().nullable().default(null),
+  approval_revoked_by_user_id: z.string().uuid().nullable().default(null),
   error_message: z.string().nullable().default(null),
   started_at: Iso8601Schema.nullable().default(null),
   completed_at: Iso8601Schema.nullable().default(null),
@@ -449,9 +495,22 @@ export const AdminRetentionSummarySchema = z.object({
   pii_retention: AdminPiiRetentionSummarySchema,
   audit_retention: AdminAuditRetentionSummarySchema,
   location_log_archive: AdminLocationLogArchiveSummarySchema,
+  record_retention: AdminRecordRetentionSummarySchema.nullable().default(null),
+  auto_execute_enabled: z.boolean().default(false),
+  schedule_approved_at: Iso8601Schema.nullable().default(null),
   latest_runs: z.array(AdminRetentionRunSchema).default([]),
 });
 export type AdminRetentionSummary = z.infer<typeof AdminRetentionSummarySchema>;
+
+export const AdminRetentionApproveRequestSchema = z.object({
+  access_reason: z.string().min(1).max(500),
+});
+export type AdminRetentionApproveRequest = z.infer<typeof AdminRetentionApproveRequestSchema>;
+
+export const AdminRetentionRevokeRequestSchema = z.object({
+  access_reason: z.string().min(1).max(500),
+});
+export type AdminRetentionRevokeRequest = z.infer<typeof AdminRetentionRevokeRequestSchema>;
 
 export const AdminRetentionDryRunRequestSchema = z.object({
   scope: z.enum(['all', 'pii', 'location']).default('all'),
@@ -462,7 +521,9 @@ export type AdminRetentionDryRunRequest = z.infer<typeof AdminRetentionDryRunReq
 export const AdminRetentionExecuteRequestSchema = z.object({
   scope: z.enum(['all', 'pii', 'location']).default('all'),
   access_reason: z.string().min(1).max(500),
-  confirm_phrase: z.string().min(1).max(80),
+  // `<설정 확인 문구> <dry_run_id 앞 8자리>` — 24시간 안 같은 범위 dry-run을 가리켜야 실행된다(ADR-083).
+  confirm_phrase: z.string().min(1).max(120),
+  dry_run_id: z.string().uuid(),
 });
 export type AdminRetentionExecuteRequest = z.infer<typeof AdminRetentionExecuteRequestSchema>;
 

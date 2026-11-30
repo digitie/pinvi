@@ -675,14 +675,17 @@ def test_migrator_login_is_opened_only_for_migration_and_sealed_with_sessions(
         assert migration.returncode == 0, migration.stderr
         compose("run", "--rm", "--no-deps", "app-db-runtime-role")
         assert role_state() == ("false", "false", "0", "false", "true")
-        assert managed_schema_state() == (
-            schema_owner,
-            migration_owner,
-            schema_owner,
-            "f",
-            "t",
-            "t",
-            "20261127_0110",  # 현재 head — 0110(로그인 유지 세션 계열)이 0109 뒤에 추가
+        assert (
+            managed_schema_state()
+            == (
+                schema_owner,
+                migration_owner,
+                schema_owner,
+                "f",
+                "t",
+                "t",
+                "20261130_0111",  # 현재 head — 0111(개인정보 보존 예약 실행·위치 체인 앵커)이 0110 뒤에 추가
+            )
         )
         canonical_fingerprint = role_catalog_fingerprint()
         assert sealed_role_topology_diagnostic() == (
@@ -856,7 +859,7 @@ def test_migrator_login_is_opened_only_for_migration_and_sealed_with_sessions(
             '--username="$PINVI_APP_DB_USER" '
             '--dbname="$POSTGRES_DB" --command="SELECT version_num FROM app.alembic_version"',
         )
-        assert runtime_version_select.stdout.strip() == "20261127_0110"  # 현재 head
+        assert runtime_version_select.stdout.strip() == "20261130_0111"  # 현재 head
         feature_acl = compose(
             "exec",
             "-T",

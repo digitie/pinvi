@@ -1,3 +1,42 @@
+## 2026-11-30 (claude) — 개인정보 보존기한 자동 파기·탈퇴 회원 콘텐츠·로그 가림(ADR-083, 처리방침 draft-0.3)
+
+- 소유자 결정(2026-11-30 "권장대로 진행"): 메일 발송 기록 30일, 서버 로그 90일·이메일/IP 가림, 동의 이력·DSR 3년,
+  위치 확인자료 6개월 뒤 파기, 백업 30일, 탈퇴 유예 뒤 단독 소유 여행 파기·공동 여행 이전, 매일 자동 파기(첫날 dry-run).
+  추가 결정: 네이버·카카오 로그인은 지금 쓰지 않는다.
+- 0111: `retention_runs.trigger`·`schedule_date`(예약 행은 actor 없음, CHECK, `(schedule_date, scope)` 부분 unique),
+  `location_access_log_purge_anchor`(파기한 마지막 행의 해시만), `audit_log_append_only()`에 아카이브 파기 GUC.
+- `retention_scheduler`(API lifespan worker): KST 04:45 뒤 하루 한 번 `scope=all` → 프로필 사진 → 휴지통 정리(최대 50묶음).
+  `record_retention`: 탈퇴 회원 콘텐츠(공동 소유자 이전·휴지통·기여분 익명화·텔레그램/MCP 끊기), 메일·동의·DSR 기록 파기,
+  아카이브 파기. Dagster `pinvi_pii_retention`이 마지막 예약 영수증이 `failed`면 실패(알림).
+- 메일 worker가 발송 끝난 인증·재설정 메일 payload에서 토큰 링크를 지운다(재발송 409 `EMAIL_TOKEN_LINK_REMOVED`).
+  로그의 수신 이메일 `a***@domain`, uvicorn 접근 기록 IP `/24`·`/48`(`app/core/pii_masking.py`).
+- 네이버·카카오 OAuth는 `PINVI_{NAVER,KAKAO}_OAUTH_ENABLED`(기본 false)가 켜져야 열린다 — 카카오 로그인 키를 Kakao Local
+  검색이 공유해 검색용 키만으로 로그인이 열리던 구조를 막았다(운영 Manager compose는 두 키 모두 넘기지 않아 지금도 꺼짐).
+- 조사: 현행 위치정보법 제16조 제2항(2025-10-01 시행본)에는 확인자료 보존 기간 문구가 없다 — 처리방침에 변호사 검토로 남김.
+  Manager compose는 2026-11-03부터 PinVi 서비스에 json-file 50 MB x 5 회전이 있다(pipa §9.2의 "회전 없음"은 낡은 기록).
+  백업은 Manager `run-standalone-backup.sh pinvi 7`(7개 순환), off-box rsync는 삭제가 없어 원격 누적 — Manager 후속.
+- 재동의: 문서 표시 버전 draft-0.3은 동의 기록 버전(`v1.0`)과 별개라 재동의를 일으키지 않는다(#819 판단과 같음). 근거는
+  내부 테스트 단계(정식 공개·시행일 전)라는 점이다 — 바뀐 내용이 모두 이용자에게 유리한 것은 아니다. 탈퇴 회원의 여행을
+  동행(편집자·보기 포함)이 넘겨받는 조항은 이용자에게 중요한 변경일 수 있어 처리방침에 변호사 검토와 §15 30일 사전 고지
+  대상으로 표시했다.
+- 재리뷰(삭제 안전·운영 렌즈) 반영: dry-run 건수 = 실제 파기 건수(위치는 원본+아카이브, 메일 토큰 이중 계산 제거, 휴지통
+  자동 영구 삭제 건수 포함), 승인 신선도(KST 어제 이후)·무효화(스위치 내림·영수증 하루 공백·기간/파기 로직 버전/범주 변경·범위
+  급증 `max(2×기준, 기준+100)`·승인자 권한 상실)·해제 API·화면, 수동 실행은 24시간 안 dry-run id와 그 id가 든 확인 문구 +
+  같은 범위 비교, 유예 중 동반자가 있는 여행은 보류·휴지통 status 보존, stale 정리 전 `pg_stat_activity` 확인, 앵커 append-only,
+  예약 실행 pii·location 분리, Dagster 판정은 두 스위치·유효 승인일 때만·`Failure(allow_retries=False)`, 접근 로그 경로의
+  이메일 가림, downgrade는 실제 파기(`destroyed_total > 0`)만 센다.
+- 운영 최종 재리뷰 반영: Dagster 감시를 가장 최근 예약 날짜의 **범위별**로(PII 실패가 같은 날 위치 성공에 가려지던 차단
+  결함 B1 — 해소도 같은 범위 성공만), 승인 없이 dry-run만 3일이면 경보·자동 무효화는 관리자 정보성 알림(M-a), 승인 지문을
+  이미지 revision에서 `RETENTION_LOGIC_VERSION`(파기 SQL 해시와 한 쌍으로 시험 고정)으로 좁혀 파기와 무관한 배포에서 승인이
+  풀리지 않게 했다. 실제 DB 시험 `test_retention_watch_sql.py`.
+- 적대 리뷰 2인 반영(같은 날): 되돌릴 수 없는 삭제라 kill switch·예약 실행 **기본 off**(Manager compose 배선), 예약 파기는
+  관리자가 예약 dry-run 영수증을 **승인**(API·관리 화면·감사)하고 24시간 뒤부터(복원 DB도 승인 없으면 안 지움). 탈퇴자 여행은
+  가입한 동반자가 있으면 최선순위(활성 → co_owner > editor > viewer → 먼저 합류)에게 이전(메일·실시간·감사, 공유 링크 폐기),
+  단독만 휴지통 `deleted_at=now`(30일 유예). dry-run 영수증에 처리 범위(탈퇴자 수·남는 공유 콘텐츠 등). `executing` 6시간
+  고착 정리, `lock_timeout` 5s, DSR 결과 통지 메일 보존, 메일 기준 시각 = 마지막 발송·전달(updated_at 아님), 위치 파기는
+  `occurred_at` 정확 + 다중 앵커 + 트리거 6개월 하한, bridge precheck는 체인상 직전 행, WebSocket 로그 IP 가림·
+  `hide_parameters`, 텔레그램 채팅 ID 탈퇴 즉시 삭제, Dagster 감시 05:30·2일 멈춤 알림, 0111 downgrade 금지, 처리방침 정본↔웹
+  단서·기간 일치 시험. #720 실패 초대 7통은 재발송하지 않는다(소유자 결정).
 ## 2026-11-30 (claude) — 이용 안내 반려동물 상세(`pet_policy`)·배지 제거 — Map ADR-126 개정 짝
 
 - 소유자 결정(Map 쪽): TourAPI 반려동물 동반여행 서비스(`KorPetTourService2`/`detailPetTour2`)를 쓰지 않는다(활용신청 안 함).
@@ -531,7 +570,7 @@
 - 시험: unit `test_resend_failure_classification.py`(403·422 영구·요약 가림/길이·비JSON·5xx/429/408/409 재시도 대상·상태표·발신 주소 판정 10종·빈 env 기본값·production 경고 2종·비운영 무경고·관리자 점검), integration `test_email_queue_worker.py`(403·422 첫 시도 failed·재집계 없음, 503 backoff).
 - 적대 리뷰 반영: 링크가 적재 시점 origin으로 payload에 고정돼 있어 "설정 뒤 재발송"이 localhost 링크를 다시 보냈다 → 발송 때 현재 origin으로 다시 만든다(초대 `trip_id`·`companion_id`, 인증·재설정 `token`). production 콘솔 모드는 발신 주소 경고 대신 콘솔 모드 경고, web origin 판정은 `ipaddress` loopback·unspecified, `PINVI_WEB_BASE_URL` 끝 `/` 제거. `/admin/system` `pinvi_web` 점검이 같은 값을 쓴다는 점과 env·이미지 동시 적용 순서를 문서화.
 - 적대 리뷰 2인째 반영: 401·403·404·405(계정·설정 수준)는 맞은 row만 failed로 닫고 batch를 멈춘 뒤 900초 프로세스 단위 정지(`email.worker_paused`) — 남은 메일은 pending·attempts 그대로, 재기동하면 풀린다. 400·422(그 메일만의 문제)는 정지 없음. 깨진 `PINVI_WEB_BASE_URL`(urlsplit ValueError)도 기동을 막지 않고 경고, `resend.dev` 시험 발신자 판정 추가. `retry_exhausted` 지표가 영구 실패를 포함한다는 점 문서화. 429 quota(`daily_quota_exceeded`) 구분은 기존 동작이라 범위 밖.
-- 배포: API 이미지. 값(`PINVI_RESEND_FROM_EMAIL`·`PINVI_WEB_BASE_URL`, webhook을 쓰면 `PINVI_RESEND_WEBHOOK_SECRET`)은 Manager compose 배선(별도 Manager PR) 뒤 소유자가 root `.env`에 넣는다. env와 새 이미지는 한 번의 재생성으로 함께 적용한다(401·403도 바로 닫히므로). 이미 failed로 닫힌 옛 초대 메일은 설정 뒤 `/admin/emails`의 재발송으로 다시 보낸다(링크는 새 origin으로 다시 만들어진다).
+- 배포: API 이미지. 값(`PINVI_RESEND_FROM_EMAIL`·`PINVI_WEB_BASE_URL`, webhook을 쓰면 `PINVI_RESEND_WEBHOOK_SECRET`)은 Manager compose 배선(별도 Manager PR) 뒤 소유자가 root `.env`에 넣는다. env와 새 이미지는 한 번의 재생성으로 함께 적용한다(401·403도 바로 닫히므로). 이미 failed로 닫힌 옛 초대 메일은 소유자 결정으로 재발송하지 않는다(2026-11-30) — 30일 보존 뒤 정상 파기된다.
 
 ## 2026-11-24 (claude) — @kor-travel/ui 0.2.6 채택(터치 영역·아코디언 outline·Dialog 긴 제목)
 

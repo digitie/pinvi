@@ -17,6 +17,7 @@ from app.models.user import User
 from app.schemas.admin import AdminEmailDeliverability
 from app.schemas.envelope import Envelope
 from app.services.email_deliverability import build_email_deliverability_summary
+from app.services.email_service import token_link_removed
 
 router = APIRouter(prefix="/admin/emails", tags=["admin"])
 
@@ -77,6 +78,15 @@ async def resend_email(
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail={"code": "RESOURCE_NOT_FOUND", "message": "Not found."},
+        )
+    if token_link_removed(row):
+        # 발송이 끝난 인증·재설정 메일은 원문 토큰 링크를 지웠다(ADR-083). 같은 메일을 다시 보낼 수 없다.
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail={
+                "code": "EMAIL_TOKEN_LINK_REMOVED",
+                "message": "링크를 지운 메일이라 재발송할 수 없습니다. 이용자가 새 링크를 요청해야 합니다.",
+            },
         )
     row.status = "pending"
     row.attempts = 0

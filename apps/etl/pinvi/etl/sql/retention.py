@@ -85,17 +85,30 @@ LOCATION_LOG_ARCHIVE_SUMMARY_SQL = text(
       FROM app.location_access_log
       WHERE occurred_at <= :archive_cutoff
     ),
-    archive_tail AS (
-      SELECT log_id, content_hash
-      FROM candidates
-      ORDER BY log_id DESC
-      LIMIT 1
-    ),
     active_head AS (
       SELECT log_id, prev_hash
       FROM app.location_access_log
       WHERE occurred_at > :archive_cutoff
       ORDER BY log_id ASC
+      LIMIT 1
+    ),
+    -- active head의 **체인상 직전 행**(ADR-083). occurred_at 순서와 log_id 순서가 어긋난 행(늦게 배수된 기록)이
+    -- 있어도 실제 고리를 본다 — 직전 행이 남은 active 행이거나 이미 파기돼 앵커만 남았어도 맞게 비교한다.
+    archive_tail AS (
+      SELECT log_id, content_hash
+      FROM (
+        SELECT log_id, content_hash FROM app.location_access_log
+        UNION ALL
+        SELECT log_id, content_hash FROM app.location_access_log_archive
+        UNION ALL
+        SELECT log_id, content_hash FROM app.location_access_log_purge_anchor
+      ) chain
+      WHERE log_id < COALESCE((SELECT log_id FROM active_head), 9223372036854775807)
+        AND (
+          EXISTS (SELECT 1 FROM active_head)
+          OR log_id IN (SELECT log_id FROM candidates)
+        )
+      ORDER BY log_id DESC
       LIMIT 1
     ),
     pending_outbox AS (
@@ -134,5 +147,90 @@ LOCATION_LOG_ARCHIVE_PURPOSE_SQL = text(
     GROUP BY purpose
     ORDER BY total DESC, purpose ASC
     LIMIT :purpose_limit
+    """
+)
+
+# ADR-083 — 예약 자동 파기는 API 프로세스 안 worker가 실행한다. Dagster는 그 영수증을 읽기만 하고 판정한다
+# (`pinvi.etl.retention_watch`). 예약 실행은 범위(`pii`·`location`)마다 한 행이라, 가장 최근 예약 날짜의 행을 **범위마다**
+# 하나씩 돌려준다 — 한 범위의 성공이 다른 범위의 실패를 가리지 않게(재리뷰 B1). 승인 전·재승인 대기의 예약 dry-run은
+# `scope = 'all'` 행이다.
+LATEST_SCHEDULED_RETENTION_SQL = text(
+    """
+    WITH latest_date AS (
+      SELECT max(schedule_date) AS schedule_date
+      FROM app.retention_runs
+      WHERE trigger = 'schedule'
+    ),
+    latest AS (
+      SELECT DISTINCT ON (runs.scope)
+             runs.scope, runs.schedule_date, runs.mode, runs.status, runs.created_at
+      FROM app.retention_runs runs
+      JOIN latest_date ON runs.schedule_date = latest_date.schedule_date
+      WHERE runs.trigger = 'schedule'
+      ORDER BY runs.scope, runs.created_at DESC
+    )
+    SELECT latest.scope, latest.schedule_date, latest.mode, latest.status,
+           -- 실패한 영수증 뒤에 **같은 범위**를 다룬 성공한 실행(관리자 수동 포함)이 있으면 해소된 것으로 본다.
+           -- 관리자 `all` 실행은 PII·위치를 한 트랜잭션에서 모두 처리하므로 두 범위를 다 해소한다.
+           EXISTS (
+             SELECT 1 FROM app.retention_runs later
+             WHERE later.mode = 'execute' AND later.status = 'completed'
+               AND later.scope IN (latest.scope, 'all')
+               AND later.created_at > latest.created_at
+           ) AS resolved
+    FROM latest
+    ORDER BY latest.scope
+    """
+)
+
+# 예약 승인 상태. `pending_dry_run_days`는 `:pending_since`(KST 날짜) 이후 승인·예약 실행 없이 쌓인 예약 dry-run 날짜
+# 수다 — 마지막 승인 시각과 마지막 예약 실행 시각 중 늦은 것 뒤에 만든 dry-run만 센다(재리뷰 M-a).
+SCHEDULED_RETENTION_STATE_SQL = text(
+    """
+    WITH reset AS (
+      SELECT greatest(
+        (SELECT max(approved_at) FROM app.retention_runs WHERE trigger = 'schedule'),
+        (SELECT max(created_at) FROM app.retention_runs
+          WHERE trigger = 'schedule' AND mode = 'execute')
+      ) AS at
+    )
+    SELECT
+      EXISTS (
+        SELECT 1 FROM app.retention_runs
+        WHERE trigger = 'schedule' AND status = 'approved' AND approval_revoked_at IS NULL
+      ) AS approved,
+      (
+        SELECT count(DISTINCT runs.schedule_date)::int
+        FROM app.retention_runs runs, reset
+        WHERE runs.trigger = 'schedule' AND runs.mode = 'dry_run'
+          AND runs.schedule_date >= :pending_since
+          AND (reset.at IS NULL OR runs.created_at > reset.at)
+      ) AS pending_dry_run_days
+    """
+)
+
+# 최근 자동 무효화(사람이 누른 `manual` 해제가 아닌 것) — 정보성 알림 대상(재리뷰 M-a).
+SCHEDULED_RETENTION_AUTO_REVOCATIONS_SQL = text(
+    """
+    SELECT run_id::text AS run_id, schedule_date, approval_revoked_at, approval_revoked_reason
+    FROM app.retention_runs
+    WHERE trigger = 'schedule' AND status = 'revoked'
+      AND approval_revoked_reason IS DISTINCT FROM 'manual'
+      AND approval_revoked_at >= :revoked_since
+    ORDER BY approval_revoked_at DESC
+    LIMIT 5
+    """
+)
+
+# 정보성 알림을 system outbox에 한 번만 넣는다(같은 영수증의 같은 알림이 이미 있으면 건너뛴다).
+RETENTION_NOTICE_INSERT_SQL = text(
+    """
+    INSERT INTO app.telegram_system_notification_outbox (category, payload)
+    SELECT CAST(:category AS varchar), CAST(:payload AS jsonb)
+    WHERE NOT EXISTS (
+      SELECT 1 FROM app.telegram_system_notification_outbox
+      WHERE category = CAST(:category AS varchar)
+        AND payload ->> 'retention_run_id' = CAST(:run_id AS text)
+    )
     """
 )
