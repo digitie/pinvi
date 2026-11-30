@@ -1,3 +1,9 @@
+## 2026-11-30 (claude) — Map main(5a2d4fdd) user·admin/full 재vendor — 회전 짝 맞춤
+
+- Map `5a2d4fdd8c1b0ed876e30db2d1977012244e3835`(#1582)의 `openapi.user.json`·`openapi.json`을 byte-exact vendor(service 불변),
+  계약 테스트 핀 갱신, `scripts/generate_m05_pair_contract.py --write`로 M05 pair 계약 재유도. 앱 코드 변경 없음 —
+  additive(`PlaceVisitorInfo.truncated_fields`·`freshness`·`unverified_images`, Map #1580·#1582).
+
 ## 2026-11-29 (claude) — 탐색 지도 상단 검색창·분류 칩 줄(국내 지도 앱 UX 참고)
 
 - 요청(소유자): "상부 검색창과 분류 선택 ux를 참고해서 ui 업데이트"(국내 지도 앱 스크린샷 — UX 패턴만 참고, 브랜드·아이콘
