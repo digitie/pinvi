@@ -2,6 +2,7 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
+import { LEGAL_DOC_LINKS } from '@/lib/legalDocLinks';
 import { getLegalDoc, LEGAL_DOC_TITLES, LEGAL_SLUGS } from '@/lib/legalDocs';
 
 import { readLegalDoc, readLegalText } from './legalMarkdown';
@@ -48,6 +49,10 @@ describe('법무 문서 목록', () => {
 
   it('colophon 라벨이 모든 문서에 있다', () => {
     for (const slug of LEGAL_SLUGS) expect(LEGAL_DOC_TITLES[slug], slug).toBeTruthy();
+  });
+
+  it('설정 화면용 가벼운 링크 목록(lib/legalDocLinks)이 문서 목록과 같은 slug·순서다', () => {
+    expect(LEGAL_DOC_LINKS.map((link) => link.slug)).toEqual(LEGAL_SLUGS);
   });
 });
 
@@ -101,6 +106,15 @@ describe('이용약관 정본 ↔ 웹 게시본', () => {
       expect(webBody, `웹 ${phrase}`).toContain(phrase);
     }
     expect(mdBody).toContain('/legal/data-sources');
+  });
+
+  it('제3자 콘텐츠 면책(제10조)에 고의·중대한 과실 단서가 정본과 웹 모두 있고 정본에 검토 마커가 있다', () => {
+    const heading = '제10조 (면책 및 책임의 한계)';
+    const mdBody = md.sections.find((s) => s.heading === heading)!.paragraphs.join(' ');
+    const webBody = web!.sections.find((s) => s.heading === heading)!.paragraphs.join(' ');
+    expect(mdBody).toContain('고의 또는 중대한 과실');
+    expect(webBody).toContain('고의 또는 중대한 과실');
+    expect(mdBody).toContain('약관의 규제에 관한 법률');
   });
 });
 

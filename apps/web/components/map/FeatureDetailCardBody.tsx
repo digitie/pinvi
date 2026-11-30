@@ -1,6 +1,7 @@
 'use client';
 
 import { withOccurrenceKeys } from '@/lib/occurrenceKeys';
+import { EXTERNAL_PROVIDER_LABEL } from '@/lib/sourceAttributionLabels';
 import type { ContainingArea, ExternalEnrichment, FeatureDetailCard } from '@pinvi/schemas';
 import {
   AlertTriangle,
@@ -111,13 +112,8 @@ function Row({
   );
 }
 
-const PROVIDER_LABEL: Record<ExternalEnrichment['provider'], string> = {
-  kakao: '카카오',
-  naver: '네이버 검색',
-};
-
 function EnrichmentRow({ row }: { row: ExternalEnrichment }) {
-  const label = PROVIDER_LABEL[row.provider];
+  const label = EXTERNAL_PROVIDER_LABEL[row.provider];
   return (
     <li
       className="rounded-sm border border-hairline p-2.5"

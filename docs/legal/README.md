@@ -37,7 +37,8 @@ Pinvi v1.0 출시에 필요한 법무 문서의 **초안(placeholder)**이다. �
 - [ ] 처리방침 `[공개 전 확정: …]` 칸(보유기간 미정 항목) 값 결정 + 코드 갭 해소(`docs/compliance/pipa.md` §9.2, `docs/tasks.md` T-PRIVACY-GAPS)
 - [ ] 처리방침 정본(`privacy-policy.md`) ↔ 웹 게시본(`apps/web/lib/legalDocs.ts`)은 절 제목·버전·시행일이 같아야 한다 — `apps/web/tests/legalDocsSync.test.ts`가 검사
 - [ ] 이용약관 정본 ↔ 웹 게시본은 조 제목·순서·버전·시행일이 같아야 한다(draft-0.2부터, 같은 시험). 위치기반서비스 이용약관·개인위치정보 동의의 웹 게시본은 아직 정본을 줄인 요약본이다 — 버전·시행일만 검사
-- [ ] 데이터 출처·라이선스 고지 정본(`data-sources.md`) ↔ 웹 게시본(`apps/web/lib/legalDataSources.ts`)은 요약·절·문단·참고 링크·출처 항목이 글자까지 같아야 한다(같은 시험). 출처를 화면에 새로 붙이는 PR은 두 곳에 항목을 함께 더한다
+- [ ] 데이터 출처·라이선스 고지 정본(`data-sources.md`) ↔ 웹 게시본(`apps/web/lib/legalDataSources.ts`)은 요약·절·문단·참고 링크·출처 항목이 글자까지 같아야 한다(같은 시험). 출처를 화면에 새로 붙이는 PR은 두 곳에 항목을 함께 더한다 — 화면이 붙이는 출처 문구(원천 이름표·날씨 제공자·검색·교통·지도·위키백과)가 고지 3절 표기 방법에 없으면 `apps/web/tests/dataSourcesCoverage.test.ts`가 실패한다. 상태("보여 주는 중")의 기준은 그 원천을 내보내는 Map 배포다
+- [ ] 로그인한 웹 앱에서는 설정 화면 아래 "약관·정책"(`lib/legalDocLinks.ts`)으로 다섯 문서에 닿는다 — 문서를 더하면 이 목록도 더한다(시험이 `LEGAL_SLUGS`와 대조)
 - [ ] 데이터 출처 고지의 `[공개 전 확정: …]`(원 제공자 이용 조건 미확인) 해소 — 확인되지 않은 출처는 정식 공개 때 끈다(`docs/tasks.md` T-DATA-SOURCES)
 
 ## 처리방침 작성 근거(웹 출처, 2026-11-29 확인)

@@ -4,6 +4,7 @@
 // 문서 목록(LEGAL_SLUGS)은 docs/legal/README.md 표와 같아야 한다(tests/legalDocsSync.test.ts).
 import type { ConsentType } from '@pinvi/schemas';
 import { DATA_SOURCES } from '@/lib/legalDataSources';
+import { LEGAL_DOC_LINKS } from '@/lib/legalDocLinks';
 
 /** 외부 링크(새 창). 화면은 `rel="noopener noreferrer"`로 연다. */
 export interface LegalLink {
@@ -131,7 +132,7 @@ const TERMS: LegalDoc = {
       heading: '제10조 (면책 및 책임의 한계)',
       paragraphs: [
         '회사는 천재지변, 외부 API 장애, 이용자 귀책 등 회사의 통제를 벗어난 사유로 인한 손해에 책임을 지지 않습니다.',
-        '회사는 외부 공공데이터 등 제3자 콘텐츠(제6조)의 오류로 인한 손해에 대해 책임을 지지 않습니다.',
+        '회사는 외부 공공데이터 등 제3자 콘텐츠(제6조)의 오류로 인한 손해에 대해 책임을 지지 않습니다. 다만 회사의 고의 또는 중대한 과실로 인한 손해는 그러하지 않습니다.',
       ],
     },
     {
@@ -380,14 +381,13 @@ export const LEGAL_DOCS: Record<string, LegalDoc> = {
 
 export const LEGAL_SLUGS = Object.keys(LEGAL_DOCS);
 
-/** colophon·링크용 짧은 라벨(문서 title은 'Pinvi …'로 길어 한 줄 colophon에 맞지 않는다). */
-export const LEGAL_DOC_TITLES: Record<string, string> = {
-  [TERMS.slug]: '이용약관',
-  [PRIVACY.slug]: '개인정보 처리방침',
-  [LBS.slug]: '위치기반서비스 이용약관',
-  [LOCATION.slug]: '개인위치정보 수집·이용',
-  [DATA_SOURCES.slug]: '데이터 출처·라이선스',
-};
+/**
+ * colophon·링크용 짧은 라벨(문서 title은 'Pinvi …'로 길어 한 줄 colophon에 맞지 않는다). 설정 화면도 같은 라벨을
+ * 쓰도록 `lib/legalDocLinks.ts` 한 곳에서 만든다.
+ */
+export const LEGAL_DOC_TITLES: Record<string, string> = Object.fromEntries(
+  LEGAL_DOC_LINKS.map(({ slug, label }) => [slug, label]),
+);
 
 /** 동의 type → 법무 문서 slug (필수 4항목). 선택 항목은 처리방침에 포함되어 별도 문서 없음. */
 export const CONSENT_LEGAL_SLUG: Partial<Record<ConsentType, string>> = {

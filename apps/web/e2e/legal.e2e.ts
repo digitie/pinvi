@@ -141,6 +141,45 @@ for (const width of [320, 390]) {
   });
 }
 
+for (const width of [1280, 390]) {
+  test(`로그인한 앱의 설정 화면(${width}px)에서 약관·정책 링크로 데이터 출처 고지에 닿는다`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await page.route(
+      (url) => url.port === '12801' && url.pathname === '/users/me/mcp-tokens',
+      async (route, request) => {
+        if (request.method() !== 'GET') return route.fallback();
+        await route.fulfill({
+          contentType: 'application/json',
+          body: JSON.stringify({ data: [] }),
+        });
+      },
+    );
+
+    await page.goto('/settings/mcp-tokens');
+    await expect(page.getByRole('heading', { name: 'MCP 토큰' })).toBeVisible();
+
+    // 앱 셸에는 공개 바닥글이 없다 — 설정의 '약관·정책' 목록이 앱 안의 길이다.
+    const nav = page.getByRole('navigation', { name: '약관·정책' });
+    await nav.scrollIntoViewIfNeeded();
+    await expect(nav).toBeInViewport();
+    await expect(nav.getByRole('link')).toHaveCount(5);
+    const link = nav.getByRole('link', { name: '데이터 출처·라이선스' });
+    await expect(link).toHaveAttribute('href', '/legal/data-sources');
+    expect((await link.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44);
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth),
+    ).toBeLessThanOrEqual(0);
+
+    await link.click();
+    await expect(page).toHaveURL(/\/legal\/data-sources$/);
+    await expect(
+      page.getByRole('heading', { level: 1, name: 'Pinvi 데이터 출처·라이선스 고지' }),
+    ).toBeVisible();
+  });
+}
+
 test('이용약관에 제3자 콘텐츠 조항(제6조)이 있다', async ({ page }) => {
   await page.goto('/legal/terms-of-service');
   const doc = page.getByTestId('legal-doc');

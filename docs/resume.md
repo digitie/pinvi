@@ -1,3 +1,36 @@
+## 2026-12-01 (claude) — 데이터 출처 고지 #829 적대 리뷰 2건 반영(ADR-084 개정)
+
+- 리뷰(라이선스·데이터 정확성 / 화면·접근성·시험) 판정 둘 다 "머지 보류". main(#823 머지)으로 rebase — CHANGELOG·journal·
+  resume 머리 충돌은 이 PR 항목을 위에 두고 합쳤다.
+- [H-1/A2 차단] 위키백과를 3절 "보여 주는 중"으로(#823 머지·`pinvi_wikipedia_enabled` 기본 true). 표기 방법을 실제 UI로 — 제목
+  "위키백과 · 도입부 발췌", 출처 링크는 보여 준 판(`?oldid=`), 링크 글자 "위키백과 '제목' 문서 도입부 발췌(평문) · CC BY-SA 4.0".
+- 2차 원천(관광사진 Map #1584·고캠핑 #1585·두루누비 #1586·해수욕장 #1583·도시공원/농어촌체험휴양마을 #1588)을 "보여 주는 중 —
+  2차 원천 배포부터"로(코디네이터 지시: 상태 기준은 PinVi 머지가 아니라 Map 배포, 이 PR과 Map 2차 PR이 같은 2차 쌍 배포). "보여 줄
+  예정" 절은 없앴다. 관광사진은 공공누리 제1유형(포털 15101914 "제한 없음" + "공공누리 1유형의 콘텐츠"), 고캠핑은 15101933 "제한
+  없음". 두루누비 길은 PinVi 검색·여행 일정에 route로 보인다(`MapSearchBox`·`TripPoiList` route 줄). 관광사진·TourAPI 사진 표기
+  문구는 #830(ADR-085) 리뷰 반영본이 머지되면 그 실제 문구로 맞춘다.
+- [M-1] 빠진 원천: 철도역(KRIC 1294 — Map `transport_reference_places`, 2026-11-10 prod 적재), 여객선 항구(국내선박운항정보), 공항(Map
+  `krairport` — 한국공항공사·인천국제공항공사, 교통 상세 출처 줄 "한국공항공사" 포함), kor-travel-concierge YouTube 장소 후보(Map
+  월간 적재, PinVi는 이름·위치·분류만 — `youtube_*` 필드를 보이는 화면 없음). PinVi in-bounds·검색은 원천으로 거르지 않으므로 다
+  지도·검색에 나온다.
+- [M-2/A4] 카카오·네이버 "저장하지 않음"을 PinVi 직접 조회로 좁히고, "Google Places·카카오·네이버 전화번호 보강" 항목을 새로 뒀다
+  — Map `apply_place_phone_enrichment`가 저장한 `detail.phones`를 PinVi가 "공공데이터(한국 여행 지도)" 출처로 보이고
+  `trip_poi_place_details`에 저장한다. 오표기·약관 적합성은 `[공개 전 확정]` + T-DATA-SOURCES ⑧.
+- 이용약관 제10조 제2항: 고의·중대한 과실 단서 + 약관규제법 제7조 제1호 검토 마커(웹도 단서). 동의 기록 버전 `v1.0` 고정 결함은
+  T-DATA-SOURCES ⑨.
+- [A3] 로그인한 웹 앱의 설정 화면 아래 "약관·정책"(`nav`, 5문서). `lib/legalDocLinks.ts`(본문 없는 가벼운 목록 — 클라이언트 설정
+  화면이 문서 본문 묶음을 끌어오지 않게), colophon 라벨도 여기서 만든다. 모바일은 법률 메뉴·웹 주소 설정이 없어 두지 않았다.
+- [A5] 링크 목록 `ul.list-none`에 `role="list"`. [L-1] "원문 그대로"를 소개문·설명문으로 좁히고 이름표·형식 정리 문구는 시스템이
+  만든다고 밝혔다. [L-2] 기상청 "제3자 권리 포함 : 저작권 표시".
+- 시험: `dataSourcesCoverage.test.ts`(신규) — 화면 출처 문구(`@pinvi/domain` `PLACE_DETAIL_SOURCE_LABELS`, 날씨 `PROVIDER_LABELS`,
+  `lib/sourceAttributionLabels`의 카카오·네이버·교통 출처 줄, `vworld-map-core` style attribution, `WIKIPEDIA_EXCERPT_LABEL`)가
+  3절 표기 방법에 있어야 하고 다른 절에 출처 항목이 없어야 한다. 변이 확인: 정본·웹 양쪽에서 "출처: wttr.in"·브이월드 문구를
+  지우면 legalDocsSync는 통과하고 이 시험만 실패한다. 컴포넌트 안 상수는 React Doctor `only-export-components` 때문에
+  `lib/sourceAttributionLabels.ts`로 옮겼다. legalDocsSync에 링크 목록 = `LEGAL_SLUGS`, 제10조 단서. e2e `legal.e2e.ts`에 설정
+  화면(1280·390px) → 약관·정책 → 고지 2건.
+- 검증(WSL Docker, 메모리 상한): 전 워크스페이스 typecheck·lint, web doctor 0, web vitest 126 files/792, domain 30 files/223,
+  Playwright 빌드 후 `legal`·`settings-mcp-tokens` 8 passed, `settings-*`·`map-transport*`·`trip-detail`·`admin-feature-detail-subpages`
+  45 passed(10 skipped — 기존 조건부).
 ## 2026-12-01 (claude) — #830 적대 리뷰 2인 반영: 이미지 URL 엄격 파싱·공공누리 출처표시·휴장 배지 기준일·관광사진 몫 (ADR-085 개정)
 
 - 판정 둘 다 "조건부 머지 가능". 머지 순서는 코디네이터 결정으로 **#830 먼저, #829를 그 위로 rebase** — 출처 고지 문서

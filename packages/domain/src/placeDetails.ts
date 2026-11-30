@@ -68,3 +68,6 @@ export function placeDetailsRefreshErrorMessage(error: unknown): string {
   }
   return '장소 정보를 다시 읽어오지 못했습니다. 잠시 뒤 다시 시도해 주세요.';
 }
+
+/** 장소 정보 출처 이름표(원천 → 화면 문구). 데이터 출처 고지 대조 시험(web `dataSourcesCoverage.test.ts`)이 읽는다. */
+export const PLACE_DETAIL_SOURCE_LABELS: Readonly<Record<string, string>> = SOURCE_LABELS;

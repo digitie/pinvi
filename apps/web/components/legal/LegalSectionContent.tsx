@@ -33,7 +33,8 @@ export function ExternalLegalLink({ link }: { link: LegalLink }) {
 
 function ExternalLinkList({ links, label }: { links: readonly LegalLink[]; label: string }) {
   return (
-    <ul aria-label={label} className="m-0 flex list-none flex-wrap gap-x-4 p-0">
+    // `list-none`이면 WebKit·VoiceOver가 목록 역할(과 aria-label)을 떨어뜨린다 — role을 일부러 밝혀 둔다.
+    <ul role="list" aria-label={label} className="m-0 flex list-none flex-wrap gap-x-4 p-0">
       {withOccurrenceKeys(links, (link) => link.href).map(({ item, key }) => (
         <li key={key}>
           <ExternalLegalLink link={item} />
