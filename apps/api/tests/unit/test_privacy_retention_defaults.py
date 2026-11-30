@@ -241,6 +241,67 @@ _BEHAVIOR_CHANGES = (
         "async def finalize_avatar_purge(",
         "async def finalize_avatar_purge2(",
     ),
+    # 파기 기준 시각 — 유예일 0, 기준 시각 계산, 후보 수집, 예약 범위 순서(운영 재리뷰 R1)
+    (
+        "app.services.admin_etl",
+        "PII_RETENTION_USER_GRACE_DAYS = 30",
+        "PII_RETENTION_USER_GRACE_DAYS = 0",
+    ),
+    (
+        "app.services.admin_etl",
+        "user_pii_cutoff = current - timedelta(days=PII_RETENTION_USER_GRACE_DAYS)",
+        "user_pii_cutoff = current",
+    ),
+    (
+        "app.services.admin_etl",
+        "archive_cutoff = _subtract_months(current, LOCATION_LOG_ARCHIVE_RETENTION_MONTHS)",
+        "archive_cutoff = _subtract_months(current, 0)",
+    ),
+    (
+        "app.services.admin_etl",
+        "archive_cutoff = _subtract_months(current, LOCATION_LOG_ARCHIVE_RETENTION_MONTHS)",
+        "archive_cutoff = current",
+    ),
+    # 같은 모듈 안 도우미 상수(전이 폐포) — 첨부 정리 묶음 상한
+    (
+        "app.services.retention_scheduler",
+        "ATTACHMENT_RETENTION_MAX_BATCHES = 50",
+        "ATTACHMENT_RETENTION_MAX_BATCHES = 5000",
+    ),
+    # import 출처·별칭 재지정(삭제 안전 재리뷰) — 모듈 전체 항목과 이름 항목 모두
+    (
+        "app.services.record_retention",
+        "from app.services.admin_etl import _subtract_months",
+        "from app.services.other import _subtract_months",
+    ),
+    (
+        "app.services.attachment_retention",
+        "from app.models.storage_lifecycle import AttachmentGcObject as G\n"
+        "from app.models.storage_lifecycle import AttachmentUploadIntent as I",
+        "from app.models.storage_lifecycle import AttachmentUploadIntent as G\n"
+        "from app.models.storage_lifecycle import AttachmentGcObject as I",
+    ),
+    (
+        "app.services.admin_retention",
+        "from app.services import rustfs_admin\n",
+        "from app.services import rustfs_other as rustfs_admin\n",
+    ),
+    # RustFS 객체 삭제
+    (
+        "app.services.rustfs_admin",
+        "_client().delete_object(Bucket=settings.pinvi_rustfs_bucket, Key=key)",
+        "_client().delete_object(Bucket=settings.pinvi_rustfs_bucket, Key=key + '/')",
+    ),
+    (
+        "app.services.admin_retention",
+        "user_pii_cutoff = (pii or await build_pii_retention_summary(db, now=now)).user_pii_cutoff",
+        "user_pii_cutoff = now",
+    ),
+    (
+        "app.services.retention_scheduler",
+        'scopes: tuple[Literal["pii", "location"], ...] = ("pii", "location")',
+        'scopes: tuple[Literal["pii", "location"], ...] = ("location", "pii")',
+    ),
     # 기한 계산·토큰 링크 키
     (
         "app.services.admin_etl",
@@ -324,4 +385,13 @@ def test_unrelated_deploy_keeps_the_approval_fingerprint(monkeypatch: pytest.Mon
     before = app_fingerprint()
     monkeypatch.setenv("PINVI_SOURCE_REVISION", "b" * 40)
     assert app_fingerprint() == before
-    assert set(before) == {"logic_version", "logic_digest", "categories"}
+    assert set(before) == {"logic_version", "logic_digest", "schema_head", "categories"}
+
+
+def test_fingerprint_includes_the_alembic_head() -> None:
+    """마이그레이션이 든 배포는 승인을 푼다 — 지문에 이미지의 Alembic head가 들어간다(삭제 안전 재리뷰)."""
+    from app.commands.admin_bootstrap import get_static_pinvi_head
+    from app.services.retention_guard import app_fingerprint, warm_fingerprint
+
+    assert app_fingerprint()["schema_head"] == get_static_pinvi_head()
+    assert warm_fingerprint() is None

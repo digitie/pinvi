@@ -362,6 +362,13 @@ async def _schedule_loop(session_factory: SessionFactory, interval: float) -> No
 async def retention_schedule_worker_lifespan(app: FastAPI) -> AsyncIterator[None]:
     settings = get_settings()
     from app.db.session import async_session_factory
+    from app.services.retention_guard import warm_fingerprint
+
+    # 승인 지문(파기 코드 해시·schema head)을 기동 때 한 번 계산한다 — 기동 시점의 소스로 고정되고, 읽지 못하면 여기서
+    # 바로 드러난다. 실패해도 기동은 계속한다(파기 경로는 다시 계산하다 실패해 dry-run·승인·실행이 멈춘다).
+    fingerprint_error = warm_fingerprint()
+    if fingerprint_error is not None:
+        log.error("retention.fingerprint_unavailable", error=fingerprint_error)
 
     if not (
         settings.pinvi_retention_execute_enabled and settings.pinvi_retention_auto_execute_enabled

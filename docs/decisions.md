@@ -4211,17 +4211,25 @@ Map은 이미지 호스트를 제한하지 않고 원천 URL을 그대로 내므
      삭제 `trash_purge` 포함 — 이용자가 직접 버린 여행도). 스냅샷에 기간 파라미터(`params`)와 승인 지문(`app`)을 넣는다.
    - 기간 파라미터(`retention_params`): 각 기한 + 신고 증거 보존일(`pinvi_moderation_evidence_retention_days`, 휴지통 영구 삭제가
      이 기간 지난 신고 첨부만 지운다) + 토큰 링크 정리 지연(`EMAIL_TOKEN_LINK_GRACE`)(#826 운영 최종 재리뷰 후속).
-   - 승인 지문(`app_fingerprint`): 이미지 revision이 아니라 **파기 코드 해시**(`logic_digest`) + 수동 버전
-     (`RETENTION_LOGIC_VERSION`) + 범주. 해시 범위 `RETENTION_LOGIC_SOURCES`는 `record_retention`·`attachment_retention`(휴지통
-     영구 삭제·RustFS 객체·신고 증거) 모듈 전체와 `execute_retention`(범위별 단계 순서)·PII/위치 SQL·`finalize_avatar_purge`·
-     예약 실행 단계(`_execute`·첨부 정리)·`TOKEN_LINK_PAYLOAD_KEYS`·`_subtract_months`·`TRASH_RETENTION_DAYS`다.
+   - 승인 지문(`app_fingerprint`): 이미지 revision이 아니라 **파기 코드 해시**(`logic_digest`) + **schema head**(이미지에 든
+     Alembic head — 마이그레이션이 든 배포는 트리거·제약이 파기 동작을 바꿀 수 있어 승인을 푼다) + 수동 버전
+     (`RETENTION_LOGIC_VERSION`) + 범주. 기동 때 한 번 미리 계산하고, 실패하면 로그만 남기고 기동은 계속한다(파기 경로는 다시
+     계산하다 실패해 멈춘다). 해시 범위 `RETENTION_LOGIC_SOURCES`는 `record_retention`·`attachment_retention`(휴지통
+     영구 삭제·RustFS 객체·신고 증거) 모듈 전체와 `execute_retention`(범위별 단계 순서)·`_collect_candidates`·PII/위치 SQL·
+     `finalize_avatar_purge`, 예약 실행의 범위 목록·순서와 단계(`run_scheduled_retention`·`_execute`·첨부 정리), 파기 기준 시각
+     계산(`build_pii_retention_summary`·`build_location_log_archive_summary`·요약 SQL·`_subtract_months`)과 그 상수
+     (`PII_RETENTION_*_GRACE_DAYS`·`AUDIT_RETENTION_DAYS`·`LOCATION_LOG_ARCHIVE_RETENTION_MONTHS` — 대입문이라 값이 AST에 들어간다),
+     `TOKEN_LINK_PAYLOAD_KEYS`·`TRASH_RETENTION_DAYS`다.
      - **방법**: 실행 중인 이미지가 그 소스를 `inspect.getsource`로 읽어 AST로 정규화(주석·docstring·서식·줄 위치·import 제거)한
        덤프를 SHA-256한다. 정규화 덕에 주석·문서만 고친 배포는 승인을 유지한다(오탐 줄이기). SQL 문자열 안의 `--` 주석은 SQL
        본문이라 남는다(보수적). 지울 대상·조건·순서를 바꾸는 코드 변경은 사람이 버전을 올리지 않아도 자동으로 승인을 푼다 —
        고정 해시 시험 + 수동 버전(이전 방식)은 "해시만 갱신"으로 동작 변경이 새는 길이 있었다.
+     - **import와 같은 모듈 안 참조**: 모듈 전체 항목은 import를 정렬해 넣고, 이름 항목은 그 코드가 쓰는 import와 그 코드가 부르는
+       같은 모듈의 최상위 함수·상수(전이 폐포)를 따라 넣는다 — import 출처·별칭 재지정, 범위에 적지 않은 도우미·상수(묶음 상한,
+       유예일) 변경도 해시를 바꾼다(삭제 안전·운영 재리뷰, 실측 프로브로 확인). `rustfs_admin.delete_object`도 범위다.
      - 범위의 이름이 사라지면 `LookupError`, 소스를 읽지 못하면 예외 — dry-run·승인·실행이 멈춘다(fail-closed). Python 버전이
        바뀌면 AST 덤프가 달라질 수 있어 그 배포는 재승인이 필요하다(드물고 보수적).
-     - `RETENTION_LOGIC_VERSION`은 범위 **밖**(마이그레이션의 트리거·제약, 모델 정의)에서 파기 동작이 바뀔 때 손으로 올린다.
+     - `RETENTION_LOGIC_VERSION`은 범위 **밖**(모델 정의, 설정 기본값 등)에서 파기 동작이 바뀔 때 손으로 올린다.
    - 승인: KST 어제 이후의 가장 최근 예약 dry-run만, 기간·앱이 지금과 같고 두 스위치가 켜져 있을 때만. 무효화(`revoked`):
      스위치를 내린 채 기동, 예약 영수증 하루 넘게 공백, 기간·파기 코드·범주 변경, 범위 급증, 승인자 권한 상실, 관리자 해제
      (`POST /admin/retention/runs/{id}/revoke`, 감사 `retention.schedule_revoke`).

@@ -75,14 +75,16 @@ RETENTION_CATEGORIES: tuple[str, ...] = (
 )
 
 
-#: 수동 버전 — 아래 `RETENTION_LOGIC_SOURCES` **밖**에서 파기 동작이 바뀔 때(마이그레이션의 트리거·제약, 모델 정의 등)
-#: 올린다. 코드 쪽 변경은 `retention_logic_digest()`가 자동으로 잡는다.
+#: 수동 버전 — 아래 `RETENTION_LOGIC_SOURCES` **밖**에서 파기 동작이 바뀔 때(모델 정의, 설정 기본값 등) 올린다. 코드 쪽
+#: 변경은 `retention_logic_digest()`, 마이그레이션은 `schema_head()`가 자동으로 잡는다.
 RETENTION_LOGIC_VERSION = "2026-11-30.1"
 
 #: 파기 동작을 정하는 코드(운영 재리뷰 — 승인 지문 범위). `(모듈, 최상위 이름)`이고 이름이 None이면 모듈 전체다.
-#: 지우는 SQL·조건(휴지통 영구 삭제·RustFS 객체·신고 증거 보존 포함), 실행 단계 순서, 기한 계산, 토큰 링크 키를 덮는다.
-#: 요약·화면·승인 흐름 코드는 넣지 않는다(바뀌어도 지우는 것이 같다). 이름이 사라지면 `LookupError`로 실패한다 — 이름을
-#: 바꾸고 범위에서 조용히 빠지지 않게.
+#: 지우는 SQL·조건(휴지통 영구 삭제·RustFS 객체·신고 증거 보존 포함), 실행 단계 순서, 파기 기준 시각 계산과 그 상수,
+#: 토큰 링크 키를 덮는다.
+#: 이름 항목은 그 코드가 부르는 같은 모듈의 최상위 함수·상수와 쓰는 import까지 따라간다(`normalized_logic`). 요약 화면처럼
+#: 파기 경로에서 닿지 않는 코드는 들어가지 않는다. 이름이 사라지면 `LookupError`로 실패한다 — 이름을 바꾸고 범위에서
+#: 조용히 빠지지 않게.
 RETENTION_LOGIC_SOURCES: tuple[tuple[str, tuple[str, ...] | None], ...] = (
     ("app.services.record_retention", None),
     ("app.services.attachment_retention", None),
@@ -90,6 +92,7 @@ RETENTION_LOGIC_SOURCES: tuple[tuple[str, tuple[str, ...] | None], ...] = (
         "app.services.admin_retention",
         (
             "execute_retention",
+            "_collect_candidates",
             "_execute_pii_retention",
             "_delete_avatar_objects",
             "finalize_avatar_purge",
@@ -100,10 +103,30 @@ RETENTION_LOGIC_SOURCES: tuple[tuple[str, tuple[str, ...] | None], ...] = (
             "_DELETE_ARCHIVED_LOCATION_SQL",
         ),
     ),
-    ("app.services.retention_scheduler", ("_execute", "_drain_attachment_retention")),
+    # 예약 실행의 범위 목록·순서(`pii` → `location`)와 단계
+    (
+        "app.services.retention_scheduler",
+        ("run_scheduled_retention", "_execute", "_drain_attachment_retention"),
+    ),
     ("app.services.email_service", ("TOKEN_LINK_PAYLOAD_KEYS", "minimized_token_payload")),
-    ("app.services.admin_etl", ("_subtract_months",)),
+    # 파기 기준 시각(유예일·아카이브 개월)의 계산과 그 상수 — 상수는 대입문이라 값이 AST에 들어간다(운영 재리뷰 R1).
+    (
+        "app.services.admin_etl",
+        (
+            "PII_RETENTION_USER_GRACE_DAYS",
+            "PII_RETENTION_SESSION_GRACE_DAYS",
+            "AUDIT_RETENTION_DAYS",
+            "LOCATION_LOG_ARCHIVE_RETENTION_MONTHS",
+            "build_pii_retention_summary",
+            "build_location_log_archive_summary",
+            "_PII_RETENTION_SUMMARY_SQL",
+            "_LOCATION_LOG_ARCHIVE_SUMMARY_SQL",
+            "_subtract_months",
+        ),
+    ),
     ("app.services.storage_lifecycle", ("TRASH_RETENTION_DAYS", "lock_object")),
+    # RustFS 객체 삭제(프로필 사진·첨부)
+    ("app.services.rustfs_admin", ("delete_object",)),
 )
 
 
@@ -134,21 +157,63 @@ def _top_level_name(node: ast.stmt) -> str | None:
 
 
 def normalized_logic(source: str, names: tuple[str, ...] | None) -> str:
-    """코드의 동작 부분만 — 주석·docstring·서식·줄 위치·import를 뺀 AST 덤프.
+    """코드의 동작 부분만 — 주석·docstring·서식·줄 위치를 뺀 AST 덤프 + 정렬한 import.
 
-    주석·docstring만 고친 배포에서 승인이 풀리지 않게 한다(오탐 줄이기). SQL 문자열 안의 `--` 주석은 SQL 본문이라
-    남는다(바뀌면 승인이 풀린다 — 보수적).
+    - 주석·docstring만 고친 배포에서 승인이 풀리지 않게 한다(오탐 줄이기). SQL 문자열 안의 `--` 주석은 SQL 본문이라
+      남는다(바뀌면 승인이 풀린다 — 보수적).
+    - **import**: 모듈 전체 항목은 모든 import를, 이름 항목은 선택한 코드가 쓰는 이름을 묶는 import를 정렬해 넣는다
+      — import 출처나 별칭만 바꿔 다른 함수가 불리게 해도 해시가 바뀐다(삭제 안전 재리뷰).
+    - **같은 모듈 안 참조**: 이름 항목은 그 코드가 부르는 같은 모듈의 최상위 함수·상수까지 따라가 넣는다(전이 폐포)
+      — 범위에 적은 함수의 도우미나 상수(유예일 등)가 바뀌어도 해시가 바뀐다(운영 재리뷰 R1).
     """
     tree = ast.parse(source)
     _drop_docstrings(tree)
-    statements = [node for node in tree.body if not isinstance(node, (ast.Import, ast.ImportFrom))]
-    if names is not None:
-        by_name = {_top_level_name(node): node for node in statements}
+    import_lines: dict[str, list[str]] = {}
+    statements: list[ast.stmt] = []
+    for node in tree.body:
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                bound = alias.asname or alias.name.split(".")[0]
+                import_lines.setdefault(bound, []).append(
+                    f"import {alias.name} as {alias.asname or alias.name}"
+                )
+        elif isinstance(node, ast.ImportFrom):
+            for alias in node.names:
+                bound = alias.asname or alias.name
+                import_lines.setdefault(bound, []).append(
+                    f"from {'.' * node.level}{node.module or ''} import {alias.name} as {bound}"
+                )
+        else:
+            statements.append(node)
+    if names is None:
+        selected = statements
+        used = set(import_lines)
+    else:
+        by_name: dict[str, ast.stmt] = {}
+        for node in statements:
+            name = _top_level_name(node)
+            if name is not None:
+                by_name[name] = node
         missing = [name for name in names if name not in by_name]
         if missing:
             raise LookupError(f"retention logic source missing: {', '.join(missing)}")
-        statements = [by_name[name] for name in names]
-    return "\n".join(ast.dump(node, include_attributes=False) for node in statements)
+        seen: set[str] = set()
+        used = set()
+        pending = list(names)
+        while pending:
+            name = pending.pop()
+            if name in seen:
+                continue
+            seen.add(name)
+            for child in ast.walk(by_name[name]):
+                if isinstance(child, ast.Name):
+                    if child.id in by_name and child.id not in seen:
+                        pending.append(child.id)
+                    elif child.id in import_lines:
+                        used.add(child.id)
+        selected = [by_name[name] for name in sorted(seen)]
+    imports = sorted(line for bound in used for line in import_lines[bound])
+    return "\n".join([*imports, *(ast.dump(node, include_attributes=False) for node in selected)])
 
 
 def logic_digest(sources: Mapping[str, str]) -> str:
@@ -175,17 +240,36 @@ def retention_logic_digest() -> str:
     return logic_digest(module_sources())
 
 
+@lru_cache(maxsize=1)
+def schema_head() -> str:
+    """이미지에 든 Alembic head(마이그레이션 파일을 정적으로 읽는다). 읽지 못하면 예외(fail-closed)."""
+    from app.commands.admin_bootstrap import get_static_pinvi_head
+
+    return get_static_pinvi_head()
+
+
 def app_fingerprint() -> dict[str, Any]:
-    """승인 스냅샷에 넣는 앱 식별 — 파기 코드 해시·수동 버전·파기 범주.
+    """승인 스냅샷에 넣는 앱 식별 — 파기 코드 해시·수동 버전·schema head·파기 범주.
 
     이미지 revision을 쓰지 않는다 — 파기와 무관한 배포마다 승인이 풀리면 운영자가 매번 재승인해야 하고 무효화 신호가
-    무뎌진다. 대신 파기 동작을 정하는 코드가 바뀐 배포에서만 승인이 풀린다(`RETENTION_LOGIC_SOURCES`).
+    무뎌진다. 대신 파기 동작을 정하는 코드가 바뀐 배포(`RETENTION_LOGIC_SOURCES`)와 마이그레이션이 든 배포(트리거·제약이
+    파기 동작을 바꿀 수 있다 — schema head)에서만 승인이 풀린다.
     """
     return {
         "logic_version": RETENTION_LOGIC_VERSION,
         "logic_digest": retention_logic_digest(),
+        "schema_head": schema_head(),
         "categories": list(RETENTION_CATEGORIES),
     }
+
+
+def warm_fingerprint() -> str | None:
+    """기동 때 지문을 미리 계산한다. 실패하면 이유(예외 종류)를 돌려준다 — 기동은 막지 않는다(호출자가 로그·경보)."""
+    try:
+        app_fingerprint()
+    except Exception as exc:  # 기동을 막지 않는다 — 파기 경로는 다시 계산하다 실패해 멈춘다
+        return type(exc).__name__
+    return None
 
 
 def retention_params(settings: Settings | Any) -> dict[str, int]:

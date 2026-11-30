@@ -421,6 +421,50 @@ async def test_deploy_that_changes_destructive_code_revokes_the_approval(
     assert await _approval_state(session_factory, approved.run_id) == ("revoked", "app_changed")
 
 
+async def test_manual_execute_and_approval_refuse_a_dry_run_with_another_fingerprint(
+    client: Any, session_factory: Any, auth_cookies: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """파기 코드가 바뀐 이미지는 예전 이미지가 만든 dry-run으로 실행·승인하지 않는다(409)."""
+    from app.services import retention_guard
+
+    _switches(monkeypatch)
+    cpo = await _user(session_factory, roles=["user", "cpo"])
+    cookies = auth_cookies(str(cpo))
+    manual = await _dry_run(session_factory, cpo, "pii")
+    scheduled = await _dry_run(session_factory, None)
+    monkeypatch.setattr(retention_guard, "retention_logic_digest", lambda: "0" * 64)
+
+    executed = await client.post(
+        "/admin/retention/execute",
+        json={
+            "scope": "pii",
+            "access_reason": "수동",
+            "dry_run_id": str(manual.run_id),
+            "confirm_phrase": f"{PHRASE} {str(manual.run_id)[:8]}",
+        },
+        cookies=cookies,
+    )
+    assert executed.status_code == 409, executed.text
+    assert executed.json()["error"]["code"] == "RETENTION_DRY_RUN_INVALID"
+
+    approved = await client.post(
+        f"/admin/retention/runs/{scheduled.run_id}/approve",
+        json={"access_reason": "승인"},
+        cookies=cookies,
+    )
+    assert approved.status_code == 409, approved.text
+    assert approved.json()["error"]["code"] == "RETENTION_APPROVAL_INVALID"
+    async with session_factory() as db:
+        done = await db.scalar(
+            text(
+                "SELECT count(*) FROM app.retention_runs "
+                "WHERE (mode = 'execute' AND status = 'completed') OR status = 'approved'"
+            )
+        )
+    # 아무것도 실행·승인되지 않았다
+    assert done == 0
+
+
 async def test_scheduler_requires_reapproval_when_scope_grew(
     session_factory: Any, monkeypatch: pytest.MonkeyPatch
 ) -> None:

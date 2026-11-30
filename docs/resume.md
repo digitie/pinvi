@@ -7,9 +7,15 @@
   (`retention_guard.RETENTION_LOGIC_SOURCES`·`retention_logic_digest`). 주석·docstring·서식·import는 빼서 문서만 고친 배포는
   승인을 유지하고, 동작을 바꾼 배포는 사람이 버전을 올리지 않아도 승인이 풀린다(이전 방식은 "해시만 갱신"으로 새는 길이 있었다).
   이름이 사라지거나 소스를 못 읽으면 실패(fail-closed). `RETENTION_LOGIC_VERSION`은 범위 밖(마이그레이션 등) 변경용으로 남긴다.
+- 운영 리뷰 R1(같은 PR): 파기 기준 시각 계산(`build_pii_retention_summary`·`build_location_log_archive_summary`·
+  `_collect_candidates`)과 유예일·아카이브 개월 상수, 예약 실행의 범위 목록·순서(`run_scheduled_retention`)도 해시 범위에 넣었다.
+- 삭제 안전 재리뷰(같은 PR, 실측 프로브): 이름 항목은 그 코드가 쓰는 import와 같은 모듈 안에서 부르는 최상위 함수·상수까지
+  따라가고(전이 폐포 — 묶음 상한 `ATTACHMENT_RETENTION_MAX_BATCHES` 등), 모듈 전체 항목은 정렬한 import를 넣는다(출처·별칭
+  재지정). `rustfs_admin.delete_object`, 지문에 Alembic head(마이그레이션이 든 배포는 승인을 푼다), 기동 때 지문 미리 계산.
+  시험: 수동 execute·승인 엔드포인트가 지문이 다른 dry-run을 409로 거부.
 - `retention_params`에 신고 증거 보존일·토큰 링크 정리 지연을 넣었다.
 - Dagster 감시: 승인이 없어도 마지막 예약 영수증 뒤 2일이거나 영수증이 하나도 없으면 경보(worker 멈춤).
-- 시험: 리뷰가 짚은 동작 10가지를 하나씩 바꾸면 해시가 바뀌고(이름을 지우면 `LookupError`), 주석·docstring·범위 밖 코드는
+- 시험: 리뷰가 짚은 동작 21가지(유예일 0·기준 시각·import 재지정 포함)를 하나씩 바꾸면 해시가 바뀌고(이름을 지우면 `LookupError`), 주석·docstring·범위 밖 코드는
   그대로인지(unit), 해시가 바뀐 배포 뒤 첫 예약 실행이 `app_changed`로 승인을 푸는지, 승인 없는 멈춤 경보(실제 DB).
 
 ## 2026-11-30 (claude) — 개인정보 보존기한 자동 파기·탈퇴 회원 콘텐츠·로그 가림(ADR-083, 처리방침 draft-0.3)

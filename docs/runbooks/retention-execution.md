@@ -81,9 +81,13 @@ dry-run에만 할 수 있다.
 **배포와 재승인**: 승인은 이미지 revision이 아니라 파기 코드 해시·수동 버전·범주·기간에 묶인다
 (`app/services/retention_guard.py`의 `RETENTION_LOGIC_SOURCES`·`RETENTION_LOGIC_VERSION`·`retention_params`). 파기와 무관한
 배포와 주석·문서만 고친 배포는 승인을 유지한다. **파기 코드(범위 안의 SQL·조건·단계 순서·기한 계산·토큰 링크 키)·범주·기간
-기본값이 바뀐 배포마다 재승인이 필요하다** — 배포 전에 diff가 `RETENTION_LOGIC_SOURCES`의 모듈·이름을 건드리는지 본다. 건드리면
+기본값이 바뀐 배포마다 재승인이 필요하다**(파기 기준 시각 계산·유예일 상수, 예약 범위 순서 포함) — 배포 전에 diff가
+`RETENTION_LOGIC_SOURCES`의 모듈·이름(그 코드가 부르는 같은 모듈 도우미·상수와 import 포함)을 건드리는지 본다. 마이그레이션이
+든 배포도 schema head가 바뀌어 승인이 풀린다. 건드리면
 배포 다음 날 새 예약 dry-run을 확인·승인한다(그때까지 파기는 멈추고 `app_changed` 정보성 알림, 3일째 경보가 난다). 범위 밖
-(마이그레이션의 트리거·제약 등)에서 파기 동작을 바꿨으면 `RETENTION_LOGIC_VERSION`을 올린다. `run-pinned-rebuild-once` 재구축
+(모델 정의·설정 기본값 등)에서 파기 동작을 바꿨으면 `RETENTION_LOGIC_VERSION`을 올린다. 지문을 계산하지 못하면(소스·마이그레이션
+파일을 못 읽음) API 로그에 `retention.fingerprint_unavailable`이 남고 dry-run이 만들어지지 않아 Dagster "영수증이 없다" 경보로
+이어진다. `run-pinned-rebuild-once` 재구축
 자체는 스위치가 켜진 채 뜨므로 승인을 풀지 않는다.
 
 수동 실행(`POST /admin/retention/execute`)도 24시간 안에 기록한 같은 범위의 관리자 dry-run `dry_run_id`가 필요하고, 확인 문구는
