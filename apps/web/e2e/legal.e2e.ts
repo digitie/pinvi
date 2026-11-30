@@ -47,3 +47,59 @@ test('법무 문서가 Long Document 규격으로 렌더되고 공개 chrome을 
   // 4번째 문서도 colophon에서 도달할 수 있다(수기 목록이라 빠져 있었다).
   await expect(page.getByRole('link', { name: '개인위치정보 수집·이용' })).toBeVisible();
 });
+
+test('데이터 출처·라이선스 고지는 colophon에서 닿고, 제목 단계를 건너뛰지 않으며, 외부 링크는 새 창 noopener noreferrer다', async ({
+  page,
+}) => {
+  await page.goto('/legal/terms-of-service');
+  await page.getByRole('link', { name: '데이터 출처·라이선스' }).click();
+  await expect(page).toHaveURL(/\/legal\/data-sources$/);
+
+  const doc = page.getByTestId('legal-doc');
+  await expect(
+    doc.getByRole('heading', { level: 1, name: 'Pinvi 데이터 출처·라이선스 고지' }),
+  ).toBeVisible();
+  await expect(
+    doc.getByRole('heading', { level: 2, name: '3. 지금 보여 주는 출처' }),
+  ).toBeVisible();
+  await expect(doc.getByRole('heading', { level: 3, name: '한국관광공사 TourAPI' })).toBeVisible();
+  await expect(doc.getByRole('heading', { level: 3, name: '위키백과' })).toBeVisible();
+
+  // 제목은 h1에서 시작해 한 단계씩만 내려간다(h2 없이 h3가 나오지 않는다).
+  const levels = await doc
+    .locator('h1, h2, h3, h4, h5, h6')
+    .evaluateAll((els) => els.map((el) => Number(el.tagName.slice(1))));
+  expect(levels[0]).toBe(1);
+  for (let i = 1; i < levels.length; i += 1) {
+    expect(levels[i]! - levels[i - 1]!).toBeLessThanOrEqual(1);
+  }
+
+  // 외부 링크: 새 창 + noopener noreferrer, 링크 글자는 목적지 이름이고 새 창 안내가 붙는다.
+  const external = await doc.locator('a[href^="http"]').evaluateAll((els) =>
+    els.map((el) => ({
+      href: el.getAttribute('href'),
+      rel: el.getAttribute('rel'),
+      target: el.getAttribute('target'),
+      text: (el.textContent ?? '').trim(),
+    })),
+  );
+  expect(external.length).toBeGreaterThan(20);
+  for (const link of external) {
+    expect(link.href, link.text).toMatch(/^https:\/\//);
+    expect(link.rel, link.text).toBe('noopener noreferrer');
+    expect(link.target, link.text).toBe('_blank');
+    expect(link.text).toMatch(/\S.*\(새 창\)$/);
+    expect(link.text).not.toMatch(/^(여기|링크|바로가기)/);
+  }
+  await expect(
+    doc.getByRole('link', { name: /^CC BY-SA 4\.0 라이선스\s?\(새 창\)$/ }),
+  ).toHaveAttribute('href', 'https://creativecommons.org/licenses/by-sa/4.0/deed.ko');
+});
+
+test('이용약관에 제3자 콘텐츠 조항(제6조)이 있다', async ({ page }) => {
+  await page.goto('/legal/terms-of-service');
+  const doc = page.getByTestId('legal-doc');
+  await expect(doc.getByText('버전 draft-0.2', { exact: false })).toBeVisible();
+  await expect(doc.getByRole('heading', { level: 2, name: '제6조 (제3자 콘텐츠)' })).toBeVisible();
+  await expect(doc.getByText(/위키백과 발췌는 누구나 편집할 수 있는 문서/)).toBeVisible();
+});

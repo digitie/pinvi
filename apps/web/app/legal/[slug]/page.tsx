@@ -1,4 +1,4 @@
-import { withOccurrenceKeys } from '@/lib/occurrenceKeys';
+import { LegalSectionContent } from '@/components/legal/LegalSectionContent';
 import { getLegalDoc, LEGAL_SLUGS } from '@/lib/legalDocs';
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
@@ -51,17 +51,8 @@ export default async function LegalDocPage({ params }: { params: Promise<{ slug:
       <p className="mt-4 text-base text-ink">{doc.summary}</p>
 
       <div className="mt-8 space-y-6">
-        {doc.sections.map((section) => (
-          <section key={section.heading}>
-            <h2 className="text-lg font-semibold text-ink">{section.heading}</h2>
-            {withOccurrenceKeys(section.paragraphs, (paragraph) => paragraph).map(
-              ({ item: p, key }) => (
-                <p key={key} className="mt-2 text-base leading-relaxed text-body">
-                  {p}
-                </p>
-              ),
-            )}
-          </section>
+        {doc.sections.map((section, index) => (
+          <LegalSectionContent key={section.heading} section={section} index={index} />
         ))}
       </div>
     </article>

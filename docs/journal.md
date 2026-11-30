@@ -66,6 +66,38 @@
   피했고 법무 문서·워크플로는 건드리지 않았다. 고지의 관광사진·고캠핑·해수욕장 상태 갱신은 나중에 머지되는 쪽(T-NEW-SOURCES ②).
 - Map 계약 재vendor는 Map 2차 PR 머지 뒤 따로(T-NEW-SOURCES ①) — 해수욕장 #1583이 수정 중이라 그때 `BeachProfile` 필드를 다시 대조한다.
 
+## 2026-11-30 (claude) — 데이터 출처·라이선스 고지(`/legal/data-sources`)·이용약관 제3자 콘텐츠 조항(draft-0.2, ADR-084)
+
+- 요청(적대 리뷰 권고 2건): ① 위키백과(CC BY-SA 4.0)·공공누리(0~4유형) 출처를 한곳에 모은 페이지 ② 이용약관에 "누구나
+  편집하는 위키백과 발췌이며 정확성을 보증하지 않음". 법률 자문이 아니며 변호사 검토 마커를 남겼다.
+- 출처 조사(코드 기준): 장소 소개·이용 안내 원천 `SOURCE_ATTRIBUTION`(TourAPI·국가유산청·박물관미술관/휴양림 표준데이터),
+  날씨 제공자 라벨(`weatherProviderLabels.ts` — 기상청·환경공단·국립해양조사원·산림청·한국도로공사·국외 4곳), 교통(오피넷·
+  도로공사, 상표 GIF는 `public/fuel-brands/README.md`), 카카오·네이버 display-only(ADR-054), 지도 타일 브이월드(vendored
+  `vworld-map-core` style `attribution: '공간정보 오픈플랫폼 브이월드'` — 웹 MapLibre 기본 출처 컨트롤·RN `attributionPosition`으로
+  이미 화면에 보인다), Maki 아이콘(unpkg), Map provider 카탈로그(인허가·표준데이터·산림청·국립공원공단·파일데이터·KHOA).
+  예정: 위키백과(#823)·관광사진·고캠핑·두루누비·해수욕장·도시공원/농어촌체험휴양마을.
+- 웹 확인(공공데이터포털): TourAPI "이용허락범위 제한 없음"(사진은 공공누리 유형별, 기업 CI·BI 금지), 기상청 단기예보 제1유형,
+  **에어코리아 제3유형(변경금지)** — 화면 표기 '환경공단'과 metric 변환 문제를 T-DATA-SOURCES ②로. 브이월드·오피넷·국가유산청
+  저작권정책, Open-Meteo 라이선스는 페이지를 읽지 못해 `[공개 전 확정]`. 근거 URL은 `docs/legal/README.md`.
+- `docs/legal/data-sources.md` draft-0.1: 7절(고지·공공누리 유형·보여 주는 출처 17·보여 줄 출처 6·재사용·확인 남은 항목·변경),
+  출처마다 상태·제공기관·표시하는 정보·라이선스·표기 방법·원문 여섯 줄. 웹 `apps/web/lib/legalDataSources.ts`(`LEGAL_DOCS`
+  다섯째 문서 → colophon "데이터 출처·라이선스" 링크·정적 경로 자동). `components/legal/LegalSectionContent.tsx`: h2 절 > h3 출처,
+  `dl` 여섯 칸, 외부 링크는 새 창 `rel="noopener noreferrer"` + 아이콘 `aria-hidden` + sr-only "(새 창)", 링크 글자는 목적지 이름.
+  이름 붙은 `section`은 region 랜드마크가 되어 23개가 랜드마크 목록을 덮으므로 이름을 붙이지 않았다.
+- 이용약관 draft-0.2: 제2조 "제3자 콘텐츠" 정의, 제6조 (제3자 콘텐츠) 신설(비보증·위키백과 편집 가능성·현장 확인·원 라이선스·
+  출처 오류 알림 처리), 뒤 조 번호 하나씩 미룸(제4조 참조는 그대로). 리뷰가 말한 "제2조"는 웹 요약본의 제2조(= 정본 제5조)였다.
+  웹 게시본을 정본 11개 조 + 부칙 전부로 교체(종전 5개 조 요약본).
+- 재동의 없음(#819·#826 판단과 같음): 표시 버전 draft-0.2 ≠ 동의 기록 버전 `v1.0`, 동의 게이트는 버전을 거르지 않음, 근거는
+  내부 테스트 단계. 제6조 면책·재사용 조건은 이용자에게 불리하게 읽힐 수 있어 시행 뒤 바꾸면 30일 사전 공지 대상, 약관규제법
+  제7조 검토 마커.
+- 시험: `legalDocsSync.test.ts` 확장 — 모든 웹 문서 정본 파일·버전·시행일, README 표 경로 = `LEGAL_SLUGS`, 이용약관 조 제목·순서·
+  제6조 핵심 문구, 데이터 출처 고지는 요약·문단·참고 링크·출처 항목 글자 대조, 이름 중복 없음·https 원문 링크, `[공개 전 확정]`
+  수 일치. 변이 확인(정본 한 글자·링크·README 경로·조 제목을 바꾸면 실패). `LegalSectionContent.test.tsx` 3, e2e `legal.e2e.ts`
+  2건 추가(colophon → 고지, 제목 단계 h1→h2→h3, 외부 링크 42개 전부 새 창·noopener noreferrer, 제6조). web CI 경로를
+  `docs/legal/**`로, aggregate 게이트에 `docs/legal/` 접두(web.yml과 같은 집합).
+- 검증(WSL Docker node 26.13.1·npm 12.0.1 `npm ci`, 메모리 상한): web typecheck·eslint·doctor 0, vitest 124 files/771 passed,
+  Playwright(`pinvi-pw-node26:1.65.0`, 빌드 후) `legal.e2e.ts`·`maplibre-worker.e2e.ts` 6 passed, 390·1440px 가로 넘침 0.
+- 모바일 앱에는 법률 메뉴가 없어 링크를 두지 않았다(T-DATA-SOURCES ④).
 ## 2026-11-30 (claude) — 장소 상세 위키백과 소개(보조 칸, CC BY-SA 4.0) — ADR-082, Map ADR-131·133 소비 (#823 리뷰 반영·리베이스)
 
 - 요청(소유자, 내부 테스트 단계·비상업): 장소 상세 정보 원천에 위키백과 추가. Map이 `GET /v1/features/{id}`에

@@ -5,8 +5,8 @@ on:
     paths:
       - 'apps/web/**'
       - 'packages/**'
-      # 개인정보 처리방침 정본 ↔ 웹 게시본 동기 시험(tests/legalDocsSync.test.ts)
-      - 'docs/legal/privacy-policy.md'
+      # 법무 문서 정본(처리방침·이용약관·데이터 출처 고지·문서 목록 README) ↔ 웹 게시본 동기 시험(tests/legalDocsSync.test.ts)
+      - 'docs/legal/**'
       - 'scripts/m05_activation_attestation.py'
       - 'scripts/n150-playwright-runner.sh'
       - 'scripts/verify-v100-live-gate.sh'
@@ -34,8 +34,8 @@ on:
     paths:
       - 'apps/web/**'
       - 'packages/**'
-      # 개인정보 처리방침 정본 ↔ 웹 게시본 동기 시험(tests/legalDocsSync.test.ts)
-      - 'docs/legal/privacy-policy.md'
+      # 법무 문서 정본(처리방침·이용약관·데이터 출처 고지·문서 목록 README) ↔ 웹 게시본 동기 시험(tests/legalDocsSync.test.ts)
+      - 'docs/legal/**'
       - 'scripts/m05_activation_attestation.py'
       - 'scripts/n150-playwright-runner.sh'
       - 'scripts/verify-v100-live-gate.sh'
