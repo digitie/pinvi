@@ -256,7 +256,6 @@ describe('PlaceInfoPanel', () => {
         accessibility: [
           { group: 'physical', facility: 'parking', label: '주차', text: '장애인 주차 2면' },
         ],
-        pet_policy: null,
       }),
     );
     renderPanel();
@@ -309,7 +308,6 @@ describe('PlaceInfoPanel', () => {
         accommodation_available: null,
         pet_note: null,
         accessibility: [],
-        pet_policy: null,
       }),
     );
     renderPanel();

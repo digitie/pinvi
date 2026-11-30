@@ -329,21 +329,13 @@ class AccessibilityItem(BaseModel):
     text: str = Field(max_length=2000)
 
 
-class VisitPetPolicy(BaseModel):
-    """반려동물 동반 안내(TourAPI `detailPetTour2`) — 원천 문장 그대로."""
-
-    companion_type: str | None = Field(default=None, max_length=2000)
-    allowed_pets: str | None = Field(default=None, max_length=2000)
-    requirements: str | None = Field(default=None, max_length=2000)
-    notes: str | None = Field(default=None, max_length=2000)
-
-
 class VisitGuide(BaseModel):
-    """이용 안내 — Map `visitor_info`(ADR-126)의 이용시간·휴무·주차·요금·무장애·반려동물 투영.
+    """이용 안내 — Map `visitor_info`(ADR-126)의 이용시간·휴무·주차·요금·무장애 투영.
 
     문장 필드는 원천 문장 그대로의 평문이다(줄바꿈 보존, 해석·요약 없음). 화면은 텍스트로만 그리고
-    `출처: {attribution}`(+ 기준일)을 함께 보인다. 배지는 `accessibility`가 비지 않음·`pet_policy` 있음으로만
-    판단한다(원문을 해석하지 않는다).
+    `출처: {attribution}`(+ 기준일)을 함께 보인다. 배지는 `accessibility`가 비지 않음으로만 판단한다(원문을
+    해석하지 않는다). 반려동물 동반 여부는 원문 한 줄 `pet_note`뿐이다 — Map이 TourAPI 반려동물 상세
+    (`detailPetTour2`)를 받지 않는다(Map ADR-126 개정 2026-11-30, 소유자 결정).
     """
 
     provider: IntroductionProvider
@@ -364,7 +356,6 @@ class VisitGuide(BaseModel):
     accommodation_available: bool | None = None
     pet_note: str | None = Field(default=None, max_length=2000)
     accessibility: list[AccessibilityItem] = Field(default_factory=list, max_length=40)
-    pet_policy: VisitPetPolicy | None = None
 
 
 class PlaceDetailCard(DetailCardBase):
@@ -373,7 +364,7 @@ class PlaceDetailCard(DetailCardBase):
     business_hours: str | None = None
     # 출처 소개(소개문·원본 이미지·출처/공공누리 표시). 보여 줄 값이 없으면 null이다.
     introduction: SourceIntroduction | None = None
-    # 이용 안내(이용시간·휴무·주차·요금·무장애·반려동물). 보여 줄 값이 없으면 null이다.
+    # 이용 안내(이용시간·휴무·주차·요금·무장애·반려동물 동반 여부 한 줄). 보여 줄 값이 없으면 null이다.
     visit_guide: VisitGuide | None = None
 
 

@@ -437,12 +437,6 @@ _CONSUMED_FIELD_CONTRACTS: dict[str, dict[str, dict[str, Any]]] = {
             "required": False,
             "nullable": False,
         },
-        "pet_policy": {
-            "type": "object",
-            "ref": "PetPolicy",
-            "required": False,
-            "nullable": True,
-        },
     },
     "PlaceImage": {
         "url": {"type": "string", "required": True, "nullable": False},
@@ -484,12 +478,6 @@ _CONSUMED_FIELD_CONTRACTS: dict[str, dict[str, dict[str, Any]]] = {
         "facility": {"type": "string", "required": True, "nullable": False},
         "label": {"type": "string", "required": True, "nullable": False},
         "text": {"type": "string", "required": True, "nullable": False},
-    },
-    "PetPolicy": {
-        "companion_type": {"type": "string", "required": False, "nullable": True},
-        "allowed_pets": {"type": "string", "required": False, "nullable": True},
-        "requirements": {"type": "string", "required": False, "nullable": True},
-        "notes": {"type": "string", "required": False, "nullable": True},
     },
     "CategorySummary": {
         "code": {"type": "string", "required": True, "nullable": False},

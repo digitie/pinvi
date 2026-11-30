@@ -402,8 +402,9 @@ https로 올린다). Map 값이 변경·상업 허용을 주장하면(유형을 
 `transport`·`facilities`·`capacity`·`pet_note`는 원천 문장 그대로의 평문이다(태그·제어 문자만 걷음, 줄바꿈 보존,
 2,000자 넘으면 싣지 않음). `fees[]`는 원천이 숫자로 준 요금(`audience` adult/youth/child, `amount_krw`),
 `accommodation_available`은 숙박 가능 여부, `accessibility[]`는 무장애 안내(`group` physical/visual/hearing/
-infant_family, `facility` 코드, `label` 시설 한글 이름, `text` 원문), `pet_policy`는 반려동물 동반 안내
-(`companion_type`·`allowed_pets`·`requirements`·`notes`). 모르는 `group`·`audience` 값은 버린다.
+infant_family, `facility` 코드, `label` 시설 한글 이름, `text` 원문). 모르는 `group`·`audience` 값은 버린다.
+반려동물 동반 안내 묶음(`pet_policy`)은 없다 — Map이 TourAPI 반려동물 상세(`detailPetTour2`)를 받지 않는다(Map ADR-126
+개정 2026-11-30, 소유자 결정). 반려동물 동반 여부는 `pet_note` 원문 한 줄뿐이다.
 
 ### 화면 규칙
 
@@ -426,9 +427,9 @@ infant_family, `facility` 코드, `label` 시설 한글 이름, `text` 원문), 
   보이지 않게, `omitShownHours`). 저장된 영업 정보의 그 필드 출처(`sources`)가 이 이용 안내의 원천과 같을 때만 뺀다 —
   구조화 영업시간(Map)이나 다른 원천·옛 캐시 값이면 내용이 다를 수 있어 둘 다 보인다. 지도 상세 카드는 영업 정보 항목이
   없으므로 다 보인다.
-- 배지 `무장애 안내`(`accessibility`가 비지 않을 때)와 `반려동물 동반`(`pet_policy`가 있을 때)은 아이콘·글자·펼침 표시가
+- 배지 `무장애 안내`(`accessibility`가 비지 않을 때)는 아이콘·글자·펼침 표시가
   있는 버튼(`aria-expanded`, 펼쳤을 때만 `aria-controls`, 44px; 모바일은 펼침 기호 없이 글자만 읽힌다)이다 — 색만으로 뜻을 전하지 않는다. 무장애는 분류별로 `label: text`.
-  `pet_note` 한 줄은 배지가 아니라 표 줄 `반려동물`이다(원문을 해석하지 않는다).
+  `pet_note` 한 줄은 배지가 아니라 표 줄 `반려동물`이다(원문을 해석하지 않는다). 반려동물 배지는 없다(2026-11-30).
 - 출처 줄 `출처: {attribution}`(+ `· 기준일 {reference_date}`)은 소개·이용 안내 블록마다 늘 붙는다.
 - 이미지 URL(원천별 허용 호스트 https)과 공공누리 링크(`https://www.kogl.or.kr/`)는 화면도 `@pinvi/domain`으로 한 번 더
   거른다(서버 검증과 이중). 이미지 틀은 고정 높이(웹 `h-56`, 모바일 180)이고 모서리를 깎지 않는다.

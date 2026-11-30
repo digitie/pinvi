@@ -706,7 +706,6 @@ export {
   AccessibilityGroupSchema,
   VisitFeeSchema,
   AccessibilityItemSchema,
-  VisitPetPolicySchema,
   VisitGuideSchema,
   PlaceDetailCardSchema,
   EventDetailCardSchema,
@@ -750,7 +749,6 @@ export type {
   AccessibilityGroup,
   VisitFee,
   AccessibilityItem,
-  VisitPetPolicy,
   VisitGuide,
 } from './feature';
 export {

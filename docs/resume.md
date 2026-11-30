@@ -1,3 +1,10 @@
+## 2026-11-30 (claude) — 이용 안내 반려동물 상세·배지 제거(Map ADR-126 개정 짝)
+
+- `pet_policy`·`VisitPetPolicy`·`hasPetBadge`/`petPolicyLines`·웹/모바일 반려동물 배지·소비 필드 핀
+  (`_CONSUMED_FIELD_CONTRACTS`) 제거, `pet_note` 유지. M05 pair 계약은 그대로다. 다음: Map #1590 머지 → user·admin exact
+  재vendor PR(`scripts/generate_m05_pair_contract.py --write`)을 회전보다 먼저 머지 — #1590 이후 Map과 재vendor 전 PinVi
+  조합은 rotation-preflight에서 실패한다(런타임은 순서 무관).
+
 ## 2026-11-29 (claude) — 국가유산 사진(유형 미확인) 표시, 내부 테스트 단계(ADR-081)
 
 - 상세 카드 `introduction.unverified_images` — Map `visitor_info.unverified_images`(Map ADR-126 개정)를 `www.khs.go.kr` https(정확 일치)·

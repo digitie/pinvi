@@ -2202,12 +2202,6 @@ test.describe('장소 정보 패널 소개 갤러리·이용 안내 — 360px(AD
           accessibility: [
             { group: 'physical', facility: 'parking', label: '주차', text: '장애인 주차 10면' },
           ],
-          pet_policy: {
-            companion_type: '동반 가능',
-            allowed_pets: null,
-            requirements: null,
-            notes: null,
-          },
         },
       }),
     });
@@ -2255,9 +2249,8 @@ test.describe('장소 정보 패널 소개 갤러리·이용 안내 — 360px(AD
     await expect(panel.getByTestId('place-info-visit-guide-accessibility')).toContainText(
       '주차: 장애인 주차 10면',
     );
-    const pet = panel.getByTestId('place-info-visit-guide-pet-toggle');
-    await pet.click();
-    await expect(pet).toHaveAttribute('aria-expanded', 'true');
+    await expect(panel.getByTestId('place-info-visit-guide-pet-toggle')).toHaveCount(0);
+    await badge.click();
     await expect(badge).toHaveAttribute('aria-expanded', 'false');
     expect(
       await page.evaluate(

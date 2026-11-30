@@ -31,7 +31,7 @@ describe('detail-card golden(서버 ↔ 클라이언트 스키마 정합)', () =
     expect(cardIntroduction(place)?.images).toHaveLength(2);
     expect(cardIntroduction(place)?.kogl_type).toBe(3);
     expect(cardVisitGuide(place)?.accessibility.length).toBeGreaterThan(0);
-    expect(cardVisitGuide(place)?.pet_policy?.allowed_pets).toBe('소형견');
+    expect(cardVisitGuide(place)?.pet_note).toBe('불가');
     expect(visitGuideRows(cardVisitGuide(place)!).map((row) => row.key)).toContain('fees');
     expect(cardIntroduction(festival)?.overview).toBe('벚꽃이 피는 봄 축제');
   });

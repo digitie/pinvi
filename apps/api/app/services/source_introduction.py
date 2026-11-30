@@ -51,7 +51,6 @@ from app.schemas.feature import (
     UnverifiedSourceImage,
     VisitFee,
     VisitGuide,
-    VisitPetPolicy,
 )
 
 TOURAPI_ATTRIBUTION: Final = "한국관광공사"
@@ -135,7 +134,6 @@ _GUIDE_TEXT_FIELDS: Final = (
     "capacity",
     "pet_note",
 )
-_PET_FIELDS: Final = ("companion_type", "allowed_pets", "requirements", "notes")
 
 
 def _text(value: Any) -> str | None:
@@ -446,20 +444,6 @@ def _accessibility(raw: Any) -> list[AccessibilityItem]:
     return items
 
 
-def _pet_policy(raw: Any) -> VisitPetPolicy | None:
-    if not isinstance(raw, dict):
-        return None
-    policy = VisitPetPolicy(
-        companion_type=guide_text(raw.get("companion_type")),
-        allowed_pets=guide_text(raw.get("allowed_pets")),
-        requirements=guide_text(raw.get("requirements")),
-        notes=guide_text(raw.get("notes")),
-    )
-    if not any(getattr(policy, key) for key in _PET_FIELDS):
-        return None
-    return policy
-
-
 def visit_guide(info: Any) -> VisitGuide | None:
     """Map `visitor_info` → 이용 안내. 출처 말고 보여 줄 값이 없으면 None."""
     if not isinstance(info, dict):
@@ -478,7 +462,6 @@ def visit_guide(info: Any) -> VisitGuide | None:
             "fees": _fees(info.get("fees")),
             "accommodation_available": accommodation if isinstance(accommodation, bool) else None,
             "accessibility": _accessibility(info.get("accessibility")),
-            "pet_policy": _pet_policy(info.get("pet_policy")),
         }
     )
     has_value = (
@@ -486,7 +469,6 @@ def visit_guide(info: Any) -> VisitGuide | None:
         or bool(guide.fees)
         or guide.accommodation_available is not None
         or bool(guide.accessibility)
-        or guide.pet_policy is not None
     )
     return guide if has_value else None
 

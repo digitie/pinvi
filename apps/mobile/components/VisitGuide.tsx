@@ -3,16 +3,12 @@ import { Pressable, Text, View } from 'react-native';
 import {
   groupAccessibility,
   hasAccessibilityBadge,
-  hasPetBadge,
-  petPolicyLines,
   sourceAttributionLine,
   visitGuideRows,
   withDisplayKeys,
   type VisitGuideOmittable,
 } from '@pinvi/domain';
 import type { VisitGuide as VisitGuideData } from '@pinvi/schemas';
-
-type Panel = 'accessibility' | 'pet';
 
 /** 배지 겸 펼침 버튼 — 색만으로 뜻을 전하지 않도록 글자와 펼침 표시(▾/▴)를 함께 둔다. */
 function BadgeToggle({
@@ -48,8 +44,9 @@ function BadgeToggle({
 }
 
 /**
- * 이용 안내(Map visitor_info): 원천 문장 그대로의 이용시간·휴무·요금·주차 등 + 무장애·반려동물 배지(눌러
- * 펼침) + 출처(+ 기준일). 문장은 텍스트로만 그린다(RN Text는 줄바꿈을 그대로 보인다).
+ * 이용 안내(Map visitor_info): 원천 문장 그대로의 이용시간·휴무·요금·주차 등 + 무장애 배지(눌러 펼침) +
+ * 출처(+ 기준일). 문장은 텍스트로만 그린다(RN Text는 줄바꿈을 그대로 보인다). 반려동물 동반 여부는 `pet_note`
+ * 줄 하나다(배지 없음 — Map ADR-126 개정 2026-11-30).
  */
 export function VisitGuide({
   guide,
@@ -59,12 +56,10 @@ export function VisitGuide({
   /** 같은 시트의 영업 정보 항목이 이미 보이는 줄(이용시간·휴무) — 겹치지 않게 뺀다. */
   omit?: readonly VisitGuideOmittable[];
 }) {
-  const [open, setOpen] = useState<Panel | null>(null);
+  const [open, setOpen] = useState(false);
   const rows = visitGuideRows(guide, { omit });
   const accessibility = hasAccessibilityBadge(guide) ? groupAccessibility(guide.accessibility) : [];
-  const pet = hasPetBadge(guide) ? petPolicyLines(guide) : [];
-  if (rows.length === 0 && accessibility.length === 0 && pet.length === 0) return null;
-  const toggle = (panel: Panel) => setOpen((current) => (current === panel ? null : panel));
+  if (rows.length === 0 && accessibility.length === 0) return null;
   return (
     <View className="gap-2" testID="place-sheet-visit-guide">
       {rows.map((row) => (
@@ -77,27 +72,17 @@ export function VisitGuide({
           ))}
         </View>
       ))}
-      {accessibility.length > 0 || pet.length > 0 ? (
+      {accessibility.length > 0 ? (
         <View className="flex-row flex-wrap gap-2">
-          {accessibility.length > 0 ? (
-            <BadgeToggle
-              label="무장애 안내"
-              expanded={open === 'accessibility'}
-              onToggle={() => toggle('accessibility')}
-              testID="place-sheet-visit-guide-accessibility-toggle"
-            />
-          ) : null}
-          {pet.length > 0 ? (
-            <BadgeToggle
-              label="반려동물 동반"
-              expanded={open === 'pet'}
-              onToggle={() => toggle('pet')}
-              testID="place-sheet-visit-guide-pet-toggle"
-            />
-          ) : null}
+          <BadgeToggle
+            label="무장애 안내"
+            expanded={open}
+            onToggle={() => setOpen((current) => !current)}
+            testID="place-sheet-visit-guide-accessibility-toggle"
+          />
         </View>
       ) : null}
-      {open === 'accessibility' && accessibility.length > 0 ? (
+      {open && accessibility.length > 0 ? (
         <View className="gap-2" testID="place-sheet-visit-guide-accessibility">
           {accessibility.map((view) => (
             <View key={view.group} className="gap-0.5">
@@ -111,16 +96,6 @@ export function VisitGuide({
                   </Text>
                 ),
               )}
-            </View>
-          ))}
-        </View>
-      ) : null}
-      {open === 'pet' && pet.length > 0 ? (
-        <View className="gap-2" testID="place-sheet-visit-guide-pet">
-          {pet.map((line) => (
-            <View key={line.key} className="gap-0.5">
-              <Text className="text-xs font-semibold text-muted">{line.label}</Text>
-              <Text className="text-sm text-body">{line.text}</Text>
             </View>
           ))}
         </View>

@@ -86,13 +86,7 @@
           "label": "점자블록",
           "text": "입구"
         }
-      ],
-      "pet_policy": {
-        "companion_type": "일부구역 동반가능",
-        "allowed_pets": "소형견",
-        "requirements": "목줄",
-        "notes": "실내 불가"
-      }
+      ]
     }
   },
   {
