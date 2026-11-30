@@ -269,6 +269,24 @@ class SourceImage(BaseModel):
     license_url: str = Field(max_length=200)  # kogl.or.kr 유형 설명
 
 
+class UnverifiedSourceImage(BaseModel):
+    """이용 조건(공공누리 유형)을 확인하지 못한 출처 원본 이미지 1장 — 내부 테스트 단계 한정.
+
+    Map `visitor_info.unverified_images`(Map ADR-126 개정 2026-11-29, 국가유산)의 투영이다. 공공누리 표시가 없으므로
+    `SourceImage`(유형 확인)와 섞지 않는다 — 그 목록을 읽는 옛 화면이 유형 확인된 이미지로 그리지 않게.
+    화면은 이미지마다 `attribution`(출처)과 `notice`(유형 미확인 안내)를 붙이고, 조건을 모르므로 가장 엄격하게
+    크롭·필터·오버레이 없이 원본 비율(object-fit: contain)로만 그린다(`no_derivatives`는 늘 true).
+    """
+
+    url: str = Field(max_length=2048)  # https 원본 — 화면은 이 주소를 그대로 쓴다
+    alt: str = Field(max_length=200)
+    attribution: str = Field(max_length=100)  # 원천별로 PinVi가 고정한 출처 문구
+    notice: str = Field(max_length=100)  # "공공누리 유형 확인 중" 같은 화면 문구
+    # 원천 이용 조건 코드 원값(국가유산 `imageNuri`) — 해석하지 않는다.
+    source_license_code: str | None = Field(default=None, max_length=64)
+    no_derivatives: Literal[True] = True
+
+
 class SourceIntroduction(BaseModel):
     """출처가 준 장소 소개 — 소개문·원본 이미지(갤러리)·출처 표시. 출처 표시는 화면 필수 항목이다.
 
@@ -281,6 +299,9 @@ class SourceIntroduction(BaseModel):
     reference_date: Date | None = None  # 원천 기준일(있을 때)
     overview: str | None = Field(default=None, max_length=20000)
     images: list[SourceImage] = Field(default_factory=list, max_length=10)
+    # 공공누리 유형 미확인 이미지(국가유산, 내부 테스트 단계 — `PINVI_UNVERIFIED_HERITAGE_IMAGES_ENABLED`). 화면은
+    # `images` 뒤에 이어 그린다. 이 필드를 모르는 옛 클라이언트는 무시해 그리지 않는다(fail-closed).
+    unverified_images: list[UnverifiedSourceImage] = Field(default_factory=list, max_length=10)
     # deprecated — #809 클라이언트 호환용. 첫 이미지의 공공누리 표시(이미지가 없으면 null). 새 화면은
     # `images[].kogl_type`·`license_label`·`license_url`을 이미지마다 쓴다. 옛 빌드가 사라지면 지운다.
     kogl_type: KoglType | None = None

@@ -1,3 +1,10 @@
+## 2026-11-29 (claude) — 국가유산 사진(유형 미확인) 표시, 내부 테스트 단계(ADR-081)
+
+- 상세 카드 `introduction.unverified_images` — Map `visitor_info.unverified_images`(Map ADR-126 개정)를 `www.khs.go.kr` https(정확 일치)·
+  출처·"유형 확인 중" 안내와 함께, 크롭 없이 보인다. `PINVI_UNVERIFIED_HERITAGE_IMAGES_ENABLED`(기본 true).
+- 다음: Map PR 머지·배포·국가유산 재적재 뒤 상세에서 사진 확인 → Map user OpenAPI 재vendor(T-VISITOR-INFO ⑤). 정식 공개 전
+  국가유산청 회신이 없으면 설정 off(Map 쪽도).
+
 ## 2026-11-29 (claude) — 탐색 지도 상단 검색창·분류 칩 줄(국내 지도 앱 UX 참고)
 
 - 요청(소유자): "상부 검색창과 분류 선택 ux를 참고해서 ui 업데이트"(국내 지도 앱 스크린샷 — UX 패턴만 참고, 브랜드·아이콘
@@ -31,6 +38,7 @@
   `npm run doctor` 0 issue, mocked e2e(지도·여행 지도 9파일) 50 passed, `test:e2e:map-canvas` 범위 + 새 '탐색 지도 분류
   칩은' 19 passed. live e2e 헬퍼(`setLayer`·`expectLayerOn`)·NEAR/CORE spec·카탈로그는 칩 의미로 고쳤으나 로그인·운영
   호출 금지라 실행하지 않았다.
+
 ## 2026-11-29 (claude) — 공공누리 제0유형 표시, 제2·4유형은 비상업 동안 표시(설정) — 소유자 결정, ADR-080
 
 - 결정(소유자, 2026-11-29 원문 "상용서비스 예정없고, 0유형 허용"): PinVi는 상업 서비스가 아니다 → 제2·4유형(상업적
@@ -253,6 +261,7 @@
   지웠다. 비용 대비 후속.
 - 배포: Map API 회전(ADR-128 공개 `route`) 뒤에야 값이 채워진다. 그 전에는 `route`가 없어 종전과 같다.
 - 다음(후속 필수): Map #1569 머지 뒤 다음 정식 Map OpenAPI 재vendor(user·service — 서비스 런타임 핀·provenance 포함, Map consumer-rollout pending receipt와 한 pair)에서 `RouteSummaryOut`·`RouteEndpointOut`과 `FeatureSummary`·`NearbyFeatureSummary`·`FeatureDetailResponse`·`FeatureTripCard`의 `route`를 `_CONSUMED_FIELD_CONTRACTS`에 고정한다. 배포 순서는 Map 먼저(아니면 PinVi 재시작 — 프로세스 캐시의 route 없는 카드).
+
 ## 2026-11-27 (claude) — 로그인 유지(1년) — refresh 회전 계열·절대 만료·재사용 감지
 
 - 출처: 소유자 요청 "로그인 시 로그인 유지기능 추가. 유지 기간은 1년."
@@ -7668,7 +7677,6 @@ trip primary region을 `poi_snapshot` source로 보강한다.
 
 - required status check는 `Aggregate CI gate`로 적용
 - T-130 `/public/*`은 완료. 앱 내부 공통 rate-limit 미들웨어만 T-195 후속.
-
 
 ## 2026-11-20 — API·ETL 전체 사용 shared Python graph 정렬
 

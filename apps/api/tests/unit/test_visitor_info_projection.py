@@ -243,6 +243,115 @@ def test_heritage_flat_image_url_is_ignored_when_visitor_info_present() -> None:
     assert card.introduction.images == []
 
 
+# ── 공공누리 유형 미확인 국가유산 이미지(Map ADR-126 개정 2026-11-29, 내부 테스트 단계) ──────────
+
+_KHS = "http://www.khs.go.kr/unisearch/images/national_treasure/"
+
+
+def _heritage_info(**over: Any) -> dict[str, Any]:
+    """Map `PlaceVisitorInfo.unverified_images` 모양(`UnverifiedPlaceImage`)."""
+    info: dict[str, Any] = {
+        "source": "krheritage",
+        "attribution": "국가유산청, www.khs.go.kr",
+        "description": "조선시대 한양도성의 정문이다.",
+        "unverified_images": [
+            {
+                "url": f"{_KHS}2685609.jpg",
+                "caption": "봄 숭례문(2015)",
+                "attribution": "국가유산청, www.khs.go.kr",
+                "source_license_code": "B/F",
+                "derivatives_allowed": False,
+                "commercial_allowed": False,
+            },
+            {
+                "url": f"{_KHS}2685654.jpg",
+                "attribution": "다른 문구",
+                "source_license_code": "D/F",
+                "derivatives_allowed": False,
+                "commercial_allowed": False,
+            },
+        ],
+    }
+    info.update(over)
+    return info
+
+
+def test_unverified_heritage_images_are_shown_with_attribution_and_notice(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(settings, "pinvi_unverified_heritage_images_enabled", True)
+    intro = visitor_introduction(_heritage_info(), name="서울 숭례문")
+    assert intro is not None
+    assert intro.images == []  # 유형 확인 목록과 섞지 않는다 — 옛 화면은 그리지 않는다
+    assert intro.kogl_type is None
+    first, second = intro.unverified_images
+    # 원천 URL은 http — 같은 경로 https로 올린다(호스트는 *.khs.go.kr만).
+    assert first.url == f"{_KHS.replace('http://', 'https://')}2685609.jpg"
+    assert first.alt == "봄 숭례문(2015)"
+    assert first.source_license_code == "B/F"
+    assert first.no_derivatives is True
+    assert first.notice == "공공누리 유형 확인 중(내부 테스트용)"
+    # 출처는 원천별 PinVi 고정 문구 — Map 값으로 바꾸지 않는다.
+    assert first.attribution == second.attribution == "국가유산청, www.khs.go.kr"
+    assert second.alt == "서울 숭례문 사진 2"
+
+
+def test_unverified_heritage_images_follow_the_setting(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(settings, "pinvi_unverified_heritage_images_enabled", False)
+    intro = visitor_introduction(_heritage_info(), name="x")
+    assert intro is not None
+    assert intro.unverified_images == []
+    assert intro.overview == "조선시대 한양도성의 정문이다."
+    # 이미지뿐이던 안내는 끄면 통째로 없다.
+    assert visitor_introduction(_heritage_info(description=None), name="x") is None
+
+
+def test_unverified_images_default_on() -> None:
+    """기본값이 소유자 결정값(true)이다 — env를 주지 않은 배포도 국가유산 이미지를 보인다(내부 테스트 단계)."""
+    assert Settings.model_fields["pinvi_unverified_heritage_images_enabled"].default is True
+
+
+@pytest.mark.parametrize(
+    "image",
+    [
+        {"url": "https://evil.example/a.jpg"},  # 허용 호스트 밖
+        {"url": "https://www.khs.go.kr.evil.example/a.jpg"},
+        {"url": "https://img.khs.go.kr/a.jpg"},  # 실측 호스트(www.khs.go.kr) 정확 일치만
+        {"url": "https://www.khs.go.kr:8443/a.jpg"},
+        {"url": "javascript:alert(1)"},
+        {"url": f"{_KHS}a.jpg", "derivatives_allowed": True},  # 유형을 모른다면서 변경 허용 — 모순
+        {"url": f"{_KHS}a.jpg", "commercial_allowed": True},
+        "not-a-dict",
+    ],
+)
+def test_unverified_images_fail_closed(monkeypatch: pytest.MonkeyPatch, image: Any) -> None:
+    monkeypatch.setattr(settings, "pinvi_unverified_heritage_images_enabled", True)
+    intro = visitor_introduction(_heritage_info(unverified_images=[image]), name="x")
+    assert intro is not None
+    assert intro.unverified_images == []
+
+
+def test_unverified_images_only_for_known_sources(monkeypatch: pytest.MonkeyPatch) -> None:
+    """미확인 이미지를 받는 원천은 국가유산뿐이다 — TourAPI 응답에 같은 키가 와도 무시한다."""
+    monkeypatch.setattr(settings, "pinvi_unverified_heritage_images_enabled", True)
+    info = _tourapi_info(
+        unverified_images=[{"url": "https://tong.visitkorea.or.kr/cms/u.jpg", "attribution": "x"}]
+    )
+    intro = visitor_introduction(info, name="x")
+    assert intro is not None
+    assert intro.unverified_images == []
+
+
+def test_unverified_images_are_capped_and_deduplicated(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(settings, "pinvi_unverified_heritage_images_enabled", True)
+    images = [{"url": f"{_KHS}{i}.jpg", "attribution": "x"} for i in range(14)]
+    images.insert(1, dict(images[0]))
+    intro = visitor_introduction(_heritage_info(unverified_images=images), name="x")
+    assert intro is not None
+    assert len(intro.unverified_images) == 10
+    assert len({image.url for image in intro.unverified_images}) == 10
+
+
 def test_museum_and_forest_sources() -> None:
     museum = visitor_introduction(
         {
@@ -562,12 +671,19 @@ def _golden_cards() -> list[dict[str, Any]]:
             detail={"starts_on": "2026-04-01", "ends_on": "2026-04-10"},
         )
     )
-    return [place.model_dump(mode="json"), festival.model_dump(mode="json")]
+    # 공공누리 유형 미확인 국가유산 이미지(내부 테스트 단계) — 클라이언트가 같은 블록에서 읽는지 본다.
+    heritage = build_detail_card(_dto(_heritage_info(), name="서울 숭례문", category="01070300"))
+    return [
+        place.model_dump(mode="json"),
+        festival.model_dump(mode="json"),
+        heritage.model_dump(mode="json"),
+    ]
 
 
-def test_detail_card_golden_matches_server_projection() -> None:
+def test_detail_card_golden_matches_server_projection(monkeypatch: pytest.MonkeyPatch) -> None:
     """웹 vitest(`detailCardGolden.test.ts`)가 이 파일을 `FeatureDetailCardSchema`로 읽는다 — 서버 응답과 클라이언트
     스키마가 갈라지면 둘 중 한쪽이 빨갛게 된다. 재생성: `PINVI_WRITE_DETAIL_CARD_GOLDEN=1 pytest -k golden`."""
+    monkeypatch.setattr(settings, "pinvi_unverified_heritage_images_enabled", True)
     cards = _golden_cards()
     if os.environ.get("PINVI_WRITE_DETAIL_CARD_GOLDEN") == "1":
         _GOLDEN.parent.mkdir(parents=True, exist_ok=True)

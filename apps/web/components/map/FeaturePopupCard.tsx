@@ -2,7 +2,11 @@
 
 import { WeatherIcon } from '@/components/weather/WeatherIcon';
 import { WeatherSourceInfo } from '@/components/weather/WeatherSourceInfo';
-import { featurePopupMedia } from '@/lib/featurePopupMedia';
+import {
+  featurePopupMedia,
+  isUnverifiedPopupThumbnail,
+  type FeaturePopupThumbnail,
+} from '@/lib/featurePopupMedia';
 import { useMinuteNow } from '@/lib/usePoiWeather';
 import { providerLabel } from '@/lib/weatherProviderLabels';
 import {
@@ -11,7 +15,6 @@ import {
   formatTemp,
   todayHoursLine,
   todayRange,
-  type IntroductionThumbnail,
 } from '@pinvi/domain';
 import type { FeatureDetailCard, FeatureWeatherCard } from '@pinvi/schemas';
 import { CalendarDays, Clock, ExternalLink, Loader2, MapPin, Plus, X } from 'lucide-react';
@@ -145,7 +148,7 @@ function Thumbnail({
   thumbnail,
   onError,
 }: {
-  thumbnail: IntroductionThumbnail;
+  thumbnail: FeaturePopupThumbnail;
   onError: () => void;
 }) {
   return (
@@ -162,6 +165,7 @@ function Thumbnail({
         className="block max-h-full max-w-full"
         data-testid="feature-popup-thumbnail"
         data-no-derivatives={thumbnail.image.no_derivatives ? 'true' : 'false'}
+        data-unverified={isUnverifiedPopupThumbnail(thumbnail) ? 'true' : undefined}
       />
     </span>
   );
@@ -175,11 +179,21 @@ function SourceCaption({
   thumbnail,
   attribution,
 }: {
-  thumbnail: IntroductionThumbnail | null;
+  thumbnail: FeaturePopupThumbnail | null;
   attribution: string | null;
 }) {
   const line = thumbnail?.attribution ?? attribution;
   if (!line) return null;
+  if (thumbnail && isUnverifiedPopupThumbnail(thumbnail)) {
+    // 유형을 모르므로 공공누리 링크 없이 안내를 붙인다(ADR-081) — 말줄임하지 않는다.
+    return (
+      <p className="mt-1 break-words leading-4 text-muted" data-testid="feature-popup-attribution">
+        {line}
+        {' · '}
+        <span data-testid="feature-popup-unverified-notice">{thumbnail.notice}</span>
+      </p>
+    );
+  }
   return (
     <p className="mt-1 break-words leading-4 text-muted" data-testid="feature-popup-attribution">
       {line}
