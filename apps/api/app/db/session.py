@@ -34,6 +34,8 @@ engine = create_async_engine(
     poolclass=ObservedAsyncQueuePool,
     pool_pre_ping=True,
     future=True,
+    # 예외 문자열(로그·retention 영수증 error_message)에 SQL 바인드 값(이메일·좌표 등)이 실리지 않게 한다(ADR-083).
+    hide_parameters=True,
     connect_args={"server_settings": SESSION_TIMEOUT_SERVER_SETTINGS},
 )
 

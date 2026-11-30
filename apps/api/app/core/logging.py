@@ -21,6 +21,7 @@ from typing import Any, cast
 import structlog
 from structlog.tracebacks import ExceptionDictTransformer
 
+from app.core.pii_masking import AccessLogIpMaskingFilter
 from app.core.redaction import REDACTED, SENSITIVE_QUERY_KEYS, SecretRedactingFilter
 
 # 요청마다 전체 URL을 INFO/DEBUG로 찍는 HTTP client 로거.
@@ -44,6 +45,13 @@ def install_secret_redaction() -> None:
         _attach_redaction(named)
         for handler in named.handlers:
             _attach_redaction(handler)
+    # 접근 기록의 클라이언트 IP는 대역(/24·/48)까지만 남긴다(ADR-083) — 컨테이너 로그는 크기 상한 순환이라
+    # 원문 IP를 두면 보존기간을 시간으로 보장할 수 없다.
+    # `uvicorn.error`도 WebSocket 연결 줄에 클라이언트 주소를 싣는다.
+    for name in ("uvicorn.access", "uvicorn.error"):
+        named = logging.getLogger(name)
+        if not any(isinstance(existing, AccessLogIpMaskingFilter) for existing in named.filters):
+            named.addFilter(AccessLogIpMaskingFilter())
 
 
 def redact_event_dict(

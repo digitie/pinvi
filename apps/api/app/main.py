@@ -45,6 +45,7 @@ from app.services.feature_reference_reconciliation_worker import (
 )
 from app.services.location_audit import location_audit_outbox_worker_lifespan
 from app.services.m05_activation_anchor import verify_m05_activation_database_anchor
+from app.services.retention_scheduler import retention_schedule_worker_lifespan
 from app.services.telegram_outbox import telegram_outbox_worker_lifespan
 
 
@@ -83,6 +84,8 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         telegram_outbox_worker_lifespan(app),
         cache_target_sync_worker_lifespan(app),
         feature_reference_reconciliation_worker_lifespan(app),
+        # ADR-083 — 보존기한이 지난 개인정보를 매일 한 번 자동 파기한다(첫날은 dry-run).
+        retention_schedule_worker_lifespan(app),
     ):
         yield
     log.info("pinvi.api.stop")

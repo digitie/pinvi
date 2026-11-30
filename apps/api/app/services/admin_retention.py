@@ -6,7 +6,7 @@ import json
 import logging
 import uuid
 from contextlib import suppress
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime, timedelta
 from typing import Any, Literal
 
 from sqlalchemy import text
@@ -17,6 +17,7 @@ from app.schemas.admin import (
     AdminAuditRetentionSummary,
     AdminLocationLogArchiveSummary,
     AdminPiiRetentionSummary,
+    AdminRecordRetentionSummary,
     AdminRetentionRun,
     AdminRetentionSummary,
 )
@@ -26,8 +27,15 @@ from app.services.admin_etl import (
     build_location_log_archive_summary,
     build_pii_retention_summary,
 )
+from app.services.record_retention import (
+    build_record_retention_summary,
+    execute_location_archive_purge,
+    execute_record_retention,
+    execute_withdrawn_content,
+)
 
 RetentionScope = Literal["all", "pii", "location"]
+RetentionTrigger = Literal["admin", "schedule"]
 
 
 class RetentionExecutionError(Exception):
@@ -73,6 +81,9 @@ async def build_retention_summary(
     pii = await build_pii_retention_summary(db, now=current)
     audit = await build_audit_retention_summary(db, now=current)
     location = await build_location_log_archive_summary(db, now=current)
+    record = await build_record_retention_summary(
+        db, now=current, user_pii_cutoff=pii.user_pii_cutoff
+    )
     return AdminRetentionSummary(
         generated_at=current,
         execute_enabled=settings.pinvi_retention_execute_enabled,
@@ -80,6 +91,17 @@ async def build_retention_summary(
         pii_retention=pii,
         audit_retention=audit,
         location_log_archive=location,
+        record_retention=record,
+        schedule_approved_at=await db.scalar(
+            text(
+                "SELECT max(approved_at) FROM app.retention_runs "
+                "WHERE trigger = 'schedule' AND status = 'approved'"
+            )
+        ),
+        auto_execute_enabled=bool(
+            settings.pinvi_retention_execute_enabled
+            and getattr(settings, "pinvi_retention_auto_execute_enabled", False)
+        ),
         latest_runs=await list_retention_runs(db, page_size=page_size),
     )
 
@@ -94,8 +116,8 @@ async def list_retention_runs(
             text(
                 """
                 SELECT run_id, mode, scope, status, candidate_snapshot, result,
-                       kill_switch_enabled, access_reason, actor_user_id, error_message,
-                       started_at, completed_at, created_at, updated_at
+                       kill_switch_enabled, access_reason, actor_user_id, trigger, schedule_date,
+                       approved_by_user_id, approved_at, error_message, started_at, completed_at, created_at, updated_at
                 FROM app.retention_runs
                 ORDER BY created_at DESC
                 LIMIT :page_size
@@ -110,14 +132,16 @@ async def list_retention_runs(
 async def create_retention_dry_run(
     db: AsyncSession,
     *,
-    actor_user_id: uuid.UUID,
+    actor_user_id: uuid.UUID | None,
     scope: RetentionScope,
     access_reason: str,
     now: datetime | None = None,
+    trigger: RetentionTrigger = "admin",
+    schedule_date: date | None = None,
 ) -> AdminRetentionRun:
     current = now or datetime.now(UTC)
-    pii, audit, location = await _collect_candidates(db, scope=scope, now=current)
-    snapshot = _candidate_snapshot(pii, audit, location, scope=scope)
+    pii, audit, location, record = await _collect_candidates(db, scope=scope, now=current)
+    snapshot = _candidate_snapshot(pii, audit, location, record, scope=scope)
     row = (
         (
             await db.execute(
@@ -132,6 +156,8 @@ async def create_retention_dry_run(
                     "confirm_phrase": None,
                     "access_reason": access_reason,
                     "actor_user_id": actor_user_id,
+                    "trigger": trigger,
+                    "schedule_date": schedule_date,
                     "started_at": None,
                     "completed_at": current,
                     "error_message": None,
@@ -147,22 +173,29 @@ async def create_retention_dry_run(
 async def execute_retention(
     db: AsyncSession,
     *,
-    actor_user_id: uuid.UUID,
+    actor_user_id: uuid.UUID | None,
     scope: RetentionScope,
     access_reason: str,
-    confirm_phrase: str,
+    confirm_phrase: str | None,
     now: datetime | None = None,
+    trigger: RetentionTrigger = "admin",
+    schedule_date: date | None = None,
+    audit_actor_user_id: uuid.UUID | None = None,
 ) -> tuple[AdminRetentionRun, list[str]]:
+    """파기 실행. 관리자 실행은 확인 문구가, 예약 실행(ADR-083)은 하루 한 행(`schedule_date`)이 연다.
+
+    kill-switch는 두 경로 모두에 걸린다 — 끄면 예약 실행도 멈춘다.
+    """
     current = now or datetime.now(UTC)
     settings = get_settings()
     if not settings.pinvi_retention_execute_enabled:
         raise RetentionKillSwitchDisabledError("retention execute kill-switch is disabled")
-    if confirm_phrase != settings.pinvi_retention_execute_confirm_phrase:
+    if trigger == "admin" and confirm_phrase != settings.pinvi_retention_execute_confirm_phrase:
         raise RetentionConfirmPhraseError("retention execute confirm phrase mismatch")
 
-    pii, audit, location = await _collect_candidates(db, scope=scope, now=current)
+    pii, audit, location, record = await _collect_candidates(db, scope=scope, now=current)
     _assert_location_precheck(location, scope=scope)
-    snapshot = _candidate_snapshot(pii, audit, location, scope=scope)
+    snapshot = _candidate_snapshot(pii, audit, location, record, scope=scope)
     await _assert_no_concurrent_execution(db)
     # 영수증 행은 **파괴적 작업과 같은 트랜잭션에 두지 않는다**(T-338). 같이 두면 실패 시 라우트의
     # `rollback()`이 작업과 함께 영수증까지 지워, "무엇을 시도했고 어디서 멈췄는가"가 남지 않는다.
@@ -181,6 +214,8 @@ async def execute_retention(
                     "confirm_phrase": confirm_phrase,
                     "access_reason": access_reason,
                     "actor_user_id": actor_user_id,
+                    "trigger": trigger,
+                    "schedule_date": schedule_date,
                     "started_at": current,
                     "completed_at": None,
                     "error_message": None,
@@ -207,15 +242,34 @@ async def execute_retention(
             text("SELECT set_config('application_name', :name, true)"),
             {"name": f"pinvi-retention-execute:{run_id}"},
         )
+        # 파괴 트랜잭션은 다른 요청의 잠금을 오래 기다리지 않는다(ADR-083) — 기다리다 실패하면 영수증이 failed가
+        # 되고 다음 실행이 다시 시도한다. 사용자 요청을 줄 세우는 것보다 낫다.
+        await db.execute(text("SELECT set_config('lock_timeout', '5s', true)"))
         result: dict[str, Any] = {}
         avatar_storage_keys: list[str] = []
-        if scope in ("all", "pii"):
+        if scope in ("all", "pii") and pii is not None:
+            # 탈퇴 회원 콘텐츠(ADR-083)는 익명화 **전에** 처리한다 — 같은 후보 기준을 같은 스냅샷으로 본다.
+            result["withdrawn_content"] = await execute_withdrawn_content(
+                db,
+                now=current,
+                user_pii_cutoff=pii.user_pii_cutoff,
+                audit_actor_user_id=audit_actor_user_id
+                if audit_actor_user_id is not None
+                else actor_user_id,
+            )
             pii_result, avatar_storage_keys = await _execute_pii_retention(db, pii=pii, now=current)
             result["pii"] = pii_result
-        if scope in ("all", "location"):
-            result["location"] = await _execute_location_archive(
-                db, location=location, run_id=run_id
+            result["records"] = await execute_record_retention(
+                db, now=current, user_pii_cutoff=pii.user_pii_cutoff
             )
+        if scope in ("all", "location"):
+            location_result: dict[str, Any] = dict(
+                await _execute_location_archive(db, location=location, run_id=run_id)
+            )
+            location_result.update(
+                await execute_location_archive_purge(db, now=current, run_id=run_id)
+            )
+            result["location"] = location_result
         if audit:
             result["skipped_admin_audit_pii_over_retention"] = audit.admin_audit_pii_over_retention
         row = (
@@ -319,6 +373,7 @@ async def _collect_candidates(
     AdminPiiRetentionSummary | None,
     AdminAuditRetentionSummary | None,
     AdminLocationLogArchiveSummary | None,
+    AdminRecordRetentionSummary,
 ]:
     pii = await build_pii_retention_summary(db, now=now) if scope in ("all", "pii") else None
     audit = await build_audit_retention_summary(db, now=now) if scope in ("all", "pii") else None
@@ -327,13 +382,16 @@ async def _collect_candidates(
         if scope in ("all", "location")
         else None
     )
-    return pii, audit, location
+    user_pii_cutoff = (pii or await build_pii_retention_summary(db, now=now)).user_pii_cutoff
+    record = await build_record_retention_summary(db, now=now, user_pii_cutoff=user_pii_cutoff)
+    return pii, audit, location, record
 
 
 def _candidate_snapshot(
     pii: AdminPiiRetentionSummary | None,
     audit: AdminAuditRetentionSummary | None,
     location: AdminLocationLogArchiveSummary | None,
+    record: AdminRecordRetentionSummary | None,
     *,
     scope: RetentionScope,
 ) -> dict[str, Any]:
@@ -342,6 +400,7 @@ def _candidate_snapshot(
         "pii_retention": None if pii is None else pii.model_dump(mode="json"),
         "audit_retention": None if audit is None else audit.model_dump(mode="json"),
         "location_log_archive": None if location is None else location.model_dump(mode="json"),
+        "record_retention": None if record is None else record.model_dump(mode="json"),
     }
 
 
@@ -503,6 +562,145 @@ async def finalize_avatar_purge(
     return _run_from_row(row)
 
 
+class RetentionApprovalError(RetentionExecutionError):
+    code = "RETENTION_APPROVAL_INVALID"
+
+
+async def approve_scheduled_dry_run(
+    db: AsyncSession,
+    *,
+    run_id: uuid.UUID,
+    approver_user_id: uuid.UUID,
+    now: datetime | None = None,
+) -> AdminRetentionRun:
+    """예약 dry-run 영수증을 승인한다(ADR-083). 이 승인이 24시간 지나야 예약 실행이 실제로 지운다.
+
+    가장 최근의 예약 dry-run만 승인할 수 있다 — 오래된 숫자로 무장하지 않게. 감사 기록은 라우트가 남긴다.
+    """
+    current = now or datetime.now(UTC)
+    latest = (
+        (
+            await db.execute(
+                text(
+                    "SELECT run_id, mode, status FROM app.retention_runs "
+                    "WHERE trigger = 'schedule' ORDER BY schedule_date DESC, created_at DESC LIMIT 1 "
+                    "FOR UPDATE"
+                )
+            )
+        )
+        .mappings()
+        .first()
+    )
+    if latest is None or latest["run_id"] != run_id:
+        raise RetentionApprovalError("only the latest scheduled dry-run receipt can be approved")
+    if latest["mode"] != "dry_run" or latest["status"] != "dry_run":
+        raise RetentionApprovalError("the receipt is not an unapproved scheduled dry-run")
+    row = (
+        (
+            await db.execute(
+                text(
+                    "UPDATE app.retention_runs SET status = 'approved', approved_at = :now, "
+                    "approved_by_user_id = :approver WHERE run_id = :run_id "
+                    "RETURNING run_id, mode, scope, status, candidate_snapshot, result, "
+                    "kill_switch_enabled, access_reason, actor_user_id, trigger, schedule_date, "
+                    "approved_by_user_id, approved_at, error_message, started_at, completed_at, "
+                    "created_at, updated_at"
+                ),
+                {"now": current, "approver": approver_user_id, "run_id": run_id},
+            )
+        )
+        .mappings()
+        .one()
+    )
+    return _run_from_row(row)
+
+
+async def recover_stale_executing_runs(db: AsyncSession, *, now: datetime) -> int:
+    """`executing`으로 굳은 영수증(프로세스 종료·취소 등)을 실패로 정리한다(ADR-083).
+
+    트랜잭션은 이미 끝났으므로(연결이 끊기면 PostgreSQL이 되돌린다) 그 행은 "아무것도 지우지 않았다"가 맞다. 그대로
+    두면 동시 실행 방지(`executing` 행 존재)가 이후 모든 실행을 막는다. 기준은 `pinvi_retention_stale_executing_hours`.
+    """
+    hours = int(getattr(get_settings(), "pinvi_retention_stale_executing_hours", 6))
+    result = await db.execute(
+        text(
+            "UPDATE app.retention_runs SET status = 'failed', completed_at = :now, "
+            "error_message = 'STALE_EXECUTING', "
+            "result = result || jsonb_build_object('error', 'STALE_EXECUTING') "
+            "WHERE status = 'executing' AND started_at < :cutoff"
+        ),
+        {"now": now, "cutoff": now - timedelta(hours=hours)},
+    )
+    await db.commit()
+    return int(result.rowcount or 0)  # type: ignore[attr-defined]
+
+
+async def patch_retention_run_result(
+    db: AsyncSession, *, run: AdminRetentionRun, updates: dict[str, Any]
+) -> AdminRetentionRun:
+    """확정된 run의 `result`에 후속 단계(예약 실행의 휴지통 정리 등) 결과를 더한다. 실패해도 run은 그대로다."""
+    merged = {**run.result, **updates}
+    try:
+        row = (
+            (
+                await db.execute(
+                    _PATCH_RUN_RESULT_SQL, {"run_id": run.run_id, "result": _json(merged)}
+                )
+            )
+            .mappings()
+            .one()
+        )
+        await db.commit()
+    except Exception:
+        await db.rollback()
+        logger.exception("retention run %s: 후속 결과를 남기지 못했다", run.run_id)
+        return run
+    return _run_from_row(row)
+
+
+async def record_scheduled_retention_refusal(
+    db: AsyncSession,
+    *,
+    schedule_date: date,
+    scope: RetentionScope,
+    access_reason: str,
+    error: RetentionExecutionError,
+    now: datetime,
+) -> AdminRetentionRun:
+    """예약 실행이 run을 만들기 전에 막힌 사실(kill-switch·precheck)을 그날의 영수증으로 남긴다.
+
+    남기지 않으면 worker가 같은 날 주기마다 다시 시도하고, 관리자 화면에는 아무것도 보이지 않는다. 같은 날짜의
+    예약 행은 하나뿐이라(부분 unique) 다음 날 다시 시도한다. 중복이면 `IntegrityError`가 올라간다.
+    """
+    row = (
+        (
+            await db.execute(
+                _INSERT_RUN_SQL,
+                {
+                    "mode": "execute",
+                    "scope": scope,
+                    "status": "failed",
+                    "candidate_snapshot": _json({}),
+                    "result": _json({"error": error.code}),
+                    "kill_switch_enabled": get_settings().pinvi_retention_execute_enabled,
+                    "confirm_phrase": None,
+                    "access_reason": access_reason,
+                    "actor_user_id": None,
+                    "trigger": "schedule",
+                    "schedule_date": schedule_date,
+                    "started_at": None,
+                    "completed_at": now,
+                    "error_message": error.code,
+                },
+            )
+        )
+        .mappings()
+        .one()
+    )
+    await db.commit()
+    return _run_from_row(row)
+
+
 async def _execute_location_archive(
     db: AsyncSession,
     *,
@@ -551,6 +749,10 @@ def _run_from_row(row: Any) -> AdminRetentionRun:
         kill_switch_enabled=bool(row["kill_switch_enabled"]),
         access_reason=row["access_reason"],
         actor_user_id=row["actor_user_id"],
+        trigger=row["trigger"],
+        schedule_date=row["schedule_date"],
+        approved_by_user_id=row["approved_by_user_id"],
+        approved_at=row["approved_at"],
         error_message=row["error_message"],
         started_at=row["started_at"],
         completed_at=row["completed_at"],
@@ -575,15 +777,18 @@ _INSERT_RUN_SQL = text(
     """
     INSERT INTO app.retention_runs (
       mode, scope, status, candidate_snapshot, result, kill_switch_enabled, confirm_phrase,
-      access_reason, actor_user_id, started_at, completed_at, error_message
+      access_reason, actor_user_id, trigger, schedule_date, started_at, completed_at,
+      error_message
     )
     VALUES (
       :mode, :scope, :status, CAST(:candidate_snapshot AS jsonb), CAST(:result AS jsonb),
-      :kill_switch_enabled, :confirm_phrase, :access_reason, :actor_user_id,
-      :started_at, :completed_at, :error_message
+      :kill_switch_enabled, :confirm_phrase, :access_reason, :actor_user_id, :trigger,
+      :schedule_date, :started_at, :completed_at, :error_message
     )
     RETURNING run_id, mode, scope, status, candidate_snapshot, result, kill_switch_enabled,
-              access_reason, actor_user_id, error_message, started_at, completed_at,
+              access_reason, actor_user_id, trigger, schedule_date, approved_by_user_id,
+              approved_at, error_message, started_at,
+              completed_at,
               created_at, updated_at
     """
 )
@@ -597,7 +802,9 @@ _UPDATE_RUN_SQL = text(
         error_message = :error_message
     WHERE run_id = :run_id
     RETURNING run_id, mode, scope, status, candidate_snapshot, result, kill_switch_enabled,
-              access_reason, actor_user_id, error_message, started_at, completed_at,
+              access_reason, actor_user_id, trigger, schedule_date, approved_by_user_id,
+              approved_at, error_message, started_at,
+              completed_at,
               created_at, updated_at
     """
 )
@@ -610,7 +817,9 @@ _PATCH_RUN_RESULT_SQL = text(
     SET result = CAST(:result AS jsonb)
     WHERE run_id = :run_id
     RETURNING run_id, mode, scope, status, candidate_snapshot, result, kill_switch_enabled,
-              access_reason, actor_user_id, error_message, started_at, completed_at,
+              access_reason, actor_user_id, trigger, schedule_date, approved_by_user_id,
+              approved_at, error_message, started_at,
+              completed_at,
               created_at, updated_at
     """
 )

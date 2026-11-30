@@ -740,6 +740,11 @@ class Settings(BaseSettings):
     pinvi_naver_oauth_client_secret: str = ""
     pinvi_kakao_oauth_rest_api_key: str = ""
     pinvi_kakao_oauth_client_secret: str = ""
+    # 네이버·카카오 로그인은 지금 쓰지 않는다(소유자 결정 2026-11-30). 키가 있어도 이 플래그가 켜져야 열린다 —
+    # 카카오 로그인 키(`pinvi_kakao_oauth_rest_api_key`)는 Kakao Local 검색이 함께 쓰므로, 검색용으로 키를 넣는
+    # 순간 로그인까지 조용히 열리던 구조를 막는다. 켜려면 처리방침(수집 항목·외부 전송)을 먼저 고친다.
+    pinvi_naver_oauth_enabled: bool = False
+    pinvi_kakao_oauth_enabled: bool = False
     pinvi_oauth_callback_base_url: str = "http://localhost:12801"
 
     # 외부 장소 provider(표시 전용, ADR-054 / docs/integrations/kakao-naver-local.md)
@@ -1041,9 +1046,29 @@ class Settings(BaseSettings):
     pinvi_location_audit_outbox_drain_interval_seconds: float = 1.0
     pinvi_location_audit_outbox_batch_size: int = 200
 
-    # Retention execution kill-switch (T-276). Dry-run은 항상 허용, execute는 운영에서 명시적으로 연다.
+    # Retention execution kill-switch (T-276). Dry-run은 항상 허용, execute(관리자·예약)는 운영에서 명시적으로 연다.
+    # 기본 off(ADR-083 적대 리뷰 — 되돌릴 수 없는 삭제라 배포 기본값으로 켜지 않는다). Manager compose가 env로 배선한다.
     pinvi_retention_execute_enabled: bool = False
     pinvi_retention_execute_confirm_phrase: str = "EXECUTE RETENTION"
+    # 예약 자동 파기(ADR-083). API 프로세스 안 worker가 매일 KST 이 시각 뒤 한 번 돈다(DB 부분 unique로 하루 한 번).
+    # 기본 off. 켜도 관리자가 예약 dry-run 영수증을 **승인**하고 24시간이 지나야 실제로 지운다 — 그 전에는 매일
+    # dry-run 영수증만 남긴다. kill-switch(위)도 함께 켜져 있어야 한다.
+    pinvi_retention_auto_execute_enabled: bool = False
+    pinvi_retention_auto_execute_hour_kst: int = Field(default=4, ge=0, le=23)
+    pinvi_retention_auto_execute_minute_kst: int = Field(default=45, ge=0, le=59)
+    pinvi_retention_auto_check_interval_seconds: float = Field(
+        default=600.0, ge=10, le=3600, allow_inf_nan=False
+    )
+    # 승인 뒤 첫 실제 파기까지의 최소 대기(시간)와, `executing`으로 굳은 영수증을 실패로 정리하는 기준(시간).
+    pinvi_retention_approval_min_wait_hours: int = Field(default=24, ge=24, le=720)
+    pinvi_retention_stale_executing_hours: int = Field(default=6, ge=1, le=72)
+    # 보존기간(ADR-083, 소유자 결정 2026-11-30). 메일 발송 기록은 발송 완료·최종 실패 뒤 30일.
+    pinvi_email_queue_retention_days: int = Field(default=30, ge=1, le=3650)
+    # 동의·철회 기록과 정보주체 권리 요청(DSR) 기록은 3년(36개월).
+    pinvi_consent_record_retention_months: int = Field(default=36, ge=1, le=240)
+    pinvi_dsr_record_retention_months: int = Field(default=36, ge=1, le=240)
+    # 위치정보 이용·제공사실 확인자료. 위치정보법 제16조 제2항이 "6개월 이상"을 요구하므로 6 미만은 거부한다.
+    pinvi_location_log_purge_months: int = Field(default=6, ge=6, le=120)
 
     # Feature 조회 process-local TTL 캐시 (T-146 / D-26)
     pinvi_feature_cache_enabled: bool = True

@@ -6,8 +6,17 @@
 # observability profile(cadvisor/prometheus/grafana)은 metric 스크레이프 타겟 때문에 bridge
 # 유지. prod는 이 파일이 아니라 ktdctl + 공식 도메인으로 올린다.
 
+# 상시 서비스의 Docker 로그 상한(ADR-083). json-file은 기본이 무제한이라 컨테이너가 지워질 때까지 자란다.
+# 운영(Manager compose `x-logging`)과 같은 50 MB x 5. 로그에는 IP 대역·가린 메일 주소만 남긴다(`app/core/pii_masking.py`).
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "50m"
+    max-file: "5"
+
 services:
   postgres:
+    logging: *default-logging
     image: postgis/postgis:16-3.5-alpine
     restart: unless-stopped
     network_mode: host          # → 127.0.0.1:5432
@@ -24,6 +33,7 @@ services:
       retries: 5
 
   rustfs:
+    logging: *default-logging
     image: rustfs/rustfs:latest
     restart: unless-stopped
     network_mode: host          # → 127.0.0.1:12101 (API) / :12105 (console)
@@ -104,6 +114,7 @@ services:
 
   # Sprint 5에서 활성화. Sprint 1은 컨테이너 정의만.
   dagster:
+    logging: *default-logging
     profiles: ["etl"]
     build:
       context: ..
@@ -140,6 +151,7 @@ services:
       - pinvi-dagster:/opt/pinvi/.dagster/storage
 
   cadvisor:
+    logging: *default-logging
     profiles: ["observability"]
     image: ${PINVI_CADVISOR_IMAGE:-gcr.io/cadvisor/cadvisor:v0.52.1}
     restart: unless-stopped
@@ -156,6 +168,7 @@ services:
       - /dev/disk/:/dev/disk:ro
 
   blackbox:
+    logging: *default-logging
     profiles: ["observability"]
     image: ${PINVI_BLACKBOX_IMAGE:-prom/blackbox-exporter:v0.25.0}
     restart: unless-stopped
@@ -165,6 +178,7 @@ services:
       - ./blackbox/blackbox.yml:/etc/blackbox_exporter/config.yml:ro
 
   prometheus:
+    logging: *default-logging
     profiles: ["observability"]
     image: ${PINVI_PROMETHEUS_IMAGE:-prom/prometheus:v2.53.1}
     restart: unless-stopped
@@ -189,6 +203,7 @@ services:
         condition: service_started
 
   grafana:
+    logging: *default-logging
     profiles: ["observability"]
     image: ${PINVI_GRAFANA_IMAGE:-grafana/grafana:11.1.4}
     restart: unless-stopped

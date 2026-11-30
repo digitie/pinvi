@@ -880,6 +880,12 @@ SPEC V8 O-6 / M-14에 따라 컬럼 추가:
 `admin_audit_log` PII 후보는 별도 `audit_retention` summary로 집계한다. append-only 감사 원장이라
 삭제하지 않고 run result에 skip count로 남긴다.
 
+0111(ADR-083): `retention_runs.trigger`(`admin`|`schedule`)·`schedule_date`(KST)·`approved_by_user_id`·`approved_at` — 예약
+파기 행은 actor가 없고 날짜당 한 행(부분 unique)이며, 예약 dry-run 행의 관리자 승인(`status=approved`)이 24시간 지나야 예약
+실행이 지운다. `app.location_access_log_purge_anchor`(log_id PK)는 파기한 아카이브 행 가운데 남는 행의 직전 행과 마지막 행의
+`log_id`·`content_hash`만 담아 hash chain 앵커로 쓴다(개인정보 없음). 보존기간: `email_queue` 종결 + 30일,
+`user_consent_events` 다음 이벤트 + 3년(탈퇴자는 탈퇴 + 3년), `dsr_requests` 종결 + 3년, 위치 확인자료 6개월.
+
 ## 9. 향후 확장 후보 (ADR 후보)
 
 - ADR-NNN: 사용자 직접 입력 POI (feature가 없는 자유 메모) 모델

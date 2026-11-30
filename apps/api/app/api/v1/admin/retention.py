@@ -12,6 +12,7 @@ from app.core.deps import DbSession
 from app.core.rbac import require_role
 from app.models.user import User
 from app.schemas.admin import (
+    AdminRetentionApproveRequest,
     AdminRetentionDryRunRequest,
     AdminRetentionExecuteRequest,
     AdminRetentionRun,
@@ -21,10 +22,12 @@ from app.schemas.admin import (
 from app.schemas.envelope import Envelope
 from app.services.admin_audit import append_admin_audit
 from app.services.admin_retention import (
+    RetentionApprovalError,
     RetentionConfirmPhraseError,
     RetentionExecutionError,
     RetentionKillSwitchDisabledError,
     RetentionPrecheckError,
+    approve_scheduled_dry_run,
     build_retention_summary,
     create_retention_dry_run,
     execute_retention,
@@ -52,7 +55,7 @@ def _error_response(exc: RetentionExecutionError) -> HTTPException:
         http_status = status.HTTP_409_CONFLICT
     elif isinstance(exc, RetentionConfirmPhraseError):
         http_status = status.HTTP_422_UNPROCESSABLE_CONTENT
-    elif isinstance(exc, RetentionPrecheckError):
+    elif isinstance(exc, RetentionPrecheckError | RetentionApprovalError):
         http_status = status.HTTP_409_CONFLICT
     else:
         # 실행 실패의 원인 문자열은 SQLAlchemy 예외 전문(SQL + 바인드 파라미터)일 수 있다.
@@ -140,6 +143,47 @@ async def create_retention_dry_run_endpoint(
         resource_id=str(run.run_id),
         before_state=None,
         after_state=run.model_dump(mode="json"),
+        access_reason=body.access_reason,
+        target_pii_fields=None,
+        ip_hash_input=request.client.host if request.client else "",
+        user_agent=request.headers.get("user-agent"),
+        request_id=request_id,
+    )
+    await db.commit()
+    return Envelope.of(run)
+
+
+@router.post("/runs/{run_id}/approve", response_model=Envelope[AdminRetentionRun])
+async def approve_scheduled_retention_endpoint(
+    run_id: uuid.UUID,
+    body: AdminRetentionApproveRequest,
+    request: Request,
+    admin: Annotated[User, Depends(require_role("admin", "cpo"))],
+    db: DbSession,
+    x_request_id: Annotated[str | None, Header(alias="X-Request-Id")] = None,
+) -> Envelope[AdminRetentionRun]:
+    """가장 최근 예약 dry-run 영수증을 승인한다(ADR-083). 승인 24시간 뒤부터 예약 실행이 실제로 지운다.
+
+    승인한 관리자가 이후 예약 실행의 감사 행위자가 된다(이전된 여행마다 `retention.trip_owner_transferred`).
+    """
+    request_id = _request_uuid(x_request_id)
+    actor_id = admin.user_id
+    try:
+        run = await approve_scheduled_dry_run(db, run_id=run_id, approver_user_id=actor_id)
+    except RetentionApprovalError as exc:
+        await db.rollback()
+        raise _error_response(exc) from exc
+    await append_admin_audit(
+        db,
+        actor_user_id=actor_id,
+        action="retention.schedule_approve",
+        resource_type="retention_run",
+        resource_id=str(run.run_id),
+        before_state=run.candidate_snapshot,
+        after_state={
+            "status": run.status,
+            "approved_at": run.approved_at.isoformat() if run.approved_at else None,
+        },
         access_reason=body.access_reason,
         target_pii_fields=None,
         ip_hash_input=request.client.host if request.client else "",

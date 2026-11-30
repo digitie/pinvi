@@ -389,6 +389,7 @@ export {
   AdminContentReportRecordSchema,
   AdminContentReportStatusSchema,
   AdminContentReportTargetTypeSchema,
+  AdminRetentionApproveRequestSchema,
   AdminRetentionDryRunRequestSchema,
   AdminRetentionExecuteRequestSchema,
   AdminRetentionRunListResponseSchema,

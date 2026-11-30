@@ -2,15 +2,18 @@
 
 from __future__ import annotations
 
+import os
 from collections.abc import Mapping
 from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
+from zoneinfo import ZoneInfo
 
 from dagster import Backoff, Field, RetryPolicy, asset
 from sqlalchemy.ext.asyncio import AsyncConnection
 
 from pinvi.etl.resources import PinviDatabaseResource
+from pinvi.etl.sql.retention import LATEST_SCHEDULED_RETENTION_SQL as _LATEST_SCHEDULED_SQL
 from pinvi.etl.sql.retention import PII_RETENTION_SUMMARY_SQL as _PII_RETENTION_SUMMARY_SQL
 
 DEFAULT_USER_PII_GRACE_DAYS = 30
@@ -184,11 +187,55 @@ async def pinvi_pii_retention(  # type: ignore[no-untyped-def]
                 user_pii_grace_days=user_pii_grace_days,
                 session_grace_days=session_grace_days,
             )
+            latest = (await conn.execute(_LATEST_SCHEDULED_SQL)).mappings().first()
     finally:
         await engine.dispose()
 
     context.add_output_metadata(summary.metadata())
+    context.add_output_metadata(
+        scheduled_retention_metadata(
+            latest,
+            today_kst=current.astimezone(ZoneInfo("Asia/Seoul")).date(),
+            auto_execute_enabled=os.environ.get("PINVI_RETENTION_AUTO_EXECUTE_ENABLED", "")
+            .strip()
+            .lower()
+            in {"1", "true", "yes", "on"},
+        )
+    )
     return summary.result()
+
+
+def scheduled_retention_metadata(
+    row: Mapping[str, Any] | None,
+    *,
+    today_kst: date | None = None,
+    auto_execute_enabled: bool = False,
+) -> dict[str, Any]:
+    """마지막 예약 파기(ADR-083) 영수증을 metadata로. 알림을 태울 상태면 RuntimeError.
+
+    - 마지막 예약 영수증이 `failed`면 실패.
+    - 예약 실행을 켠 배포(`PINVI_RETENTION_AUTO_EXECUTE_ENABLED=true`)에서 마지막 예약 영수증이 없거나 2일 이상
+      지났으면 실패 — worker가 멈춰도 조용히 지나가지 않게. 이 asset은 KST 05:30(예약 실행 04:45 뒤)에 돈다.
+    """
+    if row is None:
+        if auto_execute_enabled:
+            raise RuntimeError("예약 파기를 켰는데 예약 영수증이 하나도 없다 — API worker 확인")
+        return {"scheduled_retention": "none"}
+    schedule_date = row["schedule_date"]
+    metadata = {
+        "scheduled_retention_date": str(schedule_date),
+        "scheduled_retention_mode": str(row["mode"]),
+        "scheduled_retention_status": str(row["status"]),
+    }
+    if row["status"] == "failed":
+        raise RuntimeError(f"예약 자동 파기 실패({schedule_date}) — /admin/retention 영수증 확인")
+    if (
+        auto_execute_enabled
+        and today_kst is not None
+        and schedule_date <= today_kst - timedelta(days=2)
+    ):
+        raise RuntimeError(f"예약 파기 영수증이 {schedule_date} 뒤로 없다 — API worker 확인")
+    return metadata
 
 
 def _as_int(value: Any) -> int:

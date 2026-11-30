@@ -184,7 +184,12 @@ async def test_retention_dry_run_records_audit_and_execute_requires_kill_switch(
     client: Any,
     session_factory: Any,
     auth_cookies: Any,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    # 기본값은 켜짐(ADR-083, 소유자 결정 2026-11-30). kill-switch를 내린 운영의 차단 경로를 본다.
+    from app.core.config import settings
+
+    monkeypatch.setattr(settings, "pinvi_retention_execute_enabled", False)
     admin_id = await _create_user(
         session_factory,
         roles=["user", "admin"],
@@ -309,9 +314,11 @@ async def test_retention_execute_anonymizes_pii_and_archives_location_logs(
         archive_count = await db.scalar(
             text("SELECT count(*) FROM app.location_access_log_archive")
         )
-        archive_user_id = await db.scalar(
-            text("SELECT user_id FROM app.location_access_log_archive LIMIT 1")
-        )
+        anchor = (
+            await db.execute(
+                text("SELECT log_id, content_hash FROM app.location_access_log_purge_anchor")
+            )
+        ).one_or_none()
         actions = list(
             (await db.scalars(select(AdminAuditLog.action).order_by(AdminAuditLog.log_id))).all()
         )
@@ -319,8 +326,12 @@ async def test_retention_execute_anonymizes_pii_and_archives_location_logs(
     assert len(active_logs) == 1
     assert active_logs[0].user_id == active_user_id
     assert active_logs[0].purpose == "viewport_query"
-    assert archive_count == 1
-    assert archive_user_id == active_user_id
+    # 200일 지난 확인자료는 분리 보관을 거쳐 같은 실행에서 파기된다(6개월 보관 후 파기, ADR-083). 체인 앵커로
+    # 마지막 해시만 남는다 — 남은 active 행의 prev_hash가 그 해시를 가리킨다.
+    assert run["result"]["location"]["archive_rows_purged"] == 1
+    assert archive_count == 0
+    assert anchor is not None
+    assert anchor.content_hash == active_logs[0].prev_hash
     assert actions == ["reveal_email", "retention.execute"]
 
 

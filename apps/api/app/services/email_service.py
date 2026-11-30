@@ -24,6 +24,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.clients.resend import ResendPermanentError, create_resend_client
 from app.core.config import settings
 from app.core.logging import get_logger
+from app.core.pii_masking import mask_email
 from app.models.email_queue import EmailQueue
 from app.services.email_deliverability import get_email_suppression_decision
 
@@ -36,6 +37,36 @@ RETRY_BACKOFF_SECONDS = (30, 300, 1800, 3600, 14400)
 # 풀린다), 그 뒤 대기 메일은 그대로 나간다(#720 적대 리뷰).
 PROVIDER_PAUSE_SECONDS = 900
 _provider_paused_until: datetime | None = None
+
+
+#: 원문 토큰이 든 payload 키(템플릿별). 발송이 끝나면(성공·최종 실패·억제) 바로 지운다(ADR-083) — 링크는
+#: 수신함에 이미 있고, outbox에 원문 토큰을 30일 두면 DB를 읽는 누구나 남의 인증·재설정 링크를 쓸 수 있다.
+#: 지운 행은 재발송할 수 없다(`/admin/emails/{id}/resend`가 409) — 이용자가 새 링크를 요청한다.
+TOKEN_LINK_PAYLOAD_KEYS: dict[str, tuple[str, ...]] = {
+    "verify_email": ("verify_url",),
+    "reset_password": ("reset_url",),
+}
+TOKEN_LINK_REMOVED_MARKER = "token_link_removed"  # noqa: S105 - payload 표지 키 이름
+
+
+def minimized_token_payload(template: str, payload: dict[str, Any]) -> dict[str, Any] | None:
+    """원문 토큰 링크를 뺀 새 payload. 뺄 것이 없으면 None."""
+    keys = [key for key in TOKEN_LINK_PAYLOAD_KEYS.get(template, ()) if key in payload]
+    if not keys:
+        return None
+    minimized = {key: value for key, value in payload.items() if key not in keys}
+    minimized[TOKEN_LINK_REMOVED_MARKER] = True
+    return minimized
+
+
+def token_link_removed(row: EmailQueue) -> bool:
+    return bool((row.payload or {}).get(TOKEN_LINK_REMOVED_MARKER))
+
+
+def _minimize_token_payload(row: EmailQueue) -> None:
+    minimized = minimized_token_payload(row.template, row.payload or {})
+    if minimized is not None:
+        row.payload = minimized
 
 
 def reset_provider_pause() -> None:
@@ -148,6 +179,36 @@ async def enqueue_trip_invite_email(
     return bool(settings.pinvi_resend_api_key)
 
 
+async def enqueue_trip_ownership_email(
+    db: AsyncSession,
+    *,
+    user_id: uuid.UUID,
+    to_email: str,
+    trip_id: uuid.UUID,
+    trip_title: str,
+    share_links_revoked: int,
+    pending_invites: int,
+) -> None:
+    """탈퇴 회원의 여행을 넘겨받은 동반자에게 알린다(ADR-083). 탈퇴자 정보는 싣지 않는다."""
+
+    db.add(
+        EmailQueue(
+            user_id=user_id,
+            to_email=to_email,
+            template="trip_ownership_transferred",
+            subject=f"Pinvi 여행 소유자가 되었습니다: {trip_title}",
+            payload={
+                "trip_id": str(trip_id),
+                "trip_title": trip_title,
+                "share_links_revoked": share_links_revoked,
+                "pending_invites": pending_invites,
+            },
+            status="pending",
+            scheduled_at=datetime.now(UTC),
+        )
+    )
+
+
 async def process_pending_email_batch(
     db: AsyncSession,
     *,
@@ -184,6 +245,7 @@ async def process_pending_email_batch(
         if suppression is not None:
             row.status = suppression.status
             row.last_error = f"suppressed:{suppression.reason}"
+            _minimize_token_payload(row)
             suppressed += 1
             log.info(
                 "email.suppressed",
@@ -199,6 +261,7 @@ async def process_pending_email_batch(
             # backoff 5회를 태우지 않고 바로 failed로 닫고, 원인 코드·요약을 남긴다.
             row.status = "failed"
             row.last_error = exc.summary
+            _minimize_token_payload(row)
             failed += 1
             log.error(
                 "email.worker_permanent_failure",
@@ -223,6 +286,7 @@ async def process_pending_email_batch(
         except Exception as exc:
             if row.attempts >= MAX_EMAIL_ATTEMPTS:
                 row.status = "failed"
+                _minimize_token_payload(row)
                 failed += 1
             else:
                 row.status = "pending"
@@ -241,6 +305,7 @@ async def process_pending_email_batch(
         row.status = "sent"
         row.sent_at = current
         row.last_error = None
+        _minimize_token_payload(row)
         sent += 1
 
     if rows:
@@ -313,7 +378,12 @@ async def send_verification_email(
             entity_ref=None,
         )
     except Exception as exc:
-        log.error("email.send_failed", error=str(exc), to_email=to_email, template="verify_email")
+        log.error(
+            "email.send_failed",
+            error=str(exc),
+            to_email=mask_email(to_email),
+            template="verify_email",
+        )
         return False
     return resend_id is not None
 
@@ -337,8 +407,9 @@ async def _send_email_payload(
     template: str,
     entity_ref: uuid.UUID | None,
 ) -> str | None:
+    # 로그에는 수신 주소를 가린 값만 남긴다(ADR-083). 원문은 email_queue(보존 30일)에만 있다.
     payload: dict[str, Any] = {
-        "to_email": to_email,
+        "to_email": mask_email(to_email),
         "subject": subject,
         "template": template,
         "entity_ref": None if entity_ref is None else str(entity_ref),
@@ -383,6 +454,13 @@ def _render_template(template: str, payload: dict[str, Any]) -> str:
         return _render_trip_invite_html(
             invite_url=_current_trip_invite_url(payload, stored=str(payload["invite_url"])),
             trip_title=str(payload["trip_title"]),
+        )
+    if template == "trip_ownership_transferred":
+        return _render_trip_ownership_html(
+            trip_url=f"{settings.pinvi_web_base_url}/trips/{payload['trip_id']}",
+            trip_title=str(payload["trip_title"]),
+            share_links_revoked=int(payload.get("share_links_revoked", 0)),
+            pending_invites=int(payload.get("pending_invites", 0)),
         )
     return _render_generic_html(template=template, payload=payload)
 
@@ -446,6 +524,39 @@ def _render_trip_invite_html(invite_url: str, trip_title: str) -> str:
              style="background:#FF385C;color:#fff;padding:12px 24px;
                     border-radius:6px;text-decoration:none;">
             여행 확인하기
+          </a>
+        </p>
+      </body>
+    </html>
+    """
+
+
+def _render_trip_ownership_html(
+    *, trip_url: str, trip_title: str, share_links_revoked: int, pending_invites: int
+) -> str:
+    safe_url = json.dumps(trip_url)
+    safe_title = escape(trip_title)
+    notes = []
+    if share_links_revoked:
+        notes.append(
+            f"이전 소유자가 만든 공유 링크 {share_links_revoked}개는 사용할 수 없게 했습니다."
+        )
+    if pending_invites:
+        notes.append(
+            f"수락을 기다리는 초대 {pending_invites}건은 여행 설정에서 확인할 수 있습니다."
+        )
+    extra = "".join(f"<p>{escape(note)}</p>" for note in notes)
+    return f"""
+    <html>
+      <body style="font-family: sans-serif;">
+        <h2>Pinvi 여행 소유자 변경</h2>
+        <p>{safe_title} 여행의 소유자가 탈퇴해, 함께하던 회원님이 새 소유자가 되었습니다.</p>
+        {extra}
+        <p>
+          <a href={safe_url}
+             style="background:#FF385C;color:#fff;padding:12px 24px;
+                    border-radius:6px;text-decoration:none;">
+            여행 보기
           </a>
         </p>
       </body>

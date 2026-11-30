@@ -8,7 +8,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from sqlalchemy import delete, select, update
+from sqlalchemy import delete, select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.rbac import PRIVILEGED_ROLES
@@ -335,6 +335,7 @@ async def schedule_user_delete(
     user.deleted_at = now
     user.access_token_version = (user.access_token_version or 0) + 1
     await revoke_active_user_sessions(db, user_id=user.user_id, revoked_at=now)
+    await remove_telegram_targets_on_withdrawal(db, user_id=user.user_id, now=now)
     after_state = {
         **user_lifecycle_state(user),
         "revoked_session_ids": [str(session_id) for session_id in revoked_ids],
@@ -425,6 +426,7 @@ async def self_delete_user(
     user.deleted_at = now
     user.access_token_version = (user.access_token_version or 0) + 1
     await revoke_active_user_sessions(db, user_id=user.user_id, revoked_at=now)
+    await remove_telegram_targets_on_withdrawal(db, user_id=user.user_id, now=now)
     after_state = {
         **user_lifecycle_state(user),
         "revoked_session_ids": [str(session_id) for session_id in revoked_ids],
@@ -434,4 +436,24 @@ async def self_delete_user(
         before_state=before_state,
         after_state=after_state,
         revoked_session_ids=revoked_ids,
+    )
+
+
+async def remove_telegram_targets_on_withdrawal(
+    db: AsyncSession, *, user_id: uuid.UUID, now: datetime
+) -> None:
+    """탈퇴 신청 즉시 텔레그램 알림 대상을 끊고 채팅 ID·이름을 지운다(ADR-083).
+
+    알림은 탈퇴 순간 멈춰야 하고, 채팅 ID는 복구 유예 동안에도 쓸 데가 없다. 행은 다른 표가 참조할 수 있어 지우지
+    않고 표지 값(`deleted:<id>`)으로 바꾼다. 유예 중 복구하면 알림 대상은 다시 등록한다.
+    """
+    await db.execute(
+        text(
+            "UPDATE app.telegram_targets SET deleted_at = COALESCE(deleted_at, :now), "
+            "is_enabled = false, generation = gen_random_uuid(), "
+            "telegram_chat_id = 'deleted:' || id::text, telegram_message_thread_id = NULL, "
+            "telegram_label = NULL, title_snapshot = NULL "
+            "WHERE user_id = :user_id AND telegram_chat_id NOT LIKE 'deleted:%'"
+        ),
+        {"now": now, "user_id": user_id},
     )

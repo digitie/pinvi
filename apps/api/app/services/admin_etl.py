@@ -191,7 +191,7 @@ PINVI_ETL_JOBS = [
     AdminEtlDefinitionJob(
         name="pinvi_pii_retention_job",
         trigger="schedule",
-        description="매일 KST 04:15 PII 보존 기간 만료 후보를 dry-run으로 점검합니다.",
+        description="매일 KST 05:30 PII 보존 기간 만료 후보를 dry-run으로 점검하고 예약 파기 영수증을 감시합니다.",
         asset_keys=["pinvi_pii_retention"],
     ),
     AdminEtlDefinitionJob(
@@ -236,7 +236,7 @@ PINVI_ETL_SCHEDULES = [
     AdminEtlDefinitionSchedule(
         name="pinvi_pii_retention_schedule",
         job_name="pinvi_pii_retention_job",
-        cron_schedule="15 4 * * *",
+        cron_schedule="30 5 * * *",
         execution_timezone="Asia/Seoul",
     ),
     AdminEtlDefinitionSchedule(
@@ -1537,17 +1537,30 @@ _LOCATION_LOG_ARCHIVE_SUMMARY_SQL = text(
       FROM app.location_access_log
       WHERE occurred_at <= :archive_cutoff
     ),
-    archive_tail AS (
-      SELECT log_id, content_hash
-      FROM candidates
-      ORDER BY log_id DESC
-      LIMIT 1
-    ),
     active_head AS (
       SELECT log_id, prev_hash
       FROM app.location_access_log
       WHERE occurred_at > :archive_cutoff
       ORDER BY log_id ASC
+      LIMIT 1
+    ),
+    -- active head의 **체인상 직전 행**(ADR-083). occurred_at 순서와 log_id 순서가 어긋난 행(늦게 배수된 기록)이
+    -- 있어도 실제 고리를 본다 — 직전 행이 남은 active 행이거나 이미 파기돼 앵커만 남았어도 맞게 비교한다.
+    archive_tail AS (
+      SELECT log_id, content_hash
+      FROM (
+        SELECT log_id, content_hash FROM app.location_access_log
+        UNION ALL
+        SELECT log_id, content_hash FROM app.location_access_log_archive
+        UNION ALL
+        SELECT log_id, content_hash FROM app.location_access_log_purge_anchor
+      ) chain
+      WHERE log_id < COALESCE((SELECT log_id FROM active_head), 9223372036854775807)
+        AND (
+          EXISTS (SELECT 1 FROM active_head)
+          OR log_id IN (SELECT log_id FROM candidates)
+        )
+      ORDER BY log_id DESC
       LIMIT 1
     ),
     pending_outbox AS (

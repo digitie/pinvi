@@ -5,7 +5,7 @@ import { AdminTable, type AdminTableColumn } from '@/components/admin/AdminTable
 import { StorageRetentionPanel } from '@/components/admin/StorageRetentionPanel';
 import { apiClient } from '@/lib/api';
 import { ApiError, adminApi, queryKeys } from '@pinvi/api-client';
-import type { AdminRetentionRun } from '@pinvi/schemas';
+import type { AdminRetentionRun, AdminRetentionSummary } from '@pinvi/schemas';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Archive,
@@ -269,7 +269,12 @@ function useAdminRetentionPageModel() {
       {
         key: 'actor',
         header: 'actor',
-        cell: (run) => <span className="font-mono text-xs">{run.actor_user_id}</span>,
+        cell: (run) =>
+          run.trigger === 'schedule' ? (
+            <span className="text-xs">예약 {run.schedule_date ?? ''}</span>
+          ) : (
+            <span className="font-mono text-xs">{run.actor_user_id}</span>
+          ),
       },
     ],
     [],
@@ -313,6 +318,77 @@ function useAdminRetentionPageModel() {
   };
 }
 
+// ADR-083 — 예약 파기는 가장 최근 예약 dry-run 영수증을 관리자가 승인하고 24시간이 지나야 실제로 지운다.
+function ScheduledRetentionApproval({
+  runs,
+  summary,
+}: {
+  runs: AdminRetentionRun[];
+  summary: AdminRetentionSummary | null | undefined;
+}) {
+  const queryClient = useQueryClient();
+  const [reason, setReason] = useState('');
+  const latest = runs.find((run) => run.trigger === 'schedule');
+  const pending =
+    latest && latest.mode === 'dry_run' && latest.status === 'dry_run' ? latest : null;
+  const approve = useMutation({
+    mutationFn: (runId: string) =>
+      adminApi(apiClient).approveScheduledRetention(runId, { access_reason: reason.trim() }),
+    onSuccess: () => {
+      setReason('');
+      void queryClient.invalidateQueries({ queryKey: queryKeys.admin.retentionAll() });
+    },
+  });
+  const record = pending?.candidate_snapshot?.record_retention as
+    Record<string, number | string> | null | undefined;
+  return (
+    <Section title="예약 파기 승인">
+      <p className="text-sm text-muted" data-testid="admin-retention-approval-state">
+        {summary?.schedule_approved_at
+          ? `승인됨 ${formatDateTime(summary.schedule_approved_at)} — 승인 24시간 뒤부터 매일 실제로 파기합니다.`
+          : '승인 전입니다. 예약 실행은 매일 dry-run 영수증만 남깁니다.'}
+      </p>
+      {pending && (
+        <form
+          className="mt-3 space-y-2"
+          onSubmit={(event) => {
+            event.preventDefault();
+            approve.mutate(pending.run_id);
+          }}
+        >
+          <p className="text-sm text-ink">
+            {pending.schedule_date} dry-run · 탈퇴 회원{' '}
+            {formatMetric(Number(record?.withdrawn_users ?? 0))}명 · 이전{' '}
+            {formatMetric(Number(record?.withdrawn_trips_to_transfer ?? 0))} · 휴지통{' '}
+            {formatMetric(Number(record?.withdrawn_trips_to_trash ?? 0))} · 남는 공유 콘텐츠{' '}
+            {formatMetric(
+              Number(record?.withdrawn_shared_pois_kept ?? 0) +
+                Number(record?.withdrawn_shared_attachments_kept ?? 0),
+            )}
+          </p>
+          <textarea
+            aria-label="승인 사유"
+            className={`${textareaClass} w-full`}
+            value={reason}
+            onChange={(event) => setReason(event.target.value)}
+          />
+          {approve.error && (
+            <ErrorBox message={errorMessage(approve.error, '승인에 실패했습니다.')} />
+          )}
+          <button
+            type="submit"
+            disabled={approve.isPending || !reason.trim()}
+            className="inline-flex h-10 items-center gap-2 rounded-sm bg-cta hover:bg-cta-hover px-4 text-sm font-semibold text-on-primary disabled:opacity-50"
+            data-testid="admin-retention-approve"
+          >
+            <ShieldCheck className="h-4 w-4" aria-hidden="true" />이 dry-run을 승인
+          </button>
+        </form>
+      )}
+    </Section>
+  );
+}
+
 type AdminRetentionPageView0Model = Extract<
   ReturnType<typeof useAdminRetentionPageModel>,
   { renderBranch: 'render0' }
@@ -352,11 +428,16 @@ function AdminRetentionPageView0({ viewModel }: { viewModel: AdminRetentionPageV
 
       <StorageRetentionPanel />
       <Section title="실행 게이트">
-        <div className="grid gap-3 text-sm sm:grid-cols-3" data-testid="admin-retention-summary">
+        <div className="grid gap-3 text-sm sm:grid-cols-4" data-testid="admin-retention-summary">
           <MetricBox
             label="execute"
             value={summary?.execute_enabled ? 'enabled' : 'disabled'}
             testId="admin-retention-execute-enabled"
+          />
+          <MetricBox
+            label="auto (daily)"
+            value={summary?.auto_execute_enabled ? 'enabled' : 'disabled'}
+            testId="admin-retention-auto-enabled"
           />
           <MetricBox label="confirm phrase" value={expectedConfirmPhrase} />
           <MetricBox label="generated" value={formatDateTime(summary?.generated_at)} />
@@ -367,6 +448,8 @@ function AdminRetentionPageView0({ viewModel }: { viewModel: AdminRetentionPageV
           </p>
         )}
       </Section>
+
+      <ScheduledRetentionApproval runs={runs} summary={summary} />
 
       <AdminRetentionPageSection0_0 viewModel={viewModel} />
 

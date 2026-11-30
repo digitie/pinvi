@@ -1,8 +1,17 @@
 # Pinvi app smoke compose — API + Web + Postgres + RustFS.
 # `docs/runbooks/docker-app.md`.
 
+# 상시 서비스의 Docker 로그 상한(ADR-083). json-file은 기본이 무제한이라 컨테이너가 지워질 때까지 자란다.
+# 운영(Manager compose `x-logging`)과 같은 50 MB x 5. 로그에는 IP 대역·가린 메일 주소만 남긴다(`app/core/pii_masking.py`).
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "50m"
+    max-file: "5"
+
 services:
   app-postgres:
+    logging: *default-logging
     image: postgis/postgis@sha256:8b33190b6486ab9905dea999171817c1ac461733a7078dd4c836091c6e6b5d40
     environment:
       # root-only bootstrap/extension owner. ordinary app containers never receive this login.
@@ -46,6 +55,7 @@ services:
     entrypoint: ["/bin/sh", "/bootstrap/bootstrap-pinvi-runtime-role.sh"]
 
   app-rustfs:
+    logging: *default-logging
     image: rustfs/rustfs@sha256:41fe89380f4120a337790c02af192c3fe7bb55c3edc2e6e9357b487b47c6ab21
     restart: unless-stopped
     environment:
@@ -97,6 +107,7 @@ services:
         done
 
   app-api:
+    logging: *default-logging
     build:
       # immutable 환경의 wrapper는 exact commit `git archive` 임시 디렉터리로 override한다.
       context: ${PINVI_API_BUILD_CONTEXT:-..}
@@ -137,6 +148,9 @@ services:
       PINVI_JWT_SECRET_KEY: ${PINVI_JWT_SECRET_KEY:-pinvi-smoke-jwt-secret-32-bytes-minimum}
       PINVI_MCP_JWT_SECRET: ${PINVI_MCP_JWT_SECRET:-pinvi-smoke-jwt-secret-32-bytes-minimum}
       PINVI_TELEGRAM_PLANNER_KEY: ${PINVI_TELEGRAM_PLANNER_KEY:-}
+      # 보존기한 파기(ADR-083). 되돌릴 수 없는 삭제라 기본 off — 운영자가 dry-run 영수증을 승인한 뒤 켠다.
+      PINVI_RETENTION_EXECUTE_ENABLED: ${PINVI_RETENTION_EXECUTE_ENABLED:-false}
+      PINVI_RETENTION_AUTO_EXECUTE_ENABLED: ${PINVI_RETENTION_AUTO_EXECUTE_ENABLED:-false}
       PINVI_TELEGRAM_BOT_TOKEN_DEFAULT: ${PINVI_TELEGRAM_BOT_TOKEN_DEFAULT:-}
       PINVI_TELEGRAM_API_BASE: ${PINVI_TELEGRAM_API_BASE:-https://api.telegram.org}
       PINVI_TELEGRAM_PLANNER_BUDGET_SECONDS: ${PINVI_TELEGRAM_PLANNER_BUDGET_SECONDS:-60}
@@ -386,6 +400,7 @@ services:
       PINVI_M05_LEGACY_REBASELINE_RECEIPT_PATH: /run/pinvi/m05/legacy-rebaseline-receipt.json
 
   app-web:
+    logging: *default-logging
     build:
       # immutable deploy wrapper는 API와 Web/Dagster 모두 같은 exact archive에서 빌드한다.
       context: ${PINVI_APP_BUILD_CONTEXT:-..}
@@ -454,6 +469,7 @@ services:
   # Dagster webserver — 고정 포트 12802(컨테이너/호스트 동일). profile "etl"로만 기동.
   # reverse proxy: pinvi-dagster.<domain> → host :12802.
   app-dagster:
+    logging: *default-logging
     profiles: ["etl"]
     build:
       context: ${PINVI_APP_BUILD_CONTEXT:-..}
@@ -483,6 +499,8 @@ services:
       PINVI_RUSTFS_SECRET_ACCESS_KEY: ${PINVI_RUSTFS_SECRET_ACCESS_KEY:-rustfsadmin}
       PINVI_NOTIFICATION_PLANNER_API_URL: ${PINVI_NOTIFICATION_PLANNER_API_URL:-http://app-api:8000}
       PINVI_TELEGRAM_PLANNER_KEY: ${PINVI_TELEGRAM_PLANNER_KEY:-}
+      # Dagster `pinvi_pii_retention`이 예약 파기 영수증의 멈춤(2일)을 감시할지(ADR-083). API와 같은 값.
+      PINVI_RETENTION_AUTO_EXECUTE_ENABLED: ${PINVI_RETENTION_AUTO_EXECUTE_ENABLED:-false}
       DATA_GO_KR_SERVICE_KEY: ${DATA_GO_KR_SERVICE_KEY:-}
       DAGSTER_HOME: /opt/pinvi/.dagster
     ports:
@@ -496,6 +514,7 @@ services:
       - app-dagster:/opt/pinvi/.dagster/storage
 
   cadvisor:
+    logging: *default-logging
     profiles: ["observability"]
     image: ${PINVI_CADVISOR_IMAGE:-gcr.io/cadvisor/cadvisor:v0.52.1}
     container_name: ${PINVI_DOCKER_PROJECT:-pinvi-app}-cadvisor
@@ -513,6 +532,7 @@ services:
       - /dev/disk/:/dev/disk:ro
 
   blackbox:
+    logging: *default-logging
     profiles: ["observability"]
     image: ${PINVI_BLACKBOX_IMAGE:-prom/blackbox-exporter:v0.25.0}
     container_name: ${PINVI_DOCKER_PROJECT:-pinvi-app}-blackbox
@@ -523,6 +543,7 @@ services:
       - ./blackbox/blackbox.yml:/etc/blackbox_exporter/config.yml:ro
 
   prometheus:
+    logging: *default-logging
     profiles: ["observability"]
     image: ${PINVI_PROMETHEUS_IMAGE:-prom/prometheus:v2.53.1}
     container_name: ${PINVI_DOCKER_PROJECT:-pinvi-app}-prometheus
@@ -548,6 +569,7 @@ services:
         condition: service_started
 
   grafana:
+    logging: *default-logging
     profiles: ["observability"]
     image: ${PINVI_GRAFANA_IMAGE:-grafana/grafana:11.1.4}
     container_name: ${PINVI_DOCKER_PROJECT:-pinvi-app}-grafana

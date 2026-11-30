@@ -31,10 +31,10 @@
 | `gender` (선택)                 | 프로필 완성 | `demographic_use`     | 동의 철회 시 즉시 NULL                |
 | `birth_year_month` (선택)       | 프로필 완성 | `demographic_use`     | 동일                                  |
 | `residence_sigungu_code` (선택) | 프로필 완성 | `demographic_use`     | 동일                                  |
-| `lat`/`lng` (위치)              | API 호출 시 | `location_collection` | **6개월** (위치정보법)                |
+| `lat`/`lng` (위치)              | API 호출 시 | `location_collection` | **6개월 후 파기** (ADR-083)           |
 | `ip_hash`                       | 요청 시     | `tos`, `privacy`      | 6개월 (audit chain)                   |
 | `user_agent` (`user_sessions`)  | 로그인 시   | `tos`, `privacy`      | session 만료·폐기 + 30일 ¹            |
-| `provider_email` (OAuth)        | 소셜 가입   | `tos`, `privacy`      | 탈퇴 + 30일                           |
+| `provider_email` (OAuth Google) | 소셜 가입   | `tos`, `privacy`      | 탈퇴 + 30일                           |
 | Telegram `chat_id`              | target 등록 | (사용자 선택)         | 해제 시 즉시                          |
 
 ¹ session 만료는 기본 7일 미끄럼(회전마다 연장), "로그인 유지"를 고른 세션은 로그인 + 365일이고
@@ -44,11 +44,20 @@
 
 ### 2.2 보존 만료 자동 파기
 
-Dagster job 일 1회(**2026-11-29 확인: 매일 dry-run 점검만 하고 실제 실행은 관리자 수동 + `pinvi_retention_execute_enabled` 기본 false** — §9.2 갭):
+**승인 후 매일 자동 실행**(2026-11-30 소유자 결정 + 적대 리뷰, ADR-083). API 안 worker(`app/services/retention_scheduler.py`)가
+KST 04:45 뒤 하루 한 번 돈다. kill-switch `pinvi_retention_execute_enabled`·`pinvi_retention_auto_execute_enabled` 기본 false.
+켜도 관리자가 예약 dry-run 영수증을 승인하고 24시간이 지나야 실제로 지운다(그 전엔 dry-run 영수증만). Dagster
+`pinvi_pii_retention`(KST 05:30)은 dry-run 집계 + 마지막 예약 영수증 감시(실패·2일 멈춤이면 알림):
 
 - 탈퇴 (`users.status='pending_delete'`) + 30일 경과 → PII 컬럼 NULL 또는
   `deleted+<uid>@deleted.pinvi.local`, 최종 `users.status='deleted'`
-- `location_access_log` 6개월 경과 → archive 이전 또는 hash 보존 삭제
+- 그 탈퇴자의 콘텐츠(같은 트랜잭션): 가입한 동반자가 있는 여행은 최선순위 동반자(활성 → co_owner > editor > viewer →
+  먼저 합류)에게 이전(메일·실시간 이벤트·감사, 탈퇴자 공유 링크 폐기), 동반자 없는 단독 여행만 휴지통(`deleted_at = now`,
+  30일 유예), 남의 여행의 동반자 행 삭제·댓글 작성자 NULL, MCP 토큰 폐기. 텔레그램 채팅 ID는 탈퇴 신청 즉시 지운다
+- `location_access_log` 6개월 경과 → archive 이전 후 같은 실행에서 archive도 파기(마지막 해시만
+  `location_access_log_purge_anchor`에 남김)
+- `email_queue` 마지막 발송·전달 + 30일 → 삭제(DSR 결과 통지 메일은 그 DSR 동안 보존, 토큰 링크는 발송 직후 제거)
+- `user_consent_events` 다음 이벤트로 끝난 뒤 3년(탈퇴자는 탈퇴 신청 + 3년), `dsr_requests` 종결 + 3년 → 삭제
 - `user_sessions` `revoked_at` + 30일, 또는 폐기 없이 `expires_at` + 30일 → hard delete
 
 자세히는 `docs/data-model.md` §8 보존 정책.
@@ -105,7 +114,7 @@ Dagster job 일 1회(**2026-11-29 확인: 매일 dry-run 점검만 하고 실제
 | Resend (Plus Five Five, Inc.)                        | 미국 저장(발송 리전 도쿄 ap-northeast-1은 경로뿐) | **위탁 + 국외 이전**(제28조의8 ①3호 가목)                                                                                        | 수신 이메일, 제목, HTML 본문(링크·여행 제목·DSR 결과·침해 통지) |
 | Telegram Messenger Inc.                              | 국가 미특정                                       | **국외 이전**(사용자 opt-in) — 근거 조항 변호사 검토                                                                             | chat_id + 일정 본문(여행·일차·장소·메모·닉네임), 이메일 없음    |
 | Google LLC                                           | 미국                                              | 이전 아님 — 사용자가 Google에 직접 로그인, Pinvi는 결과 수신                                                                     | (Pinvi→Google) client_id·state·nonce·PKCE만                     |
-| Naver / Kakao (로그인)                               | 국내                                              | 코드는 있으나 배포 compose에 키 없음 — 켜는 경우만 해당                                                                          | 동일                                                            |
+| Naver / Kakao (로그인)                               | 국내                                              | **현재 미제공**(2026-11-30 소유자 결정) — 키가 있어도 `pinvi_{naver,kakao}_oauth_enabled`(기본 false)가 켜져야 열린다 | —                                                               |
 | Kakao·Naver Local 검색 API                           | 국내                                              | 외부 API 이용, 식별정보 없음                                                                                                     | 검색어 / (Kakao) 장소 이름·좌표                                 |
 | 한국관광공사 이미지(`*.visitkorea.or.kr`)            | 국내                                              | 이용자 단말 직접 요청(제공·위탁 아님, 작성지침 "제3자 직접 수집" 안내 권장 수준)                                                 | 단말 IP·UA·시각, Referer 없음(no-referrer)                      |
 | 국가유산청 이미지(`www.khs.go.kr`, 내부 테스트 단계) | 국내                                              | 이용자 단말 직접 요청(위 행과 같음). `PINVI_UNVERIFIED_HERITAGE_IMAGES_ENABLED`가 켜져 있을 때만                                 | 단말 IP·UA·시각, Referer 없음(no-referrer)                      |
@@ -134,7 +143,8 @@ Dagster job 일 1회(**2026-11-29 확인: 매일 dry-run 점검만 하고 실제
 - 방법:
   - 전자 파일: `UPDATE ... SET email = NULL` (PII) + `DELETE FROM` (id row)
   - RustFS object: `DELETE` (강제 삭제)
-  - 백업: 백업 retention 만료 시 자연 폐기 (BackBlaze B2 lifecycle)
+  - 백업: Manager `run-standalone-backup.sh pinvi 7`(하루 1회, 최근 7개) 순환 — 결정 상한 30일. off-box rsync는 `--delete`가
+    없어 원격 사본이 누적된다(Manager 후속)
 
 ### 4.6 정보주체 권리
 
@@ -229,10 +239,10 @@ ADR 필요 — Sprint 6 또는 v2.
 | §2 초대 이메일(비회원 가능)                                                                   | `apps/api/app/models/companion.py:33-37`, `apps/api/app/services/email_service.py:117-144`                                                                                             |
 | §2 만 14세 확인 없음                                                                          | `apps/api/app/schemas/auth.py:15-32`(가입 필드), `apps/api/app/schemas/consent.py:48`                                                                                                  |
 | §3 탈퇴 유예 30일·세션 +30일·감사 90일 skip                                                   | `apps/api/app/services/admin_etl.py:118-121`, `apps/api/app/services/admin_retention.py:634-716`                                                                                       |
-| §3 위치 확인자료 6개월 → archive(archive 파기 없음)                                           | `admin_retention.py:738-769`                                                                                                                                                           |
+| §3 위치 확인자료 6개월 → archive → 파기(체인 앵커)                                            | `admin_retention.py:738-769`                                                                                                                                                           |
 | §3 휴지통 30일·신고 증거 180일·텔레그램 본문 30일·MCP 30일                                    | `apps/api/app/services/storage_lifecycle.py:27`, `apps/api/app/core/config.py:706,1014,1016`                                                                                           |
 | §3·§10 세션 7일 미끄럼 / 로그인 유지 365일 / access 10분                                      | `config.py:698-703`, `auth_session.py:103-107,172`                                                                                                                                     |
-| §4 dry-run + 수동 실행                                                                        | `admin_etl.py:194,239,245`, `config.py:1036-1037`                                                                                                                                      |
+| §4 승인 후 매일 자동 파기                                                                     | `retention_scheduler.py`, `config.py`(`pinvi_retention_*`)                                                                                                                                    |
 | §6·§7 Resend 전송 필드                                                                        | `email_service.py:351-365`, `config.py:711`                                                                                                                                            |
 | §7 Telegram 본문 항목                                                                         | `apps/api/app/services/telegram_itinerary.py:30-56`, `apps/api/app/services/telegram_messages.py:22-56`                                                                                |
 | §8 visitkorea 이미지 no-referrer·lazy                                                         | `apps/web/components/map/SourceIntroduction.tsx:36,45-47`, `apps/api/app/services/source_introduction.py:56,204`                                                                       |
@@ -249,14 +259,20 @@ ADR 필요 — Sprint 6 또는 v2.
 
 ### 9.2 코드·운영 갭 (공개 전 해소 — `docs/tasks.md` T-PRIVACY-GAPS)
 
-1. 파기 실행이 수동(킬스위치 기본 off) — 자동 실행 전환 또는 운영 절차 확정
-2. 탈퇴 시 단독 소유 여행·메모·댓글·첨부가 남는다
-3. `email_queue`(수신 이메일·토큰 링크) 파기 없음
-4. `location_access_log_archive` 파기 없음
-5. 백업(`pinvi_backup_dir`) 보존 기한·자동 정리 없음(T-VN-H49)
-6. API stdout에 수신 이메일 원문(`email_service.py:316,348,365`), uvicorn access log에 클라이언트 IP — 컨테이너
-   로그 회전·보존(`logging:` max-size/max-file) 설정 없음(PinVi `infra/*.yml`, Manager compose 모두)
-7. 동의·철회 이력, DSR 기록 보관 기간 미정
+2026-11-30 소유자 결정("권장대로 진행", ADR-083)으로 1~7을 해소했다(처리방침 draft-0.3):
+
+1. ~~파기 실행이 수동~~ → 관리자 승인 24시간 뒤부터 매일 자동(`retention_scheduler`, kill-switch·예약 기본 off)
+2. ~~탈퇴 시 단독 소유 여행·메모·댓글·첨부가 남는다~~ → 유예 30일 뒤 동반자 이전, 단독만 휴지통(30일 유예)·기여분 익명화
+   (`record_retention.execute_withdrawn_content`)
+3. ~~`email_queue` 파기 없음~~ → 30일, 토큰 링크는 발송 직후 제거(재발송 409)
+4. ~~`location_access_log_archive` 파기 없음~~ → 6개월 뒤 파기 + 체인 앵커. **남은 것**: 현행 위치정보법 제16조 제2항
+   (2025-10-01 시행본)에 보존 기간 문구가 없다 — 6개월 근거는 변호사 검토
+5. 백업: Manager가 소유(하루 1회 7개 순환 — 30일 이내). **남은 것**: n150 crontab 실측 확인, off-box 사본 30일 정리(Manager)
+6. ~~로그의 이메일·IP 원문~~ → 이메일 `a***@domain`, 접근 기록 IP `/24`·`/48`. 컨테이너 로그는 Manager `x-logging`
+   (json-file 50 MB x 5, 2026-11-03부터 — 종전 "회전 없음" 기록은 낡은 정보)으로 크기 순환. **남은 것**: 90일 시간 기준 보장
+7. ~~동의·철회 이력, DSR 기록 보관 기간 미정~~ → 각 3년
 8. 만 14세 미만 확인 없음
 9. unpkg.com 외부 아이콘 → 자체 호스팅이면 §8 한 줄이 빠진다
 10. 가입 시 위치 동의(`lbs_tos`, `location_collection`)가 필수인데 기기 좌표를 서버로 보내는 기능은 없다 — 최소 수집 관점 검토
+11. ~~네이버·카카오 로그인 제공 여부~~ → 2026-11-30 소유자 결정: 지금은 쓰지 않는다. 처리방침에서 서술을 빼고("현재 미제공"),
+    코드는 명시 플래그(기본 false)로만 열리게 했다(카카오 로그인 키를 Kakao Local 검색이 공유해 키만으로 열리던 구조 차단)

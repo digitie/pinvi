@@ -191,6 +191,11 @@ def get_provider_config(provider: OAuthProviderName) -> OAuthProviderConfig:
 
 
 def provider_configured(provider: OAuthProviderName) -> bool:
+    """키가 있고, 네이버·카카오는 명시 플래그까지 켜져 있어야 열린다(소유자 결정 2026-11-30)."""
+    if provider == "naver" and not settings.pinvi_naver_oauth_enabled:
+        return False
+    if provider == "kakao" and not settings.pinvi_kakao_oauth_enabled:
+        return False
     config = get_provider_config(provider)
     if provider == "kakao":
         return bool(config.client_id)

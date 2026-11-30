@@ -485,7 +485,12 @@ Mutation body:
 
 실행 정책:
 
-- `PINVI_RETENTION_EXECUTE_ENABLED=false`이면 `409 RETENTION_KILL_SWITCH_DISABLED`.
+- `PINVI_RETENTION_EXECUTE_ENABLED=false`이면 `409 RETENTION_KILL_SWITCH_DISABLED`(기본 false — ADR-083. 같은 실행이 매일
+  예약으로도 돈다. 예약 행은 `trigger="schedule"`·`actor_user_id=null`·`schedule_date`(KST)).
+- `POST /admin/retention/runs/{run_id}/approve`(admin·cpo, `{access_reason}`): 가장 최근 예약 dry-run 영수증을 승인한다
+  (`status=approved`, 감사 `retention.schedule_approve`). 승인 24시간 뒤부터 예약 실행이 실제로 지운다. 최신이 아니거나 이미
+  승인된 영수증은 `409 RETENTION_APPROVAL_INVALID`.
+- `POST /admin/emails/{email_id}/resend`: 발송이 끝나 토큰 링크를 지운 인증·재설정 메일은 `409 EMAIL_TOKEN_LINK_REMOVED`.
 - confirm phrase가 다르면 `422 RETENTION_CONFIRM_PHRASE_INVALID`.
 - `location_audit_outbox`에 cutoff 이전 pending row가 있거나 archive tail과 active head의
   hash-chain bridge가 맞지 않으면 `409 RETENTION_PRECHECK_FAILED`.

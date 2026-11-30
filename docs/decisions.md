@@ -4154,3 +4154,66 @@ Map은 이미지 호스트를 제한하지 않고 원천 URL을 그대로 내므
 화면이 이중으로 한다. 계약: Map user·admin OpenAPI 재vendor와 `_CONSUMED_FIELD_CONTRACTS`(`PlaceVisitorInfo.unverified_images`·
 `UnverifiedPlaceImage`) 추가가 **필요하다** — Map 머지 → PinVi 재vendor → pair 회전 순서로, 다른 Map PR들과 한 회차로 묶는다
 (T-VISITOR-INFO ⑤).
+## ADR-083: 개인정보 보존기한 파기 — 탈퇴 회원 콘텐츠·기록별 기간·승인 후 예약 실행·로그 가림
+
+- 상태: accepted (2026-11-30 소유자 결정 — "권장대로 진행". 네이버·카카오 로그인은 "지금은 쓰지 않는다". #720 실패
+  초대 메일 7통은 재발송하지 않는다). 같은 날 적대 리뷰 2인 반영(안전장치 강화).
+- 근거 문서: `docs/compliance/pipa.md` §9.2, 처리방침 draft-0.3, `docs/runbooks/retention-execution.md`
+
+### 배경
+
+처리방침 draft-0.2(#819)는 코드와 운영이 약속을 못 지키는 곳을 `[공개 전 확정]`으로 드러냈다. 파기는 dry-run 점검만 하고
+실행은 관리자 수동이었고, 탈퇴 회원이 소유한 여행·첨부가 남았으며, 메일 발송 기록·위치 확인자료 아카이브·동의/권리 요청
+기록에는 보존 기한이 없었다. API 로그에는 수신 이메일 원문, 접근 기록에는 클라이언트 IP 원문이 찍혔다.
+
+### 결정
+
+1. **파기는 운영자 승인 뒤 매일 자동**이다. 되돌릴 수 없는 삭제라 배포 기본값은 꺼짐이다.
+   - `PINVI_RETENTION_EXECUTE_ENABLED`(관리자·예약 실행 공통 kill switch)·`PINVI_RETENTION_AUTO_EXECUTE_ENABLED`(예약 실행)
+     둘 다 기본 false. Manager compose가 env로 배선한다.
+   - 예약 worker(`retention_scheduler`, API lifespan)는 KST 04:45 뒤 하루 한 번 돈다. **승인 기록이 없으면 dry-run 영수증만**
+     남긴다(후보 건수·처리 범위). 관리자가 가장 최근 예약 dry-run을 승인하면(`POST /admin/retention/runs/{id}/approve`,
+     감사 `retention.schedule_approve`) 그 승인 **24시간 뒤부터** 실제로 지운다. 복원·복제 DB라도 승인 행이 없으면 지우지 않는다.
+     예약 실행의 감사 행위자는 승인자다.
+   - 하루 한 번: `retention_runs.trigger='schedule'` + `schedule_date` 부분 unique. 막힌 날도 실패 영수증을 남긴다.
+     `executing`으로 6시간 넘게 굳은 영수증은 다음 실행이 `failed`(`STALE_EXECUTING`)로 정리한다. 파기 트랜잭션은
+     `lock_timeout = 5s`.
+   - Dagster `pinvi_pii_retention`(KST 05:30)이 마지막 예약 영수증을 감시한다: `failed`면 실패, 예약을 켠 배포에서 영수증이
+     없거나 2일 넘게 멈추면 실패(run failure 알림).
+   - Dagster에 실행을 두지 않은 이유: 파기 SQL·RustFS 삭제의 정본이 API에 있고, 내부 경계·공유 비밀이 비면 조용히 아무것도
+     지우지 않는다.
+2. **탈퇴 회원 여행**(유예 30일 뒤, PII 익명화와 같은 트랜잭션):
+   - 가입을 마친 동반자가 한 명이라도 있으면 **지우지 않고 넘긴다**. 순위: 활성 계정 → 역할(`co_owner` > `editor` > `viewer`)
+     → 먼저 합류. 다시 쓸 수 있는 `disabled`·`pending_profile`·`pending_verification` 계정도 후보(활성 후보가 없을 때만),
+     탈퇴 신청 중인 계정은 아니다. 새 소유자의 동반자 행은 지우고, 탈퇴자가 만든 공유 링크는 폐기한다. 새 소유자에게 메일
+     (활성·수신 가능일 때, 폐기한 링크·대기 초대 수 안내), 실시간 이벤트(`trip.member_changed`/`owner_transferred`), 이전마다
+     감사 기록(`retention.trip_owner_transferred`).
+   - 동반자가 없는 진짜 단독 여행만 휴지통(`deleted_at = now`) — 휴지통 30일이 그대로 적용된다(30일 뒤 휴지통 정리가 지움).
+   - 남의 여행 기여분: 동반자 행 삭제, 댓글 작성자 NULL, 공유 링크 폐기. 장소·첨부는 그 여행에 남는다.
+   - 텔레그램 알림 대상은 **탈퇴 신청 즉시** 비활성·채팅 ID 삭제(표지 값), MCP 토큰은 유예 뒤 폐기.
+3. **기간**: 메일 발송 기록은 마지막 발송·전달 시각 + 30일(`updated_at` 아님 — 토큰 제거 UPDATE가 밀지 않게). DSR 결과 통지
+   메일은 그 DSR이 있는 동안 보존. 인증·재설정 메일의 토큰 링크는 발송 직후 지운다(그 메일은 재발송 불가 409 — 설정을 고친
+   뒤 일괄 재발송할 수 없다). 동의·철회 이력은 그 동의가 다음 이벤트로 끝난 뒤 3년(탈퇴자는 탈퇴 신청 + 3년), DSR은 종결 + 3년.
+4. **위치 확인자료**: 6개월에 아카이브로 옮긴 뒤 같은 실행에서 `occurred_at`이 6개월 지난 행**만** 지운다. 체인이 끊기지 않게
+   지운 행 중 바로 다음 행이 남는 행과 마지막 행의 `log_id`·`content_hash`만 `location_access_log_purge_anchor`에 남긴다.
+   아카이브 DELETE는 GUC `app.retention_location_archive_purge_allowed`가 켜지고 그 행이 6개월 지났을 때만 트리거가 연다.
+   GUC는 앱 역할이 켤 수 있어 보호 수준은 앱 역할 DELETE 권한과 같다(실수 방지). SECURITY DEFINER 함수로 좁히는 안은 M05
+   봉인 토폴로지(definer 함수 열거)에 영향을 줘 보류했다. bridge precheck는 active head의 **체인상 직전 행**과 비교한다.
+   현행 위치정보법 제16조 제2항(2025-10-01 시행본)은 기간 문구가 없다 — 6개월 근거는 시행령·고시 포함 변호사 검토.
+5. **로그**: 수신 이메일 `a***@domain`, uvicorn 접근·WebSocket 연결 기록의 IP는 대역(IPv4 /24, IPv6 /48 — 주소로 읽히지 않으면
+   고정 값). SQLAlchemy `hide_parameters=True`. 컨테이너 로그는 json-file 50 MB x 5 크기 순환이라 "90일"을 보장하지 못한다 —
+   처리방침에 그대로 적고 시간 기준 삭제는 공개 전 과제로 남긴다.
+6. **네이버·카카오 로그인은 쓰지 않는다**: `PINVI_{NAVER,KAKAO}_OAUTH_ENABLED`(기본 false)가 켜져야 열린다.
+7. **0111 downgrade 금지**: 예약 파기 영수증이나 앵커 행이 생긴 DB에서는 downgrade가 거부된다(forward-fix만).
+
+### 재검토 조건
+
+- 변호사 검토에서 동의·DSR 3년, 확인자료 6개월의 근거가 달라지면 기본값을 바꾼다(설정값).
+- 컨테이너 로그를 시간 기준으로 잘라야 하면 Manager 쪽 수단(journald + `MaxRetentionSec` 등)을 따로 결정한다.
+- 비회원 초대 이메일(`trip_companions.invited_email`) 보존기한, off-box 백업 사본 30일 정리(Manager)는 후속.
+
+### 결과
+
+- 0111: `retention_runs.trigger`·`schedule_date`·`approved_by_user_id`·`approved_at`(CHECK·부분 unique),
+  `location_access_log_purge_anchor`(log_id PK), `audit_log_append_only()` 아카이브 파기 예외(GUC + 6개월 하한).
+- 처리방침 draft-0.3.

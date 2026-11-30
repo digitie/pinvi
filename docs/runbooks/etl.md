@@ -164,7 +164,7 @@ bounced, complained, retry exhausted, template별 실패율을 PII 없이 bounde
 ### 3.2 PII retention asset
 
 구현 상태(2026-06-29): `pinvi_pii_retention` asset과 `pinvi_pii_retention_job` schedule이
-등록되어 있다. 매일 KST 04:15 `app` schema의 삭제 계정 PII, OAuth identity, 만료 verification/reset
+등록되어 있다. 매일 KST 05:30(ADR-083 — 예약 파기 04:45 뒤) `app` schema의 삭제 계정 PII, OAuth identity, 만료 verification/reset
 token, 오래된 session, 만료 OAuth transient row를 집계한다. 6개월 초과 `location_access_log`는
 `pinvi_location_log_archive`가 단독으로 집계하고, `admin_audit_log` PII 후보는 `/admin/etl`과
 `/admin/retention`의 별도 `audit_retention` summary로만 집계한다. metadata와 API 응답에는 카운트와
@@ -289,7 +289,7 @@ schedules = [
     ScheduleDefinition(
         name="pinvi_pii_retention_schedule",
         job=pinvi_pii_retention_job,
-        cron_schedule="15 4 * * *",
+        cron_schedule="30 5 * * *",
         execution_timezone="Asia/Seoul",
     ),
     ScheduleDefinition(

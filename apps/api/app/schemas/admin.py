@@ -314,6 +314,43 @@ class AdminPiiRetentionSummary(BaseModel):
     expired_mobile_oauth_exchanges: int = 0
 
 
+class AdminRecordRetentionSummary(BaseModel):
+    """ADR-083 — 탈퇴 회원 콘텐츠·메일 발송·동의/권리 요청 기록·위치 확인자료 아카이브의 파기 후보 수."""
+
+    dry_run: bool = True
+    generated_at: datetime
+    email_cutoff: datetime
+    consent_cutoff: datetime
+    dsr_cutoff: datetime
+    location_purge_cutoff: datetime
+    email_retention_days: int
+    consent_retention_months: int
+    dsr_retention_months: int
+    location_purge_months: int
+    total_candidates: int = 0
+    # 승인 판단 근거(지우지 않는 것 포함): 처리할 탈퇴 회원 수, 비활성 상속자에게 가는 여행, 휴지통에 들어갈 첨부,
+    # 다른 회원 여행에 남는 탈퇴자 장소·첨부, 폐기할 공유 링크.
+    withdrawn_users: int = 0
+    withdrawn_users_not_yet_anonymized: int = 0
+    withdrawn_trips_to_inactive_heir: int = 0
+    withdrawn_trash_attachments: int = 0
+    withdrawn_shared_pois_kept: int = 0
+    withdrawn_shared_attachments_kept: int = 0
+    withdrawn_share_links: int = 0
+    withdrawn_trips_to_transfer: int = 0
+    withdrawn_trips_to_trash: int = 0
+    withdrawn_memberships: int = 0
+    withdrawn_comments: int = 0
+    withdrawn_telegram_targets: int = 0
+    withdrawn_mcp_tokens: int = 0
+    expired_email_queue: int = 0
+    email_token_payloads: int = 0
+    expired_consent_events: int = 0
+    expired_user_consents: int = 0
+    expired_dsr_requests: int = 0
+    expired_location_archive: int = 0
+
+
 class AdminAuditRetentionSummary(BaseModel):
     dry_run: bool = True
     generated_at: datetime
@@ -357,7 +394,13 @@ class AdminRetentionRun(BaseModel):
     result: dict[str, Any] = Field(default_factory=dict)
     kill_switch_enabled: bool = False
     access_reason: str
-    actor_user_id: uuid.UUID
+    # 예약 실행(ADR-083)은 관리자가 없다 — `trigger="schedule"`이면 None이고 `schedule_date`(KST)가 있다.
+    actor_user_id: uuid.UUID | None = None
+    trigger: Literal["admin", "schedule"] = "admin"
+    schedule_date: date | None = None
+    # 예약 dry-run 영수증의 관리자 승인(ADR-083). 승인 24시간 뒤부터 예약 실행이 실제로 지운다.
+    approved_by_user_id: uuid.UUID | None = None
+    approved_at: datetime | None = None
     error_message: str | None = None
     started_at: datetime | None = None
     completed_at: datetime | None = None
@@ -372,7 +415,15 @@ class AdminRetentionSummary(BaseModel):
     pii_retention: AdminPiiRetentionSummary
     audit_retention: AdminAuditRetentionSummary
     location_log_archive: AdminLocationLogArchiveSummary
+    record_retention: AdminRecordRetentionSummary | None = None
+    auto_execute_enabled: bool = False
+    # 예약 실행을 무장한 승인(가장 최근 승인 영수증의 승인 시각). 없으면 예약 실행은 dry-run만 남긴다.
+    schedule_approved_at: datetime | None = None
     latest_runs: list[AdminRetentionRun] = Field(default_factory=list)
+
+
+class AdminRetentionApproveRequest(BaseModel):
+    access_reason: str = Field(min_length=1, max_length=500)
 
 
 class AdminRetentionDryRunRequest(BaseModel):
