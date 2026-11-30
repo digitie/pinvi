@@ -36,32 +36,32 @@ describe('WikipediaIntroduction(모바일) — ADR-082', () => {
   it('제목은 화면 낭독기 제목(header)이고 웹과 같은 발췌 표시다', () => {
     render(<WikipediaIntroduction wikipedia={wiki()} />);
     const heading = screen.getByRole('heading', { name: '위키백과 · 도입부 발췌' });
-    expect(heading.getAttribute('data-testid')).toBe('place-sheet-wikipedia-label');
-    expect(screen.getByTestId('place-sheet-wikipedia-text').textContent).toBe(
+    expect(heading.getAttribute('data-testid')).toBe('place-sheet-wiki-label');
+    expect(screen.getByTestId('place-sheet-wiki-text').textContent).toBe(
       '숭례문은 서울의 성곽 남쪽 정문이다.',
     );
   });
 
   it('출처 문구(Map 값 그대로)는 보여 준 판(`?oldid=`)을 열고, 라이선스 링크도 함께 있다', () => {
     render(<WikipediaIntroduction wikipedia={wiki()} />);
-    const source = screen.getByTestId('place-sheet-wikipedia-source');
+    const source = screen.getByTestId('place-sheet-wiki-source');
     expect(source.textContent).toBe(ATTRIBUTION);
     fireEvent.click(source);
     expect(openURL).toHaveBeenLastCalledWith(REVISION);
-    fireEvent.click(screen.getByTestId('place-sheet-wikipedia-license'));
+    fireEvent.click(screen.getByTestId('place-sheet-wiki-license'));
     expect(openURL).toHaveBeenLastCalledWith(LICENSE);
-    expect(screen.queryByTestId('place-sheet-wikipedia-read-more')).toBeNull();
+    expect(screen.queryByTestId('place-sheet-wiki-read-more')).toBeNull();
   });
 
   it('잘린 본문의 "전체 읽기"만 문서 최신판으로 보낸다', () => {
     render(<WikipediaIntroduction wikipedia={wiki({ truncated: true })} />);
-    fireEvent.click(screen.getByTestId('place-sheet-wikipedia-read-more'));
+    fireEvent.click(screen.getByTestId('place-sheet-wiki-read-more'));
     expect(openURL).toHaveBeenLastCalledWith(ARTICLE);
   });
 
   it('판 영구 링크가 아니면 출처 링크를 열지 않는다(화면 이중 확인)', () => {
     render(<WikipediaIntroduction wikipedia={wiki({ revision_url: ARTICLE })} />);
-    fireEvent.click(screen.getByTestId('place-sheet-wikipedia-source'));
+    fireEvent.click(screen.getByTestId('place-sheet-wiki-source'));
     expect(openURL).not.toHaveBeenCalled();
   });
 });

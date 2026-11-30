@@ -230,6 +230,20 @@ def test_kill_switch_drops_supplements(monkeypatch: pytest.MonkeyPatch) -> None:
     assert len(introduction_supplements(_dto([_wiki()]))) == 1
 
 
+@pytest.mark.parametrize(("raw", "expected"), [("false", False), ("0", False), ("true", True)])
+def test_kill_switch_env_var_is_read(
+    monkeypatch: pytest.MonkeyPatch, raw: str, expected: bool
+) -> None:
+    """운영 env `PINVI_WIKIPEDIA_ENABLED`가 설정으로 읽히고, 그 값대로 상세 카드에서 빠진다(env 경로)."""
+    monkeypatch.setenv("PINVI_WIKIPEDIA_ENABLED", raw)
+    loaded = Settings(_env_file=None)
+    assert loaded.pinvi_wikipedia_enabled is expected
+    monkeypatch.setattr(settings, "pinvi_wikipedia_enabled", loaded.pinvi_wikipedia_enabled)
+    card = build_detail_card(_dto([_wiki()]))
+    assert isinstance(card, PlaceDetailCard)
+    assert len(card.introduction_supplements) == (1 if expected else 0)
+
+
 def test_wikipedia_enabled_by_default() -> None:
     """내부 테스트 단계 결정(2026-11-29) — env를 주지 않은 배포도 위키백과 소개를 보인다."""
     assert Settings.model_fields["pinvi_wikipedia_enabled"].default is True

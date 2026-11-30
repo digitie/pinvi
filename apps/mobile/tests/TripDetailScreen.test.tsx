@@ -1,6 +1,7 @@
 import { useImperativeHandle } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { Linking } from 'react-native';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PlatformMarkerItem, PlatformVWorldMapProps } from '../components/VWorldMap.types';
 import { rainyDayCard, rainyPoiCard } from './fixtures/weather';
@@ -68,6 +69,8 @@ const server = vi.hoisted(() => ({
   weather: null as null | ((path: string) => unknown),
   // 경포대 TourAPI 소개문 — null이면 이미지만 있는 소개.
   introOverview: '경포대는 강릉시 저동에 있는 누각이다.' as string | null,
+  // 위키백과 보조 소개(ADR-082) — 기본은 빈 목록(서버 kill switch `PINVI_WIKIPEDIA_ENABLED=false`와 같은 응답).
+  supplements: (_path: string): unknown[] => [],
   // 저장된 영업 정보 — 경포대만 전화가 있다.
   placeDetails: (path: string): unknown => ({
     opening_hours: ['매일 09:00~18:00'],
@@ -263,6 +266,34 @@ function detailCard(path: string) {
           ],
         }
       : null,
+    introduction_supplements: server.supplements(path),
+  };
+}
+
+const WIKI_ARTICLE = 'https://ko.wikipedia.org/wiki/%EA%B2%BD%ED%8F%AC%EB%8C%80';
+const WIKI_REVISION = 'https://ko.wikipedia.org/w/index.php?oldid=37000000';
+const WIKI_LICENSE = 'https://creativecommons.org/licenses/by-sa/4.0/deed.ko';
+const WIKI_ATTRIBUTION = "위키백과 '경포대' 문서 도입부 발췌(평문) · CC BY-SA 4.0";
+const WIKI_LONG = [
+  '경포대(鏡浦臺)는 강원특별자치도 강릉시 저동에 있는 조선 시대의 누각이다.',
+  '고려 충숙왕 때 처음 세웠다고 전하며, 지금 자리로 옮긴 것은 조선 중종 때라고 한다.',
+  '경포호와 동해를 함께 내려다볼 수 있어 예부터 관동팔경의 하나로 꼽혔다.',
+  '누각 안에는 율곡 이이가 열 살 때 지었다는 경포대부 등 여러 현판이 걸려 있다.',
+].join('\n');
+
+function wiki(over: Record<string, unknown> = {}) {
+  return {
+    source: 'wikipedia',
+    title: '경포대',
+    description: '경포대는 강릉시에 있는 누각이다.',
+    truncated: false,
+    attribution: WIKI_ATTRIBUTION,
+    source_url: WIKI_ARTICLE,
+    revision_url: WIKI_REVISION,
+    license_kind: 'cc_by_sa_4_0',
+    license_label: 'CC BY-SA 4.0',
+    license_url: WIKI_LICENSE,
+    ...over,
   };
 }
 
@@ -296,6 +327,7 @@ beforeEach(() => {
   server.transportEnabled = true;
   server.weather = null;
   server.introOverview = '경포대는 강릉시 저동에 있는 누각이다.';
+  server.supplements = () => [];
   auth.userId = 'user-owner';
   poiWeatherStore.reset();
 });
@@ -563,5 +595,116 @@ describe('모바일 여행 상세 지도', () => {
     expect(within(sheet).getByTestId('place-sheet-map-google')).toBeTruthy();
     // 메모를 펼치면 다른 항목은 접힌다(한 번에 하나).
     expect(within(sheet).queryByTestId('place-sheet-memo')).toBeNull();
+  });
+});
+
+/**
+ * 위키백과 소개(ADR-082) — 화면 전체(여행 상세 → 장소 시트)를 mock API로 돌리는 화면 단위 시험.
+ * 모바일은 Expo Web 산출물이 로그인 화면까지만 브라우저로 돈다(`scripts/mobile-web-smoke.mjs` — 웹에는
+ * SecureStore가 없어 로그인 뒤 화면에 닿지 못한다). 장소 시트의 위키백과 흐름은 여기서 고정한다.
+ */
+describe('모바일 장소 시트 — 위키백과 소개(ADR-082)', () => {
+  const sheetToggles = (sheet: HTMLElement) =>
+    within(sheet)
+      .getAllByTestId(/^place-sheet-[a-z]+-toggle$/)
+      .map((node) => node.getAttribute('data-testid'));
+
+  it('원천 소개문이 있으면 소개 뒤 별도 "위키백과" 항목 — 제목 header, 긴 글 접기/펼치기, 출처는 보여 준 판', async () => {
+    const openURL = vi.spyOn(Linking, 'openURL').mockResolvedValue(undefined);
+    server.supplements = (path) =>
+      path.includes('poi-a') ? [wiki({ description: WIKI_LONG, truncated: true })] : [];
+    renderScreen();
+    fireEvent.click(await screen.findByRole('button', { name: 'marker 경포대' }));
+    const sheet = await screen.findByTestId('place-sheet');
+    const toggle = await within(sheet).findByTestId('place-sheet-wikipedia-toggle');
+    expect(toggle.textContent).toBe('위키백과');
+    expect(sheetToggles(sheet)).toEqual([
+      'place-sheet-hours-toggle',
+      'place-sheet-memo-toggle',
+      'place-sheet-links-toggle',
+      'place-sheet-about-toggle',
+      'place-sheet-wikipedia-toggle',
+      'place-sheet-guide-toggle',
+      'place-sheet-maps-toggle',
+    ]);
+
+    // 소개 항목은 원천 소개 그대로 — 위키백과가 섞이지 않는다.
+    fireEvent.click(within(sheet).getByTestId('place-sheet-about-toggle'));
+    expect(
+      (await within(sheet).findByTestId('place-sheet-introduction-overview')).textContent,
+    ).toContain('누각');
+    expect(within(sheet).queryByTestId('place-sheet-wiki')).toBeNull();
+
+    // 위키백과 항목을 펼친다(소개는 접힌다 — 한 번에 하나).
+    fireEvent.click(toggle);
+    const block = await within(sheet).findByTestId('place-sheet-wiki');
+    expect(within(sheet).queryByTestId('place-sheet-introduction')).toBeNull();
+    expect(within(block).getByRole('heading', { name: '위키백과 · 도입부 발췌' })).toBeTruthy();
+    expect(within(block).getByTestId('place-sheet-wiki-text').textContent).toBe(WIKI_LONG);
+
+    // 긴 글은 접혀 있다가 펼치고 다시 접는다(react-native-web 0.21은 accessibilityState를 aria-*로 옮기지 않아
+    // 펼침 상태는 버튼 글자와 본문 줄 제한으로 본다 — 기기에서는 accessibilityState.expanded가 읽힌다).
+    const more = within(block).getByTestId('place-sheet-wiki-more');
+    const text = within(block).getByTestId('place-sheet-wiki-text');
+    const clamp = () => getComputedStyle(text).getPropertyValue('-webkit-line-clamp');
+    expect(more.textContent).toBe('소개 더 보기');
+    expect(clamp()).toBe('4');
+    fireEvent.click(more);
+    expect(more.textContent).toBe('소개 접기');
+    expect(clamp()).not.toBe('4');
+    fireEvent.click(more);
+    expect(more.textContent).toBe('소개 더 보기');
+    expect(clamp()).toBe('4');
+
+    // 출처(Map 문구 그대로) → 보여 준 판, 라이선스 → CC BY-SA 4.0, 잘린 본문의 "전체 읽기" → 문서 최신판.
+    const source = within(block).getByTestId('place-sheet-wiki-source');
+    expect(source.textContent).toBe(WIKI_ATTRIBUTION);
+    fireEvent.click(source);
+    expect(openURL).toHaveBeenLastCalledWith(WIKI_REVISION);
+    fireEvent.click(within(block).getByTestId('place-sheet-wiki-license'));
+    expect(openURL).toHaveBeenLastCalledWith(WIKI_LICENSE);
+    fireEvent.click(within(block).getByTestId('place-sheet-wiki-read-more'));
+    expect(openURL).toHaveBeenLastCalledWith(WIKI_ARTICLE);
+    expect(block.textContent).not.toContain('공공누리');
+
+    // 항목 버튼을 다시 누르면 닫힌다.
+    fireEvent.click(toggle);
+    expect(within(sheet).queryByTestId('place-sheet-wiki')).toBeNull();
+    openURL.mockRestore();
+  });
+
+  it('원천 소개문이 없으면 위키백과가 소개 항목 안(소개 자리) — 별도 위키백과 항목은 없다', async () => {
+    server.supplements = (path) => (path.includes('poi-c') ? [wiki({ title: '오죽헌' })] : []);
+    renderScreen();
+    fireEvent.click(await screen.findByRole('button', { name: 'marker 오죽헌' }));
+    const sheet = await screen.findByTestId('place-sheet');
+    const about = await within(sheet).findByTestId('place-sheet-about-toggle');
+    expect(within(sheet).queryByTestId('place-sheet-wikipedia-toggle')).toBeNull();
+    fireEvent.click(about);
+    const block = await within(sheet).findByTestId('place-sheet-wiki');
+    expect(within(sheet).getByTestId('place-sheet-about').contains(block)).toBe(true);
+    expect(within(block).getByRole('heading', { name: '위키백과 · 도입부 발췌' })).toBeTruthy();
+    // 짧고 잘리지 않은 글 — 접기·"전체 읽기" 없음.
+    expect(within(block).queryByTestId('place-sheet-wiki-more')).toBeNull();
+    expect(within(block).queryByTestId('place-sheet-wiki-read-more')).toBeNull();
+    expect(within(sheet).queryByTestId('place-sheet-introduction')).toBeNull();
+  });
+
+  it('꺼진 상태(서버가 목록을 비움)·판 링크가 어긋난 값이면 위키백과 항목·칸이 없다', async () => {
+    for (const supplements of [[], [wiki({ revision_url: WIKI_ARTICLE })]]) {
+      server.supplements = () => supplements;
+      server.paths = [];
+      const view = renderScreen();
+      fireEvent.click(await screen.findByRole('button', { name: 'marker 경포대' }));
+      const sheet = await screen.findByTestId('place-sheet');
+      // 원천 소개 항목이 생길 때까지(= detail-card 응답 처리 뒤) 기다린 뒤 확인한다.
+      await within(sheet).findByTestId('place-sheet-about-toggle');
+      expect(within(sheet).queryByTestId('place-sheet-wikipedia-toggle')).toBeNull();
+      fireEvent.click(within(sheet).getByTestId('place-sheet-about-toggle'));
+      await within(sheet).findByTestId('place-sheet-introduction');
+      expect(within(sheet).queryByTestId('place-sheet-wiki')).toBeNull();
+      expect(sheet.textContent).not.toContain('위키백과');
+      view.unmount();
+    }
   });
 });

@@ -27,6 +27,18 @@
   기본값) + golden, schemas `feature.test`(코드포인트 상한·항목별 버림), domain `sourceIntroduction.test`, web
   `WikipediaIntroduction.test`(판 링크·발췌 제목 heading·텍스트로만·접기·전체 읽기·배치·fail-closed)·`PlaceInfoPanel.test`(아이콘
   전용 항목·순서), mobile `WikipediaIntroduction.test`(header 역할·판 링크).
+- e2e(소유자 지시 — 위키백과 칸 e2e 완주): 웹 Playwright `apps/web/e2e/place-wikipedia.e2e.ts` — 여행 `PlaceInfoPanel`
+  ① 원천 소개문 있음 → 별도 아이콘 항목(순서·aria-label/title·44px·펼침/닫힘), 소개와 합치지 않음, 긴 글 `소개 더 보기`/`소개 접기`
+  (aria-expanded·aria-controls·4줄 clamp), 출처 = 보여 준 판(`?oldid=`)·Map attribution 그대로·라이선스·`전체 읽기`(새 창
+  `noopener noreferrer`) ② 원천 소개문 없음 → `소개` 항목 안 ③ 꺼짐(`introduction_supplements: []` — 서버 kill switch 결과)·옛
+  서버(필드 없음)·판 링크 아님 → 항목·칸 없음. 지도 상세 시트(실지도 canvas, `test:e2e:map-canvas` grep `위키백과 상세 시트`)
+  ④ 별도 `위키백과` 구역 ⑤ 소개 자리(주소 앞). kill switch의 실제 env 경로는 서버 시험이 맡는다 — unit
+  `test_kill_switch_env_var_is_read`, integration `test_detail_card_wikipedia_follows_env_kill_switch`(env → 공개 응답).
+  모바일은 Expo Web 산출물이 로그인 화면까지만 돈다(웹에 SecureStore가 없어 로그인 뒤 화면에 못 닿음) — 장소 시트 흐름은
+  화면 단위 `TripDetailScreen.test.tsx` 3건(별도 항목·소개 자리·꺼짐/판 링크 아님)으로 고정. 이 과정에서 모바일 testID 충돌
+  (시트 항목 `place-sheet-wikipedia(-toggle)` ↔ 컴포넌트 `place-sheet-wikipedia(-toggle)`)을 찾아 컴포넌트를 `place-sheet-wiki-*`로
+  바꿨다(웹 패널도 `place-info-wiki-*`).
+
 ## 2026-11-30 (claude) — 예약 파기 승인 지문의 범위 확대·멈춤 경보(ADR-083 후속)
 
 - #826 운영 최종 재리뷰의 비차단 지적(자동 파기를 켜기 전 수정): 승인 지문이 파기 SQL 7개만 덮어 휴지통 영구 삭제·RustFS 객체·
