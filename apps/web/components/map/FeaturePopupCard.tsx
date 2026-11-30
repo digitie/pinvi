@@ -178,16 +178,18 @@ function Thumbnail({
 function SourceCaption({
   thumbnail,
   attribution,
+  testId = 'feature-popup-attribution',
 }: {
   thumbnail: FeaturePopupThumbnail | null;
   attribution: string | null;
+  testId?: string;
 }) {
   const line = thumbnail?.attribution ?? attribution;
   if (!line) return null;
   if (thumbnail && isUnverifiedPopupThumbnail(thumbnail)) {
     // 유형을 모르므로 공공누리 링크 없이 안내를 붙인다(ADR-081) — 말줄임하지 않는다.
     return (
-      <p className="mt-1 break-words leading-4 text-muted" data-testid="feature-popup-attribution">
+      <p className="mt-1 break-words leading-4 text-muted" data-testid={testId}>
         {line}
         {' · '}
         <span data-testid="feature-popup-unverified-notice">{thumbnail.notice}</span>
@@ -195,7 +197,7 @@ function SourceCaption({
     );
   }
   return (
-    <p className="mt-1 break-words leading-4 text-muted" data-testid="feature-popup-attribution">
+    <p className="mt-1 break-words leading-4 text-muted" data-testid={testId}>
       {line}
       {thumbnail && (
         <>
@@ -408,7 +410,12 @@ export function FeaturePopupCard({
           {overview}
         </p>
       )}
-      {!thumbnail && <SourceCaption thumbnail={null} attribution={attribution} />}
+      {/* 소개문 출처 — 사진이 없거나 사진 출처와 다를 때만(국가유산 소개문 + 관광사진, ADR-085). */}
+      <SourceCaption
+        thumbnail={null}
+        attribution={attribution}
+        testId={thumbnail ? 'feature-popup-overview-attribution' : 'feature-popup-attribution'}
+      />
       <LoadState card={card} loading={loading} error={error} />
       <PopupActions
         onOpenDetail={onOpenDetail}

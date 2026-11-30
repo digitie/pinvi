@@ -8,12 +8,17 @@ import type {
 import {
   SOURCE_IMAGE_FIT,
   cardIntroduction,
+  cardTemporarilyClosed,
   cardWikipedia,
+  imageAttribution,
+  imageAttributionLine,
+  introductionOverviewAttribution,
   introductionThumbnail,
   introductionHasContent,
   introductionLayout,
   introductionNeedsCollapse,
   isIntroductionImageUrl,
+  isKnownIntroductionProvider,
   isKoglLicenseUrl,
   isCcBySa40LicenseUrl,
   isShowableWikipedia,
@@ -118,11 +123,63 @@ describe('sourceIntroduction', () => {
     ).toEqual([]);
   });
 
-  it('이미지 허용 호스트가 없는 원천(국가유산 등)은 이미지를 받지 않는다', () => {
+  it('유형 확인 이미지는 원천이 아니라 이미지 출처로 거른다 — 한국관광공사 이미지 서버만(ADR-085)', () => {
+    // 국가유산 이미지 서버는 유형 확인 이미지로 받지 않는다(유형 미확인 목록은 따로).
     expect(isIntroductionImageUrl('krheritage', 'https://www.khs.go.kr/a.jpg')).toBe(false);
-    expect(isIntroductionImageUrl('krheritage', IMAGE)).toBe(false);
-    const heritage = intro({ provider: 'krheritage', overview: '설명' });
-    expect(visibleIntroductionImages(heritage, new Set())).toEqual([]);
+    // 관광사진은 국가유산·박물관·휴양림 장소에도 붙는다 — 아는 원천이면 같은 호스트 규칙이다.
+    for (const provider of [
+      'krheritage',
+      'datagokr_museum',
+      'krforest_recreation_forest',
+      'tourapi_photo_gallery',
+    ]) {
+      expect(isIntroductionImageUrl(provider, IMAGE)).toBe(true);
+    }
+    // 모르는 원천은 출처 표시 조건을 몰라 받지 않는다.
+    expect(isIntroductionImageUrl('new_source', IMAGE)).toBe(false);
+    const gallery = image({ attribution: '한국관광공사 (김지호)' });
+    const heritage = intro({
+      provider: 'krheritage',
+      overview: '설명',
+      images: [image({ url: 'https://www.khs.go.kr/a.jpg', attribution: '한국관광공사' }), gallery],
+    });
+    expect(visibleIntroductionImages(heritage, new Set())).toEqual([gallery]);
+  });
+
+  it('이미지 출처는 이미지마다 — 관광사진은 촬영자까지, 없던 옛 응답은 TourAPI 장소만 소개 출처', () => {
+    const gallery = image({ attribution: '한국관광공사 (김지호)' });
+    const heritage = intro({
+      provider: 'krheritage',
+      attribution: '국가유산청, www.khs.go.kr',
+      images: [
+        gallery,
+        image({ url: `${IMAGE}?2`, attribution: '  ' }),
+        image({ url: `${IMAGE}?3` }),
+      ],
+    });
+    expect(imageAttributionLine(gallery, heritage)).toBe('출처: 한국관광공사 (김지호)');
+    // 옛 서버 응답(이미지 출처 없음) — 그때 이미지는 TourAPI 장소에만 있었고 출처는 한국관광공사.
+    expect(imageAttribution(image(), intro())).toBe('한국관광공사');
+    expect(imageAttributionLine(image(), intro())).toBe('출처: 한국관광공사');
+    // 다른 원천에서 출처 없는 이미지는 누구의 사진인지 몰라 그리지 않는다(국가유산 출처를 붙이지 않는다).
+    expect(imageAttribution(image({ attribution: '  ' }), heritage)).toBeNull();
+    expect(visibleIntroductionImages(heritage, new Set())).toEqual([gallery]);
+    // 썸네일(마커 팝업)도 그 이미지의 출처를 붙인다 — 국가유산 출처가 관광사진에 붙지 않게.
+    expect(introductionThumbnail(heritage)?.attribution).toBe('출처: 한국관광공사 (김지호)');
+  });
+
+  it('소개 블록 아래 출처 줄은 소개문이 있을 때만(이미지만 있으면 이미지마다의 출처로 충분하다)', () => {
+    expect(
+      introductionOverviewAttribution(intro({ overview: '설명', reference_date: '2026-11-01' })),
+    ).toBe('출처: 한국관광공사 · 기준일 2026-11-01');
+    expect(introductionOverviewAttribution(intro({ overview: null }))).toBeNull();
+  });
+
+  it('2차 원천(관광사진·고캠핑·해수욕장)을 아는 원천으로 보인다', () => {
+    for (const provider of ['tourapi_photo_gallery', 'gocamping', 'mof_beach']) {
+      expect(isKnownIntroductionProvider(provider)).toBe(true);
+    }
+    expect(isKnownIntroductionProvider('durunubi')).toBe(false);
   });
 
   it('공공누리 링크는 kogl.or.kr https만 받는다', () => {
@@ -216,6 +273,7 @@ describe('sourceIntroduction', () => {
     expect(introductionThumbnail(source)).toEqual({
       image: image(),
       fit: 'contain',
+      // 사진 출처가 소개 출처와 같으면(TourAPI 사진) 기준일까지 붙인 출처 줄 하나.
       attribution: '출처: 한국관광공사 · 기준일 2026-11-01',
       licenseLabel: '공공누리 제3유형: 출처표시 + 변경금지',
       licenseUrl: 'https://www.kogl.or.kr/info/licenseType3.do',
@@ -224,6 +282,35 @@ describe('sourceIntroduction', () => {
     const next = introductionThumbnail(source, new Set([IMAGE]));
     expect(next?.image.kogl_type).toBe(4);
     expect(next?.licenseUrl).toBe('https://www.kogl.or.kr/info/licenseType4.do');
+  });
+
+  it('휴장 배지는 place의 operating_status가 temporarily_closed일 때만(모르는 값·필드 없음은 아님)', () => {
+    const place = {
+      kind: 'place',
+      feature_id: 'f',
+      name: '솔바람 캠핑장',
+      coord: null,
+      category: null,
+      category_label: null,
+      address_line: null,
+      marker_color: 'P-06',
+      marker_icon: 'campsite',
+      homepage_url: null,
+      enrichment: [],
+      degraded_providers: [],
+      containing_areas: [],
+      phone: null,
+      business_hours: null,
+      introduction: null,
+      visit_guide: null,
+      introduction_supplements: [],
+    } satisfies FeatureDetailCard;
+    expect(cardTemporarilyClosed({ ...place, operating_status: 'temporarily_closed' })).toBe(true);
+    expect(cardTemporarilyClosed({ ...place, operating_status: 'operating' })).toBe(false);
+    expect(cardTemporarilyClosed({ ...place, operating_status: 'closed_forever' })).toBe(false);
+    expect(cardTemporarilyClosed({ ...place, operating_status: null })).toBe(false);
+    expect(cardTemporarilyClosed(place)).toBe(false);
+    expect(cardTemporarilyClosed(null)).toBe(false);
   });
 
   it('썸네일 — 보일 이미지가 없거나 모르는 원천·잘못된 공공누리 링크면 null', () => {

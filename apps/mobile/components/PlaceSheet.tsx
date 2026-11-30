@@ -15,6 +15,7 @@ import {
   placeDetailsSourceLine,
   telHref,
   todayHoursLine,
+  TEMPORARILY_CLOSED_LABEL,
   type MapLink,
 } from '@pinvi/domain';
 import type {
@@ -67,7 +68,9 @@ export function PlaceSheet({ tripId, poi, coord, canEdit, onClose }: PlaceSheetP
   // 출처 소개·이용 안내는 보여 줄 값이 있을 때만 항목으로 둔다(빈 항목 없음). 응답이 늦게 와도 앞 항목
   // 버튼이 밀리지 않게 고정 항목 뒤(지도 앱 앞)에 붙는다. 깨진 이미지는 시트가 기억해 항목 존재와 내용이
   // 같은 기준(`introductionHasContent`)을 쓴다 — 내용이 사라지면 항목과 펼침도 사라진다.
-  const { introduction, visitGuide, wikipedia } = useFeatureSourceInfo(poi.feature_id);
+  const { introduction, visitGuide, wikipedia, temporarilyClosed } = useFeatureSourceInfo(
+    poi.feature_id,
+  );
   const [failedImageUrls, setFailedImageUrls] = useState<ReadonlySet<string>>(() => new Set());
   // 위키백과(ADR-082): 원천 소개문이 없으면 소개 항목 안(원천 이미지 아래), 있으면 섞지 않는 별도 항목.
   const layout = introductionLayout(introduction, wikipedia, failedImageUrls);
@@ -113,7 +116,14 @@ export function PlaceSheet({ tripId, poi, coord, canEdit, onClose }: PlaceSheetP
           accessibilityLabel={`${name} 장소 정보`}
           testID="place-sheet"
         >
-          <SheetSummary name={name} poi={poi} card={card} details={details} onClose={onClose} />
+          <SheetSummary
+            name={name}
+            poi={poi}
+            card={card}
+            details={details}
+            closed={temporarilyClosed}
+            onClose={onClose}
+          />
           <SectionToggles keys={sectionKeys} open={shownSection} onToggle={setOpenSection} />
           {shownSection ? (
             <ScrollView className="mt-2" testID={`place-sheet-${shownSection}`}>
@@ -195,12 +205,15 @@ function SheetSummary({
   poi,
   card,
   details,
+  closed,
   onClose,
 }: {
   name: string;
   poi: TripViewPoi;
   card: FeatureWeatherCard | null;
   details: PoiPlaceDetails | null;
+  /** 원천(고캠핑)이 밝힌 휴장(ADR-085). */
+  closed: boolean;
   onClose: () => void;
 }) {
   const now = useMinuteNow();
@@ -214,6 +227,17 @@ function SheetSummary({
           {name}
         </Text>
         <View className="flex-row flex-wrap items-center gap-x-3 gap-y-1">
+          {closed ? (
+            // 색만으로 전하지 않도록 글자로(테두리 배지). 기간·사유는 이용 안내 휴무 줄 원문.
+            <View
+              className="rounded-sm border border-error-text px-1.5 py-0.5"
+              testID="place-sheet-closed"
+            >
+              <Text className="text-xs font-semibold text-error-text">
+                {TEMPORARILY_CLOSED_LABEL}
+              </Text>
+            </View>
+          ) : null}
           <WeatherBadge card={card} />
           {todayHours ? (
             <Text className="text-xs text-body" testID="place-sheet-today-hours">

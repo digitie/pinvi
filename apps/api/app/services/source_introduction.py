@@ -8,7 +8,13 @@ Map은 TourAPI(관광지·문화시설·레포츠·축제)·국가유산청 설�
 규칙(원천 이용약관 + 공공누리):
 
 - 출처 문구는 원천마다 PinVi가 고정한다(`SOURCE_ATTRIBUTION`) — Map 값으로 바꿔 달지 않는다. 모르는 원천
-  (`source`)은 출처 표시 조건을 알 수 없으므로 통째로 싣지 않는다(fail-closed).
+  (`source`)은 출처 표시 조건을 알 수 없으므로 통째로 싣지 않는다(fail-closed). 2차 원천(ADR-085): 관광사진만 있는
+  place(`tourapi_photo_gallery`), 고캠핑(`gocamping`), 해양수산부 해수욕장(`mof_beach`).
+- 이미지의 출처는 **이미지마다** 둔다(`SourceImage.attribution`). Map은 관광사진(Map ADR-130 결정 8)을 국가유산·
+  박물관·휴양림 place의 원천 이미지 뒤에도 붙이므로, 소개문 출처(국가유산청 등)를 이미지에 쓰면 틀린다. 이미지 출처는
+  Map `license.attribution`이 한국관광공사 꼴(`한국관광공사` 또는 관광사진 `한국관광공사 (촬영자)`)일 때만 받고, 기관명은
+  PinVi가 고정한 채 촬영자 이름만 살린다 — 공공누리 출처표시는 저작물에 작성자 성명이 표시된 경우 그 성명도 포함한다
+  (문체부 공공누리 안내, ADR-085). 꼴이 다르면 그 이미지를 뺀다(fail-closed).
 - 이미지는 이미지마다 공공누리 유형(0~4)이 확인된 것만 싣는다. 유형·변경/상업 허용 값이 서로 맞지
   않거나 유형을 모르면 싣지 않는다. 제0유형(자유이용, 2026-01-28 신설)·제1·3유형은 늘 싣는다.
   상업적 이용금지(제2·4유형)는 `PINVI_KOGL_NONCOMMERCIAL_IMAGES_ENABLED`(기본 true — 소유자 결정
@@ -17,9 +23,10 @@ Map은 TourAPI(관광지·문화시설·레포츠·축제)·국가유산청 설�
 - 변경금지(제3·4유형)는 `no_derivatives=true`. 화면은 유형과 상관없이 모든 출처 이미지를 크롭·필터·
   오버레이 없이 원본 비율로만 그린다(`@pinvi/domain` `SOURCE_IMAGE_FIT='contain'`). 서버는 이미지를
   내려받거나 줄이지 않고 원본 URL을 그대로 넘긴다(원천 썸네일 `thumbnail_url`도 쓰지 않는다).
-- 이미지 주소는 원천별로 아는 호스트의 https만 허용한다(TourAPI `*.visitkorea.or.kr`). `http://`면 같은 주소의
-  https로 올린다(같은 파일을 받는 경로만 바꿀 뿐 이미지 변경이 아니다). 국가유산 이미지는 공공누리 유형이
-  확인되지 않아 `images`(유형 확인)로는 받지 않는다(옛 `image_url`·파일 이미지 포함).
+- 유형 확인 이미지(`images`)의 주소는 원천(`source`)이 아니라 **이미지 출처**로 거른다 — 한국관광공사 이미지 서버
+  (`*.visitkorea.or.kr`, 실제로는 `tong.visitkorea.or.kr`: TourAPI `cms/resource`·관광사진 `cms2/website`)의 https만
+  받는다. `http://`면 같은 주소의 https로 올린다(같은 파일을 받는 경로만 바꿀 뿐 이미지 변경이 아니다). 국가유산
+  이미지는 공공누리 유형이 확인되지 않아 `images`(유형 확인)로는 받지 않는다(옛 `image_url`·파일 이미지 포함).
 - 예외 — 공공누리 유형 **미확인** 국가유산 이미지(Map `visitor_info.unverified_images`, Map ADR-126 개정
   2026-11-29 소유자 결정, **내부 테스트 단계 한정**): `PINVI_UNVERIFIED_HERITAGE_IMAGES_ENABLED`(기본 true)가 켜져
   있을 때만 `unverified_images`로 따로 싣는다. 허용 호스트는 `www.khs.go.kr` https 정확 일치(원천 URL은 `http://www.khs.go.kr/…`
@@ -28,6 +35,10 @@ Map은 TourAPI(관광지·문화시설·레포츠·축제)·국가유산청 설�
   회신이 없으면 이 설정을 끈다.
 - 문장은 남은 태그 꼴·제어 문자만 걷은 평문이다(줄바꿈 보존, 요약·재작성 없음). 너무 길면 자르지 않고 뺀다.
   화면은 텍스트로만 그린다(HTML로 해석하지 않는다).
+- 해수욕장 안내(`visitor_info.beach`, Map ADR-129)는 `source == "mof_beach"`일 때만 읽는다. Map이 거르는 자리표시
+  ("없음"·"미상" 등)·0 이하 폭/길이를 PinVi도 한 번 더 거르고, 관련 사이트는 http(s) 링크만(계정·공백 거부) 받는다.
+- 영업 상태(`operating_status`)는 원천이 밝힌 값만 — 고캠핑 `facility_info.manage_status`("운영"·"휴장"), 없으면
+  고캠핑 휴무 줄 맨 앞 "현재 휴장"(Map ADR-130 결정 10). 원문을 해석하지 않는다.
 
 보조 소개(위키백과, Map ADR-131·133 `visitor_info_supplements` → `introduction_supplements`, PinVi ADR-082):
 
@@ -48,6 +59,7 @@ Map은 TourAPI(관광지·문화시설·레포츠·축제)·국가유산청 설�
 
 from __future__ import annotations
 
+import math
 import re
 import unicodedata
 from collections.abc import Callable
@@ -59,10 +71,12 @@ from app.core.config import settings
 from app.schemas.feature import (
     AccessibilityGroup,
     AccessibilityItem,
+    BeachGuide,
     FeeAudience,
     IntroductionProvider,
     IntroductionSupplement,
     KoglType,
+    OperatingStatus,
     SourceImage,
     SourceIntroduction,
     UnverifiedSourceImage,
@@ -77,11 +91,23 @@ SOURCE_ATTRIBUTION: Final[dict[IntroductionProvider, str]] = {
     "krheritage": "국가유산청, www.khs.go.kr",
     "datagokr_museum": "공공데이터포털 전국박물관미술관정보표준데이터",
     "krforest_recreation_forest": "공공데이터포털 전국휴양림표준데이터",
+    # 2차 원천(ADR-085) — Map `attribution`과 같은 값(Map ADR-130 결정 8·11, ADR-129).
+    "tourapi_photo_gallery": "한국관광공사 관광사진 갤러리",
+    "gocamping": "한국관광공사 고캠핑",
+    "mof_beach": "해양수산부",
 }
 """원천별 출처 표시 문구(Map ADR-126 `attribution`과 같은 값을 PinVi가 고정)."""
 
-_IMAGE_HOST_SUFFIX: Final[dict[IntroductionProvider, str]] = {"tourapi": ".visitkorea.or.kr"}
-"""원천별 이미지 허용 호스트. 여기 없는 원천의 이미지는 받지 않는다(국가유산 — 라이선스 코드 미확인)."""
+KTO_IMAGE_HOST_SUFFIX: Final = ".visitkorea.or.kr"
+"""공공누리 유형 확인 이미지(`images`)의 허용 호스트 — 한국관광공사 이미지 서버(실측 `tong.visitkorea.or.kr`: TourAPI
+장소 이미지 `cms/resource`(http)·관광사진 갤러리 `cms2/website`(https)). 원천(`source`)과 상관없이 이 호스트만 받는다
+— Map이 관광사진을 국가유산·박물관·휴양림 place의 원천 이미지 뒤에도 붙인다(Map ADR-130 결정 8). 그 밖의 원천은
+`images`에 이미지를 싣지 않는다(국가유산은 유형 미확인 `unverified_images`, 고캠핑·해수욕장은 이용 조건이 없어 Map이
+싣지 않는다). 앞 점 포함 접미사라 `evilvisitkorea.or.kr`·`visitkorea.or.kr.evil.example`은 맞지 않는다."""
+
+_KTO_IMAGE_ATTRIBUTION_RE: Final = re.compile(r"한국관광공사 ?\((?P<name>.+)\)")
+"""관광사진 출처 `한국관광공사 (촬영자)`(Map ADR-130 결정 8 `gallery_attribution`). 촬영자는 원문 그대로 둔다."""
+_IMAGE_ATTRIBUTION_MAX: Final = 120
 
 _UNVERIFIED_IMAGE_HOST: Final[dict[IntroductionProvider, str]] = {"krheritage": "www.khs.go.kr"}
 """공공누리 유형 미확인 이미지를 받는 원천과 그 허용 호스트 — **정확 일치**(실측 호스트, 내부 테스트 단계 —
@@ -160,6 +186,17 @@ def _text(value: Any) -> str | None:
     return stripped or None
 
 
+def _single_line(value: Any, max_length: int) -> str | None:
+    """제목·출처 문구 → 제어 문자를 지우고 공백을 하나로 접은 한 줄. 비었거나 너무 길면 None."""
+    text = _text(value)
+    if text is None:
+        return None
+    line = " ".join(_drop_control(text).split())
+    if not line or len(line) > max_length:
+        return None
+    return line
+
+
 def kogl_type(license_value: Any) -> KoglType | None:
     """옛 Map 평면 `license` 값(유형 이름 또는 원천 코드) → 공공누리 유형. 정확히 아는 값만, 나머지는 None."""
     text = _text(license_value)
@@ -212,12 +249,36 @@ def guide_text(value: Any) -> str | None:
     return _plain(value, _GUIDE_TEXT_MAX)
 
 
-def source_image_url(provider: IntroductionProvider, value: Any) -> str | None:
-    """원천 이미지 URL → https 원본 URL. 그 원천의 허용 호스트가 아니거나 모양이 이상하면 None."""
-    suffix = _IMAGE_HOST_SUFFIX.get(provider)
-    if suffix is None:
+def source_image_url(value: Any) -> str | None:
+    """공공누리 유형 확인 이미지 URL → https 원본 URL. 한국관광공사 이미지 서버가 아니거나 모양이 이상하면 None.
+
+    원천(`source`)을 보지 않는다 — 허용은 이미지 출처(호스트)로 정한다(`KTO_IMAGE_HOST_SUFFIX`).
+    """
+    return _https_image_url(value, lambda host: host.endswith(KTO_IMAGE_HOST_SUFFIX))
+
+
+def kto_image_attribution(raw_license: Any) -> str | None:
+    """Map `ContentLicense.attribution` → 한국관광공사 이미지의 출처 표시. 꼴이 다르면 None(그 이미지를 뺀다).
+
+    - `한국관광공사` — TourAPI 장소 이미지, 촬영자 원문이 없는 관광사진.
+    - `한국관광공사 (촬영자)` — 관광사진(Map ADR-130 결정 8). 기관명은 PinVi가 고정하고 촬영자 이름만 원문 그대로
+      살린다(제어 문자 제거·공백 접기만). 공공누리 출처표시는 저작물에 작성자 성명이 표시된 경우 그 성명도 포함한다
+      (문체부 공공누리 안내 — ADR-085 근거). 관광사진 응답은 촬영자(`galPhotographer`)를 준다.
+    """
+    if not isinstance(raw_license, dict):
         return None
-    return _https_image_url(value, lambda host: host.endswith(suffix))
+    text = _single_line(raw_license.get("attribution"), _IMAGE_ATTRIBUTION_MAX)
+    if text is None:
+        return None
+    if text == TOURAPI_ATTRIBUTION:
+        return text
+    match = _KTO_IMAGE_ATTRIBUTION_RE.fullmatch(text)
+    if match is None:
+        return None
+    name = match["name"].strip()
+    if not name or name == TOURAPI_ATTRIBUTION:
+        return TOURAPI_ATTRIBUTION
+    return f"{TOURAPI_ATTRIBUTION} ({name})"
 
 
 def unverified_image_url(provider: IntroductionProvider, value: Any) -> str | None:
@@ -247,7 +308,7 @@ def _https_image_url(value: Any, host_allowed: Callable[[str], bool]) -> str | N
 
 def tourapi_image_url(value: Any) -> str | None:
     """TourAPI 이미지 URL → https 원본 URL(`*.visitkorea.or.kr`만)."""
-    return source_image_url("tourapi", value)
+    return source_image_url(value)
 
 
 def _alt(name: str, caption: Any, index: int) -> str:
@@ -272,10 +333,11 @@ def kogl_type_shown(kind: KoglType) -> bool:
     return kind in (0, 1, 3) or settings.pinvi_kogl_noncommercial_images_enabled
 
 
-def _image(url: str, alt: str, license_type: KoglType) -> SourceImage:
+def _image(url: str, alt: str, license_type: KoglType, attribution: str) -> SourceImage:
     return SourceImage(
         url=url,
         alt=alt,
+        attribution=attribution,
         kogl_type=license_type,
         no_derivatives=license_type in (3, 4),
         license_label=_KOGL_LABEL[license_type],
@@ -405,12 +467,14 @@ def visitor_introduction(info: Any, *, name: str) -> SourceIntroduction | None:
             break
         if not isinstance(raw, dict):
             continue
-        url = source_image_url(provider, raw.get("url"))
+        url = source_image_url(raw.get("url"))
         license_type = image_license_type(raw.get("license"))
-        if url is None or license_type is None or url in seen:
+        attribution = kto_image_attribution(raw.get("license"))
+        if url is None or license_type is None or attribution is None or url in seen:
             continue
         seen.add(url)
-        images.append(_image(url, _alt(name, raw.get("caption"), len(images)), license_type))
+        alt = _alt(name, raw.get("caption"), len(images))
+        images.append(_image(url, alt, license_type, attribution))
     unverified = _unverified_images(
         provider, info.get("unverified_images"), name=name, seen=seen, first_index=len(images)
     )
@@ -461,6 +525,82 @@ def _accessibility(raw: Any) -> list[AccessibilityItem]:
     return items
 
 
+_PLACEHOLDER_TEXT: Final[frozenset[str]] = frozenset(
+    {"없음", "미상", "해당없음", "해당 없음", "-", "--", "null", "none", "n/a"}
+)
+"""값이 아닌 자리표시(해수욕장 원천 실측 `linkAddr` "없음" — Map ADR-129 결정 5). Map이 "없음"·"미상"·"해당없음"·
+"해당 없음"을 이미 거르지만 PinVi도 한 번 더 거른다(대소문자 무시). 특징·사이트 이름·비상연락처에만 쓴다 — 휴무 "없음"은
+뜻 있는 원문이라 이용 안내 칸에는 쓰지 않는다."""
+_METERS_MAX: Final = 100_000.0
+_SITE_NAME_MAX: Final = 200
+
+
+def _beach_text(value: Any) -> str | None:
+    text = guide_text(value)
+    return None if text is None or text.lower() in _PLACEHOLDER_TEXT else text
+
+
+def _meters(value: Any) -> float | None:
+    """폭·총연장(m) — 0 이하·비정상·100 km 초과는 "모름"이다(Map `_meters`와 같은 경계, 지어내지 않는다)."""
+    if isinstance(value, bool) or not isinstance(value, int | float):
+        return None
+    number = float(value)
+    if not math.isfinite(number) or not 0 < number <= _METERS_MAX:
+        return None
+    return number
+
+
+def external_link_url(value: Any) -> str | None:
+    """원천이 단 외부 연결 URL → 그대로(http·https만). 계정·공백·제어 문자·호스트 없음·잘못된 포트는 None.
+
+    이미지가 아니라 사용자가 눌러 가는 링크라 https로 올리지 않는다(원천 사이트 상당수가 http다 — Map ADR-129).
+    """
+    text = _text(value)
+    if text is None or len(text) > 2048 or any(ch.isspace() for ch in text):
+        return None
+    if any(unicodedata.category(ch) in ("Cc", "Cf") for ch in text):
+        return None
+    try:
+        parts = urlsplit(text)
+        _ = parts.port
+    except ValueError:
+        return None
+    if parts.scheme.lower() not in ("http", "https") or not parts.hostname:
+        return None
+    if parts.username or parts.password:
+        return None
+    return text
+
+
+def beach_guide(info: Any) -> BeachGuide | None:
+    """Map `visitor_info.beach`(`BeachProfile`, Map ADR-129) → 해수욕장 안내. 해수욕장 원천이 아니거나 값이 없으면 None.
+
+    - 출처가 틀리지 않게 `source == "mof_beach"`일 때만 읽는다(Map도 모델 검증으로 같은 제약을 건다).
+    - 칸마다 따로 거른다(어긋난 칸만 빠지고 나머지는 남는다). 모르는 칸은 무시한다.
+    - 사이트 이름은 링크가 있을 때만 — 링크 없는 이름은 연결이 아니다(Map 규칙과 같다).
+    """
+    if not isinstance(info, dict) or _provider(info) != "mof_beach":
+        return None
+    raw = info.get("beach")
+    if not isinstance(raw, dict):
+        return None
+    url = external_link_url(raw.get("related_site_url"))
+    site_name = _single_line(raw.get("related_site_name"), _SITE_NAME_MAX) if url else None
+    if site_name is not None and site_name.lower() in _PLACEHOLDER_TEXT:
+        site_name = None
+    fields: dict[str, Any] = {
+        "characteristics": _beach_text(raw.get("characteristics")),
+        "width_m": _meters(raw.get("width_m")),
+        "length_m": _meters(raw.get("length_m")),
+        "related_site_name": site_name,
+        "related_site_url": url,
+        "emergency_contact": _beach_text(raw.get("emergency_contact")),
+    }
+    if all(value is None for value in fields.values()):
+        return None
+    return BeachGuide.model_validate(fields)
+
+
 def visit_guide(info: Any) -> VisitGuide | None:
     """Map `visitor_info` → 이용 안내. 출처 말고 보여 줄 값이 없으면 None."""
     if not isinstance(info, dict):
@@ -479,6 +619,7 @@ def visit_guide(info: Any) -> VisitGuide | None:
             "fees": _fees(info.get("fees")),
             "accommodation_available": accommodation if isinstance(accommodation, bool) else None,
             "accessibility": _accessibility(info.get("accessibility")),
+            "beach": beach_guide(info),
         }
     )
     has_value = (
@@ -486,8 +627,39 @@ def visit_guide(info: Any) -> VisitGuide | None:
         or bool(guide.fees)
         or guide.accommodation_available is not None
         or bool(guide.accessibility)
+        or guide.beach is not None
     )
     return guide if has_value else None
+
+
+_MANAGE_STATUS: Final[dict[str, OperatingStatus]] = {
+    "운영": "operating",
+    "휴장": "temporarily_closed",
+}
+"""고캠핑 운영 상태 원문(`manageSttus`) → 영업 상태. Map은 "운영"·"휴장"만 싣는다(그 밖은 은퇴 — ADR-130 결정 10)."""
+TEMPORARILY_CLOSED_PREFIX: Final = "현재 휴장"
+"""고캠핑 휴무 줄 맨 앞 표시(Map `tourapi_gocamping._rest_period`) — 운영 상태 칸이 없을 때의 대체 근거."""
+
+
+def place_operating_status(dto: dict[str, Any]) -> OperatingStatus | None:
+    """원천이 밝힌 영업 상태. 모르면 None(추측하지 않는다).
+
+    1. `detail.facility_info.manage_status`가 "운영"·"휴장"이면 그것(앞뒤 공백만 무시, 그 밖의 값은 모름).
+    2. 없으면 고캠핑 방문 안내(`visitor_info.source == "gocamping"`)의 휴무 줄이 "현재 휴장"으로 시작할 때 휴장.
+    """
+    detail = dto.get("detail")
+    facility = detail.get("facility_info") if isinstance(detail, dict) else None
+    raw_status = facility.get("manage_status") if isinstance(facility, dict) else None
+    status = _MANAGE_STATUS.get(raw_status.strip()) if isinstance(raw_status, str) else None
+    if status is not None:
+        return status
+    info = visitor_info_of(dto)
+    if info is None or _provider(info) != "gocamping":
+        return None
+    rest = guide_text(info.get("rest_days"))
+    if rest is not None and rest.startswith(TEMPORARILY_CLOSED_PREFIX):
+        return "temporarily_closed"
+    return None
 
 
 def tourapi_introduction(detail: Any, *, name: str) -> SourceIntroduction | None:
@@ -502,7 +674,7 @@ def tourapi_introduction(detail: Any, *, name: str) -> SourceIntroduction | None
     images: list[SourceImage] = []
     image_url = tourapi_image_url(facility.get("image_url"))
     if image_url is not None and license_type is not None and kogl_type_shown(license_type):
-        images.append(_image(image_url, _alt(name, None, 0), license_type))
+        images.append(_image(image_url, _alt(name, None, 0), license_type, TOURAPI_ATTRIBUTION))
     if overview is None and not images:
         return None
     # TourAPI 행의 출처는 늘 한국관광공사다 — Map 값으로 바꿔 달지 않는다(이용약관 필수 표시).
@@ -549,17 +721,6 @@ _CC_BY_SA_FLAGS: Final = (
     "derivatives_allowed",
     "commercial_allowed",
 )
-
-
-def _single_line(value: Any, max_length: int) -> str | None:
-    """제목·출처 문구 → 제어 문자를 지우고 공백을 하나로 접은 한 줄. 비었거나 너무 길면 None."""
-    text = _text(value)
-    if text is None:
-        return None
-    line = " ".join(_drop_control(text).split())
-    if not line or len(line) > max_length:
-        return None
-    return line
 
 
 def wikipedia_url(value: Any) -> str | None:

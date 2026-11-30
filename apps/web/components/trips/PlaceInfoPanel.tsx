@@ -1,6 +1,7 @@
 'use client';
 
 import { SourceIntroduction } from '@/components/map/SourceIntroduction';
+import { TemporarilyClosedBadge } from '@/components/map/TemporarilyClosedBadge';
 import { VisitGuide } from '@/components/map/VisitGuide';
 import { WikipediaIntroduction } from '@/components/map/WikipediaIntroduction';
 import { PoiWeatherBadge } from '@/components/weather/WeatherBadge';
@@ -17,6 +18,7 @@ import { useMinuteNow, usePoiWeather } from '@/lib/usePoiWeather';
 import {
   activeAlerts,
   cardIntroduction,
+  cardTemporarilyClosed,
   cardVisitGuide,
   cardWikipedia,
   introductionLayout,
@@ -351,12 +353,15 @@ function PanelSummary({
   name,
   todayHours,
   alerts,
+  closed,
 }: {
   tripId: string;
   poi: TripViewPoi;
   name: string;
   todayHours: string | null;
   alerts: WeatherAlert[];
+  /** 원천(고캠핑)이 밝힌 휴장(ADR-085) — 요약에 "현재 휴장" 배지. */
+  closed: boolean;
 }) {
   const resolutionNotice = featureResolutionNotice(poi.feature_resolution_state);
   return (
@@ -368,6 +373,7 @@ function PanelSummary({
         className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-body"
         data-testid="place-info-summary"
       >
+        {closed && <TemporarilyClosedBadge testId="place-info-closed" />}
         <PoiWeatherBadge tripId={tripId} poiId={poi.poi_id} placeName={name} />
         {todayHours && (
           <span className="inline-flex items-center gap-1" data-testid="place-info-today-hours">
@@ -590,6 +596,7 @@ export function PlaceInfoPanel({
           name={name}
           todayHours={todayHours}
           alerts={alerts}
+          closed={cardTemporarilyClosed(featureCard)}
         />
         <button
           type="button"

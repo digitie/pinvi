@@ -199,4 +199,115 @@ describe('FeatureDetailCardBody — 이용 안내', () => {
     render(<FeatureDetailCardBody card={placeCard(guide())} />);
     expect(screen.queryByTestId('feature-detail-card-body-visit-guide-section')).toBeNull();
   });
+
+  it('고캠핑 휴장 장소는 분류 옆에 "현재 휴장" 배지, 휴무 줄은 원문 그대로(ADR-085)', () => {
+    const camping = guide({
+      provider: 'gocamping',
+      attribution: '한국관광공사 고캠핑',
+      rest_days: '현재 휴장 · 휴장기간 2026-12-01 ~ 2027-02-28',
+    });
+    const { rerender } = render(
+      <FeatureDetailCardBody
+        card={{
+          ...placeCard(camping),
+          category_label: '캠핑장',
+          operating_status: 'temporarily_closed',
+        }}
+      />,
+    );
+    const badge = screen.getByTestId('feature-detail-card-body-closed');
+    expect(badge).toHaveTextContent('현재 휴장');
+    expect(screen.getByTestId('feature-detail-card-body-visit-guide-rest_days')).toHaveTextContent(
+      '현재 휴장 · 휴장기간 2026-12-01 ~ 2027-02-28',
+    );
+    expect(
+      screen.getByTestId('feature-detail-card-body-visit-guide-attribution'),
+    ).toHaveTextContent('출처: 한국관광공사 고캠핑');
+    // 운영 중·모르는 값·필드 없음은 배지가 없다.
+    for (const status of ['operating', 'closed_forever', null, undefined]) {
+      rerender(
+        <FeatureDetailCardBody
+          card={{ ...placeCard(camping), category_label: '캠핑장', operating_status: status }}
+        />,
+      );
+      expect(screen.queryByTestId('feature-detail-card-body-closed')).toBeNull();
+    }
+  });
+});
+
+describe('VisitGuide — 해수욕장 안내(ADR-085)', () => {
+  function beach(over: Partial<NonNullable<Guide['beach']>> = {}): Guide {
+    return guide({
+      provider: 'mof_beach',
+      attribution: '해양수산부',
+      beach: {
+        characteristics: '모래',
+        width_m: 60,
+        length_m: 1800,
+        related_site_name: '강릉 관광',
+        related_site_url: 'http://www.gn.go.kr/tour',
+        emergency_contact: '경포보건지소(033-640-4531)',
+        ...over,
+      },
+    });
+  }
+
+  it('폭·길이(단위)·특징·관련 사이트(새 창)·비상연락처(tel)를 제목 있는 칸으로 그린다', () => {
+    render(<VisitGuide guide={beach()} testId={T} />);
+    const section = screen.getByRole('region', { name: '해수욕장 안내' });
+    expect(within(section).getByRole('heading', { level: 4, name: '해수욕장 안내' })).toBeVisible();
+    expect(within(section).getByTestId(`${T}-beach-characteristics`)).toHaveTextContent('특징모래');
+    expect(within(section).getByTestId(`${T}-beach-width`)).toHaveTextContent('해변 폭60m');
+    expect(within(section).getByTestId(`${T}-beach-length`)).toHaveTextContent(
+      '해변 길이(총연장)1,800m',
+    );
+    const link = within(section).getByTestId(`${T}-beach-related-site-link`);
+    expect(link).toHaveAttribute('href', 'http://www.gn.go.kr/tour');
+    expect(link).toHaveAttribute('target', '_blank');
+    expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+    expect(link).toHaveAccessibleName(/^강릉 관광\s?\(새 창\)$/);
+    const contact = within(section).getByTestId(`${T}-beach-emergency_contact`);
+    // 원문 그대로(보건지소 이름 포함), 전화번호만 tel 링크.
+    expect(contact).toHaveTextContent('경포보건지소(033-640-4531)');
+    expect(within(contact).getByTestId(`${T}-beach-tel`)).toHaveAttribute('href', 'tel:0336404531');
+    expect(screen.getByTestId(`${T}-attribution`)).toHaveTextContent('출처: 해양수산부');
+  });
+
+  it('자리표시·0·위험한 링크는 칸에서 빠지고, 남는 것이 없으면 블록이 없다', () => {
+    const { container, rerender } = render(
+      <VisitGuide
+        guide={beach({
+          related_site_url: 'javascript:alert(1)',
+          width_m: 0,
+          characteristics: '없음',
+        })}
+        testId={T}
+      />,
+    );
+    expect(screen.queryByTestId(`${T}-beach-related_site`)).toBeNull();
+    expect(screen.queryByTestId(`${T}-beach-width`)).toBeNull();
+    expect(screen.queryByTestId(`${T}-beach-characteristics`)).toBeNull();
+    expect(screen.getByTestId(`${T}-beach-length`)).toBeInTheDocument();
+    expect(container.querySelector('a[href^="javascript"]')).toBeNull();
+    rerender(
+      <VisitGuide
+        guide={beach({
+          characteristics: null,
+          width_m: null,
+          length_m: null,
+          related_site_url: null,
+          emergency_contact: '미상',
+        })}
+        testId={T}
+      />,
+    );
+    expect(container).toBeEmptyDOMElement();
+  });
+
+  it('해수욕장 원천이 아니면 beach 값이 와도 그리지 않는다', () => {
+    const { container } = render(
+      <VisitGuide guide={{ ...beach(), provider: 'tourapi' }} testId={T} />,
+    );
+    expect(container).toBeEmptyDOMElement();
+  });
 });

@@ -293,6 +293,65 @@ describe('FeaturePopupCard — 지도 팝업 상세 미리보기', () => {
     expect(screen.queryByTestId('feature-popup-license')).toBeNull();
   });
 
+  it('국가유산 장소의 관광사진은 사진 곁에 촬영자 출처, 소개문 출처는 따로(ADR-085)', () => {
+    const gallery = 'https://tong.visitkorea.or.kr/cms2/website/63/2541463.jpg';
+    const heritage = {
+      ...CARD,
+      name: '경복궁',
+      introduction: {
+        provider: 'krheritage',
+        attribution: '국가유산청, www.khs.go.kr',
+        reference_date: null,
+        overview: '조선의 정궁이다.',
+        images: [
+          {
+            url: gallery,
+            alt: '근정전',
+            attribution: '한국관광공사 (김지호)',
+            kogl_type: 1,
+            no_derivatives: false,
+            license_label: '공공누리 제1유형: 출처표시',
+            license_url: 'https://www.kogl.or.kr/info/licenseType1.do',
+          },
+        ],
+        kogl_type: 1,
+        license_label: null,
+        license_url: null,
+      },
+    } as FeatureDetailCard;
+    render(
+      <FeaturePopupCard
+        name="경복궁"
+        card={heritage}
+        onClose={vi.fn()}
+        testId="feature-map"
+        now={NOW}
+      />,
+    );
+    expect(screen.getByTestId('feature-popup-thumbnail')).toHaveAttribute('src', gallery);
+    expect(screen.getByTestId('feature-popup-attribution')).toHaveTextContent(
+      '출처: 한국관광공사 (김지호) · 공공누리 제1유형: 출처표시',
+    );
+    expect(screen.getByTestId('feature-popup-attribution')).not.toHaveTextContent('국가유산청');
+    expect(screen.getByTestId('feature-popup-overview-attribution')).toHaveTextContent(
+      '출처: 국가유산청, www.khs.go.kr',
+    );
+  });
+
+  it('사진 출처가 소개 출처와 같으면(TourAPI) 출처 줄은 하나다', () => {
+    render(
+      <FeaturePopupCard
+        name="늘푸른약국"
+        card={CARD}
+        onClose={vi.fn()}
+        testId="feature-map"
+        now={NOW}
+      />,
+    );
+    expect(screen.getAllByText(/출처: 한국관광공사/)).toHaveLength(1);
+    expect(screen.queryByTestId('feature-popup-overview-attribution')).toBeNull();
+  });
+
   it('유형 미확인 사진이 서버 설정으로 꺼져(빈 목록) 있으면 사진 없이 소개·출처만', () => {
     const heritage = {
       ...CARD,

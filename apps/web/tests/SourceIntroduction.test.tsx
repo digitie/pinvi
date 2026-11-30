@@ -93,6 +93,10 @@ describe('SourceIntroduction', () => {
     render(<SourceIntroduction introduction={intro()} testId={T} />);
     const line = screen.getByTestId(`${T}-attribution`);
     expect(line).toHaveTextContent('출처: 한국관광공사');
+    // 사진 출처는 이미지 출처가 없던 옛 응답(TourAPI)이면 소개 출처(한국관광공사)를 쓴다.
+    expect(
+      within(screen.getByTestId(`${T}-figure`)).getByTestId(`${T}-image-attribution`),
+    ).toHaveTextContent('출처: 한국관광공사');
     // 공공누리 유형은 이미지에 걸린 조건이라 그 이미지 바로 아래에 붙는다.
     const license = within(screen.getByTestId(`${T}-figure`)).getByTestId(`${T}-license`);
     expect(license).toHaveTextContent('공공누리 제3유형: 출처표시 + 변경금지');
@@ -145,6 +149,12 @@ describe('SourceIntroduction', () => {
     expect(screen.queryByTestId(`${T}-image`)).not.toBeInTheDocument();
   });
 
+  it('이미지만 있고 소개문이 없으면 블록 아래 출처 줄 없이 사진 출처만 붙는다', () => {
+    render(<SourceIntroduction introduction={intro({ overview: null })} testId={T} />);
+    expect(screen.queryByTestId(`${T}-attribution`)).not.toBeInTheDocument();
+    expect(screen.getByTestId(`${T}-image-attribution`)).toHaveTextContent('출처: 한국관광공사');
+  });
+
   it('이미지를 불러오지 못하면 틀을 남기지 않고, 소개문이 없으면 블록째 숨긴다', () => {
     render(<SourceIntroduction introduction={intro({ overview: null })} testId={T} />);
     fireEvent.error(screen.getByTestId(`${T}-image`));
@@ -185,11 +195,57 @@ describe('SourceIntroduction', () => {
         testId={T}
       />,
     );
-    // 이미지 허용 호스트가 없는 원천(국가유산)은 이미지를 그리지 않는다.
+    // 국가유산 장소의 이미지인데 이미지 출처가 없으면 누구의 사진인지 몰라 그리지 않는다(국가유산 출처를 붙이지 않는다).
     expect(screen.queryByTestId(`${T}-image`)).not.toBeInTheDocument();
     expect(screen.getByTestId(`${T}-attribution`)).toHaveTextContent(
       '출처: 국가유산청, www.khs.go.kr',
     );
+  });
+
+  it('관광사진은 국가유산 장소에서도 보이고, 사진마다 촬영자 출처를 소개문 출처와 따로 붙인다(ADR-085)', () => {
+    const gallery = 'https://tong.visitkorea.or.kr/cms2/website/63/2541463.jpg';
+    render(
+      <SourceIntroduction
+        introduction={intro({
+          provider: 'krheritage',
+          attribution: '국가유산청, www.khs.go.kr',
+          overview: '조선의 정궁이다.',
+          images: [{ url: gallery, alt: '근정전', attribution: '한국관광공사 (김지호)', ...TYPE1 }],
+        })}
+        testId={T}
+      />,
+    );
+    const figure = screen.getByTestId(`${T}-figure`);
+    expect(within(figure).getByTestId(`${T}-image`)).toHaveAttribute('src', gallery);
+    expect(within(figure).getByTestId(`${T}-image-attribution`)).toHaveTextContent(
+      '출처: 한국관광공사 (김지호)',
+    );
+    expect(within(figure).getByTestId(`${T}-license`)).toHaveTextContent('공공누리 제1유형');
+    // 소개문 출처는 블록 아래 따로 — 국가유산청이 사진의 출처로 읽히지 않게.
+    const line = screen.getByTestId(`${T}-attribution`);
+    expect(line).toHaveTextContent('출처: 국가유산청, www.khs.go.kr');
+    expect(figure).not.toContainElement(line);
+  });
+
+  it('관광사진만 있는 장소(소개문 없음)는 사진마다의 출처만 — 블록 아래 출처 줄은 없다', () => {
+    render(
+      <SourceIntroduction
+        introduction={intro({
+          provider: 'tourapi_photo_gallery',
+          attribution: '한국관광공사 관광사진 갤러리',
+          overview: null,
+          images: [
+            { url: IMAGE, alt: '경복궁', attribution: '한국관광공사 (라이브스튜디오)', ...TYPE1 },
+          ],
+        })}
+        testId={T}
+      />,
+    );
+    expect(screen.getByTestId(T)).toHaveAttribute('data-provider', 'tourapi_photo_gallery');
+    expect(screen.getByTestId(`${T}-image-attribution`)).toHaveTextContent(
+      '출처: 한국관광공사 (라이브스튜디오)',
+    );
+    expect(screen.queryByTestId(`${T}-attribution`)).not.toBeInTheDocument();
   });
 
   it('이미지 틀은 고정 높이이고 모서리를 깎지 않는다(변경금지 — 원본 그대로)', () => {

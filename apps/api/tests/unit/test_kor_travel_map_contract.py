@@ -449,6 +449,8 @@ _CONSUMED_FIELD_CONTRACTS: dict[str, dict[str, dict[str, Any]]] = {
         },
     },
     "ContentLicense": {
+        # 이미지마다의 출처 — 한국관광공사 꼴(관광사진은 "한국관광공사 (촬영자)")만 받는다(ADR-085).
+        "attribution": {"type": "string", "required": True, "nullable": False},
         "kogl_type": {
             "type": "integer",
             "minimum": 0,

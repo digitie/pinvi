@@ -248,7 +248,15 @@ KoglType = Literal[0, 1, 2, 3, 4]
 """공공누리 유형 0~4(kogl.or.kr `licenseType{0..4}.do`). 3·4유형은 변경금지, 2·4유형은 상업적 이용금지."""
 
 IntroductionProvider = Literal[
-    "tourapi", "krheritage", "datagokr_museum", "krforest_recreation_forest"
+    "tourapi",
+    "krheritage",
+    "datagokr_museum",
+    "krforest_recreation_forest",
+    # Map 2차 원천(ADR-085): 관광사진 갤러리만 있는 place(Map ADR-130 결정 8 — 저장값이 아닌 공개 읽기 투영),
+    # 고캠핑 캠핑장(ADR-130 결정 10·11), 해양수산부 해수욕장(ADR-129).
+    "tourapi_photo_gallery",
+    "gocamping",
+    "mof_beach",
 ]
 """출처 소개·이용 안내를 만든 원천 — Map `PlaceVisitorInfo.source`(ADR-126)와 같은 값."""
 
@@ -256,11 +264,15 @@ IntroductionProvider = Literal[
 class SourceImage(BaseModel):
     """출처 원본 이미지 1장. 원본 URL을 그대로 보여 주고 원본으로 연결한다(서버 가공·썸네일 없음).
 
-    공공누리 표시는 이미지마다 다르다(대표 사진 제3유형, 갤러리 제1유형 등) — 화면은 이미지마다 붙인다.
+    공공누리 표시와 출처는 이미지마다 다르다(대표 사진 제3유형, 갤러리 제1유형 등 — 관광사진은 촬영자까지) —
+    화면은 이미지마다 붙인다.
     """
 
     url: str = Field(max_length=2048)  # https 원본 — 화면은 이 주소를 그대로 쓴다
     alt: str = Field(max_length=200)
+    # 이 이미지의 출처 표시 — "한국관광공사" 또는 관광사진 "한국관광공사 (촬영자)"(ADR-085). 소개문 출처
+    # (`SourceIntroduction.attribution` — 국가유산청 등)와 다를 수 있어 이미지마다 둔다.
+    attribution: str = Field(max_length=200)
     kogl_type: KoglType
     # 변경금지(제3·4유형)면 true. 화면은 유형과 상관없이 모든 출처 이미지를 크롭·필터 없이 원본 비율
     # (object-fit: contain, `@pinvi/domain` SOURCE_IMAGE_FIT — ADR-080)로만 그린다.
@@ -291,7 +303,8 @@ class SourceIntroduction(BaseModel):
     """출처가 준 장소 소개 — 소개문·원본 이미지(갤러리)·출처 표시. 출처 표시는 화면 필수 항목이다.
 
     `overview`는 서버가 HTML을 걷어 낸 평문이고(줄바꿈 보존), 화면은 텍스트로만 그린다.
-    `attribution`은 원천별로 PinVi가 고정한 출처 문구다(Map 값으로 바꿔 달지 않는다).
+    `attribution`은 원천별로 PinVi가 고정한 출처 문구다(Map 값으로 바꿔 달지 않는다) — 소개문의 출처다.
+    이미지의 출처는 이미지마다(`images[].attribution`) 따로 있다(국가유산 소개문 + 관광사진처럼 다를 수 있다).
     """
 
     provider: IntroductionProvider
@@ -357,6 +370,22 @@ class AccessibilityItem(BaseModel):
     text: str = Field(max_length=2000)
 
 
+class BeachGuide(BaseModel):
+    """해수욕장 안내 — Map `visitor_info.beach`(`BeachProfile`, 해양수산부 해수욕장정보 — Map ADR-129) 투영.
+
+    문장은 원천 그대로의 평문이다(해석하지 않는다). 폭·총연장은 미터(원천 포털 명세 "해변폭(m)"·"해변총연장(m)")
+    이고 0 이하·비정상 값은 서버가 뺀다. 관련 사이트는 해수욕장 홈페이지가 아니라 원천이 단 연결(지자체 관광 안내
+    등)이고, 비상연락처는 대표 전화가 아니라 보건지소 등의 원문이다 — 화면은 그 이름 그대로 따로 보인다.
+    """
+
+    characteristics: str | None = Field(default=None, max_length=2000)  # 해변 특징 원문("모래" 등)
+    width_m: float | None = Field(default=None, gt=0, le=100_000)
+    length_m: float | None = Field(default=None, gt=0, le=100_000)
+    related_site_name: str | None = Field(default=None, max_length=200)
+    related_site_url: str | None = Field(default=None, max_length=2048)  # http(s)만(서버 검증)
+    emergency_contact: str | None = Field(default=None, max_length=2000)
+
+
 class VisitGuide(BaseModel):
     """이용 안내 — Map `visitor_info`(ADR-126)의 이용시간·휴무·주차·요금·무장애 투영.
 
@@ -384,12 +413,20 @@ class VisitGuide(BaseModel):
     accommodation_available: bool | None = None
     pet_note: str | None = Field(default=None, max_length=2000)
     accessibility: list[AccessibilityItem] = Field(default_factory=list, max_length=40)
+    # 해수욕장 안내(`provider == "mof_beach"`일 때만, ADR-085). 보여 줄 값이 없으면 null이다.
+    beach: BeachGuide | None = None
+
+
+OperatingStatus = Literal["operating", "temporarily_closed"]
+"""장소 영업 상태 — 원천이 명시할 때만(고캠핑 `facility_info.manage_status` "운영"·"휴장", Map ADR-130 결정 10)."""
 
 
 class PlaceDetailCard(DetailCardBase):
     kind: Literal["place"] = "place"
     phone: str | None = None
     business_hours: str | None = None
+    # 원천이 밝힌 영업 상태(ADR-085). `temporarily_closed`면 화면이 "현재 휴장" 배지를 붙인다. 모르면 null.
+    operating_status: OperatingStatus | None = None
     # 출처 소개(소개문·원본 이미지·출처/공공누리 표시). 보여 줄 값이 없으면 null이다.
     introduction: SourceIntroduction | None = None
     # 이용 안내(이용시간·휴무·주차·요금·무장애·반려동물 동반 여부 한 줄). 보여 줄 값이 없으면 null이다.

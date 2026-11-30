@@ -28,6 +28,7 @@ from app.services.opening_hours import opening_hours_text
 from app.services.place_search import kakao_document_to_result, naver_item_to_result
 from app.services.source_introduction import (
     introduction_supplements,
+    place_operating_status,
     source_introduction,
     source_visit_guide,
     visitor_introduction,
@@ -142,13 +143,14 @@ def _first_http(source: Any, *keys: str) -> str | None:
 
 
 def _homepage(urls: Any, detail: Any) -> str | None:
-    """`urls`(정본) → place detail `facility_info.url`(반려동반여행 등 출처가 주는 홈페이지).
+    """`urls`(정본) → place detail `facility_info.url`(반려동반여행 등 출처가 주는 홈페이지)·`homepage_url`(고캠핑
+    — Map ADR-130 결정 11, `urls`에 올리지 않는다).
 
     http(s)가 아닌 값은 키마다 건너뛴다 — 앞 키의 잘못된 값이 뒤 키의 정상 URL을 가리지 않게.
     """
     facility = detail.get("facility_info") if isinstance(detail, dict) else None
     return _first_http(urls, "homepage", "website", "url", "home") or _first_http(
-        facility, "url", "homepage"
+        facility, "url", "homepage", "homepage_url"
     )
 
 
@@ -209,6 +211,7 @@ def build_detail_card(
             **common,
             phone=_phone(detail),
             business_hours=_business_hours(detail),
+            operating_status=place_operating_status(dto),
             introduction=source_introduction(dto, name=common["name"]),
             visit_guide=source_visit_guide(dto),
             introduction_supplements=introduction_supplements(dto),

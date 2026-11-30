@@ -10,11 +10,12 @@ import {
 } from 'react-native';
 import {
   SOURCE_IMAGE_FIT,
+  imageAttributionLine,
   introductionNeedsCollapse,
+  introductionOverviewAttribution,
   isIntroductionImageUrl,
   isKoglLicenseUrl,
   isUnverifiedIntroductionImageUrl,
-  sourceAttributionLine,
   unverifiedImageCaption,
   visibleIntroductionImages,
   visibleUnverifiedImages,
@@ -29,21 +30,23 @@ const NO_FAILED: ReadonlySet<string> = new Set();
 const GALLERY_ITEM_WIDTH = 260;
 
 /**
- * 원본 이미지 1장 + 그 이미지의 공공누리 표시 — 원본 URL 그대로 보이고 누르면 원본을 연다. 변경금지(제3·4유형)를
+ * 원본 이미지 1장 + 그 이미지의 출처·공공누리 표시 — 원본 URL 그대로 보이고 누르면 원본을 연다. 변경금지(제3·4유형)를
  * 지키려고 유형과 상관없이 모든 이미지를 크롭·오버레이·모서리 깎기 없이 원본 비율(`SOURCE_IMAGE_FIT` =
- * `resizeMode="contain"`, `@pinvi/domain` 공용 규칙 — ADR-080)로만 그린다.
+ * `resizeMode="contain"`, `@pinvi/domain` 공용 규칙 — ADR-080)로만 그린다. 출처는 이미지마다다(관광사진은
+ * 촬영자까지 — ADR-085).
  */
 function OriginalImage({
-  provider,
+  introduction,
   image,
   width,
   onError,
 }: {
-  provider: string;
+  introduction: SourceIntroductionData;
   image: SourceImage;
   width: number | '100%';
   onError: () => void;
 }) {
+  const { provider } = introduction;
   return (
     <View style={{ width }} className="gap-0.5" testID="place-sheet-introduction-figure">
       <Pressable
@@ -66,6 +69,9 @@ function OriginalImage({
           testID="place-sheet-introduction-image"
         />
       </Pressable>
+      <Text className="text-xs text-muted" testID="place-sheet-introduction-image-attribution">
+        {imageAttributionLine(image, introduction)}
+      </Text>
       {isKoglLicenseUrl(image.license_url) ? (
         <Pressable
           accessibilityRole="link"
@@ -147,11 +153,11 @@ function imageKey(item: GalleryItem): string {
 
 /** 여러 장 — 화면 가까이 있는 사진만 그린다(가상화). 보이지 않는 사진까지 미리 받지 않는다. */
 function Gallery({
-  provider,
+  introduction,
   images,
   onImageError,
 }: {
-  provider: string;
+  introduction: SourceIntroductionData;
   images: GalleryItem[];
   onImageError: (url: string) => void;
 }) {
@@ -159,20 +165,20 @@ function Gallery({
     ({ item }: ListRenderItemInfo<GalleryItem>) =>
       item.kind === 'kogl' ? (
         <OriginalImage
-          provider={provider}
+          introduction={introduction}
           image={item.image}
           width={GALLERY_ITEM_WIDTH}
           onError={() => onImageError(item.image.url)}
         />
       ) : (
         <UnverifiedImage
-          provider={provider}
+          provider={introduction.provider}
           image={item.image}
           width={GALLERY_ITEM_WIDTH}
           onError={() => onImageError(item.image.url)}
         />
       ),
-    [provider, onImageError],
+    [introduction, onImageError],
   );
   return (
     <FlatList
@@ -222,8 +228,9 @@ function Overview({ text }: { text: string }) {
 }
 
 /**
- * 출처 장소 소개: 원본 이미지(여러 장이면 가로 갤러리) · 소개문(길면 접기) · 출처(+ 기준일).
- * 깨진 이미지 기록은 시트가 가진다(항목 존재와 내용을 같은 기준으로 판정 — `introductionHasContent`).
+ * 출처 장소 소개: 원본 이미지(여러 장이면 가로 갤러리 — 이미지마다 그 출처·공공누리) · 소개문(길면 접기) · 소개문
+ * 출처(+ 기준일, 소개문이 있을 때만 — ADR-085). 깨진 이미지 기록은 시트가 가진다(항목 존재와 내용을 같은 기준으로
+ * 판정 — `introductionHasContent`).
  */
 export function SourceIntroduction({
   introduction,
@@ -253,11 +260,12 @@ export function SourceIntroduction({
       visibleUnverifiedImages(introduction, NO_FAILED).length >
     1;
   const single = !gallery ? items[0] : undefined;
+  const overviewAttribution = introductionOverviewAttribution(introduction);
   return (
     <View className="gap-2" testID="place-sheet-introduction">
       {single?.kind === 'kogl' ? (
         <OriginalImage
-          provider={provider}
+          introduction={introduction}
           image={single.image}
           width="100%"
           onError={() => onImageError(single.image.url)}
@@ -272,12 +280,14 @@ export function SourceIntroduction({
         />
       ) : null}
       {gallery && items.length > 0 ? (
-        <Gallery provider={provider} images={items} onImageError={onImageError} />
+        <Gallery introduction={introduction} images={items} onImageError={onImageError} />
       ) : null}
       {overview ? <Overview text={overview} /> : null}
-      <Text className="text-xs text-muted" testID="place-sheet-introduction-attribution">
-        {sourceAttributionLine(introduction)}
-      </Text>
+      {overviewAttribution ? (
+        <Text className="text-xs text-muted" testID="place-sheet-introduction-attribution">
+          {overviewAttribution}
+        </Text>
+      ) : null}
     </View>
   );
 }

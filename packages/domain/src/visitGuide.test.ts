@@ -1,10 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import type { VisitGuide } from '@pinvi/schemas';
+import type { BeachGuide, VisitGuide } from '@pinvi/schemas';
 import {
+  BEACH_GUIDE_TITLE,
+  beachGuideView,
+  contactSegments,
   formatFees,
+  formatMeters,
   omitShownHours,
   groupAccessibility,
   hasAccessibilityBadge,
+  safeExternalUrl,
   visitGuideHasContent,
   visitGuideRows,
 } from './visitGuide';
@@ -140,5 +145,122 @@ describe('visitGuide', () => {
     expect(visitGuideHasContent(null)).toBe(false);
     expect(visitGuideHasContent(guide())).toBe(false);
     expect(visitGuideHasContent(guide({ inquiry: '043-000-0000' }))).toBe(true);
+  });
+});
+
+/** 해양수산부 해수욕장 이용 안내(서버 `BeachGuide` 모양). */
+function beachGuide(over: Partial<BeachGuide> = {}): VisitGuide {
+  return guide({
+    provider: 'mof_beach',
+    attribution: '해양수산부',
+    beach: {
+      characteristics: '모래',
+      width_m: 60,
+      length_m: 1800,
+      related_site_name: '강릉 관광',
+      related_site_url: 'http://www.gn.go.kr/tour',
+      emergency_contact: '경포보건지소(033-640-4531)',
+      ...over,
+    },
+  });
+}
+
+describe('해수욕장 안내(ADR-085)', () => {
+  it('폭·총연장은 단위(m)를 붙이고 관련 사이트·비상연락처를 고정 순서로 보인다', () => {
+    const view = beachGuideView(beachGuide());
+    expect(view?.rows.map((row) => [row.key, row.label, row.text])).toEqual([
+      ['characteristics', '특징', '모래'],
+      ['width', '해변 폭', '60m'],
+      ['length', '해변 길이(총연장)', '1,800m'],
+      ['related_site', '관련 사이트', '강릉 관광'],
+      ['emergency_contact', '비상연락처', '경포보건지소(033-640-4531)'],
+    ]);
+    const site = view?.rows.find((row) => row.key === 'related_site');
+    expect(site && 'href' in site ? site.href : null).toBe('http://www.gn.go.kr/tour');
+    // 해수욕장 칸만 있어도 이용 안내 블록이 생긴다(표 줄이 없어도).
+    expect(visitGuideRows(beachGuide())).toEqual([]);
+    expect(visitGuideHasContent(beachGuide())).toBe(true);
+    expect(BEACH_GUIDE_TITLE).toBe('해수욕장 안내');
+  });
+
+  it('자리표시·0·안전하지 않은 링크는 보이지 않는다(서버와 이중)', () => {
+    const view = beachGuideView(
+      beachGuide({
+        characteristics: '없음',
+        width_m: 0,
+        length_m: -3,
+        related_site_url: 'javascript:alert(1)',
+        emergency_contact: ' 해당 없음 ',
+      }),
+    );
+    expect(view).toBeNull();
+    expect(
+      visitGuideHasContent(
+        beachGuide({
+          characteristics: '없음',
+          width_m: 0,
+          length_m: 0,
+          related_site_url: null,
+          emergency_contact: null,
+        }),
+      ),
+    ).toBe(false);
+    // 이름이 없으면 호스트를 링크 글자로.
+    const named = beachGuideView(beachGuide({ related_site_name: '미상' }));
+    expect(named?.rows.find((row) => row.key === 'related_site')?.text).toBe('www.gn.go.kr');
+  });
+
+  it('해수욕장 원천이 아니면 beach 값이 있어도 보이지 않는다(출처가 틀린다)', () => {
+    expect(beachGuideView({ ...beachGuide(), provider: 'tourapi' })).toBeNull();
+    expect(beachGuideView(guide({ provider: 'mof_beach' }))).toBeNull();
+    expect(beachGuideView(null)).toBeNull();
+  });
+
+  it('formatMeters — 소수 첫째 자리까지, 천 단위 쉼표, 비정상 값은 null', () => {
+    expect(formatMeters(60)).toBe('60m');
+    expect(formatMeters(12.5)).toBe('12.5m');
+    expect(formatMeters(12.04)).toBe('12m');
+    expect(formatMeters(100_000)).toBe('100,000m');
+    for (const bad of [0, -1, 100_001, Number.NaN, Number.POSITIVE_INFINITY, null, undefined]) {
+      expect(formatMeters(bad)).toBeNull();
+    }
+  });
+
+  it('safeExternalUrl — http·https만, 계정·공백·호스트 없음 거부', () => {
+    expect(safeExternalUrl('http://www.gn.go.kr/tour')).toBe('http://www.gn.go.kr/tour');
+    expect(safeExternalUrl('https://koreaimg.com/popuplist?id=1')).toBe(
+      'https://koreaimg.com/popuplist?id=1',
+    );
+    for (const bad of [
+      'javascript:alert(1)',
+      'data:text/html,x',
+      'ftp://a.kr/',
+      'https://u:p@a.kr/',
+      'https://a.kr/a b',
+      'www.gn.go.kr',
+      '없음',
+      '',
+      null,
+    ]) {
+      expect(safeExternalUrl(bad)).toBeNull();
+    }
+  });
+
+  it('비상연락처 — 원문은 그대로 두고 전화번호만 tel 링크 조각', () => {
+    const text = '경포보건지소(033-640-4531), 119안전센터 1588-1234 / 2026-11-30';
+    const segments = contactSegments(text);
+    expect(segments.map((segment) => segment.text).join('')).toBe(text);
+    expect(segments.filter((segment) => segment.kind === 'tel')).toEqual([
+      { kind: 'tel', text: '033-640-4531', href: 'tel:0336404531' },
+      { kind: 'tel', text: '1588-1234', href: 'tel:15881234' },
+    ]);
+    expect(contactSegments('010 1234 5678')).toEqual([
+      { kind: 'tel', text: '010 1234 5678', href: 'tel:01012345678' },
+    ]);
+    // 긴 숫자열의 일부는 전화가 아니다.
+    expect(contactSegments('관리번호 12033-640-45310')).toEqual([
+      { kind: 'text', text: '관리번호 12033-640-45310' },
+    ]);
+    expect(contactSegments('없음')).toEqual([{ kind: 'text', text: '없음' }]);
   });
 });

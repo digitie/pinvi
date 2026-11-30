@@ -1,16 +1,84 @@
 'use client';
 
 import {
+  BEACH_GUIDE_TITLE,
+  beachGuideView,
   groupAccessibility,
   hasAccessibilityBadge,
   sourceAttributionLine,
   visitGuideRows,
   withDisplayKeys,
+  type BeachGuideRow,
+  type BeachGuideView,
   type VisitGuideOmittable,
 } from '@pinvi/domain';
 import type { VisitGuide as VisitGuideData } from '@pinvi/schemas';
-import { Accessibility, ChevronDown } from 'lucide-react';
+import { Accessibility, ChevronDown, ExternalLink, Phone } from 'lucide-react';
 import { useId, useState, type ReactNode } from 'react';
+
+const LINK_CLASS = 'text-ink underline underline-offset-2 hover:text-body';
+
+/** 해수욕장 안내 한 줄의 값 — 관련 사이트는 새 창 링크, 비상연락처는 원문 그대로 두고 전화번호만 tel 링크. */
+function BeachValue({ row, testId }: { row: BeachGuideRow; testId: string }) {
+  if (row.key === 'related_site') {
+    return (
+      <a
+        href={row.href}
+        target="_blank"
+        rel="noopener noreferrer"
+        referrerPolicy="no-referrer"
+        className={`inline-flex items-center gap-0.5 break-all ${LINK_CLASS}`}
+        data-testid={`${testId}-beach-related-site-link`}
+      >
+        {row.text}
+        <ExternalLink className="h-3 w-3 shrink-0" aria-hidden="true" />
+        <span className="sr-only">(새 창)</span>
+      </a>
+    );
+  }
+  if (row.key === 'emergency_contact') {
+    return (
+      <>
+        {withDisplayKeys(row.segments, (segment) => `${segment.kind}|${segment.text}`).map(
+          ({ item: segment, key }) =>
+            segment.kind === 'tel' ? (
+              <a
+                key={key}
+                href={segment.href}
+                className={`inline-flex items-center gap-0.5 ${LINK_CLASS}`}
+                data-testid={`${testId}-beach-tel`}
+              >
+                <Phone className="h-3 w-3 shrink-0" aria-hidden="true" />
+                {segment.text}
+              </a>
+            ) : (
+              <span key={key}>{segment.text}</span>
+            ),
+        )}
+      </>
+    );
+  }
+  return <>{row.text}</>;
+}
+
+/** 해수욕장 안내(해양수산부 해수욕장정보) — 이용 안내 표와 같은 모양의 별도 칸(ADR-085). */
+function BeachSection({ view, testId }: { view: BeachGuideView; testId: string }) {
+  return (
+    <section aria-label={BEACH_GUIDE_TITLE} className="space-y-1.5" data-testid={`${testId}-beach`}>
+      <h4 className="text-xs font-semibold text-ink">{BEACH_GUIDE_TITLE}</h4>
+      <dl className="space-y-1.5 text-sm">
+        {view.rows.map((row) => (
+          <div key={row.key} data-testid={`${testId}-beach-${row.key}`}>
+            <dt className="text-xs font-semibold text-muted">{row.label}</dt>
+            <dd className="whitespace-pre-line break-words text-body">
+              <BeachValue row={row} testId={testId} />
+            </dd>
+          </div>
+        ))}
+      </dl>
+    </section>
+  );
+}
 
 /**
  * 배지 겸 펼침 버튼 — 색만으로 뜻을 전하지 않도록 아이콘 + 글자 + 펼침 화살표를 함께 둔다.
@@ -65,17 +133,19 @@ export interface VisitGuideProps {
  * 이용 안내(Map visitor_info): 이용시간·휴무·요금·주차·예약·문의·교통·시설 등 원천 문장 그대로의 표 +
  * 무장애 배지(눌러 펼침) + 출처(+ 기준일). 모든 문장은 텍스트로만 그리고 줄바꿈을 보존한다.
  * 반려동물 동반 여부는 `pet_note` 표 줄 하나다(배지 없음 — Map이 반려동물 상세를 받지 않는다, Map ADR-126 개정
- * 2026-11-30).
+ * 2026-11-30). 해수욕장이면 `해수욕장 안내` 칸(폭·총연장·특징·관련 사이트·비상연락처)이 붙는다(ADR-085).
  */
 export function VisitGuide({ guide, testId, omit }: VisitGuideProps) {
   const baseId = useId();
   const [open, setOpen] = useState(false);
   const rows = visitGuideRows(guide, { omit });
   const accessibility = hasAccessibilityBadge(guide) ? groupAccessibility(guide.accessibility) : [];
-  if (rows.length === 0 && accessibility.length === 0) return null;
+  const beach = beachGuideView(guide);
+  if (rows.length === 0 && accessibility.length === 0 && !beach) return null;
   const accessibilityId = `${baseId}-accessibility`;
   return (
     <div className="space-y-2" data-testid={testId} data-provider={guide.provider}>
+      {beach && <BeachSection view={beach} testId={testId} />}
       {rows.length > 0 && (
         <dl className="space-y-1.5 text-sm" data-testid={`${testId}-rows`}>
           {rows.map((row) => (

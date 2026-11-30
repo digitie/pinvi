@@ -77,7 +77,7 @@ class ExtractedPlaceDetails:
     phone: str | None = None
     website: str | None = None
     # 필드 이름 → 실제 출처(기본은 `kor_travel_map`). Map `visitor_info`에서 온 값은 그 원천
-    # (`tourapi`·`krheritage`·`datagokr_museum`·`krforest_recreation_forest`)을 적어 화면이 정확한 출처를 보인다.
+    # (`IntroductionProvider` — `tourapi`·`krheritage`·`gocamping` 등)을 적어 화면이 정확한 출처를 보인다.
     origins: dict[str, str] = field(default_factory=dict)
 
     @property

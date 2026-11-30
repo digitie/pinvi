@@ -4328,3 +4328,91 @@ Map은 관광 소개 원천이 primary인 장소에 한국어 위키백과 문�
   CHECK·`(schedule_date, scope)` 부분 unique), `location_access_log_purge_anchor`(log_id PK, append-only),
   `audit_log_append_only()` 아카이브 파기 예외(GUC + 6개월 하한).
 - 처리방침 draft-0.3.
+
+## ADR-085: Map 2차 원천의 장소 안내 표시 — 관광사진(이미지마다 촬영자 출처)·고캠핑(휴장 배지)·해양수산부 해수욕장(안내 칸)
+
+- 상태: proposed (2026-12-01, 내부 테스트 단계·비상업. Map #1583·#1584·#1585가 머지되고 PinVi가 Map 계약을 재vendor하면
+  accepted. 번호는 출처·라이선스 고지 PR #829가 ADR-084를 예약해 085)
+- 관계: Map ADR-129(해수욕장 `visitor_info.beach`, #1583)·ADR-130(관광사진 결정 8·고캠핑 결정 10·11, #1584·#1585)의 소비.
+  ADR-080(공공누리 0·2·4유형)·ADR-081(국가유산 유형 미확인 사진)·ADR-082(위키백과)·ADR-084(출처 고지, #829)를 바꾸지 않는다.
+
+### 배경
+
+PinVi는 Map 상세 `visitor_info.source`가 모르는 값이면 안내 전체를 버리고(`IntroductionProvider` 4종), 유형 확인 이미지는
+**원천별** 허용 호스트(TourAPI만 `*.visitkorea.or.kr`)로 걸렀다. Map 2차 원천을 배포해도 화면에 나오지 않는다:
+
+- 관광사진(Map ADR-130 결정 8): 원천 안내가 없는 place는 `source="tourapi_photo_gallery"`(출처 "한국관광공사 관광사진 갤러리")로
+  사진만 담고, 원천 안내가 있으면 그 원천 이미지 **뒤에** 사진을 잇는다 — 국가유산·박물관·휴양림 place에도 붙는다. 사진마다
+  `license` = 공공누리 제1유형, `attribution` = "한국관광공사 (촬영자)", 호스트 `tong.visitkorea.or.kr`(갤러리 https
+  `cms2/website/…`, TourAPI http `cms/resource/…`). PinVi는 이미지 출처를 소개 출처 "한국관광공사"로 고정해 촬영자를 버렸고,
+  국가유산 등 place 뒤의 사진은 원천별 허용 호스트가 없어 버렸다.
+- 고캠핑(Map ADR-130 결정 10·11): `source="gocamping"`(출처 "한국관광공사 고캠핑"), 이미지 없음, 휴장이면 `rest_days`가
+  "현재 휴장"으로 시작하고 영업 상태는 `detail.facility_info.manage_status`("운영"·"휴장")다.
+- 해양수산부 해수욕장(Map ADR-129): `source="mof_beach"`(출처 "해양수산부"), `visitor_info.beach` = `BeachProfile`(특징·폭 m·
+  총연장 m·관련 사이트 이름/URL·비상연락처). Map이 "없음"·"미상"·"해당없음"·"해당 없음"과 0 이하·100 km 초과 폭/길이를 거르고,
+  URL이 http(s)가 아니면 이름과 함께 뺀다.
+
+**촬영자 표기 근거(원문 확인 2026-12-01).** 공공데이터포털 15101914(관광사진 정보 서비스) 본문은 사진을 "공공누리 1유형의
+콘텐츠"라 밝히고 촬영자를 응답 항목으로 줄 뿐, 촬영자 표기를 따로 요구하는 문장은 없다. 공공누리 제1유형 약관(kogl.or.kr
+`licenseType1.do`)은 "출처 또는 저작권자를 표시"하게 하고 표시 예시를 `'저작물명(작성자:OOO)'`로 든다. 문화체육관광부 저작권
+안내(mcst.go.kr `copyrightGuide.jsp`)는 "모든 출처표시 유형은 출처(해당 공공기관명과 누리집(홈페이지) URL, **저작물 작성자의
+성명이 표시된 경우에는 그 성명도 포함**)는 반드시 표시"라고 적는다. 관광사진 응답은 촬영자(`galPhotographer`)를 표시하므로 PinVi는
+촬영자 이름을 출처에 함께 적는다(Map 출처 "한국관광공사 (촬영자)"와 같다). 포토코리아(phoko.visitkorea.or.kr → 한국관광콘텐츠랩)
+이용 안내는 자바스크립트 화면이라 읽지 못했다 — 정식 공개 전 확인 항목(T-NEW-SOURCES ④).
+
+### 결정
+
+1. **원천 3종을 아는 원천으로** — `IntroductionProvider`(Pydantic)·`IntroductionProviderSchema`(zod)·`@pinvi/domain`
+   `KNOWN_PROVIDERS`에 `tourapi_photo_gallery`·`gocamping`·`mof_beach`. 출처 문구는 PinVi가 고정한다(`SOURCE_ATTRIBUTION`:
+   "한국관광공사 관광사진 갤러리"·"한국관광공사 고캠핑"·"해양수산부", 장소 영업 정보 출처 라벨도 같다). 두루누비 등 아직 모르는
+   원천은 종전대로 버린다.
+2. **이미지 출처는 이미지마다** — `SourceImage.attribution`(필수, ≤200). Map `license.attribution`이 한국관광공사 꼴일 때만 받는다:
+   "한국관광공사" 그대로, 또는 "한국관광공사 (촬영자)"(공백 없는 꼴도 같은 표시로) — 기관명은 PinVi가 고정하고 촬영자 이름만
+   원문(제어·서식 문자 제거·공백 접기)으로 살린다. 꼴이 다르거나 없으면 그 이미지를 뺀다(fail-closed). 옛 평면 키 경로(#809)는
+   "한국관광공사". 화면은 사진마다 `출처: {attribution} · {공공누리 유형 링크}`를 이미지 밖에 붙인다.
+   - 소개 블록 아래 출처 줄(`출처: {소개 출처} · 기준일`)은 **소개문의 출처**라 소개문이 있을 때만 붙인다 — 관광사진만 보일 때
+     "국가유산청"이 사진의 출처로 읽히지 않게.
+   - 마커 팝업은 사진 곁에 그 사진의 출처, 소개문 출처가 사진 출처와 다르면 소개문 아래에 소개 출처를 따로 붙인다(같으면 한 줄).
+   - 클라이언트 zod는 `attribution`을 선택 필드로 받는다(이 필드가 없던 서버·캐시 응답). 그때는 TourAPI 장소만 소개 출처
+     (한국관광공사)를 쓰고 다른 원천의 출처 없는 사진은 그리지 않는다.
+3. **유형 확인 이미지 호스트는 원천이 아니라 이미지 출처로** — 한국관광공사 이미지 서버 `*.visitkorea.or.kr`(앞 점 포함 접미사,
+   실측 `tong.visitkorea.or.kr`)의 https만, 원천과 상관없이(아는 원천이면) 받는다. http는 종전 정책대로 같은 주소 https로 올린다
+   (TourAPI `cms/resource` — 같은 파일을 받는 경로만 바꾼다). 포트(80·443 밖)·계정·공백·다른 호스트는 버린다. 국가유산 서버
+   (`www.khs.go.kr`)는 종전대로 유형 미확인 목록(ADR-081)에서만. 개인정보처리방침 §8은 이미 `*.visitkorea.or.kr`(예:
+   `tong.visitkorea.or.kr`)을 적어 고칠 것이 없다.
+   - 공공누리 유형 스위치와 일관: 관광사진은 제1유형이라 `PINVI_KOGL_NONCOMMERCIAL_IMAGES_ENABLED`(제2·4유형만 거름)와 상관없이
+     보인다. 같은 장소의 제2·4유형 TourAPI 사진은 스위치를 따른다(유형 판정 `image_license_type` 하나).
+4. **고캠핑 휴장 배지** — `PlaceDetailCard.operating_status: "operating" | "temporarily_closed" | null`. 원천이 밝힌 값만:
+   `facility_info.manage_status`가 "운영"·"휴장"이면 그것(정본), 없으면 고캠핑 방문 안내의 휴무 줄이 "현재 휴장"으로 시작할 때
+   휴장. 다른 원천의 휴무 원문·모르는 값은 해석하지 않는다. 화면은 `temporarily_closed`일 때만 "현재 휴장" 배지(아이콘+글자 —
+   색만으로 전하지 않는다): 지도 상세 카드 분류 옆, 여행 장소 정보 패널·모바일 장소 시트 요약. 기간·사유는 이용 안내 휴무 줄 원문.
+   고캠핑 홈페이지(`facility_info.homepage_url`)도 상세 카드 홈페이지로 읽는다.
+5. **해수욕장 안내 칸** — `VisitGuide.beach: BeachGuide | null`(`source == "mof_beach"`일 때만 읽는다 — 다른 원천이 실으면 출처가
+   틀린다). PinVi도 한 번 더 거른다: 자리표시(위 넷 + "-"·"--"·"null"·"none"·"n/a", 대소문자 무시)·0 이하·100 km 초과·숫자가
+   아닌 폭/길이, http(s)가 아니거나 계정·공백·제어 문자·잘못된 포트·호스트 없는 링크(이름도 함께 뺀다). 링크는 https로 올리지
+   않는다(원천 사이트 상당수가 http). 칸마다 따로 거르고 남는 것이 없으면 칸이 없다. 화면은 이용 안내 안 `해수욕장 안내` 칸(웹
+   `h4`·모바일 header): 특징 / 해변 폭 `60m` / 해변 길이(총연장) `1,800m`(소수 첫째 자리, 천 단위 쉼표) / 관련 사이트(원천 이름,
+   없으면 호스트 — 새 창 `noopener noreferrer`, 화면도 http(s)만) / 비상연락처(원문 그대로, 국내 전화번호 꼴만 `tel:` 링크).
+6. **관용 파싱(#823 패턴)** — 모르는 필드는 버리고(zod object 기본), 블록 안 목록(이미지·유형 미확인 이미지·요금·무장애)은 **항목마다**
+   검증해 어긋난 항목만 버린다(목록이 배열이 아니면 그 블록만 null). 해수욕장 칸은 칸마다 `.catch(null)`, 칸 모양이 깨지면 칸만
+   null. `operating_status`는 문자열로 받고 화면이 아는 값만 쓴다.
+7. **Map 계약 재vendor는 이 PR에서 하지 않는다** — Map 2차 PR이 모두 머지된 뒤 따로(T-NEW-SOURCES ①). 그때까지 PinVi는
+   `visitor_info` dict를 관용 있게 읽는다. 지금 vendored 스냅샷에 있는 `ContentLicense.attribution`만 소비 필드 계약에 더했다.
+8. **표준데이터 공원·마을(Map #1588)은 PinVi 처리가 없다** — 방문 안내를 만들지 않고(Map ADR-132 결정 6), 홈페이지는 typed
+   `urls.homepage`(이미 읽는다), 공원구분·면적·시설·체험 프로그램은 `detail.facility_info` 평면 키라 상세 카드가 싣지 않는다(원본
+   detail dict를 노출하지 않는다). Map이 typed로 옮기면(`T-STD-TYPED-DETAIL`) 그때 본다.
+
+### 재검토 조건
+
+- Map PR 머지 뒤 재vendor에서 `source` enum·`BeachProfile` 필드가 이 PR이 읽는 이름과 다르면 고친다(해수욕장 PR #1583은 아직 수정 중).
+- 포토코리아·한국관광공사가 다른 출처 표기 양식(예: "ⓒ한국관광공사 포토코리아-촬영자")을 요구하면 이미지 출처 문구를 그 양식으로 바꾼다.
+- 고캠핑 사진 이용 조건이 확인되면(Map ADR-130 후속) 고캠핑 사진 표시를 정한다.
+
+### 결과
+
+- 관광사진이 원천 안내 없는 장소·국가유산·박물관·휴양림 장소에 촬영자 출처와 함께 보이고, 고캠핑 캠핑장의 소개·이용 안내·휴장
+  배지, 해수욕장의 폭·길이·관련 사이트·비상연락처가 보인다(웹 지도 상세 카드·여행 장소 정보 패널·마커 팝업, 모바일 장소 시트).
+- 한계: 이미지는 종전대로 10장까지라 TourAPI 사진이 10장 넘는 장소는 뒤에 붙은 관광사진이 잘린다. #809 내부 모바일 빌드는
+  새 원천을 모르는 원천으로 보고 블록을 그리지 않는다(공개 출시본 없음).
+- 출처 고지(ADR-084, #829)의 "보여 줄 출처" 중 관광사진·고캠핑·해수욕장은 이 PR이 머지되면 "보여 주는 중"이다 — 두 PR 중 나중에
+  머지되는 쪽이 고지 정본(`docs/legal/data-sources.md`)과 웹 게시본(`apps/web/lib/legalDataSources.ts`)의 상태를 고친다.

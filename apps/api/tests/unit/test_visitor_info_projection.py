@@ -231,7 +231,8 @@ def test_heritage_description_only_never_images() -> None:
     assert intro.attribution == "국가유산청, www.khs.go.kr"
     assert intro.overview == "<삼국유사>에 전하는 절터이다."
     assert intro.images == []
-    assert source_image_url("krheritage", "https://www.khs.go.kr/a.jpg") is None
+    # 유형 확인 이미지는 한국관광공사 이미지 서버만 받는다(원천과 상관없이 — ADR-085).
+    assert source_image_url("https://www.khs.go.kr/a.jpg") is None
 
 
 def test_heritage_flat_image_url_is_ignored_when_visitor_info_present() -> None:
@@ -712,10 +713,62 @@ def _golden_cards() -> list[dict[str, Any]]:
     )
     # 공공누리 유형 미확인 국가유산 이미지(내부 테스트 단계) — 클라이언트가 같은 블록에서 읽는지 본다.
     heritage = build_detail_card(_dto(_heritage_info(), name="서울 숭례문", category="01070300"))
+    # 2차 원천(ADR-085): 관광사진만 있는 장소(이미지마다 촬영자 출처)·고캠핑 휴장·해양수산부 해수욕장.
+    gallery = build_detail_card(
+        _dto(
+            {
+                "source": "tourapi_photo_gallery",
+                "attribution": "한국관광공사 관광사진 갤러리",
+                "images": [
+                    {
+                        "url": "https://tong.visitkorea.or.kr/cms2/website/63/2541463.jpg",
+                        "thumbnail_url": None,
+                        "caption": "경복궁 근정전",
+                        "license": _license(1, attribution="한국관광공사 (김지호)"),
+                    }
+                ],
+            },
+            name="경복궁",
+        )
+    )
+    gocamping = build_detail_card(
+        _dto(
+            {
+                "source": "gocamping",
+                "attribution": "한국관광공사 고캠핑",
+                "rest_days": "현재 휴장 · 휴장기간 2026-12-01 ~ 2027-02-28",
+                "images": [],
+            },
+            name="솔바람 캠핑장",
+            category="03060000",
+            detail={"facility_info": {"manage_status": "휴장"}},
+        )
+    )
+    beach = build_detail_card(
+        _dto(
+            {
+                "source": "mof_beach",
+                "attribution": "해양수산부",
+                "beach": {
+                    "characteristics": "모래",
+                    "width_m": 60.0,
+                    "length_m": 1800.0,
+                    "related_site_name": "강릉 관광",
+                    "related_site_url": "http://www.gn.go.kr/tour",
+                    "emergency_contact": "경포보건지소(033-640-4531)",
+                },
+            },
+            name="경포해수욕장",
+            category="01050100",
+        )
+    )
     return [
         place.model_dump(mode="json"),
         festival.model_dump(mode="json"),
         heritage.model_dump(mode="json"),
+        gallery.model_dump(mode="json"),
+        gocamping.model_dump(mode="json"),
+        beach.model_dump(mode="json"),
     ]
 
 

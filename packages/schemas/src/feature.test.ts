@@ -58,9 +58,9 @@ describe('IntroductionSupplementSchema — 글자 상한은 코드포인트(서�
         wiki({ title: ASTRAL.repeat(300), attribution: ASTRAL.repeat(400) }),
       ).success,
     ).toBe(true);
-    expect(IntroductionSupplementSchema.safeParse(wiki({ title: ASTRAL.repeat(301) })).success).toBe(
-      false,
-    );
+    expect(
+      IntroductionSupplementSchema.safeParse(wiki({ title: ASTRAL.repeat(301) })).success,
+    ).toBe(false);
   });
 });
 
@@ -97,5 +97,164 @@ describe('PlaceDetailCard.introduction_supplements — 항목마다 따로 버�
   it('모르는 원천·라이선스 종류는 스키마가 받고(관용) 화면 판정이 거른다', () => {
     const supplements = parsedSupplements([wiki({ source: 'provider', license_kind: 'kogl' })]);
     expect(supplements).toHaveLength(1);
+  });
+});
+
+/** 출처 원본 이미지 1장 — 서버 `SourceImage` 모양(관광사진은 이미지마다 촬영자 출처, ADR-085). */
+function image(over: Record<string, unknown> = {}): Record<string, unknown> {
+  return {
+    url: 'https://tong.visitkorea.or.kr/cms2/website/63/2541463.jpg',
+    alt: '근정전',
+    attribution: '한국관광공사 (김지호)',
+    kogl_type: 1,
+    no_derivatives: false,
+    license_label: '공공누리 제1유형: 출처표시',
+    license_url: 'https://www.kogl.or.kr/info/licenseType1.do',
+    ...over,
+  };
+}
+
+function introduction(over: Record<string, unknown> = {}): Record<string, unknown> {
+  return {
+    provider: 'tourapi_photo_gallery',
+    attribution: '한국관광공사 관광사진 갤러리',
+    reference_date: null,
+    overview: null,
+    images: [image()],
+    kogl_type: 1,
+    license_label: null,
+    license_url: null,
+    ...over,
+  };
+}
+
+function guide(over: Record<string, unknown> = {}): Record<string, unknown> {
+  return {
+    provider: 'mof_beach',
+    attribution: '해양수산부',
+    reference_date: null,
+    usage_hours: null,
+    rest_days: null,
+    parking: null,
+    parking_fee: null,
+    fees: [],
+    fee_text: null,
+    discount: null,
+    reservation: null,
+    inquiry: null,
+    transport: null,
+    facilities: null,
+    capacity: null,
+    accommodation_available: null,
+    pet_note: null,
+    accessibility: [],
+    beach: {
+      characteristics: '모래',
+      width_m: 60,
+      length_m: 1800,
+      related_site_name: '강릉 관광',
+      related_site_url: 'http://www.gn.go.kr/tour',
+      emergency_contact: '경포보건지소(033-640-4531)',
+    },
+    ...over,
+  };
+}
+
+function parsePlace(over: Record<string, unknown>) {
+  const card = FeatureDetailCardSchema.parse({ ...placeCard(), ...over });
+  if (card.kind !== 'place') throw new Error('place 카드가 아니다');
+  return card;
+}
+
+describe('2차 원천 표시(ADR-085) — 관용 파싱, 어긋난 항목만 버린다(#823 패턴)', () => {
+  it('관광사진 이미지의 출처(촬영자)를 읽고, 출처가 없던 옛 응답 이미지도 받는다', () => {
+    const card = parsePlace({
+      introduction: introduction({
+        images: [
+          image(),
+          image({ url: 'https://tong.visitkorea.or.kr/b.jpg', attribution: undefined }),
+        ],
+      }),
+    });
+    expect(card.introduction?.provider).toBe('tourapi_photo_gallery');
+    expect(card.introduction?.images.map((item) => item.attribution)).toEqual([
+      '한국관광공사 (김지호)',
+      undefined,
+    ]);
+  });
+
+  it('어긋난 이미지 하나는 그 이미지만 빠지고 소개·다른 이미지는 남는다', () => {
+    const card = parsePlace({
+      introduction: introduction({
+        images: [image({ url: 42 }), image(), image({ attribution: 'x'.repeat(201) }), 'broken'],
+      }),
+    });
+    expect(card.introduction?.images).toHaveLength(1);
+    expect(card.introduction?.images[0]?.attribution).toBe('한국관광공사 (김지호)');
+  });
+
+  it('이미지 목록 자체가 배열이 아니면 소개 블록만 null(카드는 그대로)', () => {
+    const card = parsePlace({ introduction: introduction({ images: 'broken' }) });
+    expect(card.introduction).toBeNull();
+    expect(card.name).toBe('숭례문');
+  });
+
+  it('해수욕장 칸 — 모르는 필드는 버리고, 어긋난 칸만 null', () => {
+    const card = parsePlace({
+      visit_guide: guide({
+        beach: {
+          characteristics: '모래',
+          width_m: 'sixty',
+          length_m: -1,
+          related_site_name: '강릉 관광',
+          related_site_url: 'http://www.gn.go.kr/tour',
+          emergency_contact: 3,
+          opening_period: '7~8월',
+        },
+      }),
+    });
+    expect(card.visit_guide?.beach).toEqual({
+      characteristics: '모래',
+      width_m: null,
+      length_m: null,
+      related_site_name: '강릉 관광',
+      related_site_url: 'http://www.gn.go.kr/tour',
+      emergency_contact: null,
+    });
+  });
+
+  it('해수욕장 칸 모양이 깨지면 그 칸만 null — 이용 안내의 다른 줄은 남는다', () => {
+    const card = parsePlace({ visit_guide: guide({ beach: '모래', inquiry: '033-640-4531' }) });
+    expect(card.visit_guide?.beach).toBeNull();
+    expect(card.visit_guide?.inquiry).toBe('033-640-4531');
+    // 이 필드를 모르는 옛 서버 응답 — 없는 것으로 본다.
+    const { beach: _beach, ...legacy } = guide();
+    expect(parsePlace({ visit_guide: legacy }).visit_guide?.beach).toBeUndefined();
+  });
+
+  it('요금·무장애 항목도 어긋난 항목만 버린다', () => {
+    const card = parsePlace({
+      visit_guide: guide({
+        fees: [
+          { audience: 'adult', amount_krw: -1 },
+          { audience: 'adult', amount_krw: 2000 },
+        ],
+        accessibility: [
+          { group: 'physical', facility: 'Bad Code', label: '주차', text: '2면' },
+          { group: 'physical', facility: 'parking', label: '주차', text: '2면' },
+        ],
+      }),
+    });
+    expect(card.visit_guide?.fees).toEqual([{ audience: 'adult', amount_krw: 2000 }]);
+    expect(card.visit_guide?.accessibility.map((item) => item.facility)).toEqual(['parking']);
+  });
+
+  it('영업 상태는 문자열로 받고(모르는 값 포함), 모양이 다르면 null — 필드가 없으면 없음', () => {
+    expect(parsePlace({ operating_status: 'temporarily_closed' }).operating_status).toBe(
+      'temporarily_closed',
+    );
+    expect(parsePlace({ operating_status: 'new_status' }).operating_status).toBe('new_status');
+    expect(parsePlace({ operating_status: 7 }).operating_status).toBeNull();
+    expect(parsePlace({}).operating_status).toBeUndefined();
   });
 });

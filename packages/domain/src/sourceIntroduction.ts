@@ -17,10 +17,12 @@ import type {
 const COLLAPSE_MIN_CHARS = 140;
 const COLLAPSE_MIN_LINES = 4;
 
-/** 원천별 이미지 허용 호스트(서버 `_IMAGE_HOST_SUFFIX`와 같다). 없는 원천은 이미지를 받지 않는다. */
-const IMAGE_HOST_SUFFIX: Partial<Record<IntroductionProvider, string>> = {
-  tourapi: '.visitkorea.or.kr',
-};
+/**
+ * 공공누리 유형 확인 이미지의 허용 호스트 — 한국관광공사 이미지 서버(서버 `KTO_IMAGE_HOST_SUFFIX`와 같다, 실측
+ * `tong.visitkorea.or.kr`). 원천(`provider`)이 아니라 이미지 출처로 거른다 — 관광사진은 국가유산·박물관·휴양림 장소의
+ * 원천 이미지 뒤에도 붙는다(Map ADR-130 결정 8, PinVi ADR-085). 앞 점 포함 접미사라 비슷한 이름의 남의 호스트는 맞지 않는다.
+ */
+const KTO_IMAGE_HOST_SUFFIX = '.visitkorea.or.kr';
 
 /**
  * 공공누리 유형 미확인 이미지 허용 호스트 — 정확 일치(서버 `_UNVERIFIED_IMAGE_HOST`와 같다 — 국가유산, 내부
@@ -36,6 +38,9 @@ const KNOWN_PROVIDERS: readonly string[] = [
   'krheritage',
   'datagokr_museum',
   'krforest_recreation_forest',
+  'tourapi_photo_gallery',
+  'gocamping',
+  'mof_beach',
 ] satisfies IntroductionProvider[];
 
 export function isKnownIntroductionProvider(provider: string): provider is IntroductionProvider {
@@ -56,15 +61,47 @@ function isHttpsOn(url: string, check: (u: URL) => boolean): boolean {
   }
 }
 
-/** 이미지 원본 URL이 그 원천의 허용 호스트 https인지(서버도 같은 규칙으로 거른다 — 이중 확인). */
+/**
+ * 아는 원천의 이미지 원본 URL이 한국관광공사 이미지 서버 https인지(서버도 같은 규칙으로 거른다 — 이중 확인).
+ * 원천은 출처 표시 조건을 아는지만 본다 — 호스트는 원천과 상관없이 같다(관광사진은 국가유산 장소에도 붙는다).
+ */
 export function isIntroductionImageUrl(provider: string, url: string): boolean {
-  const suffix = isKnownIntroductionProvider(provider) ? IMAGE_HOST_SUFFIX[provider] : undefined;
-  return suffix !== undefined && isHttpsOn(url, (u) => u.hostname.endsWith(suffix));
+  return isKnownIntroductionProvider(provider) && isTourapiImageUrl(url);
 }
 
-/** TourAPI 이미지 호스트(`*.visitkorea.or.kr`) https인지. */
+/** 한국관광공사 이미지 호스트(`*.visitkorea.or.kr`) https인지. */
 export function isTourapiImageUrl(url: string): boolean {
-  return isIntroductionImageUrl('tourapi', url);
+  return isHttpsOn(url, (u) => u.hostname.endsWith(KTO_IMAGE_HOST_SUFFIX));
+}
+
+/**
+ * 이미지 1장의 출처 — "한국관광공사 (촬영자)" 등. 이미지마다 출처가 다를 수 있다(국가유산 소개문 + 관광사진).
+ * 이미지 출처가 없는 옛 서버 응답이면 TourAPI 장소일 때만 소개 출처(한국관광공사)를 쓴다 — 그때 이미지는 TourAPI
+ * 장소에만 있었다. 다른 원천에서 출처 없는 이미지는 누구의 사진인지 모르므로 null(그리지 않는다, fail-closed).
+ */
+export function imageAttribution(
+  image: Pick<SourceImage, 'attribution'>,
+  introduction: Pick<SourceIntroduction, 'attribution' | 'provider'>,
+): string | null {
+  const own = image.attribution?.trim();
+  if (own) return own;
+  return introduction.provider === 'tourapi' ? introduction.attribution : null;
+}
+
+/** 이미지 1장의 출처 줄 — "출처: 한국관광공사 (촬영자)". 보이는 이미지(`visibleIntroductionImages`)에만 쓴다. */
+export function imageAttributionLine(
+  image: Pick<SourceImage, 'attribution'>,
+  introduction: Pick<SourceIntroduction, 'attribution' | 'provider'>,
+): string {
+  return `출처: ${imageAttribution(image, introduction) ?? introduction.attribution}`;
+}
+
+/**
+ * 소개 블록 아래 출처 줄 — **소개문의** 출처다(이미지 출처는 이미지마다 따로 붙는다). 소개문이 없으면 null: 관광사진만
+ * 있는 장소나 국가유산 장소에 관광사진만 보일 때 소개 출처(국가유산청 등)를 붙이면 보이는 것과 출처가 어긋난다.
+ */
+export function introductionOverviewAttribution(introduction: SourceIntroduction): string | null {
+  return introduction.overview ? sourceAttributionLine(introduction) : null;
 }
 
 /** 공공누리 유형 설명 링크가 kogl.or.kr https인지. */
@@ -72,7 +109,9 @@ export function isKoglLicenseUrl(url: string | null | undefined): url is string 
   return url != null && url.startsWith(KOGL_LICENSE_PREFIX) && isHttpsOn(url, () => true);
 }
 
-/** 지금 보여 줄 이미지 — 허용 호스트이고 공공누리 링크가 맞고 불러오기에 실패하지 않은 것. */
+/**
+ * 지금 보여 줄 이미지 — 허용 호스트이고 공공누리 링크가 맞고 출처를 붙일 수 있고 불러오기에 실패하지 않은 것.
+ */
 export function visibleIntroductionImages(
   introduction: SourceIntroduction,
   failedUrls: ReadonlySet<string>,
@@ -81,6 +120,7 @@ export function visibleIntroductionImages(
     (image) =>
       isIntroductionImageUrl(introduction.provider, image.url) &&
       isKoglLicenseUrl(image.license_url) &&
+      imageAttribution(image, introduction) !== null &&
       !failedUrls.has(image.url),
   );
 }
@@ -123,10 +163,16 @@ export function introductionThumbnail(
   if (!introduction || !isKnownIntroductionProvider(introduction.provider)) return null;
   const image = visibleIntroductionImages(introduction, failedUrls)[0];
   if (!image) return null;
+  const own = imageAttribution(image, introduction);
   return {
     image,
     fit: SOURCE_IMAGE_FIT,
-    attribution: sourceAttributionLine(introduction),
+    // 그 이미지의 출처(관광사진이면 촬영자까지) — 소개 출처와 다르면 소개 출처를 쓰지 않는다(ADR-085). 같은
+    // 출처(TourAPI 장소의 TourAPI 사진)면 기준일까지 붙인 소개 출처 줄 하나로 둔다.
+    attribution:
+      own === introduction.attribution
+        ? sourceAttributionLine(introduction)
+        : imageAttributionLine(image, introduction),
     licenseLabel: image.license_label,
     licenseUrl: image.license_url,
   };
@@ -219,6 +265,20 @@ export function cardIntroduction(
 export function cardVisitGuide(card: FeatureDetailCard | null | undefined): VisitGuide | null {
   const guide = card && (card.kind === 'place' || card.kind === 'event') ? card.visit_guide : null;
   return guide && isKnownIntroductionProvider(guide.provider) ? guide : null;
+}
+
+/** 휴장 배지 글자(웹·모바일 공용) — 원천(고캠핑) 운영 상태 "휴장"의 화면 표시(ADR-085). */
+export const TEMPORARILY_CLOSED_LABEL = '현재 휴장';
+
+/**
+ * 원천이 "휴장"이라고 밝힌 장소인지(서버 `operating_status == 'temporarily_closed'`) — place만. 모르는 값·필드
+ * 없음(옛 서버·옛 캐시)은 false다(추측하지 않는다).
+ */
+export function cardTemporarilyClosed(card: FeatureDetailCard | null | undefined): boolean {
+  if (!card || card.kind !== 'place') return false;
+  // 스키마를 거치지 않은 카드(옛 캐시·테스트 mock)에는 필드가 없을 수 있다.
+  const status: string | null | undefined = card.operating_status;
+  return status === 'temporarily_closed';
 }
 
 // ── 보조 소개(위키백과, Map ADR-131 · PinVi ADR-082) ─────────────────────────

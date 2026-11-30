@@ -2,8 +2,9 @@
 
 import {
   SOURCE_IMAGE_FIT,
+  imageAttributionLine,
   introductionNeedsCollapse,
-  sourceAttributionLine,
+  introductionOverviewAttribution,
   unverifiedImageCaption,
   visibleIntroductionImages,
   visibleUnverifiedImages,
@@ -20,18 +21,21 @@ const NO_FAILED: ReadonlySet<string> = new Set();
 const LINK_CLASS = 'text-ink underline underline-offset-2 hover:text-body';
 
 /**
- * 원본 이미지 1장 + 그 이미지의 공공누리 표시. 원본 URL을 그대로 보이고 원본으로 연결한다. 변경금지
+ * 원본 이미지 1장 + 그 이미지의 출처·공공누리 표시. 원본 URL을 그대로 보이고 원본으로 연결한다. 변경금지
  * (제3·4유형)를 지키려고 유형과 상관없이 모든 이미지를 크롭·필터·오버레이·모서리 깎기 없이 원본 비율
  * (`SOURCE_IMAGE_FIT` = `object-contain`, `@pinvi/domain` 공용 규칙 — ADR-080)로만 그린다.
  * 자리는 고정 높이 틀로 미리 잡아 이미지가 늦게 떠도 아래 내용이 밀리지 않는다. 불러오지 못하면 부모가
- * 틀과 공공누리 표시를 함께 뺀다. 공공누리 유형은 이미지마다 다를 수 있어 이미지마다 붙인다.
+ * 틀과 표시를 함께 뺀다. 출처(관광사진은 촬영자까지 — ADR-085)와 공공누리 유형은 이미지마다 다를 수 있어
+ * 이미지마다 붙인다.
  */
 function OriginalImage({
   image,
+  introduction,
   testId,
   onError,
 }: {
   image: SourceImage;
+  introduction: SourceIntroductionData;
   testId: string;
   onError: () => void;
 }) {
@@ -61,6 +65,10 @@ function OriginalImage({
         />
       </a>
       <figcaption className="text-xs text-muted">
+        <span className="break-words" data-testid={`${testId}-image-attribution`}>
+          {imageAttributionLine(image, introduction)}
+        </span>
+        {' · '}
         <a
           href={image.license_url}
           target="_blank"
@@ -162,7 +170,14 @@ function IntroductionImages({
   if (!gallery) {
     const image = images[0];
     if (image) {
-      return <OriginalImage image={image} testId={testId} onError={() => onError(image.url)} />;
+      return (
+        <OriginalImage
+          image={image}
+          introduction={introduction}
+          testId={testId}
+          onError={() => onError(image.url)}
+        />
+      );
     }
     const single = unverified[0]!;
     return <UnverifiedImage image={single} testId={testId} onError={() => onError(single.url)} />;
@@ -175,7 +190,12 @@ function IntroductionImages({
     >
       {images.map((image) => (
         <li key={image.url} className="w-[85%] shrink-0 snap-start">
-          <OriginalImage image={image} testId={testId} onError={() => onError(image.url)} />
+          <OriginalImage
+            image={image}
+            introduction={introduction}
+            testId={testId}
+            onError={() => onError(image.url)}
+          />
         </li>
       ))}
       {unverified.map((image) => (
@@ -220,10 +240,11 @@ function IntroductionOverview({ text, testId }: { text: string; testId: string }
 }
 
 /**
- * 출처 장소 소개: 원본 이미지(여러 장이면 가로 갤러리) · 소개문(길면 접기) · 출처(+ 기준일).
+ * 출처 장소 소개: 원본 이미지(여러 장이면 가로 갤러리) · 소개문(길면 접기) · 소개문 출처(+ 기준일).
  *
  * 소개문은 서버가 HTML을 걷어 낸 평문이고 여기서도 텍스트로만 그린다(`dangerouslySetInnerHTML` 금지).
- * 출처 표시는 이미지·소개문 중 하나라도 보이면 늘 함께 보인다. 공공누리 표시는 이미지마다 붙는다.
+ * 출처 표시: 이미지는 이미지마다 그 이미지의 출처·공공누리 표시를, 소개문은 블록 아래 소개 출처를 붙인다 — 국가유산
+ * 소개문 + 관광사진처럼 둘이 다를 수 있다(ADR-085). 소개문이 없으면 블록 아래 줄은 없다(보이는 것과 어긋나지 않게).
  */
 export function SourceIntroduction({
   introduction,
@@ -244,6 +265,7 @@ export function SourceIntroduction({
       visibleUnverifiedImages(introduction, failed).length >
     0;
   if (!overview && !hasImages) return null;
+  const overviewAttribution = introductionOverviewAttribution(introduction);
   return (
     <div className="space-y-2" data-testid={testId} data-provider={introduction.provider}>
       <IntroductionImages
@@ -253,9 +275,11 @@ export function SourceIntroduction({
         onError={markFailed}
       />
       {overview && <IntroductionOverview text={overview} testId={testId} />}
-      <p className="text-xs text-muted" data-testid={`${testId}-attribution`}>
-        {sourceAttributionLine(introduction)}
-      </p>
+      {overviewAttribution && (
+        <p className="text-xs text-muted" data-testid={`${testId}-attribution`}>
+          {overviewAttribution}
+        </p>
+      )}
     </div>
   );
 }
