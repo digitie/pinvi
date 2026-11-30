@@ -125,8 +125,13 @@ describe('FeaturePopupCard — 지도 팝업 상세 미리보기', () => {
     expect(screen.getByTestId('feature-popup-overview')).toHaveClass('truncate');
     // 사진 곁 출처 줄 + 공공누리 유형 링크(ADR-080 결정 3) — 말줄임 없이 줄바꿈.
     const caption = screen.getByTestId('feature-popup-attribution');
-    // 출처 기관 + 출처 누리집 링크(원본 파일이 아니다 — ADR-085) + 공공누리 유형.
-    expect(caption).toHaveTextContent('출처: 한국관광공사, 대한민국 구석구석');
+    // 출처 기관 + 출처 누리집 링크(원본 파일이 아니다 — ADR-085) + 공공누리 유형. 좁은 팝업은 기관명이 곧 누리집
+    // 링크이고 누리집 이름은 링크의 낭독 이름·툴팁이다.
+    expect(caption).toHaveTextContent('출처: 한국관광공사');
+    const site = screen.getByRole('link', { name: '한국관광공사(대한민국 구석구석, 새 창)' });
+    expect(site).toHaveAttribute('title', '대한민국 구석구석');
+    expect(site).toHaveAttribute('target', '_blank');
+    expect(site).toHaveAttribute('rel', 'noopener noreferrer');
     expect(caption).toHaveTextContent('공공누리 제3유형: 출처표시 + 변경금지');
     expect(screen.getByTestId('feature-popup-image-source-site')).toHaveAttribute(
       'href',
@@ -178,8 +183,10 @@ describe('FeaturePopupCard — 지도 팝업 상세 미리보기', () => {
       />,
     );
     // 사진 곁은 사진의 출처표시, 기준일은 소개문 출처 줄에(같은 기관이어도 기준일이 있으면 따로 보인다).
-    expect(screen.getByTestId('feature-popup-attribution')).toHaveTextContent(
-      '출처: 한국관광공사, 대한민국 구석구석',
+    expect(screen.getByTestId('feature-popup-attribution')).toHaveTextContent('출처: 한국관광공사');
+    expect(screen.getByTestId('feature-popup-image-source-site')).toHaveAttribute(
+      'href',
+      'https://korean.visitkorea.or.kr/',
     );
     expect(screen.getByTestId('feature-popup-overview-attribution')).toHaveTextContent(
       '출처: 한국관광공사 · 기준일 2026-05-31',
@@ -342,7 +349,11 @@ describe('FeaturePopupCard — 지도 팝업 상세 미리보기', () => {
     );
     expect(screen.getByTestId('feature-popup-thumbnail')).toHaveAttribute('src', gallery);
     expect(screen.getByTestId('feature-popup-attribution')).toHaveTextContent(
-      "'근정전'(작성자: 김지호) · 출처: 한국관광공사, 포토코리아",
+      "'근정전'(작성자: 김지호) · 출처: 한국관광공사",
+    );
+    expect(screen.getByTestId('feature-popup-image-source-site')).toHaveAttribute(
+      'title',
+      '포토코리아',
     );
     expect(screen.getByTestId('feature-popup-attribution')).toHaveTextContent(
       '공공누리 제1유형: 출처표시',
@@ -358,7 +369,7 @@ describe('FeaturePopupCard — 지도 팝업 상세 미리보기', () => {
   });
 
   it('사진 출처가 소개 출처와 같으면(TourAPI) 출처 줄은 하나다', () => {
-    render(
+    const { container } = render(
       <FeaturePopupCard
         name="늘푸른약국"
         card={CARD}
@@ -367,7 +378,8 @@ describe('FeaturePopupCard — 지도 팝업 상세 미리보기', () => {
         now={NOW}
       />,
     );
-    expect(screen.getAllByText(/출처: 한국관광공사/)).toHaveLength(1);
+    // 팝업의 기관명은 누리집 링크 안이라 글자 노드가 나뉜다 — 보이는 글 전체에서 센다.
+    expect(container.textContent?.match(/출처: 한국관광공사/g)).toHaveLength(1);
     expect(screen.queryByTestId('feature-popup-overview-attribution')).toBeNull();
   });
 

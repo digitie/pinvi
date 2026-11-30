@@ -207,6 +207,7 @@ function SourceCaption({
           licenseUrl={thumbnail.licenseUrl}
           koglType={thumbnail.image.kogl_type}
           testId="feature-popup"
+          compact
         />
       </p>
     );

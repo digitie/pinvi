@@ -291,15 +291,35 @@ async function expectNewTabLink(link: Locator, href: string) {
 
 /**
  * 사진 1장의 공공누리 제1유형 출처표시 — '저작물명'(작성자: …) · 출처: 한국관광공사, 출처 누리집(새 창) · 유형 링크
- * (ADR-085). 누리집 링크는 원 출처 페이지이고 원본 파일 링크가 아니다.
+ * (ADR-085). 누리집 링크는 원 출처 페이지이고 원본 파일 링크가 아니다. 좁은 마커 팝업(`compact`)은 기관명 자체가
+ * 누리집 링크이고 누리집 이름은 링크의 툴팁·낭독 이름이다.
  */
-async function expectCredit(scope: Locator, prefix: string, work: string | null, site: string) {
+async function expectCredit(
+  scope: Locator,
+  prefix: string,
+  work: string | null,
+  site: string,
+  compact = false,
+) {
+  const siteName = site === PHOTO_SITE ? '포토코리아' : '대한민국 구석구석';
   if (work) await expect(scope.getByTestId(`${prefix}-image-work`)).toHaveText(work);
   else await expect(scope.getByTestId(`${prefix}-image-work`)).toHaveCount(0);
-  await expect(scope.getByTestId(`${prefix}-image-attribution`)).toContainText(
-    `출처: 한국관광공사, ${site === PHOTO_SITE ? '포토코리아' : '대한민국 구석구석'}`,
-  );
-  await expectNewTabLink(scope.getByTestId(`${prefix}-image-source-site`), site);
+  const siteLink = scope.getByTestId(`${prefix}-image-source-site`);
+  if (compact) {
+    await expect(scope.getByTestId(`${prefix}-image-attribution`)).toContainText(
+      '출처: 한국관광공사',
+    );
+    await expect(siteLink).toHaveAttribute('title', siteName);
+    // Chromium은 sr-only(절대 위치) 덧붙임 앞에 공백을 넣는다.
+    await expect(siteLink).toHaveAccessibleName(
+      new RegExp(`^한국관광공사 ?\\(${siteName}, 새 창\\)$`),
+    );
+  } else {
+    await expect(scope.getByTestId(`${prefix}-image-attribution`)).toContainText(
+      `출처: 한국관광공사, ${siteName}`,
+    );
+  }
+  await expectNewTabLink(siteLink, site);
   const license = scope.getByTestId(`${prefix}-license`);
   await expectNewTabLink(license, KOGL1);
   await expect(license).toHaveAttribute('data-kogl-type', '1');
@@ -668,7 +688,7 @@ test.describe('2차 원천 지도 — 마커 팝업·지도 상세 카드(ADR-08
     });
     const popup = await openExplorePopup(page);
     await expect(popup.getByTestId('feature-popup-thumbnail')).toHaveAttribute('src', GALLERY);
-    await expectCredit(popup, 'feature-popup', "'근정전'(작성자: 김지호)", PHOTO_SITE);
+    await expectCredit(popup, 'feature-popup', "'근정전'(작성자: 김지호)", PHOTO_SITE, true);
     // 소개문 출처(국가유산청)는 사진 곁이 아니라 소개문 아래에 따로.
     await expect(popup.getByTestId('feature-popup-attribution')).not.toContainText('국가유산청');
     await expect(popup.getByTestId('feature-popup-overview-attribution')).toHaveText(
