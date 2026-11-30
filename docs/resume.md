@@ -346,6 +346,7 @@
   typecheck·vitest(web 722) 통과. 2026-11-30 #818·#819 위로 한 번 더(충돌: CHANGELOG·tasks-done 줄). 적대 리뷰 2인 막는 결함
   없음 — 반영: live helper 주석 `dropPlacement`→`rowInsertIndex`, decisions·spec v8 이벤트 목록에 `poi.moved`; 나머지 지적은
   `docs/tasks.md` T-POI-MOVE-FOLLOWUP으로 등록.
+  같은 날 #820·#821 위로 다시(충돌: `TripDetail` 일자 루프 지역 변수 — #820 날짜 날씨와 끌기 놓을 자리 둘 다 유지, 문서 줄).
 
 ## 2026-11-27 (claude) — web e2e 두 건 흔들림 원인 수정(main red 복구)
 
