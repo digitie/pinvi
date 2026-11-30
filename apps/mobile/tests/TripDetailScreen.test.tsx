@@ -71,6 +71,8 @@ const server = vi.hoisted(() => ({
   introOverview: '경포대는 강릉시 저동에 있는 누각이다.' as string | null,
   // 위키백과 보조 소개(ADR-082) — 기본은 빈 목록(서버 kill switch `PINVI_WIKIPEDIA_ENABLED=false`와 같은 응답).
   supplements: (_path: string): unknown[] => [],
+  // 고캠핑 휴장(ADR-085) — 이 문자열이 든 detail-card 경로만 휴장(기준일 함께). 기본은 없음.
+  closedFeature: null as string | null,
   // 저장된 영업 정보 — 경포대만 전화가 있다.
   placeDetails: (path: string): unknown => ({
     opening_hours: ['매일 09:00~18:00'],
@@ -267,6 +269,9 @@ function detailCard(path: string) {
         }
       : null,
     introduction_supplements: server.supplements(path),
+    ...(server.closedFeature && path.includes(server.closedFeature)
+      ? { operating_status: 'temporarily_closed', operating_status_as_of: '2026-11-21' }
+      : {}),
   };
 }
 
@@ -328,6 +333,7 @@ beforeEach(() => {
   server.weather = null;
   server.introOverview = '경포대는 강릉시 저동에 있는 누각이다.';
   server.supplements = () => [];
+  server.closedFeature = null;
   auth.userId = 'user-owner';
   poiWeatherStore.reset();
 });
@@ -483,6 +489,25 @@ describe('모바일 여행 상세 지도', () => {
     expect(await within(sheet).findByTestId('place-sheet-today-hours')).toBeTruthy();
     // 편집할 수 있는 사람(소유자)에게만 편집 화면 연결.
     expect(within(sheet).getByRole('button', { name: '장소 편집' })).toBeTruthy();
+  });
+
+  it('원천(고캠핑)이 휴장이라고 밝힌 장소는 시트 요약에 "현재 휴장" 배지와 기준일을 보인다(ADR-085)', async () => {
+    server.closedFeature = 'feature-poi-b';
+    renderScreen();
+    fireEvent.click(await screen.findByRole('button', { name: 'marker 안목해변' }));
+    const sheet = await screen.findByTestId('place-sheet');
+    const badge = await within(sheet).findByTestId('place-sheet-closed');
+    expect(badge.textContent).toBe('현재 휴장 · 2026-11-21 기준');
+    expect(within(sheet).getByTestId('place-sheet-closed-as-of').textContent).toBe(
+      ' · 2026-11-21 기준',
+    );
+    fireEvent.click(within(sheet).getByRole('button', { name: '닫기' }));
+    await waitFor(() => expect(screen.queryByTestId('place-sheet')).toBeNull());
+    // 휴장이 아닌 장소에는 배지가 없다.
+    fireEvent.click(screen.getByRole('button', { name: 'marker 경포대' }));
+    const other = await screen.findByTestId('place-sheet');
+    await within(other).findByTestId('place-sheet-about-toggle');
+    expect(within(other).queryByTestId('place-sheet-closed')).toBeNull();
   });
 
   it('영업 정보: 저장된 전화가 있으면 카카오를 부르지 않고, 없으면 카카오 전화를 출처와 함께 보인다', async () => {

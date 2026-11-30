@@ -100,12 +100,14 @@ describe('PlaceDetailCard.introduction_supplements — 항목마다 따로 버�
   });
 });
 
-/** 출처 원본 이미지 1장 — 서버 `SourceImage` 모양(관광사진은 이미지마다 촬영자 출처, ADR-085). */
+/** 출처 원본 이미지 1장 — 서버 `SourceImage` 모양(관광사진은 이미지마다 저작물명·촬영자·기관, ADR-085). */
 function image(over: Record<string, unknown> = {}): Record<string, unknown> {
   return {
     url: 'https://tong.visitkorea.or.kr/cms2/website/63/2541463.jpg',
     alt: '근정전',
-    attribution: '한국관광공사 (김지호)',
+    title: '근정전',
+    author: '김지호',
+    attribution: '한국관광공사',
     kogl_type: 1,
     no_derivatives: false,
     license_label: '공공누리 제1유형: 출처표시',
@@ -167,30 +169,53 @@ function parsePlace(over: Record<string, unknown>) {
 }
 
 describe('2차 원천 표시(ADR-085) — 관용 파싱, 어긋난 항목만 버린다(#823 패턴)', () => {
-  it('관광사진 이미지의 출처(촬영자)를 읽고, 출처가 없던 옛 응답 이미지도 받는다', () => {
+  it('관광사진 이미지의 출처표시(저작물명·촬영자·기관)를 읽고, 그 필드가 없던 옛 응답 이미지도 받는다', () => {
     const card = parsePlace({
       introduction: introduction({
         images: [
           image(),
-          image({ url: 'https://tong.visitkorea.or.kr/b.jpg', attribution: undefined }),
+          image({
+            url: 'https://tong.visitkorea.or.kr/b.jpg',
+            attribution: undefined,
+            title: undefined,
+            author: undefined,
+          }),
         ],
       }),
     });
     expect(card.introduction?.provider).toBe('tourapi_photo_gallery');
-    expect(card.introduction?.images.map((item) => item.attribution)).toEqual([
-      '한국관광공사 (김지호)',
-      undefined,
+    expect(
+      card.introduction?.images.map((item) => [item.title, item.author, item.attribution]),
+    ).toEqual([
+      ['근정전', '김지호', '한국관광공사'],
+      [undefined, undefined, undefined],
     ]);
+    // 싣지 못한 사진 수 — 없거나 어긋나면 없음.
+    expect(card.introduction?.images_omitted).toBeUndefined();
+    expect(
+      parsePlace({ introduction: introduction({ images_omitted: 12 }) }).introduction
+        ?.images_omitted,
+    ).toBe(12);
+    expect(
+      parsePlace({ introduction: introduction({ images_omitted: -1 }) }).introduction
+        ?.images_omitted,
+    ).toBeUndefined();
   });
 
   it('어긋난 이미지 하나는 그 이미지만 빠지고 소개·다른 이미지는 남는다', () => {
     const card = parsePlace({
       introduction: introduction({
-        images: [image({ url: 42 }), image(), image({ attribution: 'x'.repeat(201) }), 'broken'],
+        images: [
+          image({ url: 42 }),
+          image(),
+          image({ attribution: 'x'.repeat(201) }),
+          image({ author: 7 }),
+          'broken',
+        ],
       }),
     });
     expect(card.introduction?.images).toHaveLength(1);
-    expect(card.introduction?.images[0]?.attribution).toBe('한국관광공사 (김지호)');
+    expect(card.introduction?.images[0]?.author).toBe('김지호');
   });
 
   it('이미지 목록 자체가 배열이 아니면 소개 블록만 null(카드는 그대로)', () => {
@@ -256,5 +281,10 @@ describe('2차 원천 표시(ADR-085) — 관용 파싱, 어긋난 항목만 버
     expect(parsePlace({ operating_status: 'new_status' }).operating_status).toBe('new_status');
     expect(parsePlace({ operating_status: 7 }).operating_status).toBeNull();
     expect(parsePlace({}).operating_status).toBeUndefined();
+    // 기준일 — YYYY-MM-DD만, 어긋나면 null.
+    expect(parsePlace({ operating_status_as_of: '2026-11-21' }).operating_status_as_of).toBe(
+      '2026-11-21',
+    );
+    expect(parsePlace({ operating_status_as_of: '어제' }).operating_status_as_of).toBeNull();
   });
 });

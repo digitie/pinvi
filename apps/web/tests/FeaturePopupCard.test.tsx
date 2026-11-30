@@ -125,7 +125,13 @@ describe('FeaturePopupCard — 지도 팝업 상세 미리보기', () => {
     expect(screen.getByTestId('feature-popup-overview')).toHaveClass('truncate');
     // 사진 곁 출처 줄 + 공공누리 유형 링크(ADR-080 결정 3) — 말줄임 없이 줄바꿈.
     const caption = screen.getByTestId('feature-popup-attribution');
-    expect(caption).toHaveTextContent('출처: 한국관광공사 · 공공누리 제3유형: 출처표시 + 변경금지');
+    // 출처 기관 + 출처 누리집 링크(원본 파일이 아니다 — ADR-085) + 공공누리 유형.
+    expect(caption).toHaveTextContent('출처: 한국관광공사, 대한민국 구석구석');
+    expect(caption).toHaveTextContent('공공누리 제3유형: 출처표시 + 변경금지');
+    expect(screen.getByTestId('feature-popup-image-source-site')).toHaveAttribute(
+      'href',
+      'https://korean.visitkorea.or.kr/',
+    );
     expect(caption).not.toHaveClass('truncate');
     expect(caption).toHaveClass('break-words');
     const license = screen.getByTestId('feature-popup-license');
@@ -171,8 +177,12 @@ describe('FeaturePopupCard — 지도 팝업 상세 미리보기', () => {
         now={NOW}
       />,
     );
+    // 사진 곁은 사진의 출처표시, 기준일은 소개문 출처 줄에(같은 기관이어도 기준일이 있으면 따로 보인다).
     expect(screen.getByTestId('feature-popup-attribution')).toHaveTextContent(
-      '출처: 한국관광공사 · 기준일 2026-05-31 · 공공누리 제3유형',
+      '출처: 한국관광공사, 대한민국 구석구석',
+    );
+    expect(screen.getByTestId('feature-popup-overview-attribution')).toHaveTextContent(
+      '출처: 한국관광공사 · 기준일 2026-05-31',
     );
   });
 
@@ -307,7 +317,9 @@ describe('FeaturePopupCard — 지도 팝업 상세 미리보기', () => {
           {
             url: gallery,
             alt: '근정전',
-            attribution: '한국관광공사 (김지호)',
+            title: '근정전',
+            author: '김지호',
+            attribution: '한국관광공사',
             kogl_type: 1,
             no_derivatives: false,
             license_label: '공공누리 제1유형: 출처표시',
@@ -330,7 +342,14 @@ describe('FeaturePopupCard — 지도 팝업 상세 미리보기', () => {
     );
     expect(screen.getByTestId('feature-popup-thumbnail')).toHaveAttribute('src', gallery);
     expect(screen.getByTestId('feature-popup-attribution')).toHaveTextContent(
-      '출처: 한국관광공사 (김지호) · 공공누리 제1유형: 출처표시',
+      "'근정전'(작성자: 김지호) · 출처: 한국관광공사, 포토코리아",
+    );
+    expect(screen.getByTestId('feature-popup-attribution')).toHaveTextContent(
+      '공공누리 제1유형: 출처표시',
+    );
+    expect(screen.getByTestId('feature-popup-image-source-site')).toHaveAttribute(
+      'href',
+      'https://phoko.visitkorea.or.kr/',
     );
     expect(screen.getByTestId('feature-popup-attribution')).not.toHaveTextContent('국가유산청');
     expect(screen.getByTestId('feature-popup-overview-attribution')).toHaveTextContent(
@@ -381,6 +400,40 @@ describe('FeaturePopupCard — 지도 팝업 상세 미리보기', () => {
       '출처: 국가유산청, www.khs.go.kr',
     );
     expect(screen.queryByTestId('feature-popup-unverified-notice')).toBeNull();
+  });
+
+  it('고캠핑 휴장 장소는 팝업에서도 "현재 휴장" 배지와 기준일을 보인다(리뷰 C1)', () => {
+    const camping = {
+      ...CARD,
+      name: '솔바람 캠핑장',
+      operating_status: 'temporarily_closed',
+      operating_status_as_of: '2026-11-21',
+      introduction: null,
+    } as FeatureDetailCard;
+    const { rerender } = render(
+      <FeaturePopupCard
+        name="솔바람 캠핑장"
+        card={camping}
+        onClose={vi.fn()}
+        testId="feature-map"
+        now={NOW}
+      />,
+    );
+    const badge = screen.getByTestId('feature-popup-closed');
+    expect(badge).toHaveTextContent('현재 휴장');
+    expect(screen.getByTestId('feature-popup-closed-as-of')).toHaveTextContent('2026-11-21 기준');
+    for (const status of ['operating', null, 'unknown']) {
+      rerender(
+        <FeaturePopupCard
+          name="솔바람 캠핑장"
+          card={{ ...camping, operating_status: status } as FeatureDetailCard}
+          onClose={vi.fn()}
+          testId="feature-map"
+          now={NOW}
+        />,
+      );
+      expect(screen.queryByTestId('feature-popup-closed')).toBeNull();
+    }
   });
 
   it('행사는 영업시간 대신 기간을 보인다', () => {

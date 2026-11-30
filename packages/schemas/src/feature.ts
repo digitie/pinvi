@@ -237,9 +237,13 @@ function dropInvalidItems(item: z.ZodType) {
 export const SourceImageSchema = z.object({
   url: z.string().max(2048),
   alt: z.string().max(200),
+  /** 저작물명(원천 이미지 이름 — 관광사진 제목). 원천이 주지 않으면 없다(지어내지 않는다). ADR-085. */
+  title: z.string().max(200).nullable().optional(),
+  /** 작성자(관광사진 촬영자). ADR-085. */
+  author: z.string().max(200).nullable().optional(),
   /**
-   * 이 이미지의 출처("한국관광공사" 또는 관광사진 "한국관광공사 (촬영자)", ADR-085). 소개문 출처와 다를 수 있다.
-   * 이 필드가 없던 서버 응답(이미지는 TourAPI뿐이었다)이면 null — 화면은 소개 출처를 대신 쓴다.
+   * 이 이미지의 출처 기관("한국관광공사", ADR-085). 소개문 출처와 다를 수 있다. 이 필드가 없던 서버 응답(이미지는
+   * TourAPI 장소뿐이었다)이면 없다 — 화면은 TourAPI 장소일 때만 소개 출처를 대신 쓴다.
    */
   attribution: z.string().max(200).nullable().optional(),
   kogl_type: z.number().int(),
@@ -275,6 +279,8 @@ export const SourceIntroductionSchema = z.object({
     dropInvalidItems(SourceImageSchema),
     z.array(SourceImageSchema).max(10).default([]),
   ),
+  /** 10장 상한으로 싣지 못한 유형 확인 이미지 수(ADR-085) — "사진 N장 더 있음". 없거나 어긋나면 없음. */
+  images_omitted: z.number().int().min(0).optional().catch(undefined),
   /**
    * 공공누리 유형 미확인 이미지(국가유산, 내부 테스트 단계). 서버 설정으로 꺼지면 빈 목록이다. 이 필드가 없던
    * 서버 응답·기존 화면 데이터와 맞도록 선택 필드로 둔다(없으면 없는 것으로 본다). 어긋난 항목만 버린다.
@@ -436,6 +442,13 @@ export const PlaceDetailCardSchema = z.object({
   business_hours: z.string().nullable().default(null),
   /** 영업 상태(ADR-085). 모르는 값·없는 필드는 그대로 받거나 null — 화면이 아는 값만 쓴다. */
   operating_status: z.string().max(64).nullable().optional().catch(null),
+  /** 그 영업 상태의 기준일(YYYY-MM-DD — Map이 기록한 날, KST). 휴장 배지 곁에 "… 기준". */
+  operating_status_as_of: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/)
+    .nullable()
+    .optional()
+    .catch(null),
   introduction: SourceIntroductionSchema.nullable().default(null).catch(null),
   visit_guide: VisitGuideSchema.nullable().default(null).catch(null),
   /** 보조 소개(위키백과, ADR-082). 어긋난 항목만 빠지고 카드·다른 항목은 그대로다. */

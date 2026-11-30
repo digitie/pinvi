@@ -20,6 +20,7 @@ import {
   cardIntroduction,
   cardTemporarilyClosed,
   cardVisitGuide,
+  closureAsOfLabel,
   cardWikipedia,
   introductionLayout,
   type IntroductionLayout,
@@ -353,15 +354,15 @@ function PanelSummary({
   name,
   todayHours,
   alerts,
-  closed,
+  closure,
 }: {
   tripId: string;
   poi: TripViewPoi;
   name: string;
   todayHours: string | null;
   alerts: WeatherAlert[];
-  /** 원천(고캠핑)이 밝힌 휴장(ADR-085) — 요약에 "현재 휴장" 배지. */
-  closed: boolean;
+  /** 원천(고캠핑)이 밝힌 휴장(ADR-085) — 요약에 "현재 휴장" 배지(+ 기준일). 휴장이 아니면 null. */
+  closure: { asOf: string | null } | null;
 }) {
   const resolutionNotice = featureResolutionNotice(poi.feature_resolution_state);
   return (
@@ -373,7 +374,7 @@ function PanelSummary({
         className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-body"
         data-testid="place-info-summary"
       >
-        {closed && <TemporarilyClosedBadge testId="place-info-closed" />}
+        {closure && <TemporarilyClosedBadge testId="place-info-closed" asOf={closure.asOf} />}
         <PoiWeatherBadge tripId={tripId} poiId={poi.poi_id} placeName={name} />
         {todayHours && (
           <span className="inline-flex items-center gap-1" data-testid="place-info-today-hours">
@@ -562,7 +563,15 @@ export function PlaceInfoPanel({
       key: 'guide',
       title: '이용 안내',
       icon: <ClipboardList className="h-5 w-5" />,
-      content: <VisitGuide guide={visitGuide} testId="place-info-visit-guide" omit={guideOmit} />,
+      // 패널 제목은 h2(장소 이름)이고 펼친 항목에는 제목이 없다 — 안의 제목은 h3(리뷰 D1).
+      content: (
+        <VisitGuide
+          guide={visitGuide}
+          testId="place-info-visit-guide"
+          omit={guideOmit}
+          headingLevel={3}
+        />
+      ),
     });
   }
   if (mapLinks.length > 0) {
@@ -596,7 +605,9 @@ export function PlaceInfoPanel({
           name={name}
           todayHours={todayHours}
           alerts={alerts}
-          closed={cardTemporarilyClosed(featureCard)}
+          closure={
+            cardTemporarilyClosed(featureCard) ? { asOf: closureAsOfLabel(featureCard) } : null
+          }
         />
         <button
           type="button"

@@ -741,7 +741,8 @@ def _golden_cards() -> list[dict[str, Any]]:
             },
             name="솔바람 캠핑장",
             category="03060000",
-            detail={"facility_info": {"manage_status": "휴장"}},
+            detail={"facility_info": {"gocamping_content_id": "100", "manage_status": "휴장"}},
+            updated_at="2026-11-20T15:30:00+00:00",
         )
     )
     beach = build_detail_card(

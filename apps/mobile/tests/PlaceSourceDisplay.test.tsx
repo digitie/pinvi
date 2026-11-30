@@ -17,7 +17,9 @@ function photo(over: Partial<SourceImage> = {}): SourceImage {
   return {
     url: GALLERY,
     alt: '근정전',
-    attribution: '한국관광공사 (김지호)',
+    title: '근정전',
+    author: '김지호',
+    attribution: '한국관광공사',
     kogl_type: 1,
     no_derivatives: false,
     license_label: '공공누리 제1유형: 출처표시',
@@ -87,9 +89,15 @@ describe('SourceIntroduction(모바일) — 관광사진 출처(ADR-085)', () =>
     expect(screen.getByTestId('place-sheet-introduction-image')).toBeTruthy();
     fireEvent.click(screen.getByTestId('place-sheet-introduction-image-link'));
     expect(openURL).toHaveBeenLastCalledWith(GALLERY);
-    expect(screen.getByTestId('place-sheet-introduction-image-attribution').textContent).toBe(
-      '출처: 한국관광공사 (김지호)',
+    // 공공누리 제1유형 출처표시 — '저작물명'(작성자: …) · 출처: 기관, 누리집(포토코리아) 링크(ADR-085).
+    expect(screen.getByTestId('place-sheet-introduction-image-work').textContent).toBe(
+      "'근정전'(작성자: 김지호)",
     );
+    expect(screen.getByTestId('place-sheet-introduction-image-attribution').textContent).toBe(
+      '출처: 한국관광공사, ',
+    );
+    fireEvent.click(screen.getByTestId('place-sheet-introduction-image-source-site'));
+    expect(openURL).toHaveBeenLastCalledWith('https://phoko.visitkorea.or.kr/');
     expect(screen.getByTestId('place-sheet-introduction-attribution').textContent).toBe(
       '출처: 국가유산청, www.khs.go.kr',
     );
@@ -107,10 +115,24 @@ describe('SourceIntroduction(모바일) — 관광사진 출처(ADR-085)', () =>
         onImageError={vi.fn()}
       />,
     );
-    expect(screen.getByTestId('place-sheet-introduction-image-attribution').textContent).toBe(
-      '출처: 한국관광공사 (김지호)',
+    expect(screen.getByTestId('place-sheet-introduction-image-work').textContent).toBe(
+      "'근정전'(작성자: 김지호)",
     );
     expect(screen.queryByTestId('place-sheet-introduction-attribution')).toBeNull();
+    expect(screen.queryByTestId('place-sheet-introduction-more-images')).toBeNull();
+  });
+
+  it('10장 상한으로 싣지 못한 사진이 있으면 "사진 N장 더 있음"', () => {
+    render(
+      <SourceIntroduction
+        introduction={intro({ images_omitted: 4 })}
+        failedImageUrls={NONE}
+        onImageError={vi.fn()}
+      />,
+    );
+    expect(screen.getByTestId('place-sheet-introduction-more-images').textContent).toBe(
+      '사진 4장 더 있음',
+    );
   });
 
   it('국가유산 장소에서 출처 없는 사진·한국관광공사 서버가 아닌 사진은 그리지 않는다', () => {
@@ -119,6 +141,7 @@ describe('SourceIntroduction(모바일) — 관광사진 출처(ADR-085)', () =>
         introduction={intro({
           images: [
             photo({ attribution: undefined }),
+            photo({ url: `${GALLERY}?b`, attribution: '국가유산청' }),
             photo({ url: 'https://www.khs.go.kr/a.jpg' }),
           ],
         })}

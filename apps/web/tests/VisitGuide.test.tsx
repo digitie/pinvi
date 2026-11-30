@@ -212,11 +212,14 @@ describe('FeatureDetailCardBody — 이용 안내', () => {
           ...placeCard(camping),
           category_label: '캠핑장',
           operating_status: 'temporarily_closed',
+          operating_status_as_of: '2026-11-21',
         }}
       />,
     );
     const badge = screen.getByTestId('feature-detail-card-body-closed');
     expect(badge).toHaveTextContent('현재 휴장');
+    // "현재"가 언제 기준인지(Map이 기록한 날) 배지 곁에.
+    expect(badge).toHaveTextContent('2026-11-21 기준');
     expect(screen.getByTestId('feature-detail-card-body-visit-guide-rest_days')).toHaveTextContent(
       '현재 휴장 · 휴장기간 2026-12-01 ~ 2027-02-28',
     );
@@ -254,7 +257,9 @@ describe('VisitGuide — 해수욕장 안내(ADR-085)', () => {
 
   it('폭·길이(단위)·특징·관련 사이트(새 창)·비상연락처(tel)를 제목 있는 칸으로 그린다', () => {
     render(<VisitGuide guide={beach()} testId={T} />);
-    const section = screen.getByRole('region', { name: '해수욕장 안내' });
+    // 이름 붙은 영역을 따로 두지 않고 제목 하나로 묶는다(같은 이름의 영역·제목 중복 낭독 없음 — 리뷰 D1).
+    expect(screen.queryByRole('region', { name: '해수욕장 안내' })).toBeNull();
+    const section = screen.getByTestId(`${T}-beach`);
     expect(within(section).getByRole('heading', { level: 4, name: '해수욕장 안내' })).toBeVisible();
     expect(within(section).getByTestId(`${T}-beach-characteristics`)).toHaveTextContent('특징모래');
     expect(within(section).getByTestId(`${T}-beach-width`)).toHaveTextContent('해변 폭60m');
@@ -266,11 +271,21 @@ describe('VisitGuide — 해수욕장 안내(ADR-085)', () => {
     expect(link).toHaveAttribute('target', '_blank');
     expect(link).toHaveAttribute('rel', 'noopener noreferrer');
     expect(link).toHaveAccessibleName(/^강릉 관광\s?\(새 창\)$/);
+    // 원천이 단 이름과 목적지가 다를 수 있어 목적지 호스트를 함께 보인다.
+    expect(within(section).getByTestId(`${T}-beach-related-site-host`)).toHaveTextContent(
+      '(www.gn.go.kr)',
+    );
     const contact = within(section).getByTestId(`${T}-beach-emergency_contact`);
     // 원문 그대로(보건지소 이름 포함), 전화번호만 tel 링크.
     expect(contact).toHaveTextContent('경포보건지소(033-640-4531)');
     expect(within(contact).getByTestId(`${T}-beach-tel`)).toHaveAttribute('href', 'tel:0336404531');
     expect(screen.getByTestId(`${T}-attribution`)).toHaveTextContent('출처: 해양수산부');
+  });
+
+  it('놓인 자리에 맞춰 제목 단계를 바꾼다 — 여행 장소 패널(h2 아래)은 h3', () => {
+    render(<VisitGuide guide={beach()} testId={T} headingLevel={3} />);
+    expect(screen.getByRole('heading', { level: 3, name: '해수욕장 안내' })).toBeVisible();
+    expect(screen.queryByRole('heading', { level: 4 })).toBeNull();
   });
 
   it('자리표시·0·위험한 링크는 칸에서 빠지고, 남는 것이 없으면 블록이 없다', () => {

@@ -270,8 +270,13 @@ class SourceImage(BaseModel):
 
     url: str = Field(max_length=2048)  # https 원본 — 화면은 이 주소를 그대로 쓴다
     alt: str = Field(max_length=200)
-    # 이 이미지의 출처 표시 — "한국관광공사" 또는 관광사진 "한국관광공사 (촬영자)"(ADR-085). 소개문 출처
-    # (`SourceIntroduction.attribution` — 국가유산청 등)와 다를 수 있어 이미지마다 둔다.
+    # 공공누리 출처표시(ADR-085) — 약관 예시 `'저작물명(작성자:OOO)'` + 기관명·누리집. 화면은 이미지마다
+    # `'{title}'(작성자: {author}) · 출처: {attribution}, {누리집 링크} · {공공누리 유형 링크}`로 붙인다.
+    # title = 저작물명(원천 이미지 이름 — 관광사진 제목), author = 작성자(관광사진 촬영자).
+    title: str | None = Field(default=None, max_length=200)
+    author: str | None = Field(default=None, max_length=200)
+    # 이 이미지의 출처 기관 — 지금은 "한국관광공사"뿐. 소개문 출처(`SourceIntroduction.attribution` — 국가유산청
+    # 등)와 다를 수 있어 이미지마다 둔다.
     attribution: str = Field(max_length=200)
     kogl_type: KoglType
     # 변경금지(제3·4유형)면 true. 화면은 유형과 상관없이 모든 출처 이미지를 크롭·필터 없이 원본 비율
@@ -312,6 +317,8 @@ class SourceIntroduction(BaseModel):
     reference_date: Date | None = None  # 원천 기준일(있을 때)
     overview: str | None = Field(default=None, max_length=20000)
     images: list[SourceImage] = Field(default_factory=list, max_length=10)
+    # 10장 상한으로 싣지 못한 유형 확인 이미지 수(ADR-085) — 화면은 "사진 N장 더 있음"을 보인다.
+    images_omitted: int = Field(default=0, ge=0)
     # 공공누리 유형 미확인 이미지(국가유산, 내부 테스트 단계 — `PINVI_UNVERIFIED_HERITAGE_IMAGES_ENABLED`). 화면은
     # `images` 뒤에 이어 그린다. 이 필드를 모르는 옛 클라이언트는 무시해 그리지 않는다(fail-closed).
     unverified_images: list[UnverifiedSourceImage] = Field(default_factory=list, max_length=10)
@@ -425,8 +432,10 @@ class PlaceDetailCard(DetailCardBase):
     kind: Literal["place"] = "place"
     phone: str | None = None
     business_hours: str | None = None
-    # 원천이 밝힌 영업 상태(ADR-085). `temporarily_closed`면 화면이 "현재 휴장" 배지를 붙인다. 모르면 null.
+    # 원천(고캠핑)이 밝힌 영업 상태(ADR-085). `temporarily_closed`면 화면이 "현재 휴장" 배지를 붙인다. 모르면 null.
     operating_status: OperatingStatus | None = None
+    # 그 상태의 기준일 — Map이 이 feature를 기록한 날(KST, Map `updated_at`). 배지 곁에 "… 기준"으로 보인다.
+    operating_status_as_of: Date | None = None
     # 출처 소개(소개문·원본 이미지·출처/공공누리 표시). 보여 줄 값이 없으면 null이다.
     introduction: SourceIntroduction | None = None
     # 이용 안내(이용시간·휴무·주차·요금·무장애·반려동물 동반 여부 한 줄). 보여 줄 값이 없으면 null이다.

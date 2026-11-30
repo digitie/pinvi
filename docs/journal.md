@@ -1,3 +1,33 @@
+## 2026-12-01 (claude) — #830 적대 리뷰 2인 반영: 이미지 URL 엄격 파싱·공공누리 출처표시·휴장 배지 기준일·관광사진 몫 (ADR-085 개정)
+
+- 판정 둘 다 "조건부 머지 가능". 머지 순서는 코디네이터 결정으로 **#830 먼저, #829를 그 위로 rebase** — 출처 고지 문서
+  (`docs/legal/data-sources.md`·`legalDataSources.ts`)는 #829가 맡고 이 PR은 건드리지 않는다.
+- **B1(보안)**: 서버 `_https_image_url`이 `https://evil.com\.visitkorea.or.kr/`·`%5c`·`%2f`·`\x00`·폭 없는 공백 host를 통과시켰다
+  (Python `urlsplit` ≠ WHATWG). URL 전체 출력 가능 ASCII·백슬래시 없음·권한부 `호스트[:기본 포트]`(계정·퍼센트·괄호 거부)·소문자
+  정규화 뒤 **정확 일치**(`KTO_IMAGE_HOSTS = {tong.visitkorea.or.kr}` — Map `gallery_match`·`python-visitkorea-api` fixture 실측)로 바꿨다.
+  국가유산 유형 미확인 이미지도 같은 파서. 리뷰 재현표(`probe_url.py`·`.mjs`)를 서버 단위 시험 42건·화면 단위 시험·e2e로 고정.
+- **B2·B3**: 화면 `isTourapiImageUrl`도 같은 규칙(포트·백슬래시·비 ASCII 거부, 정확 일치), 이미지 출처 기관도 서버와 같은 꼴
+  ("한국관광공사")만 받는다.
+- **M-1(공공누리 제1유형 출처표시)**: `SourceImage`에 `title`(저작물명)·`author`(작성자)·`attribution`(기관)으로 나누고, 화면이 사진마다
+  `'근정전'(작성자: 김지호) · 출처: 한국관광공사, 포토코리아↗ · 공공누리 제1유형↗`(약관 예시 + 문체부 "기관명과 누리집 URL" + 약관
+  "출처 웹사이트 하이퍼링크")을 붙인다. 누리집은 원본 파일이 아니라 관광사진 → 포토코리아, TourAPI → 대한민국 구석구석. 기존 TourAPI
+  사진에도 같은 규칙. 공용 `@pinvi/domain` `imageCredit`, 웹 `ImageCredit`(상세 카드·여행 패널·마커 팝업), 모바일 캡션.
+- **C1·C2·C3·M-3(휴장)**: 마커 팝업에도 "현재 휴장" 배지, 모든 배지에 기준일(`operating_status_as_of` = Map `updated_at` KST 날,
+  "· 2026-11-21 기준"). `manage_status`는 고캠핑 place일 때만(B5). 여행 장소 영업 정보 저장값(만료 없음)에는 "현재 휴장"을 떼고
+  휴장기간 원문만 둔다(`strip_temporarily_closed`) — 지금 상태는 실시간 배지가 맡는다. 모바일 시트 배지 시험 추가.
+- **10장 상한**: 서버 `_select_images`가 관광사진 몫 3장을 보장하고(원천 사진 7장 + 관광사진 3장, 원천 사진이 적으면 관광사진이 채움)
+  싣지 못한 수를 `images_omitted`로 — 화면 "사진 N장 더 있음".
+- **D1(접근성)**: 여행 패널의 해수욕장·무장애 제목을 h3로(`VisitGuide headingLevel`, 상세 카드는 h4), 해수욕장 칸의 이름 붙은 영역 제거.
+- **Low**: 출처 상한 120 → 200(필드 상한과 같게), 0.05 m 미만은 "0.1m 미만", 자리표시를 "해당사항 없음"·"정보 없음"·"미정"·
+  "없음(…)" 등까지(서버·화면 같은 정규식), 전화번호 꼴을 지역·이동·070·050·080·하이픈 있는 15xx/16xx/18xx로 좁힘("1999 2000" 거부),
+  관련 사이트 목적지 호스트를 곁에, 링크는 `http(s)://`로 시작·백슬래시 거부(서버·화면 같게).
+- e2e(`place-new-sources.e2e.ts`): 여행 패널 6 + 320·390px 2 + **지도 마커 팝업·지도 상세 카드 3**(canvas 전용 — `test:e2e:map-canvas`
+  grep에 "2차 원천 지도" 추가). 백슬래시·포트·다른 기관 사진은 요청조차 하지 않음(network fence), 해수욕장 칸 모두 빔 → 이용 안내 없음,
+  휴장 팝업·상세 카드, TourAPI 사진 누리집.
+- 검증(WSL Docker): api ruff·format·mypy 0, unit 2,776 passed(phase2 156 — 13건은 앞 항목과 같은 컨테이너 환경 실패), web/mobile/packages typecheck·eslint·React Doctor 0, vitest
+  web 785·mobile 66·domain 267·schemas 41, Playwright `place-new-sources`·`place-wikipedia`·`trip-detail`·`map-popup-weather-compact`
+  51 passed(canvas 전용 skip) + canvas 실행(`PINVI_E2E_EXPECT_VWORLD_CANVAS=1`) `2차 원천 지도` 3·위키백과 상세 시트 2 passed.
+
 ## 2026-12-01 (claude) — Map 2차 원천의 장소 안내 표시: 관광사진(촬영자 출처)·고캠핑(휴장 배지)·해양수산부 해수욕장 (ADR-085)
 
 - 요청: Map 2차 원천(관광사진 #1584·고캠핑 #1585·해양수산부 해수욕장 #1583)을 배포해도 PinVi 화면에 아무것도 나오지 않는다 —

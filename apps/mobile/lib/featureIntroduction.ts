@@ -4,6 +4,7 @@ import {
   cardIntroduction,
   cardTemporarilyClosed,
   cardVisitGuide,
+  closureAsOfLabel,
   cardWikipedia,
 } from '@pinvi/domain';
 import type { IntroductionSupplement, SourceIntroduction, VisitGuide } from '@pinvi/schemas';
@@ -14,8 +15,8 @@ export interface FeatureSourceInfo {
   visitGuide: VisitGuide | null;
   /** 위키백과 보조 소개(ADR-082) — 표시 가능 판정(`cardWikipedia`)을 통과한 값만. */
   wikipedia: IntroductionSupplement | null;
-  /** 원천(고캠핑)이 밝힌 휴장(ADR-085) — 시트 요약에 "현재 휴장" 배지. */
-  temporarilyClosed: boolean;
+  /** 원천(고캠핑)이 밝힌 휴장(ADR-085) — 시트 요약에 "현재 휴장" 배지(+ 기준일). 휴장이 아니면 null. */
+  closure: { asOf: string | null } | null;
 }
 
 /**
@@ -36,6 +37,6 @@ export function useFeatureSourceInfo(featureId: string | null): FeatureSourceInf
     introduction: cardIntroduction(card),
     visitGuide: cardVisitGuide(card),
     wikipedia: cardWikipedia(card),
-    temporarilyClosed: cardTemporarilyClosed(card),
+    closure: cardTemporarilyClosed(card) ? { asOf: closureAsOfLabel(card) } : null,
   };
 }

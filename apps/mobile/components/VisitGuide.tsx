@@ -31,6 +31,15 @@ function BeachValue({ row }: { row: BeachGuideRow }) {
         testID="place-sheet-visit-guide-beach-related-site-link"
       >
         <Text className="text-sm text-ink underline">{row.text}</Text>
+        {/* 원천이 단 이름과 목적지가 다를 수 있어 목적지 호스트를 함께 보인다(이름이 곧 호스트면 생략). */}
+        {row.text !== row.host ? (
+          <Text
+            className="text-xs text-muted"
+            testID="place-sheet-visit-guide-beach-related-site-host"
+          >
+            {`(${row.host})`}
+          </Text>
+        ) : null}
       </Pressable>
     );
   }

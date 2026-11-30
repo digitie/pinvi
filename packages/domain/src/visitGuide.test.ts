@@ -6,6 +6,7 @@ import {
   contactSegments,
   formatFees,
   formatMeters,
+  isPlaceholderText,
   omitShownHours,
   groupAccessibility,
   hasAccessibilityBadge,
@@ -216,11 +217,48 @@ describe('해수욕장 안내(ADR-085)', () => {
     expect(beachGuideView(null)).toBeNull();
   });
 
+  it('자리표시는 넓게 거르고(서버와 같은 규칙) 진짜 값은 남긴다', () => {
+    for (const text of [
+      '없음',
+      '해당사항 없음',
+      '해당 사항 없음',
+      '정보 없음',
+      '자료없음',
+      '미정',
+      '확인 불가',
+      '없음(문의 바람)',
+      '-',
+      '...',
+      'N/A',
+      'null',
+    ]) {
+      expect(isPlaceholderText(text)).toBe(true);
+    }
+    for (const text of ['모래', '없음표 해변', '경포보건지소(033-640-4531)', '해당 지역 보건소']) {
+      expect(isPlaceholderText(text)).toBe(false);
+    }
+    const view = beachGuideView(
+      beachGuide({ characteristics: '해당사항 없음', emergency_contact: '정보 없음' }),
+    );
+    expect(view?.rows.map((row) => row.key)).toEqual(['width', 'length', 'related_site']);
+  });
+
+  it('관련 사이트는 원천 이름과 함께 목적지 호스트를 준다(이름이 목적지와 다를 수 있다)', () => {
+    const site = beachGuideView(beachGuide())?.rows.find((row) => row.key === 'related_site');
+    expect(site && 'host' in site ? [site.text, site.host] : null).toEqual([
+      '강릉 관광',
+      'www.gn.go.kr',
+    ]);
+  });
+
   it('formatMeters — 소수 첫째 자리까지, 천 단위 쉼표, 비정상 값은 null', () => {
     expect(formatMeters(60)).toBe('60m');
     expect(formatMeters(12.5)).toBe('12.5m');
     expect(formatMeters(12.04)).toBe('12m');
     expect(formatMeters(100_000)).toBe('100,000m');
+    // 0.05 m 미만을 '0m'로 반올림해 보이지 않는다(리뷰 L-3).
+    expect(formatMeters(0.04)).toBe('0.1m 미만');
+    expect(formatMeters(0.05)).toBe('0.1m');
     for (const bad of [0, -1, 100_001, Number.NaN, Number.POSITIVE_INFINITY, null, undefined]) {
       expect(formatMeters(bad)).toBeNull();
     }
@@ -238,6 +276,10 @@ describe('해수욕장 안내(ADR-085)', () => {
       'https://u:p@a.kr/',
       'https://a.kr/a b',
       'www.gn.go.kr',
+      'http:\\evil.com',
+      'https:evil.com',
+      'http:/evil.com',
+      'http://evil.com\@good.kr/',
       '없음',
       '',
       null,
@@ -262,5 +304,13 @@ describe('해수욕장 안내(ADR-085)', () => {
       { kind: 'text', text: '관리번호 12033-640-45310' },
     ]);
     expect(contactSegments('없음')).toEqual([{ kind: 'text', text: '없음' }]);
+    // 대표번호 꼴은 하이픈이 있는 15xx·16xx·18xx만 — 우연히 맞는 숫자열은 전화가 아니다(리뷰 L-3).
+    for (const text of ['1999 2000', '19992000', '1588 1234', '2026-1130', '0991234567']) {
+      expect(contactSegments(text)).toEqual([{ kind: 'text', text }]);
+    }
+    expect(contactSegments('02-123-4567')).toEqual([
+      { kind: 'tel', text: '02-123-4567', href: 'tel:021234567' },
+    ]);
+    expect(contactSegments('1644-0000').map((segment) => segment.kind)).toEqual(['tel']);
   });
 });

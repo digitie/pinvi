@@ -34,7 +34,12 @@ from app.services.feature_detail import _clean, _homepage, _phone, _pick
 from app.services.opening_hours import DISPLAY_ORDER as _DISPLAY_ORDER
 from app.services.opening_hours import WEEKDAYS as _WEEKDAYS
 from app.services.opening_hours import hours_from_structured as _hours_from_structured
-from app.services.source_introduction import guide_text, visitor_info_of, visitor_info_source
+from app.services.source_introduction import (
+    guide_text,
+    strip_temporarily_closed,
+    visitor_info_of,
+    visitor_info_source,
+)
 
 MAP_SOURCE = "kor_travel_map"
 REFRESH_INTERVAL = timedelta(seconds=60)
@@ -153,6 +158,10 @@ def extract_place_details(dto: dict[str, Any], *, today: date) -> ExtractedPlace
     closed_parts: list[str] = []
     # 구조화 영업시간을 썼으면 휴무도 그 구조화 값(쉬는 요일·특별 휴무)을 원문 문장보다 앞세운다.
     visitor_rest = None if structured_used else guide_text(visitor.get("rest_days"))
+    if visitor_source == "gocamping":
+        # 저장값(만료 없음)에 "현재 휴장" 시점 문장을 두지 않는다 — 지금 휴장인지는 실시간 상세 카드의 휴장 배지가
+        # 맡고(기준일 표시), 여기에는 휴장기간 같은 날짜 원문만 남긴다(ADR-085, 리뷰 M-3).
+        visitor_rest = strip_temporarily_closed(visitor_rest)
     facility_rest = None if visitor_rest else _pick(facility, *_CLOSED_TEXT_KEYS)
     closed_text = visitor_rest or facility_rest or _pick(detail, *_CLOSED_TEXT_KEYS)
     if visitor_rest and visitor_source:

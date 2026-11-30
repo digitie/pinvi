@@ -28,6 +28,7 @@ from app.services.opening_hours import opening_hours_text
 from app.services.place_search import kakao_document_to_result, naver_item_to_result
 from app.services.source_introduction import (
     introduction_supplements,
+    map_recorded_on,
     place_operating_status,
     source_introduction,
     source_visit_guide,
@@ -207,11 +208,13 @@ def build_detail_card(
     }
 
     if kind == "place":
+        operating_status = place_operating_status(dto)
         return PlaceDetailCard(
             **common,
             phone=_phone(detail),
             business_hours=_business_hours(detail),
-            operating_status=place_operating_status(dto),
+            operating_status=operating_status,
+            operating_status_as_of=map_recorded_on(dto) if operating_status else None,
             introduction=source_introduction(dto, name=common["name"]),
             visit_guide=source_visit_guide(dto),
             introduction_supplements=introduction_supplements(dto),

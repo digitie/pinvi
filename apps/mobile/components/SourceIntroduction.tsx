@@ -10,9 +10,10 @@ import {
 } from 'react-native';
 import {
   SOURCE_IMAGE_FIT,
-  imageAttributionLine,
+  imageCredit,
   introductionNeedsCollapse,
   introductionOverviewAttribution,
+  moreImagesLabel,
   isIntroductionImageUrl,
   isKoglLicenseUrl,
   isUnverifiedIntroductionImageUrl,
@@ -47,6 +48,8 @@ function OriginalImage({
   onError: () => void;
 }) {
   const { provider } = introduction;
+  // 공공누리 출처표시(ADR-085) — '저작물명'(작성자: …) · 출처: 기관, 누리집 링크. 보이는 이미지만 오므로 늘 있다.
+  const credit = imageCredit(image, introduction);
   return (
     <View style={{ width }} className="gap-0.5" testID="place-sheet-introduction-figure">
       <Pressable
@@ -69,9 +72,28 @@ function OriginalImage({
           testID="place-sheet-introduction-image"
         />
       </Pressable>
-      <Text className="text-xs text-muted" testID="place-sheet-introduction-image-attribution">
-        {imageAttributionLine(image, introduction)}
-      </Text>
+      {credit?.work ? (
+        <Text className="text-xs text-muted" testID="place-sheet-introduction-image-work">
+          {credit.work}
+        </Text>
+      ) : null}
+      {credit ? (
+        <View className="flex-row flex-wrap items-center">
+          <Text className="text-xs text-muted" testID="place-sheet-introduction-image-attribution">
+            {`출처: ${credit.organization}, `}
+          </Text>
+          <Pressable
+            accessibilityRole="link"
+            accessibilityLabel={`${credit.site.name} — 출처 누리집 열기`}
+            accessibilityHint="브라우저에서 열립니다"
+            onPress={() => void Linking.openURL(credit.site.url)}
+            className="min-h-11 justify-center"
+            testID="place-sheet-introduction-image-source-site"
+          >
+            <Text className="text-xs text-ink underline">{credit.site.name}</Text>
+          </Pressable>
+        </View>
+      ) : null}
       {isKoglLicenseUrl(image.license_url) ? (
         <Pressable
           accessibilityRole="link"
@@ -261,6 +283,8 @@ export function SourceIntroduction({
     1;
   const single = !gallery ? items[0] : undefined;
   const overviewAttribution = introductionOverviewAttribution(introduction);
+  // 10장 상한으로 싣지 못한 사진(ADR-085) — 잘린 줄 모르지 않게 알린다.
+  const more = items.length > 0 ? moreImagesLabel(introduction) : null;
   return (
     <View className="gap-2" testID="place-sheet-introduction">
       {single?.kind === 'kogl' ? (
@@ -281,6 +305,11 @@ export function SourceIntroduction({
       ) : null}
       {gallery && items.length > 0 ? (
         <Gallery introduction={introduction} images={items} onImageError={onImageError} />
+      ) : null}
+      {more ? (
+        <Text className="text-xs text-muted" testID="place-sheet-introduction-more-images">
+          {more}
+        </Text>
       ) : null}
       {overview ? <Overview text={overview} /> : null}
       {overviewAttribution ? (

@@ -1,10 +1,12 @@
 'use client';
 
+import { ImageCredit } from '@/components/map/ImageCredit';
 import {
   SOURCE_IMAGE_FIT,
-  imageAttributionLine,
+  imageCredit,
   introductionNeedsCollapse,
   introductionOverviewAttribution,
+  moreImagesLabel,
   unverifiedImageCaption,
   visibleIntroductionImages,
   visibleUnverifiedImages,
@@ -14,7 +16,6 @@ import type {
   SourceIntroduction as SourceIntroductionData,
   UnverifiedSourceImage,
 } from '@pinvi/schemas';
-import { ExternalLink } from 'lucide-react';
 import { useId, useState } from 'react';
 
 const NO_FAILED: ReadonlySet<string> = new Set();
@@ -39,6 +40,8 @@ function OriginalImage({
   testId: string;
   onError: () => void;
 }) {
+  // 보이는 이미지(`visibleIntroductionImages`)만 온다 — 출처표시를 붙일 수 있는 이미지다.
+  const credit = imageCredit(image, introduction);
   return (
     <figure className="space-y-1" data-testid={`${testId}-figure`}>
       <a
@@ -64,24 +67,17 @@ function OriginalImage({
           data-no-derivatives={image.no_derivatives ? 'true' : 'false'}
         />
       </a>
-      <figcaption className="text-xs text-muted">
-        <span className="break-words" data-testid={`${testId}-image-attribution`}>
-          {imageAttributionLine(image, introduction)}
-        </span>
-        {' · '}
-        <a
-          href={image.license_url}
-          target="_blank"
-          rel="noopener noreferrer"
-          className={`inline-flex items-center gap-0.5 ${LINK_CLASS}`}
-          data-testid={`${testId}-license`}
-          data-kogl-type={image.kogl_type}
-        >
-          {image.license_label}
-          <ExternalLink className="h-3 w-3" aria-hidden="true" />
-          <span className="sr-only">(새 창)</span>
-        </a>
-      </figcaption>
+      {credit && (
+        <figcaption className="text-xs text-muted" data-testid={`${testId}-image-credit`}>
+          <ImageCredit
+            credit={credit}
+            licenseLabel={image.license_label}
+            licenseUrl={image.license_url}
+            koglType={image.kogl_type}
+            testId={testId}
+          />
+        </figcaption>
+      )}
     </figure>
   );
 }
@@ -266,6 +262,8 @@ export function SourceIntroduction({
     0;
   if (!overview && !hasImages) return null;
   const overviewAttribution = introductionOverviewAttribution(introduction);
+  // 10장 상한으로 싣지 못한 사진(ADR-085) — 잘린 줄 모르지 않게 갤러리 아래에 알린다.
+  const more = hasImages ? moreImagesLabel(introduction) : null;
   return (
     <div className="space-y-2" data-testid={testId} data-provider={introduction.provider}>
       <IntroductionImages
@@ -274,6 +272,11 @@ export function SourceIntroduction({
         testId={testId}
         onError={markFailed}
       />
+      {more && (
+        <p className="text-xs text-muted" data-testid={`${testId}-more-images`}>
+          {more}
+        </p>
+      )}
       {overview && <IntroductionOverview text={overview} testId={testId} />}
       {overviewAttribution && (
         <p className="text-xs text-muted" data-testid={`${testId}-attribution`}>

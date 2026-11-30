@@ -19,6 +19,7 @@
     "phone": null,
     "business_hours": null,
     "operating_status": null,
+    "operating_status_as_of": null,
     "introduction": {
       "provider": "tourapi",
       "attribution": "한국관광공사",
@@ -28,6 +29,8 @@
         {
           "url": "https://tong.visitkorea.or.kr/cms/resource/01/1_image2_1.jpg",
           "alt": "산막이옛길 대표 사진",
+          "title": null,
+          "author": null,
           "attribution": "한국관광공사",
           "kogl_type": 3,
           "no_derivatives": true,
@@ -37,6 +40,8 @@
         {
           "url": "https://tong.visitkorea.or.kr/cms/resource/02/2_image2_1.jpg",
           "alt": "산막이옛길 출렁다리",
+          "title": "산막이옛길 출렁다리",
+          "author": null,
           "attribution": "한국관광공사",
           "kogl_type": 1,
           "no_derivatives": false,
@@ -44,6 +49,7 @@
           "license_url": "https://www.kogl.or.kr/info/licenseType1.do"
         }
       ],
+      "images_omitted": 0,
       "unverified_images": [],
       "kogl_type": 3,
       "license_label": "공공누리 제3유형: 출처표시 + 변경금지",
@@ -136,6 +142,8 @@
         {
           "url": "https://tong.visitkorea.or.kr/cms/resource/01/1_image2_1.jpg",
           "alt": "진해군항제 대표 사진",
+          "title": null,
+          "author": null,
           "attribution": "한국관광공사",
           "kogl_type": 1,
           "no_derivatives": false,
@@ -143,6 +151,7 @@
           "license_url": "https://www.kogl.or.kr/info/licenseType1.do"
         }
       ],
+      "images_omitted": 0,
       "unverified_images": [],
       "kogl_type": 1,
       "license_label": "공공누리 제1유형: 출처표시",
@@ -170,12 +179,14 @@
     "phone": null,
     "business_hours": null,
     "operating_status": null,
+    "operating_status_as_of": null,
     "introduction": {
       "provider": "krheritage",
       "attribution": "국가유산청, www.khs.go.kr",
       "reference_date": null,
       "overview": "조선시대 한양도성의 정문이다.",
       "images": [],
+      "images_omitted": 0,
       "unverified_images": [
         {
           "url": "https://www.khs.go.kr/unisearch/images/national_treasure/2685609.jpg",
@@ -221,6 +232,7 @@
     "phone": null,
     "business_hours": null,
     "operating_status": null,
+    "operating_status_as_of": null,
     "introduction": {
       "provider": "tourapi_photo_gallery",
       "attribution": "한국관광공사 관광사진 갤러리",
@@ -230,13 +242,16 @@
         {
           "url": "https://tong.visitkorea.or.kr/cms2/website/63/2541463.jpg",
           "alt": "경복궁 근정전",
-          "attribution": "한국관광공사 (김지호)",
+          "title": "경복궁 근정전",
+          "author": "김지호",
+          "attribution": "한국관광공사",
           "kogl_type": 1,
           "no_derivatives": false,
           "license_label": "공공누리 제1유형: 출처표시",
           "license_url": "https://www.kogl.or.kr/info/licenseType1.do"
         }
       ],
+      "images_omitted": 0,
       "unverified_images": [],
       "kogl_type": 1,
       "license_label": "공공누리 제1유형: 출처표시",
@@ -265,6 +280,7 @@
     "phone": null,
     "business_hours": null,
     "operating_status": "temporarily_closed",
+    "operating_status_as_of": "2026-11-21",
     "introduction": null,
     "visit_guide": {
       "provider": "gocamping",
@@ -309,6 +325,7 @@
     "phone": null,
     "business_hours": null,
     "operating_status": null,
+    "operating_status_as_of": null,
     "introduction": null,
     "visit_guide": {
       "provider": "mof_beach",

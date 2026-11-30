@@ -222,10 +222,12 @@ describe('PlaceInfoPanel', () => {
         accessibility: [],
       }),
       operating_status: 'temporarily_closed',
+      operating_status_as_of: '2026-11-21',
     });
     renderPanel();
     const badge = await screen.findByTestId('place-info-closed');
     expect(badge).toHaveTextContent('현재 휴장');
+    expect(badge).toHaveTextContent('2026-11-21 기준');
     expect(within(screen.getByTestId('place-info-summary')).getByTestId('place-info-closed')).toBe(
       badge,
     );
@@ -243,7 +245,9 @@ describe('PlaceInfoPanel', () => {
           {
             url: 'https://tong.visitkorea.or.kr/cms2/website/63/2541463.jpg',
             alt: '하회마을 전경',
-            attribution: '한국관광공사 (김지호)',
+            title: '하회마을 전경',
+            author: '김지호',
+            attribution: '한국관광공사',
             kogl_type: 1,
             no_derivatives: false,
             license_label: '공공누리 제1유형: 출처표시',
@@ -255,9 +259,12 @@ describe('PlaceInfoPanel', () => {
     renderPanel();
     fireEvent.click(await screen.findByTestId('place-info-about-toggle'));
     const section = screen.getByTestId('place-info-about');
+    expect(within(section).getByTestId('place-info-introduction-image-work')).toHaveTextContent(
+      "'하회마을 전경'(작성자: 김지호)",
+    );
     expect(
       within(section).getByTestId('place-info-introduction-image-attribution'),
-    ).toHaveTextContent('출처: 한국관광공사 (김지호)');
+    ).toHaveTextContent('출처: 한국관광공사, 포토코리아');
     expect(within(section).queryByTestId('place-info-introduction-attribution')).toBeNull();
     expect(screen.queryByTestId('place-info-closed')).toBeNull();
   });

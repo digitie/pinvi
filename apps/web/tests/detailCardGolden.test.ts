@@ -8,6 +8,7 @@ import {
   cardTemporarilyClosed,
   cardVisitGuide,
   cardWikipedia,
+  closureAsOfLabel,
   visibleIntroductionImages,
   visitGuideRows,
 } from '@pinvi/domain';
@@ -55,11 +56,12 @@ describe('detail-card golden(서버 ↔ 클라이언트 스키마 정합)', () =
     const [, , , gallery, camping, beach] = golden.map((raw) => FeatureDetailCardSchema.parse(raw));
     const galleryIntro = cardIntroduction(gallery);
     expect(galleryIntro?.provider).toBe('tourapi_photo_gallery');
-    expect(galleryIntro?.images.map((image) => image.attribution)).toEqual([
-      '한국관광공사 (김지호)',
-    ]);
+    expect(
+      galleryIntro?.images.map((image) => [image.title, image.author, image.attribution]),
+    ).toEqual([['경복궁 근정전', '김지호', '한국관광공사']]);
     expect(visibleIntroductionImages(galleryIntro!, new Set())).toHaveLength(1);
     expect(cardTemporarilyClosed(camping)).toBe(true);
+    expect(closureAsOfLabel(camping)).toBe('2026-11-21 기준');
     expect(cardVisitGuide(camping)?.rest_days).toContain('현재 휴장');
     const beachView = beachGuideView(cardVisitGuide(beach));
     expect(beachView?.rows.map((row) => row.key)).toEqual([

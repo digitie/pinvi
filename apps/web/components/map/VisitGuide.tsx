@@ -22,18 +22,29 @@ const LINK_CLASS = 'text-ink underline underline-offset-2 hover:text-body';
 function BeachValue({ row, testId }: { row: BeachGuideRow; testId: string }) {
   if (row.key === 'related_site') {
     return (
-      <a
-        href={row.href}
-        target="_blank"
-        rel="noopener noreferrer"
-        referrerPolicy="no-referrer"
-        className={`inline-flex items-center gap-0.5 break-all ${LINK_CLASS}`}
-        data-testid={`${testId}-beach-related-site-link`}
-      >
-        {row.text}
-        <ExternalLink className="h-3 w-3 shrink-0" aria-hidden="true" />
-        <span className="sr-only">(새 창)</span>
-      </a>
+      <>
+        <a
+          href={row.href}
+          target="_blank"
+          rel="noopener noreferrer"
+          referrerPolicy="no-referrer"
+          className={`inline-flex items-center gap-0.5 break-all ${LINK_CLASS}`}
+          data-testid={`${testId}-beach-related-site-link`}
+        >
+          {row.text}
+          <ExternalLink className="h-3 w-3 shrink-0" aria-hidden="true" />
+          <span className="sr-only">(새 창)</span>
+        </a>
+        {/* 원천이 단 이름과 목적지가 다를 수 있어 목적지 호스트를 함께 보인다(이름이 곧 호스트면 생략). */}
+        {row.text !== row.host && (
+          <span
+            className="ml-1 break-all text-xs text-muted"
+            data-testid={`${testId}-beach-related-site-host`}
+          >
+            ({row.host})
+          </span>
+        )}
+      </>
     );
   }
   if (row.key === 'emergency_contact') {
@@ -61,11 +72,40 @@ function BeachValue({ row, testId }: { row: BeachGuideRow; testId: string }) {
   return <>{row.text}</>;
 }
 
-/** 해수욕장 안내(해양수산부 해수욕장정보) — 이용 안내 표와 같은 모양의 별도 칸(ADR-085). */
-function BeachSection({ view, testId }: { view: BeachGuideView; testId: string }) {
+/** 이 컴포넌트 안 제목의 단계 — 놓인 자리의 바로 아래 단계(여행 패널 h2 아래 3, 상세 카드 h3 "이용 안내" 아래 4). */
+export type VisitGuideHeadingLevel = 3 | 4;
+
+function SubHeading({
+  level,
+  muted = false,
+  children,
+}: {
+  level: VisitGuideHeadingLevel;
+  muted?: boolean;
+  children: ReactNode;
+}) {
+  const Tag = level === 3 ? 'h3' : 'h4';
   return (
-    <section aria-label={BEACH_GUIDE_TITLE} className="space-y-1.5" data-testid={`${testId}-beach`}>
-      <h4 className="text-xs font-semibold text-ink">{BEACH_GUIDE_TITLE}</h4>
+    <Tag className={`text-xs font-semibold ${muted ? 'text-muted' : 'text-ink'}`}>{children}</Tag>
+  );
+}
+
+/**
+ * 해수욕장 안내(해양수산부 해수욕장정보) — 이용 안내 표와 같은 모양의 별도 칸(ADR-085). 제목 하나로 묶는다(이름 붙은
+ * 영역을 따로 두지 않는다 — 같은 이름의 영역과 제목이 겹쳐 낭독되지 않게, 리뷰 D1).
+ */
+function BeachSection({
+  view,
+  testId,
+  headingLevel,
+}: {
+  view: BeachGuideView;
+  testId: string;
+  headingLevel: VisitGuideHeadingLevel;
+}) {
+  return (
+    <div className="space-y-1.5" data-testid={`${testId}-beach`}>
+      <SubHeading level={headingLevel}>{BEACH_GUIDE_TITLE}</SubHeading>
       <dl className="space-y-1.5 text-sm">
         {view.rows.map((row) => (
           <div key={row.key} data-testid={`${testId}-beach-${row.key}`}>
@@ -76,7 +116,7 @@ function BeachSection({ view, testId }: { view: BeachGuideView; testId: string }
           </div>
         ))}
       </dl>
-    </section>
+    </div>
   );
 }
 
@@ -127,6 +167,11 @@ export interface VisitGuideProps {
   testId: string;
   /** 같은 화면의 영업 정보 항목이 이미 보이는 줄(이용시간·휴무) — 겹치지 않게 뺀다. */
   omit?: readonly VisitGuideOmittable[];
+  /**
+   * 안의 제목(해수욕장 안내·무장애 분류) 단계 — 놓인 자리 바로 아래 단계로 맞춘다(기본 4 = 상세 카드 h3 "이용 안내"
+   * 아래, 여행 장소 패널은 h2 장소 이름 아래라 3 — 리뷰 D1).
+   */
+  headingLevel?: VisitGuideHeadingLevel;
 }
 
 /**
@@ -135,7 +180,7 @@ export interface VisitGuideProps {
  * 반려동물 동반 여부는 `pet_note` 표 줄 하나다(배지 없음 — Map이 반려동물 상세를 받지 않는다, Map ADR-126 개정
  * 2026-11-30). 해수욕장이면 `해수욕장 안내` 칸(폭·총연장·특징·관련 사이트·비상연락처)이 붙는다(ADR-085).
  */
-export function VisitGuide({ guide, testId, omit }: VisitGuideProps) {
+export function VisitGuide({ guide, testId, omit, headingLevel = 4 }: VisitGuideProps) {
   const baseId = useId();
   const [open, setOpen] = useState(false);
   const rows = visitGuideRows(guide, { omit });
@@ -145,7 +190,7 @@ export function VisitGuide({ guide, testId, omit }: VisitGuideProps) {
   const accessibilityId = `${baseId}-accessibility`;
   return (
     <div className="space-y-2" data-testid={testId} data-provider={guide.provider}>
-      {beach && <BeachSection view={beach} testId={testId} />}
+      {beach && <BeachSection view={beach} testId={testId} headingLevel={headingLevel} />}
       {rows.length > 0 && (
         <dl className="space-y-1.5 text-sm" data-testid={`${testId}-rows`}>
           {rows.map((row) => (
@@ -182,7 +227,9 @@ export function VisitGuide({ guide, testId, omit }: VisitGuideProps) {
         >
           {accessibility.map((view) => (
             <section key={view.group} aria-label={view.label}>
-              <h4 className="text-xs font-semibold text-muted">{view.label}</h4>
+              <SubHeading level={headingLevel} muted>
+                {view.label}
+              </SubHeading>
               <ul className="space-y-0.5">
                 {withDisplayKeys(view.items, (note) => `${note.facility}|${note.text}`).map(
                   ({ item, key }) => (

@@ -21,6 +21,7 @@ import {
   cardIntroduction,
   cardTemporarilyClosed,
   cardVisitGuide,
+  closureAsOfLabel,
   cardWikipedia,
   visitGuideHasContent,
   wikipediaPlacement,
@@ -68,7 +69,9 @@ function CategoryLine({ card, testId }: { card: FeatureDetailCard; testId: strin
           {card.category_label}
         </p>
       )}
-      {closed && <TemporarilyClosedBadge testId={`${testId}-closed`} />}
+      {closed && (
+        <TemporarilyClosedBadge testId={`${testId}-closed`} asOf={closureAsOfLabel(card)} />
+      )}
     </div>
   );
 }
