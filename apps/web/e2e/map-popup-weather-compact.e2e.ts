@@ -537,3 +537,126 @@ test.describe('컴팩트 팝업·날씨 — 지도 팝업', () => {
     await expect(card).toHaveCount(0);
   });
 });
+
+type Box = { x: number; y: number; width: number; height: number };
+const overlaps = (a: Box, b: Box) =>
+  a.x < b.x + b.width && a.x + a.width > b.x && a.y < b.y + b.height && a.y + a.height > b.y;
+
+/** 지도 인스턴스를 React fiber에서 찾아 애니메이션 없이 옮긴다(map-explore.e2e.ts와 같은 방법). */
+async function panMapBy(page: Page, dx: number, dy: number) {
+  await page.evaluate(
+    ({ x, y }) => {
+      const element = document.querySelector('.maplibregl-map');
+      type Fiber = {
+        memoizedProps?: {
+          value?: {
+            getSnapshot?: () => { map?: { panBy: (o: [number, number], a: object) => void } };
+          };
+        };
+        return?: Fiber;
+      };
+      const record = element as unknown as Record<string, unknown>;
+      const key = Object.keys(record).find((name) => name.startsWith('__reactFiber'));
+      let fiber = key ? (record[key] as Fiber | undefined) : undefined;
+      while (fiber) {
+        const map = fiber.memoizedProps?.value?.getSnapshot?.()?.map;
+        if (map) {
+          map.panBy([x, y], { animate: false });
+          return;
+        }
+        fiber = fiber.return;
+      }
+      throw new Error('map instance not found');
+    },
+    { x: dx, y: dy },
+  );
+}
+
+/** 보이는 지도 오버레이(#821: 검색 줄·칩 줄·상태 문구·상태 카드 각각 `data-map-overlay`) 상자들. */
+async function overlayBoxes(page: Page): Promise<Box[]> {
+  return page.evaluate(() =>
+    [...document.querySelectorAll('[data-map-overlay]')]
+      .map((el) => el.getBoundingClientRect())
+      .filter((r) => r.width > 0 && r.height > 0)
+      .map((r) => ({ x: r.x, y: r.y, width: r.width, height: r.height })),
+  );
+}
+
+for (const viewport of [
+  { width: 1440, height: 900, mobile: false },
+  { width: 1024, height: 768, mobile: false },
+  { width: 390, height: 844, mobile: true },
+]) {
+  test(`컴팩트 팝업·날씨 — 축소 팝업은 검색 줄·칩 줄·상태 오버레이를 덮지 않게 비켜 선다 (${viewport.width})`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: viewport.width, height: viewport.height });
+    await mockRoutes(page);
+    await page.goto('/map');
+    canvasOnly();
+    const marker = page.locator(
+      `.maplibregl-marker.explore-map-marker[data-interaction-id="feature:${EXPLORE_FEATURE.feature_id}"]`,
+    );
+    await expect(marker).toBeVisible({ timeout: 20_000 });
+    const chips = page.getByTestId('map-filter-chips');
+    await expect(chips).toBeVisible();
+    // 장소를 칩 줄 바로 아래로 옮긴다 — 그 위로 자라는 팝업은 칩 줄·검색 줄을 덮게 된다.
+    const dot = marker.getByTestId('circle-place-marker-dot');
+    const chipsBox = (await chips.boundingBox())!;
+    const dotBox = (await dot.boundingBox())!;
+    const target = {
+      x: Math.min(chipsBox.x + 120, viewport.width / 2),
+      y: chipsBox.y + chipsBox.height + 24,
+    };
+    await panMapBy(
+      page,
+      dotBox.x + dotBox.width / 2 - target.x,
+      dotBox.y + dotBox.height / 2 - target.y,
+    );
+    await expect
+      .poll(async () => {
+        const b = (await dot.boundingBox())!;
+        return Math.round(b.y + b.height / 2 - target.y);
+      })
+      .toBe(0);
+
+    await dot.click();
+    // 모바일도 시트 직행이 아니라 팝업이 먼저(ADR-056 개정).
+    const popup = page.locator('.maplibregl-popup');
+    await expect(popup).toBeVisible();
+    await expect(page.getByTestId('feature-detail-modal')).toHaveCount(0);
+    await expect(page.getByTestId('feature-map-popup-card')).toHaveAttribute('data-loaded', 'true');
+    // 팝업이 어떤 오버레이와도 겹치지 않을 때까지 지도가 비켜 선다.
+    await expect
+      .poll(
+        async () => {
+          const box = (await popup.boundingBox())!;
+          return (await overlayBoxes(page)).some((overlay) => overlaps(box, overlay));
+        },
+        { timeout: 5_000 },
+      )
+      .toBe(false);
+    const box = (await popup.boundingBox())!;
+    expect(box.x).toBeGreaterThanOrEqual(0);
+    expect(box.x + box.width).toBeLessThanOrEqual(viewport.width);
+    expect(await page.evaluate(() => document.scrollingElement!.scrollWidth)).toBeLessThanOrEqual(
+      viewport.width,
+    );
+    // 칩은 맨 위 요소다 — 팝업에 가리지 않고 눌린다.
+    const chip = page.getByTestId('map-kind-chip-event');
+    const covered = await chip.evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      // 칩 줄이 가로로 넘치면(390px) 화면 밖 칩은 볼 대상이 아니다.
+      if (r.right > window.innerWidth || r.left < 0) return false;
+      const top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+      return !(top && el.contains(top));
+    });
+    expect(covered).toBe(false);
+    if (viewport.mobile) {
+      // 모바일 흐름: 상세보기 → 시트, 팝업은 내려간다.
+      await page.getByTestId('feature-map-detail-open').click();
+      await expect(page.getByTestId('feature-detail-modal')).toBeVisible();
+      await expect(popup).toHaveCount(0);
+    }
+  });
+}
