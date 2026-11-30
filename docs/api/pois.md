@@ -343,10 +343,18 @@ iOS 앱 스킴(`nmap://`, `kakaomap://`) 뒤 화면이 그대로면 1.5초 뒤 �
 
 | `provider`                   | `attribution`                                 | 이미지                                                                                                                          |
 | ---------------------------- | --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| `tourapi`                    | 한국관광공사                                  | `*.visitkorea.or.kr` https만                                                                                                    |
-| `krheritage`                 | 국가유산청, www.khs.go.kr                     | `images` 없음(라이선스 코드 미확인). `unverified_images`만 — `www.khs.go.kr` https(정확 일치), 설정 켜졌을 때(내부 테스트 단계) |
-| `datagokr_museum`            | 공공데이터포털 전국박물관미술관정보표준데이터 | 없음                                                                                                                            |
-| `krforest_recreation_forest` | 공공데이터포털 전국휴양림표준데이터           | 없음                                                                                                                            |
+| `tourapi`                    | 한국관광공사                                  | `tong.visitkorea.or.kr` https만(정확 일치)                                                                                      |
+| `krheritage`                 | 국가유산청, www.khs.go.kr                     | 원천 `images` 없음(라이선스 코드 미확인) — 뒤에 붙은 관광사진만. `unverified_images` — `www.khs.go.kr` https(정확 일치), 설정 켜졌을 때(내부 테스트 단계) |
+| `datagokr_museum`            | 공공데이터포털 전국박물관미술관정보표준데이터 | 뒤에 붙은 관광사진만                                                                                                            |
+| `krforest_recreation_forest` | 공공데이터포털 전국휴양림표준데이터           | 뒤에 붙은 관광사진만                                                                                                            |
+| `tourapi_photo_gallery`      | 한국관광공사 관광사진 갤러리                  | 관광사진만(원천 안내가 없는 장소 — Map ADR-130 결정 8, ADR-085)                                                                 |
+| `gocamping`                  | 한국관광공사 고캠핑                           | 없음(Map이 싣지 않는다 — 이용 조건 미확인)                                                                                     |
+| `mof_beach`                  | 해양수산부                                    | 없음(이용 안내 `beach` 칸만)                                                                                                    |
+
+유형 확인 이미지(`images`)의 허용은 원천이 아니라 **이미지 출처**로 정한다(ADR-085): 한국관광공사 이미지 서버의 실측 호스트
+`tong.visitkorea.or.kr`(정확 일치 — TourAPI `cms/resource`·관광사진 `cms2/website`)의 https만, 아는 원천이면 원천과 상관없이 받는다.
+URL은 출력 가능한 ASCII·백슬래시 없음·권한부 `호스트[:기본 포트]`만(계정·퍼센트 인코딩·괄호 거부)이어야 하고(서버와 화면이 같은
+규칙 — Python·WHATWG 파서가 다른 호스트를 보는 입력을 파싱 전에 거부), 응답 URL에는 포트가 없다. Map이 관광사진을 원천 이미지 **뒤에** 잇기 때문이다(국가유산·박물관·휴양림 장소 포함).
 
 ### `introduction`
 
@@ -356,6 +364,8 @@ iOS 앱 스킴(`nmap://`, `kakaomap://`) 뒤 화면이 그대로면 1.5초 뒤 �
 | `reference_date`                         | 원천 기준일(`YYYY-MM-DD`, 없으면 `null`) — 화면은 `출처: … · 기준일 …`로 적는다                                                                                                                                                                                                                               |
 | `overview`                               | 소개문(TourAPI overview·국가유산 설명문·박물관 소개). 서버가 알려진 HTML 태그·제어 문자를 걷어 낸 평문(줄바꿈 보존, `<A코스>`·`<삼국유사>` 같은 본문 꺾쇠는 그대로). 20,000자를 넘으면 자르지 않고 싣지 않는다.                                                                                               |
 | `images[]`                               | 원본 이미지 URL(최대 10장, 첫 장이 대표). 원천 썸네일은 쓰지 않는다. `http`는 같은 주소 https로. 같은 URL은 한 번만.                                                                                                                                                                                          |
+| `images[].title` / `author` / `attribution` | 공공누리 출처표시(ADR-085) — 저작물명(원천 이미지 이름, 관광사진은 갤러리 제목, 없으면 `null` — 지어내지 않음)·작성자(관광사진 촬영자)·출처 기관(지금은 `한국관광공사`뿐). Map `license.attribution`이 `한국관광공사` 또는 `한국관광공사 (촬영자)`일 때만 받고(기관명 고정, 촬영자 원문만 살림) 아니면 그 이미지를 뺀다. 소개문 출처(`attribution` — 국가유산청 등)와 다를 수 있다. |
+| `images_omitted`                         | 10장 상한으로 싣지 못한 유형 확인 이미지 수. 관광사진(`cms2/website`)은 10장 안에서 최대 3장을 보장하고 나머지를 원천 사진이 원천 순서대로 채운다(ADR-085 결정 9). 화면은 "사진 N장 더 있음". |
 | `images[].kogl_type`                     | 그 이미지의 공공누리 유형(0~4 — 제2·4유형은 설정이 켜져 있을 때만, ADR-080). 이미지마다 다를 수 있다(대표 사진 제3유형, 갤러리 제1유형 등).                                                                                                                                                                   |
 | `images[].no_derivatives`                | 변경금지(제3·4유형)면 `true`                                                                                                                                                                                                                                                                                  |
 | `images[].license_label` / `license_url` | 표시 문구(`공공누리 제3유형: 출처표시 + 변경금지` 등)와 kogl.or.kr `licenseType{N}.do` 링크                                                                                                                                                                                                                   |
@@ -387,10 +397,11 @@ https로 올린다). Map 값이 변경·상업 허용을 주장하면(유형을 
 `distribution: internal`이고 스토어 제출(`submit`) 설정이 없다 — 공개 출시본이 없고 #809(2026-11-27 머지)는 내부
 빌드에만 들어갔다. 그래서 위 한계를 받아들인다(공개 출시 전에는 새 빌드로 바꾼다).
 
-#809 대비 계약 변경: `provider`가 `tourapi` 하나에서 원천 4종으로 넓어졌고(클라이언트 스키마는 문자열로 받고 아는
-값만 보인다), `reference_date`가 생겼고, 이미지 최대 1장 → 10장, 공공누리 표시가 이미지마다(`images[].license_*`)로
+#809 대비 계약 변경: `provider`가 `tourapi` 하나에서 원천 4종(ADR-085로 7종)으로 넓어졌고(클라이언트 스키마는 문자열로
+받고 아는 값만 보인다), `reference_date`가 생겼고, 이미지 최대 1장 → 10장, 공공누리 표시가 이미지마다(`images[].license_*`)로
 옮겨졌다. 클라이언트 zod는 `introduction`·`visit_guide` 블록 하나가 모양이 어긋나도 그 블록만 `null`로 두고 카드
-전체를 버리지 않는다(`.catch(null)`). 서버 투영과 클라이언트 스키마의 정합은 golden
+전체를 버리지 않는다(`.catch(null)`). 블록 안 목록(이미지·유형 미확인 이미지·요금·무장애)은 항목마다 검증해 어긋난 항목만 버리고,
+해수욕장 칸은 칸마다 `.catch(null)`이다(ADR-085, #823 패턴). 서버 투영과 클라이언트 스키마의 정합은 golden
 `apps/web/tests/fixtures/detail-card-golden.json`(서버 `test_visitor_info_projection.py`가 생성·대조, 웹
 `detailCardGolden.test.ts`가 파싱)으로 지킨다.
 
@@ -405,6 +416,21 @@ https로 올린다). Map 값이 변경·상업 허용을 주장하면(유형을 
 infant_family, `facility` 코드, `label` 시설 한글 이름, `text` 원문). 모르는 `group`·`audience` 값은 버린다.
 반려동물 동반 안내 묶음(`pet_policy`)은 없다 — Map이 TourAPI 반려동물 상세(`detailPetTour2`)를 받지 않는다(Map ADR-126
 개정 2026-11-30, 소유자 결정). 반려동물 동반 여부는 `pet_note` 원문 한 줄뿐이다.
+
+`beach`(ADR-085, `provider == "mof_beach"`일 때만 — 해양수산부 해수욕장정보, Map ADR-129 `visitor_info.beach`)는
+`characteristics`(특징 원문)·`width_m`·`length_m`(미터, 0 초과 100,000 이하)·`related_site_name`·`related_site_url`(원천이 단 연결 —
+해수욕장 홈페이지가 아니다, http(s)만·https로 올리지 않음, 링크가 없으면 이름도 없음)·`emergency_contact`(보건지소 등 원문 — 대표
+전화가 아니다). "없음"·"미상"·"해당없음"·"해당 없음"·"-" 같은 자리표시와 0·음수는 값이 아니다(Map이 거르고 PinVi도 한 번 더).
+칸마다 따로 거르고 남는 것이 없으면 `null`이다.
+
+### `operating_status`(place)
+
+원천(고캠핑)이 밝힌 영업 상태(ADR-085) — `operating`·`temporarily_closed`·`null`. 고캠핑 place(`facility_info.gocamping_content_id`
+또는 고캠핑 방문 안내)일 때만 — `detail.facility_info.manage_status`("운영"·"휴장")가 정본이고, 없으면 고캠핑 이용 안내 휴무 줄이
+"현재 휴장"으로 시작할 때 `temporarily_closed`. 다른 원천·모르는 값은 `null`(해석하지 않는다). `operating_status_as_of`는 그 상태의
+기준일(Map 상세 `updated_at`의 KST 날짜). 화면은 `temporarily_closed`일 때만 "현재 휴장 · {기준일} 기준" 배지를 붙인다(지도 마커 팝업,
+지도 상세 카드 분류 옆, 여행 장소 정보 패널·모바일 시트 요약). 여행 장소 영업 정보 저장값(`place-details`, 만료 없음)에는 "현재 휴장"
+시점 문장을 두지 않는다(휴장기간 원문만).
 
 ### 화면 규칙
 
@@ -430,8 +456,16 @@ infant_family, `facility` 코드, `label` 시설 한글 이름, `text` 원문). 
 - 배지 `무장애 안내`(`accessibility`가 비지 않을 때)는 아이콘·글자·펼침 표시가
   있는 버튼(`aria-expanded`, 펼쳤을 때만 `aria-controls`, 44px; 모바일은 펼침 기호 없이 글자만 읽힌다)이다 — 색만으로 뜻을 전하지 않는다. 무장애는 분류별로 `label: text`.
   `pet_note` 한 줄은 배지가 아니라 표 줄 `반려동물`이다(원문을 해석하지 않는다). 반려동물 배지는 없다(2026-11-30).
-- 출처 줄 `출처: {attribution}`(+ `· 기준일 {reference_date}`)은 소개·이용 안내 블록마다 늘 붙는다.
-- 이미지 URL(원천별 허용 호스트 https)과 공공누리 링크(`https://www.kogl.or.kr/`)는 화면도 `@pinvi/domain`으로 한 번 더
+- 출처 줄 `출처: {attribution}`(+ `· 기준일 {reference_date}`)은 이용 안내 블록에 늘, 소개 블록에는 소개문이 있을 때만 붙는다
+  (소개문의 출처). 사진은 사진마다 `'{title}'(작성자: {author}) · 출처: {attribution}, {출처 누리집 링크} · {공공누리 유형 링크}`를
+  이미지 밖에 붙인다(ADR-085 — 공공누리 제1유형 약관 예시·문체부 안내. 누리집은 관광사진 포토코리아, 그 밖 대한민국 구석구석 — 원본
+  파일 링크가 아니다. 좁은 마커 팝업은 기관명 자체를 누리집 링크로 걸고 누리집 이름은 툴팁·낭독 이름이다. 관광사진은
+  촬영자까지, 국가유산 소개문 출처가 사진의 출처로 읽히지 않게).
+- 해수욕장이면 이용 안내 안에 `해수욕장 안내` 칸(웹 제목 — 상세 카드 h4·여행 패널 h3, 모바일 header; 이름 붙은 영역은 따로 두지 않음): 특징 / 해변 폭 `60m` / 해변 길이(총연장) `1,800m` / 관련
+  사이트(원천 이름, 없으면 호스트 — 새 창 `noopener noreferrer`, 이름과 다르면 목적지 호스트를 곁에) / 비상연락처(원문 그대로, 국내
+  전화번호 꼴만 `tel:` 링크 — 지역·이동·070·050·080 번호와 하이픈 있는 15xx·16xx·18xx 대표번호). 자리표시는 "해당사항 없음"·"정보 없음"·
+  "없음(…)" 등까지 넓게 거르고, 0.05 m 미만은 "0.1m 미만"으로 적는다.
+- 이미지 URL(한국관광공사 이미지 서버 https 정확 일치, 같은 엄격한 파싱)과 공공누리 링크(`https://www.kogl.or.kr/`)는 화면도 `@pinvi/domain`으로 한 번 더
   거른다(서버 검증과 이중). 이미지 틀은 고정 높이(웹 `h-56`, 모바일 180)이고 모서리를 깎지 않는다.
 - 출처 이미지는 공공누리 유형과 상관없이 크롭·필터·오버레이 없이 원본 비율로만 그린다(`@pinvi/domain`
   `SOURCE_IMAGE_FIT='contain'`, ADR-080 — `object-fit: cover`는 일부를 잘라 보여 변경금지 제3·4유형의 '변경' 소지).

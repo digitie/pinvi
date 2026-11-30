@@ -206,22 +206,46 @@ export const IntroductionProviderSchema = z.enum([
   'krheritage',
   'datagokr_museum',
   'krforest_recreation_forest',
+  // Map 2차 원천(ADR-085): 관광사진 갤러리만 있는 장소·고캠핑 캠핑장·해양수산부 해수욕장.
+  'tourapi_photo_gallery',
+  'gocamping',
+  'mof_beach',
 ]);
 export type IntroductionProvider = z.infer<typeof IntroductionProviderSchema>;
 
 /*
  * 클라이언트 관용 규칙: 서버(또는 그 뒤의 Map)가 원천·공공누리 유형·무장애 분류·요금 대상을 늘려도 이미 깔린
- * 앱이 상세 카드 전체를 버리지 않도록, 열거 값은 문자열/정수로 받고 화면이 아는 값만 보인다. 블록
- * (`introduction`·`visit_guide`) 하나가 모양이 어긋나면 그 블록만 null이 된다(`.catch(null)`).
+ * 앱이 상세 카드 전체를 버리지 않도록, 열거 값은 문자열/정수로 받고 화면이 아는 값만 보인다. 모르는 필드는
+ * 버린다(zod object 기본). 블록(`introduction`·`visit_guide`) 하나가 모양이 어긋나면 그 블록만 null이 되고
+ * (`.catch(null)`), 블록 안 목록(이미지·요금·무장애)은 **항목마다** 따로 검증해 어긋난 항목만 버린다(#823 패턴).
  */
 
 /**
- * 출처 원본 이미지 1장 — 원본 URL 그대로(서버 가공·썸네일 없음). 공공누리 표시는 이미지마다 다르다.
+ * 목록 전처리 — 항목을 하나씩 검증해 어긋난 항목만 버린다(순서 유지). 목록 자체가 배열이 아니면 그대로 넘겨 뒤
+ * 스키마가 실패하게 한다(계약 위반 — 감싼 블록의 `.catch(null)`이 그 블록만 버린다). 상한은 남은 항목으로 센다.
+ * `z.preprocess`라 출력 타입은 뒤 스키마 그대로다(선택 필드는 선택 필드로 남는다).
+ */
+function dropInvalidItems(item: z.ZodType) {
+  return (value: unknown) =>
+    Array.isArray(value) ? value.filter((raw) => item.safeParse(raw).success) : value;
+}
+
+/**
+ * 출처 원본 이미지 1장 — 원본 URL 그대로(서버 가공·썸네일 없음). 공공누리 표시와 출처는 이미지마다 다르다.
  * no_derivatives(제3·4유형)면 크롭·필터 없이 원본 비율로만 그린다.
  */
 export const SourceImageSchema = z.object({
   url: z.string().max(2048),
   alt: z.string().max(200),
+  /** 저작물명(원천 이미지 이름 — 관광사진 제목). 원천이 주지 않으면 없다(지어내지 않는다). ADR-085. */
+  title: z.string().max(200).nullable().optional(),
+  /** 작성자(관광사진 촬영자). ADR-085. */
+  author: z.string().max(200).nullable().optional(),
+  /**
+   * 이 이미지의 출처 기관("한국관광공사", ADR-085). 소개문 출처와 다를 수 있다. 이 필드가 없던 서버 응답(이미지는
+   * TourAPI 장소뿐이었다)이면 없다 — 화면은 TourAPI 장소일 때만 소개 출처를 대신 쓴다.
+   */
+  attribution: z.string().max(200).nullable().optional(),
   kogl_type: z.number().int(),
   no_derivatives: z.boolean(),
   license_label: z.string().max(100),
@@ -250,12 +274,21 @@ export const SourceIntroductionSchema = z.object({
   attribution: z.string().max(100),
   reference_date: z.string().nullable().default(null),
   overview: z.string().max(20000).nullable().default(null),
-  images: z.array(SourceImageSchema).max(10).default([]),
+  /** 어긋난 이미지만 빠지고 소개문·다른 이미지는 남는다. */
+  images: z.preprocess(
+    dropInvalidItems(SourceImageSchema),
+    z.array(SourceImageSchema).max(10).default([]),
+  ),
+  /** 10장 상한으로 싣지 못한 유형 확인 이미지 수(ADR-085) — "사진 N장 더 있음". 없거나 어긋나면 없음. */
+  images_omitted: z.number().int().min(0).optional().catch(undefined),
   /**
    * 공공누리 유형 미확인 이미지(국가유산, 내부 테스트 단계). 서버 설정으로 꺼지면 빈 목록이다. 이 필드가 없던
-   * 서버 응답·기존 화면 데이터와 맞도록 선택 필드로 둔다(없으면 없는 것으로 본다).
+   * 서버 응답·기존 화면 데이터와 맞도록 선택 필드로 둔다(없으면 없는 것으로 본다). 어긋난 항목만 버린다.
    */
-  unverified_images: z.array(UnverifiedSourceImageSchema).max(10).optional(),
+  unverified_images: z.preprocess(
+    dropInvalidItems(UnverifiedSourceImageSchema),
+    z.array(UnverifiedSourceImageSchema).max(10).optional(),
+  ),
   /** @deprecated #809 클라이언트 호환 — 첫 이미지의 공공누리 표시. `images[]`의 값을 쓴다. */
   kogl_type: z.number().int().nullable().default(null),
   /** @deprecated 첫 이미지의 `license_label`. */
@@ -344,10 +377,29 @@ export type AccessibilityItem = z.infer<typeof AccessibilityItemSchema>;
 
 const guideText = z.string().max(2000).nullable().default(null);
 
+/** 칸 하나가 어긋나면 그 칸만 null(나머지 칸은 남는다). */
+const lenientText = (max: number) => z.string().max(max).nullable().default(null).catch(null);
+const lenientMeters = z.number().positive().max(100_000).nullable().default(null).catch(null);
+
+/**
+ * 해수욕장 안내(해양수산부 해수욕장정보, Map ADR-129 · PinVi ADR-085) — 이용 안내 원천이 `mof_beach`일 때만 온다.
+ * 문장은 원천 그대로(텍스트로만 그린다). 폭·총연장 단위는 미터. 관련 사이트는 해수욕장 홈페이지가 아니라 원천이 단
+ * 연결이고(화면이 http(s)만 한 번 더 거른다), 비상연락처는 보건지소 등의 원문이다(전화번호만 tel 링크).
+ */
+export const BeachGuideSchema = z.object({
+  characteristics: lenientText(2000),
+  width_m: lenientMeters,
+  length_m: lenientMeters,
+  related_site_name: lenientText(200),
+  related_site_url: lenientText(2048),
+  emergency_contact: lenientText(2000),
+});
+export type BeachGuide = z.infer<typeof BeachGuideSchema>;
+
 /**
  * 이용 안내(Map visitor_info 투영) — 이용시간·휴무·주차·요금·무장애·반려동물 동반 여부 한 줄(pet_note). 문장은
  * 원천 문장 그대로의 평문이며 텍스트로만 그린다. 배지는 accessibility 비지 않음으로만 판단한다(반려동물 상세
- * pet_policy는 Map ADR-126 개정 2026-11-30으로 없어졌다).
+ * pet_policy는 Map ADR-126 개정 2026-11-30으로 없어졌다). 해수욕장이면 `beach`가 붙는다.
  */
 export const VisitGuideSchema = z.object({
   provider: z.string(),
@@ -357,7 +409,7 @@ export const VisitGuideSchema = z.object({
   rest_days: guideText,
   parking: guideText,
   parking_fee: guideText,
-  fees: z.array(VisitFeeSchema).max(3).default([]),
+  fees: z.preprocess(dropInvalidItems(VisitFeeSchema), z.array(VisitFeeSchema).max(3).default([])),
   fee_text: guideText,
   discount: guideText,
   reservation: guideText,
@@ -367,15 +419,36 @@ export const VisitGuideSchema = z.object({
   capacity: guideText,
   accommodation_available: z.boolean().nullable().default(null),
   pet_note: guideText,
-  accessibility: z.array(AccessibilityItemSchema).max(40).default([]),
+  accessibility: z.preprocess(
+    dropInvalidItems(AccessibilityItemSchema),
+    z.array(AccessibilityItemSchema).max(40).default([]),
+  ),
+  /** 해수욕장 안내(ADR-085). 이 필드가 없던 서버·어긋난 값이면 null — 이용 안내의 다른 줄은 남는다. */
+  beach: BeachGuideSchema.nullable().optional().catch(null),
 });
 export type VisitGuide = z.infer<typeof VisitGuideSchema>;
+
+/**
+ * 원천이 밝힌 장소 영업 상태(고캠핑 "운영"·"휴장", ADR-085) — 표시용, 응답 파싱은 문자열로 받는다(관용 규칙).
+ * 화면은 `temporarily_closed`일 때만 "현재 휴장" 배지를 붙인다.
+ */
+export const OperatingStatusSchema = z.enum(['operating', 'temporarily_closed']);
+export type OperatingStatus = z.infer<typeof OperatingStatusSchema>;
 
 export const PlaceDetailCardSchema = z.object({
   ...detailCardBase,
   kind: z.literal('place'),
   phone: z.string().nullable().default(null),
   business_hours: z.string().nullable().default(null),
+  /** 영업 상태(ADR-085). 모르는 값·없는 필드는 그대로 받거나 null — 화면이 아는 값만 쓴다. */
+  operating_status: z.string().max(64).nullable().optional().catch(null),
+  /** 그 영업 상태의 기준일(YYYY-MM-DD — Map이 기록한 날, KST). 휴장 배지 곁에 "… 기준". */
+  operating_status_as_of: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/)
+    .nullable()
+    .optional()
+    .catch(null),
   introduction: SourceIntroductionSchema.nullable().default(null).catch(null),
   visit_guide: VisitGuideSchema.nullable().default(null).catch(null),
   /** 보조 소개(위키백과, ADR-082). 어긋난 항목만 빠지고 카드·다른 항목은 그대로다. */

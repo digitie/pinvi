@@ -7,6 +7,7 @@
 import type {
   AccessibilityGroup,
   AccessibilityItem,
+  BeachGuide,
   FeeAudience,
   VisitFee,
   VisitGuide,
@@ -149,7 +150,155 @@ export function visitGuideHasContent(
   options: VisitGuideOptions = {},
 ): guide is VisitGuide {
   if (!guide) return false;
-  return visitGuideRows(guide, options).length > 0 || hasAccessibilityBadge(guide);
+  return (
+    visitGuideRows(guide, options).length > 0 ||
+    hasAccessibilityBadge(guide) ||
+    beachGuideView(guide) !== null
+  );
+}
+
+// ── 해수욕장 안내(해양수산부 해수욕장정보, Map ADR-129 · PinVi ADR-085) ─────────────
+
+/** 해수욕장 칸 제목(웹 h4·모바일 header 공용). */
+export const BEACH_GUIDE_TITLE = '해수욕장 안내';
+
+/**
+ * 값이 아닌 자리표시 — 서버·Map이 이미 거르지만 화면도 한 번 더 거른다(서버 `_PLACEHOLDER_RE`와 같은 규칙, 대소문자
+ * 무시, 전체 일치). "해당사항 없음"·"정보 없음"·"미정"·"-"·"없음(문의 바람)"처럼 자리표시 뒤에 괄호 덧붙임만 있는 값도.
+ */
+const PLACEHOLDER_RE =
+  /^(?:없음|미상|미정|미확인|확인\s*불가|해당\s*(?:사항\s*)?없음|(?:정보|자료|내용)\s*없음|-+|\.+|x|null|none|n\/?a)(?:\s*\(.*\))?$/i;
+
+/** 값이 아닌 자리표시인지(앞뒤 공백 무시). */
+export function isPlaceholderText(text: string): boolean {
+  return PLACEHOLDER_RE.test(text.trim());
+}
+
+function meaningful(value: string | null | undefined): string | null {
+  const text = value?.trim();
+  return text && !isPlaceholderText(text) ? text : null;
+}
+
+/**
+ * 60 → "60m", 1800 → "1,800m", 12.5 → "12.5m"(소수 첫째 자리까지). 0.05 m 미만은 "0m"로 반올림하지 않고 "0.1m 미만".
+ * 0 이하·비정상·100 km 초과는 null.
+ */
+export function formatMeters(value: number | null | undefined): string | null {
+  if (value == null || !Number.isFinite(value) || value <= 0 || value > 100_000) return null;
+  const rounded = Math.round(value * 10) / 10;
+  if (rounded === 0) return '0.1m 미만';
+  const [whole, fraction] = String(rounded).split('.');
+  return `${groupThousands(Number(whole))}${fraction ? `.${fraction}` : ''}m`;
+}
+
+/**
+ * 사용자가 눌러 가는 외부 링크 — `http://`·`https://`로 시작하고, 계정·공백·백슬래시 없음, 호스트 있음. 그 밖은
+ * null(링크를 만들지 않는다). 서버(`external_link_url`)도 같은 규칙으로 거른다(이중 확인 — WHATWG가 고쳐 읽는
+ * `http:\\evil.com`·`https:evil.com`도 서버처럼 거부). 이미지가 아니라 링크라 https로 올리지 않는다.
+ */
+export function safeExternalUrl(url: string | null | undefined): string | null {
+  if (!url || url.length > 2048 || /\s/.test(url) || url.includes('\\')) return null;
+  if (!/^https?:\/\//i.test(url)) return null;
+  try {
+    const parsed = new URL(url);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return null;
+    if (parsed.username || parsed.password || !parsed.hostname) return null;
+    return url;
+  } catch {
+    return null;
+  }
+}
+
+/** 링크 목적지 호스트("www.gn.go.kr") — 원천이 단 이름과 목적지가 다를 수 있어 함께 보인다. */
+function hostOf(url: string): string {
+  try {
+    return new URL(url).hostname;
+  } catch {
+    return url;
+  }
+}
+
+/** 원문 한 조각 — 글자 그대로 또는 전화번호(tel 링크). */
+export type ContactSegment =
+  { kind: 'text'; text: string } | { kind: 'tel'; text: string; href: string };
+
+/**
+ * 국내 전화번호 꼴만 — 지역번호(02·0[3-6][1-5])·이동통신(01[016-9])·인터넷/평생(070·050)·수신자 부담(080)으로
+ * 시작하는 9~11자리, 그리고 하이픈이 있는 대표번호(15xx·16xx·18xx-xxxx). 숫자열이 우연히 대표번호 꼴인 값("1999 2000",
+ * 하이픈 없는 8자리)은 전화로 보지 않는다. 앞뒤가 숫자면 맞지 않는다(긴 숫자열의 일부). 3자리 긴급번호(119 등)는 원문
+ * 그대로 둔다.
+ */
+const PHONE_RE =
+  /(?:02|0[3-6][1-5]|01[016-9]|0[57]0|080)[-. ]?[0-9]{3,4}[-. ]?[0-9]{4}|1[568][0-9]{2}-[0-9]{4}/g;
+const DIGIT_RE = /[0-9]/;
+
+/**
+ * 비상연락처 원문("OO보건지소(033-640-4531)")을 글자·전화번호 조각으로 나눈다 — 원문은 바꾸지 않고(조각을 이으면
+ * 원문 그대로), 전화번호 꼴만 `tel:` 링크로 만든다. (앞뒤 숫자 검사는 lookbehind 없이 — 모바일 JS 엔진 호환.)
+ */
+export function contactSegments(text: string): ContactSegment[] {
+  const segments: ContactSegment[] = [];
+  let last = 0;
+  for (const match of text.matchAll(PHONE_RE)) {
+    const start = match.index ?? 0;
+    const number = match[0];
+    const end = start + number.length;
+    if (DIGIT_RE.test(text.charAt(start - 1)) || DIGIT_RE.test(text.charAt(end))) continue;
+    const digits = number.replace(/[^0-9]/g, '');
+    if (start > last) segments.push({ kind: 'text', text: text.slice(last, start) });
+    segments.push({ kind: 'tel', text: number, href: `tel:${digits}` });
+    last = end;
+  }
+  if (last < text.length) segments.push({ kind: 'text', text: text.slice(last) });
+  return segments;
+}
+
+/** 해수욕장 안내 한 줄(고정 순서). 관련 사이트는 링크 글자·목적지 호스트, 비상연락처는 조각. */
+export type BeachGuideRow =
+  | { key: 'characteristics' | 'width' | 'length'; label: string; text: string }
+  | { key: 'related_site'; label: string; text: string; href: string; host: string }
+  | { key: 'emergency_contact'; label: string; text: string; segments: ContactSegment[] };
+
+export interface BeachGuideView {
+  rows: BeachGuideRow[];
+}
+
+/**
+ * 이용 안내의 해수욕장 칸 — 보일 줄(값이 있는 것만, 고정 순서). 해수욕장 원천(`mof_beach`)이 아니거나 보일 줄이
+ * 없으면 null. 폭·총연장은 단위(m)를 붙여 적고, 관련 사이트는 안전한 http(s) 링크일 때만(글자는 원천 이름, 없으면 호스트 —
+ * 목적지 호스트를 함께 보인다), 비상연락처는 원문 그대로 두되 전화번호만 tel 링크다.
+ */
+export function beachGuideView(guide: VisitGuide | null | undefined): BeachGuideView | null {
+  const beach: BeachGuide | null | undefined = guide?.provider === 'mof_beach' ? guide.beach : null;
+  if (!beach) return null;
+  const rows: BeachGuideRow[] = [];
+  const characteristics = meaningful(beach.characteristics);
+  if (characteristics) rows.push({ key: 'characteristics', label: '특징', text: characteristics });
+  const width = formatMeters(beach.width_m);
+  if (width) rows.push({ key: 'width', label: '해변 폭', text: width });
+  const length = formatMeters(beach.length_m);
+  if (length) rows.push({ key: 'length', label: '해변 길이(총연장)', text: length });
+  const href = safeExternalUrl(beach.related_site_url);
+  if (href) {
+    const host = hostOf(href);
+    rows.push({
+      key: 'related_site',
+      label: '관련 사이트',
+      text: meaningful(beach.related_site_name) ?? host,
+      href,
+      host,
+    });
+  }
+  const contact = meaningful(beach.emergency_contact);
+  if (contact) {
+    rows.push({
+      key: 'emergency_contact',
+      label: '비상연락처',
+      text: contact,
+      segments: contactSegments(contact),
+    });
+  }
+  return rows.length > 0 ? { rows } : null;
 }
 
 /**

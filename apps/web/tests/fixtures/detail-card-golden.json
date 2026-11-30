@@ -18,6 +18,8 @@
     "kind": "place",
     "phone": null,
     "business_hours": null,
+    "operating_status": null,
+    "operating_status_as_of": null,
     "introduction": {
       "provider": "tourapi",
       "attribution": "한국관광공사",
@@ -27,6 +29,9 @@
         {
           "url": "https://tong.visitkorea.or.kr/cms/resource/01/1_image2_1.jpg",
           "alt": "산막이옛길 대표 사진",
+          "title": null,
+          "author": null,
+          "attribution": "한국관광공사",
           "kogl_type": 3,
           "no_derivatives": true,
           "license_label": "공공누리 제3유형: 출처표시 + 변경금지",
@@ -35,12 +40,16 @@
         {
           "url": "https://tong.visitkorea.or.kr/cms/resource/02/2_image2_1.jpg",
           "alt": "산막이옛길 출렁다리",
+          "title": "산막이옛길 출렁다리",
+          "author": null,
+          "attribution": "한국관광공사",
           "kogl_type": 1,
           "no_derivatives": false,
           "license_label": "공공누리 제1유형: 출처표시",
           "license_url": "https://www.kogl.or.kr/info/licenseType1.do"
         }
       ],
+      "images_omitted": 0,
       "unverified_images": [],
       "kogl_type": 3,
       "license_label": "공공누리 제3유형: 출처표시 + 변경금지",
@@ -86,7 +95,8 @@
           "label": "점자블록",
           "text": "입구"
         }
-      ]
+      ],
+      "beach": null
     },
     "introduction_supplements": [
       {
@@ -132,12 +142,16 @@
         {
           "url": "https://tong.visitkorea.or.kr/cms/resource/01/1_image2_1.jpg",
           "alt": "진해군항제 대표 사진",
+          "title": null,
+          "author": null,
+          "attribution": "한국관광공사",
           "kogl_type": 1,
           "no_derivatives": false,
           "license_label": "공공누리 제1유형: 출처표시",
           "license_url": "https://www.kogl.or.kr/info/licenseType1.do"
         }
       ],
+      "images_omitted": 0,
       "unverified_images": [],
       "kogl_type": 1,
       "license_label": "공공누리 제1유형: 출처표시",
@@ -164,12 +178,15 @@
     "kind": "place",
     "phone": null,
     "business_hours": null,
+    "operating_status": null,
+    "operating_status_as_of": null,
     "introduction": {
       "provider": "krheritage",
       "attribution": "국가유산청, www.khs.go.kr",
       "reference_date": null,
       "overview": "조선시대 한양도성의 정문이다.",
       "images": [],
+      "images_omitted": 0,
       "unverified_images": [
         {
           "url": "https://www.khs.go.kr/unisearch/images/national_treasure/2685609.jpg",
@@ -193,6 +210,151 @@
       "license_url": null
     },
     "visit_guide": null,
+    "introduction_supplements": []
+  },
+  {
+    "feature_id": "01a1c43c-f414-77d4-8e4e-addb3b650f56",
+    "name": "경복궁",
+    "coord": {
+      "lon": 127.87,
+      "lat": 36.76
+    },
+    "category": "01080500",
+    "category_label": null,
+    "address_line": "충북 괴산군 칠성면 산막이옛길 88",
+    "marker_color": "P-13",
+    "marker_icon": "marker",
+    "homepage_url": null,
+    "enrichment": [],
+    "degraded_providers": [],
+    "containing_areas": [],
+    "kind": "place",
+    "phone": null,
+    "business_hours": null,
+    "operating_status": null,
+    "operating_status_as_of": null,
+    "introduction": {
+      "provider": "tourapi_photo_gallery",
+      "attribution": "한국관광공사 관광사진 갤러리",
+      "reference_date": null,
+      "overview": null,
+      "images": [
+        {
+          "url": "https://tong.visitkorea.or.kr/cms2/website/63/2541463.jpg",
+          "alt": "경복궁 근정전",
+          "title": "경복궁 근정전",
+          "author": "김지호",
+          "attribution": "한국관광공사",
+          "kogl_type": 1,
+          "no_derivatives": false,
+          "license_label": "공공누리 제1유형: 출처표시",
+          "license_url": "https://www.kogl.or.kr/info/licenseType1.do"
+        }
+      ],
+      "images_omitted": 0,
+      "unverified_images": [],
+      "kogl_type": 1,
+      "license_label": "공공누리 제1유형: 출처표시",
+      "license_url": "https://www.kogl.or.kr/info/licenseType1.do"
+    },
+    "visit_guide": null,
+    "introduction_supplements": []
+  },
+  {
+    "feature_id": "01a1c43c-f414-77d4-8e4e-addb3b650f56",
+    "name": "솔바람 캠핑장",
+    "coord": {
+      "lon": 127.87,
+      "lat": 36.76
+    },
+    "category": "03060000",
+    "category_label": null,
+    "address_line": "충북 괴산군 칠성면 산막이옛길 88",
+    "marker_color": "P-13",
+    "marker_icon": "marker",
+    "homepage_url": null,
+    "enrichment": [],
+    "degraded_providers": [],
+    "containing_areas": [],
+    "kind": "place",
+    "phone": null,
+    "business_hours": null,
+    "operating_status": "temporarily_closed",
+    "operating_status_as_of": "2026-11-21",
+    "introduction": null,
+    "visit_guide": {
+      "provider": "gocamping",
+      "attribution": "한국관광공사 고캠핑",
+      "reference_date": null,
+      "usage_hours": null,
+      "rest_days": "현재 휴장 · 휴장기간 2026-12-01 ~ 2027-02-28",
+      "parking": null,
+      "parking_fee": null,
+      "fees": [],
+      "fee_text": null,
+      "discount": null,
+      "reservation": null,
+      "inquiry": null,
+      "transport": null,
+      "facilities": null,
+      "capacity": null,
+      "accommodation_available": null,
+      "pet_note": null,
+      "accessibility": [],
+      "beach": null
+    },
+    "introduction_supplements": []
+  },
+  {
+    "feature_id": "01a1c43c-f414-77d4-8e4e-addb3b650f56",
+    "name": "경포해수욕장",
+    "coord": {
+      "lon": 127.87,
+      "lat": 36.76
+    },
+    "category": "01050100",
+    "category_label": null,
+    "address_line": "충북 괴산군 칠성면 산막이옛길 88",
+    "marker_color": "P-13",
+    "marker_icon": "marker",
+    "homepage_url": null,
+    "enrichment": [],
+    "degraded_providers": [],
+    "containing_areas": [],
+    "kind": "place",
+    "phone": null,
+    "business_hours": null,
+    "operating_status": null,
+    "operating_status_as_of": null,
+    "introduction": null,
+    "visit_guide": {
+      "provider": "mof_beach",
+      "attribution": "해양수산부",
+      "reference_date": null,
+      "usage_hours": null,
+      "rest_days": null,
+      "parking": null,
+      "parking_fee": null,
+      "fees": [],
+      "fee_text": null,
+      "discount": null,
+      "reservation": null,
+      "inquiry": null,
+      "transport": null,
+      "facilities": null,
+      "capacity": null,
+      "accommodation_available": null,
+      "pet_note": null,
+      "accessibility": [],
+      "beach": {
+        "characteristics": "모래",
+        "width_m": 60.0,
+        "length_m": 1800.0,
+        "related_site_name": "강릉 관광",
+        "related_site_url": "http://www.gn.go.kr/tour",
+        "emergency_contact": "경포보건지소(033-640-4531)"
+      }
+    },
     "introduction_supplements": []
   }
 ]

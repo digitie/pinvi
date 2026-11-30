@@ -2,7 +2,16 @@ import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { FeatureDetailCardSchema } from '@pinvi/schemas';
-import { cardIntroduction, cardVisitGuide, cardWikipedia, visitGuideRows } from '@pinvi/domain';
+import {
+  beachGuideView,
+  cardIntroduction,
+  cardTemporarilyClosed,
+  cardVisitGuide,
+  cardWikipedia,
+  closureAsOfLabel,
+  visibleIntroductionImages,
+  visitGuideRows,
+} from '@pinvi/domain';
 
 /**
  * 서버 `build_detail_card` 출력(golden, `apps/api/tests/unit/test_visitor_info_projection.py`가 같은 파일을 서버
@@ -41,6 +50,27 @@ describe('detail-card golden(서버 ↔ 클라이언트 스키마 정합)', () =
     expect(cardWikipedia(place)?.revision_url).toBe(
       'https://ko.wikipedia.org/w/index.php?oldid=123',
     );
+  });
+
+  it('2차 원천(관광사진·고캠핑·해수욕장, ADR-085) 카드를 블록 손실 없이 읽는다', () => {
+    const [, , , gallery, camping, beach] = golden.map((raw) => FeatureDetailCardSchema.parse(raw));
+    const galleryIntro = cardIntroduction(gallery);
+    expect(galleryIntro?.provider).toBe('tourapi_photo_gallery');
+    expect(
+      galleryIntro?.images.map((image) => [image.title, image.author, image.attribution]),
+    ).toEqual([['경복궁 근정전', '김지호', '한국관광공사']]);
+    expect(visibleIntroductionImages(galleryIntro!, new Set())).toHaveLength(1);
+    expect(cardTemporarilyClosed(camping)).toBe(true);
+    expect(closureAsOfLabel(camping)).toBe('2026-11-21 기준');
+    expect(cardVisitGuide(camping)?.rest_days).toContain('현재 휴장');
+    const beachView = beachGuideView(cardVisitGuide(beach));
+    expect(beachView?.rows.map((row) => row.key)).toEqual([
+      'characteristics',
+      'width',
+      'length',
+      'related_site',
+      'emergency_contact',
+    ]);
   });
 
   it('위키백과 항목 하나가 어긋나도 그 항목만 빠지고 나머지는 남는다', () => {

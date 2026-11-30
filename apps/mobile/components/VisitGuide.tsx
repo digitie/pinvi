@@ -1,14 +1,92 @@
 import { useState } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { Linking, Pressable, Text, View } from 'react-native';
 import {
+  BEACH_GUIDE_TITLE,
+  beachGuideView,
   groupAccessibility,
   hasAccessibilityBadge,
+  safeExternalUrl,
   sourceAttributionLine,
   visitGuideRows,
   withDisplayKeys,
+  type BeachGuideRow,
+  type BeachGuideView,
   type VisitGuideOmittable,
 } from '@pinvi/domain';
 import type { VisitGuide as VisitGuideData } from '@pinvi/schemas';
+
+/** 해수욕장 안내 한 줄의 값 — 관련 사이트는 브라우저로 여는 링크, 비상연락처는 원문 그대로 두고 전화번호만 전화 링크. */
+function BeachValue({ row }: { row: BeachGuideRow }) {
+  if (row.key === 'related_site') {
+    return (
+      <Pressable
+        accessibilityRole="link"
+        accessibilityHint="브라우저에서 열립니다"
+        onPress={() => {
+          // 화면도 한 번 더 거른다(서버 검증과 이중) — http(s)가 아니면 열지 않는다.
+          const href = safeExternalUrl(row.href);
+          if (href) void Linking.openURL(href);
+        }}
+        className="min-h-11 justify-center"
+        testID="place-sheet-visit-guide-beach-related-site-link"
+      >
+        <Text className="text-sm text-ink underline">{row.text}</Text>
+        {/* 원천이 단 이름과 목적지가 다를 수 있어 목적지 호스트를 함께 보인다(이름이 곧 호스트면 생략). */}
+        {row.text !== row.host ? (
+          <Text
+            className="text-xs text-muted"
+            testID="place-sheet-visit-guide-beach-related-site-host"
+          >
+            {`(${row.host})`}
+          </Text>
+        ) : null}
+      </Pressable>
+    );
+  }
+  if (row.key === 'emergency_contact') {
+    return (
+      <View className="flex-row flex-wrap items-center">
+        {withDisplayKeys(row.segments, (segment) => `${segment.kind}|${segment.text}`).map(
+          ({ item: segment, key }) =>
+            segment.kind === 'tel' ? (
+              <Pressable
+                key={key}
+                accessibilityRole="link"
+                accessibilityLabel={`${segment.text} 전화 걸기`}
+                onPress={() => void Linking.openURL(segment.href)}
+                className="min-h-11 justify-center"
+                testID="place-sheet-visit-guide-beach-tel"
+              >
+                <Text className="text-sm text-ink underline">{segment.text}</Text>
+              </Pressable>
+            ) : (
+              <Text key={key} className="text-sm text-body">
+                {segment.text}
+              </Text>
+            ),
+        )}
+      </View>
+    );
+  }
+  return <Text className="text-sm text-body">{row.text}</Text>;
+}
+
+/** 해수욕장 안내(해양수산부 해수욕장정보) — 이용 안내 줄과 같은 모양의 별도 칸(ADR-085). */
+function BeachSection({ view }: { view: BeachGuideView }) {
+  return (
+    <View className="gap-1.5" testID="place-sheet-visit-guide-beach">
+      <Text accessibilityRole="header" className="text-xs font-semibold text-ink">
+        {BEACH_GUIDE_TITLE}
+      </Text>
+      {view.rows.map((row) => (
+        <View key={row.key} className="gap-0.5" testID={`place-sheet-visit-guide-beach-${row.key}`}>
+          <Text className="text-xs font-semibold text-muted">{row.label}</Text>
+          <BeachValue row={row} />
+        </View>
+      ))}
+    </View>
+  );
+}
 
 /** 배지 겸 펼침 버튼 — 색만으로 뜻을 전하지 않도록 글자와 펼침 표시(▾/▴)를 함께 둔다. */
 function BadgeToggle({
@@ -59,9 +137,11 @@ export function VisitGuide({
   const [open, setOpen] = useState(false);
   const rows = visitGuideRows(guide, { omit });
   const accessibility = hasAccessibilityBadge(guide) ? groupAccessibility(guide.accessibility) : [];
-  if (rows.length === 0 && accessibility.length === 0) return null;
+  const beach = beachGuideView(guide);
+  if (rows.length === 0 && accessibility.length === 0 && !beach) return null;
   return (
     <View className="gap-2" testID="place-sheet-visit-guide">
+      {beach ? <BeachSection view={beach} /> : null}
       {rows.map((row) => (
         <View key={row.key} className="gap-0.5" testID={`place-sheet-visit-guide-${row.key}`}>
           <Text className="text-xs font-semibold text-muted">{row.label}</Text>

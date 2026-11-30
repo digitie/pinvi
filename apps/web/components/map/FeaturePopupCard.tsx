@@ -1,5 +1,7 @@
 'use client';
 
+import { ImageCredit } from '@/components/map/ImageCredit';
+import { TemporarilyClosedBadge } from '@/components/map/TemporarilyClosedBadge';
 import { WeatherIcon } from '@/components/weather/WeatherIcon';
 import { WeatherSourceInfo } from '@/components/weather/WeatherSourceInfo';
 import {
@@ -10,6 +12,8 @@ import {
 import { useMinuteNow } from '@/lib/usePoiWeather';
 import { providerLabel } from '@/lib/weatherProviderLabels';
 import {
+  cardTemporarilyClosed,
+  closureAsOfLabel,
   conditionLabel,
   currentWeather,
   formatTemp,
@@ -17,7 +21,7 @@ import {
   todayRange,
 } from '@pinvi/domain';
 import type { FeatureDetailCard, FeatureWeatherCard } from '@pinvi/schemas';
-import { CalendarDays, Clock, ExternalLink, Loader2, MapPin, Plus, X } from 'lucide-react';
+import { CalendarDays, Clock, Loader2, MapPin, Plus, X } from 'lucide-react';
 import { useMemo, useState, type ReactNode } from 'react';
 
 const NO_FAILED: ReadonlySet<string> = new Set();
@@ -172,49 +176,57 @@ function Thumbnail({
 }
 
 /**
- * 사진 곁 출처 줄 + 공공누리 유형 링크(사진마다, ADR-080 결정 3). 좁은 팝업에서도 말줄임하지 않고 줄바꿈한다 —
- * 공공누리 표시가 잘리면 안 된다. 사진 없이 소개문만 있으면 출처 줄만.
+ * 사진 곁 출처표시 + 공공누리 유형 링크(사진마다, ADR-080 결정 3·ADR-085 — 저작물명·작성자·기관·누리집 링크). 좁은
+ * 팝업에서도 말줄임하지 않고 줄바꿈한다 — 출처·공공누리 표시가 잘리면 안 된다. 사진 없이 소개문만 있으면 출처 줄만.
  */
 function SourceCaption({
   thumbnail,
   attribution,
+  testId = 'feature-popup-attribution',
 }: {
   thumbnail: FeaturePopupThumbnail | null;
   attribution: string | null;
+  testId?: string;
 }) {
-  const line = thumbnail?.attribution ?? attribution;
-  if (!line) return null;
   if (thumbnail && isUnverifiedPopupThumbnail(thumbnail)) {
     // 유형을 모르므로 공공누리 링크 없이 안내를 붙인다(ADR-081) — 말줄임하지 않는다.
     return (
-      <p className="mt-1 break-words leading-4 text-muted" data-testid="feature-popup-attribution">
-        {line}
+      <p className="mt-1 break-words leading-4 text-muted" data-testid={testId}>
+        {thumbnail.attribution}
         {' · '}
         <span data-testid="feature-popup-unverified-notice">{thumbnail.notice}</span>
       </p>
     );
   }
+  if (thumbnail) {
+    return (
+      <p className="mt-1 break-words leading-4 text-muted" data-testid={testId}>
+        <ImageCredit
+          credit={thumbnail.credit}
+          licenseLabel={thumbnail.licenseLabel}
+          licenseUrl={thumbnail.licenseUrl}
+          koglType={thumbnail.image.kogl_type}
+          testId="feature-popup"
+          compact
+        />
+      </p>
+    );
+  }
+  if (!attribution) return null;
   return (
-    <p className="mt-1 break-words leading-4 text-muted" data-testid="feature-popup-attribution">
-      {line}
-      {thumbnail && (
-        <>
-          {' · '}
-          <a
-            href={thumbnail.licenseUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="text-ink underline underline-offset-2 hover:text-body"
-            data-testid="feature-popup-license"
-            data-kogl-type={thumbnail.image.kogl_type}
-          >
-            {thumbnail.licenseLabel}
-            <ExternalLink className="ml-0.5 inline size-3 align-[-2px]" aria-hidden="true" />
-            <span className="sr-only">(새 창)</span>
-          </a>
-        </>
-      )}
+    <p className="mt-1 break-words leading-4 text-muted" data-testid={testId}>
+      {attribution}
     </p>
+  );
+}
+
+/** 원천(고캠핑)이 밝힌 휴장(ADR-085) — 팝업에서도 "상세보기" 없이 바로 보인다(리뷰 C1). */
+function ClosureLine({ card }: { card: FeatureDetailCard | null }) {
+  if (!cardTemporarilyClosed(card)) return null;
+  return (
+    <li className="mt-0.5">
+      <TemporarilyClosedBadge testId="feature-popup-closed" asOf={closureAsOfLabel(card)} />
+    </li>
   );
 }
 
@@ -382,6 +394,7 @@ export function FeaturePopupCard({
             extraLine={extraLine}
             testId={testId}
           />
+          <ClosureLine card={card} />
           {weather && <WeatherLine weather={weather} now={at} />}
           {card?.address_line && (
             <Line icon={<MapPin className="size-3" />} testId="feature-popup-address">
@@ -408,7 +421,12 @@ export function FeaturePopupCard({
           {overview}
         </p>
       )}
-      {!thumbnail && <SourceCaption thumbnail={null} attribution={attribution} />}
+      {/* 소개문 출처 — 사진이 없거나 사진 출처와 다를 때만(국가유산 소개문 + 관광사진, ADR-085). */}
+      <SourceCaption
+        thumbnail={null}
+        attribution={attribution}
+        testId={thumbnail ? 'feature-popup-overview-attribution' : 'feature-popup-attribution'}
+      />
       <LoadState card={card} loading={loading} error={error} />
       <PopupActions
         onOpenDetail={onOpenDetail}

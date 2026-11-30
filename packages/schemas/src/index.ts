@@ -709,7 +709,9 @@ export {
   AccessibilityGroupSchema,
   VisitFeeSchema,
   AccessibilityItemSchema,
+  BeachGuideSchema,
   VisitGuideSchema,
+  OperatingStatusSchema,
   PlaceDetailCardSchema,
   EventDetailCardSchema,
   NoticeDetailCardSchema,
@@ -753,7 +755,9 @@ export type {
   AccessibilityGroup,
   VisitFee,
   AccessibilityItem,
+  BeachGuide,
   VisitGuide,
+  OperatingStatus,
 } from './feature';
 export {
   WeatherConditionSchema,

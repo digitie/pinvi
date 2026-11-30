@@ -14,11 +14,14 @@ import {
 } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { SourceIntroduction } from '@/components/map/SourceIntroduction';
+import { TemporarilyClosedBadge } from '@/components/map/TemporarilyClosedBadge';
 import { VisitGuide } from '@/components/map/VisitGuide';
 import { WikipediaIntroduction } from '@/components/map/WikipediaIntroduction';
 import {
   cardIntroduction,
+  cardTemporarilyClosed,
   cardVisitGuide,
+  closureAsOfLabel,
   cardWikipedia,
   visitGuideHasContent,
   wikipediaPlacement,
@@ -49,6 +52,27 @@ function CardWikipedia({
     >
       {block}
     </section>
+  );
+}
+
+/**
+ * 분류 줄 — 표시용 분류 이름과, 원천(고캠핑)이 밝힌 휴장이면 "현재 휴장" 배지(ADR-085). 기간·사유는 이용 안내 휴무 줄
+ * 원문이 맡는다. 둘 다 없으면 줄이 없다.
+ */
+function CategoryLine({ card, testId }: { card: FeatureDetailCard; testId: string }) {
+  const closed = cardTemporarilyClosed(card);
+  if (!card.category_label && !closed) return null;
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      {card.category_label && (
+        <p className="text-xs font-medium text-muted" data-testid={`${testId}-category`}>
+          {card.category_label}
+        </p>
+      )}
+      {closed && (
+        <TemporarilyClosedBadge testId={`${testId}-closed`} asOf={closureAsOfLabel(card)} />
+      )}
+    </div>
   );
 }
 
@@ -187,11 +211,7 @@ function FeatureDetailCardBodyView0Part0({
           일부 상세 정보를 불러오지 못했습니다.
         </p>
       )}
-      {card.category_label && (
-        <p className="text-xs font-medium text-muted" data-testid={`${testId}-category`}>
-          {card.category_label}
-        </p>
-      )}
+      <CategoryLine card={card} testId={testId} />
       {/* 출처 소개(원본 이미지·소개문·출처/공공누리 표시) — place·축제(event)만, 값이 없으면 블록이 없다. */}
       {introduction && (
         <SourceIntroduction introduction={introduction} testId={`${testId}-introduction`} />

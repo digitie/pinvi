@@ -198,6 +198,77 @@ describe('PlaceInfoPanel', () => {
     );
   });
 
+  it('고캠핑 휴장 장소는 요약에 "현재 휴장" 배지를 늘 보인다(ADR-085)', async () => {
+    api.placeDetails.mockResolvedValue(details());
+    features.detailCard.mockResolvedValue({
+      ...placeCard(null, {
+        provider: 'gocamping',
+        attribution: '한국관광공사 고캠핑',
+        reference_date: null,
+        usage_hours: null,
+        rest_days: '현재 휴장 · 휴장기간 2026-12-01 ~ 2027-02-28',
+        parking: null,
+        parking_fee: null,
+        fees: [],
+        fee_text: null,
+        discount: null,
+        reservation: null,
+        inquiry: null,
+        transport: null,
+        facilities: null,
+        capacity: null,
+        accommodation_available: true,
+        pet_note: null,
+        accessibility: [],
+      }),
+      operating_status: 'temporarily_closed',
+      operating_status_as_of: '2026-11-21',
+    });
+    renderPanel();
+    const badge = await screen.findByTestId('place-info-closed');
+    expect(badge).toHaveTextContent('현재 휴장');
+    expect(badge).toHaveTextContent('2026-11-21 기준');
+    expect(within(screen.getByTestId('place-info-summary')).getByTestId('place-info-closed')).toBe(
+      badge,
+    );
+  });
+
+  it('관광사진만 있는 장소는 소개 항목에 사진마다 촬영자 출처를 붙인다(ADR-085)', async () => {
+    api.placeDetails.mockResolvedValue(details());
+    features.detailCard.mockResolvedValue(
+      placeCard({
+        provider: 'tourapi_photo_gallery',
+        attribution: '한국관광공사 관광사진 갤러리',
+        overview: null,
+        reference_date: null,
+        images: [
+          {
+            url: 'https://tong.visitkorea.or.kr/cms2/website/63/2541463.jpg',
+            alt: '하회마을 전경',
+            title: '하회마을 전경',
+            author: '김지호',
+            attribution: '한국관광공사',
+            kogl_type: 1,
+            no_derivatives: false,
+            license_label: '공공누리 제1유형: 출처표시',
+            license_url: 'https://www.kogl.or.kr/info/licenseType1.do',
+          },
+        ],
+      }),
+    );
+    renderPanel();
+    fireEvent.click(await screen.findByTestId('place-info-about-toggle'));
+    const section = screen.getByTestId('place-info-about');
+    expect(within(section).getByTestId('place-info-introduction-image-work')).toHaveTextContent(
+      "'하회마을 전경'(작성자: 김지호)",
+    );
+    expect(
+      within(section).getByTestId('place-info-introduction-image-attribution'),
+    ).toHaveTextContent('출처: 한국관광공사, 포토코리아');
+    expect(within(section).queryByTestId('place-info-introduction-attribution')).toBeNull();
+    expect(screen.queryByTestId('place-info-closed')).toBeNull();
+  });
+
   it('이미지만 있는 소개는 이미지가 깨지면 항목째 사라지고 펼침도 풀린다(빈 항목 없음)', async () => {
     api.placeDetails.mockResolvedValue(details());
     features.detailCard.mockResolvedValue(placeCard(hahoeIntro(null)));

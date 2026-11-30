@@ -1,9 +1,12 @@
 'use client';
 
+import { ImageCredit } from '@/components/map/ImageCredit';
 import {
   SOURCE_IMAGE_FIT,
+  imageCredit,
   introductionNeedsCollapse,
-  sourceAttributionLine,
+  introductionOverviewAttribution,
+  moreImagesLabel,
   unverifiedImageCaption,
   visibleIntroductionImages,
   visibleUnverifiedImages,
@@ -13,28 +16,32 @@ import type {
   SourceIntroduction as SourceIntroductionData,
   UnverifiedSourceImage,
 } from '@pinvi/schemas';
-import { ExternalLink } from 'lucide-react';
 import { useId, useState } from 'react';
 
 const NO_FAILED: ReadonlySet<string> = new Set();
 const LINK_CLASS = 'text-ink underline underline-offset-2 hover:text-body';
 
 /**
- * 원본 이미지 1장 + 그 이미지의 공공누리 표시. 원본 URL을 그대로 보이고 원본으로 연결한다. 변경금지
+ * 원본 이미지 1장 + 그 이미지의 출처·공공누리 표시. 원본 URL을 그대로 보이고 원본으로 연결한다. 변경금지
  * (제3·4유형)를 지키려고 유형과 상관없이 모든 이미지를 크롭·필터·오버레이·모서리 깎기 없이 원본 비율
  * (`SOURCE_IMAGE_FIT` = `object-contain`, `@pinvi/domain` 공용 규칙 — ADR-080)로만 그린다.
  * 자리는 고정 높이 틀로 미리 잡아 이미지가 늦게 떠도 아래 내용이 밀리지 않는다. 불러오지 못하면 부모가
- * 틀과 공공누리 표시를 함께 뺀다. 공공누리 유형은 이미지마다 다를 수 있어 이미지마다 붙인다.
+ * 틀과 표시를 함께 뺀다. 출처(관광사진은 촬영자까지 — ADR-085)와 공공누리 유형은 이미지마다 다를 수 있어
+ * 이미지마다 붙인다.
  */
 function OriginalImage({
   image,
+  introduction,
   testId,
   onError,
 }: {
   image: SourceImage;
+  introduction: SourceIntroductionData;
   testId: string;
   onError: () => void;
 }) {
+  // 보이는 이미지(`visibleIntroductionImages`)만 온다 — 출처표시를 붙일 수 있는 이미지다.
+  const credit = imageCredit(image, introduction);
   return (
     <figure className="space-y-1" data-testid={`${testId}-figure`}>
       <a
@@ -60,20 +67,17 @@ function OriginalImage({
           data-no-derivatives={image.no_derivatives ? 'true' : 'false'}
         />
       </a>
-      <figcaption className="text-xs text-muted">
-        <a
-          href={image.license_url}
-          target="_blank"
-          rel="noopener noreferrer"
-          className={`inline-flex items-center gap-0.5 ${LINK_CLASS}`}
-          data-testid={`${testId}-license`}
-          data-kogl-type={image.kogl_type}
-        >
-          {image.license_label}
-          <ExternalLink className="h-3 w-3" aria-hidden="true" />
-          <span className="sr-only">(새 창)</span>
-        </a>
-      </figcaption>
+      {credit && (
+        <figcaption className="text-xs text-muted" data-testid={`${testId}-image-credit`}>
+          <ImageCredit
+            credit={credit}
+            licenseLabel={image.license_label}
+            licenseUrl={image.license_url}
+            koglType={image.kogl_type}
+            testId={testId}
+          />
+        </figcaption>
+      )}
     </figure>
   );
 }
@@ -162,7 +166,14 @@ function IntroductionImages({
   if (!gallery) {
     const image = images[0];
     if (image) {
-      return <OriginalImage image={image} testId={testId} onError={() => onError(image.url)} />;
+      return (
+        <OriginalImage
+          image={image}
+          introduction={introduction}
+          testId={testId}
+          onError={() => onError(image.url)}
+        />
+      );
     }
     const single = unverified[0]!;
     return <UnverifiedImage image={single} testId={testId} onError={() => onError(single.url)} />;
@@ -175,7 +186,12 @@ function IntroductionImages({
     >
       {images.map((image) => (
         <li key={image.url} className="w-[85%] shrink-0 snap-start">
-          <OriginalImage image={image} testId={testId} onError={() => onError(image.url)} />
+          <OriginalImage
+            image={image}
+            introduction={introduction}
+            testId={testId}
+            onError={() => onError(image.url)}
+          />
         </li>
       ))}
       {unverified.map((image) => (
@@ -220,10 +236,11 @@ function IntroductionOverview({ text, testId }: { text: string; testId: string }
 }
 
 /**
- * 출처 장소 소개: 원본 이미지(여러 장이면 가로 갤러리) · 소개문(길면 접기) · 출처(+ 기준일).
+ * 출처 장소 소개: 원본 이미지(여러 장이면 가로 갤러리) · 소개문(길면 접기) · 소개문 출처(+ 기준일).
  *
  * 소개문은 서버가 HTML을 걷어 낸 평문이고 여기서도 텍스트로만 그린다(`dangerouslySetInnerHTML` 금지).
- * 출처 표시는 이미지·소개문 중 하나라도 보이면 늘 함께 보인다. 공공누리 표시는 이미지마다 붙는다.
+ * 출처 표시: 이미지는 이미지마다 그 이미지의 출처·공공누리 표시를, 소개문은 블록 아래 소개 출처를 붙인다 — 국가유산
+ * 소개문 + 관광사진처럼 둘이 다를 수 있다(ADR-085). 소개문이 없으면 블록 아래 줄은 없다(보이는 것과 어긋나지 않게).
  */
 export function SourceIntroduction({
   introduction,
@@ -244,6 +261,9 @@ export function SourceIntroduction({
       visibleUnverifiedImages(introduction, failed).length >
     0;
   if (!overview && !hasImages) return null;
+  const overviewAttribution = introductionOverviewAttribution(introduction);
+  // 10장 상한으로 싣지 못한 사진(ADR-085) — 잘린 줄 모르지 않게 갤러리 아래에 알린다.
+  const more = hasImages ? moreImagesLabel(introduction) : null;
   return (
     <div className="space-y-2" data-testid={testId} data-provider={introduction.provider}>
       <IntroductionImages
@@ -252,10 +272,17 @@ export function SourceIntroduction({
         testId={testId}
         onError={markFailed}
       />
+      {more && (
+        <p className="text-xs text-muted" data-testid={`${testId}-more-images`}>
+          {more}
+        </p>
+      )}
       {overview && <IntroductionOverview text={overview} testId={testId} />}
-      <p className="text-xs text-muted" data-testid={`${testId}-attribution`}>
-        {sourceAttributionLine(introduction)}
-      </p>
+      {overviewAttribution && (
+        <p className="text-xs text-muted" data-testid={`${testId}-attribution`}>
+          {overviewAttribution}
+        </p>
+      )}
     </div>
   );
 }

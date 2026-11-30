@@ -48,6 +48,15 @@ describe('장소 정보 공용 문구', () => {
         }),
       ),
     ).toBe('출처: 한국관광공사, 공공데이터(한국 여행 지도)');
+    // 2차 원천(ADR-085)도 원천 키가 아니라 출처 문구로 적는다.
+    expect(
+      placeDetailsSourceLine(
+        details({ sources: { opening_hours: 'gocamping', closed_days: 'gocamping' } }),
+      ),
+    ).toBe('출처: 한국관광공사 고캠핑');
+    expect(placeDetailsSourceLine(details({ sources: { closed_days: 'mof_beach' } }))).toBe(
+      '출처: 해양수산부',
+    );
     expect(telHref('033-640 (5000)')).toBe('tel:0336405000');
   });
 

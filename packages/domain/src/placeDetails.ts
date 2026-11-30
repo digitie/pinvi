@@ -12,6 +12,10 @@ const SOURCE_LABELS: Record<string, string> = {
   krheritage: '국가유산청, www.khs.go.kr',
   datagokr_museum: '공공데이터포털 전국박물관미술관정보표준데이터',
   krforest_recreation_forest: '공공데이터포털 전국휴양림표준데이터',
+  // 2차 원천(ADR-085) — 서버 `SOURCE_ATTRIBUTION`과 같은 문구.
+  tourapi_photo_gallery: '한국관광공사 관광사진 갤러리',
+  gocamping: '한국관광공사 고캠핑',
+  mof_beach: '해양수산부',
 };
 const WEEKDAYS = ['일요일', '월요일', '화요일', '수요일', '목요일', '금요일', '토요일'];
 

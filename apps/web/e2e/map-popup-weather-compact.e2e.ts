@@ -397,7 +397,13 @@ test.describe('컴팩트 팝업·날씨 — 지도 팝업', () => {
     await expect(popup.getByRole('img', { name: /^현재 기온 6°C, 비/ })).toBeVisible();
     await expect(popup.getByTestId('feature-popup-thumbnail')).toHaveCSS('object-fit', 'contain');
     const caption = popup.getByTestId('feature-popup-attribution');
-    await expect(caption).toContainText('출처: 한국관광공사 · 공공누리 제1유형: 출처표시');
+    // 좁은 팝업은 기관명 자체가 출처 누리집 링크다(ADR-085 — 원본 파일 링크가 아니다).
+    await expect(caption).toContainText('출처: 한국관광공사');
+    await expect(caption).toContainText('공공누리 제1유형: 출처표시');
+    await expect(popup.getByTestId('feature-popup-image-source-site')).toHaveAttribute(
+      'href',
+      'https://korean.visitkorea.or.kr/',
+    );
     // 공공누리 유형 링크는 사진마다, 잘리지 않는다(말줄임·넘침 없음).
     await expect(popup.getByTestId('feature-popup-license')).toHaveAttribute(
       'href',

@@ -1,3 +1,71 @@
+## 2026-12-01 (claude) — #830 적대 리뷰 2인 반영: 이미지 URL 엄격 파싱·공공누리 출처표시·휴장 배지 기준일·관광사진 몫 (ADR-085 개정)
+
+- 판정 둘 다 "조건부 머지 가능". 머지 순서는 코디네이터 결정으로 **#830 먼저, #829를 그 위로 rebase** — 출처 고지 문서
+  (`docs/legal/data-sources.md`·`legalDataSources.ts`)는 #829가 맡고 이 PR은 건드리지 않는다.
+- **B1(보안)**: 서버 `_https_image_url`이 `https://evil.com\.visitkorea.or.kr/`·`%5c`·`%2f`·`\x00`·폭 없는 공백 host를 통과시켰다
+  (Python `urlsplit` ≠ WHATWG). URL 전체 출력 가능 ASCII·백슬래시 없음·권한부 `호스트[:기본 포트]`(계정·퍼센트·괄호 거부)·소문자
+  정규화 뒤 **정확 일치**(`KTO_IMAGE_HOSTS = {tong.visitkorea.or.kr}` — Map `gallery_match`·`python-visitkorea-api` fixture 실측)로 바꿨다.
+  국가유산 유형 미확인 이미지도 같은 파서. 리뷰 재현표(`probe_url.py`·`.mjs`)를 서버 단위 시험 42건·화면 단위 시험·e2e로 고정.
+- **B2·B3**: 화면 `isTourapiImageUrl`도 같은 규칙(포트·백슬래시·비 ASCII 거부, 정확 일치), 이미지 출처 기관도 서버와 같은 꼴
+  ("한국관광공사")만 받는다.
+- **M-1(공공누리 제1유형 출처표시)**: `SourceImage`에 `title`(저작물명)·`author`(작성자)·`attribution`(기관)으로 나누고, 화면이 사진마다
+  `'근정전'(작성자: 김지호) · 출처: 한국관광공사, 포토코리아↗ · 공공누리 제1유형↗`(약관 예시 + 문체부 "기관명과 누리집 URL" + 약관
+  "출처 웹사이트 하이퍼링크")을 붙인다. 누리집은 원본 파일이 아니라 관광사진 → 포토코리아, TourAPI → 대한민국 구석구석. 기존 TourAPI
+  사진에도 같은 규칙. 공용 `@pinvi/domain` `imageCredit`, 웹 `ImageCredit`(상세 카드·여행 패널·마커 팝업), 모바일 캡션.
+- **C1·C2·C3·M-3(휴장)**: 마커 팝업에도 "현재 휴장" 배지, 모든 배지에 기준일(`operating_status_as_of` = Map `updated_at` KST 날,
+  "· 2026-11-21 기준"). `manage_status`는 고캠핑 place일 때만(B5). 여행 장소 영업 정보 저장값(만료 없음)에는 "현재 휴장"을 떼고
+  휴장기간 원문만 둔다(`strip_temporarily_closed`) — 지금 상태는 실시간 배지가 맡는다. 모바일 시트 배지 시험 추가.
+- 마커 팝업은 "출처: 한국관광공사, 대한민국 구석구석"이 한 줄을 더 먹어 옛 팝업 크기대(높이 ≤190px, CI canvas e2e)를 넘었다 —
+  팝업만 기관명 자체를 누리집 링크로 걸고 누리집 이름은 툴팁·낭독 이름으로(`ImageCredit compact`). 상세 카드·여행 패널은 전체 꼴.
+- **10장 상한**: 서버 `_select_images`가 관광사진 몫 3장을 보장하고(원천 사진 7장 + 관광사진 3장, 원천 사진이 적으면 관광사진이 채움)
+  싣지 못한 수를 `images_omitted`로 — 화면 "사진 N장 더 있음".
+- **D1(접근성)**: 여행 패널의 해수욕장·무장애 제목을 h3로(`VisitGuide headingLevel`, 상세 카드는 h4), 해수욕장 칸의 이름 붙은 영역 제거.
+- **Low**: 출처 상한 120 → 200(필드 상한과 같게), 0.05 m 미만은 "0.1m 미만", 자리표시를 "해당사항 없음"·"정보 없음"·"미정"·
+  "없음(…)" 등까지(서버·화면 같은 정규식), 전화번호 꼴을 지역·이동·070·050·080·하이픈 있는 15xx/16xx/18xx로 좁힘("1999 2000" 거부),
+  관련 사이트 목적지 호스트를 곁에, 링크는 `http(s)://`로 시작·백슬래시 거부(서버·화면 같게).
+- e2e(`place-new-sources.e2e.ts`): 여행 패널 6 + 320·390px 2 + **지도 마커 팝업·지도 상세 카드 3**(canvas 전용 — `test:e2e:map-canvas`
+  grep에 "2차 원천 지도" 추가). 백슬래시·포트·다른 기관 사진은 요청조차 하지 않음(network fence), 해수욕장 칸 모두 빔 → 이용 안내 없음,
+  휴장 팝업·상세 카드, TourAPI 사진 누리집.
+- 검증(WSL Docker): api ruff·format·mypy 0, unit 2,776 passed(phase2 156 — 13건은 앞 항목과 같은 컨테이너 환경 실패), web/mobile/packages typecheck·eslint·React Doctor 0, vitest
+  web 785·mobile 66·domain 267·schemas 41, Playwright `place-new-sources`·`place-wikipedia`·`trip-detail`·`map-popup-weather-compact`
+  51 passed(canvas 전용 skip) + canvas 실행(`PINVI_E2E_EXPECT_VWORLD_CANVAS=1`) `2차 원천 지도` 3·위키백과 상세 시트 2 passed.
+
+## 2026-12-01 (claude) — Map 2차 원천의 장소 안내 표시: 관광사진(촬영자 출처)·고캠핑(휴장 배지)·해양수산부 해수욕장 (ADR-085)
+
+- 요청: Map 2차 원천(관광사진 #1584·고캠핑 #1585·해양수산부 해수욕장 #1583)을 배포해도 PinVi 화면에 아무것도 나오지 않는다 —
+  모르는 `visitor_info.source`면 안내 전체를 버리고(`IntroductionProvider` 4종), 유형 확인 이미지는 원천별 허용 호스트(TourAPI만)로
+  거르며 이미지 출처를 "한국관광공사" 고정으로 바꿔 촬영자를 버렸다. Map 브랜치(`feat/tourapi-extra-services`·
+  `feat/tourapi-gocamping`·`feat/mof-beaches`)의 `dto/visitor_info.py`·provider 변환·openapi를 읽어 모양을 맞췄다(재vendor 없음).
+- 서버(`source_introduction.py`): 원천 3종(`tourapi_photo_gallery`·`gocamping`·`mof_beach`)과 고정 출처 문구. `SourceImage.attribution`
+  (이미지마다) — Map `license.attribution`이 "한국관광공사" 또는 "한국관광공사 (촬영자)"일 때만(기관명 고정·촬영자 원문만), 아니면 그
+  이미지를 뺀다. 유형 확인 이미지 호스트를 원천이 아니라 이미지 출처로(`KTO_IMAGE_HOST_SUFFIX` `.visitkorea.or.kr`, https·http는 올림)
+  — 국가유산·박물관·휴양림 장소 뒤 관광사진이 보인다. `VisitGuide.beach`(`BeachGuide`, `mof_beach`일 때만 — 자리표시·0·100 km 초과·
+  위험한 링크를 한 번 더 거름, 링크 없는 사이트 이름은 뺌). `PlaceDetailCard.operating_status`(고캠핑 `manage_status` "운영"·"휴장" 정본,
+  없으면 고캠핑 휴무 줄 "현재 휴장" 접두). 고캠핑 홈페이지(`facility_info.homepage_url`)도 읽는다.
+- 촬영자 표기 근거(원문): 공공데이터포털 15101914 본문은 "공공누리 1유형의 콘텐츠"라고만 하고 촬영자 표기를 따로 요구하지 않는다.
+  공공누리 제1유형 약관은 출처 표시 예시를 `'저작물명(작성자:OOO)'`로, 문체부 저작권 안내는 "저작물 작성자의 성명이 표시된 경우에는
+  그 성명도 포함"을 반드시 표시하라고 적는다 — 관광사진은 촬영자를 주므로 함께 적는다. 포토코리아 이용 안내는 JS 화면이라 미확인
+  (T-NEW-SOURCES ④).
+- 클라이언트: zod 원천 3종·`attribution`(선택)·`BeachGuideSchema`(칸마다 `.catch(null)`)·`operating_status`(문자열 관용), 이미지·유형 미확인
+  이미지·요금·무장애 목록은 항목마다 검증(`z.preprocess` — 어긋난 항목만 버림, #823 패턴). `@pinvi/domain`: `imageAttribution`(옛 응답은
+  TourAPI 장소만 소개 출처, 다른 원천의 출처 없는 사진은 그리지 않음)·`introductionOverviewAttribution`(블록 아래 출처 줄은 소개문이 있을
+  때만)·`cardTemporarilyClosed`·`beachGuideView`(폭·길이 `60m`·`1,800m`, 링크 http(s)만, 비상연락처 원문 + 국내 전화번호만 `tel:`)·출처
+  라벨 3종. 웹: 사진마다 `출처 · 공공누리` 캡션, 마커 팝업은 사진 출처와 소개 출처가 다르면 따로, `TemporarilyClosedBadge`(지도 상세
+  카드 분류 옆·여행 패널 요약), `VisitGuide` 해수욕장 칸(`h4`). 모바일: 같은 캡션·해수욕장 칸(header, `Linking` 이중 검증)·시트 요약 배지.
+- Map #1588(표준데이터 공원·마을): 방문 안내 없음·홈페이지는 `urls.homepage`(이미 읽음)·나머지는 평면 `facility_info`라 PinVi 처리 없음.
+- 시험: api unit `test_phase2_source_display.py`(관광사진 3종 장소·출처 꼴 17·호스트 13·공공누리 스위치·고캠핑 상태 10·해수욕장 자리표시/길이/
+  링크/원천 제한) + golden 3장 추가 + 계약(`ContentLicense.attribution` 소비 필드), schemas `feature.test`(+7), domain(`sourceIntroduction`·
+  `visitGuide`·`placeDetails`), web(`SourceIntroduction`·`VisitGuide`·`FeaturePopupCard`·`PlaceInfoPanel`·golden), mobile
+  `PlaceSourceDisplay.test.tsx`(6), e2e `apps/web/e2e/place-new-sources.e2e.ts`(6 — 관광사진·국가유산+관광사진·다른 호스트/http 무요청·
+  고캠핑 배지·해수욕장 칸·자리표시/위험 링크·모르는 원천·390px 넘침 없음).
+- 검증(WSL Docker): api `uv sync --locked`(python 3.12) ruff·ruff format·mypy --strict 0, unit 2,706 passed(13건은 컨테이너 환경 —
+  `pg_dump` 없음·GIT_DIR 고정으로 임시 `git init` 실패 — 변경과 무관), web/mobile/packages(node 26.13.1·npm 12.0.1 `npm ci`) typecheck·
+  eslint 0, vitest web 124 files/782·mobile 15/64·domain 30/233·schemas 10/41, Playwright(`pinvi-pw-node26:1.65.0`, 빌드 후)
+  `place-new-sources.e2e.ts` 6 + `place-wikipedia.e2e.ts` 통과.
+- 겹침: 출처·라이선스 고지 PR #829(ADR-084)가 같은 추적 문서(decisions·journal·resume·tasks·CHANGELOG)를 고친다 — ADR 번호를 085로
+  피했고 법무 문서·워크플로는 건드리지 않았다. 고지의 관광사진·고캠핑·해수욕장 상태 갱신은 나중에 머지되는 쪽(T-NEW-SOURCES ②).
+- Map 계약 재vendor는 Map 2차 PR 머지 뒤 따로(T-NEW-SOURCES ①) — 해수욕장 #1583이 수정 중이라 그때 `BeachProfile` 필드를 다시 대조한다.
+
 ## 2026-11-30 (claude) — 장소 상세 위키백과 소개(보조 칸, CC BY-SA 4.0) — ADR-082, Map ADR-131·133 소비 (#823 리뷰 반영·리베이스)
 
 - 요청(소유자, 내부 테스트 단계·비상업): 장소 상세 정보 원천에 위키백과 추가. Map이 `GET /v1/features/{id}`에

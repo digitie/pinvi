@@ -8,12 +8,20 @@ import type {
 import {
   SOURCE_IMAGE_FIT,
   cardIntroduction,
+  cardTemporarilyClosed,
   cardWikipedia,
+  KTO_SOURCE_SITES,
+  closureAsOfLabel,
+  imageCredit,
+  imageCreditText,
+  moreImagesLabel,
+  introductionOverviewAttribution,
   introductionThumbnail,
   introductionHasContent,
   introductionLayout,
   introductionNeedsCollapse,
   isIntroductionImageUrl,
+  isKnownIntroductionProvider,
   isKoglLicenseUrl,
   isCcBySa40LicenseUrl,
   isShowableWikipedia,
@@ -58,16 +66,55 @@ function intro(over: Partial<SourceIntroduction> = {}): SourceIntroduction {
   };
 }
 
+const GALLERY = 'https://tong.visitkorea.or.kr/cms2/website/63/2541463.jpg';
+const cp = (code: number) => String.fromCodePoint(code);
+
+/**
+ * 리뷰 B1·B2 재현(`revPV2/probe_url.mjs`) — 서버 `test_image_host_is_kto_image_server_only`와 같은 표. 화면은 https만
+ * 받으므로(서버가 http를 같은 주소 https로 올려 보낸다) http 입력은 모두 거부가 맞다.
+ */
+const IMAGE_URL_CASES: [string, boolean][] = [
+  [GALLERY, true],
+  [IMAGE, true],
+  ['https://TONG.VISITKOREA.OR.KR/x.jpg', true],
+  // 서버는 포트를 지워 보낸다 — 화면은 포트 표기 자체를 받지 않는다(기본 포트도).
+  ['https://tong.visitkorea.or.kr:443/x.jpg', false],
+  ['http://tong.visitkorea.or.kr/a.jpg', false],
+  ['https://evil.example/a.jpg', false],
+  ['https://visitkorea.or.kr.evil.example/a.jpg', false],
+  ['https://evil.visitkorea.or.kr.attacker.com/x.jpg', false],
+  ['https://u:p@tong.visitkorea.or.kr/a.jpg', false],
+  ['https://evil.com@tong.visitkorea.or.kr/x.jpg', false],
+  ['https://evilvisitkorea.or.kr/x.jpg', false],
+  ['https://evil.com\\.visitkorea.or.kr/x.jpg', false],
+  ['https://tong.visitkorea.or.kr\\x.jpg', false],
+  ['https://evil.com%5c.visitkorea.or.kr/x.jpg', false],
+  ['https://evil.com%2f.visitkorea.or.kr/x.jpg', false],
+  ['https://tong%2evisitkorea.or.kr/x.jpg', false],
+  [`https://evil.com${cp(0xff0f)}.visitkorea.or.kr/x.jpg`, false],
+  [`https://evil.com${cp(0x3002)}visitkorea.or.kr/x.jpg`, false],
+  [`https://${cp(0x0442)}ong.visitkorea.or.kr/x.jpg`, false],
+  [`https://evil.com${cp(0x200b)}.visitkorea.or.kr/x.jpg`, false],
+  [`https://tong.visitkorea.or.kr${cp(0x200b)}/x.jpg`, false],
+  [`https://evil.com${cp(0)}.visitkorea.or.kr/x.jpg`, false],
+  ['https://.visitkorea.or.kr/x.jpg', false],
+  ['https://tong.visitkorea.or.kr:8443/x.jpg', false],
+  ['https://tong.visitkorea.or.kr./x.jpg', false],
+  ['https://korean.visitkorea.or.kr/x.jpg', false],
+  ['https://tong.visitkorea.or.kr/a b.jpg', false],
+  ['https://tong.visitkorea.or.kr/a\tb.jpg', false],
+  ['//tong.visitkorea.or.kr/x.jpg', false],
+  ['javascript:alert(1)', false],
+  ['not a url', false],
+];
+
 describe('sourceIntroduction', () => {
-  it('이미지 URL은 TourAPI 호스트 https만 받는다', () => {
-    expect(isTourapiImageUrl(IMAGE)).toBe(true);
-    expect(isTourapiImageUrl('http://tong.visitkorea.or.kr/a.jpg')).toBe(false);
-    expect(isTourapiImageUrl('https://evil.example/a.jpg')).toBe(false);
-    expect(isTourapiImageUrl('https://visitkorea.or.kr.evil.example/a.jpg')).toBe(false);
-    expect(isTourapiImageUrl('https://u:p@tong.visitkorea.or.kr/a.jpg')).toBe(false);
-    expect(isTourapiImageUrl('javascript:alert(1)')).toBe(false);
-    expect(isTourapiImageUrl('not a url')).toBe(false);
-  });
+  it.each(IMAGE_URL_CASES)(
+    '이미지 URL %j → %s (한국관광공사 이미지 서버 https·포트 없음·정확 일치)',
+    (url, ok) => {
+      expect(isTourapiImageUrl(url)).toBe(ok);
+    },
+  );
 
   it('공공누리 유형 미확인 이미지는 국가유산 www.khs.go.kr https만, 출처·안내가 있을 때만 보인다', () => {
     const khs = 'https://www.khs.go.kr/unisearch/images/national_treasure/2685609.jpg';
@@ -87,6 +134,8 @@ describe('sourceIntroduction', () => {
         { ...unverified, url: 'https://evil.example/a.jpg' },
         { ...unverified, url: 'http://www.khs.go.kr/a.jpg' },
         { ...unverified, url: 'https://img.khs.go.kr/a.jpg' },
+        { ...unverified, url: 'https://www.khs.go.kr:8443/a.jpg' },
+        { ...unverified, url: 'https://www.khs.go.kr\\@evil.com/a.jpg' },
         { ...unverified, url: 'https://www.khs.go.kr/b.jpg', attribution: ' ' },
       ],
     });
@@ -118,11 +167,102 @@ describe('sourceIntroduction', () => {
     ).toEqual([]);
   });
 
-  it('이미지 허용 호스트가 없는 원천(국가유산 등)은 이미지를 받지 않는다', () => {
+  it('유형 확인 이미지는 원천이 아니라 이미지 출처로 거른다 — 한국관광공사 이미지 서버만(ADR-085)', () => {
+    // 국가유산 이미지 서버는 유형 확인 이미지로 받지 않는다(유형 미확인 목록은 따로).
     expect(isIntroductionImageUrl('krheritage', 'https://www.khs.go.kr/a.jpg')).toBe(false);
-    expect(isIntroductionImageUrl('krheritage', IMAGE)).toBe(false);
-    const heritage = intro({ provider: 'krheritage', overview: '설명' });
-    expect(visibleIntroductionImages(heritage, new Set())).toEqual([]);
+    // 관광사진은 국가유산·박물관·휴양림 장소에도 붙는다 — 아는 원천이면 같은 호스트 규칙이다.
+    for (const provider of [
+      'krheritage',
+      'datagokr_museum',
+      'krforest_recreation_forest',
+      'tourapi_photo_gallery',
+    ]) {
+      expect(isIntroductionImageUrl(provider, IMAGE)).toBe(true);
+    }
+    // 모르는 원천은 출처 표시 조건을 몰라 받지 않는다.
+    expect(isIntroductionImageUrl('new_source', IMAGE)).toBe(false);
+    const gallery = image({ url: GALLERY, attribution: '한국관광공사', author: '김지호' });
+    const heritage = intro({
+      provider: 'krheritage',
+      overview: '설명',
+      images: [image({ url: 'https://www.khs.go.kr/a.jpg', attribution: '한국관광공사' }), gallery],
+    });
+    expect(visibleIntroductionImages(heritage, new Set())).toEqual([gallery]);
+  });
+
+  it('이미지 출처표시 — 저작물명(작성자)·기관·누리집(관광사진 포토코리아, TourAPI 대한민국 구석구석)', () => {
+    const gallery = image({
+      url: GALLERY,
+      title: '근정전',
+      author: '김지호',
+      attribution: '한국관광공사',
+    });
+    const heritage = intro({ provider: 'krheritage', attribution: '국가유산청, www.khs.go.kr' });
+    const credit = imageCredit(gallery, heritage);
+    expect(credit).toEqual({
+      work: "'근정전'(작성자: 김지호)",
+      organization: '한국관광공사',
+      site: KTO_SOURCE_SITES.photo,
+    });
+    expect(imageCreditText(credit!)).toBe(
+      "'근정전'(작성자: 김지호) · 출처: 한국관광공사, 포토코리아",
+    );
+    expect(KTO_SOURCE_SITES.photo.url).toBe('https://phoko.visitkorea.or.kr/');
+    // 제목만·작성자만·둘 다 없음(지어내지 않는다).
+    expect(imageCredit({ ...gallery, author: null }, heritage)?.work).toBe("'근정전'");
+    expect(imageCredit({ ...gallery, title: undefined }, heritage)?.work).toBe('작성자: 김지호');
+    const tour = imageCredit(image({ attribution: '한국관광공사' }), heritage);
+    expect(tour).toEqual({ work: null, organization: '한국관광공사', site: KTO_SOURCE_SITES.tour });
+    expect(KTO_SOURCE_SITES.tour.url).toBe('https://korean.visitkorea.or.kr/');
+    // 제어·서식 문자는 지우고 너무 긴 값은 버린다.
+    expect(
+      imageCredit({ ...gallery, author: `김${cp(0x200b)}지호${cp(0x202e)}` }, heritage)?.work,
+    ).toBe("'근정전'(작성자: 김지호)");
+    expect(imageCredit({ ...gallery, title: '가'.repeat(201), author: null }, heritage)?.work).toBe(
+      null,
+    );
+  });
+
+  it('이미지 출처 기관은 서버와 같은 꼴만 — "한국관광공사"가 아니면 그리지 않는다(리뷰 B3)', () => {
+    const heritage = intro({
+      provider: 'krheritage',
+      attribution: '국가유산청, www.khs.go.kr',
+      images: [
+        image({ url: GALLERY, attribution: '한국관광공사', author: '김지호' }),
+        image({ url: `${GALLERY}?2`, attribution: '국가유산청' }),
+        image({ url: `${GALLERY}?3`, attribution: '한국관광공사 (김지호)' }),
+        image({ url: `${GALLERY}?4`, attribution: '  ' }),
+        image({ url: `${GALLERY}?5` }),
+      ],
+    });
+    expect(visibleIntroductionImages(heritage, new Set()).map((i) => i.url)).toEqual([GALLERY]);
+    // 옛 서버 응답(이미지 출처 없음) — 그때 이미지는 TourAPI 장소에만 있었고 출처는 한국관광공사.
+    expect(imageCredit(image(), intro())?.organization).toBe('한국관광공사');
+    expect(imageCredit(image(), heritage)).toBeNull();
+    // 썸네일(마커 팝업)도 그 이미지의 출처표시를 붙인다 — 국가유산 출처가 관광사진에 붙지 않게.
+    const thumbnail = introductionThumbnail(heritage);
+    expect(thumbnail?.attribution).toBe('출처: 한국관광공사');
+    expect(thumbnail?.credit.work).toBe('작성자: 김지호');
+  });
+
+  it('10장 상한으로 싣지 못한 사진이 있으면 "사진 N장 더 있음"', () => {
+    expect(moreImagesLabel(intro({ images_omitted: 15 }))).toBe('사진 15장 더 있음');
+    expect(moreImagesLabel(intro({ images_omitted: 0 }))).toBeNull();
+    expect(moreImagesLabel(intro())).toBeNull();
+  });
+
+  it('소개 블록 아래 출처 줄은 소개문이 있을 때만(이미지만 있으면 이미지마다의 출처로 충분하다)', () => {
+    expect(
+      introductionOverviewAttribution(intro({ overview: '설명', reference_date: '2026-11-01' })),
+    ).toBe('출처: 한국관광공사 · 기준일 2026-11-01');
+    expect(introductionOverviewAttribution(intro({ overview: null }))).toBeNull();
+  });
+
+  it('2차 원천(관광사진·고캠핑·해수욕장)을 아는 원천으로 보인다', () => {
+    for (const provider of ['tourapi_photo_gallery', 'gocamping', 'mof_beach']) {
+      expect(isKnownIntroductionProvider(provider)).toBe(true);
+    }
+    expect(isKnownIntroductionProvider('durunubi')).toBe(false);
   });
 
   it('공공누리 링크는 kogl.or.kr https만 받는다', () => {
@@ -216,7 +356,9 @@ describe('sourceIntroduction', () => {
     expect(introductionThumbnail(source)).toEqual({
       image: image(),
       fit: 'contain',
-      attribution: '출처: 한국관광공사 · 기준일 2026-11-01',
+      // 사진의 출처(기관) — 기준일은 소개문 출처 줄이 맡는다. 출처표시 묶음(누리집 링크)을 함께 준다.
+      attribution: '출처: 한국관광공사',
+      credit: { work: null, organization: '한국관광공사', site: KTO_SOURCE_SITES.tour },
       licenseLabel: '공공누리 제3유형: 출처표시 + 변경금지',
       licenseUrl: 'https://www.kogl.or.kr/info/licenseType3.do',
     });
@@ -224,6 +366,51 @@ describe('sourceIntroduction', () => {
     const next = introductionThumbnail(source, new Set([IMAGE]));
     expect(next?.image.kogl_type).toBe(4);
     expect(next?.licenseUrl).toBe('https://www.kogl.or.kr/info/licenseType4.do');
+  });
+
+  it('휴장 배지는 place의 operating_status가 temporarily_closed일 때만(모르는 값·필드 없음은 아님)', () => {
+    const place = {
+      kind: 'place',
+      feature_id: 'f',
+      name: '솔바람 캠핑장',
+      coord: null,
+      category: null,
+      category_label: null,
+      address_line: null,
+      marker_color: 'P-06',
+      marker_icon: 'campsite',
+      homepage_url: null,
+      enrichment: [],
+      degraded_providers: [],
+      containing_areas: [],
+      phone: null,
+      business_hours: null,
+      introduction: null,
+      visit_guide: null,
+      introduction_supplements: [],
+    } satisfies FeatureDetailCard;
+    expect(cardTemporarilyClosed({ ...place, operating_status: 'temporarily_closed' })).toBe(true);
+    expect(cardTemporarilyClosed({ ...place, operating_status: 'operating' })).toBe(false);
+    expect(cardTemporarilyClosed({ ...place, operating_status: 'closed_forever' })).toBe(false);
+    expect(cardTemporarilyClosed({ ...place, operating_status: null })).toBe(false);
+    expect(cardTemporarilyClosed(place)).toBe(false);
+    // 배지 기준일(Map이 기록한 날) — 휴장일 때만, 날을 모르면 없다.
+    expect(
+      closureAsOfLabel({
+        ...place,
+        operating_status: 'temporarily_closed',
+        operating_status_as_of: '2026-11-21',
+      }),
+    ).toBe('2026-11-21 기준');
+    expect(closureAsOfLabel({ ...place, operating_status: 'temporarily_closed' })).toBeNull();
+    expect(
+      closureAsOfLabel({
+        ...place,
+        operating_status: 'operating',
+        operating_status_as_of: '2026-11-21',
+      }),
+    ).toBeNull();
+    expect(cardTemporarilyClosed(null)).toBe(false);
   });
 
   it('썸네일 — 보일 이미지가 없거나 모르는 원천·잘못된 공공누리 링크면 null', () => {
