@@ -5,8 +5,6 @@ import {
   omitShownHours,
   groupAccessibility,
   hasAccessibilityBadge,
-  hasPetBadge,
-  petPolicyLines,
   visitGuideHasContent,
   visitGuideRows,
 } from './visitGuide';
@@ -31,7 +29,6 @@ function guide(over: Partial<VisitGuide> = {}): VisitGuide {
     accommodation_available: null,
     pet_note: null,
     accessibility: [],
-    pet_policy: null,
     ...over,
   };
 }
@@ -88,18 +85,11 @@ describe('visitGuide', () => {
     expect(hasAccessibilityBadge(guide())).toBe(false);
   });
 
-  it('반려동물 배지는 동반 안내가 있을 때만, pet_note 한 줄은 배지가 아니다', () => {
-    expect(hasPetBadge(guide({ pet_note: '가능' }))).toBe(false);
-    const g = guide({
-      pet_policy: {
-        companion_type: '일부구역',
-        allowed_pets: null,
-        requirements: '목줄',
-        notes: null,
-      },
-    });
-    expect(hasPetBadge(g)).toBe(true);
-    expect(petPolicyLines(g).map((line) => line.label)).toEqual(['동반 구분', '필요 사항']);
+  it('pet_note 한 줄은 배지가 아니라 표 줄이다', () => {
+    const g = guide({ pet_note: '가능' });
+    expect(hasAccessibilityBadge(g)).toBe(false);
+    expect(visitGuideRows(g).map((row) => row.key)).toEqual(['pet_note']);
+    expect(visitGuideHasContent(g)).toBe(true);
   });
 
   it('요금 원문이 함께 있으면 0원을 무료로 해석하지 않는다', () => {

@@ -138,33 +138,9 @@ export function groupAccessibility(items: readonly AccessibilityItem[]): Accessi
   })).filter((view) => view.items.length > 0);
 }
 
-export interface PetPolicyLine {
-  key: 'companion_type' | 'allowed_pets' | 'requirements' | 'notes';
-  label: string;
-  text: string;
-}
-
-/** 반려동물 동반 안내 줄(값이 있는 것만). */
-export function petPolicyLines(guide: VisitGuide): PetPolicyLine[] {
-  const policy = guide.pet_policy;
-  if (!policy) return [];
-  const all: PetPolicyLine[] = [
-    { key: 'companion_type', label: '동반 구분', text: policy.companion_type ?? '' },
-    { key: 'allowed_pets', label: '동반 가능 동물', text: policy.allowed_pets ?? '' },
-    { key: 'requirements', label: '필요 사항', text: policy.requirements ?? '' },
-    { key: 'notes', label: '기타', text: policy.notes ?? '' },
-  ];
-  return all.filter((line) => line.text);
-}
-
 /** 무장애 배지 — 원문을 해석하지 않고 아는 분류의 항목이 하나라도 있으면 보인다. */
 export function hasAccessibilityBadge(guide: VisitGuide): boolean {
   return groupAccessibility(guide.accessibility).length > 0;
-}
-
-/** 반려동물 배지 — 동반 안내(pet_policy)가 있으면 보인다(pet_note 한 줄은 배지가 아니라 표 줄이다). */
-export function hasPetBadge(guide: VisitGuide): boolean {
-  return petPolicyLines(guide).length > 0;
 }
 
 /** 보여 줄 이용 안내가 있는가 — 없으면 블록·항목을 만들지 않는다(뺄 줄을 뺀 뒤 기준). */
@@ -173,9 +149,7 @@ export function visitGuideHasContent(
   options: VisitGuideOptions = {},
 ): guide is VisitGuide {
   if (!guide) return false;
-  return (
-    visitGuideRows(guide, options).length > 0 || hasAccessibilityBadge(guide) || hasPetBadge(guide)
-  );
+  return visitGuideRows(guide, options).length > 0 || hasAccessibilityBadge(guide);
 }
 
 /**

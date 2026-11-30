@@ -60,6 +60,8 @@ def _tourapi_info(**over: Any) -> dict[str, Any]:
             },
             {"group": "visual", "facility": "braile_block", "label": "점자블록", "text": "입구"},
         ],
+        # Map은 2026-11-30부터 반려동물 상세(pet_policy)를 내지 않는다(ADR-126 개정). 옛 Map 응답에 남아 있어도
+        # 이용 안내는 그 키를 읽지 않는다.
         "pet_policy": {"companion_type": "일부구역 동반가능", "allowed_pets": "소형견"},
     }
     info.update(over)
@@ -409,9 +411,7 @@ def test_visit_guide_fields_badges_and_text_cleanup() -> None:
         ("physical", "parking", "주차"),
         ("visual", "braile_block", "점자블록"),
     ]
-    assert guide.pet_policy is not None
-    assert guide.pet_policy.allowed_pets == "소형견"
-    assert guide.pet_policy.notes is None
+    assert "pet_policy" not in guide.model_dump()
 
 
 def test_visit_guide_fees_ignore_unknown_and_invalid() -> None:
@@ -437,7 +437,7 @@ def test_visit_guide_fees_ignore_unknown_and_invalid() -> None:
     ]
 
 
-def test_visit_guide_drops_unknown_accessibility_and_empty_pet_policy() -> None:
+def test_visit_guide_drops_unknown_accessibility_and_ignores_pet_policy() -> None:
     guide = visit_guide(
         {
             "source": "tourapi",
@@ -453,12 +453,26 @@ def test_visit_guide_drops_unknown_accessibility_and_empty_pet_policy() -> None:
                     "text": "대여",
                 },
             ],
-            "pet_policy": {"notes": "  "},
+            "pet_policy": {"notes": "실내 불가"},
         }
     )
     assert guide is not None
     assert [a.facility for a in guide.accessibility] == ["stroller"]
-    assert guide.pet_policy is None
+    assert "pet_policy" not in guide.model_dump()
+
+
+def test_visit_guide_with_only_pet_policy_is_none() -> None:
+    """옛 Map 응답의 반려동물 상세만 있으면 보여 줄 이용 안내가 없다(Map ADR-126 개정 2026-11-30)."""
+    assert (
+        visit_guide(
+            {
+                "source": "tourapi",
+                "attribution": "x",
+                "pet_policy": {"companion_type": "동반가능"},
+            }
+        )
+        is None
+    )
 
 
 def test_visit_guide_overlong_text_omitted_not_truncated() -> None:
@@ -650,12 +664,6 @@ def _golden_cards() -> list[dict[str, Any]]:
         capacity="300명",
         accommodation_available=False,
         fees=[{"audience": "adult", "amount_krw": 2000}, {"audience": "child", "amount_krw": 0}],
-        pet_policy={
-            "companion_type": "일부구역 동반가능",
-            "allowed_pets": "소형견",
-            "requirements": "목줄",
-            "notes": "실내 불가",
-        },
     )
     place = build_detail_card(_dto(full, urls={"homepage": "https://example.com"}))
     festival = build_detail_card(

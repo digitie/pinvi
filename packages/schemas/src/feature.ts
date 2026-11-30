@@ -288,19 +288,12 @@ export const AccessibilityItemSchema = z.object({
 });
 export type AccessibilityItem = z.infer<typeof AccessibilityItemSchema>;
 
-export const VisitPetPolicySchema = z.object({
-  companion_type: z.string().max(2000).nullable().default(null),
-  allowed_pets: z.string().max(2000).nullable().default(null),
-  requirements: z.string().max(2000).nullable().default(null),
-  notes: z.string().max(2000).nullable().default(null),
-});
-export type VisitPetPolicy = z.infer<typeof VisitPetPolicySchema>;
-
 const guideText = z.string().max(2000).nullable().default(null);
 
 /**
- * 이용 안내(Map visitor_info 투영) — 이용시간·휴무·주차·요금·무장애·반려동물. 문장은 원천 문장 그대로의
- * 평문이며 텍스트로만 그린다. 배지는 accessibility 비지 않음·pet_policy 있음으로만 판단한다.
+ * 이용 안내(Map visitor_info 투영) — 이용시간·휴무·주차·요금·무장애·반려동물 동반 여부 한 줄(pet_note). 문장은
+ * 원천 문장 그대로의 평문이며 텍스트로만 그린다. 배지는 accessibility 비지 않음으로만 판단한다(반려동물 상세
+ * pet_policy는 Map ADR-126 개정 2026-11-30으로 없어졌다).
  */
 export const VisitGuideSchema = z.object({
   provider: z.string(),
@@ -321,7 +314,6 @@ export const VisitGuideSchema = z.object({
   accommodation_available: z.boolean().nullable().default(null),
   pet_note: guideText,
   accessibility: z.array(AccessibilityItemSchema).max(40).default([]),
-  pet_policy: VisitPetPolicySchema.nullable().default(null),
 });
 export type VisitGuide = z.infer<typeof VisitGuideSchema>;
 

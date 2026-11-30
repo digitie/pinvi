@@ -26,7 +26,6 @@ function guide(over: Partial<Guide> = {}): Guide {
     accommodation_available: null,
     pet_note: null,
     accessibility: [],
-    pet_policy: null,
     ...over,
   };
 }
@@ -138,28 +137,11 @@ describe('VisitGuide', () => {
     expect(screen.queryByTestId(`${T}-pet-toggle`)).toBeNull();
   });
 
-  it('반려동물 배지는 동반 안내가 있을 때만이고 pet_note는 표 줄로 그린다', () => {
-    render(
-      <VisitGuide
-        guide={guide({
-          pet_note: '소형견 가능',
-          pet_policy: {
-            companion_type: '일부구역 동반가능',
-            allowed_pets: null,
-            requirements: '목줄 착용',
-            notes: null,
-          },
-        })}
-        testId={T}
-      />,
-    );
+  it('반려동물은 pet_note 표 줄로만 그리고 배지는 없다', () => {
+    render(<VisitGuide guide={guide({ pet_note: '소형견 가능' })} testId={T} />);
     expect(screen.getByTestId(`${T}-pet_note`)).toHaveTextContent('소형견 가능');
-    fireEvent.click(screen.getByTestId(`${T}-pet-toggle`));
-    const pet = screen.getByTestId(`${T}-pet`);
-    expect(pet).toHaveTextContent('동반 구분');
-    expect(pet).toHaveTextContent('일부구역 동반가능');
-    expect(pet).toHaveTextContent('목줄 착용');
-    expect(pet).not.toHaveTextContent('동반 가능 동물');
+    expect(screen.queryByTestId(`${T}-pet-toggle`)).toBeNull();
+    expect(screen.queryByTestId(`${T}-badges`)).toBeNull();
   });
 
   it('기준일이 있으면 출처 줄에 적고, 보여 줄 것이 없으면 아무것도 그리지 않는다', () => {

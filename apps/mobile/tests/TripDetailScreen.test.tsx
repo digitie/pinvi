@@ -261,12 +261,6 @@ function detailCard(path: string) {
           accessibility: [
             { group: 'physical', facility: 'route', label: '접근로', text: '경사로 있음' },
           ],
-          pet_policy: {
-            companion_type: '동반 가능',
-            allowed_pets: null,
-            requirements: null,
-            notes: null,
-          },
         }
       : null,
   };
@@ -515,7 +509,7 @@ describe('모바일 여행 상세 지도', () => {
     ).toBeTruthy();
   });
 
-  it('이용 안내 항목은 요금·출처와 무장애·반려동물 배지(펼침)를 보인다', async () => {
+  it('이용 안내 항목은 요금·출처와 무장애 배지(펼침)를 보인다', async () => {
     renderScreen();
     fireEvent.click(await screen.findByRole('button', { name: 'marker 경포대' }));
     const sheet = await screen.findByTestId('place-sheet');
@@ -534,10 +528,7 @@ describe('모바일 여행 상세 지도', () => {
     expect(
       within(guide).getByTestId('place-sheet-visit-guide-accessibility').textContent,
     ).toContain('접근로: 경사로 있음');
-    fireEvent.click(within(guide).getByTestId('place-sheet-visit-guide-pet-toggle'));
-    expect(within(guide).getByTestId('place-sheet-visit-guide-pet').textContent).toContain(
-      '동반 가능',
-    );
+    expect(within(guide).queryByTestId('place-sheet-visit-guide-pet-toggle')).toBeNull();
   });
 
   it('소개가 없는 장소는 소개 항목을 만들지 않는다', async () => {

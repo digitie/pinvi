@@ -1,3 +1,18 @@
+## 2026-11-30 (claude) — 이용 안내 반려동물 상세(`pet_policy`)·배지 제거 — Map ADR-126 개정 짝
+
+- 소유자 결정(Map 쪽): TourAPI 반려동물 동반여행 서비스(`KorPetTourService2`/`detailPetTour2`)를 쓰지 않는다(활용신청 안 함).
+  Map은 값을 한 번도 받지 못했고(prod 매 run 403), 짝 Map PR(#1590)이 공개 `PlaceVisitorInfo.pet_policy`·스키마 `PetPolicy`를
+  지운다.
+- PinVi: `VisitGuide.pet_policy`(`VisitPetPolicy`, API·zod), `_pet_policy` 투영, `@pinvi/domain` `petPolicyLines`·
+  `hasPetBadge`, 웹·모바일 `VisitGuide`의 `반려동물 동반` 배지·펼침 패널, 소비 필드 핀(`_CONSUMED_FIELD_CONTRACTS`의
+  `PlaceVisitorInfo.pet_policy`·`PetPolicy`)을 지웠다. M05 pair 계약은 그대로다. 반려동물 동반 여부 원문 한 줄
+  `pet_note`(표 줄 `반려동물`)는 그대로다. 배지가 무장애 하나라 펼침 상태를 boolean으로 줄였다.
+- 런타임 안전: 옛 Map 응답에 `pet_policy`가 남아 있어도 투영이 읽지 않고(시험 고정), zod는 모르는 키를 버린다 — **런타임은**
+  Map 머지 전후 어느 순서로 배포해도 깨지지 않는다. 단 pinned pair 회전은 다르다: PinVi 재vendor PR이 먼저 머지돼야 하고,
+  #1590 이후 Map과 재vendor 전 PinVi 조합은 rotation-preflight에서 실패한다. vendored Map 스냅샷은 이 PR에서 바꾸지
+  않는다 — Map 머지 뒤 user·admin exact 재vendor(다른 Map PR과 한 회차)에 포함한다.
+- detail-card golden에서 `pet_policy`를 뺐다(서버 투영 결과와 같게).
+
 ## 2026-11-29 (claude) — 국가유산 사진(공공누리 유형 미확인) 표시 — 내부 테스트 단계(ADR-081)
 
 - 소유자 결정(원문 "테스트용이니 이미지까지 담아"): Map이 국가유산 장소 이미지를 `visitor_info.unverified_images`
