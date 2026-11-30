@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import uuid
+from datetime import UTC, datetime
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, status
@@ -15,6 +16,7 @@ from app.schemas.admin import (
     AdminRetentionApproveRequest,
     AdminRetentionDryRunRequest,
     AdminRetentionExecuteRequest,
+    AdminRetentionRevokeRequest,
     AdminRetentionRun,
     AdminRetentionRunListResponse,
     AdminRetentionSummary,
@@ -34,6 +36,7 @@ from app.services.admin_retention import (
     finalize_avatar_purge,
     list_retention_runs,
     record_retention_run_failure,
+    revoke_scheduled_approval,
 )
 
 logger = logging.getLogger(__name__)
@@ -194,6 +197,45 @@ async def approve_scheduled_retention_endpoint(
     return Envelope.of(run)
 
 
+@router.post("/runs/{run_id}/revoke", response_model=Envelope[dict[str, int]])
+async def revoke_scheduled_retention_endpoint(
+    run_id: uuid.UUID,
+    body: AdminRetentionRevokeRequest,
+    request: Request,
+    admin: Annotated[User, Depends(require_role("admin", "cpo"))],
+    db: DbSession,
+    x_request_id: Annotated[str | None, Header(alias="X-Request-Id")] = None,
+) -> Envelope[dict[str, int]]:
+    """예약 파기 승인을 해제한다(ADR-083). 이후 예약 실행은 dry-run 영수증만 남기고 재승인을 기다린다."""
+    request_id = _request_uuid(x_request_id)
+    actor_id = admin.user_id
+    revoked = await revoke_scheduled_approval(
+        db, run_id=run_id, reason="manual", actor_user_id=actor_id, now=datetime.now(UTC)
+    )
+    if revoked == 0:
+        await db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail={"code": "RETENTION_APPROVAL_INVALID", "message": "해제할 승인이 없습니다."},
+        )
+    await append_admin_audit(
+        db,
+        actor_user_id=actor_id,
+        action="retention.schedule_revoke",
+        resource_type="retention_run",
+        resource_id=str(run_id),
+        before_state={"status": "approved"},
+        after_state={"status": "revoked", "reason": "manual"},
+        access_reason=body.access_reason,
+        target_pii_fields=None,
+        ip_hash_input=request.client.host if request.client else "",
+        user_agent=request.headers.get("user-agent"),
+        request_id=request_id,
+    )
+    await db.commit()
+    return Envelope.of({"revoked": revoked})
+
+
 @router.post("/execute", response_model=Envelope[AdminRetentionRun])
 async def execute_retention_endpoint(
     body: AdminRetentionExecuteRequest,
@@ -215,6 +257,7 @@ async def execute_retention_endpoint(
             scope=body.scope,
             access_reason=body.access_reason,
             confirm_phrase=body.confirm_phrase,
+            dry_run_id=body.dry_run_id,
         )
     except RetentionExecutionError as exc:
         # 서비스가 이미 rollback + 실패 영수증까지 끝냈다. 이 rollback은 no-op이지만, 서비스가

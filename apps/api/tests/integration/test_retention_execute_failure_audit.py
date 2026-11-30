@@ -14,6 +14,8 @@ from decimal import Decimal
 import pytest
 from sqlalchemy import text
 
+from tests.integration._retention_helpers import retention_execute
+
 pytestmark = pytest.mark.asyncio
 
 
@@ -85,8 +87,8 @@ async def test_service_layer_failure_still_leaves_an_audit_row(
         await db.commit()
 
     try:
-        res = await client.post(
-            "/admin/retention/execute",
+        res = await retention_execute(
+            client,
             json={
                 "scope": "location",
                 "access_reason": "T-342 service-layer failure test",
@@ -134,8 +136,8 @@ async def test_gate_rejection_still_leaves_an_audit_row_without_a_run(
         cpo.roles = ["user", "cpo"]  # type: ignore[union-attr]
         await db.commit()
 
-    res = await client.post(
-        "/admin/retention/execute",
+    res = await retention_execute(
+        client,
         json={
             "scope": "location",
             "access_reason": "T-342 kill-switch test",

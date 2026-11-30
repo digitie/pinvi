@@ -49,11 +49,31 @@ function errorMessage(error: unknown, fallback: string) {
 // T-345: `executing`이 `approved`(더 이상 시스템이 쓰지 않는 값) 같은 회색으로 묻히면 지난달
 // 멈춘 run과 방금 시작한 run을 구분할 수 없다. 새 색상 토큰을 만들지 않고(현재 디자인 토큰에
 // warning류가 없다) pulse 애니메이션으로 "진행 중"을 시각적으로 드러낸다.
+function confirmPrefixOf(phrase: string): string {
+  // 문구 끝이 dry-run id 앞 8자리(16진수)면 그것을 뗀 접두어를 돌려준다.
+  return phrase.replace(/ [0-9a-f]{8}$/, '');
+}
+
 function statusClass(status: AdminRetentionRun['status']) {
   if (status === 'completed' || status === 'dry_run') return 'bg-success-bg text-success-text';
   if (status === 'failed' || status === 'rolled_back') return 'bg-error-bg text-error-text';
   if (status === 'executing') return 'bg-surface-soft text-ink animate-pulse';
   return 'bg-surface-soft text-muted';
+}
+
+const MANUAL_DRY_RUN_MAX_AGE_MS = 24 * 60 * 60 * 1000;
+
+function findManualDryRun(runs: AdminRetentionRun[], scope: string): AdminRetentionRun | null {
+  const now = Date.now();
+  return (
+    runs.find(
+      (run) =>
+        run.trigger === 'admin' &&
+        run.mode === 'dry_run' &&
+        run.scope === scope &&
+        now - Date.parse(run.created_at) < MANUAL_DRY_RUN_MAX_AGE_MS,
+    ) ?? null
+  );
 }
 
 function formatElapsed(startedAt: string | null | undefined): string | null {
@@ -136,7 +156,12 @@ function useAdminRetentionPageModel() {
   const audit = summary?.audit_retention ?? null;
   const location = summary?.location_log_archive ?? null;
   const runs = runsQuery.data?.items ?? summary?.latest_runs ?? [];
-  const expectedConfirmPhrase = summary?.confirm_phrase ?? 'EXECUTE RETENTION';
+  const confirmPrefix = summary?.confirm_phrase ?? 'EXECUTE RETENTION';
+  // ADR-083 — 수동 실행은 24시간 안 같은 범위의 관리자 dry-run을 가리키고, 확인 문구에 그 id 앞 8자리가 들어간다.
+  const manualDryRun = findManualDryRun(runs, executeScope);
+  const expectedConfirmPhrase = manualDryRun
+    ? `${confirmPrefix} ${manualDryRun.run_id.slice(0, 8)}`
+    : confirmPrefix;
 
   // T-350: `executing` 배지 옆 경과시간(`formatElapsed`)은 렌더 시점의 `Date.now()`를 쓴다 —
   // 이 컴포넌트를 재렌더시킬 틱이 없으면 마지막 fetch 시점에 고정된 스냅샷처럼 보인다. `executing`
@@ -168,6 +193,7 @@ function useAdminRetentionPageModel() {
         scope: executeScope,
         access_reason: executeReason.trim(),
         confirm_phrase: confirmPhrase,
+        dry_run_id: manualDryRun?.run_id ?? '',
       }),
     onSuccess: (run) => {
       setNotice(`${run.run_id} retention execute가 완료됐습니다.`);
@@ -284,6 +310,7 @@ function useAdminRetentionPageModel() {
     !summary?.execute_enabled ||
     executeMutation.isPending ||
     !executeReason.trim() ||
+    !manualDryRun ||
     confirmPhrase !== expectedConfirmPhrase;
 
   return {
@@ -339,6 +366,15 @@ function ScheduledRetentionApproval({
       void queryClient.invalidateQueries({ queryKey: queryKeys.admin.retentionAll() });
     },
   });
+  const approved = runs.find((run) => run.trigger === 'schedule' && run.status === 'approved');
+  const revoke = useMutation({
+    mutationFn: (runId: string) =>
+      adminApi(apiClient).revokeScheduledRetention(runId, { access_reason: reason.trim() }),
+    onSuccess: () => {
+      setReason('');
+      void queryClient.invalidateQueries({ queryKey: queryKeys.admin.retentionAll() });
+    },
+  });
   const record = pending?.candidate_snapshot?.record_retention as
     Record<string, number | string> | null | undefined;
   return (
@@ -348,6 +384,28 @@ function ScheduledRetentionApproval({
           ? `승인됨 ${formatDateTime(summary.schedule_approved_at)} — 승인 24시간 뒤부터 매일 실제로 파기합니다.`
           : '승인 전입니다. 예약 실행은 매일 dry-run 영수증만 남깁니다.'}
       </p>
+      {approved && (
+        <div className="mt-3 space-y-2">
+          <textarea
+            aria-label="승인 해제 사유"
+            className={`${textareaClass} w-full`}
+            value={reason}
+            onChange={(event) => setReason(event.target.value)}
+          />
+          {revoke.error && (
+            <ErrorBox message={errorMessage(revoke.error, '승인 해제에 실패했습니다.')} />
+          )}
+          <button
+            type="button"
+            disabled={revoke.isPending || !reason.trim()}
+            onClick={() => revoke.mutate(approved.run_id)}
+            className="inline-flex h-10 items-center gap-2 rounded-sm border border-hairline px-4 text-sm font-semibold text-ink hover:bg-surface-soft disabled:opacity-50"
+            data-testid="admin-retention-revoke"
+          >
+            승인 해제
+          </button>
+        </div>
+      )}
       {pending && (
         <form
           className="mt-3 space-y-2"
@@ -566,6 +624,7 @@ function AdminRetentionPageSection0_1({ viewModel }: { viewModel: AdminRetention
     executeMutation,
     executeReason,
     executeScope,
+    expectedConfirmPhrase,
     setConfirmPhrase,
     setDryReason,
     setDryScope,
@@ -638,6 +697,11 @@ function AdminRetentionPageSection0_1({ viewModel }: { viewModel: AdminRetention
             value={executeReason}
             onChange={(event) => setExecuteReason(event.target.value)}
           />
+          <p className="text-xs text-muted" data-testid="admin-retention-execute-dry-run">
+            {expectedConfirmPhrase === confirmPrefixOf(expectedConfirmPhrase)
+              ? '같은 범위로 24시간 안에 기록한 dry-run이 먼저 필요합니다.'
+              : `확인 문구: ${expectedConfirmPhrase}`}
+          </p>
           <input
             aria-label="Confirm phrase"
             className={`${inputClass} w-full font-mono`}

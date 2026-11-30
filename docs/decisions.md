@@ -4204,16 +4204,37 @@ Map은 이미지 호스트를 제한하지 않고 원천 URL을 그대로 내므
    고정 값). SQLAlchemy `hide_parameters=True`. 컨테이너 로그는 json-file 50 MB x 5 크기 순환이라 "90일"을 보장하지 못한다 —
    처리방침에 그대로 적고 시간 기준 삭제는 공개 전 과제로 남긴다.
 6. **네이버·카카오 로그인은 쓰지 않는다**: `PINVI_{NAVER,KAKAO}_OAUTH_ENABLED`(기본 false)가 켜져야 열린다.
-7. **0111 downgrade 금지**: 예약 파기 영수증이나 앵커 행이 생긴 DB에서는 downgrade가 거부된다(forward-fix만).
+7. **0111 downgrade 금지**: 실제로 파기한 실행(`result.destroyed_total > 0`, 관리자·예약 모두)이나 위치 앵커 행이 생긴 DB에서는
+   downgrade가 거부된다(forward-fix만).
+8. **재리뷰(삭제 안전·운영 렌즈) 안전 게이트** (`app/services/retention_guard.py`):
+   - 스냅샷 = 실제: dry-run 건수가 실제 파기 건수와 같다(위치는 원본+아카이브, 메일 토큰 링크 이중 계산 제거, 휴지통 자동 영구
+     삭제 `trash_purge` 포함 — 이용자가 직접 버린 여행도). 스냅샷에 기간 파라미터(`params`)와 앱 revision·파기 범주(`app`)를 넣는다.
+   - 승인: KST 어제 이후의 가장 최근 예약 dry-run만, 기간·앱이 지금과 같고 두 스위치가 켜져 있을 때만. 무효화(`revoked`):
+     스위치를 내린 채 기동, 예약 영수증 하루 넘게 공백, 기간·앱 revision·범주 변경, 범위 급증, 승인자 권한 상실, 관리자 해제
+     (`POST /admin/retention/runs/{id}/revoke`, 감사 `retention.schedule_revoke`).
+   - 범위 급증: 항목별 실행 시점 후보가 `max(2 x 승인 건수, 승인 건수 + 100)`을 넘으면 실행하지 않고 dry-run을 남겨 재승인을
+     요구한다. 두 배는 승인한 백로그 대비 이상 증가를, +100은 하루 자연 유입(내부 테스트 규모 수십 건 이하)이 매일 재승인을
+     부르지 않게 한다 — 둘 다 넘을 때만 급증이다.
+   - 수동 실행: 24시간 안 같은 범위 관리자 dry-run `dry_run_id`와 `<확인 문구> <id 앞 8자리>`가 필요하고 같은 급증 비교를 한다.
+   - 예약 실행은 `pii`·`location` 두 행으로 나눈다(위치 precheck가 막혀도 PII 법정 파기는 진행). unique는 `(schedule_date, scope)`.
+   - 상속 후보가 탈퇴 유예 중이라 남은 동반자가 없는 여행은 보류(유예가 끝나 처리가 확정된 뒤 판단). 휴지통 이동은 status를
+     바꾸지 않는다(runbook §4.4 복구 SQL).
+   - stale `executing` 정리는 `pg_stat_activity`에 그 실행 세션이 없을 때만. 위치 앵커는 append-only 트리거.
+   - Dagster 판정은 두 스위치가 켜지고 승인이 유효할 때만, 실패는 최근 영수증이고 그 뒤 성공한 실행(관리자 포함)이 없을 때만,
+     `Failure(allow_retries=False)`로 재시도하지 않는다.
+   - 접근 로그의 요청 경로·쿼리 이메일도 가린다. 보존기간 env는 의도적으로 배선하지 않는다(코드 기본값이 정본).
 
 ### 재검토 조건
 
 - 변호사 검토에서 동의·DSR 3년, 확인자료 6개월의 근거가 달라지면 기본값을 바꾼다(설정값).
 - 컨테이너 로그를 시간 기준으로 잘라야 하면 Manager 쪽 수단(journald + `MaxRetentionSec` 등)을 따로 결정한다.
-- 비회원 초대 이메일(`trip_companions.invited_email`) 보존기한, off-box 백업 사본 30일 정리(Manager)는 후속.
+- 비회원 초대 이메일(`trip_companions.invited_email`) 보존기한, off-box 백업 사본 30일 정리(Manager), `email_suppressions` 보존기한·
+  처리방침 서술은 후속.
+- 탈퇴 회원 여행을 편집자·보기 동행이 넘겨받는 처리는 변호사 검토와 §15 30일 사전 고지 대상이다(처리방침 표시).
 
 ### 결과
 
-- 0111: `retention_runs.trigger`·`schedule_date`·`approved_by_user_id`·`approved_at`(CHECK·부분 unique),
-  `location_access_log_purge_anchor`(log_id PK), `audit_log_append_only()` 아카이브 파기 예외(GUC + 6개월 하한).
+- 0111: `retention_runs.trigger`·`schedule_date`·`approved_by_user_id`·`approved_at`·`approval_revoked_*`(status `revoked`,
+  CHECK·`(schedule_date, scope)` 부분 unique), `location_access_log_purge_anchor`(log_id PK, append-only),
+  `audit_log_append_only()` 아카이브 파기 예외(GUC + 6개월 하한).
 - 처리방침 draft-0.3.

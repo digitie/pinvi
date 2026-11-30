@@ -417,6 +417,7 @@ export type AdminLocationLogArchiveSummary = z.infer<typeof AdminLocationLogArch
 export const AdminRetentionRunStatusSchema = z.enum([
   'dry_run',
   'approved',
+  'revoked',
   'executing',
   'completed',
   'failed',
@@ -440,6 +441,7 @@ export const AdminRecordRetentionSummarySchema = z.object({
   withdrawn_users: z.number().int().default(0),
   withdrawn_users_not_yet_anonymized: z.number().int().default(0),
   withdrawn_trips_to_inactive_heir: z.number().int().default(0),
+  withdrawn_trips_held: z.number().int().default(0),
   withdrawn_trash_attachments: z.number().int().default(0),
   withdrawn_shared_pois_kept: z.number().int().default(0),
   withdrawn_shared_attachments_kept: z.number().int().default(0),
@@ -475,6 +477,9 @@ export const AdminRetentionRunSchema = z.object({
   // 예약 dry-run 영수증의 관리자 승인(ADR-083) — 승인 24시간 뒤부터 예약 실행이 실제로 지운다.
   approved_by_user_id: z.string().uuid().nullable().default(null),
   approved_at: Iso8601Schema.nullable().default(null),
+  approval_revoked_at: Iso8601Schema.nullable().default(null),
+  approval_revoked_reason: z.string().nullable().default(null),
+  approval_revoked_by_user_id: z.string().uuid().nullable().default(null),
   error_message: z.string().nullable().default(null),
   started_at: Iso8601Schema.nullable().default(null),
   completed_at: Iso8601Schema.nullable().default(null),
@@ -502,6 +507,11 @@ export const AdminRetentionApproveRequestSchema = z.object({
 });
 export type AdminRetentionApproveRequest = z.infer<typeof AdminRetentionApproveRequestSchema>;
 
+export const AdminRetentionRevokeRequestSchema = z.object({
+  access_reason: z.string().min(1).max(500),
+});
+export type AdminRetentionRevokeRequest = z.infer<typeof AdminRetentionRevokeRequestSchema>;
+
 export const AdminRetentionDryRunRequestSchema = z.object({
   scope: z.enum(['all', 'pii', 'location']).default('all'),
   access_reason: z.string().min(1).max(500),
@@ -511,7 +521,9 @@ export type AdminRetentionDryRunRequest = z.infer<typeof AdminRetentionDryRunReq
 export const AdminRetentionExecuteRequestSchema = z.object({
   scope: z.enum(['all', 'pii', 'location']).default('all'),
   access_reason: z.string().min(1).max(500),
-  confirm_phrase: z.string().min(1).max(80),
+  // `<설정 확인 문구> <dry_run_id 앞 8자리>` — 24시간 안 같은 범위 dry-run을 가리켜야 실행된다(ADR-083).
+  confirm_phrase: z.string().min(1).max(120),
+  dry_run_id: z.string().uuid(),
 });
 export type AdminRetentionExecuteRequest = z.infer<typeof AdminRetentionExecuteRequestSchema>;
 

@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 from datetime import UTC, date, datetime
+from typing import Any
 
 import pytest
+from dagster import Failure
 
 from pinvi.etl.assets.pinvi_pii_retention import (
     pii_retention_cutoffs,
@@ -45,34 +47,51 @@ def test_pii_retention_summary_metadata_is_bounded_and_dry_run() -> None:
     assert "user_id" not in str(metadata)
 
 
-def test_scheduled_retention_metadata_reports_and_fails_on_failed_run() -> None:
-    """ADR-083 — 마지막 예약 자동 파기가 실패면 dry-run asset을 실패시켜 run failure 알림을 태운다."""
-    assert scheduled_retention_metadata(None) == {"scheduled_retention": "none"}
-    ok = scheduled_retention_metadata(
-        {"schedule_date": date(2026, 12, 1), "mode": "execute", "status": "completed"}
-    )
-    assert ok == {
-        "scheduled_retention_date": "2026-12-01",
-        "scheduled_retention_mode": "execute",
-        "scheduled_retention_status": "completed",
+def _row(
+    day: date, status: str, *, approved: bool = True, resolved: bool = False
+) -> dict[str, Any]:
+    return {
+        "schedule_date": day,
+        "mode": "execute",
+        "status": status,
+        "approved": approved,
+        "resolved": resolved,
     }
-    with pytest.raises(RuntimeError, match="2026-12-02"):
-        scheduled_retention_metadata(
-            {"schedule_date": date(2026, 12, 2), "mode": "execute", "status": "failed"}
-        )
 
 
-def test_scheduled_retention_metadata_flags_stale_or_missing_receipts_when_enabled() -> None:
-    """예약 파기를 켠 배포에서 영수증이 없거나 2일 넘게 멈추면 알림을 태운다(ADR-083)."""
+def test_scheduled_retention_metadata_only_judges_when_armed() -> None:
+    """꺼진 배포·승인 전에는 실패·멈춤을 판정하지 않는다(오경보 방지, ADR-083 재리뷰)."""
     today = date(2026, 12, 5)
-    with pytest.raises(RuntimeError, match="하나도 없다"):
-        scheduled_retention_metadata(None, today_kst=today, auto_execute_enabled=True)
-    row = {"schedule_date": date(2026, 12, 3), "mode": "dry_run", "status": "dry_run"}
-    with pytest.raises(RuntimeError, match="2026-12-03"):
-        scheduled_retention_metadata(row, today_kst=today, auto_execute_enabled=True)
-    # 끈 배포에서는 멈춤을 문제 삼지 않는다
-    assert scheduled_retention_metadata(row, today_kst=today)["scheduled_retention_date"] == (
-        "2026-12-03"
+    failed = _row(date(2026, 12, 5), "failed")
+    for execute, auto, approved in ((False, True, True), (True, False, True), (True, True, False)):
+        meta = scheduled_retention_metadata(
+            _row(date(2026, 12, 5), "failed", approved=approved),
+            today_kst=today,
+            execute_enabled=execute,
+            auto_execute_enabled=auto,
+        )
+        assert meta["scheduled_retention_armed"] is False
+    assert (
+        scheduled_retention_metadata(
+            None, today_kst=today, execute_enabled=True, auto_execute_enabled=True
+        )["scheduled_retention"]
+        == "none"
     )
-    fresh = {"schedule_date": date(2026, 12, 4), "mode": "execute", "status": "completed"}
-    assert scheduled_retention_metadata(fresh, today_kst=today, auto_execute_enabled=True)
+    with pytest.raises(Failure) as raised:
+        scheduled_retention_metadata(
+            failed, today_kst=today, execute_enabled=True, auto_execute_enabled=True
+        )
+    assert raised.value.allow_retries is False
+
+
+def test_scheduled_retention_failure_is_resolved_by_a_later_success_or_age() -> None:
+    today = date(2026, 12, 5)
+    armed = {"today_kst": today, "execute_enabled": True, "auto_execute_enabled": True}
+    # 그 뒤 관리자 수동 실행이 성공했으면 해소
+    assert scheduled_retention_metadata(_row(today, "failed", resolved=True), **armed)
+    # 오래된 실패 영수증은 실패가 아니라 멈춤으로 본다
+    with pytest.raises(Failure, match="2026-12-03"):
+        scheduled_retention_metadata(_row(date(2026, 12, 3), "failed"), **armed)
+    with pytest.raises(Failure, match="2026-12-02"):
+        scheduled_retention_metadata(_row(date(2026, 12, 2), "completed"), **armed)
+    assert scheduled_retention_metadata(_row(date(2026, 12, 4), "completed"), **armed)

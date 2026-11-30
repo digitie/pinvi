@@ -11,7 +11,8 @@
    후보가 아니다. 새 소유자의 동반자 행은 지우고 탈퇴자를 동반자로 남기지 않는다. 탈퇴자가 만든 공유 링크는 폐기한다.
    새 소유자에게 메일(활성·수신 가능일 때), 실시간 이벤트(`trip.member_changed`/`owner_transferred`), 감사 기록
    (`retention.trip_owner_transferred`)을 남긴다.
-2. **동반자가 없는 진짜 단독 소유 여행만** 휴지통으로 옮긴다(`deleted_at = now`). 휴지통 30일이 그대로 적용돼 30일 뒤
+2. **동반자가 없는 진짜 단독 소유 여행만** 휴지통으로 옮긴다(`deleted_at = now`, status는 그대로). 동반자가 탈퇴 유예
+   중이라 상속 후보가 없는 여행은 보류한다(그 동반자의 처리가 확정된 뒤 판단). 휴지통 30일이 그대로 적용돼 30일 뒤
    휴지통 정리가 첨부·여행을 지운다(메모·댓글·공유 링크는 cascade). 이미 휴지통에 있던 여행은 건드리지 않는다.
 3. 다른 사람 여행에 남긴 기여분: 동반자 행 삭제, 댓글 작성자 NULL, 탈퇴자가 만든 공유 링크 폐기. 장소·첨부의
    `added_by`/`uploaded_by`(NOT NULL)는 같은 트랜잭션에서 익명화되는 회원 행을 가리킨다. 텔레그램 대상은 채팅 ID까지
@@ -83,6 +84,23 @@ heirs AS (
            CASE companions.role WHEN 'co_owner' THEN 0 WHEN 'editor' THEN 1 ELSE 2 END,
            companions.joined_at,
            companions.companion_id
+),
+held AS (
+  -- 상속 후보가 없고, 그 이유가 동반자의 탈퇴 유예(아직 복구 가능) 때문인 여행은 보류한다(재리뷰). 그 동반자가 복구하면
+  -- 상속 후보가 되고, 유예가 끝나 탈퇴가 확정되면 그때 단독 여행으로 판단한다.
+  SELECT DISTINCT trips.trip_id
+  FROM app.trips trips
+  JOIN withdrawn ON withdrawn.user_id = trips.owner_user_id
+  JOIN app.trip_companions companions
+    ON companions.trip_id = trips.trip_id
+   AND companions.user_id IS NOT NULL
+   AND companions.joined_at IS NOT NULL
+  JOIN app.users member
+    ON member.user_id = companions.user_id
+   AND member.deleted_at IS NOT NULL
+  WHERE trips.deleted_at IS NULL
+    AND companions.user_id NOT IN (SELECT user_id FROM withdrawn)
+    AND NOT EXISTS (SELECT 1 FROM heirs WHERE heirs.trip_id = trips.trip_id)
 )
 """
 
@@ -109,6 +127,7 @@ _SUMMARY_SQL = text(
       SELECT trips.trip_id FROM app.trips trips JOIN withdrawn ON withdrawn.user_id = trips.owner_user_id
       WHERE trips.deleted_at IS NULL
         AND NOT EXISTS (SELECT 1 FROM heirs WHERE heirs.trip_id = trips.trip_id)
+        AND trips.trip_id NOT IN (SELECT trip_id FROM held)
     ),
     surviving_trips AS (
       SELECT trips.trip_id FROM app.trips trips
@@ -128,6 +147,7 @@ _SUMMARY_SQL = text(
       (SELECT count(*) FROM heirs WHERE heir_status <> 'active')::int
         AS withdrawn_trips_to_inactive_heir,
       (SELECT count(*) FROM to_trash)::int AS withdrawn_trips_to_trash,
+      (SELECT count(*) FROM held)::int AS withdrawn_trips_held,
       (
         SELECT count(*) FROM app.curated_plan_attachments attachments
         WHERE attachments.purged_at IS NULL
@@ -184,6 +204,8 @@ _SUMMARY_SQL = text(
           AND template = ANY(:token_templates)
           AND payload ?| CAST(:token_keys AS text[])
           AND {_EMAIL_LAST_EVENT} <= :email_token_cutoff
+          -- 같은 실행에서 지울 행은 링크 제거 건수에 넣지 않는다(실행 SQL과 같은 조건 — 이중 계산 방지).
+          AND NOT ({_EMAIL_LAST_EVENT} <= :email_cutoff AND {_EMAIL_NOT_DSR_EVIDENCE})
       )::int AS email_token_payloads,
       (
         SELECT count(*) FROM app.user_consent_events events
@@ -212,8 +234,12 @@ _SUMMARY_SQL = text(
           AND COALESCE(completed_at, rejected_at, withdrawn_at, updated_at) <= :dsr_cutoff
       )::int AS expired_dsr_requests,
       (
-        SELECT count(*) FROM app.location_access_log_archive
-        WHERE occurred_at <= :location_purge_cutoff
+        -- 같은 실행이 먼저 6개월 지난 원본을 아카이브로 옮긴 뒤 파기하므로, 원본과 아카이브를 함께 센다.
+        (SELECT count(*) FROM app.location_access_log WHERE occurred_at <= :location_purge_cutoff)
+        + (
+          SELECT count(*) FROM app.location_access_log_archive
+          WHERE occurred_at <= :location_purge_cutoff
+        )
       )::int AS expired_location_archive
     """  # noqa: S608 - 고정 SQL 조각만 끼운다(사용자 입력 없음).
 )
@@ -224,6 +250,7 @@ _COUNT_KEYS = (
     "withdrawn_trips_to_transfer",
     "withdrawn_trips_to_inactive_heir",
     "withdrawn_trips_to_trash",
+    "withdrawn_trips_held",
     "withdrawn_trash_attachments",
     "withdrawn_memberships",
     "withdrawn_comments",
@@ -245,6 +272,7 @@ _INFORMATIONAL_KEYS = frozenset(
         "withdrawn_users",
         "withdrawn_users_not_yet_anonymized",
         "withdrawn_trips_to_inactive_heir",
+        "withdrawn_trips_held",
         "withdrawn_trash_attachments",
         "withdrawn_shared_pois_kept",
         "withdrawn_shared_attachments_kept",
@@ -308,15 +336,16 @@ _WITHDRAWN_CONTENT_SQL = text(
     f"""
     WITH {_WITHDRAWN_CTE},
     trashed AS (
+      -- status는 바꾸지 않는다 — 운영자가 휴지통에서 되살릴 때 원래 상태 그대로 돌아온다(runbook 복구 SQL).
       UPDATE app.trips trips
-      SET status = 'archived',
-          deleted_at = :now,
+      SET deleted_at = :now,
           version = trips.version + 1
       FROM withdrawn
       WHERE trips.owner_user_id = withdrawn.user_id
         AND trips.deleted_at IS NULL
         -- 이전 문장 뒤라 상속 후보가 있던 여행은 이미 남의 소유다. 여기 남은 것은 상속 후보가 없는 여행뿐이다.
         AND NOT EXISTS (SELECT 1 FROM heirs WHERE heirs.trip_id = trips.trip_id)
+        AND trips.trip_id NOT IN (SELECT trip_id FROM held)
       RETURNING trips.trip_id
     ),
     memberships AS (
@@ -580,19 +609,18 @@ async def execute_location_archive_purge(
     await db.execute(
         text("SELECT set_config('app.retention_location_archive_purge_allowed', 'on', true)")
     )
-    try:
-        row = (
-            (
-                await db.execute(
-                    _LOCATION_ARCHIVE_PURGE_SQL,
-                    {"location_purge_cutoff": cutoff, "run_id": run_id, "now": now},
-                )
+    # 실패하면 트랜잭션이 abort되고 `is_local` GUC도 함께 사라진다 — finally에서 끄려 들면 원래 오류를 가린다.
+    row = (
+        (
+            await db.execute(
+                _LOCATION_ARCHIVE_PURGE_SQL,
+                {"location_purge_cutoff": cutoff, "run_id": run_id, "now": now},
             )
-            .mappings()
-            .one()
         )
-    finally:
-        await db.execute(
-            text("SELECT set_config('app.retention_location_archive_purge_allowed', 'off', true)")
-        )
+        .mappings()
+        .one()
+    )
+    await db.execute(
+        text("SELECT set_config('app.retention_location_archive_purge_allowed', 'off', true)")
+    )
     return _ints(row)

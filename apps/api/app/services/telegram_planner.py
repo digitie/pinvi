@@ -356,6 +356,7 @@ async def _single_flight() -> AsyncIterator[bool]:
     lock_engine = create_async_engine(
         db_session.engine.url,
         poolclass=NullPool,
+        hide_parameters=True,
         connect_args={"server_settings": SESSION_TIMEOUT_SERVER_SETTINGS},
     )
     connection = lock_engine.connect()

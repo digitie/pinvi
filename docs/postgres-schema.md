@@ -1185,8 +1185,10 @@ CREATE INDEX ix_content_moderation_actions_actor_created
 > 0111(ADR-083): `trigger varchar(16) NOT NULL DEFAULT 'admin'`(`admin`|`schedule`), `schedule_date date`,
 > `approved_by_user_id uuid`(FK users RESTRICT)·`approved_at` + `ck_retention_runs_approval`(approved는 예약 dry-run 행만),
 > `actor_user_id` nullable + `ck_retention_runs_trigger_actor`(admin ⇔ actor 있음·날짜 없음, schedule ⇔ actor 없음·날짜
-> 있음), `uq_retention_runs_schedule_date`(부분 unique `WHERE trigger = 'schedule'`). 새 표
-> `app.location_access_log_purge_anchor`(`log_id` PK, `content_hash`, `retention_run_id`, `purged_at`).
+> 있음), `approval_revoked_at`·`approval_revoked_reason`·`approval_revoked_by_user_id`(status `revoked` 추가),
+> `uq_retention_runs_schedule_date`(`(schedule_date, scope)` 부분 unique `WHERE trigger = 'schedule'`). 새 표
+> `app.location_access_log_purge_anchor`(`log_id` PK, `content_hash`, `retention_run_id`, `purged_at`, UPDATE·DELETE·TRUNCATE 금지
+> 트리거).
 > `app.audit_log_append_only()`는 아카이브 DELETE를 `app.retention_location_archive_purge_allowed = on`이고 그 행이 6개월
 > 지났을 때만 허용한다. 0111 downgrade는 예약 파기·앵커가 생긴 뒤 거부된다(forward-fix만).
 

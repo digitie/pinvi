@@ -39,6 +39,22 @@ def mask_ip(value: str) -> str:
     return str(ipaddress.ip_network(f"{address}/48", strict=False).network_address)
 
 
+#: 요청 경로·쿼리에 실린 이메일(`/admin/users?q=a@b.com`, URL 인코딩 `%40` 포함). 로컬 부분은 첫 글자만 남긴다.
+_EMAIL_IN_TEXT = re.compile(
+    r"(?P<first>[A-Za-z0-9._%+-])[A-Za-z0-9._%+-]*(?P<at>@|%40)(?P<domain>[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+)",
+    re.IGNORECASE,
+)
+
+
+def mask_emails_in_text(value: str) -> str:
+    """자유 텍스트(접근 로그의 경로·쿼리)의 이메일을 `a***@domain`으로 바꾼다."""
+    if "@" not in value and "%40" not in value.lower():
+        return value
+    return _EMAIL_IN_TEXT.sub(
+        lambda m: f"{m.group('first')}***{m.group('at')}{m.group('domain')}", value
+    )
+
+
 _ADDRESS_LIKE = re.compile(r"^\[?[0-9A-Fa-f:.]+\]?(?::\d{1,5})?$")
 
 
@@ -66,7 +82,7 @@ class AccessLogIpMaskingFilter(logging.Filter):
     """uvicorn 로그의 클라이언트 주소를 대역까지만 남긴다.
 
     - `uvicorn.access`: `AccessFormatter`가 args를 `(client_addr, method, path, http_version, status)`로 풀어 쓴다 —
-      첫 원소는 **무조건** 가린다(주소로 읽히지 않으면 고정 값, fail-closed).
+      첫 원소는 **무조건** 가린다(주소로 읽히지 않으면 고정 값, fail-closed). 경로·쿼리의 이메일도 가린다.
     - `uvicorn.error`의 WebSocket 줄(`'%s - "WebSocket %s" [accepted]'` 등, args 2개)과 그 밖의 줄: 주소처럼 생긴 문자열
       원소만 가린다.
 
@@ -79,7 +95,12 @@ class AccessLogIpMaskingFilter(logging.Filter):
             return True
         try:
             if record.name == "uvicorn.access" and len(args) == 5:
-                record.args = (mask_ip(str(args[0])), *args[1:])
+                record.args = (
+                    mask_ip(str(args[0])),
+                    args[1],
+                    mask_emails_in_text(str(args[2])),
+                    *args[3:],
+                )
             else:
                 record.args = tuple(
                     mask_ip(arg) if _looks_like_address(arg) else arg for arg in args

@@ -154,10 +154,25 @@ LOCATION_LOG_ARCHIVE_PURPOSE_SQL = text(
 # 실행이 실패(`failed`)면 dry-run asset을 실패시켜 run failure sensor 알림을 태운다.
 LATEST_SCHEDULED_RETENTION_SQL = text(
     """
-    SELECT schedule_date, mode, status
-    FROM app.retention_runs
-    WHERE trigger = 'schedule'
-    ORDER BY schedule_date DESC
-    LIMIT 1
+    WITH latest AS (
+      SELECT schedule_date, mode, status, created_at
+      FROM app.retention_runs
+      WHERE trigger = 'schedule'
+      ORDER BY schedule_date DESC, created_at DESC
+      LIMIT 1
+    )
+    SELECT latest.schedule_date, latest.mode, latest.status,
+           EXISTS (
+             SELECT 1 FROM app.retention_runs
+             WHERE trigger = 'schedule' AND status = 'approved'
+               AND approval_revoked_at IS NULL
+           ) AS approved,
+           -- 실패한 영수증 뒤에 성공한 실행(관리자 수동 포함)이 있으면 해소된 것으로 본다.
+           EXISTS (
+             SELECT 1 FROM app.retention_runs later
+             WHERE later.mode = 'execute' AND later.status = 'completed'
+               AND later.created_at > latest.created_at
+           ) AS resolved
+    FROM latest
     """
 )

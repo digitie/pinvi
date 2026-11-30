@@ -499,7 +499,9 @@ services:
       PINVI_RUSTFS_SECRET_ACCESS_KEY: ${PINVI_RUSTFS_SECRET_ACCESS_KEY:-rustfsadmin}
       PINVI_NOTIFICATION_PLANNER_API_URL: ${PINVI_NOTIFICATION_PLANNER_API_URL:-http://app-api:8000}
       PINVI_TELEGRAM_PLANNER_KEY: ${PINVI_TELEGRAM_PLANNER_KEY:-}
-      # Dagster `pinvi_pii_retention`이 예약 파기 영수증의 멈춤(2일)을 감시할지(ADR-083). API와 같은 값.
+      # Dagster `pinvi_pii_retention`이 예약 파기 영수증의 실패·멈춤(2일)을 판정할지(ADR-083) — 둘 다 켜지고 승인이
+      # 유효할 때만 판정한다. API와 같은 값.
+      PINVI_RETENTION_EXECUTE_ENABLED: ${PINVI_RETENTION_EXECUTE_ENABLED:-false}
       PINVI_RETENTION_AUTO_EXECUTE_ENABLED: ${PINVI_RETENTION_AUTO_EXECUTE_ENABLED:-false}
       DATA_GO_KR_SERVICE_KEY: ${DATA_GO_KR_SERVICE_KEY:-}
       DAGSTER_HOME: /opt/pinvi/.dagster

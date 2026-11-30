@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import re
 from pathlib import Path
 
 from app.core.config import Settings
@@ -100,27 +101,109 @@ def test_token_payload_minimization_drops_only_token_links() -> None:
 _REPO = Path(__file__).resolve().parents[4]
 
 
+def _period(months: int) -> str:
+    """개월을 처리방침 표기로 — 12의 배수만 년으로 쓴다(버림 없음)."""
+    return f"{months // 12}년" if months % 12 == 0 else f"{months}개월"
+
+
+#: 처리방침 항목 → (정본 표 행 머리, 웹 문단 안 항목 머리). 행·항목 단위로 비교한다.
+_ITEMS = {
+    "mail": ("| 메일 발송 기록", "메일 발송 기록:"),
+    "consent": ("| 동의·철회 기록, 권리 요청 기록", "동의·철회 기록"),
+    "location": ("| 위치정보 이용·제공사실 확인자료", "위치정보 이용·제공사실 확인자료:"),
+    "log": ("| 서버 접속 기록", "서버 접속 기록:"),
+    "backup": ("| 데이터베이스 백업", "데이터베이스 백업:"),
+    "trip": ("| 탈퇴 회원이 만든 여행", "탈퇴 회원의 여행:"),
+    "procedure": ("1. **절차**:", "보유 기간이 지난 개인정보는"),
+}
+_WEB_LABELS = [web for _, web in _ITEMS.values()] + ["관리자 접근·처리 기록:"]
+
+
+def _md_item(md: str, head: str) -> str:
+    for index, line in enumerate(md.splitlines()):
+        if line.startswith(head):
+            if head.startswith("|"):
+                return line
+            # 번호 목록 항목은 다음 번호 줄 전까지
+            rest = md.splitlines()[index:]
+            block = [rest[0]]
+            for nxt in rest[1:]:
+                if nxt[:2].rstrip(".").isdigit() or not nxt.startswith("   "):
+                    break
+                block.append(nxt)
+            return " ".join(block)
+    raise AssertionError(f"정본에 {head!r} 없음")
+
+
+def _web_item(web: str, label: str) -> str:
+    start = web.index(label)
+    end = len(web)
+    for other in _WEB_LABELS:
+        if other == label:
+            continue
+        found = web.find(other, start + len(label))
+        if found != -1:
+            end = min(end, found)
+    quote = web.find("',", start)
+    if quote != -1:
+        end = min(end, quote)
+    return web[start:end]
+
+
+def _normalize(text: str) -> str:
+    """정본의 굵게 표시(`**[단서]**`)만 걷는다 — 본문의 `*`(가린 메일 `a***@`)는 그대로 둔다."""
+    return re.sub(r"\*\*(\[[^\]]*\])\*\*", r"\1", text)
+
+
 def test_privacy_policy_periods_match_settings_on_both_copies() -> None:
-    """정본(md)·웹 게시본(ts)이 같은 기간과 같은 공개 전 단서를 말하고, 그 값이 설정 기본값과 같다(ADR-083)."""
+    """정본(md)·웹 게시본(ts)이 항목마다 같은 기간·단서를 말하고, 그 값이 설정 기본값과 같다(ADR-083)."""
     fields = Settings.model_fields
     email_days = fields["pinvi_email_queue_retention_days"].default
-    consent_years = fields["pinvi_consent_record_retention_months"].default // 12
-    dsr_years = fields["pinvi_dsr_record_retention_months"].default // 12
+    consent = _period(fields["pinvi_consent_record_retention_months"].default)
+    dsr = _period(fields["pinvi_dsr_record_retention_months"].default)
     location_months = fields["pinvi_location_log_purge_months"].default
     wait_hours = fields["pinvi_retention_approval_min_wait_hours"].default
-    phrases = [
-        f"마지막 발송·전달 기록 후 {email_days}일",
-        f"철회·변경으로 끝난 뒤 {consent_years}년",
-        f"처리 완료(거절·철회 포함) 후 {dsr_years}년",
-        f"기록 후 {location_months}개월이 지나면 파기",
-        f"승인 후 {wait_hours}시간",
-        "[공개 전 확정: 90일 시간 기준 자동 삭제]",
-        "[공개 전 확정: 외부 보관 사본의 30일 정리 확인]",
-        "보존 기간 문구가 없다",
-        "크기 기준 순환",
-    ]
-    md = (_REPO / "docs/legal/privacy-policy.md").read_text(encoding="utf-8").replace("**", "")
+    expected = {
+        "mail": [f"마지막 발송·전달 기록 후 {email_days}일"],
+        "consent": [f"철회·변경으로 끝난 뒤 {consent}", f"처리 완료(거절·철회 포함) 후 {dsr}"],
+        "location": [f"기록 후 {location_months}개월이 지나면 파기", "보존 기간 문구가 없다"],
+        "log": ["a***@example.com", "크기 기준 순환", "[공개 전 확정: 90일 시간 기준 자동 삭제]"],
+        "backup": ["최근 7개", "[공개 전 확정: 외부 보관 사본의 30일 정리]"],
+        "trip": [
+            "활성 계정에서 먼저",
+            "메일을 받을 수 있는 경우에만",
+            "[변호사 검토 필요:",
+            "운영자가 가진 정보로는",
+        ],
+        "procedure": [f"승인 후 {wait_hours}시간"],
+    }
+    md = _normalize((_REPO / "docs/legal/privacy-policy.md").read_text(encoding="utf-8"))
     web = (_REPO / "apps/web/lib/legalDocs.ts").read_text(encoding="utf-8")
-    for phrase in phrases:
-        assert phrase in md, phrase
-        assert phrase in web, phrase
+    for item, phrases in expected.items():
+        md_head, web_head = _ITEMS[item]
+        md_text = _md_item(md, md_head)
+        web_text = _web_item(web, web_head)
+        for phrase in phrases:
+            assert phrase in md_text, (item, "md", phrase)
+            assert phrase in web_text, (item, "web", phrase)
+
+
+def test_period_labels_do_not_truncate() -> None:
+    assert _period(36) == "3년"
+    assert _period(30) == "30개월"
+
+
+def test_access_log_masks_emails_in_path_and_query() -> None:
+    record = logging.LogRecord(
+        "uvicorn.access",
+        logging.INFO,
+        __file__,
+        1,
+        '%s - "%s %s HTTP/%s" %d',
+        ("203.0.113.9:1", "GET", "/admin/users?q=alice@example.com&x=bob%40mail.co.kr", "1.1", 200),
+        None,
+    )
+    AccessLogIpMaskingFilter().filter(record)
+    assert record.getMessage() == (
+        '203.0.113.0 - "GET /admin/users?q=a***@example.com&x=b***%40mail.co.kr HTTP/1.1" 200'
+    )

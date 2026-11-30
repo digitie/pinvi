@@ -70,6 +70,7 @@ import {
   AdminRateLimitOverrideRecordSchema,
   AdminRateLimitOverrideRollbackRequestSchema,
   AdminRetentionApproveRequestSchema,
+  AdminRetentionRevokeRequestSchema,
   AdminRetentionDryRunRequestSchema,
   AdminRetentionExecuteRequestSchema,
   StorageRetentionStatusSchema,
@@ -237,6 +238,7 @@ export type AdminResetRunBody = z.infer<typeof AdminResetRunRequestSchema>;
 
 export type AdminRetentionDryRunBody = z.infer<typeof AdminRetentionDryRunRequestSchema>;
 export type AdminRetentionApproveRequest = z.infer<typeof AdminRetentionApproveRequestSchema>;
+export type AdminRetentionRevokeRequest = z.infer<typeof AdminRetentionRevokeRequestSchema>;
 
 export type AdminRetentionExecuteBody = z.infer<typeof AdminRetentionExecuteRequestSchema>;
 
@@ -694,6 +696,13 @@ export const adminApi = (client: ApiClient) => ({
       method: 'POST',
       body: JSON.stringify(AdminRetentionApproveRequestSchema.parse(body)),
       schema: AdminRetentionRunSchema,
+    }),
+
+  revokeScheduledRetention: (runId: string, body: AdminRetentionRevokeRequest) =>
+    client.request(`/admin/retention/runs/${encodeURIComponent(runId)}/revoke`, {
+      method: 'POST',
+      body: JSON.stringify(AdminRetentionRevokeRequestSchema.parse(body)),
+      schema: z.object({ revoked: z.number().int() }),
     }),
 
   getStorageRetention: () =>

@@ -84,7 +84,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         telegram_outbox_worker_lifespan(app),
         cache_target_sync_worker_lifespan(app),
         feature_reference_reconciliation_worker_lifespan(app),
-        # ADR-083 — 보존기한이 지난 개인정보를 매일 한 번 자동 파기한다(첫날은 dry-run).
+        # ADR-083 — 보존기한 파기 예약 실행(기본 꺼짐, 켜도 관리자 승인 24시간 뒤부터 실제 파기).
         retention_schedule_worker_lifespan(app),
     ):
         yield

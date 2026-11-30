@@ -37,14 +37,19 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import get_settings
 from app.core.logging import get_logger
 from app.services.admin_retention import (
+    RetentionDryRunInvalidError,
     RetentionExecutionError,
+    RetentionScopeGrewError,
+    approval_invalid_reason,
     create_retention_dry_run,
+    destroyed_total,
     execute_retention,
     finalize_avatar_purge,
     patch_retention_run_result,
     record_retention_run_failure,
     record_scheduled_retention_refusal,
     recover_stale_executing_runs,
+    revoke_scheduled_approval,
 )
 from app.services.attachment_retention import execute_attachment_retention
 
@@ -65,7 +70,14 @@ _ATTACHMENT_COUNT_KEYS = (
 )
 
 ScheduleOutcome = Literal[
-    "disabled", "not_due", "already_ran", "dry_run", "waiting", "executed", "refused"
+    "disabled",
+    "not_due",
+    "already_ran",
+    "dry_run",
+    "waiting",
+    "executed",
+    "refused",
+    "reapproval_required",
 ]
 SessionFactory = Callable[[], AbstractAsyncContextManager[AsyncSession]]
 
@@ -126,19 +138,23 @@ async def run_scheduled_retention(
         recovered = await recover_stale_executing_runs(db, now=current)
         if recovered:
             log.error("retention.schedule_recovered_stale_executing", count=recovered)
-        if await db.scalar(
-            text(
-                "SELECT 1 FROM app.retention_runs "
-                "WHERE trigger = 'schedule' AND schedule_date = :schedule_date"
-            ),
-            {"schedule_date": schedule_date},
-        ):
+        today = (
+            await db.execute(
+                text(
+                    "SELECT scope, mode FROM app.retention_runs "
+                    "WHERE trigger = 'schedule' AND schedule_date = :schedule_date"
+                ),
+                {"schedule_date": schedule_date},
+            )
+        ).all()
+        if any(row.mode == "dry_run" for row in today):
             return "already_ran"
         approval = (
             (
                 await db.execute(
                     text(
-                        "SELECT run_id, approved_by_user_id, approved_at FROM app.retention_runs "
+                        "SELECT run_id, approved_by_user_id, approved_at, candidate_snapshot "
+                        "FROM app.retention_runs "
                         "WHERE trigger = 'schedule' AND status = 'approved' "
                         "ORDER BY approved_at DESC LIMIT 1"
                     )
@@ -147,18 +163,57 @@ async def run_scheduled_retention(
             .mappings()
             .first()
         )
+        if approval is not None:
+            reason = await approval_invalid_reason(db, approval=approval, now=current)
+            if reason is not None:
+                await revoke_scheduled_approval(
+                    db, run_id=approval["run_id"], reason=reason, actor_user_id=None, now=current
+                )
+                await db.commit()
+                log.error("retention.schedule_approval_revoked", reason=reason)
+                approval = None
         if approval is None:
+            if today:
+                return "already_ran"
             return await _dry_run(db, schedule_date=schedule_date, now=current)
         wait = timedelta(hours=settings.pinvi_retention_approval_min_wait_hours)
         if approval["approved_at"] > current - wait:
             return "waiting"
-        return await _execute(
-            db,
-            schedule_date=schedule_date,
-            now=current,
-            approver_user_id=approval["approved_by_user_id"],
-            approval_run_id=approval["run_id"],
-        )
+        done = {row.scope for row in today}
+        outcomes: list[ScheduleOutcome] = []
+        # PII와 위치를 따로 돈다 — 위치 precheck(체인·대기 outbox)가 막혀도 PII 법정 파기는 진행한다.
+        scopes: tuple[Literal["pii", "location"], ...] = ("pii", "location")
+        for scope in scopes:
+            if scope in done:
+                continue
+            outcome = await _execute(
+                db,
+                scope=scope,
+                schedule_date=schedule_date,
+                now=current,
+                approver_user_id=approval["approved_by_user_id"],
+                approval_run_id=approval["run_id"],
+                baseline=_snapshot(approval["candidate_snapshot"]),
+            )
+            outcomes.append(outcome)
+            if outcome == "reapproval_required":
+                await revoke_scheduled_approval(
+                    db,
+                    run_id=approval["run_id"],
+                    reason="scope_grew",
+                    actor_user_id=None,
+                    now=current,
+                )
+                await db.commit()
+                await _dry_run(db, schedule_date=schedule_date, now=current)
+                return "reapproval_required"
+        if not outcomes:
+            return "already_ran"
+        return "executed" if "executed" in outcomes else "refused"
+
+
+def _snapshot(value: Any) -> dict[str, Any]:
+    return value if isinstance(value, dict) else {}
 
 
 async def _dry_run(db: AsyncSession, *, schedule_date: date, now: datetime) -> ScheduleOutcome:
@@ -188,31 +243,38 @@ async def _dry_run(db: AsyncSession, *, schedule_date: date, now: datetime) -> S
 async def _execute(
     db: AsyncSession,
     *,
+    scope: Literal["pii", "location"],
     schedule_date: date,
     now: datetime,
     approver_user_id: uuid.UUID,
     approval_run_id: uuid.UUID,
+    baseline: dict[str, Any],
 ) -> ScheduleOutcome:
     try:
         run, avatar_keys = await execute_retention(
             db,
             actor_user_id=None,
-            scope="all",
+            scope=scope,
             access_reason=SCHEDULED_ACCESS_REASON,
             confirm_phrase=None,
             now=now,
             trigger="schedule",
             schedule_date=schedule_date,
             audit_actor_user_id=approver_user_id,
+            baseline_snapshot=baseline,
         )
     except asyncio.CancelledError:
         # 종료 중 취소 — 영수증은 `executing`으로 남고 트랜잭션은 연결과 함께 되돌려진다. 다음 실행이 굳은 행을 정리한다.
         log.error("retention.schedule_cancelled", schedule_date=schedule_date.isoformat())
         raise
     except IntegrityError:
-        # 같은 날짜 영수증을 다른 worker가 먼저 만들었다.
+        # 같은 날짜·범위 영수증을 다른 worker가 먼저 만들었다.
         await db.rollback()
         return "already_ran"
+    except (RetentionScopeGrewError, RetentionDryRunInvalidError) as exc:
+        await db.rollback()
+        log.error("retention.schedule_reapproval_required", code=exc.code, scope=scope)
+        return "reapproval_required"
     except RetentionExecutionError as exc:
         await db.rollback()
         if exc.run_id is None:
@@ -220,7 +282,7 @@ async def _execute(
                 await record_scheduled_retention_refusal(
                     db,
                     schedule_date=schedule_date,
-                    scope="all",
+                    scope=scope,
                     access_reason=SCHEDULED_ACCESS_REASON,
                     error=exc,
                     now=now,
@@ -228,7 +290,7 @@ async def _execute(
             except IntegrityError:
                 await db.rollback()
                 return "already_ran"
-        log.error("retention.schedule_refused", code=exc.code, run_id=str(exc.run_id))
+        log.error("retention.schedule_refused", code=exc.code, scope=scope, run_id=str(exc.run_id))
         return "refused"
     try:
         await db.commit()
@@ -236,25 +298,50 @@ async def _execute(
         await record_retention_run_failure(db, run.run_id, exc)
         log.error("retention.schedule_commit_failed", run_id=str(run.run_id))
         return "refused"
-    run = await finalize_avatar_purge(db, run=run, storage_keys=avatar_keys)
-    try:
-        attachments: dict[str, Any] = await _drain_attachment_retention(db)
-    except Exception as exc:
-        await db.rollback()
-        attachments = {"error": type(exc).__name__}
-        log.error("retention.schedule_attachment_failed", error=type(exc).__name__)
-    run = await patch_retention_run_result(
-        db,
-        run=run,
-        updates={"attachments": attachments, "approval_run_id": str(approval_run_id)},
-    )
+    updates: dict[str, Any] = {"approval_run_id": str(approval_run_id)}
+    if scope == "pii":
+        run = await finalize_avatar_purge(db, run=run, storage_keys=avatar_keys)
+        try:
+            attachments: dict[str, Any] = await _drain_attachment_retention(db)
+        except Exception as exc:
+            await db.rollback()
+            attachments = {"error": type(exc).__name__}
+            log.error("retention.schedule_attachment_failed", error=type(exc).__name__)
+        updates["attachments"] = attachments
+        updates["destroyed_total"] = destroyed_total({**run.result, "attachments": attachments})
+    run = await patch_retention_run_result(db, run=run, updates=updates)
     log.info(
         "retention.schedule_executed",
         run_id=str(run.run_id),
+        scope=scope,
         schedule_date=schedule_date.isoformat(),
         result=_counts(run.result),
     )
     return "executed"
+
+
+async def revoke_approvals_when_disabled(session_factory: SessionFactory) -> int:
+    """스위치(kill switch·예약 실행) 중 하나라도 꺼진 채 API가 뜨면 살아 있는 승인을 무효로 한다(재리뷰).
+
+    스위치는 env라 바뀌려면 재기동이 필요하다 — 기동 때 한 번 보면 "승인 뒤 스위치를 내렸다 올림"을 놓치지 않는다.
+    """
+    async with session_factory() as db:
+        revoked = await revoke_scheduled_approval(
+            db, run_id=None, reason="switch_off", actor_user_id=None, now=datetime.now(UTC)
+        )
+        await db.commit()
+    if revoked:
+        log.info("retention.schedule_approval_revoked", reason="switch_off", count=revoked)
+    return revoked
+
+
+async def _revoke_quietly(session_factory: SessionFactory) -> None:
+    try:
+        await revoke_approvals_when_disabled(session_factory)
+    except asyncio.CancelledError:
+        raise
+    except Exception as exc:
+        log.error("retention.schedule_approval_revoke_failed", error=type(exc).__name__)
 
 
 async def _schedule_loop(session_factory: SessionFactory, interval: float) -> None:
@@ -273,12 +360,22 @@ async def _schedule_loop(session_factory: SessionFactory, interval: float) -> No
 @asynccontextmanager
 async def retention_schedule_worker_lifespan(app: FastAPI) -> AsyncIterator[None]:
     settings = get_settings()
+    from app.db.session import async_session_factory
+
     if not (
         settings.pinvi_retention_execute_enabled and settings.pinvi_retention_auto_execute_enabled
     ):
-        yield
+        # 꺼진 채 뜨면 살아 있는 승인을 무효로 한다(기동을 막지 않는다 — 실패해도 로그만).
+        cleanup = asyncio.create_task(
+            _revoke_quietly(async_session_factory), name="retention-approval-revoke"
+        )
+        try:
+            yield
+        finally:
+            cleanup.cancel()
+            with suppress(asyncio.CancelledError):
+                await cleanup
         return
-    from app.db.session import async_session_factory
 
     task = asyncio.create_task(
         _schedule_loop(async_session_factory, settings.pinvi_retention_auto_check_interval_seconds),

@@ -8,6 +8,7 @@ import uuid
 from contextlib import suppress
 from datetime import UTC, date, datetime, timedelta
 from typing import Any, Literal
+from zoneinfo import ZoneInfo
 
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -27,15 +28,21 @@ from app.services.admin_etl import (
     build_location_log_archive_summary,
     build_pii_retention_summary,
 )
+from app.services.attachment_retention import retention_status
 from app.services.record_retention import (
     build_record_retention_summary,
     execute_location_archive_purge,
     execute_record_retention,
     execute_withdrawn_content,
 )
+from app.services.retention_guard import app_fingerprint, retention_params, scope_growth
 
 RetentionScope = Literal["all", "pii", "location"]
 RetentionTrigger = Literal["admin", "schedule"]
+
+KST = ZoneInfo("Asia/Seoul")
+#: 수동 실행이 가리킬 수 있는 dry-run의 최대 나이(재리뷰 — 승인 없는 수동 경로도 최근 숫자를 보고 실행한다).
+MANUAL_DRY_RUN_MAX_AGE = timedelta(hours=24)
 
 
 class RetentionExecutionError(Exception):
@@ -60,6 +67,22 @@ class RetentionConfirmPhraseError(RetentionExecutionError):
 
 class RetentionPrecheckError(RetentionExecutionError):
     code = "RETENTION_PRECHECK_FAILED"
+
+
+class RetentionDryRunInvalidError(RetentionPrecheckError):
+    """수동 실행이 가리킨 dry-run이 없거나, 오래됐거나(24시간), 범위·기간·앱 버전이 지금과 다르다."""
+
+    code = "RETENTION_DRY_RUN_INVALID"
+
+
+class RetentionScopeGrewError(RetentionPrecheckError):
+    """실행 시점 후보가 승인·dry-run 스냅샷보다 급증했다(`retention_guard.scope_growth`). 재확인이 필요하다."""
+
+    code = "RETENTION_SCOPE_GREW"
+
+    def __init__(self, message: str, *, grew: list[str]) -> None:
+        super().__init__(message)
+        self.grew = grew
 
 
 logger = logging.getLogger(__name__)
@@ -87,6 +110,7 @@ async def build_retention_summary(
     return AdminRetentionSummary(
         generated_at=current,
         execute_enabled=settings.pinvi_retention_execute_enabled,
+        # 실제 확인 문구는 `<이 값> <dry-run id 앞 8자리>`다 — 직전 dry-run을 가리켜야만 실행된다(재리뷰).
         confirm_phrase=settings.pinvi_retention_execute_confirm_phrase,
         pii_retention=pii,
         audit_retention=audit,
@@ -95,7 +119,8 @@ async def build_retention_summary(
         schedule_approved_at=await db.scalar(
             text(
                 "SELECT max(approved_at) FROM app.retention_runs "
-                "WHERE trigger = 'schedule' AND status = 'approved'"
+                "WHERE trigger = 'schedule' AND status = 'approved' "
+                "AND approval_revoked_at IS NULL"
             )
         ),
         auto_execute_enabled=bool(
@@ -114,14 +139,8 @@ async def list_retention_runs(
     rows = (
         await db.execute(
             text(
-                """
-                SELECT run_id, mode, scope, status, candidate_snapshot, result,
-                       kill_switch_enabled, access_reason, actor_user_id, trigger, schedule_date,
-                       approved_by_user_id, approved_at, error_message, started_at, completed_at, created_at, updated_at
-                FROM app.retention_runs
-                ORDER BY created_at DESC
-                LIMIT :page_size
-                """
+                f"SELECT {_RUN_COLUMNS} FROM app.retention_runs "  # noqa: S608 - 고정 컬럼
+                "ORDER BY created_at DESC LIMIT :page_size"
             ),
             {"page_size": page_size},
         )
@@ -141,7 +160,8 @@ async def create_retention_dry_run(
 ) -> AdminRetentionRun:
     current = now or datetime.now(UTC)
     pii, audit, location, record = await _collect_candidates(db, scope=scope, now=current)
-    snapshot = _candidate_snapshot(pii, audit, location, record, scope=scope)
+    trash = await _trash_purge_candidates(db) if scope in ("all", "pii") else None
+    snapshot = _candidate_snapshot(pii, audit, location, record, scope=scope, trash=trash)
     row = (
         (
             await db.execute(
@@ -181,21 +201,42 @@ async def execute_retention(
     trigger: RetentionTrigger = "admin",
     schedule_date: date | None = None,
     audit_actor_user_id: uuid.UUID | None = None,
+    dry_run_id: uuid.UUID | None = None,
+    baseline_snapshot: dict[str, Any] | None = None,
 ) -> tuple[AdminRetentionRun, list[str]]:
-    """파기 실행. 관리자 실행은 확인 문구가, 예약 실행(ADR-083)은 하루 한 행(`schedule_date`)이 연다.
+    """파기 실행. 관리자 실행은 직전 dry-run과 그 id가 든 확인 문구가, 예약 실행(ADR-083)은 승인한 dry-run이 연다.
 
-    kill-switch는 두 경로 모두에 걸린다 — 끄면 예약 실행도 멈춘다.
+    - kill-switch는 두 경로 모두에 걸린다 — 끄면 예약 실행도 멈춘다.
+    - `dry_run_id`(관리자 라우트는 늘 준다): 24시간 안의 같은 범위 관리자 dry-run이어야 하고, 확인 문구는
+      `<설정 문구> <dry-run id 앞 8자리>`다. 그 스냅샷이 범위 비교 기준이 된다.
+    - `baseline_snapshot`(예약 실행): 승인한 dry-run 스냅샷. 기간·앱 버전이 다르거나 후보가 급증하면 실행하지 않는다.
     """
     current = now or datetime.now(UTC)
     settings = get_settings()
     if not settings.pinvi_retention_execute_enabled:
         raise RetentionKillSwitchDisabledError("retention execute kill-switch is disabled")
-    if trigger == "admin" and confirm_phrase != settings.pinvi_retention_execute_confirm_phrase:
-        raise RetentionConfirmPhraseError("retention execute confirm phrase mismatch")
+    if trigger == "admin":
+        expected = settings.pinvi_retention_execute_confirm_phrase
+        if dry_run_id is not None:
+            expected = f"{expected} {str(dry_run_id)[:8]}"
+            baseline_snapshot = await _manual_dry_run_baseline(
+                db, dry_run_id=dry_run_id, scope=scope, now=current
+            )
+        if confirm_phrase != expected:
+            raise RetentionConfirmPhraseError("retention execute confirm phrase mismatch")
 
     pii, audit, location, record = await _collect_candidates(db, scope=scope, now=current)
     _assert_location_precheck(location, scope=scope)
-    snapshot = _candidate_snapshot(pii, audit, location, record, scope=scope)
+    trash = await _trash_purge_candidates(db) if scope in ("all", "pii") else None
+    snapshot = _candidate_snapshot(pii, audit, location, record, scope=scope, trash=trash)
+    if baseline_snapshot is not None:
+        _assert_same_basis(baseline_snapshot, snapshot)
+        grew = scope_growth(baseline_snapshot, snapshot, scope=scope)
+        if grew:
+            raise RetentionScopeGrewError(
+                "retention candidates grew beyond the approved snapshot: " + ", ".join(grew),
+                grew=grew,
+            )
     await _assert_no_concurrent_execution(db)
     # 영수증 행은 **파괴적 작업과 같은 트랜잭션에 두지 않는다**(T-338). 같이 두면 실패 시 라우트의
     # `rollback()`이 작업과 함께 영수증까지 지워, "무엇을 시도했고 어디서 멈췄는가"가 남지 않는다.
@@ -272,6 +313,8 @@ async def execute_retention(
             result["location"] = location_result
         if audit:
             result["skipped_admin_audit_pii_over_retention"] = audit.admin_audit_pii_over_retention
+        # 실제로 지우거나 바꾼 건수의 합 — 0111 downgrade 거부 판정이 읽는다(파기한 실행만 센다).
+        result["destroyed_total"] = destroyed_total(result)
         row = (
             (
                 await db.execute(
@@ -387,6 +430,16 @@ async def _collect_candidates(
     return pii, audit, location, record
 
 
+async def _trash_purge_candidates(db: AsyncSession) -> dict[str, int]:
+    """휴지통 자동 영구 삭제(예약 실행이 `attachment_retention`으로 이어 하는 단계) 대상 — 이용자가 직접 버린 여행 포함."""
+    status = await retention_status(db)
+    return {
+        "expired_trips": int(status.get("expired_trips") or 0),
+        "eligible_attachments": int(status.get("eligible_attachments") or 0),
+        "expired_uploads": int(status.get("expired_uploads") or 0),
+    }
+
+
 def _candidate_snapshot(
     pii: AdminPiiRetentionSummary | None,
     audit: AdminAuditRetentionSummary | None,
@@ -394,9 +447,13 @@ def _candidate_snapshot(
     record: AdminRecordRetentionSummary | None,
     *,
     scope: RetentionScope,
+    trash: dict[str, int] | None = None,
 ) -> dict[str, Any]:
     return {
         "scope": scope,
+        "params": retention_params(get_settings()),
+        "app": app_fingerprint(),
+        "trash_purge": trash,
         "pii_retention": None if pii is None else pii.model_dump(mode="json"),
         "audit_retention": None if audit is None else audit.model_dump(mode="json"),
         "location_log_archive": None if location is None else location.model_dump(mode="json"),
@@ -575,16 +632,23 @@ async def approve_scheduled_dry_run(
 ) -> AdminRetentionRun:
     """예약 dry-run 영수증을 승인한다(ADR-083). 이 승인이 24시간 지나야 예약 실행이 실제로 지운다.
 
-    가장 최근의 예약 dry-run만 승인할 수 있다 — 오래된 숫자로 무장하지 않게. 감사 기록은 라우트가 남긴다.
+    거부하는 경우: 가장 최근 예약 영수증이 아님, 이미 승인·해제됨, KST 어제보다 오래됨(신선도), 기간 파라미터·앱 버전·
+    파기 범주가 지금과 다름, kill switch나 예약 실행이 꺼져 있음. 감사 기록은 라우트가 남긴다.
     """
     current = now or datetime.now(UTC)
+    settings = get_settings()
+    if not (
+        settings.pinvi_retention_execute_enabled
+        and getattr(settings, "pinvi_retention_auto_execute_enabled", False)
+    ):
+        raise RetentionApprovalError("retention execute and auto-execute must both be enabled")
     latest = (
         (
             await db.execute(
                 text(
-                    "SELECT run_id, mode, status FROM app.retention_runs "
-                    "WHERE trigger = 'schedule' ORDER BY schedule_date DESC, created_at DESC LIMIT 1 "
-                    "FOR UPDATE"
+                    "SELECT run_id, mode, status, schedule_date, candidate_snapshot "
+                    "FROM app.retention_runs WHERE trigger = 'schedule' "
+                    "ORDER BY schedule_date DESC, created_at DESC LIMIT 1 FOR UPDATE"
                 )
             )
         )
@@ -595,16 +659,25 @@ async def approve_scheduled_dry_run(
         raise RetentionApprovalError("only the latest scheduled dry-run receipt can be approved")
     if latest["mode"] != "dry_run" or latest["status"] != "dry_run":
         raise RetentionApprovalError("the receipt is not an unapproved scheduled dry-run")
+    if latest["schedule_date"] < kst_date(current) - timedelta(days=1):
+        raise RetentionApprovalError("the scheduled dry-run is older than yesterday (KST)")
+    try:
+        _assert_same_basis(
+            _dict(latest["candidate_snapshot"]),
+            {
+                "params": retention_params(settings),
+                "app": app_fingerprint(),
+            },
+        )
+    except RetentionDryRunInvalidError as exc:
+        raise RetentionApprovalError(str(exc)) from exc
     row = (
         (
             await db.execute(
                 text(
-                    "UPDATE app.retention_runs SET status = 'approved', approved_at = :now, "
+                    "UPDATE app.retention_runs SET status = 'approved', approved_at = :now, "  # noqa: S608
                     "approved_by_user_id = :approver WHERE run_id = :run_id "
-                    "RETURNING run_id, mode, scope, status, candidate_snapshot, result, "
-                    "kill_switch_enabled, access_reason, actor_user_id, trigger, schedule_date, "
-                    "approved_by_user_id, approved_at, error_message, started_at, completed_at, "
-                    "created_at, updated_at"
+                    f"RETURNING {_RUN_COLUMNS}"
                 ),
                 {"now": current, "approver": approver_user_id, "run_id": run_id},
             )
@@ -613,6 +686,83 @@ async def approve_scheduled_dry_run(
         .one()
     )
     return _run_from_row(row)
+
+
+async def revoke_scheduled_approval(
+    db: AsyncSession,
+    *,
+    run_id: uuid.UUID | None,
+    reason: str,
+    actor_user_id: uuid.UUID | None,
+    now: datetime,
+) -> int:
+    """승인을 해제한다(`approved` → `revoked`). `run_id`가 None이면 살아 있는 승인 전부. 해제한 행 수를 돌려준다.
+
+    해제 뒤 예약 실행은 다시 dry-run 영수증만 남기고 재승인을 기다린다.
+    """
+    result = await db.execute(
+        text(
+            "UPDATE app.retention_runs SET status = 'revoked', approval_revoked_at = :now, "
+            "approval_revoked_reason = :reason, approval_revoked_by_user_id = :actor "
+            "WHERE trigger = 'schedule' AND status = 'approved' "
+            "AND (CAST(:run_id AS uuid) IS NULL OR run_id = CAST(:run_id AS uuid))"
+        ),
+        {"now": now, "reason": reason[:32], "actor": actor_user_id, "run_id": run_id},
+    )
+    return int(result.rowcount or 0)  # type: ignore[attr-defined]
+
+
+async def approval_invalid_reason(
+    db: AsyncSession,
+    *,
+    approval: Any,
+    now: datetime,
+) -> str | None:
+    """살아 있는 승인이 더는 유효하지 않은 이유. 유효하면 None.
+
+    - `approver_lost_role`: 승인자가 admin·cpo가 아니거나 비활성·탈퇴 중이다.
+    - `params_changed`·`app_changed`: 기간 파라미터, 앱 revision, 파기 범주가 승인 때와 다르다.
+    - `receipt_gap`: 승인 뒤 예약 영수증이 하루 넘게 빠졌다(스위치를 내렸다 올렸거나 worker가 멈췄다). 첫 실행 대기
+      (승인 + 대기 시간)까지는 공백으로 보지 않는다.
+    """
+    settings = get_settings()
+    approver = (
+        (
+            await db.execute(
+                text(
+                    "SELECT roles, status, deleted_at, is_active FROM app.users "
+                    "WHERE user_id = :user_id"
+                ),
+                {"user_id": approval["approved_by_user_id"]},
+            )
+        )
+        .mappings()
+        .first()
+    )
+    roles = set(approver["roles"] or []) if approver is not None else set()
+    if (
+        approver is None
+        or not roles & {"admin", "cpo"}
+        or approver["status"] != "active"
+        or approver["deleted_at"] is not None
+        or not approver["is_active"]
+    ):
+        return "approver_lost_role"
+    snapshot = _dict(approval["candidate_snapshot"])
+    if snapshot.get("params") != retention_params(settings):
+        return "params_changed"
+    if snapshot.get("app") != app_fingerprint():
+        return "app_changed"
+    last_receipt = await db.scalar(
+        text("SELECT max(schedule_date) FROM app.retention_runs WHERE trigger = 'schedule'")
+    )
+    wait = timedelta(hours=int(getattr(settings, "pinvi_retention_approval_min_wait_hours", 24)))
+    reference = max(
+        d for d in (last_receipt, kst_date(approval["approved_at"] + wait)) if d is not None
+    )
+    if kst_date(now) - reference > timedelta(days=1):
+        return "receipt_gap"
+    return None
 
 
 async def recover_stale_executing_runs(db: AsyncSession, *, now: datetime) -> int:
@@ -627,7 +777,10 @@ async def recover_stale_executing_runs(db: AsyncSession, *, now: datetime) -> in
             "UPDATE app.retention_runs SET status = 'failed', completed_at = :now, "
             "error_message = 'STALE_EXECUTING', "
             "result = result || jsonb_build_object('error', 'STALE_EXECUTING') "
-            "WHERE status = 'executing' AND started_at < :cutoff"
+            "WHERE status = 'executing' AND started_at < :cutoff "
+            # 아직 그 실행의 세션이 살아 있으면(긴 실행) 건드리지 않는다 — 실행은 application_name에 run id를 단다.
+            "AND NOT EXISTS (SELECT 1 FROM pg_stat_activity activity "
+            "WHERE activity.application_name = 'pinvi-retention-execute:' || run_id::text)"
         ),
         {"now": now, "cutoff": now - timedelta(hours=hours)},
     )
@@ -753,12 +906,90 @@ def _run_from_row(row: Any) -> AdminRetentionRun:
         schedule_date=row["schedule_date"],
         approved_by_user_id=row["approved_by_user_id"],
         approved_at=row["approved_at"],
+        approval_revoked_at=row["approval_revoked_at"],
+        approval_revoked_reason=row["approval_revoked_reason"],
+        approval_revoked_by_user_id=row["approval_revoked_by_user_id"],
         error_message=row["error_message"],
         started_at=row["started_at"],
         completed_at=row["completed_at"],
         created_at=row["created_at"],
         updated_at=row["updated_at"],
     )
+
+
+def kst_date(value: datetime) -> date:
+    return value.astimezone(KST).date()
+
+
+def _assert_same_basis(baseline: dict[str, Any], current: dict[str, Any]) -> None:
+    """기준 스냅샷과 지금의 기간 파라미터·앱 revision·파기 범주가 같아야 한다."""
+    if baseline.get("params") != current.get("params"):
+        raise RetentionDryRunInvalidError("retention period parameters changed since the dry-run")
+    if baseline.get("app") != current.get("app"):
+        raise RetentionDryRunInvalidError(
+            "app revision or retention categories changed since the dry-run"
+        )
+
+
+async def _manual_dry_run_baseline(
+    db: AsyncSession, *, dry_run_id: uuid.UUID, scope: RetentionScope, now: datetime
+) -> dict[str, Any]:
+    row = (
+        (
+            await db.execute(
+                text(
+                    "SELECT mode, scope, status, trigger, created_at, candidate_snapshot "
+                    "FROM app.retention_runs WHERE run_id = :run_id"
+                ),
+                {"run_id": dry_run_id},
+            )
+        )
+        .mappings()
+        .first()
+    )
+    if row is None or row["mode"] != "dry_run" or row["trigger"] != "admin":
+        raise RetentionDryRunInvalidError("dry_run_id is not an admin dry-run receipt")
+    if row["scope"] != scope:
+        raise RetentionDryRunInvalidError("dry-run scope differs from the execute scope")
+    if row["created_at"] < now - MANUAL_DRY_RUN_MAX_AGE:
+        raise RetentionDryRunInvalidError("dry-run is older than 24 hours — run a new dry-run")
+    return _dict(row["candidate_snapshot"])
+
+
+_DESTROYED_KEYS = frozenset(
+    {
+        "anonymized_users",
+        "deleted_oauth_identities",
+        "trips_transferred",
+        "trips_trashed",
+        "memberships_removed",
+        "comments_anonymized",
+        "share_links_revoked",
+        "telegram_targets_removed",
+        "mcp_tokens_revoked",
+        "email_token_links_removed",
+        "email_queue_deleted",
+        "consent_events_deleted",
+        "user_consents_deleted",
+        "dsr_requests_deleted",
+        "archived_rows",
+        "deleted_active_rows",
+        "archive_rows_purged",
+        "trips_deleted",
+        "objects_deleted",
+    }
+)
+
+
+def destroyed_total(result: dict[str, Any]) -> int:
+    """결과 dict에서 실제 파기·이전 건수만 더한다(세션·토큰 같은 만료 정리는 넣지 않는다)."""
+    total = 0
+    for value in result.values():
+        if isinstance(value, dict):
+            total += sum(
+                int(v) for k, v in value.items() if k in _DESTROYED_KEYS and isinstance(v, int)
+            )
+    return total
 
 
 def _dict(value: Any) -> dict[str, Any]:
@@ -773,8 +1004,16 @@ def _as_int(value: Any) -> int:
     return int(value or 0)
 
 
+#: 영수증 행의 컬럼 목록(정본 하나). 응답 모델 `AdminRetentionRun`과 `_run_from_row`가 이 순서를 읽는다.
+_RUN_COLUMNS = (
+    "run_id, mode, scope, status, candidate_snapshot, result, kill_switch_enabled, access_reason, "
+    "actor_user_id, trigger, schedule_date, approved_by_user_id, approved_at, approval_revoked_at, "
+    "approval_revoked_reason, approval_revoked_by_user_id, error_message, started_at, completed_at, "
+    "created_at, updated_at"
+)
+
 _INSERT_RUN_SQL = text(
-    """
+    f"""
     INSERT INTO app.retention_runs (
       mode, scope, status, candidate_snapshot, result, kill_switch_enabled, confirm_phrase,
       access_reason, actor_user_id, trigger, schedule_date, started_at, completed_at,
@@ -785,43 +1024,31 @@ _INSERT_RUN_SQL = text(
       :kill_switch_enabled, :confirm_phrase, :access_reason, :actor_user_id, :trigger,
       :schedule_date, :started_at, :completed_at, :error_message
     )
-    RETURNING run_id, mode, scope, status, candidate_snapshot, result, kill_switch_enabled,
-              access_reason, actor_user_id, trigger, schedule_date, approved_by_user_id,
-              approved_at, error_message, started_at,
-              completed_at,
-              created_at, updated_at
-    """
+    RETURNING {_RUN_COLUMNS}
+    """  # noqa: S608 - 고정 컬럼 목록만 끼운다.
 )
 
 _UPDATE_RUN_SQL = text(
-    """
+    f"""
     UPDATE app.retention_runs
     SET status = :status,
         result = CAST(:result AS jsonb),
         completed_at = :completed_at,
         error_message = :error_message
     WHERE run_id = :run_id
-    RETURNING run_id, mode, scope, status, candidate_snapshot, result, kill_switch_enabled,
-              access_reason, actor_user_id, trigger, schedule_date, approved_by_user_id,
-              approved_at, error_message, started_at,
-              completed_at,
-              created_at, updated_at
-    """
+    RETURNING {_RUN_COLUMNS}
+    """  # noqa: S608 - 고정 컬럼 목록만 끼운다.
 )
 
 #: `finalize_avatar_purge` 전용 — 이미 `completed`로 확정된 run의 `result`만 후속으로 patch한다.
 #: `status`/`completed_at`/`error_message`는 건드리지 않는다.
 _PATCH_RUN_RESULT_SQL = text(
-    """
+    f"""
     UPDATE app.retention_runs
     SET result = CAST(:result AS jsonb)
     WHERE run_id = :run_id
-    RETURNING run_id, mode, scope, status, candidate_snapshot, result, kill_switch_enabled,
-              access_reason, actor_user_id, trigger, schedule_date, approved_by_user_id,
-              approved_at, error_message, started_at,
-              completed_at,
-              created_at, updated_at
-    """
+    RETURNING {_RUN_COLUMNS}
+    """  # noqa: S608 - 고정 컬럼 목록만 끼운다.
 )
 
 #: 실패 영수증 전용. **`executing`인 run만** 바꾼다.

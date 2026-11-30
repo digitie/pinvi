@@ -654,7 +654,8 @@ async def _terminate_restore_process(
 async def _database_identity(database_url: str) -> dict[str, str]:
     """Read the immutable database identity used to bind a schema swap."""
 
-    engine = create_async_engine(database_url, poolclass=NullPool)
+    # 예외 문자열에 SQL 바인드 값이 실리지 않게 한다(ADR-083).
+    engine = create_async_engine(database_url, poolclass=NullPool, hide_parameters=True)
     try:
         async with engine.connect() as conn:
             row = (

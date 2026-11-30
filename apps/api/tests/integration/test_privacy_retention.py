@@ -221,7 +221,7 @@ async def test_withdrawn_owner_trips_go_to_best_member_and_only_solo_trips_are_t
     assert by_trip[active_first] == {(disabled_co_owner, "co_owner")}
     assert foreign not in by_trip  # 탈퇴자의 동반자 자리는 지운다
     # 진짜 단독 소유 여행만 휴지통 — 지금부터 30일 유예
-    assert rows[solo].status == "archived"
+    assert rows[solo].status == "draft"  # status는 그대로 — 운영자 복구 때 원래 상태로 돌아온다
     assert rows[solo].deleted_at is not None and rows[solo].deleted_at >= started
     assert rows[recent_trip].deleted_at is None  # 유예 중인 탈퇴자는 건드리지 않는다
     assert comment_author is None

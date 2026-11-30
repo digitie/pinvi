@@ -261,7 +261,8 @@ ADR 필요 — Sprint 6 또는 v2.
 
 2026-11-30 소유자 결정("권장대로 진행", ADR-083)으로 1~7을 해소했다(처리방침 draft-0.3):
 
-1. ~~파기 실행이 수동~~ → 관리자 승인 24시간 뒤부터 매일 자동(`retention_scheduler`, kill-switch·예약 기본 off)
+1. ~~파기 실행이 수동~~ → 관리자 승인 24시간 뒤부터 매일 자동(`retention_scheduler`, kill-switch·예약 기본 off). 승인 신선도·
+   무효화·범위 급증 재승인·수동 실행 dry-run 게이트는 ADR-083 §8
 2. ~~탈퇴 시 단독 소유 여행·메모·댓글·첨부가 남는다~~ → 유예 30일 뒤 동반자 이전, 단독만 휴지통(30일 유예)·기여분 익명화
    (`record_retention.execute_withdrawn_content`)
 3. ~~`email_queue` 파기 없음~~ → 30일, 토큰 링크는 발송 직후 제거(재발송 409)

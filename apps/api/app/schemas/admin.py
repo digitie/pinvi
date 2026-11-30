@@ -333,6 +333,7 @@ class AdminRecordRetentionSummary(BaseModel):
     withdrawn_users: int = 0
     withdrawn_users_not_yet_anonymized: int = 0
     withdrawn_trips_to_inactive_heir: int = 0
+    withdrawn_trips_held: int = 0
     withdrawn_trash_attachments: int = 0
     withdrawn_shared_pois_kept: int = 0
     withdrawn_shared_attachments_kept: int = 0
@@ -389,7 +390,9 @@ class AdminRetentionRun(BaseModel):
     run_id: uuid.UUID
     mode: Literal["dry_run", "execute"]
     scope: Literal["all", "pii", "location"]
-    status: Literal["dry_run", "approved", "executing", "completed", "failed", "rolled_back"]
+    status: Literal[
+        "dry_run", "approved", "revoked", "executing", "completed", "failed", "rolled_back"
+    ]
     candidate_snapshot: dict[str, Any] = Field(default_factory=dict)
     result: dict[str, Any] = Field(default_factory=dict)
     kill_switch_enabled: bool = False
@@ -401,6 +404,10 @@ class AdminRetentionRun(BaseModel):
     # 예약 dry-run 영수증의 관리자 승인(ADR-083). 승인 24시간 뒤부터 예약 실행이 실제로 지운다.
     approved_by_user_id: uuid.UUID | None = None
     approved_at: datetime | None = None
+    # 승인 무효화(관리자 해제·스위치 내림·영수증 공백·기간/앱 변경·범위 급증·승인자 권한 상실).
+    approval_revoked_at: datetime | None = None
+    approval_revoked_reason: str | None = None
+    approval_revoked_by_user_id: uuid.UUID | None = None
     error_message: str | None = None
     started_at: datetime | None = None
     completed_at: datetime | None = None
@@ -426,6 +433,10 @@ class AdminRetentionApproveRequest(BaseModel):
     access_reason: str = Field(min_length=1, max_length=500)
 
 
+class AdminRetentionRevokeRequest(BaseModel):
+    access_reason: str = Field(min_length=1, max_length=500)
+
+
 class AdminRetentionDryRunRequest(BaseModel):
     scope: Literal["all", "pii", "location"] = "all"
     access_reason: str = Field(min_length=1, max_length=500)
@@ -434,7 +445,10 @@ class AdminRetentionDryRunRequest(BaseModel):
 class AdminRetentionExecuteRequest(BaseModel):
     scope: Literal["all", "pii", "location"] = "all"
     access_reason: str = Field(min_length=1, max_length=500)
-    confirm_phrase: str = Field(min_length=1, max_length=80)
+    # `<설정 확인 문구> <dry_run_id 앞 8자리>` — 직전 dry-run을 가리켜야 실행된다(ADR-083 재리뷰).
+    confirm_phrase: str = Field(min_length=1, max_length=120)
+    # 24시간 안의 같은 범위 관리자 dry-run. 그 스냅샷보다 후보가 급증하면 409 `RETENTION_SCOPE_GREW`.
+    dry_run_id: uuid.UUID
 
 
 class AdminRetentionRunListResponse(BaseModel):
