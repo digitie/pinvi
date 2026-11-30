@@ -1,3 +1,14 @@
+## 2026-11-30 (claude) — Map #1590(770cef68) user·admin/full 재vendor — 반려동물 필드 제거 짝
+
+- Map `770cef68fef7b1bbcbe6c34af6e72a4f67f34970`(#1590 머지 커밋, 재vendor 시점 Map main과 같음)의 `openapi.user.json`·
+  `openapi.json`을 byte-exact vendor(user `00dbddd8…`, admin/full `a4ffdd19…`; service `c75e0c54…` 불변 확인), 스냅샷 핀
+  (`_kor_travel_map_snapshot_pin.py`·admin 계약 시험 리터럴·`test_kor_travel_map_contract.py` `_UPSTREAM_COMMIT`/`_SNAPSHOT_SHA256`
+  — CI user-surface pin) 갱신, `scripts/generate_m05_pair_contract.py --write`로 M05 pair 계약 재유도.
+- 바뀐 것: `PlaceVisitorInfo.pet_policy`·`PetPolicy`·enum `pet_policy`/`pet` 제거(파괴적). 소비 코드·소비 필드 핀은 #825가
+  먼저 지웠으므로 앱 코드 변경 없음.
+- 회전 preflight 대응 검사(Manager `m05_isolated_e2e.py --rotation-preflight`의 digest 대조)를 로컬 read-only로 재현했다 —
+  PR 본문 참조.
+
 ## 2026-11-30 (claude) — 개인정보 보존기한 자동 파기·탈퇴 회원 콘텐츠·로그 가림(ADR-083, 처리방침 draft-0.3)
 
 - 소유자 결정(2026-11-30 "권장대로 진행"): 메일 발송 기록 30일, 서버 로그 90일·이메일/IP 가림, 동의 이력·DSR 3년,
@@ -37,6 +48,7 @@
   `occurred_at` 정확 + 다중 앵커 + 트리거 6개월 하한, bridge precheck는 체인상 직전 행, WebSocket 로그 IP 가림·
   `hide_parameters`, 텔레그램 채팅 ID 탈퇴 즉시 삭제, Dagster 감시 05:30·2일 멈춤 알림, 0111 downgrade 금지, 처리방침 정본↔웹
   단서·기간 일치 시험. #720 실패 초대 7통은 재발송하지 않는다(소유자 결정).
+
 ## 2026-11-30 (claude) — 이용 안내 반려동물 상세(`pet_policy`)·배지 제거 — Map ADR-126 개정 짝
 
 - 소유자 결정(Map 쪽): TourAPI 반려동물 동반여행 서비스(`KorPetTourService2`/`detailPetTour2`)를 쓰지 않는다(활용신청 안 함).

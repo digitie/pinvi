@@ -5,6 +5,13 @@
 > **상태(중대 변화)**: 2026-06-08 기준 **kor-travel-map이 운영급 HTTP API를 이미 구축했다.**
 > 더 이상 "목표/aspirational"이 아니라 **실재하는 계약**이다 — ADR-026/027(DEC-01=B)
 > 의 전제가 충족됨.
+> **2026-11-30 재vendor (user·admin/full, Map #1590 반려동물 필드 제거 짝)**: Map `770cef68fef7b1bbcbe6c34af6e72a4f67f34970`(#1590)
+> user `00dbddd8b397ef65f4e765181cfbf3588179a965ba0a4dbf24821e10977c9778`, admin(full)
+> `a4ffdd191645442c09daa730c3a9c01713a4e98853901756c13481e7d47d325d`(service `c75e0c54…` 불변). **파괴적 변경**:
+> `PlaceVisitorInfo.pet_policy`·스키마 `PetPolicy`·enum 값 `pet_policy`(`truncated_fields`, maxItems 17→16)·`pet`
+> (`freshness.section`, maxItems 4→3) 제거(Map ADR-126 개정 2026-11-30). PinVi 소비 코드·소비 필드 핀은 #825에서 이미
+> 지웠다 — 이 재vendor는 앱 코드 변경 없음. 회전은 이 PR 머지 뒤(#1590 Map + 이 재vendor 전 PinVi는 rotation-preflight 실패).
+>
 > **2026-11-30 재vendor (user·admin/full, Map main 짝 맞춤)**: Map `5a2d4fdd8c1b0ed876e30db2d1977012244e3835`(#1582)
 > user `6d14dba099b95d3ef5885a6402b9657d3186e1a8bfc4c5338a6c70b6e1df0597`, admin(full)
 > `b7955c83e6c89483d2c953fe0472ac1091fc2a67536dfa252b5912fab44119e4`(service `c75e0c54…` 불변). Manager 회전 preflight의
