@@ -136,6 +136,8 @@ async def test_detail_and_mismatched_id() -> None:
     detail = await transport_layers.detail(_client(handler), "fuel_station", fx.FUEL_STATION_ID)
     assert isinstance(detail.item, FuelStationItem)
     assert [p.price for p in detail.item.prices] == [1689.0, None]
+    # 오피넷 uni_id — 상세 시트가 transport 가격 비교·이력(ADR-086)을 이 키로 묻는다.
+    assert detail.item.natural_key == "A0001234"
     with pytest.raises(transport_layers.TransportContractError):
         await transport_layers.detail(_client(handler), "fuel_station", "other-id")
 

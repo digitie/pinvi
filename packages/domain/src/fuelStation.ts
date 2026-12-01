@@ -12,8 +12,8 @@
  * - 편의시설은 셀프·24시간·세차·정비·편의점 순서로, 값이 `true`인 것만.
  * - 상표는 오피넷 상표 코드가 이름보다 우선하고, 모르는 코드를 다른 정유사로 추측하지 않는다.
  *
- * transport 화면에 있지만 PinVi가 받지 못하는 것(품질인증·전산보고 표시, 시군구 가격 등급, 30일 그래프)은
- * 지어내지 않고 그리지 않는다 — Map `/v1/service/transport/*`가 그 값을 싣지 않는다.
+ * 품질인증·전산보고 표시, 시군구 가격 등급, 30일 그래프는 Map 상태 표면이 싣지 않는다 — PinVi 서버가
+ * kor-travel-transport service export를 직접 읽어 준다(ADR-086). 그 기능이 꺼져 있으면 지어내지 않고 그리지 않는다.
  */
 
 import type { FuelPrice, FuelStationItem, RestAreaFuelPrices } from '@pinvi/schemas';
@@ -273,4 +273,37 @@ export function fuelBrand(code?: string | null, name?: string | null): FuelBrand
   if (!label) return null;
   const alias = BRAND_ALIASES[normalizeBrandName(label)];
   return (alias ? BRANDS[alias] : undefined) ?? { code: '', name: label, logo: null };
+}
+
+// ── 가격 등급·지역 비교(ADR-086, transport `fuel-price-distribution`과 같은 규칙) ─────────────────
+
+/** transport 유종 순서(휘발유 → 경유 → 고급유 → LPG → 등유) — 비교 유종 고르기·차트 순서. */
+export const FUEL_PRODUCT_ORDER: readonly string[] = ['B027', 'D047', 'B034', 'K015', 'C004'];
+
+/** 등급 톤: A 싸다 · B 보통 · C 조금 비싸다 · D 비싸다 · 등급 없음(표본 부족). transport `gradeTone`과 같은 경계. */
+export type FuelGradeTone = 'cheap' | 'fair' | 'pricey' | 'expensive' | 'none';
+
+export function fuelGradeTone(grade: string | null | undefined): FuelGradeTone {
+  if (!grade) return 'none';
+  if (grade.startsWith('A')) return 'cheap';
+  if (grade.startsWith('B')) return 'fair';
+  if (grade.startsWith('C')) return 'pricey';
+  return 'expensive';
+}
+
+/** "B+ 조금 싸요". 등급이 없으면(표본 부족) "비교 부족". */
+export function fuelGradeVerdict(grade: string | null | undefined, label: string | null | undefined): string {
+  return grade ? `${grade} ${label ?? ''}`.trim() : '비교 부족';
+}
+
+/** `1,689원`. */
+export function formatWon(value: number): string {
+  return `${Math.round(value).toLocaleString('ko-KR')}원`;
+}
+
+/** 평균 대비 차이: `-11원`·`+10원`, 0이면 "평균과 같음". */
+export function formatSignedWon(value: number): string {
+  const rounded = Math.round(value);
+  if (rounded === 0) return '평균과 같음';
+  return `${rounded > 0 ? '+' : '-'}${Math.abs(rounded).toLocaleString('ko-KR')}원`;
 }

@@ -6,7 +6,8 @@ import { expect, test, type Page } from './fixtures';
  * - 주유소 마커: 상표 로고 칩 + 오른쪽 흰 가격 라벨("휘 1,650"), 판매하지 않는 유종은 라벨에도 없다.
  * - 교통 돌발 마커: 24px 원 배지.
  * - 화면 예산(22,000px²당 1곳)을 넘으면 묶음 거품, 안이면 펼친다.
- * - 상세: 판매 중인 유종만, `원/L`, 상표 로고.
+ * - 상세: 판매 중인 유종만, `원/L`, 상표 로고. 가격 비교(ADR-086 — transport service export 직접): 전산보고 배지,
+ *   유종별 등급 배지, 링 넷, 시군구 가격 분포 대화상자, 최근 30일 유가 그래프.
  *
  * 실제 MapLibre canvas가 있어야 마커가 붙는다(`test:e2e:map-canvas`). `PINVI_E2E_SHOT_DIR`을 주면 화면을 남긴다.
  */
@@ -36,6 +37,7 @@ function station(index: number, lon: number, lat: number) {
   return {
     layer: 'fuel_station',
     feature_id: `f_e2e_fuel_${index}`,
+    natural_key: `A${String(index).padStart(7, '0')}`,
     category: '06020000',
     marker_icon: 'fuel',
     marker_color: 'P-08',
@@ -108,6 +110,90 @@ const DENSE = Array.from({ length: 64 }, (_, i) =>
   station(i, CENTER.lon - 0.04 + (i % 8) * 0.0114, CENTER.lat - 0.025 + Math.floor(i / 8) * 0.007),
 );
 
+function comparison(scope: string, label: string, extra: Record<string, unknown> = {}) {
+  return {
+    scope,
+    label,
+    station_count: 12,
+    minimum_price: 1600,
+    average_price: 1661,
+    maximum_price: 1780,
+    price: 1650,
+    difference: -11,
+    percentile: 35,
+    grade: 'B+',
+    grade_label: '조금 싸요',
+    sufficient: true,
+    ...extra,
+  };
+}
+
+/** transport `FuelPriceDistributionExport` 투영(PinVi `/transport/fuel-stations/opinet/{id}/price-distribution`). */
+function distribution(stationId: string) {
+  return {
+    station_id: stationId,
+    station: {
+      name: '테스트주유소',
+      brand_code: 'SKE',
+      brand_name: 'SK에너지',
+      is_electronic: true,
+      is_kpetro: true,
+    },
+    stale: false,
+    distribution: {
+      product_code: 'B027',
+      generated_at: '2026-10-23T01:10:00Z',
+      update_pending: false,
+      minimum_sample: 3,
+      sido_name: '서울',
+      sigungu_name: '중구',
+      grade_rule: [],
+      sigungu: {
+        scope: 'sigungu',
+        label: '중구',
+        station_count: 12,
+        minimum_price: 1600,
+        average_price: 1661,
+        maximum_price: 1780,
+        sufficient: true,
+        bin_width: 50,
+        histogram: [
+          { start: 1600, end: 1650, count: 4 },
+          { start: 1650, end: 1700, count: 5 },
+          { start: 1700, end: 1750, count: 2 },
+          { start: 1750, end: 1800, count: 1 },
+        ],
+        quantiles: [],
+      },
+      sido: null,
+      nationwide: null,
+      station: {
+        price: 1650,
+        sells_product: true,
+        products: ['B027', 'K015'],
+        comparisons: [
+          comparison('sigungu', '중구'),
+          comparison('sido', '서울', { grade: 'B', grade_label: '평범해요', difference: -3 }),
+          comparison('nationwide', '전국', { grade: 'C', grade_label: '조금 비싸요', difference: 8 }),
+        ],
+        product_grades: [
+          { ...comparison('sigungu', '중구'), product_code: 'B027' },
+          { ...comparison('sigungu', '중구', { grade: 'A', grade_label: '싸요' }), product_code: 'K015' },
+        ],
+      },
+    },
+  };
+}
+
+function trend(stationId: string) {
+  const items = Array.from({ length: 30 }, (_, day) => ({
+    product_code: 'B027',
+    observed_at: new Date(Date.parse('2026-10-23T00:00:00Z') - day * 86_400_000).toISOString(),
+    price: 1650 + (day % 5) * 4,
+  }));
+  return { station_id: stationId, stale: false, truncated: false, items };
+}
+
 async function mockRoutes(page: Page, stations: ReturnType<typeof station>[]) {
   await page.route(/.*\/features\/in-bounds(\?.*)?$/, async (route, request) => {
     if (!isFetch(request.resourceType())) return route.fallback();
@@ -173,6 +259,21 @@ async function mockRoutes(page: Page, stations: ReturnType<typeof station>[]) {
       body: JSON.stringify({ data: { item, freshness: FRESHNESS } }),
     });
   });
+  await page.route(
+    /.*\/transport\/fuel-stations\/opinet\/[^/?]+\/price-(distribution|history)(\?.*)?$/,
+    async (route, request) => {
+      if (!isFetch(request.resourceType())) return route.fallback();
+      const parts = new URL(request.url()).pathname.split('/');
+      const kind = parts.pop();
+      const id = parts.pop() ?? '';
+      await route.fulfill({
+        contentType: 'application/json',
+        body: JSON.stringify({
+          data: kind === 'price-distribution' ? distribution(id) : trend(id),
+        }),
+      });
+    },
+  );
   await page.route(/.*\/transport\/highway-incidents\/[^/?]+(\?.*)?$/, async (route, request) => {
     if (!isFetch(request.resourceType())) return route.fallback();
     await route.fulfill({
@@ -263,12 +364,33 @@ for (const viewport of [
     await expect(prices).toContainText('1,650원/L');
     await expect(prices).not.toContainText('경유');
     await expect(page.getByTestId('fuel-brand')).toContainText('SK에너지');
+    // 가격 비교(ADR-086): 인증 배지 둘, 유종별 등급 배지, 링 넷, 30일 그래프. 예전 "가격 추이 보기"는 없다.
+    await expect(page.getByTestId('fuel-cert-badge')).toHaveCount(2);
+    await expect(prices.getByTestId('fuel-product-grade').first()).toHaveText('B+ 조금 싸요');
+    const rings = page.getByTestId('fuel-grade-rings');
+    await expect(rings.getByRole('listitem')).toHaveCount(4);
+    await expect(rings).toContainText('평균 -11원');
+    await expect(page.getByTestId('fuel-trend-chart')).toBeVisible();
+    await expect(page.getByTestId('transport-price-history-open')).toHaveCount(0);
     // 좁은 화면에서도 가로 넘침이 없다.
     const overflow = await page
       .getByTestId('transport-detail')
       .evaluate((el) => el.scrollWidth - el.clientWidth);
     expect(overflow).toBeLessThanOrEqual(0);
     await shot(page, `fuel-detail-${viewport.name}`);
+    // 시군구 가격 분포 대화상자 — 이 주유소 구간 강조, 닫으면 여는 버튼으로 초점이 돌아온다.
+    const openDistribution = page.getByTestId('fuel-distribution-open');
+    await expect(openDistribution).toHaveText('중구 가격 분포');
+    await openDistribution.click();
+    const distributionDialog = page.getByTestId('fuel-distribution-dialog');
+    await expect(distributionDialog).toContainText('중구 휘발유 가격 분포');
+    await expect(
+      distributionDialog.locator('[data-testid="fuel-distribution-histogram"] rect[data-station="true"]'),
+    ).toHaveCount(1);
+    await shot(page, `fuel-distribution-${viewport.name}`);
+    await page.keyboard.press('Escape');
+    await expect(distributionDialog).toHaveCount(0);
+    await expect(openDistribution).toBeFocused();
     await page.keyboard.press('Escape');
 
     if (viewport.width < 375) {

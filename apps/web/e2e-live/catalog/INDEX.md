@@ -9,7 +9,7 @@ Runbook: `docs/runbooks/live-e2e-catalog.md`. Config: `apps/web/playwright.live-
 |---|---:|---:|---:|---:|
 | trip | 63 | 59 | 2 | 2 |
 | search | 56 | 45 | 6 | 5 |
-| nearby | 44 | 37 | 2 | 5 |
+| nearby | 45 | 38 | 2 | 5 |
 | weather | 33 | 28 | 2 | 3 |
 | share | 35 | 31 | 1 | 3 |
 | poi | 40 | 32 | 6 | 2 |
@@ -18,7 +18,7 @@ Runbook: `docs/runbooks/live-e2e-catalog.md`. Config: `apps/web/playwright.live-
 | core | 49 | 48 | 1 | 0 |
 | recommend | 3 | 3 | 0 | 0 |
 | trs | 190 | 190 | 0 | 0 |
-| **all** | **590** | **534** | **29** | **27** |
+| **all** | **591** | **535** | **29** | **27** |
 
 Spec files: 68.
 
@@ -149,7 +149,7 @@ Spec files: 68.
 | NEAR-002 | nearby | 공항·휴게소 제거 — 체크박스·라벨 없음, 두 레이어를 다 켜도 rest_area·airport 요청·마커·상태 줄 없음 | P1 | desktop, nearby | scripted | `specs/nearby/explore-panel.live.spec.ts#NEAR-002` |
 | NEAR-003 | nearby | 주유소 줌 문턱 — zoom 10에서 '확대하면 보여요'·요청 없음, zoom 12에서 요청·마커 | P1 | desktop, nearby | scripted | `specs/nearby/explore-panel.live.spec.ts#NEAR-003` |
 | NEAR-004 | nearby | 주유소 마커 → 상세 대화상자(유종별 가격·상표·편의·신선도·출처) | P1 | desktop, nearby | scripted | `specs/nearby/transport-detail.live.spec.ts#NEAR-004` |
-| NEAR-005 | nearby | '가격 추이 보기' — 30일 이력 표 또는 비오류 unavailable 안내 | P2 | desktop, nearby | scripted | `specs/nearby/transport-detail.live.spec.ts#NEAR-005` |
+| NEAR-005 | nearby | 주유소 상세 '최근 30일 유가' 그래프(ADR-086) — 꺼진 배포는 예전 '가격 추이 보기' 표 또는 비오류 unavailable 안내 | P2 | desktop, nearby | scripted | `specs/nearby/transport-detail.live.spec.ts#NEAR-005` |
 | NEAR-006 | nearby | 휴게소 상세 — 노선·방향, 편의(주유소/LPG 충전/전기차 충전 있음·없음), 휴게소 유가 블록·'유가' 신선도 | P1 | desktop, nearby | blocked |  |
 | NEAR-007 | nearby | 교통 돌발(zoom 7) — '이 지역 교통 돌발 N건' 헤더, 최대 5행, legend 수 = 응답 수 | P1 | desktop, nearby | scripted | `specs/nearby/explore-panel.live.spec.ts#NEAR-007` |
 | NEAR-008 | nearby | 돌발 목록 행 클릭 → 상세(유형·처리 상태·노선·위치·발생·내용)·신선도, 닫으면 목록 유지 | P2 | desktop, nearby | scripted | `specs/nearby/transport-detail.live.spec.ts#NEAR-008` |
@@ -189,6 +189,7 @@ Spec files: 68.
 | NEAR-042 | nearby | desktop 여행 지도는 창 안에 있고 맞춤 뒤 모든 핀이 화면에 보인다(#704) | P1 | desktop, mutating, nearby | scripted | `specs/nearby/trip-map.live.spec.ts#NEAR-042` |
 | NEAR-043 | nearby | 낮은 desktop 창(1280x600)에서도 여행 지도 핀이 fold 위에 있고 문서가 스크롤되지 않는다(#704, NEAR-042b) | P1 | desktop, mutating, nearby | scripted | `specs/nearby/trip-map.live.spec.ts#NEAR-043` |
 | NEAR-044 | nearby | 서로 2 km 넘게 떨어진 네 장소의 여행 지도에서 주유소·교통 돌발 두 레이어가 모두 ok — 한 요청의 팬아웃이 자기 상한에 막히지 않는다 | P1 | desktop, mobile, mutating, nearby | scripted | `specs/nearby/trip-map.live.spec.ts#NEAR-044` |
+| NEAR-045 | nearby | 주유소 가격 비교(ADR-086) — 유종별 등급 배지, 가격·시군구·시도·전국 링 넷, 시군구 가격 분포 대화상자 | P1 | desktop, nearby | scripted | `specs/nearby/transport-detail.live.spec.ts#NEAR-045` |
 | WX-001 | weather | 오늘~모레 여행 1일차 '날짜 날씨'에 현재·예보(초단기/단기) 그룹 표시 | P1 | desktop, mutating, weather | scripted | `specs/weather/weather-trip-days.live.spec.ts#WX-001` |
 | WX-002 | weather | 3~10일 뒤 여행 일자에 중기(mid) 예보 그룹 표시 | P1 | desktop, mutating, weather | scripted | `specs/weather/weather-trip-days.live.spec.ts#WX-002` |
 | WX-003 | weather | 10일 넘게 남은 일자는 '예보는 N일 앞(M월 D일)까지만 제공됩니다.'(no_data + forecast_until), unavailable 아님 | P1 | desktop, mutating, weather | scripted | `specs/weather/weather-trip-days.live.spec.ts#WX-003` |

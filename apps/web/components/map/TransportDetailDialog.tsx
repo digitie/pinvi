@@ -1,6 +1,13 @@
 'use client';
 
 import { FeatureDetailModal } from '@/components/map/FeatureDetailModal';
+import { FuelDistributionDialog } from '@/components/map/FuelDistributionDialog';
+import { FuelPriceTrendChart } from '@/components/map/FuelPriceTrendChart';
+import {
+  FuelCertificationBadges,
+  FuelGradeRings,
+  InsightRetry,
+} from '@/components/map/FuelStationGrades';
 import {
   FuelBrandLine,
   FuelDataSource,
@@ -15,10 +22,12 @@ import {
   TRANSPORT_SOURCE_LINE,
 } from '@/lib/sourceAttributionLabels';
 import { apiClient } from '@/lib/api';
+import { useFuelStationInsights, type InsightState } from '@/lib/useFuelStationInsights';
 import type { TransportDetailTarget } from '@/lib/useTransportLayers';
 import { ApiError, transportApi } from '@pinvi/api-client';
 import {
   FUEL_PRODUCT_CODE_BY_KEY,
+  FUEL_PRODUCT_ORDER,
   fuelBrand,
   fuelDateTime,
   fuelProductLabel,
@@ -31,15 +40,20 @@ import {
   transportFreshnessLabel,
   transportItemTitle,
   transportLayerLabel,
+  type FuelPriceRow,
 } from '@pinvi/domain';
 import type {
   FuelPriceHistoryResponse,
+  FuelProductCode,
   FuelStationItem,
+  FuelStationPriceDistributionResponse,
+  FuelStationPriceTrendResponse,
   TransportDetailResponse,
   TransportFreshness,
   TransportItem,
 } from '@pinvi/schemas';
-import { useEffect, useState, type ReactNode } from 'react';
+import { ChartColumn } from 'lucide-react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 
 const HISTORY_DAYS = 30;
 const HISTORY_ROWS_PER_PRODUCT = 7;
@@ -181,9 +195,9 @@ function FuelHistory({ featureId }: { featureId: string }) {
   );
 }
 
-function FuelStationBody({ item, nowMs }: { item: FuelStationItem; nowMs: number }) {
+/** 예전 주유소 본문 — 가격 비교 기능이 꺼졌거나(설정 없음) uni_id가 없을 때. Map 경유 "가격 추이 보기"를 쓴다. */
+function LegacyFuelStationBody({ item, rows }: { item: FuelStationItem; rows: FuelPriceRow[] }) {
   const [showHistory, setShowHistory] = useState(false);
-  const rows = fuelStationPriceRows(item.prices, nowMs);
   return (
     <>
       <FuelBrandLine brand={fuelBrand(item.brand_code, item.brand_name)} />
@@ -203,6 +217,221 @@ function FuelStationBody({ item, nowMs }: { item: FuelStationItem; nowMs: number
           </button>
         )}
       </div>
+      <FuelDataSource source={FUEL_SOURCE} baseUpdatedAt={item.source_last_seen_at} rows={rows} />
+    </>
+  );
+}
+
+function productLabelOf(code: string): string {
+  return fuelProductLabel(code, null, code);
+}
+
+/** 링 네 개 + "<시군구> 가격 분포" 버튼 — transport `FuelStationPricePosition`과 같은 상태 문구. */
+function FuelComparison({
+  distribution,
+  productCode,
+  onRetry,
+}: {
+  distribution: InsightState<FuelStationPriceDistributionResponse> | undefined;
+  productCode: string;
+  onRetry: () => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const opener = useRef<HTMLButtonElement>(null);
+  const productLabel = productLabelOf(productCode);
+  if (!distribution) {
+    return (
+      <p className="text-sm text-muted" role="status" data-testid="fuel-comparison-loading">
+        주변 대비 가격 확인 중…
+      </p>
+    );
+  }
+  if (distribution.state === 'unavailable' || distribution.state === 'disabled') {
+    return (
+      <p
+        className="text-sm text-muted"
+        data-testid="fuel-comparison-unavailable"
+        data-reason={distribution.state === 'unavailable' ? (distribution.reason ?? '') : ''}
+      >
+        이 주유소는 지역 가격 비교를 제공하지 않습니다.
+      </p>
+    );
+  }
+  if (distribution.state === 'error') {
+    return (
+      <InsightRetry
+        message="주변 대비 가격을 잠시 불러올 수 없습니다."
+        retryAfter={distribution.retryAfter}
+        onRetry={onRetry}
+        testId="fuel-comparison-error"
+      />
+    );
+  }
+  const { distribution: dist, stale } = distribution.data;
+  const station = dist.station;
+  if (!station || station.price == null || station.comparisons.length === 0) {
+    return (
+      <p className="text-sm text-muted" data-testid="fuel-comparison-not-priced">
+        이번 통계에 이 주유소의 {productLabel} 가격이 없어 비교하지 않습니다.
+      </p>
+    );
+  }
+  return (
+    <div className="space-y-3" data-testid="fuel-comparison">
+      <FuelGradeRings
+        comparisons={station.comparisons}
+        price={station.price}
+        productLabel={productLabel}
+        sidoName={dist.sido_name}
+      />
+      {stale && (
+        <p className="text-xs text-warning-text">가격 통계가 하루 넘게 갱신되지 않았습니다.</p>
+      )}
+      <button
+        ref={opener}
+        type="button"
+        onClick={() => setOpen(true)}
+        data-testid="fuel-distribution-open"
+        className="focus-ring inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-sm border border-hairline px-3 text-sm font-semibold text-ink hover:bg-surface-soft"
+      >
+        <ChartColumn size={16} aria-hidden="true" />
+        {dist.sigungu_name ?? '지역'} 가격 분포
+      </button>
+      <FuelDistributionDialog
+        open={open}
+        onClose={() => setOpen(false)}
+        distribution={dist}
+        productLabel={productLabel}
+        returnFocusRef={opener}
+      />
+    </div>
+  );
+}
+
+/** "최근 30일 유가" — 예전 "가격 추이 보기" 7행 목록을 대신한다. */
+function FuelTrend({
+  trend,
+  productCode,
+  onRetry,
+}: {
+  trend: InsightState<FuelStationPriceTrendResponse> | undefined;
+  productCode: string;
+  onRetry: () => void;
+}) {
+  const headingId = useId();
+  let body: ReactNode;
+  if (!trend) {
+    body = (
+      <p className="text-sm text-muted" role="status">
+        가격 이력 불러오는 중…
+      </p>
+    );
+  } else if (trend.state === 'ok') {
+    body = (
+      <FuelPriceTrendChart
+        items={trend.data.items}
+        productCode={productCode}
+        productLabel={productLabelOf(productCode)}
+        truncated={trend.data.truncated}
+        stale={trend.data.stale}
+      />
+    );
+  } else if (trend.state === 'error') {
+    body = (
+      <InsightRetry
+        message="가격 이력을 잠시 불러올 수 없습니다."
+        retryAfter={trend.retryAfter}
+        onRetry={onRetry}
+        testId="fuel-trend-error"
+      />
+    );
+  } else {
+    body = (
+      <p className="text-sm text-muted" data-testid="fuel-trend-unavailable">
+        이 주유소의 가격 이력이 없습니다.
+      </p>
+    );
+  }
+  return (
+    <section aria-labelledby={headingId} className="space-y-1" data-testid="fuel-trend-section">
+      <h3 id={headingId} className="text-sm font-semibold text-ink">
+        최근 30일 유가
+      </h3>
+      {body}
+    </section>
+  );
+}
+
+/**
+ * 주유소 본문 — kor-travel-transport 공개 유가 화면의 장소 상세와 같은 내용(ADR-086): 상표·전산보고/품질인증 →
+ * 유종별 가격 + 시군구 등급 배지 → 고른 유종의 가격·시군구·시도·전국 링 + 시군구 가격 분포 → 편의시설 →
+ * 최근 30일 유가 그래프 → 데이터 출처. 가격 비교 기능이 꺼져 있으면(404 `TRANSPORT_EXPORT_DISABLED`) 예전 본문.
+ */
+function FuelStationBody({ item, nowMs }: { item: FuelStationItem; nowMs: number }) {
+  const rows = fuelStationPriceRows(item.prices, nowMs);
+  const choices = FUEL_PRODUCT_ORDER.filter((code) => rows.some((row) => row.key === code));
+  const [product, setProduct] = useState<FuelProductCode | null>(null);
+  const stationId = item.natural_key?.trim() || null;
+  const { distribution, trend, retryDistribution, retryTrend } = useFuelStationInsights(
+    stationId,
+    product,
+  );
+  // 유종을 바꿔 다시 묻는 동안에도 배지·인증 표시는 마지막 응답(모든 유종의 등급을 싣는다)으로 유지한다.
+  const [lastOk, setLastOk] = useState<FuelStationPriceDistributionResponse | null>(null);
+  if (distribution?.state === 'ok' && distribution.data !== lastOk) setLastOk(distribution.data);
+  const selectId = useId();
+
+  if (
+    stationId === null ||
+    distribution?.state === 'disabled' ||
+    trend?.state === 'disabled'
+  ) {
+    return <LegacyFuelStationBody item={item} rows={rows} />;
+  }
+  const grades = new Map(
+    (lastOk?.distribution.station?.product_grades ?? []).map((grade) => [grade.product_code, grade]),
+  );
+  const shownProduct =
+    product ?? lastOk?.distribution.product_code ?? choices[0] ?? FUEL_PRODUCT_ORDER[0]!;
+  return (
+    <>
+      <FuelBrandLine brand={fuelBrand(item.brand_code, item.brand_name)} />
+      {lastOk && (
+        <FuelCertificationBadges
+          isElectronic={lastOk.station.is_electronic}
+          isKpetro={lastOk.station.is_kpetro}
+        />
+      )}
+      <FuelPriceList rows={rows} grades={grades} />
+      <section aria-label="주변 대비 가격" className="space-y-2">
+        {choices.length > 1 && (
+          <div className="flex items-center justify-end gap-2 text-sm">
+            <label htmlFor={selectId} className="text-muted">
+              비교 유종
+            </label>
+            <select
+              id={selectId}
+              value={shownProduct}
+              onChange={(event) => setProduct(event.target.value as FuelProductCode)}
+              data-testid="fuel-comparison-product"
+              className="focus-ring min-h-11 rounded-sm border border-hairline bg-canvas px-2 text-base text-ink"
+            >
+              {choices.map((code) => (
+                <option key={code} value={code}>
+                  {productLabelOf(code)}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
+        <FuelComparison
+          distribution={distribution}
+          productCode={shownProduct}
+          onRetry={retryDistribution}
+        />
+      </section>
+      <FuelFacilities facilities={fuelStationFacilities(item)} />
+      <FuelTrend trend={trend} productCode={shownProduct} onRetry={retryTrend} />
       <FuelDataSource source={FUEL_SOURCE} baseUpdatedAt={item.source_last_seen_at} rows={rows} />
     </>
   );

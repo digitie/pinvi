@@ -1,6 +1,8 @@
 'use client';
 
 import { FuelBrandIcon } from '@/components/map/FuelBrandIcon';
+import { FuelProductGradeBadge } from '@/components/map/FuelStationGrades';
+import type { FuelProductGrade } from '@pinvi/schemas';
 import { formatFuelPrice, fuelDateTime, type FuelBrand, type FuelPriceRow } from '@pinvi/domain';
 import { ChevronRight, ClockAlert } from 'lucide-react';
 
@@ -23,7 +25,14 @@ export function FuelBrandLine({ brand }: { brand: FuelBrand | null }) {
   );
 }
 
-export function FuelPriceList({ rows }: { rows: readonly FuelPriceRow[] }) {
+export function FuelPriceList({
+  rows,
+  grades,
+}: {
+  rows: readonly FuelPriceRow[];
+  /** 유종 코드 → 시군구 등급(ADR-086). 있으면 가격 옆에 "B+ 조금 싸요" 배지를 붙인다. */
+  grades?: ReadonlyMap<string, FuelProductGrade>;
+}) {
   if (rows.length === 0) {
     return (
       <p className="text-sm text-muted" data-testid="transport-fuel-prices" data-empty="true">
@@ -37,6 +46,7 @@ export function FuelPriceList({ rows }: { rows: readonly FuelPriceRow[] }) {
       <dl className="rounded-sm border border-hairline px-3" data-testid="transport-fuel-prices">
         {rows.map((row) => {
           const checked = fuelDateTime(row.observedAt);
+          const grade = grades?.get(row.key);
           return (
             <div
               key={row.key}
@@ -46,6 +56,7 @@ export function FuelPriceList({ rows }: { rows: readonly FuelPriceRow[] }) {
             >
               <dt className="min-w-0 text-sm text-body [overflow-wrap:anywhere]">{row.label}</dt>
               <dd className="flex min-w-0 flex-wrap items-center justify-end gap-x-2 gap-y-1">
+                {grade && <FuelProductGradeBadge grade={grade} productLabel={row.label} />}
                 {row.old && (
                   <span
                     className="inline-flex items-center gap-1 rounded-full bg-warning-bg px-2 py-0.5 text-xs font-semibold text-warning-text"

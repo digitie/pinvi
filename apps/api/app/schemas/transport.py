@@ -112,6 +112,9 @@ class FuelStationItem(_TransportItem):
     prices: list[FuelPrice]
     #: transport가 이 주유소(기준정보)를 원천에서 마지막으로 본 시각("기준정보 반영").
     source_last_seen_at: AwareDatetime | None = None
+    #: 오피넷 주유소 ID(uni_id, Map `natural_key`). 상세 시트가 transport 가격 비교·이력(ADR-086)을
+    #: 이 키로 묻는다. Map은 필수로 싣지만 옛 응답에 대비해 선택으로 받는다.
+    natural_key: str | None = Field(default=None, max_length=64)
 
 
 class RestAreaItem(_TransportItem):
@@ -280,3 +283,128 @@ class FuelPriceHistoryResponse(BaseModel):
     items: list[FuelPriceHistoryPoint] = Field(default_factory=list)
     current_prices: list[FuelPrice] = Field(default_factory=list)
     freshness: TransportFreshness
+
+
+# ── 주유소 가격 비교·이력 — kor-travel-transport service export 직접 (ADR-086) ──────────────────
+# transport `FuelPriceDistributionExport`·`FuelPriceHistoryExportPage` 투영. 읽는 필드만 두고 나머지는 버린다.
+# 주유소 행의 transport 내부 정수 id(`distribution.station.station_id`)는 싣지 않는다 — 키는 오피넷 uni_id다.
+
+FuelProductCode = Literal["B027", "D047", "B034", "K015", "C004"]
+
+
+class FuelGradeRule(_Upstream):
+    grade: str
+    label: str
+    #: 이 백분위 미만이면 이 등급. null은 나머지 전부.
+    percentile_below: float | None = None
+
+
+class FuelPriceScopeSummary(_Upstream):
+    #: ``sigungu`` · ``sido`` · ``nationwide``.
+    scope: str
+    label: str
+    station_count: int
+    minimum_price: float
+    average_price: float
+    maximum_price: float
+
+
+class FuelHistogramBin(_Upstream):
+    #: 구간 시작가(포함).
+    start: float
+    #: 구간 끝가(미포함, 마지막 구간은 최고가 포함).
+    end: float
+    count: int
+
+
+class FuelPriceQuantile(_Upstream):
+    percent: int
+    price: float
+
+
+class FuelSigunguDistribution(FuelPriceScopeSummary):
+    #: 주유소 수가 ``minimum_sample`` 이상인가. false면 분포 그래프를 그리지 않는다.
+    sufficient: bool
+    bin_width: float
+    histogram: list[FuelHistogramBin] = Field(default_factory=list)
+    quantiles: list[FuelPriceQuantile] = Field(default_factory=list)
+
+
+class FuelPriceComparison(FuelPriceScopeSummary):
+    price: float
+    #: 주유소 가격 - 범위 평균(원).
+    difference: float
+    #: 낮을수록 싸다(100 x (더 싼 곳 + 0.5 x 같은 가격 곳) / 전체).
+    percentile: float
+    #: 표본 부족이면 null(``sufficient=false``).
+    grade: str | None = None
+    grade_label: str | None = None
+    sufficient: bool
+
+
+class FuelProductGrade(FuelPriceComparison):
+    product_code: str
+
+
+class FuelStationPricePosition(_Upstream):
+    price: float | None = None
+    sells_product: bool
+    products: list[str] = Field(default_factory=list)
+    #: 고른 유종의 시군구·시도·전국 비교(링 게이지).
+    comparisons: list[FuelPriceComparison] = Field(default_factory=list)
+    #: 파는 유종마다 같은 시군구 안 위치·등급(유종 배지).
+    product_grades: list[FuelProductGrade] = Field(default_factory=list)
+
+
+class FuelPriceDistribution(_Upstream):
+    #: 실제로 계산한 유종 코드(요청을 빼면 transport가 고른 기본 유종).
+    product_code: str
+    #: 계산에 쓴 공개 유가 통계 세대 시각. null이면 아직 공개 세대가 없다.
+    generated_at: AwareDatetime | None = None
+    update_pending: bool = False
+    minimum_sample: int
+    sido_name: str | None = None
+    sigungu_name: str | None = None
+    grade_rule: list[FuelGradeRule] = Field(default_factory=list)
+    sigungu: FuelSigunguDistribution | None = None
+    sido: FuelPriceScopeSummary | None = None
+    nationwide: FuelPriceScopeSummary | None = None
+    station: FuelStationPricePosition | None = None
+
+
+class FuelStationSummary(_Upstream):
+    name: str
+    brand_code: str | None = None
+    brand_name: str | None = None
+    #: 오피넷 석유 거래상황 **전산보고** 주유소 표시. null은 원천 미확인(false와 다르다).
+    is_electronic: bool | None = None
+    #: 한국석유관리원 **품질인증** 프로그램 협약 표시. null은 원천 미확인.
+    is_kpetro: bool | None = None
+
+
+class FuelStationPriceDistributionResponse(BaseModel):
+    """`GET /transport/fuel-stations/opinet/{station_id}/price-distribution`."""
+
+    station_id: str
+    station: FuelStationSummary
+    #: 계산에 쓴 공개 세대가 24시간을 넘었다(transport ``meta.source_status=stale``).
+    stale: bool
+    distribution: FuelPriceDistribution
+
+
+class FuelStationPricePoint(_Upstream):
+    product_code: str
+    observed_at: AwareDatetime
+    #: null이면 그 관측에 가격이 없다(그리지 않는다).
+    price: float | None
+
+
+class FuelStationPriceTrendResponse(BaseModel):
+    """`GET /transport/fuel-stations/opinet/{station_id}/price-history` — 최근 30일, 모든 유종, 최신순."""
+
+    station_id: str
+    #: 마지막 성공 수집이 오래됐다(transport ``meta.source_status=stale``).
+    stale: bool
+    #: 한 페이지(1000행)를 넘어 오래된 쪽이 잘렸다.
+    truncated: bool
+    items: list[FuelStationPricePoint] = Field(default_factory=list)

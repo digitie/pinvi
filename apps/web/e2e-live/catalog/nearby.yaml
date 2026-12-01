@@ -90,24 +90,23 @@
   spec: specs/nearby/transport-detail.live.spec.ts#NEAR-004
 
 - id: NEAR-005
-  title: "'가격 추이 보기' — 30일 이력 표 또는 비오류 unavailable 안내"
+  title: "주유소 상세 '최근 30일 유가' 그래프(ADR-086) — 꺼진 배포는 예전 '가격 추이 보기' 표 또는 비오류 unavailable 안내"
   priority: P2
   tags: [desktop, nearby]
   preconditions:
     - account: test@test.com (user)
-    - env: 가격 이력은 upstream(transport→Map)에서 현재 꺼져 있음(coordinator 2026-11-03) → prod 기대 분기는 unavailable/disabled
+    - env: "켜짐 = pinvi-api에 PINVI_KOR_TRAVEL_TRANSPORT_BASE_URL + PINVI_KOR_TRAVEL_TRANSPORT_SERVICE_TOKEN(Manager #670), transport gateway allowlist에 PinVi 호스트"
   data_sources: [transport:gas]
   steps:
-    - NEAR-004처럼 주유소 상세 열기 → '가격 추이 보기'
+    - NEAR-004처럼 주유소 상세 열기(시트를 열면 GET /transport/fuel-stations/opinet/{uni_id}/price-history를 바로 보낸다)
   expected:
-    - GET …/price-history?days=30 200 (unavailable은 오류가 아님 — docs/api/transport.md)
-    - "현재 prod: status=unavailable → transport-price-history-unavailable, data-reason=응답 reason(예 disabled), 문구 '가격 추이는 아직 제공되지 않습니다.'"
-    - reason이 upstream_timeout/upstream_unavailable이면 '잠시 후 다시 시도해 주세요'
-    - 이력이 켜지면 status=available & items>0 → transport-price-history에 '원' 행(같은 스크립트가 분기)
+    - "켜짐: fuel-trend-section '최근 30일 유가'에 fuel-trend-chart(또는 fuel-trend-empty), 404/503이면 fuel-trend-unavailable/fuel-trend-error. '가격 추이 보기' 버튼 없음"
+    - "꺼짐(404 TRANSPORT_EXPORT_DISABLED): 예전 흐름 — '가격 추이 보기' → GET …/{feature_id}/price-history?days=30 200, 표 또는 transport-price-history-unavailable(data-reason)"
     - "'가격 추이를 불러오지 못했습니다.' 없음"
   cleanup: []
   automation: scripted
   spec: specs/nearby/transport-detail.live.spec.ts#NEAR-005
+  notes: 2026-12-02 ADR-086 — 30일 이력의 원천이 Map 경유(꺼져 있던 표면)에서 transport service export 직접으로 바뀌고 7행 목록이 선 그래프로 바뀌었다. 설정이 없는 배포는 예전 시트 그대로다.
 
 - id: NEAR-006
   title: 휴게소 상세 — 노선·방향, 편의(주유소/LPG 충전/전기차 충전 있음·없음), 휴게소 유가 블록·'유가' 신선도
@@ -784,3 +783,24 @@
   automation: scripted
   spec: specs/nearby/trip-map.live.spec.ts#NEAR-044
   notes: 'T-READ-PIN-01(2026-11-18) — transport 동시 호출 상한 기본값이 2였을 때 레이어당 근처 조회 4개가 대기열 없는 상한에 막혀(BULKHEAD_FULL) 레이어 전체가 unavailable이 됐다. 기본값을 16으로 올린 뒤의 회귀 검사다. NEAR-041은 unavailable을 허용하지만 이 사례는 허용하지 않는다.'
+
+- id: NEAR-045
+  title: 주유소 가격 비교(ADR-086) — 유종별 등급 배지, 가격·시군구·시도·전국 링 넷, 시군구 가격 분포 대화상자
+  priority: P1
+  tags: [desktop, nearby]
+  preconditions:
+    - account: test@test.com (user)
+    - env: transport export 설정(NEAR-005와 같음). 없으면 404 TRANSPORT_EXPORT_DISABLED로 skip
+    - data: 서울역 주변 주유소 ≥1, Map 상세에 natural_key(오피넷 uni_id)
+  data_sources: [transport:gas]
+  steps:
+    - NEAR-004처럼 주유소 상세 열기 → GET /transport/fuel-stations/opinet/{uni_id}/price-distribution 응답 대기(최대 40초 — 식은 cache)
+    - "'<시군구> 가격 분포' → 대화상자 → Escape"
+  expected:
+    - "200: fuel-grade-rings 항목 = 1 + comparisons 수, '평균 -N원'/'+N원'/'평균과 같음', fuel-product-grade 배지 ≥1, '가격 추이 보기' 없음"
+    - "대화상자 fuel-distribution-dialog에 histogram(또는 표본 부족 안내), Escape로 닫히고 초점이 여는 버튼으로"
+    - "404 FUEL_STATION_COMPARISON_UNAVAILABLE·503이면 fuel-comparison-unavailable/-error, 시트 오류 없음"
+  cleanup: []
+  automation: scripted
+  spec: specs/nearby/transport-detail.live.spec.ts#NEAR-045
+  notes: 2026-12-02 추가 — transport PR #322(service export price-distribution) 배포 + Manager #670 배선 뒤에 의미가 있다. 링 모양은 장식이고 각 링의 화면 읽기 문장이 같은 내용을 준다.

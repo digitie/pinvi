@@ -8,14 +8,18 @@ PinVi는 transport 데이터를 kor-travel-map `/v1/service/transport/*`로만 �
 - 상세·가격 추이는 사용자가 연 대화상자의 요청이라 404 `TRANSPORT_FEATURE_NOT_FOUND`·503
   `TRANSPORT_UNAVAILABLE`/`TRANSPORT_DISABLED`를 그대로 낸다.
 - `PINVI_KOR_TRAVEL_MAP_TRANSPORT_ENABLED`가 꺼져 있으면(기본) Map을 부르지 않는다.
+- 예외(ADR-086): 주유소 상세의 가격 등급·지역 비교·30일 이력(`/fuel-stations/opinet/{station_id}/…`)은
+  kor-travel-transport service export를 서버가 직접 부른다. 설정이 없으면 404 `TRANSPORT_EXPORT_DISABLED`.
 """
 
 from __future__ import annotations
 
+import logging
 import math
 from typing import Annotated, NoReturn
 
 from fastapi import APIRouter, HTTPException, Path, Query, status
+from pydantic import ValidationError
 
 from app.clients.kor_travel_map import (
     KorTravelMapClient,
@@ -24,6 +28,13 @@ from app.clients.kor_travel_map import (
     OptionalKorTravelMapHttpClientDep,
 )
 from app.clients.kor_travel_map_transport import KorTravelMapTransportClient
+from app.clients.kor_travel_transport import (
+    KorTravelTransportClient,
+    KorTravelTransportError,
+    KorTravelTransportNotFound,
+    KorTravelTransportUnavailable,
+    OptionalKorTravelTransportClientDep,
+)
 from app.core.bbox import MAX_ZOOM, MIN_ZOOM
 from app.core.config import settings
 from app.core.deps import CurrentUserId
@@ -32,7 +43,13 @@ from app.schemas.envelope import Envelope
 from app.schemas.feature import BBox
 from app.schemas.transport import (
     TRANSPORT_LAYERS,
+    FuelPriceDistribution,
     FuelPriceHistoryResponse,
+    FuelProductCode,
+    FuelStationPriceDistributionResponse,
+    FuelStationPricePoint,
+    FuelStationPriceTrendResponse,
+    FuelStationSummary,
     TransportDetailResponse,
     TransportLayer,
     TransportLayerResult,
@@ -43,6 +60,7 @@ from app.schemas.transport import (
 )
 from app.services import transport_layers
 
+logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/transport", tags=["transport"])
 
 _DEFAULT_LIMIT = 200
@@ -362,3 +380,164 @@ async def fuel_station_price_history(
         )
     except KorTravelMapError as exc:
         _raise_for(exc)
+
+
+# ── 주유소 가격 비교·이력 — kor-travel-transport service export 직접 (ADR-086) ─────────────────
+# 키는 Map 상세의 `natural_key`(오피넷 uni_id)다. Map feature_id 경로(`/fuel-stations/{feature_id}`)와
+# 섞이지 않게 `opinet/` 아래에 둔다. 설정(base URL + token)이 없으면 404 `TRANSPORT_EXPORT_DISABLED` —
+# 웹 시트는 이 code를 보고 예전 모습(Map 경유 "가격 추이 보기")으로 남는다.
+
+#: 오피넷 uni_id(예 ``A0000104``, 선행 0 유지). transport 경로에 그대로 넣으므로 경로 주입을 여기서 막는다.
+OpinetStationIdPath = Annotated[str, Path(min_length=1, max_length=32, pattern=r"^[A-Za-z0-9]+$")]
+
+#: transport 404 code → PinVi `details.reason`. 셋 다 "비교 영역을 숨긴다"이고 다음 수집이 풀 수 있다.
+_COMPARISON_NOT_FOUND_REASONS: dict[str, str] = {
+    "STATION_NOT_FOUND": "station_not_found",
+    "STATION_REGION_UNKNOWN": "station_region_unknown",
+    "STATION_NOT_PRICED": "station_not_priced",
+}
+#: transport·전송 분류 → PinVi 503 `details.reason`. 모르는 code는 `upstream_unavailable`로 접는다(원문 비노출).
+_EXPORT_UNAVAILABLE_REASONS: dict[str, str] = {
+    "EXPORT_NO_PUBLISHED_STATISTICS": "no_published_statistics",
+    "EXPORT_NO_HISTORY": "no_history",
+    "EXPORT_QUERY_TIMEOUT": "query_timeout",
+    "EXPORT_BUSY": "busy",
+    "TRANSIENT_DB": "transient_db",
+    "UPSTREAM_AUTH": "upstream_auth",
+    "UPSTREAM_TIMEOUT": "upstream_timeout",
+    "UPSTREAM_UNAVAILABLE": "upstream_unavailable",
+    "UPSTREAM_REJECTED": "upstream_rejected",
+    "UPSTREAM_CONTRACT": "upstream_contract",
+    "BULKHEAD_FULL": "busy",
+    "CIRCUIT_OPEN": "upstream_unavailable",
+}
+
+
+def _require_export_client(client: KorTravelTransportClient | None) -> KorTravelTransportClient:
+    if client is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={
+                "code": "TRANSPORT_EXPORT_DISABLED",
+                "message": "주유소 가격 비교 기능이 꺼져 있습니다.",
+            },
+        )
+    return client
+
+
+def _export_unavailable(code: str, retry_after: int | None = None) -> HTTPException:
+    return HTTPException(
+        status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+        detail={
+            "code": "TRANSPORT_EXPORT_UNAVAILABLE",
+            "message": "주유소 가격 정보를 일시적으로 불러올 수 없습니다.",
+            "details": {"reason": _EXPORT_UNAVAILABLE_REASONS.get(code, "upstream_unavailable")},
+        },
+        headers={"Retry-After": str(retry_after)} if retry_after else None,
+    )
+
+
+def _raise_export(exc: KorTravelTransportError, *, not_found: HTTPException) -> NoReturn:
+    if isinstance(exc, KorTravelTransportUnavailable):
+        raise _export_unavailable(exc.code, exc.retry_after) from exc
+    if isinstance(exc, KorTravelTransportNotFound):
+        raise not_found from exc
+    raise _export_unavailable("UPSTREAM_UNAVAILABLE") from exc
+
+
+def _source_stale(body: dict[str, object]) -> bool:
+    meta = body.get("meta")
+    return isinstance(meta, dict) and meta.get("source_status") == "stale"
+
+
+@router.get(
+    "/fuel-stations/opinet/{station_id}/price-distribution",
+    response_model=Envelope[FuelStationPriceDistributionResponse],
+)
+async def fuel_station_price_distribution(
+    _current_user: CurrentUserId,
+    client: OptionalKorTravelTransportClientDep,
+    station_id: OpinetStationIdPath,
+    product_code: FuelProductCode | None = None,
+) -> Envelope[FuelStationPriceDistributionResponse]:
+    """가격 등급(유종 배지)·시군구/시도/전국 비교(링)·시군구 분포. 생략한 유종은 transport가 고른다.
+
+    404 ``TRANSPORT_EXPORT_DISABLED``(설정 없음) · 404 ``FUEL_STATION_COMPARISON_UNAVAILABLE``(``details.reason``
+    = station_not_found | station_region_unknown | station_not_priced) · 503 ``TRANSPORT_EXPORT_UNAVAILABLE``
+    (``details.reason``, transport가 준 `Retry-After`를 그대로 싣는다).
+    """
+    resolved = _require_export_client(client)
+    try:
+        body = await resolved.fuel_price_distribution(station_id, product_code=product_code)
+    except KorTravelTransportNotFound as exc:
+        reason = _COMPARISON_NOT_FOUND_REASONS.get(exc.code or "")
+        if reason is None:
+            # 이 경로의 station 404는 모두 code가 있다 — code 없는 404는 인증 실패(경로 은닉)다.
+            logger.warning("transport.fuel_distribution_hidden_404")
+            raise _export_unavailable("UPSTREAM_AUTH") from exc
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={
+                "code": "FUEL_STATION_COMPARISON_UNAVAILABLE",
+                "message": "이 주유소는 지역 가격 비교를 제공하지 않습니다.",
+                "details": {"reason": reason},
+            },
+        ) from exc
+    except KorTravelTransportError as exc:
+        _raise_export(exc, not_found=_export_unavailable("UPSTREAM_UNAVAILABLE"))
+    try:
+        result = FuelStationPriceDistributionResponse(
+            station_id=station_id,
+            station=FuelStationSummary.model_validate(body.get("station")),
+            stale=_source_stale(body),
+            distribution=FuelPriceDistribution.model_validate(body.get("distribution")),
+        )
+    except ValidationError as exc:
+        logger.warning("transport.fuel_distribution_contract", extra={"errors": exc.error_count()})
+        raise _export_unavailable("UPSTREAM_CONTRACT") from exc
+    return Envelope.of(result)
+
+
+@router.get(
+    "/fuel-stations/opinet/{station_id}/price-history",
+    response_model=Envelope[FuelStationPriceTrendResponse],
+)
+async def fuel_station_price_trend(
+    _current_user: CurrentUserId,
+    client: OptionalKorTravelTransportClientDep,
+    station_id: OpinetStationIdPath,
+) -> Envelope[FuelStationPriceTrendResponse]:
+    """최근 30일 모든 유종 가격 이력(최신순, 가격 null 포함). 차트는 웹이 그린다.
+
+    404 ``TRANSPORT_EXPORT_DISABLED`` · 404 ``FUEL_STATION_HISTORY_NOT_FOUND``(모르는 주유소) · 503
+    ``TRANSPORT_EXPORT_UNAVAILABLE``(``no_history``·``query_timeout`` 등, `Retry-After` 전달).
+    """
+    resolved = _require_export_client(client)
+    try:
+        body = await resolved.fuel_price_history(station_id)
+    except KorTravelTransportError as exc:
+        _raise_export(
+            exc,
+            not_found=HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail={
+                    "code": "FUEL_STATION_HISTORY_NOT_FOUND",
+                    "message": "이 주유소의 가격 이력이 없습니다.",
+                },
+            ),
+        )
+    raw_items = body.get("items")
+    if not isinstance(raw_items, list):
+        logger.warning("transport.fuel_history_contract", extra={"errors": "items"})
+        raise _export_unavailable("UPSTREAM_CONTRACT")
+    try:
+        result = FuelStationPriceTrendResponse(
+            station_id=station_id,
+            stale=_source_stale(body),
+            truncated=body.get("has_more") is True,
+            items=[FuelStationPricePoint.model_validate(item) for item in raw_items],
+        )
+    except ValidationError as exc:
+        logger.warning("transport.fuel_history_contract", extra={"errors": exc.error_count()})
+        raise _export_unavailable("UPSTREAM_CONTRACT") from exc
+    return Envelope.of(result)

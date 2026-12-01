@@ -1,11 +1,13 @@
 import {
   FuelPriceHistoryResponseSchema,
+  FuelStationPriceDistributionResponseSchema,
+  FuelStationPriceTrendResponseSchema,
   TransportDetailResponseSchema,
   TransportMarkersInBoundsResponseSchema,
   TransportMarkersNearResponseSchema,
   TransportStatusResponseSchema,
 } from '@pinvi/schemas';
-import type { TransportLayer } from '@pinvi/schemas';
+import type { FuelProductCode, TransportLayer } from '@pinvi/schemas';
 import type { ApiClient } from '../client';
 
 /** layer → PinVi 상세 경로 segment(Map과 같은 복수 kebab). */
@@ -15,6 +17,12 @@ export const TRANSPORT_LAYER_PATH: Record<TransportLayer, string> = {
   highway_incident: 'highway-incidents',
   airport: 'airports',
 };
+
+/**
+ * 주유소 가격 비교 요청 예산. 서버는 transport를 최대 30초 기다린다(식은 전국 가격 색인 첫 적재) — 기본 예산(30초)과
+ * 같으면 서버의 code 있는 503 대신 브라우저 타임아웃으로 끝난다.
+ */
+const FUEL_DISTRIBUTION_TIMEOUT_MS = 35_000;
 
 /**
  * 지도 transport 레이어 — Map REST 경유(ADR-076, `docs/api/transport.md`).
@@ -88,4 +96,34 @@ export const transportApi = (client: ApiClient) => ({
       { method: 'GET', schema: FuelPriceHistoryResponseSchema, signal: opts?.signal },
     );
   },
+
+  /**
+   * 주유소 가격 등급·시군구/시도/전국 비교·시군구 분포(ADR-086 — 서버가 kor-travel-transport를 직접 부른다).
+   * `stationId`는 상세 항목의 `natural_key`(오피넷 uni_id)다. `productCode`를 빼면 서버가 기본 유종을 고른다.
+   * 404 `TRANSPORT_EXPORT_DISABLED`(기능 꺼짐) · 404 `FUEL_STATION_COMPARISON_UNAVAILABLE` · 503
+   * `TRANSPORT_EXPORT_UNAVAILABLE`(`retryAfterSeconds`).
+   */
+  fuelPriceDistribution: (
+    stationId: string,
+    params: { productCode?: FuelProductCode } = {},
+    opts?: { signal?: AbortSignal },
+  ) => {
+    const suffix = params.productCode ? `?product_code=${params.productCode}` : '';
+    return client.request(
+      `/transport/fuel-stations/opinet/${encodeURIComponent(stationId)}/price-distribution${suffix}`,
+      {
+        method: 'GET',
+        schema: FuelStationPriceDistributionResponseSchema,
+        signal: opts?.signal,
+        timeoutMs: FUEL_DISTRIBUTION_TIMEOUT_MS,
+      },
+    );
+  },
+
+  /** 최근 30일 모든 유종 가격(최신순, 가격 null 포함). 오류 의미는 `fuelPriceDistribution`과 같다. */
+  fuelStationPriceTrend: (stationId: string, opts?: { signal?: AbortSignal }) =>
+    client.request(
+      `/transport/fuel-stations/opinet/${encodeURIComponent(stationId)}/price-history`,
+      { method: 'GET', schema: FuelStationPriceTrendResponseSchema, signal: opts?.signal },
+    ),
 });

@@ -2,6 +2,10 @@ import { describe, expect, it } from 'vitest';
 import type { FuelPrice } from '@pinvi/schemas';
 import {
   formatFuelPrice,
+  formatSignedWon,
+  formatWon,
+  fuelGradeTone,
+  fuelGradeVerdict,
   fuelBrand,
   fuelMarkerPriceLines,
   fuelMarkerPriceSpeech,
@@ -171,5 +175,24 @@ describe('fuel station brand & facilities', () => {
       }),
     ).toEqual(['셀프', '세차', '편의점']);
     expect(fuelStationFacilities({})).toEqual([]);
+  });
+});
+
+describe('가격 등급 표시(ADR-086)', () => {
+  it('등급 톤은 transport와 같은 경계로 나눈다', () => {
+    expect(fuelGradeTone('A+')).toBe('cheap');
+    expect(fuelGradeTone('B')).toBe('fair');
+    expect(fuelGradeTone('C+')).toBe('pricey');
+    expect(fuelGradeTone('D')).toBe('expensive');
+    expect(fuelGradeTone(null)).toBe('none');
+  });
+
+  it('등급 문구와 원 단위 차이', () => {
+    expect(fuelGradeVerdict('B+', '조금 싸요')).toBe('B+ 조금 싸요');
+    expect(fuelGradeVerdict(null, null)).toBe('비교 부족');
+    expect(formatWon(1689.4)).toBe('1,689원');
+    expect(formatSignedWon(-11.2)).toBe('-11원');
+    expect(formatSignedWon(1234)).toBe('+1,234원');
+    expect(formatSignedWon(0.3)).toBe('평균과 같음');
   });
 });
