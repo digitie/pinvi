@@ -18,12 +18,14 @@ import {
   exploreFilterQuery,
   exploreFilterQueryKey,
   explorePointMatchesQuery,
+  MAX_EXPLORE_QUERY_SELECTORS,
   toggleExploreGroup,
   toggleExploreKind,
   type ExploreCategoryGroup,
   type ExploreFilterState,
   type ExploreKindFilter,
 } from '@/lib/exploreKindFilters';
+import { bundledMarkerIcon } from '@/lib/markerIconGlyphs';
 import { measureScrollCue } from '@/lib/useScrollCue';
 import { CATEGORY_MARKER, KIND_MARKER, paletteHex } from '@pinvi/domain';
 import { colors } from '@pinvi/design-tokens';
@@ -73,7 +75,7 @@ function renderChips(over: Partial<MapFilterChipsProps> = {}) {
 
 /** 탐색 지도 검색창 아래 분류 칩 줄(2026-11-29 kind, 2026-12-01 장소 세부 분류 — OR). */
 describe('MapFilterChips', () => {
-  it('[전체][장소] ⎸ [관광지][음식점][카페][숙박] ⎸ [축제·행사][공지][휴게소 유가] + 교통 2개 = 11개', () => {
+  it('[전체][장소] ⎸ [관광지][음식점][카페][숙박][역][공항] ⎸ [축제·행사][공지][휴게소 유가] + 교통 2개 = 13개', () => {
     renderChips({ filters: filters(['event']) });
     const kinds = screen.getByRole('group', { name: '장소 분류' });
     expect(
@@ -87,18 +89,20 @@ describe('MapFilterChips', () => {
       '음식점',
       '카페',
       '숙박',
+      '역',
+      '공항',
       '축제·행사',
       '공지',
       '휴게소 유가',
     ]);
-    // 분류 4개는 장소 칩 바로 뒤의 중첩 group이다.
+    // 분류 6개는 장소 칩 바로 뒤의 중첩 group이다.
     const nested = within(kinds).getByRole('group', { name: '장소 세부 분류' });
     expect(
       within(nested)
         .getAllByRole('button')
         .map((b) => b.textContent),
-    ).toEqual(['관광지', '음식점', '카페', '숙박']);
-    expect(screen.getByTestId('map-filter-chips').querySelectorAll('button')).toHaveLength(11);
+    ).toEqual(['관광지', '음식점', '카페', '숙박', '역', '공항']);
+    expect(screen.getByTestId('map-filter-chips').querySelectorAll('button')).toHaveLength(13);
     // 고른 것이 있으면 '전체'는 눌리지 않는다.
     expect(within(kinds).getByRole('button', { name: '전체' })).toHaveAttribute(
       'aria-pressed',
@@ -126,6 +130,9 @@ describe('MapFilterChips', () => {
 
     await user.click(screen.getByRole('button', { name: '음식점' }));
     expect(props.onToggleGroup).toHaveBeenLastCalledWith('02010000');
+    // 코드 둘짜리 칩도 칩 키(대표 코드) 하나로 부른다 — 펼치기는 쿼리(exploreFilterQuery)가 한다.
+    await user.click(screen.getByRole('button', { name: '역' }));
+    expect(props.onToggleGroup).toHaveBeenLastCalledWith('06030300');
     await user.click(screen.getByRole('button', { name: '공지' }));
     expect(props.onToggleKind).toHaveBeenLastCalledWith('notice');
     // 공지 → 휴게소 유가 → 주유소 → 교통 돌발.
@@ -150,8 +157,8 @@ describe('MapFilterChips', () => {
   });
 });
 
-describe('"장소에 포함" 상태(장소가 켜져 있을 때 분류 칩 4개)', () => {
-  it('넷 모두 aria-disabled·설명·포함 표시를 달고, 고른 분류는 aria-pressed="true"와 눌린 모양을 유지한다', () => {
+describe('"장소에 포함" 상태(장소가 켜져 있을 때 분류 칩 6개)', () => {
+  it('모두 aria-disabled·설명·포함 표시를 달고, 고른 분류는 aria-pressed="true"와 눌린 모양을 유지한다', () => {
     renderChips({ filters: filters(['place'], ['02010000', '03000000']) });
     for (const group of EXPLORE_CATEGORY_GROUPS) {
       const chip = screen.getByTestId(`map-group-chip-${group.code}`);
@@ -216,12 +223,17 @@ describe('칩 아이콘 분류별 색', () => {
     expect(colorOf('map-group-chip-02010000')).toBe(CATEGORY_MARKER['음식점']!.color);
     expect(colorOf('map-group-chip-02020000')).toBe(CATEGORY_MARKER['카페']!.color);
     expect(colorOf('map-group-chip-03000000')).toBe(CATEGORY_MARKER['숙박']!.color);
-    // 분류 칩 아이콘의 글자색 토큰 클래스(Tailwind가 실제 CSS를 만드는 이름) — 관광지 P-11·음식점 P-01·카페 P-12·숙박 P-10.
+    // 역·공항은 Map이 그 마커에 주는 색(transport_reference_places._RAIL_MARKER_COLOR·krairport.AIRPORT_MARKER_COLOR).
+    expect(colorOf('map-group-chip-06030300')).toBe('P-10');
+    expect(colorOf('map-group-chip-06050000')).toBe('P-10');
+    // 분류 칩 아이콘의 글자색 토큰 클래스(Tailwind가 실제 CSS를 만드는 이름) — 관광지 P-11·음식점 P-01·카페 P-12·숙박·역·공항 P-10.
     for (const [code, cls] of [
       ['01000000', 'text-marker-p-11'],
       ['02010000', 'text-marker-p-01'],
       ['02020000', 'text-marker-p-12'],
       ['03000000', 'text-marker-p-10'],
+      ['06030300', 'text-marker-p-10'],
+      ['06050000', 'text-marker-p-10'],
     ] as const) {
       expect(
         within(screen.getByTestId(`map-group-chip-${code}`)).getByTestId('map-chip-icon'),
@@ -234,16 +246,25 @@ describe('칩 아이콘 분류별 색', () => {
     ).toHaveClass('text-marker-p-11');
   });
 
-  it('분류 칩 팔레트 키는 CATEGORY_MARKER에서 온다(관광지 P-11·음식점 P-01·카페 P-12·숙박 P-10)', () => {
+  it('분류 칩 팔레트 키는 CATEGORY_MARKER에서 온다(관광지 P-11·음식점 P-01·카페 P-12·숙박 P-10) — 역·공항은 Map 마커 색 P-10', () => {
     expect(EXPLORE_CATEGORY_GROUPS.map((g) => [g.label, g.paletteKey, g.color])).toEqual([
       ['관광지', '관광명소', 'P-11'],
       ['음식점', '음식점', 'P-01'],
       ['카페', '카페', 'P-12'],
       ['숙박', '숙박', 'P-10'],
+      ['역', null, 'P-10'],
+      ['공항', null, 'P-10'],
     ]);
     for (const group of EXPLORE_CATEGORY_GROUPS) {
+      if (group.paletteKey == null) continue;
       expect(group.color).toBe(CATEGORY_MARKER[group.paletteKey]!.color);
     }
+  });
+
+  it('역·공항 칩 아이콘은 Map이 주는 마커 아이콘(maki rail·airport)을 앱이 그리는 그림과 같다', () => {
+    const iconOf = (label: string) => EXPLORE_CATEGORY_GROUPS.find((g) => g.label === label)!.icon;
+    expect(iconOf('역')).toBe(bundledMarkerIcon('rail'));
+    expect(iconOf('공항')).toBe(bundledMarkerIcon('airport'));
   });
 
   it('모든 칩 아이콘 색은 흰 바탕(안 눌림 칩·눌린 칩의 흰 원) 위 비텍스트 대비 3:1 이상이다', () => {
@@ -279,17 +300,37 @@ describe('칩 아이콘 분류별 색', () => {
 });
 
 describe('EXPLORE_CATEGORY_GROUPS', () => {
-  it('prefix = 코드에서 끝의 `00` 쌍을 뗀 값(popup 판정용)', () => {
+  it('prefix = 코드에서 끝의 `00` 쌍을 뗀 값(popup 판정용), 칩 키 = 대표 코드(categories[0])', () => {
     for (const group of EXPLORE_CATEGORY_GROUPS) {
-      expect(group.prefix, group.label).toBe(group.code.replace(/(00)+$/, ''));
-      expect(group.code).toMatch(/^\d{8}$/);
+      expect(group.code, group.label).toBe(group.categories[0].code);
+      for (const category of group.categories) {
+        expect(category.prefix, group.label).toBe(category.code.replace(/(00)+$/, ''));
+        expect(category.code).toMatch(/^\d{8}$/);
+      }
     }
-    expect(EXPLORE_CATEGORY_GROUPS.map((g) => g.code)).toEqual([
-      '01000000',
-      '02010000',
-      '02020000',
-      '03000000',
+    expect(EXPLORE_CATEGORY_GROUPS.map((g) => g.categories.map((c) => c.code))).toEqual([
+      ['01000000'],
+      ['02010000'],
+      ['02020000'],
+      ['03000000'],
+      // 역 = 기차역 + 지하철역. 부모 06030000은 버스 정류장(06030100)·택시 승강장(06030400)까지 끌어와 쓰지 않는다.
+      ['06030300', '06030200'],
+      ['06050000'],
     ]);
+    // 한 코드가 두 칩에 들지 않는다.
+    const codes = EXPLORE_CATEGORY_GROUPS.flatMap((g) => g.categories.map((c) => c.code));
+    expect(new Set(codes).size).toBe(codes.length);
+  });
+
+  it('보낼 수 있는 선택 값은 서버 상한(16) 안이다 — 장소를 끈 kind 3개 + 펼친 분류 코드 7개', () => {
+    expect(MAX_EXPLORE_QUERY_SELECTORS).toBe(10);
+    expect(MAX_EXPLORE_QUERY_SELECTORS).toBeLessThanOrEqual(16);
+    const everything = filters(
+      ['event', 'notice', 'price'],
+      EXPLORE_CATEGORY_GROUPS.map((g) => g.code),
+    );
+    const query = exploreFilterQuery(everything);
+    expect(query.kinds.length + query.categoryGroups.length).toBe(MAX_EXPLORE_QUERY_SELECTORS);
   });
 });
 
@@ -304,6 +345,17 @@ describe('상태 → 실효 쿼리(exploreFilterQuery)', () => {
       categoryGroups: ['02010000', '03000000'],
     });
     expect(exploreFilterQuery(EMPTY_EXPLORE_FILTER)).toEqual({ kinds: [], categoryGroups: [] });
+  });
+
+  it('코드 여럿인 칩(역)은 칩 순서 자리에서 코드를 모두 펼쳐 보낸다', () => {
+    expect(exploreFilterQuery(filters([], ['06050000', '06030300', '03000000']))).toEqual({
+      kinds: [],
+      categoryGroups: ['03000000', '06030300', '06030200', '06050000'],
+    });
+    expect(exploreFilterQuery(filters(['place'], ['06030300']))).toEqual({
+      kinds: ['place'],
+      categoryGroups: [],
+    });
   });
 
   it('장소가 켜져 있으면 분류를 보내지 않는다(장소가 모든 분류를 포함한다)', () => {
@@ -383,6 +435,18 @@ describe('popup 출처 규칙(explorePointMatchesQuery)', () => {
     expect(explorePointMatchesQuery({ featureKind: 'event', category: '01090000' }, query)).toBe(
       false,
     );
+  });
+
+  it("'역'은 기차역·지하철역(하위 포함)에 맞고 버스 정류장·택시 승강장·공항에는 맞지 않는다", () => {
+    const query = exploreFilterQuery(filters([], ['06030300']));
+    expect(explorePointMatchesQuery(place('06030300'), query)).toBe(true);
+    expect(explorePointMatchesQuery(place('06030200'), query)).toBe(true);
+    expect(explorePointMatchesQuery(place('06030100'), query)).toBe(false);
+    expect(explorePointMatchesQuery(place('06030400'), query)).toBe(false);
+    expect(explorePointMatchesQuery(place('06050000'), query)).toBe(false);
+    const airport = exploreFilterQuery(filters([], ['06050000']));
+    expect(explorePointMatchesQuery(place('06050000'), airport)).toBe(true);
+    expect(explorePointMatchesQuery(place('06030300'), airport)).toBe(false);
   });
 
   it("'전체'(기본 쿼리)는 닫는 근거가 아니다", () => {

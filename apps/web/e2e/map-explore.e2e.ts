@@ -172,15 +172,15 @@ test('탐색 지도는 데스크톱에서 상단 바 아래 창 전체를 지도
   }));
   expect(scroll.h).toBeLessThanOrEqual(900);
   expect(scroll.w).toBeLessThanOrEqual(1440);
-  // 칩은 11개라(분류 칩 4개 추가, 2026-12-01) 데스크톱(46rem)에서도 한 줄 가로 스크롤이다 — 페이지는 그대로이고
+  // 칩은 13개라(분류 칩 4개 추가 2026-12-01, 역·공항 2026-12-02) 데스크톱(46rem)에서도 한 줄 가로 스크롤이다 — 페이지는 그대로이고
   // 모든 칩에 닿으며, 잘린 끝 흐림과 화면 밖 눌린 칩 단서가 그대로 동작한다.
   const lastChip = page.getByTestId('transport-layer-toggle-highway_incident');
   await expect(lastChip).toBeAttached();
   const chipsRow = page.getByTestId('map-filter-chips');
   const chips = chipsRow.getByRole('button');
-  await expect(chips).toHaveCount(11);
+  await expect(chips).toHaveCount(13);
   await expect(chipsRow).toHaveAttribute('data-scroll-end', 'true');
-  for (let i = 0; i < 11; i += 1) {
+  for (let i = 0; i < 13; i += 1) {
     const chip = chips.nth(i);
     await chip.scrollIntoViewIfNeeded();
     await expect(chip).toBeInViewport();
@@ -541,7 +541,7 @@ test('탐색 지도 390px 칩 줄은 화면 끝까지 닿고 확대/축소 버�
   // 모든 칩: 보이게 스크롤한 뒤 가운데 점의 맨 위 요소가 그 칩이다(force 없이 눌린다).
   const chips = chipsRow.getByRole('button');
   const count = await chips.count();
-  expect(count).toBe(11);
+  expect(count).toBe(13);
   for (let i = 0; i < count; i += 1) {
     const chip = chips.nth(i);
     await chip.scrollIntoViewIfNeeded();
@@ -606,6 +606,17 @@ const CATEGORY_FIXTURES = [
     name: '서울만남 휴게소 유가',
     category: '06040101',
     icon: 'fuel',
+  },
+  // 역 칩 = 기차역(06030300) + 지하철역(06030200). 버스 정류장(06030100)은 같은 부모(06030000)지만 역이 아니다.
+  { id: 'e2e-cat-train', kind: 'place', name: '서울역', category: '06030300', icon: 'rail' },
+  { id: 'e2e-cat-subway', kind: 'place', name: '시청역', category: '06030200', icon: 'rail' },
+  { id: 'e2e-cat-bus', kind: 'place', name: '숭례문 정류장', category: '06030100', icon: 'bus' },
+  {
+    id: 'e2e-cat-airport',
+    kind: 'place',
+    name: '김포국제공항',
+    category: '06050000',
+    icon: 'airport',
   },
 ].map((f, i) => ({
   feature_id: f.id,
@@ -724,7 +735,18 @@ test.describe('탐색 지도 분류 칩은 장소 세부 분류를 OR로 고른�
     await chipOf(page, 'map-kind-chip-place').click();
     await expect
       .poll(shownNames)
-      .toEqual(names('e2e-cat-sight', 'e2e-cat-food', 'e2e-cat-cafe', 'e2e-cat-stay'));
+      .toEqual(
+        names(
+          'e2e-cat-sight',
+          'e2e-cat-food',
+          'e2e-cat-cafe',
+          'e2e-cat-stay',
+          'e2e-cat-train',
+          'e2e-cat-subway',
+          'e2e-cat-bus',
+          'e2e-cat-airport',
+        ),
+      );
     for (const code of groups) {
       const chip = chipOf(page, `map-group-chip-${code}`);
       await expect(chip).toHaveAttribute('aria-pressed', 'true');
@@ -826,6 +848,27 @@ test.describe('탐색 지도 분류 칩은 장소 세부 분류를 OR로 고른�
     // 축제(01090000)는 kind=event라 '관광지'(place)에 따라오지 않는다.
     expect(await shownNames()).not.toContain('서울 빛초롱 축제');
     await expect(page.getByTestId('feature-map-empty')).toHaveCount(0);
+  });
+
+  test('탐색 지도 분류 칩은 역 하나로 기차역·지하철역 두 코드를 보내고 버스 정류장은 섞지 않는다', async ({
+    page,
+  }) => {
+    const { distinct, shownNames, names } = await openCategoryMap(page);
+    const station = chipOf(page, 'map-group-chip-06030300');
+    await expect(station).toHaveText('역');
+    await station.click();
+    await expect(station).toHaveAttribute('aria-pressed', 'true');
+    await expect.poll(shownNames).toEqual(names('e2e-cat-train', 'e2e-cat-subway'));
+    await chipOf(page, 'map-group-chip-06050000').click();
+    await expect
+      .poll(shownNames)
+      .toEqual(names('e2e-cat-train', 'e2e-cat-subway', 'e2e-cat-airport'));
+    expect(await shownNames()).not.toContain('숭례문 정류장');
+    expect(distinct()).toEqual([
+      q(),
+      q([], ['06030300', '06030200']),
+      q([], ['06030300', '06030200', '06050000']),
+    ]);
   });
 
   test('탐색 지도 분류 칩은 검색으로 고른 장소의 popup을 칩을 바꿔도 남긴다', async ({ page }) => {

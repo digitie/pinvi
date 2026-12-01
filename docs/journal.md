@@ -1,3 +1,21 @@
+## 2026-12-02 (claude) — 지도 분류 칩에 역·공항 추가(칩 하나 = 분류 코드 여럿)
+
+- 소유자 요청: 탐색 지도·여행 지도 공용 칩 줄에 '역'·'공항'. 순서 [관광지][음식점][카페][숙박][역][공항] — 칩 13개.
+- '역' = 기차역 `06030300` + 지하철역 `06030200`. 부모 `06030000`은 버스 정류장(`06030100`)·택시 승강장(`06030400`)까지 끌어와
+  쓰지 않는다. '공항' = `06050000`. 그래서 `EXPLORE_CATEGORY_GROUPS` 칩마다 `categories: [{code, prefix}]`를 두고, 칩 키 `code`는
+  대표 코드(`categories[0].code`)다 — 기존 네 칩은 키·test id·쿼리가 그대로다. `exploreFilterQuery`는 고른 칩의 코드를 칩 순서·칩
+  안 순서로 펼치고(`ExploreFilterQuery.categoryGroups: ExploreCategoryCode[]`), `explorePointMatchesQuery`는 코드별 prefix로 본다.
+  펼친 최대 개수 `MAX_EXPLORE_QUERY_SELECTORS` = 장소를 끈 kind 3 + 코드 7 = 10 ≤ 서버 16.
+- 색·아이콘: `CATEGORY_MARKER`에 항목이 없어 Map이 그 마커에 주는 값을 따른다(휴게소 유가 칩 규칙) — P-10(Map
+  `_RAIL_MARKER_COLOR`·`AIRPORT_MARKER_COLOR`), TrainFront·Plane(maki `rail`·`airport`의 앱 그림). 숙박과 같은 색이라 아이콘으로
+  구분한다. 흰 칩 7.04:1·포함 채움 6.29:1.
+- API: 변경 없음 — `category_groups`는 8자리 코드 목록이고 그룹 enum이 없다(Map ADR-134는 자식 코드도 받는다). 번역 표 시험에 역·공항
+  행과 웹 최대 선택(10개) 행을 더했다. `docs/api/features.md`에 "칩 하나가 코드 여럿" 한 줄.
+- 시험: vitest `MapFilterChips`(13개 칩, 코드 펼침, 칩 키 = 대표 코드, 상한, 역 popup 판정이 버스 정류장 제외, 아이콘 = 마커 그림,
+  P-10), `FeatureMapView.categoryChips`(역·공항 요청 순서). mocked e2e 칩 개수 11 → 13, canvas 목 fixture 4개(서울역·시청역·
+  정류장·김포공항) + 새 canvas 시험. live SRCH-056(운영 Map이 두 코드를 200으로 받고 그 분류만 주는지), INDEX 재생성.
+  Playwright는 실행하지 않았다(N150 전용).
+
 ## 2026-12-02 (claude) — 여행 지도 칩 줄 적대 리뷰 2건(APPROVE_WITH_CHANGES) 반영
 
 - 맞춤 고리: 잠깐 뜨는 줄(칩 안내·조회 상태)을 맞춤 패널(교통 상태 카드) **아래**로 옮겼다 — 줄이 뜨면 카드가 밀려 ResizeObserver

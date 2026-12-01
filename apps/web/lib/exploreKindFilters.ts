@@ -7,7 +7,9 @@ import {
   MapPin,
   Megaphone,
   PartyPopper,
+  Plane,
   Tag,
+  TrainFront,
   UtensilsCrossed,
   type LucideIcon,
 } from 'lucide-react';
@@ -41,14 +43,24 @@ export const EXPLORE_KIND_FILTERS = [
  * (`01090000`, kind=event)는 따라오지 않는다 — 축제·행사는 kind 칩이 맡는다. 코드는 Map 카탈로그 코드이고 **그 하위 분류
  * 전체**를 뜻한다(Map ADR-134). 코드의 유효성은 Map이 런타임 422로 판정한다.
  *
+ * - 칩 하나가 분류 코드 **여러 개**를 실을 수 있다(`categories`, 2026-12-02 역·공항 칩). '역'은 기차역 `06030300`과
+ *   지하철역 `06030200` 둘이다 — 부모 `06030000`(교통 > 정류장)은 버스 정류장 `06030100`·택시 승강장 `06030400`까지
+ *   끌어와 쓰지 않는다. 쿼리(`category_groups`)에는 칩 순서·`categories` 순서로 코드를 모두 펼쳐 보낸다.
+ * - `code`는 칩의 키(상태 G의 원소·`data-testid`)이고 늘 `categories[0].code`(대표 코드)다 — vitest가 고정한다. 코드 하나짜리
+ *   칩은 키가 곧 그 코드라 2026-12-01 칩과 상태·test id가 같다.
  * - `prefix`는 popup 판정에만 쓴다(코드에서 끝의 `00` 쌍을 뗀 값 — vitest가 고정한다).
- * - 색은 지도 마커 카테고리 팔레트(`CATEGORY_MARKER`)다. 흰 칩·포함 채움(`surface-strong`) 위 대비가 모두 3:1 이상이다.
+ * - 색: 관광지·음식점·카페·숙박은 지도 마커 카테고리 팔레트(`CATEGORY_MARKER[paletteKey]`)다. 역·공항은 `CATEGORY_MARKER`에
+ *   항목이 없고 Map이 그 마커에 실제로 주는 색을 쓴다(휴게소 유가 칩과 같은 규칙) — Map `transport_reference_places.
+ *   _RAIL_MARKER_COLOR`·`krairport.AIRPORT_MARKER_COLOR` = P-10. 숙박과 같은 색이라 칩은 아이콘으로 구분한다. 흰 칩·포함
+ *   채움(`surface-strong`) 위 대비가 모두 3:1 이상이다.
+ * - 아이콘: 역·공항은 Map이 주는 마커 아이콘(maki `rail`·`airport`)을 앱이 그리는 lucide 그림과 같다
+ *   (`@pinvi/domain` `MARKER_ICON_GLYPHS`: rail → TrainFront, airport → Plane).
  * - 모바일이 채택할 때 `@pinvi/domain`으로 옮긴다.
  */
 export const EXPLORE_CATEGORY_GROUPS = [
   {
     code: '01000000',
-    prefix: '01',
+    categories: [{ code: '01000000', prefix: '01' }],
     label: '관광지',
     icon: Landmark,
     paletteKey: '관광명소',
@@ -56,7 +68,7 @@ export const EXPLORE_CATEGORY_GROUPS = [
   },
   {
     code: '02010000',
-    prefix: '0201',
+    categories: [{ code: '02010000', prefix: '0201' }],
     label: '음식점',
     icon: UtensilsCrossed,
     paletteKey: '음식점',
@@ -64,7 +76,7 @@ export const EXPLORE_CATEGORY_GROUPS = [
   },
   {
     code: '02020000',
-    prefix: '0202',
+    categories: [{ code: '02020000', prefix: '0202' }],
     label: '카페',
     icon: Coffee,
     paletteKey: '카페',
@@ -72,24 +84,48 @@ export const EXPLORE_CATEGORY_GROUPS = [
   },
   {
     code: '03000000',
-    prefix: '03',
+    categories: [{ code: '03000000', prefix: '03' }],
     label: '숙박',
     icon: BedDouble,
     paletteKey: '숙박',
     color: CATEGORY_MARKER['숙박']!.color,
   },
+  {
+    code: '06030300',
+    categories: [
+      { code: '06030300', prefix: '060303' },
+      { code: '06030200', prefix: '060302' },
+    ],
+    label: '역',
+    icon: TrainFront,
+    paletteKey: null,
+    color: 'P-10',
+  },
+  {
+    code: '06050000',
+    categories: [{ code: '06050000', prefix: '0605' }],
+    label: '공항',
+    icon: Plane,
+    paletteKey: null,
+    color: 'P-10',
+  },
 ] as const satisfies ReadonlyArray<{
   code: string;
-  prefix: string;
+  categories: ReadonlyArray<{ code: string; prefix: string }>;
   label: string;
   icon: LucideIcon;
-  paletteKey: string;
+  /** `CATEGORY_MARKER` 키. 없으면(null) `color`는 Map이 그 마커에 주는 색이다. */
+  paletteKey: string | null;
   color: string;
 }>;
 
+/** 분류 칩의 키(대표 코드) — 상태 G의 원소. */
 export type ExploreCategoryGroup = (typeof EXPLORE_CATEGORY_GROUPS)[number]['code'];
+/** 분류 칩이 쿼리(`category_groups`)에 싣는 분류 코드 하나. */
+export type ExploreCategoryCode =
+  (typeof EXPLORE_CATEGORY_GROUPS)[number]['categories'][number]['code'];
 
-/** "장소에 포함" 설명 — 장소가 켜져 있을 때 분류 칩 4개가 `aria-describedby`로 가리킨다. */
+/** "장소에 포함" 설명 — 장소가 켜져 있을 때 분류 칩 6개가 `aria-describedby`로 가리킨다. */
 export const CATEGORY_GROUP_INCLUDED_DESCRIPTION =
   '장소에 포함 — 장소를 끄면 고른 분류만 볼 수 있습니다';
 
@@ -145,11 +181,24 @@ export interface ExploreFilterState {
 
 export const EMPTY_EXPLORE_FILTER: ExploreFilterState = { kinds: new Set(), groups: new Set() };
 
-/** in-bounds 쿼리(실효 선택, 칩 순서로 고정). 둘 다 비면 서버 기본(= 전체). */
+/**
+ * in-bounds 쿼리(실효 선택, 칩 순서로 고정). 둘 다 비면 서버 기본(= 전체). `categoryGroups`는 칩 키가 아니라 고른 칩들의
+ * 분류 코드를 칩 순서·칩 안 순서로 펼친 것이다(API `category_groups` — '역' 하나가 코드 둘).
+ */
 export interface ExploreFilterQuery {
   readonly kinds: readonly ExploreKindFilter[];
-  readonly categoryGroups: readonly ExploreCategoryGroup[];
+  readonly categoryGroups: readonly ExploreCategoryCode[];
 }
+
+/**
+ * 웹이 in-bounds에 보낼 수 있는 선택 값의 최대 개수 — 장소가 꺼진 채 나머지 kind 칩 전부 + 분류 칩 전부(펼친 코드). 서버
+ * 상한(`apps/api/app/services/feature_selection.py` `MAX_SELECTORS` = 16, kinds + category_groups 중복 제거 뒤) 안이어야
+ * 한다 — vitest가 고정한다.
+ */
+export const MAX_EXPLORE_QUERY_SELECTORS =
+  EXPLORE_KIND_FILTERS.length -
+  1 +
+  EXPLORE_CATEGORY_GROUPS.reduce((total, g) => total + g.categories.length, 0);
 
 /** '전체' — 아무 kind·분류도 고르지 않은 상태. '전체' 칩은 이때만 눌린다. */
 export function isExploreFilterEmpty(state: ExploreFilterState): boolean {
@@ -169,7 +218,9 @@ export function exploreFilterQuery(state: ExploreFilterState): ExploreFilterQuer
   const kinds = EXPLORE_KIND_FILTERS.map((f) => f.kind).filter((kind) => state.kinds.has(kind));
   const categoryGroups = isCategoryGroupIncluded(state)
     ? []
-    : EXPLORE_CATEGORY_GROUPS.map((g) => g.code).filter((code) => state.groups.has(code));
+    : EXPLORE_CATEGORY_GROUPS.filter((g) => state.groups.has(g.code)).flatMap((g) =>
+        g.categories.map((c) => c.code),
+      );
   return {
     kinds: kinds.length === EXPLORE_KIND_FILTERS.length ? [] : kinds,
     categoryGroups,
@@ -233,8 +284,8 @@ export function exploreGroupLabels(groups: ReadonlySet<ExploreCategoryGroup>): s
 }
 
 /**
- * 열린 popup의 장소가 새 실효 쿼리에도 맞는지(§5.4). 맞음 = kind ∈ K, 또는 kind = place이고 category가 실효 분류의
- * prefix로 시작. 쿼리가 '전체'(서버 기본)이면 닫는 근거가 아니다 — 늘 맞음.
+ * 열린 popup의 장소가 새 실효 쿼리에도 맞는지(§5.4). 맞음 = kind ∈ K, 또는 kind = place이고 category가 쿼리에 실린
+ * 분류 코드 중 하나의 prefix로 시작('역'은 기차역·지하철역 어느 쪽이든). 쿼리가 '전체'(서버 기본)이면 닫는 근거가 아니다 — 늘 맞음.
  */
 export function explorePointMatchesQuery(
   point: { featureKind?: string | null; category?: string | null },
@@ -245,7 +296,8 @@ export function explorePointMatchesQuery(
   if (kind != null && (query.kinds as readonly string[]).includes(kind)) return true;
   if (kind !== 'place' || !point.category) return false;
   const category = point.category;
-  return EXPLORE_CATEGORY_GROUPS.some(
-    (g) => query.categoryGroups.includes(g.code) && category.startsWith(g.prefix),
+  const codes: readonly string[] = query.categoryGroups;
+  return EXPLORE_CATEGORY_GROUPS.some((g) =>
+    g.categories.some((c) => codes.includes(c.code) && category.startsWith(c.prefix)),
   );
 }

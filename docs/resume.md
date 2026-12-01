@@ -1,3 +1,10 @@
+## 2026-12-02 (claude) — 지도 분류 칩 역·공항 — 다음 한 작업
+
+- 브랜치 `feat/explore-chips-station-airport`(origin/main `041d68cf` 위, 로컬 커밋만 — push·PR 전). 칩 하나 = 분류 코드 여럿
+  (`categories`), 역 = `06030300`+`06030200`, 공항 = `06050000`. API 변경 없음. 설계 `docs/architecture/explore-map-category-chips.md` §5.
+- 다음 한 작업: PR → N150에서 mocked `map-explore.e2e.ts`·`trip-detail.e2e.ts`·`test:e2e:map-canvas`('탐색 지도 분류 칩은 역 하나로…'
+  포함) 실행 → 배포 뒤 live SRCH-056(운영 Map이 자식 코드 두 개를 422 없이 받는지).
+
 ## 2026-12-01 (claude) — 여행 지도 둥근 검색창 + 분류·교통 칩 줄 — 다음 한 작업
 
 - 브랜치 `feat/trip-map-floating-search-chips`(origin/main `40653f59` 위, 로컬 커밋만 — push·PR 전). 공용 훅
