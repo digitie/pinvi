@@ -1,3 +1,10 @@
+## 2026-12-01 (claude) — Map ff54ea04 재vendor(PR-2a, 선택자 필터 짝)
+
+- 상태: `chore/revendor-map-ff54ea04` PR — Map #1593(ADR-134) user·admin/full·service 스냅샷·핀·M05 pair 재유도, 계약 시험에
+  in-bounds `match`·`exclude`와 `FeatureMatchMeta` 고정. 앱 코드 변경 없음.
+- 다음 한 작업: PR-2b — client `features_in_bounds`가 `match`·`exclude`를 보내고 `meta.feature_match`를 보낸 선택자와 집합으로
+  대조해 다르면 결과를 버린다(fail-closed). 그때 `_CLIENT_QUERY_PARAMETERS` 주석의 "아직 보내지 않는다"를 걷는다.
+
 ## 2026-12-01 (claude) — ADR 범위 재정리: ADR 85건 → 44건 + 번호 색인 41행 (소유자 리뷰 대기)
 
 - 상태: 통합 브랜치 `docs/adr-scope`(base `8648363c`) — push·PR 전, 소유자 리뷰 대기. 적대 리뷰 2인을 거친 규칙서 2판으로 판정했고

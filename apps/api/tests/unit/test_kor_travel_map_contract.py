@@ -50,8 +50,8 @@ from app.schemas.public import (
 )
 
 _SNAPSHOT = Path(__file__).resolve().parent.parent / "contract" / "kor-travel-map-openapi-user.json"
-_UPSTREAM_COMMIT = "e80639d5935c9468499dc6d74fd8e65788084f10"
-_SNAPSHOT_SHA256 = "08ed021d1fe98df7caca79d05bfe0131cdf8df22bf1cd2ca2f8518b3584a353a"
+_UPSTREAM_COMMIT = "ff54ea04abae0b768e646e47be8b44d3ef86730d"
+_SNAPSHOT_SHA256 = "469b6476ffedfa6846a5832ed4bf7237289c5cee592688f1f430ebd01ab39a5b"
 
 # service profile 스냅샷 — byte-핀·재추출 절차는 cache-target 계약 테스트
 # (`test_kor_travel_map_cache_target_contract.py`)가 소유하고 본 파일은 읽기만 한다.
@@ -114,6 +114,9 @@ _CLIENT_QUERY_PARAMETERS: dict[str, set[str]] = {
         "max_lat",
         "kind",
         "category",
+        # Map #1593(ADR-134) 포함·제외 선택자 반복 필터. client는 아직 보내지 않는다(PR-2b 소비 예정).
+        "match",
+        "exclude",
         "provider",
         "attribute",
         "zoom",
@@ -783,6 +786,12 @@ _CONSUMED_FIELD_CONTRACTS: dict[str, dict[str, dict[str, Any]]] = {
     "PageMeta": {
         "next_cursor": {"type": "string", "required": False, "nullable": True},
         "total": {"type": "integer", "required": False, "nullable": True},
+    },
+    # Map #1593(ADR-134) 선택자 echo — 중복 제거·코드포인트 순 원문. 소비 client(PR-2b)는 보낸
+    # 선택자와 집합으로 비교해 다르면 결과를 버린다(fail-closed). 앱 코드는 아직 읽지 않는다.
+    "FeatureMatchMeta": {
+        "match": {"type": "array", "items_type": "string", "required": True, "nullable": False},
+        "exclude": {"type": "array", "items_type": "string", "required": True, "nullable": False},
     },
     "BeachPublicView": {
         "feature_id": {"type": "string", "required": True, "nullable": False},
@@ -1601,7 +1610,11 @@ def test_response_meta_binds_to_pinned_meta_schemas() -> None:
     # `Meta` 자체는 두 profile에 모두 있으므로 cluster/page link도 양쪽에서 고정한다.
     for spec in (user_spec, service_spec):
         schemas = spec["components"]["schemas"]
-        for field, expected in (("cluster", "ClusterMeta"), ("page", "PageMeta")):
+        for field, expected in (
+            ("cluster", "ClusterMeta"),
+            ("page", "PageMeta"),
+            ("feature_match", "FeatureMatchMeta"),
+        ):
             resolved, nullable = _resolve_property(
                 schemas["Meta"]["properties"][field], f"Meta.{field}"
             )

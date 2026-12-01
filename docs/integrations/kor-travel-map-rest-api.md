@@ -5,6 +5,14 @@
 > **상태(중대 변화)**: 2026-06-08 기준 **kor-travel-map이 운영급 HTTP API를 이미 구축했다.**
 > 더 이상 "목표/aspirational"이 아니라 **실재하는 계약**이다 — ADR-026/027(DEC-01=B)
 > 의 전제가 충족됨.
+> **2026-12-01 재vendor (user·admin/full·service, Map 선택자 필터 짝)**: Map `ff54ea04abae0b768e646e47be8b44d3ef86730d`(#1593)
+> user `469b6476ffedfa6846a5832ed4bf7237289c5cee592688f1f430ebd01ab39a5b`, admin(full)
+> `13b4231b8c964812f0dbad44ecf496bde4d232f0ae52f705267506d214f6b096`, service
+> `a96d7e4f4d7bca1bf489e7b3f1a5dc103f71409d01379e91736a2e0c6ade3312`. 바뀐 것은 additive(Map ADR-134) — `GET /v1/features/in-bounds`
+> query `match`·`exclude`(선택자 `<kind>` 또는 `<kind>:<8자리 분류 코드>` 반복, 각 최대 16, 옛 `kind`·`category`와 섞으면 422,
+> 제외 우선)와 `Meta.feature_match`(`FeatureMatchMeta` — `match`·`exclude`를 중복 제거·코드포인트 순 원문으로 echo, 선택자를
+> 보낸 요청에서만 키가 있다). service는 공유 `Meta`만 바뀌었다. PinVi client는 아직 보내지도 읽지도 않는다(PR-2b).
+>
 > **2026-12-01 재vendor (user·admin/full·service, Map 2차 회전 짝)**: Map `e80639d5935c9468499dc6d74fd8e65788084f10`(#1591)
 > user `08ed021d1fe98df7caca79d05bfe0131cdf8df22bf1cd2ca2f8518b3584a353a`, admin(full)
 > `1dc759ad0405ab047f607c22ad71408bd1a7b81438346556aeff7d2f48fdbed0`, service
