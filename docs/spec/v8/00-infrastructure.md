@@ -235,5 +235,6 @@ PR 템플릿에 통합:
 - `docs/architecture.md` §5 운영 환경 / §6 보안
 - `docs/dev-environment.md` §4 PostgreSQL+PostGIS
 - `docs/postgres-schema.md` §2.4 `user_consents` / `location_access_log`
-- `docs/decisions.md` ADR-024 (NTFS git + WSL 테스트 미러) / ADR-007 (PR-only)
+- 종전 ADR-024 (NTFS git + WSL 테스트 미러 — 기록, `docs/archive/adr-024-ntfs-worktree-git-source-of-truth.md`)
+  / 종전 ADR-007 (PR-only — `docs/runbooks/pr-only-workflow.md`)
 - `docs/sprints/SPRINT-1.md` ~ `SPRINT-6.md`

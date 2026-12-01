@@ -2531,7 +2531,7 @@ reconciliation 경고·notice·retryable 문구는 job ID별 상태와 결합하
 
 provider run-now/pause/resume/reset cursor mutation은 아직 노출하지 않는다. 2026-06-28 기준
 upstream `kor-travel-map` OpenAPI에는 import job cancel과 feature-update-request `run-now`만 있고,
-provider 자체 pause/resume 계약은 없다. Pinvi-owned override mutation은 별도 ADR 또는 upstream
+provider 자체 pause/resume 계약은 없다. Pinvi-owned override mutation은 별도 설계 문서·API 문서(축이 바뀔 때만 ADR) 또는 upstream
 계약 전까지 추가하지 않는다.
 
 ### 13.5 `GET /admin/integrity/issues`
@@ -2605,7 +2605,7 @@ Query:
 `access_reason`은 필수다. Pinvi는 upstream 성공 후 `integrity_issue.action` audit을 기록한다.
 `pinvi_app:` issue id는 현재 read-only이며 409
 `PINVI_APP_INTEGRITY_ACTION_UNSUPPORTED`를 반환한다. Pinvi app-owned resolve/fix workflow는
-후속 ADR 또는 별도 task에서 lock/idempotency/fix 정책과 함께 설계한다.
+후속 설계 문서(축이 바뀔 때만 ADR) 또는 별도 task에서 lock/idempotency/fix 정책과 함께 설계한다.
 
 ## 14. 디버그 콘솔
 

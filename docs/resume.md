@@ -1,3 +1,18 @@
+## 2026-12-01 (claude) — ADR 범위 재정리: ADR 85건 → 44건 + 번호 색인 41행 (소유자 리뷰 대기)
+
+- 상태: 통합 브랜치 `docs/adr-scope`(base `8648363c`) — push·PR 전, 소유자 리뷰 대기. 적대 리뷰 2인을 거친 규칙서 2판으로 판정했고
+  Map 쪽 짝 판정과 맞췄다(ADR-008은 Map처럼 KEEP).
+- `docs/decisions.md` = 머리 규약 + ADR 44건(KEEP 12는 원문 그대로, SLIM 32는 결정만) + 끝의 "번호 색인(이관)" 41행. 다음 번호는
+  그 파일의 "다음 ADR 번호" 절(ADR-086). 세부·옮긴 결정은 `docs/architecture/`·`docs/runbooks/`·`docs/compliance/`·`docs/archive/`.
+  번호와 절 제목은 그대로다 — 번호 인용은 ADR 또는 번호 색인이 가리키는 문서에서 찾는다.
+- 다음 한 작업: 소유자 리뷰 → PR(squash — 본문에 "이력은 squash 이전 `docs/decisions.md`의 `git blame -C`") → 머지 직전 origin/main
+  이동 확인(`docs/decisions.md`가 바뀌었으면 줄 범위를 다시 만들고 바뀐 절을 다시 한다). 이 PR이 머지될 때까지 새 ADR PR은 미룬다.
+- 후속(소유자 판단): ADR-022는 원문 상태가 superseded인데 현행 문서·코드가 유효한 정책으로 인용한다. 코드 주석의
+  잘못된 번호(`infra/postgres/bootstrap-pinvi-runtime-role.sh:966`·`scripts/alembic_rebaseline.py:2`의 "ADR-063" — 재기준화는
+  ADR-065, `apps/api/app/core/config.py:767`의 "ADR-044/032"). `docs/legal/` 두 줄과 `apps/mobile/README.md` 링크는 다음 법무·모바일
+  PR에서 옮긴 문서로.
+- 2차 적대 리뷰 반영 완료(KEEP 16건 재판정, 효력 문구, 지침 정리) — 상세는 journal.
+
 ## 2026-12-01 (claude) — 데이터 출처 고지 #829 적대 리뷰 2건 반영(ADR-084 개정)
 
 - 리뷰(라이선스·데이터 정확성 / 화면·접근성·시험) 판정 둘 다 "머지 보류". main(#823 머지)으로 rebase — CHANGELOG·journal·

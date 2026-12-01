@@ -65,21 +65,22 @@ SPEC V8 자체에 후속 메모(O, Q, R)로 이미 같은 정정이 들어 있�
 
 ## SPEC V8 채택 ADR
 
-`docs/decisions.md` ADR-010 "SPEC V8 채택"에 본 디렉토리의 적용 범위가 박혀
-있다. ADR-010은 본 작업 PR로 `accepted`로 들어간다.
+SPEC V8 채택 결정(종전 ADR-010 "SPEC V8 6편 채택 + 책임 분담 정정 반영")의 원문은
+`docs/architecture/spec-v8-adoption.md`에 채택 당시 기록으로 남아 있다(2026-12-01 ADR 목록에서
+옮김). 본 디렉토리의 적용 범위는 이 README가 현행 정본이고 변경도 여기에 쓴다.
 
 ## 외부 SPEC 갱신 시 작업 절차
 
 1. 새 docx가 도착하면 운영자가 `refdocs/`에 보관 (NTFS, .gitignore)
 2. `python -m docx`로 텍스트 추출 (`.tmp/extract_specs.py` 참고)
 3. 본 디렉토리의 해당 파일 갱신 (변경 항목만 추가/수정)
-4. `docs/decisions.md`에 ADR로 변경 결정 박음
+4. 변경 결정은 이 README·해당 설계 문서에 쓴다 — 아키텍처 결정(`docs/decisions.md` 머리의 축 규칙·세 질문)일 때만 ADR
 5. `docs/journal.md`에 변경 메모
 
 ## 참고
 
 - 원본 SPEC V8은 한국어로 작성된 단일 vendor 문서다. 본 디렉토리는 그 의도를
   Pinvi v2 작업 기준으로 정리한 derivative다. 원본과 본 문서가 충돌하면
-  사용자 검토 후 `docs/decisions.md`에 결정을 박는다.
+  사용자 검토 후 본 적용 노트에 결정을 쓴다(아키텍처 결정일 때만 `docs/decisions.md`에 ADR).
 - `kor-travel-map` 저장소의 SPEC V8 적용은 그쪽 저장소가 별도로 관리한다.
   본 저장소의 적용 노트와 cross-reference만 유지.

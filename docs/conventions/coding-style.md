@@ -313,7 +313,7 @@ const t = useTranslations('Auth');
 
 - 한국어 주석 (`docs/agent-guide.md` §9 mirror)
 - 코드 식별자만 영문
-- TODO는 issue 또는 ADR로 박기 — 코드에 TODO 남기지 않기
+- TODO는 issue 또는 `docs/tasks.md`로 옮긴다 — 코드에 TODO 남기지 않기
 - Docstring은 public function에만 (Pydantic / FastAPI는 자동 OpenAPI)
 
 ## 5. 커밋 / PR

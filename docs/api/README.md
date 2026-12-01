@@ -50,7 +50,7 @@
 - **시간**: UTC 저장 → KST(`Asia/Seoul`) 응용 변환. 응답 JSON은 ISO 8601 + offset.
 - **좌표**: 입력/응답 모두 `(longitude, latitude)` 순서. EPSG:4326.
 - **Pagination**: cursor 기반 (`meta.cursor` + `meta.has_more`). page/limit는 Admin 일부에만.
-- **버전 관리**: URL prefix는 v1.0 단계 `/` 또는 `/v1` (Sprint 1에서 ADR로 확정).
+- **버전 관리**: URL prefix는 `/v1`이다(ADR-030 — 규약 세부는 `docs/api/common.md`).
 - **응답 `X-Request-Id`**: 모든 응답에 헤더 포함. `app.location_access_log` /
   `admin_audit_log` chain 추적용.
 

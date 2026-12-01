@@ -31,13 +31,29 @@ Pinvi 로컬 개발 / Docker / ETL / Admin / N150 배포 / 백업 / 파일 저�
 | [secrets.md](./secrets.md)                                     | GitHub Actions secrets 카탈로그 (ADR-021)                        | 4 (상시) |
 | [cache-target-causal-canary.md](./cache-target-causal-canary.md) | Map paired PUT/event/ACK/DELETE causal production canary       | 6        |
 
+아래는 2026-12-01 ADR 범위 재정리 때 `docs/decisions.md`에서 옮긴 작업 규칙의 결정 원문이다(번호는
+그대로 — 종전 ADR-NNN). 옮긴 날 기준 기록이며, 현행 규칙은 각 문서 머리의 안내가 가리키는 문서에서 고친다.
+
+| 파일                                                           | 범위                                                             | Sprint   |
+| -------------------------------------------------------------- | ---------------------------------------------------------------- | -------- |
+| [pr-only-workflow.md](./pr-only-workflow.md)                   | PR-only workflow + main branch protection (종전 ADR-007) — 현행 `docs/agent-guide.md` §8 | 0 (상시) |
+| [documentation-language-policy.md](./documentation-language-policy.md) | 한국어 문서 + 코드 식별자 영문 유지 (종전 ADR-009) — 현행 `AGENTS.md` "문서 언어 정책" | 0 (상시) |
+| [agent-entry-docs-sync.md](./agent-entry-docs-sync.md)         | `AGENTS.md` ↔ `CLAUDE.md` 동기 정책 (종전 ADR-016) — 현행 `AGENTS.md` "AI 에이전트 도구 지원" | 0 (상시) |
+| [codegraph-agent-worktrees-policy.md](./codegraph-agent-worktrees-policy.md) | CodeGraph + agent별 고정 worktree 결정 (종전 ADR-017) — 현행 `codegraph-worktrees.md` | 0 (상시) |
+| [github-actions-ci.md](./github-actions-ci.md)                 | GitHub Actions CI/CD 재활성화 (종전 ADR-021) — 현행 `.github/workflows/README.md` | 4 (상시) |
+| [local-port-policy.md](./local-port-policy.md)                 | 로컬 포트 = docker-manager target 대역 (종전 ADR-042) — 현행 `local-dev.md` §4.1·`docker-app.md` §0 | 상시     |
+| [ops-domain-env-injection.md](./ops-domain-env-injection.md)   | 운영 도메인 `.env` 주입·공개 repo 비노출·dev/prod 운영 (종전 ADR-047) — 현행 `AGENTS.md`·`local-dev.md` §4.1 | 상시     |
+| [linux-only-dev-environment.md](./linux-only-dev-environment.md) | 개발·git·CodeGraph Linux 기준, Playwright N150 전용 (종전 ADR-051) — 현행 `docs/dev-environment.md` | 상시     |
+| [docker-manager-primary-build-path.md](./docker-manager-primary-build-path.md) | Docker 빌드/실행 1차 경로 = kor-travel-docker-manager, 폴백 docker-app.sh (종전 ADR-040) — 현행 `docker-app.md` §0 | 상시     |
+
 [Claude Code 운영 검증 인계](./claude-prod-e2e-handoff.md): #643 후속 머지 내역, #650 주소 검색·Map #1450 경계 적재와 별도 열린 이슈.
 
 ## 2. 공통 정책
 
 ### 2.1 작업 흐름
 
-git / 편집 / commit / push / PR은 **Linux worktree**에서 Linux `git`으로 실행한다(ADR-051).
+git / 편집 / commit / push / PR은 **Linux worktree**에서 Linux `git`으로 실행한다
+([linux-only-dev-environment.md](./linux-only-dev-environment.md), 종전 ADR-051).
 CodeGraph, 테스트, Docker, 의존성 설치, 장기 실행도 Linux에서 수행한다. Playwright live/UI gate는
 N150 x86_64 Docker runner에서만 실행하며, runner 또는 host browser가 불가능하면 gate를 중단한다.
 자세한 순서는 [agent-workflow](../agent-workflow.md)와 [local-dev.md](./local-dev.md)를

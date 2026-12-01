@@ -780,7 +780,7 @@ G-2(T-366)·G-3(T-367 guard 배포)까지 소유가 명확한 반면 G-1은 Pinv
 > "대응"(T-374)은 `feat/track2-weather-odroid`에서 구현했고 그 배포 전까지는 §8.3 표의 odroid 다운 칸이
 > 운영에 열려 있다. §8.2-2 게이트·§8.2-3 전원 off drill 기록은 아직 없다.
 
-> **상태(2026-10-13)**: **proposed, 미구현.** 결정은 Pinvi ADR-074(`docs/decisions.md`)와
+> **상태(2026-10-13)**: **proposed, 미구현.** 결정은 Pinvi ADR-074(`docs/architecture/weather-base-url-injection.md`)와
 > Manager ADR-58(proposed, `kor-travel-docker-manager` `docs/decisions.md` — Track 2 문서 PR)이
 > 갖는다. 포트·URL·컨테이너명은 n150과 **같고 호스트만 `.14 → .13`**이다. 효력은 Manager
 > T-MGR-01c(pinvi-api 블록에 변수 추가)와 weather 플립 PR(Manager T-MGR-06) 머지·배포 **뒤에만**

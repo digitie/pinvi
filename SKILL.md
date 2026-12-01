@@ -8,7 +8,8 @@
 >
 > - **Claude** — `CLAUDE.md` → `AGENTS.md` → 본 파일
 > - **Codex / Antigravity** — `AGENTS.md` → 본 파일
-> - 두 진입 파일(`AGENTS.md` + `CLAUDE.md`)은 항상 같은 결정을 반영 (ADR-016).
+> - 두 진입 파일(`AGENTS.md` + `CLAUDE.md`)은 항상 같은 결정을 반영
+>   (`docs/runbooks/agent-entry-docs-sync.md`, 종전 ADR-016).
 
 ## 1. 정체성
 
@@ -25,21 +26,21 @@
 
 ### 식별자 매핑
 
-| 항목                                    | 값                                                                                                             |
-| --------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
-| GitHub 저장소                           | `pinvi`                                                                                                        |
-| 백엔드 import (계획)                    | `from pinvi.api import ...`, `from pinvi.etl import ...`                                                       |
-| 프론트 패키지 (계획)                    | `apps/web` (Next.js App Router)                                                                                |
-| 모바일 패키지 (활성, Sprint M-1)        | `apps/mobile` (Expo SDK 58 + Expo Dev Client + EAS Build, Expo Go 미사용, Android minSdk 24 — ADR-043/044/045) |
-| 환경변수 prefix                         | `PINVI_*` (외부 서비스 소유 계약 토큰은 해당 정본 이름)                                                        |
-| PostgreSQL DB 이름 (개발)               | `pinvi`                                                                                                        |
-| Postgres schema (자체)                  | `app`, `ops`                                                                                                   |
-| Postgres schema (`kor-travel-map` 소유) | `feature`, `provider_sync`                                                                                     |
-| Dagster code location                   | `apps/etl`                                                                                                     |
-| Admin 콘솔                              | `apps/web/app/admin/`                                                                                          |
-| 운영 노드                               | N150 16GB 단일 운영 (ADR-067, Docker Compose)                                                                  |
+| 항목                                    | 값                                                                                                                                                                                              |
+| --------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| GitHub 저장소                           | `pinvi`                                                                                                                                                                                         |
+| 백엔드 import (계획)                    | `from pinvi.api import ...`, `from pinvi.etl import ...`                                                                                                                                        |
+| 프론트 패키지 (계획)                    | `apps/web` (Next.js App Router)                                                                                                                                                                 |
+| 모바일 패키지 (활성, Sprint M-1)        | `apps/mobile` (Expo SDK 58 + Expo Dev Client + EAS Build, Expo Go 미사용, Android minSdk 24 — ADR-043/044, 키 런타임 정책 `docs/architecture/mobile-vworld-key-runtime-policy.md` 종전 ADR-045) |
+| 환경변수 prefix                         | `PINVI_*` (외부 서비스 소유 계약 토큰은 해당 정본 이름)                                                                                                                                         |
+| PostgreSQL DB 이름 (개발)               | `pinvi`                                                                                                                                                                                         |
+| Postgres schema (자체)                  | `app`, `ops`                                                                                                                                                                                    |
+| Postgres schema (`kor-travel-map` 소유) | `feature`, `provider_sync`                                                                                                                                                                      |
+| Dagster code location                   | `apps/etl`                                                                                                                                                                                      |
+| Admin 콘솔                              | `apps/web/app/admin/`                                                                                                                                                                           |
+| 운영 노드                               | N150 16GB 단일 운영 (ADR-067, Docker Compose)                                                                                                                                                   |
 
-### 개발 환경 (Linux / WSL / N150) — ADR-051
+### 개발 환경 (Linux / WSL / N150)
 
 - **git / 편집 / commit / PR**: Linux worktree에서 Linux git으로 수행한다.
 - **CodeGraph**: Linux native `codegraph`만 사용한다. `/mnt/c/...`, `.exe`, `.cmd`
@@ -49,7 +50,8 @@
   runner다. N150 Docker runner와 host browser 실행이 모두 불가능하면 gate를 중단한다.
 - **데이터(`dataset/`, `refdocs/`)**: 변경 금지 원본은 절대경로/심볼릭 링크로 참조한다.
 - 절차·함정 전체는 `docs/dev-environment.md` + `docs/agent-workflow.md`,
-  반복 실패는 `docs/agent-failure-patterns.md`.
+  반복 실패는 `docs/agent-failure-patterns.md`. 정책 원문은
+  `docs/runbooks/linux-only-dev-environment.md`(종전 ADR-051).
 
 ## 2. 빠른 시작 (코드 작성 단계 이후)
 
@@ -152,7 +154,7 @@ refdocs/                     ← 외부 spec/문서 (.gitignore)
 
 ## 4. 절대 하지 말 것 (DO NOT)
 
-1. **main에 직접 push 금지** — feature branch + PR (ADR-001 후속).
+1. **main에 직접 push 금지** — feature branch + PR (`docs/runbooks/pr-only-workflow.md`, 종전 ADR-007).
 2. **`feature`/`provider_sync` schema에 Pinvi가 직접 DDL/migration 작성 금지** —
    해당 schema는 `kor-travel-map`이 소유. Pinvi는 `app` schema와 자체
    도메인만 관리.
@@ -166,7 +168,7 @@ refdocs/                     ← 외부 spec/문서 (.gitignore)
    provider 변환, feature 정규화, dedup 같은 도메인 로직은 kor-travel-map 저장소에서
    처리한다.
 6. **Windows git / Windows shim으로 개발 명령 실행 금지** — git, CodeGraph,
-   `pytest`, `docker`, `npm`, `rg`는 Linux native로 실행한다(ADR-051). `command -v`가
+   `pytest`, `docker`, `npm`, `rg`는 Linux native로 실행한다(종전 ADR-051). `command -v`가
    `/mnt/c/...`, `.exe`, `.cmd`를 가리키면 중지한다. Playwright는 N150에서만 실행하고,
    N150이 불가하면 gate를 중단한다.
 
@@ -194,12 +196,18 @@ datetime을 DTO/DB에 넣지 않는다. `kor-travel-map`의 `kst_now()` 또는
 middleware/dependency에서 권한 검증. UI 라우팅은 보조. 18. **Telegram/Resend/AI companion webhook payload 무검증 금지** —
 HMAC/signature/idempotency 검증 후 처리. 19. **Dagster asset이 `kor-travel-map`의 `infra/`/`providers/`를 직접 부르지
 말 것** — kor-travel-map provider 적재는 그 저장소의 API/Admin/Dagster가 소유한다. 20. **`apps/web`에서 외부 API 키 직접 호출 금지** — 모든 외부 호출은 백엔드
-경유. 클라이언트는 Pinvi API만 호출. 21. **컴포넌트 / 함수 / 서비스를 영향도 평가 없이 수정 금지** (ADR-017) — 수정
+경유. 클라이언트는 Pinvi API만 호출. 21. **컴포넌트 / 함수 / 서비스를 영향도 평가 없이 수정 금지** (종전 ADR-017) — 수정
 전 `codegraph_explore`로 관련 심볼 source + 호출 관계를 한 번에 본다. 보조:
 `codegraph_impact` (반경) / `codegraph_callers` (호출자) / `codegraph_trace`
 (경로). grep / Read fan-out으로 같은 일을 재현하지 않는다.
 
-전체 룰은 추가될 수 있다. 작업 중 발견하면 ADR과 함께 본 §4에 추가.
+22. **좌표를 일반 로그(Loki·Sentry)로 보내기 금지** — 위치 감사 로그에만 남긴다 (`docs/architecture/user-location-acquisition.md`, 종전 ADR-012).
+23. **VWorld 원문 키·외부 provider 인증 헤더를 로그에 남기기 금지** — `docs/architecture/mobile-vworld-key-runtime-policy.md` 결정 3(종전 ADR-045), `docs/architecture/external-place-providers-display-only.md` 결정 2(ADR-054).
+24. **화면에 새 데이터 출처를 붙이면서 출처 고지를 빠뜨리기 금지** — 고지를 같은 PR에서 고친다 (`docs/compliance/data-sources-license-notice.md` 결정 8, 종전 ADR-084 — 고지 정본 `docs/legal/data-sources.md`).
+
+전체 룰은 추가될 수 있다. 작업 중 발견하면 본 §4에 추가한다 — 구조 불변식이면
+(`docs/decisions.md` 머리의 세 질문) ADR도 함께 쓴다. ADR 목록에서 옮긴 결정 문서의 작업 규칙은
+`docs/conventions/README.md` §4가 가리킨다.
 
 ## 5. 자주 묻는 작업
 
@@ -216,7 +224,7 @@ HMAC/signature/idempotency 검증 후 처리. 19. **Dagster asset이 `kor-travel
 | 새 frontend 화면 추가                        | `packages/schemas/`에 Zod → `packages/api-client/`에 endpoint → `apps/web/app/<route>/page.tsx` (shadcn/ui + Airbnb 톤 — `docs/architecture/frontend.md`)                                                   |
 | 위치 정보 사용처 추가                        | `packages/hooks/src/useUserLocation.ts` 활용 + 동의 확인 + `app.location_access_log` 자동 적재 (`docs/architecture/user-location.md`)                                                                       |
 | 새 curated trip plan 카테고리 / POI 컴포넌트 | `docs/architecture/notice-plans.md` 참고. Pinvi-native 큐레이션과 kor_travel_map `curated_features` import 모두 정식 소스. POI는 `feature_id` nullable, 외부 연계가 feature를 줄 때만 feature-backed upsert |
-| 기존 함수 / 컴포넌트 수정 (영향도 평가)      | **`codegraph_explore`** 1차 → 필요 시 `codegraph_impact` (반경) / `codegraph_callers` (호출자). 답이 인덱스에서 나오면 Read 생략 (ADR-017)                                                                  |
+| 기존 함수 / 컴포넌트 수정 (영향도 평가)      | **`codegraph_explore`** 1차 → 필요 시 `codegraph_impact` (반경) / `codegraph_callers` (호출자). 답이 인덱스에서 나오면 Read 생략 (종전 ADR-017)                                                             |
 | CodeGraph 인덱스가 stale로 의심              | `codegraph status` → `codegraph sync` → 안 풀리면 `codegraph index --force`                                                                                                                                 |
 
 ## 6. 도메인 어휘
@@ -240,7 +248,7 @@ HMAC/signature/idempotency 검증 후 처리. 19. **Dagster asset이 `kor-travel
 | Plan POI attachment               | 단일 테이블 `curated_plan_attachments` (trip / trip_poi / curated_plan / curated_poi 중 정확히 하나 채움)                                                              |
 | RustFS                            | S3 호환 객체 저장소. Pinvi `app` 첨부 + `kor-travel-map` 미디어 분리                                                                                                   |
 | Soak test                         | ETL 장시간(20시간±) 검증. `scripts/etl-soak-*.sh` (v1 자산, v2에서 재정비)                                                                                             |
-| Linux agent worktree              | `/mnt/f/dev/pinvi-<agent>` 또는 `~/pinvi-workspaces/pinvi-<agent>` — 개발·git·CodeGraph·검증 source of truth (ADR-051)                                                 |
+| Linux agent worktree              | `/mnt/f/dev/pinvi-<agent>` 또는 `~/pinvi-workspaces/pinvi-<agent>` — 개발·git·CodeGraph·검증 source of truth (종전 ADR-051)                                            |
 
 추가 도메인 어휘는 `docs/data-model.md` §용어 사전에 정렬.
 
@@ -251,7 +259,8 @@ HMAC/signature/idempotency 검증 후 처리. 19. **Dagster asset이 `kor-travel
 - [ ] `npm run lint` / `npm run typecheck` / `npm run build` (`apps/web`)
 - [ ] `docs/journal.md`에 작업 항목 추가 (역시간순)
 - [ ] `docs/resume.md`의 진척도 갱신
-- [ ] 의사결정이 있었다면 `docs/decisions.md`에 ADR 추가
+- [ ] 아키텍처 결정이면 `docs/decisions.md`에 ADR 추가(머리의 축 규칙·세 질문). 그 밖의 설계
+      결정은 설계 문서·PR 본문에
 - [ ] 사용자 가시 변경이면 `CHANGELOG.md` 갱신 (코드 작성 단계 진입 후)
 - [ ] DTO/스키마 변경이면 OpenAPI export 재실행 (코드 작성 단계 진입 후)
 

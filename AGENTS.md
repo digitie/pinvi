@@ -49,13 +49,13 @@
 | **Cursor / Copilot (도메인 작업)** | `AGENTS.md` + `SKILL.md`               |
 
 각 도구가 처음 읽는 파일이 다르므로 **두 파일 (`AGENTS.md` + `CLAUDE.md`)이 항상
-같은 결정·룰·식별자를 반영**해야 한다 (ADR-016).
+같은 결정·룰·식별자를 반영**해야 한다 (`docs/runbooks/agent-entry-docs-sync.md`, 종전 ADR-016).
 
 - `AGENTS.md` 갱신 시 `CLAUDE.md`의 "1쪽 진입 요약" 동기 갱신 — 필수
 - `CLAUDE.md` 갱신 시 `AGENTS.md` 본문 + 진입 절차표 동기 갱신 — 필수
 - `SKILL.md` (도메인 어휘 / DO NOT)는 같은 갱신 PR에 포함될 가능성 높음 — 함께 검토
 
-**ADR-016 핵심**: 어떤 AI 도구가 진입하더라도 같은 결정을 적용할 수 있도록 두
+**동기 정책 핵심**: 어떤 AI 도구가 진입하더라도 같은 결정을 적용할 수 있도록 두
 파일 사이의 fact drift 방지.
 
 ## 문서 언어 정책
@@ -130,7 +130,8 @@ event / notice / price / weather / route / area) 정규화·저장은 별 저장
 모바일 앱 기준선은 ADR-043: `apps/mobile`은 Expo SDK 58 + Expo Router + **Expo Dev
 Client** + EAS Build + React Native New Architecture를 사용한다. Expo Go는 사용하지
 않고, Android `minSdkVersion`은 24 이상이며(SDK 56+ 요구), VWorld API key는 앱에 번들하지 않고
-`GET /mobile/vworld/token`으로 server-issued 발급한다. 이 발급은 ADR-045의 인터림 정책을 따른다
+`GET /mobile/vworld/token`으로 server-issued 발급한다. 이 발급은
+`docs/architecture/mobile-vworld-key-runtime-policy.md`(종전 ADR-045)의 인터림 정책을 따른다
 — 현 단계는 인증 게이트 + 감사 로깅(키 원본 미로깅)의 "문서화된 운영 제한"이며, 공개 배포 전에는
 opaque 단기 token 또는 tile proxy로 대체한다. 모바일 지도 엔진은 ADR-044: 별 저장소
 `maplibre-vworld-react`의 `vworld-map-rn`을 **vendored tarball**(`apps/web/vendor/*.tgz`
@@ -142,7 +143,7 @@ opaque 단기 token 또는 tile proxy로 대체한다. 모바일 지도 엔진�
 
 ## 개발 환경 정책 (Linux / WSL / N150)
 
-### Worktree + CodeGraph (ADR-017)
+### Worktree + CodeGraph
 
 본 저장소는 AI 도구마다 **고정 worktree**를 둔다. trunk(`/mnt/f/dev/pinvi` 또는
 `~/pinvi-workspaces/pinvi`)는 사람이 직접 만지는 checkout이며, AI 도구는 trunk를
@@ -162,14 +163,16 @@ opaque 단기 token 또는 tile proxy로 대체한다. 모바일 지도 엔진�
   `codegraph init -i`, 이후 task 시작 시 `codegraph sync`.
 - `.codegraph/` 디렉터리는 `.gitignore` 박힘 (로컬 SQLite, 머신/worktree마다 별개).
 - **Git 실행**: git / branch / commit / push / PR은 **Linux git**으로 실행한다
-  (ADR-051). 기존 `/mnt/f/...` worktree에 Windows `F:/...` 포인터가 남아 있으면
-  Linux에서 `git worktree repair <path>`로 고친 뒤 사용한다. 같은 worktree를
+  (종전 ADR-051 — 아래 "Linux-only 개발 환경"). 기존 `/mnt/f/...` worktree에 Windows
+  `F:/...` 포인터가 남아 있으면 Linux에서 `git worktree repair <path>`로 고친 뒤 사용한다.
+  같은 worktree를
   Windows `git.exe`로 다시 조작하지 않는다.
 - **Frontend 실행**: `apps/web` dev server, lint, typecheck, build, Vitest는
   Linux에서 실행한다. Playwright는 N150에서만 실행하며, 기본은
   `scripts/n150-playwright-runner.sh` Docker runner다. N150 Docker runner와 host browser 실행이
   모두 runtime/권한 문제로 불가능하면 gate를 중단한다.
-- **dev/prod 분리 + 고정 12xxx 포트 (ADR-047)**: 별도 지시가 없으면 대상은 **dev**다.
+- **dev/prod 분리 + 고정 12xxx 포트** (`docs/runbooks/ops-domain-env-injection.md`, 종전 ADR-047):
+  별도 지시가 없으면 대상은 **dev**다.
   dev는 이 worktree에서 직접 띄우고 **내부 주소 `127.0.0.1`의 12xxx 고정 포트**만 쓴다:
   PostgreSQL `5432`, API `12801`, 웹 `12805`, Dagster webserver `12802`,
   Dagster code-server(gRPC, ADR-069) `12803`,
@@ -179,9 +182,10 @@ opaque 단기 token 또는 tile proxy로 대체한다. 모바일 지도 엔진�
   prod/dev 무관하게 **강제종료 여부를 사용자에게 묻는다**. 거부하면(또는 비대화형 기본)
   `scripts/dev-up.sh`는 **중지**한다(`PINVI_DEV_FORCE_KILL=1`로만 비대화형 강제종료).
   `scripts/dev-down.sh`는 명시적 종료다. Docker 빌드/실행은 `ktdctl` 1차 + 불가 시
-  `scripts/docker-app.sh` 폴백 (Docker 진입 경로 ADR-040, 포트 정책 ADR-042,
-  `docs/runbooks/docker-app.md` §0).
-- 절차 상세는 `docs/runbooks/codegraph-worktrees.md` (ADR-017).
+  `scripts/docker-app.sh` 폴백 (Docker 진입 경로·포트 정책의 현행 정본은 `docs/runbooks/docker-app.md` §0·
+  `docs/runbooks/local-dev.md` §4.1 — 결정 원문은 종전 ADR-040·ADR-042).
+- 절차 상세는 `docs/runbooks/codegraph-worktrees.md`, 정책 원문은
+  `docs/runbooks/codegraph-agent-worktrees-policy.md`(종전 ADR-017).
 
 #### CodeGraph Commands
 
@@ -209,10 +213,11 @@ opaque 단기 token 또는 tile proxy로 대체한다. 모바일 지도 엔진�
 답이 인덱스에서 나오면 파일을 다시 Read 하지 않는다 (반환된 소스가 권위).
 세부 표·트러블슈팅은 `docs/runbooks/codegraph-worktrees.md` §1.6.
 
-### Linux-only 개발 환경 (ADR-051)
+### Linux-only 개발 환경
 
-환경 모델은 **Linux worktree = source of truth**다. ADR-024의 NTFS source / WSL
-테스트 미러 모델과 ADR-017의 Windows `git.exe` amendment는 ADR-051이 supersede한다.
+환경 모델은 **Linux worktree = source of truth**다. 정책 원문은
+`docs/runbooks/linux-only-dev-environment.md`(종전 ADR-051, 현행 정본 `docs/dev-environment.md`)이고, 그 결정이 종전 ADR-024의 NTFS
+source / WSL 테스트 미러 모델과 종전 ADR-017의 Windows `git.exe` amendment를 supersede했다.
 
 - **git / 편집 / commit / push / PR**: Linux git으로만 수행한다. 기존 worktree가
   `F:/...` 포인터를 들고 있으면 Linux에서 `git worktree repair <path>`를 먼저 실행한다.
@@ -236,15 +241,21 @@ opaque 단기 token 또는 tile proxy로 대체한다. 모바일 지도 엔진�
   포트가 점유돼 있으면 기존 프로세스를 종료하고 같은 포트로 재기동한다
   (`npm run dev:up` / `npm run dev:down`, Linux worktree). Docker 빌드/실행은
   `kor-travel-docker-manager`(`ktdctl`) 1차 + `scripts/docker-app.sh` 폴백
-  (Docker 진입 경로 ADR-040, 포트 정책 ADR-042, `docs/runbooks/docker-app.md` §0).
+  (Docker 진입 경로·포트 정책의 현행 정본은 `docs/runbooks/docker-app.md` §0·`docs/runbooks/local-dev.md` §4.1
+  — 결정 원문은 종전 ADR-040·ADR-042).
 
-절차·명령·함정 전체는 `docs/dev-environment.md`(ADR-051), worktree 생성·CodeGraph·
-git 포인터 복구는 `docs/runbooks/codegraph-worktrees.md`(ADR-017/051)가 1차 reference다.
+절차·명령·함정 전체는 `docs/dev-environment.md`, worktree 생성·CodeGraph·
+git 포인터 복구는 `docs/runbooks/codegraph-worktrees.md`가 1차 reference이자 현행 정본이다(정책 원문 기록은
+종전 ADR-051 `docs/runbooks/linux-only-dev-environment.md`, 종전 ADR-017
+`docs/runbooks/codegraph-agent-worktrees-policy.md`).
 
 ## 지시 우선순위
 
-1. **`docs/decisions.md`의 accepted ADR** — 이미 박힌 결정. 충돌하면 멈추고
-   ADR을 superseded로 갱신할지 사용자에게 묻는다.
+1. **`docs/decisions.md`의 accepted ADR(그 ADR의 설계 문서에 있는 번호 붙은 결정 포함), 그리고 번호
+   색인에 원래 상태가 accepted로 적힌 옮긴 결정** — 이 결정의 현행 정본은 옮긴 문서의 머리 안내가
+   가리키는 문서다. 충돌하면 멈추고 묻는다. ADR은 superseded로 갱신할지 묻고, 옮긴 결정은 superseded
+   대신 그 결정의 현행 정본(옮긴 문서 머리 안내가 따로 가리키면 그 정본, 아니면 옮긴 문서)을 PR로
+   고쳐 승인받는다.
 2. **본 파일 `AGENTS.md`** — 작업 규칙.
 3. **`SKILL.md`** — 도메인 어휘, DO NOT.
 4. **`docs/agent-guide.md`** — 작업·문서화 가이드 (커밋/PR/체크리스트).
@@ -252,7 +263,8 @@ git 포인터 복구는 `docs/runbooks/codegraph-worktrees.md`(ADR-017/051)가 1
 6. **개별 문서** — `docs/architecture.md`, `docs/data-model.md`, ...
 7. **이전 작업 일지 (`docs/journal.md`)** — 컨텍스트.
 
-본 우선순위가 충돌하면 1번이 이긴다. 새 결정은 ADR로 박는다.
+본 우선순위가 충돌하면 1번이 이긴다. 새 **아키텍처** 결정은 ADR로 남긴다(`docs/decisions.md`
+머리의 축 규칙·세 질문). 구현 세부는 설계 문서·PR에 남긴다.
 
 ## 릴리즈 로드맵
 
@@ -279,29 +291,33 @@ git 포인터 복구는 `docs/runbooks/codegraph-worktrees.md`(ADR-017/051)가 1
 
 작업 종류별 다음 진입 문서:
 
-| 작업 종류                                                    | 추가 진입 문서                                                                                                               |
-| ------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------- |
-| API endpoint 신규/수정                                       | `docs/api/<domain>.md` → `docs/api/common.md` → `docs/data-model.md`                                                         |
-| DB schema 변경                                               | `docs/postgres-schema.md` → `docs/conventions/database.md` → `docs/data-model.md`                                            |
-| `kor-travel-map` OpenAPI 호출 — feature 데이터               | `docs/kor-travel-map-integration.md` → 라이브러리 저장소 `docs/pinvi-rest-api.md`                                            |
-| Geocoding (주소/좌표/행정구역) — kor-travel-geo v2 REST 직접 | `docs/integrations/kor-travel-geo.md` (ADR-025) → `docs/architecture/geocoding-open-decisions.md`                            |
-| 외부 통합 (Resend/OAuth/Telegram/AI companion 호출 계약)     | `docs/integrations/<service>.md` → `docs/compliance/data-policy.md`                                                          |
-| Frontend UI                                                  | `docs/architecture/frontend.md` → `docs/design/marker-palette.md` → 루트 `DESIGN.md`                                         |
-| Admin 콘솔                                                   | `docs/api/admin.md` → `docs/runbooks/admin.md` → `docs/spec/v8/04-admin.md`                                                  |
-| ETL asset                                                    | `docs/runbooks/etl.md` → `docs/architecture/dagster-etl-bridge.md`                                                           |
-| 인프라 / 배포                                                | `docs/runbooks/{local-dev,docker-app,deploy}.md`                                                                             |
-| 개발 환경 셋업 / 검증 실행 (Linux git + CodeGraph)           | `docs/agent-workflow.md` (런북) → `docs/dev-environment.md` (ADR-051) → `docs/runbooks/codegraph-worktrees.md` (ADR-017/051) |
-| 환경/도구 실패가 의심될 때                                   | `docs/agent-failure-patterns.md` (git 포인터·PATH shim·런처·escape·통합테스트 함정)                                          |
-| 컴플라이언스 (PII/위치)                                      | `docs/compliance/{lbs-act,pipa}.md` → `docs/architecture/user-location.md`                                                   |
-| 테스트 작성                                                  | `docs/conventions/testing.md` → 해당 도메인 문서                                                                             |
+| 작업 종류                                                    | 추가 진입 문서                                                                                                                                                                                                                                                                                                                |
+| ------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| API endpoint 신규/수정                                       | `docs/api/<domain>.md` → `docs/api/common.md` → `docs/data-model.md` + rate limit: `docs/architecture/http-rate-limit-postgres-bucket.md`                                                                                                                                                                                     |
+| DB schema 변경                                               | ADR-071(migration forward-only, 운영 DB 재기준화 없음) → `docs/postgres-schema.md` → `docs/conventions/database.md` → `docs/data-model.md` + 파기 migration: `docs/architecture/pii-retention-destruction.md` 결정 7, 이력: `docs/architecture/alembic-rebaseline-0100-0101.md`(종전 ADR-065)                                 |
+| `kor-travel-map` OpenAPI 호출 — feature 데이터               | `docs/kor-travel-map-integration.md` → 라이브러리 저장소 `docs/pinvi-rest-api.md` + feature 상태 표시: `docs/architecture/trip-poi-feature-resolution-states.md`, 계약 재vendor: `docs/architecture/map-service-provenance-artifact.md`, cache target token: `docs/architecture/cache-target-command-consumer-scope-split.md` |
+| Geocoding (주소/좌표/행정구역) — kor-travel-geo v2 REST 직접 | `docs/integrations/kor-travel-geo.md` (ADR-025) → `docs/architecture/geocoding-open-decisions.md` + 좌표 범위: `docs/architecture/coordinate-range-rectangles.md`                                                                                                                                                             |
+| 외부 통합 (Resend/OAuth/Telegram/AI companion 호출 계약)     | `docs/integrations/<service>.md` → `docs/compliance/data-policy.md` + Kakao/Naver: `docs/architecture/external-place-providers-display-only.md`, 상세 외부 보강: `docs/architecture/feature-detail-card-projection.md`, 날씨: `docs/architecture/weather-source-kor-travel-weather.md`                                        |
+| Frontend UI                                                  | `docs/architecture/frontend.md` → `docs/design/marker-palette.md` → 루트 `DESIGN.md` + trip 지도 마커 색·일자 값: `docs/architecture/trip-day-display-model.md`, 지도 라이브러리 갱신: `docs/architecture/web-map-client-vworld-map-web.md`, 프로덕션 빌드: `docs/architecture/nextjs-production-build-webpack.md`            |
+| 모바일 앱 (`apps/mobile`)                                    | `docs/architecture/expo-implementation-plan.md` → `docs/architecture/mobile-dev-client-eas-baseline.md` (ADR-043) → `docs/architecture/mobile-map-engine-vworld-map-rn.md` (ADR-044) + 키 발급: `docs/architecture/mobile-vworld-key-runtime-policy.md`                                                                       |
+| 장소 상세 출처·라이선스 표시                                 | `docs/compliance/data-sources-license-notice.md` → `docs/compliance/place-source-image-license-display.md` → `docs/compliance/unverified-heritage-images.md` → `docs/architecture/place-wikipedia-introduction.md` → `docs/architecture/map-secondary-sources-display.md`                                                     |
+| Admin 콘솔                                                   | `docs/api/admin.md` → `docs/runbooks/admin.md` → `docs/spec/v8/04-admin.md` + 카테고리 표시 보정: `docs/architecture/category-mapping-presentation-override.md`                                                                                                                                                               |
+| 추천 여행 (curated trip plan / Notice plan)                  | `docs/architecture/notice-plans.md` → `docs/architecture/curated-trip-plan-sources.md` → `docs/architecture/curated-trip-plans-naming.md` → `docs/architecture/notice-plan-domain-migration.md`                                                                                                                               |
+| ETL asset                                                    | `docs/runbooks/etl.md` → `docs/architecture/dagster-etl-bridge.md` + app-owned job 표준: `docs/architecture/app-owned-dagster-job-standard.md`                                                                                                                                                                                |
+| 인프라 / 배포                                                | `docs/runbooks/{local-dev,docker-app,deploy}.md` + 운영 도메인·시크릿: `docs/runbooks/ops-domain-env-injection.md`, 포트: `docs/runbooks/local-port-policy.md`, DB bootstrap 접속 대상: `docs/architecture/shared-postgres-bootstrap-endpoint.md`                                                                             |
+| 개발 환경 셋업 / 검증 실행 (Linux git + CodeGraph)           | `docs/agent-workflow.md` (런북) → `docs/dev-environment.md` → `docs/runbooks/codegraph-worktrees.md` (정책 원문: `docs/runbooks/linux-only-dev-environment.md` 종전 ADR-051, `docs/runbooks/codegraph-agent-worktrees-policy.md` 종전 ADR-017)                                                                                |
+| 환경/도구 실패가 의심될 때                                   | `docs/agent-failure-patterns.md` (git 포인터·PATH shim·런처·escape·통합테스트 함정)                                                                                                                                                                                                                                           |
+| 컴플라이언스 (PII/위치)                                      | `docs/compliance/{lbs-act,pipa}.md` → `docs/architecture/user-location.md` + 위치 획득: `docs/architecture/user-location-acquisition.md`, 좌표 출처·동의 게이트: `docs/architecture/location-coord-source-consent-gate.md`, 보존기한 파기: `docs/architecture/pii-retention-destruction.md`                                   |
+| 테스트 작성                                                  | `docs/conventions/testing.md` → 해당 도메인 문서                                                                                                                                                                                                                                                                              |
 
 ## 작업 단위 / 커밋 / PR
 
 `docs/agent-guide.md` §7 (변경 분류별 체크리스트)과 §7.5 (PR 워크플로) 따른다.
-**main 직접 push 금지** (ADR-001 후속). 모든 변경은 feature branch + PR.
+**main 직접 push 금지** (`docs/runbooks/pr-only-workflow.md`, 종전 ADR-007). 모든 변경은
+feature branch + PR.
 
 브랜치 명명: `feat/<topic>` / `fix/<topic>` / `chore/<topic>` / `docs/<topic>` /
-`refactor/<topic>` / `adr/<short>` / `agent/<agent>-<topic>` (ADR-017 worktree
+`refactor/<topic>` / `adr/<short>` / `agent/<agent>-<topic>` (종전 ADR-017 worktree
 정책 — `agent` = `claude` / `codex` / `antigravity`).
 
 ### Sprint 4까지 PR 리뷰·수정·머지 운영
@@ -318,8 +334,9 @@ Sprint 4 완료 전까지 새 PR이 올라오거나 draft가 `ready_for_review`�
 - Pinvi PR merge는 차단 코멘트, 검증, 문서/journal/resume, 기반 라이브러리 sync가
   끝난 뒤 수행한다.
 
-### 운영 도메인 / 시크릿 비노출 (ADR-047)
+### 운영 도메인 / 시크릿 비노출
 
+정책 원문은 `docs/runbooks/ops-domain-env-injection.md`(종전 ADR-047)다.
 이 repo는 **공개**다. 운영 도메인(개인 dynamic-DNS)·시크릿·운영 노드 접근(IP/SSH/hostname)을
 추적 파일에 커밋하지 않는다. 실제 값은 gitignore된 `infra/.env.prod`(템플릿
 `infra/.env.prod.example`)와 운영 노드의 `kor-travel-docker-manager/.env`에만 둔다. 추적 문서/예시는
@@ -377,15 +394,15 @@ Telegram에 간단한 완료 요약과 PR 링크를 보낸다. PR이 없는 문�
 (2026-06-13 tag/GitHub Release), 이후 post-v0.1.0 `Unreleased` 보강 진행 단계**다.
 
 - `apps/`, `packages/`, `infra/`, `docs/` 변경이 모두 가능하다.
-- 다만 변경 범위는 accepted ADR, 현재 Sprint 목표, 책임 경계(Pinvi vs
-  `kor-travel-map`)를 넘지 않아야 한다.
+- 다만 변경 범위는 accepted ADR(번호 색인에 accepted로 적힌 옮긴 결정 포함), 현재 Sprint
+  목표, 책임 경계(Pinvi vs `kor-travel-map`)를 넘지 않아야 한다.
 - 문서만 바꾸는 PR이라도 `docs/journal.md`, `docs/resume.md`, `docs/tasks.md`
   중 관련 추적 문서를 함께 갱신한다.
 
 코드 작성 요청이 들어오면:
 
 1. 사용자 의도와 대상 계층 확인
-2. 관련 ADR / Sprint 문서 / 도메인 문서 확인
+2. 관련 ADR·설계 문서 / Sprint 문서 / 도메인 문서 확인
 3. 영향 범위 평가 (`codegraph_explore` 우선)
 4. 테스트 추가 또는 기존 테스트 보강
 5. 구현
@@ -417,8 +434,8 @@ Telegram에 간단한 완료 요약과 PR 링크를 보낸다. PR이 없는 문�
   Pinvi-native 큐레이션, kor_travel_map `curated_features` 1:1 import 소비, 공유)
 - Admin 콘솔 (사용자/엔티티/콘텐츠/파일)
 - 사용자 대면 UI (Next.js + `vworld-map-web` 기반 지도)
-- Dagster orchestration (Pinvi 자체 `app` schema job + 외부 서비스 갱신 트리거, ADR-050
-  app-owned job 표준)
+- Dagster orchestration (Pinvi 자체 `app` schema job + 외부 서비스 갱신 트리거, app-owned job
+  표준은 `docs/architecture/app-owned-dagster-job-standard.md`(종전 ADR-050))
 - 파일 스토리지(RustFS) 운영 API
 - 외부 통합 (Telegram, Resend, 소셜 로그인 provider, AI companion 호출 계약)
 
@@ -449,18 +466,19 @@ ADR-077의 Map weather 플래그가 켜지면 관리자 weather-values도 사용
 
 ## 신규 ADR 작성 시
 
-`docs/decisions.md`에 ADR-NNN 추가. `kor-travel-map`의 ADR과 충돌·연계가
-있으면 양쪽 ADR이 서로 참조한다 (예: `참조: kor-travel-map ADR-022`). 본 저장소의
-현재 ADR 범위와 다음 번호는 `docs/decisions.md` 끝을 기준으로 하고, `CLAUDE.md`
-1쪽 요약의 ADR 현황도 같은 PR에서 동기화한다.
+먼저 ADR 대상인지 `docs/decisions.md` 머리의 축 규칙·세 질문으로 확인한다. 아키텍처 결정만
+ADR로 쓰고, 기능·원천·화면 단위의 설계와 구현 세부는 설계 문서(`docs/architecture/`)·PR 본문에
+쓴다. ADR이면 `docs/decisions.md`의 번호 색인 절 바로 위에 ADR-NNN을 추가한다. 다음 번호는 그
+파일의 "다음 ADR 번호" 절이 정본이고 같은 PR에서 그 절도 갱신한다. `kor-travel-map`의 ADR과
+충돌·연계가 있으면 양쪽 ADR이 서로 참조한다 (예: `관련: kor-travel-map ADR-022`).
 
 ## 참고
 
 - Skill 라우팅, 커밋 규약, PR 본문, 핸드오프 프로토콜은 `docs/agent-guide.md`.
-- 자주 묻는 작업, 도메인 어휘, DO NOT 22항은 `SKILL.md`.
+- 자주 묻는 작업, 도메인 어휘, DO NOT 목록(§4)은 `SKILL.md`.
 - 한 줄 진입 요약은 `CLAUDE.md`.
 
-ADR-078은 여행 휴지통30일·보존 첨부 과금·영속 업로드/GC와 관리자 명시적 정리를 정의한다(#667). 운영 최종 검증은 Claude Code가 담당한다.
+ADR-078은 여행 휴지통30일·보존 첨부 과금·영속 업로드/GC를 정의하고, 영구 정리의 실행은 ADR-083(운영자 승인 뒤 예약 실행)을 따른다(#667). 운영 최종 검증은 Claude Code가 담당한다.
 
 ## 2026-11-11 공통 UI·모바일 스타일 이관
 

@@ -83,7 +83,8 @@ Pinvi의 기존 `DESIGN.md` / `docs/architecture/frontend.md` 기준에 맞게 �
 ## 9. 적용 우선순위
 
 1. 접근성: contrast, focus, touch target, semantic structure.
-2. 저장소의 accepted ADR과 Pinvi / `kor-travel-map` 책임 경계.
+2. 저장소의 accepted ADR(번호 색인에 accepted로 적힌 옮긴 결정 포함)과 Pinvi / `kor-travel-map`
+   책임 경계.
 3. Pinvi 기존 브랜드 기준: Airbnb 톤, Rausch 단일 accent, 16색 지도 마커 예외.
 4. StyleSeed 리듬/밀도/상태/motion 규칙.
 5. 화면별 미세 취향.

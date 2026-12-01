@@ -2,7 +2,7 @@
 
 본 문서는 `apps/mobile`(Expo Dev Client) **앱을 실제로 제작**하기 위해 남은 추가구현
 항목을 정리한다. 구조·스택은 [`frontend.md`](frontend.md), 기준선은
-[ADR-011](../decisions.md)(공용 패키지) / [ADR-041](../decisions.md)(구조 스캐폴드) /
+[ADR-011](../decisions.md)(공용 패키지) / [ADR-041](expo-mobile-scaffold-activation.md)(구조 스캐폴드) /
 [ADR-043](../decisions.md)(Expo Dev Client + New Architecture)를 본다.
 
 ## 0. 현재 상태 (2026-06-16)
