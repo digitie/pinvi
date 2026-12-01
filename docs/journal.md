@@ -1,3 +1,15 @@
+## 2026-12-01 (claude) — Map main(ff54ea04) user·admin/full·service 재vendor — 선택자 필터 짝(PR-2a)
+
+- Map `ff54ea04abae0b768e646e47be8b44d3ef86730d`(#1593 머지, ADR-134)의 `openapi.user.json`(`469b6476…`)·`openapi.json`
+  (admin/full `13b4231b…`)·`openapi.service.json`(`a96d7e4f…`, 공유 `Meta`만)을 그 커밋에서 byte-exact vendor. user·admin
+  스냅샷 핀, service 핀(provenance — 새 파일 sha `cd483a8e…`·`.env.example`·api.yml·계약 시험 3곳) 갱신,
+  `scripts/generate_m05_pair_contract.py --write`로 M05 pair 계약 재유도.
+- 바뀐 것은 additive: `GET /v1/features/in-bounds` query `match`·`exclude`(포함·제외 선택자 반복 필터)와 `Meta.feature_match`
+  (`FeatureMatchMeta`, 중복 제거·코드포인트 순 원문 echo). `_CLIENT_QUERY_PARAMETERS["/v1/features/in-bounds"]`는 스냅샷이
+  선언한 query의 exact 집합이라 두 값을 더했다. `FeatureMatchMeta` 필드 계약과 `Meta.feature_match` link도 미리 고정했다 —
+  client가 선택자를 보내고 echo를 대조하는 소비는 PR-2b다.
+- 앱 코드 변경 없음.
+
 ## 2026-12-01 (claude) — ADR 범위 재정리: 중요한 설계 결정만 남긴 ADR 44건 + 번호 색인 41행
 
 - 소유자 지시(2026-12-01): ADR에는 시스템 전반에 영향을 주고 되돌리기 어려운 굵직한 아키텍처 결정만 기록하고, 세부 구현은 설계
