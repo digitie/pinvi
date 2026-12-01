@@ -1,3 +1,9 @@
+## 2026-12-01 (claude) — 탐색 지도 분류 칩 OR PR-2b(기능) — 다음 한 작업
+
+- 브랜치 `feat/explore-category-chips`(이 PR). 설계 `docs/architecture/explore-map-category-chips.md`. 머지 순서: Map #1593 머지 →
+  PinVi PR-2a(Map 머지 커밋으로 user·admin/full·service 재vendor + `_CLIENT_QUERY_PARAMETERS`에 `match`·`exclude`) 머지 → 쌍 교체·
+  배포 확인 3종 → **이 PR을 PR-2a 위로 rebase**(계약 시험 네 건이 그때 green) → 적대 리뷰 2인 → 머지·쌍 교체 → live spec(설계 §7.1).
+- 남은 것: canvas e2e 실행 건수를 PR 본문에, tombstone(`category`) 14일 0건 판정 후 선언 제거(후속), nearby·search 선택자 이전(PR-4b).
 ## 2026-12-01 (claude) — Map ff54ea04 재vendor(PR-2a, 선택자 필터 짝)
 
 - 상태: `chore/revendor-map-ff54ea04` PR — Map #1593(ADR-134) user·admin/full·service 스냅샷·핀·M05 pair 재유도, 계약 시험에

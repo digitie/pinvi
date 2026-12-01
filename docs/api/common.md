@@ -89,6 +89,7 @@ OpenAPI 자동 생성: `<base>/docs` (FastAPI), `<base>/redoc`.
 | `VERSION_CONFLICT`         | 409  | optimistic lock `If-Match` 불일치                               |
 | `RATE_LIMITED`             | 429  | SlowAPI 한도 초과                                               |
 | `VALIDATION_ERROR`         | 422  | Pydantic 검증 실패. `details`에 필드별                          |
+| `PARAMETER_REMOVED`        | 422  | 없앤 query 파라미터를 보냄(선언은 남긴 tombstone — 새 파라미터 이름을 message로). 적중은 `pinvi_api_removed_parameter_hits_total{route,parameter}` |
 | `INTERNAL_ERROR`           | 500  | 처리 중 예외 (Sentry로 전달)                                    |
 | `SERVICE_UNAVAILABLE`      | 503  | 외부 의존 (Resend/RustFS) 실패                                  |
 

@@ -61,10 +61,12 @@ place·event 카드에만 붙는다 — Map은 대표점 한 점으로 판정하
 
 ### 2.1 `GET /features/in-bounds`
 
-viewport 안 feature 조회 + zoom별 클러스터링.
+viewport 안 feature 조회 + zoom별 클러스터링. 필터는 **OR**다 — `kinds`와 `category_groups`(장소 세부 분류) 중 하나라도
+맞으면 보인다. 설계 정본: [`docs/architecture/explore-map-category-chips.md`](../architecture/explore-map-category-chips.md)
+(Map 선택자 계약은 Map ADR-134·`docs/architecture/feature-match-selectors.md`).
 
 ```http
-GET /features/in-bounds?bbox=129.0,35.0,129.2,35.2&zoom=12&kinds=place&kinds=event
+GET /features/in-bounds?bbox=129.0,35.0,129.2,35.2&zoom=12&kinds=event&category_groups=02010000&category_groups=02020000
 Cookie: pinvi_access=...
 ```
 
@@ -72,7 +74,15 @@ Cookie: pinvi_access=...
 - `zoom`: 5~19 (`apps/api/app/api/v1/features.py`와
   `packages/schemas/src/feature.ts` 기준. Satellite/Hybrid는 z18까지)
 - `kinds`: `place,event,notice,price,weather,route,area` 중 반복 파라미터 (`kinds=a&kinds=b`)
-- `cluster_unit`(선택), `category`(선택), `limit`(기본 500, 최대 2000 → kor_travel_map `max_items`)
+- `category_groups`: 장소(place) 분류 그룹 반복 파라미터 — 8자리 Map 카탈로그 코드이고 **그 하위 분류 전체**를 뜻한다
+  (`02010000` = 음식점 전체). place에만 건다(`01000000` 관광지를 골라도 kind=event 축제는 따라오지 않는다).
+- 의미: `kinds`와 `category_groups`가 둘 다 비면 기본 4 kind(`place·event·notice·price`). 아니면 `kinds ∪ (place 중 각 그룹)`.
+  kinds + category_groups는 중복 제거 뒤 **16개 이하**(넘으면 422 `VALIDATION_ERROR` `details={"max_items":16,"received":n}`),
+  그룹 값은 8자리 숫자(아니면 422 `details={"parameter":"category_groups","invalid_values":[...]}`). 카탈로그에 없는 코드·
+  미분류 `00000000`은 Map이 판정하고 그 422 `details`(예: `{"unknown_categories":["02019900"]}`)를 그대로 싣는다.
+- `category`(**없앤 파라미터**): 선언은 남아 있지만 값을 보내면 422 `PARAMETER_REMOVED` — `category_groups`를 쓴다. 적중은
+  `pinvi_api_removed_parameter_hits_total{route,parameter}`로 세고, 14일 연속 0건이면 선언을 지운다.
+- `cluster_unit`(선택), `limit`(기본 500, 최대 2000 → kor_travel_map `max_items` 그대로)
 - include_geometry(기본 false): zoom14 이상에서 route/area GeoJSON을 요청한다. 낮은 zoom에서는 422다. 탐색·여행 지도는 실제 줌을 먼저 확인하고 point 조회와 별도로 호출한다. 도형 요청은 bbox 가로·세로 1.0° 이하만 받고(초과 422, zoom은 호출자가 고르는 값이라 범위를 따로 묶는다) `limit`은 200으로 잘린다. 계약을 어긴 도형 하나는 웹이 그 항목의 geometry만 비운다.
 - items[].geometry는 LineString/MultiLineString/Polygon/MultiPolygon 또는 null이다. 내부 구멍을 보존하며 geometry가 있어도 nullable coord를 임의 중심점으로 채우지 않는다.
 - truncated는 Map의 잘림 여부를 보존한다. true면 일부 결과이므로 지도 범위를 좁혀 다시 조회할 수 있도록 안내한다.
@@ -111,14 +121,19 @@ Cookie: pinvi_access=...
 }
 ```
 
-kor-travel-map 호출: `GET /v1/features/in-bounds` (평면 `lon`/`lat`, `cluster_key`, `max_items`).
+kor-travel-map 호출: `GET /v1/features/in-bounds` (평면 `lon`/`lat`, `cluster_key`, `max_items`) — 필터는 선택자
+`match`(OR)·`exclude`(제외 우선)로만 보낸다(옛 `kind`·`category`는 보내지 않는다). `match = kinds + ["place:" + g]`(둘 다
+비면 기본 4 kind), `exclude = [<실효 kind>:06020000 …]`.
 
-**transport 레이어 항목 제외(2026-11-27, ADR-076 D6)**: 주유소 장소(카테고리 `0602` 계층 = Map `TRANSPORT_FUEL`)와
-Map krex 교통 notice(`99000000` + `marker_icon=roadblock`)는 `items`에서 뺀다. 지도에서 이 둘은 transport 레이어
-("주유소"·"교통 돌발" 토글)만 그린다 — 토글을 끄면 보이지 않고, 켜면 한 번만 보인다. `category`로 주유소 계층을 명시해
-고르면 그대로 돌려준다. Map 서버 클러스터(`clusters[]`) 개수는 Map이 세므로 이 항목을 포함한다(Map에 제외 필터가 없다).
-통합 검색(`GET /search`)과 여행 장소(POI)는 사용자가 고른 것이라 거르지 않는다. 거른 몫을 채우려고 Map에는 여유분(limit의
-1/5, 최소 20, Map 상한 안)을 더 청하고 응답은 `limit`으로 자른다(잘렸으면 `truncated=true`).
+**주유소 제외(2026-12-01, Map ADR-134)**: 주유소 계층(`06020000` = Map `TRANSPORT_FUEL` 하위 전체)은 **실효 kind마다** Map
+`exclude`로 Map 술어 안에서 뺀다 — 그래서 묶음(`clusters[]`) 개수와 `items`가 같은 술어에서 나온다(예전에는 PinVi가 응답에서
+걸러 묶음에만 주유소가 남았다). 주유소는 transport 레이어("주유소" 토글)만 그린다. 예외 규칙이 없어 `category_groups=06020000`도
+빈 결과다. PinVi는 응답을 거르지 않으므로 여유분을 더 청하지 않고, `truncated`는 Map 값 그대로다. 통합 검색(`GET /search`)과
+여행 장소(POI)는 사용자가 고른 것이라 거르지 않는다(nearby의 주유소 거르기는 후속 PR-4b까지 남는다).
+
+**필터 확인(fail closed)**: Map 응답 `meta.feature_match`(적용한 선택자 echo)가 보낸 선택자와 집합으로 다르거나 없으면 결과를
+쓰지 않고 **503 `FEATURE_FILTER_UNVERIFIED`**를 낸다 — Map 장애(`FEATURE_SERVICE_UNAVAILABLE`)와 구분된다. 옛 Map이 모르는
+query를 조용히 버리고 거르지 않은 결과를 주는 경우를 막는다.
 
 Rate limit: 분당 60회 per user. 클라이언트 측 디바운스 250ms + AbortController 권장.
 
