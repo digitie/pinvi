@@ -145,7 +145,9 @@ async def test_no_overfetch_no_post_filter_and_truncated_is_maps() -> None:
     assert truncated.calls[0]["max_items"] == 1
 
 
-async def test_items_over_max_items_are_trimmed_with_a_warning() -> None:
+async def test_items_over_max_items_are_trimmed_with_a_warning(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
     """Map이 상한을 넘겨 주면(계약 위반) 남기고 잘라 truncated로 알린다 — 값싼 방어."""
     items = [
         {"feature_id": f"f{i}", "kind": "place", "name": str(i), "category": "01070100"}
@@ -156,13 +158,22 @@ async def test_items_over_max_items_are_trimmed_with_a_warning() -> None:
         result = await _call(client, limit=2)
     assert [item.feature_id for item in result.data.items] == ["f0", "f1"]
     assert result.data.truncated is True
-    assert any(
+    # structlog가 앞선 시험에서 stdlib logging으로 구성됐으면 capture가 아니라 caplog에 남는다 —
+    # 실행 순서와 무관하게 둘 중 한 곳에 경고가 있어야 한다.
+    in_structlog = any(
         entry["event"] == "features_in_bounds.trimmed_over_max_items"
         and entry["received"] == 3
         and entry["max_items"] == 2
         and entry["log_level"] == "warning"
         for entry in logs
     )
+    in_stdlib = any(
+        record.levelname == "WARNING"
+        and "features_in_bounds.trimmed_over_max_items" in record.getMessage()
+        and '"received": 3' in record.getMessage()
+        for record in caplog.records
+    )
+    assert in_structlog or in_stdlib
 
 
 async def test_geometry_request_still_clamps_items() -> None:
