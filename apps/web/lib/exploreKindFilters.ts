@@ -1,14 +1,23 @@
-import { KIND_MARKER, type MarkerColorKey } from '@pinvi/domain';
+import { CATEGORY_MARKER, KIND_MARKER, type MarkerColorKey } from '@pinvi/domain';
 import type { TransportLayer } from '@pinvi/schemas';
-import { MapPin, Megaphone, PartyPopper, Tag, type LucideIcon } from 'lucide-react';
+import {
+  BedDouble,
+  Coffee,
+  Landmark,
+  MapPin,
+  Megaphone,
+  PartyPopper,
+  Tag,
+  UtensilsCrossed,
+  type LucideIcon,
+} from 'lucide-react';
 
 /**
- * 탐색 지도 분류 칩이 고를 수 있는 feature kind(소유자 요청 2026-11-29). **서버 기본 조회 kind
- * (`apps/api/app/api/v1/features.py` `_DEFAULT_INBOUNDS_KINDS` = `place·event·notice·price`)와 같은 집합**이다 —
- * 그래서 "아무것도 안 고름"과 "전부 고름"이 같은 결과다(전부 고르면 `orderedExploreKinds`가 빈 값 = 전체로 접는다).
- * `price`는 지금 Map의 휴게소 유가 feature(`krex` `"○○휴게소 유가"`, 좌표는 휴게소 place에서 상속)다 — 주유소
- * 장소·가격은 서버가 transport 레이어 몫으로 뺀다(`transport_place_overlap.py`). 배열 순서가 칩 순서이자 in-bounds
- * `kinds` 쿼리 순서다(같은 조합 = 같은 캐시 키).
+ * 탐색 지도 kind 칩(소유자 요청 2026-11-29). **서버 기본 조회 kind**(`apps/api/app/services/feature_selection.py`
+ * `DEFAULT_IN_BOUNDS_KINDS` = `place·event·notice·price`)와 같은 집합이다 — 그래서 네 칩을 모두 켠 쿼리는 아무것도 고르지
+ * 않은 쿼리(= 전체)와 같다(`exploreFilterQuery`가 같은 쿼리로 정규화한다). 칩 상태는 접지 않는다 — 네 칩은 눌린 채 남는다
+ * (`docs/architecture/explore-map-category-chips.md` §2.2). `price`는 Map의 휴게소 유가 feature다 — 주유소 장소·가격은
+ * 서버가 Map `exclude`로 뺀다. 배열 순서가 칩 순서이자 in-bounds `kinds` 쿼리 순서다(같은 조합 = 같은 캐시 키).
  *
  * 칩 아이콘 색(소유자 결정 2026-11-30 B안)은 마커 **kind 기본색**(`KIND_MARKER`)이다. 지도 마커는 Map이 준 색·
  * 카테고리 색이 먼저라(`resolveMarkerStyle`) 장소 마커는 카테고리마다 색이 다르다 — 칩 색은 "그 kind의 대표색"이지
@@ -26,6 +35,63 @@ export const EXPLORE_KIND_FILTERS = [
   icon: LucideIcon;
   color: string;
 }>;
+
+/**
+ * 장소 세부 분류 칩(탐색 지도 2차, 소유자 결정 2026-12-01 — 칩 조합은 OR). **place에만** 건다: '관광지'를 골라도 축제
+ * (`01090000`, kind=event)는 따라오지 않는다 — 축제·행사는 kind 칩이 맡는다. 코드는 Map 카탈로그 코드이고 **그 하위 분류
+ * 전체**를 뜻한다(Map ADR-134). 코드의 유효성은 Map이 런타임 422로 판정한다.
+ *
+ * - `prefix`는 popup 판정에만 쓴다(코드에서 끝의 `00` 쌍을 뗀 값 — vitest가 고정한다).
+ * - 색은 지도 마커 카테고리 팔레트(`CATEGORY_MARKER`)다. 흰 칩·포함 채움(`surface-strong`) 위 대비가 모두 3:1 이상이다.
+ * - 모바일이 채택할 때 `@pinvi/domain`으로 옮긴다.
+ */
+export const EXPLORE_CATEGORY_GROUPS = [
+  {
+    code: '01000000',
+    prefix: '01',
+    label: '관광지',
+    icon: Landmark,
+    paletteKey: '관광명소',
+    color: CATEGORY_MARKER['관광명소']!.color,
+  },
+  {
+    code: '02010000',
+    prefix: '0201',
+    label: '음식점',
+    icon: UtensilsCrossed,
+    paletteKey: '음식점',
+    color: CATEGORY_MARKER['음식점']!.color,
+  },
+  {
+    code: '02020000',
+    prefix: '0202',
+    label: '카페',
+    icon: Coffee,
+    paletteKey: '카페',
+    color: CATEGORY_MARKER['카페']!.color,
+  },
+  {
+    code: '03000000',
+    prefix: '03',
+    label: '숙박',
+    icon: BedDouble,
+    paletteKey: '숙박',
+    color: CATEGORY_MARKER['숙박']!.color,
+  },
+] as const satisfies ReadonlyArray<{
+  code: string;
+  prefix: string;
+  label: string;
+  icon: LucideIcon;
+  paletteKey: string;
+  color: string;
+}>;
+
+export type ExploreCategoryGroup = (typeof EXPLORE_CATEGORY_GROUPS)[number]['code'];
+
+/** "장소에 포함" 설명 — 장소가 켜져 있을 때 분류 칩 4개가 `aria-describedby`로 가리킨다. */
+export const CATEGORY_GROUP_INCLUDED_DESCRIPTION =
+  '장소에 포함 — 장소를 끄면 고른 분류만 볼 수 있습니다';
 
 export type ExploreKindFilter = (typeof EXPLORE_KIND_FILTERS)[number]['kind'];
 
@@ -69,28 +135,117 @@ export function markerTextClass(color: string | null | undefined): string {
 }
 
 /**
- * 고른 kind 집합 → 칩 순서로 고정한 쿼리 값. 비거나 **전부 골랐으면** 빈 배열(= 서버 기본 kind 전체) — 칩 목록이
- * 서버 기본 kind와 같은 집합이라 둘은 같은 결과이고, 같은 캐시 키·같은 쿼리여야 한다.
+ * 탐색 지도 칩 상태(§2.1) — kind 집합 K와 분류 집합 G 둘뿐이다. 장소가 켜져 있어도 G를 지우거나 옮겨 두지 않는다
+ * (실효 분류만 비어 있다 — `exploreFilterQuery`).
  */
-export function orderedExploreKinds(selected: ReadonlySet<ExploreKindFilter>): ExploreKindFilter[] {
-  const kinds = EXPLORE_KIND_FILTERS.map((f) => f.kind).filter((kind) => selected.has(kind));
-  return kinds.length === EXPLORE_KIND_FILTERS.length ? [] : kinds;
+export interface ExploreFilterState {
+  readonly kinds: ReadonlySet<ExploreKindFilter>;
+  readonly groups: ReadonlySet<ExploreCategoryGroup>;
 }
 
-/** 칩 하나를 눌렀을 때의 다음 선택. 전부 고르게 되면 빈 선택(= 전체, '전체' 칩이 눌린다)으로 접는다. */
+export const EMPTY_EXPLORE_FILTER: ExploreFilterState = { kinds: new Set(), groups: new Set() };
+
+/** in-bounds 쿼리(실효 선택, 칩 순서로 고정). 둘 다 비면 서버 기본(= 전체). */
+export interface ExploreFilterQuery {
+  readonly kinds: readonly ExploreKindFilter[];
+  readonly categoryGroups: readonly ExploreCategoryGroup[];
+}
+
+/** '전체' — 아무 kind·분류도 고르지 않은 상태. '전체' 칩은 이때만 눌린다. */
+export function isExploreFilterEmpty(state: ExploreFilterState): boolean {
+  return state.kinds.size === 0 && state.groups.size === 0;
+}
+
+/** 장소가 켜져 있으면 분류 칩은 "장소에 포함" 상태다(토글할 수 없다, 고른 분류는 눌린 채 남는다). */
+export function isCategoryGroupIncluded(state: ExploreFilterState): boolean {
+  return state.kinds.has('place');
+}
+
+/**
+ * 상태 → 실효 쿼리. 장소가 켜져 있으면 분류는 보내지 않고(장소가 모든 분류를 포함한다), kind 4개가 모두 켜져 있으면 kind를
+ * 생략한다(= 서버 기본). 그 경우 장소도 켜져 있으므로 분류도 없다 — 쿼리가 '전체'와 같다.
+ */
+export function exploreFilterQuery(state: ExploreFilterState): ExploreFilterQuery {
+  const kinds = EXPLORE_KIND_FILTERS.map((f) => f.kind).filter((kind) => state.kinds.has(kind));
+  const categoryGroups = isCategoryGroupIncluded(state)
+    ? []
+    : EXPLORE_CATEGORY_GROUPS.map((g) => g.code).filter((code) => state.groups.has(code));
+  return {
+    kinds: kinds.length === EXPLORE_KIND_FILTERS.length ? [] : kinds,
+    categoryGroups,
+  };
+}
+
+/** 쿼리 비교·캐시 키 조각. kind와 분류를 구분해 같은 값이 다른 뜻으로 겹치지 않게 한다. */
+export function exploreFilterQueryKey(query: ExploreFilterQuery): string {
+  return `k=${query.kinds.join(',')}|g=${query.categoryGroups.join(',')}`;
+}
+
+/** kind 칩 하나를 누름 — K에서 그 kind만 토글한다. G는 그대로다(장소 칩도 마찬가지). */
 export function toggleExploreKind(
-  selected: ReadonlySet<ExploreKindFilter>,
+  state: ExploreFilterState,
   kind: ExploreKindFilter,
-): ReadonlySet<ExploreKindFilter> {
-  const next = new Set(selected);
-  if (next.has(kind)) next.delete(kind);
-  else next.add(kind);
-  return new Set(orderedExploreKinds(next));
+): ExploreFilterState {
+  const kinds = new Set(state.kinds);
+  if (kinds.has(kind)) kinds.delete(kind);
+  else kinds.add(kind);
+  return { kinds, groups: state.groups };
 }
 
-/** 빈 결과 문구에 쓰는 고른 분류 이름("축제·행사, 공지"). */
-export function exploreKindLabels(selected: ReadonlySet<ExploreKindFilter>): string {
-  return EXPLORE_KIND_FILTERS.filter((f) => selected.has(f.kind))
-    .map((f) => f.label)
-    .join(', ');
+/**
+ * 분류 칩 하나를 누름 — 장소가 꺼져 있으면 G에서 토글한다. 장소가 켜져 있으면 **같은 상태 객체**를 돌려준다(죽은 탭 —
+ * 호출자가 보이는 안내를 낸다).
+ */
+export function toggleExploreGroup(
+  state: ExploreFilterState,
+  group: ExploreCategoryGroup,
+): ExploreFilterState {
+  if (isCategoryGroupIncluded(state)) return state;
+  const groups = new Set(state.groups);
+  if (groups.has(group)) groups.delete(group);
+  else groups.add(group);
+  return { kinds: state.kinds, groups };
+}
+
+/** 두 상태가 같은 칩 모양인지. */
+export function sameExploreFilter(a: ExploreFilterState, b: ExploreFilterState): boolean {
+  const same = <T>(x: ReadonlySet<T>, y: ReadonlySet<T>) =>
+    x.size === y.size && [...x].every((v) => y.has(v));
+  return same(a.kinds, b.kinds) && same(a.groups, b.groups);
+}
+
+/** 빈 결과 문구에 쓰는 실효 선택 이름("축제·행사, 공지, 음식점") — 칩 순서. */
+export function exploreFilterLabels(state: ExploreFilterState): string {
+  const included = isCategoryGroupIncluded(state);
+  return [
+    ...EXPLORE_KIND_FILTERS.filter((f) => state.kinds.has(f.kind)).map((f) => f.label),
+    ...(included ? [] : EXPLORE_CATEGORY_GROUPS.filter((g) => state.groups.has(g.code))).map(
+      (g) => g.label,
+    ),
+  ].join(', ');
+}
+
+/** 분류 칩 라벨(칩 순서, 가운뎃점으로 잇는다) — 장소 칩 토글 알림에 쓴다. */
+export function exploreGroupLabels(groups: ReadonlySet<ExploreCategoryGroup>): string {
+  return EXPLORE_CATEGORY_GROUPS.filter((g) => groups.has(g.code))
+    .map((g) => g.label)
+    .join('·');
+}
+
+/**
+ * 열린 popup의 장소가 새 실효 쿼리에도 맞는지(§5.4). 맞음 = kind ∈ K, 또는 kind = place이고 category가 실효 분류의
+ * prefix로 시작. 쿼리가 '전체'(서버 기본)이면 닫는 근거가 아니다 — 늘 맞음.
+ */
+export function explorePointMatchesQuery(
+  point: { featureKind?: string | null; category?: string | null },
+  query: ExploreFilterQuery,
+): boolean {
+  if (query.kinds.length === 0 && query.categoryGroups.length === 0) return true;
+  const kind = point.featureKind ?? null;
+  if (kind != null && (query.kinds as readonly string[]).includes(kind)) return true;
+  if (kind !== 'place' || !point.category) return false;
+  const category = point.category;
+  return EXPLORE_CATEGORY_GROUPS.some(
+    (g) => query.categoryGroups.includes(g.code) && category.startsWith(g.prefix),
+  );
 }

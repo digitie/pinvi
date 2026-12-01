@@ -23,7 +23,11 @@ export const featureApi = (client: ApiClient) => ({
       bbox: string;
       zoom: number;
       kinds?: FeatureKind[];
-      category?: string;
+      /**
+       * 장소(place) 분류 그룹(8자리 분류 코드 — 그 하위 분류 전체). `kinds`와 **OR**로 합친다. 반복 파라미터
+       * `category_groups=a&category_groups=b`로 보낸다. 옛 단일 `category`는 서버가 422 `PARAMETER_REMOVED`로 막는다.
+       */
+      categoryGroups?: readonly string[];
       clusterUnit?: string;
       limit?: number;
       includeGeometry?: boolean;
@@ -37,7 +41,8 @@ export const featureApi = (client: ApiClient) => ({
     qs.set('zoom', String(params.zoom));
     if (params.includeGeometry) qs.set('include_geometry', 'true');
     if (params.kinds) for (const k of params.kinds) qs.append('kinds', k);
-    if (params.category) qs.set('category', params.category);
+    if (params.categoryGroups)
+      for (const g of params.categoryGroups) qs.append('category_groups', g);
     if (params.clusterUnit) qs.set('cluster_unit', params.clusterUnit);
     if (params.limit) qs.set('limit', String(params.limit));
     return client.request(`/features/in-bounds?${qs.toString()}`, {

@@ -172,12 +172,27 @@ test('탐색 지도는 데스크톱에서 상단 바 아래 창 전체를 지도
   }));
   expect(scroll.h).toBeLessThanOrEqual(900);
   expect(scroll.w).toBeLessThanOrEqual(1440);
-  // 데스크톱에서는 칩 5개가 한 줄에 다 보인다(가로 스크롤 없음).
-  await expect(page.getByTestId('transport-layer-toggle-highway_incident')).toBeAttached();
-  const chipScroll = await page
-    .getByTestId('map-filter-chips')
-    .evaluate((el) => el.scrollWidth - el.clientWidth);
-  expect(chipScroll).toBeLessThanOrEqual(0);
+  // 칩은 11개라(분류 칩 4개 추가, 2026-12-01) 데스크톱(46rem)에서도 한 줄 가로 스크롤이다 — 페이지는 그대로이고
+  // 모든 칩에 닿으며, 잘린 끝 흐림과 화면 밖 눌린 칩 단서가 그대로 동작한다.
+  const lastChip = page.getByTestId('transport-layer-toggle-highway_incident');
+  await expect(lastChip).toBeAttached();
+  const chipsRow = page.getByTestId('map-filter-chips');
+  const chips = chipsRow.getByRole('button');
+  await expect(chips).toHaveCount(11);
+  await expect(chipsRow).toHaveAttribute('data-scroll-end', 'true');
+  for (let i = 0; i < 11; i += 1) {
+    const chip = chips.nth(i);
+    await chip.scrollIntoViewIfNeeded();
+    await expect(chip).toBeInViewport();
+  }
+  expect(await chipsRow.evaluate((el) => el.scrollLeft)).toBeGreaterThan(0);
+  await lastChip.click();
+  await expect(lastChip).toHaveAttribute('aria-pressed', 'true');
+  await chipsRow.evaluate((el) => el.scrollTo({ left: 0 }));
+  await expect(page.getByTestId('map-filter-chips-hidden-pressed-end')).toBeVisible();
+  expect(await page.evaluate(() => document.scrollingElement!.scrollWidth)).toBeLessThanOrEqual(
+    1440,
+  );
   // 제목은 화면에서 숨기고 읽기 도구용으로 남긴다(h1 1개).
   await expect(page.getByRole('heading', { level: 1, name: '탐색 지도' })).toHaveCount(1);
 });
@@ -227,8 +242,8 @@ test('탐색 지도는 390px 모바일에서 하단 탭바 위까지 지도로 �
   const scroll = await chipsRow.evaluate((el) => ({ sw: el.scrollWidth, cw: el.clientWidth }));
   expect(scroll.sw).toBeGreaterThan(scroll.cw);
   await page.getByTestId('map-kind-chip-place').focus();
-  // 장소 → 축제·행사 → 공지 → 휴게소 유가 → 주유소 → 교통 돌발.
-  for (let i = 0; i < 5; i += 1) await page.keyboard.press('Tab');
+  // 장소 → 관광지 → 음식점 → 카페 → 숙박 → 축제·행사 → 공지 → 휴게소 유가 → 주유소 → 교통 돌발.
+  for (let i = 0; i < 9; i += 1) await page.keyboard.press('Tab');
   await expect(lastChip).toBeFocused();
   await expect(lastChip).toBeInViewport();
   expect(await chipsRow.evaluate((el) => el.scrollLeft)).toBeGreaterThan(0);
@@ -360,6 +375,8 @@ test('탐색 지도 선택 popup은 왼쪽 위 분류 칩 줄을 덮지 않는�
     .toBe(false);
   // 칩이 맨 위 요소다 — 무엇에도 가리지 않고 눌린다(force 없이).
   const toggle = page.getByTestId('transport-layer-toggle-fuel_station');
+  // 칩 11개는 데스크톱에서도 가로 스크롤이다 — 칩 줄 안에서 보이게 옮긴 뒤 잰다.
+  await toggle.scrollIntoViewIfNeeded();
   const covered = await toggle.evaluate((el) => {
     const r = el.getBoundingClientRect();
     const top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
@@ -463,20 +480,29 @@ test('탐색 지도 분류 칩은 고른 kind만 in-bounds로 다시 불러와 �
   await expect(legend(EVENT_FEATURE.feature_id)).toHaveCount(1);
   await expect(page.getByTestId('feature-map-empty')).toHaveCount(0);
 
-  // 칩 목록 = 서버 기본 kind라 **전부 고름 = 미선택**: 네 칩을 다 켜면 '전체'로 접히고 kinds 없는 같은 조회다.
+  // 칩 목록 = 서버 기본 kind라 네 칩을 다 켠 **쿼리**는 kinds 없는 기본 조회와 같다. 칩은 접지 않는다(2차, R9) — 네
+  // 칩은 눌린 채 남고 '전체'는 눌리지 않는다. 같은 쿼리라 캐시로 그리고, 새 요청이 있었다면 kinds가 빈 요청이다.
   const requestsBefore = requested.length;
   const priceChip = page.getByTestId('map-kind-chip-price');
   for (const chip of [placeChip, eventChip, noticeChip]) await chip.click();
   await expect.poll(() => requested.at(-1)).toEqual(['place', 'event', 'notice']);
   await priceChip.click();
   for (const chip of [placeChip, eventChip, noticeChip, priceChip]) {
+    await expect(chip).toHaveAttribute('aria-pressed', 'true');
+  }
+  await expect(allChip).toHaveAttribute('aria-pressed', 'false');
+  await expect(legend(CENTER_FEATURE.feature_id)).toHaveCount(1);
+  await expect(legend(EVENT_FEATURE.feature_id)).toHaveCount(1);
+  expect(requested.slice(requestsBefore).every((k) => k.length < 4)).toBe(true);
+  // 그 상태에서 '전체'를 누르면 칩 모양만 바뀌고 요청은 없다(같은 쿼리).
+  const beforeAll = requested.length;
+  await allChip.click();
+  for (const chip of [placeChip, eventChip, noticeChip, priceChip]) {
     await expect(chip).toHaveAttribute('aria-pressed', 'false');
   }
   await expect(allChip).toHaveAttribute('aria-pressed', 'true');
-  await expect(legend(CENTER_FEATURE.feature_id)).toHaveCount(1);
-  await expect(legend(EVENT_FEATURE.feature_id)).toHaveCount(1);
-  // kinds 없는 결과는 캐시에 있어 새 요청이 없고, 있었다면 kinds가 빈 요청이다.
-  expect(requested.slice(requestsBefore).every((k) => k.length < 4)).toBe(true);
+  await page.waitForTimeout(500);
+  expect(requested.length).toBe(beforeAll);
 
   // '전체'를 누르면 고른 분류를 한 번에 푼다.
   await eventChip.click();
@@ -515,7 +541,7 @@ test('탐색 지도 390px 칩 줄은 화면 끝까지 닿고 확대/축소 버�
   // 모든 칩: 보이게 스크롤한 뒤 가운데 점의 맨 위 요소가 그 칩이다(force 없이 눌린다).
   const chips = chipsRow.getByRole('button');
   const count = await chips.count();
-  expect(count).toBe(7);
+  expect(count).toBe(11);
   for (let i = 0; i < count; i += 1) {
     const chip = chips.nth(i);
     await chip.scrollIntoViewIfNeeded();
@@ -541,4 +567,302 @@ test('탐색 지도 390px 칩 줄은 화면 끝까지 닿고 확대/축소 버�
   await chipsRow.evaluate((el) => el.scrollTo({ left: el.scrollWidth }));
   await expect(page.getByTestId('map-filter-chips-hidden-pressed-end')).toHaveCount(0);
   await expect(chipsRow).toHaveAttribute('data-scroll-start', 'true');
+});
+
+/* ───────────── 장소 세부 분류 칩(2차, OR — 2026-12-01) ─────────────
+ * `docs/architecture/explore-map-category-chips.md` §2.2 시퀀스 ①~⑤·§5.4 popup 출처. 마커는 지도 canvas가 있어야
+ * 불러오므로 canvas 환경이고, 제목은 `test:e2e:map-canvas` allowlist의 '탐색 지도 분류 칩은'으로 시작한다.
+ * 같은 화면의 같은 쿼리는 viewport 캐시가 그린다 — 그래서 요청은 "처음 보는 쿼리의 순서"로 고정하고(정확한 요청
+ * 시퀀스는 vitest `FeatureMapView.categoryChips.test.tsx`가 캐시 없이 본다), '0건'은 요청 수가 그대로인지로 본다. */
+
+const CATEGORY_FIXTURES = [
+  { id: 'e2e-cat-sight', kind: 'place', name: '경복궁', category: '01020100', icon: 'attraction' },
+  {
+    id: 'e2e-cat-food',
+    kind: 'place',
+    name: '을지로 식당',
+    category: '02010100',
+    icon: 'restaurant',
+  },
+  { id: 'e2e-cat-cafe', kind: 'place', name: '정동 카페', category: '02020100', icon: 'cafe' },
+  { id: 'e2e-cat-stay', kind: 'place', name: '명동 호텔', category: '03010000', icon: 'lodging' },
+  {
+    id: 'e2e-cat-event',
+    kind: 'event',
+    name: '서울 빛초롱 축제',
+    category: '01090000',
+    icon: 'star',
+  },
+  {
+    id: 'e2e-cat-notice',
+    kind: 'notice',
+    name: '청계천 통제',
+    category: '99000000',
+    icon: 'alert',
+  },
+  {
+    id: 'e2e-cat-price',
+    kind: 'price',
+    name: '서울만남 휴게소 유가',
+    category: '06040101',
+    icon: 'fuel',
+  },
+].map((f, i) => ({
+  feature_id: f.id,
+  kind: f.kind,
+  name: f.name,
+  coord: { lon: 126.972 + i * 0.002, lat: 37.562 + i * 0.001 },
+  category: f.category,
+  category_label: null,
+  marker_color: 'P-08',
+  marker_icon: f.icon,
+}));
+
+/** Map 선택자 의미를 흉내 낸 in-bounds 목 — kinds ∪ (place 중 분류 접두). 둘 다 없으면 전부. */
+function categoryAnswer(kinds: string[], groups: string[]) {
+  if (kinds.length === 0 && groups.length === 0) return CATEGORY_FIXTURES;
+  return CATEGORY_FIXTURES.filter(
+    (f) =>
+      kinds.includes(f.kind) ||
+      (f.kind === 'place' && groups.some((g) => f.category.startsWith(g.replace(/(00)+$/, '')))),
+  );
+}
+
+type Query = { kinds: string[]; groups: string[] };
+const q = (kinds: string[] = [], groups: string[] = []): Query => ({ kinds, groups });
+
+async function openCategoryMap(page: import('@playwright/test').Page) {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await mockExploreRoutes(page);
+  const requested: Query[] = [];
+  await page.route(/.*\/features\/in-bounds(\?.*)?$/, async (route, request) => {
+    if (!isFetch(request.resourceType())) return route.fallback();
+    const params = new URL(request.url()).searchParams;
+    const query = q(params.getAll('kinds'), params.getAll('category_groups'));
+    // 옛 단일 `category`는 보내지 않는다.
+    expect(params.has('category')).toBe(false);
+    requested.push(query);
+    await route.fulfill({
+      contentType: 'application/json',
+      body: JSON.stringify({
+        data: {
+          items: categoryAnswer(query.kinds, query.groups),
+          clusters: [],
+          cluster_unit: 'individual',
+          zoom: 14,
+          bbox: BBOX,
+        },
+      }),
+    });
+  });
+  await page.goto('/map');
+  const shown = page.locator('[data-testid="feature-map-marker-style"][data-kind="feature"]');
+  await expect(shown).toHaveCount(CATEGORY_FIXTURES.length, { timeout: 20_000 });
+  /** 처음 보는 쿼리의 순서(같은 쿼리의 반복 요청·캐시는 접는다). */
+  const distinct = () => {
+    const seen = new Set<string>();
+    return requested.filter((r) => {
+      const key = JSON.stringify(r);
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+  };
+  /** 지도에 보이는 장소 이름(칩 순서와 무관하게 정렬). */
+  const shownNames = async () => (await shown.allTextContents()).sort();
+  const names = (...ids: string[]) =>
+    CATEGORY_FIXTURES.filter((f) => ids.includes(f.feature_id))
+      .map((f) => f.name)
+      .sort();
+  return { requested, distinct, shownNames, names };
+}
+
+const chipOf = (page: import('@playwright/test').Page, testId: string) => page.getByTestId(testId);
+
+test.describe('탐색 지도 분류 칩은 장소 세부 분류를 OR로 고른다', () => {
+  test.beforeEach(() => {
+    test.skip(
+      process.env.PINVI_E2E_EXPECT_VWORLD_CANVAS !== '1',
+      'VWorld canvas 검증 환경에서 실행',
+    );
+  });
+
+  test('탐색 지도 분류 칩은 ① 장소가 켜진 채 음식점을 누르면 상태·요청 없이 안내를 다시 알린다', async ({
+    page,
+  }) => {
+    const { requested, distinct } = await openCategoryMap(page);
+    await chipOf(page, 'map-kind-chip-place').click();
+    await expect.poll(() => distinct()).toEqual([q(), q(['place'])]);
+    const before = requested.length;
+    const food = chipOf(page, 'map-group-chip-02010000');
+    await expect(food).toHaveAttribute('aria-disabled', 'true');
+    // `aria-disabled`라 Playwright click은 actionability에서 멈춘다 — 사용자처럼 포커스 + Enter로 누른다(버튼은 활성).
+    await food.focus();
+    await page.keyboard.press('Enter');
+    const hint = page.getByTestId('map-chip-status-text');
+    await expect(hint).toBeVisible();
+    await expect(hint).toContainText('장소에 포함된 분류입니다');
+    await expect(page.getByTestId('map-chip-status')).toHaveAttribute('role', 'status');
+    const firstSeq = Number(await hint.getAttribute('data-seq'));
+    await page.keyboard.press('Enter');
+    await expect
+      .poll(async () => Number(await hint.getAttribute('data-seq')))
+      .toBeGreaterThan(firstSeq);
+    await expect(food).toHaveAttribute('aria-pressed', 'false');
+    await page.waitForTimeout(500);
+    expect(requested.length).toBe(before);
+  });
+
+  test('탐색 지도 분류 칩은 ② 분류 3개 뒤 장소를 켜고 끄면 분류가 포함됐다가 다시 실효가 된다', async ({
+    page,
+  }) => {
+    const { distinct, shownNames, names } = await openCategoryMap(page);
+    const groups = ['02010000', '02020000', '03000000'];
+    for (const code of groups) await chipOf(page, `map-group-chip-${code}`).click();
+    await expect.poll(shownNames).toEqual(names('e2e-cat-food', 'e2e-cat-cafe', 'e2e-cat-stay'));
+
+    await chipOf(page, 'map-kind-chip-place').click();
+    await expect
+      .poll(shownNames)
+      .toEqual(names('e2e-cat-sight', 'e2e-cat-food', 'e2e-cat-cafe', 'e2e-cat-stay'));
+    for (const code of groups) {
+      const chip = chipOf(page, `map-group-chip-${code}`);
+      await expect(chip).toHaveAttribute('aria-pressed', 'true');
+      await expect(chip).toHaveAttribute('aria-disabled', 'true');
+      await expect(chip.getByTestId('map-chip-included')).toBeVisible();
+    }
+    const sights = chipOf(page, 'map-group-chip-01000000');
+    await expect(sights).toHaveAttribute('aria-pressed', 'false');
+    // 포함 채움(surface-strong #f2f2f2).
+    await expect(sights).toHaveCSS('background-color', 'rgb(242, 242, 242)');
+
+    await chipOf(page, 'map-kind-chip-place').click();
+    await expect.poll(shownNames).toEqual(names('e2e-cat-food', 'e2e-cat-cafe', 'e2e-cat-stay'));
+    expect(distinct()).toEqual([
+      q(),
+      q([], ['02010000']),
+      q([], ['02010000', '02020000']),
+      q([], groups),
+      q(['place']),
+    ]);
+  });
+
+  test("탐색 지도 분류 칩은 ③ kind 3개와 음식점에서 장소를 켜면 기본 조회와 같고 '전체'는 눌리지 않는다", async ({
+    page,
+  }) => {
+    const { distinct, shownNames, names } = await openCategoryMap(page);
+    for (const k of ['event', 'notice', 'price']) await chipOf(page, `map-kind-chip-${k}`).click();
+    await chipOf(page, 'map-group-chip-02010000').click();
+    await expect
+      .poll(shownNames)
+      .toEqual(names('e2e-cat-event', 'e2e-cat-notice', 'e2e-cat-price', 'e2e-cat-food'));
+
+    await chipOf(page, 'map-kind-chip-place').click();
+    await expect.poll(shownNames).toEqual(names(...CATEGORY_FIXTURES.map((f) => f.feature_id)));
+    for (const k of ['place', 'event', 'notice', 'price']) {
+      await expect(chipOf(page, `map-kind-chip-${k}`)).toHaveAttribute('aria-pressed', 'true');
+    }
+    await expect(chipOf(page, 'map-kind-chip-all')).toHaveAttribute('aria-pressed', 'false');
+    await expect(chipOf(page, 'map-group-chip-02010000')).toHaveAttribute('aria-pressed', 'true');
+
+    await chipOf(page, 'map-kind-chip-place').click();
+    await expect
+      .poll(shownNames)
+      .toEqual(names('e2e-cat-event', 'e2e-cat-notice', 'e2e-cat-price', 'e2e-cat-food'));
+    // 장소를 켠 쿼리는 기본(파라미터 없음)과 같아 새 쿼리가 생기지 않는다.
+    expect(distinct()).toEqual([
+      q(),
+      q(['event']),
+      q(['event', 'notice']),
+      q(['event', 'notice', 'price']),
+      q(['event', 'notice', 'price'], ['02010000']),
+    ]);
+  });
+
+  test("탐색 지도 분류 칩은 ④ 장소·음식점에서 전체 → 장소 → 장소면 '전체'가 눌리고 음식점은 돌아오지 않는다", async ({
+    page,
+  }) => {
+    const { distinct, shownNames, names } = await openCategoryMap(page);
+    await chipOf(page, 'map-group-chip-02010000').click();
+    await chipOf(page, 'map-kind-chip-place').click();
+    await chipOf(page, 'map-kind-chip-all').click();
+    await expect(chipOf(page, 'map-group-chip-02010000')).toHaveAttribute('aria-pressed', 'false');
+    await chipOf(page, 'map-kind-chip-place').click();
+    await chipOf(page, 'map-kind-chip-place').click();
+    await expect(chipOf(page, 'map-kind-chip-all')).toHaveAttribute('aria-pressed', 'true');
+    await expect(chipOf(page, 'map-group-chip-02010000')).toHaveAttribute('aria-pressed', 'false');
+    await expect.poll(shownNames).toEqual(names(...CATEGORY_FIXTURES.map((f) => f.feature_id)));
+    expect(distinct()).toEqual([q(), q([], ['02010000']), q(['place'])]);
+  });
+
+  test("탐색 지도 분류 칩은 ⑤ kind 4개가 눌린 상태에서 '전체'를 누르면 칩만 바뀌고 요청이 없다", async ({
+    page,
+  }) => {
+    const { requested } = await openCategoryMap(page);
+    for (const k of ['place', 'event', 'notice', 'price']) {
+      await chipOf(page, `map-kind-chip-${k}`).click();
+    }
+    await expect(chipOf(page, 'map-kind-chip-all')).toHaveAttribute('aria-pressed', 'false');
+    await page.waitForTimeout(500);
+    const before = requested.length;
+    await chipOf(page, 'map-kind-chip-all').click();
+    for (const k of ['place', 'event', 'notice', 'price']) {
+      await expect(chipOf(page, `map-kind-chip-${k}`)).toHaveAttribute('aria-pressed', 'false');
+    }
+    await expect(chipOf(page, 'map-kind-chip-all')).toHaveAttribute('aria-pressed', 'true');
+    await page.waitForTimeout(500);
+    expect(requested.length).toBe(before);
+  });
+
+  test("탐색 지도 분류 칩은 '관광지'만 고르면 category_groups=01000000만 보내고 축제 마커를 섞지 않는다", async ({
+    page,
+  }) => {
+    const { requested, shownNames, names } = await openCategoryMap(page);
+    await chipOf(page, 'map-group-chip-01000000').click();
+    await expect.poll(() => requested.at(-1)).toEqual(q([], ['01000000']));
+    await expect.poll(shownNames).toEqual(names('e2e-cat-sight'));
+    // 축제(01090000)는 kind=event라 '관광지'(place)에 따라오지 않는다.
+    expect(await shownNames()).not.toContain('서울 빛초롱 축제');
+    await expect(page.getByTestId('feature-map-empty')).toHaveCount(0);
+  });
+
+  test('탐색 지도 분류 칩은 검색으로 고른 장소의 popup을 칩을 바꿔도 남긴다', async ({ page }) => {
+    await openCategoryMap(page);
+    const food = CATEGORY_FIXTURES[1]!;
+    await page.route(/.*\/search(\?.*)?$/, async (route, request) => {
+      if (!isFetch(request.resourceType())) return route.fallback();
+      await route.fulfill({
+        contentType: 'application/json',
+        body: JSON.stringify({
+          data: {
+            results: [
+              {
+                source: 'feature',
+                name: food.name,
+                kind: 'place',
+                coord: food.coord,
+                feature_id: food.feature_id,
+                category: food.category,
+                category_label: '한식',
+                marker_color: 'P-01',
+                marker_icon: 'restaurant',
+              },
+            ],
+            degraded_sources: [],
+          },
+        }),
+      });
+    });
+    const search = page.getByTestId('map-search');
+    await search.getByRole('textbox', { name: '장소·주소 검색' }).fill('을지로');
+    await search.getByTestId('map-search-result-feature').first().click();
+    const popup = page.getByTestId('feature-map-popup');
+    await expect(popup).toBeVisible();
+    await expect(popup).toHaveAttribute('data-feature-id', food.feature_id);
+    // 이 장소(place)를 빼는 선택 — 검색 출처라 popup은 남는다.
+    await chipOf(page, 'map-kind-chip-event').click();
+    await expect(chipOf(page, 'map-kind-chip-event')).toHaveAttribute('aria-pressed', 'true');
+    await page.waitForTimeout(500);
+    await expect(popup).toBeVisible();
+  });
 });
