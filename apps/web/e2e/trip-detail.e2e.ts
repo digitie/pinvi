@@ -1913,6 +1913,38 @@ test.describe('가로 휴대폰 여행 지도 오버레이 높이', () => {
   test('짧은 지도에서도 교통 상태 카드는 지도 안에 남고 안에서 스크롤한다', async ({ page }) => {
     await mockTripDetailRoutes(page);
     await mockTransportEnabled(page);
+    // 교통 칩은 여행 장소 반경 조회(`/transport/markers-near`)를 부른다 — 돌발 5건을 돌려 펼친 목록이 카드를 키우게 한다.
+    await page.route(/.*\/transport\/markers-near(\?.*)?$/, async (route, request) => {
+      if (!isFetch(request.resourceType())) return route.fallback();
+      const layers = (new URL(request.url()).searchParams.get('layers') ?? '').split(',');
+      const incidents = Array.from({ length: 5 }, (_, index) => ({
+        layer: 'highway_incident',
+        feature_id: `inc-short-${index}`,
+        category: '99000000',
+        marker_icon: 'roadblock',
+        marker_color: 'P-13',
+        coord: { lon: 129.0 + index * 0.01, lat: 35.1 },
+        title: `교통 돌발 ${index + 1}`,
+        process_status: '처리중',
+        occurred_at: '2026-11-08T09:00:00+09:00',
+      }));
+      await route.fulfill({
+        contentType: 'application/json',
+        body: JSON.stringify({
+          data: {
+            radius_m: Object.fromEntries(
+              layers.map((layer) => [layer, layer === 'fuel_station' ? 10000 : 20000]),
+            ),
+            layers: layers.map((layer) => ({
+              layer,
+              status: 'ok',
+              truncated: false,
+              items: layer === 'highway_incident' ? incidents : [],
+            })),
+          },
+        }),
+      });
+    });
     await page.goto(`/trips/${tripId}`);
 
     await page.getByTestId('transport-layer-toggle-fuel_station').click();
@@ -1920,6 +1952,9 @@ test.describe('가로 휴대폰 여행 지도 오버레이 높이', () => {
     const card = page.getByTestId('map-layer-status');
     await expect(card).toBeVisible();
     await expect(card).toHaveCSS('overflow-y', 'auto');
+    // 돌발 목록을 펴 카드를 가장 크게 만든 뒤 잰다(상세는 열지 않는다 — 목록 행이 아니라 상태 줄 토글만 누른다).
+    await page.getByTestId('transport-incident-toggle').click();
+    await expect(page.getByTestId('transport-incident-list')).toBeVisible();
     const surface = (await page.getByTestId('trip-map-surface').boundingBox())!;
     const stack = (await page.getByTestId('trip-map-overlay-stack').boundingBox())!;
     const cardBox = (await card.boundingBox())!;
