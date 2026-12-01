@@ -72,7 +72,6 @@ vi.mock('@/components/map/ExploreFeatureMarker', () => ({
   EXPLORE_MARKER_SIZE: 22,
   ExploreFeatureMarker: () => null,
 }));
-vi.mock('@/components/map/MapLayerControls', () => ({ MapLayerControls: () => null }));
 vi.mock('@/components/map/TransportMarkers', () => ({
   TransportMarkers: () => null,
   TransportMarkerLegend: () => null,

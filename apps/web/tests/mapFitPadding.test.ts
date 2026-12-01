@@ -131,6 +131,24 @@ describe('fitPaddingForOverlay', () => {
     expect(padding.top).toBe(132 + PIN_HEIGHT + OVERLAY_GAP);
   });
 
+  it('검색 줄 아래 분류 칩 줄도 앵커면 둘을 덮는 범위를 피한다 — 그려지지 않은(0 크기) 앵커는 뺀다', () => {
+    // 여행 지도(2026-12-01): [둥근 검색창 form] + [칩 줄]. 펼쳐진 결과 목록이 사이에 있어도 피할 아래 끝은 칩 줄 끝이다.
+    const stack = document.createElement('div');
+    const form = document.createElement('form');
+    form.setAttribute('data-map-fit-anchor', '');
+    const chips = document.createElement('div');
+    chips.setAttribute('data-map-fit-anchor', '');
+    const hidden = document.createElement('div');
+    hidden.setAttribute('data-map-fit-anchor', '');
+    stack.append(form, chips, hidden);
+    form.getBoundingClientRect = domBox(64, 48);
+    chips.getBoundingClientRect = domBox(120, 44);
+    hidden.getBoundingClientRect = domBox(0, 0);
+
+    const overlay = fitOverlayRect(stack);
+    expect(overlay).toEqual({ top: 64, bottom: 164, height: 100 });
+  });
+
   it('입력 줄 표시가 없으면 스택의 첫 자식(항상 보이는 카드), 스택이 없으면 null', () => {
     const stack = document.createElement('div');
     const card = document.createElement('div');

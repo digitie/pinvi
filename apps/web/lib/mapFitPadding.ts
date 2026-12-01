@@ -35,14 +35,23 @@ export interface BoxRect extends VerticalRect {
 }
 
 /**
- * 맞춤 여백이 늘 피할 영역. 스택 안 `[data-map-fit-anchor]`(장소 검색 입력 줄)를 쓰고, 없으면
- * 스택의 첫 자식(항상 보이는 검색 카드)을 쓴다. 잠깐 펼쳐지는 검색 결과 목록·오류는 넣지 않는다 —
- * 펼쳐진 순간에 다시 맞추면 위쪽 60%를 버리게 된다.
+ * 맞춤 여백이 늘 피할 영역. 스택 안 `[data-map-fit-anchor]`(장소 검색 입력 줄·그 아래 분류 칩 줄)를 모두 덮는 세로
+ * 범위를 쓰고, 없으면 스택의 첫 자식(항상 보이는 검색 카드)을 쓴다. 크기가 0인 앵커(그려지지 않은 줄)는 뺀다. 잠깐
+ * 펼쳐지는 검색 결과 목록·오류는 넣지 않는다 — 펼쳐진 순간에 다시 맞추면 위쪽 60%를 버리게 된다.
  */
 export function fitOverlayRect(stack: Element | null): VerticalRect | null {
   if (!stack) return null;
-  const anchor = stack.querySelector('[data-map-fit-anchor]') ?? stack.firstElementChild;
-  return anchor ? anchor.getBoundingClientRect() : null;
+  const anchors = Array.from(stack.querySelectorAll('[data-map-fit-anchor]'));
+  if (anchors.length === 0) {
+    const first = stack.firstElementChild;
+    return first ? first.getBoundingClientRect() : null;
+  }
+  const rects = anchors.map(anchor => anchor.getBoundingClientRect());
+  const shown = rects.filter(rect => rect.height > 0);
+  if (shown.length === 0) return rects[0] ?? null;
+  const top = Math.min(...shown.map(rect => rect.top));
+  const bottom = Math.max(...shown.map(rect => rect.bottom));
+  return { top, bottom, height: bottom - top };
 }
 
 /**

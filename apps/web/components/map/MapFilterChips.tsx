@@ -13,6 +13,7 @@ import {
   type ExploreKindFilter,
 } from '@/lib/exploreKindFilters';
 import { useScrollCue } from '@/lib/useScrollCue';
+import type { ChipStatus } from '@/lib/useExploreFilterChips';
 import type { TransportLayersState } from '@/lib/useTransportLayers';
 import { TRANSPORT_LAYER_META } from '@pinvi/domain';
 import type { TransportLayer } from '@pinvi/schemas';
@@ -114,6 +115,11 @@ export interface MapFilterChipsProps {
   onClear: () => void;
   /** 교통 레이어(주유소·교통 돌발). 기능이 꺼져 있으면(`visible=false`) 그 칩을 그리지 않는다. */
   transport: TransportLayersState | null;
+  /**
+   * '전체'·kind·분류 칩을 그린다(기본). 장소 레이어를 그리지 않는 지도(여행 지도 `showFeatures=false`)는 끄고 교통
+   * 칩만 둔다 — 거를 마커가 없는 칩은 눌러도 아무 일이 없다.
+   */
+  categories?: boolean;
   className?: string;
 }
 
@@ -141,6 +147,7 @@ export function MapFilterChips({
   onToggleGroup,
   onClear,
   transport,
+  categories = true,
   className = '',
 }: MapFilterChipsProps) {
   const showTransport = transport?.visible === true;
@@ -173,42 +180,46 @@ export function MapFilterChips({
         data-scroll-start={cue.start ? 'true' : 'false'}
         data-scroll-end={cue.end ? 'true' : 'false'}
       >
-        <div className="flex gap-2" role="group" aria-label="장소 분류">
-          <FilterChip
-            icon={LayoutGrid}
-            color={undefined}
-            label="전체"
-            pressed={isExploreFilterEmpty(filters)}
-            onToggle={onClear}
-            testId="map-kind-chip-all"
-          />
-          {kindChip(EXPLORE_KIND_FILTERS[0])}
-          {/* 장소의 자식 — 구분선과 들여쓰기로 부모·자식 관계를 보인다. */}
-          <div
-            className="flex gap-2 border-x border-hairline px-2"
-            role="group"
-            aria-label="장소 세부 분류"
-            data-testid="map-category-group-chips"
-          >
-            {EXPLORE_CATEGORY_GROUPS.map((group) => (
+        {categories && (
+          <>
+            <div className="flex gap-2" role="group" aria-label="장소 분류">
               <FilterChip
-                key={group.code}
-                icon={group.icon}
-                color={group.color}
-                label={group.label}
-                pressed={filters.groups.has(group.code)}
-                onToggle={() => onToggleGroup(group.code)}
-                testId={`map-group-chip-${group.code}`}
-                included={included}
-                describedBy={includedDescriptionId}
+                icon={LayoutGrid}
+                color={undefined}
+                label="전체"
+                pressed={isExploreFilterEmpty(filters)}
+                onToggle={onClear}
+                testId="map-kind-chip-all"
               />
-            ))}
-          </div>
-          {EXPLORE_KIND_FILTERS.slice(1).map(kindChip)}
-        </div>
-        <span id={includedDescriptionId} hidden>
-          {CATEGORY_GROUP_INCLUDED_DESCRIPTION}
-        </span>
+              {kindChip(EXPLORE_KIND_FILTERS[0])}
+              {/* 장소의 자식 — 구분선과 들여쓰기로 부모·자식 관계를 보인다. */}
+              <div
+                className="flex gap-2 border-x border-hairline px-2"
+                role="group"
+                aria-label="장소 세부 분류"
+                data-testid="map-category-group-chips"
+              >
+                {EXPLORE_CATEGORY_GROUPS.map((group) => (
+                  <FilterChip
+                    key={group.code}
+                    icon={group.icon}
+                    color={group.color}
+                    label={group.label}
+                    pressed={filters.groups.has(group.code)}
+                    onToggle={() => onToggleGroup(group.code)}
+                    testId={`map-group-chip-${group.code}`}
+                    included={included}
+                    describedBy={includedDescriptionId}
+                  />
+                ))}
+              </div>
+              {EXPLORE_KIND_FILTERS.slice(1).map(kindChip)}
+            </div>
+            <span id={includedDescriptionId} hidden>
+              {CATEGORY_GROUP_INCLUDED_DESCRIPTION}
+            </span>
+          </>
+        )}
         {showTransport && (
           <div className="flex gap-2" role="group" aria-label="지도 레이어 표시">
             {TRANSPORT_LAYER_META.map((meta) => (
@@ -239,6 +250,39 @@ export function MapFilterChips({
           className="absolute top-1/2 right-1 size-2 -translate-y-1/2 rounded-full bg-ink ring-2 ring-canvas"
           data-testid="map-filter-chips-hidden-pressed-end"
         />
+      )}
+    </div>
+  );
+}
+
+/**
+ * 칩 상태 줄(`docs/architecture/explore-map-category-chips.md` §2.2) — 영역은 늘 두고 문구 노드만 `seq`로 다시 붙여 같은
+ * 문구도 다시 낭독되게 한다. 죽은 탭 안내는 보이고, 장소 칩 토글 알림은 낭독기만 읽는다.
+ */
+export function MapChipStatusLine({
+  status,
+  className = '',
+}: {
+  status: ChipStatus | null;
+  className?: string;
+}) {
+  return (
+    <div role="status" className="flex flex-col" data-testid="map-chip-status">
+      {status && (
+        <p
+          key={status.seq}
+          className={
+            status.visible
+              ? `pointer-events-auto mt-2 self-start rounded-sm bg-surface-soft px-2 py-1 text-xs text-body shadow-card ${className}`
+              : 'sr-only'
+          }
+          data-map-overlay={status.visible ? '' : undefined}
+          data-testid="map-chip-status-text"
+          data-visible={status.visible ? 'true' : 'false'}
+          data-seq={status.seq}
+        >
+          {status.text}
+        </p>
       )}
     </div>
   );

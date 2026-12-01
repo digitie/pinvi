@@ -17,8 +17,8 @@ import { EXPLORE_MARKER_SIZE, ExploreFeatureMarker } from '@/components/map/Expl
 import { MyLocationControl, useMyLocationControl } from '@/components/map/MyLocationControl';
 import { MapSearchBox } from '@/components/map/MapSearchBox';
 import { TransportDetailDialog } from '@/components/map/TransportDetailDialog';
-import { MapFilterChips } from '@/components/map/MapFilterChips';
-import { TransportLayerStatus } from '@/components/map/TransportLayerControls';
+import { MapChipStatusLine, MapFilterChips } from '@/components/map/MapFilterChips';
+import { MapLayerStatusCard } from '@/components/map/MapLayerStatusCard';
 import { TransportMarkerLegend, TransportMarkers } from '@/components/map/TransportMarkers';
 import {
   ClusterLayer,
@@ -41,19 +41,12 @@ import {
   type ExploreMapPoint,
 } from '@/lib/exploreMapPoints';
 import {
-  EMPTY_EXPLORE_FILTER,
   exploreFilterLabels,
-  exploreFilterQuery,
   exploreFilterQueryKey,
-  exploreGroupLabels,
   explorePointMatchesQuery,
   isExploreFilterEmpty,
-  sameExploreFilter,
-  toggleExploreGroup,
-  toggleExploreKind,
   type ExploreCategoryGroup,
   type ExploreFilterQuery,
-  type ExploreFilterState,
   type ExploreKindFilter,
 } from '@/lib/exploreKindFilters';
 import { boundsToBbox, clampZoom } from '@/lib/featureBounds';
@@ -64,6 +57,7 @@ import { viewportSearchBias } from '@/lib/searchBias';
 import { usePopupClearOfOverlays } from '@/lib/popupClearance';
 import { useCloseOnMapDrag } from '@/lib/useCloseOnMapDrag';
 import { useAbortableLoad } from '@/lib/useAbortableLoad';
+import { useExploreFilterChips } from '@/lib/useExploreFilterChips';
 import { useFeatureDetailCard } from '@/lib/useFeatureDetailCard';
 import { useMobileWebLayout } from '@/lib/useMobileWebLayout';
 import { useTransportLayers, type TransportDetailTarget } from '@/lib/useTransportLayers';
@@ -91,10 +85,6 @@ const AUTO_CENTER_TIMEOUT_MS = 2_000;
  */
 let autoCenterSession: { done: true; coord: { lon: number; lat: number } | null } | null = null;
 const DEBOUNCE_MS = 250;
-/** 죽은 탭 안내가 보이는 시간. 지도를 움직이거나 칩을 바꾸면 더 일찍 내린다. */
-const CHIP_HINT_VISIBLE_MS = 4_500;
-/** '전체'(아무것도 고르지 않음)의 실효 쿼리 — 서버 기본. */
-const EMPTY_EXPLORE_QUERY = exploreFilterQuery(EMPTY_EXPLORE_FILTER);
 const VIEWPORT_CACHE_MAX = 32;
 const VIEWPORT_CACHE_TTL_MS = 60_000;
 /**
@@ -247,19 +237,17 @@ function useFeatureMapViewModel({
   // (지도 키 미설정·초기화 실패 시 지도 fallback과 모순되는 문구가 겹쳐 떴다, T-316 리뷰 P2).
   const [loaded, setLoaded] = useState(false);
 
-  // 분류 칩(2026-11-29 kind, 2026-12-01 장소 세부 분류 — OR). 상태는 {kinds, groups}이고, 조회는 그 실효 쿼리로 한다
-  // (`exploreFilterQuery`). 조회 콜백은 안정 참조라 최신 값을 ref로 읽는다 — 칩을 누른 이벤트 핸들러가 ref를 먼저
-  // 갱신하고 곧바로 다시 조회한다. 변화 감지는 상태로, 요청은 쿼리로 한다(같은 쿼리면 다시 부르지 않는다).
-  const [filters, setFilters] = useState<ExploreFilterState>(EMPTY_EXPLORE_FILTER);
-  const filtersRef = useRef<ExploreFilterState>(EMPTY_EXPLORE_FILTER);
-  const filterQueryRef = useRef<ExploreFilterQuery>(EMPTY_EXPLORE_QUERY);
-  // 칩 줄 아래 상태 줄 — 죽은 탭 안내(보인다)와 장소 칩 토글 알림(낭독기만). `seq`로 문구 노드를 다시 붙여 같은 문구도
-  // 다시 낭독되게 한다.
-  const [chipStatus, setChipStatus] = useState<{
-    text: string;
-    seq: number;
-    visible: boolean;
-  } | null>(null);
+  // 분류 칩(2026-11-29 kind, 2026-12-01 장소 세부 분류 — OR). 상태·상태 줄은 여행 지도와 같은 훅이다 — 조회는
+  // 실효 쿼리(`filterQueryRef`)로 하고, 칩이 실효 쿼리를 바꾸면 곧바로 다시 조회한다(같은 쿼리면 부르지 않는다).
+  const {
+    filters,
+    queryRef: filterQueryRef,
+    chipStatus,
+    dismissChipHint,
+    toggleKind,
+    toggleGroup,
+    clear: clearChips,
+  } = useExploreFilterChips();
 
   const fetchInBounds = useCallback(async (map: MapLibreMap) => {
     const zoom = clampZoom(map.getZoom());
@@ -305,7 +293,7 @@ function useFeatureMapViewModel({
     } finally {
       setLoading((current) => (requestId === latestRequest.current ? false : current));
     }
-  }, []);
+  }, [filterQueryRef]);
 
   /**
    * T-368 — weather marker 전용 조회. `kor-travel-map`을 전혀 거치지 않는다(완전 분리,
@@ -430,50 +418,16 @@ function useFeatureMapViewModel({
   const handleViewportChange = useCallback(
     (event: MapLibreEvent) => {
       // 지도를 움직이면 보이는 죽은 탭 안내를 내린다(낭독기 전용 알림은 남긴다).
-      setChipStatus((current) => (current?.visible ? null : current));
+      dismissChipHint();
       scheduleFetch(event.target as MapLibreMap);
     },
-    [scheduleFetch],
+    [dismissChipHint, scheduleFetch],
   );
-  // 보이는 죽은 탭 안내는 잠시 뒤 스스로 내린다. 같은 칩을 다시 누르면 `seq`가 바뀌어 다시 뜨고 시계도 다시 잰다.
-  const visibleChipSeq = chipStatus?.visible ? chipStatus.seq : null;
-  useEffect(() => {
-    if (visibleChipSeq == null) return;
-    const timer = setTimeout(
-      () => setChipStatus((current) => (current?.seq === visibleChipSeq ? null : current)),
-      CHIP_HINT_VISIBLE_MS,
-    );
-    return () => clearTimeout(timer);
-  }, [visibleChipSeq]);
 
-  const announceChipStatus = useCallback((text: string, visible: boolean) => {
-    setChipStatus((current) => ({ text, visible, seq: (current?.seq ?? 0) + 1 }));
-  }, []);
-
-  const applyFilters = useCallback(
-    (next: ExploreFilterState) => {
-      const previous = filtersRef.current;
-      if (sameExploreFilter(previous, next)) return;
-      filtersRef.current = next;
-      setFilters(next);
-      // 칩이 바뀌면 상태 줄(죽은 탭 안내·지난 장소 토글 알림)을 모두 내린다 — 낡은 "…포함됩니다"가 남지 않게.
-      // 장소 토글 알림은 아래에서 새로 낸다.
-      setChipStatus(null);
-      // 장소를 켜고 끌 때 고른 분류가 있으면 그 변화를 알린다(눌림 모양은 그대로라 눈으로는 포함 표시만 바뀐다).
-      const placeOn = next.kinds.has('place');
-      if (placeOn !== previous.kinds.has('place') && next.groups.size > 0) {
-        const labels = exploreGroupLabels(next.groups);
-        announceChipStatus(
-          placeOn
-            ? `장소를 켰습니다 — ${labels}도 장소에 포함됩니다`
-            : `장소를 껐습니다 — 고른 분류(${labels})만 봅니다`,
-          false,
-        );
-      }
-      // 요청은 실효 쿼리로 한다 — 같은 쿼리면(예: kind 4개 → '전체') 칩만 다시 그리고 부르지 않는다.
-      const query = exploreFilterQuery(next);
-      if (exploreFilterQueryKey(query) === exploreFilterQueryKey(filterQueryRef.current)) return;
-      filterQueryRef.current = query;
+  /** 칩이 실효 쿼리를 바꿨다(`useExploreFilterChips`) — popup을 정리하고 곧바로 다시 조회한다. */
+  const handleFilterQueryChange = useCallback(
+    (query: ExploreFilterQuery | null) => {
+      if (query == null) return;
       // 칩으로 걸러진 **지도 마커에서 고른** 장소의 popup은 닫는다 — 지도에 없는 장소의 말풍선이 남지 않게. 검색으로
       // 고른 장소는 칩(지도 레이어 필터)과 상관없으므로 남긴다. '전체'로 바꾼 경우는 닫는 근거가 아니다.
       setSelected((current) =>
@@ -484,30 +438,20 @@ function useFeatureMapViewModel({
       const map = mapRef.current;
       if (map && autoCenterSettledRef.current) void fetchInBounds(map);
     },
-    [announceChipStatus, fetchInBounds],
+    [fetchInBounds],
   );
-  // ref가 정본이다 — 다시 그리기 전에 칩을 연달아 눌러도 앞의 선택을 잃지 않는다.
   const toggleKindFilter = useCallback(
-    (kind: ExploreKindFilter) => applyFilters(toggleExploreKind(filtersRef.current, kind)),
-    [applyFilters],
+    (kind: ExploreKindFilter) => handleFilterQueryChange(toggleKind(kind)),
+    [handleFilterQueryChange, toggleKind],
   );
   const toggleGroupFilter = useCallback(
-    (group: ExploreCategoryGroup) => {
-      const current = filtersRef.current;
-      const next = toggleExploreGroup(current, group);
-      if (next === current) {
-        // 죽은 탭 — 장소가 켜져 있어 분류는 장소에 포함된다. 보이는 안내를 내고, 다시 누르면 다시 알린다.
-        announceChipStatus(
-          '장소에 포함된 분류입니다 — 장소를 끄면 고른 분류만 볼 수 있습니다.',
-          true,
-        );
-        return;
-      }
-      applyFilters(next);
-    },
-    [announceChipStatus, applyFilters],
+    (group: ExploreCategoryGroup) => handleFilterQueryChange(toggleGroup(group)),
+    [handleFilterQueryChange, toggleGroup],
   );
-  const clearFilters = useCallback(() => applyFilters(EMPTY_EXPLORE_FILTER), [applyFilters]);
+  const clearFilters = useCallback(
+    () => handleFilterQueryChange(clearChips()),
+    [handleFilterQueryChange, clearChips],
+  );
 
   const handleContextMenu = useCallback((event: MapMouseEvent) => {
     setContextMenu({
@@ -1012,39 +956,6 @@ function FeatureMapViewView0({ viewModel }: { viewModel: FeatureMapViewView0Mode
   );
 }
 
-/**
- * 칩 상태 줄(`docs/architecture/explore-map-category-chips.md` §2.2) — 영역은 늘 두고 문구 노드만 `seq`로 다시 붙여 같은
- * 문구도 다시 낭독되게 한다. 죽은 탭 안내는 보이고, 장소 칩 토글 알림은 낭독기만 읽는다.
- */
-function ChipStatusLine({
-  status,
-  className,
-}: {
-  status: { text: string; seq: number; visible: boolean } | null;
-  className: string;
-}) {
-  return (
-    <div role="status" className="flex flex-col" data-testid="map-chip-status">
-      {status && (
-        <p
-          key={status.seq}
-          className={
-            status.visible
-              ? `pointer-events-auto mt-2 self-start rounded-sm bg-surface-soft px-2 py-1 text-xs text-body shadow-card ${className}`
-              : 'sr-only'
-          }
-          data-map-overlay={status.visible ? '' : undefined}
-          data-testid="map-chip-status-text"
-          data-visible={status.visible ? 'true' : 'false'}
-          data-seq={status.seq}
-        >
-          {status.text}
-        </p>
-      )}
-    </div>
-  );
-}
-
 function FeatureMapViewView0Part0({ viewModel }: { viewModel: FeatureMapViewView0Model }) {
   const {
     handleSearchSelect,
@@ -1067,7 +978,6 @@ function FeatureMapViewView0Part0({ viewModel }: { viewModel: FeatureMapViewView
     clearFilters,
     chipStatus,
   } = viewModel;
-  const transportStatusShown = transport.visible && transport.enabled.size > 0;
   // 칩 줄 아래 상태·교통 카드는 모바일에서 오른쪽 확대/축소 버튼 열(칩 줄 아래로 내려온다)을 비운다.
   const belowChips = 'max-sm:mr-[3.25rem]';
   return (
@@ -1099,7 +1009,7 @@ function FeatureMapViewView0Part0({ viewModel }: { viewModel: FeatureMapViewView
           transport={transport}
           className="mt-2"
         />
-        <ChipStatusLine status={chipStatus} className={belowChips} />
+        <MapChipStatusLine status={chipStatus} className={belowChips} />
         {/* 상태는 상시 표가 아니라 **일이 생겼을 때만** 뜬다(DESIGN.md 상태 UI). */}
         {error ? (
           <p
@@ -1153,20 +1063,11 @@ function FeatureMapViewView0Part0({ viewModel }: { viewModel: FeatureMapViewView
         {/* 켠 교통 레이어의 상태 줄·돌발 목록(토글은 위 칩 줄). 켠 레이어가 없으면 그리지 않는다. 돌발 목록은
             여행 지도처럼 접혀 있다가 '교통 돌발' 줄(▾)로 편다 — 펼쳐도 지도 높이의 절반을 넘지 않고 안에서
             스크롤한다. */}
-        {transportStatusShown && (
-          <section
-            aria-label="교통 레이어 상태"
-            className={`pointer-events-auto mt-2 max-h-[50dvh] overflow-y-auto rounded-md border border-hairline bg-canvas px-3 py-2 text-xs text-ink shadow-card sm:w-80 ${belowChips}`}
-            data-map-overlay=""
-            data-testid="map-layer-status"
-          >
-            <TransportLayerStatus
-              state={transport}
-              onOpenDetail={openTransportDetail}
-              collapseIncidents
-            />
-          </section>
-        )}
+        <MapLayerStatusCard
+          transport={transport}
+          onOpenTransportDetail={openTransportDetail}
+          className={`sm:w-80 ${belowChips}`}
+        />
       </div>
       {/* 오른쪽 아래, 축척 막대·출처 표기(아래 ~80px) 위 — 여행 지도와 같은 자리(구글·네이버 지도의 내 위치 버튼).
           전체 화면에서 bottom-4/10이면 축척 막대와 겹쳤다. */}

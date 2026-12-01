@@ -1,3 +1,29 @@
+## 2026-12-01 (claude) — 여행 지도도 탐색 지도 UI로 — 둥근 검색창 + 분류·교통 칩 줄(체크박스 패널 삭제)
+
+- 계기: 소유자가 휴대폰으로 여행 지도를 보고 새 탐색 지도 UI(#821·#834)를 기대했다. #821은 "여행 지도는 그대로"였다.
+- 공용화: `lib/useExploreFilterChips.ts`(새로) — 칩 상태 {K, G}·실효 쿼리 ref·상태 줄(죽은 탭 안내 4.5초 자동 내림, 장소 토글
+  sr-only 알림, `seq` 재낭독)을 FeatureMapView에서 옮겼다. 토글 함수는 바뀐 실효 쿼리(같으면 `null`)를 돌려주고, 지도가 그 쿼리로
+  popup 정리·즉시 재조회를 한다(조회 콜백이 쿼리 ref를 읽어야 해서 콜백 주입 대신 반환값). `MapChipStatusLine`(MapFilterChips.tsx로
+  이동)·`MapLayerStatusCard`(새로, 켠 교통 레이어 상태 카드 — 돌발 목록 늘 접힘, `fitPanel`이면 `data-map-fit-panel`). FeatureMapView
+  동작·클래스는 그대로다.
+- 여행 지도(`TripMapView`): 오버레이 스택 = 호출부 검색창(33rem) → 칩 줄(`data-map-fit-anchor` 래퍼) → 상태 줄 → 고른 분류 빈 결과
+  안내(`trip-map-features-empty`, 응답을 받은 뒤만) → 상태 카드(w-80, 맞춤 패널). 칩은 지도 feature 레이어 in-bounds(`limit: 300` +
+  `kinds`·`categoryGroups`)만 거르고 여행 장소 핀은 거르지 않는다. 맞지 않게 된 feature popup은 닫는다. `data-map-overlay`는 스택이
+  아니라 보이는 상자마다(popup이 빈 열까지 피하지 않게). `showFeatures`가 꺼진 지도는 교통 칩만(`MapFilterChips categories=false`).
+- 맞춤: `fitOverlayRect`가 모든 `[data-map-fit-anchor]`(검색 입력 줄 + 칩 줄)를 덮는 범위를 쓴다(0 크기 앵커 제외). 교통 상태
+  카드만 "밑에 핀이 들 때만" 피하는 패널이다 — 옛 체크박스 패널 자리.
+- TripDetail: `MapSearchBox variant="floating"`, "선택된 일자가 없습니다."도 같은 둥근 줄(앵커). 스택 모바일 `left-2 right-2 top-16`
+  (overflow 없음 — 칩 줄이 화면 끝까지 닿게), 데스크톱 `left-3 top-3 w-[46rem] max-w-[calc(100%-4.5rem)]`. 데스크톱 장소 정보
+  패널은 칩 줄 아래 끝(112px)과 맞닿지 않게 `top-28` → `top-32`.
+- 삭제: `MapLayerControls`(체크박스 패널)·`TransportLayerToggles`(체크박스 줄) — 다른 사용처 없음.
+- 시험: vitest `TripMapView.categoryChips.test.tsx`(새로 7), `mapFitPadding` 앵커 합집합, `MapFilterChips`(categories=false·상태 카드·
+  상태 줄), `TransportLayerControls`(체크박스 시험 → 상태 줄·카드), `tripMapViewFit` mock 교체. mocked e2e `trip-detail.e2e.ts`
+  (칩 줄로 교체 + 모바일 칩 줄 끝까지·검색창 top 64px 새 시험 + canvas 칩 거르기 새 시험 — map-canvas allowlist에 '여행 지도 분류 칩은'
+  추가). live: helpers `controls`=칩 줄·`setLayer`/`expectLayerOn`은 aria-pressed만, NEAR-022·023·024·028·029·CORE-012 갱신, 카탈로그·
+  INDEX 재생성.
+- 검증(WSL Docker node 26.13.1, npm ci): web typecheck·eslint(--max-warnings 0)·React Doctor 0·check:dependencies·catalog --check,
+  vitest 129파일 846 passed. Playwright(mocked·canvas·live)는 실행하지 않았다(N150 전용).
+
 ## 2026-12-01 (claude) — 탐색 지도 분류 칩 OR(PR-2b 기능) — category_groups·주유소 서버 제외·Map echo fail closed
 
 - 설계: `docs/architecture/explore-map-category-chips.md`(새로). Map 짝은 #1593(ADR-134 선택자 `match`/`exclude`). PinVi ADR은

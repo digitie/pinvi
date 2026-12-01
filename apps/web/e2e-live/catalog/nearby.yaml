@@ -6,8 +6,10 @@
 # 체크박스다. 여행 지도는 여행 장소 반경(주유소 10 km·교통 돌발 20 km, /transport/markers-near).
 # 2026-11-27: 쓰임이 적은 경로·영역 체크박스를 뺐다 — 패널은 주유소·교통 돌발 둘이다(교통 기능이 꺼지면 패널 없음).
 # 2026-11-29: 탐색 지도(/map)는 패널 대신 둥근 검색창 아래 분류 칩 줄(map-filter-chips)이다 — 장소 분류 칩 +
-# 주유소·교통 돌발 토글 칩(aria-pressed). 켠 레이어의 상태 줄·돌발 목록은 그 아래 카드(map-layer-status). 여행
-# 지도는 체크박스 패널(map-layer-controls) 그대로. helpers/nearby.ts `setLayer`·`expectLayerOn`이 둘을 다룬다.
+# 주유소·교통 돌발 토글 칩(aria-pressed). 켠 레이어의 상태 줄·돌발 목록은 그 아래 카드(map-layer-status).
+# 2026-12-01: 여행 지도(/trips/{id})도 같은 둥근 검색창 + 칩 줄 + 상태 카드다 — 체크박스 패널(map-layer-controls)은
+# 없어졌다. 여행 지도의 분류 칩은 지도 feature 레이어만 거르고 여행 장소 핀은 그대로 둔다. 교통 칩은 같은 반경 조회다.
+# helpers/nearby.ts `setLayer`·`expectLayerOn`은 토글 칩(aria-pressed)을 다룬다.
 
 - id: NEAR-001
   title: 탐색 지도 레이어 칩 — 토글 칩 2개(주유소·교통 돌발) 순서·경로·영역 없음·교통 초기 꺼짐·요청 없음
@@ -373,7 +375,7 @@
   spec: specs/nearby/explore-panel.live.spec.ts#NEAR-021
 
 - id: NEAR-022
-  title: 여행 지도 — 지도 레이어 패널이 장소 검색창 아래 한 스택에 있고 덮지 않는다(#613), 결과가 펼쳐지면 내려간다
+  title: 여행 지도 — 분류·교통 칩 줄이 둥근 장소 검색창 아래 한 스택에 있고 덮지 않는다(#613), 결과가 펼쳐지면 내려간다
   priority: P1
   tags: [desktop, mobile, mutating, nearby, search]
   preconditions:
@@ -381,18 +383,19 @@
     - data: "'[e2e] NEAR trip' 11/05–11/08, 1일차 영월 고씨굴·소수서원·도산서원·안동하회마을"
   data_sources: [map:cave, map:heritage, transport:status, geo]
   steps:
-    - /trips/{id} → trip-map-overlay-stack 안 trip-map-place-search·map-layer-controls 확인
+    - /trips/{id} → trip-map-overlay-stack 안 trip-map-place-search(role=search '지도 검색')·map-filter-chips 확인
     - 입력란 (12,12) 클릭 → '안동' 입력
   expected:
-    - 두 박스 겹침 없음, 패널 y ≥ 검색 하단, 입력란 포커스
-    - 결과 펼친 뒤 패널 y 증가, 여전히 겹침 없음
+    - 칩 줄에 '장소 분류' 그룹('전체' 포함)과 '지도 레이어 표시' 그룹 [주유소, 교통 돌발], map-layer-controls·체크박스 0개
+    - 두 박스 겹침 없음, 칩 줄 y ≥ 검색 하단, 입력란 포커스
+    - 결과 펼친 뒤 칩 줄 y 증가, 여전히 겹침 없음
   cleanup:
     - afterAll에서 여행 삭제 + '[e2e]' 여행 sweep
   automation: scripted
   spec: specs/nearby/trip-map.live.spec.ts#NEAR-022
 
 - id: NEAR-023
-  title: 여행 지도 첫 렌더 — 핀 4개 모두 그려지고, 북쪽 핀(고씨굴)이 검색 입력 줄·교통 패널에 가리지 않는다(#619)
+  title: 여행 지도 첫 렌더 — 핀 4개 모두 그려지고, 북쪽 핀(고씨굴)이 검색 입력 줄·칩 줄·교통 상태 카드에 가리지 않는다(#619)
   priority: P1
   tags: [desktop, mobile, mutating, nearby]
   preconditions:
@@ -403,8 +406,8 @@
     - /trips/{id} 진입(지도 조작 없이) → 타일 idle 대기
   expected:
     - trip-map-stats '장소 4곳', trip-map-marker-style 4, .trip-map-marker 4(첫 렌더)
-    - 각 핀 box.y ≥ [data-map-fit-anchor] 하단 − 2px
-    - 각 핀 box가 transport-layer-controls box와 겹치지 않음
+    - 각 핀 box.y ≥ [data-map-fit-anchor](검색 입력 줄·칩 줄) 하단 − 2px
+    - 각 핀 box가 칩 줄(map-filter-chips)·상태 카드(map-layer-status, 있으면) box와 겹치지 않음
   cleanup:
     - afterAll 여행 삭제
   automation: scripted
@@ -424,7 +427,7 @@
     - markers-near 요청 layers=[highway_incident], points가 실제 생성한 4개 POI 좌표(1e-4° 안), bbox 파라미터 없음
     - radius_m.highway_incident=20000, ok면 상태 줄 'N곳 · 여행 장소 20km 이내', '확대하면 보여요' 없음
     - markers-in-bounds 요청 0건
-    - 결과 뒤에도 핀이 패널 상시 부분과 겹치지 않음(#619)
+    - 결과 뒤에도 핀이 상태 카드(map-layer-status) 상시 부분과 겹치지 않음(#619)
   cleanup:
     - afterAll 여행 삭제
   automation: scripted
@@ -469,7 +472,7 @@
   notes: '2026-11-16 소유자 결정: 공항·휴게소를 지도에서 빼고, 교통 레이어를 경로·영역과 같은 패널의 체크박스로 합쳤다(여행 지도는 여행 장소 반경). 예전에는 전국 시점에서 공항 ≥5를 봤다.'
 
 - id: NEAR-027
-  title: 공유 여행 화면(비로그인)에는 교통 패널이 없고 /transport 요청도 없다
+  title: 공유 여행 화면(비로그인)에는 칩 줄·교통 레이어가 없고 /transport 요청도 없다
   priority: P2
   tags: [desktop, mutating, share, nearby]
   preconditions:
@@ -479,14 +482,14 @@
   steps:
     - 여행 생성 + 안동하회마을 추가 → 공유 링크 생성 → 새 익명 페이지로 열기
   expected:
-    - 지도·핀 1개 표시, map-layer-controls·교통 체크박스 없음, /login 이동 없음, /transport/* 요청 0건
+    - 지도·핀 1개 표시, map-filter-chips·교통 칩 없음, /login 이동 없음, /transport/* 요청 0건
   cleanup:
     - 여행 삭제(공유 링크도 함께 소멸) + sweep
   automation: scripted
   spec: specs/nearby/trip-shared.live.spec.ts#NEAR-027
 
 - id: NEAR-028
-  title: 모바일 여행 지도 오버레이 스택 — max-height·세로 스크롤, 돌발 목록이 펼쳐져도 지도 밖으로 안 나감
+  title: 모바일 여행 지도 오버레이 스택 — 칩 줄은 화면 끝까지, 상태 카드는 max-height·세로 스크롤, 돌발 목록이 펼쳐져도 지도 밖으로 안 나감
   priority: P2
   tags: [mobile, mutating, nearby]
   preconditions:
@@ -496,16 +499,16 @@
   steps:
     - 390 /trips/{id} → '교통 돌발' → (돌발 있으면) 상태 줄 토글로 목록 펼침(#731 기본 접힘)
   expected:
+    - 칩 줄(map-filter-chips) 왼쪽 0·오른쪽 = 화면 폭(390), 검색창 top = 지도 top + 64px(작업 헤더 바로 아래)
     - 돌발 목록은 기본 접힘(aria-expanded=false) → 토글 뒤 펼침
-    - 스택 overflow-y:auto, 스택 하단 ≤ trip-map-surface 하단(전·후)
-    - 패널 너비 ≤ 스택의 70%
+    - 상태 카드(map-layer-status) overflow-y:auto, 너비 ≤ 320px, 카드 하단 ≤ trip-map-surface 하단(전·후)
   cleanup:
     - afterAll 여행 삭제
   automation: scripted
   spec: specs/nearby/trip-map.live.spec.ts#NEAR-028
 
 - id: NEAR-029
-  title: 모바일 여행 지도 — 내비게이션 컨트롤 없음, 공항·휴게소 레이어 없음, 주유소·교통 돌발 체크박스 켜고 끄기
+  title: 모바일 여행 지도 — 내비게이션 컨트롤 없음, 공항·휴게소 레이어 없음, 주유소·교통 돌발 칩 켜고 끄기
   priority: P3
   tags: [mobile, mutating, nearby]
   preconditions:
@@ -516,8 +519,8 @@
     - 390 /trips/{id} → '주유소'·'교통 돌발' 켜기(markers-near) → 둘 다 끄기
   expected:
     - .maplibregl-ctrl-zoom-in 없음
-    - 패널 label [주유소, 교통 돌발], airport·rest_area 체크박스·legend 0개, 요청 layers에 없음
-    - 켜면 상태 줄 정상, 끄면 체크 해제·상태 줄·legend 사라짐
+    - '지도 레이어 표시' 칩 [주유소, 교통 돌발], airport·rest_area 칩·legend 0개, 요청 layers에 없음
+    - 켜면 상태 줄 정상, 끄면 aria-pressed=false·상태 줄·legend 사라짐
   cleanup:
     - afterAll 여행 삭제
   automation: scripted

@@ -1,10 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
 import type { HighwayIncidentItem, TransportLayer, TransportLayerResult } from '@pinvi/schemas';
-import { MapLayerControls } from '@/components/map/MapLayerControls';
+import { MapLayerStatusCard } from '@/components/map/MapLayerStatusCard';
+import { TransportLayerStatus } from '@/components/map/TransportLayerControls';
 import type { TransportDetailTarget, TransportLayersState } from '@/lib/useTransportLayers';
 
-// 지도 레이어 패널(교통 레이어만 있다 — 경로·영역은 2026-11-27 제거).
+// 켠 교통 레이어의 상태 줄·돌발 목록(토글은 칩 줄 `MapFilterChips` — 탐색 지도 2026-11-29, 여행 지도 2026-12-01).
 function TransportLayerControls({
   state,
   onOpenDetail,
@@ -15,9 +16,9 @@ function TransportLayerControls({
   collapseIncidents?: boolean;
 }) {
   return (
-    <MapLayerControls
-      transport={state}
-      onOpenTransportDetail={onOpenDetail}
+    <TransportLayerStatus
+      state={state}
+      onOpenDetail={onOpenDetail}
       collapseIncidents={collapseIncidents}
     />
   );
@@ -76,30 +77,53 @@ describe('TransportLayerControls', () => {
     expect(container).toBeEmptyDOMElement();
   });
 
-  it('레이어 체크박스를 누르면 toggle을 부른다', () => {
-    const state = makeState({ enabled: new Set<TransportLayer>(['highway_incident']) });
-    render(<TransportLayerControls state={state} onOpenDetail={vi.fn()} />);
-    const fuel = screen.getByRole('checkbox', { name: '주유소' });
-    expect(fuel).toHaveAttribute('data-testid', 'transport-layer-toggle-fuel_station');
-    expect(fuel).not.toBeChecked();
-    expect(screen.getByRole('checkbox', { name: '교통 돌발' })).toBeChecked();
-    fireEvent.click(fuel);
-    expect(state.toggle).toHaveBeenCalledWith('fuel_station');
+  it('켠 레이어가 없으면 아무것도 그리지 않는다', () => {
+    const { container } = render(
+      <TransportLayerControls state={makeState({})} onOpenDetail={vi.fn()} />,
+    );
+    expect(container).toBeEmptyDOMElement();
   });
 
-  it('공항·휴게소·경로·영역은 없고, 주유소·교통 돌발 체크박스만 있다', () => {
-    render(<MapLayerControls transport={makeState({})} onOpenTransportDetail={vi.fn()} />);
-    const group = screen.getByRole('group', { name: '지도 레이어 표시' });
-    const names = Array.from(group.querySelectorAll('label')).map((l) => l.textContent);
-    expect(names).toEqual(['주유소', '교통 돌발']);
-    expect(screen.queryByRole('checkbox', { name: '경로' })).toBeNull();
-    expect(screen.queryByRole('checkbox', { name: '영역' })).toBeNull();
-    expect(screen.queryByText('공항')).toBeNull();
-    expect(screen.queryByText('휴게소')).toBeNull();
-    expect(screen.queryByTestId('transport-layer-toggle-airport')).toBeNull();
-    expect(screen.queryByTestId('transport-layer-toggle-rest_area')).toBeNull();
+  it('공항·휴게소 상태 줄은 없고, 주유소·교통 돌발만 있다', () => {
+    render(
+      <TransportLayerControls
+        state={makeState({
+          enabled: new Set<TransportLayer>(['fuel_station', 'highway_incident', 'airport', 'rest_area']),
+        })}
+        onOpenDetail={vi.fn()}
+      />,
+    );
+    expect(screen.getByTestId('transport-layer-state-fuel_station')).toBeInTheDocument();
+    expect(screen.getByTestId('transport-layer-state-highway_incident')).toBeInTheDocument();
+    expect(screen.queryByTestId('transport-layer-state-airport')).toBeNull();
+    expect(screen.queryByTestId('transport-layer-state-rest_area')).toBeNull();
     // 예전 별도 '교통 정보' 패널 제목은 없다.
     expect(screen.queryByText('교통 정보')).toBeNull();
+  });
+
+  it('상태 카드(MapLayerStatusCard)는 돌발 목록을 늘 접어 둔다(#729)', () => {
+    render(
+      <MapLayerStatusCard
+        transport={makeState({
+          enabled: new Set<TransportLayer>(['highway_incident']),
+          results: [
+            {
+              layer: 'highway_incident',
+              status: 'ok',
+              truncated: false,
+              freshness: FRESHNESS,
+              items: [incident('a', '사고', '2026-10-23T07:00:00+09:00')],
+            },
+          ],
+        })}
+        onOpenTransportDetail={vi.fn()}
+      />,
+    );
+    expect(screen.getByTestId('transport-incident-toggle')).toHaveAttribute(
+      'aria-expanded',
+      'false',
+    );
+    expect(screen.queryByTestId('transport-incident-list')).toBeNull();
   });
 
   it('여행 장소 반경 모드는 줌 안내 없이 반경을 알린다', () => {

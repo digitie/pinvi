@@ -1,13 +1,17 @@
 /**
- * NEAR — transport panel on the trip detail map (`/trips/{id}`): stacking under the place search
- * (#613), fit padding so pins are never under the search line or the panel (#619), nearby data is
+ * NEAR — transport layers on the trip detail map (`/trips/{id}`): since 2026-12-01 the trip map has the
+ * explore-map UI — a rounded floating place search with the category + transport chip row under it
+ * (`map-filter-chips`) and the enabled-layer status card (`map-layer-status`) below that, instead of
+ * the checkbox panel. Stacking under the place search (#613), fit padding so pins are never under the
+ * search line, the chip row or the status card (#619), nearby data is
  * the trip places' radius (2026-11-16: 주유소 10 km · 교통 돌발 20 km, `/transport/markers-near`) rather
  * than the viewport — so camera moves never re-query, an empty trip has nothing nearby — and the
  * mobile overlay stack (공항·휴게소 layers removed).
  *
  * UI reference (PinVi main b1cef056): apps/web/components/trips/TripDetail.tsx (overlayTopLeft →
  * `trip-map-place-search`, `transportLayers` on), apps/web/components/trips/TripMapView.tsx
- * (`trip-map-overlay-stack`, `.trip-map-marker`, fitToPoints + fitPanelRect), apps/web/lib/mapFitPadding.ts.
+ * (`trip-map-overlay-stack`, `.trip-map-marker`, fitToPoints + fitPanelRect), apps/web/lib/mapFitPadding.ts,
+ * apps/web/components/map/MapFilterChips.tsx, apps/web/components/map/MapLayerStatusCard.tsx.
  *
  * Mutating: creates one `[e2e]` trip per project in beforeAll and deletes it in afterAll (+ sweep).
  */
@@ -44,9 +48,11 @@ import {
   incidentList,
   incidentToggle,
   layerGroup,
+  layerStatusCard,
   legendMarkers,
   nearBody,
   nearQuery,
+  setLayer,
   stateLine,
   toggleExpectingNear,
   waitForControls,
@@ -62,6 +68,19 @@ const tripMarkers = (page: Page) => page.locator('.maplibregl-marker.trip-map-ma
 const searchCard = (page: Page) => page.getByTestId('trip-map-place-search');
 const overlayStack = (page: Page) => page.getByTestId('trip-map-overlay-stack');
 const searchAnchor = (page: Page) => searchCard(page).locator('[data-map-fit-anchor]');
+/** 칩 줄의 바깥 상자(맞춤 앵커) — 맞춤은 검색 입력 줄과 칩 줄을 늘 피한다. */
+const chipsAnchor = (page: Page) => overlayStack(page).locator('[data-map-fit-anchor]').filter({ has: controls(page) });
+
+/** 켠 교통 레이어 상태 카드의 상시 부분 — 접혀 있다 펼친 돌발 목록(transient)은 뺀다. 카드가 없으면 null. */
+async function statusCardFixedBox(page: Page) {
+  const card = layerStatusCard(page);
+  if ((await card.count()) === 0) return null;
+  const full = (await card.boundingBox())!;
+  const transient = card.locator('[data-map-fit-transient]');
+  const transientTop = (await transient.count()) > 0 ? (await transient.first().boundingBox())?.y : undefined;
+  return transientTop == null ? full
+    : { ...full, height: Math.max(0, Math.min(full.height, transientTop - full.y)) };
+}
 
 async function openTrip(page: Page, id: string) {
   await page.goto(`/trips/${id}`);
@@ -114,12 +133,19 @@ test.describe('NEAR trip map — four-place trip', () => {
     await loginAsUser(page);
   });
 
-  test('NEAR-022 transport panel is stacked under the place search and never covers it (#613)', async ({ page }) => {
+  test('NEAR-022 the chip row is stacked under the place search and never covers it (#613)', async ({ page }) => {
     await openTrip(page, tripId);
     const stack = overlayStack(page);
     await expect(stack).toBeVisible();
     await expect(stack.getByTestId('trip-map-place-search')).toBeVisible();
-    await expect(stack.getByTestId('map-layer-controls')).toBeVisible();
+    await expect(searchCard(page).getByRole('search', { name: '지도 검색' })).toBeVisible();
+    await expect(stack.getByTestId('map-filter-chips')).toBeVisible();
+    // 2026-12-01: 체크박스 패널 대신 탐색 지도와 같은 칩 줄 — 분류 칩 + 교통 칩.
+    await expect(page.getByTestId('map-layer-controls')).toHaveCount(0);
+    await expect(stack.getByRole('checkbox')).toHaveCount(0);
+    await expect(controls(page).getByRole('group', { name: '장소 분류' })).toBeVisible();
+    await expect(page.getByTestId('map-kind-chip-all')).toHaveAttribute('aria-pressed', 'true');
+    await expect(layerGroup(page).getByRole('button')).toHaveText(PANEL_LABELS);
     const searchBox = (await searchCard(page).boundingBox())!;
     const panelBox = (await controls(page).boundingBox())!;
     expect(boxesOverlap(searchBox, panelBox)).toBe(false);
@@ -136,7 +162,7 @@ test.describe('NEAR trip map — four-place trip', () => {
     await shot(page, 'NEAR-022', 'stacked-overlay');
   });
 
-  test('NEAR-023 first render shows all pins below the search line and outside the panel (#619)', async ({ page }) => {
+  test('NEAR-023 first render shows all pins below the search line and chip row, outside the status card (#619)', async ({ page }) => {
     await openTrip(page, tripId);
     await expect(page.getByTestId('trip-map-stats')).toContainText(`장소 ${PLACES.length}곳`);
     await expect(page.locator('[data-testid="trip-map-marker-style"]')).toHaveCount(PLACES.length);
@@ -144,12 +170,14 @@ test.describe('NEAR trip map — four-place trip', () => {
     await expect(tripMarkers(page)).toHaveCount(PLACES.length, { timeout: 30_000 });
     await waitForMapIdle(page);
     const anchor = (await searchAnchor(page).boundingBox())!;
-    const panel = (await controls(page).boundingBox())!;
+    const chipsRow = (await chipsAnchor(page).boundingBox())!;
+    const card = await statusCardFixedBox(page);
     for (const marker of await tripMarkers(page).all()) {
       const box = (await marker.boundingBox())!;
       const label = await marker.getAttribute('aria-label');
       expect(box.y, `${label} pin head is below the search input line`).toBeGreaterThanOrEqual(anchor.y + anchor.height - 2);
-      expect(boxesOverlap(box, panel), `${label} pin is not under the transport panel`).toBe(false);
+      expect(box.y, `${label} pin head is below the chip row`).toBeGreaterThanOrEqual(chipsRow.y + chipsRow.height - 2);
+      if (card) expect(boxesOverlap(box, card), `${label} pin is not under the transport status card`).toBe(false);
     }
     await shot(page, 'NEAR-023', 'fit-padding');
   });
@@ -187,15 +215,12 @@ test.describe('NEAR trip map — four-place trip', () => {
     }
     // 뷰포트 조회는 하지 않는다.
     expect(rec.markers(), 'no markers-in-bounds on the trip map').toHaveLength(0);
-    // 맞춤이 피하는 것은 패널의 상시 부분이다(#619) — 결과가 와도 핀이 패널 밑에 들지 않는다.
+    // 맞춤이 피하는 것은 상태 카드의 상시 부분이다(#619) — 결과가 와도 핀이 카드 밑에 들지 않는다.
     await waitForMapIdle(page);
-    const panelFull = (await controls(page).boundingBox())!;
-    const transient = controls(page).locator('[data-map-fit-transient]');
-    const transientTop = (await transient.count()) > 0 ? (await transient.first().boundingBox())?.y : undefined;
-    const panel = transientTop == null ? panelFull
-      : { ...panelFull, height: Math.max(0, Math.min(panelFull.height, transientTop - panelFull.y)) };
+    const card = await statusCardFixedBox(page);
+    expect(card, 'status card is shown once a layer is on').not.toBeNull();
     for (const marker of await tripMarkers(page).all()) {
-      expect(boxesOverlap((await marker.boundingBox())!, panel)).toBe(false);
+      expect(boxesOverlap((await marker.boundingBox())!, card!)).toBe(false);
     }
     await shot(page, 'NEAR-024', 'trip-radius-layers');
   });
@@ -335,15 +360,16 @@ test.describe('NEAR trip map — four-place trip', () => {
   test.describe('mobile', () => {
     test.skip(({ isMobile }) => !isMobile, 'mobile project only (390x844)');
 
-    test('NEAR-028 overlay stack stays inside the map surface and scrolls when the incident list grows', async ({ page }) => {
+    test('NEAR-028 chip row reaches the screen edges, the status card stays inside the map and scrolls when the incident list grows', async ({ page }) => {
       await openTrip(page, tripId);
-      const stack = overlayStack(page);
       const surface = (await page.getByTestId('trip-map-surface').boundingBox())!;
-      const stackBox = (await stack.boundingBox())!;
-      expect(stackBox.y + stackBox.height).toBeLessThanOrEqual(surface.y + surface.height + 1);
-      await expect(stack).toHaveCSS('overflow-y', 'auto');
-      const panelBox = (await controls(page).boundingBox())!;
-      expect(panelBox.width).toBeLessThanOrEqual(stackBox.width * 0.7 + 1); // w-64 max-w-[70%]
+      const viewport = page.viewportSize()!;
+      // 검색창은 작업 헤더(56px) 바로 아래(top-16), 칩 줄은 탐색 지도처럼 화면 양 끝까지 닿는다.
+      const form = (await searchCard(page).getByRole('search', { name: '지도 검색' }).boundingBox())!;
+      expect(Math.round(form.y - surface.y)).toBe(64);
+      const chipsBox = (await controls(page).boundingBox())!;
+      expect(Math.round(chipsBox.x)).toBe(0);
+      expect(Math.round(chipsBox.x + chipsBox.width)).toBe(viewport.width);
       const res = await toggleExpectingNear(page, 'highway_incident');
       const inc = (await nearBody(res)).layers.find((l) => l.layer === 'highway_incident')!;
       if (inc.status === 'ok' && inc.items.length > 0) {
@@ -355,19 +381,23 @@ test.describe('NEAR trip map — four-place trip', () => {
         await expect(toggle).toHaveAttribute('aria-expanded', 'true');
         await expect(incidentList(page)).toBeVisible();
       }
-      const after = (await stack.boundingBox())!;
+      // 상태 카드는 지도 높이의 절반을 넘지 않고 안에서 스크롤한다(w-80).
+      const card = layerStatusCard(page);
+      await expect(card).toHaveCSS('overflow-y', 'auto');
+      const after = (await card.boundingBox())!;
+      expect(after.width).toBeLessThanOrEqual(320 + 1);
       expect(after.y + after.height).toBeLessThanOrEqual(surface.y + surface.height + 1);
-      const overflowing = await stack.evaluate((el) => el.scrollHeight > el.clientHeight);
+      const overflowing = await card.evaluate((el) => el.scrollHeight > el.clientHeight);
       test.info().annotations.push({ type: 'overflow', description: String(overflowing) });
       await shot(page, 'NEAR-028', 'mobile-stack');
     });
 
-    test('NEAR-029 no navigation control on the mobile trip map, airport layer is gone, remaining checkboxes toggle', async ({ page }) => {
+    test('NEAR-029 no navigation control on the mobile trip map, airport layer is gone, remaining chips toggle', async ({ page }) => {
       const rec = new TransportRecorder(page);
       await openTrip(page, tripId);
       await expect(page.locator('.maplibregl-ctrl-zoom-in')).toHaveCount(0);
-      // 2026-11-16: 공항·휴게소 레이어를 지도에서 뺐다 — 체크박스도 마커도 요청도 없다.
-      await expect(layerGroup(page).locator('label')).toHaveText(PANEL_LABELS);
+      // 2026-11-16: 공항·휴게소 레이어를 지도에서 뺐다 — 칩도 마커도 요청도 없다.
+      await expect(layerGroup(page).getByRole('button')).toHaveText(PANEL_LABELS);
       for (const layer of REMOVED_LAYERS) {
         await expect(chip(page, layer)).toHaveCount(0);
         await expect(legendMarkers(page, layer)).toHaveCount(0);
@@ -377,8 +407,7 @@ test.describe('NEAR trip map — four-place trip', () => {
         await expectLayerLineShape(page, layer);
       }
       for (const layer of LAYERS) {
-        await chip(page, layer).uncheck();
-        await expect(chip(page, layer)).not.toBeChecked();
+        await setLayer(page, layer, false);
         await expect(stateLine(page, layer)).toHaveCount(0);
         await expect(legendMarkers(page, layer)).toHaveCount(0);
       }
@@ -388,7 +417,7 @@ test.describe('NEAR trip map — four-place trip', () => {
           .flatMap((u) => (new URL(u.url).searchParams.get('layers') ?? '').split(',')),
       );
       for (const layer of REMOVED_LAYERS) expect(requested.has(layer), `${layer} never requested`).toBe(false);
-      await shot(page, 'NEAR-029', 'mobile-checkboxes');
+      await shot(page, 'NEAR-029', 'mobile-chips');
     });
   });
 });

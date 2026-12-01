@@ -165,14 +165,14 @@ Spec files: 68.
 | NEAR-019 | nearby | 비로그인 /map → /login으로 이동, 패널 없음, markers 요청 없음 | P1 | desktop, mobile, auth, nearby | scripted | `specs/nearby/explore-panel.live.spec.ts#NEAR-019` |
 | NEAR-020 | nearby | 모바일(390px) 분류 칩 줄이 둥근 검색창 아래에 쌓이고(확대 버튼 자리 제외) 입력란·칩이 눌린다 | P1 | mobile, nearby | scripted | `specs/nearby/explore-panel.live.spec.ts#NEAR-020` |
 | NEAR-021 | nearby | 모바일 돌발 행 탭 → 풀스크린 시트, 닫힘 | P2 | mobile, nearby | scripted | `specs/nearby/explore-panel.live.spec.ts#NEAR-021` |
-| NEAR-022 | nearby | 여행 지도 — 지도 레이어 패널이 장소 검색창 아래 한 스택에 있고 덮지 않는다(#613), 결과가 펼쳐지면 내려간다 | P1 | desktop, mobile, mutating, nearby, search | scripted | `specs/nearby/trip-map.live.spec.ts#NEAR-022` |
-| NEAR-023 | nearby | 여행 지도 첫 렌더 — 핀 4개 모두 그려지고, 북쪽 핀(고씨굴)이 검색 입력 줄·교통 패널에 가리지 않는다(#619) | P1 | desktop, mobile, mutating, nearby | scripted | `specs/nearby/trip-map.live.spec.ts#NEAR-023` |
+| NEAR-022 | nearby | 여행 지도 — 분류·교통 칩 줄이 둥근 장소 검색창 아래 한 스택에 있고 덮지 않는다(#613), 결과가 펼쳐지면 내려간다 | P1 | desktop, mobile, mutating, nearby, search | scripted | `specs/nearby/trip-map.live.spec.ts#NEAR-022` |
+| NEAR-023 | nearby | 여행 지도 첫 렌더 — 핀 4개 모두 그려지고, 북쪽 핀(고씨굴)이 검색 입력 줄·칩 줄·교통 상태 카드에 가리지 않는다(#619) | P1 | desktop, mobile, mutating, nearby | scripted | `specs/nearby/trip-map.live.spec.ts#NEAR-023` |
 | NEAR-024 | nearby | 여행 지도 교통 정보는 여행 장소 반경 기준 — markers-near에 네 장소 좌표, bbox 없음, markers-in-bounds 0건 | P2 | desktop, mobile, mutating, nearby | scripted | `specs/nearby/trip-map.live.spec.ts#NEAR-024` |
 | NEAR-025 | nearby | POI 핀 선택 → flyTo해도 다시 조회하지 않는다(반경은 장소 기준, 카메라 무관) | P2 | desktop, mobile, mutating, nearby | scripted | `specs/nearby/trip-map.live.spec.ts#NEAR-025` |
 | NEAR-026 | nearby | 장소 없는 새 여행 — markers-near가 기준점 없이 '0곳 · 여행 장소 10km 이내', 줌 안내 없음 | P2 | desktop, mobile, mutating, nearby | scripted | `specs/nearby/trip-map.live.spec.ts#NEAR-026` |
-| NEAR-027 | nearby | 공유 여행 화면(비로그인)에는 교통 패널이 없고 /transport 요청도 없다 | P2 | desktop, mutating, share, nearby | scripted | `specs/nearby/trip-shared.live.spec.ts#NEAR-027` |
-| NEAR-028 | nearby | 모바일 여행 지도 오버레이 스택 — max-height·세로 스크롤, 돌발 목록이 펼쳐져도 지도 밖으로 안 나감 | P2 | mobile, mutating, nearby | scripted | `specs/nearby/trip-map.live.spec.ts#NEAR-028` |
-| NEAR-029 | nearby | 모바일 여행 지도 — 내비게이션 컨트롤 없음, 공항·휴게소 레이어 없음, 주유소·교통 돌발 체크박스 켜고 끄기 | P3 | mobile, mutating, nearby | scripted | `specs/nearby/trip-map.live.spec.ts#NEAR-029` |
+| NEAR-027 | nearby | 공유 여행 화면(비로그인)에는 칩 줄·교통 레이어가 없고 /transport 요청도 없다 | P2 | desktop, mutating, share, nearby | scripted | `specs/nearby/trip-shared.live.spec.ts#NEAR-027` |
+| NEAR-028 | nearby | 모바일 여행 지도 오버레이 스택 — 칩 줄은 화면 끝까지, 상태 카드는 max-height·세로 스크롤, 돌발 목록이 펼쳐져도 지도 밖으로 안 나감 | P2 | mobile, mutating, nearby | scripted | `specs/nearby/trip-map.live.spec.ts#NEAR-028` |
+| NEAR-029 | nearby | 모바일 여행 지도 — 내비게이션 컨트롤 없음, 공항·휴게소 레이어 없음, 주유소·교통 돌발 칩 켜고 끄기 | P3 | mobile, mutating, nearby | scripted | `specs/nearby/trip-map.live.spec.ts#NEAR-029` |
 | NEAR-030 | nearby | 주차장은 Map feature로 노출 — '주차장' 검색 결과(장소 배지)·상세 카드 카테고리 '주차장' | P2 | desktop, nearby, search, poi | scripted | `specs/nearby/nearby-features-api.live.spec.ts#NEAR-030` |
 | NEAR-031 | nearby | 공중화장실(KNPS 05060000)이 국립공원(설악산) 주변 feature로 보이는지 | P3 | desktop, nearby, search | manual |  |
 | NEAR-032 | nearby | 전기차 충전소 주변 정보 | P3 | desktop, nearby | blocked |  |

@@ -15,7 +15,9 @@
 |---|---|---|
 | 칩 정의 | `apps/web/lib/exploreKindFilters.ts` | kind 칩 4개(`EXPLORE_KIND_FILTERS`) + 장소 세부 분류 칩 4개(`EXPLORE_CATEGORY_GROUPS`) |
 | 칩 UI | `apps/web/components/map/MapFilterChips.tsx` | [전체][장소] ⎸ [관광지][음식점][카페][숙박] ⎸ [축제·행사][공지][휴게소 유가] ⎸ [주유소][교통 돌발] — 11개 |
+| 칩 상태·상태 줄 | `apps/web/lib/useExploreFilterChips.ts` | 상태 {K, G}·실효 쿼리 ref·죽은 탭/장소 토글 알림 — 탐색·여행 지도 공용 훅 |
 | 조회 | `apps/web/components/map/FeatureMapView.tsx` | `featureApi.inBounds({bbox, zoom, kinds, categoryGroups})` |
+| 여행 지도 | `apps/web/components/trips/TripMapView.tsx` | 같은 칩 줄·훅(2026-12-01). 지도 feature 레이어(`showFeatures`) 조회만 거르고(`limit: 300` + 같은 파라미터) 여행 장소 핀은 거르지 않는다. 교통 칩은 같은 `useTransportLayers` 토글, 켠 레이어 상태는 `MapLayerStatusCard`(옛 체크박스 패널 `MapLayerControls` 삭제) |
 | api-client | `packages/api-client/src/endpoints/feature.ts` | `kinds`·`category_groups` 반복 파라미터 |
 | PinVi API | `apps/api/app/api/v1/features.py` `GET /features/in-bounds` | 검증 → 선택자 번역(`services/feature_selection.py`) → Map 호출 |
 | Map 호출 | `apps/api/app/clients/kor_travel_map.py` `features_in_bounds(match=, exclude=)` | 응답 `meta.feature_match` echo 대조(fail closed) |
