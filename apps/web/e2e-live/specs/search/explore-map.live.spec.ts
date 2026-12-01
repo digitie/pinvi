@@ -159,7 +159,13 @@ test.describe('SRCH explore map (/map)', () => {
     const st = await readInBounds(station);
     expect(outside(['060303', '060302'], st.items), '역 칩은 기차역·지하철역 장소만').toEqual([]);
     expect(st.items.every((i) => i.kind === 'place')).toBe(true);
-    ti.annotations.push({ type: 'data', description: `역: items=${st.items.length} clusters=${st.clusters}` });
+    const stationEmpty = st.items.length + st.clusters === 0;
+    ti.annotations.push({
+      type: stationEmpty ? 'data-empty' : 'data',
+      description: stationEmpty
+        ? '역: items=0 clusters=0 (soft) — 서울시청 주변 역이 없다(Map 데이터·필터 확인)'
+        : `역: items=${st.items.length} clusters=${st.clusters}`,
+    });
     // 기본 화면(서울시청, zoom 12)에는 서울역·시청역이 있다 — 데이터가 비면 soft 실패로 남긴다.
     expect.soft(st.items.length + st.clusters, '서울시청 주변 역 ≥1').toBeGreaterThan(0);
     await expect(chip('06030300')).toHaveAttribute('aria-pressed', 'true');
@@ -173,6 +179,10 @@ test.describe('SRCH explore map (/map)', () => {
     expect(airport.status()).toBe(200);
     expect(groupsOf(airport)).toEqual(['06030300', '06030200', '06050000']);
     const a = await readInBounds(airport);
+    ti.annotations.push({
+      type: a.items.length + a.clusters === 0 ? 'data-empty' : 'data',
+      description: `역+공항: items=${a.items.length} clusters=${a.clusters}${a.items.length + a.clusters === 0 ? ' (soft)' : ''}`,
+    });
     expect(outside(['060303', '060302', '0605'], a.items), '역·공항 칩은 그 분류 장소만').toEqual([]);
     await expect(explore.error(page)).toHaveCount(0);
     await shot(page, 'SRCH-056', 'station-airport');

@@ -131,7 +131,7 @@ describe('MapFilterChips', () => {
     await user.click(screen.getByRole('button', { name: '음식점' }));
     expect(props.onToggleGroup).toHaveBeenLastCalledWith('02010000');
     // 코드 둘짜리 칩도 칩 키(대표 코드) 하나로 부른다 — 펼치기는 쿼리(exploreFilterQuery)가 한다.
-    await user.click(screen.getByRole('button', { name: '역' }));
+    await user.click(screen.getByRole('button', { name: '역(기차·지하철)' }));
     expect(props.onToggleGroup).toHaveBeenLastCalledWith('06030300');
     await user.click(screen.getByRole('button', { name: '공지' }));
     expect(props.onToggleKind).toHaveBeenLastCalledWith('notice');
@@ -147,6 +147,15 @@ describe('MapFilterChips', () => {
     expect(state.toggle).toHaveBeenLastCalledWith('highway_incident');
     await user.keyboard('{Shift>}{Tab}{/Shift}{Enter}');
     expect(state.toggle).toHaveBeenLastCalledWith('fuel_station');
+  });
+
+  it("'역' 칩은 보이는 라벨 '역'에 접근 이름 '역(기차·지하철)'을 단다 — 다른 칩은 라벨이 곧 이름이다", () => {
+    renderChips();
+    const station = screen.getByTestId('map-group-chip-06030300');
+    expect(station).toHaveTextContent(/^역$/);
+    expect(station).toHaveAccessibleName('역(기차·지하철)');
+    expect(screen.getByTestId('map-group-chip-06050000')).toHaveAccessibleName('공항');
+    expect(screen.getByTestId('map-group-chip-03000000')).not.toHaveAttribute('aria-label');
   });
 
   it('교통 레이어 기능이 꺼져 있으면 교통 칩 없이 분류 칩만 그린다', () => {
@@ -264,6 +273,8 @@ describe('칩 아이콘 분류별 색', () => {
   it('역·공항 칩 아이콘은 Map이 주는 마커 아이콘(maki rail·airport)을 앱이 그리는 그림과 같다', () => {
     const iconOf = (label: string) => EXPLORE_CATEGORY_GROUPS.find((g) => g.label === label)!.icon;
     expect(iconOf('역')).toBe(bundledMarkerIcon('rail'));
+    // 지하철역 마커(maki rail-metro)도 같은 묶인 그림이다 — maki SVG를 받지 않는다.
+    expect(iconOf('역')).toBe(bundledMarkerIcon('rail-metro'));
     expect(iconOf('공항')).toBe(bundledMarkerIcon('airport'));
   });
 

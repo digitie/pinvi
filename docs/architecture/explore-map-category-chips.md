@@ -187,8 +187,12 @@ x ⊑ c ⇔ x가 c의 하위 분류 접두(Map `category_subtree_prefix`)로 시
     (`MAX_EXPLORE_QUERY_SELECTORS`, vitest 고정).
   - 역·공항 색·아이콘: `CATEGORY_MARKER`에 항목이 없어 Map이 그 마커에 실제로 주는 값을 따른다(휴게소 유가 칩과 같은 규칙) —
     Map `transport_reference_places._RAIL_MARKER_COLOR`·`krairport.AIRPORT_MARKER_COLOR` = P-10, maki `rail`·`airport`(앱 그림
-    TrainFront·Plane, `MARKER_ICON_GLYPHS`). 지하철역 마커의 maki는 `rail-metro`(묶인 그림 없음 — maki SVG)지만 칩은 한 아이콘이라
-    기차역 그림을 쓴다. 숙박과 같은 색이라 세 칩은 아이콘으로 구분한다.
+    TrainFront·Plane, `MARKER_ICON_GLYPHS`). 지하철역 마커의 maki `rail-metro`도 `MARKER_ICON_GLYPHS`에서 TrainFront로 묶어(고르기
+    목록 밖의 유일한 키) 기차역·지하철역 마커와 '역' 칩이 같은 그림이다.
+  - **숙박·역·공항은 같은 P-10**이다. 세 칩은 색이 아니라 **아이콘(BedDouble·TrainFront·Plane)과 라벨**로 구분한다 — 색만으로
+    구분하는 칩은 없다(WCAG 1.4.1). 지도 마커도 같다(Map이 셋 모두에 P-10을 준다).
+  - '역' 칩의 접근 이름은 "역(기차·지하철)"(`ariaLabel`)이고 보이는 라벨은 "역"이다 — 보이는 라벨이 이름 앞에 그대로 있어
+    음성 명령도 맞는다(WCAG 2.5.3).
 
   - 모두 비텍스트 대비 3:1을 넘는다(vitest가 흰 칩·포함 채움 둘 다 고정). 눌린 칩의 ink 채움 위에서는 카페·숙박이 기준 미달이라
     1차와 같이 흰 원 위에 아이콘을 둔다.

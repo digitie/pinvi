@@ -15,6 +15,8 @@
   P-10), `FeatureMapView.categoryChips`(역·공항 요청 순서). mocked e2e 칩 개수 11 → 13, canvas 목 fixture 4개(서울역·시청역·
   정류장·김포공항) + 새 canvas 시험. live SRCH-056(운영 Map이 두 코드를 200으로 받고 그 분류만 주는지), INDEX 재생성.
   Playwright는 실행하지 않았다(N150 전용).
+- 리뷰 nit 반영: 지하철역 maki `rail-metro` → TrainFront(`MARKER_ICON_GLYPHS`, 고르기 목록 밖의 유일한 키), '역' 칩 접근 이름
+  "역(기차·지하철)"(보이는 라벨은 "역"), 설계 문서에 숙박·역·공항 P-10은 아이콘+라벨로 구분, SRCH-056 빈 결과를 `data-empty` 주석으로.
 
 ## 2026-12-02 (claude) — 여행 지도 칩 줄 적대 리뷰 2건(APPROVE_WITH_CHANGES) 반영
 

@@ -31,6 +31,7 @@ function FilterChip({
   icon: Icon,
   color,
   label,
+  ariaLabel,
   pressed,
   onToggle,
   testId,
@@ -41,6 +42,8 @@ function FilterChip({
   /** 아이콘 색 팔레트 키(kind 대표색). 없으면 본문색. */
   color: string | undefined;
   label: string;
+  /** 보이는 라벨보다 자세한 접근 이름(보이는 라벨로 시작해야 한다). 없으면 라벨이 이름이다. */
+  ariaLabel?: string | undefined;
   pressed: boolean;
   onToggle: () => void;
   testId: string;
@@ -56,6 +59,7 @@ function FilterChip({
     <button
       type="button"
       aria-pressed={pressed}
+      aria-label={ariaLabel}
       aria-disabled={included ? true : undefined}
       aria-describedby={included ? describedBy : undefined}
       onClick={onToggle}
@@ -205,6 +209,7 @@ export function MapFilterChips({
                     icon={group.icon}
                     color={group.color}
                     label={group.label}
+                    ariaLabel={'ariaLabel' in group ? group.ariaLabel : undefined}
                     pressed={filters.groups.has(group.code)}
                     onToggle={() => onToggleGroup(group.code)}
                     testId={`map-group-chip-${group.code}`}

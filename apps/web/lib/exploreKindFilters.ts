@@ -53,8 +53,11 @@ export const EXPLORE_KIND_FILTERS = [
  *   항목이 없고 Map이 그 마커에 실제로 주는 색을 쓴다(휴게소 유가 칩과 같은 규칙) — Map `transport_reference_places.
  *   _RAIL_MARKER_COLOR`·`krairport.AIRPORT_MARKER_COLOR` = P-10. 숙박과 같은 색이라 칩은 아이콘으로 구분한다. 흰 칩·포함
  *   채움(`surface-strong`) 위 대비가 모두 3:1 이상이다.
- * - 아이콘: 역·공항은 Map이 주는 마커 아이콘(maki `rail`·`airport`)을 앱이 그리는 lucide 그림과 같다
- *   (`@pinvi/domain` `MARKER_ICON_GLYPHS`: rail → TrainFront, airport → Plane).
+ * - 아이콘: 역·공항은 Map이 주는 마커 아이콘(maki `rail`·`rail-metro`·`airport`)을 앱이 그리는 lucide 그림과 같다
+ *   (`@pinvi/domain` `MARKER_ICON_GLYPHS`: rail·rail-metro → TrainFront, airport → Plane — 기차역·지하철역 마커와 '역' 칩이
+ *   같은 그림이다).
+ * - `ariaLabel`(선택): 보이는 라벨보다 자세한 접근 이름. '역'은 "역(기차·지하철)"로 무엇이 드는지 알린다 — 보이는 라벨을
+ *   앞에 그대로 두어 음성 명령("역 누르기")도 맞는다(WCAG 2.5.3).
  * - 모바일이 채택할 때 `@pinvi/domain`으로 옮긴다.
  */
 export const EXPLORE_CATEGORY_GROUPS = [
@@ -97,6 +100,7 @@ export const EXPLORE_CATEGORY_GROUPS = [
       { code: '06030200', prefix: '060302' },
     ],
     label: '역',
+    ariaLabel: '역(기차·지하철)',
     icon: TrainFront,
     paletteKey: null,
     color: 'P-10',
@@ -113,6 +117,7 @@ export const EXPLORE_CATEGORY_GROUPS = [
   code: string;
   categories: ReadonlyArray<{ code: string; prefix: string }>;
   label: string;
+  ariaLabel?: string;
   icon: LucideIcon;
   /** `CATEGORY_MARKER` 키. 없으면(null) `color`는 Map이 그 마커에 주는 색이다. */
   paletteKey: string | null;
