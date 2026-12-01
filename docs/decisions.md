@@ -79,7 +79,7 @@ ADR의 목적은 미래의 나나 동료가 코드를 봤을 때 **왜 이런 �
 
 ## 다음 ADR 번호
 
-다음 후보는 **ADR-086**이다(이 파일의 ADR과 끝의 번호 색인을 통틀어 마지막이 ADR-085). 새 ADR은 번호 색인 절 바로 위에 넣는다.
+다음 후보는 **ADR-087**이다(이 파일의 ADR과 끝의 번호 색인을 통틀어 마지막이 ADR-086). 새 ADR은 번호 색인 절 바로 위에 넣는다.
 
 ## ADR-001: v1은 `v1` 브랜치 보존, main은 v2로 재시작
 
@@ -1095,7 +1095,8 @@ head까지 올린다. DB를 지우는 길은 명시적 `rebuild-pinned --restart
   kor-travel-map ADR-114다. 이 ADR은 그중 transport(주유소·휴게소·고속도로 돌발·공항)를 PinVi 지도
   화면까지 붙이면서 PinVi가 스스로 정한 것을 적는다.
 - **결정**:
-  - PinVi는 교통 정보를 Map의 service 표면으로만 읽고 kor-travel-transport를 직접 부르지 않는다.
+  - PinVi는 교통 정보를 Map의 service 표면으로만 읽고 kor-travel-transport를 직접 부르지 않는다. **단 장소 상세 정보는 ADR-086이
+    대체한다(2026-12-02) — PinVi 서버가 transport service export에서 직접 읽는다.** 이 ADR은 지도 레이어·마커에 남는다.
   - PinVi의 상태·지도 마커 표면은 서버 오류를 내지 않고 레이어마다 상태(정상·사용 불가·꺼짐)를
     돌려주어 레이어별로 강등한다.
   - transport 항목의 식별자는 POI·feature 상세가 쓰는 Map feature 식별자와 다른 이름공간이다 —
@@ -1121,6 +1122,7 @@ head까지 올린다. DB를 지우는 길은 명시적 `rebuild-pinned --restart
   - 플래그가 켜지면 weather 카드·trip view·지도 marker의 관측·예보를 Map의 service weather 표면으로
     읽는다. 꺼져 있으면 kor-travel-weather를 직접 읽고 Map weather 표면은 부르지 않는다.
   - 특보는 Map에 없으므로 플래그를 켜도 kor-travel-weather에서 직접 읽는다.
+  - weather가 원천인 장소 상세 정보는 ADR-086(2026-12-02)에 따라 플래그와 무관하게 kor-travel-weather에서 직접 읽는 쪽으로 옮긴다.
   - 관리자 화면의 날씨 값도 같은 플래그를 따른다(2026-11-05 보완 — 직접 경로 고정 예외를 없앴다).
   - 읽는 상대가 바뀌어도 PinVi의 공개 응답 셰입은 바꾸지 않는다.
 - **대안과 트레이드오프**: 대안 비교 기록 없음. 감수한 것은 플래그를 켜도 kor-travel-weather 의존이
@@ -1198,6 +1200,32 @@ head까지 올린다. DB를 지우는 길은 명시적 `rebuild-pinned --restart
   - 감수하는 것: 파기 동작을 바꾸는 배포는 다시 승인받아야 한다.
   - 되돌리려면: 실제로 파기한 실행이 생긴 DB에서는 이 변경의 migration을 downgrade할 수 없다 — 앞으로
     고치는 것만 된다.
+
+## ADR-086: transport·weather가 원천인 장소 상세 정보는 PinVi 서버가 원천 service export에서 직접 읽는다
+
+- **상태**: accepted
+- **날짜**: 2026-12-02
+- **결정자**: 소유자(정책) + Claude(문서)
+- **관련**: ADR-076·ADR-077의 "Map을 통해서만 읽는다"를 장소 상세 정보에 한해 대체한다. kor-travel-map ADR-135(같은 결정의 Map 쪽),
+  ADR-114(Map Valkey 상태 — 지도 레이어는 그대로), ADR-026(PinVi ↔ Map HTTP 경계).
+- **컨텍스트**: PinVi는 transport·weather를 Map REST로만 읽기로 했다(ADR-076·077, Map ADR-114). 그 뒤 장소를 열었을 때 보여 줄 상세 —
+  주유소 등급·지역 비교·가격 분포·30일 이력, 공항 운항·주차 현황과 통계, 지하철역 시간표 — 가 늘었는데, 이 값은 모두 원천 서비스
+  (kor-travel-transport·kor-travel-weather)가 계산·저장하고 Map에는 없다. Map을 거치면 상세마다 Map에 중계 계약을 한 벌씩 더 만들고,
+  원천 계약이 바뀔 때마다 세 저장소를 순서대로 바꿔야 한다.
+- **결정**:
+  - transport·weather가 원천인 **장소 상세 정보**(장소 하나를 열었을 때 보여 주는 원천의 값·계산 결과·시계열)는 PinVi **서버**가
+    원천의 service export(토큰 인증)에서 직접 읽는다. 브라우저는 원천을 부르지 않는다.
+  - 장소의 식별·검색·지도 조회와 지도 레이어·마커(현재값 요약)는 계속 Map에서 읽는다(ADR-076 레이어 강등 규칙 그대로).
+  - 원천을 부르는 키는 Map 장소 상세가 내는 원천 조인 키(오피넷 ID·IATA·transport 역/항구 키 등)다.
+  - 원천 주소·토큰은 Manager가 pinvi-api에 배선한다. 토큰이 없거나 원천이 실패하면 그 상세만 숨기거나 강등하고, 장소 카드는 그대로 보인다.
+- **대안과 트레이드오프**:
+  - Map 중계(종전 ADR-076·077) — 진입점은 하나지만 Map이 계산하지 않는 값의 통로가 되고 계약이 세 겹이 된다. 기각.
+  - 브라우저가 원천의 공개 API를 직접 호출 — 배선이 없지만 공개 gateway의 브라우저용 동시 처리 상한을 원천 웹과 나눠 쓰고,
+    CORS·CSP와 원천 응답 형태에 화면이 묶인다. 기각.
+  - 감수하는 것: PinVi의 외부 의존이 Map·transport·weather 셋이 되고, 원천 장애가 그 상세에 바로 드러나며, 원천 토큰이 pinvi-api에 놓인다.
+- **결과**: 상세를 더할 때 원천 export와 PinVi만 바꾼다. 첫 적용은 주유소 상세(transport `docs/service-fuel-station-detail.md`), 이어서
+  공항(운항·주차 현황·통계)과 지하철역 시간표다. 이미 Map을 거치던 상세(주유소 상세·가격 이력)는 원천 직결로 옮긴 뒤 Map 경로를 끊는다.
+  weather 상세의 직결 이행은 이 결정을 따르는 후속 작업이다.
 
 ## 번호 색인(이관)
 
