@@ -1,0 +1,253 @@
+# 탐색 지도 분류 칩 — OR 조합 (T-MAP-CATEGORY-CHIPS, C안)
+
+- 상태: PinVi PR-2b(기능) 구현. 2026-12-01.
+- 결정: 소유자(2026-12-01) — 칩 조합은 **OR**다. 고른 칩 중 하나라도 맞으면 보인다. 칩을 더 고르면 결과는 늘거나 같을 뿐
+  줄지 않는다. 적대 리뷰 2인(Map 계약·SQL / PinVi·UX·단순성)이 두 차례 검토했다.
+- Map 쪽 결정·계약: Map [ADR-134](https://github.com/digitie/kor-travel-map/blob/main/docs/adr/134-feature-match-selectors.md)와
+  Map 설계 문서 [`docs/architecture/feature-match-selectors.md`](https://github.com/digitie/kor-travel-map/blob/main/docs/architecture/feature-match-selectors.md)
+  (선택자 문법·검증·echo·SQL 정본). **PinVi ADR은 만들지 않는다** — 한 화면·한 엔드포인트의 설계라 이 문서와 Map ADR 링크로
+  충분하다(소유자 지시 2026-12-01: ADR에는 중요한 설계 결정만).
+- 필수 요구: 묶음(cluster) 개수와 개별 항목 목록은 **같은 서버 술어 하나**에서 나와야 한다.
+
+## 1. 흐름
+
+| 단계 | 위치 | 동작 |
+|---|---|---|
+| 칩 정의 | `apps/web/lib/exploreKindFilters.ts` | kind 칩 4개(`EXPLORE_KIND_FILTERS`) + 장소 세부 분류 칩 4개(`EXPLORE_CATEGORY_GROUPS`) |
+| 칩 UI | `apps/web/components/map/MapFilterChips.tsx` | [전체][장소] ⎸ [관광지][음식점][카페][숙박] ⎸ [축제·행사][공지][휴게소 유가] ⎸ [주유소][교통 돌발] — 11개 |
+| 조회 | `apps/web/components/map/FeatureMapView.tsx` | `featureApi.inBounds({bbox, zoom, kinds, categoryGroups})` |
+| api-client | `packages/api-client/src/endpoints/feature.ts` | `kinds`·`category_groups` 반복 파라미터 |
+| PinVi API | `apps/api/app/api/v1/features.py` `GET /features/in-bounds` | 검증 → 선택자 번역(`services/feature_selection.py`) → Map 호출 |
+| Map 호출 | `apps/api/app/clients/kor_travel_map.py` `features_in_bounds(match=, exclude=)` | 응답 `meta.feature_match` echo 대조(fail closed) |
+
+## 2. OR 의미와 칩 상호작용
+
+### 2.1 정의
+
+화면 상태는 둘뿐이다: kind 칩 집합 K ⊆ {place, event, notice, price}, 분류 칩 집합 G ⊆ {관광지, 음식점, 카페, 숙박}.
+
+```
+실효 분류 G* = ∅   (place ∈ K — 장소가 모든 분류를 포함한다. G는 상태에 그대로 남는다)
+            = G   (place ∉ K)
+show(f) ⇔ bbox ∧ public ∧ ¬(f.category ⊑ 06020000)
+          ∧ [ K = ∅ ∧ G* = ∅ ? f.kind ∈ DEFAULT
+                              : f.kind ∈ K ∨ ∃g∈G* (f.kind = place ∧ f.category ⊑ g) ]
+DEFAULT = {place, event, notice, price}
+c ⊑ g ⇔ c가 g의 하위 분류 접두(Map `category_subtree_prefix`)로 시작
+```
+
+- **분류 칩은 place에만 건다.** '관광지'(`place:01000000`)를 골라도 축제(`01090000`, kind=event)는 따라오지 않는다.
+  축제·행사는 kind 칩이 맡는다.
+- **주유소 계층은 kind와 상관없이 빠진다** — PinVi가 실효 kind마다 `exclude=<kind>:06020000`을 보낸다(§3.1).
+- **교통 칩은 OR 바깥의 독립 레이어**다(`/transport/markers-in-bounds`, ADR-076). feature 칩이나 '전체'의 영향을 받지 않는다.
+- **빈 선택('전체')**은 기본 4 kind에서 주유소를 뺀 것이다. weather·route·area는 보이지 않는다.
+
+### 2.2 장소 칩과 분류 칩
+
+배타가 아니다. 장소가 켜져 있어도 G를 지우거나 따로 옮겨 두지 않는다.
+
+| 동작 | 상태 변화 |
+|---|---|
+| 분류 칩 탭, place ∉ K | G에서 그 칩을 토글한다 |
+| 분류 칩 탭, place ∈ K | **변화 없음**(죽은 탭). 보이는 안내를 낸다 |
+| 장소 칩 탭 | K에서 place만 토글한다. G는 그대로다 |
+| 다른 kind 칩 탭 | K에서 그 kind만 토글한다. G는 그대로다 |
+| '전체' 칩 탭 | K = ∅, **G = ∅** |
+
+- '전체' 칩은 K = ∅이고 G = ∅일 때만 눌린 상태다.
+- **"장소에 포함" 표시**(place ∈ K일 때 분류 칩 4개): 넷 모두 `aria-disabled="true"`, `aria-describedby` 설명("장소에 포함 —
+  장소를 끄면 고른 분류만 볼 수 있습니다"), 포함 표시(체크). G에 든 칩은 `aria-pressed="true"`와 눌린 모양(ink 채움, 흰 원 위
+  아이콘)을 **유지**한다 — 화면 밖 눌린 칩 단서(`useScrollCue`의 `[aria-pressed="true"]`)가 계속 동작하고, 장소를 끄면 무엇이
+  돌아오는지 보인다. G에 없는 칩은 `aria-pressed="false"`에 포함 채움(`surface-strong`)이다. `disabled`가 아니라
+  `aria-disabled`라 포커스·클릭이 남고, 누르면 안내가 뜬다.
+- **죽은 탭 안내**: 칩 줄 아래 상태 줄(`role="status"`, `data-testid="map-chip-status"`)에 보이는 문구를 낸다. 영역은 늘 두고
+  문구 노드만 `seq`로 다시 붙여 같은 칩을 다시 눌러도 다시 낭독된다. 4.5초 뒤, 지도를 움직이면, 칩을 바꾸면 내린다.
+- **장소 토글 알림**: 고른 분류가 있을 때 장소를 켜고 끄면 같은 영역에 낭독기 전용(`sr-only`) 문구를 낸다 — "장소를 켰습니다 —
+  음식점·카페·숙박도 장소에 포함됩니다" / "장소를 껐습니다 — 고른 분류(…)만 봅니다".
+- **변화 감지는 상태로, 요청은 쿼리로 한다.** 상태가 바뀌면 칩을 다시 그리고, 실효 쿼리(`exploreFilterQuery`)가 직전 쿼리와
+  다를 때만 조회한다. 예: kind 4개가 모두 눌린 상태에서 '전체'를 누르면 칩 모양은 바뀌고 새 요청은 0건이다.
+- **1차의 "kind 4개를 모두 고르면 '전체'로 접는다" 규칙은 없앴다**(그 규칙은 소유자 결정이 아니라 2026-11-30 리뷰 항목이었다).
+  kind 4개가 모두 켜지면 칩은 눌린 채 남고, 쿼리만 기본값과 같게 정규화한다.
+- 분류 칩 4개는 장소 칩 바로 뒤에 **중첩 `role="group"`**("장소 세부 분류")으로 묶고, 양쪽 구분선과 안쪽 여백으로 부모·자식
+  관계를 보인다.
+
+**고정 시퀀스**(vitest `FeatureMapView.categoryChips.test.tsx`와 canvas e2e `map-explore.e2e.ts` 모두):
+
+| 번호 | 시작 | 동작 | 화면 결과 | 요청 |
+|---|---|---|---|---|
+| ① | K={장소}, G=∅ | 음식점 탭 | 상태 불변. 보이는 안내, 다시 누르면 다시 알린다 | 0건 |
+| ② | K=∅, G={음식점, 카페, 숙박} | 장소 탭 | 장소 켜짐. 분류 3개는 눌린 채 포함 표시, 관광지는 포함 채움 | `kinds=place` |
+| ② 이어서 | | 장소 다시 탭 | 분류 3개가 다시 실효 | `category_groups=02010000&category_groups=02020000&category_groups=03000000` |
+| ③ | K={축제·행사, 공지, 휴게소 유가}, G={음식점} | 장소 탭 | kind 4개 모두 눌림, '전체'는 안 눌림, 음식점은 눌린 채 포함 표시 | 파라미터 없음(기본) |
+| ③ 이어서 | | 장소 다시 탭 | 시작 상태로 복원 | `kinds=event&kinds=notice&kinds=price&category_groups=02010000` |
+| ④ | K={장소}, G={음식점} | 전체 → 장소 → 장소 | 마지막에 '전체'가 눌린다. '전체'가 G를 지웠으므로 음식점은 돌아오지 않는다 | 마지막은 기본 |
+| ⑤ | K=kind 4개 | 전체 탭 | 칩 4개 해제, '전체' 눌림 | **0건** |
+
+### 2.3 선택 → 술어 표
+
+| 화면 선택(실효) | PinVi API 쿼리 | Map `match` | Map `exclude`(각 `:06020000`) | 결과 |
+|---|---|---|---|---|
+| (없음) = 전체 | (없음) | `place`,`event`,`notice`,`price` | 네 kind | 기본 4 kind − 주유소 |
+| {장소} | `kinds=place` | `place` | place | 장소 − 주유소 |
+| {음식점} | `category_groups=02010000` | `place:02010000` | place | 장소 중 `0201*` |
+| {축제·행사, 음식점, 카페} | `kinds=event&category_groups=02010000&category_groups=02020000` | `event`,`place:02010000`,`place:02020000` | event·place | event ∪ `0201*` ∪ `0202*` |
+| {공지, 숙박} | `kinds=notice&category_groups=03000000` | `notice`,`place:03000000` | notice·place | notice ∪ `03*` 장소 |
+| {휴게소 유가, 관광지} | `kinds=price&category_groups=01000000` | `price`,`place:01000000` | price·place | 유가 ∪ `01*` 장소(축제 미포함) |
+| {장소}에 G가 남아 있음 | `kinds=place`(웹은 G를 보내지 않는다) | `place` | place | 장소 − 주유소 |
+| API에 `kinds=place&category_groups=02010000` 직접 | 그대로 전달 | `place`,`place:02010000` | place | 합집합 = 장소 − 주유소 |
+| API에 `category_groups=06020000` 직접 | 그대로 전달 | `place:06020000` | place | **빈 결과**(예외 규칙 없음) |
+| kind 4개 모두 | (없음)으로 정규화 | 기본 | 기본 | = 전체(칩은 눌린 채) |
+
+- 식음 Tier1에만 해당하는 `02000000`은 음식점·카페 어느 칩에도 들지 않는다. '장소'를 고르면 보인다.
+- 알려진 한계: MCST `01000000` 행 일부(펜션·식당)는 '관광지'에 나온다. 저장된 분류의 품질 문제다(Map 데이터 품질 후속 후보).
+- 검색창(통합 `GET /search`)과 nearby는 칩을 따르지 않는다. 칩은 지도 레이어 필터다.
+
+## 3. PinVi API `GET /features/in-bounds`
+
+### 3.1 파라미터와 번역
+
+- `kinds`(반복, 그대로)와 `category_groups`(반복, 8자리 분류 코드 — 그 하위 분류 전체)를 받는다.
+- 의미: 둘 다 비면 기본 4 kind다. 아니면 `kinds ∪ (place ∩ 각 그룹)`이다.
+- 번역(`app/services/feature_selection.py` `build_in_bounds_selection`):
+
+  ```
+  match     = kinds + ["place:" + g for g in category_groups]     (둘 다 비면 DEFAULT 4 kind)
+  실효 kind  = match에 나온 kind의 집합
+  exclude   = [k + ":06020000" for k in 실효 kind]                  (최대 7개)
+  ```
+
+  - **주유소 제외는 실효 kind마다 보낸다.** 어떤 kind가 `0602`를 쓰는지에 대한 데이터 가정에 기대지 않는다. kind는 일곱
+    가지뿐이라 Map 상한(16) 안이다.
+  - 0602 예외 규칙은 없다. `category_groups=06020000`을 보내도 결과는 비어 있다. 주유소는 transport 레이어로만 본다.
+- **in-bounds에서 없앤 것**: 응답 후거르기(`without_transport_layer_features`), 여유분 요청(`overfetch_limit`), 교통 돌발 방어
+  필터(Map migration 419로 PG 교통 돌발 퇴역). Map에 `max_items = limit`을 그대로 보내고 `truncated`는 Map 값 그대로다. nearby의
+  거르기는 후속 PR-4b까지 둔다(`services/transport_place_overlap.py`). 값싼 상한 방어 하나는 남긴다: Map이 `max_items`를 넘겨
+  주면(계약 위반) WARNING(`features_in_bounds.trimmed_over_max_items`)을 남기고 잘라 `truncated=true`로 알린다.
+
+### 3.2 검증과 오류
+
+| 조건 | 응답 |
+|---|---|
+| `category_groups` 값이 `^[0-9]{8}$`가 아님 | 422 `VALIDATION_ERROR`, `details={"parameter":"category_groups","invalid_values":[...]}` |
+| kinds + groups가 중복 제거 뒤 16개 초과 | 422 `VALIDATION_ERROR`, `details={"max_items":16,"received":n}` |
+| 카탈로그에 없는 코드·깊이 0 코드(`00000000`) 등 | Map 422 `details`의 선택자 키만 실은 422 `VALIDATION_ERROR`(예: `{"unknown_categories":["02019900"]}`) |
+| 옛 `category` 값이 옴 | 422 `PARAMETER_REMOVED` "category는 category_groups로 바뀌었습니다." |
+| Map echo가 없거나 다름 | 503 `FEATURE_FILTER_UNVERIFIED`(§4) |
+
+- 카탈로그 존재 여부와 깊이 0은 Map이 판정한다. 이를 위해 `KorTravelMapBadRequest`가 problem 본문의 `details`를 담고,
+  `_map_kor_travel_map_errors(forward_details=True)`가 in-bounds 경로에서만 그 `details`를 PinVi 422 본문에 싣는다 — 선택자 키
+  (`unknown_categories`·`invalid_selectors`·`unknown_kinds`·`max_items`·`received`·`parameter`·`max_length`)만 옮기고 나머지
+  (Map 파라미터 이름·되돌린 입력 등)는 버린다.
+- **옛 `category` tombstone**: 선언을 남긴 채(`deprecated`) 값이 오면 422 `PARAMETER_REMOVED`다. 조용히 무시하면 옛 클라이언트의
+  필터가 소리 없이 풀린다. 적중마다 counter `pinvi_api_removed_parameter_hits_total{route,parameter}`를 올리고 WARNING 로그
+  (`removed_parameter.hit`)를 남긴다(`app/core/removed_parameters.py`). **종료 조건**: 최소 1 릴리스가 지나고 이 counter가
+  **14일 연속 0건**이면 선언을 지운다(PinVi 후속 PR, 판정 근거 — 조회 방법과 결과 — 를 PR 본문에). 수집 서버가 14일치를 보존하지
+  않으면 로그 검색으로 판정한다.
+
+## 4. Map 호출과 fail closed
+
+- client `features_in_bounds(match=…, exclude=…)`는 옛 `kind`·`category`를 보내지 않는다(Map은 두 계열을 섞으면 422). `match`는
+  필수이고 비어 있으면 `ValueError`다 — 늘 선택자를 보내므로 echo 검사를 건너뛸 길이 없다('전체'도 기본 4 kind를 보낸다).
+- 선택자를 보낸 응답의 `meta.feature_match`(Map `FeatureMatchMeta = {match: [str], exclude: [str]}`)를 보낸 선택자와
+  **집합으로** 비교한다. 순서 차이로는 닫지 않는다(Map은 중복 제거·코드포인트 순으로 정렬해 되돌린다).
+- 불일치: echo 없음, `feature_match: null`, 객체가 아님, `match`/`exclude` 키 없음, 목록이 아님, 문자열이 아닌 원소, 집합이 다름.
+- 불일치면 `KorTravelMapFilterEchoMismatch`(`KorTravelMapContractError`의 하위)를 내고 보낸 선택자와 받은 echo를 ERROR 로그
+  (`kor_travel_map.feature_filter_unverified error_class=FeatureFilterEchoMismatch`)로 남긴다. 라우터는 **HTTP 503
+  `FEATURE_FILTER_UNVERIFIED`**로 바꾼다 — 장애(`FEATURE_SERVICE_UNAVAILABLE`)와 구분되고, 500이 아니다.
+- **검사는 `_send`가 돌아온 뒤에 한다.** 회로 차단기는 `_send` 안에서 이미 성공으로 셌으므로 불일치는 회로 실패로 세지 않는다.
+- 막는 경우: 옛 Map이 모르는 query를 조용히 버리고 거르지 않은 결과를 주는 경우 — 핀 원장과 실물이 어긋났을 때, 로컬·개발
+  환경에서 PinVi가 옛 Map을 볼 때.
+- echo 모양은 vendored 스냅샷(Map ff54ea04, PinVi #833)의 `FeatureMatchMeta`이고, 계약 시험(`_CONSUMED_FIELD_CONTRACTS`의
+  `FeatureMatchMeta`, Meta 결합 목록의 `("feature_match", "FeatureMatchMeta")`, client 전송 query의 `match`/`exclude`)이 고정한다.
+
+## 5. 웹 칩 UI
+
+- **칩 목록은 웹 상수**다(`EXPLORE_CATEGORY_GROUPS` — code·prefix·label·icon·palette key). 모바일이 채택할 때 `@pinvi/domain`으로
+  옮긴다.
+
+  | 칩 | 코드 | prefix | 아이콘 | 팔레트(`CATEGORY_MARKER`) | 흰 칩 | 포함 채움 `#f2f2f2` |
+  |---|---|---|---|---|---|---|
+  | 관광지 | `01000000` | `01` | Landmark | `관광명소` P-11 `#D81B60` | 4.95:1 | 4.42:1 |
+  | 음식점 | `02010000` | `0201` | UtensilsCrossed | `음식점` P-01 `#E53935` | 4.23:1 | 3.78:1 |
+  | 카페 | `02020000` | `0202` | Coffee | `카페` P-12 `#6D4C41` | 7.61:1 | 6.80:1 |
+  | 숙박 | `03000000` | `03` | BedDouble | `숙박` P-10 `#8E24AA` | 7.04:1 | 6.29:1 |
+
+  - 모두 비텍스트 대비 3:1을 넘는다(vitest가 흰 칩·포함 채움 둘 다 고정). 눌린 칩의 ink 채움 위에서는 카페·숙박이 기준 미달이라
+    1차와 같이 흰 원 위에 아이콘을 둔다.
+  - prefix는 popup 판정에만 쓴다(vitest: "prefix = code에서 끝의 `00` 쌍을 뗀 값"). 코드의 유효성은 Map이 런타임 422로 판정한다.
+  - 더하는 일은 상수 한 줄과 대비 확인이다(편의점/마트 P-04는 흰 칩 위 2.50:1이라 대체 색이 필요하다).
+- **상태**는 `{kinds, groups}`(`ExploreFilterState`)다.
+- **쿼리**(`exploreFilterQuery`): 실효 선택을 칩 순서로 고정한다. 장소가 켜져 있으면 groups는 보내지 않고, kind 4개가 모두 켜져
+  있으면 파라미터를 생략한다(= 전체). 캐시 키는 `${zoom}:${bbox}:k=${kinds}|g=${groups}`로 kind와 group을 구분한다.
+- **배치**: 11개 칩이 한 줄이고 데스크톱(46rem)도 가로 스크롤이다. 기존 흐림 마스크와 '화면 밖 눌린 칩 점'을 그대로 쓴다.
+- **popup**: 선택에 출처(`ExploreMapPoint.source: 'layer' | 'search'`)를 기록한다. 지도 마커는 `layer`, 검색 결과
+  (`explorePointFromSearch`)는 `search`다. 칩을 바꿨을 때 **layer 출처 선택만** 검사해서 새 실효 쿼리에 맞지 않으면 닫는다(맞음 =
+  kind ∈ K, 또는 kind = place이고 category가 실효 그룹 prefix로 시작 — `explorePointMatchesQuery`). search 출처 popup은 칩으로
+  닫지 않는다. '전체'로 바꾼 경우와 truncated 응답은 닫는 근거가 아니다.
+- 빈 결과 문구에는 실효 그룹 라벨도 넣는다. 칩 상태는 URL에 싣지 않는다(1차 유지).
+- **모바일은 범위 밖**이다 — 모바일 지도에는 feature in-bounds 레이어가 없다. API는 플랫폼과 무관하므로 나중에 같은
+  `kinds`/`category_groups`를 쓰면 된다.
+
+## 6. 시험
+
+| 층 | 파일 | 내용 |
+|---|---|---|
+| API unit | `tests/unit/test_feature_selection.py` | §2.3 번역 표의 모든 행, 실효 kind마다 fuel exclude(`route`·`area`·`weather`), 형식·16 상한(중복 제거 뒤) |
+| API unit | `tests/unit/test_features_in_bounds_selection.py` | 라우터 — 선택자 전달, 옛 `category` 422 + counter, 검증 422 `details`, overfetch·후거르기 없음·truncated는 Map 값 |
+| API unit | `tests/unit/test_kor_travel_map_feature_match_echo.py` | 실제 client 해석 경로(`httpx.MockTransport`)로 echo 없음·null·타입 오류·집합 불일치 → 예외 + ERROR 로그 + 503 `FEATURE_FILTER_UNVERIFIED`, 순서만 다른 echo 통과, 반복 불일치에도 회로 닫힘, Map 422 `details` 전달 |
+| API integration | `tests/integration/test_features_api.py` | "주유소는 어떤 요청에도 in-bounds에 없다"(Map 의미를 흉내 낸 fake), `max_items == limit`, `PARAMETER_REMOVED`, Map 422 `details`, 실제 client로 echo 불일치 → 503 |
+| 계약 | `tests/unit/test_kor_travel_map_contract.py` | `FeatureMatchMeta.{match, exclude}`, Meta 결합, client 전송 query — PR-2a(#833) 재vendor 스냅샷 위에서 green |
+| vitest | `tests/MapFilterChips.test.tsx` | 11개 칩·중첩 group, 포함 상태(`aria-disabled`·설명·`aria-pressed` 유지·포함 채움), 대비(흰 칩·포함 채움), prefix 상수, 쿼리 정규화(접지 않음), 상태 전이, popup 출처 규칙 |
+| vitest | `tests/FeatureMapView.categoryChips.test.tsx` | 시퀀스 ①~⑤의 정확한 요청 순서(조회마다 화면 범위를 옮겨 캐시를 비켜 간다), 죽은 탭 재알림, popup 출처, 빈 결과 문구 |
+| vitest | `tests/apiClientInBoundsQuery.test.ts` | `category_groups` 반복 파라미터, 캐시(query) 키가 kinds와 groups를 구분 |
+| e2e(mocked) | `e2e/map-explore.e2e.ts` | 데스크톱·390px에서 11개 칩 모두 도달·단서(키보드 Tab 포함) |
+| e2e(canvas) | `e2e/map-explore.e2e.ts` `탐색 지도 분류 칩은 …` | 시퀀스 ①~⑤(같은 화면의 같은 쿼리는 viewport 캐시가 그리므로 "처음 보는 쿼리의 순서" + '0건'), '관광지'가 `category_groups=01000000`만 보내고 축제 마커가 섞이지 않음(목 응답 기준), 검색 출처 popup 유지 |
+
+- canvas e2e 제목은 모두 `test:e2e:map-canvas`의 `--grep` 목록에 이미 있는 '탐색 지도 분류 칩은'으로 시작한다 — 목록에 없는
+  canvas 시험은 어느 CI 단계에서도 돌지 않는다.
+- 다시 쓴 1차 고정 시험: "전부 고름 = 미선택" 접힘 단언(vitest·e2e), 칩 개수 `7` → `11`, "데스크톱 가로 스크롤 없음" → "모든 칩
+  도달 + 단서".
+
+## 7. 배포·롤백
+
+**순서**: Map PR-1(#1593) 머지 → PinVi PR-2a(기계적 재vendor) 머지 → 쌍 교체 → 배포 확인 3종(Map 설계 문서 §7) → **PinVi
+PR-2b(이 기능) 머지·쌍 교체** → live spec(§7.1).
+
+| 쌍(Map, PinVi) | 동작 |
+|---|---|
+| (PR-1 전, PR-2a 전) | 오늘 |
+| (PR-1, PR-2a) | 오늘과 같다. PinVi는 옛 `kind×4` 요청을 보내고 그 요청의 Filter는 main과 같다 |
+| (PR-1, PR-2b) | 분류 칩이 동작한다 |
+| (PR-1 전, PR-2a 이후) | 쌍 계약 preflight가 거부하므로 정상 경로로는 생기지 않는다. 실물이 어긋나면 PR-2b는 echo가 없어 503으로 닫힌다 |
+
+- **PR-2b → PR-2a 롤백**(같은 Map): 계약상 안전하다 — 옛 `kind`·`category`가 아직 받아들여진다(Map PR-5 전까지).
+- **수용한 구멍**: PR-2b 번들을 열어 둔 브라우저는 롤백된 API에 `category_groups`를 보낸다. 롤백된 API는 선언하지 않은 query를
+  조용히 버리므로 그 화면은 걸러지지 않은 결과를 보인다. 새로고침하면 해소된다. 출시 전 내부 테스트 단계라서 받아들인다.
+- **(PR-1, PR-2a) → 이전 쌍**: 둘을 함께 되돌린다. **Map PR-5 뒤**에는 PR-2b 이전 PinVi로 돌아갈 수 없다(옛 파라미터가 422) —
+  PR-5 배포 영수증에 이 롤백 창이 닫힌다고 적는다.
+- 마이그레이션·데이터 변경이 없다.
+
+### 7.1 배포 뒤 n150 live spec — 읽기 전용
+
+PR-2b 교체 뒤, 로그인 세션으로 PinVi API만 호출한다.
+
+- (a) `category_groups=02010000`의 items가 **1건 이상**이고, 모두 `kind=place`이며 category가 `0201`로 시작한다.
+- (b) 주유소가 있는 bbox에서 '전체'(파라미터 없음) items에 category가 `0602`로 시작하는 항목이 없다.
+- (c) 묶음과 항목: '전체'(주유소가 있는 bbox)와 분류 하나에 대해 각각 — A = items 모드 zoom(예: 14)에 `cluster_unit=sigungu`,
+  B = 같은 bbox·zoom의 items. B가 1건 이상이고 truncated가 아니면 **sum(A.feature_count) ≤ len(B.items)**(차이는 시군구 코드가
+  없는 feature 수). '전체' 쪽이 옛 불일치(묶음에만 주유소)의 회귀 시험이다.
+- (c′) `category_groups=06020000&cluster_unit=sido` → `clusters == []`. `cluster_unit=sido`에서 Σ{음식점, 카페} = Σ{음식점} +
+  Σ{카페}이고 각 항이 0보다 크다(`0201`·`0202`는 겹치지 않는다).
+- (c″) truncated가 아닌 같은 시점 연속 요청에서 count{음식점, 카페} = count{음식점} + count{카페}, 각 항 > 0.
+- (d) fail closed의 음성 경로는 live로 만들 수 없다 — §6 unit 시험이 맡는다.
+
+## 8. 후속(같은 결정의 나머지, 칩 출시와 독립)
+
+| PR | 저장소 | 내용 |
+|---|---|---|
+| PR-3 | Map | `/features` 목록(서명 keyset cursor 선행), search·nearby·by-target·contained-features를 같은 선택자 조각으로 |
+| PR-4a | PinVi | 기계적 재vendor(Map PR-3 머지 커밋) |
+| PR-4b | PinVi | nearby·search를 선택자로 옮기고 nearby 후거르기·overfetch(`transport_place_overlap.py`)를 없앤다 |
+| PR-5 | Map | 모든 공개 조회에서 옛 `kind`·`category`를 422 `PARAMETER_REMOVED`로 막고 적중 counter |
+| PR-6~8 | Map·PinVi | 재vendor, 옛 선언 삭제(14일 연속 0건) |
+| 후속 | PinVi | PinVi 옛 `category` 선언 제거(§3.2 종료 조건) |

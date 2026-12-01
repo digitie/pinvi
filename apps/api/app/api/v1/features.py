@@ -33,6 +33,7 @@ from app.clients.kor_travel_map import (
     KorTravelMapClient,
     KorTravelMapError,
     KorTravelMapFeatureNotFound,
+    KorTravelMapFilterEchoMismatch,
     KorTravelMapHttpClientDep,
     KorTravelMapRateLimited,
     KorTravelMapUnavailable,
@@ -50,6 +51,7 @@ from app.core.coord_range import (
     COORD_LON_MIN,
 )
 from app.core.deps import CurrentUserId, DbSession
+from app.core.removed_parameters import reject_removed_parameter
 from app.core.time import KST
 from app.middleware.location_audit import declare_location_audit
 from app.models.feature_suggestion import FeatureSuggestion
@@ -81,6 +83,7 @@ from app.services.category_labels import (
 )
 from app.services.feature_detail import best_match_enrichment, build_detail_card
 from app.services.feature_request import find_active_suggestion_by_external_ref
+from app.services.feature_selection import FeatureSelectionError, build_in_bounds_selection
 from app.services.transport_place_overlap import (
     overfetch_limit,
     without_transport_layer_features,
@@ -109,15 +112,14 @@ LNG_MIN, LNG_MAX = COORD_LON_MIN, COORD_LON_MAX
 LAT_MIN, LAT_MAX = COORD_LAT_MIN, COORD_LAT_MAX
 FEATURE_SUGGESTION_DAILY_LIMIT = 20
 DECIMAL_6 = Decimal("0.000001")
-# ADR-056: price 마커도 기본 뷰포트에 포함(주유소/휴게소 가격 등 일반 표시).
-_DEFAULT_INBOUNDS_KINDS: list[FeatureKind] = ["place", "event", "notice", "price"]
+# in-bounds 기본 kind(place·event·notice·price, ADR-056)는 `services/feature_selection.py`가 갖는다.
 # #635 도형 요청 상한. 웹은 줌 14 이상 한 화면과 limit 100을 보낸다
 # (4K 화면·기울임 60°에서도 0.5° 안팎이라 1.0°는 여유가 있다).
 # Map은 도형을 bbox로 자르지 않으므로 범위와 건수를 서버에서 직접 묶는다.
 GEOMETRY_MAX_SPAN_DEG = 1.0
 GEOMETRY_MAX_ITEMS = 200
-# Map `/v1/features/in-bounds` max_items·`/v1/features/nearby` page_size 상한(vendored user OpenAPI).
-MAP_IN_BOUNDS_MAX_ITEMS = 2000
+# Map `/v1/features/nearby` page_size 상한(vendored user OpenAPI). in-bounds는 응답을 거르지 않아
+# 여유분을 더 청하지 않는다 — `limit`(≤2000 = Map `max_items` 상한)을 그대로 보낸다.
 MAP_NEARBY_MAX_PAGE_SIZE = 500
 _DEFAULT_NEARBY_KINDS: list[FeatureKind] = ["place"]
 
@@ -147,15 +149,41 @@ def normalize_asof_query(value: datetime | None) -> datetime | None:
     return value.replace(tzinfo=KST)
 
 
+# Map 선택자 422(ADR-134)의 `details` 중 PinVi 422 본문에 옮기는 키(`forward_details`). 나머지는 버린다.
+_FORWARDED_SELECTOR_DETAIL_KEYS: frozenset[str] = frozenset(
+    {
+        "unknown_categories",
+        "invalid_selectors",
+        "unknown_kinds",
+        "max_items",
+        "received",
+        "parameter",
+        "max_length",
+    }
+)
+
+
 @contextmanager
-def _map_kor_travel_map_errors() -> Iterator[None]:
+def _map_kor_travel_map_errors(*, forward_details: bool = False) -> Iterator[None]:
     """kor-travel-map 도메인 예외 → HTTP status 변환 (T-178 저하 정책).
 
     transient(타임아웃/연결/5xx) = 503 FEATURE_SERVICE_UNAVAILABLE,
     429/409 = RATE_LIMITED(+Retry-After), 4xx = 422, 404 = RESOURCE_NOT_FOUND.
+    선택자 echo 불일치(fail closed, Map ADR-134) = 503 FEATURE_FILTER_UNVERIFIED — 장애와 구분되는 code다.
+
+    ``forward_details``면 Map 422의 problem ``details`` 중 선택자 검증 키(`_FORWARDED_SELECTOR_DETAIL_KEYS`)만 PinVi
+    422 본문에 싣는다(in-bounds — 카탈로그 밖·깊이 0 코드는 Map이 판정한다).
     """
     try:
         yield
+    except KorTravelMapFilterEchoMismatch as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail={
+                "code": "FEATURE_FILTER_UNVERIFIED",
+                "message": "지도 feature 서비스가 요청한 분류 필터를 확인해 주지 않았습니다.",
+            },
+        ) from exc
     except KorTravelMapFeatureNotFound as exc:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -173,12 +201,21 @@ def _map_kor_travel_map_errors() -> Iterator[None]:
             headers=headers,
         ) from exc
     except KorTravelMapBadRequest as exc:
+        detail: dict[str, Any] = {
+            "code": exc.code or "VALIDATION_ERROR",
+            "message": "잘못된 feature 요청입니다.",
+        }
+        if forward_details and exc.details:
+            # 선택자 검증 키만 옮긴다 — Map 내부 파라미터 이름·되돌린 입력 같은 다른 키는 싣지 않는다.
+            forwarded = {
+                key: value
+                for key, value in exc.details.items()
+                if key in _FORWARDED_SELECTOR_DETAIL_KEYS
+            }
+            if forwarded:
+                detail["details"] = forwarded
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-            detail={
-                "code": exc.code or "VALIDATION_ERROR",
-                "message": "잘못된 feature 요청입니다.",
-            },
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=detail
         ) from exc
     except KorTravelMapUnavailable as exc:
         raise HTTPException(
@@ -419,12 +456,45 @@ async def features_in_bounds(
     bbox: Annotated[str, Query(description="lng_min,lat_min,lng_max,lat_max")],
     zoom: Annotated[int, Query(ge=MIN_ZOOM, le=MAX_ZOOM)],
     kinds: Annotated[list[FeatureKind] | None, Query()] = None,
-    category: Annotated[str | None, Query()] = None,
+    category_groups: Annotated[
+        list[str] | None,
+        Query(
+            description=(
+                "장소(place) 분류 그룹 반복 파라미터(8자리 분류 코드 — 그 하위 분류 전체). "
+                "`kinds`와 OR로 합친다. kinds + category_groups는 중복 제거 뒤 16개까지."
+            )
+        ),
+    ] = None,
+    category: Annotated[
+        str | None,
+        Query(
+            deprecated=True,
+            description="없앤 파라미터 — 값을 보내면 422 PARAMETER_REMOVED. `category_groups`를 쓴다.",
+        ),
+    ] = None,
     cluster_unit: Annotated[str | None, Query()] = None,
     limit: Annotated[int, Query(ge=1, le=2000)] = 500,
     include_geometry: Annotated[bool, Query()] = False,
 ) -> Envelope[FeaturesInBoundsResponse]:
-    """viewport 내 feature(`items`) + 서버 클러스터(`clusters`). 클러스터링은 kor_travel_map 책임."""
+    """viewport 내 feature(`items`) + 서버 클러스터(`clusters`). 클러스터링은 kor_travel_map 책임.
+
+    필터는 kinds와 (place 중 category_groups 분류)의 합집합(OR)이고 둘 다 비면 기본 4 kind다. 주유소 계층은 실효 kind마다
+    Map `exclude`로 서버에서 뺀다 — 묶음 개수와 항목 목록이 같은 Map 술어에서 나온다
+    (`services/feature_selection.py`, `docs/architecture/explore-map-category-chips.md`).
+    """
+    if category is not None:
+        reject_removed_parameter(
+            route="/features/in-bounds",
+            parameter="category",
+            message="category는 category_groups로 바뀌었습니다.",
+        )
+    try:
+        selection = build_in_bounds_selection(kinds, category_groups)
+    except FeatureSelectionError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail={"code": "VALIDATION_ERROR", "message": str(exc), "details": exc.details},
+        ) from exc
     if include_geometry and zoom < 14:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
@@ -449,39 +519,36 @@ async def features_in_bounds(
             },
         )
     # 도형 건수는 잘라서 묶는다(기본 limit 500을 거절하지 않는다).
-    # 넘친 건은 Map의 truncated로 드러난다.
+    # 넘친 건은 Map의 truncated로 드러난다. 응답을 거르지 않으므로 여유분을 더 청하지 않는다.
     max_items = min(limit, GEOMETRY_MAX_ITEMS) if include_geometry else limit
-    # 점 요청은 transport 레이어 몫을 거른 뒤에도 limit을 채우도록 여유분을 더 청한다(도형 요청은 그대로).
-    upstream_items = (
-        max_items
-        if include_geometry
-        else overfetch_limit(max_items, ceiling=MAP_IN_BOUNDS_MAX_ITEMS)
-    )
-    with _map_kor_travel_map_errors():
+    with _map_kor_travel_map_errors(forward_details=True):
         data = await client.features_in_bounds(
             min_lon=bbox_obj.lng_min,
             min_lat=bbox_obj.lat_min,
             max_lon=bbox_obj.lng_max,
             max_lat=bbox_obj.lat_max,
-            kinds=[str(k) for k in (kinds or _DEFAULT_INBOUNDS_KINDS)],
-            category=category,
+            match=list(selection.match),
+            exclude=list(selection.exclude),
             zoom=zoom,
             cluster_unit=cluster_unit,
-            max_items=upstream_items,
+            max_items=max_items,
             include_geometry=include_geometry,
         )
     labels = await get_category_labels(client)
-    # 주유소·교통 돌발은 transport 레이어가 그린다 — 장소 layer에서 빼 토글을 따르고 중복을 없앤다.
-    items = without_transport_layer_features(
-        [
-            _summary_from_kor_travel_map(x, labels)
-            for x in data.get("items", [])
-            if isinstance(x, dict)
-        ],
-        requested_category=category,
-    )
+    items = [
+        _summary_from_kor_travel_map(x, labels)
+        for x in data.get("items", [])
+        if isinstance(x, dict)
+    ]
     trimmed = len(items) > max_items
-    items = items[:max_items]
+    if trimmed:
+        # Map은 `max_items`를 넘겨 주지 않는다 — 넘겼다면 계약 위반이라 남기고 자른다(거르기가 아니라 상한 방어).
+        log.warning(
+            "features_in_bounds.trimmed_over_max_items",
+            received=len(items),
+            max_items=max_items,
+        )
+        items = items[:max_items]
     clusters = [
         _cluster_from_kor_travel_map(x) for x in data.get("clusters", []) if isinstance(x, dict)
     ]

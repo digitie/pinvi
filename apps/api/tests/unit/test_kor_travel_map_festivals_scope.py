@@ -20,6 +20,9 @@ from app.clients.kor_travel_map import (
     KorTravelMapUnavailable,
 )
 
+# in-bounds는 선택자(`match`)를 늘 보낸다 — 200 응답은 그 echo를 싣는다(Map ADR-134). 다른 경로에는 무해하다.
+_ECHO_META: dict[str, object] = {"feature_match": {"match": ["place"], "exclude": []}}
+
 Handler = Callable[[httpx.Request], httpx.Response]
 _MONTHLY = {
     "data": {"months": [], "items": []},
@@ -53,10 +56,12 @@ async def test_festival_timeouts_do_not_cut_search_detail_or_viewport() -> None:
         if request.url.path == "/v1/public/festivals/monthly":
             raise httpx.ReadTimeout("cold month", request=request)
         if request.url.path == "/v1/features/search":
-            return httpx.Response(200, json={"data": {"items": []}, "meta": {}})
+            return httpx.Response(200, json={"data": {"items": []}, "meta": _ECHO_META})
         if request.url.path == "/v1/features/in-bounds":
-            return httpx.Response(200, json={"data": {"items": [], "clusters": []}, "meta": {}})
-        return httpx.Response(200, json={"data": {"feature_id": "f_x"}, "meta": {}})
+            return httpx.Response(
+                200, json={"data": {"items": [], "clusters": []}, "meta": _ECHO_META}
+            )
+        return httpx.Response(200, json={"data": {"feature_id": "f_x"}, "meta": _ECHO_META})
 
     client = _client(handler)
     for month in (1, 2, 3):
@@ -69,7 +74,7 @@ async def test_festival_timeouts_do_not_cut_search_detail_or_viewport() -> None:
     assert (await client.search_features(q="안동하회마을"))["items"] == []
     assert await client.get_feature("f_x") == {"feature_id": "f_x"}
     await client.features_in_bounds(
-        min_lon=128.0, min_lat=36.0, max_lon=129.0, max_lat=37.0, zoom=9
+        min_lon=128.0, min_lat=36.0, max_lon=129.0, max_lat=37.0, zoom=9, match=["place"]
     )
     await client.aclose()
 
@@ -81,7 +86,7 @@ async def test_monthly_gets_a_longer_read_budget_only_for_itself() -> None:
         seen[request.url.path] = dict(request.extensions["timeout"])
         if request.url.path == "/v1/public/festivals/monthly":
             return httpx.Response(200, json=_MONTHLY)
-        return httpx.Response(200, json={"data": {"feature_id": "f_x"}, "meta": {}})
+        return httpx.Response(200, json={"data": {"feature_id": "f_x"}, "meta": _ECHO_META})
 
     client = _client(handler)
     await client.public_festivals_monthly(year=2026, month=1)
@@ -132,7 +137,7 @@ async def test_cached_month_is_a_copy_callers_cannot_mutate() -> None:
     def handler(request: httpx.Request) -> httpx.Response:
         return httpx.Response(
             200,
-            json={"data": {"months": [], "items": [{"feature_id": "f_a"}]}, "meta": {}},
+            json={"data": {"months": [], "items": [{"feature_id": "f_a"}]}, "meta": _ECHO_META},
         )
 
     client = _client(handler)
@@ -206,7 +211,7 @@ async def test_cold_months_cannot_take_the_shared_slots_from_search() -> None:
         if request.url.path == "/v1/public/festivals/monthly":
             await release.wait()
             return httpx.Response(200, json=_MONTHLY)
-        return httpx.Response(200, json={"data": {"items": []}, "meta": {}})
+        return httpx.Response(200, json={"data": {"items": []}, "meta": _ECHO_META})
 
     client = _async_client(handler)
     slow = [

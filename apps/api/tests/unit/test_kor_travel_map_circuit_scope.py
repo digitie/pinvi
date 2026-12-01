@@ -30,8 +30,11 @@ from app.clients.kor_travel_map_weather import (
 )
 from app.core.config import Settings
 
+# in-bounds는 선택자(`match`)를 늘 보낸다 — 200 응답은 그 echo를 싣는다(Map ADR-134). 다른 경로에는 무해하다.
+_ECHO_META: dict[str, object] = {"feature_match": {"match": ["place"], "exclude": []}}
+
 Handler = Callable[[httpx.Request], httpx.Response]
-_OK = {"data": {}, "meta": {}}
+_OK = {"data": {}, "meta": _ECHO_META}
 
 
 def _client(handler: Handler, **kwargs: object) -> KorTravelMapClient:
@@ -47,7 +50,7 @@ def _client(handler: Handler, **kwargs: object) -> KorTravelMapClient:
 
 async def _in_bounds(client: KorTravelMapClient) -> object:
     return await client.features_in_bounds(
-        min_lon=124.8, min_lat=34.94, max_lon=130.2, max_lat=38.03, zoom=7
+        min_lon=124.8, min_lat=34.94, max_lon=130.2, max_lat=38.03, zoom=7, match=["place"]
     )
 
 
@@ -97,8 +100,8 @@ async def test_viewport_timeouts_do_not_cut_search_detail_or_batch() -> None:
         if request.url.path == "/v1/features/in-bounds":
             raise httpx.ReadTimeout("slow nationwide viewport", request=request)
         if request.url.path == "/v1/features/search":
-            return httpx.Response(200, json={"data": {"items": []}, "meta": {}})
-        return httpx.Response(200, json={"data": {"feature_id": "f_x"}, "meta": {}})
+            return httpx.Response(200, json={"data": {"items": []}, "meta": _ECHO_META})
+        return httpx.Response(200, json={"data": {"feature_id": "f_x"}, "meta": _ECHO_META})
 
     client = _client(handler)
     for _ in range(3):
@@ -116,7 +119,9 @@ async def test_viewport_timeouts_do_not_cut_search_detail_or_batch() -> None:
 async def test_feature_failures_do_not_cut_the_viewport() -> None:
     def handler(request: httpx.Request) -> httpx.Response:
         if request.url.path == "/v1/features/in-bounds":
-            return httpx.Response(200, json={"data": {"items": [], "clusters": []}, "meta": {}})
+            return httpx.Response(
+                200, json={"data": {"items": [], "clusters": []}, "meta": _ECHO_META}
+            )
         raise httpx.ReadTimeout("slow detail", request=request)
 
     client = _client(handler)
@@ -134,7 +139,7 @@ async def test_weather_timeouts_never_open_the_map_feature_circuits() -> None:
         sent.append(request.url.path)
         if request.url.path.startswith("/v1/service/weather/"):
             raise httpx.ReadTimeout("slow weather", request=request)
-        return httpx.Response(200, json={"data": {"items": [], "clusters": []}, "meta": {}})
+        return httpx.Response(200, json={"data": {"items": [], "clusters": []}, "meta": _ECHO_META})
 
     client = _client(handler)
     weather = KorTravelMapWeatherClient(client)
@@ -157,7 +162,7 @@ async def test_transport_failures_never_open_the_map_feature_circuits() -> None:
     def handler(request: httpx.Request) -> httpx.Response:
         if request.url.path.startswith("/v1/service/transport/"):
             raise httpx.ReadTimeout("slow transport", request=request)
-        return httpx.Response(200, json={"data": {"items": [], "clusters": []}, "meta": {}})
+        return httpx.Response(200, json={"data": {"items": [], "clusters": []}, "meta": _ECHO_META})
 
     client = _client(handler)
     transport = KorTravelMapTransportClient(client)
@@ -181,7 +186,7 @@ async def test_stale_disconnect_on_get_is_resent_once_even_without_retry() -> No
             raise httpx.RemoteProtocolError(
                 "Server disconnected without sending a response.", request=request
             )
-        return httpx.Response(200, json={"data": {"items": []}, "meta": {}})
+        return httpx.Response(200, json={"data": {"items": []}, "meta": _ECHO_META})
 
     client = _client(handler)
     transport = KorTravelMapTransportClient(client)
@@ -275,7 +280,7 @@ async def test_public_marker_layers_use_the_viewport_circuit() -> None:
     def handler(request: httpx.Request) -> httpx.Response:
         if request.url.path.endswith("/map-markers"):
             raise httpx.ReadTimeout("slow nationwide markers", request=request)
-        return httpx.Response(200, json={"data": {"items": []}, "meta": {}})
+        return httpx.Response(200, json={"data": {"items": []}, "meta": _ECHO_META})
 
     client = _client(handler)
     for _ in range(3):

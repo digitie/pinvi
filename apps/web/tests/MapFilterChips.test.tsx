@@ -2,18 +2,27 @@ import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { TransportLayer } from '@pinvi/schemas';
 import { describe, expect, it, vi } from 'vitest';
-import { MapFilterChips } from '@/components/map/MapFilterChips';
+import { MapFilterChips, type MapFilterChipsProps } from '@/components/map/MapFilterChips';
 import { MapLayerControls } from '@/components/map/MapLayerControls';
 import {
+  CATEGORY_GROUP_INCLUDED_DESCRIPTION,
+  EMPTY_EXPLORE_FILTER,
+  EXPLORE_CATEGORY_GROUPS,
   EXPLORE_KIND_FILTERS,
   TRANSPORT_CHIP_COLOR,
-  exploreKindLabels,
-  orderedExploreKinds,
+  exploreFilterLabels,
+  exploreFilterQuery,
+  exploreFilterQueryKey,
+  explorePointMatchesQuery,
+  toggleExploreGroup,
   toggleExploreKind,
+  type ExploreCategoryGroup,
+  type ExploreFilterState,
   type ExploreKindFilter,
 } from '@/lib/exploreKindFilters';
 import { measureScrollCue } from '@/lib/useScrollCue';
-import { KIND_MARKER, paletteHex } from '@pinvi/domain';
+import { CATEGORY_MARKER, KIND_MARKER, paletteHex } from '@pinvi/domain';
+import { colors } from '@pinvi/design-tokens';
 import type { TransportLayersState } from '@/lib/useTransportLayers';
 
 function transport(over: Partial<TransportLayersState> = {}): TransportLayersState {
@@ -39,29 +48,55 @@ function transport(over: Partial<TransportLayersState> = {}): TransportLayersSta
   };
 }
 
-/** 탐색 지도 검색창 아래 분류 칩 줄(소유자 요청 2026-11-29). */
+function filters(
+  kinds: ExploreKindFilter[] = [],
+  groups: ExploreCategoryGroup[] = [],
+): ExploreFilterState {
+  return { kinds: new Set(kinds), groups: new Set(groups) };
+}
+
+function renderChips(over: Partial<MapFilterChipsProps> = {}) {
+  const props: MapFilterChipsProps = {
+    filters: EMPTY_EXPLORE_FILTER,
+    onToggleKind: vi.fn(),
+    onToggleGroup: vi.fn(),
+    onClear: vi.fn(),
+    transport: transport(),
+    ...over,
+  };
+  return { props, ...render(<MapFilterChips {...props} />) };
+}
+
+/** 탐색 지도 검색창 아래 분류 칩 줄(2026-11-29 kind, 2026-12-01 장소 세부 분류 — OR). */
 describe('MapFilterChips', () => {
-  it('분류 칩과 교통 레이어 칩이 aria-pressed 토글 버튼으로 한 줄에 놓인다', () => {
-    render(
-      <MapFilterChips
-        kinds={new Set<ExploreKindFilter>(['event'])}
-        onToggleKind={vi.fn()}
-        onClearKinds={vi.fn()}
-        transport={transport()}
-      />,
-    );
+  it('[전체][장소] ⎸ [관광지][음식점][카페][숙박] ⎸ [축제·행사][공지][휴게소 유가] + 교통 2개 = 11개', () => {
+    renderChips({ filters: filters(['event']) });
     const kinds = screen.getByRole('group', { name: '장소 분류' });
     expect(
       within(kinds)
         .getAllByRole('button')
         .map((b) => b.textContent),
-    ).toEqual(['전체', '장소', '축제·행사', '공지', '휴게소 유가']);
-    // 분류를 골랐으면 '전체'는 눌리지 않는다.
+    ).toEqual([
+      '전체',
+      '장소',
+      '관광지',
+      '음식점',
+      '카페',
+      '숙박',
+      '축제·행사',
+      '공지',
+      '휴게소 유가',
+    ]);
+    // 분류 4개는 장소 칩 바로 뒤의 중첩 group이다.
+    const nested = within(kinds).getByRole('group', { name: '장소 세부 분류' });
+    expect(
+      within(nested)
+        .getAllByRole('button')
+        .map((b) => b.textContent),
+    ).toEqual(['관광지', '음식점', '카페', '숙박']);
+    expect(screen.getByTestId('map-filter-chips').querySelectorAll('button')).toHaveLength(11);
+    // 고른 것이 있으면 '전체'는 눌리지 않는다.
     expect(within(kinds).getByRole('button', { name: '전체' })).toHaveAttribute(
-      'aria-pressed',
-      'false',
-    );
-    expect(within(kinds).getByRole('button', { name: '장소' })).toHaveAttribute(
       'aria-pressed',
       'false',
     );
@@ -80,21 +115,15 @@ describe('MapFilterChips', () => {
     );
   });
 
-  it('칩을 누르면(마우스·키보드) 분류 필터와 기존 교통 레이어 토글을 그대로 부른다', async () => {
+  it('칩을 누르면(마우스·키보드) kind·분류 필터와 기존 교통 레이어 토글을 그대로 부른다', async () => {
     const user = userEvent.setup();
-    const onToggleKind = vi.fn();
     const state = transport();
-    render(
-      <MapFilterChips
-        kinds={new Set()}
-        onToggleKind={onToggleKind}
-        onClearKinds={vi.fn()}
-        transport={state}
-      />,
-    );
+    const { props } = renderChips({ transport: state });
 
+    await user.click(screen.getByRole('button', { name: '음식점' }));
+    expect(props.onToggleGroup).toHaveBeenLastCalledWith('02010000');
     await user.click(screen.getByRole('button', { name: '공지' }));
-    expect(onToggleKind).toHaveBeenLastCalledWith('notice');
+    expect(props.onToggleKind).toHaveBeenLastCalledWith('notice');
     // 공지 → 휴게소 유가 → 주유소 → 교통 돌발.
 
     // Tab으로 차례로 닿고 Space/Enter로 토글된다(가로 스크롤 줄의 키보드 접근). 누른 칩(공지)에서 출발한다.
@@ -110,17 +139,50 @@ describe('MapFilterChips', () => {
   });
 
   it('교통 레이어 기능이 꺼져 있으면 교통 칩 없이 분류 칩만 그린다', () => {
-    render(
-      <MapFilterChips
-        kinds={new Set()}
-        onToggleKind={vi.fn()}
-        onClearKinds={vi.fn()}
-        transport={transport({ visible: false })}
-      />,
-    );
+    renderChips({ transport: transport({ visible: false }) });
     expect(screen.getByRole('group', { name: '장소 분류' })).toBeInTheDocument();
     expect(screen.queryByRole('group', { name: '지도 레이어 표시' })).toBeNull();
     expect(screen.queryByTestId('transport-layer-toggle-fuel_station')).toBeNull();
+  });
+});
+
+describe('"장소에 포함" 상태(장소가 켜져 있을 때 분류 칩 4개)', () => {
+  it('넷 모두 aria-disabled·설명·포함 표시를 달고, 고른 분류는 aria-pressed="true"와 눌린 모양을 유지한다', () => {
+    renderChips({ filters: filters(['place'], ['02010000', '03000000']) });
+    for (const group of EXPLORE_CATEGORY_GROUPS) {
+      const chip = screen.getByTestId(`map-group-chip-${group.code}`);
+      expect(chip, group.label).toHaveAttribute('aria-disabled', 'true');
+      expect(chip, group.label).toHaveAccessibleDescription(CATEGORY_GROUP_INCLUDED_DESCRIPTION);
+      expect(within(chip).getByTestId('map-chip-included')).toBeInTheDocument();
+    }
+    // 보존된 분류: 눌림·ink 채움·흰 원 위 아이콘 — 화면 밖 눌린 칩 단서(`[aria-pressed="true"]`)가 계속 동작한다.
+    const kept = screen.getByTestId('map-group-chip-02010000');
+    expect(kept).toHaveAttribute('aria-pressed', 'true');
+    expect(kept).toHaveClass('bg-ink');
+    expect(within(kept).getByTestId('map-chip-icon')).toHaveClass('bg-canvas');
+    // 고르지 않은 분류: 안 눌림 + 포함 채움(surface-strong).
+    const other = screen.getByTestId('map-group-chip-01000000');
+    expect(other).toHaveAttribute('aria-pressed', 'false');
+    expect(other).toHaveClass('bg-surface-strong');
+    expect(screen.getByTestId('map-kind-chip-place')).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('장소가 꺼져 있으면 분류 칩은 보통 토글이다(aria-disabled·포함 표시 없음)', () => {
+    renderChips({ filters: filters(['event'], ['02010000']) });
+    const chip = screen.getByTestId('map-group-chip-02010000');
+    expect(chip).toHaveAttribute('aria-pressed', 'true');
+    expect(chip).not.toHaveAttribute('aria-disabled');
+    expect(chip).not.toHaveAttribute('aria-describedby');
+    expect(within(chip).queryByTestId('map-chip-included')).toBeNull();
+  });
+
+  it('포함 상태에서도 칩은 눌린다 — 부모가 죽은 탭 안내를 낸다(disabled가 아니다)', async () => {
+    const user = userEvent.setup();
+    const { props } = renderChips({ filters: filters(['place']) });
+    const chip = screen.getByTestId('map-group-chip-02010000');
+    expect(chip).toBeEnabled();
+    await user.click(chip);
+    expect(props.onToggleGroup).toHaveBeenCalledWith('02010000');
   });
 });
 
@@ -139,45 +201,69 @@ function contrast(a: string, b: string): number {
 
 // 소유자 결정 2026-11-30 B안 — 칩 아이콘은 지도 마커와 같은 팔레트 색이다.
 describe('칩 아이콘 분류별 색', () => {
-  it('kind 칩은 마커 kind 기본색, 교통 돌발은 Map 돌발 마커 색과 같다', () => {
-    render(
-      <MapFilterChips
-        kinds={new Set()}
-        onToggleKind={vi.fn()}
-        onClearKinds={vi.fn()}
-        transport={transport()}
-      />,
-    );
+  it('kind 칩은 마커 kind 기본색, 분류 칩은 마커 카테고리 색, 교통 돌발은 Map 돌발 마커 색과 같다', () => {
+    renderChips();
     const colorOf = (testId: string) =>
       within(screen.getByTestId(testId)).getByTestId('map-chip-icon').dataset.markerColor;
     expect(colorOf('map-kind-chip-place')).toBe(KIND_MARKER.place!.color);
     expect(colorOf('map-kind-chip-event')).toBe(KIND_MARKER.event!.color);
     expect(colorOf('map-kind-chip-notice')).toBe(KIND_MARKER.notice!.color);
+    expect(colorOf('map-group-chip-01000000')).toBe(CATEGORY_MARKER['관광명소']!.color);
+    expect(colorOf('map-group-chip-02010000')).toBe(CATEGORY_MARKER['음식점']!.color);
+    expect(colorOf('map-group-chip-02020000')).toBe(CATEGORY_MARKER['카페']!.color);
+    expect(colorOf('map-group-chip-03000000')).toBe(CATEGORY_MARKER['숙박']!.color);
+    // 분류 칩 아이콘의 글자색 토큰 클래스(Tailwind가 실제 CSS를 만드는 이름) — 관광지 P-11·음식점 P-01·카페 P-12·숙박 P-10.
+    for (const [code, cls] of [
+      ['01000000', 'text-marker-p-11'],
+      ['02010000', 'text-marker-p-01'],
+      ['02020000', 'text-marker-p-12'],
+      ['03000000', 'text-marker-p-10'],
+    ] as const) {
+      expect(
+        within(screen.getByTestId(`map-group-chip-${code}`)).getByTestId('map-chip-icon'),
+        code,
+      ).toHaveClass(cls);
+    }
     expect(colorOf('transport-layer-toggle-highway_incident')).toBe('P-13');
     expect(
       within(screen.getByTestId('map-kind-chip-event')).getByTestId('map-chip-icon'),
     ).toHaveClass('text-marker-p-11');
   });
 
+  it('분류 칩 팔레트 키는 CATEGORY_MARKER에서 온다(관광지 P-11·음식점 P-01·카페 P-12·숙박 P-10)', () => {
+    expect(EXPLORE_CATEGORY_GROUPS.map((g) => [g.label, g.paletteKey, g.color])).toEqual([
+      ['관광지', '관광명소', 'P-11'],
+      ['음식점', '음식점', 'P-01'],
+      ['카페', '카페', 'P-12'],
+      ['숙박', '숙박', 'P-10'],
+    ]);
+    for (const group of EXPLORE_CATEGORY_GROUPS) {
+      expect(group.color).toBe(CATEGORY_MARKER[group.paletteKey]!.color);
+    }
+  });
+
   it('모든 칩 아이콘 색은 흰 바탕(안 눌림 칩·눌린 칩의 흰 원) 위 비텍스트 대비 3:1 이상이다', () => {
-    const colors = [
+    const chipColors = [
       ...EXPLORE_KIND_FILTERS.map((f) => f.color),
+      ...EXPLORE_CATEGORY_GROUPS.map((g) => g.color),
       ...Object.values(TRANSPORT_CHIP_COLOR),
     ];
-    for (const color of colors) {
-      expect(contrast(paletteHex(color), '#ffffff'), color).toBeGreaterThanOrEqual(3);
+    for (const color of chipColors) {
+      expect(contrast(paletteHex(color), colors.canvas), color).toBeGreaterThanOrEqual(3);
+    }
+  });
+
+  it('분류 칩 아이콘은 포함 채움(surface-strong) 위에서도 3:1 이상이다', () => {
+    for (const group of EXPLORE_CATEGORY_GROUPS) {
+      expect(
+        contrast(paletteHex(group.color), colors['surface-strong']),
+        group.label,
+      ).toBeGreaterThanOrEqual(3);
     }
   });
 
   it('눌린 칩은 색이 아니라 채움·aria-pressed로 구분하고, 아이콘은 흰 원 위에 남는다', () => {
-    render(
-      <MapFilterChips
-        kinds={new Set<ExploreKindFilter>(['place'])}
-        onToggleKind={vi.fn()}
-        onClearKinds={vi.fn()}
-        transport={transport()}
-      />,
-    );
+    renderChips({ filters: filters(['place']) });
     const pressed = screen.getByTestId('map-kind-chip-place');
     expect(pressed).toHaveAttribute('aria-pressed', 'true');
     expect(pressed).toHaveClass('bg-ink');
@@ -188,64 +274,135 @@ describe('칩 아이콘 분류별 색', () => {
   });
 });
 
-describe('orderedExploreKinds', () => {
-  it('고른 순서와 무관하게 칩 순서로 고정한다(같은 조합 = 같은 캐시 키·쿼리)', () => {
-    expect(orderedExploreKinds(new Set<ExploreKindFilter>(['notice', 'place']))).toEqual([
-      'place',
-      'notice',
-    ]);
-    expect(orderedExploreKinds(new Set())).toEqual([]);
-  });
-
-  it('칩 목록은 서버 기본 kind(place·event·notice·price)와 같은 집합이라 전부 고름 = 미선택(빈 쿼리)', () => {
-    // apps/api/app/api/v1/features.py `_DEFAULT_INBOUNDS_KINDS`.
-    expect(EXPLORE_KIND_FILTERS.map((f) => f.kind)).toEqual(['place', 'event', 'notice', 'price']);
-    const all = new Set<ExploreKindFilter>(EXPLORE_KIND_FILTERS.map((f) => f.kind));
-    expect(orderedExploreKinds(all)).toEqual(orderedExploreKinds(new Set()));
-    // 마지막 칩을 켜 전부가 되면 빈 선택(= '전체')으로 접힌다.
-    let selected: ReadonlySet<ExploreKindFilter> = new Set();
-    for (const kind of ['place', 'event', 'notice'] as const) {
-      selected = toggleExploreKind(selected, kind);
+describe('EXPLORE_CATEGORY_GROUPS', () => {
+  it('prefix = 코드에서 끝의 `00` 쌍을 뗀 값(popup 판정용)', () => {
+    for (const group of EXPLORE_CATEGORY_GROUPS) {
+      expect(group.prefix, group.label).toBe(group.code.replace(/(00)+$/, ''));
+      expect(group.code).toMatch(/^\d{8}$/);
     }
-    expect([...selected]).toEqual(['place', 'event', 'notice']);
-    expect([...toggleExploreKind(selected, 'price')]).toEqual([]);
-    expect([...toggleExploreKind(new Set(), 'event')]).toEqual(['event']);
-    expect([...toggleExploreKind(new Set<ExploreKindFilter>(['event']), 'event')]).toEqual([]);
+    expect(EXPLORE_CATEGORY_GROUPS.map((g) => g.code)).toEqual([
+      '01000000',
+      '02010000',
+      '02020000',
+      '03000000',
+    ]);
+  });
+});
+
+describe('상태 → 실효 쿼리(exploreFilterQuery)', () => {
+  it('칩 순서로 고정한다(같은 조합 = 같은 캐시 키·쿼리)', () => {
+    expect(exploreFilterQuery(filters(['notice', 'place']))).toEqual({
+      kinds: ['place', 'notice'],
+      categoryGroups: [],
+    });
+    expect(exploreFilterQuery(filters([], ['03000000', '02010000']))).toEqual({
+      kinds: [],
+      categoryGroups: ['02010000', '03000000'],
+    });
+    expect(exploreFilterQuery(EMPTY_EXPLORE_FILTER)).toEqual({ kinds: [], categoryGroups: [] });
   });
 
-  it('빈 결과 문구의 분류 이름은 칩 순서로 쉼표로 잇는다', () => {
-    expect(exploreKindLabels(new Set<ExploreKindFilter>(['notice', 'event']))).toBe(
-      '축제·행사, 공지',
+  it('장소가 켜져 있으면 분류를 보내지 않는다(장소가 모든 분류를 포함한다)', () => {
+    expect(exploreFilterQuery(filters(['place'], ['02010000']))).toEqual({
+      kinds: ['place'],
+      categoryGroups: [],
+    });
+  });
+
+  it('kind 4개가 모두 켜지면 쿼리는 기본(= 전체)과 같다 — 칩 상태는 접지 않는다', () => {
+    // apps/api/app/services/feature_selection.py `DEFAULT_IN_BOUNDS_KINDS`.
+    expect(EXPLORE_KIND_FILTERS.map((f) => f.kind)).toEqual(['place', 'event', 'notice', 'price']);
+    let state: ExploreFilterState = EMPTY_EXPLORE_FILTER;
+    for (const kind of ['place', 'event', 'notice', 'price'] as const) {
+      state = toggleExploreKind(state, kind);
+    }
+    // 1차의 "전부 고르면 '전체'로 접는다" 규칙은 없앴다 — 네 칩은 눌린 채 남는다.
+    expect([...state.kinds]).toEqual(['place', 'event', 'notice', 'price']);
+    expect(exploreFilterQueryKey(exploreFilterQuery(state))).toBe(
+      exploreFilterQueryKey(exploreFilterQuery(EMPTY_EXPLORE_FILTER)),
+    );
+  });
+
+  it('쿼리 키는 kind와 분류를 구분한다', () => {
+    expect(exploreFilterQueryKey({ kinds: ['place'], categoryGroups: [] })).toBe('k=place|g=');
+    expect(exploreFilterQueryKey({ kinds: [], categoryGroups: ['02010000'] })).toBe(
+      'k=|g=02010000',
     );
   });
 });
 
-describe("'전체' 칩", () => {
-  it('분류를 고르지 않으면 눌려 있고, 누르면 분류 선택을 푼다', async () => {
-    const user = userEvent.setup();
-    const onClearKinds = vi.fn();
-    const { rerender } = render(
-      <MapFilterChips
-        kinds={new Set()}
-        onToggleKind={vi.fn()}
-        onClearKinds={onClearKinds}
-        transport={null}
-      />,
+describe('칩 상태 전이(§2.2)', () => {
+  it('장소 칩·다른 kind 칩은 K만 토글하고 G는 그대로다', () => {
+    const start = filters([], ['02010000']);
+    expect(toggleExploreKind(start, 'place')).toEqual(filters(['place'], ['02010000']));
+    expect(toggleExploreKind(start, 'event')).toEqual(filters(['event'], ['02010000']));
+  });
+
+  it('분류 칩: 장소가 꺼져 있으면 G를 토글하고, 켜져 있으면 같은 상태 객체(죽은 탭)다', () => {
+    expect(toggleExploreGroup(filters(['event']), '02020000')).toEqual(
+      filters(['event'], ['02020000']),
     );
+    expect(toggleExploreGroup(filters([], ['02020000']), '02020000')).toEqual(filters());
+    const placeOn = filters(['place'], ['02010000']);
+    expect(toggleExploreGroup(placeOn, '02010000')).toBe(placeOn);
+    expect(toggleExploreGroup(placeOn, '03000000')).toBe(placeOn);
+  });
+
+  it('빈 결과 문구는 실효 선택 이름을 칩 순서로 잇는다(분류 포함)', () => {
+    expect(exploreFilterLabels(filters(['notice', 'event'], ['03000000']))).toBe(
+      '축제·행사, 공지, 숙박',
+    );
+    // 장소가 켜져 있으면 분류는 실효가 아니다.
+    expect(exploreFilterLabels(filters(['place'], ['03000000']))).toBe('장소');
+  });
+});
+
+describe('popup 출처 규칙(explorePointMatchesQuery)', () => {
+  const place = (category: string) => ({ featureKind: 'place', category });
+  it('kind ∈ K 이거나, 장소이고 category가 실효 분류 prefix로 시작하면 맞다', () => {
+    const query = exploreFilterQuery(filters(['event'], ['02010000']));
+    expect(explorePointMatchesQuery({ featureKind: 'event', category: '01090000' }, query)).toBe(
+      true,
+    );
+    expect(explorePointMatchesQuery(place('02010100'), query)).toBe(true);
+    expect(explorePointMatchesQuery(place('02020000'), query)).toBe(false);
+    // 식음 Tier1(02000000)은 음식점 칩에 들지 않는다.
+    expect(explorePointMatchesQuery(place('02000000'), query)).toBe(false);
+    expect(explorePointMatchesQuery({ featureKind: 'notice', category: '99000000' }, query)).toBe(
+      false,
+    );
+  });
+
+  it("'관광지'는 장소에만 걸린다 — 축제(01090000, kind=event)는 맞지 않는다", () => {
+    const query = exploreFilterQuery(filters([], ['01000000']));
+    expect(explorePointMatchesQuery(place('01090000'), query)).toBe(true);
+    expect(explorePointMatchesQuery({ featureKind: 'event', category: '01090000' }, query)).toBe(
+      false,
+    );
+  });
+
+  it("'전체'(기본 쿼리)는 닫는 근거가 아니다", () => {
+    const query = exploreFilterQuery(EMPTY_EXPLORE_FILTER);
+    expect(explorePointMatchesQuery({ featureKind: 'route', category: null }, query)).toBe(true);
+  });
+});
+
+describe("'전체' 칩", () => {
+  it('kind도 분류도 고르지 않았을 때만 눌려 있고, 누르면 둘 다 푼다', async () => {
+    const user = userEvent.setup();
+    const onClear = vi.fn();
+    const base = { onToggleKind: vi.fn(), onToggleGroup: vi.fn(), onClear, transport: null };
+    const { rerender } = render(<MapFilterChips filters={EMPTY_EXPLORE_FILTER} {...base} />);
     const all = screen.getByTestId('map-kind-chip-all');
     expect(all).toHaveAccessibleName('전체');
     expect(all).toHaveAttribute('aria-pressed', 'true');
-    rerender(
-      <MapFilterChips
-        kinds={new Set<ExploreKindFilter>(['price'])}
-        onToggleKind={vi.fn()}
-        onClearKinds={onClearKinds}
-        transport={null}
-      />,
-    );
+    rerender(<MapFilterChips filters={filters(['price'])} {...base} />);
+    expect(all).toHaveAttribute('aria-pressed', 'false');
+    // 분류만 골라도 '전체'가 아니다.
+    rerender(<MapFilterChips filters={filters([], ['02020000'])} {...base} />);
     expect(all).toHaveAttribute('aria-pressed', 'false');
     await user.click(all);
-    expect(onClearKinds).toHaveBeenCalledTimes(1);
+    expect(onClear).toHaveBeenCalledTimes(1);
   });
 });
 

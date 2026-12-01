@@ -1,3 +1,37 @@
+## 2026-12-01 (claude) — 탐색 지도 분류 칩 OR(PR-2b 기능) — category_groups·주유소 서버 제외·Map echo fail closed
+
+- 설계: `docs/architecture/explore-map-category-chips.md`(새로). Map 짝은 #1593(ADR-134 선택자 `match`/`exclude`). PinVi ADR은
+  만들지 않았다(소유자 지시 — 설계 문서 + Map ADR 링크). PR-2a(#833, Map ff54ea04 재vendor) 위로 rebase했다 — vendored
+  스냅샷·계약 핀은 #833 것 그대로이고, 계약 시험은 PR-2b 몫(소비 필드 주석·Meta 결합·client probe)만 더했다.
+- API `GET /features/in-bounds`: `kinds` + 새 `category_groups`(반복) → `services/feature_selection.py`가 Map `match`
+  (`kinds + place:<g>`, 둘 다 비면 기본 4 kind)와 실효 kind마다 `exclude=<kind>:06020000`으로 번역. 형식(8자리)·개수(≤16,
+  중복 제거 뒤)는 PinVi 422, 카탈로그 판정은 Map 422 `details`를 그대로 전달(`KorTravelMapBadRequest.details`,
+  `_map_kor_travel_map_errors(forward_details=True)`). 옛 `category`는 선언을 남긴 tombstone — 422 `PARAMETER_REMOVED` +
+  `pinvi_api_removed_parameter_hits_total{route,parameter}` + WARNING(`app/core/removed_parameters.py`). in-bounds의 후거르기·
+  overfetch·교통 돌발 방어 필터를 없앴다(`max_items == limit`, truncated는 Map 값). nearby는 PR-4b까지 그대로.
+- client: `features_in_bounds(match=, exclude=)`(옛 `kind`·`category` 인자 삭제). 선택자를 보낸 응답의 `meta.feature_match`를
+  집합으로 대조 — 없음·null·타입 오류·집합 불일치면 `KorTravelMapFilterEchoMismatch`(ContractError 하위) + ERROR 로그 → 라우터
+  503 `FEATURE_FILTER_UNVERIFIED`. `_send` 뒤라 회로 실패로 세지 않는다. echo 모양은 스냅샷 `FeatureMatchMeta`(계약 시험이 고정).
+- 계약 시험(PR-2b 몫): `_CONSUMED_FIELD_CONTRACTS`의 `FeatureMatchMeta`, Meta 결합 목록의 `feature_match`, client 전송 probe를
+  `match`/`exclude`로. rebase 전 스냅샷에서는 이 네 시험이 red였고 #833 위에서 green이다.
+- 웹: `EXPLORE_CATEGORY_GROUPS`(관광지 `01000000`·음식점 `02010000`·카페 `02020000`·숙박 `03000000`, `CATEGORY_MARKER`
+  팔레트), 상태 `{kinds, groups}`, `exploreFilterQuery`(장소가 켜지면 groups 생략, kind 4개면 기본으로 정규화 — 칩은 접지 않는다),
+  "장소에 포함"(`aria-disabled`·설명·체크, 고른 분류는 `aria-pressed` 유지, 안 고른 칩은 `surface-strong`), 죽은 탭 안내
+  (`role="status"`, `seq`로 노드를 다시 붙여 재낭독), 장소 토글 sr-only 알림, 중첩 `role="group"`("장소 세부 분류"), 변화 감지는
+  상태·요청은 쿼리(같은 쿼리면 0건), 캐시 키 `k=…|g=…`, popup은 `source: 'layer'` 선택만 닫는다. api-client
+  `inBounds({categoryGroups})`(반복), query key `categoryGroups`.
+- 다시 쓴 1차 고정 시험: "전부 고름 = 미선택" 접힘(vitest·e2e), 칩 개수 7 → 11, 데스크톱 "가로 스크롤 없음" → "모든 칩 도달 + 단서",
+  390px Tab 5 → 9, popup 칩 줄 시험의 주유소 칩은 보이게 스크롤한 뒤 잰다. 통합 시험 `:522`(명시 0602 반환)·`:565`(overfetch 21)는
+  "주유소는 어떤 요청에도 없다"·"`max_items == limit`"으로.
+- canvas e2e 새 제목 7개는 모두 allowlist의 '탐색 지도 분류 칩은'으로 시작한다(package.json 변경 없음).
+- 검증(WSL Docker, 메모리 상한): API ruff check·ruff format --check·mypy --strict app, unit 대상 9파일 168 passed, 계약 시험(위 참고),
+  integration `test_features_api.py` 29 passed + `test_location_audit_middleware`·`test_outbound_resilience_http` 20 passed.
+  web typecheck(전 워크스페이스)·eslint(바뀐 파일)·React Doctor 0·vitest 대상 7파일 62 passed. Playwright(빌드 후) mocked
+  `map-explore.e2e.ts` 4 passed(canvas 11 skip), canvas(`test:e2e:map-canvas` allowlist ∩ `map-explore.e2e.ts`) 11 passed + 칩 줄
+  두 시험 = 13 passed. 첫 canvas 실행에서 ①이 `aria-disabled` 칩을 click으로 눌러 actionability에 멈췄다 — 포커스 + Enter로 바꿨다.
+- React Doctor: 상태 줄을 `ChipStatusLine`으로 떼고(복잡도), 기본 쿼리 ref 초기값을 모듈 상수로(`rerender-lazy-ref-init`),
+  설명 상수를 `lib/exploreKindFilters.ts`로(컴포넌트 파일은 컴포넌트만 export).
+
 ## 2026-12-01 (claude) — Map main(ff54ea04) user·admin/full·service 재vendor — 선택자 필터 짝(PR-2a)
 
 - Map `ff54ea04abae0b768e646e47be8b44d3ef86730d`(#1593 머지, ADR-134)의 `openapi.user.json`(`469b6476…`)·`openapi.json`

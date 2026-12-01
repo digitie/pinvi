@@ -31,7 +31,7 @@ export const queryKeys = {
       bounds: string;
       zoom: number;
       kinds: string[];
-      category?: string;
+      categoryGroups?: string[];
       includeGeometry?: boolean;
     }) => ['features', 'in-bounds', params] as const,
     detail: (featureId: string) => ['features', 'detail', featureId] as const,
