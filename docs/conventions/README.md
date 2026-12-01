@@ -29,3 +29,25 @@
 - [ ] [testing.md](./testing.md) — 테스트 매트릭스 (unit/integration/e2e)
 - [ ] [geospatial.md](./geospatial.md) — 좌표 다룰 때 lon-lat 순서 / SRID 명시
 - [ ] [normalization.md](./normalization.md) — 새 테이블 설계 시 1NF~BCNF 점검
+
+## 4. ADR 목록에서 옮긴 작업 규칙 (모든 PR)
+
+2026-12-01 ADR 범위 재정리로 `docs/decisions.md`에서 설계·정책 문서로 옮긴 결정 가운데, 기능과
+상관없이 모든 PR·에이전트 작업을 구속하는 규칙이 있는 곳이다. 규칙 문장은 각 문서에만 있다.
+
+| 주제                                     | 정본 문서                                                                                                 |
+| ---------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| PR 절차 (main 직접 push 차단)            | [pr-only-workflow.md](../runbooks/pr-only-workflow.md) (종전 ADR-007)                                     |
+| 문서 언어                                | [documentation-language-policy.md](../runbooks/documentation-language-policy.md) (종전 ADR-009)           |
+| `AGENTS.md` ↔ `CLAUDE.md` 동기           | [agent-entry-docs-sync.md](../runbooks/agent-entry-docs-sync.md) (종전 ADR-016)                           |
+| agent별 고정 worktree·CodeGraph          | [codegraph-agent-worktrees-policy.md](../runbooks/codegraph-agent-worktrees-policy.md) (종전 ADR-017)     |
+| CI (GitHub Actions)                      | [github-actions-ci.md](../runbooks/github-actions-ci.md) (종전 ADR-021)                                   |
+| Linux 개발 환경·Playwright 실행 위치     | [linux-only-dev-environment.md](../runbooks/linux-only-dev-environment.md) (종전 ADR-051)                 |
+| 공개 repo의 운영 도메인·시크릿, dev/prod | [ops-domain-env-injection.md](../runbooks/ops-domain-env-injection.md) (종전 ADR-047)                     |
+| 운영 호스트 리터럴                       | [weather-base-url-injection.md](../architecture/weather-base-url-injection.md) 결정 1 (종전 ADR-074)      |
+| 로컬 포트 값                             | [local-port-policy.md](../runbooks/local-port-policy.md) (종전 ADR-042)                                   |
+| 로그의 개인정보 가림                     | [pii-retention-destruction.md](../architecture/pii-retention-destruction.md) 결정 5 (ADR-083의 설계 문서) |
+| 문서의 책임 분담 표기·provider 정식 이름 | [v1-asset-inventory.md](../architecture/v1-asset-inventory.md) 결정 3·5 (종전 ADR-014)                    |
+
+한 기능·화면에만 걸리는 규칙(지도 마커 색, 외부 provider 출처 표시, 출처 이미지 표시, Dagster job 표준 등)은
+`AGENTS.md`의 "작업 종류별 다음 진입 문서" 표가 작업 종류마다 가리킨다.
