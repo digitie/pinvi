@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""ADR-063의 단발 0061 → 0100 Alembic metadata rebaseline 도구.
+"""ADR-065의 단발 0061 → 0100 Alembic metadata rebaseline 도구.
 
 이 도구는 기존 migration을 실행하거나 app data/app object DDL을 바꾸지 않는다. `check`는
 읽기 전용 preflight이고, `apply`는 검증된 0061 catalog의 legacy provenance comment와

@@ -963,7 +963,7 @@ trap 'exit 1' HUP INT TERM
 # 남는 경로를 없앤다. 이 효과는 뒤 topology 검증 실패와 분리되어 유지된다.
 seal_migrator_login
 
-# 기존 0061 owner를 바꾸는 것은 ADR-063의 rebaseline 범위를 넘는다. 일반 실행은
+# 기존 0061 owner를 바꾸는 것은 ADR-065의 rebaseline 범위를 넘는다. 일반 실행은
 # 이미 새 app schema owner로 정착한 DB 또는 빈 DB만 받는다. 과거 0061 전환은
 # PINVI_M05_LEGACY_REBASELINE=1 root-only one-shot으로만 아래 보호를 우회한다.
 if [ "${PINVI_M05_LEGACY_REBASELINE}" = "0" ]; then
