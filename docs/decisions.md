@@ -48,9 +48,14 @@ ADR의 목적은 미래의 나나 동료가 코드를 봤을 때 **왜 이런 �
 - **번호 인용.** 코드와 문서는 결정을 `ADR-NNN`, `ADR-NNN 결정 N`, `ADR-NNN §N`으로 인용한다. 2026-12-01 범위 재정리에서 세부를 설계 문서로
   옮기면서 **번호와 절 제목은 바꾸지 않았다**. ADR 본문에 그 번호가 없으면 그 ADR의 "설계 문서" 항목이 가리키는 문서의 같은 번호를 뜻하고,
   이 파일에 그 ADR이 없으면 끝의 번호 색인이 가리키는 문서를 뜻한다.
-- **옮긴 결정의 효력.** ADR에서 설계 문서로 옮긴 결정은 옮기기 전과 효력이 같다. 번호 색인에 원래 상태가 accepted로 적힌 결정은 accepted ADR과
-  같은 구속력을 가진다 — 그 결정과 충돌하는 작업은 멈추고 소유자에게 묻고, 결정을 바꾸려면 그 문서를 PR로 고쳐 승인받는다.
-  ADR의 설계 문서에 있는 세부 스펙은 일반 설계 문서와 같다 — 바꾸는 PR에서 함께 고치고 PR 본문에 적는다.
+- **옮긴 결정의 효력.**
+  - ADR의 설계 문서(그 ADR에서 옮긴 원문)에 있는 **번호 붙은 결정(`결정 N`·`§N`의 결정 항목)은 그 ADR과 같은 효력·상태를 가진다.**
+    설계 문서의 스펙·구현 기록 부분만 일반 설계 문서처럼, 바꾸는 PR에서 함께 고치고 PR 본문에 적는다.
+  - 번호 색인으로 옮긴 결정의 효력도 그대로다. 구속력은 옮긴 문서의 머리 안내가 가리키는 **현행 정본**에 있다(안내가 현행 정본을 따로
+    가리키지 않으면 옮긴 문서 자체가 정본이다). 결정을 바꾸려면 그 현행 정본을 PR로 고치고, 원래 상태가 accepted였던 결정은 소유자 승인을 받는다.
+    현행 정본을 따로 가리키는 "옮긴 날 기준 기록"은 고치지 않는다 — 기록과 현행 정본이 다르면 현행 정본이 이긴다.
+  - 옮긴 결정이 나중에 accepted가 되면 번호 색인의 "원래 상태·날짜" 칸에 `→ accepted(YYYY-MM-DD)`를 덧붙인다(옮긴 날 기준 기록은 고치지 않는다).
+  - 이런 결정과 충돌하는 작업은 멈추고 소유자에게 묻는다.
 - **이 규약이 앞선다.** 앞선 ADR·지침 문서에 "결정마다 ADR로 박는다", "v1 자산을 한 건씩 ADR로 결정", "컨벤션 변경은 PR + ADR" 같은 문장이
   남아 있어도 이 규약을 따른다.
 - `kor-travel-map`의 ADR과 충돌·연계가 있으면 양쪽 ADR이 서로 참조한다.
@@ -81,34 +86,21 @@ ADR의 목적은 미래의 나나 동료가 코드를 봤을 때 **왜 이런 �
 - **상태**: accepted
 - **날짜**: 2026-05-25
 - **결정자**: 사용자 + Claude
-- **컨텍스트**: v1은 9개월 운영하면서 FastAPI 백엔드, Next.js 프론트, Dagster
-  ETL, Admin 콘솔, 다수의 provider 어댑터, 광범위한 docs를 축적했지만 다음
-  문제가 누적되었다:
-  - 지도 feature 도메인이 `apps/api` 안에 직접 박혀 있어 책임이 흐림.
-  - provider raw → DTO 변환이 `apps/api/app/etl/<provider>/`에 산재.
-  - WSL/NTFS 작업 흐름이 ext4 직접 작업본 vs WSL 미러로 두 번 바뀜.
-  - skill/runbook/decisions 사이의 일관성이 흐려짐.
-- **결정**: 현재 main의 모든 commit을 `v1` 브랜치에 보존하고, main은 같은 시점에서
-  분기 후 대량 삭제 + v2 골격 신규 작성으로 다시 시작한다.
-  - 지도 feature 도메인은 별 저장소 `kor-travel-map`으로 완전 분리한다
-    (`kor-travel-map`의 ADR-001 mirror).
-  - Pinvi ↔ `kor-travel-map`은 함수 직접 호출 (`kor-travel-map` ADR-003).
-  - v1의 개별 자산(예: 인증 라우트, Admin 콘솔, Resend 통합)은 v2에서 한 건씩
-    ADR로 결정하고 가져온다.
-- **근거**:
-  - 책임 경계(Pinvi vs `kor-travel-map`)를 처음부터 명확히 박는다.
-  - v1 코드를 완전히 폐기하지 않음 — `v1` 브랜치 + git history로 복구 가능.
-  - 새 에이전트가 main만 봐도 v2 의도가 명확.
-- **결과 (긍정)**:
-  - 의존 계층, 책임 경계, 작업 흐름을 처음부터 일관되게 박을 수 있다.
-  - v1의 부분 폐기/유지 결정을 ADR로 명시적으로 박는다.
-- **결과 (부정)**:
-  - main의 워킹트리에는 직전 9개월 코드가 보이지 않는다 (`v1` 브랜치 참고 필요).
-  - 일부 v1 코드를 v2에 가져올 때 cherry-pick 대신 재작성이 필요.
-- **후속**:
-  - `v1` 브랜치 origin push 완료 (T-000).
-  - v2 골격(README/AGENTS/CLAUDE/SKILL + docs/) 작성 (본 PR).
-  - Sprint 1 진입 PR에서 `apps/` scaffolding 박음.
+- **관련**: kor-travel-map ADR-001, ADR-026, ADR-027
+- **설계 문서**: [v1 브랜치 보존과 v2 재시작 — 설계 문서](architecture/v2-restart-repository-split.md) — 세부
+  스펙·구현 기록의 정본. 결정 N·§N 번호와 절 제목은 그 문서에 그대로 있다.
+- **컨텍스트**: v1은 9개월 운영하며 백엔드·프론트·ETL·Admin·provider 어댑터·문서를 쌓았지만, 지도 feature
+  도메인이 API 안에 박혀 책임이 흐리고 provider 원천 변환이 여러 곳에 흩어졌으며 작업 흐름과 문서 사이의
+  일관성도 흐려졌다.
+- **결정**:
+  - v1의 모든 commit을 `v1` 브랜치에 보존하고, main은 같은 시점에서 갈라 v2 골격으로 다시 시작한다.
+  - 지도 feature 도메인은 별도 저장소 kor-travel-map으로 완전히 분리한다(kor-travel-map ADR-001의 짝). 두
+    저장소가 통신하는 방식은 지금 ADR-026·027이 정한다 — 독립 서비스의 OpenAPI HTTP 계약이다(원문의 "함수
+    직접 호출"을 대체).
+- **대안과 트레이드오프**: 대안 비교 기록 없음. 원문이 적은 감수한 것은 둘이다 — main의 작업 트리에서 v1
+  코드가 보이지 않아 `v1` 브랜치를 따로 봐야 하고, v1 코드를 v2로 가져올 때 cherry-pick 대신 다시 써야 한다.
+- **결과**: 의존 계층·책임 경계·작업 흐름을 처음부터 일관되게 둔다. v1은 버리지 않았으므로 `v1` 브랜치와
+  git 이력에서 되살릴 수 있다.
 
 ## ADR-002: Pinvi ↔ `kor-travel-map`은 함수 직접 호출 (REST 없음)
 
@@ -227,412 +219,176 @@ ADR의 목적은 미래의 나나 동료가 코드를 봤을 때 **왜 이런 �
 - **상태**: accepted
 - **날짜**: 2026-05-25
 - **결정자**: 사용자 + Claude
-- **컨텍스트**: SPEC V8은 Next.js 15 + Zustand + TanStack Query + RHF + Zod +
-  dnd-kit + Tailwind를 권장하지만 (1) UI 컴포넌트 라이브러리(shadcn/ui 등)
-  미지정, (2) 디자인 톤(Airbnb DESIGN.md / airbnb-marker-palette.html)과의 결합
-  방식 미지정, (3) 추후 Expo 모바일 앱 추가 가능성 미반영. 사용자가 (a) 스택
-  상세 (shadcn/ui 포함) 명시, (b) DESIGN.md / 팔레트 톤·UX 따름 명시, (c)
-  Next.js / Expo 공용 코드(주요 로직 + 데이터 정의) 구조 명시, (d) Expo 프론트
-  구성 명시를 요청.
+- **관련**: ADR-015, ADR-043, ADR-044, ADR-046, ADR-079
+- **설계 문서**: [Frontend 스택과 Next.js·Expo 공용 패키지 구조 — 설계 문서](architecture/frontend-stack-shared-packages.md) —
+  세부 스펙·구현 기록의 정본. 결정 N·§N 번호와 절 제목은 그 문서에 그대로 있다. 기존 설계 문서:
+  [architecture/frontend.md](architecture/frontend.md).
+- **컨텍스트**: SPEC V8은 웹 스택을 권장했지만 UI 컴포넌트 라이브러리, 디자인 톤과의 결합 방식, 나중에 붙을
+  Expo 모바일 앱을 정하지 않았다. 사용자가 스택 상세와 Next.js·Expo가 함께 쓰는 코드의 구조를 정하라고 했다.
 - **결정**:
-  - 웹: Next.js 15 + React 19 + **shadcn/ui** + Tailwind + Zustand + TanStack
-    Query v5 + React Hook Form + Zod + dnd-kit + react-kakao-maps-sdk
-  - 모바일 (v2): Expo SDK 56+ + Expo Router + NativeWind (Tailwind for RN) +
-    동일 Zustand / TanStack Query / RHF + Zod (공용)
-  - 디자인 톤: 본 저장소 루트 `DESIGN.md` + `airbnb-marker-palette.html`을
-    v1.0의 단일 기준으로 사용 (Pinvi 자체 브랜드 확정 시 ADR로 교체)
-  - 공용 코드 위치: `packages/{schemas,api-client,state,design-tokens,hooks,i18n}`
-    — Zod schema / 데이터 정의 / API 클라이언트 / 상태 store / 디자인 토큰 /
-    공용 hook / 메시지 카탈로그를 모든 앱이 import
-  - 플랫폼 어댑터 패턴: 스토리지(localStorage/AsyncStorage), 위치(navigator/
-    expo-location), 지도(kakao-maps-sdk/react-native-maps) 등은 `apps/*/lib/`에
-    두고, 공용 코드는 어댑터를 함수 인자로 받음
-  - `packages/*`에서 DOM / Node / next/_ / react-native/_ import 금지
-    (ESLint `no-restricted-imports`)
-- **근거**:
-  - shadcn/ui는 Tailwind 기반 vendoring 모델 — DESIGN.md의 Airbnb 톤을 컴포넌트
-    레벨에서 customizing하기 적합 (vendored copy를 직접 수정 가능)
-  - 공용 패키지를 처음부터 박으면 Expo 추가 시 큰 재작성 없이 점진 전환 가능
-  - Zod schema가 단일 진실 — API 응답 파싱 / 폼 validator / 타입 정의 한 곳
-  - SPEC V8 C-4 (v2/장기) "푸시 알림 → Web Push API"를 앞당겨 실제 모바일 앱
-    까지의 경로를 v1.0 단계부터 박음
-- **결과 (긍정)**:
-  - 디자인 톤이 명시적 — 진입 에이전트가 추측하지 않음
-  - 공용 패키지가 v1.0에 박혀 있어 Expo 추가 시 비용 적음
-  - 스택이 사용자 요구와 일치 (React/Next.js/TanStack Query/Zod/Zustand/RHF/
-    shadcn/ui/Tailwind)
-- **결과 (부정)**:
-  - 모노레포 패키지 관리 비용 — npm workspaces / TypeScript project references
-  - v1.0 단계에서는 `packages/*`가 부분적으로만 사용 — 의도된 over-engineering
-- **후속**:
-  - `docs/architecture/frontend.md` 신규 (본 PR)
-  - `docs/design/marker-palette.md`에 P-01~P-16 박힘
-  - Sprint 1에 `packages/*` skeleton 등록
-  - Sprint 1~2에 공용 schema / api-client / state 활성화
-  - Expo `apps/mobile`은 v1.0 출시 후 별도 Sprint M-1 (Mobile)에서 추가
+  - 웹은 Next.js(App Router) + React에 서버 상태 TanStack Query, 클라이언트 상태 Zustand, 폼 React Hook Form +
+    Zod, 스타일 Tailwind와 shadcn/ui 계열 컴포넌트를 쓴다. 모바일은 Expo + Expo Router로 같은 상태·검증
+    라이브러리를 공유한다. 지도 라이브러리는 ADR-015·046(웹)과 ADR-044(모바일), 모바일 실행·빌드 기준선은
+    ADR-043, 관리자 UI와 모바일 스타일은 ADR-079가 이 결정의 해당 항목을 대체했다.
+  - 웹·모바일이 함께 쓰는 데이터 정의·API client·상태·디자인 토큰·hook은 공용 패키지에 두고 모든 앱이
+    import한다. 공용 패키지는 DOM·Node·Next.js·React Native를 import하지 않고, 저장소·위치·지도 같은 플랫폼
+    기능은 앱이 어댑터로 넘겨준다.
+- **대안과 트레이드오프**: 대안 비교 기록 없음. shadcn/ui를 고른 근거는 Tailwind 기반 vendoring 모델이라 디자인
+  톤에 맞춰 컴포넌트를 직접 고칠 수 있다는 것이다. 감수한 것은 모노레포 패키지 관리 비용과, 초기에는 공용
+  패키지를 일부만 쓰는 의도된 과잉 설계다.
+- **결과**: 공용 패키지가 처음부터 있어 Expo를 붙일 때 큰 재작성이 없고, Zod schema가 API 응답 파싱·폼 검증·
+  타입의 단일 정의가 된다.
 
 ## ADR-015: 지도 클라이언트 변경 — Kakao Maps SDK → `maplibre-vworld-js`
 
-- **상태**: superseded by ADR-046 (ADR-011 frontend 스택의 지도 항목 정정 — SPEC V8
-  A-1 #4 채택 superseded. Kakao 폐기 / VWorld + MapLibre 채택 결정은 유효하고, 웹
-  소비 패키지와 의존성 핀 방식은 ADR-046이 대체)
+- **상태**: superseded by ADR-046 — Kakao 폐기·VWorld + MapLibre 채택은 유효하고 웹 소비 패키지와 핀 방식만 대체
 - **날짜**: 2026-05-26
 - **결정자**: 사용자
-- **컨텍스트**: SPEC V8 A-1 #4 + ADR-011은 `react-kakao-maps-sdk`를 채택했지만,
-  사용자가 내부 라이브러리 `maplibre-vworld-js` (Antigravity 2.0 + Gemini 3.1
-  Pro로 만든 VWorld + MapLibre GL JS 선언형 React 통합)를 이미 보유하고 있어
-  지도 클라이언트를 전환.
+- **관련**: ADR-011, ADR-046, ADR-054, ADR-005
+- **설계 문서**: [지도 클라이언트의 Kakao Maps SDK → maplibre-vworld-js 변경 — 설계 문서](archive/adr-015-map-client-kakao-to-maplibre-vworld.md) —
+  세부 스펙·구현 기록의 정본. 결정 N·§N 번호와 절 제목은 그 문서에 그대로 있다.
+- **컨텍스트**: ADR-011은 웹 지도로 Kakao Maps SDK를 골랐지만, 사용자가 VWorld + MapLibre GL JS를 선언형
+  React로 묶은 내부 라이브러리를 이미 갖고 있었다.
 - **결정**:
-  - 지도 SDK를 `maplibre-vworld-js`로 변경
-  - 환경변수 `NEXT_PUBLIC_KAKAO_MAP_APP_KEY` / `KAKAO_REST_API_KEY` 제거 →
-    `NEXT_PUBLIC_VWORLD_API_KEY`만 사용
-  - `apps/web/lib/coordAdapter.ts` (`(lat, lng)` 변환 어댑터) 제거 — VWorld는
-    `(lng, lat)` GeoJSON 순서를 따르므로 Pinvi stack과 일관
-  - 라이브러리는 git URL pin 또는 npm 배포로 `apps/web`이 직접 import
-  - Pinvi에 wrapper class 만들지 않음 (ADR-005 mirror) — 부족 기능은
-    `maplibre-vworld-js` 저장소에 PR
-  - 라이브러리에 있는 `PlaceMarker` / `PriceMarker` / `WeatherMarker` /
-    `ClusterLayer` (이전 `MarkerClusterer`) / `PolygonArea` / `RouteLine` /
-    `Popup` (이전 `MapPopup`) generic primitive 직접 사용
-  - 16색 팔레트 (P-01 ~ P-16) hex 값을 라이브러리 마커 컴포넌트에 props로 전달
-  - **Pinvi 도메인 wrapper (`PinviFeatureLayer`)와 팔레트 상수
-    (`PINVI_MARKER_PALETTE` / `PINVI_CATEGORY_MARKERS` /
-    `resolvePinviMarkerStyle`)는 라이브러리에 두지 않고 `apps/web/lib`에서
-    직접 구현** — 라이브러리는 generic primitive에 한정
-- **근거**:
-  - 좌표 순서 일관 — `(lng, lat)` 전체 stack
-  - 선언형 React — `useEffect`로 명령형 호출 불필요
-  - 마커 / 클러스터 / Popup / Polygon / RouteLine generic primitive 라이브러리에 내장 (Pinvi 도메인 매핑은 `apps/web/lib`에서 어댑터)
-  - VWorld는 국토교통부 공식 — 위탁자 명시 간소 (국내)
-  - 카카오맵 SDK 오프라인 캐싱 약관 제약 회피 (PWA v2 후보 활성화)
-  - 같은 진영 (Antigravity / 내부 자산) — wrapper 추가 없이 직접 의존 가능
-- **결과 (긍정)**:
-  - 좌표 어댑터 제거 → 코드 단순화
-  - WebGL GPU 렌더링 (60fps fractional zoom)
-  - 16색 + Maki 통합 더 자연스러움
-  - 사용 / 보강 권한이 Pinvi 측에 있음 (내부 라이브러리)
-- **결과 (부정)**:
-  - Kakao Local 검색이 빠짐 — `/search` 구현은 `kor-travel-map`의 검색
-    함수로 대체 (또는 라이브러리 추가)
-  - Kakao 모빌리티 길찾기가 빠짐 — Sprint 6 일정 최적화는 OR-Tools 직선 거리 +
-    라이브러리 PR로 대응
-  - VWorld 일 호출 한도 + 도메인 화이트리스트는 새로 학습 필요
-- **후속**:
-  - `docs/integrations/maplibre-vworld.md` 신규 (본 PR)
-  - `docs/integrations/kakao-map.md` 폐기 표시 (본 PR)
-  - `docs/architecture/frontend.md` / `map-marker-design.md` / `user-location.md`
-    / `api/features.md` / `api/common.md` / `spec/v8/{00,03,05}.md` /
-    `sprints/SPRINT-{1,4}.md` / `runbooks/docker-app.md` /
-    `compliance/{data-policy,pipa}.md` / `conventions/geospatial.md` /
-    `integrations/{sentry,loki}.md` 모두 본 PR로 갱신
-  - 라이브러리 부족 기능은 `docs/integrations/maplibre-vworld.md` §6에 카탈로그
-    유지 → 발견 시 `maplibre-vworld-js` 저장소에 PR
+  - 지도 SDK를 Kakao Maps SDK에서 VWorld + MapLibre 기반 내부 라이브러리로 바꾼다. 좌표는 (lng, lat) 한
+    순서로 다루고 좌표 변환 어댑터를 두지 않는다.
+  - PinVi에 지도 라이브러리 wrapper를 만들지 않는다 — 모자란 기능은 라이브러리 저장소에서 고치고, PinVi
+    도메인에 맞춘 마커·팔레트 매핑은 앱 쪽에 둔다(ADR-005와 같은 원칙).
+- **대안과 트레이드오프**: Kakao Maps SDK를 계속 쓰는 안 대신 이 라이브러리를 골랐다 — 좌표 순서가 한 가지로
+  맞고, 선언형 React이며, 오프라인 캐싱을 막는 Kakao 약관 제약을 피한다. 감수한 것은 Kakao Local 검색과 Kakao
+  길찾기를 잃는 것, VWorld 일 호출 한도와 도메인 whitelist를 새로 다뤄야 하는 것이다.
+- **결과**: ADR-046이 웹 소비 패키지와 의존성 핀 방식을 대체했고, 장소 검색을 kor-travel-map 경유로 돌린다는
+  부분은 ADR-054가 대체했다. Kakao 폐기와 VWorld + MapLibre 채택은 그대로 유효하다.
 
 ## ADR-018: 한국 전용 서비스 — geofencing 3중 안전망
 
 - **상태**: accepted
 - **날짜**: 2026-05-27
 - **결정자**: 사용자
-- **컨텍스트**: Pinvi v1은 한국 사용자만 대상. 한국 공공 API (VWorld / KMA /
-  VisitKorea 등) TOS가 한국 도메인 / IP 제한을 두는 항목이 있고, LBS 사업자
-  신고도 국내 대상 한정. 해외 IP는 차단해 트래픽 / API 한도 / 법적 리스크를
-  통째로 줄인다.
+- **설계 문서**: [한국 전용 서비스와 geofencing 안전망 — 설계 문서](architecture/korea-only-service-geofencing.md) —
+  세부 스펙·구현 기록의 정본. 결정 N·§N 번호와 절 제목은 그 문서에 그대로 있다. 기존 설계 문서:
+  [architecture/korea-only-policy.md](architecture/korea-only-policy.md) §2,
+  [runbooks/korea-only.md](runbooks/korea-only.md).
+- **컨텍스트**: PinVi는 한국 사용자만 대상으로 한다. 쓰는 한국 공공 API 가운데 국내 도메인·IP로 이용을 제한하는
+  약관이 있고, 위치기반서비스 사업자 신고도 국내 대상이다. 해외 접속을 막으면 트래픽·외부 API 한도·법적 위험을
+  함께 줄인다.
 - **결정**:
-  - **3중 안전망** (어느 하나가 뚫려도 다음이 막음):
-    1. **Cloudflare WAF rule** — "Country ≠ KR → Block 451". 가장 외곽.
-    2. **nginx `geo` 모듈 + GeoIP2 DB** — `infra/nginx/geo-kr.conf`로
-       비KR `return 451`. 컨테이너 단계.
-    3. **FastAPI middleware** (`apps/api/app/middleware/geofence.py`) —
-       `X-Real-IP` 또는 `CF-Connecting-IP` 헤더 기준 MaxMind 또는
-       `python-vworld-api`의 행정구역 조회로 검증. 응용 단계 fallback.
-  - **차단 응답**: HTTP 451 (Unavailable For Legal Reasons) + landing page
-    안내 (한/영) — "Pinvi는 한국 거주자 전용 서비스입니다."
-  - **예외**: admin / cpo role 사용자는 비KR에서도 접근 허용 (운영자 출장 등).
-    `geofence.py`에서 인증된 사용자 role 확인 후 우회.
-  - **VPN / Tor**: Cloudflare WAF에서 known VPN/Tor exit node도 차단 옵션
-    적용. 위 3중 안전망 위에서 동작.
-  - **모니터링**: 451 응답 카운트 → Loki + Grafana 대시보드.
-- **근거**:
-  - VWorld TOS: 국내 서비스 한정 권장
-  - LBS 사업자 신고: 국내 사용자 대상으로 신청
-  - 외부 API 일 호출 한도 보호 (KMA / VisitKorea 등)
-  - 결제 / 환불 / 법무 부담 최소화
-- **결과 (긍정)**:
-  - API 호출 / DB 부하 / 보안 위협 모두 감소
-  - PIPA / LBS 컴플라이언스 단순화
-  - VWorld / 카카오 / KMA TOS 위반 가능성 차단
-- **결과 (부정)**:
-  - 해외 거주 한국인 → 차단됨 (불편). 추후 인증 사용자에 한해 IP 무관 허용
-    옵션 검토.
-  - GeoIP DB 갱신 주기 관리 필요 (월 1회)
-  - Cloudflare 무료 플랜 한도 내 운영
-- **후속**:
-  - `docs/architecture/korea-only-policy.md` — 절차 / 예외 / 모니터링 (본 PR)
-  - `docs/runbooks/korea-only.md` — Cloudflare WAF rule 설정 / nginx geo
-    설정 / GeoIP DB 갱신 cron (본 PR)
-  - Sprint 6에 구현 (DoD에 포함)
-  - 해외 진출 결정 시 본 ADR superseded — 동시 결정 PR 필수
-- **참조**: SPRINT-6 DoD, `docs/compliance/lbs-act.md`
+  - 서비스 대상은 한국이다. 한국 밖에서 온 요청은 법적 사유의 이용 불가 응답과 안내 화면으로 막는다.
+  - 막는 일은 층을 나눠 한다 — edge(Cloudflare WAF)가 먼저 막고 API 미들웨어가 그 뒤의 fallback으로 다시
+    막는다. nginx GeoIP 층은 Cloudflare를 거치지 않는 별도 공개 edge를 둘 때만 차단 계층으로 켜고 기본
+    배포에서는 켜지 않는다(현행 `korea-only-policy.md` §2·§2.2).
+- **대안과 트레이드오프**: 대안 비교 기록 없음. 원문이 적은 감수한 것은 해외에 사는 한국인도 막힌다는 것과
+  GeoIP DB를 주기적으로 갱신해야 한다는 것이다.
+- **결과**: API 호출·DB 부하·보안 위협이 줄고 위치정보·개인정보 규정 준수가 단순해진다. 해외로 서비스를
+  넓히려면 이 ADR을 superseded로 바꾸는 결정을 같은 PR에서 함께 내린다.
 
 ## ADR-019: Pinvi MCP 외부 인터페이스 서빙 (read-only)
 
 - **상태**: accepted
 - **날짜**: 2026-05-27
 - **결정자**: 사용자
-- **컨텍스트**: AI agent (Claude Code / Codex / Antigravity / 사용자 본인의
-  Claude Desktop 등)가 Pinvi 데이터를 직접 query할 수 있으면 trip planning
-  loop가 짧아진다 — "내 부산 여행에 추가할 카페 추천" / "다음 주 일정 보여줘"
-  등을 사용자가 AI 도구에 직접 물어볼 수 있다. MCP (Model Context Protocol,
-  Anthropic 표준)는 이런 외부 노출의 사실상 표준 포맷.
+- **설계 문서**: [Pinvi MCP 외부 인터페이스(read-only) — 설계 문서](architecture/mcp-external-interface-read-only.md) —
+  세부 스펙·구현 기록의 정본. 결정 N·§N 번호와 절 제목은 그 문서에 그대로 있다. 기존 설계 문서:
+  [architecture/mcp-server.md](architecture/mcp-server.md), [runbooks/mcp-server.md](runbooks/mcp-server.md).
+- **컨텍스트**: 사용자가 쓰는 AI 도구가 PinVi 데이터를 직접 조회할 수 있으면 여행 계획 흐름이 짧아진다. 이런
+  외부 노출의 사실상 표준은 MCP(Model Context Protocol)다.
 - **결정**:
-  - Pinvi가 **MCP 서버를 노출**한다 (Sprint 6, v1.0에 포함).
-  - **트랜스포트**: stdio + SSE 둘 다 지원. stdio는 Claude Desktop 로컬, SSE
-    는 Claude Code remote MCP / web client. (`apps/api/app/mcp/server.py`)
-  - **인증**: 전용 MCP 토큰 (JWT scope=`mcp:read`). 일반 `pinvi_access`
-    cookie 토큰과 분리 — MCP 토큰은 long-lived (30일 default, 무한대 옵션) +
-    사용자가 `/users/me/mcp-tokens`에서 발급 / 회수.
-  - **tools (1차)** — 모두 **read-only**:
-    - `list_trips` — 본인 trip 목록
-    - `get_trip(trip_id)` — trip + POI + day 트리
-    - `list_pois(trip_id, day_index?)` — POI 필터
-    - `search_features(q, kind?, bounds?)` — feature 검색 (라이브러리 read 위임)
-    - `get_user_profile` — 본인 프로필 (마스킹 적용)
-  - **mutating tool은 v1.1 이후 검토** — MCP 인증 보안 검증 + 사용자 UX 패턴
-    파악 후. (예: `add_poi_to_trip` / `optimize_day`)
-  - **rate limit**: 사용자당 60 calls/min — admin_audit_log + api_call_log에
-    기록.
-  - **scope 확장 정책**: ADR-019 amendment 또는 후속 ADR.
-- **근거**:
-  - Anthropic MCP 표준 — Claude / Codex 양쪽 지원. (Antigravity / Cursor /
-    opencode도 차츰 지원)
-  - 본 저장소가 codegraph로 이미 MCP를 사용 중 (ADR-017) → 운영 친숙
-  - read-only 1차로 시작 → 보안 / UX 검증 후 확장
-- **결과 (긍정)**:
-  - 사용자가 AI 도구로 trip planning 자연어 query 가능
-  - 외부 챗봇 / 자동화 통합 길 열림
-  - MCP token은 일반 cookie 토큰과 분리 → blast radius 제한
-- **결과 (부정)**:
-  - MCP 표준 자체가 빠르게 진화 — breaking change 추적 비용
-  - 토큰 leak 시 사용자 trip 전체 노출 — 사용자 교육 필요
-  - 신규 도메인 / port 노출 → 보안 surface 증가
-- **후속**:
-  - `docs/architecture/mcp-server.md` — 트랜스포트 / 인증 / tool 상세 (본 PR)
-  - `docs/runbooks/mcp-server.md` — 토큰 발급 / 회수 / 모니터링 (본 PR)
-  - Sprint 6 DoD에 포함. 본격 구현은 별 PR.
-  - mutating tool은 v1.1 ADR-019-amend로 결정.
-- **참조**: ADR-017 (codegraph MCP), `docs/runbooks/codegraph-worktrees.md`
+  - PinVi는 외부 AI 도구용 MCP 서버를 노출한다. 첫 단계의 tool은 모두 조회 전용이고, 데이터를 바꾸는 tool은
+    인증 보안과 사용 패턴을 검증한 뒤 따로 정한다.
+  - MCP 호출은 일반 로그인 세션 cookie와 분리된 전용 MCP 토큰으로 인증하고, 그 토큰은 사용자가 직접 발급·회수한다.
+- **대안과 트레이드오프**: 대안 비교 기록 없음. 조회 전용으로 먼저 열어 보안·사용성을 검증한 뒤 넓힌다. 감수한
+  것은 빠르게 바뀌는 MCP 표준을 따라가는 비용, 토큰이 새면 그 사용자의 여행 전체가 노출된다는 것, 새 도메인·
+  포트로 공격 표면이 넓어지는 것이다.
+- **결과**: 사용자가 AI 도구에서 자연어로 여행 데이터를 조회하고 외부 자동화를 붙일 수 있다. MCP 토큰을 일반
+  세션 토큰과 나눠 사고 범위를 줄인다.
 
 ## ADR-020: T-107 (Gemini AI Companion) 별도 서비스 분리
 
 - **상태**: accepted
 - **날짜**: 2026-05-27
 - **결정자**: 사용자
-- **amendment (2026-06-29)**: `kor-travel-concierge` API가 이미 존재하므로 T-113
-  `kor-travel-concierge` 별 repo 신설 task는 backlog에서 제거한다. 향후 Pinvi의 AI companion
-  연동이 필요하면 신규 repo/scaffold를 만들지 않고 기존 `kor-travel-concierge` API를 활용하는
-  consumer/client 통합 task로 정의한다.
-- **컨텍스트**: 원래 backlog T-107은 본 저장소에 Gemini 통합 (Sprint 4 후보).
-  하지만 AI provider (Gemini / Claude / GPT)는 빠르게 진화하고 모델 변경 /
-  rate limit / 비용 / 책임 분리 측면에서 본 서비스와 lifecycle이 다르다. 또
-  본 저장소가 한국 전용 (ADR-018)인 반면 AI API는 글로벌 (US/EU 호스팅).
+- **관련**: ADR-018, ADR-019
+- **설계 문서**: [AI companion의 별도 서비스 분리 — 설계 문서](architecture/ai-companion-separate-service.md) —
+  세부 스펙·구현 기록의 정본. 결정 N·§N 번호와 절 제목은 그 문서에 그대로 있다.
+- **컨텍스트**: AI companion(Gemini 통합)은 원래 이 저장소의 과제였다. AI provider는 빠르게 바뀌고 모델 교체·
+  호출 한도·비용·책임이 PinVi와 수명 주기가 다르다. PinVi는 한국 전용(ADR-018)인데 AI API는 해외에서 호스팅된다.
 - **결정**:
-  - T-107을 본 저장소에서 **제거**. 별 repo `kor-travel-concierge` (또는
-    사용자 지정 명)로 분리.
-  - **통신 패턴**: 로컬 docker-to-docker 호출 — `kor-travel-concierge`이
-    별도 컨테이너로 동일 호스트(Odroid / N150)에서 실행, Pinvi API는
-    `http://ai-companion:8000/...`으로 호출.
-  - **인터페이스**: HTTP API + MCP 토큰 (ADR-019 재사용 가능) 두 가지 지원.
-  - **AI provider**: Gemini / Claude / Codex 중 사용자 선택. 별 repo의
-    내부 결정.
-  - **본 저장소의 통합**: `docs/integrations/ai-companion.md` 신규 — 호출
-    컨트랙트 + 헬스체크 + 재시도 / 회로 차단.
-  - `apps/api/app/services/ai_companion_client.py` (Sprint 6) — httpx +
-    tenacity wrapper.
-- **근거**:
-  - AI provider lifecycle / 비용 / 법적 책임을 본 서비스와 분리
-  - 한국 전용 정책 (ADR-018)과 글로벌 AI API의 호스팅 위치 충돌 회피
-  - 사용자가 provider 교체 시 본 저장소 영향 최소화
-  - MCP 외부 인터페이스 (ADR-019) 재사용 가능
-- **결과 (긍정)**:
-  - 책임 경계 명확
-  - AI 모델 / provider 변경이 본 서비스 배포에 영향 없음
-  - 본 저장소 PR 수 / 복잡도 감소
-- **결과 (부정)**:
-  - 별도 서비스 운영 부담
-  - docker-to-docker 호출 leg 추가 (latency / failure mode)
-  - 두 repo CI/CD 동기 필요
-- **후속**:
-  - 기존 `kor-travel-concierge` API 계약 확인 — Pinvi consumer/client 연동 task 착수 시점
-  - `docs/integrations/ai-companion.md` 신규 (Sprint 6 진입 시)
-  - `docs/tasks.md`에서 T-107 제거. 후속 T-113 별 repo 신설 task도 2026-06-29 제거.
-- **참조**: ADR-019 (MCP), ADR-018 (한국 전용)
+  - AI companion은 PinVi 저장소 밖의 별도 서비스 kor-travel-concierge가 맡는다. PinVi에는 AI provider 통합을
+    두지 않고, provider 선택은 그 서비스 안의 결정이다.
+  - PinVi가 AI companion을 쓸 일이 생기면 새 저장소나 골격을 만들지 않고 기존 kor-travel-concierge API의
+    소비자로 붙는다(2026-06-29 보완).
+- **대안과 트레이드오프**: 저장소 안에 통합하는 원래 계획 대신 별도 서비스로 갈랐다 — AI provider의 수명 주기·
+  비용·법적 책임과 해외 호스팅을 PinVi와 떼고, provider를 바꿔도 PinVi가 영향을 덜 받는다. 감수한 것은 별도
+  서비스 운영 부담, 서비스 간 호출 한 단계(지연·장애 경로), 두 저장소의 CI 동기다.
+- **결과**: 책임 경계가 분명하고 AI 모델·provider 변경이 PinVi 배포에 영향을 주지 않는다.
 
 ## ADR-023: 운영 하드웨어 확장 — Odroid M1S + N150 16GB 병행
 
-- **상태**: superseded by ADR-067 (Postgres streaming replication / hot-standby 가정은 ADR-039가 supersede)
+- **상태**: superseded by ADR-067 — 노드 간 Postgres streaming replication 가정은 ADR-039가 대체
 - **날짜**: 2026-05-27
 - **결정자**: 사용자
-- **컨텍스트**: 원래 운영 환경은 Odroid M1S (ARM64, Ubuntu 24.04, ADR
-  들에서 single node 가정). 사용자가 신규 박스 N150 16GB / NVMe 1TB /
-  Ubuntu 26.04 도입 검토. Odroid를 폐기하지 않고 **병행 운영**으로 결정.
+- **관련**: ADR-067, ADR-039
+- **설계 문서**: [운영 하드웨어 Odroid M1S + N150 병행 — 설계 문서](archive/adr-023-odroid-n150-dual-node-operation.md) —
+  세부 스펙·구현 기록의 정본. 결정 N·§N 번호와 절 제목은 그 문서에 그대로 있다.
+- **컨텍스트**: 운영 노드는 Odroid M1S(ARM64) 하나였고, 사용자가 N150(x86_64) 도입을 검토하면서 Odroid를
+  버리지 않고 병행하기로 했다.
 - **결정**:
-  - **두 노드 병행**:
-    - **Odroid M1S** (ARM64) — 기존 위치. dev/staging 또는 백업 운영.
-    - **N150 16GB + NVMe 1TB** (x86_64) — primary 운영. Ubuntu 26.04 LTS.
-  - **이미지**: `apps/api/Dockerfile`을 multi-platform build로 — `linux/amd64`
-    - `linux/arm64`. GitHub Actions에서 `docker buildx`로 두 플랫폼 빌드 후
-      GHCR push.
-  - **데이터 운영**:
-    - Postgres streaming replication은 사용하지 않는다(ADR-039).
-    - 장애 대응은 backup/restore 후 수동 DNS / nginx upstream switch로 제한한다.
-    - RustFS 동기화는 별도 backup/mirror 절차로 다루고, 본 ADR은 live mirror를 강제하지 않는다.
-  - **선택 기준 (사용자 작업 환경에서)**:
-    - 평상시 트래픽 / 일 호출 한도 / Dagster ETL 부하 → N150이 처리
-    - Odroid는 ARM64 검증, 백업 복구 훈련, 필요 시 수동 대체 운영
-  - **운영 비용 / 전력**: Odroid는 저전력 (5W) → 야간 / 비상시 단독 운영도
-    가능. N150은 일반 전력.
-  - **N150 환경 사전 검토 항목** (사용자가 도입 전 확인할 것):
-    - Ubuntu 26.04 (예정 또는 BETA — 시점 따라 24.04 LTS fallback)
-    - PostgreSQL 16 + PostGIS 3.5 호환
-    - Docker / Compose 24+ 호환
-    - NVMe 1TB 가용 IOPS (random 4k 80K+ 권장 — Dagster + Postgres bg)
-    - 16GB RAM 사용량 ceiling (api 2GB + web 1GB + postgres 4GB + dagster
-      2GB + rustfs 1GB + grafana/loki 1.5GB + 여유 4.5GB)
-- **근거**:
-  - 운영 안정성 / 장애 복구 시간 ↓
-  - Odroid 자산 활용 + N150 신규 자원의 보강 효과
-  - 멀티 플랫폼 빌드 = 향후 다른 ARM SBC / x86 NUC 등에도 호환
-- **결과 (긍정)**:
-  - 단일 플랫폼에 묶이지 않고 x86_64/ARM64 양쪽 배포 경로를 확보
-  - 신규 기능 (Dagster ETL / Grafana / MCP 서버) 부하 흡수
-- **결과 (부정)**:
-  - 운영 / 모니터링 복잡도 ↑
-  - DB live sync가 없으므로 장애 시 RPO는 최신 backup/snapshot에 의존
-  - 두 노드의 OS / 패키지 / 시간 동기화 부담
-  - 멀티 플랫폼 이미지 빌드 CI 시간 ↑
-- **후속**:
-  - `infra/n150/README.md` 신규 (Sprint 6) — 배포 절차
-  - `docs/runbooks/odroid-docker.md` 갱신 — N150 병행 시 변경점
-  - `apps/api/Dockerfile` multi-platform (Sprint 4 CI 활성화 시 함께)
-  - 사용자 N150 도입 시점 / 사양 확정 후 본 ADR amendment
-- **참조**: ADR-022 (백업), `docs/runbooks/odroid-docker.md`
+  - N150을 주 운영 노드로 두고 Odroid M1S는 개발·staging·백업 운영과 ARM64 검증용으로 병행한다.
+  - 이미지는 x86_64·ARM64 두 플랫폼으로 빌드한다. 노드 간 DB를 실시간으로 동기화하지 않고(ADR-039) 장애
+    대응은 백업 복구와 수동 전환으로 한다.
+- **대안과 트레이드오프**: Odroid를 폐기하는 안 대신 병행을 골랐다 — 기존 자산을 쓰고 장애 복구 경로를 늘린다.
+  감수한 것은 운영·모니터링 복잡도, DB 실시간 동기가 없어 복구 시점이 최신 백업에 달리는 것, 두 노드의 OS·
+  패키지 동기, 멀티 플랫폼 빌드 시간이다.
+- **결과**: ADR-067이 이 결정을 대체했다 — Odroid 실행 환경을 영구 퇴역시키고 N150 하나로 운영한다. 실행 노드를
+  전제하지 않는 ARM64 빌드 자료는 ADR-067도 보존을 허용한다.
 
 ## ADR-025: 사용자 대면 geocoding은 `kor-travel-geo` v2 REST API 직접 호출
 
 - **상태**: accepted
 - **날짜**: 2026-06-02
 - **결정자**: 사용자 + Claude
-- **컨텍스트**: Pinvi는 두 종류의 외부 도메인 데이터를 쓴다.
-  1. **Feature 데이터**(place/event/notice/price/weather/route/area) — 당시 기준은
-     `kor-travel-map` 함수 직접 호출(ADR-002)이었으나, 이후 ADR-026으로
-     OpenAPI HTTP 계약으로 전환.
-  2. **Geocoding/주소**(주소→좌표 geocode, 좌표→주소 reverse, 주소/장소 search,
-     행정구역 region 조회) — 사용자가 "geocoding 관련 기능은 kor-travel-geo v2 API에
-     직접 접근"하라고 지시.
-     그런데 기존 문서(`docs/api/regions.md`, `docs/kor-travel-map-integration.md`)는
-     region/주소 조회를 **kor-travel-map 함수 호출 경유**로 서술해, 지시와 어긋났다.
-     한편 `kor-travel-geo`는 이미 v2 REST API(`POST /v2/geocode|reverse|search`,
-     candidate 목록 표면)를 제공하고, kor-travel-map도 자기 ETL 적재 시 이 v2 REST를
-     HTTP로 호출한다(kor-travel-map `address-geocoding.md`, ADR-006). 즉 v2 REST가
-     geocoding의 공식 표면이다.
+- **관련**: ADR-026, ADR-075
+- **설계 문서**: [사용자 대면 geocoding의 kor-travel-geo v2 REST 직접 호출 — 설계 문서](architecture/geocoding-kor-travel-geo-v2-direct.md) —
+  세부 스펙·구현 기록의 정본. 결정 N·§N 번호와 절 제목은 그 문서에 그대로 있다. 기존 설계 문서:
+  [integrations/kor-travel-geo.md](integrations/kor-travel-geo.md).
+- **컨텍스트**: 사용자가 geocoding은 kor-travel-geo v2 API에 직접 붙으라고 지시했는데, 기존 문서는 행정구역·
+  주소 조회를 kor-travel-map 경유로 적고 있었다. kor-travel-geo는 v2 REST를 공식 표면으로 제공하고
+  kor-travel-map도 자기 적재 때 같은 표면을 HTTP로 부른다.
 - **결정**:
-  - **Pinvi 사용자 대면 geocoding은 `kor-travel-geo` v2 REST API를 직접 HTTP 호출**
-    한다. `apps/api`가 `httpx.AsyncClient`로 `POST /v2/geocode|reverse|search`를
-    부른다. kor-travel-map을 경유하지 않는다.
-    - 신설 endpoint(예): `GET /geo/search`, `GET /geo/reverse`, `GET /geo/geocode`
-      — Pinvi가 v2 candidate를 자기 응답 셰입(`{data, meta}`)으로 래핑.
-  - **Feature 데이터는 kor-travel-map 계약** — 본 결정은 geocoding 경계만 다루며,
-    feature 데이터 경계는 이후 ADR-026의 OpenAPI HTTP 계약을 따른다.
-  - **경계**: Pinvi는 kor-travel-geo의 **v2 REST 표면만** 의존한다. python 패키지
-    (`kor_travel_geo`) in-process import나 DB 직접 접근을 사용자 대면 경로에서 쓰지
-    않는다(kor-travel-map이 ETL 내부에서 쓰는 것과 별개). v1 vworld-호환 표면(`/v1/
-address/*`)도 신규 사용하지 않는다 — candidate 중심 v2만.
-  - **region 조회**(시도/시군구/법정동)도 v2로 수렴: 좌표→행정구역은 `POST
-/v2/reverse`(`include_region=true`)의 `candidates[].region`, 행정구역 검색은
-    `POST /v2/search`(`type="district"`)로 처리한다. 기존 `regions.md`의 kor-travel-map
-    경유 서술은 본 ADR로 정정한다.
-  - **VWorld/juso/epost 등 외부 API 직접 호출 금지** — 모두 kor-travel-geo REST 내부
-    책임(`fallback="api"`). Pinvi는 v2 응답만 신뢰.
-- **근거**:
-  - 사용자 지시 + kor-travel-geo가 이미 v2 REST를 공식 표면으로 제공.
-  - geocoding은 feature 적재와 lifecycle/배포가 다르다(별 서비스로 기동 가능,
-    HTTP 경계가 자연스럽다). 함수 호출로 묶으면 kor-travel-map에 불필요한 결합.
-  - kor-travel-map과 동일한 v2 표면을 공유 → 좌표·코드 해석 일관(같은 `(lon,lat)`,
-    같은 region 코드 체계).
-- **결과 (긍정)**: geocoding 의존이 명확한 HTTP 경계 1개로 단순화. kor-travel-map
-  버전과 독립적으로 geocoding 진화. 캐싱/rate-limit을 Pinvi가 자기 경계에서 관리.
-- **결과 (부정)**: in-process 함수 호출 대비 HTTP hop(직렬화·네트워크). 단 같은
-  호스트(docker network)면 무시 가능. kor-travel-geo REST 서비스가 reachable해야 함
-  (healthz 의존).
-- **후속**:
-  - `docs/integrations/kor-travel-geo.md` 신규 — v2 endpoint 계약 + httpx client 주입 +
-    환경변수 + 캐싱 + 에러 매핑 + 위치 감사 + 사용처 + AI agent 체크리스트 (본 PR).
-  - `docs/api/regions.md` 정정 — kor-travel-map 경유 → kor-travel-geo v2 직접.
-  - `docs/architecture/user-location.md` — 역지오코딩 region label 경로를 v2 reverse로.
-  - `docs/kor-travel-map-integration.md` — geocoding은 본 경계 밖임을 명시.
-  - 열린 결정은 `docs/architecture/geocoding-open-decisions.md`에 별도 정리(본 PR).
-- **참조**: ADR-002(superseded), ADR-026(kor-travel-map OpenAPI HTTP), ADR-003(schema
-  책임), `kor-travel-map` `docs/address-geocoding.md`·ADR-006,
-  `kor-travel-geo` `docs/api-reference/v2/*`.
+  - 사용자 대면 geocoding·역지오코딩·주소 검색·행정구역 조회는 kor-travel-geo의 v2 REST 표면을 직접 HTTP로
+    부른다. kor-travel-map을 거치지 않고, kor-travel-geo의 패키지 import나 DB 직접 접근, 옛 호환 표면을 쓰지 않는다.
+  - 주소 API 제공처를 PinVi가 직접 부르지 않는다 — 그 호출은 kor-travel-geo 안의 책임이고 PinVi는 v2 응답만 믿는다.
+- **대안과 트레이드오프**: kor-travel-map 경유 대신 직접 호출을 골랐다 — geocoding은 feature 적재와 수명 주기·
+  배포가 다르고, 함수 호출로 묶으면 kor-travel-map에 불필요한 결합이 생기며, 같은 v2 표면을 쓰면 좌표·행정구역
+  코드 해석이 kor-travel-map과 일치한다. 감수한 것은 HTTP hop과 kor-travel-geo 서비스가 닿아야 한다는 의존이다.
+- **결과**: geocoding 의존이 HTTP 경계 하나로 단순해지고 kor-travel-map 버전과 따로 진화한다. 캐시와 호출 한도는
+  PinVi가 자기 경계에서 관리한다. 호출에 쓰는 key는 ADR-075가 정한다.
 
 ## ADR-026: Pinvi ↔ `kor-travel-map`은 최신 OpenAPI HTTP 계약으로 전환
 
 - **상태**: accepted
 - **날짜**: 2026-06-04
 - **결정자**: 사용자 + Codex
-- **컨텍스트**: ADR-002는 `kor-travel-map`을 같은 venv에서 함수 직접 호출하는
-  모델로 Pinvi 통합을 정의했다. 그러나 2026-06-04에 최신 `kor-travel-map`
-  `main`을 새로 받아 확인한 결과, 그 저장소의 현재 권위 계약은
-  `packages/kor-travel-map-admin/openapi.user.json`(Pinvi/user-facing subset)과
-  `packages/kor-travel-map-admin/openapi.json`(Admin/ops/debug 포함 전체 OpenAPI)이다.
-  `docs/pinvi-rest-api.md`와 `docs/openapi-admin-contract.md`도 Pinvi가
-  kor-travel-map을 import/DB 직접 접근하지 않고 OpenAPI HTTP로 호출해야 한다고
-  명시한다.
+- **관련**: ADR-002, ADR-003, ADR-025, ADR-027
+- **설계 문서**: [kor-travel-map OpenAPI HTTP 계약 전환 — 설계 문서](architecture/kor-travel-map-openapi-http-contract.md) —
+  세부 스펙·구현 기록의 정본. 결정 N·§N 번호와 절 제목은 그 문서에 그대로 있다. 기존 설계 문서:
+  [kor-travel-map-integration.md](kor-travel-map-integration.md),
+  [integrations/kor-travel-map-rest-api.md](integrations/kor-travel-map-rest-api.md).
+- **컨텍스트**: ADR-002는 kor-travel-map을 같은 venv에서 함수로 직접 부르는 모델이었다. kor-travel-map 쪽
+  문서는 PinVi가 import나 DB 직접 접근 없이 OpenAPI HTTP로 불러야 한다고 적었고, 사용자용 부분 계약과 관리·
+  운영 표면을 포함한 전체 계약을 OpenAPI로 둔다고 했다(그 HTTP 표면이 당시 아직 없었다는 정정은 ADR-027).
 - **결정**:
-  - Pinvi는 `kor-travel-map`을 **독립 프로그램의 OpenAPI HTTP API**로
-    호출한다. 로컬 고정 포트는 API/Admin API `12301`.
-    이 포트 값은 ADR-042에서 docker-manager 대역 정책에 따라 `12701`로 supersede됐다.
-  - Pinvi 사용자/서비스 경로에서 `from kor_travel_map.map import ...`,
-    `AsyncKorTravelMapClient`, `feature`/`provider_sync` 직접 SQL/ORM 접근을 쓰지
-    않는다. HTTP client는 transport wrapper만 허용한다.
-  - Pinvi/user-facing 권위 계약은 kor-travel-map 최신 `openapi.user.json`이다.
-    현재 주요 경로는 `GET /features/in-bounds`, `GET /features/search`,
-    `GET /features/nearby/by-target`, `GET /features/{feature_id}`,
-    `POST /pinvi/features/batch`, `POST /admin/feature-update-requests`,
-    `GET /admin/feature-update-requests/{request_id}`다.
-  - Admin/ops/debug 경로는 최신 `openapi.json`을 따른다. 일반 사용자 API에서는
-    admin/offline/dedup/ops/debug 경로를 노출하지 않는다.
-  - `feature` / `provider_sync` schema 소유권은 ADR-003 그대로 유지한다. Pinvi는
-    `feature_id`와 snapshot만 `app` schema에 저장하고 최신 feature 정보는
-    kor-travel-map API로 조회한다.
-  - Geocoding/주소/행정구역은 ADR-025 그대로 `kor-travel-geo` v2 REST 직접 호출이다.
-- **근거**:
-  - 최신 kor-travel-map `main`의 구현 산출물이 OpenAPI를 권위 계약으로 제공한다.
-  - 독립 HTTP 경계는 kor-travel-map 자체 Admin/Dagster/ops 운영과 Pinvi 사용자 앱의
-    배포·장애·버전 관리를 분리한다.
-  - Pinvi가 `feature` schema 내부 모델이나 provider 변환 로직을 다시 알 필요가
-    없다.
-- **결과 (긍정)**: Pinvi와 kor-travel-map의 런타임 결합이 낮아지고, OpenAPI drift
-  검증으로 계약 변경을 잡을 수 있다. 최신 kor-travel-map Admin/ops 표면과 일관된다.
-- **결과 (부정)**: 함수 직접 호출 대비 HTTP hop과 장애 경계가 생긴다. Pinvi
-  read 경로는 kor-travel-map API reachable 상태를 확인해야 하며, POI snapshot fallback
-  정책이 필요하다.
-- **후속**:
-  - `docs/kor-travel-map-integration.md`를 OpenAPI HTTP 기준으로 전면 갱신.
-  - `AGENTS.md`, `CLAUDE.md`, `SKILL.md`, `README.md`, API/ETL 문서의 함수 호출
-    표현을 OpenAPI HTTP 표현으로 정정.
-  - feature read 구현 시 `httpx.MockTransport` 계약 테스트와 kor-travel-map
-    `openapi.user.json` drift 확인을 추가.
-- **참조**: ADR-002(superseded), ADR-003(schema 책임), ADR-025(kor-travel-geo v2 REST),
-  `kor-travel-map` 최신 `packages/kor-travel-map-admin/openapi.user.json`,
-  `docs/pinvi-rest-api.md`, `docs/openapi-admin-contract.md`.
-- **2026-06-06 정정(ADR-027)**: 위 "근거/참조"가 가정한 kor-travel-map 산출물
-  (`kor-travel-map-admin` 패키지, `openapi.user.json`, 포트 12301, `/pinvi/features/batch`)
-  은 2026-06-06 `kor-travel-map` `main`(`HEAD=b775c74`) 실측 결과 **존재하지
-  않는다.** kor-travel-map의 실제 HTTP 표면은 인증 없는 debug-UI(`kor-travel-map-debug-ui`,
-  포트 8087, `GET /features` bbox·`GET /features/{id}`)뿐이다. ADR-026의 HTTP 방향은
-  ADR-027에서 유지하되, 그 계약은 kor-travel-map이 **신규로 구축해야 할 목표**임을
-  명확히 한다.
+  - PinVi는 kor-travel-map을 독립 프로그램의 OpenAPI HTTP API로만 부른다. kor-travel-map 코드를 import하지 않고
+    그 저장소가 소유한 schema에 직접 SQL·ORM으로 접근하지 않으며, HTTP client는 전송만 맡는다.
+  - 계약의 정본은 kor-travel-map이 내는 최신 OpenAPI다 — 사용자 경로는 사용자용 부분 계약을, 관리·운영 경로는
+    전체 계약을 따르고, 관리·운영 경로를 PinVi의 일반 사용자 API로 노출하지 않는다.
+  - PinVi는 feature 식별자와 snapshot만 자기 schema에 두고 최신 feature 정보는 kor-travel-map API로 조회한다.
+- **대안과 트레이드오프**: 같은 venv의 함수 직접 호출(ADR-002)을 버렸다 — 독립 HTTP 경계로 kor-travel-map의
+  관리·적재 운영과 PinVi 사용자 앱의 배포·장애·버전을 떼고, PinVi가 feature schema 내부와 provider 변환을 다시
+  알 필요가 없어진다. 감수한 것은 HTTP hop과 장애 경계다 — feature 읽기는 kor-travel-map이 닿아야 하고 POI
+  snapshot fallback이 필요하다.
+- **결과**: 두 저장소의 런타임 결합이 낮아지고 계약 변경을 OpenAPI drift 검증으로 잡는다. 운영급 HTTP 서비스로의
+  확정은 ADR-027이 적는다.
 
 ## ADR-027: kor-travel-map 통합은 운영급 HTTP 서비스로 확정 (ADR-026 reality-check)
 
@@ -668,34 +424,38 @@ address/*`)도 신규 사용하지 않는다 — candidate 중심 v2만.
 - **상태**: accepted
 - **날짜**: 2026-06-06
 - **결정자**: 사용자 (DEC-02)
-- **컨텍스트**: `feature_id`가 3곳에서 다름 — Pinvi 문서 `f_{bjd}_{kind[0]}_{sha1[:16]}`,
-  kor_travel_map 실제 `core.make_feature_id`(예 `{kind}:{hash}`), Pinvi **코드는 UUID**(버그).
-- **결정**: feature 소유자는 kor-travel-map이므로 **`make_feature_id`의 출력이 정본**이다.
-  Pinvi는 이를 **불투명 문자열**로 그대로 저장·전달한다. kor-travel-map이 확정 포맷을
-  명문화한다(`docs/kor-travel-map-requirements.md` K-13). Pinvi 코드의 UUID 가정은
-  제거한다(T-125).
-- **참조**: ADR-027, `docs/api/features.md`, `apps/api/app/services/trip_view_builder.py`.
+- **관련**: ADR-027, kor-travel-map ADR-068
+- **설계 문서**: [feature_id는 kor-travel-map이 정하는 불투명 식별자 — 설계 문서](architecture/feature-id-opaque-map-owned.md) —
+  세부 스펙·구현 기록의 정본. 결정 N·§N 번호와 절 제목은 그 문서에 그대로 있다. 기존 설계 문서:
+  [api/features.md](api/features.md).
+- **컨텍스트**: feature 식별자의 꼴이 PinVi 문서·kor-travel-map 구현·PinVi 코드에서 세 가지로 달랐다.
+- **결정**:
+  - feature의 소유자는 kor-travel-map이므로 feature 식별자의 꼴과 정본도 kor-travel-map이 정한다. 결정 당시
+    정본은 kor-travel-map의 식별자 생성 함수 출력이었고, 지금은 kor-travel-map의 UUID 정본 식별(kor-travel-map
+    ADR-068)이다.
+  - PinVi는 feature 식별자를 해석하지 않는 불투명 문자열로 저장·전달한다.
+- **대안과 트레이드오프**: 대안 비교 기록 없음. 원문은 세 꼴 가운데 소유자(kor-travel-map)의 꼴을 정본으로
+  골랐다는 것만 적는다.
+- **결과**: 원문에 결과 기록이 없다. 식별 방식의 정본이 바뀌는 결정은 kor-travel-map 쪽에서 내려지고 PinVi는
+  그것을 따른다.
 
 ## ADR-030: 외부 API 규약 정본
 
 - **상태**: accepted
 - **날짜**: 2026-06-06
 - **결정자**: 사용자 (DEC-07)
-- **컨텍스트**: envelope 4종·pagination 4종·좌표 4종·datetime 2종·버전 prefix 미확정이
-  도메인마다 혼재(감사 A-03/04/07/08/10).
-- **결정** (이후 모든 외부 API의 정본; `docs/api/common.md`가 단일 출처):
-  - list 응답 = `{"data": [...], "meta": {...}}`(data는 배열). 단건 = `{"data": {...}}`.
-  - 사용자 대면 list 페이지네이션 = **cursor**. Admin/S3 continuation은 예외로 명문.
-  - 좌표 = `{"longitude": .., "latitude": ..}`(lng-first, 6자리). WS 포함 전 구간 동일.
-  - datetime = ISO 8601 `+09:00`(KST). admin 포함 통일.
-  - id 필드 = `<entity>_id`. 현재 사용자 객체는 `data.user`로 통일.
-  - **URL 버전 prefix = `/v1` 노출**(라우터가 이미 `api/v1`).
-  - 생성 성공 status = 영속 리소스 생성 시 `201`, 그 외 `200`.
-  - 에러는 `common.md` 표준 taxonomy만 사용. 누락 코드(`DB_UNAVAILABLE`,
-    `TRIPS_OWNED` 등)는 표에 등록하거나 표준 코드로 대체.
-- **후속**: `common.md`/`api-contract.md` 정본화(본 PR 1차) + per-domain 일괄 정렬
-  (T-123/T-124/T-126 등).
-- **참조**: 감사 A-03/04/07/08/09/10/16/22, `docs/decisions-needed-2026-06-06.md` DEC-07.
+- **설계 문서**: [외부 API 규약 정본 — 설계 문서](architecture/external-api-conventions.md) — 세부 스펙·구현
+  기록의 정본. 결정 N·§N 번호와 절 제목은 그 문서에 그대로 있다. 기존 설계 문서: [api/common.md](api/common.md)
+  — 규약 세부의 단일 출처.
+- **컨텍스트**: 응답 봉투·페이지네이션·좌표·시각 표기와 URL 버전 prefix가 도메인마다 여러 꼴로 섞여 있었다
+  (문서·구현 정합성 감사).
+- **결정**:
+  - PinVi의 모든 외부 API(관리 API·WebSocket 포함)는 응답 봉투·목록 페이지네이션·좌표·시각 표기·URL 버전
+    prefix·오류 분류를 한 규약으로 통일하고, 그 규약의 단일 출처는 `docs/api/common.md`다. 예외는 그 문서에
+    명시한다.
+- **대안과 트레이드오프**: 대안 비교 기록 없음. 원문은 도메인마다 섞여 있던 꼴 가운데 하나씩 골랐다는 것만 적는다.
+- **결과**: 모든 라우터와 소비자가 같은 꼴을 기대할 수 있다. 원문은 이 규약에 맞춰 도메인별 API를 일괄 정렬하는
+  일을 후속으로 남겼다.
 
 ## ADR-032: 인증 토큰 기준은 access JWT + httpOnly cookie
 
@@ -774,40 +534,32 @@ address/*`)도 신규 사용하지 않는다 — candidate 중심 v2만.
 
 - **상태**: accepted
 - **날짜**: 2026-06-06
-- **결정자**: 구현 기준 백필 (T-128)
-- **컨텍스트**: Sprint 5 DoD는 `WS /ws/trips/{trip_id}` 기반 POI CRUD/reorder
-  broadcast와 presence를 요구한다. 현재 운영 모델은 N150 단일 노드 가족
-  베타이며, WebSocket 수평 확장보다 빠른 vertical slice와 명확한 HTTP optimistic lock
-  계약이 우선이다.
+- **결정자**: 기록 없음
+- **설계 문서**: [Trip 실시간 협업의 단일 프로세스 in-memory broker — 설계 문서](architecture/trip-realtime-in-memory-broker.md) —
+  세부 스펙·구현 기록의 정본. 결정 N·§N 번호와 절 제목은 그 문서에 그대로 있다. 기존 설계 문서:
+  [architecture/websocket-broker.md](architecture/websocket-broker.md), [api/websocket.md](api/websocket.md).
+- **컨텍스트**: 여행 화면의 POI 변경을 같은 여행을 보는 사람들에게 실시간으로 알리고 접속 상태를 보여 줘야
+  했다. 운영은 단일 노드 가족 베타였고, WebSocket 수평 확장보다 빠른 구현과 HTTP 낙관적 잠금 계약이 먼저였다.
+  이 ADR은 이미 구현돼 있던 기준을 뒤에 결정으로 적은 것이다.
 - **결정**:
-  - `apps/api/app/services/realtime_broker.py`에 process-local in-memory broker를 둔다.
-    broker는 `trip_id -> connection set`을 관리한다.
-  - `WS /ws/trips/{trip_id}`는 access JWT cookie 또는 query token으로 인증하고,
-    `app.trips.owner_user_id` / `app.trip_companions.user_id` DB 조회로 권한을 확인한다.
-  - Trip/POI HTTP mutation은 DB commit 후 `trip.updated`, `poi.created`,
-    `poi.updated`, `poi.deleted`, `poi.reordered`, `poi.moved`(2026-11-27 `POST /pois/{id}/move`)를
-    같은 trip 채널에 publish한다.
-  - presence는 `presence.heartbeat` 기반으로 `viewing_day`와 online 상태를 broadcast한다.
-  - Sprint 5 운영에서는 WebSocket worker 1개 또는 sticky session을 전제로 한다.
-  - 다중 worker fan-out, durable replay, restart 이후 presence 보존이 필요해지면 Redis
-    Streams 또는 PostgreSQL LISTEN/NOTIFY 기반 broker ADR을 새로 쓴다.
-- **결과**:
-  - kor-travel-map HTTP feature read와 무관하게 Pinvi 자체 실시간 협업 slice를 검증할 수
-    있다.
-  - worker 간 broadcast는 아직 보장하지 않는다.
-  - offline client replay와 event persistence는 제공하지 않는다.
-- **후속**:
-  - `apps/web/lib/websocket.ts`와 presence store / conflict dialog 연결.
-  - `apps/api/app/services/optimistic_lock.py` 분리 여부는 Trip/POI version 정책이
-    복잡해지는 시점에 재검토한다.
-- **참조**: `docs/architecture/websocket-broker.md`, `docs/api/websocket.md`,
-  `apps/api/app/api/v1/ws.py`, `apps/api/app/services/realtime_broker.py`.
+  - 실시간 협업은 API 프로세스 안의 in-memory broker로 한다. 여행·POI를 바꾸는 HTTP 요청이 DB commit을 마친 뒤
+    같은 여행 채널에 이벤트를 보낸다.
+  - 이 broker는 프로세스를 넘어 이벤트를 전하지 못하므로, shared broker로 바꾸기 전까지 운영 API는 worker
+    하나로 둔다. WebSocket만 같은 프로세스로 묶는 sticky session으로는 HTTP 변경 요청의 fan-out이 같은
+    프로세스에 닿지 않는다(`websocket-broker.md` §2).
+- **대안과 트레이드오프**: Redis Streams나 PostgreSQL LISTEN/NOTIFY 기반 shared broker 대신 프로세스 안 broker로
+  시작했다. 감수한 것은 worker 사이 broadcast가 없고, 재시작하면 접속 상태가 사라지며, offline replay와 이벤트
+  영속이 없다는 것이다. 여러 worker fan-out·durable replay·재시작 뒤 접속 상태 보존이 필요해지면 shared broker를
+  새 ADR로 정한다.
+- **결과**: kor-travel-map의 feature 읽기와 상관없이 PinVi 자체 실시간 협업을 운영한다. 운영 API를 여러
+  worker로 늘리려면 먼저 broker를 바꿔야 한다.
 
 ## ADR-038: HTTP rate limit은 운영에서 Postgres 고정-window 버킷을 사용한다
 
 - **상태**: accepted
 - **날짜**: 2026-06-13
 - **결정자**: Codex
+- **관련**: ADR-067
 - **설계 문서**: [HTTP rate limit의 Postgres 고정-window 버킷 — 설계 문서](architecture/http-rate-limit-postgres-bucket.md) —
   세부 스펙·구현 기록의 정본. 결정 N·§N 번호와 절 제목은 그 문서에 그대로 있다. 기존 설계 문서:
   [`api/common.md`](api/common.md) §8.
@@ -823,8 +575,9 @@ address/*`)도 신규 사용하지 않는다 — candidate 중심 v2만.
   - Redis — 운영 스택에 없는 구성 요소였다. Postgres를 쓰면 새 구성 요소 없이 운영 배포 전에 abuse
     guard를 닫을 수 있다.
 - **결과**:
-  - 운영에서 여러 worker와 노드가 같은 한도를 공유한다.
-  - 감수하는 것: 모든 요청이 Postgres를 한 번 친다. 고트래픽으로 넘어가면 Redis·token bucket을 새
+  - 운영에서 여러 API worker가 같은 한도를 공유한다(운영 노드는 하나다 — ADR-067).
+  - 감수하는 것: 모든 요청이 Postgres를 한 번 치고, 한도 저장소가 장애를 내면 요청을 통과시키지 않고
+    막는다(fail-closed). 고트래픽으로 넘어가면 Redis·token bucket을 새
     ADR로 다시 검토한다.
 
 ## ADR-039: 운영 노드 간 Postgres streaming replication은 사용하지 않는다
@@ -856,34 +609,6 @@ address/*`)도 신규 사용하지 않는다 — candidate 중심 v2만.
     대안을 비교한다.
 - **참조**: ADR-022, ADR-023, `docs/runbooks/deploy.md`,
   `docs/runbooks/backup-restore.md`.
-
-## ADR-040: Docker 빌드/실행은 kor-travel-docker-manager를 1차 경로로 쓰고 docker-app.sh로 폴백한다
-
-- **상태**: accepted
-- **날짜**: 2026-06-13
-- **결정자**: 사용자
-- **컨텍스트**: Pinvi가 의존하는 Docker 인프라(통합 PostgreSQL/PostGIS, RustFS,
-  Grafana, cAdvisor, Prometheus, `kor-travel-geo` API/Web)는 `kor-travel-map`,
-  `kor-travel-concierge`, `kor-travel-geo`와 공용이다. 이 공용 인프라는 별도 저장소
-  `kor-travel-docker-manager`가 `ktdctl` CLI / API / 대시보드와
-  `config/docker-targets.yml` target registry로 일괄 관리한다(`docker compose up -d`
-  - idempotent 초기화). 그동안 Pinvi 문서는 `scripts/docker-app.sh`만 Docker 진입으로
-    안내해 공용 인프라와 앱 컨테이너 경로가 분리되지 않았다.
-- **결정**:
-  - **Docker 빌드/실행의 1차 경로는 `kor-travel-docker-manager`**다. 공용 의존 인프라와
-    Pinvi API/Web 앱 컨테이너는 `ktdctl srv --build`로 올린다(`srv`는 `pinvi` target의
-    짧은 별칭, db→storage→gra→cadv→prom→geo→conc→map→pinvi 누적).
-  - **Pinvi 폴백 app smoke**는 `infra/docker-compose.app.yml` +
-    `scripts/docker-app.sh build/up/smoke`가 맡는다. docker-manager가 없거나 Pinvi app만
-    격리 검증해야 할 때 사용한다.
-  - **폴백**: `kor-travel-docker-manager` 미설치/미기동, `ktdctl` 부재, WSL/네트워크
-    문제 등으로 1차 경로를 쓸 수 없으면 `scripts/docker-app.sh`(공용 인프라 일부는
-    `infra/docker-compose.yml`)로 진행한다. 폴백 시 포트 정책(ADR-042)을 유지한다.
-- **결과**: 공용 인프라와 Pinvi 앱 컨테이너는 한 곳(`ktdctl`)에서 일관되게 올라가고,
-  docker-manager가 없는 환경에서도 Pinvi 저장소 스크립트 폴백으로 막히지 않는다.
-- **참조**: `docs/runbooks/docker-app.md` §0, `CLAUDE.md`, `AGENTS.md`,
-  `kor-travel-docker-manager/docs/docker-management.md`, `scripts/docker-app.sh`,
-  `infra/docker-compose.app.yml`.
 
 ## ADR-043: 모바일 앱은 Expo Dev Client와 EAS Build를 기준으로 하고 Expo Go를 사용하지 않는다
 
@@ -1012,7 +737,8 @@ address/*`)도 신규 사용하지 않는다 — candidate 중심 v2만.
   세부 스펙·구현 기록의 정본. 결정 N·§N 번호와 절 제목은 그 문서에 그대로 있다. 기존 설계 문서:
   [`integrations/kakao-naver-local.md`](integrations/kakao-naver-local.md),
   [`api/search.md`](api/search.md) — 코드의 `ADR-054 §5.1`·`§9` 인용은 이 ADR의 `1`~`9` 절이 아니라
-  그 통합 문서(`integrations/kakao-naver-local.md`)의 절 번호다.
+  그 통합 문서(`integrations/kakao-naver-local.md`)의 절 번호다. `ADR-054 §7` 인용은 어느 쪽 절과도 맞지
+  않는다(표시 전용 규칙은 설계 문서 결정 4·통합 문서 §5.1).
 - **컨텍스트**: ADR-015는 지도 클라이언트를 바꾸면서 장소(Local) 검색도 kor-travel-map 경유로 돌린다고
   정했다. 이 ADR은 그 항목만 대체한다 — 지도 엔진·좌표 순서 결정은 유효하다. 검색 경로에는 ADR-015의
   가정으로 채울 수 없는 gap이 둘 있었다.
@@ -1316,44 +1042,44 @@ head까지 올린다. DB를 지우는 길은 명시적 `rebuild-pinned --restart
 
 ## ADR-072: Common Dagster 정책과 운영 UI를 PinVi에 채택한다
 
-- 상태: accepted
-- 날짜: 2026-10-05
-- 결정자: 사용자(“pinvi 도 반영. 완료 후 pr 머지”) + Codex
-- Common exact SHA와 frozen UI artifact를 사용한다. 복구 allowlist는 읽기 전용 job에 한정한다.
-- KASI는 bounded streaming/배치 commit을 사용한다. 일부 완료분 보존과 upsert 조건을 명시한다.
-- API/JWT/RBAC 및 Map HTTP 소유권을 유지하고 DTO 변경은 OpenAPI·TS/Zod와 함께 한다.
-- consumer YAML이 공유 daemon 설정을 자동 적용한다는 가정을 하지 않는다.
-- 상세: `docs/runbooks/common-dagster.md`, 계획: `docs/execplan/t-370-common-dagster.md`.
+- **상태**: accepted
+- **날짜**: 2026-10-05
+- **결정자**: 사용자 + Codex
+- **설계 문서**: [Common Dagster 정책과 운영 UI 채택 — 설계 문서](architecture/common-dagster-policy-ops-ui.md) —
+  세부 스펙·구현 기록의 정본. 결정 N·§N 번호와 절 제목은 그 문서에 그대로 있다. 기존 설계 문서:
+  [runbooks/common-dagster.md](runbooks/common-dagster.md), [execplan/t-370-common-dagster.md](execplan/t-370-common-dagster.md).
+- **컨텍스트**: 원문에 맥락 기록이 없다. 원문이 적은 것은 kor-travel-common의 Dagster 정책과 운영 UI를 PinVi에도
+  반영하라는 사용자 지시뿐이다.
+- **결정**:
+  - PinVi의 Dagster는 kor-travel-common의 Dagster 정책과 운영 UI를 채택한다. Common은 고정한 커밋으로, 운영 UI는
+    고정한 산출물로 소비한다.
+  - 채택해도 PinVi의 인증·권한 경계와 kor-travel-map HTTP 소유 경계는 그대로 둔다. 공유 daemon 설정이 PinVi 쪽에
+    자동으로 적용된다고 가정하지 않는다.
+- **대안과 트레이드오프**: 대안 비교 기록 없음. 원문은 감수한 것도 적지 않았다.
+- **결과**: 원문에 결과 기록이 없다. Common의 정책·UI는 고정한 커밋·산출물을 바꿀 때만 PinVi에 들어온다.
 
 ## ADR-075: kor-travel-geo 공개 API key는 geo가 발급한 전용 key이며 VWorld key로 fallback하지 않는다 (ADR-048 대체)
 
 - **상태**: accepted
 - **날짜**: 2026-10-14
-- **결정자**: 사용자(소유자, "pinvi geo 연동해") + Claude
-- **관련**: ADR-048(superseded), ADR-043(모바일 VWorld token), ADR-074(odroid 전환)
-
-### 배경
-
-ADR-048은 geo v2 `key`를 서버 VWorld key와 같은 값으로 쓰고 geo의 `KTG_VWORLD_API_KEY`도 같은 값으로
-두기로 했다. 그러나 kor-travel-geo는 `ops.public_api_keys`에 활성 key가 하나라도 있으면 그 표의 key만
-받고, `KTG_VWORLD_API_KEY`는 그 표가 비었을 때의 기본값이다(`kortravelgeo/api/public_api_key.py`).
-운영 geo에는 Map용 발급 key가 있어 VWorld key는 거부된다. ADR-048 후속 조건("geo가 DB 생성 key만
-허용하면 재검토")이 사실상 충족된 상태였다. 동시에 VWorld key는 모바일(`/mobile/vworld/token`)·
-브라우저(`NEXT_PUBLIC_VWORLD_API_KEY`)에 노출되므로, geo에 등록하면 geo가 사실상 공개된다.
-
-### 결정
-
-1. Pinvi는 geo가 발급한 전용 key `PINVI_KOR_TRAVEL_GEO_API_KEY`(SecretStr)를 geo `key`로 보낸다.
-2. VWorld key로 fallback하지 않는다. 미설정(빈 문자열 포함)이면 geo 호출은 `KorTravelGeoUnavailable`(503 degrade).
-3. geo key가 VWorld key와 같으면 기동 검증이 거부한다. geo key는 Map trust-boundary credential 집합에도 들어가
-   cache target role token과의 재사용을 막는다.
-4. 운영 주입은 Manager compose(pinvi-api 블록)와 저장소 `infra/docker-compose.app.yml` 둘 다 명시 전달한다.
-   key 발급·hash 저장·폐기는 kor-travel-geo가 소유한다(Pinvi는 저장하지 않음).
-
-### 결과
-
-- 2026-10-14 odroid geo에서 label `pinvi-api` key를 발급해 n150 Manager root `.env`에 저장했다.
-- geo 쪽 `KTG_VWORLD_API_KEY`를 Pinvi key와 맞출 필요가 없어졌다.
+- **결정자**: 사용자(소유자) + Claude
+- **관련**: ADR-048, ADR-043
+- **설계 문서**: [kor-travel-geo 전용 공개 API key — 설계 문서](architecture/geo-public-api-key-dedicated.md) —
+  세부 스펙·구현 기록의 정본. 결정 N·§N 번호와 절 제목은 그 문서에 그대로 있다. 기존 설계 문서:
+  [integrations/kor-travel-geo.md](integrations/kor-travel-geo.md).
+- **컨텍스트**: ADR-048은 geo 호출에 서버의 VWorld key를 그대로 쓰기로 했다. 그런데 kor-travel-geo는 자기가
+  발급한 활성 key가 하나라도 있으면 그 key만 받고, 운영 geo에는 이미 발급된 key가 있어 VWorld key가 거부됐다 —
+  ADR-048이 적어 둔 재검토 조건이 채워졌다. VWorld key는 모바일·브라우저에 노출되므로 그 key를 geo에 등록하면
+  geo가 사실상 공개된다.
+- **결정**:
+  - PinVi는 kor-travel-geo가 발급한 전용 key로 geo를 부르고 VWorld key로 fallback하지 않는다. key가 없으면 geo
+    호출은 사용 불가로 강등된다.
+  - geo key가 VWorld key와 같으면 기동 검증이 거부하고, geo key를 다른 서비스 간 credential과 같은 값으로 재사용하지
+    못하게 막는다.
+  - key의 발급·저장·폐기는 kor-travel-geo가 소유하고 PinVi는 key를 저장하지 않는다.
+- **대안과 트레이드오프**: VWorld key 재사용(ADR-048)을 대체했다 — 운영 geo가 그 key를 받지 않고, 공개된 key를
+  등록하면 geo가 공개되기 때문이다. 원문은 감수한 것을 따로 적지 않았다.
+- **결과**: geo 쪽 설정을 PinVi의 VWorld key와 맞출 필요가 없어졌다.
 
 ## ADR-076: 지도 교통 정보(transport) 레이어는 kor-travel-map REST로만 읽고, 레이어별로 강등한다
 
@@ -1395,6 +1121,7 @@ ADR-048은 geo v2 `key`를 서버 VWorld key와 같은 값으로 쓰고 geo의 `
   - 플래그가 켜지면 weather 카드·trip view·지도 marker의 관측·예보를 Map의 service weather 표면으로
     읽는다. 꺼져 있으면 kor-travel-weather를 직접 읽고 Map weather 표면은 부르지 않는다.
   - 특보는 Map에 없으므로 플래그를 켜도 kor-travel-weather에서 직접 읽는다.
+  - 관리자 화면의 날씨 값도 같은 플래그를 따른다(2026-11-05 보완 — 직접 경로 고정 예외를 없앴다).
   - 읽는 상대가 바뀌어도 PinVi의 공개 응답 셰입은 바꾸지 않는다.
 - **대안과 트레이드오프**: 대안 비교 기록 없음. 감수한 것은 플래그를 켜도 kor-travel-weather 의존이
   특보로 남는 것이다 — 직접 호출을 없애는 것은 특보 경로가 Map에 생긴 뒤다.
@@ -1424,15 +1151,27 @@ ADR-048은 geo v2 `key`를 서버 VWorld key와 같은 값으로 쓰고 geo의 `
 - **대안과 트레이드오프**: 대안 비교 기록 없음. 감수한 것은 둘이다 — 예약·첨부 기록이 없는 과거 객체는
   추측해 지우지 않고, 관리자의 저장소 강제 삭제는 이 보장 밖의 특권 우회로 남는다.
 - **결과**: 삭제된 부모의 첨부와 등록하지 않은 업로드 예약도 정리가 확인될 때까지 용량을 차지한다.
-  앱이 소유하는 app 테이블과 새 migration으로 처리하며 봉인된 기존 migration은 고치지 않는다.
 
 ## ADR-079: 관리자 공통 Radix UI와 모바일 NativeWind5 RC·Tailwind4 통일
 
-- 상태: accepted (2026-11-11 사용자 명시 승인)
+- **상태**: accepted
+- **날짜**: 2026-11-11
+- **결정자**: 사용자
+- **설계 문서**: [관리자 공통 Radix UI와 모바일 스타일 통일 — 설계 문서](architecture/admin-common-radix-mobile-nativewind.md) —
+  세부 스펙·구현 기록의 정본. 결정 N·§N 번호와 절 제목은 그 문서에 그대로 있다. 기존 기록:
+  [reports/common-unification-20261111.md](reports/common-unification-20261111.md),
+  [reports/mobile-nativewind5-20261111.md](reports/mobile-nativewind5-20261111.md).
+- **컨텍스트**: 원문에 맥락 기록이 없다. 원문은 결정 문장과 기록 두 건으로의 링크뿐이다.
+- **결정**:
+  - 관리자 화면의 표와 overlay는 공통 UI 패키지의 Radix 기반 컴포넌트를 쓰고, 공급받은 산출물이 고정한 것과
+    같은지 CI에서 검사한다.
+  - 모바일 스타일은 웹·공통 패키지와 같은 Tailwind 계열로 통일한다. 웹 preset이 디자인 토큰의 정본이고 모바일
+    스타일은 그 토큰에서 만든다.
+- **대안과 트레이드오프**: 대안 비교 기록 없음. 원문이 적은 감수한 것은 모바일 스타일 엔진이 정식판이 아닌 RC라
+  실기기 검증에 한계가 있다는 것이고, 그 한계는 따로 기록한다.
+- **결과**: 관리자 UI와 웹·모바일 스타일이 공통 패키지와 같은 기준으로 움직인다. 인증·세션 정책은 바뀌지 않는다.
 
-관리자 표와 overlay는 common VirtualTable/shadcn Radix를 사용하고 공급 산출물·exact 버전·lock 해시를 CI에서 검사한다. 모바일의 NativeWind4/Tailwind3 구성은 NativeWind5.0.0-rc.1/engine3.1.0-rc.1 및 웹/common과 같은 Tailwind/PostCSS4.3.5로 대체한다. 기존 웹 preset은 토큰 정본으로 유지하고 모바일용 Tailwind4 CSS를 생성한다. RC의 실기기 검증 한계는 별도 기록한다. 인증·세션 정책은 바꾸지 않는다. [공통 UI 기록](reports/common-unification-20261111.md), [모바일 이관](reports/mobile-nativewind5-20261111.md).
-
-## ADR-083: 개인정보 보존기한 파기 — 탈퇴 회원 콘텐츠·승인 후 예약 실행
+## ADR-083: 개인정보 보존기한 파기 — 승인 후 예약 실행
 
 - **상태**: accepted
 - **날짜**: 2026-11-30
@@ -1442,15 +1181,13 @@ ADR-048은 geo v2 `key`를 서버 VWorld key와 같은 값으로 쓰고 geo의 `
   스펙·구현 기록의 정본. 결정 N·§N 번호와 절 제목은 그 문서에 그대로 있다. 기존 설계 문서:
   [compliance/pipa.md](compliance/pipa.md) §9.2, [runbooks/retention-execution.md](runbooks/retention-execution.md).
 - **컨텍스트**: 처리방침 초안은 코드와 운영이 약속을 못 지키는 곳을 드러냈다. 파기는 dry-run 점검만 하고
-  실행은 관리자 수동이었고, 탈퇴 회원이 소유한 여행·첨부가 남았다. 파기를 자동으로 돌리려면 누가 실행하고
+  실행은 관리자 수동이었다. 파기를 자동으로 돌리려면 누가 실행하고
   무엇이 지워지는지를 정해야 했다 — 파기는 되돌릴 수 없는 삭제다.
 - **결정**:
   - 파기는 운영자가 승인한 뒤에만 API 안의 예약 worker가 실행한다. 승인이 없으면 지울 대상을 미리
     보여 주는 dry-run 영수증만 남기고, Dagster는 실행하지 않고 그 영수증을 감시만 한다.
   - 승인은 승인한 시점의 파기 동작에 묶인다. 지울 대상·조건·순서를 정하는 코드나 기간·schema가 바뀌거나
     범위가 급증하면 승인이 풀리고 다시 승인받을 때까지 지우지 않는다.
-  - 탈퇴 회원의 여행은 가입을 마친 동반자가 있으면 지우지 않고 소유권을 넘긴다. 동반자가 없는 단독 여행만
-    휴지통으로 보내고 그 뒤는 휴지통 규칙(ADR-078)을 따른다.
 - **대안과 트레이드오프**:
   - 파기 실행을 Dagster에 두는 안 — 파기 SQL·객체 삭제의 정본이 API에 있고, 내부 경계·공유 비밀이 비면
     조용히 아무것도 지우지 않는다. 그래서 Dagster는 감시만 한다.
@@ -1458,8 +1195,7 @@ ADR-048은 geo v2 `key`를 서버 VWorld key와 같은 값으로 쓰고 geo의 `
     있다. 그래서 실행 중인 이미지가 파기 코드를 직접 읽어 승인과 대조한다.
 - **결과**:
   - 좋아지는 것: 승인 없이는 아무것도 지워지지 않고, 승인 뒤에 파기 동작이 바뀌면 스스로 멈춘다.
-  - 감수하는 것: 파기 동작을 바꾸는 배포는 다시 승인받아야 한다. 탈퇴 회원 여행을 동행이 넘겨받는 처리는
-    변호사 검토 대상이다.
+  - 감수하는 것: 파기 동작을 바꾸는 배포는 다시 승인받아야 한다.
   - 되돌리려면: 실제로 파기한 실행이 생긴 DB에서는 이 변경의 migration을 downgrade할 수 없다 — 앞으로
     고치는 것만 된다.
 
@@ -1469,7 +1205,7 @@ ADR 기준(중요한 설계 결정)에 들지 않아 2026-12-01에 설계·정�
 
 | ADR | 원 제목 | 옮긴 문서 | 원래 상태·날짜 |
 |---|---|---|---|
-| ADR-004 | WSL ext4 미러 단일 모델 (ext4 직접 작업본 vs export 모델 폐기) | [adr-004-wsl-ext4-mirror-model.md](archive/adr-004-wsl-ext4-mirror-model.md) | accepted — Git source of truth 문장은 ADR-024가, 미러 모델은 ADR-051이 대체, 2026-05-25 |
+| ADR-004 | WSL ext4 미러 단일 모델 (ext4 직접 작업본 vs export 모델 폐기) | [adr-004-wsl-ext4-mirror-model.md](archive/adr-004-wsl-ext4-mirror-model.md) | superseded by ADR-024·ADR-051, 2026-05-25 |
 | ADR-007 | PR-only workflow + main branch protection | [pr-only-workflow.md](runbooks/pr-only-workflow.md) | accepted, 2026-05-25 |
 | ADR-009 | 한국어 문서 정책 + 코드 식별자 영문 유지 | [documentation-language-policy.md](runbooks/documentation-language-policy.md) | accepted, 2026-05-25 |
 | ADR-010 | SPEC V8 6편 채택 + 책임 분담 정정 반영 | [spec-v8-adoption.md](architecture/spec-v8-adoption.md) | accepted, 2026-05-25 |
@@ -1485,6 +1221,7 @@ ADR 기준(중요한 설계 결정)에 들지 않아 2026-12-01에 설계·정�
 | ADR-031 | POI delete 정책(soft) + `trip_day_pois.feature_id` nullable | [poi-soft-delete-nullable-feature-id.md](architecture/poi-soft-delete-nullable-feature-id.md) | accepted, 2026-06-06 |
 | ADR-036 | Curated trip plan은 자체 큐레이션과 kor_travel_map curated_features import를 모두 지원한다 | [curated-trip-plan-sources.md](architecture/curated-trip-plan-sources.md) | accepted, 2026-06-12 |
 | ADR-037 | 로컬 고정 포트는 5432/12101/12105/12301/12501/12505로 재배정한다 | [adr-037-local-fixed-ports.md](archive/adr-037-local-fixed-ports.md) | superseded by ADR-042, 2026-06-12 |
+| ADR-040 | Docker 빌드/실행은 kor-travel-docker-manager를 1차 경로로 쓰고 docker-app.sh로 폴백한다 | [docker-manager-primary-build-path.md](runbooks/docker-manager-primary-build-path.md) | accepted, 2026-06-13 |
 | ADR-041 | Expo `apps/mobile` 구조 스캐폴드를 추가하고 활성화는 Sprint M-1로 분리한다 | [expo-mobile-scaffold-activation.md](architecture/expo-mobile-scaffold-activation.md) | accepted, 2026-06-13 |
 | ADR-042 | 로컬 포트 정책은 `kor-travel-docker-manager` target 대역을 따른다 | [local-port-policy.md](runbooks/local-port-policy.md) | accepted, 2026-06-13 |
 | ADR-045 | 모바일 VWorld 키 런타임 정책 — 현 단계는 인증 게이트 + 감사 로깅의 "문서화된 운영 제한", opaque token/tile proxy는 공개 배포 전 게이트 | [mobile-vworld-key-runtime-policy.md](architecture/mobile-vworld-key-runtime-policy.md) | accepted, 2026-06-17 |
@@ -1500,10 +1237,10 @@ ADR 기준(중요한 설계 결정)에 들지 않아 2026-12-01에 설계·정�
 | ADR-060 | production causal receipt는 frozen local evidence와 bracketing remote attestation을 결합한다 | [cache-target-production-causal-receipt.md](architecture/cache-target-production-causal-receipt.md) | accepted, 2026-08-02 |
 | ADR-061 | Map service provenance는 capability별 metadata가 아닌 단일 vendor artifact로 고정한다 | [map-service-provenance-artifact.md](architecture/map-service-provenance-artifact.md) | accepted, 2026-08-06 |
 | ADR-064 | 좌표 범위는 사각형 둘(입력 유효 / 서비스 범위)로 두고 행정구역 폴리곤은 도입하지 않는다 | [coordinate-range-rectangles.md](architecture/coordinate-range-rectangles.md) | accepted, 2026-08-24 |
-| ADR-065 | Pinvi Alembic 이력은 0100 기준선과 0101 현재 main·M05 통합 revision으로 재기준화한다 | [alembic-rebaseline-0100-0101.md](architecture/alembic-rebaseline-0100-0101.md) | accepted, 2026-08-24 |
+| ADR-065 | Pinvi Alembic 이력은 0100 기준선과 0101 현재 main·M05 통합 revision으로 재기준화한다 | [alembic-rebaseline-0100-0101.md](architecture/alembic-rebaseline-0100-0101.md) | accepted — 운영 DB 재기준화는 ADR-071이 제약, 2026-08-24 |
 | ADR-066 | Next.js 16 프로덕션 빌드는 Turbopack이 아니라 webpack을 쓴다 (지도 청크 런타임 크래시) | [nextjs-production-build-webpack.md](architecture/nextjs-production-build-webpack.md) | accepted, 2026-08-26 |
 | ADR-073 | `kor-travel-weather` 보존 요구를 15일에서 7일로 낮춘다 (ADR-068 결정 8·G-3 개정) | [weather-retention-requirement.md](architecture/weather-retention-requirement.md) | accepted, 2026-10-13 |
-| ADR-074 | `kor-travel-weather` 호출은 ETL과 API 두 경로이며 base URL은 Manager compose가 두 블록에 주입한다 — odroid(192.168.1.13) 전환 대응 | [weather-base-url-injection.md](architecture/weather-base-url-injection.md) | proposed — 부분 구현(2026-10-15), 2026-10-13 |
+| ADR-074 | `kor-travel-weather` 호출은 ETL과 API 두 경로이며 base URL은 Manager compose가 두 블록에 주입한다 — odroid 전환 대응 | [weather-base-url-injection.md](architecture/weather-base-url-injection.md) | proposed — 부분 구현(2026-10-15), 2026-10-13 |
 | ADR-080 | 장소 출처 이미지 — 공공누리 제0유형 표시, 제2·4유형은 비상업 동안 표시(설정), 모든 유형 크롭 금지 | [place-source-image-license-display.md](compliance/place-source-image-license-display.md) | accepted, 2026-11-29 |
 | ADR-081 | 공공누리 유형 미확인 국가유산 이미지는 내부 테스트 단계에서만, 별도 목록·출처·변경 없이 보인다 | [unverified-heritage-images.md](compliance/unverified-heritage-images.md) | accepted — 내부 테스트 단계 한정, 2026-11-29 |
 | ADR-082 | 장소 상세의 위키백과 소개 — 원천 소개를 덮지 않는 보조 칸, 보여 준 판 출처·발췌 표시, fail-closed, kill switch | [place-wikipedia-introduction.md](architecture/place-wikipedia-introduction.md) | proposed, 2026-11-29 |

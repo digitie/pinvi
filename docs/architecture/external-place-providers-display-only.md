@@ -1,7 +1,7 @@
 # 외부 장소 provider(Kakao Local·Naver Local)의 서버측 표시 전용 도입 — 설계 문서
 
-> 이 문서는 **ADR-054**의 세부 설계다. 결정과 상태는 [ADR-054](../decisions.md#adr-054-외부-장소-providerkakao-local--naver-local는-서버측-display-only-검색place-link으로-도입한다--adr-015의-local-검색-kor-travel-map-경유-부분을-supersede)이 정본이고, 근거·대안의 전문과 세부 스펙·구현 기록은 이 문서가 정본이다.
-> 아래 본문은 ADR에 있던 원문을 그대로 옮긴 것이며(2026-12-01), `결정 N`·`§N` 번호와 절 제목은 ADR 시절 그대로다 — 코드·문서의 `ADR-054 결정 N`·`ADR-054 §N` 인용은 이 문서의 같은 번호를 가리킨다.
+> 이 문서는 **ADR-054**의 세부 설계다. 결정과 상태는 [ADR-054](../decisions.md#adr-054-외부-장소-providerkakao-local--naver-local는-서버측-display-only-검색place-link으로-도입한다--adr-015의-local-검색-kor-travel-map-경유-부분을-supersede)이 정본이고, 아래의 번호 붙은 결정(`결정 N`·`§N`)도 ADR-054과 같은 효력을 가진다. 근거·대안의 전문과 세부 스펙·구현 기록은 이 문서가 정본이다.
+> 아래 본문은 ADR에 있던 원문을 그대로 옮긴 것이며(2026-12-01), `결정 N`·`§N` 번호와 절 제목은 ADR 시절 그대로다 — 코드·문서의 `ADR-054 결정 N`·`ADR-054 §N` 인용은 이 문서의 같은 번호를 가리킨다. 예외: 코드·문서의 `ADR-054 §5.1`·`ADR-054 §9`는 [통합 문서](../integrations/kakao-naver-local.md)의 절 번호이고, `ADR-054 §7`은 이 문서와 통합 문서 어느 쪽 절과도 맞지 않는다(그 인용이 가리키려던 표시 전용 규칙은 이 문서 결정 4·통합 문서 §5.1).
 > 본문의 상태 줄은 옮긴 날 기준 기록이다.
 > 원 제목: 외부 장소 provider(Kakao Local + Naver Local)는 서버측 display-only 검색·place-link으로 도입한다 — ADR-015의 "Local 검색 kor-travel-map 경유" 부분을 supersede
 

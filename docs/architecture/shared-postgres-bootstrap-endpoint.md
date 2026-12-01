@@ -1,6 +1,6 @@
 # 공용 PostgreSQL instance 이전과 M05 bootstrap endpoint allowlist — 설계 문서
 
-> 이 문서는 **ADR-070**의 세부 설계다. 결정과 상태는 [ADR-070](../decisions.md#adr-070-db를-kor-travel-shared-postgres11000로-옮긴다--m05-role-topology-bootstrap의-endpoint-allowlist-확장)이 정본이고, 근거·대안의 전문과 세부 스펙·구현 기록은 이 문서가 정본이다.
+> 이 문서는 **ADR-070**의 세부 설계다. 결정과 상태는 [ADR-070](../decisions.md#adr-070-db를-kor-travel-shared-postgres11000로-옮긴다--m05-role-topology-bootstrap의-endpoint-allowlist-확장)이 정본이고, 아래의 번호 붙은 결정(`결정 N`·`§N`)도 ADR-070과 같은 효력을 가진다. 근거·대안의 전문과 세부 스펙·구현 기록은 이 문서가 정본이다.
 > 아래 본문은 ADR에 있던 원문을 그대로 옮긴 것이며(2026-12-01), `결정 N`·`§N` 번호와 절 제목은 ADR 시절 그대로다 — 코드·문서의 `ADR-070 결정 N`·`ADR-070 §N` 인용은 이 문서의 같은 번호를 가리킨다.
 > 본문의 상태 줄은 옮긴 날 기준 기록이다.
 > 원 제목: DB를 `kor-travel-shared-postgres`(:11000)로 옮긴다 — M05 role topology bootstrap의 endpoint allowlist 확장
