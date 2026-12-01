@@ -222,7 +222,7 @@ describe('FeatureMapView 분류 칩 — 고정 시퀀스(§2.2)', () => {
     expect(group(SIGHTS)).toHaveClass('bg-surface-strong');
     // 장소를 켜고 끄는 변화는 낭독기에 알린다(눈에는 포함 표시만 바뀐다).
     expect(screen.getByTestId('map-chip-status-text')).toHaveTextContent(
-      '장소를 켰습니다 — 음식점·카페·숙박은(는) 장소에 포함됩니다',
+      '장소를 켰습니다 — 음식점·카페·숙박도 장소에 포함됩니다',
     );
     expect(screen.getByTestId('map-chip-status-text')).toHaveClass('sr-only');
 
@@ -275,6 +275,43 @@ describe('FeatureMapView 분류 칩 — 고정 시퀀스(§2.2)', () => {
       expect(kind(k)).toHaveAttribute('aria-pressed', 'false');
     }
     expect(kind('all')).toHaveAttribute('aria-pressed', 'true');
+  });
+});
+
+describe('FeatureMapView 분류 칩 — 상태 줄 수명', () => {
+  it('칩을 바꾸면 낭독기 전용 장소 토글 알림도 내린다(낡은 "…포함됩니다"가 남지 않는다)', async () => {
+    await renderSettled();
+    await tap(group(RESTAURANT));
+    await tap(kind('place'));
+    expect(screen.getByTestId('map-chip-status-text')).toHaveTextContent(
+      '음식점도 장소에 포함됩니다',
+    );
+    await tap(kind('event'));
+    expect(screen.queryByTestId('map-chip-status-text')).toBeNull();
+  });
+
+  it('보이는 죽은 탭 안내는 몇 초 뒤 스스로 내려가고, 다시 누르면 다시 뜬다', async () => {
+    await renderSettled();
+    await tap(kind('place'));
+    vi.useFakeTimers();
+    try {
+      await tap(group(RESTAURANT));
+      expect(screen.getByTestId('map-chip-status-text')).toBeVisible();
+      act(() => {
+        vi.advanceTimersByTime(4_000);
+      });
+      expect(screen.getByTestId('map-chip-status-text')).toBeVisible();
+      act(() => {
+        vi.advanceTimersByTime(1_000);
+      });
+      expect(screen.queryByTestId('map-chip-status-text')).toBeNull();
+      await tap(group(RESTAURANT));
+      expect(screen.getByTestId('map-chip-status-text')).toHaveTextContent(
+        '장소에 포함된 분류입니다',
+      );
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

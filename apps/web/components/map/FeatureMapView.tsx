@@ -91,6 +91,8 @@ const AUTO_CENTER_TIMEOUT_MS = 2_000;
  */
 let autoCenterSession: { done: true; coord: { lon: number; lat: number } | null } | null = null;
 const DEBOUNCE_MS = 250;
+/** 죽은 탭 안내가 보이는 시간. 지도를 움직이거나 칩을 바꾸면 더 일찍 내린다. */
+const CHIP_HINT_VISIBLE_MS = 4_500;
 /** '전체'(아무것도 고르지 않음)의 실효 쿼리 — 서버 기본. */
 const EMPTY_EXPLORE_QUERY = exploreFilterQuery(EMPTY_EXPLORE_FILTER);
 const VIEWPORT_CACHE_MAX = 32;
@@ -427,10 +429,22 @@ function useFeatureMapViewModel({
 
   const handleViewportChange = useCallback(
     (event: MapLibreEvent) => {
+      // 지도를 움직이면 보이는 죽은 탭 안내를 내린다(낭독기 전용 알림은 남긴다).
+      setChipStatus((current) => (current?.visible ? null : current));
       scheduleFetch(event.target as MapLibreMap);
     },
     [scheduleFetch],
   );
+  // 보이는 죽은 탭 안내는 잠시 뒤 스스로 내린다. 같은 칩을 다시 누르면 `seq`가 바뀌어 다시 뜨고 시계도 다시 잰다.
+  const visibleChipSeq = chipStatus?.visible ? chipStatus.seq : null;
+  useEffect(() => {
+    if (visibleChipSeq == null) return;
+    const timer = setTimeout(
+      () => setChipStatus((current) => (current?.seq === visibleChipSeq ? null : current)),
+      CHIP_HINT_VISIBLE_MS,
+    );
+    return () => clearTimeout(timer);
+  }, [visibleChipSeq]);
 
   const announceChipStatus = useCallback((text: string, visible: boolean) => {
     setChipStatus((current) => ({ text, visible, seq: (current?.seq ?? 0) + 1 }));
@@ -442,15 +456,16 @@ function useFeatureMapViewModel({
       if (sameExploreFilter(previous, next)) return;
       filtersRef.current = next;
       setFilters(next);
-      // 칩이 바뀌면 죽은 탭 안내는 내린다(장소 토글 알림은 아래에서 새로 낸다).
-      setChipStatus((current) => (current?.visible ? null : current));
+      // 칩이 바뀌면 상태 줄(죽은 탭 안내·지난 장소 토글 알림)을 모두 내린다 — 낡은 "…포함됩니다"가 남지 않게.
+      // 장소 토글 알림은 아래에서 새로 낸다.
+      setChipStatus(null);
       // 장소를 켜고 끌 때 고른 분류가 있으면 그 변화를 알린다(눌림 모양은 그대로라 눈으로는 포함 표시만 바뀐다).
       const placeOn = next.kinds.has('place');
       if (placeOn !== previous.kinds.has('place') && next.groups.size > 0) {
         const labels = exploreGroupLabels(next.groups);
         announceChipStatus(
           placeOn
-            ? `장소를 켰습니다 — ${labels}은(는) 장소에 포함됩니다`
+            ? `장소를 켰습니다 — ${labels}도 장소에 포함됩니다`
             : `장소를 껐습니다 — 고른 분류(${labels})만 봅니다`,
           false,
         );

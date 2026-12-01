@@ -795,7 +795,9 @@ test.describe('탐색 지도 분류 칩은 장소 세부 분류를 OR로 고른�
     expect(distinct()).toEqual([q(), q([], ['02010000']), q(['place'])]);
   });
 
-  test("탐색 지도 분류 칩은 ⑤ kind 4개가 눌린 상태에서 '전체'를 누르면 칩만 바뀌고 요청이 없다", async ({
+  // 같은 쿼리라 viewport 캐시도 요청을 막으므로, 이 시험은 "네트워크 요청이 없고 칩 모양만 바뀐다"까지만 보인다. 조회 자체를
+  // 부르지 않는다(캐시 때문이 아니다)는 vitest `FeatureMapView.categoryChips.test.tsx` ⑤가 캐시 없이 고정한다.
+  test("탐색 지도 분류 칩은 ⑤ kind 4개가 눌린 상태에서 '전체'를 누르면 칩 모양만 바뀌고 네트워크 요청이 없다", async ({
     page,
   }) => {
     const { requested } = await openCategoryMap(page);

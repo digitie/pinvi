@@ -212,6 +212,18 @@ describe('칩 아이콘 분류별 색', () => {
     expect(colorOf('map-group-chip-02010000')).toBe(CATEGORY_MARKER['음식점']!.color);
     expect(colorOf('map-group-chip-02020000')).toBe(CATEGORY_MARKER['카페']!.color);
     expect(colorOf('map-group-chip-03000000')).toBe(CATEGORY_MARKER['숙박']!.color);
+    // 분류 칩 아이콘의 글자색 토큰 클래스(Tailwind가 실제 CSS를 만드는 이름) — 관광지 P-11·음식점 P-01·카페 P-12·숙박 P-10.
+    for (const [code, cls] of [
+      ['01000000', 'text-marker-p-11'],
+      ['02010000', 'text-marker-p-01'],
+      ['02020000', 'text-marker-p-12'],
+      ['03000000', 'text-marker-p-10'],
+    ] as const) {
+      expect(
+        within(screen.getByTestId(`map-group-chip-${code}`)).getByTestId('map-chip-icon'),
+        code,
+      ).toHaveClass(cls);
+    }
     expect(colorOf('transport-layer-toggle-highway_incident')).toBe('P-13');
     expect(
       within(screen.getByTestId('map-kind-chip-event')).getByTestId('map-chip-icon'),
