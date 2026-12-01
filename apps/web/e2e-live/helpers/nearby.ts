@@ -17,14 +17,14 @@ import { dismissFeaturePopup } from './live';
 import { runSearch, searchRows } from './search';
 import { coordinateFixtureIndex } from './searchFixture';
 
-/** 지도에서 켤 수 있는 교통 레이어(2026-11-16: 공항·휴게소 제거, 지도 레이어 패널의 체크박스). */
+/** 지도에서 켤 수 있는 교통 레이어(2026-11-16: 공항·휴게소 제거). 토글은 검색창 아래 칩 줄의 교통 칩이다. */
 export const LAYERS = ['fuel_station', 'highway_incident'] as const;
 /** 지도에서 뺀 레이어 — API 계약(상세 경로)에는 남아 있다. */
 export const REMOVED_LAYERS = ['rest_area', 'airport'] as const;
 export type Layer = (typeof LAYERS)[number] | (typeof REMOVED_LAYERS)[number];
 /** 여행 지도 반경(서버 정책, `/transport/markers-near` radius_m). */
 export const NEAR_RADIUS_M = { fuel_station: 10_000, highway_incident: 20_000 } as const;
-/** 지도 레이어 패널의 체크박스 순서(교통만 — 경로·영역은 2026-11-27 제거). */
+/** 칩 줄 '지도 레이어 표시' 그룹의 교통 칩 순서(경로·영역은 2026-11-27 제거). */
 export const PANEL_LABELS = ['주유소', '교통 돌발'];
 
 /** TRANSPORT_LAYER_META — display order, label and min zoom (packages/domain/src/transport.ts). */
@@ -66,37 +66,26 @@ export const STALE_TEXT = '오래된 정보';
 export const DEFAULT_EXPLORE_ZOOM = 12; // packages/domain/src/mapCenter.ts DEFAULT_MAP_ZOOM
 
 /**
- * 교통 레이어 토글이 사는 곳. 여행 지도는 레이어 패널(주유소·교통 돌발 **체크박스**, `map-layer-controls`), 탐색
- * 지도(`/map`)는 2026-11-29부터 검색창 아래 분류 칩 줄(`map-filter-chips`, **aria-pressed 토글 칩**)이다. 한 화면에는
- * 둘 중 하나만 있다.
+ * 교통 레이어 토글이 사는 곳 — 검색창 아래 분류 칩 줄(`map-filter-chips`, **aria-pressed 토글 칩**). 탐색 지도(`/map`)는
+ * 2026-11-29, 여행 지도(`/trips/{id}`)는 2026-12-01부터다(옛 체크박스 패널 `map-layer-controls`는 없어졌다).
  */
-export const controls = (page: Page): Locator =>
-  page.getByTestId('map-layer-controls').or(page.getByTestId('map-filter-chips'));
+export const controls = (page: Page): Locator => page.getByTestId('map-filter-chips');
 export const layerGroup = (page: Page): Locator =>
   controls(page).getByRole('group', { name: '지도 레이어 표시' });
-/** 탐색 지도에서 켠 교통 레이어의 상태 줄·돌발 목록 카드(칩 줄 아래, 켠 레이어가 있을 때만). */
+/** 켠 교통 레이어의 상태 줄·돌발 목록 카드(칩 줄 아래, 켠 레이어가 있을 때만) — 탐색·여행 지도 공용. */
 export const layerStatusCard = (page: Page): Locator => page.getByTestId('map-layer-status');
 export const chip = (page: Page, layer: Layer): Locator =>
   page.getByTestId(`transport-layer-toggle-${layer}`);
 
-/** 토글이 켜져 있는지 — 체크박스(`checked`)와 토글 칩(`aria-pressed`) 둘 다. */
+/** 토글 칩이 켜져 있는지(`aria-pressed`). */
 export async function expectLayerOn(page: Page, layer: Layer, on: boolean): Promise<void> {
-  const el = chip(page, layer);
-  if ((await el.getAttribute('aria-pressed')) !== null) {
-    await expect(el).toHaveAttribute('aria-pressed', on ? 'true' : 'false');
-  } else {
-    await expect(el).toBeChecked({ checked: on });
-  }
+  await expect(chip(page, layer)).toHaveAttribute('aria-pressed', on ? 'true' : 'false');
 }
 
-/** 토글을 원하는 상태로 둔다(이미 그 상태면 누르지 않는다). */
+/** 토글 칩을 원하는 상태로 둔다(이미 그 상태면 누르지 않는다). */
 export async function setLayer(page: Page, layer: Layer, on: boolean): Promise<void> {
   const el = chip(page, layer);
-  if ((await el.getAttribute('aria-pressed')) !== null) {
-    if ((await el.getAttribute('aria-pressed')) !== String(on)) await el.click();
-  } else {
-    await el.setChecked(on);
-  }
+  if ((await el.getAttribute('aria-pressed')) !== String(on)) await el.click();
   await expectLayerOn(page, layer, on);
 }
 export const stateLine = (page: Page, layer: Layer): Locator =>
@@ -114,7 +103,7 @@ export const detailError = (page: Page): Locator => page.getByTestId('transport-
 export const detailFooter = (page: Page): Locator => page.getByTestId('transport-detail-footer');
 export const mapCanvas = (page: Page): Locator => page.locator('.maplibregl-canvas').first();
 
-/** 교통 체크박스는 `/transport/status`가 `enabled=true`를 답한 뒤에야 그려진다(prod: on). */
+/** 교통 칩은 `/transport/status`가 `enabled=true`를 답한 뒤에야 그려진다(prod: on). */
 export async function waitForControls(page: Page): Promise<void> {
   await expect(controls(page)).toBeVisible({ timeout: 30_000 });
   await expect(chip(page, 'fuel_station')).toBeVisible({ timeout: 30_000 });
@@ -236,7 +225,7 @@ export async function nearBody(
   return json.data;
 }
 
-/** 여행 지도: 체크박스를 켜고 그것이 부른 `markers-near` 응답을 돌려준다(여행 장소 반경, 지도 이동 무관). */
+/** 여행 지도: 교통 칩을 켜고 그것이 부른 `markers-near` 응답을 돌려준다(여행 장소 반경, 지도 이동 무관). */
 export async function toggleExpectingNear(
   page: Page,
   layer: Layer,

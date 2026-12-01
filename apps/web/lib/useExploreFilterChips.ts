@@ -1,0 +1,128 @@
+'use client';
+
+import { useCallback, useEffect, useRef, useState } from 'react';
+
+import {
+  EMPTY_EXPLORE_FILTER,
+  exploreFilterQuery,
+  exploreFilterQueryKey,
+  exploreGroupLabels,
+  sameExploreFilter,
+  toggleExploreGroup,
+  toggleExploreKind,
+  type ExploreCategoryGroup,
+  type ExploreFilterQuery,
+  type ExploreFilterState,
+  type ExploreKindFilter,
+} from '@/lib/exploreKindFilters';
+
+/** 죽은 탭 안내가 보이는 시간. 지도를 움직이거나 칩을 바꾸면 더 일찍 내린다. */
+export const CHIP_HINT_VISIBLE_MS = 4_500;
+/** '전체'(아무것도 고르지 않음)의 실효 쿼리 — 서버 기본. */
+export const EMPTY_EXPLORE_QUERY = exploreFilterQuery(EMPTY_EXPLORE_FILTER);
+
+/** 칩 줄 아래 상태 줄 — 죽은 탭 안내(보인다)와 장소 칩 토글 알림(낭독기만). */
+export interface ChipStatus {
+  text: string;
+  /** 문구 노드를 다시 붙여 같은 문구도 다시 낭독되게 한다. */
+  seq: number;
+  visible: boolean;
+}
+
+/**
+ * 지도 분류 칩(`MapFilterChips`)의 상태 — 탐색 지도와 여행 지도가 같이 쓴다(`docs/architecture/explore-map-category-chips.md`).
+ *
+ * 상태는 {kinds, groups}이고 조회는 그 실효 쿼리(`queryRef`)로 한다. 조회 콜백은 안정 참조라 최신 쿼리를 ref로 읽는다 —
+ * 칩을 누른 이벤트 핸들러가 ref를 먼저 갱신하고, 토글 함수가 **바뀐 실효 쿼리**를 돌려주면 호출자가 곧바로 다시 조회한다.
+ * 변화 감지는 상태로, 요청은 쿼리로 한다 — 칩 모양만 바뀌고 쿼리가 같으면(예: kind 4개 → '전체') `null`을 돌려준다.
+ *
+ * 상태 줄(`chipStatus`): 칩이 바뀌면 모두 내리고, 장소 칩을 켜고 끌 때 고른 분류가 있으면 그 변화를 낭독기에 알린다.
+ * 장소가 켜진 채 분류 칩을 누르면(죽은 탭) 보이는 안내를 내고, 그 안내는 잠시 뒤 스스로 내려간다.
+ */
+export function useExploreFilterChips() {
+  const [filters, setFilters] = useState<ExploreFilterState>(EMPTY_EXPLORE_FILTER);
+  // ref가 정본이다 — 다시 그리기 전에 칩을 연달아 눌러도 앞의 선택을 잃지 않는다.
+  const filtersRef = useRef<ExploreFilterState>(EMPTY_EXPLORE_FILTER);
+  const queryRef = useRef<ExploreFilterQuery>(EMPTY_EXPLORE_QUERY);
+  const [chipStatus, setChipStatus] = useState<ChipStatus | null>(null);
+
+  // 보이는 죽은 탭 안내는 잠시 뒤 스스로 내린다. 같은 칩을 다시 누르면 `seq`가 바뀌어 다시 뜨고 시계도 다시 잰다.
+  const visibleChipSeq = chipStatus?.visible ? chipStatus.seq : null;
+  useEffect(() => {
+    if (visibleChipSeq == null) return;
+    const timer = setTimeout(
+      () => setChipStatus((current) => (current?.seq === visibleChipSeq ? null : current)),
+      CHIP_HINT_VISIBLE_MS,
+    );
+    return () => clearTimeout(timer);
+  }, [visibleChipSeq]);
+
+  const announce = useCallback((text: string, visible: boolean) => {
+    setChipStatus((current) => ({ text, visible, seq: (current?.seq ?? 0) + 1 }));
+  }, []);
+
+  /** 지도를 움직이면 보이는 죽은 탭 안내를 내린다(낭독기 전용 알림은 남긴다). */
+  const dismissChipHint = useCallback(() => {
+    setChipStatus((current) => (current?.visible ? null : current));
+  }, []);
+
+  const apply = useCallback(
+    (next: ExploreFilterState): ExploreFilterQuery | null => {
+      const previous = filtersRef.current;
+      if (sameExploreFilter(previous, next)) return null;
+      filtersRef.current = next;
+      setFilters(next);
+      // 칩이 바뀌면 상태 줄(죽은 탭 안내·지난 장소 토글 알림)을 모두 내린다 — 낡은 "…포함됩니다"가 남지 않게.
+      // 장소 토글 알림은 아래에서 새로 낸다.
+      setChipStatus(null);
+      // 장소를 켜고 끌 때 고른 분류가 있으면 그 변화를 알린다(눌림 모양은 그대로라 눈으로는 포함 표시만 바뀐다).
+      const placeOn = next.kinds.has('place');
+      if (placeOn !== previous.kinds.has('place') && next.groups.size > 0) {
+        const labels = exploreGroupLabels(next.groups);
+        announce(
+          placeOn
+            ? `장소를 켰습니다 — ${labels}도 장소에 포함됩니다`
+            : `장소를 껐습니다 — 고른 분류(${labels})만 봅니다`,
+          false,
+        );
+      }
+      // 요청은 실효 쿼리로 한다 — 같은 쿼리면 칩만 다시 그리고 부르지 않는다.
+      const query = exploreFilterQuery(next);
+      if (exploreFilterQueryKey(query) === exploreFilterQueryKey(queryRef.current)) return null;
+      queryRef.current = query;
+      return query;
+    },
+    [announce],
+  );
+
+  const toggleKind = useCallback(
+    (kind: ExploreKindFilter) => apply(toggleExploreKind(filtersRef.current, kind)),
+    [apply],
+  );
+  const toggleGroup = useCallback(
+    (group: ExploreCategoryGroup) => {
+      const current = filtersRef.current;
+      const next = toggleExploreGroup(current, group);
+      if (next === current) {
+        // 죽은 탭 — 장소가 켜져 있어 분류는 장소에 포함된다. 보이는 안내를 내고, 다시 누르면 다시 알린다.
+        announce('장소에 포함된 분류입니다 — 장소를 끄면 고른 분류만 볼 수 있습니다.', true);
+        return null;
+      }
+      return apply(next);
+    },
+    [announce, apply],
+  );
+  const clear = useCallback(() => apply(EMPTY_EXPLORE_FILTER), [apply]);
+
+  return {
+    filters,
+    /** 최신 실효 쿼리 — in-bounds 조회가 읽는다. */
+    queryRef,
+    chipStatus,
+    dismissChipHint,
+    /** 각 토글은 실효 쿼리가 바뀌었으면 그 쿼리를, 아니면 `null`을 돌려준다(호출자가 다시 조회·popup 정리). */
+    toggleKind,
+    toggleGroup,
+    clear,
+  };
+}

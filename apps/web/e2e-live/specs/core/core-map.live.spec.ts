@@ -295,7 +295,10 @@ test.describe('CORE map — trip map first render & fit (#613/#619)', () => {
     await page.waitForTimeout(1500);
     const surface = (await page.getByTestId('trip-map-surface').boundingBox()) as Box;
     const search = (await page.getByTestId('trip-map-place-search').boundingBox()) as Box;
-    const panelLoc = page.getByTestId('map-layer-controls');
+    // 2026-12-01: 여행 지도도 검색창 아래 칩 줄 + 켠 교통 레이어 상태 카드다(옛 체크박스 패널 대신).
+    const chipsLoc = page.getByTestId('map-filter-chips');
+    const chips = (await chipsLoc.count()) > 0 ? ((await chipsLoc.boundingBox()) as Box) : null;
+    const panelLoc = page.getByTestId('map-layer-status');
     const panel = (await panelLoc.count()) > 0 ? ((await panelLoc.boundingBox()) as Box) : null;
     const stats = (await page.getByTestId('trip-map-stats').boundingBox()) as Box;
     const n = await pins.count();
@@ -307,7 +310,8 @@ test.describe('CORE map — trip map first render & fit (#613/#619)', () => {
       expect(pin.y, `pin ${label} not above surface`).toBeGreaterThanOrEqual(surface.y);
       expect(pin.y + pin.height, `pin ${label} not below surface`).toBeLessThanOrEqual(surface.y + surface.height + 1);
       expect(intersects(pin, search), `pin ${label} vs search card`).toBe(false);
-      if (panel) expect(intersects(pin, panel), `pin ${label} vs transport panel`).toBe(false);
+      if (chips) expect(intersects(pin, chips), `pin ${label} vs chip row`).toBe(false);
+      if (panel) expect(intersects(pin, panel), `pin ${label} vs transport status card`).toBe(false);
       expect(intersects(pin, stats), `pin ${label} vs stats chips`).toBe(false);
     }
     annotate(testInfo, 'verified-against', 'origin/main mapFitPadding.ts + TripMapView.fitToPoints');

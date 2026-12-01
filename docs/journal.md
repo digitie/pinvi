@@ -1,3 +1,46 @@
+## 2026-12-02 (claude) — 여행 지도 칩 줄 적대 리뷰 2건(APPROVE_WITH_CHANGES) 반영
+
+- 맞춤 고리: 잠깐 뜨는 줄(칩 안내·조회 상태)을 맞춤 패널(교통 상태 카드) **아래**로 옮겼다 — 줄이 뜨면 카드가 밀려 ResizeObserver
+  재맞춤 → moveend → 안내 지움 → 카드 복귀 → 재맞춤이 돌았다. 안내는 `originalEvent`가 있는 사용자 이동에서만 내린다. 지도 feature
+  조회는 zoom·bbox·실효 쿼리 키가 같으면 다시 부르지 않는다(맞춤이 낸 moveend·zoomend 중복, 실패하면 키를 비워 다음 이동에서 재시도,
+  "다시 불러오기"는 강제).
+- 높이: 스택에 max-h(모바일 `calc(100%-5rem)`, 데스크톱 `calc(100%-1.5rem)`)를 되살렸다 — overflow는 두지 않아 칩 줄은 그대로 화면
+  끝까지. 검색 슬롯·`trip-map-place-search`·`MapSearchBox`는 flex-col·min-h-0 사슬로 결과 목록이 줄어들고, 상태 카드는 `min-h-0
+  shrink`(overflow-y-auto)로 줄어 안에서 스크롤한다. fitPanelRect의 스택 하단 clamp도 다시 뜻이 있다.
+- 칩 변경: `featuresSettled=false` + 지금 feature를 `explorePointMatchesQuery`로 바로 거른다(응답 전 낡은 마커·빈 결과 문구 없음).
+  빈 결과는 `featurePoints`(일정에 넣은 장소·좌표 없음 제외)로 센다. 칩으로 거를 때만 불러오는 중(`trip-map-features-loading`)·
+  오류+다시 불러오기(`trip-map-features-error`) 줄 — '전체'의 지도 장소는 보조 정보라 예전처럼 조용하다.
+- 좁은 데스크톱: 장소 정보 패널이 떠 있으면 상태 카드 폭을 `max-w-[calc(100%-21rem)]`로(`overlayStatusCardMaxWidthClassName`).
+- 일자 미선택 자리표시: 점선·그림자 없음·흐린 글자 "일자를 선택하면 장소를 검색할 수 있어요"(`trip-map-place-search-disabled`).
+- 시험: vitest 새 5건(맞춤 moveend는 안내 유지·재조회 없음, 응답 전 거르기·불러오는 중, 오류·강제 재조회, 숨긴 장소만 → 빈 결과,
+  DOM 순서·카드 shrink), mocked e2e 가로 휴대폰(844×390) 카드 높이. Playwright는 실행하지 않았다(N150 전용).
+
+## 2026-12-01 (claude) — 여행 지도도 탐색 지도 UI로 — 둥근 검색창 + 분류·교통 칩 줄(체크박스 패널 삭제)
+
+- 계기: 소유자가 휴대폰으로 여행 지도를 보고 새 탐색 지도 UI(#821·#834)를 기대했다. #821은 "여행 지도는 그대로"였다.
+- 공용화: `lib/useExploreFilterChips.ts`(새로) — 칩 상태 {K, G}·실효 쿼리 ref·상태 줄(죽은 탭 안내 4.5초 자동 내림, 장소 토글
+  sr-only 알림, `seq` 재낭독)을 FeatureMapView에서 옮겼다. 토글 함수는 바뀐 실효 쿼리(같으면 `null`)를 돌려주고, 지도가 그 쿼리로
+  popup 정리·즉시 재조회를 한다(조회 콜백이 쿼리 ref를 읽어야 해서 콜백 주입 대신 반환값). `MapChipStatusLine`(MapFilterChips.tsx로
+  이동)·`MapLayerStatusCard`(새로, 켠 교통 레이어 상태 카드 — 돌발 목록 늘 접힘, `fitPanel`이면 `data-map-fit-panel`). FeatureMapView
+  동작·클래스는 그대로다.
+- 여행 지도(`TripMapView`): 오버레이 스택 = 호출부 검색창(33rem) → 칩 줄(`data-map-fit-anchor` 래퍼) → 상태 줄 → 고른 분류 빈 결과
+  안내(`trip-map-features-empty`, 응답을 받은 뒤만) → 상태 카드(w-80, 맞춤 패널). 칩은 지도 feature 레이어 in-bounds(`limit: 300` +
+  `kinds`·`categoryGroups`)만 거르고 여행 장소 핀은 거르지 않는다. 맞지 않게 된 feature popup은 닫는다. `data-map-overlay`는 스택이
+  아니라 보이는 상자마다(popup이 빈 열까지 피하지 않게). `showFeatures`가 꺼진 지도는 교통 칩만(`MapFilterChips categories=false`).
+- 맞춤: `fitOverlayRect`가 모든 `[data-map-fit-anchor]`(검색 입력 줄 + 칩 줄)를 덮는 범위를 쓴다(0 크기 앵커 제외). 교통 상태
+  카드만 "밑에 핀이 들 때만" 피하는 패널이다 — 옛 체크박스 패널 자리.
+- TripDetail: `MapSearchBox variant="floating"`, "선택된 일자가 없습니다."도 같은 둥근 줄(앵커). 스택 모바일 `left-2 right-2 top-16`
+  (overflow 없음 — 칩 줄이 화면 끝까지 닿게), 데스크톱 `left-3 top-3 w-[46rem] max-w-[calc(100%-4.5rem)]`. 데스크톱 장소 정보
+  패널은 칩 줄 아래 끝(112px)과 맞닿지 않게 `top-28` → `top-32`.
+- 삭제: `MapLayerControls`(체크박스 패널)·`TransportLayerToggles`(체크박스 줄) — 다른 사용처 없음.
+- 시험: vitest `TripMapView.categoryChips.test.tsx`(새로 7), `mapFitPadding` 앵커 합집합, `MapFilterChips`(categories=false·상태 카드·
+  상태 줄), `TransportLayerControls`(체크박스 시험 → 상태 줄·카드), `tripMapViewFit` mock 교체. mocked e2e `trip-detail.e2e.ts`
+  (칩 줄로 교체 + 모바일 칩 줄 끝까지·검색창 top 64px 새 시험 + canvas 칩 거르기 새 시험 — map-canvas allowlist에 '여행 지도 분류 칩은'
+  추가). live: helpers `controls`=칩 줄·`setLayer`/`expectLayerOn`은 aria-pressed만, NEAR-022·023·024·028·029·CORE-012 갱신, 카탈로그·
+  INDEX 재생성.
+- 검증(WSL Docker node 26.13.1, npm ci): web typecheck·eslint(--max-warnings 0)·React Doctor 0·check:dependencies·catalog --check,
+  vitest 129파일 846 passed. Playwright(mocked·canvas·live)는 실행하지 않았다(N150 전용).
+
 ## 2026-12-01 (claude) — 탐색 지도 분류 칩 OR(PR-2b 기능) — category_groups·주유소 서버 제외·Map echo fail closed
 
 - 설계: `docs/architecture/explore-map-category-chips.md`(새로). Map 짝은 #1593(ADR-134 선택자 `match`/`exclude`). PinVi ADR은

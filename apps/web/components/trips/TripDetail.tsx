@@ -1613,6 +1613,65 @@ function TripDetailView2({ viewModel }: { viewModel: TripDetailView2Model }) {
   );
 }
 
+/**
+ * 여행 지도 위 장소 검색 자리(`trip-map-place-search`) — 탐색 지도와 같은 둥근 floating 검색창. 결과를 고르면 선택한 일자에
+ * 장소를 더한다(좌표가 있어야 하므로 좌표 없는 상세 열기는 두지 않는다). flex-col·min-h-0 사슬로 짧은 지도에서 펼친 결과 목록이
+ * 줄어들어 지도 안에 남는다(목록이 안에서 스크롤).
+ */
+function TripMapPlaceSearch({
+  enabled,
+  onSelect,
+  getBias,
+}: {
+  enabled: boolean;
+  onSelect: (result: PlaceSearchResult) => void;
+  getBias: () => string | null;
+}) {
+  return (
+    <div className="flex min-h-0 flex-col" data-testid="trip-map-place-search">
+      {enabled ? (
+        <MapSearchBox
+          variant="floating"
+          onSelect={onSelect}
+          getBias={getBias}
+          className="flex min-h-0 flex-col"
+        />
+      ) : (
+        // 검색창과 같은 자리·높이지만 입력란이 아님을 보인다(점선·그림자 없음·흐린 글자). 맞춤이 피할 줄
+        // (`data-map-fit-anchor`)은 그대로다.
+        <p
+          className="flex min-h-12 items-center rounded-full border border-dashed border-hairline bg-canvas/90 px-4 text-sm text-muted"
+          data-map-fit-anchor=""
+          data-testid="trip-map-place-search-disabled"
+        >
+          일자를 선택하면 장소를 검색할 수 있어요
+        </p>
+      )}
+    </div>
+  );
+}
+
+/**
+ * 여행 지도 오버레이 스택 위치·폭·높이. 모바일은 위 작업 헤더(top-2 + h-12 = 56px) 바로 아래(옛 top-20은 16px을 비워
+ * 두었다) — 칩 줄은 스택 여백(8px)만큼 바깥으로 나가 화면 끝까지 닿는다(스택에 overflow 없음). 데스크톱은 탐색 지도와 같은 왼쪽
+ * 위 열(검색 33rem, 칩 줄은 46rem까지 한 줄 가로 스크롤, 오른쪽 확대/축소 버튼 자리는 비운다). 둘 다 높이를 지도 안으로 묶는다
+ * — 짧은 지도(가로 휴대폰)에서 검색 결과·상태 카드가 줄어들어 지도 밖으로 잘리지 않는다.
+ */
+function tripMapOverlayStackClassName(mobile: boolean): string {
+  return mobile
+    ? 'pointer-events-none absolute left-2 right-2 top-16 z-10 max-h-[calc(100%-5rem)]'
+    : 'pointer-events-none absolute left-3 top-3 z-10 max-h-[calc(100%-1.5rem)] w-[46rem] max-w-[calc(100%-4.5rem)]';
+}
+
+/**
+ * 데스크톱 장소 정보 패널(오른쪽, 360px + 여백)이 떠 있으면 교통 상태 카드가 그 열까지 오지 않게 폭을 묶는다 — 좁은 데스크톱
+ * (lg 1024, 지도 ~600px)에서 둘이 겹쳤다. 패널은 지도 오른쪽 23.5rem(md:right-4 + 360px)을 쓰고 스택 폭은 지도 − 4.5rem이므로,
+ * 카드 폭 ≤ 스택 폭 − 21rem이면 카드 왼쪽 여백(0.75rem)을 더해도 1rem 넘게 떨어진다.
+ */
+function tripMapStatusCardMaxWidthClassName(mobile: boolean, infoPanelShown: boolean): string {
+  return !mobile && infoPanelShown ? 'max-w-[calc(100%-21rem)]' : 'max-w-full';
+}
+
 function TripDetailSection2_0({ viewModel }: { viewModel: TripDetailView2Model }) {
   const {
     busy,
@@ -1652,28 +1711,20 @@ function TripDetailSection2_0({ viewModel }: { viewModel: TripDetailView2Model }
       data-testid="trip-detail-map"
     >
       <TripMapView
-        // 장소 검색과 교통 정보 컨트롤을 한 세로 스택에 둔다 — 따로 띄우면 교통 패널이 검색창을
-        // 덮는다(2026-11-02 prod e2e).
+        // 장소 검색과 분류·교통 칩 줄을 한 세로 스택에 둔다 — 탐색 지도와 같은 둥근 검색창 + 칩 줄(소유자 요청
+        // 2026-12-01). 따로 띄우면 교통 패널이 검색창을 덮는다(2026-11-02 prod e2e).
         overlayTopLeft={
-          <div
-            className={`rounded-sm border border-hairline bg-canvas/95 shadow-card backdrop-blur ${
-              mobileWebLayout ? 'p-1' : 'p-2'
-            }`}
-            data-testid="trip-map-place-search"
-          >
-            {selectedDay ? (
-              <MapSearchBox onSelect={handleAddPlace} getBias={getSearchBias} />
-            ) : (
-              <p className="px-2 py-1 text-sm text-muted">선택된 일자가 없습니다.</p>
-            )}
-          </div>
+          <TripMapPlaceSearch
+            enabled={selectedDay != null}
+            onSelect={handleAddPlace}
+            getBias={getSearchBias}
+          />
         }
-        overlayTopLeftClassName={
-          mobileWebLayout
-            ? // 위 작업 헤더(top-2 + h-12 = 56px) 바로 아래 — 옛 top-20은 16px을 비워 두었다.
-              'pointer-events-none absolute left-2 right-2 top-16 z-10 max-h-[calc(100%-5rem)] overflow-y-auto'
-            : 'pointer-events-none absolute left-3 right-3 top-3 z-10 max-h-[calc(100%-1.5rem)] overflow-y-auto md:left-4 md:right-auto md:w-[min(560px,calc(100%-2rem))]'
-        }
+        overlayTopLeftClassName={tripMapOverlayStackClassName(mobileWebLayout)}
+        overlayStatusCardMaxWidthClassName={tripMapStatusCardMaxWidthClassName(
+          mobileWebLayout,
+          selectedPoi != null,
+        )}
         apiKey={VWORLD_API_KEY}
         points={mapPoints}
         weatherCardsByPoiId={weatherCardsByPoiId}
@@ -1703,8 +1754,9 @@ function TripDetailSection2_0({ viewModel }: { viewModel: TripDetailView2Model }
           className={
             mobileWebLayout
               ? 'absolute inset-x-2 bottom-16 z-10 flex max-h-[55%] flex-col'
-              : // 오른쪽 위 확대/축소 컨트롤 아래에 둔다(컨트롤을 가리지 않게).
-                'absolute right-3 top-28 z-10 flex max-h-[calc(100%-8rem)] w-[min(360px,calc(100%-1.5rem))] flex-col md:right-4'
+              : // 오른쪽 위 확대/축소 컨트롤 아래에 둔다(컨트롤을 가리지 않게). 왼쪽 위 칩 줄(아래 끝 112px)이 좁은 창에서
+                // 이 열까지 닿아도 맞닿지 않게 그보다 16px 아래에서 시작한다.
+                'absolute right-3 top-32 z-10 flex max-h-[calc(100%-9rem)] w-[min(360px,calc(100%-1.5rem))] flex-col md:right-4'
           }
           data-map-fit-bottom={mobileWebLayout ? '' : undefined}
           // 모바일: "내 위치" 버튼이 이 패널 위로 올라간다(가려지지 않게, `useLiftAboveObstacle`).

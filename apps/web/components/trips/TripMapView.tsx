@@ -34,9 +34,20 @@ import { usePopupClearOfOverlays } from '@/lib/popupClearance';
 import { MakiIcon } from '@/components/map/MakiIcon';
 import { MyLocationControl, useMyLocationControl } from '@/components/map/MyLocationControl';
 import { TransportDetailDialog } from '@/components/map/TransportDetailDialog';
-import { MapLayerControls } from '@/components/map/MapLayerControls';
+import { MapChipStatusLine, MapFilterChips } from '@/components/map/MapFilterChips';
+import { MapLayerStatusCard } from '@/components/map/MapLayerStatusCard';
 import { TransportMarkerLegend, TransportMarkers } from '@/components/map/TransportMarkers';
 import { isAbortError } from '@/lib/abort';
+import {
+  exploreFilterLabels,
+  exploreFilterQueryKey,
+  explorePointMatchesQuery,
+  isExploreFilterEmpty,
+  type ExploreCategoryGroup,
+  type ExploreFilterQuery,
+  type ExploreKindFilter,
+} from '@/lib/exploreKindFilters';
+import { useExploreFilterChips } from '@/lib/useExploreFilterChips';
 import { boundsToBbox, clampZoom } from '@/lib/featureBounds';
 import {
   fitBottomRect,
@@ -50,7 +61,7 @@ import { markerZIndex } from '@/lib/markerStacking';
 import { usePlaceWeather } from '@/components/map/PlaceWeatherGlyph';
 import { viewportSearchBias } from '@/lib/searchBias';
 import { useMobileWebLayout } from '@/lib/useMobileWebLayout';
-import { useTransportLayers } from '@/lib/useTransportLayers';
+import { useTransportLayers, type TransportDetailTarget } from '@/lib/useTransportLayers';
 import {
   dedupeTransportNearPoints,
   featureResolutionNotice,
@@ -133,17 +144,22 @@ export interface TripMapViewProps {
    */
   transportLayers?: boolean;
   /**
-   * 지도 왼쪽 위에 얹는 호출부 오버레이(예: `TripDetail`의 장소 검색). 주면 교통 정보 컨트롤을
-   * **같은 세로 스택의 아래**에 둔다 — 둘을 따로 `absolute left/top`에 두면 서로 덮는다
-   * (2026-11-02 prod e2e: 교통 정보 패널이 검색창을 가려 데스크톱·모바일 모두 입력란 왼쪽을
-   * 누를 수 없었다). 검색 결과 목록이 펼쳐지면 교통 컨트롤이 그만큼 아래로 밀린다.
+   * 지도 왼쪽 위에 얹는 호출부 오버레이(예: `TripDetail`의 둥근 장소 검색창). 분류·교통 칩 줄과 교통 상태 카드를
+   * **같은 세로 스택의 아래**에 둔다 — 따로 `absolute left/top`에 두면 서로 덮는다(2026-11-02 prod e2e: 교통 정보
+   * 패널이 검색창을 가려 입력란 왼쪽을 누를 수 없었다). 검색 결과 목록이 펼쳐지면 칩 줄이 그만큼 아래로 밀린다.
+   * 데스크톱에서는 탐색 지도처럼 33rem 폭으로 둔다.
    */
   overlayTopLeft?: ReactNode;
   /**
-   * `overlayTopLeft` 스택의 위치·폭 class(호출부 레이아웃이 정한다). 검색 결과·교통 패널이 지도보다
-   * 길어질 수 있으므로 max-height와 세로 스크롤을 함께 준다.
+   * 오버레이 스택의 위치·폭 class(호출부 레이아웃이 정한다). 스택은 클릭을 통과시키고(`pointer-events-none`) 칩·카드만
+   * 받는다. 모바일 칩 줄은 스택 여백(8px)만큼 바깥으로 나가 화면 끝까지 닿으므로 스택에 overflow를 두지 않는다.
    */
   overlayTopLeftClassName?: string;
+  /**
+   * 켠 교통 레이어 상태 카드의 폭 상한 class(기본 `max-w-full`) — 호출부가 지도 위 다른 패널(예: 데스크톱 장소 정보
+   * 패널)을 피하게 묶는다.
+   */
+  overlayStatusCardMaxWidthClassName?: string;
   /** 지도 화면이 바뀔 때마다(로드·이동·줌) 그 bbox를 알린다 — 장소 검색 지역 편향의 화면 fallback. */
   onViewportBboxChange?: (bbox: string) => void;
   /**
@@ -191,6 +207,7 @@ function useTripMapViewModel({
   transportLayers = false,
   overlayTopLeft,
   overlayTopLeftClassName = 'pointer-events-none absolute left-2 right-2 top-2 z-10',
+  overlayStatusCardMaxWidthClassName = 'max-w-full',
   onViewportBboxChange,
   showSelectedPoiPopup = true,
   weatherCardsByPoiId,
@@ -229,7 +246,27 @@ function useTripMapViewModel({
   const userMovedRef = useRef(false);
   const lastFitPointsRef = useRef<TripMapPoint[] | null>(null);
   const lastFitWithPanelRef = useRef(false);
-  const { onViewportChange: transportViewportChange } = transport;
+  const { onViewportChange: transportViewportChange, openDetail: openTransportDetailRaw } =
+    transport;
+  // 분류 칩(탐색 지도와 같은 훅·칩 줄, 2026-12-01) — 지도 feature 레이어(`showFeatures`)의 in-bounds 조회만 거른다.
+  // 여행 장소 마커는 칩과 상관없이 늘 보인다.
+  const {
+    filters,
+    queryRef: filterQueryRef,
+    chipStatus,
+    dismissChipHint,
+    toggleKind,
+    toggleGroup,
+    clear: clearChips,
+  } = useExploreFilterChips();
+  // 지금 칩 선택으로 조회가 끝났는지 — 빈 결과 문구는 그 응답을 받은 뒤에만 낸다(칩을 바꾸면 다시 false).
+  const [featuresSettled, setFeaturesSettled] = useState(false);
+  // 지도 feature 조회 상태(칩 줄 아래 한 줄) — 탐색 지도의 불러오는 중·오류 줄과 같은 모양.
+  const [featuresLoading, setFeaturesLoading] = useState(false);
+  const [featuresError, setFeaturesError] = useState<string | null>(null);
+  // 마지막으로 보낸(또는 받은) 조회의 키(zoom·bbox·실효 쿼리). 같은 화면·같은 칩이면 다시 부르지 않는다 — 맞춤이 낸
+  // moveend·zoomend가 같은 범위를 거듭 부르거나, 오버레이 크기 변화가 조회를 되풀이하지 않게.
+  const lastFeatureKeyRef = useRef<string | null>(null);
   // 여행 장소를 고르면 지도 feature 선택(팝업)을 닫는다 — 두 팝업이 함께 뜨지 않게.
   const [previousSelectedPoiId, setPreviousSelectedPoiId] = useState(selectedPoiId);
   if (previousSelectedPoiId !== selectedPoiId) {
@@ -246,31 +283,51 @@ function useTripMapViewModel({
       ? 'relative h-full min-h-[420px] overflow-hidden bg-canvas lg:min-h-0'
       : 'relative h-full min-h-[420px] overflow-hidden rounded-sm border border-hairline bg-canvas';
 
-  const fetchFeaturesInBounds = useCallback(async (map: MapLibreMap) => {
+  const fetchFeaturesInBounds = useCallback(async (map: MapLibreMap, force = false) => {
+    const query = filterQueryRef.current;
+    const zoom = clampZoom(map.getZoom());
+    const bbox = boundsToBbox(map.getBounds(), zoom);
+    const key = `${zoom}:${bbox}:${exploreFilterQueryKey(query)}`;
+    if (!force && key === lastFeatureKeyRef.current) return;
+    lastFeatureKeyRef.current = key;
     const requestId = latestFeatureRequestRef.current + 1;
     latestFeatureRequestRef.current = requestId;
     featureAbortRef.current?.abort();
 
     const controller = new AbortController();
     featureAbortRef.current = controller;
+    setFeaturesLoading(true);
     try {
-      const zoom = clampZoom(map.getZoom());
       const data = await featureApi(apiClient).inBounds(
-        { bbox: boundsToBbox(map.getBounds(), zoom), zoom, limit: 300 },
+        {
+          bbox,
+          zoom,
+          limit: 300,
+          ...(query.kinds.length > 0 ? { kinds: [...query.kinds] } : {}),
+          ...(query.categoryGroups.length > 0 ? { categoryGroups: query.categoryGroups } : {}),
+        },
         { signal: controller.signal },
       );
       if (requestId !== latestFeatureRequestRef.current) return;
       setFeatures(data.items);
+      setFeaturesSettled(true);
+      setFeaturesError(null);
     } catch (err) {
       if (isAbortError(err) || requestId !== latestFeatureRequestRef.current) return;
-      if (err instanceof ApiError) {
-        // 지도 feature layer는 보조 정보라 실패 시 POI 지도 자체를 막지 않는다.
-        setFeatures([]);
-        return;
-      }
+      // 실패한 범위는 다음 이동에서 다시 부른다.
+      lastFeatureKeyRef.current = null;
+      setFeaturesSettled(false);
+      // 지도 feature layer는 보조 정보라 실패해도 여행 지도 자체를 막지 않는다 — 비우고 한 줄로 알린다.
       setFeatures([]);
+      setFeaturesError(
+        err instanceof ApiError ? err.message : '지도 장소를 불러오지 못했습니다.',
+      );
+    } finally {
+      setFeaturesLoading((current) =>
+        requestId === latestFeatureRequestRef.current ? false : current,
+      );
     }
-  }, []);
+  }, [filterQueryRef]);
 
   const scheduleFeatureFetch = useCallback(
     (map: MapLibreMap) => {
@@ -290,13 +347,19 @@ function useTripMapViewModel({
     setPrevShowFeatures(showFeatures);
     if (!showFeatures) {
       setFeatures([]);
+      setFeaturesSettled(false);
+      setFeaturesLoading(false);
+      setFeaturesError(null);
       setSelectedFeature(null);
     }
   }
 
   // ref(진행 중인 요청 취소)는 render 중에 접근할 수 없으므로 effect로 유지한다.
   useEffect(() => {
-    if (!showFeatures) featureAbortRef.current?.abort();
+    if (!showFeatures) {
+      featureAbortRef.current?.abort();
+      lastFeatureKeyRef.current = null;
+    }
   }, [showFeatures]);
 
   useEffect(() => {
@@ -477,12 +540,55 @@ function useTripMapViewModel({
   );
 
   const handleViewportChange = useCallback(
-    (map: MapLibreMap) => {
+    (map: MapLibreMap, userMove: boolean) => {
+      // **사용자가** 지도를 움직이면 보이는 죽은 탭 안내를 내린다(낭독기 전용 알림은 남긴다). 맞춤(fitBounds·flyTo —
+      // originalEvent 없음)은 내리지 않는다 — 안내가 뜨며 오버레이가 자라 다시 맞춘 이동이 그 안내를 지우면 안 된다.
+      if (userMove) dismissChipHint();
+      // 맞춤 뒤에도 새 범위의 장소는 불러야 한다 — 같은 범위·같은 칩이면 fetchFeaturesInBounds가 거른다.
       scheduleFeatureFetch(map);
       transportViewportChange(map);
       reportViewport(map);
     },
-    [scheduleFeatureFetch, transportViewportChange, reportViewport],
+    [dismissChipHint, scheduleFeatureFetch, transportViewportChange, reportViewport],
+  );
+
+  /** 칩이 실효 쿼리를 바꿨다(`useExploreFilterChips`) — 맞지 않게 된 feature popup을 닫고 곧바로 다시 조회한다. */
+  const handleFilterQueryChange = useCallback(
+    (query: ExploreFilterQuery | null) => {
+      if (query == null) return;
+      const matches = (feature: FeatureSummary) =>
+        explorePointMatchesQuery({ featureKind: feature.kind, category: feature.category }, query);
+      // 여행 지도의 feature popup은 늘 지도 마커에서 고른 것이다 — 새 선택에 맞지 않으면 닫는다('전체'는 닫는 근거가
+      // 아니다). 여행 장소 선택은 칩과 상관없다.
+      setSelectedFeature((current) => (current && !matches(current) ? null : current));
+      // 새 응답 전까지 맞지 않는 마커를 바로 내리고, 빈 결과 문구는 새 선택의 응답을 받은 뒤에만 낸다.
+      setFeatures((current) => current.filter(matches));
+      setFeaturesSettled(false);
+      // 디바운스 없이 바로 다시 조회한다 — 칩은 한 번 누르는 동작이다. 대기 중인 화면 이동 조회는 같은 값을 다시
+      // 부르므로 거둔다.
+      const map = mapRef.current;
+      if (!map || !showFeatures) return;
+      if (featureDebounceRef.current) clearTimeout(featureDebounceRef.current);
+      void fetchFeaturesInBounds(map);
+    },
+    [fetchFeaturesInBounds, showFeatures],
+  );
+  /** 오류 줄의 "다시 불러오기" — 같은 범위라도 다시 부른다. */
+  const retryFeatures = useCallback(() => {
+    const map = mapRef.current;
+    if (map && showFeatures) void fetchFeaturesInBounds(map, true);
+  }, [fetchFeaturesInBounds, showFeatures]);
+  const toggleKindFilter = useCallback(
+    (kind: ExploreKindFilter) => handleFilterQueryChange(toggleKind(kind)),
+    [handleFilterQueryChange, toggleKind],
+  );
+  const toggleGroupFilter = useCallback(
+    (group: ExploreCategoryGroup) => handleFilterQueryChange(toggleGroup(group)),
+    [handleFilterQueryChange, toggleGroup],
+  );
+  const clearFilters = useCallback(
+    () => handleFilterQueryChange(clearChips()),
+    [handleFilterQueryChange, clearChips],
   );
 
   // POI 목록이 바뀌면 경계 재조정. 교통 패널은 상태 조회 뒤에 나타나므로 보이게 되면 한 번 더
@@ -656,17 +762,13 @@ function useTripMapViewModel({
     [coordFromClientPoint, onCreatePoiAtCoordinate, openCoordinatePoiDialog],
   );
 
-  // 주유소·교통 돌발을 한 패널의 체크박스로 둔다(2026-11-16; 경로·영역은 2026-11-27 제거).
-  const layerControls = (
-    <MapLayerControls
-      transport={transport}
-      // 맞춤 뒤에 돌발 목록이 저절로 펼쳐져 핀을 덮지 않게 접어 둔다(#729).
-      collapseIncidents
-      onOpenTransportDetail={(target) => {
-        setSelectedFeature(null);
-        transport.openDetail(target);
-      }}
-    />
+  // transport 상세를 열면 feature 팝업을 닫는다(팝업이 동시에 둘 뜨지 않게).
+  const openTransportDetail = useCallback(
+    (target: TransportDetailTarget) => {
+      setSelectedFeature(null);
+      openTransportDetailRaw(target);
+    },
+    [openTransportDetailRaw],
   );
 
   return {
@@ -706,7 +808,17 @@ function useTripMapViewModel({
     showSelectedPoiPopup,
     surfaceClassName,
     transport,
-    layerControls,
+    openTransportDetail,
+    filters,
+    toggleKindFilter,
+    toggleGroupFilter,
+    clearFilters,
+    chipStatus,
+    featuresSettled,
+    featuresLoading,
+    featuresError,
+    retryFeatures,
+    overlayStatusCardMaxWidthClassName,
     userMovedRef,
     weatherCardsByPoiId,
     tripId,
@@ -740,6 +852,7 @@ function TripMapViewView0({ viewModel }: { viewModel: TripMapViewView0Model }) {
     onMarkerContextMenu,
     onSelectPoi,
     openCoordinatePoiDialog,
+    openTransportDetail,
     overlayTopLeft,
     selectedFeature,
     selectedPoiId,
@@ -777,10 +890,8 @@ function TripMapViewView0({ viewModel }: { viewModel: TripMapViewView0Model }) {
         {/* 지도 위 오버레이는 DOM에서 지도보다 **먼저** 둔다 — 키보드 Tab이 캔버스와 마커들을 다 지나야
             검색창에 닿지 않게(위치는 absolute·z-10이라 보이는 모습은 같다). `data-map-overlay`는 길게
             누르기/우클릭 "여기에 장소 추가" 제스처가 오버레이 위에서 시작되지 않게 한다. */}
-        {overlayTopLeft != null ? (
+        {(overlayTopLeft != null || showFeatures || transport.visible) && (
           <TripMapViewView0Part0 viewModel={viewModel} />
-        ) : (
-          transport.visible && <TripMapViewView0Part1 viewModel={viewModel} />
         )}
         <VWorldMap
           apiKey={apiKey}
@@ -795,11 +906,11 @@ function TripMapViewView0({ viewModel }: { viewModel: TripMapViewView0Model }) {
           onMoveEnd={(event) => {
             // 사용자가 끌거나 휠로 움직인 것(originalEvent 있음) — 패널이 늦게 나타나도 다시 맞추지 않는다.
             if (event.originalEvent) userMovedRef.current = true;
-            handleViewportChange(event.target as MapLibreMap);
+            handleViewportChange(event.target as MapLibreMap, event.originalEvent != null);
           }}
           onZoomEnd={(event) => {
             if (event.originalEvent) userMovedRef.current = true;
-            handleViewportChange(event.target as MapLibreMap);
+            handleViewportChange(event.target as MapLibreMap, event.originalEvent != null);
           }}
           onContextMenu={
             onCreatePoiAtCoordinate
@@ -894,10 +1005,7 @@ function TripMapViewView0({ viewModel }: { viewModel: TripMapViewView0Model }) {
             <TransportMarkers
               points={transport.points}
               selectedId={transport.selectedId}
-              onSelect={(target) => {
-                setSelectedFeature(null);
-                transport.openDetail(target);
-              }}
+              onSelect={openTransportDetail}
             />
           )}
           <TripMapPopups viewModel={viewModel} overlayRoot={surfaceEl} />
@@ -941,32 +1049,121 @@ function TripMapViewView0({ viewModel }: { viewModel: TripMapViewView0Model }) {
   );
 }
 
+/**
+ * 지도 왼쪽 위 오버레이 스택 — 호출부 검색창(둥근 floating) → 분류·교통 칩 줄 → 켠 교통 레이어 상태 카드 → 칩 상태 줄 →
+ * 지도 장소 조회 상태(오류·불러오는 중·고른 분류 빈 결과). 탐색 지도(`FeatureMapView`)와 같은 모양이다(소유자 요청 2026-12-01
+ * "여행 지도도 새 탐색 지도 UI로"). 순서만 다르다 — 잠깐 뜨는 줄을 맞춤 패널(상태 카드) 아래에 두어 다시 맞추지 않게 한다.
+ *
+ * - 스택 자체는 클릭을 통과시키고 카드·칩만 받는다(빈 틈으로 지도를 끌 수 있게). `data-map-overlay`는 실제로 보이는
+ *   상자마다 단다 — 묶음 전체에 달면 선택 popup이 빈 열까지 피해 지도를 쓸데없이 민다(popupClearance). 길게 누르기/우클릭
+ *   "여기에 장소 추가"도 이 상자들 위에서는 시작되지 않는다.
+ * - 맞춤: 검색 줄과 칩 줄(`data-map-fit-anchor`)은 늘 피하고, 교통 상태 카드(`data-map-fit-panel`)는 밑에 핀이 들 때만
+ *   피한다. 칩 상태 줄·조회 상태 줄·검색 결과는 잠깐 뜨는 것이라 맞춤이 피하지 않고, 맞춤 패널보다 아래에 있어 그 위치도
+ *   바꾸지 않는다. 장소 조회 상태 줄은 칩으로 거를 때만 보인다('전체'의 지도 장소는 보조 정보라 조용히 둔다).
+ */
 function TripMapViewView0Part0({ viewModel }: { viewModel: TripMapViewView0Model }) {
-  const { overlayStackRef, overlayTopLeftClassName, overlayTopLeft, transport, layerControls } =
-    viewModel;
+  const {
+    overlayStackRef,
+    overlayTopLeftClassName,
+    overlayTopLeft,
+    showFeatures,
+    transport,
+    openTransportDetail,
+    filters,
+    toggleKindFilter,
+    toggleGroupFilter,
+    clearFilters,
+    chipStatus,
+    featurePoints,
+    featuresSettled,
+    featuresLoading,
+    featuresError,
+    retryFeatures,
+    overlayStatusCardMaxWidthClassName,
+  } = viewModel;
+  const showChips = showFeatures || transport.visible;
+  const filtered = showFeatures && !isExploreFilterEmpty(filters);
+  // 빈 결과는 지도에 실제로 그릴 장소로 센다(일정에 넣은 장소·좌표 없는 항목을 뺀 뒤).
+  const filteredEmpty =
+    filtered && featuresSettled && !featuresLoading && featurePoints.length === 0;
+  const lineClass =
+    'pointer-events-auto mt-2 shrink-0 self-start rounded-sm px-2 py-1 text-xs shadow-card';
   return (
+    // 스택은 지도 높이 안에 묶인다(호출부 max-h + flex-col). 검색 결과 목록과 상태 카드가 줄어들어(min-h-0) 지도 아래로
+    // 잘리지 않는다. 스택 자체에는 overflow를 두지 않는다 — 모바일 칩 줄이 스택 여백 밖 화면 끝까지 나가야 한다.
     <div
       ref={overlayStackRef}
-      className={overlayTopLeftClassName}
+      className={`flex flex-col ${overlayTopLeftClassName}`}
       data-testid="trip-map-overlay-stack"
-      data-map-overlay=""
     >
-      <div className="pointer-events-auto">{overlayTopLeft}</div>
-      {transport.visible && (
-        <div className="pointer-events-auto mt-2 w-64 max-w-[80%]">{layerControls}</div>
+      {overlayTopLeft != null && (
+        <div
+          className="pointer-events-auto flex min-h-0 shrink flex-col sm:w-[33rem] sm:max-w-full"
+          data-map-overlay=""
+        >
+          {overlayTopLeft}
+        </div>
       )}
-    </div>
-  );
-}
-
-function TripMapViewView0Part1({ viewModel }: { viewModel: TripMapViewView0Model }) {
-  const { layerControls } = viewModel;
-  return (
-    <div
-      className="pointer-events-none absolute left-2 top-2 z-10 w-64 max-w-[70%]"
-      data-map-overlay=""
-    >
-      <div className="pointer-events-auto">{layerControls}</div>
+      {showChips && (
+        // 칩 줄은 늘 지도 위에 있다 — 맞춤이 검색 줄과 함께 늘 피한다.
+        <div className={`shrink-0 ${overlayTopLeft != null ? 'mt-2' : ''}`} data-map-fit-anchor="">
+          <MapFilterChips
+            filters={filters}
+            onToggleKind={toggleKindFilter}
+            onToggleGroup={toggleGroupFilter}
+            onClear={clearFilters}
+            transport={transport}
+            categories={showFeatures}
+          />
+        </div>
+      )}
+      {/* 켠 교통 레이어의 상태 줄·돌발 목록(토글은 위 칩 줄). 돌발 목록은 접혀 있다가 사용자가 편다(#729). 맞춤이 피하는
+          패널이라 칩 줄 **바로 아래**에 둔다 — 잠깐 뜨는 줄(칩 안내·조회 상태)을 이 위에 두면 그 줄이 뜰 때마다 카드가
+          밀려 다시 맞추고, 그 이동이 줄을 지우고 카드가 돌아와 또 맞추는 고리가 생긴다. 짧은 지도에서는 줄어들어 안에서
+          스크롤한다(min-h-0 shrink). */}
+      <MapLayerStatusCard
+        transport={transport}
+        onOpenTransportDetail={openTransportDetail}
+        fitPanel
+        className={`min-h-0 w-80 shrink self-start ${overlayStatusCardMaxWidthClassName}`}
+      />
+      <MapChipStatusLine status={chipStatus} />
+      {filtered && featuresError ? (
+        <p
+          role="alert"
+          className={`${lineClass} flex flex-wrap items-center gap-2 bg-error-bg text-error-text`}
+          data-map-overlay=""
+          data-testid="trip-map-features-error"
+        >
+          <span className="min-w-0">{featuresError}</span>
+          <button
+            type="button"
+            onClick={retryFeatures}
+            className="focus-ring shrink-0 rounded-sm border border-error-text px-2 py-0.5 font-semibold"
+          >
+            다시 불러오기
+          </button>
+        </p>
+      ) : filtered && featuresLoading ? (
+        <p
+          className={`${lineClass} bg-surface-soft text-body`}
+          role="status"
+          aria-busy="true"
+          data-map-overlay=""
+          data-testid="trip-map-features-loading"
+        >
+          장소를 불러오는 중…
+        </p>
+      ) : filteredEmpty ? (
+        <p
+          className={`${lineClass} bg-surface-soft text-body`}
+          role="status"
+          data-map-overlay=""
+          data-testid="trip-map-features-empty"
+        >
+          {`이 범위에 고른 분류(${exploreFilterLabels(filters)})의 장소가 없습니다 — '전체'를 누르거나 지도를 움직여 보세요.`}
+        </p>
+      ) : null}
     </div>
   );
 }

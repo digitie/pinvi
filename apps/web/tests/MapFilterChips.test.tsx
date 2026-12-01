@@ -2,8 +2,12 @@ import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { TransportLayer } from '@pinvi/schemas';
 import { describe, expect, it, vi } from 'vitest';
-import { MapFilterChips, type MapFilterChipsProps } from '@/components/map/MapFilterChips';
-import { MapLayerControls } from '@/components/map/MapLayerControls';
+import {
+  MapChipStatusLine,
+  MapFilterChips,
+  type MapFilterChipsProps,
+} from '@/components/map/MapFilterChips';
+import { MapLayerStatusCard } from '@/components/map/MapLayerStatusCard';
 import {
   CATEGORY_GROUP_INCLUDED_DESCRIPTION,
   EMPTY_EXPLORE_FILTER,
@@ -434,21 +438,68 @@ describe('measureScrollCue', () => {
   });
 });
 
-/** 여행 지도 레이어 패널은 그대로 체크박스다(탐색 지도만 칩으로 바꿨다). */
-describe('MapLayerControls (여행 지도)', () => {
-  it('체크박스 줄이고 접기 버튼이 없다', () => {
-    render(<MapLayerControls transport={transport()} onOpenTransportDetail={vi.fn()} />);
-    expect(screen.getByRole('checkbox', { name: '주유소' })).toBeChecked();
-    expect(screen.queryByRole('button', { name: '지도 레이어 접기' })).toBeNull();
+/** 여행 지도도 체크박스 패널 대신 같은 칩 줄·상태 카드를 쓴다(2026-12-01). */
+describe('여행 지도 칩 줄 — 장소 레이어가 없는 지도', () => {
+  it('categories=false면 교통 칩만 그린다(거를 마커가 없는 분류 칩은 두지 않는다)', () => {
+    renderChips({ categories: false });
+    expect(screen.queryByRole('group', { name: '장소 분류' })).toBeNull();
+    expect(screen.queryByTestId('map-kind-chip-all')).toBeNull();
+    const layers = screen.getByRole('group', { name: '지도 레이어 표시' });
+    expect(
+      within(layers)
+        .getAllByRole('button')
+        .map((b) => b.textContent),
+    ).toEqual(['주유소', '교통 돌발']);
   });
+});
 
-  it('교통 레이어 기능이 꺼져 있으면 패널을 그리지 않는다', () => {
-    const { container } = render(
-      <MapLayerControls
+describe('MapLayerStatusCard', () => {
+  it('켠 레이어가 없거나 기능이 꺼져 있으면 그리지 않는다', () => {
+    const off = render(
+      <MapLayerStatusCard
         transport={transport({ visible: false })}
         onOpenTransportDetail={vi.fn()}
       />,
     );
-    expect(container).toBeEmptyDOMElement();
+    expect(off.container).toBeEmptyDOMElement();
+    off.unmount();
+    const none = render(
+      <MapLayerStatusCard
+        transport={transport({ enabled: new Set<TransportLayer>() })}
+        onOpenTransportDetail={vi.fn()}
+      />,
+    );
+    expect(none.container).toBeEmptyDOMElement();
+  });
+
+  it('켠 레이어 상태를 보이고, 체크박스는 없다 — 맞춤 패널 표시는 여행 지도(fitPanel)만 단다', () => {
+    const { rerender } = render(
+      <MapLayerStatusCard transport={transport()} onOpenTransportDetail={vi.fn()} />,
+    );
+    const card = screen.getByTestId('map-layer-status');
+    expect(card).toHaveAttribute('data-map-overlay', '');
+    expect(card).not.toHaveAttribute('data-map-fit-panel');
+    expect(screen.getByTestId('transport-layer-state-fuel_station')).toBeInTheDocument();
+    expect(screen.queryByRole('checkbox')).toBeNull();
+    rerender(
+      <MapLayerStatusCard transport={transport()} onOpenTransportDetail={vi.fn()} fitPanel />,
+    );
+    expect(screen.getByTestId('map-layer-status')).toHaveAttribute('data-map-fit-panel', '');
+  });
+});
+
+describe('MapChipStatusLine', () => {
+  it('죽은 탭 안내는 보이는 오버레이, 장소 토글 알림은 낭독기 전용이다', () => {
+    const { rerender } = render(
+      <MapChipStatusLine status={{ text: '안내', seq: 1, visible: true }} />,
+    );
+    const shown = screen.getByTestId('map-chip-status-text');
+    expect(shown).toHaveAttribute('data-map-overlay', '');
+    expect(shown).not.toHaveClass('sr-only');
+    rerender(<MapChipStatusLine status={{ text: '알림', seq: 2, visible: false }} />);
+    const spoken = screen.getByTestId('map-chip-status-text');
+    expect(spoken).toHaveClass('sr-only');
+    expect(spoken).not.toHaveAttribute('data-map-overlay');
+    expect(screen.getByRole('status')).toHaveTextContent('알림');
   });
 });

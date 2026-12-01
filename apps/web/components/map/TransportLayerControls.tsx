@@ -44,34 +44,11 @@ function incidentsOf(results: readonly TransportLayerResult[]): HighwayIncidentI
   );
 }
 
-/**
- * 교통 레이어 체크박스(주유소·교통 돌발) — 지도 레이어 패널의 체크박스 줄이다
- * (`MapLayerControls`). `state.visible`이 false면 아무것도 그리지 않는다.
- */
-export function TransportLayerToggles({ state }: { state: TransportLayersState }) {
-  if (!state.visible) return null;
-  return (
-    <>
-      {TRANSPORT_LAYER_META.map((meta) => (
-        <label className="flex min-h-11 cursor-pointer items-center gap-1.5" key={meta.layer}>
-          <input
-            type="checkbox"
-            checked={state.enabled.has(meta.layer)}
-            data-testid={`transport-layer-toggle-${meta.layer}`}
-            onChange={() => state.toggle(meta.layer)}
-          />
-          {meta.label}
-        </label>
-      ))}
-    </>
-  );
-}
-
 export interface TransportLayerStatusProps {
   state: TransportLayersState;
   onOpenDetail: (target: TransportDetailTarget) => void;
   /**
-   * 돌발 목록을 접어 두고 '교통 돌발' 상태 줄을 눌러 펴게 한다(여행 지도, #729). 여행 지도는 맞춤이 끝난
+   * 돌발 목록을 접어 두고 '교통 돌발' 상태 줄을 눌러 펴게 한다(탐색·여행 지도 상태 카드 `MapLayerStatusCard`, #729). 여행 지도는 맞춤이 끝난
    * 뒤 결과가 오므로, 목록이 저절로 펼쳐지면 맞춤이 피한 패널 아래로 자라 핀을 덮는다. 상태 줄은 켠
    * 순간부터 터치 높이(44px)를 차지해, 결과가 와서 버튼이 돼도 패널 상시 높이가 그대로다(#712).
    */

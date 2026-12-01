@@ -56,10 +56,15 @@ vi.mock('@/lib/useTransportLayers', () => ({
     detail: null,
   }),
 }));
-// 지도 레이어 패널(교통) — 교통 레이어가 보일 때 맞춤이 피할 패널이다.
-vi.mock('@/components/map/MapLayerControls', () => ({
-  MapLayerControls: ({ transport }: { transport: { visible: boolean } | null }) =>
+// 교통 상태 카드 — 맞춤이 밑에 든 핀을 피할 패널이다(실제로는 켠 레이어가 있을 때 나타난다). 칩 줄은 이 배선과
+// 상관없어 그리지 않는다(칩 줄 앵커 자체는 tests/mapFitPadding.test.ts가 고정한다).
+vi.mock('@/components/map/MapLayerStatusCard', () => ({
+  MapLayerStatusCard: ({ transport }: { transport: { visible: boolean } | null }) =>
     transport?.visible ? <div data-map-fit-panel="" data-testid="fit-panel" /> : null,
+}));
+vi.mock('@/components/map/MapFilterChips', () => ({
+  MapFilterChips: () => null,
+  MapChipStatusLine: () => null,
 }));
 vi.mock('@/components/map/TransportMarkers', () => ({
   TransportMarkers: () => null,

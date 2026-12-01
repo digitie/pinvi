@@ -834,6 +834,76 @@ test('여행 지도는 feature를 보이고 빈 좌표에서 주소 포함 POI�
   });
 });
 
+// 2026-12-01 — 여행 지도 분류 칩은 탐색 지도와 같다: 지도 feature 레이어만 고른 kind로 다시 불러 거르고, 여행 장소
+// 마커는 그대로 둔다.
+test('여행 지도 분류 칩은 지도 feature만 고른 kind로 다시 불러오고 여행 장소 마커는 남긴다', async ({
+  page,
+}) => {
+  test.skip(process.env.PINVI_E2E_EXPECT_VWORLD_CANVAS !== '1', 'VWorld canvas 검증 환경에서 실행');
+  const placeFeature = {
+    feature_id: 'feat-trip-chip-place',
+    kind: 'place',
+    name: 'BIFF 광장',
+    coord: { lon: 129.03, lat: 35.1 },
+    category: '01000000',
+    marker_color: 'P-11',
+    marker_icon: 'attraction',
+  };
+  const eventFeature = {
+    ...placeFeature,
+    feature_id: 'feat-trip-chip-event',
+    kind: 'event',
+    name: '부산 불꽃축제',
+    coord: { lon: 129.12, lat: 35.15 },
+    category: '01090000',
+  };
+  await mockTripDetailRoutes(page);
+  const requested: string[][] = [];
+  // 나중에 건 route가 먼저 맞는다 — mockTripDetailRoutes의 in-bounds를 이 검사의 것으로 덮는다.
+  await page.route(/.*\/features\/in-bounds(\?.*)?$/, async (route, request) => {
+    if (!isFetch(request.resourceType())) return route.fallback();
+    const kinds = new URL(request.url()).searchParams.getAll('kinds');
+    requested.push(kinds);
+    const items = [placeFeature, eventFeature].filter(
+      (item) => kinds.length === 0 || kinds.includes(item.kind),
+    );
+    await route.fulfill({
+      contentType: 'application/json',
+      body: JSON.stringify({
+        data: {
+          ...emptyFeaturesInBounds(),
+          items,
+          bbox: { lng_min: 128.9, lat_min: 35.0, lng_max: 129.2, lat_max: 35.2 },
+        },
+      }),
+    });
+  });
+
+  await page.goto(`/trips/${tripId}`);
+  await expect(page.locator('.maplibregl-canvas').first()).toBeVisible({ timeout: 20_000 });
+  const feature = (id: string) =>
+    page.locator(`[data-testid="trip-map-feature-style"][data-feature-id="${id}"]`);
+  const tripMarkers = page.getByTestId('trip-map-marker-style');
+  await expect(feature(placeFeature.feature_id)).toHaveCount(1);
+  await expect(feature(eventFeature.feature_id)).toHaveCount(1);
+  const tripMarkerCount = await tripMarkers.count();
+  expect(tripMarkerCount).toBeGreaterThan(0);
+  expect(requested.at(-1)).toEqual([]);
+
+  const eventChip = page.getByTestId('map-kind-chip-event');
+  await eventChip.click();
+  await expect(eventChip).toHaveAttribute('aria-pressed', 'true');
+  await expect.poll(() => requested.at(-1)).toEqual(['event']);
+  await expect(feature(placeFeature.feature_id)).toHaveCount(0);
+  await expect(feature(eventFeature.feature_id)).toHaveCount(1);
+  // 여행 장소 마커는 칩과 상관없다.
+  await expect(tripMarkers).toHaveCount(tripMarkerCount);
+
+  await page.getByTestId('map-kind-chip-all').click();
+  await expect.poll(() => requested.at(-1)).toEqual([]);
+  await expect(feature(placeFeature.feature_id)).toHaveCount(1);
+});
+
 // #733: 장소 추가 뒤 목록 행은 POST 응답으로 곧바로 보여야 한다. 그 뒤의 `GET /trips/{id}` 재조회는
 // weather 보강을 기다려 운영에서 2~7 s(겹치면 15 s 이상) 걸린다 — 여기서는 그 재조회를 붙잡아 둔다.
 test('검색 결과로 장소를 추가하면 느린 재조회를 기다리지 않고 목록에 곧바로 나타난다', async ({
@@ -1439,14 +1509,17 @@ function boxesOverlap(a: Box, b: Box): boolean {
 
 async function expectSearchNotCoveredByTransport(page: Page) {
   const search = page.getByTestId('trip-map-place-search');
-  const controls = page.getByTestId('map-layer-controls');
+  // 2026-12-01 — 여행 지도도 탐색 지도처럼 검색창 아래 칩 줄(분류 + 교통 레이어)이다(옛 체크박스 패널 대신).
+  const chips = page.getByTestId('map-filter-chips');
   await expect(search).toBeVisible();
-  await expect(controls).toBeVisible();
+  await expect(chips).toBeVisible();
+  await expect(page.getByTestId('map-layer-controls')).toHaveCount(0);
   const searchBox = await search.boundingBox();
-  const controlsBox = await controls.boundingBox();
+  const chipsBox = await chips.boundingBox();
   expect(searchBox).not.toBeNull();
-  expect(controlsBox).not.toBeNull();
-  expect(boxesOverlap(searchBox!, controlsBox!)).toBe(false);
+  expect(chipsBox).not.toBeNull();
+  expect(boxesOverlap(searchBox!, chipsBox!)).toBe(false);
+  expect(chipsBox!.y).toBeGreaterThanOrEqual(searchBox!.y + searchBox!.height);
   // 입력란 왼쪽 끝을 실제로 누를 수 있어야 한다 — 다른 요소가 덮으면 click이 막힌다.
   const input = search.getByRole('textbox', { name: '장소·주소 검색' });
   await input.click({ position: { x: 12, y: 12 }, timeout: 5_000 });
@@ -1464,7 +1537,7 @@ test('교통 정보 컨트롤은 지도 장소 검색창을 덮지 않는다(데
 });
 
 // 2026-11-16 — 여행 지도의 주유소·교통 돌발은 화면 범위가 아니라 여행 장소 반경(주유소 10 km·교통 돌발
-// 20 km)이다. 체크박스는 지도 레이어 패널에 있고 공항·휴게소·경로·영역은 없다.
+// 20 km)이다. 토글은 검색창 아래 칩 줄의 교통 칩이고(2026-12-01, 옛 체크박스 패널 대신) 공항·휴게소·경로·영역은 없다.
 test('여행 지도 교통 레이어는 여행 장소 반경으로 조회하고 반경을 알린다', async ({ page }) => {
   await mockTripDetailRoutes(page);
   await mockTransportEnabled(page);
@@ -1494,19 +1567,24 @@ test('여행 지도 교통 레이어는 여행 장소 반경으로 조회하고 
   });
 
   await page.goto(`/trips/${tripId}`);
-  const controls = page.getByTestId('map-layer-controls');
-  await expect(controls).toBeVisible();
+  const chips = page.getByTestId('map-filter-chips');
+  await expect(chips).toBeVisible();
   await expect(
-    controls.getByRole('group', { name: '지도 레이어 표시' }).locator('label'),
+    chips.getByRole('group', { name: '지도 레이어 표시' }).getByRole('button'),
   ).toHaveText(['주유소', '교통 돌발']);
   await expect(page.getByTestId('transport-layer-toggle-airport')).toHaveCount(0);
   await expect(page.getByTestId('transport-layer-toggle-rest_area')).toHaveCount(0);
+  // 켠 레이어가 없으면 상태 카드도 없다.
+  await expect(page.getByTestId('map-layer-status')).toHaveCount(0);
 
-  await page.getByTestId('transport-layer-toggle-fuel_station').check();
+  const fuel = page.getByTestId('transport-layer-toggle-fuel_station');
+  await fuel.click();
+  await expect(fuel).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByTestId('map-layer-status')).toBeVisible();
   await expect(page.getByTestId('transport-layer-state-fuel_station')).toContainText(
     '0곳 · 여행 장소 10km 이내',
   );
-  await page.getByTestId('transport-layer-toggle-highway_incident').check();
+  await page.getByTestId('transport-layer-toggle-highway_incident').click();
   await expect(page.getByTestId('transport-layer-state-highway_incident')).toContainText(
     '여행 장소 20km 이내',
   );
@@ -1529,6 +1607,38 @@ test.describe('모바일 지도 오버레이', () => {
 
     await expect(page.getByTestId('trip-detail-map')).toBeVisible();
     await expectSearchNotCoveredByTransport(page);
+  });
+
+  // 2026-12-01 소유자 요청 — 여행 지도도 탐색 지도와 같은 둥근 검색창 + 칩 줄. 칩 줄은 화면 양 끝까지 닿고, 스택은
+  // 작업 헤더(56px) 바로 아래다.
+  test('여행 지도 검색창은 둥근 floating이고 칩 줄은 화면 끝까지 닿는다(모바일)', async ({ page }) => {
+    await mockTripDetailRoutes(page);
+    await mockTransportEnabled(page);
+
+    await page.goto(`/trips/${tripId}`);
+
+    const search = page.getByTestId('trip-map-place-search');
+    const form = search.getByRole('search', { name: '지도 검색' });
+    await expect(form).toBeVisible();
+    await expect(search.getByRole('textbox', { name: '장소·주소 검색' })).toHaveCSS(
+      'font-size',
+      '16px',
+    );
+    const mapBox = (await page.getByTestId('trip-detail-map').boundingBox())!;
+    const formBox = (await form.boundingBox())!;
+    expect(Math.round(formBox.y - mapBox.y)).toBe(64);
+
+    const chipsRow = page.getByTestId('map-filter-chips');
+    await expect(page.getByTestId('transport-layer-toggle-highway_incident')).toBeAttached();
+    const chipsBox = (await chipsRow.boundingBox())!;
+    expect(Math.round(chipsBox.x)).toBe(0);
+    expect(Math.round(chipsBox.x + chipsBox.width)).toBe(390);
+    // 분류 9개 + 교통 2개 — 탐색 지도와 같은 칩이다.
+    await expect(chipsRow.getByRole('button')).toHaveCount(11);
+    // 가로 스크롤은 칩 줄 안에서만 — 문서는 넘치지 않는다.
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+    ).toBe(true);
   });
 });
 
@@ -1795,6 +1905,68 @@ test('데스크톱 패널이 넘치지 않으면 스크롤 영역은 초점을 �
   await expect(panelScroll).not.toHaveAttribute('tabindex', /.*/);
 });
 
+// 리뷰(2026-12-02): 오버레이 스택에서 max-h·overflow를 걷어 낸 뒤 짧은 지도(가로 휴대폰)에서 상태 카드가 지도 아래로
+// 잘려 닿을 수 없었다. 스택은 지도 높이 안에 묶이고 카드가 줄어들어 안에서 스크롤해야 한다.
+test.describe('가로 휴대폰 여행 지도 오버레이 높이', () => {
+  test.use({ viewport: { width: 844, height: 390 }, isMobile: true, hasTouch: true });
+
+  test('짧은 지도에서도 교통 상태 카드는 지도 안에 남고 안에서 스크롤한다', async ({ page }) => {
+    await mockTripDetailRoutes(page);
+    await mockTransportEnabled(page);
+    // 교통 칩은 여행 장소 반경 조회(`/transport/markers-near`)를 부른다 — 돌발 5건을 돌려 펼친 목록이 카드를 키우게 한다.
+    await page.route(/.*\/transport\/markers-near(\?.*)?$/, async (route, request) => {
+      if (!isFetch(request.resourceType())) return route.fallback();
+      const layers = (new URL(request.url()).searchParams.get('layers') ?? '').split(',');
+      const incidents = Array.from({ length: 5 }, (_, index) => ({
+        layer: 'highway_incident',
+        feature_id: `inc-short-${index}`,
+        category: '99000000',
+        marker_icon: 'roadblock',
+        marker_color: 'P-13',
+        coord: { lon: 129.0 + index * 0.01, lat: 35.1 },
+        title: `교통 돌발 ${index + 1}`,
+        process_status: '처리중',
+        occurred_at: '2026-11-08T09:00:00+09:00',
+      }));
+      await route.fulfill({
+        contentType: 'application/json',
+        body: JSON.stringify({
+          data: {
+            radius_m: Object.fromEntries(
+              layers.map((layer) => [layer, layer === 'fuel_station' ? 10000 : 20000]),
+            ),
+            layers: layers.map((layer) => ({
+              layer,
+              status: 'ok',
+              truncated: false,
+              items: layer === 'highway_incident' ? incidents : [],
+            })),
+          },
+        }),
+      });
+    });
+    await page.goto(`/trips/${tripId}`);
+
+    await page.getByTestId('transport-layer-toggle-fuel_station').click();
+    await page.getByTestId('transport-layer-toggle-highway_incident').click();
+    const card = page.getByTestId('map-layer-status');
+    await expect(card).toBeVisible();
+    await expect(card).toHaveCSS('overflow-y', 'auto');
+    // 돌발 목록을 펴 카드를 가장 크게 만든 뒤 잰다(상세는 열지 않는다 — 목록 행이 아니라 상태 줄 토글만 누른다).
+    await page.getByTestId('transport-incident-toggle').click();
+    await expect(page.getByTestId('transport-incident-list')).toBeVisible();
+    const surface = (await page.getByTestId('trip-map-surface').boundingBox())!;
+    const stack = (await page.getByTestId('trip-map-overlay-stack').boundingBox())!;
+    const cardBox = (await card.boundingBox())!;
+    expect(stack.y + stack.height).toBeLessThanOrEqual(surface.y + surface.height + 1);
+    expect(cardBox.y + cardBox.height).toBeLessThanOrEqual(surface.y + surface.height + 1);
+    // 칩 줄은 줄어들지 않고 카드 위에 그대로 있다.
+    const chipsBox = (await page.getByTestId('map-filter-chips').boundingBox())!;
+    expect(chipsBox.height).toBeGreaterThanOrEqual(44);
+    expect(cardBox.y).toBeGreaterThanOrEqual(chipsBox.y + chipsBox.height);
+  });
+});
+
 test.describe('모바일 여행 지도 교통 결과(#712)', () => {
   test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
 
@@ -1849,7 +2021,7 @@ test.describe('모바일 여행 지도 교통 결과(#712)', () => {
 
     await page.goto(`/trips/${tripId}`);
     await expect(page.locator('.maplibregl-canvas').first()).toBeVisible({ timeout: 20_000 });
-    await expect(page.getByTestId('map-layer-controls')).toBeVisible();
+    await expect(page.getByTestId('map-filter-chips')).toBeVisible();
     await page.waitForTimeout(1_000);
     markersRequests.length = 0;
 
@@ -1864,13 +2036,16 @@ test.describe('모바일 여행 지도 교통 결과(#712)', () => {
     // 결과가 온 뒤 디바운스(250ms)·재맞춤이 끝날 시간을 넉넉히 준다.
     await page.waitForTimeout(1_500);
     expect(markersRequests).toHaveLength(1);
-    // #729: 맞춤이 끝난 뒤 돌발 목록이 저절로 펼쳐져 핀을 덮지 않는다 — 교통 패널 전체가 어느 핀과도
-    // 겹치지 않고, 핀을 실제로 누를 수 있다.
-    const controlsBox = (await page.getByTestId('map-layer-controls').boundingBox())!;
+    // #729: 맞춤이 끝난 뒤 돌발 목록이 저절로 펼쳐져 핀을 덮지 않는다 — 칩 줄과 교통 상태 카드 어느 것도
+    // 핀과 겹치지 않고, 핀을 실제로 누를 수 있다.
+    const chipsBox = (await page.getByTestId('map-filter-chips').boundingBox())!;
+    const statusBox = (await page.getByTestId('map-layer-status').boundingBox())!;
     const markers = page.locator('.maplibregl-marker.trip-map-marker');
     await expect(markers).toHaveCount(nearbyPois.length);
     for (const marker of await markers.all()) {
-      expect(boxesOverlap((await marker.boundingBox())!, controlsBox)).toBe(false);
+      const markerBox = (await marker.boundingBox())!;
+      expect(boxesOverlap(markerBox, chipsBox)).toBe(false);
+      expect(boxesOverlap(markerBox, statusBox)).toBe(false);
       await marker.click({ trial: true, timeout: 5_000 });
     }
     const toggle = page.getByTestId('transport-incident-toggle');
