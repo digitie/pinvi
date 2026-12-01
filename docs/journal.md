@@ -1,22 +1,22 @@
-## 2026-12-01 (claude) — ADR 범위 재정리: 중요한 설계 결정만 남긴 ADR 45건 + 번호 색인 40행
+## 2026-12-01 (claude) — ADR 범위 재정리: 중요한 설계 결정만 남긴 ADR 44건 + 번호 색인 41행
 
 - 소유자 지시(2026-12-01): ADR에는 시스템 전반에 영향을 주고 되돌리기 어려운 굵직한 아키텍처 결정만 기록하고, 세부 구현은 설계
   문서·API 명세·runbook·PR 본문에 둔다("위 규칙에 맞게 pinvi, map 문서 수정. 적대리뷰 2번 거칠 것"), 이어서 "adr 자체를 중요한 설계
   결정만 남겨." Map과 같은 규칙서(2판 — 축 규칙 → 세 질문 → 거울 ADR, 선례 표)로 85건을 판정했다. 시범 묶음(069~085)과 p1(001~030)·
   p2(031~054)·p3(055~068) 묶음을 `docs/adr-scope` 브랜치에 모아 조립했다.
-- 결과: ADR 85건 → 45건(KEEP 28 · SLIM 16 · SLIM-SUPERSEDED 1). `docs/decisions.md` 342,355 B(4,560줄) → 115,861 B(1,511줄).
+- 결과: ADR 85건 → 44건(KEEP 12 · SLIM 29 · SLIM-SUPERSEDED 3). `docs/decisions.md` 342,355 B(4,560줄) → 105,045 B.
   - KEEP 28건은 base `8648363c`의 원문 줄 범위와 바이트 동일하다(본문의 옮긴 번호 인용·낡은 문장도 고치지 않았다).
-  - SLIM 17건은 원문 절을 통째로 설계 문서로 옮기고(`docs/architecture/` 16, 대체된 048은 `docs/archive/adr-048-…`) ADR에는
+  - SLIM 32건은 원문 절을 통째로 설계 문서로 옮기고(`docs/architecture/` 29, 대체된 015·023·048은 `docs/archive/`) ADR에는
     컨텍스트·결정·대안과 트레이드오프·결과만 새로 썼다. 각 ADR의 "설계 문서" 항목이 세부 정본을 가리킨다. 제목을 줄인 것은
     056·068·083뿐이고 원 제목은 설계 문서 머리 안내에 있다.
-  - RELOCATE 40건은 원문 절을 그대로 `docs/architecture/` 25·`docs/runbooks/` 8·`docs/compliance/` 3·`docs/archive/` 4로 옮겼다.
-    문서마다 머리에 "종전 ADR-NNN" 안내가 있고, `docs/decisions.md` 끝 "번호 색인(이관)" 40행이 번호 → 문서를 안내한다.
-  - 번호·`결정 N`·`§N`·절 제목은 바꾸지 않았다 — 코드·문서의 `ADR-NNN` 인용은 그대로 유효하고 옮긴 결정의 효력도 그대로다.
+  - RELOCATE 41건은 원문 절을 그대로 `docs/architecture/` 25·`docs/runbooks/` 9·`docs/compliance/` 3·`docs/archive/` 4로 옮겼다.
+    문서마다 머리에 "종전 ADR-NNN" 안내가 있고, `docs/decisions.md` 끝 "번호 색인(이관)" 41행이 번호 → 문서를 안내한다.
+  - 번호·`결정 N`·`§N`·절 제목은 바꾸지 않았다 — 번호 인용은 ADR 또는 번호 색인이 가리키는 문서에서 찾는다(번호 체계가 다른 문서를 가리키는 드문 경우는 그 ADR의
+    설계 문서 줄에 적었다). 옮긴 결정의 효력도 그대로다.
   - 머리에 새 규약(축 규칙·세 질문, 세부의 자리, 번호 재사용 금지, 번호 인용, 옮긴 결정의 효력, 이 규약이 앞선다)과 새 ADR 틀,
     "다음 ADR 번호"(ADR-086 — 낡은 "다음 후보 ADR-076"을 바로잡음).
 - 통합 단계에서 바꾼 것: ADR-008(Postgres extension `x_extension` 격리)은 p1의 RELOCATE를 KEEP으로 되돌렸다 — 짝인 Map ADR-008도
-  ADR로 남고, 되돌리려면 그 extension이 타입을 정한 컬럼을 모두 옮겨야 한다. 번호 색인의 ADR-004 상태 칸에 "Git source of truth
-  문장은 ADR-024가, 미러 모델은 ADR-051이 대체"를 덧붙였다(원문 상태 줄이 갱신되지 않은 accepted라 효력 규칙상 구속력으로 읽힌다).
+  ADR로 남고, 되돌리려면 그 extension이 타입을 정한 컬럼을 모두 옮겨야 한다. 번호 색인의 ADR-004 상태 칸은 "superseded by ADR-024·ADR-051"이다(원문 상태 줄은 갱신되지 않은 accepted).
   ADR-069의 관련 항목·본문에서 옮긴 ADR-047을 뺐다. 거울 짝(Map 102·103·107·110·114·123 ↔ PinVi 071·070·072·074·076/077·079)은
   양쪽 판정이 맞는다.
 - 지침: AGENTS.md 지시 우선순위 1번(번호 색인에 accepted로 적힌 옮긴 결정 포함 — 옮긴 결정은 그 문서 개정을 승인받는다)·"새
@@ -35,8 +35,20 @@
   번호, 이력 문서(journal·resume·tasks-done·sprints·execplan·audit), 코드 주석.
 - 이 재정리 전의 파일은 `git show 8648363c:docs/decisions.md`다. squash 머지 뒤 절별 이력은 squash 이전 `docs/decisions.md`의
   `git blame -C`로 본다.
-- 검증: `verify_pinvi.py` VERIFY OK(85건, 조립 전), `assemble_pinvi.py` ASSEMBLE OK(kept 45, relocated 40), `linkcheck.py --anchors`
+- 검증: `verify_pinvi.py` VERIFY OK(85건, 조립 전), `assemble_pinvi.py` ASSEMBLE OK(kept 44, relocated 41), `linkcheck.py --anchors`
   깨진 링크 22건 = 작업 전 기준선(Windows와 WSL ext4 대소문자 구분 둘 다 — 새로 깨진 것 없음). 문서만 바꿔 시험·빌드는 돌리지 않았다.
+- 2차 적대 리뷰 반영(판정 REQUEST_CHANGES·무결성 APPROVE_WITH_CHANGES, 결정 목록대로): 효력 문구를 고쳤다 — 규약의 "옮긴
+  결정의 효력"(SLIM 설계 문서의 번호 붙은 결정은 그 ADR과 같은 효력, 옮긴 결정의 구속력은 옮긴 문서 머리 안내가 가리키는 현행
+  정본에, 나중에 accepted가 되면 색인 상태 칸에 `→ accepted(날짜)`), AGENTS.md 지시 우선순위 1번, SLIM 설계 문서 안내 첫 줄,
+  conventions §4 표(결정 원문(기록)·현행 정본 두 열, ADR-074 근거 행을 종전 ADR-047로, 로그의 좌표·키·인증 헤더와 출처 고지 세 줄 —
+  SKILL.md DO NOT 22~24에도). KEEP으로 두었던 16건을 다시 판정했다 — 001·011·018·019·020·025·026·028·030·035·072·075·079는 SLIM
+  (지금 유효한 결정으로: 028은 kor-travel-map ADR-068의 UUID 정본 식별, 018은 nginx 선택 계층, 035는 worker 하나), 015·023은
+  SLIM-SUPERSEDED(`docs/archive/`), 040은 RELOCATE(현행 정본 `docs/runbooks/docker-app.md` §0). SLIM 038(운영 노드 하나·
+  저장소 장애 시 fail-closed)·077(관리자 날씨 값도 같은 플래그)·078(migration 메모 삭제)·083(탈퇴 회원 여행 이전은 정책이라
+  결정에서 빼고 제목을 "승인 후 예약 실행"으로 줄임) 소수정, ADR-054의 `§5.1`·`§9`·`§7` 인용 대응을 설계 문서 줄·안내에 적었다
+  (`§7`을 인용하는 코드 7곳과 `docs/api/search.md:54`는 후속), DB schema 진입 줄은 ADR-071 먼저, 색인 065 행에 "운영 DB
+  재기준화는 ADR-071이 제약", 남은 "→ ADR" 문구 8곳 정리, 색인 074 제목에서 사설 주소를 뺐다(조립 뒤 한 칸 수정 — 조각 표시는
+  원 제목이어야 검증 도구가 통과한다).
 
 ## 2026-12-01 (claude) — Map main(e80639d5) user·admin/full·service 재vendor — 2차 회전 짝
 
