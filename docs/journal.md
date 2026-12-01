@@ -1,3 +1,43 @@
+## 2026-12-01 (claude) — ADR 범위 재정리: 중요한 설계 결정만 남긴 ADR 45건 + 번호 색인 40행
+
+- 소유자 지시(2026-12-01): ADR에는 시스템 전반에 영향을 주고 되돌리기 어려운 굵직한 아키텍처 결정만 기록하고, 세부 구현은 설계
+  문서·API 명세·runbook·PR 본문에 둔다("위 규칙에 맞게 pinvi, map 문서 수정. 적대리뷰 2번 거칠 것"), 이어서 "adr 자체를 중요한 설계
+  결정만 남겨." Map과 같은 규칙서(2판 — 축 규칙 → 세 질문 → 거울 ADR, 선례 표)로 85건을 판정했다. 시범 묶음(069~085)과 p1(001~030)·
+  p2(031~054)·p3(055~068) 묶음을 `docs/adr-scope` 브랜치에 모아 조립했다.
+- 결과: ADR 85건 → 45건(KEEP 28 · SLIM 16 · SLIM-SUPERSEDED 1). `docs/decisions.md` 342,355 B(4,560줄) → 115,861 B(1,511줄).
+  - KEEP 28건은 base `8648363c`의 원문 줄 범위와 바이트 동일하다(본문의 옮긴 번호 인용·낡은 문장도 고치지 않았다).
+  - SLIM 17건은 원문 절을 통째로 설계 문서로 옮기고(`docs/architecture/` 16, 대체된 048은 `docs/archive/adr-048-…`) ADR에는
+    컨텍스트·결정·대안과 트레이드오프·결과만 새로 썼다. 각 ADR의 "설계 문서" 항목이 세부 정본을 가리킨다. 제목을 줄인 것은
+    056·068·083뿐이고 원 제목은 설계 문서 머리 안내에 있다.
+  - RELOCATE 40건은 원문 절을 그대로 `docs/architecture/` 25·`docs/runbooks/` 8·`docs/compliance/` 3·`docs/archive/` 4로 옮겼다.
+    문서마다 머리에 "종전 ADR-NNN" 안내가 있고, `docs/decisions.md` 끝 "번호 색인(이관)" 40행이 번호 → 문서를 안내한다.
+  - 번호·`결정 N`·`§N`·절 제목은 바꾸지 않았다 — 코드·문서의 `ADR-NNN` 인용은 그대로 유효하고 옮긴 결정의 효력도 그대로다.
+  - 머리에 새 규약(축 규칙·세 질문, 세부의 자리, 번호 재사용 금지, 번호 인용, 옮긴 결정의 효력, 이 규약이 앞선다)과 새 ADR 틀,
+    "다음 ADR 번호"(ADR-086 — 낡은 "다음 후보 ADR-076"을 바로잡음).
+- 통합 단계에서 바꾼 것: ADR-008(Postgres extension `x_extension` 격리)은 p1의 RELOCATE를 KEEP으로 되돌렸다 — 짝인 Map ADR-008도
+  ADR로 남고, 되돌리려면 그 extension이 타입을 정한 컬럼을 모두 옮겨야 한다. 번호 색인의 ADR-004 상태 칸에 "Git source of truth
+  문장은 ADR-024가, 미러 모델은 ADR-051이 대체"를 덧붙였다(원문 상태 줄이 갱신되지 않은 accepted라 효력 규칙상 구속력으로 읽힌다).
+  ADR-069의 관련 항목·본문에서 옮긴 ADR-047을 뺐다. 거울 짝(Map 102·103·107·110·114·123 ↔ PinVi 071·070·072·074·076/077·079)은
+  양쪽 판정이 맞는다.
+- 지침: AGENTS.md 지시 우선순위 1번(번호 색인에 accepted로 적힌 옮긴 결정 포함 — 옮긴 결정은 그 문서 개정을 승인받는다)·"새
+  **아키텍처** 결정은 ADR"·"신규 ADR 작성 시", CLAUDE.md의 낡은 "ADR 현황" 목록(ADR-001~078, 다음 ADR-078)을 `docs/decisions.md`
+  안내로, SKILL.md 체크리스트, `docs/agent-guide.md` §3(축 규칙·세 질문·새 틀)·§5 "다음 ADR 후보"·§7, `docs/conventions/README.md`·
+  `coding-style.md`(TODO → issue·`docs/tasks.md`), `docs/architecture.md`·`docs/api/trips.md`·`docs/design/styleseed-rules.md`·
+  `docs/integrations/README.md`·`docs/postgres-schema.md`의 "ADR로 박는다". 진입 문서의 종전 ADR 인용(007·016·017·042·045·047·050·
+  051)에 옮긴 문서 경로를 붙였고, main push 금지의 근거를 "ADR-001 후속"에서 종전 ADR-007로 바로잡았다. `docs/decisions.md`에 있다고
+  적은 포인터(kor-travel-weather.md의 ADR-074, maplibre-vworld.md의 ADR-045, local-dev.md의 ADR-051, spec/v8 노트의 ADR-010·024·007,
+  expo-implementation-plan.md의 ADR-041 링크, data-policy.md의 ADR-068 결정 10)를 옮긴 문서로 고쳤다.
+- 색인: `docs/runbooks/README.md`(옮긴 runbook 8), `docs/compliance/README.md` §1(3), `docs/conventions/README.md` §4(모든 PR을
+  구속하는 옮긴 규칙의 정본 위치 — AGENTS.md에는 DO NOT 절이 없다), AGENTS.md·CLAUDE.md 작업별 진입 표(보고서의 "개발 규칙 후보"
+  문서와 SLIM 설계 문서).
+- 일부러 둔 것: `docs/legal/data-sources.md:6`·`docs/legal/terms-of-service.md:5`의 "`docs/decisions.md` ADR-084"(웹 CI 경로 필터·
+  법무 문서 동기 시험 — 번호 색인이 안내), `apps/mobile/README.md:8·10`의 ADR-041·045 링크(모바일 CI 경로 필터), KEEP ADR 본문의 옮긴
+  번호, 이력 문서(journal·resume·tasks-done·sprints·execplan·audit), 코드 주석.
+- 이 재정리 전의 파일은 `git show 8648363c:docs/decisions.md`다. squash 머지 뒤 절별 이력은 squash 이전 `docs/decisions.md`의
+  `git blame -C`로 본다.
+- 검증: `verify_pinvi.py` VERIFY OK(85건, 조립 전), `assemble_pinvi.py` ASSEMBLE OK(kept 45, relocated 40), `linkcheck.py --anchors`
+  깨진 링크 22건 = 작업 전 기준선(Windows와 WSL ext4 대소문자 구분 둘 다 — 새로 깨진 것 없음). 문서만 바꿔 시험·빌드는 돌리지 않았다.
+
 ## 2026-12-01 (claude) — Map main(e80639d5) user·admin/full·service 재vendor — 2차 회전 짝
 
 - Map `e80639d5935c9468499dc6d74fd8e65788084f10`(#1591 머지, #1583~#1589 포함, migration head `468_dedup_review_rescore`)의
