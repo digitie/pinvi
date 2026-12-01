@@ -16,7 +16,8 @@
 - **백엔드 import (계획)**: `from pinvi.api import ...`, `from pinvi.etl import ...`
 - **프론트엔드 패키지**: `apps/web` (Next.js App Router)
 - **모바일 패키지 (활성, Sprint M-1)**: `apps/mobile` (Expo SDK 56 + Expo Dev Client +
-  EAS Build, Expo Go 미사용, Android minSdk 24 — ADR-043/044/045)
+  EAS Build, Expo Go 미사용, Android minSdk 24 — ADR-043/044, 키 런타임 정책
+  `docs/architecture/mobile-vworld-key-runtime-policy.md` 종전 ADR-045)
 - **환경변수 prefix**: Pinvi 소유 값은 `PINVI_*`; 외부 서비스 소유 계약 토큰은 해당
   서비스의 정본 이름(예: `KOR_TRAVEL_MAP_FEATURE_REQUEST_TOKEN`)
 - **PostgreSQL DB 이름 (개발)**: `pinvi`
@@ -215,7 +216,8 @@ npm --workspace apps/web run lint && npm --workspace apps/web run typecheck
 **Sprint / 결정**
 
 - Sprint 계획: [`docs/sprints/README.md`](docs/sprints/README.md)
-- 의사결정 (ADR): [`docs/decisions.md`](docs/decisions.md)
+- 의사결정 (ADR): [`docs/decisions.md`](docs/decisions.md) — 아키텍처 결정만 두고, ADR 목록에서
+  옮긴 결정은 그 파일 끝 번호 색인이 설계·정책 문서를 가리킨다
 - 작업 일지: [`docs/journal.md`](docs/journal.md)
 - 진척도 / 다음 작업: [`docs/resume.md`](docs/resume.md)
 - 백로그: [`docs/tasks.md`](docs/tasks.md)

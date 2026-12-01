@@ -65,8 +65,9 @@ SPEC V8 자체에 후속 메모(O, Q, R)로 이미 같은 정정이 들어 있�
 
 ## SPEC V8 채택 ADR
 
-`docs/decisions.md` ADR-010 "SPEC V8 채택"에 본 디렉토리의 적용 범위가 박혀
-있다. ADR-010은 본 작업 PR로 `accepted`로 들어간다.
+SPEC V8 채택 결정(종전 ADR-010 "SPEC V8 6편 채택 + 책임 분담 정정 반영")의 원문은
+`docs/architecture/spec-v8-adoption.md`에 채택 당시 기록으로 남아 있다(2026-12-01 ADR 목록에서
+옮김). 본 디렉토리의 적용 범위는 이 README가 현행 정본이고 변경도 여기에 쓴다.
 
 ## 외부 SPEC 갱신 시 작업 절차
 

@@ -91,4 +91,5 @@ retry 정책 + 사용자 알림 / Admin 알림 / Sentry 보고 매트릭스는 �
      `kor-travel-concierge` repo의 HTTP/MCP 계약을 먼저 정의한다.
 5. (테스트) VCR.py 응답 녹화 → fixture
 6. 본 README 인덱스 + `docs/compliance/data-policy.md` 갱신
-7. (관련 시) ADR 추가
+7. 통합 방식이 서비스 호출·인증 경계를 새로 긋거나 바꾸는 아키텍처 결정이면 ADR 추가
+   (`docs/decisions.md` 머리의 축 규칙·세 질문). 그 밖의 통합 설계는 본 디렉토리 문서에 쓴다

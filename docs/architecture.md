@@ -180,8 +180,8 @@ ADR-067에 따라 영구 퇴역했으며 배포·복구·UPS 제어 대상으로
 - `.github/workflows/openapi.yml` — OpenAPI export drift gate
 - `.github/workflows/security.yml` — bandit + npm audit
 
-각 게이트는 ADR과 함께 박는다. `kor-travel-map`의 CI는 그쪽 저장소에서
-독립 운영.
+각 게이트의 운영 규칙은 `.github/workflows/README.md`와 `docs/runbooks/github-actions-ci.md`(종전
+ADR-021)에 쓴다. 축이 바뀔 때만 ADR을 쓴다. `kor-travel-map`의 CI는 그쪽 저장소에서 독립 운영.
 
 ## 8. 로컬 개발 흐름 (요약)
 
@@ -196,7 +196,8 @@ ADR-067에 따라 영구 퇴역했으며 배포·복구·UPS 제어 대상으로
 
 ## 9. v1과의 차이 (요약)
 
-v1(`v1` 브랜치)에서 v2로 가져오는 결정은 ADR로 한 건씩 박는다. 큰 차이는:
+v1(`v1` 브랜치)에서 v2로 가져오는 결정은 설계 문서·PR로 한 건씩 정하고, 아키텍처 결정일 때만
+ADR로 남긴다(`docs/decisions.md` 머리의 규약). 큰 차이는:
 
 - **지도 feature 도메인을 별 저장소로 분리** — v1은 `apps/api` 안에 모든
   모델/서비스가 있었다. v2는 `kor-travel-map`이 소유.
@@ -208,4 +209,5 @@ v1(`v1` 브랜치)에서 v2로 가져오는 결정은 ADR로 한 건씩 박는�
   WSL source-of-truth 주장은 ADR-024로 supersede. v2는 **NTFS worktree가 git
   source of truth**, WSL ext4는 테스트 미러. 자세히는 `dev-environment.md`.
 
-v1 → v2 마이그레이션 항목별 처리는 `docs/decisions.md`에 ADR로 박는다.
+v1 → v2 마이그레이션 항목별 처리는 설계 문서·API 문서에 쓴다. 축이 바뀔 때만 `docs/decisions.md`에
+ADR을 쓴다.

@@ -1360,7 +1360,7 @@ v1의 `apps/api/alembic/versions/`에서 v2로 그대로 가져올 항목:
 | 0027 notice_plans                          | T-102 (대기)              | system notice는 본 §5 골격 사용                              |
 | 0028 plan_poi_attachments                  | T-137 완료                | 추천 여행 첨부는 본 §3.7의 `curated_plan_attachments`로 개명 |
 
-자세한 매핑은 v2 코드 작성 단계에서 ADR로 박는다.
+자세한 매핑은 v2 코드 작성 단계에서 이 문서와 설계 문서에 쓴다(데이터 모델의 축이 바뀔 때만 ADR).
 
 
 ## 첨부 수명·휴지통 정리 (#667, 0103)

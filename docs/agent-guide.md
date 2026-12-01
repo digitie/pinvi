@@ -3,11 +3,10 @@
 이 문서는 AI 에이전트가 본 저장소에서 작업할 때의 행동 지침이다. `AGENTS.md`,
 `SKILL.md`와 함께 읽는다.
 
-> **도구 호환성** (ADR-016): 본 저장소는 Claude / Codex / Antigravity / Cursor /
-> Copilot 등 여러 AI 코딩 도구를 지원한다. 각 도구의 1차 진입 파일이 다르므로
-> (`CLAUDE.md` ≠ `AGENTS.md`) **두 파일은 같은 결정·룰·식별자를 반영**해야 한다.
-> 한 쪽 갱신 시 다른 쪽도 동기 갱신 — 본 가이드 §3의 ADR 작성 규약에 동기
-> 체크리스트가 포함됨.
+> **도구 호환성** (`docs/runbooks/agent-entry-docs-sync.md`, 종전 ADR-016): 본 저장소는
+> Claude / Codex / Antigravity / Cursor / Copilot 등 여러 AI 코딩 도구를 지원한다. 각 도구의
+> 1차 진입 파일이 다르므로 (`CLAUDE.md` ≠ `AGENTS.md`) **두 파일은 같은 결정·룰·식별자를
+> 반영**해야 한다. 한 쪽 갱신 시 다른 쪽도 동기 갱신 — 동기 체크리스트는 본 가이드 §7.1에 있다.
 
 ## 1. 첫 5분 진입 프로토콜
 
@@ -31,7 +30,7 @@
 
 | 파일                       | 역할                                        | 갱신 시점                      |
 | -------------------------- | ------------------------------------------- | ------------------------------ |
-| `docs/decisions.md`        | ADR 누적                                    | 결정이 발생할 때마다           |
+| `docs/decisions.md`        | 아키텍처 결정(ADR) + 옮긴 번호 색인         | 아키텍처 결정이 생길 때(§3)    |
 | `docs/resume.md`           | 진척도 + "다음 한 작업"                     | 작업 마무리마다                |
 | `docs/journal.md`          | 작업 로그 (역시간순 append)                 | 작업 끝낼 때마다               |
 | `docs/tasks.md`            | 열린 진행/예정(`[ ]`) 백로그 + 상단 인덱스  | 작업 추가/시작 시              |
@@ -43,39 +42,31 @@ PR은 불완전하다.
 
 ## 3. ADR 작성 규약
 
-번호: `ADR-NNN` 연번. **다음 번호는 `docs/decisions.md` 끝을 보고 결정**.
+ADR에는 **시스템 전반에 영향을 주고 되돌리기 어려운 아키텍처 결정**만 쓴다. 먼저 축 규칙을 본다 —
+이미 다른 ADR이 그은 경로·경계·모델 위에 기능·원천·화면·필드·job 하나를 더하는 결정은 ADR이 아니다.
+그다음 세 질문(비용·영향 범위·논쟁과 대안) 가운데 하나라도 "예"면 ADR을 쓰고, 애매하면 쓰지 않는다.
+세부는 제자리에 쓴다 — 기능의 흐름·세부 스펙·구현 기록은 설계 문서(`docs/architecture/`), 정책은
+`docs/compliance/`, 엔드포인트·필드는 `docs/api/`, 운영 절차는 `docs/runbooks/`, 작은 변경의 이유는
+PR 본문·커밋 메시지·코드 주석이다. 기준·틀·번호 규칙의 정본은 [`docs/decisions.md`](decisions.md)
+머리의 규약이다.
+
+번호: `ADR-NNN` 연번이고 다시 쓰지 않는다. **다음 번호는 `docs/decisions.md`의 "다음 ADR 번호"
+절을 본다.** 새 ADR은 그 파일의 번호 색인 절 바로 위에 넣고, 같은 PR에서 "다음 ADR 번호" 절도
+갱신한다. ADR 목록에서 빠진 번호(설계·정책 문서로 옮긴 결정)는 그 파일 끝 번호 색인이 옮긴 문서를
+가리킨다 — 그 결정을 바꾸려면 그 문서를 PR로 고쳐 승인받는다.
 
 ```markdown
-## ADR-NNN: <결정 요약>
+## ADR-NNN: <결정을 한 문장으로>
 
-- 상태: proposed | accepted | superseded by ADR-XXX
-- 날짜: YYYY-MM-DD
-- 결정자: <agent | human> 또는 둘 모두
-
-### 컨텍스트
-
-무엇이 문제였고 왜 결정이 필요했는지.
-
-### 결정
-
-무엇을 하기로 했는지. 구체적으로.
-
-### 근거
-
-왜 이 결정인지. 대안과의 비교.
-
-### 결과 (긍정)
-
-- ...
-
-### 결과 (부정)
-
-- ...
-
-### 후속
-
-- 어떤 코드/문서/테스트가 변경되어야 하는지.
-- (필요 시) `kor-travel-map`의 ADR-XXX 참조.
+- **상태**: proposed | accepted | superseded by ADR-XXX
+- **날짜**: YYYY-MM-DD
+- **결정자**: <누구>
+- **관련**: <대체·의존하는 ADR 번호 — 다른 저장소 ADR 포함. 없으면 줄을 뺀다>
+- **설계 문서**: <세부가 있는 문서 링크 — 없으면 줄을 뺀다>
+- **컨텍스트**: …
+- **결정**: …
+- **대안과 트레이드오프**: …
+- **결과**: …
 ```
 
 결정이 뒤집힐 때:
@@ -129,7 +120,7 @@ Sprint 4 PR-B2 — `kor-travel-map` OpenAPI HTTP client + features read 동작 �
 
 ## 다음 ADR 후보
 
-- ADR-076: (다음 후보 번호 — `docs/decisions.md` 마지막 ADR이 ADR-075, accepted)
+- 다음 번호는 `docs/decisions.md`의 "다음 ADR 번호" 절을 본다(여기에 번호를 적지 않는다).
 
 ## 차단 사유 / 결정 대기
 
@@ -151,17 +142,19 @@ Task 문서 작성·유지 규약은 `docs/tasks-rule.md`가 정본이다. 핵�
 
 ### 7.1 ADR 추가만
 
-- [ ] `docs/decisions.md`에 추가
+- [ ] ADR 대상인지 확인 — `docs/decisions.md` 머리의 축 규칙·세 질문(§3). 아니면 설계 문서·PR
+      본문에 쓴다
+- [ ] `docs/decisions.md`의 번호 색인 절 바로 위에 추가하고 "다음 ADR 번호" 절 갱신
 - [ ] `docs/journal.md` 엔트리
 - [ ] `docs/resume.md` "다음 한 작업" 갱신
 - [ ] (`kor-travel-map`와 경계 변경이면) 그 저장소에 mirror ADR 또는 cross-ref
 - [ ] **AGENTS.md / CLAUDE.md 동기** — 진입 가이드·식별자·DO NOT에 영향 있으면
-      두 파일 모두 갱신 (ADR-016). 진입 절차 표 / 의존 스택 / 빠른 검색 표 동기 검토
+      두 파일 모두 갱신 (종전 ADR-016). 진입 절차 표 / 의존 스택 / 빠른 검색 표 동기 검토
 
 ### 7.2 docs 신규/수정
 
 - [ ] 한국어 산문 (코드 식별자만 영문)
-- [ ] 관련 ADR 링크
+- [ ] 관련 ADR·설계 문서 링크
 - [ ] `docs/journal.md` 엔트리
 
 ### 7.3 백엔드 코드 변경 (코드 작성 단계 진입 후)
@@ -171,8 +164,8 @@ Task 문서 작성·유지 규약은 `docs/tasks-rule.md`가 정본이다. 핵�
 - [ ] 관련 OpenAPI export 재실행
 - [ ] `docs/data-model.md` / `docs/postgres-schema.md` 갱신 (해당 시)
 - [ ] Alembic migration (DB schema 변경 시 — `app` schema에 한정)
-- [ ] ADR (어느 정도 큰 변경이면)
-- [ ] `docs/decisions.md` + journal + resume
+- [ ] 아키텍처 결정이면 ADR(§3의 축 규칙·세 질문). 그 밖의 설계 결정은 설계 문서·PR 본문
+- [ ] journal + resume (+ ADR을 썼으면 `docs/decisions.md`)
 
 ### 7.4 프론트 코드 변경 (코드 작성 단계 진입 후)
 
@@ -193,7 +186,8 @@ Task 문서 작성·유지 규약은 `docs/tasks-rule.md`가 정본이다. 핵�
 ## 8. PR 워크플로 (필수)
 
 main에 직접 push 금지. 모든 변경은 feature branch + PR.
-개발·git·CodeGraph는 Linux worktree에서 수행한다(ADR-051). 기존 worktree에
+개발·git·CodeGraph는 Linux worktree에서 수행한다(`docs/runbooks/linux-only-dev-environment.md`,
+종전 ADR-051). 기존 worktree에
 Windows `F:/...` 포인터가 남아 있으면 Linux에서 `git worktree repair <path>`를
 먼저 실행한다.
 
@@ -256,7 +250,7 @@ gh pr create --title "<scope>: <imperative summary (≤70자)>" --body "$(cat <<
 ## 문서 (Docs)
 - [ ] docs/journal.md 엔트리
 - [ ] docs/resume.md 진척도 갱신
-- [ ] ADR 추가 시 docs/decisions.md
+- [ ] 아키텍처 결정이면 docs/decisions.md ADR (세부는 설계 문서)
 - [ ] 사용자 가시 변경 시 CHANGELOG.md
 - [ ] DB 스키마 변경 시 docs/{data-model,postgres-schema}.md
 
@@ -334,13 +328,13 @@ required status check는 T-065 이후 `Aggregate CI gate` 하나만 묶는다. `
 tag/Release notes 정리 단계**다.
 
 - `apps/`, `packages/`, `infra/`, `docs/` 변경이 가능하다.
-- 변경 범위는 accepted ADR, 현재 Sprint 목표, Pinvi vs `kor-travel-map`
-  책임 경계를 넘지 않는다.
+- 변경 범위는 accepted ADR(번호 색인에 accepted로 적힌 옮긴 결정 포함), 현재 Sprint 목표,
+  Pinvi vs `kor-travel-map` 책임 경계를 넘지 않는다.
 - 의미 있는 변경은 테스트와 `docs/journal.md` / `docs/resume.md` / `docs/tasks.md`
   중 관련 추적 문서 갱신을 포함한다.
-- 보안/인증/DB/공간/Dagster/외부 API 변경은 관련 ADR과 도메인 문서를 먼저 읽는다.
+- 보안/인증/DB/공간/Dagster/외부 API 변경은 관련 ADR·설계 문서와 도메인 문서를 먼저 읽는다.
 
-## 10. Linux 개발 환경 (ADR-051)
+## 10. Linux 개발 환경
 
 - **편집 / branch / commit / push / PR**: Linux worktree에서 Linux git으로 수행한다.
 - **CodeGraph**: Linux native `codegraph`만 사용한다. `/mnt/c/...`, `.exe`, `.cmd`
@@ -349,7 +343,8 @@ tag/Release notes 정리 단계**다.
 - **Playwright**: live/UI gate는 N150 x86_64 Docker runner에서만 실행한다. N150을 사용할 수
   없으면 gate를 중단한다.
 - "어떤 순서로 무엇을 치는가"는 `docs/agent-workflow.md`(런북), 셋업·함정 전체는
-  `docs/dev-environment.md`(ADR-051), 반복 실패는 `docs/agent-failure-patterns.md`.
+  `docs/dev-environment.md`, 반복 실패는 `docs/agent-failure-patterns.md`. 정책 원문은
+  `docs/runbooks/linux-only-dev-environment.md`(종전 ADR-051).
 
 ## 11. 도움이 안 될 때
 
@@ -357,7 +352,8 @@ tag/Release notes 정리 단계**다.
 - 코드 작성 요청이 명백히 `AGENTS.md` 규칙과 충돌하면 충돌을 명시하고 대안을
   제시.
 - 모르는 도메인 어휘가 나오면 `SKILL.md` §6 검색 → 없으면 사용자에게 질의.
-- 같은 결정이 두 번째로 흔들리면 ADR-NNN으로 박는다.
+- 같은 결정이 두 번째로 흔들리면 기록으로 고정한다 — 아키텍처 결정이면 ADR(§3), 아니면 설계
+  문서나 규약 문서(`docs/conventions/`)에 쓴다.
 
 ## 12. 다른 에이전트와의 핸드오프
 
@@ -373,5 +369,5 @@ PR 핸드오프 표준 포맷은 본 §8.3 PR 본문.
 
 ## 13. 마침
 
-이 가이드는 살아 있는 문서다. 작업하면서 빠진 룰이 발견되면 ADR과 함께 추가
-하거나 `agent-guide.md`를 직접 수정한다.
+이 가이드는 살아 있는 문서다. 작업하면서 빠진 룰이 발견되면 `agent-guide.md`나 해당 규약
+문서(`docs/conventions/`)를 직접 고친다. 구조에 영향을 주는 규칙만 ADR을 함께 쓴다(§3).

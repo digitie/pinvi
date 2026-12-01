@@ -141,7 +141,7 @@ ADR-044로 `vworld-map-rn`(vendored tarball)으로 확정됐다.
 > `ttl_seconds`는 클라이언트 refetch 힌트일 뿐 서버 강제 만료가 아니다. 발급은 인증 게이트 +
 > 구조화 감사 로그(`mobile.vworld_token_issued`, 키 원본은 미로깅)로 추적한다. **공개
 > 배포(앱스토어/플레이스토어) 전 하드 게이트**로 (A) Pinvi 서명 opaque 단기 token 또는
-> (B) tile proxy로 대체한다 — `docs/decisions.md` ADR-045.
+> (B) tile proxy로 대체한다 — ADR-045(`docs/architecture/mobile-vworld-key-runtime-policy.md`).
 
 ### 3.3 키 redact
 

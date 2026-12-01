@@ -318,4 +318,4 @@ uv run dagster dev --host 0.0.0.0 --port 12802   # http://localhost:12802
 - [deploy.md](./deploy.md) — N150 운영 배포
 - `docs/agent-workflow.md` — agent별 작업 순서
 - `docs/dev-environment.md` — 큰 그림
-- `docs/decisions.md` ADR-051 (Linux 개발·git·CodeGraph + N150 우선 Playwright)
+- [linux-only-dev-environment.md](./linux-only-dev-environment.md) — 종전 ADR-051 (Linux 개발·git·CodeGraph + N150 우선 Playwright)

@@ -616,7 +616,7 @@ Cookie: pinvi_access=...
 초기 Sprint 4 UI는 브라우저 print route에서 "PDF로 저장"을 제공하고, 서버 PDF endpoint는
 Sprint 6에서 운영 dependency(Chromium/Playwright 또는 대체 renderer)와 함께 켠다.
 생성 파일은 기본적으로 RustFS에 저장하지 않고 stream한다. 저장형 export가 필요하면
-별도 `app.trip_exports` 모델을 후속 ADR로 추가한다.
+별도 `app.trip_exports` 모델을 후속 설계 문서·API 문서로 추가한다(축이 바뀔 때만 ADR).
 
 ## 11. WebSocket 이벤트
 

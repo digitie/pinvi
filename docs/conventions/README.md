@@ -15,9 +15,10 @@
 
 ## 2. 우선순위
 
-- 본 규약과 SPEC V8 / ADR가 충돌하면 **ADR 우선** (가장 최근 결정)
-- 코드 구체적 패턴이 본 규약에 없으면 → 본 디렉토리에 ADR로 추가
-- 모든 컨벤션 변경은 PR + ADR (`docs/decisions.md`)
+- 본 규약과 SPEC V8 / ADR가 충돌하면 **accepted ADR 우선** (가장 최근 결정). `docs/decisions.md`
+  끝 번호 색인에 원래 상태가 accepted로 적힌 옮긴 결정도 같다 — 충돌하면 멈추고 묻는다
+- 코드 구체적 패턴이 본 규약에 없으면 → 본 디렉토리의 해당 규약 문서에 추가
+- 컨벤션 변경은 PR로 한다. 구조에 영향을 주는 변경만 ADR(`docs/decisions.md`)을 함께 쓴다
 
 ## 3. AI agent 작업 가이드
 
