@@ -1334,7 +1334,7 @@ CREATE INDEX ix_rate_limit_overrides_expires_at
   - `avatar_url` → `null`
   - 관련 세션 / verification token 일괄 `revoked_at = now()`.
 - `app.attachments`는 RustFS 객체와 함께 hard-delete (사용자 명시 요청 시).
-- 로그(`admin_audit_logs`)는 90일 보관 후 cold storage 이전 (운영 ADR로 결정).
+- 로그(`admin_audit_logs`)는 90일 보관 후 cold storage 이전 (보존 정책은 설계 문서·runbook에 쓴다 — 축이 바뀔 때만 ADR).
 
 ## 9. 마이그레이션 운영
 

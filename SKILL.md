@@ -201,6 +201,10 @@ HMAC/signature/idempotency 검증 후 처리. 19. **Dagster asset이 `kor-travel
 `codegraph_impact` (반경) / `codegraph_callers` (호출자) / `codegraph_trace`
 (경로). grep / Read fan-out으로 같은 일을 재현하지 않는다.
 
+22. **좌표를 일반 로그(Loki·Sentry)로 보내기 금지** — 위치 감사 로그에만 남긴다 (`docs/architecture/user-location-acquisition.md`, 종전 ADR-012).
+23. **VWorld 원문 키·외부 provider 인증 헤더를 로그에 남기기 금지** — `docs/architecture/mobile-vworld-key-runtime-policy.md` 결정 3(종전 ADR-045), `docs/architecture/external-place-providers-display-only.md` 결정 2(ADR-054).
+24. **화면에 새 데이터 출처를 붙이면서 출처 고지를 빠뜨리기 금지** — 고지를 같은 PR에서 고친다 (`docs/compliance/data-sources-license-notice.md` 결정 8, 종전 ADR-084 — 고지 정본 `docs/legal/data-sources.md`).
+
 전체 룰은 추가될 수 있다. 작업 중 발견하면 본 §4에 추가한다 — 구조 불변식이면
 (`docs/decisions.md` 머리의 세 질문) ADR도 함께 쓴다. ADR 목록에서 옮긴 결정 문서의 작업 규칙은
 `docs/conventions/README.md` §4가 가리킨다.

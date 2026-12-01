@@ -182,8 +182,8 @@ opaque 단기 token 또는 tile proxy로 대체한다. 모바일 지도 엔진�
   prod/dev 무관하게 **강제종료 여부를 사용자에게 묻는다**. 거부하면(또는 비대화형 기본)
   `scripts/dev-up.sh`는 **중지**한다(`PINVI_DEV_FORCE_KILL=1`로만 비대화형 강제종료).
   `scripts/dev-down.sh`는 명시적 종료다. Docker 빌드/실행은 `ktdctl` 1차 + 불가 시
-  `scripts/docker-app.sh` 폴백 (Docker 진입 경로 ADR-040, 포트 정책
-  `docs/runbooks/local-port-policy.md`(종전 ADR-042), `docs/runbooks/docker-app.md` §0).
+  `scripts/docker-app.sh` 폴백 (Docker 진입 경로·포트 정책의 현행 정본은 `docs/runbooks/docker-app.md` §0·
+  `docs/runbooks/local-dev.md` §4.1 — 결정 원문은 종전 ADR-040·ADR-042).
 - 절차 상세는 `docs/runbooks/codegraph-worktrees.md`, 정책 원문은
   `docs/runbooks/codegraph-agent-worktrees-policy.md`(종전 ADR-017).
 
@@ -215,8 +215,8 @@ opaque 단기 token 또는 tile proxy로 대체한다. 모바일 지도 엔진�
 
 ### Linux-only 개발 환경
 
-환경 모델은 **Linux worktree = source of truth**다. 정본은
-`docs/runbooks/linux-only-dev-environment.md`(종전 ADR-051)이고, 그 결정이 종전 ADR-024의 NTFS
+환경 모델은 **Linux worktree = source of truth**다. 정책 원문은
+`docs/runbooks/linux-only-dev-environment.md`(종전 ADR-051, 현행 정본 `docs/dev-environment.md`)이고, 그 결정이 종전 ADR-024의 NTFS
 source / WSL 테스트 미러 모델과 종전 ADR-017의 Windows `git.exe` amendment를 supersede했다.
 
 - **git / 편집 / commit / push / PR**: Linux git으로만 수행한다. 기존 worktree가
@@ -241,19 +241,21 @@ source / WSL 테스트 미러 모델과 종전 ADR-017의 Windows `git.exe` amen
   포트가 점유돼 있으면 기존 프로세스를 종료하고 같은 포트로 재기동한다
   (`npm run dev:up` / `npm run dev:down`, Linux worktree). Docker 빌드/실행은
   `kor-travel-docker-manager`(`ktdctl`) 1차 + `scripts/docker-app.sh` 폴백
-  (Docker 진입 경로 ADR-040, 포트 정책 `docs/runbooks/local-port-policy.md`(종전 ADR-042),
-  `docs/runbooks/docker-app.md` §0).
+  (Docker 진입 경로·포트 정책의 현행 정본은 `docs/runbooks/docker-app.md` §0·`docs/runbooks/local-dev.md` §4.1
+  — 결정 원문은 종전 ADR-040·ADR-042).
 
 절차·명령·함정 전체는 `docs/dev-environment.md`, worktree 생성·CodeGraph·
-git 포인터 복구는 `docs/runbooks/codegraph-worktrees.md`가 1차 reference다(정책 원문은 종전
-ADR-051·ADR-017 — 위의 두 정본 문서).
+git 포인터 복구는 `docs/runbooks/codegraph-worktrees.md`가 1차 reference이자 현행 정본이다(정책 원문 기록은
+종전 ADR-051 `docs/runbooks/linux-only-dev-environment.md`, 종전 ADR-017
+`docs/runbooks/codegraph-agent-worktrees-policy.md`).
 
 ## 지시 우선순위
 
-1. **`docs/decisions.md`의 accepted ADR, 그리고 그 파일 끝 번호 색인에 원래 상태가
-   accepted로 적힌 옮긴 결정** — 이미 박힌 결정. 충돌하면 멈추고 사용자에게 묻는다.
-   ADR은 superseded로 갱신할지 묻고, 옮긴 결정은 superseded 대신 그 문서를 PR로 고쳐
-   승인받는다.
+1. **`docs/decisions.md`의 accepted ADR(그 ADR의 설계 문서에 있는 번호 붙은 결정 포함), 그리고 번호
+   색인에 원래 상태가 accepted로 적힌 옮긴 결정** — 이 결정의 현행 정본은 옮긴 문서의 머리 안내가
+   가리키는 문서다. 충돌하면 멈추고 묻는다. ADR은 superseded로 갱신할지 묻고, 옮긴 결정은 superseded
+   대신 그 결정의 현행 정본(옮긴 문서 머리 안내가 따로 가리키면 그 정본, 아니면 옮긴 문서)을 PR로
+   고쳐 승인받는다.
 2. **본 파일 `AGENTS.md`** — 작업 규칙.
 3. **`SKILL.md`** — 도메인 어휘, DO NOT.
 4. **`docs/agent-guide.md`** — 작업·문서화 가이드 (커밋/PR/체크리스트).
@@ -292,7 +294,7 @@ ADR-051·ADR-017 — 위의 두 정본 문서).
 | 작업 종류                                                    | 추가 진입 문서                                                                                                                                                                                                                                                                                                                |
 | ------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | API endpoint 신규/수정                                       | `docs/api/<domain>.md` → `docs/api/common.md` → `docs/data-model.md` + rate limit: `docs/architecture/http-rate-limit-postgres-bucket.md`                                                                                                                                                                                     |
-| DB schema 변경                                               | `docs/postgres-schema.md` → `docs/conventions/database.md` → `docs/data-model.md` + 재기준화 실패 처리: `docs/architecture/alembic-rebaseline-0100-0101.md`, 파기 migration: `docs/architecture/pii-retention-destruction.md` 결정 7                                                                                          |
+| DB schema 변경                                               | ADR-071(migration forward-only, 운영 DB 재기준화 없음) → `docs/postgres-schema.md` → `docs/conventions/database.md` → `docs/data-model.md` + 파기 migration: `docs/architecture/pii-retention-destruction.md` 결정 7, 이력: `docs/architecture/alembic-rebaseline-0100-0101.md`(종전 ADR-065)                                 |
 | `kor-travel-map` OpenAPI 호출 — feature 데이터               | `docs/kor-travel-map-integration.md` → 라이브러리 저장소 `docs/pinvi-rest-api.md` + feature 상태 표시: `docs/architecture/trip-poi-feature-resolution-states.md`, 계약 재vendor: `docs/architecture/map-service-provenance-artifact.md`, cache target token: `docs/architecture/cache-target-command-consumer-scope-split.md` |
 | Geocoding (주소/좌표/행정구역) — kor-travel-geo v2 REST 직접 | `docs/integrations/kor-travel-geo.md` (ADR-025) → `docs/architecture/geocoding-open-decisions.md` + 좌표 범위: `docs/architecture/coordinate-range-rectangles.md`                                                                                                                                                             |
 | 외부 통합 (Resend/OAuth/Telegram/AI companion 호출 계약)     | `docs/integrations/<service>.md` → `docs/compliance/data-policy.md` + Kakao/Naver: `docs/architecture/external-place-providers-display-only.md`, 상세 외부 보강: `docs/architecture/feature-detail-card-projection.md`, 날씨: `docs/architecture/weather-source-kor-travel-weather.md`                                        |
@@ -473,7 +475,7 @@ ADR로 쓰고, 기능·원천·화면 단위의 설계와 구현 세부는 설�
 ## 참고
 
 - Skill 라우팅, 커밋 규약, PR 본문, 핸드오프 프로토콜은 `docs/agent-guide.md`.
-- 자주 묻는 작업, 도메인 어휘, DO NOT 22항은 `SKILL.md`.
+- 자주 묻는 작업, 도메인 어휘, DO NOT 목록(§4)은 `SKILL.md`.
 - 한 줄 진입 요약은 `CLAUDE.md`.
 
 ADR-078은 여행 휴지통30일·보존 첨부 과금·영속 업로드/GC를 정의하고, 영구 정리의 실행은 ADR-083(운영자 승인 뒤 예약 실행)을 따른다(#667). 운영 최종 검증은 Claude Code가 담당한다.

@@ -180,8 +180,8 @@ ADR-067에 따라 영구 퇴역했으며 배포·복구·UPS 제어 대상으로
 - `.github/workflows/openapi.yml` — OpenAPI export drift gate
 - `.github/workflows/security.yml` — bandit + npm audit
 
-각 게이트의 운영 규칙은 `.github/workflows/README.md`와 `docs/runbooks/github-actions-ci.md`(종전
-ADR-021)에 쓴다. 축이 바뀔 때만 ADR을 쓴다. `kor-travel-map`의 CI는 그쪽 저장소에서 독립 운영.
+각 게이트의 운영 규칙은 `.github/workflows/README.md`에 쓴다(결정 원문: `docs/runbooks/github-actions-ci.md`,
+종전 ADR-021). 축이 바뀔 때만 ADR을 쓴다. `kor-travel-map`의 CI는 그쪽 저장소에서 독립 운영.
 
 ## 8. 로컬 개발 흐름 (요약)
 

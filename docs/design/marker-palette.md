@@ -39,8 +39,8 @@ export const MARKER_PALETTE = {
 export type MarkerColorKey = keyof typeof MARKER_PALETTE;
 ```
 
-WCAG AA 대비 통과 기준으로 선정된 채도·명도. 브랜드 색상이 확정되면 별도 ADR로
-교체.
+WCAG AA 대비 통과 기준으로 선정된 채도·명도. 브랜드 색상이 확정되면 이 설계 문서에서
+교체한다(축이 바뀔 때만 ADR).
 
 ## 3. 카테고리 ↔ maki 아이콘 ↔ 기본 색상 매핑
 
@@ -103,7 +103,7 @@ public/maki/` 에 사용한 SVG를 vendoring (v1에서도 사용한 패턴).
 - 색상 hex + 이름 + label color 미리보기
 
 > 위 HTML은 Airbnb 디자인 가이드(저장소 루트 `DESIGN.md`)를 기준으로 만든 reference 데모다.
-> Pinvi 자체 브랜드가 확정되면 별도 ADR로 본 팔레트를 교체하거나 확장한다.
+> Pinvi 자체 브랜드가 확정되면 이 설계 문서에서 본 팔레트를 교체하거나 확장한다(축이 바뀔 때만 ADR).
 
 ## 6. SPEC V8 cross-reference
 

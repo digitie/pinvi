@@ -43,8 +43,8 @@
 > 사용자에게 묻는다**. 사용자가 거부하면(또는 비대화형 기본) **작업을 중지**한다
 > (`npm run dev:up`은 자동 종료하지 않음; `PINVI_DEV_FORCE_KILL=1`로만 비대화형 강제종료).
 > Docker 빌드/실행은 `kor-travel-docker-manager`(`ktdctl`)를 1차 경로로 쓰고, 불가 시
-> `scripts/docker-app.sh`로 폴백한다 (Docker 진입 경로 ADR-040, 포트 정책
-> `docs/runbooks/local-port-policy.md`(종전 ADR-042), `docs/runbooks/docker-app.md` §0).
+> `scripts/docker-app.sh`로 폴백한다 (Docker 진입 경로·포트 정책의 현행 정본은 `docs/runbooks/docker-app.md` §0·
+> `docs/runbooks/local-dev.md` §4.1 — 결정 원문은 종전 ADR-040·ADR-042).
 >
 > **CodeGraph Commands**
 >
@@ -88,7 +88,8 @@ ADR 현황과 다음 번호는 `docs/decisions.md`가 정본이다 — 여기에
 파일의 "다음 ADR 번호" 절). 2026-12-01 ADR 범위 재정리로 ADR 목록에는 시스템 전반에 걸치고
 되돌리기 어려운 아키텍처 결정만 남았다. 목록에서 빠진 번호는 같은 파일 끝 "번호 색인(이관)"이
 옮긴 문서(`docs/architecture/`·`docs/runbooks/`·`docs/compliance/`·`docs/archive/`)를 가리키고,
-번호·절 제목·효력은 그대로다(코드의 `ADR-NNN` 인용도 그대로 유효하다).
+번호·절 제목·효력은 그대로다. 번호 인용은 ADR 또는 번호 색인이 가리키는 문서에서 찾는다(드물게 번호 체계가 다른
+문서를 가리키는 경우는 그 ADR의 설계 문서 줄에 적었다).
 ADR-077의 Map weather 플래그가 켜지면 관리자 weather-values도 사용자와 같은 Map 관측·예보를 읽고 특보만 직접 조회한다(#675). Map에 없는 원천 dataset_key는 null이며 false 지연 신호를 fresh로 단정하지 않는다.
 **TDR(Trip Detail Rewrite)** 마스터 계획 = `docs/execplan/trip-detail-rewrite.md`.
 2026-06-06 정합성 감사:
@@ -169,7 +170,7 @@ lint` + `npm run typecheck` (`apps/web`, Linux) + Playwright는 N150 전용 +
 | 무엇을 하려는가                                 | 어디 보나                                                                                                                                                                                                                                                                                                                                                               |
 | ----------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | API endpoint 구현 / 변경                        | `docs/api/<도메인>.md` + `docs/api/common.md` + rate limit `docs/architecture/http-rate-limit-postgres-bucket.md`                                                                                                                                                                                                                                                       |
-| DB schema 변경                                  | `docs/postgres-schema.md` + `docs/conventions/database.md` + 재기준화 실패 처리 `docs/architecture/alembic-rebaseline-0100-0101.md`, 파기 migration `docs/architecture/pii-retention-destruction.md` 결정 7                                                                                                                                                             |
+| DB schema 변경                                  | ADR-071(migration forward-only, 운영 DB 재기준화 없음) + `docs/postgres-schema.md` + `docs/conventions/database.md` + 파기 migration `docs/architecture/pii-retention-destruction.md` 결정 7, 이력 `docs/architecture/alembic-rebaseline-0100-0101.md`(종전 ADR-065)                                                                                                    |
 | kor-travel-map OpenAPI 호출 (feature 데이터)    | `docs/integrations/kor-travel-map-rest-api.md` (REST 계약 정본 + 연결 작업) + `docs/kor-travel-map-integration.md` (패턴 개요) + feature 상태 표시 `docs/architecture/trip-poi-feature-resolution-states.md`, 계약 재vendor `docs/architecture/map-service-provenance-artifact.md`, cache target token `docs/architecture/cache-target-command-consumer-scope-split.md` |
 | 날씨 (`kor-travel-weather` 연동)                | `docs/integrations/kor-travel-weather.md` (ADR-068, 이관 완료) + `docs/execplan/t-359-weather-source-cutover.md` + ADR-068 설계 문서 `docs/architecture/weather-source-kor-travel-weather.md`                                                                                                                                                                           |
 | Geocoding (주소/좌표/행정구역)                  | `docs/integrations/kor-travel-geo.md` (ADR-025, kor-travel-geo v2 REST 직접) + `docs/architecture/geocoding-open-decisions.md` + 좌표 범위 `docs/architecture/coordinate-range-rectangles.md`                                                                                                                                                                           |

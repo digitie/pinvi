@@ -44,6 +44,7 @@ Pinvi 로컬 개발 / Docker / ETL / Admin / N150 배포 / 백업 / 파일 저�
 | [local-port-policy.md](./local-port-policy.md)                 | 로컬 포트 = docker-manager target 대역 (종전 ADR-042) — 현행 `local-dev.md` §4.1·`docker-app.md` §0 | 상시     |
 | [ops-domain-env-injection.md](./ops-domain-env-injection.md)   | 운영 도메인 `.env` 주입·공개 repo 비노출·dev/prod 운영 (종전 ADR-047) — 현행 `AGENTS.md`·`local-dev.md` §4.1 | 상시     |
 | [linux-only-dev-environment.md](./linux-only-dev-environment.md) | 개발·git·CodeGraph Linux 기준, Playwright N150 전용 (종전 ADR-051) — 현행 `docs/dev-environment.md` | 상시     |
+| [docker-manager-primary-build-path.md](./docker-manager-primary-build-path.md) | Docker 빌드/실행 1차 경로 = kor-travel-docker-manager, 폴백 docker-app.sh (종전 ADR-040) — 현행 `docker-app.md` §0 | 상시     |
 
 [Claude Code 운영 검증 인계](./claude-prod-e2e-handoff.md): #643 후속 머지 내역, #650 주소 검색·Map #1450 경계 적재와 별도 열린 이슈.
 
