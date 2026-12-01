@@ -1,3 +1,15 @@
+## 2026-12-02 (claude) — 주유소 상세 transport 직접: 적대 리뷰 2건(APPROVE_WITH_CHANGES) 반영
+
+- 꺼짐 깜빡임: 주유소 상세 응답에 `fuel_insights_available`(서버 client 있음 + `natural_key`). false면 첫 화면부터 예전 시트이고
+  가격 비교 요청 0건. true인데 404 `TRANSPORT_EXPORT_DISABLED`면 예전 시트로(설정 직후 경합).
+- 화면: 30일 그래프 선 끊기를 "관측 없는 한국 날짜"로(48 h 아님), 가로축 = 받은 시각까지의 30일 창, 최저 라벨. 싼 등급·품질인증
+  배지를 채운 초록(AA). "평균 평균과 같음" → "평균과 같음"(링·화면 읽기 문장, 도메인 `fuelAverageDiffText/Speech`). 다시 시도 뒤
+  초점 = 구역 제목("주변 대비 가격"·"최근 30일 유가"). 유종을 바꾸는 동안 이전 링을 `aria-busy`로 유지. 분포 대화상자에 통계 시각·
+  반영 대기·미판매 안내, 막대 `fill-muted`. 시군구 이름은 링 아래 두 줄 + title.
+- API: 이력 code 없는 404 경고 로그, 동시 상한이 차면 1.5초 대기 후 `BULKHEAD_FULL`, 캐시는 넣고 꺼낼 때 사본, base URL
+  http(s) 강제·scheme 로그, URL/token 한쪽만이면 기동 경고, 공백뿐인 token = 꺼짐, token은 geo key와도 달라야 한다. 문서에 n150→odroid
+  평문 http(신뢰 LAN + gateway allowlist) 명시, PinVi 그래프는 고른 유종 한 줄(transport와 다른 점) 명시.
+
 ## 2026-12-02 (claude) — 주유소 상세: transport service export 직접(ADR-086) — 등급 배지·링·분포·30일 그래프
 
 - API: `app/clients/kor_travel_transport.py`(새로) — 재사용 transport export client(httpx 1개, token 헤더, 재시도 0, connect 2 s,

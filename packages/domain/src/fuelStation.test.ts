@@ -4,6 +4,8 @@ import {
   formatFuelPrice,
   formatSignedWon,
   formatWon,
+  fuelAverageDiffSpeech,
+  fuelAverageDiffText,
   fuelGradeTone,
   fuelGradeVerdict,
   fuelBrand,
@@ -194,5 +196,14 @@ describe('가격 등급 표시(ADR-086)', () => {
     expect(formatSignedWon(-11.2)).toBe('-11원');
     expect(formatSignedWon(1234)).toBe('+1,234원');
     expect(formatSignedWon(0.3)).toBe('평균과 같음');
+  });
+});
+
+describe('평균 대비 차이 문구', () => {
+  it('0원으로 반올림되면 "평균"을 겹쳐 쓰지 않는다', () => {
+    expect(fuelAverageDiffText(-11.2)).toBe('평균 -11원');
+    expect(fuelAverageDiffText(0.4)).toBe('평균과 같음');
+    expect(fuelAverageDiffSpeech(1711, -11)).toBe('평균 1,711원 대비 -11원');
+    expect(fuelAverageDiffSpeech(1711, -0.3)).toBe('평균 1,711원과 같음');
   });
 });

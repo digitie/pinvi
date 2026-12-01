@@ -101,7 +101,7 @@
     - NEAR-004처럼 주유소 상세 열기(시트를 열면 GET /transport/fuel-stations/opinet/{uni_id}/price-history를 바로 보낸다)
   expected:
     - "켜짐: fuel-trend-section '최근 30일 유가'에 fuel-trend-chart(또는 fuel-trend-empty), 404/503이면 fuel-trend-unavailable/fuel-trend-error. '가격 추이 보기' 버튼 없음"
-    - "꺼짐(404 TRANSPORT_EXPORT_DISABLED): 예전 흐름 — '가격 추이 보기' → GET …/{feature_id}/price-history?days=30 200, 표 또는 transport-price-history-unavailable(data-reason)"
+    - "꺼짐(상세 응답 fuel_insights_available=false — 가격 비교 요청 없음): 예전 흐름 — '가격 추이 보기' → GET …/{feature_id}/price-history?days=30 200, 표 또는 transport-price-history-unavailable(data-reason)"
     - "'가격 추이를 불러오지 못했습니다.' 없음"
   cleanup: []
   automation: scripted
@@ -790,14 +790,14 @@
   tags: [desktop, nearby]
   preconditions:
     - account: test@test.com (user)
-    - env: transport export 설정(NEAR-005와 같음). 없으면 404 TRANSPORT_EXPORT_DISABLED로 skip
+    - env: transport export 설정(NEAR-005와 같음). 없으면 상세 응답 fuel_insights_available=false·가격 비교 요청 없음 → skip
     - data: 서울역 주변 주유소 ≥1, Map 상세에 natural_key(오피넷 uni_id)
   data_sources: [transport:gas]
   steps:
     - NEAR-004처럼 주유소 상세 열기 → GET /transport/fuel-stations/opinet/{uni_id}/price-distribution 응답 대기(최대 40초 — 식은 cache)
     - "'<시군구> 가격 분포' → 대화상자 → Escape"
   expected:
-    - "200: fuel-grade-rings 항목 = 1 + comparisons 수, '평균 -N원'/'+N원'/'평균과 같음', fuel-product-grade 배지 ≥1, '가격 추이 보기' 없음"
+    - "200: fuel-grade-rings 항목 = 1 + comparisons 수, '평균 -N원'/'평균 +N원'/'평균과 같음'('평균 평균' 없음), fuel-product-grade 배지 ≥1, '가격 추이 보기' 없음"
     - "대화상자 fuel-distribution-dialog에 histogram(또는 표본 부족 안내), Escape로 닫히고 초점이 여는 버튼으로"
     - "404 FUEL_STATION_COMPARISON_UNAVAILABLE·503이면 fuel-comparison-unavailable/-error, 시트 오류 없음"
   cleanup: []

@@ -21,6 +21,7 @@ vi.mock('@pinvi/api-client', async (importOriginal) => {
 
 import { ApiError } from '@pinvi/api-client';
 import { TransportDetailDialog } from '@/components/map/TransportDetailDialog';
+import { trendLinePath, trendPoints } from '@/components/map/FuelPriceTrendChart';
 
 const FRESHNESS = {
   source_collected_at: '2026-12-02T09:00:00+09:00',
@@ -53,6 +54,7 @@ const FUEL: TransportDetailResponse = {
     ],
   },
   freshness: FRESHNESS,
+  fuel_insights_available: true,
 };
 
 function comparison(scope: string, label: string, extra: Record<string, unknown> = {}) {
@@ -263,10 +265,24 @@ describe('주유소 상세 가격 비교(ADR-086)', () => {
     );
     // 다시 묻는 동안에도 유종 배지는 남는다.
     expect(screen.getAllByTestId('fuel-product-grade')).toHaveLength(2);
+    await waitFor(() => expect(screen.getByTestId('fuel-comparison')).not.toHaveAttribute('aria-busy'));
     expect(fuelStationPriceTrend).toHaveBeenCalledTimes(1);
   });
 
-  it('기능이 꺼져 있으면(404 TRANSPORT_EXPORT_DISABLED) 예전 시트 그대로다', async () => {
+  it('기능이 꺼진 배포(fuel_insights_available=false)는 첫 화면부터 예전 시트이고 묻지 않는다', async () => {
+    detail.mockResolvedValue({ ...FUEL, fuel_insights_available: false });
+    open();
+    const prices = await screen.findByTestId('transport-fuel-prices');
+    // 상세가 그려진 바로 그 화면 — 새 시트의 불러오는 중 문구·구역이 한 번도 나오지 않는다.
+    expect(screen.getByTestId('transport-price-history-open')).toBeInTheDocument();
+    expect(screen.queryByText('주변 대비 가격 확인 중…')).toBeNull();
+    expect(screen.queryByTestId('fuel-trend-section')).toBeNull();
+    expect(within(prices).queryByTestId('fuel-product-grade')).toBeNull();
+    expect(fuelPriceDistribution).not.toHaveBeenCalled();
+    expect(fuelStationPriceTrend).not.toHaveBeenCalled();
+  });
+
+  it('플래그가 켜졌는데 404 TRANSPORT_EXPORT_DISABLED면(설정이 바뀐 직후) 예전 시트로 돌아간다', async () => {
     const off = new ApiError('TRANSPORT_EXPORT_DISABLED', '꺼짐', 404);
     fuelPriceDistribution.mockRejectedValue(off);
     fuelStationPriceTrend.mockRejectedValue(off);
@@ -322,6 +338,8 @@ describe('주유소 상세 가격 비교(ADR-086)', () => {
     const retry = within(trendAlert).getByRole('button', { name: '다시 시도' });
     expect(retry).toBeEnabled();
     fireEvent.click(retry);
+    // 버튼이 사라지므로 초점은 구역 제목으로.
+    expect(screen.getByRole('heading', { name: '최근 30일 유가' })).toHaveFocus();
     expect(await screen.findByTestId('fuel-trend-chart')).toBeInTheDocument();
     expect(fuelStationPriceTrend).toHaveBeenCalledTimes(2);
   });
@@ -340,5 +358,131 @@ describe('주유소 상세 가격 비교(ADR-086)', () => {
       '이번 통계에 이 주유소의 휘발유 가격이 없어 비교하지 않습니다.',
     );
     expect(screen.queryByTestId('fuel-distribution-open')).toBeNull();
+  });
+});
+
+describe('주유소 상세 가격 비교 — 리뷰 반영', () => {
+  it('유종을 바꾸는 동안 이전 링을 aria-busy로 남긴다', async () => {
+    let resolve: (value: FuelStationPriceDistributionResponse) => void = () => {};
+    open();
+    await screen.findByTestId('fuel-grade-rings');
+    fuelPriceDistribution.mockImplementationOnce(
+      () => new Promise<FuelStationPriceDistributionResponse>((r) => (resolve = r)),
+    );
+    fireEvent.change(screen.getByTestId('fuel-comparison-product'), { target: { value: 'D047' } });
+    const busy = await screen.findByTestId('fuel-comparison');
+    expect(busy).toHaveAttribute('aria-busy', 'true');
+    expect(screen.getByTestId('fuel-grade-rings')).toBeInTheDocument();
+    expect(screen.queryByTestId('fuel-comparison-loading')).toBeNull();
+    resolve({
+      ...DISTRIBUTION,
+      distribution: { ...DISTRIBUTION.distribution, product_code: 'D047' },
+    });
+    await waitFor(() =>
+      expect(screen.getByTestId('fuel-comparison')).not.toHaveAttribute('aria-busy'),
+    );
+    expect(screen.getByTestId('fuel-grade-rings')).toHaveAttribute('aria-label', '경유 가격 비교');
+  });
+
+  it('평균과 같으면 "평균 평균과 같음"으로 겹쳐 쓰지 않는다', async () => {
+    const same = structuredClone(DISTRIBUTION);
+    same.distribution.station!.comparisons[0] = comparison('sigungu', '종로구', { difference: 0.3 });
+    fuelPriceDistribution.mockResolvedValue(same);
+    open();
+    const ring = (await screen.findAllByTestId('fuel-grade-ring'))[0]!;
+    expect(ring).toHaveTextContent('평균과 같음');
+    expect(ring.textContent).not.toContain('평균 평균');
+    expect(ring).toHaveTextContent('평균 1,690원과 같음');
+  });
+
+  it('싼 등급·품질인증 배지는 AA를 넘는 채운 초록(bg-success-text + text-on-primary)', async () => {
+    const cheap = structuredClone(DISTRIBUTION);
+    cheap.station.is_kpetro = true;
+    cheap.distribution.station!.product_grades[0] = {
+      ...cheap.distribution.station!.product_grades[0]!,
+      grade: 'A',
+      grade_label: '싸요',
+    };
+    fuelPriceDistribution.mockResolvedValue(cheap);
+    open();
+    const badge = (await screen.findAllByTestId('fuel-product-grade'))[0]!;
+    expect(badge).toHaveAttribute('data-tone', 'cheap');
+    expect(badge.className).toContain('bg-success-text');
+    expect(badge.className).toContain('text-on-primary');
+    const kpetro = screen
+      .getAllByTestId('fuel-cert-badge')
+      .find((b) => b.getAttribute('data-cert') === 'kpetro')!;
+    expect(kpetro.className).toContain('bg-success-text');
+    expect(kpetro.className).not.toContain('bg-success-bg');
+  });
+
+  it('긴 시군구 이름은 잘리지 않게 두 줄까지 감싸고 title로 전체를 준다', async () => {
+    const long = structuredClone(DISTRIBUTION);
+    long.distribution.station!.comparisons[0] = comparison('sigungu', '창원시 마산합포구');
+    fuelPriceDistribution.mockResolvedValue(long);
+    open();
+    const scope = (await screen.findAllByTestId('fuel-grade-ring-scope'))[1]!;
+    expect(scope).toHaveTextContent('창원시 마산합포구');
+    expect(scope).toHaveAttribute('title', '창원시 마산합포구');
+    expect(scope.className).toContain('line-clamp-2');
+    expect(scope.className).not.toContain('truncate');
+  });
+
+  it('분포 대화상자는 통계 시각·반영 대기와 미판매 안내를 보인다', async () => {
+    const pending = structuredClone(DISTRIBUTION);
+    pending.distribution.update_pending = true;
+    pending.distribution.station!.sells_product = false;
+    fuelPriceDistribution.mockResolvedValue(pending);
+    open();
+    fireEvent.click(await screen.findByTestId('fuel-distribution-open'));
+    const dialog = await screen.findByTestId('fuel-distribution-dialog');
+    expect(within(dialog).getByTestId('fuel-distribution-stamp')).toHaveTextContent(
+      /12월 2일 .*기준 통계 · 최신 수집 반영 대기/,
+    );
+    expect(within(dialog).getByTestId('fuel-distribution-not-sold')).toHaveTextContent(
+      '이 주유소는 휘발유를 팔지 않거나 이번 통계에 가격이 없습니다.',
+    );
+    const bars = within(dialog).getByTestId('fuel-distribution-histogram').querySelectorAll('rect');
+    expect([...bars].every((bar) => /fill-(muted|primary)/.test(bar.getAttribute('class') ?? ''))).toBe(
+      true,
+    );
+  });
+
+  it('30일 그래프 가로축은 받은 시각까지의 30일 창이다', async () => {
+    open();
+    const chart = await screen.findByTestId('fuel-trend-chart');
+    const labels = [...chart.querySelectorAll('text')].map((t) => t.textContent);
+    // 상세를 받은 시각(테스트 실행 시각) 기준 30일 전 ~ 받은 시각. 최저가 라벨도 있다.
+    expect(labels).toContain('1,650원');
+    expect(labels).toContain('1,700원');
+    expect(labels.length).toBe(4);
+  });
+});
+
+describe('30일 그래프 선 끊기(transport fuelLineValues 규칙)', () => {
+  const x = (t: number) => t;
+  const y = (p: number) => p;
+
+  it('관측 없는 한국 날짜(11-30)가 끼면 선을 끊는다 — 48시간 미만이어도', () => {
+    const points = trendPoints(
+      [
+        { product_code: 'B027', observed_at: '2026-11-29T09:00:00+09:00', price: 1700 },
+        { product_code: 'B027', observed_at: '2026-12-01T08:00:00+09:00', price: 1690 },
+      ],
+      'B027',
+    );
+    expect(points[1]!.at - points[0]!.at).toBeLessThan(48 * 3_600_000);
+    expect(trendLinePath(points, x, y).match(/M/g)).toHaveLength(2);
+  });
+
+  it('이웃한 한국 날짜는 이어 그린다 — 시간 차가 커도', () => {
+    const points = trendPoints(
+      [
+        { product_code: 'B027', observed_at: '2026-11-29T00:10:00+09:00', price: 1700 },
+        { product_code: 'B027', observed_at: '2026-11-30T23:50:00+09:00', price: 1690 },
+      ],
+      'B027',
+    );
+    expect(trendLinePath(points, x, y).match(/M/g)).toHaveLength(1);
   });
 });

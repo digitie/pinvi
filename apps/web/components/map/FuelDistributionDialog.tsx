@@ -82,7 +82,8 @@ function Histogram({
             width={Math.max(1, slot - gap)}
             height={h}
             rx={2}
-            className={mine ? 'fill-primary' : 'fill-border-strong'}
+            // 막대는 비텍스트 대비 3:1 이상(muted 5.3:1, primary 3.5:1).
+            className={mine ? 'fill-primary' : 'fill-muted'}
             data-station={mine || undefined}
           />
         );
@@ -95,6 +96,20 @@ function Histogram({
       </text>
     </svg>
   );
+}
+
+/** 통계 세대 시각(KST) — "12월 2일 오전 10:10 기준 통계". */
+function statisticsStamp(iso: string | null | undefined): string | null {
+  if (!iso) return null;
+  const at = new Date(iso);
+  if (Number.isNaN(at.getTime())) return null;
+  return `${at.toLocaleString('ko-KR', {
+    timeZone: 'Asia/Seoul',
+    month: 'long',
+    day: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+  })} 기준 통계`;
 }
 
 export function FuelDistributionDialog({
@@ -114,6 +129,23 @@ export function FuelDistributionDialog({
   const place = distribution.sigungu_name ?? local?.label ?? '주변';
   const stationPrice = distribution.station?.price ?? null;
   const highlight = local ? stationBinIndex(local, stationPrice) : -1;
+  const stamp = statisticsStamp(distribution.generated_at);
+  const meta = (
+    <>
+      {(stamp || distribution.update_pending) && (
+        <p className="text-xs text-muted" data-testid="fuel-distribution-stamp">
+          {stamp}
+          {stamp && distribution.update_pending ? ' · ' : ''}
+          {distribution.update_pending ? '최신 수집 반영 대기' : ''}
+        </p>
+      )}
+      {distribution.station && !distribution.station.sells_product && (
+        <p className="text-sm text-muted" role="status" data-testid="fuel-distribution-not-sold">
+          이 주유소는 {productLabel}를 팔지 않거나 이번 통계에 가격이 없습니다.
+        </p>
+      )}
+    </>
+  );
   return (
     <Dialog
       open={open}
@@ -133,6 +165,8 @@ export function FuelDistributionDialog({
         </Button>
       }
     >
+      <div className="space-y-3">
+      {meta}
       {!local ? (
         <p className="text-sm text-muted" role="status">
           이 시군구에는 이번 통계에 {productLabel} 가격이 없습니다.
@@ -198,6 +232,7 @@ export function FuelDistributionDialog({
           </details>
         </div>
       )}
+      </div>
     </Dialog>
   );
 }

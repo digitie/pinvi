@@ -19,6 +19,7 @@ from app.clients.kor_travel_transport import (
     KorTravelTransportUnavailable,
     create_kor_travel_transport_client,
     transport_exports_configured,
+    transport_exports_half_configured,
 )
 from app.core.config import Settings
 from tests import transport_export_fixtures as fx
@@ -213,7 +214,7 @@ async def test_coded_503_does_not_open_the_circuit() -> None:
     await client.aclose()
 
 
-async def test_bulkhead_rejects_without_waiting() -> None:
+async def test_bulkhead_rejects_after_a_short_wait() -> None:
     release = asyncio.Event()
 
     async def slow(request: httpx.Request) -> httpx.Response:
@@ -221,7 +222,9 @@ async def test_bulkhead_rejects_without_waiting() -> None:
         return httpx.Response(200, json=fx.history_body())
 
     http = httpx.AsyncClient(base_url="http://transport.test", transport=httpx.MockTransport(slow))
-    client = KorTravelTransportClient(http, service_token="t", max_concurrent_requests=1)
+    client = KorTravelTransportClient(
+        http, service_token="t", max_concurrent_requests=1, slot_wait_seconds=0.05
+    )
     first = asyncio.create_task(client.fuel_price_history(fx.STATION_KEY))
     await asyncio.sleep(0)
     with pytest.raises(KorTravelTransportUnavailable) as info:
@@ -271,3 +274,65 @@ def test_token_must_not_contain_whitespace_or_reuse_map_token() -> None:
             pinvi_kor_travel_map_service_token="shared-token",
             pinvi_kor_travel_transport_service_token=SecretStr("shared-token"),
         )
+
+
+async def test_bulkhead_waits_for_a_free_slot() -> None:
+    release = asyncio.Event()
+
+    async def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("price-distribution"):
+            await release.wait()
+            return httpx.Response(200, json=fx.distribution_body())
+        return httpx.Response(200, json=fx.history_body())
+
+    http = httpx.AsyncClient(
+        base_url="http://transport.test", transport=httpx.MockTransport(handler)
+    )
+    client = KorTravelTransportClient(
+        http, service_token="t", max_concurrent_requests=1, slot_wait_seconds=2.0
+    )
+    first = asyncio.create_task(client.fuel_price_distribution(fx.STATION_KEY))
+    await asyncio.sleep(0)
+    second = asyncio.create_task(client.fuel_price_history(fx.STATION_KEY))
+    await asyncio.sleep(0.05)
+    release.set()
+    await first
+    assert (await second)["station_key"] == fx.STATION_KEY
+    await client.aclose()
+
+
+async def test_cache_hands_out_copies() -> None:
+    client, seen = _client(lambda _r: httpx.Response(200, json=fx.distribution_body()))
+    first = await client.fuel_price_distribution(fx.STATION_KEY)
+    first["station"]["name"] = "오염"
+    second = await client.fuel_price_distribution(fx.STATION_KEY)
+    assert second["station"]["name"] == "주유소104"
+    second["station"]["name"] = "또 오염"
+    third = await client.fuel_price_distribution(fx.STATION_KEY)
+    assert third["station"]["name"] == "주유소104"
+    assert len(seen) == 1
+    await client.aclose()
+
+
+def test_base_url_requires_http_scheme_and_geo_key_must_differ() -> None:
+    with pytest.raises(ValueError, match="http"):
+        _settings(pinvi_kor_travel_transport_base_url="transport.lan:12301")
+    assert _settings(pinvi_kor_travel_transport_base_url="http://transport.lan:12301")
+    with pytest.raises(ValueError, match="differ"):
+        _settings(
+            pinvi_kor_travel_geo_api_key=SecretStr("g" * 32),
+            pinvi_kor_travel_transport_service_token=SecretStr("g" * 32),
+        )
+
+
+def test_whitespace_only_token_is_off_and_half_config_is_detected() -> None:
+    blank = _settings(
+        pinvi_kor_travel_transport_base_url="http://t.test",
+        pinvi_kor_travel_transport_service_token=SecretStr("   "),
+    )
+    assert not transport_exports_configured(blank)
+    assert transport_exports_half_configured(blank)
+    assert transport_exports_half_configured(
+        _settings(pinvi_kor_travel_transport_service_token=SecretStr("tok"))
+    )
+    assert not transport_exports_half_configured(_settings())

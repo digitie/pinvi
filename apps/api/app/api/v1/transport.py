@@ -46,6 +46,7 @@ from app.schemas.transport import (
     FuelPriceDistribution,
     FuelPriceHistoryResponse,
     FuelProductCode,
+    FuelStationItem,
     FuelStationPriceDistributionResponse,
     FuelStationPricePoint,
     FuelStationPriceTrendResponse,
@@ -323,9 +324,18 @@ async def _detail(
 async def fuel_station_detail(
     _current_user: CurrentUserId,
     client: OptionalKorTravelMapHttpClientDep,
+    export_client: OptionalKorTravelTransportClientDep,
     feature_id: FeatureIdPath,
 ) -> Envelope[TransportDetailResponse]:
-    return await _detail(client, "fuel_station", feature_id)
+    envelope = await _detail(client, "fuel_station", feature_id)
+    item = envelope.data.item
+    # ADR-086 — 웹이 첫 화면부터 새 시트/예전 시트를 고르게 한다(꺼진 배포에서 탐색 요청·화면 점프 없음).
+    envelope.data.fuel_insights_available = (
+        export_client is not None
+        and isinstance(item, FuelStationItem)
+        and bool(item.natural_key and item.natural_key.strip())
+    )
+    return envelope
 
 
 @router.get("/rest-areas/{feature_id}", response_model=Envelope[TransportDetailResponse])
@@ -516,6 +526,9 @@ async def fuel_station_price_trend(
     try:
         body = await resolved.fuel_price_history(station_id)
     except KorTravelTransportError as exc:
+        if isinstance(exc, KorTravelTransportNotFound):
+            # 모르는 주유소일 수도, 토큰·allowlist 거절(경로 은닉)일 수도 있다 — 운영에서 구분할 수 있게 남긴다.
+            logger.warning("transport.fuel_history_404", extra={"code": exc.code})
         _raise_export(
             exc,
             not_found=HTTPException(

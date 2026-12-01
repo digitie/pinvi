@@ -88,14 +88,16 @@ test.describe('NEAR transport detail dialog', () => {
     const res = await toggleExpectingRequest(page, 'fuel_station', (q) => q.zoom === 15);
     const fuel = (await markersBody(res)).layers.find((l) => l.layer === 'fuel_station')!;
     test.skip(fuel.status !== 'ok' || fuel.items.length === 0, 'no fuel stations to open');
+    const detailRes = waitForRequest(page, new RegExp(`/transport/${LAYER_PATH.fuel_station}/[^/?]+(\\?|$)`));
     const trendReq = waitForRequest(page, TREND_RE, 20_000).catch(() => null);
     await clickTransportMarker(page, 'fuel_station');
     await expect(detailBody(page)).toBeVisible();
-    const tres = await trendReq;
-    const disabled =
-      tres === null ||
-      (tres.status() === 404 &&
-        ((await tres.json()) as { error?: { code?: string } }).error?.code === 'TRANSPORT_EXPORT_DISABLED');
+    // ADR-086: 서버가 상세 응답에 가격 비교 사용 가능 여부를 싣는다 — 꺼진 배포는 탐색 요청 없이 예전 시트.
+    const enabled =
+      ((await (await detailRes).json()) as { data: { fuel_insights_available?: boolean } }).data
+        .fuel_insights_available === true;
+    const tres = enabled ? await trendReq : null;
+    const disabled = !enabled || tres === null;
     if (!disabled) {
       // ADR-086: transport service export 직접 — "최근 30일 유가" 그래프(또는 비오류 안내). 예전 버튼은 없다.
       const section = page.getByTestId('fuel-trend-section');
@@ -171,7 +173,9 @@ test.describe('NEAR transport detail dialog', () => {
     test.skip(!station || station.price == null || station.comparisons.length === 0, 'station not priced for the default product');
     const rings = page.getByTestId('fuel-grade-rings');
     await expect(rings.getByRole('listitem')).toHaveCount(1 + station!.comparisons.length);
-    await expect(rings).toContainText(/평균 ([+-][\d,]+원|평균과 같음)/);
+    // 차이가 0원이면 "평균과 같음"(앞에 "평균"을 겹쳐 쓰지 않는다).
+    await expect(rings).toContainText(/(평균 [+-][\d,]+원|평균과 같음)/);
+    await expect(rings).not.toContainText('평균 평균');
     await expect(page.getByTestId('fuel-product-grade').first()).toBeVisible();
     const open = page.getByTestId('fuel-distribution-open');
     await expect(open).toContainText('가격 분포');

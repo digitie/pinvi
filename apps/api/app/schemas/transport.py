@@ -243,6 +243,9 @@ class TransportDetailResponse(BaseModel):
     fuel_price_freshness: TransportFreshness | None = None
     #: 휴게소·고속도로 주유소만 — 한국도로공사 메뉴 요약(없거나 읽지 못하면 null, Map ADR-127).
     food: RestAreaFood | None = None
+    #: 주유소만 — 가격 비교·30일 이력(ADR-086, transport export 직접)을 쓸 수 있다(서버 설정 + `natural_key`).
+    #: false면 웹은 예전 시트를 그리고 `/fuel-stations/opinet/…`을 부르지 않는다.
+    fuel_insights_available: bool = False
 
 
 #: Map `PriceHistoryBlock.reason` enum. 모르는 값은 `upstream_contract`로 접는다(원문 비노출).

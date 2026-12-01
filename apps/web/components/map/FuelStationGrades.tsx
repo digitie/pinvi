@@ -1,25 +1,28 @@
 'use client';
 
 import {
+  fuelAverageDiffSpeech,
+  fuelAverageDiffText,
   fuelGradeTone,
   fuelGradeVerdict,
-  formatSignedWon,
   formatWon,
   type FuelGradeTone,
 } from '@pinvi/domain';
 import type { FuelPriceComparison, FuelProductGrade } from '@pinvi/schemas';
 import { BadgeCheck, ReceiptText } from 'lucide-react';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode, type RefObject } from 'react';
 
 /**
  * 주유소 가격 등급 표시 — kor-travel-transport 공개 유가 화면(`fuel-price-distribution.tsx`·
  * `fuel-certification.tsx`)과 같은 뜻·순서. 색은 PinVi 토큰만 쓰고 늘 글자(등급·문구)를 함께 보인다.
  *
  * 톤: A(싸다) = success, B(보통) = ink, C(조금 비싸다) = warning, D(비싸다) = error, 등급 없음 = muted.
+ * 12px 글자 배지는 모두 AA(4.5:1) 이상 쌍만 쓴다 — `success-text` 위 `success-bg`는 약 4.0:1이라 채운
+ * `bg-success-text text-on-primary`(4.6:1)를 쓴다.
  */
 
 const BADGE_TONE: Record<FuelGradeTone, string> = {
-  cheap: 'bg-success-bg text-success-text',
+  cheap: 'bg-success-text text-on-primary',
   fair: 'bg-surface-strong text-ink',
   pricey: 'bg-warning-bg text-warning-text',
   expensive: 'bg-error-bg text-error-text',
@@ -52,7 +55,7 @@ export function FuelCertificationBadges({
       label: '품질인증',
       description: '오피넷에 품질인증 주유소로 표시된 곳입니다.',
       Icon: BadgeCheck,
-      tone: 'bg-success-bg text-success-text',
+      tone: 'bg-success-text text-on-primary',
     },
     isElectronic === true && {
       key: 'electronic',
@@ -102,7 +105,7 @@ export function FuelProductGradeBadge({
       <span aria-hidden="true">{verdict}</span>
       <span className="sr-only">
         {productLabel} {grade.label} {grade.station_count}곳 중 {verdict}
-        {grade.grade ? `, 평균 대비 ${formatSignedWon(grade.difference)}` : ''}
+        {grade.grade ? `, ${fuelAverageDiffSpeech(grade.average_price, grade.difference)}` : ''}
       </span>
     </span>
   );
@@ -136,21 +139,25 @@ function Ring({
   const style = RING_TONE[tone];
   return (
     <li
-      className="flex min-w-16 flex-col items-center gap-0.5 text-center"
+      className="flex w-[4.75rem] flex-col items-center gap-0.5 text-center"
       data-testid={testId}
       data-tone={tone}
       data-scope={scope}
     >
       <span
         aria-hidden="true"
-        className={`relative mb-2 inline-flex size-14 items-center justify-center rounded-full border-[3px] text-base font-bold tabular-nums ${style.ring}`}
+        className={`inline-flex size-14 items-center justify-center rounded-full border-[3px] text-base font-bold tabular-nums ${style.ring}`}
       >
         {center}
-        <span
-          className={`absolute -bottom-2.5 left-1/2 max-w-20 -translate-x-1/2 truncate whitespace-nowrap rounded-full px-1.5 text-xs font-semibold ${style.pill}`}
-        >
-          {pill}
-        </span>
+      </span>
+      {/* 범위 이름은 링 아래로 — 긴 시군구("창원시 마산합포구")는 두 줄까지 감싸고 전체는 title로. */}
+      <span
+        aria-hidden="true"
+        title={pill}
+        className={`relative -mt-2.5 line-clamp-2 max-w-full rounded-md px-1.5 text-xs font-semibold leading-tight [overflow-wrap:anywhere] ${style.pill}`}
+        data-testid="fuel-grade-ring-scope"
+      >
+        {pill}
       </span>
       <span aria-hidden="true" className="text-xs font-semibold text-ink">
         {caption}
@@ -204,8 +211,8 @@ export function FuelGradeRings({
             center={row.grade ?? '–'}
             pill={scope}
             caption={row.grade_label ?? '비교 부족'}
-            diff={`평균 ${formatSignedWon(row.difference)}`}
-            speech={`${scope} ${row.station_count}곳 중 ${verdict}. 평균 ${formatWon(row.average_price)} 대비 ${formatSignedWon(row.difference)}, 낮은 가격부터 ${Math.round(row.percentile)}%.`}
+            diff={fuelAverageDiffText(row.difference)}
+            speech={`${scope} ${row.station_count}곳 중 ${verdict}. ${fuelAverageDiffSpeech(row.average_price, row.difference)}, 낮은 가격부터 ${Math.round(row.percentile)}%.`}
             testId="fuel-grade-ring"
             scope={row.scope}
           />
@@ -221,11 +228,14 @@ export function InsightRetry({
   retryAfter,
   onRetry,
   testId,
+  focusAfterRetry,
 }: {
   message: string;
   retryAfter: number;
   onRetry: () => void;
   testId: string;
+  /** 다시 시도하면 이 영역이 "불러오는 중"으로 바뀌어 버튼이 사라진다 — 초점을 구역 제목으로 옮긴다. */
+  focusAfterRetry?: RefObject<HTMLElement | null>;
 }) {
   const [left, setLeft] = useState(retryAfter);
   useEffect(() => {
@@ -242,7 +252,10 @@ export function InsightRetry({
       <p>{message}</p>
       <button
         type="button"
-        onClick={onRetry}
+        onClick={() => {
+          onRetry();
+          focusAfterRetry?.current?.focus();
+        }}
         disabled={left > 0}
         className="focus-ring min-h-11 rounded-sm border border-hairline px-3 text-sm font-semibold text-ink hover:bg-surface-soft disabled:cursor-not-allowed disabled:text-muted-soft"
       >

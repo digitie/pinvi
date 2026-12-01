@@ -256,7 +256,7 @@ async function mockRoutes(page: Page, stations: ReturnType<typeof station>[]) {
     const item = stations.find((s) => s.feature_id === id) ?? stations[0];
     await route.fulfill({
       contentType: 'application/json',
-      body: JSON.stringify({ data: { item, freshness: FRESHNESS } }),
+      body: JSON.stringify({ data: { item, freshness: FRESHNESS, fuel_insights_available: true } }),
     });
   });
   await page.route(
@@ -370,6 +370,7 @@ for (const viewport of [
     const rings = page.getByTestId('fuel-grade-rings');
     await expect(rings.getByRole('listitem')).toHaveCount(4);
     await expect(rings).toContainText('평균 -11원');
+    await expect(rings).not.toContainText('평균 평균');
     await expect(page.getByTestId('fuel-trend-chart')).toBeVisible();
     await expect(page.getByTestId('transport-price-history-open')).toHaveCount(0);
     // 좁은 화면에서도 가로 넘침이 없다.

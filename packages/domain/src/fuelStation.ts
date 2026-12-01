@@ -307,3 +307,15 @@ export function formatSignedWon(value: number): string {
   if (rounded === 0) return '평균과 같음';
   return `${rounded > 0 ? '+' : '-'}${Math.abs(rounded).toLocaleString('ko-KR')}원`;
 }
+
+/** 링 아래 한 줄: `평균 -11원` · `평균 +10원`. 0원으로 반올림되면 `평균과 같음`("평균 평균과 같음" 방지). */
+export function fuelAverageDiffText(difference: number): string {
+  return Math.round(difference) === 0 ? '평균과 같음' : `평균 ${formatSignedWon(difference)}`;
+}
+
+/** 화면 읽기 문장: `평균 1,711원 대비 -11원` · 0원이면 `평균 1,711원과 같음`. */
+export function fuelAverageDiffSpeech(average: number, difference: number): string {
+  return Math.round(difference) === 0
+    ? `평균 ${formatWon(average)}과 같음`
+    : `평균 ${formatWon(average)} 대비 ${formatSignedWon(difference)}`;
+}

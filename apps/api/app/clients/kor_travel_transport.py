@@ -9,8 +9,8 @@ client에 메서드로 붙는다(`_get_export`가 공통 전송·오류 의미�
   403을 낸다.
 - 재시도 0회. 사용자가 연 시트의 요청이고 transport 쪽 handler 상한이 25초다. 연결은 짧게(2초) 끊고 읽기 상한은
   export마다 다르다(가격 분포 30초 — 식은 전국 가격 색인 첫 적재를 덮는다, 가격 이력 10초).
-- worker당 동시 호출 상한(4) — 운영 gateway의 export 동시 상한(6)을 Map과 나눠 쓴다. 꽉 차면 기다리지 않고
-  `BULKHEAD_FULL`이다. 전송 실패가 이어지면 회로를 연다(`_resilience.TransportCircuit`).
+- worker당 동시 호출 상한(4) — 운영 gateway의 export 동시 상한(6)을 Map과 나눠 쓴다. 꽉 차면 1.5초까지 자리를
+  기다리고 그래도 없으면 `BULKHEAD_FULL`이다. 전송 실패가 이어지면 회로를 연다(`_resilience.TransportCircuit`).
 - 성공 응답만 process-local TTL 캐시에 둔다(5분, uni_id + 유종). 가격 통계 세대는 약 8시간 주기라 짧은 캐시로
   충분하고, 404·503은 캐시하지 않는다(다음 세대·재시도에서 풀릴 수 있다).
 
@@ -20,6 +20,7 @@ client에 메서드로 붙는다(`_get_export`가 공통 전송·오류 의미�
 from __future__ import annotations
 
 import asyncio
+import copy
 import logging
 import time
 from collections import OrderedDict
@@ -55,6 +56,8 @@ HISTORY_READ_TIMEOUT_SECONDS: Final = 10.0
 #: 30일 x 유종 몇 개는 보통 한 페이지다. 넘치면 `has_more`로 잘렸음을 알린다(다음 페이지는 읽지 않는다).
 HISTORY_PAGE_LIMIT: Final = 1000
 _MAX_CONCURRENCY: Final = 4
+#: 동시 상한이 찼을 때 자리를 기다리는 시간. 넘으면 `BULKHEAD_FULL`(대기열을 길게 두지 않는다).
+_SLOT_WAIT_SECONDS: Final = 1.5
 _CACHE_TTL_SECONDS: Final = 300.0
 _CACHE_MAX_ENTRIES: Final = 512
 #: Retry-After 상한(transport 최대값 3600초 — 공개 통계 세대 없음).
@@ -130,12 +133,13 @@ class _TtlCache:
             del self._store[key]
             return None
         self._store.move_to_end(key)
-        return body
+        # 호출자가 본문을 고쳐도 캐시가 오염되지 않게 사본을 준다.
+        return copy.deepcopy(body)
 
     def put(self, key: tuple[str, ...], body: dict[str, Any]) -> None:
         if self._ttl <= 0:
             return
-        self._store[key] = (self._clock() + self._ttl, body)
+        self._store[key] = (self._clock() + self._ttl, copy.deepcopy(body))
         self._store.move_to_end(key)
         while len(self._store) > self._max:
             self._store.popitem(last=False)
@@ -150,6 +154,7 @@ class KorTravelTransportClient:
         *,
         service_token: str,
         max_concurrent_requests: int = _MAX_CONCURRENCY,
+        slot_wait_seconds: float = _SLOT_WAIT_SECONDS,
         cache_ttl_seconds: float = _CACHE_TTL_SECONDS,
         cache_max_entries: int = _CACHE_MAX_ENTRIES,
         clock: Callable[[], float] = time.monotonic,
@@ -162,6 +167,7 @@ class KorTravelTransportClient:
         self._http = http
         self._headers = {SERVICE_TOKEN_HEADER: token}
         self._slots = asyncio.Semaphore(max_concurrent_requests)
+        self._slot_wait_seconds = slot_wait_seconds
         self._circuit = TransportCircuit(clock=clock)
         self._cache = _TtlCache(
             ttl_seconds=cache_ttl_seconds, max_entries=cache_max_entries, clock=clock
@@ -178,12 +184,15 @@ class KorTravelTransportClient:
         read_timeout: float,
     ) -> dict[str, Any]:
         """export GET 하나. 200 본문 dict를 돌려주고 나머지는 위 예외로 바꾼다."""
-        if self._slots.locked():
+        try:
+            # 식은 cache의 가격 분포 한 건이 수 초를 잡을 수 있다 — 바로 거절하지 않고 잠깐 기다린다.
+            await asyncio.wait_for(self._slots.acquire(), timeout=self._slot_wait_seconds)
+        except TimeoutError as exc:
             BULKHEAD_REJECTIONS.labels(provider="kor_travel_transport", scope="all").inc()
             raise KorTravelTransportUnavailable(
                 "kor-travel-transport 동시 호출 상한 — 호출하지 않음", code="BULKHEAD_FULL"
-            )
-        async with self._slots:
+            ) from exc
+        try:
             token = self._circuit.acquire()
             if token is None:
                 raise KorTravelTransportUnavailable(
@@ -222,6 +231,8 @@ class KorTravelTransportClient:
             else:
                 self._circuit.success(token)
             return self._unwrap(resp)
+        finally:
+            self._slots.release()
 
     @staticmethod
     def _unwrap(resp: httpx.Response) -> dict[str, Any]:
@@ -313,13 +324,21 @@ class KorTravelTransportClient:
 
 
 def transport_exports_configured(app_settings: Settings) -> bool:
-    """base URL과 service token이 둘 다 있어야 켜진다."""
+    """base URL과 service token이 둘 다 있어야 켜진다(공백뿐인 값은 빈 값 = 꺼짐, 설정 검증이 막는다)."""
     token = app_settings.pinvi_kor_travel_transport_service_token
     return bool(
         app_settings.pinvi_kor_travel_transport_base_url.strip()
         and token is not None
         and token.get_secret_value().strip()
     )
+
+
+def transport_exports_half_configured(app_settings: Settings) -> bool:
+    """URL과 token 중 하나만 있다 — 배선 실수다(기능은 꺼진 채). 기동 때 경고한다."""
+    token = app_settings.pinvi_kor_travel_transport_service_token
+    has_url = bool(app_settings.pinvi_kor_travel_transport_base_url.strip())
+    has_token = bool(token is not None and token.get_secret_value().strip())
+    return has_url != has_token
 
 
 def create_kor_travel_transport_client(app_settings: Settings) -> KorTravelTransportClient | None:
@@ -342,11 +361,18 @@ async def kor_travel_transport_client_lifespan(app: FastAPI) -> AsyncIterator[No
     client = create_kor_travel_transport_client(settings)
     app.state.kor_travel_transport_client = client
     if client is None:
-        logger.info("kor_travel_transport.disabled")
+        if transport_exports_half_configured(settings):
+            logger.warning(
+                "kor_travel_transport.half_configured",
+                extra={"detail": "BASE_URL과 SERVICE_TOKEN 중 하나만 설정됨 — 기능 꺼짐"},
+            )
+        else:
+            logger.info("kor_travel_transport.disabled")
     else:
+        base_url = settings.pinvi_kor_travel_transport_base_url.strip()
         logger.info(
             "kor_travel_transport.client_ready",
-            extra={"base_url": settings.pinvi_kor_travel_transport_base_url.strip()},
+            extra={"base_url": base_url, "scheme": base_url.split("://", 1)[0]},
         )
     try:
         yield

@@ -5,7 +5,9 @@ import type { FuelStationPricePoint } from '@pinvi/schemas';
 
 /**
  * "최근 30일 유가" 선 그래프 — transport `FuelStationPriceHistory`와 같은 원천(service export 가격 이력)·같은 규칙:
- * 판매 가격(양수)만 점으로 쓰고 보간하지 않는다(관측이 이틀 넘게 비면 선을 끊는다). 고른 유종 한 줄만 그린다.
+ * 판매 가격(양수)만 점으로 쓰고 보간하지 않는다 — 관측이 하나도 없는 한국 날짜가 끼면 선을 끊는다(transport
+ * `fuel-chart-model` `fuelLineValues` maxGapDays=1). 가로축은 받은 시각까지의 30일 창 전체다. transport는 모든 유종을 한
+ * 그래프에 그리지만 PinVi는 고른 비교 유종 한 줄만 그린다(색 토큰만으로 유종 다섯을 구분하지 않으려고).
  * 그래프는 장식이 아닌 정보라 `role="img"` + 요약 문장을 aria-label로 두고, 같은 값을 표(접힘)로도 준다.
  */
 
@@ -15,7 +17,14 @@ const PAD_LEFT = 4;
 const PAD_RIGHT = 4;
 const PAD_TOP = 18;
 const PAD_BOTTOM = 22;
-const GAP_BREAK_MS = 2 * 86_400_000;
+const DAY_MS = 86_400_000;
+const KST_OFFSET_MS = 9 * 3_600_000;
+export const TREND_WINDOW_MS = 30 * DAY_MS;
+
+/** 한국 날짜 번호(1970-01-01 KST = 0). */
+function kstDayIndex(ms: number): number {
+  return Math.floor((ms + KST_OFFSET_MS) / DAY_MS);
+}
 
 function kstDay(ms: number): string {
   return new Date(ms).toLocaleDateString('ko-KR', {
@@ -58,11 +67,16 @@ export function trendSummary(points: readonly TrendPoint[], productLabel: string
   return `${productLabel} 최근 30일 ${points.length}건 관측: 최저 ${formatWon(Math.min(...prices))}, 최고 ${formatWon(Math.max(...prices))}, 가장 최근 ${formatWon(last.price)}(${kstDay(last.at)}).`;
 }
 
-function linePath(points: readonly TrendPoint[], x: (t: number) => number, y: (p: number) => number) {
+/** 앞 점과 사이에 관측 없는 한국 날짜가 하루라도 끼면 새 선분(M)을 시작한다. */
+export function trendLinePath(
+  points: readonly TrendPoint[],
+  x: (t: number) => number,
+  y: (p: number) => number,
+) {
   return points
     .map((point, index) => {
       const prev = points[index - 1];
-      const move = !prev || point.at - prev.at > GAP_BREAK_MS;
+      const move = !prev || kstDayIndex(point.at) - kstDayIndex(prev.at) > 1;
       return `${move ? 'M' : 'L'}${x(point.at).toFixed(1)},${y(point.price).toFixed(1)}`;
     })
     .join(' ');
@@ -74,12 +88,15 @@ export function FuelPriceTrendChart({
   productLabel,
   truncated,
   stale,
+  windowEndMs,
 }: {
   items: readonly FuelStationPricePoint[];
   productCode: string;
   productLabel: string;
   truncated: boolean;
   stale: boolean;
+  /** 30일 창의 끝(응답을 받은 시각). 가로축은 [끝 - 30일, 끝]이다. */
+  windowEndMs: number;
 }) {
   const points = trendPoints(items, productCode);
   if (points.length === 0) {
@@ -97,11 +114,10 @@ export function FuelPriceTrendChart({
     lo = mid - 10;
     hi = mid + 10;
   }
-  const t0 = points[0]!.at;
-  const t1 = points[points.length - 1]!.at;
+  const t1 = Math.max(windowEndMs, points[points.length - 1]!.at);
+  const t0 = Math.min(t1 - TREND_WINDOW_MS, points[0]!.at);
   const span = Math.max(1, t1 - t0);
-  const x = (t: number) =>
-    points.length === 1 ? W / 2 : PAD_LEFT + ((t - t0) / span) * (W - PAD_LEFT - PAD_RIGHT);
+  const x = (t: number) => PAD_LEFT + ((t - t0) / span) * (W - PAD_LEFT - PAD_RIGHT);
   const y = (p: number) => PAD_TOP + ((hi - p) / (hi - lo)) * (H - PAD_TOP - PAD_BOTTOM);
   const last = points[points.length - 1]!;
   const summary = trendSummary(points, productLabel);
@@ -125,8 +141,11 @@ export function FuelPriceTrendChart({
         <text x={0} y={12} className="fill-muted text-xs">
           {formatWon(Math.max(...prices))}
         </text>
+        <text x={0} y={H - PAD_BOTTOM - 4} className="fill-muted text-xs">
+          {formatWon(Math.min(...prices))}
+        </text>
         <path
-          d={linePath(points, x, y)}
+          d={trendLinePath(points, x, y)}
           fill="none"
           className="stroke-ink"
           strokeWidth={2}

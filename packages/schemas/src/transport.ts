@@ -227,6 +227,11 @@ export const TransportDetailResponseSchema = z.object({
   freshness: TransportFreshnessSchema,
   fuel_price_freshness: TransportFreshnessSchema.nullable().optional(),
   food: RestAreaFoodSchema.nullable().optional(),
+  /**
+   * 주유소만 — 가격 비교·30일 이력(ADR-086)을 쓸 수 있다(서버 설정 + `natural_key`). false·없음이면 예전 시트를 그리고
+   * 가격 비교 요청을 보내지 않는다.
+   */
+  fuel_insights_available: z.boolean().optional(),
 });
 export type TransportDetailResponse = z.infer<typeof TransportDetailResponseSchema>;
 

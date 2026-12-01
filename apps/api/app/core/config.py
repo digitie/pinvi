@@ -1249,22 +1249,37 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def _validate_kor_travel_transport_service_token(self) -> Self:
-        """transport service token은 공백이 없어야 하고 다른 서비스 자격증명과 달라야 한다(ADR-086)."""
+        """transport export 설정 검증(ADR-086).
+
+        - base URL은 비었거나 ``http://``·``https://``다(n150→odroid는 신뢰 LAN + gateway CIDR allowlist의 평문 http —
+          `docs/integrations/kor-travel-transport.md` §1).
+        - token은 비었거나(공백뿐도 빈 값 = 꺼짐) 공백 없는 값이고, 다른 서비스 자격증명과 달라야 한다 — 같으면 한쪽
+          유출이 다른 서비스 자격이 된다.
+        """
+        base_url = self.pinvi_kor_travel_transport_base_url.strip()
+        if base_url and not base_url.lower().startswith(("http://", "https://")):
+            raise ValueError(
+                "PINVI_KOR_TRAVEL_TRANSPORT_BASE_URL must start with http:// or https://"
+            )
         if self.pinvi_kor_travel_transport_service_token is None:
             return self
-        token = self.pinvi_kor_travel_transport_service_token.get_secret_value()
+        token = self.pinvi_kor_travel_transport_service_token.get_secret_value().strip()
         if not token:
             # compose의 `${…:-}`는 미설정을 빈 문자열로 넘긴다 — 미설정(기능 꺼짐)과 같다.
             return self
         if any(character.isspace() for character in token):
             raise ValueError("PINVI_KOR_TRAVEL_TRANSPORT_SERVICE_TOKEN must not contain whitespace")
-        if token in {
+        others = {
             self.pinvi_kor_travel_map_service_token.strip(),
             self.pinvi_kor_travel_map_admin_service_token.strip(),
             self.pinvi_vworld_api_key.strip(),
-        }:
+            self.pinvi_kor_travel_geo_api_key.get_secret_value().strip()
+            if self.pinvi_kor_travel_geo_api_key is not None
+            else "",
+        }
+        if token in others:
             raise ValueError(
-                "PINVI_KOR_TRAVEL_TRANSPORT_SERVICE_TOKEN must differ from Map/VWorld credentials"
+                "PINVI_KOR_TRAVEL_TRANSPORT_SERVICE_TOKEN must differ from Map/VWorld/geo credentials"
             )
         return self
 

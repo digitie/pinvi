@@ -173,4 +173,7 @@ Map이 아니라 PinVi 서버가 transport service export를 직접 부른다. �
 
 오류: 404 `FUEL_STATION_HISTORY_NOT_FOUND`, 503 `TRANSPORT_EXPORT_UNAVAILABLE`(`no_history`·`query_timeout` 등).
 
+`GET /transport/fuel-stations/{feature_id}` 응답에는 `fuel_insights_available: bool`이 붙는다(서버 설정 + `natural_key`). false면
+웹은 위 두 경로를 부르지 않고 예전 시트를 그린다.
+
 Map 경유 `/transport/fuel-stations/{feature_id}/price-history`는 기능이 꺼진 배포의 시트 폴백으로만 남는다.
