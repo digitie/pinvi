@@ -2,7 +2,9 @@
 
 - 브랜치 `feat/trip-map-floating-search-chips`(origin/main `40653f59` 위, 로컬 커밋만 — push·PR 전). 공용 훅
   `lib/useExploreFilterChips.ts`, `MapLayerStatusCard`, 체크박스 패널 `MapLayerControls` 삭제.
-- 다음 한 작업: 적대 리뷰 → PR → N150에서 mocked `trip-detail.e2e.ts`·`test:e2e:map-canvas`('여행 지도 분류 칩은' 포함) 실행 → 배포 뒤
+- 2026-12-02: 적대 리뷰 2건(APPROVE_WITH_CHANGES) 반영 커밋 — 맞춤 고리·높이 상한·칩 변경 즉시 거르기·조회 상태 줄·좁은 데스크톱
+  카드 폭·일자 미선택 자리표시(journal 2026-12-02).
+- 다음 한 작업: PR → N150에서 mocked `trip-detail.e2e.ts`·`test:e2e:map-canvas`('여행 지도 분류 칩은' 포함) 실행 → 배포 뒤
   live NEAR-022·023·024·028·029·CORE-012.
 
 ## 2026-12-01 (claude) — 탐색 지도 분류 칩 OR PR-2b(기능) — 다음 한 작업

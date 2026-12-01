@@ -18,6 +18,10 @@ const h = vi.hoisted(() => ({
   onMoveEnd: null as ((event: unknown) => void) | null,
   requests: [] as InBoundsParams[],
   items: [] as unknown[],
+  /** 있으면 in-bounds 응답이 이 약속을 기다린다(응답 전 화면을 보려고). */
+  gate: null as Promise<void> | null,
+  /** 있으면 in-bounds가 이 오류로 실패한다. */
+  fail: null as Error | null,
   transport: {
     visible: true,
     enabled: new Set<string>(),
@@ -123,6 +127,8 @@ vi.mock('@pinvi/api-client', async (importOriginal) => {
           ...(params.kinds ? { kinds: [...params.kinds] } : {}),
           ...(params.categoryGroups ? { categoryGroups: [...params.categoryGroups] } : {}),
         });
+        if (h.gate) await h.gate;
+        if (h.fail) throw h.fail;
         return {
           items: h.items,
           clusters: [],
@@ -185,6 +191,31 @@ const RESTAURANT_FEATURE = {
   marker_icon: 'restaurant',
 };
 const RESTAURANT = '02010000';
+const EVENT_FEATURE = {
+  ...RESTAURANT_FEATURE,
+  feature_id: 'f-event',
+  kind: 'event',
+  name: '불꽃축제',
+  coord: { lon: 127.02, lat: 37.52 },
+  category: '01090000',
+};
+const legendIds = () =>
+  screen.getAllByTestId('trip-map-feature-style', {}).map((el) => el.dataset.featureId);
+
+/** 응답을 붙잡아 두는 문 — 열기 전까지 in-bounds가 끝나지 않는다. */
+function holdResponses() {
+  let open = () => {};
+  h.gate = new Promise<void>((resolve) => {
+    open = resolve;
+  });
+  return async () => {
+    h.gate = null;
+    await act(async () => {
+      open();
+      await Promise.resolve();
+    });
+  };
+}
 
 const search = <div data-testid="search-slot">검색</div>;
 const kind = (k: string) => screen.getByTestId(`map-kind-chip-${k}`);
@@ -212,6 +243,8 @@ beforeEach(() => {
   h.map = fakeMap();
   h.requests = [];
   h.items = [];
+  h.gate = null;
+  h.fail = null;
   h.transport.visible = true;
   h.transport.enabled = new Set();
   h.transport.toggle = vi.fn();
@@ -298,8 +331,74 @@ describe('TripMapView 칩 줄 — 지도 feature 조회', () => {
     expect(hint).toHaveTextContent('장소에 포함된 분류입니다');
     expect(hint).toHaveAttribute('data-map-overlay', '');
 
+    // 맞춤(fitBounds·flyTo)이 낸 moveend는 사용자 이동이 아니다 — 안내를 지우지 않는다(리뷰: 안내가 뜨자 다시 맞춘
+    // 이동이 그 안내를 지웠다).
+    act(() => h.onMoveEnd?.({ target: h.map }));
+    expect(screen.getByTestId('map-chip-status-text')).toHaveAttribute('data-visible', 'true');
     act(() => h.onMoveEnd?.({ target: h.map, originalEvent: new MouseEvent('mouseup') }));
     expect(screen.queryByTestId('map-chip-status-text')).toBeNull();
+  });
+
+  it('같은 화면·같은 칩이면 맞춤이 낸 moveend가 다시 부르지 않는다(조회 고리 없음)', async () => {
+    await renderSettled();
+    act(() => h.onMoveEnd?.({ target: h.map }));
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    expect(h.requests).toHaveLength(1);
+  });
+
+  it('칩을 바꾸면 맞지 않는 마커를 응답 전에 내리고, 낡은 빈 결과 문구를 내지 않고 불러오는 중을 보인다', async () => {
+    h.items = [RESTAURANT_FEATURE, EVENT_FEATURE];
+    await renderSettled();
+    await waitFor(() => expect(legendIds()).toEqual(['f-restaurant', 'f-event']));
+    const release = holdResponses();
+    await tap(kind('notice'));
+    // 응답 전: 공지에 맞지 않는 두 마커가 바로 빠지고, 결과를 아직 모르므로 빈 결과 문구가 아니라 불러오는 중이다.
+    expect(screen.queryAllByTestId('trip-map-feature-style')).toHaveLength(0);
+    expect(screen.queryByTestId('trip-map-features-empty')).toBeNull();
+    expect(screen.getByTestId('trip-map-features-loading')).toHaveTextContent('장소를 불러오는 중');
+    h.items = [];
+    await release();
+    await waitFor(() => expect(screen.getByTestId('trip-map-features-empty')).toBeInTheDocument());
+    expect(screen.queryByTestId('trip-map-features-loading')).toBeNull();
+  });
+
+  it('칩으로 거른 조회가 실패하면 오류 줄과 다시 불러오기를 보이고, 다시 누르면 같은 범위라도 다시 부른다', async () => {
+    await renderSettled();
+    h.fail = new Error('boom');
+    await tap(kind('event'));
+    await waitFor(() =>
+      expect(screen.getByTestId('trip-map-features-error')).toHaveTextContent(
+        '지도 장소를 불러오지 못했습니다.',
+      ),
+    );
+    h.fail = null;
+    const before = h.requests.length;
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: '다시 불러오기' }));
+    });
+    expect(h.requests.slice(before)).toEqual([{ limit: 300, kinds: ['event'] }]);
+    await waitFor(() => expect(screen.queryByTestId('trip-map-features-error')).toBeNull());
+  });
+
+  it('빈 결과는 지도에 그릴 장소로 센다 — 일정에 넣어 숨긴 장소만 왔으면 비었다고 알린다', async () => {
+    h.items = [EVENT_FEATURE];
+    await renderSettled({ hiddenFeatureIds: new Set(['f-event']) });
+    await tap(kind('event'));
+    await waitFor(() =>
+      expect(screen.getByTestId('trip-map-features-empty')).toHaveTextContent('고른 분류(축제·행사)'),
+    );
+  });
+
+  it('잠깐 뜨는 줄(칩 안내·조회 상태)은 맞춤 패널(상태 카드)보다 아래에 있다 — 떠도 카드를 밀지 않는다', async () => {
+    h.transport.enabled = new Set(['fuel_station']);
+    await renderSettled();
+    await tap(kind('place'));
+    await tap(group(RESTAURANT));
+    const card = screen.getByTestId('map-layer-status');
+    const hint = screen.getByTestId('map-chip-status-text');
+    expect(card.compareDocumentPosition(hint) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // 짧은 지도에서는 카드가 줄어들어 안에서 스크롤한다.
+    expect(card).toHaveClass('min-h-0', 'shrink', 'overflow-y-auto');
   });
 
   it('고른 장소 popup은 새 선택에 맞지 않으면 닫고, 맞으면 남긴다', async () => {

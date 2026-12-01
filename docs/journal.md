@@ -1,3 +1,20 @@
+## 2026-12-02 (claude) — 여행 지도 칩 줄 적대 리뷰 2건(APPROVE_WITH_CHANGES) 반영
+
+- 맞춤 고리: 잠깐 뜨는 줄(칩 안내·조회 상태)을 맞춤 패널(교통 상태 카드) **아래**로 옮겼다 — 줄이 뜨면 카드가 밀려 ResizeObserver
+  재맞춤 → moveend → 안내 지움 → 카드 복귀 → 재맞춤이 돌았다. 안내는 `originalEvent`가 있는 사용자 이동에서만 내린다. 지도 feature
+  조회는 zoom·bbox·실효 쿼리 키가 같으면 다시 부르지 않는다(맞춤이 낸 moveend·zoomend 중복, 실패하면 키를 비워 다음 이동에서 재시도,
+  "다시 불러오기"는 강제).
+- 높이: 스택에 max-h(모바일 `calc(100%-5rem)`, 데스크톱 `calc(100%-1.5rem)`)를 되살렸다 — overflow는 두지 않아 칩 줄은 그대로 화면
+  끝까지. 검색 슬롯·`trip-map-place-search`·`MapSearchBox`는 flex-col·min-h-0 사슬로 결과 목록이 줄어들고, 상태 카드는 `min-h-0
+  shrink`(overflow-y-auto)로 줄어 안에서 스크롤한다. fitPanelRect의 스택 하단 clamp도 다시 뜻이 있다.
+- 칩 변경: `featuresSettled=false` + 지금 feature를 `explorePointMatchesQuery`로 바로 거른다(응답 전 낡은 마커·빈 결과 문구 없음).
+  빈 결과는 `featurePoints`(일정에 넣은 장소·좌표 없음 제외)로 센다. 칩으로 거를 때만 불러오는 중(`trip-map-features-loading`)·
+  오류+다시 불러오기(`trip-map-features-error`) 줄 — '전체'의 지도 장소는 보조 정보라 예전처럼 조용하다.
+- 좁은 데스크톱: 장소 정보 패널이 떠 있으면 상태 카드 폭을 `max-w-[calc(100%-21rem)]`로(`overlayStatusCardMaxWidthClassName`).
+- 일자 미선택 자리표시: 점선·그림자 없음·흐린 글자 "일자를 선택하면 장소를 검색할 수 있어요"(`trip-map-place-search-disabled`).
+- 시험: vitest 새 5건(맞춤 moveend는 안내 유지·재조회 없음, 응답 전 거르기·불러오는 중, 오류·강제 재조회, 숨긴 장소만 → 빈 결과,
+  DOM 순서·카드 shrink), mocked e2e 가로 휴대폰(844×390) 카드 높이. Playwright는 실행하지 않았다(N150 전용).
+
 ## 2026-12-01 (claude) — 여행 지도도 탐색 지도 UI로 — 둥근 검색창 + 분류·교통 칩 줄(체크박스 패널 삭제)
 
 - 계기: 소유자가 휴대폰으로 여행 지도를 보고 새 탐색 지도 UI(#821·#834)를 기대했다. #821은 "여행 지도는 그대로"였다.

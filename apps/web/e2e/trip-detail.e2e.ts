@@ -1905,6 +1905,33 @@ test('데스크톱 패널이 넘치지 않으면 스크롤 영역은 초점을 �
   await expect(panelScroll).not.toHaveAttribute('tabindex', /.*/);
 });
 
+// 리뷰(2026-12-02): 오버레이 스택에서 max-h·overflow를 걷어 낸 뒤 짧은 지도(가로 휴대폰)에서 상태 카드가 지도 아래로
+// 잘려 닿을 수 없었다. 스택은 지도 높이 안에 묶이고 카드가 줄어들어 안에서 스크롤해야 한다.
+test.describe('가로 휴대폰 여행 지도 오버레이 높이', () => {
+  test.use({ viewport: { width: 844, height: 390 }, isMobile: true, hasTouch: true });
+
+  test('짧은 지도에서도 교통 상태 카드는 지도 안에 남고 안에서 스크롤한다', async ({ page }) => {
+    await mockTripDetailRoutes(page);
+    await mockTransportEnabled(page);
+    await page.goto(`/trips/${tripId}`);
+
+    await page.getByTestId('transport-layer-toggle-fuel_station').click();
+    await page.getByTestId('transport-layer-toggle-highway_incident').click();
+    const card = page.getByTestId('map-layer-status');
+    await expect(card).toBeVisible();
+    await expect(card).toHaveCSS('overflow-y', 'auto');
+    const surface = (await page.getByTestId('trip-map-surface').boundingBox())!;
+    const stack = (await page.getByTestId('trip-map-overlay-stack').boundingBox())!;
+    const cardBox = (await card.boundingBox())!;
+    expect(stack.y + stack.height).toBeLessThanOrEqual(surface.y + surface.height + 1);
+    expect(cardBox.y + cardBox.height).toBeLessThanOrEqual(surface.y + surface.height + 1);
+    // 칩 줄은 줄어들지 않고 카드 위에 그대로 있다.
+    const chipsBox = (await page.getByTestId('map-filter-chips').boundingBox())!;
+    expect(chipsBox.height).toBeGreaterThanOrEqual(44);
+    expect(cardBox.y).toBeGreaterThanOrEqual(chipsBox.y + chipsBox.height);
+  });
+});
+
 test.describe('모바일 여행 지도 교통 결과(#712)', () => {
   test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
 
