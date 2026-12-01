@@ -1,6 +1,6 @@
 /**
  * CORE — accessibility smoke + perf smoke.
- * Verified against origin/main b1cef056: app/layout.tsx (lang=ko), app/(auth)/layout.tsx (main#main,
+ * Verified against origin/main b1cef056 (CORE-028 tab order re-checked at b7a03494: app/(auth)/login/page.tsx): app/layout.tsx (lang=ko), app/(auth)/layout.tsx (main#main,
  * PublicChrome header/footer), components/app/AppShell.tsx (nav aria-labels), app/globals.css (.focus-ring).
  * axe: @axe-core/playwright is an apps/web devDependency (installed by the runner's npm ci).
  */
@@ -45,7 +45,10 @@ test.describe('CORE a11y', () => {
     await page.goto('/login');
     await expect(page.getByTestId('login-submit')).toBeEnabled();
     await page.getByTestId('login-password').focus();
-    await page.keyboard.press('Tab'); // → submit
+    // 탭 순서: 비밀번호 → "로그인 유지"(#807) → 로그인 버튼
+    await page.keyboard.press('Tab');
+    await expect(page.getByTestId('login-remember-me')).toBeFocused();
+    await page.keyboard.press('Tab');
     await expect(page.getByTestId('login-submit')).toBeFocused();
     const submit = await focusVisibleOutline(page, '[data-testid="login-submit"]');
     expect(submit?.matches, 'submit :focus-visible').toBe(true);
