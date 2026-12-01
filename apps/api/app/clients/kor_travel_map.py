@@ -760,10 +760,10 @@ class KorTravelMapClient:
         `meta.cluster.cluster_unit`로 오므로 data에 re-projection(구 `data.cluster_unit` 폐기).
 
         필터는 선택자 `match`(OR)/`exclude`(제외 우선)만 보낸다(Map ADR-134). `match`는 **필수이고 비어 있으면
-        안 된다**(`ValueError`) — 늘 선택자를 보내야 echo 검사를 건너뛸 길이 없다("전체"도 기본 kind 4개를 보낸다). 옛 `kind`·`category`는 보내지 않는다 —
-        Map은 두 계열을 한 요청에 섞으면 422다. 선택자를 보냈으면 응답 `meta.feature_match` echo를 집합으로 대조해
-        다르면 `KorTravelMapFilterEchoMismatch`(fail closed). echo 모양(`FeatureMatchMeta`)은 PR-2a 재vendor 전이라
-        이 함수 안에서만 해석한다.
+        안 된다**(`ValueError`) — 늘 선택자를 보내야 echo 검사를 건너뛸 길이 없다("전체"도 기본 kind 4개를 보낸다).
+        옛 `kind`·`category`는 보내지 않는다 — Map은 두 계열을 한 요청에 섞으면 422다. 응답 `meta.feature_match`
+        echo(vendored 스냅샷 `FeatureMatchMeta`, `test_kor_travel_map_contract.py`가 고정)를 집합으로 대조해 다르면
+        `KorTravelMapFilterEchoMismatch`(fail closed).
         """
         params: dict[str, Any] = {
             "min_lon": min_lon,

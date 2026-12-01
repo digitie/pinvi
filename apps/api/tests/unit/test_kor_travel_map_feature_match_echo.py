@@ -1,8 +1,8 @@
 """in-bounds 선택자 echo fail closed + Map 422 `details` 전달 (Map ADR-134, PinVi PR-2b).
 
 실제 client 해석 경로(`httpx.MockTransport` → `_send` → `_payload` → echo 대조)를 지나서 본다. echo 모양
-(`FeatureMatchMeta = {match: [str], exclude: [str]}`)은 Map `feat/feature-match-selectors`(#1593) OpenAPI 기준이고,
-vendored 스냅샷은 PR-2a 재vendor 뒤에 이 모양을 담는다(`test_kor_travel_map_contract.py`가 그때 고정한다).
+(`FeatureMatchMeta = {match: [str], exclude: [str]}`)은 vendored Map 스냅샷(ff54ea04, #833)이 선언하고
+`test_kor_travel_map_contract.py`가 고정한다.
 """
 
 from __future__ import annotations

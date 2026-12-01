@@ -157,7 +157,7 @@ c ⊑ g ⇔ c가 g의 하위 분류 접두(Map `category_subtree_prefix`)로 시
 - **검사는 `_send`가 돌아온 뒤에 한다.** 회로 차단기는 `_send` 안에서 이미 성공으로 셌으므로 불일치는 회로 실패로 세지 않는다.
 - 막는 경우: 옛 Map이 모르는 query를 조용히 버리고 거르지 않은 결과를 주는 경우 — 핀 원장과 실물이 어긋났을 때, 로컬·개발
   환경에서 PinVi가 옛 Map을 볼 때.
-- echo 모양은 PR-2a 재vendor 전에는 client 해석 코드 안에만 있다. 재vendor 뒤 계약 시험(`_CONSUMED_FIELD_CONTRACTS`의
+- echo 모양은 vendored 스냅샷(Map ff54ea04, PinVi #833)의 `FeatureMatchMeta`이고, 계약 시험(`_CONSUMED_FIELD_CONTRACTS`의
   `FeatureMatchMeta`, Meta 결합 목록의 `("feature_match", "FeatureMatchMeta")`, client 전송 query의 `match`/`exclude`)이 고정한다.
 
 ## 5. 웹 칩 UI
@@ -196,7 +196,7 @@ c ⊑ g ⇔ c가 g의 하위 분류 접두(Map `category_subtree_prefix`)로 시
 | API unit | `tests/unit/test_features_in_bounds_selection.py` | 라우터 — 선택자 전달, 옛 `category` 422 + counter, 검증 422 `details`, overfetch·후거르기 없음·truncated는 Map 값 |
 | API unit | `tests/unit/test_kor_travel_map_feature_match_echo.py` | 실제 client 해석 경로(`httpx.MockTransport`)로 echo 없음·null·타입 오류·집합 불일치 → 예외 + ERROR 로그 + 503 `FEATURE_FILTER_UNVERIFIED`, 순서만 다른 echo 통과, 반복 불일치에도 회로 닫힘, Map 422 `details` 전달 |
 | API integration | `tests/integration/test_features_api.py` | "주유소는 어떤 요청에도 in-bounds에 없다"(Map 의미를 흉내 낸 fake), `max_items == limit`, `PARAMETER_REMOVED`, Map 422 `details`, 실제 client로 echo 불일치 → 503 |
-| 계약 | `tests/unit/test_kor_travel_map_contract.py` | `FeatureMatchMeta.{match, exclude}`, Meta 결합, client 전송 query — **PR-2a 재vendor 스냅샷 위에서 green**(그 전에는 이 네 시험이 red) |
+| 계약 | `tests/unit/test_kor_travel_map_contract.py` | `FeatureMatchMeta.{match, exclude}`, Meta 결합, client 전송 query — PR-2a(#833) 재vendor 스냅샷 위에서 green |
 | vitest | `tests/MapFilterChips.test.tsx` | 11개 칩·중첩 group, 포함 상태(`aria-disabled`·설명·`aria-pressed` 유지·포함 채움), 대비(흰 칩·포함 채움), prefix 상수, 쿼리 정규화(접지 않음), 상태 전이, popup 출처 규칙 |
 | vitest | `tests/FeatureMapView.categoryChips.test.tsx` | 시퀀스 ①~⑤의 정확한 요청 순서(조회마다 화면 범위를 옮겨 캐시를 비켜 간다), 죽은 탭 재알림, popup 출처, 빈 결과 문구 |
 | vitest | `tests/apiClientInBoundsQuery.test.ts` | `category_groups` 반복 파라미터, 캐시(query) 키가 kinds와 groups를 구분 |
