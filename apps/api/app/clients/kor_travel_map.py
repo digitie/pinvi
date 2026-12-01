@@ -747,7 +747,7 @@ class KorTravelMapClient:
         min_lat: float,
         max_lon: float,
         max_lat: float,
-        match: Sequence[str] | None = None,
+        match: Sequence[str] | None,
         exclude: Sequence[str] | None = None,
         zoom: int | None = None,
         cluster_unit: str | None = None,
@@ -759,7 +759,8 @@ class KorTravelMapClient:
         `max_items`(≤2000, 기본 1000 — 구 `limit` 폐기, ADR-048). granularity는
         `meta.cluster.cluster_unit`로 오므로 data에 re-projection(구 `data.cluster_unit` 폐기).
 
-        필터는 선택자 `match`(OR)/`exclude`(제외 우선)만 보낸다(Map ADR-134). 옛 `kind`·`category`는 보내지 않는다 —
+        필터는 선택자 `match`(OR)/`exclude`(제외 우선)만 보낸다(Map ADR-134). `match`는 **필수이고 비어 있으면
+        안 된다**(`ValueError`) — 늘 선택자를 보내야 echo 검사를 건너뛸 길이 없다("전체"도 기본 kind 4개를 보낸다). 옛 `kind`·`category`는 보내지 않는다 —
         Map은 두 계열을 한 요청에 섞으면 422다. 선택자를 보냈으면 응답 `meta.feature_match` echo를 집합으로 대조해
         다르면 `KorTravelMapFilterEchoMismatch`(fail closed). echo 모양(`FeatureMatchMeta`)은 PR-2a 재vendor 전이라
         이 함수 안에서만 해석한다.
@@ -773,9 +774,10 @@ class KorTravelMapClient:
         if include_geometry:
             params["include_geometry"] = True
         sent_match = list(match or ())
+        if not sent_match:
+            raise ValueError("features_in_bounds: match는 비어 있지 않은 선택자 목록이어야 합니다")
         sent_exclude = list(exclude or ())
-        if sent_match:
-            params["match"] = sent_match
+        params["match"] = sent_match
         if sent_exclude:
             params["exclude"] = sent_exclude
         if zoom is not None:
@@ -793,8 +795,7 @@ class KorTravelMapClient:
                 circuit="viewport",
             )
         )
-        if sent_match or sent_exclude:
-            _verify_feature_match_echo(meta, sent_match=sent_match, sent_exclude=sent_exclude)
+        _verify_feature_match_echo(meta, sent_match=sent_match, sent_exclude=sent_exclude)
         cluster = meta.get("cluster")
         if isinstance(cluster, Mapping) and "cluster_unit" in cluster:
             data["cluster_unit"] = cluster.get("cluster_unit")

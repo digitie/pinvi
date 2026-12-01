@@ -11,6 +11,7 @@ from typing import Any
 import pytest
 from fastapi import HTTPException
 from prometheus_client import REGISTRY
+from structlog.testing import capture_logs as structlog_capture
 
 from app.api.v1.features import features_in_bounds
 
@@ -126,29 +127,42 @@ async def test_selection_validation_is_422_with_details(
 
 
 async def test_no_overfetch_no_post_filter_and_truncated_is_maps() -> None:
-    """Map이 주유소를 술어 안에서 뺀다 — PinVi는 더 청하지도, 거르지도, 자르지도 않는다."""
+    """Map이 주유소를 술어 안에서 뺀다 — PinVi는 더 청하지도, 거르지도 않는다. truncated는 Map 값이다."""
     items = [
         {"feature_id": "f1", "kind": "place", "name": "가", "category": "01070100"},
-        # Map이 뺐어야 할 주유소가 왔다고 해도(가정) PinVi는 손대지 않는다 — 걸러내기는 Map 술어 몫이다.
+        # Map이 돌려준 항목은 손대지 않는다 — 걸러내기는 Map 술어 몫이다.
         {"feature_id": "f2", "kind": "place", "name": "나", "category": FUEL},
-        {
-            "feature_id": "f3",
-            "kind": "notice",
-            "name": "다",
-            "category": "99000000",
-            "marker_icon": "roadblock",
-        },
     ]
     client = _FakeClient({"items": items, "clusters": [], "truncated": False})
     result = await _call(client, limit=2)
     assert client.calls[0]["max_items"] == 2
     data = result.data
-    assert [item.feature_id for item in data.items] == ["f1", "f2", "f3"]
+    assert [item.feature_id for item in data.items] == ["f1", "f2"]
     assert data.truncated is False
 
     truncated = _FakeClient({"items": items[:1], "clusters": [], "truncated": True})
     assert (await _call(truncated, limit=1)).data.truncated is True
     assert truncated.calls[0]["max_items"] == 1
+
+
+async def test_items_over_max_items_are_trimmed_with_a_warning() -> None:
+    """Map이 상한을 넘겨 주면(계약 위반) 남기고 잘라 truncated로 알린다 — 값싼 방어."""
+    items = [
+        {"feature_id": f"f{i}", "kind": "place", "name": str(i), "category": "01070100"}
+        for i in range(3)
+    ]
+    client = _FakeClient({"items": items, "clusters": [], "truncated": False})
+    with structlog_capture() as logs:
+        result = await _call(client, limit=2)
+    assert [item.feature_id for item in result.data.items] == ["f0", "f1"]
+    assert result.data.truncated is True
+    assert any(
+        entry["event"] == "features_in_bounds.trimmed_over_max_items"
+        and entry["received"] == 3
+        and entry["max_items"] == 2
+        and entry["log_level"] == "warning"
+        for entry in logs
+    )
 
 
 async def test_geometry_request_still_clamps_items() -> None:

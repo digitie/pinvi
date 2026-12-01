@@ -149,6 +149,20 @@ def normalize_asof_query(value: datetime | None) -> datetime | None:
     return value.replace(tzinfo=KST)
 
 
+# Map 선택자 422(ADR-134)의 `details` 중 PinVi 422 본문에 옮기는 키(`forward_details`). 나머지는 버린다.
+_FORWARDED_SELECTOR_DETAIL_KEYS: frozenset[str] = frozenset(
+    {
+        "unknown_categories",
+        "invalid_selectors",
+        "unknown_kinds",
+        "max_items",
+        "received",
+        "parameter",
+        "max_length",
+    }
+)
+
+
 @contextmanager
 def _map_kor_travel_map_errors(*, forward_details: bool = False) -> Iterator[None]:
     """kor-travel-map 도메인 예외 → HTTP status 변환 (T-178 저하 정책).
@@ -157,8 +171,8 @@ def _map_kor_travel_map_errors(*, forward_details: bool = False) -> Iterator[Non
     429/409 = RATE_LIMITED(+Retry-After), 4xx = 422, 404 = RESOURCE_NOT_FOUND.
     선택자 echo 불일치(fail closed, Map ADR-134) = 503 FEATURE_FILTER_UNVERIFIED — 장애와 구분되는 code다.
 
-    ``forward_details``면 Map 422의 problem ``details``를 PinVi 422 본문에 그대로 싣는다(in-bounds 선택자 검증 —
-    카탈로그 밖·깊이 0 코드는 Map이 판정한다).
+    ``forward_details``면 Map 422의 problem ``details`` 중 선택자 검증 키(`_FORWARDED_SELECTOR_DETAIL_KEYS`)만 PinVi
+    422 본문에 싣는다(in-bounds — 카탈로그 밖·깊이 0 코드는 Map이 판정한다).
     """
     try:
         yield
@@ -192,7 +206,14 @@ def _map_kor_travel_map_errors(*, forward_details: bool = False) -> Iterator[Non
             "message": "잘못된 feature 요청입니다.",
         }
         if forward_details and exc.details:
-            detail["details"] = exc.details
+            # 선택자 검증 키만 옮긴다 — Map 내부 파라미터 이름·되돌린 입력 같은 다른 키는 싣지 않는다.
+            forwarded = {
+                key: value
+                for key, value in exc.details.items()
+                if key in _FORWARDED_SELECTOR_DETAIL_KEYS
+            }
+            if forwarded:
+                detail["details"] = forwarded
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=detail
         ) from exc
@@ -519,6 +540,15 @@ async def features_in_bounds(
         for x in data.get("items", [])
         if isinstance(x, dict)
     ]
+    trimmed = len(items) > max_items
+    if trimmed:
+        # Map은 `max_items`를 넘겨 주지 않는다 — 넘겼다면 계약 위반이라 남기고 자른다(거르기가 아니라 상한 방어).
+        log.warning(
+            "features_in_bounds.trimmed_over_max_items",
+            received=len(items),
+            max_items=max_items,
+        )
+        items = items[:max_items]
     clusters = [
         _cluster_from_kor_travel_map(x) for x in data.get("clusters", []) if isinstance(x, dict)
     ]
@@ -527,7 +557,7 @@ async def features_in_bounds(
             items=items,
             clusters=clusters,
             cluster_unit=data.get("cluster_unit"),
-            truncated=bool(data.get("truncated", False)),
+            truncated=bool(data.get("truncated", False)) or trimmed,
             zoom=zoom,
             bbox=bbox_obj,
         )

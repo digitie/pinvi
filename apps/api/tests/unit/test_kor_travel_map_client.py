@@ -26,6 +26,9 @@ from app.clients.kor_travel_map import (
 )
 from app.core.config import Settings
 
+# in-bounds는 선택자(`match`)를 늘 보낸다 — 200 응답은 그 echo를 싣는다(Map ADR-134).
+_ECHO_META: dict[str, object] = {"feature_match": {"match": ["place"], "exclude": []}}
+
 Handler = Callable[[httpx.Request], httpx.Response]
 
 
@@ -605,13 +608,17 @@ async def test_in_bounds_sends_max_items_and_threads_cluster_unit() -> None:
             200,
             json={
                 "data": {"clusters": [], "items": []},
-                "meta": {"request_id": "r1", "cluster": {"cluster_unit": "sigungu"}},
+                "meta": {
+                    "request_id": "r1",
+                    "cluster": {"cluster_unit": "sigungu"},
+                    **_ECHO_META,
+                },
             },
         )
 
     client = _client(handler)
     data = await client.features_in_bounds(
-        min_lon=129.0, min_lat=35.0, max_lon=129.2, max_lat=35.2, max_items=1000
+        min_lon=129.0, min_lat=35.0, max_lon=129.2, max_lat=35.2, max_items=1000, match=["place"]
     )
     assert "max_items=1000" in seen["query"]
     assert "limit=" not in seen["query"]  # 구 limit 폐기
@@ -814,7 +821,9 @@ async def test_problem_json_top_level_code_parsed() -> None:
 
     client = _client(handler)
     with pytest.raises(KorTravelMapBadRequest) as exc:
-        await client.features_in_bounds(min_lon=129.0, min_lat=35.0, max_lon=129.2, max_lat=35.2)
+        await client.features_in_bounds(
+            min_lon=129.0, min_lat=35.0, max_lon=129.2, max_lat=35.2, match=["place"]
+        )
     assert exc.value.code == "INVALID_BBOX"
     await client.aclose()
 
@@ -851,7 +860,9 @@ async def test_rate_limited_429_with_retry_after() -> None:
 
     client = _client(handler)
     with pytest.raises(KorTravelMapRateLimited) as exc:
-        await client.features_in_bounds(min_lon=129.0, min_lat=35.0, max_lon=129.2, max_lat=35.2)
+        await client.features_in_bounds(
+            min_lon=129.0, min_lat=35.0, max_lon=129.2, max_lat=35.2, match=["place"]
+        )
     assert exc.value.retry_after_seconds == 15
     await client.aclose()
 
@@ -862,7 +873,9 @@ async def test_422_raises_bad_request_with_code() -> None:
 
     client = _client(handler)
     with pytest.raises(KorTravelMapBadRequest) as exc:
-        await client.features_in_bounds(min_lon=129.0, min_lat=35.0, max_lon=129.2, max_lat=35.2)
+        await client.features_in_bounds(
+            min_lon=129.0, min_lat=35.0, max_lon=129.2, max_lat=35.2, match=["place"]
+        )
     assert exc.value.code == "INVALID_BBOX"
     await client.aclose()
 
@@ -883,15 +896,19 @@ async def test_service_token_header() -> None:
 
     def handler(request: httpx.Request) -> httpx.Response:
         seen["token"] = request.headers.get("X-Kor-Travel-Map-Service-Token")
-        return httpx.Response(200, json={"data": {"count": 0, "items": []}})
+        return httpx.Response(200, json={"data": {"count": 0, "items": []}, "meta": _ECHO_META})
 
     with_token = _client(handler, service_token="secret-abc")
-    await with_token.features_in_bounds(min_lon=129.0, min_lat=35.0, max_lon=129.2, max_lat=35.2)
+    await with_token.features_in_bounds(
+        min_lon=129.0, min_lat=35.0, max_lon=129.2, max_lat=35.2, match=["place"]
+    )
     assert seen["token"] == "secret-abc"
     await with_token.aclose()
 
     without = _client(handler)
-    await without.features_in_bounds(min_lon=129.0, min_lat=35.0, max_lon=129.2, max_lat=35.2)
+    await without.features_in_bounds(
+        min_lon=129.0, min_lat=35.0, max_lon=129.2, max_lat=35.2, match=["place"]
+    )
     assert seen["token"] is None
     await without.aclose()
 

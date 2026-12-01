@@ -30,6 +30,9 @@ def _telegram_in_flight_starts_and_ends_at_zero() -> Iterator[None]:
     assert leaked == 0
 
 
+# in-bounds는 선택자(`match`)를 늘 보낸다 — 200 응답은 그 echo를 싣는다(Map ADR-134). 다른 경로에는 무해하다.
+_ECHO_META: dict[str, object] = {"feature_match": {"match": ["place"], "exclude": []}}
+
 _SLOW_PATHS = {
     "viewport": "/v1/features/in-bounds",
     "transport": "/v1/service/transport/",
@@ -53,7 +56,7 @@ def _map(handler: Any, **kwargs: Any) -> KorTravelMapClient:
 async def _call_surface(client: KorTravelMapClient, surface: str) -> Any:
     if surface == "viewport":
         return await client.features_in_bounds(
-            min_lon=128.0, min_lat=36.0, max_lon=129.0, max_lat=37.0, zoom=9
+            min_lon=128.0, min_lat=36.0, max_lon=129.0, max_lat=37.0, zoom=9, match=["place"]
         )
     if surface == "transport":
         from app.clients.kor_travel_map_transport import KorTravelMapTransportClient
@@ -80,8 +83,10 @@ async def test_slow_surface_cannot_take_feature_slots(slow_surface: str) -> None
             if started == 2:
                 all_started.set()
             await release.wait()
-            return httpx.Response(200, json={"data": {"items": [], "clusters": []}, "meta": {}})
-        return httpx.Response(200, json={"data": {"feature_id": "f_x"}, "meta": {}})
+            return httpx.Response(
+                200, json={"data": {"items": [], "clusters": []}, "meta": _ECHO_META}
+            )
+        return httpx.Response(200, json={"data": {"feature_id": "f_x"}, "meta": _ECHO_META})
 
     client = _map(handler, max_concurrent_requests=2)
     slow = [asyncio.create_task(_call_surface(client, slow_surface)) for _ in range(2)]
@@ -115,7 +120,7 @@ async def test_full_feature_surface_rejects_without_sending_and_returns_capacity
         nonlocal sent
         sent += 1
         await release.wait()
-        return httpx.Response(200, json={"data": {"feature_id": "f_x"}, "meta": {}})
+        return httpx.Response(200, json={"data": {"feature_id": "f_x"}, "meta": _ECHO_META})
 
     client = _map(handler, max_concurrent_requests=16, surface_concurrency={"features": 1})
     held = asyncio.create_task(client.get_feature("f_x"))
@@ -306,7 +311,7 @@ async def test_weather_resolve_and_batch_fanout_fit_the_default_weather_cap() ->
             await asyncio.sleep(0.03)
         finally:
             in_flight -= 1
-        return httpx.Response(200, json={"data": {"items": []}, "meta": {}})
+        return httpx.Response(200, json={"data": {"items": []}, "meta": _ECHO_META})
 
     before = _sample("kor_travel_map", "weather")
     client = _default_capped_map(handler)

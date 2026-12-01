@@ -668,7 +668,7 @@ async def test_in_bounds_sends_limit_as_max_items_and_keeps_maps_truncated(
     _override(fake)
     try:
         resp = await client.get(
-            "/features/in-bounds?bbox=129.0,35.0,129.2,35.2&zoom=15&limit=1",
+            "/features/in-bounds?bbox=129.0,35.0,129.2,35.2&zoom=15&limit=5",
             cookies=auth_cookies(verified_user[0]),
         )
     finally:
@@ -676,5 +676,5 @@ async def test_in_bounds_sends_limit_as_max_items_and_keeps_maps_truncated(
     assert resp.status_code == 200, resp.text
     data = resp.json()["data"]
     # 응답을 거르지 않으므로 여유분 없이 `max_items == limit`이고, truncated는 Map 값 그대로다.
-    assert fake.calls["in_bounds"]["max_items"] == 1
+    assert fake.calls["in_bounds"]["max_items"] == 5
     assert data["truncated"] is False

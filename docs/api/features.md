@@ -79,7 +79,7 @@ Cookie: pinvi_access=...
 - 의미: `kinds`와 `category_groups`가 둘 다 비면 기본 4 kind(`place·event·notice·price`). 아니면 `kinds ∪ (place 중 각 그룹)`.
   kinds + category_groups는 중복 제거 뒤 **16개 이하**(넘으면 422 `VALIDATION_ERROR` `details={"max_items":16,"received":n}`),
   그룹 값은 8자리 숫자(아니면 422 `details={"parameter":"category_groups","invalid_values":[...]}`). 카탈로그에 없는 코드·
-  미분류 `00000000`은 Map이 판정하고 그 422 `details`(예: `{"unknown_categories":["02019900"]}`)를 그대로 싣는다.
+  미분류 `00000000`은 Map이 판정하고 그 422 `details`의 선택자 키(예: `{"unknown_categories":["02019900"]}`)만 싣는다.
 - `category`(**없앤 파라미터**): 선언은 남아 있지만 값을 보내면 422 `PARAMETER_REMOVED` — `category_groups`를 쓴다. 적중은
   `pinvi_api_removed_parameter_hits_total{route,parameter}`로 세고, 14일 연속 0건이면 선언을 지운다.
 - `cluster_unit`(선택), `limit`(기본 500, 최대 2000 → kor_travel_map `max_items` 그대로)

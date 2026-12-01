@@ -121,7 +121,8 @@ c ⊑ g ⇔ c가 g의 하위 분류 접두(Map `category_subtree_prefix`)로 시
   - 0602 예외 규칙은 없다. `category_groups=06020000`을 보내도 결과는 비어 있다. 주유소는 transport 레이어로만 본다.
 - **in-bounds에서 없앤 것**: 응답 후거르기(`without_transport_layer_features`), 여유분 요청(`overfetch_limit`), 교통 돌발 방어
   필터(Map migration 419로 PG 교통 돌발 퇴역). Map에 `max_items = limit`을 그대로 보내고 `truncated`는 Map 값 그대로다. nearby의
-  거르기는 후속 PR-4b까지 둔다(`services/transport_place_overlap.py`).
+  거르기는 후속 PR-4b까지 둔다(`services/transport_place_overlap.py`). 값싼 상한 방어 하나는 남긴다: Map이 `max_items`를 넘겨
+  주면(계약 위반) WARNING(`features_in_bounds.trimmed_over_max_items`)을 남기고 잘라 `truncated=true`로 알린다.
 
 ### 3.2 검증과 오류
 
@@ -129,12 +130,14 @@ c ⊑ g ⇔ c가 g의 하위 분류 접두(Map `category_subtree_prefix`)로 시
 |---|---|
 | `category_groups` 값이 `^[0-9]{8}$`가 아님 | 422 `VALIDATION_ERROR`, `details={"parameter":"category_groups","invalid_values":[...]}` |
 | kinds + groups가 중복 제거 뒤 16개 초과 | 422 `VALIDATION_ERROR`, `details={"max_items":16,"received":n}` |
-| 카탈로그에 없는 코드·깊이 0 코드(`00000000`) 등 | Map 422의 `details`를 그대로 실은 422 `VALIDATION_ERROR`(예: `{"unknown_categories":["02019900"]}`) |
+| 카탈로그에 없는 코드·깊이 0 코드(`00000000`) 등 | Map 422 `details`의 선택자 키만 실은 422 `VALIDATION_ERROR`(예: `{"unknown_categories":["02019900"]}`) |
 | 옛 `category` 값이 옴 | 422 `PARAMETER_REMOVED` "category는 category_groups로 바뀌었습니다." |
 | Map echo가 없거나 다름 | 503 `FEATURE_FILTER_UNVERIFIED`(§4) |
 
 - 카탈로그 존재 여부와 깊이 0은 Map이 판정한다. 이를 위해 `KorTravelMapBadRequest`가 problem 본문의 `details`를 담고,
-  `_map_kor_travel_map_errors(forward_details=True)`가 in-bounds 경로에서만 그 `details`를 PinVi 422 본문에 싣는다.
+  `_map_kor_travel_map_errors(forward_details=True)`가 in-bounds 경로에서만 그 `details`를 PinVi 422 본문에 싣는다 — 선택자 키
+  (`unknown_categories`·`invalid_selectors`·`unknown_kinds`·`max_items`·`received`·`parameter`·`max_length`)만 옮기고 나머지
+  (Map 파라미터 이름·되돌린 입력 등)는 버린다.
 - **옛 `category` tombstone**: 선언을 남긴 채(`deprecated`) 값이 오면 422 `PARAMETER_REMOVED`다. 조용히 무시하면 옛 클라이언트의
   필터가 소리 없이 풀린다. 적중마다 counter `pinvi_api_removed_parameter_hits_total{route,parameter}`를 올리고 WARNING 로그
   (`removed_parameter.hit`)를 남긴다(`app/core/removed_parameters.py`). **종료 조건**: 최소 1 릴리스가 지나고 이 counter가
@@ -143,7 +146,8 @@ c ⊑ g ⇔ c가 g의 하위 분류 접두(Map `category_subtree_prefix`)로 시
 
 ## 4. Map 호출과 fail closed
 
-- client `features_in_bounds(match=…, exclude=…)`는 옛 `kind`·`category`를 보내지 않는다(Map은 두 계열을 섞으면 422).
+- client `features_in_bounds(match=…, exclude=…)`는 옛 `kind`·`category`를 보내지 않는다(Map은 두 계열을 섞으면 422). `match`는
+  필수이고 비어 있으면 `ValueError`다 — 늘 선택자를 보내므로 echo 검사를 건너뛸 길이 없다('전체'도 기본 4 kind를 보낸다).
 - 선택자를 보낸 응답의 `meta.feature_match`(Map `FeatureMatchMeta = {match: [str], exclude: [str]}`)를 보낸 선택자와
   **집합으로** 비교한다. 순서 차이로는 닫지 않는다(Map은 중복 제거·코드포인트 순으로 정렬해 되돌린다).
 - 불일치: echo 없음, `feature_match: null`, 객체가 아님, `match`/`exclude` 키 없음, 목록이 아님, 문자열이 아닌 원소, 집합이 다름.

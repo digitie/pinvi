@@ -134,20 +134,24 @@ async def test_repeated_echo_mismatch_does_not_open_the_viewport_circuit() -> No
     assert sent == 11
 
 
-async def test_request_without_selectors_does_not_require_an_echo() -> None:
-    """Map은 선택자를 보낸 요청에서만 echo를 싣는다 — 안 보냈으면 검사하지 않는다."""
-    seen: list[httpx.Request] = []
+@pytest.mark.parametrize("match", [None, [], ()])
+async def test_in_bounds_requires_a_non_empty_match(match: Any) -> None:
+    """`match`가 없으면 echo 검사를 건너뛸 길이 생긴다 — 호출 전에 막는다(Map을 부르지 않는다)."""
+    sent: list[httpx.Request] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
-        seen.append(request)
+        sent.append(request)
         return httpx.Response(200, json={"data": {"items": []}, "meta": {}})
 
     client = _client(handler)
     try:
-        await client.features_in_bounds(min_lon=126.9, min_lat=37.4, max_lon=127.1, max_lat=37.6)
+        with pytest.raises(ValueError, match="match"):
+            await client.features_in_bounds(
+                min_lon=126.9, min_lat=37.4, max_lon=127.1, max_lat=37.6, match=match
+            )
     finally:
         await client.aclose()
-    assert "match" not in seen[0].url.params and "exclude" not in seen[0].url.params
+    assert sent == []
 
 
 async def test_map_422_details_reach_the_pinvi_422_body() -> None:
@@ -188,3 +192,34 @@ async def test_map_422_details_reach_the_pinvi_422_body() -> None:
             raise raised.value
     assert isinstance(plain.value.detail, dict)
     assert "details" not in plain.value.detail
+
+
+async def test_forwarded_map_422_details_keep_only_selector_keys() -> None:
+    """선택자 검증 키만 옮긴다 — Map 내부 파라미터 이름·되돌린 입력 같은 키는 PinVi 본문에 싣지 않는다."""
+    details = {
+        "unknown_kinds": ["bogus"],
+        "parameter": "match",
+        "max_length": 25,
+        "errors": [{"loc": ["query", "kind"], "input": "place"}],
+        "conflicting_parameters": ["kind", "match"],
+        "echo": ["place:02019900"],
+    }
+    with pytest.raises(HTTPException) as forwarded:
+        with _map_kor_travel_map_errors(forward_details=True):
+            raise KorTravelMapBadRequest(
+                "kor-travel-map 422", code="VALIDATION_ERROR", details=details
+            )
+    assert isinstance(forwarded.value.detail, dict)
+    assert forwarded.value.detail["details"] == {
+        "unknown_kinds": ["bogus"],
+        "parameter": "match",
+        "max_length": 25,
+    }
+
+    with pytest.raises(HTTPException) as nothing_left:
+        with _map_kor_travel_map_errors(forward_details=True):
+            raise KorTravelMapBadRequest(
+                "kor-travel-map 422", code="VALIDATION_ERROR", details={"errors": []}
+            )
+    assert isinstance(nothing_left.value.detail, dict)
+    assert "details" not in nothing_left.value.detail
