@@ -22,6 +22,7 @@ import {
   detailError,
   detailFooter,
   incidentList,
+  incidentToggle,
   markersBody,
   searchAndFly,
   toggleExpectingRequest,
@@ -119,6 +120,9 @@ test.describe('NEAR transport detail dialog', () => {
     const res = await toggleExpectingRequest(page, 'highway_incident');
     const inc = (await markersBody(res)).layers.find((l) => l.layer === 'highway_incident')!;
     test.skip(inc.status !== 'ok' || inc.items.length === 0, 'no active highway incidents right now');
+    // 2026-11-30(#821): 탐색 지도 돌발 목록은 접혀 있다가 '교통 돌발' 줄(▾)로 편다.
+    await incidentToggle(page).click();
+    await expect(incidentList(page)).toBeVisible();
     const first = incidentList(page).getByRole('button').first();
     const rowText = (await first.textContent()) ?? '';
     const detail = waitForRequest(page, new RegExp(`/transport/${LAYER_PATH.highway_incident}/`));
