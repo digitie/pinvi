@@ -9,9 +9,15 @@ from __future__ import annotations
 
 from typing import Any, ClassVar
 
+import httpx
 import pytest
 
-from app.clients.kor_travel_map import KorTravelMapUnavailable, get_kor_travel_map_client
+from app.clients.kor_travel_map import (
+    KorTravelMapBadRequest,
+    KorTravelMapClient,
+    KorTravelMapUnavailable,
+    get_kor_travel_map_client,
+)
 from app.main import app
 
 pytestmark = pytest.mark.asyncio
@@ -162,8 +168,10 @@ async def test_in_bounds_maps_kor_travel_map_shape(
     assert data["clusters"][0]["coord"] == {"lon": 127.04, "lat": 37.52}
     # client 가 min_lon/.../max_items 로 호출됐는지 (구 limit/bbox tuple 폐기)
     assert fake.calls["in_bounds"]["min_lon"] == 129.0
-    # transport 레이어 몫(주유소·교통 notice)을 거른 뒤에도 limit을 채우도록 여유분(1/5, 최소 20)을 더 청한다.
-    assert fake.calls["in_bounds"]["max_items"] == 600
+    # 응답을 거르지 않으므로 여유분 없이 limit을 그대로 청한다(주유소는 Map exclude가 뺀다).
+    assert fake.calls["in_bounds"]["max_items"] == 500
+    assert fake.calls["in_bounds"]["match"] == ["place"]
+    assert fake.calls["in_bounds"]["exclude"] == ["place:06020000"]
 
 
 async def test_nearby_uses_lon_lat_and_distance(
@@ -366,7 +374,8 @@ async def test_in_bounds_passes_geometry_and_truncation_without_a_point(
     assert data["items"][0]["coord"] is None
     assert data["truncated"] is True
     assert fake.calls["in_bounds"]["include_geometry"] is True
-    assert fake.calls["in_bounds"]["kinds"] == ["route", "area"]
+    assert fake.calls["in_bounds"]["match"] == ["route", "area"]
+    assert fake.calls["in_bounds"]["exclude"] == ["route:06020000", "area:06020000"]
     assert fake.calls["in_bounds"]["cluster_unit"] is None
 
 
@@ -433,7 +442,7 @@ async def test_point_request_keeps_wide_bbox_and_large_limit(
     finally:
         _clear()
     assert response.status_code == 200, response.text
-    # 여유분을 더해도 Map 상한(2000)을 넘지 않는다.
+    # limit 상한(2000) = Map max_items 상한 — 그대로 보낸다.
     assert fake.calls["in_bounds"]["max_items"] == 2000
 
 
@@ -499,38 +508,135 @@ class _TransportOverlapClient(_FakeKorTravelMapClient):
     ]
 
     async def features_in_bounds(self, **kwargs: Any) -> dict[str, Any]:
+        """Map 선택자 의미를 흉내 낸다 — match는 OR, exclude 우선, 코드는 하위 분류 전체(접두)."""
         self.calls["in_bounds"] = kwargs
-        return {"items": list(self._ITEMS), "clusters": [], "cluster_unit": "individual"}
+        items = [
+            item
+            for item in self._ITEMS
+            if _selected(item, kwargs.get("match") or [])
+            and not _selected(item, kwargs.get("exclude") or [], empty_matches=False)
+        ]
+        return {"items": items, "clusters": [], "cluster_unit": "individual"}
 
     async def features_nearby(self, **kwargs: Any) -> dict[str, Any]:
         self.calls["nearby"] = kwargs
         return {"items": list(self._ITEMS), "next_cursor": None}
 
 
-async def test_in_bounds_leaves_fuel_stations_and_incidents_to_transport_layer(
-    client: Any, verified_user: tuple[str, str], auth_cookies: Any
+def _selected(item: dict[str, Any], selectors: list[str], *, empty_matches: bool = True) -> bool:
+    if not selectors:
+        return empty_matches
+    for selector in selectors:
+        kind, _, code = selector.partition(":")
+        prefix = code.rstrip("0")
+        prefix = prefix + "0" * (len(prefix) % 2)  # 끝의 `00` 쌍만 뗀다
+        if item["kind"] == kind and str(item["category"]).startswith(prefix):
+            return True
+    return False
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        "",
+        "&kinds=place",
+        "&kinds=price",
+        "&category_groups=06020000",
+        "&kinds=place&category_groups=06020000",
+        "&kinds=place&kinds=event&kinds=notice&kinds=price",
+    ],
+)
+async def test_in_bounds_never_returns_fuel_stations(
+    client: Any, verified_user: tuple[str, str], auth_cookies: Any, query: str
 ) -> None:
-    user_id, _email = verified_user
+    """주유소는 어떤 요청에도 in-bounds에 없다 — 실효 kind마다 Map `exclude=<kind>:06020000`을 보낸다."""
     fake = _TransportOverlapClient()
     _override(fake)
     try:
         resp = await client.get(
-            "/features/in-bounds?bbox=129.0,35.0,129.2,35.2&zoom=15",
-            cookies=auth_cookies(user_id),
-        )
-        explicit = await client.get(
-            "/features/in-bounds?bbox=129.0,35.0,129.2,35.2&zoom=15&category=06020000",
-            cookies=auth_cookies(user_id),
+            f"/features/in-bounds?bbox=129.0,35.0,129.2,35.2&zoom=15{query}",
+            cookies=auth_cookies(verified_user[0]),
         )
     finally:
         _clear()
 
     assert resp.status_code == 200, resp.text
-    # 주유소 장소·교통 notice는 transport 레이어 토글을 따른다 — 장소 layer에는 없다(켜도 중복 없음).
-    assert [i["feature_id"] for i in resp.json()["data"]["items"]] == ["f_beach"]
-    # 주유소 카테고리를 명시해 고르면 그대로 돌려준다.
-    assert explicit.status_code == 200, explicit.text
-    assert "f_fuel" in [i["feature_id"] for i in explicit.json()["data"]["items"]]
+    ids = [i["feature_id"] for i in resp.json()["data"]["items"]]
+    assert "f_fuel" not in ids
+    call = fake.calls["in_bounds"]
+    kinds = {selector.split(":", 1)[0] for selector in call["match"]}
+    assert set(call["exclude"]) == {f"{kind}:06020000" for kind in kinds}
+
+
+async def test_in_bounds_rejects_removed_category_parameter(
+    client: Any, verified_user: tuple[str, str], auth_cookies: Any
+) -> None:
+    fake = _TransportOverlapClient()
+    _override(fake)
+    try:
+        resp = await client.get(
+            "/features/in-bounds?bbox=129.0,35.0,129.2,35.2&zoom=15&category=06020000",
+            cookies=auth_cookies(verified_user[0]),
+        )
+    finally:
+        _clear()
+    assert resp.status_code == 422, resp.text
+    assert resp.json()["error"] == {
+        "code": "PARAMETER_REMOVED",
+        "message": "category는 category_groups로 바뀌었습니다.",
+    }
+    assert "in_bounds" not in fake.calls
+
+
+async def test_in_bounds_forwards_map_422_details(
+    client: Any, verified_user: tuple[str, str], auth_cookies: Any
+) -> None:
+    class RejectingClient(_FakeKorTravelMapClient):
+        async def features_in_bounds(self, **kwargs: Any) -> dict[str, Any]:
+            raise KorTravelMapBadRequest(
+                "kor-travel-map 422",
+                code="VALIDATION_ERROR",
+                details={"unknown_categories": ["02019900"]},
+            )
+
+    _override(RejectingClient())
+    try:
+        resp = await client.get(
+            "/features/in-bounds?bbox=129.0,35.0,129.2,35.2&zoom=15&category_groups=02019900",
+            cookies=auth_cookies(verified_user[0]),
+        )
+    finally:
+        _clear()
+    assert resp.status_code == 422, resp.text
+    error = resp.json()["error"]
+    assert error["code"] == "VALIDATION_ERROR"
+    assert error["details"] == {"unknown_categories": ["02019900"]}
+
+
+async def test_in_bounds_echo_mismatch_is_503_filter_unverified(
+    client: Any, verified_user: tuple[str, str], auth_cookies: Any
+) -> None:
+    """실제 client 해석 경로 — 옛 Map처럼 선택자를 버리고 echo 없이 답하면 503으로 닫는다(500이 아니다)."""
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json={"data": {"items": [], "clusters": []}, "meta": {}})
+
+    real = KorTravelMapClient(
+        httpx.AsyncClient(base_url="http://map.test", transport=httpx.MockTransport(handler)),
+        max_attempts=1,
+        backoff_base_seconds=0.0,
+    )
+    _override(real)
+    try:
+        resp = await client.get(
+            "/features/in-bounds?bbox=129.0,35.0,129.2,35.2&zoom=15&category_groups=02010000",
+            cookies=auth_cookies(verified_user[0]),
+        )
+    finally:
+        _clear()
+        await real.aclose()
+    assert resp.status_code == 503, resp.text
+    assert resp.json()["error"]["code"] == "FEATURE_FILTER_UNVERIFIED"
 
 
 async def test_nearby_leaves_fuel_stations_to_transport_layer(
@@ -555,21 +661,20 @@ async def test_nearby_leaves_fuel_stations_to_transport_layer(
     assert [i["feature_id"] for i in resp.json()["data"]] == ["f_beach"]
 
 
-async def test_in_bounds_trims_to_limit_after_filtering_and_flags_truncation(
+async def test_in_bounds_sends_limit_as_max_items_and_keeps_maps_truncated(
     client: Any, verified_user: tuple[str, str], auth_cookies: Any
 ) -> None:
     fake = _TransportOverlapClient()
     _override(fake)
     try:
         resp = await client.get(
-            "/features/in-bounds?bbox=129.0,35.0,129.2,35.2&zoom=15&limit=1&category=06020000",
+            "/features/in-bounds?bbox=129.0,35.0,129.2,35.2&zoom=15&limit=1",
             cookies=auth_cookies(verified_user[0]),
         )
     finally:
         _clear()
     assert resp.status_code == 200, resp.text
     data = resp.json()["data"]
-    # Map에는 여유분(1 + 20)을 청했고, 응답은 호출자의 limit으로 자르고 잘렸음을 알린다.
-    assert fake.calls["in_bounds"]["max_items"] == 21
-    assert len(data["items"]) == 1
-    assert data["truncated"] is True
+    # 응답을 거르지 않으므로 여유분 없이 `max_items == limit`이고, truncated는 Map 값 그대로다.
+    assert fake.calls["in_bounds"]["max_items"] == 1
+    assert data["truncated"] is False

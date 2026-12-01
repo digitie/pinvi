@@ -1,5 +1,9 @@
 """지도 장소 layer에서 transport 레이어가 소유한 항목을 뺀다 (ADR-076 보강, 2026-11-27).
 
+**지금은 `/features/nearby`만 쓴다.** `/features/in-bounds`는 2026-12-01부터 Map 선택자 `exclude=<kind>:06020000`으로
+주유소 계층을 **Map 술어 안에서** 뺀다(`services/feature_selection.py`, Map ADR-134) — 응답을 뒤에서 거르면 Map이 센
+묶음(cluster) 개수와 항목 목록이 어긋났다(아래 "남는 한계"). nearby도 Map 선택자로 옮기면(후속 PR-4b) 이 모듈을 지운다.
+
 주유소·교통 돌발은 지도에서 **transport 레이어**(`/transport/*`, Map 상태 저장소)가 그린다 — "주유소"·"교통 돌발"
 토글이 켜져 있을 때만 보인다. 그런데 Map PG에는 같은 주유소가 일반 장소 feature(카테고리 `06020000`
 `TRANSPORT_FUEL`, ADR-106 place job)로도 남아 있어, 토글을 꺼도 `/features/in-bounds`·`/features/nearby`가

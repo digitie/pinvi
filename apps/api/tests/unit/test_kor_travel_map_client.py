@@ -116,21 +116,32 @@ async def test_client_accepts_producer_batch_cap() -> None:
     await client.aclose()
 
 
-async def test_features_in_bounds_unwraps_data_and_repeats_kind() -> None:
-    seen: dict[str, str] = {}
+async def test_features_in_bounds_unwraps_data_and_repeats_selectors() -> None:
+    seen: list[httpx.Request] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
-        seen["path"] = request.url.path
-        seen["query"] = str(request.url.query, "utf-8")
-        return httpx.Response(200, json={"data": {"count": 1, "items": []}, "meta": {}})
+        seen.append(request)
+        echo = {"match": ["event", "place"], "exclude": ["place:06020000"]}
+        return httpx.Response(
+            200, json={"data": {"count": 1, "items": []}, "meta": {"feature_match": echo}}
+        )
 
     client = _client(handler)
     data = await client.features_in_bounds(
-        min_lon=129.0, min_lat=35.0, max_lon=129.2, max_lat=35.2, kinds=["place", "event"]
+        min_lon=129.0,
+        min_lat=35.0,
+        max_lon=129.2,
+        max_lat=35.2,
+        match=["place", "event"],
+        exclude=["place:06020000"],
     )
     assert data == {"count": 1, "items": []}
-    assert seen["path"] == "/v1/features/in-bounds"
-    assert "kind=place" in seen["query"] and "kind=event" in seen["query"]
+    assert seen[0].url.path == "/v1/features/in-bounds"
+    params = seen[0].url.params
+    assert params.get_list("match") == ["place", "event"]
+    assert params.get_list("exclude") == ["place:06020000"]
+    # 옛 AND 계열은 보내지 않는다 — Map은 두 계열을 섞으면 422다(ADR-134).
+    assert "kind" not in params and "category" not in params
     await client.aclose()
 
 
@@ -990,7 +1001,13 @@ async def test_in_bounds_threads_geometry_opt_in() -> None:
 
     def handler(request: httpx.Request) -> httpx.Response:
         seen.append(request)
-        return httpx.Response(200, json={"data": {"items": [], "clusters": [], "truncated": True}})
+        return httpx.Response(
+            200,
+            json={
+                "data": {"items": [], "clusters": [], "truncated": True},
+                "meta": {"feature_match": {"match": ["area", "route"], "exclude": []}},
+            },
+        )
 
     client = _client(handler)
     try:
@@ -1000,11 +1017,11 @@ async def test_in_bounds_threads_geometry_opt_in() -> None:
             max_lon=127.1,
             max_lat=37.6,
             zoom=14,
-            kinds=["route", "area"],
+            match=["route", "area"],
             include_geometry=True,
         )
     finally:
         await client.aclose()
     assert seen[0].url.params["include_geometry"] == "true"
-    assert seen[0].url.params.get_list("kind") == ["route", "area"]
+    assert seen[0].url.params.get_list("match") == ["route", "area"]
     assert data["truncated"] is True

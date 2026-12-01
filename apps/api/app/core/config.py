@@ -1012,7 +1012,7 @@ class Settings(BaseSettings):
     # marker를 `kor-travel-weather`의 `/nearby`로 직접 조회해 노출한다 — `kor-travel-map`을
     # 전혀 거치지 않는다(위 세 flag의 "완전 분리"를 지도 marker 표면까지 확장, T-363과
     # 같은 원칙). 이 flag가 off거나 `weather_client`가 없으면 항상 빈 목록을 돌려준다
-    # (지금 운영 중인 `_DEFAULT_INBOUNDS_KINDS`가 `weather`를 제외해 마커가 애초에 하나도
+    # (지금 운영 중인 in-bounds 기본 kind(`services/feature_selection.py` `DEFAULT_IN_BOUNDS_KINDS`)가 `weather`를 제외해 마커가 애초에 하나도
     # 안 보이는 것과 관측상 동일 — 새 기능이 켜지기 전까지 사용자 경험 변화가 없다).
     pinvi_kor_travel_weather_map_markers_enabled: bool = False
 

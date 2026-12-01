@@ -135,11 +135,40 @@ class KorTravelMapFeatureNotFound(KorTravelMapError):
 
 
 class KorTravelMapBadRequest(KorTravelMapError):
-    """4xx 잘못된 요청 (422 INVALID_BBOX / TOO_MANY_IDS 등)."""
+    """4xx 잘못된 요청 (422 INVALID_BBOX / TOO_MANY_IDS 등).
 
-    def __init__(self, message: str, *, code: str | None = None) -> None:
+    ``details``는 problem+json 최상위 ``details``(dict)다. in-bounds 선택자 422(Map ADR-134 — ``invalid_selectors``·
+    ``unknown_kinds``·``unknown_categories``·``parameter``/``max_items``…)를 PinVi 422 본문에 그대로 싣는 데 쓴다.
+    """
+
+    def __init__(
+        self, message: str, *, code: str | None = None, details: dict[str, Any] | None = None
+    ) -> None:
         super().__init__(message)
         self.code = code
+        self.details = details
+
+
+class KorTravelMapFilterEchoMismatch(KorTravelMapContractError):
+    """Map 응답 ``meta.feature_match``가 보낸 선택자와 집합으로 다르거나 없다(fail closed, Map ADR-134).
+
+    옛 Map은 모르는 query(``match``/``exclude``)를 조용히 버리고 거르지 않은 결과를 준다 — echo가 그 신호다.
+    ``_send``가 돌아온 뒤(회로가 이미 성공으로 센 뒤)에 검사하므로 회로 실패로 세지 않는다. 라우터는 이것을
+    장애(``FEATURE_SERVICE_UNAVAILABLE``)와 구분되는 503 ``FEATURE_FILTER_UNVERIFIED``로 바꾼다.
+    """
+
+    def __init__(
+        self,
+        message: str,
+        *,
+        sent_match: Sequence[str],
+        sent_exclude: Sequence[str],
+        received: object,
+    ) -> None:
+        super().__init__(message)
+        self.sent_match = tuple(sent_match)
+        self.sent_exclude = tuple(sent_exclude)
+        self.received = received
 
 
 class KorTravelMapConflict(KorTravelMapError):
@@ -668,7 +697,9 @@ class KorTravelMapClient:
                 f"kor-travel-map {sc}", retry_after_seconds=self._retry_after(resp)
             )
         if sc >= status.HTTP_400_BAD_REQUEST:
-            raise KorTravelMapBadRequest(f"kor-travel-map {sc}", code=_error_code(resp))
+            raise KorTravelMapBadRequest(
+                f"kor-travel-map {sc}", code=_error_code(resp), details=_error_details(resp)
+            )
         return self._decode_envelope(resp)
 
     @staticmethod
@@ -716,8 +747,8 @@ class KorTravelMapClient:
         min_lat: float,
         max_lon: float,
         max_lat: float,
-        kinds: Sequence[str] | None = None,
-        category: str | None = None,
+        match: Sequence[str] | None = None,
+        exclude: Sequence[str] | None = None,
         zoom: int | None = None,
         cluster_unit: str | None = None,
         max_items: int | None = None,
@@ -727,6 +758,11 @@ class KorTravelMapClient:
 
         `max_items`(≤2000, 기본 1000 — 구 `limit` 폐기, ADR-048). granularity는
         `meta.cluster.cluster_unit`로 오므로 data에 re-projection(구 `data.cluster_unit` 폐기).
+
+        필터는 선택자 `match`(OR)/`exclude`(제외 우선)만 보낸다(Map ADR-134). 옛 `kind`·`category`는 보내지 않는다 —
+        Map은 두 계열을 한 요청에 섞으면 422다. 선택자를 보냈으면 응답 `meta.feature_match` echo를 집합으로 대조해
+        다르면 `KorTravelMapFilterEchoMismatch`(fail closed). echo 모양(`FeatureMatchMeta`)은 PR-2a 재vendor 전이라
+        이 함수 안에서만 해석한다.
         """
         params: dict[str, Any] = {
             "min_lon": min_lon,
@@ -736,10 +772,12 @@ class KorTravelMapClient:
         }
         if include_geometry:
             params["include_geometry"] = True
-        if kinds:
-            params["kind"] = list(kinds)
-        if category is not None:
-            params["category"] = category
+        sent_match = list(match or ())
+        sent_exclude = list(exclude or ())
+        if sent_match:
+            params["match"] = sent_match
+        if sent_exclude:
+            params["exclude"] = sent_exclude
         if zoom is not None:
             params["zoom"] = zoom
         if cluster_unit is not None:
@@ -755,6 +793,8 @@ class KorTravelMapClient:
                 circuit="viewport",
             )
         )
+        if sent_match or sent_exclude:
+            _verify_feature_match_echo(meta, sent_match=sent_match, sent_exclude=sent_exclude)
         cluster = meta.get("cluster")
         if isinstance(cluster, Mapping) and "cluster_unit" in cluster:
             data["cluster_unit"] = cluster.get("cluster_unit")
@@ -1289,6 +1329,57 @@ def _object_without_duplicates(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
             )
         value[key] = item
     return value
+
+
+def _error_details(resp: httpx.Response) -> dict[str, Any] | None:
+    """RFC7807 problem+json의 top-level 확장 `details`(dict)를 읽는다. 없거나 dict가 아니면 None."""
+    try:
+        payload = resp.json()
+    except ValueError:
+        return None
+    if isinstance(payload, Mapping):
+        details = payload.get("details")
+        if isinstance(details, dict):
+            return details
+    return None
+
+
+def _echo_selectors(value: object) -> frozenset[str] | None:
+    """echo 한쪽(`match`/`exclude`) — 문자열 목록이면 집합, 아니면 None(타입 불일치)."""
+    if not isinstance(value, list) or not all(isinstance(item, str) for item in value):
+        return None
+    return frozenset(value)
+
+
+def _verify_feature_match_echo(
+    meta: Mapping[str, Any], *, sent_match: Sequence[str], sent_exclude: Sequence[str]
+) -> None:
+    """`meta.feature_match`가 보낸 선택자와 **집합으로** 같은지 본다(순서 차이는 통과).
+
+    다음은 모두 불일치다: echo 없음, `null`, 객체가 아님, `match`/`exclude` 키 없음, 목록이 아님, 문자열이 아닌
+    원소, 집합이 다름. 불일치면 보낸 선택자와 받은 echo를 ERROR로 남기고 `KorTravelMapFilterEchoMismatch`를 낸다.
+    """
+    received = meta.get("feature_match")
+    matched = False
+    if isinstance(received, Mapping) and "match" in received and "exclude" in received:
+        echo_match = _echo_selectors(received["match"])
+        echo_exclude = _echo_selectors(received["exclude"])
+        matched = echo_match == frozenset(sent_match) and echo_exclude == frozenset(sent_exclude)
+    if matched:
+        return
+    logger.error(
+        "kor_travel_map.feature_filter_unverified error_class=FeatureFilterEchoMismatch "
+        "sent_match=%s sent_exclude=%s received=%r",
+        list(sent_match),
+        list(sent_exclude),
+        received,
+    )
+    raise KorTravelMapFilterEchoMismatch(
+        "kor-travel-map in-bounds 응답의 meta.feature_match가 보낸 선택자와 다릅니다",
+        sent_match=sent_match,
+        sent_exclude=sent_exclude,
+        received=received,
+    )
 
 
 def _error_code(resp: httpx.Response) -> str | None:

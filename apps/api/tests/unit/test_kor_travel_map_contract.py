@@ -787,8 +787,9 @@ _CONSUMED_FIELD_CONTRACTS: dict[str, dict[str, dict[str, Any]]] = {
         "next_cursor": {"type": "string", "required": False, "nullable": True},
         "total": {"type": "integer", "required": False, "nullable": True},
     },
-    # Map #1593(ADR-134) 선택자 echo — 중복 제거·코드포인트 순 원문. 소비 client(PR-2b)는 보낸
-    # 선택자와 집합으로 비교해 다르면 결과를 버린다(fail-closed). 앱 코드는 아직 읽지 않는다.
+    # `clients/kor_travel_map.py` `_verify_feature_match_echo` — in-bounds 선택자 echo(Map ADR-134). 보낸
+    # `match`/`exclude`와 집합으로 대조해 다르면 503 FEATURE_FILTER_UNVERIFIED(fail closed). 두 키는 echo가
+    # 있으면 늘 있다(없으면 빈 배열).
     "FeatureMatchMeta": {
         "match": {"type": "array", "items_type": "string", "required": True, "nullable": False},
         "exclude": {"type": "array", "items_type": "string", "required": True, "nullable": False},
@@ -1109,8 +1110,8 @@ async def test_client_never_sends_a_query_the_snapshot_does_not_declare() -> Non
                 min_lat=35.0,
                 max_lon=129.2,
                 max_lat=35.2,
-                kinds=["place"],
-                category="01070100",
+                match=["place", "place:01070100"],
+                exclude=["place:06020000"],
                 zoom=12,
                 cluster_unit="sigungu",
                 max_items=1000,
