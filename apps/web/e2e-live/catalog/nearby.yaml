@@ -844,8 +844,8 @@
   expected:
     - 마커가 지도에 있다(없으면 본 휴게소 이름과 함께 실패)
     - 상세 카드 kind=place, category=06040101, rest_area_insights_available=true
-    - GET /transport/rest-areas/by-place 200, fuel_stations ≥ 1(없으면 'Map #1604 배포 전이면 실패가 맞다'로 실패)
-    - "feature-detail-card-body-rest-area data-state=ok, 첫 -fuel-station에 '원' 단위 숫자, -fuel-station 수 = fuel_stations 수"
+    - 휴게소 상세 GET /transport/rest-areas/{state_feature_id}(card.transport_ref rest_area, Map #1604) 또는 임시 폴백 /by-place 200 — transport_ref가 있으면 상태 id 경로, item.fuel_prices ≥ 1(없으면 'Map #1604 배포 전이면 실패가 맞다'로 실패)
+    - "feature-detail-card-body-rest-area data-state=ok, 첫 -fuel-station에 '원' 단위 숫자, -fuel-station 수 = item.fuel_prices 수"
   cleanup: []
   automation: scripted
   spec: specs/nearby/rest-area-fuel.live.spec.ts#NEAR-047

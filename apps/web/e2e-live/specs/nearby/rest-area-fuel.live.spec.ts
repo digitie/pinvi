@@ -21,7 +21,8 @@
  *
  * UI reference: apps/web/lib/exploreKindFilters.ts(`EXPLORE_CATEGORY_GROUPS` '휴게소' 06040100),
  * ExploreFeatureMarker.tsx(`data-interaction-id="feature:<id>"`), RestAreaPlaceInsights.tsx
- * (`feature-detail-card-body-rest-area-fuel-station`). API: apps/api/app/api/v1/transport.py(`/transport/rest-areas/by-place`),
+ * (`feature-detail-card-body-rest-area-fuel-station`). API: apps/api/app/api/v1/transport.py(`/transport/rest-areas/{state_feature_id}` —
+ * Map #1604 transport_ref, 키 없는 Map이면 임시 폴백 `/transport/rest-areas/by-place`),
  * packages/schemas/src/transport.ts(`RestAreaPlaceDetailResponseSchema`, `TransportLayerResultSchema.fuel_price_freshness`).
  */
 import { expect, test, type Response } from '@playwright/test';
@@ -111,17 +112,22 @@ interface RestAreaCard {
   name: string;
   category?: string | null;
   rest_area_insights_available?: boolean;
+  transport_ref?: { kind: string; state_feature_id?: string } | null;
 }
 
-/** `GET /transport/rest-areas/by-place` 응답(packages/schemas/src/transport.ts `RestAreaPlaceDetailResponseSchema`). */
-interface RestAreaPlaceBody {
+/**
+ * 휴게소 상세 응답 — 정상 경로 `/transport/rest-areas/{state_feature_id}`와 폴백 `/by-place`가 같은 `TransportDetailResponse`다
+ * (packages/schemas/src/transport.ts). `item.fuel_prices`는 늘 목록(PinVi #848).
+ */
+interface RestAreaDetailBody {
   data: {
-    rest_area_feature_id: string;
-    name: string;
-    fuel_stations: Array<RestAreaFuelPrices & { label?: string | null }>;
+    item: { feature_id: string; name: string; fuel_prices: RestAreaFuelPrices[] };
     fuel_price_freshness?: Freshness | null;
   };
 }
+
+/** 휴게소 상세 경로 — 상태 id(`f_…`) 또는 이름 매칭 폴백. 레이어 상세(`/rest-areas/{id}` 외 경로)와 가른다. */
+const REST_AREA_DETAIL_RE = /\/transport\/rest-areas\/(by-place|f_[A-Za-z0-9_-]+)$/;
 
 test.describe('NEAR 휴게소 유가 연결(prod read-only)', () => {
   test.beforeEach(async ({ page }) => {
@@ -269,12 +275,9 @@ test.describe('NEAR 휴게소 유가 연결(prod read-only)', () => {
     await expect(marker, `${target.name} 마커가 그려졌다`).toBeVisible({ timeout: 15_000 });
     await marker.click();
     const restAreaRes = page
-      .waitForResponse(
-        (r) => new URL(r.url()).pathname.endsWith('/transport/rest-areas/by-place'),
-        {
-          timeout: 45_000,
-        },
-      )
+      .waitForResponse((r) => REST_AREA_DETAIL_RE.test(new URL(r.url()).pathname), {
+        timeout: 45_000,
+      })
       .catch(() => null);
     const { card: raw } = await openDetailFromPopup(page);
     const card = raw as unknown as RestAreaCard;
@@ -286,20 +289,28 @@ test.describe('NEAR 휴게소 유가 연결(prod read-only)', () => {
     ).toBe(true);
 
     const res = await restAreaRes;
-    expect(res, '/transport/rest-areas/by-place 요청이 있다').not.toBeNull();
-    expect(res!.status(), '/transport/rest-areas/by-place HTTP').toBe(200);
-    const body = (await res!.json()) as RestAreaPlaceBody;
-    const stations = body.data.fuel_stations;
+    expect(
+      res,
+      '휴게소 상세 요청(/transport/rest-areas/{id} 또는 /by-place)이 있다',
+    ).not.toBeNull();
+    const path = new URL(res!.url()).pathname;
+    // Map #1604 transport_ref가 있으면 상태 id 경로여야 한다(이름 매칭 폴백을 쓰지 않는다).
+    if (card.transport_ref?.kind === 'rest_area') {
+      expect(path, 'transport_ref가 있으면 상태 id로 부른다').toMatch(/\/rest-areas\/f_/);
+    }
+    expect(res!.status(), `${path} HTTP`).toBe(200);
+    const body = (await res!.json()) as RestAreaDetailBody;
+    const stations = body.data.item.fuel_prices;
     const fresh = body.data.fuel_price_freshness ?? null;
     ti.annotations.push({
       type: 'rest-area-fuel-ui',
       description:
-        `rest_area=${body.data.rest_area_feature_id} stations=${JSON.stringify(stations)} ` +
+        `path=${path} rest_area=${body.data.item.feature_id} stations=${JSON.stringify(stations)} ` +
         `fuel_price_freshness=${fresh ? `age ${fresh.age_seconds}s stale=${String(fresh.stale)}` : 'null'}`,
     });
     expect(
       stations.length,
-      `${body.data.name}에 이어진 주유소 유가가 없다(fuel_stations=0) — Map #1604(0615 표준 코드 연결) 배포 전이면 실패가 맞다`,
+      `${body.data.item.name}에 이어진 주유소 유가가 없다(fuel_prices=0) — Map #1604(0615 표준 코드 연결) 배포 전이면 실패가 맞다`,
     ).toBeGreaterThan(0);
 
     const section = modal.body(page).getByTestId(ID);
