@@ -1,7 +1,9 @@
 """kor-travel-transport service export 응답 fixture (ADR-086).
 
 transport PR #322(`docs/service-fuel-station-detail.md`, `backend/app/schemas.py`
-`FuelPriceDistributionExport`·`FuelPriceHistoryExportPage`)의 예시를 그대로 옮겼다. 단위·통합 테스트가 함께 쓴다.
+`FuelPriceDistributionExport`·`FuelPriceHistoryExportPage`)의 예시를 그대로 옮겼다. 공항·역 시간표는 transport main
+158e9ad3 `docs/service-airport-detail.md`·`docs/service-rail-station-detail.md`의 예시와 `docs/openapi.json`
+(`AirportFlightsExport`·`AirportParkingExport`·`RailStationTimetableExport`)을 따른다. 단위·통합 테스트가 함께 쓴다.
 """
 
 from __future__ import annotations
@@ -174,4 +176,196 @@ def problem_body(status: int, code: str | None = None, detail: str = "problem") 
     body["detail"] = detail
     if code is not None:
         body["code"] = code
+    return body
+
+
+AIRPORT_IATA = "GMP"
+RAIL_KEY = "서울교통공사|2호선|222|강남"
+GENERAL_RAIL_KEY = "kric_general_portal:NAT010000"
+
+_META = {
+    "generated_at": "2026-12-02T03:00:01Z",
+    "source_collected_at": "2026-12-02T02:58:40Z",
+    "source_status": "ok",
+    "item_count": 3,
+}
+
+
+def _flight(number: str, direction: str, scheduled: str, **overrides: Any) -> dict[str, Any]:
+    row: dict[str, Any] = {
+        "airport_code": "GMP",
+        "direction": direction,
+        "flight_number": number,
+        "codeshare_flight_numbers": [number],
+        "airline": "대한항공",
+        "scheduled_at": scheduled,
+        "estimated_at": None,
+        "marker_at": scheduled,
+        "origin_airport": "김포" if direction == "departure" else "제주",
+        "destination_airport": "제주" if direction == "departure" else "김포",
+        "status": "출발" if direction == "departure" else "도착",
+        "line_type": "국내",
+    }
+    row.update(overrides)
+    return row
+
+
+_FLIGHTS: dict[str, Any] = {
+    "meta": _META,
+    "airport_code": "GMP",
+    "local_date": "2026-12-02",
+    "direction": None,
+    "source": "kac_flight_status_gateway",
+    "status": "success",
+    # 일부러 예정 시각 순이 아니다 — PinVi가 정렬한다.
+    "items": [
+        _flight("KE1203", "departure", "2026-12-02T01:30:00Z", status=None),
+        _flight(
+            "KE1101",
+            "departure",
+            "2026-12-01T23:30:00Z",
+            estimated_at="2026-12-01T23:40:00Z",
+            codeshare_flight_numbers=["KE1101", "DL7801"],
+        ),
+        _flight("OZ8902", "arrival", "2026-12-02T00:10:00Z"),
+    ],
+}
+
+
+def _lot(name: str, available: int, total: int, **overrides: Any) -> dict[str, Any]:
+    row: dict[str, Any] = {
+        "parking_lot_id": 3,
+        "parking_lot_name": name,
+        "terminal": "국내선",
+        "category": "단기",
+        "available_spaces": available,
+        "total_spaces": total,
+        "occupied_spaces": total - available,
+        "occupancy_ratio": round(100 * (total - available) / total, 1),
+        "status_level": "warning",
+        "congestion_label": "혼잡",
+        "observed_at": "2026-12-02T02:55:00Z",
+        "fresh": True,
+        "typical": {
+            "sample_days": 4,
+            "average_available_spaces": 180.5,
+            "minimum_available_spaces": 40,
+            "maximum_available_spaces": 320,
+            "full_day_ratio": 0.0,
+            "capacity": total,
+            "occupancy_ratio": 85.0,
+        },
+        "comparison": "busier",
+    }
+    row.update(overrides)
+    return row
+
+
+_PARKING: dict[str, Any] = {
+    "meta": {**_META, "source_collected_at": "2026-12-02T02:55:00Z", "item_count": 2},
+    "airport_code": "GMP",
+    "airport_name": "김포국제공항",
+    "totals": {
+        "lot_count": 2,
+        "available_spaces": 310,
+        "total_spaces": 2400,
+        "occupancy_ratio": 87.1,
+        "observed_at": "2026-12-02T02:55:00Z",
+    },
+    "lots": [
+        _lot("국내선 제1주차장", 27, 1200),
+        _lot("국내선 제2주차장", 283, 1200, typical=None, comparison="insufficient", fresh=False),
+    ],
+    "weekday_hour_available": True,
+    "typical_now": {
+        "weekday": 2,
+        "hour": 12,
+        "history_days": 28,
+        "minimum_sample_days": 2,
+        "threshold_points": 10.0,
+        "lot_count": 2,
+        "occupancy_ratio": 87.1,
+        "typical_occupancy_ratio": 74.6,
+        "difference_points": 12.5,
+        "comparison": "busier",
+        "label": "평소보다 붐빔",
+    },
+    "weekday_hour": {
+        "history_days": 14,
+        "rows": [
+            {
+                "weekday": 0,
+                "weekday_name": "월",
+                "observations": 2016,
+                "average_available_spaces": [412.5, 430.0, *([300.0] * 21), None],
+            },
+            {
+                "weekday": 2,
+                "weekday_name": "수",
+                "observations": 2016,
+                "average_available_spaces": [*([None] * 6), *([150.0] * 18)],
+            },
+        ],
+    },
+}
+
+
+def _train(number: str, departure: str, destination: str) -> dict[str, Any]:
+    return {
+        "train_number": number,
+        "departure_time": departure,
+        "arrival_time": None,
+        "origin_name": "성수",
+        "destination_name": destination,
+    }
+
+
+_TIMETABLE: dict[str, Any] = {
+    "meta": {**_META, "source_collected_at": "2026-12-02T02:00:00Z", "item_count": 3},
+    "identity_key": RAIL_KEY,
+    "station_name": "강남",
+    "line_name": "2호선",
+    "service_date": "2026-12-02",
+    "day_code": "8",
+    "basis": "calendar",
+    "status": "stored",
+    "collection_status": "stored",
+    "last_attempt_at": "2026-12-02T02:00:00Z",
+    "collected_at": "2026-12-02T02:00:00Z",
+    "stale": False,
+    "source_name": "KRIC",
+    "time_precision": None,
+    "next_departures_available": True,
+    "groups": [
+        {
+            "destination_name": "시청",
+            "arrival_only": False,
+            "first_time": "053000",
+            "last_time": "235800",
+            "next_departures": [_train("2112", "121000", "시청")],
+            "departures": [
+                _train("2002", "053000", "시청"),
+                _train("2112", "121000", "시청"),
+                _train("2998", "23:58", "시청"),
+            ],
+        }
+    ],
+}
+
+
+def flights_body(**overrides: Any) -> dict[str, Any]:
+    body = copy.deepcopy(_FLIGHTS)
+    body.update(overrides)
+    return body
+
+
+def parking_body(**overrides: Any) -> dict[str, Any]:
+    body = copy.deepcopy(_PARKING)
+    body.update(overrides)
+    return body
+
+
+def timetable_body(**overrides: Any) -> dict[str, Any]:
+    body = copy.deepcopy(_TIMETABLE)
+    body.update(overrides)
     return body

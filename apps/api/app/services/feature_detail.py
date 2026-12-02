@@ -7,11 +7,16 @@ name+coord fuzzy match-confidence 가드로 오귀속을 막고, provider당 실
 
 from __future__ import annotations
 
+import logging
 import math
 import re
 from typing import Any, Protocol
 
+from pydantic import TypeAdapter, ValidationError
+
+from app.clients.kor_travel_transport import is_general_rail_key
 from app.schemas.feature import (
+    AirportTransportRef,
     Coord,
     EventDetailCard,
     ExternalEnrichment,
@@ -22,6 +27,8 @@ from app.schemas.feature import (
     PlaceDetailCard,
     PriceDetailCard,
     PriceItem,
+    RailStationTransportRef,
+    TransportRef,
 )
 from app.services.category_labels import EMPTY_CATEGORY_LABELS, CategoryLabels
 from app.services.opening_hours import opening_hours_text
@@ -34,6 +41,9 @@ from app.services.source_introduction import (
     source_visit_guide,
     visitor_introduction,
 )
+
+logger = logging.getLogger(__name__)
+_TRANSPORT_REF: TypeAdapter[TransportRef] = TypeAdapter(TransportRef)
 
 # name 유사도/거리 임계 — 둘 다 만족해야 confident match(오귀속 방지, ADR-056).
 _NAME_SIM_THRESHOLD = 0.6
@@ -183,6 +193,53 @@ def _price_items(detail: Any) -> list[PriceItem]:
     return items
 
 
+def transport_ref_of(dto: dict[str, Any]) -> TransportRef | None:
+    """Map 상세 최상위 `transport_ref` → typed 키. 없거나 모르는 kind·어긋난 값이면 null(그 칸만 숨는다).
+
+    역 노선마다 `timetable_supported`를 정한다 — 일반철도·KTX(`kric_general_portal`)는 transport가 역 하나의 시간표를
+    주지 않으므로 false다(부르지 않는다).
+    """
+    raw = dto.get("transport_ref")
+    if not isinstance(raw, dict):
+        return None
+    try:
+        ref = _TRANSPORT_REF.validate_python(raw)
+    except ValidationError as exc:
+        # 운영자가 손으로 넣은 값(Map T-TRANSPORT-REF-OWNED 전)이나 새 kind일 수 있다 — 카드는 그대로 둔다.
+        logger.info(
+            "feature_detail.transport_ref_ignored",
+            extra={"kind": raw.get("kind"), "errors": exc.error_count()},
+        )
+        return None
+    if isinstance(ref, RailStationTransportRef):
+        for line in ref.lines:
+            line.timetable_supported = not is_general_rail_key(line.identity_key, line.source)
+    return ref
+
+
+_IATA_RE = re.compile(r"^[A-Za-z]{3}$")
+
+
+def apply_transport_availability(card: FeatureDetailCard, *, exports_enabled: bool) -> None:
+    """원천 직결 상세(ADR-086)를 부를 수 있는지 카드에 적는다 — 웹은 false면 그 칸을 그리지도 부르지도 않는다.
+
+    공항: transport 설정 + 영문 3자 IATA. 역: transport 설정 + 시간표를 부를 수 있는 노선(일반철도·KTX 아님)이 하나 이상.
+    """
+    if not isinstance(card, PlaceDetailCard):
+        return
+    ref = card.transport_ref
+    card.airport_insights_available = (
+        exports_enabled
+        and isinstance(ref, AirportTransportRef)
+        and bool(_IATA_RE.fullmatch(ref.iata_code))
+    )
+    card.station_timetable_available = (
+        exports_enabled
+        and isinstance(ref, RailStationTransportRef)
+        and any(line.timetable_supported for line in ref.lines)
+    )
+
+
 def build_detail_card(
     dto: dict[str, Any], labels: CategoryLabels = EMPTY_CATEGORY_LABELS
 ) -> FeatureDetailCard:
@@ -218,6 +275,7 @@ def build_detail_card(
             introduction=source_introduction(dto, name=common["name"]),
             visit_guide=source_visit_guide(dto),
             introduction_supplements=introduction_supplements(dto),
+            transport_ref=transport_ref_of(dto),
         )
     if kind == "event":
         return EventDetailCard(

@@ -57,6 +57,14 @@ place·event 카드에만 붙는다 — Map은 대표점 한 점으로 판정하
 `PINVI_MAP_CONTAINING_AREAS_ENABLED`(기본 false)가 꺼져 있으면 Map을 부르지 않고 빈 목록이다 — Map 국립공원 경계
 재적재 배포 뒤에 켠다. 화면은 `hazard_zone`만 경고 스타일이다.
 
+## 상세 카드의 transport 조회 키 (2026-12-02, ADR-086)
+
+place 카드에 Map 공개 상세 최상위 `transport_ref`(공항·기차역·지하철역·여객선터미널만, Map #1602)를 typed로 싣고, 서버가 정한
+`airport_insights_available`·`station_timetable_available`(transport 설정 + 쓸 키)을 더한다. 역 노선마다 `timetable_supported`
+(일반철도·KTX `kric_general_portal`이면 false)도 서버가 더한다. 카드 경로는 transport를 부르지 않는다 — 웹이 그 칸을 열 때
+`/transport/airports/iata/{iata}/…`·`/transport/rail-stations/timetable`을 부른다. 모양·오류는 [`docs/api/transport.md`](transport.md)
+"공항·지하철역 상세".
+
 ## 2. Endpoint
 
 ### 2.1 `GET /features/in-bounds`

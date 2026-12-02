@@ -1,7 +1,10 @@
 import {
+  AirportFlightsResponseSchema,
+  AirportParkingResponseSchema,
   FuelPriceHistoryResponseSchema,
   FuelStationPriceDistributionResponseSchema,
   FuelStationPriceTrendResponseSchema,
+  RailStationTimetableResponseSchema,
   TransportDetailResponseSchema,
   TransportMarkersInBoundsResponseSchema,
   TransportMarkersNearResponseSchema,
@@ -23,6 +26,12 @@ export const TRANSPORT_LAYER_PATH: Record<TransportLayer, string> = {
  * 같으면 서버의 code 있는 503 대신 브라우저 타임아웃으로 끝난다.
  */
 const FUEL_DISTRIBUTION_TIMEOUT_MS = 35_000;
+
+/**
+ * 공항 출도착·주차 요청 예산. 서버는 transport를 최대 30초 기다린다(출도착은 제공기관 대기 최대 20초) — 서버의 code
+ * 있는 503이 브라우저 타임아웃보다 먼저 닿게 한다.
+ */
+const AIRPORT_TIMEOUT_MS = 35_000;
 
 /**
  * 지도 transport 레이어 — Map REST 경유(ADR-076, `docs/api/transport.md`).
@@ -119,6 +128,38 @@ export const transportApi = (client: ApiClient) => ({
       },
     );
   },
+
+  /**
+   * 공항 오늘(한국) 출발·도착 전체(ADR-086 — 서버가 kor-travel-transport를 직접 부른다). 방향은 화면이 한 응답 안에서
+   * 고른다. `iata`는 장소 상세 `transport_ref.iata_code`. 404 `TRANSPORT_EXPORT_DISABLED` · 404
+   * `AIRPORT_FLIGHTS_UNAVAILABLE`(`details.reason`) · 503 `TRANSPORT_EXPORT_UNAVAILABLE`(`retryAfterSeconds`).
+   */
+  airportFlights: (iata: string, opts?: { signal?: AbortSignal }) =>
+    client.request(`/transport/airports/iata/${encodeURIComponent(iata)}/flights`, {
+      method: 'GET',
+      schema: AirportFlightsResponseSchema,
+      signal: opts?.signal,
+      timeoutMs: AIRPORT_TIMEOUT_MS,
+    }),
+
+  /** 공항 주차장별 현황·합계·평소 대비·요일×시 패턴. 404 `AIRPORT_PARKING_UNAVAILABLE`, 나머지는 `airportFlights`와 같다. */
+  airportParking: (iata: string, opts?: { signal?: AbortSignal }) =>
+    client.request(`/transport/airports/iata/${encodeURIComponent(iata)}/parking`, {
+      method: 'GET',
+      schema: AirportParkingResponseSchema,
+      signal: opts?.signal,
+      timeoutMs: AIRPORT_TIMEOUT_MS,
+    }),
+
+  /**
+   * 지하철역 노선 하나의 오늘 예정 시간표. `identityKey`는 `transport_ref.lines[].identity_key`(`|` 포함 원문) — query로
+   * 보낸다. 일반철도·KTX 키는 서버가 404 `RAIL_STATION_TIMETABLE_UNAVAILABLE`(`timetable_unsupported`)로 막는다.
+   */
+  railStationTimetable: (identityKey: string, opts?: { signal?: AbortSignal }) =>
+    client.request(
+      `/transport/rail-stations/timetable?${new URLSearchParams({ identity_key: identityKey }).toString()}`,
+      { method: 'GET', schema: RailStationTimetableResponseSchema, signal: opts?.signal },
+    ),
 
   /** 최근 30일 모든 유종 가격(최신순, 가격 null 포함). 오류 의미는 `fuelPriceDistribution`과 같다. */
   fuelStationPriceTrend: (stationId: string, opts?: { signal?: AbortSignal }) =>

@@ -12,7 +12,7 @@ import pytest
 
 from app.core.config import Settings, settings
 from app.schemas.feature import EventDetailCard, PlaceDetailCard
-from app.services.feature_detail import build_detail_card
+from app.services.feature_detail import apply_transport_availability, build_detail_card
 from app.services.poi_place_details import extract_place_details
 from app.services.source_introduction import (
     image_license_type,
@@ -763,6 +763,41 @@ def _golden_cards() -> list[dict[str, Any]]:
             category="01050100",
         )
     )
+    # transport 기준정보 place(ADR-086) — 공항·지하철역 카드의 조회 키와 원천 직결 상세 가능 여부.
+    airport = build_detail_card(
+        _dto(
+            None,
+            name="김포국제공항",
+            category="06050000",
+            transport_ref={"kind": "airport", "iata_code": "GMP", "icao_code": "RKSS"},
+        )
+    )
+    apply_transport_availability(airport, exports_enabled=True)
+    station = build_detail_card(
+        _dto(
+            None,
+            name="서울역",
+            category="06030300",
+            transport_ref={
+                "kind": "rail_station",
+                "anchor_identity_key": "서울교통공사|1호선|133|서울역",
+                "lines": [
+                    {
+                        "identity_key": "kric_general_portal:NAT010000",
+                        "source": "kric_general_portal",
+                    },
+                    {
+                        "identity_key": "서울교통공사|1호선|133|서울역",
+                        "source": "kric_public_file",
+                        "operator_name": "서울교통공사",
+                        "line_name": "1호선",
+                        "station_number": "133",
+                    },
+                ],
+            },
+        )
+    )
+    apply_transport_availability(station, exports_enabled=True)
     return [
         place.model_dump(mode="json"),
         festival.model_dump(mode="json"),
@@ -770,6 +805,8 @@ def _golden_cards() -> list[dict[str, Any]]:
         gallery.model_dump(mode="json"),
         gocamping.model_dump(mode="json"),
         beach.model_dump(mode="json"),
+        airport.model_dump(mode="json"),
+        station.model_dump(mode="json"),
     ]
 
 

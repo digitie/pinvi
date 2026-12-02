@@ -1,3 +1,23 @@
+## 2026-12-02 (claude) — 공항·지하철역 장소 상세: transport service export 직접(ADR-086) + Map 31292c6f 재vendor
+
+- 계약: Map `31292c6f`(#1602) user·admin/full 재vendor(별도 커밋, service 불변 — #827 선례) — `FeatureDetailResponse.transport_ref`
+  (`kind` 판별 union). 소비 필드 핀(`AirportTransportRef`·`RailStationTransportRef`·`RailStationLineRef`·`FerryPortTransportRef`)과
+  union 모양 시험을 `test_kor_travel_map_contract.py`에 더했다. transport 계약은 main `158e9ad3` `docs/service-airport-detail.md`·
+  `docs/service-rail-station-detail.md`.
+- API: 장소 상세 카드(place)에 `transport_ref`(역 노선마다 서버 계산 `timetable_supported` — `kric_general_portal`이면 false)와
+  `airport_insights_available`·`station_timetable_available`(설정 + 쓸 키, 카드 경로는 transport를 부르지 않는다). 라우트
+  `GET /transport/airports/iata/{iata}/flights`·`/parking`, `GET /transport/rail-stations/timetable?identity_key=`(키는 query — `/`·한글이
+  든 원문이라 경로로 받지 않는다, client가 transport 경로 한 마디로 전부 인코딩). 오늘만, 날짜·방향을 보내지 않는다. 일반철도 키는
+  부르지 않고 404. 404 code → 안정된 reason, code 없는 404 → 503 `upstream_auth`, 출도착 503 `EXPORT_DISABLED` → 404 `flights_disabled`,
+  나머지 503은 `Retry-After` 전달. client는 lane(주유소 4·출도착 2·주차 2·시간표 2)마다 동시 상한·회로를 따로 둬 느린 출도착이 주유소
+  시트를 굶기지 않는다. 캐시 TTL 출도착 60초·주차 120초·시간표 60초(근거 `docs/integrations/kor-travel-transport.md` §2).
+- 웹: `FeatureDetailCardBody`에 `TransportPlaceInsights` — 공항 "오늘 운항"(출발/도착 `aria-pressed`, 지난 편 접기, 10편 + 더 보기,
+  변경 시각), "주차장 현황"(합계·평소 대비·주차장별 여유/전체 면·점유 막대·관측 시각) + "주차 통계"(요일 버튼·24칸 띠·숫자 표 =
+  공통 VirtualTable, `weekday_hour_available=false`면 없음), 지하철역 노선별 다음 열차 3개·첫차·막차·접은 전체 시간표(VirtualTable).
+  플래그 false·옛 서버면 칸·요청 0건. 칸마다 따로 강등(404 = 칸 없음, 503 = 다시 시도).
+- 시험: pytest 단위 새 15(client) + 카드 4 + 계약 1(+ golden 공항·역 카드), 통합 새 30(라우트) + 카드 8, vitest 새 25(14 섹션 + 11 계산) + golden 1,
+  mocked e2e `place-transport-detail.e2e.ts`(4, `test:e2e:map-canvas`에 등록), live SRCH-057·058(실행 안 함). Playwright 미실행(N150 전용).
+
 ## 2026-12-02 (claude) — 주유소 상세 transport 직접: 적대 리뷰 2건(APPROVE_WITH_CHANGES) 반영
 
 - 꺼짐 깜빡임: 주유소 상세 응답에 `fuel_insights_available`(서버 client 있음 + `natural_key`). false면 첫 화면부터 예전 시트이고

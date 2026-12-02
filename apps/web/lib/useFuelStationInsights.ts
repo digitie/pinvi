@@ -42,7 +42,11 @@ function classify(err: unknown): InsightState<never> {
 
 type Keyed<T> = { key: string } & InsightState<T>;
 
-function useRemote<T>(
+/**
+ * `key`가 바뀔 때마다 한 번 부르는 transport 상세 요청(주유소·공항·역 시간표 공용). `key`가 null이면 부르지 않는다
+ * (꺼진 배포·대상 없음 — 요청 0건). 두 번째 값은 같은 key로 다시 부르는 재시도다.
+ */
+export function useRemote<T>(
   key: string | null,
   load: (signal: AbortSignal) => Promise<T>,
 ): [InsightState<T> | undefined, () => void] {

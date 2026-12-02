@@ -39,6 +39,7 @@ from app.clients.kor_travel_map import (
     KorTravelMapUnavailable,
 )
 from app.clients.kor_travel_map_weather import create_map_weather_client
+from app.clients.kor_travel_transport import OptionalKorTravelTransportClientDep
 from app.clients.kor_travel_weather import OptionalKorTravelWeatherClientDep
 from app.clients.naver_local import NaverLocalClient, NaverLocalClientDep
 from app.core.bbox import MAX_ZOOM, MIN_ZOOM, parse_bbox
@@ -81,7 +82,11 @@ from app.services.category_labels import (
     CategoryLabels,
     get_category_labels,
 )
-from app.services.feature_detail import best_match_enrichment, build_detail_card
+from app.services.feature_detail import (
+    apply_transport_availability,
+    best_match_enrichment,
+    build_detail_card,
+)
 from app.services.feature_request import find_active_suggestion_by_external_ref
 from app.services.feature_selection import FeatureSelectionError, build_in_bounds_selection
 from app.services.transport_place_overlap import (
@@ -818,9 +823,14 @@ async def get_feature_detail_card(
     client: KorTravelMapHttpClientDep,
     kakao_local: KakaoLocalClientDep,
     naver_local: NaverLocalClientDep,
+    transport_exports: OptionalKorTravelTransportClientDep,
     providers: Annotated[str | None, Query()] = None,
 ) -> Envelope[FeatureDetailCard]:
-    """단일 대기 예산으로 정본 상세를 읽고 늦은 선택 정보는 부분 카드로 표시한다."""
+    """단일 대기 예산으로 정본 상세를 읽고 늦은 선택 정보는 부분 카드로 표시한다.
+
+    공항·지하철역 카드는 `transport_ref`와 함께 원천 직결 상세를 부를 수 있는지(`airport_insights_available`·
+    `station_timetable_available`, ADR-086)를 싣는다. 이 경로는 transport를 부르지 않는다 — 웹이 그 칸을 열 때 부른다.
+    """
     requested = _parse_providers(providers)
     started = time.perf_counter()
     durations: dict[str, float] = {}
@@ -882,6 +892,7 @@ async def get_feature_detail_card(
                     )
                     card.degraded_providers.extend(p for p in requested if p not in completed)
         assert card is not None
+        apply_transport_availability(card, exports_enabled=transport_exports is not None)
         # 완료 순서가 달라도 category 신호는 앞에 두고 provider 저하는 요청 순서로 고정한다.
         order: dict[str, int] = {provider: index for index, provider in enumerate(requested)}
         card.degraded_providers.sort(key=lambda name: order.get(name, -1))

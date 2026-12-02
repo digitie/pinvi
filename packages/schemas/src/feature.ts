@@ -435,6 +435,50 @@ export type VisitGuide = z.infer<typeof VisitGuideSchema>;
 export const OperatingStatusSchema = z.enum(['operating', 'temporarily_closed']);
 export type OperatingStatus = z.infer<typeof OperatingStatusSchema>;
 
+// ── kor-travel-transport 조회 키(Map `transport_ref`, ADR-086) ─────────────────────────────────────
+// 공항·역·항구 place에만 있다. 서버는 이 키로 transport service export(출도착·주차·역 시간표)를 부른다.
+const transportText = z.string().min(1).max(400);
+const optionalTransportText = transportText.nullable().optional().catch(null);
+
+export const AirportTransportRefSchema = z.object({
+  kind: z.literal('airport'),
+  iata_code: z.string().regex(/^[A-Z0-9]{3}$/),
+  icao_code: z.string().nullable().optional().catch(null),
+});
+export type AirportTransportRef = z.infer<typeof AirportTransportRefSchema>;
+
+export const RailStationLineRefSchema = z.object({
+  identity_key: transportText,
+  source: transportText,
+  operator_name: optionalTransportText,
+  line_name: optionalTransportText,
+  station_number: optionalTransportText,
+  /** 서버 계산 — false(일반철도·KTX)면 그 노선의 시간표 칸을 그리지도 부르지도 않는다. */
+  timetable_supported: z.boolean().default(false),
+});
+export type RailStationLineRef = z.infer<typeof RailStationLineRefSchema>;
+
+export const RailStationTransportRefSchema = z.object({
+  kind: z.literal('rail_station'),
+  anchor_identity_key: transportText,
+  lines: z.array(RailStationLineRefSchema).min(1).max(256),
+});
+export type RailStationTransportRef = z.infer<typeof RailStationTransportRefSchema>;
+
+export const FerryPortTransportRefSchema = z.object({
+  kind: z.literal('ferry_port'),
+  port_key: transportText,
+  source: transportText,
+  port_id: transportText,
+});
+
+export const TransportRefSchema = z.discriminatedUnion('kind', [
+  AirportTransportRefSchema,
+  RailStationTransportRefSchema,
+  FerryPortTransportRefSchema,
+]);
+export type TransportRef = z.infer<typeof TransportRefSchema>;
+
 export const PlaceDetailCardSchema = z.object({
   ...detailCardBase,
   kind: z.literal('place'),
@@ -453,6 +497,14 @@ export const PlaceDetailCardSchema = z.object({
   visit_guide: VisitGuideSchema.nullable().default(null).catch(null),
   /** 보조 소개(위키백과, ADR-082). 어긋난 항목만 빠지고 카드·다른 항목은 그대로다. */
   introduction_supplements: IntroductionSupplementsSchema,
+  /** transport 조회 키(공항·역·항구). 모르는 kind·어긋난 값·없는 필드는 null — 카드는 그대로다. */
+  transport_ref: TransportRefSchema.nullable().optional().catch(null),
+  /**
+   * 서버가 정한 원천 직결 상세 가능 여부(ADR-086). false·없는 필드(옛 서버)면 공항·역 칸을 그리지도 요청하지도
+   * 않는다 — 꺼진 배포의 첫 화면은 예전 카드 그대로다.
+   */
+  airport_insights_available: z.boolean().optional().catch(undefined),
+  station_timetable_available: z.boolean().optional().catch(undefined),
 });
 export const EventDetailCardSchema = z.object({
   ...detailCardBase,

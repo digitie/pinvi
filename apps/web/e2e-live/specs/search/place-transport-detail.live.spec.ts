@@ -1,0 +1,171 @@
+/**
+ * SRCH-057..058 — 공항·지하철역 장소 상세(ADR-086). PinVi 서버가 kor-travel-transport service export를 직접 읽는다.
+ * Read-only on prod. UI: components/map/TransportPlaceInsights.tsx → AirportInsights(AirportFlights·AirportParking·
+ * ParkingPattern) / StationTimetables. testid 접두어 `feature-detail-card-body-airport-*`·`-station-*`.
+ *
+ * transport 설정(Manager 배선 PINVI_KOR_TRAVEL_TRANSPORT_BASE_URL·_SERVICE_TOKEN)이 없거나 Map 상세에 transport_ref가 아직
+ * 없으면(주간·월간 적재 전) 카드 플래그가 false다 — 그때는 "칸도 요청도 없음"만 확인하고 나머지는 skip한다.
+ */
+import { expect, test, type Page, type Response } from '@playwright/test';
+import { loginAsUser, shot } from '../../helpers/live';
+import { gotoExplore, modal, searchPickOpenDetail } from '../../helpers/search';
+
+const ID = 'feature-detail-card-body';
+
+interface TransportCard {
+  transport_ref?: {
+    kind: string;
+    iata_code?: string;
+    lines?: { identity_key: string; source: string; timetable_supported?: boolean }[];
+  } | null;
+  airport_insights_available?: boolean;
+  station_timetable_available?: boolean;
+}
+
+const isPath = (re: RegExp) => (res: Response) => re.test(new URL(res.url()).pathname);
+
+/** 상세 시트를 연 뒤 공항·역 요청 경로를 모은다(시트를 열기 전에 듣기 시작한다). */
+function recordTransportCalls(page: Page): string[] {
+  const seen: string[] = [];
+  page.on('request', (req) => {
+    const url = new URL(req.url());
+    if (/\/transport\/(airports\/iata|rail-stations)\//.test(url.pathname))
+      seen.push(url.pathname + url.search);
+  });
+  return seen;
+}
+
+test.describe('SRCH 교통 장소 상세', () => {
+  test.beforeEach(async ({ page }) => {
+    await loginAsUser(page);
+    await gotoExplore(page);
+  });
+
+  test('SRCH-057 김포국제공항 — 오늘 운항·주차장 현황·평소 대비', async ({ page }, ti) => {
+    const seen = recordTransportCalls(page);
+    const flightsPromise = page
+      .waitForResponse(isPath(/\/transport\/airports\/iata\/[A-Z]{3}\/flights$/), {
+        timeout: 45_000,
+      })
+      .catch(() => null);
+    const parkingPromise = page
+      .waitForResponse(isPath(/\/transport\/airports\/iata\/[A-Z]{3}\/parking$/), {
+        timeout: 45_000,
+      })
+      .catch(() => null);
+    const { card } = await searchPickOpenDetail(
+      page,
+      '김포국제공항',
+      (r) => r.source === 'feature' && r.name === '김포국제공항',
+    );
+    const transport = card as unknown as TransportCard;
+    ti.annotations.push({
+      type: 'data',
+      description: `transport_ref=${JSON.stringify(transport.transport_ref ?? null)} available=${String(transport.airport_insights_available)}`,
+    });
+    if (transport.airport_insights_available !== true) {
+      // 꺼진 배포·적재 전: 칸도 요청도 없다.
+      await page.waitForTimeout(1_500);
+      await expect(modal.body(page).getByTestId(`${ID}-airport-flights`)).toHaveCount(0);
+      expect(seen, 'no airport requests when the flag is off').toEqual([]);
+      test.skip(
+        true,
+        'airport_insights_available=false — transport 배선·Map transport_ref 적재 후 의미가 있다',
+      );
+      return;
+    }
+    expect(transport.transport_ref?.kind).toBe('airport');
+    expect(transport.transport_ref?.iata_code).toBe('GMP');
+
+    const flights = await flightsPromise;
+    expect(flights, 'flights response').not.toBeNull();
+    const flightsSection = modal.body(page).getByTestId(`${ID}-airport-flights`);
+    if (flights!.status() === 200) {
+      await expect(flightsSection).toHaveAttribute('data-state', 'ok');
+      const rows = flightsSection.getByTestId(`${ID}-airport-flights-flight`);
+      const empty = flightsSection.getByTestId(`${ID}-airport-flights-empty`);
+      await expect(rows.first().or(empty)).toBeVisible();
+      expect(await rows.count()).toBeLessThanOrEqual(10);
+      await flightsSection.getByTestId(`${ID}-airport-flights-direction-arrival`).click();
+      await expect(
+        flightsSection.getByTestId(`${ID}-airport-flights-direction-arrival`),
+      ).toHaveAttribute('aria-pressed', 'true');
+    } else {
+      expect([404, 503]).toContain(flights!.status());
+      if (flights!.status() === 503)
+        await expect(flightsSection.getByTestId(`${ID}-airport-flights-error`)).toBeVisible();
+      else await expect(flightsSection).toHaveCount(0);
+    }
+
+    const parking = await parkingPromise;
+    expect(parking, 'parking response').not.toBeNull();
+    const parkingSection = modal.body(page).getByTestId(`${ID}-airport-parking`);
+    if (parking!.status() === 200) {
+      const body = (await parking!.json()) as {
+        data: { lots: unknown[]; weekday_hour_available: boolean };
+      };
+      await expect(parkingSection.getByTestId(`${ID}-airport-parking-lot`)).toHaveCount(
+        body.data.lots.length,
+      );
+      await expect(
+        parkingSection.getByTestId(`${ID}-airport-parking-lot-spaces`).first(),
+      ).toContainText(/여유 [\d,]+ \/ 전체 [\d,]+면/);
+      await expect(parkingSection.getByTestId(`${ID}-airport-parking-pattern`)).toHaveCount(
+        body.data.weekday_hour_available ? 1 : 0,
+      );
+    } else {
+      expect([404, 503]).toContain(parking!.status());
+    }
+    // 오늘 한 번씩 — 방향 전환은 다시 부르지 않는다.
+    expect(seen.filter((p) => p.endsWith('/flights'))).toHaveLength(1);
+    expect(seen.filter((p) => p.endsWith('/parking'))).toHaveLength(1);
+    await shot(page, 'SRCH-057', 'airport-detail');
+  });
+
+  test('SRCH-058 서울역 — 일반철도 노선은 부르지 않고 도시철도 노선별 시간표', async ({
+    page,
+  }, ti) => {
+    const seen = recordTransportCalls(page);
+    const { card } = await searchPickOpenDetail(
+      page,
+      '서울역',
+      (r) => r.source === 'feature' && r.name === '서울역',
+    );
+    const transport = card as unknown as TransportCard;
+    const lines =
+      transport.transport_ref?.kind === 'rail_station' ? (transport.transport_ref.lines ?? []) : [];
+    ti.annotations.push({
+      type: 'data',
+      description: `lines=${lines.map((l) => `${l.identity_key}:${String(l.timetable_supported)}`).join(', ')}`,
+    });
+    if (transport.station_timetable_available !== true) {
+      await page.waitForTimeout(1_500);
+      expect(seen).toEqual([]);
+      test.skip(
+        true,
+        'station_timetable_available=false — transport 배선·Map transport_ref 적재 후 의미가 있다',
+      );
+      return;
+    }
+    const supported = lines.filter((l) => l.timetable_supported).slice(0, 8);
+    await expect
+      .poll(() => seen.filter((p) => p.includes('/rail-stations/timetable')).length, {
+        timeout: 20_000,
+      })
+      .toBe(supported.length);
+    // 일반철도·KTX 키는 부르지 않는다.
+    expect(seen.some((p) => decodeURIComponent(p).includes('kric_general_portal:'))).toBe(false);
+    const station = modal.body(page).getByTestId(`${ID}-station`);
+    await expect(station).toContainText('실시간 도착 정보가 아닙니다');
+    const lineSections = station.getByTestId(`${ID}-station-line`);
+    await expect(lineSections.first()).toBeVisible({ timeout: 20_000 });
+    const groupOrNotice = lineSections
+      .first()
+      .getByTestId(`${ID}-station-line-group`)
+      .first()
+      .or(lineSections.first().getByTestId(`${ID}-station-line-notice`))
+      .or(lineSections.first().getByTestId(`${ID}-station-line-error`));
+    await expect(groupOrNotice).toBeVisible({ timeout: 20_000 });
+    await shot(page, 'SRCH-058', 'station-detail');
+  });
+});

@@ -1,18 +1,29 @@
 """kor-travel-transport service export client (ADR-086) — `docs/integrations/kor-travel-transport.md`.
 
 PinVi 서버가 transport의 token 보호 service export(`/v1/service/exports/*`)를 Map을 거치지 않고 직접 읽는다.
-지금은 주유소 상세(가격 등급·지역 비교·30일 가격 이력)만 쓰고, 공항 운항·주차·지하철 시간표 export가 같은
-client에 메서드로 붙는다(`_get_export`가 공통 전송·오류 의미를 맡는다).
+주유소 상세(가격 등급·지역 비교·30일 가격 이력), 공항 상세(오늘 출도착·주차 현황과 평소 대비), 지하철역 시간표가
+같은 client의 메서드다(`_get_export`가 공통 전송·오류 의미를 맡는다).
 
 - 인증: `X-Kor-Travel-Transport-Service-Token` 헤더. 토큰은 로그·오류 메시지에 싣지 않는다(API 호출 로그는
   URL만 남긴다). 토큰이 틀리거나 접속 주소가 allowlist 밖이면 transport는 code 없는 404(경로 은닉)나 gateway
   403을 낸다.
 - 재시도 0회. 사용자가 연 시트의 요청이고 transport 쪽 handler 상한이 25초다. 연결은 짧게(2초) 끊고 읽기 상한은
-  export마다 다르다(가격 분포 30초 — 식은 전국 가격 색인 첫 적재를 덮는다, 가격 이력 10초).
-- worker당 동시 호출 상한(4) — 운영 gateway의 export 동시 상한(6)을 Map과 나눠 쓴다. 꽉 차면 1.5초까지 자리를
-  기다리고 그래도 없으면 `BULKHEAD_FULL`이다. 전송 실패가 이어지면 회로를 연다(`_resilience.TransportCircuit`).
-- 성공 응답만 process-local TTL 캐시에 둔다(5분, uni_id + 유종). 가격 통계 세대는 약 8시간 주기라 짧은 캐시로
-  충분하고, 404·503은 캐시하지 않는다(다음 세대·재시도에서 풀릴 수 있다).
+  export마다 다르다(가격 분포 30초 — 식은 전국 가격 색인 첫 적재를 덮는다, 가격 이력 10초, 출도착·주차 30초 —
+  transport handler 상한 25초보다 길게, 역 시간표 10초).
+- 동시 호출 상한과 회로는 **상세 종류(lane)마다 따로**다 — 주유소 4, 출도착 2, 주차 2, 역 시간표 2(worker당).
+  제공기관을 기다리는 느린 출도착(최대 20초)이 주유소·주차·시간표의 자리를 잡거나 회로를 열지 않게 한다. 꽉 차면
+  1.5초까지 자리를 기다리고 그래도 없으면 `BULKHEAD_FULL`이다. 전송 실패가 이어지면 그 lane의 회로를 연다
+  (`_resilience.TransportCircuit`). 운영 gateway는 상세 경로 전체에 동시 8(`transport_export_detail`)을 두고 넘으면
+  503 `EXPORT_BUSY`다.
+- 성공 응답만 process-local TTL 캐시에 둔다. 404·503은 캐시하지 않는다(다음 세대·재시도에서 풀릴 수 있다).
+  - 주유소 5분(uni_id + 유종) — 가격 통계 세대는 약 8시간 주기다.
+  - 출도착 60초(IATA + 한국 날짜) — transport가 제공기관 응답을 이미 5분 캐시·single-flight로 나눠 쓴다. PinVi
+    캐시는 같은 worker의 연달은 열기만 흡수하고 transport 캐시 위에 지연을 거의 더하지 않게 짧게 둔다.
+  - 주차 120초(IATA) — 공항 주차 수집 주기가 5분이다. 그보다 짧게 둬 관측이 화면에 늦게 닿는 시간을 줄인다.
+  - 역 시간표 60초(키 + 한국 날짜) — 응답의 "다음 열차 3개"는 열차가 지나가면 바뀐다(transport ETag도 그때 바뀐다).
+    도시철도 배차가 수 분이라 길게 두면 이미 떠난 열차를 "다음 열차"로 보인다.
+- 출도착·역 시간표는 **날짜를 보내지 않는다** — transport가 자기 한국 날짜(오늘)로 답한다. PinVi 시계로 날짜를 정해
+  보내면 자정 무렵 두 시계가 어긋날 때 422가 될 수 있다. 오늘이 아닌 날짜·다른 공항을 미리 데우지 않는다.
 
 **경로는 이 모듈의 문자열 리터럴로만 둔다** — 검색·계약 대조가 소스에서 바로 보이게 한다.
 """
@@ -22,11 +33,14 @@ from __future__ import annotations
 import asyncio
 import copy
 import logging
+import re
 import time
 from collections import OrderedDict
 from collections.abc import AsyncIterator, Callable, Mapping
 from contextlib import asynccontextmanager
-from typing import Annotated, Any, Final
+from datetime import date
+from typing import Annotated, Any, Final, Literal
+from urllib.parse import quote
 
 import httpx
 from fastapi import Depends, FastAPI, Request, status
@@ -46,6 +60,14 @@ _FUEL_DISTRIBUTION_PATH: Final = (
     "/v1/service/exports/fuel-stations/{station_key}/price-distribution"
 )
 _FUEL_HISTORY_PATH: Final = "/v1/service/exports/fuel-stations/{station_key}/price-history"
+_AIRPORT_FLIGHTS_PATH: Final = "/v1/service/exports/airports/{iata}/flights"
+_AIRPORT_PARKING_PATH: Final = "/v1/service/exports/airports/{iata}/parking"
+_RAIL_TIMETABLE_PATH: Final = "/v1/service/exports/rail-stations/{identity_key}/timetable"
+
+#: 일반철도·KTX 역 키 접두어 — transport에 역 하나의 시간표 원천이 없다(404 `RAIL_STATION_TIMETABLE_UNSUPPORTED`).
+#: 이 접두어의 키는 부르지 않는다(transport `docs/service-rail-station-detail.md` "일반철도").
+GENERAL_RAIL_KEY_PREFIX: Final = "kric_general_portal:"
+GENERAL_RAIL_SOURCE: Final = "kric_general_portal"
 
 CONNECT_TIMEOUT_SECONDS: Final = 2.0
 #: 가격 분포 read timeout — transport 권장 30초(최소 15초). 식은 cache 첫 요청이 transport의 code 있는 503
@@ -53,12 +75,21 @@ CONNECT_TIMEOUT_SECONDS: Final = 2.0
 DISTRIBUTION_READ_TIMEOUT_SECONDS: Final = 30.0
 #: 가격 이력 read timeout — transport 권장 10초(문장 상한 3초 + 연결 대기 여유).
 HISTORY_READ_TIMEOUT_SECONDS: Final = 10.0
+#: 출도착·주차 read timeout — transport 권장 30초(handler 상한 25초보다 길게 — code 있는 503이 닿게).
+AIRPORT_READ_TIMEOUT_SECONDS: Final = 30.0
+#: 역 시간표 read timeout — transport 권장 10초(역 1곳 인덱스 조회, 평소 수십 ms).
+TIMETABLE_READ_TIMEOUT_SECONDS: Final = 10.0
 #: 30일 x 유종 몇 개는 보통 한 페이지다. 넘치면 `has_more`로 잘렸음을 알린다(다음 페이지는 읽지 않는다).
 HISTORY_PAGE_LIMIT: Final = 1000
 _MAX_CONCURRENCY: Final = 4
+#: 공항·역 상세 lane의 worker당 동시 상한(주유소 lane은 `_MAX_CONCURRENCY`).
+_DETAIL_LANE_CONCURRENCY: Final = 2
 #: 동시 상한이 찼을 때 자리를 기다리는 시간. 넘으면 `BULKHEAD_FULL`(대기열을 길게 두지 않는다).
 _SLOT_WAIT_SECONDS: Final = 1.5
 _CACHE_TTL_SECONDS: Final = 300.0
+FLIGHTS_CACHE_TTL_SECONDS: Final = 60.0
+PARKING_CACHE_TTL_SECONDS: Final = 120.0
+TIMETABLE_CACHE_TTL_SECONDS: Final = 60.0
 _CACHE_MAX_ENTRIES: Final = 512
 #: Retry-After 상한(transport 최대값 3600초 — 공개 통계 세대 없음).
 _MAX_RETRY_AFTER_SECONDS: Final = 3600
@@ -136,13 +167,31 @@ class _TtlCache:
         # 호출자가 본문을 고쳐도 캐시가 오염되지 않게 사본을 준다.
         return copy.deepcopy(body)
 
-    def put(self, key: tuple[str, ...], body: dict[str, Any]) -> None:
+    def put(
+        self, key: tuple[str, ...], body: dict[str, Any], *, ttl_seconds: float | None = None
+    ) -> None:
+        """``ttl_seconds``가 없으면 기본 TTL. 기본 TTL이 0 이하면(캐시 꺼짐) 아무것도 두지 않는다."""
         if self._ttl <= 0:
             return
-        self._store[key] = (self._clock() + self._ttl, copy.deepcopy(body))
+        ttl = self._ttl if ttl_seconds is None else min(ttl_seconds, self._ttl)
+        self._store[key] = (self._clock() + ttl, copy.deepcopy(body))
         self._store.move_to_end(key)
         while len(self._store) > self._max:
             self._store.popitem(last=False)
+
+
+#: 동시 상한·회로를 따로 두는 상세 종류. 값은 bulkhead 거절 지표의 ``scope`` label이다.
+Lane = Literal["fuel", "flights", "parking", "rail"]
+
+
+class _LaneGuard:
+    """lane 하나의 동시 상한 + 회로."""
+
+    def __init__(self, concurrency: int, clock: Callable[[], float]) -> None:
+        if concurrency < 1:
+            raise ValueError("lane 동시 상한은 양수여야 합니다.")
+        self.slots = asyncio.Semaphore(concurrency)
+        self.circuit = TransportCircuit(clock=clock)
 
 
 class KorTravelTransportClient:
@@ -154,6 +203,7 @@ class KorTravelTransportClient:
         *,
         service_token: str,
         max_concurrent_requests: int = _MAX_CONCURRENCY,
+        detail_lane_concurrency: int = _DETAIL_LANE_CONCURRENCY,
         slot_wait_seconds: float = _SLOT_WAIT_SECONDS,
         cache_ttl_seconds: float = _CACHE_TTL_SECONDS,
         cache_max_entries: int = _CACHE_MAX_ENTRIES,
@@ -166,9 +216,13 @@ class KorTravelTransportClient:
             raise ValueError("max_concurrent_requests는 양수여야 합니다.")
         self._http = http
         self._headers = {SERVICE_TOKEN_HEADER: token}
-        self._slots = asyncio.Semaphore(max_concurrent_requests)
+        self._lanes: dict[Lane, _LaneGuard] = {
+            "fuel": _LaneGuard(max_concurrent_requests, clock),
+            "flights": _LaneGuard(detail_lane_concurrency, clock),
+            "parking": _LaneGuard(detail_lane_concurrency, clock),
+            "rail": _LaneGuard(detail_lane_concurrency, clock),
+        }
         self._slot_wait_seconds = slot_wait_seconds
-        self._circuit = TransportCircuit(clock=clock)
         self._cache = _TtlCache(
             ttl_seconds=cache_ttl_seconds, max_entries=cache_max_entries, clock=clock
         )
@@ -182,18 +236,20 @@ class KorTravelTransportClient:
         *,
         params: Mapping[str, str | int] | None = None,
         read_timeout: float,
+        lane: Lane = "fuel",
     ) -> dict[str, Any]:
         """export GET 하나. 200 본문 dict를 돌려주고 나머지는 위 예외로 바꾼다."""
+        guard = self._lanes[lane]
         try:
             # 식은 cache의 가격 분포 한 건이 수 초를 잡을 수 있다 — 바로 거절하지 않고 잠깐 기다린다.
-            await asyncio.wait_for(self._slots.acquire(), timeout=self._slot_wait_seconds)
+            await asyncio.wait_for(guard.slots.acquire(), timeout=self._slot_wait_seconds)
         except TimeoutError as exc:
-            BULKHEAD_REJECTIONS.labels(provider="kor_travel_transport", scope="all").inc()
+            BULKHEAD_REJECTIONS.labels(provider="kor_travel_transport", scope=lane).inc()
             raise KorTravelTransportUnavailable(
                 "kor-travel-transport 동시 호출 상한 — 호출하지 않음", code="BULKHEAD_FULL"
             ) from exc
         try:
-            token = self._circuit.acquire()
+            token = guard.circuit.acquire()
             if token is None:
                 raise KorTravelTransportUnavailable(
                     "kor-travel-transport 회로 열림 — 호출하지 않음", code="CIRCUIT_OPEN"
@@ -206,38 +262,37 @@ class KorTravelTransportClient:
                     timeout=httpx.Timeout(read_timeout, connect=CONNECT_TIMEOUT_SECONDS),
                 )
             except httpx.TimeoutException as exc:
-                if self._circuit.failure(token):
-                    logger.warning("kor_travel_transport.circuit_open")
+                if guard.circuit.failure(token):
+                    logger.warning("kor_travel_transport.circuit_open", extra={"lane": lane})
                 raise KorTravelTransportUnavailable(
                     f"kor-travel-transport 시간 초과({type(exc).__name__})", code="UPSTREAM_TIMEOUT"
                 ) from exc
             except httpx.HTTPError as exc:
-                if self._circuit.failure(token):
-                    logger.warning("kor_travel_transport.circuit_open")
+                if guard.circuit.failure(token):
+                    logger.warning("kor_travel_transport.circuit_open", extra={"lane": lane})
                 raise KorTravelTransportUnavailable(
                     f"kor-travel-transport 요청 실패({type(exc).__name__})",
                     code="UPSTREAM_UNAVAILABLE",
                 ) from exc
             except BaseException:
-                self._circuit.release(token)
+                guard.circuit.release(token)
                 raise
             # 응답이 왔다 — code 있는 503(세대 없음·문장 상한)은 연결 장애가 아니라 회로를 열지 않는다.
             if (
                 resp.status_code >= status.HTTP_500_INTERNAL_SERVER_ERROR
                 and _problem_code(resp) is None
             ):
-                if self._circuit.failure(token):
-                    logger.warning("kor_travel_transport.circuit_open")
+                if guard.circuit.failure(token):
+                    logger.warning("kor_travel_transport.circuit_open", extra={"lane": lane})
             else:
-                self._circuit.success(token)
-            return self._unwrap(resp)
+                guard.circuit.success(token)
+            return self._unwrap(resp, kind=lane)
         finally:
-            self._slots.release()
+            guard.slots.release()
 
     @staticmethod
-    def _unwrap(resp: httpx.Response) -> dict[str, Any]:
+    def _unwrap(resp: httpx.Response, *, kind: str) -> dict[str, Any]:
         sc = resp.status_code
-        kind = "price-distribution" if resp.request.url.path.endswith("distribution") else "export"
         if sc == status.HTTP_200_OK:
             try:
                 body = resp.json()
@@ -321,6 +376,84 @@ class KorTravelTransportClient:
         )
         self._cache.put(key, body)
         return body
+
+    # ── 공항 상세 (transport `docs/service-airport-detail.md`) ────────────────────────────
+
+    async def airport_flights(self, iata: str, *, today: date) -> dict[str, Any]:
+        """오늘(transport 한국 날짜) 출발·도착 전체(방향 미확인 포함). 본문 = ``{meta, airport_code, local_date,
+        direction, source, status, items}``.
+
+        ``today``는 캐시 키에만 쓴다(PinVi 한국 날짜) — 요청에는 날짜를 싣지 않는다(모듈 머리말).
+        """
+        code = _checked_iata(iata)
+        key = ("airport-flights", code, today.isoformat())
+        cached = self._cache.get(key)
+        if cached is not None:
+            return cached
+        body = await self._get_export(
+            _AIRPORT_FLIGHTS_PATH.format(iata=code),
+            read_timeout=AIRPORT_READ_TIMEOUT_SECONDS,
+            lane="flights",
+        )
+        self._cache.put(key, body, ttl_seconds=FLIGHTS_CACHE_TTL_SECONDS)
+        return body
+
+    async def airport_parking(self, iata: str) -> dict[str, Any]:
+        """주차장별 현황·합계·평소 대비·요일·시간대 패턴. 본문 = ``{meta, airport_code, airport_name, totals, lots,
+        typical_now, weekday_hour_available, weekday_hour}``."""
+        code = _checked_iata(iata)
+        key = ("airport-parking", code)
+        cached = self._cache.get(key)
+        if cached is not None:
+            return cached
+        body = await self._get_export(
+            _AIRPORT_PARKING_PATH.format(iata=code),
+            read_timeout=AIRPORT_READ_TIMEOUT_SECONDS,
+            lane="parking",
+        )
+        self._cache.put(key, body, ttl_seconds=PARKING_CACHE_TTL_SECONDS)
+        return body
+
+    # ── 지하철역 시간표 (transport `docs/service-rail-station-detail.md`) ─────────────────
+
+    async def rail_station_timetable(self, identity_key: str, *, today: date) -> dict[str, Any]:
+        """도시철도 역(노선 하나) 오늘 시간표 — 행선지별 다음 열차·첫차·막차·전체 예정.
+
+        ``identity_key``는 transport 원래 형식(``운영기관|노선|역번호|역명``)이고 경로 한 마디로 전부 인코딩한다
+        (``/``·한글·공백 포함). 일반철도 키(``kric_general_portal:``)는 부르지 않는다 — ``ValueError``.
+        """
+        if not identity_key or len(identity_key) > IDENTITY_KEY_MAX_LENGTH:
+            raise ValueError("철도역 키 길이가 맞지 않습니다.")
+        if is_general_rail_key(identity_key):
+            raise ValueError("일반철도·KTX 역 키는 시간표가 없습니다.")
+        key = ("rail-timetable", identity_key, today.isoformat())
+        cached = self._cache.get(key)
+        if cached is not None:
+            return cached
+        body = await self._get_export(
+            _RAIL_TIMETABLE_PATH.format(identity_key=quote(identity_key, safe="")),
+            read_timeout=TIMETABLE_READ_TIMEOUT_SECONDS,
+            lane="rail",
+        )
+        self._cache.put(key, body, ttl_seconds=TIMETABLE_CACHE_TTL_SECONDS)
+        return body
+
+
+#: transport 철도역 키 길이 상한(`rail_station_references.identity_key`, OpenAPI maxLength 400).
+IDENTITY_KEY_MAX_LENGTH: Final = 400
+_IATA_RE: Final = re.compile(r"^[A-Za-z]{3}$")
+
+
+def _checked_iata(iata: str) -> str:
+    """transport 경로 패턴과 같은 IATA(영문 3자)만 받아 대문자로 — 경로 주입을 여기서도 막는다."""
+    if not _IATA_RE.fullmatch(iata):
+        raise ValueError(f"IATA 코드 형식이 아닙니다: {iata!r}")
+    return iata.upper()
+
+
+def is_general_rail_key(identity_key: str, source: str | None = None) -> bool:
+    """일반철도·KTX 행인가 — 키 접두어나 transport ``source``로 정한다(둘 중 하나면 참)."""
+    return identity_key.startswith(GENERAL_RAIL_KEY_PREFIX) or source == GENERAL_RAIL_SOURCE
 
 
 def transport_exports_configured(app_settings: Settings) -> bool:

@@ -411,3 +411,170 @@ class FuelStationPriceTrendResponse(BaseModel):
     #: 한 페이지(1000행)를 넘어 오래된 쪽이 잘렸다.
     truncated: bool
     items: list[FuelStationPricePoint] = Field(default_factory=list)
+
+
+# ── 공항 상세·지하철역 시간표 — kor-travel-transport service export 직접 (ADR-086) ────────────────
+# transport `AirportFlightsExport`·`AirportParkingExport`·`RailStationTimetableExport` 투영. 읽는 필드만 두고
+# 나머지(주차장 내부 정수 id·`status_level`·`marker_at` 등)는 버린다. 키는 Map 상세 `transport_ref`의 IATA·역 키다.
+
+ParkingComparison = Literal["busier", "usual", "quieter", "insufficient"]
+
+
+class AirportFlight(_Upstream):
+    """오늘 한 편(코드셰어 합침). 시각은 UTC aware — 화면이 한국 시각으로 보인다."""
+
+    #: ``departure``·``arrival``. transport는 방향 미확인 편도 낸다(그 밖의 값) — 화면은 두 방향 목록에만 넣는다.
+    direction: str
+    flight_number: str
+    codeshare_flight_numbers: list[str] = Field(default_factory=list)
+    airline: str | None = None
+    scheduled_at: AwareDatetime
+    #: 변경 예정 시각. 없으면 null.
+    estimated_at: AwareDatetime | None = None
+    origin_airport: str
+    destination_airport: str
+    #: 제공기관 상태 문구 원문("출발"·"지연"·"결항" …). 해석하지 않는다.
+    status: str | None = None
+    line_type: str | None = None
+
+
+class AirportFlightsResponse(BaseModel):
+    """`GET /transport/airports/iata/{iata}/flights` — 오늘(한국) 출발·도착 전체, 예정 시각 순."""
+
+    iata_code: str
+    local_date: date
+    #: 키 없는 시험 환경의 예시 목록(transport ``status=sample``). 운영에는 없다 — 화면은 "예시" 표시.
+    sample: bool
+    #: transport가 제공기관에서 목록을 받은 시각(캐시 적중이면 캐시 시각).
+    collected_at: AwareDatetime | None = None
+    items: list[AirportFlight] = Field(default_factory=list)
+
+
+class AirportParkingTypical(_Upstream):
+    """같은 요일·시(한국) 지난 28일 평소. ``occupancy_ratio``의 분모는 지금 총면이다."""
+
+    sample_days: int
+    occupancy_ratio: float
+
+
+class AirportParkingLot(_Upstream):
+    parking_lot_name: str
+    terminal: str | None = None
+    category: str | None = None
+    available_spaces: int
+    total_spaces: int
+    occupied_spaces: int
+    #: 점유율(%). 총면이 0이면 null.
+    occupancy_ratio: float | None = None
+    congestion_label: str | None = None
+    observed_at: AwareDatetime
+    #: 관측이 30분 이내인가. false면 화면이 "오래된 관측"을 붙인다.
+    fresh: bool
+    typical: AirportParkingTypical | None = None
+    comparison: ParkingComparison
+
+
+class AirportParkingTotals(_Upstream):
+    """신선한(30분 이내) 주차장 합. 신선한 주차장이 없으면 값이 null이다."""
+
+    lot_count: int
+    available_spaces: int | None = None
+    total_spaces: int | None = None
+    occupancy_ratio: float | None = None
+    observed_at: AwareDatetime | None = None
+
+
+class AirportParkingTypicalNow(_Upstream):
+    """공항 단위 "평소 대비". ``comparison=insufficient``면 ``label``이 null이다(비교 배지만 숨긴다)."""
+
+    weekday: int
+    hour: int
+    history_days: int
+    threshold_points: float
+    lot_count: int
+    occupancy_ratio: float | None = None
+    typical_occupancy_ratio: float | None = None
+    #: 현재 - 평소(%p).
+    difference_points: float | None = None
+    comparison: ParkingComparison
+    #: "평소보다 붐빔" · "평소와 비슷" · "평소보다 여유"(transport 문구 그대로).
+    label: str | None = None
+
+
+class AirportParkingWeekdayRow(_Upstream):
+    #: 0=월 … 6=일.
+    weekday: int = Field(ge=0, le=6)
+    weekday_name: str
+    observations: int
+    #: 0~23시 24칸 — **주차장 관측 하나당** 평균 여유 면(공항 합계 아님). 관측 없는 시는 null.
+    average_available_spaces: list[float | None] = Field(min_length=24, max_length=24)
+
+
+class AirportParkingWeekdayHour(_Upstream):
+    history_days: int
+    rows: list[AirportParkingWeekdayRow] = Field(default_factory=list)
+
+
+class AirportParkingResponse(BaseModel):
+    """`GET /transport/airports/iata/{iata}/parking` — 주차장별 현황·합계·평소 대비·요일·시간대 패턴."""
+
+    iata_code: str
+    airport_name: str
+    #: 가장 늦은 관측이 30분을 넘었다(transport ``meta.source_status=stale``, 수집 지연).
+    stale: bool
+    totals: AirportParkingTotals
+    #: 여유 면 오름차순(transport 순서).
+    lots: list[AirportParkingLot] = Field(default_factory=list)
+    typical_now: AirportParkingTypicalNow
+    #: false면 요일·시간대 사전집계가 아직 없다 — 화면은 패턴 칸만 숨긴다.
+    weekday_hour_available: bool
+    weekday_hour: AirportParkingWeekdayHour | None = None
+
+
+class RailDeparture(_Upstream):
+    """시간표 한 행. 시각은 transport 원문(``HHMMSS`` 또는 ``HH:MM``)을 ``HH:MM``으로 맞춘 값이다."""
+
+    train_number: str | None = None
+    departure_time: str | None = None
+    arrival_time: str | None = None
+    origin_name: str | None = None
+    destination_name: str | None = None
+
+
+class RailDestinationGroup(_Upstream):
+    """행선지(종착역) 하나의 열차들."""
+
+    destination_name: str | None = None
+    #: 도착 시각만 있는 종착 열차 묶음.
+    arrival_only: bool
+    first_time: str | None = None
+    last_time: str | None = None
+    #: 지금 이후 최대 3개(``next_departures_available=false``면 빈 목록).
+    next_departures: list[RailDeparture] = Field(default_factory=list)
+    departures: list[RailDeparture] = Field(default_factory=list)
+
+
+RailTimetableStatus = Literal["stored", "not_collected", "unlinked", "day_unresolved"]
+
+
+class RailStationTimetableResponse(BaseModel):
+    """`GET /transport/rail-stations/timetable?identity_key=` — 도시철도 역(노선 하나) 오늘 예정 시간표.
+
+    실시간 도착 정보가 아니다. 시간표가 없는 상태(``not_collected``·``unlinked``·``day_unresolved``)도 200이다.
+    """
+
+    identity_key: str
+    station_name: str
+    line_name: str | None = None
+    service_date: date
+    #: ``calendar``·``selected_period``·``calendar_unavailable``·``overnight_unresolved``(transport 원값).
+    basis: str
+    status: RailTimetableStatus
+    #: 최근 수집 결과 ``stored``·``no_data``·``error``·``pending``. ``no_data``는 "제공기관이 시간표를 주지 않음".
+    collection_status: str | None = None
+    #: 저장본이 24시간을 넘었다.
+    stale: bool
+    collected_at: AwareDatetime | None = None
+    source_name: str | None = None
+    next_departures_available: bool
+    groups: list[RailDestinationGroup] = Field(default_factory=list)

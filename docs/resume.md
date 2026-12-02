@@ -1,3 +1,10 @@
+## 2026-12-02 (claude) — 공항·지하철역 장소 상세 transport 직접(ADR-086) — 다음 한 작업
+
+- 브랜치 `feat/airport-station-detail-transport`(origin/main `90ae97cc` 위, 로컬 커밋 2개 — push·PR 전): Map 31292c6f 재vendor +
+  공항 운항·주차·통계 / 지하철역 시간표. 세부 `docs/integrations/kor-travel-transport.md` §3.2·§3.3·§4.2.
+- 다음 한 작업: 적대 리뷰 2인 → PR → N150 mocked `test:e2e:map-canvas`('교통 장소 상세 시트' 4건) → transport `158e9ad3` 배포 +
+  Map #1602 배포·적재(공항 월 1회·역 주 1회 — 필요하면 Map job 수동 1회) + Manager 배선 뒤 live SRCH-057·058. 모바일 앱 장소 상세는 후속.
+
 ## 2026-12-02 (claude) — 주유소 상세 transport 직접(ADR-086) — 다음 한 작업
 
 - 브랜치 `feat/fuel-detail-transport-direct`(로컬 커밋만 — push·PR 전). 세부 `docs/integrations/kor-travel-transport.md`.
