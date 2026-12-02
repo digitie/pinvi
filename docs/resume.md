@@ -1,3 +1,15 @@
+## 2026-12-03 (claude) — Expo 58.1.1 정렬(expo-doctor 외부 drift 재발)
+
+- 출처: Expo가 SDK 58 patch를 내 기대 버전이 다시 올랐다(`expo` ~58.1.1, `expo-location` ~58.0.24, `expo-router` ~58.0.34).
+  코드 변경 없이 required `mobile-doctor`가 실패해 Aggregate CI를 막았다(#854 등). 2026-11-27 #808과 같은 종류.
+- root·mobile `package.json` 정확 핀과 `scripts/check-mobile-styling.mjs` 고정값을 같은 값으로 올리고 lockfile을 갱신했다. lock 변경은
+  expo 계열과 그 전이 의존성뿐(`@expo/cli`·`@expo/metro`(중첩 metro 0.88.1)·`@expo/metro-config`·`babel-preset-expo`·`expo-modules-core`·
+  `expo-server`·`expo-file-system`·`noxcturnal` 0.2.2 등). npm이 덤으로 올린 `@babel/*`·`react-native-gesture-handler`·`ws`는 요구 범위가
+  바뀌지 않아 원래 버전으로 되돌렸다(`npm install --package-lock-only` 재실행해도 lock 불변). 앱 코드 변경 없음.
+- 시험(WSL Docker, node 26.13.1·npm 12.0.1): `npm ci`, expo-doctor 20/20, lockfile 무결성·styling guard, mobile check:dependencies·doctor·
+  typecheck·lint·test(66)·export:web, `npm ls`, 전체 typecheck·web test.
+- 배포: 모바일 다음 앱 빌드. 서버 이미지 영향 없음.
+
 ## 2026-12-03 (claude) — 휴게소 정체 변화 PinVi POI 재매핑 도구 — 다음 한 작업
 
 - 브랜치 `claude/poi-remap-restarea`(origin/main `df270b79` 위). 절차 `docs/runbooks/rest-area-identity-remap.md`.
