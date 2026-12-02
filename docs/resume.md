@@ -1,3 +1,9 @@
+## 2026-12-03 (claude) — ETL provider drift 재시도 생략 — 다음 한 작업
+
+- 브랜치 `claude/etl-drift-retry`(origin/main `df270b79` 위). 세부 `docs/runbooks/etl.md` §2.1.
+- 다음 한 작업: PR CI green → 리뷰 → 머지 → ETL 이미지 회전. 새 `python-*-api` resource를 ETL에 들이면 helper로 감싸고
+  `tests/test_provider_errors.py`의 provider resource 목록에 더한다.
+
 ## 2026-12-03 (claude) — Map acf20df8 재vendor — 다음 한 작업
 
 - 브랜치 `chore/revendor-map-acf20df8`(origin/main `d769ede1` 위). 세부 `docs/integrations/kor-travel-map-rest-api.md` 맨 위.
