@@ -1,15 +1,15 @@
 {
   "map": {
     "admin": {
-      "openapi_sha256": "13b4231b8c964812f0dbad44ecf496bde4d232f0ae52f705267506d214f6b096",
+      "openapi_sha256": "320d1dffe5e0a1c77a4d55066907f6512aa4d0eb8baf0939d337d31b76ef88be",
       "runtime_operation_contract_sha256": "9e5f1849f6c298adf8000c1f8725e6afca0ee39b87ea01c7f0710112b1b9a79c",
-      "source_canonical_sha256": "0c87dc546edf72d6cac4de52345fec3073b423b4a1777f05edd56830a8d6aef6",
+      "source_canonical_sha256": "fbf0053021dff7ee366ab7faf808bb6866487dd34e8a0dc911eb0269e8182c8e",
       "source_operation_contract_sha256": "9e5f1849f6c298adf8000c1f8725e6afca0ee39b87ea01c7f0710112b1b9a79c"
     },
     "full": {
-      "openapi_sha256": "13b4231b8c964812f0dbad44ecf496bde4d232f0ae52f705267506d214f6b096",
+      "openapi_sha256": "320d1dffe5e0a1c77a4d55066907f6512aa4d0eb8baf0939d337d31b76ef88be",
       "runtime_operation_contract_sha256": "9e5f1849f6c298adf8000c1f8725e6afca0ee39b87ea01c7f0710112b1b9a79c",
-      "source_canonical_sha256": "0c87dc546edf72d6cac4de52345fec3073b423b4a1777f05edd56830a8d6aef6",
+      "source_canonical_sha256": "fbf0053021dff7ee366ab7faf808bb6866487dd34e8a0dc911eb0269e8182c8e",
       "source_operation_contract_sha256": "9e5f1849f6c298adf8000c1f8725e6afca0ee39b87ea01c7f0710112b1b9a79c"
     },
     "service": {
@@ -19,9 +19,9 @@
       "source_operation_contract_sha256": "1b0e7bcd6fafc4a6814772e7b202f51d95d8b1ff893d4516c34d6868c011adf3"
     },
     "user": {
-      "openapi_sha256": "469b6476ffedfa6846a5832ed4bf7237289c5cee592688f1f430ebd01ab39a5b",
+      "openapi_sha256": "1161301e8366b26c48cc57282e0a9d585b803cc6891aa2786611b13430c2a9e0",
       "runtime_operation_contract_sha256": "51e1047e3a634d00d7bf1c47b5b2be31ef5707c2dd2ff1e611190d8f3aa59cdb",
-      "source_canonical_sha256": "414c874480498bb1d9705f2cab9a5017b4f9d5a441cae1dc84f2b9e584354154",
+      "source_canonical_sha256": "82be5b293ecd49a4585f1b0d0ad0eafffd647057f7a35272f209814b22f6c3aa",
       "source_operation_contract_sha256": "51e1047e3a634d00d7bf1c47b5b2be31ef5707c2dd2ff1e611190d8f3aa59cdb"
     }
   },
