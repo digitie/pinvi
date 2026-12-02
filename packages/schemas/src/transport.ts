@@ -94,7 +94,7 @@ export const RestAreaFuelPricesSchema = z.object({
   lpg_price: z.number().int().nullable().optional(),
   oil_company: optionalText,
   observed_at: Iso8601Schema,
-  /** 유가 원천의 주유소 이름 — 괄호 안이 행선지("기흥휴게소주유소(부산)"). */
+  /** 유가 원천의 주유소 이름 — 가운데 괄호가 행선지("서울만남(부산)주유소"). 표시는 `restAreaFuelStationLabel`. */
   service_area_name: optionalText,
   /** 원천 방향 표기. 이름 괄호와 다를 수 있다 — 표시는 이름 괄호가 먼저다. */
   direction: optionalText,

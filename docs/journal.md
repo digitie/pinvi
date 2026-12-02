@@ -1,15 +1,20 @@
-## 2026-12-02 (claude) — 휴게소 `fuel_prices` 객체 → 목록 전환 관용 + 대량 계약 위반 강등 (Map #1604 선행)
+## 2026-12-02 (claude) — 휴게소 `fuel_prices` 객체 → 목록 전환 관용 + 대량 계약 위반 강등 (Map #1604 선행, #848)
 
 - Map #1604(ADR-136)가 service transport 휴게소 `fuel_prices`를 단일 객체에서 **목록**(양방향 휴게소는 방향마다 주유소 한 행,
   없으면 빈 목록)으로 바꾼다. PinVi는 Map 배포 전에 나가야 한다 — 옛 PinVi는 새 모양을 항목 검증 실패로 보고 휴게소를 전부
   건너뛴 채 `ok`를 답했다.
+- 범위(리뷰 결정): #848은 **해석·정규화만**, 휴게소 표시는 #849(휴게소 칩). 교통 상세 대화상자·모바일 카드의 휴게소 분기는
+  #749 이후 닿지 않으므로 컴파일만 맞췄다(첫 주유소).
 - API `RestAreaItem.fuel_prices`: 입력은 목록·옛 객체·null 셋 다(`BeforeValidator`, 입력 JSON schema도 세 모양 — 계약 게이트가 옛·새
   vendored 스냅샷 모두 통과), PinVi 안·응답은 늘 목록. `RestAreaFuelPrices`에 `service_area_name`·`direction`.
-- `transport_layers._items`: 절반 넘게 계약 위반이면 `TransportContractError` → 레이어 `unavailable`·`UPSTREAM_CONTRACT`(viewport·반경 둘 다).
-- zod `RestAreaFuelPriceListSchema`(preprocess로 같은 관용), domain `restAreaFuelStationLabel`(이름 괄호 → 방향 → "주유소 N"),
-  웹 상세는 주유소마다 구역(둘 이상이면 "부산 방향" 제목), 모바일 카드는 둘 이상이면 행 이름 앞에 방향.
-- 시험: pytest transport 82 통과(새: 세 모양·출력 schema·비객체 거부·한 개 실패 ok·대량 실패 강등·절반 경계), vitest 도메인·웹 새 케이스.
-  Playwright 미실행(N150 전용). #847 NEAR-046은 객체로 읽으므로 목록으로 고쳐야 한다(PR에 코멘트).
+- 강등 규칙(모든 레이어): 계약 위반 항목이 **전부**이거나 **3개 이상 + 절반 초과**면 레이어 `unavailable`·`UPSTREAM_CONTRACT`. 반경
+  경로는 조회를 합쳐 한 번 판단. `transport.layer_unavailable`은 `UPSTREAM_CONTRACT`일 때 ERROR(경보 훅), 그 밖은 WARNING.
+- 방향 이름 `packages/domain` `restAreaFuelStationLabel`(단일 정본, #849가 쓴다): 이름의 **마지막** 괄호("서울만남(부산)주유소" →
+  "부산 방향", "마장복합(상)주유소" → "상행") → 원천 `direction` → "주유소 N". 원천 이름은 괄호가 가운데에 와서 끝 괄호 규칙은
+  골든 21행 중 0행이 맞았다. `direction`은 괄호와 어긋나는 행이 있다("매송(서울)"/시흥, "밀양영남루(울산)"/밀양) — 괄호가 이긴다.
+  시험은 Map 골든 `rest-area-fuel-link-20261202.json`의 실제 이름.
+- 남는 위험(수용): 옛 모바일 빌드가 `rest_area`를 요청하면 응답 전체 해석이 실패한다 — 모바일은 미출시, 웹 탭은 새로고침으로 회복.
+- #847 NEAR-046은 이미 목록을 센다(c5d86cba). Playwright 미실행(N150 전용).
 
 ## 2026-12-02 (claude) — 장소 날씨 상세 weather 직접: 적대 리뷰 2건(차단 없음) 반영 (#845)
 

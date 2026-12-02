@@ -38,15 +38,19 @@
   "fuel_price_freshness": { ... },   // 휴게소만
   "truncated": false,                // true면 일부만 — 확대 안내
   "items": [ { "layer": "rest_area", "feature_id": "...", "name": "...", "coord": { "lon": 127.2, "lat": 36.9 },
-               "marker_icon": "fast-food", "marker_color": "P-06", "fuel_prices": [ { "gasoline_price": 1650, "service_area_name": "망향휴게소주유소(부산)", ... } ], ... } ]
+               "marker_icon": "fast-food", "marker_color": "P-06", "fuel_prices": [ { "gasoline_price": 1650, "service_area_name": "옥천(부산)주유소", ... } ], ... } ]
 } ] } }
 ```
 
 - **5xx를 내지 않는다.** 레이어별 `status`: `ok` / `unavailable`(+`reason`) / `disabled`.
 - 휴게소 `fuel_prices`는 **목록**이다(주유소 한 곳 = 한 행, 양방향 휴게소는 방향마다 한 행 — Map ADR-136). 없으면 빈 목록.
-  Map 전환기(Map #1604 전)의 단일 객체·null도 서버가 목록으로 편다(웹 zod도 같은 관용). 화면은 이름 끝 괄호의 행선지로 행을 가른다.
-- 항목 하나가 계약을 어기면 그 항목만 빼고 `ok`다. **절반을 넘게** 어기면 레이어를 `unavailable`·`UPSTREAM_CONTRACT`로
-  강등한다 — 필드 모양이 바뀌었는데 남은 몇 개로 `ok`를 답하면 "근처에 없음"처럼 보인다.
+  Map 전환기(Map #1604 전)의 단일 객체·null도 서버가 목록으로 편다(웹 zod도 같은 관용). 서버는 정규화만 하고, 방향 이름은
+  `packages/domain` `restAreaFuelStationLabel`이 만든다 — 이름의 마지막 괄호("서울만남(부산)주유소" → "부산 방향", "마장복합(상)주유소"
+  → "상행")가 원천 `direction`보다 먼저다(`direction`은 괄호와 어긋나는 행이 있다: "매송(서울)주유소"의 direction은 "시흥").
+- (모든 레이어) 계약을 어긴 항목은 그 항목만 빼고 `ok`다. 다만 **전부** 어기거나, **3개 이상이면서 절반을 넘게** 어기면 레이어를
+  `unavailable`·`UPSTREAM_CONTRACT`로 강등한다 — 필드 모양이 바뀌었는데 남은 몇 개로 `ok`를 답하면 "근처에 없음"처럼 보인다.
+  반경 조회는 여러 조회의 항목 수를 합쳐 한 번 판단한다. 강등은 `transport.layer_unavailable`(ERROR, `reason=UPSTREAM_CONTRACT`)로
+  남는다 — 경보 훅이다.
 - `reason`: `NOT_LOADED`(Map 적재 전) · `STORE_UNAVAILABLE`(Map Valkey) · `UPSTREAM_UNAVAILABLE`(timeout·연결·3초 기한) ·
   `UPSTREAM_AUTH`(service token) · `UPSTREAM_REJECTED`(Map 4xx) · `UPSTREAM_CONTRACT`(응답 셰입).
 - bbox는 국내 범위(경도 124~132, 위도 33~39)와 교차해 보낸다. 교차가 없으면 Map을 부르지 않고 빈 `ok`.

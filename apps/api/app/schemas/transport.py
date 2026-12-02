@@ -80,7 +80,8 @@ class RestAreaFuelPrices(_Upstream):
     """휴게소 주유소 한 곳의 최신 유가(원/L).
 
     양방향 휴게소는 방향마다 주유소가 하나씩 있어 휴게소 하나에 이 행이 둘 이상 붙는다(Map ADR-136).
-    `service_area_name`의 괄호("기흥휴게소주유소(부산)")가 행선지이고, 화면은 그것으로 행을 가른다.
+    `service_area_name`의 가운데 괄호("서울만남(부산)주유소", "마장복합(상)주유소")가 행선지다. 표시 이름 규칙은
+    `packages/domain` `restAreaFuelStationLabel` 하나가 정본이다(API는 정규화만 하고 이름을 만들지 않는다).
     """
 
     gasoline_price: int | None = None

@@ -1,9 +1,9 @@
 ## 2026-12-02 (claude) — 휴게소 `fuel_prices` 목록 관용(Map #1604 선행) — 다음 한 작업
 
-- 브랜치 `fix/rest-area-fuel-prices-list`(origin/main `7193cd1b` 위). API·zod가 목록·옛 객체·null 모두 받고 안에서는 목록, 절반 넘는 항목
+- 브랜치 `fix/rest-area-fuel-prices-list`(origin/main `7193cd1b` 위, PR #848 — 해석·정규화만). API·zod가 목록·옛 객체·null 모두 받고 안에서는 목록, 절반 넘는 항목
   계약 위반은 레이어 `UPSTREAM_CONTRACT` 강등. 세부 `docs/api/transport.md`.
-- 다음 한 작업: PR CI green → 머지·배포(**Map #1604보다 먼저**) → Map #1604 배포 뒤 vendored service 스냅샷 재vendor(그때 목록 모양이 계약
-  게이트에 들어온다) → #847 NEAR-046을 목록으로 고쳐 live 실행.
+- 다음 한 작업: PR #848 CI green → 머지·배포(**Map #1604보다 먼저**) → Map #1604 배포 뒤 vendored service 스냅샷 재vendor(그때 목록
+  모양이 계약 게이트에 들어온다). 휴게소 주유소별 표시는 #849(`restAreaFuelStationLabel` 사용). #847 NEAR-046은 이미 목록을 센다.
 
 ## 2026-12-02 (claude) — 장소 날씨 상세 weather 직접(ADR-086) — 다음 한 작업
 

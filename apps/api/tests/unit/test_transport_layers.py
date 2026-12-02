@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import copy
 import json
 from collections.abc import Callable
 from datetime import datetime
@@ -595,7 +596,7 @@ def _station(name: str, direction: str, gasoline: int) -> dict[str, Any]:
         (None, []),
         ([], []),
         ("object", [("망향", 1650)]),
-        ("list", [("기흥휴게소주유소(부산)", 1689), ("기흥휴게소주유소(서울)", 1679)]),
+        ("list", [("옥천(부산)주유소", 1689), ("옥천(서울)주유소", 1679)]),
     ],
 )
 def test_rest_area_fuel_prices_accepts_object_list_and_null(raw: Any, expected: Any) -> None:
@@ -603,8 +604,8 @@ def test_rest_area_fuel_prices_accepts_object_list_and_null(raw: Any, expected: 
         raw = fx.item("rest-areas")["fuel_prices"]
     elif raw == "list":
         raw = [
-            _station("기흥휴게소주유소(부산)", "하행", 1689),
-            _station("기흥휴게소주유소(서울)", "상행", 1679),
+            _station("옥천(부산)주유소", "부산", 1689),
+            _station("옥천(서울)주유소", "서울", 1679),
         ]
     item = RestAreaItem.model_validate(_rest_area(raw))
     assert [(p.service_area_name, p.gasoline_price) for p in item.fuel_prices] == expected
@@ -647,34 +648,239 @@ def _plain_rest(i: int, fuel_prices: Any) -> dict[str, Any]:
 
 async def test_list_shape_rest_areas_stay_ok_through_the_layer() -> None:
     result = await _rest_layer(
-        [_plain_rest(0, [_station("기흥휴게소주유소(부산)", "하행", 1689)]), _plain_rest(1, [])]
+        [_plain_rest(0, [_station("옥천(부산)주유소", "부산", 1689)]), _plain_rest(1, [])]
     )
     assert result.status == "ok"
     assert [len(i.fuel_prices) for i in result.items] == [1, 0]
 
 
-async def test_one_bad_item_is_skipped_and_layer_stays_ok() -> None:
-    good = [_plain_rest(i, None) for i in range(3)]
-    result = await _rest_layer([*good, _plain_rest(9, "broken")])
-    assert result.status == "ok"
-    assert [i.feature_id for i in result.items] == ["rest-0", "rest-1", "rest-2"]
+# ── 계약 위반 항목 강등 규칙(모든 레이어): 전부 어김, 또는 3개 이상이면서 절반 초과 ─────────────────────
+
+_LAYER_DATASET: dict[str, str] = {
+    "fuel_station": "fuel-stations",
+    "rest_area": "rest-areas",
+    "highway_incident": "highway-incidents",
+}
+# 레이어마다 필수 필드 하나를 지운 항목이 "계약 위반"이다.
+_REQUIRED_FIELD: dict[str, str] = {
+    "fuel_station": "name",
+    "rest_area": "name",
+    "highway_incident": "title",
+}
 
 
-@pytest.mark.parametrize(("bad", "good"), [(4, 0), (3, 1), (2, 1)])
-async def test_mass_item_failure_degrades_the_layer_instead_of_ok_empty(
-    bad: int, good: int
-) -> None:
-    """절반을 넘게 어기면 계약 어긋남이다 — 남은 몇 개(또는 0개)로 `ok`를 답하지 않는다."""
-    items = [_plain_rest(i, "broken") for i in range(bad)] + [
-        _plain_rest(100 + i, None) for i in range(good)
+def _layer_item(layer: str, i: int, *, bad: bool) -> dict[str, Any]:
+    raw = {**fx.item(_LAYER_DATASET[layer]), "feature_id": f"{layer}-{i}"}
+    if bad:
+        del raw[_REQUIRED_FIELD[layer]]
+    return raw
+
+
+def _layer_page(layer: str, *, bad: int, good: int, start: int = 0) -> dict[str, Any]:
+    body = fx.list_body(_LAYER_DATASET[layer])
+    body["data"]["items"] = [_layer_item(layer, start + i, bad=True) for i in range(bad)] + [
+        _layer_item(layer, start + 100 + i, bad=False) for i in range(good)
     ]
-    result = await _rest_layer(items)
-    assert result.status == "unavailable"
-    assert result.reason == "UPSTREAM_CONTRACT"
+    return body
+
+
+async def _viewport(layer: str, body: dict[str, Any]) -> Any:
+    handler, _ = _by_dataset({_LAYER_DATASET[layer]: httpx.Response(200, json=body)})
+    (result,) = await transport_layers.markers_in_bounds(
+        _client(handler),
+        bbox=(126.0, 36.0, 128.0, 38.0),
+        layers=[layer],  # type: ignore[list-item]
+        limit=100,
+    )
+    return result
+
+
+@pytest.mark.parametrize("layer", ["fuel_station", "rest_area", "highway_incident"])
+@pytest.mark.parametrize(("bad", "good"), [(1, 2), (2, 1), (1, 1), (2, 2)])
+async def test_few_bad_items_are_skipped_and_layer_stays_ok(
+    layer: str, bad: int, good: int
+) -> None:
+    """1/3·2/3·1/2·2/4 — 수가 적으면 항목 문제다. 남은 항목으로 `ok`."""
+    result = await _viewport(layer, _layer_page(layer, bad=bad, good=good))
+    assert result.status == "ok", result
+    assert [i.feature_id for i in result.items] == [f"{layer}-{100 + i}" for i in range(good)]
+
+
+@pytest.mark.parametrize("layer", ["fuel_station", "rest_area", "highway_incident"])
+@pytest.mark.parametrize(("bad", "good"), [(1, 0), (2, 0), (3, 2), (4, 1), (5, 0)])
+async def test_all_or_mass_bad_items_degrade_the_layer(
+    layer: str, bad: int, good: int, caplog: pytest.LogCaptureFixture
+) -> None:
+    """1/1·2/2(전부)·3/5·4/5·5/5(3개 이상 + 절반 초과) — 계약 어긋남. `ok` + 빈/몇 개가 아니라 강등."""
+    import logging
+
+    with caplog.at_level(logging.WARNING, logger=transport_layers.logger.name):
+        result = await _viewport(layer, _layer_page(layer, bad=bad, good=good))
+    assert (result.status, result.reason) == ("unavailable", "UPSTREAM_CONTRACT")
     assert result.items == []
+    # 경보 훅 — 계약 어긋남 강등은 ERROR다.
+    alerts = [r for r in caplog.records if r.getMessage() == "transport.layer_unavailable"]
+    assert [(r.levelno, r.__dict__["reason"]) for r in alerts] == [
+        (logging.ERROR, "UPSTREAM_CONTRACT")
+    ]
 
 
-async def test_half_failure_is_still_partial_ok() -> None:
-    result = await _rest_layer([_plain_rest(0, "broken"), _plain_rest(1, None)])
+async def test_three_of_six_is_not_a_majority_and_stays_ok() -> None:
+    result = await _viewport("fuel_station", _layer_page("fuel_station", bad=3, good=3))
+    assert result.status == "ok" and len(result.items) == 3
+
+
+async def test_not_loaded_layer_is_logged_as_warning_not_alert(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    import logging
+
+    handler, _ = _by_dataset(
+        {
+            "fuel-stations": httpx.Response(
+                503, json=fx.problem_body(503, "TRANSPORT_STATE_NOT_LOADED")
+            )
+        }
+    )
+    with caplog.at_level(logging.WARNING, logger=transport_layers.logger.name):
+        await transport_layers.markers_in_bounds(
+            _client(handler), bbox=(126.0, 36.0, 128.0, 38.0), layers=["fuel_station"], limit=10
+        )
+    alerts = [r for r in caplog.records if r.getMessage() == "transport.layer_unavailable"]
+    assert [r.levelno for r in alerts] == [logging.WARNING]
+
+
+def _legacy_pages(pages: list[dict[str, Any]]) -> Handler:
+    """옛 Map(405) fallback — 근처 GET마다 다음 페이지를 준다(기준 장소가 멀어 조회가 여러 번)."""
+    queue = list(pages)
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json=queue.pop(0))
+
+    return _legacy_map(handler)
+
+
+def _near_layer_page(layer: str, *, bad: int, good: int, start: int) -> dict[str, Any]:
+    body = _layer_page(layer, bad=bad, good=good, start=start)
+    for raw in body["data"]["items"]:
+        raw["coord"] = {"lon": 127.0, "lat": 37.5}
+    return body
+
+
+@pytest.mark.parametrize("layer", ["fuel_station", "highway_incident"])
+async def test_near_path_sums_skipped_across_queries_before_deciding(layer: str) -> None:
+    """반경 조회는 조회(페이지)마다가 아니라 레이어 전체로 판단한다 — 2/2 실패 조회 + 3/3 정상 조회 = 2/5 → ok."""
+    pages = [
+        _near_layer_page(layer, bad=2, good=0, start=0),
+        _near_layer_page(layer, bad=0, good=3, start=10),
+    ]
+    results = await transport_layers.markers_near_points(
+        _client(_legacy_pages(pages)),
+        points=[(127.0, 37.5), (127.0, 37.9)],  # 2 km보다 멀어 옛 경로에서 조회 두 번
+        layers=[layer],  # type: ignore[list-item]
+        limit=50,
+    )
+    assert results[0].status == "ok"
+    assert len(results[0].items) == 3
+
+
+@pytest.mark.parametrize("layer", ["fuel_station", "highway_incident"])
+async def test_near_path_degrades_when_the_sum_is_a_mass_failure(layer: str) -> None:
+    """조회 하나씩은 2/3(ok)이지만 합은 4/6 — 3개 이상 + 절반 초과라 강등."""
+    pages = [
+        _near_layer_page(layer, bad=2, good=1, start=0),
+        _near_layer_page(layer, bad=2, good=1, start=10),
+    ]
+    results = await transport_layers.markers_near_points(
+        _client(_legacy_pages(pages)),
+        points=[(127.0, 37.5), (127.0, 37.9)],
+        layers=[layer],  # type: ignore[list-item]
+        limit=50,
+    )
+    assert (results[0].status, results[0].reason) == ("unavailable", "UPSTREAM_CONTRACT")
+
+
+# Map #1604(ADR-136) `RestAreaOut` 한 행 그대로 — `fuel_link`·전체 `RestAreaFuelPriceState` 목록(양방향 휴게소 두 주유소).
+# 이름·코드는 Map 골든 `tests/unit/golden/kor-travel-transport/rest-area-fuel-link-20261202.json`의 옥천 행이다.
+_REST_AREA_OUT_1604: dict[str, Any] = {
+    "feature_id": "f_x_place_okcheon0000000000",
+    "kind": "place",
+    "category": "06040101",
+    "marker_icon": "fast-food",
+    "marker_color": "P-06",
+    "name": "옥천휴게소",
+    "natural_key": "옥천휴게소::::",
+    "coord": {"lon": 127.5683, "lat": 36.2942},
+    "address": {"road": "충북 옥천군 옥천읍", "jibun": None, "bjd_code": None},
+    "route_name": "경부선",
+    "direction": None,
+    "phone": None,
+    "has_gas_station": True,
+    "has_lpg_station": True,
+    "has_ev_charger": True,
+    "distance_m": None,
+    "fuel_link": {
+        "method": "name_route_code",
+        "confidence": 1.0,
+        "station_codes": ["000028", "000027"],
+        "candidates": [],
+    },
+    "fuel_prices": [
+        {
+            "feature_id": "f_x_price_okcheon_busan000000",
+            "kind": "price",
+            "service_area_code": "B00013",
+            "service_area_name": "옥천(부산)주유소",
+            "std_rest_code": "000028",
+            "route_code": "0010",
+            "route_name": "경부선",
+            "direction": "부산",
+            "address": "충북 옥천군 옥천읍",
+            "phone": "043-731-5900",
+            "oil_company": "SK에너지",
+            "gasoline_price": 1739,
+            "diesel_price": 1629,
+            "lpg_price": 1125,
+            "unit": "KRW/L",
+            "observed_at": "2026-12-02T07:26:55.762012Z",
+        },
+        {
+            "feature_id": "f_x_price_okcheon_seoul000000",
+            "kind": "price",
+            "service_area_code": "B00014",
+            "service_area_name": "옥천(서울)주유소",
+            "std_rest_code": "000027",
+            "route_code": "0010",
+            "route_name": "경부선",
+            "direction": "서울",
+            "address": "충북 옥천군 옥천읍",
+            "phone": None,
+            "oil_company": "SK에너지",
+            "gasoline_price": 1739,
+            "diesel_price": None,
+            "lpg_price": None,
+            "unit": "KRW/L",
+            "observed_at": "2026-12-02T07:26:55.762012Z",
+        },
+    ],
+}
+
+
+async def test_real_1604_rest_area_row_goes_through_items() -> None:
+    body = fx.list_body("rest-areas")
+    body["data"]["items"] = [copy.deepcopy(_REST_AREA_OUT_1604)]
+    result = await _viewport("rest_area", body)
     assert result.status == "ok"
-    assert [i.feature_id for i in result.items] == ["rest-1"]
+    (item,) = result.items
+    assert isinstance(item, RestAreaItem)
+    assert [
+        (p.service_area_name, p.direction, p.gasoline_price, p.diesel_price)
+        for p in item.fuel_prices
+    ] == [
+        ("옥천(부산)주유소", "부산", 1739, 1629),
+        ("옥천(서울)주유소", "서울", 1739, None),
+    ]
+    # 소비하지 않는 Map 필드(fuel_link·std_rest_code·route_code 등)는 PinVi 응답으로 새지 않는다.
+    dumped = item.model_dump(mode="json")
+    assert "fuel_link" not in dumped
+    assert "std_rest_code" not in dumped["fuel_prices"][0]
