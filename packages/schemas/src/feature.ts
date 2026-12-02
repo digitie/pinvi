@@ -442,6 +442,10 @@ const optionalTransportText = transportText.nullable().optional().catch(null);
 
 export const AirportTransportRefSchema = z.object({
   kind: z.literal('airport'),
+  /**
+   * Map 계약 그대로 `[A-Z0-9]{3}` — 숫자가 든 코드도 키로는 받는다. 실제로 부르는 것은 영문 3자뿐이다(서버 경로·
+   * transport 경로가 `^[A-Za-z]{3}$`, 서버는 그 밖이면 `airport_insights_available=false`, 화면도 `TransportPlaceInsights`가 막는다).
+   */
   iata_code: z.string().regex(/^[A-Z0-9]{3}$/),
   icao_code: z.string().nullable().optional().catch(null),
 });
@@ -453,6 +457,9 @@ export const RailStationLineRefSchema = z.object({
   operator_name: optionalTransportText,
   line_name: optionalTransportText,
   station_number: optionalTransportText,
+  operator_code: optionalTransportText,
+  line_code: optionalTransportText,
+  station_code: optionalTransportText,
   /** 서버 계산 — false(일반철도·KTX)면 그 노선의 시간표 칸을 그리지도 부르지도 않는다. */
   timetable_supported: z.boolean().default(false),
 });

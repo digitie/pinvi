@@ -223,3 +223,86 @@ async def test_flight_timeouts_open_only_the_flights_circuit() -> None:
     assert (await client.fuel_price_history(fx.STATION_KEY))["items"]
     assert len(seen) == 4
     await client.aclose()
+
+
+async def test_concurrent_flights_for_one_airport_share_one_request() -> None:
+    """worker 안 single-flight — 같은 공항·날짜의 동시 요청은 진행 중인 한 건을 기다린다(대기자마다 사본)."""
+    release = asyncio.Event()
+    seen: list[httpx.Request] = []
+
+    async def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        await release.wait()
+        return httpx.Response(200, json=fx.flights_body(local_date=_TODAY.isoformat()))
+
+    http = httpx.AsyncClient(
+        base_url="http://transport.test", transport=httpx.MockTransport(handler)
+    )
+    client = KorTravelTransportClient(http, service_token="t", detail_lane_concurrency=1)
+    first = asyncio.create_task(client.airport_flights("GMP", today=_TODAY))
+    second = asyncio.create_task(client.airport_flights("gmp", today=_TODAY))
+    await asyncio.sleep(0.01)
+    release.set()
+    a, b = await asyncio.gather(first, second)
+    assert len(seen) == 1
+    assert a == b and a is not b
+    await client.aclose()
+
+
+async def test_shared_flights_failure_reaches_every_waiter_and_is_not_kept() -> None:
+    release = asyncio.Event()
+    calls = 0
+
+    async def handler(_request: httpx.Request) -> httpx.Response:
+        nonlocal calls
+        calls += 1
+        await release.wait()
+        return httpx.Response(503, json=fx.problem_body(503, "FLIGHTS_UPSTREAM_UNAVAILABLE"))
+
+    http = httpx.AsyncClient(
+        base_url="http://transport.test", transport=httpx.MockTransport(handler)
+    )
+    client = KorTravelTransportClient(http, service_token="t")
+    tasks = [asyncio.create_task(client.airport_flights("GMP", today=_TODAY)) for _ in range(3)]
+    await asyncio.sleep(0.01)
+    release.set()
+    results = await asyncio.gather(*tasks, return_exceptions=True)
+    assert all(isinstance(r, KorTravelTransportUnavailable) for r in results)
+    assert calls == 1
+    # 실패는 남기지 않는다 — 다음 요청은 다시 부른다.
+    with pytest.raises(KorTravelTransportUnavailable):
+        await client.airport_flights("GMP", today=_TODAY)
+    assert calls == 2
+    await client.aclose()
+
+
+async def test_flights_are_not_cached_when_transport_answers_another_day() -> None:
+    """자정 무렵 transport의 "오늘"이 PinVi와 다르면 그 목록을 오늘 키에 캐시하지 않는다."""
+    client, seen = _client(
+        lambda _r: httpx.Response(200, json=fx.flights_body(local_date="2026-12-01"))
+    )
+    await client.airport_flights("GMP", today=_TODAY)
+    await client.airport_flights("GMP", today=_TODAY)
+    assert len(seen) == 2
+    await client.aclose()
+
+
+@pytest.mark.parametrize("key", [".", "..", "..."])
+async def test_all_dot_rail_key_is_rejected_before_calling(key: str) -> None:
+    client, seen = _client(lambda _r: httpx.Response(200, json=fx.timetable_body()))
+    with pytest.raises(ValueError):
+        await client.rail_station_timetable(key, today=_TODAY)
+    assert seen == []
+    await client.aclose()
+
+
+async def test_dots_in_rail_key_are_percent_encoded() -> None:
+    """`.`도 인코딩해 httpx가 dot segment로 접지 않게 한다(경로가 다른 export로 새지 않는다)."""
+    client, seen = _client(lambda _r: httpx.Response(200, json=fx.timetable_body()))
+    await client.rail_station_timetable("운영|1.5호선|1|..역", today=_TODAY)
+    raw = seen[0].url.raw_path.decode()
+    assert raw.endswith("/timetable")
+    segment = raw.removeprefix("/v1/service/exports/rail-stations/").removesuffix("/timetable")
+    assert "." not in segment and "/" not in segment
+    assert segment.count("%2E") == 3
+    await client.aclose()

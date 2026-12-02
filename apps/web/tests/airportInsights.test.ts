@@ -6,6 +6,8 @@ import {
   flightChanged,
   flightCounterpart,
   kstClock,
+  kstDate,
+  kstDayOffset,
   kstWeekdayHour,
   lotOccupancyPercent,
   patternCells,
@@ -46,9 +48,24 @@ describe('운항 계산', () => {
       f('unknown', new Date(NOW + 60_000).toISOString()),
     ];
     const board = flightBoard(items, 'departure', NOW);
-    expect(board.pastCount).toBe(1);
+    expect(board.past).toHaveLength(1);
     expect(board.upcoming).toHaveLength(2);
     expect(flightBoard(items, 'arrival', NOW).upcoming).toHaveLength(0);
+  });
+
+  it('한국 날짜와 날짜 차이 — 자정을 넘는 시각', () => {
+    expect(kstDate(Date.parse('2026-12-02T14:59:00Z'))).toBe('2026-12-02');
+    expect(kstDate(Date.parse('2026-12-02T15:00:00Z'))).toBe('2026-12-03');
+    expect(kstDayOffset('2026-12-02T15:20:00Z', '2026-12-02')).toBe(1);
+    expect(kstDayOffset('2026-12-01T14:00:00Z', '2026-12-02')).toBe(-1);
+    expect(kstDayOffset('2026-12-02T01:00:00Z', '2026-12-02')).toBe(0);
+  });
+
+  it('지연이 자정을 넘어 시각 문자열이 같아 보여도 전체 시각으로 변경을 잡는다', () => {
+    // 23:30 → 다음 날 23:30(24시간 지연) — 시각 문자열만 비교하면 놓친다.
+    expect(flightChanged(f('departure', '2026-12-02T14:30:00Z', '2026-12-03T14:30:00Z'))).toBe(
+      true,
+    );
   });
 
   it('변경 여부와 상대 공항', () => {

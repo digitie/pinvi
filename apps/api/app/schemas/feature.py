@@ -436,7 +436,8 @@ _TransportText = Annotated[str, Field(min_length=1, max_length=400)]
 
 class AirportTransportRef(BaseModel):
     kind: Literal["airport"] = "airport"
-    #: IATA(대문자 3자) — 출도착·주차 조회 키.
+    #: IATA — 출도착·주차 조회 키. Map 계약 그대로 `[A-Z0-9]{3}`(숫자가 든 코드도 키로는 싣는다). 부르는 경로와
+    #: transport는 영문 3자(`^[A-Za-z]{3}$`)만 받으므로 `apply_transport_availability`가 그 밖이면 플래그를 false로 둔다.
     iata_code: str = Field(pattern=r"^[A-Z0-9]{3}$")
     icao_code: str | None = Field(default=None, pattern=r"^[A-Z0-9]{4}$")
 

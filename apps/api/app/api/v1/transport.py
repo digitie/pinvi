@@ -454,9 +454,15 @@ def _require_export_client(
     return client
 
 
+#: PinVi 쪽 동시 상한(`BULKHEAD_FULL`)일 때 클라이언트에 주는 재시도 간격(초) — 자리는 수 초 안에 빈다.
+_BULKHEAD_RETRY_AFTER_SECONDS = 5
+
+
 def _export_unavailable(
     code: str, retry_after: int | None = None, *, message: str = _FUEL_UNAVAILABLE_MESSAGE
 ) -> HTTPException:
+    if retry_after is None and code == "BULKHEAD_FULL":
+        retry_after = _BULKHEAD_RETRY_AFTER_SECONDS
     return HTTPException(
         status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
         detail={
@@ -593,7 +599,8 @@ _AIRPORT_UNAVAILABLE_MESSAGE = "공항 정보를 일시적으로 불러올 수 �
 _TIMETABLE_DISABLED_MESSAGE = "역 시간표 기능이 꺼져 있습니다."
 _TIMETABLE_UNAVAILABLE_MESSAGE = "역 시간표를 일시적으로 불러올 수 없습니다."
 
-#: transport 공항 경로 패턴과 같다(영문 3자, 대소문자 무관). 경로 주입은 여기서 막는다.
+#: transport 공항 경로 패턴과 같다(영문 3자, 대소문자 무관). 경로 주입은 여기서 막는다. 카드의 `transport_ref.iata_code`
+#: (Map 계약 `[A-Z0-9]{3}`)는 더 넓다 — 숫자가 든 코드는 카드 플래그가 false라 이 경로를 부르지 않는다.
 IataPath = Annotated[str, Path(min_length=3, max_length=3, pattern=r"^[A-Za-z]{3}$")]
 #: transport 철도역 키 — 길이 상한(400)과 제어 문자 금지만 둔다. 키는 운영기관·노선·역번호·역명을 `|`로 이은
 #: 원문이라 한글·공백·괄호·`/`가 들어간다. 경로가 아니라 query로 받아(프록시가 `%2F`를 풀어도 깨지지 않는다)
@@ -813,6 +820,15 @@ async def rail_station_timetable(
     503 ``TRANSPORT_EXPORT_UNAVAILABLE``(query_timeout · busy …, `Retry-After`).
     """
     resolved = _require_export_client(client, _TIMETABLE_DISABLED_MESSAGE)
+    if set(identity_key) == {"."}:
+        # `.`·`..`는 URL dot segment라 경로가 접혀 다른 export를 부르게 된다(그러면 code 없는 404 → 거짓 인증 경보).
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail={
+                "code": "VALIDATION_ERROR",
+                "message": "identity_key는 점(.)으로만 될 수 없습니다.",
+            },
+        )
     if is_general_rail_key(identity_key):
         raise _detail_not_found(
             "RAIL_STATION_TIMETABLE_UNAVAILABLE",

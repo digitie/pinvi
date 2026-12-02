@@ -125,13 +125,16 @@ function PatternTable({ cells, dayName }: { cells: PatternCell[]; dayName: strin
 export function ParkingPattern({
   rows,
   historyDays,
+  nowMs,
   testId,
 }: {
   rows: readonly AirportParkingWeekdayRow[];
   historyDays: number;
+  /** 호출부의 분 단위 시계 — 시가 바뀌면 테두리 칸도 따라간다. */
+  nowMs: number;
   testId: string;
 }) {
-  const [now] = useState(() => kstWeekdayHour(Date.now()));
+  const now = kstWeekdayHour(nowMs);
   const initial = rows.some((row) => row.weekday === now.weekday)
     ? now.weekday
     : (rows[0]?.weekday ?? 0);

@@ -102,7 +102,15 @@ function LotRow({ lot, testId }: { lot: AirportParkingLot; testId: string }) {
  * 주차장 현황 + 통계 — 합계(신선한 주차장만), 공항 단위 "평소 대비", 주차장별 여유/전체 면·점유 막대·관측 시각, 요일·
  * 시간대 패턴(사전집계가 없으면 칸만 숨긴다). 막대·패턴 색은 장식이고 문장이 같은 내용을 준다.
  */
-export function AirportParking({ data, testId }: { data: AirportParkingResponse; testId: string }) {
+export function AirportParking({
+  data,
+  nowMs,
+  testId,
+}: {
+  data: AirportParkingResponse;
+  nowMs: number;
+  testId: string;
+}) {
   const { totals } = data;
   return (
     <div className="space-y-3">
@@ -139,6 +147,7 @@ export function AirportParking({ data, testId }: { data: AirportParkingResponse;
         <ParkingPattern
           rows={data.weekday_hour.rows}
           historyDays={data.weekday_hour.history_days}
+          nowMs={nowMs}
           testId={`${testId}-pattern`}
         />
       )}

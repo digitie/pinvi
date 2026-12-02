@@ -223,6 +223,9 @@ class KorTravelTransportClient:
             "rail": _LaneGuard(detail_lane_concurrency, clock),
         }
         self._slot_wait_seconds = slot_wait_seconds
+        # 같은 공항·날짜의 출도착 요청은 진행 중인 한 건을 함께 기다린다(worker 안 single-flight) — 시트를 여러 명이
+        # 동시에 열어도 출도착 lane 자리(2)를 같은 요청으로 다 쓰지 않는다. transport도 공개 경로와 single-flight를 둔다.
+        self._flights_inflight: dict[tuple[str, str], asyncio.Task[dict[str, Any]]] = {}
         self._cache = _TtlCache(
             ttl_seconds=cache_ttl_seconds, max_entries=cache_max_entries, clock=clock
         )
@@ -386,16 +389,39 @@ class KorTravelTransportClient:
         ``today``는 캐시 키에만 쓴다(PinVi 한국 날짜) — 요청에는 날짜를 싣지 않는다(모듈 머리말).
         """
         code = _checked_iata(iata)
-        key = ("airport-flights", code, today.isoformat())
+        day = today.isoformat()
+        key = ("airport-flights", code, day)
         cached = self._cache.get(key)
         if cached is not None:
             return cached
+        flight_key = (code, day)
+        task = self._flights_inflight.get(flight_key)
+        if task is None:
+            task = asyncio.create_task(self._fetch_flights(code, day))
+            self._flights_inflight[flight_key] = task
+            task.add_done_callback(lambda done: self._flights_done(flight_key, done))
+        # 기다리던 요청 하나가 끊겨도 공유 조회는 끝까지 돈다(다른 대기자·캐시를 위해).
+        body = await asyncio.shield(task)
+        return copy.deepcopy(body)
+
+    def _flights_done(self, key: tuple[str, str], task: asyncio.Task[dict[str, Any]]) -> None:
+        self._flights_inflight.pop(key, None)
+        # 모든 대기자가 끊긴 뒤 실패해도 "retrieve되지 않은 예외" 경고를 남기지 않는다(실패는 대기자에게 이미 갔거나 버린다).
+        if not task.cancelled():
+            task.exception()
+
+    async def _fetch_flights(self, code: str, day: str) -> dict[str, Any]:
         body = await self._get_export(
             _AIRPORT_FLIGHTS_PATH.format(iata=code),
             read_timeout=AIRPORT_READ_TIMEOUT_SECONDS,
             lane="flights",
         )
-        self._cache.put(key, body, ttl_seconds=FLIGHTS_CACHE_TTL_SECONDS)
+        # 캐시 키는 transport가 답한 날짜로 확인한다 — 자정 무렵 PinVi와 transport의 "오늘"이 다르면 어제(또는 내일)
+        # 목록이 오늘 키에 60초 동안 남지 않게 캐시하지 않는다.
+        if body.get("local_date") == day:
+            self._cache.put(
+                ("airport-flights", code, day), body, ttl_seconds=FLIGHTS_CACHE_TTL_SECONDS
+            )
         return body
 
     async def airport_parking(self, iata: str) -> dict[str, Any]:
@@ -426,12 +452,14 @@ class KorTravelTransportClient:
             raise ValueError("철도역 키 길이가 맞지 않습니다.")
         if is_general_rail_key(identity_key):
             raise ValueError("일반철도·KTX 역 키는 시간표가 없습니다.")
+        if _ALL_DOTS_RE.fullmatch(identity_key):
+            raise ValueError("점(.)으로만 된 철도역 키는 받지 않습니다.")
         key = ("rail-timetable", identity_key, today.isoformat())
         cached = self._cache.get(key)
         if cached is not None:
             return cached
         body = await self._get_export(
-            _RAIL_TIMETABLE_PATH.format(identity_key=quote(identity_key, safe="")),
+            _RAIL_TIMETABLE_PATH.format(identity_key=_path_segment(identity_key)),
             read_timeout=TIMETABLE_READ_TIMEOUT_SECONDS,
             lane="rail",
         )
@@ -442,6 +470,15 @@ class KorTravelTransportClient:
 #: transport 철도역 키 길이 상한(`rail_station_references.identity_key`, OpenAPI maxLength 400).
 IDENTITY_KEY_MAX_LENGTH: Final = 400
 _IATA_RE: Final = re.compile(r"^[A-Za-z]{3}$")
+
+
+#: `.`·`..`처럼 점으로만 된 키 — URL 경로의 dot segment라 httpx가 접어 다른 경로를 부르게 된다.
+_ALL_DOTS_RE: Final = re.compile(r"^\.+$")
+
+
+def _path_segment(value: str) -> str:
+    """경로 한 마디로 전부 인코딩한다. `.`도 `%2E`로 바꿔 dot segment 정규화(`/./`·`/../` 접기)를 피한다."""
+    return quote(value, safe="").replace(".", "%2E")
 
 
 def _checked_iata(iata: str) -> str:

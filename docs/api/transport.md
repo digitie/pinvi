@@ -190,7 +190,8 @@ Map 경유 `/transport/fuel-stations/{feature_id}/price-history`는 기능이 �
 
 연결 세부·캐시·오류 매핑은 [`docs/integrations/kor-travel-transport.md`](../integrations/kor-travel-transport.md) §3.2·§3.3. 세 경로 모두
 로그인 필요, 설정이 없으면 404 `TRANSPORT_EXPORT_DISABLED`, 일시 장애는 503 `TRANSPORT_EXPORT_UNAVAILABLE`(`details.reason`, transport
-`Retry-After` 전달).
+`Retry-After` 전달). PinVi 쪽 동시 상한(`details.reason=busy`, 내부 `BULKHEAD_FULL`)이면 transport 값이 없으므로 `Retry-After: 5`를
+싣는다(주유소 두 경로도 같다). 웹은 400·422(키 형식 거절)를 "다시 시도"가 아니라 칸 숨김으로 다룬다.
 
 ### `GET /transport/airports/iata/{iata}/flights`
 
@@ -226,8 +227,9 @@ Map 경유 `/transport/fuel-stations/{feature_id}/price-history`는 기능이 �
 
 ### `GET /transport/rail-stations/timetable?identity_key=`
 
-`identity_key`는 카드 `transport_ref.lines[].identity_key`(`|` 포함 원문, 1~400자, 제어 문자 금지 — 422). 일반철도·KTX 키는 transport를
-부르지 않고 404다. 예정 시간표이며 실시간 도착 정보가 아니다.
+`identity_key`는 카드 `transport_ref.lines[].identity_key`(`|` 포함 원문, 1~400자, 제어 문자 금지 — 422). 점(`.`)으로만 된 키
+(`.`·`..`)도 422다 — URL dot segment라 transport 경로가 접혀 다른 export를 부르게 된다(그러면 code 없는 404 → 거짓 `upstream_auth`).
+client는 키의 `.`도 `%2E`로 인코딩한다. 일반철도·KTX 키는 transport를 부르지 않고 404다. 예정 시간표이며 실시간 도착 정보가 아니다.
 
 ```jsonc
 { "data": { "identity_key": "서울교통공사|2호선|222|강남", "station_name": "강남", "line_name": "2호선", "service_date": "2026-12-02",

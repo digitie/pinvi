@@ -347,3 +347,36 @@ async def test_bad_identity_key_is_rejected_before_transport(
     resp = await _get(client, auth_cookies, verified_user, _timetable_url(key))
     assert resp.status_code == 422
     assert fake.requests == []
+
+
+@pytest.mark.parametrize("key", [".", "..", "...."])
+async def test_all_dot_identity_key_is_422_without_calling(
+    client: Any, verified_user: tuple[str, str], auth_cookies: Any, key: str
+) -> None:
+    """`.`·`..`는 URL dot segment — 접힌 경로가 다른 export를 부르고 code 없는 404(거짓 인증 경보)가 된다."""
+    fake = _install(lambda _r: httpx.Response(200, json=fx.timetable_body()))
+    assert fake is not None
+    resp = await _get(client, auth_cookies, verified_user, _timetable_url(key))
+    assert resp.status_code == 422
+    assert fake.requests == []
+
+
+async def test_pinvi_bulkhead_full_sends_retry_after(
+    client: Any,
+    verified_user: tuple[str, str],
+    auth_cookies: Any,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from app.clients.kor_travel_transport import KorTravelTransportUnavailable
+
+    fake = _install(lambda _r: httpx.Response(200, json=fx.flights_body()))
+    assert fake is not None
+
+    async def full(*_args: Any, **_kwargs: Any) -> dict[str, Any]:
+        raise KorTravelTransportUnavailable("full", code="BULKHEAD_FULL")
+
+    monkeypatch.setattr(fake.client, "airport_flights", full)
+    resp = await _get(client, auth_cookies, verified_user, _FLIGHTS)
+    assert resp.status_code == 503
+    assert resp.json()["error"]["details"] == {"reason": "busy"}
+    assert resp.headers["Retry-After"] == "5"

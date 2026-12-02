@@ -41,10 +41,32 @@ export function flightEffectiveMs(flight: AirportFlight): number {
   return Date.parse(flight.estimated_at ?? flight.scheduled_at);
 }
 
-/** 변경 시각이 예정과 다른가(분 단위). */
+/** 변경 시각이 예정과 1분 이상 다른가 — 시각 문자열이 아니라 전체 시각으로 비교한다(자정을 넘는 지연도 잡는다). */
 export function flightChanged(flight: AirportFlight): boolean {
   if (!flight.estimated_at) return false;
-  return kstClock(flight.estimated_at) !== kstClock(flight.scheduled_at);
+  const diff = Date.parse(flight.estimated_at) - Date.parse(flight.scheduled_at);
+  return Number.isFinite(diff) && Math.abs(diff) >= 60_000;
+}
+
+const KST_DATE = new Intl.DateTimeFormat('en-CA', {
+  timeZone: 'Asia/Seoul',
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+});
+
+/** ms → 한국 날짜 `YYYY-MM-DD`. */
+export function kstDate(ms: number): string {
+  return KST_DATE.format(ms);
+}
+
+/** ISO 시각의 한국 날짜가 `localDate`(YYYY-MM-DD)에서 며칠 뒤인가(+1 = 다음 날, -1 = 전날). */
+export function kstDayOffset(iso: string, localDate: string): number {
+  const time = Date.parse(iso);
+  const base = Date.parse(`${localDate}T00:00:00Z`);
+  if (Number.isNaN(time) || Number.isNaN(base)) return 0;
+  const day = Date.parse(`${kstDate(time)}T00:00:00Z`);
+  return Math.round((day - base) / 86_400_000);
 }
 
 /** 상대 공항 — 출발편은 도착지, 도착편은 출발지. */
@@ -55,8 +77,8 @@ export function flightCounterpart(flight: AirportFlight): string {
 export interface FlightBoard {
   /** 지금(유예 포함) 이후의 편 — 예정 시각 순. */
   upcoming: AirportFlight[];
-  /** 접어 둔 지난 편 수. */
-  pastCount: number;
+  /** 접어 둔 지난 편 — 예정 시각 순("지난 편 보기"). */
+  past: AirportFlight[];
 }
 
 /** 한 방향의 오늘 편을 "지난 편"과 "앞으로의 편"으로 나눈다. 서버가 예정 시각 순으로 준다. */
@@ -66,10 +88,9 @@ export function flightBoard(
   nowMs: number,
 ): FlightBoard {
   const own = items.filter((flight) => flight.direction === direction);
-  const upcoming = own.filter(
-    (flight) => flightEffectiveMs(flight) >= nowMs - FLIGHT_PAST_GRACE_MS,
-  );
-  return { upcoming, pastCount: own.length - upcoming.length };
+  const isUpcoming = (flight: AirportFlight) =>
+    flightEffectiveMs(flight) >= nowMs - FLIGHT_PAST_GRACE_MS;
+  return { upcoming: own.filter(isUpcoming), past: own.filter((f) => !isUpcoming(f)) };
 }
 
 /** 점유율(%) — transport 값이 없으면 점유/전체로 계산, 0~100으로 자른다. 전체가 0이면 null. */
@@ -104,9 +125,7 @@ export function pointsText(points: number): string {
 }
 
 /** "지금 평소보다 붐빔" 문장 재료. 비교할 주차장이 없으면(`insufficient`) null — 배지를 숨긴다. */
-export function typicalNowSummary(
-  typical: AirportParkingTypicalNow,
-): {
+export function typicalNowSummary(typical: AirportParkingTypicalNow): {
   comparison: Exclude<ParkingComparison, 'insufficient'>;
   label: string;
   detail: string | null;

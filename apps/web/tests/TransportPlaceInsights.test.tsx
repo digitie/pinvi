@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type {
   AirportFlightsResponse,
   AirportParkingResponse,
@@ -272,12 +272,24 @@ describe('공항 — 오늘 운항', () => {
     expect(rows[0]).toHaveAttribute('data-flight-number', 'KE1200');
     expect(rows[0]).toHaveTextContent('10:20');
     expect(rows[0]).toHaveTextContent('제주');
-    expect(screen.getByTestId(`${ID}-airport-flights-meta`)).toHaveTextContent(
-      '지난 출발 1편은 접었습니다',
+    expect(screen.getByTestId(`${ID}-airport-flights-direction-departure`)).toHaveTextContent(
+      '출발 · 남은 12편',
     );
     fireEvent.click(screen.getByTestId(`${ID}-airport-flights-more`));
     expect(within(list).getAllByTestId(`${ID}-airport-flights-flight`)).toHaveLength(12);
     expect(screen.queryByTestId(`${ID}-airport-flights-more`)).toBeNull();
+    // 지난 편은 접혀 있다가 "지난 편 보기"로 펼친다.
+    const past = screen.getByTestId(`${ID}-airport-flights-past-toggle`);
+    expect(past).toHaveAttribute('aria-expanded', 'false');
+    expect(past).toHaveTextContent('지난 출발 1편 보기');
+    expect(screen.queryByTestId(`${ID}-airport-flights-past-list`)).toBeNull();
+    fireEvent.click(past);
+    expect(past).toHaveAttribute('aria-expanded', 'true');
+    const pastList = screen.getByTestId(`${ID}-airport-flights-past-list`);
+    expect(within(pastList).getAllByTestId(`${ID}-airport-flights-flight`)[0]).toHaveAttribute(
+      'data-flight-number',
+      'KE1100',
+    );
   });
 
   it('도착으로 바꾸면 같은 응답에서 도착편 — 변경 시각과 상태 원문', async () => {
@@ -287,13 +299,16 @@ describe('공항 — 오늘 운항', () => {
     await screen.findByTestId(`${ID}-airport-flights-list`);
     const arrival = screen.getByTestId(`${ID}-airport-flights-direction-arrival`);
     expect(arrival).toHaveAttribute('aria-pressed', 'false');
-    expect(arrival).toHaveTextContent('도착 1편');
+    expect(arrival).toHaveTextContent('도착 · 남은 1편');
     fireEvent.click(arrival);
     expect(arrival).toHaveAttribute('aria-pressed', 'true');
     const rows = screen.getAllByTestId(`${ID}-airport-flights-flight`);
     expect(rows).toHaveLength(1);
     expect(rows[0]).toHaveTextContent('예정 10:40, 변경 11:05');
     expect(rows[0]).toHaveTextContent('지연');
+    // 보이는 두 시각은 화면 읽기에서 빠지고 문장 하나만 읽힌다.
+    const hidden = rows[0]!.querySelectorAll('[aria-hidden="true"]');
+    expect(Array.from(hidden).map((el) => el.textContent)).toEqual(['10:40', '11:05']);
     expect(airportFlights).toHaveBeenCalledTimes(1);
   });
 
@@ -415,7 +430,7 @@ describe('지하철역 — 노선별 시간표', () => {
     const keys = railStationTimetable.mock.calls.map((call) => call[0]);
     expect(keys).toEqual(['서울교통공사|1호선|133|서울역', '서울교통공사|4호선|426|서울역']);
     expect(station.querySelector('[data-identity-key^="kric_general_portal"]')).toBeNull();
-    const group = await screen.findByTestId(`${ID}-station-line-group`);
+    const group = await screen.findByTestId(`${ID}-station-line-0-group`);
     expect(within(group).getByRole('heading', { name: '인천 방면' })).toBeInTheDocument();
     const next = within(group).getByRole('list', { name: '다음 열차' });
     expect(
@@ -427,10 +442,15 @@ describe('지하철역 — 노선별 시간표', () => {
     expect(
       within(station).getByRole('heading', { name: '서울교통공사 1호선' }),
     ).toBeInTheDocument();
-    const notice = await screen.findByTestId(`${ID}-station-line-notice`);
+    const notice = await screen.findByTestId(`${ID}-station-line-1-notice`);
     expect(notice).toHaveAttribute('data-status', 'not_collected');
     expect(notice).toHaveTextContent('아직 이 노선의 시간표를 수집하지 않았습니다');
-    expect(station).toHaveTextContent('실시간 도착 정보가 아닙니다');
+    // "실시간 아님" 안내는 시간표를 보인 노선 칸에만 있다(수집 전 노선에는 없다).
+    expect(screen.getByTestId(`${ID}-station-line-0-meta`)).toHaveTextContent(
+      '실시간 도착 정보가 아닙니다',
+    );
+    expect(screen.getByTestId(`${ID}-station-line-1-meta`)).not.toHaveTextContent('실시간');
+    expect(within(group).getByText(/기준$/)).toHaveTextContent('10:00 기준');
   });
 
   it('전체 시간표는 펼친 뒤에만 공통 표로 그린다', async () => {
@@ -443,7 +463,7 @@ describe('지하철역 — 노선별 시간표', () => {
         })}
       />,
     );
-    const full = await screen.findByTestId(`${ID}-station-line-full`);
+    const full = await screen.findByTestId(`${ID}-station-line-0-full`);
     expect(full).toHaveTextContent('전체 시간표 3회');
     expect(within(full).queryByRole('table')).toBeNull();
     (full as HTMLDetailsElement).open = true;
@@ -463,8 +483,231 @@ describe('지하철역 — 노선별 시간표', () => {
         : Promise.resolve(timetable()),
     );
     render(<FeatureDetailCardBody card={card()} />);
-    await screen.findByTestId(`${ID}-station-line-group`);
-    await waitFor(() => expect(screen.getAllByTestId(`${ID}-station-line`)).toHaveLength(1));
+    await screen.findByTestId(`${ID}-station-line-0-group`);
+    await waitFor(() => expect(screen.queryByTestId(`${ID}-station-line-1`)).toBeNull());
+    expect(screen.getByTestId(`${ID}-station-line-0`)).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: '서울교통공사 4호선' })).toBeNull();
+  });
+});
+
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((r) => {
+    resolve = r;
+  });
+  return { promise, resolve };
+}
+
+describe('시간·전환·강등 — 리뷰 반영', () => {
+  it('다음 열차를 계산했는데 남은 열차가 없으면 "오늘 운행이 끝났습니다"', async () => {
+    const base = timetable();
+    railStationTimetable.mockResolvedValue(
+      timetable({ groups: [{ ...base.groups[0]!, next_departures: [] }] }),
+    );
+    render(
+      <FeatureDetailCardBody
+        card={placeCard({
+          transport_ref: { ...STATION_REF, lines: [STATION_REF.lines[1]] },
+          station_timetable_available: true,
+        })}
+      />,
+    );
+    const group = await screen.findByTestId(`${ID}-station-line-0-group`);
+    expect(group).toHaveTextContent('오늘 운행이 끝났습니다');
+    expect(group).not.toHaveTextContent('계산하지 못했습니다');
+  });
+
+  it('역 A → B: A의 늦은 응답이 B 칸에 새지 않는다', async () => {
+    const lateA = deferred<RailStationTimetableResponse>();
+    railStationTimetable.mockImplementation((key: string) =>
+      key.includes('1호선')
+        ? lateA.promise
+        : Promise.resolve(timetable({ identity_key: key, station_name: '시청' })),
+    );
+    const cardFor = (line: (typeof STATION_REF.lines)[number], name: string) =>
+      placeCard({
+        name,
+        transport_ref: { ...STATION_REF, anchor_identity_key: line.identity_key, lines: [line] },
+        station_timetable_available: true,
+      });
+    const { rerender } = render(
+      <FeatureDetailCardBody card={cardFor(STATION_REF.lines[1]!, '서울역')} />,
+    );
+    rerender(<FeatureDetailCardBody card={cardFor(STATION_REF.lines[2]!, '시청역')} />);
+    await screen.findByTestId(`${ID}-station-line-0-group`);
+    lateA.resolve(
+      timetable({ groups: [{ ...timetable().groups[0]!, destination_name: '서울에서온값' }] }),
+    );
+    await new Promise((r) => setTimeout(r, 0));
+    expect(screen.getByTestId(`${ID}-station`)).not.toHaveTextContent('서울에서온값');
+    expect(screen.getByRole('heading', { name: '서울교통공사 4호선' })).toBeInTheDocument();
+  });
+
+  it('공항 A → B: A의 늦은 출도착이 B 칸에 새지 않는다', async () => {
+    const lateA = deferred<AirportFlightsResponse>();
+    airportFlights.mockImplementation((iata: string) =>
+      iata === 'GMP'
+        ? lateA.promise
+        : Promise.resolve({
+            ...flights(),
+            iata_code: 'CJU',
+            items: [flight('CJ9', 'departure', new Date(NOW + 600_000).toISOString())],
+          }),
+    );
+    airportParking.mockResolvedValue(parking());
+    const { rerender } = render(
+      <FeatureDetailCardBody
+        card={placeCard({ transport_ref: AIRPORT_REF, airport_insights_available: true })}
+      />,
+    );
+    rerender(
+      <FeatureDetailCardBody
+        card={placeCard({
+          feature_id: 'feat-cju',
+          name: '제주국제공항',
+          transport_ref: { kind: 'airport', iata_code: 'CJU', icao_code: null },
+          airport_insights_available: true,
+        })}
+      />,
+    );
+    const list = await screen.findByTestId(`${ID}-airport-flights-list`);
+    lateA.resolve(flights());
+    await new Promise((r) => setTimeout(r, 0));
+    expect(
+      within(list)
+        .getAllByTestId(`${ID}-airport-flights-flight`)
+        .map((r) => r.dataset.flightNumber),
+    ).toEqual(['CJ9']);
+  });
+
+  it('숫자가 든 IATA·422(서버가 키 형식 거절)는 칸이 없고 다시 시도를 반복하지 않는다', async () => {
+    render(
+      <FeatureDetailCardBody
+        card={placeCard({
+          transport_ref: { kind: 'airport', iata_code: 'A1B' },
+          airport_insights_available: true,
+        })}
+      />,
+    );
+    expect(airportFlights).not.toHaveBeenCalled();
+    expect(screen.queryByTestId(`${ID}-airport-flights`)).toBeNull();
+  });
+
+  it('422는 "다시 시도"가 아니라 칸을 숨긴다', async () => {
+    railStationTimetable.mockRejectedValue(new ApiError('VALIDATION_ERROR', 'x', 422));
+    render(
+      <FeatureDetailCardBody
+        card={placeCard({
+          transport_ref: { ...STATION_REF, lines: [STATION_REF.lines[1]] },
+          station_timetable_available: true,
+        })}
+      />,
+    );
+    await waitFor(() => expect(railStationTimetable).toHaveBeenCalled());
+    await waitFor(() => expect(screen.queryByTestId(`${ID}-station-line-0`)).toBeNull());
+    expect(screen.queryByText(/다시 시도/)).toBeNull();
+  });
+
+  it('자정을 넘긴 지연 편은 "+1일"', async () => {
+    const late = {
+      ...flights(),
+      items: [
+        flight('KE7', 'departure', '2026-12-02T14:50:00Z', {
+          estimated_at: '2026-12-02T15:20:00Z',
+          status: '지연',
+        }),
+      ],
+    };
+    airportFlights.mockResolvedValue(late);
+    airportParking.mockResolvedValue(parking());
+    render(
+      <FeatureDetailCardBody
+        card={placeCard({ transport_ref: AIRPORT_REF, airport_insights_available: true })}
+      />,
+    );
+    const row = await screen.findByTestId(`${ID}-airport-flights-flight`);
+    expect(row).toHaveTextContent('23:50');
+    expect(row).toHaveTextContent('00:20+1일');
+    expect(row).toHaveTextContent('예정 23:50, 변경 1일 뒤 00:20');
+  });
+});
+
+describe('시계 — 분 단위 갱신·자정', () => {
+  beforeEach(() => {
+    vi.mocked(Date.now).mockRestore();
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'] });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('열어 둔 채 시간이 지나면 떠난 편이 접히고, 한국 자정을 넘기면 새 날의 출도착을 다시 부른다', async () => {
+    // 2026-12-02 23:40 KST.
+    vi.setSystemTime(Date.parse('2026-12-02T14:40:00Z'));
+    airportFlights.mockResolvedValue({
+      ...flights(),
+      items: [flight('KE1', 'departure', '2026-12-02T14:45:00Z')],
+    });
+    airportParking.mockResolvedValue(parking());
+    render(
+      <FeatureDetailCardBody
+        card={placeCard({ transport_ref: AIRPORT_REF, airport_insights_available: true })}
+      />,
+    );
+    await screen.findByTestId(`${ID}-airport-flights-list`);
+    expect(airportFlights).toHaveBeenCalledTimes(1);
+    // 23:40 → 00:20(다음 날): 23:45 편은 유예 30분이 지나 접히고 날짜가 바뀌어 다시 부른다.
+    airportFlights.mockResolvedValue({
+      ...flights(),
+      local_date: '2026-12-03',
+      items: [flight('KE2', 'departure', '2026-12-03T00:00:00Z')],
+    });
+    await act(async () => {
+      vi.advanceTimersByTime(40 * 60_000);
+    });
+    await waitFor(() => expect(airportFlights).toHaveBeenCalledTimes(2));
+    const row = await screen.findByTestId(`${ID}-airport-flights-flight`);
+    expect(row).toHaveAttribute('data-flight-number', 'KE2');
+    expect(airportParking).toHaveBeenCalledTimes(1);
+  });
+
+  it('역 시간표는 열린 동안 1분마다 다시 부르고, 새 응답이 올 때까지 앞 응답을 그대로 보인다', async () => {
+    vi.setSystemTime(NOW);
+    railStationTimetable.mockResolvedValue(timetable());
+    render(
+      <FeatureDetailCardBody
+        card={placeCard({
+          transport_ref: { ...STATION_REF, lines: [STATION_REF.lines[1]] },
+          station_timetable_available: true,
+        })}
+      />,
+    );
+    await screen.findByTestId(`${ID}-station-line-0-group`);
+    expect(railStationTimetable).toHaveBeenCalledTimes(1);
+    const next = deferred<RailStationTimetableResponse>();
+    railStationTimetable.mockReturnValue(next.promise);
+    await act(async () => {
+      vi.advanceTimersByTime(60_000);
+    });
+    expect(railStationTimetable).toHaveBeenCalledTimes(2);
+    // 다시 부르는 동안에도 앞 시간표가 남는다(깜빡이지 않는다).
+    expect(screen.getByTestId(`${ID}-station-line-0-group`)).toHaveTextContent('10:03');
+    const base = timetable();
+    await act(async () => {
+      next.resolve(
+        timetable({
+          groups: [{ ...base.groups[0]!, next_departures: [base.groups[0]!.next_departures[2]!] }],
+        }),
+      );
+    });
+    const list = within(screen.getByTestId(`${ID}-station-line-0-group`)).getByRole('list', {
+      name: '다음 열차',
+    });
+    expect(
+      within(list)
+        .getAllByRole('listitem')
+        .map((li) => li.textContent),
+    ).toEqual(['10:19']);
+    expect(screen.getByTestId(`${ID}-station-line-0-group`)).toHaveTextContent('10:01 기준');
   });
 });

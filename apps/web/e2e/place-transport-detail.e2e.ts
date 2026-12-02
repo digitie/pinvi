@@ -1,3 +1,4 @@
+import type { Route } from '@playwright/test';
 import { expect, test, type Locator, type Page } from './fixtures';
 
 /*
@@ -30,6 +31,44 @@ const EXPLORE_FEATURE = {
 };
 
 const AIRPORT_REF = { kind: 'airport', iata_code: 'GMP', icao_code: 'RKSS' };
+const AIRPORT_B = {
+  ...EXPLORE_FEATURE,
+  feature_id: 'feat-transport-place-b',
+  name: '제주국제공항',
+  coord: { lon: 126.984, lat: 37.5665 },
+};
+const AIRPORT_B_REF = { kind: 'airport', iata_code: 'CJU', icao_code: 'RKPC' };
+const STATION_A = {
+  ...EXPLORE_FEATURE,
+  name: '서울역',
+  category: '06030200',
+  category_label: '지하철역',
+};
+const STATION_B = {
+  ...AIRPORT_B,
+  name: '시청역',
+  category: '06030200',
+  category_label: '지하철역',
+};
+const LINE_A = {
+  identity_key: '서울교통공사|1호선|133|서울역',
+  source: 'kric_public_file',
+  operator_name: '서울교통공사',
+  line_name: '1호선',
+  timetable_supported: true,
+};
+const LINE_B = {
+  identity_key: '서울교통공사|2호선|201|시청',
+  source: 'kric_public_file',
+  operator_name: '서울교통공사',
+  line_name: '2호선',
+  timetable_supported: true,
+};
+const stationRef = (line: typeof LINE_A) => ({
+  kind: 'rail_station',
+  anchor_identity_key: line.identity_key,
+  lines: [line],
+});
 const STATION_REF = {
   kind: 'rail_station',
   anchor_identity_key: '서울교통공사|1호선|133|서울역',
@@ -52,11 +91,12 @@ const STATION_REF = {
 const iso = (minutesFromNow: number) =>
   new Date(Date.now() + minutesFromNow * 60_000).toISOString();
 
-function flightsBody() {
+function flightsBody(iata = 'GMP') {
+  const prefix = iata === 'GMP' ? 'KE' : 'CJ';
   const flight = (n: number, direction: string, minutes: number) => ({
     direction,
-    flight_number: `KE${1000 + n}`,
-    codeshare_flight_numbers: [`KE${1000 + n}`],
+    flight_number: `${prefix}${1000 + n}`,
+    codeshare_flight_numbers: [`${prefix}${1000 + n}`],
     airline: '대한항공',
     scheduled_at: iso(minutes),
     estimated_at: null,
@@ -66,8 +106,8 @@ function flightsBody() {
     line_type: '국내',
   });
   return {
-    iata_code: 'GMP',
-    local_date: '2026-12-02',
+    iata_code: iata,
+    local_date: new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Seoul' }).format(new Date()),
     sample: false,
     collected_at: iso(-1),
     items: [
@@ -166,9 +206,51 @@ function timetableBody(identityKey: string) {
 }
 
 interface TransportCalls {
-  flights: number;
-  parking: number;
+  flights: string[];
+  parking: string[];
   timetableKeys: string[];
+}
+
+/** 경로별 응답 바꾸기 — 상태 코드·오류 code·Retry-After, 또는 응답을 붙잡아 두는 문(deferred). */
+interface Override {
+  status?: number;
+  code?: string;
+  reason?: string;
+  retryAfter?: string;
+  gate?: Promise<void>;
+}
+
+interface MockOptions {
+  /** feature_id → detail-card에 덧씌울 값. */
+  cards: Record<string, Record<string, unknown>>;
+  /** 지도에 둘 장소(기본: 공항 하나). */
+  features?: Array<typeof EXPLORE_FEATURE>;
+  /** `flights:GMP` · `parking:GMP` · `timetable:<key>` → 응답 바꾸기. 테스트 도중 바꿔도 다음 요청부터 반영된다. */
+  overrides?: Record<string, Override>;
+}
+
+async function fulfill(
+  route: Route,
+  override: Override | undefined,
+  body: () => unknown,
+): Promise<void> {
+  if (override?.gate) await override.gate;
+  if (override?.status && override.status >= 400) {
+    await route.fulfill({
+      status: override.status,
+      contentType: 'application/json',
+      headers: override.retryAfter ? { 'Retry-After': override.retryAfter } : {},
+      body: JSON.stringify({
+        error: {
+          code: override.code ?? 'ERROR',
+          message: 'x',
+          details: { reason: override.reason ?? '' },
+        },
+      }),
+    });
+    return;
+  }
+  await route.fulfill({ contentType: 'application/json', body: JSON.stringify({ data: body() }) });
 }
 
 async function json(page: Page, re: RegExp, data: (url: URL) => unknown) {
@@ -181,22 +263,28 @@ async function json(page: Page, re: RegExp, data: (url: URL) => unknown) {
   });
 }
 
-async function mockRoutes(page: Page, card: Record<string, unknown>): Promise<TransportCalls> {
-  const calls: TransportCalls = { flights: 0, parking: 0, timetableKeys: [] };
+async function mockRoutes(page: Page, options: MockOptions): Promise<TransportCalls> {
+  const calls: TransportCalls = { flights: [], parking: [], timetableKeys: [] };
+  const overrides = options.overrides ?? {};
+  const features = options.features ?? [EXPLORE_FEATURE];
   await json(page, /.*\/auth\/refresh$/, () => ({ user_id: userId }));
   await json(page, /.*\/auth\/me$/, () => ({ user_id: userId }));
-  await json(page, /.*\/features\/[^/]+\/detail-card(\?.*)?$/, () => ({
-    kind: 'place',
-    feature_id: EXPLORE_FEATURE.feature_id,
-    name: EXPLORE_FEATURE.name,
-    category_label: '공항',
-    address_line: '서울 강서구 하늘길 112',
-    introduction: null,
-    visit_guide: null,
-    ...card,
-  }));
+  await json(page, /.*\/features\/[^/]+\/detail-card(\?.*)?$/, (url) => {
+    const id = decodeURIComponent(url.pathname.split('/').slice(-2)[0] ?? '');
+    const feature = features.find((f) => f.feature_id === id) ?? EXPLORE_FEATURE;
+    return {
+      kind: 'place',
+      feature_id: feature.feature_id,
+      name: feature.name,
+      category_label: feature.category_label,
+      address_line: '서울 강서구 하늘길 112',
+      introduction: null,
+      visit_guide: null,
+      ...(options.cards[feature.feature_id] ?? {}),
+    };
+  });
   await json(page, /.*\/features\/in-bounds(\?.*)?$/, () => ({
-    items: [EXPLORE_FEATURE],
+    items: features,
     clusters: [],
     cluster_unit: 'individual',
     zoom: 15,
@@ -207,18 +295,23 @@ async function mockRoutes(page: Page, card: Record<string, unknown>): Promise<Tr
     zoom: 15,
     bbox: { lng_min: 126.8, lat_min: 37.4, lng_max: 127.2, lat_max: 37.7 },
   }));
-  await json(page, /.*\/transport\/airports\/iata\/[A-Za-z]{3}\/flights$/, () => {
-    calls.flights += 1;
-    return flightsBody();
-  });
-  await json(page, /.*\/transport\/airports\/iata\/[A-Za-z]{3}\/parking$/, () => {
-    calls.parking += 1;
-    return parkingBody();
-  });
-  await json(page, /.*\/transport\/rail-stations\/timetable\?.*$/, (url) => {
-    const key = url.searchParams.get('identity_key') ?? '';
+  const airportRoute = (kind: 'flights' | 'parking', body: (iata: string) => unknown) =>
+    page.route(
+      new RegExp(`.*/transport/airports/iata/[A-Za-z]{3}/${kind}$`),
+      async (route, request) => {
+        if (!isFetch(request.resourceType())) return route.fallback();
+        const iata = new URL(request.url()).pathname.split('/').slice(-2)[0] ?? '';
+        calls[kind].push(iata);
+        await fulfill(route, overrides[`${kind}:${iata}`], () => body(iata));
+      },
+    );
+  await airportRoute('flights', (iata) => flightsBody(iata));
+  await airportRoute('parking', () => parkingBody());
+  await page.route(/.*\/transport\/rail-stations\/timetable\?.*$/, async (route, request) => {
+    if (!isFetch(request.resourceType())) return route.fallback();
+    const key = new URL(request.url()).searchParams.get('identity_key') ?? '';
     calls.timetableKeys.push(key);
-    return timetableBody(key);
+    await fulfill(route, overrides[`timetable:${key}`], () => timetableBody(key));
   });
   return calls;
 }
@@ -227,11 +320,15 @@ const canvasOnly = () =>
   test.skip(process.env.PINVI_E2E_EXPECT_VWORLD_CANVAS !== '1', 'VWorld canvas 검증 환경에서 실행');
 
 /** 탐색 지도에서 장소 마커 → 팝업 → "상세보기"로 전체 상세 시트를 연다. */
-async function openExploreDetailSheet(page: Page): Promise<Locator> {
-  await page.goto('/map');
+async function openExploreDetailSheet(
+  page: Page,
+  feature: typeof EXPLORE_FEATURE = EXPLORE_FEATURE,
+  { navigate = true } = {},
+): Promise<Locator> {
+  if (navigate) await page.goto('/map');
   canvasOnly();
   const marker = page.locator(
-    `.maplibregl-marker.explore-map-marker[data-interaction-id="feature:${EXPLORE_FEATURE.feature_id}"]`,
+    `.maplibregl-marker.explore-map-marker[data-interaction-id="feature:${feature.feature_id}"]`,
   );
   await expect(marker).toBeVisible({ timeout: 20_000 });
   await marker.click();
@@ -244,31 +341,55 @@ async function openExploreDetailSheet(page: Page): Promise<Locator> {
   return sheet;
 }
 
+async function closeSheet(page: Page) {
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('feature-detail-modal')).toBeHidden();
+}
+
+function gate() {
+  let open!: () => void;
+  const promise = new Promise<void>((resolve) => {
+    open = resolve;
+  });
+  return { promise, open };
+}
+
 const horizontalOverflow = (page: Page) =>
   page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+
+const AIRPORT_ON = { transport_ref: AIRPORT_REF, airport_insights_available: true };
 
 test.describe('교통 장소 상세 시트 — 공항·지하철역(ADR-086)', () => {
   test.use({ viewport: { width: 1440, height: 900 } });
 
   test('교통 장소 상세 시트 — 꺼진 배포는 예전 카드 그대로, 공항·역 요청 0건', async ({ page }) => {
     const calls = await mockRoutes(page, {
-      transport_ref: AIRPORT_REF,
-      airport_insights_available: false,
+      cards: {
+        [EXPLORE_FEATURE.feature_id]: {
+          transport_ref: AIRPORT_REF,
+          airport_insights_available: false,
+        },
+      },
     });
     const sheet = await openExploreDetailSheet(page);
     await expect(sheet.getByTestId(`${ID}-address`)).toBeVisible();
+    // 늦게 붙는 요청까지 잡도록 잠시 지켜본다(요청이 생기면 바로 실패한다).
+    await expect
+      .poll(() => calls.flights.length + calls.parking.length + calls.timetableKeys.length, {
+        timeout: 2_000,
+        intervals: [250],
+      })
+      .toBe(0);
+    await page.waitForTimeout(1_000);
+    expect(calls).toEqual({ flights: [], parking: [], timetableKeys: [] });
     await expect(sheet.getByTestId(`${ID}-airport-flights`)).toHaveCount(0);
     await expect(sheet.getByTestId(`${ID}-airport-parking`)).toHaveCount(0);
-    expect(calls).toEqual({ flights: 0, parking: 0, timetableKeys: [] });
   });
 
   test('교통 장소 상세 시트 — 공항: 오늘 운항(출발·도착 전환, 더 보기)과 주차장 현황·통계', async ({
     page,
   }) => {
-    const calls = await mockRoutes(page, {
-      transport_ref: AIRPORT_REF,
-      airport_insights_available: true,
-    });
+    const calls = await mockRoutes(page, { cards: { [EXPLORE_FEATURE.feature_id]: AIRPORT_ON } });
     const sheet = await openExploreDetailSheet(page);
     const flights = sheet.getByRole('region', { name: '오늘 운항' });
     await expect(flights.getByTestId(`${ID}-airport-flights-flight`)).toHaveCount(10);
@@ -293,30 +414,126 @@ test.describe('교통 장소 상세 시트 — 공항·지하철역(ADR-086)', (
     await pattern.getByText(/시간대별 숫자 보기/).click();
     await expect(pattern.getByRole('table')).toBeVisible();
     // 방향을 바꿔도 다시 부르지 않는다(오늘 한 번씩).
-    expect(calls.flights).toBe(1);
-    expect(calls.parking).toBe(1);
+    expect(calls.flights).toEqual(['GMP']);
+    expect(calls.parking).toEqual(['GMP']);
+  });
+
+  test('교통 장소 상세 시트 — 공항 503은 다시 시도(잠김 뒤 다시 부름), 404 주차는 칸이 없다', async ({
+    page,
+  }) => {
+    const overrides: Record<string, Override> = {
+      'flights:GMP': {
+        status: 503,
+        code: 'TRANSPORT_EXPORT_UNAVAILABLE',
+        reason: 'flights_upstream_unavailable',
+        retryAfter: '2',
+      },
+      'parking:GMP': {
+        status: 404,
+        code: 'AIRPORT_PARKING_UNAVAILABLE',
+        reason: 'no_parking_data',
+      },
+    };
+    const calls = await mockRoutes(page, {
+      cards: { [EXPLORE_FEATURE.feature_id]: AIRPORT_ON },
+      overrides,
+    });
+    const sheet = await openExploreDetailSheet(page);
+    const error = sheet.getByTestId(`${ID}-airport-flights-error`);
+    await expect(error).toContainText('운항 정보를 잠시 불러올 수 없습니다');
+    const retry = error.getByRole('button', { name: /다시 시도/ });
+    await expect(retry).toBeDisabled();
+    // 주차 404 — 제목까지 칸 전체가 없다.
+    await expect.poll(() => calls.parking.length).toBe(1);
+    await expect(sheet.getByRole('region', { name: '주차장 현황' })).toHaveCount(0);
+    delete overrides['flights:GMP'];
+    await expect(retry).toBeEnabled({ timeout: 5_000 });
+    await retry.click();
+    await expect(sheet.getByTestId(`${ID}-airport-flights-list`)).toBeVisible();
+    expect(calls.flights).toEqual(['GMP', 'GMP']);
+  });
+
+  test('교통 장소 상세 시트 — 공항 A → B: 늦게 오는 B 응답 동안 A의 운항이 보이지 않는다', async ({
+    page,
+  }) => {
+    const bGate = gate();
+    await mockRoutes(page, {
+      features: [EXPLORE_FEATURE, AIRPORT_B],
+      cards: {
+        [EXPLORE_FEATURE.feature_id]: AIRPORT_ON,
+        [AIRPORT_B.feature_id]: { transport_ref: AIRPORT_B_REF, airport_insights_available: true },
+      },
+      overrides: { 'flights:CJU': { gate: bGate.promise } },
+    });
+    let sheet = await openExploreDetailSheet(page);
+    await expect(sheet.getByTestId(`${ID}-airport-flights-flight`).first()).toHaveAttribute(
+      'data-flight-number',
+      /^KE/,
+    );
+    await closeSheet(page);
+    sheet = await openExploreDetailSheet(page, AIRPORT_B, { navigate: false });
+    await expect(sheet.getByTestId(`${ID}-airport-flights-loading`)).toBeVisible();
+    await expect(sheet.locator('[data-flight-number^="KE"]')).toHaveCount(0);
+    bGate.open();
+    await expect(sheet.getByTestId(`${ID}-airport-flights-flight`).first()).toHaveAttribute(
+      'data-flight-number',
+      /^CJ/,
+    );
+    await expect(sheet.locator('[data-flight-number^="KE"]')).toHaveCount(0);
   });
 
   test('교통 장소 상세 시트 — 지하철역: 일반철도 노선은 부르지 않고 노선별 다음 열차·첫차·막차', async ({
     page,
   }) => {
     const calls = await mockRoutes(page, {
-      name: '서울역',
-      transport_ref: STATION_REF,
-      station_timetable_available: true,
+      features: [STATION_A],
+      cards: {
+        [STATION_A.feature_id]: { transport_ref: STATION_REF, station_timetable_available: true },
+      },
     });
-    const sheet = await openExploreDetailSheet(page);
+    const sheet = await openExploreDetailSheet(page, STATION_A);
     const line = sheet.getByRole('region', { name: '서울교통공사 1호선' });
-    await expect(line.getByRole('heading', { name: '인천 방면' })).toBeVisible();
+    await expect(line.getByRole('heading', { level: 4, name: '인천 방면' })).toBeVisible();
     await expect(line.getByRole('list', { name: '다음 열차' }).getByRole('listitem')).toHaveText([
       '10:03',
       '10:11',
       '10:19',
     ]);
     await expect(line).toContainText('첫차 05:20 · 막차 23:51');
+    await expect(line).toContainText('실시간 도착 정보가 아닙니다');
     await line.getByText('전체 시간표 3회').click();
     await expect(line.getByRole('table', { name: '인천 방면 오늘 전체 시간표' })).toBeVisible();
     expect(calls.timetableKeys).toEqual(['서울교통공사|1호선|133|서울역']);
+  });
+
+  test('교통 장소 상세 시트 — 역 A → B: 늦게 오는 B 시간표 동안 A의 시간표가 보이지 않는다', async ({
+    page,
+  }) => {
+    const bGate = gate();
+    await mockRoutes(page, {
+      features: [STATION_A, STATION_B],
+      cards: {
+        [STATION_A.feature_id]: {
+          transport_ref: stationRef(LINE_A),
+          station_timetable_available: true,
+        },
+        [STATION_B.feature_id]: {
+          transport_ref: stationRef(LINE_B),
+          station_timetable_available: true,
+        },
+      },
+      overrides: { [`timetable:${LINE_B.identity_key}`]: { gate: bGate.promise } },
+    });
+    let sheet = await openExploreDetailSheet(page, STATION_A);
+    await expect(sheet.getByRole('region', { name: '서울교통공사 1호선' })).toBeVisible();
+    await closeSheet(page);
+    sheet = await openExploreDetailSheet(page, STATION_B, { navigate: false });
+    const lineB = sheet.getByRole('region', { name: '서울교통공사 2호선' });
+    await expect(lineB.getByTestId(`${ID}-station-line-0-loading`)).toBeVisible();
+    await expect(sheet.getByRole('region', { name: '서울교통공사 1호선' })).toHaveCount(0);
+    bGate.open();
+    await expect(lineB.getByRole('heading', { level: 4, name: '인천 방면' })).toBeVisible();
+    await expect(sheet.getByRole('region', { name: '서울교통공사 1호선' })).toHaveCount(0);
   });
 });
 
@@ -324,12 +541,27 @@ test.describe('교통 장소 상세 시트 — 390px', () => {
   test.use({ viewport: { width: 390, height: 844 } });
 
   test('교통 장소 상세 시트 — 390px 공항 시트가 가로로 넘치지 않는다', async ({ page }) => {
-    await mockRoutes(page, { transport_ref: AIRPORT_REF, airport_insights_available: true });
+    await mockRoutes(page, { cards: { [EXPLORE_FEATURE.feature_id]: AIRPORT_ON } });
     const sheet = await openExploreDetailSheet(page);
     await expect(sheet.getByTestId(`${ID}-airport-parking-lots`)).toBeVisible();
     await expect(sheet.getByTestId(`${ID}-airport-flights-list`)).toBeVisible();
     expect(await horizontalOverflow(page)).toBeLessThanOrEqual(0);
     const box = await sheet.getByTestId(`${ID}-airport-flights-direction-departure`).boundingBox();
     expect(box?.height ?? 0).toBeGreaterThanOrEqual(44);
+  });
+
+  test('교통 장소 상세 시트 — 390px 지하철역 시트가 가로로 넘치지 않는다', async ({ page }) => {
+    await mockRoutes(page, {
+      features: [STATION_A],
+      cards: {
+        [STATION_A.feature_id]: { transport_ref: STATION_REF, station_timetable_available: true },
+      },
+    });
+    const sheet = await openExploreDetailSheet(page, STATION_A);
+    const line = sheet.getByRole('region', { name: '서울교통공사 1호선' });
+    await expect(line.getByRole('list', { name: '다음 열차' })).toBeVisible();
+    await line.getByText('전체 시간표 3회').click();
+    await expect(line.getByRole('table')).toBeVisible();
+    expect(await horizontalOverflow(page)).toBeLessThanOrEqual(0);
   });
 });

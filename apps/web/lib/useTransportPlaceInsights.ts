@@ -1,26 +1,29 @@
 'use client';
 
+import { isAbortError } from '@/lib/abort';
 import { apiClient } from '@/lib/api';
-import { useRemote } from '@/lib/useFuelStationInsights';
+import { classify, useRemote, type InsightState } from '@/lib/useFuelStationInsights';
 import { transportApi } from '@pinvi/api-client';
 import type {
   AirportFlightsResponse,
   AirportParkingResponse,
   RailStationTimetableResponse,
 } from '@pinvi/schemas';
+import { useEffect, useState } from 'react';
 
 /**
  * 공항·지하철역 장소 상세(ADR-086 — PinVi 서버가 kor-travel-transport service export를 직접 읽는다).
  *
  * 상태 의미는 `useFuelStationInsights`와 같다(`undefined` 불러오는 중 · `ok` · `disabled` 404 기능 꺼짐 · `unavailable`
- * 그 밖의 404 = 이 장소는 그 칸이 없다 · `error` 일시 장애). 키가 null이면 요청하지 않는다 — 카드가
+ * 그 밖의 404·4xx = 이 장소는 그 칸이 없다 · `error` 일시 장애). 키가 null이면 요청하지 않는다 — 카드가
  * `airport_insights_available`·`station_timetable_available`=false면 호출부가 null을 넘긴다.
  */
-export function useAirportInsights(iata: string | null) {
+export function useAirportInsights(iata: string | null, kstDay: string) {
   const api = transportApi(apiClient);
-  // 시트를 열 때 오늘만 두 경로를 병렬로 한 번씩 부른다(다른 날짜·공항을 미리 부르지 않는다).
+  // 시트를 열 때 오늘만 두 경로를 병렬로 한 번씩 부른다(다른 날짜·공항을 미리 부르지 않는다). 출도착 키에 한국 날짜를
+  // 넣어 자정을 넘기면 새 날의 목록을 다시 부른다(어제 목록을 "오늘"로 두지 않는다).
   const [flights, retryFlights] = useRemote<AirportFlightsResponse>(
-    iata === null ? null : `flights:${iata}`,
+    iata === null ? null : `flights:${iata}:${kstDay}`,
     (signal) => api.airportFlights(iata ?? '', { signal }),
   );
   const [parking, retryParking] = useRemote<AirportParkingResponse>(
@@ -30,12 +33,56 @@ export function useAirportInsights(iata: string | null) {
   return { flights, parking, retryFlights, retryParking };
 }
 
-/** 지하철역 노선 하나의 오늘 시간표. 일반철도·KTX 노선은 호출부가 null을 넘긴다(서버도 404로 막는다). */
-export function useStationTimetable(identityKey: string | null) {
+type Fetched<T> = { key: string; state: InsightState<T>; fetchedAt: number };
+
+/**
+ * `epoch`가 바뀔 때마다 같은 키를 다시 부르되, 새 응답이 올 때까지 앞 응답을 그대로 보인다(깜빡이지 않는다). 다시
+ * 부르다 실패하면 앞의 정상 응답을 남긴다. 키가 바뀌면 앞 키의 응답은 보이지 않는다(다른 역의 시간표가 새지 않는다).
+ */
+function useRefreshingRemote<T>(
+  key: string | null,
+  epoch: number,
+  load: (signal: AbortSignal) => Promise<T>,
+): { state: InsightState<T> | undefined; fetchedAt: number | null; retry: () => void } {
+  const [attempt, setAttempt] = useState(0);
+  const [result, setResult] = useState<Fetched<T>>();
+  useEffect(() => {
+    if (key === null) return;
+    const controller = new AbortController();
+    load(controller.signal)
+      .then((data) => {
+        if (controller.signal.aborted) return;
+        setResult({ key, state: { state: 'ok', data }, fetchedAt: Date.now() });
+      })
+      .catch((err: unknown) => {
+        if (isAbortError(err) || controller.signal.aborted) return;
+        setResult((prev) =>
+          prev && prev.key === key && prev.state.state === 'ok'
+            ? prev
+            : { key, state: classify(err), fetchedAt: Date.now() },
+        );
+      });
+    return () => controller.abort();
+    // `load`는 key가 같으면 같은 요청이다 — key·epoch·attempt가 값 표현이다.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key, epoch, attempt]);
+  const current = result && key !== null && result.key === key ? result : undefined;
+  return {
+    state: current?.state,
+    fetchedAt: current?.fetchedAt ?? null,
+    retry: () => setAttempt((value) => value + 1),
+  };
+}
+
+/**
+ * 지하철역 노선 하나의 오늘 시간표. 응답의 "다음 열차 3개"는 서버가 부른 때 계산하므로 `epoch`(1분마다·탭이 다시
+ * 보일 때)가 바뀌면 다시 부른다. 일반철도·KTX 노선은 호출부가 null을 넘긴다(서버도 404로 막는다).
+ */
+export function useStationTimetable(identityKey: string | null, epoch: number) {
   const api = transportApi(apiClient);
-  const [timetable, retry] = useRemote<RailStationTimetableResponse>(
+  return useRefreshingRemote<RailStationTimetableResponse>(
     identityKey === null ? null : `timetable:${identityKey}`,
+    epoch,
     (signal) => api.railStationTimetable(identityKey ?? '', { signal }),
   );
-  return { timetable, retry };
 }
