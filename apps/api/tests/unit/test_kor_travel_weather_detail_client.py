@@ -19,6 +19,7 @@ from app.clients.kor_travel_weather_detail import (
     KorTravelWeatherDetailClient,
     KorTravelWeatherDetailNotFound,
     KorTravelWeatherDetailUnavailable,
+    ResolvePick,
     create_kor_travel_weather_detail_client,
     weather_detail_configured,
 )
@@ -93,8 +94,11 @@ async def test_batch_sends_token_header_and_body() -> None:
 
 async def test_resolve_sends_query_and_token() -> None:
     client, seen = _client(_ok(fx.resolve_body()))
-    data = await client.resolve(lat=37.5665, lon=126.978, radius_m=20000.0)
-    assert data["source_location_ids"] == [fx.LOC_AIR, fx.LOC_KMA]
+    resolved = await client.resolve(lat=37.5665, lon=126.978, radius_m=20000.0)
+    assert resolved.source_location_ids == (fx.LOC_AIR, fx.LOC_KMA)
+    assert resolved.picks["current"] == ResolvePick("ok", fx.LOC_KMA)
+    assert resolved.picks["forecasts.mid"] == ResolvePick("no_data", None)
+    assert not resolved.degraded
     request = seen[0]
     assert request.method == "GET"
     assert request.url.path == _RESOLVE
@@ -151,6 +155,43 @@ async def test_401_is_upstream_auth_and_token_is_not_in_the_message() -> None:
         await client.batch(["a"])
     assert info.value.code == "UPSTREAM_AUTH"
     assert fx.TOKEN not in str(info.value)
+
+
+@pytest.mark.parametrize(
+    ("status_code", "body", "code"),
+    [
+        (401, fx.problem_body(401, "HTTP_ERROR"), "UPSTREAM_AUTH"),
+        (404, fx.problem_body(404, "HTTP_ERROR", "Not Found"), "UPSTREAM_DISABLED"),
+    ],
+)
+async def test_auth_and_disabled_are_latched_for_a_minute(
+    status_code: int, body: dict[str, Any], code: str
+) -> None:
+    # weather 쪽 token이 빠지면 상세를 열 때마다 왕복하지 않는다 — 60초 동안 같은 오류를 바로 준다.
+    clock = _Clock()
+    client, seen = _client(lambda _r: httpx.Response(status_code, json=body), clock=clock)
+    with pytest.raises(KorTravelWeatherDetailUnavailable) as first:
+        await client.batch(["a"])
+    assert (first.value.code, first.value.retry_after) == (code, 60)
+    clock.now += 15.0
+    with pytest.raises(KorTravelWeatherDetailUnavailable) as latched:
+        await client.resolve(lat=37.5, lon=127.0)
+    assert (latched.value.code, latched.value.retry_after) == (code, 45)
+    assert len(seen) == 1
+    clock.now += 46.0
+    with pytest.raises(KorTravelWeatherDetailUnavailable):
+        await client.batch(["a"])
+    assert len(seen) == 2
+
+
+async def test_detail_unavailable_503_is_not_latched() -> None:
+    client, seen = _client(
+        lambda _r: httpx.Response(503, json=fx.problem_body(503, "DETAIL_UNAVAILABLE"))
+    )
+    for _ in range(2):
+        with pytest.raises(KorTravelWeatherDetailUnavailable):
+            await client.batch(["a"])
+    assert len(seen) == 2
 
 
 async def test_batch_404_means_the_surface_is_off() -> None:
@@ -213,11 +254,13 @@ async def test_codeless_5xx_opens_the_circuit_after_three() -> None:
         with pytest.raises(KorTravelWeatherDetailUnavailable) as info:
             await client.batch(["a"])
         assert info.value.code == "UPSTREAM_UNAVAILABLE"
+    clock.now += 20.0
     with pytest.raises(KorTravelWeatherDetailUnavailable) as info:
         await client.batch(["a"])
     assert info.value.code == "CIRCUIT_OPEN"
+    assert info.value.retry_after == 100  # 회로가 시험 호출을 받기까지 남은 초
     assert len(seen) == 3
-    clock.now += 121.0  # open 120초 뒤 half-open 시험 하나
+    clock.now += 101.0  # open 120초 뒤 half-open 시험 하나
     with pytest.raises(KorTravelWeatherDetailUnavailable):
         await client.batch(["a"])
     assert len(seen) == 4
@@ -303,14 +346,32 @@ async def test_resolve_success_is_cached_by_coord_and_radius_until_ttl() -> None
     clock = _Clock()
     client, seen = _client(_ok(fx.resolve_body()), clock=clock)
     first = await client.resolve(lat=37.5665, lon=126.978, radius_m=20000.0)
-    first["source_location_ids"].append("mutated")  # 호출자가 고쳐도 캐시는 그대로
     second = await client.resolve(lat=37.5665, lon=126.978, radius_m=20000.0)
-    assert second["source_location_ids"] == [fx.LOC_AIR, fx.LOC_KMA]
+    assert second == first
+    assert second.source_location_ids == (fx.LOC_AIR, fx.LOC_KMA)
     await client.resolve(lat=37.5665, lon=126.978, radius_m=50000.0)  # 다른 반경은 다른 키
     assert len(seen) == 2
     clock.now += 601.0
     await client.resolve(lat=37.5665, lon=126.978, radius_m=20000.0)
     assert len(seen) == 3
+
+
+async def test_degraded_resolve_is_not_cached() -> None:
+    # 어느 부분이든 `not_loaded`·`unavailable`인 해석은 10분 동안 붙잡지 않는다 — 다음 열기가 다시 묻는다.
+    client, seen = _client(_ok(fx.all_fixtures()["resolve_degraded"]))
+    first = await client.resolve(lat=37.5665, lon=126.978, radius_m=20000.0)
+    assert first.degraded
+    await client.resolve(lat=37.5665, lon=126.978, radius_m=20000.0)
+    assert len(seen) == 2
+
+
+async def test_resolve_contract_drift_is_upstream_contract() -> None:
+    body = fx.resolve_body()
+    del body["data"]["forecasts"]["short"]
+    client, _ = _client(_ok(body))
+    with pytest.raises(KorTravelWeatherDetailUnavailable) as info:
+        await client.resolve(lat=37.5665, lon=126.978)
+    assert info.value.code == "UPSTREAM_CONTRACT"
 
 
 async def test_batch_is_never_cached() -> None:

@@ -5,14 +5,16 @@
   예보 팝업은 상세가 오기 전·상세가 꺼졌거나 실패했을 때 이 카드를 그대로 보인다.
 - `GET /trips/{trip_id}/pois/{poi_id}/weather/detail` — 사용자가 연 상세(예보 팝업·장소 정보 패널 "날씨·예보", 날짜
   날씨의 "+N" 펼침·지난 날 시간대별 — `date`)를 kor-travel-weather service 표면에서 직접 읽는다(ADR-086). 셰입은
-  기본 카드와 같은 `FeatureWeatherCard`다. 설정(service token)이 없으면 404 `WEATHER_DETAIL_DISABLED`(화면은 기본
-  카드로 남는다), weather를 지금 읽을 수 없으면 503 `WEATHER_DETAIL_UNAVAILABLE`(`details.reason`, `Retry-After`).
+  기본 카드와 같은 `FeatureWeatherCard`다. 설정(service token)이 없으면 404 `WEATHER_DETAIL_DISABLED`(웹은 trip view의
+  `weather_detail_available=false`를 보고 애초에 부르지 않는다), weather를 지금 읽을 수 없거나 모르는 부분이 있으면 503
+  `WEATHER_DETAIL_UNAVAILABLE`(`details.reason`은 늘 `temporarily_unavailable`, `Retry-After` 늘 있음).
 
 여행 멤버(읽기 권한 포함)면 볼 수 있다.
 """
 
 from __future__ import annotations
 
+import logging
 import uuid
 from datetime import date as Date
 from typing import Annotated, Final
@@ -38,6 +40,7 @@ from app.services.poi_weather import build_poi_weather_card, poi_coord, poi_weat
 from app.services.trip import TripNotFoundError, TripPermissionError, get_trip_access
 from app.services.weather_detail import build_weather_detail_card
 
+log = logging.getLogger(__name__)
 router = APIRouter(prefix="/trips/{trip_id}/pois", tags=["pois"])
 
 
@@ -95,36 +98,26 @@ async def get_poi_weather(
 
 # ── 상세 — kor-travel-weather service 표면 직접 (ADR-086) ───────────────────────────────────
 
-#: weather·전송 분류 → 503 `details.reason`. 모르는 code는 `upstream_unavailable`로 접는다(원문 비노출).
-_DETAIL_UNAVAILABLE_REASONS: Final[dict[str, str]] = {
-    "DETAIL_UNAVAILABLE": "detail_unavailable",
-    "UPSTREAM_AUTH": "upstream_auth",
-    "UPSTREAM_DISABLED": "upstream_disabled",
-    "UPSTREAM_TIMEOUT": "upstream_timeout",
-    "UPSTREAM_UNAVAILABLE": "upstream_unavailable",
-    "UPSTREAM_REJECTED": "upstream_rejected",
-    "UPSTREAM_CONTRACT": "upstream_contract",
-    "BULKHEAD_FULL": "busy",
-    "CIRCUIT_OPEN": "upstream_unavailable",
-}
-#: PinVi 쪽 동시 상한(`BULKHEAD_FULL`)일 때 클라이언트에 주는 재시도 간격(초).
-_BULKHEAD_RETRY_AFTER_SECONDS: Final = 5
+#: 503의 화면용 `details.reason`은 하나다 — 화면은 이유와 무관하게 기본 카드로 남는다. 구체적인 code는 로그에만 남긴다.
+DETAIL_UNAVAILABLE_REASON: Final = "temporarily_unavailable"
+#: weather가 `Retry-After`를 주지 않았을 때(전송 실패·동시 상한·계약 어긋남 등) 클라이언트에 주는 재시도 간격(초).
+DEFAULT_RETRY_AFTER_SECONDS: Final = 5
 
 
 def weather_detail_unavailable(exc: KorTravelWeatherDetailUnavailable) -> HTTPException:
-    retry_after = exc.retry_after
-    if retry_after is None and exc.code == "BULKHEAD_FULL":
-        retry_after = _BULKHEAD_RETRY_AFTER_SECONDS
+    retry_after = exc.retry_after or DEFAULT_RETRY_AFTER_SECONDS
+    log.warning(
+        "weather_detail.unavailable",
+        extra={"code": exc.code, "retry_after": retry_after},
+    )
     return HTTPException(
         status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
         detail={
             "code": "WEATHER_DETAIL_UNAVAILABLE",
             "message": "날씨 상세를 일시적으로 불러올 수 없습니다.",
-            "details": {
-                "reason": _DETAIL_UNAVAILABLE_REASONS.get(exc.code, "upstream_unavailable")
-            },
+            "details": {"reason": DETAIL_UNAVAILABLE_REASON},
         },
-        headers={"Retry-After": str(retry_after)} if retry_after else None,
+        headers={"Retry-After": str(retry_after)},
     )
 
 

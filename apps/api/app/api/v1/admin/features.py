@@ -302,10 +302,10 @@ async def get_feature_weather_values_endpoint(
     """관리자 상세 좌표와 사용자와 같은 소스 설정으로 정본 weather 사실을 조회한다.
 
     ADR-086: weather service 상세 client가 있으면 kor-travel-weather에서 직접 읽는다(관리 weather-values는 열어서
-    보는 상세다). 없으면 Map 모드의 관측·예보는 Map, 특보는 선택적인 직접 weather 경로다. 직접 모드와
-    asof 축소는 기존 계약을 유지한다. Map 원천 dataset provenance는 지어내지 않는다.
+    보는 상세다 — 인증 거절·표면 꺼짐이면 아래 기존 경로로). 없으면 Map 모드의 관측·예보는 Map, 특보는 선택적인
+    직접 weather 경로다. 직접 모드와 asof 축소는 기존 계약을 유지한다. Map 원천 dataset provenance는 지어내지 않는다.
     """
-    map_mode = settings.pinvi_kor_travel_map_weather_enabled and detail_client is None
+    map_mode = settings.pinvi_kor_travel_map_weather_enabled
     map_weather_client = (
         create_map_weather_client(map_client)
         if map_mode and map_client is not None and map_client.has_service_token

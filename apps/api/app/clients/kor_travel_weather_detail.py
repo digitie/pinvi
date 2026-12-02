@@ -26,13 +26,13 @@ weather OpenAPI와 대조한다.
 from __future__ import annotations
 
 import asyncio
-import copy
 import logging
 import math
 import time
 from collections import OrderedDict
 from collections.abc import AsyncIterator, Callable, Mapping, Sequence
 from contextlib import asynccontextmanager
+from dataclasses import dataclass
 from datetime import datetime
 from typing import Annotated, Any, Final, Literal
 
@@ -75,6 +75,13 @@ _CACHE_MAX_ENTRIES: Final = 1024
 _MAX_RETRY_AFTER_SECONDS: Final = 3600
 #: weather가 라우트 부재·운영 token 미설정에 주는 404 ``detail``(FastAPI/Starlette 기본 문장).
 _ROUTE_NOT_FOUND_DETAIL: Final = "Not Found"
+#: 인증 거절·표면 꺼짐을 기억하는 시간(초). weather 쪽 token이 빠졌을 때 상세를 열 때마다 왕복하지 않게 한다.
+LATCH_SECONDS: Final = 60.0
+_LATCHED_CODES: Final = frozenset({"UPSTREAM_AUTH", "UPSTREAM_DISABLED"})
+#: 부분이 "모른다"인 상태(weather ADR-107 — `unavailable`·`not_loaded`는 "없다"가 아니다).
+UNKNOWN_STATUSES: Final = frozenset({"not_loaded", "unavailable"})
+#: resolve가 부분마다 고르는 예보 style — 배치 묶음의 `forecasts.<style>`과 같은 이름이다.
+FORECAST_STYLES: Final[tuple[str, ...]] = ("ultra_short", "short", "mid", "external")
 
 
 class KorTravelWeatherDetailError(Exception):
@@ -97,6 +104,63 @@ class KorTravelWeatherDetailUnavailable(KorTravelWeatherDetailError):
         super().__init__(message)
         self.code = code
         self.retry_after = retry_after
+
+
+@dataclass(frozen=True, slots=True)
+class ResolvePick:
+    """resolve가 부분 하나에 고른 위치(값이 실제로 있는 가장 가까운 위치)와 그 상태."""
+
+    status: str
+    location_id: str | None
+
+
+@dataclass(frozen=True, slots=True)
+class ResolvedSources:
+    """``/resolve``에서 PinVi가 쓰는 것만 — 원천 위치 집합과 부분별 선택.
+
+    ``picks`` 키는 ``current``·``forecasts.<style>``·``daily_summaries``다.
+    """
+
+    source_location_ids: tuple[str, ...]
+    picks: Mapping[str, ResolvePick]
+
+    @property
+    def degraded(self) -> bool:
+        """어느 부분이든 "모른다"면 True — 그런 해석은 캐시하지 않는다."""
+        return any(pick.status in UNKNOWN_STATUSES for pick in self.picks.values())
+
+
+def _contract(message: str) -> KorTravelWeatherDetailUnavailable:
+    return KorTravelWeatherDetailUnavailable(message, code="UPSTREAM_CONTRACT")
+
+
+def _parse_pick(raw: object, *, part: str) -> ResolvePick:
+    if not isinstance(raw, Mapping) or not isinstance(raw.get("status"), str):
+        raise _contract(f"weather resolve 응답의 {part} 선택이 object가 아닙니다.")
+    source = raw.get("source")
+    location_id: str | None = None
+    if source is not None:
+        if not isinstance(source, Mapping) or not isinstance(source.get("location_id"), str):
+            raise _contract(f"weather resolve 응답의 {part}.source가 맞지 않습니다.")
+        location_id = source["location_id"]
+    return ResolvePick(status=raw["status"], location_id=location_id)
+
+
+def parse_resolved(data: Mapping[str, Any]) -> ResolvedSources:
+    """resolve ``data``에서 위치 집합과 부분별 선택만 꺼낸다(계약이 어긋나면 ``UPSTREAM_CONTRACT``)."""
+    raw_ids = data.get("source_location_ids")
+    if not isinstance(raw_ids, list) or not all(isinstance(i, str) and i for i in raw_ids):
+        raise _contract("weather resolve 응답의 source_location_ids가 문자열 배열이 아닙니다.")
+    forecasts = data.get("forecasts")
+    if not isinstance(forecasts, Mapping):
+        raise _contract("weather resolve 응답의 forecasts가 object가 아닙니다.")
+    picks = {
+        "current": _parse_pick(data.get("current"), part="current"),
+        "daily_summaries": _parse_pick(data.get("daily_summaries"), part="daily_summaries"),
+    }
+    for style in FORECAST_STYLES:
+        picks[f"forecasts.{style}"] = _parse_pick(forecasts.get(style), part=f"forecasts.{style}")
+    return ResolvedSources(source_location_ids=tuple(dict.fromkeys(raw_ids)), picks=picks)
 
 
 def _problem(resp: httpx.Response) -> tuple[str | None, str | None]:
@@ -160,8 +224,9 @@ class KorTravelWeatherDetailClient:
         self._resolve_ttl = resolve_cache_ttl_seconds
         self._cache_max = max(1, cache_max_entries)
         self._resolve_cache: OrderedDict[
-            tuple[float, float, float], tuple[float, dict[str, Any] | None]
+            tuple[float, float, float], tuple[float, ResolvedSources | None]
         ] = OrderedDict()
+        self._latched: tuple[float, str] | None = None
 
     async def aclose(self) -> None:
         await self._http.aclose()
@@ -184,10 +249,13 @@ class KorTravelWeatherDetailClient:
                 "kor-travel-weather 상세 동시 호출 상한 — 호출하지 않음", code="BULKHEAD_FULL"
             ) from exc
         try:
+            self._raise_if_latched()
             token = self._circuit.acquire()
             if token is None:
                 raise KorTravelWeatherDetailUnavailable(
-                    "kor-travel-weather 상세 회로 열림 — 호출하지 않음", code="CIRCUIT_OPEN"
+                    "kor-travel-weather 상세 회로 열림 — 호출하지 않음",
+                    code="CIRCUIT_OPEN",
+                    retry_after=max(1, math.ceil(self._circuit.remaining_open_seconds())),
                 )
             try:
                 resp = await self._http.request(
@@ -227,6 +295,30 @@ class KorTravelWeatherDetailClient:
             return resp
         finally:
             self._slots.release()
+
+    def _raise_if_latched(self) -> None:
+        if self._latched is None:
+            return
+        until, code = self._latched
+        remaining = until - self._clock()
+        if remaining <= 0:
+            self._latched = None
+            return
+        raise KorTravelWeatherDetailUnavailable(
+            f"kor-travel-weather 상세 {code} 기억 중 — 호출하지 않음",
+            code=code,
+            retry_after=max(1, math.ceil(remaining)),
+        )
+
+    def _data_or_latch(self, resp: httpx.Response, *, kind: str) -> dict[str, Any]:
+        """``_data`` + 인증 거절·표면 꺼짐은 ``LATCH_SECONDS`` 동안 기억해 부르지 않고 같은 오류를 준다."""
+        try:
+            return self._data(resp, kind=kind)
+        except KorTravelWeatherDetailUnavailable as exc:
+            if exc.code in _LATCHED_CODES:
+                self._latched = (self._clock() + LATCH_SECONDS, exc.code)
+                exc.retry_after = int(LATCH_SECONDS)
+            raise
 
     @staticmethod
     def _data(resp: httpx.Response, *, kind: str) -> dict[str, Any]:
@@ -296,11 +388,12 @@ class KorTravelWeatherDetailClient:
 
     async def resolve(
         self, *, lat: float, lon: float, radius_m: float | None = None
-    ) -> dict[str, Any]:
-        """좌표 → 원천 위치 집합. data = ``{requested, anchor, sources, current, forecasts, daily_summaries,
-        source_location_ids, ...}``. 반경 안에 위치가 없으면 ``KorTravelWeatherDetailNotFound``.
+    ) -> ResolvedSources:
+        """좌표 → 원천 위치 집합과 부분별 선택. 반경 안에 위치가 없으면 ``KorTravelWeatherDetailNotFound``.
 
-        같은 (좌표, 반경)의 성공·"없음"은 10분 동안 다시 묻지 않는다(위치 목록은 writer 세대마다만 바뀐다).
+        같은 (좌표, 반경)의 성공·"없음"은 10분 동안 다시 묻지 않는다(위치 목록은 writer 세대마다만 바뀐다). 단 어느
+        부분이든 `not_loaded`·`unavailable`인 해석은 캐시하지 않는다 — 적재 전·장애 중의 선택을 10분 동안 붙잡지 않게.
+        캐시에는 위치 집합과 선택만 둔다(응답 원문·신선도는 두지 않는다).
         """
         if not (math.isfinite(lat) and LAT_RANGE[0] <= lat <= LAT_RANGE[1]):
             raise ValueError(f"lat은 {LAT_RANGE} 범위여야 합니다: {lat}")
@@ -311,42 +404,45 @@ class KorTravelWeatherDetailClient:
         key = (round(lat, 6), round(lon, 6), float(radius_m or 0.0))
         hit = self._resolve_cache_get(key)
         if hit is not None:
-            found, data = hit
+            found, resolved = hit
             if not found:
                 raise KorTravelWeatherDetailNotFound("요청 반경 안에 weather 위치가 없습니다.")
-            assert data is not None
-            return data
+            assert resolved is not None
+            return resolved
         params: dict[str, str | float] = {"lat": lat, "lon": lon}
         if radius_m is not None:
             params["radius_m"] = radius_m
         resp = await self._send("GET", _RESOLVE_PATH, params=params)
         try:
-            data = self._data(resp, kind="resolve")
+            data = self._data_or_latch(resp, kind="resolve")
         except KorTravelWeatherDetailNotFound:
             self._resolve_cache_put(key, None)
             raise
-        self._resolve_cache_put(key, data)
-        return copy.deepcopy(data)
+        resolved = parse_resolved(data)
+        if not resolved.degraded:
+            self._resolve_cache_put(key, resolved)
+        return resolved
 
     def _resolve_cache_get(
         self, key: tuple[float, float, float]
-    ) -> tuple[bool, dict[str, Any] | None] | None:
+    ) -> tuple[bool, ResolvedSources | None] | None:
         entry = self._resolve_cache.get(key)
         if entry is None:
             return None
-        expires_at, data = entry
+        expires_at, resolved = entry
         if self._clock() >= expires_at:
             del self._resolve_cache[key]
             return None
         self._resolve_cache.move_to_end(key)
-        return (data is not None, copy.deepcopy(data))
+        return (resolved is not None, resolved)
 
     def _resolve_cache_put(
-        self, key: tuple[float, float, float], data: dict[str, Any] | None
+        self, key: tuple[float, float, float], resolved: ResolvedSources | None
     ) -> None:
         if self._resolve_ttl <= 0:
             return
-        self._resolve_cache[key] = (self._clock() + self._resolve_ttl, copy.deepcopy(data))
+        # `ResolvedSources`는 frozen이라 사본 없이 둔다(호출자가 고칠 수 없다).
+        self._resolve_cache[key] = (self._clock() + self._resolve_ttl, resolved)
         self._resolve_cache.move_to_end(key)
         while len(self._resolve_cache) > self._cache_max:
             self._resolve_cache.popitem(last=False)
@@ -387,7 +483,7 @@ class KorTravelWeatherDetailClient:
                 raise ValueError(f"daily_days는 1..{MAX_DAILY_DAYS}여야 합니다: {daily_days}")
             body["daily_days"] = daily_days
         resp = await self._send("POST", _BATCH_PATH, json=body)
-        return self._data(resp, kind="batch")
+        return self._data_or_latch(resp, kind="batch")
 
 
 # ── 설정·lifespan ─────────────────────────────────────────────────────────────────────────

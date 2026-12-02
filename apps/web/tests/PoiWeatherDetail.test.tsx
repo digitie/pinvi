@@ -7,9 +7,21 @@ import type { FeatureWeatherCard, TripWeatherCard, WeatherMetric } from '@pinvi/
 import { PoiWeatherBadge } from '@/components/weather/WeatherBadge';
 import { TripWeatherSummary } from '@/components/trips/TripWeatherSummary';
 import { __resetPoiWeatherForTest } from '@/lib/usePoiWeather';
-import { __resetPoiWeatherDetailForTest } from '@/lib/usePoiWeatherDetail';
+import {
+  __resetPoiWeatherDetailForTest,
+  WeatherDetailAvailableContext,
+} from '@/lib/usePoiWeatherDetail';
 
 // ADR-086 — 열어서 보는 날씨 상세만 weather 직접(`/pois/{poi}/weather/detail`), 늘 보이는 기본 화면은 기본 카드 그대로.
+
+/** 서버가 상세를 켰다고 알려 준 여행 화면(trip view `weather_detail_available=true`). */
+function On({ children }: { children: React.ReactNode }) {
+  return (
+    <WeatherDetailAvailableContext.Provider value={true}>
+      {children}
+    </WeatherDetailAvailableContext.Provider>
+  );
+}
 
 const NOW = Date.parse('2026-11-16T03:00:00Z'); // 12:00 KST
 const CARD_KEY = 'weather-card:seoul';
@@ -84,7 +96,11 @@ describe('장소 예보 팝업 (PoiWeatherBadge)', () => {
   it('배지는 기본 카드, 연 팝업은 weather 직접 상세로 그린다', async () => {
     const detail = vi.fn(async () => featureCard([nowcast(20.5)]));
     __resetPoiWeatherDetailForTest(detail);
-    render(<PoiWeatherBadge tripId="t1" poiId="p1" placeName="하회마을" />);
+    render(
+      <On>
+        <PoiWeatherBadge tripId="t1" poiId="p1" placeName="하회마을" />
+      </On>,
+    );
     const badge = await screen.findByTestId('weather-badge');
     expect(within(badge).getByTestId('weather-badge-temp')).toHaveTextContent(formatTemp(11.3));
     expect(detail).not.toHaveBeenCalled(); // 늘 보이는 배지는 상세를 부르지 않는다
@@ -104,10 +120,10 @@ describe('장소 예보 팝업 (PoiWeatherBadge)', () => {
     });
     __resetPoiWeatherDetailForTest(detail);
     render(
-      <>
+      <On>
         <PoiWeatherBadge tripId="t1" poiId="p1" placeName="하회마을" />
         <PoiWeatherBadge tripId="t1" poiId="p2" placeName="병산서원" />
-      </>,
+      </On>,
     );
     await waitFor(() => expect(screen.getAllByTestId('weather-badge')).toHaveLength(2));
     fireEvent.click(screen.getAllByTestId('weather-badge')[0]!);
@@ -120,12 +136,39 @@ describe('장소 예보 팝업 (PoiWeatherBadge)', () => {
     expect(detail).toHaveBeenCalledTimes(1);
   });
 
+  it('값 없는 상세는 기본 카드를 이기지 않는다', async () => {
+    const detail = vi.fn(async () => featureCard([]));
+    __resetPoiWeatherDetailForTest(detail);
+    render(
+      <On>
+        <PoiWeatherBadge tripId="t1" poiId="p1" placeName="하회마을" />
+      </On>,
+    );
+    fireEvent.click(await screen.findByTestId('weather-badge'));
+    await waitFor(() => expect(detail).toHaveBeenCalledTimes(1));
+    expect(screen.getByTestId('weather-current-temp')).toHaveTextContent(formatTemp(11.3));
+    expect(screen.queryByTestId('weather-empty')).not.toBeInTheDocument();
+  });
+
+  it('서버가 켜졌다고 알려 주지 않으면(꺼진 배포·공유 화면) 팝업을 열어도 상세 요청이 0건이다', async () => {
+    const detail = vi.fn(async () => featureCard([nowcast(20.5)]));
+    __resetPoiWeatherDetailForTest(detail);
+    render(<PoiWeatherBadge tripId="t1" poiId="p1" placeName="하회마을" />);
+    fireEvent.click(await screen.findByTestId('weather-badge'));
+    expect(await screen.findByTestId('weather-current-temp')).toHaveTextContent(formatTemp(11.3));
+    expect(detail).not.toHaveBeenCalled();
+  });
+
   it('일시 장애(503)면 기본 카드로 남는다', async () => {
     const detail = vi.fn(async (): Promise<FeatureWeatherCard> => {
       throw new ApiError('WEATHER_DETAIL_UNAVAILABLE', 'down', 503, { reason: 'busy' }, 5);
     });
     __resetPoiWeatherDetailForTest(detail);
-    render(<PoiWeatherBadge tripId="t1" poiId="p1" placeName="하회마을" />);
+    render(
+      <On>
+        <PoiWeatherBadge tripId="t1" poiId="p1" placeName="하회마을" />
+      </On>,
+    );
     fireEvent.click(await screen.findByTestId('weather-badge'));
     await waitFor(() => expect(detail).toHaveBeenCalledTimes(1));
     expect(screen.getByTestId('weather-current-temp')).toHaveTextContent(formatTemp(11.3));
@@ -138,12 +181,14 @@ describe('날짜 날씨 요약 (TripWeatherSummary)', () => {
     const detail = vi.fn(async () => featureCard(forecastMetrics('2026-11-18', 30, 80)));
     __resetPoiWeatherDetailForTest(detail);
     render(
-      <TripWeatherSummary
-        weather={{ state: 'found', card_key: CARD_KEY }}
-        weatherCards={{ [CARD_KEY]: tripCard(forecastMetrics('2026-11-18', 20, 60)) }}
-        date="2026-11-18"
-        detailTarget={{ tripId: 't1', poiId: 'p1' }}
-      />,
+      <On>
+        <TripWeatherSummary
+          weather={{ state: 'found', card_key: CARD_KEY }}
+          weatherCards={{ [CARD_KEY]: tripCard(forecastMetrics('2026-11-18', 20, 60)) }}
+          date="2026-11-18"
+          detailTarget={{ tripId: 't1', poiId: 'p1' }}
+        />
+      </On>,
     );
     const summary = screen.getByTestId('trip-weather-summary');
     expect(summary).toHaveTextContent('20℃');
@@ -175,12 +220,14 @@ describe('날짜 날씨 요약 (TripWeatherSummary)', () => {
     );
     __resetPoiWeatherDetailForTest(detail);
     render(
-      <TripWeatherSummary
-        weather={{ state: 'no_data' }}
-        weatherCards={{}}
-        date="2026-11-15"
-        detailTarget={{ tripId: 't1', poiId: 'p1' }}
-      />,
+      <On>
+        <TripWeatherSummary
+          weather={{ state: 'no_data' }}
+          weatherCards={{}}
+          date="2026-11-15"
+          detailTarget={{ tripId: 't1', poiId: 'p1' }}
+        />
+      </On>,
     );
     await waitFor(() =>
       expect(screen.getByTestId('trip-weather-summary')).toHaveTextContent('아침'),
@@ -190,6 +237,21 @@ describe('날짜 날씨 요약 (TripWeatherSummary)', () => {
       'p1',
       expect.objectContaining({ date: '2026-11-15' }),
     );
+  });
+
+  it('꺼진 배포면 지난 날도 상세를 부르지 않는다', async () => {
+    const detail = vi.fn(async () => featureCard([]));
+    __resetPoiWeatherDetailForTest(detail);
+    render(
+      <TripWeatherSummary
+        weather={{ state: 'found', card_key: CARD_KEY }}
+        weatherCards={{ [CARD_KEY]: tripCard(forecastMetrics('2026-11-15', 20, 60)) }}
+        date="2026-11-15"
+        detailTarget={{ tripId: 't1', poiId: 'p1' }}
+      />,
+    );
+    expect(screen.getByTestId('trip-weather-summary')).toHaveTextContent('20℃');
+    expect(detail).not.toHaveBeenCalled();
   });
 
   it('기준 장소가 없으면(공유 화면 등) 상세를 부르지 않는다', async () => {

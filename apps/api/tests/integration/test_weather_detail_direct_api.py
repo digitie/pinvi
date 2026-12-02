@@ -26,6 +26,7 @@ from app.clients.kor_travel_weather_detail import (
 )
 from app.core.time import KST
 from app.main import app
+from app.services.weather_resolve_worker import get_weather_resolve_worker
 from tests import weather_detail_fixtures as fx
 from tests.integration.test_admin_features_weather_cutover import _FakeAdminClient
 from tests.integration.test_features_weather_cutover import (
@@ -119,6 +120,9 @@ async def test_detail_reads_weather_direct_and_basic_card_keeps_its_source(
     try:
         resp = await client.get(f"{base}/weather/detail", cookies=cookies)
         after_detail = len(seen)
+        # 상세는 기본 카드 소스(공개 weather·Map)를 부르지 않는다 — 기본 카드를 부르기 **전에** 본다(기본 카드의 캐시
+        # 미스는 배경 해석으로 basic.resolve를 부른다. CI shard 4가 그 호출을 상세 탓으로 잘못 셌다).
+        basic_calls_after_detail = {name: list(calls) for name, calls in basic.calls.items()}
         basic_resp = await client.get(f"{base}/weather", cookies=cookies)
     finally:
         _clear()
@@ -131,8 +135,7 @@ async def test_detail_reads_weather_direct_and_basic_card_keeps_its_source(
     assert [r.url.path for r in seen] == [_RESOLVE, _BATCH]
     assert all(r.headers[SERVICE_TOKEN_HEADER] == fx.TOKEN for r in seen)
     assert (seen[0].url.params["lat"], seen[0].url.params["lon"]) == (str(_LAT), str(_LON))
-    # 상세는 기본 카드 소스(공개 weather·Map)를 부르지 않는다.
-    assert basic.calls["resolve"] == [] and basic.calls["latest"] == []
+    assert basic_calls_after_detail == {"resolve": [], "latest": [], "forecast": []}
     # 기본 카드는 token이 있어도 상세 client를 부르지 않는다(ADR-086 — 늘 보이는 기본 화면은 그대로).
     assert basic_resp.status_code == 200, basic_resp.text
     assert len(seen) == after_detail
@@ -169,7 +172,7 @@ async def test_detail_with_past_date_reads_that_day_summary(
     assert {m["forecast_style"] for m in data["metrics"]} == {"daily_summary"}
     assert {m["timeline_bucket"] for m in data["metrics"]} == {"evening"}
     body = json.loads(seen[-1].content)
-    assert body["sections"] == ["daily_summaries"] and body["daily_days"] == 2
+    assert body["sections"] == ["daily_summaries"] and body["daily_days"] == 3
 
 
 async def test_detail_503_carries_reason_and_retry_after(
@@ -196,7 +199,8 @@ async def test_detail_503_carries_reason_and_retry_after(
     assert resp.status_code == 503
     error = resp.json()["error"]
     assert error["code"] == "WEATHER_DETAIL_UNAVAILABLE"
-    assert error["details"] == {"reason": "detail_unavailable"}
+    # 화면용 이유는 하나다(구체적인 code는 로그에만).
+    assert error["details"] == {"reason": "temporarily_unavailable"}
     assert resp.headers.get("Retry-After") == "5"
     assert fx.TOKEN not in resp.text
 
@@ -217,8 +221,56 @@ async def test_detail_401_from_weather_is_503_upstream_auth(
     finally:
         _clear()
     assert resp.status_code == 503
-    assert resp.json()["error"]["details"] == {"reason": "upstream_auth"}
-    assert "Retry-After" not in resp.headers
+    assert resp.json()["error"]["details"] == {"reason": "temporarily_unavailable"}
+    # 인증 거절은 60초 기억한다 — 클라이언트에도 그만큼 기다리라고 알린다(Retry-After는 늘 있다).
+    assert resp.headers.get("Retry-After") == "60"
+
+
+async def test_detail_transport_failure_still_sends_retry_after(
+    client: Any, verified_user: tuple[str, str], auth_cookies: Any
+) -> None:
+    cookies = auth_cookies(verified_user[0])
+    trip_id, poi = await _poi(client, cookies)
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        raise httpx.ConnectError("refused", request=request)
+
+    detail, _ = _detail_client(handler)
+    _install(detail)
+    try:
+        resp = await client.get(
+            f"/trips/{trip_id}/pois/{poi['attachment_id']}/weather/detail", cookies=cookies
+        )
+    finally:
+        _clear()
+    assert resp.status_code == 503
+    assert resp.headers.get("Retry-After") == "5"
+
+
+async def test_detail_with_an_unknown_part_is_503_not_a_confident_card(
+    client: Any, verified_user: tuple[str, str], auth_cookies: Any
+) -> None:
+    cookies = auth_cookies(verified_user[0])
+    trip_id, poi = await _poi(client, cookies)
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == _RESOLVE:
+            return httpx.Response(200, json=fx.resolve_body())
+        kma = fx.kma_bundle()
+        kma["current"] = fx.current_section("unavailable")
+        return httpx.Response(200, json=fx.batch_body([kma], [fx.LOC_AIR]))
+
+    detail, _ = _detail_client(handler)
+    _install(detail)
+    try:
+        resp = await client.get(
+            f"/trips/{trip_id}/pois/{poi['attachment_id']}/weather/detail", cookies=cookies
+        )
+    finally:
+        _clear()
+    assert resp.status_code == 503
+    assert resp.json()["error"]["code"] == "WEATHER_DETAIL_UNAVAILABLE"
+    assert resp.headers.get("Retry-After") == "5"
 
 
 async def test_detail_requires_membership_and_calls_nothing_for_strangers(
@@ -349,3 +401,44 @@ async def test_admin_weather_values_failure_is_empty_without_fallback(
     assert resp.status_code == 200, resp.text
     assert resp.json()["data"]["items"] == []
     assert basic.calls["resolve"] == []  # Map·공개 weather로 숨은 fallback을 하지 않는다
+
+
+async def test_admin_weather_values_fall_back_to_the_existing_path_when_weather_rejects_the_token(
+    client: Any, session_factory: Any, auth_cookies: Any
+) -> None:
+    cookies = await _admin_cookies(session_factory, auth_cookies)
+    detail, seen = _detail_client(
+        lambda _r: httpx.Response(401, json=fx.problem_body(401, "HTTP_ERROR"))
+    )
+    basic = _FakeWeatherClient()
+    _install(detail, basic)
+    app.dependency_overrides[get_kor_travel_map_admin_client] = lambda: _FakeAdminClient()
+    try:
+        resp = await client.get("/admin/features/f_admin_auth/weather-values", cookies=cookies)
+        await get_weather_resolve_worker(basic).drain()
+    finally:
+        _clear()
+    assert resp.status_code == 200, resp.text
+    assert [r.url.path for r in seen] == [_RESOLVE]
+    # 설정 문제(인증 거절)는 기존 경로(공개 weather — 이 시험의 기본 소스)로 읽는다.
+    assert basic.calls["resolve"]
+
+
+# ── trip view 기능 표시 ───────────────────────────────────────────────────────────────────
+
+
+@pytest.mark.parametrize("configured", [False, True])
+async def test_trip_view_tells_the_web_whether_detail_is_available(
+    client: Any, verified_user: tuple[str, str], auth_cookies: Any, configured: bool
+) -> None:
+    cookies = auth_cookies(verified_user[0])
+    trip_id, _poi_data = await _poi(client, cookies)
+    detail, seen = _detail_client()
+    _install(detail if configured else None, _FakeWeatherClient())
+    try:
+        resp = await client.get(f"/trips/{trip_id}", cookies=cookies)
+    finally:
+        _clear()
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["data"]["weather_detail_available"] is configured
+    assert seen == []  # trip view는 상세를 부르지 않는다

@@ -1333,8 +1333,9 @@ Pinvi는 detail subpage를 위해 `kor-travel-map` 데이터를 read-only로 투
 >
 > **ADR-086 (2026-12-02)**: 서버에 `PINVI_KOR_TRAVEL_WEATHER_SERVICE_TOKEN`이 있으면 `weather-values`는 kor-travel-weather
 > service 표면(`/v1/service/weather/*`)에서 직접 읽는다(관측·예보·세 구간 요약·특보). 셰입은 같다 — 묶음 값의
-> `dataset_key`는 원천 키가 없어 `null`, 특보 행은 원천 키를 그대로 싣는다. 실패는 빈 `items`다(Map·공개 경로로 숨은
-> fallback 없음). `asof`가 지난 날짜(14일 안)면 그날 세 구간 요약이 나온다. 설계는 같은 문서 §10.
+> `dataset_key`는 원천 키가 없어 `null`, 특보 행은 원천 키를 그대로 싣는다. 일시 장애·모르는 부분은 빈 `items`다(Map·공개
+> 경로로 숨은 fallback 없음). 인증 거절·표면 꺼짐(weather 쪽 설정 문제)이면 기존 경로로 읽는다. `asof`가 지난 날짜(14일 안)면
+> 그날 세 구간 요약이 나온다. 설계는 같은 문서 §10.
 
 #### `GET /admin/features/{feature_id}/sources`
 

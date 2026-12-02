@@ -225,3 +225,21 @@ def test_batch_fixtures_parse_with_the_pinvi_models() -> None:
         batch = wd.parse_detail_batch(fixtures[name]["data"])
         assert batch.items
         assert all(item.location.feature_id is None for item in batch.items)
+
+
+def test_resolve_fixtures_parse_and_pick_keys_match_the_schema(spec: dict[str, Any]) -> None:
+    fixtures = fx.all_fixtures()
+    resolved = detail_client.parse_resolved(fixtures["resolve"]["data"])
+    assert not resolved.degraded
+    assert detail_client.parse_resolved(fixtures["resolve_degraded"]["data"]).degraded
+    # PinVi가 읽는 선택 키 = weather `DetailResolveForecastPicks` 키 + current·daily_summaries.
+    picks = _schema(spec, "DetailResolveForecastPicks")["properties"]
+    assert set(picks) == set(detail_client.FORECAST_STYLES)
+    assert set(resolved.picks) == {
+        "current",
+        "daily_summaries",
+        *(f"forecasts.{style}" for style in detail_client.FORECAST_STYLES),
+    }
+    assert set(_schema(spec, "DetailResolvePick")["properties"]["status"]["enum"]) >= set(
+        detail_client.UNKNOWN_STATUSES
+    )

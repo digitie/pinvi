@@ -13,10 +13,10 @@
    세 구간 요약·특보. 응답은 Map weather 묶음과 같은 모양이라 해석·평탄화는 `weather_map_state.py`를 그대로 쓴다.
 3. provider 우선순위 dedupe(`weather_metrics.py`) → 대상 날짜가 있으면 그 KST 날짜로 자른다 → `FeatureWeatherCard`.
 
-**부분별 상태.** 부분(`current`·`forecasts.<style>`·`daily_summaries`)이 `not_loaded`·`unavailable`이면 "모른다"다
-(행이 없을 뿐 나머지 부분으로 채운다). 값이 하나도 없는데 모르는 부분·위치가 있으면 빈 카드가 아니라
-``KorTravelWeatherDetailUnavailable``이다(호출자가 503 — 화면은 기본 카드를 그대로 둔다). 전부 확인됐는데 값이
-없을 때만 빈 카드다. 특보(`alerts`)가 `unavailable`이면 특보 없이 진행한다(특보는 보조 정보 — 기존 규칙과 같다).
+**부분별 상태.** 부분(`current`·`forecasts.<style>`·`daily_summaries`)이 `not_loaded`·`unavailable`이면 "모른다"다.
+그 부분을 맡은 위치(resolve가 부분마다 고른 위치)에서 "모른다"이거나, 청크 하나라도 실패했거나, 요청한 위치
+전부가 `missing`이면 확신 있는 카드를 만들지 않고 ``KorTravelWeatherDetailUnavailable``이다(호출자가 503 — 화면은
+기본 카드를 그대로 둔다). 전부 확인됐는데 값이 없을 때만 빈 카드다. 특보(`alerts`)가 `unavailable`이면 특보 없이 진행한다(특보는 보조 정보 — 기존 규칙과 같다).
 
 **날짜 창(`detail_window`).** 대상 날짜가 없으면 기본 카드와 같은 창(관측 + 지금부터 3일 예보 + 특보)이다. 날짜가
 있으면 trip view의 날짜별 카드와 같은 기준이다 — 지난 날은 세 구간 요약만(weather 보존 14일 안), 오늘은 관측 +
@@ -28,7 +28,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import math
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, time, timedelta
 from typing import Any, Final
@@ -41,14 +41,17 @@ from app.clients.kor_travel_weather import (
     _decode_weather_value,
 )
 from app.clients.kor_travel_weather_detail import (
+    FORECAST_STYLES,
     LAT_RANGE,
     LON_RANGE,
     MAX_BATCH_IDS,
     MAX_DAILY_DAYS,
+    UNKNOWN_STATUSES,
     DetailSection,
     KorTravelWeatherDetailClient,
     KorTravelWeatherDetailNotFound,
     KorTravelWeatherDetailUnavailable,
+    ResolvedSources,
 )
 from app.core.time import KST
 from app.schemas.feature import FeatureWeatherCard
@@ -155,7 +158,8 @@ def detail_window(target: date | None, *, now: datetime) -> DetailWindow | None:
             return None
         return DetailWindow(
             sections=("daily_summaries",),
-            daily_days=days,
+            # 하루 여유: 자정 무렵 PinVi와 weather의 "오늘"이 하루 어긋나도 대상 날짜가 창에 든다(상한 14).
+            daily_days=min(MAX_DAILY_DAYS, days + 1),
             daily_dates=(target,),
             slice_date=target,
         )
@@ -165,7 +169,7 @@ def detail_window(target: date | None, *, now: datetime) -> DetailWindow | None:
             # 지금보다 이른 `forecast_from`은 weather가 지금으로 당긴다 — 처음부터 지금을 보낸다.
             forecast_from=now,
             forecast_to=_kst_midnight(today + timedelta(days=1)),
-            daily_days=1,
+            daily_days=2,  # 하루 여유(위와 같은 이유)
             daily_dates=(today,),
             # 오늘은 끝난 구간만(진행 중인 구간의 반쪽 요약을 보이지 않는다 — trip view와 같다).
             daily_complete_only=(today,),
@@ -186,10 +190,10 @@ def detail_window(target: date | None, *, now: datetime) -> DetailWindow | None:
 
 @dataclass(slots=True)
 class DetailValues:
+    """확정된 값(모르는 부분이 있으면 이 값을 만들지 않고 ``Unavailable``을 올린다)."""
+
     values: list[WeatherFact] = field(default_factory=list)
     latest_known: datetime | None = None
-    #: 모르는 위치·부분이 있었다(값이 없을 때 "없음"이 아니라 "모른다").
-    failed: bool = False
 
 
 def _value_kst_date(value: WeatherFact) -> date | None:
@@ -199,14 +203,14 @@ def _value_kst_date(value: WeatherFact) -> date | None:
     return instant.astimezone(KST).date()
 
 
-async def _resolve_source_ids(
+async def _resolve(
     client: KorTravelWeatherDetailClient,
     *,
     lat: float,
     lon: float,
     radii_km: Sequence[float],
-) -> list[str] | None:
-    """좌표 → `source_location_ids`(순서 보존 dedupe). 어느 반경에도 위치가 없으면 None.
+) -> ResolvedSources | None:
+    """좌표 → 원천 위치 집합과 부분별 선택. 어느 반경에도 위치가 없으면 None(확인된 없음).
 
     weather 좌표 범위 밖(해외에 직접 추가한 장소 등)은 부르지 않고 None이다 — weather는 422로 거절한다.
     """
@@ -219,18 +223,69 @@ async def _resolve_source_ids(
         return None
     for radius_km in radii_km:
         try:
-            data = await client.resolve(lat=lat, lon=lon, radius_m=radius_km * 1000.0)
+            resolved = await client.resolve(lat=lat, lon=lon, radius_m=radius_km * 1000.0)
         except KorTravelWeatherDetailNotFound:
             continue
-        raw = data.get("source_location_ids")
-        if not isinstance(raw, list) or not all(isinstance(item, str) and item for item in raw):
-            raise KorTravelWeatherDetailUnavailable(
-                "weather resolve 응답의 source_location_ids가 문자열 배열이 아닙니다.",
-                code="UPSTREAM_CONTRACT",
-            )
-        ids = list(dict.fromkeys(raw))
-        return ids or None
+        return resolved if resolved.source_location_ids else None
     return None
+
+
+def _required_parts(window: DetailWindow) -> list[str]:
+    """이 창이 요청하는 비특보 부분 — resolve 선택 키와 같은 이름(`current`·`forecasts.<style>`·`daily_summaries`)."""
+    parts: list[str] = []
+    if "current" in window.sections:
+        parts.append("current")
+    if "forecasts" in window.sections:
+        parts += [f"forecasts.{style}" for style in FORECAST_STYLES]
+    if "daily_summaries" in window.sections:
+        parts.append("daily_summaries")
+    return parts
+
+
+def _bundle_part_status(bundle: DetailWeatherBundle, part: str) -> str | None:
+    section: Any
+    if part == "current":
+        section = bundle.current
+    elif part == "daily_summaries":
+        section = bundle.daily_summaries
+    else:
+        section = getattr(bundle.forecasts, part.split(".", 1)[1])
+    return None if section is None else str(section.status)
+
+
+def _unknown_parts(
+    window: DetailWindow,
+    resolved: ResolvedSources,
+    *,
+    bundles: Mapping[str, DetailWeatherBundle],
+    missing: set[str],
+    failed_chunk_ids: set[str],
+) -> list[str]:
+    """값이 "모른다"인 부분 — 그 부분을 맡은 위치(resolve가 고른 위치)에서 읽지 못했다.
+
+    - resolve가 그 부분을 `not_loaded`·`unavailable`로 답했다.
+    - 고른 위치가 실패한 청크에 들었거나, 배치가 묶음도 `missing`도 주지 않았다.
+    - 고른 위치가 배치에서 `missing`이다 — resolve는 값이 있다고 했는데 지금 세대에 없다(세대 어긋남). "없음"이 아니다.
+    - 고른 위치의 그 부분이 배치에서 `not_loaded`·`unavailable`이다.
+
+    resolve가 `no_data`로 답한 부분(어느 위치에도 값이 없음)은 확인된 없음이다. 다른 위치의 실패는 이 부분과 무관하다.
+    """
+    unknown: list[str] = []
+    for part in _required_parts(window):
+        pick = resolved.picks.get(part)
+        if pick is None or pick.status in UNKNOWN_STATUSES:
+            unknown.append(part)
+            continue
+        if pick.status != "ok" or pick.location_id is None:
+            continue
+        location_id = pick.location_id
+        bundle = bundles.get(location_id)
+        if location_id in failed_chunk_ids or location_id in missing or bundle is None:
+            unknown.append(part)
+            continue
+        if _bundle_part_status(bundle, part) in UNKNOWN_STATUSES:
+            unknown.append(part)
+    return unknown
 
 
 async def collect_detail_values(
@@ -241,16 +296,23 @@ async def collect_detail_values(
     window: DetailWindow,
     radii_km: Sequence[float] = _RESOLVE_RADII_KM,
 ) -> DetailValues:
-    """해석 → 값 묶음(청크) → 평탄화·dedupe·날짜 자르기. 해석 실패·모든 청크 실패는 ``Unavailable``로 올린다."""
-    ids = await _resolve_source_ids(client, lat=lat, lon=lon, radii_km=radii_km)
-    if ids is None:
+    """해석 → 값 묶음(청크) → 평탄화·dedupe·날짜 자르기.
+
+    "모른다"를 "없다"로 내지 않는다 — 다음이면 확신 있는 카드를 만들지 않고 ``Unavailable``을 올린다(호출자는 503,
+    화면은 기본 카드 유지): 해석 실패, 청크 하나라도 실패, 요청한 위치 전부가 `missing`, 요청한 비특보 부분 하나라도
+    맡은 위치에서 `not_loaded`·`unavailable`(`_unknown_parts`). 특보 `unavailable`은 특보만 뺀다(소유자 결정 — 특보는
+    보조 정보).
+    """
+    resolved = await _resolve(client, lat=lat, lon=lon, radii_km=radii_km)
+    if resolved is None:
         return DetailValues()
+    ids = list(resolved.source_location_ids)
 
     semaphore = asyncio.Semaphore(_BATCH_CONCURRENCY)
     errors: list[KorTravelWeatherDetailUnavailable] = []
     bundles: dict[str, DetailWeatherBundle] = {}
     missing: set[str] = set()
-    failed_ids: set[str] = set()
+    failed_chunk_ids: set[str] = set()
 
     async def one(chunk: list[str]) -> None:
         async with semaphore:
@@ -275,34 +337,40 @@ async def collect_detail_values(
                     extra={"location_count": len(chunk), "code": exc.code},
                 )
                 errors.append(exc)
-                failed_ids.update(chunk)
+                failed_chunk_ids.update(chunk)
                 return
         for bundle in batch.items:
-            location_id = bundle.location.location_id
-            bundles[location_id] = bundle
-            if bundle.any_section_failed():
-                failed_ids.add(location_id)
+            bundles[bundle.location.location_id] = bundle
         for item in batch.missing:
             if item.location_id is not None:
                 missing.add(item.location_id)
 
-    chunks = chunked(ids, MAX_BATCH_IDS)
-    await asyncio.gather(*(one(chunk) for chunk in chunks))
-    if errors and len(errors) == len(chunks):
-        # 모든 청크가 실패했다 — 값이 하나도 없으니 "모른다"를 그대로 올린다(가장 긴 Retry-After를 싣는다).
+    await asyncio.gather(*(one(chunk) for chunk in chunked(ids, MAX_BATCH_IDS)))
+    if errors:
+        # 청크 하나라도 실패하면 그 위치들의 값을 모른다 — 남은 값으로 확신 있는 카드를 만들지 않는다.
         first = errors[0]
         retry_after = max((e.retry_after for e in errors if e.retry_after), default=None)
         raise KorTravelWeatherDetailUnavailable(
             str(first), code=first.code, retry_after=retry_after
+        )
+    if ids and missing.issuperset(ids):
+        raise KorTravelWeatherDetailUnavailable(
+            "weather가 요청한 위치 전부를 missing으로 답했다(세대 어긋남 — 없음이 아니라 모른다).",
+            code="DETAIL_PARTIAL",
+        )
+    unknown = _unknown_parts(
+        window, resolved, bundles=bundles, missing=missing, failed_chunk_ids=failed_chunk_ids
+    )
+    if unknown:
+        logger.info("weather_detail.unknown_parts", extra={"parts": unknown})
+        raise KorTravelWeatherDetailUnavailable(
+            f"weather 상세의 부분을 모른다: {', '.join(unknown)}", code="DETAIL_PARTIAL"
         )
 
     values: list[WeatherFact] = []
     for location_id in ids:
         bundle = bundles.get(location_id)
         if bundle is None:
-            if location_id not in missing:
-                # weather가 묶음도 missing도 주지 않은 위치는 확인되지 않은 것이다.
-                failed_ids.add(location_id)
             continue
         values += bundle_values(
             bundle,
@@ -315,7 +383,7 @@ async def collect_detail_values(
     if window.slice_date is not None:
         deduped = [value for value in deduped if _value_kst_date(value) == window.slice_date]
     latest_known = max((value.known_at or value.collected_at for value in deduped), default=None)
-    return DetailValues(values=deduped, latest_known=latest_known, failed=bool(failed_ids))
+    return DetailValues(values=deduped, latest_known=latest_known)
 
 
 async def collect_detail_values_within_budget(
@@ -357,10 +425,7 @@ async def build_weather_detail_card(
         client, lat=lat, lon=lon, target=target, budget_seconds=budget_seconds, now=now
     )
     if not result.values:
-        if result.failed:
-            raise KorTravelWeatherDetailUnavailable(
-                "weather 상세의 위치·부분을 읽지 못했고 값이 없습니다.", code="DETAIL_UNAVAILABLE"
-            )
+        # 전부 확인됐는데 값이 없다(모르는 부분이 있었으면 위에서 `Unavailable`이었다).
         return FeatureWeatherCard(feature_id=key, asof=asof)
     metrics = [to_weather_metric(value) for value in result.values]
     return FeatureWeatherCard(

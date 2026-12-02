@@ -1,3 +1,14 @@
+## 2026-12-02 (claude) — 장소 날씨 상세 weather 직접: 적대 리뷰 2건(차단 없음) 반영 (#845)
+
+- "모른다" ≠ "없다": 청크 하나라도 실패, 요청한 비특보 부분을 맡은 위치(resolve 부분별 선택)에서 `not_loaded`·`unavailable`·`missing`,
+  위치 전부 `missing`이면 확신 있는 카드를 내지 않고 503(웹은 기본 카드). 다른 위치의 실패는 무관. 특보 unavailable은 특보만 뺌(기존 결정).
+- resolve는 위치 집합 + 부분별 선택만 캐시하고, 어느 부분이든 "모른다"인 해석은 캐시하지 않는다. 지난 날 `daily_days`에 하루 여유(상한 14).
+- 웹은 trip view `weather_detail_available`(새 필드, zod optional)로 기능 유무를 안다 — 꺼진 배포는 상세 요청 0건. mocked e2e 공통 404
+  mock 제거. 값 없는 상세는 기본 카드를 이기지 않는다(`useOpenedPoiWeather`).
+- client: 401·표면 꺼짐 60초 기억(`Retry-After` = 남은 초), 회로 열림도 남은 초. 503 화면 이유는 `temporarily_unavailable` 하나 +
+  `Retry-After` 늘. 관리자 weather-values는 인증 거절·표면 꺼짐이면 기존 경로로.
+- 지난 날 시간대별은 상세(소유자) — 지난 날을 고르면 바로 읽고, 들어간 뒤 Map `daily_summaries`를 걷어 낸다(ADR-086 결과에 적음).
+
 ## 2026-12-02 (claude) — 장소 날씨 상세: kor-travel-weather service 표면 직접(ADR-086 weather 후속)
 
 - 계약: weather `46e67fcd`(배포) "소비자 상세 읽기 (ADR-107)" — `GET /v1/service/weather/resolve`·`POST /locations/batch`, 헤더

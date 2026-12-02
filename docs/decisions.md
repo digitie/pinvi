@@ -1229,8 +1229,10 @@ head까지 올린다. DB를 지우는 길은 명시적 `rebuild-pinned --restart
   공항(운항·주차 현황·통계)과 지하철역 시간표다. 이미 Map을 거치던 상세(주유소 상세·가격 이력)는 원천 직결로 옮긴 뒤 Map 경로를 끊는다.
   weather 상세의 직결 이행은 이 결정을 따르는 후속 작업이다. → 2026-12-02 구현: 열어서 보는 weather 상세(예보 팝업·장소 정보 패널
   "날씨·예보"·날짜 날씨 팝업과 "+N" 펼침·지난 날 시간대별·관리자 weather-values)는 kor-travel-weather service 표면(weather ADR-107)에서
-  직접 읽고, 기본 화면(배지·날짜 칩·지도 마커·지도 팝업 한 줄)은 그대로다. token(`PINVI_KOR_TRAVEL_WEATHER_SERVICE_TOKEN`)이 없으면
-  지금과 같다. 세부는 [integrations/kor-travel-weather.md](integrations/kor-travel-weather.md) §10.
+  직접 읽고, 기본 화면(배지·날짜 칩·지도 마커·지도 팝업 한 줄)은 그대로다. 지난 날의 아침/점심/저녁은 상세다(소유자) — 지난 날을
+  고르면 바로 읽고, 이것이 들어간 뒤 Map 경로의 `daily_summaries`는 걷어 낸다. token(`PINVI_KOR_TRAVEL_WEATHER_SERVICE_TOKEN`)이
+  없으면 지금과 같다(trip view `weather_detail_available=false` — 상세 요청 0건). 세부는
+  [integrations/kor-travel-weather.md](integrations/kor-travel-weather.md) §10.
 
 ## 번호 색인(이관)
 

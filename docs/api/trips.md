@@ -202,10 +202,15 @@ revision이 같은 캐시를 재사용한 성공 상태이므로 소비자 응�
         "created_at": "2026-06-01T00:00:00Z"
       }
     ],
-    "broken_feature_count": 0
+    "broken_feature_count": 0,
+    "weather_detail_available": false
   }
 }
 ```
+
+`weather_detail_available`(ADR-086)은 이 서버가 열어서 보는 장소 날씨 상세(`GET /trips/{trip_id}/pois/{poi_id}/weather/detail`,
+[`pois.md`](pois.md))를 줄 수 있는지다(weather service token 설정). false면 웹은 상세를 부르지 않는다 — 꺼진 배포는 지금과 같다.
+공유 보기(`TripSharedView`)에는 없다(상세는 여행 멤버 전용).
 
 `share_links` 목록은 공유 토큰 원문·hash를 노출하지 않는다. 토큰 원문은
 `POST /trips/{trip_id}/share-tokens` 생성 응답에서만 1회 제공한다.

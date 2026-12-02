@@ -324,33 +324,61 @@ def batch_body(items: list[dict[str, Any]], missing: list[str] | None = None) ->
 def _pick(location_id: str | None, status: str = "ok") -> dict[str, Any]:
     return {
         "status": status,
-        "source": source(location_id) if location_id is not None else None,
+        "source": source(location_id) if location_id is not None and status == "ok" else None,
         "freshness": freshness("current") if status != "not_loaded" else None,
     }
+
+
+#: resolve 부분별 선택 이름 — `current`·`forecasts.<style>`·`daily_summaries`.
+PICK_PARTS = (
+    "current",
+    "forecasts.ultra_short",
+    "forecasts.short",
+    "forecasts.mid",
+    "forecasts.external",
+    "daily_summaries",
+)
 
 
 def resolve_body(
     source_location_ids: list[str] | None = None,
     *,
+    picks: dict[str, tuple[str, str | None]] | None = None,
     lat: float = 37.5665,
     lon: float = 126.978,
     radius_m: float = 20000.0,
 ) -> dict[str, Any]:
+    """기본 선택: 관측·초단기·단기·요약은 마지막 위치(KMA 격자)에 `ok`, 중기·외부는 `no_data`(어디에도 없음).
+
+    ``picks``로 부분마다 ``(status, location_id)``를 바꾼다.
+    """
     ids = source_location_ids or [LOC_AIR, LOC_KMA]
+    chosen: dict[str, tuple[str, str | None]] = {
+        "current": ("ok", ids[-1]),
+        "forecasts.ultra_short": ("ok", ids[-1]),
+        "forecasts.short": ("ok", ids[-1]),
+        "forecasts.mid": ("no_data", None),
+        "forecasts.external": ("no_data", None),
+        "daily_summaries": ("ok", ids[-1]),
+    }
+    chosen.update(picks or {})
+
+    def pick(part: str) -> dict[str, Any]:
+        status, location_id = chosen[part]
+        return _pick(location_id, status)
+
     return {
         "data": {
             "requested": {"latitude": lat, "longitude": lon, "radius_m": radius_m},
             "anchor": location(ids[0], station=ids[0].startswith("airkorea-"), distance_m=412.3),
             "sources": [source(lid, distance_m=412.3 + 100 * i) for i, lid in enumerate(ids)],
             "location_freshness": location_freshness(),
-            "current": _pick(ids[0]),
+            "current": pick("current"),
             "forecasts": {
-                "ultra_short": _pick(ids[-1]),
-                "short": _pick(ids[-1]),
-                "mid": _pick(None, "no_data"),
-                "external": _pick(None, "not_loaded"),
+                style: pick(f"forecasts.{style}")
+                for style in ("ultra_short", "short", "mid", "external")
             },
-            "daily_summaries": _pick(ids[-1]),
+            "daily_summaries": pick("daily_summaries"),
             "source_location_ids": ids,
         },
         "meta": meta(),
@@ -386,6 +414,9 @@ def all_fixtures() -> dict[str, Any]:
             "meta": meta("database"),
         },
         "resolve": resolve_body(),
+        "resolve_degraded": resolve_body(
+            picks={"forecasts.external": ("not_loaded", None), "current": ("unavailable", None)}
+        ),
         "problem_detail_unavailable": problem_body(503, "DETAIL_UNAVAILABLE"),
         "problem_not_found": problem_body(
             404, "HTTP_ERROR", "요청 좌표 반경 안에 활성 위치가 없습니다."
@@ -397,6 +428,7 @@ RESPONSE_SCHEMAS: dict[str, str] = {
     "batch_full": "DetailBatchResponse",
     "batch_db_path": "DetailBatchResponse",
     "resolve": "DetailResolveResponse",
+    "resolve_degraded": "DetailResolveResponse",
     "problem_detail_unavailable": "Problem",
     "problem_not_found": "Problem",
 }

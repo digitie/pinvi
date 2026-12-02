@@ -22,6 +22,7 @@ import { TripShareLinks } from '@/components/trips/TripShareLinks';
 import { TripTelegramTargets } from '@/components/trips/TripTelegramTargets';
 import { TripDayWeatherChip } from '@/components/trips/TripDayWeatherChip';
 import { TripWeatherSummary } from '@/components/trips/TripWeatherSummary';
+import { WeatherDetailAvailableContext } from '@/lib/usePoiWeatherDetail';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { apiClient, redirectToLogin } from '@/lib/api';
 import { hasPatchFields, pickConflictPatch, resolveConflictKeys } from '@/lib/conflictResolution';
@@ -386,7 +387,16 @@ export function TripDetail(...args: Parameters<typeof useTripDetailModel>) {
   const viewModel = useTripDetailModel(...args);
   if (viewModel.renderBranch === 'render0') return <TripDetailView0 />;
   if (viewModel.renderBranch === 'render1') return <TripDetailView1 viewModel={viewModel} />;
-  if (viewModel.renderBranch === 'render2') return <TripDetailView2 viewModel={viewModel} />;
+  if (viewModel.renderBranch === 'render2') {
+    // ADR-086 — 열어서 보는 날씨 상세는 서버가 켜졌다고 알려 줄 때만 부른다(꺼진 배포는 요청 0건).
+    return (
+      <WeatherDetailAvailableContext.Provider
+        value={viewModel.view?.weather_detail_available === true}
+      >
+        <TripDetailView2 viewModel={viewModel} />
+      </WeatherDetailAvailableContext.Provider>
+    );
+  }
   return null;
 }
 

@@ -290,11 +290,11 @@ viewer는 POI 생성·수정·삭제·정렬을 할 수 없다.
   세 구간 요약(`forecast_style="daily_summary"`, 보존 14일 안), 오늘은 관측 + 남은 예보 + 끝난 구간 요약 + 특보, 앞날은 그날 예보
   (13일 뒤까지). 창 밖 날짜·좌표 없는 장소는 빈 카드. 형식이 틀리면 422.
 - 응답 셰입은 기본 카드와 같은 `FeatureWeatherCard`(`asof` = `date`의 00:00 KST, 없으면 null).
-- `404 WEATHER_DETAIL_DISABLED`: 서버에 weather service token이 없다(기능 꺼짐). 웹은 기본 카드를 그대로 보이고 그 탭에서 다시 묻지 않는다.
-- `503 WEATHER_DETAIL_UNAVAILABLE`(`details.reason` = `detail_unavailable`·`upstream_auth`·`upstream_disabled`·`upstream_timeout`·
-  `upstream_unavailable`·`upstream_rejected`·`upstream_contract`·`busy`): weather를 지금 읽을 수 없다(값이 하나도 없는데 모르는 부분이
-  있으면 빈 카드가 아니라 503이다). weather가 준 `Retry-After`(보통 5)를 그대로 싣고, PinVi 동시 상한이면 `Retry-After: 5`. 웹은 기본
-  카드로 남는다.
+- `404 WEATHER_DETAIL_DISABLED`: 서버에 weather service token이 없다(기능 꺼짐). 웹은 trip view의 `weather_detail_available`가 true일
+  때만 이 경로를 부르므로 꺼진 배포에서는 요청이 없다.
+- `503 WEATHER_DETAIL_UNAVAILABLE`(`details.reason`은 늘 `temporarily_unavailable`, `Retry-After` 늘 있음): weather를 지금 읽을 수 없거나
+  **모르는 부분이 있다** — 청크 실패, 요청한 부분을 맡은 위치에서 `not_loaded`·`unavailable`·`missing`, 위치 전부 `missing`이면 값이 일부
+  있어도 확신 있는 카드를 내지 않는다(설계 §10.4). 웹은 기본 카드로 남는다.
 
 ## 장소 영업 정보 (`/trips/{trip_id}/pois/{poi_id}/place-details`)
 

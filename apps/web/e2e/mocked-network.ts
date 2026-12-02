@@ -131,27 +131,6 @@ export async function installMockedNetwork(
       if (!disposedDuringClose(error, route)) throw error;
     }
   });
-  // 장소 날씨 상세(ADR-086 — 예보 팝업·날짜 날씨 팝업·"+N"·지난 날 시간대별)는 기본이 꺼진 배포다: 404
-  // `WEATHER_DETAIL_DISABLED`(웹은 기본 카드를 그대로 보이고 그 탭에서 다시 묻지 않는다). 상세를 검사하는 spec은 page
-  // mock으로 덮는다.
-  const POI_WEATHER_DETAIL_PATH = /^\/trips\/[0-9a-f-]{36}\/pois\/[0-9a-f-]{36}\/weather\/detail$/;
-  await context.route(
-    (url) => url.origin === MOCK_API_ORIGIN && POI_WEATHER_DETAIL_PATH.test(url.pathname),
-    async (route) => {
-      if (route.request().method() !== 'GET') return route.fallback();
-      try {
-        await route.fulfill({
-          status: 404,
-          contentType: 'application/json',
-          body: JSON.stringify({
-            error: { code: 'WEATHER_DETAIL_DISABLED', message: '날씨 상세 기능이 꺼져 있습니다.' },
-          }),
-        });
-      } catch (error) {
-        if (!disposedDuringClose(error, route)) throw error;
-      }
-    },
-  );
   // 공통 새 사용자/새 여행의 명시적인 read-only 초기 상태. POST/PUT은
   // 여기에 포함하지 않으며 기능별 page mock이 항상 우선한다.
   const POI_WEATHER_PATH = /^\/trips\/[0-9a-f-]{36}\/pois\/([0-9a-f-]{36})\/weather$/;
