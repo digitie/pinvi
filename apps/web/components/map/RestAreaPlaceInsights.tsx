@@ -3,6 +3,7 @@
 import { FuelBrandLine, FuelDataSource, FuelPriceList } from '@/components/map/FuelStationInfo';
 import { RestAreaFoodSection } from '@/components/map/RestAreaFoodSection';
 import { InsightSection } from '@/components/map/TransportInsightSection';
+import { withOccurrenceKeys } from '@/lib/occurrenceKeys';
 import { REST_AREA_FUEL_SOURCE } from '@/lib/sourceAttributionLabels';
 import { useNowTick } from '@/lib/useNowTick';
 import { useRestAreaPlaceInsights, type RestAreaPlace } from '@/lib/useTransportPlaceInsights';
@@ -76,16 +77,14 @@ function RestAreaPlaceBody({
               : '이 휴게소와 이어진 주유소 유가가 아직 없습니다.'}
           </p>
         ) : (
-          stations.map((station, index) => {
+          // 같은 휴게소 안의 주유소는 이름·방향으로 구분되고, 같은 값이 둘이면 등장 순번을 붙인다(서버 순서 고정).
+          withOccurrenceKeys(stations, (station) =>
+            JSON.stringify([station.service_area_name, station.direction, station.label]),
+          ).map(({ item: station, key }, index) => {
             const rows = rowsByStation[index] ?? [];
             const observed = fuelDateTime(station.observed_at);
             return (
-              <div
-                // 같은 휴게소 안의 주유소는 방향·순서로 구분된다(서버 순서 고정).
-                key={`${station.service_area_name ?? ''}|${station.direction ?? ''}|${index}`}
-                className="space-y-1.5"
-                data-testid={`${testId}-fuel-station`}
-              >
+              <div key={key} className="space-y-1.5" data-testid={`${testId}-fuel-station`}>
                 <h4
                   className="text-sm font-semibold text-ink"
                   data-testid={`${testId}-fuel-station-title`}
