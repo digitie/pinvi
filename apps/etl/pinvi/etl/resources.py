@@ -52,6 +52,12 @@ class KasiResource(ConfigurableResource[Any]):
             timeout=self.timeout,
             retries=self.retries,
             max_rps=self.max_rps,
+            # 원천 형식 변경(키가 모든 행에서 사라짐)은 `KasiSchemaDriftError`로 실패시킨다
+            # (python-kasi-api #9, 기본값과 같지만 결정을 드러내려 명시). 이 client는 특일
+            # 적재 asset에서만 쓰고 API 사용자 경로는 `app.kasi_special_days` 저장분만 읽는다.
+            # asset은 삭제 없는 upsert라 실패해도 직전 적재분이 남아 서비스는 그대로이고,
+            # 조용히 `None`으로 덮어쓰는 것보다 run 실패로 드러나는 편이 맞다.
+            schema_drift="raise",
         )
 
 
