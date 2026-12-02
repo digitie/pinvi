@@ -277,13 +277,15 @@ describe('TransportDetailDialog', () => {
         coord: null,
         name: '망향휴게소',
         address: { road: null, jibun: null },
-        fuel_prices: {
-          gasoline_price: 1650,
-          diesel_price: null,
-          lpg_price: null,
-          oil_company: 'GS칼텍스',
-          observed_at: '2026-10-23T08:00:00+09:00',
-        },
+        fuel_prices: [
+          {
+            gasoline_price: 1650,
+            diesel_price: null,
+            lpg_price: null,
+            oil_company: 'GS칼텍스',
+            observed_at: '2026-10-23T08:00:00+09:00',
+          },
+        ],
       },
       freshness: FRESHNESS,
     } satisfies TransportDetailResponse);

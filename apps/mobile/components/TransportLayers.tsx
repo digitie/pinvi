@@ -159,10 +159,12 @@ function fuelInfoOf(
       facilities: fuelStationFacilities(item),
     };
   }
-  if (item.layer === 'rest_area' && item.fuel_prices) {
+  // 휴게소 레이어는 지도에서 빠져(#749) 닿지 않는다. fuel_prices가 목록이 되어(Map ADR-136) 컴파일만 맞춘다.
+  const restAreaStation = item.layer === 'rest_area' ? item.fuel_prices[0] : undefined;
+  if (restAreaStation) {
     return {
-      brand: fuelBrand(null, item.fuel_prices.oil_company)?.name ?? null,
-      rows: restAreaFuelPriceRows(item.fuel_prices, nowMs),
+      brand: fuelBrand(null, restAreaStation.oil_company)?.name ?? null,
+      rows: restAreaFuelPriceRows(restAreaStation, nowMs),
       facilities: [],
     };
   }

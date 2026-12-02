@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { FuelPrice } from '@pinvi/schemas';
+import { RestAreaItemSchema, type FuelPrice, type RestAreaFuelPrices } from '@pinvi/schemas';
 import {
   formatFuelPrice,
   formatSignedWon,
@@ -16,6 +16,7 @@ import {
   fuelStationPriceRows,
   isFuelPriceSold,
   restAreaFuelPriceRows,
+  restAreaFuelStationLabel,
   transportMarkerBudget,
 } from './fuelStation';
 
@@ -205,5 +206,78 @@ describe('평균 대비 차이 문구', () => {
     expect(fuelAverageDiffText(0.4)).toBe('평균과 같음');
     expect(fuelAverageDiffSpeech(1711, -11)).toBe('평균 1,711원 대비 -11원');
     expect(fuelAverageDiffSpeech(1711, -0.3)).toBe('평균 1,711원과 같음');
+  });
+});
+
+describe('휴게소 주유소 목록(Map ADR-136 — 방향마다 주유소)', () => {
+  const station = (over: Partial<RestAreaFuelPrices> = {}): RestAreaFuelPrices => ({
+    gasoline_price: 1689,
+    observed_at: '2026-12-02T08:00:00+09:00',
+    ...over,
+  });
+
+  // Map 골든 `tests/unit/golden/kor-travel-transport/rest-area-fuel-link-20261202.json`(운영 유가 행)의 실제 이름·방향.
+  it.each([
+    ['서울만남(부산)주유소', '부산', '부산 방향'],
+    ['옥천(서울)주유소', '서울', '서울 방향'],
+    ['행담도(목포)주유소', '목포', '목포 방향'],
+    ['구리남양주(판교)주유소', '판교', '판교 방향'],
+    ['강릉(강릉)주유소', '강릉', '강릉 방향'],
+    // 원천 direction이 괄호와 어긋나는 행 — 괄호가 이긴다.
+    ['매송(서울)주유소', '시흥', '서울 방향'],
+    ['밀양영남루(울산)주유소', '밀양', '울산 방향'],
+    ['함양(대전)주유소', '하남', '대전 방향'],
+    ['성남(구리)주유소', '퇴계원', '구리 방향'],
+    // 맨 "상"·"하" 괄호.
+    ['마장복합(상)주유소', '하남', '상행'],
+    // 괄호가 없으면 원천 direction.
+    ['옥천만남의광장주유소', '부산', '부산 방향'],
+    ['하남드림주유소', '통영', '통영 방향'],
+  ])('%s (direction %s) → %s', (name, direction, label) => {
+    expect(restAreaFuelStationLabel(station({ service_area_name: name, direction }), 0)).toBe(
+      label,
+    );
+  });
+
+  it('괄호가 둘 이상이면 마지막 괄호, 방향 표기 "하"는 하행, 아무것도 없으면 순번', () => {
+    expect(
+      restAreaFuelStationLabel(station({ service_area_name: '가평(춘천)복합(하)주유소' }), 0),
+    ).toBe('하행');
+    expect(restAreaFuelStationLabel(station({ direction: '하' }), 0)).toBe('하행');
+    expect(restAreaFuelStationLabel(station({ direction: '상행' }), 0)).toBe('상행');
+    expect(restAreaFuelStationLabel(station({ service_area_name: '망향주유소' }), 1)).toBe(
+      '주유소 2',
+    );
+    expect(restAreaFuelStationLabel(station({ service_area_name: '()주유소' }), 0)).toBe(
+      '주유소 1',
+    );
+  });
+
+  const base = {
+    layer: 'rest_area',
+    feature_id: 'f_rest',
+    category: '06040101',
+    marker_icon: 'fast-food',
+    marker_color: 'P-06',
+    coord: null,
+    name: '기흥휴게소',
+    address: { road: null, jibun: null },
+  };
+
+  it('fuel_prices는 목록·옛 단일 객체·null·없음을 모두 받아 목록으로 편다', () => {
+    const one = station({ service_area_name: '옥천(부산)주유소' });
+    const two = station({ service_area_name: '옥천(서울)주유소', gasoline_price: 1679 });
+    expect(RestAreaItemSchema.parse({ ...base, fuel_prices: [one, two] }).fuel_prices).toHaveLength(
+      2,
+    );
+    expect(RestAreaItemSchema.parse({ ...base, fuel_prices: one }).fuel_prices).toEqual([one]);
+    expect(RestAreaItemSchema.parse({ ...base, fuel_prices: null }).fuel_prices).toEqual([]);
+    expect(RestAreaItemSchema.parse({ ...base }).fuel_prices).toEqual([]);
+    expect(RestAreaItemSchema.parse({ ...base, fuel_prices: [] }).fuel_prices).toEqual([]);
+  });
+
+  it('객체가 아닌 행은 거부한다', () => {
+    expect(RestAreaItemSchema.safeParse({ ...base, fuel_prices: [1650] }).success).toBe(false);
+    expect(RestAreaItemSchema.safeParse({ ...base, fuel_prices: '1650' }).success).toBe(false);
   });
 });
