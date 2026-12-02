@@ -8,6 +8,7 @@
  */
 
 import { MARKER_PALETTE, type MarkerColorKey } from '@pinvi/design-tokens';
+import { restAreaMarkerIcon } from './markerIcons';
 
 export { MARKER_PALETTE };
 export type { MarkerColorKey };
@@ -77,13 +78,7 @@ export interface MarkerStyle {
 }
 
 export type MarkerStyleSource =
-  | 'custom'
-  | 'resolved'
-  | 'upstream'
-  | 'snapshot'
-  | 'category'
-  | 'kind'
-  | 'fallback';
+  'custom' | 'resolved' | 'upstream' | 'snapshot' | 'category' | 'kind' | 'fallback';
 
 export interface MarkerStyleInput {
   customColor?: string | null;
@@ -179,6 +174,8 @@ function resolved(
 ): ResolvedMarkerStyle {
   return {
     ...style,
+    // 고속도로 휴게소의 maki fast-food → PinVi 전용 키(패스트푸드 음식점과 가른다). 사용자 지정 아이콘은 그대로다.
+    icon: source === 'custom' ? style.icon : restAreaMarkerIcon(style.icon, category),
     hex: paletteHex(style.color),
     labelColor: paletteLabelColor(style.color),
     source,

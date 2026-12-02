@@ -28,10 +28,19 @@ export function FuelBrandLine({ brand }: { brand: FuelBrand | null }) {
 export function FuelPriceList({
   rows,
   grades,
+  labelledBy,
+  announceObserved = true,
 }: {
   rows: readonly FuelPriceRow[];
   /** 유종 코드 → 시군구 등급(ADR-086). 있으면 가격 옆에 "B+ 조금 싸요" 배지를 붙인다. */
   grades?: ReadonlyMap<string, FuelProductGrade>;
+  /**
+   * 영역 이름을 줄 제목 요소 id. 한 화면에 목록이 여럿이면(휴게소 방향별 주유소) 같은 "유종별 현재 가격" 이름이 겹치지 않게
+   * 그 주유소 제목으로 이름 짓는다. 없으면 "유종별 현재 가격".
+   */
+  labelledBy?: string;
+  /** 행마다 관측 시각을 낭독기에만 읽힐지. 호출부가 관측 시각을 한 번 보이면 false(두 번 읽지 않게). */
+  announceObserved?: boolean;
 }) {
   if (rows.length === 0) {
     return (
@@ -42,7 +51,7 @@ export function FuelPriceList({
   }
   // dl에는 이름을 붙일 role이 없다 — 이름은 감싸는 section이 갖는다.
   return (
-    <section aria-label="유종별 현재 가격">
+    <section aria-label={labelledBy ? undefined : '유종별 현재 가격'} aria-labelledby={labelledBy}>
       <dl className="rounded-sm border border-hairline px-3" data-testid="transport-fuel-prices">
         {rows.map((row) => {
           const checked = fuelDateTime(row.observedAt);
@@ -70,7 +79,7 @@ export function FuelPriceList({
                 <span className="text-lg font-bold tabular-nums text-ink">
                   {formatFuelPrice(row.price)}
                 </span>
-                {checked && row.observedAt && (
+                {announceObserved && checked && row.observedAt && (
                   <time className="sr-only" dateTime={row.observedAt}>
                     관측 {checked}
                   </time>

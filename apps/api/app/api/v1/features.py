@@ -117,7 +117,7 @@ LNG_MIN, LNG_MAX = COORD_LON_MIN, COORD_LON_MAX
 LAT_MIN, LAT_MAX = COORD_LAT_MIN, COORD_LAT_MAX
 FEATURE_SUGGESTION_DAILY_LIMIT = 20
 DECIMAL_6 = Decimal("0.000001")
-# in-bounds 기본 kind(place·event·notice·price, ADR-056)는 `services/feature_selection.py`가 갖는다.
+# in-bounds 기본 kind(place·event·notice, ADR-056 — price는 2026-12-02에 뺐다)는 `services/feature_selection.py`가 갖는다.
 # #635 도형 요청 상한. 웹은 줌 14 이상 한 화면과 limit 100을 보낸다
 # (4K 화면·기울임 60°에서도 0.5° 안팎이라 1.0°는 여유가 있다).
 # Map은 도형을 bbox로 자르지 않으므로 범위와 건수를 서버에서 직접 묶는다.
@@ -892,7 +892,16 @@ async def get_feature_detail_card(
                     )
                     card.degraded_providers.extend(p for p in requested if p not in completed)
         assert card is not None
-        apply_transport_availability(card, exports_enabled=transport_exports is not None)
+        apply_transport_availability(
+            card,
+            exports_enabled=transport_exports is not None,
+            # Map transport 표면을 실제로 부를 수 있어야 한다 — 플래그만이 아니라 service token 있는 client(transport 라우터가
+            # 같은 조건으로 UPSTREAM_AUTH를 낸다). 공항이 transport client 존재로 가르는 것과 같다.
+            map_transport_enabled=(
+                settings.pinvi_kor_travel_map_transport_enabled and client.has_service_token
+            ),
+            rest_area_name_fallback=settings.pinvi_rest_area_name_match_fallback_enabled,
+        )
         # 완료 순서가 달라도 category 신호는 앞에 두고 provider 저하는 요청 순서로 고정한다.
         order: dict[str, int] = {provider: index for index, provider in enumerate(requested)}
         card.degraded_providers.sort(key=lambda name: order.get(name, -1))

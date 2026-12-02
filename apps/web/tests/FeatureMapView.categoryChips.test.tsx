@@ -233,15 +233,14 @@ describe('FeatureMapView 분류 칩 — 고정 시퀀스(§2.2)', () => {
     expect(group(RESTAURANT)).not.toHaveAttribute('aria-disabled');
   });
 
-  it("③ kind 3개 + 음식점에서 장소 탭: kind 4개가 모두 눌리고 '전체'는 안 눌림 — 쿼리는 기본, 다시 탭이면 복원", async () => {
+  it("③ kind 2개 + 음식점에서 장소 탭: kind 3개가 모두 눌리고 '전체'는 안 눌림 — 쿼리는 기본, 다시 탭이면 복원", async () => {
     await renderSettled();
     await tap(kind('event'));
     await tap(kind('notice'));
-    await tap(kind('price'));
     await tap(group(RESTAURANT));
 
     expect(await tap(kind('place'))).toEqual([DEFAULT]);
-    for (const k of ['place', 'event', 'notice', 'price']) {
+    for (const k of ['place', 'event', 'notice']) {
       expect(kind(k)).toHaveAttribute('aria-pressed', 'true');
     }
     expect(kind('all')).toHaveAttribute('aria-pressed', 'false');
@@ -249,7 +248,7 @@ describe('FeatureMapView 분류 칩 — 고정 시퀀스(§2.2)', () => {
     expect(group(RESTAURANT)).toHaveAttribute('aria-disabled', 'true');
 
     expect(await tap(kind('place'))).toEqual([
-      { kinds: ['event', 'notice', 'price'], categoryGroups: [RESTAURANT] },
+      { kinds: ['event', 'notice'], categoryGroups: [RESTAURANT] },
     ]);
   });
 
@@ -266,15 +265,15 @@ describe('FeatureMapView 분류 칩 — 고정 시퀀스(§2.2)', () => {
     expect(group(RESTAURANT)).toHaveAttribute('aria-pressed', 'false');
   });
 
-  it('⑤ kind 4개가 모두 눌린 상태에서 전체: 칩 모양은 바뀌고 새 요청은 0건', async () => {
+  it('⑤ kind 3개가 모두 눌린 상태에서 전체: 칩 모양은 바뀌고 새 요청은 0건', async () => {
     await renderSettled();
-    for (const k of ['place', 'event', 'notice']) await tap(kind(k));
-    // 마지막 칩으로 4개가 되면 쿼리는 기본과 같다 — 칩은 눌린 채 남는다.
-    expect(await tap(kind('price'))).toEqual([DEFAULT]);
+    for (const k of ['place', 'event']) await tap(kind(k));
+    // 마지막 칩으로 3개가 되면 쿼리는 기본과 같다 — 칩은 눌린 채 남는다.
+    expect(await tap(kind('notice'))).toEqual([DEFAULT]);
     expect(kind('all')).toHaveAttribute('aria-pressed', 'false');
 
     expect(await tap(kind('all'))).toEqual([]);
-    for (const k of ['place', 'event', 'notice', 'price']) {
+    for (const k of ['place', 'event', 'notice']) {
       expect(kind(k)).toHaveAttribute('aria-pressed', 'false');
     }
     expect(kind('all')).toHaveAttribute('aria-pressed', 'true');
@@ -294,6 +293,13 @@ describe('FeatureMapView 분류 칩 — 역·공항(코드 여럿인 칩)', () =
       { categoryGroups: [LODGING, '06030300', '06030200', '06050000'] },
     ]);
     expect(await tap(group(STATION))).toEqual([{ categoryGroups: [LODGING, '06050000'] }]);
+  });
+
+  it('휴게소는 고속도로 휴게소 06040100 하나를 공항 뒤 칩 순서로 보낸다(2026-12-02)', async () => {
+    await renderSettled();
+    expect(await tap(group('06040100'))).toEqual([{ categoryGroups: ['06040100'] }]);
+    expect(group('06040100')).toHaveAttribute('aria-pressed', 'true');
+    expect(await tap(group(AIRPORT))).toEqual([{ categoryGroups: ['06050000', '06040100'] }]);
   });
 });
 

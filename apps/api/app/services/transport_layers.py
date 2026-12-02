@@ -10,6 +10,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import math
+import unicodedata
 from collections.abc import Mapping, Sequence
 from datetime import datetime, timedelta
 from typing import Any, Final, cast
@@ -497,6 +498,74 @@ async def detail(
         ),
         food=_food(layer, data),
     )
+
+
+#: 장소(Map PG 휴게소 place)에서 transport 휴게소를 찾는 근처 반경(m). 두 값은 같은 transport export 좌표에서 나와
+#: 실측 거리 0이다 — 반경은 좌표 반올림·재적재 시차를 덮는 여유이고, 이웃 휴게소(대개 수 km)와는 이름으로 가른다.
+REST_AREA_PLACE_RADIUS_M: Final[int] = 500
+#: 그 반경 안 후보 상한. 양방향 휴게소·졸음쉼터가 겹쳐도 넉넉하다.
+REST_AREA_PLACE_LIMIT: Final[int] = 20
+
+
+def _name_key(value: object) -> str:
+    """이름 비교 키 — NFKC + 공백 제거. Map은 PG place와 transport 상태의 휴게소 이름을 같은 함수로 만든다(Map
+    `krex.rest_area_display_name`) — 이 정규화는 표기 차이(전각·공백)만 흡수한다."""
+    if not isinstance(value, str):
+        return ""
+    return "".join(unicodedata.normalize("NFKC", value).split())
+
+
+async def rest_area_for_place(
+    client: KorTravelMapTransportClient, *, name: str, lon: float, lat: float
+) -> TransportDetailResponse:
+    """**임시 폴백** — 지도 장소(휴게소 place)의 이름·좌표 → Map transport 휴게소 상세(유가 목록·먹거리·편의시설).
+
+    정상 경로는 Map 공개 상세 `transport_ref.kind="rest_area"`(Map #1604)의 `state_feature_id`로 `detail`을 바로 부르는
+    것이다(웹이 `/transport/rest-areas/{id}`를 부른다). 이 함수는 그 키가 없는 Map을 위한 것이다(docs/tasks.md
+    T-REST-AREA-REF).
+
+    장소 id(Map PG UUID)와 transport 상태 id는 다른 이름공간이다(ADR-076 D7, Map 상태 설계 "PinVi는 이 표면의 id를
+    별도 네임스페이스로 다룬다") — 그래서 근처(``REST_AREA_PLACE_RADIUS_M``) 휴게소 중 **이름이 같은** 곳을 고른다(같은
+    이름이 여럿이면 가장 가까운 곳). 없으면 ``KorTravelMapFeatureNotFound``(라우터 404 — 화면은 기본 카드로 남는다).
+    Map 오류는 그대로 올린다.
+    """
+    wanted = _name_key(name)
+    listing = await client.list_items(
+        "rest-areas", near=(lon, lat, REST_AREA_PLACE_RADIUS_M), limit=REST_AREA_PLACE_LIMIT
+    )
+    raw_items = listing.get("items")
+    candidates: list[tuple[float, str]] = []
+    for raw in raw_items if isinstance(raw_items, list) else []:
+        if not isinstance(raw, Mapping) or _name_key(raw.get("name")) != wanted or not wanted:
+            continue
+        feature_id = raw.get("feature_id")
+        distance = raw.get("distance_m")
+        if not isinstance(feature_id, str) or not feature_id:
+            continue
+        rank = (
+            float(distance)
+            if isinstance(distance, int | float) and not isinstance(distance, bool)
+            else math.inf
+        )
+        candidates.append((rank, feature_id))
+    near_count = len(raw_items) if isinstance(raw_items, list) else 0
+    # 임시 폴백이 쓰인 기록 — 걷을 시점(Map transport_ref 배포)과 매칭 실패율을 운영에서 본다. 이름은 싣지 않는다.
+    logger.info(
+        "transport.rest_area_name_fallback",
+        extra={"near_candidates": near_count, "name_matches": len(candidates)},
+    )
+    if not candidates:
+        logger.warning(
+            "transport.rest_area_name_match_miss",
+            extra={"near_candidates": near_count, "radius_m": REST_AREA_PLACE_RADIUS_M},
+        )
+        raise KorTravelMapFeatureNotFound("이 장소와 이어진 transport 휴게소가 없습니다.")
+    feature_id = min(candidates)[1]
+
+    # 상세는 `/rest-areas/{feature_id}`와 같은 해석이다 — `fuel_prices`(목록·옛 객체·null)는 `RestAreaItem`이 목록으로
+    # 편다(#848). 계약을 어긴 상세는 `TransportContractError`(라우터 503) — 레이어 목록의 "항목 하나는 건너뛰고 대량이면
+    # 강등" 규칙의 단건판이다.
+    return await detail(client, "rest_area", feature_id)
 
 
 def _food(layer: TransportLayer, data: Mapping[str, Any]) -> RestAreaFood | None:

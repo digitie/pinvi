@@ -58,12 +58,13 @@ def _hits(parameter: str) -> float:
     return value or 0.0
 
 
-async def test_default_request_sends_four_kinds_with_per_kind_fuel_exclude() -> None:
+async def test_default_request_sends_three_kinds_with_per_kind_fuel_exclude() -> None:
     client = _FakeClient()
     await _call(client)
     call = client.calls[0]
-    assert call["match"] == ["place", "event", "notice", "price"]
-    assert call["exclude"] == [f"{k}:{FUEL}" for k in ("place", "event", "notice", "price")]
+    # price는 기본에서 뺐다(2026-12-02 — Map PG 유가 feature 퇴역, 휴게소 유가는 휴게소 장소 상세).
+    assert call["match"] == ["place", "event", "notice"]
+    assert call["exclude"] == [f"{k}:{FUEL}" for k in ("place", "event", "notice")]
     # 옛 AND 계열은 보내지 않는다.
     assert "kinds" not in call and "category" not in call
 
