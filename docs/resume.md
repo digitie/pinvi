@@ -2,7 +2,8 @@
 
 - 브랜치 `claude/restarea-fallback-removal`(origin/main `df270b79` 위). 세부 `docs/api/transport.md` "휴게소 장소 상세".
 - 다음 한 작업: PR CI green → 리뷰 → **transport 휴게소 re-key 배포가 살아 있을 때만** 머지(회전 시점은 coordinator) → 회전 뒤 Map
-  휴게소 상태 job 재적재 → 모든 휴게소 feature에 `transport_ref kind=rest_area` 확인 → N150 mocked `test:e2e:map-canvas`
+  상태 job → PG 휴게소 적재(`feature_place_transport_rest_areas_job`) → 휴게소 feature 215건 모두 `transport_ref kind=rest_area`
+  확인 → N150 mocked `test:e2e:map-canvas`
   ('휴게소 장소 상세 시트').
 
 ## 2026-12-03 (claude) — Map acf20df8 재vendor — 다음 한 작업

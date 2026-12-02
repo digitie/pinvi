@@ -8,8 +8,9 @@
   true로 줘도) — 기본 카드 그대로, 오류도 엉뚱한 휴게소도 없다. 옛 주소 `/rest-areas/by-place`는 상태 id로 해석돼 404.
 - 시험: API 통합(`test_rest_area_place_api.py`)을 상태 id 경로로 옮겨 `fuel_prices` 모양 시험을 지키고 "폴백 없음" 시험을 더함, unit
   `test_rest_area_availability` 표 갱신, Vitest·mocked e2e(키 없는 카드 = 칸 없음·요청 0건).
-- 머지 조건: transport 휴게소 re-key 배포가 살아 있음 + 회전 뒤 Map 휴게소 상태 job 재적재 → 모든 휴게소 feature에 `transport_ref
-  kind=rest_area` 확인.
+- 머지 조건: transport 휴게소 re-key 배포가 살아 있음. 회전 뒤 Map 상태 job → PG 휴게소 적재
+  (`feature_place_transport_rest_areas_job` — `transport_ref`를 쓰는 것은 Valkey 상태 job이 아니라 이 PG job이다) → 휴게소 feature
+  215건 모두 `transport_ref kind=rest_area` 확인.
 
 ## 2026-12-03 (claude) — Map acf20df8 재vendor(user·admin/full·service) — 휴게소 transport_ref·fuel_prices 목록 짝
 
