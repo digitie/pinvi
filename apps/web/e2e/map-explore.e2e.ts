@@ -495,8 +495,11 @@ test('탐색 지도 분류 칩은 고른 kind만 in-bounds로 다시 불러와 �
   // '휴게소 유가'(price) kind 칩은 없다(2026-12-02 — Map PG 유가 feature 퇴역, 휴게소는 분류 칩 '휴게소').
   await expect(page.getByTestId('map-kind-chip-price')).toHaveCount(0);
   const requestsBefore = requested.length;
-  for (const chip of [placeChip, eventChip]) await chip.click();
-  await expect.poll(() => requested.at(-1)).toEqual(['place', 'event']);
+  // {장소, 축제·행사}는 앞에서 이미 부른 조합이라 viewport 캐시가 그린다(새 요청이 없을 수 있다) — 칩 상태로 본다.
+  for (const chip of [placeChip, eventChip]) {
+    await chip.click();
+    await expect(chip).toHaveAttribute('aria-pressed', 'true');
+  }
   await noticeChip.click();
   for (const chip of [placeChip, eventChip, noticeChip]) {
     await expect(chip).toHaveAttribute('aria-pressed', 'true');
@@ -745,20 +748,20 @@ test.describe('탐색 지도 분류 칩은 장소 세부 분류를 OR로 고른�
     await expect.poll(shownNames).toEqual(names('e2e-cat-food', 'e2e-cat-cafe', 'e2e-cat-stay'));
 
     await chipOf(page, 'map-kind-chip-place').click();
-    await expect
-      .poll(shownNames)
-      .toEqual(
-        names(
-          'e2e-cat-sight',
-          'e2e-cat-food',
-          'e2e-cat-cafe',
-          'e2e-cat-stay',
-          'e2e-cat-train',
-          'e2e-cat-subway',
-          'e2e-cat-bus',
-          'e2e-cat-airport',
-        ),
-      );
+    await expect.poll(shownNames).toEqual(
+      names(
+        'e2e-cat-sight',
+        'e2e-cat-food',
+        'e2e-cat-cafe',
+        'e2e-cat-stay',
+        'e2e-cat-train',
+        'e2e-cat-subway',
+        'e2e-cat-bus',
+        'e2e-cat-airport',
+        // 고속도로 휴게소도 장소다(2026-12-02 '휴게소' 칩 fixture).
+        'e2e-cat-rest',
+      ),
+    );
     for (const code of groups) {
       const chip = chipOf(page, `map-group-chip-${code}`);
       await expect(chip).toHaveAttribute('aria-pressed', 'true');
