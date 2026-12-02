@@ -1,3 +1,17 @@
+## 2026-12-03 (claude) — Map acf20df8 재vendor(user·admin/full·service) — 휴게소 transport_ref·fuel_prices 목록 짝
+
+- 계기: n150 회전(Map acf20df8 + PinVi d769ede1)이 preflight에서 거절 — "rotation pair contract admin digest differs"
+  (계약 320d1dff… ≠ Map 537ac006…). Map #1604가 머지됐는데 PinVi vendored 계약은 31292c6f였다.
+- 세 스냅샷을 Map `acf20df8`에서 byte-exact로 vendor(admin=`openapi.json` 537ac006, service 1da81cc1, user 96aa1522). 핀:
+  `_kor_travel_map_snapshot_pin.py`·admin 계약 시험 리터럴·`test_kor_travel_map_contract.py`, service 쪽(`.env.example` 두 쌍,
+  `api.yml` wheel 검증, `kor-travel-map-service-provenance-v1.json`, cache-target·feature-request·reconciliation 계약 시험) revision까지
+  acf20df8, `generate_m05_pair_contract.py --write`로 M05 pair 재유도(operation digest 불변 — operation 추가·삭제 없음).
+- 계약 시험: `transport_ref` 판별 union 네 갈래 + `RestAreaTransportRef` 소비 필드 표(T-REST-AREA-REF ①), "vendored 밖" 단언을
+  "상태 id에 Map 패턴 없음" 단언으로(PinVi 경로 패턴이 더 좁다). transport fixture를 새 모양(`fuel_prices` 목록, `match_key` 없음,
+  `std_rest_code`·`route_code`)으로 — 옛 단일 객체는 `REST_AREA_FUEL_PRICE_LEGACY`로 전환기 관용 시험에만.
+- `31292c6f`..`acf20df8`에서 OpenAPI를 바꾼 것은 #1604뿐(#1603·#1605 API 불변). 새 필드(`fuel_link`·`join`·검토 목록)는 PinVi가
+  읽지 않고 `extra=ignore`라 파서 변경 없음 — 목록 `fuel_prices`는 #848이 이미 받는다.
+
 ## 2026-12-02 (claude) — #849 휴게소 장소 상세: #848 위로 rebase, Map transport_ref 경로, 리뷰 2건 반영
 
 - 소유 경계(조정 결정): `fuel_prices` 해석·정규화·표시 이름 함수는 #848이 소유한다. #849는 #848 위로 rebase하고 자체 정규화

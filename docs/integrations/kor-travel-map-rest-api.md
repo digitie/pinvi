@@ -5,6 +5,19 @@
 > **상태(중대 변화)**: 2026-06-08 기준 **kor-travel-map이 운영급 HTTP API를 이미 구축했다.**
 > 더 이상 "목표/aspirational"이 아니라 **실재하는 계약**이다 — ADR-026/027(DEC-01=B)
 > 의 전제가 충족됨.
+> **2026-12-03 재vendor (user·admin/full·service, Map #1604 휴게소 짝 — T-REST-AREA-REF ①)**: Map
+> `acf20df859a8181ee1a843b6bc5c10edee65a332`(#1604 머지). user `96aa1522537ac10011edec35da18e0ce6c48f543abdeb52066be5b2bb900a9d7`,
+> admin(full) `537ac006b1ff7b1b428c0ee36b47e052aa954eb66a661e56b8d99775d6b05614`, service
+> `1da81cc1c8daa2cba8d21f0957e83b65e1207623a00e29c1e8e46bf786ac149e`(service 핀·provenance·cache-target·feature-request·M05
+> reconciliation 기대 revision도 `acf20df8`로). `31292c6f` 이후 OpenAPI를 바꾼 Map 커밋은 #1604뿐이다(#1603·#1605는 API 불변).
+> 바뀐 것: user·admin — `RestAreaTransportRef`(`kind="rest_area"`, `natural_key`·`state_feature_id`·`std_rest_code`)가
+> `FeatureDetailResponse.transport_ref` 판별 union에 더해졌다(PinVi는 #849에서 선택으로 먼저 받았고 이제 계약 시험이 고정한다).
+> service·admin — `RestAreaOut.fuel_prices`가 단일 값 → 목록(파괴적, PinVi #848이 목록·옛 객체·null을 받는다), `RestAreaOut.fuel_link`
+> (`RestAreaFuelLinkState`)·`TransportFreshness.join`(`TransportJoinStatus`) 추가(PinVi는 읽지 않음), `RestAreaFuelPriceState`의
+> `match_key` 제거·`std_rest_code`·`route_code` 추가(PinVi는 `match_key`를 읽지 않았다). admin만 — 휴게소 먹거리 검토 목록
+> (`RestAreaFoodReviewData`)에 유가 연결 필드(`fuel_link_reviews`·`unlinked_fuel_prices` 등, `FuelLinkReview`·`UnlinkedFuelPrice`)
+> — PinVi 관리 화면은 이 목록을 소비하지 않는다. operation 추가·삭제 없음(operation contract digest 불변).
+>
 > **2026-12-02 휴게소 장소 ↔ transport 휴게소 (소유자 결정 — 휴게소는 장소 칩, 유가·먹거리는 장소 상세)**: 재vendor 없음(기존
 > service 스냅샷의 `GET /v1/service/transport/rest-areas`·`/{feature_id}`만 쓴다). Map 사실(origin/main 확인): 고속도로 휴게소 분류는
 > `06040101`(`TRANSPORT_REST_AREA_HIGHWAY_EX`, 부모 `06040100` 고속도로 휴게소 · `06040000` 휴게소)이고 PG place와 Valkey 상태는 같은

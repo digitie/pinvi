@@ -79,6 +79,34 @@ _FUEL_STATION: dict[str, Any] = {
     "distance_m": None,
 }
 
+#: 휴게소 주유소 한 곳의 최신 유가 — Map acf20df8 `RestAreaFuelPriceState`(0615 표준 코드 `std_rest_code`·`route_code`,
+#: `match_key` 없음). `_REST_AREA["fuel_prices"]`의 원소이고, 행 하나를 만드는 시험이 펼쳐 쓴다.
+REST_AREA_FUEL_PRICE: dict[str, Any] = {
+    "feature_id": "f_x_price_1111222233334444",
+    "kind": "price",
+    "service_area_code": "A00001",
+    "service_area_name": "망향",
+    "std_rest_code": "000123",
+    "route_code": "0010",
+    "route_name": "경부선",
+    "direction": "부산",
+    "address": None,
+    "phone": None,
+    "oil_company": "GS칼텍스",
+    "gasoline_price": 1650,
+    "diesel_price": 1540,
+    "lpg_price": None,
+    "unit": "KRW/L",
+    "observed_at": "2026-10-23T08:00:00+09:00",
+}
+
+#: 옛 Map(#1604 전) 모양 — `fuel_prices`가 행 하나짜리 객체이고 `match_key`가 있다. 전환기 관용(#848)을 시험할 때만 쓴다
+#: (vendored 스냅샷 대조 대상이 아니다).
+REST_AREA_FUEL_PRICE_LEGACY: dict[str, Any] = {
+    **{k: v for k, v in REST_AREA_FUEL_PRICE.items() if k not in {"std_rest_code", "route_code"}},
+    "match_key": "망향휴게소::경부선::부산",
+}
+
 _REST_AREA: dict[str, Any] = {
     "feature_id": REST_AREA_ID,
     "kind": "place",
@@ -95,23 +123,8 @@ _REST_AREA: dict[str, Any] = {
     "has_gas_station": True,
     "has_lpg_station": False,
     "has_ev_charger": True,
-    "fuel_prices": {
-        "feature_id": "f_x_price_1111222233334444",
-        "kind": "price",
-        "service_area_code": "A00001",
-        "service_area_name": "망향",
-        "match_key": "망향휴게소::경부선::부산",
-        "route_name": "경부선",
-        "direction": "부산",
-        "address": None,
-        "phone": None,
-        "oil_company": "GS칼텍스",
-        "gasoline_price": 1650,
-        "diesel_price": 1540,
-        "lpg_price": None,
-        "unit": "KRW/L",
-        "observed_at": "2026-10-23T08:00:00+09:00",
-    },
+    # Map acf20df8(#1604, ADR-136): 휴게소 주유소마다 한 행인 목록 — 양방향 휴게소는 방향마다 한 행.
+    "fuel_prices": [REST_AREA_FUEL_PRICE],
     "distance_m": None,
 }
 

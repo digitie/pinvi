@@ -31,7 +31,7 @@ _LON, _LAT = 127.2, 36.9
 #: 원천 `direction`은 괄호와 어긋난다(평택(평택)주유소의 direction이 "제천") — 표시 이름은 웹 라벨 함수(#848)가 괄호로 만든다.
 _TWO_WAY_PRICES: list[dict[str, Any]] = [
     {
-        **fx.item("rest-areas")["fuel_prices"],
+        **fx.REST_AREA_FUEL_PRICE,
         "feature_id": "f_global_r_1111222233334444",
         "service_area_name": "평택(평택)주유소",
         "direction": "제천",
@@ -40,7 +40,7 @@ _TWO_WAY_PRICES: list[dict[str, Any]] = [
         "lpg_price": None,
     },
     {
-        **fx.item("rest-areas")["fuel_prices"],
+        **fx.REST_AREA_FUEL_PRICE,
         "feature_id": "f_global_r_5555666677778888",
         "service_area_name": "평택(제천)주유소",
         "direction": "평택",
@@ -169,7 +169,7 @@ async def test_legacy_single_object_becomes_one_station(
     client: Any, verified_user: tuple[str, str], auth_cookies: Any
 ) -> None:
     settings.pinvi_kor_travel_map_transport_enabled = True
-    _install(_Map([_area(fx.REST_AREA_ID, _NAME, 0.0)], fx.item("rest-areas")["fuel_prices"]))
+    _install(_Map([_area(fx.REST_AREA_ID, _NAME, 0.0)], dict(fx.REST_AREA_FUEL_PRICE_LEGACY)))
     resp = await _get(client, auth_cookies, verified_user, f" {_NAME} ")
     assert resp.status_code == 200, resp.text
     stations = resp.json()["data"]["item"]["fuel_prices"]
