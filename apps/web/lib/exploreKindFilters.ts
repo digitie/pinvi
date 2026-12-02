@@ -288,6 +288,11 @@ export function exploreGroupLabels(groups: ReadonlySet<ExploreCategoryGroup>): s
     .join('·');
 }
 
+/** 분류 코드 → popup 판정 prefix(칩 정의에서 한 번 만든다). */
+const CATEGORY_PREFIX_BY_CODE: ReadonlyMap<string, string> = new Map(
+  EXPLORE_CATEGORY_GROUPS.flatMap((g) => g.categories.map((c) => [c.code, c.prefix] as const)),
+);
+
 /**
  * 열린 popup의 장소가 새 실효 쿼리에도 맞는지(§5.4). 맞음 = kind ∈ K, 또는 kind = place이고 category가 쿼리에 실린
  * 분류 코드 중 하나의 prefix로 시작('역'은 기차역·지하철역 어느 쪽이든). 쿼리가 '전체'(서버 기본)이면 닫는 근거가 아니다 — 늘 맞음.
@@ -301,8 +306,8 @@ export function explorePointMatchesQuery(
   if (kind != null && (query.kinds as readonly string[]).includes(kind)) return true;
   if (kind !== 'place' || !point.category) return false;
   const category = point.category;
-  const codes: readonly string[] = query.categoryGroups;
-  return EXPLORE_CATEGORY_GROUPS.some((g) =>
-    g.categories.some((c) => codes.includes(c.code) && category.startsWith(c.prefix)),
-  );
+  return query.categoryGroups.some((code) => {
+    const prefix = CATEGORY_PREFIX_BY_CODE.get(code);
+    return prefix != null && category.startsWith(prefix);
+  });
 }
