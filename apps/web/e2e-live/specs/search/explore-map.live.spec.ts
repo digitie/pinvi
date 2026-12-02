@@ -1,5 +1,5 @@
 /**
- * SRCH-042..048 — explore map (/map): in-bounds loading, clusters, marker → card, mobile sheet, height (#619).
+ * SRCH-042..048, 056 — explore map (/map): in-bounds loading, clusters, marker → card, mobile sheet, height (#619).
  * UI source: apps/web/components/map/FeatureMapView.tsx (feature-map, feature-map-loading/-empty/-error,
  * sr-only legend feature-map-marker-style with data-kind/data-marker-source/data-feature-id, popup
  * feature-map-detail-open), apps/web/app/(app)/map/page.tsx (heading '탐색 지도').
@@ -12,6 +12,7 @@ import {
   dragMap,
   explore,
   gotoExplore,
+  isInBoundsResponse,
   isMobileProject,
   mobileOnly,
   modal,
@@ -133,5 +134,57 @@ test.describe('SRCH explore map (/map)', () => {
       expect.soft((await modal.field(page, 'period').count()) + (await modal.field(page, 'notice-body').count())).toBeGreaterThan(0);
     }
     await shot(page, 'SRCH-048', card.kind);
+  });
+
+  test('SRCH-056 역·공항 분류 칩 → Map이 기차역·지하철역·공항 코드를 받아 그 분류만 준다', async ({ page }, ti) => {
+    // 칩 정의: apps/web/lib/exploreKindFilters.ts EXPLORE_CATEGORY_GROUPS — 역 = 06030300 + 06030200(부모 06030000 아님).
+    await gotoExplore(page);
+    const chip = (code: string) => page.getByTestId(`map-group-chip-${code}`);
+    const groupsOf = (res: import('@playwright/test').Response) =>
+      new URL(res.url()).searchParams.getAll('category_groups');
+    const outside = (prefixes: string[], items: { kind: string; category?: string | null }[]) =>
+      items.filter((i) => i.kind !== 'place' || !prefixes.some((p) => (i.category ?? '').startsWith(p)));
+
+    await expect(chip('06030300')).toHaveText('역');
+    const stationRes = page.waitForResponse(
+      (r) => isInBoundsResponse(r) && groupsOf(r).length > 0,
+      { timeout: 45_000 },
+    );
+    await chip('06030300').click();
+    const station = await stationRes;
+    // Map이 자식 코드 둘을 422 없이 받는다(Map ADR-134 — 카탈로그 코드면 깊이와 무관).
+    expect(station.status()).toBe(200);
+    expect(groupsOf(station)).toEqual(['06030300', '06030200']);
+    expect(new URL(station.url()).searchParams.getAll('kinds')).toEqual([]);
+    const st = await readInBounds(station);
+    expect(outside(['060303', '060302'], st.items), '역 칩은 기차역·지하철역 장소만').toEqual([]);
+    expect(st.items.every((i) => i.kind === 'place')).toBe(true);
+    const stationEmpty = st.items.length + st.clusters === 0;
+    ti.annotations.push({
+      type: stationEmpty ? 'data-empty' : 'data',
+      description: stationEmpty
+        ? '역: items=0 clusters=0 (soft) — 서울시청 주변 역이 없다(Map 데이터·필터 확인)'
+        : `역: items=${st.items.length} clusters=${st.clusters}`,
+    });
+    // 기본 화면(서울시청, zoom 12)에는 서울역·시청역이 있다 — 데이터가 비면 soft 실패로 남긴다.
+    expect.soft(st.items.length + st.clusters, '서울시청 주변 역 ≥1').toBeGreaterThan(0);
+    await expect(chip('06030300')).toHaveAttribute('aria-pressed', 'true');
+
+    const airportRes = page.waitForResponse(
+      (r) => isInBoundsResponse(r) && groupsOf(r).includes('06050000'),
+      { timeout: 45_000 },
+    );
+    await chip('06050000').click();
+    const airport = await airportRes;
+    expect(airport.status()).toBe(200);
+    expect(groupsOf(airport)).toEqual(['06030300', '06030200', '06050000']);
+    const a = await readInBounds(airport);
+    ti.annotations.push({
+      type: a.items.length + a.clusters === 0 ? 'data-empty' : 'data',
+      description: `역+공항: items=${a.items.length} clusters=${a.clusters}${a.items.length + a.clusters === 0 ? ' (soft)' : ''}`,
+    });
+    expect(outside(['060303', '060302', '0605'], a.items), '역·공항 칩은 그 분류 장소만').toEqual([]);
+    await expect(explore.error(page)).toHaveCount(0);
+    await shot(page, 'SRCH-056', 'station-airport');
   });
 });

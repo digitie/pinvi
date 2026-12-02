@@ -1,6 +1,6 @@
 # 탐색 지도 분류 칩 — OR 조합 (T-MAP-CATEGORY-CHIPS, C안)
 
-- 상태: PinVi PR-2b(기능) 구현. 2026-12-01.
+- 상태: PinVi PR-2b(기능) 구현. 2026-12-01. 역·공항 칩 추가(칩 하나 = 코드 여럿) 2026-12-02.
 - 결정: 소유자(2026-12-01) — 칩 조합은 **OR**다. 고른 칩 중 하나라도 맞으면 보인다. 칩을 더 고르면 결과는 늘거나 같을 뿐
   줄지 않는다. 적대 리뷰 2인(Map 계약·SQL / PinVi·UX·단순성)이 두 차례 검토했다.
 - Map 쪽 결정·계약: Map [ADR-134](https://github.com/digitie/kor-travel-map/blob/main/docs/adr/134-feature-match-selectors.md)와
@@ -13,8 +13,8 @@
 
 | 단계 | 위치 | 동작 |
 |---|---|---|
-| 칩 정의 | `apps/web/lib/exploreKindFilters.ts` | kind 칩 4개(`EXPLORE_KIND_FILTERS`) + 장소 세부 분류 칩 4개(`EXPLORE_CATEGORY_GROUPS`) |
-| 칩 UI | `apps/web/components/map/MapFilterChips.tsx` | [전체][장소] ⎸ [관광지][음식점][카페][숙박] ⎸ [축제·행사][공지][휴게소 유가] ⎸ [주유소][교통 돌발] — 11개 |
+| 칩 정의 | `apps/web/lib/exploreKindFilters.ts` | kind 칩 4개(`EXPLORE_KIND_FILTERS`) + 장소 세부 분류 칩 6개(`EXPLORE_CATEGORY_GROUPS`) |
+| 칩 UI | `apps/web/components/map/MapFilterChips.tsx` | [전체][장소] ⎸ [관광지][음식점][카페][숙박][역][공항] ⎸ [축제·행사][공지][휴게소 유가] ⎸ [주유소][교통 돌발] — 13개 |
 | 칩 상태·상태 줄 | `apps/web/lib/useExploreFilterChips.ts` | 상태 {K, G}·실효 쿼리 ref·죽은 탭/장소 토글 알림 — 탐색·여행 지도 공용 훅 |
 | 조회 | `apps/web/components/map/FeatureMapView.tsx` | `featureApi.inBounds({bbox, zoom, kinds, categoryGroups})` |
 | 여행 지도 | `apps/web/components/trips/TripMapView.tsx` | 같은 칩 줄·훅(2026-12-01). 지도 feature 레이어(`showFeatures`) 조회만 거르고(`limit: 300` + 같은 파라미터) 여행 장소 핀은 거르지 않는다. 교통 칩은 같은 `useTransportLayers` 토글, 켠 레이어 상태는 `MapLayerStatusCard`(옛 체크박스 패널 `MapLayerControls` 삭제) |
@@ -26,16 +26,17 @@
 
 ### 2.1 정의
 
-화면 상태는 둘뿐이다: kind 칩 집합 K ⊆ {place, event, notice, price}, 분류 칩 집합 G ⊆ {관광지, 음식점, 카페, 숙박}.
+화면 상태는 둘뿐이다: kind 칩 집합 K ⊆ {place, event, notice, price}, 분류 칩 집합 G ⊆ {관광지, 음식점, 카페, 숙박, 역, 공항}.
+분류 칩 g는 분류 코드 집합 codes(g)를 가진다 — 대개 하나이고 '역'만 둘(기차역 `06030300`, 지하철역 `06030200`)이다.
 
 ```
 실효 분류 G* = ∅   (place ∈ K — 장소가 모든 분류를 포함한다. G는 상태에 그대로 남는다)
             = G   (place ∉ K)
 show(f) ⇔ bbox ∧ public ∧ ¬(f.category ⊑ 06020000)
           ∧ [ K = ∅ ∧ G* = ∅ ? f.kind ∈ DEFAULT
-                              : f.kind ∈ K ∨ ∃g∈G* (f.kind = place ∧ f.category ⊑ g) ]
+                              : f.kind ∈ K ∨ ∃g∈G* ∃c∈codes(g) (f.kind = place ∧ f.category ⊑ c) ]
 DEFAULT = {place, event, notice, price}
-c ⊑ g ⇔ c가 g의 하위 분류 접두(Map `category_subtree_prefix`)로 시작
+x ⊑ c ⇔ x가 c의 하위 분류 접두(Map `category_subtree_prefix`)로 시작
 ```
 
 - **분류 칩은 place에만 건다.** '관광지'(`place:01000000`)를 골라도 축제(`01090000`, kind=event)는 따라오지 않는다.
@@ -57,7 +58,7 @@ c ⊑ g ⇔ c가 g의 하위 분류 접두(Map `category_subtree_prefix`)로 시
 | '전체' 칩 탭 | K = ∅, **G = ∅** |
 
 - '전체' 칩은 K = ∅이고 G = ∅일 때만 눌린 상태다.
-- **"장소에 포함" 표시**(place ∈ K일 때 분류 칩 4개): 넷 모두 `aria-disabled="true"`, `aria-describedby` 설명("장소에 포함 —
+- **"장소에 포함" 표시**(place ∈ K일 때 분류 칩 6개): 모두 `aria-disabled="true"`, `aria-describedby` 설명("장소에 포함 —
   장소를 끄면 고른 분류만 볼 수 있습니다"), 포함 표시(체크). G에 든 칩은 `aria-pressed="true"`와 눌린 모양(ink 채움, 흰 원 위
   아이콘)을 **유지**한다 — 화면 밖 눌린 칩 단서(`useScrollCue`의 `[aria-pressed="true"]`)가 계속 동작하고, 장소를 끄면 무엇이
   돌아오는지 보인다. G에 없는 칩은 `aria-pressed="false"`에 포함 채움(`surface-strong`)이다. `disabled`가 아니라
@@ -70,7 +71,7 @@ c ⊑ g ⇔ c가 g의 하위 분류 접두(Map `category_subtree_prefix`)로 시
   다를 때만 조회한다. 예: kind 4개가 모두 눌린 상태에서 '전체'를 누르면 칩 모양은 바뀌고 새 요청은 0건이다.
 - **1차의 "kind 4개를 모두 고르면 '전체'로 접는다" 규칙은 없앴다**(그 규칙은 소유자 결정이 아니라 2026-11-30 리뷰 항목이었다).
   kind 4개가 모두 켜지면 칩은 눌린 채 남고, 쿼리만 기본값과 같게 정규화한다.
-- 분류 칩 4개는 장소 칩 바로 뒤에 **중첩 `role="group"`**("장소 세부 분류")으로 묶고, 양쪽 구분선과 안쪽 여백으로 부모·자식
+- 분류 칩 6개는 장소 칩 바로 뒤에 **중첩 `role="group"`**("장소 세부 분류")으로 묶고, 양쪽 구분선과 안쪽 여백으로 부모·자식
   관계를 보인다.
 
 **고정 시퀀스**(vitest `FeatureMapView.categoryChips.test.tsx`와 canvas e2e `map-explore.e2e.ts` 모두):
@@ -94,6 +95,8 @@ c ⊑ g ⇔ c가 g의 하위 분류 접두(Map `category_subtree_prefix`)로 시
 | {음식점} | `category_groups=02010000` | `place:02010000` | place | 장소 중 `0201*` |
 | {축제·행사, 음식점, 카페} | `kinds=event&category_groups=02010000&category_groups=02020000` | `event`,`place:02010000`,`place:02020000` | event·place | event ∪ `0201*` ∪ `0202*` |
 | {공지, 숙박} | `kinds=notice&category_groups=03000000` | `notice`,`place:03000000` | notice·place | notice ∪ `03*` 장소 |
+| {역} | `category_groups=06030300&category_groups=06030200` | `place:06030300`,`place:06030200` | place | 장소 중 `060303*` ∪ `060302*`(버스 정류장 `060301*`·택시 승강장 `060304*` 미포함) |
+| {역, 공항} | 위 + `category_groups=06050000` | 위 + `place:06050000` | place | 기차역 ∪ 지하철역 ∪ `0605*` |
 | {휴게소 유가, 관광지} | `kinds=price&category_groups=01000000` | `price`,`place:01000000` | price·place | 유가 ∪ `01*` 장소(축제 미포함) |
 | {장소}에 G가 남아 있음 | `kinds=place`(웹은 G를 보내지 않는다) | `place` | place | 장소 − 주유소 |
 | API에 `kinds=place&category_groups=02010000` 직접 | 그대로 전달 | `place`,`place:02010000` | place | 합집합 = 장소 − 주유소 |
@@ -164,7 +167,7 @@ c ⊑ g ⇔ c가 g의 하위 분류 접두(Map `category_subtree_prefix`)로 시
 
 ## 5. 웹 칩 UI
 
-- **칩 목록은 웹 상수**다(`EXPLORE_CATEGORY_GROUPS` — code·prefix·label·icon·palette key). 모바일이 채택할 때 `@pinvi/domain`으로
+- **칩 목록은 웹 상수**다(`EXPLORE_CATEGORY_GROUPS` — 칩 키 code·분류 목록 categories[{code, prefix}]·label·icon·palette key). 모바일이 채택할 때 `@pinvi/domain`으로
   옮긴다.
 
   | 칩 | 코드 | prefix | 아이콘 | 팔레트(`CATEGORY_MARKER`) | 흰 칩 | 포함 채움 `#f2f2f2` |
@@ -173,6 +176,23 @@ c ⊑ g ⇔ c가 g의 하위 분류 접두(Map `category_subtree_prefix`)로 시
   | 음식점 | `02010000` | `0201` | UtensilsCrossed | `음식점` P-01 `#E53935` | 4.23:1 | 3.78:1 |
   | 카페 | `02020000` | `0202` | Coffee | `카페` P-12 `#6D4C41` | 7.61:1 | 6.80:1 |
   | 숙박 | `03000000` | `03` | BedDouble | `숙박` P-10 `#8E24AA` | 7.04:1 | 6.29:1 |
+  | 역 | `06030300` + `06030200` | `060303`·`060302` | TrainFront | (없음) Map 마커 색 P-10 `#8E24AA` | 7.04:1 | 6.29:1 |
+  | 공항 | `06050000` | `0605` | Plane | (없음) Map 마커 색 P-10 `#8E24AA` | 7.04:1 | 6.29:1 |
+
+  - **칩 하나 = 분류 코드 여럿**(2026-12-02): '역'은 기차역과 지하철역 둘을 싣는다. 부모 `06030000`(교통 > 정류장)은 버스
+    정류장 `06030100`·택시 승강장 `06030400`까지 끌어오므로 쓰지 않는다. 칩 키(`code`, 상태 G의 원소·`data-testid`
+    `map-group-chip-{code}`)는 늘 대표 코드 `categories[0].code`다 — 코드 하나짜리 칩은 키가 곧 그 코드라 이전 칩과 상태·test
+    id가 같다. 쿼리는 고른 칩의 코드를 칩 순서·칩 안 순서로 펼쳐 보낸다(`06030300`, `06030200`). **PinVi API·Map은 칩을 모른다**
+    — 8자리 코드 목록만 받으므로 API 변경이 없다. 펼친 뒤 최대 개수는 장소를 끈 kind 3개 + 코드 7개 = 10이라 서버 상한 16 안이다
+    (`MAX_EXPLORE_QUERY_SELECTORS`, vitest 고정).
+  - 역·공항 색·아이콘: `CATEGORY_MARKER`에 항목이 없어 Map이 그 마커에 실제로 주는 값을 따른다(휴게소 유가 칩과 같은 규칙) —
+    Map `transport_reference_places._RAIL_MARKER_COLOR`·`krairport.AIRPORT_MARKER_COLOR` = P-10, maki `rail`·`airport`(앱 그림
+    TrainFront·Plane, `MARKER_ICON_GLYPHS`). 지하철역 마커의 maki `rail-metro`도 `MARKER_ICON_GLYPHS`에서 TrainFront로 묶어(고르기
+    목록 밖의 유일한 키) 기차역·지하철역 마커와 '역' 칩이 같은 그림이다.
+  - **숙박·역·공항은 같은 P-10**이다. 세 칩은 색이 아니라 **아이콘(BedDouble·TrainFront·Plane)과 라벨**로 구분한다 — 색만으로
+    구분하는 칩은 없다(WCAG 1.4.1). 지도 마커도 같다(Map이 셋 모두에 P-10을 준다).
+  - '역' 칩의 접근 이름은 "역(기차·지하철)"(`ariaLabel`)이고 보이는 라벨은 "역"이다 — 보이는 라벨이 이름 앞에 그대로 있어
+    음성 명령도 맞는다(WCAG 2.5.3).
 
   - 모두 비텍스트 대비 3:1을 넘는다(vitest가 흰 칩·포함 채움 둘 다 고정). 눌린 칩의 ink 채움 위에서는 카페·숙박이 기준 미달이라
     1차와 같이 흰 원 위에 아이콘을 둔다.
@@ -181,10 +201,10 @@ c ⊑ g ⇔ c가 g의 하위 분류 접두(Map `category_subtree_prefix`)로 시
 - **상태**는 `{kinds, groups}`(`ExploreFilterState`)다.
 - **쿼리**(`exploreFilterQuery`): 실효 선택을 칩 순서로 고정한다. 장소가 켜져 있으면 groups는 보내지 않고, kind 4개가 모두 켜져
   있으면 파라미터를 생략한다(= 전체). 캐시 키는 `${zoom}:${bbox}:k=${kinds}|g=${groups}`로 kind와 group을 구분한다.
-- **배치**: 11개 칩이 한 줄이고 데스크톱(46rem)도 가로 스크롤이다. 기존 흐림 마스크와 '화면 밖 눌린 칩 점'을 그대로 쓴다.
+- **배치**: 13개 칩이 한 줄이고 데스크톱(46rem)도 가로 스크롤이다. 기존 흐림 마스크와 '화면 밖 눌린 칩 점'을 그대로 쓴다.
 - **popup**: 선택에 출처(`ExploreMapPoint.source: 'layer' | 'search'`)를 기록한다. 지도 마커는 `layer`, 검색 결과
   (`explorePointFromSearch`)는 `search`다. 칩을 바꿨을 때 **layer 출처 선택만** 검사해서 새 실효 쿼리에 맞지 않으면 닫는다(맞음 =
-  kind ∈ K, 또는 kind = place이고 category가 실효 그룹 prefix로 시작 — `explorePointMatchesQuery`). search 출처 popup은 칩으로
+  kind ∈ K, 또는 kind = place이고 category가 쿼리에 실린 분류 코드 중 하나의 prefix로 시작 — `explorePointMatchesQuery`). search 출처 popup은 칩으로
   닫지 않는다. '전체'로 바꾼 경우와 truncated 응답은 닫는 근거가 아니다.
 - 빈 결과 문구에는 실효 그룹 라벨도 넣는다. 칩 상태는 URL에 싣지 않는다(1차 유지).
 - **모바일은 범위 밖**이다 — 모바일 지도에는 feature in-bounds 레이어가 없다. API는 플랫폼과 무관하므로 나중에 같은
@@ -199,15 +219,16 @@ c ⊑ g ⇔ c가 g의 하위 분류 접두(Map `category_subtree_prefix`)로 시
 | API unit | `tests/unit/test_kor_travel_map_feature_match_echo.py` | 실제 client 해석 경로(`httpx.MockTransport`)로 echo 없음·null·타입 오류·집합 불일치 → 예외 + ERROR 로그 + 503 `FEATURE_FILTER_UNVERIFIED`, 순서만 다른 echo 통과, 반복 불일치에도 회로 닫힘, Map 422 `details` 전달 |
 | API integration | `tests/integration/test_features_api.py` | "주유소는 어떤 요청에도 in-bounds에 없다"(Map 의미를 흉내 낸 fake), `max_items == limit`, `PARAMETER_REMOVED`, Map 422 `details`, 실제 client로 echo 불일치 → 503 |
 | 계약 | `tests/unit/test_kor_travel_map_contract.py` | `FeatureMatchMeta.{match, exclude}`, Meta 결합, client 전송 query — PR-2a(#833) 재vendor 스냅샷 위에서 green |
-| vitest | `tests/MapFilterChips.test.tsx` | 11개 칩·중첩 group, 포함 상태(`aria-disabled`·설명·`aria-pressed` 유지·포함 채움), 대비(흰 칩·포함 채움), prefix 상수, 쿼리 정규화(접지 않음), 상태 전이, popup 출처 규칙 |
-| vitest | `tests/FeatureMapView.categoryChips.test.tsx` | 시퀀스 ①~⑤의 정확한 요청 순서(조회마다 화면 범위를 옮겨 캐시를 비켜 간다), 죽은 탭 재알림, popup 출처, 빈 결과 문구 |
+| vitest | `tests/MapFilterChips.test.tsx` | 13개 칩·중첩 group, 역·공항(코드 펼치기·칩 키 = 대표 코드·선택 값 상한 10 ≤ 16·역 popup 판정은 버스 정류장 제외·아이콘 = 마커 그림), 포함 상태(`aria-disabled`·설명·`aria-pressed` 유지·포함 채움), 대비(흰 칩·포함 채움), prefix 상수, 쿼리 정규화(접지 않음), 상태 전이, popup 출처 규칙 |
+| vitest | `tests/FeatureMapView.categoryChips.test.tsx` | 시퀀스 ①~⑤의 정확한 요청 순서(조회마다 화면 범위를 옮겨 캐시를 비켜 간다), 역·공항 코드 펼침 순서, 죽은 탭 재알림, popup 출처, 빈 결과 문구 |
 | vitest | `tests/apiClientInBoundsQuery.test.ts` | `category_groups` 반복 파라미터, 캐시(query) 키가 kinds와 groups를 구분 |
-| e2e(mocked) | `e2e/map-explore.e2e.ts` | 데스크톱·390px에서 11개 칩 모두 도달·단서(키보드 Tab 포함) |
-| e2e(canvas) | `e2e/map-explore.e2e.ts` `탐색 지도 분류 칩은 …` | 시퀀스 ①~⑤(같은 화면의 같은 쿼리는 viewport 캐시가 그리므로 "처음 보는 쿼리의 순서" + '0건'), '관광지'가 `category_groups=01000000`만 보내고 축제 마커가 섞이지 않음(목 응답 기준), 검색 출처 popup 유지 |
+| e2e(mocked) | `e2e/map-explore.e2e.ts` | 데스크톱·390px에서 13개 칩 모두 도달·단서(키보드 Tab 포함) |
+| e2e(canvas) | `e2e/map-explore.e2e.ts` `탐색 지도 분류 칩은 …` | 시퀀스 ①~⑤(같은 화면의 같은 쿼리는 viewport 캐시가 그리므로 "처음 보는 쿼리의 순서" + '0건'), '관광지'가 `category_groups=01000000`만 보내고 축제 마커가 섞이지 않음(목 응답 기준), 역이 두 코드를 보내고 버스 정류장을 섞지 않음, 검색 출처 popup 유지 |
+| live | `e2e-live/specs/search/explore-map.live.spec.ts` SRCH-056 | 운영 Map이 역·공항 코드를 200으로 받고 그 분류 장소만 준다(읽기 전용) |
 
 - canvas e2e 제목은 모두 `test:e2e:map-canvas`의 `--grep` 목록에 이미 있는 '탐색 지도 분류 칩은'으로 시작한다 — 목록에 없는
   canvas 시험은 어느 CI 단계에서도 돌지 않는다.
-- 다시 쓴 1차 고정 시험: "전부 고름 = 미선택" 접힘 단언(vitest·e2e), 칩 개수 `7` → `11`, "데스크톱 가로 스크롤 없음" → "모든 칩
+- 다시 쓴 1차 고정 시험: "전부 고름 = 미선택" 접힘 단언(vitest·e2e), 칩 개수 `7` → `11`(2026-12-02 역·공항으로 `13`), "데스크톱 가로 스크롤 없음" → "모든 칩
   도달 + 단서".
 
 ## 7. 배포·롤백

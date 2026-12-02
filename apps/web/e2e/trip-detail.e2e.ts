@@ -1633,8 +1633,8 @@ test.describe('모바일 지도 오버레이', () => {
     const chipsBox = (await chipsRow.boundingBox())!;
     expect(Math.round(chipsBox.x)).toBe(0);
     expect(Math.round(chipsBox.x + chipsBox.width)).toBe(390);
-    // 분류 9개 + 교통 2개 — 탐색 지도와 같은 칩이다.
-    await expect(chipsRow.getByRole('button')).toHaveCount(11);
+    // 분류 11개 + 교통 2개 — 탐색 지도와 같은 칩이다.
+    await expect(chipsRow.getByRole('button')).toHaveCount(13);
     // 가로 스크롤은 칩 줄 안에서만 — 문서는 넘치지 않는다.
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),

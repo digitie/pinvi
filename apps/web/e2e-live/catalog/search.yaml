@@ -717,6 +717,19 @@
   automation: scripted
   spec: specs/search/search-ranking.live.spec.ts#SRCH-054
 
+- id: SRCH-056
+  title: 역·공항 분류 칩 — 역은 기차역(06030300)·지하철역(06030200) 두 코드, 공항은 06050000을 보내고 Map이 200으로 그 분류만 준다
+  priority: P2
+  tags: [desktop, mobile, nearby]
+  preconditions: [account: test@test.com (user), env: VWorld key set]
+  data_sources: [map:in-bounds, map:station, map:airport]
+  steps: ["/map(서울시청 zoom 12) → '역' 칩 → in-bounds 응답 → '공항' 칩 → in-bounds 응답"]
+  expected: ["역: category_groups=[06030300, 06030200], 200, items는 모두 place이고 category가 060303/060302로 시작, 항목+묶음 ≥1(soft)", "공항까지: category_groups=[06030300, 06030200, 06050000], 200, items category가 060303/060302/0605로 시작, feature-map-error 없음"]
+  cleanup: [읽기 전용]
+  automation: scripted
+  spec: specs/search/explore-map.live.spec.ts#SRCH-056
+  notes: 2026-12-02 역·공항 칩. Map이 자식 분류 코드를 match 선택자로 받는지(Map ADR-134)를 운영에서 확인한다 — 부모 06030000은 버스 정류장·택시 승강장까지 끌어와 쓰지 않는다.
+
 # ───────────────────────── G. performance sweep ─────────────────────────
 - id: SRCH-055
   title: 2글자 검색 성능 스윕('설악','부산','제주') < 8s, 상세 카드 < 3s(기록·soft)

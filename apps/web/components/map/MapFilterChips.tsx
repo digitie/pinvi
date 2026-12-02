@@ -31,6 +31,7 @@ function FilterChip({
   icon: Icon,
   color,
   label,
+  ariaLabel,
   pressed,
   onToggle,
   testId,
@@ -41,6 +42,8 @@ function FilterChip({
   /** 아이콘 색 팔레트 키(kind 대표색). 없으면 본문색. */
   color: string | undefined;
   label: string;
+  /** 보이는 라벨보다 자세한 접근 이름(보이는 라벨로 시작해야 한다). 없으면 라벨이 이름이다. */
+  ariaLabel?: string | undefined;
   pressed: boolean;
   onToggle: () => void;
   testId: string;
@@ -56,6 +59,7 @@ function FilterChip({
     <button
       type="button"
       aria-pressed={pressed}
+      aria-label={ariaLabel}
       aria-disabled={included ? true : undefined}
       aria-describedby={included ? describedBy : undefined}
       onClick={onToggle}
@@ -129,7 +133,7 @@ export interface MapFilterChipsProps {
  * 흐려지며 화면 밖에 눌린 칩이 있으면 그쪽 끝에 점을 찍는다. 칩은 모두 버튼이라 Tab으로 차례로 닿고, 포커스가 간
  * 칩은 브라우저가 보이게 스크롤한다(`scroll-padding`으로 포커스 링이 끝에서 잘리지 않는다).
  *
- * 순서: [전체][장소] ⎸ [관광지][음식점][카페][숙박] ⎸ [축제·행사][공지][휴게소 유가] ⎸ [주유소][교통 돌발] — 11개.
+ * 순서: [전체][장소] ⎸ [관광지][음식점][카페][숙박][역][공항] ⎸ [축제·행사][공지][휴게소 유가] ⎸ [주유소][교통 돌발] — 13개.
  * 고른 칩 중 하나라도 맞으면 보인다(OR, `docs/architecture/explore-map-category-chips.md`).
  *
  * - '전체' 칩: kind도 분류도 고르지 않은 상태(= 전체)를 눈과 낭독기에 드러낸다(aria-pressed). 누르면 둘 다 푼다.
@@ -205,6 +209,7 @@ export function MapFilterChips({
                     icon={group.icon}
                     color={group.color}
                     label={group.label}
+                    ariaLabel={'ariaLabel' in group ? group.ariaLabel : undefined}
                     pressed={filters.groups.has(group.code)}
                     onToggle={() => onToggleGroup(group.code)}
                     testId={`map-group-chip-${group.code}`}

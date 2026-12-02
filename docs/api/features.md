@@ -76,6 +76,8 @@ Cookie: pinvi_access=...
 - `kinds`: `place,event,notice,price,weather,route,area` 중 반복 파라미터 (`kinds=a&kinds=b`)
 - `category_groups`: 장소(place) 분류 그룹 반복 파라미터 — 8자리 Map 카탈로그 코드이고 **그 하위 분류 전체**를 뜻한다
   (`02010000` = 음식점 전체). place에만 건다(`01000000` 관광지를 골라도 kind=event 축제는 따라오지 않는다).
+  서버는 칩을 모른다 — 웹 칩 하나가 코드 여럿일 수 있다('역' 칩 = `06030300` 기차역 + `06030200` 지하철역, 부모
+  `06030000`은 버스 정류장·택시 승강장까지 포함해 쓰지 않는다. '공항' = `06050000`).
 - 의미: `kinds`와 `category_groups`가 둘 다 비면 기본 4 kind(`place·event·notice·price`). 아니면 `kinds ∪ (place 중 각 그룹)`.
   kinds + category_groups는 중복 제거 뒤 **16개 이하**(넘으면 422 `VALIDATION_ERROR` `details={"max_items":16,"received":n}`),
   그룹 값은 8자리 숫자(아니면 422 `details={"parameter":"category_groups","invalid_values":[...]}`). 카탈로그에 없는 코드·

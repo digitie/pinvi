@@ -8,7 +8,7 @@ Runbook: `docs/runbooks/live-e2e-catalog.md`. Config: `apps/web/playwright.live-
 | area | total | scripted | manual | blocked |
 |---|---:|---:|---:|---:|
 | trip | 63 | 59 | 2 | 2 |
-| search | 55 | 44 | 6 | 5 |
+| search | 56 | 45 | 6 | 5 |
 | nearby | 44 | 37 | 2 | 5 |
 | weather | 33 | 28 | 2 | 3 |
 | share | 35 | 31 | 1 | 3 |
@@ -18,7 +18,7 @@ Runbook: `docs/runbooks/live-e2e-catalog.md`. Config: `apps/web/playwright.live-
 | core | 49 | 48 | 1 | 0 |
 | recommend | 3 | 3 | 0 | 0 |
 | trs | 190 | 190 | 0 | 0 |
-| **all** | **589** | **533** | **29** | **27** |
+| **all** | **590** | **534** | **29** | **27** |
 
 Spec files: 68.
 
@@ -143,6 +143,7 @@ Spec files: 68.
 | SRCH-052 | search | 카테고리 우선순위 — 관광 > 숙박 > 식음 > 기타 | P2 | desktop, search | scripted | `specs/search/search-ranking.live.spec.ts#SRCH-052` |
 | SRCH-053 | search | 병원은 마지막 | P2 | desktop, search | scripted | `specs/search/search-ranking.live.spec.ts#SRCH-053` |
 | SRCH-054 | search | 역 정확 일치 — '서울역'은 '서울역'이 첫 행(서울역사박물관 등 아님) | P2 | desktop, search | scripted | `specs/search/search-ranking.live.spec.ts#SRCH-054` |
+| SRCH-056 | search | 역·공항 분류 칩 — 역은 기차역(06030300)·지하철역(06030200) 두 코드, 공항은 06050000을 보내고 Map이 200으로 그 분류만 준다 | P2 | desktop, mobile, nearby | scripted | `specs/search/explore-map.live.spec.ts#SRCH-056` |
 | SRCH-055 | search | 2글자 검색 성능 스윕('설악','부산','제주') < 8s, 상세 카드 < 3s(기록·soft) | P2 | desktop, search, perf | scripted | `specs/search/search-perf.live.spec.ts#SRCH-055` |
 | NEAR-001 | nearby | 탐색 지도 레이어 칩 — 토글 칩 2개(주유소·교통 돌발) 순서·경로·영역 없음·교통 초기 꺼짐·요청 없음 | P1 | desktop, mobile, nearby | scripted | `specs/nearby/explore-panel.live.spec.ts#NEAR-001` |
 | NEAR-002 | nearby | 공항·휴게소 제거 — 체크박스·라벨 없음, 두 레이어를 다 켜도 rest_area·airport 요청·마커·상태 줄 없음 | P1 | desktop, nearby | scripted | `specs/nearby/explore-panel.live.spec.ts#NEAR-002` |

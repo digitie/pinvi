@@ -158,6 +158,9 @@ const RESTAURANT = '02010000';
 const CAFE = '02020000';
 const LODGING = '03000000';
 const SIGHTS = '01000000';
+/** 역 칩의 키(대표 코드 = 기차역). 쿼리에는 지하철역 06030200도 함께 실린다. */
+const STATION = '06030300';
+const AIRPORT = '06050000';
 
 async function renderSettled() {
   render(<FeatureMapView apiKey="test" />);
@@ -275,6 +278,22 @@ describe('FeatureMapView 분류 칩 — 고정 시퀀스(§2.2)', () => {
       expect(kind(k)).toHaveAttribute('aria-pressed', 'false');
     }
     expect(kind('all')).toHaveAttribute('aria-pressed', 'true');
+  });
+});
+
+describe('FeatureMapView 분류 칩 — 역·공항(코드 여럿인 칩)', () => {
+  it('역은 기차역·지하철역 두 코드를, 공항은 06050000을 칩 순서로 보낸다', async () => {
+    await renderSettled();
+    expect(await tap(group(STATION))).toEqual([{ categoryGroups: ['06030300', '06030200'] }]);
+    expect(group(STATION)).toHaveAttribute('aria-pressed', 'true');
+    expect(await tap(group(AIRPORT))).toEqual([
+      { categoryGroups: ['06030300', '06030200', '06050000'] },
+    ]);
+    // 칩 순서 고정 — 앞선 칩(숙박)을 나중에 골라도 쿼리는 칩 순서다.
+    expect(await tap(group(LODGING))).toEqual([
+      { categoryGroups: [LODGING, '06030300', '06030200', '06050000'] },
+    ]);
+    expect(await tap(group(STATION))).toEqual([{ categoryGroups: [LODGING, '06050000'] }]);
   });
 });
 
