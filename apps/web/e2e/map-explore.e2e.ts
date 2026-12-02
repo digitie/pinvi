@@ -242,8 +242,18 @@ test('탐색 지도는 390px 모바일에서 하단 탭바 위까지 지도로 �
   const scroll = await chipsRow.evaluate((el) => ({ sw: el.scrollWidth, cw: el.clientWidth }));
   expect(scroll.sw).toBeGreaterThan(scroll.cw);
   await page.getByTestId('map-kind-chip-place').focus();
-  // 장소 → 관광지 → 음식점 → 카페 → 숙박 → 축제·행사 → 공지 → 휴게소 유가 → 주유소 → 교통 돌발.
-  for (let i = 0; i < 9; i += 1) await page.keyboard.press('Tab');
+  // 장소 → 관광지 → 음식점 → 카페 → 숙박 → 역 → 공항 → 축제·행사 → 공지 → 휴게소 유가 → 주유소 → 교통 돌발.
+  // Tab 횟수는 칩 목록(DOM 순서)에서 센다 — 칩을 더해도 숫자를 고치지 않는다.
+  const tabs = await chipsRow.evaluate((el) => {
+    const buttons = [...el.querySelectorAll('button')];
+    const from = buttons.findIndex((b) => b.dataset.testid === 'map-kind-chip-place');
+    const to = buttons.findIndex(
+      (b) => b.dataset.testid === 'transport-layer-toggle-highway_incident',
+    );
+    return to - from;
+  });
+  expect(tabs).toBe(11);
+  for (let i = 0; i < tabs; i += 1) await page.keyboard.press('Tab');
   await expect(lastChip).toBeFocused();
   await expect(lastChip).toBeInViewport();
   expect(await chipsRow.evaluate((el) => el.scrollLeft)).toBeGreaterThan(0);
@@ -375,7 +385,7 @@ test('탐색 지도 선택 popup은 왼쪽 위 분류 칩 줄을 덮지 않는�
     .toBe(false);
   // 칩이 맨 위 요소다 — 무엇에도 가리지 않고 눌린다(force 없이).
   const toggle = page.getByTestId('transport-layer-toggle-fuel_station');
-  // 칩 11개는 데스크톱에서도 가로 스크롤이다 — 칩 줄 안에서 보이게 옮긴 뒤 잰다.
+  // 칩 13개는 데스크톱에서도 가로 스크롤이다 — 칩 줄 안에서 보이게 옮긴 뒤 잰다.
   await toggle.scrollIntoViewIfNeeded();
   const covered = await toggle.evaluate((el) => {
     const r = el.getBoundingClientRect();
