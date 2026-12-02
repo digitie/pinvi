@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 from typing import Any
 
+import httpx
 import pytest
 
 from app.clients.kakao_local import get_kakao_local_client
@@ -675,3 +676,138 @@ async def test_detail_card_containing_areas_follow_the_flag(
         assert fake.area_calls == ["place:1"]
     finally:
         _clear()
+
+
+_AIRPORT_REF = {"kind": "airport", "iata_code": "GMP", "icao_code": "RKSS"}
+_STATION_REF = {
+    "kind": "rail_station",
+    "anchor_identity_key": "서울교통공사|1호선|133|서울역",
+    "lines": [
+        {"identity_key": "kric_general_portal:NAT010000", "source": "kric_general_portal"},
+        {
+            "identity_key": "서울교통공사|1호선|133|서울역",
+            "source": "kric_public_file",
+            "operator_name": "서울교통공사",
+            "line_name": "1호선",
+            "station_number": "133",
+        },
+    ],
+}
+
+
+def _transport_exports(enabled: bool) -> list[httpx.Request]:
+    from app.clients.kor_travel_transport import (
+        KorTravelTransportClient,
+        get_optional_kor_travel_transport_client,
+    )
+
+    calls: list[httpx.Request] = []
+
+    def record(request: httpx.Request) -> httpx.Response:
+        calls.append(request)
+        return httpx.Response(500)
+
+    exports = KorTravelTransportClient(
+        httpx.AsyncClient(base_url="http://transport.test", transport=httpx.MockTransport(record)),
+        service_token="svc",
+    )
+    app.dependency_overrides[get_optional_kor_travel_transport_client] = lambda: (
+        exports if enabled else None
+    )
+    return calls
+
+
+def _clear_transport() -> None:
+    from app.clients.kor_travel_transport import get_optional_kor_travel_transport_client
+
+    app.dependency_overrides.pop(get_optional_kor_travel_transport_client, None)
+
+
+@pytest.mark.parametrize("enabled", [True, False])
+async def test_detail_card_airport_ref_and_availability(
+    client: Any, verified_user: tuple[str, str], auth_cookies: Any, enabled: bool
+) -> None:
+    """공항 카드는 `transport_ref`를 싣고, transport 설정이 있을 때만 원천 직결 상세를 켠다(ADR-086).
+
+    카드 경로는 transport를 부르지 않는다 — 웹이 그 칸을 열 때 부른다.
+    """
+    user_id, _ = verified_user
+    _override(map_extra={"name": "김포국제공항", "transport_ref": _AIRPORT_REF})
+    calls = _transport_exports(enabled)
+    try:
+        resp = await client.get("/features/place:1/detail-card", cookies=auth_cookies(user_id))
+        assert resp.status_code == 200, resp.text
+        data = resp.json()["data"]
+        assert data["transport_ref"] == _AIRPORT_REF
+        assert data["airport_insights_available"] is enabled
+        assert data["station_timetable_available"] is False
+        assert calls == []
+    finally:
+        _clear()
+        _clear_transport()
+
+
+async def test_detail_card_station_marks_general_rail_lines_unsupported(
+    client: Any, verified_user: tuple[str, str], auth_cookies: Any
+) -> None:
+    user_id, _ = verified_user
+    _override(map_extra={"name": "서울역", "transport_ref": _STATION_REF})
+    _transport_exports(True)
+    try:
+        resp = await client.get("/features/place:1/detail-card", cookies=auth_cookies(user_id))
+        data = resp.json()["data"]
+        lines = data["transport_ref"]["lines"]
+        assert [(line["identity_key"], line["timetable_supported"]) for line in lines] == [
+            ("kric_general_portal:NAT010000", False),
+            ("서울교통공사|1호선|133|서울역", True),
+        ]
+        assert data["station_timetable_available"] is True
+        assert data["airport_insights_available"] is False
+    finally:
+        _clear()
+        _clear_transport()
+
+
+async def test_detail_card_general_rail_only_station_has_no_timetable(
+    client: Any, verified_user: tuple[str, str], auth_cookies: Any
+) -> None:
+    user_id, _ = verified_user
+    ref = {**_STATION_REF, "lines": _STATION_REF["lines"][:1]}
+    ref["anchor_identity_key"] = "kric_general_portal:NAT010000"
+    _override(map_extra={"name": "익산역", "transport_ref": ref})
+    _transport_exports(True)
+    try:
+        resp = await client.get("/features/place:1/detail-card", cookies=auth_cookies(user_id))
+        data = resp.json()["data"]
+        assert data["transport_ref"]["kind"] == "rail_station"
+        assert data["station_timetable_available"] is False
+    finally:
+        _clear()
+        _clear_transport()
+
+
+@pytest.mark.parametrize(
+    "raw",
+    [
+        None,
+        {"kind": "bus_terminal", "terminal_id": "x"},
+        {"kind": "airport", "iata_code": "gm"},
+        "GMP",
+    ],
+)
+async def test_detail_card_ignores_missing_or_unknown_transport_ref(
+    client: Any, verified_user: tuple[str, str], auth_cookies: Any, raw: Any
+) -> None:
+    user_id, _ = verified_user
+    _override(map_extra={"transport_ref": raw})
+    _transport_exports(True)
+    try:
+        resp = await client.get("/features/place:1/detail-card", cookies=auth_cookies(user_id))
+        assert resp.status_code == 200, resp.text
+        data = resp.json()["data"]
+        assert data["transport_ref"] is None
+        assert data["airport_insights_available"] is False
+        assert data["station_timetable_available"] is False
+    finally:
+        _clear()
+        _clear_transport()

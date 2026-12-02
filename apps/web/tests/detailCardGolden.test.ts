@@ -73,6 +73,24 @@ describe('detail-card golden(서버 ↔ 클라이언트 스키마 정합)', () =
     ]);
   });
 
+  it('공항·역 카드(ADR-086)의 transport 조회 키와 원천 직결 가능 여부를 읽는다', () => {
+    const [, , , , , , airport, station] = golden.map((raw) => FeatureDetailCardSchema.parse(raw));
+    if (airport?.kind !== 'place' || station?.kind !== 'place') throw new Error('place 카드여야 한다');
+    expect(airport.transport_ref).toEqual({ kind: 'airport', iata_code: 'GMP', icao_code: 'RKSS' });
+    expect(airport.airport_insights_available).toBe(true);
+    expect(airport.station_timetable_available).toBe(false);
+    expect(station.transport_ref?.kind).toBe('rail_station');
+    const lines = station.transport_ref?.kind === 'rail_station' ? station.transport_ref.lines : [];
+    expect(lines.map((line) => [line.identity_key, line.timetable_supported])).toEqual([
+      ['kric_general_portal:NAT010000', false],
+      ['서울교통공사|1호선|133|서울역', true],
+    ]);
+    expect(station.station_timetable_available).toBe(true);
+    // 다른 place 카드(공항·역이 아님)는 조회 키가 null이다.
+    const [place] = golden.map((raw) => FeatureDetailCardSchema.parse(raw));
+    expect(place?.kind === 'place' && place.transport_ref).toBeNull();
+  });
+
   it('위키백과 항목 하나가 어긋나도 그 항목만 빠지고 나머지는 남는다', () => {
     const raw = structuredClone(golden[0]) as { introduction_supplements: unknown[] };
     const good = raw.introduction_supplements[0];

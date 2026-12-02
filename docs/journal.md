@@ -1,3 +1,39 @@
+## 2026-12-02 (claude) — 공항·지하철역 상세: 적대 리뷰 2건(차단 없음) 반영 (#844)
+
+- 웹 시계: 열 때 굳던 "지금"을 분 단위 시계(`lib/useNowTick.ts`, 탭 숨김 동안 멈춤)로 — 지난 편 접기·지금 시각 칸이 따라가고 출도착
+  키에 한국 날짜를 넣어 자정을 넘기면 다시 부른다. 역 시간표는 1분마다·탭 복귀 때 다시 부르고 새 응답까지 앞 응답 유지, 다음 열차
+  옆 "HH:MM 기준". 키가 바뀐 뒤 늦게 온 응답은 버린다(`useRemote`에도 — 늦은 A가 B를 덮어 "불러오는 중"에 묶이던 경합).
+- 화면: 남은 열차 0이면 "오늘 운행이 끝났습니다", "지난 편 보기" 펼침 + 방향 숫자 = 남은 편, 변경 여부는 전체 시각 비교·"+1일",
+  편 행 key `withOccurrenceKeys`, 변경 시각 화면 읽기 한 번만, 행선지 h4, 노선 칸 test id 순번, 전체 시간표 "출발" 칸에 도착 시각을
+  대신 넣지 않음, "실시간 아님" 안내는 시간표를 보인 노선 칸 안에만, 400·422는 칸 숨김(끝없는 다시 시도 없음), 숫자 IATA는 화면도
+  막음(카드 스키마가 Map 계약대로 더 넓은 이유를 양쪽 주석으로).
+- API: 점으로만 된 역 키(`.`·`..`) 422 + client가 `.`도 `%2E` 인코딩(httpx dot segment 접기 → 거짓 upstream_auth 경보), 출도착
+  worker 안 같은 공항·날짜 요청 합치기, `BULKHEAD_FULL` 503에 `Retry-After: 5`, 출도착은 transport가 답한 `local_date`가 오늘일 때만
+  캐시. zod `RailStationLineRef`에 operator/line/station code.
+- 시험: pytest 단위 +7(합치기·실패 공유·날짜 다른 응답 미캐시·점 키·`%2E`), 통합 +4(점 키 422·busy Retry-After), vitest +8(운행 끝·
+  역/공항 A→B 늦은 응답·숫자 IATA·422 숨김·+1일·자정 재요청·1분 재요청 유지)·계산 +2, mocked e2e 4 → 8(503 다시 시도·404 칸 없음·
+  공항/역 A→B 붙잡은 응답·역 390px, 꺼짐 0건 단언은 poll + 대기).
+
+## 2026-12-02 (claude) — 공항·지하철역 장소 상세: transport service export 직접(ADR-086) + Map 31292c6f 재vendor
+
+- 계약: Map `31292c6f`(#1602) user·admin/full 재vendor(별도 커밋, service 불변 — #827 선례) — `FeatureDetailResponse.transport_ref`
+  (`kind` 판별 union). 소비 필드 핀(`AirportTransportRef`·`RailStationTransportRef`·`RailStationLineRef`·`FerryPortTransportRef`)과
+  union 모양 시험을 `test_kor_travel_map_contract.py`에 더했다. transport 계약은 main `158e9ad3` `docs/service-airport-detail.md`·
+  `docs/service-rail-station-detail.md`.
+- API: 장소 상세 카드(place)에 `transport_ref`(역 노선마다 서버 계산 `timetable_supported` — `kric_general_portal`이면 false)와
+  `airport_insights_available`·`station_timetable_available`(설정 + 쓸 키, 카드 경로는 transport를 부르지 않는다). 라우트
+  `GET /transport/airports/iata/{iata}/flights`·`/parking`, `GET /transport/rail-stations/timetable?identity_key=`(키는 query — `/`·한글이
+  든 원문이라 경로로 받지 않는다, client가 transport 경로 한 마디로 전부 인코딩). 오늘만, 날짜·방향을 보내지 않는다. 일반철도 키는
+  부르지 않고 404. 404 code → 안정된 reason, code 없는 404 → 503 `upstream_auth`, 출도착 503 `EXPORT_DISABLED` → 404 `flights_disabled`,
+  나머지 503은 `Retry-After` 전달. client는 lane(주유소 4·출도착 2·주차 2·시간표 2)마다 동시 상한·회로를 따로 둬 느린 출도착이 주유소
+  시트를 굶기지 않는다. 캐시 TTL 출도착 60초·주차 120초·시간표 60초(근거 `docs/integrations/kor-travel-transport.md` §2).
+- 웹: `FeatureDetailCardBody`에 `TransportPlaceInsights` — 공항 "오늘 운항"(출발/도착 `aria-pressed`, 지난 편 접기, 10편 + 더 보기,
+  변경 시각), "주차장 현황"(합계·평소 대비·주차장별 여유/전체 면·점유 막대·관측 시각) + "주차 통계"(요일 버튼·24칸 띠·숫자 표 =
+  공통 VirtualTable, `weekday_hour_available=false`면 없음), 지하철역 노선별 다음 열차 3개·첫차·막차·접은 전체 시간표(VirtualTable).
+  플래그 false·옛 서버면 칸·요청 0건. 칸마다 따로 강등(404 = 칸 없음, 503 = 다시 시도).
+- 시험: pytest 단위 새 15(client) + 카드 4 + 계약 1(+ golden 공항·역 카드), 통합 새 30(라우트) + 카드 8, vitest 새 25(14 섹션 + 11 계산) + golden 1,
+  mocked e2e `place-transport-detail.e2e.ts`(4, `test:e2e:map-canvas`에 등록), live SRCH-057·058(실행 안 함). Playwright 미실행(N150 전용).
+
 ## 2026-12-02 (claude) — 주유소 상세 transport 직접: 적대 리뷰 2건(APPROVE_WITH_CHANGES) 반영
 
 - 꺼짐 깜빡임: 주유소 상세 응답에 `fuel_insights_available`(서버 client 있음 + `natural_key`). false면 첫 화면부터 예전 시트이고

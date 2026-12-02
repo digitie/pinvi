@@ -111,7 +111,10 @@
         "license_label": "CC BY-SA 4.0",
         "license_url": "https://creativecommons.org/licenses/by-sa/4.0/deed.ko"
       }
-    ]
+    ],
+    "transport_ref": null,
+    "airport_insights_available": false,
+    "station_timetable_available": false
   },
   {
     "feature_id": "01a1c43c-f414-77d4-8e4e-addb3b650f56",
@@ -210,7 +213,10 @@
       "license_url": null
     },
     "visit_guide": null,
-    "introduction_supplements": []
+    "introduction_supplements": [],
+    "transport_ref": null,
+    "airport_insights_available": false,
+    "station_timetable_available": false
   },
   {
     "feature_id": "01a1c43c-f414-77d4-8e4e-addb3b650f56",
@@ -258,7 +264,10 @@
       "license_url": "https://www.kogl.or.kr/info/licenseType1.do"
     },
     "visit_guide": null,
-    "introduction_supplements": []
+    "introduction_supplements": [],
+    "transport_ref": null,
+    "airport_insights_available": false,
+    "station_timetable_available": false
   },
   {
     "feature_id": "01a1c43c-f414-77d4-8e4e-addb3b650f56",
@@ -303,7 +312,10 @@
       "accessibility": [],
       "beach": null
     },
-    "introduction_supplements": []
+    "introduction_supplements": [],
+    "transport_ref": null,
+    "airport_insights_available": false,
+    "station_timetable_available": false
   },
   {
     "feature_id": "01a1c43c-f414-77d4-8e4e-addb3b650f56",
@@ -355,6 +367,96 @@
         "emergency_contact": "경포보건지소(033-640-4531)"
       }
     },
-    "introduction_supplements": []
+    "introduction_supplements": [],
+    "transport_ref": null,
+    "airport_insights_available": false,
+    "station_timetable_available": false
+  },
+  {
+    "feature_id": "01a1c43c-f414-77d4-8e4e-addb3b650f56",
+    "name": "김포국제공항",
+    "coord": {
+      "lon": 127.87,
+      "lat": 36.76
+    },
+    "category": "06050000",
+    "category_label": null,
+    "address_line": "충북 괴산군 칠성면 산막이옛길 88",
+    "marker_color": "P-13",
+    "marker_icon": "marker",
+    "homepage_url": null,
+    "enrichment": [],
+    "degraded_providers": [],
+    "containing_areas": [],
+    "kind": "place",
+    "phone": null,
+    "business_hours": null,
+    "operating_status": null,
+    "operating_status_as_of": null,
+    "introduction": null,
+    "visit_guide": null,
+    "introduction_supplements": [],
+    "transport_ref": {
+      "kind": "airport",
+      "iata_code": "GMP",
+      "icao_code": "RKSS"
+    },
+    "airport_insights_available": true,
+    "station_timetable_available": false
+  },
+  {
+    "feature_id": "01a1c43c-f414-77d4-8e4e-addb3b650f56",
+    "name": "서울역",
+    "coord": {
+      "lon": 127.87,
+      "lat": 36.76
+    },
+    "category": "06030300",
+    "category_label": null,
+    "address_line": "충북 괴산군 칠성면 산막이옛길 88",
+    "marker_color": "P-13",
+    "marker_icon": "marker",
+    "homepage_url": null,
+    "enrichment": [],
+    "degraded_providers": [],
+    "containing_areas": [],
+    "kind": "place",
+    "phone": null,
+    "business_hours": null,
+    "operating_status": null,
+    "operating_status_as_of": null,
+    "introduction": null,
+    "visit_guide": null,
+    "introduction_supplements": [],
+    "transport_ref": {
+      "kind": "rail_station",
+      "anchor_identity_key": "서울교통공사|1호선|133|서울역",
+      "lines": [
+        {
+          "identity_key": "kric_general_portal:NAT010000",
+          "source": "kric_general_portal",
+          "operator_name": null,
+          "line_name": null,
+          "station_number": null,
+          "operator_code": null,
+          "line_code": null,
+          "station_code": null,
+          "timetable_supported": false
+        },
+        {
+          "identity_key": "서울교통공사|1호선|133|서울역",
+          "source": "kric_public_file",
+          "operator_name": "서울교통공사",
+          "line_name": "1호선",
+          "station_number": "133",
+          "operator_code": null,
+          "line_code": null,
+          "station_code": null,
+          "timetable_supported": true
+        }
+      ]
+    },
+    "airport_insights_available": false,
+    "station_timetable_available": true
   }
 ]

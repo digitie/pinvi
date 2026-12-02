@@ -5,6 +5,14 @@
 > **상태(중대 변화)**: 2026-06-08 기준 **kor-travel-map이 운영급 HTTP API를 이미 구축했다.**
 > 더 이상 "목표/aspirational"이 아니라 **실재하는 계약**이다 — ADR-026/027(DEC-01=B)
 > 의 전제가 충족됨.
+> **2026-12-02 재vendor (user·admin/full, Map transport_ref 짝)**: Map `31292c6fbc121d711ef7daee77f570a8264b35ca`(#1602)
+> user `1161301e8366b26c48cc57282e0a9d585b803cc6891aa2786611b13430c2a9e0`, admin(full)
+> `320d1dffe5e0a1c77a4d55066907f6512aa4d0eb8baf0939d337d31b76ef88be`(service `a96d7e4f…` 불변 — service 핀·provenance·cache-target·
+> M05 reconciliation 기대값은 그대로 `ff54ea04`). 바뀐 것은 additive — `FeatureDetailResponse.transport_ref`(`kind` 판별 union
+> `AirportTransportRef`·`RailStationTransportRef`(+`RailStationLineRef`)·`FerryPortTransportRef`, transport 기준정보 place가 아니면 null,
+> Map ADR-135 §3·`docs/etl/transport-reference-places-etl.md` "transport 조회 키"). PinVi는 장소 상세 카드가 이 키로 공항 운항·주차와
+> 지하철역 시간표를 kor-travel-transport에서 직접 읽는다(ADR-086). 소비 필드 핀은 그 PR이 더한다.
+>
 > **2026-12-01 재vendor (user·admin/full·service, Map 선택자 필터 짝)**: Map `ff54ea04abae0b768e646e47be8b44d3ef86730d`(#1593)
 > user `469b6476ffedfa6846a5832ed4bf7237289c5cee592688f1f430ebd01ab39a5b`, admin(full)
 > `13b4231b8c964812f0dbad44ecf496bde4d232f0ae52f705267506d214f6b096`, service

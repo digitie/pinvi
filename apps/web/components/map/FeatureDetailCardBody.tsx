@@ -16,6 +16,7 @@ import {
 import type { ReactNode } from 'react';
 import { SourceIntroduction } from '@/components/map/SourceIntroduction';
 import { TemporarilyClosedBadge } from '@/components/map/TemporarilyClosedBadge';
+import { TransportPlaceInsights } from '@/components/map/TransportPlaceInsights';
 import { VisitGuide } from '@/components/map/VisitGuide';
 import { WikipediaIntroduction } from '@/components/map/WikipediaIntroduction';
 import {
@@ -223,6 +224,9 @@ function FeatureDetailCardBodyView0Part0({
       )}
 
       {card.kind === 'place' && <PlaceFacts card={card} testId={testId} />}
+
+      {/* 공항 운항·주차, 지하철역 시간표(ADR-086) — 서버 플래그가 false면 칸도 요청도 없다. */}
+      <TransportPlaceInsights card={card} testId={testId} />
 
       {card.kind === 'event' && <EventFacts card={card} testId={testId} />}
 

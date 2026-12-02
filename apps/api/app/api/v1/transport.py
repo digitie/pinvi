@@ -8,15 +8,17 @@ PinVi는 transport 데이터를 kor-travel-map `/v1/service/transport/*`로만 �
 - 상세·가격 추이는 사용자가 연 대화상자의 요청이라 404 `TRANSPORT_FEATURE_NOT_FOUND`·503
   `TRANSPORT_UNAVAILABLE`/`TRANSPORT_DISABLED`를 그대로 낸다.
 - `PINVI_KOR_TRAVEL_MAP_TRANSPORT_ENABLED`가 꺼져 있으면(기본) Map을 부르지 않는다.
-- 예외(ADR-086): 주유소 상세의 가격 등급·지역 비교·30일 이력(`/fuel-stations/opinet/{station_id}/…`)은
-  kor-travel-transport service export를 서버가 직접 부른다. 설정이 없으면 404 `TRANSPORT_EXPORT_DISABLED`.
+- 예외(ADR-086): 주유소 상세의 가격 등급·지역 비교·30일 이력(`/fuel-stations/opinet/{station_id}/…`), 공항 상세의
+  오늘 출도착·주차(`/airports/iata/{iata}/…`), 지하철역 시간표(`/rail-stations/timetable`)는 kor-travel-transport
+  service export를 서버가 직접 부른다. 설정이 없으면 404 `TRANSPORT_EXPORT_DISABLED`.
 """
 
 from __future__ import annotations
 
 import logging
 import math
-from typing import Annotated, NoReturn
+import re
+from typing import Annotated, Any, NoReturn
 
 from fastapi import APIRouter, HTTPException, Path, Query, status
 from pydantic import ValidationError
@@ -29,11 +31,13 @@ from app.clients.kor_travel_map import (
 )
 from app.clients.kor_travel_map_transport import KorTravelMapTransportClient
 from app.clients.kor_travel_transport import (
+    IDENTITY_KEY_MAX_LENGTH,
     KorTravelTransportClient,
     KorTravelTransportError,
     KorTravelTransportNotFound,
     KorTravelTransportUnavailable,
     OptionalKorTravelTransportClientDep,
+    is_general_rail_key,
 )
 from app.core.bbox import MAX_ZOOM, MIN_ZOOM
 from app.core.config import settings
@@ -43,6 +47,13 @@ from app.schemas.envelope import Envelope
 from app.schemas.feature import BBox
 from app.schemas.transport import (
     TRANSPORT_LAYERS,
+    AirportFlight,
+    AirportFlightsResponse,
+    AirportParkingLot,
+    AirportParkingResponse,
+    AirportParkingTotals,
+    AirportParkingTypicalNow,
+    AirportParkingWeekdayHour,
     FuelPriceDistribution,
     FuelPriceHistoryResponse,
     FuelProductCode,
@@ -51,6 +62,8 @@ from app.schemas.transport import (
     FuelStationPricePoint,
     FuelStationPriceTrendResponse,
     FuelStationSummary,
+    RailDestinationGroup,
+    RailStationTimetableResponse,
     TransportDetailResponse,
     TransportLayer,
     TransportLayerResult,
@@ -420,39 +433,58 @@ _EXPORT_UNAVAILABLE_REASONS: dict[str, str] = {
     "UPSTREAM_CONTRACT": "upstream_contract",
     "BULKHEAD_FULL": "busy",
     "CIRCUIT_OPEN": "upstream_unavailable",
+    # 공항 출도착(transport `docs/service-airport-detail.md`).
+    "FLIGHTS_UPSTREAM_UNAVAILABLE": "flights_upstream_unavailable",
+    "FLIGHTS_RATE_LIMITED": "flights_rate_limited",
 }
 
 
-def _require_export_client(client: KorTravelTransportClient | None) -> KorTravelTransportClient:
+_FUEL_DISABLED_MESSAGE = "주유소 가격 비교 기능이 꺼져 있습니다."
+_FUEL_UNAVAILABLE_MESSAGE = "주유소 가격 정보를 일시적으로 불러올 수 없습니다."
+
+
+def _require_export_client(
+    client: KorTravelTransportClient | None, message: str = _FUEL_DISABLED_MESSAGE
+) -> KorTravelTransportClient:
     if client is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
-            detail={
-                "code": "TRANSPORT_EXPORT_DISABLED",
-                "message": "주유소 가격 비교 기능이 꺼져 있습니다.",
-            },
+            detail={"code": "TRANSPORT_EXPORT_DISABLED", "message": message},
         )
     return client
 
 
-def _export_unavailable(code: str, retry_after: int | None = None) -> HTTPException:
+#: PinVi 쪽 동시 상한(`BULKHEAD_FULL`)일 때 클라이언트에 주는 재시도 간격(초) — 자리는 수 초 안에 빈다.
+_BULKHEAD_RETRY_AFTER_SECONDS = 5
+
+
+def _export_unavailable(
+    code: str, retry_after: int | None = None, *, message: str = _FUEL_UNAVAILABLE_MESSAGE
+) -> HTTPException:
+    if retry_after is None and code == "BULKHEAD_FULL":
+        retry_after = _BULKHEAD_RETRY_AFTER_SECONDS
     return HTTPException(
         status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
         detail={
             "code": "TRANSPORT_EXPORT_UNAVAILABLE",
-            "message": "주유소 가격 정보를 일시적으로 불러올 수 없습니다.",
+            "message": message,
             "details": {"reason": _EXPORT_UNAVAILABLE_REASONS.get(code, "upstream_unavailable")},
         },
         headers={"Retry-After": str(retry_after)} if retry_after else None,
     )
 
 
-def _raise_export(exc: KorTravelTransportError, *, not_found: HTTPException) -> NoReturn:
+def _raise_export(
+    exc: KorTravelTransportError,
+    *,
+    not_found: HTTPException,
+    message: str = _FUEL_UNAVAILABLE_MESSAGE,
+) -> NoReturn:
     if isinstance(exc, KorTravelTransportUnavailable):
-        raise _export_unavailable(exc.code, exc.retry_after) from exc
+        raise _export_unavailable(exc.code, exc.retry_after, message=message) from exc
     if isinstance(exc, KorTravelTransportNotFound):
         raise not_found from exc
-    raise _export_unavailable("UPSTREAM_UNAVAILABLE") from exc
+    raise _export_unavailable("UPSTREAM_UNAVAILABLE", message=message) from exc
 
 
 def _source_stale(body: dict[str, object]) -> bool:
@@ -553,4 +585,288 @@ async def fuel_station_price_trend(
     except ValidationError as exc:
         logger.warning("transport.fuel_history_contract", extra={"errors": exc.error_count()})
         raise _export_unavailable("UPSTREAM_CONTRACT") from exc
+    return Envelope.of(result)
+
+
+# ── 공항 상세·지하철역 시간표 — kor-travel-transport service export 직접 (ADR-086) ────────────────
+# 키는 장소 상세 카드의 `transport_ref`(Map 공개 상세)다 — 공항 IATA, 역 노선 `identity_key`(transport 형식, `|` 유지).
+# 오류 의미는 주유소와 같다: 설정 없음 404 `TRANSPORT_EXPORT_DISABLED`, "이 장소는 그 상세가 없다"는 404 + 안정된
+# `details.reason`(화면은 그 칸을 숨긴다), 일시 장애는 503 `TRANSPORT_EXPORT_UNAVAILABLE` + transport `Retry-After`.
+# transport code 없는 404는 인증 실패(경로 은닉)라 503 `upstream_auth`다.
+
+_AIRPORT_DISABLED_MESSAGE = "공항 상세 정보 기능이 꺼져 있습니다."
+_AIRPORT_UNAVAILABLE_MESSAGE = "공항 정보를 일시적으로 불러올 수 없습니다."
+_TIMETABLE_DISABLED_MESSAGE = "역 시간표 기능이 꺼져 있습니다."
+_TIMETABLE_UNAVAILABLE_MESSAGE = "역 시간표를 일시적으로 불러올 수 없습니다."
+
+#: transport 공항 경로 패턴과 같다(영문 3자, 대소문자 무관). 경로 주입은 여기서 막는다. 카드의 `transport_ref.iata_code`
+#: (Map 계약 `[A-Z0-9]{3}`)는 더 넓다 — 숫자가 든 코드는 카드 플래그가 false라 이 경로를 부르지 않는다.
+IataPath = Annotated[str, Path(min_length=3, max_length=3, pattern=r"^[A-Za-z]{3}$")]
+#: transport 철도역 키 — 길이 상한(400)과 제어 문자 금지만 둔다. 키는 운영기관·노선·역번호·역명을 `|`로 이은
+#: 원문이라 한글·공백·괄호·`/`가 들어간다. 경로가 아니라 query로 받아(프록시가 `%2F`를 풀어도 깨지지 않는다)
+#: client가 transport 경로 한 마디로 전부 인코딩한다.
+_IDENTITY_KEY_PATTERN = r"^[^\x00-\x1f\x7f]+$"
+
+_FLIGHTS_NOT_FOUND_REASONS: dict[str, str] = {
+    "AIRPORT_NOT_FOUND": "airport_not_found",
+    "AIRPORT_FLIGHTS_UNSUPPORTED": "flights_unsupported",
+}
+_PARKING_NOT_FOUND_REASONS: dict[str, str] = {
+    "AIRPORT_NOT_FOUND": "airport_not_found",
+    "AIRPORT_NO_PARKING_DATA": "no_parking_data",
+}
+_TIMETABLE_NOT_FOUND_REASONS: dict[str, str] = {
+    "RAIL_STATION_NOT_FOUND": "station_not_found",
+    "RAIL_STATION_TIMETABLE_UNSUPPORTED": "timetable_unsupported",
+}
+
+
+def _detail_not_found(code: str, message: str, reason: str) -> HTTPException:
+    return HTTPException(
+        status_code=status.HTTP_404_NOT_FOUND,
+        detail={"code": code, "message": message, "details": {"reason": reason}},
+    )
+
+
+def _raise_coded_export(
+    exc: KorTravelTransportError,
+    *,
+    reasons: dict[str, str],
+    not_found_code: str,
+    not_found_message: str,
+    unavailable_message: str,
+    log_event: str,
+) -> NoReturn:
+    """transport 404 code → PinVi 404 reason, code 없는 404 → 503 `upstream_auth`, 나머지는 503."""
+    if isinstance(exc, KorTravelTransportNotFound):
+        reason = reasons.get(exc.code or "")
+        if reason is None:
+            # 이 경로들의 "대상 없음" 404는 모두 code가 있다 — code 없는 404는 인증 실패(경로 은닉)다.
+            logger.warning(log_event, extra={"code": exc.code})
+            raise _export_unavailable("UPSTREAM_AUTH", message=unavailable_message) from exc
+        raise _detail_not_found(not_found_code, not_found_message, reason) from exc
+    _raise_export(
+        exc,
+        not_found=_export_unavailable("UPSTREAM_UNAVAILABLE", message=unavailable_message),
+        message=unavailable_message,
+    )
+
+
+def _collected_at(body: dict[str, Any]) -> Any:
+    meta = body.get("meta")
+    return meta.get("source_collected_at") if isinstance(meta, dict) else None
+
+
+@router.get(
+    "/airports/iata/{iata}/flights",
+    response_model=Envelope[AirportFlightsResponse],
+)
+async def airport_flights(
+    _current_user: CurrentUserId,
+    client: OptionalKorTravelTransportClientDep,
+    iata: IataPath,
+) -> Envelope[AirportFlightsResponse]:
+    """오늘(한국) 출발·도착 전체를 예정 시각 순으로. 방향 전환은 화면이 한 응답 안에서 한다(요청 1건).
+
+    404 ``TRANSPORT_EXPORT_DISABLED`` · 404 ``AIRPORT_FLIGHTS_UNAVAILABLE``(``details.reason`` = airport_not_found |
+    flights_unsupported | flights_disabled) · 503 ``TRANSPORT_EXPORT_UNAVAILABLE``(flights_upstream_unavailable ·
+    flights_rate_limited · busy … , transport `Retry-After` 전달).
+    """
+    resolved = _require_export_client(client, _AIRPORT_DISABLED_MESSAGE)
+    try:
+        body = await resolved.airport_flights(iata, today=kst_now().date())
+    except KorTravelTransportUnavailable as exc:
+        if exc.code == "EXPORT_DISABLED":
+            # transport 쪽 운영 설정으로 출도착이 꺼졌다(Retry-After 3600) — 재시도가 아니라 그 칸을 숨긴다.
+            raise _detail_not_found(
+                "AIRPORT_FLIGHTS_UNAVAILABLE",
+                "이 공항은 운항 정보를 제공하지 않습니다.",
+                "flights_disabled",
+            ) from exc
+        _raise_export(
+            exc,
+            not_found=_export_unavailable("UPSTREAM_UNAVAILABLE"),
+            message=_AIRPORT_UNAVAILABLE_MESSAGE,
+        )
+    except KorTravelTransportError as exc:
+        _raise_coded_export(
+            exc,
+            reasons=_FLIGHTS_NOT_FOUND_REASONS,
+            not_found_code="AIRPORT_FLIGHTS_UNAVAILABLE",
+            not_found_message="이 공항은 운항 정보를 제공하지 않습니다.",
+            unavailable_message=_AIRPORT_UNAVAILABLE_MESSAGE,
+            log_event="transport.airport_flights_hidden_404",
+        )
+    raw_items = body.get("items")
+    try:
+        if not isinstance(raw_items, list):
+            raise ValueError("items")
+        items = [AirportFlight.model_validate(item) for item in raw_items]
+        result = AirportFlightsResponse(
+            iata_code=iata.upper(),
+            local_date=body.get("local_date"),
+            sample=body.get("status") == "sample",
+            collected_at=_collected_at(body),
+            items=sorted(items, key=lambda item: (item.scheduled_at, item.flight_number)),
+        )
+    except (ValidationError, ValueError) as exc:
+        logger.warning("transport.airport_flights_contract", extra={"error": type(exc).__name__})
+        raise _export_unavailable(
+            "UPSTREAM_CONTRACT", message=_AIRPORT_UNAVAILABLE_MESSAGE
+        ) from exc
+    return Envelope.of(result)
+
+
+@router.get(
+    "/airports/iata/{iata}/parking",
+    response_model=Envelope[AirportParkingResponse],
+)
+async def airport_parking(
+    _current_user: CurrentUserId,
+    client: OptionalKorTravelTransportClientDep,
+    iata: IataPath,
+) -> Envelope[AirportParkingResponse]:
+    """주차장별 여유·전체 면, 합계, 공항 단위 "평소 대비", 요일·시간대 패턴(사전집계가 없으면 null).
+
+    404 ``TRANSPORT_EXPORT_DISABLED`` · 404 ``AIRPORT_PARKING_UNAVAILABLE``(``details.reason`` = airport_not_found |
+    no_parking_data) · 503 ``TRANSPORT_EXPORT_UNAVAILABLE``(query_timeout · transient_db · busy …, `Retry-After`).
+    """
+    resolved = _require_export_client(client, _AIRPORT_DISABLED_MESSAGE)
+    try:
+        body = await resolved.airport_parking(iata)
+    except KorTravelTransportError as exc:
+        _raise_coded_export(
+            exc,
+            reasons=_PARKING_NOT_FOUND_REASONS,
+            not_found_code="AIRPORT_PARKING_UNAVAILABLE",
+            not_found_message="이 공항은 주차 정보를 제공하지 않습니다.",
+            unavailable_message=_AIRPORT_UNAVAILABLE_MESSAGE,
+            log_event="transport.airport_parking_hidden_404",
+        )
+    raw_lots = body.get("lots")
+    try:
+        if not isinstance(raw_lots, list):
+            raise ValueError("lots")
+        weekday_hour = body.get("weekday_hour")
+        result = AirportParkingResponse(
+            iata_code=iata.upper(),
+            airport_name=body.get("airport_name"),
+            stale=_source_stale(body),
+            totals=AirportParkingTotals.model_validate(body.get("totals")),
+            lots=[AirportParkingLot.model_validate(lot) for lot in raw_lots],
+            typical_now=AirportParkingTypicalNow.model_validate(body.get("typical_now")),
+            weekday_hour_available=body.get("weekday_hour_available") is True
+            and weekday_hour is not None,
+            weekday_hour=(
+                AirportParkingWeekdayHour.model_validate(weekday_hour)
+                if weekday_hour is not None
+                else None
+            ),
+        )
+    except (ValidationError, ValueError) as exc:
+        logger.warning("transport.airport_parking_contract", extra={"error": type(exc).__name__})
+        raise _export_unavailable(
+            "UPSTREAM_CONTRACT", message=_AIRPORT_UNAVAILABLE_MESSAGE
+        ) from exc
+    return Envelope.of(result)
+
+
+_HHMMSS = re.compile(r"^(\d{2})(\d{2})(\d{2})?$")
+_HH_MM = re.compile(r"^(\d{1,2}):(\d{2})(?::\d{2})?$")
+
+
+def _clock_text(value: object) -> str | None:
+    """transport 시간표 시각 원문(``HHMMSS``·``HHMM``·``HH:MM[:SS]``) → ``HH:MM``. 모르는 형식은 원문 그대로."""
+    if not isinstance(value, str) or not value.strip():
+        return None
+    text = value.strip()
+    match = _HHMMSS.fullmatch(text) or _HH_MM.fullmatch(text)
+    if match is None:
+        return text
+    return f"{int(match.group(1)):02d}:{match.group(2)}"
+
+
+def _timetable_group(raw: object) -> RailDestinationGroup:
+    group = RailDestinationGroup.model_validate(raw)
+    group.first_time = _clock_text(group.first_time)
+    group.last_time = _clock_text(group.last_time)
+    for row in (*group.next_departures, *group.departures):
+        row.departure_time = _clock_text(row.departure_time)
+        row.arrival_time = _clock_text(row.arrival_time)
+    return group
+
+
+@router.get(
+    "/rail-stations/timetable",
+    response_model=Envelope[RailStationTimetableResponse],
+)
+async def rail_station_timetable(
+    _current_user: CurrentUserId,
+    client: OptionalKorTravelTransportClientDep,
+    identity_key: Annotated[
+        str,
+        Query(
+            min_length=1,
+            max_length=IDENTITY_KEY_MAX_LENGTH,
+            pattern=_IDENTITY_KEY_PATTERN,
+            description="장소 상세 `transport_ref.lines[].identity_key`(transport 형식, `|` 유지)",
+        ),
+    ],
+) -> Envelope[RailStationTimetableResponse]:
+    """도시철도 역 노선 하나의 오늘 예정 시간표 — 행선지별 다음 열차 3개·첫차·막차·전체.
+
+    일반철도·KTX 키(``kric_general_portal:``)는 transport를 부르지 않고 404다. 404 ``TRANSPORT_EXPORT_DISABLED`` ·
+    404 ``RAIL_STATION_TIMETABLE_UNAVAILABLE``(``details.reason`` = station_not_found | timetable_unsupported) ·
+    503 ``TRANSPORT_EXPORT_UNAVAILABLE``(query_timeout · busy …, `Retry-After`).
+    """
+    resolved = _require_export_client(client, _TIMETABLE_DISABLED_MESSAGE)
+    if set(identity_key) == {"."}:
+        # `.`·`..`는 URL dot segment라 경로가 접혀 다른 export를 부르게 된다(그러면 code 없는 404 → 거짓 인증 경보).
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail={
+                "code": "VALIDATION_ERROR",
+                "message": "identity_key는 점(.)으로만 될 수 없습니다.",
+            },
+        )
+    if is_general_rail_key(identity_key):
+        raise _detail_not_found(
+            "RAIL_STATION_TIMETABLE_UNAVAILABLE",
+            "이 노선은 역 시간표를 제공하지 않습니다.",
+            "timetable_unsupported",
+        )
+    try:
+        body = await resolved.rail_station_timetable(identity_key, today=kst_now().date())
+    except KorTravelTransportError as exc:
+        _raise_coded_export(
+            exc,
+            reasons=_TIMETABLE_NOT_FOUND_REASONS,
+            not_found_code="RAIL_STATION_TIMETABLE_UNAVAILABLE",
+            not_found_message="이 노선은 역 시간표를 제공하지 않습니다.",
+            unavailable_message=_TIMETABLE_UNAVAILABLE_MESSAGE,
+            log_event="transport.rail_timetable_hidden_404",
+        )
+    raw_groups = body.get("groups")
+    try:
+        if not isinstance(raw_groups, list):
+            raise ValueError("groups")
+        result = RailStationTimetableResponse(
+            identity_key=identity_key,
+            station_name=body.get("station_name"),
+            line_name=body.get("line_name"),
+            service_date=body.get("service_date"),
+            basis=body.get("basis"),
+            status=body.get("status"),
+            collection_status=body.get("collection_status"),
+            stale=body.get("stale") is True or _source_stale(body),
+            collected_at=body.get("collected_at"),
+            source_name=body.get("source_name"),
+            next_departures_available=body.get("next_departures_available") is True,
+            groups=[_timetable_group(group) for group in raw_groups],
+        )
+    except (ValidationError, ValueError) as exc:
+        logger.warning("transport.rail_timetable_contract", extra={"error": type(exc).__name__})
+        raise _export_unavailable(
+            "UPSTREAM_CONTRACT", message=_TIMETABLE_UNAVAILABLE_MESSAGE
+        ) from exc
     return Envelope.of(result)

@@ -50,8 +50,8 @@ from app.schemas.public import (
 )
 
 _SNAPSHOT = Path(__file__).resolve().parent.parent / "contract" / "kor-travel-map-openapi-user.json"
-_UPSTREAM_COMMIT = "ff54ea04abae0b768e646e47be8b44d3ef86730d"
-_SNAPSHOT_SHA256 = "469b6476ffedfa6846a5832ed4bf7237289c5cee592688f1f430ebd01ab39a5b"
+_UPSTREAM_COMMIT = "31292c6fbc121d711ef7daee77f570a8264b35ca"
+_SNAPSHOT_SHA256 = "1161301e8366b26c48cc57282e0a9d585b803cc6891aa2786611b13430c2a9e0"
 
 # service profile 스냅샷 — byte-핀·재추출 절차는 cache-target 계약 테스트
 # (`test_kor_travel_map_cache_target_contract.py`)가 소유하고 본 파일은 읽기만 한다.
@@ -793,6 +793,43 @@ _CONSUMED_FIELD_CONTRACTS: dict[str, dict[str, dict[str, Any]]] = {
     "FeatureMatchMeta": {
         "match": {"type": "array", "items_type": "string", "required": True, "nullable": False},
         "exclude": {"type": "array", "items_type": "string", "required": True, "nullable": False},
+    },
+    # `services/feature_detail.transport_ref_of` — 상세 최상위 `transport_ref`(Map ADR-135 §3)의 `kind` 판별 union.
+    # PinVi는 이 키로 kor-travel-transport service export(공항 출도착·주차, 역 시간표)를 직접 부른다(ADR-086).
+    # union 자체(oneOf·discriminator·nullable)는 `test_feature_detail_transport_ref_is_a_kind_union`이 고정한다.
+    "AirportTransportRef": {
+        "kind": {"type": "string", "const": "airport", "required": False, "nullable": False},
+        "iata_code": {"type": "string", "required": True, "nullable": False},
+        "icao_code": {"type": "string", "required": False, "nullable": True},
+    },
+    "RailStationTransportRef": {
+        "kind": {"type": "string", "const": "rail_station", "required": False, "nullable": False},
+        "anchor_identity_key": {"type": "string", "required": True, "nullable": False},
+        "lines": {
+            "type": "array",
+            "items_ref": "RailStationLineRef",
+            "min_items": 1,
+            "max_items": 256,
+            "required": True,
+            "nullable": False,
+        },
+    },
+    "RailStationLineRef": {
+        "identity_key": {"type": "string", "required": True, "nullable": False},
+        # `kric_general_portal`(일반철도·KTX)이면 시간표를 부르지 않는다.
+        "source": {"type": "string", "required": True, "nullable": False},
+        "operator_name": {"type": "string", "required": False, "nullable": True},
+        "line_name": {"type": "string", "required": False, "nullable": True},
+        "station_number": {"type": "string", "required": False, "nullable": True},
+        "operator_code": {"type": "string", "required": False, "nullable": True},
+        "line_code": {"type": "string", "required": False, "nullable": True},
+        "station_code": {"type": "string", "required": False, "nullable": True},
+    },
+    "FerryPortTransportRef": {
+        "kind": {"type": "string", "const": "ferry_port", "required": False, "nullable": False},
+        "port_key": {"type": "string", "required": True, "nullable": False},
+        "source": {"type": "string", "required": True, "nullable": False},
+        "port_id": {"type": "string", "required": True, "nullable": False},
     },
     "BeachPublicView": {
         "feature_id": {"type": "string", "required": True, "nullable": False},
@@ -1639,3 +1676,45 @@ def test_public_view_contracts_cover_every_validated_model_field() -> None:
             f"{snapshot_schema}: {model.__name__}가 검증하는 필드가 계약에 없음 — "
             f"{sorted(declared - pinned)}"
         )
+
+
+def test_feature_detail_transport_ref_is_a_kind_union() -> None:
+    """`FeatureDetailResponse.transport_ref` — 선택·nullable, `kind` 판별 oneOf 세 갈래(Map ADR-135 §3).
+
+    PinVi 모델(`schemas/feature.TransportRef`)은 같은 세 kind를 같은 필드로 읽는다. 판별 값이나 갈래가 바뀌면 모르는
+    kind는 null로 버려지고 공항·역 상세 칸이 조용히 사라지므로 여기서 고정한다. IATA 패턴은 PinVi 경로(`^[A-Za-z]{3}$`)와
+    대조할 수 있게 둘 다 대문자 3자 안이어야 한다.
+    """
+    from app.schemas.feature import (
+        AirportTransportRef,
+        FerryPortTransportRef,
+        RailStationLineRef,
+        RailStationTransportRef,
+    )
+
+    schemas = _spec()["components"]["schemas"]
+    detail = schemas["FeatureDetailResponse"]
+    assert "transport_ref" not in set(detail.get("required", []))
+    branches = detail["properties"]["transport_ref"]["anyOf"]
+    assert {"type": "null"} in branches
+    union = next(branch for branch in branches if "oneOf" in branch)
+    refs = {str(item["$ref"]).rsplit("/", 1)[-1] for item in union["oneOf"]}
+    assert refs == {"AirportTransportRef", "RailStationTransportRef", "FerryPortTransportRef"}
+    assert union["discriminator"]["propertyName"] == "kind"
+    mapping = {k: str(v).rsplit("/", 1)[-1] for k, v in union["discriminator"]["mapping"].items()}
+    assert mapping == {
+        "airport": "AirportTransportRef",
+        "rail_station": "RailStationTransportRef",
+        "ferry_port": "FerryPortTransportRef",
+    }
+    assert schemas["AirportTransportRef"]["properties"]["iata_code"]["pattern"] == "^[A-Z0-9]{3}$"
+    # PinVi 모델이 읽는 필드 = 계약 표(PinVi가 더한 `timetable_supported`만 예외).
+    for schema_name, model in (
+        ("AirportTransportRef", AirportTransportRef),
+        ("RailStationTransportRef", RailStationTransportRef),
+        ("RailStationLineRef", RailStationLineRef),
+        ("FerryPortTransportRef", FerryPortTransportRef),
+    ):
+        declared = set(model.model_fields) - {"timetable_supported"}
+        assert declared == set(_CONSUMED_FIELD_CONTRACTS[schema_name]), schema_name
+        assert declared == set(schemas[schema_name]["properties"]), schema_name

@@ -128,7 +128,7 @@ Pinvi는 최신 kor-travel-map `openapi.user.json`을 기준으로 HTTP 호출�
 Pinvi는 `kor-travel-map` import, `feature` schema 직접 SQL, provider 변환을
 하지 않는다. 사용자 대면 geocoding(조회)은 별개로 `kor-travel-geo` v2 REST를 직접
 HTTP 호출한다(ADR-025, `docs/integrations/kor-travel-geo.md`). transport·weather가 원천인 **장소 상세 정보**(주유소 가격
-등급·지역 비교·30일 이력, 이어서 공항·지하철역)는 PinVi 서버가 원천 service export를 직접 부른다(ADR-086,
+등급·지역 비교·30일 이력, 공항 운항·주차, 지하철역 시간표)는 PinVi 서버가 원천 service export를 직접 부른다(ADR-086,
 `docs/integrations/kor-travel-transport.md`) — 지도 레이어·마커·기본 화면 값은 계속 Map에서 읽는다.
 
 자세한 통합 가이드는 `kor-travel-map-integration.md`.

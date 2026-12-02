@@ -367,3 +367,147 @@ export const FuelStationPriceTrendResponseSchema = z.object({
   items: z.array(FuelStationPricePointSchema),
 });
 export type FuelStationPriceTrendResponse = z.infer<typeof FuelStationPriceTrendResponseSchema>;
+
+// ── 공항 상세·지하철역 시간표 — kor-travel-transport service export 직접(ADR-086) ────────────────
+// 키는 장소 상세 카드의 `transport_ref`(공항 IATA · 역 노선 identity_key)다.
+
+/** 평소 대비(transport `comparison`). 모르는 값은 `insufficient`로 읽는다(배지를 숨긴다). */
+export const ParkingComparisonSchema = z
+  .enum(['busier', 'usual', 'quieter', 'insufficient'])
+  .catch('insufficient');
+export type ParkingComparison = z.infer<typeof ParkingComparisonSchema>;
+
+export const AirportFlightSchema = z.object({
+  /** `departure` · `arrival` · 그 밖(방향 미확인 — 두 목록에 넣지 않는다). */
+  direction: z.string(),
+  flight_number: z.string(),
+  codeshare_flight_numbers: z.array(z.string()).default([]),
+  airline: optionalText,
+  scheduled_at: Iso8601Schema,
+  estimated_at: Iso8601Schema.nullable().optional(),
+  origin_airport: z.string(),
+  destination_airport: z.string(),
+  /** 제공기관 상태 문구 원문("출발"·"지연"·"결항" …). */
+  status: optionalText,
+  line_type: optionalText,
+});
+export type AirportFlight = z.infer<typeof AirportFlightSchema>;
+
+/** `GET /transport/airports/iata/{iata}/flights` — 오늘(한국) 출발·도착 전체, 예정 시각 순. */
+export const AirportFlightsResponseSchema = z.object({
+  iata_code: z.string(),
+  local_date: z.string(),
+  /** 키 없는 시험 환경의 예시 목록(운영에는 없다). */
+  sample: z.boolean(),
+  collected_at: Iso8601Schema.nullable().optional(),
+  items: z.array(AirportFlightSchema),
+});
+export type AirportFlightsResponse = z.infer<typeof AirportFlightsResponseSchema>;
+
+export const AirportParkingLotSchema = z.object({
+  parking_lot_name: z.string(),
+  terminal: optionalText,
+  category: optionalText,
+  available_spaces: z.number().int(),
+  total_spaces: z.number().int(),
+  occupied_spaces: z.number().int(),
+  occupancy_ratio: z.number().nullable().optional(),
+  congestion_label: optionalText,
+  observed_at: Iso8601Schema,
+  /** 관측이 30분 이내인가. */
+  fresh: z.boolean(),
+  typical: z
+    .object({ sample_days: z.number().int(), occupancy_ratio: z.number() })
+    .nullable()
+    .optional(),
+  comparison: ParkingComparisonSchema,
+});
+export type AirportParkingLot = z.infer<typeof AirportParkingLotSchema>;
+
+export const AirportParkingTypicalNowSchema = z.object({
+  weekday: z.number().int(),
+  hour: z.number().int(),
+  history_days: z.number().int(),
+  threshold_points: z.number(),
+  lot_count: z.number().int(),
+  occupancy_ratio: z.number().nullable().optional(),
+  typical_occupancy_ratio: z.number().nullable().optional(),
+  /** 현재 - 평소(%p). */
+  difference_points: z.number().nullable().optional(),
+  comparison: ParkingComparisonSchema,
+  /** "평소보다 붐빔" 등 transport 문구. `insufficient`면 null. */
+  label: optionalText,
+});
+export type AirportParkingTypicalNow = z.infer<typeof AirportParkingTypicalNowSchema>;
+
+export const AirportParkingWeekdayRowSchema = z.object({
+  /** 0=월 … 6=일. */
+  weekday: z.number().int().min(0).max(6),
+  weekday_name: z.string(),
+  observations: z.number().int(),
+  /** 0~23시 — 주차장 관측 하나당 평균 여유 면(공항 합계 아님). */
+  average_available_spaces: z.array(z.number().nullable()).length(24),
+});
+export type AirportParkingWeekdayRow = z.infer<typeof AirportParkingWeekdayRowSchema>;
+
+/** `GET /transport/airports/iata/{iata}/parking`. */
+export const AirportParkingResponseSchema = z.object({
+  iata_code: z.string(),
+  airport_name: z.string(),
+  stale: z.boolean(),
+  totals: z.object({
+    lot_count: z.number().int(),
+    available_spaces: z.number().int().nullable().optional(),
+    total_spaces: z.number().int().nullable().optional(),
+    occupancy_ratio: z.number().nullable().optional(),
+    observed_at: Iso8601Schema.nullable().optional(),
+  }),
+  lots: z.array(AirportParkingLotSchema),
+  typical_now: AirportParkingTypicalNowSchema,
+  weekday_hour_available: z.boolean(),
+  weekday_hour: z
+    .object({
+      history_days: z.number().int(),
+      rows: z.array(AirportParkingWeekdayRowSchema),
+    })
+    .nullable()
+    .optional(),
+});
+export type AirportParkingResponse = z.infer<typeof AirportParkingResponseSchema>;
+
+export const RailDepartureSchema = z.object({
+  train_number: optionalText,
+  /** `HH:MM`(서버가 맞춘 값 — 모르는 형식은 원문). */
+  departure_time: optionalText,
+  arrival_time: optionalText,
+  origin_name: optionalText,
+  destination_name: optionalText,
+});
+export type RailDeparture = z.infer<typeof RailDepartureSchema>;
+
+export const RailDestinationGroupSchema = z.object({
+  destination_name: optionalText,
+  arrival_only: z.boolean(),
+  first_time: optionalText,
+  last_time: optionalText,
+  next_departures: z.array(RailDepartureSchema),
+  departures: z.array(RailDepartureSchema),
+});
+export type RailDestinationGroup = z.infer<typeof RailDestinationGroupSchema>;
+
+/** `GET /transport/rail-stations/timetable?identity_key=` — 예정 시간표(실시간 도착 아님). */
+export const RailStationTimetableResponseSchema = z.object({
+  identity_key: z.string(),
+  station_name: z.string(),
+  line_name: optionalText,
+  service_date: z.string(),
+  basis: z.string(),
+  status: z.enum(['stored', 'not_collected', 'unlinked', 'day_unresolved']),
+  collection_status: optionalText,
+  stale: z.boolean(),
+  collected_at: Iso8601Schema.nullable().optional(),
+  source_name: optionalText,
+  next_departures_available: z.boolean(),
+  groups: z.array(RailDestinationGroupSchema),
+});
+export type RailStationTimetableResponse = z.infer<typeof RailStationTimetableResponseSchema>;

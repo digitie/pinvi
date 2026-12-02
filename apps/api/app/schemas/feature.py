@@ -428,6 +428,55 @@ OperatingStatus = Literal["operating", "temporarily_closed"]
 """장소 영업 상태 — 원천이 명시할 때만(고캠핑 `facility_info.manage_status` "운영"·"휴장", Map ADR-130 결정 10)."""
 
 
+# ── kor-travel-transport 조회 키 (Map `FeatureDetailResponse.transport_ref`, Map ADR-135 §3) ──────────
+# 공항·기차역·지하철역·여객선터미널 place에만 있다. PinVi 서버가 이 키로 transport service export를 직접 부른다
+# (ADR-086). 값은 Map 응답 그대로(transport 원래 형식 — 역 키는 `|` 유지)이고 `timetable_supported`만 PinVi가 더한다.
+_TransportText = Annotated[str, Field(min_length=1, max_length=400)]
+
+
+class AirportTransportRef(BaseModel):
+    kind: Literal["airport"] = "airport"
+    #: IATA — 출도착·주차 조회 키. Map 계약 그대로 `[A-Z0-9]{3}`(숫자가 든 코드도 키로는 싣는다). 부르는 경로와
+    #: transport는 영문 3자(`^[A-Za-z]{3}$`)만 받으므로 `apply_transport_availability`가 그 밖이면 플래그를 false로 둔다.
+    iata_code: str = Field(pattern=r"^[A-Z0-9]{3}$")
+    icao_code: str | None = Field(default=None, pattern=r"^[A-Z0-9]{4}$")
+
+
+class RailStationLineRef(BaseModel):
+    """역 묶음의 노선 1개(transport 철도역 export 한 행)."""
+
+    identity_key: _TransportText
+    source: _TransportText
+    operator_name: _TransportText | None = None
+    line_name: _TransportText | None = None
+    station_number: _TransportText | None = None
+    operator_code: _TransportText | None = None
+    line_code: _TransportText | None = None
+    station_code: _TransportText | None = None
+    #: PinVi 계산 — 이 노선을 시간표로 부를 수 있는가. 일반철도·KTX(`kric_general_portal`)는 transport에 역 하나의
+    #: 시간표 원천이 없어 늘 false다. 화면은 false인 노선의 시간표 칸을 그리지 않는다.
+    timetable_supported: bool = False
+
+
+class RailStationTransportRef(BaseModel):
+    kind: Literal["rail_station"] = "rail_station"
+    anchor_identity_key: _TransportText
+    lines: list[RailStationLineRef] = Field(min_length=1, max_length=256)
+
+
+class FerryPortTransportRef(BaseModel):
+    kind: Literal["ferry_port"] = "ferry_port"
+    port_key: _TransportText
+    source: _TransportText
+    port_id: _TransportText
+
+
+TransportRef = Annotated[
+    AirportTransportRef | RailStationTransportRef | FerryPortTransportRef,
+    Field(discriminator="kind"),
+]
+
+
 class PlaceDetailCard(DetailCardBase):
     kind: Literal["place"] = "place"
     phone: str | None = None
@@ -446,6 +495,12 @@ class PlaceDetailCard(DetailCardBase):
     introduction_supplements: list[IntroductionSupplement] = Field(
         default_factory=list, max_length=1
     )
+    # kor-travel-transport 조회 키(공항·역·항구 place만, 그 밖은 null). 모르는 kind·어긋난 값은 null이다.
+    transport_ref: TransportRef | None = None
+    # ADR-086 — 서버가 정한 "원천 직결 상세를 부를 수 있는가"(transport 설정 + 쓸 키가 있음). 웹은 false면 그 칸을
+    # 그리지도 요청하지도 않는다(꺼진 배포의 첫 화면은 예전 카드 그대로). 주유소 `fuel_insights_available`과 같은 뜻.
+    airport_insights_available: bool = False
+    station_timetable_available: bool = False
 
 
 class EventDetailCard(DetailCardBase):

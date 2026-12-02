@@ -177,3 +177,69 @@ Map이 아니라 PinVi 서버가 transport service export를 직접 부른다. �
 웹은 위 두 경로를 부르지 않고 예전 시트를 그린다.
 
 Map 경유 `/transport/fuel-stations/{feature_id}/price-history`는 기능이 꺼진 배포의 시트 폴백으로만 남는다.
+
+## 공항·지하철역 상세 — kor-travel-transport 직접 (ADR-086)
+
+장소 상세 카드(`GET /features/{id}/detail-card`, place)에 Map 공개 상세의 transport 조회 키와 서버 계산 플래그가 붙는다.
+
+| 카드 필드 | 뜻 |
+| --- | --- |
+| `transport_ref` | `null` 또는 `kind` 판별 union — `{kind:"airport", iata_code, icao_code}` · `{kind:"rail_station", anchor_identity_key, lines:[{identity_key, source, operator_name, line_name, station_number, operator_code, line_code, station_code, timetable_supported}]}` · `{kind:"ferry_port", port_key, source, port_id}`. 모르는 kind·어긋난 값은 null |
+| `airport_insights_available` | 서버 설정 + 공항 키(영문 3자 IATA). false면 웹은 아래 공항 두 경로를 부르지 않는다 |
+| `station_timetable_available` | 서버 설정 + `timetable_supported` 노선 ≥1(일반철도·KTX `kric_general_portal`은 false) |
+
+연결 세부·캐시·오류 매핑은 [`docs/integrations/kor-travel-transport.md`](../integrations/kor-travel-transport.md) §3.2·§3.3. 세 경로 모두
+로그인 필요, 설정이 없으면 404 `TRANSPORT_EXPORT_DISABLED`, 일시 장애는 503 `TRANSPORT_EXPORT_UNAVAILABLE`(`details.reason`, transport
+`Retry-After` 전달). PinVi 쪽 동시 상한(`details.reason=busy`, 내부 `BULKHEAD_FULL`)이면 transport 값이 없으므로 `Retry-After: 5`를
+싣는다(주유소 두 경로도 같다). 웹은 400·422(키 형식 거절)를 "다시 시도"가 아니라 칸 숨김으로 다룬다.
+
+### `GET /transport/airports/iata/{iata}/flights`
+
+`iata` `^[A-Za-z]{3}$`. 오늘(한국) 출발·도착 전체, 예정 시각 순. 방향은 화면이 고른다.
+
+```jsonc
+{ "data": { "iata_code": "GMP", "local_date": "2026-12-02", "sample": false, "collected_at": "2026-12-02T02:58:40Z",
+  "items": [ { "direction": "departure", "flight_number": "KE1101", "codeshare_flight_numbers": ["KE1101"], "airline": "대한항공",
+               "scheduled_at": "2026-12-01T23:30:00Z", "estimated_at": "2026-12-01T23:40:00Z",
+               "origin_airport": "김포", "destination_airport": "제주", "status": "출발", "line_type": "국내" } ] } }
+```
+
+오류: 404 `AIRPORT_FLIGHTS_UNAVAILABLE`(`airport_not_found`·`flights_unsupported`·`flights_disabled`), 503(`flights_upstream_unavailable`·
+`flights_rate_limited`·`busy`·`transient_db`·`upstream_*`), 422(IATA 형식).
+
+### `GET /transport/airports/iata/{iata}/parking`
+
+```jsonc
+{ "data": { "iata_code": "GMP", "airport_name": "김포국제공항", "stale": false,
+  "totals": { "lot_count": 2, "available_spaces": 310, "total_spaces": 2400, "occupancy_ratio": 87.1, "observed_at": "…" },
+  "lots": [ { "parking_lot_name": "국내선 제1주차장", "terminal": "국내선", "category": "단기", "available_spaces": 27,
+              "total_spaces": 1200, "occupied_spaces": 1173, "occupancy_ratio": 97.8, "congestion_label": "혼잡",
+              "observed_at": "…", "fresh": true, "typical": { "sample_days": 4, "occupancy_ratio": 85.0 }, "comparison": "busier" } ],
+  "typical_now": { "weekday": 2, "hour": 12, "history_days": 28, "threshold_points": 10.0, "lot_count": 2, "occupancy_ratio": 87.1,
+                   "typical_occupancy_ratio": 74.6, "difference_points": 12.5, "comparison": "busier", "label": "평소보다 붐빔" },
+  "weekday_hour_available": true,
+  "weekday_hour": { "history_days": 14, "rows": [ { "weekday": 0, "weekday_name": "월", "observations": 2016,
+                                                     "average_available_spaces": [412.5, "… 24칸 (관측 없는 시 null)"] } ] } } }
+```
+
+`comparison`은 `busier`·`usual`·`quieter`·`insufficient`(비교할 주차장 없음 — `label` null). `weekday_hour` 칸 값은 **주차장 관측 하나당**
+평균 여유 면(공항 합계 아님). 오류: 404 `AIRPORT_PARKING_UNAVAILABLE`(`airport_not_found`·`no_parking_data`), 503(`query_timeout`·`busy`·…).
+
+### `GET /transport/rail-stations/timetable?identity_key=`
+
+`identity_key`는 카드 `transport_ref.lines[].identity_key`(`|` 포함 원문, 1~400자, 제어 문자 금지 — 422). 점(`.`)으로만 된 키
+(`.`·`..`)도 422다 — URL dot segment라 transport 경로가 접혀 다른 export를 부르게 된다(그러면 code 없는 404 → 거짓 `upstream_auth`).
+client는 키의 `.`도 `%2E`로 인코딩한다. 일반철도·KTX 키는 transport를 부르지 않고 404다. 예정 시간표이며 실시간 도착 정보가 아니다.
+
+```jsonc
+{ "data": { "identity_key": "서울교통공사|2호선|222|강남", "station_name": "강남", "line_name": "2호선", "service_date": "2026-12-02",
+  "basis": "calendar", "status": "stored", "collection_status": "stored", "stale": false, "collected_at": "…", "source_name": "KRIC",
+  "next_departures_available": true,
+  "groups": [ { "destination_name": "시청", "arrival_only": false, "first_time": "05:30", "last_time": "23:58",
+                "next_departures": [ { "train_number": "2112", "departure_time": "12:10", "arrival_time": null,
+                                       "origin_name": "성수", "destination_name": "시청" } ],
+                "departures": [ "… 전체 예정(시각 순)" ] } ] } }
+```
+
+`status`는 `stored`·`not_collected`·`unlinked`·`day_unresolved`(시간표가 없어도 200). 시각은 `HH:MM`(서버가 원문 `HHMMSS`를 맞춘다).
+오류: 404 `RAIL_STATION_TIMETABLE_UNAVAILABLE`(`station_not_found`·`timetable_unsupported`), 503(`query_timeout`·`busy`·…).

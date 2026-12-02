@@ -373,3 +373,62 @@ def test_place_card_renders_structured_business_hours() -> None:
     empty = build_detail_card(_place_dto(detail={"business_hours": {"periods": []}}))
     assert isinstance(empty, PlaceDetailCard)
     assert empty.business_hours is None
+
+
+# ── kor-travel-transport 조회 키(ADR-086) ────────────────────────────────────
+
+
+def _transport_dto(ref: Any) -> dict[str, Any]:
+    return {"feature_id": "f-1", "kind": "place", "name": "김포국제공항", "transport_ref": ref}
+
+
+def test_transport_ref_airport_and_availability_follows_exports() -> None:
+    from app.schemas.feature import AirportTransportRef, PlaceDetailCard
+    from app.services.feature_detail import apply_transport_availability
+
+    card = build_detail_card(_transport_dto({"kind": "airport", "iata_code": "GMP"}))
+    assert isinstance(card, PlaceDetailCard)
+    assert isinstance(card.transport_ref, AirportTransportRef)
+    assert card.transport_ref.icao_code is None
+    apply_transport_availability(card, exports_enabled=False)
+    assert card.airport_insights_available is False
+    apply_transport_availability(card, exports_enabled=True)
+    assert card.airport_insights_available is True
+    assert card.station_timetable_available is False
+
+
+def test_transport_ref_digit_iata_is_kept_but_not_callable() -> None:
+    """Map은 IATA를 `[A-Z0-9]{3}`으로 내지만 transport 경로는 영문 3자만 받는다 — 키는 싣고 칸은 켜지 않는다."""
+    from app.schemas.feature import PlaceDetailCard
+    from app.services.feature_detail import apply_transport_availability
+
+    card = build_detail_card(_transport_dto({"kind": "airport", "iata_code": "A1B"}))
+    assert isinstance(card, PlaceDetailCard)
+    apply_transport_availability(card, exports_enabled=True)
+    assert card.transport_ref is not None
+    assert card.airport_insights_available is False
+
+
+def test_transport_ref_ferry_port_is_passed_through_without_insights() -> None:
+    from app.schemas.feature import FerryPortTransportRef, PlaceDetailCard
+    from app.services.feature_detail import apply_transport_availability
+
+    ref = {"kind": "ferry_port", "port_key": "mof:P1", "source": "mof", "port_id": "P1"}
+    card = build_detail_card(_transport_dto(ref))
+    assert isinstance(card, PlaceDetailCard)
+    assert isinstance(card.transport_ref, FerryPortTransportRef)
+    apply_transport_availability(card, exports_enabled=True)
+    assert card.airport_insights_available is False
+    assert card.station_timetable_available is False
+
+
+def test_transport_ref_is_only_for_place_cards() -> None:
+    card = build_detail_card(
+        {
+            "feature_id": "f-2",
+            "kind": "event",
+            "name": "축제",
+            "transport_ref": {"kind": "airport", "iata_code": "GMP"},
+        }
+    )
+    assert "transport_ref" not in card.model_dump()
