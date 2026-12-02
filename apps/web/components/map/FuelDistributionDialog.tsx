@@ -2,6 +2,7 @@
 
 import { Button } from '@/components/ui/Button';
 import { Dialog } from '@/components/ui/Dialog';
+import { VirtualTable } from '@kor-travel/ui/virtual-table';
 import {
   binText,
   distributionSummary,
@@ -106,39 +107,41 @@ function DistributionTable({
   productLabel: string;
 }) {
   const last = local.histogram.length - 1;
+  const rows = local.histogram.map((bin, index) => ({
+    ...bin,
+    last: index === last,
+    mine: index === highlight,
+  }));
   return (
     <details className="text-sm" data-testid="fuel-distribution-table">
       <summary className="focus-ring inline-flex min-h-11 cursor-pointer items-center rounded-sm font-semibold text-ink">
         가격 구간 표
       </summary>
-      <table className="w-full text-left text-sm">
-        <caption className="sr-only">
-          {local.label} {productLabel} 가격 구간별 주유소 수
-        </caption>
-        <thead>
-          <tr className="border-b border-hairline text-muted">
-            <th scope="col" className="py-1 font-normal">
-              가격 구간
-            </th>
-            <th scope="col" className="py-1 text-right font-normal">
-              주유소
-            </th>
-          </tr>
-        </thead>
-        <tbody>
-          {local.histogram.map((bin, index) => (
-            <tr key={bin.start} className="border-b border-hairline last:border-b-0">
-              <td className="py-1 text-body">
-                {binText(bin.start, bin.end, index === last, local.maximum_price)}
-                {index === highlight && (
-                  <span className="ml-1 font-semibold text-ink">· 이 주유소</span>
-                )}
-              </td>
-              <td className="py-1 text-right tabular-nums text-body">{bin.count}곳</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+      <VirtualTable
+        ariaLabel={`${local.label} ${productLabel} 가격 구간별 주유소 수`}
+        data={rows}
+        getRowId={(row) => String(row.start)}
+        virtualized={false}
+        columns={[
+          {
+            id: 'range',
+            header: '가격 구간',
+            enableSorting: false,
+            cell: ({ row: { original: row } }) => (
+              <>
+                {binText(row.start, row.end, row.last, local.maximum_price)}
+                {row.mine && <span className="ml-1 font-semibold text-ink">· 이 주유소</span>}
+              </>
+            ),
+          },
+          {
+            id: 'count',
+            header: '주유소',
+            enableSorting: false,
+            cell: ({ row: { original: row } }) => <>{row.count}곳</>,
+          },
+        ]}
+      />
     </details>
   );
 }

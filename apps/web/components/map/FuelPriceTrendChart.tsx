@@ -8,6 +8,7 @@ import {
   trendPoints,
   trendSummary,
 } from '@/lib/fuelPriceTrend';
+import { VirtualTable } from '@kor-travel/ui/virtual-table';
 import { formatWon } from '@pinvi/domain';
 import type { FuelStationPricePoint } from '@pinvi/schemas';
 
@@ -113,31 +114,30 @@ export function FuelPriceTrendChart({
         <summary className="focus-ring inline-flex min-h-11 cursor-pointer items-center rounded-sm font-semibold text-ink">
           관측값 표 · {points.length}건
         </summary>
-        <table className="w-full text-left text-sm">
-          <caption className="sr-only">{productLabel} 최근 30일 가격 관측값(최근 것부터)</caption>
-          <thead>
-            <tr className="border-b border-hairline text-muted">
-              <th scope="col" className="py-1 font-normal">
-                관측 시각(한국)
-              </th>
-              <th scope="col" className="py-1 text-right font-normal">
-                원/L
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {[...points].reverse().map((point) => (
-              <tr key={point.at} className="border-b border-hairline last:border-b-0">
-                <td className="py-1 text-body">
-                  <time dateTime={new Date(point.at).toISOString()}>{kstDateTime(point.at)}</time>
-                </td>
-                <td className="py-1 text-right tabular-nums text-body">
-                  {Math.round(point.price).toLocaleString('ko-KR')}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <VirtualTable
+          ariaLabel={`${productLabel} 최근 30일 가격 관측값(최근 것부터)`}
+          data={[...points].reverse()}
+          getRowId={(point) => String(point.at)}
+          virtualized={false}
+          columns={[
+            {
+              id: 'at',
+              header: '관측 시각(한국)',
+              enableSorting: false,
+              cell: ({ row: { original: point } }) => (
+                <time dateTime={new Date(point.at).toISOString()}>{kstDateTime(point.at)}</time>
+              ),
+            },
+            {
+              id: 'price',
+              header: '원/L',
+              enableSorting: false,
+              cell: ({ row: { original: point } }) => (
+                <>{Math.round(point.price).toLocaleString('ko-KR')}</>
+              ),
+            },
+          ]}
+        />
       </details>
     </div>
   );
