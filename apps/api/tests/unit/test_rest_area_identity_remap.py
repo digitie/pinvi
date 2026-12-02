@@ -45,6 +45,7 @@ def _document(**overrides: Any) -> dict[str, Any]:
             }
         ],
         "retired_rest_area_feature_uuids": [str(OLD), str(AMBIG), str(UNPAIRED)],
+        "active_rest_area_feature_uuids": [str(NEW), str(CAND_A), str(CAND_B)],
     }
     document.update(overrides)
     return document
@@ -69,8 +70,19 @@ def test_valid_file_parses() -> None:
         {"pairs": "x"},
         # 옛 UUID가 아직 퇴역하지 않았다(PG 적재 전 export)
         {"retired_rest_area_feature_uuids": [str(AMBIG), str(UNPAIRED)]},
-        # 새 UUID가 퇴역 목록에 있다
+        # 새 UUID가 퇴역 목록에 있다(활성 목록과도 겹친다)
         {"retired_rest_area_feature_uuids": [str(OLD), str(AMBIG), str(NEW)]},
+        # 새 UUID가 살아 있는 휴게소가 아니다(활성 목록에 없다)
+        {"active_rest_area_feature_uuids": [str(CAND_A), str(CAND_B)]},
+        # 활성 목록이 없다(옛 형식 파일)
+        {"active_rest_area_feature_uuids": None},
+        # 옛 휴게소 둘이 한 새 휴게소로 모인다
+        {
+            "pairs": [
+                {"old_feature_uuid": str(OLD), "new_feature_uuid": str(NEW)},
+                {"old_feature_uuid": str(UNPAIRED), "new_feature_uuid": str(NEW)},
+            ]
+        },
         # 대문자 UUID — canonical이 아니다
         {
             "pairs": [
@@ -146,3 +158,81 @@ def _row(
 )
 def test_classify_reference(row: _Row, expected: tuple[str, uuid.UUID] | None) -> None:
     assert classify_reference(row, _parse(_document())) == expected
+
+
+# ── CLI: 적용은 운영자가 검토한 파일·수에 묶인다(DB에 닿기 전에 멈춘다) ──
+
+
+def _write(tmp_path: Any) -> tuple[str, str]:
+    import hashlib
+
+    raw = json.dumps(_document()).encode()
+    path = tmp_path / "pairs.json"
+    path.write_bytes(raw)
+    return str(path), hashlib.sha256(raw).hexdigest()
+
+
+_APPLY = ["--apply", "--actor-user-id", str(OTHER), "--access-reason", "시험"]
+
+
+@pytest.mark.parametrize(
+    "missing",
+    [
+        ["--expect-ambiguous", "1", "--expect-sha256", "x"],
+        ["--expect-pairs", "1", "--expect-sha256", "x"],
+        ["--expect-pairs", "1", "--expect-ambiguous", "1"],
+    ],
+)
+def test_apply_requires_all_expectations(tmp_path: Any, missing: list[str]) -> None:
+    from app.commands.rest_area_identity_remap import main
+
+    path, _ = _write(tmp_path)
+    with pytest.raises(SystemExit) as caught:
+        main(["--pairs", path, *_APPLY, *missing])
+    assert caught.value.code == 2
+
+
+@pytest.mark.parametrize(
+    "override",
+    [
+        {"--expect-pairs": "215"},
+        {"--expect-ambiguous": "0"},
+        {"--expect-sha256": "0" * 64},
+    ],
+)
+def test_apply_refuses_mismatch_before_db(
+    tmp_path: Any, monkeypatch: pytest.MonkeyPatch, override: dict[str, str]
+) -> None:
+    import app.commands.rest_area_identity_remap as command
+
+    path, sha = _write(tmp_path)
+    expectations = {"--expect-pairs": "1", "--expect-ambiguous": "1", "--expect-sha256": sha}
+    expectations.update(override)
+
+    def _no_db(*_args: Any, **_kwargs: Any) -> int:
+        raise AssertionError("검토와 다른 파일이면 DB에 닿지 않는다")
+
+    monkeypatch.setattr(command.asyncio, "run", _no_db)
+    argv = ["--pairs", path, *_APPLY]
+    for key, value in expectations.items():
+        argv += [key, value]
+    assert command.main(argv) == 2
+
+
+def test_apply_with_matching_expectations_reaches_db(
+    tmp_path: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import app.commands.rest_area_identity_remap as command
+
+    path, sha = _write(tmp_path)
+    reached: list[bool] = []
+
+    def _fake_run(coro: Any) -> int:
+        coro.close()
+        reached.append(True)
+        return 0
+
+    monkeypatch.setattr(command.asyncio, "run", _fake_run)
+    argv = ["--pairs", path, *_APPLY, "--expect-pairs", "1", "--expect-ambiguous", "1"]
+    assert command.main([*argv, "--expect-sha256", sha.upper()]) == 0
+    assert reached == [True]

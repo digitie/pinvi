@@ -118,6 +118,16 @@ def _list(document: Mapping[str, Any], key: str) -> list[Any]:
     return value
 
 
+def _uuid_set(document: Mapping[str, Any], key: str) -> set[uuid.UUID]:
+    values: set[uuid.UUID] = set()
+    for index, value in enumerate(_list(document, key)):
+        parsed = _canonical_uuid(value, where=f"{key}[{index}]")
+        if parsed in values:
+            raise RestAreaPairsFileError(f"`{key}`에 UUID가 중복됩니다 ({value}).")
+        values.add(parsed)
+    return values
+
+
 def parse_rest_area_pairs(raw: bytes) -> RestAreaPairs:
     """Map 짝 파일(JSON)을 검증한다. 어긋나면 `RestAreaPairsFileError`."""
 
@@ -130,12 +140,13 @@ def parse_rest_area_pairs(raw: bytes) -> RestAreaPairs:
     if document.get("format") != PAIRS_FORMAT:
         raise RestAreaPairsFileError(f"`format`은 {PAIRS_FORMAT!r}이어야 합니다.")
 
-    retired: set[uuid.UUID] = set()
-    for index, value in enumerate(_list(document, "retired_rest_area_feature_uuids")):
-        parsed = _canonical_uuid(value, where=f"retired_rest_area_feature_uuids[{index}]")
-        if parsed in retired:
-            raise RestAreaPairsFileError(f"퇴역 휴게소 UUID가 중복됩니다 ({value}).")
-        retired.add(parsed)
+    retired = _uuid_set(document, "retired_rest_area_feature_uuids")
+    active = _uuid_set(document, "active_rest_area_feature_uuids")
+    both = retired & active
+    if both:
+        raise RestAreaPairsFileError(
+            f"퇴역과 활성 목록에 함께 있는 UUID가 있습니다(예: {min(map(str, both))})."
+        )
 
     pairs: dict[uuid.UUID, uuid.UUID] = {}
     for index, row in enumerate(_list(document, "pairs")):
@@ -147,6 +158,9 @@ def parse_rest_area_pairs(raw: bytes) -> RestAreaPairs:
             raise RestAreaPairsFileError(f"옛 UUID가 짝 둘 이상에 있습니다 ({old}).")
         if old == new:
             raise RestAreaPairsFileError(f"옛 UUID와 새 UUID가 같습니다 ({old}).")
+        if new in pairs.values():
+            # 옛 휴게소 둘이 한 새 휴게소로 모이면 Map 짝 질의가 깨진 것이다(이름 = 정체, ADR-136).
+            raise RestAreaPairsFileError(f"새 UUID가 짝 둘 이상에 있습니다 ({new}).")
         pairs[old] = new
 
     ambiguous: set[uuid.UUID] = set()
@@ -172,11 +186,13 @@ def parse_rest_area_pairs(raw: bytes) -> RestAreaPairs:
         raise RestAreaPairsFileError(
             f"퇴역 목록에 없는 옛 UUID {len(not_retired)}개(예: {sample}) — Map PG 휴게소 적재 뒤에 다시 받으십시오."
         )
-    # 새 UUID가 퇴역했거나 다른 짝의 옛 UUID면 옮겨 봐야 다시 깨진다.
-    stale_new = set(pairs.values()) & (retired | set(pairs) | ambiguous)
+    # 새 UUID는 살아 있는 휴게소여야 한다 — 퇴역했거나 다른 짝의 옛 UUID면 옮겨 봐야 다시 깨진다.
+    stale_new = (set(pairs.values()) - active) | (set(pairs.values()) & (set(pairs) | ambiguous))
     if stale_new:
         sample = ", ".join(sorted(str(value) for value in stale_new)[:5])
-        raise RestAreaPairsFileError(f"새 UUID가 퇴역/옛 목록에 있습니다(예: {sample}).")
+        raise RestAreaPairsFileError(
+            f"새 UUID {len(stale_new)}개가 활성 휴게소 목록에 없거나 옛 목록에 있습니다(예: {sample})."
+        )
 
     generated_at = document.get("generated_at")
     return RestAreaPairs(
@@ -406,6 +422,13 @@ async def run_rest_area_identity_remap(
         target.feature_id = str(new_uuid)
         # canonical 축은 이동만 한다(M05 `_rebound_uuid`와 같은 규칙) — 비어 있던 축은 비워 둔다.
         target.feature_uuid = new_uuid if target.feature_uuid is not None else None
+        after = _state(target.feature_id, target.feature_uuid)
+        if isinstance(target, TripDayPoi):
+            # 살아 있는 새 휴게소로 이어졌다 — 옛 휴게소 퇴역으로 붙은 "깨진 링크" 표시를 지운다(되돌리기용으로 남긴다).
+            broken_at = target.feature_link_broken_at
+            before["feature_link_broken_at"] = broken_at.isoformat() if broken_at else None
+            target.feature_link_broken_at = None
+            after["feature_link_broken_at"] = None
         target.version += 1
         report.remapped_rows += 1
         await append_admin_audit(
@@ -416,7 +439,7 @@ async def run_rest_area_identity_remap(
             resource_id=str(target_id),
             before_state=before,
             after_state={
-                **_state(target.feature_id, target.feature_uuid),
+                **after,
                 "old_feature_uuid": str(ref),
                 "pairs_sha256": pairs.sha256,
             },

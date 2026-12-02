@@ -10,6 +10,11 @@
 - 입력: Map에 짝 API가 없어 짝 파일(`kor-travel-map.rest-area-identity-pairs.v1`)을 받는다 — 형식·Map SQL·순서는
   `docs/runbooks/rest-area-identity-remap.md`. 파일은 fail-close 검증(짝 옛 UUID ⊆ 퇴역 목록, 새 UUID ∉ 퇴역/옛).
 - 검증: unit(파일 검증·분류) 로컬 통과. 통합 시험(실제 PG, dry-run·적용·감사·멱등)은 로컬 Docker bridge 네트워크 장애로 못 돌렸다 — CI.
+- 리뷰 반영(prod/data·정확성): 짝 파일에 `active_rest_area_feature_uuids` — 새 UUID는 살아 있는 휴게소여야 하고 옛 둘이 한 새
+  UUID로 모이면 거부. `--apply`에 `--expect-pairs`·`--expect-ambiguous`·`--expect-sha256` 필수(dry-run이 sha256 출력, 불일치는 DB
+  전에 종료 2). 여행 POI `feature_link_broken_at`을 지우고 감사 before에 남김. runbook: 재-dry-run `remappable>0`이면 한 번 더
+  적용, 순서에 PG `feature_place_transport_rest_areas_job` 명시, 남는 사본(`feature_snapshot`·`trip_poi_place_details`) 설명,
+  request_id 단위 되돌리기 SQL(수 불일치면 전부 rollback — 통합 시험이 runbook 블록을 그대로 실행).
 
 ## 2026-12-03 (claude) — Map acf20df8 재vendor(user·admin/full·service) — 휴게소 transport_ref·fuel_prices 목록 짝
 
