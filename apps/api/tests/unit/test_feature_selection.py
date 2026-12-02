@@ -23,9 +23,9 @@ _FULLWIDTH_02010000 = "".join(chr(0xFF10 + int(d)) for d in "02010000")
 @pytest.mark.parametrize(
     ("kinds", "groups", "match", "exclude_kinds"),
     [
-        # (없음) = 전체: 기본 4 kind에서 주유소를 뺀다
-        (None, None, ["place", "event", "notice", "price"], ["place", "event", "notice", "price"]),
-        ([], [], ["place", "event", "notice", "price"], ["place", "event", "notice", "price"]),
+        # (없음) = 전체: 기본 3 kind에서 주유소를 뺀다(price는 2026-12-02에 기본에서 뺐다 — PG 유가 feature 퇴역)
+        (None, None, ["place", "event", "notice"], ["place", "event", "notice"]),
+        ([], [], ["place", "event", "notice"], ["place", "event", "notice"]),
         # {장소}
         (["place"], None, ["place"], ["place"]),
         # {축제·행사}
@@ -41,8 +41,10 @@ _FULLWIDTH_02010000 = "".join(chr(0xFF10 + int(d)) for d in "02010000")
         ),
         # {공지, 숙박}
         (["notice"], ["03000000"], ["notice", "place:03000000"], ["notice", "place"]),
-        # {휴게소 유가, 관광지} — 관광지는 place에만 걸린다(축제 미포함).
+        # API에 kinds=price가 직접 들어옴(웹에는 칩이 없다) — 그대로 전달하고, 관광지는 place에만 걸린다.
         (["price"], ["01000000"], ["price", "place:01000000"], ["price", "place"]),
+        # {휴게소} — 웹은 고속도로 휴게소 06040100(하위 06040101 포함, Map ADR-134)을 보낸다.
+        (None, ["06040100"], ["place:06040100"], ["place"]),
         # {역, 공항} — 웹은 역 칩 하나를 기차역·지하철역 두 코드로 펼쳐 보낸다(부모 06030000이 아니다).
         (
             None,
@@ -50,9 +52,9 @@ _FULLWIDTH_02010000 = "".join(chr(0xFF10 + int(d)) for d in "02010000")
             ["place:06030300", "place:06030200", "place:06050000"],
             ["place"],
         ),
-        # {축제·행사, 공지, 휴게소 유가} + 분류 칩 6개 전부 — 웹이 보낼 수 있는 최대(10개, 상한 16 안).
+        # {축제·행사, 공지} + 분류 칩 7개 전부 — 웹이 보낼 수 있는 최대(10개, 상한 16 안).
         (
-            ["event", "notice", "price"],
+            ["event", "notice"],
             [
                 "01000000",
                 "02010000",
@@ -61,11 +63,11 @@ _FULLWIDTH_02010000 = "".join(chr(0xFF10 + int(d)) for d in "02010000")
                 "06030300",
                 "06030200",
                 "06050000",
+                "06040100",
             ],
             [
                 "event",
                 "notice",
-                "price",
                 "place:01000000",
                 "place:02010000",
                 "place:02020000",
@@ -73,19 +75,20 @@ _FULLWIDTH_02010000 = "".join(chr(0xFF10 + int(d)) for d in "02010000")
                 "place:06030300",
                 "place:06030200",
                 "place:06050000",
+                "place:06040100",
             ],
-            ["event", "notice", "price", "place"],
+            ["event", "notice", "place"],
         ),
         # API에 kinds=place&category_groups=02010000이 직접 들어옴 — 그대로 합집합(= 주유소를 뺀 장소).
         (["place"], ["02010000"], ["place", "place:02010000"], ["place"]),
         # API에 category_groups=06020000 — 예외 규칙 없이 그대로 전달(결과는 Map에서 빈 결과).
         (None, ["06020000"], ["place:06020000"], ["place"]),
-        # kind 4개 모두 — 기본과 같은 집합.
+        # kind 칩 3개 모두 — 기본과 같은 집합.
         (
-            ["place", "event", "notice", "price"],
+            ["place", "event", "notice"],
             None,
-            ["place", "event", "notice", "price"],
-            ["place", "event", "notice", "price"],
+            ["place", "event", "notice"],
+            ["place", "event", "notice"],
         ),
     ],
 )
@@ -100,9 +103,9 @@ def test_translation_table(
     assert list(selection.exclude) == [f"{kind}:{FUEL}" for kind in exclude_kinds]
 
 
-def test_all_four_kinds_equal_the_default_as_sets() -> None:
+def test_all_kind_chips_equal_the_default_as_sets() -> None:
     default = build_in_bounds_selection(None, None)
-    explicit = build_in_bounds_selection(["price", "notice", "event", "place"], None)
+    explicit = build_in_bounds_selection(["notice", "event", "place"], None)
     assert set(default.match) == set(explicit.match) == set(DEFAULT_IN_BOUNDS_KINDS)
     assert set(default.exclude) == set(explicit.exclude)
 

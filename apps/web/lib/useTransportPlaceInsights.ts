@@ -8,6 +8,7 @@ import type {
   AirportFlightsResponse,
   AirportParkingResponse,
   RailStationTimetableResponse,
+  RestAreaPlaceDetailResponse,
 } from '@pinvi/schemas';
 import { useEffect, useState } from 'react';
 
@@ -31,6 +32,26 @@ export function useAirportInsights(iata: string | null, kstDay: string) {
     (signal) => api.airportParking(iata ?? '', { signal }),
   );
   return { flights, parking, retryFlights, retryParking };
+}
+
+/** 휴게소 장소 — 서버가 이 이름·좌표로 Map transport 휴게소를 찾는다. */
+export interface RestAreaPlace {
+  name: string;
+  lon: number;
+  lat: number;
+}
+
+/**
+ * 고속도로 휴게소 장소 상세(소유자 결정 2026-12-02) — 방향별 유가·먹거리·편의시설. 값은 Map transport 표면에서 온다
+ * (ADR-086의 "기본 화면 값"). 시트를 열 때 한 번 부른다. 상태 의미는 위와 같다 — 404(이어진 휴게소 없음)·꺼짐은
+ * `unavailable`이라 칸이 없고(기본 카드만), 503·시간 초과는 "다시 시도".
+ */
+export function useRestAreaPlaceInsights(place: RestAreaPlace | null) {
+  const api = transportApi(apiClient);
+  return useRemote<RestAreaPlaceDetailResponse>(
+    place === null ? null : `rest-area:${place.name}:${place.lon}:${place.lat}`,
+    (signal) => api.restAreaForPlace(place ?? { name: '', lon: 0, lat: 0 }, { signal }),
+  );
 }
 
 type Fetched<T> = { key: string; state: InsightState<T>; fetchedAt: number };

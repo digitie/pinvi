@@ -501,6 +501,10 @@ class PlaceDetailCard(DetailCardBase):
     # 그리지도 요청하지도 않는다(꺼진 배포의 첫 화면은 예전 카드 그대로). 주유소 `fuel_insights_available`과 같은 뜻.
     airport_insights_available: bool = False
     station_timetable_available: bool = False
+    # 고속도로 휴게소(Map `06040101`) — Map transport 표면(`PINVI_KOR_TRAVEL_MAP_TRANSPORT_ENABLED`)이 켜져 있고 이름·좌표가
+    # 있으면 true. 웹은 그때만 `/transport/rest-areas/by-place`로 방향별 유가·먹거리·편의시설을 부른다(소유자 결정
+    # 2026-12-02 — 휴게소는 지도 장소 칩으로 보고, 값은 장소 상세에서 본다).
+    rest_area_insights_available: bool = False
 
 
 class EventDetailCard(DetailCardBase):

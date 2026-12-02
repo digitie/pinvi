@@ -80,7 +80,8 @@ export const MARKER_ICON_OPTIONS: readonly MarkerIconOption[] = [
 /**
  * 아이콘 고르기 목록의 maki 이름 → 앱에 묶인 lucide 그림 이름. 목록 밖 이름(카테고리가 준 maki 이름)은 대개
  * 없다 — 그 경우 maki SVG를 받아 그린다(`makiIconUrl`). 예외로 고르기 목록에는 없지만 Map 카테고리가 주는 이름을
- * 같은 그림에 묶기도 한다(`rail-metro` 지하철역 → 기차역과 같은 TrainFront — 지도 칩 '역'이 둘을 한 칩으로 보인다).
+ * 같은 그림에 묶기도 한다(`rail-metro` 지하철역 → 기차역과 같은 TrainFront — 지도 칩 '역'이 둘을 한 칩으로 보인다;
+ * `fast-food` 고속도로 휴게소 → Hamburger — 지도 칩 '휴게소'와 같은 그림).
  */
 export const MARKER_ICON_GLYPHS = {
   marker: 'MapPin',
@@ -119,6 +120,8 @@ export const MARKER_ICON_GLYPHS = {
   // 고르기 목록 밖 — Map 카테고리 06030200(지하철역)의 maki. 지도 칩 '역' 아이콘과 같은 그림.
   'rail-metro': 'TrainFront',
   airport: 'Plane',
+  // 고르기 목록 밖 — Map 카테고리 06040101(고속도로 휴게소)의 maki. 지도 칩 '휴게소' 아이콘과 같은 그림.
+  'fast-food': 'Hamburger',
   ferry: 'Ship',
   hospital: 'Hospital',
 } as const satisfies Record<string, string>;

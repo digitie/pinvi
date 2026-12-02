@@ -3,12 +3,12 @@ import type { TransportLayer } from '@pinvi/schemas';
 import {
   BedDouble,
   Coffee,
+  Hamburger,
   Landmark,
   MapPin,
   Megaphone,
   PartyPopper,
   Plane,
-  Tag,
   TrainFront,
   UtensilsCrossed,
   type LucideIcon,
@@ -16,21 +16,22 @@ import {
 
 /**
  * 탐색 지도 kind 칩(소유자 요청 2026-11-29). **서버 기본 조회 kind**(`apps/api/app/services/feature_selection.py`
- * `DEFAULT_IN_BOUNDS_KINDS` = `place·event·notice·price`)와 같은 집합이다 — 그래서 네 칩을 모두 켠 쿼리는 아무것도 고르지
- * 않은 쿼리(= 전체)와 같다(`exploreFilterQuery`가 같은 쿼리로 정규화한다). 칩 상태는 접지 않는다 — 네 칩은 눌린 채 남는다
- * (`docs/architecture/explore-map-category-chips.md` §2.2). `price`는 Map의 휴게소 유가 feature다 — 주유소 장소·가격은
- * 서버가 Map `exclude`로 뺀다. 배열 순서가 칩 순서이자 in-bounds `kinds` 쿼리 순서다(같은 조합 = 같은 캐시 키).
+ * `DEFAULT_IN_BOUNDS_KINDS` = `place·event·notice`)와 같은 집합이다 — 그래서 세 칩을 모두 켠 쿼리는 아무것도 고르지
+ * 않은 쿼리(= 전체)와 같다(`exploreFilterQuery`가 같은 쿼리로 정규화한다). 칩 상태는 접지 않는다 — 세 칩은 눌린 채 남는다
+ * (`docs/architecture/explore-map-category-chips.md` §2.2). 주유소 장소·가격은 서버가 Map `exclude`로 뺀다. 배열 순서가
+ * 칩 순서이자 in-bounds `kinds` 쿼리 순서다(같은 조합 = 같은 캐시 키).
+ *
+ * '휴게소 유가'(`price`) 칩은 뺐다(소유자 결정 2026-12-02) — Map migration 419(Map ADR-114 결정 7, 2026-10-24)가 PG 유가
+ * price feature(주유소·휴게소)를 모두 퇴역시켜 그 칩은 늘 빈 지도였다. 휴게소 유가는 '휴게소' 분류 칩 → 장소 상세에서 본다.
  *
  * 칩 아이콘 색(소유자 결정 2026-11-30 B안)은 마커 **kind 기본색**(`KIND_MARKER`)이다. 지도 마커는 Map이 준 색·
  * 카테고리 색이 먼저라(`resolveMarkerStyle`) 장소 마커는 카테고리마다 색이 다르다 — 칩 색은 "그 kind의 대표색"이지
- * 모든 마커 색과 같다는 뜻이 아니다. 휴게소 유가는 `KIND_MARKER.price`(P-02)가 흰 칩 위 2.4:1로 3:1 미달이라 Map이
- * 그 마커에 실제로 주는 색(`krex.REST_AREA_PRICE_MARKER_COLOR` = P-08)을 쓴다.
+ * 모든 마커 색과 같다는 뜻이 아니다.
  */
 export const EXPLORE_KIND_FILTERS = [
   { kind: 'place', label: '장소', icon: MapPin, color: KIND_MARKER.place!.color },
   { kind: 'event', label: '축제·행사', icon: PartyPopper, color: KIND_MARKER.event!.color },
   { kind: 'notice', label: '공지', icon: Megaphone, color: KIND_MARKER.notice!.color },
-  { kind: 'price', label: '휴게소 유가', icon: Tag, color: 'P-08' },
 ] as const satisfies ReadonlyArray<{
   kind: string;
   label: string;
@@ -49,15 +50,18 @@ export const EXPLORE_KIND_FILTERS = [
  * - `code`는 칩의 키(상태 G의 원소·`data-testid`)이고 늘 `categories[0].code`(대표 코드)다 — vitest가 고정한다. 코드 하나짜리
  *   칩은 키가 곧 그 코드라 2026-12-01 칩과 상태·test id가 같다.
  * - `prefix`는 popup 판정에만 쓴다(코드에서 끝의 `00` 쌍을 뗀 값 — vitest가 고정한다).
- * - 색: 관광지·음식점·카페·숙박은 지도 마커 카테고리 팔레트(`CATEGORY_MARKER[paletteKey]`)다. 역·공항은 `CATEGORY_MARKER`에
- *   항목이 없고 Map이 그 마커에 실제로 주는 색을 쓴다(휴게소 유가 칩과 같은 규칙) — Map `transport_reference_places.
- *   _RAIL_MARKER_COLOR`·`krairport.AIRPORT_MARKER_COLOR` = P-10. 숙박과 같은 색이라 칩은 아이콘으로 구분한다. 흰 칩·포함
- *   채움(`surface-strong`) 위 대비가 모두 3:1 이상이다.
- * - 아이콘: 역·공항은 Map이 주는 마커 아이콘(maki `rail`·`rail-metro`·`airport`)을 앱이 그리는 lucide 그림과 같다
- *   (`@pinvi/domain` `MARKER_ICON_GLYPHS`: rail·rail-metro → TrainFront, airport → Plane — 기차역·지하철역 마커와 '역' 칩이
- *   같은 그림이다).
- * - `ariaLabel`(선택): 보이는 라벨보다 자세한 접근 이름. '역'은 "역(기차·지하철)"로 무엇이 드는지 알린다 — 보이는 라벨을
- *   앞에 그대로 두어 음성 명령("역 누르기")도 맞는다(WCAG 2.5.3).
+ * - '휴게소'(소유자 결정 2026-12-02)는 고속도로 휴게소 `06040100`이다 — Map이 적재하는 한국도로공사 휴게소 `06040101`이 그
+ *   하위다. 부모 `06040000`(휴게소 전체)이 아니라 고속도로로 좁힌다(칩이 약속하는 것 = 유가·먹거리를 보여 주는 휴게소).
+ *   휴게소 유가·먹거리는 지도 마커가 아니라 장소 상세에서 본다(`RestAreaPlaceInsights`).
+ * - 색: 관광지·음식점·카페·숙박은 지도 마커 카테고리 팔레트(`CATEGORY_MARKER[paletteKey]`)다. 역·공항·휴게소는
+ *   `CATEGORY_MARKER`에 항목이 없고 Map이 그 마커에 실제로 주는 색을 쓴다 — Map `transport_reference_places.
+ *   _RAIL_MARKER_COLOR`·`krairport.AIRPORT_MARKER_COLOR` = P-10, `krex.REST_AREA_MARKER_COLOR` = P-06. 역·공항은 숙박과 같은
+ *   색이라 칩은 아이콘으로 구분한다. 흰 칩·포함 채움(`surface-strong`) 위 대비가 모두 3:1 이상이다(P-06 #00897B 흰 바탕 약 4:1).
+ * - 아이콘: 역·공항·휴게소는 Map이 주는 마커 아이콘(maki `rail`·`rail-metro`·`airport`·`fast-food`)을 앱이 그리는 lucide
+ *   그림과 같다(`@pinvi/domain` `MARKER_ICON_GLYPHS`: rail·rail-metro → TrainFront, airport → Plane, fast-food → Hamburger —
+ *   마커와 칩이 같은 그림이다).
+ * - `ariaLabel`(선택): 보이는 라벨보다 자세한 접근 이름. '역'은 "역(기차·지하철)", '휴게소'는 "휴게소(고속도로)"로 무엇이
+ *   드는지 알린다 — 보이는 라벨을 앞에 그대로 두어 음성 명령("역 누르기")도 맞는다(WCAG 2.5.3).
  * - 모바일이 채택할 때 `@pinvi/domain`으로 옮긴다.
  */
 export const EXPLORE_CATEGORY_GROUPS = [
@@ -113,6 +117,15 @@ export const EXPLORE_CATEGORY_GROUPS = [
     paletteKey: null,
     color: 'P-10',
   },
+  {
+    code: '06040100',
+    categories: [{ code: '06040100', prefix: '060401' }],
+    label: '휴게소',
+    ariaLabel: '휴게소(고속도로)',
+    icon: Hamburger,
+    paletteKey: null,
+    color: 'P-06',
+  },
 ] as const satisfies ReadonlyArray<{
   code: string;
   categories: ReadonlyArray<{ code: string; prefix: string }>;
@@ -130,7 +143,7 @@ export type ExploreCategoryGroup = (typeof EXPLORE_CATEGORY_GROUPS)[number]['cod
 export type ExploreCategoryCode =
   (typeof EXPLORE_CATEGORY_GROUPS)[number]['categories'][number]['code'];
 
-/** "장소에 포함" 설명 — 장소가 켜져 있을 때 분류 칩 6개가 `aria-describedby`로 가리킨다. */
+/** "장소에 포함" 설명 — 장소가 켜져 있을 때 분류 칩 7개가 `aria-describedby`로 가리킨다. */
 export const CATEGORY_GROUP_INCLUDED_DESCRIPTION =
   '장소에 포함 — 장소를 끄면 고른 분류만 볼 수 있습니다';
 

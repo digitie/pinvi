@@ -19,6 +19,7 @@ import {
   Fish,
   Flag,
   Fuel,
+  Hamburger,
   Heart,
   Hospital,
   House,
@@ -77,6 +78,7 @@ const GLYPHS: Record<MarkerGlyphName, LucideIcon> = {
   Bus,
   TrainFront,
   Plane,
+  Hamburger,
   Ship,
   Hospital,
 };

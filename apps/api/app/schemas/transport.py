@@ -282,6 +282,51 @@ class TransportDetailResponse(BaseModel):
     fuel_insights_available: bool = False
 
 
+class RestAreaStationFuelPrices(RestAreaFuelPrices):
+    """휴게소 주유소 **한 곳**의 최신 유가 — 장소 상세(`/transport/rest-areas/by-place`)가 읽는 모양.
+
+    Map ADR-136(Map #1604)부터 `RestAreaOut.fuel_prices`는 목록이다(양방향 휴게소는 방향마다 주유소가 하나씩).
+    장소 상세는 그 행마다 이름·방향을 함께 읽어 방향을 가른다. 옛 단일 객체도 한 행으로 받는다
+    (`transport_layers.rest_area_fuel_stations`).
+    """
+
+    #: 유가 원천의 주유소 이름. 괄호 안이 행선지다("기흥휴게소주유소(부산)").
+    service_area_name: str | None = None
+    #: 원천 방향 표기("상행"·"하행"·행선지). 이름 괄호와 다를 수 있다 — 표시 이름은 괄호가 먼저다.
+    direction: str | None = None
+
+
+class RestAreaFuelStation(RestAreaStationFuelPrices):
+    """장소 상세의 휴게소 주유소 한 곳(PinVi 응답). `label`은 서버가 정한 표시 이름이다."""
+
+    #: "부산 방향"(이름 괄호의 행선지) → 원천 방향 표기 → 없으면 null(화면이 "주유소 N"으로 부른다).
+    label: str | None = None
+
+
+class RestAreaPlaceDetailResponse(BaseModel):
+    """`GET /transport/rest-areas/by-place` — 지도 장소(Map PG 휴게소 place)로 연 휴게소의 유가·먹거리·편의시설.
+
+    장소 feature_id(Map PG UUID)와 transport 상태 id(`f_global_…`)는 다른 이름공간이라(ADR-076 D7) 서버가 장소의
+    이름·좌표로 Map transport 휴게소를 찾는다. `rest_area_feature_id`는 그 상태 id다 — POI·`/features/{id}`로 흘려보내지
+    않는다.
+    """
+
+    rest_area_feature_id: str
+    name: str
+    route_name: str | None = None
+    direction: str | None = None
+    phone: str | None = None
+    has_gas_station: bool | None = None
+    has_lpg_station: bool | None = None
+    has_ev_charger: bool | None = None
+    #: 방향마다 한 곳. 연결이 없거나 적재 전이면 빈 목록.
+    fuel_stations: list[RestAreaFuelStation] = Field(default_factory=list)
+    freshness: TransportFreshness
+    #: 휴게소 유가 데이터셋의 신선도(적재 전·읽지 못함이면 null). `stale`이면 화면이 "오래됐을 수 있음"을 붙인다.
+    fuel_price_freshness: TransportFreshness | None = None
+    food: RestAreaFood | None = None
+
+
 #: Map `PriceHistoryBlock.reason` enum. 모르는 값은 `upstream_contract`로 접는다(원문 비노출).
 #: cursor 만료는 이유가 아니라 HTTP 409 ``TRANSPORT_PRICE_HISTORY_CURSOR_EXPIRED``다(PinVi는 cursor를 보내지 않는다).
 PriceHistoryUnavailableReason = Literal[

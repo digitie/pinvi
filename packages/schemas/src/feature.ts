@@ -512,6 +512,11 @@ export const PlaceDetailCardSchema = z.object({
    */
   airport_insights_available: z.boolean().optional().catch(undefined),
   station_timetable_available: z.boolean().optional().catch(undefined),
+  /**
+   * 고속도로 휴게소(Map `06040101`) — 서버가 Map transport 표면을 켜 두었고 이름·좌표가 있으면 true. 그때만 웹이
+   * `/transport/rest-areas/by-place`로 방향별 유가·먹거리·편의시설을 부른다(소유자 결정 2026-12-02).
+   */
+  rest_area_insights_available: z.boolean().optional().catch(undefined),
 });
 export const EventDetailCardSchema = z.object({
   ...detailCardBase,

@@ -220,13 +220,27 @@ def transport_ref_of(dto: dict[str, Any]) -> TransportRef | None:
 _IATA_RE = re.compile(r"^[A-Za-z]{3}$")
 
 
-def apply_transport_availability(card: FeatureDetailCard, *, exports_enabled: bool) -> None:
+#: Map 카탈로그 고속도로 휴게소(한국도로공사) — Map `krex.REST_AREA_CATEGORY`. transport 휴게소 상태가 있는 분류는 이것뿐이다.
+REST_AREA_CATEGORY = "06040101"
+
+
+def apply_transport_availability(
+    card: FeatureDetailCard, *, exports_enabled: bool, map_transport_enabled: bool = False
+) -> None:
     """원천 직결 상세(ADR-086)를 부를 수 있는지 카드에 적는다 — 웹은 false면 그 칸을 그리지도 부르지도 않는다.
 
     공항: transport 설정 + 영문 3자 IATA. 역: transport 설정 + 시간표를 부를 수 있는 노선(일반철도·KTX 아님)이 하나 이상.
+    휴게소: Map transport 표면이 켜져 있고(`map_transport_enabled`) 고속도로 휴게소 분류에 이름·좌표가 있음 — 유가·먹거리는
+    ADR-086의 "기본 화면 값"이라 Map에서 읽는다(transport 직결 설정과 무관).
     """
     if not isinstance(card, PlaceDetailCard):
         return
+    card.rest_area_insights_available = (
+        map_transport_enabled
+        and card.category == REST_AREA_CATEGORY
+        and card.coord is not None
+        and bool(card.name.strip())
+    )
     ref = card.transport_ref
     card.airport_insights_available = (
         exports_enabled

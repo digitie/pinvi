@@ -64,6 +64,7 @@ from app.schemas.transport import (
     FuelStationSummary,
     RailDestinationGroup,
     RailStationTimetableResponse,
+    RestAreaPlaceDetailResponse,
     TransportDetailResponse,
     TransportLayer,
     TransportLayerResult,
@@ -349,6 +350,33 @@ async def fuel_station_detail(
         and bool(item.natural_key and item.natural_key.strip())
     )
     return envelope
+
+
+#: 장소 이름 상한 — 카드 이름(`DetailCardBase.name`)과 같은 길이까지 받는다.
+_PLACE_NAME_MAX_LENGTH = 200
+
+
+# `/rest-areas/{feature_id}`보다 먼저 등록한다 — "by-place"도 feature_id 패턴에 맞아 뒤에 두면 그쪽이 잡는다.
+@router.get("/rest-areas/by-place", response_model=Envelope[RestAreaPlaceDetailResponse])
+async def rest_area_for_place(
+    _current_user: CurrentUserId,
+    client: OptionalKorTravelMapHttpClientDep,
+    name: Annotated[str, Query(min_length=1, max_length=_PLACE_NAME_MAX_LENGTH)],
+    lon: Annotated[float, Query(ge=-180.0, le=180.0, allow_inf_nan=False)],
+    lat: Annotated[float, Query(ge=-90.0, le=90.0, allow_inf_nan=False)],
+) -> Envelope[RestAreaPlaceDetailResponse]:
+    """지도 장소(고속도로 휴게소 place)의 방향별 유가·먹거리·편의시설 — Map transport 휴게소를 이름·좌표로 찾는다.
+
+    장소 상세 카드의 `rest_area_insights_available`이 true일 때 웹이 부른다(소유자 결정 2026-12-02). 이어진 휴게소가
+    없으면 404 `TRANSPORT_FEATURE_NOT_FOUND`, Map 장애·적재 전은 503 — 웹은 둘 다 기본 카드로 남는다.
+    """
+    resolved = _require_client(client)
+    try:
+        return Envelope.of(
+            await transport_layers.rest_area_for_place(resolved, name=name, lon=lon, lat=lat)
+        )
+    except KorTravelMapError as exc:
+        _raise_for(exc)
 
 
 @router.get("/rest-areas/{feature_id}", response_model=Envelope[TransportDetailResponse])

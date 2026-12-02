@@ -75,7 +75,7 @@ function renderChips(over: Partial<MapFilterChipsProps> = {}) {
 
 /** 탐색 지도 검색창 아래 분류 칩 줄(2026-11-29 kind, 2026-12-01 장소 세부 분류 — OR). */
 describe('MapFilterChips', () => {
-  it('[전체][장소] ⎸ [관광지][음식점][카페][숙박][역][공항] ⎸ [축제·행사][공지][휴게소 유가] + 교통 2개 = 13개', () => {
+  it('[전체][장소] ⎸ [관광지][음식점][카페][숙박][역][공항][휴게소] ⎸ [축제·행사][공지] + 교통 2개 = 13개', () => {
     renderChips({ filters: filters(['event']) });
     const kinds = screen.getByRole('group', { name: '장소 분류' });
     expect(
@@ -91,17 +91,18 @@ describe('MapFilterChips', () => {
       '숙박',
       '역',
       '공항',
+      '휴게소',
       '축제·행사',
       '공지',
-      '휴게소 유가',
     ]);
-    // 분류 6개는 장소 칩 바로 뒤의 중첩 group이다.
+    // 분류 7개는 장소 칩 바로 뒤의 중첩 group이다. '휴게소 유가' kind 칩은 없다(2026-12-02 — Map PG 유가 feature 퇴역).
+    expect(screen.queryByTestId('map-kind-chip-price')).toBeNull();
     const nested = within(kinds).getByRole('group', { name: '장소 세부 분류' });
     expect(
       within(nested)
         .getAllByRole('button')
         .map((b) => b.textContent),
-    ).toEqual(['관광지', '음식점', '카페', '숙박', '역', '공항']);
+    ).toEqual(['관광지', '음식점', '카페', '숙박', '역', '공항', '휴게소']);
     expect(screen.getByTestId('map-filter-chips').querySelectorAll('button')).toHaveLength(13);
     // 고른 것이 있으면 '전체'는 눌리지 않는다.
     expect(within(kinds).getByRole('button', { name: '전체' })).toHaveAttribute(
@@ -135,11 +136,13 @@ describe('MapFilterChips', () => {
     expect(props.onToggleGroup).toHaveBeenLastCalledWith('06030300');
     await user.click(screen.getByRole('button', { name: '공지' }));
     expect(props.onToggleKind).toHaveBeenLastCalledWith('notice');
-    // 공지 → 휴게소 유가 → 주유소 → 교통 돌발.
+    await user.click(screen.getByRole('button', { name: '휴게소(고속도로)' }));
+    expect(props.onToggleGroup).toHaveBeenLastCalledWith('06040100');
+    await user.click(screen.getByRole('button', { name: '공지' }));
+    // 공지 → 주유소 → 교통 돌발.
 
     // Tab으로 차례로 닿고 Space/Enter로 토글된다(가로 스크롤 줄의 키보드 접근). 누른 칩(공지)에서 출발한다.
     expect(screen.getByRole('button', { name: '공지' })).toHaveFocus();
-    await user.tab();
     await user.tab();
     await user.tab();
     expect(screen.getByRole('button', { name: '교통 돌발' })).toHaveFocus();
@@ -155,6 +158,10 @@ describe('MapFilterChips', () => {
     expect(station).toHaveTextContent(/^역$/);
     expect(station).toHaveAccessibleName('역(기차·지하철)');
     expect(screen.getByTestId('map-group-chip-06050000')).toHaveAccessibleName('공항');
+    // '휴게소'도 같은 규칙 — 보이는 라벨 '휴게소', 접근 이름 '휴게소(고속도로)'.
+    const restArea = screen.getByTestId('map-group-chip-06040100');
+    expect(restArea).toHaveTextContent(/^휴게소$/);
+    expect(restArea).toHaveAccessibleName('휴게소(고속도로)');
     expect(screen.getByTestId('map-group-chip-03000000')).not.toHaveAttribute('aria-label');
   });
 
@@ -255,7 +262,7 @@ describe('칩 아이콘 분류별 색', () => {
     ).toHaveClass('text-marker-p-11');
   });
 
-  it('분류 칩 팔레트 키는 CATEGORY_MARKER에서 온다(관광지 P-11·음식점 P-01·카페 P-12·숙박 P-10) — 역·공항은 Map 마커 색 P-10', () => {
+  it('분류 칩 팔레트 키는 CATEGORY_MARKER에서 온다(관광지 P-11·음식점 P-01·카페 P-12·숙박 P-10) — 역·공항·휴게소는 Map 마커 색', () => {
     expect(EXPLORE_CATEGORY_GROUPS.map((g) => [g.label, g.paletteKey, g.color])).toEqual([
       ['관광지', '관광명소', 'P-11'],
       ['음식점', '음식점', 'P-01'],
@@ -263,6 +270,8 @@ describe('칩 아이콘 분류별 색', () => {
       ['숙박', '숙박', 'P-10'],
       ['역', null, 'P-10'],
       ['공항', null, 'P-10'],
+      // Map `krex.REST_AREA_MARKER_COLOR`.
+      ['휴게소', null, 'P-06'],
     ]);
     for (const group of EXPLORE_CATEGORY_GROUPS) {
       if (group.paletteKey == null) continue;
@@ -276,6 +285,9 @@ describe('칩 아이콘 분류별 색', () => {
     // 지하철역 마커(maki rail-metro)도 같은 묶인 그림이다 — maki SVG를 받지 않는다.
     expect(iconOf('역')).toBe(bundledMarkerIcon('rail-metro'));
     expect(iconOf('공항')).toBe(bundledMarkerIcon('airport'));
+    // 고속도로 휴게소 마커(maki fast-food)와 '휴게소' 칩은 같은 묶인 그림이다.
+    expect(iconOf('휴게소')).toBe(bundledMarkerIcon('fast-food'));
+    expect(iconOf('휴게소')).not.toBeNull();
   });
 
   it('모든 칩 아이콘 색은 흰 바탕(안 눌림 칩·눌린 칩의 흰 원) 위 비텍스트 대비 3:1 이상이다', () => {
@@ -327,17 +339,19 @@ describe('EXPLORE_CATEGORY_GROUPS', () => {
       // 역 = 기차역 + 지하철역. 부모 06030000은 버스 정류장(06030100)·택시 승강장(06030400)까지 끌어와 쓰지 않는다.
       ['06030300', '06030200'],
       ['06050000'],
+      // 휴게소 = 고속도로 휴게소(하위 06040101 한국도로공사 포함). 부모 06040000이 아니다.
+      ['06040100'],
     ]);
     // 한 코드가 두 칩에 들지 않는다.
     const codes = EXPLORE_CATEGORY_GROUPS.flatMap((g) => g.categories.map((c) => c.code));
     expect(new Set(codes).size).toBe(codes.length);
   });
 
-  it('보낼 수 있는 선택 값은 서버 상한(16) 안이다 — 장소를 끈 kind 3개 + 펼친 분류 코드 7개', () => {
+  it('보낼 수 있는 선택 값은 서버 상한(16) 안이다 — 장소를 끈 kind 2개 + 펼친 분류 코드 8개', () => {
     expect(MAX_EXPLORE_QUERY_SELECTORS).toBe(10);
     expect(MAX_EXPLORE_QUERY_SELECTORS).toBeLessThanOrEqual(16);
     const everything = filters(
-      ['event', 'notice', 'price'],
+      ['event', 'notice'],
       EXPLORE_CATEGORY_GROUPS.map((g) => g.code),
     );
     const query = exploreFilterQuery(everything);
@@ -376,15 +390,15 @@ describe('상태 → 실효 쿼리(exploreFilterQuery)', () => {
     });
   });
 
-  it('kind 4개가 모두 켜지면 쿼리는 기본(= 전체)과 같다 — 칩 상태는 접지 않는다', () => {
-    // apps/api/app/services/feature_selection.py `DEFAULT_IN_BOUNDS_KINDS`.
-    expect(EXPLORE_KIND_FILTERS.map((f) => f.kind)).toEqual(['place', 'event', 'notice', 'price']);
+  it('kind 3개가 모두 켜지면 쿼리는 기본(= 전체)과 같다 — 칩 상태는 접지 않는다', () => {
+    // apps/api/app/services/feature_selection.py `DEFAULT_IN_BOUNDS_KINDS`(2026-12-02 price를 뺐다).
+    expect(EXPLORE_KIND_FILTERS.map((f) => f.kind)).toEqual(['place', 'event', 'notice']);
     let state: ExploreFilterState = EMPTY_EXPLORE_FILTER;
-    for (const kind of ['place', 'event', 'notice', 'price'] as const) {
+    for (const kind of ['place', 'event', 'notice'] as const) {
       state = toggleExploreKind(state, kind);
     }
-    // 1차의 "전부 고르면 '전체'로 접는다" 규칙은 없앴다 — 네 칩은 눌린 채 남는다.
-    expect([...state.kinds]).toEqual(['place', 'event', 'notice', 'price']);
+    // 1차의 "전부 고르면 '전체'로 접는다" 규칙은 없앴다 — 세 칩은 눌린 채 남는다.
+    expect([...state.kinds]).toEqual(['place', 'event', 'notice']);
     expect(exploreFilterQueryKey(exploreFilterQuery(state))).toBe(
       exploreFilterQueryKey(exploreFilterQuery(EMPTY_EXPLORE_FILTER)),
     );
@@ -475,7 +489,7 @@ describe("'전체' 칩", () => {
     const all = screen.getByTestId('map-kind-chip-all');
     expect(all).toHaveAccessibleName('전체');
     expect(all).toHaveAttribute('aria-pressed', 'true');
-    rerender(<MapFilterChips filters={filters(['price'])} {...base} />);
+    rerender(<MapFilterChips filters={filters(['notice'])} {...base} />);
     expect(all).toHaveAttribute('aria-pressed', 'false');
     // 분류만 골라도 '전체'가 아니다.
     rerender(<MapFilterChips filters={filters([], ['02020000'])} {...base} />);

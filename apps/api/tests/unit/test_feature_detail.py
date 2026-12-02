@@ -397,6 +397,49 @@ def test_transport_ref_airport_and_availability_follows_exports() -> None:
     assert card.station_timetable_available is False
 
 
+def _rest_area_dto(**overrides: Any) -> dict[str, Any]:
+    dto: dict[str, Any] = {
+        "feature_id": "0b9f6c1e-0000-4000-8000-000000000001",
+        "kind": "place",
+        "name": "기흥휴게소",
+        "category": "06040101",
+        "lon": 127.1,
+        "lat": 37.2,
+    }
+    dto.update(overrides)
+    return dto
+
+
+@pytest.mark.parametrize(
+    ("overrides", "map_transport_enabled", "expected"),
+    [
+        ({}, True, True),
+        # Map transport 표면이 꺼진 배포 — 칸도 요청도 없다.
+        ({}, False, False),
+        # 고속도로 휴게소가 아닌 장소(음식점).
+        ({"category": "02010000"}, True, False),
+        # 부모 코드(06040100)는 transport 휴게소 상태가 있는 분류가 아니다 — Map은 06040101만 적재한다.
+        ({"category": "06040100"}, True, False),
+        # 좌표가 없으면 transport 휴게소를 찾을 수 없다.
+        ({"lon": None, "lat": None}, True, False),
+    ],
+)
+def test_rest_area_availability(
+    overrides: dict[str, Any], map_transport_enabled: bool, expected: bool
+) -> None:
+    from app.schemas.feature import PlaceDetailCard
+    from app.services.feature_detail import apply_transport_availability
+
+    card = build_detail_card(_rest_area_dto(**overrides))
+    assert isinstance(card, PlaceDetailCard)
+    # transport 직결 설정(exports)과는 무관하다 — 휴게소 값은 Map에서 읽는다(ADR-086 기본 화면 값).
+    apply_transport_availability(
+        card, exports_enabled=False, map_transport_enabled=map_transport_enabled
+    )
+    assert card.rest_area_insights_available is expected
+    assert card.airport_insights_available is False
+
+
 def test_transport_ref_digit_iata_is_kept_but_not_callable() -> None:
     """Map은 IATA를 `[A-Z0-9]{3}`으로 내지만 transport 경로는 영문 3자만 받는다 — 키는 싣고 칸은 켜지 않는다."""
     from app.schemas.feature import PlaceDetailCard

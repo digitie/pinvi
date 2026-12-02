@@ -1,3 +1,27 @@
+## 2026-12-02 (claude) — 지도 '휴게소' 칩 + 휴게소 장소 상세(방향별 유가·먹거리), '휴게소 유가' 칩 제거 (소유자 결정)
+
+- 소유자 결정: 고속도로 휴게소는 칩 줄의 **장소 칩**('휴게소', #842 역·공항과 같은 방식)으로 보고, 유가(방향별)·먹거리는 그 장소의
+  상세 시트에서 본다. 2026-11-16 "교통 레이어에서 공항·휴게소 제거"(#749, NEAR-002)는 그대로 — 레이어 체크박스는 되살리지 않는다.
+- Map 확인(origin/main): 분류 `06040101`(부모 `06040100` 고속도로 휴게소). PG place와 Valkey 상태는 같은 자연키 `name::::`로
+  `make_feature_id`를 부르지만 **id가 다르다** — PG는 역지오코딩 `bjd_code`가 해시에 들고(PinVi가 보는 id는 rev 309 이후 PG UUID),
+  상태는 `bjd_code=None`(`f_global_p_…`). 휴게소에는 `transport_ref`도 없다. → PinVi 서버가 장소 이름·좌표로 찾는다(근처 500 m →
+  NFKC 이름 일치 → 가장 가까운 곳 → 상세). ADR-136이 이름을 휴게소 정체로 고정해 매칭이 안정적이다.
+- 칩: `EXPLORE_CATEGORY_GROUPS`에 '휴게소' `06040100`(접근 이름 "휴게소(고속도로)", P-06, Hamburger = Map maki `fast-food`를
+  `MARKER_ICON_GLYPHS`에 묶음 — 웹·모바일 Glyph 표 함께). '휴게소 유가'(`price`) kind 칩은 뺐다 — Map 419가 PG 유가 price feature를
+  모두 퇴역시켜 늘 빈 지도였다. 서버 `DEFAULT_IN_BOUNDS_KINDS`도 `place·event·notice`(칩 집합 = 서버 기본 불변식). 칩 13개 그대로.
+- API: 카드 `rest_area_insights_available`(Map transport 표면 켜짐 + `06040101` + 이름·좌표), 새 `GET /transport/rest-areas/by-place`
+  (`RestAreaPlaceDetailResponse` — `fuel_stations[]` 늘 목록, 행마다 서버 `label` "부산 방향"). Map `fuel_prices`의 목록(Map #1604)·
+  옛 객체·null을 모두 받고 `RestAreaItem` 해석은 `fuel_prices`를 떼어 쓴다 — 레이어 항목의 목록 전환(`fix/rest-area-fuel-prices-list`,
+  다른 agent의 미push 작업)과 독립. 계약 게이트에 `RestAreaStationFuelPrices` ↔ `RestAreaFuelPriceState` 추가.
+- 웹: `RestAreaPlaceInsights`(`InsightSection` 틀) — 방향별 휘발유·경유·LPG(판매 중만, 원/L, 7일 넘으면 "오래됨"), 관측 시각,
+  데이터셋 stale 안내, 노선·편의시설, `RestAreaFoodSection`. 404·꺼짐 = 칸 없음(기본 카드), 503 = 다시 시도. testid
+  `feature-detail-card-body-rest-area-*`.
+- 시험: pytest 단위 신규(라벨·목록 정규화·가용성) + 통합 신규 7(`test_rest_area_place_api.py`) — 이 박스는 docker bridge가 깨져
+  testcontainers 대신 host-net PostGIS를 가리키는 로컬 플러그인으로 돌렸다(77 passed). vitest 신규 `RestAreaPlaceInsights.test.tsx`,
+  칩 시험 갱신. mocked e2e `place-rest-area-detail.e2e.ts`(`test:e2e:map-canvas` '휴게소 장소 상세 시트') + `map-explore.e2e.ts`
+  갱신 — Playwright 미실행(N150). live NEAR-047은 #847 브랜치에서 '휴게소' 칩 → 기흥휴게소 → 상세 원 단위 가격으로 바꾼다.
+- 운영에서 값이 보이려면 Map #1604 배포가 먼저다(2026-12-02 prod 휴게소 유가 연결 0건).
+## 2026-12-02 (claude) — 휴게소 `fuel_prices` 객체 → 목록 전환 관용 + 대량 계약 위반 강등 (Map #1604 선행)
 ## 2026-12-02 (claude) — 휴게소 `fuel_prices` 객체 → 목록 전환 관용 + 대량 계약 위반 강등 (Map #1604 선행, #848)
 
 - Map #1604(ADR-136)가 service transport 휴게소 `fuel_prices`를 단일 객체에서 **목록**(양방향 휴게소는 방향마다 주유소 한 행,

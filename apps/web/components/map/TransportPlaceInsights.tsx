@@ -1,6 +1,7 @@
 'use client';
 
 import { AirportInsights } from '@/components/map/AirportInsights';
+import { RestAreaPlaceInsights } from '@/components/map/RestAreaPlaceInsights';
 import { StationTimetables } from '@/components/map/StationTimetables';
 import type { FeatureDetailCard } from '@pinvi/schemas';
 
@@ -12,8 +13,9 @@ import type { FeatureDetailCard } from '@pinvi/schemas';
 const CALLABLE_IATA = /^[A-Za-z]{3}$/;
 
 /**
- * 장소 상세 카드의 원천 직결 칸(ADR-086) — 공항이면 운항·주차, 지하철역이면 노선별 시간표. 카드의 서버 계산 플래그
- * (`airport_insights_available`·`station_timetable_available`)가 false면 아무것도 그리지도 요청하지도 않는다 — transport
+ * 장소 상세 카드의 원천 직결 칸(ADR-086) — 공항이면 운항·주차, 지하철역이면 노선별 시간표, 고속도로 휴게소면 방향별
+ * 유가·먹거리·편의시설(Map transport 경유, 소유자 결정 2026-12-02). 카드의 서버 계산 플래그
+ * (`airport_insights_available`·`station_timetable_available`·`rest_area_insights_available`)가 false면 아무것도 그리지도 요청하지도 않는다 — transport
  * 설정이 없는 배포·옛 서버의 첫 화면은 예전 카드 그대로다.
  */
 export function TransportPlaceInsights({
@@ -23,7 +25,19 @@ export function TransportPlaceInsights({
   card: FeatureDetailCard;
   testId: string;
 }) {
-  if (card.kind !== 'place' || !card.transport_ref) return null;
+  if (card.kind !== 'place') return null;
+  if (card.rest_area_insights_available === true && card.coord && card.name.trim()) {
+    // 고속도로 휴게소(소유자 결정 2026-12-02) — transport_ref가 아니라 이름·좌표로 서버가 Map transport 휴게소를 찾는다.
+    const place = { name: card.name, lon: card.coord.lon, lat: card.coord.lat };
+    return (
+      <RestAreaPlaceInsights
+        key={`${place.name}:${place.lon}:${place.lat}`}
+        place={place}
+        testId={`${testId}-rest-area`}
+      />
+    );
+  }
+  if (!card.transport_ref) return null;
   const ref = card.transport_ref;
   if (
     ref.kind === 'airport' &&

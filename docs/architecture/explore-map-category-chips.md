@@ -13,8 +13,8 @@
 
 | 단계 | 위치 | 동작 |
 |---|---|---|
-| 칩 정의 | `apps/web/lib/exploreKindFilters.ts` | kind 칩 4개(`EXPLORE_KIND_FILTERS`) + 장소 세부 분류 칩 6개(`EXPLORE_CATEGORY_GROUPS`) |
-| 칩 UI | `apps/web/components/map/MapFilterChips.tsx` | [전체][장소] ⎸ [관광지][음식점][카페][숙박][역][공항] ⎸ [축제·행사][공지][휴게소 유가] ⎸ [주유소][교통 돌발] — 13개 |
+| 칩 정의 | `apps/web/lib/exploreKindFilters.ts` | kind 칩 3개(`EXPLORE_KIND_FILTERS`) + 장소 세부 분류 칩 7개(`EXPLORE_CATEGORY_GROUPS`) |
+| 칩 UI | `apps/web/components/map/MapFilterChips.tsx` | [전체][장소] ⎸ [관광지][음식점][카페][숙박][역][공항][휴게소] ⎸ [축제·행사][공지] ⎸ [주유소][교통 돌발] — 13개(2026-12-02 '휴게소' 더함·'휴게소 유가' 뺌, §9) |
 | 칩 상태·상태 줄 | `apps/web/lib/useExploreFilterChips.ts` | 상태 {K, G}·실효 쿼리 ref·죽은 탭/장소 토글 알림 — 탐색·여행 지도 공용 훅 |
 | 조회 | `apps/web/components/map/FeatureMapView.tsx` | `featureApi.inBounds({bbox, zoom, kinds, categoryGroups})` |
 | 여행 지도 | `apps/web/components/trips/TripMapView.tsx` | 같은 칩 줄·훅(2026-12-01). 지도 feature 레이어(`showFeatures`) 조회만 거르고(`limit: 300` + 같은 파라미터) 여행 장소 핀은 거르지 않는다. 교통 칩은 같은 `useTransportLayers` 토글, 켠 레이어 상태는 `MapLayerStatusCard`(옛 체크박스 패널 `MapLayerControls` 삭제) |
@@ -26,7 +26,7 @@
 
 ### 2.1 정의
 
-화면 상태는 둘뿐이다: kind 칩 집합 K ⊆ {place, event, notice, price}, 분류 칩 집합 G ⊆ {관광지, 음식점, 카페, 숙박, 역, 공항}.
+화면 상태는 둘뿐이다: kind 칩 집합 K ⊆ {place, event, notice}, 분류 칩 집합 G ⊆ {관광지, 음식점, 카페, 숙박, 역, 공항, 휴게소}.
 분류 칩 g는 분류 코드 집합 codes(g)를 가진다 — 대개 하나이고 '역'만 둘(기차역 `06030300`, 지하철역 `06030200`)이다.
 
 ```
@@ -35,7 +35,7 @@
 show(f) ⇔ bbox ∧ public ∧ ¬(f.category ⊑ 06020000)
           ∧ [ K = ∅ ∧ G* = ∅ ? f.kind ∈ DEFAULT
                               : f.kind ∈ K ∨ ∃g∈G* ∃c∈codes(g) (f.kind = place ∧ f.category ⊑ c) ]
-DEFAULT = {place, event, notice, price}
+DEFAULT = {place, event, notice}   (2026-12-02 price를 뺐다 — §9)
 x ⊑ c ⇔ x가 c의 하위 분류 접두(Map `category_subtree_prefix`)로 시작
 ```
 
@@ -43,7 +43,7 @@ x ⊑ c ⇔ x가 c의 하위 분류 접두(Map `category_subtree_prefix`)로 시
   축제·행사는 kind 칩이 맡는다.
 - **주유소 계층은 kind와 상관없이 빠진다** — PinVi가 실효 kind마다 `exclude=<kind>:06020000`을 보낸다(§3.1).
 - **교통 칩은 OR 바깥의 독립 레이어**다(`/transport/markers-in-bounds`, ADR-076). feature 칩이나 '전체'의 영향을 받지 않는다.
-- **빈 선택('전체')**은 기본 4 kind에서 주유소를 뺀 것이다. weather·route·area는 보이지 않는다.
+- **빈 선택('전체')**은 기본 3 kind에서 주유소를 뺀 것이다. weather·route·area·price는 보이지 않는다(price는 §9).
 
 ### 2.2 장소 칩과 분류 칩
 
@@ -81,27 +81,28 @@ x ⊑ c ⇔ x가 c의 하위 분류 접두(Map `category_subtree_prefix`)로 시
 | ① | K={장소}, G=∅ | 음식점 탭 | 상태 불변. 보이는 안내, 다시 누르면 다시 알린다 | 0건 |
 | ② | K=∅, G={음식점, 카페, 숙박} | 장소 탭 | 장소 켜짐. 분류 3개는 눌린 채 포함 표시, 관광지는 포함 채움 | `kinds=place` |
 | ② 이어서 | | 장소 다시 탭 | 분류 3개가 다시 실효 | `category_groups=02010000&category_groups=02020000&category_groups=03000000` |
-| ③ | K={축제·행사, 공지, 휴게소 유가}, G={음식점} | 장소 탭 | kind 4개 모두 눌림, '전체'는 안 눌림, 음식점은 눌린 채 포함 표시 | 파라미터 없음(기본) |
-| ③ 이어서 | | 장소 다시 탭 | 시작 상태로 복원 | `kinds=event&kinds=notice&kinds=price&category_groups=02010000` |
+| ③ | K={축제·행사, 공지}, G={음식점} | 장소 탭 | kind 3개 모두 눌림, '전체'는 안 눌림, 음식점은 눌린 채 포함 표시 | 파라미터 없음(기본) |
+| ③ 이어서 | | 장소 다시 탭 | 시작 상태로 복원 | `kinds=event&kinds=notice&category_groups=02010000` |
 | ④ | K={장소}, G={음식점} | 전체 → 장소 → 장소 | 마지막에 '전체'가 눌린다. '전체'가 G를 지웠으므로 음식점은 돌아오지 않는다 | 마지막은 기본 |
-| ⑤ | K=kind 4개 | 전체 탭 | 칩 4개 해제, '전체' 눌림 | **0건** |
+| ⑤ | K=kind 3개 | 전체 탭 | 칩 3개 해제, '전체' 눌림 | **0건** |
 
 ### 2.3 선택 → 술어 표
 
 | 화면 선택(실효) | PinVi API 쿼리 | Map `match` | Map `exclude`(각 `:06020000`) | 결과 |
 |---|---|---|---|---|
-| (없음) = 전체 | (없음) | `place`,`event`,`notice`,`price` | 네 kind | 기본 4 kind − 주유소 |
+| (없음) = 전체 | (없음) | `place`,`event`,`notice` | 세 kind | 기본 3 kind − 주유소 |
 | {장소} | `kinds=place` | `place` | place | 장소 − 주유소 |
 | {음식점} | `category_groups=02010000` | `place:02010000` | place | 장소 중 `0201*` |
 | {축제·행사, 음식점, 카페} | `kinds=event&category_groups=02010000&category_groups=02020000` | `event`,`place:02010000`,`place:02020000` | event·place | event ∪ `0201*` ∪ `0202*` |
 | {공지, 숙박} | `kinds=notice&category_groups=03000000` | `notice`,`place:03000000` | notice·place | notice ∪ `03*` 장소 |
 | {역} | `category_groups=06030300&category_groups=06030200` | `place:06030300`,`place:06030200` | place | 장소 중 `060303*` ∪ `060302*`(버스 정류장 `060301*`·택시 승강장 `060304*` 미포함) |
 | {역, 공항} | 위 + `category_groups=06050000` | 위 + `place:06050000` | place | 기차역 ∪ 지하철역 ∪ `0605*` |
-| {휴게소 유가, 관광지} | `kinds=price&category_groups=01000000` | `price`,`place:01000000` | price·place | 유가 ∪ `01*` 장소(축제 미포함) |
+| {휴게소} | `category_groups=06040100` | `place:06040100` | place | 장소 중 `060401*`(고속도로 휴게소 — Map이 적재하는 `06040101` 포함) |
+| API에 `kinds=price&category_groups=01000000` 직접(웹 칩 없음) | 그대로 전달 | `price`,`place:01000000` | price·place | `01*` 장소(price는 Map에 없다 — §9) |
 | {장소}에 G가 남아 있음 | `kinds=place`(웹은 G를 보내지 않는다) | `place` | place | 장소 − 주유소 |
 | API에 `kinds=place&category_groups=02010000` 직접 | 그대로 전달 | `place`,`place:02010000` | place | 합집합 = 장소 − 주유소 |
 | API에 `category_groups=06020000` 직접 | 그대로 전달 | `place:06020000` | place | **빈 결과**(예외 규칙 없음) |
-| kind 4개 모두 | (없음)으로 정규화 | 기본 | 기본 | = 전체(칩은 눌린 채) |
+| kind 3개 모두 | (없음)으로 정규화 | 기본 | 기본 | = 전체(칩은 눌린 채) |
 
 - 식음 Tier1에만 해당하는 `02000000`은 음식점·카페 어느 칩에도 들지 않는다. '장소'를 고르면 보인다.
 - 알려진 한계: MCST `01000000` 행 일부(펜션·식당)는 '관광지'에 나온다. 저장된 분류의 품질 문제다(Map 데이터 품질 후속 후보).
@@ -178,14 +179,16 @@ x ⊑ c ⇔ x가 c의 하위 분류 접두(Map `category_subtree_prefix`)로 시
   | 숙박 | `03000000` | `03` | BedDouble | `숙박` P-10 `#8E24AA` | 7.04:1 | 6.29:1 |
   | 역 | `06030300` + `06030200` | `060303`·`060302` | TrainFront | (없음) Map 마커 색 P-10 `#8E24AA` | 7.04:1 | 6.29:1 |
   | 공항 | `06050000` | `0605` | Plane | (없음) Map 마커 색 P-10 `#8E24AA` | 7.04:1 | 6.29:1 |
+  | 휴게소 | `06040100` | `060401` | Hamburger | (없음) Map 마커 색 P-06 `#00897B` | 약 4.0:1 | 약 3.6:1 |
 
   - **칩 하나 = 분류 코드 여럿**(2026-12-02): '역'은 기차역과 지하철역 둘을 싣는다. 부모 `06030000`(교통 > 정류장)은 버스
     정류장 `06030100`·택시 승강장 `06030400`까지 끌어오므로 쓰지 않는다. 칩 키(`code`, 상태 G의 원소·`data-testid`
     `map-group-chip-{code}`)는 늘 대표 코드 `categories[0].code`다 — 코드 하나짜리 칩은 키가 곧 그 코드라 이전 칩과 상태·test
     id가 같다. 쿼리는 고른 칩의 코드를 칩 순서·칩 안 순서로 펼쳐 보낸다(`06030300`, `06030200`). **PinVi API·Map은 칩을 모른다**
-    — 8자리 코드 목록만 받으므로 API 변경이 없다. 펼친 뒤 최대 개수는 장소를 끈 kind 3개 + 코드 7개 = 10이라 서버 상한 16 안이다
+    — 8자리 코드 목록만 받으므로 API 변경이 없다. 펼친 뒤 최대 개수는 장소를 끈 kind 2개 + 코드 8개 = 10이라 서버 상한 16 안이다
     (`MAX_EXPLORE_QUERY_SELECTORS`, vitest 고정).
-  - 역·공항 색·아이콘: `CATEGORY_MARKER`에 항목이 없어 Map이 그 마커에 실제로 주는 값을 따른다(휴게소 유가 칩과 같은 규칙) —
+  - 역·공항·휴게소 색·아이콘: `CATEGORY_MARKER`에 항목이 없어 Map이 그 마커에 실제로 주는 값을 따른다(휴게소는 `krex.REST_AREA_MARKER_COLOR`
+    = P-06, maki `fast-food` → `MARKER_ICON_GLYPHS` Hamburger — 고르기 목록 밖 키를 하나 더 묶어 마커와 칩이 같은 그림이다) —
     Map `transport_reference_places._RAIL_MARKER_COLOR`·`krairport.AIRPORT_MARKER_COLOR` = P-10, maki `rail`·`airport`(앱 그림
     TrainFront·Plane, `MARKER_ICON_GLYPHS`). 지하철역 마커의 maki `rail-metro`도 `MARKER_ICON_GLYPHS`에서 TrainFront로 묶어(고르기
     목록 밖의 유일한 키) 기차역·지하철역 마커와 '역' 칩이 같은 그림이다.
@@ -199,8 +202,8 @@ x ⊑ c ⇔ x가 c의 하위 분류 접두(Map `category_subtree_prefix`)로 시
   - prefix는 popup 판정에만 쓴다(vitest: "prefix = code에서 끝의 `00` 쌍을 뗀 값"). 코드의 유효성은 Map이 런타임 422로 판정한다.
   - 더하는 일은 상수 한 줄과 대비 확인이다(편의점/마트 P-04는 흰 칩 위 2.50:1이라 대체 색이 필요하다).
 - **상태**는 `{kinds, groups}`(`ExploreFilterState`)다.
-- **쿼리**(`exploreFilterQuery`): 실효 선택을 칩 순서로 고정한다. 장소가 켜져 있으면 groups는 보내지 않고, kind 4개가 모두 켜져
-  있으면 파라미터를 생략한다(= 전체). 캐시 키는 `${zoom}:${bbox}:k=${kinds}|g=${groups}`로 kind와 group을 구분한다.
+- **쿼리**(`exploreFilterQuery`): 실효 선택을 칩 순서로 고정한다. 장소가 켜져 있으면 groups는 보내지 않고, kind 3개가 모두 켜져
+  있으면 파라미터를 생략한다(= 전체). kind 칩은 3개다(2026-12-02 '휴게소 유가' 뺌 — §9). 캐시 키는 `${zoom}:${bbox}:k=${kinds}|g=${groups}`로 kind와 group을 구분한다.
 - **배치**: 13개 칩이 한 줄이고 데스크톱(46rem)도 가로 스크롤이다. 기존 흐림 마스크와 '화면 밖 눌린 칩 점'을 그대로 쓴다.
 - **popup**: 선택에 출처(`ExploreMapPoint.source: 'layer' | 'search'`)를 기록한다. 지도 마커는 `layer`, 검색 결과
   (`explorePointFromSearch`)는 `search`다. 칩을 바꿨을 때 **layer 출처 선택만** 검사해서 새 실효 쿼리에 맞지 않으면 닫는다(맞음 =
@@ -274,3 +277,31 @@ PR-2b 교체 뒤, 로그인 세션으로 PinVi API만 호출한다.
 | PR-5 | Map | 모든 공개 조회에서 옛 `kind`·`category`를 422 `PARAMETER_REMOVED`로 막고 적중 counter |
 | PR-6~8 | Map·PinVi | 재vendor, 옛 선언 삭제(14일 연속 0건) |
 | 후속 | PinVi | PinVi 옛 `category` 선언 제거(§3.2 종료 조건) |
+
+## 9. 2026-12-02 — '휴게소' 분류 칩, '휴게소 유가' kind 칩 제거 (소유자 결정)
+
+**결정(소유자, 2026-12-02)**: 고속도로 휴게소는 PinVi 지도 칩 줄의 **장소 칩**('휴게소')으로 보이고, 휴게소의 유가(방향별)와
+먹거리는 그 휴게소 장소의 **상세 시트**에서 본다. 2026-11-16의 "지도 transport 레이어에서 공항·휴게소를 뺀다"(PinVi #749,
+live NEAR-002)는 그대로다 — 교통 레이어 체크박스·`rest_area` 레이어 요청은 되살리지 않는다.
+
+- **'휴게소' 칩**: `EXPLORE_CATEGORY_GROUPS`에 `06040100`(고속도로 휴게소) 하나, prefix `060401`. Map이 적재하는 한국도로공사 휴게소
+  place `06040101`이 그 하위다(Map ADR-134 — 코드는 하위 분류 전체). 부모 `06040000`(휴게소 전체)이 아니라 고속도로로 좁힌다 —
+  칩이 약속하는 것(유가·먹거리가 있는 휴게소)과 맞춘다. 색 P-06·그림 Hamburger(Map 마커 maki `fast-food`) — §5 표.
+- **'휴게소 유가'(`price`) kind 칩을 뺐다**: Map migration 419(Map ADR-114 결정 7, 2026-10-24)가 PG 유가 price feature(주유소·
+  휴게소)를 모두 퇴역시켜 그 칩은 늘 빈 지도였다 — 누르면 "고른 분류의 장소가 없습니다"만 나오는 칩은 사용자를 오도한다. 휴게소
+  유가의 정본은 Map Valkey transport 상태이고 PinVi는 장소 상세로 보인다. 그래서 서버 기본 kind(`DEFAULT_IN_BOUNDS_KINDS`)도
+  `place·event·notice`로 줄였다(kind 칩 집합 = 서버 기본 불변식 유지). API는 `kinds=price`를 직접 받으면 그대로 전달한다(빈 결과) —
+  계약을 좁히지 않는다. 칩 개수는 13개 그대로다(하나 빼고 하나 더함).
+- **상세 시트**: 장소 카드의 `rest_area_insights_available`(서버 계산 — Map transport 표면 켜짐 + 분류 `06040101` + 이름·좌표)이
+  true면 웹이 `GET /transport/rest-areas/by-place?name&lon&lat`을 부른다(`docs/api/transport.md`). 장소 id(Map PG UUID)와 transport
+  상태 id(`f_global_…`)는 **다른 이름공간**이라(ADR-076 D7, Map `weather-transport-valkey-state.md`) 서버가 장소 이름·좌표로 Map
+  transport 휴게소를 찾는다(반경 500 m 근처 검색 → 이름 일치 → 상세). 화면: 방향별 주유소(휘발유·경유·LPG 원/L, 관측 시각,
+  7일 넘으면 "오래됨", 데이터셋 stale이면 늦은 갱신 안내), 노선·편의시설(주유소·LPG 충전·전기차 충전), 먹거리 요약
+  (`RestAreaFoodSection` — 대표 메뉴·가격대·메뉴 수·출처). 실패: 404(이어진 휴게소 없음)·꺼짐은 칸이 없고 기본 카드 그대로, 503은
+  "다시 시도"(#843·#844와 같은 강등).
+- **Map `fuel_prices` 모양**: Map #1604(ADR-136)가 단일 객체 → 목록(양방향 휴게소는 방향마다 주유소 한 곳)으로 바꾼다. 장소 상세
+  서버 경로는 두 모양·null을 모두 받아 늘 목록 `fuel_stations[]`로 내고, 행마다 표시 이름 `label`(이름 괄호의 행선지 "부산 방향" →
+  원천 방향 표기 → 없으면 화면이 "주유소 N")을 붙인다. 교통 레이어 항목(`RestAreaItem.fuel_prices`)의 목록 전환은 별도 작업
+  (`fix/rest-area-fuel-prices-list`)이 맡는다 — 이 경로는 그 해석에 기대지 않는다(`fuel_prices`를 떼어 따로 읽는다).
+- 운영에서 유가가 실제로 보이려면 Map #1604 배포(연결 키 0615 표준 코드)가 먼저다 — 2026-12-02 prod는 휴게소에 붙은 유가가 0건이다.
+  live NEAR-047(`specs/nearby/rest-area-fuel.live.spec.ts`)은 '휴게소' 칩 → 기흥휴게소 → 상세의 원 단위 가격을 본다.

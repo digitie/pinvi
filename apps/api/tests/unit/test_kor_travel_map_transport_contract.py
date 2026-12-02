@@ -40,6 +40,7 @@ from app.schemas.transport import (
     RestAreaFuelPrices,
     RestAreaItem,
     RestAreaMenuItem,
+    RestAreaStationFuelPrices,
     TransportAddress,
     TransportCoord,
     TransportFreshness,
@@ -245,6 +246,8 @@ _MODEL_SCHEMAS: list[tuple[type[BaseModel], str, set[str]]] = [
     (TransportFreshness, "TransportFreshness", set()),
     (FuelPrice, "FuelPriceState", set()),
     (RestAreaFuelPrices, "RestAreaFuelPriceState", set()),
+    # 휴게소 장소 상세(`/transport/rest-areas/by-place`)가 행마다 더 읽는 이름·방향.
+    (RestAreaStationFuelPrices, "RestAreaFuelPriceState", set()),
     (RestAreaFood, "RestAreaFoodState", {"paired_distance_m"}),
     (RestAreaMenuItem, "RestAreaMenuItemState", set()),
     (FuelPriceHistoryPoint, "PriceHistoryPoint", set()),

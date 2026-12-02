@@ -10,6 +10,8 @@ from __future__ import annotations
 import asyncio
 import logging
 import math
+import re
+import unicodedata
 from collections.abc import Mapping, Sequence
 from datetime import datetime, timedelta
 from typing import Any, Final, cast
@@ -38,6 +40,10 @@ from app.schemas.transport import (
     FuelPriceHistoryResponse,
     PriceHistoryUnavailableReason,
     RestAreaFood,
+    RestAreaFuelStation,
+    RestAreaItem,
+    RestAreaPlaceDetailResponse,
+    RestAreaStationFuelPrices,
     TransportDetailResponse,
     TransportFreshness,
     TransportItem,
@@ -496,6 +502,127 @@ async def detail(
             else None
         ),
         food=_food(layer, data),
+    )
+
+
+#: 장소(Map PG 휴게소 place)에서 transport 휴게소를 찾는 근처 반경(m). 두 값은 같은 transport export 좌표에서 나와
+#: 실측 거리 0이다 — 반경은 좌표 반올림·재적재 시차를 덮는 여유이고, 이웃 휴게소(대개 수 km)와는 이름으로 가른다.
+REST_AREA_PLACE_RADIUS_M: Final[int] = 500
+#: 그 반경 안 후보 상한. 양방향 휴게소·졸음쉼터가 겹쳐도 넉넉하다.
+REST_AREA_PLACE_LIMIT: Final[int] = 20
+
+_STATION_PRICES_ADAPTER: Final[TypeAdapter[RestAreaStationFuelPrices]] = TypeAdapter(
+    RestAreaStationFuelPrices
+)
+_DESTINATION_RE: Final = re.compile(r"\(([^()]+)\)\s*$")
+
+
+def _name_key(value: object) -> str:
+    """이름 비교 키 — NFKC + 공백 제거. Map은 PG place와 transport 상태의 휴게소 이름을 같은 함수로 만든다(Map
+    `krex.rest_area_display_name`) — 이 정규화는 표기 차이(전각·공백)만 흡수한다."""
+    if not isinstance(value, str):
+        return ""
+    return "".join(unicodedata.normalize("NFKC", value).split())
+
+
+def rest_area_station_label(prices: RestAreaStationFuelPrices) -> str | None:
+    """휴게소 주유소 한 곳의 표시 이름 — 이름 끝 괄호의 행선지("기흥휴게소주유소(부산)" → "부산 방향")가 먼저, 없으면
+    원천 방향 표기("하행"·"부산방향"), 그것도 없으면 null(화면이 "주유소 N"으로 부른다)."""
+    match = _DESTINATION_RE.search(prices.service_area_name or "")
+    destination = match.group(1).strip() if match else ""
+    if destination:
+        return f"{destination} 방향"
+    direction = (prices.direction or "").strip()
+    if not direction:
+        return None
+    return direction if direction.endswith(("방향", "행")) else f"{direction} 방향"
+
+
+def rest_area_fuel_stations(raw: object) -> list[RestAreaFuelStation]:
+    """Map 휴게소 `fuel_prices` → 주유소 목록. 새 목록(Map ADR-136)·옛 단일 객체·null을 모두 받는다.
+
+    행 하나가 계약을 어기면 그 행만 버린다(휴게소 상세 전체를 막지 않는다). 목록도 객체도 아니면 빈 목록이다.
+    """
+    if raw is None:
+        return []
+    rows: list[object]
+    if isinstance(raw, Mapping):
+        rows = [raw]
+    elif isinstance(raw, list):
+        rows = raw
+    else:
+        logger.warning("map_transport_rest_area_fuel_contract shape=%s", type(raw).__name__)
+        return []
+    stations: list[RestAreaFuelStation] = []
+    for row in rows:
+        try:
+            prices = _STATION_PRICES_ADAPTER.validate_python(row)
+        except ValidationError:
+            logger.warning("map_transport_rest_area_fuel_contract field=row")
+            continue
+        stations.append(
+            RestAreaFuelStation(**prices.model_dump(), label=rest_area_station_label(prices))
+        )
+    return stations
+
+
+async def rest_area_for_place(
+    client: KorTravelMapTransportClient, *, name: str, lon: float, lat: float
+) -> RestAreaPlaceDetailResponse:
+    """지도 장소(휴게소 place)의 이름·좌표 → Map transport 휴게소 상세(유가 목록·먹거리·편의시설).
+
+    장소 id(Map PG UUID)와 transport 상태 id는 다른 이름공간이다(ADR-076 D7, Map 상태 설계 "PinVi는 이 표면의 id를
+    별도 네임스페이스로 다룬다") — 그래서 근처(``REST_AREA_PLACE_RADIUS_M``) 휴게소 중 **이름이 같은** 곳을 고른다(같은
+    이름이 여럿이면 가장 가까운 곳). 없으면 ``KorTravelMapFeatureNotFound``(라우터 404 — 화면은 기본 카드로 남는다).
+    Map 오류는 그대로 올린다.
+    """
+    wanted = _name_key(name)
+    listing = await client.list_items(
+        "rest-areas", near=(lon, lat, REST_AREA_PLACE_RADIUS_M), limit=REST_AREA_PLACE_LIMIT
+    )
+    raw_items = listing.get("items")
+    candidates: list[tuple[float, str]] = []
+    for raw in raw_items if isinstance(raw_items, list) else []:
+        if not isinstance(raw, Mapping) or _name_key(raw.get("name")) != wanted or not wanted:
+            continue
+        feature_id = raw.get("feature_id")
+        distance = raw.get("distance_m")
+        if not isinstance(feature_id, str) or not feature_id:
+            continue
+        rank = (
+            float(distance)
+            if isinstance(distance, int | float) and not isinstance(distance, bool)
+            else math.inf
+        )
+        candidates.append((rank, feature_id))
+    if not candidates:
+        raise KorTravelMapFeatureNotFound("이 장소와 이어진 transport 휴게소가 없습니다.")
+    feature_id = min(candidates)[1]
+
+    data = await client.detail("rest-areas", feature_id)
+    raw_item = data.get("item")
+    if not isinstance(raw_item, Mapping):
+        raise TransportContractError("Map transport 휴게소 상세 item이 객체가 아닙니다.")
+    # 유가는 따로 읽는다 — 목록·단일 객체 어느 모양이든 RestAreaItem 해석을 막지 않게.
+    base = {key: value for key, value in raw_item.items() if key != "fuel_prices"}
+    item = _item("rest_area", base)
+    if not isinstance(item, RestAreaItem) or item.feature_id != feature_id:
+        raise TransportContractError("Map transport 휴게소 상세 feature_id가 요청과 다릅니다.")
+    return RestAreaPlaceDetailResponse(
+        rest_area_feature_id=item.feature_id,
+        name=item.name,
+        route_name=item.route_name,
+        direction=item.direction,
+        phone=item.phone,
+        has_gas_station=item.has_gas_station,
+        has_lpg_station=item.has_lpg_station,
+        has_ev_charger=item.has_ev_charger,
+        fuel_stations=rest_area_fuel_stations(raw_item.get("fuel_prices")),
+        freshness=_freshness(data.get("freshness"), "rest_area freshness"),
+        fuel_price_freshness=_optional_freshness(
+            data.get("fuel_price_freshness"), "fuel_price_freshness"
+        ),
+        food=_food("rest_area", data),
     )
 
 

@@ -5,6 +5,17 @@
 > **상태(중대 변화)**: 2026-06-08 기준 **kor-travel-map이 운영급 HTTP API를 이미 구축했다.**
 > 더 이상 "목표/aspirational"이 아니라 **실재하는 계약**이다 — ADR-026/027(DEC-01=B)
 > 의 전제가 충족됨.
+> **2026-12-02 휴게소 장소 ↔ transport 휴게소 (소유자 결정 — 휴게소는 장소 칩, 유가·먹거리는 장소 상세)**: 재vendor 없음(기존
+> service 스냅샷의 `GET /v1/service/transport/rest-areas`·`/{feature_id}`만 쓴다). Map 사실(origin/main 확인): 고속도로 휴게소 분류는
+> `06040101`(`TRANSPORT_REST_AREA_HIGHWAY_EX`, 부모 `06040100` 고속도로 휴게소 · `06040000` 휴게소)이고 PG place와 Valkey 상태는 같은
+> 자연키(`name::::`)로 `make_feature_id`를 부르지만 **id는 같지 않다** — PG는 역지오코딩 `bjd_code`를 해시에 넣고(그리고 rev 309 이후
+> PinVi가 보는 id는 PG UUID), 상태는 `bjd_code=None`(`f_global_p_…`)로 고정한다(Map `weather-transport-valkey-state.md` "PinVi는 이
+> 표면의 id를 별도 네임스페이스로 다룬다"). Map 공개 상세에 휴게소용 `transport_ref`도 없다. 그래서 PinVi `GET
+> /transport/rest-areas/by-place`가 장소 이름·좌표로 근처(500 m) transport 휴게소를 찾아 이름이 같은 곳의 상세를 읽는다(두 값 모두
+> Map `krex.rest_area_display_name`·같은 export 좌표에서 나온다). Map #1604(ADR-136, open)는 서비스 `fuel_prices`를 목록으로 바꾼다 —
+> 이 경로는 목록·옛 단일 객체·null을 모두 받는다. 휴게소 이름이 정체라(ADR-136 — 같은 이름 둘이면 Map 적재 실패) 이름 매칭이 안정적이다.
+> 후속 후보: Map이 휴게소 place에도 `transport_ref`(상태 id)를 내면 이름 매칭을 걷는다. 설계 `docs/architecture/explore-map-category-chips.md` §9.
+>
 > **2026-12-02 재vendor (user·admin/full, Map transport_ref 짝)**: Map `31292c6fbc121d711ef7daee77f570a8264b35ca`(#1602)
 > user `1161301e8366b26c48cc57282e0a9d585b803cc6891aa2786611b13430c2a9e0`, admin(full)
 > `320d1dffe5e0a1c77a4d55066907f6512aa4d0eb8baf0939d337d31b76ef88be`(service `a96d7e4f…` 불변 — service 핀·provenance·cache-target·

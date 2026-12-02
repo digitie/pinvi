@@ -13,15 +13,19 @@ describe('마커 아이콘 그림 이름(웹·모바일 공용)', () => {
     expect(MARKER_ICON_OPTIONS.filter((option) => markerGlyphName(option.icon) == null)).toEqual(
       [],
     );
-    // 묶인 그림 = 고르기 목록 + 고르기 목록 밖의 카테고리 이름(지하철역 rail-metro)뿐이다.
+    // 묶인 그림 = 고르기 목록 + 고르기 목록 밖의 카테고리 이름(지하철역 rail-metro·고속도로 휴게소 fast-food)뿐이다.
     expect(Object.keys(MARKER_ICON_GLYPHS).sort()).toEqual(
-      [...MARKER_ICON_OPTIONS.map((option) => option.icon), 'rail-metro'].sort(),
+      [...MARKER_ICON_OPTIONS.map((option) => option.icon), 'rail-metro', 'fast-food'].sort(),
     );
   });
 
   it('지하철역(rail-metro)은 기차역(rail)과 같은 그림이다 — 지도 칩 역이 둘을 한 칩으로 보인다', () => {
     expect(markerGlyphName('rail-metro')).toBe('TrainFront');
     expect(markerGlyphName('rail-metro')).toBe(markerGlyphName('rail'));
+  });
+
+  it('고속도로 휴게소(fast-food)는 묶인 Hamburger 그림이다 — 지도 칩 휴게소와 같은 그림', () => {
+    expect(markerGlyphName('fast-food')).toBe('Hamburger');
   });
 
   it('옛 별칭은 바꿔 찾고, 목록 밖 이름은 null — maki SVG 주소로 받는다', () => {
