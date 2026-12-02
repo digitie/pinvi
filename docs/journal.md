@@ -10,6 +10,19 @@
   typecheck·lint·test(66)·export:web, `npm ls`, 전체 typecheck·web test.
 - 배포: 모바일 다음 앱 빌드. 서버 이미지 영향 없음.
 
+## 2026-12-03 (claude) — ETL: provider 형식 변경(schema drift)은 Dagster 재시도 없이 바로 실패
+
+- 계기: 모든 `python-*-api`가 검증된 필드가 응답의 모든 행에서 사라지면 `*SchemaDriftError`(`retryable=False`)를 낸다(kasi는
+  #851 핀 `132ff7c2`부터). `pinvi_kasi_special_days`의 `RetryPolicy(max_retries=3, 60s 지수)`는 같은 답을 세 번 더 받으려고 약 11분을
+  기다리고 할당량을 쓴다.
+- `apps/etl/pinvi/etl/provider_errors.py`: `find_provider_drift_error`(cause·context·ExceptionGroup을 순환 안전하게 탐색, 기준 =
+  `retryable is False` + 이름 `*SchemaDriftError` 또는 `result_code == "SCHEMA_DRIFT"`), `fail_fast_on_provider_drift(provider)`가
+  `Failure(allow_retries=False)`로 바꾼다(metadata = provider·오류 이름·endpoint·빠진 필드 이름, 값 없음). 재시도 가능·판단 불가
+  (`retryable=None`) 오류와 이미 `Failure`인 예외는 그대로 둔다.
+- 적용: python-*-api client를 부르는 ETL asset은 KASI 특일 하나다(weather horizon·telegram planner는 PinVi/weather HTTP라 대상 밖).
+  시험은 실제 `kasi.parser.parse_function_response`가 낸 drift로 asset을 돌려 `allow_retries=False`·client/engine 정리를 확인하고,
+  provider resource를 쓰는 asset이 helper를 빠뜨리면 깨지는 구조 시험을 둔다.
+
 ## 2026-12-03 (claude) — Map acf20df8 재vendor(user·admin/full·service) — 휴게소 transport_ref·fuel_prices 목록 짝
 
 - 계기: n150 회전(Map acf20df8 + PinVi d769ede1)이 preflight에서 거절 — "rotation pair contract admin digest differs"
