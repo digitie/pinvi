@@ -366,7 +366,8 @@ for (const viewport of [
     await expect(page.getByTestId('fuel-brand')).toContainText('SK에너지');
     // 가격 비교(ADR-086): 인증 배지 둘, 유종별 등급 배지, 링 넷, 30일 그래프. 예전 "가격 추이 보기"는 없다.
     await expect(page.getByTestId('fuel-cert-badge')).toHaveCount(2);
-    await expect(prices.getByTestId('fuel-product-grade').first()).toHaveText('B+ 조금 싸요');
+    // 배지의 보이는 글자(화면 읽기용 문장은 같은 배지 안 sr-only라 textContent에 함께 들어간다).
+    await expect(prices.getByTestId('fuel-product-grade-label').first()).toHaveText('B+ 조금 싸요');
     const rings = page.getByTestId('fuel-grade-rings');
     await expect(rings.getByRole('listitem')).toHaveCount(4);
     await expect(rings).toContainText('평균 -11원');

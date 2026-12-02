@@ -186,6 +186,14 @@ describe('주유소 상세 가격 비교(ADR-086)', () => {
     const badges = screen.getAllByTestId('fuel-product-grade');
     expect(badges.map((b) => b.getAttribute('data-product'))).toEqual(['B027', 'D047']);
     expect(badges[0]).toHaveTextContent('C+ 조금 비싸요');
+    // 보이는 글자는 aria-hidden, 화면 읽기는 문장 하나만 — 같은 내용을 두 번 읽지 않는다.
+    const label = within(badges[0]!).getByTestId('fuel-product-grade-label');
+    expect(label).toHaveTextContent(/^C\+ 조금 비싸요$/);
+    expect(label).toHaveAttribute('aria-hidden', 'true');
+    expect(badges[0]!.querySelectorAll(':not([aria-hidden="true"])')).toHaveLength(1);
+    expect(badges[0]!.querySelector('.sr-only')).toHaveTextContent(
+      '휘발유 종로구 5곳 중 C+ 조금 비싸요, 평균 1,690원 대비 +10원',
+    );
     expect(badges[1]).toHaveTextContent('B+ 조금 싸요');
     expect(badges[1]).toHaveAttribute('data-tone', 'fair');
 

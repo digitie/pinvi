@@ -102,7 +102,10 @@ export function FuelProductGradeBadge({
       data-tone={tone}
       data-product={grade.product_code}
     >
-      <span aria-hidden="true">{verdict}</span>
+      {/* 보이는 글자는 화면 읽기에서 숨기고 아래 문장 하나만 읽힌다(겹쳐 읽지 않는다). */}
+      <span aria-hidden="true" data-testid="fuel-product-grade-label">
+        {verdict}
+      </span>
       <span className="sr-only">
         {productLabel} {grade.label} {grade.station_count}곳 중 {verdict}
         {grade.grade ? `, ${fuelAverageDiffSpeech(grade.average_price, grade.difference)}` : ''}
