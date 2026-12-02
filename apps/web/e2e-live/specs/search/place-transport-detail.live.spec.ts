@@ -157,14 +157,14 @@ test.describe('SRCH 교통 장소 상세', () => {
     expect(seen.some((p) => decodeURIComponent(p).includes('kric_general_portal:'))).toBe(false);
     const station = modal.body(page).getByTestId(`${ID}-station`);
     await expect(station).toContainText('실시간 도착 정보가 아닙니다');
-    const lineSections = station.getByTestId(`${ID}-station-line`);
-    await expect(lineSections.first()).toBeVisible({ timeout: 20_000 });
-    const groupOrNotice = lineSections
+    // 노선 칸 testid는 순번이 붙는다(StationTimetables `${testId}-line-${index}`) — 첫 노선만 본다.
+    const firstLine = station.getByTestId(`${ID}-station-line-0`);
+    await expect(firstLine).toBeVisible({ timeout: 20_000 });
+    const groupOrNotice = firstLine
+      .getByTestId(`${ID}-station-line-0-group`)
       .first()
-      .getByTestId(`${ID}-station-line-group`)
-      .first()
-      .or(lineSections.first().getByTestId(`${ID}-station-line-notice`))
-      .or(lineSections.first().getByTestId(`${ID}-station-line-error`));
+      .or(firstLine.getByTestId(`${ID}-station-line-0-notice`))
+      .or(firstLine.getByTestId(`${ID}-station-line-0-error`));
     await expect(groupOrNotice).toBeVisible({ timeout: 20_000 });
     await shot(page, 'SRCH-058', 'station-detail');
   });
