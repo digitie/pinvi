@@ -65,6 +65,24 @@ export const poiApi = (client: ApiClient) => ({
       signal: opts?.signal,
     }),
 
+  /**
+   * 사용자가 연 날씨 상세(예보 팝업·장소 정보 패널·날짜 날씨 펼침) — PinVi 서버가 kor-travel-weather에서 직접
+   * 읽는다(ADR-086). 셰입은 `weather`와 같다. `date`(YYYY-MM-DD, KST)를 주면 그 날짜로 자른 카드다. 기능이 꺼져
+   * 있으면 404 `WEATHER_DETAIL_DISABLED`, 일시 장애는 503 `WEATHER_DETAIL_UNAVAILABLE` — 화면은 기본 카드로 남는다.
+   */
+  weatherDetail: (
+    tripId: string,
+    poiId: string,
+    opts?: { date?: string; signal?: AbortSignal },
+  ) => {
+    const query = opts?.date ? `?date=${encodeURIComponent(opts.date)}` : '';
+    return client.request(`/trips/${tripId}/pois/${poiId}/weather/detail${query}`, {
+      method: 'GET',
+      schema: FeatureWeatherCardSchema,
+      signal: opts?.signal,
+    });
+  },
+
   /** 장소 영업 정보(영업시간·휴무일·전화·웹사이트). 처음 열 때 서버가 한 번 받아 저장한다. */
   placeDetails: (tripId: string, poiId: string, opts?: { signal?: AbortSignal }) =>
     client.request(`/trips/${tripId}/pois/${poiId}/place-details`, {

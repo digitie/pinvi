@@ -5,6 +5,7 @@ import {
   type TripWeatherSummaryProps,
 } from '@/components/trips/TripWeatherSummary';
 import { WeatherIcon } from '@/components/weather/WeatherIcon';
+import type { PoiWeatherDetailTarget } from '@/lib/usePoiWeatherDetail';
 import { dayForecastFor } from '@/lib/weatherDay';
 import { Popover, PopoverContent, PopoverTrigger } from '@kor-travel/ui/popover';
 import { conditionLabel, formatTemp, type DailyWeather } from '@pinvi/domain';
@@ -42,6 +43,10 @@ export interface TripDayWeatherChipProps {
    * 같은 정보를 두 곳에 두지 않는다(적대 리뷰 B3). 기본 true.
    */
   interactive?: boolean;
+  /**
+   * 이 날짜 날씨의 기준 장소(ADR-086). 칩 얼굴은 늘 보이는 기본 값(trip view)이고, 연 팝업만 weather 직접 상세를 읽는다.
+   */
+  detailTarget?: PoiWeatherDetailTarget | null;
 }
 
 /**
@@ -56,6 +61,7 @@ export function TripDayWeatherChip({
   date,
   onRefresh,
   interactive = true,
+  detailTarget = null,
 }: TripDayWeatherChipProps) {
   const card = weather?.state === 'found' ? (weatherCards[weather.card_key] ?? null) : null;
   const day = useMemo(() => dayForecastFor(card, date), [card, date]);
@@ -112,6 +118,8 @@ export function TripDayWeatherChip({
           label={`${dayLabel} 날씨`}
           compact
           onRefresh={onRefresh}
+          detailTarget={detailTarget}
+          detailOnMount
         />
       </PopoverContent>
     </Popover>

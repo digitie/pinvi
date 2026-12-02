@@ -15,6 +15,7 @@ import {
   type PlaceDetailsState,
 } from '@/lib/usePlaceDetails';
 import { useMinuteNow, usePoiWeather } from '@/lib/usePoiWeather';
+import { usePoiWeatherDetail } from '@/lib/usePoiWeatherDetail';
 import {
   activeAlerts,
   cardIntroduction,
@@ -484,6 +485,11 @@ export function PlaceInfoPanel({
   const [openSection, setOpenSection] = useState<SectionKey | null>(null);
   const weather = usePoiWeather(tripId, poi.poi_id);
   const card = 'card' in weather ? weather.card : null;
+  // "날씨·예보" 항목을 펼친 뒤에만 weather 직접 상세를 읽는다(ADR-086). 요약 줄·특보 표시는 기본 카드 그대로다.
+  const [weatherDetail, reloadWeatherDetail] = usePoiWeatherDetail(
+    { tripId, poiId: poi.poi_id },
+    { enabled: openSection === 'weather' },
+  );
   const now = useMinuteNow();
   const alerts = useMemo(() => activeAlerts(card, now), [card, now]);
   const { state, refreshState, refresh } = usePlaceDetails(tripId, poi.poi_id);
@@ -509,10 +515,13 @@ export function PlaceInfoPanel({
       badgeLabel: alerts.length > 0 ? '특보 있음' : undefined,
       content: (
         <WeatherForecastBody
-          card={card}
-          loading={weather.status === 'loading'}
-          failed={weather.status === 'error'}
-          onRefresh={weather.refresh}
+          card={weatherDetail ?? card}
+          loading={!weatherDetail && weather.status === 'loading'}
+          failed={!weatherDetail && weather.status === 'error'}
+          onRefresh={() => {
+            reloadWeatherDetail();
+            weather.refresh();
+          }}
         />
       ),
     },

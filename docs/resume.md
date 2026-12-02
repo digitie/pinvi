@@ -1,3 +1,9 @@
+## 2026-12-02 (claude) — 장소 날씨 상세 weather 직접(ADR-086) — 다음 한 작업
+
+- 브랜치 `feat/weather-detail-direct`(origin/main `198b5ba8` 위). 세부 `docs/integrations/kor-travel-weather.md` §10.
+- 다음 한 작업: PR CI green → 적대 리뷰 2인 → N150 mocked e2e(예보 팝업·날짜 칩 팝업은 꺼짐이면 요청 0건) → weather 운영
+  `KOR_TRAVEL_WEATHER_SERVICE_READ_TOKEN` + Manager #672 배선 뒤 켜서 확인. 모바일 앱 상세는 후속.
+
 ## 2026-12-02 (claude) — 공항·지하철역 장소 상세 transport 직접(ADR-086) — 다음 한 작업
 
 - 브랜치 `feat/airport-station-detail-transport`(origin/main `90ae97cc` 위, 로컬 커밋 2개 — push·PR 전): Map 31292c6f 재vendor +

@@ -3,6 +3,7 @@
 import { WeatherForecastPopup } from '@/components/weather/WeatherForecastPopup';
 import { WeatherIcon } from '@/components/weather/WeatherIcon';
 import { useMinuteNow, usePoiWeather } from '@/lib/usePoiWeather';
+import { usePoiWeatherDetail } from '@/lib/usePoiWeatherDetail';
 import {
   activeAlerts,
   conditionLabel,
@@ -104,11 +105,15 @@ export interface PoiWeatherBadgeProps {
   className?: string;
 }
 
-/** 여행 장소 하나의 날씨 배지 + 눌렀을 때 여는 예보 팝업. */
+/**
+ * 여행 장소 하나의 날씨 배지 + 눌렀을 때 여는 예보 팝업. 배지는 늘 보이는 기본 카드(Map 경로)를 읽고, 팝업은 연 뒤에
+ * weather 직접 상세(ADR-086)가 오면 그것으로 바꿔 그린다 — 오기 전·꺼짐·실패면 기본 카드 그대로다.
+ */
 export function PoiWeatherBadge({ tripId, poiId, placeName, className }: PoiWeatherBadgeProps) {
   const weather = usePoiWeather(tripId, poiId);
   const [open, setOpen] = useState(false);
   const card = 'card' in weather ? weather.card : null;
+  const [detail, reloadDetail] = usePoiWeatherDetail({ tripId, poiId }, { enabled: open });
   return (
     <>
       <WeatherBadge
@@ -121,10 +126,13 @@ export function PoiWeatherBadge({ tripId, poiId, placeName, className }: PoiWeat
         open={open}
         onClose={() => setOpen(false)}
         placeName={placeName}
-        card={card}
-        loading={weather.status === 'loading'}
-        failed={weather.status === 'error'}
-        onRefresh={weather.refresh}
+        card={detail ?? card}
+        loading={!detail && weather.status === 'loading'}
+        failed={!detail && weather.status === 'error'}
+        onRefresh={() => {
+          reloadDetail();
+          weather.refresh();
+        }}
       />
     </>
   );

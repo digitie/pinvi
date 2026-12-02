@@ -2499,6 +2499,10 @@ function TripPlanPanel({ viewModel }: { viewModel: TripDetailView2Model }) {
               const refreshDayWeather = firstPoi?.feature_id
                 ? () => refreshTripWeather(tripId, day.day_index, firstPoi.poi_id, reload)
                 : undefined;
+              // 열어서 보는 날짜 날씨 상세(팝업·"+N"·지난 날 시간대별)는 같은 첫 장소를 weather에서 직접 읽는다(ADR-086).
+              const dayWeatherDetailTarget = firstPoi?.feature_id
+                ? { tripId, poiId: firstPoi.poi_id }
+                : null;
               const dayOrder = dayOrders.find((order) => order.dayIndex === day.day_index)!;
               // 일자 전체가 놓을 자리다(접힌 일자 줄·빈 일자 포함) — 행 위가 아니면 그 일자 맨 끝.
               const appendTarget = { dayIndex: day.day_index, beforePoiId: null };
@@ -2597,6 +2601,7 @@ function TripPlanPanel({ viewModel }: { viewModel: TripDetailView2Model }) {
                               date={day.effective_date}
                               onRefresh={refreshDayWeather}
                               interactive={!active}
+                              detailTarget={dayWeatherDetailTarget}
                             />
                             <TripDayControls
                               selectedDay={day}
@@ -2631,6 +2636,7 @@ function TripPlanPanel({ viewModel }: { viewModel: TripDetailView2Model }) {
                         label="날짜 날씨"
                         compact={mobileWebLayout}
                         onRefresh={refreshDayWeather}
+                        detailTarget={dayWeatherDetailTarget}
                       />
                       <MapSearchBox onSelect={handleAddPlace} getBias={getSearchBias} />
                       <TripDayOptimize

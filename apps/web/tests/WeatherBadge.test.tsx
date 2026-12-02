@@ -6,6 +6,7 @@ import { PoiWeatherBadge, WeatherBadge } from '@/components/weather/WeatherBadge
 import { WeatherForecastPopup } from '@/components/weather/WeatherForecastPopup';
 import { TripPoiList } from '@/components/trips/TripPoiList';
 import { __resetPoiWeatherForTest, refreshPoiWeather } from '@/lib/usePoiWeather';
+import { __resetPoiWeatherDetailForTest } from '@/lib/usePoiWeatherDetail';
 
 const NOW = Date.parse('2026-11-16T03:00:00Z'); // 12:00 KST
 
@@ -75,6 +76,8 @@ const CARD: FeatureWeatherCard = {
 };
 
 beforeEach(() => {
+  // 상세(ADR-086)는 꺼진 배포처럼 — 이 시험은 기본 카드만 다룬다(네트워크로 나가지 않게).
+  __resetPoiWeatherDetailForTest();
   // Date만 고정한다 — 타이머까지 가짜로 바꾸면 waitFor·Promise가 멈춘다.
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(NOW);

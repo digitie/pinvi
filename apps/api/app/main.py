@@ -25,6 +25,7 @@ from app.clients.kor_travel_map_curation import (
 from app.clients.kor_travel_map_feature_request import feature_request_service_client_lifespan
 from app.clients.kor_travel_transport import kor_travel_transport_client_lifespan
 from app.clients.kor_travel_weather import kor_travel_weather_client_lifespan
+from app.clients.kor_travel_weather_detail import kor_travel_weather_detail_client_lifespan
 from app.clients.naver_local import naver_local_client_lifespan
 from app.core.config import settings
 from app.core.errors import http_exception_handler, validation_exception_handler
@@ -78,6 +79,8 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         # T-365에서 제거됨). T-368(지도 marker) flag가 꺼져 있어도 client는 항상
         # 준비해 둔다 — httpx.AsyncClient 하나 생성뿐이라 비용이 없다.
         kor_travel_weather_client_lifespan(app),
+        # ADR-086 — 열어서 보는 장소 날씨 상세(weather service 표면). token이 없으면 client 없이(기능 꺼짐) 기동한다.
+        kor_travel_weather_detail_client_lifespan(app),
         # ADR-086 — 주유소 상세 가격 비교·이력. 설정이 없으면 client 없이(기능 꺼짐) 기동한다.
         kor_travel_transport_client_lifespan(app),
         kakao_local_client_lifespan(app),
