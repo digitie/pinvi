@@ -12,6 +12,49 @@
   (`feature_place_transport_rest_areas_job` — `transport_ref`를 쓰는 것은 Valkey 상태 job이 아니라 이 PG job이다) → 휴게소 feature
   215건 모두 `transport_ref kind=rest_area` 확인.
 
+## 2026-12-03 (claude) — Expo 58.1.1 정렬(expo-doctor 외부 drift 재발)
+
+- 출처: Expo가 SDK 58 patch를 내 기대 버전이 다시 올랐다(`expo` ~58.1.1, `expo-location` ~58.0.24, `expo-router` ~58.0.34).
+  코드 변경 없이 required `mobile-doctor`가 실패해 Aggregate CI를 막았다(#854 등). 2026-11-27 #808과 같은 종류.
+- root·mobile `package.json` 정확 핀과 `scripts/check-mobile-styling.mjs` 고정값을 같은 값으로 올리고 lockfile을 갱신했다. lock 변경은
+  expo 계열과 그 전이 의존성뿐(`@expo/cli`·`@expo/metro`(중첩 metro 0.88.1)·`@expo/metro-config`·`babel-preset-expo`·`expo-modules-core`·
+  `expo-server`·`expo-file-system`·`noxcturnal` 0.2.2 등). npm이 덤으로 올린 `@babel/*`·`react-native-gesture-handler`·`ws`는 요구 범위가
+  바뀌지 않아 원래 버전으로 되돌렸다(`npm install --package-lock-only` 재실행해도 lock 불변). 앱 코드 변경 없음.
+- 시험(WSL Docker, node 26.13.1·npm 12.0.1): `npm ci`, expo-doctor 20/20, lockfile 무결성·styling guard, mobile check:dependencies·doctor·
+  typecheck·lint·test(66)·export:web, `npm ls`, 전체 typecheck·web test.
+- 배포: 모바일 다음 앱 빌드. 서버 이미지 영향 없음.
+
+## 2026-12-03 (claude) — Map 휴게소 정체 변화(ADR-136) 뒤 PinVi POI 재매핑 도구
+
+- 계기: Map #1604 + transport 휴게소 re-key 뒤 Map PG가 옛 휴게소 215건을 퇴역시키고 새 UUID로 다시 만든다(redirect 없음). PinVi
+  여행·추천 POI의 옛 UUID는 batch 해석에서 `retired`가 된다. Map §5는 4a(큐레이션) 뒤 "UUID 짝을 PinVi POI 재매핑에 넘긴다".
+- 저장 위치 조사: `trip_day_pois`·`curated_plan_pois`(`feature_id` + UUID shadow `feature_uuid`), `feature_suggestions`(옮기지
+  않음 — M05 규칙), `weather_location_links`·process-local feature 캐시(캐시라 옮기지 않음), M05·큐레이션 영수증(append-only).
+- `app.services.rest_area_identity_remap` + `python -m app.commands.rest_area_identity_remap`: dry-run 기본, `--apply`는 활성 admin
+  행위자·사유 필수, `--expect-pairs`. 분류 `found/remappable/ambiguous/unpaired/conflict/curation_bound/already_new` — M05와 같은
+  축 규칙(UUID 정본, shadow는 이동만), 영수증에 묶인 추천 POI는 건드리지 않음. 행마다 `admin_audit_log` 한 줄(같은 `request_id`).
+- 입력: Map에 짝 API가 없어 짝 파일(`kor-travel-map.rest-area-identity-pairs.v1`)을 받는다 — 형식·Map SQL·순서는
+  `docs/runbooks/rest-area-identity-remap.md`. 파일은 fail-close 검증(짝 옛 UUID ⊆ 퇴역 목록, 새 UUID ∉ 퇴역/옛).
+- 검증: unit(파일 검증·분류) 로컬 통과. 통합 시험(실제 PG, dry-run·적용·감사·멱등)은 로컬 Docker bridge 네트워크 장애로 못 돌렸다 — CI.
+- 리뷰 반영(prod/data·정확성): 짝 파일에 `active_rest_area_feature_uuids` — 새 UUID는 살아 있는 휴게소여야 하고 옛 둘이 한 새
+  UUID로 모이면 거부. `--apply`에 `--expect-pairs`·`--expect-ambiguous`·`--expect-sha256` 필수(dry-run이 sha256 출력, 불일치는 DB
+  전에 종료 2). 여행 POI `feature_link_broken_at`을 지우고 감사 before에 남김. runbook: 재-dry-run `remappable>0`이면 한 번 더
+  적용, 순서에 PG `feature_place_transport_rest_areas_job` 명시, 남는 사본(`feature_snapshot`·`trip_poi_place_details`) 설명,
+  request_id 단위 되돌리기 SQL(수 불일치면 전부 rollback — 통합 시험이 runbook 블록을 그대로 실행).
+
+## 2026-12-03 (claude) — ETL: provider 형식 변경(schema drift)은 Dagster 재시도 없이 바로 실패
+
+- 계기: 모든 `python-*-api`가 검증된 필드가 응답의 모든 행에서 사라지면 `*SchemaDriftError`(`retryable=False`)를 낸다(kasi는
+  #851 핀 `132ff7c2`부터). `pinvi_kasi_special_days`의 `RetryPolicy(max_retries=3, 60s 지수)`는 같은 답을 세 번 더 받으려고 약 11분을
+  기다리고 할당량을 쓴다.
+- `apps/etl/pinvi/etl/provider_errors.py`: `find_provider_drift_error`(cause·context·ExceptionGroup을 순환 안전하게 탐색, 기준 =
+  `retryable is False` + 이름 `*SchemaDriftError` 또는 `result_code == "SCHEMA_DRIFT"`), `fail_fast_on_provider_drift(provider)`가
+  `Failure(allow_retries=False)`로 바꾼다(metadata = provider·오류 이름·endpoint·빠진 필드 이름, 값 없음). 재시도 가능·판단 불가
+  (`retryable=None`) 오류와 이미 `Failure`인 예외는 그대로 둔다.
+- 적용: python-*-api client를 부르는 ETL asset은 KASI 특일 하나다(weather horizon·telegram planner는 PinVi/weather HTTP라 대상 밖).
+  시험은 실제 `kasi.parser.parse_function_response`가 낸 drift로 asset을 돌려 `allow_retries=False`·client/engine 정리를 확인하고,
+  provider resource를 쓰는 asset이 helper를 빠뜨리면 깨지는 구조 시험을 둔다.
+
 ## 2026-12-03 (claude) — Map acf20df8 재vendor(user·admin/full·service) — 휴게소 transport_ref·fuel_prices 목록 짝
 
 - 계기: n150 회전(Map acf20df8 + PinVi d769ede1)이 preflight에서 거절 — "rotation pair contract admin digest differs"
