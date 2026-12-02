@@ -7,17 +7,22 @@
  *
  * - NEAR-046(API): 로그인한 세션으로 주요 고속도로 구간 몇 곳의 rest_area 레이어를 직접 묻고, 휘발유·경유 가격이
  *   있는 휴게소 비율이 `MIN_FUEL_PRICE_RATIO_PCT` 이상인지, 레이어 `fuel_price_freshness`가 있고 stale이 아닌지 본다.
- * - NEAR-047(UI): 탐색 지도의 '휴게소 유가' 칩만 켜고 기흥휴게소로 가서 그 휴게소의 유가 마커 → 상세보기 → 가격
- *   목록에 '원' 단위 숫자가 보이는지 본다. 휴게소 transport 대화상자는 2026-11-16 지도에서 뺐으므로(NEAR-006 blocked)
- *   사용자가 휴게소 유가를 보는 화면은 Map `price` feature('○○휴게소 유가') 상세 카드뿐이다.
+ * - NEAR-047(UI): 탐색 지도의 '휴게소' 분류 칩(`map-group-chip-06040100`)만 켜고 기흥휴게소로 가서 그 휴게소 **장소** 마커 →
+ *   상세보기 → 상세의 휴게소 칸(`feature-detail-card-body-rest-area`)에 방향별 주유소 가격이 '원' 단위로 보이는지 본다.
+ *   소유자 결정(2026-12-02): 휴게소는 장소 칩으로 보고 유가·먹거리는 장소 상세에서 본다. 옛 '휴게소 유가' kind 칩과 Map
+ *   `price` feature('○○휴게소 유가')는 없다 — Map migration 419가 PG 유가 feature를 퇴역시켰고(2026-10-24) PinVi는 그 칩을
+ *   뺐다(feat/rest-area-chip). 휴게소 transport 대화상자는 2026-11-16 지도에서 뺀 그대로다(NEAR-006 blocked).
+ *
+ * `fuel_prices`는 Map #1604(ADR-136)부터 목록이다(양방향 휴게소는 방향마다 주유소 한 곳). NEAR-046은 옛 단일 객체와 목록을
+ * 모두 센다(PinVi 레이어 응답이 어느 쪽이든).
  *
  * **상위 수정이 배포되기 전에는 prod에서 실패하는 것이 맞다.** 데이터가 비었다고 skip하지 않는다 — 실패 메시지는
  * "휴게소 유가 연결률 X% < 기준 Y%"처럼 무엇이 빠졌는지를 그대로 말한다. 측정값은 annotation으로 남긴다.
  *
- * UI reference: apps/web/components/map/MapFilterChips.tsx(`map-kind-chip-price`),
- * ExploreFeatureMarker.tsx(`data-interaction-id="feature:<id>"`), FeatureDetailCardBody.tsx
- * (`feature-detail-card-body-price`). API: apps/api/app/api/v1/transport.py, packages/schemas/src/transport.ts
- * (`RestAreaItemSchema.fuel_prices`, `TransportLayerResultSchema.fuel_price_freshness`).
+ * UI reference: apps/web/lib/exploreKindFilters.ts(`EXPLORE_CATEGORY_GROUPS` '휴게소' 06040100),
+ * ExploreFeatureMarker.tsx(`data-interaction-id="feature:<id>"`), RestAreaPlaceInsights.tsx
+ * (`feature-detail-card-body-rest-area-fuel-station`). API: apps/api/app/api/v1/transport.py(`/transport/rest-areas/by-place`),
+ * packages/schemas/src/transport.ts(`RestAreaPlaceDetailResponseSchema`, `TransportLayerResultSchema.fuel_price_freshness`).
  */
 import { expect, test, type Response } from '@playwright/test';
 import { dismissFeaturePopup, loginAsUser, shot, waitForRequest } from '../../helpers/live';
@@ -48,8 +53,12 @@ const CORRIDORS = [
 
 /** NEAR-047 대상 — Map 검색의 정확 일치 장소(끝의 '(부산방향)' 같은 괄호는 비교에서 뺀다). */
 const UI_REST_AREA = '기흥휴게소';
-const UI_PRICE_NAME_RE = /기흥.*유가/;
+const UI_REST_AREA_NAME_RE = /^기흥휴게소/;
+/** 지도 '휴게소' 분류 칩 — 고속도로 휴게소(Map이 적재하는 06040101이 그 하위). */
+const REST_AREA_GROUP = '06040100';
+const REST_AREA_PREFIX = '060401';
 const WON_PRICE_RE = /\d[\d,]*(\.\d+)?\s*원/;
+const ID = 'feature-detail-card-body-rest-area';
 
 interface RestAreaFuelPrices {
   gasoline_price?: number | null;
@@ -65,7 +74,8 @@ interface RestAreaItem {
   name: string;
   route_name?: string | null;
   has_gas_station?: boolean | null;
-  fuel_prices?: RestAreaFuelPrices | null;
+  /** 옛 단일 객체 또는 목록(Map #1604, ADR-136 — 방향마다 한 행). */
+  fuel_prices?: RestAreaFuelPrices | RestAreaFuelPrices[] | null;
 }
 
 interface Freshness {
@@ -85,18 +95,32 @@ interface RestAreaLayer {
 
 const positive = (v: number | null | undefined): boolean => typeof v === 'number' && v > 0;
 
-/** 휘발유 또는 경유 가격이 하나라도 있으면 "유가가 연결된" 휴게소다(LPG만 있는 곳은 세지 않는다). */
-function hasFuelPrice(item: RestAreaItem): boolean {
+const stationsOf = (item: RestAreaItem): RestAreaFuelPrices[] => {
   const p = item.fuel_prices;
-  return !!p && (positive(p.gasoline_price) || positive(p.diesel_price));
+  return p == null ? [] : Array.isArray(p) ? p : [p];
+};
+
+/** 휘발유 또는 경유 가격이 하나라도 있는 주유소가 있으면 "유가가 연결된" 휴게소다(LPG만 있는 곳은 세지 않는다). */
+function hasFuelPrice(item: RestAreaItem): boolean {
+  return stationsOf(item).some((p) => positive(p.gasoline_price) || positive(p.diesel_price));
 }
 
-/** 상세 카드 응답 중 price arm(packages/schemas/src/feature.ts `PriceDetailCardSchema`). */
-interface PriceCard {
+/** 상세 카드 응답 중 휴게소 장소에 필요한 필드(packages/schemas/src/feature.ts `PlaceDetailCardSchema`). */
+interface RestAreaCard {
   kind: string;
   name: string;
-  unit?: string | null;
-  items?: Array<{ name: string; price: string | number | null }>;
+  category?: string | null;
+  rest_area_insights_available?: boolean;
+}
+
+/** `GET /transport/rest-areas/by-place` 응답(packages/schemas/src/transport.ts `RestAreaPlaceDetailResponseSchema`). */
+interface RestAreaPlaceBody {
+  data: {
+    rest_area_feature_id: string;
+    name: string;
+    fuel_stations: Array<RestAreaFuelPrices & { label?: string | null }>;
+    fuel_price_freshness?: Freshness | null;
+  };
 }
 
 test.describe('NEAR 휴게소 유가 연결(prod read-only)', () => {
@@ -173,17 +197,19 @@ test.describe('NEAR 휴게소 유가 연결(prod read-only)', () => {
     ).toBeGreaterThanOrEqual(MIN_FUEL_PRICE_RATIO_PCT);
   });
 
-  test('NEAR-047 탐색 지도 기흥휴게소 유가 마커 → 상세 카드에 원 단위 가격', async ({
+  test("NEAR-047 탐색 지도 '휴게소' 칩 → 기흥휴게소 장소 → 상세에 방향별 원 단위 유가", async ({
     page,
   }, ti) => {
     desktopOnly(); // 마커 클릭 → popup → 상세보기는 desktop 흐름(SRCH-044와 같음)
     await gotoExplore(page);
 
-    // '휴게소 유가' 칩만 켠 viewport의 price 항목을 모은다(관찰만, 가로채지 않는다).
-    const kindsOf = (r: Response) => new URL(r.url()).searchParams.getAll('kinds');
+    // '휴게소' 칩만 켠 viewport의 장소를 모은다(관찰만, 가로채지 않는다).
+    const groupsOf = (r: Response) => new URL(r.url()).searchParams.getAll('category_groups');
+    const restAreaOnly = (r: Response) =>
+      isInBoundsResponse(r) && groupsOf(r).join(',') === REST_AREA_GROUP;
     const seen = new Map<string, InBoundsItem>();
     page.on('response', (r) => {
-      if (!isInBoundsResponse(r) || !r.ok() || kindsOf(r).join(',') !== 'price') return;
+      if (!restAreaOnly(r) || !r.ok()) return;
       readInBounds(r)
         .then(({ items }) => {
           for (const item of items) seen.set(item.feature_id, item);
@@ -191,41 +217,50 @@ test.describe('NEAR 휴게소 유가 연결(prod read-only)', () => {
         .catch(() => undefined);
     });
 
-    const chip = page.getByTestId('map-kind-chip-price');
-    await expect(chip).toContainText('휴게소 유가');
-    const priceOnly = page.waitForResponse(
-      (r) => isInBoundsResponse(r) && kindsOf(r).join(',') === 'price',
-      {
-        timeout: 45_000,
-      },
-    );
+    const chip = page.getByTestId(`map-group-chip-${REST_AREA_GROUP}`);
+    await expect(chip, "'휴게소' 칩이 있다(feat/rest-area-chip 배포 뒤)").toHaveText('휴게소');
+    // 옛 '휴게소 유가' kind 칩은 없다.
+    await expect(page.getByTestId('map-kind-chip-price')).toHaveCount(0);
+    const first = page.waitForResponse(restAreaOnly, { timeout: 45_000 });
     await chip.click();
     await expect(chip).toHaveAttribute('aria-pressed', 'true');
-    expect((await priceOnly).status(), "'휴게소 유가' 칩 in-bounds HTTP").toBe(200);
+    const firstRes = await first;
+    expect(firstRes.status(), "'휴게소' 칩 in-bounds HTTP").toBe(200);
+    const { items: firstItems } = await readInBounds(firstRes);
+    expect(
+      firstItems.filter(
+        (i) => i.kind !== 'place' || !(i.category ?? '').startsWith(REST_AREA_PREFIX),
+      ),
+      "'휴게소' 칩은 고속도로 휴게소 장소만 준다",
+    ).toEqual([]);
 
-    // 검색으로 기흥휴게소(zoom 15)에 간다 — 휴게소 유가 feature는 휴게소 장소의 좌표를 물려받는다(Map krex).
+    // 검색으로 기흥휴게소(zoom 15)에 간다.
     await searchAndFly(page, UI_REST_AREA);
     await dismissFeaturePopup(page);
 
     const match = (): InBoundsItem | undefined =>
       [...seen.values()].find(
-        (i) => i.kind === 'price' && i.coord && UI_PRICE_NAME_RE.test(i.name),
+        (i) =>
+          i.kind === 'place' &&
+          i.coord &&
+          (i.category ?? '').startsWith(REST_AREA_PREFIX) &&
+          UI_REST_AREA_NAME_RE.test(i.name),
       );
-    // 이동 후 viewport 조회(debounce)를 기다린다 — 메시지에 그때까지 본 price 이름을 싣기 위해 직접 돈다.
+    // 이동 후 viewport 조회(debounce)를 기다린다 — 메시지에 그때까지 본 이름을 싣기 위해 직접 돈다.
     let found = match();
     for (const deadline = Date.now() + 30_000; !found && Date.now() < deadline; found = match()) {
       await page.waitForTimeout(500);
     }
     expect(
       found,
-      `${UI_REST_AREA} '휴게소 유가' 마커가 지도에 없다 — 본 price 항목: ${JSON.stringify(
+      `${UI_REST_AREA} 휴게소 장소 마커가 지도에 없다 — 본 휴게소: ${JSON.stringify(
         [...seen.values()].map((i) => i.name).slice(0, 10),
       )}`,
     ).toBeTruthy();
     const target = found!;
     ti.annotations.push({
       type: 'rest-area-fuel-ui',
-      description: `marker=${target.name} (${target.feature_id})`,
+      description: `marker=${target.name} (${target.feature_id}, ${String(target.category)})`,
     });
 
     const marker = page.locator(
@@ -233,26 +268,49 @@ test.describe('NEAR 휴게소 유가 연결(prod read-only)', () => {
     );
     await expect(marker, `${target.name} 마커가 그려졌다`).toBeVisible({ timeout: 15_000 });
     await marker.click();
+    const restAreaRes = page
+      .waitForResponse(
+        (r) => new URL(r.url()).pathname.endsWith('/transport/rest-areas/by-place'),
+        {
+          timeout: 45_000,
+        },
+      )
+      .catch(() => null);
     const { card: raw } = await openDetailFromPopup(page);
-    const card = raw as unknown as PriceCard;
-    const items = card.items ?? [];
+    const card = raw as unknown as RestAreaCard;
+    expect(card.kind).toBe('place');
+    expect(card.category, '고속도로 휴게소 분류').toBe('06040101');
+    expect(
+      card.rest_area_insights_available,
+      '상세 카드 rest_area_insights_available=true(PINVI_KOR_TRAVEL_MAP_TRANSPORT_ENABLED 켜짐 + 이 기능 배포)',
+    ).toBe(true);
+
+    const res = await restAreaRes;
+    expect(res, '/transport/rest-areas/by-place 요청이 있다').not.toBeNull();
+    expect(res!.status(), '/transport/rest-areas/by-place HTTP').toBe(200);
+    const body = (await res!.json()) as RestAreaPlaceBody;
+    const stations = body.data.fuel_stations;
+    const fresh = body.data.fuel_price_freshness ?? null;
     ti.annotations.push({
       type: 'rest-area-fuel-ui',
-      description: `detail-card kind=${card.kind} unit=${String(card.unit ?? null)} items=${JSON.stringify(items)}`,
+      description:
+        `rest_area=${body.data.rest_area_feature_id} stations=${JSON.stringify(stations)} ` +
+        `fuel_price_freshness=${fresh ? `age ${fresh.age_seconds}s stale=${String(fresh.stale)}` : 'null'}`,
     });
-    expect(card.kind).toBe('price');
-    await expect(modal.title(page)).toContainText('유가');
     expect(
-      items.length,
-      `휴게소 유가 상세 카드에 가격 행이 없다(${card.name}: items=0, unit=${String(card.unit ?? null)}) — 화면에 원 단위 유가가 보이지 않는다`,
+      stations.length,
+      `${body.data.name}에 이어진 주유소 유가가 없다(fuel_stations=0) — Map #1604(0615 표준 코드 연결) 배포 전이면 실패가 맞다`,
     ).toBeGreaterThan(0);
-    const list = modal.field(page, 'price');
-    await expect(list).toBeVisible();
-    const text = ((await list.textContent()) ?? '').replace(/\s+/g, ' ');
-    expect(
-      WON_PRICE_RE.test(text),
-      `휴게소 유가 가격 목록에 '원' 단위 숫자가 없다: "${text}"`,
-    ).toBe(true);
-    await shot(page, 'NEAR-047', 'rest-area-fuel-card');
+
+    const section = modal.body(page).getByTestId(ID);
+    await expect(section).toHaveAttribute('data-state', 'ok', { timeout: 15_000 });
+    const firstStation = section.getByTestId(`${ID}-fuel-station`).first();
+    await expect(firstStation).toBeVisible();
+    const text = ((await firstStation.textContent()) ?? '').replace(/\s+/g, ' ');
+    expect(WON_PRICE_RE.test(text), `휴게소 주유소 칸에 '원' 단위 숫자가 없다: "${text}"`).toBe(
+      true,
+    );
+    await expect(section.getByTestId(`${ID}-fuel-station`)).toHaveCount(stations.length);
+    await shot(page, 'NEAR-047', 'rest-area-place-fuel');
   });
 });

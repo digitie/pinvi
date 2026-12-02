@@ -13,6 +13,10 @@
   feature는 `detail`이 비어 있다(가격은 목록 응답 `price_summary`에만) — NEAR-047은 상위 수정 뒤에도 "가격 행이 없다"로 실패할 수
   있다. tasks T-REST-AREA-FUEL ②.
 - 검증: Linux(WSL, Node 26 container) `tsc --noEmit`·eslint(바꾼 spec)·`test:e2e:live-catalog:index`. Playwright 미실행(N150 전용, 소유자가 실행).
+- 개정(같은 날, 소유자 결정 — 휴게소는 장소 칩, 유가·먹거리는 장소 상세): NEAR-047을 '휴게소' 분류 칩(`map-group-chip-06040100`) →
+  기흥휴게소 **장소** 마커 → 상세 → `feature-detail-card-body-rest-area-fuel-station`에 원 단위 가격으로 다시 썼다. 옛 전제('휴게소 유가'
+  칩·Map price feature)는 Map 419 퇴역으로 없고 PinVi `feat/rest-area-chip`이 그 칩을 뺀다 — 위 "발견"의 `_price_items` 경로는 더 쓰지
+  않는다. NEAR-046은 `fuel_prices` 옛 단일 객체와 Map #1604 목록을 모두 센다. 배포 순서: Map #1604 → PinVi feat/rest-area-chip → 실행.
 
 ## 2026-12-02 (claude) — 공항·지하철역 상세: 적대 리뷰 2건(차단 없음) 반영 (#844)
 
