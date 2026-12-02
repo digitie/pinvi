@@ -1,10 +1,10 @@
 ## 2026-12-02 (claude) — 지도 '휴게소' 칩 + 휴게소 장소 상세 — 다음 한 작업
 
-- 브랜치 `feat/rest-area-chip`(#848 `fix/rest-area-fuel-prices-list` 위로 rebase — #848 머지 뒤 main으로). 정상 경로 = Map #1604 `transport_ref`(rest_area) 상태 id, 이름 매칭은 임시 폴백(T-REST-AREA-REF). 설계 `docs/architecture/explore-map-category-chips.md` §9, API
+- 브랜치 `feat/rest-area-chip`(origin/main `5df63974` 위 — #848 squash 머지·배포 뒤 rebase). 정상 경로 = Map #1604 `transport_ref`(rest_area) 상태 id, 이름 매칭은 임시 폴백(T-REST-AREA-REF). 설계 `docs/architecture/explore-map-category-chips.md` §9, API
   `docs/api/transport.md` "휴게소 장소 상세". '휴게소 유가' kind 칩·서버 기본 `price` 제거 포함.
 - 다음 한 작업: PR CI green → 적대 리뷰 2인 → N150 mocked `test:e2e:map-canvas`('휴게소 장소 상세 시트' 5건 + '탐색 지도 분류
   칩은 휴게소 하나로…') → Map #1604 배포(유가 연결) 뒤 이 PR 배포 → live NEAR-046·047(#847 브랜치, NEAR-047은 '휴게소' 칩 흐름).
-  #848(`fix/rest-area-fuel-prices-list`) 위에 쌓였다 — #848 머지 뒤 main으로 rebase. 모바일 지도 칩은 범위 밖.
+  #848은 main에 머지·배포됨(`5df63974`). 모바일 지도 칩은 범위 밖.
 ## 2026-12-02 (claude) — 휴게소 `fuel_prices` 목록 관용(Map #1604 선행) — 다음 한 작업
 
 - 브랜치 `fix/rest-area-fuel-prices-list`(origin/main `7193cd1b` 위, PR #848 — 해석·정규화만). API·zod가 목록·옛 객체·null 모두 받고 안에서는 목록, 절반 넘는 항목
