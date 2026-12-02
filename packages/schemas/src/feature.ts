@@ -479,10 +479,31 @@ export const FerryPortTransportRefSchema = z.object({
   port_id: transportText,
 });
 
+/**
+ * 고속도로 휴게소(06040101) — Map 휴게소 상태 id(Map #1604, ADR-136). `state_feature_id`로 `/transport/rest-areas/{id}`를
+ * 바로 부른다(이름 매칭 폴백 불필요). 아직 Map 계약 vendor 전이라 서버가 선택으로 싣는다.
+ */
+export const RestAreaTransportRefSchema = z.object({
+  kind: z.literal('rest_area'),
+  natural_key: transportText,
+  state_feature_id: z
+    .string()
+    .min(1)
+    .max(128)
+    .regex(/^[A-Za-z0-9_-]+$/),
+  std_rest_code: z
+    .string()
+    .regex(/^[0-9]{6}$/)
+    .nullable()
+    .optional(),
+});
+export type RestAreaTransportRef = z.infer<typeof RestAreaTransportRefSchema>;
+
 export const TransportRefSchema = z.discriminatedUnion('kind', [
   AirportTransportRefSchema,
   RailStationTransportRefSchema,
   FerryPortTransportRefSchema,
+  RestAreaTransportRefSchema,
 ]);
 export type TransportRef = z.infer<typeof TransportRefSchema>;
 
@@ -513,8 +534,9 @@ export const PlaceDetailCardSchema = z.object({
   airport_insights_available: z.boolean().optional().catch(undefined),
   station_timetable_available: z.boolean().optional().catch(undefined),
   /**
-   * 고속도로 휴게소(Map `06040101`) — 서버가 Map transport 표면을 켜 두었고 이름·좌표가 있으면 true. 그때만 웹이
-   * `/transport/rest-areas/by-place`로 방향별 유가·먹거리·편의시설을 부른다(소유자 결정 2026-12-02).
+   * 고속도로 휴게소(Map `06040101`) — 서버가 Map transport를 부를 수 있고(플래그 + service token) `transport_ref.kind="rest_area"`가
+   * 있거나 이름 매칭 폴백이 켜져 있으면 true. 웹은 그때만 칸을 그린다: 키가 있으면 `/transport/rest-areas/{state_feature_id}`,
+   * 없으면 임시 폴백 `/transport/rest-areas/by-place`(소유자 결정 2026-12-02).
    */
   rest_area_insights_available: z.boolean().optional().catch(undefined),
 });

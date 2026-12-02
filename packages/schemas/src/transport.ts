@@ -249,38 +249,6 @@ export const TransportDetailResponseSchema = z.object({
 });
 export type TransportDetailResponse = z.infer<typeof TransportDetailResponseSchema>;
 
-/**
- * 휴게소 주유소 한 곳(장소 상세). 양방향 휴게소는 방향마다 한 곳이다(Map ADR-136). `label`은 서버가 정한 표시 이름
- * ("부산 방향") — null이면 화면이 "주유소 N"으로 부른다.
- */
-export const RestAreaFuelStationSchema = RestAreaFuelPricesSchema.extend({
-  service_area_name: optionalText,
-  direction: optionalText,
-  label: optionalText,
-});
-export type RestAreaFuelStation = z.infer<typeof RestAreaFuelStationSchema>;
-
-/**
- * `GET /transport/rest-areas/by-place` — 지도 장소(고속도로 휴게소)의 방향별 유가·먹거리·편의시설. 서버가 장소 이름·좌표로
- * Map transport 휴게소를 찾는다. `rest_area_feature_id`는 transport 상태 id(`f_global_…`)라 POI·`/features/{id}`로
- * 흘려보내지 않는다(ADR-076 D7).
- */
-export const RestAreaPlaceDetailResponseSchema = z.object({
-  rest_area_feature_id: z.string(),
-  name: z.string(),
-  route_name: optionalText,
-  direction: optionalText,
-  phone: optionalText,
-  has_gas_station: optionalBool,
-  has_lpg_station: optionalBool,
-  has_ev_charger: optionalBool,
-  fuel_stations: z.array(RestAreaFuelStationSchema).default([]),
-  freshness: TransportFreshnessSchema,
-  fuel_price_freshness: TransportFreshnessSchema.nullable().optional(),
-  food: RestAreaFoodSchema.nullable().optional(),
-});
-export type RestAreaPlaceDetailResponse = z.infer<typeof RestAreaPlaceDetailResponseSchema>;
-
 export const FuelPriceHistoryPointSchema = z.object({
   product_key: z.string(),
   product_name: z.string().nullable().optional(),

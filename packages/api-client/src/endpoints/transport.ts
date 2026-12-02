@@ -5,7 +5,6 @@ import {
   FuelStationPriceDistributionResponseSchema,
   FuelStationPriceTrendResponseSchema,
   RailStationTimetableResponseSchema,
-  RestAreaPlaceDetailResponseSchema,
   TransportDetailResponseSchema,
   TransportMarkersInBoundsResponseSchema,
   TransportMarkersNearResponseSchema,
@@ -164,7 +163,7 @@ export const transportApi = (client: ApiClient) => ({
 
   /**
    * 지도 장소(고속도로 휴게소)의 방향별 유가·먹거리·편의시설 — 서버가 장소 이름·좌표로 Map transport 휴게소를 찾는다
-   * (소유자 결정 2026-12-02). 장소 상세 카드의 `rest_area_insights_available`이 true일 때만 부른다. 404
+   * (소유자 결정 2026-12-02). 응답은 `detail('rest_area', …)`과 같은 모양이다. 장소 상세 카드의 `rest_area_insights_available`이 true일 때만 부른다. 404
    * `TRANSPORT_FEATURE_NOT_FOUND`(이어진 휴게소 없음) · 503 `TRANSPORT_UNAVAILABLE`/`TRANSPORT_DISABLED`.
    */
   restAreaForPlace: (
@@ -177,7 +176,7 @@ export const transportApi = (client: ApiClient) => ({
         lon: String(place.lon),
         lat: String(place.lat),
       }).toString()}`,
-      { method: 'GET', schema: RestAreaPlaceDetailResponseSchema, signal: opts?.signal },
+      { method: 'GET', schema: TransportDetailResponseSchema, signal: opts?.signal },
     ),
 
   /** 최근 30일 모든 유종 가격(최신순, 가격 null 포함). 오류 의미는 `fuelPriceDistribution`과 같다. */

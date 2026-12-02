@@ -188,7 +188,8 @@ x ⊑ c ⇔ x가 c의 하위 분류 접두(Map `category_subtree_prefix`)로 시
     — 8자리 코드 목록만 받으므로 API 변경이 없다. 펼친 뒤 최대 개수는 장소를 끈 kind 2개 + 코드 8개 = 10이라 서버 상한 16 안이다
     (`MAX_EXPLORE_QUERY_SELECTORS`, vitest 고정).
   - 역·공항·휴게소 색·아이콘: `CATEGORY_MARKER`에 항목이 없어 Map이 그 마커에 실제로 주는 값을 따른다(휴게소는 `krex.REST_AREA_MARKER_COLOR`
-    = P-06, maki `fast-food` → `MARKER_ICON_GLYPHS` Hamburger — 고르기 목록 밖 키를 하나 더 묶어 마커와 칩이 같은 그림이다) —
+    = P-06. Map은 휴게소에 maki `fast-food`를 주지만 패스트푸드·분식 음식점 `02010600`·`02010900`도 같은 이름이라, `resolveMarkerStyle`이
+    분류 `060401*`일 때만 PinVi 전용 키 `rest-area`(Hamburger)로 바꾼다 — `fast-food`는 묶지 않아 음식점 마커는 maki SVG 그대로다) —
     Map `transport_reference_places._RAIL_MARKER_COLOR`·`krairport.AIRPORT_MARKER_COLOR` = P-10, maki `rail`·`airport`(앱 그림
     TrainFront·Plane, `MARKER_ICON_GLYPHS`). 지하철역 마커의 maki `rail-metro`도 `MARKER_ICON_GLYPHS`에서 TrainFront로 묶어(고르기
     목록 밖의 유일한 키) 기차역·지하철역 마커와 '역' 칩이 같은 그림이다.
@@ -286,22 +287,36 @@ live NEAR-002)는 그대로다 — 교통 레이어 체크박스·`rest_area` �
 
 - **'휴게소' 칩**: `EXPLORE_CATEGORY_GROUPS`에 `06040100`(고속도로 휴게소) 하나, prefix `060401`. Map이 적재하는 한국도로공사 휴게소
   place `06040101`이 그 하위다(Map ADR-134 — 코드는 하위 분류 전체). 부모 `06040000`(휴게소 전체)이 아니라 고속도로로 좁힌다 —
-  칩이 약속하는 것(유가·먹거리가 있는 휴게소)과 맞춘다. 색 P-06·그림 Hamburger(Map 마커 maki `fast-food`) — §5 표.
+  칩이 약속하는 것(유가·먹거리가 있는 휴게소)과 맞춘다. 색 P-06·그림 Hamburger(PinVi 전용 마커 키 `rest-area` — 음식점과 가른다) — §5 표.
 - **'휴게소 유가'(`price`) kind 칩을 뺐다**: Map migration 419(Map ADR-114 결정 7, 2026-10-24)가 PG 유가 price feature(주유소·
   휴게소)를 모두 퇴역시켜 그 칩은 늘 빈 지도였다 — 누르면 "고른 분류의 장소가 없습니다"만 나오는 칩은 사용자를 오도한다. 휴게소
   유가의 정본은 Map Valkey transport 상태이고 PinVi는 장소 상세로 보인다. 그래서 서버 기본 kind(`DEFAULT_IN_BOUNDS_KINDS`)도
   `place·event·notice`로 줄였다(kind 칩 집합 = 서버 기본 불변식 유지). API는 `kinds=price`를 직접 받으면 그대로 전달한다(빈 결과) —
   계약을 좁히지 않는다. 칩 개수는 13개 그대로다(하나 빼고 하나 더함).
-- **상세 시트**: 장소 카드의 `rest_area_insights_available`(서버 계산 — Map transport 표면 켜짐 + 분류 `06040101` + 이름·좌표)이
-  true면 웹이 `GET /transport/rest-areas/by-place?name&lon&lat`을 부른다(`docs/api/transport.md`). 장소 id(Map PG UUID)와 transport
-  상태 id(`f_global_…`)는 **다른 이름공간**이라(ADR-076 D7, Map `weather-transport-valkey-state.md`) 서버가 장소 이름·좌표로 Map
-  transport 휴게소를 찾는다(반경 500 m 근처 검색 → 이름 일치 → 상세). 화면: 방향별 주유소(휘발유·경유·LPG 원/L, 관측 시각,
-  7일 넘으면 "오래됨", 데이터셋 stale이면 늦은 갱신 안내), 노선·편의시설(주유소·LPG 충전·전기차 충전), 먹거리 요약
-  (`RestAreaFoodSection` — 대표 메뉴·가격대·메뉴 수·출처). 실패: 404(이어진 휴게소 없음)·꺼짐은 칸이 없고 기본 카드 그대로, 503은
-  "다시 시도"(#843·#844와 같은 강등).
-- **Map `fuel_prices` 모양**: Map #1604(ADR-136)가 단일 객체 → 목록(양방향 휴게소는 방향마다 주유소 한 곳)으로 바꾼다. 장소 상세
-  서버 경로는 두 모양·null을 모두 받아 늘 목록 `fuel_stations[]`로 내고, 행마다 표시 이름 `label`(이름 괄호의 행선지 "부산 방향" →
-  원천 방향 표기 → 없으면 화면이 "주유소 N")을 붙인다. 교통 레이어 항목(`RestAreaItem.fuel_prices`)의 목록 전환은 별도 작업
-  (`fix/rest-area-fuel-prices-list`)이 맡는다 — 이 경로는 그 해석에 기대지 않는다(`fuel_prices`를 떼어 따로 읽는다).
+- **ADR-086 분류**: 휴게소 상세 칸의 현재 유가·편의시설·먹거리 요약은 **"기본 화면 값"**이라 Map transport 상태 표면에서 읽는다
+  (원천 직결 아님). 조인은 Map 키로 하고, 이름 + 위치 매칭은 **임시 예외**다(`docs/decisions.md` ADR-086 결과 2026-12-02 분류).
+- **상세 시트 — 찾는 길**: 장소 id(Map PG UUID)와 transport 상태 id(`f_global_…`)는 **다른 이름공간**이다(ADR-076 D7, Map
+  `weather-transport-valkey-state.md`).
+  1. **정상 경로**: Map 공개 상세 `transport_ref.kind="rest_area"`(Map #1604 — `natural_key`·`state_feature_id`·`std_rest_code`)가
+     있으면 웹이 `GET /transport/rest-areas/{state_feature_id}`를 바로 부른다. 아직 vendored 계약 밖이라 PinVi 파서가 선택으로 받는다
+     (#844 방식) — #1604 머지 뒤 재vendor한다.
+  2. **임시 폴백**(키가 없는 Map): `GET /transport/rest-areas/by-place?name&lon&lat` — 근처 500 m → NFKC·공백 무시 이름 일치(같은
+     이름 여럿이면 가장 가까운 곳) → 상세. 쓰일 때마다 `transport.rest_area_name_fallback`(근처 후보 수·이름 일치 수), 실패면
+     `transport.rest_area_name_match_miss`를 남긴다. 운영 실측 215/215 자기 자신 일치·쌍둥이 오선택 0(2026-12-02 리뷰).
+     공백뿐인 이름·국내 범위 밖 좌표는 400. `PINVI_REST_AREA_NAME_MATCH_FALLBACK_ENABLED`(기본 true)로 끈다 — 정상 경로가 배포되면
+     끄고 걷는다(`docs/tasks.md` T-REST-AREA-REF).
+  - 카드 `rest_area_insights_available` = Map transport를 부를 수 있음(플래그 **와** service token 있는 client — 공항이 transport
+    client 존재로 가르는 것과 같다) + 분류 `06040101` + (`transport_ref` rest_area **또는** 폴백 켜짐 + 이름·좌표).
+- **상세 시트 — 화면**: 방향별 주유소(제목 h4 = `@pinvi/domain` `restAreaFuelStationLabel`(#848) — 그 제목이 가격 영역의 이름,
+  휘발유·경유·LPG 원/L, 관측 시각 "… 기준" 한 번, 7일 넘으면 "오래됨"), 데이터셋 stale이면 늦은 갱신 안내(**보이는 유가가 하나 이상일
+  때만** — 빈 목록은 "아직 없음" 한 줄), 노선·편의시설(주유소·LPG 충전·전기차 충전), 먹거리 요약(`RestAreaFoodSection`, 제목 h4).
+  빈 목록 문구는 주유소·LPG 충전소 유무에 맞춘다(주유소 없음 + LPG 있음 = "LPG 충전소만 있습니다"). 실패: 404(이어진 휴게소 없음)·
+  꺼짐은 칸이 없고 기본 카드 그대로, 503(계약 위반 포함)은 "다시 시도"(#843·#844와 같은 강등).
+- **Map `fuel_prices` 모양(소유 경계)**: Map #1604(ADR-136)가 단일 객체 → 목록(양방향 휴게소는 방향마다 주유소 한 곳)으로 바꾼다.
+  해석·정규화는 **#848**(`fix/rest-area-fuel-prices-list`)이 소유한다 — `RestAreaItem.fuel_prices`의 BeforeValidator(목록·옛 객체·
+  null → 목록), `RestAreaFuelPrices`의 `service_area_name`·`direction`, zod preprocess, 표시 이름 함수 `@pinvi/domain`
+  `restAreaFuelStationLabel` 하나. 이 기능(#849)은 그 위에서 그리기만 한다: `/by-place`는 `/rest-areas/{id}`와 같은
+  `TransportDetailResponse`를 내고, 계약을 어긴 행은 그 항목을 무효로 해 503이다(레이어 목록은 그 항목을 건너뛰고 대량이면 강등 —
+  같은 규칙의 단건판).
 - 운영에서 유가가 실제로 보이려면 Map #1604 배포(연결 키 0615 표준 코드)가 먼저다 — 2026-12-02 prod는 휴게소에 붙은 유가가 0건이다.
   live NEAR-047(`specs/nearby/rest-area-fuel.live.spec.ts`)은 '휴게소' 칩 → 기흥휴게소 → 상세의 원 단위 가격을 본다.

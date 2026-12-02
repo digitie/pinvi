@@ -285,8 +285,10 @@ describe('칩 아이콘 분류별 색', () => {
     // 지하철역 마커(maki rail-metro)도 같은 묶인 그림이다 — maki SVG를 받지 않는다.
     expect(iconOf('역')).toBe(bundledMarkerIcon('rail-metro'));
     expect(iconOf('공항')).toBe(bundledMarkerIcon('airport'));
-    // 고속도로 휴게소 마커(maki fast-food)와 '휴게소' 칩은 같은 묶인 그림이다.
-    expect(iconOf('휴게소')).toBe(bundledMarkerIcon('fast-food'));
+    // 고속도로 휴게소 마커(Map maki fast-food → PinVi 전용 키 rest-area)와 '휴게소' 칩은 같은 묶인 그림이다.
+    expect(iconOf('휴게소')).toBe(bundledMarkerIcon('rest-area'));
+    // 패스트푸드 음식점의 maki fast-food는 묶지 않는다(maki SVG 그대로).
+    expect(bundledMarkerIcon('fast-food')).toBeNull();
     expect(iconOf('휴게소')).not.toBeNull();
   });
 

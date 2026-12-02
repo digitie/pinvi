@@ -2,7 +2,8 @@
 
 핵심 단언:
 - 장소 id(Map PG UUID)가 아니라 **이름·좌표**로 Map transport 휴게소를 찾는다(근처 검색 → 이름 일치 → 상세).
-- `fuel_prices`는 새 목록(Map ADR-136, 방향마다 한 행)과 옛 단일 객체 둘 다 받아 늘 목록으로 낸다.
+- 응답은 `/rest-areas/{feature_id}`와 같은 `TransportDetailResponse`다. `item.fuel_prices`는 새 목록(Map ADR-136, 방향마다
+  한 행)·옛 단일 객체·null 모두 목록이다(해석은 #848 `RestAreaItem`). 계약을 어긴 상세는 503(단건이라 건너뛸 수 없다).
 - 이름이 맞는 휴게소가 없으면 404 `TRANSPORT_FEATURE_NOT_FOUND`(Map 상세를 부르지 않는다), 플래그가 꺼져 있으면 503
   `TRANSPORT_DISABLED`(Map을 부르지 않는다).
 """
@@ -23,16 +24,17 @@ from tests import transport_map_fixtures as fx
 
 pytestmark = pytest.mark.asyncio
 
-_NAME = "망향휴게소"
+_NAME = "평택휴게소"
 _LON, _LAT = 127.2, 36.9
 
-#: Map ADR-136 목록 모양 — 양방향 휴게소의 방향별 주유소 둘(이름 괄호가 행선지).
+#: Map ADR-136 목록 모양 — 양방향 휴게소의 방향별 주유소 둘. 실제 원천 행(2026-12-02 prod): 괄호가 이름 가운데에 오고
+#: 원천 `direction`은 괄호와 어긋난다(평택(평택)주유소의 direction이 "제천") — 표시 이름은 웹 라벨 함수(#848)가 괄호로 만든다.
 _TWO_WAY_PRICES: list[dict[str, Any]] = [
     {
         **fx.item("rest-areas")["fuel_prices"],
         "feature_id": "f_global_r_1111222233334444",
-        "service_area_name": "망향휴게소주유소(부산)",
-        "direction": "하행",
+        "service_area_name": "평택(평택)주유소",
+        "direction": "제천",
         "gasoline_price": 1650,
         "diesel_price": 1540,
         "lpg_price": None,
@@ -40,8 +42,8 @@ _TWO_WAY_PRICES: list[dict[str, Any]] = [
     {
         **fx.item("rest-areas")["fuel_prices"],
         "feature_id": "f_global_r_5555666677778888",
-        "service_area_name": "망향휴게소주유소(서울)",
-        "direction": "상행",
+        "service_area_name": "평택(제천)주유소",
+        "direction": "평택",
         "gasoline_price": 1660,
         "diesel_price": None,
         "lpg_price": 1020,
@@ -102,8 +104,10 @@ def _install(fake: _Map) -> _Map:
 @pytest.fixture(autouse=True)
 def _restore() -> Iterator[None]:
     original = settings.pinvi_kor_travel_map_transport_enabled
+    fallback = settings.pinvi_rest_area_name_match_fallback_enabled
     yield
     settings.pinvi_kor_travel_map_transport_enabled = original
+    settings.pinvi_rest_area_name_match_fallback_enabled = fallback
     app.dependency_overrides.pop(get_optional_kor_travel_map_client, None)
 
 
@@ -133,15 +137,22 @@ async def test_two_way_rest_area_returns_one_station_per_direction(
     resp = await _get(client, auth_cookies, verified_user, _NAME)
     assert resp.status_code == 200, resp.text
     data = resp.json()["data"]
+    item = data["item"]
     # 같은 이름 둘이면 가장 가까운 곳, 다른 이름(이웃 휴게소)은 거리와 무관하게 고르지 않는다.
-    assert data["rest_area_feature_id"] == "f_global_p_near"
-    assert data["name"] == _NAME
-    assert [s["label"] for s in data["fuel_stations"]] == ["부산 방향", "서울 방향"]
-    assert [s["gasoline_price"] for s in data["fuel_stations"]] == [1650, 1660]
-    assert data["fuel_stations"][1]["lpg_price"] == 1020
+    assert item["layer"] == "rest_area"
+    assert item["feature_id"] == "f_global_p_near"
+    assert item["name"] == _NAME
+    # 방향별 행이 순서대로 — 행 이름·방향은 화면 라벨(`@pinvi/domain` restAreaFuelStationLabel)의 입력이다.
+    stations = item["fuel_prices"]
+    assert [s["service_area_name"] for s in stations] == [
+        "평택(평택)주유소",
+        "평택(제천)주유소",
+    ]
+    assert [s["gasoline_price"] for s in stations] == [1650, 1660]
+    assert stations[1]["lpg_price"] == 1020
     assert data["fuel_price_freshness"]["stale"] is True
     assert data["food"]["menu_count"] == 62
-    assert data["has_ev_charger"] is True
+    assert item["has_ev_charger"] is True
     # 근처 검색(반경·상한) → 상세 순서로 두 번만 부른다.
     listing, detail = fake.requests
     assert listing.url.path == "/v1/service/transport/rest-areas"
@@ -161,10 +172,9 @@ async def test_legacy_single_object_becomes_one_station(
     _install(_Map([_area(fx.REST_AREA_ID, _NAME, 0.0)], fx.item("rest-areas")["fuel_prices"]))
     resp = await _get(client, auth_cookies, verified_user, f" {_NAME} ")
     assert resp.status_code == 200, resp.text
-    stations = resp.json()["data"]["fuel_stations"]
+    stations = resp.json()["data"]["item"]["fuel_prices"]
     assert len(stations) == 1
-    # 옛 응답은 이름에 괄호가 없다 — 원천 방향 표기("부산")로 부른다.
-    assert stations[0]["label"] == "부산 방향"
+    assert stations[0]["direction"] == "부산"
     assert stations[0]["oil_company"] == "GS칼텍스"
 
 
@@ -175,7 +185,20 @@ async def test_no_linked_prices_is_an_empty_list(
     _install(_Map([_area(fx.REST_AREA_ID, _NAME, 0.0)], []))
     resp = await _get(client, auth_cookies, verified_user, _NAME)
     assert resp.status_code == 200, resp.text
-    assert resp.json()["data"]["fuel_stations"] == []
+    assert resp.json()["data"]["item"]["fuel_prices"] == []
+
+
+async def test_a_broken_fuel_row_is_a_contract_error_not_a_silent_drop(
+    client: Any, verified_user: tuple[str, str], auth_cookies: Any
+) -> None:
+    """#848 규칙: 계약을 어긴 행은 그 항목을 무효로 한다(레이어 목록은 그 항목만 건너뛰고 대량이면 강등). 단건 상세는
+    건너뛸 수 없으므로 503 — 웹은 "다시 시도"를 보이고 기본 카드는 그대로다. 행을 몰래 버려 '유가 없음'처럼 보이지 않는다."""
+    settings.pinvi_kor_travel_map_transport_enabled = True
+    broken = [copy.deepcopy(_TWO_WAY_PRICES[0]), {**_TWO_WAY_PRICES[1], "observed_at": None}]
+    _install(_Map([_area(fx.REST_AREA_ID, _NAME, 0.0)], broken))
+    resp = await _get(client, auth_cookies, verified_user, _NAME)
+    assert resp.status_code == 503
+    assert resp.json()["error"]["code"] == "TRANSPORT_UNAVAILABLE"
 
 
 async def test_no_rest_area_with_that_name_is_404_without_detail_call(
@@ -217,6 +240,37 @@ async def test_validates_query(
         cookies=auth_cookies(verified_user[0]),
     )
     assert missing.status_code in (400, 422)
+    assert fake.requests == []
+
+
+async def test_blank_name_and_out_of_korea_coord_are_400_without_map_call(
+    client: Any, verified_user: tuple[str, str], auth_cookies: Any
+) -> None:
+    settings.pinvi_kor_travel_map_transport_enabled = True
+    fake = _install(_Map([_area(fx.REST_AREA_ID, _NAME, 0.0)], []))
+    cookies = auth_cookies(verified_user[0])
+    for params in (
+        {"name": "   ", "lon": _LON, "lat": _LAT},
+        # 유효한 경위도지만 국내 범위(KOREA_TRANSPORT_BOUNDS) 밖 — Map 422를 503으로 바꾸지 않고 먼저 막는다.
+        {"name": _NAME, "lon": 139.7, "lat": 35.7},
+        {"name": _NAME, "lon": _LON, "lat": 45.0},
+    ):
+        resp = await client.get("/transport/rest-areas/by-place", params=params, cookies=cookies)
+        assert resp.status_code == 400, params
+        assert resp.json()["error"]["code"] == "VALIDATION_ERROR"
+    assert fake.requests == []
+
+
+async def test_fallback_off_is_404_without_map_call(
+    client: Any, verified_user: tuple[str, str], auth_cookies: Any
+) -> None:
+    """Map이 transport_ref를 내면 폴백을 끈다 — 그때 이 경로는 Map을 부르지 않고 404다(웹은 기본 카드)."""
+    settings.pinvi_kor_travel_map_transport_enabled = True
+    settings.pinvi_rest_area_name_match_fallback_enabled = False
+    fake = _install(_Map([_area(fx.REST_AREA_ID, _NAME, 0.0)], []))
+    resp = await _get(client, auth_cookies, verified_user, _NAME)
+    assert resp.status_code == 404
+    assert resp.json()["error"]["code"] == "TRANSPORT_FEATURE_NOT_FOUND"
     assert fake.requests == []
 
 

@@ -1718,3 +1718,7 @@ def test_feature_detail_transport_ref_is_a_kind_union() -> None:
         declared = set(model.model_fields) - {"timetable_supported"}
         assert declared == set(_CONSUMED_FIELD_CONTRACTS[schema_name]), schema_name
         assert declared == set(schemas[schema_name]["properties"]), schema_name
+    # Map #1604 `RestAreaTransportRef`(kind="rest_area", 휴게소 상태 id)는 아직 vendored 계약 밖이다 — PinVi
+    # (`schemas/feature.RestAreaTransportRef`)는 #844처럼 선택으로 먼저 받는다. #1604 머지 뒤 재vendor하면 이 단언이
+    # 깨진다: 위 refs·mapping·필드 표에 `rest_area`를 더하고 이 줄을 지운다(docs/tasks.md T-REST-AREA-REF).
+    assert "RestAreaTransportRef" not in schemas

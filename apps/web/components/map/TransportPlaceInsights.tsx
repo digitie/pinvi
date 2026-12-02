@@ -3,6 +3,7 @@
 import { AirportInsights } from '@/components/map/AirportInsights';
 import { RestAreaPlaceInsights } from '@/components/map/RestAreaPlaceInsights';
 import { StationTimetables } from '@/components/map/StationTimetables';
+import type { RestAreaTarget } from '@/lib/useTransportPlaceInsights';
 import type { FeatureDetailCard } from '@pinvi/schemas';
 
 /**
@@ -26,13 +27,25 @@ export function TransportPlaceInsights({
   testId: string;
 }) {
   if (card.kind !== 'place') return null;
-  if (card.rest_area_insights_available === true && card.coord && card.name.trim()) {
-    // 고속도로 휴게소(소유자 결정 2026-12-02) — transport_ref가 아니라 이름·좌표로 서버가 Map transport 휴게소를 찾는다.
-    const place = { name: card.name, lon: card.coord.lon, lat: card.coord.lat };
+  if (card.rest_area_insights_available === true) {
+    // 고속도로 휴게소(소유자 결정 2026-12-02). 정상 경로 = Map 휴게소 상태 id(transport_ref, Map #1604). 키가 없는 옛
+    // Map이면 임시 폴백으로 이름·좌표(서버가 근처에서 이름으로 찾는다 — docs/tasks.md T-REST-AREA-REF).
+    const ref = card.transport_ref;
+    const target: RestAreaTarget | null =
+      ref?.kind === 'rest_area'
+        ? { kind: 'state', stateFeatureId: ref.state_feature_id }
+        : card.coord && card.name.trim()
+          ? { kind: 'place', name: card.name, lon: card.coord.lon, lat: card.coord.lat }
+          : null;
+    if (target === null) return null;
     return (
       <RestAreaPlaceInsights
-        key={`${place.name}:${place.lon}:${place.lat}`}
-        place={place}
+        key={
+          target.kind === 'state'
+            ? target.stateFeatureId
+            : `${target.name}:${target.lon}:${target.lat}`
+        }
+        target={target}
         testId={`${testId}-rest-area`}
       />
     );

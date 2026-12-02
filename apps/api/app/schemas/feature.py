@@ -471,8 +471,19 @@ class FerryPortTransportRef(BaseModel):
     port_id: _TransportText
 
 
+class RestAreaTransportRef(BaseModel):
+    """고속도로 휴게소(06040101) — Map 휴게소 상태 id(Map #1604, ADR-136). 아직 vendored 계약 밖이라 선택으로 받는다
+    (#844와 같은 방식 — Map #1604 머지 뒤 재vendor). `state_feature_id`로 `/transport/rest-areas/{id}`를 바로 부른다."""
+
+    kind: Literal["rest_area"] = "rest_area"
+    natural_key: _TransportText
+    #: Map 휴게소 상태 id(`f_global_p_…`). PinVi 경로 `/transport/rest-areas/{feature_id}`의 패턴과 같다.
+    state_feature_id: str = Field(min_length=1, max_length=128, pattern=r"^[A-Za-z0-9_\-]+$")
+    std_rest_code: str | None = Field(default=None, pattern=r"^[0-9]{6}$")
+
+
 TransportRef = Annotated[
-    AirportTransportRef | RailStationTransportRef | FerryPortTransportRef,
+    AirportTransportRef | RailStationTransportRef | FerryPortTransportRef | RestAreaTransportRef,
     Field(discriminator="kind"),
 ]
 

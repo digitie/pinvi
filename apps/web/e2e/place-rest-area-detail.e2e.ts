@@ -25,7 +25,7 @@ const REST_AREA_CHIP = 'map-group-chip-06040100';
 const REST_AREA = {
   feature_id: '0b9f6c1e-0000-4000-8000-00000000a001',
   kind: 'place',
-  name: '기흥휴게소',
+  name: '평택휴게소',
   coord: { lon: 126.978, lat: 37.5665 },
   category: '06040101',
   category_label: '고속도로 휴게소',
@@ -45,22 +45,35 @@ const freshness = (dataset: string, stale = false) => ({
   dataset,
 });
 
-/** `RestAreaPlaceDetailResponse` — 방향별 주유소 둘(목록 모양). */
-function restAreaBody(overrides: Record<string, unknown> = {}) {
+/**
+ * `/transport/rest-areas/by-place` 응답 — `/rest-areas/{id}`와 같은 `TransportDetailResponse`. 휴게소 항목의 `fuel_prices`는
+ * 방향별 주유소 둘(목록 모양, Map ADR-136) — 실제 원천 행: 괄호가 이름 가운데에 오고 원천 direction은 괄호와 어긋난다
+ * (평택(평택)주유소의 direction "제천"). 표시 이름 "평택 방향"은 웹이 마지막 괄호에서 만든다(`@pinvi/domain`, #848).
+ */
+function restAreaBody({
+  fuel_prices,
+  ...overrides
+}: Record<string, unknown> & { fuel_prices?: unknown } = {}) {
   return {
-    rest_area_feature_id: 'f_global_p_0123456789abcdef',
-    name: '기흥휴게소',
-    route_name: '경부선',
-    direction: null,
-    phone: '031-000-0000',
-    has_gas_station: true,
-    has_lpg_station: true,
-    has_ev_charger: false,
-    fuel_stations: [
+    item: {
+      layer: 'rest_area',
+      feature_id: 'f_global_p_0123456789abcdef',
+      category: '06040101',
+      marker_icon: 'fast-food',
+      marker_color: 'P-06',
+      coord: REST_AREA.coord,
+      name: '평택휴게소',
+      address: { road: null, jibun: null },
+      route_name: '경부선',
+      direction: null,
+      phone: '031-000-0000',
+      has_gas_station: true,
+      has_lpg_station: true,
+      has_ev_charger: false,
+      fuel_prices: fuel_prices ?? [
       {
-        label: '부산 방향',
-        service_area_name: '기흥휴게소주유소(부산)',
-        direction: '하행',
+        service_area_name: '평택(평택)주유소',
+        direction: '제천',
         oil_company: 'GS칼텍스',
         gasoline_price: 1689,
         diesel_price: 1579,
@@ -68,9 +81,8 @@ function restAreaBody(overrides: Record<string, unknown> = {}) {
         observed_at: iso(-60),
       },
       {
-        label: '서울 방향',
-        service_area_name: '기흥휴게소주유소(서울)',
-        direction: '상행',
+        service_area_name: '평택(제천)주유소',
+        direction: '평택',
         oil_company: 'S-OIL',
         gasoline_price: 1695,
         diesel_price: null,
@@ -78,10 +90,11 @@ function restAreaBody(overrides: Record<string, unknown> = {}) {
         observed_at: iso(-90),
       },
     ],
+    },
     freshness: freshness('transport.rest_areas'),
     fuel_price_freshness: freshness('transport.rest_area_fuel_prices', true),
     food: {
-      rest_area_name: '기흥휴게소',
+      rest_area_name: '평택휴게소',
       std_rest_code: '000123',
       route_name: '경부선',
       menu_count: 41,
@@ -89,7 +102,7 @@ function restAreaBody(overrides: Record<string, unknown> = {}) {
       price_median: 9000,
       price_max: 15000,
       featured: [
-        { name: '기흥 우동', price: 7500, tags: ['best'], season: 'all_year' },
+        { name: '평택 우동', price: 7500, tags: ['best'], season: 'all_year' },
         { name: '한우국밥', price: 13000, tags: ['premium'], season: null },
       ],
       seasonal: [],
@@ -136,13 +149,16 @@ async function fulfill(route: Route, override: Override | undefined): Promise<vo
   });
 }
 
-/** 휴게소 요청 query 기록. `override.current`를 시험 도중 바꾸면 다음 요청부터 반영된다. */
+/**
+ * 휴게소 요청 기록 — 배열은 이름 매칭 폴백(`/by-place`) query, `.state`는 상태 id 경로(`/rest-areas/{id}`, Map #1604
+ * transport_ref). `override.current`를 시험 도중 바꾸면 다음 요청부터 반영된다.
+ */
 async function mockRoutes(
   page: Page,
   card: Record<string, unknown>,
   override: { current?: Override } = {},
-): Promise<URLSearchParams[]> {
-  const calls: URLSearchParams[] = [];
+): Promise<URLSearchParams[] & { state: string[] }> {
+  const calls: URLSearchParams[] & { state: string[] } = Object.assign([], { state: [] });
   await json(page, /.*\/auth\/refresh$/, () => ({ user_id: userId }));
   await json(page, /.*\/auth\/me$/, () => ({ user_id: userId }));
   await json(page, /.*\/features\/[^/]+\/detail-card(\?.*)?$/, () => ({
@@ -152,7 +168,7 @@ async function mockRoutes(
     coord: REST_AREA.coord,
     category: REST_AREA.category,
     category_label: REST_AREA.category_label,
-    address_line: '경기 용인시 기흥구 경부고속도로',
+    address_line: '경기 평택시 경부고속도로',
     introduction: null,
     visit_guide: null,
     ...card,
@@ -180,6 +196,11 @@ async function mockRoutes(
   await page.route(/.*\/transport\/rest-areas\/by-place\?.*$/, async (route, request) => {
     if (!isFetch(request.resourceType())) return route.fallback();
     calls.push(new URL(request.url()).searchParams);
+    await fulfill(route, override.current);
+  });
+  await page.route(/.*\/transport\/rest-areas\/f_[A-Za-z0-9_-]+$/, async (route, request) => {
+    if (!isFetch(request.resourceType())) return route.fallback();
+    calls.state.push(new URL(request.url()).pathname.split('/').at(-1) ?? '');
     await fulfill(route, override.current);
   });
   return calls;
@@ -218,7 +239,7 @@ const horizontalOverflow = (page: Page) =>
 test.describe('휴게소 장소 상세 시트 — 방향별 유가·먹거리(2026-12-02)', () => {
   test.use({ viewport: { width: 1440, height: 900 } });
 
-  test('휴게소 장소 상세 시트 — 휴게소 칩 → 기흥휴게소: 방향별 원 단위 유가, 관측 시각, 늦은 갱신, 편의시설, 먹거리', async ({
+  test('휴게소 장소 상세 시트 — 휴게소 칩 → 평택휴게소(이름 매칭 폴백): 방향별 원 단위 유가, 관측 시각, 늦은 갱신, 편의시설, 먹거리', async ({
     page,
   }) => {
     const calls = await mockRoutes(page, ON);
@@ -230,10 +251,10 @@ test.describe('휴게소 장소 상세 시트 — 방향별 유가·먹거리(20
     const stations = section.getByTestId(`${SECTION}-fuel-station`);
     await expect(stations).toHaveCount(2);
     await expect(stations.nth(0).getByTestId(`${SECTION}-fuel-station-title`)).toHaveText(
-      '부산 방향',
+      '평택 방향',
     );
     await expect(stations.nth(1).getByTestId(`${SECTION}-fuel-station-title`)).toHaveText(
-      '서울 방향',
+      '제천 방향',
     );
     // 판매 중인 유종만, `1,689원/L`.
     const busan = stations.nth(0).getByTestId('transport-fuel-price');
@@ -257,15 +278,34 @@ test.describe('휴게소 장소 상세 시트 — 방향별 유가·먹거리(20
     await expect(amenities.locator('[data-amenity="ev"]')).toContainText('없음');
 
     const food = section.getByTestId(`${SECTION}-food`);
-    await expect(food.getByTestId('rest-area-food-featured')).toContainText('기흥 우동');
+    await expect(food.getByTestId('rest-area-food-featured')).toContainText('평택 우동');
     await expect(food.getByTestId('rest-area-food-price-range')).toContainText('메뉴 41개');
     await expect(food.getByTestId('rest-area-food-source')).toContainText('한국도로공사');
 
     // 장소 이름·좌표로 한 번만 부른다(장소 UUID는 보내지 않는다 — transport 상태 id와 다른 이름공간).
     expect(calls).toHaveLength(1);
-    expect(calls[0]!.get('name')).toBe('기흥휴게소');
+    expect(calls[0]!.get('name')).toBe('평택휴게소');
+    expect(calls.state).toEqual([]);
     expect(Number(calls[0]!.get('lon'))).toBeCloseTo(REST_AREA.coord.lon, 6);
     expect(Number(calls[0]!.get('lat'))).toBeCloseTo(REST_AREA.coord.lat, 6);
+  });
+
+  test('휴게소 장소 상세 시트 — transport_ref(rest_area)가 있으면 상태 id로 부르고 이름 매칭은 쓰지 않는다', async ({
+    page,
+  }) => {
+    const calls = await mockRoutes(page, {
+      ...ON,
+      transport_ref: {
+        kind: 'rest_area',
+        natural_key: '평택(평택)::::',
+        state_feature_id: 'f_global_p_0123456789abcdef',
+        std_rest_code: '000123',
+      },
+    });
+    const sheet = await openRestAreaSheet(page);
+    await expect(sheet.getByTestId(`${SECTION}-fuel-station`)).toHaveCount(2);
+    expect(calls.state).toEqual(['f_global_p_0123456789abcdef']);
+    expect(calls).toHaveLength(0);
   });
 
   test('휴게소 장소 상세 시트 — 꺼진 배포는 예전 카드 그대로, 휴게소 요청 0건', async ({
@@ -276,6 +316,7 @@ test.describe('휴게소 장소 상세 시트 — 방향별 유가·먹거리(20
     await expect(sheet.getByTestId(`${ID}-address`)).toBeVisible();
     await page.waitForTimeout(1_500);
     expect(calls).toHaveLength(0);
+    expect(calls.state).toHaveLength(0);
     await expect(sheet.getByTestId(SECTION)).toHaveCount(0);
   });
 
@@ -292,7 +333,7 @@ test.describe('휴게소 장소 상세 시트 — 방향별 유가·먹거리(20
     await expect(sheet.getByTestId(SECTION)).toHaveCount(0);
 
     // 다시 열면(새 요청) 유가가 빈 목록인 휴게소 — 칸은 있고 안내 한 줄, 먹거리는 그대로.
-    override.current = { body: { fuel_stations: [], fuel_price_freshness: null } };
+    override.current = { body: { fuel_prices: [], fuel_price_freshness: null } };
     await page.keyboard.press('Escape');
     await expect(page.getByTestId('feature-detail-modal')).toBeHidden();
     const reopened = await openRestAreaSheet(page);

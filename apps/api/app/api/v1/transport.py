@@ -64,7 +64,6 @@ from app.schemas.transport import (
     FuelStationSummary,
     RailDestinationGroup,
     RailStationTimetableResponse,
-    RestAreaPlaceDetailResponse,
     TransportDetailResponse,
     TransportLayer,
     TransportLayerResult,
@@ -357,23 +356,46 @@ _PLACE_NAME_MAX_LENGTH = 200
 
 
 # `/rest-areas/{feature_id}`보다 먼저 등록한다 — "by-place"도 feature_id 패턴에 맞아 뒤에 두면 그쪽이 잡는다.
-@router.get("/rest-areas/by-place", response_model=Envelope[RestAreaPlaceDetailResponse])
+@router.get("/rest-areas/by-place", response_model=Envelope[TransportDetailResponse])
 async def rest_area_for_place(
     _current_user: CurrentUserId,
     client: OptionalKorTravelMapHttpClientDep,
     name: Annotated[str, Query(min_length=1, max_length=_PLACE_NAME_MAX_LENGTH)],
     lon: Annotated[float, Query(ge=-180.0, le=180.0, allow_inf_nan=False)],
     lat: Annotated[float, Query(ge=-90.0, le=90.0, allow_inf_nan=False)],
-) -> Envelope[RestAreaPlaceDetailResponse]:
-    """지도 장소(고속도로 휴게소 place)의 방향별 유가·먹거리·편의시설 — Map transport 휴게소를 이름·좌표로 찾는다.
+) -> Envelope[TransportDetailResponse]:
+    """**임시 폴백** — 지도 장소(고속도로 휴게소 place)의 이름·좌표로 Map transport 휴게소를 찾아 상세를 준다.
 
-    장소 상세 카드의 `rest_area_insights_available`이 true일 때 웹이 부른다(소유자 결정 2026-12-02). 이어진 휴게소가
-    없으면 404 `TRANSPORT_FEATURE_NOT_FOUND`, Map 장애·적재 전은 503 — 웹은 둘 다 기본 카드로 남는다.
+    정상 경로는 장소 카드의 `transport_ref.kind="rest_area"`(Map #1604)의 `state_feature_id`로 `/rest-areas/{feature_id}`를
+    바로 부르는 것이다. 이 경로는 그 키를 아직 내지 않는 Map을 위한 것이고(`PINVI_REST_AREA_NAME_MATCH_FALLBACK_ENABLED`),
+    쓰일 때마다 로그를 남긴다 — 걷는 시점은 docs/tasks.md T-REST-AREA-REF. 응답은 `/rest-areas/{feature_id}`와 같은
+    `TransportDetailResponse`다(`item.fuel_prices`는 늘 목록 — #848).
+
+    - 400 `VALIDATION_ERROR`: 공백뿐인 이름, 국내 범위(`KOREA_TRANSPORT_BOUNDS`) 밖 좌표 — Map에 보내지 않는다.
+    - 404 `TRANSPORT_FEATURE_NOT_FOUND`: 폴백이 꺼짐, 또는 이름이 맞는 휴게소가 없음. 503: Map 장애·적재 전·계약 위반.
     """
+    if not settings.pinvi_rest_area_name_match_fallback_enabled:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={
+                "code": "TRANSPORT_FEATURE_NOT_FOUND",
+                "message": "교통 정보 항목을 찾을 수 없습니다.",
+            },
+        )
+    place_name = name.strip()
+    min_lon, min_lat, max_lon, max_lat = transport_layers.KOREA_TRANSPORT_BOUNDS
+    if not place_name or not (min_lon <= lon <= max_lon and min_lat <= lat <= max_lat):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail={
+                "code": "VALIDATION_ERROR",
+                "message": "휴게소 이름(공백 아님)과 국내 범위 좌표가 필요합니다.",
+            },
+        )
     resolved = _require_client(client)
     try:
         return Envelope.of(
-            await transport_layers.rest_area_for_place(resolved, name=name, lon=lon, lat=lat)
+            await transport_layers.rest_area_for_place(resolved, name=place_name, lon=lon, lat=lat)
         )
     except KorTravelMapError as exc:
         _raise_for(exc)

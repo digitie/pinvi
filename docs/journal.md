@@ -1,3 +1,18 @@
+## 2026-12-02 (claude) — #849 휴게소 장소 상세: #848 위로 rebase, Map transport_ref 경로, 리뷰 2건 반영
+
+- 소유 경계(조정 결정): `fuel_prices` 해석·정규화·표시 이름 함수는 #848이 소유한다. #849는 #848 위로 rebase하고 자체 정규화
+  (`rest_area_fuel_stations`)·Python 라벨·`RestAreaStationFuelPrices`·`RestAreaPlaceDetailResponse`·zod 사본을 걷었다. `/by-place`는
+  `/rest-areas/{id}`와 같은 `TransportDetailResponse`를 내고 `fuel_prices`를 떼지 않는다 — 계약을 어긴 행은 항목을 무효로 해 503.
+- Map #1604가 공개 상세 `transport_ref.kind="rest_area"`(`state_feature_id`)를 낸다 → 정상 경로는 웹이 `/transport/rest-areas/{id}`를
+  바로 부른다. vendor 전이라 `RestAreaTransportRef`를 선택으로 받고(#844 방식), 계약 시험에 "아직 vendored 밖" 단언(재vendor 때 깨진다).
+  이름 + 500 m는 임시 폴백(`PINVI_REST_AREA_NAME_MATCH_FALLBACK_ENABLED`, 쓰일 때마다 로그) — T-REST-AREA-REF로 걷는다.
+- 리뷰 반영: 카드 플래그에 service token 있는 Map client 조건, `/by-place` 공백 이름·국내 범위 밖 좌표 400, 표시 이름은 #848의
+  `restAreaFuelStationLabel`만(실제 행 fixture 평택(평택)/제천·처인(포천)/null·밀양영남루(울산)/밀양 — 마지막 괄호가 정본), 주유소마다
+  가격 영역 이름 = h4 제목, 먹거리 제목 h4, 관측 시각 한 번만, LPG만 있는 휴게소 빈 문구, 휴게소 마커 전용 키 `rest-area`(Map
+  `fast-food`를 분류 `060401*`일 때만 바꿈 — 패스트푸드·분식 음식점은 maki SVG 그대로), `FeatureDetailCardBody` 주석, ADR-086 결과에
+  분류(기본 화면 값 + 임시 이름 매칭 예외), 설계 §9, tasks T-REST-AREA-REF.
+- 라벨 시험은 #848의 마지막 괄호 규칙(#848 작업 중, 아직 push 전)을 기대한다 — #848이 그 수정을 push하면 다시 rebase한다.
+
 ## 2026-12-02 (claude) — 지도 '휴게소' 칩 + 휴게소 장소 상세(방향별 유가·먹거리), '휴게소 유가' 칩 제거 (소유자 결정)
 
 - 소유자 결정: 고속도로 휴게소는 칩 줄의 **장소 칩**('휴게소', #842 역·공항과 같은 방식)으로 보고, 유가(방향별)·먹거리는 그 장소의
@@ -10,9 +25,9 @@
   `MARKER_ICON_GLYPHS`에 묶음 — 웹·모바일 Glyph 표 함께). '휴게소 유가'(`price`) kind 칩은 뺐다 — Map 419가 PG 유가 price feature를
   모두 퇴역시켜 늘 빈 지도였다. 서버 `DEFAULT_IN_BOUNDS_KINDS`도 `place·event·notice`(칩 집합 = 서버 기본 불변식). 칩 13개 그대로.
 - API: 카드 `rest_area_insights_available`(Map transport 표면 켜짐 + `06040101` + 이름·좌표), 새 `GET /transport/rest-areas/by-place`
-  (`RestAreaPlaceDetailResponse` — `fuel_stations[]` 늘 목록, 행마다 서버 `label` "부산 방향"). Map `fuel_prices`의 목록(Map #1604)·
-  옛 객체·null을 모두 받고 `RestAreaItem` 해석은 `fuel_prices`를 떼어 쓴다 — 레이어 항목의 목록 전환(`fix/rest-area-fuel-prices-list`,
-  다른 agent의 미push 작업)과 독립. 계약 게이트에 `RestAreaStationFuelPrices` ↔ `RestAreaFuelPriceState` 추가.
+  (`/rest-areas/{id}`와 같은 `TransportDetailResponse`). `fuel_prices` 해석·정규화·표시 이름 함수는 #848이 소유하고(조정 결정)
+  이 PR은 그 위에 rebase해 그 타입과 `restAreaFuelStationLabel`을 쓴다 — 처음에 둔 자체 정규화·라벨·응답 스키마는 걷었다.
+  계약을 어긴 행은 그 항목을 무효로 해 503(#848의 "항목 하나는 건너뛰고 대량이면 강등" 규칙의 단건판).
 - 웹: `RestAreaPlaceInsights`(`InsightSection` 틀) — 방향별 휘발유·경유·LPG(판매 중만, 원/L, 7일 넘으면 "오래됨"), 관측 시각,
   데이터셋 stale 안내, 노선·편의시설, `RestAreaFoodSection`. 404·꺼짐 = 칸 없음(기본 카드), 503 = 다시 시도. testid
   `feature-detail-card-body-rest-area-*`.

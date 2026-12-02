@@ -57,8 +57,8 @@ export const EXPLORE_KIND_FILTERS = [
  *   `CATEGORY_MARKER`에 항목이 없고 Map이 그 마커에 실제로 주는 색을 쓴다 — Map `transport_reference_places.
  *   _RAIL_MARKER_COLOR`·`krairport.AIRPORT_MARKER_COLOR` = P-10, `krex.REST_AREA_MARKER_COLOR` = P-06. 역·공항은 숙박과 같은
  *   색이라 칩은 아이콘으로 구분한다. 흰 칩·포함 채움(`surface-strong`) 위 대비가 모두 3:1 이상이다(P-06 #00897B 흰 바탕 약 4:1).
- * - 아이콘: 역·공항·휴게소는 Map이 주는 마커 아이콘(maki `rail`·`rail-metro`·`airport`·`fast-food`)을 앱이 그리는 lucide
- *   그림과 같다(`@pinvi/domain` `MARKER_ICON_GLYPHS`: rail·rail-metro → TrainFront, airport → Plane, fast-food → Hamburger —
+ * - 아이콘: 역·공항·휴게소는 Map이 주는 마커 아이콘(maki `rail`·`rail-metro`·`airport`, 휴게소는 전용 키 `rest-area`)을 앱이 그리는 lucide
+ *   그림과 같다(`@pinvi/domain` `MARKER_ICON_GLYPHS`: rail·rail-metro → TrainFront, airport → Plane, rest-area → Hamburger(Map `fast-food`를 분류로 바꿈 — 패스트푸드 음식점과 가른다) —
  *   마커와 칩이 같은 그림이다).
  * - `ariaLabel`(선택): 보이는 라벨보다 자세한 접근 이름. '역'은 "역(기차·지하철)", '휴게소'는 "휴게소(고속도로)"로 무엇이
  *   드는지 알린다 — 보이는 라벨을 앞에 그대로 두어 음성 명령("역 누르기")도 맞는다(WCAG 2.5.3).

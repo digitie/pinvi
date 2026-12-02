@@ -91,13 +91,20 @@ export interface RestAreaFoodSectionProps {
   food: RestAreaFood | null | undefined;
   /** 주유소 상세면 true — 어느 휴게소의 먹거리인지 이름을 보인다. */
   paired?: boolean;
+  /** 제목 수준. 다른 h3 칸 안에 들어가면(휴게소 장소 상세) `h4`. 기본 `h3`. */
+  headingLevel?: 'h3' | 'h4';
 }
 
 /**
  * 휴게소 먹거리(한국도로공사 0502 — Map ADR-127). 휴게소 상세와, 같은 방향 휴게소와 짝지은 고속도로 주유소
  * 상세에 쓴다. 데이터만 보여 준다(요약 문장을 만들지 않는다). 값이 없으면 아무것도 그리지 않는다.
  */
-export function RestAreaFoodSection({ food, paired = false }: RestAreaFoodSectionProps) {
+export function RestAreaFoodSection({
+  food,
+  paired = false,
+  headingLevel = 'h3',
+}: RestAreaFoodSectionProps) {
+  const Heading = headingLevel;
   const headingId = useId();
   if (!food || food.menu_count === 0) return null;
   const range = priceRange(food);
@@ -111,9 +118,9 @@ export function RestAreaFoodSection({ food, paired = false }: RestAreaFoodSectio
       data-testid="rest-area-food"
     >
       <div>
-        <h3 id={headingId} className="text-sm font-semibold text-ink">
+        <Heading id={headingId} className="text-sm font-semibold text-ink">
           {paired ? `${food.rest_area_name} 먹거리` : '먹거리'}
-        </h3>
+        </Heading>
         {paired && (
           <p className="text-xs text-muted" data-testid="rest-area-food-paired">
             이 주유소가 있는 휴게소
