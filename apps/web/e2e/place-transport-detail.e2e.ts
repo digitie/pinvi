@@ -35,7 +35,9 @@ const AIRPORT_B = {
   ...EXPLORE_FEATURE,
   feature_id: 'feat-transport-place-b',
   name: '제주국제공항',
-  coord: { lon: 126.984, lat: 37.5665 },
+  // 탐색 지도는 화면 묶음(`ClusterLayer` 반경 48px, zoom 15까지)을 쓴다 — 기본 zoom 12에서 A와 수백 m 안이면 한 묶음
+  // 거품이 되어 `feature:` 마커가 없다. 약 3.4 km(zoom 12에서 약 230px) 떨어뜨려 화면 안·팝업 밖에 따로 그려지게 한다.
+  coord: { lon: 127.008, lat: 37.5465 },
 };
 const AIRPORT_B_REF = { kind: 'airport', iata_code: 'CJU', icao_code: 'RKPC' };
 const STATION_A = {
@@ -239,7 +241,11 @@ async function fulfill(
     await route.fulfill({
       status: override.status,
       contentType: 'application/json',
-      headers: override.retryAfter ? { 'Retry-After': override.retryAfter } : {},
+      // 실제 API는 CORS `expose_headers=["Retry-After"]`(apps/api/app/main.py)다 — mocked API도 교차 출처라 이 헤더를
+      // 함께 줘야 브라우저 fetch가 Retry-After를 읽는다(없으면 화면이 잠김 없이 바로 "다시 시도"를 연다).
+      headers: override.retryAfter
+        ? { 'Retry-After': override.retryAfter, 'Access-Control-Expose-Headers': 'Retry-After' }
+        : {},
       body: JSON.stringify({
         error: {
           code: override.code ?? 'ERROR',
