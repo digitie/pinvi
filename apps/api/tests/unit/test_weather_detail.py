@@ -280,3 +280,11 @@ async def test_budget_exceeded_is_upstream_timeout() -> None:
             client, key="f_x", lat=37.5, lon=127.0, target=None, budget_seconds=0.05
         )
     assert info.value.code == "UPSTREAM_TIMEOUT"
+
+
+async def test_coordinates_outside_the_weather_range_make_no_call() -> None:
+    client, seen = _client(_router())
+    card = await wd.build_weather_detail_card(
+        client, key="poi:overseas", lat=35.68, lon=139.69, target=None
+    )
+    assert card.metrics == [] and seen == []

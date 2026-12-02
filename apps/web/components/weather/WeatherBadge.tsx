@@ -3,7 +3,7 @@
 import { WeatherForecastPopup } from '@/components/weather/WeatherForecastPopup';
 import { WeatherIcon } from '@/components/weather/WeatherIcon';
 import { useMinuteNow, usePoiWeather } from '@/lib/usePoiWeather';
-import { usePoiWeatherDetail } from '@/lib/usePoiWeatherDetail';
+import { useOpenedPoiWeather } from '@/lib/usePoiWeatherDetail';
 import {
   activeAlerts,
   conditionLabel,
@@ -113,7 +113,7 @@ export function PoiWeatherBadge({ tripId, poiId, placeName, className }: PoiWeat
   const weather = usePoiWeather(tripId, poiId);
   const [open, setOpen] = useState(false);
   const card = 'card' in weather ? weather.card : null;
-  const [detail, reloadDetail] = usePoiWeatherDetail({ tripId, poiId }, { enabled: open });
+  const opened = useOpenedPoiWeather(weather, { tripId, poiId }, open);
   return (
     <>
       <WeatherBadge
@@ -126,13 +126,10 @@ export function PoiWeatherBadge({ tripId, poiId, placeName, className }: PoiWeat
         open={open}
         onClose={() => setOpen(false)}
         placeName={placeName}
-        card={detail ?? card}
-        loading={!detail && weather.status === 'loading'}
-        failed={!detail && weather.status === 'error'}
-        onRefresh={() => {
-          reloadDetail();
-          weather.refresh();
-        }}
+        card={opened.card}
+        loading={opened.loading}
+        failed={opened.failed}
+        onRefresh={opened.refresh}
       />
     </>
   );

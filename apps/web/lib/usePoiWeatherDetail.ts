@@ -3,6 +3,7 @@
 import { isAbortError } from '@/lib/abort';
 import { apiClient } from '@/lib/api';
 import { createTtlCache } from '@/lib/ttlCache';
+import type { usePoiWeather } from '@/lib/usePoiWeather';
 import { ApiError, poiApi } from '@pinvi/api-client';
 import type { FeatureWeatherCard } from '@pinvi/schemas';
 import { useEffect, useState } from 'react';
@@ -99,4 +100,38 @@ export function usePoiWeatherDetail(
   if (!enabled || !key) return [null, reload];
   if (cached) return [cached, reload];
   return [loaded && loaded.key === key ? loaded.card : null, reload];
+}
+
+type BasicPoiWeather = ReturnType<typeof usePoiWeather>;
+
+export interface OpenedPoiWeather {
+  /** 상세가 왔으면 상세, 아니면 기본 카드. */
+  card: FeatureWeatherCard | null;
+  loading: boolean;
+  failed: boolean;
+  /** 새로고침 — 상세(캐시 버림)와 기본 카드를 함께 다시 받는다. */
+  refresh: () => void;
+}
+
+/**
+ * 연 날씨 화면(예보 팝업·장소 정보 패널 "날씨·예보")이 그릴 카드 — `opened`인 동안 상세를 읽고, 오기 전·꺼짐·실패면
+ * 기본 카드(`usePoiWeather`)의 값·상태를 그대로 쓴다.
+ */
+export function useOpenedPoiWeather(
+  weather: BasicPoiWeather,
+  target: PoiWeatherDetailTarget,
+  opened: boolean,
+): OpenedPoiWeather {
+  const [detail, reload] = usePoiWeatherDetail(target, { enabled: opened });
+  const basic = 'card' in weather ? weather.card : null;
+  const usingBasic = detail == null;
+  return {
+    card: detail ?? basic,
+    loading: usingBasic && weather.status === 'loading',
+    failed: usingBasic && weather.status === 'error',
+    refresh: () => {
+      reload();
+      weather.refresh();
+    },
+  };
 }

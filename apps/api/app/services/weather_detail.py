@@ -27,6 +27,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import math
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, time, timedelta
@@ -40,6 +41,8 @@ from app.clients.kor_travel_weather import (
     _decode_weather_value,
 )
 from app.clients.kor_travel_weather_detail import (
+    LAT_RANGE,
+    LON_RANGE,
     MAX_BATCH_IDS,
     MAX_DAILY_DAYS,
     DetailSection,
@@ -203,7 +206,17 @@ async def _resolve_source_ids(
     lon: float,
     radii_km: Sequence[float],
 ) -> list[str] | None:
-    """좌표 → `source_location_ids`(순서 보존 dedupe). 어느 반경에도 위치가 없으면 None."""
+    """좌표 → `source_location_ids`(순서 보존 dedupe). 어느 반경에도 위치가 없으면 None.
+
+    weather 좌표 범위 밖(해외에 직접 추가한 장소 등)은 부르지 않고 None이다 — weather는 422로 거절한다.
+    """
+    if not (
+        math.isfinite(lat)
+        and math.isfinite(lon)
+        and LAT_RANGE[0] <= lat <= LAT_RANGE[1]
+        and LON_RANGE[0] <= lon <= LON_RANGE[1]
+    ):
+        return None
     for radius_km in radii_km:
         try:
             data = await client.resolve(lat=lat, lon=lon, radius_m=radius_km * 1000.0)
