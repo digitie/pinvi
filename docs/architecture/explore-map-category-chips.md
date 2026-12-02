@@ -294,19 +294,15 @@ live NEAR-002)는 그대로다 — 교통 레이어 체크박스·`rest_area` �
   `place·event·notice`로 줄였다(kind 칩 집합 = 서버 기본 불변식 유지). API는 `kinds=price`를 직접 받으면 그대로 전달한다(빈 결과) —
   계약을 좁히지 않는다. 칩 개수는 13개 그대로다(하나 빼고 하나 더함).
 - **ADR-086 분류**: 휴게소 상세 칸의 현재 유가·편의시설·먹거리 요약은 **"기본 화면 값"**이라 Map transport 상태 표면에서 읽는다
-  (원천 직결 아님). 조인은 Map 키로 하고, 이름 + 위치 매칭은 **임시 예외**다(`docs/decisions.md` ADR-086 결과 2026-12-02 분류).
+  (원천 직결 아님). 조인은 Map 키(`transport_ref.state_feature_id`)로만 한다 — 이름 + 위치 매칭 임시 예외는 T-REST-AREA-REF ②로 걷었다(`docs/decisions.md` ADR-086 결과 2026-12-02 분류).
 - **상세 시트 — 찾는 길**: 장소 id(Map PG UUID)와 transport 상태 id(`f_global_…`)는 **다른 이름공간**이다(ADR-076 D7, Map
   `weather-transport-valkey-state.md`).
-  1. **정상 경로**: Map 공개 상세 `transport_ref.kind="rest_area"`(Map #1604 — `natural_key`·`state_feature_id`·`std_rest_code`)가
-     있으면 웹이 `GET /transport/rest-areas/{state_feature_id}`를 바로 부른다. 아직 vendored 계약 밖이라 PinVi 파서가 선택으로 받는다
-     (#844 방식) — #1604 머지 뒤 재vendor한다.
-  2. **임시 폴백**(키가 없는 Map): `GET /transport/rest-areas/by-place?name&lon&lat` — 근처 500 m → NFKC·공백 무시 이름 일치(같은
-     이름 여럿이면 가장 가까운 곳) → 상세. 쓰일 때마다 `transport.rest_area_name_fallback`(근처 후보 수·이름 일치 수), 실패면
-     `transport.rest_area_name_match_miss`를 남긴다. 운영 실측 215/215 자기 자신 일치·쌍둥이 오선택 0(2026-12-02 리뷰).
-     공백뿐인 이름·국내 범위 밖 좌표는 400. `PINVI_REST_AREA_NAME_MATCH_FALLBACK_ENABLED`(기본 true)로 끈다 — 정상 경로가 배포되면
-     끄고 걷는다(`docs/tasks.md` T-REST-AREA-REF).
+  - Map 공개 상세 `transport_ref.kind="rest_area"`(Map #1604 — `natural_key`·`state_feature_id`·`std_rest_code`)가 있으면 웹이
+    `GET /transport/rest-areas/{state_feature_id}`를 바로 부른다. **키가 없으면 칸이 없다**(기본 카드). 2026-12-02~03에 두었던 임시
+    폴백(`/transport/rest-areas/by-place` — 근처 500 m + NFKC 이름 일치, 로그 `transport.rest_area_name_fallback`,
+    `PINVI_REST_AREA_NAME_MATCH_FALLBACK_ENABLED`)은 T-REST-AREA-REF ②로 걷었다 — 이름으로 엉뚱한 휴게소를 고를 길을 남기지 않는다.
   - 카드 `rest_area_insights_available` = Map transport를 부를 수 있음(플래그 **와** service token 있는 client — 공항이 transport
-    client 존재로 가르는 것과 같다) + 분류 `06040101` + (`transport_ref` rest_area **또는** 폴백 켜짐 + 이름·좌표).
+    client 존재로 가르는 것과 같다) + 분류 `06040101` + `transport_ref` rest_area.
 - **상세 시트 — 화면**: 방향별 주유소(제목 h4 = `@pinvi/domain` `restAreaFuelStationLabel`(#848) — 그 제목이 가격 영역의 이름,
   휘발유·경유·LPG 원/L, 관측 시각 "… 기준" 한 번, 7일 넘으면 "오래됨"), 데이터셋 stale이면 늦은 갱신 안내(**보이는 유가가 하나 이상일
   때만** — 빈 목록은 "아직 없음" 한 줄), 노선·편의시설(주유소·LPG 충전·전기차 충전), 먹거리 요약(`RestAreaFoodSection`, 제목 h4).

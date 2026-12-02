@@ -6,7 +6,7 @@ import { InsightSection } from '@/components/map/TransportInsightSection';
 import { withOccurrenceKeys } from '@/lib/occurrenceKeys';
 import { REST_AREA_FUEL_SOURCE } from '@/lib/sourceAttributionLabels';
 import { useNowTick } from '@/lib/useNowTick';
-import { useRestAreaPlaceInsights, type RestAreaTarget } from '@/lib/useTransportPlaceInsights';
+import { useRestAreaPlaceInsights } from '@/lib/useTransportPlaceInsights';
 import {
   fuelBrand,
   fuelDateTime,
@@ -27,14 +27,14 @@ const NOW_TICK_MS = 60_000;
  * 일시 장애면 "다시 시도"다(`InsightSection`).
  */
 export function RestAreaPlaceInsights({
-  target,
+  stateFeatureId,
   testId,
 }: {
-  target: RestAreaTarget;
+  stateFeatureId: string;
   testId: string;
 }) {
   const nowMs = useNowTick(NOW_TICK_MS);
-  const [state, retry] = useRestAreaPlaceInsights(target);
+  const [state, retry] = useRestAreaPlaceInsights(stateFeatureId);
   return (
     <InsightSection
       title="휴게소 주유·먹거리"

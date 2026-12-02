@@ -852,10 +852,6 @@ class Settings(BaseSettings):
     # `/v1/service/transport/*`(service token 필요)로 읽는다. off(기본)면 `/transport/status`가
     # `enabled=false`를 주고 Map을 부르지 않는다 — 클라이언트는 레이어 컨트롤을 숨긴다.
     pinvi_kor_travel_map_transport_enabled: bool = False
-    # 고속도로 휴게소 장소 상세(2026-12-02) — Map 공개 상세에 `transport_ref.kind="rest_area"`(Map #1604)가 없을 때
-    # 장소 이름 + 500 m로 transport 휴게소를 찾는 **임시 폴백**(`/transport/rest-areas/by-place`). 그 키를 내는 Map이
-    # 배포되면 끄고 코드를 걷는다(docs/tasks.md T-REST-AREA-REF). off면 키 없는 휴게소 카드는 칸이 없다.
-    pinvi_rest_area_name_match_fallback_enabled: bool = True
     # ADR-077 — weather 카드·trip weather·지도 weather marker의 관측·예보를 Map
     # `/v1/service/weather/*`(service token 필요, Map ADR-114 W7)로 읽는다. off(기본)면 지금처럼
     # kor-travel-weather를 직접 부르고 Map weather 표면은 부르지 않는다. 특보는 켜도 weather 직접 경로다.

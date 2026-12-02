@@ -3,7 +3,6 @@
 import { AirportInsights } from '@/components/map/AirportInsights';
 import { RestAreaPlaceInsights } from '@/components/map/RestAreaPlaceInsights';
 import { StationTimetables } from '@/components/map/StationTimetables';
-import type { RestAreaTarget } from '@/lib/useTransportPlaceInsights';
 import type { FeatureDetailCard } from '@pinvi/schemas';
 
 /**
@@ -19,25 +18,6 @@ const CALLABLE_IATA = /^[A-Za-z]{3}$/;
  * (`airport_insights_available`·`station_timetable_available`·`rest_area_insights_available`)가 false면 아무것도 그리지도 요청하지도 않는다 — transport
  * 설정이 없는 배포·옛 서버의 첫 화면은 예전 카드 그대로다.
  */
-/**
- * 고속도로 휴게소 상세를 찾는 키(소유자 결정 2026-12-02). 정상 경로 = Map 휴게소 상태 id(`transport_ref`, Map #1604). 키가
- * 없는 옛 Map이면 임시 폴백으로 이름·좌표(서버가 근처에서 이름으로 찾는다 — docs/tasks.md T-REST-AREA-REF).
- */
-function restAreaTarget(
-  card: Extract<FeatureDetailCard, { kind: 'place' }>,
-): RestAreaTarget | null {
-  const ref = card.transport_ref;
-  if (ref?.kind === 'rest_area') return { kind: 'state', stateFeatureId: ref.state_feature_id };
-  if (!card.coord || !card.name.trim()) return null;
-  return { kind: 'place', name: card.name, lon: card.coord.lon, lat: card.coord.lat };
-}
-
-function restAreaTargetKey(target: RestAreaTarget): string {
-  return target.kind === 'state'
-    ? target.stateFeatureId
-    : `${target.name}:${target.lon}:${target.lat}`;
-}
-
 export function TransportPlaceInsights({
   card,
   testId,
@@ -46,18 +26,19 @@ export function TransportPlaceInsights({
   testId: string;
 }) {
   if (card.kind !== 'place') return null;
-  if (card.rest_area_insights_available === true) {
-    const target = restAreaTarget(card);
-    return target === null ? null : (
-      <RestAreaPlaceInsights
-        key={restAreaTargetKey(target)}
-        target={target}
-        testId={`${testId}-rest-area`}
-      />
-    );
-  }
+  // 휴게소 칸은 Map 휴게소 상태 id(`transport_ref.kind="rest_area"`, Map #1604)로만 연다. 키가 없는 카드는 칸 없이 기본
+  // 카드 그대로다 — 이름·좌표로 찾는 폴백은 걷었다(T-REST-AREA-REF ②, 엉뚱한 휴게소를 고르지 않는다).
   if (!card.transport_ref) return null;
   const ref = card.transport_ref;
+  if (ref.kind === 'rest_area') {
+    return card.rest_area_insights_available === true ? (
+      <RestAreaPlaceInsights
+        key={ref.state_feature_id}
+        stateFeatureId={ref.state_feature_id}
+        testId={`${testId}-rest-area`}
+      />
+    ) : null;
+  }
   if (
     ref.kind === 'airport' &&
     card.airport_insights_available === true &&

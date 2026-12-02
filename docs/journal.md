@@ -1,3 +1,16 @@
+## 2026-12-03 (claude) — T-REST-AREA-REF ②: 휴게소 이름 매칭 폴백 걷기
+
+- Map #1604가 휴게소 place에 `transport_ref.kind="rest_area"`(`state_feature_id`)를 내므로 #849의 임시 폴백을 걷었다: API
+  `GET /transport/rest-areas/by-place`·`transport_layers.rest_area_for_place`·`_name_key`·반경/상한 상수·로그
+  `transport.rest_area_name_fallback`/`…_match_miss`·설정 `PINVI_REST_AREA_NAME_MATCH_FALLBACK_ENABLED`, 웹 `restAreaForPlace`·
+  `RestAreaTarget`(place 갈래). 카드 `rest_area_insights_available`은 이제 `transport_ref` rest_area가 있어야 true다.
+- 키 없는 카드: 서버 플래그가 false라 칸·요청이 없고, 웹도 `transport_ref.kind !== 'rest_area'`면 칸을 그리지 않는다(옛 서버가 플래그를
+  true로 줘도) — 기본 카드 그대로, 오류도 엉뚱한 휴게소도 없다. 옛 주소 `/rest-areas/by-place`는 상태 id로 해석돼 404.
+- 시험: API 통합(`test_rest_area_place_api.py`)을 상태 id 경로로 옮겨 `fuel_prices` 모양 시험을 지키고 "폴백 없음" 시험을 더함, unit
+  `test_rest_area_availability` 표 갱신, Vitest·mocked e2e(키 없는 카드 = 칸 없음·요청 0건).
+- 머지 조건: transport 휴게소 re-key 배포가 살아 있음 + 회전 뒤 Map 휴게소 상태 job 재적재 → 모든 휴게소 feature에 `transport_ref
+  kind=rest_area` 확인.
+
 ## 2026-12-03 (claude) — Map acf20df8 재vendor(user·admin/full·service) — 휴게소 transport_ref·fuel_prices 목록 짝
 
 - 계기: n150 회전(Map acf20df8 + PinVi d769ede1)이 preflight에서 거절 — "rotation pair contract admin digest differs"

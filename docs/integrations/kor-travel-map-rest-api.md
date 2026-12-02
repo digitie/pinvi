@@ -27,7 +27,8 @@
 > /transport/rest-areas/by-place`가 장소 이름·좌표로 근처(500 m) transport 휴게소를 찾아 이름이 같은 곳의 상세를 읽는다(두 값 모두
 > Map `krex.rest_area_display_name`·같은 export 좌표에서 나온다). Map #1604(ADR-136, open)는 서비스 `fuel_prices`를 목록으로 바꾼다 —
 > 그 해석은 #848(`RestAreaItem.fuel_prices` 정규화)이 소유하고 이 경로는 `/rest-areas/{id}`와 같은 응답을 낸다. 휴게소 이름이 정체라(ADR-136 — 같은 이름 둘이면 Map 적재 실패) 이름 매칭이 안정적이다.
-> 후속 후보: Map이 휴게소 place에도 `transport_ref`(상태 id)를 내면 이름 매칭을 걷는다. 설계 `docs/architecture/explore-map-category-chips.md` §9.
+> 2026-12-03 T-REST-AREA-REF ②: Map #1604가 휴게소 place에 `transport_ref.kind="rest_area"`(상태 id)를 내므로 이름 매칭
+> (`/by-place`)을 걷었다 — 웹은 `state_feature_id`로 `/transport/rest-areas/{id}`만 부르고, 키가 없으면 칸이 없다. 설계 `docs/architecture/explore-map-category-chips.md` §9.
 >
 > **2026-12-02 재vendor (user·admin/full, Map transport_ref 짝)**: Map `31292c6fbc121d711ef7daee77f570a8264b35ca`(#1602)
 > user `1161301e8366b26c48cc57282e0a9d585b803cc6891aa2786611b13430c2a9e0`, admin(full)
