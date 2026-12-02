@@ -1,0 +1,417 @@
+"""kor-travel-weather service 상세 client (ADR-086, weather ADR-107) — httpx.MockTransport."""
+
+from __future__ import annotations
+
+import asyncio
+import json
+from collections.abc import Callable
+from datetime import UTC, datetime, timedelta
+from typing import Any
+
+import httpx
+import pytest
+from pydantic import SecretStr, ValidationError
+
+from app.clients.kor_travel_weather_detail import (
+    CONNECT_TIMEOUT_SECONDS,
+    READ_TIMEOUT_SECONDS,
+    SERVICE_TOKEN_HEADER,
+    KorTravelWeatherDetailClient,
+    KorTravelWeatherDetailNotFound,
+    KorTravelWeatherDetailUnavailable,
+    ResolvePick,
+    create_kor_travel_weather_detail_client,
+    weather_detail_configured,
+)
+from app.core.config import Settings
+from tests import weather_detail_fixtures as fx
+
+Handler = Callable[[httpx.Request], httpx.Response]
+_BATCH = "/v1/service/weather/locations/batch"
+_RESOLVE = "/v1/service/weather/resolve"
+
+
+class _Clock:
+    def __init__(self) -> None:
+        self.now = 1000.0
+
+    def __call__(self) -> float:
+        return self.now
+
+
+def _client(
+    handler: Handler, *, clock: _Clock | None = None, **kwargs: Any
+) -> tuple[KorTravelWeatherDetailClient, list[httpx.Request]]:
+    seen: list[httpx.Request] = []
+
+    def record(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        return handler(request)
+
+    http = httpx.AsyncClient(base_url="http://weather.test", transport=httpx.MockTransport(record))
+    client = KorTravelWeatherDetailClient(
+        http, service_token=fx.TOKEN, clock=clock or _Clock(), **kwargs
+    )
+    return client, seen
+
+
+def _ok(body: dict[str, Any]) -> Handler:
+    return lambda _request: httpx.Response(200, json=body)
+
+
+# ── 인증 헤더·요청 모양 ────────────────────────────────────────────────────────────────────
+
+
+async def test_batch_sends_token_header_and_body() -> None:
+    client, seen = _client(_ok(fx.batch_body([fx.kma_bundle()])))
+    start = datetime.now(UTC) + timedelta(minutes=1)
+    data = await client.batch(
+        ["kma-grid-60-127", "airkorea-station-abc"],
+        sections=["current", "forecasts", "alerts"],
+        forecast_styles=["ultra_short", "short"],
+        forecast_from=start,
+        forecast_to=start + timedelta(days=1),
+        daily_days=3,
+    )
+    assert data["items"][0]["location"]["location_id"] == fx.LOC_KMA
+    request = seen[0]
+    assert request.method == "POST"
+    assert request.url.path == _BATCH
+    assert request.headers[SERVICE_TOKEN_HEADER] == fx.TOKEN
+    body = json.loads(request.content)
+    assert body == {
+        "location_ids": ["kma-grid-60-127", "airkorea-station-abc"],
+        "sections": ["current", "forecasts", "alerts"],
+        "forecast_styles": ["ultra_short", "short"],
+        "forecast_from": start.isoformat(),
+        "forecast_to": (start + timedelta(days=1)).isoformat(),
+        "daily_days": 3,
+    }
+    timeout = request.extensions["timeout"]
+    assert timeout["connect"] == CONNECT_TIMEOUT_SECONDS
+    assert timeout["read"] == READ_TIMEOUT_SECONDS
+
+
+async def test_resolve_sends_query_and_token() -> None:
+    client, seen = _client(_ok(fx.resolve_body()))
+    resolved = await client.resolve(lat=37.5665, lon=126.978, radius_m=20000.0)
+    assert resolved.source_location_ids == (fx.LOC_AIR, fx.LOC_KMA)
+    assert resolved.picks["current"] == ResolvePick("ok", fx.LOC_KMA)
+    assert resolved.picks["forecasts.mid"] == ResolvePick("no_data", None)
+    assert not resolved.degraded
+    request = seen[0]
+    assert request.method == "GET"
+    assert request.url.path == _RESOLVE
+    assert dict(request.url.params) == {"lat": "37.5665", "lon": "126.978", "radius_m": "20000.0"}
+    assert request.headers[SERVICE_TOKEN_HEADER] == fx.TOKEN
+
+
+@pytest.mark.parametrize(
+    "kwargs",
+    [
+        {"location_ids": []},
+        {"location_ids": [f"loc-{i}" for i in range(51)]},
+        {"location_ids": ["a", "a"]},
+        {"location_ids": ["a"], "sections": []},
+        {"location_ids": ["a"], "forecast_styles": []},
+        {"location_ids": ["a"], "daily_days": 0},
+        {"location_ids": ["a"], "daily_days": 15},
+        {"location_ids": ["a"], "forecast_from": datetime(2026, 12, 2, 9, 0)},  # naive
+    ],
+)
+async def test_batch_rejects_inputs_weather_would_422(kwargs: dict[str, Any]) -> None:
+    client, seen = _client(_ok(fx.batch_body([])))
+    ids = kwargs.pop("location_ids")
+    with pytest.raises(ValueError):
+        await client.batch(ids, **kwargs)
+    assert seen == []
+
+
+@pytest.mark.parametrize(
+    ("lat", "lon", "radius_m"),
+    [(32.9, 127.0, None), (37.0, 132.1, None), (float("nan"), 127.0, None), (37.0, 127.0, 0.0)],
+)
+async def test_resolve_rejects_out_of_range_inputs(
+    lat: float, lon: float, radius_m: float | None
+) -> None:
+    client, seen = _client(_ok(fx.resolve_body()))
+    with pytest.raises(ValueError):
+        await client.resolve(lat=lat, lon=lon, radius_m=radius_m)
+    assert seen == []
+
+
+def test_empty_token_is_rejected() -> None:
+    http = httpx.AsyncClient(base_url="http://weather.test")
+    with pytest.raises(ValueError):
+        KorTravelWeatherDetailClient(http, service_token="   ")
+
+
+# ── 오류 의미: 401·404·503 ─────────────────────────────────────────────────────────────────
+
+
+async def test_401_is_upstream_auth_and_token_is_not_in_the_message() -> None:
+    client, _ = _client(lambda _r: httpx.Response(401, json=fx.problem_body(401, "HTTP_ERROR")))
+    with pytest.raises(KorTravelWeatherDetailUnavailable) as info:
+        await client.batch(["a"])
+    assert info.value.code == "UPSTREAM_AUTH"
+    assert fx.TOKEN not in str(info.value)
+
+
+@pytest.mark.parametrize(
+    ("status_code", "body", "code"),
+    [
+        (401, fx.problem_body(401, "HTTP_ERROR"), "UPSTREAM_AUTH"),
+        (404, fx.problem_body(404, "HTTP_ERROR", "Not Found"), "UPSTREAM_DISABLED"),
+    ],
+)
+async def test_auth_and_disabled_are_latched_for_a_minute(
+    status_code: int, body: dict[str, Any], code: str
+) -> None:
+    # weather 쪽 token이 빠지면 상세를 열 때마다 왕복하지 않는다 — 60초 동안 같은 오류를 바로 준다.
+    clock = _Clock()
+    client, seen = _client(lambda _r: httpx.Response(status_code, json=body), clock=clock)
+    with pytest.raises(KorTravelWeatherDetailUnavailable) as first:
+        await client.batch(["a"])
+    assert (first.value.code, first.value.retry_after) == (code, 60)
+    clock.now += 15.0
+    with pytest.raises(KorTravelWeatherDetailUnavailable) as latched:
+        await client.resolve(lat=37.5, lon=127.0)
+    assert (latched.value.code, latched.value.retry_after) == (code, 45)
+    assert len(seen) == 1
+    clock.now += 46.0
+    with pytest.raises(KorTravelWeatherDetailUnavailable):
+        await client.batch(["a"])
+    assert len(seen) == 2
+
+
+async def test_detail_unavailable_503_is_not_latched() -> None:
+    client, seen = _client(
+        lambda _r: httpx.Response(503, json=fx.problem_body(503, "DETAIL_UNAVAILABLE"))
+    )
+    for _ in range(2):
+        with pytest.raises(KorTravelWeatherDetailUnavailable):
+            await client.batch(["a"])
+    assert len(seen) == 2
+
+
+async def test_batch_404_means_the_surface_is_off() -> None:
+    # 운영 weather에 service read token이 없으면 표면이 404 `Not Found`다 — "없음"이 아니라 "모른다".
+    client, _ = _client(
+        lambda _r: httpx.Response(404, json=fx.problem_body(404, "HTTP_ERROR", "Not Found"))
+    )
+    with pytest.raises(KorTravelWeatherDetailUnavailable) as info:
+        await client.batch(["a"])
+    assert info.value.code == "UPSTREAM_DISABLED"
+
+
+async def test_resolve_404_route_missing_is_unavailable_not_empty() -> None:
+    client, _ = _client(
+        lambda _r: httpx.Response(404, json=fx.problem_body(404, "HTTP_ERROR", "Not Found"))
+    )
+    with pytest.raises(KorTravelWeatherDetailUnavailable) as info:
+        await client.resolve(lat=37.5, lon=127.0)
+    assert info.value.code == "UPSTREAM_DISABLED"
+
+
+async def test_resolve_404_without_a_problem_body_is_unavailable_not_empty() -> None:
+    client, _ = _client(lambda _r: httpx.Response(404, text="<html>not here</html>"))
+    with pytest.raises(KorTravelWeatherDetailUnavailable) as info:
+        await client.resolve(lat=37.5, lon=127.0)
+    assert info.value.code == "UPSTREAM_DISABLED"
+
+
+async def test_resolve_404_no_location_is_not_found_and_cached() -> None:
+    body = fx.all_fixtures()["problem_not_found"]
+    client, seen = _client(lambda _r: httpx.Response(404, json=body))
+    for _ in range(2):
+        with pytest.raises(KorTravelWeatherDetailNotFound):
+            await client.resolve(lat=37.5, lon=127.0, radius_m=20000.0)
+    assert len(seen) == 1  # "없음"도 10분 캐시
+
+
+async def test_503_detail_unavailable_keeps_code_and_retry_after_without_opening_circuit() -> None:
+    clock = _Clock()
+    client, seen = _client(
+        lambda _r: httpx.Response(
+            503,
+            json=fx.problem_body(503, "DETAIL_UNAVAILABLE"),
+            headers={"retry-after": "5"},
+        ),
+        clock=clock,
+    )
+    for _ in range(4):
+        with pytest.raises(KorTravelWeatherDetailUnavailable) as info:
+            await client.batch(["a"])
+        assert info.value.code == "DETAIL_UNAVAILABLE"
+        assert info.value.retry_after == 5
+    assert len(seen) == 4  # code 있는 503은 weather가 살아 있다는 뜻 — 회로가 열리지 않았다
+
+
+async def test_codeless_5xx_opens_the_circuit_after_three() -> None:
+    clock = _Clock()
+    client, seen = _client(lambda _r: httpx.Response(502, text="bad gateway"), clock=clock)
+    for _ in range(3):
+        with pytest.raises(KorTravelWeatherDetailUnavailable) as info:
+            await client.batch(["a"])
+        assert info.value.code == "UPSTREAM_UNAVAILABLE"
+    clock.now += 20.0
+    with pytest.raises(KorTravelWeatherDetailUnavailable) as info:
+        await client.batch(["a"])
+    assert info.value.code == "CIRCUIT_OPEN"
+    assert info.value.retry_after == 100  # 회로가 시험 호출을 받기까지 남은 초
+    assert len(seen) == 3
+    clock.now += 101.0  # open 120초 뒤 half-open 시험 하나
+    with pytest.raises(KorTravelWeatherDetailUnavailable):
+        await client.batch(["a"])
+    assert len(seen) == 4
+
+
+async def test_504_without_code_is_upstream_timeout() -> None:
+    client, _ = _client(lambda _r: httpx.Response(504, text="gateway timeout"))
+    with pytest.raises(KorTravelWeatherDetailUnavailable) as info:
+        await client.batch(["a"])
+    assert info.value.code == "UPSTREAM_TIMEOUT"
+
+
+async def test_422_is_a_contract_rejection() -> None:
+    client, _ = _client(
+        lambda _r: httpx.Response(422, json=fx.problem_body(422, "VALIDATION_ERROR"))
+    )
+    with pytest.raises(KorTravelWeatherDetailUnavailable) as info:
+        await client.batch(["a"])
+    assert info.value.code == "UPSTREAM_REJECTED"
+
+
+async def test_non_envelope_200_is_a_contract_error() -> None:
+    client, _ = _client(lambda _r: httpx.Response(200, json=["not", "an", "envelope"]))
+    with pytest.raises(KorTravelWeatherDetailUnavailable) as info:
+        await client.batch(["a"])
+    assert info.value.code == "UPSTREAM_CONTRACT"
+
+
+# ── timeout·연결 실패·동시 상한 ────────────────────────────────────────────────────────────
+
+
+async def test_read_timeout_is_upstream_timeout() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        raise httpx.ReadTimeout("slow", request=request)
+
+    client, _ = _client(handler)
+    with pytest.raises(KorTravelWeatherDetailUnavailable) as info:
+        await client.batch(["a"])
+    assert info.value.code == "UPSTREAM_TIMEOUT"
+
+
+async def test_connect_error_is_upstream_unavailable_and_counts_for_the_circuit() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        raise httpx.ConnectError("refused", request=request)
+
+    client, seen = _client(handler)
+    for _ in range(3):
+        with pytest.raises(KorTravelWeatherDetailUnavailable) as info:
+            await client.resolve(lat=37.5, lon=127.0)
+        assert info.value.code == "UPSTREAM_UNAVAILABLE"
+    with pytest.raises(KorTravelWeatherDetailUnavailable) as info:
+        await client.resolve(lat=37.5, lon=127.0)
+    assert info.value.code == "CIRCUIT_OPEN"
+    assert len(seen) == 3
+
+
+async def test_bulkhead_full_waits_then_rejects_without_calling() -> None:
+    release = asyncio.Event()
+    calls = 0
+
+    class _Slow(httpx.AsyncBaseTransport):
+        async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
+            nonlocal calls
+            calls += 1
+            await release.wait()
+            return httpx.Response(200, json=fx.batch_body([]), request=request)
+
+    http = httpx.AsyncClient(base_url="http://weather.test", transport=_Slow())
+    client = KorTravelWeatherDetailClient(
+        http, service_token=fx.TOKEN, max_concurrent_requests=1, slot_wait_seconds=0.05
+    )
+    first = asyncio.create_task(client.batch(["a"]))
+    await asyncio.sleep(0.01)
+    with pytest.raises(KorTravelWeatherDetailUnavailable) as info:
+        await client.batch(["b"])
+    assert info.value.code == "BULKHEAD_FULL"
+    release.set()
+    await first
+    assert calls == 1
+
+
+async def test_resolve_success_is_cached_by_coord_and_radius_until_ttl() -> None:
+    clock = _Clock()
+    client, seen = _client(_ok(fx.resolve_body()), clock=clock)
+    first = await client.resolve(lat=37.5665, lon=126.978, radius_m=20000.0)
+    second = await client.resolve(lat=37.5665, lon=126.978, radius_m=20000.0)
+    assert second == first
+    assert second.source_location_ids == (fx.LOC_AIR, fx.LOC_KMA)
+    await client.resolve(lat=37.5665, lon=126.978, radius_m=50000.0)  # 다른 반경은 다른 키
+    assert len(seen) == 2
+    clock.now += 601.0
+    await client.resolve(lat=37.5665, lon=126.978, radius_m=20000.0)
+    assert len(seen) == 3
+
+
+async def test_degraded_resolve_is_not_cached() -> None:
+    # 어느 부분이든 `not_loaded`·`unavailable`인 해석은 10분 동안 붙잡지 않는다 — 다음 열기가 다시 묻는다.
+    client, seen = _client(_ok(fx.all_fixtures()["resolve_degraded"]))
+    first = await client.resolve(lat=37.5665, lon=126.978, radius_m=20000.0)
+    assert first.degraded
+    await client.resolve(lat=37.5665, lon=126.978, radius_m=20000.0)
+    assert len(seen) == 2
+
+
+async def test_resolve_contract_drift_is_upstream_contract() -> None:
+    body = fx.resolve_body()
+    del body["data"]["forecasts"]["short"]
+    client, _ = _client(_ok(body))
+    with pytest.raises(KorTravelWeatherDetailUnavailable) as info:
+        await client.resolve(lat=37.5665, lon=126.978)
+    assert info.value.code == "UPSTREAM_CONTRACT"
+
+
+async def test_batch_is_never_cached() -> None:
+    client, seen = _client(_ok(fx.batch_body([fx.kma_bundle()])))
+    await client.batch(["a"])
+    await client.batch(["a"])
+    assert len(seen) == 2
+
+
+# ── 설정 ──────────────────────────────────────────────────────────────────────────────────
+
+
+def _settings(**overrides: object) -> Settings:
+    values: dict[str, object] = {
+        "pinvi_environment": "test",
+        "pinvi_kor_travel_weather_base_url": "http://weather.test",
+    }
+    values.update(overrides)
+    return Settings(_env_file=None, **values)  # type: ignore[arg-type]
+
+
+def test_empty_or_blank_token_keeps_the_feature_off() -> None:
+    assert create_kor_travel_weather_detail_client(_settings()) is None
+    blank = _settings(pinvi_kor_travel_weather_service_token=SecretStr("  "))
+    assert not weather_detail_configured(blank)
+    assert create_kor_travel_weather_detail_client(blank) is None
+
+
+def test_token_turns_the_feature_on() -> None:
+    configured = _settings(pinvi_kor_travel_weather_service_token=SecretStr(fx.TOKEN))
+    assert weather_detail_configured(configured)
+    client = create_kor_travel_weather_detail_client(configured)
+    assert isinstance(client, KorTravelWeatherDetailClient)
+
+
+def test_token_must_differ_from_other_service_credentials() -> None:
+    with pytest.raises(ValidationError):
+        _settings(
+            pinvi_kor_travel_weather_service_token=SecretStr("shared-token"),
+            pinvi_kor_travel_transport_service_token=SecretStr("shared-token"),
+        )
+    with pytest.raises(ValidationError):
+        _settings(pinvi_kor_travel_weather_service_token=SecretStr("has space"))

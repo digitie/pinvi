@@ -1,3 +1,32 @@
+## 2026-12-02 (claude) — 장소 날씨 상세 weather 직접: 적대 리뷰 2건(차단 없음) 반영 (#845)
+
+- "모른다" ≠ "없다": 청크 하나라도 실패, 요청한 비특보 부분을 맡은 위치(resolve 부분별 선택)에서 `not_loaded`·`unavailable`·`missing`,
+  위치 전부 `missing`이면 확신 있는 카드를 내지 않고 503(웹은 기본 카드). 다른 위치의 실패는 무관. 특보 unavailable은 특보만 뺌(기존 결정).
+- resolve는 위치 집합 + 부분별 선택만 캐시하고, 어느 부분이든 "모른다"인 해석은 캐시하지 않는다. 지난 날 `daily_days`에 하루 여유(상한 14).
+- 웹은 trip view `weather_detail_available`(새 필드, zod optional)로 기능 유무를 안다 — 꺼진 배포는 상세 요청 0건. mocked e2e 공통 404
+  mock 제거. 값 없는 상세는 기본 카드를 이기지 않는다(`useOpenedPoiWeather`).
+- client: 401·표면 꺼짐 60초 기억(`Retry-After` = 남은 초), 회로 열림도 남은 초. 503 화면 이유는 `temporarily_unavailable` 하나 +
+  `Retry-After` 늘. 관리자 weather-values는 인증 거절·표면 꺼짐이면 기존 경로로.
+- 지난 날 시간대별은 상세(소유자) — 지난 날을 고르면 바로 읽고, 들어간 뒤 Map `daily_summaries`를 걷어 낸다(ADR-086 결과에 적음).
+
+## 2026-12-02 (claude) — 장소 날씨 상세: kor-travel-weather service 표면 직접(ADR-086 weather 후속)
+
+- 계약: weather `46e67fcd`(배포) "소비자 상세 읽기 (ADR-107)" — `GET /v1/service/weather/resolve`·`POST /locations/batch`, 헤더
+  `x-kor-travel-weather-service-token`. 전체 OpenAPI를 `tests/contract/kor-travel-weather-detail-openapi.json`으로 따로 vendor(SHA 핀) —
+  기존 공개 스냅샷 게이트는 옛 커밋 필드 집합을 등호로 묶어 재vendor하면 무관한 시험이 흔들린다.
+- API: client `app/clients/kor_travel_weather_detail.py`(transport client 관례 — 재시도 0, connect 2초·read 20초, worker당 동시 4 +
+  1.5초 대기, code 없는 5xx·전송 실패 3회 → 120초 회로, code 있는 503은 회로 미집계, `retry-after` 전달, resolve만 10분 캐시).
+  서비스 `app/services/weather_detail.py` — resolve 20→50→100 km → `source_location_ids` → batch 50곳 청크(청크 실패 = 그 청크만), Map
+  묶음 parser 재사용(`MapWeatherLocation`·`MapWeatherSource.feature_id` 선택으로), 특보는 묶음 `alerts`. 값이 없는데 모르는 부분이 있으면
+  503(빈 카드 아님). 라우트 `GET /trips/{t}/pois/{p}/weather/detail?date=` — 꺼짐 404 `WEATHER_DETAIL_DISABLED`, 장애 503
+  `WEATHER_DETAIL_UNAVAILABLE`(`reason`, `Retry-After`). 관리자 weather-values는 token이 있으면 직접(실패 = 빈 결과, 숨은 fallback 없음).
+  설정 `PINVI_KOR_TRAVEL_WEATHER_SERVICE_TOKEN`(Manager #672와 같은 이름, 비면 꺼짐 = 지금과 같음).
+- 웹: `lib/usePoiWeatherDetail.ts` — 연 뒤에만 부르고 `detail ?? 기본 카드`로 그린다(꺼짐을 한 번 보면 그 탭에서 다시 묻지 않음, 성공 5분
+  캐시, 새로고침은 상세도 다시). 예보 팝업·장소 정보 패널 "날씨·예보"·날짜 칩 팝업·"+N" 펼침·지난 날 시간대별이 쓴다. 배지·날짜 칩
+  얼굴·지도 마커·지도 팝업 한 줄은 그대로. 공개 응답 셰입 변경 없음(새 경로만 더함).
+- 시험: pytest 단위 새 81(client 33·서비스 17·계약 31), 통합 새 10(실행은 CI — 이 박스의 docker bridge가 깨져 testcontainers 불가),
+  vitest 새 6. Playwright 미실행(N150 전용).
+
 ## 2026-12-02 (claude) — 공항·지하철역 상세: 적대 리뷰 2건(차단 없음) 반영 (#844)
 
 - 웹 시계: 열 때 굳던 "지금"을 분 단위 시계(`lib/useNowTick.ts`, 탭 숨김 동안 멈춤)로 — 지난 편 접기·지금 시각 칸이 따라가고 출도착

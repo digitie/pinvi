@@ -15,6 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.request_url import public_api_base_url
 from app.clients.kor_travel_map import OptionalKorTravelMapHttpClientDep
 from app.clients.kor_travel_weather import OptionalKorTravelWeatherClientDep
+from app.clients.kor_travel_weather_detail import OptionalKorTravelWeatherDetailClientDep
 from app.core.config import settings
 from app.core.deps import CurrentUserId, DbSession
 from app.models.attachment import CuratedPlanAttachment
@@ -435,22 +436,24 @@ async def get_trip_endpoint(
     db: DbSession,
     kor_travel_map_client: OptionalKorTravelMapHttpClientDep,
     weather_client: OptionalKorTravelWeatherClientDep,
+    weather_detail_client: OptionalKorTravelWeatherDetailClientDep,
 ) -> Envelope[TripView]:
     try:
         trip, role = await get_trip_access(db, trip_id=trip_id, user_id=uuid.UUID(current_user_id))
     except (TripNotFoundError, TripPermissionError) as exc:
         _raise_trip_http(exc)
-    return Envelope.of(
-        TripView.model_validate(
-            await build_trip_view(
-                db,
-                trip=trip,
-                kor_travel_map_client=kor_travel_map_client,
-                weather_client=weather_client,
-                include_management=can_manage_trip(role),
-            )
+    view = TripView.model_validate(
+        await build_trip_view(
+            db,
+            trip=trip,
+            kor_travel_map_client=kor_travel_map_client,
+            weather_client=weather_client,
+            include_management=can_manage_trip(role),
         )
     )
+    # ADR-086 — 웹이 실패하는 요청 없이 상세 기능 유무를 안다(꺼진 배포는 상세 요청 0건).
+    view.weather_detail_available = weather_detail_client is not None
+    return Envelope.of(view)
 
 
 @router.get("/{trip_id}/files", response_model=Envelope[AttachmentLibraryPage])

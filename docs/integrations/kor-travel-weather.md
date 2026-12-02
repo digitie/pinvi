@@ -1114,14 +1114,121 @@ Map client는 재시도 0회다(503 `WEATHER_STATE_NOT_LOADED`는 결정적). �
 
 ---
 
-## 10. 참고
+## 10. 장소 날씨 상세 — kor-travel-weather service 표면 직접 (Pinvi ADR-086, weather ADR-107)
+
+사용자가 **열어서 보는** 장소 날씨 상세는 PinVi 서버가 kor-travel-weather의 token 보호 표면 `/v1/service/weather/*`에서 직접
+읽는다(ADR-086 — 원천이 계산·저장한 값을 Map 중계 없이). **늘 보이는 기본 화면은 그대로**다(Map 경유 또는 공개 weather — §9 플래그).
+계약 정본은 weather `docs/architecture/weather-api.md` "소비자 상세 읽기 (ADR-107)"(배포 커밋 `46e67fcd`), vendored 스냅샷은
+`apps/api/tests/contract/kor-travel-weather-detail-openapi.json`(SHA 핀 — `test_kor_travel_weather_detail_contract.py`).
+
+### 10.1 어느 화면이 어디를 읽는가
+
+| 화면 | 읽는 곳 | PinVi 경로 |
+| --- | --- | --- |
+| 장소 목록 날씨 배지·장소 정보 패널 요약 줄·특보 아이콘 | **기본(그대로)** | `GET /trips/{t}/pois/{p}/weather` |
+| 날짜 옆 날씨 칩(얼굴)·날짜 날씨 요약의 보이는 줄(지난 날 제외) | **기본(그대로)** | trip view `weather_cards` |
+| 지도 팝업 한 줄 날씨·지도 weather 마커 | **기본(그대로)** | `GET /features/{id}/weather`·`/weather/markers-in-bounds` |
+| 배지를 눌러 여는 예보 팝업 | **weather 직접** | `GET /trips/{t}/pois/{p}/weather/detail` |
+| 장소 정보 패널 "날씨·예보" 항목(펼쳤을 때) | **weather 직접** | 같음 |
+| 날짜 칩을 눌러 여는 그 날짜 예보 팝업 | **weather 직접** | 같음 + `?date=` |
+| 날짜 날씨의 "+N" 펼침(누른 뒤) | **weather 직접** | 같음 + `?date=` |
+| 지난 날의 아침/점심/저녁(시간대별) | **weather 직접 — 지난 날을 고르면 바로 읽는다** | 같음 + `?date=`(지난 날) |
+| 관리자 weather-values | **weather 직접** | `GET /admin/features/{id}/weather-values` |
+
+지난 날의 시간대별은 **상세**다(소유자 결정, 2026-12-02). 보이는 데 클릭이 필요 없으므로 지난 날을 고르면 그 날짜의 상세를 바로
+읽는다. 이 PR 뒤에 Map 경로의 `daily_summaries`(trip view 기본 카드의 지난 날 요약)는 걷어 낸다 — 그때까지 상세가 오기 전·실패하면
+trip view 값이 보인다. 공유 화면(링크로 보는 여행)은 기본 카드만 쓴다(상세는 여행 멤버 전용). 모바일 앱은 아직 기본 카드다(후속).
+
+### 10.2 설정 — token이 기능 스위치, 웹은 trip view로 안다
+
+- `PINVI_KOR_TRAVEL_WEATHER_SERVICE_TOKEN`(새, secret — 서버에만, 브라우저·앱에 싣지 않는다) + 기존 `PINVI_KOR_TRAVEL_WEATHER_BASE_URL`.
+  운영 값은 Manager compose가 pinvi-api 블록에 넣는다(Manager #672가 같은 이름으로 배선).
+- token이 비었거나 공백뿐이면 **기능 꺼짐 — 지금과 동작이 같다**: trip view(`GET /trips/{id}`)가 `weather_detail_available=false`를
+  주고 웹은 상세 요청을 **한 건도 보내지 않는다**(실패하는 요청으로 배우지 않는다). 상세 라우트를 직접 부르면 404
+  `WEATHER_DETAIL_DISABLED`다. 관리자 weather-values는 §9의 기존 경로다.
+- 켜졌다고 들었는데 404 `WEATHER_DETAIL_DISABLED`가 오면(설정을 바꾼 직후 등) 그 탭에서는 다시 묻지 않는다.
+- token은 Map·VWorld·geo·transport 자격증명과 달라야 하고 공백이 없어야 한다(설정 검사가 기동을 막는다).
+
+### 10.3 흐름 (`app/services/weather_detail.py`, client `app/clients/kor_travel_weather_detail.py`)
+
+1. `GET /v1/service/weather/resolve?lat=&lon=&radius_m=` — 20 → 50 → 100 km(공개·Map 경로와 같은 단계). `source_location_ids`(가장
+   가까운 측정소 + 주변 격자 + 부분마다 값이 있는 가장 가까운 위치)와 **부분별 선택**(`current`·`forecasts.<style>`·`daily_summaries`마다
+   상태와 고른 위치)을 쓴다. PinVi DB 캐시(`weather_location_links`)는 쓰지 않고, client가 (좌표, 반경)별로 **위치 집합과 선택만** 10분
+   process 캐시한다. 어느 부분이든 `not_loaded`·`unavailable`인 해석은 캐시하지 않는다(적재 전·장애 중 선택을 붙잡지 않게). 어느
+   반경에도 없으면 확인된 "없음". weather 좌표 범위 밖(해외에 직접 추가한 장소)은 부르지 않고 빈 카드.
+2. `POST /v1/service/weather/locations/batch` — 50곳씩 청크(동시 2). 응답은 Map 묶음과 같은 모양(Map 전용 `feature_id`만 없음)이라
+   `weather_map_state.py` 모델로 그대로 해석한다 — `MapWeatherLocation.feature_id`·`MapWeatherSource.feature_id`를 선택으로 바꿨고
+   매칭은 `location_id`다. 특보는 같은 묶음의 `alerts`(`WeatherValueOut` 행 — 공개 경로 디코더 재사용)로 받는다.
+3. 평탄화·provider 우선순위 dedupe·정규화는 §9.2와 같은 함수다. 대상 날짜가 있으면 그 KST 날짜로 자른다. 값은 캐시하지 않는다
+   (weather가 Valkey 세대를 읽는다 — PinVi가 한 겹 더 두면 신선도 문구가 거짓이 된다).
+
+**날짜 창.** `date` 없음 = 기본 카드와 같은 창(관측 + 지금부터 3일 예보 + 특보). 지난 날 = 세 구간 요약만(weather 보존 14일 밖이면 호출
+없이 빈 카드). 오늘 = 관측 + 남은 예보 + 끝난 구간 요약 + 특보. 앞날 = 그날 예보(지금부터 13일 뒤까지). `daily_days`는 그날부터 오늘까지에
+**하루 여유**를 더한다(상한 14) — 자정 무렵 PinVi와 weather의 "오늘"이 하루 어긋나도 대상 날짜가 창에 든다.
+
+### 10.4 "모른다"는 "없다"가 아니다 — 오류 의미·강등
+
+상세는 **확신할 수 있을 때만** 카드를 낸다. 아래 중 하나면 카드를 만들지 않고 503 `WEATHER_DETAIL_UNAVAILABLE`이다(웹은 기본 카드를
+그대로 보인다).
+
+- 청크 하나라도 실패했다(나머지 청크 값으로 채운 카드를 내지 않는다).
+- 요청한 비특보 부분(`current`·`forecasts.<style>` 넷·`daily_summaries` 중 창이 요청한 것) 하나라도 **그 부분을 맡은 위치**(resolve가
+  고른 위치)에서 "모른다": resolve가 그 부분을 `not_loaded`·`unavailable`로 답했거나, 고른 위치가 배치에서 `missing`(resolve는 값이
+  있다고 했는데 지금 세대에 없다 — 세대 어긋남)이거나 묶음도 `missing`도 아니거나, 그 위치의 그 부분이 `not_loaded`·`unavailable`이다.
+  다른 위치의 실패(예: 측정소의 요약이 `not_loaded`인데 요약은 KMA 격자가 맡음)는 무관하다.
+- 요청한 위치 **전부**가 `missing`이다(확정된 없음이 아니라 세대 어긋남).
+
+resolve가 `no_data`로 답한 부분(어느 위치에도 값이 없다)은 확인된 없음이다. 전부 확인됐는데 값이 없을 때만 빈 카드(200)다. 특보
+`alerts.status=unavailable`은 특보만 빼고 카드를 낸다 — 특보를 모르는 것이 "특보 없음"처럼 보인다(기존 소유자 결정, 그대로 둔다).
+
+| weather 응답 | client | PinVi 상세 라우트 |
+| --- | --- | --- |
+| 401·403 | `UPSTREAM_AUTH`, **60초 기억**(그동안 부르지 않고 같은 오류) | 503, `Retry-After` = 남은 초 |
+| 404 `Not Found`(운영 weather token 미설정·옛 weather)·problem 본문 없는 404 | `UPSTREAM_DISABLED`, 60초 기억 | 503, `Retry-After` = 남은 초 |
+| `/resolve` 404(반경 안 위치 없음) | 다음 반경, 끝까지 없으면 확인된 없음 | 빈 카드(200) |
+| 503 `DETAIL_UNAVAILABLE` + `retry-after: 5` | 그 code + `retry_after` | 503, `Retry-After: 5` |
+| code 없는 5xx·timeout·연결 실패 | 회로 집계(3회 → 120초) | 503, `Retry-After: 5` |
+| 회로 열림 | `CIRCUIT_OPEN` | 503, `Retry-After` = 회로가 시험 호출을 받기까지 남은 초 |
+| 422·304 등 | `UPSTREAM_REJECTED`(PinVi가 입력을 먼저 검증) | 503, `Retry-After: 5` |
+| 위 "모른다" 규칙 | `DETAIL_PARTIAL` | 503, `Retry-After`(청크 오류가 준 값, 없으면 5) |
+
+503의 화면용 `details.reason`은 늘 `temporarily_unavailable` 하나다 — 화면은 이유와 무관하게 기본 카드로 남는다. 구체적인 code는
+서버 로그(`weather_detail.unavailable`)에만 남긴다. `Retry-After`는 늘 싣는다.
+
+**후속 — 404 구분.** weather는 "반경 안 위치 없음"과 "표면 꺼짐(운영 token 미설정)"에 같은 problem code(`HTTP_ERROR`)를 준다. client는
+`detail` 문장(`Not Found` = 라우트·표면 없음)으로 가른다. weather가 그 문장을 바꾸면 꺼진 표면이 "위치 없음"(빈 카드)으로 보일 수 있다
+— weather에 구분되는 code(예: `NO_LOCATION_IN_RADIUS`)를 요청할 후속이다.
+
+**시간·동시성.** 재시도 0회, connect 2초·read 20초(weather 권장 — DB 경로 마감 15초보다 길게), 상세 요청 하나 전체 25초. worker당 동시 4,
+꽉 차면 1.5초 기다리고 `BULKHEAD_FULL`(503). code 없는 5xx·전송 실패가 연속 3번이면 120초 회로 열림(`_resilience.TransportCircuit` —
+transport client와 같다). code 있는 503은 weather가 살아 있다는 뜻이라 회로에 세지 않는다.
+
+**전송.** n150 → odroid는 신뢰 LAN 안의 평문 http다(transport·공개 weather와 같은 경계 — token이 평문으로 지나간다). https로 바꾸는 것은
+이 PR 범위 밖이다.
+
+**관리자 weather-values.** token이 있으면 위 흐름으로 읽는다(특보도 같은 묶음이라 캐시 없음). 일시 장애·"모른다"는 빈 결과다(Map·공개
+weather로 숨은 fallback을 하지 않는다 — §9의 원칙). 단 인증 거절·표면 꺼짐(`UPSTREAM_AUTH`·`UPSTREAM_DISABLED` — weather 쪽 설정
+문제)은 기존 경로(§9)로 읽는다. `asof` 창은 사용자 상세와 같아 지난 날짜(14일 안)는 세 구간 요약이 나온다(기존 경로는 빈 결과였다).
+
+### 10.5 켜는 순서
+
+1. weather: `46e67fcd` 이상 배포 + `KOR_TRAVEL_WEATHER_SERVICE_READ_TOKEN` 설정(운영에서 없으면 표면 404) → `GET /v1/service/weather/status`
+   200(token 헤더)과 데이터셋 `loaded`.
+2. Manager: pinvi-api에 `PINVI_KOR_TRAVEL_WEATHER_SERVICE_TOKEN`(Manager #672). base URL은 기존 값을 쓴다.
+3. 확인: `GET /trips/{id}`의 `weather_detail_available=true` → 여행 장소 배지를 눌러 예보 팝업 → API 호출 로그에
+   `kor_travel_weather_detail` provider 행(`/v1/service/weather/resolve`·`/locations/batch`). 끄려면 token을 비운다(재기동).
+
+---
+
+## 11. 참고
 
 - 서비스 정본 문서: `kor-travel-weather` `docs/weather-api.md`,
   `docs/architecture/rest-api.md`, `docs/integration-map.md`
 - **`kor-travel-weather` ADR**: 072(bitemporal), 089(fact 식별), 074(append-only),
   062(보존)
 - Pinvi 현재 계약: [`kor-travel-map-rest-api.md`](kor-travel-map-rest-api.md) §2.6/2.6a/2.6b
-- 결정: **Pinvi ADR-068** (`docs/decisions.md`), Map 경유 읽기 **Pinvi ADR-077**·**kor-travel-map ADR-114** W7 — §9
+- 결정: **Pinvi ADR-068** (`docs/decisions.md`), Map 경유 읽기 **Pinvi ADR-077**·**kor-travel-map ADR-114** W7 — §9,
+  장소 날씨 상세 직접 읽기 **Pinvi ADR-086**·**kor-travel-weather ADR-107**·**kor-travel-map ADR-135** — §10
 - 운영 호스트 전환(계획·미구현): **Pinvi ADR-074**(proposed) · **Manager ADR-58**(proposed,
   `kor-travel-docker-manager` `docs/decisions.md`) — §8
 

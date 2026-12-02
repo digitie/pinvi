@@ -22,6 +22,7 @@ import { TripShareLinks } from '@/components/trips/TripShareLinks';
 import { TripTelegramTargets } from '@/components/trips/TripTelegramTargets';
 import { TripDayWeatherChip } from '@/components/trips/TripDayWeatherChip';
 import { TripWeatherSummary } from '@/components/trips/TripWeatherSummary';
+import { WeatherDetailAvailableContext } from '@/lib/usePoiWeatherDetail';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { apiClient, redirectToLogin } from '@/lib/api';
 import { hasPatchFields, pickConflictPatch, resolveConflictKeys } from '@/lib/conflictResolution';
@@ -386,7 +387,16 @@ export function TripDetail(...args: Parameters<typeof useTripDetailModel>) {
   const viewModel = useTripDetailModel(...args);
   if (viewModel.renderBranch === 'render0') return <TripDetailView0 />;
   if (viewModel.renderBranch === 'render1') return <TripDetailView1 viewModel={viewModel} />;
-  if (viewModel.renderBranch === 'render2') return <TripDetailView2 viewModel={viewModel} />;
+  if (viewModel.renderBranch === 'render2') {
+    // ADR-086 — 열어서 보는 날씨 상세는 서버가 켜졌다고 알려 줄 때만 부른다(꺼진 배포는 요청 0건).
+    return (
+      <WeatherDetailAvailableContext.Provider
+        value={viewModel.view?.weather_detail_available === true}
+      >
+        <TripDetailView2 viewModel={viewModel} />
+      </WeatherDetailAvailableContext.Provider>
+    );
+  }
   return null;
 }
 
@@ -2499,6 +2509,10 @@ function TripPlanPanel({ viewModel }: { viewModel: TripDetailView2Model }) {
               const refreshDayWeather = firstPoi?.feature_id
                 ? () => refreshTripWeather(tripId, day.day_index, firstPoi.poi_id, reload)
                 : undefined;
+              // 열어서 보는 날짜 날씨 상세(팝업·"+N"·지난 날 시간대별)는 같은 첫 장소를 weather에서 직접 읽는다(ADR-086).
+              const dayWeatherDetailTarget = firstPoi?.feature_id
+                ? { tripId, poiId: firstPoi.poi_id }
+                : null;
               const dayOrder = dayOrders.find((order) => order.dayIndex === day.day_index)!;
               // 일자 전체가 놓을 자리다(접힌 일자 줄·빈 일자 포함) — 행 위가 아니면 그 일자 맨 끝.
               const appendTarget = { dayIndex: day.day_index, beforePoiId: null };
@@ -2597,6 +2611,7 @@ function TripPlanPanel({ viewModel }: { viewModel: TripDetailView2Model }) {
                               date={day.effective_date}
                               onRefresh={refreshDayWeather}
                               interactive={!active}
+                              detailTarget={dayWeatherDetailTarget}
                             />
                             <TripDayControls
                               selectedDay={day}
@@ -2631,6 +2646,7 @@ function TripPlanPanel({ viewModel }: { viewModel: TripDetailView2Model }) {
                         label="날짜 날씨"
                         compact={mobileWebLayout}
                         onRefresh={refreshDayWeather}
+                        detailTarget={dayWeatherDetailTarget}
                       />
                       <MapSearchBox onSelect={handleAddPlace} getBias={getSearchBias} />
                       <TripDayOptimize

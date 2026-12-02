@@ -347,6 +347,9 @@ class TripView(BaseModel):
     companions: list[TripCompanionResponse]
     share_links: list[TripViewShareLink]
     broken_feature_count: int
+    #: ADR-086 — 이 서버가 열어서 보는 장소 날씨 상세(`/pois/{poi}/weather/detail`)를 줄 수 있는가(weather service
+    #: token 설정). false면 웹은 상세를 부르지 않는다(꺼진 배포 = 지금과 같다). 공유 화면에는 없다(상세는 멤버 전용).
+    weather_detail_available: bool = False
 
 
 class TripSharedView(BaseModel):

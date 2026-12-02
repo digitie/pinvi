@@ -5,6 +5,7 @@
 export interface TtlCache<T> {
   get(key: string): T | undefined;
   set(key: string, value: T): void;
+  delete(key: string): void;
   clear(): void;
 }
 
@@ -28,6 +29,9 @@ export function createTtlCache<T>(ttlMs: number, maxEntries: number): TtlCache<T
         if (oldest === undefined) break;
         entries.delete(oldest);
       }
+    },
+    delete(key) {
+      entries.delete(key);
     },
     clear() {
       entries.clear();

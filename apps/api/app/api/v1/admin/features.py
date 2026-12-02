@@ -24,6 +24,7 @@ from app.clients.kor_travel_map import (
 from app.clients.kor_travel_map_admin import KorTravelMapAdminClientDep
 from app.clients.kor_travel_map_weather import create_map_weather_client
 from app.clients.kor_travel_weather import OptionalKorTravelWeatherClientDep
+from app.clients.kor_travel_weather_detail import OptionalKorTravelWeatherDetailClientDep
 from app.core.config import settings
 from app.core.deps import DbSession
 from app.core.rbac import require_role
@@ -295,12 +296,14 @@ async def get_feature_weather_values_endpoint(
     db: DbSession,
     weather_client: OptionalKorTravelWeatherClientDep,
     map_client: OptionalKorTravelMapHttpClientDep,
+    detail_client: OptionalKorTravelWeatherDetailClientDep,
     asof: Annotated[datetime | None, Query()] = None,
 ) -> Envelope[AdminFeatureWeatherValuesResponse]:
     """관리자 상세 좌표와 사용자와 같은 소스 설정으로 정본 weather 사실을 조회한다.
 
-    Map 모드의 관측·예보는 Map, 특보는 선택적인 직접 weather 경로다. 직접 모드와
-    asof 축소는 기존 계약을 유지한다. Map 원천 dataset provenance는 지어내지 않는다.
+    ADR-086: weather service 상세 client가 있으면 kor-travel-weather에서 직접 읽는다(관리 weather-values는 열어서
+    보는 상세다 — 인증 거절·표면 꺼짐이면 아래 기존 경로로). 없으면 Map 모드의 관측·예보는 Map, 특보는 선택적인
+    직접 weather 경로다. 직접 모드와 asof 축소는 기존 계약을 유지한다. Map 원천 dataset provenance는 지어내지 않는다.
     """
     map_mode = settings.pinvi_kor_travel_map_weather_enabled
     map_weather_client = (
@@ -308,7 +311,9 @@ async def get_feature_weather_values_endpoint(
         if map_mode and map_client is not None and map_client.has_service_token
         else None
     )
-    if (map_mode and map_weather_client is None) or (not map_mode and weather_client is None):
+    if detail_client is None and (
+        (map_mode and map_weather_client is None) or (not map_mode and weather_client is None)
+    ):
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail={
@@ -333,6 +338,7 @@ async def get_feature_weather_values_endpoint(
             weather_client=weather_client,
             map_weather_client=map_weather_client,
             map_budget_seconds=settings.pinvi_kor_travel_map_weather_request_budget_seconds,
+            detail_client=detail_client,
         )
     )
 
