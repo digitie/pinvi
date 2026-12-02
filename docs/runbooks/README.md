@@ -30,6 +30,7 @@ Pinvi 로컬 개발 / Docker / ETL / Admin / N150 배포 / 백업 / 파일 저�
 | [grafana-admin-embed.md](./grafana-admin-embed.md)             | Admin Grafana iframe embed                                       | 5        |
 | [secrets.md](./secrets.md)                                     | GitHub Actions secrets 카탈로그 (ADR-021)                        | 4 (상시) |
 | [cache-target-causal-canary.md](./cache-target-causal-canary.md) | Map paired PUT/event/ACK/DELETE causal production canary       | 6        |
+| [rest-area-identity-remap.md](./rest-area-identity-remap.md)   | Map 휴게소 정체 변화(ADR-136) 뒤 PinVi POI 옛→새 UUID 재매핑      | ops      |
 
 아래는 2026-12-01 ADR 범위 재정리 때 `docs/decisions.md`에서 옮긴 작업 규칙의 결정 원문이다(번호는
 그대로 — 종전 ADR-NNN). 옮긴 날 기준 기록이며, 현행 규칙은 각 문서 머리의 안내가 가리키는 문서에서 고친다.

@@ -10,6 +10,12 @@
   typecheck·lint·test(66)·export:web, `npm ls`, 전체 typecheck·web test.
 - 배포: 모바일 다음 앱 빌드. 서버 이미지 영향 없음.
 
+## 2026-12-03 (claude) — 휴게소 정체 변화 PinVi POI 재매핑 도구 — 다음 한 작업
+
+- 브랜치 `claude/poi-remap-restarea`(origin/main `df270b79` 위). 절차 `docs/runbooks/rest-area-identity-remap.md`.
+- 다음 한 작업: PR CI green(통합 시험 포함) → 리뷰 → 머지·배포. 실행은 transport re-key 배포 + Map §5 4·4a 뒤 운영자가 Map 짝
+  파일을 받아 dry-run → `--apply` → dry-run(remappable 0). Map에 짝 export(`--export-pairs`)를 요청하면 SQL 단계가 빠진다.
+
 ## 2026-12-03 (claude) — ETL provider drift 재시도 생략 — 다음 한 작업
 
 - 브랜치 `claude/etl-drift-retry`(origin/main `df270b79` 위). 세부 `docs/runbooks/etl.md` §2.1.
