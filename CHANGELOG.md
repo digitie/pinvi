@@ -196,6 +196,10 @@
 
 ## Unreleased
 
+- **(transport)** 주유소 상세 시트가 kor-travel-transport 유가 화면과 같은 내용을 보여 준다 — 전산보고·품질인증 배지, 유종별
+  가격 등급("B+ 조금 싸요"), 이 주유소 가격과 시군구·시도·전국 등급 링(평균 대비 차이), 시군구 가격 분포 대화상자, "최근 30일 유가"
+  그래프(예전 "가격 추이 보기" 목록을 대신한다). PinVi 서버가 transport service export를 직접 읽는다(ADR-086).
+  `PINVI_KOR_TRAVEL_TRANSPORT_BASE_URL`·`PINVI_KOR_TRAVEL_TRANSPORT_SERVICE_TOKEN`이 없으면 시트는 지금과 같다.
 - **(admin)** Admin 로그인 화면은 페이지 준비가 끝날 때까지 입력칸과 로그인 버튼을 잠시 비활성으로 보여 준다.
   준비 전에 누른 제출이 서버로 그대로 나가지 않게 하는 공통 로그인 폼(kor-travel-common UI dev.9)의 동작이다.
   공통 Python 라이브러리(kor-travel-common)도 최신 main으로 올렸으며 그 밖의 화면·동작 변화는 없다.

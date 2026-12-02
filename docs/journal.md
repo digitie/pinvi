@@ -1,3 +1,30 @@
+## 2026-12-02 (claude) — 주유소 상세 transport 직접: 적대 리뷰 2건(APPROVE_WITH_CHANGES) 반영
+
+- 꺼짐 깜빡임: 주유소 상세 응답에 `fuel_insights_available`(서버 client 있음 + `natural_key`). false면 첫 화면부터 예전 시트이고
+  가격 비교 요청 0건. true인데 404 `TRANSPORT_EXPORT_DISABLED`면 예전 시트로(설정 직후 경합).
+- 화면: 30일 그래프 선 끊기를 "관측 없는 한국 날짜"로(48 h 아님), 가로축 = 받은 시각까지의 30일 창, 최저 라벨. 싼 등급·품질인증
+  배지를 채운 초록(AA). "평균 평균과 같음" → "평균과 같음"(링·화면 읽기 문장, 도메인 `fuelAverageDiffText/Speech`). 다시 시도 뒤
+  초점 = 구역 제목("주변 대비 가격"·"최근 30일 유가"). 유종을 바꾸는 동안 이전 링을 `aria-busy`로 유지. 분포 대화상자에 통계 시각·
+  반영 대기·미판매 안내, 막대 `fill-muted`. 시군구 이름은 링 아래 두 줄 + title.
+- API: 이력 code 없는 404 경고 로그, 동시 상한이 차면 1.5초 대기 후 `BULKHEAD_FULL`, 캐시는 넣고 꺼낼 때 사본, base URL
+  http(s) 강제·scheme 로그, URL/token 한쪽만이면 기동 경고, 공백뿐인 token = 꺼짐, token은 geo key와도 달라야 한다. 문서에 n150→odroid
+  평문 http(신뢰 LAN + gateway allowlist) 명시, PinVi 그래프는 고른 유종 한 줄(transport와 다른 점) 명시.
+
+## 2026-12-02 (claude) — 주유소 상세: transport service export 직접(ADR-086) — 등급 배지·링·분포·30일 그래프
+
+- API: `app/clients/kor_travel_transport.py`(새로) — 재사용 transport export client(httpx 1개, token 헤더, 재시도 0, connect 2 s,
+  read 분포 30 s/이력 10 s, worker당 동시 4·회로·성공만 5분 TTL 캐시, 오류 → NotFound(code)/Unavailable(code, retry_after)).
+  설정 `PINVI_KOR_TRAVEL_TRANSPORT_BASE_URL`·`…_SERVICE_TOKEN`(Manager #670 이름 그대로, 빈 값 = 꺼짐, 토큰 공백 금지·Map/VWorld와
+  달라야 함). 라우트 `GET /transport/fuel-stations/opinet/{station_id}/price-distribution?product_code=`·`…/price-history`,
+  꺼짐 404 `TRANSPORT_EXPORT_DISABLED`, 404 code → `FUEL_STATION_COMPARISON_UNAVAILABLE`(reason), 분포의 code 없는 404 = 인증
+  실패(503 upstream_auth), 503 → `TRANSPORT_EXPORT_UNAVAILABLE`(reason) + Retry-After 전달. `FuelStationItem.natural_key`(오피넷 uni_id)
+  통과.
+- 웹: 시트 틀은 그대로, 주유소 본문을 transport 공개 유가 상세 순서로 — 인증 배지(true만), 유종별 등급 배지, 비교 유종 선택 + 링 넷
+  (링 aria-hidden + 문장), "<시군구> 가격 분포" 대화상자(막대·이 주유소 구간·요약·표), "최근 30일 유가" SVG 그래프(요약·관측값 표)가
+  7행 목록을 대신한다. 꺼짐·natural_key 없음이면 예전 시트(Map 경유 "가격 추이 보기"). 새 차트 의존성 없음(SVG + 토큰 색).
+- 시험: pytest 단위 21(client) + 통합 16(라우트), vitest 9(시트) + domain 2, mocked e2e(`map-transport-markers.e2e.ts`)에 링·분포
+  대화상자·그래프 단언, live NEAR-005 분기 갱신·NEAR-045 추가(실행 안 함). Playwright 미실행(N150 전용).
+- 설계 세부: `docs/integrations/kor-travel-transport.md`. ADR은 새로 쓰지 않았다(ADR-086 #840 인용).
 ## 2026-12-02 (claude) — 지도 분류 칩에 역·공항 추가(칩 하나 = 분류 코드 여럿)
 
 - 소유자 요청: 탐색 지도·여행 지도 공용 칩 줄에 '역'·'공항'. 순서 [관광지][음식점][카페][숙박][역][공항] — 칩 13개.

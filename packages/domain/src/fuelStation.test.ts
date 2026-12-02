@@ -2,6 +2,12 @@ import { describe, expect, it } from 'vitest';
 import type { FuelPrice } from '@pinvi/schemas';
 import {
   formatFuelPrice,
+  formatSignedWon,
+  formatWon,
+  fuelAverageDiffSpeech,
+  fuelAverageDiffText,
+  fuelGradeTone,
+  fuelGradeVerdict,
   fuelBrand,
   fuelMarkerPriceLines,
   fuelMarkerPriceSpeech,
@@ -171,5 +177,33 @@ describe('fuel station brand & facilities', () => {
       }),
     ).toEqual(['셀프', '세차', '편의점']);
     expect(fuelStationFacilities({})).toEqual([]);
+  });
+});
+
+describe('가격 등급 표시(ADR-086)', () => {
+  it('등급 톤은 transport와 같은 경계로 나눈다', () => {
+    expect(fuelGradeTone('A+')).toBe('cheap');
+    expect(fuelGradeTone('B')).toBe('fair');
+    expect(fuelGradeTone('C+')).toBe('pricey');
+    expect(fuelGradeTone('D')).toBe('expensive');
+    expect(fuelGradeTone(null)).toBe('none');
+  });
+
+  it('등급 문구와 원 단위 차이', () => {
+    expect(fuelGradeVerdict('B+', '조금 싸요')).toBe('B+ 조금 싸요');
+    expect(fuelGradeVerdict(null, null)).toBe('비교 부족');
+    expect(formatWon(1689.4)).toBe('1,689원');
+    expect(formatSignedWon(-11.2)).toBe('-11원');
+    expect(formatSignedWon(1234)).toBe('+1,234원');
+    expect(formatSignedWon(0.3)).toBe('평균과 같음');
+  });
+});
+
+describe('평균 대비 차이 문구', () => {
+  it('0원으로 반올림되면 "평균"을 겹쳐 쓰지 않는다', () => {
+    expect(fuelAverageDiffText(-11.2)).toBe('평균 -11원');
+    expect(fuelAverageDiffText(0.4)).toBe('평균과 같음');
+    expect(fuelAverageDiffSpeech(1711, -11)).toBe('평균 1,711원 대비 -11원');
+    expect(fuelAverageDiffSpeech(1711, -0.3)).toBe('평균 1,711원과 같음');
   });
 });

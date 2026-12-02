@@ -54,6 +54,9 @@ export const NEAR_RE = /\/transport\/markers-near(\?|$)/;
 export const DETAIL_RE =
   /\/transport\/(fuel-stations|rest-areas|highway-incidents|airports)\/[^/?]+(\?|$)/;
 export const HISTORY_RE = /\/transport\/fuel-stations\/[^/]+\/price-history/;
+/** ADR-086 — transport service export 직접(오피넷 uni_id 키). */
+export const DISTRIBUTION_RE = /\/transport\/fuel-stations\/opinet\/[^/]+\/price-distribution/;
+export const TREND_RE = /\/transport\/fuel-stations\/opinet\/[^/]+\/price-history/;
 export const FEATURES_IN_BOUNDS_RE = /\/features\/in-bounds\?/;
 /** transportFreshnessLabel(): "방금 갱신" | "n분 전 갱신" | "n시간 전 갱신" | "n일 전 갱신". */
 export const FRESHNESS_RE = /(방금 갱신|\d+(분|시간|일) 전 갱신)/;

@@ -6,15 +6,18 @@
  * UI reference (PinVi main b1cef056): apps/web/components/map/TransportDetailDialog.tsx wraps
  * FeatureDetailModal with testId "transport-detail" → `transport-detail-body|loading|error|footer`,
  * `transport-detail-freshness`, `transport-fuel-prices`, `transport-price-history-open`,
- * `transport-price-history`, `transport-price-history-unavailable`.
+ * `transport-price-history`, `transport-price-history-unavailable`. ADR-086(transport export 직접)이 켜진 배포는
+ * `fuel-grade-rings`·`fuel-product-grade`·`fuel-distribution-open|dialog`·`fuel-trend-section|chart`.
  */
 import { expect, test, type Page } from '@playwright/test';
 import { dismissFeaturePopup, loginAsUser, shot, waitForRequest } from '../../helpers/live';
 import {
   DEFAULT_EXPLORE_ZOOM,
   FRESHNESS_RE,
+  DISTRIBUTION_RE,
   HISTORY_RE,
   LAYER_PATH,
+  TREND_RE,
   clickTransportMarker,
   closeDetail,
   detailBody,
@@ -78,14 +81,44 @@ test.describe('NEAR transport detail dialog', () => {
     await closeDetail(page);
   });
 
-  test('NEAR-005 가격 추이 보기 loads history rows or a non-error unavailable notice', async ({ page }) => {
+  test('NEAR-005 최근 30일 유가 그래프 — 꺼져 있으면 예전 가격 추이 보기 표 또는 비오류 unavailable 안내', async ({ page }) => {
     await page.goto('/map');
     await waitForControls(page);
     await flyToSeoulStation(page);
     const res = await toggleExpectingRequest(page, 'fuel_station', (q) => q.zoom === 15);
     const fuel = (await markersBody(res)).layers.find((l) => l.layer === 'fuel_station')!;
     test.skip(fuel.status !== 'ok' || fuel.items.length === 0, 'no fuel stations to open');
+    const detailRes = waitForRequest(page, new RegExp(`/transport/${LAYER_PATH.fuel_station}/[^/?]+(\\?|$)`));
+    const trendReq = waitForRequest(page, TREND_RE, 20_000).catch(() => null);
     await clickTransportMarker(page, 'fuel_station');
+    await expect(detailBody(page)).toBeVisible();
+    // ADR-086: 서버가 상세 응답에 가격 비교 사용 가능 여부를 싣는다 — 꺼진 배포는 탐색 요청 없이 예전 시트.
+    const enabled =
+      ((await (await detailRes).json()) as { data: { fuel_insights_available?: boolean } }).data
+        .fuel_insights_available === true;
+    const tres = enabled ? await trendReq : null;
+    const disabled = !enabled || tres === null;
+    if (!disabled) {
+      // ADR-086: transport service export 직접 — "최근 30일 유가" 그래프(또는 비오류 안내). 예전 버튼은 없다.
+      const section = page.getByTestId('fuel-trend-section');
+      await expect(section).toBeVisible();
+      await expect(section).toContainText('최근 30일 유가');
+      await expect(page.getByTestId('transport-price-history-open')).toHaveCount(0);
+      if (tres!.ok()) {
+        await expect(
+          section.getByTestId('fuel-trend-chart').or(section.getByTestId('fuel-trend-empty')),
+        ).toBeVisible();
+      } else {
+        expect([404, 503]).toContain(tres!.status());
+        await expect(
+          section.getByTestId('fuel-trend-unavailable').or(section.getByTestId('fuel-trend-error')),
+        ).toBeVisible();
+      }
+      await shot(page, 'NEAR-005', 'price-trend');
+      await closeDetail(page);
+      return;
+    }
+    // 기능 꺼짐(설정 없음) — 예전 시트 그대로: Map 경유 '가격 추이 보기'.
     const open = page.getByTestId('transport-price-history-open');
     await expect(open).toBeVisible();
     const history = waitForRequest(page, HISTORY_RE);
@@ -110,6 +143,53 @@ test.describe('NEAR transport detail dialog', () => {
     }
     await expect(page.getByText('가격 추이를 불러오지 못했습니다.')).toHaveCount(0);
     await shot(page, 'NEAR-005', 'price-history');
+    await closeDetail(page);
+  });
+
+  test('NEAR-045 주유소 가격 비교 — 등급 배지·링 넷·시군구 가격 분포 대화상자(ADR-086)', async ({ page }) => {
+    await page.goto('/map');
+    await waitForControls(page);
+    await flyToSeoulStation(page);
+    const res = await toggleExpectingRequest(page, 'fuel_station', (q) => q.zoom === 15);
+    const fuel = (await markersBody(res)).layers.find((l) => l.layer === 'fuel_station')!;
+    test.skip(fuel.status !== 'ok' || fuel.items.length === 0, 'no fuel stations to open');
+    const distReq = waitForRequest(page, DISTRIBUTION_RE, 40_000).catch(() => null);
+    await clickTransportMarker(page, 'fuel_station');
+    const dres = await distReq;
+    test.skip(dres === null, 'no natural_key on the fuel detail (Map 응답) — price-distribution not requested');
+    const dbody = (await dres!.json()) as {
+      error?: { code?: string };
+      data?: { distribution: { sigungu_name: string | null; station: { price: number | null; comparisons: unknown[] } | null } };
+    };
+    test.skip(dres!.status() === 404 && dbody.error?.code === 'TRANSPORT_EXPORT_DISABLED', 'transport export not configured on this deployment');
+    await expect(page.getByTestId('transport-price-history-open')).toHaveCount(0);
+    if (!dres!.ok()) {
+      // 404 FUEL_STATION_COMPARISON_UNAVAILABLE 또는 503 — 조용한 안내/다시 시도, 시트 오류 아님.
+      await expect(page.getByTestId('fuel-comparison-unavailable').or(page.getByTestId('fuel-comparison-error'))).toBeVisible();
+      await expect(detailError(page)).toHaveCount(0);
+      return;
+    }
+    const station = dbody.data!.distribution.station;
+    test.skip(!station || station.price == null || station.comparisons.length === 0, 'station not priced for the default product');
+    const rings = page.getByTestId('fuel-grade-rings');
+    await expect(rings.getByRole('listitem')).toHaveCount(1 + station!.comparisons.length);
+    // 차이가 0원이면 "평균과 같음"(앞에 "평균"을 겹쳐 쓰지 않는다).
+    await expect(rings).toContainText(/(평균 [+-][\d,]+원|평균과 같음)/);
+    await expect(rings).not.toContainText('평균 평균');
+    await expect(page.getByTestId('fuel-product-grade').first()).toBeVisible();
+    const open = page.getByTestId('fuel-distribution-open');
+    await expect(open).toContainText('가격 분포');
+    await open.click();
+    const dialog = page.getByTestId('fuel-distribution-dialog');
+    await expect(dialog).toBeVisible();
+    await expect(dialog).toContainText('가격 분포');
+    await expect(
+      dialog.getByTestId('fuel-distribution-histogram').or(dialog.getByTestId('fuel-distribution-insufficient')),
+    ).toBeVisible();
+    await shot(page, 'NEAR-045', 'fuel-distribution');
+    await page.keyboard.press('Escape');
+    await expect(dialog).toHaveCount(0);
+    await expect(open).toBeFocused();
     await closeDetail(page);
   });
 

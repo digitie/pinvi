@@ -970,6 +970,14 @@ class Settings(BaseSettings):
     # geo 자격증명이 되면 안 된다. 미설정이면 geo 호출은 KorTravelGeoUnavailable(503 degrade)이다.
     pinvi_kor_travel_geo_api_key: SecretStr | None = None
 
+    # kor-travel-transport service export (ADR-086) — `docs/integrations/kor-travel-transport.md`.
+    # 주유소 상세의 가격 등급·지역 비교·30일 추이를 Map을 거치지 않고 서버 대 서버로 직접 읽는다.
+    # 둘 중 하나라도 비면 기능이 꺼진다 — 새 표면은 404 `TRANSPORT_EXPORT_DISABLED`이고 상세 시트는
+    # 예전 모습 그대로다. 운영 값은 Manager compose가 pinvi-api 블록에 넣는다. 토큰은 서버에만 둔다
+    # (브라우저·앱에 싣지 않는다). 운영 transport gateway는 export 경로를 접속 주소 allowlist로도 막는다.
+    pinvi_kor_travel_transport_base_url: str = ""
+    pinvi_kor_travel_transport_service_token: SecretStr | None = None
+
     # kor-travel-weather 공개 REST (날씨, ADR-068) —
     # `docs/integrations/kor-travel-weather.md`. 공개 read는 인증 헤더가 없다.
     # T-362/T-363/T-364의 flag는 T-365(2026-09-18)에서 기본값 on 검증 후 구
@@ -1237,6 +1245,42 @@ class Settings(BaseSettings):
             raise ValueError("PINVI_KOR_TRAVEL_GEO_API_KEY must not contain whitespace")
         if key == self.pinvi_vworld_api_key.strip():
             raise ValueError("PINVI_KOR_TRAVEL_GEO_API_KEY must differ from PINVI_VWORLD_API_KEY")
+        return self
+
+    @model_validator(mode="after")
+    def _validate_kor_travel_transport_service_token(self) -> Self:
+        """transport export 설정 검증(ADR-086).
+
+        - base URL은 비었거나 ``http://``·``https://``다(n150→odroid는 신뢰 LAN + gateway CIDR allowlist의 평문 http —
+          `docs/integrations/kor-travel-transport.md` §1).
+        - token은 비었거나(공백뿐도 빈 값 = 꺼짐) 공백 없는 값이고, 다른 서비스 자격증명과 달라야 한다 — 같으면 한쪽
+          유출이 다른 서비스 자격이 된다.
+        """
+        base_url = self.pinvi_kor_travel_transport_base_url.strip()
+        if base_url and not base_url.lower().startswith(("http://", "https://")):
+            raise ValueError(
+                "PINVI_KOR_TRAVEL_TRANSPORT_BASE_URL must start with http:// or https://"
+            )
+        if self.pinvi_kor_travel_transport_service_token is None:
+            return self
+        token = self.pinvi_kor_travel_transport_service_token.get_secret_value().strip()
+        if not token:
+            # compose의 `${…:-}`는 미설정을 빈 문자열로 넘긴다 — 미설정(기능 꺼짐)과 같다.
+            return self
+        if any(character.isspace() for character in token):
+            raise ValueError("PINVI_KOR_TRAVEL_TRANSPORT_SERVICE_TOKEN must not contain whitespace")
+        others = {
+            self.pinvi_kor_travel_map_service_token.strip(),
+            self.pinvi_kor_travel_map_admin_service_token.strip(),
+            self.pinvi_vworld_api_key.strip(),
+            self.pinvi_kor_travel_geo_api_key.get_secret_value().strip()
+            if self.pinvi_kor_travel_geo_api_key is not None
+            else "",
+        }
+        if token in others:
+            raise ValueError(
+                "PINVI_KOR_TRAVEL_TRANSPORT_SERVICE_TOKEN must differ from Map/VWorld/geo credentials"
+            )
         return self
 
     @model_validator(mode="after")

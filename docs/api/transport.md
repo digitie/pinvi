@@ -127,3 +127,53 @@ Map `limit`은 한 페이지의 유종 합계 행 수(기본 200, 최대 1000)�
 들어가고, `product_key`를 주면 다른 유종 행이 상한을 먹지 않는다. 그래도 넘치면 `truncated=true`(= Map `has_more`)로 잘린다. 페이지를 이으려면 Map ADR-114 D6
 규칙(같은 `product_code`, `since`/`until` 생략 또는 동일, 409 `TRANSPORT_PRICE_HISTORY_CURSOR_EXPIRED`면 처음부터, unavailable
 페이지에서 멈춤)을 따라야 한다.
+
+## 주유소 가격 비교·30일 이력 — kor-travel-transport 직접 (ADR-086)
+
+Map이 아니라 PinVi 서버가 transport service export를 직접 부른다. 연결 세부는
+[`docs/integrations/kor-travel-transport.md`](../integrations/kor-travel-transport.md). `station_id`는 주유소 상세 항목의
+`natural_key`(오피넷 uni_id, `^[A-Za-z0-9]{1,32}$`)다. `PINVI_KOR_TRAVEL_TRANSPORT_BASE_URL`·`…_SERVICE_TOKEN` 중 하나라도 비면 두
+경로 모두 404 `TRANSPORT_EXPORT_DISABLED`다.
+
+### `GET /transport/fuel-stations/opinet/{station_id}/price-distribution`
+
+| query          | 설명                                                                     |
+| -------------- | ------------------------------------------------------------------------ |
+| `product_code` | `B027`·`D047`·`B034`·`K015`·`C004` 중 하나. 생략하면 서버(transport)가 고른다 |
+
+```jsonc
+{ "data": {
+  "station_id": "A0000104",
+  "station": { "name": "…", "brand_code": "SKE", "brand_name": "SK에너지", "is_electronic": true, "is_kpetro": null },
+  "stale": false,
+  "distribution": {
+    "product_code": "B027", "generated_at": "…", "update_pending": false, "minimum_sample": 3,
+    "sido_name": "서울", "sigungu_name": "종로구", "grade_rule": [ … ],
+    "sigungu": { "scope": "sigungu", "label": "종로구", "station_count": 5, "minimum_price": 1600, "average_price": 1690,
+                 "maximum_price": 1800, "sufficient": true, "bin_width": 20, "histogram": [ { "start": 1600, "end": 1620, "count": 1 } ],
+                 "quantiles": [ … ] },
+    "sido": { … }, "nationwide": { … },
+    "station": { "price": 1700, "sells_product": true, "products": ["B027", "D047"],
+                 "comparisons": [ { "scope": "sigungu", …, "price": 1700, "difference": 10, "percentile": 60, "grade": "C+",
+                                    "grade_label": "조금 비싸요", "sufficient": true } ],
+                 "product_grades": [ { "product_code": "D047", "grade": "B", "grade_label": "평범해요", … } ] } } } }
+```
+
+오류: 404 `FUEL_STATION_COMPARISON_UNAVAILABLE`(`details.reason` = `station_not_found`·`station_region_unknown`·`station_not_priced`),
+503 `TRANSPORT_EXPORT_UNAVAILABLE`(`details.reason`, transport `Retry-After` 전달), 422(잘못된 유종·키).
+
+### `GET /transport/fuel-stations/opinet/{station_id}/price-history`
+
+최근 30일, 모든 유종, 최신순. `price`는 null일 수 있다(그리지 않는다). `truncated=true`면 1000행을 넘어 오래된 쪽이 잘렸다.
+
+```jsonc
+{ "data": { "station_id": "A0000104", "stale": false, "truncated": false,
+  "items": [ { "product_code": "B027", "observed_at": "2026-12-01T00:00:00Z", "price": 1700 } ] } }
+```
+
+오류: 404 `FUEL_STATION_HISTORY_NOT_FOUND`, 503 `TRANSPORT_EXPORT_UNAVAILABLE`(`no_history`·`query_timeout` 등).
+
+`GET /transport/fuel-stations/{feature_id}` 응답에는 `fuel_insights_available: bool`이 붙는다(서버 설정 + `natural_key`). false면
+웹은 위 두 경로를 부르지 않고 예전 시트를 그린다.
+
+Map 경유 `/transport/fuel-stations/{feature_id}/price-history`는 기능이 꺼진 배포의 시트 폴백으로만 남는다.

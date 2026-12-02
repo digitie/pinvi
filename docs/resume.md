@@ -1,3 +1,9 @@
+## 2026-12-02 (claude) — 주유소 상세 transport 직접(ADR-086) — 다음 한 작업
+
+- 브랜치 `feat/fuel-detail-transport-direct`(로컬 커밋만 — push·PR 전). 세부 `docs/integrations/kor-travel-transport.md`.
+- 다음 한 작업: 적대 리뷰 2인 → PR → transport PR #322 배포 + Manager #670 운영 배선 + gateway allowlist(PinVi 호스트) → N150 mocked
+  `test:e2e:map-canvas`('주유소 마커는 transport식') → 배포 뒤 live NEAR-005·NEAR-045. 켜진 배포에서 확인되면 Map 경유 가격 추이
+  (꺼짐 폴백)를 끊고, 공항 운항·주차·지하철 시간표 export를 같은 client에 붙인다.
 ## 2026-12-02 (claude) — 지도 분류 칩 역·공항 — 다음 한 작업
 
 - 브랜치 `feat/explore-chips-station-airport`(origin/main `041d68cf` 위, 로컬 커밋만 — push·PR 전). 칩 하나 = 분류 코드 여럿

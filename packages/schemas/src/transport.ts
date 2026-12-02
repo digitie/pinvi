@@ -82,6 +82,8 @@ export const FuelStationItemSchema = z.object({
   prices: z.array(FuelPriceSchema),
   /** transport가 이 주유소(기준정보)를 원천에서 마지막으로 본 시각 — "기준정보 반영". */
   source_last_seen_at: Iso8601Schema.nullable().optional(),
+  /** 오피넷 주유소 ID(uni_id). 상세 시트가 가격 비교·30일 추이(ADR-086)를 이 키로 묻는다. */
+  natural_key: optionalText,
 });
 export type FuelStationItem = z.infer<typeof FuelStationItemSchema>;
 
@@ -225,6 +227,11 @@ export const TransportDetailResponseSchema = z.object({
   freshness: TransportFreshnessSchema,
   fuel_price_freshness: TransportFreshnessSchema.nullable().optional(),
   food: RestAreaFoodSchema.nullable().optional(),
+  /**
+   * 주유소만 — 가격 비교·30일 이력(ADR-086)을 쓸 수 있다(서버 설정 + `natural_key`). false·없음이면 예전 시트를 그리고
+   * 가격 비교 요청을 보내지 않는다.
+   */
+  fuel_insights_available: z.boolean().optional(),
 });
 export type TransportDetailResponse = z.infer<typeof TransportDetailResponseSchema>;
 
@@ -247,3 +254,116 @@ export const FuelPriceHistoryResponseSchema = z.object({
   freshness: TransportFreshnessSchema,
 });
 export type FuelPriceHistoryResponse = z.infer<typeof FuelPriceHistoryResponseSchema>;
+
+// ── 주유소 가격 비교·30일 추이 — kor-travel-transport service export 직접(ADR-086) ──────────────
+
+/** transport가 비교·분포를 계산하는 유종 코드 다섯 개. */
+export const FuelProductCodeSchema = z.enum(['B027', 'D047', 'B034', 'K015', 'C004']);
+export type FuelProductCode = z.infer<typeof FuelProductCodeSchema>;
+
+const FuelPriceScopeSummarySchema = z.object({
+  /** `sigungu` · `sido` · `nationwide`. */
+  scope: z.string(),
+  label: z.string(),
+  station_count: z.number().int().nonnegative(),
+  minimum_price: z.number(),
+  average_price: z.number(),
+  maximum_price: z.number(),
+});
+export type FuelPriceScopeSummary = z.infer<typeof FuelPriceScopeSummarySchema>;
+
+export const FuelPriceComparisonSchema = FuelPriceScopeSummarySchema.extend({
+  price: z.number(),
+  /** 주유소 가격 − 범위 평균(원). */
+  difference: z.number(),
+  /** 낮을수록 싸다. */
+  percentile: z.number(),
+  /** 표본 부족이면 null(`sufficient=false`). */
+  grade: z.string().nullable().optional(),
+  grade_label: z.string().nullable().optional(),
+  sufficient: z.boolean(),
+});
+export type FuelPriceComparison = z.infer<typeof FuelPriceComparisonSchema>;
+
+export const FuelProductGradeSchema = FuelPriceComparisonSchema.extend({
+  product_code: z.string(),
+});
+export type FuelProductGrade = z.infer<typeof FuelProductGradeSchema>;
+
+export const FuelSigunguDistributionSchema = FuelPriceScopeSummarySchema.extend({
+  /** false면 분포 그래프를 그리지 않는다(주유소 수 < `minimum_sample`). */
+  sufficient: z.boolean(),
+  bin_width: z.number(),
+  histogram: z.array(
+    z.object({ start: z.number(), end: z.number(), count: z.number().int().nonnegative() }),
+  ),
+  quantiles: z.array(z.object({ percent: z.number(), price: z.number() })),
+});
+export type FuelSigunguDistribution = z.infer<typeof FuelSigunguDistributionSchema>;
+
+export const FuelPriceDistributionSchema = z.object({
+  /** 실제로 계산한 유종(요청을 빼면 transport가 고른 기본 유종). */
+  product_code: z.string(),
+  generated_at: Iso8601Schema.nullable().optional(),
+  update_pending: z.boolean(),
+  minimum_sample: z.number().int().positive(),
+  sido_name: optionalText,
+  sigungu_name: optionalText,
+  grade_rule: z.array(
+    z.object({
+      grade: z.string(),
+      label: z.string(),
+      percentile_below: z.number().nullable().optional(),
+    }),
+  ),
+  sigungu: FuelSigunguDistributionSchema.nullable().optional(),
+  sido: FuelPriceScopeSummarySchema.nullable().optional(),
+  nationwide: FuelPriceScopeSummarySchema.nullable().optional(),
+  station: z
+    .object({
+      price: z.number().nullable().optional(),
+      sells_product: z.boolean(),
+      products: z.array(z.string()),
+      comparisons: z.array(FuelPriceComparisonSchema),
+      product_grades: z.array(FuelProductGradeSchema),
+    })
+    .nullable()
+    .optional(),
+});
+export type FuelPriceDistribution = z.infer<typeof FuelPriceDistributionSchema>;
+
+/** `GET /transport/fuel-stations/opinet/{station_id}/price-distribution`. */
+export const FuelStationPriceDistributionResponseSchema = z.object({
+  station_id: z.string(),
+  station: z.object({
+    name: z.string(),
+    brand_code: optionalText,
+    brand_name: optionalText,
+    /** 오피넷 전산보고 주유소 표시. null은 원천 미확인(아님이 아니다). */
+    is_electronic: optionalBool,
+    /** 한국석유관리원 품질인증 협약 표시. null은 원천 미확인. */
+    is_kpetro: optionalBool,
+  }),
+  /** 계산에 쓴 공개 통계 세대가 24시간을 넘었다. */
+  stale: z.boolean(),
+  distribution: FuelPriceDistributionSchema,
+});
+export type FuelStationPriceDistributionResponse = z.infer<
+  typeof FuelStationPriceDistributionResponseSchema
+>;
+
+export const FuelStationPricePointSchema = z.object({
+  product_code: z.string(),
+  observed_at: Iso8601Schema,
+  price: z.number().nullable(),
+});
+export type FuelStationPricePoint = z.infer<typeof FuelStationPricePointSchema>;
+
+/** `GET /transport/fuel-stations/opinet/{station_id}/price-history` — 최근 30일, 모든 유종, 최신순. */
+export const FuelStationPriceTrendResponseSchema = z.object({
+  station_id: z.string(),
+  stale: z.boolean(),
+  truncated: z.boolean(),
+  items: z.array(FuelStationPricePointSchema),
+});
+export type FuelStationPriceTrendResponse = z.infer<typeof FuelStationPriceTrendResponseSchema>;
