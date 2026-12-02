@@ -1,3 +1,21 @@
+## 2026-12-03 (claude) — Map 휴게소 정체 변화(ADR-136) 뒤 PinVi POI 재매핑 도구
+
+- 계기: Map #1604 + transport 휴게소 re-key 뒤 Map PG가 옛 휴게소 215건을 퇴역시키고 새 UUID로 다시 만든다(redirect 없음). PinVi
+  여행·추천 POI의 옛 UUID는 batch 해석에서 `retired`가 된다. Map §5는 4a(큐레이션) 뒤 "UUID 짝을 PinVi POI 재매핑에 넘긴다".
+- 저장 위치 조사: `trip_day_pois`·`curated_plan_pois`(`feature_id` + UUID shadow `feature_uuid`), `feature_suggestions`(옮기지
+  않음 — M05 규칙), `weather_location_links`·process-local feature 캐시(캐시라 옮기지 않음), M05·큐레이션 영수증(append-only).
+- `app.services.rest_area_identity_remap` + `python -m app.commands.rest_area_identity_remap`: dry-run 기본, `--apply`는 활성 admin
+  행위자·사유 필수, `--expect-pairs`. 분류 `found/remappable/ambiguous/unpaired/conflict/curation_bound/already_new` — M05와 같은
+  축 규칙(UUID 정본, shadow는 이동만), 영수증에 묶인 추천 POI는 건드리지 않음. 행마다 `admin_audit_log` 한 줄(같은 `request_id`).
+- 입력: Map에 짝 API가 없어 짝 파일(`kor-travel-map.rest-area-identity-pairs.v1`)을 받는다 — 형식·Map SQL·순서는
+  `docs/runbooks/rest-area-identity-remap.md`. 파일은 fail-close 검증(짝 옛 UUID ⊆ 퇴역 목록, 새 UUID ∉ 퇴역/옛).
+- 검증: unit(파일 검증·분류) 로컬 통과. 통합 시험(실제 PG, dry-run·적용·감사·멱등)은 로컬 Docker bridge 네트워크 장애로 못 돌렸다 — CI.
+- 리뷰 반영(prod/data·정확성): 짝 파일에 `active_rest_area_feature_uuids` — 새 UUID는 살아 있는 휴게소여야 하고 옛 둘이 한 새
+  UUID로 모이면 거부. `--apply`에 `--expect-pairs`·`--expect-ambiguous`·`--expect-sha256` 필수(dry-run이 sha256 출력, 불일치는 DB
+  전에 종료 2). 여행 POI `feature_link_broken_at`을 지우고 감사 before에 남김. runbook: 재-dry-run `remappable>0`이면 한 번 더
+  적용, 순서에 PG `feature_place_transport_rest_areas_job` 명시, 남는 사본(`feature_snapshot`·`trip_poi_place_details`) 설명,
+  request_id 단위 되돌리기 SQL(수 불일치면 전부 rollback — 통합 시험이 runbook 블록을 그대로 실행).
+
 ## 2026-12-03 (claude) — ETL: provider 형식 변경(schema drift)은 Dagster 재시도 없이 바로 실패
 
 - 계기: 모든 `python-*-api`가 검증된 필드가 응답의 모든 행에서 사라지면 `*SchemaDriftError`(`retryable=False`)를 낸다(kasi는
