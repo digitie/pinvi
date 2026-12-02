@@ -583,7 +583,7 @@ def _rest_area(fuel_prices: Any) -> dict[str, Any]:
 
 def _station(name: str, direction: str, gasoline: int) -> dict[str, Any]:
     return {
-        **fx.item("rest-areas")["fuel_prices"],
+        **fx.REST_AREA_FUEL_PRICE,
         "service_area_name": name,
         "direction": direction,
         "gasoline_price": gasoline,
@@ -601,7 +601,7 @@ def _station(name: str, direction: str, gasoline: int) -> dict[str, Any]:
 )
 def test_rest_area_fuel_prices_accepts_object_list_and_null(raw: Any, expected: Any) -> None:
     if raw == "object":
-        raw = fx.item("rest-areas")["fuel_prices"]
+        raw = dict(fx.REST_AREA_FUEL_PRICE_LEGACY)
     elif raw == "list":
         raw = [
             _station("옥천(부산)주유소", "부산", 1689),

@@ -1,3 +1,9 @@
+## 2026-12-03 (claude) — Map acf20df8 재vendor — 다음 한 작업
+
+- 브랜치 `chore/revendor-map-acf20df8`(origin/main `d769ede1` 위). 세부 `docs/integrations/kor-travel-map-rest-api.md` 맨 위.
+- 다음 한 작업: PR CI green → 머지 → n150 회전(Map acf20df8 + 이 PR 머지 커밋) preflight 재시도 → Map 휴게소 상태 재적재 뒤
+  `transport.rest_area_name_fallback` 로그가 0인지 보고 T-REST-AREA-REF ②(폴백 끄고 걷기).
+
 ## 2026-12-02 (claude) — 지도 '휴게소' 칩 + 휴게소 장소 상세 — 다음 한 작업
 
 - 브랜치 `feat/rest-area-chip`(origin/main `5df63974` 위 — #848 squash 머지·배포 뒤 rebase). 정상 경로 = Map #1604 `transport_ref`(rest_area) 상태 id, 이름 매칭은 임시 폴백(T-REST-AREA-REF). 설계 `docs/architecture/explore-map-category-chips.md` §9, API
