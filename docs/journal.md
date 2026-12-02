@@ -1,3 +1,19 @@
+## 2026-12-02 (claude) — live NEAR-046·047: 휴게소 유가가 실제로 보이는지(prod read-only)
+
+- 계기: prod `GET /transport/markers-in-bounds?layers=rest_area`의 휴게소 200곳 전부가 `fuel_prices: null`(`has_gas_station`·
+  `route_name`도 null)이었다. 원인은 상위이고 수정 중이다. 휴게소 유가를 보는 live 검사가 없어 아무것도 잡지 못했다.
+- `specs/nearby/rest-area-fuel.live.spec.ts`: NEAR-046(API) — 경부선 두 구간·영동선 한 구간의 rest_area 레이어에서 휘발유·경유 가격
+  있는 휴게소 비율 ≥ `MIN_FUEL_PRICE_RATIO_PCT`(50%, 시작값), 표본 ≥ 10곳, 구간마다 `fuel_price_freshness` 있고 stale 아님(soft).
+  실패 메시지 "휴게소 유가 연결률 X% < 기준 Y%", 구간별 수·null 필드 수·신선도·전체 연결률을 annotation으로. NEAR-047(UI) — '휴게소
+  유가' 칩만 켜고 검색 '기흥휴게소'로 간 뒤 그 유가 마커 → 상세보기 → `feature-detail-card-body-price`에 원 단위 숫자. 데이터가 비어도
+  skip하지 않는다 — 상위 수정 배포 전에는 prod에서 실패가 맞다. 새 testid 없음(기존 `map-kind-chip-price`·`data-interaction-id`·
+  `feature-detail-card-body-price`).
+- 발견: 휴게소 transport 대화상자(`transport-fuel-prices`)는 2026-11-16 지도에서 뺀 뒤 열 길이 없다(NEAR-006 blocked). 사용자가 보는
+  휴게소 유가는 Map price feature 상세 카드뿐인데, PinVi `_price_items`는 Map 상세 `detail.items|prices`만 읽고 Map krex 휴게소 유가
+  feature는 `detail`이 비어 있다(가격은 목록 응답 `price_summary`에만) — NEAR-047은 상위 수정 뒤에도 "가격 행이 없다"로 실패할 수
+  있다. tasks T-REST-AREA-FUEL ②.
+- 검증: Linux(WSL, Node 26 container) `tsc --noEmit`·eslint(바꾼 spec)·`test:e2e:live-catalog:index`. Playwright 미실행(N150 전용, 소유자가 실행).
+
 ## 2026-12-02 (claude) — 공항·지하철역 상세: 적대 리뷰 2건(차단 없음) 반영 (#844)
 
 - 웹 시계: 열 때 굳던 "지금"을 분 단위 시계(`lib/useNowTick.ts`, 탭 숨김 동안 멈춤)로 — 지난 편 접기·지금 시각 칸이 따라가고 출도착

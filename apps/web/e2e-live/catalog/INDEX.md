@@ -9,7 +9,7 @@ Runbook: `docs/runbooks/live-e2e-catalog.md`. Config: `apps/web/playwright.live-
 |---|---:|---:|---:|---:|
 | trip | 63 | 59 | 2 | 2 |
 | search | 58 | 47 | 6 | 5 |
-| nearby | 45 | 38 | 2 | 5 |
+| nearby | 47 | 40 | 2 | 5 |
 | weather | 33 | 28 | 2 | 3 |
 | share | 35 | 31 | 1 | 3 |
 | poi | 40 | 32 | 6 | 2 |
@@ -18,9 +18,9 @@ Runbook: `docs/runbooks/live-e2e-catalog.md`. Config: `apps/web/playwright.live-
 | core | 49 | 48 | 1 | 0 |
 | recommend | 3 | 3 | 0 | 0 |
 | trs | 190 | 190 | 0 | 0 |
-| **all** | **593** | **537** | **29** | **27** |
+| **all** | **595** | **539** | **29** | **27** |
 
-Spec files: 69.
+Spec files: 70.
 
 ## Cases
 
@@ -192,6 +192,8 @@ Spec files: 69.
 | NEAR-043 | nearby | 낮은 desktop 창(1280x600)에서도 여행 지도 핀이 fold 위에 있고 문서가 스크롤되지 않는다(#704, NEAR-042b) | P1 | desktop, mutating, nearby | scripted | `specs/nearby/trip-map.live.spec.ts#NEAR-043` |
 | NEAR-044 | nearby | 서로 2 km 넘게 떨어진 네 장소의 여행 지도에서 주유소·교통 돌발 두 레이어가 모두 ok — 한 요청의 팬아웃이 자기 상한에 막히지 않는다 | P1 | desktop, mobile, mutating, nearby | scripted | `specs/nearby/trip-map.live.spec.ts#NEAR-044` |
 | NEAR-045 | nearby | 주유소 가격 비교(ADR-086) — 유종별 등급 배지, 가격·시군구·시도·전국 링 넷, 시군구 가격 분포 대화상자 | P1 | desktop, nearby | scripted | `specs/nearby/transport-detail.live.spec.ts#NEAR-045` |
+| NEAR-046 | nearby | 휴게소 유가 연결률(API) — 경부선·영동선 세 구간 rest_area 레이어에서 휘발유·경유 가격 있는 휴게소 ≥ 50%, fuel_price_freshness 신선 | P1 | desktop, nearby | scripted | `specs/nearby/rest-area-fuel.live.spec.ts#NEAR-046` |
+| NEAR-047 | nearby | 탐색 지도 '휴게소 유가' 칩 → 기흥휴게소 유가 마커 → 상세 카드 가격 목록에 원 단위 숫자 | P1 | desktop, nearby | scripted | `specs/nearby/rest-area-fuel.live.spec.ts#NEAR-047` |
 | WX-001 | weather | 오늘~모레 여행 1일차 '날짜 날씨'에 현재·예보(초단기/단기) 그룹 표시 | P1 | desktop, mutating, weather | scripted | `specs/weather/weather-trip-days.live.spec.ts#WX-001` |
 | WX-002 | weather | 3~10일 뒤 여행 일자에 중기(mid) 예보 그룹 표시 | P1 | desktop, mutating, weather | scripted | `specs/weather/weather-trip-days.live.spec.ts#WX-002` |
 | WX-003 | weather | 10일 넘게 남은 일자는 '예보는 N일 앞(M월 D일)까지만 제공됩니다.'(no_data + forecast_until), unavailable 아님 | P1 | desktop, mutating, weather | scripted | `specs/weather/weather-trip-days.live.spec.ts#WX-003` |

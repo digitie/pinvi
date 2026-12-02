@@ -1,3 +1,9 @@
+## 2026-12-02 (claude) — live NEAR-046·047 휴게소 유가 — 다음 한 작업
+
+- 브랜치 `test/rest-area-fuel-live`(PR, 머지 안 함 — 소유자가 N150에서 실행). `specs/nearby/rest-area-fuel.live.spec.ts`.
+- 다음 한 작업: 상위(휴게소 유가 연결) 수정 배포 전에는 prod에서 실패가 맞다 → 배포 뒤 N150에서 `--grep "NEAR-04[67]"` 실행, NEAR-046
+  연결률 실측으로 기준 올리기. NEAR-047이 "가격 행이 없다"로 남으면 Map 상세 계약/PinVi `_price_items` 매핑(tasks T-REST-AREA-FUEL ②).
+
 ## 2026-12-02 (claude) — 공항·지하철역 장소 상세 transport 직접(ADR-086) — 다음 한 작업
 
 - 브랜치 `feat/airport-station-detail-transport`(origin/main `90ae97cc` 위, 로컬 커밋 2개 — push·PR 전): Map 31292c6f 재vendor +
