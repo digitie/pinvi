@@ -19,6 +19,25 @@ const CALLABLE_IATA = /^[A-Za-z]{3}$/;
  * (`airport_insights_available`·`station_timetable_available`·`rest_area_insights_available`)가 false면 아무것도 그리지도 요청하지도 않는다 — transport
  * 설정이 없는 배포·옛 서버의 첫 화면은 예전 카드 그대로다.
  */
+/**
+ * 고속도로 휴게소 상세를 찾는 키(소유자 결정 2026-12-02). 정상 경로 = Map 휴게소 상태 id(`transport_ref`, Map #1604). 키가
+ * 없는 옛 Map이면 임시 폴백으로 이름·좌표(서버가 근처에서 이름으로 찾는다 — docs/tasks.md T-REST-AREA-REF).
+ */
+function restAreaTarget(
+  card: Extract<FeatureDetailCard, { kind: 'place' }>,
+): RestAreaTarget | null {
+  const ref = card.transport_ref;
+  if (ref?.kind === 'rest_area') return { kind: 'state', stateFeatureId: ref.state_feature_id };
+  if (!card.coord || !card.name.trim()) return null;
+  return { kind: 'place', name: card.name, lon: card.coord.lon, lat: card.coord.lat };
+}
+
+function restAreaTargetKey(target: RestAreaTarget): string {
+  return target.kind === 'state'
+    ? target.stateFeatureId
+    : `${target.name}:${target.lon}:${target.lat}`;
+}
+
 export function TransportPlaceInsights({
   card,
   testId,
@@ -28,23 +47,10 @@ export function TransportPlaceInsights({
 }) {
   if (card.kind !== 'place') return null;
   if (card.rest_area_insights_available === true) {
-    // 고속도로 휴게소(소유자 결정 2026-12-02). 정상 경로 = Map 휴게소 상태 id(transport_ref, Map #1604). 키가 없는 옛
-    // Map이면 임시 폴백으로 이름·좌표(서버가 근처에서 이름으로 찾는다 — docs/tasks.md T-REST-AREA-REF).
-    const ref = card.transport_ref;
-    const target: RestAreaTarget | null =
-      ref?.kind === 'rest_area'
-        ? { kind: 'state', stateFeatureId: ref.state_feature_id }
-        : card.coord && card.name.trim()
-          ? { kind: 'place', name: card.name, lon: card.coord.lon, lat: card.coord.lat }
-          : null;
-    if (target === null) return null;
-    return (
+    const target = restAreaTarget(card);
+    return target === null ? null : (
       <RestAreaPlaceInsights
-        key={
-          target.kind === 'state'
-            ? target.stateFeatureId
-            : `${target.name}:${target.lon}:${target.lat}`
-        }
+        key={restAreaTargetKey(target)}
         target={target}
         testId={`${testId}-rest-area`}
       />
