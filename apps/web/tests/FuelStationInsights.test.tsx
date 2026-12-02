@@ -21,7 +21,7 @@ vi.mock('@pinvi/api-client', async (importOriginal) => {
 
 import { ApiError } from '@pinvi/api-client';
 import { TransportDetailDialog } from '@/components/map/TransportDetailDialog';
-import { trendLinePath, trendPoints } from '@/components/map/FuelPriceTrendChart';
+import { trendLinePath, trendPoints } from '@/lib/fuelPriceTrend';
 
 const FRESHNESS = {
   source_collected_at: '2026-12-02T09:00:00+09:00',
