@@ -36,6 +36,7 @@ import {
   formatFuelPrice,
   isFuelPriceSold,
   restAreaFuelPriceRows,
+  restAreaFuelStationLabel,
   transportFreshnessAgeSeconds,
   transportFreshnessLabel,
   transportItemTitle,
@@ -563,15 +564,29 @@ function ItemBodyView0({ viewModel }: { viewModel: ItemBodyView0Model }) {
 type ItemBodyView1Model = Extract<ReturnType<typeof useItemBodyModel>, { renderBranch: 'render1' }>;
 function ItemBodyView1({ viewModel }: { viewModel: ItemBodyView1Model }) {
   const { item, prices, nowMs } = viewModel;
-  const rows = restAreaFuelPriceRows(prices, nowMs);
+  // 양방향 휴게소는 방향마다 주유소가 하나씩이다(Map ADR-136) — 둘 이상이면 방향 이름으로 가른다.
+  const stations = prices.map((station, index) => ({
+    station,
+    label: restAreaFuelStationLabel(station, index),
+    rows: restAreaFuelPriceRows(station, nowMs),
+  }));
+  const allRows = stations.flatMap((s) => s.rows);
   return (
     <>
-      {prices && (
-        <>
-          <FuelBrandLine brand={fuelBrand(null, prices.oil_company)} />
+      {stations.map(({ station, label, rows }, index) => (
+        <section
+          key={`${index}:${station.service_area_name ?? ''}`}
+          aria-label={stations.length > 1 ? `${label} 주유소` : '주유소 유가'}
+          className={stations.length > 1 ? 'space-y-1 border-b border-hairline pb-2' : undefined}
+          data-testid={`transport-rest-area-fuel-station-${index}`}
+        >
+          {stations.length > 1 && (
+            <h3 className="text-xs font-semibold text-muted">{label}</h3>
+          )}
+          <FuelBrandLine brand={fuelBrand(null, station.oil_company)} />
           <FuelPriceList rows={rows} />
-        </>
-      )}
+        </section>
+      ))}
       <dl>
         {item.route_name && (
           <Row label="노선">
@@ -583,7 +598,9 @@ function ItemBodyView1({ viewModel }: { viewModel: ItemBodyView1Model }) {
         {yesNo(item.has_lpg_station) && <Row label="LPG 충전">{yesNo(item.has_lpg_station)}</Row>}
         {yesNo(item.has_ev_charger) && <Row label="전기차 충전">{yesNo(item.has_ev_charger)}</Row>}
       </dl>
-      {prices && <FuelDataSource source={REST_AREA_FUEL_SOURCE} baseUpdatedAt={null} rows={rows} />}
+      {stations.length > 0 && (
+        <FuelDataSource source={REST_AREA_FUEL_SOURCE} baseUpdatedAt={null} rows={allRows} />
+      )}
     </>
   );
 }

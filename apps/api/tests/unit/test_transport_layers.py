@@ -72,7 +72,8 @@ async def test_layers_degrade_independently() -> None:
     assert rest.fuel_price_freshness is not None
     item = rest.items[0]
     assert isinstance(item, RestAreaItem)
-    assert item.fuel_prices is not None and item.fuel_prices.gasoline_price == 1650
+    # 옛 단일 객체(vendored 스냅샷)도 PinVi 안에서는 한 행 목록이다.
+    assert [p.gasoline_price for p in item.fuel_prices] == [1650]
     assert all(r.url.params["limit"] == "100" for r in seen)
 
 
@@ -570,3 +571,110 @@ async def test_near_points_without_points_skips_map() -> None:
         ("highway_incident", "ok", []),
     ]
     assert seen == []
+
+
+# ── 휴게소 `fuel_prices` 객체 → 목록 전환(Map #1604, ADR-136) ─────────────────────────────
+
+
+def _rest_area(fuel_prices: Any) -> dict[str, Any]:
+    return {**fx.item("rest-areas"), "fuel_prices": fuel_prices, "layer": "rest_area"}
+
+
+def _station(name: str, direction: str, gasoline: int) -> dict[str, Any]:
+    return {
+        **fx.item("rest-areas")["fuel_prices"],
+        "service_area_name": name,
+        "direction": direction,
+        "gasoline_price": gasoline,
+    }
+
+
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [
+        (None, []),
+        ([], []),
+        ("object", [("망향", 1650)]),
+        ("list", [("기흥휴게소주유소(부산)", 1689), ("기흥휴게소주유소(서울)", 1679)]),
+    ],
+)
+def test_rest_area_fuel_prices_accepts_object_list_and_null(raw: Any, expected: Any) -> None:
+    if raw == "object":
+        raw = fx.item("rest-areas")["fuel_prices"]
+    elif raw == "list":
+        raw = [
+            _station("기흥휴게소주유소(부산)", "하행", 1689),
+            _station("기흥휴게소주유소(서울)", "상행", 1679),
+        ]
+    item = RestAreaItem.model_validate(_rest_area(raw))
+    assert [(p.service_area_name, p.gasoline_price) for p in item.fuel_prices] == expected
+    # 바깥(웹·모바일)으로는 늘 목록이다.
+    assert isinstance(item.model_dump(mode="json")["fuel_prices"], list)
+
+
+def test_rest_area_fuel_prices_rejects_non_object_rows() -> None:
+    from pydantic import ValidationError
+
+    with pytest.raises(ValidationError):
+        RestAreaItem.model_validate(_rest_area("1650"))
+    with pytest.raises(ValidationError):
+        RestAreaItem.model_validate(_rest_area([1650]))
+
+
+def test_rest_area_fuel_prices_output_schema_is_a_list() -> None:
+    """입력은 세 모양을 받지만 PinVi 응답 schema(serialization)는 목록 하나다 — 웹·모바일이 분기하지 않게."""
+    out = RestAreaItem.model_json_schema(mode="serialization")["properties"]["fuel_prices"]
+    assert out["type"] == "array"
+
+
+def _rest_list_body(items: list[Any]) -> dict[str, Any]:
+    body = fx.list_body("rest-areas")
+    body["data"]["items"] = items
+    return body
+
+
+async def _rest_layer(items: list[Any]) -> Any:
+    handler, _ = _by_dataset({"rest-areas": httpx.Response(200, json=_rest_list_body(items))})
+    (result,) = await transport_layers.markers_in_bounds(
+        _client(handler), bbox=(126.0, 36.0, 128.0, 38.0), layers=["rest_area"], limit=100
+    )
+    return result
+
+
+def _plain_rest(i: int, fuel_prices: Any) -> dict[str, Any]:
+    return {**fx.item("rest-areas"), "feature_id": f"rest-{i}", "fuel_prices": fuel_prices}
+
+
+async def test_list_shape_rest_areas_stay_ok_through_the_layer() -> None:
+    result = await _rest_layer(
+        [_plain_rest(0, [_station("기흥휴게소주유소(부산)", "하행", 1689)]), _plain_rest(1, [])]
+    )
+    assert result.status == "ok"
+    assert [len(i.fuel_prices) for i in result.items] == [1, 0]
+
+
+async def test_one_bad_item_is_skipped_and_layer_stays_ok() -> None:
+    good = [_plain_rest(i, None) for i in range(3)]
+    result = await _rest_layer([*good, _plain_rest(9, "broken")])
+    assert result.status == "ok"
+    assert [i.feature_id for i in result.items] == ["rest-0", "rest-1", "rest-2"]
+
+
+@pytest.mark.parametrize(("bad", "good"), [(4, 0), (3, 1), (2, 1)])
+async def test_mass_item_failure_degrades_the_layer_instead_of_ok_empty(
+    bad: int, good: int
+) -> None:
+    """절반을 넘게 어기면 계약 어긋남이다 — 남은 몇 개(또는 0개)로 `ok`를 답하지 않는다."""
+    items = [_plain_rest(i, "broken") for i in range(bad)] + [
+        _plain_rest(100 + i, None) for i in range(good)
+    ]
+    result = await _rest_layer(items)
+    assert result.status == "unavailable"
+    assert result.reason == "UPSTREAM_CONTRACT"
+    assert result.items == []
+
+
+async def test_half_failure_is_still_partial_ok() -> None:
+    result = await _rest_layer([_plain_rest(0, "broken"), _plain_rest(1, None)])
+    assert result.status == "ok"
+    assert [i.feature_id for i in result.items] == ["rest-1"]

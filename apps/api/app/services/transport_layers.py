@@ -131,7 +131,12 @@ def _item(layer: TransportLayer, raw: object) -> TransportItem:
 
 
 def _items(layer: TransportLayer, raw_items: list[object]) -> list[TransportItem]:
-    """목록 해석. 계약을 어긴 항목 하나가 레이어 전체를 지우지 않게 그 항목만 건너뛴다."""
+    """목록 해석. 계약을 어긴 항목 하나가 레이어 전체를 지우지 않게 그 항목만 건너뛴다.
+
+    단, 절반을 넘게 어기면 항목 문제가 아니라 계약 어긋남(Map 필드 모양 변경 등)이다 — 남은 몇 개로 `ok`를
+    답하면 "이 근처엔 없음"처럼 보이므로 `TransportContractError`로 레이어를 `UPSTREAM_CONTRACT` 강등시킨다.
+    (2026-12 Map #1604가 `fuel_prices`를 객체→목록으로 바꿀 때 옛 PinVi는 휴게소를 전부 조용히 버릴 뻔했다.)
+    """
     items: list[TransportItem] = []
     skipped = 0
     for raw in raw_items:
@@ -140,7 +145,14 @@ def _items(layer: TransportLayer, raw_items: list[object]) -> list[TransportItem
         except TransportContractError:
             skipped += 1
     if skipped:
-        logger.warning("transport.items_skipped", extra={"layer": layer, "skipped": skipped})
+        logger.warning(
+            "transport.items_skipped",
+            extra={"layer": layer, "skipped": skipped, "total": len(raw_items)},
+        )
+        if skipped * 2 > len(raw_items):
+            raise TransportContractError(
+                f"Map transport {layer} 항목 {skipped}/{len(raw_items)}개가 계약을 어겼습니다."
+            )
     return items
 
 

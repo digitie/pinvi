@@ -277,13 +277,15 @@ describe('TransportDetailDialog', () => {
         coord: null,
         name: '망향휴게소',
         address: { road: null, jibun: null },
-        fuel_prices: {
-          gasoline_price: 1650,
-          diesel_price: null,
-          lpg_price: null,
-          oil_company: 'GS칼텍스',
-          observed_at: '2026-10-23T08:00:00+09:00',
-        },
+        fuel_prices: [
+          {
+            gasoline_price: 1650,
+            diesel_price: null,
+            lpg_price: null,
+            oil_company: 'GS칼텍스',
+            observed_at: '2026-10-23T08:00:00+09:00',
+          },
+        ],
       },
       freshness: FRESHNESS,
     } satisfies TransportDetailResponse);
@@ -298,6 +300,49 @@ describe('TransportDetailDialog', () => {
     expect(prices).toHaveTextContent('휘발유1,650원/L');
     expect(prices).not.toHaveTextContent('경유');
     expect(screen.getByTestId('fuel-brand-icon')).toHaveAttribute('data-brand-code', 'GSC');
+    // 주유소가 하나면 방향 제목을 달지 않는다.
+    expect(screen.queryByRole('heading', { name: /방향/ })).not.toBeInTheDocument();
+  });
+
+  it('양방향 휴게소는 방향마다 주유소 유가를 따로 보인다(Map ADR-136)', async () => {
+    const station = (name: string, gasoline: number, company: string) => ({
+      gasoline_price: gasoline,
+      diesel_price: 1549,
+      lpg_price: null,
+      oil_company: company,
+      observed_at: '2026-12-02T08:00:00+09:00',
+      service_area_name: name,
+      direction: null,
+    });
+    detail.mockResolvedValue({
+      item: {
+        layer: 'rest_area',
+        feature_id: 'f_kiheung',
+        category: '06040101',
+        marker_icon: 'fast-food',
+        marker_color: 'P-06',
+        coord: null,
+        name: '기흥휴게소',
+        address: { road: null, jibun: null },
+        fuel_prices: [
+          station('기흥휴게소주유소(부산)', 1689, 'GS칼텍스'),
+          station('기흥휴게소주유소(서울)', 1679, 'SK에너지'),
+        ],
+      },
+      freshness: FRESHNESS,
+    } satisfies TransportDetailResponse);
+    render(
+      <TransportDetailDialog
+        target={{ layer: 'rest_area', featureId: 'f_kiheung', title: '기흥휴게소' }}
+        onClose={vi.fn()}
+      />,
+    );
+    const busan = await screen.findByTestId('transport-rest-area-fuel-station-0');
+    const seoul = screen.getByTestId('transport-rest-area-fuel-station-1');
+    expect(within(busan).getByRole('heading')).toHaveTextContent('부산 방향');
+    expect(within(busan).getByTestId('transport-fuel-prices')).toHaveTextContent('휘발유1,689원/L');
+    expect(within(seoul).getByRole('heading')).toHaveTextContent('서울 방향');
+    expect(within(seoul).getByTestId('transport-fuel-prices')).toHaveTextContent('휘발유1,679원/L');
   });
 
   it('교통 돌발은 transport처럼 노선 배지·유형·처리 상태·내용 순서로 보인다', async () => {

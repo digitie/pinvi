@@ -87,14 +87,28 @@ export const FuelStationItemSchema = z.object({
 });
 export type FuelStationItem = z.infer<typeof FuelStationItemSchema>;
 
+/** 휴게소 주유소 한 곳의 최신 유가(원/L). 양방향 휴게소는 방향마다 한 곳씩 둘 이상이다(Map ADR-136). */
 export const RestAreaFuelPricesSchema = z.object({
   gasoline_price: z.number().int().nullable().optional(),
   diesel_price: z.number().int().nullable().optional(),
   lpg_price: z.number().int().nullable().optional(),
   oil_company: optionalText,
   observed_at: Iso8601Schema,
+  /** 유가 원천의 주유소 이름 — 괄호 안이 행선지("기흥휴게소주유소(부산)"). */
+  service_area_name: optionalText,
+  /** 원천 방향 표기. 이름 괄호와 다를 수 있다 — 표시는 이름 괄호가 먼저다. */
+  direction: optionalText,
 });
 export type RestAreaFuelPrices = z.infer<typeof RestAreaFuelPricesSchema>;
+
+/**
+ * 휴게소 `fuel_prices` — 늘 목록으로 받는다. 서버는 목록을 보내지만 전환기(옛 API 응답·캐시)의 단일 객체·null도
+ * 받아 목록으로 편다(null/없음 → 빈 목록, 객체 → 한 행).
+ */
+export const RestAreaFuelPriceListSchema = z.preprocess(
+  (value) => (value == null ? [] : Array.isArray(value) ? value : [value]),
+  z.array(RestAreaFuelPricesSchema),
+);
 
 export const RestAreaItemSchema = z.object({
   ...ItemBase,
@@ -107,7 +121,7 @@ export const RestAreaItemSchema = z.object({
   has_gas_station: optionalBool,
   has_lpg_station: optionalBool,
   has_ev_charger: optionalBool,
-  fuel_prices: RestAreaFuelPricesSchema.nullable().optional(),
+  fuel_prices: RestAreaFuelPriceListSchema,
 });
 export type RestAreaItem = z.infer<typeof RestAreaItemSchema>;
 

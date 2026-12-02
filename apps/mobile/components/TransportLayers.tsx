@@ -19,6 +19,7 @@ import {
   transportLayerLabel,
   transportMarkerId,
   restAreaFuelPriceRows,
+  restAreaFuelStationLabel,
   type FuelPriceRow,
 } from '@pinvi/domain';
 import { apiClient } from '../lib/api';
@@ -159,10 +160,26 @@ function fuelInfoOf(
       facilities: fuelStationFacilities(item),
     };
   }
-  if (item.layer === 'rest_area' && item.fuel_prices) {
+  if (item.layer === 'rest_area' && item.fuel_prices.length > 0) {
+    const stations = item.fuel_prices;
+    // 양방향 휴게소(방향마다 주유소, Map ADR-136)는 작은 카드라 행 이름 앞에 방향을 붙여 한 목록으로 보인다.
+    const many = stations.length > 1;
+    const brands = new Set(
+      stations.map((s) => fuelBrand(null, s.oil_company)?.name ?? null).filter(Boolean),
+    );
     return {
-      brand: fuelBrand(null, item.fuel_prices.oil_company)?.name ?? null,
-      rows: restAreaFuelPriceRows(item.fuel_prices, nowMs),
+      brand: brands.size === 1 ? ([...brands][0] ?? null) : null,
+      rows: stations.flatMap((station, index) =>
+        restAreaFuelPriceRows(station, nowMs).map((row) =>
+          many
+            ? {
+                ...row,
+                key: `${index}:${row.key}`,
+                label: `${restAreaFuelStationLabel(station, index)} ${row.label}`,
+              }
+            : row,
+        ),
+      ),
       facilities: [],
     };
   }

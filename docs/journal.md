@@ -1,3 +1,16 @@
+## 2026-12-02 (claude) — 휴게소 `fuel_prices` 객체 → 목록 전환 관용 + 대량 계약 위반 강등 (Map #1604 선행)
+
+- Map #1604(ADR-136)가 service transport 휴게소 `fuel_prices`를 단일 객체에서 **목록**(양방향 휴게소는 방향마다 주유소 한 행,
+  없으면 빈 목록)으로 바꾼다. PinVi는 Map 배포 전에 나가야 한다 — 옛 PinVi는 새 모양을 항목 검증 실패로 보고 휴게소를 전부
+  건너뛴 채 `ok`를 답했다.
+- API `RestAreaItem.fuel_prices`: 입력은 목록·옛 객체·null 셋 다(`BeforeValidator`, 입력 JSON schema도 세 모양 — 계약 게이트가 옛·새
+  vendored 스냅샷 모두 통과), PinVi 안·응답은 늘 목록. `RestAreaFuelPrices`에 `service_area_name`·`direction`.
+- `transport_layers._items`: 절반 넘게 계약 위반이면 `TransportContractError` → 레이어 `unavailable`·`UPSTREAM_CONTRACT`(viewport·반경 둘 다).
+- zod `RestAreaFuelPriceListSchema`(preprocess로 같은 관용), domain `restAreaFuelStationLabel`(이름 괄호 → 방향 → "주유소 N"),
+  웹 상세는 주유소마다 구역(둘 이상이면 "부산 방향" 제목), 모바일 카드는 둘 이상이면 행 이름 앞에 방향.
+- 시험: pytest transport 82 통과(새: 세 모양·출력 schema·비객체 거부·한 개 실패 ok·대량 실패 강등·절반 경계), vitest 도메인·웹 새 케이스.
+  Playwright 미실행(N150 전용). #847 NEAR-046은 객체로 읽으므로 목록으로 고쳐야 한다(PR에 코멘트).
+
 ## 2026-12-02 (claude) — 장소 날씨 상세 weather 직접: 적대 리뷰 2건(차단 없음) 반영 (#845)
 
 - "모른다" ≠ "없다": 청크 하나라도 실패, 요청한 비특보 부분을 맡은 위치(resolve 부분별 선택)에서 `not_loaded`·`unavailable`·`missing`,

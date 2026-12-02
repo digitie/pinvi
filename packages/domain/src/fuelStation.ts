@@ -129,6 +129,20 @@ export function fuelStationPriceRows(prices: readonly FuelPrice[], nowMs: number
   return [...rows.values()].sort(codeOrder);
 }
 
+const DESTINATION_RE = /\(([^()]+)\)\s*$/;
+
+/**
+ * 휴게소 주유소 한 곳의 표시 이름 — 양방향 휴게소는 방향마다 주유소가 있다(Map ADR-136). 이름 끝 괄호의 행선지
+ * ("기흥휴게소주유소(부산)" → "부산 방향")가 먼저이고, 없으면 원천 방향 표기("하행"), 그것도 없으면 "주유소 N".
+ */
+export function restAreaFuelStationLabel(prices: RestAreaFuelPrices, index: number): string {
+  const destination = prices.service_area_name?.match(DESTINATION_RE)?.[1]?.trim();
+  if (destination) return `${destination} 방향`;
+  const direction = prices.direction?.trim();
+  if (direction) return /방향$|행$/.test(direction) ? direction : `${direction} 방향`;
+  return `주유소 ${index + 1}`;
+}
+
 /** 휴게소 주유소 유가(휘발유·경유·LPG 세 칸) → 판매 중인 유종만. */
 export function restAreaFuelPriceRows(
   prices: RestAreaFuelPrices | null | undefined,

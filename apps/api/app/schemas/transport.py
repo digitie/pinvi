@@ -11,9 +11,9 @@ PG feature UUID와 **다른 이름공간**이다(ADR-076 D7) — POI 추가·`/f
 from __future__ import annotations
 
 from datetime import date
-from typing import Annotated, Literal, get_args
+from typing import Annotated, Any, Literal, get_args
 
-from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
+from pydantic import AwareDatetime, BaseModel, BeforeValidator, ConfigDict, Field
 
 from app.schemas.feature import BBox
 
@@ -77,13 +77,45 @@ class FuelPrice(_Upstream):
 
 
 class RestAreaFuelPrices(_Upstream):
-    """휴게소 주유소 최신 유가(원/L)."""
+    """휴게소 주유소 한 곳의 최신 유가(원/L).
+
+    양방향 휴게소는 방향마다 주유소가 하나씩 있어 휴게소 하나에 이 행이 둘 이상 붙는다(Map ADR-136).
+    `service_area_name`의 괄호("기흥휴게소주유소(부산)")가 행선지이고, 화면은 그것으로 행을 가른다.
+    """
 
     gasoline_price: int | None = None
     diesel_price: int | None = None
     lpg_price: int | None = None
     oil_company: str | None = None
     observed_at: AwareDatetime
+    #: 유가 원천의 주유소 이름(괄호 안이 행선지). 옛 응답·결측이면 null.
+    service_area_name: str | None = None
+    #: 원천 방향 표기("상행"·"하행"·행선지). 이름 괄호와 다를 수 있다 — 화면은 이름 괄호를 먼저 쓴다.
+    direction: str | None = None
+
+
+def _fuel_prices_as_list(value: Any) -> Any:
+    """Map `RestAreaOut.fuel_prices` 전환기 — 옛 단일 객체·null과 새 목록(Map #1604, ADR-136)을 모두 받는다.
+
+    null → 빈 목록, 객체 → 한 행 목록, 목록 → 그대로. 그 밖의 값은 그대로 넘겨 목록 검증이 거부하게 한다(항목
+    하나만 계약 위반으로 건너뛰고, 대량이면 레이어가 강등된다 — `transport_layers._items`).
+    """
+    if value is None:
+        return []
+    if isinstance(value, dict):
+        return [value]
+    return value
+
+
+#: PinVi 안에서는 늘 목록이다. 입력 schema는 세 모양(목록·객체·null)을 다 받는다고 적는다 — transport 계약 게이트가
+#: "Map이 보낼 수 있는 타입 ⊆ PinVi가 받는 타입"을 옛·새 vendored 스냅샷 모두에서 통과하게.
+RestAreaFuelPriceList = Annotated[
+    list[RestAreaFuelPrices],
+    BeforeValidator(
+        _fuel_prices_as_list,
+        json_schema_input_type=list[RestAreaFuelPrices] | RestAreaFuelPrices | None,
+    ),
+]
 
 
 class _TransportItem(_Upstream):
@@ -127,7 +159,8 @@ class RestAreaItem(_TransportItem):
     has_gas_station: bool | None = None
     has_lpg_station: bool | None = None
     has_ev_charger: bool | None = None
-    fuel_prices: RestAreaFuelPrices | None = None
+    #: 이 휴게소 주유소들의 최신 유가 — 방향마다 한 행. 연결이 없거나 적재 전이면 빈 목록.
+    fuel_prices: RestAreaFuelPriceList = Field(default_factory=list)
 
 
 class HighwayIncidentItem(_TransportItem):

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { FuelPrice } from '@pinvi/schemas';
+import { RestAreaItemSchema, type FuelPrice, type RestAreaFuelPrices } from '@pinvi/schemas';
 import {
   formatFuelPrice,
   formatSignedWon,
@@ -16,6 +16,7 @@ import {
   fuelStationPriceRows,
   isFuelPriceSold,
   restAreaFuelPriceRows,
+  restAreaFuelStationLabel,
   transportMarkerBudget,
 } from './fuelStation';
 
@@ -205,5 +206,53 @@ describe('평균 대비 차이 문구', () => {
     expect(fuelAverageDiffText(0.4)).toBe('평균과 같음');
     expect(fuelAverageDiffSpeech(1711, -11)).toBe('평균 1,711원 대비 -11원');
     expect(fuelAverageDiffSpeech(1711, -0.3)).toBe('평균 1,711원과 같음');
+  });
+});
+
+describe('휴게소 주유소 목록(Map ADR-136 — 방향마다 주유소)', () => {
+  const station = (over: Partial<RestAreaFuelPrices> = {}): RestAreaFuelPrices => ({
+    gasoline_price: 1689,
+    observed_at: '2026-12-02T08:00:00+09:00',
+    ...over,
+  });
+
+  it('방향 이름은 이름 끝 괄호 → 원천 방향 → 순번', () => {
+    expect(
+      restAreaFuelStationLabel(station({ service_area_name: '기흥휴게소주유소(부산)' }), 0),
+    ).toBe('부산 방향');
+    expect(
+      restAreaFuelStationLabel(station({ service_area_name: '기흥(부산)', direction: '하행' }), 0),
+    ).toBe('부산 방향');
+    expect(restAreaFuelStationLabel(station({ direction: '하행' }), 0)).toBe('하행');
+    expect(restAreaFuelStationLabel(station({ direction: '부산' }), 0)).toBe('부산 방향');
+    expect(restAreaFuelStationLabel(station({ service_area_name: '망향' }), 1)).toBe('주유소 2');
+  });
+
+  const base = {
+    layer: 'rest_area',
+    feature_id: 'f_rest',
+    category: '06040101',
+    marker_icon: 'fast-food',
+    marker_color: 'P-06',
+    coord: null,
+    name: '기흥휴게소',
+    address: { road: null, jibun: null },
+  };
+
+  it('fuel_prices는 목록·옛 단일 객체·null·없음을 모두 받아 목록으로 편다', () => {
+    const one = station({ service_area_name: '기흥휴게소주유소(부산)' });
+    const two = station({ service_area_name: '기흥휴게소주유소(서울)', gasoline_price: 1679 });
+    expect(RestAreaItemSchema.parse({ ...base, fuel_prices: [one, two] }).fuel_prices).toHaveLength(
+      2,
+    );
+    expect(RestAreaItemSchema.parse({ ...base, fuel_prices: one }).fuel_prices).toEqual([one]);
+    expect(RestAreaItemSchema.parse({ ...base, fuel_prices: null }).fuel_prices).toEqual([]);
+    expect(RestAreaItemSchema.parse({ ...base }).fuel_prices).toEqual([]);
+    expect(RestAreaItemSchema.parse({ ...base, fuel_prices: [] }).fuel_prices).toEqual([]);
+  });
+
+  it('객체가 아닌 행은 거부한다', () => {
+    expect(RestAreaItemSchema.safeParse({ ...base, fuel_prices: [1650] }).success).toBe(false);
+    expect(RestAreaItemSchema.safeParse({ ...base, fuel_prices: '1650' }).success).toBe(false);
   });
 });
