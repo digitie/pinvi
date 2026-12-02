@@ -295,6 +295,14 @@ async function mockRoutes(page: Page, options: MockOptions): Promise<TransportCa
     zoom: 15,
     bbox: { lng_min: 126.8, lat_min: 37.4, lng_max: 127.2, lat_max: 37.7 },
   }));
+  // 시트의 장소 날씨 — 이 검사는 교통 섹션만 보므로 일시 오류로 답한다(날씨 칸은 degrade).
+  await page.route(/.*\/features\/[^/?]+\/weather(\?.*)?$/, (route) =>
+    route.fulfill({
+      status: 503,
+      contentType: 'application/json',
+      body: JSON.stringify({ error: { code: 'upstream_unavailable', message: '잠시 후 다시' } }),
+    }),
+  );
   const airportRoute = (kind: 'flights' | 'parking', body: (iata: string) => unknown) =>
     page.route(
       new RegExp(`.*/transport/airports/iata/[A-Za-z]{3}/${kind}$`),
