@@ -1,3 +1,15 @@
+## 2026-12-03 (claude) — 모바일 설치용 APK EAS 빌드 경로 복구
+
+- 계기: 소유자 요청으로 `preview` APK를 EAS로 빌드했는데 main 그대로는 두 가지로 막혔다. ① EAS 이미지 node 26.13.1의 npm은
+  11.20.0이라 `.npmrc` `engine-strict`가 `npm ci`를 `EBADENGINE`으로 멈춘다(빌드 37fc29c2, Install dependencies 실패). ②
+  `EXPO_PUBLIC_PINVI_API_URL`이 `eas.json`에도 EAS 환경 변수(preview·production 모두 0건)에도 없어 번들이 `localhost:12801`을 본다.
+- 수정: `apps/mobile` `eas-build-pre-install` → `scripts/mobile-eas-pre-install.sh` — root `engines.npm`을 설치하고, `development`
+  밖 profile에서 API 주소가 비었거나 로컬이면 의존성 설치 전에 빌드를 멈춘다. 운영 도메인은 커밋하지 않고(AGENTS.md 보안 감사)
+  EAS 프로젝트 환경 변수로 둔다 — 절차 `docs/runbooks/mobile-eas-build.md`(새 runbook, 인덱스·mobile README 연결).
+- 검증: 같은 두 수정(API 주소는 로컬 전용 커밋으로 주입)을 얹은 로컬 사본으로 EAS `preview` 빌드 c0eefc7c FINISHED(APK, 0.1.0/1,
+  package id는 `app.json` 그대로). 이 PR의 훅은 그 위에 버전 하드코딩 제거·API 주소 가드를 더한 형태다. 실기기 smoke는 미실행.
+- 남은 것: 소유자가 EAS preview·production 환경에 `EXPO_PUBLIC_PINVI_API_URL`을 등록해야 이 PR 뒤 빌드가 통과한다.
+
 ## 2026-12-03 (claude) — live NEAR-046 휴게소 유가 연결률 기준 50 → 90%
 
 - 소유자 승인. #847 prod 실행 실측 97.5%(39/40, 경부선 두 구간·영동선 한 구간)를 보고 `MIN_FUEL_PRICE_RATIO_PCT`를 시작값 50에서 90으로.

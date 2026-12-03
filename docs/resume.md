@@ -1,3 +1,9 @@
+## 2026-12-03 (claude) — 모바일 설치용 APK EAS 빌드 — 다음 한 작업
+
+- 브랜치 `chore/mobile-eas-apk-build`(origin/main `bc62c5a6` 위). 절차 `docs/runbooks/mobile-eas-build.md`.
+- 다음 한 작업: 소유자가 EAS `preview`·`production` 환경에 `EXPO_PUBLIC_PINVI_API_URL`(운영 API 주소) 등록 → PR CI green → 머지 →
+  `eas build --platform android --profile preview`로 main에서 APK 재빌드 확인 → 실기기 smoke.
+
 ## 2026-12-02 (claude) — live NEAR-046·047 휴게소 유가 — 다음 한 작업
 
 - `specs/nearby/rest-area-fuel.live.spec.ts`(#847 머지).
