@@ -40,8 +40,11 @@ import {
 
 test.setTimeout(180_000);
 
-/** 휘발유 또는 경유 가격이 있는 휴게소의 최소 비율(%). 상위 수정 후 실측을 보고 올린다. */
-const MIN_FUEL_PRICE_RATIO_PCT = 50;
+/**
+ * 휘발유 또는 경유 가격이 있는 휴게소의 최소 비율(%). 2026-12-03 prod 실측 97.5%(39/40, Map c27b9427 휴게소 0615 연결 뒤)를 보고
+ * 소유자 승인으로 50 → 90. 한두 곳 빠지는 건 견디고, 연결이 통째로 무너지는 회귀는 잡는다.
+ */
+const MIN_FUEL_PRICE_RATIO_PCT = 90;
 /** 비율을 믿을 수 있는 최소 표본(세 구간 합계, feature_id 중복 제거). */
 const MIN_REST_AREA_SAMPLE = 10;
 

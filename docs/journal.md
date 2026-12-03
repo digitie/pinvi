@@ -1,3 +1,9 @@
+## 2026-12-03 (claude) — live NEAR-046 휴게소 유가 연결률 기준 50 → 90%
+
+- 소유자 승인. #847 prod 실행 실측 97.5%(39/40, 경부선 두 구간·영동선 한 구간)를 보고 `MIN_FUEL_PRICE_RATIO_PCT`를 시작값 50에서 90으로.
+  한두 곳 빠지는 것은 견디고 연결이 무너지는 회귀는 잡는다. 카탈로그(nearby.yaml·INDEX.md) 문구, resume, tasks(T-REST-AREA-FUEL →
+  tasks-done) 정리.
+
 ## 2026-12-02 (claude) — live NEAR-046·047: 휴게소 유가가 실제로 보이는지(prod read-only)
 
 - 계기: prod `GET /transport/markers-in-bounds?layers=rest_area`의 휴게소 200곳 전부가 `fuel_prices: null`(`has_gas_station`·
