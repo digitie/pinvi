@@ -1,5 +1,11 @@
 # tasks-done.md — 완료·아카이브
 
+## 2026-12-03 — T-REST-AREA-FUEL 휴게소 유가 prod 표시
+
+- [x] ① 상위 수정(Map c27b9427 휴게소 0615 연결 + identity, transport 휴게소 re-key) 배포 뒤 N150 live NEAR-046 통과 — 연결률
+  97.5%(39/40), `fuel_price_freshness` 신선. 소유자 승인으로 `MIN_FUEL_PRICE_RATIO_PCT` 50 → 90. ② 옛 price 카드 경로는 '휴게소'
+  장소 칩 → 장소 상세(#849, #854 폴백 걷기)로 대체됐고 NEAR-047(기흥휴게소 상세 방향별 원 단위 유가)이 prod에서 통과했다(#847).
+
 ## 2026-11-29 — T-VISITOR-INFO ②④ 공공누리 제2·4·0유형 표시(소유자 결정)
 
 - [x] ADR-080 — 제0유형 표시, 제2·4유형은 `PINVI_KOGL_NONCOMMERCIAL_IMAGES_ENABLED`(기본 true)로 표시. **상용화하면 false로

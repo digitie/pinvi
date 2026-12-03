@@ -806,7 +806,7 @@
   notes: 2026-12-02 추가 — transport PR #322(service export price-distribution) 배포 + Manager #670 배선 뒤에 의미가 있다. 링 모양은 장식이고 각 링의 화면 읽기 문장이 같은 내용을 준다.
 
 - id: NEAR-046
-  title: 휴게소 유가 연결률(API) — 경부선·영동선 세 구간 rest_area 레이어에서 휘발유·경유 가격 있는 휴게소 ≥ 50%, fuel_price_freshness 신선
+  title: 휴게소 유가 연결률(API) — 경부선·영동선 세 구간 rest_area 레이어에서 휘발유·경유 가격 있는 휴게소 ≥ 90%, fuel_price_freshness 신선
   priority: P1
   tags: [desktop, nearby]
   preconditions:
@@ -819,13 +819,13 @@
   expected:
     - 구간마다 HTTP 200, rest_area status=ok(unavailable이면 reason과 함께 실패)
     - 세 구간 합계(feature_id 중복 제거) 휴게소 ≥ 10곳
-    - "fuel_prices(옛 단일 객체 또는 Map #1604 목록 — 방향마다 한 행) 중 gasoline_price 또는 diesel_price > 0인 주유소가 있는 휴게소 비율 ≥ MIN_FUEL_PRICE_RATIO_PCT(50%) — 아니면 '휴게소 유가 연결률 X% < 기준 Y%'로 실패"
+    - "fuel_prices(옛 단일 객체 또는 Map #1604 목록 — 방향마다 한 행) 중 gasoline_price 또는 diesel_price > 0인 주유소가 있는 휴게소 비율 ≥ MIN_FUEL_PRICE_RATIO_PCT(90%) — 아니면 '휴게소 유가 연결률 X% < 기준 Y%'로 실패"
     - 구간마다 fuel_price_freshness가 있고 stale=false(soft — 연결률과 함께 보고)
     - annotation에 구간별 휴게소·유가 수, route_name·has_gas_station null 수, 신선도, 전체 연결률
   cleanup: []
   automation: scripted
   spec: specs/nearby/rest-area-fuel.live.spec.ts#NEAR-046
-  notes: '2026-12-02 추가 — prod에서 rest_area 200곳 전부 fuel_prices·has_gas_station·route_name이 null이었는데 잡는 live 검사가 없었다. 상위(transport → Map) 수정 배포 전에는 실패가 맞다(skip하지 않는다). 기준 50%는 시작값이고 수정 후 실측으로 올린다.'
+  notes: '2026-12-02 추가 — prod에서 rest_area 200곳 전부 fuel_prices·has_gas_station·route_name이 null이었는데 잡는 live 검사가 없었다. 상위(transport → Map) 수정 배포 전에는 실패가 맞다(skip하지 않는다). 기준 50%는 시작값이었고 2026-12-03 prod 실측 97.5%(39/40)를 보고 소유자 승인으로 90%로 올렸다.'
 
 - id: NEAR-047
   title: 탐색 지도 '휴게소' 칩 → 기흥휴게소 장소 → 상세에 방향별 원 단위 유가
