@@ -7,8 +7,9 @@
  * `clusterFlyZoom`)를 건너뛰었다. 이제 탐색 지도·여행 지도가 같은 `ServerClusterBubbleLayer`를 쓴다 — 서버 묶음끼리만 화면
  * 충돌을 합치고(반경 44px, z13까지), 합친 거품에는 장소 수 합을 단다. 화면 밖 묶음은 그리지 않는다.
  *
- * 검사(`helpers/serverClusters.ts`): 그린 거품 라벨 'N곳'의 합 = 지금 화면 안 응답 묶음의 `feature_count` 합(합쳐도 장소 수는
- * 그대로다), 거품 수는 1 이상·화면 안 묶음 수 이하. 거품 수와 라벨은 함께 기다린다.
+ * 검사(`helpers/serverClusters.ts`): 안쪽(화면 − 2×반경 88px) 응답 묶음 feature_count 합 ≤ 거품 라벨 'N곳' 합 ≤ 바깥쪽(화면 + 88px) 합(합쳐도 장소 수는
+ * 그대로지만 합친 거품은 가중 중심이 화면 안일 때만 그려져 가장자리에서 정확한 합이 깨진다 — 정확한 합은 단위 시험), 거품 수는
+ * 바깥쪽 묶음 수 이하·안쪽에 묶음이 있으면 1 이상. 거품 수와 라벨은 함께 기다린다.
  *
  * - NEAR-049: '전체'(칩 없음) — 탐색 지도는 '전체'에서도 묶음을 그린다(여행 지도는 칩을 고른 때만, #857 소유자 결정).
  * - NEAR-050: '휴게소' 칩 — 같은 검사 + 빈 결과 문구 없음 + 가려지지 않은(`elementFromPoint`) 가운데 거품을 누르면 적어도 두
@@ -66,7 +67,7 @@ test.describe('NEAR explore map — server cluster bubbles (merged by count sum,
     await loginAsUser(page);
   });
 
-  test("NEAR-049 줄인 탐색 지도(z8) '전체' → 거품 라벨 합 = 화면 안 응답 묶음 장소 수 합", async ({
+  test("NEAR-049 줄인 탐색 지도(z8) '전체' → 거품 라벨 합이 화면 안팎 응답 묶음 장소 수 합 범위 안", async ({
     page,
   }, ti) => {
     await gotoExplore(page);
@@ -82,14 +83,14 @@ test.describe('NEAR explore map — server cluster bubbles (merged by count sum,
     const drawn = await expectServerBubblesMatch(frame(page), body.clusterPoints, "'전체'");
     ti.annotations.push({
       type: 'explore-all-zoomed-out',
-      description: `zoom=${zoom} bbox=${body.bbox} items=${body.items.length} clusters=${body.clusters} sum=${sum(body.clusterPoints)} onScreen=${drawn.onScreen} onScreenSum=${drawn.expectedSum} bubbles=${drawn.drawn}`,
+      description: `zoom=${zoom} bbox=${body.bbox} items=${body.items.length} clusters=${body.clusters} sum=${sum(body.clusterPoints)} labels=${drawn.drawnSum} range=${drawn.innerSum}..${drawn.outerSum} bubbles=${drawn.drawn}`,
     });
     await expectLegendClusters(page, body.clusters);
     await expect(explore.empty(page)).toHaveCount(0);
     await shot(page, 'NEAR-049', 'explore-all-clusters');
   });
 
-  test("NEAR-050 줄인 탐색 지도(z8) '휴게소' 칩 → 거품 라벨 합 = 장소 수 합, 빈 문구 없음, 거품 → 더 큰 zoom 재조회", async ({
+  test("NEAR-050 줄인 탐색 지도(z8) '휴게소' 칩 → 거품 라벨 합이 장소 수 합 범위 안, 빈 문구 없음, 거품 → 더 큰 zoom 재조회", async ({
     page,
   }, ti) => {
     await gotoExplore(page);
@@ -119,7 +120,7 @@ test.describe('NEAR explore map — server cluster bubbles (merged by count sum,
     const drawn = await expectServerBubblesMatch(frame(page), body.clusterPoints, "'휴게소'");
     ti.annotations.push({
       type: 'explore-rest-area-zoomed-out',
-      description: `zoom=${zoom} bbox=${body.bbox} items=${body.items.length} clusters=${body.clusters} sum=${sum(body.clusterPoints)} onScreenSum=${drawn.expectedSum} bubbles=${drawn.drawn}`,
+      description: `zoom=${zoom} bbox=${body.bbox} items=${body.items.length} clusters=${body.clusters} sum=${sum(body.clusterPoints)} labels=${drawn.drawnSum} range=${drawn.innerSum}..${drawn.outerSum} bubbles=${drawn.drawn}`,
     });
     await expectLegendClusters(page, body.clusters);
     await expect(explore.empty(page)).toHaveCount(0);
@@ -145,7 +146,7 @@ test.describe('NEAR explore map — server cluster bubbles (merged by count sum,
       );
       ti.annotations.push({
         type: 'explore-rest-area-zoom-in',
-        description: `zoom=${nextZoom} items=${after.items.length} clusters=${after.clusters} onScreenSum=${afterDrawn.expectedSum} bubbles=${afterDrawn.drawn}`,
+        description: `zoom=${nextZoom} items=${after.items.length} clusters=${after.clusters} labels=${afterDrawn.drawnSum} range=${afterDrawn.innerSum}..${afterDrawn.outerSum} bubbles=${afterDrawn.drawn}`,
       });
       if (after.items.length + after.clusters > 0) await expect(explore.empty(page)).toHaveCount(0);
       await shot(page, 'NEAR-050', 'explore-rest-area-zoom-in');

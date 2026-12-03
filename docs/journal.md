@@ -9,13 +9,15 @@
   서버 묶음 그리기. 서버 묶음끼리만 `ClusterLayer`(반경 44px, z13까지)로 화면 충돌을 합치고, 합친 거품 라벨은
   `getLeaves(id, Infinity)` 장소 수 합(`sumServerClusterLeaves`), 누르면 `notifyUserMove` 뒤 `clusterFlyZoom(z, getClusterExpansionZoom)`
   = max(+2, 풀림 줌), 상한 17. 합쳐지지 않은 묶음은 그 거품 그대로. 화면 밖은 그리지 않는다. 겹치면 큰 묶음이 위 —
-  `serverClusterZIndex`(log2 비례, 0~99), 선택 `MARKER_Z_SELECTED` 1 → 100(묶음 층 위, 라이브러리 클릭 승격 1001 아래).
+  `serverClusterZIndex`(log2 비례, 0~99). 거품 층은 모든 보통 마커 아래(UX 재리뷰: 4~99가 일정 핀·날씨·내 위치(0/auto)를 덮었다) —
+  `MARKER_Z_BASE` 0 → 100, `MARKER_Z_SELECTED` 1 → 200(클릭 승격 1001+ 아래), 내 위치(탐색·여행)도 `zIndex={MARKER_Z_BASE}`.
   탐색 지도 장소/묶음 나누기는 `splitServerClusters`(여행 지도는 응답 `clusters`를 바로 쓴다 — 나눌 것이 없다). 화면 읽기 이름은
   "N곳 묶음 — 눌러 확대"로 통일. 숨은 범례(응답 묶음마다 하나)·빈 결과 판단·탐색 지도 '전체' 묶음 정책은 그대로.
 - 시험: Vitest `ServerClusterBubbleLayer.test.tsx`(합 45곳·`getLeaves(id, Infinity)`·풀림 줌 전달·반경/줌·z 순서·`clusterFlyZoom`),
   `FeatureMapView.followIntent.test.tsx`(서버 묶음은 반경 44 층으로만, 합친 거품 7곳 → notify 뒤 flyTo z12), `exploreMapPoints`,
-  `TripMapView.categoryChips` 갱신. live NEAR-048·049·050 불변식을 "그린 거품 라벨 합 = 화면 안 응답 묶음 feature_count 합, 거품 수
-  1..화면 안 묶음 수"(`helpers/serverClusters.ts`, 수·라벨 함께 poll)로, 누를 거품은 `elementFromPoint`로 가려지지 않은 가운데 것,
+  `TripMapView.categoryChips` 갱신. live NEAR-048·049·050 불변식을 "안쪽(화면 − 2×반경 88px) 응답 묶음 feature_count 합 ≤ 그린 거품
+  라벨 합 ≤ 바깥쪽(화면 + 88px) 합, 거품 수 ≤ 바깥쪽 묶음 수"(합친 거품은 가중 중심이 화면 안일 때만 그려져 가장자리에서 정확한 합이
+  깨진다 — 정확한 합은 단위 시험)(`helpers/serverClusters.ts`, 수·라벨 함께 poll)로, 누를 거품은 `elementFromPoint`로 가려지지 않은 가운데 것,
   확대는 zoom ≥ +2. `readInBounds`에 `clusterPoints`(개수·자리).
 
 ## 2026-12-03 (claude) — 모바일 설치용 APK EAS 빌드 경로 복구

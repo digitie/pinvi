@@ -62,7 +62,7 @@ import {
   pinBoxIntersects,
 } from '@/lib/mapFitPadding';
 import { makiIconName } from '@pinvi/domain';
-import { markerZIndex } from '@/lib/markerStacking';
+import { MARKER_Z_BASE, markerZIndex } from '@/lib/markerStacking';
 import { usePlaceWeather } from '@/components/map/PlaceWeatherGlyph';
 import { viewportSearchBias } from '@/lib/searchBias';
 import { useMobileWebLayout } from '@/lib/useMobileWebLayout';
@@ -1445,5 +1445,6 @@ function TripMapPopups({
 function TripMapUserLocation({ viewModel }: { viewModel: TripMapViewView0Model }) {
   const { showMyLocation, myLocation } = viewModel;
   if (!showMyLocation || !myLocation.position) return null;
-  return <UserLocationMarker lngLat={myLocation.position} />;
+  // 내 위치는 보통 층 — 서버 묶음 거품(0~99)이 덮지 않는다.
+  return <UserLocationMarker lngLat={myLocation.position} zIndex={MARKER_Z_BASE} />;
 }

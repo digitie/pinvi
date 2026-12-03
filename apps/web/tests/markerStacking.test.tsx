@@ -22,7 +22,13 @@ vi.mock('@/components/map/vworldPrimitives', () => ({
 }));
 
 import { TransportMarkers } from '@/components/map/TransportMarkers';
-import { MARKER_Z_BASE, MARKER_Z_SELECTED, markerZIndex } from '@/lib/markerStacking';
+import {
+  MARKER_Z_BASE,
+  MARKER_Z_SELECTED,
+  SERVER_CLUSTER_Z_MAX,
+  markerZIndex,
+  serverClusterZIndex,
+} from '@/lib/markerStacking';
 import type { TransportMapPoint } from '@/lib/useTransportLayers';
 
 const point = (id: string): TransportMapPoint =>
@@ -38,11 +44,21 @@ const point = (id: string): TransportMapPoint =>
   }) as unknown as TransportMapPoint;
 
 describe('마커 층(z-index) — #710', () => {
-  it('비선택 0(묶음·내 위치와 같은 층, DOM 순서 유지), 선택 1', () => {
+  it('비선택 = 보통 층(100), 선택(200)은 그 위, 라이브러리 클릭 승격(1001+) 아래', () => {
     expect(markerZIndex(false)).toBe(MARKER_Z_BASE);
     expect(markerZIndex(true)).toBe(MARKER_Z_SELECTED);
-    expect(MARKER_Z_BASE).toBe(0);
     expect(MARKER_Z_SELECTED).toBeGreaterThan(MARKER_Z_BASE);
+    expect(MARKER_Z_SELECTED).toBeLessThan(1001);
+  });
+
+  it('서버 묶음 거품은 모든 보통 마커 아래 층이다 — 가장 큰 거품도 보통 층보다 낮다(#859)', () => {
+    expect(MARKER_Z_BASE).toBeGreaterThan(SERVER_CLUSTER_Z_MAX);
+    expect(serverClusterZIndex(1)).toBe(0);
+    for (const count of [2, 10, 100, 10_000, 1e9, Number.MAX_SAFE_INTEGER]) {
+      expect(serverClusterZIndex(count)).toBeLessThan(MARKER_Z_BASE);
+      expect(serverClusterZIndex(count)).toBeGreaterThanOrEqual(0);
+    }
+    expect(serverClusterZIndex(Number.NaN)).toBe(0);
   });
 
   it('교통 마커는 층 zIndex를 받고, 선택이 바뀌면 그 값이 바뀐다', () => {

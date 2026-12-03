@@ -57,7 +57,7 @@ import {
 import { boundsToBbox, clampZoom } from '@/lib/featureBounds';
 import { webLocationAdapter } from '@/lib/locationAdapter';
 import { getLocationConsentState } from '@/lib/locationConsent';
-import { markerZIndex } from '@/lib/markerStacking';
+import { MARKER_Z_BASE, markerZIndex } from '@/lib/markerStacking';
 import { viewportSearchBias } from '@/lib/searchBias';
 import { usePopupClearOfOverlays } from '@/lib/popupClearance';
 import { useCloseOnMapDrag } from '@/lib/useCloseOnMapDrag';
@@ -891,7 +891,8 @@ function FeatureMapViewView0({ viewModel }: { viewModel: FeatureMapViewView0Mode
                 selectedId={transport.selectedId}
                 onSelect={openTransportDetail}
               />
-              {shownLocation && <UserLocationMarker lngLat={shownLocation} />}
+              {/* 내 위치는 보통 층 — 서버 묶음 거품(0~99)이 덮지 않는다. */}
+              {shownLocation && <UserLocationMarker lngLat={shownLocation} zIndex={MARKER_Z_BASE} />}
               {selected && !sheetOpen && (
                 <FeatureMapViewView0Part1 viewModel={viewModel} overlayRoot={frameEl} />
               )}

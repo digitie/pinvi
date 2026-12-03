@@ -15,7 +15,8 @@ import { markerZIndex, serverClusterZIndex } from '@/lib/markerStacking';
  *
  * 개수("N곳")는 `label`로 핀 아래에 **늘 보인다**. 예전 `title`은 마우스를 올릴 때만 뜨는 툴팁이라 휴대폰에서는 같은 모양의
  * 어두운 핀만 보였다(#857 리뷰) — 라벨과 겹치므로 `title`은 두지 않는다. 누르면 호출부가 확대한다(`clusterFlyZoom`).
- * 쌓임은 개수 순이다 — 겹치면 큰 묶음이 위(`serverClusterZIndex`, DOM 순서가 아니다).
+ * 쌓임은 개수 순이다 — 겹치면 큰 묶음이 위(`serverClusterZIndex`, DOM 순서가 아니다). 거품 층(0~99)은 모든 보통 마커
+ * (`MARKER_Z_BASE`) 아래라 일정 핀·날씨·교통·장소 마커·내 위치를 덮지 않는다.
  */
 export function ServerClusterBubble({
   lngLat,

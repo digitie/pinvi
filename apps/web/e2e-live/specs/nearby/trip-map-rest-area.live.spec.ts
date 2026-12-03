@@ -11,7 +11,7 @@
  * UI reference: apps/web/components/trips/TripMapView.tsx(`trip-map-feature-cluster` 숨은 범례,
  * `trip-map-features-empty`), apps/web/components/map/ServerClusterBubble.tsx(aria-label "N곳 묶음 — 눌러 확대", 늘 보이는
  * 라벨 "N곳", `ServerClusterBubbleLayer` — 탐색 지도와 같은 층). 그 층은 겹치는 서버 묶음끼리 장소 수 합으로 합치고 화면 밖은
- * 그리지 않으므로, 그린 거품 라벨 합 = 화면 안 응답 묶음 `feature_count` 합을 본다(`helpers/serverClusters.ts`, #859). 묶음
+ * 그리지 않으므로, 그린 거품 라벨 합이 화면 ∓2×반경 px 안 응답 묶음 `feature_count` 합 범위 안인지 본다(`helpers/serverClusters.ts`, #859). 묶음
  * 개수에는 이미 여행에 넣은 장소도 들 수 있다(빈 여행이라 여기서는 상관없다).
  *
  * Mutating: `[e2e]` 빈 여행 하나를 만들고 끝에 지운다(+ sweep).
@@ -101,11 +101,11 @@ test.describe('NEAR trip map — zoomed-out rest-area chip', () => {
           return c.items + c.clusters;
         }, { message: '여행 지도에 휴게소 묶음·장소가 그려진다', timeout: 15_000 })
         .toBeGreaterThan(0);
-      // 숨은 범례가 아니라 실제로 그린 거품을 본다 — 라벨 합 = 화면 안 응답 묶음 장소 수 합(겹치는 묶음은 합쳐진다).
+      // 숨은 범례가 아니라 실제로 그린 거품을 본다 — 라벨 합이 화면 안팎 응답 묶음 장소 수 합 범위 안(겹치는 묶음은 합쳐진다).
       const drawn = await expectServerBubblesMatch(surface(page), body.clusterPoints, "여행 지도 '휴게소'");
       ti.annotations.push({
         type: 'trip-rest-area-bubbles',
-        description: `onScreen=${drawn.onScreen} onScreenSum=${drawn.expectedSum} bubbles=${drawn.drawn}`,
+        description: `labels=${drawn.drawnSum} range=${drawn.innerSum}..${drawn.outerSum} bubbles=${drawn.drawn}`,
       });
       if (drawn.drawn > 0) {
         // 개수 라벨이 hover 없이 보인다(휴대폰).
