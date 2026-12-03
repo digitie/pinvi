@@ -9,6 +9,13 @@
 - 검증: 같은 두 수정(API 주소는 로컬 전용 커밋으로 주입)을 얹은 로컬 사본으로 EAS `preview` 빌드 c0eefc7c FINISHED(APK, 0.1.0/1,
   package id는 `app.json` 그대로). 이 PR의 훅은 그 위에 버전 하드코딩 제거·API 주소 가드를 더한 형태다. 실기기 smoke는 미실행.
 - 남은 것: 소유자가 EAS preview·production 환경에 `EXPO_PUBLIC_PINVI_API_URL`을 등록해야 이 PR 뒤 빌드가 통과한다.
+- 후속(같은 날): 소유자 기기에서 c0eefc7c APK가 실행 직후 흰 화면에 멈췄다(logcat 없음). 정적 조사 — 앱이 시작 때 읽는 환경 값은
+  `EXPO_PUBLIC_PINVI_API_URL` 하나뿐이고 없어도 던지지 않는다. `expo-updates` 없음, splash는 Expo Router가 첫 마운트에 숨긴다. 그
+  뒤 루트 레이아웃은 글꼴(`useFonts`)이 끝날 때까지 `null`을 그리고, 오류 경계가 없어 release 렌더 오류는 화면에 아무것도 남기지
+  않는다. 로컬 `expo export:embed --platform android --dev false`는 성공(4315 모듈, 자산 35개 — Pretendard 4종 raw 포함), EAS 로그에도
+  번들·자산 경고가 없다. 원인 확정은 logcat이 필요하다. 그래서 흰 화면을 없애고 원인을 화면에 남기도록 루트 `_layout`에
+  `ErrorBoundary`(오류 이름·메시지·스택·API 주소·다시 시도, NativeWind·커스텀 글꼴 없이 그림)와 글꼴 대기 4초 상한 + 보이는 부팅
+  스피너를 넣었다. 검증: mobile typecheck·lint·test(66)·check:styling·doctor.
 
 ## 2026-12-03 (claude) — live NEAR-046 휴게소 유가 연결률 기준 50 → 90%
 
