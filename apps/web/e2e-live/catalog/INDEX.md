@@ -9,7 +9,7 @@ Runbook: `docs/runbooks/live-e2e-catalog.md`. Config: `apps/web/playwright.live-
 |---|---:|---:|---:|---:|
 | trip | 63 | 59 | 2 | 2 |
 | search | 58 | 47 | 6 | 5 |
-| nearby | 47 | 40 | 2 | 5 |
+| nearby | 48 | 41 | 2 | 5 |
 | weather | 33 | 28 | 2 | 3 |
 | share | 35 | 31 | 1 | 3 |
 | poi | 40 | 32 | 6 | 2 |
@@ -18,9 +18,9 @@ Runbook: `docs/runbooks/live-e2e-catalog.md`. Config: `apps/web/playwright.live-
 | core | 49 | 48 | 1 | 0 |
 | recommend | 3 | 3 | 0 | 0 |
 | trs | 190 | 190 | 0 | 0 |
-| **all** | **595** | **539** | **29** | **27** |
+| **all** | **596** | **540** | **29** | **27** |
 
-Spec files: 70.
+Spec files: 71.
 
 ## Cases
 
@@ -194,6 +194,7 @@ Spec files: 70.
 | NEAR-045 | nearby | 주유소 가격 비교(ADR-086) — 유종별 등급 배지, 가격·시군구·시도·전국 링 넷, 시군구 가격 분포 대화상자 | P1 | desktop, nearby | scripted | `specs/nearby/transport-detail.live.spec.ts#NEAR-045` |
 | NEAR-046 | nearby | 휴게소 유가 연결률(API) — 경부선·영동선 세 구간 rest_area 레이어에서 휘발유·경유 가격 있는 휴게소 ≥ 90%, fuel_price_freshness 신선 | P1 | desktop, nearby | scripted | `specs/nearby/rest-area-fuel.live.spec.ts#NEAR-046` |
 | NEAR-047 | nearby | 탐색 지도 '휴게소' 칩 → 기흥휴게소 장소 → 상세에 방향별 원 단위 유가 | P1 | desktop, nearby | scripted | `specs/nearby/rest-area-fuel.live.spec.ts#NEAR-047` |
+| NEAR-048 | nearby | 줄인 여행 지도(z8, 수도권~충청)에서 '휴게소' 칩 → 서버 묶음이 그려지고 '고른 분류의 장소가 없습니다'가 뜨지 않는다 | P1 | desktop, mobile, mutating, nearby | scripted | `specs/nearby/trip-map-rest-area.live.spec.ts#NEAR-048` |
 | WX-001 | weather | 오늘~모레 여행 1일차 '날짜 날씨'에 현재·예보(초단기/단기) 그룹 표시 | P1 | desktop, mutating, weather | scripted | `specs/weather/weather-trip-days.live.spec.ts#WX-001` |
 | WX-002 | weather | 3~10일 뒤 여행 일자에 중기(mid) 예보 그룹 표시 | P1 | desktop, mutating, weather | scripted | `specs/weather/weather-trip-days.live.spec.ts#WX-002` |
 | WX-003 | weather | 10일 넘게 남은 일자는 '예보는 N일 앞(M월 D일)까지만 제공됩니다.'(no_data + forecast_until), unavailable 아님 | P1 | desktop, mutating, weather | scripted | `specs/weather/weather-trip-days.live.spec.ts#WX-003` |

@@ -1,7 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { CATEGORY_MARKER, paletteHex } from '@pinvi/domain';
 import type { FeaturesInBoundsResponse, PlaceSearchResult } from '@pinvi/schemas';
-import { CLUSTER_COLOR, explorePointFromSearch, toExplorePoints } from '@/lib/exploreMapPoints';
+import {
+  CLUSTER_COLOR,
+  clusterCountLabel,
+  clusterFlyZoom,
+  explorePointFromSearch,
+  toExplorePoints,
+} from '@/lib/exploreMapPoints';
 
 /**
  * 탐색 지도 장소 마커의 원 색·아이콘(소유자 요청 2026-11-17 "탐색지도의 마커도 여행과 동일하게").
@@ -119,5 +125,13 @@ describe('explorePointFromSearch', () => {
   it('feature가 아니거나 좌표가 없으면 null', () => {
     expect(explorePointFromSearch({ ...base, feature_id: null, source: 'kakao' })).toBeNull();
     expect(explorePointFromSearch({ ...base, coord: null })).toBeNull();
+  });
+});
+
+describe('서버 묶음 거품 공용 값', () => {
+  it('누르면 두 단계 확대하되 17을 넘지 않고, 개수 라벨은 "N곳"', () => {
+    expect(clusterFlyZoom(8)).toBe(10);
+    expect(clusterFlyZoom(16.5)).toBe(17);
+    expect(clusterCountLabel(79)).toBe('79곳');
   });
 });

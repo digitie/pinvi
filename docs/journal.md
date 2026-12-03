@@ -17,6 +17,31 @@
   `ErrorBoundary`(오류 이름·메시지·스택·API 주소·다시 시도, NativeWind·커스텀 글꼴 없이 그림)와 글꼴 대기 4초 상한 + 보이는 부팅
   스피너를 넣었다. 검증: mobile typecheck·lint·test(66)·check:styling·doctor.
 
+## 2026-12-03 (claude) — 여행 지도를 줄이면 '휴게소' 칩이 "장소가 없습니다"(prod 회귀)
+
+- 신고: 소유자 모바일(Samsung 브라우저) 여행 지도(레고랜드 여행, 50 km 축척 — 파주~대전~원주)에서 '휴게소' 칩 → "이 범위에 고른
+  분류(휴게소)의 장소가 없습니다". 그 범위에 휴게소 수십 곳이 살아 있다.
+- 재현(prod read-only, pinvi-api 컨테이너 안에서 PinVi 클라이언트로 Map in-bounds, bbox 126.4,36.3,128.1,37.9, `match=place:06040100`):
+  z7 sido items 0·clusters 8, z8~10 sigungu items 0·clusters 39, z11~12 eupmyeondong items 0·clusters 58 — 어느 줌이든 묶음 합 79곳,
+  개별 항목은 0. Map은 계약대로 낮은 줌에서 묶음만 준다(Map 변경 불필요).
+- 원인: `TripMapView.fetchFeaturesInBounds`가 `data.items`만 담고 `data.clusters`를 버렸다. 탐색 지도(`toExplorePoints`)는 묶음을
+  그린다. 빈 결과 문구는 그린 장소(`featurePoints`)만 셌다. NEAR-047은 탐색 지도 z15라 이 길을 지나지 않았다.
+- 수정: 여행 지도가 응답 묶음을 담아, 칩으로 분류를 골랐을 때 탐색 지도와 같은 묶음 거품(`CLUSTER_COLOR`, "N곳")으로 그리고 누르면
+  그 자리로 두 단계 확대(`notifyUserMove`·`userMovedRef` — 따라가기·늦은 재맞춤이 되돌리지 않게). 빈 결과 문구는 장소·묶음이 모두
+  없을 때만. '전체'는 지금처럼 묶음을 그리지 않는다(여행 장소 곁 보조 정보 — 낮은 줌에서 여행 지도를 덮지 않게). 칩을 바꾸면 낡은
+  묶음은 바로 내린다. 숨은 범례 `trip-map-feature-cluster`(data-feature-count).
+- 시험: Vitest `TripMapView.categoryChips.test.tsx` 4건(묶음만 온 범위 = 거품·빈 문구 없음, '전체'는 묶음 없음, 거품 → flyTo z+2,
+  칩 변경 시 낡은 묶음 제거·새 응답이 비면 빈 문구). live NEAR-048(`specs/nearby/trip-map-rest-area.live.spec.ts`, `[e2e]` 빈 여행 →
+  127.25,37.1 z8 → '휴게소' → 묶음 수 = 응답 clusters, 빈 문구 없음 → 거품 → 더 큰 zoom 재조회).
+- 리뷰 반영(#857, 소유자: '전체'는 묶음 없음 유지): ① 거품 개수를 `title`(hover 전용) 대신 `label`로 — 휴대폰에서도 "N곳"이 보인다.
+  공용 `components/map/ServerClusterBubble.tsx` + `lib/exploreMapPoints.ts`의 `clusterFlyZoom`(+2, 상한 17)·`clusterCountLabel`을
+  여행 지도·탐색 지도가 같이 쓴다(탐색 지도도 같은 hover 전용 문제였다). ② 여행 지도는 서버 묶음을 `ClusterLayer`로 다시 묶지
+  않고 그대로 그린다(재묶음은 이웃 시군구 묶음을 합쳐 개수가 묶음 수로 바뀌고 라이브러리 확대가 `zoomIntoCluster`를 건너뛰었다).
+  탐색 지도는 묶음·장소를 한 `ClusterLayer`에 섞어 다시 묶는 구조가 그대로다 — 후속. ③ NEAR-048 거품 locator를 `/곳 묶음 — 눌러
+  확대$/`로 좁히고(교통 마커 묶음 제외) 숨은 범례가 아니라 그린 거품 수를 센다. ④ 묶음 개수에는 이미 여행에 넣은 장소가 들 수
+  있다(서버 개수라 뺄 수 없다) — 코드 주석·CHANGELOG.
+- 2026-12-03 prod NEAR-048(배포 전) 2/2 실패 — 예상대로. 웹 요청 z8 응답 items 0 · clusters 44(desktop)/31(mobile)인데 그린 것 0.
+
 ## 2026-12-03 (claude) — live NEAR-046 휴게소 유가 연결률 기준 50 → 90%
 
 - 소유자 승인. #847 prod 실행 실측 97.5%(39/40, 경부선 두 구간·영동선 한 구간)를 보고 `MIN_FUEL_PRICE_RATIO_PCT`를 시작값 50에서 90으로.
