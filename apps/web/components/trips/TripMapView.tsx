@@ -16,6 +16,7 @@ import type { FeatureCluster, FeatureSummary, TripWeatherCard } from '@pinvi/sch
 import {
   useCallback,
   useEffect,
+  useId,
   useMemo,
   useRef,
   useState,
@@ -28,9 +29,16 @@ import { CirclePlaceMarker } from '@/components/map/CirclePlaceMarker';
 import { FeatureDetailModalController } from '@/components/map/FeatureDetailModalController';
 import { FeaturePopupCard } from '@/components/map/FeaturePopupCard';
 import {
+  ClientClusterBubble,
   ServerClusterBubbleLayer,
   type ServerClusterBubblePoint,
 } from '@/components/map/ServerClusterBubble';
+import {
+  MapMarkerSkipLink,
+  MapMarkerSkipTarget,
+  MapZoomAnnouncement,
+} from '@/components/map/MapMarkerKeyboard';
+import { useClusterZoomAnnouncement } from '@/lib/useClusterZoomAnnouncement';
 import { useFeatureDetailCard, type EnrichmentProvider } from '@/lib/useFeatureDetailCard';
 import { useFeatureWeather } from '@/lib/useFeatureWeather';
 import { useCloseOnMapDrag } from '@/lib/useCloseOnMapDrag';
@@ -236,6 +244,12 @@ function useTripMapViewModel({
   const featureAbortRef = useRef<AbortController | null>(null);
   const featureDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const latestFeatureRequestRef = useRef(0);
+  // 묶음 확대 뒤 포커스(지도 캔버스)·알림("확대됨 — N곳 표시") — 탐색 지도와 같은 훅(#860).
+  const {
+    announcement: zoomAnnouncement,
+    beginZoom: beginClusterZoom,
+    settle: settleClusterZoom,
+  } = useClusterZoomAnnouncement();
   const longPressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const longPressStartRef = useRef<{ clientX: number; clientY: number } | null>(null);
   const longPressCreatedAtRef = useRef(0);
@@ -327,6 +341,12 @@ function useTripMapViewModel({
       if (requestId !== latestFeatureRequestRef.current) return;
       setFeatures(data.items);
       setFeatureClusters(data.clusters);
+      // 확대 뒤 알림의 "N곳" — 그리는 장소 + (칩으로 고른 때만 그리는) 서버 묶음 장소 수.
+      const chipQuery = query.kinds.length > 0 || query.categoryGroups.length > 0;
+      settleClusterZoom(
+        data.items.filter((item) => item.coord != null).length +
+          (chipQuery ? data.clusters.reduce((sum, c) => sum + c.feature_count, 0) : 0),
+      );
       setFeaturesSettled(true);
       setFeaturesError(null);
     } catch (err) {
@@ -345,7 +365,7 @@ function useTripMapViewModel({
         requestId === latestFeatureRequestRef.current ? false : current,
       );
     }
-  }, [filterQueryRef]);
+  }, [filterQueryRef, settleClusterZoom]);
 
   const scheduleFeatureFetch = useCallback(
     (map: MapLibreMap) => {
@@ -672,7 +692,12 @@ function useTripMapViewModel({
     [shownFeatureClusters],
   );
 
-  /** 묶음 거품 → 그 자리로 확대(사용자가 고른 이동이라 따라가기를 끄고, 늦은 재맞춤이 되돌리지 않게 한다). */
+  /**
+   * 묶음 거품(서버 묶음·일정 핀·지도 장소 클라이언트 묶음) → 그 자리로 확대(사용자가 고른 이동이라 따라가기를 끄고, 늦은 재맞춤이
+   * 되돌리지 않게 한다). 누른 거품은 사라지므로 포커스는 지도 캔버스로, 새 상태를 알린다 — 지도 장소 층이 있으면 다음 조회에서,
+   * 없으면 이동이 끝날 때 일정 장소 수로(#860).
+   */
+  const tripPointCount = points.length;
   const zoomIntoCluster = useCallback(
     (lngLat: [number, number], expansionZoom: number | null) => {
       const map = mapRef.current;
@@ -680,9 +705,10 @@ function useTripMapViewModel({
       notifyUserMove();
       userMovedRef.current = true;
       setSelectedFeature(null);
+      beginClusterZoom(map, showFeatures ? undefined : () => tripPointCount);
       map.flyTo({ center: lngLat, zoom: clusterFlyZoom(map.getZoom(), expansionZoom) });
     },
-    [notifyUserMove],
+    [beginClusterZoom, notifyUserMove, showFeatures, tripPointCount],
   );
 
   const selected = useMemo(
@@ -833,6 +859,7 @@ function useTripMapViewModel({
     featureClusterPoints,
     shownFeatureClusters,
     zoomIntoCluster,
+    zoomAnnouncement,
     handleLoad,
     handleMouseDown,
     handleTouchMove,
@@ -896,6 +923,7 @@ function TripMapViewView0({ viewModel }: { viewModel: TripMapViewView0Model }) {
     featureClusterPoints,
     shownFeatureClusters,
     zoomIntoCluster,
+    zoomAnnouncement,
     handleLoad,
     handleMouseDown,
     handleTouchMove,
@@ -927,6 +955,8 @@ function TripMapViewView0({ viewModel }: { viewModel: TripMapViewView0Model }) {
   } = viewModel;
   // 선택 popup이 비킬 오버레이(검색·교통 패널 등 `data-map-overlay`)를 찾는 지도 화면 상자.
   const [surfaceEl, setSurfaceEl] = useState<HTMLDivElement | null>(null);
+  // 한 화면에 여행 지도가 둘일 수 있다(공유 보기 등) — 도착점 id를 겹치지 않게.
+  const markerSkipTargetId = `trip-map-marker-skip-target-${useId().replace(/:/g, '')}`;
   return (
     <div className={className} data-testid="trip-map">
       <div
@@ -950,6 +980,8 @@ function TripMapViewView0({ viewModel }: { viewModel: TripMapViewView0Model }) {
         {(overlayTopLeft != null || showFeatures || transport.visible) && (
           <TripMapViewView0Part0 viewModel={viewModel} />
         )}
+        {/* 지도 표식 건너뛰기(#860) — 표식 층 바로 앞, 도착점은 표식 층 바로 뒤. */}
+        <MapMarkerSkipLink targetId={markerSkipTargetId} />
         <VWorldMap
           apiKey={apiKey}
           center={DEFAULT_CENTER}
@@ -990,6 +1022,14 @@ function TripMapViewView0({ viewModel }: { viewModel: TripMapViewView0Model }) {
             points={markerPoints}
             radius={28}
             maxZoom={16}
+            renderCluster={(cluster, count, index) => (
+              <ClientClusterBubble
+                cluster={cluster}
+                count={count}
+                index={index}
+                onZoomInto={zoomIntoCluster}
+              />
+            )}
             renderMarker={(clusterPoint) => {
               const marker = clusterPoint as MarkerPoint;
               const resolutionNotice = featureResolutionNotice(marker.point.featureResolutionState);
@@ -1033,6 +1073,14 @@ function TripMapViewView0({ viewModel }: { viewModel: TripMapViewView0Model }) {
               points={featurePoints}
               radius={36}
               maxZoom={15}
+              renderCluster={(cluster, count, index) => (
+                <ClientClusterBubble
+                  cluster={cluster}
+                  count={count}
+                  index={index}
+                  onZoomInto={zoomIntoCluster}
+                />
+              )}
               renderMarker={(clusterPoint) => {
                 const marker = clusterPoint as FeaturePoint;
                 return (
@@ -1071,6 +1119,8 @@ function TripMapViewView0({ viewModel }: { viewModel: TripMapViewView0Model }) {
           )}
           <TripMapPopups viewModel={viewModel} overlayRoot={surfaceEl} />
         </VWorldMap>
+        <MapMarkerSkipTarget id={markerSkipTargetId} />
+        <MapZoomAnnouncement message={zoomAnnouncement.message} seq={zoomAnnouncement.seq} />
         <TransportMarkerLegend points={transport.points} />
         <MyLocationControl
           state={myLocation}

@@ -24,6 +24,7 @@ vi.mock('@/components/map/vworldPrimitives', () => ({
 import { TransportMarkers } from '@/components/map/TransportMarkers';
 import {
   MARKER_Z_BASE,
+  MARKER_Z_CLIENT_CLUSTER,
   MARKER_Z_SELECTED,
   SERVER_CLUSTER_Z_MAX,
   markerZIndex,
@@ -59,6 +60,12 @@ describe('마커 층(z-index) — #710', () => {
       expect(serverClusterZIndex(count)).toBeGreaterThanOrEqual(0);
     }
     expect(serverClusterZIndex(Number.NaN)).toBe(0);
+  });
+
+  it('클라이언트 묶음 거품(장소·날씨·일정 핀)은 보통 층 — 서버 묶음 거품 위, 선택 아래(#860)', () => {
+    expect(MARKER_Z_CLIENT_CLUSTER).toBe(MARKER_Z_BASE);
+    expect(MARKER_Z_CLIENT_CLUSTER).toBeGreaterThan(SERVER_CLUSTER_Z_MAX);
+    expect(MARKER_Z_CLIENT_CLUSTER).toBeLessThan(MARKER_Z_SELECTED);
   });
 
   it('교통 마커는 층 zIndex를 받고, 선택이 바뀌면 그 값이 바뀐다', () => {

@@ -1,3 +1,29 @@
+## 2026-12-04 (claude) — 지도 묶음 후속: 키보드·장소 묶음 확대·거품 모양·쌓임(#859 후속)
+
+- 출처: #859 리뷰가 남긴 후속 넷(소유자: 지금 처리).
+- ① 키보드: `components/map/MapMarkerKeyboard.tsx` — `MapMarkerSkipLink`("지도 표식 건너뛰기", 평소 sr-only, 포커스 시 지도
+  왼쪽 아래 카드)를 표식 층 바로 앞, `MapMarkerSkipTarget`(tabIndex -1)을 바로 뒤에 탐색·여행 지도 둘 다. 해시를 바꾸지 않고
+  도착점으로 포커스만. 묶음 확대(`lib/useClusterZoomAnnouncement.ts`): 누른 거품은 사라지므로 `map.getCanvas()`로 포커스,
+  다음 새 데이터(탐색: in-bounds·캐시, 여행: 지도 장소 조회)에서 polite `MapZoomAnnouncement` "확대됨 — N곳 표시"(N = 장소 +
+  서버 묶음 장소 수; 장소 층 없는 여행 지도는 이동 끝에 일정 장소 수). 기존 앱에 공용 알림 유틸이 없어 지도 전용으로 두었다.
+- ② 장소 묶음: 탐색 지도 장소·날씨 `ClusterLayer`, 여행 지도 일정 핀·지도 장소 `ClusterLayer`에 `renderCluster` =
+  `ClientClusterBubble`(라이브러리 `ClusterMarker` 모양 그대로) → 서버 묶음과 같은 `zoomIntoCluster`(notifyUserMove →
+  clusterFlyZoom(z, getClusterExpansionZoom)). `useLocationFollow`의 문서 캡처 리스너(기본 거품 클릭 감지)는 안전망으로 둔다
+  (`data-is-cluster` 그대로라 두 번 알려도 무해).
+- ③ 세로 겹침: 거품을 핀(40×60, 끝이 좌표)+아래 라벨(~20px) — 세로 ~84px·가로 40px — 에서 좌표 가운데 원(지름 44px, 개수 글자는
+  원 안)으로. 합치기는 원형 반경이라 차지하는 자리가 등방이어야 한다: 합쳐지지 않은 두 거품은 중심 거리 ≥ 반경(44) ≥ 지름(44)이라
+  어느 방향으로도 겹치지 않는다. 반경 60은 세로 60~84px 겹침이 남고 가로로 떨어진 거품까지 합친다. 32px 핀은 48+20=68px로 겹치고
+  터치 목표 44px 미만. 원 안 글자는 `clusterBubbleText`(1만 미만 그대로, 1만~10만 "1.2만곳", 10만 이상 "23만곳" — 5자 이하)·
+  `clusterBubbleFontSize`(굵은 폭 어림 ≤ 42px, 11~13px). 정확한 개수는 화면 읽기 이름·`data-feature-count`. live helper는
+  이제 aria-label에서 개수를 읽는다.
+- ④ 쌓임: 클라이언트 묶음 거품 `MARKER_Z_CLIENT_CLUSTER` = `MARKER_Z_BASE`(보통 층 — 모은 마커와 같은 층, 서버 묶음 거품 0~99 위).
+  이제 지도에 그리는 마커는 모두 z 값을 준다.
+- 시험: Vitest — `ServerClusterBubbleLayer.test`(가운데 원·지름 ≥ 44·반경 ≥ 지름 방향 무관, 글자 줄임·폭, `ClientClusterBubble` z·풀림 줌),
+  `useClusterZoomAnnouncement.test`(캔버스 포커스·다음 데이터에서 한 번·이동 끝 셈·polite), `markerStacking.test`(클라이언트 묶음 층),
+  `FeatureMapView.followIntent`(장소 묶음 → notify 뒤 z13·캔버스 포커스, 건너뛰기 링크 순서·포커스), `TripMapView.categoryChips`
+  (일정 핀 묶음 → z15, 건너뛰기). live: NEAR-048·050에 확대 뒤 캔버스 포커스·알림, 거품 글자 `BUBBLE_TEXT_RE`; 새 NEAR-051(탐색 지도
+  건너뛰기 링크, desktop, read-only).
+
 ## 2026-12-04 (claude) — 서버 묶음 거품 층 공용화(#857 후속, #859)
 
 - 출처: #857 journal "탐색 지도는 묶음·장소를 한 `ClusterLayer`에 섞어 다시 묶는 구조가 그대로다 — 후속".

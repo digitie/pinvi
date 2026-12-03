@@ -21,7 +21,13 @@ import { renderedMap, waitForCamera } from '../../helpers/mapCamera';
 import { createTrip, deleteAllE2eTrips, deleteTrip, e2ePrefix, loginAsUser, shot } from '../../helpers/live';
 import { waitForControls } from '../../helpers/nearby';
 import { isInBoundsResponse, readInBounds } from '../../helpers/search';
-import { clickableServerBubble, expectServerBubblesMatch, serverClusterBubbles } from '../../helpers/serverClusters';
+import {
+  BUBBLE_TEXT_RE,
+  ZOOM_ANNOUNCEMENT_RE,
+  clickableServerBubble,
+  expectServerBubblesMatch,
+  serverClusterBubbles,
+} from '../../helpers/serverClusters';
 
 test.setTimeout(180_000);
 
@@ -109,7 +115,7 @@ test.describe('NEAR trip map — zoomed-out rest-area chip', () => {
       });
       if (drawn.drawn > 0) {
         // 개수 라벨이 hover 없이 보인다(휴대폰).
-        await expect(clusterBubbles(page).first()).toContainText(/\d+곳/);
+        await expect(clusterBubbles(page).first()).toHaveText(BUBBLE_TEXT_RE);
       }
       await expect(page.getByTestId('trip-map-features-empty')).toHaveCount(0);
       await shot(page, 'NEAR-048', 'trip-rest-area-zoomed-out');
@@ -122,8 +128,15 @@ test.describe('NEAR trip map — zoomed-out rest-area chip', () => {
         );
         const next = page.waitForResponse((r) => restAreaOnly(r) && zoomOf(r) > zoom, { timeout: 45_000 });
         await bubble.click();
+        // 누른 거품은 확대로 사라진다 — 포커스는 body가 아니라 지도 캔버스에 남는다(#860).
+        await expect(page.locator('.maplibregl-canvas').first()).toBeFocused();
         const nextRes = await next;
         expect(nextRes.status()).toBe(200);
+        // 새 상태를 화면 읽기 프로그램에 알린다(polite).
+        await expect(surface(page).getByTestId('map-zoom-announcement')).toHaveText(
+          ZOOM_ANNOUNCEMENT_RE,
+          { timeout: 15_000 },
+        );
         const after = await readInBounds(nextRes);
         ti.annotations.push({
           type: 'trip-rest-area-zoom-in',

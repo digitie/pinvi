@@ -1,14 +1,10 @@
-## 2026-12-04 (claude) — 서버 묶음 거품 층 공용화(#857 후속, #859) — 다음 한 작업
+## 2026-12-04 (claude) — 지도 묶음 후속(키보드·장소 묶음 확대·거품 모양·쌓임, #859 후속) — 다음 한 작업
 
-- 브랜치 `feat/explore-map-server-clusters`. 세부는 journal 같은 날짜 항목.
-- 다음 한 작업: PR CI green → 재리뷰 → 머지 → web 배포 → live NEAR-048·049·050
-  (`--area nearby --project desktop --project mobile --grep 'NEAR-04[89]|NEAR-050'`).
-- 후속(이 PR 밖): ① 지도 표식 "지도 표식 건너뛰기" skip link + 묶음 확대 뒤 포커스 복귀(키보드·화면 읽기 사용자가 거품 수십 개를
-  탭으로 지나야 한다). ② `FeatureMapView` 장소 `ClusterLayer`에 `renderCluster`가 없어 장소 묶음(라이브러리 기본 거품)을 누르면
-  `notifyUserMove` 없이 확대한다 — 따라가기 중이면 다음 위치 갱신이 되돌릴 수 있다.
-  ③ (P3) 세로로 45~80px 떨어진 이웃 서버 묶음 거품은 아직 조금 겹친다(합치기 반경 44px) — 반경 ~60px 또는 32px 거품 검토.
-  ④ 라이브러리 기본 묶음 거품(장소·날씨 `ClusterLayer`에 `renderCluster` 없음)은 z-index가 없어(auto = 0 층) 보통 마커 아래이고
-  서버 묶음 거품과 같은 층이다.
+- 브랜치 `feat/map-cluster-a11y-followups`(origin/main `ddc32d60` = #859 squash 위). 세부는 journal 같은 날짜 항목.
+- #859(서버 묶음 거품 층 공용화)는 머지됨. 그 후속 ①~④를 이 PR이 닫는다.
+- 다음 한 작업: PR CI green → 리뷰 → 머지 → web 배포 → live NEAR-048·049·050·051
+  (`--area nearby --project desktop --project mobile --grep 'NEAR-04[89]|NEAR-05[01]'`).
+- 남은 것: 따라가기(위치 동의) 중 장소 묶음 클릭이 시점을 되돌리지 않는지는 live로 보지 못했다(동의·측위가 필요) — Vitest가 본다.
 
 ## 2026-12-03 (claude) — 모바일 설치용 APK EAS 빌드 — 다음 한 작업
 

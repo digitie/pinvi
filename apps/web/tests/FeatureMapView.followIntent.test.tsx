@@ -12,12 +12,16 @@ const h = vi.hoisted(() => ({
   onContextMenu: null as ((event: unknown) => void) | null,
   onSearchSelect: null as ((result: unknown) => void) | null,
   notifyUserMove: vi.fn(),
+  /** 지도 캔버스 대역 — 묶음 확대 뒤 포커스가 여기로 온다. */
+  canvas: null as HTMLCanvasElement | null,
   /** 클라이언트 묶음(ClusterLayer)에 넘어간 point id — 서버 묶음은 여기 오면 안 된다. */
   clientClustered: [] as string[],
   /** 서버 묶음 층(`ServerClusterBubbleLayer`, 반경 44)에 넘어간 point id. */
   serverLayer: [] as string[],
   /** true면 서버 묶음 층의 점을 모두 한 거품으로 합쳐 그린다(화면 충돌 합치기 대역, 풀림 줌 12). */
   mergeServer: false,
+  /** true면 장소 층(반경 48)의 점을 한 클라이언트 묶음(풀림 줌 13)으로 합쳐 그린다. */
+  mergePlaces: false,
   inBoundsItems: [] as unknown[],
   inBoundsClusters: [{ cluster_key: 'c-1', coord: { lon: 127.2, lat: 37.7 }, feature_count: 12 }] as unknown[],
 }));
@@ -51,6 +55,13 @@ vi.mock('@/components/map/vworldPrimitives', () => ({
     radius?: number;
   }) => {
     (radius === 44 ? h.serverLayer : h.clientClustered).push(...points.map((point) => point.id));
+    if (radius === 48 && h.mergePlaces && renderCluster && points.length > 0) {
+      const placeCluster = {
+        properties: { cluster: true, cluster_id: 9, point_count: points.length },
+        geometry: { type: 'Point', coordinates: [127.05, 37.3] },
+      };
+      return <>{renderCluster(placeCluster, points.length, { getClusterExpansionZoom: () => 13 })}</>;
+    }
     if (radius === 44 && h.mergeServer && renderCluster && points.length > 1) {
       const index = {
         getLeaves: () => points.map((point) => ({ properties: point })),
@@ -70,6 +81,37 @@ vi.mock('@/components/map/vworldPrimitives', () => ({
       </>
     );
   },
+  Marker: ({
+    ariaLabel,
+    zIndex,
+    onClick,
+    children,
+  }: {
+    ariaLabel?: string;
+    zIndex?: number;
+    onClick?: () => void;
+    children?: ReactNode;
+  }) => (
+    <button
+      type="button"
+      aria-label={ariaLabel}
+      data-z={zIndex}
+      onClick={onClick}
+    >
+      {children}
+    </button>
+  ),
+  ClusterMarker: ({
+    count,
+    zIndex,
+    onClick,
+  }: {
+    count: number;
+    zIndex?: number;
+    onClick?: () => void;
+  }) => (
+    <button type="button" aria-label={`${count}개 위치 묶음 펼치기`} data-z={zIndex} onClick={onClick} />
+  ),
   MakiMarker: ({
     ariaLabel,
     label,
@@ -160,6 +202,7 @@ vi.mock('@pinvi/api-client', async (importOriginal) => {
 });
 
 import { FeatureMapView } from '@/components/map/FeatureMapView';
+import { MARKER_Z_CLIENT_CLUSTER } from '@/lib/markerStacking';
 
 function fakeMap() {
   return {
@@ -171,6 +214,15 @@ function fakeMap() {
       getNorth: () => 38.0,
     }),
     getContainer: () => document.createElement('div'),
+    getCanvas: () => {
+      if (!h.canvas) {
+        h.canvas = document.createElement('canvas');
+        h.canvas.tabIndex = 0;
+        document.body.appendChild(h.canvas);
+      }
+      return h.canvas;
+    },
+    once: vi.fn(),
     flyTo: vi.fn(),
     on: vi.fn(),
     off: vi.fn(),
@@ -198,6 +250,7 @@ afterEach(() => {
   h.clientClustered = [];
   h.serverLayer = [];
   h.mergeServer = false;
+  h.mergePlaces = false;
   h.inBoundsItems = [];
   h.inBoundsClusters = [{ cluster_key: 'c-1', coord: { lon: 127.2, lat: 37.7 }, feature_count: 12 }];
 });
@@ -237,7 +290,7 @@ describe('FeatureMapView — 사용자가 고른 이동은 옮기기 직전에 �
     h.map = map;
     const cluster = await renderSettled();
     // 개수는 hover 없이도 보이는 라벨이다(휴대폰, #857 리뷰).
-    expect(cluster).toHaveAttribute('data-label', '12곳');
+    expect(cluster).toHaveTextContent('12곳');
     fireEvent.click(cluster);
     expectNotifiedBeforeFly(map);
     expect(map.flyTo).toHaveBeenCalledWith({ center: [127.2, 37.7], zoom: 11 });
@@ -283,7 +336,7 @@ describe('FeatureMapView — 서버 묶음은 장소와 섞지 않고 공용 서
     ];
     render(<FeatureMapView apiKey="test" />);
     await waitFor(() => expect(bubbles()).toHaveLength(2));
-    expect(bubbles().map((el) => el.dataset.label)).toEqual(['4곳', '3곳']);
+    expect(bubbles().map((el) => el.textContent)).toEqual(['4곳', '3곳']);
     expect(h.clientClustered).toContain('f-giheung');
     expect(h.clientClustered.filter((id) => id === '41463' || id === '41465')).toEqual([]);
     expect(h.serverLayer).toEqual(expect.arrayContaining(['41463', '41465']));
@@ -315,7 +368,7 @@ describe('FeatureMapView — 서버 묶음은 장소와 섞지 않고 공용 서
     h.mergeServer = true;
     render(<FeatureMapView apiKey="test" />);
     const merged = await screen.findByRole('button', { name: '7곳 묶음 — 눌러 확대' });
-    expect(merged).toHaveAttribute('data-label', '7곳');
+    expect(merged).toHaveTextContent('7곳');
     expect(bubbles()).toHaveLength(1);
     fireEvent.click(merged);
     expectNotifiedBeforeFly(map);
@@ -329,5 +382,41 @@ describe('FeatureMapView — 서버 묶음은 장소와 섞지 않고 공용 서
     render(<FeatureMapView apiKey="test" />);
     await waitFor(() => expect(bubbles()).toHaveLength(2));
     expect(screen.queryByTestId('feature-map-empty')).toBeNull();
+  });
+});
+
+// #860: 장소 클라이언트 묶음(라이브러리 기본 거품)은 스스로 flyTo해 따라가기를 끄지 못했다 — 따라가는 중이면 다음 위치 갱신이
+// 시점을 되돌렸다. 이제 서버 묶음과 같은 길(notify → clusterFlyZoom)이고, 누른 거품이 사라져도 포커스는 지도 캔버스에 남는다.
+describe('FeatureMapView — 장소 묶음 거품', () => {
+  it('누르면 옮기기 직전에 따라가기에 알리고 max(+2, 풀림 줌)으로, 포커스는 지도 캔버스로 간다', async () => {
+    const map = fakeMap();
+    h.map = map;
+    h.mergePlaces = true;
+    h.inBoundsClusters = [];
+    h.inBoundsItems = [
+      { feature_id: 'f-a', kind: 'place', name: 'A', coord: { lon: 127.04, lat: 37.3 }, marker_color: 'P-01', marker_icon: 'cafe' },
+      { feature_id: 'f-b', kind: 'place', name: 'B', coord: { lon: 127.06, lat: 37.3 }, marker_color: 'P-01', marker_icon: 'cafe' },
+    ];
+    render(<FeatureMapView apiKey="test" />);
+    const bubble = await screen.findByRole('button', { name: '2개 위치 묶음 펼치기' });
+    expect(Number(bubble.dataset.z)).toBe(MARKER_Z_CLIENT_CLUSTER);
+    bubble.focus();
+    fireEvent.click(bubble);
+    expectNotifiedBeforeFly(map);
+    // 지금 줌 9 → +2는 11, 묶음이 풀리는 줌 13이 더 크다.
+    expect(map.flyTo).toHaveBeenCalledWith({ center: [127.05, 37.3], zoom: 13 });
+    expect(document.activeElement).toBe(h.canvas);
+  });
+
+  it('"지도 표식 건너뛰기" 링크는 표식 층 앞, 도착점은 그 뒤 — 누르면 도착점으로 포커스', async () => {
+    h.map = fakeMap();
+    await renderSettled();
+    const link = screen.getByRole('link', { name: '지도 표식 건너뛰기' });
+    const target = screen.getByTestId('map-marker-skip-target');
+    const bubble = screen.getByRole('button', { name: '12곳 묶음 — 눌러 확대' });
+    expect(link.compareDocumentPosition(bubble) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(bubble.compareDocumentPosition(target) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    fireEvent.click(link);
+    expect(document.activeElement).toBe(target);
   });
 });

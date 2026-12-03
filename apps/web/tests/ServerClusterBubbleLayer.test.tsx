@@ -10,6 +10,7 @@ const h = vi.hoisted(() => ({
   merge: false,
   layerProps: null as { radius?: number; maxZoom?: number } | null,
   getLeaves: vi.fn(),
+  markerProps: [] as Record<string, unknown>[],
 }));
 
 vi.mock('@/components/map/vworldPrimitives', () => ({
@@ -44,6 +45,37 @@ vi.mock('@/components/map/vworldPrimitives', () => ({
       </>
     );
   },
+  Marker: ({
+    ariaLabel,
+    zIndex,
+    onClick,
+    children,
+    ...rest
+  }: {
+    ariaLabel?: string;
+    zIndex?: number;
+    onClick?: () => void;
+    children?: ReactNode;
+    [key: string]: unknown;
+  }) => {
+    h.markerProps.push(rest);
+    return (
+      <button type="button" aria-label={ariaLabel} data-z={zIndex} onClick={onClick}>
+        {children}
+      </button>
+    );
+  },
+  ClusterMarker: ({
+    count,
+    zIndex,
+    onClick,
+  }: {
+    count: number;
+    zIndex?: number;
+    onClick?: () => void;
+  }) => (
+    <button type="button" aria-label={`${count}개 위치 묶음 펼치기`} data-z={zIndex} onClick={onClick} />
+  ),
   MakiMarker: ({
     ariaLabel,
     label,
@@ -66,16 +98,24 @@ vi.mock('@/components/map/vworldPrimitives', () => ({
 }));
 
 import {
+  ClientClusterBubble,
   ServerClusterBubbleLayer,
   type ServerClusterBubblePoint,
 } from '@/components/map/ServerClusterBubble';
 import {
+  clusterBubbleFontSize,
+  clusterBubbleText,
   clusterFlyZoom,
+  SERVER_CLUSTER_BUBBLE_SIZE,
   SERVER_CLUSTER_MERGE_MAX_ZOOM,
   SERVER_CLUSTER_MERGE_RADIUS,
   sumServerClusterLeaves,
 } from '@/lib/exploreMapPoints';
-import { MARKER_Z_SELECTED, serverClusterZIndex } from '@/lib/markerStacking';
+import {
+  MARKER_Z_CLIENT_CLUSTER,
+  MARKER_Z_SELECTED,
+  serverClusterZIndex,
+} from '@/lib/markerStacking';
 
 const SEOUL_GU: ServerClusterBubblePoint[] = [
   { id: 'cluster:11110', lngLat: [126.98, 37.57], count: 31 },
@@ -121,7 +161,7 @@ describe('ServerClusterBubbleLayer', () => {
     const onZoomInto = vi.fn();
     render(<ServerClusterBubbleLayer clusters={SEOUL_GU} onZoomInto={onZoomInto} />);
     const bubbles = screen.getAllByRole('button', { name: /곳 묶음 — 눌러 확대$/ });
-    expect(bubbles.map((el) => el.dataset.label)).toEqual(['31곳', '12곳', '2곳']);
+    expect(bubbles.map((el) => el.textContent)).toEqual(['31곳', '12곳', '2곳']);
     fireEvent.click(screen.getByRole('button', { name: '12곳 묶음 — 눌러 확대' }));
     expect(onZoomInto).toHaveBeenCalledWith([126.99, 37.56], null);
   });
@@ -131,7 +171,7 @@ describe('ServerClusterBubbleLayer', () => {
     const onZoomInto = vi.fn();
     render(<ServerClusterBubbleLayer clusters={SEOUL_GU} onZoomInto={onZoomInto} />);
     const merged = screen.getByRole('button', { name: '45곳 묶음 — 눌러 확대' });
-    expect(merged).toHaveAttribute('data-label', '45곳');
+    expect(merged).toHaveTextContent('45곳');
     expect(screen.getAllByRole('button')).toHaveLength(1);
     // 잎은 모두 센다(기본 10개 제한이면 합이 모자란다).
     expect(h.getLeaves).toHaveBeenCalledWith(3, Infinity);
@@ -160,5 +200,74 @@ describe('clusterFlyZoom — 풀림 줌', () => {
     expect(clusterFlyZoom(8, 9)).toBe(10);
     expect(clusterFlyZoom(8, 12)).toBe(12);
     expect(clusterFlyZoom(16, 14)).toBe(17);
+  });
+});
+
+// #860 P3: 세로 이웃 거품 겹침 — 거품은 좌표 가운데 원(지름 44px, 터치 목표)이고 합치기 반경이 지름 이상이라, 합쳐지지 않은 두
+// 거품(중심 거리 ≥ 반경)은 어느 방향으로도 겹치지 않는다. 예전 핀(끝이 좌표)+아래 라벨은 세로로 ~84px이라 45~84px 이웃이 겹쳤다.
+describe('서버 묶음 거품 모양 — 가운데 원', () => {
+  it('지름은 터치 목표 44px 이상, 합치기 반경 ≥ 지름 — 합쳐지지 않은 이웃은 어느 방향으로도 겹치지 않는다', () => {
+    expect(SERVER_CLUSTER_BUBBLE_SIZE).toBeGreaterThanOrEqual(44);
+    expect(SERVER_CLUSTER_MERGE_RADIUS).toBeGreaterThanOrEqual(SERVER_CLUSTER_BUBBLE_SIZE);
+    // 두 원(지름 D)이 겹치지 않을 조건은 중심 거리 ≥ D — 방향(각도)과 무관하다. 합쳐지지 않았다면 거리 ≥ 반경 ≥ D.
+    const d = SERVER_CLUSTER_BUBBLE_SIZE;
+    for (let deg = 0; deg < 360; deg += 15) {
+      const rad = (deg * Math.PI) / 180;
+      const dist = Math.hypot(Math.cos(rad) * SERVER_CLUSTER_MERGE_RADIUS, Math.sin(rad) * SERVER_CLUSTER_MERGE_RADIUS);
+      expect(dist).toBeGreaterThanOrEqual(d - 1e-9);
+    }
+  });
+
+  it('거품은 좌표 가운데(anchor 기본 center)에 놓고, 개수 글자는 원 안에 있다', () => {
+    render(<ServerClusterBubbleLayer clusters={SEOUL_GU.slice(0, 1)} onZoomInto={() => {}} />);
+    const bubble = screen.getByRole('button', { name: '31곳 묶음 — 눌러 확대' });
+    expect(bubble).toHaveTextContent('31곳');
+    expect(bubble.querySelector('[data-feature-count="31"]')).not.toBeNull();
+    expect(h.markerProps.at(-1)?.anchor).toBeUndefined();
+  });
+
+  it('큰 개수는 원 안에 들어가게 줄이고(5자 이하), 정확한 개수는 화면 읽기 이름에 있다', () => {
+    expect(clusterBubbleText(79)).toBe('79곳');
+    expect(clusterBubbleText(9_999)).toBe('9999곳');
+    expect(clusterBubbleText(12_345)).toBe('1.2만곳');
+    expect(clusterBubbleText(30_000)).toBe('3만곳');
+    expect(clusterBubbleText(234_567)).toBe('23만곳');
+    expect(clusterBubbleText(9_999_999)).toBe('999만곳');
+    // 굵은 글자 폭 어림(숫자·점 0.6em, 한글 1em) — 가장 긴 글자도 44px 원 안, 글자는 11px 이상.
+    const width = (text: string) => {
+      const size = clusterBubbleFontSize(text);
+      return [...text].reduce((w, ch) => w + (/[0-9.]/.test(ch) ? 0.6 : 1) * size, 0);
+    };
+    for (const count of [1, 99, 999, 9_999, 10_000, 99_999, 100_000, 9_999_999]) {
+      const text = clusterBubbleText(count);
+      expect(text.length).toBeLessThanOrEqual(5);
+      expect(width(text)).toBeLessThanOrEqual(SERVER_CLUSTER_BUBBLE_SIZE);
+      expect(clusterBubbleFontSize(text)).toBeGreaterThanOrEqual(11);
+    }
+    render(<ServerClusterBubbleLayer clusters={[{ id: 'c', lngLat: [127, 37], count: 12_345 }]} onZoomInto={() => {}} />);
+    expect(screen.getByRole('button', { name: '12345곳 묶음 — 눌러 확대' })).toHaveTextContent('1.2만곳');
+  });
+});
+
+describe('ClientClusterBubble — 장소·날씨·일정 핀 묶음', () => {
+  it('보통 층(z)에 놓고, 누르면 자리와 풀림 줌을 넘긴다(라이브러리 기본 확대가 아니다)', () => {
+    const onZoomInto = vi.fn();
+    render(
+      <ClientClusterBubble
+        cluster={{
+          type: 'Feature',
+          properties: { cluster: true, cluster_id: 4, point_count: 6 },
+          geometry: { type: 'Point', coordinates: [127.1, 37.2] },
+        }}
+        count={6}
+        index={{ getClusterExpansionZoom: () => 14 }}
+        onZoomInto={onZoomInto}
+      />,
+    );
+    const bubble = screen.getByRole('button', { name: '6개 위치 묶음 펼치기' });
+    expect(Number(bubble.dataset.z)).toBe(MARKER_Z_CLIENT_CLUSTER);
+    expect(MARKER_Z_CLIENT_CLUSTER).toBeGreaterThan(serverClusterZIndex(1_000_000));
+    fireEvent.click(bubble);
+    expect(onZoomInto).toHaveBeenCalledWith([127.1, 37.2], 14);
   });
 });

@@ -50,13 +50,51 @@ export function clusterFlyZoom(currentZoom: number, expansionZoom?: number | nul
   return Math.min(target, CLUSTER_MAX_FLY_ZOOM);
 }
 
-/** 묶음 거품에 늘 보이는 개수 라벨("N곳"). */
+/** 묶음 거품의 정확한 개수 이름("N곳") — 화면 읽기 이름·범례에 쓴다. */
 export function clusterCountLabel(count: number): string {
   return `${count}곳`;
 }
 
-/** 화면에서 이 거리(px) 안의 서버 묶음 거품은 한 거품으로 합친다 — 거품(라벨 포함) 하나 크기쯤. */
-export const SERVER_CLUSTER_MERGE_RADIUS = 44;
+/**
+ * 거품 원 안에 늘 보이는 개수 — 44px 원에 들어가게 줄인다(글자 5자 이하). 1만 미만은 그대로("9999곳"), 1만~10만은 만
+ * 단위 소수 한 자리 내림("1.2만곳"·"3만곳"), 10만 이상은 만 단위 정수 내림("23만곳"). 정확한 개수는 화면 읽기 이름
+ * (`clusterCountLabel`)에 있다.
+ */
+export function clusterBubbleText(count: number): string {
+  if (count < 10_000) return `${count}곳`;
+  if (count >= 100_000) return `${Math.floor(count / 10_000)}만곳`;
+  const man = Math.floor(count / 1_000) / 10;
+  return `${Number.isInteger(man) ? man.toFixed(0) : man.toFixed(1)}만곳`;
+}
+
+/**
+ * 거품 글자 크기(px) — 굵은 글자 폭 어림(숫자·점 0.6em, 한글 1em)이 42px(44px 원 안 좌우 1px 여유) 안에 들도록, 13px 상한.
+ * "79곳"·"23만곳" 13px, "9999곳" 12px, "1.2만곳"·"999만곳" 11px(가장 작다).
+ */
+export function clusterBubbleFontSize(text: string): number {
+  const em = [...text].reduce((w, ch) => w + (/[0-9.]/.test(ch) ? 0.6 : 1), 0);
+  return Math.min(13, Math.floor(42 / em));
+}
+
+/** 지도에 보이는 장소 수 — 개별 장소 + 서버 묶음 개수 합(확대 뒤 알림 "확대됨 — N곳 표시"에 쓴다). */
+export function shownPlaceCount(points: readonly { kind: string; count?: number }[]): number {
+  return points.reduce((sum, p) => sum + (p.kind === 'cluster' ? (p.count ?? 0) : 1), 0);
+}
+
+/**
+ * 서버 묶음 거품 지름(px) — 좌표 **가운데**에 놓는 원 하나(개수 라벨은 원 안). 휴대폰 터치 목표 44px 이상(WCAG 2.5.5,
+ * Apple HIG)을 그대로 지킨다.
+ *
+ * 예전 거품은 핀(지름 40, 높이 60, 끝이 좌표)에 라벨(높이 ~20)을 아래에 달아 좌표 기준 세로로 ~84px, 가로로 40px을 차지했다.
+ * 합치기는 원형 반경(아래)이라 세로로 45~84px 떨어진 이웃이 합쳐지지 않으면서 겹쳤다(#859 P3). 반경을 60으로 키우면 세로 겹침은
+ * 60~84px에 남고 가로로 떨어진 거품까지 쓸데없이 합쳐진다. 핀을 32px로 줄이면 높이 48+20=68px로 여전히 겹치고 터치 목표가
+ * 44px 아래다. 가운데 원은 차지하는 자리가 모든 방향으로 지름 하나뿐이라 "합치지 않은 두 거품의 중심 거리 ≥ 반경 ≥ 지름"이면
+ * 어느 방향으로도 겹치지 않는다.
+ */
+export const SERVER_CLUSTER_BUBBLE_SIZE = 44;
+
+/** 화면에서 이 거리(px) 안의 서버 묶음 거품은 한 거품으로 합친다 — 거품 지름(`SERVER_CLUSTER_BUBBLE_SIZE`)과 같다. */
+export const SERVER_CLUSTER_MERGE_RADIUS = SERVER_CLUSTER_BUBBLE_SIZE;
 /**
  * 이 줌까지만 합친다. Map은 z≤12 무렵에만 묶음을 준다 — 그 위에서는 합칠 일이 없고, 합친 거품을 누르면 적어도 묶음이
  * 풀리는 줌(`getClusterExpansionZoom`)까지 간다.

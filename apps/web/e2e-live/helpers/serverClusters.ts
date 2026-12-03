@@ -17,12 +17,23 @@ import { renderedMap } from './mapCamera';
 export const serverClusterBubbles = (scope: Locator) =>
   scope.getByRole('button', { name: /곳 묶음 — 눌러 확대$/ });
 
-/** 거품 라벨 'N곳'의 N 합과 거품 수. */
+/**
+ * 거품 개수 합과 거품 수. 개수는 화면 읽기 이름 "N곳 묶음 — 눌러 확대"의 정확한 N이다 — 원 안 글자는 1만 이상이면 줄인다
+ * ("1.2만곳", #860).
+ */
 async function drawnBubbles(scope: Locator): Promise<{ n: number; sum: number }> {
-  const texts = await serverClusterBubbles(scope).allTextContents();
-  const sum = texts.reduce((acc, t) => acc + Number(/(\d+)곳/.exec(t)?.[1] ?? Number.NaN), 0);
-  return { n: texts.length, sum };
+  const names = await serverClusterBubbles(scope).evaluateAll((els) =>
+    els.map((el) => el.getAttribute('aria-label') ?? ''),
+  );
+  const sum = names.reduce((acc, t) => acc + Number(/^(\d+)곳 묶음/.exec(t)?.[1] ?? Number.NaN), 0);
+  return { n: names.length, sum };
 }
+
+/** 원 안에 늘 보이는 개수 글자("79곳"·"9999곳"·"1.2만곳"·"23만곳"). */
+export const BUBBLE_TEXT_RE = /^\d+(\.\d)?만?곳$/;
+
+/** 묶음 거품 확대 뒤 알림(`map-zoom-announcement`, polite) 문구. */
+export const ZOOM_ANNOUNCEMENT_RE = /^확대됨 — \d+곳 표시$/;
 
 /** 합치기 반경(`SERVER_CLUSTER_MERGE_RADIUS`, apps/web/lib/exploreMapPoints.ts). 합친 거품의 잎은 중심에서 그 두 배까지 떨어진다. */
 const MERGE_RADIUS_PX = 44;

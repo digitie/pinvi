@@ -1,48 +1,107 @@
 'use client';
 
-import { ClusterLayer, MakiMarker, type ClusterPoint } from '@/components/map/vworldPrimitives';
+import {
+  ClusterLayer,
+  ClusterMarker,
+  Marker,
+  type ClusterPoint,
+  type ClusterPointFeature,
+} from '@/components/map/vworldPrimitives';
 import {
   CLUSTER_COLOR,
+  clusterBubbleFontSize,
+  clusterBubbleText,
   clusterCountLabel,
+  SERVER_CLUSTER_BUBBLE_SIZE,
   SERVER_CLUSTER_MERGE_MAX_ZOOM,
   SERVER_CLUSTER_MERGE_RADIUS,
   sumServerClusterLeaves,
 } from '@/lib/exploreMapPoints';
-import { markerZIndex, serverClusterZIndex } from '@/lib/markerStacking';
+import { MARKER_Z_CLIENT_CLUSTER, serverClusterZIndex } from '@/lib/markerStacking';
+
+/** 묶음 거품 확대 요청 — 자리와 (화면에서 합친 거품이면) 합침이 풀리는 줌. 호출부가 `notifyUserMove` 뒤 `clusterFlyZoom`으로 옮긴다. */
+export type ClusterZoomHandler = (lngLat: [number, number], expansionZoom: number | null) => void;
 
 /**
  * Map 서버 묶음(시도·시군구·읍면동 단위 개수) 거품 — 탐색 지도와 여행 지도가 같이 쓴다.
  *
- * 개수("N곳")는 `label`로 핀 아래에 **늘 보인다**. 예전 `title`은 마우스를 올릴 때만 뜨는 툴팁이라 휴대폰에서는 같은 모양의
- * 어두운 핀만 보였다(#857 리뷰) — 라벨과 겹치므로 `title`은 두지 않는다. 누르면 호출부가 확대한다(`clusterFlyZoom`).
- * 쌓임은 개수 순이다 — 겹치면 큰 묶음이 위(`serverClusterZIndex`, DOM 순서가 아니다). 거품 층(0~99)은 모든 보통 마커
- * (`MARKER_Z_BASE`) 아래라 일정 핀·날씨·교통·장소 마커·내 위치를 덮지 않는다.
+ * 좌표 **가운데**에 놓는 지름 `SERVER_CLUSTER_BUBBLE_SIZE`(44px — 휴대폰 터치 목표) 원이고 개수("N곳", 큰 수는
+ * `clusterBubbleText`로 줄임)는 원 안에 **늘 보인다**(휴대폰엔 hover가 없다, #857). 예전 핀+아래 라벨은 세로로 ~84px을 차지해
+ * 세로 이웃이 겹쳤다(#859 P3) — 가운데 원은 모든 방향으로 지름 하나라 합치기 반경(= 지름) 밖의 이웃과 겹치지 않는다.
+ * 정확한 개수는 화면 읽기 이름("N곳 묶음 — 눌러 확대")과 `data-feature-count`에 있다. 쌓임은 개수 순(`serverClusterZIndex`,
+ * 0~99) — 모든 보통 마커(`MARKER_Z_BASE`) 아래라 일정 핀·날씨·교통·장소 마커·내 위치를 덮지 않는다.
  */
 export function ServerClusterBubble({
   lngLat,
   count,
   onClick,
-  ariaLabel,
-  selected = false,
 }: {
   lngLat: [number, number];
   count: number;
   onClick: () => void;
-  /** 화면 읽기 이름. 기본 "N곳 묶음 — 눌러 확대". */
-  ariaLabel?: string;
-  selected?: boolean;
 }) {
-  const label = clusterCountLabel(count);
+  const text = clusterBubbleText(count);
   return (
-    <MakiMarker
+    <Marker
       lngLat={lngLat}
-      icon="circle"
-      color={CLUSTER_COLOR}
-      label={label}
-      selected={selected}
-      zIndex={selected ? markerZIndex(true) : serverClusterZIndex(count)}
-      ariaLabel={ariaLabel ?? `${label} 묶음 — 눌러 확대`}
+      zIndex={serverClusterZIndex(count)}
+      ariaLabel={`${clusterCountLabel(count)} 묶음 — 눌러 확대`}
+      className="pinvi-server-cluster-bubble"
       onClick={onClick}
+    >
+      <div
+        data-feature-count={count}
+        style={{
+          width: SERVER_CLUSTER_BUBBLE_SIZE,
+          height: SERVER_CLUSTER_BUBBLE_SIZE,
+          borderRadius: '50%',
+          backgroundColor: CLUSTER_COLOR,
+          color: '#fff',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          fontSize: clusterBubbleFontSize(text),
+          fontWeight: 700,
+          letterSpacing: '-0.02em',
+          whiteSpace: 'nowrap',
+          boxShadow: '0 0 0 3px rgba(255,255,255,0.85), 0 2px 4px rgba(0,0,0,0.35)',
+          cursor: 'pointer',
+        }}
+      >
+        {text}
+      </div>
+    </Marker>
+  );
+}
+
+/**
+ * 클라이언트 묶음 거품(장소·날씨·일정 핀 `ClusterLayer`의 `renderCluster`) — 라이브러리 기본 모양 그대로, 두 가지만 정한다.
+ *
+ * - **확대**: 라이브러리 기본 거품은 스스로 `flyTo`해 호출부가 따라가기를 끌 틈이 없었다(따라가는 중이면 다음 위치 갱신이 시점을
+ *   되돌렸다, #860). 이 거품은 `onZoomInto(자리, 풀림 줌)`으로 넘겨 서버 묶음 거품과 같은 길(`notifyUserMove` +
+ *   `clusterFlyZoom`)을 탄다.
+ * - **쌓임**: `MARKER_Z_CLIENT_CLUSTER`(보통 층) — 모은 마커와 같은 층, 서버 묶음 거품(0~99) 위.
+ */
+export function ClientClusterBubble({
+  cluster,
+  count,
+  index,
+  onZoomInto,
+}: {
+  cluster: ClusterPointFeature;
+  count: number;
+  index: { getClusterExpansionZoom: (clusterId: number) => number };
+  onZoomInto: ClusterZoomHandler;
+}) {
+  const id = cluster.properties.cluster_id;
+  if (id == null) return null;
+  const lngLat = cluster.geometry.coordinates;
+  return (
+    <ClusterMarker
+      lngLat={lngLat}
+      count={count}
+      zIndex={MARKER_Z_CLIENT_CLUSTER}
+      onClick={() => onZoomInto(lngLat, index.getClusterExpansionZoom(id))}
     />
   );
 }
@@ -72,7 +131,7 @@ export function ServerClusterBubbleLayer({
   onZoomInto,
 }: {
   clusters: ServerClusterBubblePoint[];
-  onZoomInto: (lngLat: [number, number], expansionZoom: number | null) => void;
+  onZoomInto: ClusterZoomHandler;
 }) {
   return (
     <ClusterLayer

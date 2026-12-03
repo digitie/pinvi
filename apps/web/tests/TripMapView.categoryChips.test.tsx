@@ -23,6 +23,8 @@ const h = vi.hoisted(() => ({
   clientClustered: [] as string[],
   /** 서버 묶음 층(`ServerClusterBubbleLayer`, 반경 44)에 넘어간 point id. */
   serverLayer: [] as string[],
+  /** true면 장소·일정 핀 층(반경 ≠ 44)의 점을 한 클라이언트 묶음(풀림 줌 15)으로 합쳐 그린다. */
+  mergeClient: false,
   /** 있으면 in-bounds 응답이 이 약속을 기다린다(응답 전 화면을 보려고). */
   gate: null as Promise<void> | null,
   /** 있으면 in-bounds가 이 오류로 실패한다. */
@@ -54,13 +56,22 @@ vi.mock('@/components/map/vworldPrimitives', () => ({
   ClusterLayer: ({
     points,
     renderMarker,
+    renderCluster,
     radius,
   }: {
     points: { id: string }[];
     renderMarker: (point: unknown) => ReactNode;
+    renderCluster?: (cluster: unknown, count: number, index: unknown) => ReactNode;
     radius?: number;
   }) => {
     (radius === 44 ? h.serverLayer : h.clientClustered).push(...points.map((point) => point.id));
+    if (radius !== 44 && h.mergeClient && renderCluster && points.length > 0) {
+      const merged = {
+        properties: { cluster: true, cluster_id: 5, point_count: points.length },
+        geometry: { type: 'Point', coordinates: [127.0, 37.5] },
+      };
+      return <>{renderCluster(merged, points.length, { getClusterExpansionZoom: () => 15 })}</>;
+    }
     return (
       <>
         {points.map((point) => (
@@ -69,6 +80,38 @@ vi.mock('@/components/map/vworldPrimitives', () => ({
       </>
     );
   },
+  Marker: ({
+    ariaLabel,
+    zIndex,
+    onClick,
+    children,
+  }: {
+    ariaLabel?: string;
+    zIndex?: number;
+    onClick?: () => void;
+    children?: ReactNode;
+  }) => (
+    <button
+      type="button"
+      aria-label={`묶음 ${ariaLabel}`}
+      data-z={zIndex}
+      data-testid="mock-cluster-bubble"
+      onClick={onClick}
+    >
+      {children}
+    </button>
+  ),
+  ClusterMarker: ({
+    count,
+    zIndex,
+    onClick,
+  }: {
+    count: number;
+    zIndex?: number;
+    onClick?: () => void;
+  }) => (
+    <button type="button" aria-label={`${count}개 위치 묶음 펼치기`} data-z={zIndex} onClick={onClick} />
+  ),
   MakiMarker: ({
     ariaLabel,
     label,
@@ -168,6 +211,7 @@ vi.mock('@pinvi/api-client', async (importOriginal) => {
   };
 });
 
+import { MARKER_Z_CLIENT_CLUSTER } from '@/lib/markerStacking';
 import { TripMapView } from '@/components/trips/TripMapView';
 
 function fakeMap() {
@@ -281,6 +325,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  h.mergeClient = false;
   h.onMoveEnd = null;
 });
 
@@ -481,11 +526,10 @@ describe('TripMapView 칩 줄 — 낮은 줌의 서버 묶음', () => {
     );
     expect(screen.queryByTestId('trip-map-features-empty')).toBeNull();
     // 개수는 hover 없이도 보이는 라벨로 준다(휴대폰).
-    expect(screen.getByRole('button', { name: '묶음 4곳 묶음 — 눌러 확대' })).toHaveAttribute(
-      'data-label',
+    expect(screen.getByRole('button', { name: '묶음 4곳 묶음 — 눌러 확대' })).toHaveTextContent(
       '4곳',
     );
-    expect(screen.getAllByTestId('mock-cluster-bubble').map((el) => el.dataset.label)).toEqual([
+    expect(screen.getAllByTestId('mock-cluster-bubble').map((el) => el.textContent)).toEqual([
       '4곳',
       '3곳',
     ]);
@@ -529,5 +573,31 @@ describe('TripMapView 칩 줄 — 낮은 줌의 서버 묶음', () => {
     h.clusters = [];
     await release();
     await waitFor(() => expect(screen.getByTestId('trip-map-features-empty')).toBeInTheDocument());
+  });
+});
+
+// #860: 일정 핀·지도 장소의 클라이언트 묶음도 라이브러리 기본 확대(따라가기 해제 없음) 대신 같은 확대 길을 탄다.
+describe('TripMapView — 클라이언트 묶음 거품', () => {
+  it('일정 핀 묶음을 누르면 max(+2, 풀림 줌)으로 확대하고, 거품은 보통 층(z)이다', async () => {
+    h.mergeClient = true;
+    await renderSettled();
+    const bubble = screen.getByRole('button', { name: '1개 위치 묶음 펼치기' });
+    expect(Number(bubble.dataset.z)).toBe(MARKER_Z_CLIENT_CLUSTER);
+    fireEvent.click(bubble);
+    const map = h.map as ReturnType<typeof fakeMap>;
+    // 지금 줌 12 → +2는 14, 묶음이 풀리는 줌 15가 더 크다.
+    expect(map.flyTo).toHaveBeenLastCalledWith({ center: [127.0, 37.5], zoom: 15 });
+  });
+
+  it('"지도 표식 건너뛰기" 링크는 표식 층 앞에 있고, 누르면 표식 층 뒤 도착점으로 포커스를 옮긴다', async () => {
+    h.mergeClient = true;
+    await renderSettled();
+    const link = screen.getByRole('link', { name: '지도 표식 건너뛰기' });
+    const target = screen.getByTestId('map-marker-skip-target');
+    const marker = screen.getByRole('button', { name: '1개 위치 묶음 펼치기' });
+    expect(link.compareDocumentPosition(marker) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(marker.compareDocumentPosition(target) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    fireEvent.click(link);
+    expect(document.activeElement).toBe(target);
   });
 });
