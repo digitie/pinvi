@@ -9,7 +9,9 @@
  * 장소 없는 여행을 쓴다 — 맞춤이 없어 기본 시점(전국 z7)에 남으므로 지도를 그 화면으로 옮긴 뒤 칩을 누른다.
  *
  * UI reference: apps/web/components/trips/TripMapView.tsx(`trip-map-feature-cluster` 숨은 범례,
- * `trip-map-features-empty`, 묶음 거품 aria-label "N곳 묶음 — 눌러 확대").
+ * `trip-map-features-empty`), apps/web/components/map/ServerClusterBubble.tsx(aria-label "N곳 묶음 — 눌러 확대", 늘 보이는
+ * 라벨 "N곳"). 서버 묶음은 클라이언트에서 다시 묶지 않으므로 그린 거품 수 = 응답 clusters 수다. 묶음 개수에는 이미 여행에 넣은
+ * 장소도 들 수 있다(빈 여행이라 여기서는 상관없다).
  *
  * Mutating: `[e2e]` 빈 여행 하나를 만들고 끝에 지운다(+ sweep).
  */
@@ -29,6 +31,9 @@ const REST_AREA_PREFIX = '060401';
 const groupsOf = (r: Response) => new URL(r.url()).searchParams.getAll('category_groups');
 const zoomOf = (r: Response) => Number(new URL(r.url()).searchParams.get('zoom'));
 const restAreaOnly = (r: Response) => isInBoundsResponse(r) && groupsOf(r).join(',') === REST_AREA_GROUP;
+/** 여행 지도의 서버 묶음 거품(`ServerClusterBubble`) — 교통 마커의 클라이언트 묶음("N개 위치 묶음 펼치기")은 고르지 않는다. */
+const clusterBubbles = (page: Page) =>
+  page.getByTestId('trip-map-surface').getByRole('button', { name: /곳 묶음 — 눌러 확대$/ });
 
 async function featureLegendCounts(page: Page) {
   return {
@@ -94,17 +99,20 @@ test.describe('NEAR trip map — zoomed-out rest-area chip', () => {
           return c.items + c.clusters;
         }, { message: '여행 지도에 휴게소 묶음·장소가 그려진다', timeout: 15_000 })
         .toBeGreaterThan(0);
-      const drawn = await featureLegendCounts(page);
-      expect(drawn.clusters, '응답의 서버 묶음 수와 그린 묶음 수가 같다').toBe(body.clusters);
+      // 숨은 범례가 아니라 실제로 그린 거품 요소를 센다 — 다시 묶지 않으므로 응답 묶음 수와 같다.
+      await expect(clusterBubbles(page), '그린 묶음 거품 수 = 응답 clusters 수').toHaveCount(body.clusters, {
+        timeout: 15_000,
+      });
+      if (body.clusters > 0) {
+        // 개수 라벨이 hover 없이 보인다(휴대폰).
+        await expect(clusterBubbles(page).first()).toContainText(/\d+곳/);
+      }
       await expect(page.getByTestId('trip-map-features-empty')).toHaveCount(0);
       await shot(page, 'NEAR-048', 'trip-rest-area-zoomed-out');
 
       // 묶음 거품을 누르면 확대하고, 더 큰 줌으로 다시 부른다.
       if (body.clusters > 0) {
-        const bubble = page
-          .getByTestId('trip-map-surface')
-          .getByRole('button', { name: /곳 묶음 — 눌러 확대$|개 위치 묶음 펼치기$/ })
-          .first();
+        const bubble = clusterBubbles(page).first();
         await expect(bubble).toBeVisible({ timeout: 15_000 });
         const next = page.waitForResponse((r) => restAreaOnly(r) && zoomOf(r) > zoom, { timeout: 45_000 });
         await bubble.click();

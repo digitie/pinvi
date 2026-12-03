@@ -14,6 +14,14 @@
 - 시험: Vitest `TripMapView.categoryChips.test.tsx` 4건(묶음만 온 범위 = 거품·빈 문구 없음, '전체'는 묶음 없음, 거품 → flyTo z+2,
   칩 변경 시 낡은 묶음 제거·새 응답이 비면 빈 문구). live NEAR-048(`specs/nearby/trip-map-rest-area.live.spec.ts`, `[e2e]` 빈 여행 →
   127.25,37.1 z8 → '휴게소' → 묶음 수 = 응답 clusters, 빈 문구 없음 → 거품 → 더 큰 zoom 재조회).
+- 리뷰 반영(#857, 소유자: '전체'는 묶음 없음 유지): ① 거품 개수를 `title`(hover 전용) 대신 `label`로 — 휴대폰에서도 "N곳"이 보인다.
+  공용 `components/map/ServerClusterBubble.tsx` + `lib/exploreMapPoints.ts`의 `clusterFlyZoom`(+2, 상한 17)·`clusterCountLabel`을
+  여행 지도·탐색 지도가 같이 쓴다(탐색 지도도 같은 hover 전용 문제였다). ② 여행 지도는 서버 묶음을 `ClusterLayer`로 다시 묶지
+  않고 그대로 그린다(재묶음은 이웃 시군구 묶음을 합쳐 개수가 묶음 수로 바뀌고 라이브러리 확대가 `zoomIntoCluster`를 건너뛰었다).
+  탐색 지도는 묶음·장소를 한 `ClusterLayer`에 섞어 다시 묶는 구조가 그대로다 — 후속. ③ NEAR-048 거품 locator를 `/곳 묶음 — 눌러
+  확대$/`로 좁히고(교통 마커 묶음 제외) 숨은 범례가 아니라 그린 거품 수를 센다. ④ 묶음 개수에는 이미 여행에 넣은 장소가 들 수
+  있다(서버 개수라 뺄 수 없다) — 코드 주석·CHANGELOG.
+- 2026-12-03 prod NEAR-048(배포 전) 2/2 실패 — 예상대로. 웹 요청 z8 응답 items 0 · clusters 44(desktop)/31(mobile)인데 그린 것 0.
 
 ## 2026-12-03 (claude) — live NEAR-046 휴게소 유가 연결률 기준 50 → 90%
 

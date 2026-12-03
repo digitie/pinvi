@@ -2,7 +2,6 @@
 
 import {
   ClusterLayer,
-  MakiMarker,
   MapFallback,
   MapLoadingSkeleton,
   Popup,
@@ -28,6 +27,7 @@ import {
 import { CirclePlaceMarker } from '@/components/map/CirclePlaceMarker';
 import { FeatureDetailModalController } from '@/components/map/FeatureDetailModalController';
 import { FeaturePopupCard } from '@/components/map/FeaturePopupCard';
+import { ServerClusterBubble } from '@/components/map/ServerClusterBubble';
 import { useFeatureDetailCard, type EnrichmentProvider } from '@/lib/useFeatureDetailCard';
 import { useFeatureWeather } from '@/lib/useFeatureWeather';
 import { useCloseOnMapDrag } from '@/lib/useCloseOnMapDrag';
@@ -49,7 +49,7 @@ import {
   type ExploreKindFilter,
 } from '@/lib/exploreKindFilters';
 import { useExploreFilterChips } from '@/lib/useExploreFilterChips';
-import { CLUSTER_COLOR } from '@/lib/exploreMapPoints';
+import { clusterFlyZoom } from '@/lib/exploreMapPoints';
 import { boundsToBbox, clampZoom } from '@/lib/featureBounds';
 import {
   fitBottomRect,
@@ -129,12 +129,14 @@ type FeaturePoint = ClusterPoint & {
  * Map 서버 묶음(시도·시군구·읍면동 단위 개수). Map은 낮은 줌(z≤12 무렵)에서 고른 분류의 장소를 개별 항목이 아니라
  * 이 묶음으로만 준다 — 묶음을 버리면 장소가 있어도 지도가 비고 "고른 분류의 장소가 없습니다"가 뜬다(2026-12-03 prod:
  * 여행 지도 z8 휴게소 칩 → items 0·clusters 39, 휴게소 79곳). 칩으로 분류를 골랐을 때 탐색 지도(`toExplorePoints`)처럼
- * 묶음 거품으로 그리고 누르면 확대한다.
+ * 묶음 거품(`ServerClusterBubble`, 개수 라벨이 늘 보인다)으로 그리고 누르면 확대한다. 서버 묶음은 이미 행정구역 단위로
+ * 모은 것이라 클라이언트에서 다시 묶지 않는다(`ClusterLayer`를 거치면 이웃 묶음이 합쳐져 개수가 묶음 수로 바뀌고, 라이브러리
+ * 자체 확대가 `zoomIntoCluster`를 건너뛴다 — #857 리뷰).
+ *
+ * 묶음 개수는 Map이 센 것이라 **이미 여행에 넣은 장소도 포함될 수 있다**(개별 마커는 `hiddenFeatureIds`로 빼지만 묶음
+ * 개수에서는 뺄 수 없다). 확대해 개별 장소가 되면 그 장소는 빠진다.
  */
-type FeatureClusterPoint = ClusterPoint & { cluster: FeatureCluster };
-/** 묶음 거품을 누르면 이만큼 확대한다(탐색 지도와 같다). */
-const CLUSTER_ZOOM_STEP = 2;
-const CLUSTER_MAX_FLY_ZOOM = 17;
+type FeatureClusterPoint = { id: string; cluster: FeatureCluster };
 
 export interface TripMapViewProps {
   apiKey?: string;
@@ -660,7 +662,6 @@ function useTripMapViewModel({
       chipFiltered
         ? featureClusters.map((cluster) => ({
             id: `cluster:${cluster.cluster_key}`,
-            lngLat: [cluster.coord.lon, cluster.coord.lat] as [number, number],
             cluster,
           }))
         : [],
@@ -677,7 +678,7 @@ function useTripMapViewModel({
       setSelectedFeature(null);
       map.flyTo({
         center: [cluster.coord.lon, cluster.coord.lat],
-        zoom: Math.min(map.getZoom() + CLUSTER_ZOOM_STEP, CLUSTER_MAX_FLY_ZOOM),
+        zoom: clusterFlyZoom(map.getZoom()),
       });
     },
     [notifyUserMove],
@@ -1053,29 +1054,16 @@ function TripMapViewView0({ viewModel }: { viewModel: TripMapViewView0Model }) {
               }}
             />
           )}
-          {showFeatures && (
-            <ClusterLayer
-              points={featureClusterPoints}
-              radius={36}
-              maxZoom={15}
-              renderMarker={(clusterPoint) => {
-                const { cluster } = clusterPoint as FeatureClusterPoint;
-                const label = `${cluster.feature_count}곳`;
-                return (
-                  <MakiMarker
-                    key={cluster.cluster_key}
-                    lngLat={[cluster.coord.lon, cluster.coord.lat]}
-                    icon="circle"
-                    color={CLUSTER_COLOR}
-                    title={label}
-                    zIndex={markerZIndex(false)}
-                    ariaLabel={`${label} 묶음 — 눌러 확대`}
-                    onClick={() => zoomIntoCluster(cluster)}
-                  />
-                );
-              }}
-            />
-          )}
+          {/* 서버 묶음은 그대로 그린다 — 다시 묶지 않는다(FeatureClusterPoint 설명). */}
+          {showFeatures &&
+            featureClusterPoints.map(({ id, cluster }) => (
+              <ServerClusterBubble
+                key={id}
+                lngLat={[cluster.coord.lon, cluster.coord.lat]}
+                count={cluster.feature_count}
+                onClick={() => zoomIntoCluster(cluster)}
+              />
+            ))}
           <TripMapUserLocation viewModel={viewModel} />
           {transport.visible && (
             <TransportMarkers

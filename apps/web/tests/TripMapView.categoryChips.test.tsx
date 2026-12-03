@@ -19,6 +19,8 @@ const h = vi.hoisted(() => ({
   requests: [] as InBoundsParams[],
   items: [] as unknown[],
   clusters: [] as unknown[],
+  /** 클라이언트 묶음(ClusterLayer)에 넘어간 point id — 서버 묶음은 여기 오면 안 된다. */
+  clientClustered: [] as string[],
   /** 있으면 in-bounds 응답이 이 약속을 기다린다(응답 전 화면을 보려고). */
   gate: null as Promise<void> | null,
   /** 있으면 in-bounds가 이 오류로 실패한다. */
@@ -53,15 +55,32 @@ vi.mock('@/components/map/vworldPrimitives', () => ({
   }: {
     points: { id: string }[];
     renderMarker: (point: unknown) => ReactNode;
+  }) => {
+    h.clientClustered.push(...points.map((point) => point.id));
+    return (
+      <>
+        {points.map((point) => (
+          <Fragment key={point.id}>{renderMarker(point)}</Fragment>
+        ))}
+      </>
+    );
+  },
+  MakiMarker: ({
+    ariaLabel,
+    label,
+    onClick,
+  }: {
+    ariaLabel: string;
+    label?: string;
+    onClick?: () => void;
   }) => (
-    <>
-      {points.map((point) => (
-        <Fragment key={point.id}>{renderMarker(point)}</Fragment>
-      ))}
-    </>
-  ),
-  MakiMarker: ({ ariaLabel, onClick }: { ariaLabel: string; onClick?: () => void }) => (
-    <button type="button" aria-label={`묶음 ${ariaLabel}`} onClick={onClick} />
+    <button
+      type="button"
+      aria-label={`묶음 ${ariaLabel}`}
+      data-testid="mock-cluster-bubble"
+      data-label={label}
+      onClick={onClick}
+    />
   ),
   Popup: () => <div data-testid="mock-popup" />,
   MapFallback: () => null,
@@ -248,6 +267,7 @@ beforeEach(() => {
   h.requests = [];
   h.items = [];
   h.clusters = [];
+  h.clientClustered = [];
   h.gate = null;
   h.fail = null;
   h.transport.visible = true;
@@ -455,7 +475,17 @@ describe('TripMapView 칩 줄 — 낮은 줌의 서버 묶음', () => {
       ).toEqual(['4', '3']),
     );
     expect(screen.queryByTestId('trip-map-features-empty')).toBeNull();
-    expect(screen.getByRole('button', { name: '묶음 4곳 묶음 — 눌러 확대' })).toBeInTheDocument();
+    // 개수는 hover 없이도 보이는 라벨로 준다(휴대폰).
+    expect(screen.getByRole('button', { name: '묶음 4곳 묶음 — 눌러 확대' })).toHaveAttribute(
+      'data-label',
+      '4곳',
+    );
+    expect(screen.getAllByTestId('mock-cluster-bubble').map((el) => el.dataset.label)).toEqual([
+      '4곳',
+      '3곳',
+    ]);
+    // 서버 묶음은 클라이언트에서 다시 묶지 않는다.
+    expect(h.clientClustered.filter((id) => id.startsWith('cluster:'))).toEqual([]);
   });
 
   it("'전체'일 때는 묶음을 그리지 않는다 — 여행 지도의 보조 장소가 낮은 줌에서 지도를 덮지 않게", async () => {

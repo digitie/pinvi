@@ -866,7 +866,7 @@
     - in-bounds category_groups=06040100 응답 대기 → 묶음 거품 하나 누르기
   expected:
     - "in-bounds 200, zoom ≤ 9, items + clusters > 0, items는 060401* 장소뿐"
-    - "숨은 범례 trip-map-feature-cluster 수 = 응답 clusters 수, trip-map-features-empty 없음"
+    - "그린 묶음 거품(/곳 묶음 — 눌러 확대$/) 수 = 응답 clusters 수(클라이언트 재묶음 없음), 거품에 'N곳' 라벨이 보임, trip-map-features-empty 없음"
     - "묶음 거품을 누르면 더 큰 zoom으로 다시 부르고 여전히 빈 결과 문구가 없다"
   cleanup:
     - "[e2e] 여행 삭제(finally + afterAll sweep)"
