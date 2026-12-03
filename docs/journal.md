@@ -16,6 +16,11 @@
   번들·자산 경고가 없다. 원인 확정은 logcat이 필요하다. 그래서 흰 화면을 없애고 원인을 화면에 남기도록 루트 `_layout`에
   `ErrorBoundary`(오류 이름·메시지·스택·API 주소·다시 시도, NativeWind·커스텀 글꼴 없이 그림)와 글꼴 대기 4초 상한 + 보이는 부팅
   스피너를 넣었다. 검증: mobile typecheck·lint·test(66)·check:styling·doctor.
+- 리뷰 반영(두 리뷰 APPROVE 뒤): 훅은 비-development profile에서 `https://`만 허용(release는 평문 http 차단 — http·LAN·
+  `10.0.2.2`·`0.0.0.0`도 거부). `ErrorBoundary`는 던진 값을 Error로 정규화하고 원시 스택은 `__DEV__`·비-production
+  profile(`EXPO_PUBLIC_PINVI_BUILD_PROFILE`)에서만. `eas.json` `cli.version >= 27.11.0`·`appVersionSource: remote`·preview도
+  `autoIncrement`·profile마다 `environment`. CI `mobile.yml` paths에 훅 추가 + `bash -n`. runbook에 keystore 첫 생성(대화형
+  `eas credentials`·백업)·preview↔Dev Client 같은 package id·VERSION_DOWNGRADE·흰 화면 분류·오류 경계 한계·logcat 명령.
 
 ## 2026-12-03 (claude) — 여행 지도를 줄이면 '휴게소' 칩이 "장소가 없습니다"(prod 회귀)
 

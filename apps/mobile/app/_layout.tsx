@@ -77,19 +77,25 @@ export default function RootLayout() {
  * 메시지·API 주소를 보여 준다. NativeWind·커스텀 글꼴에 기대지 않는다(그쪽이 원인일 수도 있으므로).
  */
 export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
+  // 던져진 값이 Error가 아닐 수 있다(null·문자열) — 오류 화면 자체가 다시 깨지지 않게 정규화한다.
+  const unknownError: unknown = error;
+  const e = unknownError instanceof Error ? unknownError : new Error(String(unknownError));
+  // 원시 스택은 개발·preview 빌드에서만 보인다(운영 빌드는 메시지·API 주소·다시 시도만).
+  const showStack = __DEV__ || mobileConfig.buildProfile !== 'production';
+
   useEffect(() => {
-    console.error('[boot] 화면 렌더 오류', error);
-  }, [error]);
+    console.error('[boot] 화면 렌더 오류', unknownError);
+  }, [unknownError]);
 
   return (
     <ScrollView contentContainerStyle={bootStyles.errorBody} testID="root-error-boundary">
       <Text style={bootStyles.errorTitle}>앱을 여는 중 오류가 났습니다</Text>
       <Text style={bootStyles.errorText} selectable>
-        {error.name}: {error.message}
+        {e.name}: {e.message}
       </Text>
-      {error.stack ? (
+      {showStack && e.stack ? (
         <Text style={bootStyles.errorStack} selectable numberOfLines={12}>
-          {error.stack}
+          {e.stack}
         </Text>
       ) : null}
       <Text style={bootStyles.errorMeta} selectable>

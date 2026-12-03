@@ -17,6 +17,7 @@ on:
       - 'scripts/check-lockfile-integrity.mjs'
       - 'scripts/mobile-web-smoke.mjs'
       - 'scripts/serve-mobile-export.py'
+      - 'scripts/mobile-eas-pre-install.sh'
   push:
     branches: [main]
     paths:
@@ -34,6 +35,7 @@ on:
       - 'scripts/check-lockfile-integrity.mjs'
       - 'scripts/mobile-web-smoke.mjs'
       - 'scripts/serve-mobile-export.py'
+      - 'scripts/mobile-eas-pre-install.sh'
 
 concurrency:
   group: mobile-${{ github.ref }}
@@ -55,6 +57,10 @@ jobs:
 
       - name: Check lockfile integrity coverage
         run: node scripts/check-lockfile-integrity.mjs
+
+      # EAS pre-install 훅(apps/mobile eas-build-pre-install)은 EAS 빌드에서만 실행되므로 문법만 여기서 본다.
+      - name: Check EAS pre-install hook syntax
+        run: bash -n scripts/mobile-eas-pre-install.sh
 
       # 스타일 계약은 소스와 잠금 파일만 읽으므로 설치 전에 검사한다.
       - name: Check mobile styling contract
