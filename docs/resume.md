@@ -1,3 +1,8 @@
+## 2026-12-02 (claude) — live NEAR-046·047 휴게소 유가 — 다음 한 작업
+
+- 브랜치 `test/rest-area-fuel-live`(PR, 머지 안 함 — 소유자가 N150에서 실행). `specs/nearby/rest-area-fuel.live.spec.ts`.
+- 2026-12-03 prod N150 실행 2/2 통과(연결률 97.5% = 39/40, 기흥휴게소 상세 방향별 유가 표시). 다음 한 작업: NEAR-046 기준
+  `MIN_FUEL_PRICE_RATIO_PCT`(50%)를 실측(97.5%)에 맞춰 올릴지 소유자 판단.
 ## 2026-12-03 (claude) — T-REST-AREA-REF ② 폴백 걷기 — 다음 한 작업
 
 - 브랜치 `claude/restarea-fallback-removal`(origin/main `df270b79` 위). 세부 `docs/api/transport.md` "휴게소 장소 상세".

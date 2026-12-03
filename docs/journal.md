@@ -1,3 +1,27 @@
+## 2026-12-02 (claude) — live NEAR-046·047: 휴게소 유가가 실제로 보이는지(prod read-only)
+
+- 계기: prod `GET /transport/markers-in-bounds?layers=rest_area`의 휴게소 200곳 전부가 `fuel_prices: null`(`has_gas_station`·
+  `route_name`도 null)이었다. 원인은 상위이고 수정 중이다. 휴게소 유가를 보는 live 검사가 없어 아무것도 잡지 못했다.
+- `specs/nearby/rest-area-fuel.live.spec.ts`: NEAR-046(API) — 경부선 두 구간·영동선 한 구간의 rest_area 레이어에서 휘발유·경유 가격
+  있는 휴게소 비율 ≥ `MIN_FUEL_PRICE_RATIO_PCT`(50%, 시작값), 표본 ≥ 10곳, 구간마다 `fuel_price_freshness` 있고 stale 아님(soft).
+  실패 메시지 "휴게소 유가 연결률 X% < 기준 Y%", 구간별 수·null 필드 수·신선도·전체 연결률을 annotation으로. NEAR-047(UI) — '휴게소
+  유가' 칩만 켜고 검색 '기흥휴게소'로 간 뒤 그 유가 마커 → 상세보기 → `feature-detail-card-body-price`에 원 단위 숫자. 데이터가 비어도
+  skip하지 않는다 — 상위 수정 배포 전에는 prod에서 실패가 맞다. 새 testid 없음(기존 `map-kind-chip-price`·`data-interaction-id`·
+  `feature-detail-card-body-price`).
+- 발견: 휴게소 transport 대화상자(`transport-fuel-prices`)는 2026-11-16 지도에서 뺀 뒤 열 길이 없다(NEAR-006 blocked). 사용자가 보는
+  휴게소 유가는 Map price feature 상세 카드뿐인데, PinVi `_price_items`는 Map 상세 `detail.items|prices`만 읽고 Map krex 휴게소 유가
+  feature는 `detail`이 비어 있다(가격은 목록 응답 `price_summary`에만) — NEAR-047은 상위 수정 뒤에도 "가격 행이 없다"로 실패할 수
+  있다. tasks T-REST-AREA-FUEL ②.
+- 검증: Linux(WSL, Node 26 container) `tsc --noEmit`·eslint(바꾼 spec)·`test:e2e:live-catalog:index`. Playwright 미실행(N150 전용, 소유자가 실행).
+- 개정(같은 날, 소유자 결정 — 휴게소는 장소 칩, 유가·먹거리는 장소 상세): NEAR-047을 '휴게소' 분류 칩(`map-group-chip-06040100`) →
+  기흥휴게소 **장소** 마커 → 상세 → `feature-detail-card-body-rest-area-fuel-station`에 원 단위 가격으로 다시 썼다. 옛 전제('휴게소 유가'
+  칩·Map price feature)는 Map 419 퇴역으로 없고 PinVi `feat/rest-area-chip`이 그 칩을 뺀다 — 위 "발견"의 `_price_items` 경로는 더 쓰지
+  않는다. NEAR-046은 `fuel_prices` 옛 단일 객체와 Map #1604 목록을 모두 센다. 배포 순서: Map #1604 → PinVi feat/rest-area-chip → 실행.
+- 2026-12-03 prod 실행(N150, `--head --area nearby --project desktop --grep 'NEAR-04[67]'`, c44609af): **2/2 통과**. 그 전에
+  #854(이름 매칭 폴백 걷기)에 맞춰 NEAR-047을 고쳤다 — 카드 `transport_ref.kind=rest_area`가 없으면 명시 실패, 상세 요청 경로는 그
+  `state_feature_id` 하나(`/by-place` 단언 제거). 실측: NEAR-046 세 구간 11·17·12곳, 유가 연결률 97.5%(39/40), route_name·
+  has_gas_station null 0, freshness age ≈2950s/max 172800s stale=false. NEAR-047 기흥휴게소(부산방향) → `/transport/rest-areas/
+  f_global_p_2c6b1b418d0744c4` 200, 주유소 1행(휘발유 1,829·경유 1,824·LPG 1,169원/L), 화면 칸 data-state=ok.
 ## 2026-12-03 (claude) — T-REST-AREA-REF ②: 휴게소 이름 매칭 폴백 걷기
 
 - Map #1604가 휴게소 place에 `transport_ref.kind="rest_area"`(`state_feature_id`)를 내므로 #849의 임시 폴백을 걷었다: API

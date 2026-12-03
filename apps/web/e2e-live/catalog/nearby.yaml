@@ -1,5 +1,5 @@
 # NEAR — nearby / transport information around trip places and on the explore map.
-# PinVi main b1cef056 (PR #619, 2026-11-03). 41 cases: 35 scripted, 2 manual, 4 blocked.
+# PinVi main b1cef056 (PR #619, 2026-11-03). 47 cases: 40 scripted, 2 manual, 5 blocked.
 # Prod facts assumed: PINVI_KOR_TRAVEL_MAP_TRANSPORT_ENABLED=true, all four layers available
 # (handoff 2026-10-26: fuel/rest/incident/airport). Explore map default = 서울시청, zoom 12.
 # 2026-11-16: 지도에서 공항·휴게소를 뺐고(NEAR-006·009 blocked), 교통 레이어는 경로·영역과 같은 패널의
@@ -804,3 +804,50 @@
   automation: scripted
   spec: specs/nearby/transport-detail.live.spec.ts#NEAR-045
   notes: 2026-12-02 추가 — transport PR #322(service export price-distribution) 배포 + Manager #670 배선 뒤에 의미가 있다. 링 모양은 장식이고 각 링의 화면 읽기 문장이 같은 내용을 준다.
+
+- id: NEAR-046
+  title: 휴게소 유가 연결률(API) — 경부선·영동선 세 구간 rest_area 레이어에서 휘발유·경유 가격 있는 휴게소 ≥ 50%, fuel_price_freshness 신선
+  priority: P1
+  tags: [desktop, nearby]
+  preconditions:
+    - account: test@test.com (user)
+    - env: prod /transport/status enabled=true
+  data_sources: [transport:rest-area]
+  steps:
+    - 로그인 → /map(`/transport/status`로 API origin 확보)
+    - 세 구간(경부선 서울만남의광장~기흥~안성, 경부선 천안~옥천, 영동선 횡성~평창~강릉)마다 GET /transport/markers-in-bounds?layers=rest_area&bbox=…&zoom=10
+  expected:
+    - 구간마다 HTTP 200, rest_area status=ok(unavailable이면 reason과 함께 실패)
+    - 세 구간 합계(feature_id 중복 제거) 휴게소 ≥ 10곳
+    - "fuel_prices(옛 단일 객체 또는 Map #1604 목록 — 방향마다 한 행) 중 gasoline_price 또는 diesel_price > 0인 주유소가 있는 휴게소 비율 ≥ MIN_FUEL_PRICE_RATIO_PCT(50%) — 아니면 '휴게소 유가 연결률 X% < 기준 Y%'로 실패"
+    - 구간마다 fuel_price_freshness가 있고 stale=false(soft — 연결률과 함께 보고)
+    - annotation에 구간별 휴게소·유가 수, route_name·has_gas_station null 수, 신선도, 전체 연결률
+  cleanup: []
+  automation: scripted
+  spec: specs/nearby/rest-area-fuel.live.spec.ts#NEAR-046
+  notes: '2026-12-02 추가 — prod에서 rest_area 200곳 전부 fuel_prices·has_gas_station·route_name이 null이었는데 잡는 live 검사가 없었다. 상위(transport → Map) 수정 배포 전에는 실패가 맞다(skip하지 않는다). 기준 50%는 시작값이고 수정 후 실측으로 올린다.'
+
+- id: NEAR-047
+  title: 탐색 지도 '휴게소' 칩 → 기흥휴게소 장소 → 상세에 방향별 원 단위 유가
+  priority: P1
+  tags: [desktop, nearby]
+  preconditions:
+    - account: test@test.com (user)
+    - env: PinVi feat/rest-area-chip 배포 + PINVI_KOR_TRAVEL_MAP_TRANSPORT_ENABLED=true
+    - data: Map #1604(휴게소 유가 0615 표준 코드 연결) 배포 — 그 전에는 휴게소에 붙은 유가가 0건이라 실패가 맞다
+  data_sources: [map:rest-area, transport:rest-area]
+  steps:
+    - 로그인 → /map → '휴게소' 분류 칩(map-group-chip-06040100)만 켜기 → in-bounds category_groups=06040100 200, 결과는 06040101* 장소뿐
+    - 옛 '휴게소 유가' kind 칩(map-kind-chip-price)이 없다
+    - 검색 '기흥휴게소' 정확 일치 선택(zoom 15) → 선택 popup 닫기
+    - 그 viewport의 휴게소 장소 중 /^기흥휴게소/ 마커(data-interaction-id=feature:<id>) 클릭 → 상세보기
+  expected:
+    - 마커가 지도에 있다(없으면 본 휴게소 이름과 함께 실패)
+    - 상세 카드 kind=place, category=06040101, rest_area_insights_available=true
+    - 상세 카드에 transport_ref.kind=rest_area(state_feature_id) — 없으면 실패(#854 뒤 이름 매칭 폴백 없음)
+    - 휴게소 상세 GET /transport/rest-areas/{state_feature_id} 200, item.fuel_prices ≥ 1(없으면 'Map #1604 배포 전이면 실패가 맞다'로 실패)
+    - "feature-detail-card-body-rest-area data-state=ok, 첫 -fuel-station에 '원' 단위 숫자, -fuel-station 수 = item.fuel_prices 수"
+  cleanup: []
+  automation: scripted
+  spec: specs/nearby/rest-area-fuel.live.spec.ts#NEAR-047
+  notes: "2026-12-02 추가, 같은 날 개정 — 소유자 결정: 휴게소는 장소 칩('휴게소')으로 보고 유가·먹거리는 장소 상세에서 본다. 옛 흐름('휴게소 유가' kind 칩 → Map price feature 상세)은 Map migration 419가 PG 유가 price feature를 퇴역시켜(2026-10-24) 전제가 없어졌고 PinVi는 그 칩을 뺐다. 휴게소 transport 대화상자는 2026-11-16 지도에서 뺀 그대로다(NEAR-006 blocked)."
