@@ -17,6 +17,11 @@
   기흥휴게소 **장소** 마커 → 상세 → `feature-detail-card-body-rest-area-fuel-station`에 원 단위 가격으로 다시 썼다. 옛 전제('휴게소 유가'
   칩·Map price feature)는 Map 419 퇴역으로 없고 PinVi `feat/rest-area-chip`이 그 칩을 뺀다 — 위 "발견"의 `_price_items` 경로는 더 쓰지
   않는다. NEAR-046은 `fuel_prices` 옛 단일 객체와 Map #1604 목록을 모두 센다. 배포 순서: Map #1604 → PinVi feat/rest-area-chip → 실행.
+- 2026-12-03 prod 실행(N150, `--head --area nearby --project desktop --grep 'NEAR-04[67]'`, c44609af): **2/2 통과**. 그 전에
+  #854(이름 매칭 폴백 걷기)에 맞춰 NEAR-047을 고쳤다 — 카드 `transport_ref.kind=rest_area`가 없으면 명시 실패, 상세 요청 경로는 그
+  `state_feature_id` 하나(`/by-place` 단언 제거). 실측: NEAR-046 세 구간 11·17·12곳, 유가 연결률 97.5%(39/40), route_name·
+  has_gas_station null 0, freshness age ≈2950s/max 172800s stale=false. NEAR-047 기흥휴게소(부산방향) → `/transport/rest-areas/
+  f_global_p_2c6b1b418d0744c4` 200, 주유소 1행(휘발유 1,829·경유 1,824·LPG 1,169원/L), 화면 칸 data-state=ok.
 ## 2026-12-03 (claude) — T-REST-AREA-REF ②: 휴게소 이름 매칭 폴백 걷기
 
 - Map #1604가 휴게소 place에 `transport_ref.kind="rest_area"`(`state_feature_id`)를 내므로 #849의 임시 폴백을 걷었다: API
