@@ -44,9 +44,15 @@ vi.mock('@/components/map/vworldPrimitives', () => ({
       ))}
     </>
   ),
-  MakiMarker: ({ ariaLabel, onClick }: { ariaLabel?: string; onClick?: () => void }) => (
-    <button type="button" aria-label={ariaLabel} onClick={onClick} />
-  ),
+  MakiMarker: ({
+    ariaLabel,
+    label,
+    onClick,
+  }: {
+    ariaLabel?: string;
+    label?: string;
+    onClick?: () => void;
+  }) => <button type="button" aria-label={ariaLabel} data-label={label} onClick={onClick} />,
   MapContextMenu: ({ children }: { children?: ReactNode }) => <div>{children}</div>,
   MapFallback: () => null,
   MapLoadingSkeleton: () => null,
@@ -199,6 +205,8 @@ describe('FeatureMapView — 사용자가 고른 이동은 옮기기 직전에 �
     const map = fakeMap();
     h.map = map;
     const cluster = await renderSettled();
+    // 개수는 hover 없이도 보이는 라벨이다(휴대폰, #857 리뷰).
+    expect(cluster).toHaveAttribute('data-label', '12곳');
     fireEvent.click(cluster);
     expectNotifiedBeforeFly(map);
     expect(map.flyTo).toHaveBeenCalledWith({ center: [127.2, 37.7], zoom: 11 });

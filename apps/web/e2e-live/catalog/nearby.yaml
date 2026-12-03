@@ -851,3 +851,25 @@
   automation: scripted
   spec: specs/nearby/rest-area-fuel.live.spec.ts#NEAR-047
   notes: "2026-12-02 추가, 같은 날 개정 — 소유자 결정: 휴게소는 장소 칩('휴게소')으로 보고 유가·먹거리는 장소 상세에서 본다. 옛 흐름('휴게소 유가' kind 칩 → Map price feature 상세)은 Map migration 419가 PG 유가 price feature를 퇴역시켜(2026-10-24) 전제가 없어졌고 PinVi는 그 칩을 뺐다. 휴게소 transport 대화상자는 2026-11-16 지도에서 뺀 그대로다(NEAR-006 blocked)."
+
+- id: NEAR-048
+  title: 줄인 여행 지도(z8, 수도권~충청)에서 '휴게소' 칩 → 서버 묶음이 그려지고 '고른 분류의 장소가 없습니다'가 뜨지 않는다
+  priority: P1
+  tags: [desktop, mobile, mutating, nearby]
+  preconditions:
+    - account: test@test.com (user)
+    - data: Map 휴게소 장소(06040101) — 수도권~충청 범위에 수십 곳(2026-12-03 prod 79곳)
+  data_sources: [map:rest-area]
+  steps:
+    - "[e2e] 빈 여행 만들기 → /trips/{id}(맞춤 없음 — 기본 전국 시점)"
+    - 지도를 127.25,37.1 z8(파주~대전~원주)로 옮기기 → '휴게소' 칩(map-group-chip-06040100) 누르기
+    - in-bounds category_groups=06040100 응답 대기 → 묶음 거품 하나 누르기
+  expected:
+    - "in-bounds 200, zoom ≤ 9, items + clusters > 0, items는 060401* 장소뿐"
+    - "그린 묶음 거품(/곳 묶음 — 눌러 확대$/) 수 = 응답 clusters 수(클라이언트 재묶음 없음), 거품에 'N곳' 라벨이 보임, trip-map-features-empty 없음"
+    - "묶음 거품을 누르면 더 큰 zoom으로 다시 부르고 여전히 빈 결과 문구가 없다"
+  cleanup:
+    - "[e2e] 여행 삭제(finally + afterAll sweep)"
+  automation: scripted
+  spec: specs/nearby/trip-map-rest-area.live.spec.ts#NEAR-048
+  notes: "2026-12-03 prod 회귀 — 소유자 모바일 화면(레고랜드 여행, 50 km 축척)에서 '휴게소' 칩이 '장소가 없습니다'를 냈다. Map in-bounds는 z7~12에서 개별 항목 없이 서버 묶음만 준다(z8: items 0 · clusters 39 · 79곳). 탐색 지도는 묶음을 그렸지만 여행 지도(TripMapView)는 items만 담아 묶음을 버렸다. NEAR-047은 탐색 지도 z15라 보지 못했다."

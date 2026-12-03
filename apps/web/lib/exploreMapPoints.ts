@@ -36,6 +36,20 @@ export type ExploreMapPoint = ClusterPoint & {
 
 export const CLUSTER_COLOR = '#37404a';
 const CLUSTER_MARKER_COLOR = 'cluster';
+/** 서버 묶음 거품을 누르면 지금 줌에서 이만큼 확대한다(탐색 지도·여행 지도 공통). */
+export const CLUSTER_ZOOM_STEP = 2;
+/** 묶음 확대의 상한 줌. */
+export const CLUSTER_MAX_FLY_ZOOM = 17;
+
+/** 묶음 거품을 눌렀을 때 갈 줌. */
+export function clusterFlyZoom(currentZoom: number): number {
+  return Math.min(currentZoom + CLUSTER_ZOOM_STEP, CLUSTER_MAX_FLY_ZOOM);
+}
+
+/** 묶음 거품에 늘 보이는 개수 라벨("N곳"). */
+export function clusterCountLabel(count: number): string {
+  return `${count}곳`;
+}
 
 /** in-bounds 응답 → 지도 point. point geometry(평면 lon/lat)가 없는 feature는 마커에서 뺀다. */
 export function toExplorePoints(data: FeaturesInBoundsResponse): ExploreMapPoint[] {
@@ -74,7 +88,7 @@ export function toExplorePoints(data: FeaturesInBoundsResponse): ExploreMapPoint
     markerColor: CLUSTER_MARKER_COLOR,
     markerSource: 'cluster',
     icon: 'circle',
-    title: `${c.feature_count}곳`,
+    title: clusterCountLabel(c.feature_count),
     lon: c.coord.lon,
     lat: c.coord.lat,
     count: c.feature_count,

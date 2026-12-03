@@ -22,7 +22,6 @@ import { MapLayerStatusCard } from '@/components/map/MapLayerStatusCard';
 import { TransportMarkerLegend, TransportMarkers } from '@/components/map/TransportMarkers';
 import {
   ClusterLayer,
-  MakiMarker,
   MapContextMenu,
   MapFallback,
   MapLoadingSkeleton,
@@ -35,7 +34,9 @@ import {
   type MapMouseEvent,
 } from '@/components/map/vworldPrimitives';
 import { isAbortError } from '@/lib/abort';
+import { ServerClusterBubble } from '@/components/map/ServerClusterBubble';
 import {
+  clusterFlyZoom,
   explorePointFromSearch,
   toExplorePoints,
   type ExploreMapPoint,
@@ -504,7 +505,7 @@ function useFeatureMapViewModel({
         const map = mapRef.current;
         if (map) {
           notifyUserMove();
-          flyTo(point.lon, point.lat, Math.min(map.getZoom() + 2, 17));
+          flyTo(point.lon, point.lat, clusterFlyZoom(map.getZoom()));
         }
         return;
       }
@@ -827,15 +828,13 @@ function FeatureMapViewView0({ viewModel }: { viewModel: FeatureMapViewView0Mode
                       />
                     );
                   }
+                  // 서버 묶음 — 개수 라벨이 늘 보이는 공용 거품(휴대폰에는 hover가 없다, #857 리뷰).
                   return (
-                    <MakiMarker
+                    <ServerClusterBubble
                       key={mapPoint.id}
                       lngLat={mapPoint.lngLat}
-                      icon={mapPoint.icon}
-                      color={mapPoint.color}
-                      title={mapPoint.title}
+                      count={mapPoint.count ?? 0}
                       selected={isSelected}
-                      zIndex={markerZIndex(isSelected)}
                       ariaLabel={mapPoint.title}
                       onClick={() => handlePointClick(mapPoint)}
                     />
