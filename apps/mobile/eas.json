@@ -1,23 +1,40 @@
 {
   "$schema": "https://json.schemastore.org/eas.json",
+  "cli": {
+    "version": ">= 27.11.0",
+    "appVersionSource": "remote"
+  },
   "build": {
     "development": {
+      "environment": "development",
       "developmentClient": true,
       "distribution": "internal",
       "android": {
         "buildType": "apk"
       },
+      "env": {
+        "EXPO_PUBLIC_PINVI_BUILD_PROFILE": "development"
+      },
       "node": "26.13.1"
     },
     "preview": {
+      "environment": "preview",
+      "autoIncrement": true,
       "distribution": "internal",
       "android": {
         "buildType": "apk"
       },
+      "env": {
+        "EXPO_PUBLIC_PINVI_BUILD_PROFILE": "preview"
+      },
       "node": "26.13.1"
     },
     "production": {
+      "environment": "production",
       "autoIncrement": true,
+      "env": {
+        "EXPO_PUBLIC_PINVI_BUILD_PROFILE": "production"
+      },
       "node": "26.13.1"
     }
   }

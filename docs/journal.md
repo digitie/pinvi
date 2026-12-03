@@ -1,3 +1,27 @@
+## 2026-12-03 (claude) — 모바일 설치용 APK EAS 빌드 경로 복구
+
+- 계기: 소유자 요청으로 `preview` APK를 EAS로 빌드했는데 main 그대로는 두 가지로 막혔다. ① EAS 이미지 node 26.13.1의 npm은
+  11.20.0이라 `.npmrc` `engine-strict`가 `npm ci`를 `EBADENGINE`으로 멈춘다(빌드 37fc29c2, Install dependencies 실패). ②
+  `EXPO_PUBLIC_PINVI_API_URL`이 `eas.json`에도 EAS 환경 변수(preview·production 모두 0건)에도 없어 번들이 `localhost:12801`을 본다.
+- 수정: `apps/mobile` `eas-build-pre-install` → `scripts/mobile-eas-pre-install.sh` — root `engines.npm`을 설치하고, `development`
+  밖 profile에서 API 주소가 비었거나 로컬이면 의존성 설치 전에 빌드를 멈춘다. 운영 도메인은 커밋하지 않고(AGENTS.md 보안 감사)
+  EAS 프로젝트 환경 변수로 둔다 — 절차 `docs/runbooks/mobile-eas-build.md`(새 runbook, 인덱스·mobile README 연결).
+- 검증: 같은 두 수정(API 주소는 로컬 전용 커밋으로 주입)을 얹은 로컬 사본으로 EAS `preview` 빌드 c0eefc7c FINISHED(APK, 0.1.0/1,
+  package id는 `app.json` 그대로). 이 PR의 훅은 그 위에 버전 하드코딩 제거·API 주소 가드를 더한 형태다. 실기기 smoke는 미실행.
+- 남은 것: 소유자가 EAS preview·production 환경에 `EXPO_PUBLIC_PINVI_API_URL`을 등록해야 이 PR 뒤 빌드가 통과한다.
+- 후속(같은 날): 소유자 기기에서 c0eefc7c APK가 실행 직후 흰 화면에 멈췄다(logcat 없음). 정적 조사 — 앱이 시작 때 읽는 환경 값은
+  `EXPO_PUBLIC_PINVI_API_URL` 하나뿐이고 없어도 던지지 않는다. `expo-updates` 없음, splash는 Expo Router가 첫 마운트에 숨긴다. 그
+  뒤 루트 레이아웃은 글꼴(`useFonts`)이 끝날 때까지 `null`을 그리고, 오류 경계가 없어 release 렌더 오류는 화면에 아무것도 남기지
+  않는다. 로컬 `expo export:embed --platform android --dev false`는 성공(4315 모듈, 자산 35개 — Pretendard 4종 raw 포함), EAS 로그에도
+  번들·자산 경고가 없다. 원인 확정은 logcat이 필요하다. 그래서 흰 화면을 없애고 원인을 화면에 남기도록 루트 `_layout`에
+  `ErrorBoundary`(오류 이름·메시지·스택·API 주소·다시 시도, NativeWind·커스텀 글꼴 없이 그림)와 글꼴 대기 4초 상한 + 보이는 부팅
+  스피너를 넣었다. 검증: mobile typecheck·lint·test(66)·check:styling·doctor.
+- 리뷰 반영(두 리뷰 APPROVE 뒤): 훅은 비-development profile에서 `https://`만 허용(release는 평문 http 차단 — http·LAN·
+  `10.0.2.2`·`0.0.0.0`도 거부). `ErrorBoundary`는 던진 값을 Error로 정규화하고 원시 스택은 `__DEV__`·비-production
+  profile(`EXPO_PUBLIC_PINVI_BUILD_PROFILE`)에서만. `eas.json` `cli.version >= 27.11.0`·`appVersionSource: remote`·preview도
+  `autoIncrement`·profile마다 `environment`. CI `mobile.yml` paths에 훅 추가 + `bash -n`. runbook에 keystore 첫 생성(대화형
+  `eas credentials`·백업)·preview↔Dev Client 같은 package id·VERSION_DOWNGRADE·흰 화면 분류·오류 경계 한계·logcat 명령.
+
 ## 2026-12-03 (claude) — 여행 지도를 줄이면 '휴게소' 칩이 "장소가 없습니다"(prod 회귀)
 
 - 신고: 소유자 모바일(Samsung 브라우저) 여행 지도(레고랜드 여행, 50 km 축척 — 파주~대전~원주)에서 '휴게소' 칩 → "이 범위에 고른

@@ -73,7 +73,8 @@ React Native 앱이다.
 - **Expo Go 미사용**: `expo start` 기본 QR로 Expo Go를 여는 흐름을 지원하지 않는다.
   native plugin, VWorld 키 발급, New Architecture 기준 검증을 모두 development build에서 한다.
 - **EAS Build 사용**: `eas.json`의 `development` / `preview` / `production` profile을 정본으로
-  둔다. 로컬 native build는 디버깅 예외 경로일 뿐이다.
+  둔다. 로컬 native build는 디버깅 예외 경로일 뿐이다. 휴대폰에 설치할 APK는 `preview` profile로 만든다 —
+  절차·API 주소 환경 변수·npm 고정 훅은 [`docs/runbooks/mobile-eas-build.md`](../../docs/runbooks/mobile-eas-build.md).
 - **React Native New Architecture 기준**: SDK 56(RN 0.85)에서 기본 활성이며, app.json
   `newArchEnabled` flag는 SDK 56에서 제거됐다(별도 설정 불필요).
 - **Android `minSdkVersion` 24 이상**: `expo-build-properties` config plugin에서

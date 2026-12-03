@@ -1,3 +1,9 @@
+## 2026-12-03 (claude) — 모바일 설치용 APK EAS 빌드 — 다음 한 작업
+
+- 브랜치 `chore/mobile-eas-apk-build`(origin/main `bc62c5a6` 위). 절차 `docs/runbooks/mobile-eas-build.md`.
+- 다음 한 작업: 소유자가 EAS `preview`·`production` 환경에 `EXPO_PUBLIC_PINVI_API_URL`(운영 API 주소) 등록 → PR CI green → 머지 →
+  `eas build --platform android --profile preview`로 main에서 APK 재빌드 확인 → 실기기 smoke.
+
 ## 2026-12-03 (claude) — 여행 지도 줄인 화면 '휴게소' 칩 빈 결과(prod 회귀) — 다음 한 작업
 
 - 브랜치 `fix/trip-view-rest-area-chip`(origin/main `bc62c5a6` 위). 원인·재현은 journal 같은 날짜 항목.
