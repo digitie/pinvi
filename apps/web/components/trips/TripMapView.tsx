@@ -27,7 +27,10 @@ import {
 import { CirclePlaceMarker } from '@/components/map/CirclePlaceMarker';
 import { FeatureDetailModalController } from '@/components/map/FeatureDetailModalController';
 import { FeaturePopupCard } from '@/components/map/FeaturePopupCard';
-import { ServerClusterBubble } from '@/components/map/ServerClusterBubble';
+import {
+  ServerClusterBubbleLayer,
+  type ServerClusterBubblePoint,
+} from '@/components/map/ServerClusterBubble';
 import { useFeatureDetailCard, type EnrichmentProvider } from '@/lib/useFeatureDetailCard';
 import { useFeatureWeather } from '@/lib/useFeatureWeather';
 import { useCloseOnMapDrag } from '@/lib/useCloseOnMapDrag';
@@ -129,14 +132,12 @@ type FeaturePoint = ClusterPoint & {
  * Map 서버 묶음(시도·시군구·읍면동 단위 개수). Map은 낮은 줌(z≤12 무렵)에서 고른 분류의 장소를 개별 항목이 아니라
  * 이 묶음으로만 준다 — 묶음을 버리면 장소가 있어도 지도가 비고 "고른 분류의 장소가 없습니다"가 뜬다(2026-12-03 prod:
  * 여행 지도 z8 휴게소 칩 → items 0·clusters 39, 휴게소 79곳). 칩으로 분류를 골랐을 때 탐색 지도(`toExplorePoints`)처럼
- * 묶음 거품(`ServerClusterBubble`, 개수 라벨이 늘 보인다)으로 그리고 누르면 확대한다. 서버 묶음은 이미 행정구역 단위로
- * 모은 것이라 클라이언트에서 다시 묶지 않는다(`ClusterLayer`를 거치면 이웃 묶음이 합쳐져 개수가 묶음 수로 바뀌고, 라이브러리
- * 자체 확대가 `zoomIntoCluster`를 건너뛴다 — #857 리뷰).
+ * 묶음 거품(`ServerClusterBubbleLayer` — 탐색 지도와 같은 층, 개수 라벨이 늘 보인다)으로 그리고 누르면 확대한다. 장소 마커와
+ * 한 `ClusterLayer`에 섞지 않는다. 화면에서 겹치는 서버 묶음끼리는 그 층이 장소 수 합으로 합친다.
  *
  * 묶음 개수는 Map이 센 것이라 **이미 여행에 넣은 장소도 포함될 수 있다**(개별 마커는 `hiddenFeatureIds`로 빼지만 묶음
  * 개수에서는 뺄 수 없다). 확대해 개별 장소가 되면 그 장소는 빠진다.
  */
-type FeatureClusterPoint = { id: string; cluster: FeatureCluster };
 
 export interface TripMapViewProps {
   apiKey?: string;
@@ -657,29 +658,29 @@ function useTripMapViewModel({
   // 묶음은 칩으로 분류를 고른 때만 그린다 — 사용자가 그 분류를 보겠다고 한 것이다. '전체'의 지도 장소는 여행 장소 곁의
   // 보조 정보라 낮은 줌에서 묶음 거품으로 여행 지도를 덮지 않는다(지금까지와 같다).
   const chipFiltered = !isExploreFilterEmpty(filters);
-  const featureClusterPoints = useMemo<FeatureClusterPoint[]>(
-    () =>
-      chipFiltered
-        ? featureClusters.map((cluster) => ({
-            id: `cluster:${cluster.cluster_key}`,
-            cluster,
-          }))
-        : [],
+  const shownFeatureClusters = useMemo(
+    () => (chipFiltered ? featureClusters : []),
     [chipFiltered, featureClusters],
+  );
+  const featureClusterPoints = useMemo<ServerClusterBubblePoint[]>(
+    () =>
+      shownFeatureClusters.map((cluster) => ({
+        id: `cluster:${cluster.cluster_key}`,
+        lngLat: [cluster.coord.lon, cluster.coord.lat],
+        count: cluster.feature_count,
+      })),
+    [shownFeatureClusters],
   );
 
   /** 묶음 거품 → 그 자리로 확대(사용자가 고른 이동이라 따라가기를 끄고, 늦은 재맞춤이 되돌리지 않게 한다). */
   const zoomIntoCluster = useCallback(
-    (cluster: FeatureCluster) => {
+    (lngLat: [number, number], expansionZoom: number | null) => {
       const map = mapRef.current;
       if (!map) return;
       notifyUserMove();
       userMovedRef.current = true;
       setSelectedFeature(null);
-      map.flyTo({
-        center: [cluster.coord.lon, cluster.coord.lat],
-        zoom: clusterFlyZoom(map.getZoom()),
-      });
+      map.flyTo({ center: lngLat, zoom: clusterFlyZoom(map.getZoom(), expansionZoom) });
     },
     [notifyUserMove],
   );
@@ -830,6 +831,7 @@ function useTripMapViewModel({
     detailFeatureId,
     featurePoints,
     featureClusterPoints,
+    shownFeatureClusters,
     zoomIntoCluster,
     handleLoad,
     handleMouseDown,
@@ -892,6 +894,7 @@ function TripMapViewView0({ viewModel }: { viewModel: TripMapViewView0Model }) {
     detailFeatureId,
     featurePoints,
     featureClusterPoints,
+    shownFeatureClusters,
     zoomIntoCluster,
     handleLoad,
     handleMouseDown,
@@ -1054,16 +1057,10 @@ function TripMapViewView0({ viewModel }: { viewModel: TripMapViewView0Model }) {
               }}
             />
           )}
-          {/* 서버 묶음은 그대로 그린다 — 다시 묶지 않는다(FeatureClusterPoint 설명). */}
-          {showFeatures &&
-            featureClusterPoints.map(({ id, cluster }) => (
-              <ServerClusterBubble
-                key={id}
-                lngLat={[cluster.coord.lon, cluster.coord.lat]}
-                count={cluster.feature_count}
-                onClick={() => zoomIntoCluster(cluster)}
-              />
-            ))}
+          {/* 서버 묶음 — 탐색 지도와 같은 층(장소 마커와 섞지 않고, 겹치는 묶음끼리는 장소 수 합으로 합친다). */}
+          {showFeatures && (
+            <ServerClusterBubbleLayer clusters={featureClusterPoints} onZoomInto={zoomIntoCluster} />
+          )}
           <TripMapUserLocation viewModel={viewModel} />
           {transport.visible && (
             <TransportMarkers
@@ -1097,7 +1094,7 @@ function TripMapViewView0({ viewModel }: { viewModel: TripMapViewView0Model }) {
               {point.feature.name}
             </span>
           ))}
-          {featureClusterPoints.map(({ cluster }) => (
+          {shownFeatureClusters.map((cluster) => (
             <span
               key={cluster.cluster_key}
               data-testid="trip-map-feature-cluster"

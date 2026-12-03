@@ -319,6 +319,12 @@ export interface InBoundsItem {
   coord: { lon: number; lat: number } | null;
 }
 
+export interface InBoundsClusterPoint {
+  count: number;
+  lon: number;
+  lat: number;
+}
+
 export function isInBoundsResponse(res: Response): boolean {
   return res.request().method() === 'GET' && new URL(res.url()).pathname.endsWith('/features/in-bounds');
 }
@@ -327,11 +333,16 @@ export async function readInBounds(res: Response): Promise<{
   bbox: string | null;
   items: InBoundsItem[];
   clusters: number;
-  /** 서버 묶음마다 장소 수(`feature_count`), 응답 순서. */
-  clusterCounts: number[];
+  /** 서버 묶음마다 장소 수(`feature_count`)와 자리, 응답 순서. */
+  clusterPoints: InBoundsClusterPoint[];
 }> {
   const url = new URL(res.url());
-  type Body = { data?: { items?: InBoundsItem[]; clusters?: { feature_count?: number }[] } };
+  type Body = {
+    data?: {
+      items?: InBoundsItem[];
+      clusters?: { feature_count?: number; coord?: { lon: number; lat: number } }[];
+    };
+  };
   let json: Body;
   try {
     json = (await res.json()) as Body;
@@ -346,7 +357,11 @@ export async function readInBounds(res: Response): Promise<{
     bbox: url.searchParams.get('bbox'),
     items: json.data?.items ?? [],
     clusters: clusters.length,
-    clusterCounts: clusters.map((c) => c.feature_count ?? 0),
+    clusterPoints: clusters.map((c) => ({
+      count: c.feature_count ?? 0,
+      lon: c.coord?.lon ?? Number.NaN,
+      lat: c.coord?.lat ?? Number.NaN,
+    })),
   };
 }
 

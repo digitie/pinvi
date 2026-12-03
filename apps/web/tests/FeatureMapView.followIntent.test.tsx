@@ -14,6 +14,10 @@ const h = vi.hoisted(() => ({
   notifyUserMove: vi.fn(),
   /** 클라이언트 묶음(ClusterLayer)에 넘어간 point id — 서버 묶음은 여기 오면 안 된다. */
   clientClustered: [] as string[],
+  /** 서버 묶음 층(`ServerClusterBubbleLayer`, 반경 44)에 넘어간 point id. */
+  serverLayer: [] as string[],
+  /** true면 서버 묶음 층의 점을 모두 한 거품으로 합쳐 그린다(화면 충돌 합치기 대역, 풀림 줌 12). */
+  mergeServer: false,
   inBoundsItems: [] as unknown[],
   inBoundsClusters: [{ cluster_key: 'c-1', coord: { lon: 127.2, lat: 37.7 }, feature_count: 12 }] as unknown[],
 }));
@@ -38,11 +42,26 @@ vi.mock('@/components/map/vworldPrimitives', () => ({
   ClusterLayer: ({
     points,
     renderMarker,
+    renderCluster,
+    radius,
   }: {
-    points: { id: string }[];
+    points: { id: string; lngLat: [number, number] }[];
     renderMarker: (point: unknown) => ReactNode;
+    renderCluster?: (cluster: unknown, count: number, index: unknown) => ReactNode;
+    radius?: number;
   }) => {
-    h.clientClustered.push(...points.map((point) => point.id));
+    (radius === 44 ? h.serverLayer : h.clientClustered).push(...points.map((point) => point.id));
+    if (radius === 44 && h.mergeServer && renderCluster && points.length > 1) {
+      const index = {
+        getLeaves: () => points.map((point) => ({ properties: point })),
+        getClusterExpansionZoom: () => 12,
+      };
+      const merged = {
+        properties: { cluster: true, cluster_id: 7, point_count: points.length },
+        geometry: { type: 'Point', coordinates: [127.12, 37.28] },
+      };
+      return <>{renderCluster(merged, points.length, index)}</>;
+    }
     return (
       <>
         {points.map((point) => (
@@ -177,6 +196,8 @@ afterEach(() => {
   h.onContextMenu = null;
   h.onSearchSelect = null;
   h.clientClustered = [];
+  h.serverLayer = [];
+  h.mergeServer = false;
   h.inBoundsItems = [];
   h.inBoundsClusters = [{ cluster_key: 'c-1', coord: { lon: 127.2, lat: 37.7 }, feature_count: 12 }];
 });
@@ -238,16 +259,16 @@ describe('FeatureMapView — 사용자가 고른 이동은 옮기기 직전에 �
   });
 });
 
-// #857 후속: 탐색 지도도 여행 지도처럼 서버 묶음을 클라이언트에서 다시 묶지 않는다. 예전에는 묶음과 장소를 한 `ClusterLayer`에
+// #857 후속: 탐색 지도도 여행 지도처럼 서버 묶음을 장소와 섞어 묶지 않는다(공용 `ServerClusterBubbleLayer`). 예전에는 묶음과 장소를 한 `ClusterLayer`에
 // 섞어 이웃 시군구 묶음이 한 거품("2" — 묶음 수)으로 합쳐졌고, 그 거품은 라이브러리가 직접 확대해 따라가기 해제를 건너뛰었다.
-describe('FeatureMapView — 서버 묶음은 다시 묶지 않고 그대로 그린다', () => {
+describe('FeatureMapView — 서버 묶음은 장소와 섞지 않고 공용 서버 묶음 층으로 그린다', () => {
   const NEIGHBORS = [
     { cluster_key: '41463', coord: { lon: 127.11, lat: 37.27 }, feature_count: 4 },
     { cluster_key: '41465', coord: { lon: 127.13, lat: 37.29 }, feature_count: 3 },
   ];
   const bubbles = () => screen.getAllByRole('button', { name: /곳 묶음 — 눌러 확대$/ });
 
-  it('이웃 묶음도 응답 묶음마다 거품 하나, 개수 라벨은 장소 수 — ClusterLayer에는 장소만 간다', async () => {
+  it('서버 묶음은 장소와 다른 층(반경 44)으로 가고, 합쳐지지 않은 묶음은 묶음마다 거품 하나·라벨은 장소 수', async () => {
     h.map = fakeMap();
     h.inBoundsClusters = NEIGHBORS;
     h.inBoundsItems = [
@@ -265,6 +286,8 @@ describe('FeatureMapView — 서버 묶음은 다시 묶지 않고 그대로 그
     expect(bubbles().map((el) => el.dataset.label)).toEqual(['4곳', '3곳']);
     expect(h.clientClustered).toContain('f-giheung');
     expect(h.clientClustered.filter((id) => id === '41463' || id === '41465')).toEqual([]);
+    expect(h.serverLayer).toEqual(expect.arrayContaining(['41463', '41465']));
+    expect(h.serverLayer).not.toContain('f-giheung');
     // 숨은 범례(live 검사용)는 그대로 묶음도 나열한다.
     expect(
       screen
@@ -283,6 +306,21 @@ describe('FeatureMapView — 서버 묶음은 다시 묶지 않고 그대로 그
     fireEvent.click(bubbles()[1]!);
     expectNotifiedBeforeFly(map);
     expect(map.flyTo).toHaveBeenCalledWith({ center: [127.13, 37.29], zoom: 11 });
+  });
+
+  it('화면에서 겹쳐 합친 거품은 장소 수 합을 달고, 누르면 따라가기를 끈 뒤 max(+2, 풀림 줌)으로 간다', async () => {
+    const map = fakeMap();
+    h.map = map;
+    h.inBoundsClusters = NEIGHBORS;
+    h.mergeServer = true;
+    render(<FeatureMapView apiKey="test" />);
+    const merged = await screen.findByRole('button', { name: '7곳 묶음 — 눌러 확대' });
+    expect(merged).toHaveAttribute('data-label', '7곳');
+    expect(bubbles()).toHaveLength(1);
+    fireEvent.click(merged);
+    expectNotifiedBeforeFly(map);
+    // 지금 줌 9 → +2는 11, 합침이 풀리는 줌 12가 더 크다.
+    expect(map.flyTo).toHaveBeenCalledWith({ center: [127.12, 37.28], zoom: 12 });
   });
 
   it('묶음만 온 범위에서는 빈 결과 문구가 없다', async () => {

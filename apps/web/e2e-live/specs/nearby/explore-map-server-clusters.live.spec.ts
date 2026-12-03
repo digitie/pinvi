@@ -1,22 +1,22 @@
 /**
- * NEAR-049..050 — 줄인 탐색 지도(z8, 수도권~충청)의 서버 묶음은 다시 묶지 않고 응답 묶음마다 거품 하나로 그린다(prod, read-only).
+ * NEAR-049..050 — 줄인 탐색 지도(z8, 수도권~충청)의 서버 묶음 거품: 장소 마커와 섞어 묶지 않고, 겹치는 묶음끼리만 장소 수 합으로
+ * 합친다(prod, read-only).
  *
- * #857(NEAR-048)이 여행 지도를 고치며 남긴 후속이다. 탐색 지도(`FeatureMapView`)는 서버 묶음과 장소를 한 `ClusterLayer`에
- * 섞어 클라이언트에서 **다시 묶었다**. 그래서 이웃 시군구 묶음이 한 거품으로 합쳐져 거품 숫자가 "장소 수"가 아니라 "묶음 수"가
- * 되었고, 합쳐진 거품을 누르면 라이브러리가 직접 확대해 공용 확대(`clusterFlyZoom`, 따라가기 해제)를 건너뛰었다. 이제 탐색 지도도
- * 여행 지도처럼 서버 묶음을 `ServerClusterBubble`로 그대로 그린다(`splitServerClusters`). 장소만 클라이언트에서 묶는다.
+ * #857(NEAR-048)의 후속이다. 탐색 지도(`FeatureMapView`)는 서버 묶음과 장소를 한 `ClusterLayer`에 섞어 묶었다. 그래서 합쳐진
+ * 거품 숫자가 "장소 수"가 아니라 "점 개수"(묶음 수)였고, 누르면 라이브러리가 직접 확대해 공용 확대(따라가기 해제 +
+ * `clusterFlyZoom`)를 건너뛰었다. 이제 탐색 지도·여행 지도가 같은 `ServerClusterBubbleLayer`를 쓴다 — 서버 묶음끼리만 화면
+ * 충돌을 합치고(반경 44px, z13까지), 합친 거품에는 장소 수 합을 단다. 화면 밖 묶음은 그리지 않는다.
+ *
+ * 검사(`helpers/serverClusters.ts`): 그린 거품 라벨 'N곳'의 합 = 지금 화면 안 응답 묶음의 `feature_count` 합(합쳐도 장소 수는
+ * 그대로다), 거품 수는 1 이상·화면 안 묶음 수 이하. 거품 수와 라벨은 함께 기다린다.
  *
  * - NEAR-049: '전체'(칩 없음) — 탐색 지도는 '전체'에서도 묶음을 그린다(여행 지도는 칩을 고른 때만, #857 소유자 결정).
- *   그린 거품 수 = 응답 clusters 수, 거품 라벨 "N곳"의 N 모음 = 응답 `feature_count` 모음.
- * - NEAR-050: '휴게소' 칩 — 같은 검사 + 빈 결과 문구 없음 + 화면 가운데 거품을 누르면 더 큰 zoom으로 다시 부르고, 그 응답의
- *   묶음도 다시 묶지 않고 그린다.
- *
- * 거품은 DOM 마커라 화면 밖(조회 bbox 안)이어도 센다 — NEAR-048과 같은 방식. 교통 마커의 클라이언트 묶음("N개 위치 묶음
- * 펼치기")은 이름이 달라 세지 않는다.
+ * - NEAR-050: '휴게소' 칩 — 같은 검사 + 빈 결과 문구 없음 + 가려지지 않은(`elementFromPoint`) 가운데 거품을 누르면 적어도 두
+ *   단계 더 큰 zoom(`max(+2, 합침이 풀리는 줌)`)으로 다시 부르고, 그 응답에도 같은 검사.
  *
  * UI reference: apps/web/components/map/FeatureMapView.tsx(`feature-map-frame`, `feature-map-empty`, 숨은 범례
- * `feature-map-marker-style[data-kind=cluster]`), apps/web/components/map/ServerClusterBubble.tsx(aria-label "N곳 묶음 — 눌러 확대",
- * 늘 보이는 라벨 "N곳"), apps/web/lib/exploreMapPoints.ts(`splitServerClusters`, `clusterFlyZoom` +2).
+ * `feature-map-marker-style[data-kind=cluster]` — 응답 묶음마다 하나), apps/web/components/map/ServerClusterBubble.tsx
+ * (`ServerClusterBubbleLayer`, aria-label "N곳 묶음 — 눌러 확대"), apps/web/lib/exploreMapPoints.ts(`clusterFlyZoom`).
  *
  * Read-only: 지도 이동·칩·거품 누르기만 한다.
  */
@@ -24,6 +24,7 @@ import { expect, test, type Page, type Response } from '@playwright/test';
 import { renderedMap, waitForCamera } from '../../helpers/mapCamera';
 import { loginAsUser, shot } from '../../helpers/live';
 import { explore, gotoExplore, isInBoundsResponse, readInBounds } from '../../helpers/search';
+import { clickableServerBubble, expectServerBubblesMatch } from '../../helpers/serverClusters';
 
 test.setTimeout(180_000);
 
@@ -41,16 +42,8 @@ const allKinds = (r: Response) =>
 const restAreaOnly = (r: Response) =>
   isInBoundsResponse(r) && params(r).getAll('category_groups').join(',') === REST_AREA_GROUP;
 
-/** 탐색 지도의 서버 묶음 거품(`ServerClusterBubble`). */
-const clusterBubbles = (page: Page) =>
-  page.getByTestId('feature-map-frame').getByRole('button', { name: /곳 묶음 — 눌러 확대$/ });
-
-/** 그린 거품 라벨("N곳")의 N — 정렬해 응답 `feature_count`와 견준다. */
-async function bubbleCounts(page: Page): Promise<number[]> {
-  const texts = await clusterBubbles(page).allTextContents();
-  return texts.map((t) => Number(/(\d+)곳/.exec(t)?.[1] ?? NaN)).sort((a, b) => a - b);
-}
-const sorted = (xs: number[]) => [...xs].sort((a, b) => a - b);
+const frame = (page: Page) => page.getByTestId('feature-map-frame');
+const sum = (xs: { count: number }[]) => xs.reduce((acc, x) => acc + x.count, 0);
 
 /** 지도를 VIEW로 옮기고, 그 화면의 조회 응답(`match`)을 돌려준다. */
 async function jumpToView(page: Page, match: (r: Response) => boolean): Promise<Response> {
@@ -61,52 +54,19 @@ async function jumpToView(page: Page, match: (r: Response) => boolean): Promise<
   return res;
 }
 
-/** 그린 거품이 응답 묶음과 하나씩 맞는다 — 수와 개수 모음 모두(클라이언트 재묶음이면 수가 줄고 숫자가 묶음 수가 된다). */
-async function expectBubblesMatch(page: Page, clusterCounts: number[], what: string) {
-  await expect(clusterBubbles(page), `${what}: 그린 묶음 거품 수 = 응답 clusters 수`).toHaveCount(
-    clusterCounts.length,
-    {
-      timeout: 15_000,
-    },
-  );
-  expect(await bubbleCounts(page), `${what}: 거품 라벨 N곳 = 응답 feature_count`).toEqual(
-    sorted(clusterCounts),
-  );
-  // 숨은 범례(live 검사용)도 같은 묶음을 나열한다.
+/** 숨은 범례(live 검사용)는 합치기 전 응답 묶음을 하나씩 나열한다. */
+async function expectLegendClusters(page: Page, n: number) {
   await expect(
     page.locator('[data-testid="feature-map-marker-style"][data-kind="cluster"]'),
-  ).toHaveCount(clusterCounts.length);
+  ).toHaveCount(n);
 }
 
-/** 지도 화면 가운데에 가장 가까운 거품 — 모바일 검색창·칩 줄 같은 오버레이 밑의 거품을 피한다. */
-async function centralBubble(page: Page) {
-  const canvas = await explore.canvas(page).boundingBox();
-  if (!canvas) throw new Error('map canvas has no bounding box');
-  const cx = canvas.x + canvas.width / 2;
-  const cy = canvas.y + canvas.height / 2;
-  const bubbles = clusterBubbles(page);
-  const n = await bubbles.count();
-  let best = -1;
-  let bestDistance = Number.POSITIVE_INFINITY;
-  for (let i = 0; i < n; i += 1) {
-    const b = await bubbles.nth(i).boundingBox();
-    if (!b) continue;
-    const d = Math.hypot(b.x + b.width / 2 - cx, b.y + b.height / 2 - cy);
-    if (d < bestDistance) {
-      bestDistance = d;
-      best = i;
-    }
-  }
-  expect(best, '화면에 보이는 묶음 거품이 있다').toBeGreaterThanOrEqual(0);
-  return bubbles.nth(best);
-}
-
-test.describe('NEAR explore map — server clusters drawn as-is (no client re-clustering)', () => {
+test.describe('NEAR explore map — server cluster bubbles (merged by count sum, not mixed with places)', () => {
   test.beforeEach(async ({ page }) => {
     await loginAsUser(page);
   });
 
-  test("NEAR-049 줄인 탐색 지도(z8) '전체' → 응답 묶음마다 거품 하나, 라벨 N곳 = 묶음 장소 수", async ({
+  test("NEAR-049 줄인 탐색 지도(z8) '전체' → 거품 라벨 합 = 화면 안 응답 묶음 장소 수 합", async ({
     page,
   }, ti) => {
     await gotoExplore(page);
@@ -114,21 +74,22 @@ test.describe('NEAR explore map — server clusters drawn as-is (no client re-cl
     expect(res.status(), "'전체' in-bounds HTTP").toBe(200);
     const zoom = zoomOf(res);
     const body = await readInBounds(res);
-    ti.annotations.push({
-      type: 'explore-all-zoomed-out',
-      description: `zoom=${zoom} bbox=${body.bbox} items=${body.items.length} clusters=${body.clusters} sum=${body.clusterCounts.reduce((a, b) => a + b, 0)}`,
-    });
     expect(
       body.clusters,
       '수도권~충청 z8 전체는 서버 묶음으로 온다 — 0이면 Map 묶음 계약·데이터 문제',
     ).toBeGreaterThan(0);
 
-    await expectBubblesMatch(page, body.clusterCounts, "'전체'");
+    const drawn = await expectServerBubblesMatch(frame(page), body.clusterPoints, "'전체'");
+    ti.annotations.push({
+      type: 'explore-all-zoomed-out',
+      description: `zoom=${zoom} bbox=${body.bbox} items=${body.items.length} clusters=${body.clusters} sum=${sum(body.clusterPoints)} onScreen=${drawn.onScreen} onScreenSum=${drawn.expectedSum} bubbles=${drawn.drawn}`,
+    });
+    await expectLegendClusters(page, body.clusters);
     await expect(explore.empty(page)).toHaveCount(0);
     await shot(page, 'NEAR-049', 'explore-all-clusters');
   });
 
-  test("NEAR-050 줄인 탐색 지도(z8) '휴게소' 칩 → 묶음 그대로, 빈 문구 없음, 거품 → 더 큰 zoom 재조회", async ({
+  test("NEAR-050 줄인 탐색 지도(z8) '휴게소' 칩 → 거품 라벨 합 = 장소 수 합, 빈 문구 없음, 거품 → 더 큰 zoom 재조회", async ({
     page,
   }, ti) => {
     await gotoExplore(page);
@@ -143,10 +104,6 @@ test.describe('NEAR explore map — server clusters drawn as-is (no client re-cl
     expect(res.status(), "'휴게소' 칩 in-bounds HTTP").toBe(200);
     const zoom = zoomOf(res);
     const body = await readInBounds(res);
-    ti.annotations.push({
-      type: 'explore-rest-area-zoomed-out',
-      description: `zoom=${zoom} bbox=${body.bbox} items=${body.items.length} clusters=${body.clusters} counts=${body.clusterCounts.join('+')}`,
-    });
     expect(zoom, '줄인 화면의 조회다(z ≤ 9)').toBeLessThanOrEqual(9);
     expect(
       body.items.length + body.clusters,
@@ -159,13 +116,17 @@ test.describe('NEAR explore map — server clusters drawn as-is (no client re-cl
       "'휴게소' 칩은 고속도로 휴게소 장소만 준다",
     ).toEqual([]);
 
-    await expectBubblesMatch(page, body.clusterCounts, "'휴게소'");
+    const drawn = await expectServerBubblesMatch(frame(page), body.clusterPoints, "'휴게소'");
+    ti.annotations.push({
+      type: 'explore-rest-area-zoomed-out',
+      description: `zoom=${zoom} bbox=${body.bbox} items=${body.items.length} clusters=${body.clusters} sum=${sum(body.clusterPoints)} onScreenSum=${drawn.expectedSum} bubbles=${drawn.drawn}`,
+    });
+    await expectLegendClusters(page, body.clusters);
     await expect(explore.empty(page)).toHaveCount(0);
     await shot(page, 'NEAR-050', 'explore-rest-area-clusters');
 
-    if (body.clusters > 0) {
-      const bubble = await centralBubble(page);
-      await expect(bubble).toBeVisible({ timeout: 15_000 });
+    if (drawn.drawn > 0) {
+      const bubble = await clickableServerBubble(frame(page), explore.canvas(page));
       const next = page.waitForResponse((r) => restAreaOnly(r) && zoomOf(r) > zoom, {
         timeout: 45_000,
       });
@@ -173,14 +134,19 @@ test.describe('NEAR explore map — server clusters drawn as-is (no client re-cl
       const nextRes = await next;
       expect(nextRes.status()).toBe(200);
       const nextZoom = zoomOf(nextRes);
-      // 공용 확대(`clusterFlyZoom`)는 두 단계다 — 라이브러리 묶음 확대가 아니다.
-      expect(nextZoom - zoom, '거품을 누르면 두 단계 확대(clusterFlyZoom)').toBe(2);
+      // 공용 확대 `clusterFlyZoom` = max(+2, 합침이 풀리는 줌), 상한 17 — 라이브러리 기본 확대가 아니다.
+      expect(nextZoom - zoom, '거품을 누르면 적어도 두 단계 확대(clusterFlyZoom)').toBeGreaterThanOrEqual(2);
+      expect(nextZoom).toBeLessThanOrEqual(17);
       const after = await readInBounds(nextRes);
+      const afterDrawn = await expectServerBubblesMatch(
+        frame(page),
+        after.clusterPoints,
+        "'휴게소' 확대 뒤",
+      );
       ti.annotations.push({
         type: 'explore-rest-area-zoom-in',
-        description: `zoom=${nextZoom} items=${after.items.length} clusters=${after.clusters}`,
+        description: `zoom=${nextZoom} items=${after.items.length} clusters=${after.clusters} onScreenSum=${afterDrawn.expectedSum} bubbles=${afterDrawn.drawn}`,
       });
-      await expectBubblesMatch(page, after.clusterCounts, "'휴게소' 확대 뒤");
       if (after.items.length + after.clusters > 0) await expect(explore.empty(page)).toHaveCount(0);
       await shot(page, 'NEAR-050', 'explore-rest-area-zoom-in');
     }

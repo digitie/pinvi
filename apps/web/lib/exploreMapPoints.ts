@@ -41,9 +41,13 @@ export const CLUSTER_ZOOM_STEP = 2;
 /** 묶음 확대의 상한 줌. */
 export const CLUSTER_MAX_FLY_ZOOM = 17;
 
-/** 묶음 거품을 눌렀을 때 갈 줌. */
-export function clusterFlyZoom(currentZoom: number): number {
-  return Math.min(currentZoom + CLUSTER_ZOOM_STEP, CLUSTER_MAX_FLY_ZOOM);
+/**
+ * 묶음 거품을 눌렀을 때 갈 줌 — 지금 줌 + 2. 화면에서 합친 거품이면 그 합침이 풀리는 줌(`expansionZoom`,
+ * supercluster `getClusterExpansionZoom`)보다 낮지 않게 — 눌렀는데 같은 합친 거품이 그대로 남지 않는다. 상한 17.
+ */
+export function clusterFlyZoom(currentZoom: number, expansionZoom?: number | null): number {
+  const target = Math.max(currentZoom + CLUSTER_ZOOM_STEP, expansionZoom ?? Number.NEGATIVE_INFINITY);
+  return Math.min(target, CLUSTER_MAX_FLY_ZOOM);
 }
 
 /** 묶음 거품에 늘 보이는 개수 라벨("N곳"). */
@@ -97,11 +101,11 @@ export function toExplorePoints(data: FeaturesInBoundsResponse): ExploreMapPoint
 }
 
 /**
- * 지도 point → 클라이언트에서 묶을 장소 point(`features`)와 **그대로 그릴** 서버 묶음(`clusters`).
+ * 탐색 지도 point → 장소 point(`features`, 장소 `ClusterLayer`)와 서버 묶음(`clusters`, `ServerClusterBubbleLayer`).
  *
- * 서버 묶음은 Map이 이미 행정구역(시도·시군구·읍면동) 단위로 센 것이라 클라이언트 `ClusterLayer`로 다시 묶지 않는다.
- * 다시 묶으면 이웃 묶음이 한 거품으로 합쳐져 개수가 "장소 수"가 아니라 "묶음 수"가 되고, 그 거품을 누르면 라이브러리가
- * 직접 확대해 공용 확대(`clusterFlyZoom`·따라가기 해제)를 건너뛴다(#857 리뷰 — 여행 지도와 같은 규칙).
+ * 둘을 한 `ClusterLayer`에 섞지 않는다. 섞으면 라이브러리 기본 거품이 장소와 서버 묶음을 "점 개수"로 세어 장소 수가 아닌
+ * 숫자를 달고, 누르면 라이브러리가 직접 확대해 공용 확대(`clusterFlyZoom`·따라가기 해제)를 건너뛴다(#857 후속). 서버 묶음끼리의
+ * 화면 충돌 합치기는 `ServerClusterBubbleLayer`가 장소 수 합으로 한다.
  */
 export function splitServerClusters(points: readonly ExploreMapPoint[]): {
   features: ExploreMapPoint[];

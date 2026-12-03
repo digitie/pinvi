@@ -1,7 +1,11 @@
-## 2026-12-04 (claude) — 탐색 지도 서버 묶음 재묶음 제거(#857 후속) — 다음 한 작업
+## 2026-12-04 (claude) — 서버 묶음 거품 층 공용화(#857 후속, #859) — 다음 한 작업
 
 - 브랜치 `feat/explore-map-server-clusters`. 세부는 journal 같은 날짜 항목.
-- 다음 한 작업: PR CI green → 리뷰 → 머지 → web 배포 → live NEAR-049·050(`--area nearby --grep 'NEAR-049|NEAR-050'`, desktop·mobile).
+- 다음 한 작업: PR CI green → 재리뷰 → 머지 → web 배포 → live NEAR-048·049·050
+  (`--area nearby --project desktop --project mobile --grep 'NEAR-04[89]|NEAR-050'`).
+- 후속(이 PR 밖): ① 지도 표식 "지도 표식 건너뛰기" skip link + 묶음 확대 뒤 포커스 복귀(키보드·화면 읽기 사용자가 거품 수십 개를
+  탭으로 지나야 한다). ② `FeatureMapView` 장소 `ClusterLayer`에 `renderCluster`가 없어 장소 묶음(라이브러리 기본 거품)을 누르면
+  `notifyUserMove` 없이 확대한다 — 따라가기 중이면 다음 위치 갱신이 되돌릴 수 있다.
 
 ## 2026-12-03 (claude) — 모바일 설치용 APK EAS 빌드 — 다음 한 작업
 
