@@ -22,7 +22,7 @@
  * UI reference: apps/web/lib/exploreKindFilters.ts(`EXPLORE_CATEGORY_GROUPS` '휴게소' 06040100),
  * ExploreFeatureMarker.tsx(`data-interaction-id="feature:<id>"`), RestAreaPlaceInsights.tsx
  * (`feature-detail-card-body-rest-area-fuel-station`). API: apps/api/app/api/v1/transport.py(`/transport/rest-areas/{state_feature_id}` —
- * Map #1604 transport_ref, 키 없는 Map이면 임시 폴백 `/transport/rest-areas/by-place`),
+ * 카드 `transport_ref.kind="rest_area"`의 상태 id로만 부른다 — 이름 매칭 폴백 `/by-place`는 #854에서 걷었다),
  * packages/schemas/src/transport.ts(`RestAreaPlaceDetailResponseSchema`, `TransportLayerResultSchema.fuel_price_freshness`).
  */
 import { expect, test, type Response } from '@playwright/test';
@@ -116,7 +116,7 @@ interface RestAreaCard {
 }
 
 /**
- * 휴게소 상세 응답 — 정상 경로 `/transport/rest-areas/{state_feature_id}`와 폴백 `/by-place`가 같은 `TransportDetailResponse`다
+ * 휴게소 상세 응답 — `/transport/rest-areas/{state_feature_id}`의 `TransportDetailResponse`
  * (packages/schemas/src/transport.ts). `item.fuel_prices`는 늘 목록(PinVi #848).
  */
 interface RestAreaDetailBody {
@@ -126,8 +126,8 @@ interface RestAreaDetailBody {
   };
 }
 
-/** 휴게소 상세 경로 — 상태 id(`f_…`) 또는 이름 매칭 폴백. 레이어 상세(`/rest-areas/{id}` 외 경로)와 가른다. */
-const REST_AREA_DETAIL_RE = /\/transport\/rest-areas\/(by-place|f_[A-Za-z0-9_-]+)$/;
+/** 휴게소 상세 경로 — 상태 id 하나(`RestAreaTransportRefSchema.state_feature_id`와 같은 문자 집합). */
+const REST_AREA_DETAIL_RE = /\/transport\/rest-areas\/[A-Za-z0-9_-]+$/;
 
 test.describe('NEAR 휴게소 유가 연결(prod read-only)', () => {
   test.beforeEach(async ({ page }) => {
@@ -287,17 +287,21 @@ test.describe('NEAR 휴게소 유가 연결(prod read-only)', () => {
       card.rest_area_insights_available,
       '상세 카드 rest_area_insights_available=true(PINVI_KOR_TRAVEL_MAP_TRANSPORT_ENABLED 켜짐 + 이 기능 배포)',
     ).toBe(true);
+    // #854 뒤 휴게소 칸은 Map `transport_ref`(rest_area)가 있어야만 열린다 — 이름 매칭 폴백은 없다.
+    const ref = card.transport_ref;
+    expect(
+      ref?.kind,
+      `${card.name} 상세 카드에 transport_ref(rest_area)가 없다 — Map 휴게소 identity(0615 연결)가 이 장소에 안 붙었다`,
+    ).toBe('rest_area');
+    expect(ref!.state_feature_id, 'transport_ref.state_feature_id').toBeTruthy();
 
     const res = await restAreaRes;
-    expect(
-      res,
-      '휴게소 상세 요청(/transport/rest-areas/{id} 또는 /by-place)이 있다',
-    ).not.toBeNull();
+    expect(res, '휴게소 상세 요청(/transport/rest-areas/{state_feature_id})이 있다').not.toBeNull();
     const path = new URL(res!.url()).pathname;
-    // Map #1604 transport_ref가 있으면 상태 id 경로여야 한다(이름 매칭 폴백을 쓰지 않는다).
-    if (card.transport_ref?.kind === 'rest_area') {
-      expect(path, 'transport_ref가 있으면 상태 id로 부른다').toMatch(/\/rest-areas\/f_/);
-    }
+    expect(
+      path.endsWith(`/rest-areas/${ref!.state_feature_id}`),
+      `transport_ref 상태 id로 부른다(path=${path}, state_feature_id=${ref!.state_feature_id})`,
+    ).toBe(true);
     expect(res!.status(), `${path} HTTP`).toBe(200);
     const body = (await res!.json()) as RestAreaDetailBody;
     const stations = body.data.item.fuel_prices;
