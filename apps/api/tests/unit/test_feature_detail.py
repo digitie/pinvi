@@ -419,28 +419,24 @@ _REST_AREA_REF = {
 
 
 @pytest.mark.parametrize(
-    ("overrides", "map_transport_enabled", "fallback", "expected"),
+    ("overrides", "map_transport_enabled", "expected"),
     [
-        # 이름 매칭 폴백(키 없는 옛 Map).
-        ({}, True, True, True),
+        # Map #1604 transport_ref가 있으면 켠다(상태 id로 바로 부른다) — 좌표와 무관하다.
+        ({"transport_ref": _REST_AREA_REF}, True, True),
+        ({"transport_ref": _REST_AREA_REF, "lon": None, "lat": None}, True, True),
+        # T-REST-AREA-REF ②: 키가 없으면 이름·좌표가 있어도 칸이 없다(이름 매칭 폴백 없음 — 기본 카드만).
+        ({}, True, False),
         # Map transport를 부를 수 없는 배포(플래그 꺼짐 또는 service token 없는 client) — 칸도 요청도 없다.
-        ({}, False, True, False),
-        ({"transport_ref": _REST_AREA_REF}, False, True, False),
+        ({}, False, False),
+        ({"transport_ref": _REST_AREA_REF}, False, False),
         # 고속도로 휴게소가 아닌 장소(음식점).
-        ({"category": "02010000"}, True, True, False),
+        ({"category": "02010000", "transport_ref": _REST_AREA_REF}, True, False),
         # 부모 코드(06040100)는 transport 휴게소 상태가 있는 분류가 아니다 — Map은 06040101만 적재한다.
-        ({"category": "06040100"}, True, True, False),
-        # 좌표가 없으면 이름 매칭을 할 수 없다.
-        ({"lon": None, "lat": None}, True, True, False),
-        # 폴백이 꺼지면 키 없는 휴게소는 칸이 없다.
-        ({}, True, False, False),
-        # Map #1604 transport_ref가 있으면 폴백·좌표와 무관하게 켠다(상태 id로 바로 부른다).
-        ({"transport_ref": _REST_AREA_REF}, True, False, True),
-        ({"transport_ref": _REST_AREA_REF, "lon": None, "lat": None}, True, False, True),
+        ({"category": "06040100", "transport_ref": _REST_AREA_REF}, True, False),
     ],
 )
 def test_rest_area_availability(
-    overrides: dict[str, Any], map_transport_enabled: bool, fallback: bool, expected: bool
+    overrides: dict[str, Any], map_transport_enabled: bool, expected: bool
 ) -> None:
     from app.schemas.feature import PlaceDetailCard
     from app.services.feature_detail import apply_transport_availability
@@ -452,7 +448,6 @@ def test_rest_area_availability(
         card,
         exports_enabled=False,
         map_transport_enabled=map_transport_enabled,
-        rest_area_name_fallback=fallback,
     )
     assert card.rest_area_insights_available is expected
     assert card.airport_insights_available is False
@@ -466,7 +461,7 @@ def test_rest_area_transport_ref_is_typed_and_bad_keys_are_dropped() -> None:
     assert isinstance(card, PlaceDetailCard)
     assert isinstance(card.transport_ref, RestAreaTransportRef)
     assert card.transport_ref.state_feature_id == "f_global_p_0123456789abcdef"
-    # 경로에 넣을 수 없는 상태 id는 키째 버린다(카드는 그대로 — 폴백이 켜져 있으면 이름 매칭으로).
+    # 경로에 넣을 수 없는 상태 id는 키째 버린다(카드는 그대로 — 휴게소 칸은 없다).
     bad = build_detail_card(
         _rest_area_dto(transport_ref={**_REST_AREA_REF, "state_feature_id": "../status"})
     )

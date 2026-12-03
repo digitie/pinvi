@@ -35,30 +35,16 @@ export function useAirportInsights(iata: string | null, kstDay: string) {
 }
 
 /**
- * 휴게소 상세를 찾는 키. 정상 경로는 Map 휴게소 상태 id(`transport_ref.state_feature_id`, Map #1604)이고, 그 키가 없는 옛
- * Map이면 임시 폴백으로 장소 이름·좌표를 보낸다(서버가 근처 500 m에서 이름으로 찾는다 — docs/tasks.md T-REST-AREA-REF).
- */
-export type RestAreaTarget =
-  | { kind: 'state'; stateFeatureId: string }
-  | { kind: 'place'; name: string; lon: number; lat: number };
-
-/**
  * 고속도로 휴게소 장소 상세(소유자 결정 2026-12-02) — 방향별 유가·먹거리·편의시설. 값은 Map transport 표면에서 온다
- * (ADR-086의 "기본 화면 값"). 시트를 열 때 한 번 부른다. 상태 의미는 위와 같다 — 404(이어진 휴게소 없음)·꺼짐은
- * `unavailable`이라 칸이 없고(기본 카드만), 503·시간 초과는 "다시 시도".
+ * (ADR-086의 "기본 화면 값"). 키는 장소 카드의 `transport_ref.state_feature_id`(Map 휴게소 상태 id, Map #1604) 하나다 —
+ * 이름·좌표 매칭 폴백은 걷었다(T-REST-AREA-REF ②). 시트를 열 때 한 번 부른다. 상태 의미는 위와 같다 — 404(이어진
+ * 휴게소 없음)·꺼짐은 `unavailable`이라 칸이 없고(기본 카드만), 503·시간 초과는 "다시 시도".
  */
-export function useRestAreaPlaceInsights(target: RestAreaTarget | null) {
+export function useRestAreaPlaceInsights(stateFeatureId: string | null) {
   const api = transportApi(apiClient);
-  const key =
-    target === null
-      ? null
-      : target.kind === 'state'
-        ? `rest-area:state:${target.stateFeatureId}`
-        : `rest-area:place:${target.name}:${target.lon}:${target.lat}`;
-  return useRemote<TransportDetailResponse>(key, (signal) =>
-    target?.kind === 'state'
-      ? api.detail('rest_area', target.stateFeatureId, { signal })
-      : api.restAreaForPlace(target ?? { name: '', lon: 0, lat: 0 }, { signal }),
+  return useRemote<TransportDetailResponse>(
+    stateFeatureId === null ? null : `rest-area:state:${stateFeatureId}`,
+    (signal) => api.detail('rest_area', stateFeatureId ?? '', { signal }),
   );
 }
 

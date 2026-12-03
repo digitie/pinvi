@@ -4,15 +4,16 @@ import { expect, test, type Locator, type Page } from './fixtures';
 /*
  * 고속도로 휴게소 장소 상세 브라우저 회귀(소유자 결정 2026-12-02) — 지도 '휴게소' 분류 칩으로 고른 휴게소 장소를 열면
  * 상세 시트(`FeatureDetailCardBody` → `TransportPlaceInsights` → `RestAreaPlaceInsights`)에 방향별 주유소 유가(휘발유·
- * 경유·LPG, 관측 시각, 늦은 갱신 안내), 편의시설, 먹거리 요약이 붙는다. 값은 PinVi `/transport/rest-areas/by-place`
- * (Map transport 경유)에서 온다.
+ * 경유·LPG, 관측 시각, 늦은 갱신 안내), 편의시설, 먹거리 요약이 붙는다. 값은 카드의 `transport_ref.state_feature_id`
+ * (Map #1604)로 부르는 PinVi `/transport/rest-areas/{id}`(Map transport 경유)에서 온다.
  *
  * - 응답은 목록 모양이다(Map ADR-136 — 양방향 휴게소는 방향마다 주유소 한 곳). 서버가 옛 단일 객체도 목록으로 편다.
- * - 꺼진 배포(`rest_area_insights_available=false`)는 예전 카드 그대로이고 휴게소 요청이 0건이다.
+ * - 꺼진 배포(`rest_area_insights_available=false`)·`transport_ref`가 없는 카드는 예전 카드 그대로이고 휴게소 요청이 0건이다
+ *   (이름·좌표 매칭 폴백 `/by-place`는 T-REST-AREA-REF ②로 걷었다 — 그 주소로 가는 요청도 0건이어야 한다).
  * - 404(이어진 휴게소 없음)는 칸이 없고 기본 카드가 남는다. 503은 "다시 시도".
  * - 시트는 실지도 canvas가 있어야 마커를 누를 수 있어 `test:e2e:map-canvas`(이름 접두어 "휴게소 장소 상세 시트")에서만 돈다.
  *
- * PinVi API는 `page.route`로 대신한다(서버 투영·이름 매칭은 api `test_rest_area_place_api.py`가 고정한다).
+ * PinVi API는 `page.route`로 대신한다(서버 투영은 api `test_rest_area_place_api.py`가 고정한다).
  */
 
 const isFetch = (resourceType: string) => ['fetch', 'xhr'].includes(resourceType);
@@ -46,7 +47,7 @@ const freshness = (dataset: string, stale = false) => ({
 });
 
 /**
- * `/transport/rest-areas/by-place` 응답 — `/rest-areas/{id}`와 같은 `TransportDetailResponse`. 휴게소 항목의 `fuel_prices`는
+ * `/transport/rest-areas/{state_feature_id}` 응답(`TransportDetailResponse`). 휴게소 항목의 `fuel_prices`는
  * 방향별 주유소 둘(목록 모양, Map ADR-136) — 실제 원천 행: 괄호가 이름 가운데에 오고 원천 direction은 괄호와 어긋난다
  * (평택(평택)주유소의 direction "제천"). 표시 이름 "평택 방향"은 웹이 마지막 괄호에서 만든다(`@pinvi/domain`, #848).
  */
@@ -150,8 +151,8 @@ async function fulfill(route: Route, override: Override | undefined): Promise<vo
 }
 
 /**
- * 휴게소 요청 기록 — 배열은 이름 매칭 폴백(`/by-place`) query, `.state`는 상태 id 경로(`/rest-areas/{id}`, Map #1604
- * transport_ref). `override.current`를 시험 도중 바꾸면 다음 요청부터 반영된다.
+ * 휴게소 요청 기록 — 배열은 걷은 이름 매칭 폴백(`/by-place`)으로 간 요청(늘 0건이어야 한다), `.state`는 상태 id 경로
+ * (`/rest-areas/{id}`, Map #1604 transport_ref). `override.current`를 시험 도중 바꾸면 다음 요청부터 반영된다.
  */
 async function mockRoutes(
   page: Page,
@@ -231,7 +232,13 @@ async function openRestAreaSheet(page: Page): Promise<Locator> {
   return sheet;
 }
 
-const ON = { rest_area_insights_available: true };
+const REST_AREA_REF = {
+  kind: 'rest_area',
+  natural_key: '평택(평택)::::',
+  state_feature_id: 'f_global_p_0123456789abcdef',
+  std_rest_code: '000123',
+};
+const ON = { rest_area_insights_available: true, transport_ref: REST_AREA_REF };
 
 const horizontalOverflow = (page: Page) =>
   page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
@@ -239,7 +246,7 @@ const horizontalOverflow = (page: Page) =>
 test.describe('휴게소 장소 상세 시트 — 방향별 유가·먹거리(2026-12-02)', () => {
   test.use({ viewport: { width: 1440, height: 900 } });
 
-  test('휴게소 장소 상세 시트 — 휴게소 칩 → 평택휴게소(이름 매칭 폴백): 방향별 원 단위 유가, 관측 시각, 늦은 갱신, 편의시설, 먹거리', async ({
+  test('휴게소 장소 상세 시트 — 휴게소 칩 → 평택휴게소(transport_ref 상태 id): 방향별 원 단위 유가, 관측 시각, 늦은 갱신, 편의시설, 먹거리', async ({
     page,
   }) => {
     const calls = await mockRoutes(page, ON);
@@ -282,30 +289,22 @@ test.describe('휴게소 장소 상세 시트 — 방향별 유가·먹거리(20
     await expect(food.getByTestId('rest-area-food-price-range')).toContainText('메뉴 41개');
     await expect(food.getByTestId('rest-area-food-source')).toContainText('한국도로공사');
 
-    // 장소 이름·좌표로 한 번만 부른다(장소 UUID는 보내지 않는다 — transport 상태 id와 다른 이름공간).
-    expect(calls).toHaveLength(1);
-    expect(calls[0]!.get('name')).toBe('평택휴게소');
-    expect(calls.state).toEqual([]);
-    expect(Number(calls[0]!.get('lon'))).toBeCloseTo(REST_AREA.coord.lon, 6);
-    expect(Number(calls[0]!.get('lat'))).toBeCloseTo(REST_AREA.coord.lat, 6);
+    // 상태 id로 한 번만 부른다(장소 UUID는 보내지 않는다 — transport 상태 id와 다른 이름공간). 이름 매칭은 없다.
+    expect(calls.state).toEqual([REST_AREA_REF.state_feature_id]);
+    expect(calls).toHaveLength(0);
   });
 
-  test('휴게소 장소 상세 시트 — transport_ref(rest_area)가 있으면 상태 id로 부르고 이름 매칭은 쓰지 않는다', async ({
+  test('휴게소 장소 상세 시트 — transport_ref가 없는 카드는 칸 없이 기본 카드, 이름 매칭 요청 0건', async ({
     page,
   }) => {
-    const calls = await mockRoutes(page, {
-      ...ON,
-      transport_ref: {
-        kind: 'rest_area',
-        natural_key: '평택(평택)::::',
-        state_feature_id: 'f_global_p_0123456789abcdef',
-        std_rest_code: '000123',
-      },
-    });
+    // 옛 서버가 플래그를 true로 줘도 키가 없으면 이름·좌표로 찾지 않는다(T-REST-AREA-REF ②).
+    const calls = await mockRoutes(page, { rest_area_insights_available: true });
     const sheet = await openRestAreaSheet(page);
-    await expect(sheet.getByTestId(`${SECTION}-fuel-station`)).toHaveCount(2);
-    expect(calls.state).toEqual(['f_global_p_0123456789abcdef']);
+    await expect(sheet.getByTestId(`${ID}-address`)).toBeVisible();
+    await page.waitForTimeout(1_500);
     expect(calls).toHaveLength(0);
+    expect(calls.state).toHaveLength(0);
+    await expect(sheet.getByTestId(SECTION)).toHaveCount(0);
   });
 
   test('휴게소 장소 상세 시트 — 꺼진 배포는 예전 카드 그대로, 휴게소 요청 0건', async ({
@@ -328,7 +327,7 @@ test.describe('휴게소 장소 상세 시트 — 방향별 유가·먹거리(20
     };
     const calls = await mockRoutes(page, ON, override);
     const sheet = await openRestAreaSheet(page);
-    await expect.poll(() => calls.length).toBe(1);
+    await expect.poll(() => calls.state.length).toBe(1);
     await expect(sheet.getByTestId(`${ID}-address`)).toBeVisible();
     await expect(sheet.getByTestId(SECTION)).toHaveCount(0);
 
@@ -358,7 +357,8 @@ test.describe('휴게소 장소 상세 시트 — 방향별 유가·먹거리(20
     await expect(retry).toBeEnabled({ timeout: 5_000 });
     await retry.click();
     await expect(sheet.getByTestId(`${SECTION}-fuel-station`)).toHaveCount(2);
-    expect(calls).toHaveLength(2);
+    expect(calls.state).toHaveLength(2);
+    expect(calls).toHaveLength(0);
   });
 });
 

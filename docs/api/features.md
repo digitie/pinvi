@@ -65,9 +65,10 @@ place 카드에 Map 공개 상세 최상위 `transport_ref`(공항·기차역·�
 `/transport/airports/iata/{iata}/…`·`/transport/rail-stations/timetable`을 부른다. 모양·오류는 [`docs/api/transport.md`](transport.md)
 "공항·지하철역 상세".
 
-고속도로 휴게소(분류 `06040101`, 2026-12-02 소유자 결정)는 `transport_ref`가 없다 — 서버가 `rest_area_insights_available`
-(`PINVI_KOR_TRAVEL_MAP_TRANSPORT_ENABLED` + 분류 + 이름·좌표)을 정하고, 웹은 true일 때 `/transport/rest-areas/by-place`(장소 이름·좌표
-→ Map transport 휴게소)를 부른다. [`docs/api/transport.md`](transport.md) "휴게소 장소 상세".
+고속도로 휴게소(분류 `06040101`, 2026-12-02 소유자 결정)는 Map #1604의 `transport_ref.kind="rest_area"`(`state_feature_id`)로 연다 —
+서버가 `rest_area_insights_available`(`PINVI_KOR_TRAVEL_MAP_TRANSPORT_ENABLED` + service token + 분류 + `transport_ref` rest_area)을 정하고,
+웹은 true일 때 `/transport/rest-areas/{state_feature_id}`를 부른다. 키가 없으면 칸 없이 기본 카드다(이름 매칭 폴백은
+T-REST-AREA-REF ②로 걷었다). [`docs/api/transport.md`](transport.md) "휴게소 장소 상세".
 
 ## 2. Endpoint
 

@@ -1236,8 +1236,8 @@ head까지 올린다. DB를 지우는 길은 명시적 `rebuild-pinned --restart
   → 2026-12-02 분류(고속도로 휴게소 장소 상세, #849): 휴게소 상세 칸의 **현재 유가·편의시설·먹거리 요약은 "기본 화면 값"**이라
   Map transport 상태 표면에서 읽는다(원천 직결 아님 — 주유소의 가격 비교·30일 이력 같은 원천 계산·시계열이 아니다). 조인 키는 Map
   공개 상세 `transport_ref.kind="rest_area"`의 `state_feature_id`(Map #1604)이고, 그 키가 없는 Map에 한해 장소 이름 + 500 m로
-  찾는 **임시 예외**(`/transport/rest-areas/by-place`, `PINVI_REST_AREA_NAME_MATCH_FALLBACK_ENABLED`)를 둔다 — 키가 배포되면
-  걷는다(`docs/tasks.md` T-REST-AREA-REF). 세부 [architecture/explore-map-category-chips.md](architecture/explore-map-category-chips.md) §9.
+  찾는 **임시 예외**(`/transport/rest-areas/by-place`, `PINVI_REST_AREA_NAME_MATCH_FALLBACK_ENABLED`)를 두었다 — 2026-12-03
+  T-REST-AREA-REF ②로 걷었다(키 없는 카드는 칸 없음). 세부 [architecture/explore-map-category-chips.md](architecture/explore-map-category-chips.md) §9.
 
 ## 번호 색인(이관)
 

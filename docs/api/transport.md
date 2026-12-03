@@ -98,24 +98,18 @@
 
 `feature_id`는 Map `make_feature_id` 값이다 — POI의 `feature_id`(Map PG UUID)가 아니므로 `/features/{id}`·POI 추가에 쓰지 않는다.
 
-## 휴게소 장소 상세 — `GET /transport/rest-areas/{state_feature_id}`, 임시 폴백 `GET /transport/rest-areas/by-place`
+## 휴게소 장소 상세 — `GET /transport/rest-areas/{state_feature_id}`
 
 2026-12-02 소유자 결정 — 지도 '휴게소' 분류 칩으로 고른 **휴게소 장소**(Map PG place, 분류 `06040101`)의 방향별 유가·먹거리·
 편의시설. 장소 상세 카드(`GET /features/{id}/detail-card`)의 `rest_area_insights_available`이 true일 때만 웹이 부른다(서버 계산:
-`PINVI_KOR_TRAVEL_MAP_TRANSPORT_ENABLED` + service token 있는 Map client + 분류 `06040101` + (`transport_ref.kind="rest_area"` 또는
-폴백 켜짐 + 이름·좌표)). 값은 Map transport 표면에서 온다(ADR-086 "기본 화면 값" — `docs/decisions.md` ADR-086 결과 2026-12-02 분류).
+`PINVI_KOR_TRAVEL_MAP_TRANSPORT_ENABLED` + service token 있는 Map client + 분류 `06040101` + `transport_ref.kind="rest_area"`). 값은
+Map transport 표면에서 온다(ADR-086 "기본 화면 값" — `docs/decisions.md` ADR-086 결과 2026-12-02 분류).
 
-- **정상 경로**: 카드 `transport_ref.kind="rest_area"`(Map #1604 — `natural_key`·`state_feature_id`·`std_rest_code`, vendor 전이라 선택)가
-  있으면 웹이 위 상세 `GET /transport/rest-areas/{state_feature_id}`를 바로 부른다.
-- **임시 폴백** `/by-place`(키 없는 Map, `PINVI_REST_AREA_NAME_MATCH_FALLBACK_ENABLED` 기본 true — 끄면 404, Map 호출 없음). 걷는
-  시점은 `docs/tasks.md` T-REST-AREA-REF. 쓰일 때마다 로그 `transport.rest_area_name_fallback`(근처 후보 수·이름 일치 수), 일치가 없으면
-  `transport.rest_area_name_match_miss`.
-- 쿼리: `name`(1~200자, 앞뒤 공백 제거 뒤 비면 400), `lon`·`lat`(국내 범위 `KOREA_TRANSPORT_BOUNDS` 밖이면 400 `VALIDATION_ERROR` —
-  Map에 보내지 않는다). 형식 오류·누락은 422.
-- 찾기: 장소 id(Map PG UUID)와 transport 상태 id는 다른 이름공간이라 서버가 Map `GET /v1/service/transport/rest-areas?lon&lat&
-  radius_m=500&limit=20`으로 근처 휴게소를 받아 **이름이 같은** 곳(NFKC·공백 무시, 같은 이름이 여럿이면 가장 가까운 곳)을 고르고
-  그 상태 id로 상세를 부른다(Map 호출 2회). 이름이 맞는 곳이 없으면 404 `TRANSPORT_FEATURE_NOT_FOUND`(상세를 부르지 않는다).
-- 응답은 위 상세(`/rest-areas/{feature_id}`)와 **같은** `TransportDetailResponse`다 — `item`(`layer=rest_area`, `feature_id`는
+- 키: 카드 `transport_ref.kind="rest_area"`(Map #1604 — `natural_key`·`state_feature_id`·`std_rest_code`)의 `state_feature_id`로 위
+  상세를 바로 부른다. **키가 없는 카드는 칸이 없다**(기본 카드 그대로, 요청 0건). 장소 이름 + 500 m로 찾던 임시 폴백
+  `GET /transport/rest-areas/by-place`와 `PINVI_REST_AREA_NAME_MATCH_FALLBACK_ENABLED`는 T-REST-AREA-REF ②(2026-12-03)로 걷었다 — 옛
+  주소는 상태 id `by-place`로 해석돼 404다.
+- 응답은 `TransportDetailResponse`다 — `item`(`layer=rest_area`, `feature_id`는
   transport 상태 id `f_global_…`라 POI·`/features/{id}`에 쓰지 않는다), `freshness`, `fuel_price_freshness`, `food`.
 - `item.fuel_prices`는 늘 목록이다(Map ADR-136/#1604 목록·옛 단일 객체·null을 `RestAreaItem`이 편다 — #848). 계약을 어긴 행이
   있으면 그 휴게소 항목이 무효다: 레이어 목록은 그 항목을 건너뛰고(대량이면 레이어 강등), 이 단건 경로는 503이다(행을 몰래 버려
