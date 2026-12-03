@@ -66,13 +66,15 @@ vi.mock('@/components/map/vworldPrimitives', () => ({
 }));
 
 import {
-  SERVER_CLUSTER_MERGE_MAX_ZOOM,
-  SERVER_CLUSTER_MERGE_RADIUS,
   ServerClusterBubbleLayer,
-  sumServerClusterLeaves,
   type ServerClusterBubblePoint,
 } from '@/components/map/ServerClusterBubble';
-import { clusterFlyZoom } from '@/lib/exploreMapPoints';
+import {
+  clusterFlyZoom,
+  SERVER_CLUSTER_MERGE_MAX_ZOOM,
+  SERVER_CLUSTER_MERGE_RADIUS,
+  sumServerClusterLeaves,
+} from '@/lib/exploreMapPoints';
 import { MARKER_Z_SELECTED, serverClusterZIndex } from '@/lib/markerStacking';
 
 const SEOUL_GU: ServerClusterBubblePoint[] = [

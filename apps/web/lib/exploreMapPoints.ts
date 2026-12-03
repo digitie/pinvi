@@ -55,6 +55,22 @@ export function clusterCountLabel(count: number): string {
   return `${count}곳`;
 }
 
+/** 화면에서 이 거리(px) 안의 서버 묶음 거품은 한 거품으로 합친다 — 거품(라벨 포함) 하나 크기쯤. */
+export const SERVER_CLUSTER_MERGE_RADIUS = 44;
+/**
+ * 이 줌까지만 합친다. Map은 z≤12 무렵에만 묶음을 준다 — 그 위에서는 합칠 일이 없고, 합친 거품을 누르면 적어도 묶음이
+ * 풀리는 줌(`getClusterExpansionZoom`)까지 간다.
+ */
+export const SERVER_CLUSTER_MERGE_MAX_ZOOM = 13;
+
+/** 서버 묶음 거품 층(`ServerClusterBubbleLayer`)에서 합친 거품의 개수 — 묶음 수가 아니라 그 안 서버 묶음들의 장소 수 합이다. */
+export function sumServerClusterLeaves(leaves: readonly { properties?: unknown }[]): number {
+  return leaves.reduce((sum, leaf) => {
+    const count = (leaf.properties as { count?: unknown } | undefined)?.count;
+    return sum + (typeof count === 'number' && Number.isFinite(count) ? count : 0);
+  }, 0);
+}
+
 /** in-bounds 응답 → 지도 point. point geometry(평면 lon/lat)가 없는 feature는 마커에서 뺀다. */
 export function toExplorePoints(data: FeaturesInBoundsResponse): ExploreMapPoint[] {
   const features: ExploreMapPoint[] = data.items.flatMap((f) => {
