@@ -18,6 +18,7 @@ const h = vi.hoisted(() => ({
   onMoveEnd: null as ((event: unknown) => void) | null,
   requests: [] as InBoundsParams[],
   items: [] as unknown[],
+  clusters: [] as unknown[],
   /** 있으면 in-bounds 응답이 이 약속을 기다린다(응답 전 화면을 보려고). */
   gate: null as Promise<void> | null,
   /** 있으면 in-bounds가 이 오류로 실패한다. */
@@ -58,6 +59,9 @@ vi.mock('@/components/map/vworldPrimitives', () => ({
         <Fragment key={point.id}>{renderMarker(point)}</Fragment>
       ))}
     </>
+  ),
+  MakiMarker: ({ ariaLabel, onClick }: { ariaLabel: string; onClick?: () => void }) => (
+    <button type="button" aria-label={`묶음 ${ariaLabel}`} onClick={onClick} />
   ),
   Popup: () => <div data-testid="mock-popup" />,
   MapFallback: () => null,
@@ -131,7 +135,7 @@ vi.mock('@pinvi/api-client', async (importOriginal) => {
         if (h.fail) throw h.fail;
         return {
           items: h.items,
-          clusters: [],
+          clusters: h.clusters,
           cluster_unit: 'individual',
           zoom: 12,
           bbox: { lng_min: 126.9, lat_min: 37.4, lng_max: 127.1, lat_max: 37.6 },
@@ -243,6 +247,7 @@ beforeEach(() => {
   h.map = fakeMap();
   h.requests = [];
   h.items = [];
+  h.clusters = [];
   h.gate = null;
   h.fail = null;
   h.transport.visible = true;
@@ -428,5 +433,65 @@ describe('TripMapView 칩 줄 — 지도 feature 조회', () => {
     );
     await tap(kind('all'));
     expect(screen.queryByTestId('trip-map-features-empty')).toBeNull();
+  });
+});
+
+describe('TripMapView 칩 줄 — 낮은 줌의 서버 묶음', () => {
+  // 2026-12-03 prod: 여행 지도를 수도권~충청까지 줄인(z8) 화면에서 '휴게소' 칩을 누르면 Map이 items 0·clusters 39(휴게소
+  // 79곳)를 줬는데 여행 지도가 묶음을 버려 "고른 분류(휴게소)의 장소가 없습니다"가 떴다.
+  const REST_AREA = '06040100';
+  const CLUSTERS = [
+    { cluster_key: '41463', coord: { lon: 127.11, lat: 37.27 }, feature_count: 4 },
+    { cluster_key: '43150', coord: { lon: 127.53, lat: 36.98 }, feature_count: 3 },
+  ];
+
+  it('묶음만 온 범위는 비었다고 하지 않고 묶음 거품을 그린다', async () => {
+    await renderSettled();
+    h.clusters = CLUSTERS;
+    expect(await tap(group(REST_AREA))).toEqual([{ limit: 300, categoryGroups: [REST_AREA] }]);
+    await waitFor(() =>
+      expect(
+        screen.getAllByTestId('trip-map-feature-cluster').map((el) => el.dataset.featureCount),
+      ).toEqual(['4', '3']),
+    );
+    expect(screen.queryByTestId('trip-map-features-empty')).toBeNull();
+    expect(screen.getByRole('button', { name: '묶음 4곳 묶음 — 눌러 확대' })).toBeInTheDocument();
+  });
+
+  it("'전체'일 때는 묶음을 그리지 않는다 — 여행 지도의 보조 장소가 낮은 줌에서 지도를 덮지 않게", async () => {
+    h.clusters = CLUSTERS;
+    await renderSettled();
+    // 첫 조회(전체)의 응답이 반영될 때까지 기다린 뒤 본다.
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(screen.queryAllByTestId('trip-map-feature-cluster')).toHaveLength(0);
+    expect(screen.queryByRole('button', { name: /묶음 — 눌러 확대$/ })).toBeNull();
+    // 분류를 고르면 같은 응답의 묶음이 보인다.
+    await tap(group(REST_AREA));
+    await waitFor(() => expect(screen.getAllByTestId('trip-map-feature-cluster')).toHaveLength(2));
+  });
+
+  it('묶음 거품을 누르면 그 자리로 두 단계 확대한다', async () => {
+    await renderSettled();
+    h.clusters = CLUSTERS;
+    await tap(group(REST_AREA));
+    const bubble = await screen.findByRole('button', { name: '묶음 3곳 묶음 — 눌러 확대' });
+    fireEvent.click(bubble);
+    const map = h.map as ReturnType<typeof fakeMap>;
+    expect(map.flyTo).toHaveBeenLastCalledWith({ center: [127.53, 36.98], zoom: 14 });
+  });
+
+  it('칩을 바꾸면 낡은 묶음을 바로 내리고, 새 응답에도 장소·묶음이 없을 때만 비었다고 알린다', async () => {
+    h.clusters = CLUSTERS;
+    await renderSettled();
+    await tap(group(REST_AREA));
+    await waitFor(() => expect(screen.getAllByTestId('trip-map-feature-cluster')).toHaveLength(2));
+    const release = holdResponses();
+    await tap(kind('notice'));
+    expect(screen.queryAllByTestId('trip-map-feature-cluster')).toHaveLength(0);
+    h.clusters = [];
+    await release();
+    await waitFor(() => expect(screen.getByTestId('trip-map-features-empty')).toBeInTheDocument());
   });
 });

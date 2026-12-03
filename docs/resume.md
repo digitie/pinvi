@@ -1,3 +1,8 @@
+## 2026-12-03 (claude) — 여행 지도 줄인 화면 '휴게소' 칩 빈 결과(prod 회귀) — 다음 한 작업
+
+- 브랜치 `fix/trip-view-rest-area-chip`(origin/main `bc62c5a6` 위). 원인·재현은 journal 같은 날짜 항목.
+- 다음 한 작업: PR CI green → 적대 리뷰 2인 → 머지 → web 배포 → live NEAR-048(`--area nearby --grep NEAR-048`, desktop·mobile).
+
 ## 2026-12-02 (claude) — live NEAR-046·047 휴게소 유가 — 다음 한 작업
 
 - `specs/nearby/rest-area-fuel.live.spec.ts`(#847 머지).

@@ -2,6 +2,7 @@
 
 import {
   ClusterLayer,
+  MakiMarker,
   MapFallback,
   MapLoadingSkeleton,
   Popup,
@@ -12,7 +13,7 @@ import {
 } from '@/components/map/vworldPrimitives';
 import { apiClient } from '@/lib/api';
 import { ApiError, featureApi } from '@pinvi/api-client';
-import type { FeatureSummary, TripWeatherCard } from '@pinvi/schemas';
+import type { FeatureCluster, FeatureSummary, TripWeatherCard } from '@pinvi/schemas';
 import {
   useCallback,
   useEffect,
@@ -48,6 +49,7 @@ import {
   type ExploreKindFilter,
 } from '@/lib/exploreKindFilters';
 import { useExploreFilterChips } from '@/lib/useExploreFilterChips';
+import { CLUSTER_COLOR } from '@/lib/exploreMapPoints';
 import { boundsToBbox, clampZoom } from '@/lib/featureBounds';
 import {
   fitBottomRect,
@@ -123,6 +125,16 @@ type FeaturePoint = ClusterPoint & {
   icon: string;
   category: string | null;
 };
+/**
+ * Map 서버 묶음(시도·시군구·읍면동 단위 개수). Map은 낮은 줌(z≤12 무렵)에서 고른 분류의 장소를 개별 항목이 아니라
+ * 이 묶음으로만 준다 — 묶음을 버리면 장소가 있어도 지도가 비고 "고른 분류의 장소가 없습니다"가 뜬다(2026-12-03 prod:
+ * 여행 지도 z8 휴게소 칩 → items 0·clusters 39, 휴게소 79곳). 칩으로 분류를 골랐을 때 탐색 지도(`toExplorePoints`)처럼
+ * 묶음 거품으로 그리고 누르면 확대한다.
+ */
+type FeatureClusterPoint = ClusterPoint & { cluster: FeatureCluster };
+/** 묶음 거품을 누르면 이만큼 확대한다(탐색 지도와 같다). */
+const CLUSTER_ZOOM_STEP = 2;
+const CLUSTER_MAX_FLY_ZOOM = 17;
 
 export interface TripMapViewProps {
   apiKey?: string;
@@ -225,6 +237,7 @@ function useTripMapViewModel({
   const longPressStartRef = useRef<{ clientX: number; clientY: number } | null>(null);
   const longPressCreatedAtRef = useRef(0);
   const [features, setFeatures] = useState<FeatureSummary[]>([]);
+  const [featureClusters, setFeatureClusters] = useState<FeatureCluster[]>([]);
   const [selectedFeature, setSelectedFeature] = useState<FeatureSummary | null>(null);
   // F5: feature 상세 풀스크린 모달(weather 제외).
   const [detailFeatureId, setDetailFeatureId] = useState<string | null>(null);
@@ -310,6 +323,7 @@ function useTripMapViewModel({
       );
       if (requestId !== latestFeatureRequestRef.current) return;
       setFeatures(data.items);
+      setFeatureClusters(data.clusters);
       setFeaturesSettled(true);
       setFeaturesError(null);
     } catch (err) {
@@ -319,6 +333,7 @@ function useTripMapViewModel({
       setFeaturesSettled(false);
       // 지도 feature layer는 보조 정보라 실패해도 여행 지도 자체를 막지 않는다 — 비우고 한 줄로 알린다.
       setFeatures([]);
+      setFeatureClusters([]);
       setFeaturesError(
         err instanceof ApiError ? err.message : '지도 장소를 불러오지 못했습니다.',
       );
@@ -347,6 +362,7 @@ function useTripMapViewModel({
     setPrevShowFeatures(showFeatures);
     if (!showFeatures) {
       setFeatures([]);
+      setFeatureClusters([]);
       setFeaturesSettled(false);
       setFeaturesLoading(false);
       setFeaturesError(null);
@@ -563,6 +579,8 @@ function useTripMapViewModel({
       setSelectedFeature((current) => (current && !matches(current) ? null : current));
       // 새 응답 전까지 맞지 않는 마커를 바로 내리고, 빈 결과 문구는 새 선택의 응답을 받은 뒤에만 낸다.
       setFeatures((current) => current.filter(matches));
+      // 묶음은 개수뿐이라 새 선택에 맞는지 알 수 없다 — 새 응답이 다시 채운다.
+      setFeatureClusters([]);
       setFeaturesSettled(false);
       // 디바운스 없이 바로 다시 조회한다 — 칩은 한 번 누르는 동작이다. 대기 중인 화면 이동 조회는 같은 값을 다시
       // 부르므로 거둔다.
@@ -632,6 +650,37 @@ function useTripMapViewModel({
         ];
       }),
     [features, hiddenFeatureIds],
+  );
+
+  // 묶음은 칩으로 분류를 고른 때만 그린다 — 사용자가 그 분류를 보겠다고 한 것이다. '전체'의 지도 장소는 여행 장소 곁의
+  // 보조 정보라 낮은 줌에서 묶음 거품으로 여행 지도를 덮지 않는다(지금까지와 같다).
+  const chipFiltered = !isExploreFilterEmpty(filters);
+  const featureClusterPoints = useMemo<FeatureClusterPoint[]>(
+    () =>
+      chipFiltered
+        ? featureClusters.map((cluster) => ({
+            id: `cluster:${cluster.cluster_key}`,
+            lngLat: [cluster.coord.lon, cluster.coord.lat] as [number, number],
+            cluster,
+          }))
+        : [],
+    [chipFiltered, featureClusters],
+  );
+
+  /** 묶음 거품 → 그 자리로 확대(사용자가 고른 이동이라 따라가기를 끄고, 늦은 재맞춤이 되돌리지 않게 한다). */
+  const zoomIntoCluster = useCallback(
+    (cluster: FeatureCluster) => {
+      const map = mapRef.current;
+      if (!map) return;
+      notifyUserMove();
+      userMovedRef.current = true;
+      setSelectedFeature(null);
+      map.flyTo({
+        center: [cluster.coord.lon, cluster.coord.lat],
+        zoom: Math.min(map.getZoom() + CLUSTER_ZOOM_STEP, CLUSTER_MAX_FLY_ZOOM),
+      });
+    },
+    [notifyUserMove],
   );
 
   const selected = useMemo(
@@ -779,6 +828,8 @@ function useTripMapViewModel({
     clearLongPress,
     detailFeatureId,
     featurePoints,
+    featureClusterPoints,
+    zoomIntoCluster,
     handleLoad,
     handleMouseDown,
     handleTouchMove,
@@ -839,6 +890,8 @@ function TripMapViewView0({ viewModel }: { viewModel: TripMapViewView0Model }) {
     clearLongPress,
     detailFeatureId,
     featurePoints,
+    featureClusterPoints,
+    zoomIntoCluster,
     handleLoad,
     handleMouseDown,
     handleTouchMove,
@@ -1000,6 +1053,29 @@ function TripMapViewView0({ viewModel }: { viewModel: TripMapViewView0Model }) {
               }}
             />
           )}
+          {showFeatures && (
+            <ClusterLayer
+              points={featureClusterPoints}
+              radius={36}
+              maxZoom={15}
+              renderMarker={(clusterPoint) => {
+                const { cluster } = clusterPoint as FeatureClusterPoint;
+                const label = `${cluster.feature_count}곳`;
+                return (
+                  <MakiMarker
+                    key={cluster.cluster_key}
+                    lngLat={[cluster.coord.lon, cluster.coord.lat]}
+                    icon="circle"
+                    color={CLUSTER_COLOR}
+                    title={label}
+                    zIndex={markerZIndex(false)}
+                    ariaLabel={`${label} 묶음 — 눌러 확대`}
+                    onClick={() => zoomIntoCluster(cluster)}
+                  />
+                );
+              }}
+            />
+          )}
           <TripMapUserLocation viewModel={viewModel} />
           {transport.visible && (
             <TransportMarkers
@@ -1031,6 +1107,16 @@ function TripMapViewView0({ viewModel }: { viewModel: TripMapViewView0Model }) {
               data-feature-kind={point.feature.kind}
             >
               {point.feature.name}
+            </span>
+          ))}
+          {featureClusterPoints.map(({ cluster }) => (
+            <span
+              key={cluster.cluster_key}
+              data-testid="trip-map-feature-cluster"
+              data-cluster-key={cluster.cluster_key}
+              data-feature-count={cluster.feature_count}
+            >
+              {cluster.feature_count}
             </span>
           ))}
         </div>
@@ -1075,6 +1161,7 @@ function TripMapViewView0Part0({ viewModel }: { viewModel: TripMapViewView0Model
     clearFilters,
     chipStatus,
     featurePoints,
+    featureClusterPoints,
     featuresSettled,
     featuresLoading,
     featuresError,
@@ -1083,9 +1170,14 @@ function TripMapViewView0Part0({ viewModel }: { viewModel: TripMapViewView0Model
   } = viewModel;
   const showChips = showFeatures || transport.visible;
   const filtered = showFeatures && !isExploreFilterEmpty(filters);
-  // 빈 결과는 지도에 실제로 그릴 장소로 센다(일정에 넣은 장소·좌표 없는 항목을 뺀 뒤).
+  // 빈 결과는 지도에 실제로 그릴 장소로 센다(일정에 넣은 장소·좌표 없는 항목을 뺀 뒤). 낮은 줌에서 Map이 준 묶음도
+  // 그리는 장소다 — 묶음만 온 범위를 비었다고 하면 안 된다(2026-12-03 prod 여행 지도 z8 휴게소).
   const filteredEmpty =
-    filtered && featuresSettled && !featuresLoading && featurePoints.length === 0;
+    filtered &&
+    featuresSettled &&
+    !featuresLoading &&
+    featurePoints.length === 0 &&
+    featureClusterPoints.length === 0;
   const lineClass =
     'pointer-events-auto mt-2 shrink-0 self-start rounded-sm px-2 py-1 text-xs shadow-card';
   return (

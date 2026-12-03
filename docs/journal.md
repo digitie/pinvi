@@ -1,3 +1,20 @@
+## 2026-12-03 (claude) — 여행 지도를 줄이면 '휴게소' 칩이 "장소가 없습니다"(prod 회귀)
+
+- 신고: 소유자 모바일(Samsung 브라우저) 여행 지도(레고랜드 여행, 50 km 축척 — 파주~대전~원주)에서 '휴게소' 칩 → "이 범위에 고른
+  분류(휴게소)의 장소가 없습니다". 그 범위에 휴게소 수십 곳이 살아 있다.
+- 재현(prod read-only, pinvi-api 컨테이너 안에서 PinVi 클라이언트로 Map in-bounds, bbox 126.4,36.3,128.1,37.9, `match=place:06040100`):
+  z7 sido items 0·clusters 8, z8~10 sigungu items 0·clusters 39, z11~12 eupmyeondong items 0·clusters 58 — 어느 줌이든 묶음 합 79곳,
+  개별 항목은 0. Map은 계약대로 낮은 줌에서 묶음만 준다(Map 변경 불필요).
+- 원인: `TripMapView.fetchFeaturesInBounds`가 `data.items`만 담고 `data.clusters`를 버렸다. 탐색 지도(`toExplorePoints`)는 묶음을
+  그린다. 빈 결과 문구는 그린 장소(`featurePoints`)만 셌다. NEAR-047은 탐색 지도 z15라 이 길을 지나지 않았다.
+- 수정: 여행 지도가 응답 묶음을 담아, 칩으로 분류를 골랐을 때 탐색 지도와 같은 묶음 거품(`CLUSTER_COLOR`, "N곳")으로 그리고 누르면
+  그 자리로 두 단계 확대(`notifyUserMove`·`userMovedRef` — 따라가기·늦은 재맞춤이 되돌리지 않게). 빈 결과 문구는 장소·묶음이 모두
+  없을 때만. '전체'는 지금처럼 묶음을 그리지 않는다(여행 장소 곁 보조 정보 — 낮은 줌에서 여행 지도를 덮지 않게). 칩을 바꾸면 낡은
+  묶음은 바로 내린다. 숨은 범례 `trip-map-feature-cluster`(data-feature-count).
+- 시험: Vitest `TripMapView.categoryChips.test.tsx` 4건(묶음만 온 범위 = 거품·빈 문구 없음, '전체'는 묶음 없음, 거품 → flyTo z+2,
+  칩 변경 시 낡은 묶음 제거·새 응답이 비면 빈 문구). live NEAR-048(`specs/nearby/trip-map-rest-area.live.spec.ts`, `[e2e]` 빈 여행 →
+  127.25,37.1 z8 → '휴게소' → 묶음 수 = 응답 clusters, 빈 문구 없음 → 거품 → 더 큰 zoom 재조회).
+
 ## 2026-12-03 (claude) — live NEAR-046 휴게소 유가 연결률 기준 50 → 90%
 
 - 소유자 승인. #847 prod 실행 실측 97.5%(39/40, 경부선 두 구간·영동선 한 구간)를 보고 `MIN_FUEL_PRICE_RATIO_PCT`를 시작값 50에서 90으로.
