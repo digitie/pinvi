@@ -129,6 +129,38 @@ export function fuelStationPriceRows(prices: readonly FuelPrice[], nowMs: number
   return [...rows.values()].sort(codeOrder);
 }
 
+/** 이름 안의 괄호 — 원천 이름은 괄호가 가운데에 온다("서울만남(부산)주유소"). 마지막 괄호를 쓴다. */
+const BRACKET_RE = /\(([^()]+)\)/g;
+
+/** 행선지 표기 → 화면 이름. 맨 "상"·"하"(마장복합(상)주유소)는 "상행"·"하행", 이미 "…행"·"…방향"이면 그대로. */
+function directionLabel(raw: string | null | undefined): string | null {
+  const value = raw?.trim();
+  if (!value) return null;
+  if (value === '상' || value === '하') return `${value}행`;
+  if (/(행|방향)$/.test(value)) return value;
+  return `${value} 방향`;
+}
+
+/**
+ * 휴게소 주유소 한 곳의 표시 이름 — 양방향 휴게소는 방향마다 주유소가 있다(Map ADR-136).
+ *
+ * 1. 원천 이름의 **마지막** 괄호("서울만남(부산)주유소" → "부산 방향", "마장복합(상)주유소" → "상행").
+ * 2. 괄호가 없으면 원천 `direction`("옥천만남의광장주유소" + "부산" → "부산 방향").
+ * 3. 둘 다 없으면 "주유소 N"(1부터).
+ *
+ * 괄호가 `direction`보다 먼저다 — 원천 `direction`은 괄호와 어긋나는 행이 있다("매송(서울)주유소"의 direction은
+ * "시흥", "밀양영남루(울산)주유소"는 "밀양"). 이름 괄호가 같은 휴게소의 두 주유소를 가르는 표기다.
+ * 휴게소 표시 이름 규칙의 단일 정본 — 웹·모바일(#849 휴게소 칩)이 함께 쓴다.
+ */
+export function restAreaFuelStationLabel(prices: RestAreaFuelPrices, index: number): string {
+  const brackets = [...(prices.service_area_name ?? '').matchAll(BRACKET_RE)];
+  return (
+    directionLabel(brackets.at(-1)?.[1]) ??
+    directionLabel(prices.direction) ??
+    `주유소 ${index + 1}`
+  );
+}
+
 /** 휴게소 주유소 유가(휘발유·경유·LPG 세 칸) → 판매 중인 유종만. */
 export function restAreaFuelPriceRows(
   prices: RestAreaFuelPrices | null | undefined,

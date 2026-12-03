@@ -80,7 +80,9 @@ export const MARKER_ICON_OPTIONS: readonly MarkerIconOption[] = [
 /**
  * 아이콘 고르기 목록의 maki 이름 → 앱에 묶인 lucide 그림 이름. 목록 밖 이름(카테고리가 준 maki 이름)은 대개
  * 없다 — 그 경우 maki SVG를 받아 그린다(`makiIconUrl`). 예외로 고르기 목록에는 없지만 Map 카테고리가 주는 이름을
- * 같은 그림에 묶기도 한다(`rail-metro` 지하철역 → 기차역과 같은 TrainFront — 지도 칩 '역'이 둘을 한 칩으로 보인다).
+ * 같은 그림에 묶기도 한다(`rail-metro` 지하철역 → 기차역과 같은 TrainFront — 지도 칩 '역'이 둘을 한 칩으로 보인다;
+ * 고속도로 휴게소는 PinVi 전용 키 `rest-area` → Hamburger — 지도 칩 '휴게소'와 같은 그림. Map은 휴게소에 maki `fast-food`를 주지만
+ * 그 이름은 패스트푸드·분식 음식점(`02010600`·`02010900`)도 쓴다 — 그래서 `fast-food`는 묶지 않고 분류로 가른다(`restAreaMarkerIcon`)).
  */
 export const MARKER_ICON_GLYPHS = {
   marker: 'MapPin',
@@ -119,6 +121,8 @@ export const MARKER_ICON_GLYPHS = {
   // 고르기 목록 밖 — Map 카테고리 06030200(지하철역)의 maki. 지도 칩 '역' 아이콘과 같은 그림.
   'rail-metro': 'TrainFront',
   airport: 'Plane',
+  // 고르기 목록 밖 — PinVi 전용 키(고속도로 휴게소 06040101*). maki에는 없는 이름이라 늘 묶인 그림으로 그린다.
+  'rest-area': 'Hamburger',
   ferry: 'Ship',
   hospital: 'Hospital',
 } as const satisfies Record<string, string>;
@@ -132,4 +136,18 @@ export function markerGlyphName(icon: string): MarkerGlyphName | null {
   return Object.prototype.hasOwnProperty.call(MARKER_ICON_GLYPHS, name)
     ? MARKER_ICON_GLYPHS[name as keyof typeof MARKER_ICON_GLYPHS]
     : null;
+}
+
+/** 고속도로 휴게소 분류(Map `06040101`과 그 부모 `06040100`) — 접두 `060401`. */
+const REST_AREA_CATEGORY_PREFIX = '060401';
+
+/**
+ * 고속도로 휴게소 마커 아이콘 — Map이 휴게소에 주는 maki `fast-food`를 PinVi 전용 키 `rest-area`(Hamburger, 지도 칩
+ * '휴게소'와 같은 그림)로 바꾼다. 분류 코드가 휴게소가 아니면(패스트푸드·분식 음식점 `02010600`·`02010900` 등) 그대로 둔다 —
+ * 그 마커는 maki SVG 그대로다.
+ */
+export function restAreaMarkerIcon(icon: string, category: string | null | undefined): string {
+  return icon === 'fast-food' && category?.startsWith(REST_AREA_CATEGORY_PREFIX)
+    ? 'rest-area'
+    : icon;
 }

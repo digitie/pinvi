@@ -1,27 +1,27 @@
 {
   "map": {
     "admin": {
-      "openapi_sha256": "320d1dffe5e0a1c77a4d55066907f6512aa4d0eb8baf0939d337d31b76ef88be",
+      "openapi_sha256": "537ac006b1ff7b1b428c0ee36b47e052aa954eb66a661e56b8d99775d6b05614",
       "runtime_operation_contract_sha256": "9e5f1849f6c298adf8000c1f8725e6afca0ee39b87ea01c7f0710112b1b9a79c",
-      "source_canonical_sha256": "fbf0053021dff7ee366ab7faf808bb6866487dd34e8a0dc911eb0269e8182c8e",
+      "source_canonical_sha256": "31990b8069c5ab42f00ff135109a28f6b654c9ba5d670726ae3206d0919fa47e",
       "source_operation_contract_sha256": "9e5f1849f6c298adf8000c1f8725e6afca0ee39b87ea01c7f0710112b1b9a79c"
     },
     "full": {
-      "openapi_sha256": "320d1dffe5e0a1c77a4d55066907f6512aa4d0eb8baf0939d337d31b76ef88be",
+      "openapi_sha256": "537ac006b1ff7b1b428c0ee36b47e052aa954eb66a661e56b8d99775d6b05614",
       "runtime_operation_contract_sha256": "9e5f1849f6c298adf8000c1f8725e6afca0ee39b87ea01c7f0710112b1b9a79c",
-      "source_canonical_sha256": "fbf0053021dff7ee366ab7faf808bb6866487dd34e8a0dc911eb0269e8182c8e",
+      "source_canonical_sha256": "31990b8069c5ab42f00ff135109a28f6b654c9ba5d670726ae3206d0919fa47e",
       "source_operation_contract_sha256": "9e5f1849f6c298adf8000c1f8725e6afca0ee39b87ea01c7f0710112b1b9a79c"
     },
     "service": {
-      "openapi_sha256": "a96d7e4f4d7bca1bf489e7b3f1a5dc103f71409d01379e91736a2e0c6ade3312",
+      "openapi_sha256": "1da81cc1c8daa2cba8d21f0957e83b65e1207623a00e29c1e8e46bf786ac149e",
       "runtime_operation_contract_sha256": "1b0e7bcd6fafc4a6814772e7b202f51d95d8b1ff893d4516c34d6868c011adf3",
-      "source_canonical_sha256": "6bdf6260dab092d4afcf17731d868fe26dbe33c1b153b9426992cbd5923e6e9b",
+      "source_canonical_sha256": "e01173ce3b22bbf0cf26f4844e2e255cd6a1c8646b0440e339ff59b1ce72e6ed",
       "source_operation_contract_sha256": "1b0e7bcd6fafc4a6814772e7b202f51d95d8b1ff893d4516c34d6868c011adf3"
     },
     "user": {
-      "openapi_sha256": "1161301e8366b26c48cc57282e0a9d585b803cc6891aa2786611b13430c2a9e0",
+      "openapi_sha256": "96aa1522537ac10011edec35da18e0ce6c48f543abdeb52066be5b2bb900a9d7",
       "runtime_operation_contract_sha256": "51e1047e3a634d00d7bf1c47b5b2be31ef5707c2dd2ff1e611190d8f3aa59cdb",
-      "source_canonical_sha256": "82be5b293ecd49a4585f1b0d0ad0eafffd647057f7a35272f209814b22f6c3aa",
+      "source_canonical_sha256": "4926e20fbf807dd7bff5b71b30394df8627a52d5be837b7f123b120edf03eed9",
       "source_operation_contract_sha256": "51e1047e3a634d00d7bf1c47b5b2be31ef5707c2dd2ff1e611190d8f3aa59cdb"
     }
   },

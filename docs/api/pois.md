@@ -279,6 +279,23 @@ viewer는 POI 생성·수정·삭제·정렬을 할 수 없다.
   배지·팝업·장소 정보 패널이 나눠 쓴다. 화면 표시 규칙(제공자 우선순위, 상태 판정)은
   `apps/web/lib/weatherNow.ts`가 정본이다.
 
+## 장소 날씨 상세 (`GET /trips/{trip_id}/pois/{poi_id}/weather/detail`, ADR-086)
+
+사용자가 **연** 날씨 상세(배지를 눌러 여는 예보 팝업, 장소 정보 패널의 "날씨·예보" 항목, 날짜 칩 팝업, 날짜 날씨의 "+N" 펼침과
+지난 날 시간대별)가 쓴다. PinVi 서버가 kor-travel-weather service 표면에서 직접 읽는다(설계
+[`integrations/kor-travel-weather.md`](../integrations/kor-travel-weather.md) §10). 늘 보이는 배지·요약 줄은 위 기본 카드다.
+
+- 권한은 기본 카드와 같다(여행 멤버, 비멤버 403, 없는·삭제된 장소 404).
+- query `date`(선택, `YYYY-MM-DD` KST): 없으면 기본 카드와 같은 창(관측 + 3일 예보 + 특보), 있으면 그 날짜로 자른 카드 — 지난 날은
+  세 구간 요약(`forecast_style="daily_summary"`, 보존 14일 안), 오늘은 관측 + 남은 예보 + 끝난 구간 요약 + 특보, 앞날은 그날 예보
+  (13일 뒤까지). 창 밖 날짜·좌표 없는 장소는 빈 카드. 형식이 틀리면 422.
+- 응답 셰입은 기본 카드와 같은 `FeatureWeatherCard`(`asof` = `date`의 00:00 KST, 없으면 null).
+- `404 WEATHER_DETAIL_DISABLED`: 서버에 weather service token이 없다(기능 꺼짐). 웹은 trip view의 `weather_detail_available`가 true일
+  때만 이 경로를 부르므로 꺼진 배포에서는 요청이 없다.
+- `503 WEATHER_DETAIL_UNAVAILABLE`(`details.reason`은 늘 `temporarily_unavailable`, `Retry-After` 늘 있음): weather를 지금 읽을 수 없거나
+  **모르는 부분이 있다** — 청크 실패, 요청한 부분을 맡은 위치에서 `not_loaded`·`unavailable`·`missing`, 위치 전부 `missing`이면 값이 일부
+  있어도 확신 있는 카드를 내지 않는다(설계 §10.4). 웹은 기본 카드로 남는다.
+
 ## 장소 영업 정보 (`/trips/{trip_id}/pois/{poi_id}/place-details`)
 
 지도 마커(또는 목록 행)를 고르면 뜨는 장소 정보 패널(`apps/web/components/trips/PlaceInfoPanel.tsx`)이

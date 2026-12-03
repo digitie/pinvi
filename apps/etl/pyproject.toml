@@ -20,7 +20,7 @@ dependencies = [
   "sqlalchemy[asyncio]==2.1.9",
   "asyncpg==0.32.0",
   "httpx==0.28.1",
-  "python-kasi-api @ git+https://github.com/digitie/python-kasi-api.git@4259e574468435355be79d3fe85b394249ab1989",
+  "python-kasi-api @ git+https://github.com/digitie/python-kasi-api.git@132ff7c26a924d04bf762f2141c0e236b3c55b87",
   "structlog>=24.4",
 ]
 

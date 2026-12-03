@@ -986,6 +986,11 @@ class Settings(BaseSettings):
     # 기본값 `localhost:14101`은 개발용(weather standalone compose)이다. 운영 값은 Manager
     # compose가 pinvi-api 블록에 주입한다(ADR-074; 2026-10-15 odroid `192.168.1.13:12201`).
     pinvi_kor_travel_weather_base_url: str = "http://localhost:14101"
+    # ADR-086 — 사용자가 열어서 보는 장소 날씨 상세(예보 팝업·"+N" 펼침·지난 날의 아침/점심/저녁·관리자
+    # weather-values)를 위 base URL의 token 보호 표면 `/v1/service/weather/*`(weather ADR-107)에서 직접 읽는다.
+    # 비면(기본) 기능이 꺼지고 상세는 지금처럼 Map·공개 weather 경로를 읽는다. 늘 보이는 기본 화면은 켜도 Map이다.
+    # 토큰은 서버에만 둔다(브라우저·앱에 싣지 않는다). 운영 값은 Manager compose가 pinvi-api 블록에 넣는다.
+    pinvi_kor_travel_weather_service_token: SecretStr | None = None
     pinvi_kor_travel_weather_timeout_seconds: float = 10.0
     # connect만 따로 짧게 둔다(ADR-074 결정 4(a), `kor-travel-weather.md` §8.3 "대응") — 피호출자가
     # 다른 호스트라 전원·링크 장애는 RST가 아니라 SYN 타임아웃이다. attempt당 connect ≤ 이 값,
@@ -1280,6 +1285,44 @@ class Settings(BaseSettings):
         if token in others:
             raise ValueError(
                 "PINVI_KOR_TRAVEL_TRANSPORT_SERVICE_TOKEN must differ from Map/VWorld/geo credentials"
+            )
+        return self
+
+    @model_validator(mode="after")
+    def _validate_kor_travel_weather_service_token(self) -> Self:
+        """weather service 상세 읽기 설정 검증(ADR-086) — transport token과 같은 규칙.
+
+        - base URL은 비었거나 ``http://``·``https://``다.
+        - token은 비었거나(공백뿐도 빈 값 = 꺼짐) 공백 없는 값이고, 다른 서비스 자격증명과 달라야 한다.
+        """
+        if self.pinvi_kor_travel_weather_service_token is None:
+            return self
+        token = self.pinvi_kor_travel_weather_service_token.get_secret_value().strip()
+        if not token:
+            # compose의 `${…:-}`는 미설정을 빈 문자열로 넘긴다 — 미설정(기능 꺼짐)과 같다.
+            return self
+        base_url = self.pinvi_kor_travel_weather_base_url.strip()
+        if base_url and not base_url.lower().startswith(("http://", "https://")):
+            raise ValueError(
+                "PINVI_KOR_TRAVEL_WEATHER_BASE_URL must start with http:// or https://"
+            )
+        if any(character.isspace() for character in token):
+            raise ValueError("PINVI_KOR_TRAVEL_WEATHER_SERVICE_TOKEN must not contain whitespace")
+        others = {
+            self.pinvi_kor_travel_map_service_token.strip(),
+            self.pinvi_kor_travel_map_admin_service_token.strip(),
+            self.pinvi_vworld_api_key.strip(),
+            self.pinvi_kor_travel_geo_api_key.get_secret_value().strip()
+            if self.pinvi_kor_travel_geo_api_key is not None
+            else "",
+            self.pinvi_kor_travel_transport_service_token.get_secret_value().strip()
+            if self.pinvi_kor_travel_transport_service_token is not None
+            else "",
+        }
+        if token in others:
+            raise ValueError(
+                "PINVI_KOR_TRAVEL_WEATHER_SERVICE_TOKEN must differ from "
+                "Map/VWorld/geo/transport credentials"
             )
         return self
 

@@ -50,8 +50,8 @@ from app.schemas.public import (
 )
 
 _SNAPSHOT = Path(__file__).resolve().parent.parent / "contract" / "kor-travel-map-openapi-user.json"
-_UPSTREAM_COMMIT = "31292c6fbc121d711ef7daee77f570a8264b35ca"
-_SNAPSHOT_SHA256 = "1161301e8366b26c48cc57282e0a9d585b803cc6891aa2786611b13430c2a9e0"
+_UPSTREAM_COMMIT = "acf20df859a8181ee1a843b6bc5c10edee65a332"
+_SNAPSHOT_SHA256 = "96aa1522537ac10011edec35da18e0ce6c48f543abdeb52066be5b2bb900a9d7"
 
 # service profile 스냅샷 — byte-핀·재추출 절차는 cache-target 계약 테스트
 # (`test_kor_travel_map_cache_target_contract.py`)가 소유하고 본 파일은 읽기만 한다.
@@ -830,6 +830,14 @@ _CONSUMED_FIELD_CONTRACTS: dict[str, dict[str, dict[str, Any]]] = {
         "port_key": {"type": "string", "required": True, "nullable": False},
         "source": {"type": "string", "required": True, "nullable": False},
         "port_id": {"type": "string", "required": True, "nullable": False},
+    },
+    # Map #1604(ADR-136) 고속도로 휴게소 — `state_feature_id`로 `/transport/rest-areas/{id}`를 바로 부른다(#849, T-REST-AREA-REF).
+    # PinVi 모델은 `state_feature_id`를 경로 패턴(`^[A-Za-z0-9_-]+$`, 128자)으로 더 좁게 받는다 — 어긋나면 키째 버리고 폴백.
+    "RestAreaTransportRef": {
+        "kind": {"type": "string", "const": "rest_area", "required": False, "nullable": False},
+        "natural_key": {"type": "string", "required": True, "nullable": False},
+        "state_feature_id": {"type": "string", "required": True, "nullable": False},
+        "std_rest_code": {"type": "string", "required": False, "nullable": True},
     },
     "BeachPublicView": {
         "feature_id": {"type": "string", "required": True, "nullable": False},
@@ -1679,7 +1687,7 @@ def test_public_view_contracts_cover_every_validated_model_field() -> None:
 
 
 def test_feature_detail_transport_ref_is_a_kind_union() -> None:
-    """`FeatureDetailResponse.transport_ref` — 선택·nullable, `kind` 판별 oneOf 세 갈래(Map ADR-135 §3).
+    """`FeatureDetailResponse.transport_ref` — 선택·nullable, `kind` 판별 oneOf 네 갈래(Map ADR-135 §3 + Map #1604 휴게소).
 
     PinVi 모델(`schemas/feature.TransportRef`)은 같은 세 kind를 같은 필드로 읽는다. 판별 값이나 갈래가 바뀌면 모르는
     kind는 null로 버려지고 공항·역 상세 칸이 조용히 사라지므로 여기서 고정한다. IATA 패턴은 PinVi 경로(`^[A-Za-z]{3}$`)와
@@ -1690,6 +1698,7 @@ def test_feature_detail_transport_ref_is_a_kind_union() -> None:
         FerryPortTransportRef,
         RailStationLineRef,
         RailStationTransportRef,
+        RestAreaTransportRef,
     )
 
     schemas = _spec()["components"]["schemas"]
@@ -1699,13 +1708,19 @@ def test_feature_detail_transport_ref_is_a_kind_union() -> None:
     assert {"type": "null"} in branches
     union = next(branch for branch in branches if "oneOf" in branch)
     refs = {str(item["$ref"]).rsplit("/", 1)[-1] for item in union["oneOf"]}
-    assert refs == {"AirportTransportRef", "RailStationTransportRef", "FerryPortTransportRef"}
+    assert refs == {
+        "AirportTransportRef",
+        "RailStationTransportRef",
+        "FerryPortTransportRef",
+        "RestAreaTransportRef",
+    }
     assert union["discriminator"]["propertyName"] == "kind"
     mapping = {k: str(v).rsplit("/", 1)[-1] for k, v in union["discriminator"]["mapping"].items()}
     assert mapping == {
         "airport": "AirportTransportRef",
         "rail_station": "RailStationTransportRef",
         "ferry_port": "FerryPortTransportRef",
+        "rest_area": "RestAreaTransportRef",
     }
     assert schemas["AirportTransportRef"]["properties"]["iata_code"]["pattern"] == "^[A-Z0-9]{3}$"
     # PinVi 모델이 읽는 필드 = 계약 표(PinVi가 더한 `timetable_supported`만 예외).
@@ -1714,7 +1729,12 @@ def test_feature_detail_transport_ref_is_a_kind_union() -> None:
         ("RailStationTransportRef", RailStationTransportRef),
         ("RailStationLineRef", RailStationLineRef),
         ("FerryPortTransportRef", FerryPortTransportRef),
+        ("RestAreaTransportRef", RestAreaTransportRef),
     ):
         declared = set(model.model_fields) - {"timetable_supported"}
         assert declared == set(_CONSUMED_FIELD_CONTRACTS[schema_name]), schema_name
         assert declared == set(schemas[schema_name]["properties"]), schema_name
+    # Map #1604 `RestAreaTransportRef`(Map acf20df8 재vendor로 고정, T-REST-AREA-REF ①). PinVi 경로에 넣는 상태 id라 PinVi
+    # 패턴은 Map 계약(1..400자 문자열)보다 좁다 — 계약 쪽에 패턴이 생기면 PinVi 패턴이 그 안인지 여기서 다시 본다.
+    rest_area_id = schemas["RestAreaTransportRef"]["properties"]["state_feature_id"]
+    assert rest_area_id.get("type") == "string" and "pattern" not in rest_area_id

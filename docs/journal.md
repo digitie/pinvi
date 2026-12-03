@@ -17,6 +17,162 @@
   기흥휴게소 **장소** 마커 → 상세 → `feature-detail-card-body-rest-area-fuel-station`에 원 단위 가격으로 다시 썼다. 옛 전제('휴게소 유가'
   칩·Map price feature)는 Map 419 퇴역으로 없고 PinVi `feat/rest-area-chip`이 그 칩을 뺀다 — 위 "발견"의 `_price_items` 경로는 더 쓰지
   않는다. NEAR-046은 `fuel_prices` 옛 단일 객체와 Map #1604 목록을 모두 센다. 배포 순서: Map #1604 → PinVi feat/rest-area-chip → 실행.
+## 2026-12-03 (claude) — T-REST-AREA-REF ②: 휴게소 이름 매칭 폴백 걷기
+
+- Map #1604가 휴게소 place에 `transport_ref.kind="rest_area"`(`state_feature_id`)를 내므로 #849의 임시 폴백을 걷었다: API
+  `GET /transport/rest-areas/by-place`·`transport_layers.rest_area_for_place`·`_name_key`·반경/상한 상수·로그
+  `transport.rest_area_name_fallback`/`…_match_miss`·설정 `PINVI_REST_AREA_NAME_MATCH_FALLBACK_ENABLED`, 웹 `restAreaForPlace`·
+  `RestAreaTarget`(place 갈래). 카드 `rest_area_insights_available`은 이제 `transport_ref` rest_area가 있어야 true다.
+- 키 없는 카드: 서버 플래그가 false라 칸·요청이 없고, 웹도 `transport_ref.kind !== 'rest_area'`면 칸을 그리지 않는다(옛 서버가 플래그를
+  true로 줘도) — 기본 카드 그대로, 오류도 엉뚱한 휴게소도 없다. 옛 주소 `/rest-areas/by-place`는 상태 id로 해석돼 404.
+- 시험: API 통합(`test_rest_area_place_api.py`)을 상태 id 경로로 옮겨 `fuel_prices` 모양 시험을 지키고 "폴백 없음" 시험을 더함, unit
+  `test_rest_area_availability` 표 갱신, Vitest·mocked e2e(키 없는 카드 = 칸 없음·요청 0건).
+- 머지 조건: transport 휴게소 re-key 배포가 살아 있음. 회전 뒤 Map 상태 job → PG 휴게소 적재
+  (`feature_place_transport_rest_areas_job` — `transport_ref`를 쓰는 것은 Valkey 상태 job이 아니라 이 PG job이다) → 휴게소 feature
+  215건 모두 `transport_ref kind=rest_area` 확인.
+
+## 2026-12-03 (claude) — Expo 58.1.1 정렬(expo-doctor 외부 drift 재발)
+
+- 출처: Expo가 SDK 58 patch를 내 기대 버전이 다시 올랐다(`expo` ~58.1.1, `expo-location` ~58.0.24, `expo-router` ~58.0.34).
+  코드 변경 없이 required `mobile-doctor`가 실패해 Aggregate CI를 막았다(#854 등). 2026-11-27 #808과 같은 종류.
+- root·mobile `package.json` 정확 핀과 `scripts/check-mobile-styling.mjs` 고정값을 같은 값으로 올리고 lockfile을 갱신했다. lock 변경은
+  expo 계열과 그 전이 의존성뿐(`@expo/cli`·`@expo/metro`(중첩 metro 0.88.1)·`@expo/metro-config`·`babel-preset-expo`·`expo-modules-core`·
+  `expo-server`·`expo-file-system`·`noxcturnal` 0.2.2 등). npm이 덤으로 올린 `@babel/*`·`react-native-gesture-handler`·`ws`는 요구 범위가
+  바뀌지 않아 원래 버전으로 되돌렸다(`npm install --package-lock-only` 재실행해도 lock 불변). 앱 코드 변경 없음.
+- 시험(WSL Docker, node 26.13.1·npm 12.0.1): `npm ci`, expo-doctor 20/20, lockfile 무결성·styling guard, mobile check:dependencies·doctor·
+  typecheck·lint·test(66)·export:web, `npm ls`, 전체 typecheck·web test.
+- 배포: 모바일 다음 앱 빌드. 서버 이미지 영향 없음.
+
+## 2026-12-03 (claude) — Map 휴게소 정체 변화(ADR-136) 뒤 PinVi POI 재매핑 도구
+
+- 계기: Map #1604 + transport 휴게소 re-key 뒤 Map PG가 옛 휴게소 215건을 퇴역시키고 새 UUID로 다시 만든다(redirect 없음). PinVi
+  여행·추천 POI의 옛 UUID는 batch 해석에서 `retired`가 된다. Map §5는 4a(큐레이션) 뒤 "UUID 짝을 PinVi POI 재매핑에 넘긴다".
+- 저장 위치 조사: `trip_day_pois`·`curated_plan_pois`(`feature_id` + UUID shadow `feature_uuid`), `feature_suggestions`(옮기지
+  않음 — M05 규칙), `weather_location_links`·process-local feature 캐시(캐시라 옮기지 않음), M05·큐레이션 영수증(append-only).
+- `app.services.rest_area_identity_remap` + `python -m app.commands.rest_area_identity_remap`: dry-run 기본, `--apply`는 활성 admin
+  행위자·사유 필수, `--expect-pairs`. 분류 `found/remappable/ambiguous/unpaired/conflict/curation_bound/already_new` — M05와 같은
+  축 규칙(UUID 정본, shadow는 이동만), 영수증에 묶인 추천 POI는 건드리지 않음. 행마다 `admin_audit_log` 한 줄(같은 `request_id`).
+- 입력: Map에 짝 API가 없어 짝 파일(`kor-travel-map.rest-area-identity-pairs.v1`)을 받는다 — 형식·Map SQL·순서는
+  `docs/runbooks/rest-area-identity-remap.md`. 파일은 fail-close 검증(짝 옛 UUID ⊆ 퇴역 목록, 새 UUID ∉ 퇴역/옛).
+- 검증: unit(파일 검증·분류) 로컬 통과. 통합 시험(실제 PG, dry-run·적용·감사·멱등)은 로컬 Docker bridge 네트워크 장애로 못 돌렸다 — CI.
+- 리뷰 반영(prod/data·정확성): 짝 파일에 `active_rest_area_feature_uuids` — 새 UUID는 살아 있는 휴게소여야 하고 옛 둘이 한 새
+  UUID로 모이면 거부. `--apply`에 `--expect-pairs`·`--expect-ambiguous`·`--expect-sha256` 필수(dry-run이 sha256 출력, 불일치는 DB
+  전에 종료 2). 여행 POI `feature_link_broken_at`을 지우고 감사 before에 남김. runbook: 재-dry-run `remappable>0`이면 한 번 더
+  적용, 순서에 PG `feature_place_transport_rest_areas_job` 명시, 남는 사본(`feature_snapshot`·`trip_poi_place_details`) 설명,
+  request_id 단위 되돌리기 SQL(수 불일치면 전부 rollback — 통합 시험이 runbook 블록을 그대로 실행).
+
+## 2026-12-03 (claude) — ETL: provider 형식 변경(schema drift)은 Dagster 재시도 없이 바로 실패
+
+- 계기: 모든 `python-*-api`가 검증된 필드가 응답의 모든 행에서 사라지면 `*SchemaDriftError`(`retryable=False`)를 낸다(kasi는
+  #851 핀 `132ff7c2`부터). `pinvi_kasi_special_days`의 `RetryPolicy(max_retries=3, 60s 지수)`는 같은 답을 세 번 더 받으려고 약 11분을
+  기다리고 할당량을 쓴다.
+- `apps/etl/pinvi/etl/provider_errors.py`: `find_provider_drift_error`(cause·context·ExceptionGroup을 순환 안전하게 탐색, 기준 =
+  `retryable is False` + 이름 `*SchemaDriftError` 또는 `result_code == "SCHEMA_DRIFT"`), `fail_fast_on_provider_drift(provider)`가
+  `Failure(allow_retries=False)`로 바꾼다(metadata = provider·오류 이름·endpoint·빠진 필드 이름, 값 없음). 재시도 가능·판단 불가
+  (`retryable=None`) 오류와 이미 `Failure`인 예외는 그대로 둔다.
+- 적용: python-*-api client를 부르는 ETL asset은 KASI 특일 하나다(weather horizon·telegram planner는 PinVi/weather HTTP라 대상 밖).
+  시험은 실제 `kasi.parser.parse_function_response`가 낸 drift로 asset을 돌려 `allow_retries=False`·client/engine 정리를 확인하고,
+  provider resource를 쓰는 asset이 helper를 빠뜨리면 깨지는 구조 시험을 둔다.
+
+## 2026-12-03 (claude) — Map acf20df8 재vendor(user·admin/full·service) — 휴게소 transport_ref·fuel_prices 목록 짝
+
+- 계기: n150 회전(Map acf20df8 + PinVi d769ede1)이 preflight에서 거절 — "rotation pair contract admin digest differs"
+  (계약 320d1dff… ≠ Map 537ac006…). Map #1604가 머지됐는데 PinVi vendored 계약은 31292c6f였다.
+- 세 스냅샷을 Map `acf20df8`에서 byte-exact로 vendor(admin=`openapi.json` 537ac006, service 1da81cc1, user 96aa1522). 핀:
+  `_kor_travel_map_snapshot_pin.py`·admin 계약 시험 리터럴·`test_kor_travel_map_contract.py`, service 쪽(`.env.example` 두 쌍,
+  `api.yml` wheel 검증, `kor-travel-map-service-provenance-v1.json`, cache-target·feature-request·reconciliation 계약 시험) revision까지
+  acf20df8, `generate_m05_pair_contract.py --write`로 M05 pair 재유도(operation digest 불변 — operation 추가·삭제 없음).
+- 계약 시험: `transport_ref` 판별 union 네 갈래 + `RestAreaTransportRef` 소비 필드 표(T-REST-AREA-REF ①), "vendored 밖" 단언을
+  "상태 id에 Map 패턴 없음" 단언으로(PinVi 경로 패턴이 더 좁다). transport fixture를 새 모양(`fuel_prices` 목록, `match_key` 없음,
+  `std_rest_code`·`route_code`)으로 — 옛 단일 객체는 `REST_AREA_FUEL_PRICE_LEGACY`로 전환기 관용 시험에만.
+- `31292c6f`..`acf20df8`에서 OpenAPI를 바꾼 것은 #1604뿐(#1603·#1605 API 불변). 새 필드(`fuel_link`·`join`·검토 목록)는 PinVi가
+  읽지 않고 `extra=ignore`라 파서 변경 없음 — 목록 `fuel_prices`는 #848이 이미 받는다.
+
+## 2026-12-02 (claude) — #849 휴게소 장소 상세: #848 위로 rebase, Map transport_ref 경로, 리뷰 2건 반영
+
+- 소유 경계(조정 결정): `fuel_prices` 해석·정규화·표시 이름 함수는 #848이 소유한다. #849는 #848 위로 rebase하고 자체 정규화
+  (`rest_area_fuel_stations`)·Python 라벨·`RestAreaStationFuelPrices`·`RestAreaPlaceDetailResponse`·zod 사본을 걷었다. `/by-place`는
+  `/rest-areas/{id}`와 같은 `TransportDetailResponse`를 내고 `fuel_prices`를 떼지 않는다 — 계약을 어긴 행은 항목을 무효로 해 503.
+- Map #1604가 공개 상세 `transport_ref.kind="rest_area"`(`state_feature_id`)를 낸다 → 정상 경로는 웹이 `/transport/rest-areas/{id}`를
+  바로 부른다. vendor 전이라 `RestAreaTransportRef`를 선택으로 받고(#844 방식), 계약 시험에 "아직 vendored 밖" 단언(재vendor 때 깨진다).
+  이름 + 500 m는 임시 폴백(`PINVI_REST_AREA_NAME_MATCH_FALLBACK_ENABLED`, 쓰일 때마다 로그) — T-REST-AREA-REF로 걷는다.
+- 리뷰 반영: 카드 플래그에 service token 있는 Map client 조건, `/by-place` 공백 이름·국내 범위 밖 좌표 400, 표시 이름은 #848의
+  `restAreaFuelStationLabel`만(실제 행 fixture 평택(평택)/제천·처인(포천)/null·밀양영남루(울산)/밀양 — 마지막 괄호가 정본), 주유소마다
+  가격 영역 이름 = h4 제목, 먹거리 제목 h4, 관측 시각 한 번만, LPG만 있는 휴게소 빈 문구, 휴게소 마커 전용 키 `rest-area`(Map
+  `fast-food`를 분류 `060401*`일 때만 바꿈 — 패스트푸드·분식 음식점은 maki SVG 그대로), `FeatureDetailCardBody` 주석, ADR-086 결과에
+  분류(기본 화면 값 + 임시 이름 매칭 예외), 설계 §9, tasks T-REST-AREA-REF.
+- 라벨 시험은 #848의 마지막 괄호 규칙(#848 작업 중, 아직 push 전)을 기대한다 — #848이 그 수정을 push하면 다시 rebase한다.
+
+## 2026-12-02 (claude) — 지도 '휴게소' 칩 + 휴게소 장소 상세(방향별 유가·먹거리), '휴게소 유가' 칩 제거 (소유자 결정)
+
+- 소유자 결정: 고속도로 휴게소는 칩 줄의 **장소 칩**('휴게소', #842 역·공항과 같은 방식)으로 보고, 유가(방향별)·먹거리는 그 장소의
+  상세 시트에서 본다. 2026-11-16 "교통 레이어에서 공항·휴게소 제거"(#749, NEAR-002)는 그대로 — 레이어 체크박스는 되살리지 않는다.
+- Map 확인(origin/main): 분류 `06040101`(부모 `06040100` 고속도로 휴게소). PG place와 Valkey 상태는 같은 자연키 `name::::`로
+  `make_feature_id`를 부르지만 **id가 다르다** — PG는 역지오코딩 `bjd_code`가 해시에 들고(PinVi가 보는 id는 rev 309 이후 PG UUID),
+  상태는 `bjd_code=None`(`f_global_p_…`). 휴게소에는 `transport_ref`도 없다. → PinVi 서버가 장소 이름·좌표로 찾는다(근처 500 m →
+  NFKC 이름 일치 → 가장 가까운 곳 → 상세). ADR-136이 이름을 휴게소 정체로 고정해 매칭이 안정적이다.
+- 칩: `EXPLORE_CATEGORY_GROUPS`에 '휴게소' `06040100`(접근 이름 "휴게소(고속도로)", P-06, Hamburger = Map maki `fast-food`를
+  `MARKER_ICON_GLYPHS`에 묶음 — 웹·모바일 Glyph 표 함께). '휴게소 유가'(`price`) kind 칩은 뺐다 — Map 419가 PG 유가 price feature를
+  모두 퇴역시켜 늘 빈 지도였다. 서버 `DEFAULT_IN_BOUNDS_KINDS`도 `place·event·notice`(칩 집합 = 서버 기본 불변식). 칩 13개 그대로.
+- API: 카드 `rest_area_insights_available`(Map transport 표면 켜짐 + `06040101` + 이름·좌표), 새 `GET /transport/rest-areas/by-place`
+  (`/rest-areas/{id}`와 같은 `TransportDetailResponse`). `fuel_prices` 해석·정규화·표시 이름 함수는 #848이 소유하고(조정 결정)
+  이 PR은 그 위에 rebase해 그 타입과 `restAreaFuelStationLabel`을 쓴다 — 처음에 둔 자체 정규화·라벨·응답 스키마는 걷었다.
+  계약을 어긴 행은 그 항목을 무효로 해 503(#848의 "항목 하나는 건너뛰고 대량이면 강등" 규칙의 단건판).
+- 웹: `RestAreaPlaceInsights`(`InsightSection` 틀) — 방향별 휘발유·경유·LPG(판매 중만, 원/L, 7일 넘으면 "오래됨"), 관측 시각,
+  데이터셋 stale 안내, 노선·편의시설, `RestAreaFoodSection`. 404·꺼짐 = 칸 없음(기본 카드), 503 = 다시 시도. testid
+  `feature-detail-card-body-rest-area-*`.
+- 시험: pytest 단위 신규(라벨·목록 정규화·가용성) + 통합 신규 7(`test_rest_area_place_api.py`) — 이 박스는 docker bridge가 깨져
+  testcontainers 대신 host-net PostGIS를 가리키는 로컬 플러그인으로 돌렸다(77 passed). vitest 신규 `RestAreaPlaceInsights.test.tsx`,
+  칩 시험 갱신. mocked e2e `place-rest-area-detail.e2e.ts`(`test:e2e:map-canvas` '휴게소 장소 상세 시트') + `map-explore.e2e.ts`
+  갱신 — Playwright 미실행(N150). live NEAR-047은 #847 브랜치에서 '휴게소' 칩 → 기흥휴게소 → 상세 원 단위 가격으로 바꾼다.
+- 운영에서 값이 보이려면 Map #1604 배포가 먼저다(2026-12-02 prod 휴게소 유가 연결 0건).
+## 2026-12-02 (claude) — 휴게소 `fuel_prices` 객체 → 목록 전환 관용 + 대량 계약 위반 강등 (Map #1604 선행)
+## 2026-12-02 (claude) — 휴게소 `fuel_prices` 객체 → 목록 전환 관용 + 대량 계약 위반 강등 (Map #1604 선행, #848)
+
+- Map #1604(ADR-136)가 service transport 휴게소 `fuel_prices`를 단일 객체에서 **목록**(양방향 휴게소는 방향마다 주유소 한 행,
+  없으면 빈 목록)으로 바꾼다. PinVi는 Map 배포 전에 나가야 한다 — 옛 PinVi는 새 모양을 항목 검증 실패로 보고 휴게소를 전부
+  건너뛴 채 `ok`를 답했다.
+- 범위(리뷰 결정): #848은 **해석·정규화만**, 휴게소 표시는 #849(휴게소 칩). 교통 상세 대화상자·모바일 카드의 휴게소 분기는
+  #749 이후 닿지 않으므로 컴파일만 맞췄다(첫 주유소).
+- API `RestAreaItem.fuel_prices`: 입력은 목록·옛 객체·null 셋 다(`BeforeValidator`, 입력 JSON schema도 세 모양 — 계약 게이트가 옛·새
+  vendored 스냅샷 모두 통과), PinVi 안·응답은 늘 목록. `RestAreaFuelPrices`에 `service_area_name`·`direction`.
+- 강등 규칙(모든 레이어): 계약 위반 항목이 **전부**이거나 **3개 이상 + 절반 초과**면 레이어 `unavailable`·`UPSTREAM_CONTRACT`. 반경
+  경로는 조회를 합쳐 한 번 판단. `transport.layer_unavailable`은 `UPSTREAM_CONTRACT`일 때 ERROR(경보 훅), 그 밖은 WARNING.
+- 방향 이름 `packages/domain` `restAreaFuelStationLabel`(단일 정본, #849가 쓴다): 이름의 **마지막** 괄호("서울만남(부산)주유소" →
+  "부산 방향", "마장복합(상)주유소" → "상행") → 원천 `direction` → "주유소 N". 원천 이름은 괄호가 가운데에 와서 끝 괄호 규칙은
+  골든 21행 중 0행이 맞았다. `direction`은 괄호와 어긋나는 행이 있다("매송(서울)"/시흥, "밀양영남루(울산)"/밀양) — 괄호가 이긴다.
+  시험은 Map 골든 `rest-area-fuel-link-20261202.json`의 실제 이름.
+- 남는 위험(수용): 옛 모바일 빌드가 `rest_area`를 요청하면 응답 전체 해석이 실패한다 — 모바일은 미출시, 웹 탭은 새로고침으로 회복.
+- #847 NEAR-046은 이미 목록을 센다(c5d86cba). Playwright 미실행(N150 전용).
+
+## 2026-12-02 (claude) — 장소 날씨 상세 weather 직접: 적대 리뷰 2건(차단 없음) 반영 (#845)
+
+- "모른다" ≠ "없다": 청크 하나라도 실패, 요청한 비특보 부분을 맡은 위치(resolve 부분별 선택)에서 `not_loaded`·`unavailable`·`missing`,
+  위치 전부 `missing`이면 확신 있는 카드를 내지 않고 503(웹은 기본 카드). 다른 위치의 실패는 무관. 특보 unavailable은 특보만 뺌(기존 결정).
+- resolve는 위치 집합 + 부분별 선택만 캐시하고, 어느 부분이든 "모른다"인 해석은 캐시하지 않는다. 지난 날 `daily_days`에 하루 여유(상한 14).
+- 웹은 trip view `weather_detail_available`(새 필드, zod optional)로 기능 유무를 안다 — 꺼진 배포는 상세 요청 0건. mocked e2e 공통 404
+  mock 제거. 값 없는 상세는 기본 카드를 이기지 않는다(`useOpenedPoiWeather`).
+- client: 401·표면 꺼짐 60초 기억(`Retry-After` = 남은 초), 회로 열림도 남은 초. 503 화면 이유는 `temporarily_unavailable` 하나 +
+  `Retry-After` 늘. 관리자 weather-values는 인증 거절·표면 꺼짐이면 기존 경로로.
+- 지난 날 시간대별은 상세(소유자) — 지난 날을 고르면 바로 읽고, 들어간 뒤 Map `daily_summaries`를 걷어 낸다(ADR-086 결과에 적음).
+
+## 2026-12-02 (claude) — 장소 날씨 상세: kor-travel-weather service 표면 직접(ADR-086 weather 후속)
+
+- 계약: weather `46e67fcd`(배포) "소비자 상세 읽기 (ADR-107)" — `GET /v1/service/weather/resolve`·`POST /locations/batch`, 헤더
+  `x-kor-travel-weather-service-token`. 전체 OpenAPI를 `tests/contract/kor-travel-weather-detail-openapi.json`으로 따로 vendor(SHA 핀) —
+  기존 공개 스냅샷 게이트는 옛 커밋 필드 집합을 등호로 묶어 재vendor하면 무관한 시험이 흔들린다.
+- API: client `app/clients/kor_travel_weather_detail.py`(transport client 관례 — 재시도 0, connect 2초·read 20초, worker당 동시 4 +
+  1.5초 대기, code 없는 5xx·전송 실패 3회 → 120초 회로, code 있는 503은 회로 미집계, `retry-after` 전달, resolve만 10분 캐시).
+  서비스 `app/services/weather_detail.py` — resolve 20→50→100 km → `source_location_ids` → batch 50곳 청크(청크 실패 = 그 청크만), Map
+  묶음 parser 재사용(`MapWeatherLocation`·`MapWeatherSource.feature_id` 선택으로), 특보는 묶음 `alerts`. 값이 없는데 모르는 부분이 있으면
+  503(빈 카드 아님). 라우트 `GET /trips/{t}/pois/{p}/weather/detail?date=` — 꺼짐 404 `WEATHER_DETAIL_DISABLED`, 장애 503
+  `WEATHER_DETAIL_UNAVAILABLE`(`reason`, `Retry-After`). 관리자 weather-values는 token이 있으면 직접(실패 = 빈 결과, 숨은 fallback 없음).
+  설정 `PINVI_KOR_TRAVEL_WEATHER_SERVICE_TOKEN`(Manager #672와 같은 이름, 비면 꺼짐 = 지금과 같음).
+- 웹: `lib/usePoiWeatherDetail.ts` — 연 뒤에만 부르고 `detail ?? 기본 카드`로 그린다(꺼짐을 한 번 보면 그 탭에서 다시 묻지 않음, 성공 5분
+  캐시, 새로고침은 상세도 다시). 예보 팝업·장소 정보 패널 "날씨·예보"·날짜 칩 팝업·"+N" 펼침·지난 날 시간대별이 쓴다. 배지·날짜 칩
+  얼굴·지도 마커·지도 팝업 한 줄은 그대로. 공개 응답 셰입 변경 없음(새 경로만 더함).
+- 시험: pytest 단위 새 81(client 33·서비스 17·계약 31), 통합 새 10(실행은 CI — 이 박스의 docker bridge가 깨져 testcontainers 불가),
+  vitest 새 6. Playwright 미실행(N150 전용).
 
 ## 2026-12-02 (claude) — 공항·지하철역 상세: 적대 리뷰 2건(차단 없음) 반영 (#844)
 

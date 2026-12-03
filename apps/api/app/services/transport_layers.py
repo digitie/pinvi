@@ -130,8 +130,12 @@ def _item(layer: TransportLayer, raw: object) -> TransportItem:
     return _parse(_ITEM_ADAPTER, {**raw, "layer": layer}, f"{layer} item")
 
 
-def _items(layer: TransportLayer, raw_items: list[object]) -> list[TransportItem]:
-    """목록 해석. 계약을 어긴 항목 하나가 레이어 전체를 지우지 않게 그 항목만 건너뛴다."""
+#: 이 수 이상이 어기고 그것이 절반을 넘으면 레이어를 강등한다(전부 어긴 경우는 수와 무관하게 강등).
+CONTRACT_DEGRADE_MIN_SKIPPED: Final = 3
+
+
+def _parse_items(layer: TransportLayer, raw_items: list[object]) -> tuple[list[TransportItem], int]:
+    """목록 해석. 계약을 어긴 항목 하나가 레이어 전체를 지우지 않게 그 항목만 건너뛰고 건너뛴 수를 함께 준다."""
     items: list[TransportItem] = []
     skipped = 0
     for raw in raw_items:
@@ -139,9 +143,45 @@ def _items(layer: TransportLayer, raw_items: list[object]) -> list[TransportItem
             items.append(_item(layer, raw))
         except TransportContractError:
             skipped += 1
-    if skipped:
-        logger.warning("transport.items_skipped", extra={"layer": layer, "skipped": skipped})
+    return items, skipped
+
+
+def _check_skipped(layer: TransportLayer, skipped: int, total: int) -> None:
+    """건너뛴 항목이 계약 어긋남 수준이면 `TransportContractError`로 레이어를 강등시킨다(모든 레이어 공통).
+
+    강등: **전부** 어겼거나(`skipped == total`), `CONTRACT_DEGRADE_MIN_SKIPPED`개 이상이면서 절반을 넘게 어겼을 때. 그보다
+    적으면 항목 문제로 보고 남은 항목으로 `ok`다(1/1은 전부라 강등, 2/3은 수가 적어 `ok`). 남은 몇 개로 `ok`를 답하면 필드
+    모양이 바뀐 것을 "근처에 없음"으로 감춘다 — 2026-12 Map #1604가 휴게소 `fuel_prices`를 객체→목록으로 바꿀 때 옛
+    PinVi는 휴게소를 전부 조용히 버렸을 것이다.
+    """
+    if not skipped:
+        return
+    logger.warning(
+        "transport.items_skipped", extra={"layer": layer, "skipped": skipped, "total": total}
+    )
+    if skipped == total or (skipped >= CONTRACT_DEGRADE_MIN_SKIPPED and skipped * 2 > total):
+        raise TransportContractError(
+            f"Map transport {layer} 항목 {skipped}/{total}개가 계약을 어겼습니다."
+        )
+
+
+def _items(layer: TransportLayer, raw_items: list[object]) -> list[TransportItem]:
+    """한 응답의 목록 해석 + 강등 판단(viewport)."""
+    items, skipped = _parse_items(layer, raw_items)
+    _check_skipped(layer, skipped, len(raw_items))
     return items
+
+
+def _log_layer_unavailable(
+    layer: TransportLayer, reason: TransportUnavailableReason, exc: BaseException
+) -> None:
+    """레이어 강등 로그. 계약 어긋남(`UPSTREAM_CONTRACT`)은 경보 훅이라 ERROR, 나머지(적재 전·장애)는 WARNING."""
+    level = logging.ERROR if reason == "UPSTREAM_CONTRACT" else logging.WARNING
+    logger.log(
+        level,
+        "transport.layer_unavailable",
+        extra={"layer": layer, "reason": reason, "error": type(exc).__name__},
+    )
 
 
 def _freshness(raw: object, what: str) -> TransportFreshness:
@@ -183,10 +223,7 @@ async def _layer_in_bounds(
         )
     except (KorTravelMapError, TimeoutError) as exc:
         reason = unavailable_reason(exc)
-        logger.warning(
-            "transport.layer_unavailable",
-            extra={"layer": layer, "reason": reason, "error": type(exc).__name__},
-        )
+        _log_layer_unavailable(layer, reason, exc)
         return TransportLayerResult(layer=layer, status="unavailable", reason=reason)
 
 
@@ -307,6 +344,9 @@ async def _layer_near_points(
         truncated = False
         freshness: TransportFreshness | None = None
         nearest: dict[str, tuple[float, TransportItem]] = {}
+        # 강등 판단은 조회 하나가 아니라 레이어 전체(모든 조회의 합)로 한다.
+        skipped_total = 0
+        raw_total = 0
         for data in pages:
             raw_items = data.get("items")
             page_truncated = data.get("truncated")
@@ -319,7 +359,10 @@ async def _layer_near_points(
             # 여러 조회의 신선도 중 가장 오래된 것을 보인다(보수적).
             if freshness is None or page_freshness.age_seconds > freshness.age_seconds:
                 freshness = page_freshness
-            for item in _items(layer, raw_items):
+            page_items, page_skipped = _parse_items(layer, raw_items)
+            skipped_total += page_skipped
+            raw_total += len(raw_items)
+            for item in page_items:
                 if item.coord is None:
                     continue
                 # 넓힌 반경(묶은 중심·여유)이 아니라 실제 기준 장소들까지의 PinVi 거리로 다시 거른다.
@@ -334,6 +377,7 @@ async def _layer_near_points(
                         distance,
                         item.model_copy(update={"distance_m": round(distance, 1)}),
                     )
+        _check_skipped(layer, skipped_total, raw_total)
         ordered = sorted(nearest.values(), key=lambda pair: pair[0])
         if len(ordered) > limit:
             truncated = True
@@ -347,10 +391,7 @@ async def _layer_near_points(
         )
     except (KorTravelMapError, TimeoutError) as exc:
         reason = unavailable_reason(exc)
-        logger.warning(
-            "transport.layer_unavailable",
-            extra={"layer": layer, "reason": reason, "error": type(exc).__name__},
-        )
+        _log_layer_unavailable(layer, reason, exc)
         return TransportLayerResult(layer=layer, status="unavailable", reason=reason)
 
 

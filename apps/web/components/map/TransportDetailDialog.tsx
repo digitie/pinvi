@@ -544,7 +544,9 @@ function useItemBodyModel({
     case 'fuel_station':
       return { renderBranch: 'render0' as const, item, nowMs, fuelInsightsAvailable };
     case 'rest_area': {
-      const prices = item.fuel_prices;
+      // 휴게소 레이어는 지도에서 빠져(#749) 이 분기는 닿지 않는다. fuel_prices가 목록이 되어(Map ADR-136) 컴파일만
+      // 맞춘다 — 주유소별 표시는 #849(휴게소 칩)가 맡는다.
+      const prices = item.fuel_prices[0] ?? null;
       return { renderBranch: 'render1' as const, item, prices, nowMs };
     }
     case 'highway_incident':

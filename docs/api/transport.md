@@ -38,11 +38,19 @@
   "fuel_price_freshness": { ... },   // 휴게소만
   "truncated": false,                // true면 일부만 — 확대 안내
   "items": [ { "layer": "rest_area", "feature_id": "...", "name": "...", "coord": { "lon": 127.2, "lat": 36.9 },
-               "marker_icon": "fast-food", "marker_color": "P-06", "fuel_prices": { "gasoline_price": 1650, ... }, ... } ]
+               "marker_icon": "fast-food", "marker_color": "P-06", "fuel_prices": [ { "gasoline_price": 1650, "service_area_name": "옥천(부산)주유소", ... } ], ... } ]
 } ] } }
 ```
 
 - **5xx를 내지 않는다.** 레이어별 `status`: `ok` / `unavailable`(+`reason`) / `disabled`.
+- 휴게소 `fuel_prices`는 **목록**이다(주유소 한 곳 = 한 행, 양방향 휴게소는 방향마다 한 행 — Map ADR-136). 없으면 빈 목록.
+  Map 전환기(Map #1604 전)의 단일 객체·null도 서버가 목록으로 편다(웹 zod도 같은 관용). 서버는 정규화만 하고, 방향 이름은
+  `packages/domain` `restAreaFuelStationLabel`이 만든다 — 이름의 마지막 괄호("서울만남(부산)주유소" → "부산 방향", "마장복합(상)주유소"
+  → "상행")가 원천 `direction`보다 먼저다(`direction`은 괄호와 어긋나는 행이 있다: "매송(서울)주유소"의 direction은 "시흥").
+- (모든 레이어) 계약을 어긴 항목은 그 항목만 빼고 `ok`다. 다만 **전부** 어기거나, **3개 이상이면서 절반을 넘게** 어기면 레이어를
+  `unavailable`·`UPSTREAM_CONTRACT`로 강등한다 — 필드 모양이 바뀌었는데 남은 몇 개로 `ok`를 답하면 "근처에 없음"처럼 보인다.
+  반경 조회는 여러 조회의 항목 수를 합쳐 한 번 판단한다. 강등은 `transport.layer_unavailable`(ERROR, `reason=UPSTREAM_CONTRACT`)로
+  남는다 — 경보 훅이다.
 - `reason`: `NOT_LOADED`(Map 적재 전) · `STORE_UNAVAILABLE`(Map Valkey) · `UPSTREAM_UNAVAILABLE`(timeout·연결·3초 기한) ·
   `UPSTREAM_AUTH`(service token) · `UPSTREAM_REJECTED`(Map 4xx) · `UPSTREAM_CONTRACT`(응답 셰입).
 - bbox는 국내 범위(경도 124~132, 위도 33~39)와 교차해 보낸다. 교차가 없으면 Map을 부르지 않고 빈 `ok`.
@@ -89,6 +97,27 @@
 404 `TRANSPORT_FEATURE_NOT_FOUND`, 503 `TRANSPORT_UNAVAILABLE`.
 
 `feature_id`는 Map `make_feature_id` 값이다 — POI의 `feature_id`(Map PG UUID)가 아니므로 `/features/{id}`·POI 추가에 쓰지 않는다.
+
+## 휴게소 장소 상세 — `GET /transport/rest-areas/{state_feature_id}`
+
+2026-12-02 소유자 결정 — 지도 '휴게소' 분류 칩으로 고른 **휴게소 장소**(Map PG place, 분류 `06040101`)의 방향별 유가·먹거리·
+편의시설. 장소 상세 카드(`GET /features/{id}/detail-card`)의 `rest_area_insights_available`이 true일 때만 웹이 부른다(서버 계산:
+`PINVI_KOR_TRAVEL_MAP_TRANSPORT_ENABLED` + service token 있는 Map client + 분류 `06040101` + `transport_ref.kind="rest_area"`). 값은
+Map transport 표면에서 온다(ADR-086 "기본 화면 값" — `docs/decisions.md` ADR-086 결과 2026-12-02 분류).
+
+- 키: 카드 `transport_ref.kind="rest_area"`(Map #1604 — `natural_key`·`state_feature_id`·`std_rest_code`)의 `state_feature_id`로 위
+  상세를 바로 부른다. **키가 없는 카드는 칸이 없다**(기본 카드 그대로, 요청 0건). 장소 이름 + 500 m로 찾던 임시 폴백
+  `GET /transport/rest-areas/by-place`와 `PINVI_REST_AREA_NAME_MATCH_FALLBACK_ENABLED`는 T-REST-AREA-REF ②(2026-12-03)로 걷었다 — 옛
+  주소는 상태 id `by-place`로 해석돼 404다.
+- 응답은 `TransportDetailResponse`다 — `item`(`layer=rest_area`, `feature_id`는
+  transport 상태 id `f_global_…`라 POI·`/features/{id}`에 쓰지 않는다), `freshness`, `fuel_price_freshness`, `food`.
+- `item.fuel_prices`는 늘 목록이다(Map ADR-136/#1604 목록·옛 단일 객체·null을 `RestAreaItem`이 편다 — #848). 계약을 어긴 행이
+  있으면 그 휴게소 항목이 무효다: 레이어 목록은 그 항목을 건너뛰고(대량이면 레이어 강등), 이 단건 경로는 503이다(행을 몰래 버려
+  "유가 없음"처럼 보이지 않는다). 행의 표시 이름은 웹이 `@pinvi/domain` `restAreaFuelStationLabel`(#848)로 만든다.
+- `fuel_price_freshness.stale`이면 화면이 늦은 갱신 안내를 붙인다 — **보이는 유가가 하나 이상일 때만**(빈 목록이면 "아직 없음" 한 줄).
+  `food`는 위 상세와 같다(Map ADR-127, 없으면 null).
+- 오류: 404 `TRANSPORT_FEATURE_NOT_FOUND`, 503 `TRANSPORT_UNAVAILABLE`/`TRANSPORT_DISABLED`. 웹은 404에 칸을 숨기고(기본 카드),
+  503에 "다시 시도"를 보인다.
 
 주유소 항목은 Map이 주는 `brand_code`(오피넷 상표 코드 — 로고 선택용, 이름보다 우선)와 `source_last_seen_at`(기준정보 반영
 시각)을 그대로 전하고(2026-11-27 추가, 둘 다 nullable), 교통 돌발은 `route_no`(노선 번호)를 전한다.

@@ -1227,7 +1227,17 @@ head까지 올린다. DB를 지우는 길은 명시적 `rebuild-pinned --restart
   - 감수하는 것: PinVi의 외부 의존이 Map·transport·weather 셋이 되고, 원천 장애가 그 상세에 바로 드러나며, 원천 토큰이 pinvi-api에 놓인다.
 - **결과**: 상세를 더할 때 원천 export와 PinVi만 바꾼다. 첫 적용은 주유소 상세(transport `docs/service-fuel-station-detail.md`), 이어서
   공항(운항·주차 현황·통계)과 지하철역 시간표다. 이미 Map을 거치던 상세(주유소 상세·가격 이력)는 원천 직결로 옮긴 뒤 Map 경로를 끊는다.
-  weather 상세의 직결 이행은 이 결정을 따르는 후속 작업이다.
+  weather 상세의 직결 이행은 이 결정을 따르는 후속 작업이다. → 2026-12-02 구현: 열어서 보는 weather 상세(예보 팝업·장소 정보 패널
+  "날씨·예보"·날짜 날씨 팝업과 "+N" 펼침·지난 날 시간대별·관리자 weather-values)는 kor-travel-weather service 표면(weather ADR-107)에서
+  직접 읽고, 기본 화면(배지·날짜 칩·지도 마커·지도 팝업 한 줄)은 그대로다. 지난 날의 아침/점심/저녁은 상세다(소유자) — 지난 날을
+  고르면 바로 읽고, 이것이 들어간 뒤 Map 경로의 `daily_summaries`는 걷어 낸다. token(`PINVI_KOR_TRAVEL_WEATHER_SERVICE_TOKEN`)이
+  없으면 지금과 같다(trip view `weather_detail_available=false` — 상세 요청 0건). 세부는
+  [integrations/kor-travel-weather.md](integrations/kor-travel-weather.md) §10.
+  → 2026-12-02 분류(고속도로 휴게소 장소 상세, #849): 휴게소 상세 칸의 **현재 유가·편의시설·먹거리 요약은 "기본 화면 값"**이라
+  Map transport 상태 표면에서 읽는다(원천 직결 아님 — 주유소의 가격 비교·30일 이력 같은 원천 계산·시계열이 아니다). 조인 키는 Map
+  공개 상세 `transport_ref.kind="rest_area"`의 `state_feature_id`(Map #1604)이고, 그 키가 없는 Map에 한해 장소 이름 + 500 m로
+  찾는 **임시 예외**(`/transport/rest-areas/by-place`, `PINVI_REST_AREA_NAME_MATCH_FALLBACK_ENABLED`)를 두었다 — 2026-12-03
+  T-REST-AREA-REF ②로 걷었다(키 없는 카드는 칸 없음). 세부 [architecture/explore-map-category-chips.md](architecture/explore-map-category-chips.md) §9.
 
 ## 번호 색인(이관)
 

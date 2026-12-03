@@ -6,7 +6,14 @@ import { withOccurrenceKeys } from '@/lib/occurrenceKeys';
 import { forecastHorizonMessage, isBeyondForecast } from '@/lib/forecastHorizon';
 import { weatherRefreshMessage } from '@/lib/weatherRefreshMessage';
 import { providerLabel } from '@/lib/weatherProviderLabels';
-import { conditionFromText, conditionLabel, type WeatherConditionKind } from '@pinvi/domain';
+import { useMinuteNow } from '@/lib/usePoiWeather';
+import { usePoiWeatherDetail, type PoiWeatherDetailTarget } from '@/lib/usePoiWeatherDetail';
+import {
+  conditionFromText,
+  conditionLabel,
+  kstDateKey,
+  type WeatherConditionKind,
+} from '@pinvi/domain';
 import type {
   TripWeatherCard,
   TripWeatherRefreshResponse,
@@ -401,6 +408,36 @@ function pickMetrics(metrics: WeatherMetric[], date: string) {
   };
 }
 
+/** 요약이 읽는 카드 필드 — trip view 카드(기본)와 weather 직접 상세 카드(ADR-086)가 같은 셰입이다. */
+type SummaryCard = Pick<TripWeatherCard, 'metrics' | 'is_stale'>;
+
+/**
+ * 요약이 그릴 카드 — 기본은 trip view 카드이고, 열어서 보는 상세(ADR-086: 팝업 안·"+N" 펼침·지난 날 시간대별)일 때만
+ * weather 직접 상세를 읽어 값이 있으면 그것으로 바꾼다. `requestDetail`은 "+N"을 펼칠 때 부른다.
+ */
+function useSummaryCard({
+  weather,
+  weatherCards = {},
+  date,
+  detailTarget = null,
+  detailOnMount = false,
+}: Pick<
+  TripWeatherSummaryProps,
+  'weather' | 'weatherCards' | 'date' | 'detailTarget' | 'detailOnMount'
+>): { card: SummaryCard | null; requestDetail: () => void } {
+  const now = useMinuteNow();
+  const [expandRequested, setExpandRequested] = useState(false);
+  const isPastDay = date != null && date < kstDateKey(now);
+  const wanted = detailOnMount || expandRequested || isPastDay;
+  const [detail] = usePoiWeatherDetail(detailTarget, {
+    enabled: Boolean(detailTarget && date && wanted),
+    date,
+  });
+  const basic = weather?.state === 'found' ? (weatherCards[weather.card_key] ?? null) : null;
+  const card = detail && detail.metrics.length > 0 ? detail : basic;
+  return { card, requestDetail: () => setExpandRequested(true) };
+}
+
 export interface TripWeatherSummaryProps {
   weather?: TripWeatherResolution | null;
   weatherCards?: Record<string, TripWeatherCard>;
@@ -412,6 +449,14 @@ export interface TripWeatherSummaryProps {
    * 새로 하고 호출부가 trip을 다시 읽은 뒤 결과를 돌려준다. 없으면 버튼을 그리지 않는다(공유 화면 등).
    */
   onRefresh?: () => Promise<TripWeatherRefreshResponse>;
+  /**
+   * 이 날짜 날씨의 기준 장소(ADR-086). 있으면 사용자가 "+N"을 펼치거나 지난 날의 시간대별(아침/점심/저녁)을 볼 때
+   * kor-travel-weather 직접 상세(`/pois/{poi}/weather/detail?date=`)로 그린다. 오기 전·꺼짐·실패면 기본 카드(trip view)
+   * 그대로다. 없으면(공유 화면 등) 기본 카드만 쓴다.
+   */
+  detailTarget?: PoiWeatherDetailTarget | null;
+  /** 연 팝업 안처럼 처음부터 상세를 읽는다(날짜 칩 팝업). */
+  detailOnMount?: boolean;
 }
 
 function WeatherRefreshButton({
@@ -538,7 +583,15 @@ function MetricText({ item }: { item: SummaryItem }) {
   );
 }
 
-function WeatherGroupRow({ group, stale }: { group: SummaryGroup; stale: boolean }) {
+function WeatherGroupRow({
+  group,
+  stale,
+  onExpand,
+}: {
+  group: SummaryGroup;
+  stale: boolean;
+  onExpand?: () => void;
+}) {
   const [expanded, setExpanded] = useState(false);
   const extraId = useId();
   const Icon = group.icon;
@@ -598,7 +651,10 @@ function WeatherGroupRow({ group, stale }: { group: SummaryGroup; stale: boolean
                 ? `${group.label} 나머지 지표 접기`
                 : `${group.label} 나머지 지표 ${group.extra.length}개 더 보기`
             }
-            onClick={() => setExpanded((value) => !value)}
+            onClick={() => {
+              if (!expanded) onExpand?.();
+              setExpanded((value) => !value);
+            }}
             className="focus-ring relative inline-flex min-h-6 items-center rounded-sm px-1 text-sm font-semibold text-muted before:absolute before:-inset-x-1 before:-inset-y-2.5 before:content-[''] hover:bg-surface-soft hover:text-ink"
             data-testid="trip-weather-more"
           >
@@ -617,8 +673,16 @@ export function TripWeatherSummary({
   label = '날씨',
   compact = false,
   onRefresh,
+  detailTarget = null,
+  detailOnMount = false,
 }: TripWeatherSummaryProps) {
-  const card = weather?.state === 'found' ? (weatherCards[weather.card_key] ?? null) : null;
+  const { card, requestDetail } = useSummaryCard({
+    weather,
+    weatherCards,
+    date,
+    detailTarget,
+    detailOnMount,
+  });
 
   const groups = useMemo((): SummaryGroup[] => {
     if (!card || !date) return [];
@@ -632,7 +696,7 @@ export function TripWeatherSummary({
   }, [card, date]);
 
   if (!date || !weather) return null;
-  if (weather.state !== 'found' || !card || groups.length === 0) {
+  if (!card || groups.length === 0) {
     return (
       <TripWeatherStatus
         weather={weather}
@@ -657,7 +721,12 @@ export function TripWeatherSummary({
       <p className="text-xs font-semibold text-muted">{label}</p>
       <ul className="space-y-0.5">
         {groups.map((group) => (
-          <WeatherGroupRow key={group.key} group={group} stale={card.is_stale} />
+          <WeatherGroupRow
+            key={group.key}
+            group={group}
+            stale={card.is_stale}
+            onExpand={requestDetail}
+          />
         ))}
       </ul>
     </section>

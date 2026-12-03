@@ -3,6 +3,63 @@
 - 브랜치 `test/rest-area-fuel-live`(PR, 머지 안 함 — 소유자가 N150에서 실행). `specs/nearby/rest-area-fuel.live.spec.ts`.
 - 다음 한 작업: 상위(휴게소 유가 연결) 수정 배포 전에는 prod에서 실패가 맞다 → 배포 뒤 N150에서 `--grep "NEAR-04[67]"` 실행, NEAR-046
   연결률 실측으로 기준 올리기. NEAR-047이 "가격 행이 없다"로 남으면 Map 상세 계약/PinVi `_price_items` 매핑(tasks T-REST-AREA-FUEL ②).
+## 2026-12-03 (claude) — T-REST-AREA-REF ② 폴백 걷기 — 다음 한 작업
+
+- 브랜치 `claude/restarea-fallback-removal`(origin/main `df270b79` 위). 세부 `docs/api/transport.md` "휴게소 장소 상세".
+- 다음 한 작업: PR CI green → 리뷰 → **transport 휴게소 re-key 배포가 살아 있을 때만** 머지(회전 시점은 coordinator) → 회전 뒤 Map
+  상태 job → PG 휴게소 적재(`feature_place_transport_rest_areas_job`) → 휴게소 feature 215건 모두 `transport_ref kind=rest_area`
+  확인 → N150 mocked `test:e2e:map-canvas`
+  ('휴게소 장소 상세 시트').
+
+## 2026-12-03 (claude) — Expo 58.1.1 정렬(expo-doctor 외부 drift 재발)
+
+- 출처: Expo가 SDK 58 patch를 내 기대 버전이 다시 올랐다(`expo` ~58.1.1, `expo-location` ~58.0.24, `expo-router` ~58.0.34).
+  코드 변경 없이 required `mobile-doctor`가 실패해 Aggregate CI를 막았다(#854 등). 2026-11-27 #808과 같은 종류.
+- root·mobile `package.json` 정확 핀과 `scripts/check-mobile-styling.mjs` 고정값을 같은 값으로 올리고 lockfile을 갱신했다. lock 변경은
+  expo 계열과 그 전이 의존성뿐(`@expo/cli`·`@expo/metro`(중첩 metro 0.88.1)·`@expo/metro-config`·`babel-preset-expo`·`expo-modules-core`·
+  `expo-server`·`expo-file-system`·`noxcturnal` 0.2.2 등). npm이 덤으로 올린 `@babel/*`·`react-native-gesture-handler`·`ws`는 요구 범위가
+  바뀌지 않아 원래 버전으로 되돌렸다(`npm install --package-lock-only` 재실행해도 lock 불변). 앱 코드 변경 없음.
+- 시험(WSL Docker, node 26.13.1·npm 12.0.1): `npm ci`, expo-doctor 20/20, lockfile 무결성·styling guard, mobile check:dependencies·doctor·
+  typecheck·lint·test(66)·export:web, `npm ls`, 전체 typecheck·web test.
+- 배포: 모바일 다음 앱 빌드. 서버 이미지 영향 없음.
+
+## 2026-12-03 (claude) — 휴게소 정체 변화 PinVi POI 재매핑 도구 — 다음 한 작업
+
+- 브랜치 `claude/poi-remap-restarea`(origin/main `df270b79` 위). 절차 `docs/runbooks/rest-area-identity-remap.md`.
+- 다음 한 작업: PR CI green(통합 시험 포함) → 리뷰 → 머지·배포. 실행은 transport re-key 배포 + Map §5 4·4a 뒤 운영자가 Map 짝
+  파일을 받아 dry-run → `--apply` → dry-run(remappable 0). Map에 짝 export(`--export-pairs`)를 요청하면 SQL 단계가 빠진다.
+
+## 2026-12-03 (claude) — ETL provider drift 재시도 생략 — 다음 한 작업
+
+- 브랜치 `claude/etl-drift-retry`(origin/main `df270b79` 위). 세부 `docs/runbooks/etl.md` §2.1.
+- 다음 한 작업: PR CI green → 리뷰 → 머지 → ETL 이미지 회전. 새 `python-*-api` resource를 ETL에 들이면 helper로 감싸고
+  `tests/test_provider_errors.py`의 provider resource 목록에 더한다.
+
+## 2026-12-03 (claude) — Map acf20df8 재vendor — 다음 한 작업
+
+- 브랜치 `chore/revendor-map-acf20df8`(origin/main `d769ede1` 위). 세부 `docs/integrations/kor-travel-map-rest-api.md` 맨 위.
+- 다음 한 작업: PR CI green → 머지 → n150 회전(Map acf20df8 + 이 PR 머지 커밋) preflight 재시도 → Map 휴게소 상태 재적재 뒤
+  `transport.rest_area_name_fallback` 로그가 0인지 보고 T-REST-AREA-REF ②(폴백 끄고 걷기).
+
+## 2026-12-02 (claude) — 지도 '휴게소' 칩 + 휴게소 장소 상세 — 다음 한 작업
+
+- 브랜치 `feat/rest-area-chip`(origin/main `5df63974` 위 — #848 squash 머지·배포 뒤 rebase). 정상 경로 = Map #1604 `transport_ref`(rest_area) 상태 id, 이름 매칭은 임시 폴백(T-REST-AREA-REF). 설계 `docs/architecture/explore-map-category-chips.md` §9, API
+  `docs/api/transport.md` "휴게소 장소 상세". '휴게소 유가' kind 칩·서버 기본 `price` 제거 포함.
+- 다음 한 작업: PR CI green → 적대 리뷰 2인 → N150 mocked `test:e2e:map-canvas`('휴게소 장소 상세 시트' 5건 + '탐색 지도 분류
+  칩은 휴게소 하나로…') → Map #1604 배포(유가 연결) 뒤 이 PR 배포 → live NEAR-046·047(#847 브랜치, NEAR-047은 '휴게소' 칩 흐름).
+  #848은 main에 머지·배포됨(`5df63974`). 모바일 지도 칩은 범위 밖.
+## 2026-12-02 (claude) — 휴게소 `fuel_prices` 목록 관용(Map #1604 선행) — 다음 한 작업
+
+- 브랜치 `fix/rest-area-fuel-prices-list`(origin/main `7193cd1b` 위, PR #848 — 해석·정규화만). API·zod가 목록·옛 객체·null 모두 받고 안에서는 목록, 절반 넘는 항목
+  계약 위반은 레이어 `UPSTREAM_CONTRACT` 강등. 세부 `docs/api/transport.md`.
+- 다음 한 작업: PR #848 CI green → 머지·배포(**Map #1604보다 먼저**) → Map #1604 배포 뒤 vendored service 스냅샷 재vendor(그때 목록
+  모양이 계약 게이트에 들어온다). 휴게소 주유소별 표시는 #849(`restAreaFuelStationLabel` 사용). #847 NEAR-046은 이미 목록을 센다.
+
+## 2026-12-02 (claude) — 장소 날씨 상세 weather 직접(ADR-086) — 다음 한 작업
+
+- 브랜치 `feat/weather-detail-direct`(origin/main `198b5ba8` 위). 세부 `docs/integrations/kor-travel-weather.md` §10.
+- 다음 한 작업: PR CI green → 적대 리뷰 2인 → N150 mocked e2e(예보 팝업·날짜 칩 팝업은 꺼짐이면 요청 0건) → weather 운영
+  `KOR_TRAVEL_WEATHER_SERVICE_READ_TOKEN` + Manager #672 배선 뒤 켜서 확인. 모바일 앱 상세는 후속.
 
 ## 2026-12-02 (claude) — 공항·지하철역 장소 상세 transport 직접(ADR-086) — 다음 한 작업
 

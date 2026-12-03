@@ -111,6 +111,12 @@ pinvi/etl/
 - transient failure가 가능한 job은 기본 `RetryPolicy(max_retries=3, delay=60,
 backoff=Backoff.EXPONENTIAL)`를 쓴다. queue worker/provider client가 이미 retry를 하면
   이중 retry를 피한다.
+- `python-*-api` client를 부르는 asset은 그 호출 구간을
+  `pinvi.etl.provider_errors.fail_fast_on_provider_drift("<provider>")`로 감싼다. 예외 사슬에
+  `retryable=False`인 형식 변경 오류(`*SchemaDriftError` 또는 `result_code="SCHEMA_DRIFT"`)가 있으면
+  `Failure(allow_retries=False)`로 바꿔 RetryPolicy를 건너뛴다(같은 요청은 같은 답 — 대기·할당량만 쓴다).
+  5xx·timeout·rate limit처럼 재시도할 만한 실패는 그대로 통과한다. `tests/test_provider_errors.py`가 새 provider
+  resource를 쓰는 asset이 이 helper를 쓰는지 본다.
 - mutating job은 idempotency key를 갖는다. 예: daily/month bucket, provider business key,
   `(category, idempotency_key)` unique key, 또는 `FOR UPDATE SKIP LOCKED` queue claim.
 - log/run metadata는 bounded summary만 남긴다. PII, secret, raw token, full URL query,

@@ -114,7 +114,8 @@
     ],
     "transport_ref": null,
     "airport_insights_available": false,
-    "station_timetable_available": false
+    "station_timetable_available": false,
+    "rest_area_insights_available": false
   },
   {
     "feature_id": "01a1c43c-f414-77d4-8e4e-addb3b650f56",
@@ -216,7 +217,8 @@
     "introduction_supplements": [],
     "transport_ref": null,
     "airport_insights_available": false,
-    "station_timetable_available": false
+    "station_timetable_available": false,
+    "rest_area_insights_available": false
   },
   {
     "feature_id": "01a1c43c-f414-77d4-8e4e-addb3b650f56",
@@ -267,7 +269,8 @@
     "introduction_supplements": [],
     "transport_ref": null,
     "airport_insights_available": false,
-    "station_timetable_available": false
+    "station_timetable_available": false,
+    "rest_area_insights_available": false
   },
   {
     "feature_id": "01a1c43c-f414-77d4-8e4e-addb3b650f56",
@@ -315,7 +318,8 @@
     "introduction_supplements": [],
     "transport_ref": null,
     "airport_insights_available": false,
-    "station_timetable_available": false
+    "station_timetable_available": false,
+    "rest_area_insights_available": false
   },
   {
     "feature_id": "01a1c43c-f414-77d4-8e4e-addb3b650f56",
@@ -370,7 +374,8 @@
     "introduction_supplements": [],
     "transport_ref": null,
     "airport_insights_available": false,
-    "station_timetable_available": false
+    "station_timetable_available": false,
+    "rest_area_insights_available": false
   },
   {
     "feature_id": "01a1c43c-f414-77d4-8e4e-addb3b650f56",
@@ -402,7 +407,8 @@
       "icao_code": "RKSS"
     },
     "airport_insights_available": true,
-    "station_timetable_available": false
+    "station_timetable_available": false,
+    "rest_area_insights_available": false
   },
   {
     "feature_id": "01a1c43c-f414-77d4-8e4e-addb3b650f56",
@@ -457,6 +463,7 @@
       ]
     },
     "airport_insights_available": false,
-    "station_timetable_available": true
+    "station_timetable_available": true,
+    "rest_area_insights_available": false
   }
 ]

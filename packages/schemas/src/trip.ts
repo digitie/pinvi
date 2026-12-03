@@ -357,6 +357,11 @@ export const TripViewSchema = z.object({
   companions: z.array(TripCompanionResponseSchema),
   share_links: z.array(TripViewShareLinkSchema),
   broken_feature_count: z.number().int().nonnegative(),
+  /**
+   * ADR-086 — 서버가 열어서 보는 장소 날씨 상세(`/pois/{poi}/weather/detail`)를 줄 수 있는가. 없거나 false면 웹은 상세를
+   * 부르지 않는다(꺼진 배포 = 지금과 같다). 옛 서버는 이 필드가 없다.
+   */
+  weather_detail_available: z.boolean().optional(),
 });
 export type TripView = z.infer<typeof TripViewSchema>;
 

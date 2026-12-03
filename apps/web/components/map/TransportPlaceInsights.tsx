@@ -1,6 +1,7 @@
 'use client';
 
 import { AirportInsights } from '@/components/map/AirportInsights';
+import { RestAreaPlaceInsights } from '@/components/map/RestAreaPlaceInsights';
 import { StationTimetables } from '@/components/map/StationTimetables';
 import type { FeatureDetailCard } from '@pinvi/schemas';
 
@@ -12,8 +13,9 @@ import type { FeatureDetailCard } from '@pinvi/schemas';
 const CALLABLE_IATA = /^[A-Za-z]{3}$/;
 
 /**
- * 장소 상세 카드의 원천 직결 칸(ADR-086) — 공항이면 운항·주차, 지하철역이면 노선별 시간표. 카드의 서버 계산 플래그
- * (`airport_insights_available`·`station_timetable_available`)가 false면 아무것도 그리지도 요청하지도 않는다 — transport
+ * 장소 상세 카드의 원천 직결 칸(ADR-086) — 공항이면 운항·주차, 지하철역이면 노선별 시간표, 고속도로 휴게소면 방향별
+ * 유가·먹거리·편의시설(Map transport 경유, 소유자 결정 2026-12-02). 카드의 서버 계산 플래그
+ * (`airport_insights_available`·`station_timetable_available`·`rest_area_insights_available`)가 false면 아무것도 그리지도 요청하지도 않는다 — transport
  * 설정이 없는 배포·옛 서버의 첫 화면은 예전 카드 그대로다.
  */
 export function TransportPlaceInsights({
@@ -23,8 +25,20 @@ export function TransportPlaceInsights({
   card: FeatureDetailCard;
   testId: string;
 }) {
-  if (card.kind !== 'place' || !card.transport_ref) return null;
+  if (card.kind !== 'place') return null;
+  // 휴게소 칸은 Map 휴게소 상태 id(`transport_ref.kind="rest_area"`, Map #1604)로만 연다. 키가 없는 카드는 칸 없이 기본
+  // 카드 그대로다 — 이름·좌표로 찾는 폴백은 걷었다(T-REST-AREA-REF ②, 엉뚱한 휴게소를 고르지 않는다).
+  if (!card.transport_ref) return null;
   const ref = card.transport_ref;
+  if (ref.kind === 'rest_area') {
+    return card.rest_area_insights_available === true ? (
+      <RestAreaPlaceInsights
+        key={ref.state_feature_id}
+        stateFeatureId={ref.state_feature_id}
+        testId={`${testId}-rest-area`}
+      />
+    ) : null;
+  }
   if (
     ref.kind === 'airport' &&
     card.airport_insights_available === true &&

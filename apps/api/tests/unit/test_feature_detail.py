@@ -397,6 +397,78 @@ def test_transport_ref_airport_and_availability_follows_exports() -> None:
     assert card.station_timetable_available is False
 
 
+def _rest_area_dto(**overrides: Any) -> dict[str, Any]:
+    dto: dict[str, Any] = {
+        "feature_id": "0b9f6c1e-0000-4000-8000-000000000001",
+        "kind": "place",
+        "name": "기흥휴게소",
+        "category": "06040101",
+        "lon": 127.1,
+        "lat": 37.2,
+    }
+    dto.update(overrides)
+    return dto
+
+
+_REST_AREA_REF = {
+    "kind": "rest_area",
+    "natural_key": "평택(평택)::::",
+    "state_feature_id": "f_global_p_0123456789abcdef",
+    "std_rest_code": "000123",
+}
+
+
+@pytest.mark.parametrize(
+    ("overrides", "map_transport_enabled", "expected"),
+    [
+        # Map #1604 transport_ref가 있으면 켠다(상태 id로 바로 부른다) — 좌표와 무관하다.
+        ({"transport_ref": _REST_AREA_REF}, True, True),
+        ({"transport_ref": _REST_AREA_REF, "lon": None, "lat": None}, True, True),
+        # T-REST-AREA-REF ②: 키가 없으면 이름·좌표가 있어도 칸이 없다(이름 매칭 폴백 없음 — 기본 카드만).
+        ({}, True, False),
+        # Map transport를 부를 수 없는 배포(플래그 꺼짐 또는 service token 없는 client) — 칸도 요청도 없다.
+        ({}, False, False),
+        ({"transport_ref": _REST_AREA_REF}, False, False),
+        # 고속도로 휴게소가 아닌 장소(음식점).
+        ({"category": "02010000", "transport_ref": _REST_AREA_REF}, True, False),
+        # 부모 코드(06040100)는 transport 휴게소 상태가 있는 분류가 아니다 — Map은 06040101만 적재한다.
+        ({"category": "06040100", "transport_ref": _REST_AREA_REF}, True, False),
+    ],
+)
+def test_rest_area_availability(
+    overrides: dict[str, Any], map_transport_enabled: bool, expected: bool
+) -> None:
+    from app.schemas.feature import PlaceDetailCard
+    from app.services.feature_detail import apply_transport_availability
+
+    card = build_detail_card(_rest_area_dto(**overrides))
+    assert isinstance(card, PlaceDetailCard)
+    # transport 직결 설정(exports)과는 무관하다 — 휴게소 값은 Map에서 읽는다(ADR-086 기본 화면 값).
+    apply_transport_availability(
+        card,
+        exports_enabled=False,
+        map_transport_enabled=map_transport_enabled,
+    )
+    assert card.rest_area_insights_available is expected
+    assert card.airport_insights_available is False
+
+
+def test_rest_area_transport_ref_is_typed_and_bad_keys_are_dropped() -> None:
+    """Map #1604 `transport_ref.kind="rest_area"` — 아직 vendored 계약 밖이라 선택으로 받는다(#844 방식)."""
+    from app.schemas.feature import PlaceDetailCard, RestAreaTransportRef
+
+    card = build_detail_card(_rest_area_dto(transport_ref=_REST_AREA_REF))
+    assert isinstance(card, PlaceDetailCard)
+    assert isinstance(card.transport_ref, RestAreaTransportRef)
+    assert card.transport_ref.state_feature_id == "f_global_p_0123456789abcdef"
+    # 경로에 넣을 수 없는 상태 id는 키째 버린다(카드는 그대로 — 휴게소 칸은 없다).
+    bad = build_detail_card(
+        _rest_area_dto(transport_ref={**_REST_AREA_REF, "state_feature_id": "../status"})
+    )
+    assert isinstance(bad, PlaceDetailCard)
+    assert bad.transport_ref is None
+
+
 def test_transport_ref_digit_iata_is_kept_but_not_callable() -> None:
     """Map은 IATA를 `[A-Z0-9]{3}`으로 내지만 transport 경로는 영문 3자만 받는다 — 키는 싣고 칸은 켜지 않는다."""
     from app.schemas.feature import PlaceDetailCard

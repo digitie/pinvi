@@ -24,6 +24,9 @@ Map 응답을 같은 모양의 행(`MapWeatherValue`, `WeatherFact` 구조 타�
   `forecast_style="daily_summary"`와 KMA와 겹치지 않는 key(`SLOT_TEMP_MIN` 등)로 낸다. web은 이 style을 구간별로 따로
   보인다. `vs_previous_day`는 모델이 Map 값을 그대로 보존한다(partial이면 Map이 null로 준다 — PinVi가 다시 계산하지 않는다).
 - 특보는 Map에 없다(Map ADR-114 W7 범위 밖). 호출자가 kor-travel-weather `markers()`의 `alerts`로 합친다.
+
+**같은 모델을 kor-travel-weather 상세 표면도 쓴다**(PinVi ADR-086, weather ADR-107 — `services/weather_detail.py`). 그
+응답은 이 묶음과 같은 모양에서 Map 전용 `feature_id`만 없다(그래서 `feature_id`는 선택이다 — 매칭은 `location_id`).
 """
 
 from __future__ import annotations
@@ -180,7 +183,8 @@ class MapWeatherFreshness(_MapModel):
 
 
 class MapWeatherSource(_MapModel):
-    feature_id: str
+    #: Map만 싣는다. kor-travel-weather 상세 표면(weather ADR-107)은 같은 모양에서 이 필드만 없다 — 매칭은 `location_id`.
+    feature_id: str | None = None
     location_id: str
     distance_m: StrictFloat | StrictInt | None
 
@@ -201,7 +205,8 @@ class MapWeatherObservation(_MapModel):
 
 
 class MapWeatherLocation(_MapModel):
-    feature_id: str
+    #: Map만 싣는다(weather 상세 표면에는 없다 — `MapWeatherSource.feature_id`와 같다).
+    feature_id: str | None = None
     location_id: str
     name: str
     coord: MapWeatherCoord | None
@@ -306,7 +311,7 @@ class MapWeatherBundle(_MapModel):
 
 
 class MapWeatherBatchMissing(_MapModel):
-    feature_id: str | None
+    feature_id: str | None = None
     location_id: str | None
 
 

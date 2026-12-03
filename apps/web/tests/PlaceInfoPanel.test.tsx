@@ -20,6 +20,7 @@ import { ApiError } from '@pinvi/api-client';
 import { PlaceInfoPanel } from '@/components/trips/PlaceInfoPanel';
 import { __clearKakaoPhoneCacheForTest } from '@/lib/usePlaceDetails';
 import { __resetPoiWeatherForTest } from '@/lib/usePoiWeather';
+import { __resetPoiWeatherDetailForTest } from '@/lib/usePoiWeatherDetail';
 
 const NOW = Date.parse('2026-11-16T03:00:00Z'); // 월요일 12:00 KST
 const POI_ID = '11111111-1111-4111-8111-111111111111';
@@ -64,6 +65,8 @@ function details(overrides: Partial<PoiPlaceDetails> = {}): PoiPlaceDetails {
 }
 
 beforeEach(() => {
+  // 상세(ADR-086)는 꺼진 배포처럼 — 이 시험은 기본 카드만 다룬다(네트워크로 나가지 않게).
+  __resetPoiWeatherDetailForTest();
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(NOW);
   api.placeDetails.mockReset();

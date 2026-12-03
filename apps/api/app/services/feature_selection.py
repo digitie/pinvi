@@ -3,7 +3,7 @@
 설계: `docs/architecture/explore-map-category-chips.md` §3(PinVi API), Map ADR-134와 Map
 `docs/architecture/feature-match-selectors.md`(선택자 계약 정본).
 
-- 의미: 둘 다 비면 기본 4 kind(`place·event·notice·price`). 아니면 kinds와 (place 중 각 분류 그룹)의 합집합 — OR다.
+- 의미: 둘 다 비면 기본 3 kind(`place·event·notice`). 아니면 kinds와 (place 중 각 분류 그룹)의 합집합 — OR다.
   분류 그룹은 **place에만** 건다(제품 규칙이라 Map이 아니라 여기서 선택자로 표현한다).
 - 주유소 계층(`06020000`)은 **실효 kind마다** `exclude=<kind>:06020000`으로 뺀다. 어떤 kind가 `0602`를 쓰는지에
   대한 데이터 가정에 기대지 않는다. kind가 일곱 가지뿐이라 exclude는 최대 7개로 Map 상한(16) 안이다.
@@ -20,7 +20,10 @@ from dataclasses import dataclass
 from typing import Any, Final
 
 #: 아무것도 고르지 않았을 때의 kind(= 탐색 지도 '전체'). weather·route·area는 보이지 않는다.
-DEFAULT_IN_BOUNDS_KINDS: Final[tuple[str, ...]] = ("place", "event", "notice", "price")
+#: `price`는 뺐다(소유자 결정 2026-12-02) — Map migration 419(Map ADR-114 결정 7)가 PG 유가 price Feature(주유소·
+#: 휴게소)를 모두 퇴역시켜 이 kind로 오는 지도 항목이 없다. 휴게소 유가는 '휴게소' 분류 칩 → 장소 상세에서 본다.
+#: `kinds=price`를 직접 보내면 그대로 전달한다(빈 결과).
+DEFAULT_IN_BOUNDS_KINDS: Final[tuple[str, ...]] = ("place", "event", "notice")
 #: Map 카탈로그 `06020000`(주유) — 이 계층은 transport 레이어가 그린다(ADR-076 D6).
 FUEL_STATION_CATEGORY: Final[str] = "06020000"
 #: 분류 그룹이 거는 kind.

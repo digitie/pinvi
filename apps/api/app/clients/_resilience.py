@@ -56,6 +56,12 @@ class TransportCircuit:
             return True
         return False
 
+    def remaining_open_seconds(self) -> float:
+        """열린 회로가 시험 호출을 받기까지 남은 시간(초). 닫혀 있으면 0."""
+        if self._opened_at is None:
+            return 0.0
+        return max(0.0, self._open_seconds - (self._clock() - self._opened_at))
+
     def release(self, token: tuple[bool, int]) -> None:
         if token[0] and token[1] == self._generation:
             self._trial = False
