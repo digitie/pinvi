@@ -56,8 +56,7 @@ export async function expectServerBubblesMatch(
   clusters: InBoundsClusterPoint[],
   what: string,
 ): Promise<{ innerSum: number; outerSum: number; drawnSum: number; drawn: number }> {
-  const inner = await screenBox(scope, EDGE_PX);
-  const outer = await screenBox(scope, -EDGE_PX);
+  const [inner, outer] = await Promise.all([screenBox(scope, EDGE_PX), screenBox(scope, -EDGE_PX)]);
   if (!outer) throw new Error('map container has no size');
   const innerHits = inner ? clusters.filter((c) => inBox(c, inner)) : [];
   const outerHits = clusters.filter((c) => inBox(c, outer));
