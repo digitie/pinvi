@@ -8,7 +8,7 @@ import type {
   PlaceSearchResult,
   WeatherMarkersInBoundsResponse,
 } from '@pinvi/schemas';
-import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 
 import { FeatureDetailModalController } from '@/components/map/FeatureDetailModalController';
 import { FeaturePopupCard } from '@/components/map/FeaturePopupCard';
@@ -38,6 +38,7 @@ import { ServerClusterBubble } from '@/components/map/ServerClusterBubble';
 import {
   clusterFlyZoom,
   explorePointFromSearch,
+  splitServerClusters,
   toExplorePoints,
   type ExploreMapPoint,
 } from '@/lib/exploreMapPoints';
@@ -764,6 +765,11 @@ function FeatureMapViewView0({ viewModel }: { viewModel: FeatureMapViewView0Mode
   const sheetOpen = mobileLayout && detailFeatureId != null;
   // 지도 화면 상자 — 선택 popup이 피할 오버레이(`[data-map-overlay]`)를 이 안에서 찾는다.
   const [frameEl, setFrameEl] = useState<HTMLDivElement | null>(null);
+  // 장소만 클라이언트에서 묶고, 서버 묶음은 다시 묶지 않고 그대로 그린다(여행 지도와 같은 규칙, `splitServerClusters`).
+  const { features: featurePoints, clusters: serverClusterPoints } = useMemo(
+    () => splitServerClusters(points),
+    [points],
+  );
   return (
     // 높이는 셸이 흘려보낸다 — 바깥 래퍼까지 flex 사슬을 이어야 `h-full`이 실제로 해소된다
     // (사슬이 끊기면 content 높이로 붕괴한다, T-316 리뷰 P1).
@@ -809,38 +815,35 @@ function FeatureMapViewView0({ viewModel }: { viewModel: FeatureMapViewView0Mode
               unsupportedTileFallback={{ label: 'VWorld tile' }}
             >
               <ClusterLayer
-                points={points}
+                points={featurePoints}
                 radius={48}
                 maxZoom={15}
                 renderMarker={(point) => {
                   const mapPoint = point as MapPoint;
                   const isSelected =
                     mapPoint.featureId != null && mapPoint.featureId === selected?.featureId;
-                  if (mapPoint.kind === 'feature') {
-                    // 여행 지도 장소 마커와 같은 컴포넌트·모양(원 + 상자 없는 이름 라벨) — 소유자 요청
-                    // 2026-11-17 "탐색지도의 마커도 여행과 동일하게". 묶음 거품은 그대로다.
-                    return (
-                      <ExploreFeatureMarker
-                        key={mapPoint.id}
-                        point={mapPoint}
-                        selected={isSelected}
-                        onSelect={handlePointClick}
-                      />
-                    );
-                  }
-                  // 서버 묶음 — 개수 라벨이 늘 보이는 공용 거품(휴대폰에는 hover가 없다, #857 리뷰).
+                  // 여행 지도 장소 마커와 같은 컴포넌트·모양(원 + 상자 없는 이름 라벨) — 소유자 요청
+                  // 2026-11-17 "탐색지도의 마커도 여행과 동일하게".
                   return (
-                    <ServerClusterBubble
+                    <ExploreFeatureMarker
                       key={mapPoint.id}
-                      lngLat={mapPoint.lngLat}
-                      count={mapPoint.count ?? 0}
+                      point={mapPoint}
                       selected={isSelected}
-                      ariaLabel={mapPoint.title}
-                      onClick={() => handlePointClick(mapPoint)}
+                      onSelect={handlePointClick}
                     />
                   );
                 }}
               />
+              {/* 서버 묶음 — 다시 묶지 않고 그대로, 개수 라벨이 늘 보이는 공용 거품(휴대폰에는 hover가 없다, #857 리뷰).
+                  누르면 `handlePointClick`이 따라가기를 끄고 `clusterFlyZoom`으로 확대한다. */}
+              {serverClusterPoints.map((clusterPoint) => (
+                <ServerClusterBubble
+                  key={clusterPoint.id}
+                  lngLat={clusterPoint.lngLat}
+                  count={clusterPoint.count ?? 0}
+                  onClick={() => handlePointClick(clusterPoint)}
+                />
+              ))}
               {/* T-368 — kor-travel-weather 직접 조회. feature와 완전히 분리된 별도 layer다. */}
               <ClusterLayer
                 points={weatherPoints}

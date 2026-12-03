@@ -323,9 +323,15 @@ export function isInBoundsResponse(res: Response): boolean {
   return res.request().method() === 'GET' && new URL(res.url()).pathname.endsWith('/features/in-bounds');
 }
 
-export async function readInBounds(res: Response): Promise<{ bbox: string | null; items: InBoundsItem[]; clusters: number }> {
+export async function readInBounds(res: Response): Promise<{
+  bbox: string | null;
+  items: InBoundsItem[];
+  clusters: number;
+  /** 서버 묶음마다 장소 수(`feature_count`), 응답 순서. */
+  clusterCounts: number[];
+}> {
   const url = new URL(res.url());
-  type Body = { data?: { items?: InBoundsItem[]; clusters?: unknown[] } };
+  type Body = { data?: { items?: InBoundsItem[]; clusters?: { feature_count?: number }[] } };
   let json: Body;
   try {
     json = (await res.json()) as Body;
@@ -335,7 +341,13 @@ export async function readInBounds(res: Response): Promise<{ bbox: string | null
     const page = res.frame().page();
     json = (await (await page.context().request.get(res.url())).json()) as Body;
   }
-  return { bbox: url.searchParams.get('bbox'), items: json.data?.items ?? [], clusters: json.data?.clusters?.length ?? 0 };
+  const clusters = json.data?.clusters ?? [];
+  return {
+    bbox: url.searchParams.get('bbox'),
+    items: json.data?.items ?? [],
+    clusters: clusters.length,
+    clusterCounts: clusters.map((c) => c.feature_count ?? 0),
+  };
 }
 
 /** Go to /map and wait for the first in-bounds response (auto-center settles within 2s). */

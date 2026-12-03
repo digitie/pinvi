@@ -1,3 +1,18 @@
+## 2026-12-04 (claude) — 탐색 지도 서버 묶음 재묶음 제거(#857 후속)
+
+- 출처: #857 journal "탐색 지도는 묶음·장소를 한 `ClusterLayer`에 섞어 다시 묶는 구조가 그대로다 — 후속".
+- 문제: `FeatureMapView`가 `toExplorePoints`의 서버 묶음과 장소를 한 `ClusterLayer`(반경 48px)에 넣었다. 줄인 화면에서 이웃
+  시군구 묶음이 라이브러리 기본 거품 하나로 합쳐져 숫자가 장소 수가 아니라 묶음 수가 됐고, 그 거품은 라이브러리가 직접
+  확대해 공용 확대(`notifyUserMove` + `clusterFlyZoom` +2)를 건너뛰었다. 여행 지도는 #857에서 이미 그대로 그린다.
+- 수정: `lib/exploreMapPoints.ts` `splitServerClusters`(장소 / 서버 묶음 나누기, 여행 지도와 같은 규칙의 단일 정의). 탐색 지도는
+  장소만 `ClusterLayer`로, 서버 묶음은 공용 `ServerClusterBubble`로 묶음마다 하나 그리고 누르면 기존 `handlePointClick`(따라가기
+  해제 → `clusterFlyZoom`). 거품 화면 읽기 이름은 여행 지도와 같은 기본값 "N곳 묶음 — 눌러 확대"(예전 탐색 지도는 "N곳").
+  숨은 범례(`feature-map-marker-style`)·빈 결과 판단은 그대로(묶음 포함). '전체'에서도 묶음을 그리는 탐색 지도 정책은 그대로.
+- 시험: Vitest `exploreMapPoints.test.ts` +2(`splitServerClusters`), `FeatureMapView.followIntent.test.tsx` +3(이웃 묶음 둘 → 거품 둘·
+  라벨 4곳/3곳·`ClusterLayer`에는 장소만, 거품 → notify 뒤 flyTo z+2, 묶음만 온 범위 빈 문구 없음) — 옛 코드에서 실패 확인.
+  live NEAR-049·050(`specs/nearby/explore-map-server-clusters.live.spec.ts`, read-only, desktop·mobile): z8 '전체'·'휴게소'에서 그린
+  거품 수·라벨 = 응답 clusters·feature_count, 가운데 거품 → zoom +2 재조회·그 응답도 같은 검사. `readInBounds`에 `clusterCounts`.
+
 ## 2026-12-03 (claude) — 모바일 설치용 APK EAS 빌드 경로 복구
 
 - 계기: 소유자 요청으로 `preview` APK를 EAS로 빌드했는데 main 그대로는 두 가지로 막혔다. ① EAS 이미지 node 26.13.1의 npm은

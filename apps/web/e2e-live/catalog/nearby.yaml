@@ -873,3 +873,43 @@
   automation: scripted
   spec: specs/nearby/trip-map-rest-area.live.spec.ts#NEAR-048
   notes: "2026-12-03 prod 회귀 — 소유자 모바일 화면(레고랜드 여행, 50 km 축척)에서 '휴게소' 칩이 '장소가 없습니다'를 냈다. Map in-bounds는 z7~12에서 개별 항목 없이 서버 묶음만 준다(z8: items 0 · clusters 39 · 79곳). 탐색 지도는 묶음을 그렸지만 여행 지도(TripMapView)는 items만 담아 묶음을 버렸다. NEAR-047은 탐색 지도 z15라 보지 못했다."
+
+- id: NEAR-049
+  title: 줄인 탐색 지도(z8, 수도권~충청) '전체' → 서버 묶음은 다시 묶지 않고 응답 묶음마다 거품 하나, 라벨 'N곳' = 묶음 장소 수
+  priority: P1
+  tags: [desktop, mobile, nearby]
+  preconditions:
+    - account: test@test.com (user)
+    - data: Map z8 수도권~충청 in-bounds가 서버 묶음(시군구)을 준다
+  data_sources: [map:in-bounds]
+  steps:
+    - 로그인 → /map → 지도를 127.25,37.1 z8(파주~대전~원주)로 옮기기('전체' — 칩 없음)
+    - in-bounds(category_groups·kinds 없음, zoom ≤ 9) 응답 대기
+  expected:
+    - "in-bounds 200, clusters > 0"
+    - "feature-map-frame 안 묶음 거품(/곳 묶음 — 눌러 확대$/) 수 = 응답 clusters 수(클라이언트 재묶음 없음)"
+    - "거품 라벨 'N곳'의 N 모음 = 응답 feature_count 모음, 숨은 범례 feature-map-marker-style[data-kind=cluster] 수 = clusters 수, feature-map-empty 없음"
+  cleanup: []
+  automation: scripted
+  spec: specs/nearby/explore-map-server-clusters.live.spec.ts#NEAR-049
+  notes: "#857(NEAR-048) 후속 — 탐색 지도는 서버 묶음과 장소를 한 ClusterLayer에 섞어 다시 묶어, 이웃 시군구 묶음이 한 거품('묶음 수')으로 합쳐지고 그 거품은 라이브러리가 직접 확대했다. 이제 여행 지도처럼 ServerClusterBubble로 그대로 그린다(splitServerClusters). 탐색 지도는 '전체'에서도 묶음을 그린다(여행 지도는 칩을 고른 때만)."
+
+- id: NEAR-050
+  title: 줄인 탐색 지도(z8) '휴게소' 칩 → 서버 묶음 그대로·빈 문구 없음, 화면 가운데 거품 → 두 단계 확대해 다시 조회
+  priority: P1
+  tags: [desktop, mobile, nearby]
+  preconditions:
+    - account: test@test.com (user)
+    - data: Map 휴게소 장소(06040101) — 수도권~충청 범위에 수십 곳(2026-12-03 prod 79곳)
+  data_sources: [map:rest-area]
+  steps:
+    - 로그인 → /map → 지도를 127.25,37.1 z8로 옮기기 → '휴게소' 칩(map-group-chip-06040100) 누르기
+    - in-bounds category_groups=06040100 응답 대기 → 화면 가운데에 가장 가까운 묶음 거품 누르기
+  expected:
+    - "in-bounds 200, zoom ≤ 9, items + clusters > 0, items는 060401* 장소뿐"
+    - "그린 묶음 거품 수 = 응답 clusters 수, 라벨 'N곳'의 N 모음 = 응답 feature_count 모음, feature-map-empty 없음"
+    - "거품을 누르면 zoom + 2(clusterFlyZoom)로 다시 부르고, 그 응답의 묶음도 거품 수·라벨이 응답과 같다"
+  cleanup: []
+  automation: scripted
+  spec: specs/nearby/explore-map-server-clusters.live.spec.ts#NEAR-050
+  notes: "#857 후속. 합쳐진 클라이언트 거품은 라이브러리가 확대해 zoom 증가가 2가 아닐 수 있었다 — 두 단계 확대는 공용 확대(notifyUserMove + clusterFlyZoom)를 탔다는 표지다."

@@ -12,6 +12,10 @@ const h = vi.hoisted(() => ({
   onContextMenu: null as ((event: unknown) => void) | null,
   onSearchSelect: null as ((result: unknown) => void) | null,
   notifyUserMove: vi.fn(),
+  /** 클라이언트 묶음(ClusterLayer)에 넘어간 point id — 서버 묶음은 여기 오면 안 된다. */
+  clientClustered: [] as string[],
+  inBoundsItems: [] as unknown[],
+  inBoundsClusters: [{ cluster_key: 'c-1', coord: { lon: 127.2, lat: 37.7 }, feature_count: 12 }] as unknown[],
 }));
 
 vi.mock('@/components/map/vworldPrimitives', () => ({
@@ -37,13 +41,16 @@ vi.mock('@/components/map/vworldPrimitives', () => ({
   }: {
     points: { id: string }[];
     renderMarker: (point: unknown) => ReactNode;
-  }) => (
-    <>
-      {points.map((point) => (
-        <Fragment key={point.id}>{renderMarker(point)}</Fragment>
-      ))}
-    </>
-  ),
+  }) => {
+    h.clientClustered.push(...points.map((point) => point.id));
+    return (
+      <>
+        {points.map((point) => (
+          <Fragment key={point.id}>{renderMarker(point)}</Fragment>
+        ))}
+      </>
+    );
+  },
   MakiMarker: ({
     ariaLabel,
     label,
@@ -115,8 +122,8 @@ vi.mock('@pinvi/api-client', async (importOriginal) => {
     ...actual,
     featureApi: () => ({
       inBounds: async () => ({
-        items: [],
-        clusters: [{ cluster_key: 'c-1', coord: { lon: 127.2, lat: 37.7 }, feature_count: 12 }],
+        items: h.inBoundsItems,
+        clusters: h.inBoundsClusters,
         cluster_unit: 'grid',
         zoom: 9,
         bbox: { lng_min: 126.5, lat_min: 37.0, lng_max: 127.5, lat_max: 38.0 },
@@ -162,13 +169,16 @@ function expectNotifiedBeforeFly(map: ReturnType<typeof fakeMap>) {
 /** 렌더 뒤 자동 센터링·화면 범위 조회가 끝날 때까지 기다린다(묶음 마커가 보이면 끝). */
 async function renderSettled() {
   render(<FeatureMapView apiKey="test" />);
-  return waitFor(() => screen.getByRole('button', { name: '12곳' }));
+  return waitFor(() => screen.getByRole('button', { name: '12곳 묶음 — 눌러 확대' }));
 }
 
 afterEach(() => {
   h.notifyUserMove.mockReset();
   h.onContextMenu = null;
   h.onSearchSelect = null;
+  h.clientClustered = [];
+  h.inBoundsItems = [];
+  h.inBoundsClusters = [{ cluster_key: 'c-1', coord: { lon: 127.2, lat: 37.7 }, feature_count: 12 }];
 });
 
 describe('FeatureMapView — 사용자가 고른 이동은 옮기기 직전에 따라가기에 알린다', () => {
@@ -225,5 +235,61 @@ describe('FeatureMapView — 사용자가 고른 이동은 옮기기 직전에 �
     fireEvent.click(screen.getByRole('button', { name: '여기서 주변 보기' }));
     expectNotifiedBeforeFly(map);
     expect(map.flyTo).toHaveBeenCalledWith({ center: [127.05, 37.55], zoom: 15 });
+  });
+});
+
+// #857 후속: 탐색 지도도 여행 지도처럼 서버 묶음을 클라이언트에서 다시 묶지 않는다. 예전에는 묶음과 장소를 한 `ClusterLayer`에
+// 섞어 이웃 시군구 묶음이 한 거품("2" — 묶음 수)으로 합쳐졌고, 그 거품은 라이브러리가 직접 확대해 따라가기 해제를 건너뛰었다.
+describe('FeatureMapView — 서버 묶음은 다시 묶지 않고 그대로 그린다', () => {
+  const NEIGHBORS = [
+    { cluster_key: '41463', coord: { lon: 127.11, lat: 37.27 }, feature_count: 4 },
+    { cluster_key: '41465', coord: { lon: 127.13, lat: 37.29 }, feature_count: 3 },
+  ];
+  const bubbles = () => screen.getAllByRole('button', { name: /곳 묶음 — 눌러 확대$/ });
+
+  it('이웃 묶음도 응답 묶음마다 거품 하나, 개수 라벨은 장소 수 — ClusterLayer에는 장소만 간다', async () => {
+    h.map = fakeMap();
+    h.inBoundsClusters = NEIGHBORS;
+    h.inBoundsItems = [
+      {
+        feature_id: 'f-giheung',
+        kind: 'place',
+        name: '기흥휴게소',
+        coord: { lon: 127.12, lat: 37.28 },
+        marker_color: 'P-05',
+        marker_icon: 'fuel',
+      },
+    ];
+    render(<FeatureMapView apiKey="test" />);
+    await waitFor(() => expect(bubbles()).toHaveLength(2));
+    expect(bubbles().map((el) => el.dataset.label)).toEqual(['4곳', '3곳']);
+    expect(h.clientClustered).toContain('f-giheung');
+    expect(h.clientClustered.filter((id) => id === '41463' || id === '41465')).toEqual([]);
+    // 숨은 범례(live 검사용)는 그대로 묶음도 나열한다.
+    expect(
+      screen
+        .getAllByTestId('feature-map-marker-style')
+        .filter((el) => el.dataset.kind === 'cluster')
+        .map((el) => el.dataset.markerCount),
+    ).toEqual(['4', '3']);
+  });
+
+  it('거품을 누르면 그 묶음 자리로 두 단계 확대하고, 옮기기 직전에 따라가기에 알린다', async () => {
+    const map = fakeMap();
+    h.map = map;
+    h.inBoundsClusters = NEIGHBORS;
+    render(<FeatureMapView apiKey="test" />);
+    await waitFor(() => expect(bubbles()).toHaveLength(2));
+    fireEvent.click(bubbles()[1]!);
+    expectNotifiedBeforeFly(map);
+    expect(map.flyTo).toHaveBeenCalledWith({ center: [127.13, 37.29], zoom: 11 });
+  });
+
+  it('묶음만 온 범위에서는 빈 결과 문구가 없다', async () => {
+    h.map = fakeMap();
+    h.inBoundsClusters = NEIGHBORS;
+    render(<FeatureMapView apiKey="test" />);
+    await waitFor(() => expect(bubbles()).toHaveLength(2));
+    expect(screen.queryByTestId('feature-map-empty')).toBeNull();
   });
 });

@@ -96,6 +96,23 @@ export function toExplorePoints(data: FeaturesInBoundsResponse): ExploreMapPoint
   return [...features, ...clusters];
 }
 
+/**
+ * 지도 point → 클라이언트에서 묶을 장소 point(`features`)와 **그대로 그릴** 서버 묶음(`clusters`).
+ *
+ * 서버 묶음은 Map이 이미 행정구역(시도·시군구·읍면동) 단위로 센 것이라 클라이언트 `ClusterLayer`로 다시 묶지 않는다.
+ * 다시 묶으면 이웃 묶음이 한 거품으로 합쳐져 개수가 "장소 수"가 아니라 "묶음 수"가 되고, 그 거품을 누르면 라이브러리가
+ * 직접 확대해 공용 확대(`clusterFlyZoom`·따라가기 해제)를 건너뛴다(#857 리뷰 — 여행 지도와 같은 규칙).
+ */
+export function splitServerClusters(points: readonly ExploreMapPoint[]): {
+  features: ExploreMapPoint[];
+  clusters: ExploreMapPoint[];
+} {
+  const features: ExploreMapPoint[] = [];
+  const clusters: ExploreMapPoint[] = [];
+  for (const point of points) (point.kind === 'cluster' ? clusters : features).push(point);
+  return { features, clusters };
+}
+
 /** 검색 결과(feature)로 고른 장소 → 선택 point. feature가 아니거나 좌표가 없으면 null. */
 export function explorePointFromSearch(result: PlaceSearchResult): ExploreMapPoint | null {
   const coord = result.coord;

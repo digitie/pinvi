@@ -6,6 +6,7 @@ import {
   clusterCountLabel,
   clusterFlyZoom,
   explorePointFromSearch,
+  splitServerClusters,
   toExplorePoints,
 } from '@/lib/exploreMapPoints';
 
@@ -89,6 +90,41 @@ describe('toExplorePoints — 원 색·아이콘', () => {
       count: 31,
     });
     expect(points[0]?.featureId).toBeUndefined();
+  });
+});
+
+describe('splitServerClusters — 서버 묶음은 다시 묶지 않는다', () => {
+  it('장소 point와 서버 묶음을 나누고 순서·개수를 그대로 둔다', () => {
+    const points = toExplorePoints({
+      items: [
+        {
+          feature_id: 'f-1',
+          kind: 'place',
+          name: '기흥휴게소',
+          coord: { lon: 127.11, lat: 37.27 },
+          marker_color: 'P-05',
+          marker_icon: 'fuel',
+        },
+      ],
+      // 이웃 시군구 묶음 둘 — 클라이언트에서 합치면 "2"(묶음 수)가 되어 장소 수 7을 잃는다.
+      clusters: [
+        { cluster_key: '41463', coord: { lon: 127.11, lat: 37.27 }, feature_count: 4 },
+        { cluster_key: '41465', coord: { lon: 127.13, lat: 37.29 }, feature_count: 3 },
+      ],
+      zoom: 9,
+      bbox: BBOX,
+    });
+    const { features, clusters } = splitServerClusters(points);
+    expect(features.map((p) => p.id)).toEqual(['f-1']);
+    expect(features.every((p) => p.kind === 'feature')).toBe(true);
+    expect(clusters.map((p) => [p.id, p.count, p.title])).toEqual([
+      ['41463', 4, '4곳'],
+      ['41465', 3, '3곳'],
+    ]);
+  });
+
+  it('빈 목록은 빈 두 목록', () => {
+    expect(splitServerClusters([])).toEqual({ features: [], clusters: [] });
   });
 });
 

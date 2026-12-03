@@ -1,3 +1,8 @@
+## 2026-12-04 (claude) — 탐색 지도 서버 묶음 재묶음 제거(#857 후속) — 다음 한 작업
+
+- 브랜치 `feat/explore-map-server-clusters`. 세부는 journal 같은 날짜 항목.
+- 다음 한 작업: PR CI green → 리뷰 → 머지 → web 배포 → live NEAR-049·050(`--area nearby --grep 'NEAR-049|NEAR-050'`, desktop·mobile).
+
 ## 2026-12-03 (claude) — 모바일 설치용 APK EAS 빌드 — 다음 한 작업
 
 - 브랜치 `chore/mobile-eas-apk-build`(origin/main `bc62c5a6` 위). 절차 `docs/runbooks/mobile-eas-build.md`.
