@@ -21,6 +21,8 @@ const h = vi.hoisted(() => ({
   clusters: [] as unknown[],
   /** 클라이언트 묶음(ClusterLayer)에 넘어간 point id — 서버 묶음은 여기 오면 안 된다. */
   clientClustered: [] as string[],
+  /** 서버 묶음 층(`ServerClusterBubbleLayer`, 반경 44)에 넘어간 point id. */
+  serverLayer: [] as string[],
   /** 있으면 in-bounds 응답이 이 약속을 기다린다(응답 전 화면을 보려고). */
   gate: null as Promise<void> | null,
   /** 있으면 in-bounds가 이 오류로 실패한다. */
@@ -52,11 +54,13 @@ vi.mock('@/components/map/vworldPrimitives', () => ({
   ClusterLayer: ({
     points,
     renderMarker,
+    radius,
   }: {
     points: { id: string }[];
     renderMarker: (point: unknown) => ReactNode;
+    radius?: number;
   }) => {
-    h.clientClustered.push(...points.map((point) => point.id));
+    (radius === 44 ? h.serverLayer : h.clientClustered).push(...points.map((point) => point.id));
     return (
       <>
         {points.map((point) => (
@@ -268,6 +272,7 @@ beforeEach(() => {
   h.items = [];
   h.clusters = [];
   h.clientClustered = [];
+  h.serverLayer = [];
   h.gate = null;
   h.fail = null;
   h.transport.visible = true;
@@ -484,8 +489,9 @@ describe('TripMapView 칩 줄 — 낮은 줌의 서버 묶음', () => {
       '4곳',
       '3곳',
     ]);
-    // 서버 묶음은 클라이언트에서 다시 묶지 않는다.
+    // 서버 묶음은 장소 마커와 섞어 묶지 않고 공용 서버 묶음 층(반경 44)으로 간다.
     expect(h.clientClustered.filter((id) => id.startsWith('cluster:'))).toEqual([]);
+    expect(h.serverLayer).toEqual(expect.arrayContaining(['cluster:41463', 'cluster:43150']));
   });
 
   it("'전체'일 때는 묶음을 그리지 않는다 — 여행 지도의 보조 장소가 낮은 줌에서 지도를 덮지 않게", async () => {

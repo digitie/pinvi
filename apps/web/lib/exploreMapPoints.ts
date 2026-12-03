@@ -41,14 +41,34 @@ export const CLUSTER_ZOOM_STEP = 2;
 /** 묶음 확대의 상한 줌. */
 export const CLUSTER_MAX_FLY_ZOOM = 17;
 
-/** 묶음 거품을 눌렀을 때 갈 줌. */
-export function clusterFlyZoom(currentZoom: number): number {
-  return Math.min(currentZoom + CLUSTER_ZOOM_STEP, CLUSTER_MAX_FLY_ZOOM);
+/**
+ * 묶음 거품을 눌렀을 때 갈 줌 — 지금 줌 + 2. 화면에서 합친 거품이면 그 합침이 풀리는 줌(`expansionZoom`,
+ * supercluster `getClusterExpansionZoom`)보다 낮지 않게 — 눌렀는데 같은 합친 거품이 그대로 남지 않는다. 상한 17.
+ */
+export function clusterFlyZoom(currentZoom: number, expansionZoom?: number | null): number {
+  const target = Math.max(currentZoom + CLUSTER_ZOOM_STEP, expansionZoom ?? Number.NEGATIVE_INFINITY);
+  return Math.min(target, CLUSTER_MAX_FLY_ZOOM);
 }
 
 /** 묶음 거품에 늘 보이는 개수 라벨("N곳"). */
 export function clusterCountLabel(count: number): string {
   return `${count}곳`;
+}
+
+/** 화면에서 이 거리(px) 안의 서버 묶음 거품은 한 거품으로 합친다 — 거품(라벨 포함) 하나 크기쯤. */
+export const SERVER_CLUSTER_MERGE_RADIUS = 44;
+/**
+ * 이 줌까지만 합친다. Map은 z≤12 무렵에만 묶음을 준다 — 그 위에서는 합칠 일이 없고, 합친 거품을 누르면 적어도 묶음이
+ * 풀리는 줌(`getClusterExpansionZoom`)까지 간다.
+ */
+export const SERVER_CLUSTER_MERGE_MAX_ZOOM = 13;
+
+/** 서버 묶음 거품 층(`ServerClusterBubbleLayer`)에서 합친 거품의 개수 — 묶음 수가 아니라 그 안 서버 묶음들의 장소 수 합이다. */
+export function sumServerClusterLeaves(leaves: readonly { properties?: unknown }[]): number {
+  return leaves.reduce((sum, leaf) => {
+    const count = (leaf.properties as { count?: unknown } | undefined)?.count;
+    return sum + (typeof count === 'number' && Number.isFinite(count) ? count : 0);
+  }, 0);
 }
 
 /** in-bounds 응답 → 지도 point. point geometry(평면 lon/lat)가 없는 feature는 마커에서 뺀다. */
@@ -94,6 +114,23 @@ export function toExplorePoints(data: FeaturesInBoundsResponse): ExploreMapPoint
     count: c.feature_count,
   }));
   return [...features, ...clusters];
+}
+
+/**
+ * 탐색 지도 point → 장소 point(`features`, 장소 `ClusterLayer`)와 서버 묶음(`clusters`, `ServerClusterBubbleLayer`).
+ *
+ * 둘을 한 `ClusterLayer`에 섞지 않는다. 섞으면 라이브러리 기본 거품이 장소와 서버 묶음을 "점 개수"로 세어 장소 수가 아닌
+ * 숫자를 달고, 누르면 라이브러리가 직접 확대해 공용 확대(`clusterFlyZoom`·따라가기 해제)를 건너뛴다(#857 후속). 서버 묶음끼리의
+ * 화면 충돌 합치기는 `ServerClusterBubbleLayer`가 장소 수 합으로 한다.
+ */
+export function splitServerClusters(points: readonly ExploreMapPoint[]): {
+  features: ExploreMapPoint[];
+  clusters: ExploreMapPoint[];
+} {
+  const features: ExploreMapPoint[] = [];
+  const clusters: ExploreMapPoint[] = [];
+  for (const point of points) (point.kind === 'cluster' ? clusters : features).push(point);
+  return { features, clusters };
 }
 
 /** 검색 결과(feature)로 고른 장소 → 선택 point. feature가 아니거나 좌표가 없으면 null. */

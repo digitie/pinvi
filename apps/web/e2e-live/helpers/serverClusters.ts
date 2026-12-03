@@ -1,0 +1,116 @@
+/**
+ * 서버 묶음 거품(`ServerClusterBubbleLayer`, 탐색 지도·여행 지도 공용) live 검사 helper — NEAR-048·049·050.
+ *
+ * 거품 층은 화면에서 겹치는 서버 묶음끼리 합치고(합친 거품 = 장소 수 합) 화면 밖 거품은 그리지 않는다. 그래서 "거품 수 = 응답
+ * 묶음 수"는 성립하지 않는다. 합쳐도 장소 수는 보존되지만, supercluster는 합친 거품을 **가중 중심**이 화면 안일 때만 그린다 — 그
+ * 잎은 중심에서 반경의 두 배(≈88px)까지 떨어질 수 있어 화면 가장자리에서는 정확한 합 비교가 깨진다. 그래서 범위로 본다:
+ * 화면을 2×반경 px 줄인 안쪽 묶음 합 ≤ 그린 거품 라벨 'N곳' 합 ≤ 화면을 2×반경 px 늘린 바깥쪽 묶음 합. 정확한 합은 단위 시험
+ * (`ServerClusterBubbleLayer.test.tsx`)이 본다.
+ *
+ * UI reference: apps/web/components/map/ServerClusterBubble.tsx(aria-label "N곳 묶음 — 눌러 확대", 늘 보이는 라벨 "N곳").
+ */
+import { expect, type Locator } from '@playwright/test';
+import type { InBoundsClusterPoint } from './search';
+import { renderedMap } from './mapCamera';
+
+/** `scope` 안의 서버 묶음 거품. 교통 마커의 클라이언트 묶음("N개 위치 묶음 펼치기")은 이름이 달라 고르지 않는다. */
+export const serverClusterBubbles = (scope: Locator) =>
+  scope.getByRole('button', { name: /곳 묶음 — 눌러 확대$/ });
+
+/** 거품 라벨 'N곳'의 N 합과 거품 수. */
+async function drawnBubbles(scope: Locator): Promise<{ n: number; sum: number }> {
+  const texts = await serverClusterBubbles(scope).allTextContents();
+  const sum = texts.reduce((acc, t) => acc + Number(/(\d+)곳/.exec(t)?.[1] ?? Number.NaN), 0);
+  return { n: texts.length, sum };
+}
+
+/** 합치기 반경(`SERVER_CLUSTER_MERGE_RADIUS`, apps/web/lib/exploreMapPoints.ts). 합친 거품의 잎은 중심에서 그 두 배까지 떨어진다. */
+const MERGE_RADIUS_PX = 44;
+const EDGE_PX = 2 * MERGE_RADIUS_PX;
+
+type Box = [west: number, south: number, east: number, north: number];
+const inBox = (c: InBoundsClusterPoint, [w, s, e, n]: Box) =>
+  c.lon >= w && c.lon <= e && c.lat >= s && c.lat <= n;
+
+/** 지금 지도 화면을 `insetPx`만큼 줄인(음수면 늘린) 경위도 상자 — `map.unproject`. 줄여서 비면 null. */
+async function screenBox(scope: Locator, insetPx: number): Promise<Box | null> {
+  const map = await renderedMap(scope.page());
+  return map.evaluate((m, inset) => {
+    const el = m.getContainer();
+    const width = el.clientWidth;
+    const height = el.clientHeight;
+    if (width - 2 * inset <= 0 || height - 2 * inset <= 0) return null;
+    const nw = m.unproject([inset, inset]);
+    const se = m.unproject([width - inset, height - inset]);
+    return [nw.lng, se.lat, se.lng, nw.lat] as Box;
+  }, insetPx);
+}
+
+/**
+ * 그린 거품이 응답 묶음과 맞는다 — 안쪽(화면 − 2×반경 px) 묶음 장소 수 합 ≤ 거품 라벨 N곳 합 ≤ 바깥쪽(화면 + 2×반경 px) 합,
+ * 거품 수는 바깥쪽 묶음 수 이하이고 안쪽에 묶음이 있으면 1 이상. 거품 수와 라벨을 한 번에 읽어 함께 기다린다(그리는 도중의
+ * 반쪽 상태로 판정하지 않는다).
+ */
+export async function expectServerBubblesMatch(
+  scope: Locator,
+  clusters: InBoundsClusterPoint[],
+  what: string,
+): Promise<{ innerSum: number; outerSum: number; drawnSum: number; drawn: number }> {
+  const [inner, outer] = await Promise.all([screenBox(scope, EDGE_PX), screenBox(scope, -EDGE_PX)]);
+  if (!outer) throw new Error('map container has no size');
+  const innerHits = inner ? clusters.filter((c) => inBox(c, inner)) : [];
+  const outerHits = clusters.filter((c) => inBox(c, outer));
+  const innerSum = innerHits.reduce((acc, c) => acc + c.count, 0);
+  const outerSum = outerHits.reduce((acc, c) => acc + c.count, 0);
+  await expect
+    .poll(
+      async () => {
+        const { n, sum } = await drawnBubbles(scope);
+        return (
+          sum >= innerSum &&
+          sum <= outerSum &&
+          n <= outerHits.length &&
+          (innerHits.length === 0 || n >= 1)
+        );
+      },
+      {
+        message: `${what}: 안쪽 묶음 합(${innerSum}) ≤ 거품 라벨 N곳 합 ≤ 바깥쪽 묶음 합(${outerSum}), 거품 수 ≤ ${outerHits.length}`,
+        timeout: 15_000,
+      },
+    )
+    .toBe(true);
+  const { n, sum } = await drawnBubbles(scope);
+  return { innerSum, outerSum, drawnSum: sum, drawn: n };
+}
+
+/**
+ * 누를 거품 — 화면 가운데에 가장 가깝고, 그 거품 가운데 점의 맨 위 요소가 그 거품인 것(검색창·칩 줄·다른 거품에 가려 클릭이
+ * 가로채이지 않게). 없으면 실패.
+ */
+export async function clickableServerBubble(scope: Locator, canvas: Locator): Promise<Locator> {
+  const box = await canvas.boundingBox();
+  if (!box) throw new Error('map canvas has no bounding box');
+  const center = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  const bubbles = serverClusterBubbles(scope);
+  const index = await bubbles.evaluateAll((els, c) => {
+    let best = -1;
+    let bestDistance = Number.POSITIVE_INFINITY;
+    els.forEach((el, i) => {
+      const r = el.getBoundingClientRect();
+      if (r.width === 0 || r.height === 0) return;
+      const x = r.left + r.width / 2;
+      const y = r.top + r.height / 2;
+      if (x < 0 || y < 0 || x > window.innerWidth || y > window.innerHeight) return;
+      const top = document.elementFromPoint(x, y);
+      if (!top || !(el === top || el.contains(top))) return;
+      const d = Math.hypot(x - c.x, y - c.y);
+      if (d < bestDistance) {
+        bestDistance = d;
+        best = i;
+      }
+    });
+    return best;
+  }, center);
+  expect(index, '가려지지 않은 서버 묶음 거품이 화면에 있다').toBeGreaterThanOrEqual(0);
+  return bubbles.nth(index);
+}

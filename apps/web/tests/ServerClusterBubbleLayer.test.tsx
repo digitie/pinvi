@@ -1,0 +1,164 @@
+import { Fragment, type ReactNode } from 'react';
+import { fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+// 서버 묶음 거품 층(탐색 지도·여행 지도 공용, #857 후속 리뷰): 서버 묶음끼리만 화면 충돌을 합치고, 합친 거품에는 묶음 수가
+// 아니라 장소 수 합을 단다. 누르면 합침이 풀리는 줌을 호출부에 넘긴다. CI에는 지도가 없어 `ClusterLayer`를 대역으로 세운다 —
+// `h.merge`가 켜지면 모든 점을 supercluster처럼 한 묶음으로 넘긴다.
+
+const h = vi.hoisted(() => ({
+  merge: false,
+  layerProps: null as { radius?: number; maxZoom?: number } | null,
+  getLeaves: vi.fn(),
+}));
+
+vi.mock('@/components/map/vworldPrimitives', () => ({
+  ClusterLayer: ({
+    points,
+    renderMarker,
+    renderCluster,
+    radius,
+    maxZoom,
+  }: {
+    points: { id: string }[];
+    renderMarker: (point: unknown) => ReactNode;
+    renderCluster?: (cluster: unknown, count: number, index: unknown) => ReactNode;
+    radius?: number;
+    maxZoom?: number;
+  }) => {
+    h.layerProps = { radius, maxZoom };
+    if (h.merge && renderCluster) {
+      h.getLeaves.mockImplementation(() => points.map((point) => ({ properties: point })));
+      const index = { getLeaves: h.getLeaves, getClusterExpansionZoom: () => 11 };
+      const merged = {
+        properties: { cluster: true, cluster_id: 3, point_count: points.length },
+        geometry: { type: 'Point', coordinates: [127.0, 37.5] },
+      };
+      return <>{renderCluster(merged, points.length, index)}</>;
+    }
+    return (
+      <>
+        {points.map((point) => (
+          <Fragment key={point.id}>{renderMarker(point)}</Fragment>
+        ))}
+      </>
+    );
+  },
+  MakiMarker: ({
+    ariaLabel,
+    label,
+    zIndex,
+    onClick,
+  }: {
+    ariaLabel?: string;
+    label?: string;
+    zIndex?: number;
+    onClick?: () => void;
+  }) => (
+    <button
+      type="button"
+      aria-label={ariaLabel}
+      data-label={label}
+      data-z={zIndex}
+      onClick={onClick}
+    />
+  ),
+}));
+
+import {
+  ServerClusterBubbleLayer,
+  type ServerClusterBubblePoint,
+} from '@/components/map/ServerClusterBubble';
+import {
+  clusterFlyZoom,
+  SERVER_CLUSTER_MERGE_MAX_ZOOM,
+  SERVER_CLUSTER_MERGE_RADIUS,
+  sumServerClusterLeaves,
+} from '@/lib/exploreMapPoints';
+import { MARKER_Z_SELECTED, serverClusterZIndex } from '@/lib/markerStacking';
+
+const SEOUL_GU: ServerClusterBubblePoint[] = [
+  { id: 'cluster:11110', lngLat: [126.98, 37.57], count: 31 },
+  { id: 'cluster:11140', lngLat: [126.99, 37.56], count: 12 },
+  { id: 'cluster:11170', lngLat: [126.97, 37.53], count: 2 },
+];
+
+afterEach(() => {
+  h.merge = false;
+  h.layerProps = null;
+  h.getLeaves.mockReset();
+});
+
+describe('sumServerClusterLeaves', () => {
+  it('합친 거품의 개수는 그 안 서버 묶음들의 장소 수 합이다(묶음 수가 아니다)', () => {
+    expect(sumServerClusterLeaves(SEOUL_GU.map((point) => ({ properties: point })))).toBe(45);
+  });
+
+  it('개수가 숫자가 아닌 잎은 0으로 센다', () => {
+    expect(
+      sumServerClusterLeaves([
+        { properties: { count: 5 } },
+        { properties: { count: Number.NaN } },
+        { properties: {} },
+        {},
+      ]),
+    ).toBe(5);
+  });
+});
+
+describe('ServerClusterBubbleLayer', () => {
+  it('서버 묶음끼리만 반경 44px·z13까지 합친다', () => {
+    render(<ServerClusterBubbleLayer clusters={SEOUL_GU} onZoomInto={() => {}} />);
+    expect(h.layerProps).toEqual({
+      radius: SERVER_CLUSTER_MERGE_RADIUS,
+      maxZoom: SERVER_CLUSTER_MERGE_MAX_ZOOM,
+    });
+    expect(SERVER_CLUSTER_MERGE_RADIUS).toBe(44);
+    expect(SERVER_CLUSTER_MERGE_MAX_ZOOM).toBe(13);
+  });
+
+  it('합쳐지지 않은 묶음은 묶음마다 거품 하나, 누르면 풀림 줌 없이(null) 그 자리를 넘긴다', () => {
+    const onZoomInto = vi.fn();
+    render(<ServerClusterBubbleLayer clusters={SEOUL_GU} onZoomInto={onZoomInto} />);
+    const bubbles = screen.getAllByRole('button', { name: /곳 묶음 — 눌러 확대$/ });
+    expect(bubbles.map((el) => el.dataset.label)).toEqual(['31곳', '12곳', '2곳']);
+    fireEvent.click(screen.getByRole('button', { name: '12곳 묶음 — 눌러 확대' }));
+    expect(onZoomInto).toHaveBeenCalledWith([126.99, 37.56], null);
+  });
+
+  it('합친 거품은 장소 수 합(45곳)을 달고, 누르면 합침이 풀리는 줌을 넘긴다', () => {
+    h.merge = true;
+    const onZoomInto = vi.fn();
+    render(<ServerClusterBubbleLayer clusters={SEOUL_GU} onZoomInto={onZoomInto} />);
+    const merged = screen.getByRole('button', { name: '45곳 묶음 — 눌러 확대' });
+    expect(merged).toHaveAttribute('data-label', '45곳');
+    expect(screen.getAllByRole('button')).toHaveLength(1);
+    // 잎은 모두 센다(기본 10개 제한이면 합이 모자란다).
+    expect(h.getLeaves).toHaveBeenCalledWith(3, Infinity);
+    fireEvent.click(merged);
+    expect(onZoomInto).toHaveBeenCalledWith([127.0, 37.5], 11);
+  });
+
+  it('겹치면 큰 묶음이 위다 — z-index가 개수 순이고 선택보다 아래', () => {
+    render(<ServerClusterBubbleLayer clusters={SEOUL_GU} onZoomInto={() => {}} />);
+    const z = (count: number) =>
+      Number(screen.getByRole('button', { name: `${count}곳 묶음 — 눌러 확대` }).dataset.z);
+    expect(z(31)).toBeGreaterThan(z(12));
+    expect(z(12)).toBeGreaterThan(z(2));
+    expect(serverClusterZIndex(1)).toBe(0);
+    expect(serverClusterZIndex(1_000_000)).toBeLessThan(MARKER_Z_SELECTED);
+    for (let count = 1; count < 5000; count += 1) {
+      expect(serverClusterZIndex(count + 1)).toBeGreaterThanOrEqual(serverClusterZIndex(count));
+    }
+  });
+});
+
+describe('clusterFlyZoom — 풀림 줌', () => {
+  it('지금 줌 + 2와 풀림 줌 중 큰 쪽, 상한 17', () => {
+    expect(clusterFlyZoom(8)).toBe(10);
+    expect(clusterFlyZoom(8, null)).toBe(10);
+    expect(clusterFlyZoom(8, 9)).toBe(10);
+    expect(clusterFlyZoom(8, 12)).toBe(12);
+    expect(clusterFlyZoom(16, 14)).toBe(17);
+  });
+});
