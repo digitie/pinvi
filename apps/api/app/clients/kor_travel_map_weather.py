@@ -49,10 +49,12 @@ logger = logging.getLogger(__name__)
 #: PinVi가 Map에 요청하는 부분 — Map 계약의 부분집합이다. 세 구간 요약(`daily_summaries`)은 Map에 요청하지 않는다:
 #: trip view·해석의 요약은 kor-travel-weather에서 직접 읽는다(weather `docs/design/weather-detail-state-cache.md` §9 1단계,
 #: `services/trip_weather_summaries.py`). Map은 `sections`가 없으면 전부(요약 포함)를 주므로 아래 메서드는 `sections`를
-#: 반드시 받는다 — 타입과 필수 인자가 "Map에 요약 요청 0건"을 보장한다.
+#: **늘 명시해서** 보낸다(인자를 생략하면 PinVi 부분 전부 = ``DEFAULT_SECTIONS``) — 타입과 이 규칙이 "Map에 요약 요청 0건"을
+#: 보장한다.
 WeatherSection = Literal["current", "forecasts"]
 WeatherForecastStyle = Literal["ultra_short", "short", "mid", "external"]
-_SECTIONS: Final = frozenset(get_args(WeatherSection))
+DEFAULT_SECTIONS: Final[tuple[WeatherSection, ...]] = get_args(WeatherSection)
+_SECTIONS: Final = frozenset(DEFAULT_SECTIONS)
 
 #: Map `POST /locations/batch`의 `feature_ids`·`location_ids` 합 상한(`MAX_BATCH`).
 MAX_BATCH_IDS: Final = 50
@@ -197,7 +199,7 @@ def _aware(value: datetime, *, field_name: str) -> str:
 
 def _sections(sections: Sequence[WeatherSection]) -> list[str]:
     """비지 않은 부분 목록. 빈 목록·생략은 Map에서 "전부"(요약 포함)라 보내지 않는다."""
-    out = list(dict.fromkeys(sections))
+    out: list[str] = list(dict.fromkeys(sections))
     if not out:
         raise ValueError("sections는 비울 수 없습니다(Map은 생략을 '전부'로 읽는다).")
     unknown = [section for section in out if section not in _SECTIONS]
@@ -365,7 +367,7 @@ class KorTravelMapWeatherClient:
         self,
         feature_id: str,
         *,
-        sections: Sequence[WeatherSection],
+        sections: Sequence[WeatherSection] = DEFAULT_SECTIONS,
         forecast_styles: Sequence[WeatherForecastStyle] | None = None,
         from_: datetime | None = None,
         to: datetime | None = None,
@@ -386,7 +388,7 @@ class KorTravelMapWeatherClient:
         lon: float,
         lat: float,
         radius_m: float | None = None,
-        sections: Sequence[WeatherSection],
+        sections: Sequence[WeatherSection] = DEFAULT_SECTIONS,
         forecast_styles: Sequence[WeatherForecastStyle] | None = None,
         from_: datetime | None = None,
         to: datetime | None = None,
@@ -411,7 +413,7 @@ class KorTravelMapWeatherClient:
         *,
         feature_ids: Sequence[str] = (),
         location_ids: Sequence[str] = (),
-        sections: Sequence[WeatherSection],
+        sections: Sequence[WeatherSection] = DEFAULT_SECTIONS,
         forecast_styles: Sequence[WeatherForecastStyle] | None = None,
         forecast_from: datetime | None = None,
         forecast_to: datetime | None = None,

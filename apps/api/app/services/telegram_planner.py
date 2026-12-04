@@ -19,8 +19,8 @@ from sqlalchemy.pool import NullPool
 
 from app.clients.kor_travel_map import KorTravelMapClient
 from app.clients.kor_travel_map_weather import create_map_weather_client
-from app.clients.kor_travel_weather_detail import KorTravelWeatherDetailClient
 from app.clients.kor_travel_weather import KorTravelWeatherClient
+from app.clients.kor_travel_weather_detail import KorTravelWeatherDetailClient
 from app.core.config import settings
 from app.db import session as db_session
 from app.db.session import SESSION_TIMEOUT_SERVER_SETTINGS

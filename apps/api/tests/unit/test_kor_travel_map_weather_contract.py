@@ -117,7 +117,7 @@ async def _sent() -> tuple[dict[tuple[str, str], set[str]], list[dict[str, Any]]
     await client.batch(
         feature_ids=[fx.FID_KMA],
         location_ids=[fx.LOC_KMA],
-        sections=("current", "forecasts", "daily_summaries"),
+        sections=("current", "forecasts"),
         forecast_styles=styles,
         forecast_from=now,
         forecast_to=now + timedelta(days=1),
@@ -205,7 +205,11 @@ def test_closed_vocabularies_are_pinned(spec: dict[str, Any]) -> None:
     )
     assert set(styles) == set(typing.get_args(kor_travel_map_weather.WeatherForecastStyle))
     sections = _enum(schemas["WeatherBatchRequest"]["properties"]["sections"]["anyOf"][0]["items"])
-    assert set(sections) == set(typing.get_args(kor_travel_map_weather.WeatherSection))
+    # PinVi가 묻는 부분은 Map 계약의 부분집합이다. 세 구간 요약은 Map에 묻지 않는다 — kor-travel-weather에서 직접 읽는다
+    # (weather `docs/design/weather-detail-state-cache.md` §9 1단계, `services/trip_weather_summaries.py`).
+    pinvi_sections = set(typing.get_args(kor_travel_map_weather.WeatherSection))
+    assert pinvi_sections <= set(sections)
+    assert pinvi_sections == {"current", "forecasts"}
 
 
 _MODEL_SCHEMAS: list[tuple[type[BaseModel], str]] = [

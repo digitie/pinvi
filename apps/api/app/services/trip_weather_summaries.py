@@ -108,11 +108,13 @@ async def _pick_locations(
     for feature_id, coord in coords.items():
         features_by_coord.setdefault(coord, []).append(feature_id)
 
-    async def pick(coord: tuple[float, float]) -> str | None | KorTravelWeatherDetailUnavailable:
+    async def pick(coord: tuple[float, float]) -> str | KorTravelWeatherDetailUnavailable | None:
         lat, lon = coord
         async with semaphore:
             try:
-                resolved = await resolve_sources(client, lat=lat, lon=lon, radii_km=_RESOLVE_RADII_KM)
+                resolved = await resolve_sources(
+                    client, lat=lat, lon=lon, radii_km=_RESOLVE_RADII_KM
+                )
             except KorTravelWeatherDetailUnavailable as exc:
                 return exc
         if resolved is None:
@@ -205,7 +207,9 @@ async def _fetch(
         if location_id in failed or bundle is None:
             continue
         values_by_location[location_id] = list(
-            bundle_values(bundle, daily_dates=window.dates, daily_complete_only=window.complete_only)
+            bundle_values(
+                bundle, daily_dates=window.dates, daily_complete_only=window.complete_only
+            )
         )
     unknown.update(fid for fid, loc in location_by_feature.items() if loc in failed)
     return TripSummaries(

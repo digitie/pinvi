@@ -143,6 +143,28 @@ async def test_batch_rejects_more_than_50_and_duplicates_before_calling() -> Non
     assert seen == []
 
 
+async def test_sections_are_always_explicit_and_never_ask_map_for_daily_summaries() -> None:
+    """Map은 `sections` 생략을 "전부"(세 구간 요약 포함)로 읽는다 — PinVi는 늘 명시하고 요약은 묻지 않는다.
+
+    요약은 kor-travel-weather에서 직접 읽는다(weather `docs/design/weather-detail-state-cache.md` §9 1단계).
+    """
+    client, seen = _client(lambda r: httpx.Response(200, json=fx.bundle_body(fx.kma_bundle())))
+    await client.nearest(lon=126.9, lat=37.5)
+    await client.location(fx.FID_KMA)
+    assert [r.url.params.get_list("sections") for r in seen] == [["current", "forecasts"]] * 2
+
+    batch_client, batch_seen = _client(lambda r: httpx.Response(200, json=fx.batch_body([])))
+    await batch_client.batch(location_ids=[fx.LOC_KMA])
+    assert json.loads(batch_seen[0].content)["sections"] == ["current", "forecasts"]
+
+    for bad in ((), ("daily_summaries",), ("current", "daily_summaries")):
+        with pytest.raises(ValueError):
+            await batch_client.batch(location_ids=[fx.LOC_KMA], sections=bad)  # type: ignore[arg-type]
+        with pytest.raises(ValueError):
+            await client.nearest(lon=126.9, lat=37.5, sections=bad)  # type: ignore[arg-type]
+    assert len(batch_seen) == 1 and len(seen) == 2
+
+
 async def test_naive_datetime_is_rejected() -> None:
     client, seen = _client(lambda r: httpx.Response(200, json=fx.bundle_body(fx.kma_bundle())))
     with pytest.raises(ValueError):

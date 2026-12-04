@@ -83,16 +83,16 @@ from app.clients.kor_travel_weather import (
 from app.clients.kor_travel_weather_detail import KorTravelWeatherDetailClient
 from app.db.session import release_read_connection
 from app.models.poi import TripDayPoi
+from app.services.trip_weather_summaries import (
+    TripSummaries,
+    fetch_trip_summaries,
+    summary_window,
+)
 from app.services.weather_location_resolver import (
     WeatherLocationFound,
     WeatherLocationPending,
     WeatherLocationResolution,
     resolve_weather_location,
-)
-from app.services.trip_weather_summaries import (
-    TripSummaries,
-    fetch_trip_summaries,
-    summary_window,
 )
 from app.services.weather_map_resolver import resolve_many_via_map
 from app.services.weather_map_state import (
@@ -655,8 +655,7 @@ async def build_trip_weather_via_kor_travel_map(
             values_by_location[location_id] = values
             # Map이 묶음도 missing도 주지 않은 위치는 확인되지 않은 것이다(실패로 센다). Map을 부르지 않았으면 해당 없다.
             location_failed[location_id] = live_needed and (
-                location_id in batch.failed
-                or (bundle is None and location_id not in batch.missing)
+                location_id in batch.failed or (bundle is None and location_id not in batch.missing)
             )
         summary_values, summary_unknown = _summaries_by_card_key(found, summaries)
         _project(
