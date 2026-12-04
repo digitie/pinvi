@@ -1026,7 +1026,7 @@ PinVi #599가 Map `e0131ec1` service OpenAPI를 vendor). 플래그(기본 `false
 | --- | --- | --- |
 | 위치 해석 | `/v1/weather/resolve` 20→50→100 km | Map `GET /nearest` 20→50→100 km + `GET /locations?near=` — 같은 캐시 표, 서로의 행은 쓰지 않음(§9.1) |
 | 단건 카드 `GET /features/{id}/weather` | `latest` + `forecast` × source 위치 | Map `POST /locations/batch`(`current`·`forecasts`, `asof` 창) + 특보 `/markers` |
-| trip view weather | `/markers` + `forecast` × source 위치 | Map `POST /locations/batch`(`current`·`forecasts`·지난 일자·오늘이면 `daily_summaries`) + 특보 `/markers` |
+| trip view weather | `/markers` + `forecast` × source 위치 | Map `POST /locations/batch`(`current`·`forecasts`) + 특보 `/markers` + **세 구간 요약은 weather service 표면 직접**(§10.6 — Map에 `daily_summaries`를 묻지 않는다) |
 | 지도 marker `GET /weather/markers-in-bounds` | `/nearby`(center+radius) | Map `GET /locations`(bbox ∩ 국내 범위, `include_current=true`) |
 | Admin weather-values | 직접 | **Map 관측·예보 + 직접 특보**(#675, Map에 없는 원천 dataset_key는 null) |
 | 특보 | `/markers`·`latest`의 alert | **직접 그대로** — Map에 특보 데이터셋이 없다(W7 범위 밖) |
@@ -1039,7 +1039,8 @@ PinVi #599가 Map `e0131ec1` service OpenAPI를 vendor). 플래그(기본 `false
 weather location_id 접두어(`airkorea-`·`khoa-`·`krex-`·`krforest-` — `krforest-dust-` 포함, weather `providers/*.py`가 만든다)로
 가린다(Map 위치 payload·weather W1 export 어디에도 측정소 표시가 없다 — weather가 새 측정소 provider를 더하면 이 목록도 고친다). Map 경로는
 
-1. `GET /nearest`(20 → 50 → 100 km, `sections=current,forecasts,daily_summaries`·`forecast_styles` 넷 명시)로 반경과 **부분마다** 값이 있는
+1. `GET /nearest`(20 → 50 → 100 km, `sections=current,forecasts`·`forecast_styles` 넷 명시 — 2026-12-05부터 `daily_summaries`는 묻지 않는다,
+   §10.6)로 반경과 **부분마다** 값이 있는
    가장 가까운 위치(`source.location_id`)를 얻고,
 2. 같은 반경의 `GET /locations?near=`(가까운 순, ≤ 500)에 직접 경로와 같은 대표·둘레 규칙을 적용한 뒤,
 3. 둘을 합친다 — 직접 경로 집합의 **상위 집합**이다(대표 측정소의 미세먼지도, 예보 없는 측정소 옆 KMA 격자 예보도 빠지지 않는다).
@@ -1051,8 +1052,9 @@ weather location_id 접두어(`airkorea-`·`khoa-`·`krex-`·`krforest-` — `kr
 
 **재해석** — 좌표가 바뀌었거나 `resolved_at`이 7일을 넘었으면 다시 해석한다(해석 때 없던 source가 영영 빠지지 않게). 핵심 부분
 (`current`·`forecasts.ultra_short`·`forecasts.short`)이 `not_loaded`·`unavailable`이면 그 source를 모르므로 `stale=True`로 쓰되, stale 행도
-**15분 동안은 그대로 쓰고** 그 뒤에 다시 해석한다 — 적재 전 데이터셋 하나가 요청마다 재해석(반경 셋 + 쓰기)을 만들지 않게. 중기·외부·요약
-실패는 stale로 치지 않는다(TTL이 거둔다). 반경 안에 위치가 없으면 행을 쓰지 않는다(다음 요청이 다시 묻는다).
+**15분 동안은 그대로 쓰고** 그 뒤에 다시 해석한다 — 적재 전 데이터셋 하나가 요청마다 재해석(반경 셋 + 쓰기)을 만들지 않게. 중기·외부
+실패는 stale로 치지 않는다(TTL이 거둔다). 2026-12-05 전에 쓴 행은 Map이 고른 요약 위치를 하나 더 담을 수 있다 — 집합이 넓을 뿐
+틀리지 않아 `selection_version`을 올리지 않았고(올리면 배포 직후 모든 행이 한꺼번에 재해석된다) 7일 TTL이 거둔다. 반경 안에 위치가 없으면 행을 쓰지 않는다(다음 요청이 다시 묻는다).
 
 **trip view** — 캐시는 한 쿼리로 읽고 미스만 동시성 4로 Map에 묻는다(쓰기는 한 세션에서 순차). 직접 경로처럼 feature마다 순차로 묻지 않아
 10초 예산 안에 끝난다.
@@ -1078,7 +1080,8 @@ weather location_id 접두어(`airkorea-`·`khoa-`·`krex-`·`krforest-` — `kr
   (`TripWeatherSummary`는 `metric_key`·`metric_name`·`forecast_style`·`unit`과 시각만 본다).
 - 지난 trip 일자·오늘의 지난 시간대: Map에는 과거 timeline이 없고, 지금보다 이른 `from`은 Map이 지금으로 당긴다(지난 예보 시각은 주지
   않는다, W5 — 직접 경로는 그날의 지난 예보 행도 줬다). 대신 세 구간 요약(`daily_summaries`, KST 아침 [05,11)·점심 [11,17)·저녁 [17,23),
-  기본 14일)을 지난 일자는 전부, 오늘은 끝난 구간(`partial=false`)만 행으로 편다 — `forecast_style="daily_summary"`, key는 KMA 일
+  기본 14일 — **2026-12-05부터 Map이 아니라 weather service 표면에서 직접 읽는다**, §10.6. 묶음 모양이 같아 평탄화는 이 함수 그대로다)을
+  지난 일자는 전부, 오늘은 끝난 구간(`partial=false`)만 행으로 편다 — `forecast_style="daily_summary"`, key는 KMA 일
   최저/최고와 겹치지 않는 `SLOT_TEMP_MIN`·`SLOT_TEMP_MAX`·`SLOT_HUMIDITY_AVG`·`SLOT_PRECIP_SUM`, `metric_name="아침 최저기온"` 등,
   `timeline_bucket`=구간, `valid_from/until`=구간 경계. 표본 0인 구간은 건너뛴다. web `TripWeatherSummary`는 이 style을 현재·예보와
   섞지 않고 "시간대별" 묶음으로 세 구간(최저~최고·습도·강수)을 모두 보인다. 단건 카드는 요약을 싣지 않는다. `vs_previous_day`(전날 같은 구간 대비, 어느 쪽이든 partial이면 Map이 null)는
@@ -1136,8 +1139,8 @@ Map client는 재시도 0회다(503 `WEATHER_STATE_NOT_LOADED`는 결정적). �
 | 관리자 weather-values | **weather 직접** | `GET /admin/features/{id}/weather-values` |
 
 지난 날의 시간대별은 **상세**다(소유자 결정, 2026-12-02). 보이는 데 클릭이 필요 없으므로 지난 날을 고르면 그 날짜의 상세를 바로
-읽는다. 이 PR 뒤에 Map 경로의 `daily_summaries`(trip view 기본 카드의 지난 날 요약)는 걷어 낸다 — 그때까지 상세가 오기 전·실패하면
-trip view 값이 보인다. 공유 화면(링크로 보는 여행)은 기본 카드만 쓴다(상세는 여행 멤버 전용). 모바일 앱은 아직 기본 카드다(후속).
+읽는다. trip view 기본 카드의 지난 날 요약도 2026-12-05부터 Map이 아니라 weather에서 직접 읽는다(§10.6) — 상세가 오기 전·실패하면
+그 값이 보인다. 공유 화면(링크로 보는 여행)은 기본 카드만 쓴다(상세는 여행 멤버 전용). 모바일 앱은 아직 기본 카드다(후속).
 
 ### 10.2 설정 — token이 기능 스위치, 웹은 trip view로 안다
 
@@ -1217,6 +1220,47 @@ weather로 숨은 fallback을 하지 않는다 — §9의 원칙). 단 인증 �
 2. Manager: pinvi-api에 `PINVI_KOR_TRAVEL_WEATHER_SERVICE_TOKEN`(Manager #672). base URL은 기존 값을 쓴다.
 3. 확인: `GET /trips/{id}`의 `weather_detail_available=true` → 여행 장소 배지를 눌러 예보 팝업 → API 호출 로그에
    `kor_travel_weather_detail` provider 행(`/v1/service/weather/resolve`·`/locations/batch`). 끄려면 token을 비운다(재기동).
+
+### 10.6 trip view 세 구간 요약 — Map `daily_summaries` 퇴역 1단계 (2026-12-05)
+
+weather `docs/design/weather-detail-state-cache.md` §9(digitie/kor-travel-weather#341)의 **1단계**다. trip view(Map 경로, 플래그 on)의
+지난 일자와 오늘의 끝난 구간은 세 구간 요약으로 채운다. 그 요약을 Map `weather.daily_summaries`(weather W5 → Map Valkey 사본)가 아니라
+kor-travel-weather service 표면에서 직접 읽는다(`app/services/trip_weather_summaries.py`). 관측·예보(`current`·`forecasts`)와 특보는
+그대로다(Map 배치 + weather `/markers`). 단건 카드(`weather_card.py`)는 원래 요약을 읽지 않는다.
+
+- **위치 선택**: 좌표마다 `GET /v1/service/weather/resolve`(20 → 50 → 100 km, client의 10분 캐시)의 **`daily_summaries` 선택**(요약이
+  실제로 있는 가장 가까운 위치) 하나 — 상세(§10.3)와 같은 resolve다. 같은 좌표는 한 view에서 한 번만 묻는다.
+- **값**: 고른 위치들(중복 제거, 50곳씩)을 `POST /v1/service/weather/locations/batch`(`sections=["daily_summaries"]`, `daily_days` = 가장 이른
+  지난 일자부터 오늘 + 하루 여유, 상한 14)로 읽는다. 오늘 포함 14일보다 오래된 일자는 weather 보존 밖이라 묻지 않는다(확인된 없음 —
+  종전 Map 14일과 같다).
+- **예산**: 요약은 좌표만 있으면 되므로 Map 해석과 **동시에** 자기 task로 시작한다. view는 자기 예산(기본 1.5초)만큼만 기다리고,
+  늦은 조회는 상한 25초까지 뒤에서 끝나 resolve 캐시를 채운다(다음 view가 쓴다). 지난 여행(오늘 이후 일자 없음)은 관측·예보·특보가
+  어느 날짜에도 들지 않으므로 Map 배치와 `/markers`를 부르지 않는다.
+- **"모른다"**(그 날 다른 값이 없으면 `unavailable`, 앞날에는 영향 없음): weather 상세 client 없음(token 미설정), resolve 실패, 선택이
+  `not_loaded`·`unavailable`, 그 위치의 청크 실패·`missing`(세대 어긋남)·요약 부분 `not_loaded`·`unavailable`, view 예산 초과.
+  **Map으로 되돌아가지 않는다**(단일 원천). 반경 안 위치 없음·선택 `no_data`·요약 슬롯 없음은 확인된 없음(`no_data`)이다.
+- **Map에 요약 0건 보장**: `kor_travel_map_weather.WeatherSection`이 `current`·`forecasts`뿐이고, Map client는 `sections`를 늘 명시해서
+  보낸다(인자 생략 = `current,forecasts`; Map은 생략을 "전부"로 읽으므로 빈 목록·생략을 보내지 않는다, 다른 값은 `ValueError`).
+  해석기(`weather_map_resolver.RESOLVER_SECTIONS`)도 같은 둘만 묻는다. 계약 시험이 PinVi 부분 = `{current, forecasts}` ⊂ Map 계약을 핀한다.
+- 공유 화면(링크로 보는 여행)과 Telegram 일일 안내도 같은 경로다(서버가 읽는다 — 상세 라우트는 여전히 멤버 전용).
+- vendored weather service OpenAPI(`kor-travel-weather-detail-openapi.json`)는 그대로다 — 상세가 이미 `daily_summaries`·`daily_days`를 쓴다.
+
+**배포 뒤 확인**(PinVi 배포 절차는 [runbooks/deploy.md](../runbooks/deploy.md)):
+
+1. 전제: pinvi-api에 `PINVI_KOR_TRAVEL_WEATHER_SERVICE_TOKEN`이 있어야 한다(§10.2). 없으면 지난 일자 요약이 `unavailable`로 보인다 —
+   `GET /trips/{id}`의 `weather_detail_available=true`로 확인.
+2. PinVi API 호출 로그(관리자 화면, provider `kor_travel_weather_detail`)에 지난 일자가 있는 여행을 연 뒤 `/v1/service/weather/resolve`·
+   `/v1/service/weather/locations/batch` 행이 생긴다.
+3. **Map이 PinVi로부터 받는 `daily_summaries` 요청 0건**(Map 쪽은 읽기만 — Map `/v1/service/weather/*`의 소비자는 PinVi뿐이다, 설계 §9 표):
+   - GET 표면(`/nearest`·`/locations/{id}`)은 `sections`가 query라 Map API 컨테이너의 uvicorn 접근 로그(Map entrypoint는 끄지 않는다 —
+     기본 켜짐, 2026-12-05 Map `origin/main` `docker/api-entrypoint.sh` 기준)에 남는다. n150에서
+     `docker logs --since <배포 시각> <map-api 컨테이너> 2>&1 | grep '/v1/service/weather/' | grep -c 'sections=daily_summaries'`가 0이어야
+     하고, `sections=` 없는 `/nearest`·`/locations/{id}` 요청도 0이어야 한다(생략은 Map에서 "전부" = 요약 포함). 컨테이너 이름은
+     Manager registry(`docker ps --format '{{.Names}}' | grep -i map`)에서 고른다.
+   - `POST /v1/service/weather/locations/batch`는 `sections`가 본문이라 Map 접근 로그로는 가를 수 없다. 배포한 PinVi revision(Manager
+     `.env`의 `PINVI_SOURCE_REVISION`)이 이 변경을 담는지로 판정한다 — 이 revision의 PinVi는 타입·client 검사로 Map에 요약을 보낼 수 없다.
+   - 2단계(Map `T-STATE-WEATHER-DAILY-RETIRE`)가 Map에서 `daily_summaries` 부분을 없애면 옛 PinVi의 요청은 422로 드러난다 — 그 전에 이
+     배포가 운영에 있어야 한다(설계 §9 순서).
 
 ---
 

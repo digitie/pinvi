@@ -1,3 +1,26 @@
+## 2026-12-05 (claude) — trip view 세 구간 요약을 kor-travel-weather에서 직접(Map `daily_summaries` 퇴역 1단계)
+
+- 출처: weather `docs/design/weather-detail-state-cache.md` §9(digitie/kor-travel-weather#341) 1단계. PinVi `trip_weather_batch.py`(지난
+  일자·오늘 끝난 구간)와 `weather_map_resolver.RESOLVER_SECTIONS`가 Map에 `sections=daily_summaries`를 묻던 것을 끊었다.
+- 새 `app/services/trip_weather_summaries.py`: 좌표마다 weather `/resolve`(상세와 같은 `weather_detail.resolve_sources` — 이름만 공개로)의
+  `daily_summaries` 선택 하나 → `POST /v1/service/weather/locations/batch`(`sections=["daily_summaries"]`, `daily_days` = 가장 이른 지난
+  일자 + 오늘 + 여유 1, 상한 14). Map 해석과 동시에 분리 task로 시작, view는 예산만큼만 기다림(상한 25초 — 늦으면 뒤에서 끝나 resolve
+  캐시를 채움). "모른다"(client 없음·resolve/청크 실패·`not_loaded`/`unavailable`·`missing`)는 그 날 다른 값이 없으면 `unavailable`,
+  앞날은 영향 없음. Map fallback 없음.
+- `_project`에 card_key별 요약 행·요약 모름 card_key·요약 날짜를 더했다(요약 실패가 앞날의 `no_data`를 `unavailable`로 바꾸지 않게 —
+  종전 Map 경로는 위치 단위 실패라 날짜를 가리지 않았다).
+- 지난 여행(오늘 이후 일자 없음)은 Map 배치·`/markers`를 부르지 않는다(관측·예보·특보는 어느 날짜에도 들지 않는다).
+- Map client: `WeatherSection = current|forecasts`, `sections`를 늘 명시(생략 = 둘 다; Map은 생략을 "전부"로 읽는다), 빈 목록·요약은
+  `ValueError`. 계약 시험은 PinVi 부분 ⊂ Map 계약 + `{current, forecasts}`를 핀. 해석 `selection_version`은 올리지 않았다(넓을 뿐 틀리지 않은
+  옛 집합 — 올리면 배포 직후 전 행 재해석이 1.5초 예산에 몰린다).
+- 배선: `build_trip_view(weather_detail_client=)` — 소유자 view·공유 view 둘 다, Telegram planner(`summary_client`)도.
+- vendored weather OpenAPI는 그대로(상세가 이미 `daily_summaries`·`daily_days` 사용).
+- 시험: unit `test_trip_weather_summaries.py`(창·선택 하나·같은 좌표 한 번·없음/모름 구분·청크/세대/부분 실패·상한), Map client sections
+  명시·거절, 계약 핀; integration `test_weather_via_map.py` trip view(Map 배치 `current,forecasts`만·요약 값은 weather 직결 값·client 없음/
+  weather 실패 `unavailable`·빈 요약 `no_data`·지난 여행 Map 배치 0). 로컬은 unit 155건(scratch 의존성)만, integration은 CI.
+- 배포 확인 절차: `docs/integrations/kor-travel-weather.md` §10.6(Map 접근 로그 `sections=daily_summaries` 0건 — POST 배치 본문은 로그에
+  없어 PinVi revision으로 판정).
+
 ## 2026-12-04 (claude) — kor-travel-common ui 0.2.9·tokens 0.1.10 채택 + 눌림 버튼 대비 보정
 
 - web: ui 0.2.8→0.2.9·tokens 0.1.9→0.1.10(mobile은 tokens만), guard common-ref b1367d7(common #106 catalog), pack 6aacddb

@@ -1,3 +1,9 @@
+## 2026-12-05 (claude) — Map `daily_summaries` 퇴역 1단계(trip 요약 weather 직결) — 다음 한 작업
+
+- 브랜치 `claude/weather-daily-direct`, PR #862(draft). 세부는 journal 같은 날짜 항목, 정본 `docs/integrations/kor-travel-weather.md` §10.6.
+- 다음 한 작업: CI green(integration `test_weather_via_map.py`는 로컬 미실행) → 리뷰 → 머지 → PinVi 배포 → §10.6 확인(Map 접근 로그
+  `sections=daily_summaries` 0건, `sections` 없는 `/nearest`·`/locations/{id}` 0건) → Map에 2단계(`T-STATE-WEATHER-DAILY-RETIRE`) 통보.
+
 ## 2026-12-04 (claude) — kor-travel-common ui 0.2.9·tokens 0.1.10 채택 + 눌림 버튼 대비 보정
 
 - web: ui 0.2.8→0.2.9·tokens 0.1.9→0.1.10(mobile은 tokens만), guard common-ref b1367d7(common #106 catalog), pack 6aacddb
