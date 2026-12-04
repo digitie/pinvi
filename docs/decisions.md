@@ -1233,6 +1233,9 @@ head까지 올린다. DB를 지우는 길은 명시적 `rebuild-pinned --restart
   고르면 바로 읽고, 이것이 들어간 뒤 Map 경로의 `daily_summaries`는 걷어 낸다. token(`PINVI_KOR_TRAVEL_WEATHER_SERVICE_TOKEN`)이
   없으면 지금과 같다(trip view `weather_detail_available=false` — 상세 요청 0건). 세부는
   [integrations/kor-travel-weather.md](integrations/kor-travel-weather.md) §10.
+  → 2026-12-05 Map `daily_summaries` 퇴역 1단계(weather `docs/design/weather-detail-state-cache.md` §9): trip view 기본 카드의 지난
+  일자·오늘 끝난 구간 요약과 해석기도 Map에 `daily_summaries`를 묻지 않고 weather service 표면에서 직접 읽는다(요약 위치 = weather
+  `/resolve`의 `daily_summaries` 선택). Map으로 되돌아가지 않는다 — token이 없거나 weather가 실패하면 그 날은 `unavailable`. 세부 §10.6.
   → 2026-12-02 분류(고속도로 휴게소 장소 상세, #849): 휴게소 상세 칸의 **현재 유가·편의시설·먹거리 요약은 "기본 화면 값"**이라
   Map transport 상태 표면에서 읽는다(원천 직결 아님 — 주유소의 가격 비교·30일 이력 같은 원천 계산·시계열이 아니다). 조인 키는 Map
   공개 상세 `transport_ref.kind="rest_area"`의 `state_feature_id`(Map #1604)이고, 그 키가 없는 Map에 한해 장소 이름 + 500 m로

@@ -33,12 +33,14 @@ from app.clients.kor_travel_weather import (
     WeatherValueOut,
     get_optional_kor_travel_weather_client,
 )
+from app.clients.kor_travel_weather_detail import KorTravelWeatherDetailClient
 from app.core.config import settings
 from app.core.time import KST
 from app.main import app
 from app.models.weather_location_link import WeatherLocationLink
 from app.services.weather_location_resolver import WeatherLocationFound, WeatherLocationNoData
 from app.services.weather_map_resolver import resolve_weather_location_via_map
+from tests import weather_detail_fixtures as fxd
 from tests import weather_map_fixtures as fx
 
 pytestmark = pytest.mark.asyncio
@@ -255,17 +257,13 @@ async def test_resolver_builds_direct_path_superset_and_escalates_radius(
     assert result == WeatherLocationFound(fx.LOC_AIR, (fx.LOC_AIR, fx.LOC_KMA, fx.LOC_EXT))
     nearest_calls = [r for r in calls if r.url.path.endswith("/nearest")]
     assert [r.url.params["radius_m"] for r in nearest_calls] == ["20000.0", "50000.0"]
-    # 해석이 쓰는 부분만 명시해서 묻는다.
-    assert nearest_calls[-1].url.params.get_list("sections") == [
-        "current",
-        "forecasts",
-        "daily_summaries",
-    ]
+    # 해석이 쓰는 부분만 명시해서 묻는다 — 세 구간 요약은 Map에 묻지 않는다(weather 직접, 설계 §9 1단계).
+    assert nearest_calls[-1].url.params.get_list("sections") == ["current", "forecasts"]
     [listing] = [r for r in calls if r.url.path == "/v1/service/weather/locations"]
     assert (listing.url.params["radius_m"], listing.url.params["limit"]) == ("50000.0", "500")
 
     row = await _link(session_factory, feature_id)
-    assert row.stale is False  # 실패한 부분은 daily_summaries(핵심 아님)뿐
+    assert row.stale is False  # 핵심 부분(관측·초단기·단기)은 실패하지 않았다
     assert row.distance_km == pytest.approx(0.27)
     assert row.measurement_point == {"resolved_via": "kor_travel_map", "selection_version": 2}
 
@@ -665,6 +663,7 @@ async def _trip_view(
     pois: list[tuple[int, date, str]],
     map_client: KorTravelMapClient | None,
     weather_client: Any,
+    weather_detail_client: KorTravelWeatherDetailClient | None = None,
 ) -> dict[str, Any]:
     from app.models.poi import TripDayPoi
     from app.models.trip import Trip
@@ -709,30 +708,183 @@ async def _trip_view(
         await db.commit()
         await db.refresh(trip)
         view = await build_trip_view(
-            db, trip=trip, kor_travel_map_client=map_client, weather_client=weather_client
+            db,
+            trip=trip,
+            kor_travel_map_client=map_client,
+            weather_client=weather_client,
+            weather_detail_client=weather_detail_client,
         )
     feature_cache.clear()
     return view
+
+
+class _WeatherDetail:
+    """kor-travel-weather service 표면 대역 — trip view의 세 구간 요약만 여기서 읽는다(Map에 묻지 않는다)."""
+
+    def __init__(
+        self,
+        *,
+        daily: Callable[[str], dict[str, Any]] | None = None,
+        batch: Callable[[list[str]], httpx.Response] | None = None,
+        delay_seconds: float = 0.0,
+    ) -> None:
+        self.requests: list[httpx.Request] = []
+
+        async def handle(request: httpx.Request) -> httpx.Response:
+            self.requests.append(request)
+            if delay_seconds:
+                await asyncio.sleep(delay_seconds)
+            if request.url.path == "/v1/service/weather/resolve":
+                return httpx.Response(200, json=fxd.resolve_body())
+            assert request.url.path == "/v1/service/weather/locations/batch"
+            ids = json.loads(request.content)["location_ids"]
+            if batch is not None:
+                return batch(ids)
+            make = daily or (lambda loc: fxd.daily_section(location_id=loc))
+            return httpx.Response(
+                200, json=fxd.batch_body([fxd.bundle(loc, daily=make(loc)) for loc in ids])
+            )
+
+        self.client = KorTravelWeatherDetailClient(
+            httpx.AsyncClient(
+                base_url="http://weather.test", transport=httpx.MockTransport(handle)
+            ),
+            service_token=fxd.TOKEN,
+        )
+
+    def batch_bodies(self) -> list[dict[str, Any]]:
+        return [json.loads(r.content) for r in self.requests if r.url.path.endswith("/batch")]
+
+    def resolve_count(self) -> int:
+        return len([r for r in self.requests if r.url.path.endswith("/resolve")])
+
+
+def _summary_outcome(outcome: str) -> float:
+    from prometheus_client import REGISTRY
+
+    value = REGISTRY.get_sample_value(
+        "pinvi_trip_weather_summary_features_total", {"outcome": outcome}
+    )
+    return value or 0.0
+
+
+async def test_trip_view_summary_slower_than_budget_is_unavailable_and_counted(
+    session_factory: Any,
+) -> None:
+    """요약만 view 예산 안에 오지 않으면 지난 날은 `unavailable`(지어낸 `no_data` 아님)이고 지표에 남는다(#862 리뷰 N2)."""
+    settings.pinvi_kor_travel_map_weather_enabled = True
+    original_budget = settings.pinvi_trip_view_weather_budget_seconds
+    settings.pinvi_trip_view_weather_budget_seconds = 0.5
+    try:
+        past = datetime.now(KST).date() - timedelta(days=2)
+        fake = _Map(_nearest_then_batch())
+        detail = _WeatherDetail(delay_seconds=2.0)
+        before = _summary_outcome("budget_exceeded")
+        feature_id = f"fs_{uuid.uuid4().hex[:8]}"
+        view = await _trip_view(
+            session_factory,
+            pois=[(1, past, feature_id)],
+            map_client=fake.client,
+            weather_client=None,
+            weather_detail_client=detail.client,
+        )
+        assert _day(view, 1)["weather_by_feature_id"][feature_id] == {"state": "unavailable"}
+        assert _summary_outcome("budget_exceeded") == before + 1
+    finally:
+        settings.pinvi_trip_view_weather_budget_seconds = original_budget
+
+
+async def test_trip_view_persists_summary_pick_and_next_view_skips_resolve(
+    session_factory: Any,
+) -> None:
+    """고른 요약 위치를 Map 해석 행에 남기고, 다음 view(차가운 worker — 새 client)는 resolve 없이 배치만 부른다."""
+    settings.pinvi_kor_travel_map_weather_enabled = True
+    past = datetime.now(KST).date() - timedelta(days=2)
+    fake = _Map(_nearest_then_batch())
+    feature_id = f"fk_{uuid.uuid4().hex[:8]}"
+    first = _WeatherDetail()
+    view = await _trip_view(
+        session_factory,
+        pois=[(1, past, feature_id)],
+        map_client=fake.client,
+        weather_client=None,
+        weather_detail_client=first.client,
+    )
+    assert _day(view, 1)["weather_by_feature_id"][feature_id]["state"] in {"found", "no_data"}
+    assert first.resolve_count() == 1
+    row = await _link(session_factory, feature_id)
+    assert row.measurement_point is not None
+    assert row.measurement_point["daily_summary"]["location_id"] == fxd.LOC_KMA
+    assert row.measurement_point["resolved_via"] == "kor_travel_map"
+
+    cold = _WeatherDetail()
+    before = _summary_outcome("persisted")
+    await _trip_view(
+        session_factory,
+        pois=[(1, past, feature_id)],
+        map_client=fake.client,
+        weather_client=None,
+        weather_detail_client=cold.client,
+    )
+    assert cold.resolve_count() == 0
+    assert [b["location_ids"] for b in cold.batch_bodies()] == [[fxd.LOC_KMA]]
+    assert _summary_outcome("persisted") == before + 1
+
+
+async def test_trip_view_missing_persisted_pick_is_cleared(session_factory: Any) -> None:
+    settings.pinvi_kor_travel_map_weather_enabled = True
+    past = datetime.now(KST).date() - timedelta(days=2)
+    fake = _Map(_nearest_then_batch())
+    feature_id = f"fm_{uuid.uuid4().hex[:8]}"
+    await _trip_view(
+        session_factory,
+        pois=[(1, past, feature_id)],
+        map_client=fake.client,
+        weather_client=None,
+        weather_detail_client=_WeatherDetail().client,
+    )
+    assert "daily_summary" in ((await _link(session_factory, feature_id)).measurement_point or {})
+    gone = _WeatherDetail(batch=lambda ids: httpx.Response(200, json=fxd.batch_body([], ids)))
+    view = await _trip_view(
+        session_factory,
+        pois=[(1, past, feature_id)],
+        map_client=fake.client,
+        weather_client=None,
+        weather_detail_client=gone.client,
+    )
+    assert _day(view, 1)["weather_by_feature_id"][feature_id] == {"state": "unavailable"}
+    point = (await _link(session_factory, feature_id)).measurement_point or {}
+    assert "daily_summary" not in point
+    assert point["resolved_via"] == "kor_travel_map"
 
 
 def _day(view: dict[str, Any], day_index: int) -> dict[str, Any]:
     return next(d for d in view["days"] if d["day_index"] == day_index)
 
 
-async def test_trip_view_flag_on_uses_map_batch_for_today_and_past_days(
+async def test_trip_view_flag_on_reads_live_values_from_map_and_summaries_from_weather(
     session_factory: Any,
 ) -> None:
+    """관측·예보는 Map 배치, 세 구간 요약(지난 일자)은 kor-travel-weather 직접 — Map에는 요약을 묻지 않는다."""
     settings.pinvi_kor_travel_map_weather_enabled = True
     today = datetime.now(KST).date()
     yesterday = today - timedelta(days=1)
     fake = _Map(_nearest_then_batch())
     weather = _Weather()
+    # Map 대역의 요약(기온 8~14)과 다른 값(1.5~4.5)으로 weather 직결에서 왔음을 가린다.
+    detail = _WeatherDetail(
+        daily=lambda loc: fxd.daily_section(
+            location_id=loc,
+            slots=[fxd.daily_slot(yesterday, "morning", temp_min=1.5, temp_max=4.5)],
+        )
+    )
     f_today, f_past = f"ft_{uuid.uuid4().hex[:8]}", f"fp_{uuid.uuid4().hex[:8]}"
     view = await _trip_view(
         session_factory,
         pois=[(1, today, f_today), (2, yesterday, f_past)],
         map_client=fake.client,
         weather_client=weather,
+        weather_detail_client=detail.client,
     )
 
     today_state = _day(view, 1)["weather_by_feature_id"][f_today]
@@ -744,17 +896,81 @@ async def test_trip_view_flag_on_uses_map_batch_for_today_and_past_days(
     assert past_state["state"] == "found"
     past_card = _day(view, 2)["weather_cards"][past_state["card_key"]]
     past_keys = {(m["metric_key"], m["timeline_bucket"]) for m in past_card["metrics"]}
-    # 지난 날짜는 세 구간 요약(아침)으로 채운다.
+    # 지난 날짜는 세 구간 요약(아침)으로 채운다 — weather 직결 값이다.
     assert ("SLOT_TEMP_MIN", "morning") in past_keys
     assert ("SLOT_TEMP_MAX", "morning") in past_keys
-    assert {m["forecast_style"] for m in past_card["metrics"]} >= {"daily_summary"}
+    assert {m["forecast_style"] for m in past_card["metrics"]} == {"daily_summary"}
+    temp_min = next(m for m in past_card["metrics"] if m["metric_key"] == "SLOT_TEMP_MIN")
+    assert temp_min["value_number"] == 1.5
 
     bodies = [
         json.loads(r.content) for r in fake.weather_requests() if r.url.path.endswith("/batch")
     ]
     assert len(bodies) == 1
-    assert bodies[0]["sections"] == ["current", "forecasts", "daily_summaries"]
+    assert bodies[0]["sections"] == ["current", "forecasts"]
+    # Map에 요약을 묻는 요청은 하나도 없다(GET query 포함).
+    assert not [
+        r for r in fake.weather_requests() if "daily_summaries" in r.url.params.get_list("sections")
+    ]
     assert weather.calls == ["markers"]
+    # 요약 위치는 weather resolve의 `daily_summaries` 선택(KMA 격자) 하나다.
+    assert detail.batch_bodies() == [
+        {"location_ids": [fxd.LOC_KMA], "sections": ["daily_summaries"], "daily_days": 3}
+    ]
+
+
+async def test_trip_view_past_day_without_weather_detail_is_unavailable_not_map(
+    session_factory: Any,
+) -> None:
+    """weather 상세 client가 없으면 요약을 모른다 — Map으로 되돌아가지 않고 지난 날은 `unavailable`이다."""
+    settings.pinvi_kor_travel_map_weather_enabled = True
+    past = datetime.now(KST).date() - timedelta(days=2)
+    fake = _Map(_nearest_then_batch())
+    feature_id = f"fu_{uuid.uuid4().hex[:8]}"
+    view = await _trip_view(
+        session_factory, pois=[(1, past, feature_id)], map_client=fake.client, weather_client=None
+    )
+    assert _day(view, 1)["weather_by_feature_id"][feature_id] == {"state": "unavailable"}
+    # 지난 여행은 관측·예보가 어느 날짜에도 들지 않는다 — Map 배치도 부르지 않는다.
+    assert not [r for r in fake.weather_requests() if r.url.path.endswith("/batch")]
+
+
+async def test_trip_view_past_day_weather_summary_failure_is_unavailable(
+    session_factory: Any,
+) -> None:
+    settings.pinvi_kor_travel_map_weather_enabled = True
+    past = datetime.now(KST).date() - timedelta(days=2)
+    fake = _Map(_nearest_then_batch())
+    detail = _WeatherDetail(
+        batch=lambda ids: httpx.Response(503, json=fxd.problem_body(503, "DETAIL_UNAVAILABLE"))
+    )
+    feature_id = f"fw_{uuid.uuid4().hex[:8]}"
+    view = await _trip_view(
+        session_factory,
+        pois=[(1, past, feature_id)],
+        map_client=fake.client,
+        weather_client=None,
+        weather_detail_client=detail.client,
+    )
+    assert _day(view, 1)["weather_by_feature_id"][feature_id] == {"state": "unavailable"}
+
+
+async def test_trip_view_past_day_with_confirmed_empty_summary_is_no_data(
+    session_factory: Any,
+) -> None:
+    settings.pinvi_kor_travel_map_weather_enabled = True
+    past = datetime.now(KST).date() - timedelta(days=2)
+    fake = _Map(_nearest_then_batch())
+    detail = _WeatherDetail(daily=lambda loc: fxd.daily_section(location_id=loc, slots=[]))
+    feature_id = f"fz_{uuid.uuid4().hex[:8]}"
+    view = await _trip_view(
+        session_factory,
+        pois=[(1, past, feature_id)],
+        map_client=fake.client,
+        weather_client=None,
+        weather_detail_client=detail.client,
+    )
+    assert _day(view, 1)["weather_by_feature_id"][feature_id] == {"state": "no_data"}
 
 
 async def test_trip_view_flag_on_map_batch_down_is_unavailable_not_no_data(
@@ -967,15 +1183,20 @@ async def test_past_only_trip_keeps_five_day_summary_and_source_freshness(
     settings.pinvi_kor_travel_map_weather_enabled = True
     past = datetime.now(KST).date() - timedelta(days=5)
     feature_id = f"f_history_{uuid.uuid4().hex[:8]}"
-    data = fx.bundle(daily=fx.daily_section(slots=[fx.daily_slot(past)]))
-    data["daily_summaries"]["freshness"]["stale"] = True
-    fake = _Map(
-        _nearest_then_batch(
-            batch=lambda ids: httpx.Response(200, json=fx.batch_body([data])),
-        )
-    )
+
+    def stale_daily(loc: str) -> dict[str, Any]:
+        section = fxd.daily_section(location_id=loc, slots=[fxd.daily_slot(past)])
+        section["freshness"]["stale"] = True
+        return section
+
+    fake = _Map(_nearest_then_batch())
+    detail = _WeatherDetail(daily=stale_daily)
     view = await _trip_view(
-        session_factory, pois=[(1, past, feature_id)], map_client=fake.client, weather_client=None
+        session_factory,
+        pois=[(1, past, feature_id)],
+        map_client=fake.client,
+        weather_client=None,
+        weather_detail_client=detail.client,
     )
     day = _day(view, 1)
     resolution = day["weather_by_feature_id"][feature_id]
@@ -984,12 +1205,11 @@ async def test_past_only_trip_keeps_five_day_summary_and_source_freshness(
     assert card["is_stale"] is True
     assert len(card["metrics"]) == 4
     assert {m["forecast_style"] for m in card["metrics"]} == {"daily_summary"}
-    requests = [
-        json.loads(r.content) for r in fake.weather_requests() if r.url.path.endswith("/batch")
+    # 지난 여행은 Map 배치를 부르지 않는다(관측·예보는 어느 날짜에도 들지 않는다). 요약은 weather 직결로 5일 + 오늘 + 여유.
+    assert not [r for r in fake.weather_requests() if r.url.path.endswith("/batch")]
+    assert detail.batch_bodies() == [
+        {"location_ids": [fxd.LOC_KMA], "sections": ["daily_summaries"], "daily_days": 7}
     ]
-    assert requests[0]["sections"] == ["current", "daily_summaries"]
-    assert "forecast_from" not in requests[0]
-    assert "forecast_to" not in requests[0]
 
 
 @pytest.mark.parametrize("failed", [False, True])

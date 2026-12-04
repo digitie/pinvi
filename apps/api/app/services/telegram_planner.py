@@ -99,6 +99,9 @@ async def daily_context(
             day_effective_date={day.day_index: target_date},
             map_client=create_map_weather_client(map_client),
             weather_client=weather_client,
+            # 세 구간 요약은 읽지 않는다 — 일일 안내는 오늘·내일 예보용이고, 아침 발송 때는 끝난 구간이 없다(첫 구간이
+            # 11:00에 끝난다). 오늘은 관측·예보가 있으므로 요약을 "모른다"로 두어도 안내 내용은 같다.
+            summary_client=None,
             budget_seconds=8,
         )
     elif not settings.pinvi_kor_travel_map_weather_enabled and weather_client is not None:

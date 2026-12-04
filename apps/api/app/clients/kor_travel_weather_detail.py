@@ -423,6 +423,15 @@ class KorTravelWeatherDetailClient:
             self._resolve_cache_put(key, resolved)
         return resolved
 
+    def forget_resolve(self, *, lat: float, lon: float) -> None:
+        """그 좌표의 resolve 캐시(반경 전부)를 지운다 — 고른 위치가 배치에서 `missing`(세대가 바뀌었다)일 때 호출자가 부른다.
+
+        지우지 않으면 지난 세대의 선택을 캐시 수명(10분) 동안 계속 묻는다.
+        """
+        target = (round(lat, 6), round(lon, 6))
+        for key in [k for k in self._resolve_cache if (k[0], k[1]) == target]:
+            del self._resolve_cache[key]
+
     def _resolve_cache_get(
         self, key: tuple[float, float, float]
     ) -> tuple[bool, ResolvedSources | None] | None:

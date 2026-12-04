@@ -288,10 +288,17 @@ class MapWeatherDailySection(_MapModel):
 
 
 class MapWeatherBundle(_MapModel):
+    """Map 묶음(그리고 같은 모양의 weather 상세 묶음 — `weather_detail.DetailWeatherBundle`의 바탕).
+
+    요청하지 않은 부분은 `null`이고, 키가 아예 없어도 받는다(`= None`). Map `daily_summaries` 퇴역 2단계(weather
+    `docs/design/weather-detail-state-cache.md` §9)가 Map 묶음에서 그 키를 지우면 PinVi는 그 키 없이 받아야 한다 — required로
+    두면 그 배포 순간 Map 묶음 해석이 전부 깨진다. weather 상세 묶음은 계속 `daily_summaries`를 준다.
+    """
+
     location: MapWeatherLocation
-    current: MapWeatherCurrentSection | None
+    current: MapWeatherCurrentSection | None = None
     forecasts: MapWeatherForecastSections = Field(default_factory=MapWeatherForecastSections)
-    daily_summaries: MapWeatherDailySection | None
+    daily_summaries: MapWeatherDailySection | None = None
 
     def section_location_ids(self) -> list[str]:
         """값이 온 위치 id(대표 위치 먼저, 순서 보존 dedupe) — `/nearest`는 부분마다 다른 위치를 고른다."""
