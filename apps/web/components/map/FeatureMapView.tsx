@@ -190,7 +190,9 @@ function useFeatureMapViewModel({
   const {
     announcement: zoomAnnouncement,
     beginZoom: beginClusterZoom,
+    requestToken: clusterZoomToken,
     settle: settleClusterZoom,
+    cancel: cancelClusterZoom,
   } = useClusterZoomAnnouncement();
   const inBoundsAbort = useRef<AbortController | null>(null);
   const debounceTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -277,6 +279,8 @@ function useFeatureMapViewModel({
     const cacheKey = `${zoom}:${bbox}:${exploreFilterQueryKey(query)}`;
     const requestId = latestRequest.current + 1;
     latestRequest.current = requestId;
+    // 묶음 확대 알림 세대 — 누르기 전에 떠난 조회는 확대 뒤 화면을 알리지 않는다.
+    const zoomToken = clusterZoomToken();
     // 직전 in-flight 요청을 취소해 빠른 pan에서 superseded viewport 검색이 백엔드에
     // 쌓이지 않게 한다 (kor-travel-concierge #111 — abort 미전파 패턴 예방).
     inBoundsAbort.current?.abort();
@@ -285,7 +289,7 @@ function useFeatureMapViewModel({
     if (cached) {
       const cachedPoints = toExplorePoints(cached);
       setPoints(cachedPoints);
-      settleClusterZoom(shownPlaceCount(cachedPoints));
+      settleClusterZoom(shownPlaceCount(cachedPoints), zoomToken);
       setError(null);
       setLoading(false);
       setLoaded(true);
@@ -309,16 +313,18 @@ function useFeatureMapViewModel({
       rememberViewport(viewportCache.current, cacheKey, data);
       const nextPoints = toExplorePoints(data);
       setPoints(nextPoints);
-      settleClusterZoom(shownPlaceCount(nextPoints));
+      settleClusterZoom(shownPlaceCount(nextPoints), zoomToken);
       setError(null);
       setLoaded(true);
     } catch (err) {
       if (isAbortError(err) || requestId !== latestRequest.current) return;
+      // 실패 — 기다리던 확대 알림을 지워 나중의 보통 이동이 "확대됨"을 알리지 않게 한다.
+      cancelClusterZoom(zoomToken);
       setError(err instanceof ApiError ? err.message : '지도 데이터를 불러오지 못했습니다.');
     } finally {
       setLoading((current) => (requestId === latestRequest.current ? false : current));
     }
-  }, [filterQueryRef, settleClusterZoom]);
+  }, [cancelClusterZoom, clusterZoomToken, filterQueryRef, settleClusterZoom]);
 
   /**
    * T-368 — weather marker 전용 조회. `kor-travel-map`을 전혀 거치지 않는다(완전 분리,

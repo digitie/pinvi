@@ -398,7 +398,7 @@ describe('FeatureMapView — 장소 묶음 거품', () => {
       { feature_id: 'f-b', kind: 'place', name: 'B', coord: { lon: 127.06, lat: 37.3 }, marker_color: 'P-01', marker_icon: 'cafe' },
     ];
     render(<FeatureMapView apiKey="test" />);
-    const bubble = await screen.findByRole('button', { name: '2개 위치 묶음 펼치기' });
+    const bubble = await screen.findByRole('button', { name: '2곳 묶음 — 눌러 확대' });
     expect(Number(bubble.dataset.z)).toBe(MARKER_Z_CLIENT_CLUSTER);
     bubble.focus();
     fireEvent.click(bubble);

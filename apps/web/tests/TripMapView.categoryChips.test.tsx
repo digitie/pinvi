@@ -223,7 +223,10 @@ function fakeMap() {
       getSouth: () => 37.4,
       getEast: () => 127.1,
       getNorth: () => 37.6,
+      contains: ([lon, lat]: [number, number]) =>
+        lon >= 126.9 && lon <= 127.1 && lat >= 37.4 && lat <= 37.6,
     }),
+    once: vi.fn(),
     getContainer: () => container,
     getCanvas: () => document.createElement('canvas'),
     resize: vi.fn(),
@@ -581,7 +584,7 @@ describe('TripMapView — 클라이언트 묶음 거품', () => {
   it('일정 핀 묶음을 누르면 max(+2, 풀림 줌)으로 확대하고, 거품은 보통 층(z)이다', async () => {
     h.mergeClient = true;
     await renderSettled();
-    const bubble = screen.getByRole('button', { name: '1개 위치 묶음 펼치기' });
+    const bubble = screen.getByRole('button', { name: '묶음 1곳 묶음 — 눌러 확대' });
     expect(Number(bubble.dataset.z)).toBe(MARKER_Z_CLIENT_CLUSTER);
     fireEvent.click(bubble);
     const map = h.map as ReturnType<typeof fakeMap>;
@@ -594,7 +597,7 @@ describe('TripMapView — 클라이언트 묶음 거품', () => {
     await renderSettled();
     const link = screen.getByRole('link', { name: '지도 표식 건너뛰기' });
     const target = screen.getByTestId('map-marker-skip-target');
-    const marker = screen.getByRole('button', { name: '1개 위치 묶음 펼치기' });
+    const marker = screen.getByRole('button', { name: '묶음 1곳 묶음 — 눌러 확대' });
     expect(link.compareDocumentPosition(marker) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(marker.compareDocumentPosition(target) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     fireEvent.click(link);

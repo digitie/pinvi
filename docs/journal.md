@@ -11,13 +11,18 @@
   clusterFlyZoom(z, getClusterExpansionZoom)). `useLocationFollow`의 문서 캡처 리스너(기본 거품 클릭 감지)는 안전망으로 둔다
   (`data-is-cluster` 그대로라 두 번 알려도 무해).
 - ③ 세로 겹침: 거품을 핀(40×60, 끝이 좌표)+아래 라벨(~20px) — 세로 ~84px·가로 40px — 에서 좌표 가운데 원(지름 44px, 개수 글자는
-  원 안)으로. 합치기는 원형 반경이라 차지하는 자리가 등방이어야 한다: 합쳐지지 않은 두 거품은 중심 거리 ≥ 반경(44) ≥ 지름(44)이라
-  어느 방향으로도 겹치지 않는다. 반경 60은 세로 60~84px 겹침이 남고 가로로 떨어진 거품까지 합친다. 32px 핀은 48+20=68px로 겹치고
+  원 안)으로. 합치기는 원형 반경이라 차지하는 자리가 등방이어야 한다: 반경(44) ≥ 지름(44)이면 겹침을 크게 줄인다(완전히 없애지는 못한다 —
+  supercluster가 합친 거품을 가중 중심으로 옮겨 A@0·B@40 → 20, C@50이면 30px로 겹친다). 반경 60은 세로 60~84px 겹침이 남고 가로로 떨어진 거품까지 합친다. 32px 핀은 48+20=68px로 겹치고
   터치 목표 44px 미만. 원 안 글자는 `clusterBubbleText`(1만 미만 그대로, 1만~10만 "1.2만곳", 10만 이상 "23만곳" — 5자 이하)·
   `clusterBubbleFontSize`(굵은 폭 어림 ≤ 42px, 11~13px). 정확한 개수는 화면 읽기 이름·`data-feature-count`. live helper는
   이제 aria-label에서 개수를 읽는다.
 - ④ 쌓임: 클라이언트 묶음 거품 `MARKER_Z_CLIENT_CLUSTER` = `MARKER_Z_BASE`(보통 층 — 모은 마커와 같은 층, 서버 묶음 거품 0~99 위).
   이제 지도에 그리는 마커는 모두 z 값을 준다.
+- 리뷰 반영(#860): UX — 클라이언트 묶음 거품도 같은 원(44px·`CLUSTER_COLOR` 흰 글자 ≈10.5:1·"N곳 묶음 — 눌러 확대"; 라이브러리
+  기본 30px #51bbd6 흰 글자 ≈2.2:1을 버림), 서버 거품은 `pinvi-server-cluster-bubble` 클래스로 구별, 도착점도 포커스 시 보임,
+  실패 조회는 `cancel`. 정확성 — 알림 세대(`requestToken`): 누르기 전에 떠난 조회가 비행 중 도착해 확대 전 N을 알리던 문제,
+  빠른 두 번째 누름의 `moveend` 구독 중복(앞 구독 off). N = 이 화면에 그리는 것(탐색: 항목 + 서버 묶음 합, 여행: 지도 장소(숨김
+  제외) + 칩 묶음 합 + 화면 안 일정 장소), 0이면 "확대됨"만. live는 확대 뒤 응답으로 기대 문구를 만들어 정확히 비교.
 - 시험: Vitest — `ServerClusterBubbleLayer.test`(가운데 원·지름 ≥ 44·반경 ≥ 지름 방향 무관, 글자 줄임·폭, `ClientClusterBubble` z·풀림 줌),
   `useClusterZoomAnnouncement.test`(캔버스 포커스·다음 데이터에서 한 번·이동 끝 셈·polite), `markerStacking.test`(클라이언트 묶음 층),
   `FeatureMapView.followIntent`(장소 묶음 → notify 뒤 z13·캔버스 포커스, 건너뛰기 링크 순서·포커스), `TripMapView.categoryChips`

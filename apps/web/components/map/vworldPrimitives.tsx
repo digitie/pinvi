@@ -10,7 +10,6 @@ import dynamic from 'next/dynamic';
 import { useState } from 'react';
 import type {
   ClusterLayerProps,
-  ClusterMarkerProps,
   MakiMarkerProps,
   MapContextMenuProps,
   MarkerProps,
@@ -101,11 +100,6 @@ const DynamicClusterLayer = dynamic<ClusterLayerProps>(
   { ssr: false },
 );
 
-const DynamicClusterMarker = dynamic<ClusterMarkerProps>(
-  () => import('vworld-map-web').then((module) => module.ClusterMarker),
-  { ssr: false },
-);
-
 const DynamicMakiMarker = dynamic<MakiMarkerProps>(
   () => import('vworld-map-web').then((module) => module.MakiMarker),
   { ssr: false },
@@ -157,11 +151,6 @@ export function VWorldMap(props: VWorldMapViewProps) {
 
 export function ClusterLayer(props: ClusterLayerProps) {
   return <DynamicClusterLayer {...props} />;
-}
-
-/** 라이브러리 기본 묶음 거품 모양(개수에 따라 크기·색) — `ClientClusterBubble`이 z·클릭을 정해 쓴다. */
-export function ClusterMarker(props: ClusterMarkerProps) {
-  return <DynamicClusterMarker {...props} />;
 }
 
 export function MakiMarker(props: MakiMarkerProps) {

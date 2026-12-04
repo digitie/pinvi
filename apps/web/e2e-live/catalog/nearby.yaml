@@ -867,7 +867,7 @@
   expected:
     - "in-bounds 200, zoom ≤ 9, items + clusters > 0, items는 060401* 장소뿐"
     - "그린 묶음 거품(/곳 묶음 — 눌러 확대$/) 안쪽(화면 − 2×반경 88px) 응답 묶음 feature_count 합 ≤ 거품 라벨 'N곳' 합 ≤ 바깥쪽(화면 + 88px) 합(겹치는 묶음은 장소 수 합으로 합쳐진다, #859), 거품 수 ≤ 바깥쪽 묶음 수, 'N곳' 라벨이 보임, trip-map-features-empty 없음"
-    - "묶음 거품을 누르면 포커스가 지도 캔버스(.maplibregl-canvas)에 남고, 더 큰 zoom으로 다시 부르며, map-zoom-announcement가 '확대됨 — N곳 표시', 여전히 빈 결과 문구가 없다"
+    - "묶음 거품을 누르면 포커스가 지도 캔버스(.maplibregl-canvas)에 남고, 더 큰 zoom으로 다시 부르며, map-zoom-announcement = 확대 뒤 응답으로 만든 기대 문구('확대됨 — N곳 표시', N = 좌표 있는 항목 + 묶음 feature_count 합 + 화면 안 일정 장소, 0이면 '확대됨'), 여전히 빈 결과 문구가 없다"
   cleanup:
     - "[e2e] 여행 삭제(finally + afterAll sweep)"
   automation: scripted
@@ -908,7 +908,7 @@
   expected:
     - "in-bounds 200, zoom ≤ 9, items + clusters > 0, items는 060401* 장소뿐"
     - "안쪽(화면 − 2×반경 88px) 응답 묶음 feature_count 합 ≤ 거품 라벨 'N곳' 합 ≤ 바깥쪽(화면 + 88px) 합, 거품 수 ≤ 바깥쪽 묶음 수, feature-map-empty 없음"
-    - "거품을 누르면 포커스가 지도 캔버스에 남고 zoom ≥ +2(clusterFlyZoom = max(+2, 합침 풀림 줌), ≤ 17)로 다시 부르며, map-zoom-announcement가 '확대됨 — N곳 표시', 그 응답에도 같은 라벨 합 검사"
+    - "거품을 누르면 포커스가 지도 캔버스에 남고 zoom ≥ +2(clusterFlyZoom = max(+2, 합침 풀림 줌), ≤ 17)로 다시 부르며, map-zoom-announcement = 확대 뒤 응답으로 만든 기대 문구(N = 좌표 있는 항목 + 묶음 feature_count 합), 그 응답에도 같은 라벨 합 검사"
   cleanup: []
   automation: scripted
   spec: specs/nearby/explore-map-server-clusters.live.spec.ts#NEAR-050

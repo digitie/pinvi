@@ -29,10 +29,18 @@ export function MapMarkerSkipLink({ targetId }: { targetId: string }) {
   );
 }
 
-/** 건너뛰기 도착점 — 프로그램 포커스만 받는다(`tabIndex=-1`, Tab 순서에는 들지 않는다). */
+/**
+ * 건너뛰기 도착점 — 프로그램 포커스만 받는다(`tabIndex=-1`, Tab 순서에는 들지 않는다). 평소 숨김이지만 포커스를 받으면
+ * 링크와 같은 자리에 보여, 눈으로 키보드를 쓰는 사람이 포커스 위치를 잃지 않는다(#860 UX 리뷰).
+ */
 export function MapMarkerSkipTarget({ id }: { id: string }) {
   return (
-    <span id={id} tabIndex={-1} className="sr-only" data-testid="map-marker-skip-target">
+    <span
+      id={id}
+      tabIndex={-1}
+      className="focus-ring sr-only focus:not-sr-only focus:absolute focus:bottom-4 focus:left-4 focus:z-overlay focus:rounded-sm focus:bg-canvas focus:px-4 focus:py-3 focus:text-sm focus:text-ink focus:shadow-card"
+      data-testid="map-marker-skip-target"
+    >
       지도 표식 끝
     </span>
   );

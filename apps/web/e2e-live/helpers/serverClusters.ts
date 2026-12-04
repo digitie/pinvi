@@ -13,9 +13,12 @@ import { expect, type Locator } from '@playwright/test';
 import type { InBoundsClusterPoint } from './search';
 import { renderedMap } from './mapCamera';
 
-/** `scope` 안의 서버 묶음 거품. 교통 마커의 클라이언트 묶음("N개 위치 묶음 펼치기")은 이름이 달라 고르지 않는다. */
+/**
+ * `scope` 안의 서버 묶음 거품(`pinvi-server-cluster-bubble`). 장소·날씨·일정 핀의 클라이언트 묶음 거품은 같은 모양·이름
+ * ("N곳 묶음 — 눌러 확대")이라 클래스로 가른다(#860).
+ */
 export const serverClusterBubbles = (scope: Locator) =>
-  scope.getByRole('button', { name: /곳 묶음 — 눌러 확대$/ });
+  scope.locator('.pinvi-server-cluster-bubble[role="button"]');
 
 /**
  * 거품 개수 합과 거품 수. 개수는 화면 읽기 이름 "N곳 묶음 — 눌러 확대"의 정확한 N이다 — 원 안 글자는 1만 이상이면 줄인다
@@ -33,7 +36,24 @@ async function drawnBubbles(scope: Locator): Promise<{ n: number; sum: number }>
 export const BUBBLE_TEXT_RE = /^\d+(\.\d)?만?곳$/;
 
 /** 묶음 거품 확대 뒤 알림(`map-zoom-announcement`, polite) 문구. */
-export const ZOOM_ANNOUNCEMENT_RE = /^확대됨 — \d+곳 표시$/;
+export const ZOOM_ANNOUNCEMENT_RE = /^확대됨( — \d+곳 표시)?$/;
+
+/**
+ * 확대 뒤 알림의 기대 문구 — 확대 뒤 첫 조회 응답에서 그리는 장소 수(좌표 있는 항목 + 서버 묶음 `feature_count` 합)로 만든다
+ * (apps/web/lib/useClusterZoomAnnouncement.ts `clusterZoomAnnouncement`과 같은 규칙: 0이면 "확대됨"만). 여행 지도는 여기에
+ * 화면 안 일정 장소 수를 더한다(`extra`, 빈 여행이면 0).
+ */
+export function expectedZoomAnnouncement(
+  items: readonly { coord: unknown }[],
+  clusters: readonly InBoundsClusterPoint[],
+  extra = 0,
+): string {
+  const n =
+    items.filter((i) => i.coord != null).length +
+    clusters.reduce((acc, c) => acc + c.count, 0) +
+    extra;
+  return n > 0 ? `확대됨 — ${n}곳 표시` : '확대됨';
+}
 
 /** 합치기 반경(`SERVER_CLUSTER_MERGE_RADIUS`, apps/web/lib/exploreMapPoints.ts). 합친 거품의 잎은 중심에서 그 두 배까지 떨어진다. */
 const MERGE_RADIUS_PX = 44;

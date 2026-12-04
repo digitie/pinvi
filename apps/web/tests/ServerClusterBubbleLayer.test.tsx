@@ -204,9 +204,10 @@ describe('clusterFlyZoom — 풀림 줌', () => {
 });
 
 // #860 P3: 세로 이웃 거품 겹침 — 거품은 좌표 가운데 원(지름 44px, 터치 목표)이고 합치기 반경이 지름 이상이라, 합쳐지지 않은 두
-// 거품(중심 거리 ≥ 반경)은 어느 방향으로도 겹치지 않는다. 예전 핀(끝이 좌표)+아래 라벨은 세로로 ~84px이라 45~84px 이웃이 겹쳤다.
+// 거품(중심 거리 ≥ 반경)은 방향과 무관하게 겹치지 않는다 — 겹침을 크게 줄인다(가중 중심 이동 때문에 완전히 없애지는 못한다).
+// 예전 핀(끝이 좌표)+아래 라벨은 세로로 ~84px이라 45~84px 이웃이 겹쳤다.
 describe('서버 묶음 거품 모양 — 가운데 원', () => {
-  it('지름은 터치 목표 44px 이상, 합치기 반경 ≥ 지름 — 합쳐지지 않은 이웃은 어느 방향으로도 겹치지 않는다', () => {
+  it('지름은 터치 목표 44px 이상, 합치기 반경 ≥ 지름 — 반경 밖 이웃과의 겹침은 방향과 무관하게 없다', () => {
     expect(SERVER_CLUSTER_BUBBLE_SIZE).toBeGreaterThanOrEqual(44);
     expect(SERVER_CLUSTER_MERGE_RADIUS).toBeGreaterThanOrEqual(SERVER_CLUSTER_BUBBLE_SIZE);
     // 두 원(지름 D)이 겹치지 않을 조건은 중심 거리 ≥ D — 방향(각도)과 무관하다. 합쳐지지 않았다면 거리 ≥ 반경 ≥ D.
@@ -264,7 +265,7 @@ describe('ClientClusterBubble — 장소·날씨·일정 핀 묶음', () => {
         onZoomInto={onZoomInto}
       />,
     );
-    const bubble = screen.getByRole('button', { name: '6개 위치 묶음 펼치기' });
+    const bubble = screen.getByRole('button', { name: '6곳 묶음 — 눌러 확대' });
     expect(Number(bubble.dataset.z)).toBe(MARKER_Z_CLIENT_CLUSTER);
     expect(MARKER_Z_CLIENT_CLUSTER).toBeGreaterThan(serverClusterZIndex(1_000_000));
     fireEvent.click(bubble);
