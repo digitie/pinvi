@@ -362,6 +362,11 @@ body {
   --kt-destructive: var(--color-admin-danger);
   --kt-destructive-tint: var(--color-admin-danger-tint);
   --kt-control-line: var(--color-admin-control-line);
+  /* 공통 shadcn alias `--primary`는 tokens가 `:root`에서 `var(--kt-brand)`로 정하므로 root의 기본
+     brand(녹색)로 풀린 값이 상속된다 — 위의 `--kt-brand` 재정의가 닿지 않는다. 눌림 버튼의 굵기 단서
+     (`inset 0 0 0 1px var(--primary)`)가 테두리(`border-primary` = PinVi primary)와 같은 색이 되도록
+     관리자 범위에서 다시 묶는다. utility `--color-primary`는 PinVi theme이 이미 정하므로 영향이 없다. */
+  --primary: var(--color-primary);
 }
 /* 라이브러리의 첫 popup inline z-index(2)보다 앱 지도 패널(z10)이 높다.
    선택 popup의 닫기를 막지 않도록 앱 전용 class만 올린다. dialog/sheet(z50)는 그대로 위다. */
@@ -401,7 +406,11 @@ body {
   --color-secondary-foreground: var(--color-ink);
   --color-muted-foreground: var(--color-body);
   --color-accent: var(--color-admin-brand-tint);
-  --color-accent-foreground: var(--color-primary);
+  /* accent 쌍은 공통 Button outline·ghost의 눌림(aria-pressed, ui 0.2.9)과 Select·DropdownMenu 항목
+     강조의 글자/배경이다. Rausch(#ff385c)는 tint(#ffeef1) 위 3.14로 AA 미달이라 같은 계열의 잉크
+     `admin-brand-ink`(#c8093a, 5.27)를 쓴다. 눌림 테두리는 `border-primary`(Rausch, 페이지 위 3.52)
+     그대로이고 사용자 화면의 primary 유틸은 건드리지 않는다. */
+  --color-accent-foreground: var(--color-admin-brand-ink);
   --color-border: var(--color-admin-line);
   --color-input: var(--color-admin-control-line);
   --color-ring: var(--color-focus);

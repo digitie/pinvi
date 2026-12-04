@@ -1,5 +1,24 @@
 # 공통 산출물 채택 출처
 
+토글 눌림 표시·칩 해제 터치 영역 채택: @kor-travel/ui 0.2.9 · @kor-travel/tokens 0.1.10. 운영 적용은 별도다.
+
+pack 생성 SOURCE_SHA: 6aacddb4c5622a87a7c6be0761166491e2358084 (common PR #102·#104)
+고정 catalog commit: b1367d7d74b01aa0a2748b558ca5ee974f1dc0e5 (common PR #106)
+정책 commit: b1367d7d74b01aa0a2748b558ca5ee974f1dc0e5
+main 발행 근거: https://github.com/digitie/kor-travel-common/actions/runs/47231857637/artifacts/15787600427 (ZIP sha256:88f319ea16d8a8c86e80edfe9f508c892cf9492c79d4066a6fff6269138e83df)
+producer: 6aacddb4c5622a87a7c6be0761166491e2358084
+
+- @kor-travel/tokens 0.1.10 sha512-CoQxOskSlry6E0Q3vprN1JBjtlDkXeppZwFAuVDCjMXbSALHYmqzJ6yukLfNf9l0GC8jPxE38q4sfCJt7y+Ndw==
+- @kor-travel/ui 0.2.9 sha512-xcYazxL2tW0ngzZ1FuZeeoUu3R0UHULwFDtuFqcvO8gpxN97Y3+RMYJYs2Uhm6uVRBUGoa8eAQImwiaZU2BV/A==
+
+artifact ZIP digest, SHA256SUMS(`sha256sum -c` OK), SRI(sha512 재계산 일치)가 common catalog(pressed-toggle-ui-0.2.9)와 같음을 확인했다.
+기존 직접 의존성만 갱신한다(@kor-travel/toast 0.1.9는 PinVi가 쓰지 않는다). Pinvi 모바일은 tokens-only를 유지한다.
+package-lock은 두 tgz의 version·resolved·integrity·peer(tokens 0.1.10)만 바꿨다(ui·tokens의 dependencies 목록은 0.2.8·0.1.9와 같다).
+눌림 대비: `--color-accent-foreground`를 Rausch(tint 위 3.14) → `admin-brand-ink` #c8093a(5.27)로, 관리자 범위 `--primary`를
+PinVi primary로 다시 묶어 굵기 단서 색을 테두리와 맞췄다(`app/globals.css`, `e2e/admin-button-pressed.e2e.ts`).
+
+## 과거 출처 기록 — 0.2.8 채택
+
 수집 파이프라인 공용 UI 채택: @kor-travel/ui 0.2.8 · @kor-travel/tokens 0.1.9. 운영 적용은 별도다.
 
 pack 생성 SOURCE_SHA: e131a1efb195f618561fd6ca00833007ddc2721b (common PR #96·#97)
