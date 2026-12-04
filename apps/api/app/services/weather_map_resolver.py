@@ -68,6 +68,9 @@ logger = logging.getLogger(__name__)
 #: 이 나이를 넘은 행은 다시 해석한다.
 CACHE_TTL: Final = timedelta(days=7)
 #: stale 행을 다시 해석하기까지 기다리는 시간(그 사이엔 stale 값을 쓴다).
+#: 다시 해석하면(이 시간·`CACHE_TTL`·좌표 변경) `_persist`가 `measurement_point`를 통째로 새로 써서, trip 요약이 남긴 선택
+#: (`measurement_point["daily_summary"]`, `trip_weather_summaries.py`)도 지워진다 — 다음 trip view가 weather `/resolve`로 다시
+#: 고른다(client 10분 캐시가 있으면 그것). 핵심 부분이 적재 전인 동안은 15분마다 한 번씩 요약 resolve가 더 든다.
 STALE_RETRY: Final = timedelta(minutes=15)
 #: trip view가 해석(네트워크)을 동시에 몇 개까지 돌리는지.
 RESOLVE_CONCURRENCY: Final = 4

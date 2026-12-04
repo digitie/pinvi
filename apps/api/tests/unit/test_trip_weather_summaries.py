@@ -201,7 +201,7 @@ async def test_known_pick_skips_resolve_and_new_picks_are_reported() -> None:
     assert sorted(batch["location_ids"]) == sorted(["kma-grid-known", fx.LOC_KMA])
     # 새로 고른 것만 남긴다(이미 남긴 것은 다시 쓰지 않는다).
     assert result.new_picks == {"f-b": fx.LOC_KMA}
-    assert result.stale_features == set()
+    assert result.stale_features == {}
 
 
 async def test_summary_pick_is_kept_even_when_other_resolve_parts_are_unknown() -> None:
@@ -220,7 +220,7 @@ async def test_missing_pick_evicts_resolve_cache_and_marks_persisted_pick_stale(
     # 1) 남긴 선택이 지금 세대에 없다 — 지울 것으로 알린다.
     result = await ts.fetch_trip_summaries(client, {"f-a": _SEOUL}, _window(), known={"f-a": "x"})
     assert result.unknown_features == {"f-a"}
-    assert result.stale_features == {"f-a"}
+    assert result.stale_features == {"f-a": "x"}
     assert result.new_picks == {}
     # 2) 새로 고른 선택이 missing — resolve 캐시를 지워 다음 호출이 다시 묻는다.
     for _ in range(2):
@@ -245,3 +245,30 @@ def test_persisted_pick_parsing_respects_ttl_and_shape() -> None:
     assert ts._parse_pick(naive, now=now) is None
     assert ts._parse_pick({"resolved_via": "kor_travel_map"}, now=now) is None
     assert ts._parse_pick(None, now=now) is None
+
+
+async def test_persisted_pick_whose_summary_turned_no_data_is_stale_not_confirmed_none() -> None:
+    """같은 id가 새 세대에 남았지만 요약이 `no_data`가 됐다 — 남긴 선택으로 7일 동안 "없음"을 말하지 않는다(#862 리뷰 B2).
+
+    이번 view는 "모른다"이고, resolve 캐시와 남긴 선택을 지워 다음에 근처의 다른 위치를 다시 고르게 한다.
+    """
+    client, seen = _client(
+        _router(
+            batch=lambda ids: httpx.Response(
+                200, json=fx.batch_body([_summary_bundle(ids[0], status="no_data")])
+            )
+        )
+    )
+    result = await ts.fetch_trip_summaries(
+        client, {"f-a": _SEOUL}, _window(), known={"f-a": fx.LOC_KMA}
+    )
+    assert result.unknown_features == {"f-a"}
+    assert result.stale_features == {"f-a": fx.LOC_KMA}
+    assert result.location_by_feature == {}
+    assert result.values_by_location == {}
+    # 새로 고른 선택도 요약이 `no_data`면 남기지 않고 resolve 캐시를 지운다(다음 호출이 다시 묻는다).
+    for _ in range(2):
+        again = await ts.fetch_trip_summaries(client, {"f-b": _BUSAN}, _window())
+        assert again.unknown_features == {"f-b"}
+        assert again.new_picks == {}
+    assert len([r for r in seen if r.url.path == _RESOLVE]) == 2

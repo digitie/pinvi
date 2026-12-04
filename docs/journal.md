@@ -20,6 +20,9 @@
   "모른다"여도 요약 선택은 남김, Map 해석이 행을 쓴 뒤(`rows_ready`)에 SQL `||`로 병합; 지표 `pinvi_trip_weather_summary_features_total
   {outcome}`, 예산 초과 integration 시험. N3 `missing`이면 그 좌표 resolve 캐시(`forget_resolve`)와 남긴 선택 삭제. N8 §10.6에
   `/nearest`·`/locations/{id}`만 가르는 읽기 전용 명령.
+- #862 델타 리뷰 B2: 남긴 선택의 요약 부분이 `ok`가 아니면(`no_data` 포함 — 같은 id가 남았지만 요약이 사라진 세대) `missing`과
+  같이 "선택이 틀림"으로 — 그 view는 "모른다", resolve 캐시·남긴 선택 삭제(확인된 "없음"이 7일 남지 않게). 지우는 UPDATE는 그 틀린
+  location_id를 가리킬 때만(더 새 선택 보존). `STALE_RETRY` 재해석이 남긴 선택을 지우는 것을 문서화, §10.6 `grep -c … || true`.
 - vendored weather OpenAPI는 그대로(상세가 이미 `daily_summaries`·`daily_days` 사용).
 - 시험: unit `test_trip_weather_summaries.py`(창·선택 하나·같은 좌표 한 번·없음/모름 구분·청크/세대/부분 실패·상한), Map client sections
   명시·거절, 계약 핀; integration `test_weather_via_map.py` trip view(Map 배치 `current,forecasts`만·요약 값은 weather 직결 값·client 없음/

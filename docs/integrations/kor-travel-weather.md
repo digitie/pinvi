@@ -1233,8 +1233,11 @@ kor-travel-weather service 표면에서 직접 읽는다(`app/services/trip_weat
   캐시 행(`weather_location_links.measurement_point["daily_summary"] = {location_id, resolved_at}`, 7일, 좌표 일치)에 남겨 다음 view —
   차가운 worker 포함 — 는 resolve 없이 배치만 부른다. resolve의 다른 부분이 "모른다"여도 요약 선택이 `ok`면 남긴다(client의 10분
   캐시는 그런 해석을 캐시하지 않는다). 선택은 그 view의 Map 해석이 행을 쓴 뒤에 남긴다(행이 없으면 다음 view). Map 해석이 행을 다시
-  쓰면(7일 TTL·좌표 변경) 남긴 선택도 사라져 다시 고른다. 배치가 고른 위치를 `missing`(세대가 바뀌었다)으로 답하면 그 좌표의 resolve
-  캐시와 남긴 선택을 지운다.
+  쓰면(7일 TTL·좌표 변경, 그리고 핵심 부분이 `not_loaded`·`unavailable`이라 `stale`인 행은 15분(`STALE_RETRY`)마다) `_persist`가
+  `measurement_point`를 통째로 새로 써서 남긴 선택도 사라지고, 다음 view가 다시 고른다. 배치가 고른 위치를 `missing`으로 답하거나
+  그 위치의 요약 부분이 `ok`가 아니면(`no_data` 포함 — 다시 만든 세대에서 같은 id가 남았지만 요약이 없어졌다) 그 위치로는 "없음"을
+  말할 수 없으므로 그 view는 "모른다"이고, 그 좌표의 resolve 캐시와 **그 위치를 가리키는** 남긴 선택만 지운다(그 사이 더 새 선택이
+  써졌으면 남긴다).
 - **값**: 고른 위치들(중복 제거, 50곳씩)을 `POST /v1/service/weather/locations/batch`(`sections=["daily_summaries"]`, `daily_days` = 가장 이른
   지난 일자부터 오늘 + 하루 여유, 상한 14)로 읽는다. 오늘 포함 14일보다 오래된 일자는 weather 보존 밖이라 묻지 않는다(확인된 없음 —
   종전 Map 14일과 같다).
@@ -1276,8 +1279,8 @@ kor-travel-weather service 표면에서 직접 읽는다(`app/services/trip_weat
          grep -E '"GET /v1/service/weather/(nearest|locations/[^/?" ]+)(\?[^" ]*)? HTTP'
      }
      get_lines | wc -l                              # 표본 수(0이면 그 사이 GET 요청이 없었다 — 판정 보류)
-     get_lines | grep -c 'sections=daily_summaries' # 0이어야 한다
-     get_lines | grep -vc 'sections='               # 0이어야 한다(생략 = Map에서 "전부" = 요약 포함)
+     get_lines | grep -c 'sections=daily_summaries' || true # 0이어야 한다(0건이면 grep이 1로 끝난다)
+     get_lines | grep -vc 'sections=' || true               # 0이어야 한다(생략 = Map에서 "전부" = 요약 포함)
      ```
 
      `locations/[^/?" ]+`는 `/locations/{id}`만 맞는다(`/locations?near=`·`/locations/batch`(POST)는 맞지 않는다).

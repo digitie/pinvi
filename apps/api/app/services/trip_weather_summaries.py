@@ -23,8 +23,10 @@ kor-travel-weather에서 직접 읽는다 — 요약은 weather가 계산·저�
 - weather 상세 client가 없다(token 미설정 — 요약을 읽을 곳이 없다. Map으로 되돌아가지 않는다).
 - resolve 실패(``KorTravelWeatherDetailUnavailable`` — 회로·bulkhead·timeout·인증·표면 꺼짐·계약 위반).
 - resolve의 `daily_summaries` 선택이 `not_loaded`·`unavailable`.
-- 고른 위치의 청크 호출 실패, 배치가 그 위치를 `missing`으로 답함(세대 어긋남 — 그 좌표의 resolve 캐시와 남긴 선택을
-  지운다), 묶음이 없음, 그 묶음의 요약 부분이 `not_loaded`·`unavailable`.
+- 고른 위치의 청크 호출 실패, 묶음이 없음, 그 묶음의 요약 부분이 `not_loaded`·`unavailable`.
+- **선택이 틀림**: 배치가 고른 위치를 `missing`으로 답하거나(세대 어긋남) 그 위치의 요약 부분이 `ok`가 아님(`no_data` 포함 —
+  다시 만든 세대에서 같은 id가 남았지만 요약이 없어졌다). 그 위치로는 "없음"을 말할 수 없다(근처 다른 위치에 있을 수 있다) —
+  그 좌표의 resolve 캐시와 남긴 선택을 지워 다음 view가 다시 고른다.
 - 전체 상한(``SUMMARY_TASK_CAP_SECONDS``)을 넘김.
 
 어느 반경에도 위치가 없거나(resolve 404·국내 좌표 범위 밖) 선택이 `no_data`면 확인된 "없음"이다(행 없음, 모른다 아님).
@@ -129,14 +131,15 @@ def summary_window(needed_dates: Sequence[date], *, today: date) -> SummaryWindo
 class TripSummaries:
     """feature별 요약 위치와 위치별 행. 모르는 feature는 ``unknown_features``다(행이 없어도 "없음"이 아니다).
 
-    ``new_picks``: 이번에 weather resolve로 고른 선택(남길 것). ``stale_features``: 남긴 선택이 틀렸다(`missing`) — 지울 것.
+    ``new_picks``: 이번에 weather resolve로 고른 선택(남길 것). ``stale_features``: 남긴 선택이 틀렸다(feature → 그 틀린 위치,
+    `missing`이거나 요약 부분이 `ok`가 아님) — 그 위치를 가리키는 선택만 지운다(그 사이 더 새 선택이 써졌으면 남긴다).
     """
 
     location_by_feature: dict[str, str] = field(default_factory=dict)
     values_by_location: dict[str, list[WeatherFact]] = field(default_factory=dict)
     unknown_features: set[str] = field(default_factory=set)
     new_picks: dict[str, str] = field(default_factory=dict)
-    stale_features: set[str] = field(default_factory=set)
+    stale_features: dict[str, str] = field(default_factory=dict)
 
     @classmethod
     def all_unknown(cls, feature_ids: Sequence[str]) -> TripSummaries:
@@ -203,7 +206,12 @@ async def _read_bundles(
     window: SummaryWindow,
     slots: asyncio.Semaphore,
 ) -> tuple[dict[str, DetailWeatherBundle], set[str], set[str]]:
-    """요약 위치들의 묶음(50곳씩) — (위치 → 묶음, 읽지 못한 위치, 그중 `missing`인 위치). 청크 실패는 그 청크만 실패다."""
+    """요약 위치들의 묶음(50곳씩) — (위치 → 묶음, 읽지 못한 위치, 선택이 틀린 위치). 청크 실패는 그 청크만 실패다.
+
+    **선택이 틀린 위치**: resolve는 "요약이 있는 가장 가까운 위치"로 골랐는데 지금 세대의 배치가 그 위치를 `missing`으로 답하거나
+    요약 부분이 `ok`가 아니다(`no_data` 포함 — weather가 다시 만든 세대에서 같은 id가 남았지만 요약이 없어졌다). 그 위치로는
+    확인된 "없음"을 말할 수 없다 — 근처의 다른 위치에 요약이 있을 수 있다. 읽지 못한 위치에도 든다(호출자는 "모른다"로 둔다).
+    """
     bundles: dict[str, DetailWeatherBundle] = {}
     failed: set[str] = set()
     missing: set[str] = set()
@@ -229,12 +237,16 @@ async def _read_bundles(
     await asyncio.gather(*(one(chunk) for chunk in chunked(location_ids, MAX_BATCH_IDS)))
     # 묶음이 없는 위치(`missing` 포함 — resolve는 요약이 있다고 했는데 지금 세대에 없다)와 요약 부분을 모르는 위치는
     # 읽지 못한 것이다.
+    wrong_pick = missing & set(location_ids)
     for location_id in location_ids:
         bundle = bundles.get(location_id)
         section = bundle.daily_summaries if bundle is not None else None
         if section is None or section.status in UNKNOWN_STATUSES:
             failed.add(location_id)
-    return bundles, failed, missing & set(location_ids)
+        elif section.status != "ok":
+            wrong_pick.add(location_id)
+            failed.add(location_id)
+    return bundles, failed, wrong_pick
 
 
 async def _fetch(
@@ -250,7 +262,7 @@ async def _fetch(
     location_ids = list(dict.fromkeys(location_by_feature.values()))
     if not location_ids:
         return TripSummaries(unknown_features=unknown, new_picks=resolved_picks)
-    bundles, failed, missing = await _read_bundles(client, location_ids, window, slots)
+    bundles, failed, wrong_pick = await _read_bundles(client, location_ids, window, slots)
     values_by_location: dict[str, list[WeatherFact]] = {}
     for location_id in location_ids:
         bundle = bundles.get(location_id)
@@ -262,8 +274,9 @@ async def _fetch(
             )
         )
     unknown.update(fid for fid, loc in location_by_feature.items() if loc in failed)
-    # `missing` — 고른 위치가 지금 세대에 없다. 그 좌표의 resolve 캐시와 남긴 선택을 지워 다음 view가 다시 고르게 한다.
-    stale = {fid for fid, loc in location_by_feature.items() if loc in missing}
+    # 선택이 틀렸다(`missing`·요약 부분이 `ok` 아님) — 이번 view는 "모른다"이고, 그 좌표의 resolve 캐시와 남긴 선택을 지워
+    # 다음 view가 다시 고르게 한다(남긴 선택이 7일 동안 확인된 "없음"을 말하지 않게).
+    stale = {fid for fid, loc in location_by_feature.items() if loc in wrong_pick}
     for fid in stale:
         lat, lon = coords[fid]
         client.forget_resolve(lat=lat, lon=lon)
@@ -274,7 +287,7 @@ async def _fetch(
         values_by_location=values_by_location,
         unknown_features=unknown,
         new_picks={fid: loc for fid, loc in resolved_picks.items() if fid not in stale},
-        stale_features={fid for fid in stale if fid in known},
+        stale_features={fid: known[fid] for fid in stale if fid in known},
     )
 
 
@@ -384,11 +397,15 @@ async def persist_picks(
                     )(pick)
                 )
             )
-        if summaries.stale_features:
+        for feature_id, bad_location_id in summaries.stale_features.items():
+            # 그 틀린 위치를 가리키는 선택만 지운다 — 그 사이 다른 view가 더 새 선택을 썼으면 남긴다.
             await db.execute(
                 update(WeatherLocationLink)
                 .where(
-                    WeatherLocationLink.feature_id.in_(list(summaries.stale_features)), is_map_row
+                    WeatherLocationLink.feature_id == feature_id,
+                    is_map_row,
+                    WeatherLocationLink.measurement_point[_PICK_KEY]["location_id"].astext
+                    == bad_location_id,
                 )
                 .values(
                     measurement_point=WeatherLocationLink.measurement_point.op(
