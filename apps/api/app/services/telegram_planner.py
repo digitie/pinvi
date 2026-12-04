@@ -19,6 +19,7 @@ from sqlalchemy.pool import NullPool
 
 from app.clients.kor_travel_map import KorTravelMapClient
 from app.clients.kor_travel_map_weather import create_map_weather_client
+from app.clients.kor_travel_weather_detail import KorTravelWeatherDetailClient
 from app.clients.kor_travel_weather import KorTravelWeatherClient
 from app.core.config import settings
 from app.db import session as db_session
@@ -72,6 +73,7 @@ async def daily_context(
     *,
     map_client: KorTravelMapClient | None,
     weather_client: KorTravelWeatherClient | None,
+    summary_client: KorTravelWeatherDetailClient | None = None,
 ) -> str:
     pois = list(
         (
@@ -99,6 +101,7 @@ async def daily_context(
             day_effective_date={day.day_index: target_date},
             map_client=create_map_weather_client(map_client),
             weather_client=weather_client,
+            summary_client=summary_client,
             budget_seconds=8,
         )
     elif not settings.pinvi_kor_travel_map_weather_enabled and weather_client is not None:
@@ -123,6 +126,7 @@ async def _prepare_daily_contexts(
     now: datetime,
     map_client: KorTravelMapClient | None,
     weather_client: KorTravelWeatherClient | None,
+    summary_client: KorTravelWeatherDetailClient | None = None,
 ) -> dict[tuple[uuid.UUID, int, date], str]:
     """외부 조회 중에는 동의·Trip row를 잠그지 않는다. 적재 단계에서 새 동의를 읽는다."""
     pref = await preferences(db, user_id)
@@ -152,7 +156,12 @@ async def _prepare_daily_contexts(
         )
         if existing is None and await linked_targets(db, trip):
             contexts[(trip.trip_id, day.day_index, target_date)] = await daily_context(
-                db, trip, day, map_client=map_client, weather_client=weather_client
+                db,
+                trip,
+                day,
+                map_client=map_client,
+                weather_client=weather_client,
+                summary_client=summary_client,
             )
     return contexts
 
@@ -537,12 +546,18 @@ async def plan_due(
     now: datetime | None = None,
     map_client: KorTravelMapClient | None = None,
     weather_client: KorTravelWeatherClient | None = None,
+    summary_client: KorTravelWeatherDetailClient | None = None,
 ) -> dict[str, int]:
     """한 tick. 이전 실행이 남아 있으면 건너뛰고, 시간 예산을 넘기면 남은 사용자를 다음 tick으로 미룬다."""
     async with _single_flight() as acquired:
         if not acquired:
             return {"users": 0, "enqueued": 0, "failed": 0, "skipped": 1}
-        return await _plan_users(now=now, map_client=map_client, weather_client=weather_client)
+        return await _plan_users(
+            now=now,
+            map_client=map_client,
+            weather_client=weather_client,
+            summary_client=summary_client,
+        )
 
 
 async def _plan_users(
@@ -550,6 +565,7 @@ async def _plan_users(
     now: datetime | None,
     map_client: KorTravelMapClient | None,
     weather_client: KorTravelWeatherClient | None,
+    summary_client: KorTravelWeatherDetailClient | None = None,
 ) -> dict[str, int]:
     current = now or datetime.now(UTC)
     started = monotonic()
@@ -612,6 +628,7 @@ async def _plan_users(
                     now=current,
                     map_client=map_client,
                     weather_client=weather_client,
+                    summary_client=summary_client,
                 )
             async with db_session.async_session_factory() as db:
                 enqueued += await plan_user(

@@ -9,6 +9,7 @@ from fastapi import APIRouter, Header, HTTPException
 
 from app.clients.kor_travel_map import OptionalKorTravelMapHttpClientDep
 from app.clients.kor_travel_weather import OptionalKorTravelWeatherClientDep
+from app.clients.kor_travel_weather_detail import OptionalKorTravelWeatherDetailClientDep
 from app.core.config import settings
 from app.schemas.envelope import Envelope
 from app.services.telegram_planner import pending_work, plan_due
@@ -34,10 +35,15 @@ def _require_planner_key(planner_key: str | None) -> None:
 async def plan_notifications(
     map_client: OptionalKorTravelMapHttpClientDep,
     weather_client: OptionalKorTravelWeatherClientDep,
+    summary_client: OptionalKorTravelWeatherDetailClientDep,
     planner_key: PlannerKey = None,
 ) -> Envelope[dict[str, int]]:
     _require_planner_key(planner_key)
-    return Envelope.of(await plan_due(map_client=map_client, weather_client=weather_client))
+    return Envelope.of(
+        await plan_due(
+            map_client=map_client, weather_client=weather_client, summary_client=summary_client
+        )
+    )
 
 
 @router.get("/internal/telegram/plan/pending", response_model=Envelope[dict[str, int | bool]])

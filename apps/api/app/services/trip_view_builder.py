@@ -31,6 +31,7 @@ from app.clients.kor_travel_map import (
 )
 from app.clients.kor_travel_map_weather import create_map_weather_client
 from app.clients.kor_travel_weather import KorTravelWeatherClient
+from app.clients.kor_travel_weather_detail import KorTravelWeatherDetailClient
 from app.core.config import settings
 from app.core.markers import resolve_display_marker_color
 from app.db.session import release_read_connection
@@ -60,6 +61,7 @@ async def build_trip_view(
     trip: Trip,
     kor_travel_map_client: KorTravelMapClient | None,
     weather_client: KorTravelWeatherClient | None = None,
+    weather_detail_client: KorTravelWeatherDetailClient | None = None,
     include_management: bool = True,
 ) -> dict[str, Any]:
     """Trip + 모든 Day + 모든 POI + (feature snapshot 또는 라이브러리 fresh fetch).
@@ -271,7 +273,8 @@ async def build_trip_view(
         and kor_travel_map_client is not None
         and kor_travel_map_client.has_service_token
     ):
-        # ADR-077 — 관측·예보·지난 날짜 요약은 Map weather 상태 표면, 특보만 weather 직접.
+        # ADR-077 — 관측·예보는 Map weather 상태 표면, 특보와 세 구간 요약(지난 일자·오늘 끝난 구간)은 weather 직접
+        # (요약: weather `docs/design/weather-detail-state-cache.md` §9 1단계 — Map에 묻지 않는다).
         (
             weather_by_day_index,
             weather_cards_by_day_index,
@@ -281,6 +284,7 @@ async def build_trip_view(
             day_effective_date=day_effective_date,
             map_client=create_map_weather_client(kor_travel_map_client),
             weather_client=weather_client,
+            summary_client=weather_detail_client,
             budget_seconds=settings.pinvi_trip_view_weather_budget_seconds,
         )
     elif weather_client is not None and not settings.pinvi_kor_travel_map_weather_enabled:

@@ -29,7 +29,7 @@ import time
 import weakref
 from collections.abc import Callable, Mapping, Sequence
 from datetime import datetime
-from typing import Any, Final, Literal
+from typing import Any, Final, Literal, get_args
 
 import httpx
 from fastapi import status
@@ -46,8 +46,13 @@ from app.core.config import settings
 
 logger = logging.getLogger(__name__)
 
-WeatherSection = Literal["current", "forecasts", "daily_summaries"]
+#: PinVi가 Map에 요청하는 부분 — Map 계약의 부분집합이다. 세 구간 요약(`daily_summaries`)은 Map에 요청하지 않는다:
+#: trip view·해석의 요약은 kor-travel-weather에서 직접 읽는다(weather `docs/design/weather-detail-state-cache.md` §9 1단계,
+#: `services/trip_weather_summaries.py`). Map은 `sections`가 없으면 전부(요약 포함)를 주므로 아래 메서드는 `sections`를
+#: 반드시 받는다 — 타입과 필수 인자가 "Map에 요약 요청 0건"을 보장한다.
+WeatherSection = Literal["current", "forecasts"]
 WeatherForecastStyle = Literal["ultra_short", "short", "mid", "external"]
+_SECTIONS: Final = frozenset(get_args(WeatherSection))
 
 #: Map `POST /locations/batch`의 `feature_ids`·`location_ids` 합 상한(`MAX_BATCH`).
 MAX_BATCH_IDS: Final = 50
@@ -190,16 +195,25 @@ def _aware(value: datetime, *, field_name: str) -> str:
     return value.isoformat()
 
 
+def _sections(sections: Sequence[WeatherSection]) -> list[str]:
+    """비지 않은 부분 목록. 빈 목록·생략은 Map에서 "전부"(요약 포함)라 보내지 않는다."""
+    out = list(dict.fromkeys(sections))
+    if not out:
+        raise ValueError("sections는 비울 수 없습니다(Map은 생략을 '전부'로 읽는다).")
+    unknown = [section for section in out if section not in _SECTIONS]
+    if unknown:
+        raise ValueError(f"Map에 요청하지 않는 부분입니다: {unknown}")
+    return out
+
+
 def _bundle_params(
     *,
-    sections: Sequence[WeatherSection] | None,
+    sections: Sequence[WeatherSection],
     forecast_styles: Sequence[WeatherForecastStyle] | None,
     from_: datetime | None,
     to: datetime | None,
 ) -> dict[str, Any]:
-    params: dict[str, Any] = {}
-    if sections is not None:
-        params["sections"] = list(sections)
+    params: dict[str, Any] = {"sections": _sections(sections)}
     if forecast_styles is not None:
         params["forecast_styles"] = list(forecast_styles)
     if from_ is not None:
@@ -351,12 +365,12 @@ class KorTravelMapWeatherClient:
         self,
         feature_id: str,
         *,
-        sections: Sequence[WeatherSection] | None = None,
+        sections: Sequence[WeatherSection],
         forecast_styles: Sequence[WeatherForecastStyle] | None = None,
         from_: datetime | None = None,
         to: datetime | None = None,
     ) -> dict[str, Any]:
-        """위치 하나의 묶음. data = ``{location, location_freshness, current, forecasts, daily_summaries}``."""
+        """위치 하나의 묶음. data = ``{location, location_freshness, current, forecasts, daily_summaries(null)}``."""
         data, _meta = await self._request(
             "GET",
             _LOCATION_PATH.format(feature_id=feature_id),
@@ -372,7 +386,7 @@ class KorTravelMapWeatherClient:
         lon: float,
         lat: float,
         radius_m: float | None = None,
-        sections: Sequence[WeatherSection] | None = None,
+        sections: Sequence[WeatherSection],
         forecast_styles: Sequence[WeatherForecastStyle] | None = None,
         from_: datetime | None = None,
         to: datetime | None = None,
@@ -397,7 +411,7 @@ class KorTravelMapWeatherClient:
         *,
         feature_ids: Sequence[str] = (),
         location_ids: Sequence[str] = (),
-        sections: Sequence[WeatherSection] | None = None,
+        sections: Sequence[WeatherSection],
         forecast_styles: Sequence[WeatherForecastStyle] | None = None,
         forecast_from: datetime | None = None,
         forecast_to: datetime | None = None,
@@ -410,13 +424,11 @@ class KorTravelMapWeatherClient:
             )
         if len(set(feature_ids)) != len(feature_ids) or len(set(location_ids)) != len(location_ids):
             raise ValueError("같은 id가 두 번 있습니다(Map은 422로 거절한다).")
-        body: dict[str, Any] = {}
+        body: dict[str, Any] = {"sections": _sections(sections)}
         if feature_ids:
             body["feature_ids"] = list(feature_ids)
         if location_ids:
             body["location_ids"] = list(location_ids)
-        if sections is not None:
-            body["sections"] = list(sections)
         if forecast_styles is not None:
             body["forecast_styles"] = list(forecast_styles)
         if forecast_from is not None:

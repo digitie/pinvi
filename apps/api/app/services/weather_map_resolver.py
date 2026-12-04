@@ -17,8 +17,9 @@
 - 좌표가 바뀌었거나 `resolved_at`이 `CACHE_TTL` 넘게 지났으면 다시 해석한다 — 해석 때 없던 source가 영영 빠지지 않게.
 - 핵심 부분(`current`·`forecasts.ultra_short`·`forecasts.short`)이 `not_loaded`·`unavailable`이면 그 부분의 source를 모르므로
   행을 `stale=True`로 쓴다. stale 행도 `STALE_RETRY` 동안은 그대로 쓰고(그 사이엔 Map을 다시 부르지 않는다) 그 뒤에 다시
-  해석한다 — 적재 전 데이터셋 하나가 요청마다 재해석 폭주를 만들지 않게. 다른 부분(중기·외부·요약)의 실패는 stale로 치지
-  않는다(TTL이 거둔다).
+  해석한다 — 적재 전 데이터셋 하나가 요청마다 재해석 폭주를 만들지 않게. 다른 부분(중기·외부)의 실패는 stale로 치지
+  않는다(TTL이 거둔다). 세 구간 요약은 이 집합에 들지 않는다 — trip view가 kor-travel-weather `/resolve`로 따로 고른다
+  (`trip_weather_summaries.py`).
 - 반경 안에 위치가 없으면(`/nearest` 404, 20 → 50 → 100 km) `WeatherLocationNoData`이고 행을 쓰지 않는다.
 
 **동시성:** 네트워크(해석)는 `resolve_many_via_map`이 상한 있는 동시성으로 돌리고 DB 쓰기는 한 세션에서 순차로 한다
@@ -72,10 +73,15 @@ STALE_RETRY: Final = timedelta(minutes=15)
 RESOLVE_CONCURRENCY: Final = 4
 
 MAP_SELECTION_VERSION: Final = 2
-"""Map의 유효 daily 후보 선택을 반영한 source 집합 버전."""
+"""Map의 유효 daily 후보 선택을 반영한 source 집합 버전.
 
-#: 해석이 source를 고르는 부분 — 카드·trip이 읽는 부분과 같다(Map 기본값에 기대지 않고 명시).
-RESOLVER_SECTIONS: Final[tuple[WeatherSection, ...]] = ("current", "forecasts", "daily_summaries")
+2026-12-05 요약을 Map에서 고르지 않게 바꿀 때 올리지 않았다 — 그 전 행은 Map이 고른 요약 위치를 하나 더 담을 뿐이고(그 위치의
+관측·예보도 늘 받던 값이다) 집합이 넓을 뿐 틀리지 않는다. 올리면 배포 직후 모든 행이 한꺼번에 재해석돼 trip view 예산(1.5초)
+안에서 `unavailable`이 몰린다. 7일 TTL이 거둔다."""
+
+#: 해석이 source를 고르는 부분 — 카드·trip이 Map에서 읽는 부분과 같다(Map 기본값 "전부"에 기대지 않고 명시). 요약은
+#: Map에 묻지 않는다(weather `docs/design/weather-detail-state-cache.md` §9 1단계).
+RESOLVER_SECTIONS: Final[tuple[WeatherSection, ...]] = ("current", "forecasts")
 RESOLVER_FORECAST_STYLES: Final[tuple[WeatherForecastStyle, ...]] = (
     "ultra_short",
     "short",

@@ -203,7 +203,7 @@ def _value_kst_date(value: WeatherFact) -> date | None:
     return instant.astimezone(KST).date()
 
 
-async def _resolve(
+async def resolve_sources(
     client: KorTravelWeatherDetailClient,
     *,
     lat: float,
@@ -303,7 +303,7 @@ async def collect_detail_values(
     맡은 위치에서 `not_loaded`·`unavailable`(`_unknown_parts`). 특보 `unavailable`은 특보만 뺀다(소유자 결정 — 특보는
     보조 정보).
     """
-    resolved = await _resolve(client, lat=lat, lon=lon, radii_km=radii_km)
+    resolved = await resolve_sources(client, lat=lat, lon=lon, radii_km=radii_km)
     if resolved is None:
         return DetailValues()
     ids = list(resolved.source_location_ids)
