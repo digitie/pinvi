@@ -1,3 +1,20 @@
+## 2026-12-04 (claude) — kor-travel-common ui 0.2.9·tokens 0.1.10 채택 + 눌림 버튼 대비 보정
+
+- web: ui 0.2.8→0.2.9·tokens 0.1.9→0.1.10(mobile은 tokens만), guard common-ref b1367d7(common #106 catalog), pack 6aacddb
+  (artifact 15787600427, ZIP digest·SHA256SUMS·SRI 대조 일치). toast는 받지 않는다. Python 핀·정책 checkout ref는 그대로.
+- 0.2.9: 공통 `Button` outline·ghost `aria-pressed` 눌림 표시(테두리 primary·배경 accent·글자 accent-foreground·inset 1px
+  굵기 단서·hover brand-hover·forced-colors), 지도 칩 해제 coarse 44px(PinVi 미사용).
+- 대비(Common CHANGELOG 0.2.9 이관 항목): PinVi는 `--color-accent-foreground`를 Rausch #ff385c로 묶어 tint #ffeef1 위 3.14로
+  AA 미달이었다 → `admin-brand-ink` #c8093a(5.27, hover 글자 `--kt-brand-hover` = cta-hover #c8093a도 5.27). 눌림 테두리는
+  `border-primary` Rausch 그대로(페이지 #fff 위 3.52). accent 쌍은 공통 Button 눌림·Select·DropdownMenu 항목 강조에서만
+  쓰이고 사용자 화면 primary 유틸은 건드리지 않는다.
+- 함께 찾은 결함: tokens `shadcn.css`가 `:root`에서 `--primary: var(--kt-brand)`로 정해 root 기본 brand(녹색)로 풀린 값이
+  상속돼, 관리자 `--kt-brand` 재정의가 닿지 않았다 — 굵기 단서(`inset … var(--primary)`)가 Rausch 테두리 안쪽에 녹색으로
+  그려질 뻔했다. 관리자 범위에서 `--primary: var(--color-primary)`로 다시 묶었다.
+- PinVi에는 dark 테마(.dark class·dark-media.css)가 없어 `dark:` 눌림 경로는 켜지지 않는다 — dark 대비는 해당 없음.
+- 시험: `e2e/admin-button-pressed.e2e.ts` — 관리자 `<main>`에 실제 `buttonVariants` outline·ghost 켜짐/꺼짐을 심어 계산 색을
+  canvas sRGB로 읽고 글자/배경 ≥4.5(쉬는 상태·hover), 테두리/페이지 ≥3, 굵기 단서 색 = 테두리 색, 켜짐≠꺼짐을 잰다.
+
 ## 2026-12-04 (claude) — 지도 묶음 후속(키보드·장소 묶음 확대·거품 모양·쌓임, #859 후속) — 다음 한 작업
 
 - 브랜치 `feat/map-cluster-a11y-followups`(origin/main `ddc32d60` = #859 squash 위). 세부는 journal 같은 날짜 항목.

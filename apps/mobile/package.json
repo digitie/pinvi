@@ -38,7 +38,7 @@
     "eas-build-pre-install": "bash ../../scripts/mobile-eas-pre-install.sh"
   },
   "dependencies": {
-    "@kor-travel/tokens": "file:../web/vendor/kor-travel-tokens-0.1.9.tgz",
+    "@kor-travel/tokens": "file:../web/vendor/kor-travel-tokens-0.1.10.tgz",
     "@maplibre/maplibre-react-native": "11.5.1",
     "@pinvi/api-client": "*",
     "@pinvi/design-tokens": "*",
