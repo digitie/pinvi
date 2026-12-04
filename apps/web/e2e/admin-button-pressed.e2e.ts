@@ -76,18 +76,11 @@ async function probe(page: Page, selector: string): Promise<Probe> {
     canvas.height = 1;
     const ctx = canvas.getContext('2d', { willReadFrequently: true });
     if (!ctx) throw new Error('2d context 없음');
-    const rgb = (color: string): [number, number, number] => {
-      ctx.clearRect(0, 0, 1, 1);
-      // 해석 실패를 표식 색으로 드러낸다(기본 검정과 구분).
-      ctx.fillStyle = '#010203';
-      ctx.fillStyle = color;
-      ctx.fillRect(0, 0, 1, 1);
-      const [r, g, b, a] = ctx.getImageData(0, 0, 1, 1).data;
-      if (a !== 255) throw new Error(`불투명하지 않은 색: ${color}`);
-      return [r, g, b];
-    };
     const s = getComputedStyle(el);
-    const insetMatch = /^(.*?)\s+0px 0px 0px 1px inset$/.exec(s.boxShadow);
+    // Tailwind v4는 ring·shadow 층을 쌓아 투명 층 뒤에 inset 층이 온다 — 그 층의 색만 꺼낸다.
+    const insetMatch = /((?:rgba?|oklch|color)\([^)]*\)|#[0-9a-f]+)\s+0px 0px 0px 1px inset/i.exec(
+      s.boxShadow,
+    );
     let pageBg = 'rgb(255, 255, 255)';
     for (let node = el.parentElement; node; node = node.parentElement) {
       const bg = getComputedStyle(node).backgroundColor;
@@ -96,12 +89,27 @@ async function probe(page: Page, selector: string): Promise<Probe> {
         break;
       }
     }
+    // 보이는 색: 페이지 배경 위에 합성한다(투명 테두리·배경은 페이지 색이 된다).
+    const rgb = (color: string, under = pageBg): [number, number, number] => {
+      ctx.globalCompositeOperation = 'copy';
+      ctx.fillStyle = '#ffffff';
+      ctx.fillStyle = under;
+      ctx.fillRect(0, 0, 1, 1);
+      ctx.globalCompositeOperation = 'source-over';
+      // 해석 실패를 잡는다: 표식 색을 넣은 뒤 대입이 무시되면 표식이 남는다.
+      ctx.fillStyle = '#010203';
+      ctx.fillStyle = color;
+      if (ctx.fillStyle === '#010203') throw new Error(`해석 실패 색: ${color}`);
+      ctx.fillRect(0, 0, 1, 1);
+      const data = ctx.getImageData(0, 0, 1, 1).data;
+      return [data[0] ?? 0, data[1] ?? 0, data[2] ?? 0];
+    };
     return {
       text: rgb(s.color),
-      bg: rgb(s.backgroundColor === 'rgba(0, 0, 0, 0)' ? pageBg : s.backgroundColor),
+      bg: rgb(s.backgroundColor),
       border: rgb(s.borderTopColor),
-      inset: insetMatch ? rgb(insetMatch[1]) : null,
-      page: rgb(pageBg),
+      inset: insetMatch?.[1] ? rgb(insetMatch[1]) : null,
+      page: rgb(pageBg, '#ffffff'),
     };
   });
 }
@@ -115,8 +123,9 @@ function luminance([r, g, b]: Rgb): number {
 }
 
 function contrast(a: Rgb, b: Rgb): number {
-  const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
-  return (hi + 0.05) / (lo + 0.05);
+  const la = luminance(a);
+  const lb = luminance(b);
+  return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
 }
 
 const output = process.env.PINVI_PLAYWRIGHT_RUNNER_OUTPUT_DIR;
