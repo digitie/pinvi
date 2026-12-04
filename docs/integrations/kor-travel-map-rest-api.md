@@ -5,6 +5,13 @@
 > **상태(중대 변화)**: 2026-06-08 기준 **kor-travel-map이 운영급 HTTP API를 이미 구축했다.**
 > 더 이상 "목표/aspirational"이 아니라 **실재하는 계약**이다 — ADR-026/027(DEC-01=B)
 > 의 전제가 충족됨.
+> **2026-12-05 주유소 장소 ↔ transport 주유소 (Map #1639, 재vendor 전)**: Map #1639(#1635 위에 쌓임, open)가
+> `FeatureDetailResponse.transport_ref`에 `FuelStationTransportRef`(`kind="fuel_station"`, `natural_key` = OpiNet uni_id,
+> `state_feature_id` = Map 주유소 상태 id, extra=forbid)를 더한다. PinVi는 #849 휴게소처럼 vendor 전에 선택으로 먼저 받는다 —
+> 모르는 kind는 null이라 Map보다 먼저 배포해도 안전하다(그 칸은 Map이 kind를 낼 때까지 잠든다). 계약 시험에 "아직 vendored 밖"
+> 단언(`FuelStationTransportRef not in schemas`)을 두었다 — #1639 머지 뒤 재vendor하면 깨지고, 그때 판별 union·소비 필드 표에
+> `fuel_station`을 더한다(`docs/tasks.md` T-FUEL-STATION-REF). 화면·조건은 `docs/api/transport.md` "주유소 장소 상세".
+>
 > **2026-12-03 재vendor (user·admin/full·service, Map #1604 휴게소 짝 — T-REST-AREA-REF ①)**: Map
 > `acf20df859a8181ee1a843b6bc5c10edee65a332`(#1604 머지). user `96aa1522537ac10011edec35da18e0ce6c48f543abdeb52066be5b2bb900a9d7`,
 > admin(full) `537ac006b1ff7b1b428c0ee36b47e052aa954eb66a661e56b8d99775d6b05614`, service

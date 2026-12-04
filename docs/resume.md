@@ -1,3 +1,10 @@
+## 2026-12-05 (claude) — 주유소 장소 상세 유가 칸(T-FUEL-STATION-REF ①) — 다음 한 작업
+
+- 브랜치 `claude/fuel-station-transport-ref`(origin/main 위), PR #863(draft, CI green — 신규 mocked e2e 4건 map-canvas에서 통과). 세부는 journal 같은 날짜 항목.
+- Map #1639(`transport_ref.kind="fuel_station"`, #1635 위)에 의존하지만 Map보다 먼저 배포해도 안전하다(모르는 kind → null, 칸은 잠든다).
+- 다음 한 작업: PR CI green → 리뷰 → 머지 → Map #1639 머지 뒤 user·admin 재vendor(T-FUEL-STATION-REF ②, "vendored 밖" 단언 제거)
+  → Map 배포·PG 주유소 적재 뒤 prod에서 검색 → 주유소 상세 유가 확인.
+
 ## 2026-12-05 (claude) — Map `daily_summaries` 퇴역 1단계(trip 요약 weather 직결) — 다음 한 작업
 
 - 브랜치 `claude/weather-daily-direct`, PR #862(draft). 세부는 journal 같은 날짜 항목, 정본 `docs/integrations/kor-travel-weather.md` §10.6.

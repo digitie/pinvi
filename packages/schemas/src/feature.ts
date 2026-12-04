@@ -499,11 +499,28 @@ export const RestAreaTransportRefSchema = z.object({
 });
 export type RestAreaTransportRef = z.infer<typeof RestAreaTransportRefSchema>;
 
+/**
+ * 주유소(06020000) — Map 주유소 상태 id(Map #1639). `state_feature_id`로 `/transport/fuel-stations/{id}`를 바로 불러
+ * 교통 레이어 시트와 같은 유가 칸을 그린다(검색·PG 장소 카드로 연 주유소). `natural_key`는 OpiNet uni_id다. 아직 Map
+ * 계약 vendor 전이라 서버가 선택으로 싣는다.
+ */
+export const FuelStationTransportRefSchema = z.object({
+  kind: z.literal('fuel_station'),
+  natural_key: transportText,
+  state_feature_id: z
+    .string()
+    .min(1)
+    .max(128)
+    .regex(/^[A-Za-z0-9_-]+$/),
+});
+export type FuelStationTransportRef = z.infer<typeof FuelStationTransportRefSchema>;
+
 export const TransportRefSchema = z.discriminatedUnion('kind', [
   AirportTransportRefSchema,
   RailStationTransportRefSchema,
   FerryPortTransportRefSchema,
   RestAreaTransportRefSchema,
+  FuelStationTransportRefSchema,
 ]);
 export type TransportRef = z.infer<typeof TransportRefSchema>;
 
@@ -539,6 +556,11 @@ export const PlaceDetailCardSchema = z.object({
    * (이름 매칭 폴백은 T-REST-AREA-REF ②로 걷었다).
    */
   rest_area_insights_available: z.boolean().optional().catch(undefined),
+  /**
+   * 주유소(Map `06020000`) — 휴게소와 같은 조건에 `transport_ref.kind="fuel_station"`이 있으면 true. 웹은 그때만
+   * `/transport/fuel-stations/{state_feature_id}`로 유가 칸을 그린다. false·없는 필드(옛 서버)면 칸도 요청도 없다.
+   */
+  fuel_station_insights_available: z.boolean().optional().catch(undefined),
 });
 export const EventDetailCardSchema = z.object({
   ...detailCardBase,

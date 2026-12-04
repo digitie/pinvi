@@ -70,6 +70,13 @@ place 카드에 Map 공개 상세 최상위 `transport_ref`(공항·기차역·�
 웹은 true일 때 `/transport/rest-areas/{state_feature_id}`를 부른다. 키가 없으면 칸 없이 기본 카드다(이름 매칭 폴백은
 T-REST-AREA-REF ②로 걷었다). [`docs/api/transport.md`](transport.md) "휴게소 장소 상세".
 
+주유소(분류 `06020000`, 2026-12-05 소유자 결정)도 같은 모양이다 — Map #1639의 `transport_ref.kind="fuel_station"`
+(`natural_key` = OpiNet uni_id, `state_feature_id` = Map 주유소 상태 id)로 연다. 서버가 `fuel_station_insights_available`
+(`PINVI_KOR_TRAVEL_MAP_TRANSPORT_ENABLED` + service token + 분류 + `transport_ref` fuel_station)을 정하고, 웹은 true일 때
+교통 레이어 주유소 시트와 같은 `/transport/fuel-stations/{state_feature_id}`를 불러 같은 본문을 그린다. 그래서 통합 검색·PG 장소
+카드로 연 주유소에도 유가가 보인다. 키가 없으면(Map #1639 배포 전) 칸 없이 기본 카드다. [`docs/api/transport.md`](transport.md)
+"주유소 장소 상세".
+
 ## 2. Endpoint
 
 ### 2.1 `GET /features/in-bounds`

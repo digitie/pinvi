@@ -1,6 +1,7 @@
 'use client';
 
 import { AirportInsights } from '@/components/map/AirportInsights';
+import { FuelStationPlaceInsights } from '@/components/map/FuelStationPlaceInsights';
 import { RestAreaPlaceInsights } from '@/components/map/RestAreaPlaceInsights';
 import { StationTimetables } from '@/components/map/StationTimetables';
 import type { FeatureDetailCard } from '@pinvi/schemas';
@@ -14,8 +15,9 @@ const CALLABLE_IATA = /^[A-Za-z]{3}$/;
 
 /**
  * 장소 상세 카드의 원천 직결 칸(ADR-086) — 공항이면 운항·주차, 지하철역이면 노선별 시간표, 고속도로 휴게소면 방향별
- * 유가·먹거리·편의시설(Map transport 경유, 소유자 결정 2026-12-02). 카드의 서버 계산 플래그
- * (`airport_insights_available`·`station_timetable_available`·`rest_area_insights_available`)가 false면 아무것도 그리지도 요청하지도 않는다 — transport
+ * 유가·먹거리·편의시설(Map transport 경유, 소유자 결정 2026-12-02), 주유소면 교통 레이어 시트와 같은 유가 칸(Map #1639).
+ * 카드의 서버 계산 플래그(`airport_insights_available`·`station_timetable_available`·`rest_area_insights_available`·
+ * `fuel_station_insights_available`)가 false면 아무것도 그리지도 요청하지도 않는다 — transport
  * 설정이 없는 배포·옛 서버의 첫 화면은 예전 카드 그대로다.
  */
 export function TransportPlaceInsights({
@@ -36,6 +38,16 @@ export function TransportPlaceInsights({
         key={ref.state_feature_id}
         stateFeatureId={ref.state_feature_id}
         testId={`${testId}-rest-area`}
+      />
+    ) : null;
+  }
+  if (ref.kind === 'fuel_station') {
+    // 주유소도 Map 주유소 상태 id(`transport_ref.kind="fuel_station"`, Map #1639)로만 연다 — PG place id(UUID)로는 부르지 않는다.
+    return card.fuel_station_insights_available === true ? (
+      <FuelStationPlaceInsights
+        key={ref.state_feature_id}
+        stateFeatureId={ref.state_feature_id}
+        testId={`${testId}-fuel-station`}
       />
     ) : null;
   }

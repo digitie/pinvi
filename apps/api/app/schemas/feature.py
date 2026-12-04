@@ -482,8 +482,25 @@ class RestAreaTransportRef(BaseModel):
     std_rest_code: str | None = Field(default=None, pattern=r"^[0-9]{6}$")
 
 
+class FuelStationTransportRef(BaseModel):
+    """주유소(06020000) — Map 주유소 상태 id(Map #1639). 아직 vendored 계약 밖이라 선택으로 받는다(휴게소 #849와 같은
+    방식 — Map #1639 머지 뒤 재vendor). `state_feature_id`로 `/transport/fuel-stations/{id}`를 바로 부른다 — 검색·PG
+    장소 카드로 연 주유소도 교통 레이어 마커 시트와 같은 유가 칸을 본다. PG place `feature_id`(UUID)와 다른 이름공간이다."""
+
+    kind: Literal["fuel_station"] = "fuel_station"
+    #: OpiNet `uni_id` — transport 직결 상세(가격 비교·30일 추이, ADR-086)의 키. 카드 플래그에는 쓰지 않는다
+    #: (`/fuel-stations/{id}` 응답의 `fuel_insights_available`이 정한다).
+    natural_key: _TransportText
+    #: Map 주유소 상태 id(`f_global_p_…`). PinVi 경로 `/transport/fuel-stations/{feature_id}`의 패턴과 같다.
+    state_feature_id: str = Field(min_length=1, max_length=128, pattern=r"^[A-Za-z0-9_\-]+$")
+
+
 TransportRef = Annotated[
-    AirportTransportRef | RailStationTransportRef | FerryPortTransportRef | RestAreaTransportRef,
+    AirportTransportRef
+    | RailStationTransportRef
+    | FerryPortTransportRef
+    | RestAreaTransportRef
+    | FuelStationTransportRef,
     Field(discriminator="kind"),
 ]
 
@@ -516,6 +533,11 @@ class PlaceDetailCard(DetailCardBase):
     # 수 있고 `transport_ref.kind="rest_area"`가 있으면 true. 웹은 그때만 `/transport/rest-areas/{state_feature_id}`로 방향별
     # 유가·먹거리·편의시설을 부른다(소유자 결정 2026-12-02). 키가 없으면 false — 기본 카드만 보인다.
     rest_area_insights_available: bool = False
+    # 주유소(Map `06020000`) — 휴게소와 같은 조건(Map transport 표면을 부를 수 있음)에 `transport_ref.kind="fuel_station"`이
+    # 있으면 true. 웹은 그때만 `/transport/fuel-stations/{state_feature_id}`로 교통 레이어 시트와 같은 유가 칸을 그린다.
+    # 주유소 상세 응답의 `fuel_insights_available`(transport 직결 가격 비교·추이 가능)과는 다른 단계다 — 이 플래그는 "유가
+    # 칸을 열 수 있나", 그 응답 플래그는 "그 칸 안에서 비교·추이를 부를 수 있나"다.
+    fuel_station_insights_available: bool = False
 
 
 class EventDetailCard(DetailCardBase):
