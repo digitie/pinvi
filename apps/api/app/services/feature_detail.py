@@ -22,6 +22,7 @@ from app.schemas.feature import (
     ExternalEnrichment,
     ExternalRefProvider,
     FeatureDetailCard,
+    FuelStationTransportRef,
     GenericDetailCard,
     NoticeDetailCard,
     PlaceDetailCard,
@@ -32,6 +33,7 @@ from app.schemas.feature import (
     TransportRef,
 )
 from app.services.category_labels import EMPTY_CATEGORY_LABELS, CategoryLabels
+from app.services.feature_selection import FUEL_STATION_CATEGORY
 from app.services.opening_hours import opening_hours_text
 from app.services.place_search import kakao_document_to_result, naver_item_to_result
 from app.services.source_introduction import (
@@ -237,6 +239,9 @@ def apply_transport_availability(
     휴게소: Map transport를 부를 수 있고(`map_transport_enabled` — 플래그 **와** service token 있는 Map client) 고속도로
     휴게소 분류이며, `transport_ref.kind="rest_area"`(Map 상태 id)가 있음 — 없으면 칸이 없다(이름 매칭 폴백은
     T-REST-AREA-REF ②로 걷었다). 유가·편의시설은 ADR-086의 "기본 화면 값"이라 Map에서 읽는다(transport 직결 설정과 무관).
+    주유소: 휴게소와 같은 조건 — Map transport를 부를 수 있고 주유소 분류이며 `transport_ref.kind="fuel_station"`(Map
+    주유소 상태 id, Map #1639)이 있음. 가격 비교·추이(transport 직결)는 그 칸이 부르는 상세 응답의 `fuel_insights_available`이
+    따로 정한다.
     """
     if not isinstance(card, PlaceDetailCard):
         return
@@ -245,6 +250,11 @@ def apply_transport_availability(
         map_transport_enabled
         and card.category == REST_AREA_CATEGORY
         and isinstance(ref, RestAreaTransportRef)
+    )
+    card.fuel_station_insights_available = (
+        map_transport_enabled
+        and card.category == FUEL_STATION_CATEGORY
+        and isinstance(ref, FuelStationTransportRef)
     )
     card.airport_insights_available = (
         exports_enabled

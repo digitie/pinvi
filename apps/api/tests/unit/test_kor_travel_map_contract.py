@@ -1738,3 +1738,7 @@ def test_feature_detail_transport_ref_is_a_kind_union() -> None:
     # 패턴은 Map 계약(1..400자 문자열)보다 좁다 — 계약 쪽에 패턴이 생기면 PinVi 패턴이 그 안인지 여기서 다시 본다.
     rest_area_id = schemas["RestAreaTransportRef"]["properties"]["state_feature_id"]
     assert rest_area_id.get("type") == "string" and "pattern" not in rest_area_id
+    # Map #1639 `FuelStationTransportRef`(kind="fuel_station", 주유소 상태 id)는 아직 vendored 계약 밖이다 — PinVi
+    # (`schemas/feature.FuelStationTransportRef`)는 #849처럼 선택으로 먼저 받는다. #1639 머지 뒤 재vendor하면 이 단언이
+    # 깨진다: 위 refs·mapping·필드 표에 `fuel_station`을 더하고 이 줄을 지운다(docs/tasks.md T-FUEL-STATION-REF).
+    assert "FuelStationTransportRef" not in schemas

@@ -207,6 +207,20 @@ Map이 아니라 PinVi 서버가 transport service export를 직접 부른다. �
 
 Map 경유 `/transport/fuel-stations/{feature_id}/price-history`는 기능이 꺼진 배포의 시트 폴백으로만 남는다.
 
+## 주유소 장소 상세 — `GET /transport/fuel-stations/{state_feature_id}` (2026-12-05)
+
+검색 결과·PG 장소 카드로 연 **주유소 장소**(Map PG place, 분류 `06020000`, UUID id)는 예전에는 유가가 없는 기본 카드였다 — 유가
+시트는 교통 레이어 마커에서만 열렸다. Map #1639가 주유소 place에 `transport_ref.kind="fuel_station"`(`natural_key` = OpiNet uni_id,
+`state_feature_id` = Map 주유소 상태 id `f_global_p_…`, 그 밖의 필드 없음)을 싣는다. 장소 상세 카드의 `fuel_station_insights_available`이
+true일 때만(서버 계산: `PINVI_KOR_TRAVEL_MAP_TRANSPORT_ENABLED` + service token 있는 Map client + 분류 `06020000` +
+`transport_ref.kind="fuel_station"` — 휴게소와 같은 조건) 웹이 `state_feature_id`로 이 경로를 부르고, 교통 레이어 시트의 주유소
+본문(`FuelStationBody`)을 그대로 그린다. 응답의 `fuel_insights_available`이 true면 그 안에서 가격 비교·30일 추이도 uni_id로 묻는다
+(위 절과 같다) — 카드 플래그는 "칸을 열 수 있나", 응답 플래그는 "칸 안에서 transport 직결을 부를 수 있나"다.
+
+- PG place `feature_id`(UUID)로는 부르지 않는다(상태 id와 다른 이름공간). 키가 없는 카드는 칸이 없다(요청 0건).
+- 404는 칸을 숨기고(기본 카드), 503은 "다시 시도". 지도 장소 표면(in-bounds)은 여전히 주유소 계층을 뺀다(`exclude=place:06020000`)
+  — 이 칸은 검색·여행 장소처럼 사용자가 명시해 고른 주유소에서 열린다.
+
 ## 공항·지하철역 상세 — kor-travel-transport 직접 (ADR-086)
 
 장소 상세 카드(`GET /features/{id}/detail-card`, place)에 Map 공개 상세의 transport 조회 키와 서버 계산 플래그가 붙는다.

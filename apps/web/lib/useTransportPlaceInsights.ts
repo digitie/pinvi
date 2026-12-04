@@ -48,6 +48,19 @@ export function useRestAreaPlaceInsights(stateFeatureId: string | null) {
   );
 }
 
+/**
+ * 주유소 장소 상세(Map #1639) — 교통 레이어 주유소 시트와 같은 `/transport/fuel-stations/{id}` 응답. 키는 장소 카드의
+ * `transport_ref.state_feature_id`(Map 주유소 상태 id)다 — PG place `feature_id`(UUID)와 다른 이름공간이다. 상태 의미는
+ * 휴게소와 같다(404·꺼짐은 칸 없음, 503·시간 초과는 "다시 시도").
+ */
+export function useFuelStationPlaceInsights(stateFeatureId: string | null) {
+  const api = transportApi(apiClient);
+  return useRemote<TransportDetailResponse>(
+    stateFeatureId === null ? null : `fuel-station:state:${stateFeatureId}`,
+    (signal) => api.detail('fuel_station', stateFeatureId ?? '', { signal }),
+  );
+}
+
 type Fetched<T> = { key: string; state: InsightState<T>; fetchedAt: number };
 
 /**

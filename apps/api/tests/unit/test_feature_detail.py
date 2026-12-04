@@ -469,6 +469,103 @@ def test_rest_area_transport_ref_is_typed_and_bad_keys_are_dropped() -> None:
     assert bad.transport_ref is None
 
 
+def _fuel_station_dto(**overrides: Any) -> dict[str, Any]:
+    dto: dict[str, Any] = {
+        "feature_id": "0b9f6c1e-0000-4000-8000-000000000002",
+        "kind": "place",
+        "name": "SK 세종대로주유소",
+        "category": "06020000",
+        "lon": 126.97,
+        "lat": 37.57,
+    }
+    dto.update(overrides)
+    return dto
+
+
+#: Map #1639 `transport_ref.kind="fuel_station"` — 그 밖의 필드는 없다(Map 쪽 extra=forbid).
+_FUEL_STATION_REF = {
+    "kind": "fuel_station",
+    "natural_key": "A0017055",
+    "state_feature_id": "f_global_p_3c0c2820e96d28d3",
+}
+
+
+@pytest.mark.parametrize(
+    ("overrides", "map_transport_enabled", "expected"),
+    [
+        # 검색·PG 장소 카드로 연 주유소 — Map 주유소 상태 id로 유가 칸을 켠다(좌표와 무관).
+        ({"transport_ref": _FUEL_STATION_REF}, True, True),
+        ({"transport_ref": _FUEL_STATION_REF, "lon": None, "lat": None}, True, True),
+        # 키가 없으면(Map #1639 전 배포) 칸이 없다 — PG place id(UUID)로는 부르지 않는다.
+        ({}, True, False),
+        # Map transport를 부를 수 없는 배포(플래그 꺼짐 또는 service token 없는 client).
+        ({"transport_ref": _FUEL_STATION_REF}, False, False),
+        # 주유소가 아닌 장소에 주유소 키가 붙어 와도 켜지 않는다.
+        ({"category": "02010000", "transport_ref": _FUEL_STATION_REF}, True, False),
+        # 휴게소 분류에 주유소 키 — 휴게소 칸도 주유소 칸도 켜지 않는다(kind·분류가 함께 맞아야 한다).
+        ({"category": "06040101", "transport_ref": _FUEL_STATION_REF}, True, False),
+        # 주유소 분류에 휴게소 키.
+        ({"transport_ref": _REST_AREA_REF}, True, False),
+    ],
+)
+def test_fuel_station_availability(
+    overrides: dict[str, Any], map_transport_enabled: bool, expected: bool
+) -> None:
+    from app.schemas.feature import PlaceDetailCard
+    from app.services.feature_detail import apply_transport_availability
+
+    card = build_detail_card(_fuel_station_dto(**overrides))
+    assert isinstance(card, PlaceDetailCard)
+    # transport 직결 설정(exports)과는 무관하다 — 유가 칸의 값은 Map에서 읽는다(ADR-086 기본 화면 값).
+    apply_transport_availability(
+        card,
+        exports_enabled=False,
+        map_transport_enabled=map_transport_enabled,
+    )
+    assert card.fuel_station_insights_available is expected
+    assert card.rest_area_insights_available is False
+    assert card.airport_insights_available is False
+
+
+@pytest.mark.parametrize(
+    "bad_ref",
+    [
+        # 경로에 넣을 수 없는 상태 id.
+        {**_FUEL_STATION_REF, "state_feature_id": "../status"},
+        {**_FUEL_STATION_REF, "state_feature_id": ""},
+        {**_FUEL_STATION_REF, "state_feature_id": "f" * 129},
+        # 필수 키 없음·빈 값.
+        {"kind": "fuel_station", "natural_key": "A0017055"},
+        {"kind": "fuel_station", "state_feature_id": "f_global_p_3c0c2820e96d28d3"},
+        {**_FUEL_STATION_REF, "natural_key": ""},
+        # 모르는 kind.
+        {**_FUEL_STATION_REF, "kind": "ev_charger"},
+    ],
+)
+def test_fuel_station_transport_ref_bad_keys_are_dropped(bad_ref: dict[str, Any]) -> None:
+    """어긋난 키는 키째 null — 카드는 그대로이고 유가 칸만 없다."""
+    from app.schemas.feature import PlaceDetailCard
+    from app.services.feature_detail import apply_transport_availability
+
+    card = build_detail_card(_fuel_station_dto(transport_ref=bad_ref))
+    assert isinstance(card, PlaceDetailCard)
+    assert card.transport_ref is None
+    apply_transport_availability(card, exports_enabled=True, map_transport_enabled=True)
+    assert card.fuel_station_insights_available is False
+
+
+def test_fuel_station_transport_ref_is_typed() -> None:
+    """Map #1639 `transport_ref.kind="fuel_station"` — 아직 vendored 계약 밖이라 선택으로 받는다(#849 방식)."""
+    from app.schemas.feature import FuelStationTransportRef, PlaceDetailCard
+
+    card = build_detail_card(_fuel_station_dto(transport_ref=_FUEL_STATION_REF))
+    assert isinstance(card, PlaceDetailCard)
+    assert isinstance(card.transport_ref, FuelStationTransportRef)
+    assert card.transport_ref.state_feature_id == "f_global_p_3c0c2820e96d28d3"
+    assert card.transport_ref.natural_key == "A0017055"
+    assert card.model_dump(mode="json")["transport_ref"] == _FUEL_STATION_REF
+
+
 def test_transport_ref_digit_iata_is_kept_but_not_callable() -> None:
     """Map은 IATA를 `[A-Z0-9]{3}`으로 내지만 transport 경로는 영문 3자만 받는다 — 키는 싣고 칸은 켜지 않는다."""
     from app.schemas.feature import PlaceDetailCard

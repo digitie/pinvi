@@ -1,3 +1,27 @@
+## 2026-12-05 (claude) — 주유소 장소 상세 유가 칸(Map #1639 `transport_ref.kind="fuel_station"`, T-FUEL-STATION-REF ①)
+
+- 문제: 검색 결과(또는 PG 장소 카드)로 주유소를 열면 유가가 없는 기본 카드였다 — 유가 시트(`TransportDetailDialog`)는 교통 레이어
+  마커에서만 열렸다. PG place id(UUID)와 Map 주유소 상태 id(`f_global_p_…`)는 이름공간이 달라 카드에서 시트 경로를 부를 키가 없었다.
+- Map #1639(#1635 위, open)가 주유소 place 상세에 `transport_ref = {kind:"fuel_station", natural_key:<uni_id>, state_feature_id}`
+  (extra=forbid)를 싣는다. 휴게소(#849) 모양을 그대로 따랐다.
+- API: `FuelStationTransportRef`(natural_key 1..400, state_feature_id는 휴게소와 같은 경로 패턴·128자)를 `TransportRef` union에,
+  카드 `fuel_station_insights_available`(Map transport 호출 가능 = 플래그 + service token, 분류 `06020000` — `feature_selection
+  .FUEL_STATION_CATEGORY` 재사용, ref kind fuel_station). 기존 `fuel_insights_available`(주유소 상세 응답, transport 직결 가격
+  비교·추이)은 뜻이 달라 재사용하지 않았다 — 카드 플래그는 "칸을 열 수 있나", 응답 플래그는 "칸 안에서 직결을 부를 수 있나".
+- 웹: `TransportPlaceInsights`에 fuel_station 갈래 → 새 `FuelStationPlaceInsights`(`InsightSection` "주유소 유가") →
+  `useFuelStationPlaceInsights`(`/transport/fuel-stations/{state_feature_id}`) → 시트의 `FuelStationBody`를 export해 그대로 그린다
+  (가격 비교·추이 요청·예전 본문 폴백 로직을 복제하지 않는다) + 고속도로 주유소면 짝 휴게소 먹거리. zod `FuelStationTransportRefSchema`
+  (손으로 쓴 `@pinvi/schemas`), golden 재생성(필드 하나 추가).
+- 검색 흐름: 검색 결과 클릭 → popup "상세보기" → `/features/{uuid}/detail-card` → `FeatureDetailCardBody` → 이 칸. 통합 검색
+  (`GET /search`)과 여행 장소는 주유소를 거르지 않는다(`transport_place_overlap`은 nearby만, `exclude=place:06020000`은 in-bounds
+  지도 선택자만) — 막는 곳 없음, 바꾸지 않았다.
+- 재vendor 전: 계약 시험에 `FuelStationTransportRef not in schemas` 단언(#1639 머지 뒤 재vendor하면 깨진다 — T-FUEL-STATION-REF ②).
+- 시험: pytest 단위(유효 ref·어긋난 키 7종 → null·플래그 행렬: 꺼짐·분류 불일치·휴게소 분류×주유소 키·주유소 분류×휴게소 키),
+  vitest `FuelStationPlaceInsights.test.tsx` 10(플래그·키 없음 → 요청 0, 상태 id로 1회·상표·원/L, 응답 플래그 true면 uni_id로 비교 요청,
+  404 숨김, 503 다시 시도), mocked e2e `place-fuel-station-detail.e2e.ts`(검색 → 상세, map-canvas 묶음 '주유소 장소 상세 시트').
+  로컬(Docker python:3.12·node:26.13.1): API 단위 전체 통과(환경 의존 4건 제외 — compose·git·apps/mobile 없음), ruff·format·mypy
+  --strict, web tsc·eslint·대상 vitest 4파일 49건. Playwright는 CI(map-canvas)에 맡겼다.
+
 ## 2026-12-04 (claude) — kor-travel-common ui 0.2.9·tokens 0.1.10 채택 + 눌림 버튼 대비 보정
 
 - web: ui 0.2.8→0.2.9·tokens 0.1.9→0.1.10(mobile은 tokens만), guard common-ref b1367d7(common #106 catalog), pack 6aacddb

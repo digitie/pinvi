@@ -413,8 +413,11 @@ function FuelTrend({
  *
  * 서버가 상세 응답에 `fuel_insights_available`(설정 + `natural_key`)을 실어 보낸다 — false면 첫 화면부터 예전 본문이고
  * 가격 비교 요청을 보내지 않는다. 설정이 바뀐 직후처럼 true인데 404 `TRANSPORT_EXPORT_DISABLED`가 오면 그때도 예전 본문.
+ *
+ * 장소 상세 카드의 주유소 칸(`FuelStationPlaceInsights`, Map #1639)도 이 본문을 그대로 쓴다 — 검색·PG 장소 카드로 연
+ * 주유소와 교통 레이어 마커 시트가 같은 내용을 보인다.
  */
-function FuelStationBody({
+export function FuelStationBody({
   item,
   nowMs,
   insightsAvailable,

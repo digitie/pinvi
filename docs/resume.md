@@ -1,3 +1,10 @@
+## 2026-12-05 (claude) — 주유소 장소 상세 유가 칸(T-FUEL-STATION-REF ①) — 다음 한 작업
+
+- 브랜치 `claude/fuel-station-transport-ref`(origin/main 위). 세부는 journal 같은 날짜 항목.
+- Map #1639(`transport_ref.kind="fuel_station"`, #1635 위)에 의존하지만 Map보다 먼저 배포해도 안전하다(모르는 kind → null, 칸은 잠든다).
+- 다음 한 작업: PR CI green → 리뷰 → 머지 → Map #1639 머지 뒤 user·admin 재vendor(T-FUEL-STATION-REF ②, "vendored 밖" 단언 제거)
+  → Map 배포·PG 주유소 적재 뒤 prod에서 검색 → 주유소 상세 유가 확인.
+
 ## 2026-12-04 (claude) — kor-travel-common ui 0.2.9·tokens 0.1.10 채택 + 눌림 버튼 대비 보정
 
 - web: ui 0.2.8→0.2.9·tokens 0.1.9→0.1.10(mobile은 tokens만), guard common-ref b1367d7(common #106 catalog), pack 6aacddb
