@@ -117,7 +117,7 @@ async def _sent() -> tuple[dict[tuple[str, str], set[str]], list[dict[str, Any]]
     await client.batch(
         feature_ids=[fx.FID_KMA],
         location_ids=[fx.LOC_KMA],
-        sections=("current", "forecasts", "daily_summaries"),
+        sections=("current", "forecasts"),
         forecast_styles=styles,
         forecast_from=now,
         forecast_to=now + timedelta(days=1),
@@ -205,7 +205,11 @@ def test_closed_vocabularies_are_pinned(spec: dict[str, Any]) -> None:
     )
     assert set(styles) == set(typing.get_args(kor_travel_map_weather.WeatherForecastStyle))
     sections = _enum(schemas["WeatherBatchRequest"]["properties"]["sections"]["anyOf"][0]["items"])
-    assert set(sections) == set(typing.get_args(kor_travel_map_weather.WeatherSection))
+    # PinVi가 묻는 부분은 Map 계약의 부분집합이다. 세 구간 요약은 Map에 묻지 않는다 — kor-travel-weather에서 직접 읽는다
+    # (weather `docs/design/weather-detail-state-cache.md` §9 1단계, `services/trip_weather_summaries.py`).
+    pinvi_sections = set(typing.get_args(kor_travel_map_weather.WeatherSection))
+    assert pinvi_sections <= set(sections)
+    assert pinvi_sections == {"current", "forecasts"}
 
 
 _MODEL_SCHEMAS: list[tuple[type[BaseModel], str]] = [
@@ -228,6 +232,13 @@ _MODEL_SCHEMAS: list[tuple[type[BaseModel], str]] = [
 ]
 
 
+#: Map 계약에서 사라질 수 있는 필드 — PinVi 모델은 키 없이도 받는다. `WeatherBundleData.daily_summaries`는 Map 퇴역 2단계
+#: (weather `docs/design/weather-detail-state-cache.md` §9)가 지운다. PinVi 모델은 weather 상세 묶음과 같이 쓰므로 남는다.
+_MAP_OPTIONAL_FIELDS: frozenset[tuple[str, str]] = frozenset(
+    {("WeatherBundleData", "daily_summaries")}
+)
+
+
 @pytest.mark.parametrize(("model", "schema_name"), _MODEL_SCHEMAS)
 def test_consumed_fields_exist_and_required_matches(
     spec: dict[str, Any], model: type[BaseModel], schema_name: str
@@ -237,6 +248,9 @@ def test_consumed_fields_exist_and_required_matches(
     required = set(schema.get("required", []))
     ours_schema = model.model_json_schema()
     for name, field in model.model_fields.items():
+        if (schema_name, name) in _MAP_OPTIONAL_FIELDS and name not in properties:
+            assert not field.is_required(), f"{schema_name}.{name}은 키가 없어도 받아야 한다"
+            continue
         assert name in properties, f"{schema_name}에 {name}이 없다"
         if field.is_required():
             assert name in required, f"{schema_name}.{name}은 Map에서 required가 아니다"
@@ -284,3 +298,15 @@ def test_every_fixture_has_a_schema() -> None:
 def test_pinvi_models_parse_every_fixture(name: str, parse: Any) -> None:
     """schema에 맞는 fixture를 PinVi 해석 모델이 받는다(양쪽이 같은 본문을 본다)."""
     parse(fx.all_fixtures()[name]["data"])
+
+
+def test_map_bundle_without_daily_summaries_or_current_keys_still_parses() -> None:
+    """Map 퇴역 2단계 뒤의 묶음(키 없음) — 해석이 깨지지 않고 그 부분은 `None`이다(#862 리뷰 B1)."""
+    data = fx.all_fixtures()["bundle_kma"]["data"]
+    without = {k: v for k, v in data.items() if k not in ("daily_summaries", "current")}
+    bundle = st.parse_bundle(without)
+    assert bundle.daily_summaries is None
+    assert bundle.current is None
+    assert bundle.forecasts.by_style()
+    batch = st.parse_batch({"items": [without], "missing": []})
+    assert batch.items[0].daily_summaries is None

@@ -448,6 +448,7 @@ async def get_trip_endpoint(
             trip=trip,
             kor_travel_map_client=kor_travel_map_client,
             weather_client=weather_client,
+            weather_detail_client=weather_detail_client,
             include_management=can_manage_trip(role),
         )
     )
@@ -810,6 +811,7 @@ async def get_shared_trip_endpoint(
     db: DbSession,
     kor_travel_map_client: OptionalKorTravelMapHttpClientDep,
     weather_client: OptionalKorTravelWeatherClientDep,
+    weather_detail_client: OptionalKorTravelWeatherDetailClientDep,
 ) -> Envelope[TripSharedView]:
     try:
         trip, share = await get_trip_for_share_token(db, trip_id=trip_id, token=token)
@@ -824,6 +826,8 @@ async def get_shared_trip_endpoint(
             trip=trip,
             kor_travel_map_client=kor_travel_map_client,
             weather_client=weather_client,
+            # 공유 화면도 기본 카드의 지난 일자 요약은 서버가 weather에서 읽는다(상세 라우트는 여전히 멤버 전용).
+            weather_detail_client=weather_detail_client,
             include_management=False,
         )
     )
