@@ -8,11 +8,13 @@
  * 층(아래 → 위):
  * - 0~`SERVER_CLUSTER_Z_MAX`(99): 서버 묶음 거품(`serverClusterZIndex`, 개수가 클수록 위). 거품끼리만 순서를 갖고 **모든 보통
  *   마커 아래**다 — 여행 일정 핀·날씨·교통·장소 마커·내 위치를 덮지 않는다(#859 UX 재리뷰).
- * - `MARKER_Z_BASE`(100): 보통 마커(`markerZIndex(false)`)와 내 위치. 같은 층끼리는 DOM 순서로 쌓인다.
+ * - `MARKER_Z_BASE`(100): 보통 마커(`markerZIndex(false)`), 내 위치, 그리고 장소·날씨·일정 핀의 클라이언트 묶음 거품
+ *   (`MARKER_Z_CLIENT_CLUSTER`, `ClientClusterBubble` — 그 층의 마커를 모은 것이라 같은 층이다). 같은 층끼리는 DOM 순서로 쌓인다.
  * - `MARKER_Z_SELECTED`(200): 고른 마커.
  * - 1001+: 라이브러리의 클릭 승격.
  *
- * 값을 주지 않은 마커(auto — 라이브러리 기본 묶음 거품 등)는 0 층이라 보통 마커 아래다. 마커는 canvas container(독립 쌓임
+ * 값을 주지 않은 마커(auto)는 0 층이라 보통 마커 아래다 — 지도에 그리는 마커는 모두 값을 준다(라이브러리 기본 묶음 거품은 쓰지
+ * 않는다, #860). 마커는 canvas container(독립 쌓임
  * 맥락, #700) 안이라 popup 위로 올라가지 않는다. 이미 선택된 마커를 다시 누르면 prop이 그대로라 선택이 풀릴 때까지 승격이
  * 남는다(허용).
  */
@@ -23,6 +25,9 @@ export const MARKER_Z_SELECTED = 200;
 export function markerZIndex(selected: boolean): number {
   return selected ? MARKER_Z_SELECTED : MARKER_Z_BASE;
 }
+
+/** 클라이언트 묶음 거품(장소·날씨·일정 핀 `ClusterLayer`) — 보통 층. 서버 묶음 거품(0~99) 위, 선택 아래. */
+export const MARKER_Z_CLIENT_CLUSTER = MARKER_Z_BASE;
 
 /** 서버 묶음 거품 z-index 상한 — 보통 마커(`MARKER_Z_BASE`)보다 아래. */
 export const SERVER_CLUSTER_Z_MAX = MARKER_Z_BASE - 1;

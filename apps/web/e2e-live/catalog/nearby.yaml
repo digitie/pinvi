@@ -867,7 +867,7 @@
   expected:
     - "in-bounds 200, zoom ≤ 9, items + clusters > 0, items는 060401* 장소뿐"
     - "그린 묶음 거품(/곳 묶음 — 눌러 확대$/) 안쪽(화면 − 2×반경 88px) 응답 묶음 feature_count 합 ≤ 거품 라벨 'N곳' 합 ≤ 바깥쪽(화면 + 88px) 합(겹치는 묶음은 장소 수 합으로 합쳐진다, #859), 거품 수 ≤ 바깥쪽 묶음 수, 'N곳' 라벨이 보임, trip-map-features-empty 없음"
-    - "묶음 거품을 누르면 더 큰 zoom으로 다시 부르고 여전히 빈 결과 문구가 없다"
+    - "묶음 거품을 누르면 포커스가 지도 캔버스(.maplibregl-canvas)에 남고, 더 큰 zoom으로 다시 부르며, map-zoom-announcement = 확대 뒤 응답으로 만든 기대 문구('확대됨 — N곳 표시', N = 좌표 있는 항목 + 묶음 feature_count 합 + 화면 안 일정 장소, 0이면 '확대됨'), 여전히 빈 결과 문구가 없다"
   cleanup:
     - "[e2e] 여행 삭제(finally + afterAll sweep)"
   automation: scripted
@@ -908,8 +908,26 @@
   expected:
     - "in-bounds 200, zoom ≤ 9, items + clusters > 0, items는 060401* 장소뿐"
     - "안쪽(화면 − 2×반경 88px) 응답 묶음 feature_count 합 ≤ 거품 라벨 'N곳' 합 ≤ 바깥쪽(화면 + 88px) 합, 거품 수 ≤ 바깥쪽 묶음 수, feature-map-empty 없음"
-    - "거품을 누르면 zoom ≥ +2(clusterFlyZoom = max(+2, 합침 풀림 줌), ≤ 17)로 다시 부르고, 그 응답에도 같은 라벨 합 검사"
+    - "거품을 누르면 포커스가 지도 캔버스에 남고 zoom ≥ +2(clusterFlyZoom = max(+2, 합침 풀림 줌), ≤ 17)로 다시 부르며, map-zoom-announcement = 확대 뒤 응답으로 만든 기대 문구(N = 좌표 있는 항목 + 묶음 feature_count 합), 그 응답에도 같은 라벨 합 검사"
   cleanup: []
   automation: scripted
   spec: specs/nearby/explore-map-server-clusters.live.spec.ts#NEAR-050
   notes: "#857 후속(#859). 예전 섞어 묶은 거품은 라이브러리가 확대해 증가 폭이 공용 확대와 달랐다 — 두 단계 이상(max(+2, 풀림 줌))은 공용 확대(notifyUserMove + clusterFlyZoom)를 탔다는 표지다."
+
+- id: NEAR-051
+  title: 탐색 지도 '지도 표식 건너뛰기' — 포커스를 받으면 보이고, Enter로 표식 층 뒤 도착점으로 가며 다음 Tab은 표식이 아니다
+  priority: P2
+  tags: [desktop, nearby]
+  preconditions:
+    - account: test@test.com (user)
+  data_sources: [map:in-bounds]
+  steps:
+    - 로그인 → /map → 127.25,37.1 z8('전체', 서버 묶음 거품이 있는 화면)
+    - feature-map-frame 안 링크 '지도 표식 건너뛰기'에 포커스 → Enter → Tab
+  expected:
+    - "링크가 포커스를 받으면 보인다(폭 > 40px)"
+    - "Enter 뒤 map-marker-skip-target이 포커스, 다음 Tab의 포커스는 .maplibregl-marker 안이 아니다"
+  cleanup: []
+  automation: scripted
+  spec: specs/nearby/explore-map-server-clusters.live.spec.ts#NEAR-051
+  notes: "#859 후속 — 줄인 화면의 지도 표식(거품·마커)은 각각 키보드 버튼이라 Tab을 수십 번 눌러야 지도를 지났다. 여행 지도의 같은 링크·도착점은 Vitest(TripMapView.categoryChips)가 본다. 묶음 확대 뒤 포커스(지도 캔버스)·알림은 NEAR-048·050."

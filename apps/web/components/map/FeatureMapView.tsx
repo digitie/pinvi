@@ -35,12 +35,20 @@ import {
 } from '@/components/map/vworldPrimitives';
 import { isAbortError } from '@/lib/abort';
 import {
+  ClientClusterBubble,
   ServerClusterBubbleLayer,
   type ServerClusterBubblePoint,
 } from '@/components/map/ServerClusterBubble';
 import {
+  MapMarkerSkipLink,
+  MapMarkerSkipTarget,
+  MapZoomAnnouncement,
+} from '@/components/map/MapMarkerKeyboard';
+import { useClusterZoomAnnouncement } from '@/lib/useClusterZoomAnnouncement';
+import {
   clusterFlyZoom,
   explorePointFromSearch,
+  shownPlaceCount,
   splitServerClusters,
   toExplorePoints,
   type ExploreMapPoint,
@@ -81,6 +89,8 @@ import {
 
 const DEFAULT_CENTER: [number, number] = [...DEFAULT_MAP_CENTER] as [number, number];
 const DEFAULT_ZOOM = DEFAULT_MAP_ZOOM;
+/** "지도 표식 건너뛰기" 도착점 id. */
+const MARKER_SKIP_TARGET_ID = 'feature-map-marker-skip-target';
 /** 자동 센터링 결정이 늦어도 지도가 빈 채로 남지 않도록 in-bounds 조회를 여는 상한. */
 const AUTO_CENTER_TIMEOUT_MS = 2_000;
 
@@ -176,6 +186,14 @@ function useFeatureMapViewModel({
     [],
   );
   const latestRequest = useRef(0);
+  // 묶음 확대 뒤 포커스(지도 캔버스)·알림("확대됨 — N곳 표시") — 여행 지도와 같은 훅(#860).
+  const {
+    announcement: zoomAnnouncement,
+    beginZoom: beginClusterZoom,
+    requestToken: clusterZoomToken,
+    settle: settleClusterZoom,
+    cancel: cancelClusterZoom,
+  } = useClusterZoomAnnouncement();
   const inBoundsAbort = useRef<AbortController | null>(null);
   const debounceTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const viewportCache = useRef<Map<string, ViewportCacheEntry<FeaturesInBoundsResponse>>>(
@@ -261,13 +279,17 @@ function useFeatureMapViewModel({
     const cacheKey = `${zoom}:${bbox}:${exploreFilterQueryKey(query)}`;
     const requestId = latestRequest.current + 1;
     latestRequest.current = requestId;
+    // 묶음 확대 알림 세대 — 누르기 전에 떠난 조회는 확대 뒤 화면을 알리지 않는다.
+    const zoomToken = clusterZoomToken();
     // 직전 in-flight 요청을 취소해 빠른 pan에서 superseded viewport 검색이 백엔드에
     // 쌓이지 않게 한다 (kor-travel-concierge #111 — abort 미전파 패턴 예방).
     inBoundsAbort.current?.abort();
 
     const cached = cachedViewport(viewportCache.current, cacheKey);
     if (cached) {
-      setPoints(toExplorePoints(cached));
+      const cachedPoints = toExplorePoints(cached);
+      setPoints(cachedPoints);
+      settleClusterZoom(shownPlaceCount(cachedPoints), zoomToken);
       setError(null);
       setLoading(false);
       setLoaded(true);
@@ -289,16 +311,20 @@ function useFeatureMapViewModel({
       );
       if (requestId !== latestRequest.current) return;
       rememberViewport(viewportCache.current, cacheKey, data);
-      setPoints(toExplorePoints(data));
+      const nextPoints = toExplorePoints(data);
+      setPoints(nextPoints);
+      settleClusterZoom(shownPlaceCount(nextPoints), zoomToken);
       setError(null);
       setLoaded(true);
     } catch (err) {
       if (isAbortError(err) || requestId !== latestRequest.current) return;
+      // 실패 — 기다리던 확대 알림을 지워 나중의 보통 이동이 "확대됨"을 알리지 않게 한다.
+      cancelClusterZoom(zoomToken);
       setError(err instanceof ApiError ? err.message : '지도 데이터를 불러오지 못했습니다.');
     } finally {
       setLoading((current) => (requestId === latestRequest.current ? false : current));
     }
-  }, [filterQueryRef]);
+  }, [cancelClusterZoom, clusterZoomToken, filterQueryRef, settleClusterZoom]);
 
   /**
    * T-368 — weather marker 전용 조회. `kor-travel-map`을 전혀 거치지 않는다(완전 분리,
@@ -503,21 +529,25 @@ function useFeatureMapViewModel({
     mapRef.current?.flyTo(zoom != null ? { center: [lon, lat], zoom } : { center: [lon, lat] });
   }, []);
 
-  /** 서버 묶음 거품(합친 거품이면 풀림 줌과 함께) → 따라가기를 끄고 그 자리로 확대. */
-  const zoomIntoServerCluster = useCallback(
+  /**
+   * 묶음 거품(서버 묶음·장소·날씨 클라이언트 묶음 — 합친 거품이면 풀림 줌과 함께) → 따라가기를 끄고 그 자리로 확대. 누른 거품은
+   * 사라지므로 포커스는 지도 캔버스로, 새 데이터가 오면 "확대됨 — N곳 표시"를 알린다(#860).
+   */
+  const zoomIntoCluster = useCallback(
     (lngLat: [number, number], expansionZoom: number | null) => {
       const map = mapRef.current;
       if (!map) return;
       notifyUserMove();
+      beginClusterZoom(map);
       flyTo(lngLat[0], lngLat[1], clusterFlyZoom(map.getZoom(), expansionZoom));
     },
-    [flyTo, notifyUserMove],
+    [beginClusterZoom, flyTo, notifyUserMove],
   );
 
   const handlePointClick = useCallback(
     (point: MapPoint) => {
       if (point.kind === 'cluster') {
-        zoomIntoServerCluster(point.lngLat, null);
+        zoomIntoCluster(point.lngLat, null);
         return;
       }
       setSelected(point);
@@ -525,7 +555,7 @@ function useFeatureMapViewModel({
       setSelectedWeatherMarker(null);
       // 모바일도 작은 미리보기 팝업이 먼저다 — 상세 시트는 팝업의 "상세보기"로 연다(ADR-056 개정, 2026-11-30).
     },
-    [zoomIntoServerCluster],
+    [zoomIntoCluster],
   );
 
   // 검색 결과(feature/my_poi/address/kakao/naver)로 지도를 이동. feature source면 마커도 선택.
@@ -703,7 +733,8 @@ function useFeatureMapViewModel({
     handleMapLoad,
     handlePointClick,
     handleSearchSelect,
-    zoomIntoServerCluster,
+    zoomIntoCluster,
+    zoomAnnouncement,
     handleViewportChange,
     loaded,
     loading,
@@ -752,7 +783,8 @@ function FeatureMapViewView0({ viewModel }: { viewModel: FeatureMapViewView0Mode
     handleMapLoad,
     handlePointClick,
     handleViewportChange,
-    zoomIntoServerCluster,
+    zoomIntoCluster,
+    zoomAnnouncement,
     openTransportDetail,
     points,
     requestCoord,
@@ -808,6 +840,8 @@ function FeatureMapViewView0({ viewModel }: { viewModel: FeatureMapViewView0Mode
           {/* 모바일: 확대/축소 버튼(오른쪽 위 컨트롤 묶음)을 검색창·칩 줄 아래로 내린다 — 칩 줄이 화면 끝까지
               닿고 버튼과 겹치지 않는다(검색 48px + 간격 8px + 칩 44px + 위 여백 8px = 108px, 컨트롤 자체 여백 10px).
               `!`(important): MapLibre CSS는 layer 밖이라 Tailwind utilities layer의 규칙을 특이도와 무관하게 이긴다. */}
+          {/* 지도 표식 건너뛰기(#860) — 표식 층 바로 앞, 도착점은 표식 층 바로 뒤. */}
+          <MapMarkerSkipLink targetId={MARKER_SKIP_TARGET_ID} />
           <div className="absolute inset-0 max-sm:[&_.maplibregl-ctrl-top-right]:top-[6.75rem]!">
             <VWorldMap
               apiKey={apiKey}
@@ -833,10 +867,19 @@ function FeatureMapViewView0({ viewModel }: { viewModel: FeatureMapViewView0Mode
               className="h-full w-full"
               unsupportedTileFallback={{ label: 'VWorld tile' }}
             >
+              {/* 장소 묶음 — 라이브러리 기본 확대 대신 같은 확대 길(따라가기 해제 + clusterFlyZoom, #860). */}
               <ClusterLayer
                 points={featurePoints}
                 radius={48}
                 maxZoom={15}
+                renderCluster={(cluster, count, index) => (
+                  <ClientClusterBubble
+                    cluster={cluster}
+                    count={count}
+                    index={index}
+                    onZoomInto={zoomIntoCluster}
+                  />
+                )}
                 renderMarker={(point) => {
                   const mapPoint = point as MapPoint;
                   const isSelected =
@@ -856,13 +899,21 @@ function FeatureMapViewView0({ viewModel }: { viewModel: FeatureMapViewView0Mode
               {/* 서버 묶음 — 여행 지도와 같은 층(화면 충돌은 장소 수 합으로 합치고, 개수 라벨이 늘 보인다). */}
               <ServerClusterBubbleLayer
                 clusters={serverClusterPoints}
-                onZoomInto={zoomIntoServerCluster}
+                onZoomInto={zoomIntoCluster}
               />
               {/* T-368 — kor-travel-weather 직접 조회. feature와 완전히 분리된 별도 layer다. */}
               <ClusterLayer
                 points={weatherPoints}
                 radius={48}
                 maxZoom={15}
+                renderCluster={(cluster, count, index) => (
+                  <ClientClusterBubble
+                    cluster={cluster}
+                    count={count}
+                    index={index}
+                    onZoomInto={zoomIntoCluster}
+                  />
+                )}
                 renderMarker={(point) => {
                   const weatherPoint = point as WeatherMapPoint;
                   const isSelected = weatherPoint.locationId === selectedWeatherMarker?.locationId;
@@ -903,6 +954,8 @@ function FeatureMapViewView0({ viewModel }: { viewModel: FeatureMapViewView0Mode
               )}
             </VWorldMap>
           </div>
+          <MapMarkerSkipTarget id={MARKER_SKIP_TARGET_ID} />
+          <MapZoomAnnouncement message={zoomAnnouncement.message} seq={zoomAnnouncement.seq} />
           <FeatureMapViewView0Part3 viewModel={viewModel} />
           {/* T-368 — VWorld 키 없는 CI에서도 weather marker 데이터를 검증할 수 있게 노출한다. */}
           <FeatureMapViewView0Part4 viewModel={viewModel} />

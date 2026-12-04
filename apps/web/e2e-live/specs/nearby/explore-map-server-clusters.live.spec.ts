@@ -24,8 +24,19 @@
 import { expect, test, type Page, type Response } from '@playwright/test';
 import { renderedMap, waitForCamera } from '../../helpers/mapCamera';
 import { loginAsUser, shot } from '../../helpers/live';
-import { explore, gotoExplore, isInBoundsResponse, readInBounds } from '../../helpers/search';
-import { clickableServerBubble, expectServerBubblesMatch } from '../../helpers/serverClusters';
+import {
+  desktopOnly,
+  explore,
+  gotoExplore,
+  isInBoundsResponse,
+  readInBounds,
+} from '../../helpers/search';
+import {
+  clickableServerBubble,
+  expectServerBubblesMatch,
+  expectedZoomAnnouncement,
+  serverClusterBubbles,
+} from '../../helpers/serverClusters';
 
 test.setTimeout(180_000);
 
@@ -132,13 +143,20 @@ test.describe('NEAR explore map — server cluster bubbles (merged by count sum,
         timeout: 45_000,
       });
       await bubble.click();
+      // 누른 거품은 확대로 사라진다 — 포커스는 body가 아니라 지도 캔버스에 남는다(#860).
+      await expect(explore.canvas(page)).toBeFocused();
       const nextRes = await next;
       expect(nextRes.status()).toBe(200);
+      const after = await readInBounds(nextRes);
+      // 새 상태를 화면 읽기 프로그램에 알린다(polite) — 수는 확대 뒤 응답에서 그리는 장소 수다(확대 전 화면의 수가 아니다).
+      await expect(frame(page).getByTestId('map-zoom-announcement')).toHaveText(
+        expectedZoomAnnouncement(after.items, after.clusterPoints),
+        { timeout: 15_000 },
+      );
       const nextZoom = zoomOf(nextRes);
       // 공용 확대 `clusterFlyZoom` = max(+2, 합침이 풀리는 줌), 상한 17 — 라이브러리 기본 확대가 아니다.
       expect(nextZoom - zoom, '거품을 누르면 적어도 두 단계 확대(clusterFlyZoom)').toBeGreaterThanOrEqual(2);
       expect(nextZoom).toBeLessThanOrEqual(17);
-      const after = await readInBounds(nextRes);
       const afterDrawn = await expectServerBubblesMatch(
         frame(page),
         after.clusterPoints,
@@ -151,5 +169,33 @@ test.describe('NEAR explore map — server cluster bubbles (merged by count sum,
       if (after.items.length + after.clusters > 0) await expect(explore.empty(page)).toHaveCount(0);
       await shot(page, 'NEAR-050', 'explore-rest-area-zoom-in');
     }
+  });
+
+  test("NEAR-051 탐색 지도 '지도 표식 건너뛰기' — 포커스를 받으면 보이고, 누르면 표식을 건너뛴 도착점으로 간다", async ({
+    page,
+  }) => {
+    desktopOnly();
+    await gotoExplore(page);
+    await jumpToView(page, allKinds);
+    // 건너뛸 표식이 있는 화면이다(z8 전체 = 서버 묶음 거품).
+    await expect(serverClusterBubbles(frame(page)).first()).toBeAttached({ timeout: 15_000 });
+
+    const link = frame(page).getByRole('link', { name: '지도 표식 건너뛰기' });
+    await link.focus();
+    await expect(link).toBeFocused();
+    // 평소 숨김(sr-only) — 포커스를 받으면 화면에 보인다(크기가 1px이 아니다).
+    const box = await link.boundingBox();
+    expect(box?.width ?? 0, '포커스 받은 건너뛰기 링크가 보인다').toBeGreaterThan(40);
+    await shot(page, 'NEAR-051', 'skip-link-focused');
+
+    await page.keyboard.press('Enter');
+    const target = frame(page).getByTestId('map-marker-skip-target');
+    await expect(target).toBeFocused();
+    // 다음 Tab은 지도 표식(마커 버튼)이 아니다.
+    await page.keyboard.press('Tab');
+    const inMarker = await page.evaluate(
+      () => document.activeElement?.closest('.maplibregl-marker') != null,
+    );
+    expect(inMarker, '건너뛴 뒤의 Tab은 지도 표식으로 돌아가지 않는다').toBe(false);
   });
 });

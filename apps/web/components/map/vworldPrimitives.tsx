@@ -24,6 +24,7 @@ import { isWebGLAvailable, mapFallbackCopy } from '@/lib/mapFallback';
 
 export type {
   ClusterPoint,
+  ClusterPointFeature,
   MapLibreEvent,
   MapLibreMap,
   MapMouseEvent,
