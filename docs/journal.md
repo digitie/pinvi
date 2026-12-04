@@ -13,7 +13,13 @@
 - Map client: `WeatherSection = current|forecasts`, `sections`를 늘 명시(생략 = 둘 다; Map은 생략을 "전부"로 읽는다), 빈 목록·요약은
   `ValueError`. 계약 시험은 PinVi 부분 ⊂ Map 계약 + `{current, forecasts}`를 핀. 해석 `selection_version`은 올리지 않았다(넓을 뿐 틀리지 않은
   옛 집합 — 올리면 배포 직후 전 행 재해석이 1.5초 예산에 몰린다).
-- 배선: `build_trip_view(weather_detail_client=)` — 소유자 view·공유 view 둘 다, Telegram planner(`summary_client`)도.
+- 배선: `build_trip_view(weather_detail_client=)` — 소유자 view·공유 view 둘 다. Telegram 일일 안내는 `summary_client=None`(리뷰 N6).
+- #862 리뷰 반영: B1 `MapWeatherBundle.current`·`daily_summaries`에 `= None`(Map 2단계가 키를 지워도 해석 유지, 계약 시험
+  `_MAP_OPTIONAL_FIELDS` + 키 없는 묶음 해석 시험). N1 요약 semaphore를 client(worker)당 하나·2자리로(상세 몫 2자리 남김). N2 고른 요약
+  위치를 Map 해석 행 `measurement_point["daily_summary"]`(7일)에 남겨 차가운 worker도 resolve 없이 배치만 — 다른 resolve 부분이
+  "모른다"여도 요약 선택은 남김, Map 해석이 행을 쓴 뒤(`rows_ready`)에 SQL `||`로 병합; 지표 `pinvi_trip_weather_summary_features_total
+  {outcome}`, 예산 초과 integration 시험. N3 `missing`이면 그 좌표 resolve 캐시(`forget_resolve`)와 남긴 선택 삭제. N8 §10.6에
+  `/nearest`·`/locations/{id}`만 가르는 읽기 전용 명령.
 - vendored weather OpenAPI는 그대로(상세가 이미 `daily_summaries`·`daily_days` 사용).
 - 시험: unit `test_trip_weather_summaries.py`(창·선택 하나·같은 좌표 한 번·없음/모름 구분·청크/세대/부분 실패·상한), Map client sections
   명시·거절, 계약 핀; integration `test_weather_via_map.py` trip view(Map 배치 `current,forecasts`만·요약 값은 weather 직결 값·client 없음/

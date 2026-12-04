@@ -726,11 +726,14 @@ class _WeatherDetail:
         *,
         daily: Callable[[str], dict[str, Any]] | None = None,
         batch: Callable[[list[str]], httpx.Response] | None = None,
+        delay_seconds: float = 0.0,
     ) -> None:
         self.requests: list[httpx.Request] = []
 
-        def handle(request: httpx.Request) -> httpx.Response:
+        async def handle(request: httpx.Request) -> httpx.Response:
             self.requests.append(request)
+            if delay_seconds:
+                await asyncio.sleep(delay_seconds)
             if request.url.path == "/v1/service/weather/resolve":
                 return httpx.Response(200, json=fxd.resolve_body())
             assert request.url.path == "/v1/service/weather/locations/batch"
@@ -751,6 +754,108 @@ class _WeatherDetail:
 
     def batch_bodies(self) -> list[dict[str, Any]]:
         return [json.loads(r.content) for r in self.requests if r.url.path.endswith("/batch")]
+
+    def resolve_count(self) -> int:
+        return len([r for r in self.requests if r.url.path.endswith("/resolve")])
+
+
+def _summary_outcome(outcome: str) -> float:
+    from prometheus_client import REGISTRY
+
+    value = REGISTRY.get_sample_value(
+        "pinvi_trip_weather_summary_features_total", {"outcome": outcome}
+    )
+    return value or 0.0
+
+
+async def test_trip_view_summary_slower_than_budget_is_unavailable_and_counted(
+    session_factory: Any,
+) -> None:
+    """요약만 view 예산 안에 오지 않으면 지난 날은 `unavailable`(지어낸 `no_data` 아님)이고 지표에 남는다(#862 리뷰 N2)."""
+    settings.pinvi_kor_travel_map_weather_enabled = True
+    original_budget = settings.pinvi_trip_view_weather_budget_seconds
+    settings.pinvi_trip_view_weather_budget_seconds = 0.5
+    try:
+        past = datetime.now(KST).date() - timedelta(days=2)
+        fake = _Map(_nearest_then_batch())
+        detail = _WeatherDetail(delay_seconds=2.0)
+        before = _summary_outcome("budget_exceeded")
+        feature_id = f"fs_{uuid.uuid4().hex[:8]}"
+        view = await _trip_view(
+            session_factory,
+            pois=[(1, past, feature_id)],
+            map_client=fake.client,
+            weather_client=None,
+            weather_detail_client=detail.client,
+        )
+        assert _day(view, 1)["weather_by_feature_id"][feature_id] == {"state": "unavailable"}
+        assert _summary_outcome("budget_exceeded") == before + 1
+    finally:
+        settings.pinvi_trip_view_weather_budget_seconds = original_budget
+
+
+async def test_trip_view_persists_summary_pick_and_next_view_skips_resolve(
+    session_factory: Any,
+) -> None:
+    """고른 요약 위치를 Map 해석 행에 남기고, 다음 view(차가운 worker — 새 client)는 resolve 없이 배치만 부른다."""
+    settings.pinvi_kor_travel_map_weather_enabled = True
+    past = datetime.now(KST).date() - timedelta(days=2)
+    fake = _Map(_nearest_then_batch())
+    feature_id = f"fk_{uuid.uuid4().hex[:8]}"
+    first = _WeatherDetail()
+    view = await _trip_view(
+        session_factory,
+        pois=[(1, past, feature_id)],
+        map_client=fake.client,
+        weather_client=None,
+        weather_detail_client=first.client,
+    )
+    assert _day(view, 1)["weather_by_feature_id"][feature_id]["state"] in {"found", "no_data"}
+    assert first.resolve_count() == 1
+    row = await _link(session_factory, feature_id)
+    assert row.measurement_point is not None
+    assert row.measurement_point["daily_summary"]["location_id"] == fxd.LOC_KMA
+    assert row.measurement_point["resolved_via"] == "kor_travel_map"
+
+    cold = _WeatherDetail()
+    before = _summary_outcome("persisted")
+    await _trip_view(
+        session_factory,
+        pois=[(1, past, feature_id)],
+        map_client=fake.client,
+        weather_client=None,
+        weather_detail_client=cold.client,
+    )
+    assert cold.resolve_count() == 0
+    assert [b["location_ids"] for b in cold.batch_bodies()] == [[fxd.LOC_KMA]]
+    assert _summary_outcome("persisted") == before + 1
+
+
+async def test_trip_view_missing_persisted_pick_is_cleared(session_factory: Any) -> None:
+    settings.pinvi_kor_travel_map_weather_enabled = True
+    past = datetime.now(KST).date() - timedelta(days=2)
+    fake = _Map(_nearest_then_batch())
+    feature_id = f"fm_{uuid.uuid4().hex[:8]}"
+    await _trip_view(
+        session_factory,
+        pois=[(1, past, feature_id)],
+        map_client=fake.client,
+        weather_client=None,
+        weather_detail_client=_WeatherDetail().client,
+    )
+    assert "daily_summary" in ((await _link(session_factory, feature_id)).measurement_point or {})
+    gone = _WeatherDetail(batch=lambda ids: httpx.Response(200, json=fxd.batch_body([], ids)))
+    view = await _trip_view(
+        session_factory,
+        pois=[(1, past, feature_id)],
+        map_client=fake.client,
+        weather_client=None,
+        weather_detail_client=gone.client,
+    )
+    assert _day(view, 1)["weather_by_feature_id"][feature_id] == {"state": "unavailable"}
+    point = (await _link(session_factory, feature_id)).measurement_point or {}
+    assert "daily_summary" not in point
+    assert point["resolved_via"] == "kor_travel_map"
 
 
 def _day(view: dict[str, Any], day_index: int) -> dict[str, Any]:

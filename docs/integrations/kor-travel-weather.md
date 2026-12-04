@@ -1229,12 +1229,20 @@ kor-travel-weather service 표면에서 직접 읽는다(`app/services/trip_weat
 그대로다(Map 배치 + weather `/markers`). 단건 카드(`weather_card.py`)는 원래 요약을 읽지 않는다.
 
 - **위치 선택**: 좌표마다 `GET /v1/service/weather/resolve`(20 → 50 → 100 km, client의 10분 캐시)의 **`daily_summaries` 선택**(요약이
-  실제로 있는 가장 가까운 위치) 하나 — 상세(§10.3)와 같은 resolve다. 같은 좌표는 한 view에서 한 번만 묻는다.
+  실제로 있는 가장 가까운 위치) 하나 — 상세(§10.3)와 같은 resolve다. 같은 좌표는 한 view에서 한 번만 묻는다. 고른 위치는 Map 해석
+  캐시 행(`weather_location_links.measurement_point["daily_summary"] = {location_id, resolved_at}`, 7일, 좌표 일치)에 남겨 다음 view —
+  차가운 worker 포함 — 는 resolve 없이 배치만 부른다. resolve의 다른 부분이 "모른다"여도 요약 선택이 `ok`면 남긴다(client의 10분
+  캐시는 그런 해석을 캐시하지 않는다). 선택은 그 view의 Map 해석이 행을 쓴 뒤에 남긴다(행이 없으면 다음 view). Map 해석이 행을 다시
+  쓰면(7일 TTL·좌표 변경) 남긴 선택도 사라져 다시 고른다. 배치가 고른 위치를 `missing`(세대가 바뀌었다)으로 답하면 그 좌표의 resolve
+  캐시와 남긴 선택을 지운다.
 - **값**: 고른 위치들(중복 제거, 50곳씩)을 `POST /v1/service/weather/locations/batch`(`sections=["daily_summaries"]`, `daily_days` = 가장 이른
   지난 일자부터 오늘 + 하루 여유, 상한 14)로 읽는다. 오늘 포함 14일보다 오래된 일자는 weather 보존 밖이라 묻지 않는다(확인된 없음 —
   종전 Map 14일과 같다).
-- **예산**: 요약은 좌표만 있으면 되므로 Map 해석과 **동시에** 자기 task로 시작한다. view는 자기 예산(기본 1.5초)만큼만 기다리고,
-  늦은 조회는 상한 25초까지 뒤에서 끝나 resolve 캐시를 채운다(다음 view가 쓴다). 지난 여행(오늘 이후 일자 없음)은 관측·예보·특보가
+- **예산·동시성**: 요약은 좌표만 있으면 되므로 Map 해석과 **동시에** 자기 task로 시작한다. view는 자기 예산(기본 1.5초)만큼만
+  기다리고, 늦은 조회는 상한 25초까지 뒤에서 끝나 resolve 캐시와 남긴 선택을 채운다(다음 view가 쓴다). trip 요약은 weather 상세
+  client의 worker당 동시 4자리 중 **worker 전체에서 2자리**만 쓴다(모든 view·task가 나누는 semaphore) — 나머지는 사용자가 연 상세의
+  몫이라 요약이 몰려도 상세가 `BULKHEAD_FULL`이 되지 않는다. 결과는 지표 `pinvi_trip_weather_summary_features_total{outcome}`
+  (`persisted`·`resolved`·`none`·`unknown`·`budget_exceeded`·`no_client`)와 로그 `trip_weather_batch.summary_budget_exceeded`로 본다. 지난 여행(오늘 이후 일자 없음)은 관측·예보·특보가
   어느 날짜에도 들지 않으므로 Map 배치와 `/markers`를 부르지 않는다.
 - **"모른다"**(그 날 다른 값이 없으면 `unavailable`, 앞날에는 영향 없음): weather 상세 client 없음(token 미설정), resolve 실패, 선택이
   `not_loaded`·`unavailable`, 그 위치의 청크 실패·`missing`(세대 어긋남)·요약 부분 `not_loaded`·`unavailable`, view 예산 초과.
@@ -1242,7 +1250,11 @@ kor-travel-weather service 표면에서 직접 읽는다(`app/services/trip_weat
 - **Map에 요약 0건 보장**: `kor_travel_map_weather.WeatherSection`이 `current`·`forecasts`뿐이고, Map client는 `sections`를 늘 명시해서
   보낸다(인자 생략 = `current,forecasts`; Map은 생략을 "전부"로 읽으므로 빈 목록·생략을 보내지 않는다, 다른 값은 `ValueError`).
   해석기(`weather_map_resolver.RESOLVER_SECTIONS`)도 같은 둘만 묻는다. 계약 시험이 PinVi 부분 = `{current, forecasts}` ⊂ Map 계약을 핀한다.
-- 공유 화면(링크로 보는 여행)과 Telegram 일일 안내도 같은 경로다(서버가 읽는다 — 상세 라우트는 여전히 멤버 전용).
+- 공유 화면(링크로 보는 여행)도 같은 경로다(서버가 읽는다 — 상세 라우트는 여전히 멤버 전용). Telegram 일일 안내는 요약을 읽지
+  않는다(`summary_client=None` — 오늘·내일 예보용이고 아침 발송 때는 끝난 구간이 없다. 오늘은 관측·예보가 있어 내용이 같다).
+- **Map 묶음 해석은 `daily_summaries`·`current` 키가 없어도 된다**(`MapWeatherBundle`의 두 필드 `= None`). 2단계가 Map 묶음에서
+  `daily_summaries` 키를 지워도 PinVi 해석이 깨지지 않는다 — 계약 시험이 키 없는 묶음을 해석하고, 재vendor 때 그 필드가 Map 계약에서
+  빠져도 통과하게(`_MAP_OPTIONAL_FIELDS`) 핀했다. 같은 모델을 쓰는 weather 상세 묶음은 계속 요약을 준다.
 - vendored weather service OpenAPI(`kor-travel-weather-detail-openapi.json`)는 그대로다 — 상세가 이미 `daily_summaries`·`daily_days`를 쓴다.
 
 **배포 뒤 확인**(PinVi 배포 절차는 [runbooks/deploy.md](../runbooks/deploy.md)):
@@ -1253,10 +1265,22 @@ kor-travel-weather service 표면에서 직접 읽는다(`app/services/trip_weat
    `/v1/service/weather/locations/batch` 행이 생긴다.
 3. **Map이 PinVi로부터 받는 `daily_summaries` 요청 0건**(Map 쪽은 읽기만 — Map `/v1/service/weather/*`의 소비자는 PinVi뿐이다, 설계 §9 표):
    - GET 표면(`/nearest`·`/locations/{id}`)은 `sections`가 query라 Map API 컨테이너의 uvicorn 접근 로그(Map entrypoint는 끄지 않는다 —
-     기본 켜짐, 2026-12-05 Map `origin/main` `docker/api-entrypoint.sh` 기준)에 남는다. n150에서
-     `docker logs --since <배포 시각> <map-api 컨테이너> 2>&1 | grep '/v1/service/weather/' | grep -c 'sections=daily_summaries'`가 0이어야
-     하고, `sections=` 없는 `/nearest`·`/locations/{id}` 요청도 0이어야 한다(생략은 Map에서 "전부" = 요약 포함). 컨테이너 이름은
-     Manager registry(`docker ps --format '{{.Names}}' | grep -i map`)에서 고른다.
+     기본 켜짐, 2026-12-05 Map `origin/main` `docker/api-entrypoint.sh` 기준, 형식 `"GET /경로?query HTTP/1.1" 200`)에 남는다. n150에서
+     읽기만 한다(`/locations?near=`·`?bbox=` 목록과 `POST /locations/batch`는 `sections`가 없는 것이 정상이라 대상에서 뺀다):
+
+     ```bash
+     C="$(docker ps --format '{{.Names}}' | grep -iE 'map.*api' | head -n1)"   # Manager registry의 Map API 컨테이너
+     SINCE='2026-12-06T00:00:00'                                               # PinVi 배포 시각(UTC)
+     get_lines() {   # Map에 온 GET /nearest·/locations/{id} 접근 로그 줄만
+       docker logs --since "$SINCE" "$C" 2>&1 |
+         grep -E '"GET /v1/service/weather/(nearest|locations/[^/?" ]+)(\?[^" ]*)? HTTP'
+     }
+     get_lines | wc -l                              # 표본 수(0이면 그 사이 GET 요청이 없었다 — 판정 보류)
+     get_lines | grep -c 'sections=daily_summaries' # 0이어야 한다
+     get_lines | grep -vc 'sections='               # 0이어야 한다(생략 = Map에서 "전부" = 요약 포함)
+     ```
+
+     `locations/[^/?" ]+`는 `/locations/{id}`만 맞는다(`/locations?near=`·`/locations/batch`(POST)는 맞지 않는다).
    - `POST /v1/service/weather/locations/batch`는 `sections`가 본문이라 Map 접근 로그로는 가를 수 없다. 배포한 PinVi revision(Manager
      `.env`의 `PINVI_SOURCE_REVISION`)이 이 변경을 담는지로 판정한다 — 이 revision의 PinVi는 타입·client 검사로 Map에 요약을 보낼 수 없다.
    - 2단계(Map `T-STATE-WEATHER-DAILY-RETIRE`)가 Map에서 `daily_summaries` 부분을 없애면 옛 PinVi의 요청은 422로 드러난다 — 그 전에 이

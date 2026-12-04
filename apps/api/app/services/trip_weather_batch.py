@@ -81,11 +81,16 @@ from app.clients.kor_travel_weather import (
     kor_travel_weather_call_deadline,
 )
 from app.clients.kor_travel_weather_detail import KorTravelWeatherDetailClient
+from app.db import session as db_session
 from app.db.session import release_read_connection
 from app.models.poi import TripDayPoi
 from app.services.trip_weather_summaries import (
+    SUMMARY_OUTCOMES,
+    SummaryWindow,
     TripSummaries,
     fetch_trip_summaries,
+    load_persisted_picks,
+    persist_picks,
     summary_window,
 )
 from app.services.weather_location_resolver import (
@@ -508,6 +513,60 @@ async def _resolve_all_via_map(
     return found
 
 
+async def _summaries_and_persist(
+    client: KorTravelWeatherDetailClient | None,
+    coords: Mapping[str, tuple[float, float]],
+    window: SummaryWindow,
+    *,
+    known: Mapping[str, str],
+    now: datetime,
+    rows_ready: asyncio.Event,
+) -> TripSummaries:
+    """요약을 읽고, 새로 고른·틀린 선택을 Map 해석 캐시 행에 반영한다(자기 세션 — 분리 task라 요청 세션을 쓰지 않는다).
+
+    선택은 Map 해석 행에 남기므로 그 행이 써진 뒤(``rows_ready`` — view의 Map 해석이 끝남)에 쓴다. 차가운 view에서는 Map
+    해석이 요약과 동시에 돌아 행이 아직 없을 수 있다. view가 먼저 끝나도 이 task는 끝까지 가서 선택을 남긴다 — 차가운
+    worker의 다음 view는 resolve 없이 배치만 부른다.
+    """
+    summaries = await fetch_trip_summaries(client, coords, window, known=known)
+    if summaries.new_picks or summaries.stale_features:
+        try:
+            await asyncio.wait_for(rows_ready.wait(), timeout=_ROWS_READY_WAIT_SECONDS)
+        except TimeoutError:
+            pass  # 행이 없으면 갱신이 0행일 뿐이다.
+        async with db_session.async_session_factory() as session:
+            await persist_picks(session, summaries, coords, now=now)
+    return summaries
+
+
+#: 요약 task가 Map 해석 행을 기다리는 상한(초) — 해석이 view 예산 밖으로 늘어져도 task가 매달리지 않게.
+_ROWS_READY_WAIT_SECONDS = 30.0
+
+
+def _count_summary_outcomes(
+    coords: Mapping[str, tuple[float, float]],
+    summaries: TripSummaries,
+    *,
+    known: Mapping[str, str],
+    client_present: bool,
+    timed_out: bool,
+) -> None:
+    for feature_id in coords:
+        if timed_out:
+            outcome = "budget_exceeded"
+        elif not client_present:
+            outcome = "no_client"
+        elif feature_id in summaries.unknown_features:
+            outcome = "unknown"
+        elif feature_id not in summaries.location_by_feature:
+            outcome = "none"
+        elif feature_id in known:
+            outcome = "persisted"
+        else:
+            outcome = "resolved"
+        SUMMARY_OUTCOMES.labels(outcome=outcome).inc()
+
+
 def _summaries_by_card_key(
     found: Mapping[str, WeatherLocationFound], summaries: TripSummaries
 ) -> tuple[dict[str, list[WeatherFact]], set[str]]:
@@ -576,15 +635,31 @@ async def build_trip_weather_via_kor_travel_map(
             for feature_id, days in pending.feature_days.items()
             if any(d in window.dates for _di, d in days)
         }
-        # 요약은 좌표만 있으면 된다 — Map 해석을 기다리지 않고 지금 시작한다. 자기 task(요청 문맥과 분리)로 끝까지 가서
-        # resolve 캐시를 채운다(view가 먼저 끝나도 다음 view가 쓴다). view는 예산만큼만 기다린다.
-        summary_task = (
-            _detached(fetch_trip_summaries(summary_client, summary_coords, window))
-            if summary_coords
-            else None
-        )
+        # 요약은 좌표만 있으면 된다 — Map 해석을 기다리지 않고 지금 시작한다. 남긴 선택(Map 해석 캐시 행)은 한 쿼리로
+        # 읽어 resolve를 건너뛴다. 자기 task(요청 문맥과 분리)로 끝까지 가서 resolve 캐시와 남긴 선택을 채운다(view가 먼저
+        # 끝나도 다음 view가 쓴다). view는 예산만큼만 기다린다.
+        known: dict[str, str] = {}
+        rows_ready = asyncio.Event()
+        summary_task: asyncio.Task[TripSummaries] | None = None
+        if summary_coords:
+            if summary_client is not None:
+                known = await load_persisted_picks(db, summary_coords, now=now)
+                await release_read_connection(db)
+            summary_task = _detached(
+                _summaries_and_persist(
+                    summary_client,
+                    summary_coords,
+                    window,
+                    known=known,
+                    now=now,
+                    rows_ready=rows_ready,
+                )
+            )
 
-        found = await _resolve_all_via_map(pending, db, map_client, deadline=deadline)
+        try:
+            found = await _resolve_all_via_map(pending, db, map_client, deadline=deadline)
+        finally:
+            rows_ready.set()
         if not found:
             return pending.result()
 
@@ -636,13 +711,25 @@ async def build_trip_weather_via_kor_travel_map(
 
         summaries = TripSummaries()
         if summary_task is not None:
+            timed_out = False
             try:
                 async with asyncio.timeout_at(deadline):
                     summaries = await asyncio.shield(summary_task)
             except TimeoutError:
                 # 요약만 늦었다 — 그 날짜들은 모른다(값이 없으면 `unavailable`). 늦은 조회는 뒤에서 끝나 캐시를 채운다.
-                logger.warning("trip_weather_batch.summary_budget_exceeded — 요약은 모른다")
+                logger.warning(
+                    "trip_weather_batch.summary_budget_exceeded — 요약은 모른다",
+                    extra={"features": len(summary_coords)},
+                )
+                timed_out = True
                 summaries = TripSummaries.all_unknown(list(summary_coords))
+            _count_summary_outcomes(
+                summary_coords,
+                summaries,
+                known=known,
+                client_present=summary_client is not None,
+                timed_out=timed_out,
+            )
 
         values_by_location: dict[str, list[WeatherFact]] = {}
         location_failed: dict[str, bool] = {}

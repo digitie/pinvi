@@ -188,3 +188,60 @@ async def test_cap_exceeded_is_unknown(monkeypatch: Any) -> None:
     client, _seen = _client(_router())
     result = await ts.fetch_trip_summaries(client, {"f-a": _SEOUL}, _window())
     assert result.unknown_features == {"f-a"}
+
+
+async def test_known_pick_skips_resolve_and_new_picks_are_reported() -> None:
+    client, seen = _client(_router())
+    result = await ts.fetch_trip_summaries(
+        client, {"f-a": _SEOUL, "f-b": _BUSAN}, _window(), known={"f-a": "kma-grid-known"}
+    )
+    resolves = [r for r in seen if r.url.path == _RESOLVE]
+    assert [float(r.url.params["lat"]) for r in resolves] == [_BUSAN[0]]
+    [batch] = [json.loads(r.content) for r in seen if r.url.path == _BATCH]
+    assert sorted(batch["location_ids"]) == sorted(["kma-grid-known", fx.LOC_KMA])
+    # 새로 고른 것만 남긴다(이미 남긴 것은 다시 쓰지 않는다).
+    assert result.new_picks == {"f-b": fx.LOC_KMA}
+    assert result.stale_features == set()
+
+
+async def test_summary_pick_is_kept_even_when_other_resolve_parts_are_unknown() -> None:
+    """resolve의 다른 부분이 "모른다"여도 요약 선택이 `ok`면 쓰고 남긴다(client 캐시는 그런 해석을 캐시하지 않는다)."""
+    body = fx.resolve_body(picks={"current": ("not_loaded", None)})
+    client, _seen = _client(_router(resolve=lambda r: httpx.Response(200, json=body)))
+    result = await ts.fetch_trip_summaries(client, {"f-a": _SEOUL}, _window())
+    assert result.unknown_features == set()
+    assert result.new_picks == {"f-a": fx.LOC_KMA}
+
+
+async def test_missing_pick_evicts_resolve_cache_and_marks_persisted_pick_stale() -> None:
+    client, seen = _client(
+        _router(batch=lambda ids: httpx.Response(200, json=fx.batch_body([], ids)))
+    )
+    # 1) 남긴 선택이 지금 세대에 없다 — 지울 것으로 알린다.
+    result = await ts.fetch_trip_summaries(client, {"f-a": _SEOUL}, _window(), known={"f-a": "x"})
+    assert result.unknown_features == {"f-a"}
+    assert result.stale_features == {"f-a"}
+    assert result.new_picks == {}
+    # 2) 새로 고른 선택이 missing — resolve 캐시를 지워 다음 호출이 다시 묻는다.
+    for _ in range(2):
+        result = await ts.fetch_trip_summaries(client, {"f-b": _BUSAN}, _window())
+        assert result.unknown_features == {"f-b"}
+        assert result.new_picks == {}
+    assert len([r for r in seen if r.url.path == _RESOLVE]) == 2
+
+
+def test_persisted_pick_parsing_respects_ttl_and_shape() -> None:
+    now = datetime.now(KST)
+    fresh = {"daily_summary": {"location_id": "kma-1", "resolved_at": now.isoformat()}}
+    old = {
+        "daily_summary": {
+            "location_id": "kma-1",
+            "resolved_at": (now - ts.PICK_TTL - timedelta(minutes=1)).isoformat(),
+        }
+    }
+    naive = {"daily_summary": {"location_id": "kma-1", "resolved_at": "2026-12-05T00:00:00"}}
+    assert ts._parse_pick(fresh, now=now) == "kma-1"
+    assert ts._parse_pick(old, now=now) is None
+    assert ts._parse_pick(naive, now=now) is None
+    assert ts._parse_pick({"resolved_via": "kor_travel_map"}, now=now) is None
+    assert ts._parse_pick(None, now=now) is None
