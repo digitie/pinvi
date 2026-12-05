@@ -5,6 +5,16 @@
 > **상태(중대 변화)**: 2026-06-08 기준 **kor-travel-map이 운영급 HTTP API를 이미 구축했다.**
 > 더 이상 "목표/aspirational"이 아니라 **실재하는 계약**이다 — ADR-026/027(DEC-01=B)
 > 의 전제가 충족됨.
+> **2026-12-05 재vendor (user·admin/full, Map #1639 주유소 짝 — T-FUEL-STATION-REF ②)**: Map
+> `3799e0d2691f6a7869af0368409b6735f5ca6d6b`. n150 회전(Map 3799e0d2 + PinVi ef4794c0)이 preflight "rotation pair
+> contract admin digest differs"(계약 537ac006… ≠ Map b6bfe00e…)로 거절돼 맞춘다. user
+> `1210f2af3ab4d99fdb6a477b47f59ed27f3e5a444cb6d34b5c01b2f01999173e`, admin(full)
+> `b6bfe00ec741b68743fc819abdea88ab2f714487ab134ea3158303f338009d51`, service `1da81cc1…` 불변(service 핀·revision은
+> `acf20df8` 그대로 — #824 선례). `acf20df8..3799e0d2`의 OpenAPI 변경은 additive뿐: `FuelStationTransportRef`가
+> `transport_ref` 판별 union에 더해졌고(아래 "재vendor 전" 단언을 뒤집어 union·소비 필드 표에 `fuel_station` 고정),
+> `visitor_info_supplements`·`ProviderVisitorSupplement` 설명문 갱신(Map이 provider 보조 안내를 채우기 시작), admin
+> dedup 검토 `match_rule` enum에 `score_or_proximity`(PinVi 미소비). 앱 코드 변경 없음.
+>
 > **2026-12-05 주유소 장소 ↔ transport 주유소 (Map #1639, 재vendor 전)**: Map #1639(#1635 위에 쌓임, open)가
 > `FeatureDetailResponse.transport_ref`에 `FuelStationTransportRef`(`kind="fuel_station"`, `natural_key` = OpiNet uni_id,
 > `state_feature_id` = Map 주유소 상태 id, extra=forbid)를 더한다. PinVi는 #849 휴게소처럼 vendor 전에 선택으로 먼저 받는다 —
