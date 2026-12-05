@@ -1,3 +1,15 @@
+## 2026-12-05 (claude) — Map `3799e0d2` user·admin/full 재vendor — 주유소 transport_ref 짝(T-FUEL-STATION-REF ②)
+
+- n150 회전(Map 3799e0d2 + PinVi ef4794c0)이 preflight "rotation pair contract admin digest differs"(계약 537ac006… ≠ Map
+  b6bfe00e…)로 거절됐다. Map #1639가 OpenAPI를 바꿨는데 PinVi vendored 계약은 acf20df8이었다.
+- `openapi.json`·`openapi.user.json`을 Map `3799e0d2`에서 byte-exact로 vendor(git blob id 일치 확인). admin(full) b6bfe00e…(= Manager
+  preflight가 `git show <rev>:packages/kor-travel-map-api/openapi.json`의 sha256으로 계산하는 값), user 1210f2af…, service
+  1da81cc1… 불변 — service 핀·revision은 `acf20df8` 그대로(#824 선례). 핀(`_kor_travel_map_snapshot_pin`·admin 리터럴·user 계약
+  시험) + `generate_m05_pair_contract.py --write`.
+- 계약 시험: transport_ref 판별 union 다섯 갈래 + `FuelStationTransportRef` 소비 필드 표, "vendored 밖" 단언을 "상태 id에 Map 패턴
+  없음"으로 뒤집었다(휴게소와 같은 모양). 그 밖 변경은 설명문과 admin dedup `match_rule` enum(`score_or_proximity`, PinVi 미소비).
+- 시험: 계약·M05·feature_detail·transport 계약 단위 246 통과(로컬 전용 live-sibling 비교는 Map 3799e0d2 user 파일을 env로 주어 통과).
+
 ## 2026-12-05 (claude) — 주유소 장소 상세 유가 칸(Map #1639 `transport_ref.kind="fuel_station"`, T-FUEL-STATION-REF ①)
 
 - 문제: 검색 결과(또는 PG 장소 카드)로 주유소를 열면 유가가 없는 기본 카드였다 — 유가 시트(`TransportDetailDialog`)는 교통 레이어

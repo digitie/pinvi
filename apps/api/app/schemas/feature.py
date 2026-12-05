@@ -483,8 +483,7 @@ class RestAreaTransportRef(BaseModel):
 
 
 class FuelStationTransportRef(BaseModel):
-    """주유소(06020000) — Map 주유소 상태 id(Map #1639). 아직 vendored 계약 밖이라 선택으로 받는다(휴게소 #849와 같은
-    방식 — Map #1639 머지 뒤 재vendor). `state_feature_id`로 `/transport/fuel-stations/{id}`를 바로 부른다 — 검색·PG
+    """주유소(06020000) — Map 주유소 상태 id(Map #1639, Map 3799e0d2 재vendor로 계약 시험이 고정). `state_feature_id`로 `/transport/fuel-stations/{id}`를 바로 부른다 — 검색·PG
     장소 카드로 연 주유소도 교통 레이어 마커 시트와 같은 유가 칸을 본다. PG place `feature_id`(UUID)와 다른 이름공간이다."""
 
     kind: Literal["fuel_station"] = "fuel_station"

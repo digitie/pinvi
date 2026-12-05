@@ -1,3 +1,9 @@
+## 2026-12-05 (claude) — Map `3799e0d2` user·admin/full 재vendor(T-FUEL-STATION-REF ②) — 다음 한 작업
+
+- 브랜치 `claude/map-openapi-3799e0d2`. 회전 짝(Map 3799e0d2 + PinVi ef4794c0)이 preflight "rotation pair contract admin digest
+  differs"(537ac006… ≠ b6bfe00e…)로 거절돼 맞췄다. 세부는 journal 같은 날짜 항목.
+- 다음 한 작업: 머지 뒤 이 머지 커밋을 PinVi 회전 짝으로 다시 preflight → 회전 → T-FUEL-STATION-REF ③(prod 검색 → 주유소 유가 확인).
+
 ## 2026-12-05 (claude) — 주유소 장소 상세 유가 칸(T-FUEL-STATION-REF ①) — 다음 한 작업
 
 - 브랜치 `claude/fuel-station-transport-ref`(origin/main 위), PR #863(draft, CI green — 신규 mocked e2e 4건 map-canvas에서 통과). 세부는 journal 같은 날짜 항목.
