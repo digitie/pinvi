@@ -1,10 +1,10 @@
-## 2026-12-12 (claude) — kor-travel-common 핀 `9c2952e`(0.1.0.dev6, heartbeat 모듈) — H1 B
+## 2026-12-12 (claude) — kor-travel-common 핀 `291cc6d`(0.1.0.dev6, heartbeat 모듈) — H1 B
 
 - 목적: Dagster code-server healthcheck가 30초마다 새 Python을 띄워 grpc를 import하던 inline probe를 heartbeat 파일
   (`python -m kortravelcommon.heartbeat run --file /tmp/kt-heartbeat --probe kortravelcommon.dagster_heartbeat:code_server_probe
   -- dagster code-server start ...` + `["CMD","find","/tmp/kt-heartbeat","-mmin","+2","-exec","false","{}","+"]`)로 바꾸려면
   PinVi Dagster 이미지(= code-server 이미지)에 그 모듈이 있어야 한다.
-- `apps/api`·`apps/etl` pyproject 핀 `aefdc86`(dev3) → `9c2952e`(dev6, Common PR #111 head, **미머지**), `uv lock`은
+- `apps/api`·`apps/etl` pyproject 핀 `aefdc86`(dev3) → `291cc6d`(dev6, Common PR #111 head, **미머지**), `uv lock`은
   kor-travel-common 한 줄만 바뀐다(새 필수 의존성 없음 — dev6의 새 extra `prometheus`는 쓰지 않는다).
 - PinVi 저장소에는 code-server 정의가 없다(운영 정의는 Manager compose `pinvi-dagster-code-server`). command·healthcheck 전환은
   Manager 짝 PR이 한다. 이 PR은 핀만.
