@@ -1,3 +1,8 @@
+## 2026-12-12 (claude) — kor-travel-common 핀 9c2952e(heartbeat, H1 B) — 다음 한 작업
+
+- 브랜치 `claude/h1-common-heartbeat-pin`. 세부는 journal 같은 날짜 항목.
+- 다음 한 작업: Common #111 머지 → 그 머지 커밋으로 재핀(`uv lock`) → 머지 → Manager `pinvi-dagster-code-server` heartbeat 전환과 함께 배포.
+
 ## 2026-12-05 (claude) — Map `3799e0d2` user·admin/full 재vendor(T-FUEL-STATION-REF ②) — 다음 한 작업
 
 - 브랜치 `claude/map-openapi-3799e0d2`. 회전 짝(Map 3799e0d2 + PinVi ef4794c0)이 preflight "rotation pair contract admin digest
