@@ -34,8 +34,8 @@ Bot API의 양의 retry_after와 backoff를 오류 관측 시각부터 적용한
 
 ## planner run gate (2026-11-24)
 
-- schedule tick은 매분 그대로다(사용자가 고른 KST 분·특보 30분 창). tick마다 `GET /internal/telegram/plan/pending`을 먼저 불러 `due`일 때만 run을 띄운다. 동의 사용자가 없거나 이미 적재를 마친 분에는 tick이 SKIPPED로 끝나고 run이 생기지 않는다(이전에는 하루 약 1,400 run, 공유 plane run의 절반).
-- 특보 동의 사용자의 여행 기간에는 새 발표 여부를 weather에 물어야 하므로 매분 run이 뜬다. 이건 의도다.
+- schedule tick은 5분마다다(`2-59/5 * * * *`, 2026-12-12 매분에서 바꿈 — 24시간 1,440 tick이 전부 SKIPPED였다). 일간·주간 예약은 `send_time`이 지난 첫 tick에 적재하므로 최대 4분 59초 늦다. 특보는 kor-travel-weather 특보 수집(`*/5`)이 끝난 2분 뒤에 본다 — 매분 tick도 새 발표를 5분보다 빨리 보지 못했다. tick마다 `GET /internal/telegram/plan/pending`을 먼저 불러 `due`일 때만 run을 띄운다. 동의 사용자가 없거나 이미 적재를 마친 분에는 tick이 SKIPPED로 끝나고 run이 생기지 않는다(이전에는 하루 약 1,400 run, 공유 plane run의 절반).
+- 특보 동의 사용자의 여행 기간에는 새 발표 여부를 weather에 물어야 하므로 tick마다(5분) run이 뜬다. 이건 의도다.
 - 점검 실패(연결 오류·5xx·형식 오류)와 점검 경로가 없는 옛 API(404)는 run을 띄운다. API가 죽어 있으면 planner run이 실패해 `pinvi_run_failure_sensor` 통지가 그대로 나간다. tick 로그에 `알림 planner 점검 …`이 반복되면 API 쪽을 본다.
 - 판정 범위가 planner보다 좁아지면 알림을 놓친다. 두 조건은 `app.services.telegram_planner`의 `pending_work`와 `plan_user`/`prepare_weather`에 있고 `tests/integration/test_telegram_planner_pending.py`가 묶는다.
 

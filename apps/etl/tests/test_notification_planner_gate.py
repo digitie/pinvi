@@ -78,10 +78,11 @@ def _pending(**data: object) -> Callable[[httpx.Request], httpx.Response]:
     return lambda request: httpx.Response(200, json={"data": data})
 
 
-def test_tick_stays_every_minute() -> None:
-    # 사용자가 고른 KST 분·특보 30분 창 — tick 간격은 그대로 두고 run만 거른다.
+def test_tick_every_five_minutes_after_weather_alert_collection() -> None:
+    # 일간·주간은 send_time이 지난 첫 tick에 적재하고(최대 4분 59초 늦음), 특보는 weather 수집
+    # (`*/5`)이 끝난 2분 뒤에 본다. run은 할 일이 있을 때만 띄운다.
     schedule = defs.get_schedule_def(SCHEDULE_NAME)
-    assert schedule.cron_schedule == "* * * * *"
+    assert schedule.cron_schedule == "2-59/5 * * * *"
     assert "notification_planner" in schedule.required_resource_keys
 
 

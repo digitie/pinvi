@@ -162,8 +162,9 @@ Dagster job은 해당 row를 `success` 또는 `failed`로 전이한다.
 
 ### 3.1 Email outbox asset
 
-구현 상태(2026-06-28): `pinvi_email_outbox` asset과 `pinvi_email_outbox_job` schedule이
-등록되어 있다. 15분마다 `app.email_queue`를 읽어 pending due/backoff/stuck, failed,
+구현 상태(2026-06-28, job 통합 2026-12-12): `pinvi_email_outbox` asset은
+`pinvi_outbox_watch_job`(telegram system outbox 점검과 한 run, `pinvi_outbox_watch_schedule`)으로
+돈다. 15분마다 `app.email_queue`를 읽어 pending due/backoff/stuck, failed,
 bounced, complained, retry exhausted, template별 실패율을 PII 없이 bounded metadata로 남긴다.
 실제 발송 source of truth는 FastAPI lifespan `email_outbox_worker_lifespan`이며, Dagster asset은
 운영 점검과 Admin summary 노출만 담당한다. hard-bounce/complaint suppression 집행은 T-277 범위다.
@@ -196,8 +197,8 @@ T-276 kill-switch/dashboard/evidence log 범위다.
 
 ### 3.4 Telegram system outbox asset
 
-구현 상태(2026-06-28): `pinvi_telegram_system_outbox` asset과
-`pinvi_telegram_system_outbox_job` schedule이 등록되어 있다. 15분마다
+구현 상태(2026-06-28, job 통합 2026-12-12): `pinvi_telegram_system_outbox` asset은
+email outbox 점검과 같은 `pinvi_outbox_watch_job`으로 돈다. 15분마다
 `app.telegram_system_notification_outbox`의 pending due/backoff/stuck, sent, skipped,
 failed, retry exhausted, category별 retry exhausted 비율을 집계한다.
 
@@ -270,15 +271,16 @@ class KorTravelWeatherResource(ConfigurableResource):
 from dagster import ScheduleDefinition, define_asset_job
 
 kasi_special_days_job = define_asset_job("kasi_special_days_job", selection=["pinvi_kasi_special_days"])
-pinvi_email_outbox_job = define_asset_job("pinvi_email_outbox_job", selection=["pinvi_email_outbox"])
+# 같은 15분 주기의 읽기 전용 점검 둘을 run 하나로(2026-12-12). in-process executor — 재시도 대기는 op 안.
+pinvi_outbox_watch_job = define_asset_job(
+    "pinvi_outbox_watch_job",
+    selection=["pinvi_email_outbox", "pinvi_telegram_system_outbox"],
+    executor_def=executor_for(pinvi_email_outbox.op, pinvi_telegram_system_outbox.op),
+)
 pinvi_pii_retention_job = define_asset_job("pinvi_pii_retention_job", selection=["pinvi_pii_retention"])
 pinvi_location_log_archive_job = define_asset_job(
     "pinvi_location_log_archive_job",
     selection=["pinvi_location_log_archive"],
-)
-pinvi_telegram_system_outbox_job = define_asset_job(
-    "pinvi_telegram_system_outbox_job",
-    selection=["pinvi_telegram_system_outbox"],
 )
 pinvi_weather_retention_horizon_job = define_asset_job(
     "pinvi_weather_retention_horizon_job",
@@ -288,8 +290,8 @@ pinvi_weather_retention_horizon_job = define_asset_job(
 schedules = [
     ScheduleDefinition(job=kasi_special_days_job, cron_schedule="30 3 * * *", execution_timezone="Asia/Seoul"),
     ScheduleDefinition(
-        name="pinvi_email_outbox_schedule",
-        job=pinvi_email_outbox_job,
+        name="pinvi_outbox_watch_schedule",
+        job=pinvi_outbox_watch_job,
         cron_schedule="*/15 * * * *",
         execution_timezone="Asia/Seoul",
     ),
@@ -303,12 +305,6 @@ schedules = [
         name="pinvi_location_log_archive_schedule",
         job=pinvi_location_log_archive_job,
         cron_schedule="30 4 * * *",
-        execution_timezone="Asia/Seoul",
-    ),
-    ScheduleDefinition(
-        name="pinvi_telegram_system_outbox_schedule",
-        job=pinvi_telegram_system_outbox_job,
-        cron_schedule="*/15 * * * *",
         execution_timezone="Asia/Seoul",
     ),
     ScheduleDefinition(
