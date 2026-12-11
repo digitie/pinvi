@@ -23,9 +23,12 @@ services:
       - app-postgres:/var/lib/postgresql/data
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${PINVI_DB_OWNER_USER:-pinvi_owner} -d pinvi"]
-      interval: 5s
+      # 30초 주기(H1). 기동 직후에는 start_interval로 2초마다 물어 대기가 길어지지 않는다.
+      interval: 30s
       timeout: 5s
-      retries: 10
+      retries: 3
+      start_period: 60s
+      start_interval: 2s
 
   # Root bootstrap이 한 번만 만드는 non-owner/non-superuser runtime login과 Alembic role
   # topology다. ordinary runtime에는 migrator/owner login을 전달하지 않는다.
@@ -71,10 +74,14 @@ services:
       - "127.0.0.1:${PINVI_RUSTFS_PORT:-12101}:9000"
       - "127.0.0.1:${PINVI_RUSTFS_CONSOLE_PORT:-12105}:9001"
     healthcheck:
-      test: ["CMD-SHELL", "curl -fsS http://localhost:9000/health/live || exit 1"]
-      interval: 5s
+      # curl exec 형식(셸 없음) + 30초 주기(H1). 기동 직후에는 start_interval로 2초마다 물어
+      # depends_on(service_healthy) 대기가 길어지지 않는다.
+      test: ["CMD", "curl", "-q", "--silent", "--fail", "--location", "--max-redirs", "0", "--max-time", "4", "--max-filesize", "1048576", "--noproxy", "*", "--output", "/dev/null", "http://127.0.0.1:9000/health/live"]
+      interval: 30s
       timeout: 5s
-      retries: 10
+      retries: 3
+      start_period: 60s
+      start_interval: 2s
 
   app-rustfs-init:
     # MinIO가 Docker Hub에서 `minio/mc`를 내렸다(2026-09-27 n150 실측: 저장소 404 — digest 핀도 받을 수
@@ -108,6 +115,9 @@ services:
 
   app-api:
     logging: *default-logging
+    # PID 1을 docker-init(tini)로 둔다(H1). uvicorn `--workers`가 fork한 자식과 exec probe가 남긴
+    # 고아를 거두지 않아 운영에서 좀비가 쌓였다(n150 pinvi-api 1개 실측).
+    init: true
     build:
       # immutable 환경의 wrapper는 exact commit `git archive` 임시 디렉터리로 override한다.
       context: ${PINVI_API_BUILD_CONTEXT:-..}
@@ -408,6 +418,9 @@ services:
 
   app-web:
     logging: *default-logging
+    # PID 1을 docker-init(tini)로 둔다(H1). `npx next start`가 띄운 자식들을 npx가 거두지 않아
+    # 운영에서 좀비가 쌓였다(n150 pinvi-web 4개 실측).
+    init: true
     build:
       # immutable deploy wrapper는 API와 Web/Dagster 모두 같은 exact archive에서 빌드한다.
       context: ${PINVI_APP_BUILD_CONTEXT:-..}
@@ -477,6 +490,8 @@ services:
   # reverse proxy: pinvi-dagster.<domain> → host :12802.
   app-dagster:
     logging: *default-logging
+    # webserver가 띄우는 자식과 exec probe(curl·grep)의 고아를 거둔다(H1).
+    init: true
     profiles: ["etl"]
     build:
       context: ${PINVI_APP_BUILD_CONTEXT:-..}

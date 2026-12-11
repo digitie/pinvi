@@ -54,6 +54,12 @@ RUN npx --yes npm@12.0.1 --workspace apps/web run build \
 
 # ─────────────────────────────────────────────
 FROM node:26.13.1-bookworm-slim@sha256:5df79989ed685e09f0a98019db4cebfb22fb9df1a53c0161664a011f7ff6b0f1 AS runtime
+# HEALTHCHECK 전용 curl(H1). 종전 `node -e` probe는 점검마다 Node 인터프리터를 새로 띄워
+# (x86 실측 29.5 ms CPU/회, curl 5.9 ms) 부하가 걸린 운영 호스트에서 probe 자신이 timeout을
+# 내고 멀쩡한 컨테이너를 unhealthy로 만들었다. bookworm-slim에는 curl이 없다. apt-get을 RUN에
+# 직접 쓰지 않고 정적 script로 부르는 이유는 공통 프론트엔드 guard다(script 머리말 참고).
+COPY apps/web/docker/install-healthcheck-curl.sh /tmp/install-healthcheck-curl.sh
+RUN sh /tmp/install-healthcheck-curl.sh && rm /tmp/install-healthcheck-curl.sh
 RUN npm install --global npm@12.0.1
 WORKDIR /app/apps/web
 
@@ -97,7 +103,14 @@ USER node
 
 EXPOSE 3000
 
+# curl exec 형식(셸·인터프리터 없음, H1). 판정은 옛 probe와 같이 엄격하다 — 2xx만 성공,
+# redirect는 따라가지 않고 실패(`--location --max-redirs 0` → 3xx는 exit 47; 맨 `-f`는 3xx를
+# 통과시킨다), 본문 1 MiB 상한, 전체 4초, 프록시 env 무시, 출력 없음.
+#
+# exec 형식은 env를 펼치지 않으므로 포트는 이 이미지의 기본 CMD(`next start -p 3000`)인 3000
+# 하나다. 다른 포트로 띄우는 배포(운영 Manager compose는 `-p ${PINVI_WEB_PORT:-12805}`)는
+# compose `healthcheck.test`로 같은 argv의 URL만 바꿔 덮어써야 한다.
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
-    CMD node -e "const ports=[process.env.PINVI_WEB_PORT,process.env.PORT,'12805','3000'].filter(Boolean);Promise.any(ports.map((p)=>fetch('http://127.0.0.1:'+p).then((r)=>{if(!r.ok)throw new Error(String(r.status));}))).then(()=>process.exit(0)).catch(()=>process.exit(1))"
+    CMD ["curl", "-q", "--silent", "--fail", "--location", "--max-redirs", "0", "--max-time", "4", "--max-filesize", "1048576", "--noproxy", "*", "--output", "/dev/null", "http://127.0.0.1:3000/"]
 
 CMD ["npx", "next", "start", "-p", "3000"]
