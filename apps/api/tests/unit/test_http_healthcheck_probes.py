@@ -156,7 +156,7 @@ def test_web_runtime_stage_installs_curl() -> None:
         "COPY apps/web/docker/install-healthcheck-curl.sh /tmp/install-healthcheck-curl.sh\n"
         "RUN sh /tmp/install-healthcheck-curl.sh && rm /tmp/install-healthcheck-curl.sh\n"
     ) in runtime
-    assert runtime.index("install-healthcheck-curl.sh") < runtime.index("HEALTHCHECK ")
+    assert runtime.index("install-healthcheck-curl.sh") < runtime.index("\nHEALTHCHECK --")
 
 
 def test_curl_install_script_contains_only_the_apt_install() -> None:

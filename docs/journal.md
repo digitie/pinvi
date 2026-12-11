@@ -1,3 +1,21 @@
+## 2026-12-12 (claude) — HTTP healthcheck를 curl exec 형식으로(H1 A)
+
+- 문제: Web 이미지 HEALTHCHECK가 `node -e "...fetch..."`라 30초마다 Node 인터프리터를 새로 띄웠다(x86 getrusage 자식 CPU 30회
+  평균 29.5 ms/회, curl 5.9 ms). n150·odroid처럼 부하가 걸린 호스트에서 probe 자신이 timeout을 내 멀쩡한 컨테이너를
+  unhealthy로 만든다. n150 실측 좀비 pinvi-web 4·pinvi-api 1(`npx next start`·uvicorn이 고아를 거두지 않는다).
+- Web: runtime 스테이지에 curl(`apps/web/docker/install-healthcheck-curl.sh`, 정적 sh script — 공통 프론트엔드 guard가
+  Node Dockerfile RUN에서 apt-get을 받지 않는다. guard `b1367d7` 로컬 PASS). HEALTHCHECK = 정본 curl argv
+  `http://127.0.0.1:3000/`(2xx만, redirect는 exit 47, 1 MiB 상한, 4초, 프록시 무시, 출력 없음).
+  exec 형식은 env를 펼치지 않아 옛 다중 포트(`PINVI_WEB_PORT`·`PORT`·12805·3000) 탐색은 없다 — 다른 포트로 띄우는 배포
+  (Manager `-p ${PINVI_WEB_PORT:-12805}`)는 compose `healthcheck.test`로 URL만 바꿔 덮어써야 한다.
+- API: 셸 + curl 셋 → curl 하나(`--fail-early` + URL 셋 + URL마다 `--output /dev/null`). 판정은 같다(첫 실패에서 그 exit code).
+- repo compose(app·dev): rustfs probe를 curl exec 형식으로, postgres·rustfs 5·10초 주기 → 30초 + `start_period 60s`·
+  `start_interval 2s`(기동 대기 유지), `init: true`를 app-api·app-web·app-dagster·dagster에.
+- Dagster webserver HEALTHCHECK(`curl | grep`, GraphQL `repositoriesOrError`)는 인터프리터가 아니라 그대로 둔다.
+- 시험: `test_http_healthcheck_probes.py` — 계약(정본 argv·30초 이상·init·curl 설치 script 내용) + 선언 argv를 host curl로
+  fixture에 실행(200/204/299/1 MiB 정확히 → 0, 302 → 47, 503 → 22, 잘린 본문 → 18, 1 MiB 초과 → 63, 멈춤 → 28(3.5~5초),
+  닫힌 포트 → 7, 출력 없음, API는 실패한 endpoint 뒤를 묻지 않음). API unit 전체 통과.
+
 ## 2026-12-05 (claude) — Map `3799e0d2` user·admin/full 재vendor — 주유소 transport_ref 짝(T-FUEL-STATION-REF ②)
 
 - n150 회전(Map 3799e0d2 + PinVi ef4794c0)이 preflight "rotation pair contract admin digest differs"(계약 537ac006… ≠ Map

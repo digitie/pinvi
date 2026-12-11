@@ -1,3 +1,9 @@
+## 2026-12-12 (claude) — HTTP healthcheck curl exec 형식(H1 A) — 다음 한 작업
+
+- 브랜치 `claude/h1-healthcheck-curl`. 세부는 journal 같은 날짜 항목.
+- 다음 한 작업: CI green → 리뷰 → 머지. 배포 전 Manager compose `pinvi-web`에 `healthcheck.test`(같은 argv, URL
+  `http://127.0.0.1:${PINVI_WEB_PORT:-12805}/`)와 `init: true`가 있어야 한다 — 없으면 이미지 기본(3000)을 물어 unhealthy.
+
 ## 2026-12-05 (claude) — Map `3799e0d2` user·admin/full 재vendor(T-FUEL-STATION-REF ②) — 다음 한 작업
 
 - 브랜치 `claude/map-openapi-3799e0d2`. 회전 짝(Map 3799e0d2 + PinVi ef4794c0)이 preflight "rotation pair contract admin digest
