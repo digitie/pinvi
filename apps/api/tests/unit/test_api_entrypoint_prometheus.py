@@ -14,12 +14,16 @@ ROOT = Path(__file__).resolve().parents[4]
 ENTRYPOINT = ROOT / "apps" / "api" / "docker-entrypoint.sh"
 DOCKERFILE = ROOT / "apps" / "api" / "Dockerfile"
 
-pytestmark = pytest.mark.skipif(shutil.which("sh") is None, reason="POSIX sh 필요")
+SH = shutil.which("sh")
+
+pytestmark = pytest.mark.skipif(SH is None, reason="POSIX sh 필요")
 
 
 def _run(env: dict[str, str], *command: str) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(
-        ["sh", str(ENTRYPOINT), *command],
+    assert SH is not None
+    # 시험이 고정한 저장소 스크립트와 리터럴 인자만 실행한다.
+    return subprocess.run(  # noqa: S603
+        [SH, str(ENTRYPOINT), *command],
         env={"PATH": os.environ.get("PATH", ""), **env},
         capture_output=True,
         text=True,
