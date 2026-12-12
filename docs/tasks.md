@@ -6,7 +6,7 @@
 
 - [/] T-COMMON-20261111 — 원 A OCI/ENV source 동등성+validSHA 음성검사 수정, 원 B CI경로 green. 같은 final head 원 A/B closure·actual image CI 확인. SDK4 latest/필수Doctor20·main476 bounded merge 뒤 fresh hosted export/smoke·web CI 확인. C11 actual7종297파일·원장/lock/guard·unit527·type/Doctor0 검증. N150 새 production 전체browser209/0/기존flagSKIP4·canvas3·restore2 PASS. 소비자 독립2리뷰·정확 HEAD CI·merge·부모 go 및 이미지 배포. 근거: docs/reports/common-unification-20261111.md.
 
-- [/] T-H1-HEARTBEAT-PIN — kor-travel-common `cda3c1a`(dev6, Common #111 미머지) 핀으로 Dagster 이미지에 `kortravelcommon.heartbeat`·`dagster_heartbeat`를 싣는다. 남은 것: Common #111 머지 커밋으로 재핀 → 머지 → Manager code-server heartbeat 전환과 함께 배포.
+- [/] T-H1-HEARTBEAT-PIN — kor-travel-common `088fa94`(py-v0.1.0.dev7 — 재시작 고리 수정 포함) 핀으로 Dagster 이미지에 `kortravelcommon.heartbeat`·`dagster_heartbeat`를 싣는다. 남은 것: 머지 → Manager code-server heartbeat 전환과 함께 배포.
 
 - [/] T-DAGSTER-RUN-COST — Common py dev5 채택과 공유 Dagster tick·run 줄이기(outbox 점검 job 통합·in-process, planner 5분, run failure sensor 120초, 인프라 재시도 sensor 하나 = Common T-484a) + pinvi-api Prometheus 정리 진입점 이동. 남은 것: 머지 → API→ETL 배포 → 24시간 뒤 tick/run·sensor 상태 확인(journal 2026-12-12).
 - [/] #636/#638 — PR688 일정 수동 전송·사용자 opt-in 일간/주간 예약의 최종 WSL UI·두 전문 적대리뷰·정확HEAD CI 후 일반 merge. 운영·실수신자 전송 없음.

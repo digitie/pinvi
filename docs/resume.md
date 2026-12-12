@@ -1,7 +1,7 @@
-## 2026-12-12 (claude) — kor-travel-common 핀 cda3c1a(heartbeat, H1 B) — 다음 한 작업
+## 2026-12-12 (claude) — kor-travel-common 핀 088fa94(py 0.1.0.dev7, heartbeat H1 B) — 다음 한 작업
 
 - 브랜치 `claude/h1-common-heartbeat-pin`. 세부는 journal 같은 날짜 항목.
-- 다음 한 작업: Common #111 머지 → 그 머지 커밋으로 재핀(`uv lock`) → 머지 → Manager `pinvi-dagster-code-server` heartbeat 전환과 함께 배포.
+- 다음 한 작업: 머지 → Manager `pinvi-dagster-code-server` heartbeat 전환과 함께 배포.
 
 ## 2026-12-12 (claude) — Expo SDK 58 patch 정렬(mobile-doctor 외부 drift) — 다음 한 작업
 
