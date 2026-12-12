@@ -37,7 +37,13 @@ function useDagsterSnapshot<T>(path: string, schema: z.ZodType<T>, keepDagsterDa
         )
       ) {
         const previous = cache.getQueryData<OpsEnvelope<T>>(queryKey);
-        if (previous) return { ...previous, lastGood: true };
+        if (
+          previous?.meta.sources?.some(
+            (source) => source.name === 'dagster' && source.status === 'ok',
+          )
+        ) {
+          return { ...previous, lastGood: true };
+        }
       }
       return { ...result, lastGood: false };
     },

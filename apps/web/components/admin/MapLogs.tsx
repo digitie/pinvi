@@ -9,6 +9,7 @@ import {
   LogExplorer,
   type CallExplorerProps,
   type LogExplorerProps,
+  type OpsLogFilters,
 } from '@kor-travel/ui/ops';
 import { adminApi } from '@pinvi/api-client';
 import { useEffect, useState } from 'react';
@@ -27,6 +28,7 @@ export function MapLogs() {
   const [path, setPath] = useState('');
   const [status, setStatus] = useState('500');
   const [logger, setLogger] = useState('');
+  const [logFilters, setLogFilters] = useState<OpsLogFilters>({ source: 'system' });
   const [polling, setPolling] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
   function refresh() {
@@ -135,6 +137,8 @@ export function MapLogs() {
       <LogExplorer
         key={logger.trim()}
         sources={systemSources}
+        filters={logFilters}
+        onFiltersChange={setLogFilters}
         fetchPage={fetchSystem}
         refreshKey={refreshKey}
         requestHref={mapRequestHref}

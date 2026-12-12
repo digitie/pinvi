@@ -163,11 +163,6 @@ const sortSpecs = [
     columns: ['feature', 'trip', 'day', 'sort_order', 'updated_at'],
   },
   {
-    route: '/admin/api-calls',
-    heading: 'API 호출 로그',
-    columns: ['provider', 'endpoint', 'status', 'latency', 'occurred'],
-  },
-  {
     route: '/admin/emails',
     heading: '이메일 큐',
     columns: ['to_email', 'template', 'status', 'attempts', 'scheduled'],
@@ -217,11 +212,6 @@ const sortSpecs = [
     route: '/admin/category-mapping',
     heading: '카테고리 매핑',
     columns: ['category', 'active', 'upstream_icon', 'pinvi_marker', 'mapping', 'features', 'sort'],
-  },
-  {
-    route: '/admin/debug/logs',
-    heading: '디버그 로그',
-    columns: ['log', 'level', 'source', 'event', 'message', 'created'],
   },
 ];
 
@@ -1046,6 +1036,49 @@ function pushDedupIntegrityDebugCases(cases: AdminUiCase[]) {
   }
 }
 
+function pushOpsPagingCases(cases: AdminUiCase[]) {
+  const screens = [
+    {
+      route: '/admin/api-calls',
+      heading: 'API 호출 로그',
+      endpoint: '/admin/ops/calls/outbound/list',
+    },
+    { route: '/admin/debug/logs', heading: '디버그 로그', endpoint: '/admin/ops/logs' },
+  ];
+  for (const viewport of mixedViewports) {
+    for (const screen of screens) {
+      pushCase(cases, `운영 콘솔 cursor ${screen.route}`, viewport, async (page) => {
+        await openTableRoute(page, screen.route, screen.heading);
+        const first = page.waitForResponse((response) => {
+          const url = new URL(response.url());
+          return url.pathname === screen.endpoint && url.searchParams.get('page_size') === '20';
+        });
+        await page.getByLabel('쪽 크기').selectOption('20');
+        const response = await first;
+        expect(response.ok()).toBe(true);
+        const { data, meta } = await response.json();
+        const rows = Array.isArray(data) ? data : data.items;
+        expect(rows.length).toBeLessThanOrEqual(20);
+        const times = rows.map((row: { at?: string; started_at?: string }) =>
+          Date.parse(row.at ?? row.started_at ?? ''),
+        );
+        expect(times).toEqual([...times].sort((a, b) => b - a));
+        if (meta.page?.next_cursor) {
+          const second = page.waitForResponse((response) => {
+            const url = new URL(response.url());
+            return (
+              url.pathname === screen.endpoint &&
+              url.searchParams.get('cursor') === meta.page.next_cursor
+            );
+          });
+          await page.getByRole('button', { name: '다음', exact: true }).click();
+          expect((await second).ok()).toBe(true);
+        }
+      });
+    }
+  }
+}
+
 function pushSortCases(cases: AdminUiCase[]) {
   for (let repeat = 1; repeat <= 3; repeat += 1) {
     for (const viewport of mixedViewports) {
@@ -1166,6 +1199,7 @@ const uiCaseFamilies: ReadonlyArray<UiCaseFamily> = [
   ['etl filter', pushEtlFilterCases],
   ['etl app-owned', pushEtlAppOwnedCases],
   ['dedup/integrity/debug', pushDedupIntegrityDebugCases],
+  ['ops cursor', pushOpsPagingCases],
   ['sort', pushSortCases],
   ['dashboard', pushDashboardCases],
   ['grafana dashboard', pushGrafanaDashboardCases],

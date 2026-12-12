@@ -397,6 +397,19 @@ test('디버그 로그에서 Map 요청을 필터링하고 요청 타임라인�
   await page.goto('/admin/debug/logs');
   await page.getByRole('tab', { name: 'Map', exact: true }).click();
   await expect(page.getByText(systemLog.message)).toBeVisible();
+  await page.getByLabel('최소 수준').selectOption('WARNING');
+  await page.getByLabel('검색', { exact: true }).fill('timeout');
+  const combined = page.waitForResponse((response) => {
+    const url = new URL(response.url());
+    return (
+      url.pathname === '/admin/ops/map/logs' &&
+      url.searchParams.get('q') === 'timeout' &&
+      url.searchParams.get('min_level') === 'WARNING' &&
+      url.searchParams.get('source') === 'provider'
+    );
+  });
+  await page.getByLabel('로거').fill('provider');
+  expect((await combined).ok()).toBe(true);
   await page.getByLabel('메서드', { exact: true }).fill('POST');
   await page.getByLabel('경로', { exact: true }).fill('/v1/features');
   await expect
