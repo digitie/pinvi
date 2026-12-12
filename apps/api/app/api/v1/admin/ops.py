@@ -126,7 +126,9 @@ async def get_logs(
     return await _guard(request, run)
 
 
-@router.get("/timeline/{request_id}", response_model=OpsEnvelope[OpsTimelineData], responses=_ERRORS)
+@router.get(
+    "/timeline/{request_id}", response_model=OpsEnvelope[OpsTimelineData], responses=_ERRORS
+)
 async def get_timeline(
     request: Request,
     principal: OpsPrincipal,
@@ -163,14 +165,18 @@ async def get_outbound(
             window=timedelta(hours=window_hours)
         )
         return OpsEnvelope(
-            data=OpsOutboundCallsData(window_from=window_from, window_to=window_to, targets=targets),
+            data=OpsOutboundCallsData(
+                window_from=window_from, window_to=window_to, targets=targets
+            ),
             meta=_meta(request, started),
         )
 
     return await _guard(request, run)
 
 
-@router.get("/calls/outbound/list", response_model=OpsEnvelope[list[OpsCallRecord]], responses=_ERRORS)
+@router.get(
+    "/calls/outbound/list", response_model=OpsEnvelope[list[OpsCallRecord]], responses=_ERRORS
+)
 async def get_outbound_list(
     request: Request,
     principal: OpsPrincipal,
@@ -195,7 +201,9 @@ async def get_outbound_list(
         return OpsEnvelope(
             data=page.items,
             meta=_meta(
-                request, started, page=OpsPageMeta(page_size=page_size, next_cursor=page.next_cursor)
+                request,
+                started,
+                page=OpsPageMeta(page_size=page_size, next_cursor=page.next_cursor),
             ),
         )
 
@@ -226,7 +234,9 @@ async def get_inbound(
         return OpsEnvelope(
             data=InboundListData(items=page.items),
             meta=_meta(
-                request, started, page=OpsPageMeta(page_size=page_size, next_cursor=page.next_cursor)
+                request,
+                started,
+                page=OpsPageMeta(page_size=page_size, next_cursor=page.next_cursor),
             ),
         )
 

@@ -216,7 +216,7 @@ class StructlogOpsLogHandler(OpsLogHandler):
         built = super().build_record(record)
         payload = _structlog_payload(record)
         if payload is None:
-            built["message"] = _cut_utf8(OPS_REDACTOR.redact_text(built["message"]))
+            built["message"] = _pinvi_redacted_message(built["message"])
             return built
         event = payload.get("event")
         message = event if isinstance(event, str) else built["message"]
@@ -226,11 +226,33 @@ class StructlogOpsLogHandler(OpsLogHandler):
             if isinstance(exc_type, str):
                 message = f"{message} | {exc_type}"
         detail = {k: v for k, v in payload.items() if k not in _LIFTED_KEYS}
-        built["message"] = _cut_utf8(OPS_REDACTOR.redact_text(str(message)))  # 2 KiB(바이트, §10)
+        built["message"] = _pinvi_redacted_message(str(message))  # 2 KiB(바이트, §10)
         if isinstance(event, str) and built["event"] is None:
             built["event"] = _event_code(event)
-        built["detail"] = OPS_REDACTOR.redact_value(_jsonable(detail)) if detail else {}
+        try:
+            built["detail"] = OPS_REDACTOR.redact_value(_jsonable(detail)) if detail else {}
+        except Exception:  # 가림 실패는 줄을 버리지 않고 세부만 비운다
+            built["detail"] = {}
         return built
+
+
+LOG_REDACTION_FAILED = "[log redaction failed]"
+
+
+def _pinvi_redacted_message(message: str) -> str:
+    """PinVi 추가 가림(`OPS_REDACTOR`) + 2 KiB. 가림이 실패하면 줄을 버리지 않고 원문 대신 placeholder를 둔다."""
+    try:
+        return _cut_utf8(OPS_REDACTOR.redact_text(message))
+    except Exception:
+        return LOG_REDACTION_FAILED
+
+
+def publish_telemetry_metrics() -> None:
+    """scrape 직전에 부른다 — 큐가 한 번도 돌지 않은 프로세스에서도 버림·기록 생성 실패 수가 보이게."""
+    call_sink.publish_metrics()
+    request_sink.publish_metrics()
+    if isinstance(log_handler.sink, MeteredQueueSink):
+        log_handler.sink.publish_metrics()
 
 
 def _structlog_payload(record: logging.LogRecord) -> dict[str, Any] | None:
