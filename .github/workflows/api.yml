@@ -30,6 +30,9 @@ on:
       - 'infra/docker-compose.yml'
       - 'apps/etl/dagster.yaml'
       - 'apps/etl/Dockerfile'
+      # test_http_healthcheck_probes.py의 입력 — Web 이미지 HEALTHCHECK·curl 설치 계약.
+      - 'apps/web/Dockerfile'
+      - 'apps/web/docker/install-healthcheck-curl.sh'
       - 'docs/runbooks/docker-app.md'
       - 'infra/.env.prod.example'
       - '.env.example'
@@ -66,6 +69,9 @@ on:
       - 'infra/docker-compose.yml'
       - 'apps/etl/dagster.yaml'
       - 'apps/etl/Dockerfile'
+      # test_http_healthcheck_probes.py의 입력 — Web 이미지 HEALTHCHECK·curl 설치 계약.
+      - 'apps/web/Dockerfile'
+      - 'apps/web/docker/install-healthcheck-curl.sh'
       - 'docs/runbooks/docker-app.md'
       - 'infra/.env.prod.example'
       - '.env.example'
