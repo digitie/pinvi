@@ -6,6 +6,7 @@
   낡은 주석("모바일은 상세 시트만(CORE-045)")을 고쳤다.
 - CORE-023: 모바일 분기 제거 — 두 project 모두 탭 → popup detail-card 요청 → `feature-map-detail-open` → 상세 detail-card 요청 + 본문.
 - CORE-025: 모바일 A 탭 → `openFeatureDetailFromPopup` → Escape → 시트 0개·`feature-map-popup` 0개(남은 popup 닫기 단계 제거).
+  B 탭도 모바일에서 popup이 먼저라 마지막 단언을 두 화면 공통 `feature-map-popup[data-detail-feature-id=B]`로 맞췄다(첫 live run에서 발견).
 - SRCH-038: 모바일은 × 뒤 popup이 없음을 확인하고 `searchPickOpenDetail`로 다시 연 뒤 Escape. 데스크톱은 남은 popup의 상세보기로 재열기 그대로.
 - catalog `core.yaml`·`search.yaml` 단계/기대값 갱신(INDEX 제목 변화 없음). 제품 코드 변경 없음.
 - 남은 drift: CORE-045(모바일 "상세 시트만") 자체도 같은 개정과 어긋나 보이나 이번 범위 밖이다.

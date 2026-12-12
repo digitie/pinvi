@@ -174,13 +174,11 @@ test.describe('CORE resilience', () => {
     const res = await response;
     expect(res.status()).toBe(200);
     expect((await res.json()).data.feature_id).toBe(idB);
-    const body = isMobileViewport(page)
-      ? page.getByTestId('feature-detail-card-body')
-      : page.getByTestId('feature-map-popup');
-    const attribute = isMobileViewport(page) ? 'data-feature-id' : 'data-detail-feature-id';
-    await expect(body).toHaveAttribute(attribute, idB!);
+    // B 탭도 두 화면 모두 popup이 먼저다(#820 / ADR-056 개정) — popup의 상세 ID가 B로 남아야 한다.
+    const popup = page.getByTestId('feature-map-popup');
+    await expect(popup).toHaveAttribute('data-detail-feature-id', idB!);
     await page.waitForTimeout(2500);
-    await expect(body).toHaveAttribute(attribute, idB!);
+    await expect(popup).toHaveAttribute('data-detail-feature-id', idB!);
     await shot(page, 'CORE-025', 'b-selected');
   });
 

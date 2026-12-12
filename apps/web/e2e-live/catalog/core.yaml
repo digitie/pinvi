@@ -419,7 +419,7 @@
   steps:
     - A 클릭 직후 B 클릭 → 2.5s 뒤에도 B 내용(모바일은 A popup → 상세보기 → Escape로 시트를 닫은 뒤 B)
   expected:
-    - 팝업/시트의 선택 ID·실제 detail-card 본문 ID = B, selected 1개
+    - 팝업의 선택 ID·실제 detail-card 본문 ID = B, selected 1개(모바일도 B 탭은 popup)
   cleanup: [없음]
   automation: scripted
   spec: specs/core/core-resilience.live.spec.ts#CORE-025
