@@ -210,13 +210,17 @@ jobs:
         env:
           PINVI_CI_SOURCE_REVISION: ${{ steps.source.outputs.revision }}
         run: |
-          # Resolve the actual shipped Common packages before the shallow HTTP boot probe.
-          docker run --rm --entrypoint node "pinvi-web-ci:${PINVI_CI_SOURCE_REVISION}" --input-type=module -e '
+          # 이미지에 설치된 패키지를 checkout의 web 아티팩트 핀과 비교한다.
+          docker run --rm --entrypoint node \
+            --env "PINVI_COMMON_ARTIFACTS=$(cat apps/web/common-artifacts.json)" \
+            "pinvi-web-ci:${PINVI_CI_SOURCE_REVISION}" --input-type=module -e '
             import assert from "node:assert/strict";
             import { createRequire } from "node:module";
             const require = createRequire(process.cwd() + "/package.json");
-            assert.equal(require("@kor-travel/ui/package.json").version, "0.2.9");
-            assert.equal(require("@kor-travel/tokens/package.json").version, "0.1.10");
+            const { packages } = JSON.parse(process.env.PINVI_COMMON_ARTIFACTS);
+            for (const name of ["@kor-travel/ui", "@kor-travel/tokens"]) {
+              assert.equal(require(name + "/package.json").version, packages[name].version);
+            }
             assert.equal(typeof (await import("@kor-travel/ui/virtual-table")).VirtualTable, "function");
             assert.equal(typeof (await import("@kor-travel/ui/admin-shell")).AdminShell, "function");
             console.log("shipped Common UI/tokens resolve from the web workspace");
