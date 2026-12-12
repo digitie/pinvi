@@ -71,7 +71,8 @@ def test_repair_grants_match_common_runtime_grants() -> None:
         if s.startswith("GRANT ") and s.rstrip().endswith('"app_role"')
     }
     full_action_update = next(
-        statement for statement in generated
+        statement
+        for statement in generated
         if statement.startswith("GRANT UPDATE (state,") and "ops_action" in statement
     )
     generated.remove(full_action_update)

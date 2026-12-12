@@ -177,8 +177,7 @@ $fn$""",
 
 def _store_patch_grant_sql(role: str) -> str:
     return (
-        f'GRANT UPDATE (resolved_by, resolved_request_id) '
-        f'ON TABLE {SCHEMA}.ops_action TO "{role}"'
+        f'GRANT UPDATE (resolved_by, resolved_request_id) ON TABLE {SCHEMA}.ops_action TO "{role}"'
     )
 
 
