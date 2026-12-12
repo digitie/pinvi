@@ -21,6 +21,8 @@ import {
   wheelZoom,
 } from '../../helpers/search';
 
+const softExpect = expect.configure({ soft: true });
+
 test.describe('SRCH explore map (/map)', () => {
   test.beforeEach(async ({ page }) => {
     await loginAsUser(page);
@@ -48,12 +50,17 @@ test.describe('SRCH explore map (/map)', () => {
     await wheelZoom(page, 5);
     await expect(explore.loading(page)).toBeHidden({ timeout: 30_000 });
     const clusters = page.locator('[data-testid="feature-map-marker-style"][data-marker-source="cluster"]');
-    expect.soft(await clusters.count(), 'clusters at regional zoom').toBeGreaterThan(0);
+    await softExpect
+      .poll(() => clusters.count(), { message: 'clusters at regional zoom', timeout: 15_000 })
+      .toBeGreaterThan(0);
     await shot(page, 'SRCH-043', 'zoomed-out');
     await wheelZoom(page, -9);
     await expect(explore.loading(page)).toBeHidden({ timeout: 30_000 });
     const features = page.locator('[data-testid="feature-map-marker-style"][data-kind="feature"]');
-    expect.soft(await features.count(), 'individual features at street zoom').toBeGreaterThan(0);
+    // Poll: markers re-render after the settled in-bounds response (wheelZoom waits for it, not for the paint).
+    await softExpect
+      .poll(() => features.count(), { message: 'individual features at street zoom', timeout: 15_000 })
+      .toBeGreaterThan(0);
     await shot(page, 'SRCH-043', 'zoomed-in');
   });
 

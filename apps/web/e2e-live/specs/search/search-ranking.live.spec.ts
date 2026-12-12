@@ -13,6 +13,7 @@ import {
   featureRows,
   gotoExplore,
   runSearch,
+  searchDiagnostics,
   searchPickOpenDetail,
   zoomToNation,
   type SearchOutcome,
@@ -39,7 +40,7 @@ test.describe('SRCH ranking (Map #1436) on /map at national zoom', () => {
   test("SRCH-049 '하회마을' → 안동하회마을 first", async ({ page }, ti) => {
     const out = await nationalSearch(page, '하회마을', ti);
     const feats = featureRows(out.rows);
-    expect(feats.length).toBeGreaterThan(0);
+    expect(feats.length, `feature rows for 하회마을: ${searchDiagnostics(out)}`).toBeGreaterThan(0);
     expect.soft(norm(feats[0]!.name), 'first feature row').toMatch(/^안동하회마을/);
     await shot(page, 'SRCH-049', 'results');
   });
@@ -47,7 +48,7 @@ test.describe('SRCH ranking (Map #1436) on /map at national zoom', () => {
   test("SRCH-050 alias '고씨동굴' → 영월 고씨굴 first", async ({ page }, ti) => {
     const out = await nationalSearch(page, '고씨동굴', ti);
     const feats = featureRows(out.rows);
-    expect(feats.length, '고씨동굴 resolves to at least one feature').toBeGreaterThan(0);
+    expect(feats.length, `고씨동굴 resolves to at least one feature: ${searchDiagnostics(out)}`).toBeGreaterThan(0);
     expect.soft(norm(feats[0]!.name)).toContain('고씨굴');
     const { card } = await searchPickOpenDetail(page, '고씨동굴', (r) => r.source === 'feature' && norm(r.name).includes('고씨굴'));
     expect.soft(card.address_line ?? '', 'address mentions 영월').toContain('영월');
@@ -102,7 +103,7 @@ test.describe('SRCH ranking (Map #1436) on /map at national zoom', () => {
   test("SRCH-054 '서울역' exact first", async ({ page }, ti) => {
     const out = await nationalSearch(page, '서울역', ti);
     const feats = featureRows(out.rows);
-    expect(feats.length).toBeGreaterThan(0);
+    expect(feats.length, `feature rows for 서울역: ${searchDiagnostics(out)}`).toBeGreaterThan(0);
     const first = norm(feats[0]!.name);
     expect.soft(first, 'exact station first').toMatch(/^서울역/);
     expect.soft(first).not.toContain('박물관');
