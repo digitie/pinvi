@@ -10,6 +10,7 @@
 
 - [/] T-H1-HEALTHCHECK-CURL — Web·API 이미지와 repo compose의 HTTP healthcheck를 curl exec 형식(인터프리터·셸 없음)으로, 30초 이상 주기, 포크하는 서비스에 `init: true`. 남은 것: 머지 → Manager `pinvi-web`·`pinvi-api` healthcheck(포트 12805·12801)·`init: true` 짝 반영과 함께 배포.
 
+- [/] T-E2E-NPM-CACHE — n150 live E2E 러너의 매 실행 fresh `npm ci`(PSI io 80–90% 2분)를 lockfile 설치 키 + 트리 검사로 재사용하고, 설치는 nice/ionice·--prefer-offline, 시작은 `~/io-guard.sh --wait`. 남은 것: 머지 → n150 live catalog 첫 실행이 stamp를 쓰고 다음 실행부터 `playwright_runner_npm=reuse` 확인(journal 조각 `claude-e2e-npm-cache`).
 - [/] T-N3-PINVI — n150 개선 회차(odroid 방식): delta 창 hot query·API/code-server py-spy. 위치 감사 outbox drain을 enqueue 깨우기 + 30초 안전망으로, Prometheus multiprocess 파일을 `/dev/shm`(tmpfs)으로. 남은 것: 머지 → pinvi-api 배포 → 1시간 delta·D 상태 표본으로 확인(journal 2026-12-12). 후속 후보: `rate_limit_buckets`의 미사용 `ix_rate_limit_buckets_limit_updated` 제거(HOT 0.1%), Dagster run status sensor tick의 instance 재생성 비용(공용).
 - [/] T-DAGSTER-RUN-COST — Common py dev5 채택과 공유 Dagster tick·run 줄이기(outbox 점검 job 통합·in-process, planner 5분, run failure sensor 120초, 인프라 재시도 sensor 하나 = Common T-484a) + pinvi-api Prometheus 정리 진입점 이동. 남은 것: 머지 → API→ETL 배포 → 24시간 뒤 tick/run·sensor 상태 확인(journal 2026-12-12).
 - [/] #636/#638 — PR688 일정 수동 전송·사용자 opt-in 일간/주간 예약의 최종 WSL UI·두 전문 적대리뷰·정확HEAD CI 후 일반 merge. 운영·실수신자 전송 없음.
