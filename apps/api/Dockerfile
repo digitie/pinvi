@@ -42,10 +42,10 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/*
 
 # Prometheus multiprocess 파일은 컨테이너 /dev/shm(tmpfs)에 둔다. 디스크(overlayfs→ext4) 위 mmap에 쓰면 mtime
-# 갱신이 ext4 journal(jbd2)을 기다려 event loop를 세운다 — 2026-12-12 n150: API 주 thread가 시간의 0.21%를 D 상태
-# (file_update_time → jbd2_journal_get_write_access)로 보냈고, py-spy 활성 sample의 약 절반이 pool checkout
-# histogram observe(_pack_two_doubles)였다. tmpfs에는 journal이 없다.
-# 디렉터리는 진입점이 만든다(/dev/shm은 실행 때 mount되므로 build 때 만든 것은 가려진다).
+# 갱신이 ext4 journal(jbd2)을 간헐적으로 기다려 event loop를 세운다 — 2026-12-12 n150: API 주 thread가 시간의 약 0.2%를
+# D 상태(file_update_time → jbd2_journal_get_write_access)로 보냈고, 그 쓰기는 pool checkout histogram observe였다.
+# tmpfs에는 journal이 없다. 디렉터리는 진입점이 만들고(/dev/shm은 실행 때 mount되어 build 때 만들 수 없다), 진입점을
+# 거치지 않은 실행은 app import가 만든다(app/core/prometheus_dir.py, 못 만들면 임시 디렉터리로).
 WORKDIR /app
 
 # 의존성 캐시 layer
