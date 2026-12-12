@@ -12,6 +12,8 @@
 - 수정: healthcheck를 TCP loopback(`pg_isready -h 127.0.0.1 …`)으로 바꿨다. 임시 서버는 TCP를 열지 않으므로 실제 서버가 뜬 뒤에만
   healthy가 된다. 같은 race가 `app-db-runtime-role`의 `depends_on: service_healthy`, 개발용 `infra/docker-compose.yml`, CI
   `api.yml` postgres service의 `--health-cmd`에도 있어 함께 고쳤다. `pg_isready`는 인증 거절도 "응답함"으로 보므로 password가 필요 없다.
-- 검증(WSL docker, `up --wait app-postgres` 직후 `DROP DATABASE pinvi`): 수정 전 — 결과는 PR 본문 표, 수정 후 — PR 본문 표.
-  실제 시험도 WSL(passwordless sudo)에서 반복 실행했다.
+- 검증(WSL docker, 새 project마다 `up --wait app-postgres` 직후 `DROP DATABASE pinvi`, 각 15회): 수정 전 15/15가 초기화 도중
+  풀렸고(로그의 ready 줄 1개) 10/15 실패 — "being accessed" 6회(한 번은 `pg_stat_activity`에 `psql: CREATE EXTENSION IF NOT
+  EXISTS postgis;`가 직접 잡힘), DROP 성공 뒤 init script가 죽어 컨테이너가 내려간 exit 137 4회. 수정 후 15/15 초기화 완료 뒤
+  풀렸고(ready 줄 3개) 0/15 실패. 실제 시험도 WSL(passwordless sudo)에서 반복 통과했다.
 - 다음: 없음. 운영 healthcheck 의미는 같다(실제 서버가 TCP로 응답).
