@@ -106,6 +106,7 @@ EXPOSE 3000
 # curl exec 형식(셸·인터프리터 없음, H1). 판정은 옛 probe와 같이 엄격하다 — 2xx만 성공,
 # redirect는 따라가지 않고 실패(`--location --max-redirs 0` → 3xx는 exit 47; 맨 `-f`는 3xx를
 # 통과시킨다), 본문 1 MiB 상한, 전체 4초, 프록시 env 무시, 출력 없음.
+# (1 MiB 상한은 curl ≥ 8.4이거나 응답에 Content-Length가 있을 때만 걸린다 — Debian bookworm curl 7.88은 chunked 본문에 --max-filesize를 적용하지 않아 그때 상한은 --max-time뿐이다(H1 리뷰).)
 #
 # exec 형식은 env를 펼치지 않으므로 포트는 이 이미지의 기본 CMD(`next start -p 3000`)인 3000
 # 하나다. 다른 포트로 띄우는 배포(운영 Manager compose는 `-p ${PINVI_WEB_PORT:-12805}`)는

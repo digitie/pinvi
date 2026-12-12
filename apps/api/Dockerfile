@@ -100,6 +100,7 @@ EXPOSE 8000
 # 그 exit code로 끝낸다 — 종전 `curl -fsS a && curl -fsS b && curl -fsS c || exit 1`(셸 + curl 셋)과
 # 같은 판정이다. URL마다 `--output /dev/null`이 하나씩 짝지어진다(빠지면 그 본문이 stdout으로 샌다).
 # 판정은 엄격하다 — 2xx만 성공, redirect는 실패(exit 47), 본문 1 MiB 상한, 전송마다 4초, 프록시 env
+# (1 MiB 상한은 curl ≥ 8.4이거나 응답에 Content-Length가 있을 때만 걸린다 — Debian bookworm curl 7.88은 chunked 본문에 --max-filesize를 적용하지 않아 그때 상한은 --max-time뿐이다(H1 리뷰).)
 # 무시. 전체 시간은 Docker `--timeout`이 묶는다. exec 형식은 env를 펼치지 않으므로 포트는 이 이미지의
 # 기본 CMD 포트 8000이다. 운영 Manager compose는 자기 포트(`${PINVI_API_PORT:-12801}`)로 덮어쓴다.
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \

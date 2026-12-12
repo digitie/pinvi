@@ -1,5 +1,6 @@
 ## 2026-12-12 (claude) — HTTP healthcheck를 curl exec 형식으로(H1 A)
 
+- 1 MiB 상한은 curl ≥ 8.4이거나 응답에 Content-Length가 있을 때만 걸린다 — Debian bookworm curl 7.88은 chunked 본문에 --max-filesize를 적용하지 않아 그때 상한은 --max-time뿐이다(H1 리뷰).
 - 문제: Web 이미지 HEALTHCHECK가 `node -e "...fetch..."`라 30초마다 Node 인터프리터를 새로 띄웠다(x86 getrusage 자식 CPU 30회
   평균 29.5 ms/회, curl 5.9 ms). n150·odroid처럼 부하가 걸린 호스트에서 probe 자신이 timeout을 내 멀쩡한 컨테이너를
   unhealthy로 만든다. n150 실측 좀비 pinvi-web 4·pinvi-api 1(`npx next start`·uvicorn이 고아를 거두지 않는다).
