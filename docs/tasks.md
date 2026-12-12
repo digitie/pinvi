@@ -8,6 +8,8 @@
 
 - [/] T-H1-HEARTBEAT-PIN — kor-travel-common `088fa94`(py-v0.1.0.dev7 — 재시작 고리 수정 포함) 핀으로 Dagster 이미지에 `kortravelcommon.heartbeat`·`dagster_heartbeat`를 싣는다. 남은 것: 머지 → Manager code-server heartbeat 전환과 함께 배포.
 
+- [/] T-COMMON-UI-0210 — Common 발행 기록 `02d08af` 기준으로 guard ref·ui 0.2.10/tokens 0.1.11·ETL Common 핀(dev8 `060ee84`) 정렬. 남은 것: 머지 → 다음 web·ETL 이미지 배포(새 env 없음). API 핀은 #873.
+
 - [/] T-H1-HEALTHCHECK-CURL — Web·API 이미지와 repo compose의 HTTP healthcheck를 curl exec 형식(인터프리터·셸 없음)으로, 30초 이상 주기, 포크하는 서비스에 `init: true`. 남은 것: 머지 → Manager `pinvi-web`·`pinvi-api` healthcheck(포트 12805·12801)·`init: true` 짝 반영과 함께 배포.
 
 - [/] T-N3-PINVI — n150 개선 회차(odroid 방식): delta 창 hot query·API/code-server py-spy. 위치 감사 outbox drain을 enqueue 깨우기 + 30초 안전망으로, Prometheus multiprocess 파일을 `/dev/shm`(tmpfs)으로. 남은 것: 머지 → pinvi-api 배포 → 1시간 delta·D 상태 표본으로 확인(journal 2026-12-12). 후속 후보: `rate_limit_buckets`의 미사용 `ix_rate_limit_buckets_limit_updated` 제거(HOT 0.1%), Dagster run status sensor tick의 instance 재생성 비용(공용).

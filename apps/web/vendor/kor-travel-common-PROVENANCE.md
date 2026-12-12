@@ -1,5 +1,23 @@
 # 공통 산출물 채택 출처
 
+운영 콘솔 P0 릴리스 정렬: @kor-travel/ui 0.2.10 · @kor-travel/tokens 0.1.11. 운영 적용은 별도다.
+
+pack 생성 SOURCE_SHA: 060ee844b6e57db68b17a32344201e41b9316315 (common PR #114·#116 — py 0.1.0.dev8과 같은 소스)
+고정 catalog commit: 02d08af847a4994e7a9e76f5c66b8dc7ecc2e871 (common PR #119 머지 — 발행 기록)
+정책 commit: 02d08af847a4994e7a9e76f5c66b8dc7ecc2e871
+main 발행 근거: https://github.com/digitie/kor-travel-common/actions/runs/48943277284/artifacts/16603492602 (ZIP sha256:852da6a7e5e0f9e6ea11417f193f55e04cd5db94782b1095e463a9987e61e130)
+producer: 060ee844b6e57db68b17a32344201e41b9316315
+
+- @kor-travel/tokens 0.1.11 sha512-ndFiREYNbvk0OgxKWPgPAw4BQYN8sD4ERVRfUgGQ+98aGyG/CLAsgMjpOQ7kx9gUh1Z/yJ4EUjSDBlgsfd70SA==
+- @kor-travel/ui 0.2.10 sha512-CXByVVn8CAzlysJFhmX6MWkAa7XAYdXdj14aqa1KzecJ7Q0zEvXZBsx71F4WVV5R6HclbFCtHCfwHCdETpGyEQ==
+
+artifact ZIP digest, SHA256SUMS(`sha256sum -c` OK), SRI(sha512 재계산 일치)가 common catalog(ops-console-ui-0.2.10)와 같음을 확인했다.
+기존 직접 의존성만 갱신한다(@kor-travel/toast 0.1.10은 PinVi가 쓰지 않는다). Pinvi 모바일은 tokens-only를 유지한다.
+package-lock은 두 tgz의 version·resolved·integrity·peer(tokens 0.1.11)만 바꿨다(ui·tokens의 dependencies 목록은 0.2.9·0.1.10과 같다).
+0.2.10은 새 subpath(`./ops`·`./ops-ticket`)만 더하고 기존 export는 그대로라 화면 코드는 바꾸지 않는다. 운영 콘솔 화면 채택은 별도 P1 PR이다.
+
+## 과거 출처 기록 — 0.2.9 채택
+
 토글 눌림 표시·칩 해제 터치 영역 채택: @kor-travel/ui 0.2.9 · @kor-travel/tokens 0.1.10. 운영 적용은 별도다.
 
 pack 생성 SOURCE_SHA: 6aacddb4c5622a87a7c6be0761166491e2358084 (common PR #102·#104)
