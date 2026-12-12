@@ -13,13 +13,16 @@ import {
 } from '../../helpers/live';
 import {
   addDayButton,
-  addDayReasonHost,
   bucketButton,
   dayTab,
   e2eTitle,
+  expectAddDayAllowed,
+  expectAddDayBlocked,
   gotoTrip,
   isoDate,
   koDate,
+  koDayHeading,
+  MAX_TRIP_DAYS_MESSAGE,
   openPanel,
   openTripEdit,
   poiRows,
@@ -44,7 +47,7 @@ test.afterEach(async ({ page }) => {
   }
 });
 
-test('[TRIP-001] 당일 여행 생성 — 일자 1개, 일자 추가 불가 안내', async ({ page }, testInfo) => {
+test('[TRIP-001] 당일 여행 생성 — 일자 1개, "2일차 추가"가 종료일을 하루 늘린다', async ({ page }) => {
   const start = isoDate(7);
   const { id } = await createTrip(page, { title: e2eTitle('당일'), start, end: start, region: '서울' });
   created.push(id);
@@ -53,16 +56,27 @@ test('[TRIP-001] 당일 여행 생성 — 일자 1개, 일자 추가 불가 안�
 
   await expect(dayTab(page, '1일차')).toBeVisible();
   await expect(dayTab(page, '2일차')).toHaveCount(0);
-  await expect(page.getByTestId('trip-layer-list')).toContainText(koDate(start));
+  await expect(page.getByTestId('trip-layer-list')).toContainText(koDayHeading(start));
   await expect(page.getByTestId('trip-top-panel')).toContainText(summaryPattern(1, 0));
-  await expect(addDayButton(page, testInfo)).toBeDisabled();
-  await expect(addDayReasonHost(page, testInfo)).toContainText(
-    '여행 기간은 최대 1일입니다. 기간을 먼저 늘려주세요.',
-  );
+  // 2026-12-12: adding past end_date auto-extends it (cap 7 days) instead of "기간을 먼저 늘려주세요".
+  await expectAddDayAllowed(page, '2일차 추가');
+  await expect(addDayButton(page)).toContainText('1/7일');
   await shot(page, 'TRIP-001', 'single-day');
+
+  await addDayButton(page).click();
+  await expect(dayTab(page, '2일차')).toBeVisible();
+  await expect(page.getByTestId('trip-layer-list')).toContainText(koDayHeading(isoDate(8)));
+  await expect(page.getByTestId('trip-top-panel')).toContainText(summaryPattern(2, 0));
+  await expect(addDayButton(page)).toContainText('2/7일');
+  const api = await apiBaseURL(page);
+  const view = await page.context().request.get(`${api}/trips/${id}`);
+  expect(((await view.json()) as { data: { trip: { end_date: string } } }).data.trip.end_date).toBe(
+    isoDate(8),
+  );
+  await shot(page, 'TRIP-001', 'auto-extended');
 });
 
-test('[TRIP-002] 1박2일 여행 생성 — 일자 2개 자동 생성, 날짜 라벨', async ({ page }, testInfo) => {
+test('[TRIP-002] 1박2일 여행 생성 — 일자 2개 자동 생성, 날짜 라벨', async ({ page }) => {
   const start = isoDate(10);
   const end = isoDate(11);
   const { id } = await createTrip(page, { title: e2eTitle('1박2일'), start, end, region: '강릉' });
@@ -74,9 +88,11 @@ test('[TRIP-002] 1박2일 여행 생성 — 일자 2개 자동 생성, 날짜 �
   await expect(dayTab(page, '2일차')).toBeVisible();
   await expect(dayTab(page, '3일차')).toHaveCount(0);
   const list = page.getByTestId('trip-layer-list');
-  await expect(list).toContainText(koDate(start));
-  await expect(list).toContainText(koDate(end));
-  await expect(addDayButton(page, testInfo)).toBeDisabled();
+  await expect(list).toContainText(koDayHeading(start));
+  await expect(list).toContainText(koDayHeading(end));
+  // within the 7-day cap the next day is always addable (end_date auto-extends)
+  await expectAddDayAllowed(page, '3일차 추가');
+  await expect(addDayButton(page)).toContainText('2/7일');
   await shot(page, 'TRIP-002', 'two-days');
 });
 
@@ -102,7 +118,7 @@ test('[TRIP-003] 3박4일 여행 생성 — 일자 4개, 목록 카드에 기간
   await shot(page, 'TRIP-003', 'four-days');
 });
 
-test('[TRIP-004] 7일 여행 — 일자 7개, 기간 상한 7일 안내', async ({ page }, testInfo) => {
+test('[TRIP-004] 7일 여행 — 일자 7개, 기간 상한 7일 안내', async ({ page }) => {
   const start = isoDate(20);
   const end = isoDate(26);
   const { id } = await createTrip(page, { title: e2eTitle('7일'), start, end, region: '제주' });
@@ -112,26 +128,28 @@ test('[TRIP-004] 7일 여행 — 일자 7개, 기간 상한 7일 안내', async 
 
   for (let n = 1; n <= 7; n += 1) await expect(dayTab(page, `${n}일차`)).toBeVisible();
   await expect(dayTab(page, '8일차')).toHaveCount(0);
-  await expect(addDayButton(page, testInfo)).toBeDisabled();
-  await expect(addDayReasonHost(page, testInfo)).toContainText('여행 기간은 최대 7일입니다.');
+  await expect(addDayButton(page)).toContainText('7/7일');
+  // at the cap the row is aria-disabled; clicking shows the reason (no request is sent)
+  await expectAddDayBlocked(page, MAX_TRIP_DAYS_MESSAGE);
+  await expect(dayTab(page, '8일차')).toHaveCount(0);
   await shot(page, 'TRIP-004', 'seven-days');
 });
 
-test('[TRIP-005] 날짜 없는 여행 — 일자 0개에서 "1일차 추가"로 미정 일자 생성', async ({ page }, testInfo) => {
+test('[TRIP-005] 날짜 없는 여행 — 일자 0개에서 "1일차 추가"로 미정 일자 생성', async ({ page }) => {
   const { id } = await createTrip(page, { title: e2eTitle('무기한'), start: '', end: '' });
   created.push(id);
   await gotoTrip(page, id);
   await openPanel(page);
 
   await expect(dayTab(page, '1일차')).toHaveCount(0);
-  const btn = addDayButton(page, testInfo);
+  const btn = addDayButton(page);
   await expect(btn).toBeEnabled();
   await expect(btn).toContainText('1일차 추가');
   await btn.click();
   await expect(dayTab(page, '1일차')).toBeVisible();
   await expect(page.getByTestId('trip-layer-list')).toContainText('미정');
-  await expect(addDayButton(page, testInfo)).toContainText('2일차 추가');
-  await expect(addDayButton(page, testInfo)).toBeEnabled();
+  await expect(addDayButton(page)).toContainText('2일차 추가');
+  await expect(addDayButton(page)).toBeEnabled();
   await shot(page, 'TRIP-005', 'undated-day-added');
 });
 
@@ -194,7 +212,7 @@ test('[TRIP-009] 제목 없이 저장 — "여행 제목을 입력하세요." �
   await expect(page.getByTestId('trip-create-title')).toBeFocused();
 });
 
-test('[TRIP-010] 장소가 있는 상태에서 기간 축소/확장 — 기간 벗어남 배지와 일자 추가 상한', async ({ page }, testInfo) => {
+test('[TRIP-010] 장소가 있는 상태에서 기간 축소/확장 — 기간 벗어남 배지와 일자 추가 상한', async ({ page }) => {
   const start = isoDate(30);
   const { id } = await createTrip(page, { title: e2eTitle('기간변경'), start, end: isoDate(31), region: '안동' });
   created.push(id);
@@ -213,8 +231,8 @@ test('[TRIP-010] 장소가 있는 상태에서 기간 축소/확장 — 기간 �
   await expect(dayTab(page, '2일차')).toBeVisible();
   await expect(page.getByTestId('trip-day-out-of-range').first()).toContainText('기간 벗어남');
   await expect(page.getByTestId('trip-top-panel')).toContainText(summaryPattern(2, 1));
-  await expect(addDayButton(page, testInfo)).toBeDisabled();
-  await expect(addDayReasonHost(page, testInfo)).toContainText('여행 기간은 최대 1일입니다.');
+  // the out-of-range day keeps index 2, so the next day skips to 3 (adding it would extend end_date)
+  await expectAddDayAllowed(page, '3일차 추가');
   await shot(page, 'TRIP-010', 'shrunk');
 
   // extend again → badge disappears, place still there
@@ -222,8 +240,7 @@ test('[TRIP-010] 장소가 있는 상태에서 기간 축소/확장 — 기간 �
   await page.locator('#trip-edit-end').fill(isoDate(32));
   await saveTripEdit(page);
   await expect(page.getByTestId('trip-day-out-of-range')).toHaveCount(0);
-  await expect(addDayButton(page, testInfo)).toBeEnabled();
-  await expect(addDayButton(page, testInfo)).toContainText('3일차 추가');
+  await expectAddDayAllowed(page, '3일차 추가');
   await selectDay(page, '2일차');
   await expect(poiRows(page)).toHaveCount(1);
   await shot(page, 'TRIP-010', 'extended');

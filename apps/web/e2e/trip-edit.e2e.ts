@@ -1,4 +1,5 @@
 import { expect, test } from './fixtures';
+import { openTripMenu } from './tripUi';
 
 const tripId = '11111111-1111-4111-8111-111111111111';
 const userId = '22222222-2222-4222-8222-222222222222';
@@ -70,7 +71,7 @@ test('여행 메타 편집: 제목을 바꾸면 헤더에 반영된다', async (
   await page.goto(`/trips/${tripId}`);
   await expect(page.getByRole('heading', { name: '원래 제목' })).toBeVisible();
 
-  await page.getByRole('button', { name: '편집' }).click();
+  await (await openTripMenu(page)).getByTestId('trip-edit').click(); // ⋯ 여행 메뉴 → 여행 편집
   const dialog = page.getByTestId('trip-edit-dialog');
   await expect(dialog).toBeVisible();
   // 다이얼로그가 열리면 제목 입력에 자동 포커스.

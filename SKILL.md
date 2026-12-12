@@ -132,6 +132,7 @@ docs/
   postgres-schema.md
   decisions.md
   journal.md
+  journal.d/                 ← 접히지 않은 journal 조각(tasks-rule §11)
   resume.md
   tasks.md
   test-strategy.md
@@ -257,11 +258,11 @@ HMAC/signature/idempotency 검증 후 처리. 19. **Dagster asset이 `kor-travel
 - [ ] `pytest apps/api/tests -q` 통과 (단위 + 일부 통합)
 - [ ] `ruff check apps/api` / `mypy --strict apps/api/app` 통과
 - [ ] `npm run lint` / `npm run typecheck` / `npm run build` (`apps/web`)
-- [ ] `docs/journal.md`에 작업 항목 추가 (역시간순)
-- [ ] `docs/resume.md`의 진척도 갱신
+- [ ] journal 조각 `docs/journal.d/<브랜치>.md` 추가 — `docs/journal.md`·`docs/resume.md`는 직접 고치지 않는다
+      (`docs/tasks-rule.md` §11 — docs 전용 접기 PR이 머지 순서대로 접는다)
 - [ ] 아키텍처 결정이면 `docs/decisions.md`에 ADR 추가(머리의 축 규칙·세 질문). 그 밖의 설계
       결정은 설계 문서·PR 본문에
-- [ ] 사용자 가시 변경이면 `CHANGELOG.md` 갱신 (코드 작성 단계 진입 후)
+- [ ] 사용자 가시 변경이면 CHANGELOG 조각 `changelog.d/<브랜치>.md` 추가(`CHANGELOG.md` 직접 편집 금지)
 - [ ] DTO/스키마 변경이면 OpenAPI export 재실행 (코드 작성 단계 진입 후)
 
 ## 8. 첫 5분 진입 프로토콜
@@ -276,7 +277,8 @@ HMAC/signature/idempotency 검증 후 처리. 19. **Dagster asset이 `kor-travel
 4. `docs/agent-guide.md` — 기록·ADR·PR 워크플로
 5. `docs/sprints/README.md` — Sprint 1~N 계획
 6. `docs/resume.md` — 현재 상태와 다음 한 작업
-7. `docs/journal.md` 최신 3건 — 직전 컨텍스트
+7. 최신 journal 3건 — 직전 컨텍스트: 아직 접히지 않은 조각(`python3 scripts/assemble_fragments.py --print journal`,
+   머지 순서) → `docs/journal.md` 상단 순(`docs/tasks-rule.md` §11.4)
 8. `README.md` — 저장소 정체성과 문서 지도
 9. 관련 ADR (`docs/decisions.md`)
 

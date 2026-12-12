@@ -30,7 +30,7 @@ from fastapi import FastAPI
 from kortravelcommon.ops.calllog import QueueCallSink
 from kortravelcommon.ops.events import LedgerConfig
 from kortravelcommon.ops.log_handler import OpsLogHandler, _cut_utf8, ops_log_writer
-from kortravelcommon.ops.redaction import redact_text, redact_value
+from kortravelcommon.ops.redaction import Redactor, redact_text, redact_value
 from kortravelcommon.ops.request_log import request_log_writer
 from kortravelcommon.ops.store import call_log_writer
 from prometheus_client import Counter
@@ -46,6 +46,23 @@ LEDGER = LedgerConfig(namespace_key=NAMESPACE_KEY, schema=SCHEMA)
 APP_NAME = "pinvi"
 
 _log = logging.getLogger("pinvi.ops_console")
+
+# PinVi가 common 가림 규칙(`redaction.json`, 앱은 더할 수만 있다 — 설계 §10)에 더하는 것: query `sig`(서명 URL),
+# PinVi 자체 자격 증명이 실린 경로 — 여행 공유 링크(API `/trips/{id}/shared/{token}`·웹 `/shared/{id}/{token}`)와
+# 서명 저장소 토큰(`/storage/{uploads,downloads}/{token}`). `/`가 `%2F`(이중 `%252F`)로 인코딩된 꼴도 잡는다.
+_SLASH = "(?:/|%2[Ff]|%252[Ff])"
+_SEG = r"[^/?%&;\s\"'<>#\\]+"
+OPS_REDACTOR = Redactor(
+    extra_query_params=("sig",),
+    extra_value_patterns=(
+        (rf"({_SLASH}trips{_SLASH}{_SEG}{_SLASH}shared{_SLASH}){_SEG}", "{1}[REDACTED]"),
+        (rf"({_SLASH}storage{_SLASH}(?:uploads|downloads){_SLASH}){_SEG}", "{1}[REDACTED]"),
+        (
+            rf"((?<!trips){_SLASH}shared{_SLASH}(?!\[REDACTED\]){_SEG}{_SLASH}){_SEG}",
+            "{1}[REDACTED]",
+        ),
+    ),
+)
 
 TELEMETRY_RECORDS = Counter(
     "pinvi_ops_telemetry_records_total",

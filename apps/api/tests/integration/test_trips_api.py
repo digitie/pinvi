@@ -593,9 +593,12 @@ async def test_trip_day_create_fills_deleted_hole_and_validates_date_conflicts(
     assert created.status_code == 201, created.text
     trip_id = created.json()["data"]["trip_id"]
 
-    full = await client.post(f"/trips/{trip_id}/days", json={}, cookies=cookies)
-    assert full.status_code == 422, full.text
-    assert full.json()["error"]["code"] == "VALIDATION_ERROR"
+    # 기간이 다 찬 뒤의 일자 추가는 7일 상한 안에서 종료일을 함께 늘린다(2026-12-12 소유자 결정).
+    extended = await client.post(f"/trips/{trip_id}/days", json={}, cookies=cookies)
+    assert extended.status_code == 201, extended.text
+    assert extended.json()["data"]["day_index"] == 3
+    trip_after = await client.get(f"/trips/{trip_id}", cookies=cookies)
+    assert trip_after.json()["data"]["trip"]["end_date"] == "2026-06-12"
 
     deleted = await client.request(
         "DELETE", f"/trips/{trip_id}/days/1", headers={"If-Match": "1"}, cookies=cookies
@@ -631,20 +634,72 @@ async def test_trip_day_create_fills_deleted_hole_and_validates_date_conflicts(
 
     out_of_range = await client.patch(
         f"/trips/{trip_id}/days/2",
-        json={"date": "2026-06-12"},
+        json={"date": "2026-06-13"},
         headers={"If-Match": "1"},
         cookies=cookies,
     )
     assert out_of_range.status_code == 422, out_of_range.text
     assert out_of_range.json()["error"]["code"] == "VALIDATION_ERROR"
 
-    beyond_range = await client.post(
+    duplicate_index = await client.post(
         f"/trips/{trip_id}/days",
-        json={"day_index": 3, "date": "2026-06-12", "title": "셋째 날"},
+        json={"day_index": 3, "title": "셋째 날"},
         cookies=cookies,
     )
-    assert beyond_range.status_code == 422, beyond_range.text
-    assert beyond_range.json()["error"]["code"] == "VALIDATION_ERROR"
+    assert duplicate_index.status_code == 409, duplicate_index.text
+
+
+async def test_trip_day_create_extends_end_date_up_to_seven_days(
+    client, verified_user, auth_cookies
+) -> None:
+    user_id, _ = verified_user
+    cookies = auth_cookies(user_id)
+    created = await client.post(
+        "/trips",
+        json={"title": "늘어나는 여행", "start_date": "2026-12-23", "end_date": "2026-12-27"},
+        cookies=cookies,
+    )
+    assert created.status_code == 201, created.text
+    trip_id = created.json()["data"]["trip_id"]
+
+    for expected_index, expected_end in ((6, "2026-12-28"), (7, "2026-12-29")):
+        added = await client.post(f"/trips/{trip_id}/days", json={}, cookies=cookies)
+        assert added.status_code == 201, added.text
+        assert added.json()["data"]["day_index"] == expected_index
+        trip = await client.get(f"/trips/{trip_id}", cookies=cookies)
+        assert trip.json()["data"]["trip"]["end_date"] == expected_end
+
+    over = await client.post(f"/trips/{trip_id}/days", json={}, cookies=cookies)
+    assert over.status_code == 422, over.text
+    assert over.json()["error"]["message"] == "여행은 최대 7일까지 만들 수 있습니다."
+    trip = await client.get(f"/trips/{trip_id}", cookies=cookies)
+    assert trip.json()["data"]["trip"]["end_date"] == "2026-12-29"
+
+
+async def test_trip_date_range_is_capped_at_seven_days(client, verified_user, auth_cookies) -> None:
+    user_id, _ = verified_user
+    cookies = auth_cookies(user_id)
+    too_long = await client.post(
+        "/trips",
+        json={"title": "8일 여행", "start_date": "2026-12-23", "end_date": "2026-12-30"},
+        cookies=cookies,
+    )
+    assert too_long.status_code == 422, too_long.text
+
+    created = await client.post(
+        "/trips",
+        json={"title": "7일 여행", "start_date": "2026-12-23", "end_date": "2026-12-29"},
+        cookies=cookies,
+    )
+    assert created.status_code == 201, created.text
+    trip_id = created.json()["data"]["trip_id"]
+    widened = await client.patch(
+        f"/trips/{trip_id}",
+        json={"end_date": "2026-12-30"},
+        headers={"If-Match": str(created.json()["data"]["version"])},
+        cookies=cookies,
+    )
+    assert widened.status_code == 422, widened.text
 
 
 async def test_trip_copy_shared_view_and_attachments(

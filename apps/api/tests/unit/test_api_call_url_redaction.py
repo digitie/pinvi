@@ -1,4 +1,4 @@
-"""호출 기록 URL 가림 — IP host(common pii 가림 뒤 URL로 다시 못 읽음)에서도 실패하지 않는다."""
+"""호출 기록 URL 가림 — common 규칙(dev9 구조 유지) + PinVi 추가 규칙(`OPS_REDACTOR`)."""
 
 from __future__ import annotations
 
@@ -7,10 +7,15 @@ import httpx
 from app.middleware.api_call_logging import _redacted_url
 
 
-def test_ip_host_url_is_redacted_without_error() -> None:
+def test_infra_ip_host_is_kept_and_query_secret_redacted() -> None:
     url = _redacted_url(httpx.URL("http://127.0.0.1:18080/v1/items?serviceKey=secret-value"))
-    assert "127.0.0.1" not in url
-    assert "secret-value" not in url
+    assert url == "http://127.0.0.1:18080/v1/items?serviceKey=[REDACTED]"
+    assert httpx.URL(url).host == "127.0.0.1"  # 구조 유지 — 다시 파싱된다
+
+
+def test_public_ip_host_is_replaced_but_url_stays_parseable() -> None:
+    url = _redacted_url(httpx.URL("http://8.8.8.8/v1/x?appkey=zzz"))
+    assert url == "http://redacted.invalid/v1/x?appkey=[REDACTED]"
 
 
 def test_telegram_bot_token_path_is_fully_redacted() -> None:
@@ -19,3 +24,16 @@ def test_telegram_bot_token_path_is_fully_redacted() -> None:
     )
     assert "ABCdef" not in url
     assert "123456" not in url
+
+
+def test_pinvi_path_tokens_and_sig_are_redacted() -> None:
+    cases = {
+        "https://api.example.test/trips/t-1/shared/SECRET1/comments": "SECRET1",
+        "https://web.example.test/shared/t-1/SECRET2": "SECRET2",
+        "https://web.example.test/login?next=%2Fshared%2Ft-1%2FSECRET3": "SECRET3",
+        "https://s.example.test/storage/downloads/SECRET4?sig=SECRET5": "SECRET4",
+    }
+    for raw, secret in cases.items():
+        url = _redacted_url(httpx.URL(raw))
+        assert secret not in url, url
+        assert "SECRET5" not in url

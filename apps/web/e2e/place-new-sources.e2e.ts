@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from './fixtures';
+import { openMobileTripPanel } from './tripUi';
 
 /*
  * Map 2차 원천의 장소 안내 표시(ADR-085) 브라우저 회귀.
@@ -265,8 +266,9 @@ async function mockRoutes(page: Page, card: Record<string, unknown>): Promise<Mo
 
 async function openPlacePanel(page: Page, { mobile = false } = {}): Promise<Locator> {
   await page.goto(`/trips/${tripId}`);
-  // 모바일 웹은 목록이 아래 시트라 먼저 연다(목록에서 장소를 고르면 시트가 닫히고 장소 정보 패널이 뜬다).
-  if (mobile) await page.getByRole('button', { name: '패널 열기' }).click();
+  // 모바일 웹은 목록이 아래 시트다 — 2026-12-12부터 열린 채로 시작하므로 닫혀 있을 때만 연다(목록에서 장소를
+  // 고르면 시트가 닫히고 장소 정보 패널이 뜬다).
+  if (mobile) await openMobileTripPanel(page);
   await page
     .getByRole('button', { name: new RegExp(POI_TITLE) })
     .first()

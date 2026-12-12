@@ -199,7 +199,7 @@
     - data: 북쪽 핀 고씨굴 / 남쪽 핀 하회마을
   data_sources: [map:heritage, map:tourist, transport:status]
   steps:
-    - CORE-011 여행 진입 → 핀 2개·교통 상태 수신 대기(1.5s)
+    - CORE-011 여행 진입(모바일은 펼친 채 시작하는 시트를 헤더 토글로 닫음) → 핀 2개·교통 상태 수신 대기(1.5s)
     - 핀·검색카드·칩 줄·교통 상태 카드·통계칩 boundingBox 비교
   expected:
     - 모든 핀이 지도 surface 안, 검색카드/칩 줄(map-filter-chips)/교통 상태 카드(map-layer-status, 있으면)와 겹치지 않음
@@ -329,15 +329,16 @@
   notes: Dialog variant=sheet + 공통 Radix Dialog(#732, react-remove-scroll; useModalDialog 제거).
 
 - id: CORE-020
-  title: 모바일 일자 패널 열기/일자 전환/닫기(스와이프 미구현 → 버튼 경로)
+  title: 모바일 일자 패널 — 열린 채 시작/닫기/다시 열기/일자 전환(스와이프 미구현 → 버튼 경로)
   priority: P2
   tags: [mobile, mutating]
   preconditions:
     - account: test@test.com
   data_sources: [map:heritage, map:tourist]
   steps:
-    - "[e2e] 여행(2일) → '패널 열기' → 드로어 '2일차 추가' → 2일차 탭 → '패널 닫기'"
+    - "[e2e] 여행(2일) → 상세(시트가 열리고 펼친 채 시작) → 헤더 '패널 닫기' → '패널 열기' → 목록 끝 '3일차 추가' 줄 확인 → 2일차 탭 → '패널 닫기'"
   expected:
+    - 처음부터 시트 보임, '패널 닫기'는 헤더 토글 1개뿐(시트 X 없음), trip-panel-expand '패널 줄이기'
     - aria-expanded 전환, 2일차 aria-selected=true, 패널 hidden
   cleanup: [여행 삭제]
   automation: scripted
@@ -516,7 +517,7 @@
   steps:
     - '[e2e] 여행(11/05–11/08) → 목록 카드·상단 패널·일자 탭 날짜 → 일출/일몰 → 동선 최적화 미리보기 km'
   expected:
-    - "'2026년 11월 5일 - 2026년 11월 8일', 일출/일몰 HH:MM(24h) 또는 pending 문구, 'NN.Nkm'"
+    - "데스크톱 상단 패널 '2026년 11월 5일 - 2026년 11월 8일'(모바일은 헤더·여행 ⓘ 팝업의 짧은 'MM.DD (요일) – MM.DD (요일)'), 일자 머리글 'M월 D일'(연도 없음), 일자 ⓘ 팝업의 일출/일몰 HH:MM(24h) 또는 pending 문구, 'NN.Nkm'"
   cleanup: [여행 삭제]
   automation: scripted
   spec: specs/core/core-i18n.live.spec.ts#CORE-031
@@ -563,7 +564,7 @@
     - account: test@test.com
   data_sources: [map:heritage]
   steps:
-    - '패널 열기' → 시트 상자 측정 → '패널 펼치기' → '패널 줄이기'
+    - '패널 열기'(시트는 펼친 상태로 열림 — 2026-12-12) → '패널 줄이기' → 시트 상자 측정 → '패널 펼치기' → '패널 줄이기'
   expected:
     - 시트 = 지도 전폭·지도 바닥에 붙음
     - 작업 헤더 아래~시트 위 지도 높이 > 시트 높이

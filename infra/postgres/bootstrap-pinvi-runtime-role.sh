@@ -1259,7 +1259,7 @@ apply_ops_console_acl_repair() {
     echo "ops_console schema absent; skipping ops console ACL repair" >&2
     return 0
   fi
-  # 아래 권한은 common 0.1.0.dev8 `ledger_upgrade_sql`·`store_upgrade_sql`의 runtime 권한 사본이다 — common 핀을
+  # 아래 권한은 common 0.1.0.dev10 `ledger_upgrade_sql`·`store_upgrade_sql`의 runtime 권한 사본이다 — common 핀을
   # 올릴 때 생성기 출력과 대조한다(apps/api/tests/unit/test_ops_console_acl_repair.py).
   PGPASSWORD="${POSTGRES_PASSWORD}" psql --no-psqlrc --no-password --set=ON_ERROR_STOP=1 \
     --host="${PINVI_DB_HOST}" --port="${PINVI_DB_PORT}" --username="${POSTGRES_USER}" --dbname="${POSTGRES_DB}" \
@@ -1274,7 +1274,7 @@ GRANT SELECT, UPDATE ON TABLE ops_console.ops_bridge_state TO :"app_role";
 GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE ops_console.ops_bridge_run TO :"app_role";
 GRANT SELECT, INSERT, DELETE ON TABLE ops_console.ops_action TO :"app_role";
 GRANT UPDATE (state, result, http_status, effect, reason_code, lease_until, attempt, attempt_token,
-  recovered_request_id, updated_at) ON TABLE ops_console.ops_action TO :"app_role";
+  recovered_request_id, resolved_by, resolved_request_id, updated_at) ON TABLE ops_console.ops_action TO :"app_role";
 GRANT SELECT, INSERT ON TABLE ops_console.ops_log, ops_console.ops_request_log, ops_console.ops_call_log
   TO :"app_role";
 GRANT EXECUTE ON FUNCTION ops_console.purge_expired(integer), ops_console.advance_ledger_watermark(),

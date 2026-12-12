@@ -1,4 +1,5 @@
 import { expect, test, type Page } from './fixtures';
+import { openTripInfo } from './tripUi';
 
 const tripId = '11111111-1111-4111-8111-111111111111';
 const userId = '22222222-2222-4222-8222-222222222222';
@@ -325,8 +326,10 @@ test('두 브라우저 컨텍스트가 presence와 WebSocket broadcast reload를
       },
     });
 
-    await expect(pageB.getByTestId('trip-realtime-status')).toContainText('접속 1명');
-    await expect(pageB.getByTestId('trip-realtime-status')).toContainText('보는 일자 1');
+    // realtime status + presence live in the trip ⓘ popover (2026-12-12)
+    const infoB = await openTripInfo(pageB);
+    await expect(infoB.getByTestId('trip-realtime-status')).toContainText('접속 1명');
+    await expect(infoB).toContainText('보는 일자 1');
 
     titleForB = '동행이 고친 여행';
     await sendServerEvent(pageB, {
@@ -363,7 +366,9 @@ test('재연결 후 수신한 broadcast가 최신 HTTP snapshot으로 갱신된�
 
   title = '재연결 뒤 최신 여행';
   await waitForSocketCount(page, 2);
-  await expect(page.getByTestId('trip-realtime-status')).toContainText('연결됨');
+  await expect((await openTripInfo(page)).getByTestId('trip-realtime-status')).toContainText(
+    '연결됨',
+  );
   await sendServerEvent(page, {
     type: 'poi.updated',
     trip_id: tripId,
@@ -405,10 +410,9 @@ test('다섯 브라우저 컨텍스트 presence fan-out와 offline cleanup을 �
       });
     }
 
-    await expect(observerPage.getByTestId('trip-realtime-status')).toContainText('접속 4명');
-    await expect(observerPage.getByTestId('trip-realtime-status')).toContainText(
-      '보는 일자 1, 2, 3, 4',
-    );
+    const observerInfo = await openTripInfo(observerPage);
+    await expect(observerInfo.getByTestId('trip-realtime-status')).toContainText('접속 4명');
+    await expect(observerInfo).toContainText('보는 일자 1, 2, 3, 4');
 
     await sendServerEvent(observerPage, {
       type: 'presence.update',
@@ -420,7 +424,7 @@ test('다섯 브라우저 컨텍스트 presence fan-out와 offline cleanup을 �
       },
     });
 
-    await expect(observerPage.getByTestId('trip-realtime-status')).toContainText('접속 3명');
+    await expect(observerInfo.getByTestId('trip-realtime-status')).toContainText('접속 3명');
   } finally {
     await Promise.all(contexts.map((context) => context.close()));
   }

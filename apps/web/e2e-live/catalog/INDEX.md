@@ -26,7 +26,7 @@ Spec files: 72.
 
 | id | area | title | priority | tags | automation | spec |
 |---|---|---|---|---|---|---|
-| TRIP-001 | trip | 당일 여행 생성 — 일자 1개 자동 생성, 일자 추가 불가 안내 | P1 | desktop, mobile, mutating | scripted | `specs/trip/trip-create.live.spec.ts#TRIP-001` |
+| TRIP-001 | trip | 당일 여행 생성 — 일자 1개 자동 생성, '2일차 추가'가 종료일을 하루 늘린다 | P1 | desktop, mobile, mutating | scripted | `specs/trip/trip-create.live.spec.ts#TRIP-001` |
 | TRIP-002 | trip | 1박2일 여행 생성 — 일자 2개 자동 생성, 날짜 라벨 | P1 | desktop, mobile, mutating | scripted | `specs/trip/trip-create.live.spec.ts#TRIP-002` |
 | TRIP-003 | trip | 3박4일 여행 생성 — 일자 4개, 목록 카드에 기간·초안 배지·지역 | P1 | desktop, mutating | scripted | `specs/trip/trip-create.live.spec.ts#TRIP-003` |
 | TRIP-004 | trip | 7일 여행 — 일자 7개, 기간 상한 7일 안내 | P2 | desktop, mobile, mutating | scripted | `specs/trip/trip-create.live.spec.ts#TRIP-004` |
@@ -53,7 +53,7 @@ Spec files: 72.
 | TRIP-025 | trip | 일자 날짜를 여행 기간 밖으로 — 모달 안 필드 오류, 저장 안 됨 | P2 | desktop, mobile, mutating, a11y | scripted | `specs/trip/trip-days.live.spec.ts#TRIP-025` |
 | TRIP-026 | trip | 일자 날짜 중복 — '이미 1일차에서 쓰는 날짜입니다.' 오류 | P3 | desktop, mobile, mutating | scripted | `specs/trip/trip-days.live.spec.ts#TRIP-026` |
 | TRIP-027 | trip | 가운데 일자 삭제 — 'N일차 추가' 라벨이 가장 낮은 빈 번호를 가리킨다 | P2 | desktop, mobile, mutating | scripted | `specs/trip/trip-days.live.spec.ts#TRIP-027` |
-| TRIP-028 | trip | 날짜 없는 여행 — 일자를 1·2·3 순서로 계속 추가, 상한 안내 없음 | P3 | desktop, mobile, mutating | scripted | `specs/trip/trip-days.live.spec.ts#TRIP-028` |
+| TRIP-028 | trip | 날짜 없는 여행 — 일자를 1·2·3 순서로 계속 추가, 상한(7일) 전에는 안내 없음 | P3 | desktop, mobile, mutating | scripted | `specs/trip/trip-days.live.spec.ts#TRIP-028` |
 | TRIP-029 | trip | 한 일자에 장소 8개 추가 — 순번 1..8, 헤더 8개, 비활성 일자 미리보기 '외 4곳' | P2 | desktop, mutating, search, poi, perf | scripted | `specs/trip/trip-places.live.spec.ts#TRIP-029` |
 | TRIP-030 | trip | 드래그로 순서 변경 — 3번째를 1번째로, 새로고침 후에도 유지 | P1 | desktop, mutating, search, poi | scripted | `specs/trip/trip-places.live.spec.ts#TRIP-030` |
 | TRIP-031 | trip | 장소 삭제 — 행·헤더·마커가 함께 줄고 순번이 재계산된다 | P1 | desktop, mobile, mutating, search, poi | scripted | `specs/trip/trip-places.live.spec.ts#TRIP-031` |
@@ -73,9 +73,9 @@ Spec files: 72.
 | TRIP-045 | trip | 대시보드 지도 — 카드의 '지도 장소 N개'와 지도 칩이 상세 장소 수와 일치 | P3 | desktop, mutating, search | scripted | `specs/trip/trip-list.live.spec.ts#TRIP-045` |
 | TRIP-046 | trip | 10분 넘는 편집 세션 — 토큰 갱신 후에도 로그인 유지, 변경 저장 성공 | P2 | desktop, mutating, auth, perf | scripted | `specs/trip/trip-session.live.spec.ts#TRIP-046` |
 | TRIP-047 | trip | 모바일 생성 — '관리 열기'로 폼을 열어 1박2일 저장, 카드 확인 | P1 | mobile, mutating | scripted | `specs/trip/trip-mobile.live.spec.ts#TRIP-047` |
-| TRIP-048 | trip | 모바일 상세 — 패널 열기, 드로어에서 일자 추가, 장소 추가/삭제, 헤더 'N일 · M곳' | P1 | mobile, mutating, search, poi | scripted | `specs/trip/trip-mobile.live.spec.ts#TRIP-048` |
-| TRIP-049 | trip | 모바일 장소 있는 일자 삭제 — 확인 다이얼로그, 삭제 후 일자 추가 재활성 | P2 | mobile, mutating, search | scripted | `specs/trip/trip-mobile.live.spec.ts#TRIP-049` |
-| TRIP-050 | trip | 모바일 복사·삭제 — 드로어 액션으로 복사본 생성 후 삭제 | P2 | mobile, mutating, search | scripted | `specs/trip/trip-mobile.live.spec.ts#TRIP-050` |
+| TRIP-048 | trip | 모바일 상세 — 패널이 열린 채 시작, 목록 끝 줄에서 일자 추가, 장소 추가/삭제, 헤더 '… · M곳' | P1 | mobile, mutating, search, poi | scripted | `specs/trip/trip-mobile.live.spec.ts#TRIP-048` |
+| TRIP-049 | trip | 모바일 장소 있는 일자 삭제 — 확인 다이얼로그, 삭제 후 '1일차 추가'가 구멍을 가리킨다 | P2 | mobile, mutating, search | scripted | `specs/trip/trip-mobile.live.spec.ts#TRIP-049` |
+| TRIP-050 | trip | 모바일 복사·삭제 — 시트 ⋯ 메뉴로 복사본 생성 후 삭제 | P2 | mobile, mutating, search | scripted | `specs/trip/trip-mobile.live.spec.ts#TRIP-050` |
 | TRIP-051 | trip | 모바일 순서 변경 — 드래그 핸들은 노출되지만 터치 DnD는 수동 확인 | P3 | mobile, mutating, poi | scripted | `specs/trip/trip-mobile.live.spec.ts#TRIP-051` |
 | TRIP-052 | trip | 축제(festival) 장소 추가 — 개최 기간 중인 축제를 검색해 일자에 담기 | P3 | desktop, mutating, search, poi | manual |  |
 | TRIP-053 | trip | 장소를 다른 일자로 이동 | P2 | desktop, mobile, mutating, poi | blocked |  |
@@ -84,8 +84,8 @@ Spec files: 72.
 | TRIP-056 | trip | 빈 상태 — 여행이 없는 계정(user2)에서 '아직 여행이 없습니다.' + '새 여행 만들기' CTA가 폼에 포커스 | P3 | desktop, mobile, a11y, auth | scripted | `specs/trip/trip-user2.live.spec.ts#TRIP-056` |
 | TRIP-057 | trip | 두 번째 사용자 격리 — user1의 비공개 여행은 user2 목록에 없고 URL 직접 접근도 거부 | P2 | desktop, mutating, auth | scripted | `specs/trip/trip-user2.live.spec.ts#TRIP-057` |
 | TRIP-058 | trip | 휴지통 30일 보존 — 만료 시각 = 삭제 시각 + 30일, 복원 가능, 복원 응답은 기한 해제 | P1 | desktop, mobile, mutating | scripted | `specs/trip/trip-list.live.spec.ts#TRIP-058` |
-| TRIP-070 | trip | 일자 편집·삭제 버튼 축소(접근 이름·24px 이상 유지), 일자 파일 버튼은 편집 옆·목록은 날짜 아래 | P2 | desktop, mutating, a11y | scripted | `specs/trip/trip-list-panel.live.spec.ts#TRIP-070` |
-| TRIP-071 | trip | 일자 목록 요일 표시 — 토요일 파랑, 일요일·공휴일 빨강, 공휴일 이름 뱃지(KASI 특일) | P2 | desktop, mutating | scripted | `specs/weather/weather-sun-astral.live.spec.ts#TRIP-071` |
+| TRIP-070 | trip | 일자 편집·삭제는 ⋯ 메뉴 안, ⓘ·파일·⋯ 버튼은 이름·24px 이상, 파일 버튼은 ⋯ 옆·목록은 날짜 아래 | P2 | desktop, mutating, a11y | scripted | `specs/trip/trip-list-panel.live.spec.ts#TRIP-070` |
+| TRIP-071 | trip | 일자 목록 요일 표시 — 토·일·공휴일 빨강, 공휴일 이름(KASI 특일) | P2 | desktop, mutating | scripted | `specs/weather/weather-sun-astral.live.spec.ts#TRIP-071` |
 | TRIP-072 | trip | 장소를 접힌 다른 일자로 끌어 놓으면 그 일자 맨 끝으로 옮겨지고 새로고침 후에도 유지 | P1 | desktop, mutating, search, poi | scripted | `specs/trip/trip-cross-day.live.spec.ts#TRIP-072` |
 | TRIP-073 | trip | 빈 일자에도 끌어 놓을 수 있다 — 그 일자의 첫 장소가 된다 | P2 | desktop, mutating, search, poi | scripted | `specs/trip/trip-cross-day.live.spec.ts#TRIP-073` |
 | TRIP-074 | trip | 장소 줄에서 Alt+아래 화살표 — 마지막 장소가 다음 일자 맨 앞으로, Alt+위로 되돌아온다 | P2 | desktop, mutating, search, poi, a11y | scripted | `specs/trip/trip-cross-day.live.spec.ts#TRIP-074` |
@@ -202,7 +202,7 @@ Spec files: 72.
 | WX-002 | weather | 3~10일 뒤 여행 일자에 중기(mid) 예보 그룹 표시 | P1 | desktop, mutating, weather | scripted | `specs/weather/weather-trip-days.live.spec.ts#WX-002` |
 | WX-003 | weather | 10일 넘게 남은 일자는 '예보는 N일 앞(M월 D일)까지만 제공됩니다.'(no_data + forecast_until), unavailable 아님 | P1 | desktop, mutating, weather | scripted | `specs/weather/weather-trip-days.live.spec.ts#WX-003` |
 | WX-004 | weather | 지난 날짜 여행은 Map 세 구간 요약('시간대별')으로 표시 | P2 | desktop, mutating, weather | scripted | `specs/weather/weather-trip-days.live.spec.ts#WX-004` |
-| WX-005 | weather | 같은 일자 서울역+성산일출봉 — 장소별 '장소 날씨' 카드가 서로 다르고 '날짜 날씨'는 첫 장소와 일치 | P2 | desktop, mutating, weather | scripted | `specs/weather/weather-trip-days.live.spec.ts#WX-005` |
+| WX-005 | weather | 같은 일자 서울역+성산일출봉 — 장소별 카드가 서로 다르고(API) '날짜 날씨'는 첫 장소와 일치 | P2 | desktop, mutating, weather | scripted | `specs/weather/weather-trip-days.live.spec.ts#WX-005` |
 | WX-006 | weather | 바다 지역(제주 성산일출봉) 기온·습도·강수확률 값 범위 타당성 | P2 | desktop, mutating, weather | scripted | `specs/weather/weather-trip-days.live.spec.ts#WX-006` |
 | WX-007 | weather | 산악(설악산) 장소 날씨 — found/no_data 만 허용, 기온 범위 타당 | P2 | desktop, mutating, weather | scripted | `specs/weather/weather-trip-days.live.spec.ts#WX-007` |
 | WX-008 | weather | 섬(울릉도) 장소 날씨 — 해석 실패 시 no_data, unavailable 아님 | P2 | desktop, mutating, weather | scripted | `specs/weather/weather-trip-days.live.spec.ts#WX-008` |
@@ -225,9 +225,9 @@ Spec files: 72.
 | WX-025 | weather | 특보(advisory)가 있으면 날짜 날씨에 등급/이름이 보인다 (조건부) | P3 | desktop, mutating, weather | scripted | `specs/weather/weather-resilience.live.spec.ts#WX-025` |
 | WX-026 | weather | 일자 날짜 override 변경 후 날씨·일출이 새 날짜 기준으로 재계산 | P3 | desktop, mutating, weather | manual |  |
 | WX-027 | weather | 장소 전부 삭제 시 '날짜 날씨' 섹션이 사라지고 일출·일몰이 pending_coord 로 돌아간다 | P3 | desktop, mutating, weather | scripted | `specs/weather/weather-trip-days.live.spec.ts#WX-027` |
-| WX-028 | weather | 14일 여행 — 1·8일차 found, 12·14일차 no_data, unavailable 없음 | P3 | desktop, mutating, weather | scripted | `specs/weather/weather-trip-days.live.spec.ts#WX-028` |
+| WX-028 | weather | 7일(상한) 여행 D+7~D+13 — 1일차(D+7) found, 5·7일차(D+11·D+13) no_data, unavailable 없음 | P3 | desktop, mutating, weather | scripted | `specs/weather/weather-trip-days.live.spec.ts#WX-028` |
 | WX-029 | weather | 접근성 — 날씨 섹션 aria-label, 아이콘 aria-hidden, 일출·일몰 아이콘 aria-hidden | P3 | desktop, a11y, mutating, weather | scripted | `specs/weather/weather-trip-days.live.spec.ts#WX-029` |
-| WX-040 | weather | 일출·일몰 즉시 계산(astral) — 장소 추가 뒤 새로고침 한 번에 일자·장소 일출·일몰 표시 | P1 | desktop, mutating, weather | scripted | `specs/weather/weather-sun-astral.live.spec.ts#WX-040` |
+| WX-040 | weather | 일출·일몰 즉시 계산(astral) — 장소 추가 뒤 새로고침 한 번에 일자 일출·일몰 표시 | P1 | desktop, mutating, weather | scripted | `specs/weather/weather-sun-astral.live.spec.ts#WX-040` |
 | WX-041 | weather | 장소 목록 이름 옆 현재 날씨 배지(아이콘·현재 기온·오늘 최고/최저) → 예보 팝업(시간별·일별·출처) | P1 | desktop, mutating, weather | scripted | `specs/weather/weather-poi-badge.live.spec.ts#WX-041` |
 | WX-042 | weather | 모바일 — 장소 날씨 배지 탭 → 하단 시트 예보, 행 선택 없음 | P2 | mobile, mutating, weather | scripted | `specs/weather/weather-poi-badge.live.spec.ts#WX-042` |
 | WX-045 | weather | 예보 범위 밖 날짜는 새로고침 없이 '예보는 N일 앞까지만' 안내, refresh API는 200·같은 장소 60초 쿨다운 | P2 | desktop, mutating, weather | scripted | `specs/weather/weather-refresh.live.spec.ts#WX-045` |
@@ -244,7 +244,7 @@ Spec files: 72.
 | SHR-011 | share | 공유 페이지의 날씨·일출/일몰은 중립 텍스트만(깨진 값 없음) | P2 | desktop, mutating, share, weather, poi | scripted | `specs/share/share-links.live.spec.ts#SHR-011` |
 | SHR-012 | share | 공유 페이지 일자 탭 전환(2일차 장소만 표시) | P2 | desktop, mutating, share, poi | scripted | `specs/share/share-links.live.spec.ts#SHR-012` |
 | SHR-013 | share | 공유 페이지 모바일(390x844) — 세로 스택, 가로 스크롤 없음, 44px 탭 | P1 | mobile, mutating, share, poi, a11y | scripted | `specs/share/share-mobile.live.spec.ts#SHR-013` |
-| SHR-014 | share | 모바일 드로어('패널 열기')에서 공유 링크 만들기 | P2 | mobile, mutating, share | scripted | `specs/share/share-mobile.live.spec.ts#SHR-014` |
+| SHR-014 | share | 모바일 시트(열린 채 시작)에서 공유 링크 만들기 | P2 | mobile, mutating, share | scripted | `specs/share/share-mobile.live.spec.ts#SHR-014` |
 | SHR-015 | share | 다른 여행 id + 토큰 조합 / 잘못된 토큰 → 404 | P2 | desktop, mutating, share, auth | scripted | `specs/share/share-links.live.spec.ts#SHR-015` |
 | SHR-016 | share | 삭제(soft delete)된 여행의 공유 링크 → '여행을 찾을 수 없습니다' | P1 | desktop, mutating, share, auth | scripted | `specs/share/share-links.live.spec.ts#SHR-016` |
 | SHR-017 | share | 존재하지 않는 여행 id → 404 안내, 비로그인 /trips/{id} → 로그인 이동 | P1 | desktop, mutating, auth | scripted | `specs/share/share-security.live.spec.ts#SHR-017` |
@@ -291,7 +291,7 @@ Spec files: 72.
 | POI-023 | poi | 허용되지 않는 형식(text/plain)은 클라이언트에서 거부, 요청 없음 | P1 | desktop, poi | scripted | `specs/poi/poi-files.live.spec.ts#POI-023` |
 | POI-024 | poi | 개별 파일 크기 한도 초과는 서버 422 FILE_TOO_LARGE | P2 | desktop, poi | scripted | `specs/poi/poi-files.live.spec.ts#POI-024` |
 | POI-025 | poi | 업로드/다운로드 토큰이 콘솔·DOM 에 노출되지 않는다 | P1 | desktop, mutating, poi | scripted | `specs/poi/poi-files.live.spec.ts#POI-025` |
-| POI-026 | poi | (모바일) 패널 열기 → 파일 탭 → 업로드·삭제 | P2 | mobile, mutating, poi | scripted | `specs/poi/poi-files.live.spec.ts#POI-026` |
+| POI-026 | poi | (모바일) 패널 닫기/열기 → 파일 탭 → 업로드·삭제 | P2 | mobile, mutating, poi | scripted | `specs/poi/poi-files.live.spec.ts#POI-026` |
 | POI-027 | poi | 정리 스윕 — '[e2e]' 파일·여행 잔여 0 | P1 | desktop, mutating, poi | scripted | `specs/poi/poi-cleanup.live.spec.ts#POI-027` |
 | POI-028 | poi | 첨부 목록 토글과 빈 상태 | P2 | desktop, poi, a11y | scripted | `specs/poi/poi-files.live.spec.ts#POI-028` |
 | POI-029 | poi | 대상당 첨부 개수 한도(기본 30) 초과 시 ATTACHMENT_LIMIT_EXCEEDED | P3 | desktop, mutating, poi | manual |  |
@@ -402,7 +402,7 @@ Spec files: 72.
 | CORE-017 | core | maplibre worker — /maplibre/maplibre-gl-worker.mjs JS 서빙 + module worker 실기동(#613) | P1 | desktop, mobile | scripted | `specs/core/core-map.live.spec.ts#CORE-017` |
 | CORE-018 | core | VWorld attribution '공간정보 오픈플랫폼 브이월드' 노출 | P2 | desktop, mobile | scripted | `specs/core/core-map.live.spec.ts#CORE-018` |
 | CORE-019 | core | 모바일 상세 바텀시트 — 본문 스크롤, 배경 스크롤 잠금, Escape/닫기/배경 탭 닫힘 | P1 | mobile, poi | scripted | `specs/core/core-mobile.live.spec.ts#CORE-019` |
-| CORE-020 | core | 모바일 일자 패널 열기/일자 전환/닫기(스와이프 미구현 → 버튼 경로) | P2 | mobile, mutating | scripted | `specs/core/core-mobile.live.spec.ts#CORE-020` |
+| CORE-020 | core | 모바일 일자 패널 — 열린 채 시작/닫기/다시 열기/일자 전환(스와이프 미구현 → 버튼 경로) | P2 | mobile, mutating | scripted | `specs/core/core-mobile.live.spec.ts#CORE-020` |
 | CORE-021 | core | 모바일 통계 칩 vs 남쪽 핀 겹침(#623 회귀 감시 — PR693 수정) | P2 | mobile, mutating, poi | scripted | `specs/core/core-mobile.live.spec.ts#CORE-021` |
 | CORE-022 | core | 오버레이 키보드 Tab 순서 — 검색창이 캔버스/마커보다 먼저 포커스 | P2 | mobile, a11y | scripted | `specs/core/core-mobile.live.spec.ts#CORE-022` |
 | CORE-023 | core | 상세 카드가 날씨 지연과 무관하게 3초 안에 뜬다(#622, detail-card 경로) | P1 | desktop, mobile, weather, poi | scripted | `specs/core/core-resilience.live.spec.ts#CORE-023` |
