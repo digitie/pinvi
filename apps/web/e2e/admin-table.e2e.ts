@@ -1,7 +1,7 @@
 import { type Page, expect, test } from './fixtures';
 
 // AdminTable(@tanstack/react-table + react-virtual) 동작 세부 검증.
-// /admin/users(비가상)로 헤더/정렬/empty/loading/sticky를, /admin/api-calls(가상)로 가상화를 본다.
+// 관리자 사용자 표와 공용 API 호출 표의 정렬·로딩·페이지 이동을 확인한다.
 // 주의: 응답은 ApiClient에서 Zod로 파싱되므로 user_id/request_id는 반드시 유효한 UUID여야 한다.
 
 const adminUser = {
@@ -72,26 +72,32 @@ function rowOrder(page: Page) {
 
 // request_id는 UUID여야 파싱을 통과한다(스키마 z.string().uuid()).
 const apiUuid = (i: number) => `00000000-0000-4000-8000-${String(i).padStart(12, '0')}`;
-const apiCallsRowId = (i: number) => `admin-api-calls-row-${apiUuid(i)}`;
 
 async function mockApiCalls(page: Page, count: number) {
   const rows = Array.from({ length: count }, (_, i) => ({
-    log_id: `c_${String(i).padStart(32, '0')}`, // ops_call_log call_id(문자열)
-    provider: 'kma',
-    endpoint: `/weather/${i}`,
-    status_code: 200,
-    latency_ms: 10 + i,
-    error_class: null,
-    error_message: null,
+    call_id: `c_${String(i).padStart(32, '0')}`,
+    target: 'kma',
+    url: `/weather/${i}`,
+    operation: `/weather/${i}`,
+    status: 200,
+    method: 'GET',
+    duration_ms: 10 + i,
     request_id: apiUuid(i),
-    occurred_at: `2026-06-01T00:${String(Math.floor(i / 60)).padStart(2, '0')}:${String(i % 60).padStart(2, '0')}+09:00`,
+    started_at: '2026-06-01T00:00:00+09:00',
+    ended_at: '2026-06-01T00:00:01+09:00',
   }));
   await page.route(
-    (url) => url.port === '12801' && url.pathname === '/admin/api-calls',
+    (url) => url.port === '12801' && url.pathname === '/admin/ops/calls/outbound/list',
     async (route) => {
+      const next = new URL(route.request().url()).searchParams.has('cursor');
       await route.fulfill({
-        contentType: 'application/json',
-        body: JSON.stringify({ data: rows }),
+        json: {
+          data: next ? rows.slice(50) : rows.slice(0, 50),
+          meta: {
+            request_id: 'fixture', duration_ms: 1,
+            page: { page_size: 50, next_cursor: rows.length > 50 && !next ? 'page-2' : null },
+          },
+        },
       });
     },
   );
@@ -163,28 +169,13 @@ test('로딩 중에는 안내 문구를 보였다가 데이터로 대체된다',
   await expect(page.getByTestId(usersRowId(UID.alice))).toBeVisible();
 });
 
-test('가상화 테이블(로그) 헤더는 sticky로 고정된다', async ({ page }) => {
-  // sticky는 실제 세로 스크롤이 있는 가상화 테이블(api-calls)에만 적용된다.
-  await mockApiCalls(page, 3);
+test('공용 API 호출 표가 페이지 cursor로 다음 쪽을 읽는다', async ({ page }) => {
+  await mockApiCalls(page, 60);
   await page.goto('/admin/api-calls');
-  await expect(page.getByRole('table')).toBeVisible();
-  const position = await page
-    .locator('thead')
-    .first()
-    .evaluate((el) => getComputedStyle(el).position);
-  expect(position).toBe('sticky');
-});
-
-test('가상화: 큰 로그 목록은 보이는 행만 DOM에 두고 스크롤 시 후행을 렌더한다', async ({
-  page,
-}) => {
-  await mockApiCalls(page, 200);
-  await page.goto('/admin/api-calls');
-  await expect(page.getByTestId(apiCallsRowId(0))).toBeVisible();
-  // 후행은 초기 윈도우에 없다(가상화).
-  await expect(page.getByTestId(apiCallsRowId(190))).toHaveCount(0);
-
-  // 가상 스크롤 컨테이너를 끝까지 스크롤 → 마지막 행이 렌더된다.
-  await page.getByTestId('admin-table-scroll').evaluate((el) => el.scrollTo(0, el.scrollHeight));
-  await expect(page.getByTestId(apiCallsRowId(199))).toBeVisible();
+  const table = page.getByRole('table', { name: '아웃바운드 호출' });
+  await expect(table.getByText('GET /weather/0', { exact: true })).toBeVisible();
+  await expect(table.getByText('GET /weather/50', { exact: true })).toHaveCount(0);
+  await page.getByRole('button', { name: '다음', exact: true }).click();
+  await expect(table.getByText('GET /weather/50', { exact: true })).toBeVisible();
+  await expect(table.getByText('GET /weather/0', { exact: true })).toHaveCount(0);
 });

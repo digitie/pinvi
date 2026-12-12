@@ -438,7 +438,9 @@ test('Admin 시스템 화면이 의존 API와 Docker 상태를 표시한다', as
 
   await page.goto('/admin/system');
 
-  await expect(page.getByRole('heading', { level: 1, name: '시스템 운영 - 시스템', exact: true })).toBeVisible();
+  await expect(
+    page.getByRole('heading', { level: 1, name: '시스템 운영 - 시스템', exact: true }),
+  ).toBeVisible();
   await expect(page.getByTestId('admin-system-dependency-pinvi_api')).toContainText('정상');
   await expect(page.getByTestId('admin-system-dependency-kor_travel_map_api')).toContainText(
     '주의',
@@ -452,12 +454,28 @@ test('Admin API 호출 로그가 필터를 API에 전달한다', async ({ page }
   const requests: string[] = [];
 
   await page.route(
-    (url) => url.port === '12801' && url.pathname === '/admin/api-calls',
+    (url) => url.port === '12801' && url.pathname === '/admin/ops/calls/outbound/list',
     async (route) => {
       requests.push(route.request().url());
       await route.fulfill({
         contentType: 'application/json',
-        body: JSON.stringify({ data: [apiCall] }),
+        body: JSON.stringify({
+          data: [
+            {
+              call_id: apiCall.log_id,
+              target: apiCall.provider,
+              url: apiCall.endpoint,
+              operation: apiCall.endpoint,
+              method: 'GET',
+              started_at: apiCall.occurred_at,
+              ended_at: apiCall.occurred_at,
+              status: apiCall.status_code,
+              duration_ms: apiCall.latency_ms,
+              request_id: apiCall.request_id,
+            },
+          ],
+          meta: { request_id: 'fixture', duration_ms: 1 },
+        }),
       });
     },
   );
@@ -465,7 +483,7 @@ test('Admin API 호출 로그가 필터를 API에 전달한다', async ({ page }
   await page.goto('/admin/api-calls');
 
   await expect(page.getByRole('heading', { name: 'API 호출 로그' })).toBeVisible();
-  await expect(page.getByText('/weather/current')).toBeVisible();
+  await expect(page.getByText('GET /weather/current', { exact: true })).toBeVisible();
 
   await page.getByTestId('admin-api-calls-provider').fill('kma');
   await page.getByTestId('admin-api-calls-status').fill('200');
@@ -473,7 +491,7 @@ test('Admin API 호출 로그가 필터를 API에 전달한다', async ({ page }
 
   await expect
     .poll(() =>
-      requests.some((url) => url.includes('provider=kma') && url.includes('status_code=200')),
+      requests.some((url) => url.includes('target=kma') && url.includes('status_code=200')),
     )
     .toBe(true);
   expect(requests.some((url) => url.includes('12701'))).toBe(false);

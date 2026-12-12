@@ -2,23 +2,20 @@
 
 from __future__ import annotations
 
-import json
 import uuid
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import pytest
-from sqlalchemy import insert, select
+from sqlalchemy import select
 
 from app.clients.kor_travel_map import KorTravelMapUnavailable
 from app.clients.kor_travel_map_admin import get_kor_travel_map_admin_client
 from app.main import app
 from app.models.attachment import CuratedPlanAttachment
-from app.models.audit import AdminAuditLog, LocationAccessLog
+from app.models.audit import AdminAuditLog
 from app.models.curated_plan import CuratedPlanPoi, CuratedTripPlan
 from app.models.data_integrity import DataIntegrityViolation
-from app.models.email_queue import EmailQueue
-from app.models.ops_console import ops_call_log
 from app.models.poi import TripDayPoi
 from app.models.trip import Trip
 from app.models.trip_day import TripDay
@@ -27,7 +24,6 @@ from app.services.admin_app_integrity import (
     list_pinvi_app_integrity_issue_page,
     produce_pinvi_app_integrity_violations,
 )
-from tests.ops_console_fixtures import call_log_row
 
 pytestmark = pytest.mark.asyncio
 
@@ -927,12 +923,12 @@ async def test_admin_debug_logs_routes_proxy_system_and_api_logs(
     _override(fake)
     try:
         system_logs = await client.get(
-            "/admin/debug/logs/system",
+            "/admin/ops/map/logs",
             params={"level": "error", "source": "api", "q": "timeout", "request_id": "req-1"},
             cookies=auth_cookies(str(admin_id)),
         )
         api_logs = await client.get(
-            "/admin/debug/logs/api-calls",
+            "/admin/ops/map/calls/inbound",
             params={
                 "method": "GET",
                 "min_status": "500",
@@ -950,16 +946,7 @@ async def test_admin_debug_logs_routes_proxy_system_and_api_logs(
 
     assert system_logs.status_code == 200, system_logs.text
     assert api_logs.status_code == 200, api_logs.text
-    assert live_status.status_code == 200, live_status.text
-    assert live_status.json()["data"] == {
-        "mode": "polling",
-        "status": "ok",
-        "poll_interval_ms": 5000,
-        "sources": ["kor_travel_map_system_logs", "kor_travel_map_api_call_logs"],
-        "loki_enabled": False,
-        "sse_enabled": False,
-        "message": "sanitized polling fallback",
-    }
+    assert live_status.status_code == 404
     assert system_logs.json()["data"]["items"][0]["log_id"] == "log-1"
     assert api_logs.json()["data"]["items"][0]["status_code"] == 503
     assert fake.system_log_kwargs is not None
@@ -974,196 +961,16 @@ async def test_admin_debug_logs_routes_proxy_system_and_api_logs(
     assert fake.api_log_kwargs["request_id"] == "req-1"
 
 
-async def test_admin_request_timeline_collects_sanitized_events(
-    client: Any,
-    session_factory: Any,
-    auth_cookies: Any,
+async def test_legacy_debug_request_route_is_retired(
+    client: Any, session_factory: Any, auth_cookies: Any
 ) -> None:
     admin_id = await _create_user(
-        session_factory, email="admin-timeline@example.com", roles=["user", "operator"]
+        session_factory, email="retired-debug@example.com", roles=["user", "operator"]
     )
-    request_id = uuid.uuid4()
-    occurred_at = datetime(2026, 6, 12, 0, 0, tzinfo=UTC)
-    async with session_factory() as db:
-        await db.execute(
-            insert(ops_call_log),
-            call_log_row(
-                target="kor_travel_map",
-                url="https://internal.example.test/v1/features?token=secret&safe=ok",
-                status=503,
-                duration_ms=321,
-                error_class="httpx.ReadTimeout",
-                request_id=str(request_id),
-                started_at=occurred_at,
-            ),
-        )
-        db.add_all(
-            [
-                AdminAuditLog(
-                    actor_user_id=admin_id,
-                    action="backup.snapshot",
-                    resource_type="backup_snapshot",
-                    resource_id="snap-1",
-                    before_state={"token": "secret"},
-                    after_state={"status": "created"},
-                    access_reason="operator secret note",
-                    target_pii_fields=["email"],
-                    ip_hash="hash",
-                    user_agent="agent",
-                    request_id=request_id,
-                    prev_hash="a" * 64,
-                    content_hash="b" * 64,
-                    occurred_at=occurred_at + timedelta(milliseconds=10),
-                ),
-                LocationAccessLog(
-                    user_id=admin_id,
-                    endpoint="/nearby?api_key=secret",
-                    purpose="nearby_attractions",
-                    lat=None,
-                    lng=None,
-                    request_id=request_id,
-                    ip_hash="raw-ip-hash",
-                    prev_hash="c" * 64,
-                    content_hash="d" * 64,
-                    occurred_at=occurred_at + timedelta(milliseconds=20),
-                ),
-                EmailQueue(
-                    user_id=admin_id,
-                    to_email="private@example.com",
-                    template="verify_email",
-                    subject="secret subject",
-                    payload={"request_id": str(request_id), "token": "secret"},
-                    status="pending",
-                    attempts=1,
-                    last_error="smtp secret",
-                    scheduled_at=occurred_at + timedelta(minutes=1),
-                    created_at=occurred_at + timedelta(milliseconds=30),
-                ),
-            ]
-        )
-        await db.commit()
-
-    fake = _FakeOpsClient()
-    _override(fake)
-    try:
-        resp = await client.get(
-            f"/admin/debug/request/{request_id}",
-            cookies=auth_cookies(str(admin_id)),
-        )
-    finally:
-        _clear()
-
-    assert resp.status_code == 200, resp.text
-    data = resp.json()["data"]
-    assert data["request_id"] == str(request_id)
-    assert data["status"] == "ok"
-    assert len(data["events"]) == 6
-    assert fake.system_log_kwargs is not None
-    assert fake.system_log_kwargs["request_id"] == str(request_id)
-    assert fake.api_log_kwargs is not None
-    assert fake.api_log_kwargs["request_id"] == str(request_id)
-
-    event_sources = {item["source"] for item in data["events"]}
-    assert "pinvi_api_call_log" in event_sources
-    assert "pinvi_admin_audit_log" in event_sources
-    assert "pinvi_location_audit" in event_sources
-    assert "pinvi_email_queue" in event_sources
-    assert "kor_travel_map_system_logs" in event_sources
-    assert "kor_travel_map_api_call_logs" in event_sources
-
-    body = json.dumps(data, ensure_ascii=False)
-    assert "private@example.com" not in body
-    assert "secret subject" not in body
-    assert "smtp secret" not in body
-    assert "token=secret" not in body
-    api_event = next(item for item in data["events"] if item["source"] == "pinvi_api_call_log")
-    assert api_event["detail"]["endpoint"] == "/v1/features?token=%5Bmasked%5D&safe=ok"
-    assert api_event["error_code"] == "httpx.ReadTimeout"
-    assert api_event["detail"]["has_error_message"] is True
-
-
-class _FailingSystemLogClient(_FakeOpsClient):
-    async def list_system_logs(self, **kwargs: Any) -> dict[str, Any]:
-        self.system_log_kwargs = kwargs
-        raise KorTravelMapUnavailable("down")
-
-
-async def test_admin_request_timeline_returns_partial_on_upstream_failure(
-    client: Any,
-    session_factory: Any,
-    auth_cookies: Any,
-) -> None:
-    admin_id = await _create_user(
-        session_factory, email="admin-timeline-partial@example.com", roles=["user", "operator"]
+    response = await client.get(
+        f"/admin/debug/request/{uuid.uuid4()}", cookies=auth_cookies(str(admin_id))
     )
-    request_id = uuid.uuid4()
-    async with session_factory() as db:
-        await db.execute(
-            insert(ops_call_log),
-            call_log_row(
-                target="resend",
-                url="https://api.resend.test/emails",
-                status=200,
-                duration_ms=42,
-                request_id=str(request_id),
-                started_at=datetime(2026, 6, 12, 0, 0, tzinfo=UTC),
-            ),
-        )
-        await db.commit()
-
-    fake = _FailingSystemLogClient()
-    _override(fake)
-    try:
-        resp = await client.get(
-            f"/admin/debug/request/{request_id}",
-            cookies=auth_cookies(str(admin_id)),
-        )
-    finally:
-        _clear()
-
-    assert resp.status_code == 200, resp.text
-    data = resp.json()["data"]
-    assert data["status"] == "partial"
-    degraded = [item for item in data["sources"] if item["status"] == "degraded"]
-    assert degraded
-    assert degraded[0]["source"] == "kor_travel_map_system_logs"
-
-
-class _EmptyOpsClient(_FakeOpsClient):
-    async def list_system_logs(self, **kwargs: Any) -> dict[str, Any]:
-        self.system_log_kwargs = kwargs
-        return {"data": {"items": []}, "meta": {"page": {"next_cursor": None}}}
-
-    async def list_ops_api_call_logs(self, **kwargs: Any) -> dict[str, Any]:
-        self.api_log_kwargs = kwargs
-        return {"data": {"items": []}, "meta": {"page": {"next_cursor": None}}}
-
-
-async def test_admin_request_timeline_not_found_and_invalid_id(
-    client: Any,
-    session_factory: Any,
-    auth_cookies: Any,
-) -> None:
-    admin_id = await _create_user(
-        session_factory, email="admin-timeline-missing@example.com", roles=["user", "operator"]
-    )
-    fake = _EmptyOpsClient()
-    _override(fake)
-    try:
-        missing = await client.get(
-            f"/admin/debug/request/{uuid.uuid4()}",
-            cookies=auth_cookies(str(admin_id)),
-        )
-        invalid = await client.get(
-            "/admin/debug/request/not-a-uuid",
-            cookies=auth_cookies(str(admin_id)),
-        )
-    finally:
-        _clear()
-
-    assert missing.status_code == 404
-    assert missing.json()["error"]["code"] == "RESOURCE_NOT_FOUND"
-    assert invalid.status_code == 422
+    assert response.status_code == 404
 
 
 async def test_non_admin_dedup_route_is_hidden(

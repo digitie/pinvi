@@ -1011,6 +1011,7 @@ class KorTravelMapAdminClient:
         self,
         *,
         level: str | None = None,
+        min_level: str | None = None,
         source: str | None = None,
         q: str | None = None,
         request_id: str | None = None,
@@ -1025,6 +1026,8 @@ class KorTravelMapAdminClient:
         """
         if self._ops_tokens["ops:logs"] and not source and not level:
             params: dict[str, Any] = {"source": "system", "page_size": page_size}
+            if min_level:
+                params["min_level"] = min_level
             if q:
                 params["q"] = q
             if request_id:

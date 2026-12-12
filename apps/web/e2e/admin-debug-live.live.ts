@@ -63,7 +63,7 @@ function installDebugResponseRecorder(
 ) {
   page.on('response', (response) => {
     const pathname = pathnameOf(response.url());
-    if (pathname !== '/admin/debug/logs/system' && pathname !== '/admin/debug/logs/api-calls') {
+    if (pathname !== '/admin/ops/logs' && pathname !== '/admin/ops/map/calls/inbound') {
       return;
     }
     captured.urls.push(response.url());
@@ -110,16 +110,6 @@ async function visibleRequestId(page: Page) {
   return matches?.find((value) => !/^0{8}-0{4}-0{4}-0{4}-0{12}$/i.test(value)) ?? null;
 }
 
-async function expectAdminDebugReady(page: Page) {
-  await expect(page.getByRole('heading', { name: 'Debug logs' })).toBeVisible();
-  await expect(page.getByTestId('admin-debug-live-status')).toContainText('polling');
-  await expect(page.getByTestId('admin-debug-live-status')).toContainText('off');
-  await expect(page.getByText('불러오는 중…')).toHaveCount(0, { timeout: 15_000 });
-  await expect(
-    page.getByText(/조회 실패|불러오지 못했습니다|Internal Server Error|Forbidden/),
-  ).toHaveCount(0);
-}
-
 async function expectNoRawSecrets(page: Page) {
   const bodyText = await page.locator('main').innerText();
   for (const pattern of rawSecretPatterns) {
@@ -138,90 +128,57 @@ test.describe('admin debug live UI e2e', () => {
   }
   test.describe.configure({ mode: 'serial' });
 
-  test('debug log polling fallback, filters, timeline search, and masking render on live data', async ({
-    page,
-  }) => {
+  test('공용 로그 필터, Map 자동 갱신, 요청 타임라인과 가림', async ({ page }) => {
     const captured = { urls: [] as string[], requestIds: [] as string[] };
     installDebugResponseRecorder(page, captured);
 
     await ensureAdminAuth(page);
     await throttle();
     await page.goto('/admin/debug/logs');
-    await expectAdminDebugReady(page);
-    await expectNoRawSecrets(page);
-
+    await expect(page.getByRole('heading', { name: '디버그 로그' })).toBeVisible();
     await waitForDebugUrl(
       captured,
-      (url) =>
-        url.pathname === '/admin/debug/logs/system' && url.searchParams.get('page_size') === '50',
+      (url) => url.pathname === '/admin/ops/logs' && url.searchParams.get('source') === 'system',
     );
+    await page.getByLabel('최소 수준').selectOption('WARNING');
+    await page.getByLabel('검색', { exact: true }).fill('request');
     await waitForDebugUrl(
       captured,
       (url) =>
-        url.pathname === '/admin/debug/logs/api-calls' &&
-        url.searchParams.get('page_size') === '50' &&
-        url.searchParams.get('min_status') === '500',
-    );
-
-    await page.getByTestId('admin-debug-level').selectOption('all');
-    await page.getByTestId('admin-debug-source').fill('api');
-    await page.getByTestId('admin-debug-q').fill('request');
-    await throttle();
-    await page.getByTestId('admin-debug-submit').click();
-    await page.getByTestId('admin-debug-method').fill('GET');
-    await page.getByTestId('admin-debug-min-status').fill('200');
-    await page.getByTestId('admin-debug-path').fill('/v1');
-    await throttle();
-    await page.getByTestId('admin-debug-refresh').click();
-    await expect(page.getByTestId('admin-debug-level')).toHaveValue('all');
-    await expect(page.getByTestId('admin-debug-source')).toHaveValue('api');
-    await expect(page.getByTestId('admin-debug-q')).toHaveValue('request');
-    await expect(page.getByTestId('admin-debug-method')).toHaveValue('GET');
-    await expect(page.getByTestId('admin-debug-min-status')).toHaveValue('200');
-    await expect(page.getByTestId('admin-debug-path')).toHaveValue('/v1');
-    await expect(page.getByText('불러오는 중…')).toHaveCount(0, { timeout: 15_000 });
-
-    await waitForDebugUrl(
-      captured,
-      (url) =>
-        url.pathname === '/admin/debug/logs/system' &&
-        url.searchParams.get('source') === 'api' &&
+        url.pathname === '/admin/ops/logs' &&
+        url.searchParams.get('min_level') === 'WARNING' &&
         url.searchParams.get('q') === 'request',
     );
+
+    await page.getByRole('tab', { name: 'Map', exact: true }).click();
+    await page.getByLabel('메서드', { exact: true }).fill('GET');
+    await page.getByLabel('경로', { exact: true }).fill('/v1');
     await waitForDebugUrl(
       captured,
       (url) =>
-        url.pathname === '/admin/debug/logs/api-calls' &&
+        url.pathname === '/admin/ops/map/calls/inbound' &&
         url.searchParams.get('method') === 'GET' &&
-        url.searchParams.get('min_status') === '200' &&
         url.searchParams.get('path') === '/v1',
     );
 
-    const responseCountBeforeLive = captured.urls.length;
-    await page.getByTestId('admin-debug-live-toggle').click();
-    await expect(page.getByTestId('admin-debug-live-status')).toContainText('live');
-    await expect
-      .poll(() => captured.urls.length, { timeout: 15_000 })
-      .toBeGreaterThan(responseCountBeforeLive);
-    await page.getByTestId('admin-debug-live-pause').click();
-    await expect(page.getByTestId('admin-debug-live-status')).toContainText('paused');
+    const count = captured.urls.length;
+    const polling = page.getByRole('button', { name: '자동 갱신' });
+    await polling.click();
+    await expect(polling).toHaveAttribute('aria-pressed', 'true');
+    await expect.poll(() => captured.urls.length, { timeout: 15_000 }).toBeGreaterThan(count);
+    await polling.click();
+    await expect(polling).toHaveAttribute('aria-pressed', 'false');
+    await expectNoRawSecrets(page);
 
     const requestId = (await visibleRequestId(page)) ?? (await waitForCapturedRequestId(captured));
-    await page.getByTestId('admin-debug-request-id').fill(requestId);
+    await page.getByLabel('요청 ID').fill(requestId);
     await throttle();
-    await page.getByTestId('admin-debug-request-submit').click();
-    await expect(page).toHaveURL(new RegExp(`/admin/debug/request/${requestId}(?:[?#].*)?$`));
-    await expect(page.getByRole('heading', { name: 'Request timeline' })).toBeVisible();
-    await expect(page.getByText('불러오는 중…')).toHaveCount(0, { timeout: 15_000 });
-    const summaryVisible = await page
-      .getByTestId('admin-request-timeline-summary')
-      .isVisible({ timeout: 15_000 })
-      .catch(() => false);
-    if (summaryVisible) {
-      await expect(page.getByTestId('admin-request-source-pinvi_api_call_log')).toBeVisible();
-    } else {
-      await expect(page.getByText(/source가 없습니다|event가 없습니다/).first()).toBeVisible();
-    }
+    await page.getByRole('button', { name: '타임라인 보기' }).click();
+    await expect(page).toHaveURL(
+      (url) => url.pathname.endsWith('/' + requestId) && url.searchParams.get('app') === 'map',
+    );
+    await expect(page.getByRole('heading', { name: '요청 타임라인' })).toBeVisible();
+    await expect(page.locator('[data-slot=ops-timeline-request-id]')).toContainText(requestId);
     await expectNoRawSecrets(page);
   });
 });

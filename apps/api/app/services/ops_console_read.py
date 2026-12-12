@@ -365,16 +365,28 @@ async def list_outbound_calls(
     request_id: str | None,
     page_size: int,
     cursor: str | None,
+    status_code: int | None = None,
+    error_class: str | None = None,
 ) -> Page[OpsCallRecord]:
     fp = query_fingerprint(
         ["started_at:desc", "call_id:desc"],
-        {"target": target, "failed_only": failed_only, "request_id": request_id},
+        {
+            "target": target,
+            "failed_only": failed_only,
+            "request_id": request_id,
+            **({"status_code": status_code} if status_code is not None else {}),
+            **({"error_class": error_class} if error_class else {}),
+        },
     )
     after = _decode(cursor, kind="calls.outbound", fingerprint=fp)
     c = ops_call_log.c
     stmt = select(ops_call_log).where(c.direction == "outbound")
     if target:
         stmt = stmt.where(c.target == target)
+    if status_code is not None:
+        stmt = stmt.where(c.status == status_code)
+    if error_class:
+        stmt = stmt.where(c.error_class == error_class)
     if failed_only:
         stmt = stmt.where(or_(c.error_class.is_not(None), c.status >= 400))
     if request_id:
@@ -608,6 +620,7 @@ async def build_timeline(
     *,
     local_only: bool,
     map_client: Any | None,
+    include_map: bool = False,
 ) -> Timeline:
     if not is_valid_request_id(request_id):
         raise BadQuery("BAD_REQUEST_ID")
@@ -615,7 +628,7 @@ async def build_timeline(
     items, calls_map = await _local_timeline(request_id)
     now = datetime.now(UTC)
     sources = [OpsSourceStatus(name=APP_NAME, status="ok", checked_at=now)]
-    if calls_map and not local_only:
+    if (calls_map or include_map) and not local_only:
         remaining = REMOTE_TOTAL_BUDGET_SECONDS - (time.monotonic() - started)
         budget = max(0.1, min(REMOTE_APP_BUDGET_SECONDS, remaining))
         try:

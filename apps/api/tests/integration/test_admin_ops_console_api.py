@@ -219,6 +219,55 @@ async def test_timeline_merges_local_sources_and_marks_map_unavailable(
     assert bad.status_code == 422
 
 
+async def test_direct_map_request_timeline_is_explicit_and_local_only_wins(
+    client, session_factory, auth_cookies, monkeypatch
+) -> None:
+    from app.main import app
+
+    admin = await _user(session_factory, ["user", "operator"])
+    request_id = str(uuid.uuid4())
+    looked_up: list[str] = []
+
+    class MapTimeline:
+        def with_request_id(self, _correlation_id: str) -> MapTimeline:
+            return self
+
+        async def ops_timeline(self, requested_id: str) -> dict[str, Any]:
+            looked_up.append(requested_id)
+            return {
+                "data": {
+                    "items": [
+                        {
+                            "app": "map",
+                            "at": datetime.now(UTC).isoformat(),
+                            "kind": "request",
+                            "ref": requested_id,
+                            "summary": "GET /v1/features",
+                        }
+                    ]
+                }
+            }
+
+    monkeypatch.setattr(app.state, "kor_travel_map_admin_client", MapTimeline(), raising=False)
+    path = f"/admin/ops/timeline/{request_id}"
+    ordinary = await client.get(path, cookies=auth_cookies(admin))
+    assert ordinary.status_code == 200
+    assert ordinary.json()["data"]["items"] == []
+    assert looked_up == []
+
+    direct = await client.get(path + "?include_map=true", cookies=auth_cookies(admin))
+    assert direct.status_code == 200, direct.text
+    assert [item["app"] for item in direct.json()["data"]["items"]] == ["map"]
+    assert looked_up == [request_id]
+
+    local = await client.get(
+        path + "?local_only=true&include_map=true", cookies=auth_cookies(admin)
+    )
+    assert local.status_code == 200
+    assert local.json()["data"]["items"] == []
+    assert looked_up == [request_id]
+
+
 async def test_outbound_stats_and_call_detail(client, session_factory, auth_cookies) -> None:
     admin = await _user(session_factory, ["user", "admin"])
     now = datetime.now(UTC)
