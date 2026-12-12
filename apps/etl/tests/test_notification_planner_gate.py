@@ -78,10 +78,11 @@ def _pending(**data: object) -> Callable[[httpx.Request], httpx.Response]:
     return lambda request: httpx.Response(200, json={"data": data})
 
 
-def test_tick_stays_every_minute() -> None:
-    # 사용자가 고른 KST 분·특보 30분 창 — tick 간격은 그대로 두고 run만 거른다.
+def test_tick_every_five_minutes_after_weather_alert_collection() -> None:
+    # 일간·주간은 send_time이 지난 첫 tick에 적재하고(최대 4분 59초 늦음), 특보는 weather 수집
+    # (`*/5`)이 끝난 2분 뒤에 본다. run은 할 일이 있을 때만 띄운다.
     schedule = defs.get_schedule_def(SCHEDULE_NAME)
-    assert schedule.cron_schedule == "* * * * *"
+    assert schedule.cron_schedule == "2-59/5,59 * * * *"
     assert "notification_planner" in schedule.required_resource_keys
 
 
@@ -151,3 +152,30 @@ def test_active_run_coalesces_before_asking_the_api(
     runs, seen = _evaluate(monkeypatch, tmp_path, _pending(due=True), active_run=True)
     assert runs == 0
     assert seen == []
+
+
+@pytest.mark.parametrize("day", ["2026-12-14", "2027-03-28"])
+def test_every_send_time_has_a_same_day_tick_within_five_minutes(day: str) -> None:
+    """planner·gate는 같은 KST 날의 `hhmm >= send_time`만 적재한다 — 모든 HH:MM에 그날 tick이 있어야 한다.
+
+    매시 59분 tick이 없으면 마지막 tick이 23:57이라 23:58·23:59가 영원히 오지 않는다(2026-12-12 리뷰).
+    """
+    from zoneinfo import ZoneInfo
+
+    from dagster._utils.schedules import cron_string_iterator
+
+    schedule = defs.get_schedule_def(SCHEDULE_NAME)
+    kst = ZoneInfo(schedule.execution_timezone or "Asia/Seoul")
+    midnight = datetime.fromisoformat(day).replace(tzinfo=kst)
+    ticks: list[int] = []
+    for tick in cron_string_iterator(
+        midnight.timestamp() - 1, schedule.cron_schedule, schedule.execution_timezone
+    ):
+        if tick.date() != midnight.date():
+            break
+        ticks.append(tick.hour * 60 + tick.minute)
+    assert 280 <= len(ticks) <= 320  # 매분(1,440)보다 훨씬 적다
+    for minute in range(24 * 60):
+        first = next((t for t in ticks if t >= minute), None)
+        assert first is not None, f"{minute // 60:02d}:{minute % 60:02d} 예약에 그날 tick이 없다"
+        assert first - minute <= 4, f"{minute // 60:02d}:{minute % 60:02d} 지연 {first - minute}분"

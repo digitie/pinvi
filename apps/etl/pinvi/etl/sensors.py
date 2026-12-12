@@ -20,11 +20,10 @@ from sqlalchemy.ext.asyncio import create_async_engine
 
 from pinvi.etl.schedules import (
     kasi_special_days_job,
-    pinvi_email_outbox_job,
     pinvi_location_log_archive_job,
+    pinvi_outbox_watch_job,
     pinvi_pii_retention_job,
     pinvi_telegram_notification_planner_job,
-    pinvi_telegram_system_outbox_job,
     pinvi_weather_retention_horizon_job,
 )
 
@@ -32,15 +31,17 @@ from pinvi.etl.schedules import (
 # 비우면 Dagster가 sensor.jobs 조회 시 raise하므로 반드시 채운다.
 _MONITORED_JOBS = [
     kasi_special_days_job,
-    pinvi_email_outbox_job,
+    pinvi_outbox_watch_job,
     pinvi_pii_retention_job,
     pinvi_location_log_archive_job,
-    pinvi_telegram_system_outbox_job,
     pinvi_telegram_notification_planner_job,
     pinvi_weather_retention_horizon_job,
 ]
 
 OUTBOX_CATEGORY = "etl_run_failure"
+# 실패 통지 지연은 최대 이 간격이다. 30초(기본) → 120초(T-DAGSTER-RUN-COST): 하루 2,880 tick이 전부 SKIPPED였고
+# 대상 job은 15분·하루 주기라 2분 늦은 관리자 통지로 충분하다.
+RUN_FAILURE_SENSOR_INTERVAL_SECONDS = 120
 _MAX_ERROR_CLASS_LEN = 200
 
 _INSERT_OUTBOX_SQL = text(
@@ -133,6 +134,7 @@ def _capture_sentry(payload: dict[str, Any]) -> bool:
         "app.telegram_system_notification_outbox로 통지"
     ),
     monitored_jobs=_MONITORED_JOBS,
+    minimum_interval_seconds=RUN_FAILURE_SENSOR_INTERVAL_SECONDS,
     default_status=DefaultSensorStatus.RUNNING,
 )
 def pinvi_run_failure_sensor(context: RunFailureSensorContext) -> None:

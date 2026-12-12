@@ -1,3 +1,10 @@
+## 2026-12-12 (claude) — Dagster run 비용 절감·pinvi-api Prometheus 정리 복원(T-DAGSTER-RUN-COST) — 다음 한 작업
+
+- 브랜치 `claude/cp-dagster-cost`. Common py dev5(`8216eeb4`) 채택, outbox 점검 job 통합·in-process, planner 5분, run failure
+  sensor 120초, 인프라 재시도 sensor 하나(Common T-484a), pinvi-api 진입점 정리. 세부는 journal 같은 날짜 항목.
+- 다음 한 작업: CI green → 리뷰 → 머지 → API 이미지 먼저, ETL code server 다음 배포 → 은퇴 instigator 멈춤(runbook etl §4.9) → 24시간 뒤 `job_ticks`·`runs`로 tick/run
+  감소와 `pinvi_infra_retry` RUNNING, `/tmp/pinvi-prometheus`가 재시작 뒤 비는지 확인.
+
 ## 2026-12-05 (claude) — Map `3799e0d2` user·admin/full 재vendor(T-FUEL-STATION-REF ②) — 다음 한 작업
 
 - 브랜치 `claude/map-openapi-3799e0d2`. 회전 짝(Map 3799e0d2 + PinVi ef4794c0)이 preflight "rotation pair contract admin digest

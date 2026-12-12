@@ -1,8 +1,9 @@
 """예약 알림 planner schedule의 할 일 점검(run 띄우기 전 gate).
 
-planner schedule은 매분 tick이 돈다 — 사용자가 고른 KST 분(`send_time`)과 특보 30분 창을
-지키려면 tick 간격을 늘릴 수 없다. 그러나 tick마다 run을 띄우면 동의 사용자가 0명이어도
-하루 약 1,400 run이 생겨 공유 plane run의 절반을 차지했다(2026-11-23 수집 실패 감사 §1.2 —
+planner schedule tick은 5분마다 + 매시 59분이다(`schedules.PLANNER_CRON` — 예전에는 매분이었다).
+일간·주간은 `send_time`이 지난 첫 tick에 적재하고, 특보는 weather 수집(5분) 뒤에 본다. 그래도
+tick마다 run을 띄우면 동의 사용자가 0명이어도
+(매분 tick 시절) 하루 약 1,400 run이 생겨 공유 plane run의 절반을 차지했다(2026-11-23 수집 실패 감사 §1.2 —
 14일 19,006 run 중 16,451이 이 job). run launch마다 code-server에 프로세스가 하나씩 뜨고,
 그 launch가 code-server fd 고갈·gRPC timeout 실패의 표면이었다.
 

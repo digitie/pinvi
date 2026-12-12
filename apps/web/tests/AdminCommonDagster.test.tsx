@@ -40,11 +40,11 @@ function snapshot(status: 'ok' | 'degraded', runId = 'old-active') {
               {
                 name: '__repository__',
                 location_name: 'pinvi.etl.definitions',
-                jobs: [{ name: 'pinvi_email_outbox_job' }],
+                jobs: [{ name: 'pinvi_outbox_watch_job' }],
                 schedules: [
                   {
                     name: 'email',
-                    job_name: 'pinvi_email_outbox_job',
+                    job_name: 'pinvi_outbox_watch_job',
                     status: 'RUNNING',
                     cron_schedule: '*/15 * * * *',
                     execution_timezone: 'Asia/Seoul',
@@ -59,7 +59,7 @@ function snapshot(status: 'ok' | 'degraded', runId = 'old-active') {
           ? [
               {
                 run_id: runId,
-                job_name: 'pinvi_email_outbox_job',
+                job_name: 'pinvi_outbox_watch_job',
                 status: 'STARTED',
                 start_time: 1780000000,
                 end_time: null,

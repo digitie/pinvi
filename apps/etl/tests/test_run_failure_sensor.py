@@ -67,3 +67,10 @@ def test_payload_normalizes_occurred_at_to_utc() -> None:
         occurred_at=datetime(2026, 6, 29, 9, 0, tzinfo=kst),
     )
     assert payload["occurred_at"] == "2026-06-29T00:00:00+00:00"
+
+
+def test_failure_sensor_ticks_every_two_minutes() -> None:
+    # 기본 30초 tick은 하루 2,880회가 전부 SKIPPED였다. 대상 job은 15분·하루 주기다.
+    from pinvi.etl.definitions import defs
+
+    assert defs.get_sensor_def("pinvi_run_failure_sensor").minimum_interval_seconds == 120

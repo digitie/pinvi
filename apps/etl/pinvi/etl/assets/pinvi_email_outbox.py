@@ -7,10 +7,11 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from dagster import Backoff, Field, RetryPolicy, asset
+from dagster import Field, asset
 from sqlalchemy.ext.asyncio import AsyncConnection
 
 from pinvi.etl.resources import PinviDatabaseResource
+from pinvi.etl.retry import run_watch, watch_retry
 from pinvi.etl.sql.outbox import (
     EMAIL_OUTBOX_SUMMARY_SQL as _EMAIL_OUTBOX_SUMMARY_SQL,
 )
@@ -148,7 +149,7 @@ def email_outbox_summary_from_rows(
 
 @asset(
     group_name="pinvi_email",
-    retry_policy=RetryPolicy(max_retries=3, delay=60, backoff=Backoff.EXPONENTIAL),
+    # 재시도는 op 안에서 기다린다(`watch_retry`) — in-process executor에서 종료 요청을 막지 않는다.
     # schema가 없으면 run config 없는 launch(스케줄·UI)에서 op_config가 None이 된다.
     config_schema={
         "stuck_threshold_minutes": Field(
@@ -161,7 +162,8 @@ def email_outbox_summary_from_rows(
     },
     description="email_queue pending/backoff/stuck/failed 상태를 PII 없이 집계",
 )
-async def pinvi_email_outbox(  # type: ignore[no-untyped-def]
+@watch_retry("email outbox 점검")
+def pinvi_email_outbox(  # type: ignore[no-untyped-def]
     context,
     db: PinviDatabaseResource,
 ) -> dict[str, int]:
@@ -174,19 +176,21 @@ async def pinvi_email_outbox(  # type: ignore[no-untyped-def]
         context.op_config.get("template_window_hours", DEFAULT_TEMPLATE_WINDOW_HOURS)
     )
 
-    engine = db.create_engine()
-    try:
-        async with engine.connect() as conn:
-            summary = await collect_email_outbox_summary(
-                conn,
-                now=current,
-                stuck_threshold_minutes=stuck_threshold_minutes,
-                max_attempts=max_attempts,
-                template_window_hours=template_window_hours,
-            )
-    finally:
-        await engine.dispose()
+    async def collect():  # type: ignore[no-untyped-def]
+        engine = db.create_engine()
+        try:
+            async with engine.connect() as conn:
+                return await collect_email_outbox_summary(
+                    conn,
+                    now=current,
+                    stuck_threshold_minutes=stuck_threshold_minutes,
+                    max_attempts=max_attempts,
+                    template_window_hours=template_window_hours,
+                )
+        finally:
+            await engine.dispose()
 
+    summary = run_watch(collect())
     context.add_output_metadata(summary.metadata())
     return summary.result()
 

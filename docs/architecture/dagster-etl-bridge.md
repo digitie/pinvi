@@ -139,9 +139,10 @@ kasi_special_days_job = define_asset_job(
     selection=["pinvi_kasi_special_days"],
 )
 
-pinvi_email_outbox_job = define_asset_job(
-    "pinvi_email_outbox_job",
-    selection=["pinvi_email_outbox"],
+# email·telegram system outbox 점검은 같은 15분 주기라 run 하나로 돈다(2026-12-12).
+pinvi_outbox_watch_job = define_asset_job(
+    "pinvi_outbox_watch_job",
+    selection=["pinvi_email_outbox", "pinvi_telegram_system_outbox"],
 )
 
 pinvi_pii_retention_job = define_asset_job(
@@ -154,19 +155,14 @@ pinvi_location_log_archive_job = define_asset_job(
     selection=["pinvi_location_log_archive"],
 )
 
-pinvi_telegram_system_outbox_job = define_asset_job(
-    "pinvi_telegram_system_outbox_job",
-    selection=["pinvi_telegram_system_outbox"],
-)
-
 kasi_special_days_schedule = ScheduleDefinition(
     job=kasi_special_days_job,
     cron_schedule="30 3 * * *",
     execution_timezone="Asia/Seoul",
 )
 
-pinvi_email_outbox_schedule = ScheduleDefinition(
-    job=pinvi_email_outbox_job,
+pinvi_outbox_watch_schedule = ScheduleDefinition(
+    job=pinvi_outbox_watch_job,
     cron_schedule="*/15 * * * *",
     execution_timezone="Asia/Seoul",
 )
@@ -180,12 +176,6 @@ pinvi_pii_retention_schedule = ScheduleDefinition(
 pinvi_location_log_archive_schedule = ScheduleDefinition(
     job=pinvi_location_log_archive_job,
     cron_schedule="30 4 * * *",
-    execution_timezone="Asia/Seoul",
-)
-
-pinvi_telegram_system_outbox_schedule = ScheduleDefinition(
-    job=pinvi_telegram_system_outbox_job,
-    cron_schedule="*/15 * * * *",
     execution_timezone="Asia/Seoul",
 )
 ```

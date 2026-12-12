@@ -167,7 +167,7 @@ PINVI_ETL_JOBS = [
     AdminEtlDefinitionJob(
         name="pinvi_telegram_notification_planner_job",
         trigger="schedule",
-        description="매분 KST 사용자 예약 시각을 확인하고 알림을 적재합니다.",
+        description="5분마다(매시 59분 포함) KST 사용자 예약 시각·특보를 확인하고 할 일이 있을 때만 알림을 적재합니다.",
         asset_keys=["pinvi_telegram_notification_planner"],
     ),
     AdminEtlDefinitionJob(
@@ -177,16 +177,13 @@ PINVI_ETL_JOBS = [
         asset_keys=["pinvi_kasi_special_days"],
     ),
     AdminEtlDefinitionJob(
-        name="pinvi_email_outbox_job",
+        name="pinvi_outbox_watch_job",
         trigger="schedule",
-        description="15분마다 email_queue 상태와 template별 실패율을 점검합니다.",
-        asset_keys=["pinvi_email_outbox"],
-    ),
-    AdminEtlDefinitionJob(
-        name="pinvi_telegram_system_outbox_job",
-        trigger="schedule",
-        description="15분마다 Telegram system outbox의 retry/backoff/stuck 상태를 점검합니다.",
-        asset_keys=["pinvi_telegram_system_outbox"],
+        description=(
+            "15분마다 email_queue 상태·template별 실패율과 Telegram system outbox의 "
+            "retry/backoff/stuck 상태를 한 run에서 점검합니다."
+        ),
+        asset_keys=["pinvi_email_outbox", "pinvi_telegram_system_outbox"],
     ),
     AdminEtlDefinitionJob(
         name="pinvi_pii_retention_job",
@@ -212,7 +209,7 @@ PINVI_ETL_SCHEDULES = [
     AdminEtlDefinitionSchedule(
         name="pinvi_telegram_notification_planner_schedule",
         job_name="pinvi_telegram_notification_planner_job",
-        cron_schedule="* * * * *",
+        cron_schedule="2-59/5,59 * * * *",
         execution_timezone="Asia/Seoul",
     ),
     AdminEtlDefinitionSchedule(
@@ -222,14 +219,8 @@ PINVI_ETL_SCHEDULES = [
         execution_timezone="Asia/Seoul",
     ),
     AdminEtlDefinitionSchedule(
-        name="pinvi_email_outbox_schedule",
-        job_name="pinvi_email_outbox_job",
-        cron_schedule="*/15 * * * *",
-        execution_timezone="Asia/Seoul",
-    ),
-    AdminEtlDefinitionSchedule(
-        name="pinvi_telegram_system_outbox_schedule",
-        job_name="pinvi_telegram_system_outbox_job",
+        name="pinvi_outbox_watch_schedule",
+        job_name="pinvi_outbox_watch_job",
         cron_schedule="*/15 * * * *",
         execution_timezone="Asia/Seoul",
     ),
@@ -253,29 +244,11 @@ PINVI_ETL_SCHEDULES = [
     ),
 ]
 
-# run failure 통지 sensor(대상 job 없음 — monitored_jobs로 전부 본다)와 job마다 하나인 인프라 재시도 sensor.
+# run failure 통지 sensor와 인프라 재시도 sensor 하나. 둘 다 대상 job이 여럿이라 `job_name`이 없다 —
+# 재시도 대상 job 집합은 ETL `pinvi.etl.run_tags.INFRA_RETRY_JOBS`가 정본이다(Common T-484a).
 PINVI_ETL_SENSORS: list[AdminEtlDefinitionSensor] = [
     AdminEtlDefinitionSensor(name="pinvi_run_failure_sensor"),
-    AdminEtlDefinitionSensor(
-        name="pinvi_infra_retry_pinvi_email_outbox_job",
-        job_name="pinvi_email_outbox_job",
-    ),
-    AdminEtlDefinitionSensor(
-        name="pinvi_infra_retry_pinvi_location_log_archive_job",
-        job_name="pinvi_location_log_archive_job",
-    ),
-    AdminEtlDefinitionSensor(
-        name="pinvi_infra_retry_pinvi_pii_retention_job",
-        job_name="pinvi_pii_retention_job",
-    ),
-    AdminEtlDefinitionSensor(
-        name="pinvi_infra_retry_pinvi_telegram_system_outbox_job",
-        job_name="pinvi_telegram_system_outbox_job",
-    ),
-    AdminEtlDefinitionSensor(
-        name="pinvi_infra_retry_pinvi_weather_retention_horizon_job",
-        job_name="pinvi_weather_retention_horizon_job",
-    ),
+    AdminEtlDefinitionSensor(name="pinvi_infra_retry"),
 ]
 
 _PINVI_DAGSTER_LIVE_QUERY = """

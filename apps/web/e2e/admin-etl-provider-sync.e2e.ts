@@ -100,9 +100,9 @@ const etlSummary = {
     dagster_webserver_version: '1.13.11',
     dagster_graphql_version: '1.13.11',
     repository_count: 1,
-    job_count: 5,
+    job_count: 4,
     asset_count: 5,
-    schedule_count: 5,
+    schedule_count: 4,
     sensor_count: 0,
     repositories: [
       {
@@ -110,8 +110,7 @@ const etlSummary = {
         location_name: 'pinvi.etl.definitions',
         jobs: [
           { name: 'kasi_special_days_job', is_job: true },
-          { name: 'pinvi_email_outbox_job', is_job: true },
-          { name: 'pinvi_telegram_system_outbox_job', is_job: true },
+          { name: 'pinvi_outbox_watch_job', is_job: true },
           { name: 'pinvi_pii_retention_job', is_job: true },
           { name: 'pinvi_location_log_archive_job', is_job: true },
         ],
@@ -124,15 +123,8 @@ const etlSummary = {
             status: 'RUNNING',
           },
           {
-            name: 'pinvi_email_outbox_schedule',
-            job_name: 'pinvi_email_outbox_job',
-            cron_schedule: '*/15 * * * *',
-            execution_timezone: 'Asia/Seoul',
-            status: 'RUNNING',
-          },
-          {
-            name: 'pinvi_telegram_system_outbox_schedule',
-            job_name: 'pinvi_telegram_system_outbox_job',
+            name: 'pinvi_outbox_watch_schedule',
+            job_name: 'pinvi_outbox_watch_job',
             cron_schedule: '*/15 * * * *',
             execution_timezone: 'Asia/Seoul',
             status: 'RUNNING',
@@ -161,7 +153,7 @@ const etlSummary = {
       {
         run_id: 'pinvi-run-1',
         status: 'SUCCESS',
-        job_name: 'pinvi_email_outbox_job',
+        job_name: 'pinvi_outbox_watch_job',
         start_time: 1781190000,
         end_time: 1781190010,
         update_time: 1781190010,
@@ -203,16 +195,10 @@ const etlSummary = {
         asset_keys: ['pinvi_kasi_special_days'],
       },
       {
-        name: 'pinvi_email_outbox_job',
+        name: 'pinvi_outbox_watch_job',
         trigger: 'schedule',
-        description: '15분마다 email_queue 상태와 template별 실패율을 점검합니다.',
-        asset_keys: ['pinvi_email_outbox'],
-      },
-      {
-        name: 'pinvi_telegram_system_outbox_job',
-        trigger: 'schedule',
-        description: '15분마다 Telegram system outbox 상태를 점검합니다.',
-        asset_keys: ['pinvi_telegram_system_outbox'],
+        description: '15분마다 email_queue와 Telegram system outbox 상태를 한 run에서 점검합니다.',
+        asset_keys: ['pinvi_email_outbox', 'pinvi_telegram_system_outbox'],
       },
       {
         name: 'pinvi_pii_retention_job',
@@ -236,15 +222,8 @@ const etlSummary = {
         status: 'configured',
       },
       {
-        name: 'pinvi_email_outbox_schedule',
-        job_name: 'pinvi_email_outbox_job',
-        cron_schedule: '*/15 * * * *',
-        execution_timezone: 'Asia/Seoul',
-        status: 'configured',
-      },
-      {
-        name: 'pinvi_telegram_system_outbox_schedule',
-        job_name: 'pinvi_telegram_system_outbox_job',
+        name: 'pinvi_outbox_watch_schedule',
+        job_name: 'pinvi_outbox_watch_job',
         cron_schedule: '*/15 * * * *',
         execution_timezone: 'Asia/Seoul',
         status: 'configured',
@@ -467,18 +446,17 @@ test('ETL 페이지가 Pinvi 실제 Dagster 정의와 upstream import job을 표
   await expect(page.getByRole('heading', { name: 'ETL' })).toBeVisible();
   await expect(page.getByTestId('admin-etl-pinvi-status')).toContainText('정상');
   await expect(page.getByTestId('admin-etl-pinvi-live-repository-count')).toContainText('1');
-  await expect(page.getByTestId('admin-etl-pinvi-live-job-count')).toContainText('5');
-  await expect(page.getByTestId('admin-etl-pinvi-live-schedule-count')).toContainText('5');
+  await expect(page.getByTestId('admin-etl-pinvi-live-job-count')).toContainText('4');
+  await expect(page.getByTestId('admin-etl-pinvi-live-schedule-count')).toContainText('4');
   await expect(page.getByTestId('admin-etl-job-kasi_special_days_job')).toBeVisible();
-  await expect(page.getByTestId('admin-etl-job-pinvi_email_outbox_job')).toBeVisible();
-  await expect(page.getByTestId('admin-etl-job-pinvi_telegram_system_outbox_job')).toBeVisible();
+  await expect(page.getByTestId('admin-etl-job-pinvi_outbox_watch_job')).toBeVisible();
   await expect(page.getByTestId('admin-etl-job-pinvi_pii_retention_job')).toBeVisible();
   await expect(page.getByTestId('admin-etl-job-pinvi_location_log_archive_job')).toBeVisible();
-  await expect(page.getByTestId('admin-etl-job-pinvi_email_outbox_job-live')).toContainText('live');
-  await expect(page.getByTestId('admin-etl-job-pinvi_email_outbox_job-timezone')).toContainText(
+  await expect(page.getByTestId('admin-etl-job-pinvi_outbox_watch_job-live')).toContainText('live');
+  await expect(page.getByTestId('admin-etl-job-pinvi_outbox_watch_job-timezone')).toContainText(
     'Asia/Seoul',
   );
-  await expect(page.getByTestId('admin-etl-job-pinvi_email_outbox_job-latest-run')).toContainText(
+  await expect(page.getByTestId('admin-etl-job-pinvi_outbox_watch_job-latest-run')).toContainText(
     'SUCCESS',
   );
   await expect(page.locator('[data-slot=dagster-operations-repositories]')).toContainText(
@@ -486,13 +464,13 @@ test('ETL 페이지가 Pinvi 실제 Dagster 정의와 upstream import job을 표
   );
   const commonDashboard = page.getByTestId('admin-common-dagster');
   await commonDashboard
-    .getByRole('button', { name: 'pinvi_email_outbox_job', exact: true })
+    .getByRole('button', { name: 'pinvi_outbox_watch_job', exact: true })
     .click();
   await expect(
     commonDashboard.locator('[data-slot=dagster-operations-schedule-table]'),
   ).toContainText('Asia/Seoul');
   await expect(page.locator('[data-slot=dagster-operations-run-table]')).toContainText(
-    'pinvi_email_outbox_job',
+    'pinvi_outbox_watch_job',
   );
   await expect(page.getByTestId('admin-etl-email-outbox')).toContainText('backoff');
   await expect(page.getByTestId('admin-etl-email-stuck')).toContainText('1');
