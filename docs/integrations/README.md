@@ -19,6 +19,7 @@ AI provider(Gemini / Claude / Codex) 직접 구현은 ADR-020에 따라 별도 r
 | [kor-travel-geo.md](./kor-travel-geo.md)                   | kor-travel-geo v2 REST geocoding (ADR-025)                                                                           | 4        |
 | [kor-travel-transport.md](./kor-travel-transport.md)       | kor-travel-transport service export 직접 — 주유소 가격 비교·30일 이력, 공항 운항·주차, 지하철역 시간표 (ADR-086) | post-0.1 |
 | [kor-travel-weather.md](./kor-travel-weather.md)           | kor-travel-weather — 공개 REST(ADR-068)·Map 경유(ADR-077, §9)·열어서 보는 장소 날씨 상세 service 표면 직접(ADR-086, §10) | post-0.1 |
+| [kor-travel-common-ops-console.md](./kor-travel-common-ops-console.md) | kor-travel-common 공용 운영 콘솔 채택 포인터 — `{ops}` 계약·WS `{ops}/live`·이벤트 원장·Dagster 브리지 (common ADR-022/023, T-OPS-CONSOLE) | post-0.1 |
 | [kasi.md](./kasi.md)                                       | KASI 특일 + 위치별 해·달 출몰시각                                                                                    | 5        |
 | ~~[kakao-map.md](./kakao-map.md)~~                         | 폐기 — VWorld + MapLibre 계열로 교체 (ADR-015/046)                                                                   | —        |
 | [youtube-intelligence.md](./youtube-intelligence.md)       | YouTube + AI companion 비디오 분석 후보                                                                              | (v2)     |
