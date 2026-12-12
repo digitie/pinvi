@@ -1,4 +1,5 @@
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
+import { closeMobileTripPanel } from './tripUi';
 
 const liveEnabled =
   process.env.PINVI_LIVE_ATTACHMENT_E2E === '1' || process.env.PINVI_LIVE_MUTATING_E2E === '1';
@@ -122,7 +123,9 @@ test.describe('Trip upload and mobile map layout live mutating smoke', () => {
 
       await page.goto(created.href);
       await expect(page.getByRole('heading', { name: title })).toBeVisible();
-      await expect(page.getByTestId('trip-detail-panel')).toBeHidden();
+      // 2026-12-12: the mobile sheet starts open + expanded (list first) — close it to measure the map
+      await expect(page.getByTestId('trip-detail-panel')).toBeVisible();
+      await closeMobileTripPanel(page);
 
       const map = page.getByTestId('trip-detail-map');
       await expect(map).toBeVisible();

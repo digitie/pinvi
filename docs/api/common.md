@@ -401,11 +401,10 @@ statement를 쓰며, 만료 bucket 정리는 요청과 독립된60초 주기 tas
 추가batch를drain하며, 연결생성OSError/ConnectionRefusedError뒤에는다음주기에복구한다.
 취소는계속전파하고driver close오류가외부취소를덮어도종료의도를유지한다.
 
-`api_call_log`는 감사/업무 outbox와 달리 손실 허용 관측이다. session factory마다 메모리
-큐 하나(대기1024행 + 전송 중 최대100행)를 쓰고0.25초/최대100행으로 배치한다. 요청은
-DB 저장을 기다리지 않는다. flush는2초, 종료 drain은3초 상한이며 실패/포화/종료 손실은
-`pinvi_api_call_log_rows_total{outcome=...}`, 대기는 `pinvi_api_call_log_queued`로 집계한다.
-성공 여부를 확인하기 전 응답을 반환하므로 관리자 조회에 짧은 지연이나 누락이 있을 수 있다.
+외부 호출 기록(`ops_console.ops_call_log`)은 감사/업무 outbox와 달리 손실 허용 관측이다. 프로세스당 common
+`QueueCallSink` 하나(대기1024행)를 쓰고 0.25초/최대100행으로 배치한다. 요청은 DB 저장을 기다리지 않는다. 종료 drain은
+3초 상한이고 버림·씀은 `pinvi_ops_telemetry_records_total{sink="call",outcome=...}`로 센다. 성공 여부를 확인하기 전
+응답을 반환하므로 관리자 조회에 짧은 지연이나 누락이 있을 수 있다.
 
 `ApiCallLoggingClient`를 사용하는 provider factory는 timeout·연결 실패·body read 실패·취소도
 기록하고 원래 예외를 유지한다. endpoint는 공통 redaction을 적용하고 임의 예외 문자열은

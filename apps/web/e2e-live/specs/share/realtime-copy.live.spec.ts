@@ -2,7 +2,17 @@
  * SHR 실시간 표시기 + 여행 복사.
  */
 import { expect, test } from '@playwright/test';
-import { baseURL, createTrip, deleteTrip, loginAsUser, searchAndAddPlace, shot } from '../../helpers/live';
+import {
+  baseURL,
+  createTrip,
+  deleteTrip,
+  loginAsUser,
+  openTripInfo,
+  openTripMenu,
+  realtimeStatus,
+  searchAndAddPlace,
+  shot,
+} from '../../helpers/live';
 import { gotoTrip, isMobileProject, openTripTab, uniqueTitle } from '../../helpers/share';
 
 // 공유 토큰이 URL·네트워크 로그에 남으므로 공유 링크를 여는 스펙은 trace 를 기록하지 않는다(설정 정본: playwright.live-catalog.config.ts).
@@ -29,13 +39,14 @@ test.describe('SHR 실시간·복사', () => {
     const wsUrls: string[] = [];
     page.on('websocket', (ws) => wsUrls.push(ws.url()));
     await gotoTrip(page, id, title);
-    if (isMobileProject()) await page.getByRole('button', { name: '패널 열기' }).click();
 
-    const status = page.getByTestId('trip-realtime-status').first();
+    // 2026-12-12: the realtime line lives in the trip ⓘ popover (mobile: in the sheet header, open on load)
+    const info = await openTripInfo(page);
+    const status = info.getByTestId('trip-realtime-status');
     await expect(status).toContainText('실시간 연결됨');
     await expect(status).toContainText(/접속 \d+명/);
     expect(wsUrls.some((u) => new RegExp(`/ws/trips/${id}`).test(u))).toBe(true);
-    await expect(page.getByTestId('trip-realtime-reconnect')).toHaveCount(0);
+    await expect(info.getByTestId('trip-realtime-reconnect')).toHaveCount(0);
     await shot(page, 'SHR-023', '01-realtime-connected');
 
     // 같은 계정의 두 번째 컨텍스트가 붙어도 양쪽 모두 "연결됨"을 유지한다.
@@ -44,10 +55,7 @@ test.describe('SHR 실시간·복사', () => {
       const otherPage = await other.newPage();
       await loginAsUser(otherPage);
       await gotoTrip(otherPage, id, title);
-      if (isMobileProject()) await otherPage.getByRole('button', { name: '패널 열기' }).click();
-      await expect(otherPage.getByTestId('trip-realtime-status').first()).toContainText(
-        '실시간 연결됨',
-      );
+      await expect(await realtimeStatus(otherPage)).toContainText('실시간 연결됨');
       await expect(status).toContainText('실시간 연결됨');
       await expect(status).toContainText(/접속 \d+명/);
     } finally {
@@ -66,7 +74,7 @@ test.describe('SHR 실시간·복사', () => {
     await gotoTrip(page, id, title);
     const placeName = await searchAndAddPlace(page, 1, '경주 불국사');
 
-    await page.getByTestId('trip-actions').getByRole('button', { name: '복사' }).click();
+    await (await openTripMenu(page)).getByRole('button', { name: '여행 복사' }).click();
     await expect(page).toHaveURL(new RegExp(`/trips/(?!${id})[0-9a-f-]{36}`));
     const copyId = /\/trips\/([0-9a-f-]{36})/i.exec(page.url())?.[1];
     expect(copyId).toBeTruthy();

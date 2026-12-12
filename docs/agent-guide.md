@@ -19,7 +19,8 @@
 3. `SKILL.md` — DO NOT, 도메인 어휘
 4. `docs/sprints/README.md` — Sprint 1~N 계획
 5. `docs/resume.md` — 현재 상태와 다음 한 작업
-6. `docs/journal.md` 최신 3건 — 직전 컨텍스트
+6. 최신 journal 3건 — 직전 컨텍스트: 아직 접히지 않은 조각(`python3 scripts/assemble_fragments.py --print journal`,
+   머지 순서) → `docs/journal.md` 상단 순(`docs/tasks-rule.md` §11.4)
 7. `docs/decisions.md` — 관련 ADR
 8. `README.md` — 저장소 정체성, 빠른 시작, 문서 지도
 9. `docs/architecture.md` — 책임 경계 (Pinvi vs `kor-travel-map`)
@@ -31,8 +32,8 @@
 | 파일                       | 역할                                        | 갱신 시점                      |
 | -------------------------- | ------------------------------------------- | ------------------------------ |
 | `docs/decisions.md`        | 아키텍처 결정(ADR) + 옮긴 번호 색인         | 아키텍처 결정이 생길 때(§3)    |
-| `docs/resume.md`           | 진척도 + "다음 한 작업"                     | 작업 마무리마다                |
-| `docs/journal.md`          | 작업 로그 (역시간순 append)                 | 작업 끝낼 때마다               |
+| `docs/resume.md`           | 진척도 + "다음 한 작업"                     | 접기 PR·소유자 우선순위 변경 때만(`tasks-rule.md` §11.3) |
+| `docs/journal.md` + `docs/journal.d/` | 작업 로그 (역시간순)             | 작업 끝낼 때마다 **조각** — 정본은 접기 PR만(`tasks-rule.md` §11) |
 | `docs/tasks.md`            | 열린 진행/예정(`[ ]`) 백로그 + 상단 인덱스  | 작업 추가/시작 시              |
 | `docs/tasks-done.md`       | 완료·폐기 아카이브(`[x]`) + 머지 history 표 | 작업 완료/포기 시 + PR 머지 시 |
 | `docs/sprints/SPRINT-N.md` | Sprint별 진입/산출물/DoD                    | Sprint 진입/종료 PR마다        |
@@ -77,19 +78,19 @@ PR 본문·커밋 메시지·코드 주석이다. 기준·틀·번호 규칙의 
 
 `kor-travel-map`의 ADR과 충돌·연계가 있으면 양쪽 ADR이 서로 참조한다.
 
-## 4. journal.md 엔트리 형식
+## 4. journal 엔트리 형식
 
-역시간순으로 위에서 아래로 append. 가장 위가 가장 최근.
+PR은 `docs/journal.md`를 직접 고치지 않고 조각 `docs/journal.d/<브랜치의 / 를 - 로>.md`를 더한다.
+접기 PR이 머지 순서대로(가장 위가 가장 최근) 정본 상단에 접는다. 규칙은 `docs/tasks-rule.md` §11.
 
 ```markdown
-## 2026-05-25 14:30 (claude)
+## 2026-05-25 (claude) — ADR-002 추가
 
 **작업**: ADR-002 추가 (`kor-travel-map` 함수 호출 경계 명문화)
 **변경 파일**:
 
 - docs/decisions.md (ADR-002 추가)
 - docs/architecture.md §3 갱신
-- docs/resume.md 진척도 갱신
   **결정**: Pinvi ↔ 라이브러리는 함수 직접 호출. wrapper 추가 금지.
   **발견**: v1에는 `KorTravelMapGateway` 같은 어댑터가 있었으나 ADR-005로 제거.
   **다음**: 코드 작성 단계 진입 전 사용자 검토 받기
@@ -98,6 +99,8 @@ PR 본문·커밋 메시지·코드 주석이다. 기준·틀·번호 규칙의 
 `작업/변경/결정/발견/다음` 5개 필드를 유지. 빈 필드는 생략 가능.
 
 ## 5. resume.md 형식
+
+PR마다 고치지 않는다 — 접기 PR(접힌 조각의 `다음`을 반영)과 소유자 우선순위 변경 때만(`docs/tasks-rule.md` §11.3).
 
 ```markdown
 # resume.md
@@ -145,8 +148,7 @@ Task 문서 작성·유지 규약은 `docs/tasks-rule.md`가 정본이다. 핵�
 - [ ] ADR 대상인지 확인 — `docs/decisions.md` 머리의 축 규칙·세 질문(§3). 아니면 설계 문서·PR
       본문에 쓴다
 - [ ] `docs/decisions.md`의 번호 색인 절 바로 위에 추가하고 "다음 ADR 번호" 절 갱신
-- [ ] `docs/journal.md` 엔트리
-- [ ] `docs/resume.md` "다음 한 작업" 갱신
+- [ ] journal 조각(`docs/journal.d/`)
 - [ ] (`kor-travel-map`와 경계 변경이면) 그 저장소에 mirror ADR 또는 cross-ref
 - [ ] **AGENTS.md / CLAUDE.md 동기** — 진입 가이드·식별자·DO NOT에 영향 있으면
       두 파일 모두 갱신 (종전 ADR-016). 진입 절차 표 / 의존 스택 / 빠른 검색 표 동기 검토
@@ -155,7 +157,7 @@ Task 문서 작성·유지 규약은 `docs/tasks-rule.md`가 정본이다. 핵�
 
 - [ ] 한국어 산문 (코드 식별자만 영문)
 - [ ] 관련 ADR·설계 문서 링크
-- [ ] `docs/journal.md` 엔트리
+- [ ] journal 조각(`docs/journal.d/`)
 
 ### 7.3 백엔드 코드 변경 (코드 작성 단계 진입 후)
 
@@ -165,7 +167,7 @@ Task 문서 작성·유지 규약은 `docs/tasks-rule.md`가 정본이다. 핵�
 - [ ] `docs/data-model.md` / `docs/postgres-schema.md` 갱신 (해당 시)
 - [ ] Alembic migration (DB schema 변경 시 — `app` schema에 한정)
 - [ ] 아키텍처 결정이면 ADR(§3의 축 규칙·세 질문). 그 밖의 설계 결정은 설계 문서·PR 본문
-- [ ] journal + resume (+ ADR을 썼으면 `docs/decisions.md`)
+- [ ] journal 조각(`docs/journal.d/`) (+ ADR을 썼으면 `docs/decisions.md`)
 
 ### 7.4 프론트 코드 변경 (코드 작성 단계 진입 후)
 
@@ -217,8 +219,9 @@ codegraph sync
   - `<verb>`: `add` / `fix` / `refactor` / `move` / `remove` / `tighten` /
     `rename` / `document`
 
-- 작업 단위로 `docs/journal.md`, `docs/resume.md`, (필요 시) `docs/decisions.md`,
-  `CHANGELOG.md` 갱신.
+- 작업 단위로 journal 조각 `docs/journal.d/<브랜치>.md`, (필요 시) `docs/decisions.md`,
+  CHANGELOG 조각 `changelog.d/<브랜치>.md` 갱신. 정본 `journal.md`·`resume.md`·`CHANGELOG.md`는
+  docs 전용 접기 PR만 고친다(`docs/tasks-rule.md` §11).
 - 단위 테스트 + lint + typecheck + import-linter 통과 확인(해당 계층만).
 
 ### 8.3 PR 작성
@@ -248,10 +251,9 @@ gh pr create --title "<scope>: <imperative summary (≤70자)>" --body "$(cat <<
 - [ ] (해당 시) Dagster asset dry-run
 
 ## 문서 (Docs)
-- [ ] docs/journal.md 엔트리
-- [ ] docs/resume.md 진척도 갱신
+- [ ] journal 조각 docs/journal.d/<브랜치>.md
 - [ ] 아키텍처 결정이면 docs/decisions.md ADR (세부는 설계 문서)
-- [ ] 사용자 가시 변경 시 CHANGELOG.md
+- [ ] 사용자 가시 변경 시 CHANGELOG 조각 changelog.d/<브랜치>.md
 - [ ] DB 스키마 변경 시 docs/{data-model,postgres-schema}.md
 
 ## 관련 (Related)
@@ -317,7 +319,7 @@ required status check는 T-065 이후 `Aggregate CI gate` 하나만 묶는다. `
 
 ### 8.7 핸드오프
 
-세션이 중단되면 PR 코멘트에 handoff 노트 (`docs/journal.md` 최신 엔트리를
+세션이 중단되면 PR 코멘트에 handoff 노트 (자기 journal 조각 `docs/journal.d/<브랜치>.md`를
 복사). 다음 에이전트/사람은 PR URL과 `docs/resume.md`만 보면 바로 인수받을 수
 있다.
 
@@ -330,7 +332,7 @@ tag/Release notes 정리 단계**다.
 - `apps/`, `packages/`, `infra/`, `docs/` 변경이 가능하다.
 - 변경 범위는 accepted ADR(번호 색인에 accepted로 적힌 옮긴 결정 포함), 현재 Sprint 목표,
   Pinvi vs `kor-travel-map` 책임 경계를 넘지 않는다.
-- 의미 있는 변경은 테스트와 `docs/journal.md` / `docs/resume.md` / `docs/tasks.md`
+- 의미 있는 변경은 테스트와 journal 조각(`docs/journal.d/`) / `docs/tasks.md`
   중 관련 추적 문서 갱신을 포함한다.
 - 보안/인증/DB/공간/Dagster/외부 API 변경은 관련 ADR·설계 문서와 도메인 문서를 먼저 읽는다.
 
@@ -357,8 +359,8 @@ tag/Release notes 정리 단계**다.
 
 ## 12. 다른 에이전트와의 핸드오프
 
-세션이 중단되거나 새 에이전트가 인수받을 때 `docs/journal.md`의 가장 최근
-엔트리가 핸드오프 노트 역할을 한다. 다음 단서를 모두 포함:
+세션이 중단되거나 새 에이전트가 인수받을 때 가장 최근 journal 엔트리(아직 접히지 않았으면
+`docs/journal.d/` 조각)가 핸드오프 노트 역할을 한다. 다음 단서를 모두 포함:
 
 - 무엇을 했는지
 - 무엇이 남았는지

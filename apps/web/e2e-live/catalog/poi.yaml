@@ -36,7 +36,7 @@
     - env: 390x844 + hasTouch 프로젝트
   data_sources: [geo]
   steps:
-    - 여행 생성 → 상세(모바일은 지도 우선, 패널 닫힘) → '패널 열기' → 1일차 선택 → '패널 닫기'
+    - 여행 생성 → 상세(모바일 시트는 열리고 펼친 채 시작) → 1일차 선택 → 헤더 '패널 닫기'
     - 지도 중앙에 touchstart 650ms 이상 유지 후 touchend
     - 'POI 생성' 다이얼로그에서 이름 '[e2e] 롱프레스 <ts>' → 생성
   expected:
@@ -469,16 +469,16 @@
   spec: specs/poi/poi-files.live.spec.ts#POI-025
 
 - id: POI-026
-  title: (모바일) 패널 열기 → 파일 탭 → 업로드·삭제
+  title: (모바일) 패널 닫기/열기 → 파일 탭 → 업로드·삭제
   priority: P2
   tags: [mobile, mutating, poi]
   preconditions:
     - account: test@test.com (user)
   data_sources: [storage]
   steps:
-    - 여행 생성 → 상세(패널 숨김) → '패널 열기' → '파일' 탭 → 마지막 첨부 입력에 jpg
+    - 여행 생성 → 상세(시트가 열린 채 시작) → 헤더 '패널 닫기' → '패널 열기' → '파일' 탭 → 마지막 첨부 입력에 jpg
   expected:
-    - 패널 열기 전 trip-detail-panel hidden, 지도 높이 > 520px
+    - 진입 직후 trip-detail-panel 보임; 닫으면 hidden, 지도 높이 > 520px
     - 행 노출 후 삭제 → 0개
   cleanup:
     - 파일 삭제 → 여행 삭제

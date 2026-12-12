@@ -6,9 +6,45 @@
  * `../helpers/live` (integrator-supplied). This file only adds trip-detail specifics.
  */
 import { expect, type Locator, type Page, type TestInfo } from '@playwright/test';
-import { closePanel, dayTab, detailPanel, e2eTitle, isMobile, isoDate, openPanel, poiRows, revealCreateForm, tripIdFromUrl } from './live';
+import {
+  closePanel,
+  closePopover,
+  dayTab,
+  detailPanel,
+  e2eTitle,
+  isMobile,
+  isoDate,
+  openDayInfo,
+  openDayMenu,
+  openPanel,
+  openTripInfo,
+  openTripMenu,
+  poiRows,
+  revealCreateForm,
+  tripIdFromUrl,
+} from './live';
 
-export { dayTab, detailPanel, e2eTitle, isMobile, isoDate, openPanel, poiRows, revealCreateForm, tripIdFromUrl };
+export {
+  closePopover,
+  dayTab,
+  detailPanel,
+  e2eTitle,
+  isMobile,
+  isoDate,
+  openDayInfo,
+  openDayMenu,
+  openPanel,
+  openTripInfo,
+  openTripMenu,
+  poiRows,
+  revealCreateForm,
+  tripIdFromUrl,
+};
+
+/** Trip duration cap (TripDetail.tsx / API `MAX_TRIP_DAYS`). */
+export const MAX_TRIP_DAYS = 7;
+/** Web add-day hint at the cap (TripDetail.tsx `MAX_TRIP_DAYS_MESSAGE`). */
+export const MAX_TRIP_DAYS_MESSAGE = '여행은 최대 7일까지 만들 수 있어요.';
 
 /** Mirrors `formatTripDate` in packages/domain/src/tripDateLabels.ts → "2026년 11월 5일". */
 export function koDate(iso: string): string {
@@ -16,9 +52,19 @@ export function koDate(iso: string): string {
   return `${y}년 ${m}월 ${d}일`;
 }
 
-/** Header summary — desktop `N일 · M개 장소`, mobile `N일 · M곳` (TripDetail.tsx). */
+/** Day-row heading date (TripDayDateLabel `heading`, no year) → "11월 5일". */
+export function koDayHeading(iso: string): string {
+  const [, m, d] = iso.split('-').map(Number);
+  return `${m}월 ${d}일`;
+}
+
+/**
+ * Header summary — desktop `N일 · M개 장소`; mobile `12.23 (수) – 12.25 (금) · M곳` (TripDetail.tsx
+ * `trip-header-summary`, 2026-12-12: the mobile line shows the date range instead of the day count, so
+ * only the place count is checked there).
+ */
 export function summaryPattern(days: number, pois: number): RegExp {
-  return new RegExp(`${days}일 · ${pois}(개 장소|곳)`);
+  return new RegExp(`${days}일 · ${pois}개 장소|(?:\\)|미정) · ${pois}곳`);
 }
 
 /* --------------------------------------------------------- detail page */
@@ -35,36 +81,57 @@ export async function selectDay(page: Page, label: string): Promise<void> {
   await expect(dayTab(page, label)).toHaveAttribute('aria-selected', 'true');
 }
 
-/** Add-day button: desktop header `trip-add-layer`, mobile drawer `trip-add-day-drawer`. */
-export function addDayButton(page: Page, testInfo: TestInfo): Locator {
-  return isMobile(testInfo)
-    ? page.getByTestId('trip-add-day-drawer')
-    : page.getByTestId('trip-add-layer');
+/**
+ * The single add-day row at the end of the day list (`trip-add-day`, text `N일차 추가` + `n/7일`) — the
+ * same on both layouts (the desktop `trip-add-layer` / mobile `trip-add-day-drawer` buttons were removed
+ * 2026-12-12).
+ */
+export function addDayButton(page: Page): Locator {
+  return page.getByTestId('trip-add-day');
 }
 
-/** The `trip-top-panel` (desktop) or the drawer header (mobile) carries the add-day disabled reason. */
-export function addDayReasonHost(page: Page, testInfo: TestInfo): Locator {
-  return isMobile(testInfo) ? detailPanel(page) : page.getByTestId('trip-top-panel');
+/**
+ * Add-day blocked: the row carries `aria-disabled="true"` (not `disabled`), so `toBeDisabled()` does not
+ * apply. With `reason`, clicks the row and checks the `trip-add-day-hint` (role=status) text.
+ */
+export async function expectAddDayBlocked(page: Page, reason?: string | RegExp): Promise<void> {
+  await openPanel(page);
+  const btn = addDayButton(page);
+  await expect(btn).toHaveAttribute('aria-disabled', 'true');
+  if (reason === undefined) return;
+  // Playwright treats aria-disabled as not enabled → a normal click would wait out its timeout
+  await btn.click({ force: true });
+  await expect(page.getByTestId('trip-add-day-hint')).toContainText(reason);
+}
+
+/** Add-day allowed (not `aria-disabled`, not busy-disabled); optionally checks the `N일차 추가` label. */
+export async function expectAddDayAllowed(page: Page, label?: string): Promise<void> {
+  await openPanel(page);
+  const btn = addDayButton(page);
+  await expect(btn).toBeEnabled();
+  await expect(btn).not.toHaveAttribute('aria-disabled', 'true');
+  if (label) await expect(btn).toContainText(label);
 }
 
 export async function addDay(page: Page, testInfo: TestInfo, expectLabel: string): Promise<void> {
-  if (isMobile(testInfo)) await openPanel(page);
-  const btn = addDayButton(page, testInfo);
-  await expect(btn).toBeEnabled();
-  await btn.click();
+  await expectAddDayAllowed(page);
+  await addDayButton(page).click();
   await expect(dayTab(page, expectLabel)).toBeVisible();
 }
 
-export function dayDeleteButton(page: Page, dayIndex: number): Locator {
-  return page.getByRole('button', { name: `${dayIndex}일차 삭제`, exact: true });
+/** Opens day `dayIndex`'s ⋯ menu (`N일차 메뉴`) and returns its '일자 삭제' item (`trip-day-delete`). */
+export async function dayDeleteButton(page: Page, dayIndex: number): Promise<Locator> {
+  return (await openDayMenu(page, dayIndex)).getByTestId('trip-day-delete');
 }
 
-export function daySettingsButton(page: Page, dayIndex: number): Locator {
-  return page.getByRole('button', { name: `${dayIndex}일차 설정`, exact: true });
+/** Opens day `dayIndex`'s ⋯ menu (`N일차 메뉴`) and returns its '일자 편집' item (`trip-day-rename`). */
+export async function daySettingsButton(page: Page, dayIndex: number): Promise<Locator> {
+  return (await openDayMenu(page, dayIndex)).getByTestId('trip-day-rename');
 }
 
+/** Day map-visibility checkbox (aria-label `${dayLabel} 지도 표시`). */
 export function dayVisibilityCheckbox(page: Page, dayLabel: string): Locator {
-  return page.getByRole('checkbox', { name: `${dayLabel} 표시`, exact: true });
+  return page.getByRole('checkbox', { name: `${dayLabel} 지도 표시`, exact: true });
 }
 
 /** Visible title of a POI row (first line of the select button). */
@@ -162,10 +229,10 @@ export async function deletePoi(page: Page, index: number): Promise<void> {
 
 /* ------------------------------------------------------ trip-level actions */
 
-/** '편집' button lives in the desktop header or the mobile drawer header. */
+/** '여행 편집' lives in the trip ⋯ menu (desktop header or mobile sheet header). */
 export async function openTripEdit(page: Page): Promise<Locator> {
-  await openPanel(page);
-  await page.getByRole('button', { name: '편집', exact: true }).first().click();
+  const menu = await openTripMenu(page);
+  await menu.getByTestId('trip-edit').click();
   const dialog = page.getByTestId('trip-edit-dialog');
   await expect(dialog).toBeVisible();
   return dialog;
@@ -176,25 +243,25 @@ export async function saveTripEdit(page: Page): Promise<void> {
   await expect(page.getByTestId('trip-edit-dialog')).toHaveCount(0);
 }
 
-/** Desktop header `TripActions` or mobile drawer `TripActions` — same labels. */
-export function tripActions(page: Page): Locator {
-  return page.getByTestId('trip-actions').first();
+/** Opens the trip ⋯ menu and returns its `TripActions` content (여행 편집 / 여행 복사 / 여행 삭제). */
+export async function tripActions(page: Page): Promise<Locator> {
+  return openTripMenu(page);
 }
 
-/** '복사' → navigates to the new trip; returns its id. */
+/** ⋯ → '여행 복사' → navigates to the new trip; returns its id. */
 export async function copyTripViaUi(page: Page, sourceId: string): Promise<string> {
-  await openPanel(page);
-  await tripActions(page).getByRole('button', { name: '복사', exact: true }).click();
+  const menu = await openTripMenu(page);
+  await menu.getByRole('button', { name: '여행 복사', exact: true }).click();
   await expect(page).toHaveURL(/\/trips\/[0-9a-f-]{36}/i);
   await expect.poll(() => tripIdFromUrl(page)).not.toBe(sourceId);
   return tripIdFromUrl(page);
 }
 
-/** '삭제' → '삭제 확인' → back on /trips. */
+/** ⋯ → '여행 삭제' → '삭제 확인' → back on /trips. */
 export async function deleteTripViaUi(page: Page): Promise<void> {
-  await openPanel(page);
-  await tripActions(page).getByRole('button', { name: '삭제', exact: true }).click();
-  await page.getByTestId('trip-delete-confirm').click();
+  const menu = await openTripMenu(page);
+  await menu.getByRole('button', { name: '여행 삭제', exact: true }).click();
+  await menu.getByTestId('trip-delete-confirm').click();
   await expect(page).toHaveURL(/\/trips(?:[?#].*)?$/);
 }
 

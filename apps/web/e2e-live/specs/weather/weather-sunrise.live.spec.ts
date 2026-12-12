@@ -6,6 +6,8 @@
  *    reference = created_at-earliest POI name.
  *  - apps/etl/pinvi/etl/schedules.py — pinvi_trip_day_rise_sets_schedule cron "*\/20 * * * *" (fills pending_fetch/stale).
  *  - apps/web/components/trips/TripDayHeader.tsx — testids trip-day-rise-set / trip-day-rise-set-pending[data-rise-set-status], #615 wording.
+ *  - apps/web/components/trips/TripInfoPopovers.tsx — 2026-12-12: the day rise/set renders inside the day ⓘ popover
+ *    (`openDayWeather` returns that popover; the `article` variables below are the popover scope).
  */
 import { expect, test } from '@playwright/test';
 import { createTrip, findTripByTitle, loginAsUser, searchAndAddPlace, shot } from '../../helpers/live';
@@ -19,7 +21,7 @@ import {
   dayOf,
   loadTripView,
   onMobile,
-  openDay,
+  openDayWeather,
   parseRiseSet,
   poiCoord,
   poiName,
@@ -76,7 +78,7 @@ test.describe('weather · sunrise/sunset', () => {
       const { id } = await createTrip(page, { title: wxTitle('WX-010'), start: D(1), end: D(2) });
       trips.track(id);
       await loadTripView(page, id);
-      let article = await openDay(page, 1);
+      let article = await openDayWeather(page, 1);
       let pending = risePending(article);
       await expect(pending).toBeVisible();
       await expect(pending).toHaveAttribute('data-rise-set-status', 'pending_coord');
@@ -87,7 +89,7 @@ test.describe('weather · sunrise/sunset', () => {
       await searchAndAddPlace(page, 1, '고씨굴', (t) => t.includes('고씨'));
       const view = await reloadTripView(page, id);
       const day1 = dayOf(view, 1);
-      article = await openDay(page, 1);
+      article = await openDayWeather(page, 1);
       const status = day1.rise_set?.status;
       annotate(`after add: rise_set.status=${status}`);
       if (status === 'success') {
@@ -103,7 +105,7 @@ test.describe('weather · sunrise/sunset', () => {
       }
       await shot(page, 'WX-010', 'pending-fetch');
 
-      const article2 = await openDay(page, 2);
+      const article2 = await openDayWeather(page, 2);
       const pending2 = risePending(article2);
       await expect(pending2).toHaveAttribute('data-rise-set-status', 'pending_coord');
       await expect(pending2).toHaveText(TEXT.risePending.pending_coord);
@@ -128,7 +130,7 @@ test.describe('weather · sunrise/sunset', () => {
       annotate(`days=${view!.days.length} success=${successDays.length} pending=${pendingDays.length}`);
       expect(successDays.length, '시드 여행에 success 일자가 없다(ETL 미실행 또는 시드 낡음)').toBeGreaterThan(0);
       for (const day of successDays) {
-        const article = await openDay(page, day.day_index);
+        const article = await openDayWeather(page, day.day_index);
         const ok = riseSuccess(article);
         await expect(ok).toBeVisible();
         await expectNoaaMatch(day, await ok.innerText());
@@ -142,7 +144,7 @@ test.describe('weather · sunrise/sunset', () => {
       test.skip(day == null, 'success 일자 없음(WX-011 참고)');
       const first = [...day!.pois].sort((a, b) => a.created_at.localeCompare(b.created_at))[0]!;
       expect(day!.rise_set_reference, 'rise_set_reference == 첫 POI 이름').toBe(poiName(first));
-      const article = await openDay(page, day!.day_index);
+      const article = await openDayWeather(page, day!.day_index);
       await expect(riseSuccess(article)).toContainText(`${day!.rise_set_reference} 기준`);
     });
   });

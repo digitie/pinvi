@@ -1,4 +1,4 @@
-"""Resend REST client with `api_call_log` provider tracking."""
+"""Resend REST client with ops console call-log (`ops_call_log`) provider tracking."""
 
 from __future__ import annotations
 

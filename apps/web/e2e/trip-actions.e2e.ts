@@ -1,4 +1,5 @@
 import { expect, test } from './fixtures';
+import { openTripMenu } from './tripUi';
 
 const tripId = '11111111-1111-4111-8111-111111111111';
 const newTripId = '99999999-9999-4999-8999-999999999999';
@@ -84,7 +85,7 @@ test('여행 복사 → 새 여행으로 이동', async ({ page }) => {
   await page.goto(`/trips/${tripId}`);
   await expect(page.getByRole('heading', { name: '액션 테스트 여행' })).toBeVisible();
 
-  await page.getByTestId('trip-actions').getByRole('button', { name: '복사' }).click();
+  await (await openTripMenu(page)).getByRole('button', { name: '여행 복사' }).click();
   await expect(page).toHaveURL(new RegExp(`/trips/${newTripId}$`));
 });
 
@@ -96,8 +97,9 @@ test('여행 삭제(확인) → 목록으로 이동', async ({ page }) => {
   });
 
   await page.goto(`/trips/${tripId}`);
-  await page.getByTestId('trip-actions').getByRole('button', { name: '삭제' }).click();
-  await page.getByTestId('trip-delete-confirm').click();
+  const menu = await openTripMenu(page); // ⋯ 여행 메뉴
+  await menu.getByRole('button', { name: '여행 삭제' }).click();
+  await menu.getByTestId('trip-delete-confirm').click();
 
   await expect(page).toHaveURL(/\/trips$/);
   await expect(page.getByRole('heading', { name: '여행' })).toBeVisible();

@@ -20,10 +20,11 @@ from collections.abc import AsyncIterator, Callable
 from typing import Any
 
 import httpx
-from kortravelcommon.ops.calllog import build_call_record
+from kortravelcommon.ops.calllog import record_call
+from kortravelcommon.ops.context import request_id_var
 from kortravelcommon.ops.request_id import is_valid_request_id
 
-from app.core.ops_console import call_sink
+from app.core.ops_console import OPS_REDACTOR, call_sink
 
 _PROVIDER_EXTENSION = "pinvi_provider"
 _REQUEST_ID_EXTENSION = "request_id"
@@ -56,23 +57,25 @@ class ApiCallTracker:
         request.extensions.pop(_TRACKER_EXTENSION, None)
         if not isinstance(started, float):
             return  # response/예외/취소가 같은 attempt를 중복 기록하지 않는다.
-        record = build_call_record(
-            target=str(request.extensions.get(_PROVIDER_EXTENSION, "unknown"))[:64],
-            method=request.method,
-            url=str(request.url),
-            started=started,
-            ended=time.time(),
-            status=status_code,
-            bytes_in=bytes_in,
-            error=error,
-        )
+        # 요청 밖 worker가 `request.extensions["request_id"]`로 넘긴 상관 키가 있으면 그것을 쓴다.
         correlation = request.extensions.get(_REQUEST_ID_EXTENSION)
-        if is_valid_request_id(correlation):
-            record["request_id"] = correlation
+        token = request_id_var.set(correlation) if is_valid_request_id(correlation) else None
         try:
-            call_sink.submit(record)
-        except Exception:  # 호출 로그 때문에 업무 호출이 실패하지 않는다.
-            return
+            # common `record_call`: 기록 생성(가림 포함)·제출의 어떤 예외도 호출 경로로 올리지 않는다(세고 버린다).
+            record_call(
+                call_sink,
+                target=str(request.extensions.get(_PROVIDER_EXTENSION, "unknown"))[:64],
+                method=request.method,
+                url=_redacted_url(request.url),
+                started=started,
+                ended=time.time(),
+                status=status_code,
+                bytes_in=bytes_in,
+                error=error,
+            )
+        finally:
+            if token is not None:
+                request_id_var.reset(token)
 
     async def on_response(self, response: httpx.Response) -> None:
         if not response.request.extensions.get(_DEFER_RESPONSE_EXTENSION):
@@ -84,6 +87,14 @@ class ApiCallTracker:
 
     def on_error(self, request: httpx.Request, error: BaseException) -> None:
         self._record(request, status_code=None, error=error)
+
+
+def _redacted_url(url: httpx.URL) -> str:
+    """PinVi 추가 규칙(공유·저장소 경로 token, `sig`)을 얹은 common `Redactor`로 가린다(구조 유지 — 다시 파싱된다).
+
+    `record_call` 안의 common 기본 규칙이 한 번 더 가린다(같은 규칙이라 결과가 같다). 실패는 `record_call`이 센다.
+    """
+    return OPS_REDACTOR.redact_text(str(url))
 
 
 def _content_length(response: httpx.Response) -> int | None:
