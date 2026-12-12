@@ -16,6 +16,18 @@
   fixture에 실행(200/204/299/1 MiB 정확히 → 0, 302 → 47, 503 → 22, 잘린 본문 → 18, 1 MiB 초과 → 63, 멈춤 → 28(3.5~5초),
   닫힌 포트 → 7, 출력 없음, API는 실패한 endpoint 뒤를 묻지 않음). API unit 전체 통과.
 
+## 2026-12-12 (claude) — 공용 운영 콘솔(common ops console) 채택 포인터·T-OPS-CONSOLE 등록(문서만)
+
+- kor-travel-common이 운영 콘솔 설계를 accepted로 머지했다(common PR #112 — `docs/architecture/ops-console.md`, ADR-022 WS 실시간
+  채널·이벤트 원장·fan-out, ADR-023 운영 telemetry 공통화). PinVi 관점 요약을 `docs/integrations/kor-travel-common-ops-console.md`에
+  두고(채택 화면, `{ops}` 계약, WS API origin 직결 + `Origin` 허용 목록 + 30초 1회용 ticket, 같은 transaction 원장·commit 순서 seq·
+  두 번 미루는 deferred trigger, PinVi 자체 Dagster instance 브리지 leader, Prometheus 지표, 공용 Telegram 운영 그룹, 가림·보존),
+  통합 인덱스에 행을 더했다. 계약은 링크만 — 복사하지 않는다.
+- `T-OPS-CONSOLE`(P1 — 진행 중, common P0 먼저)을 `tasks.md`에 열었다: 설계 §13.1 체크리스트 15항 + PinVi 고유(요청 타임라인·
+  debug logs·`api_call_logging`을 공용 레코드로, 타임라인이 PinVi → Map 호출을 잇는다).
+- 같은 날 Map·geo·transport·weather·Manager에도 포인터 PR(Map P1, geo·transport·weather P2 다른 에이전트, Manager는 외부 선행 소유).
+- 다음: common P0 릴리스 뒤 체크리스트 ①~③.
+
 ## 2026-12-05 (claude) — Map `3799e0d2` user·admin/full 재vendor — 주유소 transport_ref 짝(T-FUEL-STATION-REF ②)
 
 - n150 회전(Map 3799e0d2 + PinVi ef4794c0)이 preflight "rotation pair contract admin digest differs"(계약 537ac006… ≠ Map
