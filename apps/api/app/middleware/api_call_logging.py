@@ -21,9 +21,11 @@ from typing import Any
 
 import httpx
 from kortravelcommon.ops.calllog import build_call_record
+from kortravelcommon.ops.redaction import redact_text
 from kortravelcommon.ops.request_id import is_valid_request_id
 
 from app.core.ops_console import call_sink
+from app.core.redaction import sanitize_url
 
 _PROVIDER_EXTENSION = "pinvi_provider"
 _REQUEST_ID_EXTENSION = "request_id"
@@ -59,7 +61,9 @@ class ApiCallTracker:
         record = build_call_record(
             target=str(request.extensions.get(_PROVIDER_EXTENSION, "unknown"))[:64],
             method=request.method,
-            url=str(request.url),
+            # common 규칙(redact_text — bot token 경로 등은 통째로 [REDACTED])을 먼저, PinVi가 더 가리는 이름
+            # (appkey·authkey·sig·공유/저장소 경로 token)은 `sanitize_url`이 덧붙여 가린다.
+            url=sanitize_url(redact_text(str(request.url))),
             started=started,
             ended=time.time(),
             status=status_code,

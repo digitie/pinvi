@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import contextvars
 import hashlib
 import hmac
 import json
@@ -27,7 +28,7 @@ from typing import Any
 from fastapi import FastAPI
 from kortravelcommon.ops.calllog import QueueCallSink
 from kortravelcommon.ops.events import LedgerConfig
-from kortravelcommon.ops.log_handler import OpsLogHandler, ops_log_writer
+from kortravelcommon.ops.log_handler import OpsLogHandler, _cut_utf8, ops_log_writer
 from kortravelcommon.ops.redaction import redact_text, redact_value
 from kortravelcommon.ops.request_log import request_log_writer
 from kortravelcommon.ops.store import call_log_writer
@@ -35,6 +36,7 @@ from prometheus_client import Counter
 from sqlalchemy import text
 
 from app.core.config import settings
+from app.core.redaction import SecretRedactingFilter
 from app.db import session as db_session
 
 SCHEMA = "ops_console"
@@ -49,6 +51,9 @@ TELEMETRY_RECORDS = Counter(
     "Ops console telemetry records by sink and outcome (written/dropped).",
     ("sink", "outcome"),
 )
+
+
+CLOSE_TIMEOUT_SECONDS = 3.0
 
 
 class MeteredQueueSink(QueueCallSink):
@@ -74,19 +79,39 @@ class MeteredQueueSink(QueueCallSink):
             loop = None
         if loop is not None and (self._task is None or self._task.done() or self._loop is not loop):
             self._task = None
-            self.start()
+            # flush task는 빈 Context에서 만든다 — 처음 기록한 요청의 request_id·actor·structlog contextvars를
+            # worker가 물려받지 않게(#721).
+            contextvars.Context().run(self.start)
         super().submit(record)
+        if self.dropped > self._published_dropped:
+            self.publish_metrics()  # 큐가 넘치는 장애 중에도 버린 수가 바로 보이게(flush가 끝나기를 기다리지 않는다)
 
-    async def close(self) -> None:
-        """남은 기록을 비우고 멈춘다. 다른 루프에서 시작한 task는 기다리지 않고 현재 루프에서 비운다."""
+    async def close(self, *, timeout: float = CLOSE_TIMEOUT_SECONDS) -> None:  # noqa: ASYNC109
+        """남은 기록을 비우고 멈춘다 — 최대 `timeout`초. 넘기면 남은 기록을 버리고 센다.
+
+        DB가 죽었을 때 종료(배포·명령행 도구)가 멈추지 않게 한다(옛 outbox의 3초 drain과 같은 성질).
+        다른 루프에서 시작한 task는 기다리지 않고 현재 루프에서 비운다.
+        """
         try:
             current: asyncio.AbstractEventLoop | None = asyncio.get_running_loop()
         except RuntimeError:
             current = None
         if self._loop is not None and self._loop is not current:
             self._task = None
-        await self.stop()
-        self.publish_metrics()
+        try:
+            async with asyncio.timeout(timeout):
+                await self.stop(timeout=timeout)
+        except TimeoutError:
+            task, self._task = self._task, None
+            if task is not None and not task.done():
+                task.cancel()
+            remaining = len(self._queue)
+            self._queue.clear()
+            self.dropped += remaining
+            _log.warning("ops_console.sink_close_timeout sink=%s dropped=%d", self.name, remaining)
+        finally:
+            self._closed = True
+            self.publish_metrics()
 
     async def flush(self) -> None:
         try:
@@ -136,6 +161,22 @@ class StructlogOpsLogHandler(OpsLogHandler):
     message에 붙인다(traceback 원문은 저장하지 않는다 — stdout 로그가 정본).
     """
 
+    def start(self, writer: Any, *, batch: int = 100, flush_seconds: float = 0.25) -> None:
+        """common 구현과 같되 지표가 붙은 큐(`log`)를 쓴다."""
+        if self.sink is not None:
+            raise RuntimeError("이미 시작했다.")
+        sink = MeteredQueueSink(
+            "log", writer, max_queue=self._max_queue, batch=batch, flush_seconds=flush_seconds
+        )
+        self.sink = sink
+        contextvars.Context().run(sink.start)
+
+    async def stop(self) -> None:
+        if isinstance(self.sink, MeteredQueueSink):
+            await self.sink.close()
+        elif self.sink is not None:
+            await self.sink.stop()
+
     def build_record(self, record: logging.LogRecord) -> dict[str, Any]:
         built = super().build_record(record)
         payload = _structlog_payload(record)
@@ -149,7 +190,7 @@ class StructlogOpsLogHandler(OpsLogHandler):
             if isinstance(exc_type, str):
                 message = f"{message} | {exc_type}"
         detail = {k: v for k, v in payload.items() if k not in _LIFTED_KEYS}
-        built["message"] = redact_text(str(message))[:2048]
+        built["message"] = _cut_utf8(redact_text(str(message)))  # 2 KiB(바이트, §10)
         if isinstance(event, str) and built["event"] is None:
             built["event"] = _event_code(event)
         built["detail"] = redact_value(_jsonable(detail)) if detail else {}
@@ -179,6 +220,8 @@ def _jsonable(value: Any) -> Any:
 
 
 log_handler = StructlogOpsLogHandler(level=logging.getLevelName(settings.pinvi_ops_log_level))
+# stdout handler 순서에 기대지 않고 PinVi 비밀값 필터를 이 handler에도 직접 단다(이중 가림).
+log_handler.addFilter(SecretRedactingFilter())
 
 
 def request_client_key() -> bytes:
@@ -193,11 +236,17 @@ def request_client_key() -> bytes:
     ).digest()
 
 
-async def purge_once(*, batch: int = 5000, budget_seconds: float = 30.0) -> dict[str, int]:
+PURGE_BATCH_MAX = 5000  # migration 함수 본문의 상한과 같다
+
+
+async def purge_once(
+    *, batch: int = PURGE_BATCH_MAX, budget_seconds: float = 30.0
+) -> dict[str, int]:
     """보존 기간이 지난 관측 행을 지운다(기간은 migration 함수 본문의 상수, §11).
 
     원장은 watermark를 먼저 올려 commit한 **뒤** 나눠 지운다(§5.7 seq 기준).
     """
+    batch = max(1, min(batch, PURGE_BATCH_MAX))
     loop = asyncio.get_running_loop()
     deadline = loop.time() + budget_seconds
     totals: dict[str, int] = {}

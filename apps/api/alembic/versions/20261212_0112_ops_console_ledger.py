@@ -129,6 +129,10 @@ def upgrade() -> None:
     runtime_roles = (role,) if role is not None and role != current else ()
     cfg = LedgerConfig(namespace_key=NAMESPACE_KEY, schema=SCHEMA, runtime_roles=runtime_roles)
 
+    # `ops_console`은 `--schema=app` 백업 밖이다. 0112 이전 백업을 제자리 복원하면 alembic은 0111인데 스키마는
+    # 남아 있어 CREATE가 실패한다 — 이 revision을 적용하는 시점의 `ops_console`은 정의상 버려도 되는 관측
+    # 데이터이므로 지우고 다시 만든다(재실행 가능).
+    op.execute(f"DROP SCHEMA IF EXISTS {SCHEMA} CASCADE")
     op.execute(f"CREATE SCHEMA {SCHEMA}")
     op.execute(f"REVOKE ALL ON SCHEMA {SCHEMA} FROM PUBLIC")
     for statement in ledger_upgrade_sql(cfg) + store_upgrade_sql(cfg) + _purge_function_sql():

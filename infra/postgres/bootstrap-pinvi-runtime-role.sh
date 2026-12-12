@@ -1247,6 +1247,31 @@ COMMIT;
 SQL
 }
 
+# 공용 운영 콘솔 `ops_console`(0112)의 runtime 권한 복구 — migration이 common DDL 생성기로 준 runtime 권한과 같다.
+# 역할을 다시 만들었거나 migrator가 `PINVI_APP_DB_USER` 없이 돌았을 때 runtime이 관측 기록을 못 쓰는 것을 막는다.
+apply_ops_console_acl_repair() {
+  PGPASSWORD="${POSTGRES_PASSWORD}" psql --no-psqlrc --no-password --set=ON_ERROR_STOP=1 \
+    --host="${PINVI_DB_HOST}" --port="${PINVI_DB_PORT}" --username="${POSTGRES_USER}" --dbname="${POSTGRES_DB}" \
+    --set="app_role=${PINVI_APP_DB_USER}" \
+    >/dev/null <<'SQL'
+BEGIN;
+GRANT USAGE ON SCHEMA ops_console TO :"app_role";
+GRANT SELECT ON TABLE ops_console.ops_event, ops_console.ops_event_watermark TO :"app_role";
+GRANT EXECUTE ON FUNCTION ops_console.emit_event(text, text, text, jsonb, text, text) TO :"app_role";
+GRANT SELECT, INSERT, DELETE ON TABLE ops_console.ops_live_ticket_claim TO :"app_role";
+GRANT SELECT, UPDATE ON TABLE ops_console.ops_bridge_state TO :"app_role";
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE ops_console.ops_bridge_run TO :"app_role";
+GRANT SELECT, INSERT, DELETE ON TABLE ops_console.ops_action TO :"app_role";
+GRANT UPDATE (state, result, http_status, effect, reason_code, lease_until, attempt, attempt_token,
+  recovered_request_id, updated_at) ON TABLE ops_console.ops_action TO :"app_role";
+GRANT SELECT, INSERT ON TABLE ops_console.ops_log, ops_console.ops_request_log, ops_console.ops_call_log
+  TO :"app_role";
+GRANT EXECUTE ON FUNCTION ops_console.purge_expired(integer), ops_console.advance_ledger_watermark(),
+  ops_console.ops_event_delete_purged(integer) TO :"app_role";
+COMMIT;
+SQL
+}
+
 if [ "${PINVI_M05_LEGACY_REBASELINE}" = "0" ]; then
   alembic_version_table_exists="$(
     PGPASSWORD="${POSTGRES_PASSWORD}" psql --no-psqlrc --no-password --tuples-only --no-align \
@@ -1310,6 +1335,7 @@ SQL
   # `app.api_call_log` 퇴역이다. app 스키마 exact head 복구 규칙을 잇는다.
   if [ "${applied_revision}" = "20261212_0112" ]; then
     apply_runtime_acl_repair
+    apply_ops_console_acl_repair
   fi
 
 fi

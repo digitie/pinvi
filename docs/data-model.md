@@ -777,15 +777,13 @@ Resend/Svix webhook at-least-once delivery에 대한 idempotency ledger.
 | `payload_summary`  | raw payload 대신 bounded metadata만 저장 |
 | `processed_at`     | Pinvi 처리 시각                          |
 
-### 8.6 `app.api_call_log` (SPEC V8 M-6)
+### 8.6 외부 API 호출 로그 — `ops_console.ops_call_log` (SPEC V8 M-6)
 
-외부 API 호출 로그:
-
-| 컬럼                                        | 비고                                        |
-| ------------------------------------------- | ------------------------------------------- |
-| `provider`                                  | `python-kma-api` 등 canonical 이름          |
-| `endpoint`, `status`, `latency_ms`, `error` |                                             |
-| `occurred_at`                               | BRIN index + `(provider, occurred_at DESC)` |
+옛 `app.api_call_log`는 migration `20261212_0112`에서 퇴역했다. 아웃바운드 호출 기록은 kor-travel-common 공용 운영 콘솔
+저장 레코드 `ops_console.ops_call_log`(common `store_upgrade_sql`, 설계 §9.2)가 맡는다 — `call_id`·`request_id`·`run_id`·
+`target`(호출 지점 provider tag)·`method`·`url`(가린 값)·`status`·`duration_ms`·`error_class`·`started_at`·`ended_at`, 보존 30일.
+인바운드 요청은 `ops_console.ops_request_log`(7일), system 로그는 `ops_console.ops_log`(14일). 요약은
+[`docs/integrations/kor-travel-common-ops-console.md`](integrations/kor-travel-common-ops-console.md).
 
 ### 8.7 `app.feature_suggestions` (SPEC V8 H-6 / DEC-05)
 
