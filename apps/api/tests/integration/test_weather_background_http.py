@@ -6,8 +6,6 @@ import asyncio
 import json
 from datetime import UTC, datetime
 
-from sqlalchemy import select
-
 from app.clients.kor_travel_map import get_kor_travel_map_client
 from app.clients.kor_travel_weather import (
     KorTravelWeatherClient,
@@ -19,12 +17,12 @@ from app.middleware.api_call_logging import (
     api_call_event_hooks,
     close_api_call_logs,
 )
-from app.models.api_call_log import ApiCallLog
 from app.models.weather_location_link import WeatherLocationLink
 from app.services.weather_resolve_worker import (
     close_weather_resolve_worker,
     get_weather_resolve_worker,
 )
+from tests.ops_console_fixtures import fetch_call_rows
 
 
 async def test_public_cold_card_warms_off_request_with_long_resolve_timeout(
@@ -102,7 +100,7 @@ async def test_public_cold_card_warms_off_request_with_long_resolve_timeout(
     http = ApiCallLoggingClient(
         base_url=f"http://127.0.0.1:{port}",
         timeout=0.02,
-        event_hooks=api_call_event_hooks(session_factory, provider="owned_weather_background"),
+        event_hooks=api_call_event_hooks(provider="owned_weather_background"),
     )
     weather = KorTravelWeatherClient(http, max_attempts=1)
 
@@ -145,18 +143,11 @@ async def test_public_cold_card_warms_off_request_with_long_resolve_timeout(
         app.dependency_overrides.pop(get_optional_kor_travel_weather_client, None)
         await close_weather_resolve_worker(weather)
         await weather.aclose()
-        await close_api_call_logs(session_factory)
+        await close_api_call_logs()
         server.close()
         await server.wait_closed()
         if tasks:
             await asyncio.wait_for(asyncio.gather(*tasks), 2)
-    async with session_factory() as db:
-        rows = list(
-            (
-                await db.scalars(
-                    select(ApiCallLog).where(ApiCallLog.provider == "owned_weather_background")
-                )
-            ).all()
-        )
+    rows = await fetch_call_rows(session_factory, target="owned_weather_background")
     assert len(rows) == 3
-    assert all(row.status_code == 200 and row.error_class is None for row in rows)
+    assert all(row["status"] == 200 and row["error_class"] is None for row in rows)

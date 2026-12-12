@@ -9,7 +9,6 @@ from types import SimpleNamespace
 
 import httpx
 import pytest
-from sqlalchemy import select
 
 from app.api.v1.admin import system
 from app.clients.kor_travel_map_cache_target import CacheTargetNetworkError
@@ -19,8 +18,8 @@ from app.clients.kor_travel_map_feature_reference_reconciliation import (
 from app.clients.telegram import TelegramError
 from app.core.config import settings
 from app.middleware.api_call_logging import close_api_call_logs
-from app.models.api_call_log import ApiCallLog
 from app.services import admin_etl, oauth_google
+from tests.ops_console_fixtures import fetch_call_rows, short_error
 from tests.plain_http_fixtures import CASES, FIXTURE_BOT, exercise
 
 
@@ -145,23 +144,22 @@ async def test_owned_http_factory_observations_persist_in_pg(
             ):
                 assert is_timeout
         finally:
-            await close_api_call_logs(session_factory)
+            await close_api_call_logs()
 
-    async with session_factory() as db:
-        rows = list((await db.scalars(select(ApiCallLog).order_by(ApiCallLog.log_id))).all())
+    rows = await fetch_call_rows(session_factory)
     assert calls
     assert len(rows) == len(calls)
-    assert all(row.latency_ms is not None and row.occurred_at.tzinfo is not None for row in rows)
-    assert all(row.provider != "unknown" for row in rows)
+    assert all(row["duration_ms"] >= 0 and row["started_at"].tzinfo is not None for row in rows)
+    assert all(row["target"] != "unknown" for row in rows)
     if is_timeout:
         # Telegram은 기존 outer asyncio.timeout이 같은 read 상한보다 먼저 전송을 취소한다.
         # 관측은 그 취소를 기록하고 공개 TelegramError는 network_error로 유지한다.
         error_class = "CancelledError" if case.startswith("telegram") else "ReadTimeout"
-        assert all(row.status_code is None and row.error_class == error_class for row in rows)
+        assert all(row["status"] is None and short_error(row) == error_class for row in rows)
         if case.startswith("telegram"):
-            assert all(row.latency_ms >= 40 for row in rows)
+            assert all(row["duration_ms"] >= 40 for row in rows)
     else:
-        assert all(row.status_code in {200, 503} for row in rows)
-    content = repr([(row.endpoint, row.error_message) for row in rows])
+        assert all(row["status"] in {200, 503} for row in rows)
+    content = repr([(row["url"], row["error_class"]) for row in rows])
     assert "fixture-private" not in content
     assert FIXTURE_BOT not in content
