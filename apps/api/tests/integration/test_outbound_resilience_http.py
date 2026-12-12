@@ -7,7 +7,6 @@ import json
 
 import httpx
 import pytest
-from sqlalchemy import select
 
 from app.clients.kor_travel_geo import KorTravelGeoClient, KorTravelGeoUnavailable
 from app.clients.kor_travel_map import KorTravelMapClient, KorTravelMapUnavailable
@@ -17,7 +16,7 @@ from app.middleware.api_call_logging import (
     api_call_event_hooks,
     close_api_call_logs,
 )
-from app.models.api_call_log import ApiCallLog
+from tests.ops_console_fixtures import fetch_call_rows, short_error
 
 
 @pytest.mark.parametrize("provider", ["map", "geo", "weather"])
@@ -60,7 +59,7 @@ async def test_real_http_saturation_timeout_trial_and_log_batch(session_factory,
     http = ApiCallLoggingClient(
         base_url=f"http://127.0.0.1:{port}",
         timeout=1.0,
-        event_hooks=api_call_event_hooks(session_factory, provider=provider),
+        event_hooks=api_call_event_hooks(provider=provider),
     )
     kwargs = {"max_attempts": 1, "max_concurrent_requests": 1, "clock": lambda: now[0]}
     if provider == "map":
@@ -109,30 +108,21 @@ async def test_real_http_saturation_timeout_trial_and_log_batch(session_factory,
         pending.cancel()
         await asyncio.gather(pending, return_exceptions=True)
         await client.aclose()
-        await close_api_call_logs(session_factory)
+        await close_api_call_logs()
         server.close()
         await server.wait_closed()
         if connections:
             await asyncio.wait_for(asyncio.gather(*connections), 2)
 
-    async with session_factory() as db:
-        rows = list(
-            (
-                await db.scalars(
-                    select(ApiCallLog)
-                    .where(ApiCallLog.provider == provider)
-                    .order_by(ApiCallLog.log_id)
-                )
-            ).all()
-        )
-    assert [row.error_class for row in rows] == [
+    rows = await fetch_call_rows(session_factory, target=provider)
+    assert [short_error(row) for row in rows] == [
         "CancelledError",
         "ReadTimeout",
         "ReadTimeout",
         "ReadTimeout",
         None,
     ]
-    assert "fixture-private" not in repr([row.endpoint for row in rows])
+    assert "fixture-private" not in repr([row["url"] for row in rows])
 
 
 @pytest.mark.parametrize(

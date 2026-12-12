@@ -515,8 +515,8 @@
   tags: [desktop, mobile, poi, a11y]
   preconditions: [account: test@test.com (user)]
   data_sources: [map:heritage]
-  steps: [상세 모달 열기 → feature-detail-modal-close 클릭 → 다시 열기 → Escape]
-  expected: [두 경우 모두 모달 사라짐]
+  steps: [상세 모달 열기 → feature-detail-modal-close 클릭 → 다시 열기(데스크톱 남은 popup의 상세보기, 모바일 검색 → popup → 상세보기) → Escape]
+  expected: [두 경우 모두 모달 사라짐, 모바일은 × 뒤 feature-map-popup 0개(시트 닫기 = 선택 종료, #820 / ADR-056 개정)]
   cleanup: [읽기 전용]
   automation: scripted
   spec: specs/search/poi-detail.live.spec.ts#SRCH-038

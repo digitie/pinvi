@@ -10,6 +10,7 @@ import {
   dismissFeaturePopup,
   ensureFeatureMarkers,
   loginAsUser,
+  openFeatureDetailFromPopup,
   shot,
   waitForFeatureMarkersSettled,
 } from '../../helpers/live';
@@ -48,14 +49,12 @@ test.describe('CORE resilience', () => {
           !url.searchParams.has('providers')
         );
       };
-      if (!isMobileViewport(page)) {
-        const popupRequest = page.waitForRequest(isCardRequest);
-        await pin!.click();
-        await popupRequest;
-      }
+      // 두 화면 모두 핀 → 미리보기 popup(제한된 detail-card) → '상세보기' → 상세 본문(#820 / ADR-056 개정).
+      const popupRequest = page.waitForRequest(isCardRequest);
+      await pin!.click();
+      await popupRequest;
       const request = page.waitForRequest(isCardRequest);
-      if (isMobileViewport(page)) await pin!.click();
-      else await page.getByTestId('feature-map-detail-open').click();
+      await page.getByTestId('feature-map-detail-open').click();
       const res = await (await request).response();
       expect(res).not.toBeNull();
       code = res!.status();
@@ -134,11 +133,12 @@ test.describe('CORE resilience', () => {
     expect(idB).not.toBe(idA);
     await a.click();
     if (isMobileViewport(page)) {
+      // 모바일도 popup 먼저 → '상세보기'로 시트. 시트를 닫으면 선택이 끝나 popup도 남지 않는다(#820).
+      await openFeatureDetailFromPopup(page);
       const modal = page.getByTestId('feature-detail-modal');
-      await expect(modal).toBeVisible();
       await page.keyboard.press('Escape');
       await expect(modal).toHaveCount(0);
-      await dismissFeaturePopup(page);
+      await expect(page.getByTestId('feature-map-popup')).toHaveCount(0);
     } else {
       const uncovered = await b.evaluate(el => {
         const r = el.getBoundingClientRect();
@@ -174,13 +174,11 @@ test.describe('CORE resilience', () => {
     const res = await response;
     expect(res.status()).toBe(200);
     expect((await res.json()).data.feature_id).toBe(idB);
-    const body = isMobileViewport(page)
-      ? page.getByTestId('feature-detail-card-body')
-      : page.getByTestId('feature-map-popup');
-    const attribute = isMobileViewport(page) ? 'data-feature-id' : 'data-detail-feature-id';
-    await expect(body).toHaveAttribute(attribute, idB!);
+    // B 탭도 두 화면 모두 popup이 먼저다(#820 / ADR-056 개정) — popup의 상세 ID가 B로 남아야 한다.
+    const popup = page.getByTestId('feature-map-popup');
+    await expect(popup).toHaveAttribute('data-detail-feature-id', idB!);
     await page.waitForTimeout(2500);
-    await expect(body).toHaveAttribute(attribute, idB!);
+    await expect(popup).toHaveAttribute('data-detail-feature-id', idB!);
     await shot(page, 'CORE-025', 'b-selected');
   });
 

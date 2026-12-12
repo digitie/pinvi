@@ -8,17 +8,17 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import insert, select
 
 from app.clients.kor_travel_map import KorTravelMapUnavailable
 from app.clients.kor_travel_map_admin import get_kor_travel_map_admin_client
 from app.main import app
-from app.models.api_call_log import ApiCallLog
 from app.models.attachment import CuratedPlanAttachment
 from app.models.audit import AdminAuditLog, LocationAccessLog
 from app.models.curated_plan import CuratedPlanPoi, CuratedTripPlan
 from app.models.data_integrity import DataIntegrityViolation
 from app.models.email_queue import EmailQueue
+from app.models.ops_console import ops_call_log
 from app.models.poi import TripDayPoi
 from app.models.trip import Trip
 from app.models.trip_day import TripDay
@@ -27,6 +27,7 @@ from app.services.admin_app_integrity import (
     list_pinvi_app_integrity_issue_page,
     produce_pinvi_app_integrity_violations,
 )
+from tests.ops_console_fixtures import call_log_row
 
 pytestmark = pytest.mark.asyncio
 
@@ -984,18 +985,20 @@ async def test_admin_request_timeline_collects_sanitized_events(
     request_id = uuid.uuid4()
     occurred_at = datetime(2026, 6, 12, 0, 0, tzinfo=UTC)
     async with session_factory() as db:
+        await db.execute(
+            insert(ops_call_log),
+            call_log_row(
+                target="kor_travel_map",
+                url="https://internal.example.test/v1/features?token=secret&safe=ok",
+                status=503,
+                duration_ms=321,
+                error_class="httpx.ReadTimeout",
+                request_id=str(request_id),
+                started_at=occurred_at,
+            ),
+        )
         db.add_all(
             [
-                ApiCallLog(
-                    provider="kor_travel_map",
-                    endpoint="https://internal.example.test/v1/features?token=secret&safe=ok",
-                    status_code=503,
-                    latency_ms=321,
-                    error_class="UPSTREAM_TIMEOUT",
-                    error_message="token=secret leaked text",
-                    request_id=request_id,
-                    occurred_at=occurred_at,
-                ),
                 AdminAuditLog(
                     actor_user_id=admin_id,
                     action="backup.snapshot",
@@ -1075,6 +1078,8 @@ async def test_admin_request_timeline_collects_sanitized_events(
     assert "token=secret" not in body
     api_event = next(item for item in data["events"] if item["source"] == "pinvi_api_call_log")
     assert api_event["detail"]["endpoint"] == "/v1/features?token=%5Bmasked%5D&safe=ok"
+    assert api_event["error_code"] == "httpx.ReadTimeout"
+    assert api_event["detail"]["has_error_message"] is True
 
 
 class _FailingSystemLogClient(_FakeOpsClient):
@@ -1093,15 +1098,16 @@ async def test_admin_request_timeline_returns_partial_on_upstream_failure(
     )
     request_id = uuid.uuid4()
     async with session_factory() as db:
-        db.add(
-            ApiCallLog(
-                provider="resend",
-                endpoint="https://api.resend.test/emails",
-                status_code=200,
-                latency_ms=42,
-                request_id=request_id,
-                occurred_at=datetime(2026, 6, 12, 0, 0, tzinfo=UTC),
-            )
+        await db.execute(
+            insert(ops_call_log),
+            call_log_row(
+                target="resend",
+                url="https://api.resend.test/emails",
+                status=200,
+                duration_ms=42,
+                request_id=str(request_id),
+                started_at=datetime(2026, 6, 12, 0, 0, tzinfo=UTC),
+            ),
         )
         await db.commit()
 

@@ -62,7 +62,7 @@ export async function selectDay(page: Page, dayIndex: number): Promise<void> {
   if ((await planTab.count()) > 0 && (await planTab.first().getAttribute('aria-selected')) !== 'true') {
     await planTab.first().click();
   }
-  const dayTab = page.getByRole('tab', { name: `${dayIndex}일차`, exact: true });
+  const dayTab = page.getByRole('tab', { name: new RegExp(`(?:^|\\s)${dayIndex}일차$`) });
   await expect(dayTab).toBeVisible();
   if ((await dayTab.getAttribute('aria-selected')) !== 'true') await dayTab.click();
   await expect(dayTab).toHaveAttribute('aria-selected', 'true');

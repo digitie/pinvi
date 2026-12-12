@@ -50,6 +50,14 @@ describe('tripEdit', () => {
     expect(isValidIsoDate('')).toBe(false);
   });
 
+  it('validateTripDateRange: 7일 초과 기간은 종료일 오류(상한 7일)', () => {
+    expect(validateTripDateRange('2026-12-23', '2026-12-29')).toBeNull();
+    expect(validateTripDateRange('2026-12-23', '2026-12-30')).toEqual({
+      field: 'endDate',
+      message: '여행은 최대 7일까지 만들 수 있어요.',
+    });
+  });
+
   it('validateTripDateRange: 둘 다 비움/정상 범위 → null', () => {
     expect(validateTripDateRange('', '')).toBeNull();
     expect(validateTripDateRange('  ', '')).toBeNull();

@@ -22,39 +22,33 @@ from kortravelcommon.ops.actions import (
 )
 from kortravelcommon.ops.live import Principal
 from kortravelcommon.ops.models import (
-    ActionOutcome,
-    ActionRequest,
-    ActionTarget,
-    CallRecord,
-    Capabilities,
-    Envelope,
+    LogLevel,
+    OpsActionOutcome,
+    OpsActionRequest,
+    OpsActionTarget,
+    OpsCallRecord,
+    OpsCapabilities,
+    OpsDagsterCatalog,
+    OpsEnvelope,
+    OpsFailureList,
+    OpsFailureSignature,
+    OpsJobDetail,
+    OpsLogListData,
     OpsMeta,
+    OpsOutboundCallsData,
+    OpsOverviewData,
+    OpsPageMeta,
     OpsProblem,
-    PageMeta,
+    OpsRunDetail,
+    OpsScheduleList,
+    OpsStallEstimate,
+    OpsTimelineData,
+    RunStatus,
 )
 from pydantic import ValidationError
 
 from app.models.user import User
-from app.schemas.ops_console import (
-    InboundListData,
-    LogLevel,
-    LogListData,
-    OutboundCallsData,
-    TimelineData,
-)
-from app.schemas.ops_console_pipeline import (
-    OpsDagsterCatalog,
-    OpsFailureSignature,
-    OpsFailureSignatureDetail,
-    OpsJobDetail,
-    OpsOverviewData,
-    OpsRunDetail,
-    OpsRunEvent,
-    OpsRunListItem,
-    OpsRunStatus,
-    OpsScheduleItem,
-    OpsStallEstimate,
-)
+from app.schemas.ops_console import InboundListData, RunEventListData, RunListData
 from app.services import ops_console_actions as actions
 from app.services import ops_console_pipeline as pipe
 from app.services import ops_console_read as reads
@@ -140,18 +134,18 @@ async def _guard(request: Request, fn: Callable[[], Any]) -> Any:
         return _problem(request, 404, "RESOURCE_NOT_FOUND")
 
 
-@router.get("/capabilities", response_model=Envelope[Capabilities])
-async def get_capabilities(request: Request, _p: OpsPrincipal) -> Envelope[Capabilities]:
+@router.get("/capabilities", response_model=OpsEnvelope[OpsCapabilities])
+async def get_capabilities(request: Request, _p: OpsPrincipal) -> OpsEnvelope[OpsCapabilities]:
     started = time.monotonic()
-    return Envelope(
-        data=Capabilities(
+    return OpsEnvelope(
+        data=OpsCapabilities(
             capabilities=CAPABILITIES, topics=topic_names(), actions=sorted(actions.ACTIONS)
         ),
         meta=_meta(request, started),
     )
 
 
-@router.get("/logs", response_model=Envelope[LogListData], responses=_ERRORS)
+@router.get("/logs", response_model=OpsEnvelope[OpsLogListData], responses=_ERRORS)
 async def get_logs(
     request: Request,
     principal: OpsPrincipal,
@@ -164,7 +158,7 @@ async def get_logs(
 ) -> Any:
     started = time.monotonic()
 
-    async def run() -> Envelope[LogListData]:
+    async def run() -> OpsEnvelope[OpsLogListData]:
         _require(principal, "ops:logs")
         page = await reads.list_logs(
             source=source,
@@ -174,12 +168,12 @@ async def get_logs(
             page_size=page_size,
             cursor=cursor,
         )
-        return Envelope(
-            data=LogListData(items=page.items),
+        return OpsEnvelope(
+            data=OpsLogListData(items=page.items),
             meta=_meta(
                 request,
                 started,
-                page=PageMeta(page_size=page_size, next_cursor=page.next_cursor),
+                page=OpsPageMeta(page_size=page_size, next_cursor=page.next_cursor),
                 live_cursor=page.live_cursor,
                 ledger_id=page.ledger_id,
             ),
@@ -188,7 +182,9 @@ async def get_logs(
     return await _guard(request, run)
 
 
-@router.get("/timeline/{request_id}", response_model=Envelope[TimelineData], responses=_ERRORS)
+@router.get(
+    "/timeline/{request_id}", response_model=OpsEnvelope[OpsTimelineData], responses=_ERRORS
+)
 async def get_timeline(
     request: Request,
     principal: OpsPrincipal,
@@ -197,21 +193,21 @@ async def get_timeline(
 ) -> Any:
     started = time.monotonic()
 
-    async def run() -> Envelope[TimelineData]:
+    async def run() -> OpsEnvelope[OpsTimelineData]:
         _require(principal, "ops:logs")
         client = getattr(request.app.state, "kor_travel_map_admin_client", None)
         if client is not None:
             client = client.with_request_id(_rid(request))
         timeline = await reads.build_timeline(request_id, local_only=local_only, map_client=client)
-        return Envelope(
-            data=TimelineData(request_id=request_id, items=timeline.items),
+        return OpsEnvelope(
+            data=OpsTimelineData(request_id=request_id, items=timeline.items),
             meta=_meta(request, started, sources=timeline.sources),
         )
 
     return await _guard(request, run)
 
 
-@router.get("/calls/outbound", response_model=Envelope[OutboundCallsData], responses=_ERRORS)
+@router.get("/calls/outbound", response_model=OpsEnvelope[OpsOutboundCallsData], responses=_ERRORS)
 async def get_outbound(
     request: Request,
     principal: OpsPrincipal,
@@ -219,20 +215,24 @@ async def get_outbound(
 ) -> Any:
     started = time.monotonic()
 
-    async def run() -> Envelope[OutboundCallsData]:
+    async def run() -> OpsEnvelope[OpsOutboundCallsData]:
         _require(principal, "ops:read")
         window_from, window_to, targets = await reads.outbound_stats(
             window=timedelta(hours=window_hours)
         )
-        return Envelope(
-            data=OutboundCallsData(window_from=window_from, window_to=window_to, targets=targets),
+        return OpsEnvelope(
+            data=OpsOutboundCallsData(
+                window_from=window_from, window_to=window_to, targets=targets
+            ),
             meta=_meta(request, started),
         )
 
     return await _guard(request, run)
 
 
-@router.get("/calls/outbound/list", response_model=Envelope[list[CallRecord]], responses=_ERRORS)
+@router.get(
+    "/calls/outbound/list", response_model=OpsEnvelope[list[OpsCallRecord]], responses=_ERRORS
+)
 async def get_outbound_list(
     request: Request,
     principal: OpsPrincipal,
@@ -242,10 +242,10 @@ async def get_outbound_list(
     page_size: Annotated[int, Query(ge=1, le=200)] = 50,
     cursor: Annotated[str | None, Query(max_length=2048)] = None,
 ) -> Any:
-    """아웃바운드 호출 목록(PinVi 확장 — 호출 표 화면). 항목은 common `CallRecord`."""
+    """아웃바운드 호출 목록(PinVi 확장 — 호출 표 화면). 항목은 common `OpsCallRecord`."""
     started = time.monotonic()
 
-    async def run() -> Envelope[list[CallRecord]]:
+    async def run() -> OpsEnvelope[list[OpsCallRecord]]:
         _require(principal, "ops:read")
         page = await reads.list_outbound_calls(
             target=target,
@@ -254,17 +254,19 @@ async def get_outbound_list(
             page_size=page_size,
             cursor=cursor,
         )
-        return Envelope(
+        return OpsEnvelope(
             data=page.items,
             meta=_meta(
-                request, started, page=PageMeta(page_size=page_size, next_cursor=page.next_cursor)
+                request,
+                started,
+                page=OpsPageMeta(page_size=page_size, next_cursor=page.next_cursor),
             ),
         )
 
     return await _guard(request, run)
 
 
-@router.get("/calls/inbound", response_model=Envelope[InboundListData], responses=_ERRORS)
+@router.get("/calls/inbound", response_model=OpsEnvelope[InboundListData], responses=_ERRORS)
 async def get_inbound(
     request: Request,
     principal: OpsPrincipal,
@@ -276,7 +278,7 @@ async def get_inbound(
 ) -> Any:
     started = time.monotonic()
 
-    async def run() -> Envelope[InboundListData]:
+    async def run() -> OpsEnvelope[InboundListData]:
         _require(principal, "ops:read")
         page = await reads.list_inbound(
             min_status=min_status,
@@ -285,17 +287,19 @@ async def get_inbound(
             page_size=page_size,
             cursor=cursor,
         )
-        return Envelope(
+        return OpsEnvelope(
             data=InboundListData(items=page.items),
             meta=_meta(
-                request, started, page=PageMeta(page_size=page_size, next_cursor=page.next_cursor)
+                request,
+                started,
+                page=OpsPageMeta(page_size=page_size, next_cursor=page.next_cursor),
             ),
         )
 
     return await _guard(request, run)
 
 
-@router.get("/calls/{call_id}", response_model=Envelope[CallRecord], responses=_ERRORS)
+@router.get("/calls/{call_id}", response_model=OpsEnvelope[OpsCallRecord], responses=_ERRORS)
 async def get_call(
     request: Request,
     principal: OpsPrincipal,
@@ -308,7 +312,7 @@ async def get_call(
         record = await reads.get_call(call_id)
         if record is None:
             return _problem(request, 404, "CALL_NOT_FOUND")
-        return Envelope(data=record, meta=_meta(request, started))
+        return OpsEnvelope(data=record, meta=_meta(request, started))
 
     return await _guard(request, run)
 
@@ -319,15 +323,21 @@ def _roles(user: User) -> frozenset[str]:
 
 
 def _envelope(
-    request: Request, started: float, res: pipe.Result[Any], *, page_size: int | None = None
-) -> Envelope[Any]:
-    return Envelope(
-        data=res.data,
+    request: Request,
+    started: float,
+    res: pipe.Result[Any],
+    *,
+    page_size: int | None = None,
+    data: Any = None,
+) -> OpsEnvelope[Any]:
+    """`data`를 주면 목록 wrapper(`{items}`)로 감싼 값을 싣는다."""
+    return OpsEnvelope(
+        data=res.data if data is None else data,
         meta=_meta(
             request,
             started,
             page=(
-                PageMeta(page_size=page_size, next_cursor=res.next_cursor)
+                OpsPageMeta(page_size=page_size, next_cursor=res.next_cursor)
                 if page_size is not None
                 else None
             ),
@@ -338,22 +348,22 @@ def _envelope(
     )
 
 
-@router.get("/overview", response_model=Envelope[OpsOverviewData], responses=_ERRORS)
+@router.get("/overview", response_model=OpsEnvelope[OpsOverviewData], responses=_ERRORS)
 async def get_overview(request: Request, principal: OpsPrincipal) -> Any:
     started = time.monotonic()
 
-    async def run() -> Envelope[Any]:
+    async def run() -> OpsEnvelope[Any]:
         _require(principal, "ops:read")
         return _envelope(request, started, await pipe.overview())
 
     return await _guard(request, run)
 
 
-@router.get("/dagster/catalog", response_model=Envelope[OpsDagsterCatalog], responses=_ERRORS)
+@router.get("/dagster/catalog", response_model=OpsEnvelope[OpsDagsterCatalog], responses=_ERRORS)
 async def get_dagster_catalog(request: Request, principal: OpsPrincipal) -> Any:
     started = time.monotonic()
 
-    async def run() -> Envelope[Any]:
+    async def run() -> OpsEnvelope[Any]:
         _require(principal, "ops:read")
         return _envelope(request, started, await pipe.catalog())
 
@@ -361,7 +371,7 @@ async def get_dagster_catalog(request: Request, principal: OpsPrincipal) -> Any:
 
 
 @router.get(
-    "/dagster/jobs/{job_key}", response_model=Envelope[OpsJobDetail], responses=_DAGSTER_ERRORS
+    "/dagster/jobs/{job_key}", response_model=OpsEnvelope[OpsJobDetail], responses=_DAGSTER_ERRORS
 )
 async def get_dagster_job(
     request: Request,
@@ -370,21 +380,19 @@ async def get_dagster_job(
 ) -> Any:
     started = time.monotonic()
 
-    async def run() -> Envelope[Any]:
+    async def run() -> OpsEnvelope[Any]:
         _require(principal, "ops:read")
         return _envelope(request, started, await pipe.job_detail(job_key))
 
     return await _guard(request, run)
 
 
-@router.get(
-    "/dagster/runs", response_model=Envelope[list[OpsRunListItem]], responses=_DAGSTER_ERRORS
-)
+@router.get("/dagster/runs", response_model=OpsEnvelope[RunListData], responses=_DAGSTER_ERRORS)
 async def get_dagster_runs(
     request: Request,
     principal: OpsPrincipal,
     job_key: Annotated[str | None, Query(max_length=300)] = None,
-    status: Annotated[OpsRunStatus | None, Query()] = None,
+    status: Annotated[RunStatus | None, Query()] = None,
     signature: Annotated[str | None, Query(max_length=200)] = None,
     started_from: Annotated[datetime | None, Query()] = None,
     started_to: Annotated[datetime | None, Query()] = None,
@@ -393,7 +401,7 @@ async def get_dagster_runs(
 ) -> Any:
     started = time.monotonic()
 
-    async def run() -> Envelope[Any]:
+    async def run() -> OpsEnvelope[Any]:
         _require(principal, "ops:read")
         for value in (started_from, started_to):
             if value is not None and value.tzinfo is None:
@@ -407,13 +415,15 @@ async def get_dagster_runs(
             page_size=page_size,
             cursor=cursor,
         )
-        return _envelope(request, started, res, page_size=page_size)
+        return _envelope(
+            request, started, res, page_size=page_size, data=RunListData(items=res.data)
+        )
 
     return await _guard(request, run)
 
 
 @router.get(
-    "/dagster/runs/{run_id}", response_model=Envelope[OpsRunDetail], responses=_DAGSTER_ERRORS
+    "/dagster/runs/{run_id}", response_model=OpsEnvelope[OpsRunDetail], responses=_DAGSTER_ERRORS
 )
 async def get_dagster_run(
     request: Request,
@@ -423,7 +433,7 @@ async def get_dagster_run(
 ) -> Any:
     started = time.monotonic()
 
-    async def run() -> Envelope[Any]:
+    async def run() -> OpsEnvelope[Any]:
         _require(principal, "ops:read")
         res = await pipe.run_detail(
             run_id, roles=_roles(user), include_text="ops:logs" in principal.scopes
@@ -435,7 +445,7 @@ async def get_dagster_run(
 
 @router.get(
     "/dagster/runs/{run_id}/events",
-    response_model=Envelope[list[OpsRunEvent]],
+    response_model=OpsEnvelope[RunEventListData],
     responses=_DAGSTER_ERRORS,
 )
 async def get_dagster_run_events(
@@ -443,14 +453,14 @@ async def get_dagster_run_events(
     principal: OpsPrincipal,
     run_id: Annotated[str, Path(max_length=64)],
     min_level: Annotated[LogLevel | None, Query()] = None,
-    step_key: Annotated[str | None, Query(max_length=300)] = None,
+    step_key: Annotated[list[str] | None, Query(max_length=300)] = None,
     errors_only: bool = False,
     page_size: Annotated[int, Query(ge=1, le=200)] = 100,
     cursor: Annotated[str | None, Query(max_length=2048)] = None,
 ) -> Any:
     started = time.monotonic()
 
-    async def run() -> Envelope[Any]:
+    async def run() -> OpsEnvelope[Any]:
         _require(principal, "ops:logs")
         res = await pipe.run_events(
             run_id,
@@ -460,14 +470,16 @@ async def get_dagster_run_events(
             page_size=page_size,
             cursor=cursor,
         )
-        return _envelope(request, started, res, page_size=page_size)
+        return _envelope(
+            request, started, res, page_size=page_size, data=RunEventListData(items=res.data)
+        )
 
     return await _guard(request, run)
 
 
 @router.get(
     "/dagster/runs/{run_id}/stall",
-    response_model=Envelope[OpsStallEstimate],
+    response_model=OpsEnvelope[OpsStallEstimate],
     responses=_DAGSTER_ERRORS,
 )
 async def get_dagster_run_stall(
@@ -477,25 +489,26 @@ async def get_dagster_run_stall(
 ) -> Any:
     started = time.monotonic()
 
-    async def run() -> Envelope[Any]:
+    async def run() -> OpsEnvelope[Any]:
         _require(principal, "ops:metrics")
         return _envelope(request, started, await pipe.run_stall(run_id))
 
     return await _guard(request, run)
 
 
-@router.get("/dagster/schedules", response_model=Envelope[list[OpsScheduleItem]], responses=_ERRORS)
+@router.get("/dagster/schedules", response_model=OpsEnvelope[OpsScheduleList], responses=_ERRORS)
 async def get_dagster_schedules(request: Request, principal: OpsPrincipal, user: OpsUser) -> Any:
     started = time.monotonic()
 
-    async def run() -> Envelope[Any]:
+    async def run() -> OpsEnvelope[Any]:
         _require(principal, "ops:read")
-        return _envelope(request, started, await pipe.schedules(roles=_roles(user)))
+        res = await pipe.schedules(roles=_roles(user))
+        return _envelope(request, started, res, data=OpsScheduleList(items=res.data))
 
     return await _guard(request, run)
 
 
-@router.get("/failures", response_model=Envelope[list[OpsFailureSignature]], responses=_ERRORS)
+@router.get("/failures", response_model=OpsEnvelope[OpsFailureList], responses=_ERRORS)
 async def get_failures(
     request: Request,
     principal: OpsPrincipal,
@@ -507,7 +520,7 @@ async def get_failures(
 ) -> Any:
     started = time.monotonic()
 
-    async def run() -> Envelope[Any]:
+    async def run() -> OpsEnvelope[Any]:
         _require(principal, "ops:read")
         res = await pipe.list_failures(
             include_canceled=include_canceled,
@@ -517,13 +530,15 @@ async def get_failures(
             include_text="ops:logs" in principal.scopes,
             roles=_roles(user),
         )
-        return _envelope(request, started, res, page_size=page_size)
+        return _envelope(
+            request, started, res, page_size=page_size, data=OpsFailureList(items=res.data)
+        )
 
     return await _guard(request, run)
 
 
 @router.get(
-    "/failures/{signature}", response_model=Envelope[OpsFailureSignatureDetail], responses=_ERRORS
+    "/failures/{signature}", response_model=OpsEnvelope[OpsFailureSignature], responses=_ERRORS
 )
 async def get_failure(
     request: Request,
@@ -533,7 +548,7 @@ async def get_failure(
 ) -> Any:
     started = time.monotonic()
 
-    async def run() -> Envelope[Any]:
+    async def run() -> OpsEnvelope[Any]:
         _require(principal, "ops:read")
         res = await pipe.failure_detail(
             signature, include_text="ops:logs" in principal.scopes, roles=_roles(user)
@@ -557,15 +572,17 @@ def _action_response(
             action_id=record.action_id,
             headers=headers,
         )
-    outcome = ActionOutcome(
+    outcome = OpsActionOutcome(
         action_id=record.action_id,
         action=record.action,
-        target=ActionTarget(kind=record.target_kind, id=record.target_id),
+        target=OpsActionTarget(kind=record.target_kind, id=record.target_id),
         result=record.result,
         effect=record.effect,
         reason_code=record.reason_code,
     )
-    envelope: Envelope[ActionOutcome] = Envelope(data=outcome, meta=_meta(request, started))
+    envelope: OpsEnvelope[OpsActionOutcome] = OpsEnvelope(
+        data=outcome, meta=_meta(request, started)
+    )
     return JSONResponse(
         envelope.model_dump(mode="json", exclude_none=True),
         status_code=record.http_status or 200,
@@ -581,11 +598,10 @@ async def _run_action(
     action_id: str,
     token: str,
     ctx_args: dict[str, Any],
-    settled: actions.Outcome | None = None,
 ) -> JSONResponse:
     store = actions.store()
     try:
-        outcome = settled or await actions.execute(actions.make_ctx(**ctx_args))
+        outcome = await actions.execute(actions.make_ctx(**ctx_args))
     except pipe.NotFound as exc:
         await store.complete(
             actor=actor, action_id=action_id, token=token, result="rejected", http_status=404
@@ -609,7 +625,7 @@ async def _run_action(
     return _action_response(request, started, record, replayed=False)
 
 
-@router.post("/actions", response_model=Envelope[ActionOutcome], responses=_ACTION_ERRORS)
+@router.post("/actions", response_model=OpsEnvelope[OpsActionOutcome], responses=_ACTION_ERRORS)
 async def post_action(
     request: Request,
     principal: OpsPrincipal,
@@ -624,7 +640,7 @@ async def post_action(
     except ValueError:
         return _problem(request, 422, "IDEMPOTENCY_KEY_INVALID", result="rejected")
     try:
-        req = ActionRequest.model_validate(body)
+        req = OpsActionRequest.model_validate(body)
     except ValidationError:
         return _problem(request, 422, "REQUEST_INVALID", result="rejected", action_id=action_id)
     try:
@@ -641,10 +657,11 @@ async def post_action(
     except actions.Rejected as exc:
         return _problem(request, exc.status, exc.code, result="rejected", action_id=action_id)
     actor = principal.sub
+    body_in = actions.redacted_body(req)  # PinVi 가림기로 reason·memo를 먼저 가린다(지문도 이 본문)
     begin = await actions.store().begin(
         actor=actor,
         action_id=action_id,
-        body=req.model_dump(mode="json"),
+        body=body_in,
         tier=tier,
         request_id=_rid(request),
     )
@@ -671,7 +688,7 @@ async def post_action(
             "request_id": _rid(request),
             "action": req.action,
             "target_id": req.target.id,
-            "reason": req.reason,
+            "reason": body_in.get("reason"),
             "params": params,
         },
     )
@@ -685,14 +702,16 @@ def _action_id_or_none(value: str) -> str | None:
 
 
 @router.get(
-    "/actions/{action_id}", response_model=Envelope[ActionOutcome], responses=_ACTION_ERRORS
+    "/actions/{action_id}", response_model=OpsEnvelope[OpsActionOutcome], responses=_ACTION_ERRORS
 )
 async def get_action(
     request: Request,
     principal: OpsPrincipal,
     action_id: Annotated[str, Path(max_length=64)],
 ) -> Any:
-    """저장된 결과. `unknown`이면 상위를 다시 조회한 현재 판정을 `effect.observed`에 싣는다."""
+    """저장된 결과("결과 확인"). `unknown`이면 대상을 다시 조회해 효과가 확인되면 common
+    `ActionStore.resolve_unknown`으로 확정하고(다시 실행하지 않는다, `resolved_by = requery`), 확인되지
+    않으면 `unknown` 그대로 현재 판정을 `effect.observed`에 싣는다."""
     started = time.monotonic()
     key = _action_id_or_none(action_id)
     record = await actions.store().get(principal.sub, key) if key else None
@@ -700,21 +719,26 @@ async def get_action(
         return _problem(request, 404, "ACTION_NOT_FOUND")
     effect = dict(record.effect or {})
     if record.result == "unknown":
-        effect["observed"] = await actions.probe(record)
-    outcome = ActionOutcome(
+        resolved, observed = await actions.requery(record, request_id=_rid(request))
+        if resolved is not None:
+            record = resolved
+            effect = dict(record.effect or {})
+        else:
+            effect["observed"] = observed
+    outcome = OpsActionOutcome(
         action_id=record.action_id,
         action=record.action,
-        target=ActionTarget(kind=record.target_kind, id=record.target_id),
+        target=OpsActionTarget(kind=record.target_kind, id=record.target_id),
         result=record.result or "unknown",
         effect=effect or None,
         reason_code=record.reason_code,
     )
-    return Envelope(data=outcome, meta=_meta(request, started))
+    return OpsEnvelope(data=outcome, meta=_meta(request, started))
 
 
 @router.post(
     "/actions/{action_id}/recover",
-    response_model=Envelope[ActionOutcome],
+    response_model=OpsEnvelope[OpsActionOutcome],
     responses=_ACTION_ERRORS,
 )
 async def recover_action(
@@ -747,9 +771,12 @@ async def recover_action(
     )
     if code is not None:
         return _problem(request, 422, code, result="rejected", action_id=key)
+    # 먼저 다시 조회해 효과가 확인되면 다시 보내지 않고 확정한다(resolve_unknown).
+    resolved, _observed = await actions.requery(record, request_id=_rid(request))
+    if resolved is not None:
+        return _action_response(request, started, resolved, replayed=False)
     if actions.needs_operator(record):
         return _problem(request, 409, "RECOVERY_NEEDS_OPERATOR", result="blocked", action_id=key)
-    settled = actions.settled(record, await actions.probe(record))
     token = await store.reopen_for_recover(principal.sub, key, request_id=_rid(request))
     if token is None:
         return _problem(request, 409, "IDEMPOTENCY_IN_PROGRESS", result="blocked", action_id=key)
@@ -759,7 +786,6 @@ async def recover_action(
         actor=principal.sub,
         action_id=key,
         token=token,
-        settled=settled,
         ctx_args={
             "actor": principal.sub,
             "action_id": key,

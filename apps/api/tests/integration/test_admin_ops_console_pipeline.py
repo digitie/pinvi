@@ -526,8 +526,15 @@ async def test_catalog_runs_detail_and_schedules(
     runs = (
         await client.get(f"/admin/ops/dagster/runs?job_key={LOCATION}:{job}", cookies=cookies)
     ).json()
-    assert [r["run_id"] for r in runs["data"]] == [failed]
-    assert runs["data"][0]["signature"].startswith("v1:")
+    assert [r["run_id"] for r in runs["data"]["items"]] == [failed]
+    assert runs["data"]["items"][0]["signature"].startswith("v1:")
+    by_signature = (
+        await client.get(
+            f"/admin/ops/dagster/runs?signature={runs['data']['items'][0]['signature']}",
+            cookies=cookies,
+        )
+    ).json()
+    assert [r["run_id"] for r in by_signature["data"]["items"]] == [failed]
 
     detail = (await client.get(f"/admin/ops/dagster/runs/{failed}", cookies=cookies)).json()
     assert detail["data"]["failure"]["reason"] == "STEP_FAILURE"
@@ -536,7 +543,11 @@ async def test_catalog_runs_detail_and_schedules(
     assert chain[2]["class"] == "httpx.ReadTimeout"
     actions_by_name = {a["action"]: a for a in detail["data"]["allowed_actions"]}
     assert actions_by_name["run.reexecute"]["disabled_reason"] is None
-    assert actions_by_name["run.cancel"]["disabled_reason"] == "RUN_FINISHED"
+    assert actions_by_name["run.cancel"]["disabled_reason"] == "NOT_RUNNING"
+    assert actions_by_name["run.force_terminate"]["disabled_reason"] == "NOT_RUNNING"
+    assert all(
+        "dry_run" not in a or a["dry_run"] is False for a in detail["data"]["allowed_actions"]
+    )
 
     foreign = next(r for r, v in fake.runs.items() if v["jobName"] == "map_job")
     resp = await client.get(f"/admin/ops/dagster/runs/{foreign}", cookies=cookies)
@@ -547,13 +558,14 @@ async def test_catalog_runs_detail_and_schedules(
             f"/admin/ops/dagster/runs/{failed}/events?errors_only=true", cookies=cookies
         )
     ).json()
-    assert [e["event"] for e in events["data"]] == ["STEP_FAILURE"]
+    assert [e["event"] for e in events["data"]["items"]] == ["STEP_FAILURE"]
 
     stall = (await client.get(f"/admin/ops/dagster/runs/{failed}/stall", cookies=cookies)).json()
     assert stall["data"]["suspected"] is False and stall["data"]["estimate"] is None
 
     schedules = (await client.get("/admin/ops/dagster/schedules", cookies=cookies)).json()
-    [item] = schedules["data"]
+    [item] = schedules["data"]["items"]
+    assert item["code_location"] == LOCATION and item["repository"] == "__repository__"
     assert item["status"] == "RUNNING" and item["flags"] == {"override": False, "overdue": False}
 
     job_detail = (
@@ -561,6 +573,8 @@ async def test_catalog_runs_detail_and_schedules(
     ).json()
     assert job_detail["data"]["policy"]["max_runtime_ms"] == 3_600_000
     assert job_detail["data"]["failure_causes"][0]["count"] == 1
+    assert job_detail["data"]["failure_total"] == 1
+    assert job_detail["data"]["resource_usage_provided"] is False
     missing = await client.get(f"/admin/ops/dagster/jobs/other:{job}", cookies=cookies)
     assert missing.status_code == 404
 
@@ -568,6 +582,8 @@ async def test_catalog_runs_detail_and_schedules(
     assert overview["data"]["open_signatures"]["count"] >= 1
     assert overview["data"]["running_runs"]["count"] == 0
     assert overview["data"]["host_pressure"] is None
+    assert "host_pressure" not in overview["data"]["provided"]
+    assert "open_signatures" in overview["data"]["provided"]
 
 
 async def test_dagster_unavailable_is_a_source_status_not_fake_zero(
@@ -654,11 +670,11 @@ async def test_failure_actions_idempotency_replay_mismatch_and_tiers(
     )
     assert too_long.status_code == 422 and too_long.json()["code"] == "PARAMS_INVALID"
     listed = (await client.get("/admin/ops/failures?state=muted", cookies=cookies)).json()
-    assert signature in [i["signature"] for i in listed["data"]]
-    item = next(i for i in listed["data"] if i["signature"] == signature)
+    assert signature in [i["signature"] for i in listed["data"]["items"]]
+    item = next(i for i in listed["data"]["items"] if i["signature"] == signature)
     assert item["ack"]["by"] == admin and item["delivery"]["status"] == "disabled"
     detail = (await client.get(f"/admin/ops/failures/{signature}", cookies=cookies)).json()
-    assert len(detail["data"]["occurrences"]) == 1
+    assert detail["data"]["signature"] == signature and detail["data"]["state"] == "muted"
 
     bad_key = await _act(client, cookies, ack, "not-a-uuid")
     assert bad_key.status_code == 422 and bad_key.json()["code"] == "IDEMPOTENCY_KEY_INVALID"
@@ -712,7 +728,7 @@ async def test_run_actions_against_fake_dagster(
     )
     assert not_canceling.status_code == 409
     body = not_canceling.json()
-    assert body["code"] == "NOT_CANCELING" and body["result"] == "blocked" and body["action_id"]
+    assert body["code"] == "NOT_RUNNING" and body["result"] == "blocked" and body["action_id"]
 
     failed = fake.add_run(job, "FAILURE")
     reexec = {"action": "run.reexecute", "target": {"kind": "run", "id": failed}}
@@ -761,17 +777,34 @@ async def test_unknown_result_and_recover(
     }
     lost = await _act(client, cookies, cancel, key)
     assert lost.status_code == 202 and lost.json()["data"]["result"] == "unknown"
+    # "결과 확인": 대상을 다시 조회해 효과(CANCELING)가 확인되면 다시 보내지 않고 확정한다(resolve_unknown).
     status = (await client.get(f"/admin/ops/actions/{key}", cookies=cookies)).json()
-    assert status["data"]["result"] == "unknown"
-    assert status["data"]["effect"]["observed"]["status"] == "CANCELING"
-    no_reason = await client.post(f"/admin/ops/actions/{key}/recover", cookies=cookies, json={})
-    assert no_reason.status_code == 422 and no_reason.json()["code"] == "REASON_REQUIRED"
-    recovered = await client.post(
-        f"/admin/ops/actions/{key}/recover", cookies=cookies, json={"reason": "상태 확인 후 확정"}
+    assert status["data"]["result"] == "accepted"
+    assert (
+        await _scalar(
+            session_factory,
+            f"SELECT resolved_by FROM {SCHEMA}.ops_action WHERE action_id = CAST(:k AS uuid)",
+            k=key,
+        )
+        == "requery"
     )
-    assert recovered.status_code == 202, recovered.text
-    assert recovered.json()["data"]["result"] == "accepted"
+    terminate_calls = [c for c in fake.calls if c[0] == "KtOpsTerminateRun"]
+    assert len(terminate_calls) == 1  # 다시 실행하지 않았다
     again = await client.post(
         f"/admin/ops/actions/{key}/recover", cookies=cookies, json={"reason": "상태 확인 후 확정"}
     )
     assert again.status_code == 409 and again.json()["code"] == "ACTION_NOT_UNKNOWN"
+
+    # recover도 먼저 재조회로 확정한다(역할·tier는 그 전에 다시 확인).
+    other = fake.add_run(f"job_{uuid.uuid4().hex[:8]}", "STARTED")
+    fake.fail_next.add("KtOpsTerminateRun")
+    key2 = _key()
+    lost2 = await _act(client, cookies, {**cancel, "target": {"kind": "run", "id": other}}, key2)
+    assert lost2.status_code == 202 and lost2.json()["data"]["result"] == "unknown"
+    no_reason = await client.post(f"/admin/ops/actions/{key2}/recover", cookies=cookies, json={})
+    assert no_reason.status_code == 422 and no_reason.json()["code"] == "REASON_REQUIRED"
+    recovered = await client.post(
+        f"/admin/ops/actions/{key2}/recover", cookies=cookies, json={"reason": "상태 확인 후 확정"}
+    )
+    assert recovered.status_code == 202, recovered.text
+    assert recovered.json()["data"]["result"] == "accepted"

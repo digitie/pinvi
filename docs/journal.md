@@ -1,17 +1,120 @@
-## 2026-12-12 (claude) — 공용 운영 콘솔 P1-3: Dagster 브리지·파이프라인 REST·동작(T-OPS-CONSOLE, `claude/ops-console-p1-dagster`)
+## 2026-12-12 (claude) — 여행 상세 패널 정보 밀도 개편 + 여행 기간 상한 7일(T-TRIP-DETAIL-COMPACT)
 
-- #874 위에 쌓은 세 번째 백엔드 PR. migration 0113: `ops_console`에 `ops_run_summary`·`ops_failure_signature`·`ops_failure_occurrence`·
-  `ops_alert_delivery`(common dev8 생성기에 없어 설계 §8 열 그대로), runtime 역할은 SELECT·INSERT·UPDATE만, 보존은 기간을 본문에 고정한
-  `purge_pipeline_expired`(run 요약·발생·전달 90일, 서명 180일). M05 boundary·deploy-node·bootstrap·m05 head 시험을 0113으로.
-- 브리지: common `DagsterBridge`를 API lifespan에서(`ops_console_bridge.py`, NullPool leader 엔진, live hub). `on_run_finished`가 run 요약·서명·
-  발생·전달 행과 `failure.signature` 이벤트를 같은 fenced transaction에. 경보는 commit 뒤 전송, sweeper 재전송. `dependency.health`·
-  `dagster.schedule`·`dagster.sensor` 변화 이벤트. 플래그 `PINVI_OPS_BRIDGE_ENABLED`, 운영 Telegram 비밀 둘(없으면 `disabled`).
-- REST(`overview`·`dagster/*`·`failures`)와 `POST actions`(common `ActionStore`). Dagster 문서는 `KtOps*` 레지스트리(`ops_dagster.py`,
-  scope 주입·응답 위치 필터) — ETL 시험이 잠긴 dagster 1.13.24 스키마로 검증(로컬에서 10개 모두 유효 확인).
-- 편차: native webserver에 `launchIdempotentRun`이 없어 재실행은 `launchRunReexecution` + 원본 run advisory 잠금·대체 run tag 확인(원본당 1회
-  불변 유지). 정체 추정은 DB·procstat 원천이 없어 `UNKNOWN`. 자세히는 integration 문서 "채택 현황".
-- 시험: 단위 36(서명 매핑·경보 판정·allowed_actions·scope·레지스트리·동작 입력), 통합 9(가짜 Dagster — 브리지 이벤트·요약, 서명·전달·
-  묶음·resolved, 위치 밖 run, REST, 동작 멱등·재생·mismatch·tier·unknown→recover). 로컬 WSL PG18 통과.
+- 소유자 요청(필수 정보만 겉에, 우선순위 낮은 정보는 한 단계 안으로, 빈 공간 축소). 초안 캔버스에서 합의한 뒤 구현.
+- 일자 머리글(`TripDetail` 일자 행): 한 줄 — 큰 날짜 `12월 25일 (금)`(연도 없음, `TripDayDateLabel heading`) 옆에 `n일차`.
+  특일(공휴일) 이름은 일자 ⓘ 팝업 맨 위(`trip-day-holiday`).
+  `n곳` 칩·`표시/숨김` 글자 제거. 공휴일·토·일은 날짜 전체 빨강(토요일 파랑 → 빨강, `data-day-tone`은 그대로).
+- 날짜 날씨 칩(`TripDayWeatherChip`)과 펼친 일자의 `날짜 날씨` 요약·일출일몰 줄을 일자 ⓘ(`TripDayInfoButton`) 팝업으로 옮겼다 —
+  그 날짜 예보가 없으면 ⓘ가 주황. 장소 줄은 날씨 배지와 `장소 날씨` 요약 한 줄(제목 숨김, `showWeatherLabel={false}`)을 유지하고,
+  장소별 일출·일몰(`showRiseSet={false}`)과 장소마다 반복되던 '예보는 N일 앞…' 안내(`showBeyondForecastNotice={false}`)는 일자 ⓘ로 모았다.
+- 일자 편집·삭제는 `TripDayControls menu`(⋯), 여행 편집·복사·삭제는 `TripActions menuOnEdit`(⋯, 공용 `OverflowMenu`).
+- 실시간 연결·접속 인원·다시 연결과 기간·일수(n/7)·지역·상태·업데이트는 여행 ⓘ(`TripInfoButton`) 팝업. ⓘ 위 점이 연결 상태
+  (초록/주황/빨강). 모바일 시트는 탭(글자만, 밑줄) + ⓘ + ⋯ + 펼치기 한 줄. 시트의 기간 줄·닫기(X)는 뺐다(위 작업 헤더 패널 버튼과 중복).
+  모바일 위 작업 헤더 둘째 줄은 `12.23 (수) – 12.27 (일) · N곳`.
+- 일자 추가는 일자 목록 끝 `+ N일차 추가 · n/7일` 한 줄(`trip-add-day`). 상한이면 aria-disabled로 회색, 누르면 이유를 3초 보인다.
+- 모바일 첫 화면은 지도가 아니라 펼친 목록(`mobilePanelOpen`·`mobilePanelExpanded` 초기 true).
+- 글자 키움: 장소 이름 text-base·순번 뱃지 28px, 접힌 일자 장소 미리보기 text-base.
+- API: 여행 기간 상한 `MAX_TRIP_DAYS = 7`(`app/schemas/trip.py`). 생성·날짜 PATCH가 7일을 넘으면 422(날짜를 바꿀 때만 — 상한 전 긴
+  여행도 제목 등은 고칠 수 있다). `POST /trips/{id}/days`는 기간이 다 찼으면 다음 일자를 만들며 상한 안에서 `end_date`를 늘린다
+  (`validate_trip_day_payload(extend_end_date=True)`), 8일차는 422 `여행은 최대 7일까지 만들 수 있습니다.`.
+- 검증: api ruff·format·mypy --strict(변경 3파일) 통과. 통합 테스트(`test_trips_api.py` 갱신·추가 2건)는 이 WSL의 Docker bridge
+  고장(`docker0` 없음)으로 testcontainers가 못 떠 **미실행** — CI에서 확인. web typecheck·eslint 통과, Vitest 979/980 통과(실패 1건
+  `liveCatalogRunner` 부하 시간초과, 단독 재실행 통과). Playwright mocked e2e 갱신은 N150 실행 필요.
+- 적대 리뷰 2인 반영: 통합 테스트가 `GET /trips/{id}`의 `data.trip.end_date`를 읽도록 수정(BLOCKER). 상한은 종료일을 늘려야 할
+  때만 검사(상한 전 긴 여행의 기간 안 빈 일자는 채운다, 웹 동일), 명시 `date`가 연장 기준. 추천 일정 복사·관리자 생성 스키마에도
+  7일 상한, 웹 생성 폼·`validateTripDateRange`(웹 편집·모바일 공용)에 상한 검사. ⋯ 메뉴에서 연 대화상자는 닫힌 뒤 "⋯"로
+  포커스가 돌아가게(`OverflowMenu.closeThen`), 메뉴를 닫으면 여행 삭제 확인을 지운다, 확인 줄은 취소에 포커스. 일자 ⓘ 주황은
+  다가올 날 + 예보 없음일 때만(지난 날·장소 없는 날 제외), 팝업에서 메모 중복 제거. 장소를 골라 시트를 닫으면 다시 열 때 반 높이.
+  쓰지 않게 된 `TripDayWeatherChip`과 그 시험 삭제.
+- 복사(같은 기간 유지)·기존 여행으로 복사는 7일 상한을 검사하지 않는다(기존 데이터 호환) — 필요하면 후속.
+
+## 2026-12-12 — Common 핀 py 0.1.0.dev7로 재핀(H1 B)
+
+- kor-travel-common 핀 `cda3c1a`(dev6) → `088fa9450471b5317580f0c23139633115a1728e`(py-v0.1.0.dev7, Common PR115 병합 — PR114 포함). dev7의 `heartbeat check`는 파일 BOOTTIME이 PID 1 시작보다 앞서거나(앞 컨테이너 실행 — `/tmp`가 재시작을 넘어 남고 `init: true` 아래 writer PID가 매번 같다) 지금보다 앞서면(앞 부팅) escalation하지 않는다(H1 적대 리뷰 P1 재시작 고리). policy ref는 dev7 릴리스 기록 병합 커밋. `apps/api`·`apps/etl` `uv.lock` 재생성.
+
+## 2026-12-12 (claude) — kor-travel-common 핀 `cda3c1a`(0.1.0.dev6, heartbeat 모듈) — H1 B
+
+- 목적: Dagster code-server healthcheck가 30초마다 새 Python을 띄워 grpc를 import하던 inline probe를 heartbeat 파일
+  (`python -m kortravelcommon.heartbeat run --file /tmp/kt-heartbeat --probe kortravelcommon.dagster_heartbeat:code_server_probe
+  -- dagster code-server start ...` + `["CMD","find","/tmp/kt-heartbeat","-mmin","+2","-exec","false","{}","+"]`)로 바꾸려면
+  PinVi Dagster 이미지(= code-server 이미지)에 그 모듈이 있어야 한다.
+- `apps/api`·`apps/etl` pyproject 핀 `aefdc86`(dev3) → `cda3c1a`(dev6, Common PR #111 head, **미머지**), `uv lock`은
+  kor-travel-common 한 줄만 바뀐다(새 필수 의존성 없음 — dev6의 새 extra `prometheus`는 쓰지 않는다).
+- PinVi 저장소에는 code-server 정의가 없다(운영 정의는 Manager compose `pinvi-dagster-code-server`). command·healthcheck 전환은
+  Manager 짝 PR이 한다. 이 PR은 핀만.
+- 머지 전 Common #111 머지 커밋으로 다시 핀해야 한다.
+- 시험: ETL `pytest tests` 131 통과, 이미지 venv에서 `kortravelcommon.heartbeat`·`dagster_heartbeat.code_server_probe` import 확인.
+
+## 2026-12-12 (claude) — HTTP healthcheck를 curl exec 형식으로(H1 A)
+
+- 1 MiB 상한은 curl ≥ 8.4이거나 응답에 Content-Length가 있을 때만 걸린다 — Debian bookworm curl 7.88은 chunked 본문에 --max-filesize를 적용하지 않아 그때 상한은 --max-time뿐이다(H1 리뷰).
+- 문제: Web 이미지 HEALTHCHECK가 `node -e "...fetch..."`라 30초마다 Node 인터프리터를 새로 띄웠다(x86 getrusage 자식 CPU 30회
+  평균 29.5 ms/회, curl 5.9 ms). n150·odroid처럼 부하가 걸린 호스트에서 probe 자신이 timeout을 내 멀쩡한 컨테이너를
+  unhealthy로 만든다. n150 실측 좀비 pinvi-web 4·pinvi-api 1(`npx next start`·uvicorn이 고아를 거두지 않는다).
+- Web: runtime 스테이지에 curl(`apps/web/docker/install-healthcheck-curl.sh`, 정적 sh script — 공통 프론트엔드 guard가
+  Node Dockerfile RUN에서 apt-get을 받지 않는다. guard `b1367d7` 로컬 PASS). HEALTHCHECK = 정본 curl argv
+  `http://127.0.0.1:3000/`(2xx만, redirect는 exit 47, 1 MiB 상한, 4초, 프록시 무시, 출력 없음).
+  exec 형식은 env를 펼치지 않아 옛 다중 포트(`PINVI_WEB_PORT`·`PORT`·12805·3000) 탐색은 없다 — 다른 포트로 띄우는 배포
+  (Manager `-p ${PINVI_WEB_PORT:-12805}`)는 compose `healthcheck.test`로 URL만 바꿔 덮어써야 한다.
+- API: 셸 + curl 셋 → curl 하나(`--fail-early` + URL 셋 + URL마다 `--output /dev/null`). 판정은 같다(첫 실패에서 그 exit code).
+- repo compose(app·dev): rustfs probe를 curl exec 형식으로, postgres·rustfs 5·10초 주기 → 30초 + `start_period 60s`·
+  `start_interval 2s`(기동 대기 유지), `init: true`를 app-api·app-web·app-dagster·dagster에.
+- Dagster webserver HEALTHCHECK(`curl | grep`, GraphQL `repositoriesOrError`)는 인터프리터가 아니라 그대로 둔다.
+- 시험: `test_http_healthcheck_probes.py` — 계약(정본 argv·30초 이상·init·curl 설치 script 내용) + 선언 argv를 host curl로
+  fixture에 실행(200/204/299/1 MiB 정확히 → 0, 302 → 47, 503 → 22, 잘린 본문 → 18, 1 MiB 초과 → 63, 멈춤 → 28(3.5~5초),
+  닫힌 포트 → 7, 출력 없음, API는 실패한 endpoint 뒤를 묻지 않음). API unit 전체 통과.
+
+## 2026-12-12 (claude) — live E2E 4건 모바일 popup 흐름 정렬(`claude/e2e-mobile-popup-flow`, 테스트 전용)
+
+- 출처: 2026-11-30 #820 / ADR-056 개정(모바일 마커 탭도 미리보기 popup 먼저, '상세보기'로 시트, 모바일 시트 닫기 = 선택 종료) 뒤
+  live catalog의 모바일 가정이 남은 4건이 실패했다 — CORE-048·CORE-023·CORE-025·SRCH-038.
+- CORE-048: 두 화면 모두 탭 → `feature-map-popup`, 모바일은 `openFeatureDetailFromPopup` 뒤 시트가 열린 동안 `.maplibregl-popup` 0개.
+  낡은 주석("모바일은 상세 시트만(CORE-045)")을 고쳤다.
+- CORE-023: 모바일 분기 제거 — 두 project 모두 탭 → popup detail-card 요청 → `feature-map-detail-open` → 상세 detail-card 요청 + 본문.
+- CORE-025: 모바일 A 탭 → `openFeatureDetailFromPopup` → Escape → 시트 0개·`feature-map-popup` 0개(남은 popup 닫기 단계 제거).
+  B 탭도 모바일에서 popup이 먼저라 마지막 단언을 두 화면 공통 `feature-map-popup[data-detail-feature-id=B]`로 맞췄다(첫 live run에서 발견).
+- SRCH-038: 모바일은 × 뒤 popup이 없음을 확인하고 `searchPickOpenDetail`로 다시 연 뒤 Escape. 데스크톱은 남은 popup의 상세보기로 재열기 그대로.
+- catalog `core.yaml`·`search.yaml` 단계/기대값 갱신(INDEX 제목 변화 없음). 제품 코드 변경 없음.
+- CORE-045(모바일 "상세 시트만")도 같은 개정에 맞췄다 — 탭 → popup(시트 0개) → 상세보기 → 시트(`.maplibregl-popup` 0개) → Escape → 시트·popup 0개. 제목·catalog 갱신.
+
+## 2026-12-12 (claude) — n150 PinVi 개선 회차: delta 창 hot query·API/code-server 프로파일(T-N3-PINVI)
+
+- 방법(odroid 회차와 같다): #867 배포(7eb86f46, 05:16Z) 뒤 공유 PG `pg_stat_statements`(db `postgres`) 스냅샷 A(05:34Z)·B(06:35Z, 1.02시간)의
+  차이로 순위를 매겼다(누적 아님, reset 없음). 호스트에서 py-spy(`~/pyspy-venv`, `--nonblocking`, 20분 50Hz)로 pinvi-api·code server를
+  떴다. 컨테이너는 건드리지 않았다.
+- DB: PinVi 문장 56,614건/시간, 실행 11.9초/시간(한 코어의 0.33%), WAL 1.6MiB/시간 — 작다. 실행 시간 1위는 `user_sessions` INSERT
+  (34건 평균 192ms, 누적 max 6.3초)인데 시간 거의 전부가 `shared_blk_read_time` — 호스트 IO 압박·swap 읽기 대기라 쿼리 설계
+  문제가 아니다(같은 창 클러스터 WAL 563MiB/시간은 visitkorea 관광지 job 05:19~05:54 한 번의 약 556MB였고, 평상시는 약 17MiB/시간·
+  그중 95%가 `dagster_shared` job_ticks — 리뷰 확인). 문장 수로는 위치 감사 outbox drain이 1초마다 `BEGIN`·`pg_try_advisory_xact_lock`·`SELECT`·
+  `COMMIT/ROLLBACK`을 돌아 3,601회 × 4 = 약 14,400건(창의 25%, 조용한 앞 34분은 43%)이었다. 문장마다 0.01~0.1ms라 PG 부하는 아니지만 API 쪽 pool checkout·event loop 일이다.
+  telegram 일정 알림 `fair_batch`의 `row_number()`는 pending 행(48행)만 순위를 매겨 0.1ms — odroid의 "전 이력 순위" 패턴이 아니라 그대로 둔다.
+  `rate_limit_buckets`는 update 1,279건/시간 중 HOT 1건(0.1%) — 쓰지 않는 `ix_rate_limit_buckets_limit_updated`(idx_scan 0)가
+  매번 바뀌는 `updated_at`을 색인한다. 다만 한도 확인 문장 전체가 WAL 0.6MiB/시간·0.8초/시간이고, 색인 하나를 지우는 migration이
+  head 목록 6곳(boundary CHECK·FINALIZE·ACL·deploy-node·m05 시험)을 함께 바꿔야 해서 이 회차에서는 후속 후보로만 둔다.
+- pinvi-api(py-spy): 활성 CPU는 한 코어의 약 1.2%로 작다. 활성 sample 가운데 눈에 띄는 몫이 DB pool checkout마다 도는
+  `pinvi_api_db_pool_wait_seconds` histogram의 mmap 쓰기(`_pack_two_doubles`)였다(간헐 stall — 평균이 아니다). `PROMETHEUS_MULTIPROC_DIR=/tmp/pinvi-prometheus`가 overlayfs(→ ext4) 위라 mmap 쓰기의
+  mtime 갱신이 ext4 journal을 기다린다 — `/proc/<pid>/stat`·`/proc/<pid>/stack` 60초 표본에서 주 thread가 시간의 0.21%를 D 상태
+  (`file_update_time → __mark_inode_dirty → jbd2_journal_get_write_access`)로 보냈다. uvicorn worker 하나라 그동안 모든 요청이 멈춘다.
+- code server(py-spy): 활성 CPU 한 코어의 약 3%(#867 뒤). sensor tick 21%(run status sensor가 tick마다 instance를 새로 열어
+  `has_run_stats_index_cols` reflection·psycopg2 connect), `ExternalRepository` 직렬화 13%, planner gate 7%, 인프라 재시도 sensor 5%.
+  모두 Dagster/공용 계층이고 절대량이 작아 이 회차에서는 고치지 않는다.
+- #867 효과(측정만): PinVi instigator tick 24시간 약 11,500 → 배포 뒤 37분 59(하루 약 2,300, 약 1/5). outbox 점검 run 하루 190(두 job) →
+  `pinvi_outbox_watch_job` 15분마다 하나, run 시간 p50 2.5 → 0.4초, enqueue→start p50 16 → 12초. 은퇴 sensor 5·schedule 2 STOPPED.
+- 바꾼 것:
+  1. 위치 감사 outbox drain을 깨우기 방식으로 — `enqueue_location_audit_outbox`가 commit 뒤 같은 프로세스 worker의 `asyncio.Event`를
+     set한다. 주기(`PINVI_LOCATION_AUDIT_OUTBOX_DRAIN_INTERVAL_SECONDS`) 기본 1 → 30초는 깨우기를 놓친 행(commit 직후 종료·실패 행
+     재시도·다른 프로세스)을 줍는 안전망. 실패 뒤에는 깨우기가 와도 `min(interval, 5)`초 쉰다(DB 장애 중 요청마다 돌지 않게).
+     outbox에 쓰는 곳은 API 요청 경로뿐이다(ETL은 읽기만).
+  2. `PROMETHEUS_MULTIPROC_DIR=/dev/shm/pinvi-prometheus`(컨테이너 tmpfs). 진입점이 디렉터리를 만들고 비운다(변경 없음).
+     진입점을 거치지 않은 실행을 위해 `app` import가 디렉터리를 만들고, 만들 수 없으면 임시 디렉터리로 바꾼다(`app/core/prometheus_dir.py`).
+  3. 적대 리뷰 반영(같은 날): 깨운 뒤 0.2초 모아 한 바퀴(이어지는 요청이 enqueue마다 돌지 않게), advisory lock을 다른 drain이
+     쥐었으면 30초 안전망 대신 1초 뒤 재시도(배포 겹침), 같은 실패 행의 traceback은 10분에 한 번(사이는 debug).
+- 로컬 측정(postgis 18 tmpfs, 60초·enqueue 20건, 2회): drain 회차 60/분 → 21/분(시작 1 + enqueue 20, 빈 회차 0),
+  enqueue→체인 반영 p50 640 → 19ms, p95 1,013 → 35ms. 운영 환산: 빈 drain 약 86,000/일(문장 약 345,000) → 안전망 2,880/일.
+  mmap 쓰기는 로컬(부하 없는 ext4)에서는 tmpfs와 차이가 없었다(p50 1.6~1.8µs) — journal이 밀리는 n150에서만 드러나므로 운영
+  확인은 배포 뒤 같은 D 상태 표본으로 한다.
+- 남긴 것: rate_limit_buckets 색인 정리(HOT), Dagster run status sensor tick 비용(공용/Dagster), email·telegram outbox 5초 poll
+  (Dagster planner·재시도 예약이 다른 프로세스라 깨우기로 대신할 수 없다).
 
 ## 2026-12-12 (claude) — Expo SDK 58 patch 정렬(expo-doctor 외부 drift 재발, `claude/mobile-expo-sdk58-align`)
 

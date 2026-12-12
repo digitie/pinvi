@@ -15,6 +15,7 @@ import {
   clickableFeatureMarkers,
   ensureFeatureMarkers,
   loginAsUser,
+  openFeatureDetailFromPopup,
   shot,
   waitForMapIdle,
 } from '../../helpers/live';
@@ -90,10 +91,12 @@ test.describe('CORE full-screen explore map', () => {
     await expect(legend).toHaveAttribute('data-marker-label', 'true');
     await shot(page, 'CORE-048', 'markers');
 
-    // 누르면 오늘과 같은 상세 — 데스크톱은 popup, 모바일은 상세 시트만(CORE-045).
+    // 누르면 두 화면 모두 미리보기 popup이 먼저 뜬다(#820 / ADR-056 개정 2026-11-30).
+    // 모바일은 popup의 '상세보기'로 상세 시트를 열고, 시트가 열린 동안 popup은 없다.
     await dot.click();
+    await expect(page.getByTestId('feature-map-popup')).toBeVisible({ timeout: 15_000 });
     if (isMobileViewport(page)) {
-      await expect(page.getByTestId('feature-detail-modal')).toBeVisible({ timeout: 15_000 });
+      await openFeatureDetailFromPopup(page);
       await expect(page.locator('.maplibregl-popup')).toHaveCount(0);
     } else {
       await expect(page.getByTestId('feature-map-popup')).toBeVisible({ timeout: 15_000 });

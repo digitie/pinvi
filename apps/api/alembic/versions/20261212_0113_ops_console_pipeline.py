@@ -175,6 +175,15 @@ $fn$""",
     ]
 
 
+def runtime_grant_sql(role: str) -> list[str]:
+    """runtime 권한(bootstrap `apply_ops_console_acl_repair`가 같은 문장을 복구한다 — 시험이 대조)."""
+    tables = ", ".join(f"{SCHEMA}.{t}" for t in TABLES)
+    return [
+        f'GRANT SELECT, INSERT, UPDATE ON TABLE {tables} TO "{role}"',
+        f'GRANT EXECUTE ON FUNCTION {SCHEMA}.purge_pipeline_expired(integer) TO "{role}"',
+    ]
+
+
 def upgrade() -> None:
     op.execute("SET LOCAL lock_timeout = '5s'")
     role = _runtime_role()
@@ -185,11 +194,8 @@ def upgrade() -> None:
     for table in TABLES:
         op.execute(f"REVOKE ALL ON TABLE {SCHEMA}.{table} FROM PUBLIC")
     for runtime in runtime_roles:
-        tables = ", ".join(f"{SCHEMA}.{t}" for t in TABLES)
-        op.execute(f'GRANT SELECT, INSERT, UPDATE ON TABLE {tables} TO "{runtime}"')
-        op.execute(
-            f'GRANT EXECUTE ON FUNCTION {SCHEMA}.purge_pipeline_expired(integer) TO "{runtime}"'
-        )
+        for statement in runtime_grant_sql(runtime):
+            op.execute(statement)
     _boundary(_CHECK)
 
 

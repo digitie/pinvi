@@ -12,6 +12,7 @@ from sqlalchemy import select
 from app.api.request_url import public_api_base_url
 from app.core.deps import DbSession
 from app.core.rbac import require_role
+from app.core.request_ids import audit_request_id
 from app.models.attachment import CuratedPlanAttachment
 from app.models.user import User
 from app.schemas.admin import AdminActionRequest
@@ -35,18 +36,9 @@ router = APIRouter(prefix="/admin/files", tags=["admin"])
 
 
 def _parse_request_id(value: str | None) -> uuid.UUID:
-    if value is None:
-        return uuid.uuid4()
-    try:
-        return uuid.UUID(value)
-    except ValueError as exc:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-            detail={
-                "code": "VALIDATION_ERROR",
-                "message": "X-Request-Id 형식이 올바르지 않습니다.",
-            },
-        ) from exc
+    """감사 request ID — 헤더 값이 아니라 미들웨어가 정한 응답 request ID(`app.core.request_ids`)."""
+    del value  # 헤더를 직접 믿지 않는다(신뢰 정책 우회 방지, common ops console §9.1)
+    return audit_request_id()
 
 
 def _to_library_item(

@@ -21,6 +21,10 @@ from app.schemas.feature import (
 from app.schemas.poi import PoiRiseSetResponse
 from app.schemas.storage import AttachmentResponse
 
+# 여행 기간 상한(일). 일자 추가가 종료일을 넘으면 이 상한까지 종료일을 자동으로 늘린다.
+MAX_TRIP_DAYS = 7
+MAX_TRIP_DAYS_MESSAGE = f"여행은 최대 {MAX_TRIP_DAYS}일까지 만들 수 있습니다."
+
 RegionSource = Literal["manual", "poi_snapshot", "geocoded"]
 
 #: 팔레트 키(P-01~P-16) 형식 검증 문자열. None 허용은 각 필드에서 `| None`으로.
@@ -99,6 +103,8 @@ class TripCreate(TripBase):
             raise ValueError("start_date와 end_date는 동시에 채워지거나 동시에 비어야 합니다.")
         if self.end_date < self.start_date:
             raise ValueError("end_date는 start_date 이후여야 합니다.")
+        if (self.end_date - self.start_date).days + 1 > MAX_TRIP_DAYS:
+            raise ValueError(MAX_TRIP_DAYS_MESSAGE)
         return self
 
     @model_validator(mode="after")

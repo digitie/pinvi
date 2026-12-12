@@ -19,27 +19,19 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any
 
+from kortravelcommon.dagster_ops import run_allowed_actions as common_run_allowed_actions
 from kortravelcommon.dagster_ops import supports_full_reexecution
 from kortravelcommon.ops.cursor import CursorTampered, query_fingerprint
-from kortravelcommon.ops.models import AllowedAction, SourceStatus
-from kortravelcommon.ops.redaction import redact_text
-from kortravelcommon.ops.signature import failure_components, root_error_class
-from sqlalchemy import text
-from sqlalchemy.ext.asyncio import AsyncConnection
-
-from app.core.ops_console import SCHEMA
-from app.db import session as db_session
-from app.schemas.ops_console_pipeline import (
+from kortravelcommon.ops.models import (
+    OpsAllowedAction,
     OpsCatalogJob,
     OpsCodeLocation,
     OpsDagsterCatalog,
-    OpsDependencyHealth,
+    OpsDependencyStatus,
     OpsFailureChainException,
     OpsFailureChainRun,
     OpsFailureChainStep,
-    OpsFailureOccurrence,
     OpsFailureSignature,
-    OpsFailureSignatureDetail,
     OpsJobAsset,
     OpsJobDetail,
     OpsJobDurationPoint,
@@ -64,6 +56,7 @@ from app.schemas.ops_console_pipeline import (
     OpsRunTrigger,
     OpsScheduleFlags,
     OpsScheduleItem,
+    OpsSourceStatus,
     OpsStallEstimate,
     OpsStallLastEventEvidence,
     OpsStep,
@@ -71,7 +64,14 @@ from app.schemas.ops_console_pipeline import (
     OpsTickSummary,
     OpsTriggerCount,
 )
+from kortravelcommon.ops.signature import failure_components, root_error_class
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncConnection
+
+from app.core.ops_console import OPS_REDACTOR, SCHEMA
+from app.db import session as db_session
 from app.services import ops_dagster, ops_failures
+from app.services.admin_etl import PINVI_DAGSTER_REPOSITORY_NAME
 from app.services.ops_console_read import BadQuery, _ledger, cursor_codec
 
 TERMINAL = frozenset({"SUCCESS", "FAILURE", "CANCELED"})
@@ -109,7 +109,7 @@ class SourceDown(RuntimeError):
 @dataclass
 class Result[T]:
     data: T
-    sources: list[SourceStatus] = field(default_factory=list)
+    sources: list[OpsSourceStatus] = field(default_factory=list)
     live_cursor: str | None = None
     ledger_id: str | None = None
     next_cursor: str | None = None
@@ -119,12 +119,12 @@ def _now() -> datetime:
     return datetime.now(UTC)
 
 
-def ok(name: str) -> SourceStatus:
-    return SourceStatus(name=name, status="ok", checked_at=_now())
+def ok(name: str) -> OpsSourceStatus:
+    return OpsSourceStatus(name=name, status="ok", checked_at=_now())
 
 
-def unavailable(name: str, reason: str) -> SourceStatus:
-    return SourceStatus(name=name, status="unavailable", checked_at=_now(), reason=reason)
+def unavailable(name: str, reason: str) -> OpsSourceStatus:
+    return OpsSourceStatus(name=name, status="unavailable", checked_at=_now(), reason=reason)
 
 
 async def _live() -> tuple[str, str]:
@@ -201,62 +201,46 @@ def run_allowed_actions(
     status: str,
     *,
     can_terminate: bool,
-    reexecute_block: str | None,
+    has_app_state: bool,
+    replacement: bool,
     roles: frozenset[str],
-) -> list[AllowedAction]:
-    """실행 상세의 동작 목록. 서버 판정이며 실행·recover 때 다시 확인한다."""
-    operator = bool(roles & OPS_ROLES)
-    admin = bool(roles & ADMIN_ROLES)
-    if not operator:
-        cancel_block: str | None = "FORBIDDEN"
-    elif status == "CANCELING":
-        cancel_block = "ALREADY_CANCELING"
-    elif status in TERMINAL:
-        cancel_block = "RUN_FINISHED"
-    elif not can_terminate:
-        cancel_block = "NOT_TERMINABLE"
-    else:
-        cancel_block = None
-    if not admin:
-        force_block: str | None = "FORBIDDEN"
-    elif status != "CANCELING":
-        force_block = "NOT_CANCELING"
-    else:
-        force_block = None
-    if not operator:
-        reexec: str | None = "FORBIDDEN"
-    elif status not in TERMINAL:
-        reexec = "RUN_NOT_FINISHED"
-    elif status != "FAILURE":
-        reexec = "RUN_NOT_FAILED"
-    else:
-        reexec = reexecute_block
-    return [
-        AllowedAction(action="run.cancel", tier=2, disabled_reason=cancel_block),
-        AllowedAction(
-            action="run.force_terminate",
-            tier=3,
-            disabled_reason=force_block,
-            confirm_phrase=run_id[:8],
-        ),
-        AllowedAction(action="run.reexecute", tier=1, disabled_reason=reexec),
-    ]
+) -> list[OpsAllowedAction]:
+    """실행 상세의 동작 목록 — common `run_allowed_actions`(정상 취소 tier 2·강제 종료 tier 3·재실행 tier 1,
+    사유 `NOT_RUNNING`·`NOT_TERMINABLE`·`NOT_FAILED`·`APP_STATE`) 위에 PinVi 판정을 더한다.
+
+    - 역할: 강제 종료는 `admin`만, 나머지는 `admin`·`operator`(아니면 `FORBIDDEN`).
+    - 원본 run당 재실행 1회: 대체 run이 이미 있으면 `ALREADY_REEXECUTED`.
+    서버 판정이며 실행·recover 때 다시 확인한다. `dry_run` 항목은 내지 않는다(PinVi UI가 ui 0.2.11 전).
+    """
+    out: list[OpsAllowedAction] = []
+    for raw in common_run_allowed_actions(
+        status, run_id=run_id, can_terminate=can_terminate, has_app_state=has_app_state
+    ):
+        item = OpsAllowedAction.model_validate(raw)
+        need = ADMIN_ROLES if item.action == "run.force_terminate" else OPS_ROLES
+        reason = item.disabled_reason
+        if not roles & need:
+            reason = "FORBIDDEN"
+        elif item.action == "run.reexecute" and reason is None and replacement:
+            reason = "ALREADY_REEXECUTED"
+        out.append(item.model_copy(update={"disabled_reason": reason}))
+    return out
 
 
 def instigator_allowed_actions(
     kind: str, status: str, *, roles: frozenset[str]
-) -> list[AllowedAction]:
+) -> list[OpsAllowedAction]:
     operator = bool(roles & OPS_ROLES)
     running = status == "RUNNING"
     return [
-        AllowedAction(
+        OpsAllowedAction(
             action=f"{kind}.start",
             tier=1,
             disabled_reason="FORBIDDEN"
             if not operator
             else ("ALREADY_RUNNING" if running else None),
         ),
-        AllowedAction(
+        OpsAllowedAction(
             action=f"{kind}.stop",
             tier=1,
             disabled_reason="FORBIDDEN"
@@ -266,13 +250,9 @@ def instigator_allowed_actions(
     ]
 
 
-def reexecute_block_for(run: Mapping[str, Any], has_replacement: bool) -> str | None:
-    """common `supports_full_reexecution`의 제약 + 원본 run당 재실행 1회."""
-    if has_replacement:
-        return "ALREADY_REEXECUTED"
-    if not supports_full_reexecution(dict(run), ops_dagster.tag_map(run).keys()):
-        return "PARTIAL_SELECTION"
-    return None
+def has_app_state(run: Mapping[str, Any]) -> bool:
+    """전체 재실행 불가(common `supports_full_reexecution`의 제약 — 선택 범위·파티션·lineage)."""
+    return not supports_full_reexecution(dict(run), ops_dagster.tag_map(run).keys())
 
 
 async def has_replacement(run_id: str) -> str | None:
@@ -343,6 +323,8 @@ def schedule_items_from_location(
             OpsScheduleItem(
                 name=str(schedule["name"]),
                 kind="schedule",
+                code_location=ops_dagster.location_name(),
+                repository=PINVI_DAGSTER_REPOSITORY_NAME,
                 job_key=job_key_of(schedule["pipelineName"])
                 if schedule.get("pipelineName")
                 else None,
@@ -376,6 +358,8 @@ def schedule_items_from_location(
             OpsScheduleItem(
                 name=str(sensor["name"]),
                 kind="sensor",
+                code_location=ops_dagster.location_name(),
+                repository=PINVI_DAGSTER_REPOSITORY_NAME,
                 job_key=job_key_of(targets[0]) if len(targets) == 1 and targets[0] else None,
                 status=status,
                 default_status=_status(default) if default else None,
@@ -623,6 +607,17 @@ async def job_detail(job_key: str) -> Result[OpsJobDetail]:
             .mappings()
             .all()
         )
+        failure_total = int(
+            (
+                await conn.execute(
+                    text(
+                        f"SELECT count(*) FROM {_q('ops_failure_occurrence')} "  # noqa: S608
+                        "WHERE job_key = :job AND at > now() - interval '30 days'"
+                    ),
+                    {"job": job_key},
+                )
+            ).scalar_one()
+        )
     if job is None and not trend_rows and source.status == "ok":
         raise NotFound("JOB_NOT_FOUND")
     now = _now()
@@ -686,7 +681,8 @@ async def job_detail(job_key: str) -> Result[OpsJobDetail]:
             for r in cause_rows
         ],
         trigger_distribution=[OpsTriggerCount(kind=str(k), count=int(n)) for k, n in trigger_rows],
-        resource_usage=None,  # procstat 수집기(§7.2)가 없다 — 원천 없음은 null
+        failure_total=failure_total,
+        resource_usage_provided=False,  # procstat 수집기(§7.2)가 없다 — 원천 미제공(구역 없음)
         assets=assets,
         allowed_actions=[],
     )
@@ -862,12 +858,13 @@ def failure_chain(
     include_text: bool,
 ) -> OpsRunFailure:
     chain: list[Any] = [
-        OpsFailureChainRun(code=facts.reason, at=ops_failures.ts(run.get("endTime")))
+        OpsFailureChainRun(level="run", code=facts.reason, at=ops_failures.ts(run.get("endTime")))
     ]
     if facts.step_key:
         step = next((s for s in steps if s.step_key == facts.step_key), None)
         chain.append(
             OpsFailureChainStep(
+                level="step",
                 step_key=facts.step_key,
                 attempt=len(step.attempts) if step and step.attempts else None,
                 at=facts.at,
@@ -883,6 +880,7 @@ def failure_chain(
         )
         chain.append(
             OpsFailureChainException(
+                level="exception",
                 class_=root_error_class(facts.error) or "UnknownError",
                 message=facts.message if include_text else None,
                 app_frame=components.app_frame or None,
@@ -949,7 +947,7 @@ async def run_detail(
             parent_run_id=run.get("parentRunId"),
             root_run_id=run.get("rootRunId"),
             attempt=ops_failures.attempt_of(tags),
-            tags={k: redact_text(v) for k, v in tags.items()},
+            tags={k: OPS_REDACTOR.redact_text(v) for k, v in tags.items()},
             process=None,
         ),
         steps=steps,
@@ -962,9 +960,8 @@ async def run_detail(
             run_id,
             status,
             can_terminate=run.get("canTerminate") is True,
-            reexecute_block=reexecute_block_for(run, replacement is not None)
-            if status == "FAILURE"
-            else None,
+            has_app_state=has_app_state(run),
+            replacement=replacement is not None,
             roles=roles,
         ),
     )
@@ -982,7 +979,7 @@ async def run_events(
     run_id: str,
     *,
     min_level: str | None,
-    step_key: str | None,
+    step_key: Sequence[str] | None,
     errors_only: bool,
     page_size: int,
     cursor: str | None,
@@ -993,7 +990,7 @@ async def run_events(
         {
             "run_id": run_id,
             "min_level": min_level,
-            "step_key": step_key,
+            "step_key": sorted(set(step_key)) if step_key else None,
             "errors_only": errors_only,
         },
     )
@@ -1027,7 +1024,7 @@ async def run_events(
                 failed = event.get("__typename") in ("ExecutionStepFailureEvent", "RunFailureEvent")
                 if _LEVELS.index(level) < rank:
                     continue
-                if step_key is not None and event.get("stepKey") != step_key:
+                if step_key and event.get("stepKey") not in step_key:
                     continue
                 if errors_only and not (failed or level in ("ERROR", "CRITICAL")):
                     continue
@@ -1042,7 +1039,7 @@ async def run_events(
                         level=level,
                         step_key=event.get("stepKey"),
                         event=str(event.get("eventType") or event.get("__typename") or "EVENT"),
-                        message=redact_text(str(message))[:2048] if message else None,
+                        message=OPS_REDACTOR.redact_text(str(message))[:2048] if message else None,
                     )
                 )
             position = conn.get("cursor") or position
@@ -1098,6 +1095,7 @@ async def run_stall(run_id: str) -> Result[OpsStallEstimate]:
             confidence="low",
             evidence=[
                 OpsStallLastEventEvidence(
+                    kind="last_event",
                     at=last[0] if last else None,
                     age_ms=int((now - last[0]).total_seconds() * 1000) if last else None,
                     step_key=last[1] if last else None,
@@ -1214,7 +1212,8 @@ async def list_failures(
 
 async def failure_detail(
     signature: str, *, include_text: bool, roles: frozenset[str]
-) -> Result[OpsFailureSignatureDetail]:
+) -> Result[OpsFailureSignature]:
+    """서명 하나(common UI `FailureSignatureDetail`의 `data`). 발생 run 목록은 `GET dagster/runs?signature=`."""
     async with db_session.engine.connect() as conn:
         conn = await conn.execution_options(isolation_level="REPEATABLE READ")
         async with conn.begin():
@@ -1230,27 +1229,8 @@ async def failure_detail(
             )
             if row is None:
                 raise NotFound("SIGNATURE_NOT_FOUND")
-            occurrences = (
-                (
-                    await conn.execute(
-                        text(
-                            f"SELECT run_id, job_key, at FROM {_q('ops_failure_occurrence')} "  # noqa: S608
-                            "WHERE signature = :sig ORDER BY at DESC, run_id DESC LIMIT 50"
-                        ),
-                        {"sig": signature},
-                    )
-                )
-                .mappings()
-                .all()
-            )
     return Result(
-        OpsFailureSignatureDetail(
-            signature=_view(row, include_text=include_text, roles=roles),
-            occurrences=[
-                OpsFailureOccurrence(run_id=o["run_id"], job_key=o["job_key"], at=o["at"])
-                for o in occurrences
-            ],
-        ),
+        _view(row, include_text=include_text, roles=roles),
         [],
         live,
         ledger_id,
@@ -1263,7 +1243,7 @@ async def overview() -> Result[OpsOverviewData]:
     now = _now()
     running: OpsOverviewRuns | None = None
     stalled: OpsOverviewRuns | None = None
-    dagster_health: OpsDependencyHealth
+    dagster_health: OpsDependencyStatus
     try:
         data = await dagster(
             "KtOpsRuns", {"filter": {"statuses": list(ACTIVE_STATUSES)}, "limit": 200}
@@ -1288,10 +1268,10 @@ async def overview() -> Result[OpsOverviewData]:
         running = OpsOverviewRuns(count=len(overview_runs), items=overview_runs[:OVERVIEW_PREVIEW])
         stalled = OpsOverviewRuns(count=len(stalled_runs), items=stalled_runs[:OVERVIEW_PREVIEW])
         source = ok("dagster")
-        dagster_health = OpsDependencyHealth(name="dagster", status="ok", checked_at=now)
+        dagster_health = OpsDependencyStatus(name="dagster", status="ok", checked_at=now)
     except _Down as exc:
         source = unavailable("dagster", exc.reason)
-        dagster_health = OpsDependencyHealth(
+        dagster_health = OpsDependencyStatus(
             name="dagster", status="unavailable", checked_at=now, reason=exc.reason
         )
     async with db_session.engine.connect() as conn:
@@ -1334,6 +1314,13 @@ async def overview() -> Result[OpsOverviewData]:
             .all()
         )
     data_out = OpsOverviewData(
+        provided=[
+            "open_signatures",
+            "running_runs",
+            "stalled_runs",
+            "dependencies",
+            "recent_actions",
+        ],
         open_signatures=OpsOverviewSignatures(
             count=open_count,
             items=[
@@ -1352,7 +1339,7 @@ async def overview() -> Result[OpsOverviewData]:
         sla_exceeded_datasets=None,  # 데이터셋 레지스트리(datasets capability)는 PinVi에 없다
         dependencies=[
             dagster_health,
-            OpsDependencyHealth(name="postgres", status="ok", checked_at=now),
+            OpsDependencyStatus(name="postgres", status="ok", checked_at=now),
         ],
         host_pressure=None,  # 호스트 지표(P3, Manager 외부 선행)
         recent_actions=[

@@ -11,7 +11,8 @@
   (`kortravel/operator-source-run` tag)를 확인하고 `launchRunReexecution`을 보낸다 — 다른 `action_id`로 같은 실패
   run을 두 번 재실행해도 두 번째는 `unchanged`다(common `execute_run_action`의 "원본 run당 1회" 불변). 대체 run에는
   `kortravel/action_id`·`kortravel/actor`·`kortravel/request_id`를 단다(recover가 action_id로 찾는다).
-- `reason`·`params.memo`는 저장 전에 가린다(common `ActionStore`·`redact_text`).
+- `reason`·`params.memo`는 PinVi 가림기(`OPS_REDACTOR` — common 규칙 + PinVi 추가)로 먼저 가린 본문을 `ActionStore`에 넘긴다
+  (지문도 가린 본문으로 — 같은 키 재시도가 같은 지문을 낸다).
 """
 
 from __future__ import annotations
@@ -32,11 +33,11 @@ from kortravelcommon.ops.actions import (
     run_tags,
 )
 from kortravelcommon.ops.events import emit_events
-from kortravelcommon.ops.redaction import redact_text
+from kortravelcommon.ops.models import OpsActionRequest
 from sqlalchemy import text
 
 from app.core.config import settings
-from app.core.ops_console import LEDGER, NAMESPACE_KEY, SCHEMA
+from app.core.ops_console import LEDGER, NAMESPACE_KEY, OPS_REDACTOR, SCHEMA
 from app.db import session as db_session
 from app.services import ops_console_pipeline as pipe
 from app.services import ops_dagster, ops_failures
@@ -47,6 +48,7 @@ ADMIN_ONLY = frozenset({"admin"})
 MUTE_DEFAULT_HOURS = 24
 MUTE_MAX_HOURS = 168
 MEMO_MAX = 500
+CANCELABLE = frozenset({"QUEUED", "STARTING", "STARTED"})  # common `dagster_ops._CANCELABLE`
 
 
 @dataclass(frozen=True)
@@ -213,18 +215,18 @@ async def _terminate(ctx: _Ctx, *, force: bool) -> Outcome:
     run = await pipe.fetch_scoped_run(ctx.target_id)
     status = str(run["status"])
     effect = {"run_id": ctx.target_id}
+    # common `run_actions`(dev10)와 같은 판정: 정상 취소는 대기·실행 중이고 `canTerminate`일 때,
+    # 강제 종료는 끝나지 않은 모든 run(멈춘 `CANCELING`·launcher가 종료를 거절하는 좀비 `STARTED`).
+    if status == "CANCELED":
+        return Outcome("unchanged", 200, {**effect, "status": status})
+    if status in pipe.TERMINAL:
+        return Outcome("blocked", 409, None, "NOT_RUNNING")
     if force:
-        if status == "CANCELED":
-            return Outcome("unchanged", 200, effect)
-        if status != "CANCELING":
-            return Outcome("blocked", 409, None, "NOT_CANCELING")
         policy = "MARK_AS_CANCELED_IMMEDIATELY"
     else:
-        if status in ("CANCELING", "CANCELED"):
+        if status == "CANCELING":
             return Outcome("unchanged", 200, {**effect, "status": status})
-        if status in pipe.TERMINAL:
-            return Outcome("blocked", 409, None, "RUN_FINISHED")
-        if run.get("canTerminate") is not True:
+        if status not in CANCELABLE or run.get("canTerminate") is not True:
             return Outcome("blocked", 409, None, "NOT_TERMINABLE")
         policy = "SAFE_TERMINATE"
     data = await _mutate(ctx, "KtOpsTerminateRun", {"runId": ctx.target_id, "policy": policy})
@@ -256,19 +258,16 @@ async def _reexecute(ctx: _Ctx) -> Outcome:
 async def _reexecute_locked(ctx: _Ctx) -> Outcome:
     run = await pipe.fetch_scoped_run(ctx.target_id)
     status = str(run["status"])
-    if status not in pipe.TERMINAL:
-        return Outcome("blocked", 409, None, "RUN_NOT_FINISHED")
     if status != "FAILURE":
-        return Outcome("blocked", 409, None, "RUN_NOT_FAILED")
+        return Outcome("blocked", 409, None, "NOT_FAILED")
     try:
         existing = await pipe.has_replacement(ctx.target_id)
     except pipe._Down as exc:
         raise _Down(exc.reason) from exc
     if existing is not None:
         return Outcome("unchanged", 200, {"run_id": existing, "source_run_id": ctx.target_id})
-    block = pipe.reexecute_block_for(run, False)
-    if block is not None:
-        return Outcome("blocked", 409, None, block)
+    if pipe.has_app_state(run):
+        return Outcome("blocked", 409, None, "APP_STATE")
     tags = {
         ops_dagster.SOURCE_RUN_TAG: ctx.target_id,
         **run_tags(action_id=ctx.action_id, actor=ctx.actor, request_id=ctx.request_id),
@@ -383,7 +382,9 @@ async def _failure(ctx: _Ctx) -> Outcome:
             sql = "state = 'acked', ack_by = :actor, ack_at = now(), ack_memo = :memo"
             values: dict[str, Any] = {
                 "actor": ctx.actor,
-                "memo": redact_text(memo)[:MEMO_MAX] if isinstance(memo, str) else None,
+                "memo": OPS_REDACTOR.redact_text(memo)[:MEMO_MAX]
+                if isinstance(memo, str)
+                else None,
             }
         elif ctx.action == "failure.mute":
             sql = "mute_until = now() + make_interval(hours => :hours)"
@@ -406,7 +407,9 @@ async def _failure(ctx: _Ctx) -> Outcome:
             .mappings()
             .one()
         )
-        await emit_events(db, SCHEMA, [ops_failures._signature_event(updated, None)])
+        await emit_events(
+            db, SCHEMA, [ops_failures._signature_event(updated, None)], redactor=OPS_REDACTOR
+        )
     effect: dict[str, Any] = {
         "signature": ctx.target_id,
         "state": ops_failures.view_state(updated["state"], updated["mute_until"], now),
@@ -464,6 +467,41 @@ def settled(record: ActionRecord, observed: Mapping[str, Any] | None) -> Outcome
         if observed.get("status") == want:
             return Outcome("accepted", 200, dict(observed))
     return None
+
+
+async def requery(
+    record: ActionRecord, *, request_id: str | None
+) -> tuple[ActionRecord | None, dict[str, Any] | None]:
+    """ "결과 확인" — `unknown` 동작의 대상을 다시 조회해 효과가 확인되면 common
+    `ActionStore.resolve_unknown`으로 확정한다(다시 실행하지 않는다). (확정된 기록 또는 None, 관측값)."""
+    observed = await probe(record)
+    outcome = settled(record, observed)
+    if outcome is None:
+        return None, observed
+    resolved = await store().resolve_unknown(
+        record.actor,
+        record.action_id,
+        result=outcome.result,
+        http_status=outcome.http_status,
+        effect=outcome.effect,
+        reason_code=outcome.reason_code,
+        request_id=request_id,
+    )
+    return resolved, observed
+
+
+def redacted_body(req: OpsActionRequest) -> dict[str, Any]:
+    """`ActionStore.begin`에 넘길 본문 — 자유 텍스트(`reason`·`params.memo`)를 PinVi 가림기로 먼저 가린다.
+
+    common `ActionStore`는 기본 가림만 적용하므로 PinVi 추가 규칙(공유 링크·저장소 토큰 경로)이 감사 행에
+    남지 않게 한다. 가림은 결정적이라 같은 본문의 재시도는 같은 지문을 낸다."""
+    body = req.model_dump(mode="json")
+    if isinstance(body.get("reason"), str):
+        body["reason"] = OPS_REDACTOR.redact_text(body["reason"])
+    params = body.get("params")
+    if isinstance(params, dict) and isinstance(params.get("memo"), str):
+        params["memo"] = OPS_REDACTOR.redact_text(params["memo"])
+    return body
 
 
 def http_status(outcome: Outcome) -> int:

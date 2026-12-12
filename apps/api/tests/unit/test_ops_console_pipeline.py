@@ -151,12 +151,14 @@ OPERATOR = frozenset({"operator"})
 @pytest.mark.parametrize(
     ("status", "can_terminate", "roles", "cancel", "force", "reexec"),
     [
-        ("STARTED", True, ADMIN, None, "NOT_CANCELING", "RUN_NOT_FINISHED"),
-        ("STARTED", False, ADMIN, "NOT_TERMINABLE", "NOT_CANCELING", "RUN_NOT_FINISHED"),
-        ("CANCELING", True, ADMIN, "ALREADY_CANCELING", None, "RUN_NOT_FINISHED"),
-        ("CANCELING", True, OPERATOR, "ALREADY_CANCELING", "FORBIDDEN", "RUN_NOT_FINISHED"),
-        ("FAILURE", False, OPERATOR, "RUN_FINISHED", "FORBIDDEN", None),
-        ("SUCCESS", False, ADMIN, "RUN_FINISHED", "NOT_CANCELING", "RUN_NOT_FAILED"),
+        # common `run_allowed_actions`(dev10): 정상 취소 = 대기·실행 중 + canTerminate,
+        # 강제 종료 = 끝나지 않은 모든 run, 재실행 = 앱 상태 없는 실패 run.
+        ("STARTED", True, ADMIN, None, None, "NOT_FAILED"),
+        ("STARTED", False, ADMIN, "NOT_TERMINABLE", None, "NOT_FAILED"),
+        ("CANCELING", True, ADMIN, "NOT_TERMINABLE", None, "NOT_FAILED"),
+        ("CANCELING", True, OPERATOR, "NOT_TERMINABLE", "FORBIDDEN", "NOT_FAILED"),
+        ("FAILURE", False, OPERATOR, "NOT_RUNNING", "FORBIDDEN", None),
+        ("SUCCESS", False, ADMIN, "NOT_RUNNING", "NOT_RUNNING", "NOT_FAILED"),
         ("STARTED", True, frozenset({"user"}), "FORBIDDEN", "FORBIDDEN", "FORBIDDEN"),
     ],
 )
@@ -170,7 +172,12 @@ def test_run_allowed_actions_matrix(
 ) -> None:
     got = _by_action(
         pipe.run_allowed_actions(
-            "5f0c1a2b-0000", status, can_terminate=can_terminate, reexecute_block=None, roles=roles
+            "5f0c1a2b-0000",
+            status,
+            can_terminate=can_terminate,
+            has_app_state=False,
+            replacement=False,
+            roles=roles,
         )
     )
     assert got["run.cancel"].disabled_reason == cancel and got["run.cancel"].tier == 2
@@ -180,15 +187,18 @@ def test_run_allowed_actions_matrix(
         and got["run.force_terminate"].confirm_phrase == "5f0c1a2b"
     )
     assert got["run.reexecute"].disabled_reason == reexec and got["run.reexecute"].tier == 1
+    assert not any(a.dry_run for a in got.values())  # PinVi UI가 ui 0.2.11 전 — dry_run 항목 없음
 
 
-def test_reexecute_block_is_passed_through_for_failed_runs() -> None:
-    got = _by_action(
-        pipe.run_allowed_actions(
-            "r", "FAILURE", can_terminate=False, reexecute_block="ALREADY_REEXECUTED", roles=ADMIN
-        )
-    )
-    assert got["run.reexecute"].disabled_reason == "ALREADY_REEXECUTED"
+def test_reexecute_reasons_app_state_and_replacement() -> None:
+    def reexec(**kw: bool) -> str | None:
+        args = {"has_app_state": False, "replacement": False, **kw}
+        items = pipe.run_allowed_actions("r", "FAILURE", can_terminate=False, roles=ADMIN, **args)
+        return _by_action(items)["run.reexecute"].disabled_reason
+
+    assert reexec() is None
+    assert reexec(has_app_state=True) == "APP_STATE"
+    assert reexec(replacement=True) == "ALREADY_REEXECUTED"
 
 
 def test_instigator_and_failure_allowed_actions() -> None:

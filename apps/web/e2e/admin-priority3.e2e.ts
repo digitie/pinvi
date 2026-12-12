@@ -21,7 +21,7 @@ const adminUser = {
 };
 
 const apiCall: AdminApiCallEntry = {
-  log_id: 10,
+  log_id: 'c_0123456789abcdef0123456789abcdef',
   provider: 'kma',
   endpoint: '/weather/current',
   status_code: 200,

@@ -30,6 +30,9 @@ on:
       - 'infra/docker-compose.yml'
       - 'apps/etl/dagster.yaml'
       - 'apps/etl/Dockerfile'
+      # test_http_healthcheck_probes.py의 입력 — Web 이미지 HEALTHCHECK·curl 설치 계약.
+      - 'apps/web/Dockerfile'
+      - 'apps/web/docker/install-healthcheck-curl.sh'
       - 'docs/runbooks/docker-app.md'
       - 'infra/.env.prod.example'
       - '.env.example'
@@ -66,6 +69,9 @@ on:
       - 'infra/docker-compose.yml'
       - 'apps/etl/dagster.yaml'
       - 'apps/etl/Dockerfile'
+      # test_http_healthcheck_probes.py의 입력 — Web 이미지 HEALTHCHECK·curl 설치 계약.
+      - 'apps/web/Dockerfile'
+      - 'apps/web/docker/install-healthcheck-curl.sh'
       - 'docs/runbooks/docker-app.md'
       - 'infra/.env.prod.example'
       - '.env.example'
@@ -104,7 +110,7 @@ jobs:
         ports:
           - 5432:5432
         options: >-
-          --health-cmd "pg_isready -U pinvi -d pinvi_ci"
+          --health-cmd "pg_isready -h 127.0.0.1 -U pinvi -d pinvi_ci"
           --health-interval 10s --health-timeout 5s --health-retries 5
 
     defaults:
@@ -120,7 +126,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: digitie/kor-travel-common
-          ref: f300405fdc1869132cf4032afed2898a3e616dee
+          ref: 417715142e0cabbabb6b2a795bc44c00667ce1e2
           path: common-python-policy
           persist-credentials: false
 

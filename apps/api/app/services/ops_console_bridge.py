@@ -32,7 +32,7 @@ from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine, create_async_en
 from sqlalchemy.pool import NullPool
 
 from app.core.config import settings
-from app.core.ops_console import LEDGER, SCHEMA, call_sink
+from app.core.ops_console import LEDGER, OPS_REDACTOR, SCHEMA, call_sink
 from app.db import session as db_session
 from app.db.session import SESSION_TIMEOUT_SERVER_SETTINGS
 from app.services import ops_dagster, ops_failures
@@ -100,7 +100,7 @@ class PinviDagsterBridge(DagsterBridge):
             )
             if fenced.rowcount != 1:
                 return False
-            await emit_events(db, SCHEMA, events)
+            await emit_events(db, SCHEMA, events, redactor=OPS_REDACTOR)
         return True
 
     async def _health(self, status: str, reason: str | None) -> None:
@@ -156,6 +156,8 @@ class PinviDagsterBridge(DagsterBridge):
                     "timezone",
                     "kind",
                     "job_key",
+                    "code_location",
+                    "repository",
                     "default_status",
                 },
             )

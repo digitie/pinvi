@@ -51,15 +51,20 @@ P1-3에서 열린 것:
 - **capability** `overview`·`dagster`·`failures`(+ P1-2의 `logs`·`calls`·`live`). 경로: `GET overview`, `GET dagster/catalog`,
   `GET dagster/jobs/{job_key}`, `GET dagster/runs`(서명 cursor), `GET dagster/runs/{run_id}`·`/events`(`ops:logs`)·`/stall`(`ops:metrics`),
   `GET dagster/schedules`, `GET failures`·`GET failures/{signature}`, `POST actions`·`GET actions/{action_id}`·`POST actions/{action_id}/recover`.
-  payload는 common UI `ops-contract-pipeline.ts`(common PR #122) 모양 그대로(`app/schemas/ops_console_pipeline.py`).
+  응답 모델은 common py `0.1.0.dev10` 정본 `Ops*`(`kortravelcommon.ops.models`)다. 목록은 `{items}` — `OpsFailureList`·`OpsScheduleList`,
+  common에 wrapper가 없는 실행 목록·실행 이벤트는 `app/schemas/ops_console.py`의 `RunListData`·`RunEventListData`. `failures/{signature}`는
+  `OpsFailureSignature` 하나(발생 run은 `GET dagster/runs?signature=`). 개요는 `provided`로 PinVi가 주는 카드만 밝힌다.
 - **브리지**: common `DagsterBridge`를 API lifespan에서 띄운다(`app/services/ops_console_bridge.py`). leader 선출은 같은 DSN의 **NullPool**
   전용 엔진, `code_locations=[PINVI_DAGSTER_LOCATION_NAME]`, live hub 연결(휘발 `dagster.run_log`). `on_run_finished`가 같은 fenced
   transaction에서 `ops_run_summary`·실패 서명(§8)·발생·경보 전달 행과 `failure.signature` 이벤트(자유 텍스트 없음)를 쓴다. leader는 Dagster
   조회 성공·실패가 바뀔 때 `dependency.health`(`dagster`)를, 60초마다 schedule·sensor 변화(`dagster.schedule`·`dagster.sensor`)를 낸다.
   `PINVI_OPS_BRIDGE_ENABLED=false`면 띄우지 않는다. Dagster 불통은 common 브리지 backoff(1→60초), 요청 경로 영향 없음.
-- **동작**: `run.cancel`(2)·`run.force_terminate`(3, 문구 = run_id 앞 8자, admin만)·`run.reexecute`(1)·`schedule.start/stop`·`sensor.start/stop`(1)·
-  `failure.ack`(0, memo 가림)·`failure.mute`(2, 1~168시간)·`failure.unmute`(0). common `ActionStore`(멱등·재생 `Idempotency-Replayed`·
-  mismatch 409·lease 만료 `unknown`·recover). 서버가 `allowed_actions`(+`disabled_reason`)를 판정한다.
+- **동작**: `run.cancel`(2, `SAFE_TERMINATE` — 대기·실행 중이고 `canTerminate`)·`run.force_terminate`(3, 끝나지 않은 모든 run, 문구 = run_id
+  앞 8자, admin만)·`run.reexecute`(1)·`schedule.start/stop`·`sensor.start/stop`(1)·`failure.ack`(0, memo 가림)·`failure.mute`(2, 1~168시간)·
+  `failure.unmute`(0). run 상세 목록은 common `run_allowed_actions` + PinVi 역할(`FORBIDDEN`)·원본당 재실행 1회(`ALREADY_REEXECUTED`).
+  common `ActionStore`(멱등·재생 `Idempotency-Replayed`·mismatch 409·lease 만료 `unknown`). "결과 확인"(`GET actions/{id}`, recover의
+  첫 단계)은 대상을 다시 조회해 효과가 확인되면 `resolve_unknown`으로 확정하고(다시 실행하지 않는다), 아니면 recover가 역할·tier를 다시
+  확인한 뒤 새 시도로 다시 보낸다. `dry_run` 항목은 PinVi UI가 ui 0.2.11 이상이 된 뒤에만 낸다.
 - **경보**: `ops_alert_delivery`. 운영 Telegram 비밀(Manager canonical env `KT_OPS_TELEGRAM_BOT_TOKEN`·`KT_OPS_TELEGRAM_CHAT_ID`)이 없으면 `disabled`, 있으면 `pending` →
   commit 뒤 전송(`[{KT_OPS_APP}] job · signature` 첫 줄, 분류 코드만) → `sent`·`failed`. leader sweeper가 실패·미전송을 5·15·35·75분… 간격으로
   5회까지 다시 보낸다(하루 지나면 포기, at-least-once).
@@ -69,10 +74,10 @@ P1-3에서 열린 것:
 - **스키마 `ops_console`**: `ops`는 M05 봉인 객체 자리라 섞지 않는다. `app` 밖이라 M05 catalog fingerprint·`--schema=app` 백업 범위 밖.
 - **정비 역할 대신 보존 기간 고정 함수**: PinVi에는 별도 정비 login이 없다. 기간을 본문에 고정한 `SECURITY DEFINER` 함수
   (`purge_expired`·`advance_ledger_watermark`·`purge_pipeline_expired`)만 runtime에 열어 감사·관측 행을 기간 전에 지울 수 없게 한다.
-- **파이프라인 표는 PinVi DDL**(0113): common dev8 생성기에 `ops_run_summary`·`ops_failure_*`·`ops_alert_delivery`가 없어 설계 §8 열 그대로
+- **파이프라인 표는 PinVi DDL**(0113): common dev10 생성기에도 `ops_run_summary`·`ops_failure_*`·`ops_alert_delivery`가 없어 설계 §8 열 그대로
   만들었다. common이 생성기를 내면 그 문장으로 바꾼다. 전달 상태에 `disabled`를 더했다(§2.3 `delivery` domain).
-- **계약 모델 사본**: `app/schemas/ops_console.py`(로그·타임라인)·`app/schemas/ops_console_pipeline.py`(파이프라인)는 common py에 정본 모델이
-  나올 때까지의 사본이다. 핀을 올리는 PR이 지우고 common import로 바꾼다.
+- **계약 모델**: common dev10 정본 `Ops*`를 그대로 쓴다. PinVi가 두는 것은 common에 없는 목록 wrapper(`InboundListData`·`RunListData`·
+  `RunEventListData`)뿐이다.
 - **`/calls/outbound/list` 확장**: 호출 표 화면용 PinVi 확장(common `CallRecord` 항목).
 - **Dagster 인스턴스**: PinVi location을 읽는다. 자체 instance든 공유 webserver든 레지스트리 scope 주입(`dagster/code_location` tag·repository
   selector 덮어쓰기)과 응답 `repositoryOrigin` 필터로 다른 앱 run은 보이지도 바뀌지도 않는다. 문서는 `app/services/ops_dagster.py`의

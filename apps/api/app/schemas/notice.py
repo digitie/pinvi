@@ -9,6 +9,8 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, Field, StrictBool, StrictInt, model_validator
 
+from app.schemas.trip import MAX_TRIP_DAYS, MAX_TRIP_DAYS_MESSAGE
+
 
 class NoticePlanBase(BaseModel):
     slug: str = Field(min_length=1, max_length=160, pattern=r"^[a-z0-9][a-z0-9-]*$")
@@ -111,6 +113,16 @@ class NoticePlanCopyRequest(BaseModel):
     trip_start_date: date | None = None
     trip_end_date: date | None = None
     poi_ids: list[uuid.UUID] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def _check_trip_date_range(self) -> NoticePlanCopyRequest:
+        if self.trip_start_date is None or self.trip_end_date is None:
+            return self
+        if self.trip_end_date < self.trip_start_date:
+            raise ValueError("trip_end_date는 trip_start_date 이후여야 합니다.")
+        if (self.trip_end_date - self.trip_start_date).days + 1 > MAX_TRIP_DAYS:
+            raise ValueError(MAX_TRIP_DAYS_MESSAGE)
+        return self
 
 
 class NoticePlanCopyResponse(BaseModel):

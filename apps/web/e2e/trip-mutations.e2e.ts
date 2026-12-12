@@ -1,4 +1,5 @@
 import { expect, test } from './fixtures';
+import { clickDayDelete, clickDayRename } from './tripUi';
 
 const tripId = '11111111-1111-4111-8111-111111111111';
 const userId = '22222222-2222-4222-8222-222222222222';
@@ -291,7 +292,7 @@ test('POI가 있는 일자 삭제는 확인 후 force로 함께 삭제된다 (F2
   });
 
   await page.goto(`/trips/${tripId}`);
-  await page.getByTestId('trip-day-delete').first().click();
+  await clickDayDelete(page); // ⋯ day menu → 일자 삭제
 
   // 확인 다이얼로그가 POI 개수를 경고한다.
   const confirm = page.getByTestId('day-delete-confirm');
@@ -300,7 +301,7 @@ test('POI가 있는 일자 삭제는 확인 후 force로 함께 삭제된다 (F2
 
   // 확인하면 force 삭제되어 일자가 사라진다.
   await page.getByTestId('day-delete-confirm-confirm').click();
-  await expect(page.getByTestId('trip-day-delete')).toHaveCount(0);
+  await expect(page.getByTestId('trip-day-menu')).toHaveCount(0);
 });
 
 test('일자 설정에서 색을 고르면 marker_color가 PATCH된다 (F6)', async ({ page }) => {
@@ -350,7 +351,7 @@ test('일자 설정에서 색을 고르면 marker_color가 PATCH된다 (F6)', as
   });
 
   await page.goto(`/trips/${tripId}`);
-  await page.getByTestId('trip-day-rename').first().click();
+  await clickDayRename(page); // ⋯ day menu → 일자 편집
   await expect(page.getByTestId('trip-day-color-picker')).toBeVisible();
   await page.getByTestId('trip-day-color-P-05').click();
   await page.getByTestId('trip-day-title-dialog').getByRole('button', { name: '저장' }).click();
@@ -412,7 +413,7 @@ test('기간 있는 여행 + 날짜 없는 일자에서 색만 저장하면 날�
   });
 
   await page.goto(`/trips/${tripId}`);
-  await page.getByTestId('trip-day-rename').first().click();
+  await clickDayRename(page); // ⋯ day menu → 일자 편집
   await expect(page.getByTestId('trip-day-color-picker')).toBeVisible();
   await page.getByTestId('trip-day-color-P-05').click();
   await page.getByTestId('trip-day-title-dialog').getByRole('button', { name: '저장' }).click();

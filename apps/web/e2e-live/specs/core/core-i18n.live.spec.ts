@@ -6,7 +6,17 @@
  * (hour12 default — see README open question), origin/main TripDayHeader.tsx pending messages.
  */
 import { expect, test } from '@playwright/test';
-import { createTrip, deleteTrip, e2ePrefix, isoDate, loginAsUser, openPanel, searchAndAddPlace, shot } from '../../helpers/live';
+import {
+  createTrip,
+  deleteTrip,
+  e2ePrefix,
+  isoDate,
+  loginAsUser,
+  openDayInfo,
+  openTripInfo,
+  searchAndAddPlace,
+  shot,
+} from '../../helpers/live';
 import { annotate, isMobileViewport, PLACES } from '../../helpers/core';
 
 // 고정 날짜는 지나면 여행 목록 기본 보기(다가오는 여행)에서 빠져 카드가 사라진다(2026-11-10 실측).
@@ -18,7 +28,18 @@ function koDate(iso: string): string {
   return `${y}년 ${m}월 ${d}일`;
 }
 const KO_RANGE = `${koDate(START)} - ${koDate(END)}`;
-const KO_DATE = new RegExp(koDate(START));
+/** Day-row heading (TripDayDateLabel `heading`, 2026-12-12) drops the year → "11월 5일". */
+function koDayHeading(iso: string): string {
+  const [, m, d] = iso.split('-').map(Number);
+  return `${m}월 ${d}일`;
+}
+const KO_DATE = new RegExp(koDayHeading(START));
+/** Short range of the trip ⓘ popover / mobile header (`12.23 (수) – 12.27 (일)`, 2026-12-12). */
+function shortDate(iso: string): string {
+  const [, m, d] = iso.split('-');
+  return `${m}\\.${d} \\([월화수목금토일]\\)`;
+}
+const SHORT_RANGE = new RegExp(`${shortDate(START)} – ${shortDate(END)}`);
 const TIME_24H = /\b([01]\d|2[0-3]):[0-5]\d\b/;
 
 test.describe('CORE i18n/format', () => {
@@ -41,20 +62,25 @@ test.describe('CORE i18n/format', () => {
     await searchAndAddPlace(page, 1, PLACES.sosu);
     await searchAndAddPlace(page, 1, PLACES.dosan);
     if (isMobileViewport(page)) {
-      await openPanel(page); // searchAndAddPlace already left the drawer open
-      await expect(page.getByTestId('trip-detail-panel')).toContainText(KO_RANGE);
+      // the mobile sheet no longer prints the long range — the header summary and the trip ⓘ popover
+      // (기간) use the short `MM.DD (요일) – MM.DD (요일)` form
+      await expect(page.getByTestId('trip-header-summary')).toContainText(SHORT_RANGE);
+      await expect(await openTripInfo(page)).toContainText(SHORT_RANGE);
+      await page.keyboard.press('Escape');
     } else {
       await expect(page.getByTestId('trip-top-panel')).toContainText(KO_RANGE);
       await expect(page.getByTestId('trip-top-panel')).toContainText(/업데이트 \d{4}년 \d{1,2}월 \d{1,2}일/);
     }
-    // day tab date (effective_date) — '<START 한국어> · 표시'
+    // day tab date (effective_date) — heading '<M월 D일> (요일)', no year
     const day1 = page.getByRole('tab', { name: '1일차' });
     await expect(day1).toContainText(KO_DATE);
 
     // sunrise/sunset: filled by the day ETL (20 min cadence) — 24h "일출 HH:MM" when present,
     // otherwise one of the origin/main pending messages (#615). Never an AM/PM string.
-    const riseSet = page.getByTestId('trip-day-rise-set');
-    const pending = page.getByTestId('trip-day-rise-set-pending');
+    // rendered inside the day ⓘ popover since 2026-12-12
+    const dayInfo = await openDayInfo(page, 1);
+    const riseSet = dayInfo.getByTestId('trip-day-rise-set');
+    const pending = dayInfo.getByTestId('trip-day-rise-set-pending');
     await expect(riseSet.or(pending).first()).toBeVisible({ timeout: 15_000 });
     if (await riseSet.count()) {
       const txt = (await riseSet.textContent()) ?? '';

@@ -261,7 +261,7 @@ git 포인터 복구는 `docs/runbooks/codegraph-worktrees.md`가 1차 reference
 4. **`docs/agent-guide.md`** — 작업·문서화 가이드 (커밋/PR/체크리스트).
 5. **`docs/sprints/SPRINT-N.md`** — 현재 Sprint의 진입/산출물/DoD.
 6. **개별 문서** — `docs/architecture.md`, `docs/data-model.md`, ...
-7. **이전 작업 일지 (`docs/journal.md`)** — 컨텍스트.
+7. **이전 작업 일지 (`docs/journal.md` + 아직 접히지 않은 `docs/journal.d/` 조각)** — 컨텍스트.
 
 본 우선순위가 충돌하면 1번이 이긴다. 새 **아키텍처** 결정은 ADR로 남긴다(`docs/decisions.md`
 머리의 축 규칙·세 질문). 구현 세부는 설계 문서·PR에 남긴다.
@@ -287,7 +287,9 @@ git 포인터 복구는 `docs/runbooks/codegraph-worktrees.md`가 1차 reference
 4. **`docs/agent-guide.md`** — 결정·기록 5종 + ADR 규약 + PR 워크플로
 5. **`docs/sprints/README.md`** — 현재 Sprint 위치 확인
 6. **`docs/resume.md`** — "다음 한 작업" + 진척도
-7. **`docs/journal.md` 최신 3건** — 직전 컨텍스트
+7. **최신 journal 3건** — 직전 컨텍스트. 아직 접히지 않은 조각
+   (`python3 scripts/assemble_fragments.py --print journal`, 머지 순서) → `docs/journal.md` 상단 순
+   (`docs/tasks-rule.md` §11.4)
 
 작업 종류별 다음 진입 문서:
 
@@ -331,7 +333,7 @@ Sprint 4 완료 전까지 새 PR이 올라오거나 draft가 `ready_for_review`�
 - 변경량 최소화보다 Sprint 1~4를 버틸 장기 설계 정합성을 우선한다.
 - 올바른 수정 위치가 `kor-travel-map`, `maplibre-vworld-react`, `python-kraddr-base / kor-travel-geo / python-kraddr-gop`,
   provider 라이브러리라면 해당 저장소 PR을 먼저 만들고 머지한 뒤 Pinvi를 sync한다.
-- Pinvi PR merge는 차단 코멘트, 검증, 문서/journal/resume, 기반 라이브러리 sync가
+- Pinvi PR merge는 차단 코멘트, 검증, 문서/journal 조각, 기반 라이브러리 sync가
   끝난 뒤 수행한다.
 
 ### 운영 도메인 / 시크릿 비노출
@@ -396,8 +398,14 @@ Telegram에 간단한 완료 요약과 PR 링크를 보낸다. PR이 없는 문�
 - `apps/`, `packages/`, `infra/`, `docs/` 변경이 모두 가능하다.
 - 다만 변경 범위는 accepted ADR(번호 색인에 accepted로 적힌 옮긴 결정 포함), 현재 Sprint
   목표, 책임 경계(Pinvi vs `kor-travel-map`)를 넘지 않아야 한다.
-- 문서만 바꾸는 PR이라도 `docs/journal.md`, `docs/resume.md`, `docs/tasks.md`
-  중 관련 추적 문서를 함께 갱신한다.
+- 문서만 바꾸는 PR이라도 journal 조각(`docs/journal.d/`), `docs/tasks.md` 중 관련 추적 문서를
+  함께 갱신한다.
+- **journal·CHANGELOG 조각** (`docs/tasks-rule.md` §11): PR은 `docs/journal.md`·`CHANGELOG.md`를
+  직접 고치지 않고 `docs/journal.d/<브랜치의 / 를 - 로>.md`(첫 줄 `## YYYY-MM-DD (agent) — 제목`,
+  후속 단계는 `- 다음:` 줄)와, 사용자 가시 변경이면 `changelog.d/<같은 이름>.md`(`- ` 불릿만)를 더한다.
+  `docs/resume.md`는 PR마다 고치지 않는다(접기 PR·소유자 우선순위 변경 때만). 조각은 Claude가
+  docs 전용 접기 PR에서 `python3 scripts/assemble_fragments.py --apply`로 머지 순서대로 정본에 접는다.
+  CI `doc-fragments`가 정본 직접 추가·main에 있는 조각 수정을 거절한다.
 
 코드 작성 요청이 들어오면:
 
@@ -406,7 +414,7 @@ Telegram에 간단한 완료 요약과 PR 링크를 보낸다. PR이 없는 문�
 3. 영향 범위 평가 (`codegraph_explore` 우선)
 4. 테스트 추가 또는 기존 테스트 보강
 5. 구현
-6. 검증 + journal/resume/tasks/decisions/CHANGELOG 해당 항목 갱신
+6. 검증 + journal 조각/tasks/decisions/`changelog.d/` 조각 해당 항목 갱신
 
 ## 작업 흐름 룰 요약
 

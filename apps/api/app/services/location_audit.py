@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import time
 import uuid
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager, suppress
@@ -29,6 +30,38 @@ logger = logging.getLogger("location_audit")
 
 # 동시 drain 직렬화용 advisory lock 키(고정).
 _DRAIN_LOCK_KEY = 471_146
+
+# 같은 프로세스의 enqueue가 drain worker를 바로 깨운다(T-N3-PINVI). outbox에 쓰는 곳은 이 API 프로세스의
+# 요청 경로뿐이라, 깨우기만으로 지연 없이 처리된다. 주기(`..._drain_interval_seconds`)는 깨우기를 놓친 행
+# (commit 직후 프로세스 종료·실패 행 재시도·다른 프로세스)을 줍는 안전망이다 — 전에는 1초마다
+# BEGIN·advisory lock·SELECT·COMMIT 네 문장을 돌려 pinvi 전체 문장 수의 대부분이 빈 poll이었다.
+_drain_wakeup: asyncio.Event | None = None
+
+
+def _wake_drain() -> None:
+    if _drain_wakeup is not None:
+        _drain_wakeup.set()
+
+
+# 깨운 뒤 잠깐 모았다가 돈다 — 요청이 이어지면 enqueue마다 한 바퀴가 아니라 이 간격마다 한 바퀴다.
+_WAKE_COALESCE_SECONDS = 0.2
+# 다른 drain이 advisory lock을 쥐고 있으면(배포 겹침·여러 worker) 안전망 주기 대신 이만큼 뒤 다시 본다.
+_LOCK_BUSY_RETRY_SECONDS = 1.0
+# 같은 실패 행의 traceback 간격(초)과 기억할 행 수 상한.
+_ROW_FAILURE_LOG_INTERVAL_SECONDS = 600.0
+_ROW_FAILURE_LOG_MAX = 1000
+_row_failure_logged_at: dict[int, float] = {}
+
+
+def _should_log_row_failure(outbox_id: int) -> bool:
+    now = time.monotonic()
+    last = _row_failure_logged_at.get(outbox_id)
+    if last is not None and now - last < _ROW_FAILURE_LOG_INTERVAL_SECONDS:
+        return False
+    if len(_row_failure_logged_at) >= _ROW_FAILURE_LOG_MAX:
+        _row_failure_logged_at.clear()
+    _row_failure_logged_at[outbox_id] = now
+    return True
 
 
 def _coord_str(value: Decimal | None) -> str | None:
@@ -197,13 +230,20 @@ async def enqueue_location_audit_outbox(
         )
     )
     await session.commit()
+    _wake_drain()
 
 
 async def drain_location_audit_outbox(session: AsyncSession, *, batch_size: int = 200) -> int:
     """미처리 outbox를 occurred 순서로 체인에 반영. 단일 writer(advisory lock). 처리 건수 반환."""
+    return await _drain_once(session, batch_size=batch_size) or 0
+
+
+async def _drain_once(session: AsyncSession, *, batch_size: int) -> int | None:
+    """처리 건수, 또는 다른 drain이 lock을 쥐고 있으면 None(배포 겹침·여러 worker)."""
     locked = await session.scalar(select(func.pg_try_advisory_xact_lock(_DRAIN_LOCK_KEY)))
     if not locked:
-        return 0
+        await session.rollback()
+        return None
     pending = list(
         (
             await session.execute(
@@ -246,8 +286,11 @@ async def drain_location_audit_outbox(session: AsyncSession, *, batch_size: int 
             # 막을 수 있다.
             #
             # 실패 행은 `processed_at`을 채우지 않아 다음 drain에서 다시 시도된다. 다만 뒤 행을
-            # 막지는 않는다. 원인은 로그로 드러내야 조용히 유실되지 않는다.
-            logger.warning(
+            # 막지는 않는다. 원인은 로그로 드러내야 조용히 유실되지 않는다. 다만 같은 행의 traceback은
+            # `_ROW_FAILURE_LOG_INTERVAL_SECONDS`마다 한 번만 남긴다 — 깨우기마다 재시도하므로 매번 남기면
+            # 요청 수만큼 traceback이 쌓인다. 사이의 재시도는 debug 한 줄이다.
+            logger.log(
+                logging.WARNING if _should_log_row_failure(event.outbox_id) else logging.DEBUG,
                 "location_audit.drain_row_failed outbox_id=%s purpose=%s endpoint=%s",
                 event.outbox_id,
                 event.purpose,
@@ -267,19 +310,41 @@ async def drain_location_audit_outbox(session: AsyncSession, *, batch_size: int 
     return len(appended)
 
 
+async def _wait_for_work(wakeup: asyncio.Event, interval: float) -> None:
+    try:
+        await asyncio.wait_for(wakeup.wait(), timeout=interval)
+    except TimeoutError:
+        return
+    # 깨웠으면 잠깐 모은다 — 이어지는 요청의 enqueue를 한 바퀴에 묶는다.
+    await asyncio.sleep(_WAKE_COALESCE_SECONDS)
+
+
 async def _drain_loop(interval: float, batch_size: int) -> None:
-    while True:
-        try:
-            async with async_session_factory() as session:
-                processed = await drain_location_audit_outbox(session, batch_size=batch_size)
-            # 처리할 게 남아 있으면(배치 가득) 즉시 한 번 더, 아니면 interval 대기.
-            if processed < batch_size:
-                await asyncio.sleep(interval)
-        except asyncio.CancelledError:
-            raise
-        except Exception:
-            logger.warning("location_audit.drain_failed", exc_info=True)
-            await asyncio.sleep(interval)
+    global _drain_wakeup
+    wakeup = _drain_wakeup = asyncio.Event()
+    try:
+        while True:
+            # drain 전에 지운다 — drain 도중 들어온 enqueue는 다시 set되어 다음 바퀴가 바로 돈다.
+            wakeup.clear()
+            try:
+                async with async_session_factory() as session:
+                    processed = await _drain_once(session, batch_size=batch_size)
+                if processed is None:
+                    # 다른 drain이 lock을 쥐었다(배포 겹침·여러 worker). 그쪽이 끝난 뒤 남은 행을 30초
+                    # 안전망까지 미루지 않도록 곧 다시 본다. 깨우기도 이 동안 쌓아 둔다.
+                    await asyncio.sleep(min(interval, _LOCK_BUSY_RETRY_SECONDS))
+                # 처리할 게 남아 있으면(배치 가득) 즉시 한 번 더, 아니면 깨우기나 interval 대기.
+                elif processed < batch_size:
+                    await _wait_for_work(wakeup, interval)
+            except asyncio.CancelledError:
+                raise
+            except Exception:
+                logger.warning("location_audit.drain_failed", exc_info=True)
+                # 실패 직후 깨우기로 곧장 재시도하면 DB 장애 동안 요청마다 돈다 — 실패 뒤에는 주기만 기다린다.
+                await asyncio.sleep(min(interval, 5.0))
+    finally:
+        if _drain_wakeup is wakeup:
+            _drain_wakeup = None
 
 
 @asynccontextmanager

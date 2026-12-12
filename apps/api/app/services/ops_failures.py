@@ -25,8 +25,13 @@ from typing import Any
 import httpx
 from kortravelcommon.ops.dagster_bridge import BridgeRun, DagsterUnavailable
 from kortravelcommon.ops.events import emit_events
-from kortravelcommon.ops.models import AllowedAction, to_kst_iso
-from kortravelcommon.ops.redaction import redact_text
+from kortravelcommon.ops.models import (
+    OpsAlertDelivery,
+    OpsAllowedAction,
+    OpsFailureAck,
+    OpsFailureSignature,
+    to_kst_iso,
+)
 from kortravelcommon.ops.signature import (
     FailureComponents,
     classify_signature,
@@ -37,12 +42,7 @@ from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
 
 from app.clients.telegram import TelegramClient, TelegramError
 from app.core.config import settings
-from app.core.ops_console import APP_NAME, SCHEMA
-from app.schemas.ops_console_pipeline import (
-    OpsAlertDelivery,
-    OpsFailureAck,
-    OpsFailureSignature,
-)
+from app.core.ops_console import APP_NAME, OPS_REDACTOR, SCHEMA
 from app.services import ops_dagster
 
 _log = logging.getLogger("pinvi.ops_console.failures")
@@ -102,7 +102,7 @@ def one_line(message: Any, limit: int = SAMPLE_CHARS) -> str | None:
     if not isinstance(message, str) or not message.strip():
         return None
     first = message.strip().splitlines()[0]
-    return redact_text(first)[:limit] or None
+    return OPS_REDACTOR.redact_text(first)[:limit] or None
 
 
 def _mentions_max_runtime(message: str) -> bool:
@@ -371,7 +371,7 @@ async def record_run_finished(
             "signature": signature,
         },
     )
-    await emit_events(db, SCHEMA, events)
+    await emit_events(db, SCHEMA, events, redactor=OPS_REDACTOR)
     return alert
 
 
@@ -511,7 +511,7 @@ def alert_text(alert: PendingAlert) -> str:
     if alert.error_class:
         lines.append(f"error: {alert.error_class}")
     lines.append(f"run: {alert.run_id}")
-    return redact_text("\n".join(lines))
+    return OPS_REDACTOR.redact_text("\n".join(lines))
 
 
 async def _send(alert: PendingAlert) -> str | None:
@@ -586,6 +586,7 @@ async def deliver(engine: AsyncEngine, alerts: Sequence[PendingAlert]) -> None:
                             signature_row, {"channel": CHANNEL, "status": row["status"]}
                         )
                     ],
+                    redactor=OPS_REDACTOR,
                 )
         if error:
             _log.warning("ops_console.alert_failed %s %s", alert.signature, error)
@@ -647,16 +648,16 @@ def view_state(state: str, mute_until: datetime | None, now: datetime) -> str:
     return state
 
 
-def failure_allowed_actions(state: str, *, roles: frozenset[str]) -> list[AllowedAction]:
+def failure_allowed_actions(state: str, *, roles: frozenset[str]) -> list[OpsAllowedAction]:
     forbidden = None if roles & {"admin", "operator"} else "FORBIDDEN"
     return [
-        AllowedAction(
+        OpsAllowedAction(
             action="failure.ack",
             tier=0,
             disabled_reason=forbidden or ("ALREADY_ACKED" if state == "acked" else None),
         ),
-        AllowedAction(action="failure.mute", tier=2, disabled_reason=forbidden),
-        AllowedAction(
+        OpsAllowedAction(action="failure.mute", tier=2, disabled_reason=forbidden),
+        OpsAllowedAction(
             action="failure.unmute",
             tier=0,
             disabled_reason=forbidden or (None if state == "muted" else "NOT_MUTED"),

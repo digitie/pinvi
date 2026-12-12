@@ -300,9 +300,11 @@ Content-Type: application/json
 
 `day_index`는 optional이다. 생략하면 기존 day 중 비어 있는 가장 작은 `day_index`를
 사용한다. 여행 기간이 있는 경우 `date`도 생략 가능하며, 서버가 `start_date + (day_index - 1)`로
-기본 날짜를 채운다. 이미 모든 기간 day가 존재하면 `422 VALIDATION_ERROR`다.
+기본 날짜를 채운다. 이미 모든 기간 day가 존재하면 다음 `day_index`를 만들고 `end_date`를 그 날짜까지
+늘린다. 여행 기간 상한은 **7일**(`MAX_TRIP_DAYS`)이라 8일차는 `422 VALIDATION_ERROR`
+(`여행은 최대 7일까지 만들 수 있습니다.`)다. 여행 생성·날짜 PATCH도 기간이 7일을 넘으면 422다(2026-12-12).
 
-기간이 있는 여행의 day는 `day_index`가 기간 길이를 넘을 수 없고, `date`는 여행 기간 안에 있어야 한다.
+기간이 있는 여행의 day는 `day_index`가 (위 연장 뒤의) 기간 길이를 넘을 수 없고, `date`는 여행 기간 안에 있어야 한다.
 같은 trip 안에서 같은 `date`를 두 day가 동시에 사용할 수 없으며, 이 경우 `409 TRIP_DAY_CONFLICT`다.
 
 ### 4.2 `PATCH /trips/{trip_id}/days/{day_index}`
