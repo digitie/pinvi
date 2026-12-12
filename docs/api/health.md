@@ -89,6 +89,6 @@ UptimeRobot 또는 Better Stack이 `/health`를 5분 주기로 외부에서 ping
 - [ ] `apps/api/app/api/v1/healthz.py` (네이밍은 `health` 모듈)
 - [ ] FastAPI Depends 없이 inline 함수 (DB 의존성 없는 `/health`)
 - [ ] `apps/api/app/services/health.py` (외부 의존 헬스)
-- [ ] Docker compose `healthcheck:` 설정 (`CMD curl -f http://localhost:8000/health`)
+- [x] Docker `HEALTHCHECK` — curl exec 형식(셸 없음), `/health`·`/health/db`·`/health/feature-reference-reconciliation`을 curl 한 번에 `--fail-early`로(`apps/api/Dockerfile`, H1)
 - [ ] Sentry / Loki에서 `/health*` transaction 필터
 - [ ] (선택) `/health/external` 결과를 Admin 대시보드에 표시

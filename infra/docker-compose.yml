@@ -28,9 +28,12 @@ services:
       - pinvi-pgdata:/var/lib/postgresql/data
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U pinvi -d pinvi"]
-      interval: 10s
+      # 30초 주기(H1). 기동 직후에는 start_interval로 2초마다 물어 대기가 길어지지 않는다.
+      interval: 30s
       timeout: 5s
-      retries: 5
+      retries: 3
+      start_period: 60s
+      start_interval: 2s
 
   rustfs:
     logging: *default-logging
@@ -48,10 +51,13 @@ services:
     volumes:
       - pinvi-rustfs:/data
     healthcheck:
-      test: ["CMD-SHELL", "curl -fsS http://localhost:12101/health/live || exit 1"]
-      interval: 10s
+      # curl exec 형식(셸 없음) + 30초 주기(H1). 기동 직후에는 start_interval로 2초마다 묻는다.
+      test: ["CMD", "curl", "-q", "--silent", "--fail", "--location", "--max-redirs", "0", "--max-time", "4", "--max-filesize", "1048576", "--noproxy", "*", "--output", "/dev/null", "http://127.0.0.1:12101/health/live"]
+      interval: 30s
       timeout: 5s
-      retries: 5
+      retries: 3
+      start_period: 60s
+      start_interval: 2s
 
   rustfs-init:
     # MinIO가 Docker Hub에서 `minio/mc`를 내렸다(2026-09-27 n150 실측: 저장소 404 — digest 핀도 받을 수
@@ -115,6 +121,8 @@ services:
   # Sprint 5에서 활성화. Sprint 1은 컨테이너 정의만.
   dagster:
     logging: *default-logging
+    # webserver가 띄우는 자식과 exec probe(curl·grep)의 고아를 거둔다(H1).
+    init: true
     profiles: ["etl"]
     build:
       context: ..

@@ -3,6 +3,12 @@
 - 브랜치 `claude/h1-common-heartbeat-pin`. 세부는 journal 같은 날짜 항목.
 - 다음 한 작업: 머지 → Manager `pinvi-dagster-code-server` heartbeat 전환과 함께 배포.
 
+## 2026-12-12 (claude) — HTTP healthcheck curl exec 형식(H1 A) — 다음 한 작업
+
+- 브랜치 `claude/h1-healthcheck-curl`. 세부는 journal 같은 날짜 항목.
+- 다음 한 작업: CI green → 리뷰 → 머지. 배포 전 Manager compose `pinvi-web`에 `healthcheck.test`(같은 argv, URL
+  `http://127.0.0.1:${PINVI_WEB_PORT:-12805}/`)와 `init: true`가 있어야 한다 — 없으면 이미지 기본(3000)을 물어 unhealthy.
+
 ## 2026-12-12 (claude) — n150 PinVi 개선 회차(T-N3-PINVI) — 다음 한 작업
 
 - 브랜치 `claude/n3-pinvi-perf`. delta 창(05:34→06:35Z)·py-spy 결과와 바꾼 것(위치 감사 outbox drain 깨우기 + 안전망 30초,

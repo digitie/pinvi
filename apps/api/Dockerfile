@@ -101,10 +101,15 @@ RUN pip install --no-deps --build-constraint /tmp/build-constraints.txt -e . \
 
 EXPOSE 8000
 
+# curl exec 형식(셸 없음, H1). 세 URL을 한 curl 프로세스로 차례로 묻고 `--fail-early`로 첫 실패에서
+# 그 exit code로 끝낸다 — 종전 `curl -fsS a && curl -fsS b && curl -fsS c || exit 1`(셸 + curl 셋)과
+# 같은 판정이다. URL마다 `--output /dev/null`이 하나씩 짝지어진다(빠지면 그 본문이 stdout으로 샌다).
+# 판정은 엄격하다 — 2xx만 성공, redirect는 실패(exit 47), 본문 1 MiB 상한, 전송마다 4초, 프록시 env
+# (1 MiB 상한은 curl ≥ 8.4이거나 응답에 Content-Length가 있을 때만 걸린다 — Debian bookworm curl 7.88은 chunked 본문에 --max-filesize를 적용하지 않아 그때 상한은 --max-time뿐이다(H1 리뷰).)
+# 무시. 전체 시간은 Docker `--timeout`이 묶는다. exec 형식은 env를 펼치지 않으므로 포트는 이 이미지의
+# 기본 CMD 포트 8000이다. 운영 Manager compose는 자기 포트(`${PINVI_API_PORT:-12801}`)로 덮어쓴다.
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
-    CMD curl -fsS http://localhost:8000/health \
-        && curl -fsS http://localhost:8000/health/db \
-        && curl -fsS http://localhost:8000/health/feature-reference-reconciliation || exit 1
+    CMD ["curl", "-q", "--silent", "--fail", "--fail-early", "--location", "--max-redirs", "0", "--max-time", "4", "--max-filesize", "1048576", "--noproxy", "*", "--output", "/dev/null", "--output", "/dev/null", "--output", "/dev/null", "http://127.0.0.1:8000/health", "http://127.0.0.1:8000/health/db", "http://127.0.0.1:8000/health/feature-reference-reconciliation"]
 
 # Prometheus multiprocess 파일 정리는 진입점이 한다 — 배포가 command만 바꿔도 남는다
 # (`apps/api/docker-entrypoint.sh`). command는 진입점이 `exec`로 실행한다.
