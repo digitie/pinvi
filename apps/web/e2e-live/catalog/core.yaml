@@ -605,19 +605,22 @@
   spec: specs/core/core-map-markers.live.spec.ts#CORE-044
 
 - id: CORE-045
-  title: (모바일) 탐색 지도 장소를 누르면 상세 시트만 — 지도 팝업과 이중 표시 없음
+  title: (모바일) 탐색 지도 장소를 누르면 미리보기 popup 먼저, 상세보기로 시트 — 지도 팝업과 이중 표시 없음
   priority: P1
   tags: [mobile]
   preconditions:
     - account: test@test.com
   data_sources: [map:heritage]
   steps:
-    - /map → 화면 안 feature 마커 탭
+    - /map → 화면 안 feature 마커 탭 → popup '상세보기' → Escape
   expected:
-    - feature-detail-modal 표시, .maplibregl-popup 0개
+    - 탭 직후 feature-map-popup 표시·feature-detail-modal 0개
+    - 상세보기 뒤 feature-detail-modal 표시, .maplibregl-popup 0개
+    - Escape 뒤 시트 0개·.maplibregl-popup 0개(모바일 시트 닫기 = 선택 종료)
   cleanup: [여행 삭제]
   automation: scripted
   spec: specs/core/core-map-markers.live.spec.ts#CORE-045
+  notes: '#820 / ADR-056 개정(2026-11-30) — 예전 "탭하면 상세 시트만" 흐름에서 popup 먼저 흐름으로 바뀌었다.'
 
 - id: CORE-046
   title: 탐색 지도(/map) 내 위치 버튼 — 따라가기 모드, 지도를 끌면 해제, 다시 누르면 복귀
