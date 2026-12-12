@@ -9,7 +9,46 @@
   B 탭도 모바일에서 popup이 먼저라 마지막 단언을 두 화면 공통 `feature-map-popup[data-detail-feature-id=B]`로 맞췄다(첫 live run에서 발견).
 - SRCH-038: 모바일은 × 뒤 popup이 없음을 확인하고 `searchPickOpenDetail`로 다시 연 뒤 Escape. 데스크톱은 남은 popup의 상세보기로 재열기 그대로.
 - catalog `core.yaml`·`search.yaml` 단계/기대값 갱신(INDEX 제목 변화 없음). 제품 코드 변경 없음.
-- 남은 drift: CORE-045(모바일 "상세 시트만") 자체도 같은 개정과 어긋나 보이나 이번 범위 밖이다.
+- CORE-045(모바일 "상세 시트만")도 같은 개정에 맞췄다 — 탭 → popup(시트 0개) → 상세보기 → 시트(`.maplibregl-popup` 0개) → Escape → 시트·popup 0개. 제목·catalog 갱신.
+
+## 2026-12-12 (claude) — n150 PinVi 개선 회차: delta 창 hot query·API/code-server 프로파일(T-N3-PINVI)
+
+- 방법(odroid 회차와 같다): #867 배포(7eb86f46, 05:16Z) 뒤 공유 PG `pg_stat_statements`(db `postgres`) 스냅샷 A(05:34Z)·B(06:35Z, 1.02시간)의
+  차이로 순위를 매겼다(누적 아님, reset 없음). 호스트에서 py-spy(`~/pyspy-venv`, `--nonblocking`, 20분 50Hz)로 pinvi-api·code server를
+  떴다. 컨테이너는 건드리지 않았다.
+- DB: PinVi 문장 56,614건/시간, 실행 11.9초/시간(한 코어의 0.33%), WAL 1.6MiB/시간 — 작다. 실행 시간 1위는 `user_sessions` INSERT
+  (34건 평균 192ms, 누적 max 6.3초)인데 시간 거의 전부가 `shared_blk_read_time` — 호스트 IO 압박·swap 읽기 대기라 쿼리 설계
+  문제가 아니다(같은 창 클러스터 WAL 563MiB/시간은 visitkorea 관광지 job 05:19~05:54 한 번의 약 556MB였고, 평상시는 약 17MiB/시간·
+  그중 95%가 `dagster_shared` job_ticks — 리뷰 확인). 문장 수로는 위치 감사 outbox drain이 1초마다 `BEGIN`·`pg_try_advisory_xact_lock`·`SELECT`·
+  `COMMIT/ROLLBACK`을 돌아 3,601회 × 4 = 약 14,400건(창의 25%, 조용한 앞 34분은 43%)이었다. 문장마다 0.01~0.1ms라 PG 부하는 아니지만 API 쪽 pool checkout·event loop 일이다.
+  telegram 일정 알림 `fair_batch`의 `row_number()`는 pending 행(48행)만 순위를 매겨 0.1ms — odroid의 "전 이력 순위" 패턴이 아니라 그대로 둔다.
+  `rate_limit_buckets`는 update 1,279건/시간 중 HOT 1건(0.1%) — 쓰지 않는 `ix_rate_limit_buckets_limit_updated`(idx_scan 0)가
+  매번 바뀌는 `updated_at`을 색인한다. 다만 한도 확인 문장 전체가 WAL 0.6MiB/시간·0.8초/시간이고, 색인 하나를 지우는 migration이
+  head 목록 6곳(boundary CHECK·FINALIZE·ACL·deploy-node·m05 시험)을 함께 바꿔야 해서 이 회차에서는 후속 후보로만 둔다.
+- pinvi-api(py-spy): 활성 CPU는 한 코어의 약 1.2%로 작다. 활성 sample 가운데 눈에 띄는 몫이 DB pool checkout마다 도는
+  `pinvi_api_db_pool_wait_seconds` histogram의 mmap 쓰기(`_pack_two_doubles`)였다(간헐 stall — 평균이 아니다). `PROMETHEUS_MULTIPROC_DIR=/tmp/pinvi-prometheus`가 overlayfs(→ ext4) 위라 mmap 쓰기의
+  mtime 갱신이 ext4 journal을 기다린다 — `/proc/<pid>/stat`·`/proc/<pid>/stack` 60초 표본에서 주 thread가 시간의 0.21%를 D 상태
+  (`file_update_time → __mark_inode_dirty → jbd2_journal_get_write_access`)로 보냈다. uvicorn worker 하나라 그동안 모든 요청이 멈춘다.
+- code server(py-spy): 활성 CPU 한 코어의 약 3%(#867 뒤). sensor tick 21%(run status sensor가 tick마다 instance를 새로 열어
+  `has_run_stats_index_cols` reflection·psycopg2 connect), `ExternalRepository` 직렬화 13%, planner gate 7%, 인프라 재시도 sensor 5%.
+  모두 Dagster/공용 계층이고 절대량이 작아 이 회차에서는 고치지 않는다.
+- #867 효과(측정만): PinVi instigator tick 24시간 약 11,500 → 배포 뒤 37분 59(하루 약 2,300, 약 1/5). outbox 점검 run 하루 190(두 job) →
+  `pinvi_outbox_watch_job` 15분마다 하나, run 시간 p50 2.5 → 0.4초, enqueue→start p50 16 → 12초. 은퇴 sensor 5·schedule 2 STOPPED.
+- 바꾼 것:
+  1. 위치 감사 outbox drain을 깨우기 방식으로 — `enqueue_location_audit_outbox`가 commit 뒤 같은 프로세스 worker의 `asyncio.Event`를
+     set한다. 주기(`PINVI_LOCATION_AUDIT_OUTBOX_DRAIN_INTERVAL_SECONDS`) 기본 1 → 30초는 깨우기를 놓친 행(commit 직후 종료·실패 행
+     재시도·다른 프로세스)을 줍는 안전망. 실패 뒤에는 깨우기가 와도 `min(interval, 5)`초 쉰다(DB 장애 중 요청마다 돌지 않게).
+     outbox에 쓰는 곳은 API 요청 경로뿐이다(ETL은 읽기만).
+  2. `PROMETHEUS_MULTIPROC_DIR=/dev/shm/pinvi-prometheus`(컨테이너 tmpfs). 진입점이 디렉터리를 만들고 비운다(변경 없음).
+     진입점을 거치지 않은 실행을 위해 `app` import가 디렉터리를 만들고, 만들 수 없으면 임시 디렉터리로 바꾼다(`app/core/prometheus_dir.py`).
+  3. 적대 리뷰 반영(같은 날): 깨운 뒤 0.2초 모아 한 바퀴(이어지는 요청이 enqueue마다 돌지 않게), advisory lock을 다른 drain이
+     쥐었으면 30초 안전망 대신 1초 뒤 재시도(배포 겹침), 같은 실패 행의 traceback은 10분에 한 번(사이는 debug).
+- 로컬 측정(postgis 18 tmpfs, 60초·enqueue 20건, 2회): drain 회차 60/분 → 21/분(시작 1 + enqueue 20, 빈 회차 0),
+  enqueue→체인 반영 p50 640 → 19ms, p95 1,013 → 35ms. 운영 환산: 빈 drain 약 86,000/일(문장 약 345,000) → 안전망 2,880/일.
+  mmap 쓰기는 로컬(부하 없는 ext4)에서는 tmpfs와 차이가 없었다(p50 1.6~1.8µs) — journal이 밀리는 n150에서만 드러나므로 운영
+  확인은 배포 뒤 같은 D 상태 표본으로 한다.
+- 남긴 것: rate_limit_buckets 색인 정리(HOT), Dagster run status sensor tick 비용(공용/Dagster), email·telegram outbox 5초 poll
+  (Dagster planner·재시도 예약이 다른 프로세스라 깨우기로 대신할 수 없다).
 
 ## 2026-12-12 (claude) — Expo SDK 58 patch 정렬(expo-doctor 외부 drift 재발, `claude/mobile-expo-sdk58-align`)
 
