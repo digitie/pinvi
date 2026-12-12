@@ -83,11 +83,11 @@ test('old active run, scope, tick and semantic outage recovery through real UI',
     data.pinvi.recent_runs.some((run: { run_id: string }) => run.run_id === 'a9339146-a057-557c-8eda-ab7390b1f2a2'),
   ).toBe(false);
   const search = panel.getByRole('textbox', { name: '실행 검색' });
-  await search.fill('pinvi_email_outbox_job');
+  await search.fill('pinvi_outbox_watch_job');
   await expect(panel).toContainText('042d0b0a');
   await panel.getByRole('button', { name: /042d0b0a/ }).click();
   await expect(panel).toContainText('042d0b0a-fe62-5a20-8f8d-ee6593395508');
-  await panel.getByRole('button', { name: 'pinvi_email_outbox_job', exact: true }).click();
+  await panel.getByRole('button', { name: 'pinvi_outbox_watch_job', exact: true }).click();
   const schedule = panel.getByRole('link', { name: /스케줄 열기/ });
   await expect(schedule).toHaveAttribute('href', /__repository__%40pinvi\.etl\.definitions/);
   await mkdir(evidence, { recursive: true });

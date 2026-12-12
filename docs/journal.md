@@ -13,7 +13,7 @@
   job 넷은 `RETRY_WAIT_EXECUTOR`(예전과 같은 multiprocess max_concurrent=1). outbox 점검 asset 둘은 `RetryPolicy(delay=60, EXPONENTIAL)`
   대신 `pinvi.etl.retry.watch_retry`(`retry_in_op`, op 안 60·120·240초 대기 + `seconds_to_wait=0`, 최대 3회)로 바꾸고 동기 함수 +
   `asyncio.run`이 됐다. 암묵 `__ASSET_JOB` 기본 executor도 `RETRY_WAIT_EXECUTOR`.
-- planner schedule `* * * * *` → `2-59/5 * * * *`: 일간·주간은 `send_time`이 지난 첫 tick에 적재(최대 4분 59초 늦음), 특보는
+- planner schedule `* * * * *` → `2-59/5,59 * * * *`(59분은 리뷰 반영, 아래): 일간·주간은 `send_time`이 지난 첫 tick에 적재(최대 4분 59초 늦음), 특보는
   kor-travel-weather 특보 수집(`*/5`) 2분 뒤. run failure sensor 30 → 120초.
 - 인프라 재시도 sensor 5개 → `infrastructure_retry_sensor_for_jobs` 하나 `pinvi_infra_retry`(대상 4 job — outbox 점검 job이 둘을
   대신한다, 정책 그대로). API 정적 목록 `PINVI_ETL_JOBS`·`PINVI_ETL_SCHEDULES`·`PINVI_ETL_SENSORS`를 맞췄다(다중 job sensor는
@@ -23,6 +23,7 @@
   재시작·exec 프로세스 몫뿐이고, 시작 때 비우면 된다).
 - 배포 순서: API(정적 목록) → ETL(code server). 사이 구간에는 관리자 정적 목록과 live Definitions가 잠시 다르다(화면은 live를
   그린다). 새 sensor·schedule 이름이라 옛 instigator 상태는 넘어오지 않는다 — 코드 기본 RUNNING으로 뜬다.
+- 적대 리뷰 반영(같은 날): (1) planner cron을 `2-59/5,59`로 — 23:58·23:59 예약이 같은 날 tick이 없어 영원히 오지 않던 것(재현), 하루 1,440개 `send_time`을 모두 대조하는 시험. (2) tick이 5배 드물어진 만큼 API tick 예산 60 → 240초(상한 110 → 280), Dagster 호출 timeout 120 → 300초 — 특보 30분 창 안 순환 속도 유지. (3) outbox 점검 시도마다 90초 상한(`run_watch`) — 한쪽이 멈춰도 다른 쪽이 돈다, 최악 780초 < 15분. (4) 은퇴 instigator 7개를 배포 뒤 멈추는 `python -m pinvi.etl.retired_instigators [--apply]`(runbook etl §4.9). (5) mocked fixture·live 시험의 옛 job 이름, gate·catalog 문구. (6) Prometheus 정리는 시작 때만 — exec 프로세스 파일은 남는다(observability에 기록).
 - 로컬 측정·시험은 PR 본문. 운영 after 수치는 NOT_RUN(배포).
 
 ## 2026-12-05 (claude) — Map `3799e0d2` user·admin/full 재vendor — 주유소 transport_ref 짝(T-FUEL-STATION-REF ②)

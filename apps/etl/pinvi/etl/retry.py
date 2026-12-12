@@ -12,13 +12,18 @@ delay=60, backoff=EXPONENTIAL)` 대신 `retry_in_op`으로 op 안에서 기다�
 
 from __future__ import annotations
 
-from collections.abc import Callable
+import asyncio
+from collections.abc import Callable, Coroutine
 from typing import Any, TypeVar
 
 from kortravelcommon.dagster_retry import retry_in_op
 
 WATCH_MAX_RETRIES = 3
 WATCH_RETRY_BASE_SECONDS = 60
+# 점검 한 번(시도 하나)의 상한. 두 점검은 한 run에서 차례로 돌므로 한쪽이 멈추면 다른 쪽이 굶는다.
+# 최악(시도 4번 × 90초 + 대기 60·120·240초 = 780초)도 schedule 주기 15분 안에 끝난다.
+WATCH_CHECK_TIMEOUT_SECONDS = 90.0
+
 
 _F = TypeVar("_F", bound=Callable[..., Any])
 
@@ -30,6 +35,16 @@ def _any_error(error: BaseException) -> bool:
 def _delay(attempt: int) -> float:
     # 전역을 호출 때 읽는다(시험이 기준 대기를 0으로 바꾼다).
     return float(WATCH_RETRY_BASE_SECONDS * 2**attempt)
+
+
+def run_watch[T](check: Coroutine[Any, Any, T]) -> T:
+    """점검 coroutine을 시간 상한 안에서 끝낸다. 넘기면 `TimeoutError`(재시도 대상)다."""
+
+    async def bounded() -> T:
+        # 전역을 호출 때 읽는다(시험이 상한을 줄인다).
+        return await asyncio.wait_for(check, timeout=WATCH_CHECK_TIMEOUT_SECONDS)
+
+    return asyncio.run(bounded())
 
 
 def watch_retry(label: str) -> Callable[[_F], _F]:

@@ -86,7 +86,8 @@ class PinviNotificationPlannerResource(ConfigurableResource[Any]):
     planner_key: str = ""
 
     def create_client(self) -> httpx.AsyncClient:
-        return httpx.AsyncClient(base_url=self.base_url, timeout=120)
+        # API의 tick당 예산(기본 240초, 상한 280초)보다 길게 둔다 — planner tick은 5분마다다.
+        return httpx.AsyncClient(base_url=self.base_url, timeout=300)
 
     def create_gate_client(self) -> httpx.Client:
         """예약 tick의 할 일 점검용. schedule 평가는 동기이고 gRPC 60초 안에 끝나야 한다."""

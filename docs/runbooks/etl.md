@@ -264,6 +264,20 @@ class KorTravelWeatherResource(ConfigurableResource):
         return httpx.AsyncClient(base_url=self.base_url, timeout=self.timeout)
 ```
 
+### 4.9 배포 뒤: 은퇴한 instigator 멈추기(2026-12-12, T-DAGSTER-RUN-COST)
+
+인프라 재시도 sensor 5개(`pinvi_infra_retry_<job>`)와 outbox 점검 schedule 2개(`pinvi_email_outbox_schedule`·
+`pinvi_telegram_system_outbox_schedule`)는 코드에서 빠졌지만 공유 instance(`dagster_shared.instigators`)에는
+RUNNING 상태가 남아 daemon이 tick을 계속 쌓는다. ETL code server를 새 이미지로 띄운 뒤 그 컨테이너에서 한 번
+실행한다(미리보기 → 멈춤, 다시 실행해도 안전, 다른 테넌트·현재 instigator는 건드리지 않음):
+
+```bash
+docker exec -i pinvi-dagster-code-server-latest python -m pinvi.etl.retired_instigators
+docker exec -i pinvi-dagster-code-server-latest python -m pinvi.etl.retired_instigators --apply
+```
+
+확인: 같은 명령(미리보기)이 `retired RUNNING: 0`. 상태 행·옛 tick 이력은 지우지 않는다(정리는 instance 보존 정책 몫).
+
 ## 5. Schedule
 
 ```python

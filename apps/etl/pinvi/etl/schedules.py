@@ -74,14 +74,18 @@ pinvi_telegram_notification_planner_job = define_asset_job(
 )
 
 # planner tick 주기. 매분 → 5분(T-DAGSTER-RUN-COST): 2026-12-11 n150 24시간 tick 1,440회가 전부 SKIPPED였다.
-# - 일간·주간 예약: planner는 `send_time`이 **지난** 첫 tick에 적재한다(`plan_user`의 `>=` 비교) —
-#   늦어도 다음 tick이라 놓치지 않고, 지연은 최대 4분 59초다.
+# - 일간·주간 예약: planner는 같은 KST 날의 `send_time`이 **지난** 첫 tick에 적재한다(`plan_user`의
+#   `hhmm >= send_time` 비교, 날이 바뀌면 그날 회차는 없다). 그래서 **매시 59분** tick도 둔다 — 없으면
+#   마지막 tick이 23:57이라 23:58·23:59 예약이 영원히 오지 않는다(2026-12-12 리뷰 재현). 지연은 최대
+#   4분 59초다(`tests/test_notification_planner_gate.py`가 하루 1,440개 `send_time`을 모두 대조).
 # - 특보: kor-travel-weather의 특보 수집이 5분 주기(`*/5`)라 매분 tick은 새 발표를 더 빨리 보지
 #   못했다. 그 수집이 끝난 뒤 보도록 2분 늦춘다. 적재 창(발표 뒤 30분)보다 충분히 짧다.
-PLANNER_CRON = "2-59/5 * * * *"
+# - tick이 5배 드물어진 만큼 API의 tick당 처리 예산(`PINVI_TELEGRAM_PLANNER_BUDGET_SECONDS`)을 60 → 240초로,
+#   이 호출 timeout을 120 → 300초로 올렸다(`PinviNotificationPlannerResource`). 사용자 순환 속도는 그대로다.
+PLANNER_CRON = "2-59/5,59 * * * *"
 
 schedules = [
-    # tick은 5분마다(`PLANNER_CRON`), run은 할 일이 있을 때만 띄운다.
+    # tick은 5분마다 + 매시 59분(`PLANNER_CRON`), run은 할 일이 있을 때만 띄운다.
     coalescing_schedule(
         project=PINVI_PROJECT,
         location_name=PINVI_LOCATION_NAME,

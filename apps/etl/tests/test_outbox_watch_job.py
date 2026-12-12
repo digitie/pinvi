@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import importlib
 import time
 from typing import Any
@@ -53,11 +54,17 @@ class _Summary:
         return {"total": 1}
 
 
-def _run(monkeypatch: pytest.MonkeyPatch, email_errors: list[Exception]) -> tuple[Any, list[str]]:
+def _run(
+    monkeypatch: pytest.MonkeyPatch, email_errors: list[Exception], *, email_hangs: int = 0
+) -> tuple[Any, list[str]]:
     calls: list[str] = []
+    hangs = [email_hangs]
 
     async def email(conn: object, **kwargs: object) -> _Summary:
         calls.append("email")
+        if hangs[0]:
+            hangs[0] -= 1
+            await asyncio.sleep(3600)
         if email_errors:
             raise email_errors.pop(0)
         return _Summary("email")
@@ -117,3 +124,20 @@ def test_exhausted_retries_fail_the_run_but_not_the_other_watch(
     assert not result.success
     assert calls.count("email") == retry.WATCH_MAX_RETRIES + 1
     assert calls.count("telegram") == 1
+
+
+def test_hung_check_times_out_so_the_other_watch_still_runs(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # 한 점검이 멈춰도 시도마다 상한에서 끊기고 재시도 뒤 다른 점검이 돈다.
+    monkeypatch.setattr(retry, "WATCH_CHECK_TIMEOUT_SECONDS", 0.05)
+    monkeypatch.setattr(retry, "WATCH_RETRY_BASE_SECONDS", 0)
+    result, calls = _run(monkeypatch, [], email_hangs=1)
+    assert result.success
+    assert calls.count("email") == 2 and calls.count("telegram") == 1
+
+
+def test_worst_case_fits_in_the_schedule_period() -> None:
+    attempts = retry.WATCH_MAX_RETRIES + 1
+    waits = sum(retry.WATCH_RETRY_BASE_SECONDS * 2**n for n in range(retry.WATCH_MAX_RETRIES))
+    assert attempts * retry.WATCH_CHECK_TIMEOUT_SECONDS + waits < 15 * 60

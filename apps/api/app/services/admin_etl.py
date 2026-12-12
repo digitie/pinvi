@@ -167,7 +167,7 @@ PINVI_ETL_JOBS = [
     AdminEtlDefinitionJob(
         name="pinvi_telegram_notification_planner_job",
         trigger="schedule",
-        description="5분마다 KST 사용자 예약 시각·특보를 확인하고 할 일이 있을 때만 알림을 적재합니다.",
+        description="5분마다(매시 59분 포함) KST 사용자 예약 시각·특보를 확인하고 할 일이 있을 때만 알림을 적재합니다.",
         asset_keys=["pinvi_telegram_notification_planner"],
     ),
     AdminEtlDefinitionJob(
@@ -209,7 +209,7 @@ PINVI_ETL_SCHEDULES = [
     AdminEtlDefinitionSchedule(
         name="pinvi_telegram_notification_planner_schedule",
         job_name="pinvi_telegram_notification_planner_job",
-        cron_schedule="2-59/5 * * * *",
+        cron_schedule="2-59/5,59 * * * *",
         execution_timezone="Asia/Seoul",
     ),
     AdminEtlDefinitionSchedule(

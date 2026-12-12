@@ -51,12 +51,12 @@ def _graphql_payload() -> dict[str, Any]:
                 "location": {"name": "pinvi.etl.definitions"},
                 "jobs": [
                     {"name": "kasi_special_days_job", "isJob": True},
-                    {"name": "pinvi_email_outbox_job", "isJob": True},
+                    {"name": "pinvi_outbox_watch_job", "isJob": True},
                 ],
                 "schedules": [
                     {
-                        "name": "pinvi_email_outbox_schedule",
-                        "pipelineName": "pinvi_email_outbox_job",
+                        "name": "pinvi_outbox_watch_schedule",
+                        "pipelineName": "pinvi_outbox_watch_job",
                         "cronSchedule": "*/15 * * * *",
                         "executionTimezone": "Asia/Seoul",
                         "scheduleState": {"status": "RUNNING"},
@@ -76,7 +76,7 @@ def _graphql_payload() -> dict[str, Any]:
                     {
                         "runId": "run-1",
                         "status": "SUCCESS",
-                        "jobName": "pinvi_email_outbox_job",
+                        "jobName": "pinvi_outbox_watch_job",
                         "startTime": 1781190000.0,
                         "endTime": 1781190010.0,
                         "updateTime": 1781190010.0,
@@ -117,10 +117,10 @@ async def test_pinvi_dagster_probe_reads_server_info_repository_and_runs() -> No
     assert result.schedule_count == 1
     assert result.repositories[0].location_name == "pinvi.etl.definitions"
     assert result.repositories[0].asset_groups == ["pinvi_email", "pinvi_kasi"]
-    assert result.repositories[0].schedules[0].job_name == "pinvi_email_outbox_job"
+    assert result.repositories[0].schedules[0].job_name == "pinvi_outbox_watch_job"
     assert result.repositories[0].schedules[0].execution_timezone == "Asia/Seoul"
     assert result.repositories[0].schedules[0].status == "RUNNING"
-    assert result.recent_runs[0].job_name == "pinvi_email_outbox_job"
+    assert result.recent_runs[0].job_name == "pinvi_outbox_watch_job"
     assert result.recent_runs[0].status == "SUCCESS"
     assert result.recent_runs[0].tags == {}
 

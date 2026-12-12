@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import asyncio
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
@@ -12,7 +11,7 @@ from dagster import Field, asset
 from sqlalchemy.ext.asyncio import AsyncConnection
 
 from pinvi.etl.resources import PinviDatabaseResource
-from pinvi.etl.retry import watch_retry
+from pinvi.etl.retry import run_watch, watch_retry
 from pinvi.etl.sql.outbox import (
     TELEGRAM_OUTBOX_CATEGORY_SQL as _TELEGRAM_OUTBOX_CATEGORY_SQL,
 )
@@ -186,7 +185,7 @@ def pinvi_telegram_system_outbox(  # type: ignore[no-untyped-def]
         finally:
             await engine.dispose()
 
-    summary = asyncio.run(collect())
+    summary = run_watch(collect())
     context.add_output_metadata(summary.metadata())
     return summary.result()
 
