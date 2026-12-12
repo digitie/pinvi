@@ -67,7 +67,7 @@ _OPS_OBSERVABILITY_READ_PATHS = frozenset(
         "/v1/ops/dedup-reviews",
         "/v1/ops/consistency/issues",
         "/v1/ops/consistency/reports",
-        # deprecated 별칭(Map #1650) — 새 경로를 아직 배포하지 않은 Map이나 새 경로에 없는 필터(`source`)일 때만.
+        # deprecated 별칭(Map #1650) — 새 경로를 아직 배포하지 않은 Map이나 새 경로에 없는 정확 필터(`source`)일 때만.
         "/v1/ops/system-logs",
         "/v1/ops/api-call-logs",
         # 공용 운영 콘솔 계약(Map #1650): 인바운드 요청은 `ops:read`, 로그는 `ops:logs`.
@@ -1019,14 +1019,12 @@ class KorTravelMapAdminClient:
     ) -> dict[str, Any]:
         """Map system 로그 — 옛 `system-logs` 응답 모양 envelope로 돌려준다(관리자 화면 계약 유지).
 
-        `ops:logs` 자격이 있고 `source` 필터가 없으면 공용 계약 `GET /v1/ops/logs?source=system`(Map #1650)을 쓴다 —
-        `level`은 그 이상(`min_level`)으로 묻는다. Map이 아직 그 경로를 배포하지 않았으면(404·405) deprecated
-        `/v1/ops/system-logs`로 내려간다. cursor는 처음 고른 경로의 것이라 경로가 바뀌면 422가 날 수 있다.
+        `ops:logs` 자격이 있고 정확 일치 필터가 없으면 공용 로그 경로(Map #1650)를 쓴다.
+        정확 단계·logger 필터 또는 미배포 응답(404·405)은 deprecated `/v1/ops/system-logs`로 읽는다.
+        cursor는 경로별로 발급되므로 경로가 바뀌면 422가 날 수 있다.
         """
-        if self._ops_tokens["ops:logs"] and not source:
+        if self._ops_tokens["ops:logs"] and not source and not level:
             params: dict[str, Any] = {"source": "system", "page_size": page_size}
-            if level:
-                params["min_level"] = level.upper()
             if q:
                 params["q"] = q
             if request_id:
