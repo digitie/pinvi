@@ -143,7 +143,8 @@ def upgrade() -> None:
             f"{SCHEMA}.advance_ledger_watermark(), "
             f'{SCHEMA}.ops_event_delete_purged(integer) TO "{runtime}"'
         )
-    op.drop_table("api_call_log", schema="app")
+    # 새 DB 복원 뒤 `stamp 20261130_0111 && upgrade head`로 ops_console을 다시 만들 때 이미 없을 수 있다.
+    op.execute("DROP TABLE IF EXISTS app.api_call_log")
     _boundary(_CHECK)
 
 

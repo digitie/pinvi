@@ -21,6 +21,7 @@ import hashlib
 import hmac
 import json
 import logging
+import threading
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from typing import Any
@@ -69,6 +70,8 @@ class MeteredQueueSink(QueueCallSink):
         self.name = name
         self._published_dropped = 0
         self._published_written = 0
+        # log handler는 이벤트 루프 밖 스레드에서도 submit한다 — 지표 delta 계산을 직렬화한다.
+        self._metrics_lock = threading.Lock()
 
     def submit(self, record: dict[str, Any]) -> None:
         # 첫 기록 때 lazy 시작한다(명령행 도구·worker 등 lifespan 밖의 client도 기록한다). 이벤트 루프가
@@ -120,6 +123,10 @@ class MeteredQueueSink(QueueCallSink):
             self.publish_metrics()
 
     def publish_metrics(self) -> None:
+        with self._metrics_lock:
+            self._publish_metrics_locked()
+
+    def _publish_metrics_locked(self) -> None:
         dropped, written = self.dropped, self.written
         if dropped > self._published_dropped:
             TELEMETRY_RECORDS.labels(sink=self.name, outcome="dropped").inc(

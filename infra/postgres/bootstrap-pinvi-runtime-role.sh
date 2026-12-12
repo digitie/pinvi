@@ -1250,6 +1250,17 @@ SQL
 # 공용 운영 콘솔 `ops_console`(0112)의 runtime 권한 복구 — migration이 common DDL 생성기로 준 runtime 권한과 같다.
 # 역할을 다시 만들었거나 migrator가 `PINVI_APP_DB_USER` 없이 돌았을 때 runtime이 관측 기록을 못 쓰는 것을 막는다.
 apply_ops_console_acl_repair() {
+  # 새 DB에 `--schema=app` 덤프만 복원하면 alembic은 0112인데 `ops_console`이 없다 — 그때는 건너뛴다(migrate가
+  # `alembic stamp 20261130_0111 && alembic upgrade head`로 다시 만든다). 여기서 실패하면 migrator가 막힌다.
+  ops_console_exists="$(
+    PGPASSWORD="${POSTGRES_PASSWORD}" psql --no-psqlrc --no-password --tuples-only --no-align       --host="${PINVI_DB_HOST}" --port="${PINVI_DB_PORT}" --username="${POSTGRES_USER}" --dbname="${POSTGRES_DB}"       --command="SELECT (to_regnamespace('ops_console') IS NOT NULL)::text;"
+  )"
+  if [ "${ops_console_exists}" != "true" ]; then
+    echo "ops_console schema absent; skipping ops console ACL repair" >&2
+    return 0
+  fi
+  # 아래 권한은 common 0.1.0.dev8 `ledger_upgrade_sql`·`store_upgrade_sql`의 runtime 권한 사본이다 — common 핀을
+  # 올릴 때 생성기 출력과 대조한다(apps/api/tests/unit/test_ops_console_acl_repair.py).
   PGPASSWORD="${POSTGRES_PASSWORD}" psql --no-psqlrc --no-password --set=ON_ERROR_STOP=1 \
     --host="${PINVI_DB_HOST}" --port="${PINVI_DB_PORT}" --username="${POSTGRES_USER}" --dbname="${POSTGRES_DB}" \
     --set="app_role=${PINVI_APP_DB_USER}" \
