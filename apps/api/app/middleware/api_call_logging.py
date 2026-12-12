@@ -58,24 +58,22 @@ class ApiCallTracker:
         request.extensions.pop(_TRACKER_EXTENSION, None)
         if not isinstance(started, float):
             return  # response/예외/취소가 같은 attempt를 중복 기록하지 않는다.
-        record = build_call_record(
-            target=str(request.extensions.get(_PROVIDER_EXTENSION, "unknown"))[:64],
-            method=request.method,
-            # common 규칙(redact_text — bot token 경로 등은 통째로 [REDACTED])을 먼저, PinVi가 더 가리는 이름
-            # (appkey·authkey·sig·공유/저장소 경로 token)은 `sanitize_url`이 덧붙여 가린다.
-            url=sanitize_url(redact_text(str(request.url))),
-            started=started,
-            ended=time.time(),
-            status=status_code,
-            bytes_in=bytes_in,
-            error=error,
-        )
-        correlation = request.extensions.get(_REQUEST_ID_EXTENSION)
-        if is_valid_request_id(correlation):
-            record["request_id"] = correlation
         try:
+            record = build_call_record(
+                target=str(request.extensions.get(_PROVIDER_EXTENSION, "unknown"))[:64],
+                method=request.method,
+                url=_redacted_url(request.url),
+                started=started,
+                ended=time.time(),
+                status=status_code,
+                bytes_in=bytes_in,
+                error=error,
+            )
+            correlation = request.extensions.get(_REQUEST_ID_EXTENSION)
+            if is_valid_request_id(correlation):
+                record["request_id"] = correlation
             call_sink.submit(record)
-        except Exception:  # 호출 로그 때문에 업무 호출이 실패하지 않는다.
+        except Exception:  # 호출 로그 때문에 업무 호출이 실패하지 않는다(기록 생성·제출 실패 모두).
             return
 
     async def on_response(self, response: httpx.Response) -> None:
@@ -88,6 +86,17 @@ class ApiCallTracker:
 
     def on_error(self, request: httpx.Request, error: BaseException) -> None:
         self._record(request, status_code=None, error=error)
+
+
+def _redacted_url(url: httpx.URL) -> str:
+    """common 규칙(bot token 경로·IP는 통째로 가림)을 먼저, PinVi가 더 가리는 이름(appkey·authkey·sig·공유/저장소
+    경로 token)은 `sanitize_url`이 덧붙인다. common 규칙이 host를 `[REDACTED:pii]`로 바꿔 URL로 다시 읽을 수 없으면
+    PinVi 규칙을 원문에 먼저 적용한 뒤 common 규칙을 적용한다."""
+    raw = str(url)
+    try:
+        return sanitize_url(redact_text(raw))
+    except ValueError:
+        return redact_text(sanitize_url(raw))
 
 
 def _content_length(response: httpx.Response) -> int | None:
