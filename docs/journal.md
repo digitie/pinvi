@@ -12,6 +12,10 @@
   `babel-preset-expo`·`expo-router` 아래)가 중첩 설치된다 — native 모듈이 아니라 expo-doctor 중복 검사 대상이 아니다.
 - 시험(WSL Docker node 26.13.1·npm 12.0.1): lockfile 무결성, styling guard, `npm ci --engine-strict`, mobile check:dependencies·
   typecheck·lint·test·react-doctor·export:web, expo-doctor **20/20**. 앱 코드 변경 없음.
+- `react-native-gesture-handler`는 root `overrides`로 3.5.0(main 해석값)에 고정했다 — `react-native-drawer-layout`의 범위 없는
+  peer(`>= 2.0.0`)라 lock 재생성 때 3.5.1로 떠밀렸다. 직접 의존이 아니라 expo-doctor 버전 검사 대상이 아니다(SDK 58 번들 권장 ~3.3.0과
+  달라도 main이 이미 3.5.0으로 doctor를 통과). 나머지 전이 변경(@babel/* 7.29.x 패치, `ws` 8.23.2·7.5.15, drawer-layout 4.2.14,
+  `@expo/metro` 아래 metro 0.88.2 등)은 PR 본문에 전부 적었다.
 - 후속: Common이 `react-native` 0.88.2를 승격하면 exclude에서 빼고 올린다(`docs/tasks.md` T-EXPO-RN-0882).
 
 ## 2026-12-12 (claude) — Dagster run 비용 절감 + pinvi-api Prometheus 정리 복원(T-DAGSTER-RUN-COST, Common T-484a)
