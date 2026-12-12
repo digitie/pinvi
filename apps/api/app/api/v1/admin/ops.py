@@ -607,11 +607,7 @@ async def _run_action(
             actor=actor, action_id=action_id, token=token, result="rejected", http_status=404
         )
         return _problem(request, 404, exc.code, result="rejected", action_id=action_id)
-    except BaseException:
-        await store.complete(
-            actor=actor, action_id=action_id, token=token, result="rejected", http_status=422
-        )
-        raise
+    # 취소와 미분류 예외에서는 시도를 끝내지 않는다. lease 만료 뒤 unknown을 상위에서 확인한다.
     record = await store.complete(
         actor=actor,
         action_id=action_id,

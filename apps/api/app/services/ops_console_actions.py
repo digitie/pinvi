@@ -424,17 +424,7 @@ async def probe(record: ActionRecord) -> dict[str, Any] | None:
     """`unknown` 동작의 현재 판정(상위 재조회). 판정 불가면 None."""
     try:
         if record.action == "run.reexecute":
-            data = await pipe.dagster(
-                "KtOpsRuns",
-                {
-                    "filter": {
-                        "tags": [{"key": ops_dagster.ACTION_ID_TAG, "value": record.action_id}]
-                    },
-                    "limit": 1,
-                },
-            )
-            runs = pipe._runs(data)
-            return {"run_id": str(runs[0]["runId"])} if runs else {"run_id": None}
+            return {"run_id": await pipe.has_replacement(record.target_id)}
         if record.action in ("run.cancel", "run.force_terminate"):
             run = await pipe.fetch_scoped_run(record.target_id)
             return {"run_id": record.target_id, "status": run.get("status")}

@@ -35,7 +35,6 @@ from app.services.admin_etl import (
 
 CODE_LOCATION_TAG = "dagster/code_location"
 SOURCE_RUN_TAG = "kortravel/operator-source-run"
-ACTION_ID_TAG = "kortravel/action_id"
 RESPONSE_LIMIT = 4 * 1024 * 1024
 TOTAL_TIMEOUT_SECONDS = 10.0
 

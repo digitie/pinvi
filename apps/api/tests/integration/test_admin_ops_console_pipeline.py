@@ -7,6 +7,7 @@
 # ruff: noqa: S608 — 시험 SQL의 식별자는 모듈 상수(SCHEMA)뿐이다.
 from __future__ import annotations
 
+import asyncio
 import base64
 import json
 import time
@@ -808,3 +809,64 @@ async def test_unknown_result_and_recover(
     )
     assert recovered.status_code == 202, recovered.text
     assert recovered.json()["data"]["result"] == "accepted"
+
+
+async def test_reexecute_unknown_uses_source_run_not_another_actors_action_key(
+    client: Any, session_factory: Any, auth_cookies: Any, fake: FakeDagster
+) -> None:
+    admin = await _user(session_factory, ["user", "admin"])
+    cookies = auth_cookies(admin)
+    failed = fake.add_run("target_job", "FAILURE")
+    unrelated = fake.add_run("other_job", "FAILURE")
+    key = _key()
+    fake.add_run(
+        "other_job",
+        "STARTED",
+        tags={
+            ops_dagster.SOURCE_RUN_TAG: unrelated,
+            "kortravel/action_id": key,
+            "kortravel/actor": str(uuid.uuid4()),
+        },
+    )
+    fake.fail_next.add("KtOpsReexecuteRun")
+    response = await _act(
+        client, cookies, {"action": "run.reexecute", "target": {"kind": "run", "id": failed}}, key
+    )
+    assert response.status_code == 202, response.text
+    assert response.json()["data"]["result"] == "unknown"
+    status = await client.get(f"/admin/ops/actions/{key}", cookies=cookies)
+    assert status.json()["data"]["result"] == "unknown"
+
+
+async def test_cancelled_action_preserves_lease_for_reconciliation(
+    client: Any, session_factory: Any, auth_cookies: Any, fake: FakeDagster, monkeypatch: Any
+) -> None:
+    admin = await _user(session_factory, ["user", "admin"])
+    cookies = auth_cookies(admin)
+    active = fake.add_run("target_job", "STARTED")
+    key = _key()
+
+    def interrupted(params: dict[str, Any]) -> dict[str, Any]:
+        fake.runs[params["runId"]]["status"] = "CANCELING"
+        raise asyncio.CancelledError
+
+    monkeypatch.setattr(fake, "_KtOpsTerminateRun", interrupted)
+    with pytest.raises(RuntimeError, match="No response returned"):
+        await _act(
+            client,
+            cookies,
+            {
+                "action": "run.cancel",
+                "target": {"kind": "run", "id": active},
+                "reason": "요청 종료 중 취소 시험",
+            },
+            key,
+        )
+    assert (
+        await _scalar(
+            session_factory,
+            f"SELECT state FROM {SCHEMA}.ops_action WHERE action_id = CAST(:k AS uuid)",
+            k=key,
+        )
+        == "in_progress"
+    )

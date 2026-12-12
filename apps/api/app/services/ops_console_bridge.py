@@ -42,6 +42,8 @@ _log = logging.getLogger("pinvi.ops_console.bridge")
 
 INSTIGATOR_INTERVAL_SECONDS = 60.0
 SWEEP_INTERVAL_SECONDS = 60.0
+BRIDGE_SHUTDOWN_SECONDS = 5.0
+TERMINAL_STATUSES = frozenset({"SUCCESS", "FAILURE", "CANCELED"})
 
 
 class PinviDagsterBridge(DagsterBridge):
@@ -55,14 +57,52 @@ class PinviDagsterBridge(DagsterBridge):
         self._instigators: dict[tuple[str, str], tuple[str, str | None]] = {}
         self._next_instigator = 0.0
         self._next_sweep = 0.0
+        self._terminal: dict[str, str] = {}
+        self._observed: dict[str, tuple[dict[str, Any] | None, list[dict[str, Any]]]] = {}
+
+    async def _fetch_runs(self, since: float) -> list[BridgeRun]:
+        runs = await super()._fetch_runs(since)
+        # 로그가 여러 poll에 걸친 종료 run은 updatedAfter 읽기에서 먼저 벗어날 수 있다.
+        async with self.engine.connect() as db:
+            rows = await db.execute(
+                text(
+                    f"SELECT run_id, status FROM {SCHEMA}.ops_bridge_run "  # noqa: S608
+                    "WHERE NOT finished AND status IN ('SUCCESS', 'FAILURE', 'CANCELED')"
+                )
+            )
+            self._terminal = {row.run_id: row.status for row in rows}
+        for run in runs:
+            if run.status in TERMINAL_STATUSES:
+                self._terminal[run.run_id] = run.status
+            else:
+                self._terminal.pop(run.run_id, None)
+        return runs
+
+    async def _fetch_logs(
+        self, run_id: str, cursor: str | None
+    ) -> tuple[list[dict[str, Any]], str | None, int, bool]:
+        result = await super()._fetch_logs(run_id, cursor)
+        status = self._terminal.get(run_id)
+        if status is not None and not result[3]:
+            # fenced transaction을 열기 전에 상세를 읽으므로 상위 시간 초과가 DB 잠금을 늘리지 않는다.
+            detail = await ops_failures.fetch_run(self.graphql, run_id)
+            failure_events = (
+                await ops_failures.fetch_failure_events(self.graphql, run_id)
+                if detail and status in ("FAILURE", "CANCELED")
+                else []
+            )
+            self._observed[run_id] = (detail, failure_events)
+        return result
 
     async def _record_finished(self, db: AsyncConnection, run: BridgeRun) -> None:
-        alert = await ops_failures.record_run_finished(db, run, self.graphql)
+        detail, failure_events = self._observed[run.run_id]
+        alert = await ops_failures.record_run_finished(db, run, detail, failure_events)
         if alert is not None:
             self._alerts.append(alert)
 
     async def poll_once(self) -> BridgeStats | None:
         self._alerts = []
+        self._observed.clear()
         try:
             stats = await super().poll_once()
         except Exception as exc:
@@ -70,6 +110,7 @@ class PinviDagsterBridge(DagsterBridge):
             if self.epoch is not None and not isinstance(exc, Fenced):
                 await self._health("unavailable", ops_dagster.unavailable_reason(exc))
             raise
+        self._observed.clear()
         alerts, self._alerts = self._alerts, []
         if stats is None:
             return None
@@ -225,6 +266,7 @@ async def ops_dagster_lifespan(_app: FastAPI) -> AsyncIterator[None]:
     stop = asyncio.Event()
     task: asyncio.Task[None] | None = None
     leader: AsyncEngine | None = None
+    bridge: PinviDagsterBridge | None = None
     if settings.pinvi_ops_bridge_enabled:
         leader = leader_engine()
         bridge = build_bridge(ops_dagster.state.bridge_executor, leader=leader)
@@ -234,7 +276,13 @@ async def ops_dagster_lifespan(_app: FastAPI) -> AsyncIterator[None]:
     finally:
         stop.set()
         if task is not None:
-            await asyncio.gather(task, return_exceptions=True)
+            try:
+                await asyncio.wait_for(asyncio.shield(task), timeout=BRIDGE_SHUTDOWN_SECONDS)
+            except TimeoutError:
+                task.cancel()
+                await asyncio.gather(task, return_exceptions=True)
+        if bridge is not None:
+            await bridge.step_down()
         if leader is not None:
             with contextlib.suppress(Exception):
                 await leader.dispose()

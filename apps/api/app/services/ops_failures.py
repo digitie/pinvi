@@ -311,14 +311,12 @@ SIGNATURE_COLUMNS = (
 
 
 async def record_run_finished(
-    db: AsyncConnection, run: BridgeRun, graphql: Any
+    db: AsyncConnection,
+    run: BridgeRun,
+    detail: dict[str, Any] | None,
+    failure_events: list[dict[str, Any]],
 ) -> PendingAlert | None:
-    """run 요약 upsert + (실패면) 서명·발생·전달 행 + 원장 이벤트. 보낼 경보가 있으면 돌려준다.
-
-    Dagster 불통(`DagsterUnavailable`)은 그대로 올린다 — 브리지가 이 주기 전체를 rollback하고 다음 주기에 다시
-    한다(이벤트·요약을 잃지 않는다). run이 지워졌거나 위치 밖이면 브리지가 아는 값만으로 요약을 남긴다.
-    """
-    detail = await fetch_run(graphql, run.run_id)
+    """미리 읽은 run 상세로 요약·실패 서명·경보 전달 행을 같은 트랜잭션에 적는다."""
     tags = ops_dagster.tag_map(detail) if detail else {}
     parent = detail.get("parentRunId") if detail else None
     trigger_kind, trigger_name = trigger_of(tags, parent)
@@ -334,7 +332,6 @@ async def record_run_finished(
     alert: PendingAlert | None = None
     events: list[dict[str, Any]] = []
     if run.status in ("FAILURE", "CANCELED"):
-        failure_events = await fetch_failure_events(graphql, run.run_id) if detail else []
         facts = failure_facts(run.status, tags, failure_events)
         signature, components = compute_signature(run.location, run.job_name, run.status, facts)
         at = ended or facts.at or datetime.now(UTC)
