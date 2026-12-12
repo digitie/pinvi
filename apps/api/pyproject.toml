@@ -6,7 +6,7 @@ requires-python = ">=3.12"
 license = { text = "MIT" }
 
 dependencies = [
-  "kor-travel-common[http] @ git+https://github.com/digitie/kor-travel-common.git@df280c0ff29882564ce7018473477068b094a9ad#subdirectory=packages/py/kor-travel-common",
+  "kor-travel-common[http] @ git+https://github.com/digitie/kor-travel-common.git@cda3c1a7fcdc64acde9a2ab6b2cfeebf35bc73c1#subdirectory=packages/py/kor-travel-common",
   "fastapi==0.165.0",
   "uvicorn[standard]==0.54.0",
   "pydantic==2.14.4",
