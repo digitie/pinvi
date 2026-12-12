@@ -37,3 +37,33 @@ def test_pinvi_path_tokens_and_sig_are_redacted() -> None:
         url = _redacted_url(httpx.URL(raw))
         assert secret not in url, url
         assert "SECRET5" not in url
+
+
+def test_redaction_failure_never_reaches_the_http_call(monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    """가림은 `record_call`의 예외 격리 밖(인자 계산)에서 돈다 — 실패해도 업무 호출을 깨지 않고 URL을 남기지 않는다."""
+    import asyncio
+
+    from app.core import ops_console
+    from app.middleware.api_call_logging import (
+        REDACTION_FAILED_URL,
+        ApiCallLoggingClient,
+        api_call_event_hooks,
+    )
+
+    def boom(_text: str) -> str:
+        raise RuntimeError("redactor bug")
+
+    monkeypatch.setattr(ops_console.OPS_REDACTOR, "redact_text", boom)
+    submitted: list[dict[str, object]] = []
+    monkeypatch.setattr(ops_console.call_sink, "submit", submitted.append)
+
+    async def run() -> int:
+        transport = httpx.MockTransport(lambda request: httpx.Response(204, request=request))
+        async with ApiCallLoggingClient(
+            transport=transport, event_hooks=api_call_event_hooks(provider="t")
+        ) as client:
+            response = await client.get("https://upstream.example.test/v1/x?key=secret")
+        return response.status_code
+
+    assert asyncio.run(run()) == 204
+    assert [record["url"] for record in submitted] == [REDACTION_FAILED_URL]
