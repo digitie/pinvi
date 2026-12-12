@@ -67,3 +67,44 @@ def test_redaction_failure_never_reaches_the_http_call(monkeypatch) -> None:  # 
 
     assert asyncio.run(run()) == 204
     assert [record["url"] for record in submitted] == [REDACTION_FAILED_URL]
+
+
+def test_redaction_failure_keeps_stream_and_transport_error_paths(monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    """stream 응답(끝까지·조기 close)과 전송 오류 경로도 가림 실패로 깨지지 않고, 원래 예외가 그대로 오른다."""
+    import asyncio
+
+    import pytest
+
+    from app.core import ops_console
+    from app.middleware.api_call_logging import (
+        REDACTION_FAILED_URL,
+        ApiCallLoggingClient,
+        api_call_event_hooks,
+    )
+
+    def boom(_text: str) -> str:
+        raise RuntimeError("redactor bug")
+
+    monkeypatch.setattr(ops_console.OPS_REDACTOR, "redact_text", boom)
+    submitted: list[dict[str, object]] = []
+    monkeypatch.setattr(ops_console.call_sink, "submit", submitted.append)
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/down":
+            raise httpx.ConnectError("refused", request=request)
+        return httpx.Response(200, content=b"x" * 64, request=request)
+
+    async def run() -> None:
+        async with ApiCallLoggingClient(
+            transport=httpx.MockTransport(handler), event_hooks=api_call_event_hooks(provider="t")
+        ) as client:
+            async with client.stream("GET", "https://u.example.test/full") as response:
+                assert await response.aread() == b"x" * 64
+            async with client.stream("GET", "https://u.example.test/early"):
+                pass
+            with pytest.raises(httpx.ConnectError):
+                await client.get("https://u.example.test/down")
+
+    asyncio.run(run())
+    assert [record["url"] for record in submitted] == [REDACTION_FAILED_URL] * 3
+    assert submitted[2]["error_class"] == "httpx.ConnectError"
