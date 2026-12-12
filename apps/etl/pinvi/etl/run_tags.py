@@ -34,11 +34,11 @@ from kortravelcommon.dagster import RecoveryPolicy
 
 PINVI_PROJECT = "pinvi"
 PINVI_LOCATION_NAME = "pinvi.etl.definitions"
-# 실제 발송은 API worker 소유다. 이 다섯 job은 읽기 전용 관측이다.
+# 실제 발송은 API worker 소유다. 이 네 job은 읽기 전용 관측이다(outbox 점검 job은 email·telegram
+# 점검 둘을 담는다).
 INFRA_RETRY_JOBS = frozenset(
     {
-        "pinvi_email_outbox_job",
-        "pinvi_telegram_system_outbox_job",
+        "pinvi_outbox_watch_job",
         "pinvi_pii_retention_job",
         "pinvi_location_log_archive_job",
         "pinvi_weather_retention_horizon_job",

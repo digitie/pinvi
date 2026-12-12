@@ -6,6 +6,7 @@
 
 - [/] T-COMMON-20261111 — 원 A OCI/ENV source 동등성+validSHA 음성검사 수정, 원 B CI경로 green. 같은 final head 원 A/B closure·actual image CI 확인. SDK4 latest/필수Doctor20·main476 bounded merge 뒤 fresh hosted export/smoke·web CI 확인. C11 actual7종297파일·원장/lock/guard·unit527·type/Doctor0 검증. N150 새 production 전체browser209/0/기존flagSKIP4·canvas3·restore2 PASS. 소비자 독립2리뷰·정확 HEAD CI·merge·부모 go 및 이미지 배포. 근거: docs/reports/common-unification-20261111.md.
 
+- [/] T-DAGSTER-RUN-COST — Common py dev5 채택과 공유 Dagster tick·run 줄이기(outbox 점검 job 통합·in-process, planner 5분, run failure sensor 120초, 인프라 재시도 sensor 하나 = Common T-484a) + pinvi-api Prometheus 정리 진입점 이동. 남은 것: 머지 → API→ETL 배포 → 24시간 뒤 tick/run·sensor 상태 확인(journal 2026-12-12).
 - [/] #636/#638 — PR688 일정 수동 전송·사용자 opt-in 일간/주간 예약의 최종 WSL UI·두 전문 적대리뷰·정확HEAD CI 후 일반 merge. 운영·실수신자 전송 없음.
 - [/] T-WEATHER-DAILY-DIRECT — Map `daily_summaries` 퇴역 1단계(weather `docs/design/weather-detail-state-cache.md` §9): trip view·해석기의 세 구간 요약을 weather service 표면 직결로(PR #862). 남은 것: 머지 → PinVi 배포(pinvi-api `PINVI_KOR_TRAVEL_WEATHER_SERVICE_TOKEN` 전제) → Map 접근 로그 `sections=daily_summaries` 0건·`sections` 없는 `/nearest` 0건 확인(`docs/integrations/kor-travel-weather.md` §10.6) → Map에 2단계(`T-STATE-WEATHER-DAILY-RETIRE`) 착수 가능 통보.
 - [ ] **T-EXPO-RN-0882**: Expo SDK 58 patch가 `react-native` 0.88.2를 기대한다. Common `frontend-dependencies.json`이 0.88.2를 승격하면 `apps/mobile/package.json`의 `expo.install.exclude`에서 `react-native`를 빼고 root·mobile 핀·`scripts/check-mobile-styling.mjs`를 올린다(2026-12-12 Expo 정렬 PR).
@@ -134,7 +135,7 @@ run-m05-isolated-e2e-once → activation attestation`이 재실행된 기록이 
 ## 사용자 요청: 공통화 재조사 (2026-11-17)
 
 - [ ] T-383 — kor-travel-common 공통화 재조사 계획의 PinVi 소유 task 추적. Common `T-424`(guard 호출 SHA를 Common이 지정한 채택 커밋으로 갱신, Common `T-024` 뒤)와
-      `T-484a`(ETL의 job별 인프라 재시도 sensor 5개를 1개로. API의 정적 sensor 목록 `PINVI_ETL_SENSORS`와 관리자 화면, api→etl 배포 순서가 함께 바뀐다. 급하지 않다) 둘이다.
+      `T-484a`(ETL의 job별 인프라 재시도 sensor 5개를 1개로 — T-DAGSTER-RUN-COST PR에서 구현, 배포 확인 남음) 둘이다.
       범위·수용 기준·되돌리기는 Common 저장소 `docs/tasks/`의 두 상세 파일과 `docs/plan/commonization-plan-2026-11-17.md`이 정본이며 여기 복제하지 않는다.
       Common `T-025`(ui·tokens patch 릴리스) 전에 `T-424`가 병합되지 않으면 그날 ui·tokens를 재vendor해야 한다. Common은 `T-424` 병합을 그 릴리스의 외부 선행으로 뒀다.
       관리자 부품 묶음은 선택형 패키지(`@kor-travel/admin-kit`)로 나오므로 그 묶음 때문에 PinVi가 할 일은 없다. Manager compose의 pinvi-api healthcheck 교체(Common `T-486a`)는 Manager 저장소 작업이다.

@@ -1973,11 +1973,11 @@ code location repository/job/asset/schedule, 최근 run 상태를 live snapshot�
       {
         "name": "__repository__",
         "location_name": "pinvi.etl.definitions",
-        "jobs": [{ "name": "pinvi_email_outbox_job", "is_job": true }],
+        "jobs": [{ "name": "pinvi_outbox_watch_job", "is_job": true }],
         "schedules": [
           {
-            "name": "pinvi_email_outbox_schedule",
-            "job_name": "pinvi_email_outbox_job",
+            "name": "pinvi_outbox_watch_schedule",
+            "job_name": "pinvi_outbox_watch_job",
             "cron_schedule": "*/15 * * * *",
             "execution_timezone": "Asia/Seoul",
             "status": "RUNNING",
@@ -1992,7 +1992,7 @@ code location repository/job/asset/schedule, 최근 run 상태를 live snapshot�
       {
         "run_id": "pinvi-run-1",
         "status": "SUCCESS",
-        "job_name": "pinvi_email_outbox_job",
+        "job_name": "pinvi_outbox_watch_job",
         "start_time": 1781190000,
         "end_time": 1781190010,
         "update_time": 1781190010,
@@ -2008,8 +2008,7 @@ code location repository/job/asset/schedule, 최근 run 상태를 live snapshot�
     ],
     "jobs": [
       { "name": "kasi_special_days_job", "trigger": "schedule" },
-      { "name": "pinvi_email_outbox_job", "trigger": "schedule" },
-      { "name": "pinvi_telegram_system_outbox_job", "trigger": "schedule" },
+      { "name": "pinvi_outbox_watch_job", "trigger": "schedule" },
       { "name": "pinvi_pii_retention_job", "trigger": "schedule" },
       { "name": "pinvi_location_log_archive_job", "trigger": "schedule" },
     ],
@@ -2022,15 +2021,8 @@ code location repository/job/asset/schedule, 최근 run 상태를 live snapshot�
         "status": "configured",
       },
       {
-        "name": "pinvi_email_outbox_schedule",
-        "job_name": "pinvi_email_outbox_job",
-        "cron_schedule": "*/15 * * * *",
-        "execution_timezone": "Asia/Seoul",
-        "status": "configured",
-      },
-      {
-        "name": "pinvi_telegram_system_outbox_schedule",
-        "job_name": "pinvi_telegram_system_outbox_job",
+        "name": "pinvi_outbox_watch_schedule",
+        "job_name": "pinvi_outbox_watch_job",
         "cron_schedule": "*/15 * * * *",
         "execution_timezone": "Asia/Seoul",
         "status": "configured",

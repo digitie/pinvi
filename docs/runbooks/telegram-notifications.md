@@ -34,8 +34,8 @@ Bot API의 양의 retry_after와 backoff를 오류 관측 시각부터 적용한
 
 ## planner run gate (2026-11-24)
 
-- schedule tick은 매분 그대로다(사용자가 고른 KST 분·특보 30분 창). tick마다 `GET /internal/telegram/plan/pending`을 먼저 불러 `due`일 때만 run을 띄운다. 동의 사용자가 없거나 이미 적재를 마친 분에는 tick이 SKIPPED로 끝나고 run이 생기지 않는다(이전에는 하루 약 1,400 run, 공유 plane run의 절반).
-- 특보 동의 사용자의 여행 기간에는 새 발표 여부를 weather에 물어야 하므로 매분 run이 뜬다. 이건 의도다.
+- schedule tick은 5분마다 + 매시 59분이다(`2-59/5,59 * * * *`, 2026-12-12 매분에서 바꿈 — 24시간 1,440 tick이 전부 SKIPPED였다). 일간·주간 예약은 같은 날 `send_time`이 지난 첫 tick에 적재하므로 최대 4분 59초 늦다. 59분 tick이 없으면 23:58·23:59 예약은 그날 tick이 없어 오지 않는다. 특보는 kor-travel-weather 특보 수집(`*/5`)이 끝난 2분 뒤에 본다 — 매분 tick도 새 발표를 5분보다 빨리 보지 못했다. tick마다 `GET /internal/telegram/plan/pending`을 먼저 불러 `due`일 때만 run을 띄운다. 동의 사용자가 없거나 이미 적재를 마친 분에는 tick이 SKIPPED로 끝나고 run이 생기지 않는다(이전에는 하루 약 1,400 run, 공유 plane run의 절반).
+- 특보 동의 사용자의 여행 기간에는 새 발표 여부를 weather에 물어야 하므로 tick마다(5분) run이 뜬다. 이건 의도다.
 - 점검 실패(연결 오류·5xx·형식 오류)와 점검 경로가 없는 옛 API(404)는 run을 띄운다. API가 죽어 있으면 planner run이 실패해 `pinvi_run_failure_sensor` 통지가 그대로 나간다. tick 로그에 `알림 planner 점검 …`이 반복되면 API 쪽을 본다.
 - 판정 범위가 planner보다 좁아지면 알림을 놓친다. 두 조건은 `app.services.telegram_planner`의 `pending_work`와 `plan_user`/`prepare_weather`에 있고 `tests/integration/test_telegram_planner_pending.py`가 묶는다.
 
@@ -43,7 +43,7 @@ Bot API의 양의 retry_after와 backoff를 오류 관측 시각부터 적용한
 
 0105 뒤 0106을 적용한다. 세 nullable 열(`telegram_notification_preferences.last_planned_at`, `telegram_notification_deliveries.claim_token`, `telegram_notifications.body_purged_at`)과 부분 index 하나만 추가하므로 이전 코드와 함께 동작한다(forward-safe). 신규 테이블이 없어 runtime ACL 대상은 그대로다.
 
-- **planner 단일 실행·시간 예산.** `/internal/telegram/plan`은 DB session advisory lock으로 한 번에 하나만 돈다. 이전 실행이 남아 있으면(예: Dagster 호출 120초 timeout 뒤에도 API 요청이 계속 도는 경우) 새 tick은 `skipped: 1`로 바로 끝난다. 한 tick은 `PINVI_TELEGRAM_PLANNER_BUDGET_SECONDS`(기본 60초) 안에서만 사용자를 처리하고 남은 사용자는 `deferred`로 다음 tick에 넘긴다. 다음 tick은 가장 오래 기다린 사용자(`last_planned_at`)부터 시작하므로 뒤 사용자가 굶지 않는다. 중복 방지는 기존 발생키(unique)가 그대로 맡는다. Dagster asset 메타데이터에 `processed`·`deferred`·`skipped`가 실린다. 잠금 연결은 요청 pool 밖의 전용 연결이며, 연결이 tick 도중 끊겨 두 tick이 겹쳐도 발생키가 중복 적재를 막는다.
+- **planner 단일 실행·시간 예산.** `/internal/telegram/plan`은 DB session advisory lock으로 한 번에 하나만 돈다. 이전 실행이 남아 있으면(예: Dagster 호출 300초 timeout 뒤에도 API 요청이 계속 도는 경우) 새 tick은 `skipped: 1`로 바로 끝난다. 한 tick은 `PINVI_TELEGRAM_PLANNER_BUDGET_SECONDS`(기본 240초 — tick이 5분마다라 매분 60초 시절과 같은 순환 속도) 안에서만 사용자를 처리하고 남은 사용자는 `deferred`로 다음 tick에 넘긴다. 다음 tick은 가장 오래 기다린 사용자(`last_planned_at`)부터 시작하므로 뒤 사용자가 굶지 않는다. 중복 방지는 기존 발생키(unique)가 그대로 맡는다. Dagster asset 메타데이터에 `processed`·`deferred`·`skipped`가 실린다. 잠금 연결은 요청 pool 밖의 전용 연결이며, 연결이 tick 도중 끊겨 두 tick이 겹쳐도 발생키가 중복 적재를 막는다.
 - **사용자 공정 drain.** worker는 한 바퀴(최대 batch 50)마다 사용자별 순번(window function)으로 처리 순서를 정한다 — 모든 대기 사용자의 첫 chunk가 나간 뒤 두 번째 chunk가 나간다. 한 사용자의 backlog가 먼저 쌓여 있어도 다른 사용자의 기한 있는 특보·브리프는 첫 바퀴 안에 나간다(대기 사용자가 50명을 넘으면 각자의 가장 오래된 chunk 순). 다른 사용자가 없으면 한 사용자가 한 바퀴를 다 쓴다. 한 건의 오류는 같은 바퀴의 다른 건을 멈추지 않는다.
 - **전송 중 잠금 해제.** 정책 확인(동의·소유권·계정·대상 generation·날짜)은 claim transaction에서 Trip→User→대상 잠금으로 하고, 보낼 chunk와 대상을 고정한 뒤 60초 lease(`claim_token`)를 commit해 잠금을 모두 푼 다음 Telegram을 호출한다. 결과는 새 transaction에서 같은 token·pending일 때만 기록하고, 그 사이 재검증·삭제·비활성화된 대상의 상태는 덮어쓰지 않는다. 느린 Telegram 응답이 여행 편집·동의 철회를 막지 않는다. 대신 정책 확인 commit 뒤 전송 직전 사이의 철회는 이미 결정된 그 한 chunk를 막지 못한다(전송 중 철회와 같은 창). 프로세스가 결과 기록 전에 죽으면 lease가 끝난 뒤 다시 보내며, 이는 기존 "수락 뒤 ACK 유실" 중복 가능성과 같다. worker 취소는 lease를 즉시 돌려준다.
 - **본문 보존 기한.** 대기 중 전송이 없는 알림은 생성 뒤 `PINVI_TELEGRAM_NOTIFICATION_RETENTION_DAYS`(기본 30일)가 지나면 API worker가 1시간마다(기동 직후 1회 포함, 한 번에 최대 500건×20) 본문(chunks)을 같은 개수의 빈 문자열로 바꾸고, 예약 스냅샷과 전송 오류 상세 문구를 지운다. 발생키·분류·상태·시각·오류 코드·`body_purged_at`은 중복 방지와 감사용으로 남는다. 발송 내역 화면은 상태·진행률을 그대로 보여 준다.
