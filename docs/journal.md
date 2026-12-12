@@ -1,3 +1,15 @@
+## 2026-12-12 (claude) — live E2E 4건 모바일 popup 흐름 정렬(`claude/e2e-mobile-popup-flow`, 테스트 전용)
+
+- 출처: 2026-11-30 #820 / ADR-056 개정(모바일 마커 탭도 미리보기 popup 먼저, '상세보기'로 시트, 모바일 시트 닫기 = 선택 종료) 뒤
+  live catalog의 모바일 가정이 남은 4건이 실패했다 — CORE-048·CORE-023·CORE-025·SRCH-038.
+- CORE-048: 두 화면 모두 탭 → `feature-map-popup`, 모바일은 `openFeatureDetailFromPopup` 뒤 시트가 열린 동안 `.maplibregl-popup` 0개.
+  낡은 주석("모바일은 상세 시트만(CORE-045)")을 고쳤다.
+- CORE-023: 모바일 분기 제거 — 두 project 모두 탭 → popup detail-card 요청 → `feature-map-detail-open` → 상세 detail-card 요청 + 본문.
+- CORE-025: 모바일 A 탭 → `openFeatureDetailFromPopup` → Escape → 시트 0개·`feature-map-popup` 0개(남은 popup 닫기 단계 제거).
+- SRCH-038: 모바일은 × 뒤 popup이 없음을 확인하고 `searchPickOpenDetail`로 다시 연 뒤 Escape. 데스크톱은 남은 popup의 상세보기로 재열기 그대로.
+- catalog `core.yaml`·`search.yaml` 단계/기대값 갱신(INDEX 제목 변화 없음). 제품 코드 변경 없음.
+- 남은 drift: CORE-045(모바일 "상세 시트만") 자체도 같은 개정과 어긋나 보이나 이번 범위 밖이다.
+
 ## 2026-12-12 (claude) — Expo SDK 58 patch 정렬(expo-doctor 외부 drift 재발, `claude/mobile-expo-sdk58-align`)
 
 - 출처: Expo가 SDK 58 patch를 다시 내 required `mobile-doctor`(expo-doctor 1.20.2)가 코드 변경 없이 실패했다(H1 B #865 —
