@@ -384,13 +384,13 @@
     - account: test@test.com
   data_sources: [map:*, weather:map-rest]
   steps:
-    - /map → 마커 선택 → 상세보기 → feature-detail-card-body 시간 측정, weather 응답 시간 기록
+    - /map → 마커 선택(데스크톱·모바일 모두 미리보기 popup) → 상세보기 → feature-detail-card-body 시간 측정, weather 응답 시간 기록
   expected:
     - 3000ms 안에 해당 detail-card HTTP 응답과 UI가 일치한다. 200이면 선택 ID·kind·본문, 503이면 FEATURE_SERVICE_UNAVAILABLE와 공개 오류 안내를 확인한다.
   cleanup: [없음]
   automation: scripted
   spec: specs/core/core-resilience.live.spec.ts#CORE-023
-  notes: '#669/#674. 서버 전체 예산은 2.5초이며 이 카탈로그의 3초는 실제 브라우저 관측 기준이다. 날씨 지연 독립성은 WSL의 제어된 외부 HTTP 지연으로 별도 검증한다.'
+  notes: '#669/#674. 서버 전체 예산은 2.5초이며 이 카탈로그의 3초는 실제 브라우저 관측 기준이다. 날씨 지연 독립성은 WSL의 제어된 외부 HTTP 지연으로 별도 검증한다. #820 / ADR-056 개정(2026-11-30) 뒤 모바일도 popup → 상세보기 경로라 모바일 분기를 없앴다.'
 
 - id: CORE-024
   title: 마커 팝업 상세 텍스트가 날씨 응답을 기다리지 않는다(#622, 팝업 경로)
@@ -417,13 +417,13 @@
     - data: viewport에 feature 핀 2개 이상
   data_sources: [map:*]
   steps:
-    - A 클릭 직후 B 클릭 → 2.5s 뒤에도 B 내용
+    - A 클릭 직후 B 클릭 → 2.5s 뒤에도 B 내용(모바일은 A popup → 상세보기 → Escape로 시트를 닫은 뒤 B)
   expected:
-    - 팝업/시트의 선택 ID·실제 detail-card 본문 ID = B, selected 1개
+    - 팝업의 선택 ID·실제 detail-card 본문 ID = B, selected 1개(모바일도 B 탭은 popup)
   cleanup: [없음]
   automation: scripted
   spec: specs/core/core-resilience.live.spec.ts#CORE-025
-  notes: '#674. 실제 B 본문 ID를 확인하고 데스크톱 팝업은 일반 클릭으로 닫는다. 네이티브 배경 닫기 뒤 같은 점·경로 재선택은 WSL 실제 UI에서 별도 검증한다. #686 — 확대·선택 이동 뒤 in-bounds 재조회가 끝나기 전에 고른 핀이 DOM에서 떨어졌다(mobile). 마커 집합이 멈춘 뒤 고르고, 모바일 A 선택 뒤 B가 빠졌으면 A가 아닌 핀을 다시 고른다.'
+  notes: '#674. 실제 B 본문 ID를 확인하고 데스크톱 팝업은 일반 클릭으로 닫는다. 네이티브 배경 닫기 뒤 같은 점·경로 재선택은 WSL 실제 UI에서 별도 검증한다. #686 — 확대·선택 이동 뒤 in-bounds 재조회가 끝나기 전에 고른 핀이 DOM에서 떨어졌다(mobile). 마커 집합이 멈춘 뒤 고르고, 모바일 A 선택 뒤 B가 빠졌으면 A가 아닌 핀을 다시 고른다. #820 / ADR-056 개정 — 모바일 A 탭도 popup이 먼저라 상세보기로 시트를 열고, Escape로 닫으면 선택이 끝나 feature-map-popup 0개.'
 
 - id: CORE-026
   title: 빠른 pan 중 in-bounds 요청 취소·대체 — 로딩 종료·오류 없음
@@ -605,19 +605,22 @@
   spec: specs/core/core-map-markers.live.spec.ts#CORE-044
 
 - id: CORE-045
-  title: (모바일) 탐색 지도 장소를 누르면 상세 시트만 — 지도 팝업과 이중 표시 없음
+  title: (모바일) 탐색 지도 장소를 누르면 미리보기 popup 먼저, 상세보기로 시트 — 지도 팝업과 이중 표시 없음
   priority: P1
   tags: [mobile]
   preconditions:
     - account: test@test.com
   data_sources: [map:heritage]
   steps:
-    - /map → 화면 안 feature 마커 탭
+    - /map → 화면 안 feature 마커 탭 → popup '상세보기' → Escape
   expected:
-    - feature-detail-modal 표시, .maplibregl-popup 0개
+    - 탭 직후 feature-map-popup 표시·feature-detail-modal 0개
+    - 상세보기 뒤 feature-detail-modal 표시, .maplibregl-popup 0개
+    - Escape 뒤 시트 0개·.maplibregl-popup 0개(모바일 시트 닫기 = 선택 종료)
   cleanup: [여행 삭제]
   automation: scripted
   spec: specs/core/core-map-markers.live.spec.ts#CORE-045
+  notes: '#820 / ADR-056 개정(2026-11-30) — 예전 "탭하면 상세 시트만" 흐름에서 popup 먼저 흐름으로 바뀌었다.'
 
 - id: CORE-046
   title: 탐색 지도(/map) 내 위치 버튼 — 따라가기 모드, 지도를 끌면 해제, 다시 누르면 복귀
@@ -663,7 +666,7 @@
     - 마커 루트 .maplibregl-marker.explore-map-marker(role=button, aria-label=이름, data-interaction-id=feature:<id>)
     - circle-place-marker-dot 22px 원 + 안에 [data-maki-icon], circle-place-marker-label에 이름(배경·테두리·그림자 없음, 원 오른쪽)
     - place-weather-glyph 0개, legend data-marker-size=22·data-marker-label=true
-    - 데스크톱 feature-map-popup + legend data-marker-selected=true / 모바일 feature-detail-modal + .maplibregl-popup 0개
+    - 두 화면 모두 feature-map-popup 먼저(#820 / ADR-056 개정) — 데스크톱 legend data-marker-selected=true / 모바일 상세보기 → feature-detail-modal + 시트가 열린 동안 .maplibregl-popup 0개
   cleanup: [없음]
   automation: scripted
   spec: specs/core/core-map-fullscreen.live.spec.ts#CORE-048
