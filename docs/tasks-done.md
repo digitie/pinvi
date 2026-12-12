@@ -1,5 +1,18 @@
 # tasks-done.md — 완료·아카이브
 
+## 2026-12-12 — T-JOURNAL-FRAGMENTS journal·CHANGELOG 조각 + 머지 순서 접기
+
+- [x] Map tasks-rule §9 방식 이식([#876](https://github.com/digitie/pinvi/pull/876), `766ce8f1`): PR은
+  `docs/journal.d/`·`changelog.d/` 조각만 더하고 `scripts/assemble_fragments.py --apply` 접기 PR이 정본에 접는다.
+  필수 게이트가 `doc-fragments`(정본 직접 편집·resume `##` 추가 거절)를 늘 기다린다. 규칙 `docs/tasks-rule.md` §11.
+
+## 2026-12-12 — T-TRIP-DETAIL-COMPACT 여행 상세 패널 정보 밀도 개편 + 여행 기간 7일
+
+- [x] [#870](https://github.com/digitie/pinvi/pull/870)(`0b4f4251`): 일자 머리글 한 줄(큰 날짜(요일) 옆 n일차, 공휴일·주말
+  빨강), 일자 ⓘ(특일·날짜 예보·일출일몰, 예보 없으면 주황), 장소 날씨 요약 한 줄 유지, 여행 ⓘ(실시간 연결·기간·지역),
+  편집·복사·삭제 ⋯ 메뉴, 탭+동작 한 줄, 일자 추가는 목록 끝, 모바일 첫 화면은 펼친 목록, 여행 기간 상한 7일(일자 추가가
+  종료일을 상한 안에서 늘림). 적대 리뷰 2인·N150 mocked e2e 265/0·CI 통과. 남은 것: 배포.
+
 ## 2026-12-03 — T-REST-AREA-FUEL 휴게소 유가 prod 표시
 
 - [x] ① 상위 수정(Map c27b9427 휴게소 0615 연결 + identity, transport 휴게소 re-key) 배포 뒤 N150 live NEAR-046 통과 — 연결률
