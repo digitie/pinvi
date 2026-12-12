@@ -108,7 +108,7 @@ if [[ "$list_only" != "1" ]]; then
   if [[ ! -r "$env_file" ]]; then
     if [[ "$EUID" -ne 0 ]]; then
       echo "env file $env_file is not readable — re-running with sudo (SUDO_USER keeps the result dir)" >&2
-      exec sudo --preserve-env=PINVI_E2E_ENV_FILE,PINVI_E2E_TRS_TRIP_THROTTLE_MS,PINVI_E2E_TRS_PLACE_THROTTLE_MS,PINVI_E2E_RESULTS_ROOT,PINVI_LIVE_EXPECTED_REVISION,PINVI_PLAYWRIGHT_RUNNER_IMAGE,PINVI_PLAYWRIGHT_RUNNER_REPO_ROOT,HOME "$0" "${orig_args[@]}"
+      exec sudo --preserve-env=PINVI_E2E_ENV_FILE,PINVI_E2E_TRS_TRIP_THROTTLE_MS,PINVI_E2E_TRS_PLACE_THROTTLE_MS,PINVI_E2E_RESULTS_ROOT,PINVI_LIVE_EXPECTED_REVISION,PINVI_PLAYWRIGHT_RUNNER_IMAGE,PINVI_PLAYWRIGHT_RUNNER_REPO_ROOT,PINVI_PLAYWRIGHT_RUNNER_IO_GUARD,PINVI_PLAYWRIGHT_RUNNER_FORCE_NPM_CI,PINVI_PLAYWRIGHT_RUNNER_VOLUME_PREFIX,HOME "$0" "${orig_args[@]}"
     fi
     echo "error: env file $env_file is missing or unreadable" >&2
     exit 1

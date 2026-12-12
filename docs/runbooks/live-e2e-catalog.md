@@ -23,9 +23,23 @@ suite)·`playwright.admin-live.config.ts`(admin read-only matrix)와 분리된 �
 ## 1. 실행 (n150)
 
 러너는 다른 live suite 와 같은 게이트를 지난다 — exact checkout(`PINVI_LIVE_EXPECTED_REVISION`),
-clean worktree, digest-pinned Playwright image, fresh `npm ci`, host network. 결과는
+clean worktree, digest-pinned Playwright image, lockfile 검증 설치(아래), host network. 결과는
 `$HOME/pinvi-live-catalog-results/<YYYYMMDD-HHMMSS>/` 에 남는다(`html/index.html`, `results.json`,
 `artifacts/`, `shots/`). 결과 디렉터리는 mode 700 으로 만든다.
+
+**의존성 재사용·I/O 게이트 (2026-12-12)**: 매 실행 fresh `npm ci`가 n150 SATA SSD의 PSI io를 2분가량
+80–90%로 올려 IO 게이트(20%)를 넘기고 prod 적재와 부딪혔다. 이제 러너는
+
+- docker를 띄우기 전에 `~/io-guard.sh --wait`(PSI io full avg60 ≤ 20%)를 통과해야 시작한다
+  (`PINVI_PLAYWRIGHT_RUNNER_IO_GUARD`로 경로 지정, `off`로 끔. 가드가 없으면 note만 찍는다).
+- 설치 키 = sha256(package-lock.json + 추적되는 모든 package.json·.npmrc·vendor .tgz + Node/npm 버전 +
+  이미지 + 아키텍처). node_modules volume의 stamp(`node_modules/.pinvi-install-key`)가 키와 같고
+  `scripts/verify-node-modules-lock.mjs`가 트리 = lockfile(누락·버전·extraneous·workspace link)을 확인하면
+  `npm ci`를 건너뛴다(`playwright_runner_npm=reuse`). 아니면 `nice -n 19 ionice -c 3` + `--prefer-offline`으로
+  `npm ci` 후 같은 검사를 통과해야 stamp를 쓴다(`playwright_runner_npm=install`).
+- 검증된 Node tarball을 푼 exact Node+npm도 npm cache volume에 한 번만 만든다(매 실행 압축 해제 없음).
+- 같은 volume 접두어의 러너끼리는 설치를 배타 잠금, 테스트를 공유 잠금으로 직렬화한다.
+- 강제로 다시 깔려면 `PINVI_PLAYWRIGHT_RUNNER_FORCE_NPM_CI=1`. `SKIP_NPM_CI=1`(검사 없는 재사용)은 live 단계가 거절한다.
 
 ```bash
 cd ~/pinvi            # 검증할 체크아웃 (clean, HEAD = 실행할 revision)
@@ -323,7 +337,7 @@ env 1(SHR-027), 데이터/타이밍 2(SRCH-048 이벤트 없음, POI-032 마커 
 
 `@axe-core/playwright` 는 2026-11-10 apps/web devDependency(4.14.0)로 추가했다 — lockfile 은 n150 에서
 npm 12.0.1 전체 `npm install` 로 갱신해 무결성 검사(`scripts/check-lockfile-integrity.mjs`)를 통과시켰다.
-러너(`scripts/n150-playwright-runner.sh`)가 컨테이너 안에서 `npm ci` 를 하므로 별도 설치는 없다.
+러너(`scripts/n150-playwright-runner.sh`)가 컨테이너 안에서 의존성을 맞추므로 별도 설치는 없다(lockfile이 바뀐 실행만 `npm ci`).
 위 skip 집계의 'CORE-029(axe 미설치)' 는 그 이전 run 기록이다.
 
 ## 9. 실패 처리

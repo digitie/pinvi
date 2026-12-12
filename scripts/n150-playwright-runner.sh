@@ -23,7 +23,18 @@ Environment:
   PINVI_PLAYWRIGHT_RUNNER_IMAGE        Override Docker image.
   PINVI_PLAYWRIGHT_RUNNER_NETWORK      Docker network, default: host.
   PINVI_PLAYWRIGHT_RUNNER_REPO_ROOT    Repository root, default: script parent.
-  PINVI_PLAYWRIGHT_RUNNER_SKIP_NPM_CI  Set to 1 to reuse the node_modules volume.
+  PINVI_PLAYWRIGHT_RUNNER_SKIP_NPM_CI  Set to 1 to reuse the node_modules volume without the
+                                       lockfile check (local debugging only; live phases refuse it).
+  PINVI_PLAYWRIGHT_RUNNER_FORCE_NPM_CI Set to 1 to run npm ci even when the install key matches.
+  PINVI_PLAYWRIGHT_RUNNER_IO_GUARD     n150 I/O guard run before docker starts, default
+                                       $HOME/io-guard.sh (waits while PSI io full avg60 > 20%).
+                                       Set to "off" to skip; a missing guard only prints a note.
+
+Dependencies: node_modules lives in a named volume keyed by an install key (sha256 of
+package-lock.json, every tracked package.json/.npmrc/vendor .tgz, Node/npm version, image and
+arch). When the key stamp matches and scripts/verify-node-modules-lock.mjs confirms the tree
+equals the lockfile, npm ci is skipped. Otherwise npm ci runs under nice/ionice with
+--prefer-offline against the npm cache volume, then the tree is verified and the stamp written.
   PINVI_PLAYWRIGHT_RUNNER_VOLUME_PREFIX Named volume prefix, default: pinvi-playwright.
   PINVI_PLAYWRIGHT_RUNNER_TMPFS_SIZE   test-results/playwright-report tmpfs size,
                                        default: 1g (e.g. 512m, 2g). Raise this if a run
@@ -154,7 +165,7 @@ if [[ "$live_ui_requested" == "1" || "$generic_live_requested" == "1" ]]; then
     exit 1
   fi
   if [[ "$network" != "host" || "$skip_npm_ci" != "0" ]]; then
-    echo "error: every live UI phase requires host networking and a fresh npm ci" >&2
+    echo "error: every live UI phase requires host networking and a lockfile-verified npm install (SKIP_NPM_CI=1 is refused)" >&2
     exit 1
   fi
 fi
@@ -228,7 +239,7 @@ if [[ "${PINVI_M04_LIVE_E2E:-}" == "1" || -n "${PINVI_M04_UI_VERIFICATION_ID:-}"
     exit 1
   fi
   if [[ "$network" != "host" || "$skip_npm_ci" != "0" ]]; then
-    echo "error: M04 live UI requires host networking and a fresh npm ci" >&2
+    echo "error: M04 live UI requires host networking and a lockfile-verified npm install" >&2
     exit 1
   fi
   required_m04_env=(
@@ -265,7 +276,7 @@ if [[ -n "${PINVI_M05_UI_VERIFICATION_ID:-}" ]]; then
     exit 1
   fi
   if [[ "$network" != "host" || "$skip_npm_ci" != "0" ]]; then
-    echo "error: M05 live UI requires host networking and a fresh npm ci" >&2
+    echo "error: M05 live UI requires host networking and a lockfile-verified npm install" >&2
     exit 1
   fi
 fi
@@ -285,6 +296,42 @@ if [[ -f "$repo_root/.nvmrc" ]] && [[ "$(tr -d '[:space:]' < "$repo_root/.nvmrc"
   exit 1
 fi
 
+# 설치 키 — 매 실행 fresh `npm ci`가 n150 SATA SSD의 PSI io를 2분가량 80–90%로 올려(IO 게이트 20%)
+# prod 적재와 부딪혔다(2026-12-12). node_modules volume은 아래 키가 같고 트리가 lockfile과 같을 때만
+# 재사용한다. 키는 설치 결과를 정하는 입력 전부의 내용 해시다: package-lock.json, 추적되는 모든
+# package.json·.npmrc·vendor .tgz(file: 의존성), Node/npm 버전, 실행 이미지, 아키텍처.
+force_npm_ci="${PINVI_PLAYWRIGHT_RUNNER_FORCE_NPM_CI:-0}"
+if [[ "$force_npm_ci" != "0" && "$force_npm_ci" != "1" ]]; then
+  echo "error: PINVI_PLAYWRIGHT_RUNNER_FORCE_NPM_CI must be 0 or 1" >&2
+  exit 1
+fi
+install_inputs="$(
+  git -C "$repo_root" ls-files -z -- package-lock.json \
+    ':(glob)**/package.json' ':(glob)**/.npmrc' ':(glob)**/*.tgz' \
+    | LC_ALL=C sort -z | xargs -0 -r sha256sum --
+)" || install_inputs=""
+if [[ -z "$install_inputs" ]] || ! grep -q ' package-lock.json$' <<<"$install_inputs"; then
+  echo "error: could not hash package-lock.json and package manifests for the install key" >&2
+  exit 1
+fi
+install_key="$(
+  printf '%s\nnode=%s npm=%s image=%s arch=%s\n' "$install_inputs" \
+    "$runner_node_version" "$runner_npm_version" "$image" "$actual_arch" | sha256sum | cut -d' ' -f1
+)"
+
+# n150 I/O 가드: PSI io full avg60이 상한(기본 20%)을 넘는 동안 docker를 띄우지 않고 기다린다.
+io_guard="${PINVI_PLAYWRIGHT_RUNNER_IO_GUARD:-${HOME:-/nonexistent}/io-guard.sh}"
+if [[ "$io_guard" != "off" ]]; then
+  if [[ -x "$io_guard" ]]; then
+    if ! "$io_guard" --wait; then
+      echo "error: I/O guard $io_guard refused to start (exit 75); retry later or set PINVI_PLAYWRIGHT_RUNNER_IO_GUARD=off" >&2
+      exit 75
+    fi
+  else
+    echo "note: I/O guard $io_guard not found — starting without the PSI io check" >&2
+  fi
+fi
+
 docker_args=(
   run
   --rm
@@ -296,6 +343,8 @@ docker_args=(
   -e PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1
   -e PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
   -e PINVI_PLAYWRIGHT_RUNNER_SKIP_NPM_CI="$skip_npm_ci"
+  -e "PINVI_PLAYWRIGHT_RUNNER_FORCE_NPM_CI=$force_npm_ci"
+  -e "PINVI_PLAYWRIGHT_RUNNER_INSTALL_KEY=$install_key"
   -e "PINVI_PLAYWRIGHT_RUNNER_NODE_VERSION=$runner_node_version"
   -e "PINVI_PLAYWRIGHT_RUNNER_NPM_VERSION=$runner_npm_version"
   -e "PINVI_PLAYWRIGHT_RUNNER_NODE_SHA256_X64=$runner_node_sha256_x64"
@@ -448,6 +497,13 @@ node_dist="node-v${node_version}-linux-${node_arch}"
 node_cache=/tmp/.npm/_pinvi-node
 node_tarball="$node_cache/${node_dist}.tar.gz"
 mkdir -p "$node_cache"
+# 같은 volume을 쓰는 러너끼리: 준비·설치는 배타 잠금, 테스트 중에는 공유 잠금을 잡는다. 테스트가
+# 도는 동안 다른 러너가 node_modules를 지우고 다시 깔지 못한다.
+exec 9>/tmp/.npm/.pinvi-runner.lock
+if ! flock -n 9; then
+  echo "playwright_runner: waiting for another runner on the same volumes" >&2
+  flock 9
+fi
 if [[ ! -f "$node_tarball" ]] || ! printf "%s  %s
 " "$node_sha256" "$node_tarball" | sha256sum -c --status; then
   rm -f "$node_tarball"
@@ -462,25 +518,48 @@ if [[ ! -f "$node_tarball" ]] || ! printf "%s  %s
   fi
   mv -f "$node_part" "$node_tarball"
 fi
-node_root=/opt/pinvi-node
-mkdir -p "$node_root"
-tar -xzf "$node_tarball" -C "$node_root" --strip-components=1 --no-same-owner
+# 검증된 tarball을 풀고 exact npm을 얹은 Node는 cache volume에 한 번만 만든다(매 실행 ~200MB
+# 압축 해제·npm 전역 설치를 하지 않는다). ready 표식은 tarball SHA-256과 npm 버전이다.
+node_root="$node_cache/${node_dist}-npm${PINVI_PLAYWRIGHT_RUNNER_NPM_VERSION}"
+node_ready="${node_sha256} npm@${PINVI_PLAYWRIGHT_RUNNER_NPM_VERSION}"
+if [[ ! -f "$node_root/.pinvi-node-ready" || "$(cat "$node_root/.pinvi-node-ready")" != "$node_ready" ]]; then
+  rm -rf "$node_root" "$node_root.part"
+  mkdir -p "$node_root.part"
+  tar -xzf "$node_tarball" -C "$node_root.part" --strip-components=1 --no-same-owner
+  PATH="$node_root.part/bin:$PATH" "$node_root.part/bin/npm" install --global --no-audit --no-fund \
+    "npm@${PINVI_PLAYWRIGHT_RUNNER_NPM_VERSION}" >/dev/null
+  printf "%s\n" "$node_ready" > "$node_root.part/.pinvi-node-ready"
+  mv "$node_root.part" "$node_root"
+fi
 export PATH="$node_root/bin:$PATH"
 hash -r
 if [[ "$(node --version)" != "v${node_version}" ]]; then
   echo "error: expected Node v${node_version}, got $(node --version)" >&2
   exit 1
 fi
-npm install --global --no-audit --no-fund "npm@${PINVI_PLAYWRIGHT_RUNNER_NPM_VERSION}" >/dev/null
-hash -r
 if [[ "$(npm --version)" != "$PINVI_PLAYWRIGHT_RUNNER_NPM_VERSION" ]]; then
   echo "error: expected npm ${PINVI_PLAYWRIGHT_RUNNER_NPM_VERSION}, got $(npm --version)" >&2
   exit 1
 fi
 echo "playwright_runner_node=$(node --version) npm=$(npm --version)"
-if [[ "${PINVI_PLAYWRIGHT_RUNNER_SKIP_NPM_CI:-0}" != "1" ]]; then
-  npx --yes npm@12.0.1 ci --no-audit --no-fund --engine-strict
+# node_modules 재사용: 설치 키 stamp가 같고 트리가 package-lock.json과 같을 때만 npm ci를 건너뛴다.
+# 설치가 필요하면 nice/ionice(idle)로 낮춘 npm ci가 cache volume을 먼저 본다(--prefer-offline).
+install_key="$PINVI_PLAYWRIGHT_RUNNER_INSTALL_KEY"
+install_stamp=/work/node_modules/.pinvi-install-key
+if [[ "${PINVI_PLAYWRIGHT_RUNNER_SKIP_NPM_CI:-0}" == "1" ]]; then
+  echo "playwright_runner_npm=reuse-unchecked"
+elif [[ "${PINVI_PLAYWRIGHT_RUNNER_FORCE_NPM_CI:-0}" != "1" && -f "$install_stamp" \
+  && "$(cat "$install_stamp")" == "$install_key" ]] \
+  && node scripts/verify-node-modules-lock.mjs /work >/dev/null; then
+  echo "playwright_runner_npm=reuse key=${install_key:0:12}"
+else
+  rm -f "$install_stamp"
+  echo "playwright_runner_npm=install key=${install_key:0:12}"
+  nice -n 19 ionice -c 3 -t npm ci --no-audit --no-fund --engine-strict --prefer-offline
+  node scripts/verify-node-modules-lock.mjs /work
+  printf "%s\n" "$install_key" > "$install_stamp"
 fi
+flock -s 9
 test_status=0
 "$@" || test_status=$?
 
