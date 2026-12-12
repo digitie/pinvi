@@ -13,10 +13,10 @@ from app.clients.kor_travel_map_feature_reference_reconciliation import (
 )
 from app.clients.telegram import TelegramError
 from app.middleware.api_call_logging import close_api_call_logs
+from tests.ops_console_fixtures import RecordingCallWriter, short_error
 from tests.plain_http_fixtures import (
     CASES,
     FIXTURE_BOT,
-    RecordingFactory,
     Scenario,
     exercise,
     install_transport,
@@ -28,7 +28,7 @@ from tests.plain_http_fixtures import (
     "mode,error", [("connect", "ConnectError"), ("timeout", "ReadTimeout"), ("body", "ReadError")]
 )
 async def test_factory_failure_is_observed_and_redacted(monkeypatch, tmp_path, case, mode, error):
-    factory = RecordingFactory()
+    factory = RecordingCallWriter()
     scenario = Scenario(case, mode)
     install_transport(monkeypatch, scenario, factory)
     try:
@@ -42,19 +42,19 @@ async def test_factory_failure_is_observed_and_redacted(monkeypatch, tmp_path, c
         ):
             pass
     finally:
-        await close_api_call_logs(factory)
+        await close_api_call_logs()
     assert scenario.requests
     assert len(factory.rows) == len(scenario.requests), "transport failure has no response hook"
-    assert all(row["error_class"] == error for row in factory.rows)
-    assert all(row["status_code"] is None for row in factory.rows)
-    assert all(row["provider"] != "unknown" for row in factory.rows)
+    assert all(short_error(row) == error for row in factory.rows)
+    assert all(row["status"] is None for row in factory.rows)
+    assert all(row["target"] != "unknown" for row in factory.rows)
     assert "fixture-private" not in repr(factory.rows)
     assert FIXTURE_BOT not in repr(factory.rows)
 
 
 @pytest.mark.parametrize("case", CASES)
 async def test_factory_cancellation_is_observed_and_still_propagates(monkeypatch, tmp_path, case):
-    factory = RecordingFactory()
+    factory = RecordingCallWriter()
     scenario = Scenario(case, "cancel")
     install_transport(monkeypatch, scenario, factory)
     pending = asyncio.create_task(exercise(monkeypatch, tmp_path, case))
@@ -66,10 +66,10 @@ async def test_factory_cancellation_is_observed_and_still_propagates(monkeypatch
     finally:
         pending.cancel()
         await asyncio.gather(pending, return_exceptions=True)
-        await close_api_call_logs(factory)
+        await close_api_call_logs()
     assert len(factory.rows) == len(scenario.requests)
     assert factory.rows
-    assert all(row["error_class"] == "CancelledError" for row in factory.rows)
+    assert all(short_error(row) == "CancelledError" for row in factory.rows)
 
 
 @pytest.mark.parametrize("case", CASES)
@@ -80,7 +80,7 @@ async def test_factory_response_is_not_duplicated_or_blocked_by_log_database(
     case,
     db_failed,
 ):
-    factory = RecordingFactory()
+    factory = RecordingCallWriter()
     factory.fail = db_failed
     scenario = Scenario(case, "success")
     install_transport(monkeypatch, scenario, factory)
@@ -93,10 +93,10 @@ async def test_factory_response_is_not_duplicated_or_blocked_by_log_database(
         elif case.startswith("cache") or case == "reconciliation":
             assert result.status_code == 200
     finally:
-        await close_api_call_logs(factory)
+        await close_api_call_logs()
     assert scenario.requests
     assert len(factory.rows) == (0 if db_failed else len(scenario.requests))
     if not db_failed:
-        assert all(row["status_code"] in {200, 503} for row in factory.rows)
+        assert all(row["status"] in {200, 503} for row in factory.rows)
         assert "fixture-private" not in repr(factory.rows)
         assert FIXTURE_BOT not in repr(factory.rows)

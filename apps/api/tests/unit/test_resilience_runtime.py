@@ -33,7 +33,7 @@ async def test_runtime_owns_cleanup_and_drains_logs_on_failure(
         async def stop(self):
             events.append("stop")
 
-    async def drain(_factory):
+    async def drain():
         events.append("drain")
 
     monkeypatch.setattr(runtime, "RateLimitBucketCleanup", Cleanup)

@@ -1,3 +1,11 @@
+## 2026-12-12 (claude) — n150 PinVi 개선 회차(T-N3-PINVI) — 다음 한 작업
+
+- 브랜치 `claude/n3-pinvi-perf`. delta 창(05:34→06:35Z)·py-spy 결과와 바꾼 것(위치 감사 outbox drain 깨우기 + 안전망 30초,
+  Prometheus multiprocess 파일 `/dev/shm`)은 journal 같은 날짜 항목.
+- 다음 한 작업: CI green → 리뷰 → 머지 → pinvi-api 배포 → (1) 1시간 delta에서 `pg_try_advisory_xact_lock` 약 3,600 → 약 120/시간,
+  (2) API 주 thread D 상태 표본(`file_update_time`·jbd2)이 0인지, (3) 컨테이너 env `PROMETHEUS_MULTIPROC_DIR=/dev/shm/pinvi-prometheus`이고
+  `stat -f -c %T $PROMETHEUS_MULTIPROC_DIR` = `tmpfs`, `/metrics`가 그대로 나오는지 확인.
+
 ## 2026-12-12 (claude) — Expo SDK 58 patch 정렬(mobile-doctor 외부 drift) — 다음 한 작업
 
 - 브랜치 `claude/mobile-expo-sdk58-align`: expo 58.1.3·expo-router 58.1.0 등 6개 정확 핀 + lockfile, `react-native`는 Common 고정(0.88.1)
@@ -8,7 +16,7 @@
 - 브랜치 `claude/cp-dagster-cost`. Common py dev5(`8216eeb4`) 채택, outbox 점검 job 통합·in-process, planner 5분, run failure
   sensor 120초, 인프라 재시도 sensor 하나(Common T-484a), pinvi-api 진입점 정리. 세부는 journal 같은 날짜 항목.
 - 다음 한 작업: CI green → 리뷰 → 머지 → API 이미지 먼저, ETL code server 다음 배포 → 은퇴 instigator 멈춤(runbook etl §4.9) → 24시간 뒤 `job_ticks`·`runs`로 tick/run
-  감소와 `pinvi_infra_retry` RUNNING, `/tmp/pinvi-prometheus`가 재시작 뒤 비는지 확인.
+  감소와 `pinvi_infra_retry` RUNNING, `PROMETHEUS_MULTIPROC_DIR`(T-N3-PINVI 뒤 `/dev/shm/pinvi-prometheus`)가 재시작 뒤 비는지 확인.
 
 ## 2026-12-05 (claude) — Map `3799e0d2` user·admin/full 재vendor(T-FUEL-STATION-REF ②) — 다음 한 작업
 
