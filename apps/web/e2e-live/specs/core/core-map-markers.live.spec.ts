@@ -6,7 +6,8 @@
  *  - CORE-042 모바일 패널 = 아래 시트(지도가 시트보다 크게 보인다)
  *  - CORE-043 모바일 목록 탭 → 시트를 닫고 그 장소를 지도 가운데로(다시 눌러도)
  *  - CORE-044 내 위치 버튼 → 따라가기, 손으로 끌면 따라가기 해제, 다시 누르면 복귀
- *  - CORE-045 모바일 탐색 지도 feature 탭 → 상세 시트만(팝업과 이중 표시 없음)
+ *  - CORE-045 모바일 탐색 지도 feature 탭 → 미리보기 popup 먼저, '상세보기' → 시트(이중 표시 없음), 시트 닫기 = 선택 종료
+ *             (#820 / ADR-056 개정 2026-11-30)
  */
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import {
@@ -17,6 +18,7 @@ import {
   e2ePrefix,
   ensureFeatureMarkers,
   loginAsUser,
+  openFeatureDetailFromPopup,
   openPanel,
   poiRows,
   searchAndAddPlace,
@@ -203,7 +205,7 @@ test.describe('CORE map markers', () => {
     await shot(page, 'CORE-044', 'follow');
   });
 
-  test('CORE-045 (모바일) 탐색 지도 장소를 누르면 상세 시트만 — 팝업과 이중 표시 없음', async ({ page }) => {
+  test('CORE-045 (모바일) 탐색 지도 장소를 누르면 popup 먼저, 상세보기로 시트 — 이중 표시 없음', async ({ page }) => {
     test.skip(!isMobileViewport(page), 'mobile project only (390x844)');
     await page.goto('/map');
     await waitForMapCanvas(page);
@@ -211,10 +213,19 @@ test.describe('CORE map markers', () => {
     const [pin] = await clickableFeatureMarkers(page, 1);
     expect(pin, 'a tappable feature pin').toBeTruthy();
     await pin!.tap();
-    await expect(page.getByTestId('feature-detail-modal')).toBeVisible({ timeout: 15_000 });
-    // 같은 장소가 지도 팝업(상세보기 버튼)으로 한 번 더 그려지지 않는다.
+    // 탭하면 미리보기 popup이 먼저 뜨고 시트는 아직 없다(#820 / ADR-056 개정).
+    const modal = page.getByTestId('feature-detail-modal');
+    await expect(page.getByTestId('feature-map-popup')).toBeVisible({ timeout: 15_000 });
+    await expect(modal).toHaveCount(0);
+    await shot(page, 'CORE-045', 'popup');
+    // '상세보기' → 시트. 시트가 열린 동안 같은 장소가 지도 popup으로 한 번 더 그려지지 않는다.
+    await openFeatureDetailFromPopup(page);
     await expect(page.locator('.maplibregl-popup')).toHaveCount(0);
-    await shot(page, 'CORE-045', 'sheet-only');
+    await shot(page, 'CORE-045', 'sheet');
+    // 모바일은 시트를 닫으면 선택이 끝난다 — popup도 다시 나타나지 않는다.
+    await page.keyboard.press('Escape');
+    await expect(modal).toHaveCount(0);
+    await expect(page.locator('.maplibregl-popup')).toHaveCount(0);
   });
 
   test('CORE-046 탐색 지도 내 위치 버튼 — 따라가기, 끌면 해제, 다시 누르면 복귀', async ({ page, context }) => {
