@@ -989,8 +989,7 @@ function pushEtlFilterCases(cases: AdminUiCase[]) {
 
 function pushEtlAppOwnedCases(cases: AdminUiCase[]) {
   const appOwnedJobs = [
-    'pinvi_email_outbox_job',
-    'pinvi_telegram_system_outbox_job',
+    'pinvi_outbox_watch_job',
     'pinvi_location_log_archive_job',
   ];
   for (const viewport of compactViewports) {

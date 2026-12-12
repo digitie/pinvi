@@ -22,15 +22,14 @@ def test_definitions_load() -> None:
     assert "pinvi_trip_day_rise_sets" not in asset_keys
     job_names = {job.name for job in defs.jobs}
     assert not {"kasi_poi_rise_set_job", "pinvi_trip_day_rise_sets_job"} & job_names
-    assert defs.get_job_def("pinvi_email_outbox_job") is not None
+    assert not {"pinvi_email_outbox_job", "pinvi_telegram_system_outbox_job"} & job_names
+    assert defs.get_job_def("pinvi_outbox_watch_job") is not None
     assert defs.get_job_def("pinvi_pii_retention_job") is not None
     assert defs.get_job_def("pinvi_location_log_archive_job") is not None
-    assert defs.get_job_def("pinvi_telegram_system_outbox_job") is not None
     assert defs.get_job_def("pinvi_weather_retention_horizon_job") is not None
-    assert defs.get_schedule_def("pinvi_email_outbox_schedule") is not None
+    assert defs.get_schedule_def("pinvi_outbox_watch_schedule") is not None
     assert defs.get_schedule_def("pinvi_pii_retention_schedule") is not None
     assert defs.get_schedule_def("pinvi_location_log_archive_schedule") is not None
-    assert defs.get_schedule_def("pinvi_telegram_system_outbox_schedule") is not None
     assert defs.get_schedule_def("pinvi_weather_retention_horizon_schedule") is not None
     # ADR-050: app-owned job 실패 통지 sensor가 등록돼 있어야 한다 (T-291).
     assert defs.get_sensor_def("pinvi_run_failure_sensor") is not None
@@ -70,7 +69,8 @@ def test_every_instigator_declares_running_in_code() -> None:
     이력을 새로 시작하는 instance는 모든 instigator를 코드의 `default_status`로
     올린다. 그래서 운영에서 도는 것은 전부 코드에 RUNNING으로 선언한다.
 
-    2026-09-30 소유자 지시("pinvi 스케쥴 켜")로 schedule 7개를 모두 켰다(이전에는
+    2026-09-30 소유자 지시("pinvi 스케쥴 켜")로 schedule 7개를 모두 켰다(2026-12-12 outbox 점검
+    schedule 둘을 하나로 합쳐 6개다. 이전에는
     sensor `pinvi_run_failure_sensor`만 RUNNING, schedule은 전부 STOPPED). 하나를
     끄는 것은 운영 상태를 바꾸는 결정이므로 이 테스트와 운영을 함께 맞춘다.
     개수 하한은 빈 repository가 항진명제로 통과하지 않게 본 것에 건다.
@@ -82,7 +82,7 @@ def test_every_instigator_declares_running_in_code() -> None:
     repository = defs.get_repository_def()
     schedules = list(repository.schedule_defs)
     sensors = list(repository.sensor_defs)
-    assert len(schedules) >= 7
+    assert len(schedules) >= 6
     assert len(sensors) >= 1
     for schedule in schedules:
         assert schedule.default_status == DefaultScheduleStatus.RUNNING, schedule.name

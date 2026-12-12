@@ -11,6 +11,34 @@
 - 머지 전 Common #111 머지 커밋으로 다시 핀해야 한다.
 - 시험: ETL `pytest tests` 131 통과, 이미지 venv에서 `kortravelcommon.heartbeat`·`dagster_heartbeat.code_server_probe` import 확인.
 
+## 2026-12-12 (claude) — Dagster run 비용 절감 + pinvi-api Prometheus 정리 복원(T-DAGSTER-RUN-COST, Common T-484a)
+
+- 배경(2026-12-11 n150 공유 Dagster 실측, `dagster_shared`): PinVi location 24시간 tick — planner schedule(`* * * * *`) 1,440
+  전부 SKIPPED, run failure sensor(30초) 2,835 전부 SKIPPED, 인프라 재시도 sensor 5개(60초) 각 1,434~1,437 전부 SKIPPED. run은
+  `pinvi_email_outbox_job`·`pinvi_telegram_system_outbox_job` 각 96/일(둘 다 `*/15`, enqueue→종료 p50 약 19~20초, step 0.1초)
+  나머지는 하루 1회. executor는 전부 `multiprocess_executor(max_concurrent=1)`(run event: STEP_WORKER_STARTING→STARTED 1.3초).
+  pinvi-api 컨테이너: Manager compose가 command를 `uvicorn … --port 12801`로 덮어써 Dockerfile CMD의 `rm -rf
+  $PROMETHEUS_MULTIPROC_DIR/*`가 빠졌고 `/tmp/pinvi-prometheus`에 죽은 PID 파일 16개가 남아 있었다(17개 중 PID 1 하나만 live).
+- Common py 0.1.0.dev5 채택: 핀 `aefdc86`(dev3) → `8216eeb4`(태그 `py-v0.1.0.dev5` 병합 커밋), api·etl `uv.lock` 동반.
+- outbox 점검 두 job을 asset job 하나 `pinvi_outbox_watch_job`(schedule `pinvi_outbox_watch_schedule`, `*/15`)으로 합쳤다 —
+  두 asset은 독립이라 한쪽 실패가 다른 쪽을 막지 않는다. asset 이름·metadata·관리자 summary는 그대로.
+- executor: job마다 `executor_for`. outbox 점검·planner는 in-process(run 하나 = 프로세스 하나), RetryPolicy 대기가 있는 하루 1회
+  job 넷은 `RETRY_WAIT_EXECUTOR`(예전과 같은 multiprocess max_concurrent=1). outbox 점검 asset 둘은 `RetryPolicy(delay=60, EXPONENTIAL)`
+  대신 `pinvi.etl.retry.watch_retry`(`retry_in_op`, op 안 60·120·240초 대기 + `seconds_to_wait=0`, 최대 3회)로 바꾸고 동기 함수 +
+  `asyncio.run`이 됐다. 암묵 `__ASSET_JOB` 기본 executor도 `RETRY_WAIT_EXECUTOR`.
+- planner schedule `* * * * *` → `2-59/5,59 * * * *`(59분은 리뷰 반영, 아래): 일간·주간은 `send_time`이 지난 첫 tick에 적재(최대 4분 59초 늦음), 특보는
+  kor-travel-weather 특보 수집(`*/5`) 2분 뒤. run failure sensor 30 → 120초.
+- 인프라 재시도 sensor 5개 → `infrastructure_retry_sensor_for_jobs` 하나 `pinvi_infra_retry`(대상 4 job — outbox 점검 job이 둘을
+  대신한다, 정책 그대로). API 정적 목록 `PINVI_ETL_JOBS`·`PINVI_ETL_SCHEDULES`·`PINVI_ETL_SENSORS`를 맞췄다(다중 job sensor는
+  `job_name` 없음 — 스키마 변경 없음). live 매트릭스 e2e 대상 job 이름도 갱신.
+- pinvi-api: 정리를 이미지 진입점(`apps/api/docker-entrypoint.sh`, `find -mindepth 1 -delete`)으로 옮겼다 — command override와
+  무관하게 돈다. CMD는 `exec uvicorn …`만. Common `prometheus_multiprocess` 압축은 쓰지 않았다(uvicorn worker 1개라 죽은 파일은
+  재시작·exec 프로세스 몫뿐이고, 시작 때 비우면 된다).
+- 배포 순서: API(정적 목록) → ETL(code server). 사이 구간에는 관리자 정적 목록과 live Definitions가 잠시 다르다(화면은 live를
+  그린다). 새 sensor·schedule 이름이라 옛 instigator 상태는 넘어오지 않는다 — 코드 기본 RUNNING으로 뜬다.
+- 적대 리뷰 반영(같은 날): (1) planner cron을 `2-59/5,59`로 — 23:58·23:59 예약이 같은 날 tick이 없어 영원히 오지 않던 것(재현), 하루 1,440개 `send_time`을 모두 대조하는 시험. (2) tick이 5배 드물어진 만큼 API tick 예산 60 → 240초(상한 110 → 280), Dagster 호출 timeout 120 → 300초 — 특보 30분 창 안 순환 속도 유지. (3) outbox 점검 시도마다 90초 상한(`run_watch`) — 한쪽이 멈춰도 다른 쪽이 돈다, 최악 780초 < 15분. (4) 은퇴 instigator 7개를 배포 뒤 멈추는 `python -m pinvi.etl.retired_instigators [--apply]`(runbook etl §4.9). (5) mocked fixture·live 시험의 옛 job 이름, gate·catalog 문구. (6) Prometheus 정리는 시작 때만 — exec 프로세스 파일은 남는다(observability에 기록).
+- 로컬 측정·시험은 PR 본문. 운영 after 수치는 NOT_RUN(배포).
+
 ## 2026-12-12 (claude) — 공용 운영 콘솔(common ops console) 채택 포인터·T-OPS-CONSOLE 등록(문서만)
 
 - kor-travel-common이 운영 콘솔 설계를 accepted로 머지했다(common PR #112 — `docs/architecture/ops-console.md`, ADR-022 WS 실시간

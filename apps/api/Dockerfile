@@ -86,6 +86,7 @@ COPY scripts/restore-db.sh ./scripts/restore-db.sh
 COPY scripts/restore-hotswap.sh ./scripts/restore-hotswap.sh
 COPY scripts/m05_hotswap_forensics.py ./scripts/m05_hotswap_forensics.py
 COPY scripts/m05_hotswap_topology.sql ./scripts/m05_hotswap_topology.sql
+COPY apps/api/docker-entrypoint.sh /usr/local/bin/pinvi-api-entrypoint
 
 # 의존성 cache layer에는 app source가 없으므로 project는 source copy 뒤에 설치해
 # console script가 작업 디렉터리에 의존하지 않게 한다. force-include source는 editable
@@ -101,4 +102,7 @@ HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
         && curl -fsS http://localhost:8000/health/db \
         && curl -fsS http://localhost:8000/health/feature-reference-reconciliation || exit 1
 
-CMD ["sh", "-c", "rm -rf ${PROMETHEUS_MULTIPROC_DIR:?}/* && exec uvicorn app.main:app --host 0.0.0.0 --port 8000 --workers ${PINVI_API_WORKERS:-1}"]
+# Prometheus multiprocess 파일 정리는 진입점이 한다 — 배포가 command만 바꿔도 남는다
+# (`apps/api/docker-entrypoint.sh`). command는 진입점이 `exec`로 실행한다.
+ENTRYPOINT ["/bin/sh", "/usr/local/bin/pinvi-api-entrypoint"]
+CMD ["sh", "-c", "exec uvicorn app.main:app --host 0.0.0.0 --port 8000 --workers ${PINVI_API_WORKERS:-1}"]

@@ -534,7 +534,7 @@
   cleanup:
     - "예약 설정 복원, fixture 여행·연결·대상 정리"
   automation: manual
-  notes: "#638. 지정 시각·Dagster 실행에 묶여 자동화하지 않는다. WSL 회귀·소유 fixture 증거는 docs/reviews/pinvi-636-638-telegram-wsl-live.json. 늦게 켜면 그날 회차를 즉시 보낸다(소유자 결정 유지). 0106부터 planner는 한 번에 하나만 돌고(겹친 tick은 Dagster 메타데이터 skipped=1) 한 tick 60초 예산을 넘긴 사용자는 deferred로 다음 tick에 처리된다 — 사용자가 많으면 지정 시각 뒤 1~2분 늦을 수 있다."
+  notes: "#638. 지정 시각·Dagster 실행에 묶여 자동화하지 않는다. WSL 회귀·소유 fixture 증거는 docs/reviews/pinvi-636-638-telegram-wsl-live.json. 늦게 켜면 그날 회차를 즉시 보낸다(소유자 결정 유지). 0106부터 planner는 한 번에 하나만 돌고(겹친 tick은 Dagster 메타데이터 skipped=1) 한 tick 240초 예산을 넘긴 사용자는 deferred로 다음 tick에 처리된다. tick은 5분마다 + 매시 59분이라(2026-12-12) 지정 시각 뒤 최대 4분 59초, 사용자가 많으면 tick 하나(5분) 더 늦을 수 있다."
 
 - id: NTF-030
   title: 공식 기상특보 실제 발송 — 여행 기간·대표 지역의 발표·해제·취소, 중복 없음

@@ -162,8 +162,9 @@ Dagster job은 해당 row를 `success` 또는 `failed`로 전이한다.
 
 ### 3.1 Email outbox asset
 
-구현 상태(2026-06-28): `pinvi_email_outbox` asset과 `pinvi_email_outbox_job` schedule이
-등록되어 있다. 15분마다 `app.email_queue`를 읽어 pending due/backoff/stuck, failed,
+구현 상태(2026-06-28, job 통합 2026-12-12): `pinvi_email_outbox` asset은
+`pinvi_outbox_watch_job`(telegram system outbox 점검과 한 run, `pinvi_outbox_watch_schedule`)으로
+돈다. 15분마다 `app.email_queue`를 읽어 pending due/backoff/stuck, failed,
 bounced, complained, retry exhausted, template별 실패율을 PII 없이 bounded metadata로 남긴다.
 실제 발송 source of truth는 FastAPI lifespan `email_outbox_worker_lifespan`이며, Dagster asset은
 운영 점검과 Admin summary 노출만 담당한다. hard-bounce/complaint suppression 집행은 T-277 범위다.
@@ -196,8 +197,8 @@ T-276 kill-switch/dashboard/evidence log 범위다.
 
 ### 3.4 Telegram system outbox asset
 
-구현 상태(2026-06-28): `pinvi_telegram_system_outbox` asset과
-`pinvi_telegram_system_outbox_job` schedule이 등록되어 있다. 15분마다
+구현 상태(2026-06-28, job 통합 2026-12-12): `pinvi_telegram_system_outbox` asset은
+email outbox 점검과 같은 `pinvi_outbox_watch_job`으로 돈다. 15분마다
 `app.telegram_system_notification_outbox`의 pending due/backoff/stuck, sent, skipped,
 failed, retry exhausted, category별 retry exhausted 비율을 집계한다.
 
@@ -263,6 +264,20 @@ class KorTravelWeatherResource(ConfigurableResource):
         return httpx.AsyncClient(base_url=self.base_url, timeout=self.timeout)
 ```
 
+### 4.9 배포 뒤: 은퇴한 instigator 멈추기(2026-12-12, T-DAGSTER-RUN-COST)
+
+인프라 재시도 sensor 5개(`pinvi_infra_retry_<job>`)와 outbox 점검 schedule 2개(`pinvi_email_outbox_schedule`·
+`pinvi_telegram_system_outbox_schedule`)는 코드에서 빠졌지만 공유 instance(`dagster_shared.instigators`)에는
+RUNNING 상태가 남아 daemon이 tick을 계속 쌓는다. ETL code server를 새 이미지로 띄운 뒤 그 컨테이너에서 한 번
+실행한다(미리보기 → 멈춤, 다시 실행해도 안전, 다른 테넌트·현재 instigator는 건드리지 않음):
+
+```bash
+docker exec -i pinvi-dagster-code-server-latest python -m pinvi.etl.retired_instigators
+docker exec -i pinvi-dagster-code-server-latest python -m pinvi.etl.retired_instigators --apply
+```
+
+확인: 같은 명령(미리보기)이 `retired RUNNING: 0`. 상태 행·옛 tick 이력은 지우지 않는다(정리는 instance 보존 정책 몫).
+
 ## 5. Schedule
 
 ```python
@@ -270,15 +285,16 @@ class KorTravelWeatherResource(ConfigurableResource):
 from dagster import ScheduleDefinition, define_asset_job
 
 kasi_special_days_job = define_asset_job("kasi_special_days_job", selection=["pinvi_kasi_special_days"])
-pinvi_email_outbox_job = define_asset_job("pinvi_email_outbox_job", selection=["pinvi_email_outbox"])
+# 같은 15분 주기의 읽기 전용 점검 둘을 run 하나로(2026-12-12). in-process executor — 재시도 대기는 op 안.
+pinvi_outbox_watch_job = define_asset_job(
+    "pinvi_outbox_watch_job",
+    selection=["pinvi_email_outbox", "pinvi_telegram_system_outbox"],
+    executor_def=executor_for(pinvi_email_outbox.op, pinvi_telegram_system_outbox.op),
+)
 pinvi_pii_retention_job = define_asset_job("pinvi_pii_retention_job", selection=["pinvi_pii_retention"])
 pinvi_location_log_archive_job = define_asset_job(
     "pinvi_location_log_archive_job",
     selection=["pinvi_location_log_archive"],
-)
-pinvi_telegram_system_outbox_job = define_asset_job(
-    "pinvi_telegram_system_outbox_job",
-    selection=["pinvi_telegram_system_outbox"],
 )
 pinvi_weather_retention_horizon_job = define_asset_job(
     "pinvi_weather_retention_horizon_job",
@@ -288,8 +304,8 @@ pinvi_weather_retention_horizon_job = define_asset_job(
 schedules = [
     ScheduleDefinition(job=kasi_special_days_job, cron_schedule="30 3 * * *", execution_timezone="Asia/Seoul"),
     ScheduleDefinition(
-        name="pinvi_email_outbox_schedule",
-        job=pinvi_email_outbox_job,
+        name="pinvi_outbox_watch_schedule",
+        job=pinvi_outbox_watch_job,
         cron_schedule="*/15 * * * *",
         execution_timezone="Asia/Seoul",
     ),
@@ -303,12 +319,6 @@ schedules = [
         name="pinvi_location_log_archive_schedule",
         job=pinvi_location_log_archive_job,
         cron_schedule="30 4 * * *",
-        execution_timezone="Asia/Seoul",
-    ),
-    ScheduleDefinition(
-        name="pinvi_telegram_system_outbox_schedule",
-        job=pinvi_telegram_system_outbox_job,
-        cron_schedule="*/15 * * * *",
         execution_timezone="Asia/Seoul",
     ),
     ScheduleDefinition(

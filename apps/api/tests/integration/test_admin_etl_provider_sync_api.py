@@ -850,12 +850,12 @@ async def test_admin_etl_summary_combines_pinvi_registry_and_upstream_ops(
                     location_name="pinvi.etl.definitions",
                     jobs=[
                         AdminDagsterJobSummary(name="kasi_special_days_job"),
-                        AdminDagsterJobSummary(name="pinvi_email_outbox_job"),
+                        AdminDagsterJobSummary(name="pinvi_outbox_watch_job"),
                     ],
                     schedules=[
                         AdminDagsterScheduleSummary(
-                            name="pinvi_email_outbox_schedule",
-                            job_name="pinvi_email_outbox_job",
+                            name="pinvi_outbox_watch_schedule",
+                            job_name="pinvi_outbox_watch_job",
                             cron_schedule="*/15 * * * *",
                             execution_timezone="Asia/Seoul",
                             status="RUNNING",
@@ -870,7 +870,7 @@ async def test_admin_etl_summary_combines_pinvi_registry_and_upstream_ops(
                 AdminDagsterRunSummary(
                     run_id="pinvi-run-1",
                     status="SUCCESS",
-                    job_name="pinvi_email_outbox_job",
+                    job_name="pinvi_outbox_watch_job",
                     start_time=1781190000.0,
                     end_time=1781190010.0,
                     update_time=1781190010.0,
@@ -908,14 +908,13 @@ async def test_admin_etl_summary_combines_pinvi_registry_and_upstream_ops(
     assert data["pinvi"]["asset_count"] == 5
     assert data["pinvi"]["schedule_count"] == 1
     assert data["pinvi"]["repositories"][0]["location_name"] == "pinvi.etl.definitions"
-    assert data["pinvi"]["repositories"][0]["schedules"][0]["job_name"] == "pinvi_email_outbox_job"
+    assert data["pinvi"]["repositories"][0]["schedules"][0]["job_name"] == "pinvi_outbox_watch_job"
     assert data["pinvi"]["repositories"][0]["schedules"][0]["execution_timezone"] == "Asia/Seoul"
-    assert data["pinvi"]["recent_runs"][0]["job_name"] == "pinvi_email_outbox_job"
+    assert data["pinvi"]["recent_runs"][0]["job_name"] == "pinvi_outbox_watch_job"
     assert data["pinvi"]["recent_runs"][0]["tags"] == {}
     assert {job["name"] for job in data["pinvi"]["jobs"]} == {
         "kasi_special_days_job",
-        "pinvi_email_outbox_job",
-        "pinvi_telegram_system_outbox_job",
+        "pinvi_outbox_watch_job",
         "pinvi_telegram_notification_planner_job",
         "pinvi_pii_retention_job",
         "pinvi_location_log_archive_job",
