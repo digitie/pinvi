@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from sqlalchemy import (
     BigInteger,
+    Boolean,
     Column,
     DateTime,
     Float,
@@ -19,6 +20,7 @@ from sqlalchemy import (
     Text,
 )
 from sqlalchemy.dialects.postgresql import ARRAY, JSONB
+from sqlalchemy.dialects.postgresql import UUID as PgUUID
 
 from app.core.ops_console import SCHEMA
 
@@ -82,18 +84,27 @@ ops_action = Table(
     ops_metadata,
     Column("id", BigInteger, primary_key=True),
     Column("actor", Text, nullable=False),
-    Column("action_id", Text, nullable=False),
+    Column("action_id", PgUUID(as_uuid=False), nullable=False),
     Column("action", Text, nullable=False),
     Column("target_kind", Text, nullable=False),
     Column("target_id", Text, nullable=False),
     Column("tier", SmallInteger, nullable=False),
     Column("reason", Text),
+    Column("params", JSONB, nullable=False),
+    Column("dry_run", Boolean, nullable=False),
+    Column("request_fingerprint", Text, nullable=False),
+    Column("request_id", Text),
     Column("state", Text, nullable=False),
     Column("result", Text),
     Column("http_status", SmallInteger),
     Column("effect", JSONB),
     Column("reason_code", Text),
-    Column("request_id", Text),
+    Column("lease_until", DateTime(timezone=True)),
+    Column("attempt", SmallInteger, nullable=False),
+    Column("attempt_token", PgUUID(as_uuid=False)),
+    Column("recovered_request_id", Text),
+    Column("resolved_by", Text),
+    Column("resolved_request_id", Text),
     Column("created_at", DateTime(timezone=True), nullable=False),
     Column("updated_at", DateTime(timezone=True), nullable=False),
 )

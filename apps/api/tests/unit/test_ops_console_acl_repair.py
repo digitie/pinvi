@@ -12,7 +12,7 @@ from pathlib import Path
 from types import ModuleType
 
 from kortravelcommon.ops.events import LedgerConfig, ledger_upgrade_sql
-from kortravelcommon.ops.store import store_upgrade_sql
+from kortravelcommon.ops.store import store_patch_sql, store_upgrade_sql
 
 from app.core.ops_console import NAMESPACE_KEY, SCHEMA
 
@@ -50,7 +50,7 @@ def _blocks() -> list[set[str]]:
     blocks = []
     for chunk in _body().split("BEGIN;")[1:]:
         sql = chunk.split("COMMIT;", 1)[0]
-        blocks.append({_norm(s) for s in sql.split(";") if s.strip()})
+        blocks.append({_norm(statement) for statement in re.findall(r"(?m)^GRANT [^;]+;", sql)})
     return blocks
 
 
@@ -70,7 +70,23 @@ def test_repair_grants_match_common_runtime_grants() -> None:
         for s in ledger_upgrade_sql(cfg) + store_upgrade_sql(cfg)
         if s.startswith("GRANT ") and s.rstrip().endswith('"app_role"')
     }
+    full_action_update = next(
+        statement for statement in generated
+        if statement.startswith("GRANT UPDATE (state,") and "ops_action" in statement
+    )
+    generated.remove(full_action_update)
+    generated.add(full_action_update.replace(", resolved_by, resolved_request_id", ""))
+    generated.add(_norm(_migration_0113()._store_patch_grant_sql("app_role")))
     assert ledger_block == generated | _PURGE
+
+
+def test_migration_0113_frozen_store_patch_matches_common() -> None:
+    cfg = LedgerConfig(namespace_key=NAMESPACE_KEY, schema=SCHEMA)
+    assert list(_migration_0113()._STORE_PATCH_SQL) == store_patch_sql(cfg)
+    body = _body()
+    assert body.index(r"\if :ops_action_resolution_columns") < body.index(
+        "GRANT UPDATE (resolved_by, resolved_request_id)"
+    )
 
 
 def test_repair_grants_match_migration_0113_runtime_grants() -> None:

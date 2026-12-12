@@ -25,6 +25,7 @@ from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoin
 from starlette.responses import Response
 
 from app.core.config import settings
+from app.core.ops_console import publish_telemetry_metrics
 
 UNKNOWN_ROUTE: Final[str] = "__unmatched__"
 
@@ -85,6 +86,7 @@ async def prometheus_metrics() -> Response:
     if not settings.pinvi_prometheus_metrics_enabled:
         raise HTTPException(status_code=404)
     update_db_pool_metrics()
+    publish_telemetry_metrics()
     return Response(content=_generate_latest(), media_type=CONTENT_TYPE_LATEST)
 
 

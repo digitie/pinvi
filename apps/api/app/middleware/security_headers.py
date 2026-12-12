@@ -6,6 +6,7 @@ import logging
 from typing import Final
 
 from kortravelcommon.ops.context import request_id_var
+from kortravelcommon.ops.request_log import route_template
 from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint
 from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
@@ -64,7 +65,7 @@ async def security_headers_exception_handler(request: Request, exc: Exception) -
         _unhandled_log.error(
             "http.unhandled %s %s | %s",
             request.method,
-            getattr(request.scope.get("route"), "path", None) or "<unmatched>",
+            route_template(request.scope) or "<unmatched>",  # ops_request_log.route와 같은 템플릿
             f"{type(exc).__module__}.{type(exc).__qualname__}",
             extra={"event": "http.unhandled"},
         )

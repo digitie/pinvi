@@ -1274,7 +1274,15 @@ GRANT SELECT, UPDATE ON TABLE ops_console.ops_bridge_state TO :"app_role";
 GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE ops_console.ops_bridge_run TO :"app_role";
 GRANT SELECT, INSERT, DELETE ON TABLE ops_console.ops_action TO :"app_role";
 GRANT UPDATE (state, result, http_status, effect, reason_code, lease_until, attempt, attempt_token,
-  recovered_request_id, resolved_by, resolved_request_id, updated_at) ON TABLE ops_console.ops_action TO :"app_role";
+  recovered_request_id, updated_at) ON TABLE ops_console.ops_action TO :"app_role";
+SELECT COUNT(*) = 2 AS ops_action_resolution_columns
+FROM pg_catalog.pg_attribute
+WHERE attrelid = 'ops_console.ops_action'::regclass
+  AND attname IN ('resolved_by', 'resolved_request_id') AND NOT attisdropped
+\gset
+\if :ops_action_resolution_columns
+GRANT UPDATE (resolved_by, resolved_request_id) ON TABLE ops_console.ops_action TO :"app_role";
+\endif
 GRANT SELECT, INSERT ON TABLE ops_console.ops_log, ops_console.ops_request_log, ops_console.ops_call_log
   TO :"app_role";
 GRANT EXECUTE ON FUNCTION ops_console.purge_expired(integer), ops_console.advance_ledger_watermark(),

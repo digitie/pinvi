@@ -27,10 +27,10 @@ from contextlib import asynccontextmanager
 from typing import Any
 
 from fastapi import FastAPI
-from kortravelcommon.ops.calllog import QueueCallSink
+from kortravelcommon.ops.calllog import QueueCallSink, record_error_count
 from kortravelcommon.ops.events import LedgerConfig
 from kortravelcommon.ops.log_handler import OpsLogHandler, _cut_utf8, ops_log_writer
-from kortravelcommon.ops.redaction import Redactor, redact_text, redact_value
+from kortravelcommon.ops.redaction import Redactor
 from kortravelcommon.ops.request_log import request_log_writer
 from kortravelcommon.ops.store import call_log_writer
 from prometheus_client import Counter
@@ -52,11 +52,13 @@ _log = logging.getLogger("pinvi.ops_console")
 # 서명 저장소 토큰(`/storage/{uploads,downloads}/{token}`). `/`가 `%2F`(이중 `%252F`)로 인코딩된 꼴도 잡는다.
 _SLASH = "(?:/|%2[Ff]|%252[Ff])"
 _SEG = r"[^/?%&;\s\"'<>#\\]+"
+# API 공유·저장소 token은 percent-escape를 담을 수 있다 — `%`에서 멈추면 꼬리가 샌다(옛 PinVi `_PATH_TOKEN_RE`와 같게).
+_TOKEN = r"[^/?&;\s\"'<>#\\]+"  # noqa: S105 - 정규식(비밀 아님)
 OPS_REDACTOR = Redactor(
     extra_query_params=("sig",),
     extra_value_patterns=(
-        (rf"({_SLASH}trips{_SLASH}{_SEG}{_SLASH}shared{_SLASH}){_SEG}", "{1}[REDACTED]"),
-        (rf"({_SLASH}storage{_SLASH}(?:uploads|downloads){_SLASH}){_SEG}", "{1}[REDACTED]"),
+        (rf"({_SLASH}trips{_SLASH}{_SEG}{_SLASH}shared{_SLASH}){_TOKEN}", "{1}[REDACTED]"),
+        (rf"({_SLASH}storage{_SLASH}(?:uploads|downloads){_SLASH}){_TOKEN}", "{1}[REDACTED]"),
         (
             rf"((?<!trips){_SLASH}shared{_SLASH}(?!\[REDACTED\]){_SEG}{_SLASH}){_SEG}",
             "{1}[REDACTED]",
@@ -87,6 +89,7 @@ class MeteredQueueSink(QueueCallSink):
         self.name = name
         self._published_dropped = 0
         self._published_written = 0
+        self._published_build_errors = 0
         # log handler는 이벤트 루프 밖 스레드에서도 submit한다 — 지표 delta 계산을 직렬화한다.
         self._metrics_lock = threading.Lock()
 
@@ -144,6 +147,14 @@ class MeteredQueueSink(QueueCallSink):
             self._publish_metrics_locked()
 
     def _publish_metrics_locked(self) -> None:
+        if self.name == "call":
+            # 기록을 만들다(가림 포함) 실패해 버린 호출 기록 — common `record_call`이 세는 프로세스 누계.
+            build_errors = record_error_count()
+            if build_errors > self._published_build_errors:
+                TELEMETRY_RECORDS.labels(sink=self.name, outcome="build_error").inc(
+                    build_errors - self._published_build_errors
+                )
+                self._published_build_errors = build_errors
         dropped, written = self.dropped, self.written
         if dropped > self._published_dropped:
             TELEMETRY_RECORDS.labels(sink=self.name, outcome="dropped").inc(
@@ -205,6 +216,7 @@ class StructlogOpsLogHandler(OpsLogHandler):
         built = super().build_record(record)
         payload = _structlog_payload(record)
         if payload is None:
+            built["message"] = _pinvi_redacted_message(built["message"])
             return built
         event = payload.get("event")
         message = event if isinstance(event, str) else built["message"]
@@ -214,11 +226,33 @@ class StructlogOpsLogHandler(OpsLogHandler):
             if isinstance(exc_type, str):
                 message = f"{message} | {exc_type}"
         detail = {k: v for k, v in payload.items() if k not in _LIFTED_KEYS}
-        built["message"] = _cut_utf8(redact_text(str(message)))  # 2 KiB(바이트, §10)
+        built["message"] = _pinvi_redacted_message(str(message))  # 2 KiB(바이트, §10)
         if isinstance(event, str) and built["event"] is None:
             built["event"] = _event_code(event)
-        built["detail"] = redact_value(_jsonable(detail)) if detail else {}
+        try:
+            built["detail"] = OPS_REDACTOR.redact_value(_jsonable(detail)) if detail else {}
+        except Exception:  # 가림 실패는 줄을 버리지 않고 세부만 비운다
+            built["detail"] = {}
         return built
+
+
+LOG_REDACTION_FAILED = "[log redaction failed]"
+
+
+def _pinvi_redacted_message(message: str) -> str:
+    """PinVi 추가 가림(`OPS_REDACTOR`) + 2 KiB. 가림이 실패하면 줄을 버리지 않고 원문 대신 placeholder를 둔다."""
+    try:
+        return _cut_utf8(OPS_REDACTOR.redact_text(message))
+    except Exception:
+        return LOG_REDACTION_FAILED
+
+
+def publish_telemetry_metrics() -> None:
+    """scrape 직전에 부른다 — 큐가 한 번도 돌지 않은 프로세스에서도 버림·기록 생성 실패 수가 보이게."""
+    call_sink.publish_metrics()
+    request_sink.publish_metrics()
+    if isinstance(log_handler.sink, MeteredQueueSink):
+        log_handler.sink.publish_metrics()
 
 
 def _structlog_payload(record: logging.LogRecord) -> dict[str, Any] | None:

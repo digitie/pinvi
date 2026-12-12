@@ -20,3 +20,5 @@
   native webserver에 `launchIdempotentRun`이 없어 재실행은 `launchRunReexecution` + 원본 run advisory 잠금·대체 run tag 확인.
 - 다음: 화면 PR(공용 운영 화면 채택 뒤 `/admin/etl/summary` 퇴역), `datasets`·`resources` capability(P3), run worker
   `application_name`·`kortravel/request_id` contextvar.
+
+- 0113에서 dev10 저장소 패치를 동결해 기존 0112 원장에도 재조회 확정 열·감사 보호 함수·열 권한을 적용한다.
