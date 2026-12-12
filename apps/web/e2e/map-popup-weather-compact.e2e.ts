@@ -1,4 +1,5 @@
 import { expect, test, type Page } from './fixtures';
+import { closeMobileTripPanel } from './tripUi';
 
 /*
  * 2026-11-29 소유자 요청 — 화면 개선 4건의 브라우저 회귀(PR "날씨·팝업 컴팩트").
@@ -534,6 +535,8 @@ test.describe('컴팩트 팝업·날씨 — 지도 팝업', () => {
     await mockRoutes(page);
     await page.goto(`/trips/${tripId}`);
     canvasOnly();
+    // 모바일 첫 화면은 펼친 일정 목록이라(2026-12-12) 지도를 보려면 시트를 닫는다.
+    await closeMobileTripPanel(page);
     const marker = page.locator('.maplibregl-marker.trip-map-feature-marker').first();
     await expect(marker).toBeVisible({ timeout: 20_000 });
     await marker.click();
