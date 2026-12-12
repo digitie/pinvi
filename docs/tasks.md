@@ -8,6 +8,7 @@
 
 - [/] T-H1-HEALTHCHECK-CURL — Web·API 이미지와 repo compose의 HTTP healthcheck를 curl exec 형식(인터프리터·셸 없음)으로, 30초 이상 주기, 포크하는 서비스에 `init: true`. 남은 것: 머지 → Manager `pinvi-web`·`pinvi-api` healthcheck(포트 12805·12801)·`init: true` 짝 반영과 함께 배포.
 
+- [/] T-N3-PINVI — n150 개선 회차(odroid 방식): delta 창 hot query·API/code-server py-spy. 위치 감사 outbox drain을 enqueue 깨우기 + 30초 안전망으로, Prometheus multiprocess 파일을 `/dev/shm`(tmpfs)으로. 남은 것: 머지 → pinvi-api 배포 → 1시간 delta·D 상태 표본으로 확인(journal 2026-12-12). 후속 후보: `rate_limit_buckets`의 미사용 `ix_rate_limit_buckets_limit_updated` 제거(HOT 0.1%), Dagster run status sensor tick의 instance 재생성 비용(공용).
 - [/] T-DAGSTER-RUN-COST — Common py dev5 채택과 공유 Dagster tick·run 줄이기(outbox 점검 job 통합·in-process, planner 5분, run failure sensor 120초, 인프라 재시도 sensor 하나 = Common T-484a) + pinvi-api Prometheus 정리 진입점 이동. 남은 것: 머지 → API→ETL 배포 → 24시간 뒤 tick/run·sensor 상태 확인(journal 2026-12-12).
 - [/] #636/#638 — PR688 일정 수동 전송·사용자 opt-in 일간/주간 예약의 최종 WSL UI·두 전문 적대리뷰·정확HEAD CI 후 일반 merge. 운영·실수신자 전송 없음.
 - [/] T-WEATHER-DAILY-DIRECT — Map `daily_summaries` 퇴역 1단계(weather `docs/design/weather-detail-state-cache.md` §9): trip view·해석기의 세 구간 요약을 weather service 표면 직결로(PR #862). 남은 것: 머지 → PinVi 배포(pinvi-api `PINVI_KOR_TRAVEL_WEATHER_SERVICE_TOKEN` 전제) → Map 접근 로그 `sections=daily_summaries` 0건·`sections` 없는 `/nearest` 0건 확인(`docs/integrations/kor-travel-weather.md` §10.6) → Map에 2단계(`T-STATE-WEATHER-DAILY-RETIRE`) 착수 가능 통보.
