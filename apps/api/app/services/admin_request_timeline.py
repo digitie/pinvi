@@ -13,9 +13,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.clients.kor_travel_map import KorTravelMapError
 from app.clients.kor_travel_map_admin import KorTravelMapAdminClient
-from app.models.api_call_log import ApiCallLog
 from app.models.audit import AdminAuditLog, LocationAccessLog, LocationAuditOutbox
 from app.models.email_queue import EmailQueue
+from app.models.ops_console import ops_call_log
 from app.schemas.admin import (
     AdminRequestTimelineEvent,
     AdminRequestTimelineResponse,
@@ -101,26 +101,27 @@ def has_degraded_source(response: AdminRequestTimelineResponse) -> bool:
 async def _api_call_events(
     db: AsyncSession, request_id: uuid.UUID
 ) -> list[AdminRequestTimelineEvent]:
+    c = ops_call_log.c
     rows = (
         await db.execute(
-            select(ApiCallLog)
-            .where(ApiCallLog.request_id == request_id)
-            .order_by(ApiCallLog.occurred_at, ApiCallLog.log_id)
+            select(ops_call_log)
+            .where(c.request_id == str(request_id))
+            .order_by(c.started_at, c.call_id)
         )
-    ).scalars()
+    ).mappings()
     return [
         AdminRequestTimelineEvent(
-            event_id=f"pinvi_api_call:{row.log_id}",
-            occurred_at=row.occurred_at,
+            event_id=f"pinvi_api_call:{row['call_id']}",
+            occurred_at=row["started_at"],
             source="pinvi_api_call_log",
-            title=f"{row.provider} API call",
-            status=str(row.status_code) if row.status_code is not None else None,
-            duration_ms=row.latency_ms,
-            error_code=row.error_class,
+            title=f"{row['target']} API call",
+            status=str(row["status"]) if row["status"] is not None else None,
+            duration_ms=row["duration_ms"],
+            error_code=row["error_class"],
             detail={
-                "provider": row.provider,
-                "endpoint": _sanitize_url(row.endpoint),
-                "has_error_message": bool(row.error_message),
+                "provider": row["target"],
+                "endpoint": _sanitize_url(row["url"]),
+                "has_error_message": row["error_class"] is not None,
             },
         )
         for row in rows

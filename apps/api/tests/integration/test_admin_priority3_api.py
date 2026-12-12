@@ -7,15 +7,17 @@ from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 
 import pytest
+from sqlalchemy import insert
 
-from app.models.api_call_log import ApiCallLog
 from app.models.attachment import CuratedPlanAttachment
 from app.models.email_queue import EmailQueue
+from app.models.ops_console import ops_call_log
 from app.models.poi import TripDayPoi
 from app.models.storage_settings import StorageSettings
 from app.models.trip import Trip
 from app.models.trip_day import TripDay
 from app.models.user import User
+from tests.ops_console_fixtures import call_log_row
 
 pytestmark = pytest.mark.asyncio
 
@@ -105,27 +107,25 @@ async def test_admin_lists_api_call_log_with_filters(
     )
     request_id = uuid.uuid4()
     async with session_factory() as db:
-        db.add_all(
+        await db.execute(
+            insert(ops_call_log),
             [
-                ApiCallLog(
-                    provider="kma",
-                    endpoint="/weather/current",
-                    status_code=200,
-                    latency_ms=42,
-                    request_id=request_id,
-                    occurred_at=datetime.now(UTC),
+                call_log_row(
+                    target="kma",
+                    url="/weather/current",
+                    status=200,
+                    duration_ms=42,
+                    request_id=str(request_id),
                 ),
-                ApiCallLog(
-                    provider="resend",
-                    endpoint="/emails",
-                    status_code=503,
-                    latency_ms=1200,
-                    error_class="ServiceUnavailable",
-                    error_message="upstream unavailable",
-                    request_id=uuid.uuid4(),
-                    occurred_at=datetime.now(UTC),
+                call_log_row(
+                    target="resend",
+                    url="/emails",
+                    status=503,
+                    duration_ms=1200,
+                    error_class="httpx.HTTPStatusError",
+                    request_id=str(uuid.uuid4()),
                 ),
-            ]
+            ],
         )
         await db.commit()
 
@@ -140,6 +140,8 @@ async def test_admin_lists_api_call_log_with_filters(
     assert rows[0]["provider"] == "kma"
     assert rows[0]["latency_ms"] == 42
     assert rows[0]["request_id"] == str(request_id)
+    assert rows[0]["log_id"].startswith("c_")
+    assert rows[0]["error_message"] is None
 
 
 async def test_admin_stats_overview_counts_app_owned_tables(
@@ -239,29 +241,28 @@ async def test_admin_stats_overview_counts_app_owned_tables(
                     scheduled_at=now,
                     sent_at=now,
                 ),
-                ApiCallLog(
-                    provider="resend",
-                    endpoint="/emails",
-                    status_code=202,
-                    latency_ms=80,
-                    occurred_at=now,
-                ),
-                ApiCallLog(
-                    provider="gemini",
-                    endpoint="/models",
-                    status_code=502,
-                    latency_ms=320,
-                    error_class="BadGateway",
-                    occurred_at=now,
-                ),
-                ApiCallLog(
-                    provider="old",
-                    endpoint="/stale",
-                    status_code=500,
-                    error_class="OldFailure",
-                    occurred_at=now - timedelta(days=2),
-                ),
             ]
+        )
+        await db.execute(
+            insert(ops_call_log),
+            [
+                call_log_row(
+                    target="resend", url="/emails", status=202, duration_ms=80, started_at=now
+                ),
+                call_log_row(
+                    target="gemini",
+                    url="/models",
+                    status=502,
+                    duration_ms=320,
+                    started_at=now,
+                ),
+                call_log_row(
+                    target="old",
+                    url="/stale",
+                    error_class="httpx.ConnectError",
+                    started_at=now - timedelta(days=2),
+                ),
+            ],
         )
         await db.commit()
 

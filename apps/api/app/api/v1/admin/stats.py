@@ -15,9 +15,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import settings
 from app.core.deps import DbSession
 from app.core.rbac import require_role
-from app.models.api_call_log import ApiCallLog
 from app.models.attachment import CuratedPlanAttachment
 from app.models.email_queue import EmailQueue
+from app.models.ops_console import ops_call_log
 from app.models.poi import TripDayPoi
 from app.models.storage_settings import StorageSettings
 from app.models.trip import Trip
@@ -49,14 +49,14 @@ async def get_admin_stats_overview(
     since = generated_at - timedelta(hours=24)
     api_calls_24h = await _count(
         db,
-        select(func.count()).select_from(ApiCallLog).where(ApiCallLog.occurred_at >= since),
+        select(func.count()).select_from(ops_call_log).where(ops_call_log.c.started_at >= since),
     )
     api_calls_failed_24h = await _count(
         db,
         select(func.count())
-        .select_from(ApiCallLog)
+        .select_from(ops_call_log)
         .where(
-            ApiCallLog.occurred_at >= since,
+            ops_call_log.c.started_at >= since,
             _api_failure_condition(),
         ),
     )
@@ -120,8 +120,9 @@ async def _count(db: AsyncSession, stmt: Any) -> int:
 
 def _api_failure_condition() -> Any:
     return or_(
-        ApiCallLog.error_class.is_not(None),
-        ApiCallLog.status_code >= 500,
+        # 전송 실패(예외 형식)와 HTTP 4xx·5xx 응답 — 옛 `app.api_call_log`가 4xx에도 error_class를 채운 의미와 같다.
+        ops_call_log.c.error_class.is_not(None),
+        ops_call_log.c.status >= 400,
     )
 
 
@@ -133,9 +134,9 @@ def _failure_rate(total: int, failed: int) -> float:
 
 async def _api_latency_p95_ms(db: AsyncSession, *, since: datetime) -> int | None:
     value = await db.scalar(
-        select(func.percentile_cont(0.95).within_group(ApiCallLog.latency_ms)).where(
-            ApiCallLog.occurred_at >= since,
-            ApiCallLog.latency_ms.is_not(None),
+        select(func.percentile_cont(0.95).within_group(ops_call_log.c.duration_ms)).where(
+            ops_call_log.c.started_at >= since,
+            ops_call_log.c.duration_ms.is_not(None),
         )
     )
     if value is None:
@@ -201,14 +202,14 @@ async def _apply_api_series(
     start_hour: datetime,
     target: dict[datetime, AdminStatsSeriesBucket],
 ) -> None:
-    bucket_expr = func.date_trunc("hour", ApiCallLog.occurred_at)
+    bucket_expr = func.date_trunc("hour", ops_call_log.c.started_at)
     result = await db.execute(
         select(
             bucket_expr.label("bucket"),
             func.count().label("api_calls"),
             func.count().filter(_api_failure_condition()).label("api_failures"),
         )
-        .where(ApiCallLog.occurred_at >= start_hour)
+        .where(ops_call_log.c.started_at >= start_hour)
         .group_by(bucket_expr)
     )
     for bucket, api_calls, api_failures in result.all():

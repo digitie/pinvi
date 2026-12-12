@@ -1191,6 +1191,18 @@ class Settings(BaseSettings):
         default_factory=lambda: ["/health", "/health/db", "/metrics"]
     )
 
+    # 공용 운영 콘솔 관측 기록(common ops console §9, T-OPS-CONSOLE) — `ops_console` 스키마.
+    # 수신 `X-Request-ID`를 믿을지(§9.1). 기본 False: 브라우저가 고른 값으로 남의 요청 타임라인을 섞지 못하게
+    # 서버가 발급한다. 믿을 peer만 앞에 있는 배치에서만 켠다(테스트는 결정적 request id를 위해 켠다).
+    pinvi_ops_trust_incoming_request_id: bool = False
+    # 저장할 system 로그 최저 수준(§6.2 기본 WARNING). `INFO` tail은 부피를 감수할 때만.
+    pinvi_ops_log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"] = "WARNING"
+    # 인바운드 요청 로그 표본(§9.2): 오류·느린 요청(≥ slow_ms)·쓰기는 전부, 나머지 GET은 이 비율.
+    pinvi_ops_request_log_sample_rate: float = Field(default=0.1, ge=0.0, le=1.0)
+    pinvi_ops_request_log_slow_ms: int = Field(default=1000, ge=1)
+    # 보존 삭제 주기(초). 0이면 끈다(보존 기간 자체는 migration 함수 본문의 상수).
+    pinvi_ops_purge_interval_seconds: int = Field(default=3600, ge=0)
+
     # Admin system view (T-222) — Docker Engine read API collector. The socket is not
     # mounted by default in compose; missing/denied access is reported as unknown/down.
     pinvi_docker_socket_path: str = "/var/run/docker.sock"

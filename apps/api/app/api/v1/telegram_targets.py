@@ -15,7 +15,6 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from app.clients.telegram import TelegramClient
 from app.core.config import settings
 from app.core.deps import CurrentUserId, DbSession
-from app.db import session as db_session
 from app.middleware.api_call_logging import ApiCallLoggingClient, api_call_event_hooks
 from app.models.telegram_target import TelegramTarget
 from app.schemas.envelope import Envelope
@@ -35,7 +34,7 @@ router = APIRouter(prefix="/users/me/telegram-targets", tags=["telegram"])
 async def get_telegram_client() -> AsyncIterator[TelegramClient]:
     http = ApiCallLoggingClient(
         base_url=settings.pinvi_telegram_api_base,
-        event_hooks=api_call_event_hooks(db_session.async_session_factory, provider="telegram"),
+        event_hooks=api_call_event_hooks(provider="telegram"),
     )
     # 요청 경로(등록·검증)는 쓰기 트랜잭션 안에서 Telegram을 부른다 — worker 전체 상한으로 묶는다(#621).
     client = TelegramClient(

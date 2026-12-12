@@ -17,7 +17,6 @@ from fastapi import Depends, FastAPI, HTTPException, Request, status
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from app.core.config import Settings, settings
-from app.db import session as db_session
 from app.middleware.api_call_logging import ApiCallLoggingClient, api_call_event_hooks
 
 logger = logging.getLogger(__name__)
@@ -610,7 +609,6 @@ def create_curation_snapshot_service_client(
         base_url=app_settings.pinvi_kor_travel_map_api_base_url,
         timeout=app_settings.pinvi_kor_travel_map_timeout_seconds,
         event_hooks=api_call_event_hooks(
-            db_session.async_session_factory,
             provider="kor_travel_map_curation_snapshot",
         ),
     )
@@ -633,7 +631,6 @@ def create_curation_cutover_mapping_service_client(
         base_url=app_settings.pinvi_kor_travel_map_api_base_url,
         timeout=app_settings.pinvi_kor_travel_map_timeout_seconds,
         event_hooks=api_call_event_hooks(
-            db_session.async_session_factory,
             provider="kor_travel_map_curation_cutover_mapping",
         ),
     )
