@@ -52,6 +52,9 @@ jobs:
             const equals = (target) => (path) => path === target;
 
             const requiredChecks = [];
+            // doc-fragments.yml은 path filter 없이 모든 PR에서 돈다(docs/tasks-rule.md §11) —
+            // 정본(journal·CHANGELOG·resume)에 항목을 더한 docs-only PR도 막아야 하므로 늘 기다린다.
+            requiredChecks.push("doc-fragments");
             if (hasAny([
               startsWith("apps/api/"),
               startsWith("contracts/"),

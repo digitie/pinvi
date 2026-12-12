@@ -1,0 +1,48 @@
+name: doc-fragments
+
+# journal·CHANGELOG 조각 규칙(docs/tasks-rule.md §11). PR은 정본(docs/journal.md·CHANGELOG.md·
+# docs/resume.md)에 항목을 더하지 않고 docs/journal.d/·changelog.d/ 조각을 더한다. 모든 PR에서 돈다
+# (docs-only PR이 정본을 고치는 것도 막아야 하므로 path filter가 없다). stdlib + git만 쓰는 빠른 job이고,
+# Aggregate CI gate가 늘 이 job을 기다린다.
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: doc-fragments-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  doc-fragments:
+    name: doc-fragments
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # base...HEAD diff와 조각 머지 시각(first-parent log)을 본다.
+          fetch-depth: 0
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: 조각 규칙 (docs/tasks-rule.md §11.5)
+        # main에 있는 조각 수정·접기 PR 밖의 조각 삭제·정본 항목 추가를 거절한다. 접기 PR(정본·resume·
+        # 조각 삭제만 담은 diff)만 예외다.
+        run: python scripts/check_fragment_policy.py "origin/${{ github.base_ref }}"
+
+      - name: 조각 형식 (docs/tasks-rule.md §11.1)
+        # 형식이 틀린 조각이 접기 PR에서야 드러나면 이미 머지된 남의 PR을 고쳐야 한다.
+        run: python scripts/assemble_fragments.py --check
+
+      - name: 접기·게이트 단위 시험
+        run: |
+          python -m pip install --disable-pip-version-check -q pytest==9.2.0
+          python -m pytest -q -p no:cacheprovider \
+            scripts/tests/test_assemble_fragments.py \
+            scripts/tests/test_check_fragment_policy.py \
+            scripts/tests/test_doc_fragments_are_valid.py

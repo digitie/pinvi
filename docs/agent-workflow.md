@@ -55,7 +55,7 @@ codegraph sync
 편집       동일 Linux worktree에서 파일 수정
 검증       Linux pytest/ruff/mypy/npm/docker/dev server
 브라우저   N150 x86_64 Playwright Docker runner만 사용, 불가 시 gate 중단
-기록       journal/resume/tasks/ADR/CHANGELOG 해당 항목 갱신
+기록       journal 조각(docs/journal.d/)·tasks·ADR·changelog.d/ 조각 (정본·resume는 접기 PR만, tasks-rule §11)
 publish    Linux git add/commit/push + PR
 ```
 
