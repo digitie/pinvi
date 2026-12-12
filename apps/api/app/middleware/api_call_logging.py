@@ -31,6 +31,8 @@ _REQUEST_ID_EXTENSION = "request_id"
 _REQUEST_STARTED_EXTENSION = "pinvi_api_call_started_at"
 _TRACKER_EXTENSION = "pinvi_api_call_tracker"
 _DEFER_RESPONSE_EXTENSION = "pinvi_api_call_defer_response"
+# 가림이 실패한 호출의 URL 자리(원문을 남기지 않는다).
+REDACTION_FAILED_URL = "redaction-failed:"
 
 
 async def close_api_call_logs() -> None:
@@ -92,9 +94,13 @@ class ApiCallTracker:
 def _redacted_url(url: httpx.URL) -> str:
     """PinVi 추가 규칙(공유·저장소 경로 token, `sig`)을 얹은 common `Redactor`로 가린다(구조 유지 — 다시 파싱된다).
 
-    `record_call` 안의 common 기본 규칙이 한 번 더 가린다(같은 규칙이라 결과가 같다). 실패는 `record_call`이 센다.
+    `record_call` 안의 common 기본 규칙이 한 번 더 가린다(같은 규칙이라 결과가 같다). 이 함수는 `record_call`의
+    예외 격리 **밖**(인자 계산)에서 돌므로 스스로 어떤 예외도 올리지 않는다 — 가림이 실패하면 URL을 남기지 않는다.
     """
-    return OPS_REDACTOR.redact_text(str(url))
+    try:
+        return OPS_REDACTOR.redact_text(str(url))
+    except Exception:
+        return REDACTION_FAILED_URL
 
 
 def _content_length(response: httpx.Response) -> int | None:
