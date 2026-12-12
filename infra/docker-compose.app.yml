@@ -22,7 +22,11 @@ services:
     volumes:
       - app-postgres:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${PINVI_DB_OWNER_USER:-pinvi_owner} -d pinvi"]
+      # docker-entrypoint의 초기화 임시 서버는 unix socket만 열고(listen_addresses='') 그 위에서
+      # postgis init script가 pinvi DB에 접속해 extension을 만든다. socket probe는 그 임시 서버를
+      # healthy로 오인해 `up --wait`/service_healthy가 초기화 도중 풀린다(PF: DROP DATABASE pinvi가
+      # "being accessed by other users"로 간헐 실패). TCP loopback만 보면 실제 서버 기동 후에만 통과한다.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U ${PINVI_DB_OWNER_USER:-pinvi_owner} -d pinvi"]
       # 30초 주기(H1). 기동 직후에는 start_interval로 2초마다 물어 대기가 길어지지 않는다.
       interval: 30s
       timeout: 5s
