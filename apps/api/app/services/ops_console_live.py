@@ -49,7 +49,8 @@ def ticket_key() -> bytes:
 
 def allowed_origins() -> frozenset[str]:
     """`{ops}/live`·ticket 발급을 허용할 관리자 화면 origin(scheme://host[:port], 끝 `/` 없음)."""
-    configured = settings.pinvi_ops_live_allowed_origins or [settings.pinvi_web_base_url]
+    raw = [value for value in settings.kt_ops_live_allowed_origins.split(",") if value.strip()]
+    configured = raw or [settings.pinvi_web_base_url]
     origins: set[str] = set()
     for value in configured:
         parts = urlsplit(value.strip())
