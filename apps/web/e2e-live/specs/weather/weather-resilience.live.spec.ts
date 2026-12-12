@@ -5,6 +5,8 @@
  *  - weather_card.py / trip_weather_batch.py: is_stale is always False in the public projection (Map freshness.stale is not exposed).
  *  - weather_map_state.py: section status not_loaded/unavailable → location "failed" → found if any values else unavailable.
  *  - fetch_alerts(): 특보 always from kor-travel-weather /markers alerts → metrics with forecast_style "advisory".
+ *  - 2026-12-12: day weather lives in the day ⓘ popover (`openDayWeather`); trip detail place rows no longer
+ *    render a `장소 날씨` line, so only the day summary (first POI of the day) is checked in the UI.
  */
 import { expect, test } from '@playwright/test';
 import { createTrip, loginAsUser, searchAndAddPlace, shot, waitForRequest } from '../../helpers/live';
@@ -17,10 +19,8 @@ import {
   daySection,
   expectWeatherConsistent,
   onMobile,
-  openDay,
+  openDayWeather,
   pageErrorGuard,
-  poiRow,
-  poiSection,
   reloadTripView,
   tripViewPattern,
   useTripCleanup,
@@ -57,8 +57,7 @@ test.describe('weather · resilience', () => {
     const res = await pending;
     const tView = Date.now() - t0;
     expect(res.status()).toBe(200);
-    const article = await openDay(page, 1);
-    await expect(daySection(article)).toBeVisible();
+    await expect(daySection(await openDayWeather(page, 1))).toBeVisible();
     const tUi = Date.now() - t0;
     annotate(`GET /trips/{id} ${tView} ms · 1일차 날씨 표시 ${tUi} ms (budget ${TRIP_VIEW_BUDGET_MS} ms)`);
     test.info().attach('WX-020-timing.json', { body: JSON.stringify({ tView, tUi, budget: TRIP_VIEW_BUDGET_MS }), contentType: 'application/json' });
@@ -82,8 +81,7 @@ test.describe('weather · resilience', () => {
     const ageH = (Date.now() - new Date(card.latest_at!).getTime()) / 3_600_000;
     annotate(`is_stale=${card.is_stale} latest_at=${card.latest_at} age=${ageH.toFixed(1)}h styles=${card.source_styles.join(',')}`);
     expect.soft(ageH, '최신 known_at 이 48시간 이내').toBeLessThan(48);
-    const article = await openDay(page, 1);
-    const section = daySection(article);
+    const section = daySection(await openDayWeather(page, 1));
     await expectWeatherConsistent(section, res, day1.weather_cards, day1.effective_date!);
     await expect(section).not.toContainText(TEXT.unavailable);
     await shot(page, 'WX-021', 'freshness');
@@ -100,13 +98,21 @@ test.describe('weather · resilience', () => {
     const counts: Record<string, number> = {};
     for (const [dayIndex, name] of [[1, n1], [2, n2]] as const) {
       const day = dayOf(view, dayIndex);
-      const article = await openDay(page, dayIndex);
       for (const poi of day.pois) {
         if (!poi.feature_id) continue;
         const r = day.weather_by_feature_id[poi.feature_id];
         counts[r?.state ?? 'none'] = (counts[r?.state ?? 'none'] ?? 0) + 1;
-        await expectWeatherConsistent(poiSection(poiRow(article, name)), r, day.weather_cards, day.effective_date!);
       }
+      // one place per day → the day ⓘ summary is that place's resolution (no per-place line any more)
+      const first = day.pois.find((poi) => poi.feature_id);
+      expect(first, `${dayIndex}일차 ${name}`).toBeTruthy();
+      await expectWeatherConsistent(
+        daySection(await openDayWeather(page, dayIndex)),
+        day.weather_by_feature_id[first!.feature_id!],
+        day.weather_cards,
+        day.effective_date!,
+      );
+      await page.keyboard.press('Escape'); // close this day's ⓘ before the next one
     }
     annotate(`states=${JSON.stringify(counts)}`);
     await expect(page.getByTestId('trip-detail-error')).toHaveCount(0);
@@ -123,19 +129,23 @@ test.describe('weather · resilience', () => {
     const n2 = await searchAndAddPlace(page, 1, '성산일출봉', (t) => t.includes('성산일출봉'));
     const view = await reloadTripView(page, id);
     const day1 = dayOf(view, 1);
-    const article = await openDay(page, 1);
     let advisories = 0;
-    for (const [poi, name] of [[day1.pois[0], n1], [day1.pois[1], n2]] as const) {
+    for (const [index, poi, name] of [[0, day1.pois[0], n1], [1, day1.pois[1], n2]] as const) {
       const r = day1.weather_by_feature_id[poi!.feature_id!];
       if (r?.state !== 'found') continue;
       const card = day1.weather_cards[cardKeyOf(r)]!;
       const adv = card.metrics.filter((m) => m.forecast_style === 'advisory');
       advisories += adv.length;
       if (adv.length === 0) continue;
-      const text = await poiSection(poiRow(article, name)).innerText();
+      if (index > 0) {
+        // only the day's first place is rendered (day ⓘ summary) — later places are API-only now
+        annotate(`${name} advisory=${adv.map((m) => `${m.metric_key}/${m.severity ?? ''}`).join(',')} (UI 미표시: 첫 장소만 날짜 날씨)`);
+        continue;
+      }
+      const text = await daySection(await openDayWeather(page, 1)).innerText();
       const hit = adv.some((m) => (m.severity && text.includes(m.severity)) || (m.metric_name && text.includes(m.metric_name)) || text.includes(m.metric_key));
       annotate(`${name} advisory=${adv.map((m) => `${m.metric_key}/${m.severity ?? ''}`).join(',')} shown=${hit}`);
-      expect.soft(hit, `${name} 특보가 장소 날씨에 보여야 한다`).toBeTruthy();
+      expect.soft(hit, `${name} 특보가 날짜 날씨(ⓘ)에 보여야 한다`).toBeTruthy();
     }
     if (advisories === 0) annotate('현재 특보 없음 — 표시 단언 생략(통과)');
     await shot(page, 'WX-025', 'advisory');

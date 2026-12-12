@@ -3,9 +3,11 @@
  * Selectors verified against PinVi origin/main b1cef056: components/ui/Dialog.tsx (variant="sheet"),
  * 공통 Radix Dialog(#732, scroll lock = body[data-scroll-locked] → overflow hidden), components/trips/TripDetail.tsx
  * (mobile header '패널 열기/닫기', aside#trip-detail-panel, day tabs), components/app/AppShell.tsx.
+ * 2026-12-12: the mobile trip sheet starts open + expanded (list first) — map checks close it first
+ * (`revealTripMap`).
  */
 import { expect, test } from '@playwright/test';
-import { clickableFeatureMarkers, createTrip, dismissFeaturePopup, deleteTrip, e2ePrefix, ensureFeatureMarkers, loginAsUser, openFeatureDetailFromPopup, searchAndAddPlace, shot } from '../../helpers/live';
+import { clickableFeatureMarkers, createTrip, dismissFeaturePopup, deleteTrip, e2ePrefix, ensureFeatureMarkers, loginAsUser, openFeatureDetailFromPopup, revealTripMap, searchAndAddPlace, shot } from '../../helpers/live';
 import {
   annotate,
   intersects,
@@ -102,26 +104,31 @@ test.describe('CORE mobile', () => {
       tripId = null;
     });
 
-    test('CORE-020 일자 패널 열기/일자 전환/닫기 (스와이프 미구현 → 버튼 경로)', async ({ page }, testInfo) => {
+    test('CORE-020 일자 패널 — 열린 채 시작/닫기/다시 열기/일자 전환 (스와이프 미구현 → 버튼 경로)', async ({ page }, testInfo) => {
       await page.goto(`/trips/${tripId}`);
       await waitForMapCanvas(page);
-      const toggle = page.getByRole('button', { name: '패널 열기' });
-      await expect(toggle).toBeVisible();
-      await expect(toggle).toHaveAttribute('aria-expanded', 'false');
-      await toggle.tap();
+      // 2026-12-12: the sheet starts open and expanded (list first); the header toggle is the only close control
       const panel = page.getByTestId('trip-detail-panel');
       await expect(panel).toBeVisible();
-      await expect(page.getByRole('button', { name: '패널 닫기' }).first()).toHaveAttribute('aria-expanded', 'true');
-      // the dated 2-day trip already has 2일차; add it through the drawer only when the slot is free
-      const addInDrawer = page.getByTestId('trip-add-day-drawer');
-      if (await addInDrawer.isEnabled()) await addInDrawer.tap();
+      const closeToggle = page.getByRole('button', { name: '패널 닫기' });
+      await expect(closeToggle).toHaveCount(1); // the sheet's own X was removed
+      await expect(closeToggle).toHaveAttribute('aria-expanded', 'true');
+      await expect(page.getByTestId('trip-panel-expand')).toHaveAccessibleName('패널 줄이기');
+      await closeToggle.tap();
+      await expect(panel).toBeHidden();
+      const toggle = page.getByRole('button', { name: '패널 열기' });
+      await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+      await toggle.tap();
+      await expect(panel).toBeVisible();
+      // the dated 2-day trip already has 2일차; the single add-day row sits at the end of the list
+      await expect(page.getByTestId('trip-add-day')).toContainText('3일차 추가');
       const day2 = page.getByRole('tab', { name: '2일차', exact: true });
       await expect(day2).toBeVisible({ timeout: 15_000 });
       await day2.tap();
       await expect(day2).toHaveAttribute('aria-selected', 'true');
       await expect(page.getByRole('tab', { name: '1일차', exact: true })).toHaveAttribute('aria-selected', 'false');
       // swipe gesture on the drawer should NOT break anything (no handler exists — documented gap)
-      // 패널은 아래 시트(44svh)다 — 시트 안쪽을 누른다(위쪽 400px 줄은 이제 지도·교통 컨트롤이다).
+      // 패널은 아래 시트다(처음엔 헤더 아래까지 펼친 상태) — 시트 안쪽을 누른다.
       await page.touchscreen.tap(10, 700);
       await shot(page, 'CORE-020', 'day2');
       await page.locator('button[aria-controls="trip-detail-panel"][aria-expanded="true"]:visible').first().tap();
@@ -133,6 +140,7 @@ test.describe('CORE mobile', () => {
       // #623의 조건부 하단 여백 회귀. 실제 SVG 핀을 통계 칩이 가리지 않아야 한다.
       await page.goto(`/trips/${tripId}`);
       await waitForMapCanvas(page);
+      await revealTripMap(page); // the sheet starts expanded over the map (2026-12-12)
       const pins = tripPins(page);
       await expect(pins).toHaveCount(2, { timeout: 15_000 });
       await page.waitForTimeout(1500);
@@ -150,6 +158,7 @@ test.describe('CORE mobile', () => {
     test('CORE-022 오버레이 키보드 Tab 순서 — 검색창이 캔버스·마커보다 먼저', async ({ page }) => {
       await page.goto(`/trips/${tripId}`);
       await waitForMapCanvas(page);
+      await revealTripMap(page); // map-overlay tab order is measured with the sheet closed
       await expect(tripPins(page)).toHaveCount(2, { timeout: 15_000 });
       // start from the top panel's first control and walk Tab until the search input or canvas gets focus
       await page.getByRole('link', { name: '여행 목록' }).focus();

@@ -8,7 +8,7 @@ import { TripAttachments, TripAttachmentsDisclosure } from '@/components/trips/T
 import { TripComments } from '@/components/trips/TripComments';
 import { TripCompanions } from '@/components/trips/TripCompanions';
 import { TripDayControls } from '@/components/trips/TripDayControls';
-import { TripDayDateLabel, TripDayHeader } from '@/components/trips/TripDayHeader';
+import { TripDayDateLabel } from '@/components/trips/TripDayHeader';
 import { TripDayOptimize } from '@/components/trips/TripDayOptimize';
 import { TripEditDialog } from '@/components/trips/TripEditDialog';
 import { TripExportButton } from '@/components/trips/TripExportButton';
@@ -20,8 +20,7 @@ import { TripMapView } from '@/components/trips/TripMapView';
 import { TripPoiList } from '@/components/trips/TripPoiList';
 import { TripShareLinks } from '@/components/trips/TripShareLinks';
 import { TripTelegramTargets } from '@/components/trips/TripTelegramTargets';
-import { TripDayWeatherChip } from '@/components/trips/TripDayWeatherChip';
-import { TripWeatherSummary } from '@/components/trips/TripWeatherSummary';
+import { InfoPopoverButton, TripDayInfoButton } from '@/components/trips/TripInfoPopovers';
 import { WeatherDetailAvailableContext } from '@/lib/usePoiWeatherDetail';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { apiClient, redirectToLogin } from '@/lib/api';
@@ -37,13 +36,13 @@ import {
 import {
   formatTripDate,
   formatTripDateRange,
-  holidayLabel,
   holidaysByDate,
+  tripWeekday,
 } from '@/lib/tripDateLabels';
 import { type PendingCreatedPoi, withCreatedPois } from '@/lib/tripViewCreatedPoi';
 import { useMobileWebLayout } from '@/lib/useMobileWebLayout';
 import { rowInsertIndex, usePoiDrag, type PoiDrag, type PoiDragSource } from '@/lib/usePoiDrag';
-import { placeWeatherCards } from '@pinvi/domain';
+import { MAX_TRIP_DAYS, MAX_TRIP_DAYS_MESSAGE, placeWeatherCards } from '@pinvi/domain';
 import {
   ApiError,
   TripRealtimeClient,
@@ -94,12 +93,10 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   Paperclip,
-  Pencil,
   Plus,
   Share2,
   Users,
   Wifi,
-  X,
 } from 'lucide-react';
 import Link from 'next/link';
 import { type DragEvent, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
@@ -129,6 +126,34 @@ const REALTIME_STATUS_LABEL: Record<TripRealtimeStatus, string> = {
   'connection-limited': '연결 제한',
   'rate-limited': '속도 제한',
 };
+
+/** 여행 ⓘ 위 상태 점 — 열지 않아도 연결 이상을 알 수 있게(초록 연결 / 주황 대기 / 빨강 끊김). */
+const REALTIME_STATUS_DOT: Record<TripRealtimeStatus, string> = {
+  idle: 'bg-hairline',
+  connecting: 'bg-warning-text',
+  open: 'bg-success-text',
+  closed: 'bg-error-text',
+  error: 'bg-error-text',
+  'refreshing-auth': 'bg-warning-text',
+  reconnecting: 'bg-warning-text',
+  'permission-denied': 'bg-error-text',
+  'connection-limited': 'bg-warning-text',
+  'rate-limited': 'bg-warning-text',
+};
+
+/** `12.23 (수)` — 좁은 머리글용 짧은 날짜. */
+function shortTripDate(value: string | null): string {
+  if (!value) return '미정';
+  const match = /^\d{4}-(\d{2})-(\d{2})$/.exec(value);
+  if (!match) return value;
+  const weekday = tripWeekday(value);
+  return `${match[1]}.${match[2]}${weekday ? ` (${weekday.label})` : ''}`;
+}
+
+function shortTripDateRange(start: string | null, end: string | null): string {
+  if (!start && !end) return '날짜 미정';
+  return `${shortTripDate(start)} – ${shortTripDate(end)}`;
+}
 
 interface PresenceEntry {
   userId: string;
@@ -222,7 +247,10 @@ function nextAvailableDayIndex(view: TripView): number {
   for (let dayIndex = 1; dayIndex <= maxCandidate; dayIndex += 1) {
     if (!used.has(dayIndex)) return dayIndex;
   }
-  return maxCandidate + 1;
+  // 기간 밖에 남은 일자(기간을 줄인 뒤)가 있으면 그 번호를 건너뛴다.
+  let next = maxCandidate + 1;
+  while (used.has(next)) next += 1;
+  return next;
 }
 
 function plannedDateForDay(view: TripView, dayIndex: number): string | null {
@@ -255,15 +283,14 @@ function addDayValidation(view: TripView, nextDayIndex: number): string | null {
     return '종료일이 시작일보다 빠릅니다. 여행 기간을 먼저 수정해주세요.';
   }
 
-  const maxTripDayCount = tripDurationDays(startDate, endDate);
-  if (maxTripDayCount != null && nextDayIndex > maxTripDayCount) {
-    return `여행 기간은 최대 ${maxTripDayCount}일입니다. 기간을 먼저 늘려주세요.`;
+  // 종료일을 넘는 일자는 서버가 상한(7일) 안에서 종료일을 함께 늘린다(2026-12-12 소유자 결정).
+  // 상한은 종료일을 늘려야 할 때만 본다 — 상한 전에 만든 긴 여행도 기간 안 빈 일자는 채운다.
+  const currentDayCount = tripDurationDays(startDate, endDate) ?? 0;
+  if (nextDayIndex > Math.max(currentDayCount, MAX_TRIP_DAYS)) {
+    return MAX_TRIP_DAYS_MESSAGE;
   }
 
   const nextDate = plannedDateForDay(view, nextDayIndex);
-  if (nextDate && endDate && nextDate > endDate) {
-    return '추가할 일자가 여행 종료일을 넘어갑니다. 기간을 먼저 늘려주세요.';
-  }
   if (view.days.some((day) => day.day_index === nextDayIndex)) {
     return '이미 같은 일자가 있습니다.';
   }
@@ -538,9 +565,10 @@ function useTripDetailModel({ tripId }: TripDetailProps) {
   const [activePanel, setActivePanel] = useState<TripDetailPanelTab>('plan');
   const { panelScrollFocusable, setPanelScrollElement, setPanelScrollFocused } =
     usePanelScrollAccess(mobileWebLayout);
-  const [mobilePanelOpen, setMobilePanelOpen] = useState(false);
-  // 모바일 패널은 아래 시트다 — 기본은 화면 절반 남짓이라 지도가 위에 보이고, 펼치면 헤더 아래까지 덮는다.
-  const [mobilePanelExpanded, setMobilePanelExpanded] = useState(false);
+  // 첫 화면은 지도가 아니라 일정 목록이다(2026-12-12 소유자 요청) — 시트를 연 채, 헤더 아래까지 펼쳐 시작한다.
+  // 줄이기(⌄)를 누르면 화면 절반 남짓으로 내려가 지도가 위에 보인다.
+  const [mobilePanelOpen, setMobilePanelOpen] = useState(true);
+  const [mobilePanelExpanded, setMobilePanelExpanded] = useState(true);
   const [desktopPanelCollapsed, setDesktopPanelCollapsed] = useState(false);
   const [mutationError, setMutationError] = useState<string | null>(null);
   // 외부(kakao/naver) pick 추가 후 best-effort auto-request 안내(F4). 다음 변경 시 자동 소거.
@@ -794,7 +822,11 @@ function useTripDetailModel({ tripId }: TripDetailProps) {
         return next;
       });
     }
-    if (mobileWebLayout) setMobilePanelOpen(false);
+    if (mobileWebLayout) {
+      // 장소를 고르면 지도를 보인다. 다시 열 때는 지도가 위에 보이는 반 높이 시트로(적대 리뷰 2026-12-12).
+      setMobilePanelOpen(false);
+      setMobilePanelExpanded(false);
+    }
   };
 
   const handleSelectDay = (dayIndex: number) => {
@@ -1398,15 +1430,21 @@ function useTripDetailModel({ tripId }: TripDetailProps) {
     count?: number;
     icon: typeof Layers;
   }> = [
-    { id: 'plan', label: '일정', count: view.days.length, icon: Layers },
+    // 일정 수는 목록이 이미 보이고, 동행 0명은 알릴 것이 없다 — 숫자는 의미 있을 때만(2026-12-12).
+    { id: 'plan', label: '일정', icon: Layers },
     { id: 'files', label: '파일', icon: Paperclip },
     { id: 'share', label: '공유', icon: Share2 },
-    { id: 'people', label: '동행', count: companions.length, icon: Users },
+    {
+      id: 'people',
+      label: '동행',
+      count: companions.length > 0 ? companions.length : undefined,
+      icon: Users,
+    },
     { id: 'comments', label: '댓글', icon: MessageSquare },
   ];
+  // 탭은 글자만 둔 밑줄 탭 — 아이콘·배경 칸을 빼 면적을 줄인다(2026-12-12 소유자 요청).
   const renderPanelTabs = () =>
     panelTabs.map((tab) => {
-      const Icon = tab.icon;
       const active = tab.id === activePanel;
       return (
         <button
@@ -1417,21 +1455,15 @@ function useTripDetailModel({ tripId }: TripDetailProps) {
           aria-controls={`trip-panel-${tab.id}`}
           onClick={() => setActivePanel(tab.id)}
           className={
-            active
-              ? 'inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-sm bg-ink px-3 text-sm font-semibold text-canvas'
-              : 'inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-sm px-3 text-sm font-semibold text-muted hover:bg-surface-soft hover:text-ink'
+            'inline-flex min-h-11 shrink-0 items-center gap-1 border-b-2 px-1.5 text-base ' +
+            (active
+              ? 'border-ink font-bold text-ink'
+              : 'border-transparent font-medium text-muted hover:text-ink')
           }
         >
-          <Icon className="h-4 w-4" aria-hidden="true" />
           {tab.label}
           {tab.count != null && (
-            <span
-              className={
-                active
-                  ? 'rounded-sm bg-canvas/20 px-1.5 text-xs text-canvas'
-                  : 'rounded-sm bg-surface-soft px-1.5 text-xs text-muted'
-              }
-            >
+            <span className="rounded-sm bg-surface-soft px-1.5 text-xs font-semibold text-muted">
               {tab.count}
             </span>
           )}
@@ -1850,13 +1882,9 @@ function TripDetailView2Part0({ viewModel }: { viewModel: TripDetailView2Model }
               {STATUS_LABEL[trip.status]}
             </span>
           </div>
-          <p className="mt-0.5 flex min-w-0 items-center gap-2 text-xs text-muted">
-            <span className="shrink-0">
-              {view.days.length}일 · {totalPoiCount}곳
-            </span>
-            <span className="truncate">
-              {trip.region_hint ?? trip.primary_region_code ?? '지역 미정'}
-            </span>
+          {/* 기간이 가장 필요한 정보 — 지역·상태 등은 여행 ⓘ 안으로(2026-12-12 소유자 요청). */}
+          <p className="mt-0.5 truncate text-sm text-muted" data-testid="trip-header-summary">
+            {shortTripDateRange(trip.start_date, trip.end_date)} · {totalPoiCount}곳
           </p>
         </div>
         {view.trip.trip_id === tripId && realtimeStatus !== 'permission-denied' && (
@@ -1917,12 +1945,6 @@ function TripDetailView2Part1({ viewModel }: { viewModel: TripDetailView2Model }
     totalPoiCount,
     setDesktopPanelCollapsed,
     desktopPanelCollapsed,
-    handleAddDay,
-    canAddDay,
-    busy,
-    addDayTitle,
-    addDayDisabledReason,
-    addDayLabel,
     openTripEdit,
     tripId,
     realtimeStatus,
@@ -1977,45 +1999,18 @@ function TripDetailView2Part1({ viewModel }: { viewModel: TripDetailView2Model }
           )}
           {desktopPanelCollapsed ? '패널 열기' : '패널 접기'}
         </button>
-        <button
-          type="button"
-          onClick={handleAddDay}
-          disabled={!canAddDay || busy}
-          title={addDayTitle}
-          aria-describedby={addDayDisabledReason ? 'trip-layer-add-disabled-reason' : undefined}
-          className="inline-flex min-h-11 items-center gap-1.5 rounded-sm bg-ink px-3 text-sm font-semibold text-canvas hover:bg-ink/90 disabled:opacity-50"
-          data-testid="trip-add-layer"
-        >
-          <Plus className="h-4 w-4" aria-hidden="true" />
-          {addDayLabel}
-        </button>
-        <button
-          type="button"
-          onClick={openTripEdit}
-          className="min-h-11 rounded-sm border border-hairline bg-canvas px-3 text-sm font-semibold text-ink hover:bg-surface-soft"
-        >
-          편집
-        </button>
         {view.trip.trip_id === tripId && realtimeStatus !== 'permission-denied' && (
           <TripExportButton key={tripId} view={view} />
         )}
-        <TripActions tripId={tripId} />
+        {/* 일자 추가는 일자 목록 끝 줄, 편집·복사·삭제는 ⋯ 메뉴(2026-12-12 소유자 요청). */}
+        <TripActions key={tripId} tripId={tripId} menuOnEdit={openTripEdit} />
       </div>
     </div>
   );
 }
 
 function TripDetailView2Part2({ viewModel }: { viewModel: TripDetailView2Model }) {
-  const {
-    renderPanelTabs,
-    addDayDisabledReason,
-    view,
-    realtimeLabel,
-    onlinePresence,
-    realtimeDetail,
-    realtimeStatus,
-    realtimeClientRef,
-  } = viewModel;
+  const { renderPanelTabs, view } = viewModel;
   return (
     <div className="flex flex-col gap-2 border-t border-hairline px-4 py-2 md:flex-row md:items-center md:justify-between md:px-5">
       <div className="flex gap-1 overflow-x-auto" role="tablist" aria-label="여행 작업 탭">
@@ -2023,46 +2018,13 @@ function TripDetailView2Part2({ viewModel }: { viewModel: TripDetailView2Model }
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
-        {addDayDisabledReason && (
-          <p id="trip-layer-add-disabled-reason" className="text-xs text-muted">
-            {addDayDisabledReason}
-          </p>
-        )}
         {view.broken_feature_count > 0 && (
           <p className="inline-flex items-center gap-1.5 rounded-sm bg-error-bg px-2 py-1 text-xs text-error-text">
             <AlertTriangle className="h-3.5 w-3.5" aria-hidden="true" />
             정보 사용 불가 {view.broken_feature_count}곳
           </p>
         )}
-        <p
-          className="inline-flex flex-wrap items-center gap-1.5 rounded-sm bg-surface-soft px-2 py-1 text-xs text-muted"
-          data-testid="trip-realtime-status"
-        >
-          <Wifi className="h-3.5 w-3.5" aria-hidden="true" />
-          실시간 {realtimeLabel} · 접속 {onlinePresence.length}명
-          {realtimeDetail && <span> · {realtimeDetail}</span>}
-          {onlinePresence.some((entry) => entry.viewingDay != null) && (
-            <span>
-              {' '}
-              · 보는 일자{' '}
-              {onlinePresence
-                .map((entry) => entry.viewingDay)
-                .filter((day): day is number => day != null)
-                .join(', ')}
-            </span>
-          )}
-        </p>
-        {(realtimeStatus === 'closed' || realtimeStatus === 'error') && (
-          <button
-            type="button"
-            onClick={() => realtimeClientRef.current?.reconnect()}
-            className="inline-flex min-h-11 items-center gap-1.5 rounded-sm border border-hairline px-2.5 text-sm font-semibold text-ink hover:bg-surface-soft"
-            data-testid="trip-realtime-reconnect"
-          >
-            <Wifi className="h-3.5 w-3.5" aria-hidden="true" />
-            다시 연결
-          </button>
-        )}
+        <TripInfoButton viewModel={viewModel} />
       </div>
     </div>
   );
@@ -2073,17 +2035,59 @@ function TripDetailView2Part3({ viewModel }: { viewModel: TripDetailView2Model }
     mobilePanelExpanded,
     setMobilePanelExpanded,
     trip,
-    holidayMap,
-    setMobilePanelOpen,
     openTripEdit,
-    handleAddDay,
-    canAddDay,
-    busy,
-    addDayTitle,
-    addDayLabel,
-    addDayDisabledReason,
     tripId,
     renderPanelTabs,
+    view,
+  } = viewModel;
+  return (
+    <div className="relative shrink-0 border-b border-hairline bg-canvas pl-1.5 pr-0.5 pt-1.5">
+      <span
+        aria-hidden="true"
+        className="absolute left-1/2 top-1 h-1 w-9 -translate-x-1/2 rounded-full bg-hairline"
+      />
+      {/* 탭과 여행 동작을 한 줄에 — 기간은 위 작업 헤더가, 연결·지역 등은 ⓘ가, 편집·복사·삭제는 ⋯가,
+          일자 추가는 일자 목록 끝 줄이 맡는다(2026-12-12 소유자 요청: 버튼·탭 두 줄 중복 제거).
+          패널 닫기는 위 작업 헤더의 패널 버튼과 같은 동작이라 여기서 뺐다. */}
+      <div className="flex items-center" data-testid="trip-panel-sheet-header">
+        <span className="sr-only">{trip.title}</span>
+        <div
+          className="flex min-w-0 flex-1 overflow-x-auto"
+          role="tablist"
+          aria-label="여행 작업 탭"
+        >
+          {renderPanelTabs()}
+        </div>
+        <TripInfoButton viewModel={viewModel} />
+        <TripActions key={tripId} tripId={tripId} menuOnEdit={openTripEdit} />
+        <button
+          type="button"
+          onClick={() => setMobilePanelExpanded((expanded) => !expanded)}
+          aria-label={mobilePanelExpanded ? '패널 줄이기' : '패널 펼치기'}
+          data-testid="trip-panel-expand"
+          className="inline-flex size-11 shrink-0 items-center justify-center rounded-sm text-muted hover:bg-surface-soft hover:text-ink"
+        >
+          {mobilePanelExpanded ? (
+            <ChevronDown className="h-5 w-5" aria-hidden="true" />
+          ) : (
+            <ChevronUp className="h-5 w-5" aria-hidden="true" />
+          )}
+        </button>
+      </div>
+      {view.broken_feature_count > 0 && (
+        <p className="mb-2 inline-flex items-center gap-1.5 rounded-sm bg-error-bg px-2 py-1 text-xs text-error-text">
+          <AlertTriangle className="h-3.5 w-3.5" aria-hidden="true" />
+          정보 사용 불가 {view.broken_feature_count}곳
+        </p>
+      )}
+    </div>
+  );
+}
+
+/** 여행 ⓘ — 실시간 연결·접속 인원과 기간·지역 등 자주 보지 않는 정보를 모은다(2026-12-12 소유자 요청 4). */
+function TripInfoButton({ viewModel }: { viewModel: TripDetailView2Model }) {
+  const {
+    trip,
     view,
     realtimeLabel,
     onlinePresence,
@@ -2091,104 +2095,118 @@ function TripDetailView2Part3({ viewModel }: { viewModel: TripDetailView2Model }
     realtimeStatus,
     realtimeClientRef,
   } = viewModel;
+  const viewingDays = onlinePresence
+    .map((entry) => entry.viewingDay)
+    .filter((day): day is number => day != null);
   return (
-    <div className="shrink-0 border-b border-hairline bg-canvas px-3 pb-2">
-      {/* 시트 손잡이 줄 — 제목은 위 작업 헤더가 이미 보여 주므로 여기서는 기간과 펼치기·닫기만 둔다. */}
-      <div
-        className="flex items-center justify-between gap-2"
-        data-testid="trip-panel-sheet-header"
-      >
-        <span
-          aria-hidden="true"
-          className="absolute left-1/2 top-1.5 h-1 w-9 -translate-x-1/2 rounded-full bg-hairline"
-        />
-        <p className="min-w-0 truncate pt-2 text-xs text-muted">
-          <span className="sr-only">{trip.title} · </span>
-          {formatTripDateRange(trip.start_date, trip.end_date, holidayMap)}
-        </p>
-        <div className="flex shrink-0 items-center">
-          <button
-            type="button"
-            onClick={() => setMobilePanelExpanded((expanded) => !expanded)}
-            aria-label={mobilePanelExpanded ? '패널 줄이기' : '패널 펼치기'}
-            data-testid="trip-panel-expand"
-            className="inline-flex size-11 items-center justify-center rounded-sm text-muted hover:bg-surface-soft hover:text-ink"
+    <InfoPopoverButton
+      label="여행 정보"
+      dotClassName={REALTIME_STATUS_DOT[realtimeStatus]}
+      testId="trip-info"
+      contentTestId="trip-info-popover"
+    >
+      <div className="space-y-3 text-sm">
+        <div>
+          <p
+            className="flex flex-wrap items-center gap-1.5 font-semibold text-ink"
+            data-testid="trip-realtime-status"
           >
-            {mobilePanelExpanded ? (
-              <ChevronDown className="h-4 w-4" aria-hidden="true" />
-            ) : (
-              <ChevronUp className="h-4 w-4" aria-hidden="true" />
-            )}
-          </button>
-          <button
-            type="button"
-            onClick={() => setMobilePanelOpen(false)}
-            aria-label="패널 닫기"
-            className="inline-flex size-11 items-center justify-center rounded-sm text-muted hover:bg-surface-soft hover:text-ink"
-          >
-            <X className="h-4 w-4" aria-hidden="true" />
-          </button>
+            <span
+              aria-hidden="true"
+              className={`size-2.5 rounded-full ${REALTIME_STATUS_DOT[realtimeStatus]}`}
+            />
+            실시간 {realtimeLabel}
+            <span className="font-normal text-muted">· 접속 {onlinePresence.length}명</span>
+          </p>
+          {realtimeDetail && <p className="mt-1 text-muted">{realtimeDetail}</p>}
+          {viewingDays.length > 0 && (
+            <p className="mt-1 text-muted">보는 일자 {viewingDays.join(', ')}</p>
+          )}
+          {(realtimeStatus === 'closed' || realtimeStatus === 'error') && (
+            <button
+              type="button"
+              onClick={() => realtimeClientRef.current?.reconnect()}
+              className="mt-2 inline-flex min-h-11 items-center gap-1.5 rounded-sm border border-hairline px-2.5 text-sm font-semibold text-ink hover:bg-surface-soft"
+              data-testid="trip-realtime-reconnect"
+            >
+              <Wifi className="h-3.5 w-3.5" aria-hidden="true" />
+              다시 연결
+            </button>
+          )}
         </div>
+        <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1.5 border-t border-hairline pt-3">
+          <dt className="text-muted">기간</dt>
+          <dd className="text-right text-ink">
+            {shortTripDateRange(trip.start_date, trip.end_date)}
+          </dd>
+          <dt className="text-muted">일수</dt>
+          <dd className="text-right text-ink">
+            {view.days.length}일 / 최대 {MAX_TRIP_DAYS}일
+          </dd>
+          <dt className="text-muted">지역</dt>
+          <dd className="truncate text-right text-ink">
+            {trip.region_hint ?? trip.primary_region_code ?? '지역 미정'}
+          </dd>
+          <dt className="text-muted">상태</dt>
+          <dd className="text-right text-ink">{STATUS_LABEL[trip.status]}</dd>
+          <dt className="text-muted">업데이트</dt>
+          <dd className="text-right text-ink">{formatTripDate(trip.updated_at)}</dd>
+        </dl>
       </div>
-      <div className="flex flex-wrap items-center gap-1.5">
-        <button
-          type="button"
-          onClick={openTripEdit}
-          className="inline-flex min-h-11 items-center gap-1 rounded-sm border border-hairline bg-canvas px-2 text-sm font-semibold text-ink hover:bg-surface-soft"
+    </InfoPopoverButton>
+  );
+}
+
+/**
+ * 일자 목록 끝의 "+ N일차 추가" 줄 — 새 일자가 생기는 자리에 둔다. 상한(7일)에 닿으면 회색으로 두고,
+ * 눌렀을 때 이유를 잠깐 보인다(disabled 대신 aria-disabled라 눌러서 안내를 볼 수 있다, 소유자 요청 7).
+ */
+function TripAddDayRow({ viewModel }: { viewModel: TripDetailView2Model }) {
+  const { handleAddDay, canAddDay, addDayLabel, addDayDisabledReason, busy, view } = viewModel;
+  const [hint, setHint] = useState<string | null>(null);
+  const hintRef = useRef<HTMLParagraphElement | null>(null);
+  useEffect(() => {
+    if (!hint) return;
+    // 목록 끝이라 안내가 화면 밖에 뜰 수 있다 — 보이는 자리로 당긴다.
+    hintRef.current?.scrollIntoView?.({ block: 'nearest' });
+    const timer = window.setTimeout(() => setHint(null), 3000);
+    return () => window.clearTimeout(timer);
+  }, [hint]);
+  const blocked = !canAddDay;
+  return (
+    <div className="border-b border-hairline">
+      <button
+        type="button"
+        onClick={() => (blocked ? setHint(addDayDisabledReason) : handleAddDay())}
+        disabled={busy}
+        aria-disabled={blocked || undefined}
+        aria-describedby={hint ? 'trip-add-day-hint' : undefined}
+        className={
+          'flex min-h-12 w-full items-center gap-2 px-4 text-left text-base font-medium disabled:opacity-50 ' +
+          (blocked ? 'cursor-not-allowed text-muted opacity-60' : 'text-ink hover:bg-surface-soft')
+        }
+        data-testid="trip-add-day"
+      >
+        <Plus className="h-5 w-5" aria-hidden="true" />
+        {addDayLabel}
+        {/* 상한 전에 만든 7일 넘는 여행은 "10/7일"이 되므로 세지 않는다. */}
+        {view.days.length <= MAX_TRIP_DAYS && (
+          <span className="ml-auto text-sm text-muted">
+            {view.days.length}/{MAX_TRIP_DAYS}일
+          </span>
+        )}
+      </button>
+      {hint && (
+        <p
+          ref={hintRef}
+          id="trip-add-day-hint"
+          role="status"
+          className="mx-4 mb-3 rounded-sm bg-surface-soft px-3 py-2 text-sm text-ink"
+          data-testid="trip-add-day-hint"
         >
-          <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
-          편집
-        </button>
-        <button
-          type="button"
-          onClick={handleAddDay}
-          disabled={!canAddDay || busy}
-          title={addDayTitle}
-          aria-label={addDayLabel}
-          aria-describedby={addDayDisabledReason ? 'trip-drawer-add-disabled-reason' : undefined}
-          className="inline-flex min-h-11 items-center gap-1 rounded-sm bg-ink px-2 text-sm font-semibold text-canvas hover:bg-ink/90 disabled:opacity-50"
-          data-testid="trip-add-day-drawer"
-        >
-          <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-          {addDayLabel}
-        </button>
-        <TripActions tripId={tripId} />
-      </div>
-      {addDayDisabledReason && (
-        <p id="trip-drawer-add-disabled-reason" className="mt-2 text-xs text-muted">
-          {addDayDisabledReason}
+          {hint}
         </p>
       )}
-      <div className="mt-2 flex gap-1 overflow-x-auto" role="tablist" aria-label="여행 작업 탭">
-        {renderPanelTabs()}
-      </div>
-      <div className="mt-2 flex flex-wrap items-center gap-2 empty:hidden">
-        {view.broken_feature_count > 0 && (
-          <p className="inline-flex items-center gap-1.5 rounded-sm bg-error-bg px-2 py-1 text-xs text-error-text">
-            <AlertTriangle className="h-3.5 w-3.5" aria-hidden="true" />
-            정보 사용 불가 {view.broken_feature_count}곳
-          </p>
-        )}
-        <p
-          className="inline-flex flex-wrap items-center gap-1.5 rounded-sm bg-surface-soft px-2 py-1 text-xs text-muted"
-          data-testid="trip-realtime-status"
-        >
-          <Wifi className="h-3.5 w-3.5" aria-hidden="true" />
-          실시간 {realtimeLabel} · 접속 {onlinePresence.length}명
-          {realtimeDetail && <span> · {realtimeDetail}</span>}
-        </p>
-        {(realtimeStatus === 'closed' || realtimeStatus === 'error') && (
-          <button
-            type="button"
-            onClick={() => realtimeClientRef.current?.reconnect()}
-            className="inline-flex min-h-11 items-center gap-1.5 rounded-sm border border-hairline px-2.5 text-sm font-semibold text-ink hover:bg-surface-soft"
-            data-testid="trip-realtime-reconnect"
-          >
-            <Wifi className="h-3.5 w-3.5" aria-hidden="true" />
-            다시 연결
-          </button>
-        )}
-      </div>
     </div>
   );
 }
@@ -2392,7 +2410,7 @@ function CollapsedDayPreview({
           }
           onDragEnd={dndEnabled ? () => drag.end() : undefined}
           className={
-            'flex w-full items-center gap-2 rounded-sm px-1 py-1 text-left hover:bg-surface-soft' +
+            'flex min-h-10 w-full items-center gap-2.5 rounded-sm px-1 py-1 text-left hover:bg-surface-soft' +
             (dropBefore?.poi_id === poi.poi_id
               ? ' relative before:absolute before:inset-x-0 before:top-0 before:h-0.5 before:bg-primary'
               : '') +
@@ -2402,18 +2420,18 @@ function CollapsedDayPreview({
           <span
             // 마커 팔레트 인라인 색 위 숫자라 순백이 맞다(T-313 예외).
             // eslint-disable-next-line no-restricted-syntax
-            className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-xs font-bold text-white"
+            className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-sm font-bold text-white"
             style={{ backgroundColor: paletteHex(poi.marker_color) }}
             aria-hidden="true"
           >
             {index + 1}
           </span>
-          <span className="min-w-0 flex-1 truncate text-xs font-medium text-ink">
+          <span className="min-w-0 flex-1 truncate text-base font-medium text-ink">
             {poi.title ?? poi.feature_id ?? '장소'}
           </span>
         </button>
       ))}
-      {day.pois.length > 4 && <p className="pl-7 text-xs text-muted">외 {day.pois.length - 4}곳</p>}
+      {day.pois.length > 4 && <p className="pl-9 text-sm text-muted">외 {day.pois.length - 4}곳</p>}
       {dropHere && (
         <p
           className="rounded-sm border border-dashed border-primary px-2 py-1 text-xs text-ink"
@@ -2430,7 +2448,6 @@ function CollapsedDayPreview({
 
 function TripPlanPanel({ viewModel }: { viewModel: TripDetailView2Model }) {
   const {
-    addDayDisabledReason,
     addNotice,
     busy,
     cancelDayUpdate,
@@ -2467,13 +2484,7 @@ function TripPlanPanel({ viewModel }: { viewModel: TripDetailView2Model }) {
       aria-label="일정"
       className={mobileWebLayout ? 'space-y-3 p-3' : 'space-y-4 p-4 md:p-5'}
     >
-      {/* TD-04/TD-05: 일자 추가는 헤더(데스크톱)·드로어 헤더(모바일) 1곳으로, 개수는
-                    헤더 요약과 탭 배지가 정본이다 — 같은 수치를 칩으로 4중 표기하지 않는다. */}
-      {!mobileWebLayout && addDayDisabledReason && (
-        <p id="trip-plan-add-disabled-reason" className="text-xs text-muted">
-          {addDayDisabledReason}
-        </p>
-      )}
+      {/* 일자 추가는 일자 목록 끝 줄 1곳이다(2026-12-12) — 상한 안내는 그 줄을 눌렀을 때 보인다. */}
 
       <section
         ref={dayListRef}
@@ -2500,7 +2511,10 @@ function TripPlanPanel({ viewModel }: { viewModel: TripDetailView2Model }) {
               const active = day.day_index === selectedDayIndex;
               const visible = visibleDayIndexes.size === 0 || visibleDayIndexes.has(day.day_index);
               const dayLabel = day.title ?? `${day.day_index}일차`;
-              const dayHolidayLabel = holidayLabel(day.holidays);
+              // 날짜가 이미 빨강이라 "공휴일 ·" 접두 없이 이름만(예: 기독탄신일).
+              const dayHolidayNames = Array.from(
+                new Set(day.holidays.map((holiday) => holiday.name).filter(Boolean)),
+              ).join(', ');
               // 날짜 날씨는 그 일자 첫 장소의 날씨다 — 날짜 옆 칩과 아래 요약이 같은 값을 쓴다.
               const firstPoi = day.pois[0];
               const dayWeather = firstPoi?.feature_id
@@ -2548,42 +2562,45 @@ function TripPlanPanel({ viewModel }: { viewModel: TripDetailView2Model }) {
                     title={`${day.day_index}일차 파일`}
                   >
                     {({ trigger: dayFilesTrigger, panel: dayFilesPanel }) => (
-                      <div className="flex items-start gap-3 p-3">
+                      <div className="flex items-start gap-2 py-1.5 pl-3 pr-0.5">
                         <input
                           type="checkbox"
                           checked={visible}
                           onChange={() => toggleDayVisibility(day.day_index)}
                           disabled={visible && visibleLayerCount <= 1}
-                          aria-label={`${dayLabel} 표시`}
-                          className="mt-1 h-4 w-4 rounded border-hairline text-primary focus:ring-primary"
+                          aria-label={`${dayLabel} 지도 표시`}
+                          className="mt-3.5 h-5 w-5 shrink-0 rounded border-hairline text-primary focus:ring-primary"
                         />
                         <div className="min-w-0 flex-1">
-                          <div className="flex items-start gap-2">
+                          <div className="flex items-center">
+                            {/* 날짜(요일)를 크게, 그 아래 n일차 — 장소 수·표시 상태 글자는 뺐다
+                                (2026-12-12 소유자 요청 1·2: 공휴일·주말 날짜는 빨강). */}
                             <button
                               type="button"
                               role="tab"
                               aria-label={dayLabel}
                               aria-selected={active}
                               onClick={() => handleSelectDay(day.day_index)}
-                              className="min-w-0 flex-1 text-left"
+                              className="min-w-0 flex-1 py-1 text-left"
                             >
-                              <span className="flex min-w-0 items-center gap-2">
-                                <span className="truncate text-sm font-bold text-ink">
+                              {/* 한 줄: 큰 날짜(요일) 옆에 n일차. 특일 이름은 일자 ⓘ 팝업에(2026-12-12 소유자 요청). */}
+                              {(day.effective_date ?? day.date) ? (
+                                <span className="flex min-w-0 items-baseline gap-2">
+                                  <span className="shrink-0 text-lg font-bold leading-snug text-ink">
+                                    {/* ADR-055: date는 override-only → effective_date 표시. */}
+                                    <TripDayDateLabel
+                                      value={day.effective_date ?? day.date}
+                                      holidays={day.holidays}
+                                      heading
+                                    />
+                                  </span>
+                                  <span className="truncate text-base text-muted">{dayLabel}</span>
+                                </span>
+                              ) : (
+                                <span className="block truncate text-lg font-bold leading-snug text-ink">
                                   {dayLabel}
                                 </span>
-                                <span className="shrink-0 rounded-sm bg-surface-soft px-1.5 py-0.5 text-xs font-semibold text-muted">
-                                  {day.pois.length}곳
-                                </span>
-                              </span>
-                              <span className="mt-1 block text-xs text-muted">
-                                {/* ADR-055: date는 override-only → effective_date 표시. */}
-                                {/* 요일·공휴일 강조(요청 17). */}
-                                <TripDayDateLabel
-                                  value={day.effective_date ?? day.date}
-                                  holidays={day.holidays}
-                                />{' '}
-                                · {visible ? '표시' : '숨김'}
-                              </span>
+                              )}
                               {day.out_of_range && (
                                 <span
                                   className="mt-1 inline-flex w-fit items-center gap-1 rounded-sm bg-error-bg px-1.5 py-0.5 text-xs font-semibold text-error-text"
@@ -2594,23 +2611,16 @@ function TripPlanPanel({ viewModel }: { viewModel: TripDetailView2Model }) {
                                   기간 벗어남
                                 </span>
                               )}
-                              {dayHolidayLabel && (
-                                <span
-                                  className="mt-1 inline-flex w-fit rounded-sm bg-error-bg px-1.5 py-0.5 text-xs font-semibold text-error-text"
-                                  data-testid="trip-day-holiday"
-                                >
-                                  {dayHolidayLabel}
-                                </span>
-                              )}
                             </button>
-                            {/* 날짜 옆 날씨 — 누르면 그 날짜 예보 팝업(2026-11-29). 날짜 날씨와 같은 첫 장소 기준. */}
-                            <TripDayWeatherChip
+                            {/* 날짜 예보·일출일몰은 ⓘ 팝업으로 — 예보가 없으면 주황(소유자 요청 6). */}
+                            <TripDayInfoButton
                               dayLabel={dayLabel}
+                              holidayNames={dayHolidayNames}
+                              day={day}
                               weather={dayWeather}
                               weatherCards={day.weather_cards}
                               date={day.effective_date}
                               onRefresh={refreshDayWeather}
-                              interactive={!active}
                               detailTarget={dayWeatherDetailTarget}
                             />
                             <TripDayControls
@@ -2622,6 +2632,7 @@ function TripPlanPanel({ viewModel }: { viewModel: TripDetailView2Model }) {
                               busy={busy}
                               onCancelBusy={cancelDayUpdate}
                               leading={dayFilesTrigger}
+                              menu
                             />
                           </div>
                           {/* 일자 파일은 날짜 편집 아이콘 옆 버튼으로 열고, 날짜 바로 아래에 펼친다(소유자 요청 12). */}
@@ -2637,17 +2648,15 @@ function TripPlanPanel({ viewModel }: { viewModel: TripDetailView2Model }) {
 
                   {active ? (
                     <div className="space-y-3 px-3 pb-3">
-                      {/* 일자 탭이 이미 날짜/공휴일/기간-벗어남을 보이므로 여기선 일출/일몰만. */}
-                      <TripDayHeader day={day} showSummary={false} />
-                      <TripWeatherSummary
-                        weather={dayWeather}
-                        weatherCards={day.weather_cards}
-                        date={day.effective_date}
-                        label="날짜 날씨"
-                        compact={mobileWebLayout}
-                        onRefresh={refreshDayWeather}
-                        detailTarget={dayWeatherDetailTarget}
-                      />
+                      {/* 날짜 날씨·일출일몰은 일자 ⓘ 팝업이 보인다(2026-12-12). 메모는 그대로 펼친다. */}
+                      {day.note && (
+                        <p
+                          className="whitespace-pre-wrap break-words text-sm text-body"
+                          data-testid="trip-day-note"
+                        >
+                          {day.note}
+                        </p>
+                      )}
                       <MapSearchBox onSelect={handleAddPlace} getBias={getSearchBias} />
                       <TripDayOptimize
                         tripId={tripId}
@@ -2683,7 +2692,11 @@ function TripPlanPanel({ viewModel }: { viewModel: TripDetailView2Model }) {
                         weatherCards={day.weather_cards}
                         weatherByFeatureId={day.weather_by_feature_id}
                         showInlineAttachments
+                        // 장소마다 날씨 요약은 보이고, 일출·일몰과 '예보는 N일 앞…' 안내는 일자 ⓘ 한 곳에(2026-12-12 소유자 요청).
                         showWeather
+                        showRiseSet={false}
+                        showBeyondForecastNotice={false}
+                        showWeatherLabel={false}
                         showCurrentWeather
                         compact={mobileWebLayout}
                         editable={!busy}
@@ -2720,6 +2733,7 @@ function TripPlanPanel({ viewModel }: { viewModel: TripDetailView2Model }) {
             })}
           </div>
         )}
+        <TripAddDayRow viewModel={viewModel} />
       </section>
     </div>
   );

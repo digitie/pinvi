@@ -1,4 +1,5 @@
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
+import { openTripInfo } from './tripUi';
 
 const liveEnabled = process.env.PINVI_LIVE_MUTATING_E2E === '1';
 const webBaseUrl =
@@ -147,8 +148,10 @@ test.describe('Trip WebSocket live mutating smoke', () => {
       tripId = await createTrip(pageA, title);
       await Promise.all([pageA.goto(`/trips/${tripId}`), pageB.goto(`/trips/${tripId}`)]);
       await waitForLiveSocket(pageB, 1);
-      await expect(pageB.getByTestId('trip-realtime-status')).toContainText('연결됨');
-      await expect(pageB.getByTestId('trip-realtime-status')).toContainText(/접속 \d+명/);
+      // the realtime line lives in the trip ⓘ popover (2026-12-12); it stays open for the checks below
+      const statusB = (await openTripInfo(pageB)).getByTestId('trip-realtime-status');
+      await expect(statusB).toContainText('연결됨');
+      await expect(statusB).toContainText(/접속 \d+명/);
 
       const firstUpdate = `${title} broadcast`;
       await updateTripTitle(contextA, tripId, firstUpdate);
@@ -157,7 +160,9 @@ test.describe('Trip WebSocket live mutating smoke', () => {
       const socketCountBeforeReconnect = await liveSocketCount(pageB);
       await closeLatestLiveSocket(pageB);
       await waitForLiveSocket(pageB, socketCountBeforeReconnect + 1);
-      await expect(pageB.getByTestId('trip-realtime-status')).toContainText('연결됨');
+      await expect((await openTripInfo(pageB)).getByTestId('trip-realtime-status')).toContainText(
+        '연결됨',
+      );
 
       const secondUpdate = `${title} reconnect`;
       await updateTripTitle(contextA, tripId, secondUpdate);

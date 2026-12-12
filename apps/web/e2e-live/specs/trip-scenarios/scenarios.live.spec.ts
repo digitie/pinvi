@@ -51,7 +51,7 @@ import {
   summaryPattern,
 } from '../../helpers/trip';
 import { expectSharedReadOnly } from '../../helpers/share';
-import { BEYOND_FORECAST_RE, STATUS_TEXT, daySection, openDay, weatherKind } from '../../helpers/weather';
+import { BEYOND_FORECAST_RE, STATUS_TEXT, daySection, openDayWeather, weatherKind } from '../../helpers/weather';
 import { loadTripScenarios, scenarioDates, type ScenarioCheck, type ScenarioPlace, type TripScenario } from '../../helpers/tripScenarios';
 
 const SCENARIOS = loadTripScenarios();
@@ -261,8 +261,8 @@ async function checkReorder(page: Page, s: TripScenario, day: number, testInfo: 
 }
 
 async function checkWeather(page: Page, s: TripScenario, day: number): Promise<void> {
-  const article = await openDay(page, day);
-  const section = daySection(article);
+  // the day weather summary lives in the day ⓘ popover (2026-12-12)
+  const section = daySection(await openDayWeather(page, day));
   const kind = await weatherKind(section);
   const text = (await section.innerText()).replace(/\s+/g, ' ').slice(0, 160);
   let state: string = kind;
@@ -284,6 +284,7 @@ async function checkWeather(page: Page, s: TripScenario, day: number): Promise<v
     }
   }
   note('weather', `day ${day}: ${state} — ${text}`);
+  await page.keyboard.press('Escape'); // close the day ⓘ popover
 }
 
 async function checkShare(page: Page, s: TripScenario, title: string, tripId: string): Promise<void> {
@@ -335,8 +336,8 @@ async function checkDateShift(page: Page, s: TripScenario, shift: number, tripId
 async function checkDeleteDay(page: Page, s: TripScenario, day: number): Promise<number> {
   const onDay = s.places.filter((p) => p.day === day).length;
   await selectDay(page, `${day}일차`);
-  // desktop header + mobile drawer may both render the control; click the visible one.
-  await dayDeleteButton(page, day).filter({ visible: true }).first().click();
+  // ⋯ day menu → 일자 삭제
+  await (await dayDeleteButton(page, day)).click();
   const confirm = page.getByTestId('day-delete-confirm');
   await expect(confirm).toBeVisible();
   await expect(confirm).toContainText(`POI ${onDay}곳`);

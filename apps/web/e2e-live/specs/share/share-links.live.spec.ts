@@ -10,6 +10,7 @@ import {
   createTrip,
   deleteTrip,
   loginAsUser,
+  openTripMenu,
   searchAndAddPlace,
   shot,
   waitForMapIdle,
@@ -403,9 +404,10 @@ test.describe('SHR 공유 링크 (desktop)', () => {
     await openTripTab(page, '공유');
     const link = await createShareLink(page);
 
-    // UI 삭제(soft delete): 삭제 → 삭제 확인 → 목록으로.
-    await page.getByTestId('trip-actions').getByRole('button', { name: '삭제' }).click();
-    await page.getByTestId('trip-delete-confirm').click();
+    // UI 삭제(soft delete): ⋯ 메뉴 → 여행 삭제 → 삭제 확인 → 목록으로.
+    const menu = await openTripMenu(page);
+    await menu.getByRole('button', { name: '여행 삭제' }).click();
+    await menu.getByTestId('trip-delete-confirm').click();
     await expect(page).toHaveURL(/\/trips(?:[?#].*)?$/);
 
     const fresh = await openSharedInFreshContext(browser, id, link.token);

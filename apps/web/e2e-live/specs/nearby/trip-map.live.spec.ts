@@ -26,6 +26,7 @@ import {
   e2ePrefix,
   loginAsUser,
   poiRows,
+  revealTripMap,
   selectDay,
   shot,
   waitForMapIdle,
@@ -85,6 +86,7 @@ async function statusCardFixedBox(page: Page) {
 async function openTrip(page: Page, id: string) {
   await page.goto(`/trips/${id}`);
   await expect(page.getByTestId('trip-detail-map')).toBeVisible({ timeout: 30_000 });
+  await revealTripMap(page); // mobile: the sheet starts expanded over the map (2026-12-12)
   await waitForControls(page);
 }
 

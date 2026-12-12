@@ -5,7 +5,15 @@
  * project/shard (see README "Open questions").
  */
 import { expect, test } from '@playwright/test';
-import { createTrip, deleteTrip, loginAsUser, searchAndAddPlace, shot } from '../../helpers/live';
+import {
+  closePopover,
+  createTrip,
+  deleteTrip,
+  loginAsUser,
+  realtimeStatus,
+  searchAndAddPlace,
+  shot,
+} from '../../helpers/live';
 import {
   daySettingsButton,
   dayTab,
@@ -38,14 +46,16 @@ test('[TRIP-046] 10분 넘는 편집 세션 — 토큰 갱신 후에도 로그�
       // light, non-mutating interaction every minute (keeps the realtime socket + UI alive)
       await dayTab(page, tick % 2 === 0 ? '1일차' : '2일차').click();
       await expect(page).not.toHaveURL(/\/login/);
-      await expect(page.getByTestId('trip-realtime-status')).toBeVisible();
+      // the realtime line lives in the trip ⓘ popover (2026-12-12)
+      await expect(await realtimeStatus(page)).toBeVisible();
+      await closePopover(page);
     }
 
     // mutation after the access token must have expired at least once
     await selectDay(page, '1일차');
     await setPoiNote(page, 0, `[e2e] after ${SESSION_MINUTES}min`);
     await expect(poiRows(page).first()).toContainText(`after ${SESSION_MINUTES}min`);
-    await daySettingsButton(page, 2).click();
+    await (await daySettingsButton(page, 2)).click();
     await page.locator('#trip-day-title-input').fill('세션 후');
     await page.getByRole('button', { name: '저장', exact: true }).click();
     await expect(dayTab(page, '세션 후')).toBeVisible();

@@ -6,6 +6,8 @@ import type { DayUpdateResult } from '@/components/trips/TripDetail';
 import { Button } from '@/components/ui/Button';
 import { Dialog } from '@/components/ui/Dialog';
 import { MARKER_PALETTE, type MarkerColorKey, paletteHex } from '@pinvi/domain';
+import { OverflowMenu } from '@/components/trips/OverflowMenu';
+import { overflowMenuItemClass } from '@/components/trips/overflowMenuItemClass';
 import { Check, Pencil, Plus, Trash2 } from 'lucide-react';
 import { type ReactNode, useRef, useState } from 'react';
 
@@ -48,6 +50,8 @@ export interface TripDayControlsProps {
   onCancelBusy?: () => void;
   /** 편집 아이콘 바로 앞에 둘 보조 버튼(일자 파일 열기 — 2026-11-16 소유자 요청 12). */
   leading?: ReactNode;
+  /** true면 편집·삭제를 "⋯" 메뉴 하나로 묶는다(일자 머리글 공간 절약, 2026-12-12 소유자 요청). */
+  menu?: boolean;
 }
 
 function dayDraft(day: TripDayControlsProps['selectedDay']) {
@@ -79,6 +83,7 @@ function useTripDayControlsModel({
   busy = false,
   onCancelBusy,
   leading = null,
+  menu = false,
 }: TripDayControlsProps) {
   const serverDraft = dayDraft(selectedDay);
   const [title, setTitle] = useState(serverDraft.title);
@@ -150,6 +155,7 @@ function useTripDayControlsModel({
     color,
     date,
     leading,
+    menu,
     note,
     onAdd,
     onCancelBusy,
@@ -182,6 +188,7 @@ function TripDayControlsView0({ viewModel }: { viewModel: TripDayControlsView0Mo
     color,
     date,
     leading,
+    menu,
     note,
     onAdd,
     onCancelBusy,
@@ -222,28 +229,59 @@ function TripDayControlsView0({ viewModel }: { viewModel: TripDayControlsView0Mo
       {selectedDay && (
         <>
           {leading}
-          <button
-            type="button"
-            onClick={openSettings}
-            disabled={busy}
-            aria-label={`${selectedDay.day_index}일차 설정`}
-            title="일자 설정"
-            className={DAY_ICON_BUTTON + ' text-ink hover:bg-surface-soft'}
-            data-testid="trip-day-rename"
-          >
-            <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
-          </button>
-          <button
-            type="button"
-            onClick={() => onDelete(selectedDay.day_index)}
-            disabled={busy}
-            aria-label={`${selectedDay.day_index}일차 삭제`}
-            title="삭제"
-            className={DAY_ICON_BUTTON + ' text-muted hover:bg-error-bg hover:text-error-text'}
-            data-testid="trip-day-delete"
-          >
-            <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-          </button>
+          {menu ? (
+            <OverflowMenu label={`${selectedDay.day_index}일차 메뉴`} testId="trip-day-menu">
+              {({ closeThen }) => (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => closeThen(openSettings)}
+                    disabled={busy}
+                    className={overflowMenuItemClass()}
+                    data-testid="trip-day-rename"
+                  >
+                    <Pencil className="h-4 w-4" aria-hidden="true" />
+                    일자 편집
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => closeThen(() => onDelete(selectedDay.day_index))}
+                    disabled={busy}
+                    className={overflowMenuItemClass(true)}
+                    data-testid="trip-day-delete"
+                  >
+                    <Trash2 className="h-4 w-4" aria-hidden="true" />
+                    일자 삭제
+                  </button>
+                </>
+              )}
+            </OverflowMenu>
+          ) : (
+            <>
+              <button
+                type="button"
+                onClick={openSettings}
+                disabled={busy}
+                aria-label={`${selectedDay.day_index}일차 설정`}
+                title="일자 설정"
+                className={DAY_ICON_BUTTON + ' text-ink hover:bg-surface-soft'}
+                data-testid="trip-day-rename"
+              >
+                <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+              </button>
+              <button
+                type="button"
+                onClick={() => onDelete(selectedDay.day_index)}
+                disabled={busy}
+                aria-label={`${selectedDay.day_index}일차 삭제`}
+                title="삭제"
+                className={DAY_ICON_BUTTON + ' text-muted hover:bg-error-bg hover:text-error-text'}
+                data-testid="trip-day-delete"
+              >
+                <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+              </button>
+            </>
+          )}
           {settingsOpen && (
             <DaySettingsDialog
               dayIndex={selectedDay.day_index}

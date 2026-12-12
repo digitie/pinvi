@@ -670,6 +670,7 @@ async def create_trip_day_endpoint(
             trip=trip,
             day_index=day_index,
             date_value=date_value,
+            extend_end_date=True,
         )
         day = await create_trip_day(
             db,

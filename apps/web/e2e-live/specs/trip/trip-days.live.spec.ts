@@ -1,6 +1,6 @@
 /**
  * TRIP-021 … TRIP-028 — day operations: add/delete/hide/rename/colour, date-edit validation,
- * "N일차 추가" hole-filling and limit messages.
+ * "N일차 추가" hole-filling, end-date auto-extension and the 7-day cap.
  */
 import { expect, test } from '@playwright/test';
 import {
@@ -14,15 +14,15 @@ import {
 import {
   addDay,
   addDayButton,
-  addDayReasonHost,
   dayDeleteButton,
   daySettingsButton,
   dayTab,
   dayVisibilityCheckbox,
   e2eTitle,
+  expectAddDayAllowed,
   gotoTrip,
   isoDate,
-  koDate,
+  koDayHeading,
   mapMarkers,
   mapStats,
   openPanel,
@@ -51,19 +51,20 @@ test('[TRIP-021] 빈 일자 삭제 후 같은 번호로 재생성 — "1일차 �
   created.push(id);
   await gotoTrip(page, id);
   await openPanel(page);
-  await expect(addDayButton(page, testInfo)).toBeDisabled();
+  // all 4 days exist → the next one (5) extends end_date, still under the 7-day cap
+  await expectAddDayAllowed(page, '5일차 추가');
 
   await selectDay(page, '1일차');
-  await dayDeleteButton(page, 1).click();
+  await (await dayDeleteButton(page, 1)).click();
   await expect(dayTab(page, '1일차')).toHaveCount(0);
   await expect(page.getByTestId('day-delete-confirm')).toHaveCount(0); // no POIs → no confirm
-  await expect(addDayButton(page, testInfo)).toBeEnabled();
-  await expect(addDayButton(page, testInfo)).toContainText('1일차 추가');
+  await expectAddDayAllowed(page, '1일차 추가');
   await shot(page, 'TRIP-021', 'hole');
 
   await addDay(page, testInfo, '1일차');
-  await expect(page.getByTestId('trip-layer-list')).toContainText(koDate(start));
-  await expect(addDayButton(page, testInfo)).toBeDisabled();
+  await expect(page.getByTestId('trip-layer-list')).toContainText(koDayHeading(start));
+  await expectAddDayAllowed(page, '5일차 추가');
+  await expect(addDayButton(page)).toContainText('4/7일');
   await expect(page.getByTestId('trip-top-panel')).toContainText(summaryPattern(4, 0));
 });
 
@@ -78,7 +79,7 @@ test('[TRIP-022] 장소가 있는 일자 삭제 — 확인 다이얼로그 후 �
   await expect(poiRows(page)).toHaveCount(2);
   await expect(page.getByTestId('trip-top-panel')).toContainText(summaryPattern(2, 2));
 
-  await dayDeleteButton(page, 2).click();
+  await (await dayDeleteButton(page, 2)).click();
   const confirm = page.getByTestId('day-delete-confirm');
   await expect(confirm).toBeVisible();
   await expect(confirm).toContainText('2일차를 삭제할까요?');
@@ -89,7 +90,7 @@ test('[TRIP-022] 장소가 있는 일자 삭제 — 확인 다이얼로그 후 �
   await expect(confirm).toHaveCount(0);
   await expect(dayTab(page, '2일차')).toBeVisible(); // cancel keeps everything
 
-  await dayDeleteButton(page, 2).click();
+  await (await dayDeleteButton(page, 2)).click();
   await page.getByTestId('day-delete-confirm-confirm').click();
   await expect(dayTab(page, '2일차')).toHaveCount(0);
   await expect(page.getByTestId('trip-top-panel')).toContainText(summaryPattern(1, 0));
@@ -115,7 +116,8 @@ test('[TRIP-023] 일자 숨기기/표시 — 지도 통계와 마커가 보이�
   await expect(mapStats(page)).toContainText('장소 1곳');
   await expect(mapMarkers(page)).toHaveCount(1);
   await expect(mapMarkers(page).first()).toHaveAttribute('data-day-index', '1');
-  await expect(page.getByTestId('trip-layer-list')).toContainText('숨김');
+  // the '· 표시/숨김' text was removed (2026-12-12) — the checkbox state is the only signal
+  await expect(dayVisibilityCheckbox(page, '2일차')).not.toBeChecked();
   // the only remaining visible day cannot be hidden
   await expect(dayVisibilityCheckbox(page, '1일차')).toBeDisabled();
   await shot(page, 'TRIP-023', 'hidden-day-2');
@@ -132,7 +134,7 @@ test('[TRIP-024] 일자 이름·색 변경 — 탭 이름이 바뀌고 색 선�
   await gotoTrip(page, id);
   await selectDay(page, '2일차');
 
-  await daySettingsButton(page, 2).click();
+  await (await daySettingsButton(page, 2)).click();
   const dialog = page.getByTestId('trip-day-title-dialog');
   await expect(dialog).toBeVisible();
   await expect(dialog).toContainText('2일차 설정');
@@ -144,12 +146,13 @@ test('[TRIP-024] 일자 이름·색 변경 — 탭 이름이 바뀌고 색 선�
 
   await expect(dayTab(page, '바다 보는 날')).toBeVisible();
   await expect(dayTab(page, '2일차')).toHaveCount(0);
-  await expect(daySettingsButton(page, 2)).toBeVisible(); // control labels stay index-based
+  // control labels stay index-based
+  await expect(page.getByRole('button', { name: '2일차 메뉴', exact: true })).toBeVisible();
   await shot(page, 'TRIP-024', 'renamed');
 
   await gotoTrip(page, id);
   await selectDay(page, '바다 보는 날');
-  await daySettingsButton(page, 2).click();
+  await (await daySettingsButton(page, 2)).click();
   await expect(page.locator('#trip-day-title-input')).toHaveValue('바다 보는 날');
   await expect(page.getByTestId('trip-day-color-P-03')).toHaveAttribute('aria-pressed', 'true');
   await page.getByRole('button', { name: '취소', exact: true }).click();
@@ -162,7 +165,7 @@ test('[TRIP-025] 일자 날짜를 여행 기간 밖으로 — 모달 안 필드 
   await gotoTrip(page, id);
   await selectDay(page, '1일차');
 
-  await daySettingsButton(page, 1).click();
+  await (await daySettingsButton(page, 1)).click();
   await page.locator('#trip-day-date-input').fill(isoDate(20));
   await page.getByRole('button', { name: '저장', exact: true }).click();
   const dialog = page.getByTestId('trip-day-title-dialog');
@@ -171,7 +174,7 @@ test('[TRIP-025] 일자 날짜를 여행 기간 밖으로 — 모달 안 필드 
   await expect(page.locator('#trip-day-date-input')).toHaveAttribute('aria-invalid', 'true');
   await shot(page, 'TRIP-025', 'out-of-range-error');
   await page.getByRole('button', { name: '취소', exact: true }).click();
-  await expect(page.getByTestId('trip-layer-list')).toContainText(koDate(start));
+  await expect(page.getByTestId('trip-layer-list')).toContainText(koDayHeading(start));
 });
 
 test('[TRIP-026] 일자 날짜 중복 — "이미 N일차에서 쓰는 날짜입니다." 오류', async ({ page }) => {
@@ -181,7 +184,7 @@ test('[TRIP-026] 일자 날짜 중복 — "이미 N일차에서 쓰는 날짜입
   await gotoTrip(page, id);
   await selectDay(page, '2일차');
 
-  await daySettingsButton(page, 2).click();
+  await (await daySettingsButton(page, 2)).click();
   await page.locator('#trip-day-date-input').fill(start);
   await page.getByRole('button', { name: '저장', exact: true }).click();
   await expect(page.getByTestId('trip-day-title-dialog')).toContainText('이미 1일차에서 쓰는 날짜입니다.');
@@ -193,27 +196,26 @@ test('[TRIP-027] 가운데 일자 삭제 — "2일차 추가"로 라벨이 가�
   created.push(id);
   await gotoTrip(page, id);
   await selectDay(page, '2일차');
-  await dayDeleteButton(page, 2).click();
+  await (await dayDeleteButton(page, 2)).click();
   await expect(dayTab(page, '2일차')).toHaveCount(0);
   await openPanel(page); // the mobile drawer can re-render closed after the delete
   await expect(dayTab(page, '3일차')).toBeVisible();
-  await expect(addDayButton(page, testInfo)).toContainText('2일차 추가');
-  await expect(addDayButton(page, testInfo)).toBeEnabled();
+  await expectAddDayAllowed(page, '2일차 추가');
   await addDay(page, testInfo, '2일차');
-  await expect(page.getByTestId('trip-layer-list')).toContainText(koDate(isoDate(13)));
-  await expect(addDayButton(page, testInfo)).toBeDisabled();
-  await expect(addDayReasonHost(page, testInfo)).toContainText('여행 기간은 최대 3일입니다.');
+  await expect(page.getByTestId('trip-layer-list')).toContainText(koDayHeading(isoDate(13)));
+  // the 3-day range is full → the next day (4) extends end_date (cap 7), no "최대 3일" block any more
+  await expectAddDayAllowed(page, '4일차 추가');
 });
 
-test('[TRIP-028] 날짜 없는 여행 — 일자를 1·2·3 순서로 계속 추가, 상한 안내 없음', async ({ page }, testInfo) => {
+test('[TRIP-028] 날짜 없는 여행 — 일자를 1·2·3 순서로 계속 추가, 상한 전 n/7일 표시', async ({ page }, testInfo) => {
   const { id } = await createTrip(page, { title: e2eTitle('무기한일자'), start: '', end: '' });
   created.push(id);
   await gotoTrip(page, id);
   await addDay(page, testInfo, '1일차');
   await addDay(page, testInfo, '2일차');
   await addDay(page, testInfo, '3일차');
-  await expect(addDayButton(page, testInfo)).toContainText('4일차 추가');
-  await expect(addDayButton(page, testInfo)).toBeEnabled();
-  await expect(addDayReasonHost(page, testInfo)).not.toContainText('최대');
+  await expectAddDayAllowed(page, '4일차 추가');
+  await expect(addDayButton(page)).toContainText('3/7일');
+  await expect(page.getByTestId('trip-add-day-hint')).toHaveCount(0);
   await expect(page.getByTestId('trip-top-panel')).toContainText(summaryPattern(3, 0));
 });

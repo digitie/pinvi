@@ -4,7 +4,15 @@
  * 알림은 그 주소로만 간다(소유자 승인). 동행 목록에 이메일이 표시되므로 목록 스크린샷은 찍지 않는다.
  */
 import { expect, test } from '@playwright/test';
-import { createTrip, deleteTrip, loginAsUser, shot } from '../../helpers/live';
+import {
+  closePopover,
+  createTrip,
+  deleteTrip,
+  loginAsUser,
+  openTripMenu,
+  realtimeStatus,
+  shot,
+} from '../../helpers/live';
 import {
   companionSection,
   createShareLink,
@@ -125,7 +133,9 @@ test.describe('SHR 동행 (desktop)', () => {
     const user2 = await user2Context(browser);
     try {
       await gotoTrip(user2.page, id, title);
-      await expect(user2.page.getByTestId('trip-realtime-status')).toContainText('연결됨');
+      // the realtime line lives in the trip ⓘ popover (2026-12-12)
+      await expect(await realtimeStatus(user2.page)).toContainText('연결됨');
+      await closePopover(user2.page);
 
       // 관리 정보 비노출: viewer에게는 공유 링크 목록이 비어 있고 생성은 403.
       await openTripTab(user2.page, '공유');
@@ -137,7 +147,7 @@ test.describe('SHR 동행 (desktop)', () => {
       await expect(user2.page.getByTestId('new-share-url')).toHaveCount(0);
 
       // 편집 시도 → 403 메시지가 다이얼로그 안에 표시된다.
-      await user2.page.getByRole('button', { name: '편집' }).first().click();
+      await (await openTripMenu(user2.page)).getByTestId('trip-edit').click();
       await user2.page.locator('#trip-edit-title').fill(`${title} viewer-edit`);
       await user2.page.getByTestId('trip-edit-save').click();
       await expect(user2.page.getByTestId('trip-edit-dialog').getByRole('alert')).toContainText('이 여행을 편집할 권한이 없습니다');
@@ -182,7 +192,7 @@ test.describe('SHR 동행 (desktop)', () => {
     try {
       await gotoTrip(user2.page, id, title);
       const edited = `${title} edited-by-companion`;
-      await user2.page.getByRole('button', { name: '편집' }).first().click();
+      await (await openTripMenu(user2.page)).getByTestId('trip-edit').click();
       await user2.page.locator('#trip-edit-title').fill(edited);
       await user2.page.getByTestId('trip-edit-save').click();
       await expect(user2.page.getByRole('heading', { name: edited }).first()).toBeVisible();
@@ -219,7 +229,9 @@ test.describe('SHR 동행 (desktop)', () => {
     const user2 = await user2Context(browser);
     try {
       await gotoTrip(user2.page, id, title);
-      await expect(user2.page.getByTestId('trip-realtime-status')).toContainText('연결됨');
+      // the realtime line lives in the trip ⓘ popover (2026-12-12)
+      await expect(await realtimeStatus(user2.page)).toContainText('연결됨');
+      await closePopover(user2.page);
 
       await page.getByTestId('companion-list').getByRole('button', { name: '동반자 제거' }).click();
       await expect(page.getByTestId('companion-list')).toHaveCount(0);

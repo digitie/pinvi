@@ -18,7 +18,7 @@ import {
   daySection,
   loadTripView,
   onMobile,
-  openDay,
+  openDayWeather,
   reloadTripView,
   useTripCleanup,
   wxTitle,
@@ -29,7 +29,9 @@ test.describe('weather · 새로고침', () => {
   test.skip(onMobile, '데스크톱 전용');
   const trips = useTripCleanup();
 
-  test('WX-045 예보 범위 밖은 새로고침 없이 범위 안내, refresh API는 200·같은 장소 60초 쿨다운', async ({ page }) => {
+  test('WX-045 예보 범위 밖은 새로고침 없이 범위 안내, refresh API는 200·같은 장소 60초 쿨다운', async ({
+    page,
+  }) => {
     await loginAsUser(page);
     const { id } = await createTrip(page, { title: wxTitle('WX-045'), start: D(30), end: D(30) });
     trips.track(id);
@@ -38,14 +40,16 @@ test.describe('weather · 새로고침', () => {
     const view = await reloadTripView(page, id);
     const day1 = dayOf(view, 1);
     const poi = day1.pois[0]!;
-    const article = await openDay(page, 1);
-    const day = daySection(article);
+    // the day summary lives in the day ⓘ popover (2026-12-12)
+    const day = daySection(await openDayWeather(page, 1));
     // 2026-11-17 결정 3: 30일 뒤는 예보 범위 밖 — 전용 안내만, 다시 물어도 같아서 새로고침 버튼이 없다.
     const res = day1.weather_by_feature_id[poi.feature_id!];
     annotate(`resolution=${JSON.stringify(res)}`);
     expect(beyondForecast(res, day1.effective_date!), 'no_data.forecast_until').toBeTruthy();
     await expect(day.locator('p').first()).toHaveText(BEYOND_FORECAST_RE);
     await expect(day.getByRole('button', { name: '날씨 새로고침' })).toHaveCount(0);
+    // a future date without forecast draws the day ⓘ trigger orange
+    await expect(page.getByTestId('trip-day-info').first()).toHaveClass(/text-warning-text/);
     await shot(page, 'WX-045', 'beyond-forecast');
 
     // 버튼이 뜨는 '범위 안 빈 날짜'는 live에서 결정적으로 만들 수 없어 API 계약은 직접 부른다(버튼 동작은 단위 시험).
@@ -55,8 +59,12 @@ test.describe('weather · 새로고침', () => {
     expect(first.status()).toBe(200);
     const body = (await first.json()) as { data: Record<string, number | null> };
     annotate(`refresh#1 ${JSON.stringify(body.data)}`);
-    expect((body.data.refreshed ?? 0) + (body.data.cooldown ?? 0) + (body.data.no_data ?? 0)).toBe(1);
-    const again = (await (await page.context().request.post(url, { data: { poi_id: poi.poi_id } })).json()) as {
+    expect((body.data.refreshed ?? 0) + (body.data.cooldown ?? 0) + (body.data.no_data ?? 0)).toBe(
+      1,
+    );
+    const again = (await (
+      await page.context().request.post(url, { data: { poi_id: poi.poi_id } })
+    ).json()) as {
       data: { cooldown: number; retry_after_seconds: number | null };
     };
     expect(again.data.cooldown).toBe(1);

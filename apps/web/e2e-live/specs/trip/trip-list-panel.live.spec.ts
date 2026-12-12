@@ -32,7 +32,7 @@ async function freshTrip(page: Page, label: string): Promise<string> {
   return trip.id;
 }
 
-/** 일자 탭 버튼과 같은 줄(편집·삭제·파일 버튼이 있는 줄). */
+/** 일자 탭 버튼과 같은 줄(ⓘ·파일·⋯ 버튼이 있는 줄). */
 function dayHeaderRow(page: Page, dayIndex: number) {
   return page.getByRole('tab', { name: `${dayIndex}일차`, exact: true }).locator('xpath=..');
 }
@@ -55,27 +55,36 @@ test.afterEach(async ({ page }) => {
 test.describe('trip list panel (desktop)', () => {
   test.skip(({ isMobile }) => isMobile, 'desktop-only cases');
 
-  test('TRIP-070 일자 편집·삭제 버튼은 작고 이름이 있으며, 파일 버튼이 편집 옆·목록은 날짜 아래', async ({ page }) => {
+  test('TRIP-070 일자 편집·삭제는 ⋯ 메뉴 안, ⓘ·파일·⋯ 버튼은 이름이 있으며, 파일 버튼이 ⋯ 옆·목록은 날짜 아래', async ({ page }) => {
     await freshTrip(page, '일자 버튼');
     const row = dayHeaderRow(page, 1);
-    const rename = row.getByTestId('trip-day-rename');
-    const remove = row.getByTestId('trip-day-delete');
+    const info = row.getByTestId('trip-day-info');
+    const menu = row.getByTestId('trip-day-menu');
     const files = row.getByTestId('trip-attachment-toggle');
-    await expect(rename).toHaveAccessibleName('1일차 설정');
-    await expect(remove).toHaveAccessibleName('1일차 삭제');
+    await expect(info).toHaveAccessibleName('1일차 날씨·일출일몰');
+    await expect(menu).toHaveAccessibleName('1일차 메뉴');
     await expect(files).toHaveAccessibleName('1일차 파일 목록 열기');
-    for (const button of [rename, remove, files]) {
+    // 편집·삭제는 2026-12-12부터 ⋯ 메뉴 안에만 있다.
+    await expect(row.getByTestId('trip-day-rename')).toHaveCount(0);
+    await expect(row.getByTestId('trip-day-delete')).toHaveCount(0);
+    for (const button of [info, menu, files]) {
       const box = await button.boundingBox();
-      // 줄였지만(이전 44px) 누름 영역은 WCAG 2.5.8 최소 24px 이상.
+      // 누름 영역은 WCAG 2.5.8 최소 24px 이상.
       expect(box?.width ?? 0).toBeGreaterThanOrEqual(24);
       expect(box?.height ?? 0).toBeGreaterThanOrEqual(24);
-      expect(box?.height ?? 99).toBeLessThan(40);
     }
-    // 파일 버튼은 편집 아이콘 바로 앞에 있다.
+    // 파일 버튼은 ⋯ 메뉴 버튼 바로 앞(같은 줄)에 있다.
     const fileBox = (await files.boundingBox())!;
-    const renameBox = (await rename.boundingBox())!;
-    expect(fileBox.x).toBeLessThan(renameBox.x);
-    expect(Math.abs(fileBox.y - renameBox.y)).toBeLessThan(8);
+    const menuBox = (await menu.boundingBox())!;
+    expect(fileBox.x).toBeLessThan(menuBox.x);
+    expect(Math.abs(fileBox.y + fileBox.height / 2 - (menuBox.y + menuBox.height / 2))).toBeLessThan(8);
+
+    await menu.click();
+    const menuContent = page.getByRole('dialog', { name: '1일차 메뉴', exact: true });
+    await expect(menuContent.getByTestId('trip-day-rename')).toHaveText('일자 편집');
+    await expect(menuContent.getByTestId('trip-day-delete')).toHaveText('일자 삭제');
+    await page.keyboard.press('Escape');
+    await expect(menuContent).toHaveCount(0);
 
     await expect(attachmentSection(page, '1일차 파일')).toHaveCount(0);
     await files.click();
