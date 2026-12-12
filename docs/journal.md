@@ -15,6 +15,19 @@
 - 머지 전 Common #111 머지 커밋으로 다시 핀해야 한다.
 - 시험: ETL `pytest tests` 131 통과, 이미지 venv에서 `kortravelcommon.heartbeat`·`dagster_heartbeat.code_server_probe` import 확인.
 
+## 2026-12-12 (claude) — live E2E 4건 모바일 popup 흐름 정렬(`claude/e2e-mobile-popup-flow`, 테스트 전용)
+
+- 출처: 2026-11-30 #820 / ADR-056 개정(모바일 마커 탭도 미리보기 popup 먼저, '상세보기'로 시트, 모바일 시트 닫기 = 선택 종료) 뒤
+  live catalog의 모바일 가정이 남은 4건이 실패했다 — CORE-048·CORE-023·CORE-025·SRCH-038.
+- CORE-048: 두 화면 모두 탭 → `feature-map-popup`, 모바일은 `openFeatureDetailFromPopup` 뒤 시트가 열린 동안 `.maplibregl-popup` 0개.
+  낡은 주석("모바일은 상세 시트만(CORE-045)")을 고쳤다.
+- CORE-023: 모바일 분기 제거 — 두 project 모두 탭 → popup detail-card 요청 → `feature-map-detail-open` → 상세 detail-card 요청 + 본문.
+- CORE-025: 모바일 A 탭 → `openFeatureDetailFromPopup` → Escape → 시트 0개·`feature-map-popup` 0개(남은 popup 닫기 단계 제거).
+  B 탭도 모바일에서 popup이 먼저라 마지막 단언을 두 화면 공통 `feature-map-popup[data-detail-feature-id=B]`로 맞췄다(첫 live run에서 발견).
+- SRCH-038: 모바일은 × 뒤 popup이 없음을 확인하고 `searchPickOpenDetail`로 다시 연 뒤 Escape. 데스크톱은 남은 popup의 상세보기로 재열기 그대로.
+- catalog `core.yaml`·`search.yaml` 단계/기대값 갱신(INDEX 제목 변화 없음). 제품 코드 변경 없음.
+- CORE-045(모바일 "상세 시트만")도 같은 개정에 맞췄다 — 탭 → popup(시트 0개) → 상세보기 → 시트(`.maplibregl-popup` 0개) → Escape → 시트·popup 0개. 제목·catalog 갱신.
+
 ## 2026-12-12 (claude) — n150 PinVi 개선 회차: delta 창 hot query·API/code-server 프로파일(T-N3-PINVI)
 
 - 방법(odroid 회차와 같다): #867 배포(7eb86f46, 05:16Z) 뒤 공유 PG `pg_stat_statements`(db `postgres`) 스냅샷 A(05:34Z)·B(06:35Z, 1.02시간)의
