@@ -1,4 +1,4 @@
-## 2026-12-12 (claude) — kor-travel-common 핀 291cc6d(heartbeat, H1 B) — 다음 한 작업
+## 2026-12-12 (claude) — kor-travel-common 핀 df280c0(heartbeat, H1 B) — 다음 한 작업
 
 - 브랜치 `claude/h1-common-heartbeat-pin`. 세부는 journal 같은 날짜 항목.
 - 다음 한 작업: Common #111 머지 → 그 머지 커밋으로 재핀(`uv lock`) → 머지 → Manager `pinvi-dagster-code-server` heartbeat 전환과 함께 배포.
