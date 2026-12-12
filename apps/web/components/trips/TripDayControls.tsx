@@ -6,7 +6,8 @@ import type { DayUpdateResult } from '@/components/trips/TripDetail';
 import { Button } from '@/components/ui/Button';
 import { Dialog } from '@/components/ui/Dialog';
 import { MARKER_PALETTE, type MarkerColorKey, paletteHex } from '@pinvi/domain';
-import { OverflowMenu, overflowMenuItemClass } from '@/components/trips/OverflowMenu';
+import { OverflowMenu } from '@/components/trips/OverflowMenu';
+import { overflowMenuItemClass } from '@/components/trips/overflowMenuItemClass';
 import { Check, Pencil, Plus, Trash2 } from 'lucide-react';
 import { type ReactNode, useRef, useState } from 'react';
 

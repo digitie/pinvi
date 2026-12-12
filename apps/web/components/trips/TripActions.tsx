@@ -4,7 +4,8 @@ import { useRouter } from 'next/navigation';
 import { useRef, useState } from 'react';
 import { Copy, Loader2, Pencil, Trash2 } from 'lucide-react';
 import { ApiError, tripApi } from '@pinvi/api-client';
-import { OverflowMenu, overflowMenuItemClass } from '@/components/trips/OverflowMenu';
+import { OverflowMenu } from '@/components/trips/OverflowMenu';
+import { overflowMenuItemClass } from '@/components/trips/overflowMenuItemClass';
 import { apiClient } from '@/lib/api';
 
 export interface TripActionsProps {
