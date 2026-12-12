@@ -1274,11 +1274,39 @@ GRANT SELECT, UPDATE ON TABLE ops_console.ops_bridge_state TO :"app_role";
 GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE ops_console.ops_bridge_run TO :"app_role";
 GRANT SELECT, INSERT, DELETE ON TABLE ops_console.ops_action TO :"app_role";
 GRANT UPDATE (state, result, http_status, effect, reason_code, lease_until, attempt, attempt_token,
-  recovered_request_id, resolved_by, resolved_request_id, updated_at) ON TABLE ops_console.ops_action TO :"app_role";
+  recovered_request_id, updated_at) ON TABLE ops_console.ops_action TO :"app_role";
+SELECT COUNT(*) = 2 AS ops_action_resolution_columns
+FROM pg_catalog.pg_attribute
+WHERE attrelid = 'ops_console.ops_action'::regclass
+  AND attname IN ('resolved_by', 'resolved_request_id') AND NOT attisdropped
+\gset
+\if :ops_action_resolution_columns
+GRANT UPDATE (resolved_by, resolved_request_id) ON TABLE ops_console.ops_action TO :"app_role";
+\endif
 GRANT SELECT, INSERT ON TABLE ops_console.ops_log, ops_console.ops_request_log, ops_console.ops_call_log
   TO :"app_role";
 GRANT EXECUTE ON FUNCTION ops_console.purge_expired(integer), ops_console.advance_ledger_watermark(),
   ops_console.ops_event_delete_purged(integer) TO :"app_role";
+COMMIT;
+SQL
+  # 0113 파이프라인 표(run 요약·실패 서명·발생·경보 전달)와 보존 함수 — 0112에서는 아직 없으므로 표가 있을 때만.
+  # 문장은 migration 0113 `runtime_grant_sql`의 사본이다(같은 시험이 대조한다).
+  ops_console_pipeline_exists="$(
+    PGPASSWORD="${POSTGRES_PASSWORD}" psql --no-psqlrc --no-password --tuples-only --no-align \
+      --host="${PINVI_DB_HOST}" --port="${PINVI_DB_PORT}" --username="${POSTGRES_USER}" --dbname="${POSTGRES_DB}" \
+      --command="SELECT (to_regclass('ops_console.ops_run_summary') IS NOT NULL)::text;"
+  )"
+  if [ "${ops_console_pipeline_exists}" != "true" ]; then
+    return 0
+  fi
+  PGPASSWORD="${POSTGRES_PASSWORD}" psql --no-psqlrc --no-password --set=ON_ERROR_STOP=1 \
+    --host="${PINVI_DB_HOST}" --port="${PINVI_DB_PORT}" --username="${POSTGRES_USER}" --dbname="${POSTGRES_DB}" \
+    --set="app_role=${PINVI_APP_DB_USER}" \
+    >/dev/null <<'SQL'
+BEGIN;
+GRANT SELECT, INSERT, UPDATE ON TABLE ops_console.ops_run_summary, ops_console.ops_failure_signature,
+  ops_console.ops_failure_occurrence, ops_console.ops_alert_delivery TO :"app_role";
+GRANT EXECUTE ON FUNCTION ops_console.purge_pipeline_expired(integer) TO :"app_role";
 COMMIT;
 SQL
 }
@@ -1345,6 +1373,12 @@ SQL
   # 0112는 공용 운영 콘솔 `ops_console` 스키마(권한은 migration이 common DDL 생성기로 직접 준다)와
   # `app.api_call_log` 퇴역이다. app 스키마 exact head 복구 규칙을 잇는다.
   if [ "${applied_revision}" = "20261212_0112" ]; then
+    apply_runtime_acl_repair
+    apply_ops_console_acl_repair
+  fi
+  # 0113은 `ops_console` 파이프라인 표(run 요약·실패 서명·경보 전달, 권한은 migration이 직접 준다)뿐이다.
+  # app 스키마 exact head 복구 규칙과 `ops_console` 복구(0112 권한 + 0113 표)를 잇는다.
+  if [ "${applied_revision}" = "20261212_0113" ]; then
     apply_runtime_acl_repair
     apply_ops_console_acl_repair
   fi

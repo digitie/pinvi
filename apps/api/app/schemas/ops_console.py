@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from kortravelcommon.ops.models import OpsInboundRequestRecord
+from kortravelcommon.ops.models import OpsInboundRequestRecord, OpsRunEvent, OpsRunListItem
 from pydantic import BaseModel, ConfigDict
 
 
@@ -12,3 +12,20 @@ class InboundListData(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     items: list[OpsInboundRequestRecord]
+
+
+class RunListData(BaseModel):
+    """`GET {ops}/dagster/runs` 응답 `data`(common `OpsFailureList`·`OpsScheduleList`와 같은 `items` 모양).
+    common에 목록 wrapper가 없어 PinVi가 둔다. 다음 쪽은 `meta.page.next_cursor`."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    items: list[OpsRunListItem]
+
+
+class RunEventListData(BaseModel):
+    """`GET {ops}/dagster/runs/{run_id}/events` 응답 `data`. 다음 쪽은 `meta.page.next_cursor`."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    items: list[OpsRunEvent]

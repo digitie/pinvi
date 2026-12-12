@@ -49,6 +49,7 @@ from app.services.feature_reference_reconciliation_worker import (
 )
 from app.services.location_audit import location_audit_outbox_worker_lifespan
 from app.services.m05_activation_anchor import verify_m05_activation_database_anchor
+from app.services.ops_console_bridge import ops_dagster_lifespan
 from app.services.ops_console_live import ops_live_lifespan
 from app.services.retention_scheduler import retention_schedule_worker_lifespan
 from app.services.telegram_outbox import telegram_outbox_worker_lifespan
@@ -76,6 +77,8 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         ops_telemetry_lifespan(app),
         # 공용 운영 콘솔 `WS {ops}/live` hub(원장 tailer는 구독자가 있을 때만 돈다).
         ops_live_lifespan(app),
+        # Dagster GraphQL client(프로세스 수명)와 브리지 leader task(§6.1) — live hub 뒤에 연다(휘발 run 로그).
+        ops_dagster_lifespan(app),
         kor_travel_map_client_lifespan(app),
         kor_travel_map_admin_client_lifespan(app),
         feature_request_service_client_lifespan(app),
