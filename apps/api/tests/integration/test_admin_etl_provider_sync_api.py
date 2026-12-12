@@ -1874,7 +1874,9 @@ async def test_invalid_request_id_rejects_cancel_before_upstream_call(
         resp = await client.post(
             "/admin/provider-sync/import-jobs/11111111-1111-4111-8111-111111111111/cancel",
             json={"access_reason": "invalid request id must fail closed"},
-            headers={"X-Request-Id": "not-a-uuid"},
+            # 수신 X-Request-ID를 믿는 배치에서 M4.1 형식(ULID)이지만 UUID가 아닌 값 — 형식 밖 값은
+            # common RequestIdMiddleware가 이미 서버 발급 UUID로 바꾸므로 이 경로만 남는다.
+            headers={"X-Request-Id": "01ARZ3NDEKTSV4RRFFQ69G5FAV"},
             cookies=auth_cookies(str(admin_id)),
         )
     finally:

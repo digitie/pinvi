@@ -196,7 +196,6 @@ def _client(
             base_url=config.pinvi_kor_travel_map_api_base_url,
             timeout=config.pinvi_kor_travel_map_timeout_seconds,
             event_hooks=api_call_event_hooks(
-                db_session.async_session_factory,
                 provider=f"kor_travel_map_feature_reference_reconciliation_{role}",
             ),
         ),

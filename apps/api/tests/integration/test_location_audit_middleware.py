@@ -317,7 +317,7 @@ async def test_malformed_request_id_does_not_erase_the_record(
 ):  # type: ignore[no-untyped-def]
     """클라이언트가 헤더 한 줄로 자기 위치 기록을 지울 수 없어야 한다.
 
-    `X-Request-Id`는 `RequestIdMiddleware`가 무검증으로 통과시키므로 UUID가 아닐 수 있다. 파싱
+    수신 `X-Request-Id`를 믿는 배치에서는 M4.1 형식(ULID)이 그대로 통과해 UUID가 아닐 수 있다. 파싱
     실패에 감사 행을 버리면 **사용자가 자기 확인자료를 마음대로 없앨 수 있다** — 위치정보법 제16조는
     사업자의 의무이지 사용자의 선택이 아니다. 서버가 새 id를 발급하고 그 사실을 로그로 남긴다.
     """
@@ -328,7 +328,9 @@ async def test_malformed_request_id_does_not_erase_the_record(
         "/features/nearby",
         params={"lon": 126.9780, "lat": 37.5665, "radius_m": 500},
         cookies=auth_cookies(user_id),
-        headers={"X-Request-Id": "not-a-uuid"},
+        # 수신 X-Request-ID를 믿는 배치에서 M4.1 형식(ULID)이지만 UUID가 아닌 값 — 형식 밖 값은
+        # common RequestIdMiddleware가 이미 서버 발급 UUID로 바꾸므로 이 경로만 남는다.
+        headers={"X-Request-Id": "01ARZ3NDEKTSV4RRFFQ69G5FAV"},
     )
     assert res.status_code == 200, res.text
 

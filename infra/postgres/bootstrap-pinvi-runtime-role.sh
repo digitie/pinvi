@@ -1247,6 +1247,42 @@ COMMIT;
 SQL
 }
 
+# 공용 운영 콘솔 `ops_console`(0112)의 runtime 권한 복구 — migration이 common DDL 생성기로 준 runtime 권한과 같다.
+# 역할을 다시 만들었거나 migrator가 `PINVI_APP_DB_USER` 없이 돌았을 때 runtime이 관측 기록을 못 쓰는 것을 막는다.
+apply_ops_console_acl_repair() {
+  # 새 DB에 `--schema=app` 덤프만 복원하면 alembic은 0112인데 `ops_console`이 없다 — 그때는 건너뛴다(migrate가
+  # `alembic stamp 20261130_0111 && alembic upgrade head`로 다시 만든다). 여기서 실패하면 migrator가 막힌다.
+  ops_console_exists="$(
+    PGPASSWORD="${POSTGRES_PASSWORD}" psql --no-psqlrc --no-password --tuples-only --no-align       --host="${PINVI_DB_HOST}" --port="${PINVI_DB_PORT}" --username="${POSTGRES_USER}" --dbname="${POSTGRES_DB}"       --command="SELECT (to_regnamespace('ops_console') IS NOT NULL)::text;"
+  )"
+  if [ "${ops_console_exists}" != "true" ]; then
+    echo "ops_console schema absent; skipping ops console ACL repair" >&2
+    return 0
+  fi
+  # 아래 권한은 common 0.1.0.dev8 `ledger_upgrade_sql`·`store_upgrade_sql`의 runtime 권한 사본이다 — common 핀을
+  # 올릴 때 생성기 출력과 대조한다(apps/api/tests/unit/test_ops_console_acl_repair.py).
+  PGPASSWORD="${POSTGRES_PASSWORD}" psql --no-psqlrc --no-password --set=ON_ERROR_STOP=1 \
+    --host="${PINVI_DB_HOST}" --port="${PINVI_DB_PORT}" --username="${POSTGRES_USER}" --dbname="${POSTGRES_DB}" \
+    --set="app_role=${PINVI_APP_DB_USER}" \
+    >/dev/null <<'SQL'
+BEGIN;
+GRANT USAGE ON SCHEMA ops_console TO :"app_role";
+GRANT SELECT ON TABLE ops_console.ops_event, ops_console.ops_event_watermark TO :"app_role";
+GRANT EXECUTE ON FUNCTION ops_console.emit_event(text, text, text, jsonb, text, text) TO :"app_role";
+GRANT SELECT, INSERT, DELETE ON TABLE ops_console.ops_live_ticket_claim TO :"app_role";
+GRANT SELECT, UPDATE ON TABLE ops_console.ops_bridge_state TO :"app_role";
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE ops_console.ops_bridge_run TO :"app_role";
+GRANT SELECT, INSERT, DELETE ON TABLE ops_console.ops_action TO :"app_role";
+GRANT UPDATE (state, result, http_status, effect, reason_code, lease_until, attempt, attempt_token,
+  recovered_request_id, updated_at) ON TABLE ops_console.ops_action TO :"app_role";
+GRANT SELECT, INSERT ON TABLE ops_console.ops_log, ops_console.ops_request_log, ops_console.ops_call_log
+  TO :"app_role";
+GRANT EXECUTE ON FUNCTION ops_console.purge_expired(integer), ops_console.advance_ledger_watermark(),
+  ops_console.ops_event_delete_purged(integer) TO :"app_role";
+COMMIT;
+SQL
+}
+
 if [ "${PINVI_M05_LEGACY_REBASELINE}" = "0" ]; then
   alembic_version_table_exists="$(
     PGPASSWORD="${POSTGRES_PASSWORD}" psql --no-psqlrc --no-password --tuples-only --no-align \
@@ -1305,6 +1341,12 @@ SQL
   # 0111은 retention_runs 예약 컬럼과 위치 확인자료 체인 앵커 표(location_access_log_purge_anchor)를 더한다.
   if [ "${applied_revision}" = "20261130_0111" ]; then
     apply_runtime_acl_repair
+  fi
+  # 0112는 공용 운영 콘솔 `ops_console` 스키마(권한은 migration이 common DDL 생성기로 직접 준다)와
+  # `app.api_call_log` 퇴역이다. app 스키마 exact head 복구 규칙을 잇는다.
+  if [ "${applied_revision}" = "20261212_0112" ]; then
+    apply_runtime_acl_repair
+    apply_ops_console_acl_repair
   fi
 
 fi

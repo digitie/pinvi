@@ -41,6 +41,7 @@ from app.clients.kor_travel_map_feature_request import (
 )
 from app.core.deps import DbSession
 from app.core.rbac import require_role
+from app.core.request_ids import audit_request_id
 from app.models.feature_suggestion import FeatureSuggestion
 from app.models.user import User
 from app.schemas.admin_feature_request import (
@@ -69,25 +70,15 @@ router = APIRouter(prefix="/admin/feature-requests", tags=["admin"])
 
 
 def _parse_request_id(value: str | None) -> uuid.UUID:
-    if value is None:
-        return uuid.uuid4()
-    try:
-        return uuid.UUID(value)
-    except ValueError as exc:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-            detail={
-                "code": "VALIDATION_ERROR",
-                "message": "X-Request-Id 형식이 올바르지 않습니다.",
-            },
-        ) from exc
+    """감사 request ID — 헤더 값이 아니라 미들웨어가 정한 응답 request ID(`app.core.request_ids`)."""
+    del value  # 헤더를 직접 믿지 않는다(신뢰 정책 우회 방지, common ops console §9.1)
+    return audit_request_id()
 
 
 def _request_correlation_id(request: Request, header_value: str | None) -> uuid.UUID:
-    """응답·audit·upstream 호출이 한 request ID를 공유하게 한다."""
-
-    middleware_value = getattr(request.state, "request_id", None)
-    return _parse_request_id(header_value if header_value is not None else middleware_value)
+    """응답·audit·upstream 호출이 한 request ID(미들웨어가 정한 값)를 공유하게 한다."""
+    del request, header_value
+    return audit_request_id()
 
 
 @contextmanager

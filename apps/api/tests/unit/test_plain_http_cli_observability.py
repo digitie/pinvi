@@ -26,6 +26,7 @@ from app.core.config import (
 )
 from app.db import session as db_session
 from app.middleware.api_call_logging import close_api_call_logs
+from tests.ops_console_fixtures import RecordingCallWriter, install_call_writer, short_error
 
 MODULES = (
     cache_target_restore_fence,
@@ -40,10 +41,10 @@ class FixtureComplete(Exception):
 
 
 class FixtureDatabase:
+    """CLI가 닫는 engine 대역 — `dispose` 순서만 기록한다(호출 로그 persist는 writer 대역이 적는다)."""
+
     def __init__(self):
-        self.rows = []
         self.events = []
-        self.fail = False
 
     def __call__(self):
         return self
@@ -53,15 +54,6 @@ class FixtureDatabase:
 
     async def __aexit__(self, *_args):
         pass
-
-    async def execute(self, _statement, rows=()):
-        self.events.append("persist")
-        if self.fail:
-            raise RuntimeError("password=fixture-private")
-        self.rows.extend(rows)
-
-    async def commit(self):
-        self.events.append("commit")
 
     async def dispose(self):
         self.events.append("dispose")
@@ -110,9 +102,11 @@ async def test_standalone_factory_drains_observations_before_engine_dispose(
     # CLI main/실제 권한 runner를 실행하지 않는다. guards의 유효한 fixture 설정만 사용한다.
     configure(monkeypatch, module)
     database = FixtureDatabase()
-    database.fail = db_failed
     monkeypatch.setattr(db_session, "async_session_factory", database)
     monkeypatch.setattr(db_session, "engine", database)
+    # 호출 로그는 common `call_sink`가 받는다 — writer를 대역으로 바꿔 "dispose 전에 persist" 순서를 본다.
+    writer = install_call_writer(monkeypatch, RecordingCallWriter(database.events))
+    writer.fail = db_failed
     requests = []
     original_init = httpx.AsyncClient.__init__
 
@@ -175,14 +169,14 @@ async def test_standalone_factory_drains_observations_before_engine_dispose(
             with pytest.raises(FixtureComplete):
                 await pending
         assert requests
-        assert len(database.rows) == (0 if db_failed else len(requests))
+        assert len(writer.rows) == (0 if db_failed else len(requests))
         assert database.events[-1] == "dispose"
         assert database.events.index("persist") < database.events.index("dispose")
-        assert "fixture-private" not in repr(database.rows)
+        assert "fixture-private" not in repr(writer.rows)
         expected = {"success": None, "connect": "ConnectError", "cancel": "CancelledError"}[outcome]
-        assert all(row["error_class"] == expected for row in database.rows)
+        assert all(short_error(row) == expected for row in writer.rows)
     finally:
-        await close_api_call_logs(database)
+        await close_api_call_logs()
 
 
 @pytest.mark.parametrize(

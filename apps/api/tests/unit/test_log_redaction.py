@@ -1,4 +1,4 @@
-"""`app.core.redaction` 규칙 — stdout 로그 필터와 api_call_log endpoint가 함께 쓴다."""
+"""`app.core.redaction` 규칙 — stdout 로그 필터가 쓴다(호출 로그 URL은 common `redact_text`가 가린다)."""
 
 from __future__ import annotations
 

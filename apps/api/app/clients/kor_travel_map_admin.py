@@ -31,7 +31,6 @@ from app.clients.kor_travel_map import (
     _error_code,
 )
 from app.core.config import Settings, settings
-from app.db import session as db_session
 from app.middleware.api_call_logging import ApiCallLoggingClient, api_call_event_hooks
 from app.services.kor_travel_map_ops_projection import (
     KorTravelMapOpsContractError,
@@ -1062,7 +1061,6 @@ def create_kor_travel_map_admin_client(app_settings: Settings) -> KorTravelMapAd
         base_url=app_settings.pinvi_kor_travel_map_admin_base_url,
         timeout=app_settings.pinvi_kor_travel_map_timeout_seconds,
         event_hooks=api_call_event_hooks(
-            db_session.async_session_factory,
             provider="kor_travel_map_admin",
         ),
     )

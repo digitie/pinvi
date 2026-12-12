@@ -198,8 +198,10 @@ async def cancel_provider_import_job(
     x_request_id: Annotated[str | None, Header(alias="X-Request-Id")] = None,
 ) -> Envelope[AdminProviderImportJobCancellationResult]:
     """kor-travel-map import job cancel relay + dispatch 전후 Pinvi audit."""
-    raw_request_id = getattr(request.state, "request_id", None) or x_request_id
-    audit_request_id = parse_request_id(str(raw_request_id) if raw_request_id is not None else None)
+    del (
+        x_request_id
+    )  # 헤더를 직접 믿지 않는다 — 미들웨어가 정한 응답 request ID(common ops console §9.1)
+    audit_request_id = parse_request_id(None)
     reason = body.kor_travel_map_reason or body.access_reason
 
     async def write_audit(action: str, after_state: dict[str, Any]) -> None:

@@ -31,7 +31,6 @@ from pydantic import (
 
 from app.clients.kor_travel_map import _error_code, _note_additive_fields
 from app.core.config import Settings, settings
-from app.db import session as db_session
 from app.middleware.api_call_logging import ApiCallLoggingClient, api_call_event_hooks
 
 logger = logging.getLogger(__name__)
@@ -280,7 +279,6 @@ def create_feature_request_service_client(
         base_url=app_settings.pinvi_kor_travel_map_api_base_url,
         timeout=app_settings.pinvi_kor_travel_map_timeout_seconds,
         event_hooks=api_call_event_hooks(
-            db_session.async_session_factory,
             provider="kor_travel_map_feature_request",
         ),
     )

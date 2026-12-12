@@ -10,6 +10,7 @@ from collections.abc import AsyncIterator
 from typing import Annotated
 
 from fastapi import Cookie, Depends, Header, HTTPException, Request, status
+from kortravelcommon.ops.context import actor_var
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -108,6 +109,10 @@ async def get_current_user_id(
         )
 
     request.state.user_id = str(user.user_id)
+    # 운영 콘솔 관측 기록의 actor(불투명 사용자 id, 이메일 아님 — common ops console §10): 요청 로그는
+    # `state.actor`, system 로그·호출 로그는 common contextvar를 읽는다.
+    request.state.actor = str(user.user_id)
+    actor_var.set(str(user.user_id))
     # 인증 조회가 연 읽기 트랜잭션을 여기서 닫는다 — 핸들러가 외부 호출(Map·weather)을 하는
     # 동안 커넥션을 쥐고 있지 않게. 핸들러의 다음 쿼리는 새 트랜잭션을 연다.
     await db_session.release_read_connection(db)

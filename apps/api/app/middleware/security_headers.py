@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import logging
 from typing import Final
 
+from kortravelcommon.ops.context import request_id_var
 from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint
 from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
@@ -22,6 +24,8 @@ SECURITY_HEADERS: Final[dict[str, str]] = {
     "X-Frame-Options": "DENY",
 }
 CSP_BYPASS_PATHS: Final[set[str]] = {"/docs", "/redoc", "/openapi.json"}
+
+_unhandled_log = logging.getLogger("pinvi.http")
 
 
 class SecurityHeadersMiddleware(BaseHTTPMiddleware):
@@ -52,7 +56,20 @@ async def security_headers_exception_handler(request: Request, exc: Exception) -
     500 carrying X-Content-Type-Options/X-Frame-Options/CSP (#343, replaces the
     swallow-in-middleware approach that broke rollback tests).
     """
-    del exc  # response is identical for any unhandled error; ServerErrorMiddleware re-raises
+    # 운영 콘솔 system 로그(`ops_log`)에 남긴다 — uvicorn.error는 root로 전파되지 않고, 이 시점엔 요청 ID
+    # 미들웨어가 contextvar를 이미 되돌렸으므로 `state.request_id`를 다시 묶는다. 예외 원문은 형식 이름만(가림).
+    rid = getattr(request.state, "request_id", None)
+    token = request_id_var.set(rid if isinstance(rid, str) else None)
+    try:
+        _unhandled_log.error(
+            "http.unhandled %s %s | %s",
+            request.method,
+            getattr(request.scope.get("route"), "path", None) or "<unmatched>",
+            f"{type(exc).__module__}.{type(exc).__qualname__}",
+            extra={"event": "http.unhandled"},
+        )
+    finally:
+        request_id_var.reset(token)
     response = _fallback_server_error_response()
     apply_security_headers(
         response,
