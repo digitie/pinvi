@@ -10,7 +10,6 @@ from typing import Any
 import httpx
 
 from app.core.config import settings
-from app.db import session as db_session
 from app.middleware.api_call_logging import ApiCallLoggingClient, api_call_event_hooks
 
 # 4xx 중 같은 요청을 다시 보내면 성공할 수 있는 것: timeout·idempotency 동시 처리·rate limit/quota.
@@ -125,6 +124,6 @@ async def create_resend_client(
         headers=headers,
         timeout=settings.pinvi_resend_timeout_seconds,
         transport=transport,
-        event_hooks=api_call_event_hooks(db_session.async_session_factory, provider="resend"),
+        event_hooks=api_call_event_hooks(provider="resend"),
     ) as http:
         yield ResendClient(http)

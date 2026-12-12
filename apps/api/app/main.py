@@ -11,6 +11,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, HTTPException
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
+from kortravelcommon.ops.request_log import RequestLogMiddleware
 
 from app import __version__
 from app.api.v1 import api_router
@@ -30,11 +31,12 @@ from app.clients.naver_local import naver_local_client_lifespan
 from app.core.config import settings
 from app.core.errors import http_exception_handler, validation_exception_handler
 from app.core.logging import configure_logging, get_logger
+from app.core.ops_console import ops_telemetry_lifespan, request_client_key, request_sink
 from app.middleware.geofence import GeofenceMiddleware, validate_geofence_configuration
 from app.middleware.location_audit import LocationAuditMiddleware
 from app.middleware.prometheus import PrometheusMetricsMiddleware, prometheus_metrics
 from app.middleware.rate_limit import RateLimitMiddleware
-from app.middleware.request_id import RequestIdMiddleware
+from app.middleware.request_id import RequestIdMiddleware, StructlogRequestContextMiddleware
 from app.middleware.security_headers import (
     SecurityHeadersMiddleware,
     security_headers_exception_handler,
@@ -69,6 +71,8 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     # 레거시 in-process Protocol stub(etl_bridge)은 T-175에서 제거됨.
     # admin client(T-180)는 사용자 제안 승인 시 `/v1/admin/features*` change API 호출.
     async with (
+        # 공용 운영 콘솔 관측 기록(요청 로그·system 로그 큐, 보존 삭제) — 가장 먼저 열고 가장 나중에 닫는다.
+        ops_telemetry_lifespan(app),
         kor_travel_map_client_lifespan(app),
         kor_travel_map_admin_client_lifespan(app),
         feature_request_service_client_lifespan(app),
@@ -109,6 +113,15 @@ app = FastAPI(
 app.add_middleware(LocationAuditMiddleware)
 app.add_middleware(RateLimitMiddleware)
 app.add_middleware(GeofenceMiddleware)
+# common ops console §9: structlog 결박·요청 로그는 요청 ID 미들웨어 안쪽(같은 request id를 읽는다).
+app.add_middleware(StructlogRequestContextMiddleware)
+app.add_middleware(
+    RequestLogMiddleware,
+    sink=request_sink,
+    client_key=request_client_key(),
+    sample_rate=settings.pinvi_ops_request_log_sample_rate,
+    slow_ms=settings.pinvi_ops_request_log_slow_ms,
+)
 app.add_middleware(RequestIdMiddleware)
 app.add_middleware(PrometheusMetricsMiddleware)
 app.add_middleware(

@@ -577,9 +577,7 @@ async def cache_target_sync_worker_lifespan(app: FastAPI) -> AsyncIterator[None]
         ApiCallLoggingClient(
             base_url=settings.pinvi_kor_travel_map_api_base_url,
             timeout=settings.pinvi_kor_travel_map_timeout_seconds,
-            event_hooks=api_call_event_hooks(
-                db_session.async_session_factory, provider="kor_travel_map_cache_target_command"
-            ),
+            event_hooks=api_call_event_hooks(provider="kor_travel_map_cache_target_command"),
         ),
         role="command",
         token=command_secret.get_secret_value(),
@@ -588,9 +586,7 @@ async def cache_target_sync_worker_lifespan(app: FastAPI) -> AsyncIterator[None]
         ApiCallLoggingClient(
             base_url=settings.pinvi_kor_travel_map_api_base_url,
             timeout=settings.pinvi_kor_travel_map_timeout_seconds,
-            event_hooks=api_call_event_hooks(
-                db_session.async_session_factory, provider="kor_travel_map_cache_target_consumer"
-            ),
+            event_hooks=api_call_event_hooks(provider="kor_travel_map_cache_target_consumer"),
         ),
         role="consumer",
         token=consumer_secret.get_secret_value(),

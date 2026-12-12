@@ -60,14 +60,16 @@ class AdminLocationAuditEntry(BaseModel):
 
 
 class AdminApiCallEntry(BaseModel):
-    log_id: int
-    provider: str
-    endpoint: str
+    """`ops_console.ops_call_log` 한 행(common ops console §4.8 호출 기록)의 관리자 목록 투영."""
+
+    log_id: str  # call_id(`c_<hex>`)
+    provider: str  # target
+    endpoint: str  # 가린 URL
     status_code: int | None
     latency_ms: int | None
     error_class: str | None
     error_message: str | None
-    request_id: uuid.UUID | None
+    request_id: str | None  # UUID v4/v7 또는 ULID(M4.1)
     occurred_at: datetime
 
 

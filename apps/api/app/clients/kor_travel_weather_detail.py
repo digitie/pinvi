@@ -41,7 +41,6 @@ from fastapi import Depends, FastAPI, Request, status
 
 from app.clients._resilience import BULKHEAD_REJECTIONS, TransportCircuit
 from app.core.config import Settings, settings
-from app.db import session as db_session
 from app.middleware.api_call_logging import ApiCallLoggingClient, api_call_event_hooks
 
 logger = logging.getLogger(__name__)
@@ -518,9 +517,7 @@ def create_kor_travel_weather_detail_client(
     http = ApiCallLoggingClient(
         base_url=app_settings.pinvi_kor_travel_weather_base_url.strip(),
         timeout=httpx.Timeout(READ_TIMEOUT_SECONDS, connect=CONNECT_TIMEOUT_SECONDS),
-        event_hooks=api_call_event_hooks(
-            db_session.async_session_factory, provider="kor_travel_weather_detail"
-        ),
+        event_hooks=api_call_event_hooks(provider="kor_travel_weather_detail"),
     )
     return KorTravelWeatherDetailClient(http, service_token=token.get_secret_value())
 

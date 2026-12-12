@@ -1306,5 +1306,10 @@ SQL
   if [ "${applied_revision}" = "20261130_0111" ]; then
     apply_runtime_acl_repair
   fi
+  # 0112는 공용 운영 콘솔 `ops_console` 스키마(권한은 migration이 common DDL 생성기로 직접 준다)와
+  # `app.api_call_log` 퇴역이다. app 스키마 exact head 복구 규칙을 잇는다.
+  if [ "${applied_revision}" = "20261212_0112" ]; then
+    apply_runtime_acl_repair
+  fi
 
 fi
