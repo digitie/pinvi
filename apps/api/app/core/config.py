@@ -816,8 +816,11 @@ class Settings(BaseSettings):
     # 공용 운영 콘솔 요청 타임라인(§9.3)에서 Map `GET /v1/ops/timeline/{id}?local_only=true`를 부를 `ops:logs`
     # 서비스 자격. 없으면 Map을 부르지 않고 Map 원천을 `unavailable(NOT_CONFIGURED)`로 둔다(Map 배포 전 기본).
     pinvi_kor_travel_map_ops_logs_token: SecretStr | None = None
-    # `{ops}/live` WebSocket을 열 수 있는 관리자 화면 origin. 비우면 `pinvi_web_base_url`의 origin 하나.
-    pinvi_ops_live_allowed_origins: list[str] = Field(default_factory=list)
+    # 공용 운영 콘솔 canonical env(Manager가 다섯 앱 API에 같은 이름으로 주입 — Manager ADR-73, 앱 접두 없음).
+    # `KT_OPS_APP`: 경보 첫 줄·타임라인 `app` 이름. `KT_OPS_LIVE_ALLOWED_ORIGINS`: `{ops}/live`·ticket 발급을 허용할
+    # 관리자 화면 origin(쉼표로 여럿 가능). 비우면 `pinvi_web_base_url`의 origin 하나.
+    kt_ops_app: str = Field(default="pinvi", pattern=r"^[a-z][a-z0-9_-]{0,31}$")
+    kt_ops_live_allowed_origins: str = ""
     # canonical curation collection/item snapshot read 전용 exact-scope credential.
     # admin/service/cache-target token으로 fallback하지 않는다.
     pinvi_kor_travel_map_curation_snapshot_token: SecretStr | None = None

@@ -40,7 +40,7 @@ from app.db import session as db_session
 SCHEMA = "ops_console"
 NAMESPACE_KEY = 1347980886  # migration 20261212_0112와 같은 값(시험이 대조한다)
 LEDGER = LedgerConfig(namespace_key=NAMESPACE_KEY, schema=SCHEMA)
-APP_NAME = "pinvi"
+APP_NAME = settings.kt_ops_app  # canonical env `KT_OPS_APP`(기본 pinvi)
 
 _log = logging.getLogger("pinvi.ops_console")
 
