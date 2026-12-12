@@ -1062,7 +1062,8 @@ class Settings(BaseSettings):
 
     # 위치 감사 async outbox drain worker (T-146 / D-20)
     pinvi_location_audit_outbox_worker_enabled: bool = True
-    pinvi_location_audit_outbox_drain_interval_seconds: float = 1.0
+    # enqueue가 같은 프로세스의 worker를 바로 깨우므로 주기는 깨우기를 놓친 행을 줍는 안전망이다.
+    pinvi_location_audit_outbox_drain_interval_seconds: float = 30.0
     pinvi_location_audit_outbox_batch_size: int = 200
 
     # Retention execution kill-switch (T-276). Dry-run은 항상 허용, execute(관리자·예약)는 운영에서 명시적으로 연다.
