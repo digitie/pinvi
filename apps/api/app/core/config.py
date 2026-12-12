@@ -1212,10 +1212,11 @@ class Settings(BaseSettings):
     # Dagster 브리지(§6.1) — API 프로세스 중 leader 하나가 PinVi Dagster(`pinvi_dagster_base_url`)를 polling해
     # run·step 변화를 원장에 내고 run 요약·실패 서명을 쓴다. 끄면 브리지 task를 띄우지 않는다(REST 조회는 그대로).
     pinvi_ops_bridge_enabled: bool = True
-    # 실패 서명 경보(§8) — 다섯 앱 공용 운영 Telegram bot·그룹. 둘 다 있어야 보낸다. 없으면 전달 기록을
+    # 실패 서명 경보(§8) — canonical env `KT_OPS_TELEGRAM_BOT_TOKEN`·`KT_OPS_TELEGRAM_CHAT_ID`(Manager가 다섯 앱에
+    # 같은 이름으로 주입, 공용 운영 bot·그룹). 둘 다 있어야 보낸다. 첫 줄은 `[{KT_OPS_APP}] job · signature`. 없으면 전달 기록을
     # `disabled`로 남긴다. 사용자 알림 bot(`pinvi_telegram_bot_token_default`)과 별개다.
-    pinvi_ops_alert_telegram_bot_token: SecretStr | None = None
-    pinvi_ops_alert_telegram_chat_id: SecretStr | None = None
+    kt_ops_telegram_bot_token: SecretStr | None = None
+    kt_ops_telegram_chat_id: SecretStr | None = None
 
     # Admin system view (T-222) — Docker Engine read API collector. The socket is not
     # mounted by default in compose; missing/denied access is reported as unknown/down.

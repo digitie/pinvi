@@ -1257,9 +1257,7 @@ async def test_online_alembic_serializes_concurrent_fresh_upgrades(
         async with engine.connect() as connection:
             assert await connection.scalar(
                 text("SELECT array_agg(version_num ORDER BY version_num) FROM app.alembic_version")
-            ) == [
-                "20261212_0113"
-            ]  # 현재 head — 0113(운영 콘솔 파이프라인 표)이 0112 뒤에 추가
+            ) == ["20261212_0113"]  # 현재 head — 0113(운영 콘솔 파이프라인 표)이 0112 뒤에 추가
     finally:
         for process in processes:
             if process.returncode is None:

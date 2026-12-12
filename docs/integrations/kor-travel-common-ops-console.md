@@ -60,8 +60,8 @@ P1-3에서 열린 것:
 - **동작**: `run.cancel`(2)·`run.force_terminate`(3, 문구 = run_id 앞 8자, admin만)·`run.reexecute`(1)·`schedule.start/stop`·`sensor.start/stop`(1)·
   `failure.ack`(0, memo 가림)·`failure.mute`(2, 1~168시간)·`failure.unmute`(0). common `ActionStore`(멱등·재생 `Idempotency-Replayed`·
   mismatch 409·lease 만료 `unknown`·recover). 서버가 `allowed_actions`(+`disabled_reason`)를 판정한다.
-- **경보**: `ops_alert_delivery`. 운영 Telegram 비밀(`PINVI_OPS_ALERT_TELEGRAM_BOT_TOKEN`·`_CHAT_ID`)이 없으면 `disabled`, 있으면 `pending` →
-  commit 뒤 전송(`[pinvi] job · signature` 첫 줄, 분류 코드만) → `sent`·`failed`. leader sweeper가 실패·미전송을 5·15·35·75분… 간격으로
+- **경보**: `ops_alert_delivery`. 운영 Telegram 비밀(Manager canonical env `KT_OPS_TELEGRAM_BOT_TOKEN`·`KT_OPS_TELEGRAM_CHAT_ID`)이 없으면 `disabled`, 있으면 `pending` →
+  commit 뒤 전송(`[{KT_OPS_APP}] job · signature` 첫 줄, 분류 코드만) → `sent`·`failed`. leader sweeper가 실패·미전송을 5·15·35·75분… 간격으로
   5회까지 다시 보낸다(하루 지나면 포기, at-least-once).
 
 ### PinVi 고유 편차(이유)

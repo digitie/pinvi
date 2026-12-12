@@ -200,8 +200,8 @@ def is_infra(signature: str) -> bool:
 
 
 def alert_configured() -> bool:
-    token = settings.pinvi_ops_alert_telegram_bot_token
-    chat = settings.pinvi_ops_alert_telegram_chat_id
+    token = settings.kt_ops_telegram_bot_token
+    chat = settings.kt_ops_telegram_chat_id
     return bool(token and token.get_secret_value() and chat and chat.get_secret_value())
 
 
@@ -516,8 +516,8 @@ def alert_text(alert: PendingAlert) -> str:
 
 async def _send(alert: PendingAlert) -> str | None:
     """보내고 실패 코드(UPPER_SNAKE)를 돌려준다. 성공이면 None."""
-    token = settings.pinvi_ops_alert_telegram_bot_token
-    chat = settings.pinvi_ops_alert_telegram_chat_id
+    token = settings.kt_ops_telegram_bot_token
+    chat = settings.kt_ops_telegram_chat_id
     if token is None or chat is None:
         return "NOT_CONFIGURED"
     async with httpx.AsyncClient(base_url=settings.pinvi_telegram_api_base) as http:

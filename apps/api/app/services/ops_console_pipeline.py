@@ -1186,7 +1186,9 @@ async def list_failures(
     if state is not None:
         where.append(_STATE_FILTER[state])
     if after is not None:
-        where.append("(s.last_seen_at, s.signature) < (CAST(:at AS timestamptz), CAST(:sig AS text))")
+        where.append(
+            "(s.last_seen_at, s.signature) < (CAST(:at AS timestamptz), CAST(:sig AS text))"
+        )
         params.update(at=after[0], sig=after[1])
     sql = (
         f"{_signature_select()} WHERE {' AND '.join(where)} "

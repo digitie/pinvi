@@ -110,10 +110,10 @@ def _prior(state: str = "open", mute_until: datetime | None = None) -> dict[str,
 def test_alert_decision_matrix(monkeypatch: pytest.MonkeyPatch) -> None:
     now = datetime.now(UTC)
     sig = "v1:abcdefabcdef"
-    monkeypatch.setattr(settings, "pinvi_ops_alert_telegram_bot_token", None)
+    monkeypatch.setattr(settings, "kt_ops_telegram_bot_token", None)
     assert ops_failures.alert_decision(None, None, now, sig) == "disabled"
-    monkeypatch.setattr(settings, "pinvi_ops_alert_telegram_bot_token", SecretStr("1:x"))
-    monkeypatch.setattr(settings, "pinvi_ops_alert_telegram_chat_id", SecretStr("-1"))
+    monkeypatch.setattr(settings, "kt_ops_telegram_bot_token", SecretStr("1:x"))
+    monkeypatch.setattr(settings, "kt_ops_telegram_chat_id", SecretStr("-1"))
     assert ops_failures.alert_decision(None, None, now, sig) == "pending"  # 새 서명
     assert ops_failures.alert_decision(_prior("resolved"), now, now, sig) == "pending"  # 재발
     recent = now - timedelta(minutes=10)
