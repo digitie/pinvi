@@ -16,21 +16,19 @@ from fastapi import APIRouter, Depends, Path, Query, Request
 from fastapi.responses import JSONResponse
 from kortravelcommon.ops.live import Principal
 from kortravelcommon.ops.models import (
-    CallRecord,
-    Capabilities,
-    Envelope,
+    LogLevel,
+    OpsCallRecord,
+    OpsCapabilities,
+    OpsEnvelope,
+    OpsLogListData,
     OpsMeta,
+    OpsOutboundCallsData,
+    OpsPageMeta,
     OpsProblem,
-    PageMeta,
+    OpsTimelineData,
 )
 
-from app.schemas.ops_console import (
-    InboundListData,
-    LogLevel,
-    LogListData,
-    OutboundCallsData,
-    TimelineData,
-)
+from app.schemas.ops_console import InboundListData
 from app.services import ops_console_read as reads
 from app.services.ops_console_live import live_router, ops_principal, topic_names
 
@@ -82,16 +80,16 @@ async def _guard(request: Request, fn: Callable[[], Any]) -> Any:
         return _problem(request, 404, "RESOURCE_NOT_FOUND")
 
 
-@router.get("/capabilities", response_model=Envelope[Capabilities])
-async def get_capabilities(request: Request, _p: OpsPrincipal) -> Envelope[Capabilities]:
+@router.get("/capabilities", response_model=OpsEnvelope[OpsCapabilities])
+async def get_capabilities(request: Request, _p: OpsPrincipal) -> OpsEnvelope[OpsCapabilities]:
     started = time.monotonic()
-    return Envelope(
-        data=Capabilities(capabilities=CAPABILITIES, topics=topic_names(), actions=[]),
+    return OpsEnvelope(
+        data=OpsCapabilities(capabilities=CAPABILITIES, topics=topic_names(), actions=[]),
         meta=_meta(request, started),
     )
 
 
-@router.get("/logs", response_model=Envelope[LogListData], responses=_ERRORS)
+@router.get("/logs", response_model=OpsEnvelope[OpsLogListData], responses=_ERRORS)
 async def get_logs(
     request: Request,
     principal: OpsPrincipal,
@@ -104,7 +102,7 @@ async def get_logs(
 ) -> Any:
     started = time.monotonic()
 
-    async def run() -> Envelope[LogListData]:
+    async def run() -> OpsEnvelope[OpsLogListData]:
         _require(principal, "ops:logs")
         page = await reads.list_logs(
             source=source,
@@ -114,12 +112,12 @@ async def get_logs(
             page_size=page_size,
             cursor=cursor,
         )
-        return Envelope(
-            data=LogListData(items=page.items),
+        return OpsEnvelope(
+            data=OpsLogListData(items=page.items),
             meta=_meta(
                 request,
                 started,
-                page=PageMeta(page_size=page_size, next_cursor=page.next_cursor),
+                page=OpsPageMeta(page_size=page_size, next_cursor=page.next_cursor),
                 live_cursor=page.live_cursor,
                 ledger_id=page.ledger_id,
             ),
@@ -128,7 +126,7 @@ async def get_logs(
     return await _guard(request, run)
 
 
-@router.get("/timeline/{request_id}", response_model=Envelope[TimelineData], responses=_ERRORS)
+@router.get("/timeline/{request_id}", response_model=OpsEnvelope[OpsTimelineData], responses=_ERRORS)
 async def get_timeline(
     request: Request,
     principal: OpsPrincipal,
@@ -137,21 +135,21 @@ async def get_timeline(
 ) -> Any:
     started = time.monotonic()
 
-    async def run() -> Envelope[TimelineData]:
+    async def run() -> OpsEnvelope[OpsTimelineData]:
         _require(principal, "ops:logs")
         client = getattr(request.app.state, "kor_travel_map_admin_client", None)
         if client is not None:
             client = client.with_request_id(_rid(request))
         timeline = await reads.build_timeline(request_id, local_only=local_only, map_client=client)
-        return Envelope(
-            data=TimelineData(request_id=request_id, items=timeline.items),
+        return OpsEnvelope(
+            data=OpsTimelineData(request_id=request_id, items=timeline.items),
             meta=_meta(request, started, sources=timeline.sources),
         )
 
     return await _guard(request, run)
 
 
-@router.get("/calls/outbound", response_model=Envelope[OutboundCallsData], responses=_ERRORS)
+@router.get("/calls/outbound", response_model=OpsEnvelope[OpsOutboundCallsData], responses=_ERRORS)
 async def get_outbound(
     request: Request,
     principal: OpsPrincipal,
@@ -159,20 +157,20 @@ async def get_outbound(
 ) -> Any:
     started = time.monotonic()
 
-    async def run() -> Envelope[OutboundCallsData]:
+    async def run() -> OpsEnvelope[OpsOutboundCallsData]:
         _require(principal, "ops:read")
         window_from, window_to, targets = await reads.outbound_stats(
             window=timedelta(hours=window_hours)
         )
-        return Envelope(
-            data=OutboundCallsData(window_from=window_from, window_to=window_to, targets=targets),
+        return OpsEnvelope(
+            data=OpsOutboundCallsData(window_from=window_from, window_to=window_to, targets=targets),
             meta=_meta(request, started),
         )
 
     return await _guard(request, run)
 
 
-@router.get("/calls/outbound/list", response_model=Envelope[list[CallRecord]], responses=_ERRORS)
+@router.get("/calls/outbound/list", response_model=OpsEnvelope[list[OpsCallRecord]], responses=_ERRORS)
 async def get_outbound_list(
     request: Request,
     principal: OpsPrincipal,
@@ -182,10 +180,10 @@ async def get_outbound_list(
     page_size: Annotated[int, Query(ge=1, le=200)] = 50,
     cursor: Annotated[str | None, Query(max_length=2048)] = None,
 ) -> Any:
-    """아웃바운드 호출 목록(PinVi 확장 — 호출 표 화면). 항목은 common `CallRecord`."""
+    """아웃바운드 호출 목록(PinVi 확장 — 호출 표 화면). 항목은 common `OpsCallRecord`."""
     started = time.monotonic()
 
-    async def run() -> Envelope[list[CallRecord]]:
+    async def run() -> OpsEnvelope[list[OpsCallRecord]]:
         _require(principal, "ops:read")
         page = await reads.list_outbound_calls(
             target=target,
@@ -194,17 +192,17 @@ async def get_outbound_list(
             page_size=page_size,
             cursor=cursor,
         )
-        return Envelope(
+        return OpsEnvelope(
             data=page.items,
             meta=_meta(
-                request, started, page=PageMeta(page_size=page_size, next_cursor=page.next_cursor)
+                request, started, page=OpsPageMeta(page_size=page_size, next_cursor=page.next_cursor)
             ),
         )
 
     return await _guard(request, run)
 
 
-@router.get("/calls/inbound", response_model=Envelope[InboundListData], responses=_ERRORS)
+@router.get("/calls/inbound", response_model=OpsEnvelope[InboundListData], responses=_ERRORS)
 async def get_inbound(
     request: Request,
     principal: OpsPrincipal,
@@ -216,7 +214,7 @@ async def get_inbound(
 ) -> Any:
     started = time.monotonic()
 
-    async def run() -> Envelope[InboundListData]:
+    async def run() -> OpsEnvelope[InboundListData]:
         _require(principal, "ops:read")
         page = await reads.list_inbound(
             min_status=min_status,
@@ -225,17 +223,17 @@ async def get_inbound(
             page_size=page_size,
             cursor=cursor,
         )
-        return Envelope(
+        return OpsEnvelope(
             data=InboundListData(items=page.items),
             meta=_meta(
-                request, started, page=PageMeta(page_size=page_size, next_cursor=page.next_cursor)
+                request, started, page=OpsPageMeta(page_size=page_size, next_cursor=page.next_cursor)
             ),
         )
 
     return await _guard(request, run)
 
 
-@router.get("/calls/{call_id}", response_model=Envelope[CallRecord], responses=_ERRORS)
+@router.get("/calls/{call_id}", response_model=OpsEnvelope[OpsCallRecord], responses=_ERRORS)
 async def get_call(
     request: Request,
     principal: OpsPrincipal,
@@ -248,6 +246,6 @@ async def get_call(
         record = await reads.get_call(call_id)
         if record is None:
             return _problem(request, 404, "CALL_NOT_FOUND")
-        return Envelope(data=record, meta=_meta(request, started))
+        return OpsEnvelope(data=record, meta=_meta(request, started))
 
     return await _guard(request, run)

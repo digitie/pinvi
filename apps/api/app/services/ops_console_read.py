@@ -22,7 +22,15 @@ from typing import Any
 
 from kortravelcommon.ops.cursor import CursorCodec, CursorTampered, query_fingerprint
 from kortravelcommon.ops.events import read_live_cursor
-from kortravelcommon.ops.models import CallRecord, SourceStatus
+from kortravelcommon.ops.models import (
+    LogLevel,
+    OpsCallRecord,
+    OpsInboundRequestRecord,
+    OpsLogRecord,
+    OpsOutboundTargetStats,
+    OpsSourceStatus,
+    OpsTimelineItem,
+)
 from kortravelcommon.ops.redaction import redact_text
 from kortravelcommon.ops.request_id import is_valid_request_id
 from sqlalchemy import Select, and_, func, literal, or_, select, text, tuple_
@@ -34,13 +42,6 @@ from app.db import session as db_session
 from app.models.audit import AdminAuditLog, LocationAccessLog
 from app.models.email_queue import EmailQueue
 from app.models.ops_console import ops_action, ops_call_log, ops_log, ops_request_log
-from app.schemas.ops_console import (
-    InboundRequestRecord,
-    LogLevel,
-    LogRecord,
-    OutboundTargetStats,
-    TimelineItem,
-)
 
 LOG_LEVELS: tuple[LogLevel, ...] = ("DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL")
 MAP_TARGET_PREFIX = "kor_travel_map"
@@ -127,7 +128,7 @@ async def list_logs(
     request_id: str | None,
     page_size: int,
     cursor: str | None,
-) -> Page[LogRecord]:
+) -> Page[OpsLogRecord]:
     """`GET {ops}/logs` — system(`ops_log`)·request(`ops_request_log`)·audit(`ops_action`)."""
     if source not in ("system", "request", "audit"):
         raise BadQuery("UNSUPPORTED_SOURCE")  # run 로그는 Dagster 브리지 채택 PR에서 연다
@@ -163,7 +164,7 @@ async def _system_logs(
     request_id: str | None,
     n: int,
     after: tuple[datetime, str] | None,
-) -> list[LogRecord]:
+) -> list[OpsLogRecord]:
     c = ops_log.c
     stmt = select(ops_log)
     if rank:
@@ -181,7 +182,7 @@ async def _system_logs(
         stmt = stmt.where(c.request_id == request_id)
     rows = (await conn.execute(_keyset(stmt, c.at, c.log_id, after).limit(n))).mappings()
     return [
-        LogRecord(
+        OpsLogRecord(
             log_id=r["log_id"],
             source="system",
             level=r["level"],
@@ -206,7 +207,7 @@ async def _request_logs(
     request_id: str | None,
     n: int,
     after: tuple[datetime, str] | None,
-) -> list[LogRecord]:
+) -> list[OpsLogRecord]:
     c = ops_request_log.c
     stmt = select(ops_request_log)
     if rank >= LOG_LEVELS.index("ERROR"):
@@ -219,7 +220,7 @@ async def _request_logs(
         stmt = stmt.where(c.request_id == request_id)
     rows = (await conn.execute(_keyset(stmt, c.at, c.request_log_id, after).limit(n))).mappings()
     return [
-        LogRecord(
+        OpsLogRecord(
             log_id=r["request_log_id"],
             source="request",
             level=_level_for_status(r["status"]),
@@ -249,7 +250,7 @@ async def _audit_logs(
     request_id: str | None,
     n: int,
     after: tuple[datetime, str] | None,
-) -> list[LogRecord]:
+) -> list[OpsLogRecord]:
     c = ops_action.c
     stmt = select(ops_action)
     if rank >= LOG_LEVELS.index("WARNING"):
@@ -270,7 +271,7 @@ async def _audit_logs(
     stmt = stmt.order_by(c.created_at.desc(), c.id.desc()).limit(n)
     rows = (await conn.execute(stmt)).mappings()
     return [
-        LogRecord(
+        OpsLogRecord(
             log_id=str(r["id"]),
             source="audit",
             level="WARNING" if r["result"] in ("blocked", "unknown") else "INFO",
@@ -296,7 +297,7 @@ async def _audit_logs(
 # 호출 ---------------------------------------------------------------------------
 async def outbound_stats(
     *, window: timedelta
-) -> tuple[datetime, datetime, list[OutboundTargetStats]]:
+) -> tuple[datetime, datetime, list[OpsOutboundTargetStats]]:
     """`GET {ops}/calls/outbound` — target별 호출·오류·p95·마지막 호출(창 `[now-window, now)`)."""
     window_to = datetime.now(UTC)
     window_from = window_to - window
@@ -319,7 +320,7 @@ async def outbound_stats(
     async with db_session.engine.connect() as conn:
         rows = (await conn.execute(stmt)).mappings().all()
     targets = [
-        OutboundTargetStats(
+        OpsOutboundTargetStats(
             target=r["target"],
             calls=int(r["calls"]),
             errors=int(r["errors"]),
@@ -331,8 +332,8 @@ async def outbound_stats(
     return window_from, window_to, targets
 
 
-def _call_record(r: Any) -> CallRecord:
-    return CallRecord(
+def _call_record(r: Any) -> OpsCallRecord:
+    return OpsCallRecord(
         call_id=r["call_id"],
         direction=r["direction"],
         request_id=r["request_id"],
@@ -360,7 +361,7 @@ async def list_outbound_calls(
     request_id: str | None,
     page_size: int,
     cursor: str | None,
-) -> Page[CallRecord]:
+) -> Page[OpsCallRecord]:
     fp = query_fingerprint(
         ["started_at:desc", "call_id:desc"],
         {"target": target, "failed_only": failed_only, "request_id": request_id},
@@ -387,7 +388,7 @@ async def list_outbound_calls(
     return Page(items, next_cursor)
 
 
-async def get_call(call_id: str) -> CallRecord | None:
+async def get_call(call_id: str) -> OpsCallRecord | None:
     async with db_session.engine.connect() as conn:
         row = (
             (await conn.execute(select(ops_call_log).where(ops_call_log.c.call_id == call_id)))
@@ -404,7 +405,7 @@ async def list_inbound(
     request_id: str | None,
     page_size: int,
     cursor: str | None,
-) -> Page[InboundRequestRecord]:
+) -> Page[OpsInboundRequestRecord]:
     fp = query_fingerprint(
         ["at:desc", "request_log_id:desc"],
         {"min_status": min_status, "route": route, "request_id": request_id},
@@ -422,7 +423,7 @@ async def list_inbound(
     async with db_session.engine.connect() as conn:
         rows = (await conn.execute(stmt)).mappings().all()
     items = [
-        InboundRequestRecord(
+        OpsInboundRequestRecord(
             request_log_id=r["request_log_id"],
             request_id=r["request_id"],
             at=r["at"],
@@ -449,17 +450,17 @@ async def list_inbound(
 # 타임라인 -----------------------------------------------------------------------
 @dataclass(frozen=True)
 class Timeline:
-    items: list[TimelineItem]
-    sources: list[SourceStatus]
+    items: list[OpsTimelineItem]
+    sources: list[OpsSourceStatus]
 
 
 def _summary(text_value: str) -> str:
     return redact_text(text_value)[:300]
 
 
-async def _local_timeline(request_id: str) -> tuple[list[TimelineItem], bool]:
+async def _local_timeline(request_id: str) -> tuple[list[OpsTimelineItem], bool]:
     """PinVi 표에서 request_id 항목을 모은다. 둘째 값: Map으로 간 호출이 있었는가."""
-    items: list[TimelineItem] = []
+    items: list[OpsTimelineItem] = []
     calls_map = False
     async with db_session.engine.connect() as conn:
         for r in (
@@ -468,7 +469,7 @@ async def _local_timeline(request_id: str) -> tuple[list[TimelineItem], bool]:
             )
         ).mappings():
             items.append(
-                TimelineItem(
+                OpsTimelineItem(
                     at=r["at"],
                     app=APP_NAME,
                     kind="request",
@@ -486,7 +487,7 @@ async def _local_timeline(request_id: str) -> tuple[list[TimelineItem], bool]:
             failed = r["error_class"] is not None or (r["status"] or 0) >= 400
             outcome = r["status"] if r["status"] is not None else (r["error_class"] or "?")
             items.append(
-                TimelineItem(
+                OpsTimelineItem(
                     at=r["started_at"],
                     app=APP_NAME,
                     kind="call",
@@ -501,7 +502,7 @@ async def _local_timeline(request_id: str) -> tuple[list[TimelineItem], bool]:
             await conn.execute(select(ops_log).where(ops_log.c.request_id == request_id))
         ).mappings():
             items.append(
-                TimelineItem(
+                OpsTimelineItem(
                     at=r["at"],
                     app=APP_NAME,
                     kind="log",
@@ -514,7 +515,7 @@ async def _local_timeline(request_id: str) -> tuple[list[TimelineItem], bool]:
             await conn.execute(select(ops_action).where(ops_action.c.request_id == request_id))
         ).mappings():
             items.append(
-                TimelineItem(
+                OpsTimelineItem(
                     at=r["created_at"],
                     app=APP_NAME,
                     kind="action",
@@ -529,18 +530,18 @@ async def _local_timeline(request_id: str) -> tuple[list[TimelineItem], bool]:
     return items, calls_map
 
 
-async def _pinvi_audit_items(conn: AsyncConnection, request_id: str) -> list[TimelineItem]:
+async def _pinvi_audit_items(conn: AsyncConnection, request_id: str) -> list[OpsTimelineItem]:
     """PinVi 고유 원천(관리자 감사·위치 접근 감사·메일 대기열) — 옛 요청 타임라인의 로컬 원천을 잇는다."""
     try:
         rid = uuid.UUID(request_id)
     except ValueError:
         return []  # 이 원천들은 UUID request_id만 담는다
-    items: list[TimelineItem] = []
+    items: list[OpsTimelineItem] = []
     for audit in (
         await conn.execute(select(AdminAuditLog).where(AdminAuditLog.request_id == rid))
     ).scalars():
         items.append(
-            TimelineItem(
+            OpsTimelineItem(
                 at=audit.occurred_at,
                 app=APP_NAME,
                 kind="action",
@@ -553,7 +554,7 @@ async def _pinvi_audit_items(conn: AsyncConnection, request_id: str) -> list[Tim
         await conn.execute(select(LocationAccessLog).where(LocationAccessLog.request_id == rid))
     ).scalars():
         items.append(
-            TimelineItem(
+            OpsTimelineItem(
                 at=loc.occurred_at,
                 app=APP_NAME,
                 kind="log",
@@ -568,7 +569,7 @@ async def _pinvi_audit_items(conn: AsyncConnection, request_id: str) -> list[Tim
         )
     ).scalars():
         items.append(
-            TimelineItem(
+            OpsTimelineItem(
                 at=mail.created_at,
                 app=APP_NAME,
                 kind="log",
@@ -597,7 +598,7 @@ async def build_timeline(
     started = time.monotonic()
     items, calls_map = await _local_timeline(request_id)
     now = datetime.now(UTC)
-    sources = [SourceStatus(name=APP_NAME, status="ok", checked_at=now)]
+    sources = [OpsSourceStatus(name=APP_NAME, status="ok", checked_at=now)]
     if calls_map and not local_only:
         remaining = REMOTE_TOTAL_BUDGET_SECONDS - (time.monotonic() - started)
         budget = max(0.1, min(REMOTE_APP_BUDGET_SECONDS, remaining))
@@ -606,7 +607,7 @@ async def build_timeline(
                 raise RemoteTimelineError("NOT_CONFIGURED")
             remote = await asyncio.wait_for(map_client.ops_timeline(request_id), timeout=budget)
             items.extend(_remote_items(remote))
-            sources.append(SourceStatus(name=MAP_APP, status="ok", checked_at=datetime.now(UTC)))
+            sources.append(OpsSourceStatus(name=MAP_APP, status="ok", checked_at=datetime.now(UTC)))
         except TimeoutError:
             sources.append(_unavailable("TIMEOUT"))
         except RemoteTimelineError as exc:
@@ -617,22 +618,22 @@ async def build_timeline(
     return Timeline(items, sources)
 
 
-def _unavailable(reason: str) -> SourceStatus:
-    return SourceStatus(
+def _unavailable(reason: str) -> OpsSourceStatus:
+    return OpsSourceStatus(
         name=MAP_APP, status="unavailable", checked_at=datetime.now(UTC), reason=reason
     )
 
 
-def _remote_items(payload: Any) -> Sequence[TimelineItem]:
+def _remote_items(payload: Any) -> Sequence[OpsTimelineItem]:
     """Map 응답 envelope의 `data.items` — 우리 앱 이름을 사칭한 항목은 받지 않는다."""
     data = payload.get("data") if isinstance(payload, dict) else None
     raw = data.get("items") if isinstance(data, dict) else None
     if not isinstance(raw, list):
         raise RemoteTimelineError("BAD_UPSTREAM_PAYLOAD")
-    out: list[TimelineItem] = []
+    out: list[OpsTimelineItem] = []
     for entry in raw[:500]:
         try:
-            item = TimelineItem.model_validate(entry)
+            item = OpsTimelineItem.model_validate(entry)
         except ValueError as exc:
             raise RemoteTimelineError("BAD_UPSTREAM_PAYLOAD") from exc
         if item.app == APP_NAME:
