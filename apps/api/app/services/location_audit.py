@@ -30,6 +30,17 @@ logger = logging.getLogger("location_audit")
 # 동시 drain 직렬화용 advisory lock 키(고정).
 _DRAIN_LOCK_KEY = 471_146
 
+# 같은 프로세스의 enqueue가 drain worker를 바로 깨운다(T-N3-PINVI). outbox에 쓰는 곳은 이 API 프로세스의
+# 요청 경로뿐이라, 깨우기만으로 지연 없이 처리된다. 주기(`..._drain_interval_seconds`)는 깨우기를 놓친 행
+# (commit 직후 프로세스 종료·실패 행 재시도·다른 프로세스)을 줍는 안전망이다 — 전에는 1초마다
+# BEGIN·advisory lock·SELECT·COMMIT 네 문장을 돌려 pinvi 전체 문장 수의 대부분이 빈 poll이었다.
+_drain_wakeup: asyncio.Event | None = None
+
+
+def _wake_drain() -> None:
+    if _drain_wakeup is not None:
+        _drain_wakeup.set()
+
 
 def _coord_str(value: Decimal | None) -> str | None:
     """Numeric(9,6) 저장 표현과 일치하도록 6자리 quantize (chain 재검증 결정성)."""
@@ -197,6 +208,7 @@ async def enqueue_location_audit_outbox(
         )
     )
     await session.commit()
+    _wake_drain()
 
 
 async def drain_location_audit_outbox(session: AsyncSession, *, batch_size: int = 200) -> int:
@@ -267,19 +279,33 @@ async def drain_location_audit_outbox(session: AsyncSession, *, batch_size: int 
     return len(appended)
 
 
+async def _wait_for_work(wakeup: asyncio.Event, interval: float) -> None:
+    with suppress(TimeoutError):
+        await asyncio.wait_for(wakeup.wait(), timeout=interval)
+
+
 async def _drain_loop(interval: float, batch_size: int) -> None:
-    while True:
-        try:
-            async with async_session_factory() as session:
-                processed = await drain_location_audit_outbox(session, batch_size=batch_size)
-            # 처리할 게 남아 있으면(배치 가득) 즉시 한 번 더, 아니면 interval 대기.
-            if processed < batch_size:
-                await asyncio.sleep(interval)
-        except asyncio.CancelledError:
-            raise
-        except Exception:
-            logger.warning("location_audit.drain_failed", exc_info=True)
-            await asyncio.sleep(interval)
+    global _drain_wakeup
+    wakeup = _drain_wakeup = asyncio.Event()
+    try:
+        while True:
+            # drain 전에 지운다 — drain 도중 들어온 enqueue는 다시 set되어 다음 바퀴가 바로 돈다.
+            wakeup.clear()
+            try:
+                async with async_session_factory() as session:
+                    processed = await drain_location_audit_outbox(session, batch_size=batch_size)
+                # 처리할 게 남아 있으면(배치 가득) 즉시 한 번 더, 아니면 깨우기나 interval 대기.
+                if processed < batch_size:
+                    await _wait_for_work(wakeup, interval)
+            except asyncio.CancelledError:
+                raise
+            except Exception:
+                logger.warning("location_audit.drain_failed", exc_info=True)
+                # 실패 직후 깨우기로 곧장 재시도하면 DB 장애 동안 요청마다 돈다 — 실패 뒤에는 주기만 기다린다.
+                await asyncio.sleep(min(interval, 5.0))
+    finally:
+        if _drain_wakeup is wakeup:
+            _drain_wakeup = None
 
 
 @asynccontextmanager

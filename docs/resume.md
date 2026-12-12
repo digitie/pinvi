@@ -1,3 +1,11 @@
+## 2026-12-12 (claude) — n150 PinVi 개선 회차(T-N3-PINVI) — 다음 한 작업
+
+- 브랜치 `claude/n3-pinvi-perf`. delta 창(05:34→06:35Z)·py-spy 결과와 바꾼 것(위치 감사 outbox drain 깨우기 + 안전망 30초,
+  Prometheus multiprocess 파일 `/dev/shm`)은 journal 같은 날짜 항목.
+- 다음 한 작업: CI green → 리뷰 → 머지 → pinvi-api 배포 → (1) 1시간 delta에서 `pg_try_advisory_xact_lock` 약 3,600 → 약 120/시간,
+  (2) API 주 thread D 상태 표본(`file_update_time`·jbd2)이 0인지, (3) 컨테이너 env `PROMETHEUS_MULTIPROC_DIR=/dev/shm/pinvi-prometheus`
+  (Manager compose가 덮어쓰지 않는지)와 `/metrics`가 그대로 나오는지 확인.
+
 ## 2026-12-12 (claude) — Expo SDK 58 patch 정렬(mobile-doctor 외부 drift) — 다음 한 작업
 
 - 브랜치 `claude/mobile-expo-sdk58-align`: expo 58.1.3·expo-router 58.1.0 등 6개 정확 핀 + lockfile, `react-native`는 Common 고정(0.88.1)

@@ -23,7 +23,7 @@ ENV PYTHONUNBUFFERED=1 \
     PIP_NO_CACHE_DIR=1 \
     PINVI_SOURCE_REVISION=${PINVI_SOURCE_REVISION} \
     PINVI_API_WORKERS=1 \
-    PROMETHEUS_MULTIPROC_DIR=/tmp/pinvi-prometheus
+    PROMETHEUS_MULTIPROC_DIR=/dev/shm/pinvi-prometheus
 
 # PostgreSQL client는 공용 PG 서버와 같은 major(18)여야 한다 — 낮은 major의 pg_dump는 높은 서버를 덤프하지
 # 않고("server version mismatch"), 높은 major의 pg_restore는 낮은 서버가 모르는 SET을 쓴다(T-382). Debian
@@ -41,8 +41,12 @@ RUN apt-get update \
         postgresql-client-18 \
     && rm -rf /var/lib/apt/lists/*
 
+# Prometheus multiprocess 파일은 컨테이너 /dev/shm(tmpfs)에 둔다. 디스크(overlayfs→ext4) 위 mmap에 쓰면 mtime
+# 갱신이 ext4 journal(jbd2)을 기다려 event loop를 세운다 — 2026-12-12 n150: API 주 thread가 시간의 0.21%를 D 상태
+# (file_update_time → jbd2_journal_get_write_access)로 보냈고, py-spy 활성 sample의 약 절반이 pool checkout
+# histogram observe(_pack_two_doubles)였다. tmpfs에는 journal이 없다.
+# 디렉터리는 진입점이 만든다(/dev/shm은 실행 때 mount되므로 build 때 만든 것은 가려진다).
 WORKDIR /app
-RUN mkdir -p /tmp/pinvi-prometheus
 
 # 의존성 캐시 layer
 # Hatch의 wheel ``force-include``는 pyproject root(/app) 기준으로 canonical
