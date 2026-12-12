@@ -549,7 +549,6 @@ test('trip 상세가 공휴일인 일자를 날짜 UI에 표시한다', async ({
 
   await page.goto(`/trips/${tripId}`);
 
-  await expect(page.getByTestId('trip-top-panel')).toContainText('공휴일 · 광복절');
   // 특일 이름은 일자 ⓘ 팝업 맨 위(이름만, 2026-12-12)
   await page.getByTestId('trip-day-info').first().click();
   await expect(page.getByTestId('trip-day-holiday')).toHaveText('광복절');
@@ -1204,7 +1203,7 @@ test('삭제로 비어 있는 가장 빠른 일자를 다시 생성한다', asyn
 
   await page.goto(`/trips/${tripId}`);
 
-  await expect(page.getByRole('tab', { name: '1일차', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('tab', { name: /(?:^|\s)1일차$/ })).toHaveCount(0);
   await expect(page.getByTestId('trip-add-day')).toContainText('1일차 추가');
   await page.getByTestId('trip-add-day').click();
   await expect(page.getByRole('tab', { name: '1일차' })).toBeVisible();
@@ -2619,7 +2618,7 @@ test.describe('장소를 다른 일자로 옮기기', () => {
     await expect(rows).toHaveCount(2);
 
     const source = rows.first();
-    const target = page.getByRole('tab', { name: '2일차', exact: true });
+    const target = page.getByRole('tab', { name: /(?:^|\s)2일차$/ });
     const dayRow = page.locator('[data-testid="trip-day-row"][data-day-index="2"]');
     const dataTransfer = await page.evaluateHandle(() => new DataTransfer());
     await source.dispatchEvent('dragstart', { dataTransfer });
@@ -2669,7 +2668,7 @@ test.describe('장소를 다른 일자로 옮기기', () => {
     // 빈 3일차 줄
     let dataTransfer = await page.evaluateHandle(() => new DataTransfer());
     await rows.nth(1).dispatchEvent('dragstart', { dataTransfer });
-    const empty = page.getByRole('tab', { name: '3일차', exact: true });
+    const empty = page.getByRole('tab', { name: /(?:^|\s)3일차$/ });
     await empty.dispatchEvent('dragover', { dataTransfer });
     await empty.dispatchEvent('drop', { dataTransfer });
     await rows.nth(1).dispatchEvent('dragend', { dataTransfer });
@@ -2719,7 +2718,7 @@ test.describe('장소를 다른 일자로 옮기기', () => {
     await page.keyboard.press('Alt+ArrowDown');
     await expect.poll(() => bodies.length).toBe(1);
     expect(bodies[0]).toEqual({ day_index: 2, before_poi_id: snapshotPoiId });
-    await expect(page.getByRole('tab', { name: '2일차', exact: true })).toHaveAttribute(
+    await expect(page.getByRole('tab', { name: /(?:^|\s)2일차$/ })).toHaveAttribute(
       'aria-selected',
       'true',
     );
@@ -2803,7 +2802,7 @@ test.describe('장소를 다른 일자로 옮기기', () => {
       "'해운대 해수욕장'을(를) 옮기지 못했습니다.",
     );
     await expect(rows.first().locator('button[aria-current]')).toBeFocused();
-    await expect(page.getByRole('tab', { name: '1일차', exact: true })).toHaveAttribute(
+    await expect(page.getByRole('tab', { name: /(?:^|\s)1일차$/ })).toHaveAttribute(
       'aria-selected',
       'true',
     );

@@ -101,7 +101,7 @@ test.describe('일출·일몰 즉시 계산 · 요일', () => {
     const names = day1.holidays?.map((h) => h.name) ?? [];
     annotate(`12-25 holidays=${JSON.stringify(names)}`);
     expect(names.length, 'KASI 특일(기독탄신일)이 적재돼 있어야 한다').toBeGreaterThan(0);
-    const article1 = page.getByRole('tab', { name: '1일차', exact: true }).locator('xpath=ancestor::article[1]');
+    const article1 = page.getByRole('tab', { name: /(?:^|\s)1일차$/ }).locator('xpath=ancestor::article[1]');
     // 특일 이름은 일자 ⓘ 팝업 안(팝업은 body로 portal)
     await article1.getByTestId('trip-day-info').click();
     await expect(page.getByTestId('trip-day-info-popover').getByTestId('trip-day-holiday')).toContainText(names[0]!);

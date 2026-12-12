@@ -35,10 +35,10 @@ import {
 } from '@/lib/tripConflictFields';
 import {
   formatTripDate,
-  formatTripDateRange,
   holidaysByDate,
   tripWeekday,
 } from '@/lib/tripDateLabels';
+import { tripDayHeadingText } from '@/lib/tripDayHeading';
 import { type PendingCreatedPoi, withCreatedPois } from '@/lib/tripViewCreatedPoi';
 import { useMobileWebLayout } from '@/lib/useMobileWebLayout';
 import { rowInsertIndex, usePoiDrag, type PoiDrag, type PoiDragSource } from '@/lib/usePoiDrag';
@@ -83,12 +83,10 @@ import type {
 import {
   AlertTriangle,
   ArrowLeft,
-  CalendarDays,
   ChevronDown,
   ChevronUp,
   Layers,
   Loader2,
-  MapPin,
   MessageSquare,
   PanelLeftClose,
   PanelLeftOpen,
@@ -1940,7 +1938,6 @@ function TripDetailView2Part0({ viewModel }: { viewModel: TripDetailView2Model }
 function TripDetailView2Part1({ viewModel }: { viewModel: TripDetailView2Model }) {
   const {
     trip,
-    holidayMap,
     view,
     totalPoiCount,
     setDesktopPanelCollapsed,
@@ -1966,20 +1963,9 @@ function TripDetailView2Part1({ viewModel }: { viewModel: TripDetailView2Model }
               {STATUS_LABEL[trip.status]}
             </span>
           </div>
-          <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted md:text-sm">
-            <span className="inline-flex items-center gap-1">
-              <CalendarDays className="h-4 w-4" aria-hidden="true" />
-              {formatTripDateRange(trip.start_date, trip.end_date, holidayMap)}
-            </span>
-            <span className="inline-flex items-center gap-1">
-              <MapPin className="h-4 w-4" aria-hidden="true" />
-              {trip.region_hint ?? trip.primary_region_code ?? '지역 미정'}
-            </span>
-            <span className="inline-flex items-center gap-1">
-              <Layers className="h-4 w-4" aria-hidden="true" />
-              {view.days.length}일 · {totalPoiCount}개 장소
-            </span>
-            <span>업데이트 {formatTripDate(trip.updated_at)}</span>
+          {/* 모바일과 같은 한 줄 — 지역·일수·업데이트는 여행 ⓘ에 있다(2026-12-12 후속). */}
+          <p className="mt-1 truncate text-sm text-muted" data-testid="trip-header-summary">
+            {shortTripDateRange(trip.start_date, trip.end_date)} · {totalPoiCount}곳
           </p>
         </div>
       </div>
@@ -2578,7 +2564,13 @@ function TripPlanPanel({ viewModel }: { viewModel: TripDetailView2Model }) {
                             <button
                               type="button"
                               role="tab"
-                              aria-label={dayLabel}
+                              // 보이는 날짜를 이름에 포함한다(WCAG 2.5.3) — '12월 25일 (금) 3일차'.
+                              aria-label={[
+                                tripDayHeadingText(day.effective_date ?? day.date),
+                                dayLabel,
+                              ]
+                                .filter(Boolean)
+                                .join(' ')}
                               aria-selected={active}
                               onClick={() => handleSelectDay(day.day_index)}
                               className="min-w-0 flex-1 py-1 text-left"
