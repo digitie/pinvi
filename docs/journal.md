@@ -1,3 +1,19 @@
+## 2026-12-12 (claude) — Expo SDK 58 patch 정렬(expo-doctor 외부 drift 재발, `claude/mobile-expo-sdk58-align`)
+
+- 출처: Expo가 SDK 58 patch를 다시 내 required `mobile-doctor`(expo-doctor 1.20.2)가 코드 변경 없이 실패했다(H1 B #865 —
+  workflow 파일을 건드려 mobile 묶음이 Aggregate gate에 들어감). 기대값: `expo` ~58.1.3, `expo-dev-client` ~58.0.23,
+  `expo-router` ~58.1.0, `expo-secure-store` ~58.0.4, `expo-status-bar` ~58.0.6, `react-native-screens` ~4.31.0, `react-native` 0.88.2.
+  2026-12-03 #855와 같은 종류.
+- root·mobile `package.json` 정확 핀과 `scripts/check-mobile-styling.mjs` 고정값(expo·expo-router)을 올리고 lockfile을 갱신했다(node
+  26.13.1·npm 12.0.1 `npm install --package-lock-only`). **`react-native`는 올리지 않는다** — Common `frontend-dependencies.json`이
+  `react-native` 0.88.1을 권장값으로 고정하고(`check:dependencies`·styling guard가 0.88.1을 요구) Common 승격 전에는 바꿀 수 없어,
+  `apps/mobile/package.json`의 `expo.install.exclude`에 `react-native`를 더해 expo-doctor 버전 검사에서 뺐다(react·reanimated·worklets와
+  같은 방식). 그래서 새 expo 계열이 요구하는 `@react-native/*` 0.88.2 JS 도구 몇 개(`@expo/cli`·`@expo/metro-config`·
+  `babel-preset-expo`·`expo-router` 아래)가 중첩 설치된다 — native 모듈이 아니라 expo-doctor 중복 검사 대상이 아니다.
+- 시험(WSL Docker node 26.13.1·npm 12.0.1): lockfile 무결성, styling guard, `npm ci --engine-strict`, mobile check:dependencies·
+  typecheck·lint·test·react-doctor·export:web, expo-doctor **20/20**. 앱 코드 변경 없음.
+- 후속: Common이 `react-native` 0.88.2를 승격하면 exclude에서 빼고 올린다(`docs/tasks.md` T-EXPO-RN-0882).
+
 ## 2026-12-12 (claude) — 공용 운영 콘솔(common ops console) 채택 포인터·T-OPS-CONSOLE 등록(문서만)
 
 - kor-travel-common이 운영 콘솔 설계를 accepted로 머지했다(common PR #112 — `docs/architecture/ops-console.md`, ADR-022 WS 실시간

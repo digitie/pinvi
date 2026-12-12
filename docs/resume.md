@@ -1,3 +1,8 @@
+## 2026-12-12 (claude) — Expo SDK 58 patch 정렬(mobile-doctor 외부 drift) — 다음 한 작업
+
+- 브랜치 `claude/mobile-expo-sdk58-align`: expo 58.1.3·expo-router 58.1.0 등 6개 정확 핀 + lockfile, `react-native`는 Common 고정(0.88.1)
+  때문에 `expo.install.exclude`로 뺐다. expo-doctor 20/20. 다음 한 작업: 이 PR 병합 뒤 H1 B #865를 main에 맞춘다.
+
 ## 2026-12-05 (claude) — Map `3799e0d2` user·admin/full 재vendor(T-FUEL-STATION-REF ②) — 다음 한 작업
 
 - 브랜치 `claude/map-openapi-3799e0d2`. 회전 짝(Map 3799e0d2 + PinVi ef4794c0)이 preflight "rotation pair contract admin digest
