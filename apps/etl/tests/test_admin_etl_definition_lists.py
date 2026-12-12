@@ -58,8 +58,9 @@ def test_static_schedules_match_definitions() -> None:
         (e["name"], e["job_name"], e["cron_schedule"], e.get("execution_timezone"))
         for e in _static_entries("PINVI_ETL_SCHEDULES", "AdminEtlDefinitionSchedule")
     ]
-    # 하한은 본 것에 건다 — 빈 정의·빈 사본이 항진명제로 통과하지 않게.
-    assert len(defined) >= 7
+    # 하한은 본 것에 건다 — 빈 정의·빈 사본이 항진명제로 통과하지 않게(outbox 점검 schedule 둘을
+    # 하나로 합쳐 6개다).
+    assert len(defined) >= 6
     assert len(static) == len(set(static)), "중복 항목"
     assert set(static) == defined
 
@@ -83,7 +84,8 @@ def test_static_sensors_match_definitions() -> None:
         (e["name"], e.get("job_name"))
         for e in _static_entries("PINVI_ETL_SENSORS", "AdminEtlDefinitionSensor")
     ]
-    assert len(defined) >= 6
+    # run failure sensor + 인프라 재시도 sensor 하나(Common T-484a).
+    assert len(defined) >= 2
     assert len(static) == len(set(static)), "중복 항목"
     assert set(static) == defined
 
@@ -118,6 +120,6 @@ def test_static_jobs_match_definitions() -> None:
         (e["name"], frozenset(e.get("asset_keys") or []))
         for e in _static_entries("PINVI_ETL_JOBS", "AdminEtlDefinitionJob")
     ]
-    assert len(defined) >= 7  # 0109: KASI 해·달 출몰 job 둘 은퇴
+    assert len(defined) >= 6  # 0109: KASI 해·달 출몰 job 둘 은퇴, outbox 점검 job 둘은 하나로
     assert len(static) == len(set(static)), "중복 항목"
     assert set(static) == defined

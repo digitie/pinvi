@@ -87,7 +87,7 @@ CREATE TABLE app.telegram_system_notification_outbox (
 | `PINVI_TELEGRAM_ADMIN_CHAT_ID`     | 운영자 채널 ID                 |
 | `PINVI_TELEGRAM_API_BASE`          | `https://api.telegram.org`     |
 | `PINVI_TELEGRAM_TIMEOUT_SECONDS`   | `5`                            |
-| `PINVI_TELEGRAM_PLANNER_BUDGET_SECONDS` | `60` — planner 한 tick의 사용자 처리 예산(Dagster 호출 timeout 120초보다 짧게) |
+| `PINVI_TELEGRAM_PLANNER_BUDGET_SECONDS` | `240`(상한 280) — planner 한 tick의 사용자 처리 예산(Dagster 호출 timeout 300초보다 짧게, tick 5분마다) |
 | `PINVI_TELEGRAM_NOTIFICATION_RETENTION_DAYS` | `30` — 발송이 끝난 알림 본문 보존 기간 |
 
 사용자 봇 토큰은 vault 또는 사용자별 env 변수에 (`telegram_bot_token_ref`).

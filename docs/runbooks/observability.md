@@ -23,7 +23,9 @@ FastAPI는 `GET /metrics`로 Prometheus exposition format을 노출한다. 기�
 
 Docker 이미지의 Uvicorn worker는 2개이므로 `apps/api/Dockerfile`은
 `PROMETHEUS_MULTIPROC_DIR=/tmp/pinvi-prometheus`를 설정하고 container start 때 기존
-multiprocess metric 파일을 비운다. 로컬 `uvicorn --reload` dev 실행은 단일 process
+multiprocess metric 파일을 비운다. 정리는 이미지 진입점(`apps/api/docker-entrypoint.sh`)이 하므로
+배포가 command만 덮어써도(Manager compose의 `uvicorn … --port 12801`) 빠지지 않는다 — 예전에는
+CMD 안에 있어 command override와 함께 사라졌다(2026-12-12). 정리는 시작 때 한 번뿐이다 — 컨테이너가 도는 동안 `docker exec`로 띄운 Python 프로세스(백업·운영 스크립트)가 `app` 모듈을 import하면 그 PID 파일이 다음 재시작까지 남아 counter·histogram에 더해진다(2026-12-11 n150 7일 16개·224KB). 그 규모라 주기 정리는 두지 않았다. 늘어나면 Common `kortravelcommon.prometheus_multiprocess.compact_dead_multiprocess_files`를 scrape 경로에 붙인다. 로컬 `uvicorn --reload` dev 실행은 단일 process
 기준으로 동작한다.
 
 ## 2. 격리 smoke

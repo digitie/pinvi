@@ -17,6 +17,54 @@
   fixture에 실행(200/204/299/1 MiB 정확히 → 0, 302 → 47, 503 → 22, 잘린 본문 → 18, 1 MiB 초과 → 63, 멈춤 → 28(3.5~5초),
   닫힌 포트 → 7, 출력 없음, API는 실패한 endpoint 뒤를 묻지 않음). API unit 전체 통과.
 
+## 2026-12-12 (claude) — Expo SDK 58 patch 정렬(expo-doctor 외부 drift 재발, `claude/mobile-expo-sdk58-align`)
+
+- 출처: Expo가 SDK 58 patch를 다시 내 required `mobile-doctor`(expo-doctor 1.20.2)가 코드 변경 없이 실패했다(H1 B #865 —
+  workflow 파일을 건드려 mobile 묶음이 Aggregate gate에 들어감). 기대값: `expo` ~58.1.3, `expo-dev-client` ~58.0.23,
+  `expo-router` ~58.1.0, `expo-secure-store` ~58.0.4, `expo-status-bar` ~58.0.6, `react-native-screens` ~4.31.0, `react-native` 0.88.2.
+  2026-12-03 #855와 같은 종류.
+- root·mobile `package.json` 정확 핀과 `scripts/check-mobile-styling.mjs` 고정값(expo·expo-router)을 올리고 lockfile을 갱신했다(node
+  26.13.1·npm 12.0.1 `npm install --package-lock-only`). **`react-native`는 올리지 않는다** — Common `frontend-dependencies.json`이
+  `react-native` 0.88.1을 권장값으로 고정하고(`check:dependencies`·styling guard가 0.88.1을 요구) Common 승격 전에는 바꿀 수 없어,
+  `apps/mobile/package.json`의 `expo.install.exclude`에 `react-native`를 더해 expo-doctor 버전 검사에서 뺐다(react·reanimated·worklets와
+  같은 방식). 그래서 새 expo 계열이 요구하는 `@react-native/*` 0.88.2 JS 도구 몇 개(`@expo/cli`·`@expo/metro-config`·
+  `babel-preset-expo`·`expo-router` 아래)가 중첩 설치된다 — native 모듈이 아니라 expo-doctor 중복 검사 대상이 아니다.
+- 시험(WSL Docker node 26.13.1·npm 12.0.1): lockfile 무결성, styling guard, `npm ci --engine-strict`, mobile check:dependencies·
+  typecheck·lint·test·react-doctor·export:web, expo-doctor **20/20**. 앱 코드 변경 없음.
+- `react-native-gesture-handler`는 root `overrides`로 3.5.0(main 해석값)에 고정했다 — `react-native-drawer-layout`의 범위 없는
+  peer(`>= 2.0.0`)라 lock 재생성 때 3.5.1로 떠밀렸다. 직접 의존이 아니라 expo-doctor 버전 검사 대상이 아니다(SDK 58 번들 권장 ~3.3.0과
+  달라도 main이 이미 3.5.0으로 doctor를 통과). 나머지 전이 변경(@babel/* 7.29.x 패치, `ws` 8.23.2·7.5.15, drawer-layout 4.2.14,
+  `@expo/metro` 아래 metro 0.88.2 등)은 PR 본문에 전부 적었다.
+- 후속: Common이 `react-native` 0.88.2를 승격하면 exclude에서 빼고 올린다(`docs/tasks.md` T-EXPO-RN-0882).
+
+## 2026-12-12 (claude) — Dagster run 비용 절감 + pinvi-api Prometheus 정리 복원(T-DAGSTER-RUN-COST, Common T-484a)
+
+- 배경(2026-12-11 n150 공유 Dagster 실측, `dagster_shared`): PinVi location 24시간 tick — planner schedule(`* * * * *`) 1,440
+  전부 SKIPPED, run failure sensor(30초) 2,835 전부 SKIPPED, 인프라 재시도 sensor 5개(60초) 각 1,434~1,437 전부 SKIPPED. run은
+  `pinvi_email_outbox_job`·`pinvi_telegram_system_outbox_job` 각 96/일(둘 다 `*/15`, enqueue→종료 p50 약 19~20초, step 0.1초)
+  나머지는 하루 1회. executor는 전부 `multiprocess_executor(max_concurrent=1)`(run event: STEP_WORKER_STARTING→STARTED 1.3초).
+  pinvi-api 컨테이너: Manager compose가 command를 `uvicorn … --port 12801`로 덮어써 Dockerfile CMD의 `rm -rf
+  $PROMETHEUS_MULTIPROC_DIR/*`가 빠졌고 `/tmp/pinvi-prometheus`에 죽은 PID 파일 16개가 남아 있었다(17개 중 PID 1 하나만 live).
+- Common py 0.1.0.dev5 채택: 핀 `aefdc86`(dev3) → `8216eeb4`(태그 `py-v0.1.0.dev5` 병합 커밋), api·etl `uv.lock` 동반.
+- outbox 점검 두 job을 asset job 하나 `pinvi_outbox_watch_job`(schedule `pinvi_outbox_watch_schedule`, `*/15`)으로 합쳤다 —
+  두 asset은 독립이라 한쪽 실패가 다른 쪽을 막지 않는다. asset 이름·metadata·관리자 summary는 그대로.
+- executor: job마다 `executor_for`. outbox 점검·planner는 in-process(run 하나 = 프로세스 하나), RetryPolicy 대기가 있는 하루 1회
+  job 넷은 `RETRY_WAIT_EXECUTOR`(예전과 같은 multiprocess max_concurrent=1). outbox 점검 asset 둘은 `RetryPolicy(delay=60, EXPONENTIAL)`
+  대신 `pinvi.etl.retry.watch_retry`(`retry_in_op`, op 안 60·120·240초 대기 + `seconds_to_wait=0`, 최대 3회)로 바꾸고 동기 함수 +
+  `asyncio.run`이 됐다. 암묵 `__ASSET_JOB` 기본 executor도 `RETRY_WAIT_EXECUTOR`.
+- planner schedule `* * * * *` → `2-59/5,59 * * * *`(59분은 리뷰 반영, 아래): 일간·주간은 `send_time`이 지난 첫 tick에 적재(최대 4분 59초 늦음), 특보는
+  kor-travel-weather 특보 수집(`*/5`) 2분 뒤. run failure sensor 30 → 120초.
+- 인프라 재시도 sensor 5개 → `infrastructure_retry_sensor_for_jobs` 하나 `pinvi_infra_retry`(대상 4 job — outbox 점검 job이 둘을
+  대신한다, 정책 그대로). API 정적 목록 `PINVI_ETL_JOBS`·`PINVI_ETL_SCHEDULES`·`PINVI_ETL_SENSORS`를 맞췄다(다중 job sensor는
+  `job_name` 없음 — 스키마 변경 없음). live 매트릭스 e2e 대상 job 이름도 갱신.
+- pinvi-api: 정리를 이미지 진입점(`apps/api/docker-entrypoint.sh`, `find -mindepth 1 -delete`)으로 옮겼다 — command override와
+  무관하게 돈다. CMD는 `exec uvicorn …`만. Common `prometheus_multiprocess` 압축은 쓰지 않았다(uvicorn worker 1개라 죽은 파일은
+  재시작·exec 프로세스 몫뿐이고, 시작 때 비우면 된다).
+- 배포 순서: API(정적 목록) → ETL(code server). 사이 구간에는 관리자 정적 목록과 live Definitions가 잠시 다르다(화면은 live를
+  그린다). 새 sensor·schedule 이름이라 옛 instigator 상태는 넘어오지 않는다 — 코드 기본 RUNNING으로 뜬다.
+- 적대 리뷰 반영(같은 날): (1) planner cron을 `2-59/5,59`로 — 23:58·23:59 예약이 같은 날 tick이 없어 영원히 오지 않던 것(재현), 하루 1,440개 `send_time`을 모두 대조하는 시험. (2) tick이 5배 드물어진 만큼 API tick 예산 60 → 240초(상한 110 → 280), Dagster 호출 timeout 120 → 300초 — 특보 30분 창 안 순환 속도 유지. (3) outbox 점검 시도마다 90초 상한(`run_watch`) — 한쪽이 멈춰도 다른 쪽이 돈다, 최악 780초 < 15분. (4) 은퇴 instigator 7개를 배포 뒤 멈추는 `python -m pinvi.etl.retired_instigators [--apply]`(runbook etl §4.9). (5) mocked fixture·live 시험의 옛 job 이름, gate·catalog 문구. (6) Prometheus 정리는 시작 때만 — exec 프로세스 파일은 남는다(observability에 기록).
+- 로컬 측정·시험은 PR 본문. 운영 after 수치는 NOT_RUN(배포).
+
 ## 2026-12-12 (claude) — 공용 운영 콘솔(common ops console) 채택 포인터·T-OPS-CONSOLE 등록(문서만)
 
 - kor-travel-common이 운영 콘솔 설계를 accepted로 머지했다(common PR #112 — `docs/architecture/ops-console.md`, ADR-022 WS 실시간
