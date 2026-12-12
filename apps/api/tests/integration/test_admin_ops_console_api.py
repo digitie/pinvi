@@ -67,7 +67,14 @@ async def test_capabilities_lists_logs_calls_live(client, session_factory, auth_
     assert resp.status_code == 200, resp.text
     body = resp.json()
     assert body["data"]["ops_contract"] == 1
-    assert set(body["data"]["capabilities"]) == {"logs", "calls", "live"}
+    assert set(body["data"]["capabilities"]) == {
+        "overview",
+        "dagster",
+        "failures",
+        "logs",
+        "calls",
+        "live",
+    }
     assert "log.tail" in body["data"]["topics"]
     assert body["meta"]["request_id"]
 

@@ -204,8 +204,10 @@ async def purge_once(*, batch: int = 5000, budget_seconds: float = 30.0) -> dict
     engine = db_session.engine
     while loop.time() < deadline:
         async with engine.begin() as conn:
-            purge_sql = text(f"SELECT tbl, deleted FROM {SCHEMA}.purge_expired(:b)")  # noqa: S608
-            rows = (await conn.execute(purge_sql, {"b": batch})).all()
+            rows: list[Any] = []
+            for fn in ("purge_expired", "purge_pipeline_expired"):
+                purge_sql = text(f"SELECT tbl, deleted FROM {SCHEMA}.{fn}(:b)")  # noqa: S608
+                rows.extend((await conn.execute(purge_sql, {"b": batch})).all())
         more = False
         for table, deleted in rows:
             totals[table] = totals.get(table, 0) + int(deleted)

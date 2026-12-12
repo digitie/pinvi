@@ -1311,5 +1311,10 @@ SQL
   if [ "${applied_revision}" = "20261212_0112" ]; then
     apply_runtime_acl_repair
   fi
+  # 0113은 `ops_console` 파이프라인 표(run 요약·실패 서명·경보 전달, 권한은 migration이 직접 준다)뿐이다.
+  # app 스키마 exact head 복구 규칙을 잇는다.
+  if [ "${applied_revision}" = "20261212_0113" ]; then
+    apply_runtime_acl_repair
+  fi
 
 fi

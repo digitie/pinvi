@@ -1,3 +1,18 @@
+## 2026-12-12 (claude) — 공용 운영 콘솔 P1-3: Dagster 브리지·파이프라인 REST·동작(T-OPS-CONSOLE, `claude/ops-console-p1-dagster`)
+
+- #874 위에 쌓은 세 번째 백엔드 PR. migration 0113: `ops_console`에 `ops_run_summary`·`ops_failure_signature`·`ops_failure_occurrence`·
+  `ops_alert_delivery`(common dev8 생성기에 없어 설계 §8 열 그대로), runtime 역할은 SELECT·INSERT·UPDATE만, 보존은 기간을 본문에 고정한
+  `purge_pipeline_expired`(run 요약·발생·전달 90일, 서명 180일). M05 boundary·deploy-node·bootstrap·m05 head 시험을 0113으로.
+- 브리지: common `DagsterBridge`를 API lifespan에서(`ops_console_bridge.py`, NullPool leader 엔진, live hub). `on_run_finished`가 run 요약·서명·
+  발생·전달 행과 `failure.signature` 이벤트를 같은 fenced transaction에. 경보는 commit 뒤 전송, sweeper 재전송. `dependency.health`·
+  `dagster.schedule`·`dagster.sensor` 변화 이벤트. 플래그 `PINVI_OPS_BRIDGE_ENABLED`, 운영 Telegram 비밀 둘(없으면 `disabled`).
+- REST(`overview`·`dagster/*`·`failures`)와 `POST actions`(common `ActionStore`). Dagster 문서는 `KtOps*` 레지스트리(`ops_dagster.py`,
+  scope 주입·응답 위치 필터) — ETL 시험이 잠긴 dagster 1.13.24 스키마로 검증(로컬에서 10개 모두 유효 확인).
+- 편차: native webserver에 `launchIdempotentRun`이 없어 재실행은 `launchRunReexecution` + 원본 run advisory 잠금·대체 run tag 확인(원본당 1회
+  불변 유지). 정체 추정은 DB·procstat 원천이 없어 `UNKNOWN`. 자세히는 integration 문서 "채택 현황".
+- 시험: 단위 36(서명 매핑·경보 판정·allowed_actions·scope·레지스트리·동작 입력), 통합 9(가짜 Dagster — 브리지 이벤트·요약, 서명·전달·
+  묶음·resolved, 위치 밖 run, REST, 동작 멱등·재생·mismatch·tier·unknown→recover). 로컬 WSL PG18 통과.
+
 ## 2026-12-12 (claude) — Expo SDK 58 patch 정렬(expo-doctor 외부 drift 재발, `claude/mobile-expo-sdk58-align`)
 
 - 출처: Expo가 SDK 58 patch를 다시 내 required `mobile-doctor`(expo-doctor 1.20.2)가 코드 변경 없이 실패했다(H1 B #865 —

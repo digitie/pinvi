@@ -1,0 +1,438 @@
+"""PinVi Dagster 명명 operation 레지스트리(common ops console §4.10) — 운영 콘솔이 Dagster에 보내는 GraphQL 전부.
+
+- 브라우저는 GraphQL을 보내지 않는다. `{ops}` REST·브리지·동작 처리기가 이 레지스트리의 operation 이름만 보낸다.
+  문서는 서버 코드 상수이며 런타임에 조립하지 않는다(`OPS_DAGSTER_DOCUMENTS` — dict 리터럴이라 ETL 환경의
+  `apps/etl/tests/test_ops_dagster_operations_schema.py`가 소스에서 읽어 잠긴 dagster 스키마로 검증한다).
+- **scope 주입**: operation마다 주입기가 PinVi `(code_location, repository)`를 변수에 **덮어쓴다**(호출자가 준 selector·
+  tag는 무시된다). 응답의 run은 `repositoryOrigin`이 PinVi 위치가 아니면 호출자가 버린다(`run_in_scope`).
+  PinVi가 자체 instance를 쓰든 공유 webserver에 실리든 같은 결과다.
+- common 브리지의 두 operation(`KtOpsRunsUpdatedSince`·`KtOpsRunEvents`)도 같은 레지스트리로 보낸다.
+- 전송: common `bounded_request`(응답 4 MiB·전체 10초·redirect 금지), 연결은 lifespan 수명의 `httpx.AsyncClient` 하나.
+  REST·동작 경로의 호출은 운영 호출 로그(`ops_call_log`)에 남기고, 2~5초 주기 브리지 polling은 남기지 않는다(부피).
+- native Dagster webserver에는 `launchIdempotentRun`(common `dagster_webserver` 확장)이 없다. 재실행은 native
+  `launchRunReexecution`이고 멱등은 동작 처리기가 원본 run 단위 advisory 잠금 + 대체 run tag 조회로 지킨다.
+"""
+
+from __future__ import annotations
+
+import time
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass
+from typing import Any
+
+import httpx
+from kortravelcommon.http import bounded_request
+from kortravelcommon.ops.calllog import CallSink
+from kortravelcommon.ops.dagster_bridge import OPERATIONS as BRIDGE_OPERATIONS
+from kortravelcommon.ops.dagster_bridge import DagsterUnavailable
+
+from app.core.config import settings
+from app.services.admin_etl import (
+    PINVI_DAGSTER_REPOSITORY_NAME,
+    PINVI_DAGSTER_SCHEDULE_TICK_WINDOW_SECONDS,
+    PINVI_DAGSTER_SENSOR_TICK_WINDOW_SECONDS,
+)
+
+CODE_LOCATION_TAG = "dagster/code_location"
+SOURCE_RUN_TAG = "kortravel/operator-source-run"
+ACTION_ID_TAG = "kortravel/action_id"
+RESPONSE_LIMIT = 4 * 1024 * 1024
+TOTAL_TIMEOUT_SECONDS = 10.0
+
+# 문서는 리터럴 상수다(ETL 시험이 AST로 읽는다 — f-string·연결 금지).
+OPS_DAGSTER_DOCUMENTS: dict[str, str] = {
+    "KtOpsLocation": """
+query KtOpsLocation(
+  $location: String!
+  $repositorySelector: RepositorySelector!
+  $scheduleTicksAfter: Float!
+  $sensorTicksAfter: Float!
+) {
+  workspaceLocationEntryOrError(name: $location) {
+    __typename
+    ... on WorkspaceLocationEntry {
+      name
+      loadStatus
+      updatedTimestamp
+      locationOrLoadError { __typename ... on PythonError { className } }
+    }
+    ... on PythonError { className }
+  }
+  repositoryOrError(repositorySelector: $repositorySelector) {
+    __typename
+    ... on Repository {
+      name
+      location { name }
+      jobs { name isJob description tags { key value } }
+      schedules {
+        name
+        pipelineName
+        cronSchedule
+        executionTimezone
+        defaultStatus
+        scheduleState {
+          id
+          status
+          ticks(limit: 1, afterTimestamp: $scheduleTicksAfter) {
+            status timestamp runIds error { className }
+          }
+        }
+        futureTicks(limit: 1) { results { timestamp } }
+      }
+      sensors {
+        name
+        defaultStatus
+        minIntervalSeconds
+        targets { pipelineName }
+        sensorState {
+          id
+          status
+          ticks(limit: 1, afterTimestamp: $sensorTicksAfter) {
+            status timestamp runIds error { className }
+          }
+        }
+        nextTick { timestamp }
+      }
+      assetNodes { assetKey { path } jobNames }
+    }
+    ... on PythonError { className }
+    ... on RepositoryNotFoundError { message }
+  }
+}
+""",
+    "KtOpsRuns": """
+query KtOpsRuns($filter: RunsFilter!, $cursor: String, $limit: Int!) {
+  runsOrError(filter: $filter, cursor: $cursor, limit: $limit) {
+    __typename
+    ... on Runs {
+      results {
+        runId
+        jobName
+        status
+        creationTime
+        startTime
+        endTime
+        updateTime
+        tags { key value }
+        repositoryOrigin { repositoryLocationName repositoryName }
+      }
+    }
+    ... on PythonError { className }
+    ... on InvalidPipelineRunsFilterError { message }
+  }
+}
+""",
+    "KtOpsRunDetail": """
+query KtOpsRunDetail($runId: ID!) {
+  runOrError(runId: $runId) {
+    __typename
+    ... on Run {
+      runId
+      jobName
+      status
+      canTerminate
+      creationTime
+      startTime
+      endTime
+      updateTime
+      parentRunId
+      rootRunId
+      mode
+      solidSelection
+      stepKeysToExecute
+      assetSelectionCount
+      assetCheckSelectionCount
+      tags { key value }
+      repositoryOrigin { repositoryLocationName repositoryName }
+      stepStats {
+        stepKey
+        status
+        startTime
+        endTime
+        attempts { startTime endTime }
+      }
+    }
+    ... on RunNotFoundError { message }
+    ... on PythonError { className }
+  }
+}
+""",
+    "KtOpsRunLogs": """
+fragment KtOpsError on PythonError { className message stack }
+query KtOpsRunLogs($runId: ID!, $afterCursor: String, $limit: Int) {
+  logsForRun(runId: $runId, afterCursor: $afterCursor, limit: $limit) {
+    __typename
+    ... on EventConnection {
+      cursor
+      hasMore
+      events {
+        __typename
+        ... on MessageEvent { message timestamp level stepKey eventType }
+        ... on ExecutionStepFailureEvent {
+          error { ...KtOpsError cause { ...KtOpsError cause { ...KtOpsError cause { ...KtOpsError } } } }
+        }
+        ... on RunFailureEvent {
+          error { ...KtOpsError cause { ...KtOpsError cause { ...KtOpsError cause { ...KtOpsError } } } }
+        }
+      }
+    }
+    ... on RunNotFoundError { message }
+    ... on PythonError { className }
+  }
+}
+""",
+    "KtOpsTerminateRun": """
+mutation KtOpsTerminateRun($runId: String!, $policy: TerminateRunPolicy!) {
+  terminateRun(runId: $runId, terminatePolicy: $policy) {
+    __typename
+    ... on TerminateRunSuccess { run { runId status } }
+    ... on TerminateRunFailure { message run { runId status } }
+    ... on RunNotFoundError { message }
+    ... on UnauthorizedError { message }
+    ... on PythonError { className }
+  }
+}
+""",
+    "KtOpsReexecuteRun": """
+mutation KtOpsReexecuteRun($params: ReexecutionParams!) {
+  launchRunReexecution(reexecutionParams: $params) {
+    __typename
+    ... on LaunchRunSuccess { run { runId status } }
+    ... on PythonError { className }
+    ... on UnauthorizedError { message }
+    ... on RunConflict { message }
+    ... on InvalidStepError { invalidStepKey }
+    ... on PipelineNotFoundError { message }
+  }
+}
+""",
+    "KtOpsStartSchedule": """
+mutation KtOpsStartSchedule($scheduleSelector: ScheduleSelector!) {
+  startSchedule(scheduleSelector: $scheduleSelector) {
+    __typename
+    ... on ScheduleStateResult { scheduleState { id status } }
+    ... on ScheduleNotFoundError { message }
+    ... on UnauthorizedError { message }
+    ... on PythonError { className }
+  }
+}
+""",
+    "KtOpsStopSchedule": """
+mutation KtOpsStopSchedule($id: String!) {
+  stopRunningSchedule(id: $id) {
+    __typename
+    ... on ScheduleStateResult { scheduleState { id status } }
+    ... on ScheduleNotFoundError { message }
+    ... on UnauthorizedError { message }
+    ... on PythonError { className }
+  }
+}
+""",
+    "KtOpsStartSensor": """
+mutation KtOpsStartSensor($sensorSelector: SensorSelector!) {
+  startSensor(sensorSelector: $sensorSelector) {
+    __typename
+    ... on Sensor { name sensorState { id status } }
+    ... on SensorNotFoundError { message }
+    ... on UnauthorizedError { message }
+    ... on PythonError { className }
+  }
+}
+""",
+    "KtOpsStopSensor": """
+mutation KtOpsStopSensor($id: String!) {
+  stopSensor(id: $id) {
+    __typename
+    ... on StopSensorMutationResult { instigationState { id status } }
+    ... on UnauthorizedError { message }
+    ... on PythonError { className }
+  }
+}
+""",
+}
+
+Injector = Callable[[dict[str, Any]], dict[str, Any]]
+
+
+def location_name() -> str:
+    return settings.pinvi_dagster_location_name
+
+
+def repository_selector() -> dict[str, str]:
+    return {
+        "repositoryLocationName": location_name(),
+        "repositoryName": PINVI_DAGSTER_REPOSITORY_NAME,
+    }
+
+
+def _scoped_filter(variables: dict[str, Any]) -> dict[str, Any]:
+    """RunsFilter의 `dagster/code_location` tag를 PinVi 위치로 고정한다(다른 tag는 둔다)."""
+    raw = variables.get("filter")
+    flt = dict(raw) if isinstance(raw, Mapping) else {}
+    tags = [
+        dict(tag)
+        for tag in flt.get("tags") or []
+        if isinstance(tag, Mapping) and tag.get("key") != CODE_LOCATION_TAG
+    ]
+    tags.append({"key": CODE_LOCATION_TAG, "value": location_name()})
+    flt["tags"] = tags
+    return {**variables, "filter": flt}
+
+
+def _location(variables: dict[str, Any]) -> dict[str, Any]:
+    now = time.time()
+    return {
+        "location": location_name(),
+        "repositorySelector": repository_selector(),
+        "scheduleTicksAfter": now - PINVI_DAGSTER_SCHEDULE_TICK_WINDOW_SECONDS,
+        "sensorTicksAfter": now - PINVI_DAGSTER_SENSOR_TICK_WINDOW_SECONDS,
+    }
+
+
+def _schedule_selector(variables: dict[str, Any]) -> dict[str, Any]:
+    raw = variables.get("scheduleSelector")
+    name = raw.get("scheduleName") if isinstance(raw, Mapping) else None
+    if not isinstance(name, str) or not name:
+        raise ValueError("scheduleName이 필요하다.")
+    return {"scheduleSelector": {**repository_selector(), "scheduleName": name}}
+
+
+def _sensor_selector(variables: dict[str, Any]) -> dict[str, Any]:
+    raw = variables.get("sensorSelector")
+    name = raw.get("sensorName") if isinstance(raw, Mapping) else None
+    if not isinstance(name, str) or not name:
+        raise ValueError("sensorName이 필요하다.")
+    return {"sensorSelector": {**repository_selector(), "sensorName": name}}
+
+
+def _as_is(variables: dict[str, Any]) -> dict[str, Any]:
+    """run id·instigation state id로 지정하는 operation. 대상이 PinVi 것인지는 호출자가 먼저 확인한다."""
+    return variables
+
+
+@dataclass(frozen=True)
+class Operation:
+    document: str
+    inject: Injector
+
+
+REGISTRY: Mapping[str, Operation] = {
+    "KtOpsRunsUpdatedSince": Operation(BRIDGE_OPERATIONS["KtOpsRunsUpdatedSince"], _scoped_filter),
+    "KtOpsRunEvents": Operation(BRIDGE_OPERATIONS["KtOpsRunEvents"], _as_is),
+    "KtOpsLocation": Operation(OPS_DAGSTER_DOCUMENTS["KtOpsLocation"], _location),
+    "KtOpsRuns": Operation(OPS_DAGSTER_DOCUMENTS["KtOpsRuns"], _scoped_filter),
+    "KtOpsRunDetail": Operation(OPS_DAGSTER_DOCUMENTS["KtOpsRunDetail"], _as_is),
+    "KtOpsRunLogs": Operation(OPS_DAGSTER_DOCUMENTS["KtOpsRunLogs"], _as_is),
+    "KtOpsTerminateRun": Operation(OPS_DAGSTER_DOCUMENTS["KtOpsTerminateRun"], _as_is),
+    "KtOpsReexecuteRun": Operation(OPS_DAGSTER_DOCUMENTS["KtOpsReexecuteRun"], _as_is),
+    "KtOpsStartSchedule": Operation(
+        OPS_DAGSTER_DOCUMENTS["KtOpsStartSchedule"], _schedule_selector
+    ),
+    "KtOpsStopSchedule": Operation(OPS_DAGSTER_DOCUMENTS["KtOpsStopSchedule"], _as_is),
+    "KtOpsStartSensor": Operation(OPS_DAGSTER_DOCUMENTS["KtOpsStartSensor"], _sensor_selector),
+    "KtOpsStopSensor": Operation(OPS_DAGSTER_DOCUMENTS["KtOpsStopSensor"], _as_is),
+}
+
+
+def prepare(operation: str, variables: Mapping[str, Any]) -> tuple[str, dict[str, Any]]:
+    """(문서, scope를 주입한 변수). 레지스트리 밖 이름은 `ValueError`."""
+    entry = REGISTRY.get(operation)
+    if entry is None:
+        raise ValueError(f"등록되지 않은 Dagster operation: {operation}")
+    return entry.document, entry.inject(dict(variables))
+
+
+def run_in_scope(run: Mapping[str, Any] | None) -> bool:
+    """GraphQL run(`repositoryOrigin` 포함)이 PinVi 위치·저장소의 것인가."""
+    if not isinstance(run, Mapping):
+        return False
+    origin = run.get("repositoryOrigin")
+    return (
+        isinstance(origin, Mapping)
+        and origin.get("repositoryLocationName") == location_name()
+        and origin.get("repositoryName") == PINVI_DAGSTER_REPOSITORY_NAME
+    )
+
+
+def tag_map(run: Mapping[str, Any]) -> dict[str, str]:
+    tags: dict[str, str] = {}
+    for tag in run.get("tags") or []:
+        if isinstance(tag, Mapping) and isinstance(tag.get("key"), str):
+            tags[tag["key"]] = str(tag.get("value") if tag.get("value") is not None else "")
+    return tags
+
+
+class PinviDagsterGraphQL:
+    """레지스트리 operation만 보내는 executor(common `GraphQLExecutor` 모양 — 브리지에도 넘긴다)."""
+
+    def __init__(
+        self,
+        client: httpx.AsyncClient,
+        base_url: str,
+        *,
+        sink: CallSink | None = None,
+        total_timeout_seconds: float = TOTAL_TIMEOUT_SECONDS,
+    ) -> None:
+        self._client = client
+        self._url = base_url.rstrip("/") + "/graphql"
+        self._sink = sink
+        self._timeout = total_timeout_seconds
+
+    async def execute(self, operation: str, variables: Mapping[str, Any]) -> dict[str, Any]:
+        document, scoped = prepare(operation, variables)
+        try:
+            response = await bounded_request(
+                self._client,
+                "POST",
+                self._url,
+                json={"query": document, "variables": scoped, "operationName": operation},
+                max_response_bytes=RESPONSE_LIMIT,
+                total_timeout_seconds=self._timeout,
+                sink=self._sink,
+                call_target="pinvi_dagster" if self._sink else None,
+                call_operation=operation if self._sink else None,
+            )
+        except httpx.HTTPError as exc:
+            raise DagsterUnavailable(_code(type(exc).__name__)) from exc
+        if response.status_code != 200:
+            raise DagsterUnavailable(f"HTTP_{response.status_code}")
+        try:
+            body = response.json()
+        except ValueError as exc:
+            raise DagsterUnavailable("BAD_JSON") from exc
+        data = body.get("data") if isinstance(body, dict) else None
+        if not isinstance(data, dict) or body.get("errors"):
+            raise DagsterUnavailable("GRAPHQL_ERROR")
+        return data
+
+
+def _code(name: str) -> str:
+    """예외 형식 이름 → UPPER_SNAKE 분류 코드(원문 message는 싣지 않는다)."""
+    out = []
+    for i, ch in enumerate(name):
+        if ch.isupper() and i and not name[i - 1].isupper():
+            out.append("_")
+        out.append(ch.upper() if ch.isalnum() else "_")
+    code = "".join(out).strip("_")[:64]
+    return code if code and code[0].isalpha() else "TRANSPORT_ERROR"
+
+
+def unavailable_reason(exc: BaseException) -> str:
+    """`DagsterUnavailable` 등 → `sources[].reason` 분류 코드."""
+    text = str(exc) if isinstance(exc, DagsterUnavailable) else type(exc).__name__
+    code = text if text.replace("_", "").isalnum() and text.isupper() else _code(text)
+    return code[:64] if code and code[0].isalpha() else "DAGSTER_ERROR"
+
+
+class _State:
+    client: httpx.AsyncClient | None = None
+    request_executor: Any | None = None  # REST·동작 경로(호출 로그 남김)
+    bridge_executor: Any | None = None  # 브리지 polling(호출 로그 없음)
+
+
+state = _State()
+
+
+def request_executor() -> Any | None:
+    """REST·동작이 쓸 executor. lifespan 밖(설정 없음·시험)이면 None — 응답은 `dagster` 원천을 unavailable로."""
+    return state.request_executor

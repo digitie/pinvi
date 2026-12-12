@@ -32,8 +32,12 @@ AUDIENCE = f"{APP_NAME}-ops-live"
 OPS_SCOPES = frozenset({"ops:read", "ops:logs", "ops:metrics"})
 
 
+ops_user = require_role("admin", "operator")
+"""운영 콘솔 주체 의존성 — 한 요청에서 `ops_principal`과 동작 처리기가 같은 callable을 써 한 번만 조회된다."""
+
+
 async def ops_principal(
-    user: Annotated[User, Depends(require_role("admin", "operator"))],
+    user: Annotated[User, Depends(ops_user)],
 ) -> Principal:
     """관리자 세션 → common `Principal`(sub = 불투명 user id, 이메일 아님)."""
     return Principal(sub=str(user.user_id), scopes=OPS_SCOPES)

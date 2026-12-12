@@ -7,8 +7,18 @@ autogenerate 대상이 아니다.
 
 from __future__ import annotations
 
-from sqlalchemy import BigInteger, Column, DateTime, Integer, MetaData, SmallInteger, Table, Text
-from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy import (
+    BigInteger,
+    Column,
+    DateTime,
+    Float,
+    Integer,
+    MetaData,
+    SmallInteger,
+    Table,
+    Text,
+)
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 
 from app.core.ops_console import SCHEMA
 
@@ -86,4 +96,67 @@ ops_action = Table(
     Column("request_id", Text),
     Column("created_at", DateTime(timezone=True), nullable=False),
     Column("updated_at", DateTime(timezone=True), nullable=False),
+)
+
+# 파이프라인 표(migration `20261212_0113`) — run 요약·실패 서명·발생·경보 전달(§6.1·§8).
+ops_run_summary = Table(
+    "ops_run_summary",
+    ops_metadata,
+    Column("run_id", Text, primary_key=True),
+    Column("job_key", Text, nullable=False),
+    Column("status", Text, nullable=False),
+    Column("trigger_kind", Text, nullable=False),
+    Column("trigger_name", Text),
+    Column("created_at", DateTime(timezone=True)),
+    Column("started_at", DateTime(timezone=True)),
+    Column("ended_at", DateTime(timezone=True)),
+    Column("duration_ms", BigInteger),
+    Column("attempt", Integer, nullable=False),
+    Column("parent_run_id", Text),
+    Column("root_run_id", Text),
+    Column("signature", Text),
+    Column("max_cpu_pct_per_core", Float),
+    Column("max_rss_bytes", BigInteger),
+    Column("updated_at", DateTime(timezone=True), nullable=False),
+)
+
+ops_failure_signature = Table(
+    "ops_failure_signature",
+    ops_metadata,
+    Column("signature", Text, primary_key=True),
+    Column("components", JSONB, nullable=False),
+    Column("job_keys", ARRAY(Text), nullable=False),
+    Column("first_seen_at", DateTime(timezone=True), nullable=False),
+    Column("last_seen_at", DateTime(timezone=True), nullable=False),
+    Column("count_total", BigInteger, nullable=False),
+    Column("last_run_id", Text),
+    Column("sample_message", Text),
+    Column("state", Text, nullable=False),
+    Column("ack_by", Text),
+    Column("ack_at", DateTime(timezone=True)),
+    Column("ack_memo", Text),
+    Column("mute_until", DateTime(timezone=True)),
+    Column("updated_at", DateTime(timezone=True), nullable=False),
+)
+
+ops_failure_occurrence = Table(
+    "ops_failure_occurrence",
+    ops_metadata,
+    Column("run_id", Text, primary_key=True),
+    Column("signature", Text, nullable=False),
+    Column("job_key", Text, nullable=False),
+    Column("at", DateTime(timezone=True), nullable=False),
+)
+
+ops_alert_delivery = Table(
+    "ops_alert_delivery",
+    ops_metadata,
+    Column("signature", Text, primary_key=True),
+    Column("run_id", Text, primary_key=True),
+    Column("channel", Text, primary_key=True),
+    Column("status", Text, nullable=False),
+    Column("attempts", SmallInteger, nullable=False),
+    Column("error_code", Text),
+    Column("created_at", DateTime(timezone=True), nullable=False),
+    Column("sent_at", DateTime(timezone=True)),
 )
