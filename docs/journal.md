@@ -26,6 +26,18 @@
 - 적대 리뷰 반영(같은 날): (1) planner cron을 `2-59/5,59`로 — 23:58·23:59 예약이 같은 날 tick이 없어 영원히 오지 않던 것(재현), 하루 1,440개 `send_time`을 모두 대조하는 시험. (2) tick이 5배 드물어진 만큼 API tick 예산 60 → 240초(상한 110 → 280), Dagster 호출 timeout 120 → 300초 — 특보 30분 창 안 순환 속도 유지. (3) outbox 점검 시도마다 90초 상한(`run_watch`) — 한쪽이 멈춰도 다른 쪽이 돈다, 최악 780초 < 15분. (4) 은퇴 instigator 7개를 배포 뒤 멈추는 `python -m pinvi.etl.retired_instigators [--apply]`(runbook etl §4.9). (5) mocked fixture·live 시험의 옛 job 이름, gate·catalog 문구. (6) Prometheus 정리는 시작 때만 — exec 프로세스 파일은 남는다(observability에 기록).
 - 로컬 측정·시험은 PR 본문. 운영 after 수치는 NOT_RUN(배포).
 
+## 2026-12-12 (claude) — 공용 운영 콘솔(common ops console) 채택 포인터·T-OPS-CONSOLE 등록(문서만)
+
+- kor-travel-common이 운영 콘솔 설계를 accepted로 머지했다(common PR #112 — `docs/architecture/ops-console.md`, ADR-022 WS 실시간
+  채널·이벤트 원장·fan-out, ADR-023 운영 telemetry 공통화). PinVi 관점 요약을 `docs/integrations/kor-travel-common-ops-console.md`에
+  두고(채택 화면, `{ops}` 계약, WS API origin 직결 + `Origin` 허용 목록 + 30초 1회용 ticket, 같은 transaction 원장·commit 순서 seq·
+  두 번 미루는 deferred trigger, PinVi 자체 Dagster instance 브리지 leader, Prometheus 지표, 공용 Telegram 운영 그룹, 가림·보존),
+  통합 인덱스에 행을 더했다. 계약은 링크만 — 복사하지 않는다.
+- `T-OPS-CONSOLE`(P1 — 진행 중, common P0 먼저)을 `tasks.md`에 열었다: 설계 §13.1 체크리스트 15항 + PinVi 고유(요청 타임라인·
+  debug logs·`api_call_logging`을 공용 레코드로, 타임라인이 PinVi → Map 호출을 잇는다).
+- 같은 날 Map·geo·transport·weather·Manager에도 포인터 PR(Map P1, geo·transport·weather P2 다른 에이전트, Manager는 외부 선행 소유).
+- 다음: common P0 릴리스 뒤 체크리스트 ①~③.
+
 ## 2026-12-05 (claude) — Map `3799e0d2` user·admin/full 재vendor — 주유소 transport_ref 짝(T-FUEL-STATION-REF ②)
 
 - n150 회전(Map 3799e0d2 + PinVi ef4794c0)이 preflight "rotation pair contract admin digest differs"(계약 537ac006… ≠ Map
