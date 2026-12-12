@@ -3,6 +3,11 @@
 - 브랜치 `claude/h1-common-heartbeat-pin`. 세부는 journal 같은 날짜 항목.
 - 다음 한 작업: Common #111 머지 → 그 머지 커밋으로 재핀(`uv lock`) → 머지 → Manager `pinvi-dagster-code-server` heartbeat 전환과 함께 배포.
 
+## 2026-12-12 (claude) — Expo SDK 58 patch 정렬(mobile-doctor 외부 drift) — 다음 한 작업
+
+- 브랜치 `claude/mobile-expo-sdk58-align`: expo 58.1.3·expo-router 58.1.0 등 6개 정확 핀 + lockfile, `react-native`는 Common 고정(0.88.1)
+  때문에 `expo.install.exclude`로 뺐다. expo-doctor 20/20. 다음 한 작업: 이 PR 병합 뒤 H1 B #865를 main에 맞춘다.
+
 ## 2026-12-12 (claude) — Dagster run 비용 절감·pinvi-api Prometheus 정리 복원(T-DAGSTER-RUN-COST) — 다음 한 작업
 
 - 브랜치 `claude/cp-dagster-cost`. Common py dev5(`8216eeb4`) 채택, outbox 점검 job 통합·in-process, planner 5분, run failure
