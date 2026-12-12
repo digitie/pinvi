@@ -5,7 +5,7 @@
  * FeatureDetailModalController.tsx (subtitle = category_label · address_line).
  */
 import { expect, test } from '@playwright/test';
-import { loginAsUser, shot } from '../../helpers/live';
+import { isMobile, loginAsUser, shot } from '../../helpers/live';
 import {
   CATEGORY_CODE_RE,
   KNOWN_CATEGORY_LABELS,
@@ -106,9 +106,15 @@ test.describe('SRCH detail card', () => {
     await searchPickOpenDetail(page, '안동하회마을');
     await modal.close(page).click();
     await expect(modal.root(page)).toBeHidden();
-    // reopen via the still-selected popup
-    await page.getByTestId('feature-map-detail-open').click();
-    await expect(modal.body(page)).toBeVisible({ timeout: 15_000 });
+    if (isMobile(test.info())) {
+      // 모바일은 시트를 닫으면 선택이 끝난다(#820 / ADR-056 개정) — popup이 남지 않으니 검색으로 다시 연다.
+      await expect(page.getByTestId('feature-map-popup')).toHaveCount(0);
+      await searchPickOpenDetail(page, '안동하회마을');
+    } else {
+      // 데스크톱: 아직 선택된 popup의 '상세보기'로 다시 연다.
+      await page.getByTestId('feature-map-detail-open').click();
+      await expect(modal.body(page)).toBeVisible({ timeout: 15_000 });
+    }
     await page.keyboard.press('Escape');
     await expect(modal.root(page)).toBeHidden();
   });

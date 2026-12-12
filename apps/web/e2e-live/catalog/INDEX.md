@@ -419,7 +419,7 @@ Spec files: 72.
 | CORE-042 | core | (모바일) 패널은 아래 시트 — 위로 보이는 지도가 시트보다 크다, 펼치기/줄이기 | P1 | mobile, mutating | scripted | `specs/core/core-map-markers.live.spec.ts#CORE-042` |
 | CORE-043 | core | (모바일) 목록에서 장소를 누르면 시트를 닫고 그 장소를 지도 가운데로 — 지도를 옮긴 뒤 다시 눌러도 | P1 | mobile, mutating | scripted | `specs/core/core-map-markers.live.spec.ts#CORE-043` |
 | CORE-044 | core | 내 위치 버튼 — 따라가기 모드, 지도를 끌면 해제, 다시 누르면 복귀 | P1 | desktop, mobile, mutating | scripted | `specs/core/core-map-markers.live.spec.ts#CORE-044` |
-| CORE-045 | core | (모바일) 탐색 지도 장소를 누르면 상세 시트만 — 지도 팝업과 이중 표시 없음 | P1 | mobile | scripted | `specs/core/core-map-markers.live.spec.ts#CORE-045` |
+| CORE-045 | core | (모바일) 탐색 지도 장소를 누르면 미리보기 popup 먼저, 상세보기로 시트 — 지도 팝업과 이중 표시 없음 | P1 | mobile | scripted | `specs/core/core-map-markers.live.spec.ts#CORE-045` |
 | CORE-046 | core | 탐색 지도(/map) 내 위치 버튼 — 따라가기 모드, 지도를 끌면 해제, 다시 누르면 복귀 | P1 | desktop, mobile | scripted | `specs/core/core-map-markers.live.spec.ts#CORE-046` |
 | CORE-047 | core | (모바일) 장소 정보 패널이 열리면 내 위치 버튼이 패널 위로 올라간다 — 가려지지 않는다 | P1 | mobile, mutating | scripted | `specs/core/core-map-markers.live.spec.ts#CORE-047` |
 | CORE-048 | core | 탐색 지도(/map) 장소 마커는 여행 지도와 같은 원 + 상자 없는 이름 라벨(카테고리 색·아이콘, 날씨 아이콘 없음) | P1 | desktop, mobile | scripted | `specs/core/core-map-fullscreen.live.spec.ts#CORE-048` |
