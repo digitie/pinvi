@@ -150,7 +150,7 @@ npm --workspace apps/web run lint && npm --workspace apps/web run typecheck
 4. `docs/agent-guide.md` — 기록·ADR·PR 워크플로
 5. `docs/sprints/README.md` — Sprint 1~N 계획
 6. `docs/resume.md` — 현재 상태와 다음 한 작업
-7. `docs/journal.md` 최신 3건 — 직전 컨텍스트
+7. 최신 journal 3건 — 직전 컨텍스트(접히지 않은 `docs/journal.d/` 조각 → `docs/journal.md` 상단)
 8. 관련 ADR (`docs/decisions.md`)
 
 상세 문서 (역할별):
@@ -218,7 +218,8 @@ npm --workspace apps/web run lint && npm --workspace apps/web run typecheck
 - Sprint 계획: [`docs/sprints/README.md`](docs/sprints/README.md)
 - 의사결정 (ADR): [`docs/decisions.md`](docs/decisions.md) — 아키텍처 결정만 두고, ADR 목록에서
   옮긴 결정은 그 파일 끝 번호 색인이 설계·정책 문서를 가리킨다
-- 작업 일지: [`docs/journal.md`](docs/journal.md)
+- 작업 일지: [`docs/journal.md`](docs/journal.md) — 아직 접히지 않은 최신 기록은
+  [`docs/journal.d/`](docs/journal.d/) 조각(`docs/tasks-rule.md` §11)
 - 진척도 / 다음 작업: [`docs/resume.md`](docs/resume.md)
 - 백로그: [`docs/tasks.md`](docs/tasks.md)
 

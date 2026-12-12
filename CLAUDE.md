@@ -106,7 +106,8 @@ ADR로 남긴다(`docs/decisions.md` 머리의 규약이 ADR-001의 "한 건씩 
 3. `docs/sprints/README.md` — Sprint 1~N 계획
 4. `docs/architecture.md` — 책임 경계 (Pinvi vs `kor-travel-map`)
 5. `docs/resume.md` — 다음 한 작업
-6. `docs/journal.md` 최신 3건
+6. 최신 journal 3건 — 아직 접히지 않은 조각(`python3 scripts/assemble_fragments.py --print journal`,
+   머지 순서) → `docs/journal.md` 상단 순(`docs/tasks-rule.md` §11.4)
 7. 관련 ADR (`docs/decisions.md`)
 
 ## 3.1 Sprint 4까지 PR 운영
@@ -157,7 +158,8 @@ ADR로 남긴다(`docs/decisions.md` 머리의 규약이 ADR-001의 "한 건씩 
 
 `pytest -q` + `ruff check` + `mypy --strict` (`apps/api`, Linux) + `npm run
 lint` + `npm run typecheck` (`apps/web`, Linux) + Playwright는 N150 전용 +
-`docs/journal.md` + `docs/resume.md` (+ ADR/CHANGELOG/OpenAPI 해당 시) +
+journal 조각 `docs/journal.d/<브랜치>.md` (+ ADR/`changelog.d/` 조각/OpenAPI 해당 시 — `journal.md`·`resume.md`·`CHANGELOG.md`는
+PR에서 직접 고치지 않고 docs 전용 접기 PR이 머지 순서대로 접는다, `docs/tasks-rule.md` §11) +
 **remote 푸시 직전 보안 감사**(`git diff --cached` 비밀/민감값 스캔 — 걸리면 push 금지. AGENTS.md "remote 푸시 전 보안 감사").
 
 > **민감 운영 노트(LOCAL ONLY)**: prod 노드 접근/실 도메인/반복 배포 실수는 gitignore된
