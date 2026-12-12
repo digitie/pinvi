@@ -2,7 +2,7 @@
 
 import { Popover, PopoverContent, PopoverTrigger } from '@kor-travel/ui/popover';
 import { MoreHorizontal } from 'lucide-react';
-import { type ReactNode, useState } from 'react';
+import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 
 /** 메뉴 항목 버튼 클래스 — 누름 영역 44px(WCAG 2.5.5), 위험 동작은 `danger`. */
 export function overflowMenuItemClass(danger = false): string {
@@ -12,11 +12,22 @@ export function overflowMenuItemClass(danger = false): string {
   );
 }
 
+export interface OverflowMenuControls {
+  /** 메뉴만 닫는다. */
+  close: () => void;
+  /**
+   * 메뉴를 닫고 포커스가 "⋯" 버튼으로 돌아간 **뒤에** `action`을 부른다 — 대화상자를 여는 항목은 이것을 쓴다.
+   * 대화상자가 사라질 메뉴 항목이 아니라 "⋯" 버튼을 되돌아갈 포커스로 기억하게 하기 위해서다(적대 리뷰 2026-12-12).
+   */
+  closeThen: (action: () => void) => void;
+}
+
 export interface OverflowMenuProps {
   /** 트리거 버튼 이름(예: "여행 메뉴", "3일차 메뉴"). */
   label: string;
-  /** 항목 렌더 — `close()`로 메뉴를 닫는다(대화상자를 열기 전에 닫아 포커스가 엉키지 않게). */
-  children: (close: () => void) => ReactNode;
+  children: (controls: OverflowMenuControls) => ReactNode;
+  /** 열림/닫힘을 알린다 — 메뉴 안 임시 상태(삭제 확인 등)를 닫을 때 지우는 데 쓴다. */
+  onOpenChange?: (open: boolean) => void;
   triggerClassName?: string;
   testId?: string;
 }
@@ -25,12 +36,46 @@ export interface OverflowMenuProps {
  * 자주 쓰지 않는 동작(편집·복사·삭제)을 모아 두는 "⋯" 메뉴(2026-12-12 소유자 요청 — 필수 정보만
  * 겉에 두고 나머지는 한 단계 안으로).
  */
-export function OverflowMenu({ label, children, triggerClassName, testId }: OverflowMenuProps) {
+export function OverflowMenu({
+  label,
+  children,
+  onOpenChange,
+  triggerClassName,
+  testId,
+}: OverflowMenuProps) {
   const [open, setOpen] = useState(false);
+  const triggerRef = useRef<HTMLButtonElement | null>(null);
+  // 닫은 뒤 부를 동작 — Radix가 포커스를 "⋯"로 돌린(setTimeout 0) 다음 차례에 부른다.
+  const [pending, setPending] = useState<{ run: () => void } | null>(null);
+  useEffect(() => {
+    if (open || !pending) return;
+    const timer = window.setTimeout(() => {
+      setPending(null);
+      triggerRef.current?.focus();
+      pending.run();
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [open, pending]);
+  const changeOpen = useCallback(
+    (next: boolean) => {
+      setOpen(next);
+      onOpenChange?.(next);
+    },
+    [onOpenChange],
+  );
+  const close = useCallback(() => changeOpen(false), [changeOpen]);
+  const closeThen = useCallback(
+    (action: () => void) => {
+      setPending({ run: action });
+      changeOpen(false);
+    },
+    [changeOpen],
+  );
   return (
-    <Popover open={open} onOpenChange={setOpen}>
+    <Popover open={open} onOpenChange={changeOpen}>
       <PopoverTrigger asChild>
         <button
+          ref={triggerRef}
           type="button"
           aria-label={label}
           title={label}
@@ -48,9 +93,9 @@ export function OverflowMenu({ label, children, triggerClassName, testId }: Over
         sideOffset={4}
         collisionPadding={12}
         aria-label={label}
-        className="z-overlay flex w-48 flex-col rounded-sm border border-hairline bg-canvas p-1 text-ink shadow-overlay ring-0"
+        className="z-overlay flex w-48 flex-col gap-0 rounded-sm border border-hairline bg-canvas p-1 text-ink shadow-overlay ring-0"
       >
-        {children(() => setOpen(false))}
+        {children({ close, closeThen })}
       </PopoverContent>
     </Popover>
   );

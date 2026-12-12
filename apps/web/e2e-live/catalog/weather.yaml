@@ -623,7 +623,7 @@
     - 여행 D+30 당일(예보 범위 밖) → 1일차 '고씨굴' 추가 → trip view 재조회 → 1일차 ⓘ 팝업 날짜 날씨
     - POST /trips/{id}/days/1/weather/refresh {poi_id} 두 번(API 직접)
   expected:
-    - no_data.forecast_until 있음, 날짜 날씨 문구가 '예보는 N일 앞(M월 D일)까지만 제공됩니다.', '날씨 새로고침' 버튼 없음, 팝업에 trip-day-no-forecast '아직 이 날짜 예보가 없습니다'
+    - no_data.forecast_until 있음, 날짜 날씨 문구가 '예보는 N일 앞(M월 D일)까지만 제공됩니다.', '날씨 새로고침' 버튼 없음, 그 일자 ⓘ 아이콘이 주황(text-warning-text)
     - 첫 응답 200·refreshed+cooldown+no_data=1, 두 번째 cooldown=1·retry_after_seconds>0
   cleanup:
     - 생성한 여행 삭제

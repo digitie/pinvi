@@ -19,7 +19,13 @@
 - 검증: api ruff·format·mypy --strict(변경 3파일) 통과. 통합 테스트(`test_trips_api.py` 갱신·추가 2건)는 이 WSL의 Docker bridge
   고장(`docker0` 없음)으로 testcontainers가 못 떠 **미실행** — CI에서 확인. web typecheck·eslint 통과, Vitest 979/980 통과(실패 1건
   `liveCatalogRunner` 부하 시간초과, 단독 재실행 통과). Playwright mocked e2e 갱신은 N150 실행 필요.
-- 복사·큐레이션 import 등 다른 생성 경로는 7일 상한을 검사하지 않는다(기존 데이터 호환) — 필요하면 후속.
+- 적대 리뷰 2인 반영: 통합 테스트가 `GET /trips/{id}`의 `data.trip.end_date`를 읽도록 수정(BLOCKER). 상한은 종료일을 늘려야 할
+  때만 검사(상한 전 긴 여행의 기간 안 빈 일자는 채운다, 웹 동일), 명시 `date`가 연장 기준. 추천 일정 복사·관리자 생성 스키마에도
+  7일 상한, 웹 생성 폼·`validateTripDateRange`(웹 편집·모바일 공용)에 상한 검사. ⋯ 메뉴에서 연 대화상자는 닫힌 뒤 "⋯"로
+  포커스가 돌아가게(`OverflowMenu.closeThen`), 메뉴를 닫으면 여행 삭제 확인을 지운다, 확인 줄은 취소에 포커스. 일자 ⓘ 주황은
+  다가올 날 + 예보 없음일 때만(지난 날·장소 없는 날 제외), 팝업에서 메모 중복 제거. 장소를 골라 시트를 닫으면 다시 열 때 반 높이.
+  쓰지 않게 된 `TripDayWeatherChip`과 그 시험 삭제.
+- 복사(같은 기간 유지)·기존 여행으로 복사는 7일 상한을 검사하지 않는다(기존 데이터 호환) — 필요하면 후속.
 
 ## 2026-12-12 — Common 핀 py 0.1.0.dev7로 재핀(H1 B)
 

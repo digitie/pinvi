@@ -6,6 +6,7 @@ import {
   type TripWeatherSummaryProps,
 } from '@/components/trips/TripWeatherSummary';
 import type { PoiWeatherDetailTarget } from '@/lib/usePoiWeatherDetail';
+import { kstToday } from '@/lib/forecastHorizon';
 import { dayForecastFor } from '@/lib/weatherDay';
 import { Popover, PopoverContent, PopoverTrigger } from '@kor-travel/ui/popover';
 import type { TripWeatherCard, TripWeatherResolution } from '@pinvi/schemas';
@@ -56,7 +57,7 @@ export function InfoPopoverButton({
         sideOffset={4}
         collisionPadding={12}
         aria-label={label}
-        className="z-overlay block w-[min(20rem,calc(100vw-2rem))] rounded-sm border border-hairline bg-canvas p-3 text-ink shadow-overlay ring-0"
+        className="z-overlay block w-[min(24rem,calc(100vw-2rem))] rounded-sm border border-hairline bg-canvas p-3 text-ink shadow-overlay ring-0"
         data-testid={contentTestId}
       >
         {children}
@@ -95,10 +96,14 @@ export function TripDayInfoButton({
   const card = weather?.state === 'found' ? (weatherCards[weather.card_key] ?? null) : null;
   const forecast = useMemo(() => dayForecastFor(card, date), [card, date]);
   const hasForecast = forecast != null;
+  // 주황은 "다가올 날인데 예보가 아직 없음"일 때만 — 지난 날(지난 날씨를 따로 보인다)이나 날씨를 볼 장소가
+  // 없는 날은 기본색으로 둔다(적대 리뷰 2026-12-12).
+  const upcoming = date != null && date >= kstToday();
+  const noForecastYet = !hasForecast && upcoming && weather != null;
   return (
     <InfoPopoverButton
       label={`${dayLabel} 날씨·일출일몰`}
-      toneClassName={hasForecast ? 'text-muted hover:text-ink' : 'text-warning-text'}
+      toneClassName={noForecastYet ? 'text-warning-text' : 'text-muted hover:text-ink'}
       testId="trip-day-info"
       contentTestId="trip-day-info-popover"
     >
@@ -108,9 +113,9 @@ export function TripDayInfoButton({
             {holidayNames}
           </p>
         )}
-        {!hasForecast && (
-          <p className="text-sm font-semibold text-warning-text" data-testid="trip-day-no-forecast">
-            아직 이 날짜 예보가 없습니다
+        {weather == null && (
+          <p className="text-sm text-muted" data-testid="trip-day-no-weather">
+            이 날짜에 날씨를 볼 장소가 없습니다
           </p>
         )}
         <TripWeatherSummary
@@ -123,7 +128,8 @@ export function TripDayInfoButton({
           detailTarget={detailTarget}
           detailOnMount={hasForecast}
         />
-        <TripDayHeader day={day} showSummary={false} />
+        {/* 메모는 펼친 일자 본문이 보이므로 팝업에서는 뺀다. */}
+        <TripDayHeader day={{ ...day, note: null }} showSummary={false} />
       </div>
     </InfoPopoverButton>
   );

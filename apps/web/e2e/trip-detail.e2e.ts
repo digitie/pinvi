@@ -1142,7 +1142,9 @@ test('날짜가 없는 여행도 Day Plan 내부 버튼으로 일자를 추가�
   await expect(page.getByTestId('trip-layer-list')).not.toContainText('일정 레이어');
   await page.getByTestId('trip-add-day').click();
   await expect(page.getByRole('tab', { name: '1일차' })).toBeVisible();
-  await expect(page.getByTestId('trip-layer-list')).toContainText('미정');
+  // 날짜 없는 일자는 머리글이 'n일차'만이다(2026-12-12 — 날짜 자리를 '미정'으로 채우지 않는다).
+  await expect(page.getByTestId('trip-day-row').first()).toContainText('1일차');
+  await expect(page.getByTestId('trip-day-date')).toHaveCount(0);
 });
 
 test('삭제로 비어 있는 가장 빠른 일자를 다시 생성한다', async ({ page }) => {
@@ -1202,7 +1204,7 @@ test('삭제로 비어 있는 가장 빠른 일자를 다시 생성한다', asyn
 
   await page.goto(`/trips/${tripId}`);
 
-  await expect(page.getByTestId('trip-layer-list')).not.toContainText('1일차');
+  await expect(page.getByRole('tab', { name: '1일차', exact: true })).toHaveCount(0);
   await expect(page.getByTestId('trip-add-day')).toContainText('1일차 추가');
   await page.getByTestId('trip-add-day').click();
   await expect(page.getByRole('tab', { name: '1일차' })).toBeVisible();

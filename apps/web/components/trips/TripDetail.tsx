@@ -42,7 +42,7 @@ import {
 import { type PendingCreatedPoi, withCreatedPois } from '@/lib/tripViewCreatedPoi';
 import { useMobileWebLayout } from '@/lib/useMobileWebLayout';
 import { rowInsertIndex, usePoiDrag, type PoiDrag, type PoiDragSource } from '@/lib/usePoiDrag';
-import { placeWeatherCards } from '@pinvi/domain';
+import { MAX_TRIP_DAYS, MAX_TRIP_DAYS_MESSAGE, placeWeatherCards } from '@pinvi/domain';
 import {
   ApiError,
   TripRealtimeClient,
@@ -239,10 +239,6 @@ function validDateValue(value: string | null): boolean {
   );
 }
 
-/** 여행 기간 상한(일) — API `MAX_TRIP_DAYS`와 같은 값. 종료일을 넘는 일자 추가는 이 상한까지 종료일을 늘린다. */
-export const MAX_TRIP_DAYS = 7;
-export const MAX_TRIP_DAYS_MESSAGE = `여행은 최대 ${MAX_TRIP_DAYS}일까지 만들 수 있어요.`;
-
 function nextAvailableDayIndex(view: TripView): number {
   const used = new Set(view.days.map((day) => day.day_index));
   const maxExisting = view.days.reduce((max, day) => Math.max(max, day.day_index), 0);
@@ -288,7 +284,9 @@ function addDayValidation(view: TripView, nextDayIndex: number): string | null {
   }
 
   // 종료일을 넘는 일자는 서버가 상한(7일) 안에서 종료일을 함께 늘린다(2026-12-12 소유자 결정).
-  if (nextDayIndex > MAX_TRIP_DAYS) {
+  // 상한은 종료일을 늘려야 할 때만 본다 — 상한 전에 만든 긴 여행도 기간 안 빈 일자는 채운다.
+  const currentDayCount = tripDurationDays(startDate, endDate) ?? 0;
+  if (nextDayIndex > Math.max(currentDayCount, MAX_TRIP_DAYS)) {
     return MAX_TRIP_DAYS_MESSAGE;
   }
 
@@ -824,7 +822,11 @@ function useTripDetailModel({ tripId }: TripDetailProps) {
         return next;
       });
     }
-    if (mobileWebLayout) setMobilePanelOpen(false);
+    if (mobileWebLayout) {
+      // 장소를 고르면 지도를 보인다. 다시 열 때는 지도가 위에 보이는 반 높이 시트로(적대 리뷰 2026-12-12).
+      setMobilePanelOpen(false);
+      setMobilePanelExpanded(false);
+    }
   };
 
   const handleSelectDay = (dayIndex: number) => {
@@ -2001,7 +2003,7 @@ function TripDetailView2Part1({ viewModel }: { viewModel: TripDetailView2Model }
           <TripExportButton key={tripId} view={view} />
         )}
         {/* 일자 추가는 일자 목록 끝 줄, 편집·복사·삭제는 ⋯ 메뉴(2026-12-12 소유자 요청). */}
-        <TripActions tripId={tripId} menuOnEdit={openTripEdit} />
+        <TripActions key={tripId} tripId={tripId} menuOnEdit={openTripEdit} />
       </div>
     </div>
   );
@@ -2057,7 +2059,7 @@ function TripDetailView2Part3({ viewModel }: { viewModel: TripDetailView2Model }
           {renderPanelTabs()}
         </div>
         <TripInfoButton viewModel={viewModel} />
-        <TripActions tripId={tripId} menuOnEdit={openTripEdit} />
+        <TripActions key={tripId} tripId={tripId} menuOnEdit={openTripEdit} />
         <button
           type="button"
           onClick={() => setMobilePanelExpanded((expanded) => !expanded)}
@@ -2187,9 +2189,12 @@ function TripAddDayRow({ viewModel }: { viewModel: TripDetailView2Model }) {
       >
         <Plus className="h-5 w-5" aria-hidden="true" />
         {addDayLabel}
-        <span className="ml-auto text-sm text-muted">
-          {view.days.length}/{MAX_TRIP_DAYS}일
-        </span>
+        {/* 상한 전에 만든 7일 넘는 여행은 "10/7일"이 되므로 세지 않는다. */}
+        {view.days.length <= MAX_TRIP_DAYS && (
+          <span className="ml-auto text-sm text-muted">
+            {view.days.length}/{MAX_TRIP_DAYS}일
+          </span>
+        )}
       </button>
       {hint && (
         <p

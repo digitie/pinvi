@@ -1,7 +1,7 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Copy, Loader2, Pencil, Trash2 } from 'lucide-react';
 import { ApiError, tripApi } from '@pinvi/api-client';
 import { OverflowMenu, overflowMenuItemClass } from '@/components/trips/OverflowMenu';
@@ -21,6 +21,7 @@ export function TripActions({ tripId, menuOnEdit }: TripActionsProps) {
   const [busy, setBusy] = useState<'copy' | 'delete' | null>(null);
   const [confirming, setConfirming] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const deleteButtonRef = useRef<HTMLButtonElement | null>(null);
 
   const copy = async () => {
     setBusy('copy');
@@ -48,15 +49,22 @@ export function TripActions({ tripId, menuOnEdit }: TripActionsProps) {
 
   if (menuOnEdit) {
     return (
-      <OverflowMenu label="여행 메뉴" testId="trip-actions-menu">
-        {(close) => (
+      <OverflowMenu
+        label="여행 메뉴"
+        testId="trip-actions-menu"
+        // 메뉴를 닫으면 삭제 확인·오류를 지운다 — 다시 열었을 때 한 번 누름으로 지워지지 않게(적대 리뷰).
+        onOpenChange={(open) => {
+          if (!open && busy === null) {
+            setConfirming(false);
+            setError(null);
+          }
+        }}
+      >
+        {({ closeThen }) => (
           <div className="flex flex-col" data-testid="trip-actions">
             <button
               type="button"
-              onClick={() => {
-                close();
-                menuOnEdit();
-              }}
+              onClick={() => closeThen(menuOnEdit)}
               className={overflowMenuItemClass()}
               data-testid="trip-edit"
             >
@@ -92,7 +100,12 @@ export function TripActions({ tripId, menuOnEdit }: TripActionsProps) {
                 </button>
                 <button
                   type="button"
-                  onClick={() => setConfirming(false)}
+                  // 확인 줄로 바뀌면 안전한 쪽(취소)에 포커스를 둔다 — 누른 버튼이 사라져 포커스를 잃지 않게.
+                  autoFocus
+                  onClick={() => {
+                    setConfirming(false);
+                    window.setTimeout(() => deleteButtonRef.current?.focus(), 0);
+                  }}
                   className="min-h-11 flex-1 rounded-sm border border-hairline px-2 text-sm font-semibold text-ink hover:bg-surface-soft"
                 >
                   취소
@@ -100,6 +113,7 @@ export function TripActions({ tripId, menuOnEdit }: TripActionsProps) {
               </div>
             ) : (
               <button
+                ref={deleteButtonRef}
                 type="button"
                 onClick={() => setConfirming(true)}
                 disabled={busy !== null}

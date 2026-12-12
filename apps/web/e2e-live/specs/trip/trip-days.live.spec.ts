@@ -207,7 +207,7 @@ test('[TRIP-027] 가운데 일자 삭제 — "2일차 추가"로 라벨이 가�
   await expectAddDayAllowed(page, '4일차 추가');
 });
 
-test('[TRIP-028] 날짜 없는 여행 — 일자를 1·2·3 순서로 계속 추가, 상한 안내 없음', async ({ page }, testInfo) => {
+test('[TRIP-028] 날짜 없는 여행 — 일자를 1·2·3 순서로 계속 추가, 상한 전 n/7일 표시', async ({ page }, testInfo) => {
   const { id } = await createTrip(page, { title: e2eTitle('무기한일자'), start: '', end: '' });
   created.push(id);
   await gotoTrip(page, id);

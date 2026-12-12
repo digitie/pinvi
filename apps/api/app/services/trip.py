@@ -121,7 +121,6 @@ class TripOptimizeError(TripError):
 
 _SHARE_LAST_USED_THROTTLE = timedelta(minutes=1)
 
-
 TripBucket = Literal["future", "past", "all"]
 TripListSort = Literal["-updated_at", "start_date", "-start_date", "title"]
 TripStatus = Literal["draft", "planned", "in_progress", "completed", "archived"]
@@ -518,12 +517,15 @@ async def validate_trip_day_payload(
     if trip.deleted_at is not None:
         raise TripNotFoundError("여행을 찾을 수 없습니다.")
     if extend_end_date:
-        if day_index > MAX_TRIP_DAYS:
-            raise TripDayValidationError(MAX_TRIP_DAYS_MESSAGE)
         if trip.start_date is not None and trip.end_date is not None:
-            needed_end = default_trip_day_date(trip.start_date, day_index)
+            # 상한은 종료일을 늘려야 할 때만 본다 — 상한 도입 전의 긴 여행도 기간 안 빈 일자는 채울 수 있다.
+            needed_end = date_value or default_trip_day_date(trip.start_date, day_index)
             if needed_end is not None and needed_end > trip.end_date:
+                if (needed_end - trip.start_date).days + 1 > MAX_TRIP_DAYS:
+                    raise TripDayValidationError(MAX_TRIP_DAYS_MESSAGE)
                 trip.end_date = needed_end
+        elif day_index > MAX_TRIP_DAYS:
+            raise TripDayValidationError(MAX_TRIP_DAYS_MESSAGE)
     limit = trip_day_limit(trip.start_date, trip.end_date)
     if limit is not None and day_index > limit:
         raise TripDayValidationError(f"여행 기간은 최대 {limit}일입니다.")

@@ -7,7 +7,13 @@ import { apiClient } from '@/lib/api';
 import { formatTripDateRange } from '@/lib/tripDateLabels';
 import { useMobileWebLayout } from '@/lib/useMobileWebLayout';
 import { ApiError, tripApi, type TripBucket } from '@pinvi/api-client';
-import { tripDaysToMapPoints, type TripMapPoint } from '@pinvi/domain';
+import {
+  MAX_TRIP_DAYS,
+  MAX_TRIP_DAYS_MESSAGE,
+  tripDaysToMapPoints,
+  tripRangeDays,
+  type TripMapPoint,
+} from '@pinvi/domain';
 import type { TripCreate, TripResponse, TripStatus } from '@pinvi/schemas';
 import {
   CalendarDays,
@@ -105,6 +111,9 @@ function validateDateRange(startDate: string, endDate: string): string | null {
   }
   if (endDate < startDate) {
     return '종료일은 시작일 이후여야 합니다.';
+  }
+  if (tripRangeDays(startDate, endDate) > MAX_TRIP_DAYS) {
+    return MAX_TRIP_DAYS_MESSAGE;
   }
   return null;
 }

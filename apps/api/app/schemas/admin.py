@@ -11,6 +11,7 @@ from pydantic import BaseModel, Field, model_validator
 
 from app.schemas.feature import WeatherMetric
 from app.schemas.storage import AttachmentLibraryItem, AvatarApplyRequest
+from app.schemas.trip import MAX_TRIP_DAYS, MAX_TRIP_DAYS_MESSAGE
 
 
 class AdminUserSummary(BaseModel):
@@ -1667,6 +1668,8 @@ class AdminTripCreateRequest(BaseModel):
             raise ValueError("start_date와 end_date는 동시에 채워지거나 동시에 비어야 합니다.")
         if self.end_date < self.start_date:
             raise ValueError("end_date는 start_date 이후여야 합니다.")
+        if (self.end_date - self.start_date).days + 1 > MAX_TRIP_DAYS:
+            raise ValueError(MAX_TRIP_DAYS_MESSAGE)
         return self
 
 

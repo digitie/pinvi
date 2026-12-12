@@ -75,7 +75,21 @@ export function validateTripDateRange(
   if (end < start) {
     return { field: 'endDate', message: '종료일은 시작일 이후여야 합니다.' };
   }
+  if (tripRangeDays(start, end) > MAX_TRIP_DAYS) {
+    return { field: 'endDate', message: MAX_TRIP_DAYS_MESSAGE };
+  }
   return null;
+}
+
+/** 여행 기간 상한(일) — API `MAX_TRIP_DAYS`와 같은 값(2026-12-12). */
+export const MAX_TRIP_DAYS = 7;
+export const MAX_TRIP_DAYS_MESSAGE = `여행은 최대 ${MAX_TRIP_DAYS}일까지 만들 수 있어요.`;
+
+/** `YYYY-MM-DD` 두 날짜의 포함 일수. */
+export function tripRangeDays(start: string, end: string): number {
+  return (
+    Math.round((Date.parse(`${end}T00:00:00Z`) - Date.parse(`${start}T00:00:00Z`)) / 86_400_000) + 1
+  );
 }
 
 export function buildTripUpdate(form: TripEditForm): TripUpdate {

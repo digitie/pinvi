@@ -598,7 +598,7 @@ async def test_trip_day_create_fills_deleted_hole_and_validates_date_conflicts(
     assert extended.status_code == 201, extended.text
     assert extended.json()["data"]["day_index"] == 3
     trip_after = await client.get(f"/trips/{trip_id}", cookies=cookies)
-    assert trip_after.json()["data"]["end_date"] == "2026-06-12"
+    assert trip_after.json()["data"]["trip"]["end_date"] == "2026-06-12"
 
     deleted = await client.request(
         "DELETE", f"/trips/{trip_id}/days/1", headers={"If-Match": "1"}, cookies=cookies
@@ -667,13 +667,13 @@ async def test_trip_day_create_extends_end_date_up_to_seven_days(
         assert added.status_code == 201, added.text
         assert added.json()["data"]["day_index"] == expected_index
         trip = await client.get(f"/trips/{trip_id}", cookies=cookies)
-        assert trip.json()["data"]["end_date"] == expected_end
+        assert trip.json()["data"]["trip"]["end_date"] == expected_end
 
     over = await client.post(f"/trips/{trip_id}/days", json={}, cookies=cookies)
     assert over.status_code == 422, over.text
     assert over.json()["error"]["message"] == "여행은 최대 7일까지 만들 수 있습니다."
     trip = await client.get(f"/trips/{trip_id}", cookies=cookies)
-    assert trip.json()["data"]["end_date"] == "2026-12-29"
+    assert trip.json()["data"]["trip"]["end_date"] == "2026-12-29"
 
 
 async def test_trip_date_range_is_capped_at_seven_days(client, verified_user, auth_cookies) -> None:

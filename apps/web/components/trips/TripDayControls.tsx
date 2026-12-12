@@ -230,14 +230,11 @@ function TripDayControlsView0({ viewModel }: { viewModel: TripDayControlsView0Mo
           {leading}
           {menu ? (
             <OverflowMenu label={`${selectedDay.day_index}일차 메뉴`} testId="trip-day-menu">
-              {(close) => (
+              {({ closeThen }) => (
                 <>
                   <button
                     type="button"
-                    onClick={() => {
-                      close();
-                      openSettings();
-                    }}
+                    onClick={() => closeThen(openSettings)}
                     disabled={busy}
                     className={overflowMenuItemClass()}
                     data-testid="trip-day-rename"
@@ -247,10 +244,7 @@ function TripDayControlsView0({ viewModel }: { viewModel: TripDayControlsView0Mo
                   </button>
                   <button
                     type="button"
-                    onClick={() => {
-                      close();
-                      onDelete(selectedDay.day_index);
-                    }}
+                    onClick={() => closeThen(() => onDelete(selectedDay.day_index))}
                     disabled={busy}
                     className={overflowMenuItemClass(true)}
                     data-testid="trip-day-delete"
