@@ -23,6 +23,7 @@ from app.models.share_link import TripShareLink
 from app.models.trip import Trip
 from app.models.trip_day import TripDay
 from app.models.user import User
+from app.schemas.trip import MAX_TRIP_DAYS, MAX_TRIP_DAYS_MESSAGE
 from app.services import lexorank
 from app.services.email_service import enqueue_trip_invite_email
 from app.services.hash_chain import sha256_hex
@@ -119,6 +120,7 @@ class TripOptimizeError(TripError):
 
 
 _SHARE_LAST_USED_THROTTLE = timedelta(minutes=1)
+
 
 TripBucket = Literal["future", "past", "all"]
 TripListSort = Literal["-updated_at", "start_date", "-start_date", "title"]
@@ -322,6 +324,15 @@ async def update_trip(
         raise TripValidationError("시작일과 종료일을 함께 입력하거나 둘 다 비워두세요.")
     if start_date is not None and end_date is not None and end_date < start_date:
         raise TripValidationError("종료일은 시작일 이후여야 합니다.")
+    dates_changed = start_date != trip.start_date or end_date != trip.end_date
+    # 날짜를 바꿀 때만 상한을 본다 — 상한 도입 전에 만든 긴 여행도 제목 등은 계속 고칠 수 있다.
+    if (
+        dates_changed
+        and start_date is not None
+        and end_date is not None
+        and (end_date - start_date).days + 1 > MAX_TRIP_DAYS
+    ):
+        raise TripValidationError(MAX_TRIP_DAYS_MESSAGE)
     if start_date != trip.start_date:
         # 시작일이 바뀌면 지정 날짜 없는 일자의 날짜가 함께 움직인다 — 다른 일자의 지정 날짜와
         # 겹치면 같은 날짜 일자가 두 개가 된다(#649와 같은 불변식).
@@ -496,10 +507,23 @@ async def validate_trip_day_payload(
     day_index: int,
     date_value: date | None,
     exclude_day_index: int | None = None,
+    extend_end_date: bool = False,
 ) -> None:
+    """일자 payload를 검증한다.
+
+    ``extend_end_date``(일자 추가 경로)이면 ``MAX_TRIP_DAYS`` 상한 안에서 종료일을 그 일자까지
+    늘린다. 같은 트랜잭션에서 일자가 만들어질 때 함께 커밋된다.
+    """
     await db.refresh(trip, with_for_update=True)
     if trip.deleted_at is not None:
         raise TripNotFoundError("여행을 찾을 수 없습니다.")
+    if extend_end_date:
+        if day_index > MAX_TRIP_DAYS:
+            raise TripDayValidationError(MAX_TRIP_DAYS_MESSAGE)
+        if trip.start_date is not None and trip.end_date is not None:
+            needed_end = default_trip_day_date(trip.start_date, day_index)
+            if needed_end is not None and needed_end > trip.end_date:
+                trip.end_date = needed_end
     limit = trip_day_limit(trip.start_date, trip.end_date)
     if limit is not None and day_index > limit:
         raise TripDayValidationError(f"여행 기간은 최대 {limit}일입니다.")
@@ -535,9 +559,12 @@ async def next_available_trip_day_index(db: AsyncSession, *, trip: Trip) -> int:
     for day_index in range(1, max_candidate + 1):
         if day_index not in used:
             return day_index
-    if limit is not None:
-        raise TripDayValidationError(f"여행 기간 {limit}일의 일자가 모두 만들어졌습니다.")
-    return max_candidate + 1
+    # 기간 안의 일자가 다 찼으면 다음 일자 — 생성 경로가 상한 안에서 종료일을 늘린다.
+    # 기간을 줄인 뒤 기간 밖에 남은 일자 번호는 건너뛴다.
+    next_index = max_candidate + 1
+    while next_index in used:
+        next_index += 1
+    return next_index
 
 
 async def get_trip_day(db: AsyncSession, *, trip_id: uuid.UUID, day_index: int) -> TripDay:

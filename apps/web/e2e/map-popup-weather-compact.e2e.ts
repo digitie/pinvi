@@ -4,6 +4,8 @@ import { expect, test, type Page } from './fixtures';
  * 2026-11-29 소유자 요청 — 화면 개선 4건의 브라우저 회귀(PR "날씨·팝업 컴팩트").
  *  1. 장소 정보 항목 버튼은 아이콘만(이름·툴팁·펼침 상태 유지)
  *  2. 일자 헤더 날짜 옆 날씨(아이콘+최고/최저) → 누르면 그 날짜 예보 팝업
+ *     (2026-12-12: 칩은 일자 ⓘ 버튼 `trip-day-info`로 바뀌었다 — 팝업에 그 날짜 예보 + 일출·일몰.
+ *      선택한 일자도 같은 팝업으로 본다(본문 "날짜 날씨" 요약은 없어졌다).)
  *  3. 예보는 핵심만 한두 줄, 출처는 아이콘 팝업(출처·갱신 시각·오래된 정보)
  *  4. 지도 마커 팝업 = 상세 미리보기, "상세보기"는 전체 상세 시트, "일정에 추가"는 컴팩트 버튼
  * 이름 접두어 "컴팩트 팝업·날씨"는 `test:e2e:map-canvas` grep이 잡는다(4는 실지도 canvas가 있어야 돈다).
@@ -268,32 +270,32 @@ async function recordPopupSize(
 test.describe('컴팩트 팝업·날씨 — 일정', () => {
   test.use({ viewport: { width: 1440, height: 900 } });
 
-  test('컴팩트 팝업·날씨 — 날짜 옆 날씨 칩은 최고/최저를 보이고, 선택 안 한 일자는 누르면 그 날짜 예보 팝업', async ({
+  test('컴팩트 팝업·날씨 — 일자마다 ⓘ 버튼이 있고, 누르면 그 날짜 예보 팝업(선택 여부와 무관)', async ({
     page,
   }) => {
     await mockRoutes(page);
     await page.goto(`/trips/${tripId}`);
-    const chips = page.getByTestId('trip-day-weather-chip');
-    await expect(chips).toHaveCount(2);
-    // 선택한 1일차는 아래 "날짜 날씨" 요약이 같은 내용을 보이므로 칩은 표시만(팝업 없음).
-    const day1 = chips.nth(0);
-    await expect(day1).toHaveText('13°/5°');
-    await expect(day1).toHaveAttribute('data-interactive', 'false');
-    await expect(day1).toHaveAccessibleName(/^1일차 날씨: 흐림, 최고 13도, 최저 5도, 강수확률 30%/);
+    // 2026-12-12: 날짜 옆 날씨 칩 대신 일자 ⓘ 버튼 하나 — 예보가 있으면 회색, 없으면 주황.
+    await expect(page.getByTestId('trip-day-weather-chip')).toHaveCount(0);
+    const triggers = page.getByTestId('trip-day-info');
+    await expect(triggers).toHaveCount(2);
+    const day1 = page.getByRole('button', { name: '1일차 날씨·일출일몰', exact: true });
+    const day2 = page.getByRole('button', { name: '2일차 날씨·일출일몰', exact: true });
+    await expect(day1).toBeVisible();
+    // 선택한 1일차 본문에는 날짜 날씨 요약이 더는 없다 — ⓘ 팝업이 유일한 자리다.
+    await expect(page.getByRole('region', { name: '1일차 날씨' })).toHaveCount(0);
 
-    const day2 = chips.nth(1);
-    await expect(day2).toHaveText('11°/2°');
-    await expect(day2).toHaveAttribute('data-interactive', 'true');
-    // 키보드로 연다 — 초점이 팝업 안으로 들어가고, Escape로 닫으면 칩으로 돌아온다.
+    // 키보드로 연다 — 초점이 팝업 안으로 들어가고, Escape로 닫으면 ⓘ 버튼으로 돌아온다.
     await day2.focus();
     await page.keyboard.press('Enter');
-    const popover = page.getByTestId('trip-day-weather-popover');
+    const popover = page.getByTestId('trip-day-info-popover');
     await expect(popover).toBeVisible();
+    await expect(popover).toHaveAccessibleName('2일차 날씨·일출일몰');
     await expect(popover).toContainText('최저 2°C');
     await expect(popover).toContainText('최고 11°C');
     expect(await popover.evaluate((el) => el.contains(document.activeElement))).toBe(true);
-    // 화면 왼쪽 끝에 붙지 않는다(collisionPadding 16).
-    expect((await popover.boundingBox())!.x).toBeGreaterThanOrEqual(15);
+    // 화면 왼쪽 끝에 붙지 않는다(collisionPadding 12).
+    expect((await popover.boundingBox())!.x).toBeGreaterThanOrEqual(11);
     await page.keyboard.press('Escape');
     await expect(popover).toHaveCount(0);
     await expect(day2).toBeFocused();
@@ -304,13 +306,17 @@ test.describe('컴팩트 팝업·날씨 — 일정', () => {
   }) => {
     await mockRoutes(page);
     await page.goto(`/trips/${tripId}`);
-    const day = page.getByRole('region', { name: '날짜 날씨' });
+    // 날짜 날씨는 일자 ⓘ 팝업 안(2026-12-12).
+    await page.getByRole('button', { name: '1일차 날씨·일출일몰', exact: true }).click();
+    const day = page
+      .getByTestId('trip-day-info-popover')
+      .getByRole('region', { name: '1일차 날씨' });
     const group = day.getByTestId('trip-weather-group');
     await expect(group).toContainText('흐림');
     // 출처·부가 지표는 본문에 없다.
     await expect(day).not.toContainText('OpenWeatherMap');
     await expect(day.getByText('습도 78%')).toBeHidden();
-    // 데스크톱 패널에서 핵심 지표는 한 줄(24px 줄 — 출처 아이콘·+N 버튼 높이).
+    // ⓘ 팝업(20rem) 안에서도 핵심 지표는 한 줄(24px 줄 — 출처 아이콘·+N 버튼 높이).
     expect((await group.boundingBox())!.height).toBeLessThanOrEqual(30);
 
     await group.getByRole('button', { name: /나머지 지표 3개 더 보기/ }).click();

@@ -1,0 +1,130 @@
+'use client';
+
+import { TripDayHeader, type TripDayHeaderProps } from '@/components/trips/TripDayHeader';
+import {
+  TripWeatherSummary,
+  type TripWeatherSummaryProps,
+} from '@/components/trips/TripWeatherSummary';
+import type { PoiWeatherDetailTarget } from '@/lib/usePoiWeatherDetail';
+import { dayForecastFor } from '@/lib/weatherDay';
+import { Popover, PopoverContent, PopoverTrigger } from '@kor-travel/ui/popover';
+import type { TripWeatherCard, TripWeatherResolution } from '@pinvi/schemas';
+import { Info } from 'lucide-react';
+import { type ReactNode, useMemo } from 'react';
+
+export interface InfoPopoverButtonProps {
+  label: string;
+  children: ReactNode;
+  /** 아이콘 색 클래스(예: 예보 없음은 주황). */
+  toneClassName?: string;
+  /** 아이콘 위 상태 점 색 클래스(실시간 연결 상태). 없으면 점을 그리지 않는다. */
+  dotClassName?: string | null;
+  testId?: string;
+  contentTestId?: string;
+}
+
+/** 우선순위가 낮은 정보를 한 단계 안에 두는 ⓘ 버튼 + 팝업(2026-12-12 소유자 요청). */
+export function InfoPopoverButton({
+  label,
+  children,
+  toneClassName = 'text-muted hover:text-ink',
+  dotClassName = null,
+  testId,
+  contentTestId,
+}: InfoPopoverButtonProps) {
+  return (
+    <Popover>
+      <PopoverTrigger asChild>
+        <button
+          type="button"
+          aria-label={label}
+          title={label}
+          className={`relative inline-flex size-11 shrink-0 items-center justify-center rounded-sm hover:bg-surface-soft data-[state=open]:bg-surface-soft ${toneClassName}`}
+          data-testid={testId}
+        >
+          <Info className="h-5 w-5" aria-hidden="true" />
+          {dotClassName && (
+            <span
+              aria-hidden="true"
+              className={`absolute right-2.5 top-2.5 size-2.5 rounded-full border-2 border-canvas ${dotClassName}`}
+            />
+          )}
+        </button>
+      </PopoverTrigger>
+      <PopoverContent
+        align="end"
+        sideOffset={4}
+        collisionPadding={12}
+        aria-label={label}
+        className="z-overlay block w-[min(20rem,calc(100vw-2rem))] rounded-sm border border-hairline bg-canvas p-3 text-ink shadow-overlay ring-0"
+        data-testid={contentTestId}
+      >
+        {children}
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+export interface TripDayInfoButtonProps {
+  dayLabel: string;
+  /** 특일(공휴일 등) 이름 — 머리글 대신 팝업 맨 위에 보인다. */
+  holidayNames?: string;
+  day: TripDayHeaderProps['day'];
+  weather: TripWeatherResolution | null;
+  weatherCards: Record<string, TripWeatherCard>;
+  date: string | null;
+  onRefresh?: TripWeatherSummaryProps['onRefresh'];
+  detailTarget?: PoiWeatherDetailTarget | null;
+}
+
+/**
+ * 일자 ⓘ — 그 날짜의 예보 요약과 일출·일몰을 팝업에 모은다. 그 날짜 예보가 없으면(예보 기간 밖 등)
+ * 아이콘을 주황으로 칠해 열지 않아도 알 수 있게 한다. 팝업은 "예보는 N일 앞(M월 D일)까지만 제공됩니다."와
+ * 일출·일몰을 보인다(2026-12-12 소유자 요청 6).
+ */
+export function TripDayInfoButton({
+  dayLabel,
+  holidayNames = '',
+  day,
+  weather,
+  weatherCards,
+  date,
+  onRefresh,
+  detailTarget = null,
+}: TripDayInfoButtonProps) {
+  const card = weather?.state === 'found' ? (weatherCards[weather.card_key] ?? null) : null;
+  const forecast = useMemo(() => dayForecastFor(card, date), [card, date]);
+  const hasForecast = forecast != null;
+  return (
+    <InfoPopoverButton
+      label={`${dayLabel} 날씨·일출일몰`}
+      toneClassName={hasForecast ? 'text-muted hover:text-ink' : 'text-warning-text'}
+      testId="trip-day-info"
+      contentTestId="trip-day-info-popover"
+    >
+      <div className="space-y-2" data-has-forecast={hasForecast ? 'true' : 'false'}>
+        {holidayNames && (
+          <p className="text-base font-bold text-error-text" data-testid="trip-day-holiday">
+            {holidayNames}
+          </p>
+        )}
+        {!hasForecast && (
+          <p className="text-sm font-semibold text-warning-text" data-testid="trip-day-no-forecast">
+            아직 이 날짜 예보가 없습니다
+          </p>
+        )}
+        <TripWeatherSummary
+          weather={weather}
+          weatherCards={weatherCards}
+          date={date}
+          label={`${dayLabel} 날씨`}
+          compact
+          onRefresh={onRefresh}
+          detailTarget={detailTarget}
+          detailOnMount={hasForecast}
+        />
+        <TripDayHeader day={day} showSummary={false} />
+      </div>
+    </InfoPopoverButton>
+  );
+}

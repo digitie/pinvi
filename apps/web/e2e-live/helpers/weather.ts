@@ -3,8 +3,11 @@
  * UI text/selectors cite PinVi main 620b6046:
  *  - apps/web/components/trips/TripWeatherSummary.tsx (status texts, group labels, testids)
  *  - apps/web/components/trips/TripDayHeader.tsx (rise/set testids + #615 pending wording)
- *  - apps/web/components/trips/TripDetail.tsx (day tab role=tab, aria-label `${n}일차`, 날짜 날씨 label)
- *  - apps/web/components/trips/TripPoiList.tsx (trip-poi-list, 장소 날씨 label)
+ *  - apps/web/components/trips/TripDetail.tsx (day tab role=tab, aria-label `${n}일차`)
+ *  - apps/web/components/trips/TripInfoPopovers.tsx (2026-12-12: day weather + rise/set moved into the
+ *    day ⓘ popover `trip-day-info-popover`, summary label `${dayLabel} 날씨`)
+ *  - apps/web/components/trips/TripPoiList.tsx (trip-poi-list; the `장소 날씨` line now renders only in
+ *    the shared read-only view — the trip detail rows keep just the PoiWeatherBadge)
  *  - packages/schemas/src/trip.ts (TripViewDay/weather schema)
  */
 import { expect, test, type Locator, type Page, type Response } from '@playwright/test';
@@ -13,6 +16,7 @@ import {
   deleteAllE2eTrips,
   deleteTrip,
   e2ePrefix,
+  openDayInfo,
   openPanel,
   requireEnv,
   waitForRequest,
@@ -31,7 +35,7 @@ export const TEXT = {
   retired: '장소 상태가 종료되어 날씨를 확인할 수 없습니다.',
   suppressed: '비공개 장소는 날씨를 확인할 수 없습니다.',
   missing: '장소 정보를 찾을 수 없어 날씨를 확인할 수 없습니다.',
-  dayLabel: '날짜 날씨',
+  /** Place weather line — shared read-only view only (removed from trip detail rows 2026-12-12). */
   poiLabel: '장소 날씨',
   group: { current: '현재', forecast: '예보', dust: '미세먼지', daily: '시간대별' },
   risePending: {
@@ -279,6 +283,16 @@ export async function openDay(page: Page, dayIndex: number): Promise<Locator> {
   return tab.locator('xpath=ancestor::article[1]');
 }
 
+/**
+ * Selects day `dayIndex` and opens its ⓘ popover (`trip-day-info-popover`, portaled to <body>) — the day
+ * weather summary and `trip-day-rise-set(-pending)` render only there since 2026-12-12. Pass the result
+ * to `daySection` / `riseSuccess` / `risePending`. Any click outside closes it; call again to reopen.
+ */
+export async function openDayWeather(page: Page, dayIndex: number): Promise<Locator> {
+  await openDay(page, dayIndex);
+  return openDayInfo(page, dayIndex);
+}
+
 /** Shared (read-only) view: tabs are plain buttons role=tab with text `${n}일차`; the header is a sibling, not inside an article. */
 export async function openSharedDay(page: Page, dayIndex: number): Promise<void> {
   const tab = page.getByRole('tab', { name: `${dayIndex}일차` });
@@ -287,7 +301,9 @@ export async function openSharedDay(page: Page, dayIndex: number): Promise<void>
   await expect(tab).toHaveAttribute('aria-selected', 'true');
 }
 
-export const daySection = (scope: Locator | Page) => scope.getByLabel(TEXT.dayLabel).first();
+/** Day weather summary/status — the `${dayLabel} 날씨` section; scope it to `openDayWeather(...)`. */
+export const DAY_WEATHER_LABEL = /^(?!장소 ).+ 날씨$/;
+export const daySection = (scope: Locator | Page) => scope.getByLabel(DAY_WEATHER_LABEL).first();
 export const poiRow = (scope: Locator | Page, name: string) =>
   scope.getByTestId('trip-poi-list').locator('li').filter({ hasText: name }).first();
 export const poiSection = (row: Locator) => row.getByLabel(TEXT.poiLabel).first();

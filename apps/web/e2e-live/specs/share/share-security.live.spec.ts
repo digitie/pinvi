@@ -2,7 +2,15 @@
  * SHR 보안 네거티브 — 토큰 유출(URL/Referer/WebSocket), 타인 여행 id, 비로그인 접근.
  */
 import { expect, test } from '@playwright/test';
-import { baseURL, createTrip, deleteTrip, loginAsUser, shot, waitForMapIdle } from '../../helpers/live';
+import {
+  baseURL,
+  createTrip,
+  deleteTrip,
+  loginAsUser,
+  realtimeStatus,
+  shot,
+  waitForMapIdle,
+} from '../../helpers/live';
 import {
   apiBaseFromPage,
   createShareLink,
@@ -93,7 +101,7 @@ test.describe('SHR 보안 네거티브 (desktop)', () => {
     page.on('request', (request) => requestUrls.push(request.url()));
 
     await gotoTrip(page, id, title);
-    await expect(page.getByTestId('trip-realtime-status')).toContainText('연결됨');
+    await expect(await realtimeStatus(page)).toContainText('연결됨'); // trip ⓘ popover (2026-12-12)
     expect(wsUrls.some((u) => /\/ws\/trips\//.test(u))).toBe(true);
     expect(wsUrls.filter((u) => /[?&]token=/.test(u))).toEqual([]);
     expect(wsUrls.filter((u) => /pinvi_access/.test(u))).toEqual([]);

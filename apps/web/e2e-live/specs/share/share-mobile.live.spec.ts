@@ -1,9 +1,18 @@
 /**
- * SHR 모바일(390x844) — 공유 페이지 레이아웃, 드로어에서 링크 만들기.
+ * SHR 모바일(390x844) — 공유 페이지 레이아웃, 시트에서 링크 만들기(2026-12-12: 시트는 열린 채로 시작).
  * mobile 프로젝트에서만 실행한다(데스크톱 프로젝트에서는 skip).
  */
 import { expect, test } from '@playwright/test';
-import { createTrip, deleteTrip, loginAsUser, searchAndAddPlace, shot, waitForMapIdle } from '../../helpers/live';
+import {
+  closePopover,
+  createTrip,
+  deleteTrip,
+  loginAsUser,
+  realtimeStatus,
+  searchAndAddPlace,
+  shot,
+  waitForMapIdle,
+} from '../../helpers/live';
 import {
   createShareLink,
   expectSharedReadOnly,
@@ -72,17 +81,19 @@ test.describe('SHR 모바일 (390x844)', () => {
     }
   });
 
-  test('SHR-014 모바일 드로어에서 공유 링크 만들기', async ({ page }) => {
+  test('SHR-014 모바일 시트에서 공유 링크 만들기', async ({ page }) => {
     const title = uniqueTitle('014');
     const { id } = await createTrip(page, { title, start: '2026-11-20', end: '2026-11-20' });
     created.push(id);
     await gotoTrip(page, id, title);
 
     await expect(page.getByTestId('trip-top-panel')).toBeVisible();
-    await expect(page.getByRole('tab', { name: '공유' })).toBeHidden();
-    await page.getByRole('button', { name: '패널 열기' }).click();
+    // 2026-12-12: the sheet starts open + expanded (list first), tabs visible without a tap
     await expect(page.getByTestId('trip-detail-panel')).toBeVisible();
-    await expect(page.getByTestId('trip-realtime-status')).toContainText(/실시간 .+ · 접속 \d+명/);
+    await expect(page.getByRole('tab', { name: '공유' })).toBeVisible();
+    // the realtime line moved into the trip ⓘ popover
+    await expect(await realtimeStatus(page)).toContainText(/실시간 .+ · 접속 \d+명/);
+    await closePopover(page);
     await page.getByRole('tab', { name: '공유' }).click();
     await expect(page.getByRole('tabpanel', { name: '공유' })).toBeVisible();
 
@@ -91,8 +102,8 @@ test.describe('SHR 모바일 (390x844)', () => {
     await expect(page.getByTestId('share-link-list')).toContainText('활성');
     await shot(page, 'SHR-014', '01-mobile-drawer-share');
 
-    // 드로어 닫기 → 지도가 다시 전면.
-    await page.getByRole('button', { name: '패널 닫기' }).first().click();
+    // 시트 닫기(헤더 토글이 유일한 닫기) → 지도가 다시 전면.
+    await page.getByRole('button', { name: '패널 닫기' }).click();
     await expect(page.getByTestId('trip-detail-panel')).toBeHidden();
   });
 });

@@ -588,8 +588,10 @@ export function detailPanel(page: Page): Locator {
  *    an instant `isVisible()` right after `goto` is always false;
  *  - desktop (≥1024): `aside#trip-detail-panel` is open by default; its toggle reads '패널 접기'
  *    (text, no aria-label) and only says '패널 열기' after a collapse;
- *  - mobile: the panel starts hidden; the header toggle has aria-label '패널 열기'.
+ *  - mobile: the panel starts open and expanded (list first, 2026-12-12); after a close the header
+ *    toggle has aria-label '패널 열기'.
  * Both toggles carry `aria-controls="trip-detail-panel"` + `aria-expanded`, which is what we key on.
+ * Idempotent — returns at once when the panel is already visible.
  */
 export async function openPanel(page: Page): Promise<void> {
   if (!/\/trips\/[0-9a-f-]{36}/i.test(page.url())) {
@@ -606,8 +608,8 @@ export async function openPanel(page: Page): Promise<void> {
 
 /**
  * Closes the trip-detail panel on the mobile layout through the header toggle
- * (`aria-controls="trip-detail-panel"`, aria-expanded=true). The drawer also has its own '패널 닫기'
- * button, so a role/name lookup is ambiguous (strict-mode violation on prod, 2026-11-03).
+ * (`aria-controls="trip-detail-panel"`, aria-expanded=true) — the only close control since the sheet's
+ * own X was removed (2026-12-12).
  */
 export async function closePanel(page: Page): Promise<void> {
   const panel = detailPanel(page);
@@ -616,6 +618,90 @@ export async function closePanel(page: Page): Promise<void> {
   if ((await toggle.count()) === 0) return; // desktop: panel is permanently laid out, nothing to close
   await toggle.click();
   await expect(panel).toBeHidden();
+}
+
+/**
+ * Mobile trip detail starts with the sheet open AND expanded over the map (list first, 2026-12-12).
+ * Map-centric mobile checks call this right after `goto('/trips/<id>')` to close the sheet the way a
+ * user would (header toggle). No-op on the desktop layout (≥1024px), where the '패널 접기' toggle would
+ * otherwise collapse the side panel.
+ */
+export async function revealTripMap(page: Page): Promise<void> {
+  const vp = page.viewportSize();
+  if (!vp || vp.width >= 1024) return;
+  await expect(page.getByTestId('trip-detail-shell')).toBeVisible({ timeout: 45_000 });
+  // wait for hydration: the mobile header toggle only exists once the mobile layout is chosen
+  await expect(page.locator('button[aria-controls="trip-detail-panel"][aria-expanded]:visible').first()).toBeVisible();
+  await closePanel(page);
+}
+
+/**
+ * Opens the trip "⋯" menu (`trip-actions-menu`, aria-label '여행 메뉴' — TripActions `menuOnEdit`) and
+ * returns its content (`trip-actions`: 여행 편집 / 여행 복사 / 여행 삭제 → 삭제 확인 + 취소). The menu
+ * sits in the desktop header or the mobile sheet header; its popover is portaled to <body>.
+ */
+export async function openTripMenu(page: Page): Promise<Locator> {
+  await openPanel(page);
+  const menu = page.getByTestId('trip-actions');
+  if (await menu.isVisible()) return menu;
+  await page.getByTestId('trip-actions-menu').filter({ visible: true }).first().click();
+  await expect(menu).toBeVisible();
+  return menu;
+}
+
+/**
+ * Opens the trip ⓘ popover (`trip-info`, aria-label '여행 정보') and returns its content
+ * (`trip-info-popover`: `trip-realtime-status` "실시간 {label} · 접속 N명", `trip-realtime-reconnect`,
+ * 기간/일수/지역/상태/업데이트). Portaled to <body>.
+ */
+export async function openTripInfo(page: Page): Promise<Locator> {
+  await openPanel(page);
+  const popover = page.getByTestId('trip-info-popover');
+  if (await popover.isVisible()) return popover;
+  await page.getByTestId('trip-info').filter({ visible: true }).first().click();
+  await expect(popover).toBeVisible();
+  return popover;
+}
+
+/** The realtime status line inside the trip ⓘ popover (opens the popover first). */
+export async function realtimeStatus(page: Page): Promise<Locator> {
+  return (await openTripInfo(page)).getByTestId('trip-realtime-status');
+}
+
+/**
+ * Opens day `dayIndex`'s "⋯" menu (`trip-day-menu`, aria-label `N일차 메뉴`) — it holds the
+ * `trip-day-rename` ('일자 편집') and `trip-day-delete` ('일자 삭제') menuitems. Returns the menu
+ * content (portaled to <body>).
+ */
+export async function openDayMenu(page: Page, dayIndex: number): Promise<Locator> {
+  await openPanel(page);
+  const trigger = page.getByRole('button', { name: `${dayIndex}일차 메뉴`, exact: true });
+  const content = page.getByRole('dialog', { name: `${dayIndex}일차 메뉴`, exact: true });
+  if (await content.isVisible()) return content;
+  await trigger.click();
+  await expect(content).toBeVisible();
+  return content;
+}
+
+/**
+ * Opens day `dayIndex`'s ⓘ popover (`trip-day-info`, aria-label `N일차 날씨·일출일몰`) and returns its
+ * content (`trip-day-info-popover`: the day TripWeatherSummary labelled `<dayLabel> 날씨` plus
+ * `trip-day-rise-set` / `trip-day-rise-set-pending`). Portaled to <body>, so it is NOT inside the day
+ * row article.
+ */
+export async function openDayInfo(page: Page, dayIndex: number): Promise<Locator> {
+  await openPanel(page);
+  const trigger = page.getByRole('button', { name: `${dayIndex}일차 날씨·일출일몰`, exact: true });
+  const content = page.getByRole('dialog', { name: `${dayIndex}일차 날씨·일출일몰`, exact: true });
+  if (await content.isVisible()) return content;
+  await trigger.click();
+  await expect(content).toBeVisible();
+  return content;
+}
+
+/** Closes whichever ⋯/ⓘ popover is open (Radix dismisses on Escape). */
+export async function closePopover(page: Page): Promise<void> {
+  await page.keyboard.press('Escape');
 }
 
 export type TripTab = '일정' | '파일' | '공유' | '동행' | '댓글';

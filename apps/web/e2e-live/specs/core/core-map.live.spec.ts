@@ -15,6 +15,7 @@ import {
   gotoTolerant,
   loginAsUser,
   openFeatureDetailFromPopup,
+  revealTripMap,
   searchAndAddPlace,
   shot,
 } from '../../helpers/live';
@@ -277,6 +278,7 @@ test.describe('CORE map — trip map first render & fit (#613/#619)', () => {
     tripId = await seedTwoPinTrip(page, 'CORE-011');
     await page.goto(`/trips/${tripId}`);
     await waitForMapCanvas(page);
+    await revealTripMap(page); // mobile: the sheet starts expanded over the map (2026-12-12)
     const t0 = Date.now();
     await expect(tripPins(page)).toHaveCount(2, { timeout: 15_000 });
     annotate(testInfo, 'metric', `pins visible after ${Date.now() - t0}ms post-canvas`);
@@ -289,6 +291,7 @@ test.describe('CORE map — trip map first render & fit (#613/#619)', () => {
     tripId = await seedTwoPinTrip(page, 'CORE-012');
     await page.goto(`/trips/${tripId}`);
     await waitForMapCanvas(page);
+    await revealTripMap(page); // mobile: the sheet starts expanded over the map (2026-12-12)
     const pins = tripPins(page);
     await expect(pins).toHaveCount(2, { timeout: 15_000 });
     // let the transport status arrive and the "fit once more under the panel" effect settle

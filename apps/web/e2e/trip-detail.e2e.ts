@@ -1,4 +1,11 @@
 import { expect, test, type Page } from './fixtures';
+import {
+  clickDayRename,
+  closeMobileTripPanel,
+  openDayInfo,
+  openMobileTripPanel,
+  realtimeStatus,
+} from './tripUi';
 
 const tripId = '11111111-1111-4111-8111-111111111111';
 const userId = '22222222-2222-4222-8222-222222222222';
@@ -416,6 +423,10 @@ async function expectMobileSheetLayout(page: Page) {
 
   await expect(panel).toBeVisible();
   await expect(map).toBeVisible();
+  // 2026-12-12: the sheet opens expanded (list first) — shrink it to the half-height sheet first.
+  const shrink = page.getByRole('button', { name: '패널 줄이기' });
+  if (await shrink.isVisible()) await shrink.click();
+  await expect(page.getByRole('button', { name: '패널 펼치기' })).toBeVisible();
 
   const panelBox = (await panel.boundingBox())!;
   const mapBox = (await map.boundingBox())!;
@@ -518,7 +529,7 @@ test('trip 상세가 TripView를 받아 헤더·POI·협업 섹션을 렌더링�
   await expect(page.getByTestId('trip-layer-list')).not.toContainText('일정 레이어');
   await expect(page.getByTestId('trip-layer-list')).not.toContainText('장소 추가');
   await expect(page.getByRole('tab', { name: '1일차' })).toBeVisible();
-  await expect(page.getByRole('checkbox', { name: '1일차 표시' })).toBeChecked();
+  await expect(page.getByRole('checkbox', { name: '1일차 지도 표시' })).toBeChecked();
   await expect(page.getByTestId('trip-map-place-search')).toBeVisible();
   await expect(page.getByTestId('trip-detail-map').locator('aside')).toHaveCount(0);
   await expect(page.getByTestId('trip-poi-list')).toContainText('해운대 해수욕장');
@@ -539,7 +550,10 @@ test('trip 상세가 공휴일인 일자를 날짜 UI에 표시한다', async ({
   await page.goto(`/trips/${tripId}`);
 
   await expect(page.getByTestId('trip-top-panel')).toContainText('공휴일 · 광복절');
-  await expect(page.getByTestId('trip-day-holiday')).toContainText('공휴일 · 광복절');
+  // 특일 이름은 일자 ⓘ 팝업 맨 위(이름만, 2026-12-12)
+  await page.getByTestId('trip-day-info').first().click();
+  await expect(page.getByTestId('trip-day-holiday')).toHaveText('광복절');
+  await page.keyboard.press('Escape');
 });
 
 test.describe('Samsung Internet 모바일 상세 레이아웃', () => {
@@ -559,10 +573,14 @@ test.describe('Samsung Internet 모바일 상세 레이아웃', () => {
 
     await page.goto(`/trips/${tripId}`);
 
+    // 2026-12-12: the sheet starts open and expanded (list first); the header toggle closes it.
+    await expect(page.getByTestId('trip-detail-panel')).toBeVisible();
+    await expect(page.getByRole('button', { name: '패널 펼치기' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: '패널 줄이기' })).toBeVisible();
+    await expect(page.getByRole('button', { name: '패널 접기' })).toBeHidden();
+    await closeMobileTripPanel(page);
     await expectMobileMapFirstLayout(page);
     await expect(page.getByRole('button', { name: '패널 열기' })).toBeVisible();
-    await expect(page.getByRole('button', { name: '패널 접기' })).toBeHidden();
-    await expect(page.getByTestId('trip-detail-panel')).toBeHidden();
     await expect(page.getByTestId('trip-detail-map')).toBeVisible();
     await page.getByRole('button', { name: '패널 열기' }).click();
     await expectMobileSheetLayout(page);
@@ -570,14 +588,23 @@ test.describe('Samsung Internet 모바일 상세 레이아웃', () => {
     await expect(page.getByTestId('trip-detail-panel')).not.toContainText('Day plan');
     await expect(page.getByTestId('trip-detail-panel')).not.toContainText('지도 레이어');
     await expect(page.getByTestId('trip-detail-panel')).not.toContainText('장소 추가');
-    await expect(page.getByTestId('trip-add-day-drawer')).toBeVisible();
+    // one add-day row at the end of the day list (the drawer/header buttons were removed)
+    await expect(page.getByTestId('trip-add-day')).toBeVisible();
+    await expect(page.getByTestId('trip-add-day-drawer')).toHaveCount(0);
     await expect(page.getByTestId('trip-add-layer')).toHaveCount(0);
     await expect(page.getByTestId('trip-layer-list')).not.toContainText('이름 변경');
-    const drawerAddBox = await page.getByTestId('trip-add-day-drawer').boundingBox();
+    // the sheet header is one row: tabs + ⓘ + ⋯ + expand (no date line, no X)
+    const sheetHeader = page.getByTestId('trip-panel-sheet-header');
+    await expect(sheetHeader.getByRole('tablist', { name: '여행 작업 탭' })).toBeVisible();
+    await expect(sheetHeader.getByTestId('trip-info')).toBeVisible();
+    await expect(sheetHeader.getByTestId('trip-actions-menu')).toBeVisible();
+    await expect(sheetHeader.getByTestId('trip-panel-expand')).toBeVisible();
+    await expect(page.getByTestId('trip-detail-panel').getByRole('button', { name: '패널 닫기' })).toHaveCount(0);
+    const addDayBox = await page.getByTestId('trip-add-day').boundingBox();
     const tabsBox = await page.getByRole('tablist', { name: '여행 작업 탭' }).boundingBox();
-    expect(drawerAddBox).not.toBeNull();
+    expect(addDayBox).not.toBeNull();
     expect(tabsBox).not.toBeNull();
-    expect(drawerAddBox?.y ?? 999).toBeLessThan(tabsBox?.y ?? 0);
+    expect(addDayBox?.y ?? 0).toBeGreaterThan(tabsBox?.y ?? 999);
     await page
       .getByRole('button', { name: /해운대 해수욕장/ })
       .first()
@@ -600,7 +627,7 @@ test('상세 지도는 왼쪽 일자 레이어 표시 상태만 반영하고 오
     `[data-testid="trip-map-marker-style"][data-poi-id="${snapshotPoiId}"]`,
   );
   await expect(secondMarker).toHaveText('감천문화마을');
-  await page.getByRole('checkbox', { name: '2일차 표시' }).uncheck();
+  await page.getByRole('checkbox', { name: '2일차 지도 표시' }).uncheck();
   await expect(secondMarker).toHaveCount(0);
   await expect(page.getByTestId('trip-detail-map').locator('aside')).toHaveCount(0);
 });
@@ -997,7 +1024,9 @@ test('검색 결과로 장소를 추가하면 느린 재조회를 기다리지 �
   }
 });
 
-test('여행 기간보다 많은 일자는 추가할 수 없다', async ({ page }) => {
+test('종료일을 넘는 일자 추가는 막지 않는다 — 서버가 7일 상한 안에서 종료일을 늘린다', async ({
+  page,
+}) => {
   await mockTripDetailRoutes(page, {
     ...TRIP_VIEW,
     trip: {
@@ -1009,10 +1038,45 @@ test('여행 기간보다 많은 일자는 추가할 수 없다', async ({ page 
 
   await page.goto(`/trips/${tripId}`);
 
-  await expect(page.getByTestId('trip-add-layer')).toBeDisabled();
-  await expect(page.getByTestId('trip-top-panel')).toContainText(
-    '여행 기간은 최대 1일입니다. 기간을 먼저 늘려주세요.',
-  );
+  const addDay = page.getByTestId('trip-add-day');
+  await expect(addDay).toContainText('2일차 추가');
+  await expect(addDay).toContainText('1/7일');
+  await expect(addDay).toBeEnabled();
+  await expect(addDay).not.toHaveAttribute('aria-disabled', 'true');
+  await expect(page.getByTestId('trip-add-day-hint')).toHaveCount(0);
+});
+
+test('7일 상한에 닿으면 일자 추가 줄은 aria-disabled이고 누르면 이유를 보인다', async ({ page }) => {
+  const days = Array.from({ length: 7 }, (_, index) => {
+    const date = `2026-07-0${index + 1}`;
+    return { ...BASE_MARKER_DAY, day_index: index + 1, date, effective_date: date, title: null, pois: [] };
+  });
+  let posted = 0;
+  page.on('request', (request) => {
+    if (request.method() === 'POST' && /\/trips\/[0-9a-f-]{36}\/days$/.test(request.url())) {
+      posted += 1;
+    }
+  });
+  await mockTripDetailRoutes(page, {
+    ...TRIP_VIEW,
+    trip: { ...TRIP_VIEW.trip, start_date: '2026-07-01', end_date: '2026-07-07' },
+    days,
+  });
+
+  await page.goto(`/trips/${tripId}`);
+
+  const addDay = page.getByTestId('trip-add-day');
+  await expect(addDay).toContainText('8일차 추가');
+  await expect(addDay).toContainText('7/7일');
+  // aria-disabled (not disabled) so the click can show why
+  await expect(addDay).toHaveAttribute('aria-disabled', 'true');
+  // Playwright treats aria-disabled as not enabled — force the click to reach the hint handler
+  await addDay.click({ force: true });
+  const hint = page.getByTestId('trip-add-day-hint');
+  await expect(hint).toHaveAttribute('role', 'status');
+  await expect(hint).toHaveText('여행은 최대 7일까지 만들 수 있어요.');
+  await expect(addDay).toHaveAttribute('aria-describedby', 'trip-add-day-hint');
+  expect(posted).toBe(0);
 });
 
 test('여행 기간이 올바르지 않으면 일자를 추가할 수 없다', async ({ page }) => {
@@ -1028,8 +1092,10 @@ test('여행 기간이 올바르지 않으면 일자를 추가할 수 없다', a
 
   await page.goto(`/trips/${tripId}`);
 
-  await expect(page.getByTestId('trip-add-layer')).toBeDisabled();
-  await expect(page.getByTestId('trip-top-panel')).toContainText(
+  const addDay = page.getByTestId('trip-add-day');
+  await expect(addDay).toHaveAttribute('aria-disabled', 'true');
+  await addDay.click({ force: true }); // aria-disabled → force
+  await expect(page.getByTestId('trip-add-day-hint')).toHaveText(
     '종료일이 시작일보다 빠릅니다. 여행 기간을 먼저 수정해주세요.',
   );
 });
@@ -1074,7 +1140,7 @@ test('날짜가 없는 여행도 Day Plan 내부 버튼으로 일자를 추가�
   await expect(page.getByTestId('trip-layer-list')).not.toContainText('아직');
   await expect(page.getByTestId('trip-detail-panel')).not.toContainText('Day plan');
   await expect(page.getByTestId('trip-layer-list')).not.toContainText('일정 레이어');
-  await page.getByTestId('trip-add-layer').click();
+  await page.getByTestId('trip-add-day').click();
   await expect(page.getByRole('tab', { name: '1일차' })).toBeVisible();
   await expect(page.getByTestId('trip-layer-list')).toContainText('미정');
 });
@@ -1137,8 +1203,8 @@ test('삭제로 비어 있는 가장 빠른 일자를 다시 생성한다', asyn
   await page.goto(`/trips/${tripId}`);
 
   await expect(page.getByTestId('trip-layer-list')).not.toContainText('1일차');
-  await expect(page.getByTestId('trip-add-layer')).toContainText('1일차 추가');
-  await page.getByTestId('trip-add-layer').click();
+  await expect(page.getByTestId('trip-add-day')).toContainText('1일차 추가');
+  await page.getByTestId('trip-add-day').click();
   await expect(page.getByRole('tab', { name: '1일차' })).toBeVisible();
   expect(createdBody).toMatchObject({ day_index: 1, date: '2026-07-01' });
 });
@@ -1176,11 +1242,11 @@ test('일자 설정에서 날짜를 수정할 수 있다', async ({ page }) => {
 
   await page.goto(`/trips/${tripId}`);
 
-  await page.getByTestId('trip-day-rename').click();
+  await clickDayRename(page); // ⋯ day menu → 일자 편집
   await page.locator('#trip-day-date-input').fill('2026-07-02');
   await page.getByRole('button', { name: '저장' }).click();
 
-  await expect(page.getByTestId('trip-layer-list')).toContainText('2026년 7월 2일');
+  await expect(page.getByTestId('trip-layer-list')).toContainText('7월 2일'); // heading drops the year
   expect(patchedBody).toMatchObject({ date: '2026-07-02' });
 });
 
@@ -1206,7 +1272,7 @@ test('일자 설정 저장이 실패하면 다이얼로그가 열린 채 모달 
   await mockTripDetailRoutes(page, () => currentView);
 
   await page.goto(`/trips/${tripId}`);
-  await page.getByTestId('trip-day-rename').click();
+  await clickDayRename(page); // ⋯ day menu → 일자 편집
   await page.locator('#trip-day-title-input').fill('바뀐 이름');
   await page.getByRole('button', { name: '저장' }).click();
 
@@ -1237,7 +1303,7 @@ test('일자 설정 오류는 그 다이얼로그 세션에서만 보인다', as
   await mockTripDetailRoutes(page, () => currentView);
 
   await page.goto(`/trips/${tripId}`);
-  await page.getByTestId('trip-day-rename').click();
+  await clickDayRename(page); // ⋯ day menu → 일자 편집
   await page.locator('#trip-day-title-input').fill('바뀐 이름');
   await page.getByRole('button', { name: '저장' }).click();
   await expect(page.getByTestId('trip-day-settings-error')).toBeVisible();
@@ -1245,7 +1311,7 @@ test('일자 설정 오류는 그 다이얼로그 세션에서만 보인다', as
   // 닫았다 다시 열면 오류는 남아 있지 않다.
   await page.getByRole('button', { name: '취소' }).click();
   await expect(page.getByTestId('trip-day-title-dialog')).toHaveCount(0);
-  await page.getByTestId('trip-day-rename').click();
+  await clickDayRename(page); // ⋯ day menu → 일자 편집
   await expect(page.getByTestId('trip-day-settings-error')).toHaveCount(0);
   await expect(page.locator('#trip-day-title-input')).toHaveValue('첫날');
 });
@@ -1274,7 +1340,7 @@ test('일자 설정은 연 시점 version으로 저장해 동시 변경을 409�
   await mockTripDetailRoutes(page, () => currentView);
 
   await page.goto(`/trips/${tripId}`);
-  await page.getByTestId('trip-day-rename').click();
+  await clickDayRename(page); // ⋯ day menu → 일자 편집
   await page.locator('#trip-day-title-input').fill('내가 쓴 이름');
 
   // 다이얼로그가 열려 있는 동안 다른 사용자가 바꾼 상태(version 2)가 서버에 반영된다.
@@ -1338,7 +1404,7 @@ test('일자 설정 409 뒤 한 번 더 저장하면 최신 version으로 덮어
   await mockTripDetailRoutes(page, () => currentView);
 
   await page.goto(`/trips/${tripId}`);
-  await page.getByTestId('trip-day-rename').click();
+  await clickDayRename(page); // ⋯ day menu → 일자 편집
   await page.locator('#trip-day-title-input').fill('내가 쓴 이름');
   await page.getByRole('button', { name: '저장' }).click();
 
@@ -1352,7 +1418,7 @@ test('일자 설정 409 뒤 한 번 더 저장하면 최신 version으로 덮어
   expect(ifMatchHeaders).toEqual(['1', '2']);
 });
 
-test('Day Plan 안에서 날짜·장소 파일과 날짜에 맞는 날씨를 보여준다', async ({ page }) => {
+test('Day Plan 안에서 날짜·장소 파일을, 일자 ⓘ에서 날짜에 맞는 날씨를 보여준다', async ({ page }) => {
   const weatherRequests: URL[] = [];
   const weatherCardKey = 'weather-card:haeundae';
   const weatherCard = {
@@ -1444,10 +1510,12 @@ test('Day Plan 안에서 날짜·장소 파일과 날짜에 맞는 날씨를 보
   await expect(plan).toContainText('day-plan.pdf');
   await page.getByRole('button', { name: '장소 파일 목록 열기' }).click();
   await expect(plan).toContainText('ticket.jpg');
-  await expect(plan).toContainText('현재');
-  await expect(plan).toContainText('예보');
-  await expect(plan).toContainText('미세먼지');
-  await expect(plan).not.toContainText('99℃');
+  // 2026-12-12: the date weather moved from the day body into the day ⓘ popover
+  const dayInfo = await openDayInfo(page, '1일차');
+  await expect(dayInfo).toContainText('현재');
+  await expect(dayInfo).toContainText('예보');
+  await expect(dayInfo).toContainText('미세먼지');
+  await expect(dayInfo).not.toContainText('99℃');
   expect(weatherRequests).toHaveLength(0);
 });
 
@@ -1457,7 +1525,7 @@ test('실시간 권한 상실 close는 안내와 여행 목록 이동 링크를 
 
   await page.goto(`/trips/${tripId}`);
 
-  await expect(page.getByTestId('trip-realtime-status')).toContainText('권한 없음');
+  await expect(await realtimeStatus(page)).toContainText('권한 없음'); // trip ⓘ popover
   await expect(page.getByTestId('trip-realtime-permission-lost')).toContainText(
     '여행 접근 권한이 사라져 실시간 연결을 종료했습니다.',
   );
@@ -1473,7 +1541,7 @@ test('실시간 rate limit close는 backoff 안내를 보여준다', async ({ pa
 
   await page.goto(`/trips/${tripId}`);
 
-  await expect(page.getByTestId('trip-realtime-status')).toContainText(/속도 제한|재연결 대기/);
+  await expect(await realtimeStatus(page)).toContainText(/속도 제한|재연결 대기/); // trip ⓘ popover
   await expect(page.getByTestId('trip-realtime-backoff-notice')).toContainText(
     '실시간 연결을 잠시 늦춰 다시 시도합니다.',
   );
@@ -1604,6 +1672,7 @@ test.describe('모바일 지도 오버레이', () => {
     await mockTransportEnabled(page);
 
     await page.goto(`/trips/${tripId}`);
+    await closeMobileTripPanel(page); // the sheet starts expanded over the map (2026-12-12)
 
     await expect(page.getByTestId('trip-detail-map')).toBeVisible();
     await expectSearchNotCoveredByTransport(page);
@@ -1616,6 +1685,7 @@ test.describe('모바일 지도 오버레이', () => {
     await mockTransportEnabled(page);
 
     await page.goto(`/trips/${tripId}`);
+    await closeMobileTripPanel(page); // the sheet starts expanded over the map (2026-12-12)
 
     const search = page.getByTestId('trip-map-place-search');
     const form = search.getByRole('search', { name: '지도 검색' });
@@ -1946,6 +2016,7 @@ test.describe('가로 휴대폰 여행 지도 오버레이 높이', () => {
       });
     });
     await page.goto(`/trips/${tripId}`);
+    await closeMobileTripPanel(page); // the sheet starts expanded over the map (2026-12-12)
 
     await page.getByTestId('transport-layer-toggle-fuel_station').click();
     await page.getByTestId('transport-layer-toggle-highway_incident').click();
@@ -2020,6 +2091,7 @@ test.describe('모바일 여행 지도 교통 결과(#712)', () => {
     });
 
     await page.goto(`/trips/${tripId}`);
+    await closeMobileTripPanel(page); // the sheet starts expanded over the map (2026-12-12)
     await expect(page.locator('.maplibregl-canvas').first()).toBeVisible({ timeout: 20_000 });
     await expect(page.getByTestId('map-filter-chips')).toBeVisible();
     await page.waitForTimeout(1_000);
@@ -2202,7 +2274,7 @@ test.describe('모바일 지도 비율·목록 탭 가운데·내 위치(2026-11
     });
     await stubTilesInCanvasMode(page);
     await page.goto(`/trips/${tripId}`);
-    await page.getByRole('button', { name: '패널 열기' }).click();
+    await openMobileTripPanel(page); // already open on load since 2026-12-12
     await expectMobileSheetLayout(page);
     const target = LONG_PANEL_POIS[0]!;
     await page
@@ -2252,6 +2324,7 @@ test.describe('모바일 지도 비율·목록 탭 가운데·내 위치(2026-11
   }) => {
     await mockTripDetailRoutes(page);
     await page.goto(`/trips/${tripId}`);
+    await closeMobileTripPanel(page); // the sheet starts expanded over the map (2026-12-12)
     const button = page.getByTestId('map-my-location');
     await expect(button).toBeVisible();
     const before = (await button.boundingBox())!;
@@ -2305,6 +2378,7 @@ test.describe('모바일 지도 비율·목록 탭 가운데·내 위치(2026-11
     });
     await mockTripDetailRoutes(page);
     await page.goto(`/trips/${tripId}`);
+    await closeMobileTripPanel(page); // the sheet starts expanded over the map (2026-12-12)
     const button = page.getByTestId('map-my-location');
     await expect(button).toHaveAttribute('data-follow-mode', 'off');
     const box = (await button.boundingBox())!;
@@ -2382,7 +2456,7 @@ test.describe('장소 정보 패널 소개 갤러리·이용 안내 — 360px(AD
     });
     await stubTilesInCanvasMode(page);
     await page.goto(`/trips/${tripId}`);
-    await page.getByRole('button', { name: '패널 열기' }).click();
+    await openMobileTripPanel(page); // already open on load since 2026-12-12
     await page
       .getByRole('button', { name: /해운대 해수욕장/ })
       .first()
@@ -2564,7 +2638,10 @@ test.describe('장소를 다른 일자로 옮기기', () => {
       "'해운대 해수욕장'을(를) 2일차로 옮겼어요.",
     );
     await expect(rows).toHaveCount(1);
-    await expect(page.getByRole('tab', { name: '2일차', exact: true })).toContainText('2곳');
+    // the 'N곳' chip was removed from day rows (2026-12-12) — the moved place shows in the collapsed preview
+    await expect(
+      page.locator('[data-testid="trip-day-row"][data-day-index="2"]'),
+    ).toContainText('해운대 해수욕장');
   });
 
   test('빈 일자와 접힌 일자 미리보기 줄 앞에도 놓을 수 있다', async ({ page }) => {

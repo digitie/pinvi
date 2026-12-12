@@ -144,6 +144,10 @@ test.describe('CORE map markers', () => {
     test.skip(!isMobileViewport(page), 'mobile project only (390x844)');
     await waitForMapCanvas(page);
     await openPanel(page);
+    // 2026-12-12: the sheet opens expanded (list first) — shrink it to the half-height sheet first
+    const shrink = page.getByRole('button', { name: '패널 줄이기' });
+    if (await shrink.isVisible()) await shrink.click();
+    await expect(page.getByRole('button', { name: '패널 펼치기' })).toBeVisible();
     const panel = (await page.getByTestId('trip-detail-panel').boundingBox()) as Box;
     const map = (await page.getByTestId('trip-detail-map').boundingBox()) as Box;
     const top = (await page.getByTestId('trip-top-panel').boundingBox()) as Box;

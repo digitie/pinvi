@@ -245,16 +245,16 @@
   spec: specs/share/share-mobile.live.spec.ts#SHR-013
 
 - id: SHR-014
-  title: 모바일 드로어('패널 열기')에서 공유 링크 만들기
+  title: 모바일 시트(열린 채 시작)에서 공유 링크 만들기
   priority: P2
   tags: [mobile, mutating, share]
   preconditions:
     - account: test@test.com (user)
   data_sources: []
   steps:
-    - 390x844로 상세 진입 → '패널 열기' → '공유' 탭 → '링크 만들기' → '패널 닫기'
+    - 390x844로 상세 진입(시트가 열리고 펼친 채 시작) → 시트 ⓘ '여행 정보'로 실시간 상태 확인 → '공유' 탭 → '링크 만들기' → 헤더 '패널 닫기'
   expected:
-    - 드로어 열기 전 '공유' 탭 비가시, 열면 trip-detail-panel + 실시간 상태 표시
+    - 진입 직후 trip-detail-panel·'공유' 탭 보임, ⓘ 팝업 trip-realtime-status '실시간 … · 접속 N명'
     - 배너 생성, 목록 '활성'; 닫으면 패널 숨김
   cleanup:
     - 여행 삭제
@@ -285,7 +285,7 @@
     - account: test@test.com (user)
   data_sources: []
   steps:
-    - 링크 생성 → 헤더 '삭제' → '삭제 확인'(trip-delete-confirm) → /trips 복귀 → 새 컨텍스트로 링크 열기
+    - 링크 생성 → ⋯ '여행 메뉴' → '여행 삭제' → '삭제 확인'(trip-delete-confirm) → /trips 복귀 → 새 컨텍스트로 링크 열기
   expected:
     - API 404; alert에 '여행을 찾을 수 없습니다'(토큰은 살아 있지만 trip.deleted_at)
     - 제목 미노출
@@ -403,7 +403,7 @@
     - account: test@test.com (user)
   data_sources: []
   steps:
-    - 상세 진입(모바일은 드로어 열기) → trip-realtime-status 확인 → 같은 계정 두 번째 컨텍스트 진입
+    - 상세 진입 → 여행 ⓘ('여행 정보', trip-info) 팝업의 trip-realtime-status 확인 → 같은 계정 두 번째 컨텍스트 진입
   expected:
     - "'실시간 연결됨' + /접속 \\d+명/, /ws/trips/{id} 소켓 생성, '다시 연결' 버튼 없음"
     - 두 번째 컨텍스트도 '연결됨', 첫 화면 상태 유지
@@ -491,7 +491,7 @@
   data_sources: []
   steps:
     - "소유자: 링크 1개 생성, test2를 '보기 전용'으로 초대"
-    - "test2: 상세 진입 → '공유' 탭 → '링크 만들기' → '편집' → 제목 변경 → 저장 → (거부) 취소로 닫기 → '동행' 탭"
+    - "test2: 상세 진입(ⓘ 팝업 실시간 연결됨) → '공유' 탭 → '링크 만들기' → ⋯ '여행 메뉴' → '여행 편집' → 제목 변경 → 저장 → (거부) 취소로 닫기 → '동행' 탭"
   expected:
     - test2 상세 로드·실시간 연결됨; share-link-list 비어 있음(include_management=False)
     - "'링크 만들기' → alert '여행 소유자만 수행할 수 있습니다'; 편집 저장 → alert '이 여행을 편집할 권한이 없습니다', 다이얼로그를 닫은 뒤 제목 heading 불변(#732 Radix 모달은 열린 동안 배경을 aria-hidden)"
@@ -509,7 +509,7 @@
     - test2 두 번째 신원
   data_sources: []
   steps:
-    - test2를 '편집자'로 초대 → test2가 '편집'으로 제목 변경 → '공유' 링크 생성 시도 → '동행' 초대 시도
+    - test2를 '편집자'로 초대 → test2가 ⋯ '여행 편집'으로 제목 변경 → '공유' 링크 생성 시도 → '동행' 초대 시도
   expected:
     - test2·소유자 양쪽 h1에 새 제목(소유자는 trip.updated 이벤트로 갱신)
     - 링크 생성/초대 모두 '여행 소유자만 수행할 수 있습니다'
@@ -544,7 +544,7 @@
     - data: Map에 경주 불국사 feature(heritage)
   data_sources: [map:heritage]
   steps:
-    - 2일 여행 + 1일차 '경주 불국사' → 헤더 '복사' → 새 상세로 이동 → '공유'·'동행' 탭 → 원본 재방문
+    - 2일 여행 + 1일차 '경주 불국사' → ⋯ '여행 메뉴' → '여행 복사' → 새 상세로 이동 → '공유'·'동행' 탭 → 원본 재방문
   expected:
     - URL이 새 trip id, h1 '<제목> copy', 상태 '초안', '2일 · 1개 장소', 일자 목록에 불국사
     - 복사본 share-link-list/companion-list 없음; 원본 '2일 · 1개 장소' 유지

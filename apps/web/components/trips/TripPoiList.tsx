@@ -263,7 +263,7 @@ export function TripPoiList({
                       <span
                         // 마커 팔레트 인라인 색 위 순번이라 순백이 맞다(T-313 예외).
                         // eslint-disable-next-line no-restricted-syntax
-                        className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-bold text-white"
+                        className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-sm font-bold text-white"
                         // ADR-055: 지도 핀과 동일한 서버 계산 display_marker_color로 뱃지 색을 맞춘다(parity).
                         style={{
                           backgroundColor: paletteHex(poi.display_marker_color ?? poi.marker_color),
@@ -274,7 +274,7 @@ export function TripPoiList({
                       </span>
                       <span className="min-w-0 flex-1">
                         <span className="flex items-center gap-1.5">
-                          <span className="truncate text-sm font-semibold text-ink">
+                          <span className="truncate text-base font-semibold text-ink">
                             {poi.title ?? poi.feature_id ?? '장소'}
                           </span>
                           {(poi.feature_resolution_state === 'missing' ||

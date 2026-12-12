@@ -4,33 +4,54 @@ import { AlertTriangle, Sunrise, Sunset } from 'lucide-react';
 import type { TripDayHoliday, TripViewDay } from '@pinvi/schemas';
 import { formatKstTime, formatTripDate, tripDayTone, tripWeekday } from '@/lib/tripDateLabels';
 
+const MONTH_DAY = new Intl.DateTimeFormat('ko-KR', {
+  month: 'long',
+  day: 'numeric',
+  timeZone: 'UTC',
+});
+
 /**
- * 날짜 + 요일 — 일요일·공휴일은 빨강, 토요일은 파랑(달력 관례, 2026-11-16 소유자 요청 17).
- * 공휴일 이름은 호출부가 따로 뱃지로 보인다(KASI 특일 `is_holiday`, PinVi ETL `kasi_special_days_job`).
+ * 날짜 + 요일 — 공휴일·주말(토·일)은 빨강(2026-12-12 소유자 요청: 주말이면 빨간색).
+ * 공휴일 이름은 호출부가 따로 보인다(KASI 특일 `is_holiday`, PinVi ETL `kasi_special_days_job`).
+ *
+ * `heading`이면 연도 없이 `12월 25일 (금)`으로 줄이고, 빨간 날은 날짜 전체를 빨갛게 칠한다(일자 머리글).
  */
 export function TripDayDateLabel({
   value,
   holidays,
   className,
+  heading = false,
 }: {
   value: string | null;
   holidays?: TripDayHoliday[];
   className?: string;
+  heading?: boolean;
 }) {
   const weekday = tripWeekday(value);
   const tone = tripDayTone(value, holidays);
+  const red = tone === 'holiday' || tone === 'saturday';
+  if (heading) {
+    return (
+      <span
+        className={[className, red ? 'text-error-text' : null].filter(Boolean).join(' ')}
+        data-testid="trip-day-date"
+        data-day-tone={tone ?? undefined}
+      >
+        {value && weekday ? MONTH_DAY.format(new Date(value)) : formatTripDate(value)}
+        {weekday && (
+          <span className="ml-1" data-testid="trip-day-weekday">
+            ({weekday.label})
+          </span>
+        )}
+      </span>
+    );
+  }
   return (
     <span className={className} data-testid="trip-day-date" data-day-tone={tone ?? undefined}>
       {formatTripDate(value)}
       {weekday && (
         <span
-          className={
-            tone === 'holiday'
-              ? 'ml-1 font-semibold text-error-text'
-              : tone === 'saturday'
-                ? 'ml-1 font-semibold text-legal-link'
-                : 'ml-1'
-          }
+          className={red ? 'ml-1 font-semibold text-error-text' : 'ml-1'}
           data-testid="trip-day-weekday"
         >
           ({weekday.label})

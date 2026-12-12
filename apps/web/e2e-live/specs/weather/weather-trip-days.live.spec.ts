@@ -2,6 +2,8 @@
  * WX — per-day weather text in trip detail (live, prod, no mocks).
  * Cases: WX-001..009, WX-027, WX-028, WX-029.
  * Selectors/text: PinVi main 620b6046 — TripWeatherSummary.tsx, TripDetail.tsx, TripPoiList.tsx.
+ * 2026-12-12: the day weather summary + rise/set live in the day ⓘ popover (`openDayWeather`); the trip
+ * detail place rows no longer render a `장소 날씨` line, so per-place resolutions are checked via the API.
  */
 import { expect, test } from '@playwright/test';
 import { createTrip, loginAsUser, searchAndAddPlace, shot } from '../../helpers/live';
@@ -24,9 +26,9 @@ import {
   metricsForDate,
   numericValues,
   openDay,
+  openDayWeather,
   pageErrorGuard,
   poiRow,
-  poiSection,
   reloadTripView,
   risePending,
   tempsInUiText,
@@ -60,8 +62,7 @@ test.describe('weather · trip days', () => {
     const res = day1.weather_by_feature_id[poi!.feature_id!];
     expect(res?.state, `오늘 날씨는 found 여야 한다 (${name})`).toBe('found');
 
-    const article = await openDay(page, 1);
-    const section = daySection(article);
+    const section = daySection(await openDayWeather(page, 1));
     const kind = await expectWeatherConsistent(
       section,
       res,
@@ -94,8 +95,7 @@ test.describe('weather · trip days', () => {
     const res = day1.weather_by_feature_id[fid!];
     expect(res?.state, 'D+4 는 중기예보 범위 — found').toBe('found');
 
-    const article = await openDay(page, 1);
-    const section = daySection(article);
+    const section = daySection(await openDayWeather(page, 1));
     const kind = await expectWeatherConsistent(
       section,
       res,
@@ -133,8 +133,7 @@ test.describe('weather · trip days', () => {
     const res = day1.weather_by_feature_id[day1.pois[0]!.feature_id!];
     expect(['found', 'no_data'], `state=${res?.state}`).toContain(res?.state);
 
-    const article = await openDay(page, 1);
-    const section = daySection(article);
+    const section = daySection(await openDayWeather(page, 1));
     const kind = await expectWeatherConsistent(
       section,
       res,
@@ -166,8 +165,7 @@ test.describe('weather · trip days', () => {
     expect(res?.state, '지난 날짜도 unavailable 은 금지').not.toBe('unavailable');
     const date = day1.effective_date!;
 
-    const article = await openDay(page, 1);
-    const section = daySection(article);
+    const section = daySection(await openDayWeather(page, 1));
     const kind = await expectWeatherConsistent(section, res, day1.weather_cards, date);
     if (WEATHER_VIA_MAP) {
       // status(no_data 문구)는 위 일관성 검사가 '그 날짜 metric 0건 또는 no_data 해석'일 때만 허용한다.
@@ -197,7 +195,7 @@ test.describe('weather · trip days', () => {
     await shot(page, 'WX-004', 'past-day');
   });
 
-  test('WX-005 같은 일자 두 지역(서울역·성산일출봉): 장소별 카드 분리, 날짜 날씨=첫 장소', async ({
+  test('WX-005 같은 일자 두 지역(서울역·성산일출봉): 장소별 카드 분리(API), 날짜 날씨=첫 장소', async ({
     page,
   }) => {
     const { id } = await createTrip(page, { title: wxTitle('WX-005'), start: D(0), end: D(1) });
@@ -217,14 +215,10 @@ test.describe('weather · trip days', () => {
       annotate(`states: ${seoul}=${r1?.state} ${jeju}=${r2?.state}`);
     }
 
-    const article = await openDay(page, 1);
-    const s1 = poiSection(poiRow(article, seoul));
-    const s2 = poiSection(poiRow(article, jeju));
-    await expectWeatherConsistent(s1, r1, day1.weather_cards, day1.effective_date!);
-    await expectWeatherConsistent(s2, r2, day1.weather_cards, day1.effective_date!);
-    const dayText = (await daySection(article).innerText()).replace(TEXT.dayLabel, '').trim();
-    const firstText = (await s1.innerText()).replace(TEXT.poiLabel, '').trim();
-    expect(dayText, '날짜 날씨는 첫 POI 기준').toBe(firstText);
+    // The trip detail rows dropped the per-place `장소 날씨` line (2026-12-12) — the card split is checked
+    // on the API above; the UI shows only the day summary, which follows the first POI (서울역).
+    const daySec = daySection(await openDayWeather(page, 1));
+    await expectWeatherConsistent(daySec, r1, day1.weather_cards, day1.effective_date!);
     await shot(page, 'WX-005', 'two-regions');
   });
 
@@ -252,8 +246,7 @@ test.describe('weather · trip days', () => {
     for (const p of pops) expect(p).toBeGreaterThanOrEqual(0);
     for (const p of pops) expect(p).toBeLessThanOrEqual(100);
 
-    const article = await openDay(page, 1);
-    const uiTemps = tempsInUiText(await daySection(article).innerText());
+    const uiTemps = tempsInUiText(await daySection(await openDayWeather(page, 1)).innerText());
     for (const t of uiTemps) {
       expect(t).toBeGreaterThanOrEqual(TEMP_RANGE.min);
       expect(t).toBeLessThanOrEqual(TEMP_RANGE.max);
@@ -270,8 +263,7 @@ test.describe('weather · trip days', () => {
     const day1 = dayOf(view, 1);
     const res = day1.weather_by_feature_id[day1.pois[0]!.feature_id!];
     expect(['found', 'no_data'], `${name} state=${res?.state}`).toContain(res?.state);
-    const article = await openDay(page, 1);
-    const section = daySection(article);
+    const section = daySection(await openDayWeather(page, 1));
     await expectWeatherConsistent(section, res, day1.weather_cards, day1.effective_date!);
     if (res?.state === 'found') {
       const card = day1.weather_cards[cardKeyOf(res)]!;
@@ -300,9 +292,8 @@ test.describe('weather · trip days', () => {
     const day1 = dayOf(view, 1);
     const res = day1.weather_by_feature_id[day1.pois[0]!.feature_id!];
     expect(['found', 'no_data'], `${name} state=${res?.state}`).toContain(res?.state);
-    const article = await openDay(page, 1);
     await expectWeatherConsistent(
-      daySection(article),
+      daySection(await openDayWeather(page, 1)),
       res,
       day1.weather_cards,
       day1.effective_date!,
@@ -320,8 +311,7 @@ test.describe('weather · trip days', () => {
     const day1 = dayOf(view, 1);
     const res = day1.weather_by_feature_id[day1.pois[0]!.feature_id!];
     expect(res?.state).toBe('found');
-    const article = await openDay(page, 1);
-    const section = daySection(article);
+    const section = daySection(await openDayWeather(page, 1));
     expect(await weatherKind(section)).toBe('summary');
     // 2026-11-29: 출처는 본문 괄호 대신 그룹 옆 출처 아이콘(툴팁 "출처: …" + 팝업)에 있다.
     const sources = section.getByTestId('trip-weather-source-trigger');
@@ -350,49 +340,52 @@ test.describe('weather · trip days', () => {
     await page.goto(`/trips/${id}`);
     const name = await searchAndAddPlace(page, 1, '고씨굴', (t) => t.includes('고씨'));
     await reloadTripView(page, id);
-    let article = await openDay(page, 1);
-    await expect(daySection(article)).toBeVisible();
+    await expect(daySection(await openDayWeather(page, 1))).toBeVisible();
+    await page.keyboard.press('Escape'); // close the day ⓘ popover
 
     page.once('dialog', (d) => d.accept());
-    const row = poiRow(article, name);
+    const row = poiRow(await openDay(page, 1), name);
     await row.getByRole('button', { name: '장소 삭제' }).click();
     await expect(row).toHaveCount(0);
     const view = await reloadTripView(page, id);
     const day1 = dayOf(view, 1);
     expect(day1.pois.length).toBe(0);
-    article = await openDay(page, 1);
-    await expect(article.getByLabel(TEXT.dayLabel)).toHaveCount(0);
-    const pending = risePending(article);
+    const dayInfo = await openDayWeather(page, 1);
+    await expect(daySection(dayInfo)).toHaveCount(0);
+    const pending = risePending(dayInfo);
     await expect(pending).toBeVisible();
     await expect(pending).toHaveAttribute('data-rise-set-status', 'pending_coord');
     await expect(pending).toHaveText(TEXT.risePending.pending_coord);
     await shot(page, 'WX-027', 'after-delete');
   });
 
-  test('WX-028 14일 여행: 1·8일차 found, 12·14일차 no_data, unavailable 없음', async ({ page }) => {
-    const { id } = await createTrip(page, { title: wxTitle('WX-028'), start: D(0), end: D(13) });
+  test('WX-028 7일(상한) 여행 D+7~D+13: 1일차(D+7) found, 5·7일차(D+11·D+13) no_data, unavailable 없음', async ({
+    page,
+  }) => {
+    // Trips are capped at 7 days (2026-12-12) — the old 14-day D0~D13 trip is now a 422, so the window
+    // starts at D+7 to keep the mid-range day and the beyond-horizon days in one trip.
+    const { id } = await createTrip(page, { title: wxTitle('WX-028'), start: D(7), end: D(13) });
     trips.track(id);
     await page.goto(`/trips/${id}`);
-    for (const dayIndex of [1, 8, 12, 14]) {
+    for (const dayIndex of [1, 5, 7]) {
       await searchAndAddPlace(page, dayIndex, '안동하회마을', (t) => t.includes('하회'));
     }
     const view = await reloadTripView(page, id);
     const states: Record<number, string | undefined> = {};
-    for (const dayIndex of [1, 8, 12, 14]) {
+    for (const dayIndex of [1, 5, 7]) {
       const day = dayOf(view, dayIndex);
       const res: WxResolution | undefined = day.weather_by_feature_id[day.pois[0]!.feature_id!];
       states[dayIndex] = res?.state;
       expect(res?.state, `${dayIndex}일차`).not.toBe('unavailable');
-      const article = await openDay(page, dayIndex);
       const kind = await expectWeatherConsistent(
-        daySection(article),
+        daySection(await openDayWeather(page, dayIndex)),
         res,
         day.weather_cards,
         day.effective_date!,
       );
-      if (dayIndex === 1) expect(kind).toBe('summary');
-      if (dayIndex === 8) expect.soft(kind, 'D+7 은 중기예보 범위').toBe('summary');
-      if (dayIndex >= 12) {
+      await page.keyboard.press('Escape'); // close this day's ⓘ before the next one
+      if (dayIndex === 1) expect.soft(kind, 'D+7 은 중기예보 범위').toBe('summary');
+      if (dayIndex >= 5) {
         expect(kind).toBe('status');
         // 예보 범위 밖 — 전용 안내(결정 3). expectWeatherConsistent 가 문구·새로고침 없음까지 본다.
         expect(
@@ -402,7 +395,7 @@ test.describe('weather · trip days', () => {
       }
     }
     annotate(`states=${JSON.stringify(states)}`);
-    await shot(page, 'WX-028', 'day14');
+    await shot(page, 'WX-028', 'day7-cap');
   });
 
   test('WX-029 접근성: aria-label 섹션, 아이콘 aria-hidden', async ({ page }) => {
@@ -413,21 +406,18 @@ test.describe('weather · trip days', () => {
     const name = await searchAndAddPlace(page, 1, '안동하회마을', (t) => t.includes('하회'));
     const view = await loadTripView(page, id);
     const day1 = dayOf(view, 1);
-    const article = await openDay(page, 1);
-    const section = daySection(article);
+    await expect(poiRow(await openDay(page, 1), name)).toBeVisible();
+    // day summary + rise/set are in the day ⓘ popover; place rows have no `장소 날씨` line any more
+    const dayInfo = await openDayWeather(page, 1);
+    const section = daySection(dayInfo);
     await expect(section).toBeVisible();
     expect(await section.evaluate((el) => el.tagName)).toBe('SECTION');
-    const poiSec = poiSection(poiRow(article, name));
-    await expect(poiSec).toBeVisible();
-    for (const scope of [section, poiSec]) {
-      const svgs = scope.locator('svg');
-      const n = await svgs.count();
-      for (let i = 0; i < n; i += 1)
-        await expect(svgs.nth(i)).toHaveAttribute('aria-hidden', 'true');
-    }
-    const rise = article
+    const svgs = section.locator('svg');
+    const n = await svgs.count();
+    for (let i = 0; i < n; i += 1) await expect(svgs.nth(i)).toHaveAttribute('aria-hidden', 'true');
+    const rise = dayInfo
       .getByTestId('trip-day-rise-set')
-      .or(article.getByTestId('trip-day-rise-set-pending'));
+      .or(dayInfo.getByTestId('trip-day-rise-set-pending'));
     await expect(rise.first()).toBeVisible();
     const riseSvgs = rise.first().locator('svg');
     for (let i = 0; i < (await riseSvgs.count()); i += 1)

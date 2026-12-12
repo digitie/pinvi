@@ -9,6 +9,7 @@ import { expect, test } from '@playwright/test';
 import { createTrip, loginAsUser, searchAndAddPlace, shot } from '../../helpers/live';
 import {
   D,
+  DAY_WEATHER_LABEL,
   TEXT,
   annotate,
   dayOf,
@@ -16,7 +17,7 @@ import {
   expectWeatherConsistent,
   onDesktop,
   onMobile,
-  openDay,
+  openDayWeather,
   openSharedDay,
   pageErrorGuard,
   poiRow,
@@ -79,7 +80,8 @@ test.describe('weather · shared view', () => {
       await expect(pending2).toHaveAttribute('data-rise-set-status', 'pending_coord');
       await expect(pending2).toHaveText(TEXT.risePendingReadOnly.other);
       await expect(anon.getByText(TEXT.risePending.pending_coord)).toHaveCount(0);
-      await expect(anon.getByLabel(TEXT.dayLabel)).toHaveCount(0); // shared view has no day-level weather (POI-level only)
+      // shared view has no day-level weather (POI-level only)
+      await expect(anon.getByLabel(DAY_WEATHER_LABEL)).toHaveCount(0);
       expect(errors()).toEqual([]);
       await shot(anon, 'WX-014', 'shared-day2');
     } finally {
@@ -93,7 +95,7 @@ test.describe('weather · mobile', () => {
   test.skip(onDesktop, '모바일(390x844) 전용');
   const trips = useTripCleanup();
 
-  test('WX-015 모바일 일자 날씨 compact, 가로 스크롤 없음', async ({ page }) => {
+  test('WX-015 모바일 일자 날씨(ⓘ 팝업) compact, 가로 스크롤 없음', async ({ page }) => {
     await loginAsUser(page);
     const { id } = await createTrip(page, { title: wxTitle('WX-015'), start: D(0), end: D(1) });
     trips.track(id);
@@ -102,8 +104,8 @@ test.describe('weather · mobile', () => {
     const view = await reloadTripView(page, id);
     const day1 = dayOf(view, 1);
     const res = day1.weather_by_feature_id[day1.pois[0]!.feature_id!];
-    const article = await openDay(page, 1);
-    const section = daySection(article);
+    // the day summary is in the day ⓘ popover (2026-12-12)
+    const section = daySection(await openDayWeather(page, 1));
     await expectWeatherConsistent(section, res, day1.weather_cards, day1.effective_date!);
     const overflow = await page.evaluate(() => ({
       scrollWidth: document.documentElement.scrollWidth,

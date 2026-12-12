@@ -1,4 +1,5 @@
 import { expect, test, type Page } from './fixtures';
+import { openTripMenu } from './tripUi';
 
 const tripId = '11111111-1111-4111-8111-111111111111';
 const userId = '22222222-2222-4222-8222-222222222222';
@@ -138,7 +139,7 @@ test('여행 정보 409 충돌에서 내 값 전체를 최신 version으로 다�
   });
 
   await page.goto(`/trips/${tripId}`);
-  await page.getByRole('button', { name: '편집', exact: true }).click();
+  await (await openTripMenu(page)).getByTestId('trip-edit').click(); // ⋯ 여행 메뉴 → 여행 편집
   await page.getByLabel('제목').fill('내 제목');
   await page.getByTestId('trip-edit-save').click();
 
@@ -174,7 +175,7 @@ test('편집 다이얼로그 위에 뜬 충돌 다이얼로그에 키보드로 �
   });
 
   await page.goto(`/trips/${tripId}`);
-  await page.getByRole('button', { name: '편집', exact: true }).click();
+  await (await openTripMenu(page)).getByTestId('trip-edit').click(); // ⋯ 여행 메뉴 → 여행 편집
   await page.getByLabel('제목').fill('내 제목');
   await page.getByTestId('trip-edit-save').click();
   await expect(page.getByTestId('conflict-dialog')).toBeVisible();
@@ -234,7 +235,7 @@ test('저장 중에는 실수 닫기만 잠기고, 명시적 닫기는 요청을
   });
 
   await page.goto(`/trips/${tripId}`);
-  await page.getByRole('button', { name: '편집', exact: true }).click();
+  await (await openTripMenu(page)).getByTestId('trip-edit').click(); // ⋯ 여행 메뉴 → 여행 편집
   await page.getByLabel('제목').fill('내 제목');
   await page.getByTestId('trip-edit-save').click();
 

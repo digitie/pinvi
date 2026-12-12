@@ -8,6 +8,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { createTrip, deleteTrip, loginAsUser } from '../../helpers/live';
 import {
   attachmentSection,
+  closePanelIfMobile,
   createManualPoi,
   deleteAllPoisInDay,
   deleteAttachmentRow,
@@ -247,6 +248,9 @@ test.describe('attachments (mobile)', () => {
 
   test('POI-026 패널 열기 → 파일 탭 → 업로드·삭제', async ({ page }) => {
     await freshTrip(page, 'POI 모바일파일');
+    // 2026-12-12: the sheet starts open + expanded (list first) — close it to measure the full map
+    await expect(page.getByTestId('trip-detail-panel')).toBeVisible();
+    await closePanelIfMobile(page);
     await expect(page.getByTestId('trip-detail-panel')).toBeHidden();
     const mapBox = await page.getByTestId('trip-detail-map').boundingBox();
     expect(mapBox?.height ?? 0).toBeGreaterThan(520);

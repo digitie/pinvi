@@ -1,7 +1,8 @@
 /**
  * TRIP-047 … TRIP-051 — mobile (390x844) variants of the key flows. Mobile layout is chosen by
  * viewport (`(max-width: 1023px)`, lib/useMobileWebLayout.ts): create form behind '관리 열기',
- * detail panel behind '패널 열기', add-day in the drawer (`trip-add-day-drawer`).
+ * detail sheet open + expanded on load (closable via the header toggle), add-day as the last row of the
+ * day list (`trip-add-day`), trip edit/copy/delete in the sheet ⋯ menu.
  * Runs only under the mobile project; desktop skips.
  */
 import { expect, test } from '@playwright/test';
@@ -23,6 +24,7 @@ import {
   deleteTripViaUi,
   detailPanel,
   e2eTitle,
+  expectAddDayAllowed,
   gotoTrip,
   isoDate,
   koDate,
@@ -74,23 +76,25 @@ test.describe('TRIP mobile', () => {
     await shot(page, 'TRIP-047', 'mobile-created');
   });
 
-  test('[TRIP-048] 모바일 상세 — 패널 열기, 드로어에서 일자 추가, 장소 추가/삭제, 헤더 "N일 · M곳"', async ({ page }, testInfo) => {
+  test('[TRIP-048] 모바일 상세 — 패널이 열린 채 시작, 목록 끝 줄에서 일자 추가, 장소 추가/삭제, 헤더 "… · M곳"', async ({ page }) => {
     const { id } = await createTrip(page, { title: e2eTitle('모바일상세'), start: '', end: '', region: '제주' });
     created.push(id);
     await gotoTrip(page, id);
 
-    await expect(detailPanel(page)).toBeHidden();
-    await expect(page.getByTestId('trip-add-layer')).toHaveCount(0); // desktop button absent
+    // 2026-12-12: mobile starts with the sheet open and expanded (list first, not the map)
+    await expect(detailPanel(page)).toBeVisible();
+    await expect(page.getByTestId('trip-panel-expand')).toHaveAccessibleName('패널 줄이기');
+    await expect(page.getByTestId('trip-add-day')).toHaveCount(1); // one add-day row on both layouts
     await openPanel(page);
-    await expect(addDayButton(page, testInfo)).toContainText('1일차 추가');
-    await addDayButton(page, testInfo).click();
+    await expect(addDayButton(page)).toContainText('1일차 추가');
+    await addDayButton(page).click();
     await expect(dayTab(page, '1일차')).toBeVisible();
 
     const name = await searchAndAddPlace(page, 1, '성산일출봉', preferFeature); // heritage/natural
     await selectDay(page, '1일차');
     await expect(poiRows(page)).toHaveCount(1);
     await expect(poiRows(page).first()).toContainText(name.slice(0, 4));
-    await expect(page.getByTestId('trip-top-panel')).toContainText('1일 · 1곳');
+    await expect(page.getByTestId('trip-top-panel')).toContainText(summaryPattern(1, 1));
     await shot(page, 'TRIP-048', 'mobile-place-added');
 
     // close the drawer → map shows the marker
@@ -102,28 +106,28 @@ test.describe('TRIP mobile', () => {
     await openPanel(page);
     await selectDay(page, '1일차');
     await deletePoi(page, 0);
-    await expect(page.getByTestId('trip-top-panel')).toContainText('1일 · 0곳');
+    await expect(page.getByTestId('trip-top-panel')).toContainText(summaryPattern(1, 0));
   });
 
-  test('[TRIP-049] 모바일 장소 있는 일자 삭제 — 확인 다이얼로그, 삭제 후 일자 추가 재활성', async ({ page }, testInfo) => {
+  test('[TRIP-049] 모바일 장소 있는 일자 삭제 — 확인 다이얼로그, 삭제 후 "1일차 추가"가 구멍을 가리킨다', async ({ page }) => {
     const { id } = await createTrip(page, { title: e2eTitle('모바일일자삭제'), start: isoDate(12), end: isoDate(12), region: '경주' });
     created.push(id);
     await gotoTrip(page, id);
     await searchAndAddPlace(page, 1, '불국사', preferFeature);
     await selectDay(page, '1일차');
-    await expect(addDayButton(page, testInfo)).toBeDisabled();
-    await dayDeleteButton(page, 1).click();
+    // single-day trip: the next day extends end_date (7-day cap), so add-day stays available
+    await expect(addDayButton(page)).toContainText('2일차 추가');
+    await (await dayDeleteButton(page, 1)).click();
     const confirm = page.getByTestId('day-delete-confirm');
     await expect(confirm).toContainText('1일차를 삭제할까요?');
     await page.getByTestId('day-delete-confirm-confirm').click();
     await expect(dayTab(page, '1일차')).toHaveCount(0);
-    await expect(addDayButton(page, testInfo)).toBeEnabled();
-    await expect(addDayButton(page, testInfo)).toContainText('1일차 추가');
+    await expectAddDayAllowed(page, '1일차 추가');
     await expect(page.getByTestId('trip-top-panel')).toContainText(summaryPattern(0, 0));
     await shot(page, 'TRIP-049', 'mobile-day-deleted');
   });
 
-  test('[TRIP-050] 모바일 복사·삭제 — 드로어 액션으로 복사본 생성 후 두 여행 모두 삭제', async ({ page }) => {
+  test('[TRIP-050] 모바일 복사·삭제 — 시트 ⋯ 메뉴로 복사본 생성 후 두 여행 모두 삭제', async ({ page }) => {
     const title = e2eTitle('모바일복사');
     const { id } = await createTrip(page, { title, start: isoDate(12), end: isoDate(12), region: '안동' });
     created.push(id);

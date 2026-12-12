@@ -1,3 +1,8 @@
+## 2026-12-12 (claude) — 여행 상세 패널 정보 밀도 개편 + 여행 기간 7일(T-TRIP-DETAIL-COMPACT) — 다음 한 작업
+
+- 브랜치 `agent/claude-trip-detail-compact`. 세부는 journal 같은 날짜 항목.
+- 다음 한 작업: CI(통합 테스트 포함) green → N150 mocked e2e(trip-detail·collab·mutations·actions) → 리뷰 → 머지 → API·web 배포.
+
 ## 2026-12-12 (claude) — kor-travel-common 핀 088fa94(py 0.1.0.dev7, heartbeat H1 B) — 다음 한 작업
 
 - 브랜치 `claude/h1-common-heartbeat-pin`. 세부는 journal 같은 날짜 항목.

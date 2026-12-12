@@ -1,3 +1,26 @@
+## 2026-12-12 (claude) — 여행 상세 패널 정보 밀도 개편 + 여행 기간 상한 7일(T-TRIP-DETAIL-COMPACT)
+
+- 소유자 요청(필수 정보만 겉에, 우선순위 낮은 정보는 한 단계 안으로, 빈 공간 축소). 초안 캔버스에서 합의한 뒤 구현.
+- 일자 머리글(`TripDetail` 일자 행): 한 줄 — 큰 날짜 `12월 25일 (금)`(연도 없음, `TripDayDateLabel heading`) 옆에 `n일차`.
+  특일(공휴일) 이름은 일자 ⓘ 팝업 맨 위(`trip-day-holiday`).
+  `n곳` 칩·`표시/숨김` 글자 제거. 공휴일·토·일은 날짜 전체 빨강(토요일 파랑 → 빨강, `data-day-tone`은 그대로).
+- 날짜 날씨 칩(`TripDayWeatherChip`)과 펼친 일자의 `날짜 날씨` 요약·일출일몰 줄을 일자 ⓘ(`TripDayInfoButton`) 팝업으로 옮겼다 —
+  그 날짜 예보가 없으면 ⓘ가 주황. 장소 줄은 날씨 배지(PoiWeatherBadge)만 남기고 `장소 날씨` 요약·장소 일출일몰 줄은 뺐다.
+- 일자 편집·삭제는 `TripDayControls menu`(⋯), 여행 편집·복사·삭제는 `TripActions menuOnEdit`(⋯, 공용 `OverflowMenu`).
+- 실시간 연결·접속 인원·다시 연결과 기간·일수(n/7)·지역·상태·업데이트는 여행 ⓘ(`TripInfoButton`) 팝업. ⓘ 위 점이 연결 상태
+  (초록/주황/빨강). 모바일 시트는 탭(글자만, 밑줄) + ⓘ + ⋯ + 펼치기 한 줄. 시트의 기간 줄·닫기(X)는 뺐다(위 작업 헤더 패널 버튼과 중복).
+  모바일 위 작업 헤더 둘째 줄은 `12.23 (수) – 12.27 (일) · N곳`.
+- 일자 추가는 일자 목록 끝 `+ N일차 추가 · n/7일` 한 줄(`trip-add-day`). 상한이면 aria-disabled로 회색, 누르면 이유를 3초 보인다.
+- 모바일 첫 화면은 지도가 아니라 펼친 목록(`mobilePanelOpen`·`mobilePanelExpanded` 초기 true).
+- 글자 키움: 장소 이름 text-base·순번 뱃지 28px, 접힌 일자 장소 미리보기 text-base.
+- API: 여행 기간 상한 `MAX_TRIP_DAYS = 7`(`app/schemas/trip.py`). 생성·날짜 PATCH가 7일을 넘으면 422(날짜를 바꿀 때만 — 상한 전 긴
+  여행도 제목 등은 고칠 수 있다). `POST /trips/{id}/days`는 기간이 다 찼으면 다음 일자를 만들며 상한 안에서 `end_date`를 늘린다
+  (`validate_trip_day_payload(extend_end_date=True)`), 8일차는 422 `여행은 최대 7일까지 만들 수 있습니다.`.
+- 검증: api ruff·format·mypy --strict(변경 3파일) 통과. 통합 테스트(`test_trips_api.py` 갱신·추가 2건)는 이 WSL의 Docker bridge
+  고장(`docker0` 없음)으로 testcontainers가 못 떠 **미실행** — CI에서 확인. web typecheck·eslint 통과, Vitest 979/980 통과(실패 1건
+  `liveCatalogRunner` 부하 시간초과, 단독 재실행 통과). Playwright mocked e2e 갱신은 N150 실행 필요.
+- 복사·큐레이션 import 등 다른 생성 경로는 7일 상한을 검사하지 않는다(기존 데이터 호환) — 필요하면 후속.
+
 ## 2026-12-12 — Common 핀 py 0.1.0.dev7로 재핀(H1 B)
 
 - kor-travel-common 핀 `cda3c1a`(dev6) → `088fa9450471b5317580f0c23139633115a1728e`(py-v0.1.0.dev7, Common PR115 병합 — PR114 포함). dev7의 `heartbeat check`는 파일 BOOTTIME이 PID 1 시작보다 앞서거나(앞 컨테이너 실행 — `/tmp`가 재시작을 넘어 남고 `init: true` 아래 writer PID가 매번 같다) 지금보다 앞서면(앞 부팅) escalation하지 않는다(H1 적대 리뷰 P1 재시작 고리). policy ref는 dev7 릴리스 기록 병합 커밋. `apps/api`·`apps/etl` `uv.lock` 재생성.

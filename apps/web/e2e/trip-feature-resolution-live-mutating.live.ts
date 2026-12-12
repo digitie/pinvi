@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import http from 'node:http';
+import { openDayInfo } from './tripUi';
 import { weatherUpstreamFromEnv, weatherUpstreamRequestOptions } from './weather-proxy-upstream';
 
 const liveEnabled = process.env.PINVI_LIVE_FEATURE_RESOLUTION_E2E === '1';
@@ -28,7 +29,8 @@ const noDataFeatureLon = Number(process.env.PINVI_LIVE_WEATHER_NO_DATA_FEATURE_L
 const noDataFeatureLat = Number(process.env.PINVI_LIVE_WEATHER_NO_DATA_FEATURE_LAT);
 const cacheWaitMs = Number(process.env.PINVI_LIVE_FEATURE_CACHE_WAIT_MS ?? '250');
 const featureCacheRevalidationConfirmed = process.env.PINVI_LIVE_FEATURE_CACHE_REVALIDATION === '1';
-const longTripDayCount = 40;
+// 여행은 최대 7일이다(2026-12-12 — 7일을 넘는 생성은 422). 예전 40일 여행 대신 상한 길이로 여러 날짜를 만든다.
+const longTripDayCount = 7;
 
 // T-363/T-365(ADR-068) — `kor-travel-weather` 경로(현재 유일한 운영 경로,
 // 구 backend flag `pinvi_kor_travel_weather_trip_view_enabled`는 T-365에서
@@ -629,24 +631,16 @@ test.describe('Trip feature resolution live mutating flow', () => {
         tripMap.getByText(`장소 ${longTripDayCount + 5}곳`, { exact: true }),
       ).toBeVisible();
       await expect(page.getByText(/라이브러리에서 삭제된 장소/)).toHaveCount(0);
-      const weatherPoiItem = poiListItem(page, realWeatherFeature.name);
-      const noDataPoiItem = poiListItem(page, realNoDataFeature.name);
-      const retiredPoiItem = poiListItem(page, 'retired 실데이터 저장본');
-      const suppressedPoiItem = poiListItem(page, 'suppressed 실데이터 저장본');
-      const missingPoiItem = poiListItem(page, 'missing exact 저장본');
-      const weatherSummary = weatherPoiItem.getByTestId('trip-weather-summary');
-      await expect(weatherSummary).toBeVisible();
-      await expect(weatherSummary).toContainText(/기온|하늘|강수|습도|바람|미세/);
-      await expect(noDataPoiItem).toContainText('이 날짜의 날씨 정보가 없습니다.');
-      await expect(
-        retiredPoiItem.getByText('장소 상태가 종료되어 날씨를 확인할 수 없습니다.'),
-      ).toBeVisible();
-      await expect(
-        suppressedPoiItem.getByText('비공개 장소는 날씨를 확인할 수 없습니다.'),
-      ).toBeVisible();
-      await expect(
-        missingPoiItem.getByText('장소 정보를 찾을 수 없어 날씨를 확인할 수 없습니다.'),
-      ).toBeVisible();
+      // 2026-12-12: 여행 상세의 장소 행에는 `장소 날씨` 줄이 더는 없다(배지만 남음) — 장소별 상태
+      // (found/no_data/retired/suppressed/missing)는 아래 API 단언이 보고, 화면은 마지막 일자 ⓘ 팝업의
+      // 날짜 날씨(그 일자 장소는 weather feature 하나뿐)로 본다.
+      await expect(poiListItem(page, realWeatherFeature.name)).toBeVisible();
+      await expect(poiListItem(page, realNoDataFeature.name)).toBeVisible();
+      const finalDayLabel = `${longTripDayCount}일차`;
+      const finalDayWeather = async () =>
+        (await openDayInfo(page, finalDayLabel)).getByLabel(`${finalDayLabel} 날씨`, {
+          exact: true,
+        });
 
       const weatherBatchCountBeforeDirectRead = proxy.weatherBatchRequests.length;
       const healthy = await readTrip(page, tripId);
@@ -698,13 +692,13 @@ test.describe('Trip feature resolution live mutating flow', () => {
         '여행 날짜가 많아 이 날짜의 날씨는 표시하지 않습니다.',
       );
       await expect(finalDayCard).not.toContainText('날씨 서비스를 일시적으로 사용할 수 없습니다.');
-      const finalWeather = finalDayCard.getByLabel('장소 날씨').first();
+      const finalWeather = await finalDayWeather();
       await expect(finalWeather).toBeVisible();
       const finalApiDay = healthy.days[longTripDayCount - 1]!;
       const finalResolution = finalApiDay.weather_by_feature_id[weatherFeatureId!];
       if (finalResolution?.state === 'found') {
         const finalCard = finalApiDay.weather_cards[finalResolution.card_key];
-        expect(finalCard, `40일차 card ${finalResolution.card_key} 누락`).toBeDefined();
+        expect(finalCard, `${finalDayLabel} card ${finalResolution.card_key} 누락`).toBeDefined();
         const hasRenderableMetric = finalCard!.metrics.some((metric) =>
           isRenderableWeatherMetric(metric, offsetIsoDate(weatherDate!, longTripDayCount - 1)),
         );
@@ -724,9 +718,9 @@ test.describe('Trip feature resolution live mutating flow', () => {
       const healthyWeatherBatchCount = proxy.weatherBatchRequests.length;
       proxy.setWeatherOutage(true);
       await page.reload();
-      await expect(
-        weatherPoiItem.getByText('날씨 서비스를 일시적으로 사용할 수 없습니다.'),
-      ).toBeVisible();
+      await expect(await finalDayWeather()).toContainText(
+        '날씨 서비스를 일시적으로 사용할 수 없습니다.',
+      );
       expect(proxy.weatherBatchRequests.length).toBeGreaterThan(healthyWeatherBatchCount);
       const weatherOutage = await readTrip(page, tripId);
       expect(weatherOutage.days[0]!.weather_by_feature_id[weatherFeatureId!]?.state).toBe(
@@ -742,9 +736,9 @@ test.describe('Trip feature resolution live mutating flow', () => {
 
       proxy.setWeatherOutage(false);
       await page.reload();
-      await expect(weatherSummary).toBeVisible();
-      await expect(weatherSummary).toContainText(/기온|하늘|강수|습도|바람|미세/);
-      await expect(noDataPoiItem).toContainText('이 날짜의 날씨 정보가 없습니다.');
+      const recoveredWeather = await finalDayWeather();
+      await expect(recoveredWeather).toBeVisible();
+      await expect(recoveredWeather).not.toContainText('날씨 서비스를 일시적으로 사용할 수 없습니다.');
       expect(
         proxy.batchRequests.some((items) =>
           items.some((item) => item.feature_id === missingFeatureId),
@@ -897,7 +891,7 @@ test.describe('Trip feature resolution live mutating flow', () => {
       expect(mapProxy.singleWeatherRequestCount).toBe(0);
 
       // 핵심 불변식 2 — 새 경로는 markers 1회(청크) + location마다 forecast 정확히 1회다
-      // (날짜 fanout 없음 — 40일 여행인데도 location 수만큼만 호출된다).
+      // (날짜 fanout 없음 — 여러 날(상한 7일) 여행인데도 location 수만큼만 호출된다).
       expect(weatherProxy.markersCalls.length).toBeGreaterThan(0);
       const uniqueForecastLocations = new Set(weatherProxy.forecastCalls.map((c) => c.locationId));
       expect(weatherProxy.forecastCalls).toHaveLength(uniqueForecastLocations.size);

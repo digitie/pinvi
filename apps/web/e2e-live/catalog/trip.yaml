@@ -4,7 +4,7 @@
 
 # ───────────────────────────── create / shapes / dates ─────────────────────────────
 - id: TRIP-001
-  title: 당일 여행 생성 — 일자 1개 자동 생성, 일자 추가 불가 안내
+  title: 당일 여행 생성 — 일자 1개 자동 생성, '2일차 추가'가 종료일을 하루 늘린다
   priority: P1
   tags: [desktop, mobile, mutating]
   preconditions:
@@ -12,11 +12,13 @@
   data_sources: []
   steps:
     - 여행 목록 → 새 여행 저장 폼: 제목 '[e2e] 당일 …', 지역 '서울', 시작일=종료일=D+7 → '초안 저장'
-    - 목록 카드 '열기/업데이트' → 상세 (모바일: '패널 열기')
+    - 목록 카드 '열기/업데이트' → 상세 (모바일: 시트가 열린 채 시작)
+    - 일자 목록 끝 줄 '2일차 추가'(trip-add-day) 클릭
   expected:
-    - 일자 탭 '1일차'만 존재, 일자 목록에 D+7 날짜('YYYY년 M월 D일')
-    - 헤더 '1일 · 0개 장소'(모바일 '1일 · 0곳')
-    - 일자 추가 버튼 비활성 + '여행 기간은 최대 1일입니다. 기간을 먼저 늘려주세요.'
+    - 일자 탭 '1일차'만 존재, 일자 목록에 D+7 날짜(머리글 'M월 D일', 연도 없음)
+    - 헤더 '1일 · 0개 장소'(모바일 'MM.DD (요일) – MM.DD (요일) · 0곳')
+    - 추가 줄 활성 '2일차 추가' + '1/7일'
+    - 클릭 후 '2일차' 탭, 종료일이 D+8로 자동 연장(API end_date), '2/7일'
   cleanup:
     - afterEach deleteTrip(id)
   automation: scripted
@@ -34,7 +36,7 @@
     - 상세 열기
   expected:
     - '1일차','2일차' 탭, '3일차' 없음; 일자 목록에 두 날짜 모두 표시
-    - 일자 추가 비활성
+    - 일자 추가 줄 활성 '3일차 추가' + '2/7일'(7일 상한 안에서는 종료일을 늘려 추가)
   cleanup:
     - afterEach deleteTrip(id)
   automation: scripted
@@ -68,13 +70,13 @@
   steps:
     - 새 여행 저장: '[e2e] 7일 …', 지역 '제주', D+20 ~ D+26 → 상세
   expected:
-    - 1~7일차 탭, 8일차 없음
-    - 일자 추가 비활성 + '여행 기간은 최대 7일입니다.'
+    - 1~7일차 탭, 8일차 없음, 추가 줄 '7/7일'
+    - 추가 줄 aria-disabled=true(disabled 아님) → 누르면 trip-add-day-hint(role=status) '여행은 최대 7일까지 만들 수 있어요.'
   cleanup:
     - afterEach deleteTrip(id)
   automation: scripted
   spec: specs/trip/trip-create.live.spec.ts#TRIP-004
-  notes: 기간 상한은 절대값이 아니라 (종료일-시작일+1) — trip_day_limit (apps/api/app/services/trip.py).
+  notes: 2026-12-12부터 여행 기간 상한은 절대값 7일(MAX_TRIP_DAYS) — 7일 넘는 생성/기간 수정은 422, 일자 추가가 종료일을 넘으면 상한 안에서 종료일을 자동으로 늘린다(apps/api/app/services/trip.py).
 
 - id: TRIP-005
   title: 날짜 없는 여행 — 일자 0개에서 '1일차 추가'로 미정 일자 생성
@@ -171,10 +173,10 @@
   data_sources: [map:heritage, geo]
   steps:
     - 새 여행 D+30 ~ D+31 → 2일차에 '안동하회마을' 검색·추가
-    - '편집' → 종료일을 D+30으로 축소 → 저장
-    - '편집' → 종료일을 D+32로 확장 → 저장
+    - ⋯ '여행 메뉴' → '여행 편집' → 종료일을 D+30으로 축소 → 저장
+    - ⋯ '여행 메뉴' → '여행 편집' → 종료일을 D+32로 확장 → 저장
   expected:
-    - 축소 후: 2일차 탭 유지 + '기간 벗어남' 배지, 헤더 '2일 · 1개 장소', 일자 추가 비활성 '최대 1일'
+    - 축소 후: 2일차 탭 유지 + '기간 벗어남' 배지, 헤더 '2일 · 1개 장소', 일자 추가 aria-disabled + 누르면 '이미 같은 일자가 있습니다.'(다음 번호 2를 기간 밖 일자가 차지)
     - 확장 후: 배지 사라짐, '3일차 추가' 활성, 2일차 장소 1개 그대로
   cleanup:
     - afterEach deleteTrip(id)
@@ -190,7 +192,7 @@
     - account: test@test.com (user)
   data_sources: []
   steps:
-    - 새 여행 D+40 ~ D+41 → '편집' → 시작일 D+45, 종료일 D+41 → 저장
+    - 새 여행 D+40 ~ D+41 → ⋯ '여행 메뉴' → '여행 편집' → 시작일 D+45, 종료일 D+41 → 저장
     - 같은 기간을 API로 PATCH(If-Match 현재 version)
   expected:
     - 다이얼로그가 열린 채 종료일 필드 aria-invalid + '종료일은 시작일 이후여야 합니다.', PATCH 요청 0건
@@ -364,11 +366,12 @@
     - account: test@test.com (user)
   data_sources: []
   steps:
-    - 3박4일 생성 → 1일차 선택 → '1일차 삭제'(POI 없음 → 확인 없이 즉시)
+    - 3박4일 생성 → 1일차 선택 → ⋯ '1일차 메뉴' → '일자 삭제'(POI 없음 → 확인 없이 즉시)
     - '1일차 추가' 클릭
   expected:
-    - 삭제 후 1일차 탭 없음, 추가 버튼 활성 '1일차 추가'
-    - 추가 후 1일차 탭·시작일 날짜 복원, 추가 버튼 다시 비활성, 헤더 '4일 · 0개 장소'
+    - 생성 직후 추가 줄 활성 '5일차 추가'(7일 상한 안 — 종료일 자동 연장)
+    - 삭제 후 1일차 탭 없음, 추가 줄 활성 '1일차 추가'
+    - 추가 후 1일차 탭·시작일 날짜 복원, 추가 줄 다시 '5일차 추가'·'4/7일', 헤더 '4일 · 0개 장소'
   cleanup:
     - afterEach deleteTrip(id)
   automation: scripted
@@ -383,8 +386,8 @@
     - data: Map has 불국사, 첨성대 features
   data_sources: [map:heritage, geo]
   steps:
-    - 1박2일 생성 → 2일차에 불국사·첨성대 추가 → '2일차 삭제'
-    - 다이얼로그 '취소' → 다시 '2일차 삭제' → '일자와 POI 삭제'
+    - 1박2일 생성 → 2일차에 불국사·첨성대 추가 → ⋯ '2일차 메뉴' → '일자 삭제'
+    - 다이얼로그 '취소' → 다시 ⋯ → '일자 삭제' → '일자와 POI 삭제'
   expected:
     - 다이얼로그 '2일차를 삭제할까요?' + 'POI 2곳'
     - 취소 시 유지; 확인 시 2일차 사라짐, 헤더 '1일 · 0개 장소', 마커 0개
@@ -403,9 +406,9 @@
     - data: Map has 안동하회마을, 도산서원 features
   data_sources: [map:heritage, geo]
   steps:
-    - 1박2일, 1일차 안동하회마을·2일차 도산서원 → '2일차 표시' 체크 해제 → 다시 체크
+    - 1박2일, 1일차 안동하회마을·2일차 도산서원 → '2일차 지도 표시' 체크 해제 → 다시 체크
   expected:
-    - 해제: 칩 '1일 표시'·'장소 1곳', 마커 1개(data-day-index=1), 목록에 '숨김', '1일차 표시' 체크박스 비활성
+    - 해제: 칩 '1일 표시'·'장소 1곳', 마커 1개(data-day-index=1), '2일차 지도 표시' 체크 해제(목록의 '· 숨김' 글자는 없어짐), '1일차 지도 표시' 체크박스 비활성
     - 재체크: '2일 표시', 마커 2개
   cleanup:
     - afterEach deleteTrip(id)
@@ -420,10 +423,10 @@
     - account: test@test.com (user)
   data_sources: []
   steps:
-    - 1박2일 → 2일차 '2일차 설정' → 이름 '바다 보는 날', 색 P-03 → 저장 → 새로고침 → 설정 재오픈
+    - 1박2일 → ⋯ '2일차 메뉴' → '일자 편집' → 이름 '바다 보는 날', 색 P-03 → 저장 → 새로고침 → 설정 재오픈
   expected:
-    - 변경 전 저장 버튼 비활성(unchanged)
-    - 탭 '바다 보는 날', '2일차' 탭 없음, 컨트롤 aria-label은 '2일차 설정' 유지
+    - 변경 전 저장 버튼 비활성(unchanged), 다이얼로그 제목 '2일차 설정'
+    - 탭 '바다 보는 날', '2일차' 탭 없음, ⋯ 메뉴 이름은 '2일차 메뉴' 유지(번호 기준)
     - 재오픈 시 이름·색(aria-pressed) 유지
   cleanup:
     - afterEach deleteTrip(id)
@@ -438,7 +441,7 @@
     - account: test@test.com (user)
   data_sources: []
   steps:
-    - 1박2일 → '1일차 설정' → 날짜 D+20 → 저장
+    - 1박2일 → ⋯ '1일차 메뉴' → '일자 편집' → 날짜 D+20 → 저장
   expected:
     - 다이얼로그 유지, '여행 기간 밖의 날짜입니다. 기간을 먼저 늘려주세요.', 날짜 input aria-invalid=true
     - 취소 후 원래 날짜 유지
@@ -455,7 +458,7 @@
     - account: test@test.com (user)
   data_sources: []
   steps:
-    - 1박2일 → '2일차 설정' → 날짜를 시작일로 → 저장
+    - 1박2일 → ⋯ '2일차 메뉴' → '일자 편집' → 날짜를 시작일로 → 저장
   expected:
     - 모달 안 오류 '이미 1일차에서 쓰는 날짜입니다.'
   cleanup:
@@ -472,17 +475,17 @@
     - account: test@test.com (user)
   data_sources: []
   steps:
-    - 2박3일 → 2일차 삭제 → '2일차 추가' 클릭
+    - 2박3일 → ⋯ '2일차 메뉴' → '일자 삭제' → '2일차 추가' 클릭
   expected:
     - 삭제 후 라벨 '2일차 추가'(활성), 3일차 유지
-    - 추가 후 D+13 날짜 복원, 버튼 비활성 '여행 기간은 최대 3일입니다.'
+    - 추가 후 D+13 날짜 복원, 추가 줄 활성 '4일차 추가'(기간이 다 차도 7일 상한 안에서는 종료일 자동 연장)
   cleanup:
     - afterEach deleteTrip(id)
   automation: scripted
   spec: specs/trip/trip-days.live.spec.ts#TRIP-027
 
 - id: TRIP-028
-  title: 날짜 없는 여행 — 일자를 1·2·3 순서로 계속 추가, 상한 안내 없음
+  title: 날짜 없는 여행 — 일자를 1·2·3 순서로 계속 추가, 상한(7일) 전에는 안내 없음
   priority: P3
   tags: [desktop, mobile, mutating]
   preconditions:
@@ -491,7 +494,7 @@
   steps:
     - 제목만으로 생성 → '1일차 추가' ×3
   expected:
-    - 라벨 '4일차 추가' 활성, '최대' 안내 없음, 헤더 '3일 · 0개 장소'
+    - 라벨 '4일차 추가' 활성 + '3/7일', trip-add-day-hint 없음, 헤더 '3일 · 0개 장소'
   cleanup:
     - afterEach deleteTrip(id)
   automation: scripted
@@ -597,7 +600,7 @@
     - data: Map has 불국사, 첨성대
   data_sources: [map:heritage, geo]
   steps:
-    - 1박2일 → 1일차 불국사(+메모), 2일차 첨성대 → '복사'
+    - 1박2일 → 1일차 불국사(+메모), 2일차 첨성대 → ⋯ '여행 메뉴' → '여행 복사'
   expected:
     - 새 URL /trips/{copyId}, 제목 '<원본> copy', 배지 '초안', 헤더 '2일 · 2개 장소', 메모 복제
     - 원본은 변함 없음, 목록에 두 카드
@@ -615,7 +618,7 @@
     - account: test@test.com (user)
   data_sources: []
   steps:
-    - 당일 생성 → '편집' → 제목·지역 변경 → 저장 → 목록
+    - 당일 생성 → ⋯ '여행 메뉴' → '여행 편집' → 제목·지역 변경 → 저장 → 목록
   expected:
     - 상세 h1·지역 갱신, 목록 카드 제목·지역 갱신
   cleanup:
@@ -631,7 +634,7 @@
     - account: test@test.com (user)
   data_sources: []
   steps:
-    - '편집' → 제목을 공백으로
+    - ⋯ '여행 메뉴' → '여행 편집' → 제목을 공백으로
   expected:
     - 저장 버튼 disabled
   cleanup:
@@ -736,7 +739,7 @@
     - account: test@test.com (user)
   data_sources: []
   steps:
-    - 생성 → 목록 '초안' 확인 → 상세 '편집' 상태 '예정' → 저장 → 목록
+    - 생성 → 목록 '초안' 확인 → 상세 ⋯ '여행 편집' 상태 '예정' → 저장 → 목록
   expected:
     - 카드 배지 '예정', '초안' 없음
     - 요약 줄 '초안 N' 전/후 값을 annotation으로 기록(단독 실행 시 N-1; 같은 계정에 동시 쓰는 다른 영역이 있으면 단언하지 않음)
@@ -811,7 +814,7 @@
     - env: prod access token 10분(pinvi_access_token_minutes=10), refresh 7일
   data_sources: [map:park, geo]
   steps:
-    - 생성 + 장소 1곳 → 11분간 매분 일자 탭 전환 → 메모 저장 + 일자 이름 변경 → 새로고침
+    - 생성 + 장소 1곳 → 11분간 매분 일자 탭 전환 + 여행 ⓘ(trip-info) 팝업의 trip-realtime-status 확인 → 메모 저장 + ⋯ '2일차 메뉴' → '일자 편집'으로 이름 변경 → 새로고침
   expected:
     - /login 리다이렉트 없음, 두 변경 모두 저장·유지
   cleanup:
@@ -838,7 +841,7 @@
   spec: specs/trip/trip-mobile.live.spec.ts#TRIP-047
 
 - id: TRIP-048
-  title: 모바일 상세 — 패널 열기, 드로어에서 일자 추가, 장소 추가/삭제, 헤더 'N일 · M곳'
+  title: 모바일 상세 — 패널이 열린 채 시작, 목록 끝 줄에서 일자 추가, 장소 추가/삭제, 헤더 '… · M곳'
   priority: P1
   tags: [mobile, mutating, search, poi]
   preconditions:
@@ -846,39 +849,41 @@
     - data: Map has 성산일출봉
   data_sources: [map:heritage, geo]
   steps:
-    - 날짜 없는 여행 → '패널 열기' → '1일차 추가'(trip-add-day-drawer) → 성산일출봉 추가 → 패널 닫기 → 지도 확인 → 삭제
+    - 날짜 없는 여행 → 상세(시트가 열리고 펼친 채 시작) → 목록 끝 '1일차 추가'(trip-add-day) → 성산일출봉 추가 → 헤더 '패널 닫기' → 지도 확인 → 다시 열기 → 삭제
   expected:
-    - 데스크톱 trip-add-layer 없음, 헤더 '1일 · 1곳' → '1일 · 0곳', 마커 1개
+    - 시트 보임 + 'trip-panel-expand' 이름 '패널 줄이기', trip-add-day 1개(레이아웃 공통)
+    - 헤더 둘째 줄 '날짜 미정 · 1곳' → '날짜 미정 · 0곳'(일수 없음), 마커 1개
   cleanup:
     - afterEach deleteTrip(id)
   automation: scripted
   spec: specs/trip/trip-mobile.live.spec.ts#TRIP-048
 
 - id: TRIP-049
-  title: 모바일 장소 있는 일자 삭제 — 확인 다이얼로그, 삭제 후 일자 추가 재활성
+  title: 모바일 장소 있는 일자 삭제 — 확인 다이얼로그, 삭제 후 '1일차 추가'가 구멍을 가리킨다
   priority: P2
   tags: [mobile, mutating, search]
   preconditions:
     - account: test@test.com (user)
   data_sources: [map:heritage, geo]
   steps:
-    - 당일 + 불국사 → '1일차 삭제' → 확인
+    - 당일 + 불국사 → ⋯ '1일차 메뉴' → '일자 삭제' → 확인
   expected:
-    - '1일차를 삭제할까요?', 삭제 후 '1일차 추가' 활성, 헤더 '0일 · 0곳'
+    - 삭제 전 추가 줄 '2일차 추가'(종료일 자동 연장 — 상한 7일)
+    - '1일차를 삭제할까요?', 삭제 후 '1일차 추가' 활성, 헤더 '… · 0곳'
   cleanup:
     - afterEach deleteTrip(id)
   automation: scripted
   spec: specs/trip/trip-mobile.live.spec.ts#TRIP-049
 
 - id: TRIP-050
-  title: 모바일 복사·삭제 — 드로어 액션으로 복사본 생성 후 삭제
+  title: 모바일 복사·삭제 — 시트 ⋯ 메뉴로 복사본 생성 후 삭제
   priority: P2
   tags: [mobile, mutating, search]
   preconditions:
     - account: test@test.com (user)
   data_sources: [map:heritage, geo]
   steps:
-    - 당일 + 안동하회마을 → 패널 '복사' → 복사본에서 '삭제' → '삭제 확인'
+    - 당일 + 안동하회마을 → 시트 머리글 ⋯ '여행 메뉴' → '여행 복사' → 복사본에서 ⋯ → '여행 삭제' → '삭제 확인'
   expected:
     - 복사본 제목 '<원본> copy', 장소 1개; 삭제 후 목록에 원본만
   cleanup:
@@ -1027,17 +1032,17 @@
   notes: "#681. 만료(410 TRIP_TRASH_EXPIRED)·실제 영구 정리는 30일을 기다릴 수 없어 API 통합 테스트(test_attachment_retention.py test_restore_has_thirty_day_deadline)와 ADM-041(정리 확인창 취소만)로 본다. prod 에서 정리 실행은 하지 않는다."
 
 - id: TRIP-070
-  title: 일자 편집·삭제 버튼 축소(접근 이름·24px 이상 유지), 일자 파일 버튼은 편집 옆·목록은 날짜 아래
+  title: 일자 편집·삭제는 ⋯ 메뉴 안, ⓘ·파일·⋯ 버튼은 이름·24px 이상, 파일 버튼은 ⋯ 옆·목록은 날짜 아래
   priority: P2
   tags: [desktop, mutating, a11y]
   preconditions:
     - "account: test@test.com (user)"
   data_sources: [pinvi:trips, storage]
   steps:
-    - "1박2일 여행 생성 → 1일차 → 일자 줄의 '1일차 설정'·'1일차 삭제'·'1일차 파일 목록 열기' 크기·위치 측정"
-    - "'1일차 파일 목록 열기' 클릭"
+    - "1박2일 여행 생성 → 1일차 → 일자 줄의 '1일차 날씨·일출일몰'(ⓘ)·'1일차 메뉴'(⋯)·'1일차 파일 목록 열기' 크기·위치 측정"
+    - "⋯ '1일차 메뉴' 열기 → '일자 편집'·'일자 삭제' 확인 → Escape → '1일차 파일 목록 열기' 클릭"
   expected:
-    - "세 버튼 모두 24px 이상·40px 미만, 파일 버튼이 편집 버튼 바로 왼쪽 같은 줄"
+    - "세 버튼 모두 24px 이상, 일자 줄에 trip-day-rename/trip-day-delete 없음(메뉴 안에만), 파일 버튼이 ⋯ 버튼 바로 왼쪽 같은 줄"
     - "펼치기 전엔 '1일차 파일' 영역 없음, 펼치면 날짜 줄 아래에 '파일 없음'"
   cleanup:
     - "afterEach 여행 삭제 + [e2e] 파일 정리"
@@ -1046,7 +1051,7 @@
   notes: "2026-11-16 소유자 요청 12·13. 배포 뒤에만 통과한다(이전 UI는 버튼 44px·파일 섹션이 일정 본문)."
 
 - id: TRIP-071
-  title: 일자 목록 요일 표시 — 토요일 파랑, 일요일·공휴일 빨강, 공휴일 이름 뱃지(KASI 특일)
+  title: 일자 목록 요일 표시 — 토·일·공휴일 빨강, 공휴일 이름(KASI 특일)
   priority: P2
   tags: [desktop, mutating]
   preconditions:
@@ -1056,8 +1061,9 @@
   steps:
     - "여행 2026-12-25 ~ 2026-12-28 생성 → 일정 탭 일자 목록"
   expected:
-    - "1~4일차 'trip-day-weekday' (금)(토)(일)(월), data-day-tone holiday·saturday·holiday·없음"
-    - "1일차 'trip-day-holiday' 에 KASI 공휴일 이름(기독탄신일)"
+    - "1~4일차 머리글 '12월 25일 (금)'…'12월 28일 (월)'(연도 없음), 'trip-day-weekday' (금)(토)(일)(월), data-day-tone holiday·saturday·holiday·없음"
+    - "토·일·공휴일 머리글 날짜는 빨강(text-error-text, 2026-12-12부터 토요일도 빨강), 월요일은 아님"
+    - "머리글은 한 줄 '12월 25일 (금) 1일차'(n일차는 요일 옆), 1일차 ⓘ 팝업 맨 위 'trip-day-holiday' 가 '기독탄신일'(이름만)"
   cleanup:
     - "생성한 여행 삭제"
   automation: scripted
