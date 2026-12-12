@@ -9,6 +9,8 @@ from typing import Any
 import pytest
 from sqlalchemy import insert
 
+from app.models.audit import AdminAuditLog, LocationAccessLog
+from app.models.email_queue import EmailQueue
 from app.models.ops_console import ops_call_log, ops_log, ops_request_log
 from app.models.user import User
 
@@ -158,12 +160,49 @@ async def test_timeline_merges_local_sources_and_marks_map_unavailable(
             insert(ops_call_log),
             [_call(rid, "kor_travel_map", at=now + timedelta(milliseconds=5))],
         )
+        audit_common = {
+            "request_id": uuid.UUID(rid),
+            "ip_hash": "0" * 64,
+            "prev_hash": uuid.uuid4().hex * 2,
+            "content_hash": uuid.uuid4().hex * 2,
+        }
+        db.add_all(
+            [
+                AdminAuditLog(
+                    **audit_common,
+                    occurred_at=now + timedelta(milliseconds=10),
+                    actor_user_id=uuid.UUID(admin),
+                    action="update",
+                    resource_type="trip",
+                ),
+                LocationAccessLog(
+                    **audit_common,
+                    occurred_at=now + timedelta(milliseconds=15),
+                    user_id=uuid.UUID(admin),
+                    endpoint="/trips",
+                    purpose="nearby_attractions",
+                ),
+                EmailQueue(
+                    created_at=now + timedelta(milliseconds=20),
+                    scheduled_at=now,
+                    to_email="test@example.test",
+                    template="test",
+                    subject="test",
+                    payload={"request_id": rid},
+                ),
+            ]
+        )
         await db.commit()
     resp = await client.get(f"/admin/ops/timeline/{rid}", cookies=auth_cookies(admin))
     assert resp.status_code == 200, resp.text
     body = resp.json()
     kinds = [item["kind"] for item in body["data"]["items"]]
-    assert kinds == ["request", "call"]
+    assert kinds == ["request", "call", "action", "log", "log"]
+    assert [item["ref"].split(":")[0] for item in body["data"]["items"][2:]] == [
+        "admin_audit",
+        "location_access",
+        "email",
+    ]
     assert "[REDACTED]" in body["data"]["items"][1]["summary"]
     sources = {source["name"]: source for source in body["meta"]["sources"]}
     assert sources["pinvi"]["status"] == "ok"

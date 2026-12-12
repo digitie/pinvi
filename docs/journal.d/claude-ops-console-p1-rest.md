@@ -10,3 +10,5 @@
   요청은 `GET /v1/ops/calls/inbound` — Map #1650 배포 전(404·405)에는 deprecated `system-logs`·`api-call-logs`로 내려가고 옛 화면 모양으로 바꿔 준다.
 - #873 리뷰에서 넘긴 P3: 0112 DDL 지문 시험(common 핀이 생성기 출력을 바꾸면 새 migration을 강제), `ops_action` 읽기 모델 dev10 열,
   `build_error` 지표를 scrape 시점에도 게시, system 로그 가림 실패 시 줄 보존, 가림 실패의 stream·전송 오류 경로 시험.
+
+- 리뷰 반영: PinVi 타임라인 감사 원천 세 곳을 명시적 열로 조회하고, Map 옛 로그 화면의 정확 단계 필터를 유지한다.

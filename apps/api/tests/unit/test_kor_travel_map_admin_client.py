@@ -1615,12 +1615,15 @@ async def test_system_logs_use_common_logs_contract_with_logs_token() -> None:
         )
 
     client = _client(handler, ops_logs_token="ops-logs-tok-" + "l" * 24)
-    payload = await client.list_system_logs(level="error", q="boom", page_size=10)
+    payload = await client.list_system_logs(q="boom", page_size=10)
     path, scope, token, params = seen[0]
     assert path == "/v1/ops/logs"
     assert scope == "ops:logs"
     assert token.startswith("ops-logs-tok-")
-    assert params == {"source": "system", "page_size": "10", "min_level": "ERROR", "q": "boom"}
+    assert params == {"source": "system", "page_size": "10", "q": "boom"}
+    await client.list_system_logs(level="warning")
+    assert seen[1][0] == "/v1/ops/system-logs"
+    assert seen[1][3]["level"] == "warning"
     assert payload["data"]["items"] == [
         {
             "log_id": "l_1",

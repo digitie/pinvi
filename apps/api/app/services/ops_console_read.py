@@ -208,6 +208,8 @@ async def _request_logs(
     n: int,
     after: tuple[datetime, str] | None,
 ) -> list[OpsLogRecord]:
+    if rank > LOG_LEVELS.index("ERROR"):
+        return []  # HTTP 상태가 합성하는 최대 수준은 ERROR다.
     c = ops_request_log.c
     stmt = select(ops_request_log)
     if rank >= LOG_LEVELS.index("ERROR"):
@@ -251,6 +253,8 @@ async def _audit_logs(
     n: int,
     after: tuple[datetime, str] | None,
 ) -> list[OpsLogRecord]:
+    if rank > LOG_LEVELS.index("WARNING"):
+        return []  # 동작 감사의 최대 수준은 WARNING이다.
     c = ops_action.c
     stmt = select(ops_action)
     if rank >= LOG_LEVELS.index("WARNING"):
@@ -537,44 +541,56 @@ async def _pinvi_audit_items(conn: AsyncConnection, request_id: str) -> list[Ops
     except ValueError:
         return []  # 이 원천들은 UUID request_id만 담는다
     items: list[OpsTimelineItem] = []
-    for audit in (
-        await conn.execute(select(AdminAuditLog).where(AdminAuditLog.request_id == rid))
-    ).scalars():
+    for occurred_at, log_id, action, resource_type in await conn.execute(
+        select(
+            AdminAuditLog.occurred_at,
+            AdminAuditLog.log_id,
+            AdminAuditLog.action,
+            AdminAuditLog.resource_type,
+        ).where(AdminAuditLog.request_id == rid)
+    ):
         items.append(
             OpsTimelineItem(
-                at=audit.occurred_at,
+                at=occurred_at,
                 app=APP_NAME,
                 kind="action",
-                ref=f"admin_audit:{audit.log_id}",
-                summary=_summary(f"관리자 감사 {audit.action} {audit.resource_type}"),
+                ref=f"admin_audit:{log_id}",
+                summary=_summary(f"관리자 감사 {action} {resource_type}"),
                 level="INFO",
             )
         )
-    for loc in (
-        await conn.execute(select(LocationAccessLog).where(LocationAccessLog.request_id == rid))
-    ).scalars():
+    for occurred_at, log_id, purpose in await conn.execute(
+        select(
+            LocationAccessLog.occurred_at,
+            LocationAccessLog.log_id,
+            LocationAccessLog.purpose,
+        ).where(LocationAccessLog.request_id == rid)
+    ):
         items.append(
             OpsTimelineItem(
-                at=loc.occurred_at,
+                at=occurred_at,
                 app=APP_NAME,
                 kind="log",
-                ref=f"location_access:{loc.log_id}",
-                summary=_summary(f"위치 접근 감사 ({loc.purpose})"),
+                ref=f"location_access:{log_id}",
+                summary=_summary(f"위치 접근 감사 ({purpose})"),
                 level="INFO",
             )
         )
-    for mail in (
-        await conn.execute(
-            select(EmailQueue).where(EmailQueue.payload.contains({"request_id": request_id}))
-        )
-    ).scalars():
+    for created_at, email_id, template, status in await conn.execute(
+        select(
+            EmailQueue.created_at,
+            EmailQueue.email_id,
+            EmailQueue.template,
+            EmailQueue.status,
+        ).where(EmailQueue.payload.contains({"request_id": request_id}))
+    ):
         items.append(
             OpsTimelineItem(
-                at=mail.created_at,
+                at=created_at,
                 app=APP_NAME,
                 kind="log",
-                ref=f"email:{mail.email_id}",
-                summary=_summary(f"메일 대기열 {mail.template} ({mail.status})"),
+                ref=f"email:{email_id}",
+                summary=_summary(f"메일 대기열 {template} ({status})"),
                 level="INFO",
             )
         )
