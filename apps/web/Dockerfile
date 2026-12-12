@@ -111,6 +111,9 @@ EXPOSE 3000
 # exec 형식은 env를 펼치지 않으므로 포트는 이 이미지의 기본 CMD(`next start -p 3000`)인 3000
 # 하나다. 다른 포트로 띄우는 배포(운영 Manager compose는 `-p ${PINVI_WEB_PORT:-12805}`)는
 # compose `healthcheck.test`로 같은 argv의 URL만 바꿔 덮어써야 한다.
+# 배포 순서(H1 리뷰 P1): n150은 지금 compose healthcheck 없이 `-p 12805`로 띄운다 — 이 이미지만 먼저 올리면
+# 이 HEALTHCHECK(3000)이 실패해 unhealthy다. 그래서 Manager #685(pinvi-web 전환형 healthcheck — curl 있으면 curl,
+# 없으면 Node fetch, 둘 다 12805)를 **먼저** 적용한 뒤 이 이미지를 올린다. #685는 옛 이미지(curl 없음)에서도 healthy다.
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
     CMD ["curl", "-q", "--silent", "--fail", "--location", "--max-redirs", "0", "--max-time", "4", "--max-filesize", "1048576", "--noproxy", "*", "--output", "/dev/null", "http://127.0.0.1:3000/"]
 
