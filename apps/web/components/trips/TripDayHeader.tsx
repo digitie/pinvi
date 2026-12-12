@@ -3,12 +3,7 @@
 import { AlertTriangle, Sunrise, Sunset } from 'lucide-react';
 import type { TripDayHoliday, TripViewDay } from '@pinvi/schemas';
 import { formatKstTime, formatTripDate, tripDayTone, tripWeekday } from '@/lib/tripDateLabels';
-
-const MONTH_DAY = new Intl.DateTimeFormat('ko-KR', {
-  month: 'long',
-  day: 'numeric',
-  timeZone: 'UTC',
-});
+import { tripDayMonthDay } from '@/lib/tripDayHeading';
 
 /**
  * 날짜 + 요일 — 공휴일·주말(토·일)은 빨강(2026-12-12 소유자 요청: 주말이면 빨간색).
@@ -37,7 +32,7 @@ export function TripDayDateLabel({
         data-testid="trip-day-date"
         data-day-tone={tone ?? undefined}
       >
-        {value && weekday ? MONTH_DAY.format(new Date(value)) : formatTripDate(value)}
+        {tripDayMonthDay(value) ?? formatTripDate(value)}
         {weekday && (
           <span className="ml-1" data-testid="trip-day-weekday">
             ({weekday.label})

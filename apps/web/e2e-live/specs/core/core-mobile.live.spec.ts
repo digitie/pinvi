@@ -122,11 +122,11 @@ test.describe('CORE mobile', () => {
       await expect(panel).toBeVisible();
       // the dated 2-day trip already has 2일차; the single add-day row sits at the end of the list
       await expect(page.getByTestId('trip-add-day')).toContainText('3일차 추가');
-      const day2 = page.getByRole('tab', { name: '2일차', exact: true });
+      const day2 = page.getByRole('tab', { name: /(?:^|\s)2일차$/ });
       await expect(day2).toBeVisible({ timeout: 15_000 });
       await day2.tap();
       await expect(day2).toHaveAttribute('aria-selected', 'true');
-      await expect(page.getByRole('tab', { name: '1일차', exact: true })).toHaveAttribute('aria-selected', 'false');
+      await expect(page.getByRole('tab', { name: /(?:^|\s)1일차$/ })).toHaveAttribute('aria-selected', 'false');
       // swipe gesture on the drawer should NOT break anything (no handler exists — documented gap)
       // 패널은 아래 시트다(처음엔 헤더 아래까지 펼친 상태) — 시트 안쪽을 누른다.
       await page.touchscreen.tap(10, 700);
