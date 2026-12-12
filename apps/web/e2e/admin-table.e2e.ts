@@ -76,7 +76,7 @@ const apiCallsRowId = (i: number) => `admin-api-calls-row-${apiUuid(i)}`;
 
 async function mockApiCalls(page: Page, count: number) {
   const rows = Array.from({ length: count }, (_, i) => ({
-    log_id: i,
+    log_id: `c_${String(i).padStart(32, '0')}`, // ops_call_log call_id(문자열)
     provider: 'kma',
     endpoint: `/weather/${i}`,
     status_code: 200,
