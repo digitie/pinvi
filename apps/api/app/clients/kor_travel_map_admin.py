@@ -60,7 +60,7 @@ def _path_segment(value: str) -> str:
     return quote(value, safe="")
 
 
-OpsScope = Literal["ops:read", "ops:cancel"]
+OpsScope = Literal["ops:read", "ops:cancel", "ops:logs"]
 
 _OPS_OBSERVABILITY_READ_PATHS = frozenset(
     {
@@ -70,6 +70,12 @@ _OPS_OBSERVABILITY_READ_PATHS = frozenset(
         "/v1/ops/system-logs",
         "/v1/ops/api-call-logs",
     }
+)
+
+# Map 공용 운영 콘솔 타임라인 경로에 넣는 request_id(M4.1: UUID v4/v7·ULID) — 경로 조립 전 검증.
+_OPS_TIMELINE_REQUEST_ID = re.compile(
+    r"^(?:[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[47][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}"
+    r"|[0-9A-HJKMNP-TV-Za-hjkmnp-tv-z]{26})$"
 )
 
 _SENSITIVE_DETAIL_KEYS = frozenset(
@@ -257,6 +263,7 @@ class KorTravelMapAdminClient:
         admin_features_read_token: str = "",
         ops_read_token: str = "",
         ops_cancel_token: str = "",
+        ops_logs_token: str = "",
         max_attempts: int = 3,
         backoff_base_seconds: float = 0.2,
         request_id: str | None = None,
@@ -275,6 +282,7 @@ class KorTravelMapAdminClient:
             admin_proxy_secret.strip(),
             ops_read_token.strip(),
             ops_cancel_token.strip(),
+            ops_logs_token.strip(),
         }:
             raise ValueError(
                 "admin features read token must not reuse another trust-boundary credential"
@@ -285,6 +293,7 @@ class KorTravelMapAdminClient:
         self._ops_tokens: dict[OpsScope, str] = {
             "ops:read": ops_read_token.strip(),
             "ops:cancel": ops_cancel_token.strip(),
+            "ops:logs": ops_logs_token.strip(),
         }
         self._max_attempts = max(1, max_attempts)
         self._backoff_base_seconds = backoff_base_seconds
@@ -343,6 +352,7 @@ class KorTravelMapAdminClient:
             admin_features_read_token=self._admin_features_read_token,
             ops_read_token=self._ops_tokens["ops:read"],
             ops_cancel_token=self._ops_tokens["ops:cancel"],
+            ops_logs_token=self._ops_tokens["ops:logs"],
             max_attempts=self._max_attempts,
             backoff_base_seconds=self._backoff_base_seconds,
             request_id=request_id,
@@ -1050,6 +1060,38 @@ class KorTravelMapAdminClient:
             )
         )
 
+    def ops_logs_configured(self) -> bool:
+        return bool(self._ops_tokens["ops:logs"])
+
+    async def ops_timeline(self, request_id: str) -> dict[str, Any]:
+        """Map 공용 운영 콘솔 `GET /v1/ops/timeline/{request_id}?local_only=true`(§9.3, 깊이 1).
+
+        `ops:logs` 서비스 자격이 없으면 부르지 않는다. Map이 아직 그 계약을 배포하지 않았으면(404·405)
+        `UPSTREAM_UNSUPPORTED`로 알린다 — 호출자는 Map 원천만 `unavailable`로 내린다.
+        """
+        from app.services.ops_console_read import RemoteTimelineError
+
+        if not self._ops_tokens["ops:logs"]:
+            raise RemoteTimelineError("NOT_CONFIGURED")
+        if not _OPS_TIMELINE_REQUEST_ID.fullmatch(request_id):
+            raise RemoteTimelineError("BAD_REQUEST_ID")
+        resp = await self._send(
+            "GET",
+            f"/v1/ops/timeline/{request_id}",
+            params={"local_only": "true"},
+            ops_scope="ops:logs",
+        )
+        if resp.status_code in (404, 405):
+            raise RemoteTimelineError("UPSTREAM_UNSUPPORTED")
+        if resp.status_code in (401, 403):
+            raise RemoteTimelineError("UPSTREAM_FORBIDDEN")
+        if resp.status_code >= 400:
+            raise RemoteTimelineError("UPSTREAM_ERROR")
+        payload = resp.json()
+        if not isinstance(payload, dict):
+            raise RemoteTimelineError("BAD_UPSTREAM_PAYLOAD")
+        return payload
+
 
 def create_kor_travel_map_admin_client(app_settings: Settings) -> KorTravelMapAdminClient:
     """admin 자격과 canonical ops principal을 분리해 client를 생성한다."""
@@ -1082,6 +1124,11 @@ def create_kor_travel_map_admin_client(app_settings: Settings) -> KorTravelMapAd
         ops_cancel_token=(
             app_settings.pinvi_kor_travel_map_ops_cancel_token.get_secret_value()
             if app_settings.pinvi_kor_travel_map_ops_cancel_token is not None
+            else ""
+        ),
+        ops_logs_token=(
+            app_settings.pinvi_kor_travel_map_ops_logs_token.get_secret_value()
+            if app_settings.pinvi_kor_travel_map_ops_logs_token is not None
             else ""
         ),
         max_attempts=app_settings.pinvi_kor_travel_map_max_attempts,
