@@ -388,7 +388,10 @@ test('디버그 로그에서 Map 요청을 필터링하고 요청 타임라인�
   );
   await page.route(
     (url) => url.port === '12801' && url.pathname === `/admin/ops/timeline/${timelineRequestId}`,
-    (route) => route.fulfill({ json: { data: requestTimeline, meta: opsMeta } }),
+    (route) => {
+      expect(new URL(route.request().url()).searchParams.get('include_map')).toBe('true');
+      return route.fulfill({ json: { data: requestTimeline, meta: opsMeta } });
+    },
   );
 
   await page.goto('/admin/debug/logs');

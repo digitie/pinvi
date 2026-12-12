@@ -3,15 +3,17 @@
 import { RequestTimeline } from '@kor-travel/ui/ops';
 import { useQuery } from '@tanstack/react-query';
 import Link from 'next/link';
-import { useParams } from 'next/navigation';
+import { useParams, useSearchParams } from 'next/navigation';
+import { Suspense } from 'react';
 import { AdminPage } from '@/components/admin/AdminPage';
 import { fetchTimeline } from '@/lib/admin-ops';
 
-export default function AdminRequestTimelinePage() {
+function TimelineContent() {
   const { request_id: requestId } = useParams<{ request_id: string }>();
+  const includeMap = useSearchParams().get('app') === 'map';
   const timeline = useQuery({
-    queryKey: ['admin', 'ops', 'timeline', requestId],
-    queryFn: ({ signal }) => fetchTimeline(requestId, signal),
+    queryKey: ['admin', 'ops', 'timeline', requestId, includeMap],
+    queryFn: ({ signal }) => fetchTimeline(requestId, signal, includeMap),
   });
 
   return (
@@ -28,5 +30,19 @@ export default function AdminRequestTimelinePage() {
         onRetry={() => void timeline.refetch()}
       />
     </AdminPage>
+  );
+}
+
+export default function AdminRequestTimelinePage() {
+  return (
+    <Suspense
+      fallback={
+        <AdminPage title="요청 타임라인">
+          <RequestTimeline data={null} isLoading />
+        </AdminPage>
+      }
+    >
+      <TimelineContent />
+    </Suspense>
   );
 }

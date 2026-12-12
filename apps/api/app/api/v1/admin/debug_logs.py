@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
+from kortravelcommon.ops.models import LogLevel
 from pydantic import ValidationError
 
 from app.api.v1.admin.ops_proxy import map_ops_errors, next_cursor
@@ -31,31 +32,41 @@ async def list_system_logs(
         Query(pattern="^(debug|info|warning|error|critical)$"),
     ] = None,
     source: Annotated[str | None, Query()] = None,
+    min_level: Annotated[LogLevel | None, Query()] = None,
     q: Annotated[str | None, Query()] = None,
     request_id: Annotated[str | None, Query()] = None,
     page_size: Annotated[int, Query(ge=1, le=200)] = 50,
     cursor: Annotated[str | None, Query()] = None,
 ) -> Envelope[AdminUpstreamSystemLogsResponse]:
     """kor-travel-map `/v1/ops/system-logs` proxy."""
+    ranks = {"DEBUG": 10, "INFO": 20, "WARNING": 30, "ERROR": 40, "CRITICAL": 50}
+    cutoff = ranks[min_level] if min_level else 0
+    items: list[AdminUpstreamSystemLogRecord] = []
+    # 이전 Map은 정확 수준만 받는다. 빈 쪽을 일정 범위까지 건너뛰되 upstream cursor를 유지한다.
     with map_ops_errors(message_subject="kor_travel_map system log"):
-        payload = await admin_client.list_system_logs(
-            level=level,
-            source=source,
-            q=q,
-            request_id=request_id,
-            page_size=page_size,
-            cursor=cursor,
-        )
-    return Envelope.of(
-        AdminUpstreamSystemLogsResponse(
-            items=_validate_items(
+        for _ in range(4):
+            payload = await admin_client.list_system_logs(
+                level=level,
+                min_level=min_level,
+                source=source,
+                q=q,
+                request_id=request_id,
+                page_size=page_size,
+                cursor=cursor,
+            )
+            rows = _validate_items(
                 payload,
                 AdminUpstreamSystemLogRecord,
                 "kor_travel_map system log item 형식이 올바르지 않습니다.",
-            ),
-            page_size=page_size,
-            next_cursor=next_cursor(_meta(payload)),
-        )
+            )
+            items = [row for row in rows if ranks.get(row.level.upper(), 0) >= cutoff]
+            after = next_cursor(_meta(payload))
+            if items or not after or after == cursor:
+                cursor = after if after != cursor else None
+                break
+            cursor = after
+    return Envelope.of(
+        AdminUpstreamSystemLogsResponse(items=items, page_size=page_size, next_cursor=cursor)
     )
 
 

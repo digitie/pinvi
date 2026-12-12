@@ -5,10 +5,11 @@ import {
   OpsOverview,
   ScheduleBoard,
   type OpsDagsterCatalog,
+  type OpsEnvelope,
   type OpsOverviewData,
   type OpsScheduleList,
 } from '@kor-travel/ui/ops';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { z } from 'zod';
 import { opsActions, readOps } from '@/lib/admin-ops';
 import { Button } from '@/components/admin/ui/button';
@@ -22,16 +23,30 @@ const catalogSchema = list<OpsDagsterCatalog>('locations');
 const schedulesSchema = list<OpsScheduleList>('items');
 const runHref = (runId: string) => `/admin/etl/runs/${encodeURIComponent(runId)}`;
 
-function useDagsterSnapshot<T>(path: string, schema: z.ZodType<T>) {
+function useDagsterSnapshot<T>(path: string, schema: z.ZodType<T>, keepDagsterData = false) {
+  const cache = useQueryClient();
+  const queryKey = ['admin', 'ops', path];
   return useQuery({
-    queryKey: ['admin', 'ops', path],
-    queryFn: ({ signal }) => readOps(path, schema, { signal }),
+    queryKey,
+    queryFn: async ({ signal }) => {
+      const result = await readOps(path, schema, { signal });
+      if (
+        keepDagsterData &&
+        result.meta.sources?.some(
+          (source) => source.name === 'dagster' && source.status === 'unavailable',
+        )
+      ) {
+        const previous = cache.getQueryData<OpsEnvelope<T>>(queryKey);
+        if (previous) return { ...previous, lastGood: true };
+      }
+      return { ...result, lastGood: false };
+    },
   });
 }
 
 export function DagsterConsole() {
   const overview = useDagsterSnapshot('/overview', overviewSchema);
-  const catalog = useDagsterSnapshot('/dagster/catalog', catalogSchema);
+  const catalog = useDagsterSnapshot('/dagster/catalog', catalogSchema, true);
   const schedules = useDagsterSnapshot('/dagster/schedules', schedulesSchema);
 
   return (
@@ -56,6 +71,11 @@ export function DagsterConsole() {
         onRetry={() => void overview.refetch()}
         links={{ run: runHref }}
       />
+      {catalog.data?.lastGood && (
+        <p role="status" data-slot="dagster-last-good">
+          현재 Dagster에 연결할 수 없어 마지막으로 확인한 카탈로그를 표시합니다.
+        </p>
+      )}
       <DagsterCatalog
         data={catalog.data?.data ?? null}
         meta={catalog.data?.meta}

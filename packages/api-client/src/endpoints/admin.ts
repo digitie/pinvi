@@ -323,6 +323,7 @@ export type AdminIntegrityIssueActionBody = z.infer<typeof AdminIntegrityIssueAc
 export interface AdminSystemLogListParams {
   level?: 'debug' | 'info' | 'warning' | 'error' | 'critical';
   source?: string;
+  minLevel?: 'DEBUG' | 'INFO' | 'WARNING' | 'ERROR' | 'CRITICAL';
   q?: string;
   requestId?: string;
   pageSize?: number;
@@ -931,6 +932,7 @@ export const adminApi = (client: ApiClient) => ({
   listUpstreamSystemLogs: (params: AdminSystemLogListParams = {}, signal?: AbortSignal) => {
     const qs = new URLSearchParams();
     if (params.level) qs.set('level', params.level);
+    if (params.minLevel) qs.set('min_level', params.minLevel);
     if (params.source) qs.set('source', params.source);
     if (params.q) qs.set('q', params.q);
     if (params.requestId) qs.set('request_id', params.requestId);

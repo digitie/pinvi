@@ -2613,6 +2613,7 @@ Query:
 | 이름         | 설명                                                |
 | ------------ | --------------------------------------------------- |
 | `level`      | `debug` / `info` / `warning` / `error` / `critical` |
+| `min_level`  | 해당 수준 이상(공용 Map 경로에서 서버 필터) |
 | `source`     | sanitized log source                                |
 | `q`          | message/event 검색어                                |
 | `request_id` | upstream request id 문자열                          |
@@ -2653,7 +2654,8 @@ Query:
 ### 14.4 `GET /admin/ops/timeline/{request_id}`
 
 요청 ID에 연결된 PinVi와 Map 이벤트를 시간순으로 반환한다. `meta.sources`는 앱별
-조회 상태를 나타낸다. Map 조회를 건너뛰려면 `local_only=true`로 요청한다.
+조회 상태를 나타낸다. Map 탭에서 선택한 요청은 `include_map=true`를 보내 직접 Map 요청도 조회한다.
+`local_only=true`는 Map 조회를 건너뛴다.
 PinVi의 Map admin client는 같은 `X-Request-Id`를 upstream에 전달한다.
 
 옛 디버그 로그·스트림 상태·타임라인 REST 경로는 제거했다. 관리 화면 링크

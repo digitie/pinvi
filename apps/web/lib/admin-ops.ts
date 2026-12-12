@@ -174,11 +174,15 @@ export const fetchOutbound = async (signal: AbortSignal) => {
   return { data, sources: meta.sources };
 };
 
-export const fetchTimeline = (requestId: string, signal: AbortSignal) =>
-  readOps('/timeline/' + encodeURIComponent(requestId), timeline, { signal });
+export const fetchTimeline = (requestId: string, signal: AbortSignal, includeMap: boolean) =>
+  readOps(
+    '/timeline/' + encodeURIComponent(requestId) + (includeMap ? '?include_map=true' : ''),
+    timeline,
+    { signal },
+  );
 
-export const requestHref = (requestId: string) =>
-  '/admin/debug/request/' + encodeURIComponent(requestId);
+export const requestHref = (requestId: string, app?: 'map') =>
+  '/admin/debug/request/' + encodeURIComponent(requestId) + (app === 'map' ? '?app=map' : '');
 
 const apiOrigin = process.env.NEXT_PUBLIC_PINVI_API_URL ?? 'http://localhost:12801';
 export const opsLiveUrl = new URL(apiOrigin + root + '/live').href.replace(/^http/, 'ws');

@@ -190,6 +190,7 @@ async def get_timeline(
     principal: OpsPrincipal,
     request_id: Annotated[str, Path(max_length=64)],
     local_only: bool = False,
+    include_map: bool = False,
 ) -> Any:
     started = time.monotonic()
 
@@ -198,7 +199,9 @@ async def get_timeline(
         client = getattr(request.app.state, "kor_travel_map_admin_client", None)
         if client is not None:
             client = client.with_request_id(_rid(request))
-        timeline = await reads.build_timeline(request_id, local_only=local_only, map_client=client)
+        timeline = await reads.build_timeline(
+            request_id, local_only=local_only, map_client=client, include_map=include_map
+        )
         return OpsEnvelope(
             data=OpsTimelineData(request_id=request_id, items=timeline.items),
             meta=_meta(request, started, sources=timeline.sources),

@@ -620,6 +620,7 @@ async def build_timeline(
     *,
     local_only: bool,
     map_client: Any | None,
+    include_map: bool = False,
 ) -> Timeline:
     if not is_valid_request_id(request_id):
         raise BadQuery("BAD_REQUEST_ID")
@@ -627,7 +628,7 @@ async def build_timeline(
     items, calls_map = await _local_timeline(request_id)
     now = datetime.now(UTC)
     sources = [OpsSourceStatus(name=APP_NAME, status="ok", checked_at=now)]
-    if calls_map and not local_only:
+    if (calls_map or include_map) and not local_only:
         remaining = REMOTE_TOTAL_BUDGET_SECONDS - (time.monotonic() - started)
         budget = max(0.1, min(REMOTE_APP_BUDGET_SECONDS, remaining))
         try:

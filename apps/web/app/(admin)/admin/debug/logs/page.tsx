@@ -3,6 +3,7 @@
 import {
   createOpsLogTailFeed,
   LogExplorer,
+  OpsListError,
   RequestExplorer,
   logTailFilter,
   type OpsLogSnapshot,
@@ -26,6 +27,14 @@ export default function AdminDebugLogsPage() {
   const [feed] = useState(createOpsLogTailFeed);
   const [snapshot, setSnapshot] = useState<OpsLogSnapshot | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
+  const [filters, setFilters] = useState<OpsLogFilters>({ source: 'system', min_level: 'ERROR' });
+  const [liveError, setLiveError] = useState<string | null>(null);
+  function restart() {
+    setLiveError(null);
+    setSnapshot(null);
+    resumeLog.current = null;
+    setRefreshKey((key) => key + 1);
+  }
   const resumeLog = useRef<{ name: string; resume: OpsLiveResume } | null>(null);
   const live = useOpsLive({
     url: opsLiveUrl,
@@ -43,10 +52,13 @@ export default function AdminDebugLogsPage() {
           },
         ]
       : [],
-    enabled: tab === 'pinvi' && Boolean(snapshot?.liveCursor),
+    enabled: tab === 'pinvi' && !liveError && Boolean(snapshot?.liveCursor),
     onEvent: (_name, event) => feed.push(event),
     onReset: (name, reason, resume) => {
-      if (reason.startsWith('error:')) return;
+      if (reason.startsWith('error:')) {
+        setLiveError(reason.slice('error:'.length));
+        return;
+      }
       resumeLog.current = { name, resume };
       setRefreshKey((key) => key + 1);
     },
@@ -54,12 +66,14 @@ export default function AdminDebugLogsPage() {
 
   return (
     <AdminPage title="디버그 로그">
-      <RequestExplorer className="mb-4" onOpen={(id) => router.push(requestHref(id))} />
+      <RequestExplorer
+        className="mb-4"
+        onOpen={(id) => router.push(requestHref(id, tab === 'map' ? 'map' : undefined))}
+      />
       <Tabs
         value={tab}
         onValueChange={(value) => {
-          setSnapshot(null);
-          resumeLog.current = null;
+          restart();
           setTab(value);
         }}
       >
@@ -68,15 +82,22 @@ export default function AdminDebugLogsPage() {
           <TabsTrigger value="map">Map</TabsTrigger>
         </TabsList>
         <TabsContent value="pinvi">
+          {liveError && (
+            <OpsListError
+              message={`실시간 로그 구독에 실패했습니다 (${liveError}).`}
+              onRetry={restart}
+            />
+          )}
           <LogExplorer
+            key={refreshKey}
             fetchPage={({ filters, cursor, pageSize }, signal) =>
               fetchLogs({ ...filters, cursor, page_size: pageSize }, signal)
             }
             live={feed}
-            liveState={live.state}
+            liveState={liveError ? 'offline' : live.state}
             lastEventAt={live.lastEventAt}
-            refreshKey={refreshKey}
-            defaultFilters={{ source: 'system', min_level: 'ERROR' }}
+            filters={filters}
+            onFiltersChange={setFilters}
             onSnapshot={(next) => {
               setSnapshot(next);
               const pending = resumeLog.current;

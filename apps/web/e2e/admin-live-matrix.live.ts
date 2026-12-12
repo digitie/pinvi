@@ -127,7 +127,7 @@ const uiRoutes: AdminRoute[] = [
   { path: '/admin/provider-sync', heading: 'Provider sync', table: true },
   { path: '/admin/integrity', heading: '정합성', table: true },
   { path: '/admin/category-mapping', heading: '카테고리 매핑', table: true },
-  { path: '/admin/debug/logs', heading: 'Debug logs', table: true },
+  { path: '/admin/debug/logs', heading: '디버그 로그', table: true },
   { path: '/admin/system', heading: '시스템', readyTestId: 'admin-system-containers' },
   { path: '/admin/etl', heading: 'ETL', table: true },
   { path: '/admin/grafana', heading: 'Grafana', readyTestId: 'admin-grafana-health-status' },
@@ -220,7 +220,7 @@ const sortSpecs = [
   },
   {
     route: '/admin/debug/logs',
-    heading: 'Debug logs',
+    heading: '디버그 로그',
     columns: ['log', 'level', 'source', 'event', 'message', 'created'],
   },
 ];
@@ -402,7 +402,7 @@ async function expectNoRawSecrets(page: Page) {
 function installDebugRequestIdRecorder(page: Page, captured: { requestIds: string[] }) {
   page.on('response', (response) => {
     const pathname = pathnameOf(response.url());
-    if (pathname !== '/admin/debug/logs/system' && pathname !== '/admin/debug/logs/api-calls') {
+    if (pathname !== '/admin/ops/logs' && pathname !== '/admin/ops/map/calls/inbound') {
       return;
     }
     const requestId = response.headers()['x-request-id'];
@@ -437,6 +437,7 @@ async function waitForAdminTable(page: Page) {
     page
       .getByTestId('admin-table-scroll')
       .or(page.getByTestId('admin-mobile-cards'))
+      .or(page.locator('[data-slot=ops-log-table], [data-slot=ops-outbound-call-table]'))
       .filter({ visible: true })
       .first(),
   ).toBeVisible();
@@ -919,24 +920,13 @@ function pushDebugRequestTimelineCases(cases: AdminUiCase[]) {
         const captured = { requestIds: [] as string[] };
         installDebugRequestIdRecorder(page, captured);
 
-        await openTableRoute(page, '/admin/debug/logs', 'Debug logs');
+        await openTableRoute(page, '/admin/debug/logs', '디버그 로그');
         const requestId = await waitForCapturedRequestId(captured);
         await throttle();
         await page.goto(`/admin/debug/request/${requestId}`);
         await reloginIfNeeded(page, `/admin/debug/request/${requestId}`);
-        await expectAdminShell(page, 'Request timeline');
-        await expect(page.getByTestId('admin-request-timeline-refresh')).toBeVisible();
-        await expect(page.getByText('불러오는 중…')).toHaveCount(0, { timeout: 15_000 });
-
-        const summaryVisible = await page
-          .getByTestId('admin-request-timeline-summary')
-          .isVisible({ timeout: 5000 })
-          .catch(() => false);
-        if (summaryVisible) {
-          await expect(page.getByTestId('admin-request-timeline-summary')).toBeVisible();
-        } else {
-          await expect(page.getByText(/source가 없습니다|event가 없습니다/).first()).toBeVisible();
-        }
+        await expectAdminShell(page, '요청 타임라인');
+        await expect(page.locator('[data-slot=ops-timeline-request-id]')).toContainText(requestId);
         await expectNoRawSecrets(page);
       },
     );
@@ -988,10 +978,7 @@ function pushEtlFilterCases(cases: AdminUiCase[]) {
 }
 
 function pushEtlAppOwnedCases(cases: AdminUiCase[]) {
-  const appOwnedJobs = [
-    'pinvi_outbox_watch_job',
-    'pinvi_location_log_archive_job',
-  ];
+  const appOwnedJobs = ['pinvi_outbox_watch_job', 'pinvi_location_log_archive_job'];
   for (const viewport of compactViewports) {
     pushCase(cases, 'etl app-owned job rows expose live metadata', viewport, async (page) => {
       await openTableRoute(page, '/admin/etl', 'ETL');
@@ -1050,14 +1037,10 @@ function pushDedupIntegrityDebugCases(cases: AdminUiCase[]) {
     }
     for (const level of levels) {
       pushCase(cases, `debug logs filter level=${level}`, viewport, async (page) => {
-        await openTableRoute(page, '/admin/debug/logs', 'Debug logs');
-        await page.getByTestId('admin-debug-level').selectOption(level);
-        await page.getByTestId('admin-debug-source').fill('api');
-        await page.getByTestId('admin-debug-min-status').fill('500');
-        await throttle();
-        await page.getByTestId('admin-debug-submit').click();
-        await waitForAdminTable(page);
-        await expect(page.getByTestId('admin-debug-level')).toHaveValue(level);
+        await openTableRoute(page, '/admin/debug/logs', '디버그 로그');
+        const value = level === 'all' ? '' : level.toUpperCase();
+        await page.getByLabel('최소 수준').selectOption(value);
+        await expect(page.getByLabel('최소 수준')).toHaveValue(value);
       });
     }
   }
@@ -1191,9 +1174,7 @@ const uiCaseFamilies: ReadonlyArray<UiCaseFamily> = [
 
 // 입력 목록이 비면 비는 것이 정상인 family. placeholder route는 admin-console-gap-plan에서
 // 모두 실제 화면으로 바뀌어 지금 0개다 — 그 family는 route 표에 placeholder가 생길 때만 채워진다.
-const uiCaseFamiliesAllowedEmpty = new Set(
-  placeholderRoutes.length === 0 ? ['placeholder'] : [],
-);
+const uiCaseFamiliesAllowedEmpty = new Set(placeholderRoutes.length === 0 ? ['placeholder'] : []);
 
 function buildUiCaseFamilies() {
   return uiCaseFamilies.map(([family, push]) => {
@@ -1245,7 +1226,10 @@ base.describe('admin live UI login', () => {
     await page.locator('[data-slot="login-password"]').fill('whatever');
     await page.locator('[data-slot="login-submit"]').click();
     await expect(page.locator('[data-slot=login-error]')).toBeVisible();
-    await expect(page.locator('[data-slot="login-username"]')).toHaveAttribute('aria-invalid', 'true');
+    await expect(page.locator('[data-slot="login-username"]')).toHaveAttribute(
+      'aria-invalid',
+      'true',
+    );
   });
 
   base('UI login can authenticate against live Admin', async ({ page }) => {

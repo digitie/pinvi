@@ -11,58 +11,69 @@ import {
   type LogExplorerProps,
 } from '@kor-travel/ui/ops';
 import { adminApi } from '@pinvi/api-client';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { FilterBar, FilterField } from '@/components/admin/filter-bar';
+import { Button } from '@/components/admin/ui/button';
 import { Input } from '@/components/admin/ui/input';
 import { requestHref } from '@/lib/admin-ops';
 import { apiClient } from '@/lib/api';
 
 const systemSources = ['system'] as const;
 const admin = adminApi(apiClient);
-const fetchSystem: LogExplorerProps['fetchPage'] = async (
-  { cursor, pageSize, filters },
-  signal,
-) => {
-  const result = await admin.listUpstreamSystemLogs(
-    {
-      q: filters.q,
-      cursor: cursor ?? undefined,
-      pageSize,
-    },
-    signal,
-  );
-  const levels = ['DEBUG', 'INFO', 'WARNING', 'ERROR', 'CRITICAL'];
-  return {
-    items: result.items.flatMap((row) => {
-      const level = row.level.toUpperCase();
-      if (
-        !isOpsLogLevel(level) ||
-        (filters.min_level && levels.indexOf(level) < levels.indexOf(filters.min_level))
-      )
-        return [];
-      return [
-        {
-          log_id: row.log_id,
-          at: row.created_at,
-          source: 'system',
-          app: 'map',
-          level,
-          logger: row.source,
-          event: row.event,
-          message: row.message,
-          detail: row.detail,
-          request_id: row.request_id,
-        },
-      ];
-    }),
-    nextCursor: result.next_cursor,
-  };
-};
+const mapRequestHref = (id: string) => requestHref(id, 'map');
 
 export function MapLogs() {
   const [method, setMethod] = useState('');
   const [path, setPath] = useState('');
   const [status, setStatus] = useState('500');
+  const [logger, setLogger] = useState('');
+  const [polling, setPolling] = useState(false);
+  const [refreshKey, setRefreshKey] = useState(0);
+  function refresh() {
+    setRefreshKey((key) => key + 1);
+  }
+  useEffect(() => {
+    if (!polling) return;
+    const timer = window.setInterval(refresh, 5000);
+    return () => window.clearInterval(timer);
+  }, [polling]);
+
+  const fetchSystem: LogExplorerProps['fetchPage'] = async (
+    { cursor, pageSize, filters },
+    signal,
+  ) => {
+    const result = await admin.listUpstreamSystemLogs(
+      {
+        q: filters.q,
+        minLevel: filters.min_level,
+        source: logger.trim() || undefined,
+        cursor: cursor ?? undefined,
+        pageSize,
+      },
+      signal,
+    );
+    return {
+      items: result.items.flatMap((row) => {
+        const level = row.level.toUpperCase();
+        if (!isOpsLogLevel(level)) return [];
+        return [
+          {
+            log_id: row.log_id,
+            at: row.created_at,
+            source: 'system',
+            app: 'map',
+            level,
+            logger: row.source,
+            event: row.event,
+            message: row.message,
+            detail: row.detail,
+            request_id: row.request_id,
+          },
+        ];
+      }),
+      nextCursor: result.next_cursor,
+    };
+  };
   const fetchInbound: NonNullable<CallExplorerProps['fetchInbound']> = async (
     { cursor, pageSize },
     signal,
@@ -96,11 +107,38 @@ export function MapLogs() {
     {},
     {
       filterKey: JSON.stringify([method.trim(), path.trim(), status]),
+      refreshKey,
     },
   );
   return (
     <div className="grid gap-6">
-      <LogExplorer sources={systemSources} fetchPage={fetchSystem} requestHref={requestHref} />
+      <FilterBar>
+        <FilterField label="로거" htmlFor="map-log-logger">
+          <Input
+            id="map-log-logger"
+            value={logger}
+            onChange={(event) => setLogger(event.target.value)}
+          />
+        </FilterField>
+        <Button type="button" variant="outline" onClick={refresh}>
+          Map 로그 갱신
+        </Button>
+        <Button
+          type="button"
+          variant="outline"
+          aria-pressed={polling}
+          onClick={() => setPolling((value) => !value)}
+        >
+          자동 갱신
+        </Button>
+      </FilterBar>
+      <LogExplorer
+        key={logger.trim()}
+        sources={systemSources}
+        fetchPage={fetchSystem}
+        refreshKey={refreshKey}
+        requestHref={mapRequestHref}
+      />
       <section aria-label="Map API 요청">
         <FilterBar>
           <FilterField label="메서드" htmlFor="map-log-method">
@@ -132,7 +170,7 @@ export function MapLogs() {
         <InboundRequestTable
           requests={requests.items}
           isLoading={requests.status === 'loading'}
-          requestHref={requestHref}
+          requestHref={mapRequestHref}
         />
         <CursorPager
           hasPrev={requests.cursor != null}
