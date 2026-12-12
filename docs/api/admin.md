@@ -42,7 +42,7 @@ RBAC 상세는 [`docs/architecture/admin-rbac.md`](../architecture/admin-rbac.md
 | `GET /admin/datasets`                                             | dataset 카탈로그                                     | 3      |
 | `GET /admin/datasets/{table_name}/rows`                           | row 조회 (검색/필터/정렬/page)                       | 3      |
 | `GET/POST/PATCH/DELETE /admin/entities/{entity}[/{item_id}]`      | 통합 엔티티 CRUD                                     | 3      |
-| `GET /admin/api-calls`                                            | 외부 API 호출 로그 (`api_call_log`)                  | 3      |
+| `GET /admin/ops/calls/outbound/list`                                            | 외부 API 호출 로그 (`api_call_log`)                  | 3      |
 | `GET /admin/emails`                                               | 이메일 발송 큐 (`email_queue`)                       | 3      |
 | `GET /admin/emails/deliverability`                                | Resend 발송 가능 상태 / suppression 상태판           | 6      |
 | `POST /admin/emails/{id}/resend`                                  | 재발송                                               | 3      |
@@ -58,7 +58,7 @@ RBAC 상세는 [`docs/architecture/admin-rbac.md`](../architecture/admin-rbac.md
 | `GET /admin/feature-requests`                                     | 사용자 feature 제안 검토 큐 (§9.6)                   | 8      |
 | `POST /admin/feature-requests/{id}/approve\|reject`               | 검토 → 신규 장소 service 요청 큐 / 변경·폐쇄 admin 릴레이 | 8      |
 | `GET/PATCH/DELETE /admin/category-mappings[/{category_key}]`      | category catalog + Pinvi marker override             | 6      |
-| `GET /admin/etl/summary`                                          | Pinvi ETL registry + kor-travel-map ops 요약         | 5      |
+| `GET /admin/ops/pinvi/etl-summary`                                          | Pinvi ETL registry + kor-travel-map ops 요약         | 5      |
 | `GET /admin/dedup-review`                                         | Record Linkage 후보 조회                             | 5      |
 | `POST /admin/dedup-review/{review_id}/verdict`                    | Record Linkage 후보 판정 + audit                     | 5      |
 | `GET /admin/features/{id}/sources`                                | source_links                                         | 5      |
@@ -66,7 +66,7 @@ RBAC 상세는 [`docs/architecture/admin-rbac.md`](../architecture/admin-rbac.md
 | `GET /admin/features/{id}/weather-values`                         | weather timeline                                     | 5      |
 | `GET /admin/provider-sync` / `import-jobs`                        | provider/dataset sync 상태와 import job 조회         | 5      |
 | `GET /admin/integrity/issues` / `reports`                         | kor-travel-map consistency issue/report 조회         | 5      |
-| `GET /admin/debug/logs/system` / `api-calls`                      | kor-travel-map sanitized system/API logs 조회        | 5      |
+| `GET /admin/ops/map/logs` / `calls/inbound`                      | kor-travel-map sanitized system/API logs 조회        | 5      |
 | `GET /admin/grafana/health`                                       | Grafana embed origin health probe                    | 5      |
 | `GET /admin/backup/snapshots`                                     | `app` schema backup snapshot 목록                    | 5      |
 | `POST /admin/backup/snapshot`                                     | 수동 backup snapshot 생성 + audit                    | 5      |
@@ -1633,24 +1633,19 @@ DELETE /admin/feature-requests/{request_id}
 
 ## 9. API 호출 로그
 
-### 9.1 `GET /admin/api-calls`
+### 9.1 `GET /admin/ops/calls/outbound/list`
 
 ```http
-GET /admin/api-calls?provider=kma&status_code=200&error_class=Timeout&limit=100
+GET /admin/ops/calls/outbound/list?target=kma&status_code=200&error_class=Timeout&page_size=100
 ```
 
 - 권한: `admin` / `operator`
-- `app.api_call_log`를 `occurred_at DESC, log_id DESC`로 반환한다.
-- 필터: `provider`, `status_code`, `error_class`, `limit(1~500)`
-- 응답 row: `log_id`, `provider`, `endpoint`, `status_code`, `latency_ms`,
-  `error_class`, `error_message`, `request_id`, `occurred_at`
-- T-253 기준 production httpx client는 `kor_travel_map`, `kor_travel_map_admin`,
-  `kor_travel_geo`, `telegram`, `google_oauth` provider tag를 `ApiCallTracker` event hook에
-  부착한다. query `key`/`token`/`secret` 계열 값과 Telegram bot token path는 저장 전에
-  `***`로 mask한다.
-- T-277 기준 Resend 발송도 `ResendClient` REST 경로로 전환되어
-  `api_call_log.provider='resend'`와 canonical endpoint(`https://api.resend.com/emails`)를 남긴다.
-  API key는 Authorization header로만 전달되고 `api_call_log.endpoint`에는 저장되지 않는다.
+- 공용 `OpsCallRecord`를 `started_at DESC, call_id DESC` 순서로 반환한다.
+- 필터는 `target`, `failed_only`, `status_code`, `error_class`, `request_id`이며
+  `meta.page.next_cursor`로 다음 쪽을 읽는다.
+- 호출 대상별 집계는 `GET /admin/ops/calls/outbound`, 인바운드 요청은
+  `GET /admin/ops/calls/inbound`에서 읽는다.
+- URL 쿼리 인증키와 Telegram 봇 토큰은 저장 전에 가린다.
 
 ## 9.2 `GET /admin/emails/deliverability`
 
@@ -1929,7 +1924,7 @@ purpose/관리자 사용자 id와 일치해야 한다. 불일치 시 `422 INVALI
 
 SPEC V8 M-10 ~ M-11.
 
-### 13.0 `GET /admin/etl/summary`
+### 13.0 `GET /admin/ops/pinvi/etl-summary`
 
 Pinvi app-owned ETL 정의와 `kor-travel-map` provider ETL 운영 상태를 한 응답으로 합쳐
 반환한다. Pinvi는 `feature` / `provider_sync` schema를 직접 조회하지 않고,
@@ -2607,9 +2602,9 @@ Query:
 
 ## 14. 디버그 콘솔
 
-### 14.1 `GET /admin/debug/logs/system`
+### 14.1 `GET /admin/ops/map/logs`
 
-upstream: `kor-travel-map` `GET /v1/ops/system-logs`.
+Map의 `GET /v1/ops/logs?source=system`을 사용한다. 정확 일치 필터와 공용 경로 미지원 배포에서는 `/v1/ops/system-logs`를 사용한다.
 
 권한: `admin` / `operator`
 
@@ -2628,9 +2623,9 @@ Query:
 `request_id`, `created_at`을 포함한다. raw secret, Authorization header, 운영 도메인/IP는
 upstream sanitization 이후 값만 표시한다.
 
-### 14.2 `GET /admin/debug/logs/api-calls`
+### 14.2 `GET /admin/ops/map/calls/inbound`
 
-upstream: `kor-travel-map` `GET /v1/ops/api-call-logs`.
+Map의 `GET /v1/ops/calls/inbound`를 사용한다. 미지원 배포에서는 `/v1/ops/api-call-logs`를 사용한다.
 
 권한: `admin` / `operator`
 
@@ -2648,104 +2643,21 @@ Query:
 응답 `data.items[]`는 `log_id`, `method`, `path`, `status_code`, `duration_ms`,
 `request_id`, `error_code`, `created_at`을 포함한다.
 
-### 14.3 `GET /admin/debug/logs/stream/status`
+### 14.3 PinVi 로그와 실시간 갱신
 
-v0.2.0 Admin debug live mode를 반환한다. Sprint 5에서는 Loki/Promtail을 필수 운영 구성으로
-올리지 않고, N150 부담을 줄이기 위해 기존 `kor-travel-map` sanitized system/API log endpoint를
-짧은 interval로 polling하는 fallback을 선택한다. raw stdout/stderr stream이나 LogQL endpoint는
-노출하지 않는다.
+`GET /admin/ops/logs`에서 `source`, `min_level`, `q`로 로그를 조회한다.
+관리 UI는 목록의 `meta.live_cursor`와 `meta.ledger_id`로 `log.tail`을 구독한다.
+실시간 연결에는 `POST /admin/ops/live/ticket`과 `WS /admin/ops/live`를 사용하며
+폴링은 `GET /admin/ops/live/events`에서 같은 구독 위치를 읽는다.
 
-권한: `admin` / `operator`
+### 14.4 `GET /admin/ops/timeline/{request_id}`
 
-응답 200:
+요청 ID에 연결된 PinVi와 Map 이벤트를 시간순으로 반환한다. `meta.sources`는 앱별
+조회 상태를 나타낸다. Map 조회를 건너뛰려면 `local_only=true`로 요청한다.
+PinVi의 Map admin client는 같은 `X-Request-Id`를 upstream에 전달한다.
 
-```jsonc
-{
-  "data": {
-    "mode": "polling",
-    "status": "ok",
-    "poll_interval_ms": 5000,
-    "sources": ["kor_travel_map_system_logs", "kor_travel_map_api_call_logs"],
-    "loki_enabled": false,
-    "sse_enabled": false,
-    "message": "sanitized polling fallback",
-  },
-}
-```
-
-UI는 이 값을 기준으로 `/admin/debug/logs/system`과 `/admin/debug/logs/api-calls`를 재조회한다.
-Live toggle은 polling을 켜고, pause/resume은 polling interval만 멈추거나 재개한다. 필터(`level`,
-`source`, `q`, `method`, `min_status`, `path`, `request_id`)는 기존 endpoint query 그대로 유지한다.
-
-Loki/Promtail/LogQL WebSocket stream은 운영 용량과 retention 정책이 확정된 뒤 별도 PR에서
-추가한다.
-
-### 14.4 `GET /admin/debug/request/{request_id}`
-
-Pinvi `X-Request-Id` UUID 중심 timeline을 반환한다. `kor-travel-map` system/API logs는
-같은 request id로 필터한 보조 event source로만 붙이며, Pinvi timeline의 source of truth로
-섞지 않는다.
-
-Pinvi admin client는 현재 요청의 `X-Request-Id`를 `kor-travel-map` admin/ops HTTP 호출에도
-전달한다. 따라서 `/admin/debug/logs`에서 발생한 read-only upstream 조회도 같은 request id로
-`/admin/debug/request/{request_id}`에서 추적할 수 있다.
-
-권한: `admin` / `operator`
-
-응답 200:
-
-```jsonc
-{
-  "data": {
-    "request_id": "11111111-2222-4333-8444-555555555555",
-    "generated_at": "2026-06-28T04:30:00Z",
-    "status": "ok", // ok | partial
-    "started_at": "2026-06-28T04:29:59Z",
-    "finished_at": "2026-06-28T04:30:00Z",
-    "duration_ms": 1000,
-    "sources": [
-      { "source": "pinvi_api_call_log", "status": "ok", "event_count": 1, "message": null },
-      { "source": "kor_travel_map_system_logs", "status": "ok", "event_count": 1, "message": null },
-    ],
-    "events": [
-      {
-        "event_id": "pinvi_api_call:1",
-        "occurred_at": "2026-06-28T04:29:59Z",
-        "source": "pinvi_api_call_log",
-        "title": "kor_travel_map API call",
-        "status": "503",
-        "duration_ms": 321,
-        "error_code": "UPSTREAM_TIMEOUT",
-        "detail": {
-          "provider": "kor_travel_map",
-          "endpoint": "/v1/features?token=%5Bmasked%5D",
-          "has_error_message": true,
-        },
-      },
-    ],
-  },
-}
-```
-
-로컬 source:
-
-- `app.api_call_log` — provider, path-only endpoint, status, latency, error class.
-- `app.admin_audit_log` — action/resource와 before/after 존재 여부만. `access_reason` 원문과
-  before/after payload는 반환하지 않는다.
-- `app.location_access_log` / `app.location_audit_outbox` — endpoint path와 purpose만.
-  user id, 좌표, IP hash는 반환하지 않는다.
-- `app.email_queue` — `payload.request_id`가 같은 경우 template/status/attempts만.
-  수신자, 제목, payload, `last_error` 원문은 반환하지 않는다.
-
-오류:
-
-- invalid UUID path → 422 `VALIDATION_ERROR`
-- 모든 source가 정상이고 event가 없으면 404 `RESOURCE_NOT_FOUND`
-- upstream 보조 source 조회 실패는 HTTP 200 `data.status="partial"`과 source
-  `status="degraded"`로 반환한다.
-
-Loki LogQL WebSocket stream은 T-245에서 polling fallback으로 닫고, 실제 Loki 도입은 운영 선택
-계층으로 남긴다.
+옛 디버그 로그·스트림 상태·타임라인 REST 경로는 제거했다. 관리 화면 링크
+`/admin/debug/logs`와 `/admin/debug/request/{request_id}`는 새 REST 경로를 사용한다.
 
 ## 15. Backup / Restore
 

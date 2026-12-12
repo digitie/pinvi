@@ -4,7 +4,6 @@ import {
   AdminAvatarDeleteRequestSchema,
   AdminAvatarSettingsSchema,
   AdminAvatarSettingsUpdateRequestSchema,
-  AdminApiCallEntrySchema,
   AdminAuditEntrySchema,
   AdminBackupRestoreRequestSchema,
   AdminBackupRestoreRunSchema,
@@ -90,7 +89,6 @@ import {
   AdminSecurityIncidentReportRequestSchema,
   AdminSecurityIncidentTriageRequestSchema,
   AdminConsistencyReportsResponseSchema,
-  AdminDebugLogStreamStatusSchema,
   AdminIntegrityIssueActionRequestSchema,
   AdminIntegrityIssueActionResponseSchema,
   AdminPagedResponseSchema,
@@ -106,7 +104,6 @@ import {
   AdminProviderImportJobRecordSchema,
   AdminProviderImportJobsResponseSchema,
   AdminProviderSyncResponseSchema,
-  AdminRequestTimelineResponseSchema,
   AdminIntegrityIssuesResponseSchema,
   AdminPermissionMatrixResponseSchema,
   AdminStatsOverviewSchema,
@@ -387,7 +384,7 @@ export const adminApi = (client: ApiClient) => ({
     }),
 
   getEtlSummary: (options: { signal?: AbortSignal } = {}) =>
-    client.request('/admin/etl/summary', {
+    client.request('/admin/ops/pinvi/etl-summary', {
       signal: options.signal,
       method: 'GET',
       schema: AdminEtlSummarySchema,
@@ -931,7 +928,7 @@ export const adminApi = (client: ApiClient) => ({
     });
   },
 
-  listUpstreamSystemLogs: (params: AdminSystemLogListParams = {}) => {
+  listUpstreamSystemLogs: (params: AdminSystemLogListParams = {}, signal?: AbortSignal) => {
     const qs = new URLSearchParams();
     if (params.level) qs.set('level', params.level);
     if (params.source) qs.set('source', params.source);
@@ -939,14 +936,18 @@ export const adminApi = (client: ApiClient) => ({
     if (params.requestId) qs.set('request_id', params.requestId);
     if (params.pageSize) qs.set('page_size', String(params.pageSize));
     if (params.cursor) qs.set('cursor', params.cursor);
-    const path = `/admin/debug/logs/system${qs.toString() ? `?${qs.toString()}` : ''}`;
+    const path = `/admin/ops/map/logs${qs.toString() ? `?${qs.toString()}` : ''}`;
     return client.request(path, {
       method: 'GET',
+      signal,
       schema: AdminUpstreamSystemLogsResponseSchema,
     });
   },
 
-  listUpstreamApiCallLogs: (params: AdminUpstreamApiCallLogListParams = {}) => {
+  listUpstreamApiCallLogs: (
+    params: AdminUpstreamApiCallLogListParams = {},
+    signal?: AbortSignal,
+  ) => {
     const qs = new URLSearchParams();
     if (params.method) qs.set('method', params.method);
     if (params.minStatus !== undefined) qs.set('min_status', String(params.minStatus));
@@ -954,24 +955,13 @@ export const adminApi = (client: ApiClient) => ({
     if (params.requestId) qs.set('request_id', params.requestId);
     if (params.pageSize) qs.set('page_size', String(params.pageSize));
     if (params.cursor) qs.set('cursor', params.cursor);
-    const path = `/admin/debug/logs/api-calls${qs.toString() ? `?${qs.toString()}` : ''}`;
+    const path = `/admin/ops/map/calls/inbound${qs.toString() ? `?${qs.toString()}` : ''}`;
     return client.request(path, {
       method: 'GET',
+      signal,
       schema: AdminUpstreamApiCallLogsResponseSchema,
     });
   },
-
-  getDebugLogStreamStatus: () =>
-    client.request('/admin/debug/logs/stream/status', {
-      method: 'GET',
-      schema: AdminDebugLogStreamStatusSchema,
-    }),
-
-  getRequestTimeline: (requestId: string) =>
-    client.request(`/admin/debug/request/${encodeURIComponent(requestId)}`, {
-      method: 'GET',
-      schema: AdminRequestTimelineResponseSchema,
-    }),
 
   getAvatarSettings: () =>
     client.request('/admin/settings/avatar', {
@@ -1530,26 +1520,6 @@ export const adminApi = (client: ApiClient) => ({
     return client.request(path, {
       method: 'GET',
       schema: z.array(AdminLocationAuditEntrySchema),
-    });
-  },
-
-  listApiCalls: (
-    params: {
-      provider?: string;
-      statusCode?: number;
-      errorClass?: string;
-      limit?: number;
-    } = {},
-  ) => {
-    const qs = new URLSearchParams();
-    if (params.provider) qs.set('provider', params.provider);
-    if (params.statusCode !== undefined) qs.set('status_code', String(params.statusCode));
-    if (params.errorClass) qs.set('error_class', params.errorClass);
-    if (params.limit) qs.set('limit', String(params.limit));
-    const path = `/admin/api-calls${qs.toString() ? `?${qs.toString()}` : ''}`;
-    return client.request(path, {
-      method: 'GET',
-      schema: z.array(AdminApiCallEntrySchema),
     });
   },
 

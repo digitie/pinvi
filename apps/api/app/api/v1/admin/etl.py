@@ -1,4 +1,4 @@
-"""`/admin/etl/*` — Pinvi + kor-travel-map ETL 운영 요약."""
+"""`/admin/ops/pinvi/*` — Pinvi + kor-travel-map ETL 운영 요약."""
 
 from __future__ import annotations
 
@@ -14,10 +14,10 @@ from app.schemas.admin import AdminEtlSummary
 from app.schemas.envelope import Envelope
 from app.services.admin_etl import build_admin_etl_summary
 
-router = APIRouter(prefix="/admin/etl", tags=["admin"])
+router = APIRouter(prefix="/admin/ops/pinvi", tags=["admin"])
 
 
-@router.get("/summary", response_model=Envelope[AdminEtlSummary])
+@router.get("/etl-summary", response_model=Envelope[AdminEtlSummary])
 async def get_admin_etl_summary(
     _admin: Annotated[User, Depends(require_role("admin", "operator"))],
     admin_client: KorTravelMapAdminClientDep,

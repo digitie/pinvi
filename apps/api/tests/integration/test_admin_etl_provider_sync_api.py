@@ -894,7 +894,7 @@ async def test_admin_etl_summary_combines_pinvi_registry_and_upstream_ops(
     fake = _PolicyOpsClient()
     _override(fake)
     try:
-        resp = await client.get("/admin/etl/summary", cookies=auth_cookies(str(admin_id)))
+        resp = await client.get("/admin/ops/pinvi/etl-summary", cookies=auth_cookies(str(admin_id)))
     finally:
         _clear()
 
@@ -1024,7 +1024,7 @@ async def test_admin_etl_summary_degrades_when_upstream_ops_is_unavailable(
     fake = _FakeOpsClient(fail=True)
     _override(fake)
     try:
-        resp = await client.get("/admin/etl/summary", cookies=auth_cookies(str(admin_id)))
+        resp = await client.get("/admin/ops/pinvi/etl-summary", cookies=auth_cookies(str(admin_id)))
     finally:
         _clear()
 

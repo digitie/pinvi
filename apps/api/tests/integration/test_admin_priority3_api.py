@@ -130,18 +130,18 @@ async def test_admin_lists_api_call_log_with_filters(
         await db.commit()
 
     resp = await client.get(
-        "/admin/api-calls?provider=kma&status_code=200",
+        "/admin/ops/calls/outbound/list?target=kma&status_code=200",
         cookies=auth_cookies(str(admin_id)),
     )
 
     assert resp.status_code == 200, resp.text
     rows = resp.json()["data"]
     assert len(rows) == 1
-    assert rows[0]["provider"] == "kma"
-    assert rows[0]["latency_ms"] == 42
+    assert rows[0]["target"] == "kma"
+    assert rows[0]["duration_ms"] == 42
     assert rows[0]["request_id"] == str(request_id)
-    assert rows[0]["log_id"].startswith("c_")
-    assert rows[0]["error_message"] is None
+    assert rows[0]["call_id"].startswith("c_")
+    assert rows[0]["error_class"] is None
 
 
 async def test_admin_stats_overview_counts_app_owned_tables(

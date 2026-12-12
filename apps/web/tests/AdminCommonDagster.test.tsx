@@ -7,6 +7,7 @@ import AdminLoginPage from '../app/(admin)/admin/login/page';
 
 const mocks = vi.hoisted(() => ({
   summary: vi.fn(),
+  ops: vi.fn(),
   login: vi.fn(),
   logout: vi.fn(),
   push: vi.fn(),
@@ -27,45 +28,17 @@ function host(child: React.ReactNode) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return { client, ...render(<QueryClientProvider client={client}>{child}</QueryClientProvider>) };
 }
-function snapshot(status: 'ok' | 'degraded', runId = 'old-active') {
+vi.mock('@/lib/admin-ops', () => ({
+  readOps: mocks.ops,
+  opsActions: { run: vi.fn(), checkStatus: vi.fn() },
+}));
+
+function snapshot(status: 'ok' | 'degraded') {
   return AdminEtlSummarySchema.parse({
     generated_at: '2026-10-05T00:00:00Z',
     pinvi: {
       status,
       message: status === 'ok' ? null : 'Dagster 연결 실패',
-      checked_at: '2026-10-05T00:00:00Z',
-      repositories:
-        status === 'ok'
-          ? [
-              {
-                name: '__repository__',
-                location_name: 'pinvi.etl.definitions',
-                jobs: [{ name: 'pinvi_outbox_watch_job' }],
-                schedules: [
-                  {
-                    name: 'email',
-                    job_name: 'pinvi_outbox_watch_job',
-                    status: 'RUNNING',
-                    cron_schedule: '*/15 * * * *',
-                    execution_timezone: 'Asia/Seoul',
-                    last_tick: { status: 'SUCCESS', timestamp: 1780000000 },
-                  },
-                ],
-              },
-            ]
-          : [],
-      recent_runs:
-        status === 'ok'
-          ? [
-              {
-                run_id: runId,
-                job_name: 'pinvi_outbox_watch_job',
-                status: 'STARTED',
-                start_time: 1780000000,
-                end_time: null,
-              },
-            ]
-          : [],
     },
     kor_travel_map: { status: 'down', dagster_status: 'unavailable' },
   });
@@ -75,32 +48,26 @@ beforeEach(() => {
   mocks.logout.mockResolvedValue(undefined);
 });
 
-test('semantic outage keeps the last good scoped run and manual retry replaces it', async () => {
-  mocks.summary
-    .mockResolvedValueOnce(snapshot('ok'))
-    .mockResolvedValueOnce(snapshot('degraded'))
-    .mockResolvedValueOnce(snapshot('ok', 'recovered-run'));
+test('ETL reads Common pipeline screens and refreshes them with an abort signal', async () => {
+  mocks.summary.mockResolvedValue(snapshot('ok'));
+  mocks.ops.mockImplementation(async (path: string) => {
+    const meta = { request_id: 'req-1', duration_ms: 1, generated_at: '2026-10-05T00:00:00Z' };
+    if (path === '/overview') return { data: { provided: [] }, meta };
+    if (path === '/dagster/catalog') return { data: { locations: [] }, meta };
+    return { data: { items: [] }, meta };
+  });
   const { container } = host(<AdminEtlPage />);
   await waitFor(() =>
-    expect(container.querySelector('[data-slot="dagster-operations"]')).toHaveTextContent(
-      'old-active',
-    ),
+    expect(container.querySelector('[data-slot="dagster-catalog"]')).toBeInTheDocument(),
   );
-  fireEvent.click(screen.getByTestId('admin-etl-refresh'));
-  await waitFor(() => expect(screen.getAllByText(/Dagster 연결 실패/).length).toBeGreaterThan(0));
-  expect(container.querySelector('[data-slot="dagster-operations"]')).toHaveTextContent(
-    'old-active',
-  );
-  expect(container.querySelector('[data-slot="dagster-operations"]')).not.toHaveTextContent(
-    'recovered-run',
-  );
-  fireEvent.click(screen.getByTestId('admin-etl-refresh'));
-  await waitFor(() =>
-    expect(container.querySelector('[data-slot="dagster-operations"]')).toHaveTextContent(
-      'recovered-run',
-    ),
-  );
-  expect(mocks.summary.mock.calls[0]![0]?.signal).toBeInstanceOf(AbortSignal);
+  expect(mocks.ops.mock.calls.map(([path]) => path)).toEqual([
+    '/overview',
+    '/dagster/catalog',
+    '/dagster/schedules',
+  ]);
+  expect(mocks.ops.mock.calls[0]![2]?.signal).toBeInstanceOf(AbortSignal);
+  fireEvent.click(screen.getByRole('button', { name: 'Dagster 갱신' }));
+  await waitFor(() => expect(mocks.ops).toHaveBeenCalledTimes(6));
 });
 
 test('shared login preserves PinVi validation/focus and clears submitted password', async () => {

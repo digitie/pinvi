@@ -110,56 +110,21 @@ const apiCallLog = {
   created_at: '2026-06-12T00:02:01+09:00',
 };
 
-const debugLogStreamStatus = {
-  mode: 'polling',
-  status: 'ok',
-  poll_interval_ms: 500,
-  sources: ['kor_travel_map_system_logs', 'kor_travel_map_api_call_logs'],
-  loki_enabled: false,
-  sse_enabled: false,
-  message: 'sanitized polling fallback',
-};
-
 const timelineRequestId = '11111111-2222-4333-8444-555555555555';
 
 const requestTimeline = {
   request_id: timelineRequestId,
-  generated_at: '2026-06-12T00:03:00+09:00',
-  status: 'partial',
-  started_at: '2026-06-12T00:02:00+09:00',
-  finished_at: '2026-06-12T00:02:01+09:00',
-  duration_ms: 1000,
-  sources: [
+  items: [
     {
-      source: 'pinvi_api_call_log',
-      status: 'ok',
-      event_count: 1,
-      message: null,
-    },
-    {
-      source: 'kor_travel_map_system_logs',
-      status: 'degraded',
-      event_count: 0,
-      message: 'kor_travel_map system log 조회 실패',
-    },
-  ],
-  events: [
-    {
-      event_id: 'pinvi_api_call:1',
-      occurred_at: '2026-06-12T00:02:00+09:00',
-      source: 'pinvi_api_call_log',
-      title: 'kor_travel_map API call',
-      status: '503',
-      duration_ms: 742,
-      error_code: 'UPSTREAM_TIMEOUT',
-      detail: {
-        provider: 'kor_travel_map',
-        endpoint: '/v1/features?token=[masked]',
-        has_error_message: true,
-      },
+      app: 'pinvi',
+      kind: 'call',
+      ref: 'c_1',
+      at: '2026-06-12T00:02:00+09:00',
+      summary: 'kor_travel_map API call',
     },
   ],
 };
+const opsMeta = { request_id: 'fixture', duration_ms: 1 };
 
 test.beforeEach(async ({ page }) => {
   await page.route(
@@ -395,114 +360,55 @@ test('정합성 페이지가 issue/report와 각각의 필터 query를 표시한
   expect(appIssueUrl.searchParams.get('source')).toBe('pinvi_app');
 });
 
-test('Debug logs 페이지가 system/API log 필터를 proxy query로 전달한다', async ({ page }) => {
-  const seenSystemUrls: string[] = [];
+test('디버그 로그에서 Map 요청을 필터링하고 요청 타임라인을 연다', async ({ page }) => {
   const seenApiUrls: string[] = [];
   await page.route(
-    (url) => url.port === '12801' && url.pathname === '/admin/debug/logs/stream/status',
-    async (route) => {
-      await route.fulfill({
-        contentType: 'application/json',
-        body: JSON.stringify({ data: debugLogStreamStatus }),
-      });
-    },
+    (url) => url.port === '12801' && url.pathname === '/admin/ops/logs',
+    (route) => route.fulfill({ json: { data: { items: [] }, meta: opsMeta } }),
   );
   await page.route(
-    (url) => url.port === '12801' && url.pathname === '/admin/debug/logs/system',
-    async (route) => {
-      seenSystemUrls.push(route.request().url());
-      await route.fulfill({
-        contentType: 'application/json',
-        body: JSON.stringify({
-          data: {
-            items: [systemLog],
-            page_size: 50,
-            next_cursor: null,
-          },
-        }),
-      });
-    },
+    (url) => url.port === '12801' && url.pathname === '/admin/ops/map/logs',
+    (route) =>
+      route.fulfill({
+        json: {
+          data: { items: [systemLog], page_size: 50, next_cursor: null },
+        },
+      }),
   );
   await page.route(
-    (url) => url.port === '12801' && url.pathname === '/admin/debug/logs/api-calls',
-    async (route) => {
+    (url) => url.port === '12801' && url.pathname === '/admin/ops/map/calls/inbound',
+    (route) => {
       seenApiUrls.push(route.request().url());
-      await route.fulfill({
-        contentType: 'application/json',
-        body: JSON.stringify({
-          data: {
-            items: [apiCallLog],
-            page_size: 50,
-            next_cursor: null,
-          },
-        }),
+      return route.fulfill({
+        json: {
+          data: { items: [apiCallLog], page_size: 50, next_cursor: null },
+        },
       });
     },
   );
   await page.route(
-    (url) => url.port === '12801' && url.pathname === `/admin/debug/request/${timelineRequestId}`,
-    async (route) => {
-      await route.fulfill({
-        contentType: 'application/json',
-        body: JSON.stringify({ data: requestTimeline }),
-      });
-    },
+    (url) => url.port === '12801' && url.pathname === `/admin/ops/timeline/${timelineRequestId}`,
+    (route) => route.fulfill({ json: { data: requestTimeline, meta: opsMeta } }),
   );
 
   await page.goto('/admin/debug/logs');
-  await expect(page.getByRole('heading', { name: 'Debug logs' })).toBeVisible();
-  await expect(page.getByTestId('admin-debug-system-row-sys-1')).toBeVisible();
-  await expect(page.getByTestId('admin-debug-api-row-api-1')).toBeVisible();
-  await expect(page.getByTestId('admin-debug-live-status')).toContainText('polling');
-  await expect(page.getByTestId('admin-debug-live-status')).toContainText('off');
-
-  await page.getByTestId('admin-debug-level').selectOption('critical');
-  await page.getByTestId('admin-debug-source').fill('worker');
-  await page.getByTestId('admin-debug-q').fill('timeout');
-  await page.getByTestId('admin-debug-method').fill('POST');
-  await page.getByTestId('admin-debug-min-status').fill('500');
-  await page.getByTestId('admin-debug-path').fill('/v1/features');
-  await page.getByTestId('admin-debug-submit').click();
-  await expect(page.getByTestId('admin-debug-system-row-sys-1')).toBeVisible();
-  await expect(page.getByTestId('admin-debug-api-row-api-1')).toBeVisible();
-
-  const systemUrl = new URL(seenSystemUrls[seenSystemUrls.length - 1]!);
-  const apiUrl = new URL(seenApiUrls[seenApiUrls.length - 1]!);
-  expect(systemUrl.searchParams.get('level')).toBe('critical');
-  expect(systemUrl.searchParams.get('source')).toBe('worker');
-  expect(systemUrl.searchParams.get('q')).toBe('timeout');
-  expect(apiUrl.searchParams.get('method')).toBe('POST');
-  expect(apiUrl.searchParams.get('min_status')).toBe('500');
-  expect(apiUrl.searchParams.get('path')).toBe('/v1/features');
-
-  const systemCountBeforeLive = seenSystemUrls.length;
-  await page.getByTestId('admin-debug-live-toggle').click();
-  await expect(page.getByTestId('admin-debug-live-status')).toContainText('live');
+  await page.getByRole('tab', { name: 'Map', exact: true }).click();
+  await expect(page.getByText(systemLog.message)).toBeVisible();
+  await page.getByLabel('메서드', { exact: true }).fill('POST');
+  await page.getByLabel('경로', { exact: true }).fill('/v1/features');
   await expect
-    .poll(() => seenSystemUrls.length, { timeout: 3000 })
-    .toBeGreaterThan(systemCountBeforeLive);
+    .poll(() =>
+      seenApiUrls.some((entry) => {
+        const query = new URL(entry).searchParams;
+        return query.get('method') === 'POST' && query.get('path') === '/v1/features';
+      }),
+    )
+    .toBe(true);
 
-  await page.getByTestId('admin-debug-live-pause').click();
-  await expect(page.getByTestId('admin-debug-live-status')).toContainText('paused');
-  await page.waitForTimeout(100);
-  const pausedSystemCount = seenSystemUrls.length;
-  await page.waitForTimeout(900);
-  expect(seenSystemUrls.length).toBe(pausedSystemCount);
-
-  await page.getByTestId('admin-debug-live-pause').click();
-  await expect(page.getByTestId('admin-debug-live-status')).toContainText('live');
-  await expect
-    .poll(() => seenSystemUrls.length, { timeout: 3000 })
-    .toBeGreaterThan(pausedSystemCount);
-
-  await page.getByTestId('admin-debug-request-id').fill(timelineRequestId);
-  await page.getByTestId('admin-debug-request-submit').click();
-  await expect(page.getByRole('heading', { name: 'Request timeline' })).toBeVisible();
-  await expect(page.getByTestId('admin-request-timeline-summary')).toContainText('partial');
-  await expect(page.getByTestId('admin-request-source-pinvi_api_call_log')).toBeVisible();
-  await expect(page.getByTestId('admin-request-source-kor_travel_map_system_logs')).toBeVisible();
-  await expect(page.getByTestId('admin-request-event-pinvi_api_call:1')).toBeVisible();
-  await expect(page.getByText('secret')).toHaveCount(0);
+  await page.getByLabel('요청 ID').fill(timelineRequestId);
+  await page.getByRole('button', { name: '타임라인 보기' }).click();
+  await expect(page.getByRole('heading', { name: '요청 타임라인' })).toBeVisible();
+  await expect(page.getByText('kor_travel_map API call')).toBeVisible();
 });
 
 test('Dedup 조회 오류를 빈 큐와 구분하고 재시도로 복구한다', async ({ page }) => {

@@ -238,6 +238,8 @@ async def get_outbound_list(
     principal: OpsPrincipal,
     target: Annotated[str | None, Query(max_length=64)] = None,
     failed_only: bool = False,
+    status_code: Annotated[int | None, Query(ge=100, le=599)] = None,
+    error_class: Annotated[str | None, Query(max_length=200)] = None,
     request_id: Annotated[str | None, Query(max_length=64)] = None,
     page_size: Annotated[int, Query(ge=1, le=200)] = 50,
     cursor: Annotated[str | None, Query(max_length=2048)] = None,
@@ -250,6 +252,8 @@ async def get_outbound_list(
         page = await reads.list_outbound_calls(
             target=target,
             failed_only=failed_only,
+            status_code=status_code,
+            error_class=error_class,
             request_id=request_id,
             page_size=page_size,
             cursor=cursor,

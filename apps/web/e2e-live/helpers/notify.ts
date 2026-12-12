@@ -43,7 +43,10 @@ export function telegramEnv(): TelegramEnv {
  */
 export function requireTestChat(test: { skip: (c: boolean, d: string) => void }): string {
   const { chatId } = telegramEnv();
-  test.skip(!chatId, 'PINVI_E2E_TELEGRAM_CHAT_ID 미설정 — 이 케이스는 blocked (README §preconditions)');
+  test.skip(
+    !chatId,
+    'PINVI_E2E_TELEGRAM_CHAT_ID 미설정 — 이 케이스는 blocked (README §preconditions)',
+  );
   return chatId as string;
 }
 
@@ -80,7 +83,9 @@ export async function resolveApiBase(page: Page): Promise<string> {
 }
 
 export async function listTargets(page: Page, apiBase: string): Promise<TelegramTargetDto[]> {
-  const res = await withRateLimitRetry(`GET ${TARGETS_PATH}`, () => page.request.get(apiBase + TARGETS_PATH));
+  const res = await withRateLimitRetry(`GET ${TARGETS_PATH}`, () =>
+    page.request.get(apiBase + TARGETS_PATH),
+  );
   expect(res.ok(), `GET ${TARGETS_PATH} → HTTP ${res.status()}`).toBeTruthy();
   const body = (await res.json()) as { data: TelegramTargetDto[] };
   return body.data;
@@ -92,7 +97,9 @@ export async function sweepE2eTargets(page: Page, apiBase: string): Promise<numb
   let n = 0;
   for (const t of rows) {
     if (!t.telegram_label?.startsWith(e2ePrefix)) continue;
-    const res = await withRateLimitRetry(`DELETE ${TARGETS_PATH}`, () => page.request.delete(`${apiBase}${TARGETS_PATH}/${t.id}`));
+    const res = await withRateLimitRetry(`DELETE ${TARGETS_PATH}`, () =>
+      page.request.delete(`${apiBase}${TARGETS_PATH}/${t.id}`),
+    );
     if (res.ok() || res.status() === 404) n += 1;
   }
   return n;
@@ -110,7 +117,10 @@ export async function skipIfRealDefaultTarget(
 ): Promise<void> {
   const rows = await listTargets(page, apiBase);
   const realDefault = rows.some((t) => t.is_default && !t.telegram_label?.startsWith(e2ePrefix));
-  test.skip(realDefault, '계정에 실제(non-[e2e]) 기본 Telegram 대상이 있어 기본 지정 케이스를 건너뛴다(설정 보존)');
+  test.skip(
+    realDefault,
+    '계정에 실제(non-[e2e]) 기본 Telegram 대상이 있어 기본 지정 케이스를 건너뛴다(설정 보존)',
+  );
 }
 
 /** The settings list (`<ul aria-label="연결된 Telegram 대상">`) and the row for one label. */
@@ -174,7 +184,7 @@ export interface AdminApiCallRow {
 }
 
 /**
- * Admin-side delivery evidence: `app.api_call_log` rows for provider=telegram.
+ * 관리자 API 호출 목록에서 Telegram 전달을 확인한다.
  * The admin page (`/admin/api-calls`) applies filters only on submit; we capture
  * the JSON of the request it makes rather than parsing the rendered table.
  * The bot token is masked in `endpoint` by the API (`/bot<id>:*** /sendMessage`).
@@ -184,13 +194,29 @@ export async function adminTelegramCalls(page: Page): Promise<AdminApiCallRow[]>
   await page.getByTestId('admin-api-calls-provider').fill('telegram');
   const [res] = await Promise.all([
     page.waitForResponse(
-      (r) => /\/admin\/api-calls\?/.test(r.url()) && r.url().includes('provider=telegram'),
+      (r) =>
+        /\/admin\/ops\/calls\/outbound\/list\?/.test(r.url()) &&
+        r.url().includes('target=telegram'),
     ),
     page.getByTestId('admin-api-calls-submit').click(),
   ]);
-  expect(res.ok(), `GET /admin/api-calls → HTTP ${res.status()}`).toBeTruthy();
-  const body = (await res.json()) as { data: AdminApiCallRow[] };
-  return body.data;
+  expect(res.ok(), `GET /admin/ops/calls/outbound/list → HTTP ${res.status()}`).toBeTruthy();
+  const body = (await res.json()) as {
+    data: {
+      call_id: string;
+      target: string;
+      url: string;
+      status: number | null;
+      started_at: string;
+    }[];
+  };
+  return body.data.map((row) => ({
+    log_id: row.call_id,
+    provider: row.target,
+    endpoint: row.url,
+    status_code: row.status,
+    occurred_at: row.started_at,
+  }));
 }
 
 /**
