@@ -37,3 +37,57 @@ common P0(공용 프리미티브 — Python `kortravelcommon` `ops` extra, `@kor
 - **가림·보존**: 가림 규칙 정본은 common `kortravelcommon/ops/redaction.json`(앱은 더할 수만 있다 — 기존 `sanitize_url`을 대체),
   저장 전·외부 전송 전·응답 직렬화 전 적용, 원장에 자유 텍스트 없음. 보존: 원장 24시간·`ops_log` 14일·요청 로그 7일·호출 로그 30일·
   `ops_action` 400일(지금 `app.api_call_log`는 보존 없음).
+
+## 채택 현황(PinVi P1)
+
+| 단계 | 브랜치·PR | 내용 |
+|---|---|---|
+| P1-1 | `claude/ops-console-p1-backend` (#873) | migration 0112 `ops_console` 스키마(common DDL 생성기 — 원장·ticket claim·브리지 상태·`ops_action`·`ops_log`·`ops_request_log`·`ops_call_log`), 요청 ID·호출·요청·system 로그 |
+| P1-2 | `claude/ops-console-p1-rest` (#874) | `{ops}` 로그·호출·요청 타임라인 REST, WS `{ops}/live` |
+| P1-3 | `claude/ops-console-p1-dagster` | Dagster 브리지·파이프라인 REST(`overview`·`dagster/*`·`failures`)·동작(`POST {ops}/actions`), migration 0113 |
+
+P1-3에서 열린 것:
+
+- **capability** `overview`·`dagster`·`failures`(+ P1-2의 `logs`·`calls`·`live`). 경로: `GET overview`, `GET dagster/catalog`,
+  `GET dagster/jobs/{job_key}`, `GET dagster/runs`(서명 cursor), `GET dagster/runs/{run_id}`·`/events`(`ops:logs`)·`/stall`(`ops:metrics`),
+  `GET dagster/schedules`, `GET failures`·`GET failures/{signature}`, `POST actions`·`GET actions/{action_id}`·`POST actions/{action_id}/recover`.
+  payload는 common UI `ops-contract-pipeline.ts`(common PR #122) 모양 그대로(`app/schemas/ops_console_pipeline.py`).
+- **브리지**: common `DagsterBridge`를 API lifespan에서 띄운다(`app/services/ops_console_bridge.py`). leader 선출은 같은 DSN의 **NullPool**
+  전용 엔진, `code_locations=[PINVI_DAGSTER_LOCATION_NAME]`, live hub 연결(휘발 `dagster.run_log`). `on_run_finished`가 같은 fenced
+  transaction에서 `ops_run_summary`·실패 서명(§8)·발생·경보 전달 행과 `failure.signature` 이벤트(자유 텍스트 없음)를 쓴다. leader는 Dagster
+  조회 성공·실패가 바뀔 때 `dependency.health`(`dagster`)를, 60초마다 schedule·sensor 변화(`dagster.schedule`·`dagster.sensor`)를 낸다.
+  `PINVI_OPS_BRIDGE_ENABLED=false`면 띄우지 않는다. Dagster 불통은 common 브리지 backoff(1→60초), 요청 경로 영향 없음.
+- **동작**: `run.cancel`(2)·`run.force_terminate`(3, 문구 = run_id 앞 8자, admin만)·`run.reexecute`(1)·`schedule.start/stop`·`sensor.start/stop`(1)·
+  `failure.ack`(0, memo 가림)·`failure.mute`(2, 1~168시간)·`failure.unmute`(0). common `ActionStore`(멱등·재생 `Idempotency-Replayed`·
+  mismatch 409·lease 만료 `unknown`·recover). 서버가 `allowed_actions`(+`disabled_reason`)를 판정한다.
+- **경보**: `ops_alert_delivery`. 운영 Telegram 비밀(Manager canonical env `KT_OPS_TELEGRAM_BOT_TOKEN`·`KT_OPS_TELEGRAM_CHAT_ID`)이 없으면 `disabled`, 있으면 `pending` →
+  commit 뒤 전송(`[{KT_OPS_APP}] job · signature` 첫 줄, 분류 코드만) → `sent`·`failed`. leader sweeper가 실패·미전송을 5·15·35·75분… 간격으로
+  5회까지 다시 보낸다(하루 지나면 포기, at-least-once).
+
+### PinVi 고유 편차(이유)
+
+- **스키마 `ops_console`**: `ops`는 M05 봉인 객체 자리라 섞지 않는다. `app` 밖이라 M05 catalog fingerprint·`--schema=app` 백업 범위 밖.
+- **정비 역할 대신 보존 기간 고정 함수**: PinVi에는 별도 정비 login이 없다. 기간을 본문에 고정한 `SECURITY DEFINER` 함수
+  (`purge_expired`·`advance_ledger_watermark`·`purge_pipeline_expired`)만 runtime에 열어 감사·관측 행을 기간 전에 지울 수 없게 한다.
+- **파이프라인 표는 PinVi DDL**(0113): common dev8 생성기에 `ops_run_summary`·`ops_failure_*`·`ops_alert_delivery`가 없어 설계 §8 열 그대로
+  만들었다. common이 생성기를 내면 그 문장으로 바꾼다. 전달 상태에 `disabled`를 더했다(§2.3 `delivery` domain).
+- **계약 모델 사본**: `app/schemas/ops_console.py`(로그·타임라인)·`app/schemas/ops_console_pipeline.py`(파이프라인)는 common py에 정본 모델이
+  나올 때까지의 사본이다. 핀을 올리는 PR이 지우고 common import로 바꾼다.
+- **`/calls/outbound/list` 확장**: 호출 표 화면용 PinVi 확장(common `CallRecord` 항목).
+- **Dagster 인스턴스**: PinVi location을 읽는다. 자체 instance든 공유 webserver든 레지스트리 scope 주입(`dagster/code_location` tag·repository
+  selector 덮어쓰기)과 응답 `repositoryOrigin` 필터로 다른 앱 run은 보이지도 바뀌지도 않는다. 문서는 `app/services/ops_dagster.py`의
+  `OPS_DAGSTER_DOCUMENTS`이고 ETL 시험(`apps/etl/tests/test_ops_dagster_operations_schema.py`)이 잠긴 dagster 스키마로 검증한다.
+- **재실행 멱등**: native Dagster webserver에는 `launchIdempotentRun`(common `dagster_webserver` 확장)이 없다. 그래서 `launchRunReexecution`을
+  원본 run 단위 PinVi advisory 잠금 안에서 "대체 run(`kortravel/operator-source-run` tag)이 이미 있나" 확인 뒤 보낸다 — 원본 run당 1회
+  불변(다른 `action_id`의 두 번째 요청은 `unchanged`)은 같고, `dagster_submission_key`는 쓰지 않는다(recover는 `kortravel/action_id` tag로 찾는다).
+- **정체 추정**: DB 활동 함수(`ops_monitor`, Manager 외부 선행)와 procstat 수집기가 없어 `postgres`·`procstat` 원천이 `unavailable`, 추정은
+  `UNKNOWN`(low). `suspected`는 경과 > `dagster/max_runtime`(없으면 600초)만 본다. `ops_run_summary`의 최대 CPU·RSS는 NULL이다.
+- **서명 구성 요소**: PinVi ETL은 아웃바운드 호출을 run에 잇지 않고(`ops_call_log.run_id` 없음) GraphQL 오류에는 SQLSTATE가 없어
+  `upstream`·`sqlstate`는 빈 값이다. 앱 frame 접두는 `pinvi`.
+- **역할**: `admin`·`operator`가 콘솔 전체와 동작을, `run.force_terminate`는 `admin`만 한다. 그 밖 주체에는 경로 자체가 404다.
+
+### 남은 일
+
+- 화면 PR(공용 `@kor-travel/ui` 운영 화면 채택) 뒤 `GET /admin/etl/summary`·`DagsterOperations` 30초 polling 퇴역.
+- `datasets`·`resources` capability(데이터셋 레지스트리·호스트 지표 — P3 외부 선행), run worker `application_name`·`kortravel/request_id`
+  contextvar(체크리스트 ⑧), `run` 로그 원천(`GET logs?source=run`).

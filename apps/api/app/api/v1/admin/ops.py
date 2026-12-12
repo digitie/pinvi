@@ -1,7 +1,7 @@
 """`{ops}` = `/admin/ops` — 공용 운영 콘솔 REST·WS(common ops console §4·§5, T-OPS-CONSOLE).
 
-이 PR의 capability: `logs`(로그·요청 타임라인), `calls`(아웃바운드 집계·호출 목록·인바운드 요청), `live`.
-Dagster 카탈로그·실행·실패·동작은 브리지 채택 PR에서 더한다. 권한 없는 주체에는 404(존재 숨김 — PinVi RBAC).
+capability: `overview`·`dagster`(카탈로그·job·실행·정체·스케줄)·`failures`(실패 서명)·`logs`(로그·요청 타임라인)·
+`calls`(아웃바운드 집계·호출 목록·인바운드 요청)·`live`, 동작은 `POST {ops}/actions`(§4.9). 권한 없는 주체에는 404(존재 숨김 — PinVi RBAC).
 성공은 common envelope `{data, meta}`, 입력 오류는 problem+json(M3).
 """
 
@@ -12,10 +12,19 @@ from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from typing import Annotated, Any, Literal
 
-from fastapi import APIRouter, Depends, Path, Query, Request
+from fastapi import APIRouter, Body, Depends, Header, Path, Query, Request
 from fastapi.responses import JSONResponse
+from kortravelcommon.ops.action_store import REPLAY_HEADERS, ActionRecord
+from kortravelcommon.ops.actions import (
+    check_confirmation,
+    force_terminate_phrase,
+    parse_idempotency_key,
+)
 from kortravelcommon.ops.live import Principal
 from kortravelcommon.ops.models import (
+    ActionOutcome,
+    ActionRequest,
+    ActionTarget,
     CallRecord,
     Capabilities,
     Envelope,
@@ -23,7 +32,9 @@ from kortravelcommon.ops.models import (
     OpsProblem,
     PageMeta,
 )
+from pydantic import ValidationError
 
+from app.models.user import User
 from app.schemas.ops_console import (
     InboundListData,
     LogLevel,
@@ -31,16 +42,39 @@ from app.schemas.ops_console import (
     OutboundCallsData,
     TimelineData,
 )
+from app.schemas.ops_console_pipeline import (
+    OpsDagsterCatalog,
+    OpsFailureSignature,
+    OpsFailureSignatureDetail,
+    OpsJobDetail,
+    OpsOverviewData,
+    OpsRunDetail,
+    OpsRunEvent,
+    OpsRunListItem,
+    OpsRunStatus,
+    OpsScheduleItem,
+    OpsStallEstimate,
+)
+from app.services import ops_console_actions as actions
+from app.services import ops_console_pipeline as pipe
 from app.services import ops_console_read as reads
-from app.services.ops_console_live import live_router, ops_principal, topic_names
+from app.services.ops_console_live import live_router, ops_principal, ops_user, topic_names
 
 router = APIRouter(prefix="/admin/ops", tags=["admin-ops"])
 router.include_router(live_router)
 
 OpsPrincipal = Annotated[Principal, Depends(ops_principal)]
+OpsUser = Annotated[User, Depends(ops_user)]
 _PROBLEM = {"model": OpsProblem, "content": {"application/problem+json": {}}}
 _ERRORS: dict[int | str, dict[str, Any]] = {404: _PROBLEM, 422: _PROBLEM}
-CAPABILITIES = ["logs", "calls", "live"]
+_DAGSTER_ERRORS: dict[int | str, dict[str, Any]] = {404: _PROBLEM, 422: _PROBLEM, 503: _PROBLEM}
+_ACTION_ERRORS: dict[int | str, dict[str, Any]] = {
+    403: _PROBLEM,
+    404: _PROBLEM,
+    409: _PROBLEM,
+    422: _PROBLEM,
+}
+CAPABILITIES = ["overview", "dagster", "failures", "logs", "calls", "live"]
 
 
 def _rid(request: Request) -> str:
@@ -56,15 +90,35 @@ def _meta(request: Request, started: float, **extra: Any) -> OpsMeta:
     )
 
 
-def _problem(request: Request, status: int, code: str) -> JSONResponse:
-    titles = {404: "Not Found", 422: "Unprocessable Entity", 403: "Forbidden"}
+def _problem(
+    request: Request,
+    status: int,
+    code: str,
+    *,
+    result: str | None = None,
+    action_id: str | None = None,
+    headers: dict[str, str] | None = None,
+) -> JSONResponse:
+    titles = {
+        403: "Forbidden",
+        404: "Not Found",
+        409: "Conflict",
+        422: "Unprocessable Entity",
+        503: "Service Unavailable",
+    }
     body = OpsProblem(
-        title=titles.get(status, "Error"), status=status, code=code, request_id=_rid(request)
+        title=titles.get(status, "Error"),
+        status=status,
+        code=code,
+        request_id=_rid(request),
+        result=result,
+        action_id=action_id,
     )
+    payload = body.model_dump(mode="json", exclude_none=True)
+    if result is not None:
+        payload["action_id"] = action_id  # 동작 problem은 action_id가 null이어도 싣는다(§4.9)
     return JSONResponse(
-        body.model_dump(mode="json", exclude_none=True),
-        status_code=status,
-        media_type="application/problem+json",
+        payload, status_code=status, media_type="application/problem+json", headers=headers
     )
 
 
@@ -78,6 +132,10 @@ async def _guard(request: Request, fn: Callable[[], Any]) -> Any:
         return await fn()
     except reads.BadQuery as exc:
         return _problem(request, 422, exc.code)
+    except pipe.NotFound as exc:
+        return _problem(request, 404, exc.code)
+    except pipe.SourceDown:
+        return _problem(request, 503, "DAGSTER_UNAVAILABLE")
     except PermissionError:
         return _problem(request, 404, "RESOURCE_NOT_FOUND")
 
@@ -86,7 +144,9 @@ async def _guard(request: Request, fn: Callable[[], Any]) -> Any:
 async def get_capabilities(request: Request, _p: OpsPrincipal) -> Envelope[Capabilities]:
     started = time.monotonic()
     return Envelope(
-        data=Capabilities(capabilities=CAPABILITIES, topics=topic_names(), actions=[]),
+        data=Capabilities(
+            capabilities=CAPABILITIES, topics=topic_names(), actions=sorted(actions.ACTIONS)
+        ),
         meta=_meta(request, started),
     )
 
@@ -251,3 +311,462 @@ async def get_call(
         return Envelope(data=record, meta=_meta(request, started))
 
     return await _guard(request, run)
+
+
+# 파이프라인(§4.4~§4.8a) ---------------------------------------------------------------
+def _roles(user: User) -> frozenset[str]:
+    return frozenset(user.roles or ())
+
+
+def _envelope(
+    request: Request, started: float, res: pipe.Result[Any], *, page_size: int | None = None
+) -> Envelope[Any]:
+    return Envelope(
+        data=res.data,
+        meta=_meta(
+            request,
+            started,
+            page=(
+                PageMeta(page_size=page_size, next_cursor=res.next_cursor)
+                if page_size is not None
+                else None
+            ),
+            live_cursor=res.live_cursor,
+            ledger_id=res.ledger_id,
+            sources=res.sources or None,
+        ),
+    )
+
+
+@router.get("/overview", response_model=Envelope[OpsOverviewData], responses=_ERRORS)
+async def get_overview(request: Request, principal: OpsPrincipal) -> Any:
+    started = time.monotonic()
+
+    async def run() -> Envelope[Any]:
+        _require(principal, "ops:read")
+        return _envelope(request, started, await pipe.overview())
+
+    return await _guard(request, run)
+
+
+@router.get("/dagster/catalog", response_model=Envelope[OpsDagsterCatalog], responses=_ERRORS)
+async def get_dagster_catalog(request: Request, principal: OpsPrincipal) -> Any:
+    started = time.monotonic()
+
+    async def run() -> Envelope[Any]:
+        _require(principal, "ops:read")
+        return _envelope(request, started, await pipe.catalog())
+
+    return await _guard(request, run)
+
+
+@router.get(
+    "/dagster/jobs/{job_key}", response_model=Envelope[OpsJobDetail], responses=_DAGSTER_ERRORS
+)
+async def get_dagster_job(
+    request: Request,
+    principal: OpsPrincipal,
+    job_key: Annotated[str, Path(max_length=300)],
+) -> Any:
+    started = time.monotonic()
+
+    async def run() -> Envelope[Any]:
+        _require(principal, "ops:read")
+        return _envelope(request, started, await pipe.job_detail(job_key))
+
+    return await _guard(request, run)
+
+
+@router.get(
+    "/dagster/runs", response_model=Envelope[list[OpsRunListItem]], responses=_DAGSTER_ERRORS
+)
+async def get_dagster_runs(
+    request: Request,
+    principal: OpsPrincipal,
+    job_key: Annotated[str | None, Query(max_length=300)] = None,
+    status: Annotated[OpsRunStatus | None, Query()] = None,
+    signature: Annotated[str | None, Query(max_length=200)] = None,
+    started_from: Annotated[datetime | None, Query()] = None,
+    started_to: Annotated[datetime | None, Query()] = None,
+    page_size: Annotated[int, Query(ge=1, le=200)] = 50,
+    cursor: Annotated[str | None, Query(max_length=2048)] = None,
+) -> Any:
+    started = time.monotonic()
+
+    async def run() -> Envelope[Any]:
+        _require(principal, "ops:read")
+        for value in (started_from, started_to):
+            if value is not None and value.tzinfo is None:
+                raise reads.BadQuery("INSTANT_OFFSET_REQUIRED")
+        res = await pipe.list_runs(
+            job_key=job_key,
+            status=status,
+            signature=signature,
+            started_from=started_from,
+            started_to=started_to,
+            page_size=page_size,
+            cursor=cursor,
+        )
+        return _envelope(request, started, res, page_size=page_size)
+
+    return await _guard(request, run)
+
+
+@router.get(
+    "/dagster/runs/{run_id}", response_model=Envelope[OpsRunDetail], responses=_DAGSTER_ERRORS
+)
+async def get_dagster_run(
+    request: Request,
+    principal: OpsPrincipal,
+    user: OpsUser,
+    run_id: Annotated[str, Path(max_length=64)],
+) -> Any:
+    started = time.monotonic()
+
+    async def run() -> Envelope[Any]:
+        _require(principal, "ops:read")
+        res = await pipe.run_detail(
+            run_id, roles=_roles(user), include_text="ops:logs" in principal.scopes
+        )
+        return _envelope(request, started, res)
+
+    return await _guard(request, run)
+
+
+@router.get(
+    "/dagster/runs/{run_id}/events",
+    response_model=Envelope[list[OpsRunEvent]],
+    responses=_DAGSTER_ERRORS,
+)
+async def get_dagster_run_events(
+    request: Request,
+    principal: OpsPrincipal,
+    run_id: Annotated[str, Path(max_length=64)],
+    min_level: Annotated[LogLevel | None, Query()] = None,
+    step_key: Annotated[str | None, Query(max_length=300)] = None,
+    errors_only: bool = False,
+    page_size: Annotated[int, Query(ge=1, le=200)] = 100,
+    cursor: Annotated[str | None, Query(max_length=2048)] = None,
+) -> Any:
+    started = time.monotonic()
+
+    async def run() -> Envelope[Any]:
+        _require(principal, "ops:logs")
+        res = await pipe.run_events(
+            run_id,
+            min_level=min_level,
+            step_key=step_key,
+            errors_only=errors_only,
+            page_size=page_size,
+            cursor=cursor,
+        )
+        return _envelope(request, started, res, page_size=page_size)
+
+    return await _guard(request, run)
+
+
+@router.get(
+    "/dagster/runs/{run_id}/stall",
+    response_model=Envelope[OpsStallEstimate],
+    responses=_DAGSTER_ERRORS,
+)
+async def get_dagster_run_stall(
+    request: Request,
+    principal: OpsPrincipal,
+    run_id: Annotated[str, Path(max_length=64)],
+) -> Any:
+    started = time.monotonic()
+
+    async def run() -> Envelope[Any]:
+        _require(principal, "ops:metrics")
+        return _envelope(request, started, await pipe.run_stall(run_id))
+
+    return await _guard(request, run)
+
+
+@router.get("/dagster/schedules", response_model=Envelope[list[OpsScheduleItem]], responses=_ERRORS)
+async def get_dagster_schedules(request: Request, principal: OpsPrincipal, user: OpsUser) -> Any:
+    started = time.monotonic()
+
+    async def run() -> Envelope[Any]:
+        _require(principal, "ops:read")
+        return _envelope(request, started, await pipe.schedules(roles=_roles(user)))
+
+    return await _guard(request, run)
+
+
+@router.get("/failures", response_model=Envelope[list[OpsFailureSignature]], responses=_ERRORS)
+async def get_failures(
+    request: Request,
+    principal: OpsPrincipal,
+    user: OpsUser,
+    include_canceled: bool = False,
+    state: Annotated[Literal["open", "acked", "muted", "resolved"] | None, Query()] = None,
+    page_size: Annotated[int, Query(ge=1, le=200)] = 50,
+    cursor: Annotated[str | None, Query(max_length=2048)] = None,
+) -> Any:
+    started = time.monotonic()
+
+    async def run() -> Envelope[Any]:
+        _require(principal, "ops:read")
+        res = await pipe.list_failures(
+            include_canceled=include_canceled,
+            state=state,
+            page_size=page_size,
+            cursor=cursor,
+            include_text="ops:logs" in principal.scopes,
+            roles=_roles(user),
+        )
+        return _envelope(request, started, res, page_size=page_size)
+
+    return await _guard(request, run)
+
+
+@router.get(
+    "/failures/{signature}", response_model=Envelope[OpsFailureSignatureDetail], responses=_ERRORS
+)
+async def get_failure(
+    request: Request,
+    principal: OpsPrincipal,
+    user: OpsUser,
+    signature: Annotated[str, Path(max_length=300)],
+) -> Any:
+    started = time.monotonic()
+
+    async def run() -> Envelope[Any]:
+        _require(principal, "ops:read")
+        res = await pipe.failure_detail(
+            signature, include_text="ops:logs" in principal.scopes, roles=_roles(user)
+        )
+        return _envelope(request, started, res)
+
+    return await _guard(request, run)
+
+
+# 동작(§4.9) ------------------------------------------------------------------------
+def _action_response(
+    request: Request, started: float, record: ActionRecord, *, replayed: bool
+) -> JSONResponse:
+    headers = dict(REPLAY_HEADERS) if replayed else None
+    if record.result == "blocked":
+        return _problem(
+            request,
+            409,
+            record.reason_code or "ACTION_BLOCKED",
+            result="blocked",
+            action_id=record.action_id,
+            headers=headers,
+        )
+    outcome = ActionOutcome(
+        action_id=record.action_id,
+        action=record.action,
+        target=ActionTarget(kind=record.target_kind, id=record.target_id),
+        result=record.result,
+        effect=record.effect,
+        reason_code=record.reason_code,
+    )
+    envelope: Envelope[ActionOutcome] = Envelope(data=outcome, meta=_meta(request, started))
+    return JSONResponse(
+        envelope.model_dump(mode="json", exclude_none=True),
+        status_code=record.http_status or 200,
+        headers=headers,
+    )
+
+
+async def _run_action(
+    request: Request,
+    started: float,
+    *,
+    actor: str,
+    action_id: str,
+    token: str,
+    ctx_args: dict[str, Any],
+    settled: actions.Outcome | None = None,
+) -> JSONResponse:
+    store = actions.store()
+    try:
+        outcome = settled or await actions.execute(actions.make_ctx(**ctx_args))
+    except pipe.NotFound as exc:
+        await store.complete(
+            actor=actor, action_id=action_id, token=token, result="rejected", http_status=404
+        )
+        return _problem(request, 404, exc.code, result="rejected", action_id=action_id)
+    except BaseException:
+        await store.complete(
+            actor=actor, action_id=action_id, token=token, result="rejected", http_status=422
+        )
+        raise
+    record = await store.complete(
+        actor=actor,
+        action_id=action_id,
+        token=token,
+        result=outcome.result,
+        http_status=outcome.http_status,
+        effect=outcome.effect,
+        reason_code=outcome.reason_code,
+    )
+    assert record is not None
+    return _action_response(request, started, record, replayed=False)
+
+
+@router.post("/actions", response_model=Envelope[ActionOutcome], responses=_ACTION_ERRORS)
+async def post_action(
+    request: Request,
+    principal: OpsPrincipal,
+    user: OpsUser,
+    body: Annotated[dict[str, Any], Body()],
+    idempotency_key: Annotated[str | None, Header(alias="Idempotency-Key")] = None,
+) -> Any:
+    """동작 실행. 결과 5종과 HTTP 상태는 §4.9 표, 같은 키·같은 본문 재요청은 저장 결과를 같은 상태로 재생한다."""
+    started = time.monotonic()
+    try:
+        action_id = parse_idempotency_key(idempotency_key)
+    except ValueError:
+        return _problem(request, 422, "IDEMPOTENCY_KEY_INVALID", result="rejected")
+    try:
+        req = ActionRequest.model_validate(body)
+    except ValidationError:
+        return _problem(request, 422, "REQUEST_INVALID", result="rejected", action_id=action_id)
+    try:
+        _spec, tier, params = actions.validate(
+            req.action,
+            req.target.kind,
+            req.target.id,
+            reason=req.reason,
+            confirm_text=req.confirm_text,
+            params=req.params,
+            dry_run=req.dry_run,
+            roles=_roles(user),
+        )
+    except actions.Rejected as exc:
+        return _problem(request, exc.status, exc.code, result="rejected", action_id=action_id)
+    actor = principal.sub
+    begin = await actions.store().begin(
+        actor=actor,
+        action_id=action_id,
+        body=req.model_dump(mode="json"),
+        tier=tier,
+        request_id=_rid(request),
+    )
+    if begin.kind == "replay":
+        assert begin.record is not None
+        return _action_response(request, started, begin.record, replayed=True)
+    if begin.kind in ("in_progress", "mismatch"):
+        code = (
+            "IDEMPOTENCY_IN_PROGRESS"
+            if begin.kind == "in_progress"
+            else ("IDEMPOTENCY_KEY_MISMATCH")
+        )
+        return _problem(request, 409, code, result="blocked", action_id=action_id)
+    assert begin.token is not None
+    return await _run_action(
+        request,
+        started,
+        actor=actor,
+        action_id=action_id,
+        token=begin.token,
+        ctx_args={
+            "actor": actor,
+            "action_id": action_id,
+            "request_id": _rid(request),
+            "action": req.action,
+            "target_id": req.target.id,
+            "reason": req.reason,
+            "params": params,
+        },
+    )
+
+
+def _action_id_or_none(value: str) -> str | None:
+    try:
+        return parse_idempotency_key(value)
+    except ValueError:
+        return None
+
+
+@router.get(
+    "/actions/{action_id}", response_model=Envelope[ActionOutcome], responses=_ACTION_ERRORS
+)
+async def get_action(
+    request: Request,
+    principal: OpsPrincipal,
+    action_id: Annotated[str, Path(max_length=64)],
+) -> Any:
+    """저장된 결과. `unknown`이면 상위를 다시 조회한 현재 판정을 `effect.observed`에 싣는다."""
+    started = time.monotonic()
+    key = _action_id_or_none(action_id)
+    record = await actions.store().get(principal.sub, key) if key else None
+    if record is None:
+        return _problem(request, 404, "ACTION_NOT_FOUND")
+    effect = dict(record.effect or {})
+    if record.result == "unknown":
+        effect["observed"] = await actions.probe(record)
+    outcome = ActionOutcome(
+        action_id=record.action_id,
+        action=record.action,
+        target=ActionTarget(kind=record.target_kind, id=record.target_id),
+        result=record.result or "unknown",
+        effect=effect or None,
+        reason_code=record.reason_code,
+    )
+    return Envelope(data=outcome, meta=_meta(request, started))
+
+
+@router.post(
+    "/actions/{action_id}/recover",
+    response_model=Envelope[ActionOutcome],
+    responses=_ACTION_ERRORS,
+)
+async def recover_action(
+    request: Request,
+    principal: OpsPrincipal,
+    user: OpsUser,
+    action_id: Annotated[str, Path(max_length=64)],
+    body: Annotated[dict[str, Any] | None, Body()] = None,
+) -> Any:
+    """`unknown`을 상위 상태로 확정한다. 쓰기를 다시 할 수 있으므로 역할·tier를 이 시점에 다시 확인한다."""
+    started = time.monotonic()
+    key = _action_id_or_none(action_id)
+    store = actions.store()
+    record = await store.get(principal.sub, key) if key else None
+    if record is None or key is None:
+        return _problem(request, 404, "ACTION_NOT_FOUND")
+    if record.result != "unknown":
+        return _problem(request, 409, "ACTION_NOT_UNKNOWN", result="blocked", action_id=key)
+    spec = actions.ACTIONS.get(record.action)
+    if spec is None or not _roles(user) & spec.roles:
+        return _problem(request, 403, "FORBIDDEN", result="rejected", action_id=key)
+    payload = body or {}
+    reason = payload.get("reason") if isinstance(payload.get("reason"), str) else None
+    confirm = payload.get("confirm_text") if isinstance(payload.get("confirm_text"), str) else None
+    phrase = (
+        force_terminate_phrase(record.target_id) if record.action == "run.force_terminate" else None
+    )
+    code = check_confirmation(
+        spec.tier(record.action), reason=reason, confirm_text=confirm, confirm_phrase=phrase
+    )
+    if code is not None:
+        return _problem(request, 422, code, result="rejected", action_id=key)
+    if actions.needs_operator(record):
+        return _problem(request, 409, "RECOVERY_NEEDS_OPERATOR", result="blocked", action_id=key)
+    settled = actions.settled(record, await actions.probe(record))
+    token = await store.reopen_for_recover(principal.sub, key, request_id=_rid(request))
+    if token is None:
+        return _problem(request, 409, "IDEMPOTENCY_IN_PROGRESS", result="blocked", action_id=key)
+    return await _run_action(
+        request,
+        started,
+        actor=principal.sub,
+        action_id=key,
+        token=token,
+        settled=settled,
+        ctx_args={
+            "actor": principal.sub,
+            "action_id": key,
+            "request_id": _rid(request),
+            "action": record.action,
+            "target_id": record.target_id,
+            "reason": record.reason,
+            "params": record.params,
+        },
+    )
