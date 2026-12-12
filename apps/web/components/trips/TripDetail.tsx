@@ -2692,6 +2692,11 @@ function TripPlanPanel({ viewModel }: { viewModel: TripDetailView2Model }) {
                         weatherCards={day.weather_cards}
                         weatherByFeatureId={day.weather_by_feature_id}
                         showInlineAttachments
+                        // 장소마다 날씨 요약은 보이고, 일출·일몰과 '예보는 N일 앞…' 안내는 일자 ⓘ 한 곳에(2026-12-12 소유자 요청).
+                        showWeather
+                        showRiseSet={false}
+                        showBeyondForecastNotice={false}
+                        showWeatherLabel={false}
                         showCurrentWeather
                         compact={mobileWebLayout}
                         editable={!busy}

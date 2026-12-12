@@ -5,7 +5,8 @@
   특일(공휴일) 이름은 일자 ⓘ 팝업 맨 위(`trip-day-holiday`).
   `n곳` 칩·`표시/숨김` 글자 제거. 공휴일·토·일은 날짜 전체 빨강(토요일 파랑 → 빨강, `data-day-tone`은 그대로).
 - 날짜 날씨 칩(`TripDayWeatherChip`)과 펼친 일자의 `날짜 날씨` 요약·일출일몰 줄을 일자 ⓘ(`TripDayInfoButton`) 팝업으로 옮겼다 —
-  그 날짜 예보가 없으면 ⓘ가 주황. 장소 줄은 날씨 배지(PoiWeatherBadge)만 남기고 `장소 날씨` 요약·장소 일출일몰 줄은 뺐다.
+  그 날짜 예보가 없으면 ⓘ가 주황. 장소 줄은 날씨 배지와 `장소 날씨` 요약 한 줄(제목 숨김, `showWeatherLabel={false}`)을 유지하고,
+  장소별 일출·일몰(`showRiseSet={false}`)과 장소마다 반복되던 '예보는 N일 앞…' 안내(`showBeyondForecastNotice={false}`)는 일자 ⓘ로 모았다.
 - 일자 편집·삭제는 `TripDayControls menu`(⋯), 여행 편집·복사·삭제는 `TripActions menuOnEdit`(⋯, 공용 `OverflowMenu`).
 - 실시간 연결·접속 인원·다시 연결과 기간·일수(n/7)·지역·상태·업데이트는 여행 ⓘ(`TripInfoButton`) 팝업. ⓘ 위 점이 연결 상태
   (초록/주황/빨강). 모바일 시트는 탭(글자만, 밑줄) + ⓘ + ⋯ + 펼치기 한 줄. 시트의 기간 줄·닫기(X)는 뺐다(위 작업 헤더 패널 버튼과 중복).

@@ -40,6 +40,12 @@ export interface TripPoiListProps {
   weatherByFeatureId?: Record<string, TripWeatherResolution>;
   showInlineAttachments?: boolean;
   showWeather?: boolean;
+  /** 장소 줄의 일출·일몰 줄. 여행 상세는 일자 ⓘ에서 보므로 끈다(2026-12-12). 기본 true. */
+  showRiseSet?: boolean;
+  /** 예보 범위 밖 안내를 장소 줄마다 보일지. 여행 상세는 일자 ⓘ 한 곳에만 둔다. 기본 true. */
+  showBeyondForecastNotice?: boolean;
+  /** 장소 날씨 요약의 '장소 날씨' 제목을 보일지. 여행 상세는 요약 한 줄만 둔다. 기본 true. */
+  showWeatherLabel?: boolean;
   /**
    * 장소 이름 옆 현재 날씨 배지(아이콘·기온·오늘 최고/최저, 누르면 예보 팝업). 로그인 사용자의
    * 여행 화면에서만 켠다 — 장소 날씨 API는 여행 멤버 전용이다. `tripId`가 필요하다.
@@ -177,6 +183,9 @@ export function TripPoiList({
   weatherByFeatureId = EMPTY_WEATHER_BY_FEATURE,
   showInlineAttachments = false,
   showWeather = false,
+  showRiseSet = true,
+  showBeyondForecastNotice = true,
+  showWeatherLabel = true,
   showCurrentWeather = false,
   compact = false,
   editable = false,
@@ -407,12 +416,14 @@ export function TripPoiList({
                           date={dayDate}
                           label="장소 날씨"
                           compact
+                          showBeyondForecastNotice={showBeyondForecastNotice}
+                          showLabel={showWeatherLabel}
                           onRefresh={
                             onRefreshWeather ? () => onRefreshWeather(poi.poi_id) : undefined
                           }
                         />
                       )}
-                      {showWeather && <PoiRiseSetLine riseSet={poi.rise_set} />}
+                      {showWeather && showRiseSet && <PoiRiseSetLine riseSet={poi.rise_set} />}
                     </div>
                   )}
                 </div>

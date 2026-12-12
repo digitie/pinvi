@@ -457,6 +457,13 @@ export interface TripWeatherSummaryProps {
   detailTarget?: PoiWeatherDetailTarget | null;
   /** 연 팝업 안처럼 처음부터 상세를 읽는다(날짜 칩 팝업). */
   detailOnMount?: boolean;
+  /**
+   * false면 예보 범위 밖 날짜의 안내("예보는 N일 앞…")를 그리지 않는다 — 장소 줄마다 같은 문장이 반복되지
+   * 않게, 그 안내는 일자 ⓘ 한 곳에만 둔다(2026-12-12). 기본 true.
+   */
+  showBeyondForecastNotice?: boolean;
+  /** false면 제목(`label`)을 화면에서 숨긴다(이름은 aria-label로 남음) — 장소 줄 아래 한 줄 요약용. 기본 true. */
+  showLabel?: boolean;
 }
 
 function WeatherRefreshButton({
@@ -675,6 +682,8 @@ export function TripWeatherSummary({
   onRefresh,
   detailTarget = null,
   detailOnMount = false,
+  showBeyondForecastNotice = true,
+  showLabel = true,
 }: TripWeatherSummaryProps) {
   const { card, requestDetail } = useSummaryCard({
     weather,
@@ -697,6 +706,13 @@ export function TripWeatherSummary({
 
   if (!date || !weather) return null;
   if (!card || groups.length === 0) {
+    if (
+      !showBeyondForecastNotice &&
+      weather.state === 'no_data' &&
+      isBeyondForecast(date, weather.forecast_until ?? null)
+    ) {
+      return null;
+    }
     return (
       <TripWeatherStatus
         weather={weather}
@@ -718,7 +734,7 @@ export function TripWeatherSummary({
       data-testid="trip-weather-summary"
       data-stale={card.is_stale ? 'true' : 'false'}
     >
-      <p className="text-xs font-semibold text-muted">{label}</p>
+      {showLabel && <p className="text-xs font-semibold text-muted">{label}</p>}
       <ul className="space-y-0.5">
         {groups.map((group) => (
           <WeatherGroupRow

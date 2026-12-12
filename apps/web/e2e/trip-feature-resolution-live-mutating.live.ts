@@ -631,9 +631,9 @@ test.describe('Trip feature resolution live mutating flow', () => {
         tripMap.getByText(`장소 ${longTripDayCount + 5}곳`, { exact: true }),
       ).toBeVisible();
       await expect(page.getByText(/라이브러리에서 삭제된 장소/)).toHaveCount(0);
-      // 2026-12-12: 여행 상세의 장소 행에는 `장소 날씨` 줄이 더는 없다(배지만 남음) — 장소별 상태
-      // (found/no_data/retired/suppressed/missing)는 아래 API 단언이 보고, 화면은 마지막 일자 ⓘ 팝업의
-      // 날짜 날씨(그 일자 장소는 weather feature 하나뿐)로 본다.
+      // 2026-12-12: 여행 상세의 장소 행은 `장소 날씨` 요약을 보이지만 예보 범위 밖 안내·일출일몰은 일자 ⓘ로
+      // 옮겼다 — 장소별 상태(found/no_data/retired/suppressed/missing)는 아래 API 단언이 보고, 화면은 마지막
+      // 일자 ⓘ 팝업의 날짜 날씨(그 일자 장소는 weather feature 하나뿐)로 본다.
       await expect(poiListItem(page, realWeatherFeature.name)).toBeVisible();
       await expect(poiListItem(page, realNoDataFeature.name)).toBeVisible();
       const finalDayLabel = `${longTripDayCount}일차`;
