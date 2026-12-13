@@ -3,7 +3,16 @@
  * Everything here is written against the shared `../helpers/live` contract (SPEC.md §Helpers) plus the
  * real PinVi UI (apps/web/components/map/MapSearchBox.tsx, FeatureMapView.tsx, FeatureDetail*.tsx).
  */
-import { expect, test, type Locator, type Page, type Request, type Response, type TestInfo } from '@playwright/test';
+import {
+  expect,
+  test,
+  type Locator,
+  type Page,
+  type Request,
+  type Response,
+  type TestInfo,
+} from '@playwright/test';
+import { clampZoom } from '../../lib/featureBounds';
 import { isMobile, shot } from './live';
 
 // ──────────────────────────────── project / viewport ────────────────────────────────
@@ -432,10 +441,21 @@ export async function wheelZoom(page: Page, steps: number): Promise<Response | n
     page.off('requestfinished', onDone);
     page.off('requestfailed', onDone);
   }
+  await explore.loading(page).waitFor({ state: 'hidden', timeout: 5000 });
+  if (await explore.error(page).isVisible()) throw new Error('map failed after wheel zoom');
   if (!gesture.latest) return null;
-  if (gesture.latest.failure()) throw new Error('final in-bounds request failed');
+  // A cache hit may abort the previous viewport without issuing another GET.
+  const zoom = await page.getByTestId('map-center-state').getAttribute('data-zoom');
+  if (!zoom || !Number.isFinite(Number(zoom))) throw new Error('missing settled map zoom');
+  const requested = new URL(gesture.latest.url()).searchParams.get('zoom');
+  if (requested !== String(clampZoom(Number(zoom)))) return null;
+  const failure = gesture.latest.failure();
+  if (failure) {
+    if (/ERR_ABORTED|NS_BINDING_ABORTED|cancelled|canceled/i.test(failure.errorText)) return null;
+    throw new Error('final in-bounds request failed');
+  }
   const response = await gesture.latest.response();
-  if (!response) throw new Error('final in-bounds response missing');
+  if (!response?.ok()) throw new Error('final in-bounds response missing or unsuccessful');
   return response;
 }
 
