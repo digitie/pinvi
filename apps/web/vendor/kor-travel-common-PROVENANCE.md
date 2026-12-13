@@ -1,5 +1,11 @@
 # 공통 산출물 채택 출처
 
+현재 웹은 @kor-travel/ui 0.2.12와 @kor-travel/tokens 0.1.13을 사용한다. 모바일도 동일한 토큰 파일을 사용한다.
+공통 소스는 `f874eaff1dcfaf83de19c7a1f7668450ad0258bf`이며 후보 이름은 `ops-console-ui-0.2.12-main-f874eaff1dcf`이다.
+파일별 SHA-512는 저장소 루트의 `common-artifacts.json`에 기록하고 실제 파일과 대조했다.
+
+## 이전 후보 기록
+
 토글 눌림 표시·칩 해제 터치 영역 채택: @kor-travel/ui 0.2.9 · @kor-travel/tokens 0.1.10. 운영 적용은 별도다.
 
 pack 생성 SOURCE_SHA: 6aacddb4c5622a87a7c6be0761166491e2358084 (common PR #102·#104)
