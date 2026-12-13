@@ -79,9 +79,9 @@ class PinviDagsterBridge(DagsterBridge):
         return runs
 
     async def _fetch_logs(
-        self, run_id: str, cursor: str | None
+        self, run_id: str, cursor: str | None, failure_hint: dict[str, Any] | None = None
     ) -> tuple[list[dict[str, Any]], str | None, int, bool]:
-        result = await super()._fetch_logs(run_id, cursor)
+        result = await super()._fetch_logs(run_id, cursor, failure_hint)
         status = self._terminal.get(run_id)
         if status is not None and not result[3]:
             # fenced transaction을 열기 전에 상세를 읽으므로 상위 시간 초과가 DB 잠금을 늘리지 않는다.
