@@ -212,7 +212,9 @@ bare `npm` 명령의 버전을 고정하는 것으로 간주하지 않는다. �
 n150 Playwright runner(`scripts/n150-playwright-runner.sh`)의 공식 Playwright 이미지는
 digest를 유지하되 자체 Node(v1.65.0-noble = v26)를 쓰지 않는다. 컨테이너 안에서
 nodejs.org `node-v26.13.1` tarball을 runner에 고정한 SHA-256으로 검증해 PATH 앞에 두고
-npm `12.0.1`을 설치한 뒤 `npm ci --engine-strict`와 테스트 명령을 실행한다. `.nvmrc`를
+npm `12.0.1`을 얹은 Node를 npm cache volume에 한 번 만들어 두고, lockfile 설치 키가 바뀐 실행만
+`npm ci --engine-strict --prefer-offline`(nice/ionice)을 한 뒤 테스트 명령을 실행한다
+(재사용 조건은 [live catalog 런북](runbooks/live-e2e-catalog.md) §1). `.nvmrc`를
 올리면 runner의 Node 버전·SHA-256도 함께 올려야 한다(어긋나면 runner가 시작 전에 멈춘다).
 
 이 toolchain metadata 변경만으로 lock 의존성 graph/version/SRI를 재생성하지 않는다.
