@@ -62,7 +62,6 @@ test.describe('SRCH sources by category family (/map)', () => {
 
   test('SRCH-020 숙박·캠핑장', async ({ page }, ti) => {
     desktopOnly();
-    test.fail(true, 'kor-travel-map#1438: feature category misclassified (숙박·카페·마트·캠핑장·주차장 → 관광/문화시설)');
     await familyCase(page, ti, 'SRCH-020', '오토캠핑장', /캠핑|글램핑|카라반/);
   });
 
@@ -73,7 +72,6 @@ test.describe('SRCH sources by category family (/map)', () => {
 
   test('SRCH-022 카페', async ({ page }, ti) => {
     desktopOnly();
-    test.fail(true, 'kor-travel-map#1438: feature category misclassified (숙박·카페·마트·캠핑장·주차장 → 관광/문화시설)');
     await familyCase(page, ti, 'SRCH-022', '카페', /카페|커피|디저트|베이커리/);
   });
 
