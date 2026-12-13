@@ -7,6 +7,7 @@ import json
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
+from unittest.mock import AsyncMock
 
 import httpx
 import pytest
@@ -16,8 +17,8 @@ from pydantic import SecretStr
 from app.core.config import settings
 from app.core.ops_console import SCHEMA
 from app.services import ops_console_actions as actions
+from app.services import ops_console_bridge, ops_dagster, ops_failures
 from app.services import ops_console_pipeline as pipe
-from app.services import ops_dagster, ops_failures
 
 LOCATION = settings.pinvi_dagster_location_name
 WRAPPED_ERROR = {
@@ -410,3 +411,22 @@ def test_migration_0113_matches_app_constants() -> None:
     assert {v[1] for k, v in module.RETENTION.items() if k != "ops_failure_signature"} == {
         "90 days"
     }
+
+
+@pytest.mark.parametrize("collect", [False, True])
+async def test_bridge_forwards_common_failure_hint(collect: bool) -> None:
+    graphql = AsyncMock()
+    events = [_step_failure("fetch")]
+    graphql.execute.return_value = {
+        "logsForRun": {
+            "__typename": "EventConnection",
+            "events": events,
+            "cursor": "next",
+            "hasMore": False,
+        }
+    }
+    bridge = ops_console_bridge.build_bridge(graphql)
+    hint: dict[str, Any] | None = {} if collect else None
+    assert await bridge._fetch_logs("run", None, hint) == (events, "next", 1, False)
+    if hint is not None:
+        assert hint["step"]["stepKey"] == "fetch"
