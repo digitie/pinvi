@@ -329,7 +329,18 @@ install_key="$(
 # n150 I/O 가드: PSI io full avg60이 상한(기본 20%)을 넘는 동안 docker를 띄우지 않고 기다린다.
 io_guard="${PINVI_PLAYWRIGHT_RUNNER_IO_GUARD:-${HOME:-/nonexistent}/io-guard.sh}"
 if [[ "$io_guard" != "off" ]]; then
-  if [[ -x "$io_guard" ]]; then
+  if [[ "$EUID" == 0 ]]; then
+    # sudo가 전달한 경로를 실행하지 않는다.
+    awk -v limit="${IO_GUARD_PSI_FULL_MAX:-20}" '
+      /^full / { for (i=2; i<=NF; i++) if ($i ~ /^avg60=[0-9]+([.][0-9]+)?$/) {
+        seen=1; pressure=substr($i, 7)+0
+      } }
+      END { exit (!seen || limit !~ /^[0-9]+([.][0-9]+)?$/ || pressure > limit) }
+    ' /proc/pressure/io || {
+      echo "error: I/O pressure unavailable or above limit; retry later" >&2
+      exit 75
+    }
+  elif [[ -x "$io_guard" ]]; then
     if ! "$io_guard" --wait; then
       echo "error: I/O guard $io_guard refused to start (exit 75); retry later or set PINVI_PLAYWRIGHT_RUNNER_IO_GUARD=off" >&2
       exit 75
