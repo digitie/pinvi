@@ -1364,11 +1364,12 @@ async def test_ops_consistency_and_log_methods_use_ops_paths() -> None:
     await client.list_consistency_reports(severity_max="WARN", page_size=10)
     await client.list_system_logs(level="error", source="api", q="timeout", page_size=10)
     await client.list_ops_api_call_logs(method="GET", min_status=500, path="/v1", page_size=10)
+    # logs 자격이 없으면 system 로그는 deprecated 별칭, 인바운드 요청은 공용 계약 경로(`ops:read`).
     assert [request["path"] for request in seen] == [
         "/v1/ops/consistency/issues",
         "/v1/ops/consistency/reports",
         "/v1/ops/system-logs",
-        "/v1/ops/api-call-logs",
+        "/v1/ops/calls/inbound",
     ]
     assert all(request["method"] == "GET" for request in seen)
     assert all(request["scope"] == "ops:read" for request in seen)
@@ -1386,6 +1387,8 @@ def test_ops_observability_runtime_inventory_is_closed() -> None:
         "/v1/ops/consistency/reports",
         "/v1/ops/system-logs",
         "/v1/ops/api-call-logs",
+        "/v1/ops/calls/inbound",
+        "/v1/ops/logs",
     }
     client_source = inspect.getsource(KorTravelMapAdminClient)
     assert "/v1/ops/metrics" not in client_source
@@ -1580,4 +1583,111 @@ async def test_decide_dedup_review_keeps_review_id_in_one_path_segment() -> None
             idempotency_key="11111111-1111-4111-8111-111111111111",
         )
     assert seen and all(p == "/v1/admin/features/dedup-reviews/a%2F..%2F..%2Fx" for p in seen)
+    await client.aclose()
+
+
+async def test_system_logs_use_common_logs_contract_with_logs_token() -> None:
+    seen: list[tuple[str, str, str, dict[str, str]]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(
+            (
+                request.url.path,
+                request.headers.get("X-Kor-Travel-Map-Ops-Scope", ""),
+                request.headers.get("X-Kor-Travel-Map-Ops-Token", ""),
+                dict(request.url.params),
+            )
+        )
+        item = {
+            "log_id": "l_1",
+            "source": "system",
+            "level": "ERROR",
+            "at": "2026-12-13T10:00:00.000+09:00",
+            "app": "map",
+            "logger": "kortravelmap.providers.kma",
+            "event": "provider.fetch_failed",
+            "message": "boom",
+            "request_id": None,
+            "detail": {"k": 1},
+        }
+        return httpx.Response(
+            200, json={"data": {"items": [item]}, "meta": {"page": {"next_cursor": "c2"}}}
+        )
+
+    client = _client(handler, ops_logs_token="ops-logs-tok-" + "l" * 24)
+    payload = await client.list_system_logs(q="boom", min_level="ERROR", page_size=10)
+    path, scope, token, params = seen[0]
+    assert path == "/v1/ops/logs"
+    assert scope == "ops:logs"
+    assert token.startswith("ops-logs-tok-")
+    assert params == {"source": "system", "page_size": "10", "q": "boom", "min_level": "ERROR"}
+    await client.list_system_logs(level="warning")
+    assert seen[1][0] == "/v1/ops/system-logs"
+    assert seen[1][3]["level"] == "warning"
+    assert payload["data"]["items"] == [
+        {
+            "log_id": "l_1",
+            "level": "error",
+            "source": "kortravelmap.providers.kma",
+            "event": "provider.fetch_failed",
+            "message": "boom",
+            "detail": {"k": 1},
+            "request_id": None,
+            "created_at": "2026-12-13T10:00:00.000+09:00",
+        }
+    ]
+    assert payload["meta"]["page"]["next_cursor"] == "c2"
+    await client.aclose()
+
+
+async def test_log_calls_fall_back_to_deprecated_aliases_before_map_deploys() -> None:
+    seen: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request.url.path)
+        if request.url.path in {"/v1/ops/logs", "/v1/ops/calls/inbound"}:
+            return httpx.Response(404, json={"detail": "Not Found"})
+        return httpx.Response(200, json={"data": {"items": []}, "meta": {}})
+
+    client = _client(handler, ops_logs_token="ops-logs-tok-" + "l" * 24)
+    await client.list_system_logs(page_size=10)
+    await client.list_ops_api_call_logs(path="/v1", page_size=10)
+    assert seen == [
+        "/v1/ops/logs",
+        "/v1/ops/system-logs",
+        "/v1/ops/calls/inbound",
+        "/v1/ops/api-call-logs",
+    ]
+    await client.aclose()
+
+
+async def test_inbound_calls_map_to_legacy_api_call_log_shape() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert request.url.params.get("route") == "/v1/features"
+        item = {
+            "request_log_id": "r_1",
+            "request_id": "018f6b2e-7c1a-7d3e-9a4b-2f1c0e5d8a77",
+            "at": "2026-12-13T10:00:00.000+09:00",
+            "method": "GET",
+            "route": "/v1/features/{feature_id}",
+            "status": 502,
+            "duration_ms": 31,
+            "error_code": "UPSTREAM_ERROR",
+        }
+        return httpx.Response(200, json={"data": {"items": [item]}, "meta": {}})
+
+    client = _client(handler)
+    payload = await client.list_ops_api_call_logs(path="/v1/features", page_size=10)
+    assert payload["data"]["items"] == [
+        {
+            "log_id": "r_1",
+            "method": "GET",
+            "path": "/v1/features/{feature_id}",
+            "status_code": 502,
+            "duration_ms": 31,
+            "request_id": "018f6b2e-7c1a-7d3e-9a4b-2f1c0e5d8a77",
+            "error_code": "UPSTREAM_ERROR",
+            "created_at": "2026-12-13T10:00:00.000+09:00",
+        }
+    ]
     await client.aclose()

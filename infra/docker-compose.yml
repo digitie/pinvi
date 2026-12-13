@@ -27,7 +27,8 @@ services:
     volumes:
       - pinvi-pgdata:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U pinvi -d pinvi"]
+      # TCP loopback probe — 초기화 임시 서버(unix socket 전용)를 healthy로 오인하지 않는다.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U pinvi -d pinvi"]
       # 30초 주기(H1). 기동 직후에는 start_interval로 2초마다 물어 대기가 길어지지 않는다.
       interval: 30s
       timeout: 5s

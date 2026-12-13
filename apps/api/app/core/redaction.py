@@ -1,4 +1,4 @@
-"""URL·로그의 비밀값 가리기 — 외부 API key·토큰이 로그나 api_call_log에 남지 않게.
+"""URL·로그의 비밀값 가리기 — 외부 API key·토큰이 로그나 ops_call_log에 남지 않게.
 
 2026-11-02 prod 점검: httpx의 INFO 줄(`HTTP Request: POST http://…/v2/geocode?key=…`)이 컨테이너
 stdout에 kor-travel-geo 공개 API key를 그대로 찍었다. `api_call_log` 테이블은 이미 가리고
@@ -145,7 +145,7 @@ def redact_secrets(text: str) -> str:
 
 
 def sanitize_url(url: object) -> str:
-    """URL 하나를 가린다(api_call_log endpoint 기록용) — stdout 로그와 같은 규칙, 같은 모양.
+    """URL 하나를 가린다(운영 콘솔 `ops_call_log` url 기록용) — stdout 로그와 같은 규칙, 같은 모양.
 
     문자열 규칙(`redact_secrets`)으로 가리고 나머지 인코딩은 그대로 둔다. 문자열 규칙이 못 보는
     인코딩된 이름(`%6Bey=…`)이 남아 있을 때만 query를 구조적으로 다시 쓴다.

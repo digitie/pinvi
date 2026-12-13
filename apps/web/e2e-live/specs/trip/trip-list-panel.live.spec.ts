@@ -91,7 +91,7 @@ test.describe('trip list panel (desktop)', () => {
     const section = attachmentSection(page, '1일차 파일');
     await expect(section).toBeVisible();
     // 펼친 목록은 날짜 줄 바로 아래(일자 행 안)에 있다.
-    const dateLine = page.getByRole('tab', { name: '1일차', exact: true });
+    const dateLine = page.getByRole('tab', { name: /(?:^|\s)1일차$/ });
     const sectionBox = (await section.boundingBox())!;
     const dateBox = (await dateLine.boundingBox())!;
     expect(sectionBox.y).toBeGreaterThanOrEqual(dateBox.y + dateBox.height - 2);

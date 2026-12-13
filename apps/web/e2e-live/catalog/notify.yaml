@@ -420,7 +420,7 @@
     - "account: admin"
   data_sources: [pinvi:admin-etl-summary]
   steps:
-    - "/admin/etl → GET /admin/etl/summary 캡처"
+    - "/admin/etl → GET /admin/ops/pinvi/etl-summary 캡처"
   expected:
     - telegram_outbox 존재, max_attempts 5, 카드 라벨·'threshold …m / max attempts 5 / 24h categories', 카테고리별 testid
     - stuck_pending 값을 annotation으로 기록(0 기대, 게이트 아님)

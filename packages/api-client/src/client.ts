@@ -98,6 +98,16 @@ function fallbackApiError(
   status: number,
   retryAfter?: number,
 ): ApiError {
+  if (
+    isRecord(json) &&
+    typeof json.code === 'string' &&
+    typeof json.title === 'string' &&
+    json.status === status
+  ) {
+    const message = typeof json.detail === 'string' && json.detail ? json.detail : json.title;
+    return new ApiError(json.code, message, status, json, retryAfter);
+  }
+
   const detail = isRecord(json) ? json.detail : null;
 
   if (typeof detail === 'string' && detail.trim()) {
@@ -383,6 +393,14 @@ export class ApiClient {
     path: string,
     init: RequestInit & RequestTimeoutOption & { schema: z.ZodType<T> },
   ): Promise<ApiEnvelope<T>> {
+    return this.requestPayload(path, init, SuccessEnvelopeSchema(init.schema));
+  }
+
+  async requestPayload<T>(
+    path: string,
+    init: RequestInit & RequestTimeoutOption,
+    schema: z.ZodType<T>,
+  ): Promise<T> {
     const link = linkAbort(init.signal, this.resolveTimeout(init.timeoutMs));
     let res: Response;
     let text: string;
@@ -418,8 +436,7 @@ export class ApiClient {
       throw fallbackApiError(json, text, res.status, retryAfterSeconds(res));
     }
 
-    // `data` 필드와 선택적 `meta` 필드 파싱
-    const envelope = SuccessEnvelopeSchema(init.schema).safeParse(json);
+    const envelope = schema.safeParse(json);
     if (!envelope.success) {
       throw new ApiError(
         'RESPONSE_SHAPE_INVALID',
