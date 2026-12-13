@@ -38,12 +38,12 @@ async function open() {
   return screen.findByRole('navigation', { name: '관리자 주요 메뉴' });
 }
 describe('PinVi 공통 관리자 셸', () => {
-  it('기존30개 메뉴와 document 링크를 보존하고 최장 경로 하나만 활성화한다', async () => {
+  it('기존 메뉴와 공통 운영 메뉴와 document 링크를 보존하고 최장 경로 하나만 활성화한다', async () => {
     const nav = await open();
     const links = within(nav).getAllByRole('link');
-    expect(links).toHaveLength(30);
+    expect(links).toHaveLength(34);
     expect(links[0]).toHaveAttribute('href', '/admin');
-    expect(links.at(-1)).toHaveAttribute('href', '/admin/reset');
+    expect(links.at(-1)).toHaveAttribute('href', '/admin/etl');
     expect(nav.querySelectorAll('[aria-current="page"]')).toHaveLength(1);
     expect(within(nav).getByRole('link', { name: '사용자' })).toHaveAttribute(
       'aria-current',
@@ -104,7 +104,7 @@ describe('PinVi 공통 관리자 셸', () => {
       </AdminLayout>,
     );
     expect(await screen.findByRole('heading', { level: 1 })).toHaveTextContent(
-      '지도 데이터 - Request timeline',
+      '모니터링 - Request timeline',
     );
   });
   it('로그아웃 실패 시 이동하지 않고 재시도 성공 후 로그인으로 이동한다', async () => {
@@ -132,4 +132,29 @@ describe('PinVi 공통 관리자 셸', () => {
     expect(screen.queryByRole('navigation')).not.toBeInTheDocument();
     expect(screen.queryByText('보호된 본문')).not.toBeInTheDocument();
   });
+});
+
+it.each([
+  ['/admin/ops', '운영 개요'],
+  ['/admin/etl/runs/abc', 'Dagster 카탈로그'],
+  ['/admin/ops/failures', '실패 알림'],
+  ['/admin/ops/schedules', '스케줄·센서'],
+  ['/admin/api-calls', 'API 호출'],
+  ['/admin/debug/request/abc', '로그·요청 타임라인'],
+  ['/admin/etl', 'ETL'],
+])('운영자가 %s 주소로 들어오면 %s만 활성화한다', async (path, label) => {
+  mocks.me.mockResolvedValue({ roles: ['operator'] });
+  mocks.pathname = path;
+  const nav = await open();
+  expect(nav.querySelectorAll('[aria-current="page"]')).toHaveLength(1);
+  expect(within(nav).getByRole('link', { name: label })).toHaveAttribute('aria-current', 'page');
+});
+
+it('CPO 단독 역할에는 운영 메뉴와 직행 본문을 노출하지 않는다', async () => {
+  mocks.me.mockResolvedValue({ roles: ['cpo'] });
+  mocks.pathname = '/admin/ops';
+  const nav = await open();
+  expect(within(nav).queryByRole('link', { name: '운영 개요' })).not.toBeInTheDocument();
+  expect(screen.queryByText('사용자 관리')).not.toBeInTheDocument();
+  expect(screen.getByRole('alert')).toHaveTextContent('조회 권한이 없습니다');
 });

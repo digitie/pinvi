@@ -2,6 +2,7 @@
 
 import { CallExplorer } from '@kor-travel/ui/ops';
 import { useState } from 'react';
+import { opsNavLabel } from '@kor-travel/ui/ops';
 import { AdminPage } from '@/components/admin/AdminPage';
 import { FilterActions, FilterBar, FilterField } from '@/components/admin/filter-bar';
 import { Button } from '@/components/admin/ui/button';
@@ -15,7 +16,7 @@ export default function AdminApiCallsPage() {
   const [filters, setFilters] = useState(initial);
 
   return (
-    <AdminPage title="API 호출 로그">
+    <AdminPage title={opsNavLabel('calls')}>
       <form
         onSubmit={(event) => {
           event.preventDefault();

@@ -135,7 +135,7 @@ test.describe('admin debug live UI e2e', () => {
     await ensureAdminAuth(page);
     await throttle();
     await page.goto('/admin/debug/logs');
-    await expect(page.getByRole('heading', { name: '디버그 로그' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: '로그·요청 타임라인' })).toBeVisible();
     await waitForDebugUrl(
       captured,
       (url) => url.pathname === '/admin/ops/logs' && url.searchParams.get('source') === 'system',

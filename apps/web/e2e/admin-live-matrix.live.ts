@@ -127,11 +127,11 @@ const uiRoutes: AdminRoute[] = [
   { path: '/admin/provider-sync', heading: 'Provider sync', table: true },
   { path: '/admin/integrity', heading: '정합성', table: true },
   { path: '/admin/category-mapping', heading: '카테고리 매핑', table: true },
-  { path: '/admin/debug/logs', heading: '디버그 로그', table: true },
+  { path: '/admin/debug/logs', heading: '로그·요청 타임라인', table: true },
   { path: '/admin/system', heading: '시스템', readyTestId: 'admin-system-containers' },
   { path: '/admin/etl', heading: 'ETL', table: true },
   { path: '/admin/grafana', heading: 'Grafana', readyTestId: 'admin-grafana-health-status' },
-  { path: '/admin/api-calls', heading: 'API 호출 로그', table: true },
+  { path: '/admin/api-calls', heading: 'API 호출', table: true },
   { path: '/admin/emails', heading: '이메일 큐', table: true },
   { path: '/admin/backup', heading: 'Backup', table: true },
   { path: '/admin/mcp-tokens', heading: 'MCP 토큰', table: true },
@@ -640,7 +640,7 @@ function pushApiCallFilterCases(cases: AdminUiCase[]) {
             `api-calls filter provider=${provider || 'all'} status=${statusCode || 'all'} error=${errorClass || 'all'}`,
             viewport,
             async (page) => {
-              await openTableRoute(page, '/admin/api-calls', 'API 호출 로그');
+              await openTableRoute(page, '/admin/api-calls', 'API 호출');
               await page.getByTestId('admin-api-calls-provider').fill(provider);
               await page.getByTestId('admin-api-calls-status').fill(statusCode);
               await page.getByTestId('admin-api-calls-error').fill(errorClass);
@@ -910,7 +910,7 @@ function pushDebugRequestTimelineCases(cases: AdminUiCase[]) {
         const captured = { requestIds: [] as string[] };
         installDebugRequestIdRecorder(page, captured);
 
-        await openTableRoute(page, '/admin/debug/logs', '디버그 로그');
+        await openTableRoute(page, '/admin/debug/logs', '로그·요청 타임라인');
         const requestId = await waitForCapturedRequestId(captured);
         await throttle();
         await page.goto(`/admin/debug/request/${requestId}`);
@@ -1027,7 +1027,7 @@ function pushDedupIntegrityDebugCases(cases: AdminUiCase[]) {
     }
     for (const level of levels) {
       pushCase(cases, `debug logs filter level=${level}`, viewport, async (page) => {
-        await openTableRoute(page, '/admin/debug/logs', '디버그 로그');
+        await openTableRoute(page, '/admin/debug/logs', '로그·요청 타임라인');
         const value = level === 'all' ? '' : level.toUpperCase();
         await page.getByLabel('최소 수준').selectOption(value);
         await expect(page.getByLabel('최소 수준')).toHaveValue(value);
@@ -1040,10 +1040,10 @@ function pushOpsPagingCases(cases: AdminUiCase[]) {
   const screens = [
     {
       route: '/admin/api-calls',
-      heading: 'API 호출 로그',
+      heading: 'API 호출',
       endpoint: '/admin/ops/calls/outbound/list',
     },
-    { route: '/admin/debug/logs', heading: '디버그 로그', endpoint: '/admin/ops/logs' },
+    { route: '/admin/debug/logs', heading: '로그·요청 타임라인', endpoint: '/admin/ops/logs' },
   ];
   for (const viewport of mixedViewports) {
     for (const screen of screens) {

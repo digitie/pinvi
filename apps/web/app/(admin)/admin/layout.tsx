@@ -1,5 +1,6 @@
 'use client';
 
+import { OPS_ROUTES, OPS_GROUPS, opsItem, canReadOps } from '@/lib/admin-ops-menu';
 import { ADMIN_MAIN_CONTENT_ID } from '@/components/admin/admin-shell-parts';
 import { AdminQueryProvider } from '@/components/admin/AdminQueryProvider';
 import {
@@ -12,11 +13,9 @@ import {
 import { ApiClient, ApiError, authApi, queryKeys } from '@pinvi/api-client';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
-  Activity,
   Archive,
   Ban,
   BarChart3,
-  Bug,
   ClipboardCheck,
   Gavel,
   GitCompare,
@@ -42,7 +41,6 @@ import {
   Tags,
   UserRound,
   Users,
-  Workflow,
   type LucideIcon,
 } from 'lucide-react';
 import { redirect, usePathname, useRouter } from 'next/navigation';
@@ -91,16 +89,13 @@ const NAV_GROUPS: {
       { href: '/admin/provider-sync', label: 'Provider sync', sprint: 5, icon: RefreshCw },
       { href: '/admin/integrity', label: '정합성', sprint: 5, icon: ShieldCheck },
       { href: '/admin/category-mapping', label: '카테고리 매핑', sprint: 6, icon: Tags },
-      { href: '/admin/debug/logs', label: 'Debug logs', sprint: 5, icon: Bug },
     ],
   },
   {
     title: '시스템 운영',
     items: [
       { href: '/admin/system', label: '시스템', sprint: 5, icon: ServerCog },
-      { href: '/admin/etl', label: 'ETL', sprint: 5, icon: Workflow },
       { href: '/admin/grafana', label: 'Grafana', sprint: 5, icon: BarChart3 },
-      { href: '/admin/api-calls', label: 'API 호출', sprint: 3, icon: Activity },
       { href: '/admin/emails', label: '이메일 큐', sprint: 3, icon: Mail },
       { href: '/admin/backup', label: 'Backup', sprint: 5, icon: HardDrive },
       { href: '/admin/mcp-tokens', label: 'MCP 토큰', sprint: 6, icon: KeyRound },
@@ -158,6 +153,8 @@ const COMMON_MENU_GROUPS: AppMenuGroup[] = NAV_GROUPS.map((group) => ({
     icon: <item.icon className="size-4" aria-hidden="true" />,
   })),
 }));
+const WITH_OPS = [...COMMON_MENU_GROUPS, ...OPS_GROUPS];
+
 function CommonDocumentLink({ href, children, ...props }: AppMenuLinkProps) {
   return (
     <a href={href} {...props} data-testid={`admin-nav-${href.replace(/[^a-z0-9]+/gi, '-')}`}>
@@ -294,7 +291,9 @@ type AdminGuardView4Model = Extract<
 >;
 function AdminGuardView4({ viewModel }: { viewModel: AdminGuardView4Model }) {
   const { children, loggingOut, logout, logoutError, me, pathname } = viewModel;
-  const navTitle = adminNavTitle(pathname);
+  const permitted = canReadOps(me.roles);
+  const selected = opsItem(pathname);
+  const navTitle = permitted && selected ? selected : adminNavTitle(pathname);
   // 공통 AdminShell(@kor-travel/ui 0.2.3): lg 이상은 좌측 rail(접힘 4rem), 미만은 상단 바 메뉴
   // 버튼으로 여는 좌측 drawer다. 맨 위 한 줄은 "영역 - 페이지" 제목과 작은 설명만 둔다 — 페이지는
   // `AdminPage`가 `AdminPageTitle`로 제목·설명을 덮어쓴다. 셸 안 AppMenu에는 orientation을 주지 않는다
@@ -323,7 +322,9 @@ function AdminGuardView4({ viewModel }: { viewModel: AdminGuardView4Model }) {
       )}
       menu={
         <AppMenu
-          groups={COMMON_MENU_GROUPS}
+          groups={permitted ? WITH_OPS : COMMON_MENU_GROUPS}
+          activeItemId={permitted ? selected?.id : undefined}
+          selection="solid"
           pathname={pathname}
           linkComponent={CommonDocumentLink}
           label="관리자 주요 메뉴"
@@ -331,7 +332,8 @@ function AdminGuardView4({ viewModel }: { viewModel: AdminGuardView4Model }) {
         />
       }
     >
-      {children}
+      {permitted && pathname === '/admin' && <OpsHomeLink />}
+      {selected && !permitted ? <p role="alert">운영 콘솔 조회 권한이 없습니다.</p> : children}
     </AdminShell>
   );
 }
@@ -394,7 +396,9 @@ function AdminRailFooter({
         className={`flex min-h-11 items-center gap-2 rounded-control text-xs text-muted hover:bg-admin-subtle hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-kt-focus disabled:cursor-wait lg:min-h-9 ${collapsed ? 'justify-center px-0' : 'px-3'}`}
       >
         <LogOut className="size-4 shrink-0" aria-hidden="true" />
-        <span className={collapsed ? 'sr-only' : ''}>{loggingOut ? '로그아웃 중…' : '로그아웃'}</span>
+        <span className={collapsed ? 'sr-only' : ''}>
+          {loggingOut ? '로그아웃 중…' : '로그아웃'}
+        </span>
       </button>
       {logoutError ? (
         <p role="alert" className="text-xs text-admin-danger">
@@ -411,4 +415,16 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
       <AdminGuard>{children}</AdminGuard>
     </AdminQueryProvider>
   );
+}
+
+function OpsHomeLink() {
+  const entry = opsItem(OPS_ROUTES.overview);
+  return entry?.href ? (
+    <DocumentNavLink
+      href={entry.href}
+      className="mb-3 inline-flex min-h-11 items-center font-medium underline underline-offset-4"
+    >
+      {entry.title}
+    </DocumentNavLink>
+  ) : null;
 }

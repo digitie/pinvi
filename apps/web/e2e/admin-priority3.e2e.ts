@@ -482,7 +482,7 @@ test('Admin API 호출 로그가 필터를 API에 전달한다', async ({ page }
 
   await page.goto('/admin/api-calls');
 
-  await expect(page.getByRole('heading', { name: 'API 호출 로그' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'API 호출' })).toBeVisible();
   await expect(page.getByText('GET /weather/current', { exact: true })).toBeVisible();
 
   await page.getByTestId('admin-api-calls-provider').fill('kma');
