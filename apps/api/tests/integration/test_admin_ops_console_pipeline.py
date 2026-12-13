@@ -400,6 +400,61 @@ async def test_bridge_poll_emits_run_and_step_events_and_run_summary(
     assert summary[0]["duration_ms"] is not None
 
 
+async def test_delivery_observes_concurrent_signature_update(
+    session_factory: Any, fake: FakeDagster, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import app.db.session as db_session
+    from app.services import ops_failures
+
+    job = f"job_{uuid.uuid4().hex[:8]}"
+    run = fake.add_run(job, "FAILURE", tags={"dagster/failure_reason": "STEP_FAILURE"})
+    await _poll(fake)
+    engine = db_session.engine
+    async with engine.begin() as db:
+        sig = await db.scalar(
+            text(
+                f"UPDATE {SCHEMA}.ops_alert_delivery SET status = 'pending' "
+                "WHERE run_id = :run RETURNING signature"
+            ),
+            {"run": run},
+        )
+    assert sig is not None
+    alert = ops_failures.PendingAlert(sig, run, job, "STEP_FAILURE", None, None)
+
+    async def sent(_: ops_failures.PendingAlert) -> None:
+        return None
+
+    monkeypatch.setattr(ops_failures, "_send", sent)
+    async with engine.begin() as writer:
+        await writer.execute(
+            text(
+                f"UPDATE {SCHEMA}.ops_failure_signature SET count_total = count_total + 1 "
+                "WHERE signature = :sig"
+            ),
+            {"sig": sig},
+        )
+        task = asyncio.create_task(ops_failures.deliver(engine, [alert]))
+        # 전송 결과가 먼저 끝나거나 서명 행의 잠금을 기다릴 때까지 커밋을 보류한다.
+        async with asyncio.timeout(5):
+            while not task.done():
+                if await writer.scalar(
+                    text(
+                        "SELECT EXISTS (SELECT FROM pg_stat_activity "
+                        "WHERE pg_backend_pid() = ANY(pg_blocking_pids(pid)))"
+                    )
+                ):
+                    break
+                await asyncio.sleep(0.01)
+    await task
+    delivered = await _scalar(
+        session_factory,
+        f"SELECT data FROM {SCHEMA}.ops_event WHERE topic = 'failure.signature' "
+        "AND key = :sig AND data->'delivery'->>'status' = 'sent'",
+        sig=sig,
+    )
+    assert delivered["count_total"] == 2
+
+
 async def test_failure_writes_signature_occurrence_delivery_and_event(
     session_factory: Any, fake: FakeDagster
 ) -> None:

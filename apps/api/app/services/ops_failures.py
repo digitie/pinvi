@@ -537,6 +537,21 @@ async def deliver(engine: AsyncEngine, alerts: Sequence[PendingAlert]) -> None:
     for alert in alerts:
         error = await _send(alert)
         async with engine.begin() as db:
+            # 브리지와 같은 순서로 서명을 먼저 잠가 전달 이벤트가 직전 발생의
+            # 커밋을 기다리고, 누적 건수를 읽은 뒤에는 새 발생이 앞지르지 못하게 한다.
+            signature_row = (
+                (
+                    await db.execute(
+                        text(
+                            f"SELECT {SIGNATURE_COLUMNS} FROM {SCHEMA}.ops_failure_signature "  # noqa: S608
+                            "WHERE signature = :sig FOR NO KEY UPDATE"
+                        ),
+                        {"sig": alert.signature},
+                    )
+                )
+                .mappings()
+                .first()
+            )
             row = (
                 (
                     await db.execute(
@@ -561,19 +576,6 @@ async def deliver(engine: AsyncEngine, alerts: Sequence[PendingAlert]) -> None:
             )
             if row is None:
                 continue
-            signature_row = (
-                (
-                    await db.execute(
-                        text(
-                            f"SELECT {SIGNATURE_COLUMNS} FROM {SCHEMA}.ops_failure_signature "  # noqa: S608
-                            "WHERE signature = :sig"
-                        ),
-                        {"sig": alert.signature},
-                    )
-                )
-                .mappings()
-                .first()
-            )
             if signature_row is not None:
                 await emit_events(
                     db,
