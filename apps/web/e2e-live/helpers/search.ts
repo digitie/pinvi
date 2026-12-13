@@ -400,28 +400,21 @@ export async function wheelZoom(page: Page, steps: number): Promise<Response | n
   const cx = box.x + box.width / 2;
   const cy = box.y + box.height / 2;
   await page.mouse.move(cx, cy);
-  let pending = 0;
+  const pending = new Set<Request>();
   let lastActivity = Date.now();
-  let last: Response | null = null;
-  const isInBoundsRequest = (req: Request) =>
-    req.method() === 'GET' && new URL(req.url()).pathname.endsWith('/features/in-bounds');
+  const gesture: { latest?: Request } = {};
   const onRequest = (req: Request) => {
-    if (!isInBoundsRequest(req)) return;
-    pending += 1;
+    if (req.method() !== 'GET' || !new URL(req.url()).pathname.endsWith('/features/in-bounds')) return;
+    pending.add(req);
+    gesture.latest = req;
     lastActivity = Date.now();
   };
   const onDone = (req: Request) => {
-    if (!isInBoundsRequest(req)) return;
-    pending = Math.max(0, pending - 1);
-    lastActivity = Date.now();
-  };
-  const onResponse = (res: Response) => {
-    if (isInBoundsResponse(res)) last = res;
+    if (pending.delete(req)) lastActivity = Date.now();
   };
   page.on('request', onRequest);
   page.on('requestfinished', onDone);
   page.on('requestfailed', onDone);
-  page.on('response', onResponse);
   try {
     const dir = Math.sign(steps);
     for (let i = 0; i < Math.abs(steps); i += 1) {
@@ -430,16 +423,20 @@ export async function wheelZoom(page: Page, steps: number): Promise<Response | n
     }
     lastActivity = Date.now();
     const deadline = Date.now() + 30_000;
-    while (Date.now() < deadline && (pending > 0 || Date.now() - lastActivity < SETTLE_QUIET_MS)) {
+    while (pending.size > 0 || Date.now() - lastActivity < SETTLE_QUIET_MS) {
+      if (Date.now() >= deadline) throw new Error(`wheel zoom did not settle: ${pending.size} pending`);
       await page.waitForTimeout(100);
     }
   } finally {
     page.off('request', onRequest);
     page.off('requestfinished', onDone);
     page.off('requestfailed', onDone);
-    page.off('response', onResponse);
   }
-  return last;
+  if (!gesture.latest) return null;
+  if (gesture.latest.failure()) throw new Error('final in-bounds request failed');
+  const response = await gesture.latest.response();
+  if (!response) throw new Error('final in-bounds response missing');
+  return response;
 }
 
 /** Drag the map by (dx, dy) pixels. Returns the next in-bounds response (null if viewport cache served it). */
