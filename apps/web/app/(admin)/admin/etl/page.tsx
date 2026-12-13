@@ -362,7 +362,7 @@ function AdminEtlPageView0({ viewModel }: { viewModel: AdminEtlPageView0Model })
 
       <div className="grid gap-4">
         <Section title="Pinvi Dagster">
-          <div className="grid gap-3 text-sm sm:grid-cols-5">
+          <div className="grid gap-3 text-sm tabular-nums sm:grid-cols-5">
             <div data-testid="admin-etl-pinvi-status">
               <div className="text-xs text-muted">상태</div>
               <div className="font-semibold">{statusLabel(summary?.pinvi.status)}</div>
@@ -389,7 +389,7 @@ function AdminEtlPageView0({ viewModel }: { viewModel: AdminEtlPageView0Model })
           <DagsterConsole />
           {emailOutbox ? (
             <div
-              className="mt-4 rounded-sm border border-hairline p-3"
+              className="mt-4 border-t border-hairline pt-3"
               data-testid="admin-etl-email-outbox"
             >
               <h3 className="mb-3 text-xs font-semibold uppercase text-muted">Email outbox</h3>
@@ -426,7 +426,7 @@ function AdminEtlPageView0({ viewModel }: { viewModel: AdminEtlPageView0Model })
           ) : null}
           {telegramOutbox ? (
             <div
-              className="mt-4 rounded-sm border border-hairline p-3"
+              className="mt-4 border-t border-hairline pt-3"
               data-testid="admin-etl-telegram-outbox"
             >
               <h3 className="mb-3 flex items-center gap-1 text-xs font-semibold uppercase text-muted">
@@ -475,7 +475,7 @@ function AdminEtlPageView0({ viewModel }: { viewModel: AdminEtlPageView0Model })
           ) : null}
           {piiRetention ? (
             <div
-              className="mt-4 rounded-sm border border-hairline p-3"
+              className="mt-4 border-t border-hairline pt-3"
               data-testid="admin-etl-pii-retention"
             >
               <h3 className="mb-3 flex items-center gap-1 text-xs font-semibold uppercase text-muted">
@@ -529,7 +529,7 @@ function AdminEtlPageView0({ viewModel }: { viewModel: AdminEtlPageView0Model })
           ) : null}
           {auditRetention ? (
             <div
-              className="mt-4 rounded-sm border border-hairline p-3"
+              className="mt-4 border-t border-hairline pt-3"
               data-testid="admin-etl-audit-retention"
             >
               <h3 className="mb-3 flex items-center gap-1 text-xs font-semibold uppercase text-muted">
@@ -770,7 +770,7 @@ function AdminEtlPageView0Part2({ viewModel }: { viewModel: AdminEtlPageView0Mod
   if (locationArchive == null) return null;
   return (
     <div
-      className="mt-4 rounded-sm border border-hairline p-3"
+      className="mt-4 border-t border-hairline pt-3"
       data-testid="admin-etl-location-archive"
     >
       <h3 className="mb-3 flex items-center gap-1 text-xs font-semibold uppercase text-muted">
