@@ -32,7 +32,6 @@ from fastapi import Depends, FastAPI, HTTPException, Request, status
 
 from app.clients._resilience import BULKHEAD_REJECTIONS, TransportCircuit
 from app.core.config import Settings, settings
-from app.db import session as db_session
 from app.middleware.api_call_logging import ApiCallLoggingClient, api_call_event_hooks
 from app.middleware.resilience_runtime import outbound_resilience_lifespan
 from app.schemas.feature import RouteSummary
@@ -1411,9 +1410,7 @@ def create_kor_travel_map_client(app_settings: Settings) -> KorTravelMapClient:
             max_keepalive_connections=20,
             keepalive_expiry=KEEPALIVE_EXPIRY_SECONDS,
         ),
-        event_hooks=api_call_event_hooks(
-            db_session.async_session_factory, provider="kor_travel_map"
-        ),
+        event_hooks=api_call_event_hooks(provider="kor_travel_map"),
     )
     return KorTravelMapClient(
         http,

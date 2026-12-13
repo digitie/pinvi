@@ -58,9 +58,7 @@ async def _run(args: argparse.Namespace) -> dict[str, int | str]:
         ApiCallLoggingClient(
             base_url=settings.pinvi_kor_travel_map_api_base_url,
             timeout=settings.pinvi_kor_travel_map_timeout_seconds,
-            event_hooks=api_call_event_hooks(
-                db_session.async_session_factory, provider="kor_travel_map_cache_target_canary"
-            ),
+            event_hooks=api_call_event_hooks(provider="kor_travel_map_cache_target_canary"),
         ),
         role="consumer",
         token=consumer.get_secret_value(),
@@ -81,7 +79,7 @@ async def _run(args: argparse.Namespace) -> dict[str, int | str]:
         finally:
             # CLI에는 API lifespan이 없다. 관측 DB를 쓰는 drain을 engine 종료보다 먼저 끝낸다.
             try:
-                await close_api_call_logs(db_session.async_session_factory)
+                await close_api_call_logs()
             finally:
                 await db_session.engine.dispose()
 

@@ -17,6 +17,7 @@ from app.clients.kor_travel_map import (
     KorTravelMapRateLimited,
     KorTravelMapUnavailable,
 )
+from app.core.request_ids import audit_request_id
 
 
 def retry_after_headers(seconds: int | None) -> dict[str, str] | None:
@@ -108,15 +109,6 @@ def next_cursor(meta: dict[str, Any]) -> str | None:
 
 
 def parse_request_id(value: str | None) -> uuid.UUID:
-    if value is None:
-        return uuid.uuid4()
-    try:
-        return uuid.UUID(value)
-    except ValueError as exc:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-            detail={
-                "code": "VALIDATION_ERROR",
-                "message": "X-Request-Id 형식이 올바르지 않습니다.",
-            },
-        ) from exc
+    """감사 request ID — 헤더 값이 아니라 미들웨어가 정한 응답 request ID(`app.core.request_ids`)."""
+    del value  # 헤더를 직접 믿지 않는다(신뢰 정책 우회 방지, common ops console §9.1)
+    return audit_request_id()

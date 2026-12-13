@@ -927,27 +927,10 @@ worker는 `users.email_status`, active suppression, `marketing` consent를 발�
 Resend webhook은 `resend_webhook_events`로 중복을 제거하고 terminal suppression event가
 `delivered`보다 우선한다.
 
-### 6.4 `app.api_call_log`
+### 6.4 `app.api_call_log` — 퇴역(0112)
 
-```sql
-CREATE TABLE app.api_call_log (
-  log_id        bigserial PRIMARY KEY,
-  provider      varchar(64) NOT NULL,
-  endpoint      text NOT NULL,
-  status_code   integer,
-  latency_ms    integer,
-  error_class   varchar(64),
-  error_message text,
-  request_id    uuid,
-  occurred_at   timestamptz NOT NULL DEFAULT now()
-);
-
-CREATE INDEX ix_api_call_log_occurred ON app.api_call_log USING brin (occurred_at);
-CREATE INDEX ix_api_call_log_provider_time
-  ON app.api_call_log (provider, occurred_at DESC);
-```
-
-T-277 기준 Resend REST 발송도 `provider='resend'`로 이 테이블에 남는다.
+`20261212_0112`에서 지웠다. 외부 호출 기록은 `ops_console.ops_call_log`(kor-travel-common 공용 운영 콘솔 DDL 생성기,
+`ops_console` 스키마 — `--schema=app` 백업 범위 밖의 관측 데이터)다. Resend 발송도 `target='resend'`로 거기 남는다.
 
 ### 6.5 `app.kasi_special_days`
 

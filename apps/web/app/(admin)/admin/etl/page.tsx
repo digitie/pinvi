@@ -5,9 +5,9 @@ import { AdminTable, type AdminTableColumn } from '@/components/admin/AdminTable
 import { FilterBar, FilterField } from '@/components/admin/filter-bar';
 import { NativeSelect } from '@/components/admin/ui/native-select';
 import { NativeSelectOption } from '@/components/admin/ui/native-select-option';
-import { DagsterOperations, type DagsterSnapshot } from '@kor-travel/ui';
+import { DagsterConsole } from '@/components/admin/DagsterConsole';
+import { apiClient } from '@/lib/api';
 import {
-  ApiClient,
   ApiError,
   adminApi,
   queryKeys,
@@ -19,7 +19,7 @@ import type {
   AdminProviderImportJobRecord,
   AdminTelegramOutboxCategorySummary,
 } from '@pinvi/schemas';
-import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import {
   Activity,
   Archive,
@@ -31,11 +31,7 @@ import {
   ShieldCheck,
   Workflow,
 } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
-
-const apiClient = new ApiClient({
-  baseUrl: process.env.NEXT_PUBLIC_PINVI_API_URL ?? 'http://localhost:12801',
-});
+import { useMemo, useState } from 'react';
 
 const IMPORT_JOB_STATUS_OPTIONS = [
   { value: 'all', label: '전체' },
@@ -126,11 +122,6 @@ function ErrorBox({ message }: { message: string }) {
   );
 }
 
-function runRuntimeLimit(run: AdminDagsterRunSummary): number | null {
-  const value = Number(run.tags['dagster/max_runtime']);
-  return Number.isFinite(value) && value > 0 ? value : null;
-}
-
 export default function AdminEtlPage(...args: Parameters<typeof useAdminEtlPageModel>) {
   const viewModel = useAdminEtlPageModel(...args);
   if (viewModel.renderBranch === 'render0') return <AdminEtlPageView0 viewModel={viewModel} />;
@@ -152,7 +143,6 @@ function useAdminEtlPageModel() {
   const summaryQuery = useQuery({
     queryKey: queryKeys.admin.etlSummary(),
     queryFn: ({ signal }) => adminApi(apiClient).getEtlSummary({ signal }),
-    refetchInterval: 30_000,
     retry: 1,
     gcTime: 60_000,
   });
@@ -163,52 +153,7 @@ function useAdminEtlPageModel() {
     placeholderData: keepPreviousData,
   });
 
-  const queryClient = useQueryClient();
-  const snapshotKey = ['admin', 'pinvi-dagster-last-good'];
-  const snapshotQuery = useQuery<DagsterSnapshot>({
-    queryKey: snapshotKey,
-    queryFn: () => {
-      throw new Error('Snapshot is populated by the scoped summary');
-    },
-    enabled: false,
-    gcTime: 60_000,
-  });
   const summary = summaryQuery.data ?? null;
-  useEffect(() => {
-    if (summary?.pinvi.status !== 'ok') return;
-    queryClient.setQueryData<DagsterSnapshot>(['admin', 'pinvi-dagster-last-good'], {
-      checkedAt: summary.pinvi.checked_at ?? summary.generated_at,
-      runs: summary.pinvi.recent_runs.map((run) => ({
-        runId: run.run_id,
-        jobName: run.job_name ?? '미확인',
-        status: run.status ?? 'UNKNOWN',
-        startTime: run.start_time,
-        endTime: run.end_time,
-        errorMessage: null,
-        maxRuntimeSeconds: runRuntimeLimit(run),
-      })),
-      repositories: summary.pinvi.repositories.map((repo) => ({
-        name: repo.name,
-        locationName: repo.location_name ?? '미확인',
-        jobs: repo.jobs.map((job) => job.name),
-        assets: [],
-        assetCount: repo.asset_count,
-        schedules: repo.schedules.map((schedule) => ({
-          name: schedule.name,
-          cron: schedule.cron_schedule,
-          jobName: schedule.job_name,
-          timezone: schedule.execution_timezone,
-          status: schedule.status,
-          lastTick: schedule.last_tick ?? null,
-        })),
-        sensors: repo.sensors.map((sensor) => ({
-          name: sensor.name,
-          status: sensor.status,
-          lastTick: sensor.last_tick ?? null,
-        })),
-      })),
-    });
-  }, [summary, queryClient]);
   const importJobs = jobsQuery.data?.items ?? [];
   const emailOutbox = summary?.pinvi.email_outbox ?? null;
   const telegramOutbox = summary?.pinvi.telegram_outbox ?? null;
@@ -345,7 +290,6 @@ function useAdminEtlPageModel() {
     locationArchive,
     piiRetention,
     setStatusFilter,
-    snapshotQuery,
     statusFilter,
     summary,
     summaryError,
@@ -442,7 +386,7 @@ function AdminEtlPageView0({ viewModel }: { viewModel: AdminEtlPageView0Model })
             </div>
           </div>
           <AdminEtlPageView0Part0 viewModel={viewModel} />
-          <AdminEtlPageView0Part1 viewModel={viewModel} />
+          <DagsterConsole />
           {emailOutbox ? (
             <div
               className="mt-4 rounded-sm border border-hairline p-3"
@@ -616,7 +560,6 @@ function AdminEtlPageView0({ viewModel }: { viewModel: AdminEtlPageView0Model })
             </div>
           ) : null}
           {locationArchive ? <AdminEtlPageView0Part2 viewModel={viewModel} /> : null}
-          <AdminEtlPageView0Part3 viewModel={viewModel} />
         </Section>
 
         <AdminEtlPageSection0_0 viewModel={viewModel} />
@@ -822,34 +765,6 @@ function AdminEtlPageView0Part0({ viewModel }: { viewModel: AdminEtlPageView0Mod
   );
 }
 
-function AdminEtlPageView0Part1({ viewModel }: { viewModel: AdminEtlPageView0Model }) {
-  const { snapshotQuery, summaryError, summary, summaryQuery } = viewModel;
-  return (
-    <div className="mt-4" data-testid="admin-etl-pinvi-live-runs">
-      <DagsterOperations
-        snapshot={snapshotQuery.data ?? null}
-        showRunDetails
-        showRepositories
-        error={
-          summaryError ??
-          (summary?.pinvi.status !== 'ok'
-            ? (summary?.pinvi.message ?? 'Dagster 상태를 확인하지 못했습니다.')
-            : '')
-        }
-        loading={summaryQuery.isFetching}
-        onRefresh={() => void summaryQuery.refetch()}
-        runUrl={(id) =>
-          `${process.env.NEXT_PUBLIC_PINVI_DAGSTER_URL ?? 'http://localhost:12802'}/runs/${encodeURIComponent(id)}`
-        }
-        scheduleUrl={(name, repo) =>
-          `${process.env.NEXT_PUBLIC_PINVI_DAGSTER_URL ?? 'http://localhost:12802'}/locations/${encodeURIComponent(`${repo.name}@${repo.locationName}`)}/schedules/${encodeURIComponent(name)}`
-        }
-        testId="admin-common-dagster"
-      />
-    </div>
-  );
-}
-
 function AdminEtlPageView0Part2({ viewModel }: { viewModel: AdminEtlPageView0Model }) {
   const { locationArchive } = viewModel;
   if (locationArchive == null) return null;
@@ -914,25 +829,6 @@ function AdminEtlPageView0Part2({ viewModel }: { viewModel: AdminEtlPageView0Mod
         dry-run / retention {locationArchive.location_retention_months}mo / blocked{' '}
         {locationArchive.archive_blocked_by_pending_outbox ? 'yes' : 'no'}
       </div>
-    </div>
-  );
-}
-
-function AdminEtlPageView0Part3({ viewModel }: { viewModel: AdminEtlPageView0Model }) {
-  const { summary } = viewModel;
-  return (
-    <div className="mt-4">
-      <h3 className="mb-2 text-xs font-semibold uppercase text-muted">Schedules</h3>
-      <ul className="space-y-2 text-sm">
-        {(summary?.pinvi.schedules ?? []).map((schedule) => (
-          <li key={schedule.name} className="rounded-sm bg-surface-soft p-2">
-            <span className="font-mono text-xs">{schedule.name}</span>
-            <span className="ml-2 text-xs text-muted">
-              {schedule.cron_schedule} / {schedule.execution_timezone ?? '—'}
-            </span>
-          </li>
-        ))}
-      </ul>
     </div>
   );
 }

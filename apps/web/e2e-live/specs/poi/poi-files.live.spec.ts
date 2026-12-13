@@ -226,7 +226,7 @@ test.describe('attachments (desktop)', () => {
     await selectDay(page, 1);
     // 버튼은 일자 행의 편집 아이콘 옆, 펼친 목록은 날짜 바로 아래에 있다.
     const controls = page
-      .getByRole('tab', { name: '1일차', exact: true })
+      .getByRole('tab', { name: /(?:^|\s)1일차$/ })
       .locator('xpath=..')
       .getByTestId('trip-day-controls');
     const toggle = controls.getByTestId('trip-attachment-toggle');

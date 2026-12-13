@@ -813,6 +813,14 @@ class Settings(BaseSettings):
     # read/cancel 자격을 분리하고 요청 actor 대신 map 서버의 고정 actor를 사용한다.
     pinvi_kor_travel_map_ops_read_token: SecretStr | None = None
     pinvi_kor_travel_map_ops_cancel_token: SecretStr | None = None
+    # 공용 운영 콘솔 요청 타임라인(§9.3)에서 Map `GET /v1/ops/timeline/{id}?local_only=true`를 부를 `ops:logs`
+    # 서비스 자격. 없으면 Map을 부르지 않고 Map 원천을 `unavailable(NOT_CONFIGURED)`로 둔다(Map 배포 전 기본).
+    pinvi_kor_travel_map_ops_logs_token: SecretStr | None = None
+    # 공용 운영 콘솔 canonical env(Manager가 다섯 앱 API에 같은 이름으로 주입 — Manager ADR-73, 앱 접두 없음).
+    # `KT_OPS_APP`: 경보 첫 줄·타임라인 `app` 이름. `KT_OPS_LIVE_ALLOWED_ORIGINS`: `{ops}/live`·ticket 발급을 허용할
+    # 관리자 화면 origin(쉼표로 여럿 가능). 비우면 `pinvi_web_base_url`의 origin 하나.
+    kt_ops_app: str = Field(default="pinvi", pattern=r"^[a-z][a-z0-9_-]{0,31}$")
+    kt_ops_live_allowed_origins: str = ""
     # canonical curation collection/item snapshot read 전용 exact-scope credential.
     # admin/service/cache-target token으로 fallback하지 않는다.
     pinvi_kor_travel_map_curation_snapshot_token: SecretStr | None = None
@@ -1191,6 +1199,26 @@ class Settings(BaseSettings):
         default_factory=lambda: ["/health", "/health/db", "/metrics"]
     )
 
+    # 공용 운영 콘솔 관측 기록(common ops console §9, T-OPS-CONSOLE) — `ops_console` 스키마.
+    # 수신 `X-Request-ID`를 믿을지(§9.1). 기본 False: 브라우저가 고른 값으로 남의 요청 타임라인을 섞지 못하게
+    # 서버가 발급한다. 믿을 peer만 앞에 있는 배치에서만 켠다(테스트는 결정적 request id를 위해 켠다).
+    pinvi_ops_trust_incoming_request_id: bool = False
+    # 저장할 system 로그 최저 수준(§6.2 기본 WARNING). `INFO` tail은 부피를 감수할 때만.
+    pinvi_ops_log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"] = "WARNING"
+    # 인바운드 요청 로그 표본(§9.2): 오류·느린 요청(≥ slow_ms)·쓰기는 전부, 나머지 GET은 이 비율.
+    pinvi_ops_request_log_sample_rate: float = Field(default=0.1, ge=0.0, le=1.0)
+    pinvi_ops_request_log_slow_ms: int = Field(default=1000, ge=1)
+    # 보존 삭제 주기(초). 0이면 끈다(보존 기간 자체는 migration 함수 본문의 상수).
+    pinvi_ops_purge_interval_seconds: int = Field(default=3600, ge=0)
+    # Dagster 브리지(§6.1) — API 프로세스 중 leader 하나가 PinVi Dagster(`pinvi_dagster_base_url`)를 polling해
+    # run·step 변화를 원장에 내고 run 요약·실패 서명을 쓴다. 끄면 브리지 task를 띄우지 않는다(REST 조회는 그대로).
+    pinvi_ops_bridge_enabled: bool = True
+    # 실패 서명 경보(§8) — canonical env `KT_OPS_TELEGRAM_BOT_TOKEN`·`KT_OPS_TELEGRAM_CHAT_ID`(Manager가 다섯 앱에
+    # 같은 이름으로 주입, 공용 운영 bot·그룹). 둘 다 있어야 보낸다. 첫 줄은 `[{KT_OPS_APP}] job · signature`. 없으면 전달 기록을
+    # `disabled`로 남긴다. 사용자 알림 bot(`pinvi_telegram_bot_token_default`)과 별개다.
+    kt_ops_telegram_bot_token: SecretStr | None = None
+    kt_ops_telegram_chat_id: SecretStr | None = None
+
     # Admin system view (T-222) — Docker Engine read API collector. The socket is not
     # mounted by default in compose; missing/denied access is reported as unknown/down.
     pinvi_docker_socket_path: str = "/var/run/docker.sock"
@@ -1378,6 +1406,7 @@ class Settings(BaseSettings):
             self.pinvi_kor_travel_geo_api_key,
             self.pinvi_kor_travel_map_ops_read_token,
             self.pinvi_kor_travel_map_ops_cancel_token,
+            self.pinvi_kor_travel_map_ops_logs_token,
             self.pinvi_kor_travel_map_curation_snapshot_token,
             self.pinvi_kor_travel_map_curation_cutover_mapping_token,
             self.kor_travel_map_feature_request_token,
@@ -1499,6 +1528,9 @@ class Settings(BaseSettings):
                 else "",
                 self.pinvi_kor_travel_map_ops_cancel_token.get_secret_value()
                 if self.pinvi_kor_travel_map_ops_cancel_token is not None
+                else "",
+                self.pinvi_kor_travel_map_ops_logs_token.get_secret_value()
+                if self.pinvi_kor_travel_map_ops_logs_token is not None
                 else "",
                 self.pinvi_kor_travel_map_curation_snapshot_token.get_secret_value()
                 if self.pinvi_kor_travel_map_curation_snapshot_token is not None
@@ -1697,6 +1729,9 @@ class Settings(BaseSettings):
                 else "",
                 self.pinvi_kor_travel_map_ops_cancel_token.get_secret_value()
                 if self.pinvi_kor_travel_map_ops_cancel_token is not None
+                else "",
+                self.pinvi_kor_travel_map_ops_logs_token.get_secret_value()
+                if self.pinvi_kor_travel_map_ops_logs_token is not None
                 else "",
                 self.pinvi_kor_travel_map_cache_target_command_token.get_secret_value()
                 if self.pinvi_kor_travel_map_cache_target_command_token is not None
