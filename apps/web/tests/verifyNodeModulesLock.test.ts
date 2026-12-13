@@ -97,3 +97,15 @@ it('workspace link가 실제 디렉터리로 바뀌면 실패한다', () => {
   expect(result.status).toBe(1);
   expect(result.stderr).toContain('not a link node_modules/@pinvi/a');
 });
+
+it('다른 workspace나 끊긴 링크는 재사용하지 않는다', () => {
+  const root = fixture();
+  const link = path.join(root, 'node_modules/@pinvi/a');
+  const other = path.join(root, 'packages/b');
+  pkg(root, 'packages/b', '0.0.0');
+  rmSync(link);
+  symlinkSync(other, link, process.platform === 'win32' ? 'junction' : 'dir');
+  expect(verify(root).stderr).toContain('wrong link');
+  rmSync(other, { recursive: true });
+  expect(verify(root).stderr).toContain('broken link');
+});

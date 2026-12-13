@@ -11,7 +11,7 @@
 // 파일은 package.json 몇천 개를 읽을 뿐이라 IO가 작다. 실패하면 exit 1이고 러너는 `npm ci`로 되돌린다.
 //
 // usage: node scripts/verify-node-modules-lock.mjs [repo-root]
-import { existsSync, lstatSync, readFileSync, readdirSync } from "node:fs";
+import { existsSync, lstatSync, realpathSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 
 const root = process.argv[2] ?? process.cwd();
@@ -35,7 +35,17 @@ for (const [key, meta] of Object.entries(packages)) {
     continue;
   }
   if (meta.link) {
-    if (!stat.isSymbolicLink()) problems.push(`not a link ${key}`);
+    if (!stat.isSymbolicLink()) {
+      problems.push(`not a link ${key}`);
+    } else {
+      try {
+        if (realpathSync(dir) !== realpathSync(join(root, meta.resolved))) {
+          problems.push(`wrong link ${key}`);
+        }
+      } catch {
+        problems.push(`broken link ${key}`);
+      }
+    }
     continue;
   }
   if (!meta.version) continue;

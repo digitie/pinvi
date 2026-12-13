@@ -38,7 +38,7 @@ clean worktree, digest-pinned Playwright image, lockfile 검증 설치(아래), 
   `npm ci`를 건너뛴다(`playwright_runner_npm=reuse`). 아니면 `nice -n 19 ionice -c 3` + `--prefer-offline`으로
   `npm ci` 후 같은 검사를 통과해야 stamp를 쓴다(`playwright_runner_npm=install`).
 - 검증된 Node tarball을 푼 exact Node+npm도 npm cache volume에 한 번만 만든다(매 실행 압축 해제 없음).
-- 같은 volume 접두어의 러너끼리는 설치를 배타 잠금, 테스트를 공유 잠금으로 직렬화한다.
+- 같은 volume 접두어의 러너끼리는 테스트 종료까지 배타 잠금을 유지한다.
 - 강제로 다시 깔려면 `PINVI_PLAYWRIGHT_RUNNER_FORCE_NPM_CI=1`. `SKIP_NPM_CI=1`(검사 없는 재사용)은 live 단계가 거절한다.
 
 ```bash
@@ -427,3 +427,5 @@ scripts/n150-live-catalog.sh --head --area trs --project desktop --grep @p1
 ### #668 명령 확인 (ADM-042/043)
 
 직접 수정·폐쇄 승인 응답이 미확정이면 별도 사유와 확인창으로 Map 원장을 조정한다. completed receipt 검증은 added, 미실행 영구 봉인은 새 attempt 키로 재검토, pending/실패는 dispatch 보존이다. approve/reconcile은 사용자가 확인한 expected_command_key를 보내며 오래된 키와 전진 뒤 키 누락은409다. 과거 actor 누락·PATCHv1은 운영 검토를 안내하고 자동 해제하지 않는다. 소유 WSL에서만 fault/비가역 변경을 시험하며 일반 prod catalog의 두 사례는 manual로 둔다.
+
+M04·M05 서명 검증은 매번 새로 설치한다. 일반 실행은 workspace 링크가 실제 대상과 일치할 때만 재사용한다.

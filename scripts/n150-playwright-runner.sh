@@ -305,7 +305,14 @@ if [[ "$force_npm_ci" != "0" && "$force_npm_ci" != "1" ]]; then
   echo "error: PINVI_PLAYWRIGHT_RUNNER_FORCE_NPM_CI must be 0 or 1" >&2
   exit 1
 fi
+# 서명 검증에는 재사용한 설치를 쓰지 않는다.
+if [[ "${PINVI_M04_LIVE_E2E:-0}" == "1" || -n "${PINVI_M04_UI_VERIFICATION_ID:-}" \
+  || "${PINVI_M05_LIVE_E2E:-0}" == "1" || -n "${PINVI_M05_UI_VERIFICATION_ID:-}" ]]; then
+  force_npm_ci=1
+  skip_npm_ci=0
+fi
 install_inputs="$(
+  cd "$repo_root" || exit 1
   git -C "$repo_root" ls-files -z -- package-lock.json \
     ':(glob)**/package.json' ':(glob)**/.npmrc' ':(glob)**/*.tgz' \
     | LC_ALL=C sort -z | xargs -0 -r sha256sum --
@@ -497,7 +504,7 @@ node_dist="node-v${node_version}-linux-${node_arch}"
 node_cache=/tmp/.npm/_pinvi-node
 node_tarball="$node_cache/${node_dist}.tar.gz"
 mkdir -p "$node_cache"
-# 같은 volume을 쓰는 러너끼리: 준비·설치는 배타 잠금, 테스트 중에는 공유 잠금을 잡는다. 테스트가
+# 같은 volume을 쓰는 러너끼리: 준비부터 테스트 종료까지 배타 잠금을 유지한다. 테스트가
 # 도는 동안 다른 러너가 node_modules를 지우고 다시 깔지 못한다.
 exec 9>/tmp/.npm/.pinvi-runner.lock
 if ! flock -n 9; then
@@ -559,7 +566,6 @@ else
   node scripts/verify-node-modules-lock.mjs /work
   printf "%s\n" "$install_key" > "$install_stamp"
 fi
-flock -s 9
 test_status=0
 "$@" || test_status=$?
 
