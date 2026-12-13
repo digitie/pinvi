@@ -271,7 +271,6 @@
   cleanup: [읽기 전용]
   automation: scripted
   spec: specs/search/search-sources.live.spec.ts#SRCH-019
-  notes: 'kor-travel-map#1438 — 카테고리 오분류. test.fail.'
 
 - id: SRCH-020
   title: 숙박·캠핑장 — '오토캠핑장' → 카테고리 라벨 캠핑
@@ -284,7 +283,6 @@
   cleanup: [읽기 전용]
   automation: scripted
   spec: specs/search/search-sources.live.spec.ts#SRCH-020
-  notes: 'kor-travel-map#1438 — 카테고리 오분류. test.fail.'
 
 - id: SRCH-021
   title: 음식점 — '안동찜닭' → feature 또는 kakao/naver 행
@@ -309,7 +307,6 @@
   cleanup: [읽기 전용]
   automation: scripted
   spec: specs/search/search-sources.live.spec.ts#SRCH-022
-  notes: 'kor-travel-map#1438 — 카테고리 오분류. test.fail.'
 
 - id: SRCH-023
   title: 대청봉 경로 — 근처 point로 이동 후 실제 선 클릭·목록·상세
