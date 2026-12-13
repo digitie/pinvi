@@ -19,13 +19,13 @@ function request(value: string, failure = '', zoom = 12) {
   };
 }
 
-function setup(gesture: (events: EventEmitter) => void) {
+function setup(gesture: (events: EventEmitter) => void, source = 'network') {
   vi.useFakeTimers();
   const events = new EventEmitter();
   const canvas = { boundingBox: () => ({ x: 0, y: 0, width: 200, height: 100 }) };
   const page = Object.assign(events, {
     locator: () => ({ first: () => canvas }),
-    getByTestId: () => ({ waitFor: vi.fn(), isVisible: () => false, getAttribute: () => '12.1' }),
+    getByTestId: () => ({ waitFor: vi.fn(), isVisible: () => false, getAttribute: () => source }),
     mouse: { move: vi.fn(), wheel: () => gesture(events) },
     waitForTimeout: (ms: number) => vi.advanceTimersByTime(ms),
   });
@@ -69,7 +69,7 @@ it('최종 화면이 캐시에 있으면 취소되거나 완료된 중간 요청
       const intermediate = request('other', failure, failure ? 12 : 11);
       events.emit('request', intermediate);
       events.emit(failure ? 'requestfailed' : 'requestfinished', intermediate);
-    });
+    }, 'cache');
     expect(await wheelZoom(page, 1)).toBeNull();
   }
 });
