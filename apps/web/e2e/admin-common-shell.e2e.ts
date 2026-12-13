@@ -71,7 +71,7 @@ test('공통 Admin 셸: rail 메뉴·PinVi 색상·접힘 저장·로그아웃(�
     .analyze();
   expect(scan.violations).toEqual([]);
   const links = nav.getByRole('link');
-  await links.nth(28).focus();
+  await links.nth((await links.count()) - 2).focus();
   await page.keyboard.press('Tab');
   await expect(links.last()).toBeFocused();
   await expect(links.last()).toBeInViewport();
