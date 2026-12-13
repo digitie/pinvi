@@ -14,7 +14,15 @@
  * default (else newest enabled) target and sends plain text.
  */
 import { expect, test, type Browser, type Page } from '@playwright/test';
-import { appAlerts, baseURL, createTrip, deleteTrip, loginAsAdmin, loginAsUser, shot } from '../../helpers/live';
+import {
+  appAlerts,
+  baseURL,
+  createTrip,
+  deleteTrip,
+  loginAsAdmin,
+  loginAsUser,
+  shot,
+} from '../../helpers/live';
 import {
   e2eLabel,
   isMobileProject,
@@ -54,19 +62,30 @@ test.describe('NTF delivery — trip_created 알림', () => {
     await sweepE2eTargets(page, apiBase).catch(() => undefined);
   });
 
-  test('NTF-012 기본 대상=테스트 chat → 여행 생성 → sendMessage 200 (admin 로그) + 대상 상태 정상', async ({ page, browser }) => {
+  test('NTF-012 기본 대상=테스트 chat → 여행 생성 → sendMessage 200 (admin 로그) + 대상 상태 정상', async ({
+    page,
+    browser,
+  }) => {
     const chatId = requireTestChat(test);
     const label = e2eLabel('NTF-012');
     await skipIfRealDefaultTarget(test, page, apiBase);
     await page.goto('/settings/telegram');
     const created = await registerTargetViaForm(page, { chatId, label, isDefault: true });
     expect(created.status).toBe(201);
-    test.skip(!created.data?.last_verified_at, 'prod bot token unset → delivery is skipped by design; blocked');
+    test.skip(
+      !created.data?.last_verified_at,
+      'prod bot token unset → delivery is skipped by design; blocked',
+    );
 
     const start = isoDateFromToday(30);
     const end = isoDateFromToday(32);
     const sinceIso = new Date(Date.now() - 2_000).toISOString(); // small skew allowance
-    ({ id: tripId } = await createTrip(page, { title: tripTitle('NTF-012'), start, end, region: '부산' }));
+    ({ id: tripId } = await createTrip(page, {
+      title: tripTitle('NTF-012'),
+      start,
+      end,
+      region: '부산',
+    }));
     // In-app feedback of the action that enqueues the notification.
     await expect(page.getByText('초안 여행을 저장했습니다.')).toBeVisible();
     await shot(page, 'NTF-012', 'trip-created-toast');
@@ -91,12 +110,22 @@ test.describe('NTF delivery — trip_created 알림', () => {
     await shot(page, 'NTF-012', 'target-ok');
   });
 
-  test('NTF-014 대상 미연결 상태에서 여행 생성 → UI 정상, 알림은 skipped, Telegram 호출 없음', async ({ page, browser }) => {
+  test('NTF-014 대상 미연결 상태에서 여행 생성 → UI 정상, 알림은 skipped, Telegram 호출 없음', async ({
+    page,
+    browser,
+  }) => {
     const existing = await listTargets(page, apiBase);
-    test.skip(existing.length > 0, '테스트 계정에 실(非 e2e) Telegram 대상이 있어 "미연결" 전제가 성립하지 않음');
+    test.skip(
+      existing.length > 0,
+      '테스트 계정에 실(非 e2e) Telegram 대상이 있어 "미연결" 전제가 성립하지 않음',
+    );
 
     const sinceIso = new Date(Date.now() - 2_000).toISOString();
-    ({ id: tripId } = await createTrip(page, { title: tripTitle('NTF-014'), start: isoDateFromToday(30), end: isoDateFromToday(31) }));
+    ({ id: tripId } = await createTrip(page, {
+      title: tripTitle('NTF-014'),
+      start: isoDateFromToday(30),
+      end: isoDateFromToday(31),
+    }));
     await expect(page.getByText('초안 여행을 저장했습니다.')).toBeVisible();
     await expect(appAlerts(page)).toHaveCount(0);
 
@@ -104,13 +133,21 @@ test.describe('NTF delivery — trip_created 알림', () => {
     try {
       // Give the drain worker two full intervals, then assert no sendMessage row since creation.
       await admin.waitForTimeout(12_000);
-      await expect(waitForTelegramSendSince(admin, sinceIso, { timeoutMs: 1 })).rejects.toThrow(/not found/);
+      await expect(waitForTelegramSendSince(admin, sinceIso, { timeoutMs: 1 })).rejects.toThrow(
+        /not found/,
+      );
       // Outbox summary still reports the category (shape, not count — other users create trips too).
       const [summary] = await Promise.all([
-        admin.waitForResponse((r) => r.url().includes('/admin/etl/summary')),
+        admin.waitForResponse((r) => r.url().includes('/admin/ops/pinvi/etl-summary')),
         admin.goto('/admin/etl'),
       ]);
-      const body = (await summary.json()) as { data: { pinvi: { telegram_outbox: { category_stats: { category: string; skipped: number }[] } | null } } };
+      const body = (await summary.json()) as {
+        data: {
+          pinvi: {
+            telegram_outbox: { category_stats: { category: string; skipped: number }[] } | null;
+          };
+        };
+      };
       const stats = body.data.pinvi.telegram_outbox?.category_stats ?? [];
       const tc = stats.find((s) => s.category === 'trip_created');
       expect(tc, 'trip_created category must exist in the 24h window').toBeTruthy();

@@ -4,12 +4,10 @@ from fastapi import APIRouter
 
 from app.api.v1.admin import (
     abuse,
-    api_calls,
     audit,
     backup,
     category_mappings,
     debug_logs,
-    debug_request,
     dedup_review,
     dsr,
     emails,
@@ -23,6 +21,7 @@ from app.api.v1.admin import (
     mcp_tokens,
     moderation,
     notice_plans,
+    ops,
     pois,
     provider_sync,
     rbac,
@@ -51,14 +50,12 @@ admin_router.include_router(category_mappings.router)
 admin_router.include_router(dedup_review.router)
 admin_router.include_router(provider_sync.router)
 admin_router.include_router(integrity.router)
-admin_router.include_router(debug_request.router)
 admin_router.include_router(debug_logs.router)
 admin_router.include_router(files.router)
 admin_router.include_router(incidents.router)
 admin_router.include_router(dsr.router)
 admin_router.include_router(moderation.router)
 admin_router.include_router(audit.router)
-admin_router.include_router(api_calls.router)
 admin_router.include_router(stats.router)
 admin_router.include_router(emails.router)
 admin_router.include_router(backup.router)
@@ -68,6 +65,7 @@ admin_router.include_router(rustfs.router)
 admin_router.include_router(notice_plans.router)
 admin_router.include_router(system.router)
 admin_router.include_router(etl.router)
+admin_router.include_router(ops.router)
 admin_router.include_router(retention.router)
 admin_router.include_router(storage_retention.router)
 admin_router.include_router(settings.router)

@@ -1,0 +1,1 @@
+- 운영(관리자): 공용 운영 콘솔 Dagster 화면용 API(`/admin/ops/overview`·`dagster/*`·`failures`)와 동작(`POST /admin/ops/actions` — 실행 정상 취소·강제 종료·재실행, 스케줄·센서 켜기·끄기, 실패 확인·음소거). 실패 서명을 묶어 공용 운영 Telegram으로 알린다(설정이 없으면 기록만). run 요약·발생·경보 기록 90일, 실패 서명 180일 보존.

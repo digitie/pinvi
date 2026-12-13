@@ -13,7 +13,6 @@ from pydantic import SecretStr
 from app.api.v1 import telegram_targets
 from app.api.v1.admin import system
 from app.core.config import settings
-from app.db import session as db_session
 from app.services import (
     admin_etl,
     cache_target_sync_worker,
@@ -21,6 +20,7 @@ from app.services import (
     oauth_google,
     telegram_notify,
 )
+from tests.ops_console_fixtures import install_call_writer
 
 CASES = (
     "oauth",
@@ -36,27 +36,11 @@ CASES = (
 FIXTURE_BOT = "123456:fixturePRIVATEabcdefghijklmnop"
 
 
-class RecordingFactory:
-    def __init__(self) -> None:
-        self.rows = []
-        self.fail = False
+class FakeProbeDb:
+    """`_probe_db`가 부르는 `execute`만 가진 DB 세션 대역(관측 기록은 `call_sink` writer가 받는다)."""
 
-    def __call__(self):
-        return self
-
-    async def __aenter__(self):
-        if self.fail:
-            raise RuntimeError("password=private-log-database")
-        return self
-
-    async def __aexit__(self, *_args):
-        pass
-
-    async def execute(self, _statement, rows=()):
-        self.rows.extend(rows)
-
-    async def commit(self):
-        pass
+    async def execute(self, _statement, *_args, **_kwargs):
+        return None
 
 
 class Scenario:
@@ -110,7 +94,7 @@ class Scenario:
         return httpx.Response(503 if self.case == "dagster" else 200, json=payload)
 
 
-def install_transport(monkeypatch, scenario, factory):
+def install_transport(monkeypatch, scenario, writer):
     original_init = httpx.AsyncClient.__init__
 
     def init(self, *args, **kwargs):
@@ -118,7 +102,7 @@ def install_transport(monkeypatch, scenario, factory):
         original_init(self, *args, **kwargs)
 
     monkeypatch.setattr(httpx.AsyncClient, "__init__", init)
-    monkeypatch.setattr(db_session, "async_session_factory", factory)
+    install_call_writer(monkeypatch, writer)
     for name in (
         "pinvi_telegram_api_base",
         "pinvi_kor_travel_map_api_base_url",
@@ -210,7 +194,7 @@ async def exercise(monkeypatch, tmp_path, case):
                 "/fixture?key=fixture-private",
             )
     if case == "system_tcp":
-        return await system._probe_dependency_services(RecordingFactory())
+        return await system._probe_dependency_services(FakeProbeDb())
     if case == "system_uds":
         socket = tmp_path / "fixture-docker.sock"
         socket.touch()

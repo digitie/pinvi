@@ -44,18 +44,18 @@ test('real login validation, nonadmin logout and DB-backed ETL roles', async ({
   await expect(page.locator('[data-slot=login-password]')).toHaveValue('');
   await login(page, 'user');
   await expect(page.locator('[data-slot=login-error]')).toContainText('관리자');
-  const anonymous = await page.request.get('http://127.0.0.1:12801/admin/etl/summary');
+  const anonymous = await page.request.get('http://127.0.0.1:12801/admin/ops/pinvi/etl-summary');
   expect(anonymous.status()).toBe(401);
   await login(page, 'cpo');
   await expect(page).toHaveURL(/\/admin$/);
-  const denied = await page.request.get('http://127.0.0.1:12801/admin/etl/summary');
+  const denied = await page.request.get('http://127.0.0.1:12801/admin/ops/pinvi/etl-summary');
   expect(denied.status()).toBe(404);
   // 별도 context의 실제 login API도 role=operator가 허용됨을 확인한다.
   const auth = await request.post('http://127.0.0.1:12801/auth/login', {
     data: { email: 'operator@example.com', password },
   });
   expect(auth.status()).toBe(200);
-  const permitted = await request.get('http://127.0.0.1:12801/admin/etl/summary');
+  const permitted = await request.get('http://127.0.0.1:12801/admin/ops/pinvi/etl-summary');
   expect(permitted.status()).toBe(200);
 });
 
@@ -67,43 +67,44 @@ test('old active run, scope, tick and semantic outage recovery through real UI',
   await page.getByTestId('admin-nav--admin-etl').click();
   await expect(page).toHaveURL(/\/admin\/etl$/);
   await expect(page.getByTestId('admin-etl-pinvi-status')).toContainText('정상');
-  const panel = page.getByTestId('admin-common-dagster');
+  const panel = page.locator('[data-slot=dagster-catalog]');
   await expect(panel).toBeVisible();
   await expect(panel).toContainText('pinvi.etl.definitions');
   const envelope = await (
-    await page.request.get('http://127.0.0.1:12801/admin/etl/summary')
+    await page.request.get('http://127.0.0.1:12801/admin/ops/pinvi/etl-summary')
   ).json();
   const data = envelope.data;
   expect(data.pinvi.repositories).toHaveLength(1);
   expect(data.pinvi.job_count).toBe(9); // 8 named jobs + implicit asset job.
   expect(
-    data.pinvi.recent_runs.some((run: { run_id: string }) => run.run_id === '042d0b0a-fe62-5a20-8f8d-ee6593395508'),
+    data.pinvi.recent_runs.some(
+      (run: { run_id: string }) => run.run_id === '042d0b0a-fe62-5a20-8f8d-ee6593395508',
+    ),
   ).toBe(true);
   expect(
-    data.pinvi.recent_runs.some((run: { run_id: string }) => run.run_id === 'a9339146-a057-557c-8eda-ab7390b1f2a2'),
+    data.pinvi.recent_runs.some(
+      (run: { run_id: string }) => run.run_id === 'a9339146-a057-557c-8eda-ab7390b1f2a2',
+    ),
   ).toBe(false);
-  const search = panel.getByRole('textbox', { name: '실행 검색' });
-  await search.fill('pinvi_outbox_watch_job');
-  await expect(panel).toContainText('042d0b0a');
-  await panel.getByRole('button', { name: /042d0b0a/ }).click();
-  await expect(panel).toContainText('042d0b0a-fe62-5a20-8f8d-ee6593395508');
-  await panel.getByRole('button', { name: 'pinvi_outbox_watch_job', exact: true }).click();
-  const schedule = panel.getByRole('link', { name: /스케줄 열기/ });
-  await expect(schedule).toHaveAttribute('href', /__repository__%40pinvi\.etl\.definitions/);
+  await expect(panel.getByText('pinvi_outbox_watch_job', { exact: true })).toBeVisible();
+  await expect(page.locator('[data-slot=schedule-board]')).toBeVisible();
   await mkdir(evidence, { recursive: true });
   await page.screenshot({
     path: path.join(evidence, `${info.project.name}-desktop.png`),
     fullPage: true,
   });
   await control(`${info.project.name}-down`);
-  await panel.getByRole('button', { name: /새로고침/ }).click();
+  await page.getByTestId('admin-etl-refresh').click();
+  await page.getByRole('button', { name: 'Dagster 갱신' }).click();
   await expect(page.getByTestId('admin-etl-pinvi-status')).toContainText('중단');
-  await expect(panel).toContainText('042d0b0a-fe62-5a20-8f8d-ee6593395508');
-  await expect(panel.getByRole('alert')).toBeVisible();
+  await expect(panel.getByText('pinvi_outbox_watch_job', { exact: true })).toBeVisible();
+  await expect(page.locator('[data-slot=dagster-last-good]')).toBeVisible();
   await control(`${info.project.name}-up`);
-  await panel.getByRole('button', { name: /새로고침/ }).click();
+  await page.getByTestId('admin-etl-refresh').click();
+  await page.getByRole('button', { name: 'Dagster 갱신' }).click();
   await expect(page.getByTestId('admin-etl-pinvi-status')).toContainText('정상');
-  await expect(panel.getByRole('alert')).toHaveCount(0);
+  await expect(page.locator('[data-slot=dagster-last-good]')).toHaveCount(0);
+  await expect(panel.getByText('pinvi_outbox_watch_job', { exact: true })).toBeVisible();
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(panel).toBeVisible();
   expect(

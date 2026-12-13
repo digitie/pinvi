@@ -467,11 +467,11 @@
     - 관리자 로그인 상태
   data_sources: [map:ops-logs]
   steps:
-    - /admin/debug/logs → stream/status 응답 → 필터 입력 후 admin-debug-submit → 최근 admin API 응답의 X-Request-Id 를 admin-debug-request-id 에 넣고 제출
+    - /admin/debug/logs → 공용 로그 필터 → Map 요청 필터 → 최근 응답의 X-Request-Id로 공용 타임라인 조회
   expected:
-    - admin-debug-live-status 에 'polling' 또는 'sse' 표기, System logs / API call logs 섹션 렌더
+    - PinVi 로그와 Map 로그 탭 렌더
     - 필터 값이 system/api-calls 요청 쿼리에 실림
-    - Request timeline 제목과 admin-request-timeline-summary 표시
+    - 요청 타임라인 제목과 동일 요청 ID 표시
     - 화면 텍스트에 'secret', 'token=' 원문 패턴이 없다
   cleanup:
     - 없음

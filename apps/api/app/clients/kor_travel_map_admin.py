@@ -31,7 +31,6 @@ from app.clients.kor_travel_map import (
     _error_code,
 )
 from app.core.config import Settings, settings
-from app.db import session as db_session
 from app.middleware.api_call_logging import ApiCallLoggingClient, api_call_event_hooks
 from app.services.kor_travel_map_ops_projection import (
     KorTravelMapOpsContractError,
@@ -61,16 +60,26 @@ def _path_segment(value: str) -> str:
     return quote(value, safe="")
 
 
-OpsScope = Literal["ops:read", "ops:cancel"]
+OpsScope = Literal["ops:read", "ops:cancel", "ops:logs"]
 
 _OPS_OBSERVABILITY_READ_PATHS = frozenset(
     {
         "/v1/ops/dedup-reviews",
         "/v1/ops/consistency/issues",
         "/v1/ops/consistency/reports",
+        # deprecated 별칭(Map #1650) — 새 경로를 아직 배포하지 않은 Map이나 새 경로에 없는 정확 필터(`source`)일 때만.
         "/v1/ops/system-logs",
         "/v1/ops/api-call-logs",
+        # 공용 운영 콘솔 계약(Map #1650): 인바운드 요청은 `ops:read`, 로그는 `ops:logs`.
+        "/v1/ops/calls/inbound",
+        "/v1/ops/logs",
     }
+)
+
+# Map 공용 운영 콘솔 타임라인 경로에 넣는 request_id(M4.1: UUID v4/v7·ULID) — 경로 조립 전 검증.
+_OPS_TIMELINE_REQUEST_ID = re.compile(
+    r"^(?:[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[47][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}"
+    r"|[0-9A-HJKMNP-TV-Za-hjkmnp-tv-z]{26})$"
 )
 
 _SENSITIVE_DETAIL_KEYS = frozenset(
@@ -258,6 +267,7 @@ class KorTravelMapAdminClient:
         admin_features_read_token: str = "",
         ops_read_token: str = "",
         ops_cancel_token: str = "",
+        ops_logs_token: str = "",
         max_attempts: int = 3,
         backoff_base_seconds: float = 0.2,
         request_id: str | None = None,
@@ -276,6 +286,7 @@ class KorTravelMapAdminClient:
             admin_proxy_secret.strip(),
             ops_read_token.strip(),
             ops_cancel_token.strip(),
+            ops_logs_token.strip(),
         }:
             raise ValueError(
                 "admin features read token must not reuse another trust-boundary credential"
@@ -286,6 +297,7 @@ class KorTravelMapAdminClient:
         self._ops_tokens: dict[OpsScope, str] = {
             "ops:read": ops_read_token.strip(),
             "ops:cancel": ops_cancel_token.strip(),
+            "ops:logs": ops_logs_token.strip(),
         }
         self._max_attempts = max(1, max_attempts)
         self._backoff_base_seconds = backoff_base_seconds
@@ -344,6 +356,7 @@ class KorTravelMapAdminClient:
             admin_features_read_token=self._admin_features_read_token,
             ops_read_token=self._ops_tokens["ops:read"],
             ops_cancel_token=self._ops_tokens["ops:cancel"],
+            ops_logs_token=self._ops_tokens["ops:logs"],
             max_attempts=self._max_attempts,
             backoff_base_seconds=self._backoff_base_seconds,
             request_id=request_id,
@@ -416,12 +429,13 @@ class KorTravelMapAdminClient:
         path: str,
         *,
         params: Mapping[str, Any] | None = None,
+        scope: OpsScope = "ops:read",
     ) -> httpx.Response:
-        """등록된 관측 GET만 `ops:read` principal로 보낸다."""
+        """등록된 관측 GET만 ops principal(기본 `ops:read`)로 보낸다."""
 
         if path not in _OPS_OBSERVABILITY_READ_PATHS:
             raise ValueError(f"등록되지 않은 kor-travel-map 관측 read 경로: {path}")
-        return await self._send("GET", path, params=params, ops_scope="ops:read")
+        return await self._send("GET", path, params=params, ops_scope=scope)
 
     def _payload(
         self,
@@ -997,14 +1011,35 @@ class KorTravelMapAdminClient:
         self,
         *,
         level: str | None = None,
+        min_level: str | None = None,
         source: str | None = None,
         q: str | None = None,
         request_id: str | None = None,
         page_size: int = 50,
         cursor: str | None = None,
     ) -> dict[str, Any]:
-        """GET /v1/ops/system-logs — sanitized system log 목록 envelope 반환."""
-        params: dict[str, Any] = {"page_size": page_size}
+        """Map system 로그 — 옛 `system-logs` 응답 모양 envelope로 돌려준다(관리자 화면 계약 유지).
+
+        `ops:logs` 자격이 있고 정확 일치 필터가 없으면 공용 로그 경로(Map #1650)를 쓴다.
+        정확 단계·logger 필터 또는 미배포 응답(404·405)은 deprecated `/v1/ops/system-logs`로 읽는다.
+        cursor는 경로별로 발급되므로 경로가 바뀌면 422가 날 수 있다.
+        """
+        if self._ops_tokens["ops:logs"] and not source and not level:
+            params: dict[str, Any] = {"source": "system", "page_size": page_size}
+            if min_level:
+                params["min_level"] = min_level
+            if q:
+                params["q"] = q
+            if request_id:
+                params["request_id"] = request_id
+            if cursor:
+                params["cursor"] = cursor
+            resp = await self._send_ops_observability_read(
+                "/v1/ops/logs", params=params, scope="ops:logs"
+            )
+            if resp.status_code not in _UPSTREAM_ROUTE_MISSING:
+                return _legacy_system_logs(self._payload(resp))
+        params = {"page_size": page_size}
         if level:
             params["level"] = level
         if source:
@@ -1032,24 +1067,117 @@ class KorTravelMapAdminClient:
         page_size: int = 50,
         cursor: str | None = None,
     ) -> dict[str, Any]:
-        """GET /v1/ops/api-call-logs — upstream API call log 목록 envelope 반환."""
+        """Map 인바운드 요청 로그 — 옛 `api-call-logs` 응답 모양 envelope로 돌려준다.
+
+        공용 계약 `GET /v1/ops/calls/inbound`(`ops:read`, Map #1650)를 먼저 쓰고(`path`는 route 템플릿 부분 문자열),
+        Map이 아직 배포하지 않았으면(404·405) deprecated `/v1/ops/api-call-logs`로 내려간다.
+        """
         params: dict[str, Any] = {"page_size": page_size}
         if method:
             params["method"] = method
         if min_status is not None:
             params["min_status"] = min_status
-        if path:
-            params["path"] = path
         if request_id:
             params["request_id"] = request_id
         if cursor:
             params["cursor"] = cursor
+        resp = await self._send_ops_observability_read(
+            "/v1/ops/calls/inbound", params={**params, **({"route": path} if path else {})}
+        )
+        if resp.status_code not in _UPSTREAM_ROUTE_MISSING:
+            return _legacy_api_call_logs(self._payload(resp))
+        if path:
+            params["path"] = path
         return self._payload(
             await self._send_ops_observability_read(
                 "/v1/ops/api-call-logs",
                 params=params,
             )
         )
+
+    def ops_logs_configured(self) -> bool:
+        return bool(self._ops_tokens["ops:logs"])
+
+    async def ops_timeline(self, request_id: str) -> dict[str, Any]:
+        """Map 공용 운영 콘솔 `GET /v1/ops/timeline/{request_id}?local_only=true`(§9.3, 깊이 1).
+
+        `ops:logs` 서비스 자격이 없으면 부르지 않는다. Map이 아직 그 계약을 배포하지 않았으면(404·405)
+        `UPSTREAM_UNSUPPORTED`로 알린다 — 호출자는 Map 원천만 `unavailable`로 내린다.
+        """
+        from app.services.ops_console_read import RemoteTimelineError
+
+        if not self._ops_tokens["ops:logs"]:
+            raise RemoteTimelineError("NOT_CONFIGURED")
+        if not _OPS_TIMELINE_REQUEST_ID.fullmatch(request_id):
+            raise RemoteTimelineError("BAD_REQUEST_ID")
+        resp = await self._send(
+            "GET",
+            f"/v1/ops/timeline/{request_id}",
+            params={"local_only": "true"},
+            ops_scope="ops:logs",
+        )
+        if resp.status_code in (404, 405):
+            raise RemoteTimelineError("UPSTREAM_UNSUPPORTED")
+        if resp.status_code in (401, 403):
+            raise RemoteTimelineError("UPSTREAM_FORBIDDEN")
+        if resp.status_code >= 400:
+            raise RemoteTimelineError("UPSTREAM_ERROR")
+        payload = resp.json()
+        if not isinstance(payload, dict):
+            raise RemoteTimelineError("BAD_UPSTREAM_PAYLOAD")
+        return payload
+
+
+# Map이 공용 운영 콘솔 경로를 아직 배포하지 않았다는 신호(이전 배포의 FastAPI 404·405).
+_UPSTREAM_ROUTE_MISSING = frozenset({status.HTTP_404_NOT_FOUND, status.HTTP_405_METHOD_NOT_ALLOWED})
+
+
+def _legacy_system_logs(payload: dict[str, Any]) -> dict[str, Any]:
+    """공용 `OpsLogRecord` 목록 → 옛 system-logs 항목 모양(`source`=logger, `created_at`=at, level 소문자)."""
+    data = payload.get("data")
+    if not isinstance(data, dict) or not isinstance(data.get("items"), list):
+        return payload  # 형식 오류는 호출자(debug_logs) 검증이 502로 낸다
+    items: list[Any] = data["items"]  # 형식 오류는 호출자(debug_logs) 검증이 502로 낸다
+    converted = [
+        {
+            "log_id": item.get("log_id"),
+            "level": str(item.get("level") or "").lower(),
+            "source": item.get("logger") or item.get("app") or "",
+            "event": item.get("event") or "",
+            "message": item.get("message"),
+            "detail": item.get("detail") or {},
+            "request_id": item.get("request_id"),
+            "created_at": item.get("at"),
+        }
+        if isinstance(item, dict)
+        else item
+        for item in items
+    ]
+    return {**payload, "data": {**data, "items": converted}}
+
+
+def _legacy_api_call_logs(payload: dict[str, Any]) -> dict[str, Any]:
+    """공용 `OpsInboundRequestRecord` 목록 → 옛 api-call-logs 항목 모양."""
+    data = payload.get("data")
+    if not isinstance(data, dict) or not isinstance(data.get("items"), list):
+        return payload  # 형식 오류는 호출자(debug_logs) 검증이 502로 낸다
+    items: list[Any] = data["items"]
+    converted = [
+        {
+            "log_id": item.get("request_log_id"),
+            "method": item.get("method"),
+            "path": item.get("route"),
+            "status_code": item.get("status"),
+            "duration_ms": item.get("duration_ms"),
+            "request_id": item.get("request_id"),
+            "error_code": item.get("error_code"),
+            "created_at": item.get("at"),
+        }
+        if isinstance(item, dict)
+        else item
+        for item in items
+    ]
+    return {**payload, "data": {**data, "items": converted}}
 
 
 def create_kor_travel_map_admin_client(app_settings: Settings) -> KorTravelMapAdminClient:
@@ -1062,7 +1190,6 @@ def create_kor_travel_map_admin_client(app_settings: Settings) -> KorTravelMapAd
         base_url=app_settings.pinvi_kor_travel_map_admin_base_url,
         timeout=app_settings.pinvi_kor_travel_map_timeout_seconds,
         event_hooks=api_call_event_hooks(
-            db_session.async_session_factory,
             provider="kor_travel_map_admin",
         ),
     )
@@ -1084,6 +1211,11 @@ def create_kor_travel_map_admin_client(app_settings: Settings) -> KorTravelMapAd
         ops_cancel_token=(
             app_settings.pinvi_kor_travel_map_ops_cancel_token.get_secret_value()
             if app_settings.pinvi_kor_travel_map_ops_cancel_token is not None
+            else ""
+        ),
+        ops_logs_token=(
+            app_settings.pinvi_kor_travel_map_ops_logs_token.get_secret_value()
+            if app_settings.pinvi_kor_travel_map_ops_logs_token is not None
             else ""
         ),
         max_attempts=app_settings.pinvi_kor_travel_map_max_attempts,

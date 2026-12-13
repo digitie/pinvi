@@ -42,7 +42,6 @@ from pydantic import ValidationError
 from app.clients._resilience import BULKHEAD_REJECTIONS
 from app.clients.weather_alert_events import RegionalAlertEvents
 from app.core.config import Settings, settings
-from app.db import session as db_session
 from app.middleware.api_call_logging import ApiCallLoggingClient, api_call_event_hooks
 
 logger = logging.getLogger(__name__)
@@ -1259,9 +1258,7 @@ def create_kor_travel_weather_client(app_settings: Settings) -> KorTravelWeather
     http = ApiCallLoggingClient(
         base_url=app_settings.pinvi_kor_travel_weather_base_url,
         timeout=kor_travel_weather_timeout(app_settings),
-        event_hooks=api_call_event_hooks(
-            db_session.async_session_factory, provider="kor_travel_weather"
-        ),
+        event_hooks=api_call_event_hooks(provider="kor_travel_weather"),
     )
     return KorTravelWeatherClient(
         http,

@@ -33,6 +33,19 @@ from tests.integration._disposable_pg import make_nondurable
 
 API_DIR = Path(__file__).resolve().parents[2]
 
+# `ops_console` 스키마의 시험 사이 비울 표(단일 행 watermark·bridge_state 제외).
+_OPS_CONSOLE_DATA_TABLES = (
+    "ops_log",
+    "ops_request_log",
+    "ops_call_log",
+    "ops_action",
+    "ops_event",
+    "ops_event_pending",
+    "ops_event_txmark",
+    "ops_live_ticket_claim",
+    "ops_bridge_run",
+)
+
 
 def _require_docker() -> None:
     try:
@@ -207,6 +220,16 @@ async def session_factory(_database_url: str):  # type: ignore[no-untyped-def]
                             f'"trg_{table_name}_truncate_append_only"'
                         )
                     )
+
+        # 운영 콘솔 관측 표(`ops_console`, T-OPS-CONSOLE)도 비운다. watermark·bridge_state 단일 행은
+        # migration이 심은 값이라 두고(지우면 원장 함수가 갱신할 행이 없다), 원장 sequence도 그대로 둔다.
+        await conn.execute(
+            text(
+                "TRUNCATE "
+                + ", ".join(f"ops_console.{t}" for t in _OPS_CONSOLE_DATA_TABLES)
+                + " RESTART IDENTITY"
+            )
+        )
 
     try:
         yield factory

@@ -718,9 +718,13 @@ export async function openTripTab(page: Page, label: TripTab): Promise<void> {
   await expect(page.getByRole('tabpanel', { name: label })).toBeVisible();
 }
 
-/** `${n}일차` day tab (exact so '1일차' never matches '11일차'). */
+/**
+ * Day tab by its label ('1일차' or a renamed title). The accessible name is '12월 25일 (금) 1일차'
+ * since 2026-12-12, so match the label at the end ('1일차' never matches '11일차').
+ */
 export function dayTab(page: Page, label: string): Locator {
-  return page.getByRole('tab', { name: label, exact: true });
+  const escaped = label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return page.getByRole('tab', { name: new RegExp(`(?:^|\\s)${escaped}$`) });
 }
 
 export async function selectDay(page: Page, dayIndex: number): Promise<void> {

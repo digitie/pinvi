@@ -71,14 +71,16 @@ export type AdminLocationAuditEntry = z.infer<typeof AdminLocationAuditEntrySche
 
 /** app.api_call_log read-only 행. */
 export const AdminApiCallEntrySchema = z.object({
-  log_id: z.number().int(),
+  /** `ops_console.ops_call_log.call_id`(`c_<hex>`, common ops console §4.8). */
+  log_id: z.string(),
   provider: z.string(),
   endpoint: z.string(),
   status_code: z.number().int().nullable(),
   latency_ms: z.number().int().nullable(),
   error_class: z.string().nullable(),
   error_message: z.string().nullable(),
-  request_id: z.string().uuid().nullable(),
+  /** UUID v4/v7 또는 ULID(openapi M4.1). */
+  request_id: z.string().nullable(),
   occurred_at: Iso8601Schema,
 });
 export type AdminApiCallEntry = z.infer<typeof AdminApiCallEntrySchema>;

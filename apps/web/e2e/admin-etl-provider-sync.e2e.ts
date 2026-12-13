@@ -417,7 +417,7 @@ test.beforeEach(async ({ page }) => {
 test('ETL 페이지가 Pinvi 실제 Dagster 정의와 upstream import job을 표시한다', async ({ page }) => {
   const seenJobUrls: string[] = [];
   await page.route(
-    (url) => url.port === '12801' && url.pathname === '/admin/etl/summary',
+    (url) => url.port === '12801' && url.pathname === '/admin/ops/pinvi/etl-summary',
     async (route) => {
       await route.fulfill({
         contentType: 'application/json',
@@ -442,6 +442,76 @@ test('ETL 페이지가 Pinvi 실제 Dagster 정의와 upstream import job을 표
     },
   );
 
+  const meta = { request_id: 'fixture', duration_ms: 1, generated_at: etlSummary.generated_at };
+  await page.route(
+    (url) => url.port === '12801' && url.pathname === '/admin/ops/overview',
+    (route) => route.fulfill({ json: { data: { provided: [] }, meta } }),
+  );
+  await page.route(
+    (url) => url.port === '12801' && url.pathname === '/admin/ops/dagster/catalog',
+    (route) =>
+      route.fulfill({
+        json: {
+          data: {
+            locations: [
+              {
+                name: 'pinvi.etl.definitions',
+                load_status: 'LOADED',
+                updated_at: etlSummary.generated_at,
+                asset_count: 4,
+                assets_stale: null,
+                error_code: null,
+                schedule_count: 4,
+                sensor_count: 0,
+                jobs: [
+                  {
+                    job_key: 'pinvi.etl.definitions:pinvi_outbox_watch_job',
+                    name: 'pinvi_outbox_watch_job',
+                    last_runs: [],
+                    next_run_at: null,
+                    open_signatures: 0,
+                    schedule_names: ['pinvi_outbox_watch_schedule'],
+                    stats_7d: { runs: 0, success_rate: null, avg_ms: null, p95_ms: null },
+                  },
+                ],
+              },
+            ],
+          },
+          meta,
+        },
+      }),
+  );
+  await page.route(
+    (url) => url.port === '12801' && url.pathname === '/admin/ops/dagster/schedules',
+    (route) =>
+      route.fulfill({
+        json: {
+          data: {
+            items: [
+              {
+                name: 'pinvi_outbox_watch_schedule',
+                kind: 'schedule',
+                code_location: 'pinvi.etl.definitions',
+                repository: '__repository__',
+                job_key: 'pinvi.etl.definitions:pinvi_outbox_watch_job',
+                default_status: 'RUNNING',
+                status: 'RUNNING',
+                timezone: 'Asia/Seoul',
+                cron: '*/15 * * * *',
+                last_tick: null,
+                next_tick_at: null,
+                src_ver: '1',
+                flags: { overdue: false, override: false },
+                holds: [],
+                allowed_actions: [],
+              },
+            ],
+          },
+          meta,
+        },
+      }),
+  );
+
   await page.goto('/admin/etl');
   await expect(page.getByRole('heading', { name: 'ETL' })).toBeVisible();
   await expect(page.getByTestId('admin-etl-pinvi-status')).toContainText('정상');
@@ -459,18 +529,11 @@ test('ETL 페이지가 Pinvi 실제 Dagster 정의와 upstream import job을 표
   await expect(page.getByTestId('admin-etl-job-pinvi_outbox_watch_job-latest-run')).toContainText(
     'SUCCESS',
   );
-  await expect(page.locator('[data-slot=dagster-operations-repositories]')).toContainText(
-    'pinvi.etl.definitions',
-  );
-  const commonDashboard = page.getByTestId('admin-common-dagster');
-  await commonDashboard
-    .getByRole('button', { name: 'pinvi_outbox_watch_job', exact: true })
-    .click();
-  await expect(
-    commonDashboard.locator('[data-slot=dagster-operations-schedule-table]'),
-  ).toContainText('Asia/Seoul');
-  await expect(page.locator('[data-slot=dagster-operations-run-table]')).toContainText(
-    'pinvi_outbox_watch_job',
+  const catalog = page.locator('[data-slot=dagster-catalog]');
+  await expect(catalog).toContainText('pinvi.etl.definitions');
+  await expect(catalog).toContainText('pinvi_outbox_watch_job');
+  await expect(page.locator('[data-slot=schedule-board]')).toContainText(
+    'pinvi_outbox_watch_schedule',
   );
   await expect(page.getByTestId('admin-etl-email-outbox')).toContainText('backoff');
   await expect(page.getByTestId('admin-etl-email-stuck')).toContainText('1');
