@@ -98,3 +98,30 @@ test('non-admin login is logged out and cannot navigate into admin', async () =>
   await waitFor(() => expect(client.getQueryData(['admin', 'me'])).toBeUndefined());
   expect(mocks.push).not.toHaveBeenCalled();
 });
+
+test.each(['ok', 'unavailable'])(
+  '운영 개요의 Dagster %s와 미지원 지표를 구분한다',
+  async (status) => {
+    const { default: Overview } = await import('../app/(admin)/admin/ops/page');
+    mocks.ops.mockResolvedValue({
+      data: {
+        provided: ['running_runs', 'dependencies', 'open_signatures'],
+        dependencies: [{ name: 'dagster', status }],
+        running_runs: status === 'ok' ? { count: 0, items: [] } : null,
+        open_signatures: { count: 0, items: [] },
+      },
+      meta: {
+        generated_at: '2026-12-13T12:00:00Z',
+        sources: [
+          { name: 'dagster', status },
+          { name: 'postgres', status: 'ok' },
+        ],
+      },
+    });
+    host(<Overview />);
+    expect((await screen.findByText('대기열')).parentElement).toHaveTextContent(
+      status === 'ok' ? '0' : '확인 불가',
+    );
+    expect(screen.queryByText('24시간 실패')).not.toBeInTheDocument();
+  },
+);

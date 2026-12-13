@@ -49,7 +49,7 @@ test('공통 Admin 셸: rail 메뉴·PinVi 색상·접힘 저장·로그아웃(�
   await page.goto('/admin/trips');
   const rail = page.locator(RAIL);
   const nav = rail.getByRole('navigation', { name: '관리자 주요 메뉴' });
-  await expect(nav.getByRole('link')).toHaveCount(30);
+  await expect(nav.getByRole('link')).toHaveCount(34);
   await expect(nav.locator('[aria-current="page"]')).toHaveAttribute('href', '/admin/trips');
   await expect(rail).toHaveCSS('width', '256px');
   await expect(page.locator(MENU_BUTTON)).toBeHidden();
@@ -139,7 +139,7 @@ test('공통 Admin 셸: 모바일 메뉴는 좌측 drawer로 접힌다', async (
   await expect.poll(async () => (await drawer.boundingBox())?.x).toBe(0);
   expect((await drawer.boundingBox())?.width ?? 0).toBeLessThanOrEqual(280);
   const nav = drawer.getByRole('navigation', { name: '관리자 주요 메뉴' });
-  await expect(nav.getByRole('link')).toHaveCount(30);
+  await expect(nav.getByRole('link')).toHaveCount(34);
   await expect(nav.locator('[aria-current="page"]')).toHaveAttribute('href', '/admin/trips');
   // drawer는 Portal이라 `[data-pv-surface='admin']` 밖이지만 같은 PinVi 토큰을 받는다.
   expect(

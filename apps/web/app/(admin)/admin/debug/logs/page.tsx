@@ -14,6 +14,7 @@ import {
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@kor-travel/ui/tabs';
 import { useRouter } from 'next/navigation';
 import { useRef, useState } from 'react';
+import { opsNavLabel } from '@kor-travel/ui/ops';
 import { AdminPage } from '@/components/admin/AdminPage';
 import { MapLogs } from '@/components/admin/MapLogs';
 import { fetchLogs, getOpsTicket, opsLiveUrl, pollOps, requestHref } from '@/lib/admin-ops';
@@ -65,7 +66,7 @@ export default function AdminDebugLogsPage() {
   });
 
   return (
-    <AdminPage title="디버그 로그">
+    <AdminPage title={opsNavLabel('logs')}>
       <RequestExplorer
         className="mb-4"
         onOpen={(id) => router.push(requestHref(id, tab === 'map' ? 'map' : undefined))}

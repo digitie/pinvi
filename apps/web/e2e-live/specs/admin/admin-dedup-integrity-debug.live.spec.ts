@@ -104,7 +104,7 @@ test.describe('ADM dedup / integrity / debug (read-only)', () => {
     const system = waitForGet(page, /\/admin\/ops\/logs\?/);
     await page.goto('/admin/debug/logs');
     const requestId = (await system).headers()['x-request-id'];
-    await expect(page.getByRole('heading', { name: '디버그 로그' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: '로그·요청 타임라인' })).toBeVisible();
 
     const filtered = waitForGet(page, /\/admin\/ops\/logs\?(?=.*min_level=ERROR)(?=.*q=timeout)/);
     await page.getByLabel('검색', { exact: true }).fill('timeout');
@@ -131,7 +131,7 @@ test.describe('ADM dedup / integrity / debug (read-only)', () => {
 
   test('ADM-027 API call log page filters by provider', async ({ page }) => {
     await page.goto('/admin/api-calls');
-    await expect(page.getByRole('heading', { name: 'API 호출 로그' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'API 호출' })).toBeVisible();
     await page.getByTestId('admin-api-calls-provider').fill('kor_travel_map');
     const res = waitForGet(
       page,
