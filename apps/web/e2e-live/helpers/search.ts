@@ -3,7 +3,15 @@
  * Everything here is written against the shared `../helpers/live` contract (SPEC.md §Helpers) plus the
  * real PinVi UI (apps/web/components/map/MapSearchBox.tsx, FeatureMapView.tsx, FeatureDetail*.tsx).
  */
-import { expect, test, type Locator, type Page, type Response, type TestInfo } from '@playwright/test';
+import {
+  expect,
+  test,
+  type Locator,
+  type Page,
+  type Request,
+  type Response,
+  type TestInfo,
+} from '@playwright/test';
 import { isMobile, shot } from './live';
 
 // ──────────────────────────────── project / viewport ────────────────────────────────
@@ -211,6 +219,13 @@ export async function runSearch(
   };
 }
 
+/** Assertion message context for an empty/odd result — says whether Map (`features`) was degraded. */
+export function searchDiagnostics(out: SearchOutcome): string {
+  return `status=${out.status} degraded=[${out.degraded.join(',')}] rows=${out.rows.length} (${[
+    ...new Set(out.rows.map((r) => r.source)),
+  ].join(',')}) ${out.elapsedMs}ms`;
+}
+
 export function featureRows(rows: SearchRow[]): SearchRow[] {
   return rows.filter((r) => r.source === 'feature');
 }
@@ -292,7 +307,7 @@ export async function searchPickOpenDetail(
 ): Promise<{ outcome: SearchOutcome; picked: SearchRow; card: DetailCard; elapsedMs: number }> {
   const outcome = await runSearch(page, q);
   const picked = outcome.rows.find(pick);
-  if (!picked) throw new Error(`no search row matched for q=${q}`);
+  if (!picked) throw new Error(`no search row matched for q=${q}: ${searchDiagnostics(outcome)}`);
   const index = outcome.rows.indexOf(picked);
   await searchRows(page).nth(index).getByRole('button').first().click();
   const { card, elapsedMs } = await openDetailFromPopup(page);
@@ -376,20 +391,65 @@ export async function gotoExplore(page: Page): Promise<Response> {
   return res;
 }
 
-/** Scroll-wheel zoom on the canvas centre; positive steps zoom out, negative zoom in. Returns the next in-bounds response. */
+/**
+ * Scroll-wheel zoom on the canvas centre; positive steps zoom out, negative zoom in. Returns the **last** in-bounds
+ * response of the gesture (null if the viewport cache served every step).
+ *
+ * A multi-step wheel fires several moveends — the first in-bounds response is an intermediate zoom, and the request
+ * for the settled viewport may start only after it (SRCH-043 2026-12-12: `feature-map-loading` was hidden between the
+ * two requests, so the test counted the intermediate zoom-13 clusters while the street-zoom request was in flight).
+ * Wait until every in-bounds request started during the gesture has finished and none started for `SETTLE_QUIET_MS`.
+ */
+const SETTLE_QUIET_MS = 1_500;
+
 export async function wheelZoom(page: Page, steps: number): Promise<Response | null> {
   const box = await explore.canvas(page).boundingBox();
   if (!box) throw new Error('map canvas has no bounding box');
   const cx = box.x + box.width / 2;
   const cy = box.y + box.height / 2;
   await page.mouse.move(cx, cy);
-  const next = page.waitForResponse(isInBoundsResponse, { timeout: 30_000 }).catch(() => null);
-  const dir = Math.sign(steps);
-  for (let i = 0; i < Math.abs(steps); i += 1) {
-    await page.mouse.wheel(0, dir * 400);
-    await page.waitForTimeout(120);
+  const pending = new Set<Request>();
+  let lastActivity = Date.now();
+  const gesture: { latest?: Request } = {};
+  const onRequest = (req: Request) => {
+    if (req.method() !== 'GET' || !new URL(req.url()).pathname.endsWith('/features/in-bounds')) return;
+    pending.add(req);
+    gesture.latest = req;
+    lastActivity = Date.now();
+  };
+  const onDone = (req: Request) => {
+    if (pending.delete(req)) lastActivity = Date.now();
+  };
+  page.on('request', onRequest);
+  page.on('requestfinished', onDone);
+  page.on('requestfailed', onDone);
+  try {
+    const dir = Math.sign(steps);
+    for (let i = 0; i < Math.abs(steps); i += 1) {
+      await page.mouse.wheel(0, dir * 400);
+      await page.waitForTimeout(120);
+    }
+    lastActivity = Date.now();
+    const deadline = Date.now() + 30_000;
+    while (pending.size > 0 || Date.now() - lastActivity < SETTLE_QUIET_MS) {
+      if (Date.now() >= deadline) throw new Error(`wheel zoom did not settle: ${pending.size} pending`);
+      await page.waitForTimeout(100);
+    }
+  } finally {
+    page.off('request', onRequest);
+    page.off('requestfinished', onDone);
+    page.off('requestfailed', onDone);
   }
-  return next;
+  await explore.loading(page).waitFor({ state: 'hidden', timeout: 5000 });
+  if (await explore.error(page).isVisible()) throw new Error('map failed after wheel zoom');
+  if (!gesture.latest) return null;
+  // A cache hit may abort the previous viewport without issuing another GET.
+  const source = await page.getByTestId('feature-map').getAttribute('data-viewport-source');
+  if (source === 'cache') return null;
+  if (gesture.latest.failure()) throw new Error('final in-bounds request failed');
+  const response = await gesture.latest.response();
+  if (!response?.ok()) throw new Error('final in-bounds response missing or unsuccessful');
+  return response;
 }
 
 /** Drag the map by (dx, dy) pixels. Returns the next in-bounds response (null if viewport cache served it). */

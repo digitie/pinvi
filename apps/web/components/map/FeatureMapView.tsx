@@ -258,7 +258,8 @@ function useFeatureMapViewModel({
 
   // 최소 1회 조회가 끝났는지 — 조회 전에는 "표시할 장소가 없습니다"라고 단언하지 않는다
   // (지도 키 미설정·초기화 실패 시 지도 fallback과 모순되는 문구가 겹쳐 떴다, T-316 리뷰 P2).
-  const [loaded, setLoaded] = useState(false);
+  const [viewportSource, setViewportSource] = useState<'cache' | 'network' | null>(null);
+  const loaded = viewportSource !== null;
 
   // 분류 칩(2026-11-29 kind, 2026-12-01 장소 세부 분류 — OR). 상태·상태 줄은 여행 지도와 같은 훅이다 — 조회는
   // 실효 쿼리(`filterQueryRef`)로 하고, 칩이 실효 쿼리를 바꾸면 곧바로 다시 조회한다(같은 쿼리면 부르지 않는다).
@@ -292,7 +293,7 @@ function useFeatureMapViewModel({
       settleClusterZoom(shownPlaceCount(cachedPoints), zoomToken);
       setError(null);
       setLoading(false);
-      setLoaded(true);
+      setViewportSource('cache');
       return;
     }
 
@@ -315,7 +316,7 @@ function useFeatureMapViewModel({
       setPoints(nextPoints);
       settleClusterZoom(shownPlaceCount(nextPoints), zoomToken);
       setError(null);
-      setLoaded(true);
+      setViewportSource('network');
     } catch (err) {
       if (isAbortError(err) || requestId !== latestRequest.current) return;
       // 실패 — 기다리던 확대 알림을 지워 나중의 보통 이동이 "확대됨"을 알리지 않게 한다.
@@ -737,6 +738,7 @@ function useFeatureMapViewModel({
     zoomAnnouncement,
     handleViewportChange,
     loaded,
+    viewportSource,
     loading,
     mapRef,
     myLocation,
@@ -826,7 +828,7 @@ function FeatureMapViewView0({ viewModel }: { viewModel: FeatureMapViewView0Mode
     // (사슬이 끊기면 content 높이로 붕괴한다, T-316 리뷰 P1).
     // 전체 화면 지도(소유자 요청 2026-11-17 "지도도 전체화면으로"): 테두리·둥근 모서리·최소 높이 상자 없이
     // 셸이 내준 자리를 지도가 다 쓰고, 검색·레이어·내 위치는 지도 위 오버레이다.
-    <div className={`flex min-h-0 flex-col ${className ?? ''}`} data-testid="feature-map">
+    <div className={`flex min-h-0 flex-col ${className ?? ''}`} data-testid="feature-map" data-viewport-source={viewModel.viewportSource}>
       <div
         className="flex min-h-0 flex-1 flex-col overflow-hidden bg-canvas"
         data-testid="feature-map-frame"
