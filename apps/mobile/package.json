@@ -1,6 +1,7 @@
 {
   "name": "@pinvi/mobile",
   "version": "0.1.0",
+  "license": "GPL-3.0-or-later",
   "private": true,
   "description": "Pinvi 모바일 앱 (Expo SDK 58 / Dev Client / RN New Architecture). Next.js 웹과 @pinvi/* 공용 패키지를 공유한다 (ADR-011 / ADR-041 / ADR-043). Sprint M-1 활성화됨(root workspaces 등록 + 설치). 절차는 README.md.",
   "main": "expo-router/entry",

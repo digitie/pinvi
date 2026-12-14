@@ -1,6 +1,7 @@
 {
   "name": "@pinvi/state",
   "version": "0.1.0",
+  "license": "GPL-3.0-or-later",
   "private": true,
   "description": "Pinvi Zustand store 공용 — storage adapter 주입형 (localStorage / AsyncStorage).",
   "type": "module",

@@ -1,6 +1,7 @@
 {
   "name": "@pinvi/api-client",
   "version": "0.1.0",
+  "license": "GPL-3.0-or-later",
   "private": true,
   "description": "Pinvi API 공용 클라이언트 — fetch wrapper + TanStack Query keys. Next.js / Expo 공유.",
   "type": "module",

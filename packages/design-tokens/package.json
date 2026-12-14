@@ -1,6 +1,7 @@
 {
   "name": "@pinvi/design-tokens",
   "version": "0.1.0",
+  "license": "GPL-3.0-or-later",
   "private": true,
   "description": "Pinvi 디자인 토큰 — Airbnb 톤 + 16색 마커 팔레트 + Tailwind preset",
   "type": "module",

@@ -1,6 +1,7 @@
 {
   "name": "@pinvi/hooks",
   "version": "0.1.0",
+  "license": "GPL-3.0-or-later",
   "private": true,
   "description": "Pinvi 공용 React hook (Next.js / Expo 호환).",
   "type": "module",

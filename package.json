@@ -2,6 +2,7 @@
   "name": "pinvi",
   "private": true,
   "version": "0.1.0",
+  "license": "GPL-3.0-or-later",
   "description": "Pinvi v2 — 한국 여행 계획·기록·공유 애플리케이션",
   "workspaces": [
     "apps/web",

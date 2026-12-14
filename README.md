@@ -244,4 +244,6 @@ npm --workspace apps/web run lint && npm --workspace apps/web run typecheck
 
 ## 라이선스
 
-별도 명시 전까지 비공개(사내). `LICENSE`는 v2 코드 작성 단계 진입 시 결정.
+Pinvi는 공개 저장소다. 직접 작성한 코드는 [GNU GPL 버전 3](LICENSE) 또는
+이후 버전(`GPL-3.0-or-later`)에 따라 수정·재배포할 수 있다.
+기존 API의 MIT 허가 범위, 이식 코드와 외부 자료의 조건, 연락처는 [NOTICE](NOTICE)에 있다.
