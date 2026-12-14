@@ -1,4 +1,5 @@
-import { expect, test } from './fixtures';
+import { expectCallTimeline, expectInboundCall } from '@kor-travel/ui/ops-browser-test';
+import { expect, test, type Page } from './fixtures';
 
 const adminUser = {
   user_id: '77777777-7777-4777-8777-777777777777',
@@ -99,18 +100,19 @@ const systemLog = {
   created_at: '2026-06-12T00:02:00+09:00',
 };
 
+const timelineRequestId = '11111111-2222-4333-8444-555555555555';
 const apiCallLog = {
   log_id: 'api-1',
   method: 'GET',
-  path: '/v1/features/search',
+  path: '/v1/features/search?key=private-query#private-fragment',
+  actor: 'private-actor',
+  body: 'private-body',
   status_code: 503,
   duration_ms: 742,
-  request_id: 'req-1',
+  request_id: timelineRequestId,
   error_code: 'UPSTREAM_TIMEOUT',
   created_at: '2026-06-12T00:02:01+09:00',
 };
-
-const timelineRequestId = '11111111-2222-4333-8444-555555555555';
 
 const requestTimeline = {
   request_id: timelineRequestId,
@@ -360,7 +362,7 @@ test('정합성 페이지가 issue/report와 각각의 필터 query를 표시한
   expect(appIssueUrl.searchParams.get('source')).toBe('pinvi_app');
 });
 
-test('디버그 로그에서 Map 요청을 필터링하고 요청 타임라인을 연다', async ({ page }) => {
+async function mockMapRequests(page: Page) {
   const seenApiUrls: string[] = [];
   await page.route(
     (url) => url.port === '12801' && url.pathname === '/admin/ops/logs',
@@ -394,6 +396,28 @@ test('디버그 로그에서 Map 요청을 필터링하고 요청 타임라인�
     },
   );
 
+  return seenApiUrls;
+}
+
+for (const width of [320, 390, 1440]) {
+  test('Map 인바운드 요청 JSON과 같은 요청의 타임라인 ' + width, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await mockMapRequests(page);
+    await page.goto('/admin/debug/logs');
+    await page.getByRole('tab', { name: 'Map', exact: true }).click();
+    const href = '/admin/debug/request/' + timelineRequestId + '?app=map';
+    const link = await expectInboundCall(page, {
+      requestId: timelineRequestId,
+      href,
+      expected: '/v1/features/search',
+      forbidden: /private-(query|fragment|actor|body)/,
+    });
+    await expectCallTimeline(page, link, href, 'kor_travel_map API call');
+  });
+}
+
+test('디버그 로그에서 Map 요청을 필터링하고 요청 타임라인을 연다', async ({ page }) => {
+  const seenApiUrls = await mockMapRequests(page);
   await page.goto('/admin/debug/logs');
   await page.getByRole('tab', { name: 'Map', exact: true }).click();
   await expect(page.getByText(systemLog.message)).toBeVisible();

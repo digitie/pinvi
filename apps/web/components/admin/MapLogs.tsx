@@ -1,6 +1,7 @@
 'use client';
 
 import {
+  createOpsInboundReader,
   CursorPager,
   InboundRequestTable,
   OpsListError,
@@ -105,7 +106,7 @@ export function MapLogs() {
     };
   };
   const requests = useOpsCursorList(
-    fetchInbound,
+    createOpsInboundReader(fetchInbound, { allowMissingRequestId: true }),
     {},
     {
       filterKey: JSON.stringify([method.trim(), path.trim(), status]),
@@ -143,7 +144,7 @@ export function MapLogs() {
         refreshKey={refreshKey}
         requestHref={mapRequestHref}
       />
-      <section aria-label="Map API 요청">
+      <section aria-label="Map API 요청" data-slot="ops-call-explorer">
         <FilterBar>
           <FilterField label="메서드" htmlFor="map-log-method">
             <Input
