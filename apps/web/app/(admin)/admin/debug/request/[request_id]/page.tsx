@@ -1,20 +1,30 @@
 'use client';
 
 import { RequestTimeline } from '@kor-travel/ui/ops';
-import { useQuery } from '@tanstack/react-query';
+import { QueryClient, useQuery } from '@tanstack/react-query';
 import Link from 'next/link';
 import { useParams, useSearchParams } from 'next/navigation';
-import { Suspense } from 'react';
+import { Suspense, useState } from 'react';
 import { AdminPage } from '@/components/admin/AdminPage';
 import { fetchTimeline } from '@/lib/admin-ops';
 
 function TimelineContent() {
   const { request_id: requestId } = useParams<{ request_id: string }>();
   const includeMap = useSearchParams().get('app') === 'map';
-  const timeline = useQuery({
-    queryKey: ['admin', 'ops', 'timeline', requestId, includeMap],
-    queryFn: ({ signal }) => fetchTimeline(requestId, signal, includeMap),
-  });
+  // 세션 경계가 상세 화면을 닫으면 이전 계정의 조회 결과도 함께 폐기한다.
+  const [details] = useState(
+    () =>
+      new QueryClient({
+        defaultOptions: { queries: { gcTime: 0, retry: false } },
+      }),
+  );
+  const timeline = useQuery(
+    {
+      queryKey: ['admin', 'ops', 'timeline', requestId, includeMap],
+      queryFn: ({ signal }) => fetchTimeline(requestId, signal, includeMap),
+    },
+    details,
+  );
 
   return (
     <AdminPage

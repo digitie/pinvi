@@ -1,7 +1,9 @@
 import type { OpsLogQuery, OpsLogRecord } from '@kor-travel/ui/ops';
 import { beforeEach, expect, it, vi } from 'vitest';
 
-import { createLogReader } from '@/lib/admin-log-console';
+import { createOpsLogAdapter } from '@kor-travel/ui/ops';
+import { fetchTimeline } from '@/lib/admin-ops';
+import { createLogReader, loadTimeline } from '@/lib/admin-log-console';
 
 const read = vi.hoisted(() => vi.fn());
 vi.mock('@/lib/admin-ops', () => ({
@@ -116,4 +118,31 @@ it('가린 값으로 검색해 비공개 문자열로 행의 존재를 추측할
   expect((await load({ ...filters, q: 'hidden418' }, signal)).data.items).toHaveLength(0);
   const masked = await load({ ...filters, q: 'redacted' }, signal);
   expect(masked.data.items[0]?.message).toBe('https://example.test/?token=[REDACTED]');
+});
+
+it('Map 저장 행과 PinVi 요청이 섞인 타임라인도 응답 요청 ID를 검증한다', async () => {
+  const id = '12345678-1234-4567-8123-123456789abc';
+  const reader = createOpsLogAdapter({ loadLogs: createLogReader(), loadTimeline });
+  const request = {
+    at: meta.generated_at,
+    app: 'pinvi',
+    kind: 'request' as const,
+    ref: id,
+    summary: '요청',
+  };
+  const items = [
+    request,
+    { ...request, app: 'map', ref: 'map-row' },
+    { ...request, app: 'map', kind: 'call' as const, ref: 'call-id' },
+  ];
+  vi.mocked(fetchTimeline).mockResolvedValueOnce({ data: { request_id: id, items }, meta });
+  const page = await reader.loadTimeline(id, signal);
+  expect(page.data.items.map((row) => row.ref)).toEqual([id, id, 'call-id']);
+  vi.mocked(fetchTimeline).mockResolvedValueOnce({ data: { request_id: 'other', items }, meta });
+  await expect(reader.loadTimeline(id, signal)).rejects.toThrow();
+  vi.mocked(fetchTimeline).mockResolvedValueOnce({
+    data: { request_id: id, items: [{ ...request, ref: 'other' }] },
+    meta,
+  });
+  await expect(reader.loadTimeline(id, signal)).rejects.toThrow();
 });
