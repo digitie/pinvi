@@ -1,30 +1,21 @@
 'use client';
 
 import { RequestTimeline } from '@kor-travel/ui/ops';
-import { QueryClient, useQuery } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import Link from 'next/link';
 import { useParams, useSearchParams } from 'next/navigation';
-import { Suspense, useState } from 'react';
+import { Suspense } from 'react';
+import { AdminQueryProvider } from '@/components/admin/AdminQueryProvider';
 import { AdminPage } from '@/components/admin/AdminPage';
 import { fetchTimeline } from '@/lib/admin-ops';
 
 function TimelineContent() {
   const { request_id: requestId } = useParams<{ request_id: string }>();
   const includeMap = useSearchParams().get('app') === 'map';
-  // 세션 경계가 상세 화면을 닫으면 이전 계정의 조회 결과도 함께 폐기한다.
-  const [details] = useState(
-    () =>
-      new QueryClient({
-        defaultOptions: { queries: { gcTime: 0, retry: false } },
-      }),
-  );
-  const timeline = useQuery(
-    {
-      queryKey: ['admin', 'ops', 'timeline', requestId, includeMap],
-      queryFn: ({ signal }) => fetchTimeline(requestId, signal, includeMap),
-    },
-    details,
-  );
+  const timeline = useQuery({
+    queryKey: ['admin', 'ops', 'timeline', requestId, includeMap],
+    queryFn: ({ signal }) => fetchTimeline(requestId, signal, includeMap),
+  });
 
   return (
     <AdminPage
@@ -52,7 +43,10 @@ export default function AdminRequestTimelinePage() {
         </AdminPage>
       }
     >
-      <TimelineContent />
+      {/* 경계가 상세 화면을 닫을 때 계정별 조회 캐시도 함께 폐기한다. */}
+      <AdminQueryProvider>
+        <TimelineContent />
+      </AdminQueryProvider>
     </Suspense>
   );
 }
