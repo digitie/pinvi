@@ -94,3 +94,26 @@ it('검색과 탭 전환에는 받은 표본을 활용하고 명시적 새로고
   await load(query, signal);
   expect(read).toHaveBeenCalledTimes(7);
 });
+
+it('잘못된 위치와 필터가 달라진 표본 커서를 거부한다', async () => {
+  const load = createLogReader();
+  await load(query, signal);
+  for (const cursor of ['-1', '01', '1.5', '99', 'NaN']) {
+    await expect(load({ ...query, cursor }, signal)).rejects.toThrow();
+  }
+  await expect(load({ ...query, q: '다른 검색', cursor: '1' }, signal)).rejects.toThrow();
+});
+
+it('가린 값으로 검색해 비공개 문자열로 행의 존재를 추측할 수 없다', async () => {
+  read.mockResolvedValue({
+    data: {
+      items: [{ ...row('system', '08:53:00'), message: 'https://example.test/?token=hidden418' }],
+    },
+    meta,
+  });
+  const load = createLogReader();
+  const filters = { ...query, source: 'system' as const };
+  expect((await load({ ...filters, q: 'hidden418' }, signal)).data.items).toHaveLength(0);
+  const masked = await load({ ...filters, q: 'redacted' }, signal);
+  expect(masked.data.items[0]?.message).toBe('https://example.test/?token=[REDACTED]');
+});

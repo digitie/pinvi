@@ -44,7 +44,8 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { redirect, usePathname, useRouter } from 'next/navigation';
-import { Fragment, useState, type ReactNode } from 'react';
+import { useCallback, useState, type ReactNode } from 'react';
+import { OpsSessionBoundary } from '@kor-travel/ui/ops';
 // 좌측 메뉴 이동 중 RSC/client transition 실패가 Next 기본 오류 화면으로 새지 않도록
 // document navigation으로 이동한다 (kor-travel-geo T-278 이식).
 import { DocumentNavLink } from '@/components/navigation/DocumentNavLink';
@@ -191,6 +192,29 @@ function adminLoginDestination(
   return null;
 }
 
+const logoutEvent = 'pinvi.admin.logout';
+
+function subscribeLogout(invalidate: () => void) {
+  const onStorage = (event: StorageEvent) => {
+    if (event.key === logoutEvent) invalidate();
+  };
+  window.addEventListener(logoutEvent, invalidate);
+  window.addEventListener('storage', onStorage);
+  return () => {
+    window.removeEventListener(logoutEvent, invalidate);
+    window.removeEventListener('storage', onStorage);
+  };
+}
+
+function notifyLogout() {
+  window.dispatchEvent(new Event(logoutEvent));
+  try {
+    localStorage.setItem(logoutEvent, String(Date.now()));
+  } catch {
+    // 저장소가 차단된 탭도 복귀 시 서버에서 권한을 다시 확인한다.
+  }
+}
+
 function useAdminGuardModel({ children }: { children: ReactNode }) {
   const router = useRouter();
   const queryClient = useQueryClient();
@@ -220,6 +244,7 @@ function useAdminGuardModel({ children }: { children: ReactNode }) {
     setLogoutError(null);
     try {
       await authApi(apiClient).logout();
+      notifyLogout();
       queryClient.clear();
       router.replace('/admin/login');
     } catch {
@@ -291,6 +316,22 @@ type AdminGuardView4Model = Extract<
 >;
 function AdminGuardView4({ viewModel }: { viewModel: AdminGuardView4Model }) {
   const { children, loggingOut, logout, logoutError, me, pathname } = viewModel;
+  const client = useQueryClient();
+  const verify = useCallback(
+    async (signal: AbortSignal) => {
+      const current = await client.fetchQuery({
+        queryKey: queryKeys.admin.me(),
+        queryFn: () => authApi(apiClient).me(),
+        staleTime: 0,
+        retry: false,
+      });
+      signal.throwIfAborted();
+      return current && canReadOps(current.roles)
+        ? JSON.stringify([current.user_id, current.roles])
+        : null;
+    },
+    [client],
+  );
   const permitted = canReadOps(me.roles);
   const selected = opsItem(pathname);
   const navTitle = permitted && selected ? selected : adminNavTitle(pathname);
@@ -335,8 +376,14 @@ function AdminGuardView4({ viewModel }: { viewModel: AdminGuardView4Model }) {
       {permitted && pathname === '/admin' && <OpsHomeLink />}
       {selected && !permitted ? (
         <p role="alert">운영 콘솔 조회 권한이 없습니다.</p>
-      ) : selected?.id === 'ops-logs' ? (
-        <Fragment key={JSON.stringify([me.user_id, me.roles])}>{children}</Fragment>
+      ) : selected?.id === 'ops-logs' || selected?.id === 'ops-calls' ? (
+        <OpsSessionBoundary
+          scopeKey={JSON.stringify([me.user_id, me.roles])}
+          verify={verify}
+          subscribe={subscribeLogout}
+        >
+          {children}
+        </OpsSessionBoundary>
       ) : (
         children
       )}

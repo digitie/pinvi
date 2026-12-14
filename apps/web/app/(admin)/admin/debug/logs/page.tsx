@@ -4,7 +4,8 @@ import {
   createOpsLogTailFeed,
   LogExplorer,
   OpsLogConsole,
-  OpsListError,
+  OpsLiveRejection,
+  createOpsLogAdapter,
   RequestExplorer,
   logTailFilter,
   type OpsLogSnapshot,
@@ -23,19 +24,18 @@ import { fetchLogs, getOpsTicket, opsLiveUrl, pollOps, requestHref } from '@/lib
 import { createLogReader, loadTimeline } from '@/lib/admin-log-console';
 
 function LogConsole() {
-  const [loadLogs] = useState(createLogReader);
+  const [reader] = useState(() =>
+    createOpsLogAdapter(
+      { loadLogs: createLogReader(), loadTimeline },
+      { requireFirstCursor: true },
+    ),
+  );
   return (
-    <>
-      <p className="text-sm text-muted">
-        최소 수준을 적용한 뒤 시스템·감사·요청별 최신 100건에서 기간과 검색어를 확인합니다. 실행
-        탭은 실행 ID가 있는 시스템 로그만 보여줍니다.
-      </p>
-      <OpsLogConsole
-        loadLogs={loadLogs}
-        loadTimeline={loadTimeline}
-        requestNote="요청 기록은 서버에 저장된 표본입니다. 요청 ID를 입력하고 Enter를 누르면 목록 밖의 요청도 조회합니다."
-      />
-    </>
+    <OpsLogConsole
+      {...reader}
+      scopeNote="최소 수준을 적용한 뒤 시스템·감사·요청별 최신 100건에서 기간과 검색어를 확인합니다. 실행 탭은 실행 ID가 있는 시스템 로그만 보여줍니다."
+      requestNote="요청 기록은 서버에 저장된 표본입니다. 요청 ID를 입력하고 Enter를 누르면 목록 밖의 요청도 조회합니다."
+    />
   );
 }
 
@@ -77,7 +77,7 @@ export default function AdminDebugLogsPage() {
     onEvent: (_name, event) => feed.push(event),
     onReset: (name, reason, resume) => {
       if (reason.startsWith('error:')) {
-        setLiveError(reason.slice('error:'.length));
+        setLiveError(reason);
         return;
       }
       resumeLog.current = { name, resume };
@@ -110,10 +110,12 @@ export default function AdminDebugLogsPage() {
         </TabsContent>
         <TabsContent value="pinvi">
           {liveError && (
-            <OpsListError
-              message={`실시간 로그 구독에 실패했습니다 (${liveError}).`}
-              onRetry={restart}
-            />
+            <div>
+              <OpsLiveRejection reason={liveError} />
+              <button type="button" onClick={restart}>
+                다시 연결
+              </button>
+            </div>
           )}
           <LogExplorer
             key={refreshKey}

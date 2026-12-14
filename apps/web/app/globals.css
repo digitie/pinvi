@@ -13,6 +13,7 @@
 @import '@pinvi/design-tokens/theme.css';
 @import '@kor-travel/ui/dagster.css';
 @import '@kor-travel/ui/ops-log-console.css';
+@import '@kor-travel/ui/ops-call-explorer.css';
 @source '../node_modules/@kor-travel/ui/dist';
 @source '../../../node_modules/@kor-travel/ui/dist';
 
@@ -430,4 +431,11 @@ body {
   --radius-md: var(--radius-control);
   --radius-lg: var(--radius-panel);
   --radius-xl: var(--radius-panel);
+}
+
+/* Common #173을 포함한 버전 채택 시 제거한다. 재조회에 실패해도 기존 행은 보인다. */
+[data-slot='ops-call-explorer']
+  [data-slot='ops-list-error']
+  + div:has([data-slot='ops-outbound-call-table'] [data-slot='empty']) {
+  display: none;
 }
