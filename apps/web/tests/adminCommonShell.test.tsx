@@ -193,3 +193,15 @@ it('CPO 단독 역할에는 운영 메뉴와 직행 본문을 노출하지 않�
   expect(screen.queryByText('사용자 관리')).not.toBeInTheDocument();
   expect(screen.getByRole('alert')).toHaveTextContent('조회 권한이 없습니다');
 });
+
+it.each(['/admin/debug/logs', '/admin/api-calls'])(
+  '다른 탭에서 로그아웃하면 %s의 상세도 비운다',
+  async (pathname) => {
+    mocks.pathname = pathname;
+    await open();
+    await screen.findByRole('heading', { name: '사용자 관리' });
+    window.dispatchEvent(new StorageEvent('storage', { key: 'pinvi.admin.logout' }));
+    await waitFor(() => expect(screen.queryByRole('heading', { name: '사용자 관리' })).toBeNull());
+    expect(await screen.findByText(/세션 또는 권한을 확인할 수 없습니다/)).toBeVisible();
+  },
+);

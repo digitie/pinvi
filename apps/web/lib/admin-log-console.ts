@@ -1,3 +1,4 @@
+import { redactText } from '@kor-travel/ui/ops';
 import type {
   OpsLogConsoleProps,
   OpsLogQuery,
@@ -7,8 +8,14 @@ import type {
 
 import { fetchLogRecords, fetchTimeline } from '@/lib/admin-ops';
 
-export const loadTimeline: OpsLogConsoleProps['loadTimeline'] = (id, signal) =>
-  fetchTimeline(id, signal, false);
+export const loadTimeline: OpsLogConsoleProps['loadTimeline'] = async (id, signal) => {
+  const { data, meta } = await fetchTimeline(id, signal, false);
+  // Map 연계 요청은 자동 병합된다. Map의 요청 행 ref만 저장 행 ID에서 요청 ID로 바꾼다.
+  const items = data.items.map((item) =>
+    item.kind === 'request' && item.app === 'map' ? { ...item, ref: data.request_id } : item,
+  );
+  return { data: { ...data, items }, meta };
+};
 
 type StoredSource = Exclude<OpsLogRecord['source'], 'run'>;
 const stored: StoredSource[] = ['system', 'audit', 'request'];
@@ -56,7 +63,12 @@ async function sample(query: OpsLogQuery, signal: AbortSignal) {
     statuses.push(...(page.meta.sources ?? []));
     for (const row of page.data.items) {
       if (row.source !== name) continue;
-      rows.push(row);
+      rows.push({
+        ...row,
+        message: redactText(row.message),
+        logger: row.logger && redactText(row.logger),
+        event: row.event && redactText(row.event),
+      });
     }
   }
   if (!meta) throw new Error('로그 원천 조회 실패');
@@ -83,7 +95,13 @@ export function createLogReader(): OpsLogConsoleProps['loadLogs'] {
   let previous = '';
   return async (query, signal) => {
     signal.throwIfAborted();
-    const key = JSON.stringify([query.source, query.minutes, query.min_level, query.q]);
+    const key = JSON.stringify([
+      query.source,
+      query.minutes,
+      query.min_level,
+      query.q,
+      query.page_size,
+    ]);
     if (!query.cursor) {
       const needs = query.source === 'run' ? 'system' : query.source;
       const refresh = key === previous;
@@ -111,6 +129,15 @@ export function createLogReader(): OpsLogConsoleProps['loadLogs'] {
       (row) => selected(row, query.source) && Date.parse(row.at) >= since && matches(row, term),
     );
     const start = Number(query.cursor ?? 0);
+    if (
+      !Number.isSafeInteger(start) ||
+      start < 0 ||
+      (query.cursor != null && String(start) !== query.cursor) ||
+      start % query.page_size !== 0 ||
+      (start > 0 && start >= items.length)
+    ) {
+      throw new Error('로그 조회 위치가 올바르지 않습니다.');
+    }
     const end = start + query.page_size;
     return {
       data: { items: items.slice(start, end), first_cursor: '0' },

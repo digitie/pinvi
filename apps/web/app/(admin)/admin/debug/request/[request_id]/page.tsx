@@ -5,6 +5,7 @@ import { useQuery } from '@tanstack/react-query';
 import Link from 'next/link';
 import { useParams, useSearchParams } from 'next/navigation';
 import { Suspense } from 'react';
+import { AdminQueryProvider } from '@/components/admin/AdminQueryProvider';
 import { AdminPage } from '@/components/admin/AdminPage';
 import { fetchTimeline } from '@/lib/admin-ops';
 
@@ -42,7 +43,10 @@ export default function AdminRequestTimelinePage() {
         </AdminPage>
       }
     >
-      <TimelineContent />
+      {/* 경계가 상세 화면을 닫을 때 계정별 조회 캐시도 함께 폐기한다. */}
+      <AdminQueryProvider>
+        <TimelineContent />
+      </AdminQueryProvider>
     </Suspense>
   );
 }
