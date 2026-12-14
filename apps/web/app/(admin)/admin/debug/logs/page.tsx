@@ -3,6 +3,7 @@
 import {
   createOpsLogTailFeed,
   LogExplorer,
+  OpsLogConsole,
   OpsListError,
   RequestExplorer,
   logTailFilter,
@@ -19,12 +20,31 @@ import { AdminPage } from '@/components/admin/AdminPage';
 import { MapLogs } from '@/components/admin/MapLogs';
 import { fetchLogs, getOpsTicket, opsLiveUrl, pollOps, requestHref } from '@/lib/admin-ops';
 
+import { createLogReader, loadTimeline } from '@/lib/admin-log-console';
+
+function LogConsole() {
+  const [loadLogs] = useState(createLogReader);
+  return (
+    <>
+      <p className="text-sm text-muted">
+        최소 수준을 적용한 뒤 시스템·감사·요청별 최신 100건에서 기간과 검색어를 확인합니다. 실행
+        탭은 실행 ID가 있는 시스템 로그만 보여줍니다.
+      </p>
+      <OpsLogConsole
+        loadLogs={loadLogs}
+        loadTimeline={loadTimeline}
+        requestNote="요청 기록은 서버에 저장된 표본입니다. 요청 ID를 입력하고 Enter를 누르면 목록 밖의 요청도 조회합니다."
+      />
+    </>
+  );
+}
+
 const logSubscriptionName = (filters: OpsLogFilters) =>
   `logs-${filters.source}-${filters.min_level ?? 'all'}`;
 
 export default function AdminDebugLogsPage() {
   const router = useRouter();
-  const [tab, setTab] = useState('pinvi');
+  const [tab, setTab] = useState('console');
   const [feed] = useState(createOpsLogTailFeed);
   const [snapshot, setSnapshot] = useState<OpsLogSnapshot | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
@@ -67,10 +87,12 @@ export default function AdminDebugLogsPage() {
 
   return (
     <AdminPage title={opsNavLabel('logs')}>
-      <RequestExplorer
-        className="mb-4"
-        onOpen={(id) => router.push(requestHref(id, tab === 'map' ? 'map' : undefined))}
-      />
+      {tab !== 'console' && (
+        <RequestExplorer
+          className="mb-4"
+          onOpen={(id) => router.push(requestHref(id, tab === 'map' ? 'map' : undefined))}
+        />
+      )}
       <Tabs
         value={tab}
         onValueChange={(value) => {
@@ -79,9 +101,13 @@ export default function AdminDebugLogsPage() {
         }}
       >
         <TabsList>
-          <TabsTrigger value="pinvi">PinVi</TabsTrigger>
+          <TabsTrigger value="console">로그</TabsTrigger>
+          <TabsTrigger value="pinvi">실시간 로그</TabsTrigger>
           <TabsTrigger value="map">Map</TabsTrigger>
         </TabsList>
+        <TabsContent value="console">
+          <LogConsole />
+        </TabsContent>
         <TabsContent value="pinvi">
           {liveError && (
             <OpsListError

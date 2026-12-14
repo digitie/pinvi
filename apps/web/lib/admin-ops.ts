@@ -133,15 +133,18 @@ const timeline = z.object({
   ),
 });
 
+export const fetchLogRecords = async (
+  filters: Record<string, string | number | null | undefined>,
+  signal: AbortSignal,
+) => {
+  return readOps('/logs' + query(filters), z.object({ items: z.array(log) }), { signal });
+};
+
 export const fetchLogs = async (
   filters: Record<string, string | number | null | undefined>,
   signal: AbortSignal,
 ) => {
-  const { data, meta } = await readOps(
-    '/logs' + query(filters),
-    z.object({ items: z.array(log) }),
-    { signal },
-  );
+  const { data, meta } = await fetchLogRecords(filters, signal);
   return page(data.items, meta);
 };
 
