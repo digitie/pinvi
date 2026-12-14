@@ -66,6 +66,9 @@
 
 ## 정체성
 
+공개 저장소의 자체 코드에는 `GPL-3.0-or-later`를 적용한다. [LICENSE](LICENSE)와
+[NOTICE](NOTICE)를 따르고 이식 코드·외부 자료의 원래 허가와 출처 고지를 보존한다.
+
 본 저장소(GitHub 이름 `pinvi`)는 **한국 여행 계획·기록·공유 애플리케이션**의
 모노레포다. 백엔드(FastAPI) / 프론트엔드(Next.js) / 모바일 Expo Dev Client
 앱(`apps/mobile`, 활성 — Sprint M-1, SDK 58 / minSdk 24) / ETL(Dagster) /
