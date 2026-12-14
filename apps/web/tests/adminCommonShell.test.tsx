@@ -1,7 +1,7 @@
 import AdminLayout from '@/app/(admin)/admin/layout';
 import { AdminPage } from '@/components/admin/AdminPage';
 import { useQueryClient } from '@tanstack/react-query';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -42,7 +42,7 @@ describe('PinVi 공통 관리자 셸', () => {
   it('기존 메뉴와 공통 운영 메뉴와 document 링크를 보존하고 최장 경로 하나만 활성화한다', async () => {
     const nav = await open();
     const links = within(nav).getAllByRole('link');
-    expect(links).toHaveLength(34);
+    expect(links).toHaveLength(35);
     expect(links[0]).toHaveAttribute('href', '/admin');
     expect(links.at(-1)).toHaveAttribute('href', '/admin/etl');
     expect(nav.querySelectorAll('[aria-current="page"]')).toHaveLength(1);
@@ -174,6 +174,7 @@ it.each([
   ['/admin/etl/runs/abc', 'Dagster 카탈로그'],
   ['/admin/ops/failures', '실패 알림'],
   ['/admin/ops/schedules', '스케줄·센서'],
+  ['/admin/ops/resources', '자원·실시간 지표'],
   ['/admin/api-calls', 'API 호출'],
   ['/admin/debug/request/abc', '로그·요청 타임라인'],
   ['/admin/etl', 'ETL'],
@@ -185,22 +186,23 @@ it.each([
   expect(within(nav).getByRole('link', { name: label })).toHaveAttribute('aria-current', 'page');
 });
 
-it('CPO 단독 역할에는 운영 메뉴와 직행 본문을 노출하지 않는다', async () => {
+it.each(['/admin/ops', '/admin/ops/resources'])('CPO 단독 역할에는 운영 메뉴와 %s 본문을 노출하지 않는다', async (path) => {
   mocks.me.mockResolvedValue({ roles: ['cpo'] });
-  mocks.pathname = '/admin/ops';
+  mocks.pathname = path;
   const nav = await open();
+  expect(within(nav).queryByRole('link', { name: '자원·실시간 지표' })).not.toBeInTheDocument();
   expect(within(nav).queryByRole('link', { name: '운영 개요' })).not.toBeInTheDocument();
   expect(screen.queryByText('사용자 관리')).not.toBeInTheDocument();
   expect(screen.getByRole('alert')).toHaveTextContent('조회 권한이 없습니다');
 });
 
-it.each(['/admin/debug/logs', '/admin/api-calls'])(
+it.each(['/admin/debug/logs', '/admin/api-calls', '/admin/ops/resources'])(
   '다른 탭에서 로그아웃하면 %s의 상세도 비운다',
   async (pathname) => {
     mocks.pathname = pathname;
     await open();
     await screen.findByRole('heading', { name: '사용자 관리' });
-    window.dispatchEvent(new StorageEvent('storage', { key: 'pinvi.admin.logout' }));
+    act(() => { window.dispatchEvent(new StorageEvent('storage', { key: 'pinvi.admin.logout' })); });
     await waitFor(() => expect(screen.queryByRole('heading', { name: '사용자 관리' })).toBeNull());
     expect(await screen.findByText(/세션 또는 권한을 확인할 수 없습니다/)).toBeVisible();
   },

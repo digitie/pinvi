@@ -1,3 +1,6 @@
+'use client';
+
+import { useFieldFeedback } from '@kor-travel/ui/shared-fields';
 import type { TextareaHTMLAttributes } from 'react';
 import { forwardRef } from 'react';
 import { inputClassName } from './input-styles';
@@ -20,13 +23,24 @@ export interface FormTextAreaProps extends TextareaHTMLAttributes<HTMLTextAreaEl
  */
 export const FormTextArea = forwardRef<HTMLTextAreaElement, FormTextAreaProps>(
   function FormTextArea(
-    { id, label, error, hint, className, labelClassName, ...textareaProps },
+    {
+      id,
+      label,
+      error,
+      hint,
+      className,
+      labelClassName,
+      'aria-describedby': external,
+      ...textareaProps
+    },
     ref,
   ) {
-    const errorId = `${id}-error`;
-    const hintId = `${id}-hint`;
-    // 오류가 있으면 hint 대신 오류만 렌더하므로 참조도 하나만 건다(FormField와 동일 규칙).
-    const describedBy = error ? errorId : hint ? hintId : undefined;
+    const { errorId, hintId, feedbackAttrs } = useFieldFeedback({
+      id,
+      hint,
+      error,
+      'aria-describedby': external,
+    });
 
     return (
       <div className="space-y-1.5">
@@ -36,8 +50,7 @@ export const FormTextArea = forwardRef<HTMLTextAreaElement, FormTextAreaProps>(
         <textarea
           ref={ref}
           id={id}
-          aria-invalid={error ? true : undefined}
-          aria-describedby={describedBy}
+          {...feedbackAttrs}
           className={inputClassName({
             error: Boolean(error),
             className: `min-h-24 ${className ?? ''}`,

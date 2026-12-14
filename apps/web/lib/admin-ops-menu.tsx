@@ -3,6 +3,7 @@ import {
   Activity,
   Bell,
   CalendarClock,
+  ChartNoAxesCombined,
   LayoutDashboard,
   ScrollText,
   Network,
@@ -14,6 +15,7 @@ export const OPS_ROUTES = {
   dagster: '/admin/ops/dagster',
   schedules: '/admin/ops/schedules',
   failures: '/admin/ops/failures',
+  resources: '/admin/ops/resources',
   calls: '/admin/api-calls',
   logs: '/admin/debug/logs',
 } as const;
@@ -24,13 +26,14 @@ export function canReadOps(roles: readonly string[]) {
 }
 
 export const OPS_GROUPS = opsMenuGroups({
-  capabilities: ['overview', 'dagster', 'failures', 'logs', 'calls'],
+  capabilities: ['overview', 'dagster', 'failures', 'resources', 'logs', 'calls'],
   routes: OPS_ROUTES,
   icons: {
     overview: <LayoutDashboard className="size-4" aria-hidden="true" />,
     dagster: <Network className="size-4" aria-hidden="true" />,
     schedules: <CalendarClock className="size-4" aria-hidden="true" />,
     failures: <Bell className="size-4" aria-hidden="true" />,
+    resources: <ChartNoAxesCombined className="size-4" aria-hidden="true" />,
     calls: <Activity className="size-4" aria-hidden="true" />,
     logs: <ScrollText className="size-4" aria-hidden="true" />,
   },

@@ -24,7 +24,7 @@
 //   7) 맨 위 `// Hallmark · genre: …` 마커 주석 제거, 따옴표만 pinvi prettier 설정에 맞춤.
 // 히트 타깃(`size-6` + `before:-inset-2`), 전환 속성 열거, 아이콘 크기는 원문 그대로다.
 
-import * as React from 'react';
+import { useClipboardCopy } from '@kor-travel/ui/copy-button';
 import { CheckIcon, CopyIcon, TriangleAlertIcon } from 'lucide-react';
 
 import { cn } from '@/lib/admin/cn';
@@ -60,41 +60,10 @@ const COPY_FEEDBACK: Record<Exclude<CopyState, 'idle'>, string> = {
  * Hit target: 24px box + `before:` extension to 40px (audit M23).
  */
 function CopyButton({ value, label = '값', className }: CopyButtonProps) {
-  const [state, setState] = React.useState<CopyState>('idle');
-  const resetTimer = React.useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  React.useEffect(() => {
-    return () => {
-      if (resetTimer.current !== null) clearTimeout(resetTimer.current);
-    };
-  }, []);
-
-  const flash = (next: Exclude<CopyState, 'idle'>) => {
-    setState(next);
-    if (resetTimer.current !== null) clearTimeout(resetTimer.current);
-    resetTimer.current = setTimeout(
-      () => {
-        resetTimer.current = null;
-        setState('idle');
-      },
-      next === 'copied' ? COPIED_RESET_MS : FAILURE_RESET_MS,
-    );
-  };
-
-  const copy = async () => {
-    if (!window.isSecureContext || !navigator.clipboard?.writeText) {
-      flash('unsupported');
-      return;
-    }
-    try {
-      await navigator.clipboard.writeText(value);
-    } catch {
-      flash('error');
-      return;
-    }
-    flash('copied');
-  };
-
+  const { state, copy } = useClipboardCopy(value, {
+    duration: COPIED_RESET_MS,
+    failureDuration: FAILURE_RESET_MS,
+  });
   const feedback = state === 'idle' ? null : COPY_FEEDBACK[state];
   const accessibleLabel = feedback ? `${label}: ${feedback}` : `${label} 복사`;
 

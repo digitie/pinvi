@@ -1,3 +1,6 @@
+'use client';
+
+import { useFieldFeedback } from '@kor-travel/ui/shared-fields';
 import { inputClassName } from '@/components/forms/input-styles';
 import type { InputHTMLAttributes } from 'react';
 import { forwardRef } from 'react';
@@ -22,13 +25,24 @@ export interface FormFieldProps extends InputHTMLAttributes<HTMLInputElement> {
  * - hint/error는 필드 아래 같은 슬롯(오류가 나면 hint 대신 오류) — 레이아웃 시프트 최소화
  */
 export const FormField = forwardRef<HTMLInputElement, FormFieldProps>(function FormField(
-  { id, label, error, hint, className, labelClassName, ...inputProps },
+  {
+    id,
+    label,
+    error,
+    hint,
+    className,
+    labelClassName,
+    'aria-describedby': external,
+    ...inputProps
+  },
   ref,
 ) {
-  const errorId = `${id}-error`;
-  const hintId = `${id}-hint`;
-  // 오류가 있으면 hint 대신 오류만 렌더하므로 참조도 하나만 건다.
-  const describedBy = error ? errorId : hint ? hintId : undefined;
+  const { errorId, hintId, feedbackAttrs } = useFieldFeedback({
+    id,
+    hint,
+    error,
+    'aria-describedby': external,
+  });
 
   return (
     <div className="space-y-1.5">
@@ -38,8 +52,7 @@ export const FormField = forwardRef<HTMLInputElement, FormFieldProps>(function F
       <input
         ref={ref}
         id={id}
-        aria-invalid={error ? true : undefined}
-        aria-describedby={describedBy}
+        {...feedbackAttrs}
         className={inputClassName({ error: Boolean(error), className })}
         {...inputProps}
       />

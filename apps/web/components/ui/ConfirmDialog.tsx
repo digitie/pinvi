@@ -1,10 +1,6 @@
 'use client';
-import {
-  AlertDialog,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogTitle,
-} from '@kor-travel/ui/alert-dialog';
+import { AlertDialogDescription, AlertDialogTitle } from '@kor-travel/ui/alert-dialog';
+import { ControlledConfirm } from '@kor-travel/ui/confirm-dialog';
 import { buttonClassName } from '@/components/ui/button-styles';
 import { useBusyDialogFocus, useDialogFocus } from '@/lib/dialogFocus';
 import { AlertTriangle, Loader2 } from 'lucide-react';
@@ -64,83 +60,76 @@ export function ConfirmDialog({
   useBusyDialogFocus(contentRef, open, busy);
   const isDanger = tone === 'danger';
   return (
-    <AlertDialog
+    <ControlledConfirm
       open={open}
-      onOpenChange={(next) => {
-        if (!next && !busy) onCancel();
-      }}
-    >
-      <AlertDialogContent
-        unstyled
-        ref={contentRef}
-        onOpenAutoFocus={onOpenAutoFocus}
-        onCloseAutoFocus={onCloseAutoFocus}
-        onEscapeKeyDown={(event) => {
+      busy={busy}
+      onCancel={onCancel}
+      unstyled
+      ref={contentRef}
+      onOpenAutoFocus={onOpenAutoFocus}
+      onCloseAutoFocus={onCloseAutoFocus}
+      aria-modal="true"
+      aria-labelledby={titleId}
+      {...(description == null ? { 'aria-describedby': undefined } : {})}
+      tabIndex={-1}
+      data-testid={testId}
+      overlayProps={{
+        'data-testid': testId + '-backdrop',
+        className: 'fixed inset-0 z-modal bg-scrim/50',
+        onPointerDown: (event) => {
           if (busy) event.preventDefault();
-        }}
-        aria-modal="true"
-        aria-labelledby={titleId}
-        {...(description == null ? { 'aria-describedby': undefined } : {})}
-        tabIndex={-1}
-        data-testid={testId}
-        overlayProps={{
-          'data-testid': testId + '-backdrop',
-          className: 'fixed inset-0 z-modal bg-scrim/50',
-          onPointerDown: (event) => {
-            if (busy) event.preventDefault();
-          },
-          // AlertDialog은 outside dismiss를 막는다. 기존 scrim 클릭은 명시적 취소 의도로 연결한다.
-          onClick: (event: MouseEvent<HTMLDivElement>) => {
-            if (!busy && event.target === event.currentTarget) onCancel();
-          },
-        }}
-        className="fixed left-1/2 top-1/2 z-modal max-h-[88dvh] w-[calc(100%-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 space-y-4 overflow-y-auto rounded-md border border-hairline bg-canvas p-5 shadow-overlay outline-hidden"
-      >
-        <div className="flex items-start gap-3">
-          {isDanger && (
-            <span className="mt-0.5 rounded-sm bg-error-bg p-2 text-error-text">
-              <AlertTriangle className="h-5 w-5" aria-hidden="true" />
-            </span>
+        },
+        // AlertDialog은 outside dismiss를 막는다. 기존 scrim 클릭은 명시적 취소 의도로 연결한다.
+        onClick: (event: MouseEvent<HTMLDivElement>) => {
+          if (!busy && event.target === event.currentTarget) onCancel();
+        },
+      }}
+      className="fixed left-1/2 top-1/2 z-modal max-h-[88dvh] w-[calc(100%-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 space-y-4 overflow-y-auto rounded-md border border-hairline bg-canvas p-5 shadow-overlay outline-hidden"
+    >
+      <div className="flex items-start gap-3">
+        {isDanger && (
+          <span className="mt-0.5 rounded-sm bg-error-bg p-2 text-error-text">
+            <AlertTriangle className="h-5 w-5" aria-hidden="true" />
+          </span>
+        )}
+        <div className="min-w-0">
+          <AlertDialogTitle
+            id={titleId}
+            className="text-base font-bold text-ink"
+            data-testid={testId + '-title'}
+          >
+            {title}
+          </AlertDialogTitle>
+          {description != null && (
+            <AlertDialogDescription className="mt-1 text-sm text-muted">
+              {description}
+            </AlertDialogDescription>
           )}
-          <div className="min-w-0">
-            <AlertDialogTitle
-              id={titleId}
-              className="text-base font-bold text-ink"
-              data-testid={testId + '-title'}
-            >
-              {title}
-            </AlertDialogTitle>
-            {description != null && (
-              <AlertDialogDescription className="mt-1 text-sm text-muted">
-                {description}
-              </AlertDialogDescription>
-            )}
-          </div>
         </div>
-        {children != null && <div className="text-sm text-ink">{children}</div>}
-        <div className="flex flex-wrap justify-end gap-2">
-          <button
-            ref={cancelRef}
-            type="button"
-            onClick={onCancel}
-            disabled={busy}
-            data-testid={testId + '-cancel'}
-            className={buttonClassName({ variant: 'secondary', size: 'sm' })}
-          >
-            {cancelLabel}
-          </button>
-          <button
-            type="button"
-            onClick={onConfirm}
-            disabled={busy}
-            data-testid={testId + '-confirm'}
-            className={buttonClassName({ variant: isDanger ? 'danger' : 'primary', size: 'sm' })}
-          >
-            {busy && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
-            {confirmLabel}
-          </button>
-        </div>
-      </AlertDialogContent>
-    </AlertDialog>
+      </div>
+      {children != null && <div className="text-sm text-ink">{children}</div>}
+      <div className="flex flex-wrap justify-end gap-2">
+        <button
+          ref={cancelRef}
+          type="button"
+          onClick={onCancel}
+          disabled={busy}
+          data-testid={testId + '-cancel'}
+          className={buttonClassName({ variant: 'secondary', size: 'sm' })}
+        >
+          {cancelLabel}
+        </button>
+        <button
+          type="button"
+          onClick={onConfirm}
+          disabled={busy}
+          data-testid={testId + '-confirm'}
+          className={buttonClassName({ variant: isDanger ? 'danger' : 'primary', size: 'sm' })}
+        >
+          {busy && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
+          {confirmLabel}
+        </button>
+      </div>
+    </ControlledConfirm>
   );
 }
