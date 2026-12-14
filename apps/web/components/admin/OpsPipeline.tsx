@@ -12,7 +12,15 @@ import {
 import { authApi, queryKeys } from '@pinvi/api-client';
 import type { AuthUser } from '@pinvi/schemas';
 import { skipToken, useQuery, useQueryClient } from '@tanstack/react-query';
-import { createContext, useContext, useEffect, useId, useRef, type ReactNode } from 'react';
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  type ReactNode,
+} from 'react';
 import { z } from 'zod';
 import { apiClient } from '@/lib/api';
 import { getOpsTicket, opsActions, opsLiveUrl, pollOps, readOps } from '@/lib/admin-ops';
@@ -28,7 +36,7 @@ const capabilities = z.object({
 
 type Access = {
   scope: string;
-  topics: string[];
+  topics: ReadonlySet<string>;
   capabilities: string[];
   actions: OpsActionHandlers;
   allowed: (
@@ -67,6 +75,58 @@ export function PipelineAccess({
     active.current = controller;
     return () => controller.abort();
   }, [scope]);
+  const { refetch } = query;
+  const isAdmin = me?.roles.includes('admin');
+  const access = useMemo<Access | null>(() => {
+    if (!grants || !granted) return null;
+    const permits = (action: string) =>
+      grants.actions.includes(action) && (action !== 'run.force_terminate' || isAdmin);
+
+    async function verified<T>(send: () => Promise<T>, action?: string) {
+      const signal = active.current?.signal;
+      if (!signal || signal.aborted) throw new Error('세션 만료');
+      const current = await authApi(apiClient)
+        .me()
+        .catch(() => null);
+      signal.throwIfAborted();
+      if (
+        !current ||
+        JSON.stringify([current.user_id, current.roles]) !== identity ||
+        (action && !permits(action))
+      ) {
+        adminOpsSession.invalidate();
+        throw new Error('운영 권한을 다시 확인하세요.');
+      }
+      // 확인창을 열어 둔 동안 회수된 명령은 전송하지 않는다.
+      if (action) {
+        const latest = await refetch();
+        signal.throwIfAborted();
+        if (
+          !latest.isSuccess ||
+          !latest.data.data.capabilities.includes(capability) ||
+          !latest.data.data.actions.includes(action)
+        ) {
+          throw new Error('운영 권한을 다시 확인하세요.');
+        }
+      }
+      const result = await send();
+      signal.throwIfAborted();
+      return result;
+    }
+
+    return {
+      scope,
+      capabilities: grants.capabilities,
+      topics: new Set(grants.capabilities.includes('live') ? grants.topics : []),
+      allowed: (items, kind) =>
+        (items ?? []).filter(({ action }) => action.startsWith(kind + '.') && permits(action)),
+      actions: {
+        run: (intent) => verified(() => opsActions.run(intent), intent.action),
+        checkStatus: (id) => verified(() => opsActions.checkStatus(id)),
+      },
+    };
+  }, [capability, granted, grants, identity, isAdmin, refetch, scope]);
+
   if (!permitted) return <p role="alert">운영 콘솔 조회 권한이 없습니다.</p>;
   if (query.isPending) return <p role="status">운영 권한을 확인하는 중입니다.</p>;
   if (query.isError)
@@ -77,53 +137,6 @@ export function PipelineAccess({
       </p>
     );
   if (!grants || !granted) return <p role="alert">운영 콘솔 조회 권한이 없습니다.</p>;
-  const permits = (action: string) =>
-    grants.actions.includes(action) &&
-    (action !== 'run.force_terminate' || me.roles.includes('admin'));
-
-  async function verified<T>(send: () => Promise<T>, action?: string) {
-    const signal = active.current?.signal;
-    if (!signal || signal.aborted) throw new Error('세션 만료');
-    const current = await authApi(apiClient)
-      .me()
-      .catch(() => null);
-    signal.throwIfAborted();
-    if (
-      !current ||
-      JSON.stringify([current.user_id, current.roles]) !== identity ||
-      (action && !permits(action))
-    ) {
-      adminOpsSession.invalidate();
-      throw new Error('운영 권한을 다시 확인하세요.');
-    }
-    // 확인창을 열어 둔 동안 회수된 명령은 전송하지 않는다.
-    if (action) {
-      const latest = await query.refetch();
-      signal.throwIfAborted();
-      if (
-        !latest.isSuccess ||
-        !latest.data.data.capabilities.includes(capability) ||
-        !latest.data.data.actions.includes(action)
-      ) {
-        throw new Error('운영 권한을 다시 확인하세요.');
-      }
-    }
-    const result = await send();
-    signal.throwIfAborted();
-    return result;
-  }
-
-  const access: Access = {
-    scope,
-    capabilities: grants.capabilities,
-    topics: grants.capabilities.includes('live') ? grants.topics : [],
-    allowed: (items, kind) =>
-      (items ?? []).filter(({ action }) => action.startsWith(kind + '.') && permits(action)),
-    actions: {
-      run: (intent) => verified(() => opsActions.run(intent), intent.action),
-      checkStatus: (id) => verified(() => opsActions.checkStatus(id)),
-    },
-  };
   return (
     <PipelineContext.Provider key={scope} value={access}>
       {children}
@@ -219,7 +232,7 @@ export function PipelineLive({
 }) {
   const access = usePipelineAccess();
   const subscriptions = topics
-    .filter((topic) => access.topics.includes(topic))
+    .filter((topic) => access.topics.has(topic))
     .map((topic) => ({
       topic,
       name: topic.replace('.', '_'),
