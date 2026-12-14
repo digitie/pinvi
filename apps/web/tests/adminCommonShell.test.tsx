@@ -1,5 +1,6 @@
 import AdminLayout from '@/app/(admin)/admin/layout';
 import { AdminPage } from '@/components/admin/AdminPage';
+import { useQueryClient } from '@tanstack/react-query';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -95,6 +96,40 @@ describe('PinVi 공통 관리자 셸', () => {
     );
     expect(screen.getByRole('main')).not.toHaveTextContent('운영 계정 조회와 상태 관리');
     expect(screen.getByRole('button', { name: 'Admin 메뉴 열기' })).toBeInTheDocument();
+  });
+  it('같은 로그 주소에서도 사용자나 권한이 바뀌면 기존 조회 상태를 폐기한다', async () => {
+    mocks.pathname = '/admin/debug/logs';
+    const user = { user_id: 'a', email: 'admin@example.com', roles: ['admin'] };
+    mocks.me.mockResolvedValue(user);
+    function Filter() {
+      const client = useQueryClient();
+      return (
+        <>
+          <input aria-label="로그 검색" />
+          <button onClick={() => client.setQueryData(['admin', 'me'], { ...user, user_id: 'b' })}>
+            사용자 변경
+          </button>
+          <button
+            onClick={() =>
+              client.setQueryData(['admin', 'me'], { ...user, user_id: 'b', roles: ['operator'] })
+            }
+          >
+            역할 변경
+          </button>
+        </>
+      );
+    }
+    render(
+      <AdminLayout>
+        <Filter />
+      </AdminLayout>,
+    );
+    for (const name of ['사용자 변경', '역할 변경']) {
+      const input = await screen.findByLabelText('로그 검색');
+      await userEvent.type(input, '이전 검색어');
+      await userEvent.click(screen.getByRole('button', { name }));
+      await waitFor(() => expect(screen.getByLabelText('로그 검색')).toHaveValue(''));
+    }
   });
   it('하위 경로는 가장 가까운 메뉴 그룹을 영역으로 쓴다', async () => {
     mocks.pathname = '/admin/debug/request/abc';

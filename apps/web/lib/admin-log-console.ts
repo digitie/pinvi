@@ -56,39 +56,69 @@ async function sample(query: OpsLogQuery, signal: AbortSignal) {
     statuses.push(...(page.meta.sources ?? []));
     for (const row of page.data.items) {
       if (row.source !== name) continue;
-      // 실행 탭은 실행 ID가 기록된 시스템 로그의 부분집합이다. 전체에서는 중복하지 않는다.
-      if (query.source !== 'run' || row.run_id) rows.push(row);
+      rows.push(row);
     }
   }
   if (!meta) throw new Error('로그 원천 조회 실패');
-  const term = query.q?.trim().toLowerCase() ?? '';
-  const since = Date.parse(meta.generated_at ?? new Date().toISOString()) - query.minutes * 60_000;
-  const items = rows
-    .filter((row) => Date.parse(row.at) >= since && matches(row, term))
-    .sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
-  return { items, meta: { ...meta, sources: statuses } };
+  rows.sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
+  return {
+    rows,
+    sources,
+    minLevel: query.min_level,
+    received: Date.now(),
+    meta: { ...meta, sources: statuses },
+  };
 }
 
-// 표본과 쪽 위치는 현재 화면에만 보관한다. 새 조회·필터 변경은 항상 새 표본에서 시작한다.
+function selected(row: OpsLogRecord, source: OpsLogQuery['source']) {
+  // 실행 탭은 실행 ID가 기록된 시스템 로그의 부분집합이다. 전체에서는 중복하지 않는다.
+  if (source === 'run') return row.source === 'system' && Boolean(row.run_id);
+  return source === 'all' || row.source === source;
+}
+
+// 사용자별로 마운트한 화면 안에서만 표본을 유지한다. 입력 중 원천 셋을 매번 다시
+// 요청하면 조회 한도에 닿으므로 30초 동안 받은 범위 안의 검색·기간 변경은 로컬로 처리한다.
 export function createLogReader(): OpsLogConsoleProps['loadLogs'] {
   let snapshot: Awaited<ReturnType<typeof sample>> | undefined;
+  let previous = '';
   return async (query, signal) => {
+    signal.throwIfAborted();
+    const key = JSON.stringify([query.source, query.minutes, query.min_level, query.q]);
     if (!query.cursor) {
-      snapshot = undefined;
-      const fresh = await sample(query, signal);
-      signal.throwIfAborted();
-      snapshot = fresh;
+      const needs = query.source === 'run' ? 'system' : query.source;
+      const refresh = key === previous;
+      if (
+        !snapshot ||
+        refresh ||
+        Date.now() - snapshot.received >= 30_000 ||
+        snapshot.minLevel !== query.min_level ||
+        snapshot.meta.sources.some((s) => s.status !== 'ok') ||
+        (snapshot.sources.length !== stored.length && snapshot.sources[0] !== needs)
+      ) {
+        snapshot = undefined;
+        const fresh = await sample(query, signal);
+        signal.throwIfAborted();
+        snapshot = fresh;
+      }
+      previous = key;
     }
-    if (!snapshot) throw new Error('로그 조회 기준이 변경됐습니다.');
+    if (!snapshot || previous !== key) throw new Error('로그 조회 기준이 변경됐습니다.');
+    const { rows, meta, received } = snapshot;
+    const term = query.q?.trim().toLowerCase() ?? '';
+    const since =
+      (meta.generated_at ? Date.parse(meta.generated_at) : received) - query.minutes * 60_000;
+    const items = rows.filter(
+      (row) => selected(row, query.source) && Date.parse(row.at) >= since && matches(row, term),
+    );
     const start = Number(query.cursor ?? 0);
     const end = start + query.page_size;
     return {
-      data: { items: snapshot.items.slice(start, end), first_cursor: '0' },
+      data: { items: items.slice(start, end), first_cursor: '0' },
       meta: {
-        ...snapshot.meta,
+        ...meta,
         page: {
           page_size: query.page_size,
-          next_cursor: end < snapshot.items.length ? String(end) : null,
+          next_cursor: end < items.length ? String(end) : null,
         },
       },
     };

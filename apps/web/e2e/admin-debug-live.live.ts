@@ -137,6 +137,11 @@ test.describe('admin debug live UI e2e', () => {
     await page.goto('/admin/debug/logs');
     await expect(page.getByRole('heading', { level: 1, name: '로그·요청 타임라인' })).toBeVisible();
     await expect(page.getByLabel('로그 검색', { exact: true })).toBeVisible();
+    await expect(page.getByRole('region', { name: '로그 목록' })).toHaveAttribute(
+      'aria-busy',
+      'false',
+    );
+    captured.urls.length = 0;
     await page.getByRole('tab', { name: '실시간 로그' }).click();
     await waitForDebugUrl(
       captured,

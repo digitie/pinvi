@@ -81,3 +81,16 @@ it('원천 일부의 실패와 전체 실패, 접근 거절, 취소를 구별한
   await expect(load(query, signal)).rejects.toThrow();
   await expect(load(query, AbortSignal.abort())).rejects.toMatchObject({ name: 'AbortError' });
 });
+
+it('검색과 탭 전환에는 받은 표본을 활용하고 명시적 새로고침은 다시 조회한다', async () => {
+  const load = createLogReader();
+  await load(query, signal);
+  await load({ ...query, q: 'timeout' }, signal);
+  const run = { ...query, source: 'run' as const, minutes: 15 };
+  expect((await load(run, signal)).data.items[0]?.run_id).toBe('run-ABC');
+  expect(read).toHaveBeenCalledTimes(3);
+  await load(run, signal);
+  expect(read).toHaveBeenCalledTimes(4);
+  await load(query, signal);
+  expect(read).toHaveBeenCalledTimes(7);
+});
