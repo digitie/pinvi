@@ -444,6 +444,13 @@ test('ETL 페이지가 Pinvi 실제 Dagster 정의와 upstream import job을 표
 
   const meta = { request_id: 'fixture', duration_ms: 1, generated_at: etlSummary.generated_at };
   await page.route(
+    (url) => url.port === '12801' && url.pathname === '/admin/ops/capabilities',
+    (route) =>
+      route.fulfill({
+        json: { data: { capabilities: ['overview', 'dagster'], actions: [], topics: [] }, meta },
+      }),
+  );
+  await page.route(
     (url) => url.port === '12801' && url.pathname === '/admin/ops/overview',
     (route) => route.fulfill({ json: { data: { provided: [] }, meta } }),
   );

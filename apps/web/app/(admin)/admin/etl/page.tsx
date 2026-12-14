@@ -6,6 +6,7 @@ import { FilterBar, FilterField } from '@/components/admin/filter-bar';
 import { NativeSelect } from '@/components/admin/ui/native-select';
 import { NativeSelectOption } from '@/components/admin/ui/native-select-option';
 import { DagsterConsole } from '@/components/admin/DagsterConsole';
+import { opsFailure } from '@/lib/admin-ops';
 import { apiClient } from '@/lib/api';
 import {
   ApiError,
@@ -31,7 +32,7 @@ import {
   ShieldCheck,
   Workflow,
 } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useId, useMemo, useState } from 'react';
 
 const IMPORT_JOB_STATUS_OPTIONS = [
   { value: 'all', label: '전체' },
@@ -129,6 +130,7 @@ export default function AdminEtlPage(...args: Parameters<typeof useAdminEtlPageM
 }
 
 function useAdminEtlPageModel() {
+  const scope = useId();
   const [statusFilter, setStatusFilter] =
     useState<(typeof IMPORT_JOB_STATUS_OPTIONS)[number]['value']>('running');
 
@@ -141,15 +143,20 @@ function useAdminEtlPageModel() {
   );
 
   const summaryQuery = useQuery({
-    queryKey: queryKeys.admin.etlSummary(),
-    queryFn: ({ signal }) => adminApi(apiClient).getEtlSummary({ signal }),
+    queryKey: [...queryKeys.admin.etlSummary(), scope],
+    queryFn: ({ signal }) =>
+      adminApi(apiClient).getEtlSummary({ signal }).catch((error) => opsFailure(error, signal)),
     retry: 1,
-    gcTime: 60_000,
+    gcTime: 0,
   });
 
   const jobsQuery = useQuery({
-    queryKey: queryKeys.admin.providerImportJobs(importJobParams),
-    queryFn: () => adminApi(apiClient).listProviderImportJobs(importJobParams),
+    queryKey: [...queryKeys.admin.providerImportJobs(importJobParams), scope],
+    queryFn: ({ signal }) =>
+      adminApi(apiClient)
+        .listProviderImportJobs(importJobParams)
+        .catch((error) => opsFailure(error, signal)),
+    gcTime: 0,
     placeholderData: keepPreviousData,
   });
 

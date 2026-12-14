@@ -46,7 +46,8 @@ it('진행 중인 409 차단 뒤에는 같은 키로 조회하고 같은 본문�
     createElement(ActionButton, {
       allowed: { action: intent.action, tier: 0 },
       label: '확인 표시',
-      run: (request) => opsActions.run({ ...request, target }),
+      run: (request) =>
+        opsActions.run({ ...request, target: { ...target, kind: 'failure_signature' } }),
       checkStatus: opsActions.checkStatus,
     }),
   );

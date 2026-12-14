@@ -1,26 +1,22 @@
 'use client';
 
 import { OpsDashboard, opsNavLabel, opsStatus } from '@kor-travel/ui/ops';
-import { useQuery } from '@tanstack/react-query';
+import { PipelineAccess, usePipelineSnapshot } from '@/components/admin/OpsPipeline';
 import { useState } from 'react';
 import { AdminPage } from '@/components/admin/AdminPage';
-import { overviewSchema, runHref } from '@/lib/admin-ops-pipeline';
+import { overviewSchema, runHref, failureHref } from '@/lib/admin-ops-pipeline';
 import { OPS_ROUTES } from '@/lib/admin-ops-menu';
 import { Button } from '@/components/admin/ui/button';
-import { readOps } from '@/lib/admin-ops';
 
 function Overview() {
   const [search, setSearch] = useState('');
   const {
-    data: response,
-    isError,
-    refetch,
-  } = useQuery({
-    queryKey: ['admin', 'ops', '/overview'],
-    queryFn: ({ signal }) => readOps('/overview', overviewSchema, { signal }),
+    query: { data: response, isError, refetch },
+    status,
+  } = usePipelineSnapshot('/overview', overviewSchema, ['dagster.run', 'failure.signature'], {
     refetchInterval: 30000,
   });
-  if (isError)
+  if (isError && !response)
     return (
       <p role="alert">
         운영 개요를 불러오지 못했습니다. <Button onClick={() => void refetch()}>다시 시도</Button>
@@ -33,7 +29,7 @@ function Overview() {
   const running = sample?.filter((run) => run.status === 'STARTED');
   const matches = (name: string) => name.toLowerCase().includes(search.toLowerCase());
   const label = search ? '검색 결과' : '미리보기';
-  return (
+  const dashboard = (
     <OpsDashboard
       meta={meta}
       refreshLabel="30초마다 갱신"
@@ -76,6 +72,7 @@ function Overview() {
           .filter((item) => !search || item.job_keys.some(matches))
           .map((item) => ({
             id: item.signature,
+            href: failureHref(item.signature),
             job: item.job_keys.join(', ') || '작업 미확인',
             at: item.last_seen_at,
             status: { label: '미확인', tone: 'warning' },
@@ -93,12 +90,25 @@ function Overview() {
       }
     />
   );
+  return (
+    <>
+      {status}
+      {isError && (
+        <p role="alert">
+          운영 개요를 갱신하지 못했습니다. <Button onClick={() => void refetch()}>다시 시도</Button>
+        </p>
+      )}
+      {dashboard}
+    </>
+  );
 }
 
 export default function OverviewPage() {
   return (
     <AdminPage title={opsNavLabel('overview')}>
-      <Overview />
+      <PipelineAccess capability="overview">
+        <Overview />
+      </PipelineAccess>
     </AdminPage>
   );
 }

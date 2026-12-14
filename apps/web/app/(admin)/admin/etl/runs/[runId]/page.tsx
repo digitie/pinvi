@@ -9,16 +9,15 @@ import {
   type OpsGet,
   type OpsRunDetail,
 } from '@kor-travel/ui/ops';
-import { queryKeys } from '@pinvi/api-client';
-import type { AuthUser } from '@pinvi/schemas';
-import { skipToken, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useEffect } from 'react';
 import { z } from 'zod';
 import { AdminPage } from '@/components/admin/AdminPage';
-import { opsActions, readOps } from '@/lib/admin-ops';
-import { canReadOps } from '@/lib/admin-ops-menu';
+import { readOps } from '@/lib/admin-ops';
+import { PipelineAccess, PipelineLive, usePipelineAccess } from '@/components/admin/OpsPipeline';
+import { failureHref } from '@/lib/admin-ops-pipeline';
 
 const detail = z.custom<OpsRunDetail>(
   (value) =>
@@ -48,11 +47,17 @@ function getEvents<T>(...[path, params, signal]: Parameters<OpsGet>) {
 }
 
 export default function AdminDagsterRunPage() {
-  const client = useQueryClient();
   const { runId } = useParams<{ runId: string }>();
-  // 상위 관리자 가드가 확인한 세션을 구독한다. admin과 operator 모두 ops:logs를 갖는다.
-  const { data: me } = useQuery<AuthUser>({ queryKey: queryKeys.admin.me(), queryFn: skipToken });
-  const scopeKey = me && canReadOps(me.roles) ? JSON.stringify([me.user_id, me.roles]) : undefined;
+  return (
+    <PipelineAccess capability="dagster" key={runId}>
+      <Run runId={runId} />
+    </PipelineAccess>
+  );
+}
+
+function Run({ runId }: { runId: string }) {
+  const client = useQueryClient();
+  const { scope: scopeKey, allowed, actions } = usePipelineAccess();
   const query = useQuery({
     queryKey: ['admin', 'ops', 'runs', runId, scopeKey],
     enabled: !!scopeKey && !!runId,
@@ -60,7 +65,13 @@ export default function AdminDagsterRunPage() {
     retry: false,
     queryFn: async ({ signal }) => {
       try {
-        return await readOps('/dagster/runs/' + encodeURIComponent(runId), detail, { signal });
+        return await readOps(
+          '/dagster/runs/' + encodeURIComponent(runId),
+          detail.refine(
+            (item) => item.run?.run_id === runId && Array.isArray(item.allowed_actions),
+          ),
+          { signal },
+        );
       } catch (error) {
         // 접근 거부는 이전 성공 응답도 캐시에서 비운다.
         if (isOpsAccessDenied(error)) return null;
@@ -70,7 +81,12 @@ export default function AdminDagsterRunPage() {
   });
 
   const { data: response, isFetching } = query;
-  const run = scopeKey ? response?.data : undefined;
+  const run = response
+    ? {
+        ...response.data,
+        allowed_actions: allowed(response.data.allowed_actions, 'run'),
+      }
+    : undefined;
   const { events, denied, refresh } = useOpsRunEvents({
     get: getEvents,
     runId,
@@ -90,8 +106,18 @@ export default function AdminDagsterRunPage() {
 
   return (
     <AdminPage title="Dagster 실행" actions={<Link href="/admin/etl">ETL로 돌아가기</Link>}>
+      {run && response && (
+        <PipelineLive
+          topics={['dagster.run']}
+          runId={runId}
+          meta={response.meta}
+          refetch={query.refetch}
+        />
+      )}
       <RunDetail
         data={projectOpsRunDetail(run, !denied) ?? null}
+        links={{ signature: failureHref }}
+        snapshotVersion={response?.meta.request_id}
         events={events}
         meta={run ? query.data?.meta : undefined}
         loading={query.isPending}
@@ -100,7 +126,7 @@ export default function AdminDagsterRunPage() {
         }
         onRetry={() => void query.refetch()}
         actions={{
-          ...opsActions,
+          ...actions,
           onResult: () => {
             void query.refetch();
             refresh();

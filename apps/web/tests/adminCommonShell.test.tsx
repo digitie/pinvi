@@ -173,6 +173,7 @@ it.each([
   ['/admin/ops', '운영 개요'],
   ['/admin/etl/runs/abc', 'Dagster 카탈로그'],
   ['/admin/ops/failures', '실패 알림'],
+  ['/admin/ops/failures/v1%3Aabc', '실패 알림'],
   ['/admin/ops/schedules', '스케줄·센서'],
   ['/admin/ops/resources', '자원·실시간 지표'],
   ['/admin/api-calls', 'API 호출'],
@@ -186,7 +187,7 @@ it.each([
   expect(within(nav).getByRole('link', { name: label })).toHaveAttribute('aria-current', 'page');
 });
 
-it.each(['/admin/ops', '/admin/ops/resources'])('CPO 단독 역할에는 운영 메뉴와 %s 본문을 노출하지 않는다', async (path) => {
+it.each(['/admin/ops', '/admin/ops/resources', '/admin/ops/failures/v1%3Aabc', '/admin/etl'])('CPO 단독 역할에는 운영 메뉴와 %s 본문을 노출하지 않는다', async (path) => {
   mocks.me.mockResolvedValue({ roles: ['cpo'] });
   mocks.pathname = path;
   const nav = await open();
@@ -196,7 +197,11 @@ it.each(['/admin/ops', '/admin/ops/resources'])('CPO 단독 역할에는 운영 
   expect(screen.getByRole('alert')).toHaveTextContent('조회 권한이 없습니다');
 });
 
-it.each(['/admin/debug/logs', '/admin/api-calls', '/admin/ops/resources'])(
+it.each([
+  '/admin/debug/logs', '/admin/api-calls', '/admin/ops/resources', '/admin/ops',
+  '/admin/ops/dagster', '/admin/ops/failures', '/admin/ops/failures/v1%3Aabc',
+  '/admin/ops/schedules', '/admin/etl',
+])(
   '다른 탭에서 로그아웃하면 %s의 상세도 비운다',
   async (pathname) => {
     mocks.pathname = pathname;

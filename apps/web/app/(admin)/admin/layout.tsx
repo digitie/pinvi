@@ -354,11 +354,9 @@ function AdminGuardView4({ viewModel }: { viewModel: AdminGuardView4Model }) {
       {permitted && pathname === '/admin' && <OpsHomeLink />}
       {selected && !permitted ? (
         <p role="alert">운영 콘솔 조회 권한이 없습니다.</p>
-      ) : selected?.id === 'ops-logs' ||
-        selected?.id === 'ops-calls' ||
-        selected?.id === 'ops-resources' ||
-        pathname.startsWith('/admin/etl/runs/') ? (
+      ) : selected ? (
         <OpsSessionBoundary
+          key={pathname}
           scopeKey={JSON.stringify([me.user_id, me.roles])}
           verify={verify}
           subscribe={adminOpsSession.subscribe}

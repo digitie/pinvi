@@ -14,7 +14,7 @@ import { apiClient } from '@/lib/api';
 import { adminOpsSession } from '@/lib/admin-ops-session';
 
 // RBAC는 관리자 권한 회수를 404로 숨긴다. 일반 리소스 누락과 구분한다.
-function opsFailure(error: unknown, signal?: AbortSignal | null): never {
+export function opsFailure(error: unknown, signal?: AbortSignal | null): never {
   signal?.throwIfAborted();
   if (error instanceof ApiError) {
     const concealed = error.status === 404 && error.code === 'RESOURCE_NOT_FOUND';
@@ -233,6 +233,7 @@ const action = z.object({
 });
 
 const actions = createOpsActionAdapter({
+  failureTargetKind: 'signature',
   async request(path, init) {
     // ApiClient가 인증·세션 갱신과 JSON Content-Type을 맡는다. 대소문자가 다른 중복 헤더를 피한다.
     const headers = new Headers(init.headers);

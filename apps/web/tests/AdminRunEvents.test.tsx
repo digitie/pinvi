@@ -10,7 +10,18 @@ const request = vi.hoisted(() => vi.fn());
 vi.mock('@/lib/api', () => ({
   apiClient: {
     requestPayload: async (path: string, init: RequestInit, schema: ZodType) =>
-      schema.parse(await request(path, init)),
+      schema.parse(
+        path === '/admin/ops/capabilities'
+          ? {
+              data: {
+                capabilities: ['dagster'],
+                actions: ['run.force_terminate', 'run.cancel'],
+                topics: [],
+              },
+              meta,
+            }
+          : await request(path, init),
+      ),
   },
 }));
 vi.mock('next/navigation', () => ({ useParams: () => ({ runId: 'run-1' }) }));
@@ -145,3 +156,25 @@ test('운영 콘솔 권한이 없으면 상세와 이벤트 모두 요청하지 
   expect(request).not.toHaveBeenCalled();
   expect(screen.queryByText('이벤트 로그')).not.toBeInTheDocument();
 });
+
+test.each(['operator', 'admin'])(
+  '%s 역할과 서버 허용 목록을 함께 확인해 강제 종료를 표시한다',
+  async (role) => {
+    request
+      .mockReset()
+      .mockResolvedValueOnce({
+        data: {
+          ...detail,
+          allowed_actions: [
+            { action: 'run.force_terminate', tier: 3 },
+            { action: 'run.cancel', tier: 1 },
+          ],
+        },
+        meta,
+      })
+      .mockResolvedValueOnce(page('실행 이벤트 표본'));
+    mount(role);
+    await screen.findByRole('button', { name: '실행 취소' });
+    expect(Boolean(screen.queryByRole('button', { name: '강제 종료' }))).toBe(role === 'admin');
+  },
+);

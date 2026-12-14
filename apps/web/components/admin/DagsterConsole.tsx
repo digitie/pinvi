@@ -5,58 +5,53 @@ import {
   OpsOverview,
   ScheduleBoard,
   type OpsDagsterCatalog,
-  type OpsEnvelope,
   type OpsScheduleList,
 } from '@kor-travel/ui/ops';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
-import type { z } from 'zod';
-import { overviewSchema, runHref, opsList } from '@/lib/admin-ops-pipeline';
-import { opsActions, readOps } from '@/lib/admin-ops';
+import { PipelineAccess, usePipelineAccess, usePipelineSnapshot } from './OpsPipeline';
+import { overviewSchema, runHref, opsList, failureHref } from '@/lib/admin-ops-pipeline';
 import { Button } from '@/components/admin/ui/button';
 
 const catalogSchema = opsList<OpsDagsterCatalog>('locations');
 const schedulesSchema = opsList<OpsScheduleList>('items');
 
-function useDagsterSnapshot<T>(
-  path: string,
-  schema: z.ZodType<T>,
-  enabled: boolean,
-  keepDagsterData = false,
-) {
-  const cache = useQueryClient();
-  const queryKey = ['admin', 'ops', path];
-  return useQuery({
-    enabled,
-    queryKey,
-    queryFn: async ({ signal }) => {
-      const result = await readOps(path, schema, { signal });
-      if (
-        keepDagsterData &&
-        result.meta.sources?.some(
-          (source) => source.name === 'dagster' && source.status === 'unavailable',
-        )
-      ) {
-        const previous = cache.getQueryData<OpsEnvelope<T>>(queryKey);
-        if (
-          previous?.meta.sources?.some(
-            (source) => source.name === 'dagster' && source.status === 'ok',
-          )
-        ) {
-          return { ...previous, lastGood: true };
-        }
-      }
-      return { ...result, lastGood: false };
-    },
-  });
+type DagsterView = 'etl' | 'dagster' | 'schedules';
+
+export function DagsterConsole({ view = 'etl' }: { view?: DagsterView }) {
+  return (
+    <PipelineAccess capability="dagster">
+      <Panels view={view} />
+    </PipelineAccess>
+  );
 }
 
-export function DagsterConsole({ view = 'etl' }: { view?: 'etl' | 'dagster' | 'schedules' }) {
-  const showOverview = view === 'etl';
+function Panels({ view }: { view: DagsterView }) {
+  const { capabilities } = usePipelineAccess();
+  const showOverview = view === 'etl' && capabilities.includes('overview');
   const showCatalog = view !== 'schedules';
   const showSchedules = view !== 'dagster';
-  const overview = useDagsterSnapshot('/overview', overviewSchema, showOverview);
-  const catalog = useDagsterSnapshot('/dagster/catalog', catalogSchema, showCatalog, true);
-  const schedules = useDagsterSnapshot('/dagster/schedules', schedulesSchema, showSchedules);
+  const { query: overview, status: overviewStatus } = usePipelineSnapshot(
+    '/overview',
+    overviewSchema,
+    ['dagster.run', 'failure.signature'],
+    { enabled: showOverview },
+  );
+  const { query: catalog, status: catalogStatus } = usePipelineSnapshot(
+    '/dagster/catalog',
+    catalogSchema,
+    ['dagster.run', 'failure.signature', 'dagster.schedule', 'dagster.sensor'],
+    { enabled: showCatalog, keepCatalog: true },
+  );
+  const {
+    query: schedules,
+    status: scheduleStatus,
+    actions,
+    allowed,
+  } = usePipelineSnapshot(
+    '/dagster/schedules',
+    schedulesSchema,
+    ['dagster.schedule', 'dagster.sensor'],
+    { enabled: showSchedules },
+  );
 
   return (
     <div className="mt-4 grid gap-4">
@@ -72,6 +67,7 @@ export function DagsterConsole({ view = 'etl' }: { view?: 'etl' | 'dagster' | 's
       >
         Dagster 갱신
       </Button>
+      {overviewStatus}
       {showOverview && (
         <OpsOverview
           data={overview.data?.data ?? null}
@@ -79,9 +75,10 @@ export function DagsterConsole({ view = 'etl' }: { view?: 'etl' | 'dagster' | 's
           loading={overview.isPending}
           error={overview.isError ? '운영 개요를 불러오지 못했습니다.' : undefined}
           onRetry={() => void overview.refetch()}
-          links={{ run: runHref }}
+          links={{ run: runHref, signature: failureHref }}
         />
       )}
+      {catalogStatus}
       {showCatalog && catalog.data?.lastGood && (
         <p role="status" data-slot="dagster-last-good">
           현재 Dagster에 연결할 수 없어 마지막으로 확인한 카탈로그를 표시합니다.
@@ -97,13 +94,17 @@ export function DagsterConsole({ view = 'etl' }: { view?: 'etl' | 'dagster' | 's
           links={{ run: runHref }}
         />
       )}
+      {scheduleStatus}
       {showSchedules && (
         <ScheduleBoard
-          items={schedules.data?.data.items ?? null}
-          actions={{
-            ...opsActions,
-            onResult: () => void schedules.refetch(),
-          }}
+          items={
+            schedules.data?.data.items.map((item) => ({
+              ...item,
+              allowed_actions: allowed(item.allowed_actions, item.kind),
+            })) ?? null
+          }
+          actions={actions}
+          snapshotVersion={schedules.data?.meta.request_id}
           meta={schedules.data?.meta}
           loading={schedules.isPending}
           error={schedules.isError ? 'Dagster 스케줄을 불러오지 못했습니다.' : undefined}
