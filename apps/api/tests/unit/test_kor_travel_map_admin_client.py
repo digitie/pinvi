@@ -199,6 +199,7 @@ async def test_request_id_header_is_sent_from_per_request_wrapper() -> None:
 
     client = _client(
         handler,
+        ops_logs_token="ops-logs-tok",
         admin_proxy_secret="proxy-secret",
         admin_actor="pinvi-operator",
     )
@@ -207,8 +208,8 @@ async def test_request_id_header_is_sent_from_per_request_wrapper() -> None:
     assert seen == {
         "request_id": "00000000-0000-4000-8000-000000000123",
         "extension_request_id": "00000000-0000-4000-8000-000000000123",
-        "ops_token": "ops-read-tok",
-        "ops_scope": "ops:read",
+        "ops_token": "ops-logs-tok",
+        "ops_scope": "ops:logs",
         "service_token": "",
         "proxy_secret": "",
         "actor": "",
@@ -1359,12 +1360,12 @@ async def test_ops_consistency_and_log_methods_use_ops_paths() -> None:
         handler,
         admin_proxy_secret="proxy-secret",
         admin_actor="pinvi-operator",
+        ops_logs_token="ops-logs-tok",
     )
     await client.list_integrity_issues(status_filter="open", severity="error", page_size=10)
     await client.list_consistency_reports(severity_max="WARN", page_size=10)
     await client.list_system_logs(level="error", source="api", q="timeout", page_size=10)
     await client.list_ops_api_call_logs(method="GET", min_status=500, path="/v1", page_size=10)
-    # logs 자격이 없으면 system 로그는 deprecated 별칭, 인바운드 요청은 공용 계약 경로(`ops:read`).
     assert [request["path"] for request in seen] == [
         "/v1/ops/consistency/issues",
         "/v1/ops/consistency/reports",
@@ -1372,8 +1373,12 @@ async def test_ops_consistency_and_log_methods_use_ops_paths() -> None:
         "/v1/ops/calls/inbound",
     ]
     assert all(request["method"] == "GET" for request in seen)
-    assert all(request["scope"] == "ops:read" for request in seen)
-    assert all(request["ops_token"] == "ops-read-tok" for request in seen)
+    assert [(r["scope"], r["ops_token"]) for r in seen] == [
+        ("ops:read", "ops-read-tok"),
+        ("ops:read", "ops-read-tok"),
+        ("ops:logs", "ops-logs-tok"),
+        ("ops:read", "ops-read-tok"),
+    ]
     assert all(request["service_token"] == "" for request in seen)
     assert all(request["proxy_secret"] == "" for request in seen)
     assert all(request["actor"] == "" for request in seen)
@@ -1640,13 +1645,54 @@ async def test_system_logs_use_common_logs_contract_with_logs_token() -> None:
     await client.aclose()
 
 
-async def test_log_calls_fall_back_to_deprecated_aliases_before_map_deploys() -> None:
+@pytest.mark.parametrize("filters", [{}, {"source": "api"}, {"level": "error"}])
+async def test_system_logs_require_logs_token_before_http(filters: dict[str, str]) -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        pytest.fail("missing logs credential must prevent all HTTP requests")
+
+    client = _client(handler, ops_logs_token=" ", admin_proxy_secret="proxy", admin_actor="private")
+    try:
+        with pytest.raises(KorTravelMapUnavailable) as error:
+            await client.list_system_logs(**filters)
+        assert error.value.status_code == 503
+        assert "private" not in str(error.value)
+    finally:
+        await client.aclose()
+
+
+@pytest.mark.parametrize("status", [401, 403])
+async def test_system_logs_denial_never_retries_alias(status: int) -> None:
     seen: list[str] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
         seen.append(request.url.path)
+        return httpx.Response(status, json={})
+
+    client = _client(handler, ops_logs_token="ops-logs-tok")
+    try:
+        with pytest.raises(KorTravelMapUnavailable):
+            await client.list_system_logs()
+        assert seen == ["/v1/ops/logs"]
+    finally:
+        await client.aclose()
+
+
+@pytest.mark.parametrize("missing", [404, 405])
+async def test_log_calls_fall_back_to_deprecated_aliases_before_map_deploys(missing: int) -> None:
+    seen: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request.url.path)
+        system = request.url.path in {"/v1/ops/logs", "/v1/ops/system-logs"}
+        assert request.headers["X-Kor-Travel-Map-Ops-Scope"] == (
+            "ops:logs" if system else "ops:read"
+        )
+        assert request.headers["X-Kor-Travel-Map-Ops-Token"] == (
+            "ops-logs-tok-" + "l" * 24 if system else "ops-read-tok"
+        )
+        assert "X-Kor-Travel-Map-Actor" not in request.headers
         if request.url.path in {"/v1/ops/logs", "/v1/ops/calls/inbound"}:
-            return httpx.Response(404, json={"detail": "Not Found"})
+            return httpx.Response(missing, json={"detail": "Not Found"})
         return httpx.Response(200, json={"data": {"items": []}, "meta": {}})
 
     client = _client(handler, ops_logs_token="ops-logs-tok-" + "l" * 24)
