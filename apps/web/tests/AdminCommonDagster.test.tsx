@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { queryKeys } from '@pinvi/api-client';
 import { AdminEtlSummarySchema } from '@pinvi/schemas';
 import { beforeEach, expect, test, vi } from 'vitest';
 import AdminEtlPage from '../app/(admin)/admin/etl/page';
@@ -26,10 +27,19 @@ vi.mock('@pinvi/api-client', async (importOriginal) => ({
 }));
 function host(child: React.ReactNode) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  client.setQueryData(queryKeys.admin.me(), { user_id: 'operator', roles: ['operator'] });
   return { client, ...render(<QueryClientProvider client={client}>{child}</QueryClientProvider>) };
 }
 vi.mock('@/lib/admin-ops', () => ({
-  readOps: mocks.ops,
+  readOps: (path: string, ...args: unknown[]) =>
+    path === '/capabilities'
+      ? Promise.resolve({
+          data: { capabilities: ['overview', 'dagster'], actions: [], topics: [] },
+        })
+      : mocks.ops(path, ...args),
+  opsLiveUrl: null,
+  getOpsTicket: vi.fn(),
+  pollOps: vi.fn(),
   opsActions: { run: vi.fn(), checkStatus: vi.fn() },
 }));
 

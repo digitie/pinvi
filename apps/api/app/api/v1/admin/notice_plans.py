@@ -11,6 +11,7 @@ import uuid
 from typing import Annotated, Any, NoReturn
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, Response, status
+from kortravelcommon.pg_errors import original_sqlstate
 from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError, IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -441,7 +442,7 @@ async def capture_kor_travel_map_curation_cutover_mapping_receipt_route(
             ) from exc
         except IntegrityError as exc:
             await db.rollback()
-            if getattr(exc.orig, "sqlstate", None) == "23505" and attempt < 2:
+            if original_sqlstate(exc) == "23505" and attempt < 2:
                 continue
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
@@ -452,9 +453,9 @@ async def capture_kor_travel_map_curation_cutover_mapping_receipt_route(
             ) from exc
         except DBAPIError as exc:
             await db.rollback()
-            if getattr(exc.orig, "sqlstate", None) == "40001" and attempt < 2:
+            if original_sqlstate(exc) == "40001" and attempt < 2:
                 continue
-            if getattr(exc.orig, "sqlstate", None) == "40001":
+            if original_sqlstate(exc) == "40001":
                 raise HTTPException(
                     status_code=status.HTTP_409_CONFLICT,
                     detail={
@@ -594,7 +595,7 @@ async def backfill_kor_travel_map_curation_cutover_plan_route(
             ) from exc
         except IntegrityError as exc:
             await db.rollback()
-            if getattr(exc.orig, "sqlstate", None) == "23505" and attempt < 2:
+            if original_sqlstate(exc) == "23505" and attempt < 2:
                 continue
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
@@ -605,9 +606,9 @@ async def backfill_kor_travel_map_curation_cutover_plan_route(
             ) from exc
         except DBAPIError as exc:
             await db.rollback()
-            if getattr(exc.orig, "sqlstate", None) == "40001" and attempt < 2:
+            if original_sqlstate(exc) == "40001" and attempt < 2:
                 continue
-            if getattr(exc.orig, "sqlstate", None) == "40001":
+            if original_sqlstate(exc) == "40001":
                 raise HTTPException(
                     status_code=status.HTTP_409_CONFLICT,
                     detail={
@@ -733,7 +734,7 @@ async def import_kor_travel_map_curation_collection_route(
             return Envelope.of(result.response)
         except IntegrityError as exc:
             await db.rollback()
-            if getattr(exc.orig, "sqlstate", None) == "23505" and attempt < 2:
+            if original_sqlstate(exc) == "23505" and attempt < 2:
                 continue
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
@@ -744,9 +745,9 @@ async def import_kor_travel_map_curation_collection_route(
             ) from exc
         except DBAPIError as exc:
             await db.rollback()
-            if getattr(exc.orig, "sqlstate", None) == "40001" and attempt < 2:
+            if original_sqlstate(exc) == "40001" and attempt < 2:
                 continue
-            if getattr(exc.orig, "sqlstate", None) == "40001":
+            if original_sqlstate(exc) == "40001":
                 raise HTTPException(
                     status_code=status.HTTP_409_CONFLICT,
                     detail={

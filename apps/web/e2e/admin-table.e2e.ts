@@ -172,6 +172,8 @@ test('로딩 중에는 안내 문구를 보였다가 데이터로 대체된다',
 test('공용 API 호출 표가 페이지 cursor로 다음 쪽을 읽는다', async ({ page }) => {
   await mockApiCalls(page, 60);
   await page.goto('/admin/api-calls');
+  const explorer = page.getByRole('region', { name: 'API 호출', exact: true });
+  await expect(explorer).toHaveCSS('container-name', 'ops-calls');
   const table = page.getByRole('table', { name: '아웃바운드 호출' });
   await expect(table.getByText('GET /weather/0', { exact: true })).toBeVisible();
   await expect(table.getByText('GET /weather/50', { exact: true })).toHaveCount(0);

@@ -1,6 +1,6 @@
 'use client';
 
-import { CallExplorer } from '@kor-travel/ui/ops';
+import { CallExplorer, createOpsCallAdapter } from '@kor-travel/ui/ops';
 import { useState } from 'react';
 import { opsNavLabel } from '@kor-travel/ui/ops';
 import { AdminPage } from '@/components/admin/AdminPage';
@@ -66,22 +66,22 @@ export default function AdminApiCallsPage() {
       <CallExplorer
         key={JSON.stringify(filters)}
         defaultTab="calls"
-        fetchOutbound={fetchOutbound}
-        fetchCalls={({ filters: calls, cursor, pageSize }, signal) =>
-          fetchCalls(
-            {
-              target: calls.target ?? filters.target,
-              status_code: filters.status,
-              error_class: filters.error,
-              cursor,
-              page_size: pageSize,
-            },
-            signal,
-          )
-        }
-        fetchInbound={({ cursor, pageSize }, signal) =>
-          fetchInbound({ cursor, page_size: pageSize }, signal)
-        }
+        {...createOpsCallAdapter({
+          fetchOutbound,
+          fetchCalls: ({ filters: calls, cursor, pageSize }, signal) =>
+            fetchCalls(
+              {
+                target: calls.target ?? filters.target,
+                status_code: filters.status,
+                error_class: filters.error,
+                cursor,
+                page_size: pageSize,
+              },
+              signal,
+            ),
+          fetchInbound: ({ cursor, pageSize }, signal) =>
+            fetchInbound({ cursor, page_size: pageSize }, signal),
+        })}
         requestHref={requestHref}
       />
     </AdminPage>

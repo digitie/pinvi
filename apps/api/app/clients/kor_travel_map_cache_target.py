@@ -14,6 +14,7 @@ from urllib.parse import quote
 from weakref import WeakKeyDictionary, WeakValueDictionary
 
 import httpx
+from kortravelcommon.backoff import retry_after_integer
 from pydantic import BaseModel, ConfigDict, Field, StrictInt, field_validator, model_validator
 
 from app.clients.kor_travel_map import _note_additive_fields
@@ -372,11 +373,9 @@ class CacheTargetRecoveryResult:
 
 
 def _retry_after(response: httpx.Response, *, maximum_seconds: int = 300) -> int | None:
-    value = response.headers.get("Retry-After")
-    if value is None or not value.isascii() or not value.isdigit():
-        return None
-    seconds = int(value)
-    return seconds if 1 <= seconds <= maximum_seconds else None
+    return retry_after_integer(
+        response.headers.get("Retry-After"), minimum=1, maximum=maximum_seconds
+    )
 
 
 def _problem_code(response: httpx.Response) -> str:

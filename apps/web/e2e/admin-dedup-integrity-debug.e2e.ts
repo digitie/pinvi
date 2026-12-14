@@ -1,4 +1,5 @@
-import { expect, test } from './fixtures';
+import { expectCallTimeline, expectInboundCall } from '@kor-travel/ui/ops-browser-test';
+import { expect, test, type Page } from './fixtures';
 
 const adminUser = {
   user_id: '77777777-7777-4777-8777-777777777777',
@@ -99,18 +100,19 @@ const systemLog = {
   created_at: '2026-06-12T00:02:00+09:00',
 };
 
+const timelineRequestId = '11111111-2222-4333-8444-555555555555';
 const apiCallLog = {
   log_id: 'api-1',
   method: 'GET',
-  path: '/v1/features/search',
+  path: '/v1/features/search?key=private-query#private-fragment',
+  actor: 'private-actor',
+  body: 'private-body',
   status_code: 503,
   duration_ms: 742,
-  request_id: 'req-1',
+  request_id: timelineRequestId,
   error_code: 'UPSTREAM_TIMEOUT',
   created_at: '2026-06-12T00:02:01+09:00',
 };
-
-const timelineRequestId = '11111111-2222-4333-8444-555555555555';
 
 const requestTimeline = {
   request_id: timelineRequestId,
@@ -360,7 +362,7 @@ test('정합성 페이지가 issue/report와 각각의 필터 query를 표시한
   expect(appIssueUrl.searchParams.get('source')).toBe('pinvi_app');
 });
 
-test('디버그 로그에서 Map 요청을 필터링하고 요청 타임라인을 연다', async ({ page }) => {
+async function mockMapRequests(page: Page) {
   const seenApiUrls: string[] = [];
   await page.route(
     (url) => url.port === '12801' && url.pathname === '/admin/ops/logs',
@@ -394,6 +396,28 @@ test('디버그 로그에서 Map 요청을 필터링하고 요청 타임라인�
     },
   );
 
+  return seenApiUrls;
+}
+
+for (const width of [320, 390, 1440]) {
+  test('Map 인바운드 요청 JSON과 같은 요청의 타임라인 ' + width, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await mockMapRequests(page);
+    await page.goto('/admin/debug/logs');
+    await page.getByRole('tab', { name: 'Map', exact: true }).click();
+    const href = '/admin/debug/request/' + timelineRequestId + '?app=map';
+    const link = await expectInboundCall(page, {
+      requestId: timelineRequestId,
+      href,
+      expected: '/v1/features/search',
+      forbidden: /private-(query|fragment|actor|body)/,
+    });
+    await expectCallTimeline(page, link, href, 'kor_travel_map API call');
+  });
+}
+
+test('디버그 로그에서 Map 요청을 필터링하고 요청 타임라인을 연다', async ({ page }) => {
+  const seenApiUrls = await mockMapRequests(page);
   await page.goto('/admin/debug/logs');
   await page.getByRole('tab', { name: 'Map', exact: true }).click();
   await expect(page.getByText(systemLog.message)).toBeVisible();
@@ -545,4 +569,38 @@ test('Dedup 필터 요청 중 이전 후보를 판정할 수 없다', async ({ p
   }
   await expect(page.getByText('dedup 후보가 없습니다.', { exact: true })).toBeVisible();
   await expect(page.getByTestId('admin-dedup-submit-verdict')).toHaveCount(0);
+});
+
+test('공용 실시간 보기는 시스템 원천 하나만 열고 권한 거부 시 닫는다', async ({ page }) => {
+  const sources: string[] = [];
+  await page.route(
+    (url) => url.port === '12801' && url.pathname === '/admin/ops/logs',
+    (route) => {
+      const source = new URL(route.request().url()).searchParams.get('source')!;
+      sources.push(source);
+      return route.fulfill({
+        json: {
+          data: { items: [] },
+          meta: { ...opsMeta, live_cursor: '10', ledger_id: 'ledger' },
+        },
+      });
+    },
+  );
+  await page.route('**/admin/ops/live/ticket', (route) =>
+    route.fulfill({
+      status: 404,
+      json: { error: { code: 'RESOURCE_NOT_FOUND', message: 'Not found.' } },
+    }),
+  );
+  await page.goto('/admin/debug/logs');
+  await expect(page.getByRole('region', { name: '로그 목록' })).toHaveAttribute(
+    'aria-busy',
+    'false',
+  );
+  expect(sources.sort()).toEqual(['audit', 'request', 'system']);
+  sources.length = 0;
+  await page.getByRole('button', { name: '실시간 로그 보기' }).click();
+  await expect(page.getByRole('alert').filter({ hasText: '세션 또는 권한' })).toBeVisible();
+  expect(sources).toEqual(['system']);
+  await expect(page.locator('[data-slot="ops-log-explorer"]')).toHaveCount(0);
 });

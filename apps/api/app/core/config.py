@@ -820,6 +820,7 @@ class Settings(BaseSettings):
     # `KT_OPS_APP`: 경보 첫 줄·타임라인 `app` 이름. `KT_OPS_LIVE_ALLOWED_ORIGINS`: `{ops}/live`·ticket 발급을 허용할
     # 관리자 화면 origin(쉼표로 여럿 가능). 비우면 `pinvi_web_base_url`의 origin 하나.
     kt_ops_app: str = Field(default="pinvi", pattern=r"^[a-z][a-z0-9_-]{0,31}$")
+    kt_ops_prometheus_url: str = Field(default="", repr=False, exclude=True)
     kt_ops_live_allowed_origins: str = ""
     # canonical curation collection/item snapshot read 전용 exact-scope credential.
     # admin/service/cache-target token으로 fallback하지 않는다.

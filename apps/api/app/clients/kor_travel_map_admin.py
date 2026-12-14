@@ -18,6 +18,7 @@ from urllib.parse import quote
 
 import httpx
 from fastapi import Depends, FastAPI, HTTPException, Request, status
+from kortravelcommon.backoff import exponential_delay, retry_after_integer
 from pydantic import BaseModel, Field, ValidationError
 
 from app.clients.kor_travel_map import (
@@ -107,10 +108,7 @@ _CANCELLATION_TYPED_CODES_BY_STATUS: dict[int, frozenset[str]] = {
 
 
 def _parse_retry_after(raw: str | None) -> int | None:
-    if raw is None or not raw.isascii() or not raw.isdigit():
-        return None
-    value = int(raw)
-    return value if 1 <= value <= 300 else None
+    return retry_after_integer(raw, minimum=1, maximum=300)
 
 
 def _retry_after(resp: httpx.Response) -> int | None:
@@ -420,7 +418,7 @@ class KorTravelMapAdminClient:
                 else:
                     return resp
             if attempt + 1 < max_attempts:
-                await asyncio.sleep(self._backoff_base_seconds * (2**attempt))
+                await asyncio.sleep(exponential_delay(self._backoff_base_seconds, attempt))
         logger.warning("kor_travel_map_admin.unavailable", extra={"path": path})
         raise last or KorTravelMapUnavailable(f"kor-travel-map admin 요청 실패({path})")
 
@@ -429,12 +427,16 @@ class KorTravelMapAdminClient:
         path: str,
         *,
         params: Mapping[str, Any] | None = None,
-        scope: OpsScope = "ops:read",
     ) -> httpx.Response:
-        """등록된 관측 GET만 ops principal(기본 `ops:read`)로 보낸다."""
+        """등록된 관측 GET에 경로별 서비스 자격만 사용한다."""
 
         if path not in _OPS_OBSERVABILITY_READ_PATHS:
             raise ValueError(f"등록되지 않은 kor-travel-map 관측 read 경로: {path}")
+        scope: OpsScope = "ops:read"
+        if path in {"/v1/ops/logs", "/v1/ops/system-logs"}:
+            if not self.ops_logs_configured():
+                raise KorTravelMapUnavailable("kor-travel-map ops:logs 자격이 설정되지 않았습니다.")
+            scope = "ops:logs"
         return await self._send("GET", path, params=params, ops_scope=scope)
 
     def _payload(
@@ -1020,11 +1022,11 @@ class KorTravelMapAdminClient:
     ) -> dict[str, Any]:
         """Map system 로그 — 옛 `system-logs` 응답 모양 envelope로 돌려준다(관리자 화면 계약 유지).
 
-        `ops:logs` 자격이 있고 정확 일치 필터가 없으면 공용 로그 경로(Map #1650)를 쓴다.
+        두 경로 모두 `ops:logs`가 필수다. 정확 일치 필터가 없으면 공용 로그 경로(Map #1650)를 쓴다.
         정확 단계·logger 필터 또는 미배포 응답(404·405)은 deprecated `/v1/ops/system-logs`로 읽는다.
         cursor는 경로별로 발급되므로 경로가 바뀌면 422가 날 수 있다.
         """
-        if self._ops_tokens["ops:logs"] and not source and not level:
+        if not source and not level:
             params: dict[str, Any] = {"source": "system", "page_size": page_size}
             if min_level:
                 params["min_level"] = min_level
@@ -1034,9 +1036,7 @@ class KorTravelMapAdminClient:
                 params["request_id"] = request_id
             if cursor:
                 params["cursor"] = cursor
-            resp = await self._send_ops_observability_read(
-                "/v1/ops/logs", params=params, scope="ops:logs"
-            )
+            resp = await self._send_ops_observability_read("/v1/ops/logs", params=params)
             if resp.status_code not in _UPSTREAM_ROUTE_MISSING:
                 return _legacy_system_logs(self._payload(resp))
         params = {"page_size": page_size}

@@ -29,6 +29,7 @@ from urllib.parse import quote
 
 import httpx
 from fastapi import Depends, FastAPI, HTTPException, Request, status
+from kortravelcommon.backoff import exponential_delay, retry_after_integer
 
 from app.clients._resilience import BULKHEAD_REJECTIONS, TransportCircuit
 from app.core.config import Settings, settings
@@ -659,7 +660,7 @@ class KorTravelMapClient:
                     return resp
             attempt += 1
             if attempt < attempts:
-                await asyncio.sleep(self._backoff_base_seconds * (2 ** (attempt - 1)))
+                await asyncio.sleep(exponential_delay(self._backoff_base_seconds, attempt - 1))
         failure = last or KorTravelMapUnavailable(f"kor-travel-map 요청 실패({path})")
         if log_failure:
             # 예외 클래스·전송 횟수만 남긴다 — query·header·본문은 키·좌표를 담을 수 있다.
@@ -674,13 +675,7 @@ class KorTravelMapClient:
 
     @staticmethod
     def _retry_after(resp: httpx.Response) -> int | None:
-        raw = resp.headers.get("Retry-After")
-        if raw is None:
-            return None
-        try:
-            return int(raw)
-        except ValueError:
-            return None
+        return retry_after_integer(resp.headers.get("Retry-After"), ascii_digits_only=False)
 
     def _payload(self, resp: httpx.Response) -> tuple[dict[str, Any], dict[str, Any]]:
         """성공 응답에서 `(data, meta)` 추출. 오류 status는 도메인 예외로 변환.

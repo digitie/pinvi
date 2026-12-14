@@ -13,9 +13,8 @@ outbox 점검 asset 둘은 재시도 대기를 op 안에서 하므로(`pinvi.etl
 
 from __future__ import annotations
 
-from dagster import DefaultScheduleStatus, define_asset_job
-from kortravelcommon.dagster import coalescing_schedule
-from kortravelcommon.dagster_runtime import executor_for
+from dagster import DefaultScheduleStatus
+from kortravelcommon.dagster_schedules import schedule_factory
 
 from pinvi.etl.assets import (
     pinvi_email_outbox,
@@ -27,50 +26,38 @@ from pinvi.etl.assets import (
     pinvi_weather_retention_horizon_guard,
 )
 from pinvi.etl.notification_planner_gate import planner_has_pending_work
-from pinvi.etl.run_tags import PINVI_LOCATION_NAME, PINVI_PROJECT, job_tags
+from pinvi.etl.run_tags import PINVI_LOCATION_NAME, PINVI_PROJECT, jobs
 
-kasi_special_days_job = define_asset_job(
+kasi_special_days_job = jobs.asset_job(
     "kasi_special_days_job",
-    selection=["pinvi_kasi_special_days"],
-    tags=job_tags("kasi_special_days_job"),
-    executor_def=executor_for(pinvi_kasi_special_days.op),
+    assets=[pinvi_kasi_special_days],
 )
 
 # 같은 15분 주기의 읽기 전용 점검 둘을 run 하나에 담는다(예전 job 둘 = 하루 192 run → 96 run).
 # 두 asset은 서로 의존하지 않아 한쪽이 실패해도 다른 쪽은 돈다(run 상태는 FAILURE).
-pinvi_outbox_watch_job = define_asset_job(
+pinvi_outbox_watch_job = jobs.asset_job(
     "pinvi_outbox_watch_job",
-    selection=["pinvi_email_outbox", "pinvi_telegram_system_outbox"],
-    tags=job_tags("pinvi_outbox_watch_job"),
-    executor_def=executor_for(pinvi_email_outbox.op, pinvi_telegram_system_outbox.op),
+    assets=[pinvi_email_outbox, pinvi_telegram_system_outbox],
 )
 
-pinvi_pii_retention_job = define_asset_job(
+pinvi_pii_retention_job = jobs.asset_job(
     "pinvi_pii_retention_job",
-    selection=["pinvi_pii_retention"],
-    tags=job_tags("pinvi_pii_retention_job"),
-    executor_def=executor_for(pinvi_pii_retention.op),
+    assets=[pinvi_pii_retention],
 )
 
-pinvi_location_log_archive_job = define_asset_job(
+pinvi_location_log_archive_job = jobs.asset_job(
     "pinvi_location_log_archive_job",
-    selection=["pinvi_location_log_archive"],
-    tags=job_tags("pinvi_location_log_archive_job"),
-    executor_def=executor_for(pinvi_location_log_archive.op),
+    assets=[pinvi_location_log_archive],
 )
 
-pinvi_weather_retention_horizon_job = define_asset_job(
+pinvi_weather_retention_horizon_job = jobs.asset_job(
     "pinvi_weather_retention_horizon_job",
-    selection=["pinvi_weather_retention_horizon_guard"],
-    tags=job_tags("pinvi_weather_retention_horizon_job"),
-    executor_def=executor_for(pinvi_weather_retention_horizon_guard.op),
+    assets=[pinvi_weather_retention_horizon_guard],
 )
 
-pinvi_telegram_notification_planner_job = define_asset_job(
+pinvi_telegram_notification_planner_job = jobs.asset_job(
     "pinvi_telegram_notification_planner_job",
-    selection=["pinvi_telegram_notification_planner"],
-    tags=job_tags("pinvi_telegram_notification_planner_job"),
-    executor_def=executor_for(pinvi_telegram_notification_planner.op),
+    assets=[pinvi_telegram_notification_planner],
 )
 
 # planner tick 주기. 매분 → 5분(T-DAGSTER-RUN-COST): 2026-12-11 n150 24시간 tick 1,440회가 전부 SKIPPED였다.
@@ -84,61 +71,41 @@ pinvi_telegram_notification_planner_job = define_asset_job(
 #   이 호출 timeout을 120 → 300초로 올렸다(`PinviNotificationPlannerResource`). 사용자 순환 속도는 그대로다.
 PLANNER_CRON = "2-59/5,59 * * * *"
 
+pinvi_schedule = schedule_factory(
+    PINVI_PROJECT, PINVI_LOCATION_NAME, default_status=DefaultScheduleStatus.RUNNING,
+)
+
 schedules = [
     # tick은 5분마다 + 매시 59분(`PLANNER_CRON`), run은 할 일이 있을 때만 띄운다.
-    coalescing_schedule(
-        project=PINVI_PROJECT,
-        location_name=PINVI_LOCATION_NAME,
+    pinvi_schedule(
         name="pinvi_telegram_notification_planner_schedule",
         job=pinvi_telegram_notification_planner_job,
         cron_schedule=PLANNER_CRON,
-        execution_timezone="Asia/Seoul",
-        default_status=DefaultScheduleStatus.RUNNING,
         should_execute=planner_has_pending_work,
         required_resource_keys={"notification_planner"},
     ),
-    coalescing_schedule(
-        project=PINVI_PROJECT,
-        location_name=PINVI_LOCATION_NAME,
+    pinvi_schedule(
         job=kasi_special_days_job,
         cron_schedule="30 3 * * *",
-        execution_timezone="Asia/Seoul",
-        default_status=DefaultScheduleStatus.RUNNING,
     ),
-    coalescing_schedule(
-        project=PINVI_PROJECT,
-        location_name=PINVI_LOCATION_NAME,
+    pinvi_schedule(
         name="pinvi_outbox_watch_schedule",
         job=pinvi_outbox_watch_job,
         cron_schedule="*/15 * * * *",
-        execution_timezone="Asia/Seoul",
-        default_status=DefaultScheduleStatus.RUNNING,
     ),
-    coalescing_schedule(
-        project=PINVI_PROJECT,
-        location_name=PINVI_LOCATION_NAME,
+    pinvi_schedule(
         name="pinvi_pii_retention_schedule",
         job=pinvi_pii_retention_job,
         cron_schedule="30 5 * * *",
-        execution_timezone="Asia/Seoul",
-        default_status=DefaultScheduleStatus.RUNNING,
     ),
-    coalescing_schedule(
-        project=PINVI_PROJECT,
-        location_name=PINVI_LOCATION_NAME,
+    pinvi_schedule(
         name="pinvi_location_log_archive_schedule",
         job=pinvi_location_log_archive_job,
         cron_schedule="30 4 * * *",
-        execution_timezone="Asia/Seoul",
-        default_status=DefaultScheduleStatus.RUNNING,
     ),
-    coalescing_schedule(
-        project=PINVI_PROJECT,
-        location_name=PINVI_LOCATION_NAME,
+    pinvi_schedule(
         name="pinvi_weather_retention_horizon_schedule",
         job=pinvi_weather_retention_horizon_job,
         cron_schedule="0 5 * * *",
-        execution_timezone="Asia/Seoul",
-        default_status=DefaultScheduleStatus.RUNNING,
     ),
 ]

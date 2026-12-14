@@ -16,6 +16,7 @@ import asyncio
 from collections.abc import Callable, Coroutine
 from typing import Any, TypeVar
 
+from kortravelcommon.backoff import exponential_delay
 from kortravelcommon.dagster_retry import retry_in_op
 
 WATCH_MAX_RETRIES = 3
@@ -34,7 +35,7 @@ def _any_error(error: BaseException) -> bool:
 
 def _delay(attempt: int) -> float:
     # 전역을 호출 때 읽는다(시험이 기준 대기를 0으로 바꾼다).
-    return float(WATCH_RETRY_BASE_SECONDS * 2**attempt)
+    return exponential_delay(WATCH_RETRY_BASE_SECONDS, attempt)
 
 
 def run_watch[T](check: Coroutine[Any, Any, T]) -> T:

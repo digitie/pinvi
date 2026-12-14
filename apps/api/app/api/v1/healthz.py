@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
-import time
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.responses import JSONResponse
+from kortravelcommon.health import ProbeFailure, bounded_probe, liveness, readiness_status_code
 from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -30,27 +30,24 @@ router = APIRouter(tags=["health"])
 
 @router.get("/health", response_model=HealthResponse)
 async def health() -> HealthResponse:
-    return HealthResponse()
+    return HealthResponse.model_validate(liveness())
 
 
 @router.get("/health/db", response_model=HealthDbResponse)
 async def health_db(
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> HealthDbResponse:
-    start = time.perf_counter()
-    try:
-        await db.execute(text("SELECT 1"))
-    except Exception as exc:
+    probe = await bounded_probe(lambda: db.execute(text("SELECT 1")))
+    if isinstance(probe, ProbeFailure):
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail={
                 "code": "DB_UNAVAILABLE",
                 "message": "DB 연결에 실패했습니다.",
-                "details": {"reason": str(exc)},
+                "details": {"reason": probe.error_type},
             },
-        ) from exc
-    latency_ms = int((time.perf_counter() - start) * 1000)
-    return HealthDbResponse(latency_ms=latency_ms)
+        )
+    return HealthDbResponse(latency_ms=int(probe.latency_ms))
 
 
 @router.get("/health/cache-target-sync", response_model=CacheTargetSyncHealthResponse)
@@ -58,6 +55,13 @@ async def cache_target_sync_health(
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> CacheTargetSyncHealthResponse:
     """credential/host를 제외한 paired worker durable 상태."""
+    probe = await bounded_probe(lambda: _cache_target_sync_status(db))
+    if isinstance(probe, ProbeFailure):
+        raise RuntimeError(probe.error_type)
+    return probe.value
+
+
+async def _cache_target_sync_status(db: AsyncSession) -> CacheTargetSyncHealthResponse:
     consumer = await db.get(
         KtmCacheTargetConsumer,
         settings.pinvi_kor_travel_map_cache_target_consumer_id,
@@ -167,8 +171,8 @@ async def feature_reference_reconciliation_health(
         ready=not enabled or fault is None,
         fault=fault,
     )
-    if enabled and fault is not None:
+    if not response.ready:
         return JSONResponse(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE, content=response.model_dump()
+            status_code=readiness_status_code(response.ready), content=response.model_dump()
         )
     return response

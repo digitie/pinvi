@@ -142,7 +142,7 @@ test.describe('admin debug live UI e2e', () => {
       'false',
     );
     captured.urls.length = 0;
-    await page.getByRole('tab', { name: '실시간 로그' }).click();
+    await page.getByRole('button', { name: '실시간 로그 보기' }).click();
     await waitForDebugUrl(
       captured,
       (url) => url.pathname === '/admin/ops/logs' && url.searchParams.get('source') === 'system',

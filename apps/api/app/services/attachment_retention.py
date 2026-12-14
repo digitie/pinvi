@@ -11,6 +11,7 @@ from typing import Any
 import boto3
 from botocore.config import Config
 from botocore.exceptions import ClientError
+from kortravelcommon.pg_errors import original_sqlstate
 from sqlalchemy import and_, case, exists, func, or_, select, text, update
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -374,7 +375,7 @@ async def _remove_completed_trips(db: AsyncSession) -> tuple[int, list[str]]:
                     await db.flush()
                 removed += 1
             except DBAPIError as exc:
-                code = getattr(exc.orig, "sqlstate", None) or getattr(exc.orig, "pgcode", None)
+                code = original_sqlstate(exc, pgcode=True)
                 if code in {"40P01", "55P03"}:
                     errors.append("TRIP_BUSY")
                 elif code == "23503":

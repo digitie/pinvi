@@ -1,3 +1,6 @@
+'use client';
+
+import { useFieldFeedback } from '@kor-travel/ui/shared-fields';
 import type { SelectHTMLAttributes } from 'react';
 import { forwardRef } from 'react';
 import { inputClassName } from './input-styles';
@@ -17,10 +20,19 @@ export interface FormSelectProps extends SelectHTMLAttributes<HTMLSelectElement>
  * `<option>`은 children으로 전달한다.
  */
 export const FormSelect = forwardRef<HTMLSelectElement, FormSelectProps>(function FormSelect(
-  { id, label, error, className, labelClassName, children, ...selectProps },
+  {
+    id,
+    label,
+    error,
+    className,
+    labelClassName,
+    children,
+    'aria-describedby': external,
+    ...selectProps
+  },
   ref,
 ) {
-  const errorId = `${id}-error`;
+  const { errorId, feedbackAttrs } = useFieldFeedback({ id, error, 'aria-describedby': external });
 
   return (
     <div className="space-y-1.5">
@@ -30,8 +42,7 @@ export const FormSelect = forwardRef<HTMLSelectElement, FormSelectProps>(functio
       <select
         ref={ref}
         id={id}
-        aria-invalid={error ? true : undefined}
-        aria-describedby={error ? errorId : undefined}
+        {...feedbackAttrs}
         className={inputClassName({ error: Boolean(error), className })}
         {...selectProps}
       >

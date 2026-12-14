@@ -1,13 +1,20 @@
 'use client';
 
 import { FailureInbox, opsNavLabel, type FailureInboxFilters } from '@kor-travel/ui/ops';
-import { useQuery } from '@tanstack/react-query';
+import { PipelineAccess, usePipelineSnapshot } from '@/components/admin/OpsPipeline';
 import { useState } from 'react';
 import { AdminPage } from '@/components/admin/AdminPage';
-import { runHref, failureSchema } from '@/lib/admin-ops-pipeline';
-import { readOps } from '@/lib/admin-ops';
+import { runHref, failureHref, failureSchema } from '@/lib/admin-ops-pipeline';
 
 export default function FailuresPage() {
+  return (
+    <PipelineAccess capability="failures">
+      <Inbox />
+    </PipelineAccess>
+  );
+}
+
+function Inbox() {
   const [filters, setFilters] = useState<FailureInboxFilters>({});
   const [cursor, setCursor] = useState<string>();
   const params = new URLSearchParams({ page_size: '50' });
@@ -15,14 +22,21 @@ export default function FailuresPage() {
   if (filters.include_canceled) params.set('include_canceled', 'true');
   if (cursor) params.set('cursor', cursor);
   const path = '/failures?' + params.toString();
-  const query = useQuery({
-    queryKey: ['admin', 'ops', path],
-    queryFn: ({ signal }) => readOps(path, failureSchema, { signal }),
-  });
+  const { query, actions, allowed, status } = usePipelineSnapshot(path, failureSchema, [
+    'failure.signature',
+  ]);
   return (
     <AdminPage title={opsNavLabel('failures')}>
+      {status}
       <FailureInbox
-        items={query.data?.data.items ?? null}
+        actions={actions}
+        snapshotVersion={query.data?.meta.request_id}
+        items={
+          query.data?.data.items.map((item) => ({
+            ...item,
+            allowed_actions: allowed(item.allowed_actions, 'failure'),
+          })) ?? null
+        }
         meta={query.data?.meta}
         filters={filters}
         onFiltersChange={(next) => {
@@ -33,7 +47,7 @@ export default function FailuresPage() {
         onFirst={() => setCursor(undefined)}
         onNext={setCursor}
         pageSize={50}
-        links={{ run: runHref }}
+        links={{ run: runHref, signature: failureHref }}
         loading={query.isPending}
         error={query.isError ? '실패 알림을 불러오지 못했습니다.' : undefined}
         onRetry={() => void query.refetch()}

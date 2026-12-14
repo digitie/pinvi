@@ -65,3 +65,95 @@ def test_prometheus_metrics_endpoint_exports_websocket_metrics(
     assert response.status_code == 200
     assert "pinvi_api_ws_connections_total" in response.text
     assert 'reason="token_missing"' in response.text
+
+
+def test_prefixed_routes_and_unknown_methods_are_bounded(monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    from fastapi import APIRouter
+
+    monkeypatch.setattr(settings, "pinvi_prometheus_metrics_enabled", True)
+    app = FastAPI()
+    app.add_middleware(PrometheusMetricsMiddleware)
+    router = APIRouter()
+
+    @router.get("/places/{place_id}")
+    async def place(place_id: str) -> str:
+        return place_id
+
+    app.include_router(router, prefix="/v1")
+    app.add_api_route("/metrics", prometheus_metrics, methods=["GET"])
+    with TestClient(app) as client:
+        assert client.get("/v1/places/private-id?token=private-key").status_code == 200
+        assert client.request("X-NONCE", "/missing/private-id").status_code == 404
+        body = client.get("/metrics").text
+    assert 'route="/v1/places/{place_id}"' in body
+    assert 'method="other",route="__unmatched__",status_code="404"' in body
+    assert all(raw not in body for raw in ("private-id", "private-key", "X-NONCE"))
+
+
+def test_multiprocess_scrape_reads_each_new_snapshot(monkeypatch, tmp_path) -> None:  # type: ignore[no-untyped-def]
+    from prometheus_client.core import GaugeMetricFamily
+
+    from app.middleware import prometheus
+
+    seen = []
+
+    class Collector:
+        def __init__(self, registry, *, path):
+            self.path = path
+            registry.register(self)
+
+        def collect(self):
+            seen.append(self.path)
+            yield GaugeMetricFamily("test_snapshot", "수집 순서", value=len(seen))
+
+    monkeypatch.setattr(prometheus.multiprocess, "MultiProcessCollector", Collector)
+    monkeypatch.setattr(settings, "pinvi_prometheus_metrics_enabled", True)
+    prometheus._worker_registry.cache_clear()
+    try:
+        with _client() as client:
+            for name in ("a", "a", "b"):
+                monkeypatch.setenv("PROMETHEUS_MULTIPROC_DIR", str(tmp_path / name))
+                response = client.get("/metrics")
+                assert response.status_code == 200
+                assert f"test_snapshot {len(seen)}.0" in response.text
+        assert seen == [str(tmp_path / name) for name in ("a", "a", "b")]
+    finally:
+        prometheus._worker_registry.cache_clear()
+
+
+def test_slow_multiprocess_scrape_returns_503_to_waiter(monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Event
+
+    from prometheus_client.core import GaugeMetricFamily
+
+    from app.middleware import prometheus
+
+    started, release = Event(), Event()
+
+    class SlowCollector:
+        def collect(self):
+            started.set()
+            assert release.wait(timeout=5)
+            yield GaugeMetricFamily("slow_snapshot", "수집 완료", value=1)
+
+    registry = prometheus.SingleFlightRegistry(
+        SlowCollector(), max_age_seconds=0, wait_seconds=0.05
+    )
+    monkeypatch.setattr(prometheus, "_worker_registry", lambda pid, directory: registry)
+    monkeypatch.setattr(settings, "pinvi_prometheus_metrics_enabled", True)
+    monkeypatch.setenv("PROMETHEUS_MULTIPROC_DIR", "test-multiprocess")
+    with _client() as client, ThreadPoolExecutor(max_workers=1) as pool:
+        first = pool.submit(client.get, "/metrics")
+        try:
+            assert started.wait(timeout=5)
+            waiter = client.get("/metrics")
+            assert waiter.status_code == 503
+            assert waiter.content == b""
+            assert not first.done()
+        finally:
+            release.set()
+        response = first.result(timeout=5)
+        assert response.status_code == 200
+        assert "slow_snapshot 1.0" in response.text
+        assert client.get("/metrics").status_code == 200

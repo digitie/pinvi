@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Literal
 
+from kortravelcommon.backoff import exponential_delay
 from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from sqlalchemy.orm import aliased
@@ -53,7 +54,7 @@ class CacheTargetPublishBatchResult:
 
 
 def _retry_delay(command_id: uuid.UUID, attempts: int) -> timedelta:
-    base = min(300.0, float(2 ** min(attempts, 8)))
+    base = exponential_delay(1, min(attempts, 8), cap=300.0)
     jitter = (command_id.int % 1000) / 1000 * base * 0.2
     return timedelta(seconds=base + jitter)
 

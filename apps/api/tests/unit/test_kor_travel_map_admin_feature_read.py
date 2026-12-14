@@ -120,7 +120,7 @@ async def test_read_credential_never_reaches_mutation_or_ops():
     client = _client(lambda request: seen.append(request) or httpx.Response(200, json={"data": {}}))
     try:
         await client._send("PATCH", "/v1/admin/features/f_1", json={})
-        await client._send_ops_observability_read("/v1/ops/system-logs")
+        await client._send_ops_observability_read("/v1/ops/calls/inbound")
         assert seen[0].headers["X-Kor-Travel-Map-Service-Token"] == "legacy-service"
         assert seen[0].headers["X-Kor-Travel-Map-Admin-Proxy-Secret"] == "admin-proxy"
         assert seen[1].headers["X-Kor-Travel-Map-Ops-Token"] == "ops-read"

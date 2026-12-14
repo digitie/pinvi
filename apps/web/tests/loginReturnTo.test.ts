@@ -9,6 +9,12 @@ describe('로그인 복귀 경로', () => {
     // 명시한 next=는 기본 목적지보다 우선한다.
     expect(safeLoginReturnTo('/trips')).toBe('/trips');
   });
+  it('경로의 인코딩된 경계는 막고 일반 검색어와 비밀 쿼리를 구분한다', () => {
+    expect(safeLoginReturnTo('/%252fhost')).toBe('/home');
+    expect(safeLoginReturnTo('/shared/abc%2fsecret')).toBe('/home');
+    expect(safeLoginReturnTo('/trips?q=day%20trip')).toBe('/trips?q=day%20trip');
+    expect(safeLoginReturnTo('/trips?token=a%2Fb&day=1')).toBe('/trips?day=1');
+  });
   it('일정 경로·쿼리·hash를 보존한다', () => {
     expect(safeLoginReturnTo('/trips/abc?day=2#comments')).toBe('/trips/abc?day=2#comments');
   });

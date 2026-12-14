@@ -14,13 +14,10 @@ from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Body, Depends, Header, Path, Query, Request
 from fastapi.responses import JSONResponse
+from kortravelcommon.ops.action_handler import ActionAccess
 from kortravelcommon.ops.action_store import REPLAY_HEADERS, ActionRecord
-from kortravelcommon.ops.actions import (
-    check_confirmation,
-    force_terminate_phrase,
-    parse_idempotency_key,
-)
-from kortravelcommon.ops.live import Principal
+from kortravelcommon.ops.actions import parse_idempotency_key
+from kortravelcommon.ops.live import Principal, can_read_audit
 from kortravelcommon.ops.models import (
     LogLevel,
     OpsActionOutcome,
@@ -45,8 +42,12 @@ from kortravelcommon.ops.models import (
     OpsTimelineData,
     RunStatus,
 )
+from kortravelcommon.ops.resource_reader import ResourceReader
+from kortravelcommon.ops.resource_router import build_resource_router, can_read_resources
 from pydantic import ValidationError
 
+from app.core.config import settings
+from app.db import session as db_session
 from app.models.user import User
 from app.schemas.ops_console import InboundListData, RunEventListData, RunListData
 from app.services import ops_console_actions as actions
@@ -73,6 +74,42 @@ CAPABILITIES = ["overview", "dagster", "failures", "logs", "calls", "live"]
 
 def _rid(request: Request) -> str:
     return str(getattr(request.state, "request_id", "") or "-")
+
+
+_RESOURCE_TARGETS = (
+    ("n150", "pinvi-api-latest"),
+    ("n150", "pinvi-web-latest"),
+    ("n150", "pinvi-dagster-code-server-latest"),
+    ("n150", "kor-travel-shared-postgres"),
+    ("n150", "kor-travel-dagster-daemon"),
+    ("n150", "kor-travel-dagster-webserver"),
+)
+
+
+def _resource_reader(request: Request) -> ResourceReader:
+    # 라우터는 모듈 단위로 등록하지만 DB 엔진과 캐시는 앱마다 분리한다.
+    reader = getattr(request.app.state, "ops_resource_reader", None)
+    if not isinstance(reader, ResourceReader):
+        reader = ResourceReader(
+            lambda: db_session.engine,
+            prometheus_url=settings.kt_ops_prometheus_url.strip(),
+            dagster_url=settings.pinvi_dagster_base_url.strip(),
+            container_targets=_RESOURCE_TARGETS,
+            shared_network_targets=_RESOURCE_TARGETS,
+            psi_unsupported_hosts=("odroid",),
+        )
+        request.app.state.ops_resource_reader = reader
+    return reader
+
+
+router.include_router(
+    build_resource_router(
+        _resource_reader,
+        authenticate=ops_principal,
+        request_id=_rid,
+        denied_status=404,
+    )
+)
 
 
 def _meta(request: Request, started: float, **extra: Any) -> OpsMeta:
@@ -117,7 +154,9 @@ def _problem(
 
 
 def _require(principal: Principal, scope: str) -> None:
-    if scope not in principal.scopes:  # 관리자 역할은 모두 갖는다 — 서비스 주체 확장 대비
+    if scope not in principal.scopes or (
+        scope == "ops:logs" and not can_read_audit(principal.scopes)
+    ):
         raise PermissionError(scope)
 
 
@@ -135,11 +174,18 @@ async def _guard(request: Request, fn: Callable[[], Any]) -> Any:
 
 
 @router.get("/capabilities", response_model=OpsEnvelope[OpsCapabilities])
-async def get_capabilities(request: Request, _p: OpsPrincipal) -> OpsEnvelope[OpsCapabilities]:
+async def get_capabilities(
+    request: Request, _p: OpsPrincipal, user: OpsUser
+) -> OpsEnvelope[OpsCapabilities]:
     started = time.monotonic()
     return OpsEnvelope(
         data=OpsCapabilities(
-            capabilities=CAPABILITIES, topics=topic_names(), actions=sorted(actions.ACTIONS)
+            capabilities=[
+                *(name for name in CAPABILITIES if name != "logs" or can_read_audit(_p.scopes)),
+                *(["resources"] if can_read_resources(_p.scopes) else []),
+            ],
+            topics=topic_names(_p.scopes),
+            actions=_access(_p, user).visible(sorted(actions.ACTIONS)),
         ),
         meta=_meta(request, started),
     )
@@ -286,7 +332,7 @@ async def get_inbound(
     started = time.monotonic()
 
     async def run() -> OpsEnvelope[InboundListData]:
-        _require(principal, "ops:read")
+        _require(principal, "ops:logs")
         page = await reads.list_inbound(
             min_status=min_status,
             route=route,
@@ -325,8 +371,9 @@ async def get_call(
 
 
 # 파이프라인(§4.4~§4.8a) ---------------------------------------------------------------
-def _roles(user: User) -> frozenset[str]:
-    return frozenset(user.roles or ())
+def _access(principal: Principal, user: User) -> ActionAccess:
+    roles = frozenset(user.roles or ()) if str(user.user_id) == principal.sub else frozenset()
+    return actions.access(principal.sub, principal.scopes, roles)
 
 
 def _envelope(
@@ -361,7 +408,9 @@ async def get_overview(request: Request, principal: OpsPrincipal) -> Any:
 
     async def run() -> OpsEnvelope[Any]:
         _require(principal, "ops:read")
-        return _envelope(request, started, await pipe.overview())
+        return _envelope(
+            request, started, await pipe.overview(audit=can_read_audit(principal.scopes))
+        )
 
     return await _guard(request, run)
 
@@ -443,7 +492,7 @@ async def get_dagster_run(
     async def run() -> OpsEnvelope[Any]:
         _require(principal, "ops:read")
         res = await pipe.run_detail(
-            run_id, roles=_roles(user), include_text="ops:logs" in principal.scopes
+            run_id, caller=_access(principal, user), include_text="ops:logs" in principal.scopes
         )
         return _envelope(request, started, res)
 
@@ -509,7 +558,7 @@ async def get_dagster_schedules(request: Request, principal: OpsPrincipal, user:
 
     async def run() -> OpsEnvelope[Any]:
         _require(principal, "ops:read")
-        res = await pipe.schedules(roles=_roles(user))
+        res = await pipe.schedules(caller=_access(principal, user))
         return _envelope(request, started, res, data=OpsScheduleList(items=res.data))
 
     return await _guard(request, run)
@@ -535,7 +584,7 @@ async def get_failures(
             page_size=page_size,
             cursor=cursor,
             include_text="ops:logs" in principal.scopes,
-            roles=_roles(user),
+            caller=_access(principal, user),
         )
         return _envelope(
             request, started, res, page_size=page_size, data=OpsFailureList(items=res.data)
@@ -558,7 +607,7 @@ async def get_failure(
     async def run() -> OpsEnvelope[Any]:
         _require(principal, "ops:read")
         res = await pipe.failure_detail(
-            signature, include_text="ops:logs" in principal.scopes, roles=_roles(user)
+            signature, include_text="ops:logs" in principal.scopes, caller=_access(principal, user)
         )
         return _envelope(request, started, res)
 
@@ -601,14 +650,15 @@ async def _run_action(
     request: Request,
     started: float,
     *,
-    actor: str,
+    caller: ActionAccess,
     action_id: str,
     token: str,
     ctx_args: dict[str, Any],
 ) -> JSONResponse:
     store = actions.store()
+    actor = caller.actor
     try:
-        outcome = await actions.execute(actions.make_ctx(**ctx_args))
+        outcome = await actions.execute(actions.make_ctx(**ctx_args), caller=caller)
     except pipe.NotFound as exc:
         await store.complete(
             actor=actor, action_id=action_id, token=token, result="rejected", http_status=404
@@ -647,16 +697,8 @@ async def post_action(
     except ValidationError:
         return _problem(request, 422, "REQUEST_INVALID", result="rejected", action_id=action_id)
     try:
-        _spec, tier, params = actions.validate(
-            req.action,
-            req.target.kind,
-            req.target.id,
-            reason=req.reason,
-            confirm_text=req.confirm_text,
-            params=req.params,
-            dry_run=req.dry_run,
-            roles=_roles(user),
-        )
+        caller = _access(principal, user)
+        tier, params = actions.validate(caller, req)
     except actions.Rejected as exc:
         return _problem(request, exc.status, exc.code, result="rejected", action_id=action_id)
     actor = principal.sub
@@ -669,7 +711,13 @@ async def post_action(
         request_id=_rid(request),
     )
     if begin.kind == "replay":
-        assert begin.record is not None
+        if (
+            begin.record is None
+            or begin.record.action_id != action_id
+            or begin.record.action != req.action
+            or not actions.can_read(caller, begin.record)
+        ):
+            return _problem(request, 404, "ACTION_NOT_FOUND")
         return _action_response(request, started, begin.record, replayed=True)
     if begin.kind in ("in_progress", "mismatch"):
         code = (
@@ -682,7 +730,7 @@ async def post_action(
     return await _run_action(
         request,
         started,
-        actor=actor,
+        caller=caller,
         action_id=action_id,
         token=begin.token,
         ctx_args={
@@ -710,6 +758,7 @@ def _action_id_or_none(value: str) -> str | None:
 async def get_action(
     request: Request,
     principal: OpsPrincipal,
+    user: OpsUser,
     action_id: Annotated[str, Path(max_length=64)],
 ) -> Any:
     """저장된 결과("결과 확인"). `unknown`이면 대상을 다시 조회해 효과가 확인되면 common
@@ -717,13 +766,16 @@ async def get_action(
     않으면 `unknown` 그대로 현재 판정을 `effect.observed`에 싣는다."""
     started = time.monotonic()
     key = _action_id_or_none(action_id)
-    record = await actions.store().get(principal.sub, key) if key else None
+    caller = _access(principal, user)
+    record = await actions.lookup(caller, key) if key else None
     if record is None:
         return _problem(request, 404, "ACTION_NOT_FOUND")
     effect = dict(record.effect or {})
     if record.result == "unknown":
-        resolved, observed = await actions.requery(record, request_id=_rid(request))
+        resolved, observed = await actions.requery(record, caller=caller, request_id=_rid(request))
         if resolved is not None:
+            if not actions.can_read(caller, resolved):
+                return _problem(request, 404, "ACTION_NOT_FOUND")
             record = resolved
             effect = dict(record.effect or {})
         else:
@@ -754,39 +806,41 @@ async def recover_action(
     """`unknown`을 상위 상태로 확정한다. 쓰기를 다시 할 수 있으므로 역할·tier를 이 시점에 다시 확인한다."""
     started = time.monotonic()
     key = _action_id_or_none(action_id)
-    store = actions.store()
-    record = await store.get(principal.sub, key) if key else None
+    caller = _access(principal, user)
+    record = await actions.lookup(caller, key) if key else None
     if record is None or key is None:
         return _problem(request, 404, "ACTION_NOT_FOUND")
     if record.result != "unknown":
         return _problem(request, 409, "ACTION_NOT_UNKNOWN", result="blocked", action_id=key)
-    spec = actions.ACTIONS.get(record.action)
-    if spec is None or not _roles(user) & spec.roles:
-        return _problem(request, 403, "FORBIDDEN", result="rejected", action_id=key)
     payload = body or {}
-    reason = payload.get("reason") if isinstance(payload.get("reason"), str) else None
-    confirm = payload.get("confirm_text") if isinstance(payload.get("confirm_text"), str) else None
-    phrase = (
-        force_terminate_phrase(record.target_id) if record.action == "run.force_terminate" else None
+    reason, confirm = payload.get("reason"), payload.get("confirm_text")
+    req = OpsActionRequest(
+        action=record.action,
+        target=OpsActionTarget(kind=record.target_kind, id=record.target_id),
+        reason=reason if isinstance(reason, str) else None,
+        confirm_text=confirm if isinstance(confirm, str) else None,
+        params=record.params,
+        dry_run=record.dry_run,
     )
-    code = check_confirmation(
-        spec.tier(record.action), reason=reason, confirm_text=confirm, confirm_phrase=phrase
-    )
-    if code is not None:
-        return _problem(request, 422, code, result="rejected", action_id=key)
+    try:
+        _, params = actions.validate(caller, req)
+    except actions.Rejected as exc:
+        return _problem(request, exc.status, exc.code, result="rejected", action_id=key)
     # 먼저 다시 조회해 효과가 확인되면 다시 보내지 않고 확정한다(resolve_unknown).
-    resolved, _observed = await actions.requery(record, request_id=_rid(request))
+    resolved, _observed = await actions.requery(record, caller=caller, request_id=_rid(request))
     if resolved is not None:
+        if not actions.can_read(caller, resolved):
+            return _problem(request, 404, "ACTION_NOT_FOUND")
         return _action_response(request, started, resolved, replayed=False)
     if actions.needs_operator(record):
         return _problem(request, 409, "RECOVERY_NEEDS_OPERATOR", result="blocked", action_id=key)
-    token = await store.reopen_for_recover(principal.sub, key, request_id=_rid(request))
+    token = await actions.store().reopen_for_recover(principal.sub, key, request_id=_rid(request))
     if token is None:
         return _problem(request, 409, "IDEMPOTENCY_IN_PROGRESS", result="blocked", action_id=key)
     return await _run_action(
         request,
         started,
-        actor=principal.sub,
+        caller=caller,
         action_id=key,
         token=token,
         ctx_args={
@@ -796,6 +850,6 @@ async def recover_action(
             "action": record.action,
             "target_id": record.target_id,
             "reason": record.reason,
-            "params": record.params,
+            "params": params,
         },
     )

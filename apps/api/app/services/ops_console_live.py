@@ -81,8 +81,8 @@ hub_proxy = _HubProxy()
 live_router = build_live_router(cast(LiveHub, hub_proxy), authenticate=ops_principal)
 
 
-def topic_names() -> list[str]:
-    return sorted(spec.name for spec in DEFAULT_TOPICS)
+def topic_names(scopes: frozenset[str]) -> list[str]:
+    return sorted(spec.name for spec in DEFAULT_TOPICS if spec.permits(scopes))
 
 
 @asynccontextmanager

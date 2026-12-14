@@ -19,6 +19,7 @@ from typing import Annotated, Any
 
 import httpx
 from fastapi import Depends, FastAPI, HTTPException, Request, status
+from kortravelcommon.backoff import exponential_delay
 
 from app.clients._resilience import BULKHEAD_REJECTIONS, TransportCircuit
 from app.core.config import Settings, settings
@@ -148,7 +149,7 @@ class KorTravelGeoClient:
                 else:
                     return self._unwrap(resp)
             if attempt + 1 < attempts:
-                await asyncio.sleep(self._backoff_base_seconds * (2**attempt))
+                await asyncio.sleep(exponential_delay(self._backoff_base_seconds, attempt))
         logger.warning("kor_travel_geo.unavailable", extra={"path": path})
         raise last or KorTravelGeoUnavailable(f"kor-travel-geo 요청 실패({path})")
 

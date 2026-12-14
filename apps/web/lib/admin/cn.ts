@@ -1,4 +1,4 @@
-import { type ClassValue, clsx } from 'clsx';
+import { createClassMerger } from '@kor-travel/ui/utils';
 import { extendTailwindMerge } from 'tailwind-merge';
 
 /**
@@ -27,5 +27,5 @@ export const cn = (() => {
       },
     },
   });
-  return (...inputs: ClassValue[]) => twMerge(clsx(inputs));
+  return createClassMerger(twMerge);
 })();

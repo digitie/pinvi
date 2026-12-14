@@ -15,6 +15,7 @@ from typing import Annotated, Any
 
 import httpx
 from fastapi import Depends, FastAPI, Request, status
+from kortravelcommon.backoff import exponential_delay
 
 from app.core.config import Settings, settings
 from app.middleware.api_call_logging import ApiCallLoggingClient, api_call_event_hooks
@@ -78,7 +79,7 @@ class NaverLocalClient:
                         raise NaverLocalUnavailable(f"Naver Local 예상치 못한 응답({path})")
                     return body
             if attempt + 1 < self._max_attempts:
-                await asyncio.sleep(self._backoff_base_seconds * (2**attempt))
+                await asyncio.sleep(exponential_delay(self._backoff_base_seconds, attempt))
         logger.warning("naver_local.unavailable", extra={"path": path})
         raise last or NaverLocalUnavailable(f"Naver Local 요청 실패({path})")
 

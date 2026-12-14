@@ -1,9 +1,9 @@
 import { test, expect } from './fixtures';
 import AxeBuilder from '@axe-core/playwright';
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import { join } from 'node:path';
 
-// 공통 관리자 셸(@kor-travel/ui 0.2.3 AdminShell). lg(1024) 이상은 좌측 rail, 그 아래는 상단 바의
+// 공통 관리자 셸(@kor-travel/ui AdminShell). lg(1024) 이상은 좌측 rail, 그 아래는 상단 바의
 // 메뉴 버튼으로 여는 좌측 drawer다. drawer가 열린 동안 메뉴가 DOM에 두 벌이고 메뉴 버튼은 Radix
 // aria-hidden 뒤에 있어 data-slot과 dialog 범위로 찾는다.
 const RAIL = '[data-slot="admin-shell-rail"]';
@@ -41,6 +41,15 @@ async function mockAdmin(page: Page) {
     );
 }
 
+async function expectTripsMenu(nav: Locator) {
+  await expect(nav.getByRole('link')).toHaveCount(35);
+  await expect(nav.getByRole('link', { name: '자원·실시간 지표', exact: true })).toHaveAttribute(
+    'href',
+    '/admin/ops/resources',
+  );
+  await expect(nav.locator('[aria-current="page"]')).toHaveAttribute('href', '/admin/trips');
+}
+
 const output = process.env.PINVI_PLAYWRIGHT_RUNNER_OUTPUT_DIR;
 
 test('공통 Admin 셸: rail 메뉴·PinVi 색상·접힘 저장·로그아웃(데스크톱)', async ({ page }) => {
@@ -49,8 +58,7 @@ test('공통 Admin 셸: rail 메뉴·PinVi 색상·접힘 저장·로그아웃(�
   await page.goto('/admin/trips');
   const rail = page.locator(RAIL);
   const nav = rail.getByRole('navigation', { name: '관리자 주요 메뉴' });
-  await expect(nav.getByRole('link')).toHaveCount(34);
-  await expect(nav.locator('[aria-current="page"]')).toHaveAttribute('href', '/admin/trips');
+  await expectTripsMenu(nav);
   await expect(rail).toHaveCSS('width', '256px');
   await expect(page.locator(MENU_BUTTON)).toBeHidden();
   expect(
@@ -139,8 +147,7 @@ test('공통 Admin 셸: 모바일 메뉴는 좌측 drawer로 접힌다', async (
   await expect.poll(async () => (await drawer.boundingBox())?.x).toBe(0);
   expect((await drawer.boundingBox())?.width ?? 0).toBeLessThanOrEqual(280);
   const nav = drawer.getByRole('navigation', { name: '관리자 주요 메뉴' });
-  await expect(nav.getByRole('link')).toHaveCount(34);
-  await expect(nav.locator('[aria-current="page"]')).toHaveAttribute('href', '/admin/trips');
+  await expectTripsMenu(nav);
   // drawer는 Portal이라 `[data-pv-surface='admin']` 밖이지만 같은 PinVi 토큰을 받는다.
   expect(
     await drawer.evaluate((el) => {
@@ -205,8 +212,16 @@ test('공통 Admin 셸: 맨 위 한 줄은 "영역 - 페이지" 제목과 작은
   ]) {
     await page.setViewportSize({ width, height });
     for (const route of [
-      { path: '/admin/users', title: 'Pinvi 운영 - 사용자', description: '운영 계정 조회와 상태 관리' },
-      { path: '/admin/trips', title: 'Pinvi 운영 - 여행', description: '여행계획 조회와 운영 상태 관리' },
+      {
+        path: '/admin/users',
+        title: 'Pinvi 운영 - 사용자',
+        description: '운영 계정 조회와 상태 관리',
+      },
+      {
+        path: '/admin/trips',
+        title: 'Pinvi 운영 - 여행',
+        description: '여행계획 조회와 운영 상태 관리',
+      },
     ]) {
       await page.goto(route.path);
       const header = page.locator(HEADER);

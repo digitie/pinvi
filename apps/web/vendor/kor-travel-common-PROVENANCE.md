@@ -1,3 +1,11 @@
+# Common 1.0.0 운영 콘솔
+
+- [프런트 패키지 세 개의 main 제작본](https://github.com/digitie/kor-travel-common/actions/runs/49276334371)은 `63d28add0daaac53ea8d0a176ea3b08c068536ea`에서 생성했다.
+- [무결성 기록](https://github.com/digitie/kor-travel-common/blob/be929120f1453d571458eaab53e4732bb3f9305c/docs/evidence/releases/ops-console-ui-1.0.0-catalog.md)과 CI 정책 고정 커밋은 `be929120f1453d571458eaab53e4732bb3f9305c`이다.
+- Python 소스는 `459a50724984e2c7e5df5d9cabded11d997f8abd`이다. 별도 CI checkout의 고정값과 세 패키지의 원장·잠금·실물을 확인했다.
+
+## 이전 판
+
 # 공통 산출물 채택 출처
 
 [Common #175](https://github.com/digitie/kor-travel-common/pull/175)까지의 변경을 반영했다. [#174 제작본](https://github.com/digitie/kor-travel-common/actions/runs/49228666984)의 UI 0.2.25, 토큰 0.1.26, 토스트 0.1.25를 고정했다. 제작 커밋은 `0689ffcd3b2c98af6c7743b85529bf5722be0407`이다. 산출물 16724326230의 ZIP SHA-256은 `6dfc879bef623294ec0744e256d26bc92af923df8fbb649c61ef01e46985a4ed`이다. 각 파일의 SHA-256 및 SHA-512를 제작 기록과 대조했다. [#170의 Python](https://github.com/digitie/kor-travel-common/pull/170#issuecomment-7688933954)은 `0.1.0.dev16`(`e065093d218bbf7ebb59ae4e83d0f20b7c1a2b1a`)을 유지한다. 모바일은 웹과 토큰을 공유한다.

@@ -159,7 +159,8 @@ Admin이 직접 프록시할 때만 사용하고, 일반 사용자 API에서는 
 | POI cache target        | `/v1/admin/poi-cache-targets/*`                                                                                                      |
 | backup/restore          | `/v1/admin/backups*`, `/v1/admin/restore/*`                                                                                          |
 | ops/consistency         | `/v1/ops/consistency/*`, `/v1/ops/health-deep` — T-VN-03부터 모든 runtime read는 `ops:read`; `health-deep` direct caller는 현재 없음 |
-| ops/logs                | `/v1/ops/system-logs`, `/v1/ops/api-call-logs` — `ops:read` 전용, Admin BFF/service credential fallback 없음                         |
+| ops/logs                | `/v1/ops/logs?source=system`, `/v1/ops/system-logs`(정확 단계·logger 필터 또는 404·405) 모두 `ops:logs` 전용. `PINVI_KOR_TRAVEL_MAP_OPS_LOGS_TOKEN` 미설정 시 호출 없이 503. |
+| ops/calls/inbound       | `/v1/ops/calls/inbound`, `/v1/ops/api-call-logs`는 `ops:read` 전용. 두 종류 모두 관리자 actor·BFF 자격을 전달하지 않는다. |
 | dataset/pipeline        | `/v1/ops/datasets*`, `/v1/ops/pipeline/{overview,executions}`와 canonical cancellation                                               |
 | debug                   | `/v1/debug/etl/*`; kor-travel-map `/v1/debug/mois-license` raw projection은 PinVi가 소비하지 않음                                    |
 

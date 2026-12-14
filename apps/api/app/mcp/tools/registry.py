@@ -10,6 +10,7 @@ from json import JSONDecodeError, dumps, loads
 from typing import Any, Literal
 
 from fastapi import HTTPException, Request, status
+from kortravelcommon.validation import safe_validation_errors
 from pydantic import BaseModel, Field, ValidationError
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -173,7 +174,7 @@ async def call_tool(
             detail={
                 "code": "VALIDATION_ERROR",
                 "message": "tool arguments가 올바르지 않습니다.",
-                "details": {"errors": exc.errors()},
+                "details": {"errors": safe_validation_errors(exc.errors())},
             },
         ) from exc
     raise HTTPException(

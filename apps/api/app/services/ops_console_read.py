@@ -21,7 +21,8 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from kortravelcommon.ops.cursor import CursorCodec, CursorTampered, query_fingerprint
-from kortravelcommon.ops.events import read_live_cursor
+from kortravelcommon.ops.events import read_live_position
+from kortravelcommon.ops.log_query import log_keyset, merge_timeline
 from kortravelcommon.ops.models import (
     LogLevel,
     OpsCallRecord,
@@ -33,7 +34,7 @@ from kortravelcommon.ops.models import (
 )
 from kortravelcommon.ops.redaction import redact_text
 from kortravelcommon.ops.request_id import is_valid_request_id
-from sqlalchemy import Select, and_, func, literal, or_, select, text, tuple_
+from sqlalchemy import and_, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncConnection
 
 from app.core.config import settings
@@ -97,19 +98,7 @@ class Page[T]:
 
 
 async def _ledger(conn: AsyncConnection) -> tuple[str, str]:
-    live = await read_live_cursor(conn, SCHEMA)
-    ledger_id = (
-        await conn.execute(
-            text(f"SELECT ledger_id::text FROM {SCHEMA}.ops_event_watermark WHERE id = 1")  # noqa: S608
-        )
-    ).scalar_one()
-    return live, str(ledger_id)
-
-
-def _keyset(stmt: Select[Any], at_col: Any, id_col: Any, after: tuple[datetime, str] | None) -> Any:
-    if after is not None:
-        stmt = stmt.where(tuple_(at_col, id_col) < tuple_(literal(after[0]), literal(after[1])))
-    return stmt.order_by(at_col.desc(), id_col.desc())
+    return await read_live_position(conn, SCHEMA)
 
 
 def _level_for_status(status: int) -> LogLevel:
@@ -176,11 +165,13 @@ async def _system_logs(
                 c.message.ilike(pattern, escape="\\"),
                 c.event.ilike(pattern, escape="\\"),
                 c.logger.ilike(pattern, escape="\\"),
+                c.request_id.ilike(pattern, escape="\\"),
+                c.run_id.ilike(pattern, escape="\\"),
             )
         )
     if request_id:
         stmt = stmt.where(c.request_id == request_id)
-    rows = (await conn.execute(_keyset(stmt, c.at, c.log_id, after).limit(n))).mappings()
+    rows = (await conn.execute(log_keyset(stmt, c.at, c.log_id, after).limit(n))).mappings()
     return [
         OpsLogRecord(
             log_id=r["log_id"],
@@ -220,7 +211,7 @@ async def _request_logs(
         stmt = stmt.where(c.route.ilike(_like(q), escape="\\"))
     if request_id:
         stmt = stmt.where(c.request_id == request_id)
-    rows = (await conn.execute(_keyset(stmt, c.at, c.request_log_id, after).limit(n))).mappings()
+    rows = (await conn.execute(log_keyset(stmt, c.at, c.request_log_id, after).limit(n))).mappings()
     return [
         OpsLogRecord(
             log_id=r["request_log_id"],
@@ -266,13 +257,13 @@ async def _audit_logs(
         )
     if request_id:
         stmt = stmt.where(c.request_id == request_id)
+    # 감사 로그의 정렬 키는 문자열 log_id로 내려가지만 DB에서는 BIGINT다.
+    audit_after = None
     if after is not None:
-        if not after[1].isdigit():
+        if not after[1].isdecimal():
             raise BadQuery("CURSOR_TAMPERED")
-        stmt = stmt.where(
-            tuple_(c.created_at, c.id) < tuple_(literal(after[0]), literal(int(after[1])))
-        )
-    stmt = stmt.order_by(c.created_at.desc(), c.id.desc()).limit(n)
+        audit_after = (after[0], int(after[1]))
+    stmt = log_keyset(stmt, c.created_at, c.id, audit_after).limit(n)
     rows = (await conn.execute(stmt)).mappings()
     return [
         OpsLogRecord(
@@ -391,7 +382,7 @@ async def list_outbound_calls(
         stmt = stmt.where(or_(c.error_class.is_not(None), c.status >= 400))
     if request_id:
         stmt = stmt.where(c.request_id == request_id)
-    stmt = _keyset(stmt, c.started_at, c.call_id, after).limit(page_size + 1)
+    stmt = log_keyset(stmt, c.started_at, c.call_id, after).limit(page_size + 1)
     async with db_session.engine.connect() as conn:
         rows = (await conn.execute(stmt)).mappings().all()
     items = [_call_record(r) for r in rows]
@@ -435,7 +426,7 @@ async def list_inbound(
         stmt = stmt.where(c.route.ilike(_like(route), escape="\\"))
     if request_id:
         stmt = stmt.where(c.request_id == request_id)
-    stmt = _keyset(stmt, c.at, c.request_log_id, after).limit(page_size + 1)
+    stmt = log_keyset(stmt, c.at, c.request_log_id, after).limit(page_size + 1)
     async with db_session.engine.connect() as conn:
         rows = (await conn.execute(stmt)).mappings().all()
     items = [
@@ -635,7 +626,7 @@ async def build_timeline(
             if map_client is None:
                 raise RemoteTimelineError("NOT_CONFIGURED")
             remote = await asyncio.wait_for(map_client.ops_timeline(request_id), timeout=budget)
-            items.extend(_remote_items(remote))
+            items.extend(_remote_items(remote, request_id))
             sources.append(OpsSourceStatus(name=MAP_APP, status="ok", checked_at=datetime.now(UTC)))
         except TimeoutError:
             sources.append(_unavailable("TIMEOUT"))
@@ -643,8 +634,7 @@ async def build_timeline(
             sources.append(_unavailable(exc.code))
         except Exception:  # 원천 하나의 실패가 타임라인 전체를 실패시키지 않는다(§2.1-3)
             sources.append(_unavailable("UPSTREAM_ERROR"))
-    items.sort(key=lambda item: (item.at, item.app, item.kind, item.ref))
-    return Timeline(items, sources)
+    return Timeline(merge_timeline(items), sources)
 
 
 def _unavailable(reason: str) -> OpsSourceStatus:
@@ -653,10 +643,12 @@ def _unavailable(reason: str) -> OpsSourceStatus:
     )
 
 
-def _remote_items(payload: Any) -> Sequence[OpsTimelineItem]:
+def _remote_items(payload: Any, request_id: str) -> Sequence[OpsTimelineItem]:
     """Map 응답 envelope의 `data.items` — 우리 앱 이름을 사칭한 항목은 받지 않는다."""
     data = payload.get("data") if isinstance(payload, dict) else None
-    raw = data.get("items") if isinstance(data, dict) else None
+    if not isinstance(data, dict) or data.get("request_id", request_id) != request_id:
+        raise RemoteTimelineError("BAD_UPSTREAM_PAYLOAD")
+    raw = data.get("items")
     if not isinstance(raw, list):
         raise RemoteTimelineError("BAD_UPSTREAM_PAYLOAD")
     out: list[OpsTimelineItem] = []
@@ -667,5 +659,7 @@ def _remote_items(payload: Any) -> Sequence[OpsTimelineItem]:
             raise RemoteTimelineError("BAD_UPSTREAM_PAYLOAD") from exc
         if item.app == APP_NAME:
             continue
-        out.append(item.model_copy(update={"summary": _summary(item.summary)}))
+        # 이전 Map 서버의 요청 항목은 상관 ID 대신 저장 행 ID를 가리킨다.
+        ref = request_id if item.app == MAP_APP and item.kind == "request" else item.ref
+        out.append(item.model_copy(update={"summary": _summary(item.summary), "ref": ref}))
     return out

@@ -19,6 +19,7 @@ from typing import Annotated, Literal
 
 import httpx
 from fastapi import Depends, FastAPI, HTTPException, Request, status
+from kortravelcommon.backoff import exponential_delay
 from pydantic import (
     BaseModel,
     ConfigDict,
@@ -199,7 +200,7 @@ class FeatureRequestServiceClient:
                         correlation_id=correlation_id,
                     )
             if attempt + 1 < self._max_attempts:
-                await asyncio.sleep(0.2 * (2**attempt))
+                await asyncio.sleep(exponential_delay(0.2, attempt))
         raise last_error or FeatureRequestQueueUnavailable("feature request submission failed")
 
     @staticmethod
