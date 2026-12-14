@@ -23,6 +23,7 @@ from kortravelcommon.dagster_ops import supports_full_reexecution
 from kortravelcommon.ops.action_handler import ActionAccess
 from kortravelcommon.ops.cursor import CursorTampered, query_fingerprint
 from kortravelcommon.ops.dagster_actions import DagsterActions, switch_allowed_actions
+from kortravelcommon.ops.log_query import read_log_rows
 from kortravelcommon.ops.models import (
     OpsAllowedAction,
     OpsCatalogJob,
@@ -1150,35 +1151,33 @@ async def list_failures(
         except (CursorTampered, ValueError, TypeError) as exc:
             raise BadQuery("CURSOR_TAMPERED") from exc
     where = ["true"]
-    params: dict[str, Any] = {"n": page_size + 1}
     if not include_canceled:
         where.append("s.signature NOT LIKE 'CANCELED:manual:%'")
     if state is not None:
         where.append(_STATE_FILTER[state])
-    if after is not None:
-        where.append(
-            "(s.last_seen_at, s.signature) < (CAST(:at AS timestamptz), CAST(:sig AS text))"
-        )
-        params.update(at=after[0], sig=after[1])
-    sql = (
-        f"{_signature_select()} WHERE {' AND '.join(where)} "
-        "ORDER BY s.last_seen_at DESC, s.signature DESC LIMIT :n"
-    )
+    sql = f"{_signature_select()} WHERE {' AND '.join(where)}"
     async with db_session.engine.connect() as conn:
         conn = await conn.execution_options(isolation_level="REPEATABLE READ")
         async with conn.begin():
             live, ledger_id = await _ledger(conn)
-            rows = (await conn.execute(text(sql), params)).mappings().all()
-    page = rows[:page_size]
+            rows, more = await read_log_rows(
+                conn,
+                sql,
+                {},
+                at_column="s.last_seen_at",
+                key_column="s.signature",
+                after=after,
+                page_size=page_size,
+            )
     next_cursor = None
-    if len(rows) > page_size and page:
-        last = page[-1]
+    if more:
+        last = rows[-1]._mapping
         next_cursor = cursor_codec().encode(
             kind="failures",
             fingerprint=fp,
             key=[last["last_seen_at"].isoformat(), last["signature"]],
         )
-    items = [_view(r, include_text=include_text, caller=caller) for r in page]
+    items = [_view(row._mapping, include_text=include_text, caller=caller) for row in rows]
     return Result(items, [], live, ledger_id, next_cursor)
 
 

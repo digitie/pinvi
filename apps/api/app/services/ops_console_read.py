@@ -22,6 +22,7 @@ from typing import Any
 
 from kortravelcommon.ops.cursor import CursorCodec, CursorTampered, query_fingerprint
 from kortravelcommon.ops.events import read_live_position
+from kortravelcommon.ops.log_query import log_keyset, merge_timeline
 from kortravelcommon.ops.models import (
     LogLevel,
     OpsCallRecord,
@@ -33,7 +34,7 @@ from kortravelcommon.ops.models import (
 )
 from kortravelcommon.ops.redaction import redact_text
 from kortravelcommon.ops.request_id import is_valid_request_id
-from sqlalchemy import Select, and_, func, literal, or_, select, tuple_
+from sqlalchemy import and_, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncConnection
 
 from app.core.config import settings
@@ -98,12 +99,6 @@ class Page[T]:
 
 async def _ledger(conn: AsyncConnection) -> tuple[str, str]:
     return await read_live_position(conn, SCHEMA)
-
-
-def _keyset(stmt: Select[Any], at_col: Any, id_col: Any, after: tuple[datetime, str] | None) -> Any:
-    if after is not None:
-        stmt = stmt.where(tuple_(at_col, id_col) < tuple_(literal(after[0]), literal(after[1])))
-    return stmt.order_by(at_col.desc(), id_col.desc())
 
 
 def _level_for_status(status: int) -> LogLevel:
@@ -176,7 +171,7 @@ async def _system_logs(
         )
     if request_id:
         stmt = stmt.where(c.request_id == request_id)
-    rows = (await conn.execute(_keyset(stmt, c.at, c.log_id, after).limit(n))).mappings()
+    rows = (await conn.execute(log_keyset(stmt, c.at, c.log_id, after).limit(n))).mappings()
     return [
         OpsLogRecord(
             log_id=r["log_id"],
@@ -216,7 +211,7 @@ async def _request_logs(
         stmt = stmt.where(c.route.ilike(_like(q), escape="\\"))
     if request_id:
         stmt = stmt.where(c.request_id == request_id)
-    rows = (await conn.execute(_keyset(stmt, c.at, c.request_log_id, after).limit(n))).mappings()
+    rows = (await conn.execute(log_keyset(stmt, c.at, c.request_log_id, after).limit(n))).mappings()
     return [
         OpsLogRecord(
             log_id=r["request_log_id"],
@@ -262,13 +257,13 @@ async def _audit_logs(
         )
     if request_id:
         stmt = stmt.where(c.request_id == request_id)
+    # 감사 로그의 정렬 키는 문자열 log_id로 내려가지만 DB에서는 BIGINT다.
+    audit_after = None
     if after is not None:
-        if not after[1].isdigit():
+        if not after[1].isdecimal():
             raise BadQuery("CURSOR_TAMPERED")
-        stmt = stmt.where(
-            tuple_(c.created_at, c.id) < tuple_(literal(after[0]), literal(int(after[1])))
-        )
-    stmt = stmt.order_by(c.created_at.desc(), c.id.desc()).limit(n)
+        audit_after = (after[0], int(after[1]))
+    stmt = log_keyset(stmt, c.created_at, c.id, audit_after).limit(n)
     rows = (await conn.execute(stmt)).mappings()
     return [
         OpsLogRecord(
@@ -387,7 +382,7 @@ async def list_outbound_calls(
         stmt = stmt.where(or_(c.error_class.is_not(None), c.status >= 400))
     if request_id:
         stmt = stmt.where(c.request_id == request_id)
-    stmt = _keyset(stmt, c.started_at, c.call_id, after).limit(page_size + 1)
+    stmt = log_keyset(stmt, c.started_at, c.call_id, after).limit(page_size + 1)
     async with db_session.engine.connect() as conn:
         rows = (await conn.execute(stmt)).mappings().all()
     items = [_call_record(r) for r in rows]
@@ -431,7 +426,7 @@ async def list_inbound(
         stmt = stmt.where(c.route.ilike(_like(route), escape="\\"))
     if request_id:
         stmt = stmt.where(c.request_id == request_id)
-    stmt = _keyset(stmt, c.at, c.request_log_id, after).limit(page_size + 1)
+    stmt = log_keyset(stmt, c.at, c.request_log_id, after).limit(page_size + 1)
     async with db_session.engine.connect() as conn:
         rows = (await conn.execute(stmt)).mappings().all()
     items = [
@@ -639,8 +634,7 @@ async def build_timeline(
             sources.append(_unavailable(exc.code))
         except Exception:  # 원천 하나의 실패가 타임라인 전체를 실패시키지 않는다(§2.1-3)
             sources.append(_unavailable("UPSTREAM_ERROR"))
-    items.sort(key=lambda item: (item.at, item.app, item.kind, item.ref))
-    return Timeline(items, sources)
+    return Timeline(merge_timeline(items), sources)
 
 
 def _unavailable(reason: str) -> OpsSourceStatus:
