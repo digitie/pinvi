@@ -31,6 +31,7 @@ PINVI_JOB_TAGS: dict[str, str] = {
 
 
 from kortravelcommon.dagster import RecoveryPolicy
+from kortravelcommon.dagster_jobs import JobFactory
 
 PINVI_PROJECT = "pinvi"
 PINVI_LOCATION_NAME = "pinvi.etl.definitions"
@@ -53,5 +54,5 @@ def recovery_policy(job_name: str) -> RecoveryPolicy:
     )
 
 
-def job_tags(job_name: str) -> dict[str, str]:
-    return recovery_policy(job_name).tags(project=PINVI_PROJECT, job_name=job_name)
+jobs = JobFactory(PINVI_PROJECT, recovery_policy)
+job_tags = jobs.tags

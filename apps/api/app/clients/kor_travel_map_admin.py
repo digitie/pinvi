@@ -18,6 +18,7 @@ from urllib.parse import quote
 
 import httpx
 from fastapi import Depends, FastAPI, HTTPException, Request, status
+from kortravelcommon.backoff import exponential_delay, retry_after_integer
 from pydantic import BaseModel, Field, ValidationError
 
 from app.clients.kor_travel_map import (
@@ -107,10 +108,7 @@ _CANCELLATION_TYPED_CODES_BY_STATUS: dict[int, frozenset[str]] = {
 
 
 def _parse_retry_after(raw: str | None) -> int | None:
-    if raw is None or not raw.isascii() or not raw.isdigit():
-        return None
-    value = int(raw)
-    return value if 1 <= value <= 300 else None
+    return retry_after_integer(raw, minimum=1, maximum=300)
 
 
 def _retry_after(resp: httpx.Response) -> int | None:
@@ -420,7 +418,7 @@ class KorTravelMapAdminClient:
                 else:
                     return resp
             if attempt + 1 < max_attempts:
-                await asyncio.sleep(self._backoff_base_seconds * (2**attempt))
+                await asyncio.sleep(exponential_delay(self._backoff_base_seconds, attempt))
         logger.warning("kor_travel_map_admin.unavailable", extra={"path": path})
         raise last or KorTravelMapUnavailable(f"kor-travel-map admin 요청 실패({path})")
 

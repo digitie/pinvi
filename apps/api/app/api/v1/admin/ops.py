@@ -20,7 +20,7 @@ from kortravelcommon.ops.actions import (
     force_terminate_phrase,
     parse_idempotency_key,
 )
-from kortravelcommon.ops.live import Principal
+from kortravelcommon.ops.live import Principal, can_read_audit
 from kortravelcommon.ops.models import (
     LogLevel,
     OpsActionOutcome,
@@ -45,8 +45,12 @@ from kortravelcommon.ops.models import (
     OpsTimelineData,
     RunStatus,
 )
+from kortravelcommon.ops.resource_reader import ResourceReader
+from kortravelcommon.ops.resource_router import build_resource_router, can_read_resources
 from pydantic import ValidationError
 
+from app.core.config import settings
+from app.db import session as db_session
 from app.models.user import User
 from app.schemas.ops_console import InboundListData, RunEventListData, RunListData
 from app.services import ops_console_actions as actions
@@ -73,6 +77,42 @@ CAPABILITIES = ["overview", "dagster", "failures", "logs", "calls", "live"]
 
 def _rid(request: Request) -> str:
     return str(getattr(request.state, "request_id", "") or "-")
+
+
+_RESOURCE_TARGETS = (
+    ("n150", "pinvi-api-latest"),
+    ("n150", "pinvi-web-latest"),
+    ("n150", "pinvi-dagster-code-server-latest"),
+    ("n150", "kor-travel-shared-postgres"),
+    ("n150", "kor-travel-dagster-daemon"),
+    ("n150", "kor-travel-dagster-webserver"),
+)
+
+
+def _resource_reader(request: Request) -> ResourceReader:
+    # 라우터는 모듈 단위로 등록하지만 DB 엔진과 캐시는 앱마다 분리한다.
+    reader = getattr(request.app.state, "ops_resource_reader", None)
+    if not isinstance(reader, ResourceReader):
+        reader = ResourceReader(
+            lambda: db_session.engine,
+            prometheus_url=settings.kt_ops_prometheus_url.strip(),
+            dagster_url=settings.pinvi_dagster_base_url.strip(),
+            container_targets=_RESOURCE_TARGETS,
+            shared_network_targets=_RESOURCE_TARGETS,
+            psi_unsupported_hosts=("odroid",),
+        )
+        request.app.state.ops_resource_reader = reader
+    return reader
+
+
+router.include_router(
+    build_resource_router(
+        _resource_reader,
+        authenticate=ops_principal,
+        request_id=_rid,
+        denied_status=404,
+    )
+)
 
 
 def _meta(request: Request, started: float, **extra: Any) -> OpsMeta:
@@ -139,7 +179,12 @@ async def get_capabilities(request: Request, _p: OpsPrincipal) -> OpsEnvelope[Op
     started = time.monotonic()
     return OpsEnvelope(
         data=OpsCapabilities(
-            capabilities=CAPABILITIES, topics=topic_names(), actions=sorted(actions.ACTIONS)
+            capabilities=[
+                *(name for name in CAPABILITIES if name != "logs" or "ops:logs" in _p.scopes),
+                *(["resources"] if can_read_resources(_p.scopes) else []),
+            ],
+            topics=topic_names(_p.scopes),
+            actions=sorted(actions.ACTIONS),
         ),
         meta=_meta(request, started),
     )
@@ -286,7 +331,7 @@ async def get_inbound(
     started = time.monotonic()
 
     async def run() -> OpsEnvelope[InboundListData]:
-        _require(principal, "ops:read")
+        _require(principal, "ops:logs")
         page = await reads.list_inbound(
             min_status=min_status,
             route=route,
@@ -361,7 +406,7 @@ async def get_overview(request: Request, principal: OpsPrincipal) -> Any:
 
     async def run() -> OpsEnvelope[Any]:
         _require(principal, "ops:read")
-        return _envelope(request, started, await pipe.overview())
+        return _envelope(request, started, await pipe.overview(audit=can_read_audit(principal.scopes)))
 
     return await _guard(request, run)
 

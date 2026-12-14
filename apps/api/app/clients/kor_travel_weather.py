@@ -37,6 +37,7 @@ from urllib.parse import quote
 
 import httpx
 from fastapi import Depends, FastAPI, HTTPException, Request, status
+from kortravelcommon.backoff import exponential_delay
 from pydantic import ValidationError
 
 from app.clients._resilience import BULKHEAD_REJECTIONS
@@ -1041,7 +1042,7 @@ class KorTravelWeatherClient:
             if not retry_allowed:
                 break
             if attempt + 1 < self._max_attempts:
-                delay = self._backoff_base_seconds * (2**attempt)
+                delay = exponential_delay(self._backoff_base_seconds, attempt)
                 if scope is not None and scope.deadline - loop.time() <= delay:
                     # backoff가 deadline을 넘는다 — 자다가 바깥 취소(미집계)를 맞지 않도록
                     # 여기서 멈추고 마지막 실패를 그대로 올린다.

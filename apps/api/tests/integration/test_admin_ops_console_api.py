@@ -61,6 +61,8 @@ async def test_ops_surface_hidden_from_non_admin(client, session_factory, auth_c
     user_id = await _user(session_factory, ["user"])
     resp = await client.get("/admin/ops/capabilities", cookies=auth_cookies(user_id))
     assert resp.status_code == 404
+    resp = await client.get("/admin/ops/resources", cookies=auth_cookies(user_id))
+    assert resp.status_code == 404
 
 
 async def test_capabilities_lists_logs_calls_live(client, session_factory, auth_cookies) -> None:
@@ -75,6 +77,7 @@ async def test_capabilities_lists_logs_calls_live(client, session_factory, auth_
         "failures",
         "logs",
         "calls",
+        "resources",
         "live",
     }
     assert "log.tail" in body["data"]["topics"]
@@ -95,8 +98,8 @@ async def test_system_logs_keyset_cursor_and_tamper(client, session_factory, aut
                     "logger": "pinvi.test",
                     "event": "test.event",
                     "message": f"message {i}",
-                    "request_id": None,
-                    "run_id": None,
+                    "request_id": "request-only" if i == 2 else None,
+                    "run_id": "run-only" if i == 3 else None,
                     "actor": None,
                     "detail": {},
                 }
@@ -104,6 +107,12 @@ async def test_system_logs_keyset_cursor_and_tamper(client, session_factory, aut
             ],
         )
         await db.commit()
+    for term, expected in (("REQUEST-ONLY", "l_02"), ("run-only", "l_03")):
+        found = await client.get(
+            f"/admin/ops/logs?source=system&q={term}", cookies=auth_cookies(admin)
+        )
+        assert found.status_code == 200
+        assert [row["log_id"] for row in found.json()["data"]["items"]] == [expected]
     first = await client.get(
         "/admin/ops/logs?source=system&page_size=2", cookies=auth_cookies(admin)
     )

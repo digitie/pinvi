@@ -2,13 +2,13 @@
 
 from __future__ import annotations
 
-import hmac
 import inspect
 import ipaddress
 import uuid
 from collections.abc import Awaitable, Callable, Iterable
 from typing import cast
 
+from kortravelcommon.auth import constant_time_equal, peer_in_networks
 from sqlalchemy import select
 from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint
 from starlette.requests import Request
@@ -21,7 +21,6 @@ from app.models.user import User
 
 ADMIN_ROLES = {"admin", "operator", "cpo"}
 RoleResolver = Callable[[str], Awaitable[Iterable[str]] | Iterable[str]]
-IpAddress = ipaddress.IPv4Address | ipaddress.IPv6Address
 IpNetwork = ipaddress.IPv4Network | ipaddress.IPv6Network
 
 
@@ -100,22 +99,11 @@ def _trusted_proxy_networks() -> list[IpNetwork]:
     return networks
 
 
-def _client_ip(request: Request) -> IpAddress | None:
-    if request.client is None:
-        return None
-    try:
-        return ipaddress.ip_address(request.client.host)
-    except ValueError:
-        return None
-
-
 def _source_ip_is_trusted(request: Request, networks: list[IpNetwork]) -> bool:
     if not networks:
         return True
-    client_ip = _client_ip(request)
-    if client_ip is None:
-        return False
-    return any(client_ip in network for network in networks)
+    peer = request.client.host if request.client is not None else None
+    return peer_in_networks(peer, networks)
 
 
 def _shared_secret_is_trusted(request: Request, expected: str) -> bool:
@@ -123,7 +111,7 @@ def _shared_secret_is_trusted(request: Request, expected: str) -> bool:
         return True
     header = settings.pinvi_geofence_trusted_proxy_header
     provided = request.headers.get(header, "")
-    return hmac.compare_digest(provided, expected)
+    return constant_time_equal(provided, expected)
 
 
 def _mtls_header_is_trusted(request: Request, header: str, expected: str) -> bool:
@@ -132,7 +120,7 @@ def _mtls_header_is_trusted(request: Request, header: str, expected: str) -> boo
     if not expected:
         return False
     provided = request.headers.get(header, "")
-    return hmac.compare_digest(provided, expected)
+    return constant_time_equal(provided, expected)
 
 
 def _configured_trust_factor_names() -> set[str]:

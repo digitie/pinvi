@@ -16,6 +16,7 @@ import re
 from typing import Any, ClassVar
 
 import httpx
+from kortravelcommon.backoff import retry_after_integer
 
 from app.clients._resilience import BULKHEAD_REJECTIONS
 
@@ -53,14 +54,7 @@ def _retry_after_seconds(response: httpx.Response, body: dict[str, Any]) -> int 
         candidate = params.get("retry_after")
         if type(candidate) is int and candidate > 0:
             return candidate
-    header = response.headers.get("retry-after")
-    if header and header.isascii() and header.isdigit():
-        try:
-            seconds = int(header)
-        except ValueError:
-            return None
-        return seconds if seconds > 0 else None
-    return None
+    return retry_after_integer(response.headers.get("retry-after"), minimum=1)
 
 
 def _classify(response: httpx.Response, *, token: str | None = None) -> TelegramError:

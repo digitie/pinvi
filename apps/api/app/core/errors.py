@@ -10,16 +10,7 @@ from typing import Any
 from fastapi import HTTPException, Request, status
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
-
-
-def _json_safe(value: Any) -> Any:
-    if value is None or isinstance(value, (str, int, float, bool)):
-        return value
-    if isinstance(value, dict):
-        return {str(key): _json_safe(item) for key, item in value.items()}
-    if isinstance(value, (list, tuple, set)):
-        return [_json_safe(item) for item in value]
-    return str(value)
+from kortravelcommon.validation import safe_validation_errors
 
 
 def build_error(
@@ -50,13 +41,15 @@ async def http_exception_handler(_: Request, exc: Exception) -> JSONResponse:
     return JSONResponse(status_code=exc.status_code, content=body, headers=exc.headers)
 
 
-async def validation_exception_handler(_: Request, exc: Exception) -> JSONResponse:
+async def validation_exception_handler(request: Request, exc: Exception) -> JSONResponse:
     if not isinstance(exc, RequestValidationError):
         return JSONResponse(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             content=build_error("INTERNAL_ERROR", "서버 오류가 발생했습니다."),
         )
-    details: dict[str, Any] = {"errors": _json_safe(exc.errors())}
+    details: dict[str, Any] = {
+        "errors": safe_validation_errors(exc.errors(), request=request)
+    }
     return JSONResponse(
         status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
         content=build_error("VALIDATION_ERROR", "요청이 올바르지 않습니다.", details),

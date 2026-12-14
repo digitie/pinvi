@@ -205,6 +205,15 @@ def test_geofence_requires_all_configured_proxy_factors(
     assert response.json()["error"]["details"]["detected_country"] == "UNKNOWN"
 
 
+def test_geofence_rejects_invalid_proxy_cidr_even_with_valid_secret(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _enable_strict_geofence(monkeypatch)
+    monkeypatch.setattr(settings, "pinvi_geofence_trusted_proxy_cidrs", ["bad-cidr"])
+    with pytest.raises(GeofenceConfigError, match="invalid CIDR"):
+        validate_geofence_configuration()
+
+
 def test_geofence_allows_mtls_verified_proxy(
     client: TestClient,
     monkeypatch: pytest.MonkeyPatch,

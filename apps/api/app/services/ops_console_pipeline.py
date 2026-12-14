@@ -947,7 +947,11 @@ async def run_detail(
             parent_run_id=run.get("parentRunId"),
             root_run_id=run.get("rootRunId"),
             attempt=ops_failures.attempt_of(tags),
-            tags={k: OPS_REDACTOR.redact_text(v) for k, v in tags.items()},
+            tags={
+                k: OPS_REDACTOR.redact_text(v)
+                for k, v in tags.items()
+                if include_text or k not in {"kortravel/actor", "kortravel/action_id"}
+            },
             process=None,
         ),
         steps=steps,
@@ -1238,7 +1242,7 @@ async def failure_detail(
 
 
 # 개요 -------------------------------------------------------------------------------
-async def overview() -> Result[OpsOverviewData]:
+async def overview(*, audit: bool = False) -> Result[OpsOverviewData]:
     live, ledger_id = await _live()
     now = _now()
     running: OpsOverviewRuns | None = None
@@ -1312,14 +1316,14 @@ async def overview() -> Result[OpsOverviewData]:
             )
             .mappings()
             .all()
-        )
+        ) if audit else []
     data_out = OpsOverviewData(
         provided=[
             "open_signatures",
             "running_runs",
             "stalled_runs",
             "dependencies",
-            "recent_actions",
+            *(["recent_actions"] if audit else []),
         ],
         open_signatures=OpsOverviewSignatures(
             count=open_count,
@@ -1352,6 +1356,6 @@ async def overview() -> Result[OpsOverviewData]:
                 at=r["created_at"],
             )
             for r in action_rows
-        ],
+        ] if audit else None,
     )
     return Result(data_out, [source, ok("postgres")], live, ledger_id)

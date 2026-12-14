@@ -8,10 +8,12 @@ from __future__ import annotations
 
 import os
 from collections.abc import Callable
-from time import perf_counter
+from functools import lru_cache
 from typing import Final, cast
 
 from fastapi import HTTPException, Request
+from kortravelcommon.prometheus_http import HttpObservation, instrument_http, metric_route
+from kortravelcommon.prometheus_multiprocess import SingleFlightRegistry, SingleFlightTimeout
 from prometheus_client import (
     CONTENT_TYPE_LATEST,
     CollectorRegistry,
@@ -21,6 +23,7 @@ from prometheus_client import (
     generate_latest,
     multiprocess,
 )
+from starlette.concurrency import run_in_threadpool
 from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint
 from starlette.responses import Response
 
@@ -61,25 +64,21 @@ class PrometheusMetricsMiddleware(BaseHTTPMiddleware):
         if _is_excluded_path(request.url.path):
             return await call_next(request)
 
-        method = request.method
-        status_code = 500
-        start = perf_counter()
-        HTTP_REQUESTS_IN_PROGRESS.labels(method=method).inc()
-        try:
-            response = await call_next(request)
-            status_code = response.status_code
-            return response
-        finally:
-            elapsed = perf_counter() - start
-            route = _route_template(request)
+        def in_progress(method: str, delta: int) -> None:
+            HTTP_REQUESTS_IN_PROGRESS.labels(method=method).inc(delta)
+
+        def observe(sample: HttpObservation, response: Response | None) -> None:
             labels = {
-                "method": method,
-                "route": route,
-                "status_code": str(status_code),
+                "method": sample.method,
+                "route": _route_template(request),
+                "status_code": str(sample.status_code),
             }
             HTTP_REQUESTS_TOTAL.labels(**labels).inc()
-            HTTP_REQUEST_DURATION_SECONDS.labels(**labels).observe(elapsed)
-            HTTP_REQUESTS_IN_PROGRESS.labels(method=method).dec()
+            HTTP_REQUEST_DURATION_SECONDS.labels(**labels).observe(sample.duration_seconds)
+
+        return await instrument_http(
+            request.method, lambda: call_next(request), observe, in_progress=in_progress
+        )
 
 
 async def prometheus_metrics() -> Response:
@@ -87,7 +86,14 @@ async def prometheus_metrics() -> Response:
         raise HTTPException(status_code=404)
     update_db_pool_metrics()
     publish_telemetry_metrics()
-    return Response(content=_generate_latest(), media_type=CONTENT_TYPE_LATEST)
+    if os.environ.get("PROMETHEUS_MULTIPROC_DIR"):
+        try:
+            body = await run_in_threadpool(_generate_latest)
+        except SingleFlightTimeout:
+            return Response(status_code=503)
+    else:
+        body = _generate_latest()
+    return Response(content=body, media_type=CONTENT_TYPE_LATEST)
 
 
 def _is_excluded_path(path: str) -> bool:
@@ -95,21 +101,23 @@ def _is_excluded_path(path: str) -> bool:
 
 
 def _route_template(request: Request) -> str:
-    route = request.scope.get("route")
-    path = getattr(route, "path", None)
-    if isinstance(path, str) and path:
-        return path
-    return UNKNOWN_ROUTE
+    return metric_route(request.scope, unmatched=UNKNOWN_ROUTE)
+
+
+@lru_cache(maxsize=1)
+def _worker_registry(pid: int, directory: str) -> SingleFlightRegistry:
+    """프로세스·디렉터리별로 겹치는 수집만 병합한다. 파일 수명은 진입점이 맡는다."""
+    registry = CollectorRegistry()
+    collector = cast(Callable[..., object], multiprocess.MultiProcessCollector)
+    collector(registry, path=directory)
+    return SingleFlightRegistry(registry, max_age_seconds=0)
 
 
 def _generate_latest() -> bytes:
-    if os.environ.get("PROMETHEUS_MULTIPROC_DIR"):
-        registry = CollectorRegistry()
-        multi_process_collector = cast(
-            Callable[[CollectorRegistry], object], multiprocess.MultiProcessCollector
-        )
-        multi_process_collector(registry)
-        return bytes(generate_latest(registry))
+    directory = os.environ.get("PROMETHEUS_MULTIPROC_DIR")
+    if directory:
+        registry = _worker_registry(os.getpid(), directory)
+        return bytes(generate_latest(cast(CollectorRegistry, registry)))
     return bytes(generate_latest())
 
 

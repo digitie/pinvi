@@ -18,14 +18,17 @@ import json
 import logging
 import re
 from collections.abc import Mapping, Sequence
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from datetime import UTC, datetime, timedelta
+from functools import partial
 from typing import Any
 
 import httpx
 from kortravelcommon.ops.dagster_bridge import BridgeRun, DagsterUnavailable
 from kortravelcommon.ops.events import emit_events
+from kortravelcommon.ops.failure_processor import DeliveryResult, process_alerts, transition
 from kortravelcommon.ops.models import (
+    AlertState,
     OpsAlertDelivery,
     OpsAllowedAction,
     OpsFailureAck,
@@ -209,21 +212,20 @@ def alert_decision(
     prior: Mapping[str, Any] | None, last_alert_at: datetime | None, now: datetime, signature: str
 ) -> str | None:
     """전달 행 상태(`pending|disabled|suppressed`) 또는 None(행 없음 — 묶인 재발·사람 취소)."""
-    if is_manual_cancel(signature):
+    state = prior["state"] if prior else None
+    mute = prior["mute_until"] if prior and state != "resolved" else None
+    change = transition(
+        state, now=now, last_alert=last_alert_at, mute_until=mute,
+        manual=is_manual_cancel(signature), coalesce=BUNDLE_WINDOW,
+        reopened=state == "resolved" or (
+            mute is not None and (last_alert_at is None or last_alert_at < mute)
+        ),
+    )
+    if change.reason in {"muted", "acked"}:
+        return "suppressed"
+    if not change.alert:
         return None
-    send = "pending" if alert_configured() else "disabled"
-    if prior is None or prior["state"] == "resolved":
-        return send
-    mute_until = prior["mute_until"]
-    if mute_until is not None and mute_until > now:
-        return "suppressed"
-    if prior["state"] == "acked":
-        return "suppressed"
-    if mute_until is not None and (last_alert_at is None or last_alert_at < mute_until):
-        return send  # 음소거가 끝난 뒤 첫 재발
-    if last_alert_at is not None and now - last_alert_at < BUNDLE_WINDOW:
-        return None  # 1시간 안 재발은 묶는다(횟수만 센다)
-    return send
+    return "pending" if alert_configured() else "disabled"
 
 
 # GraphQL 읽기 ---------------------------------------------------------------------
@@ -276,6 +278,7 @@ class PendingAlert:
     reason: str
     step_key: str | None
     error_class: str | None
+    attempts: int = 0
 
 
 def _signature_event(row: Mapping[Any, Any], delivery: Mapping[str, Any] | None) -> dict[str, Any]:
@@ -532,79 +535,126 @@ async def _send(alert: PendingAlert) -> str | None:
     return None
 
 
+def _lease_code(at: datetime) -> str:
+    # 0113에는 별도 예약 시각이 없다. pending 동안만 UTC 만료 시각을 고정 폭으로
+    # 기록해 생성 시각(재시도 기준)과 실제 전송 시각을 보존한다.
+    return at.astimezone(UTC).strftime("LEASE_%Y%m%d%H%M%S%f")
+
+
+async def _claim(alert: PendingAlert, db: AsyncConnection) -> list[PendingAlert]:
+    """후보 조회 뒤 리더가 바뀌어도 같은 회차를 한 번만 예약한다."""
+    now = (await db.execute(text("SELECT now()"))).scalar_one()
+    attempt = (
+        await db.execute(
+            text(
+                f"UPDATE {SCHEMA}.ops_alert_delivery "  # noqa: S608
+                "SET status = 'pending', attempts = attempts + 1, error_code = :lease "
+                "WHERE signature = :sig AND run_id = :run AND channel = :channel "
+                "AND attempts = :expected AND attempts < :maximum "
+                "AND (status = 'failed' OR (status = 'pending' "
+                "AND (error_code IS NULL OR error_code <= :cutoff))) RETURNING attempts"
+            ),
+            {
+                "sig": alert.signature,
+                "run": alert.run_id,
+                "channel": CHANNEL,
+                "expected": alert.attempts,
+                "maximum": ALERT_MAX_ATTEMPTS,
+                "lease": _lease_code(now + ALERT_PENDING_TTL),
+                "cutoff": _lease_code(now),
+            },
+        )
+    ).scalar_one_or_none()
+    return [] if attempt is None else [replace(alert, attempts=attempt)]
+
+
 async def deliver(engine: AsyncEngine, alerts: Sequence[PendingAlert]) -> None:
     """`pending` 전달 행을 보내고 `sent`·`failed`로 바꾼다. 상태 갱신과 원장 이벤트는 한 transaction."""
-    for alert in alerts:
-        error = await _send(alert)
-        async with engine.begin() as db:
-            # 브리지와 같은 순서로 서명을 먼저 잠가 전달 이벤트가 직전 발생의
-            # 커밋을 기다리고, 누적 건수를 읽은 뒤에는 새 발생이 앞지르지 못하게 한다.
-            signature_row = (
-                (
-                    await db.execute(
-                        text(
-                            f"SELECT {SIGNATURE_COLUMNS} FROM {SCHEMA}.ops_failure_signature "  # noqa: S608
-                            "WHERE signature = :sig FOR NO KEY UPDATE"
-                        ),
-                        {"sig": alert.signature},
-                    )
+    async def finish(db: AsyncConnection, alert: PendingAlert, result: DeliveryResult) -> bool:
+        # 브리지와 같은 순서로 서명을 먼저 잠가 전달 이벤트가 직전 발생의
+        # 커밋을 기다리고, 누적 건수를 읽은 뒤에는 새 발생이 앞지르지 못하게 한다.
+        signature_row = (
+            (
+                await db.execute(
+                    text(
+                        f"SELECT {SIGNATURE_COLUMNS} FROM {SCHEMA}.ops_failure_signature "  # noqa: S608
+                        "WHERE signature = :sig FOR NO KEY UPDATE"
+                    ),
+                    {"sig": alert.signature},
                 )
-                .mappings()
-                .first()
             )
-            row = (
-                (
-                    await db.execute(
-                        text(
-                            f"UPDATE {SCHEMA}.ops_alert_delivery SET attempts = attempts + 1, "  # noqa: S608
-                            "status = :status, error_code = :code, "
-                            "sent_at = CASE WHEN :status = 'sent' THEN now() ELSE sent_at END "
-                            "WHERE signature = :sig AND run_id = :run AND channel = :channel "
-                            "AND status IN ('pending', 'failed') RETURNING status"
-                        ),
-                        {
-                            "status": "failed" if error else "sent",
-                            "code": error,
-                            "sig": alert.signature,
-                            "run": alert.run_id,
-                            "channel": CHANNEL,
-                        },
-                    )
+            .mappings()
+            .first()
+        )
+        row = (
+            (
+                await db.execute(
+                    text(
+                        f"UPDATE {SCHEMA}.ops_alert_delivery SET "  # noqa: S608
+                        "status = :status, error_code = :code, "
+                        "sent_at = CASE WHEN :status = 'sent' THEN now() ELSE sent_at END "
+                        "WHERE signature = :sig AND run_id = :run AND channel = :channel "
+                        "AND attempts = :attempts AND status = 'pending' RETURNING status"
+                    ),
+                    {
+                        "status": result.status,
+                        "code": result.error,
+                        "attempts": alert.attempts,
+                        "sig": alert.signature,
+                        "run": alert.run_id,
+                        "channel": CHANNEL,
+                    },
                 )
-                .mappings()
-                .first()
             )
-            if row is None:
-                continue
-            if signature_row is not None:
-                await emit_events(
-                    db,
-                    SCHEMA,
-                    [
-                        _signature_event(
-                            signature_row, {"channel": CHANNEL, "status": row["status"]}
-                        )
-                    ],
-                    redactor=OPS_REDACTOR,
-                )
-        if error:
-            _log.warning("ops_console.alert_failed %s %s", alert.signature, error)
+            .mappings()
+            .first()
+        )
+        if row is None:
+            return False
+        if signature_row is not None:
+            await emit_events(
+                db,
+                SCHEMA,
+                [
+                    _signature_event(
+                        signature_row, {"channel": CHANNEL, "status": row["status"]}
+                    )
+                ],
+                redactor=OPS_REDACTOR,
+            )
+        if result.error:
+            _log.warning("ops_console.alert_failed %s %s", alert.signature, result.error)
+        return True
+
+    for candidate in alerts:
+        await process_alerts(engine, partial(_claim, candidate), _send, finish)
 
 
 async def due_retries(engine: AsyncEngine, *, limit: int = 20) -> list[PendingAlert]:
     """sweeper 대상: TTL(5분)을 넘긴 `pending`과 backoff가 지난 `failed`(5회 미만, 하루 안)."""
-    async with engine.connect() as db:
+    async with engine.begin() as db:
+        cutoff = _lease_code((await db.execute(text("SELECT now()"))).scalar_one())
+        await db.execute(
+            text(
+                f"UPDATE {SCHEMA}.ops_alert_delivery "  # noqa: S608
+                "SET status = 'failed', error_code = 'DELIVERY_LEASE_EXPIRED' "
+                "WHERE channel = :channel AND status = 'pending' AND attempts = :max "
+                "AND error_code <= :cutoff"
+            ),
+            {"channel": CHANNEL, "max": ALERT_MAX_ATTEMPTS, "cutoff": cutoff},
+        )
         rows = (
             (
                 await db.execute(
                     text(
-                        "SELECT d.signature, d.run_id, o.job_key, s.components "  # noqa: S608
+                        "SELECT d.signature, d.run_id, d.attempts, o.job_key, s.components "  # noqa: S608
                         f"FROM {SCHEMA}.ops_alert_delivery d "
                         f"JOIN {SCHEMA}.ops_failure_signature s ON s.signature = d.signature "
                         f"LEFT JOIN {SCHEMA}.ops_failure_occurrence o ON o.run_id = d.run_id "
                         "WHERE d.channel = :channel AND d.attempts < :max "
                         "AND d.created_at > now() - make_interval(secs => :give_up) AND ("
-                        "(d.status = 'pending' AND d.created_at < now() - make_interval(secs => :ttl)) "
+                        "(d.status = 'pending' AND (d.error_code IS NULL OR d.error_code <= :cutoff) "
+                        "AND d.created_at < now() - make_interval(secs => :ttl)) "
                         # n번 시도한 실패의 다음 시각: 생성 + min(n시간, 5분 x (2^n - 1)) — 5·15·35·75분…
                         "OR (d.status = 'failed' AND d.created_at + LEAST("
                         "interval '1 hour' * d.attempts, "
@@ -616,6 +666,7 @@ async def due_retries(engine: AsyncEngine, *, limit: int = 20) -> list[PendingAl
                         "max": ALERT_MAX_ATTEMPTS,
                         "give_up": ALERT_GIVE_UP_AFTER.total_seconds(),
                         "ttl": ALERT_PENDING_TTL.total_seconds(),
+                        "cutoff": cutoff,
                         "limit": limit,
                     },
                 )
@@ -631,6 +682,7 @@ async def due_retries(engine: AsyncEngine, *, limit: int = 20) -> list[PendingAl
                 signature=row["signature"],
                 run_id=row["run_id"],
                 job_key=row["job_key"] or "",
+                attempts=row["attempts"],
                 reason=components.get("failure_reason") or "",
                 step_key=components.get("step_key_normalized") or None,
                 error_class=components.get("root_error_class") or None,
@@ -640,7 +692,7 @@ async def due_retries(engine: AsyncEngine, *, limit: int = 20) -> list[PendingAl
 
 
 # 읽기 모양 ------------------------------------------------------------------------
-def view_state(state: str, mute_until: datetime | None, now: datetime) -> str:
+def view_state(state: AlertState, mute_until: datetime | None, now: datetime) -> AlertState:
     """저장 상태 + 음소거 시각 → 화면 상태(open·acked·muted·resolved)."""
     if mute_until is not None and mute_until > now and state != "resolved":
         return "muted"
@@ -677,7 +729,7 @@ def signature_view(
     components = row["components"] if isinstance(row["components"], dict) else {}
     state = view_state(row["state"], row["mute_until"], now)
     ack = None
-    if row["ack_at"] is not None:
+    if include_text and row["ack_at"] is not None:
         ack = OpsFailureAck(
             by=row["ack_by"] or "",
             at=row["ack_at"],
@@ -707,7 +759,7 @@ def signature_view(
                 channel=delivery["channel"],
                 status=delivery["status"],
                 at=delivery["sent_at"] or delivery["created_at"],
-                error_code=delivery["error_code"],
+                error_code=None if delivery["status"] == "pending" else delivery["error_code"],
             )
         ),
         allowed_actions=failure_allowed_actions(state, roles=roles),

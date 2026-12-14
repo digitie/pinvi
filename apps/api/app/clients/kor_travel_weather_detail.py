@@ -38,6 +38,7 @@ from typing import Annotated, Any, Final, Literal
 
 import httpx
 from fastapi import Depends, FastAPI, Request, status
+from kortravelcommon.backoff import retry_after_integer
 
 from app.clients._resilience import BULKHEAD_REJECTIONS, TransportCircuit
 from app.core.config import Settings, settings
@@ -180,12 +181,9 @@ def _problem(resp: httpx.Response) -> tuple[str | None, str | None]:
 
 def _retry_after(resp: httpx.Response) -> int | None:
     raw = resp.headers.get("retry-after")
-    if raw is None:
+    seconds = retry_after_integer(raw, ascii_digits_only=False)
+    if seconds is None:
         return None
-    try:
-        seconds = int(raw.strip())
-    except ValueError:
-        return None  # HTTP-date 형식은 weather가 쓰지 않는다.
     return max(1, min(seconds, _MAX_RETRY_AFTER_SECONDS))
 
 
