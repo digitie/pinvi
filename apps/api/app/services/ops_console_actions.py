@@ -24,6 +24,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any
 
+from kortravelcommon.ops.action_handler import ActionAccess
 from kortravelcommon.ops.action_store import ActionRecord, ActionStore, params_need_operator
 from kortravelcommon.ops.actions import (
     DEFAULT_ACTION_TIERS,
@@ -32,7 +33,9 @@ from kortravelcommon.ops.actions import (
     result_http_status,
     run_tags,
 )
+from kortravelcommon.ops.dagster_actions import DAGSTER_TARGETS, validate_dagster_action
 from kortravelcommon.ops.events import emit_events
+from kortravelcommon.ops.failure_actions import FAILURE_TARGETS, validate_failure_action
 from kortravelcommon.ops.models import OpsActionRequest
 from sqlalchemy import text
 
@@ -46,7 +49,6 @@ ACTION_LOCK_NAMESPACE = NAMESPACE_KEY + 1  # 원장(1)·브리지(2) 키와 겹�
 OPS_ROLES = frozenset({"admin", "operator"})
 ADMIN_ONLY = frozenset({"admin"})
 MUTE_DEFAULT_HOURS = 24
-MUTE_MAX_HOURS = 168
 MEMO_MAX = 500
 CANCELABLE = frozenset({"QUEUED", "STARTING", "STARTED"})  # common `dagster_ops._CANCELABLE`
 
@@ -60,18 +62,40 @@ class Spec:
         return DEFAULT_ACTION_TIERS[action]
 
 
+# 공용 목록에 새 동작이 생겨도 PinVi 실행기가 지원하기 전에는 허용하지 않는다.
 ACTIONS: Mapping[str, Spec] = {
-    "run.cancel": Spec("run", OPS_ROLES),
-    "run.force_terminate": Spec("run", ADMIN_ONLY),
-    "run.reexecute": Spec("run", OPS_ROLES),
-    "schedule.start": Spec("schedule", OPS_ROLES),
-    "schedule.stop": Spec("schedule", OPS_ROLES),
-    "sensor.start": Spec("sensor", OPS_ROLES),
-    "sensor.stop": Spec("sensor", OPS_ROLES),
-    "failure.ack": Spec("signature", OPS_ROLES),
-    "failure.mute": Spec("signature", OPS_ROLES),
-    "failure.unmute": Spec("signature", OPS_ROLES),
+    name: Spec(DAGSTER_TARGETS[name], ADMIN_ONLY if name == "run.force_terminate" else OPS_ROLES)
+    for name in (
+        "run.cancel",
+        "run.force_terminate",
+        "run.reexecute",
+        "schedule.start",
+        "schedule.stop",
+        "sensor.start",
+        "sensor.stop",
+    )
+} | {
+    name: Spec("signature", OPS_ROLES) for name in ("failure.ack", "failure.mute", "failure.unmute")
 }
+
+
+def access(actor: str, scopes: frozenset[str], roles: frozenset[str]) -> ActionAccess:
+    return ActionAccess(
+        actor=actor,
+        scopes=scopes,
+        actions=frozenset(name for name, spec in ACTIONS.items() if roles & spec.roles),
+    )
+
+
+def can_read(caller: ActionAccess, record: ActionRecord) -> bool:
+    spec = ACTIONS.get(record.action)
+    return (
+        caller.can_read(record)
+        and spec is not None
+        and record.target_kind == spec.target_kind
+        and record.tier == spec.tier(record.action)
+        and not record.dry_run
+    )
 
 
 class Rejected(Exception):
@@ -116,60 +140,60 @@ def store() -> ActionStore:
     return ActionStore(db_session.engine, LEDGER, fingerprint_key=fingerprint_key())
 
 
-def validate(
-    action: str,
-    target_kind: str,
-    target_id: str,
-    *,
-    reason: str | None,
-    confirm_text: str | None,
-    params: Mapping[str, Any],
-    dry_run: bool,
-    roles: frozenset[str],
-) -> tuple[Spec, int, dict[str, Any]]:
-    """입력 단계 판정. 통과하면 (spec, tier, 정규화한 params)."""
-    spec = ACTIONS.get(action)
+async def lookup(caller: ActionAccess, key: str) -> ActionRecord | None:
+    allowed = frozenset(caller.visible(ACTIONS))
+    if not allowed:
+        return None
+    record = await store().get(caller.actor, key, allowed_actions=allowed)
+    if record is None or record.action_id != key or not can_read(caller, record):
+        return None
+    return record
+
+
+def validate(caller: ActionAccess, req: OpsActionRequest) -> tuple[int, dict[str, Any]]:
+    """권한·대상·확인 문구를 검사하고 실행용 매개변수만 정규화한다."""
+    spec = ACTIONS.get(req.action)
     if spec is None:
         raise Rejected(422, "UNKNOWN_ACTION")
-    if target_kind != spec.target_kind or not target_id or len(target_id) > 200:
+    if req.target.kind != spec.target_kind or not req.target.id or len(req.target.id) > 200:
         raise Rejected(422, "TARGET_INVALID")
-    if not roles & spec.roles:
+    if not caller.permits(req.action):
         raise Rejected(403, "FORBIDDEN")
-    tier = spec.tier(action)
-    phrase = force_terminate_phrase(target_id) if action == "run.force_terminate" else None
+    tier = spec.tier(req.action)
+    phrase = force_terminate_phrase(req.target.id) if req.action == "run.force_terminate" else None
     code = check_confirmation(
-        tier, reason=reason, confirm_text=confirm_text, confirm_phrase=phrase, dry_run=dry_run
+        tier,
+        reason=req.reason,
+        confirm_text=req.confirm_text,
+        confirm_phrase=phrase,
+        dry_run=req.dry_run,
     )
     if code is not None:
         raise Rejected(422, code)
-    return spec, tier, _params(action, params)
-
-
-def _params(action: str, params: Mapping[str, Any]) -> dict[str, Any]:
-    allowed = {"failure.ack": {"memo"}, "failure.mute": {"hours"}}.get(action, set())
-    if set(params) - allowed:
+    params = dict(req.params)
+    if req.action in FAILURE_TARGETS:
+        # 외부 계약과 원장 지문은 signature 그대로 두고 공용 검증에만 대상을 변환한다.
+        if req.action == "failure.ack" and params.get("memo") is None:
+            params.pop("memo", None)
+        if req.action == "failure.mute":
+            params.setdefault("hours", MUTE_DEFAULT_HOURS)
+        target = req.target.model_copy(update={"kind": FAILURE_TARGETS[req.action]})
+        error = validate_failure_action(req.model_copy(update={"target": target, "params": params}))
+    elif req.target.kind == "run":
+        # PinVi는 UUID 이외의 기존 실행 식별자도 위치·저장소 조회로 검증한다.
+        error = "BAD_PARAMS" if params else None
+    else:
+        error = validate_dagster_action(req)
+    if error is not None:
         raise Rejected(422, "PARAMS_INVALID")
-    out: dict[str, Any] = {}
-    if action == "failure.ack" and params.get("memo") is not None:
-        memo = params["memo"]
-        if not isinstance(memo, str) or len(memo) > MEMO_MAX:
-            raise Rejected(422, "PARAMS_INVALID")
-        out["memo"] = memo
-    if action == "failure.mute":
-        hours = params.get("hours", MUTE_DEFAULT_HOURS)
-        if (
-            isinstance(hours, bool)
-            or not isinstance(hours, int)
-            or not 1 <= hours <= MUTE_MAX_HOURS
-        ):
-            raise Rejected(422, "PARAMS_INVALID")
-        out["hours"] = hours
-    return out
+    return tier, params
 
 
 # 실행 -------------------------------------------------------------------------------
-async def execute(ctx: _Ctx) -> Outcome:
-    """동작 하나를 실행해 결과를 돌려준다(`ActionStore` 바깥 — 저장은 호출자)."""
+async def execute(ctx: _Ctx, *, caller: ActionAccess) -> Outcome:
+    """동작 하나를 실행해 결과를 돌려준다(저장은 호출자)."""
+    if ctx.actor != caller.actor or not caller.permits(ctx.action):
+        raise Rejected(403, "FORBIDDEN")
     try:
         if ctx.action in ("run.cancel", "run.force_terminate"):
             return await _terminate(ctx, force=ctx.action == "run.force_terminate")
@@ -177,7 +201,9 @@ async def execute(ctx: _Ctx) -> Outcome:
             return await _reexecute(ctx)
         if ctx.action in ("schedule.start", "schedule.stop", "sensor.start", "sensor.stop"):
             return await _instigator(ctx)
-        return await _failure(ctx)
+        if ctx.action in FAILURE_TARGETS:
+            return await _failure(ctx)
+        raise Rejected(422, "UNKNOWN_ACTION")
     except pipe.SourceDown as exc:
         return _down(ctx, exc.code)
     except _Down as exc:
@@ -299,7 +325,7 @@ async def _instigator(ctx: _Ctx) -> Outcome:
     kind, _, verb = ctx.action.partition(".")
     try:
         location = await pipe.dagster("KtOpsLocation", {})
-        items = pipe.schedule_items_from_location(location, roles=frozenset())
+        items = pipe.schedule_items_from_location(location)
     except pipe._Down as exc:
         raise _Down(exc.reason) from exc
     item = next((i for i in items if i.kind == kind and i.name == ctx.target_id), None)
@@ -430,9 +456,7 @@ async def probe(record: ActionRecord) -> dict[str, Any] | None:
             return {"run_id": record.target_id, "status": run.get("status")}
         if record.action.startswith(("schedule.", "sensor.")):
             kind = record.action.partition(".")[0]
-            items = pipe.schedule_items_from_location(
-                await pipe.dagster("KtOpsLocation", {}), roles=frozenset()
-            )
+            items = pipe.schedule_items_from_location(await pipe.dagster("KtOpsLocation", {}))
             item = next((i for i in items if i.kind == kind and i.name == record.target_id), None)
             return None if item is None else {"name": item.name, "status": item.status}
     except (pipe._Down, pipe.SourceDown, pipe.NotFound):
@@ -460,10 +484,12 @@ def settled(record: ActionRecord, observed: Mapping[str, Any] | None) -> Outcome
 
 
 async def requery(
-    record: ActionRecord, *, request_id: str | None
+    record: ActionRecord, *, caller: ActionAccess, request_id: str | None
 ) -> tuple[ActionRecord | None, dict[str, Any] | None]:
     """ "결과 확인" — `unknown` 동작의 대상을 다시 조회해 효과가 확인되면 common
     `ActionStore.resolve_unknown`으로 확정한다(다시 실행하지 않는다). (확정된 기록 또는 None, 관측값)."""
+    if not can_read(caller, record):
+        return None, None
     observed = await probe(record)
     outcome = settled(record, observed)
     if outcome is None:

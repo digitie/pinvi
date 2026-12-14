@@ -15,16 +15,29 @@ from sqlalchemy import create_engine, text
 
 from app.services import ops_failures as alerts
 
+TTL = alerts.ALERT_PENDING_TTL
+TICK = timedelta(microseconds=1)
+
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("attempts", [0, 1, 4])
+@pytest.mark.parametrize(
+    ("attempts", "elapsed", "reclaim"),
+    [
+        (0, timedelta(0), False),
+        (1, TTL + TICK, True),
+        (4, TTL - TICK, False),
+        (0, TTL, False),
+        (4, TTL + TICK, False),
+    ],
+)
 async def test_overlapping_leaders_reserve_before_send(
-    attempts: int, monkeypatch: pytest.MonkeyPatch
+    attempts: int, elapsed: timedelta, reclaim: bool, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     # 저장소의 실제 UPDATE ... RETURNING을 메모리에서 실행한다. 시계와 서명 조회만 대체한다.
     engine = create_engine("sqlite://")
     monkeypatch.setattr(alerts, "SCHEMA", "main")
-    now = datetime.now(UTC)
+    now = datetime(2026, 12, 14, 23, 59, 59, 123456, tzinfo=UTC)
+    expires = alerts._lease_code(now + TTL)
     with engine.begin() as conn:
         conn.execute(
             text(
@@ -43,6 +56,16 @@ async def test_overlapping_leaders_reserve_before_send(
             },
         )
         conn.connection.create_function("now", 0, lambda: now.isoformat())
+        conn.connection.create_function("clock_timestamp", 0, lambda: now.isoformat())
+        conn.connection.create_function(
+            "timezone", 2, lambda zone, stamp: stamp if zone == "UTC" else None
+        )
+
+        def to_char(stamp: str, fmt: str) -> str:
+            assert fmt == "YYYYMMDDHH24MISSUS"
+            return datetime.fromisoformat(stamp).strftime("%Y%m%d%H%M%S%f")
+
+        conn.connection.create_function("to_char", 2, to_char)
 
     commits = 0
 
@@ -87,9 +110,9 @@ async def test_overlapping_leaders_reserve_before_send(
                 current = replace(candidate, attempts=attempts + 1)
                 await alerts.deliver(store, [candidate, current])
                 sender.assert_awaited_once()
-                if attempts == 1:
+                now += elapsed
+                if reclaim:
                     # 만료 뒤 다음 회차에서 실패했다면 이전 리더의 늦은 성공을 무시한다.
-                    now += alerts.ALERT_PENDING_TTL + timedelta(seconds=1)
                     retry = AsyncMock(return_value="HTTP_429")
                     monkeypatch.setattr(alerts, "_send", retry)
                     await alerts.deliver(store, [current])
@@ -101,8 +124,12 @@ async def test_overlapping_leaders_reserve_before_send(
         result = db.execute(
             text("SELECT status, attempts, error_code FROM ops_alert_delivery")
         ).one()
-        if attempts == 1:
+        if reclaim:
             assert result == ("failed", 3, "HTTP_429")
+        elif elapsed >= TTL:
+            # sweeper가 아직 회수하지 않은 만료 행도 늦은 응답으로 완료하지 않는다.
+            assert result == ("pending", attempts + 1, expires)
+            assert db.scalar(text("SELECT sent_at FROM ops_alert_delivery")) is None
         else:
             assert result == ("sent", attempts + 1, None)
     engine.dispose()

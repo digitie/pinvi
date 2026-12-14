@@ -177,7 +177,7 @@ class PinviDagsterBridge(DagsterBridge):
                 "ops_console.instigator_poll_failed %s", ops_dagster.unavailable_reason(exc)
             )
             return
-        items = schedule_items_from_location(data, roles=frozenset())
+        items = schedule_items_from_location(data)
         events = []
         seen: dict[tuple[str, str], tuple[str, str | None]] = {}
         for item in items:

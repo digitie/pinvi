@@ -24,8 +24,10 @@ from functools import partial
 from typing import Any
 
 import httpx
+from kortravelcommon.ops.action_handler import ActionAccess
 from kortravelcommon.ops.dagster_bridge import BridgeRun, DagsterUnavailable
 from kortravelcommon.ops.events import emit_events
+from kortravelcommon.ops.failure_actions import failure_allowed_actions as common_failure_actions
 from kortravelcommon.ops.failure_processor import DeliveryResult, process_alerts, transition
 from kortravelcommon.ops.models import (
     AlertState,
@@ -594,7 +596,11 @@ async def deliver(engine: AsyncEngine, alerts: Sequence[PendingAlert]) -> None:
                         "status = :status, error_code = :code, "
                         "sent_at = CASE WHEN :status = 'sent' THEN now() ELSE sent_at END "
                         "WHERE signature = :sig AND run_id = :run AND channel = :channel "
-                        "AND attempts = :attempts AND status = 'pending' RETURNING status"
+                        "AND attempts = :attempts AND status = 'pending' "
+                        # 서명 잠금 대기 시간까지 포함해 갱신 시점의 UTC 시각을 _lease_code와 비교한다.
+                        "AND error_code > ('LEASE_' || to_char("
+                        "timezone('UTC', clock_timestamp()), 'YYYYMMDDHH24MISSUS')) "
+                        "RETURNING status"
                     ),
                     {
                         "status": result.status,
@@ -699,20 +705,16 @@ def view_state(state: AlertState, mute_until: datetime | None, now: datetime) ->
     return state
 
 
-def failure_allowed_actions(state: str, *, roles: frozenset[str]) -> list[OpsAllowedAction]:
-    forbidden = None if roles & {"admin", "operator"} else "FORBIDDEN"
+def failure_allowed_actions(
+    state: str, *, caller: ActionAccess, acked: bool = False
+) -> list[OpsAllowedAction]:
+    # PinVi는 확인과 음소거를 독립 저장한다. 확인 후에도 음소거·해제할 수 있다.
+    items = common_failure_actions(caller, "muted" if state == "muted" else "open")
     return [
-        OpsAllowedAction(
-            action="failure.ack",
-            tier=0,
-            disabled_reason=forbidden or ("ALREADY_ACKED" if state == "acked" else None),
-        ),
-        OpsAllowedAction(action="failure.mute", tier=2, disabled_reason=forbidden),
-        OpsAllowedAction(
-            action="failure.unmute",
-            tier=0,
-            disabled_reason=forbidden or (None if state == "muted" else "NOT_MUTED"),
-        ),
+        item.model_copy(update={"disabled_reason": "ALREADY_ACKED"})
+        if item.action == "failure.ack" and (acked or state == "acked")
+        else item
+        for item in items
     ]
 
 
@@ -722,7 +724,7 @@ def signature_view(
     count_24h: int,
     delivery: Mapping[str, Any] | None,
     include_text: bool,
-    roles: frozenset[str],
+    caller: ActionAccess,
     now: datetime | None = None,
 ) -> OpsFailureSignature:
     now = now or datetime.now(UTC)
@@ -762,5 +764,7 @@ def signature_view(
                 error_code=None if delivery["status"] == "pending" else delivery["error_code"],
             )
         ),
-        allowed_actions=failure_allowed_actions(state, roles=roles),
+        allowed_actions=failure_allowed_actions(
+            state, caller=caller, acked=row["state"] == "acked"
+        ),
     )

@@ -11,7 +11,9 @@ from unittest.mock import AsyncMock
 
 import httpx
 import pytest
+from kortravelcommon.ops.action_handler import ActionAccess
 from kortravelcommon.ops.dagster_bridge import DagsterUnavailable
+from kortravelcommon.ops.models import OpsActionRequest, OpsActionTarget, OpsAllowedAction
 from pydantic import SecretStr
 
 from app.core.config import settings
@@ -141,12 +143,29 @@ def test_view_state_muted_until_expiry() -> None:
 
 
 # allowed_actions ----------------------------------------------------------------------
-def _by_action(items: list[Any]) -> dict[str, Any]:
+def _by_action(items: list[OpsAllowedAction]) -> dict[str, OpsAllowedAction]:
     return {a.action: a for a in items}
 
 
 ADMIN = frozenset({"admin"})
 OPERATOR = frozenset({"operator"})
+
+
+def _caller(roles: frozenset[str]) -> ActionAccess:
+    return actions.access("owner", frozenset({"ops:read"}), roles)
+
+
+def _run(status: str, can_terminate: bool) -> dict[str, Any]:
+    return {
+        "runId": "5f0c1a2b-0000",
+        "status": status,
+        "canTerminate": can_terminate,
+        "mode": "default",
+        "solidSelection": None,
+        "stepKeysToExecute": None,
+        "assetSelectionCount": 0,
+        "assetCheckSelectionCount": 0,
+    }
 
 
 @pytest.mark.parametrize(
@@ -157,10 +176,10 @@ OPERATOR = frozenset({"operator"})
         ("STARTED", True, ADMIN, None, None, "NOT_FAILED"),
         ("STARTED", False, ADMIN, "NOT_TERMINABLE", None, "NOT_FAILED"),
         ("CANCELING", True, ADMIN, "NOT_TERMINABLE", None, "NOT_FAILED"),
-        ("CANCELING", True, OPERATOR, "NOT_TERMINABLE", "FORBIDDEN", "NOT_FAILED"),
-        ("FAILURE", False, OPERATOR, "NOT_RUNNING", "FORBIDDEN", None),
+        ("CANCELING", True, OPERATOR, "NOT_TERMINABLE", "hidden", "NOT_FAILED"),
+        ("FAILURE", False, OPERATOR, "NOT_RUNNING", "hidden", None),
         ("SUCCESS", False, ADMIN, "NOT_RUNNING", "NOT_RUNNING", "NOT_FAILED"),
-        ("STARTED", True, frozenset({"user"}), "FORBIDDEN", "FORBIDDEN", "FORBIDDEN"),
+        ("STARTED", True, frozenset({"user"}), "hidden", "hidden", "hidden"),
     ],
 )
 def test_run_allowed_actions_matrix(
@@ -173,28 +192,29 @@ def test_run_allowed_actions_matrix(
 ) -> None:
     got = _by_action(
         pipe.run_allowed_actions(
-            "5f0c1a2b-0000",
-            status,
-            can_terminate=can_terminate,
-            has_app_state=False,
-            replacement=False,
-            roles=roles,
+            _run(status, can_terminate), replacement=False, caller=_caller(roles)
         )
     )
-    assert got["run.cancel"].disabled_reason == cancel and got["run.cancel"].tier == 2
-    assert got["run.force_terminate"].disabled_reason == force
-    assert (
-        got["run.force_terminate"].tier == 3
-        and got["run.force_terminate"].confirm_phrase == "5f0c1a2b"
-    )
-    assert got["run.reexecute"].disabled_reason == reexec and got["run.reexecute"].tier == 1
+    for name, reason, tier in (
+        ("run.cancel", cancel, 2),
+        ("run.force_terminate", force, 3),
+        ("run.reexecute", reexec, 1),
+    ):
+        if reason == "hidden":
+            assert name not in got
+        else:
+            assert got[name].disabled_reason == reason and got[name].tier == tier
+    if "run.force_terminate" in got:
+        assert got["run.force_terminate"].confirm_phrase == "5f0c1a2b"
     assert not any(a.dry_run for a in got.values())  # PinVi UI가 ui 0.2.11 전 — dry_run 항목 없음
 
 
 def test_reexecute_reasons_app_state_and_replacement() -> None:
-    def reexec(**kw: bool) -> str | None:
-        args = {"has_app_state": False, "replacement": False, **kw}
-        items = pipe.run_allowed_actions("r", "FAILURE", can_terminate=False, roles=ADMIN, **args)
+    def reexec(*, has_app_state: bool = False, replacement: bool = False) -> str | None:
+        run = _run("FAILURE", False)
+        if has_app_state:
+            run["assetSelectionCount"] = 1
+        items = pipe.run_allowed_actions(run, replacement=replacement, caller=_caller(ADMIN))
         return _by_action(items)["run.reexecute"].disabled_reason
 
     assert reexec() is None
@@ -203,17 +223,26 @@ def test_reexecute_reasons_app_state_and_replacement() -> None:
 
 
 def test_instigator_and_failure_allowed_actions() -> None:
-    running = _by_action(pipe.instigator_allowed_actions("schedule", "RUNNING", roles=OPERATOR))
+    running = _by_action(
+        pipe.instigator_allowed_actions("schedule", "RUNNING", caller=_caller(OPERATOR))
+    )
     assert running["schedule.start"].disabled_reason == "ALREADY_RUNNING"
     assert running["schedule.stop"].disabled_reason is None
-    stopped = _by_action(pipe.instigator_allowed_actions("sensor", "STOPPED", roles=OPERATOR))
+    stopped = _by_action(
+        pipe.instigator_allowed_actions("sensor", "STOPPED", caller=_caller(OPERATOR))
+    )
     assert stopped["sensor.start"].disabled_reason is None
     assert stopped["sensor.stop"].disabled_reason == "ALREADY_STOPPED"
-    acked = _by_action(ops_failures.failure_allowed_actions("acked", roles=ADMIN))
+    acked = _by_action(ops_failures.failure_allowed_actions("acked", caller=_caller(ADMIN)))
     assert acked["failure.ack"].disabled_reason == "ALREADY_ACKED"
     assert acked["failure.unmute"].disabled_reason == "NOT_MUTED"
-    assert acked["failure.mute"].tier == 2
-    muted = _by_action(ops_failures.failure_allowed_actions("muted", roles=ADMIN))
+    assert acked["failure.mute"].tier == 2 and acked["failure.mute"].disabled_reason is None
+    both = _by_action(
+        ops_failures.failure_allowed_actions("muted", caller=_caller(ADMIN), acked=True)
+    )
+    assert both["failure.ack"].disabled_reason == "ALREADY_ACKED"
+    assert both["failure.unmute"].disabled_reason is None
+    muted = _by_action(ops_failures.failure_allowed_actions("muted", caller=_caller(ADMIN)))
     assert muted["failure.unmute"].disabled_reason is None
 
 
@@ -321,15 +350,9 @@ def test_every_registry_document_is_named_after_its_key() -> None:
 
 # 동작 입력 검사 ---------------------------------------------------------------------------
 def _validate(action: str, kind: str, target: str = "5f0c1a2b-9999", **kw: Any) -> Any:
-    args: dict[str, Any] = {
-        "reason": None,
-        "confirm_text": None,
-        "params": {},
-        "dry_run": False,
-        "roles": ADMIN,
-    }
-    args.update(kw)
-    return actions.validate(action, kind, target, **args)
+    caller = _caller(kw.pop("roles", ADMIN))
+    req = OpsActionRequest(action=action, target=OpsActionTarget(kind=kind, id=target), **kw)
+    return actions.validate(caller, req)
 
 
 @pytest.mark.parametrize(
@@ -382,13 +405,13 @@ def test_action_validation_rejections(
 
 
 def test_action_validation_accepts_and_normalizes_params() -> None:
-    _, tier, params = _validate("failure.mute", "signature", reason="공공 API 점검 중")
+    tier, params = _validate("failure.mute", "signature", reason="공공 API 점검 중")
     assert tier == 2 and params == {"hours": 24}
-    _, tier, _ = _validate(
+    tier, _ = _validate(
         "run.force_terminate", "run", reason="멈춘 run 정리", confirm_text="5f0c1a2b"
     )
     assert tier == 3
-    _, tier, params = _validate("failure.ack", "signature", params={"memo": "확인함"})
+    tier, params = _validate("failure.ack", "signature", params={"memo": "확인함"})
     assert tier == 0 and params == {"memo": "확인함"}
 
 

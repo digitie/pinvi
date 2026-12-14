@@ -19,9 +19,10 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any
 
-from kortravelcommon.dagster_ops import run_allowed_actions as common_run_allowed_actions
 from kortravelcommon.dagster_ops import supports_full_reexecution
+from kortravelcommon.ops.action_handler import ActionAccess
 from kortravelcommon.ops.cursor import CursorTampered, query_fingerprint
+from kortravelcommon.ops.dagster_actions import DagsterActions, switch_allowed_actions
 from kortravelcommon.ops.models import (
     OpsAllowedAction,
     OpsCatalogJob,
@@ -81,8 +82,6 @@ ASSET_JOB_PREFIX = "__ASSET_JOB"
 STRIP_RUNS = 20
 TREND_RUNS = 50
 OVERVIEW_PREVIEW = 5
-OPS_ROLES = frozenset({"admin", "operator"})
-ADMIN_ROLES = frozenset({"admin"})
 _STEP_STATUS = {
     "SUCCESS": "SUCCEEDED",
     "FAILURE": "FAILED",
@@ -197,57 +196,31 @@ def stall_summary(
 
 # 동작 판정(§4.3 allowed_actions) ----------------------------------------------------
 def run_allowed_actions(
-    run_id: str,
-    status: str,
-    *,
-    can_terminate: bool,
-    has_app_state: bool,
-    replacement: bool,
-    roles: frozenset[str],
+    run: dict[str, Any], *, replacement: bool, caller: ActionAccess
 ) -> list[OpsAllowedAction]:
-    """실행 상세의 동작 목록 — common `run_allowed_actions`(정상 취소 tier 2·강제 종료 tier 3·재실행 tier 1,
-    사유 `NOT_RUNNING`·`NOT_TERMINABLE`·`NOT_FAILED`·`APP_STATE`) 위에 PinVi 판정을 더한다.
-
-    - 역할: 강제 종료는 `admin`만, 나머지는 `admin`·`operator`(아니면 `FORBIDDEN`).
-    - 원본 run당 재실행 1회: 대체 run이 이미 있으면 `ALREADY_REEXECUTED`.
-    서버 판정이며 실행·recover 때 다시 확인한다. `dry_run` 항목은 내지 않는다(PinVi UI가 ui 0.2.11 전).
-    """
-    out: list[OpsAllowedAction] = []
-    for raw in common_run_allowed_actions(
-        status, run_id=run_id, can_terminate=can_terminate, has_app_state=has_app_state
-    ):
-        item = OpsAllowedAction.model_validate(raw)
-        need = ADMIN_ROLES if item.action == "run.force_terminate" else OPS_ROLES
-        reason = item.disabled_reason
-        if not roles & need:
-            reason = "FORBIDDEN"
-        elif item.action == "run.reexecute" and reason is None and replacement:
-            reason = "ALREADY_REEXECUTED"
-        out.append(item.model_copy(update={"disabled_reason": reason}))
-    return out
+    """공용 상태·권한 판정에 원본 실행당 재실행 1회 제한을 더한다."""
+    controls = DagsterActions(ops_dagster.location_name(), PINVI_DAGSTER_REPOSITORY_NAME)
+    items = controls.run_allowed(caller, run)
+    return [
+        item.model_copy(update={"disabled_reason": "ALREADY_REEXECUTED"})
+        if item.action == "run.reexecute" and replacement and item.disabled_reason is None
+        else item
+        for item in items
+    ]
 
 
 def instigator_allowed_actions(
-    kind: str, status: str, *, roles: frozenset[str]
+    kind: str, status: str, *, caller: ActionAccess | None
 ) -> list[OpsAllowedAction]:
-    operator = bool(roles & OPS_ROLES)
-    running = status == "RUNNING"
-    return [
-        OpsAllowedAction(
-            action=f"{kind}.start",
-            tier=1,
-            disabled_reason="FORBIDDEN"
-            if not operator
-            else ("ALREADY_RUNNING" if running else None),
-        ),
-        OpsAllowedAction(
-            action=f"{kind}.stop",
-            tier=1,
-            disabled_reason="FORBIDDEN"
-            if not operator
-            else (None if running else "ALREADY_STOPPED"),
-        ),
-    ]
+    if caller is None:
+        return []
+    enabled = switch_allowed_actions(caller, kind, status)
+    # PinVi는 권한이 있는 반대 방향도 비활성 사유와 함께 표시한다.
+    if status == "RUNNING":
+        return caller.allowed(f"{kind}.start", "ALREADY_RUNNING") + enabled
+    if status == "STOPPED":
+        return enabled + caller.allowed(f"{kind}.stop", "ALREADY_STOPPED")
+    return []
 
 
 def has_app_state(run: Mapping[str, Any]) -> bool:
@@ -308,7 +281,7 @@ def _status(value: Any) -> str:
 
 
 def schedule_items_from_location(
-    data: Mapping[str, Any], *, roles: frozenset[str]
+    data: Mapping[str, Any], *, caller: ActionAccess | None = None
 ) -> list[OpsScheduleItem]:
     """`KtOpsLocation` 응답 → 스케줄·센서 행(브리지 instigator 이벤트와 REST가 같은 변환을 쓴다)."""
     repo = _repository(data)
@@ -342,7 +315,7 @@ def schedule_items_from_location(
                 if status == "RUNNING"
                 else None,
                 src_ver=_src_ver(tick),
-                allowed_actions=instigator_allowed_actions("schedule", status, roles=roles),
+                allowed_actions=instigator_allowed_actions("schedule", status, caller=caller),
             )
         )
     for sensor in repo.get("sensors") or []:
@@ -373,7 +346,7 @@ def schedule_items_from_location(
                 if status == "RUNNING"
                 else None,
                 src_ver=_src_ver(tick),
-                allowed_actions=instigator_allowed_actions("sensor", status, roles=roles),
+                allowed_actions=instigator_allowed_actions("sensor", status, caller=caller),
             )
         )
     return items
@@ -400,10 +373,10 @@ def _typename_code(typename: Any) -> str:
     }.get(str(typename), "NO_RESULT")
 
 
-async def schedules(*, roles: frozenset[str]) -> Result[list[OpsScheduleItem]]:
+async def schedules(*, caller: ActionAccess) -> Result[list[OpsScheduleItem]]:
     live, ledger_id = await _live()
     try:
-        items = schedule_items_from_location(await dagster("KtOpsLocation", {}), roles=roles)
+        items = schedule_items_from_location(await dagster("KtOpsLocation", {}), caller=caller)
         source = ok("dagster")
     except _Down as exc:
         items, source = [], unavailable("dagster", exc.reason)
@@ -891,7 +864,7 @@ def failure_chain(
 
 
 async def run_detail(
-    run_id: str, *, roles: frozenset[str], include_text: bool
+    run_id: str, *, caller: ActionAccess, include_text: bool
 ) -> Result[OpsRunDetail]:
     live, ledger_id = await _live()
     run = await fetch_scoped_run(run_id)
@@ -961,12 +934,7 @@ async def run_detail(
         same_signature_count_30d=same,
         event_cursor=None,
         allowed_actions=run_allowed_actions(
-            run_id,
-            status,
-            can_terminate=run.get("canTerminate") is True,
-            has_app_state=has_app_state(run),
-            replacement=replacement is not None,
-            roles=roles,
+            run, replacement=replacement is not None, caller=caller
         ),
     )
     return Result(detail, [ok("dagster")], live, ledger_id)
@@ -1139,7 +1107,7 @@ def _signature_select() -> str:
 
 
 def _view(
-    row: Mapping[Any, Any], *, include_text: bool, roles: frozenset[str]
+    row: Mapping[Any, Any], *, include_text: bool, caller: ActionAccess
 ) -> OpsFailureSignature:
     delivery = (
         None
@@ -1157,7 +1125,7 @@ def _view(
         count_24h=int(row["count_24h"]),
         delivery=delivery,
         include_text=include_text,
-        roles=roles,
+        caller=caller,
     )
 
 
@@ -1168,7 +1136,7 @@ async def list_failures(
     page_size: int,
     cursor: str | None,
     include_text: bool,
-    roles: frozenset[str],
+    caller: ActionAccess,
 ) -> Result[list[OpsFailureSignature]]:
     fp = query_fingerprint(
         ["last_seen_at:desc", "signature:desc"],
@@ -1210,12 +1178,12 @@ async def list_failures(
             fingerprint=fp,
             key=[last["last_seen_at"].isoformat(), last["signature"]],
         )
-    items = [_view(r, include_text=include_text, roles=roles) for r in page]
+    items = [_view(r, include_text=include_text, caller=caller) for r in page]
     return Result(items, [], live, ledger_id, next_cursor)
 
 
 async def failure_detail(
-    signature: str, *, include_text: bool, roles: frozenset[str]
+    signature: str, *, include_text: bool, caller: ActionAccess
 ) -> Result[OpsFailureSignature]:
     """서명 하나(common UI `FailureSignatureDetail`의 `data`). 발생 run 목록은 `GET dagster/runs?signature=`."""
     async with db_session.engine.connect() as conn:
@@ -1234,7 +1202,7 @@ async def failure_detail(
             if row is None:
                 raise NotFound("SIGNATURE_NOT_FOUND")
     return Result(
-        _view(row, include_text=include_text, roles=roles),
+        _view(row, include_text=include_text, caller=caller),
         [],
         live,
         ledger_id,

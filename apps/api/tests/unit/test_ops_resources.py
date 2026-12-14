@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from types import SimpleNamespace
+
 import httpx
 import pytest
 from fastapi import FastAPI
@@ -12,9 +14,31 @@ from kortravelcommon.ops.live import Principal
 from app.api.v1.admin import ops
 
 
-def test_resource_access_and_capability(monkeypatch: pytest.MonkeyPatch) -> None:
+def _app() -> FastAPI:
     app = FastAPI()
     app.include_router(ops.router)
+    user = SimpleNamespace(user_id="opaque", roles=["operator"])
+    app.dependency_overrides[ops.ops_user] = lambda: user
+    return app
+
+
+def test_audit_topic_and_rest_follow_scopes() -> None:
+    app = _app()
+    scopes = frozenset({"ops:read", "ops:metrics"})
+    app.dependency_overrides[ops.ops_principal] = lambda: Principal(sub="opaque", scopes=scopes)
+    with TestClient(app) as client:
+        data = client.get("/admin/ops/capabilities").json()["data"]
+        assert "logs" not in data["capabilities"]
+        assert {"action", "log.tail", "dagster.run_log"}.isdisjoint(data["topics"])
+        assert client.get("/admin/ops/logs?source=audit").status_code == 404
+        assert client.get("/admin/ops/calls/inbound").status_code == 404
+        scopes = frozenset({"ops:read", "ops:logs"})
+        data = client.get("/admin/ops/capabilities").json()["data"]
+        assert "logs" in data["capabilities"] and "action" in data["topics"]
+
+
+def test_resource_access_and_capability(monkeypatch: pytest.MonkeyPatch) -> None:
+    app = _app()
     calls = []
 
     async def fail_db(_engine: object) -> None:
