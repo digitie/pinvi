@@ -217,11 +217,14 @@ def alert_decision(
     state = prior["state"] if prior else None
     mute = prior["mute_until"] if prior and state != "resolved" else None
     change = transition(
-        state, now=now, last_alert=last_alert_at, mute_until=mute,
-        manual=is_manual_cancel(signature), coalesce=BUNDLE_WINDOW,
-        reopened=state == "resolved" or (
-            mute is not None and (last_alert_at is None or last_alert_at < mute)
-        ),
+        state,
+        now=now,
+        last_alert=last_alert_at,
+        mute_until=mute,
+        manual=is_manual_cancel(signature),
+        coalesce=BUNDLE_WINDOW,
+        reopened=state == "resolved"
+        or (mute is not None and (last_alert_at is None or last_alert_at < mute)),
     )
     if change.reason in {"muted", "acked"}:
         return "suppressed"
@@ -573,6 +576,7 @@ async def _claim(alert: PendingAlert, db: AsyncConnection) -> list[PendingAlert]
 
 async def deliver(engine: AsyncEngine, alerts: Sequence[PendingAlert]) -> None:
     """`pending` 전달 행을 보내고 `sent`·`failed`로 바꾼다. 상태 갱신과 원장 이벤트는 한 transaction."""
+
     async def finish(db: AsyncConnection, alert: PendingAlert, result: DeliveryResult) -> bool:
         # 브리지와 같은 순서로 서명을 먼저 잠가 전달 이벤트가 직전 발생의
         # 커밋을 기다리고, 누적 건수를 읽은 뒤에는 새 발생이 앞지르지 못하게 한다.
@@ -622,11 +626,7 @@ async def deliver(engine: AsyncEngine, alerts: Sequence[PendingAlert]) -> None:
             await emit_events(
                 db,
                 SCHEMA,
-                [
-                    _signature_event(
-                        signature_row, {"channel": CHANNEL, "status": row["status"]}
-                    )
-                ],
+                [_signature_event(signature_row, {"channel": CHANNEL, "status": row["status"]})],
                 redactor=OPS_REDACTOR,
             )
         if result.error:

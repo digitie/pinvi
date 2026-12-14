@@ -154,7 +154,9 @@ def _problem(
 
 
 def _require(principal: Principal, scope: str) -> None:
-    if scope not in principal.scopes or (scope == "ops:logs" and not can_read_audit(principal.scopes)):
+    if scope not in principal.scopes or (
+        scope == "ops:logs" and not can_read_audit(principal.scopes)
+    ):
         raise PermissionError(scope)
 
 
@@ -406,7 +408,9 @@ async def get_overview(request: Request, principal: OpsPrincipal) -> Any:
 
     async def run() -> OpsEnvelope[Any]:
         _require(principal, "ops:read")
-        return _envelope(request, started, await pipe.overview(audit=can_read_audit(principal.scopes)))
+        return _envelope(
+            request, started, await pipe.overview(audit=can_read_audit(principal.scopes))
+        )
 
     return await _guard(request, run)
 
@@ -830,9 +834,7 @@ async def recover_action(
         return _action_response(request, started, resolved, replayed=False)
     if actions.needs_operator(record):
         return _problem(request, 409, "RECOVERY_NEEDS_OPERATOR", result="blocked", action_id=key)
-    token = await actions.store().reopen_for_recover(
-        principal.sub, key, request_id=_rid(request)
-    )
+    token = await actions.store().reopen_for_recover(principal.sub, key, request_id=_rid(request))
     if token is None:
         return _problem(request, 409, "IDEMPOTENCY_IN_PROGRESS", result="blocked", action_id=key)
     return await _run_action(

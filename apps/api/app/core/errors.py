@@ -47,9 +47,7 @@ async def validation_exception_handler(request: Request, exc: Exception) -> JSON
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             content=build_error("INTERNAL_ERROR", "서버 오류가 발생했습니다."),
         )
-    details: dict[str, Any] = {
-        "errors": safe_validation_errors(exc.errors(), request=request)
-    }
+    details: dict[str, Any] = {"errors": safe_validation_errors(exc.errors(), request=request)}
     return JSONResponse(
         status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
         content=build_error("VALIDATION_ERROR", "요청이 올바르지 않습니다.", details),

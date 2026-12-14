@@ -104,7 +104,9 @@ def test_revoked_force_permission_blocks_replay_lookup_and_recovery(
     console.store.begin.assert_awaited_once()
     assert console.store.get.await_count == 2
     for call in console.store.get.await_args_list:
-        assert call.kwargs["allowed_actions"] == frozenset(actions.ACTIONS) - {"run.force_terminate"}
+        assert call.kwargs["allowed_actions"] == frozenset(actions.ACTIONS) - {
+            "run.force_terminate"
+        }
     console.probe.assert_not_awaited()
     console.store.resolve_unknown.assert_not_awaited()
     console.store.reopen_for_recover.assert_not_awaited()

@@ -1273,17 +1273,21 @@ async def overview(*, audit: bool = False) -> Result[OpsOverviewData]:
         )
         action_rows = (
             (
-                await conn.execute(
-                    text(
-                        "SELECT action_id::text AS action_id, action, target_kind, target_id, result, "  # noqa: S608
-                        f"actor, created_at FROM {_q('ops_action')} WHERE state = 'done' "
-                        "ORDER BY created_at DESC LIMIT 10"
+                (
+                    await conn.execute(
+                        text(
+                            "SELECT action_id::text AS action_id, action, target_kind, target_id, result, "  # noqa: S608
+                            f"actor, created_at FROM {_q('ops_action')} WHERE state = 'done' "
+                            "ORDER BY created_at DESC LIMIT 10"
+                        )
                     )
                 )
+                .mappings()
+                .all()
             )
-            .mappings()
-            .all()
-        ) if audit else []
+            if audit
+            else []
+        )
     data_out = OpsOverviewData(
         provided=[
             "open_signatures",
@@ -1323,6 +1327,8 @@ async def overview(*, audit: bool = False) -> Result[OpsOverviewData]:
                 at=r["created_at"],
             )
             for r in action_rows
-        ] if audit else None,
+        ]
+        if audit
+        else None,
     )
     return Result(data_out, [source, ok("postgres")], live, ledger_id)

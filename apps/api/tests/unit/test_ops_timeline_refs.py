@@ -31,7 +31,10 @@ async def test_map_request_ref_and_mismatched_response(monkeypatch, mismatch: bo
 
     monkeypatch.setattr(reads, "_local_timeline", local)
     timeline = await reads.build_timeline(
-        request_id, local_only=False, include_map=True, map_client=SimpleNamespace(ops_timeline=remote)
+        request_id,
+        local_only=False,
+        include_map=True,
+        map_client=SimpleNamespace(ops_timeline=remote),
     )
     if mismatch:
         assert not timeline.items
