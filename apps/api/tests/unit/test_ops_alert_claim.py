@@ -42,17 +42,19 @@ async def test_overlapping_leaders_reserve_before_send(
         conn.execute(
             text(
                 "CREATE TABLE ops_alert_delivery (signature TEXT, run_id TEXT, channel TEXT, "
-                "status TEXT, attempts INTEGER, error_code TEXT, sent_at TEXT)"
+                "status TEXT, attempts INTEGER, error_code TEXT, sent_at TEXT, "
+                "created_at TEXT)"
             )
         )
         conn.execute(
             text(
-                "INSERT INTO ops_alert_delivery VALUES ('sig','run',:channel,:status,:n,NULL,NULL)"
+                "INSERT INTO ops_alert_delivery VALUES ('sig','run',:channel,:status,:n,NULL,NULL,:created)"
             ),
             {
                 "channel": alerts.CHANNEL,
                 "status": "failed" if attempts else "pending",
                 "n": attempts,
+                "created": str(now),
             },
         )
         conn.connection.create_function("now", 0, lambda: now.isoformat())
@@ -79,6 +81,8 @@ async def test_overlapping_leaders_reserve_before_send(
                     return SimpleNamespace(scalar_one=lambda: now)
                 if "FOR NO KEY UPDATE" in str(stmt):
                     return db.execute(text("SELECT 1 WHERE false"))
+                if params and "deadline" in params:
+                    params = {**params, "deadline": str(params["deadline"])}
                 return db.execute(stmt, params)
 
             yield SimpleNamespace(execute=execute)
@@ -132,4 +136,82 @@ async def test_overlapping_leaders_reserve_before_send(
             assert db.scalar(text("SELECT sent_at FROM ops_alert_delivery")) is None
         else:
             assert result == ("sent", attempts + 1, None)
+    engine.dispose()
+
+
+@pytest.mark.asyncio
+async def test_outage_expires_only_unleased_pending(monkeypatch: pytest.MonkeyPatch) -> None:
+    engine = create_engine("sqlite://")
+    monkeypatch.setattr(alerts, "SCHEMA", "main")
+    sender = AsyncMock()
+    monkeypatch.setattr(alerts, "_send", sender)
+    now = datetime(2026, 12, 15, tzinfo=UTC)
+    deadline = now - alerts.ALERT_GIVE_UP_AFTER
+    active = alerts._lease_code(now + TTL)
+    expired = alerts._lease_code(now)
+    rows = [
+        ("outage", "pending", 1, expired, deadline - TICK),
+        ("boundary", "pending", 0, None, deadline),
+        ("active", "pending", 2, active, deadline),
+        ("maximum", "pending", alerts.ALERT_MAX_ATTEMPTS, None, now),
+        ("retry", "pending", 1, None, deadline + TICK),
+        ("sent", "sent", 1, None, deadline),
+        ("failed", "failed", 2, "HTTP_429", deadline),
+        ("disabled", "disabled", 0, None, deadline),
+        ("suppressed", "suppressed", 0, None, deadline),
+    ]
+    with engine.begin() as db:
+        db.exec_driver_sql(
+            "CREATE TABLE ops_alert_delivery (signature TEXT, run_id TEXT, channel TEXT, "
+            "status TEXT, attempts INTEGER, error_code TEXT, created_at REAL)"
+        )
+        db.exec_driver_sql("CREATE TABLE ops_failure_signature (signature TEXT, components TEXT)")
+        db.exec_driver_sql("CREATE TABLE ops_failure_occurrence (run_id TEXT, job_key TEXT)")
+        db.exec_driver_sql("INSERT INTO ops_failure_signature VALUES ('sig', NULL)")
+        db.exec_driver_sql(
+            "INSERT INTO ops_alert_delivery VALUES ('sig', ?, ?, ?, ?, ?, ?)",
+            [
+                (run, alerts.CHANNEL, state, n, code, at.timestamp())
+                for run, state, n, code, at in rows
+            ],
+        )
+        db.connection.create_function("now", 0, lambda: now.timestamp())
+        db.connection.create_function("least", 2, min)
+
+    @asynccontextmanager
+    async def begin() -> Any:
+        with engine.begin() as db:
+
+            async def execute(stmt: Any, params: Any = None) -> Any:
+                if str(stmt) == "SELECT now()":
+                    return SimpleNamespace(scalar_one=lambda: now)
+                # SQLite에서는 PostgreSQL의 시간 간격을 초로 표현한다.
+                sql = (
+                    str(stmt)
+                    .replace("make_interval(secs => :ttl)", ":ttl")
+                    .replace("interval '1 hour'", "3600")
+                    .replace("interval '5 minutes'", "300")
+                )
+                return db.execute(text(sql), {**params, "deadline": params["deadline"].timestamp()})
+
+            yield SimpleNamespace(execute=execute)
+
+    store: Any = SimpleNamespace(begin=begin)
+    for _ in range(2):
+        assert [item.run_id for item in await alerts.due_retries(store)] == ["retry"]
+    # 장애 전 후보를 보관한 리더도 만료 행을 다시 선점할 수 없다.
+    await alerts.deliver(store, [alerts.PendingAlert("sig", "outage", "job", "", None, None, 1)])
+    sender.assert_not_awaited()
+    with engine.connect() as db:
+        actual = {
+            run: (state, n, code)
+            for run, state, n, code in db.exec_driver_sql(
+                "SELECT run_id, status, attempts, error_code FROM ops_alert_delivery"
+            )
+        }
+    for run, state, n, code, _ in rows:
+        if run in {"outage", "boundary", "maximum"}:
+            assert actual[run] == ("failed", n, "DELIVERY_LEASE_EXPIRED")
+        else:
+            assert actual[run] == (state, n, code)
     engine.dispose()

@@ -552,7 +552,7 @@ async def _claim(alert: PendingAlert, db: AsyncConnection) -> list[PendingAlert]
                 f"UPDATE {SCHEMA}.ops_alert_delivery "  # noqa: S608
                 "SET status = 'pending', attempts = attempts + 1, error_code = :lease "
                 "WHERE signature = :sig AND run_id = :run AND channel = :channel "
-                "AND attempts = :expected AND attempts < :maximum "
+                "AND attempts = :expected AND attempts < :maximum AND created_at > :deadline "
                 "AND (status = 'failed' OR (status = 'pending' "
                 "AND (error_code IS NULL OR error_code <= :cutoff))) RETURNING attempts"
             ),
@@ -562,6 +562,7 @@ async def _claim(alert: PendingAlert, db: AsyncConnection) -> list[PendingAlert]
                 "channel": CHANNEL,
                 "expected": alert.attempts,
                 "maximum": ALERT_MAX_ATTEMPTS,
+                "deadline": now - ALERT_GIVE_UP_AFTER,
                 "lease": _lease_code(now + ALERT_PENDING_TTL),
                 "cutoff": _lease_code(now),
             },
@@ -639,15 +640,23 @@ async def deliver(engine: AsyncEngine, alerts: Sequence[PendingAlert]) -> None:
 async def due_retries(engine: AsyncEngine, *, limit: int = 20) -> list[PendingAlert]:
     """sweeper 대상: TTL(5분)을 넘긴 `pending`과 backoff가 지난 `failed`(5회 미만, 하루 안)."""
     async with engine.begin() as db:
-        cutoff = _lease_code((await db.execute(text("SELECT now()"))).scalar_one())
+        now = (await db.execute(text("SELECT now()"))).scalar_one()
+        cutoff = _lease_code(now)
+        deadline = now - ALERT_GIVE_UP_AFTER
         await db.execute(
             text(
                 f"UPDATE {SCHEMA}.ops_alert_delivery "  # noqa: S608
                 "SET status = 'failed', error_code = 'DELIVERY_LEASE_EXPIRED' "
-                "WHERE channel = :channel AND status = 'pending' AND attempts = :max "
-                "AND error_code <= :cutoff"
+                "WHERE channel = :channel AND status = 'pending' "
+                "AND (attempts >= :max OR created_at <= :deadline) "
+                "AND (error_code IS NULL OR error_code <= :cutoff)"
             ),
-            {"channel": CHANNEL, "max": ALERT_MAX_ATTEMPTS, "cutoff": cutoff},
+            {
+                "channel": CHANNEL,
+                "max": ALERT_MAX_ATTEMPTS,
+                "deadline": deadline,
+                "cutoff": cutoff,
+            },
         )
         rows = (
             (
@@ -658,7 +667,7 @@ async def due_retries(engine: AsyncEngine, *, limit: int = 20) -> list[PendingAl
                         f"JOIN {SCHEMA}.ops_failure_signature s ON s.signature = d.signature "
                         f"LEFT JOIN {SCHEMA}.ops_failure_occurrence o ON o.run_id = d.run_id "
                         "WHERE d.channel = :channel AND d.attempts < :max "
-                        "AND d.created_at > now() - make_interval(secs => :give_up) AND ("
+                        "AND d.created_at > :deadline AND ("
                         "(d.status = 'pending' AND (d.error_code IS NULL OR d.error_code <= :cutoff) "
                         "AND d.created_at < now() - make_interval(secs => :ttl)) "
                         # n번 시도한 실패의 다음 시각: 생성 + min(n시간, 5분 x (2^n - 1)) — 5·15·35·75분…
@@ -670,7 +679,7 @@ async def due_retries(engine: AsyncEngine, *, limit: int = 20) -> list[PendingAl
                     {
                         "channel": CHANNEL,
                         "max": ALERT_MAX_ATTEMPTS,
-                        "give_up": ALERT_GIVE_UP_AFTER.total_seconds(),
+                        "deadline": deadline,
                         "ttl": ALERT_PENDING_TTL.total_seconds(),
                         "cutoff": cutoff,
                         "limit": limit,
