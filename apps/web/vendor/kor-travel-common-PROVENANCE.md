@@ -1,12 +1,26 @@
-# Common 1.0.0 운영 콘솔
+# Common 1.0.0 운영 콘솔 후보
+
+## 현재 후보와 종료 처리
+
+- [Common #195](https://github.com/digitie/kor-travel-common/pull/195)의 UI 제작 커밋은 `fbd3a3fad16520a5db4648a6e9c3e157a7a6951e`이다. [제작 실행 49315139941](https://github.com/digitie/kor-travel-common/actions/runs/49315139941)의 산출물과 잠금 파일 무결성을 대조했다.
+- Python은 동일한 패키지 트리를 가진 `c0001652f24c51ab06c81183c116f28db0c7470e`를 유지한다. [카탈로그와 CI 정책](https://github.com/digitie/kor-travel-common/blob/ff120b4dbf9433ae94acddeb7addd4742db3d6fe/docs/evidence/releases/ops-console-ui-1.0.0-catalog.md)은 `ff120b4dbf9433ae94acddeb7addd4742db3d6fe`이다.
+- 공용 실시간 클라이언트는 서버가 이미 종료를 시작한 연결에 중복 종료를 요청하지 않는다. 열린 연결에서 응답을 받지 못하면 기존 시간 제한을 적용한다.
+
+## 이전 후보 기록
+
+[Common #193](https://github.com/digitie/kor-travel-common/pull/193)과 [#194](https://github.com/digitie/kor-travel-common/pull/194)를 반영한 미출시 후보(`CANDIDATE_NOT_RELEASED`)다.
+
+- API·ETL의 Python 의존성과 [프런트 패키지 제작 실행 49301033805](https://github.com/digitie/kor-travel-common/actions/runs/49301033805)의 소스는 `c0001652f24c51ab06c81183c116f28db0c7470e`로 고정했다.
+- [산출물 카탈로그](https://github.com/digitie/kor-travel-common/blob/2a2fbb8cab5ab21e5c19d117e9d9deba3d56d746/frontend-artifacts.json)와 API·ETL·웹·모바일의 CI 정책 기준은 `2a2fbb8cab5ab21e5c19d117e9d9deba3d56d746`이다.
+- 웹은 `@kor-travel/ui`, `@kor-travel/tokens`, `@kor-travel/toast` 1.0.0을 사용하고 모바일은 이 중 토큰만 공유한다. 이전 후보에서 바뀐 압축 파일은 UI 하나다. 세 파일의 SHA-512는 루트·웹·모바일의 `common-artifacts.json` 및 루트 `package-lock.json`과 일치한다.
+
+## 이전 1.0.0 후보 — 제작 실행 49276334371
 
 - [프런트 패키지 세 개의 main 제작본](https://github.com/digitie/kor-travel-common/actions/runs/49276334371)은 `63d28add0daaac53ea8d0a176ea3b08c068536ea`에서 생성했다.
 - [무결성 기록](https://github.com/digitie/kor-travel-common/blob/be929120f1453d571458eaab53e4732bb3f9305c/docs/evidence/releases/ops-console-ui-1.0.0-catalog.md)과 CI 정책 고정 커밋은 `be929120f1453d571458eaab53e4732bb3f9305c`이다.
 - Python 소스는 `459a50724984e2c7e5df5d9cabded11d997f8abd`이다. 별도 CI checkout의 고정값과 세 패키지의 원장·잠금·실물을 확인했다.
 
-## 이전 판
-
-# 공통 산출물 채택 출처
+## 과거 출처 기록 — Common #175·#176
 
 [Common #175](https://github.com/digitie/kor-travel-common/pull/175)까지의 변경을 반영했다. [#174 제작본](https://github.com/digitie/kor-travel-common/actions/runs/49228666984)의 UI 0.2.25, 토큰 0.1.26, 토스트 0.1.25를 고정했다. 제작 커밋은 `0689ffcd3b2c98af6c7743b85529bf5722be0407`이다. 산출물 16724326230의 ZIP SHA-256은 `6dfc879bef623294ec0744e256d26bc92af923df8fbb649c61ef01e46985a4ed`이다. 각 파일의 SHA-256 및 SHA-512를 제작 기록과 대조했다. [#170의 Python](https://github.com/digitie/kor-travel-common/pull/170#issuecomment-7688933954)은 `0.1.0.dev16`(`e065093d218bbf7ebb59ae4e83d0f20b7c1a2b1a`)을 유지한다. 모바일은 웹과 토큰을 공유한다.
 
@@ -116,11 +130,9 @@ producer: 706aaa7821588dfca72f660c9161f56be2d0445f
 기존 직접 의존성만 갱신한다. Pinvi 모바일은 tokens-only를 유지한다.
 lock은 Node26/npm12 재생성과 정본 guard 대조 후 수용한다.
 
-## 과거 출처 기록 — 이전 현재 버전 설명
+## 과거 출처 기록 — integration-12-review의 출처 및 무결성
 
-# 공통 산출물 출처 및 무결성
-
-현재 정본은 integration-12-review다(2026-11-17, common #58 동결: ui 0.2.1·tokens 0.1.2·vworld web 1.0.4/rn 1.0.2). 부모가 동결한 tgz·원장을 그대로 소비한다.
+당시 정본은 integration-12-review였다(2026-11-17, common #58 동결: ui 0.2.1·tokens 0.1.2·vworld web 1.0.4/rn 1.0.2). 부모가 동결한 tgz·원장을 그대로 소비한다.
 common PR49는 main e8ed3ae75000be5cd22a3a11492bd97660635d78로 병합됐다.
 동일 버전의 bytes를 바꾸거나 독립 pack을 만들지 않는다. 후속 runtime 변경은 새 버전으로 소비한다.
 원장의 제작 시점 status 라벨은 정본 그대로 보존한다.
@@ -135,7 +147,7 @@ common PR49는 main e8ed3ae75000be5cd22a3a11492bd97660635d78로 병합됐다.
 | vworld-map-web | 1.0.4 | GPL-3.0-only | sha512-yuie33P42nb6pHoR+rI3OTNzXmW/HdIbh6RCEWEooaVTg2lNax8NkakTiadZR/Osw34a6IO0jRxANaE16g6mKA== |
 | @radix-ui/react-focus-scope | 1.3.1+kortravel.fix.2 | MIT | sha512-v3XweXrUSZ/QfrMVvYmsAkVNDnvcN21QKbSrViXYf0OQf5Ue9xSgqQIukgGjsYMEBQ5qxQW8fnOC9t1Y0ENPXw== |
 
-## 소스 정본
+### 당시 소스 정본
 
 - common: 938d1db701286414113324da714132db62e3311e (ui 0.2.1·tokens 0.1.2 producer, main push docs `packages` artifact `common-release-packs-938d1db…`)
 - maplibre-vworld-react: 79b70997de8dd4a6bcc9630233f14f273cb27991 (web 1.0.4 — #33 vworld:// 스킴 수정, rn 1.0.2 — #34 web 대조 수정. 세 tgz 모두 이 commit의 main push Marker CI pack이며 core 1.0.1·web 1.0.4는 이전 pack과 byte 동일)
@@ -155,7 +167,7 @@ root/web/mobile 원장의 source·7종 version/SRI는 같으며 file 경로만 �
 정확한 파일명은 [웹 원장](../common-artifacts.json), root lock과 각 workspace 원장이 함께 고정한다.
 LICENSE/NOTICE/실제 소스 고지는 전달 archive 그대로 보존한다. CSSfix4와 지도3종 bytes는 바뀌지 않았다.
 
-## 갱신과 검증
+### 당시 갱신과 검증
 
 동명 UI/tokens는 npm12.0.1의 명시적 file 설치로 lock·actual modules를 갱신한다.
 Scope는 root의 apps/web/vendor 상대 경로에서 명시적으로 설치해 workspace 중복 경로 ENOENT를 피한다.
@@ -172,4 +184,4 @@ Scope runtime은 바뀌었으므로 최종 웹 build·전체 단위/브라우저
 
 최종 결과·실패 이력·원문 로그·미실행 범위는 [통합 보고서](../../../docs/reports/common-unification-20261111.md)를 따른다.
 기존 C9 520/1·207/2/4와 C10 521/0·207/2/4는 해당 입력의 별도 기록으로 유지한다.
-현재 작업 트리에는 manifest가 사용하는 tgz만 두고 이전 후보는 Git 이력에 보존한다.
+당시 작업 트리에는 manifest가 사용하는 tgz만 두고 이전 후보는 Git 이력에 보존했다.
