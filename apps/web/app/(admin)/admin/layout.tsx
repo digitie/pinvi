@@ -44,7 +44,7 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { redirect, usePathname, useRouter } from 'next/navigation';
-import { useState, type ReactNode } from 'react';
+import { Fragment, useState, type ReactNode } from 'react';
 // 좌측 메뉴 이동 중 RSC/client transition 실패가 Next 기본 오류 화면으로 새지 않도록
 // document navigation으로 이동한다 (kor-travel-geo T-278 이식).
 import { DocumentNavLink } from '@/components/navigation/DocumentNavLink';
@@ -333,7 +333,13 @@ function AdminGuardView4({ viewModel }: { viewModel: AdminGuardView4Model }) {
       }
     >
       {permitted && pathname === '/admin' && <OpsHomeLink />}
-      {selected && !permitted ? <p role="alert">운영 콘솔 조회 권한이 없습니다.</p> : children}
+      {selected && !permitted ? (
+        <p role="alert">운영 콘솔 조회 권한이 없습니다.</p>
+      ) : selected?.id === 'logs' ? (
+        <Fragment key={JSON.stringify([me.user_id, me.roles])}>{children}</Fragment>
+      ) : (
+        children
+      )}
     </AdminShell>
   );
 }

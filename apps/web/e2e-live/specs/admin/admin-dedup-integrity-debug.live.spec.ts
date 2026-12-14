@@ -104,7 +104,9 @@ test.describe('ADM dedup / integrity / debug (read-only)', () => {
     const system = waitForGet(page, /\/admin\/ops\/logs\?/);
     await page.goto('/admin/debug/logs');
     const requestId = (await system).headers()['x-request-id'];
-    await expect(page.getByRole('heading', { name: '로그·요청 타임라인' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: '로그·요청 타임라인' })).toBeVisible();
+    await expect(page.getByLabel('로그 검색', { exact: true })).toBeVisible();
+    await page.getByRole('tab', { name: '실시간 로그' }).click();
 
     const filtered = waitForGet(page, /\/admin\/ops\/logs\?(?=.*min_level=ERROR)(?=.*q=timeout)/);
     await page.getByLabel('검색', { exact: true }).fill('timeout');

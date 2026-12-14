@@ -446,6 +446,10 @@ async function openRoute(page: Page, route: AdminRoute) {
   if (route.readyText) {
     await expect(page.getByText(route.readyText).first()).toBeVisible();
   }
+  if (route.path === '/admin/debug/logs') {
+    await expect(page.getByLabel('로그 검색', { exact: true })).toBeVisible();
+    await page.getByRole('tab', { name: '실시간 로그' }).click();
+  }
   if (route.table) {
     await waitForAdminTable(page);
   } else {
@@ -504,6 +508,10 @@ function pushNavigationCases(cases: AdminUiCase[]) {
           await (await navLink(page, route.path)).click();
           await reloginIfNeeded(page, route.path);
           await expectAdminShell(page, route.heading);
+          if (route.path === '/admin/debug/logs') {
+            await expect(page.getByLabel('로그 검색', { exact: true })).toBeVisible();
+            await page.getByRole('tab', { name: '실시간 로그' }).click();
+          }
           if (route.table) {
             await waitForAdminTable(page);
           } else {
