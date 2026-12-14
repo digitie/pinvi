@@ -1,12 +1,8 @@
 'use client';
 
-import { useEffect, useMemo } from 'react';
-import {
-  claimErrorReloadAttempt,
-  clearErrorReloadAttempt,
-  isLikelyRecoverableNextRuntimeError,
-  shouldAutoReloadForError,
-} from '@/lib/error-recovery';
+import { useEffect } from 'react';
+import { errorRecovery } from '@/lib/error-recovery';
+import { useErrorRecovery } from '@kor-travel/ui/error-recovery';
 
 /**
  * 루트 레이아웃 자체가 깨졌을 때의 최후 방어선. 이 컴포넌트는 root layout을
@@ -23,28 +19,11 @@ export default function GlobalError({
   error: Error & { digest?: string };
   reset: () => void;
 }) {
-  const recoverable = useMemo(() => isLikelyRecoverableNextRuntimeError(error), [error]);
-
   useEffect(() => {
     console.error('[pinvi] global error:', error);
   }, [error]);
 
-  useEffect(() => {
-    if (!recoverable || typeof window === 'undefined') return;
-    // 페이지 이탈 중 끊긴 fetch(Firefox NetworkError 등)는 reload하지 않는다. reload가
-    // 사용자의 이동을 취소하고, 이 경우 claim도 소모하지 않는다.
-    if (!shouldAutoReloadForError(error)) return;
-    if (claimErrorReloadAttempt(window.location.pathname)) {
-      window.location.reload();
-    }
-  }, [error, recoverable]);
-
-  const retry = () => {
-    if (typeof window !== 'undefined') {
-      clearErrorReloadAttempt(window.location.pathname);
-    }
-    reset();
-  };
+  const { recoverable, retry } = useErrorRecovery(error, reset, errorRecovery);
 
   return (
     <html lang="ko">

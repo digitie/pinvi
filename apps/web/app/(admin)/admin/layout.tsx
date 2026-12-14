@@ -45,6 +45,7 @@ import {
 } from 'lucide-react';
 import { redirect, usePathname, useRouter } from 'next/navigation';
 import { useCallback, useState, type ReactNode } from 'react';
+import { adminOpsSession } from '@/lib/admin-ops-session';
 import { OpsSessionBoundary } from '@kor-travel/ui/ops';
 // 좌측 메뉴 이동 중 RSC/client transition 실패가 Next 기본 오류 화면으로 새지 않도록
 // document navigation으로 이동한다 (kor-travel-geo T-278 이식).
@@ -192,29 +193,6 @@ function adminLoginDestination(
   return null;
 }
 
-const logoutEvent = 'pinvi.admin.logout';
-
-function subscribeLogout(invalidate: () => void) {
-  const onStorage = (event: StorageEvent) => {
-    if (event.key === logoutEvent) invalidate();
-  };
-  window.addEventListener(logoutEvent, invalidate);
-  window.addEventListener('storage', onStorage);
-  return () => {
-    window.removeEventListener(logoutEvent, invalidate);
-    window.removeEventListener('storage', onStorage);
-  };
-}
-
-function notifyLogout() {
-  window.dispatchEvent(new Event(logoutEvent));
-  try {
-    localStorage.setItem(logoutEvent, String(Date.now()));
-  } catch {
-    // 저장소가 차단된 탭도 복귀 시 서버에서 권한을 다시 확인한다.
-  }
-}
-
 function useAdminGuardModel({ children }: { children: ReactNode }) {
   const router = useRouter();
   const queryClient = useQueryClient();
@@ -244,7 +222,7 @@ function useAdminGuardModel({ children }: { children: ReactNode }) {
     setLogoutError(null);
     try {
       await authApi(apiClient).logout();
-      notifyLogout();
+      adminOpsSession.logout();
       queryClient.clear();
       router.replace('/admin/login');
     } catch {
@@ -376,11 +354,13 @@ function AdminGuardView4({ viewModel }: { viewModel: AdminGuardView4Model }) {
       {permitted && pathname === '/admin' && <OpsHomeLink />}
       {selected && !permitted ? (
         <p role="alert">운영 콘솔 조회 권한이 없습니다.</p>
-      ) : selected?.id === 'ops-logs' || selected?.id === 'ops-calls' ? (
+      ) : selected?.id === 'ops-logs' ||
+        selected?.id === 'ops-calls' ||
+        pathname.startsWith('/admin/etl/runs/') ? (
         <OpsSessionBoundary
           scopeKey={JSON.stringify([me.user_id, me.roles])}
           verify={verify}
-          subscribe={subscribeLogout}
+          subscribe={adminOpsSession.subscribe}
         >
           {children}
         </OpsSessionBoundary>

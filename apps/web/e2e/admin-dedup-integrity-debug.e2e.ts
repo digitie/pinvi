@@ -546,3 +546,37 @@ test('Dedup 필터 요청 중 이전 후보를 판정할 수 없다', async ({ p
   await expect(page.getByText('dedup 후보가 없습니다.', { exact: true })).toBeVisible();
   await expect(page.getByTestId('admin-dedup-submit-verdict')).toHaveCount(0);
 });
+
+test('공용 실시간 보기는 시스템 원천 하나만 열고 권한 거부 시 닫는다', async ({ page }) => {
+  const sources: string[] = [];
+  await page.route(
+    (url) => url.port === '12801' && url.pathname === '/admin/ops/logs',
+    (route) => {
+      const source = new URL(route.request().url()).searchParams.get('source')!;
+      sources.push(source);
+      return route.fulfill({
+        json: {
+          data: { items: [] },
+          meta: { ...opsMeta, live_cursor: '10', ledger_id: 'ledger' },
+        },
+      });
+    },
+  );
+  await page.route('**/admin/ops/live/ticket', (route) =>
+    route.fulfill({
+      status: 404,
+      json: { error: { code: 'RESOURCE_NOT_FOUND', message: 'Not found.' } },
+    }),
+  );
+  await page.goto('/admin/debug/logs');
+  await expect(page.getByRole('region', { name: '로그 목록' })).toHaveAttribute(
+    'aria-busy',
+    'false',
+  );
+  expect(sources.sort()).toEqual(['audit', 'request', 'system']);
+  sources.length = 0;
+  await page.getByRole('button', { name: '실시간 로그 보기' }).click();
+  await expect(page.getByRole('alert').filter({ hasText: '세션 또는 권한' })).toBeVisible();
+  expect(sources).toEqual(['system']);
+  await expect(page.locator('[data-slot="ops-log-explorer"]')).toHaveCount(0);
+});

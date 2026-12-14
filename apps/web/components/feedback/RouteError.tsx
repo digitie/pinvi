@@ -4,15 +4,11 @@ import { FullPageMessage } from '@/components/feedback/FullPageMessage';
 import { DocumentNavLink } from '@/components/navigation/DocumentNavLink';
 import { Button } from '@/components/ui/Button';
 import { buttonClassName } from '@/components/ui/button-styles';
-import {
-  claimErrorReloadAttempt,
-  clearErrorReloadAttempt,
-  isLikelyRecoverableNextRuntimeError,
-  shouldAutoReloadForError,
-} from '@/lib/error-recovery';
+import { errorRecovery } from '@/lib/error-recovery';
+import { useErrorRecovery } from '@kor-travel/ui/error-recovery';
 import { errorDigest, friendlyErrorText } from '@pinvi/domain';
 import { AlertTriangle, RotateCcw } from 'lucide-react';
-import { useEffect, useMemo } from 'react';
+import { useEffect } from 'react';
 
 export interface RouteErrorProps {
   error: Error & { digest?: string };
@@ -35,28 +31,11 @@ export function RouteError({
   scope = 'route',
   testId = 'route-error',
 }: RouteErrorProps) {
-  const recoverable = useMemo(() => isLikelyRecoverableNextRuntimeError(error), [error]);
-
   useEffect(() => {
     console.error(`[pinvi] ${scope} error:`, error);
   }, [error, scope]);
 
-  useEffect(() => {
-    if (!recoverable || typeof window === 'undefined') return;
-    // 페이지 이탈 중 끊긴 fetch(Firefox NetworkError 등)는 reload하지 않는다. reload가
-    // 사용자의 이동을 취소하고, 이 경우 claim도 소모하지 않는다.
-    if (!shouldAutoReloadForError(error)) return;
-    if (claimErrorReloadAttempt(window.location.pathname)) {
-      window.location.reload();
-    }
-  }, [error, recoverable]);
-
-  const retry = () => {
-    if (typeof window !== 'undefined') {
-      clearErrorReloadAttempt(window.location.pathname);
-    }
-    reset();
-  };
+  const { recoverable, retry } = useErrorRecovery(error, reset, errorRecovery);
 
   return (
     <FullPageMessage

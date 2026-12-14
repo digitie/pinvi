@@ -448,7 +448,7 @@ async function openRoute(page: Page, route: AdminRoute) {
   }
   if (route.path === '/admin/debug/logs') {
     await expect(page.getByLabel('로그 검색', { exact: true })).toBeVisible();
-    await page.getByRole('tab', { name: '실시간 로그' }).click();
+    await page.getByRole('button', { name: '실시간 로그 보기' }).click();
   }
   if (route.table) {
     await waitForAdminTable(page);
@@ -510,7 +510,7 @@ function pushNavigationCases(cases: AdminUiCase[]) {
           await expectAdminShell(page, route.heading);
           if (route.path === '/admin/debug/logs') {
             await expect(page.getByLabel('로그 검색', { exact: true })).toBeVisible();
-            await page.getByRole('tab', { name: '실시간 로그' }).click();
+            await page.getByRole('button', { name: '실시간 로그 보기' }).click();
           }
           if (route.table) {
             await waitForAdminTable(page);

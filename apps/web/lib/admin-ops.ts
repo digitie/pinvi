@@ -1,7 +1,9 @@
 import {
   OPS_LOG_LEVELS,
   OPS_LOG_SOURCES,
+  createOpsActionAdapter,
   type OpsActionHandlers,
+  type OpsActionRunResponse,
   type OpsLivePollData,
   type OpsMeta,
   type OpsPage,
@@ -9,6 +11,18 @@ import {
 import { ApiError } from '@pinvi/api-client';
 import { z } from 'zod';
 import { apiClient } from '@/lib/api';
+import { adminOpsSession } from '@/lib/admin-ops-session';
+
+// RBAC는 관리자 권한 회수를 404로 숨긴다. 일반 리소스 누락과 구분한다.
+function opsFailure(error: unknown, signal?: AbortSignal | null): never {
+  signal?.throwIfAborted();
+  if (error instanceof ApiError) {
+    const concealed = error.status === 404 && error.code === 'RESOURCE_NOT_FOUND';
+    if (concealed || error.status === 401 || error.status === 403) adminOpsSession.invalidate();
+    if (concealed) throw new ApiError('SCOPE_DENIED', '운영 콘솔 접근 권한을 확인하세요.', 403);
+  }
+  throw error;
+}
 
 const root = '/admin/ops';
 const text = z.string().nullish();
@@ -31,7 +45,9 @@ const meta = z.object({
 });
 
 export function readOps<T>(path: string, schema: z.ZodType<T>, init: RequestInit = {}) {
-  return apiClient.requestPayload(root + path, init, z.object({ data: schema, meta }));
+  return apiClient
+    .requestPayload(root + path, init, z.object({ data: schema, meta }))
+    .catch((error) => opsFailure(error, init.signal));
 }
 
 function page<T>(items: T[], meta: OpsMeta): OpsPage<T> {
@@ -190,18 +206,24 @@ export const requestHref = (requestId: string, app?: 'map') =>
 const apiOrigin = process.env.NEXT_PUBLIC_PINVI_API_URL ?? 'http://localhost:12801';
 export const opsLiveUrl = new URL(apiOrigin + root + '/live').href.replace(/^http/, 'ws');
 
-export async function getOpsTicket() {
-  const data = await apiClient.request(root + '/live/ticket', {
-    method: 'POST',
-    schema: z.object({ ticket: z.string() }),
-  });
+export async function getOpsTicket(signal?: AbortSignal) {
+  const data = await apiClient
+    .request(root + '/live/ticket', {
+      signal,
+      method: 'POST',
+      schema: z.object({ ticket: z.string() }),
+    })
+    .catch((error) => opsFailure(error, signal));
   return data.ticket;
 }
 
-export const pollOps = (subs: string) =>
-  apiClient.request(root + '/live/events' + query({ subs }), {
-    schema: z.custom<OpsLivePollData>((value) => value != null && typeof value === 'object'),
-  });
+export const pollOps = (subs: string, signal?: AbortSignal) =>
+  apiClient
+    .request(root + '/live/events' + query({ subs }), {
+      signal,
+      schema: z.custom<OpsLivePollData>((value) => value != null && typeof value === 'object'),
+    })
+    .catch((error) => opsFailure(error, signal));
 
 const actionResult = z.enum(['accepted', 'unchanged', 'blocked', 'unknown', 'rejected']);
 const action = z.object({
@@ -210,27 +232,34 @@ const action = z.object({
   effect: z.record(z.string(), z.unknown()).nullish(),
 });
 
-async function actionResponse(path: string, init?: RequestInit) {
-  try {
-    const { data } = await readOps(path, action, init);
-    return data;
-  } catch (error) {
-    if (error instanceof ApiError) {
+const actions = createOpsActionAdapter({
+  async request(path, init) {
+    // ApiClient가 인증·세션 갱신과 JSON Content-Type을 맡는다. 대소문자가 다른 중복 헤더를 피한다.
+    const headers = new Headers(init.headers);
+    headers.delete('content-type');
+    try {
+      const envelope = await readOps(path, action, {
+        ...init,
+        headers: Object.fromEntries(headers),
+      });
+      return Response.json(envelope);
+    } catch (error) {
+      if (!(error instanceof ApiError) || error.status < 400 || error.status >= 500) throw error;
       const result = actionResult.safeParse(error.details?.result);
-      if (result.success) {
-        return { result: result.data, reason_code: error.code, httpStatus: error.status };
-      }
+      // 409는 result가 없어도 공용 어댑터가 처리 중과 확정 차단을 구분한다.
+      if (!result.success && error.status !== 409) throw error;
+      return Response.json({ code: error.code, result: result.data }, { status: error.status });
     }
-    throw error;
-  }
+  },
+});
+
+// requestPayload는 성공 상태 번호를 보존하지 않으므로 변환용 Response의 200을 노출하지 않는다.
+function pinviOutcome(response: OpsActionRunResponse) {
+  const { httpStatus, ...outcome } = response;
+  return httpStatus === 200 ? outcome : response;
 }
 
 export const opsActions: OpsActionHandlers = {
-  run: ({ actionId, ...body }) =>
-    actionResponse('/actions', {
-      method: 'POST',
-      headers: { 'Idempotency-Key': actionId },
-      body: JSON.stringify(body),
-    }),
-  checkStatus: (id) => actionResponse('/actions/' + encodeURIComponent(id)),
+  run: (request) => actions.run(request).then(pinviOutcome),
+  checkStatus: (id) => actions.checkStatus(id).then(pinviOutcome),
 };
