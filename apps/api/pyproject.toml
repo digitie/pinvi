@@ -3,7 +3,7 @@ name = "pinvi-api"
 version = "0.1.0"
 description = "Pinvi FastAPI backend"
 requires-python = ">=3.12"
-license = { text = "MIT" }
+license = "GPL-3.0-or-later"
 
 dependencies = [
   "kor-travel-common[http,ops] @ git+https://github.com/digitie/kor-travel-common.git@a1ae470acbaa1909016bfd644fac368c77e33688#subdirectory=packages/py/kor-travel-common",
