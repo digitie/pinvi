@@ -43,6 +43,21 @@ const SOURCE_CAPTION = '출처: 한국석유공사·한국도로공사·한국�
  * 붙으며 위로 자라는데, 폭 390 화면에서는 그 사이 레이어 체크박스를 덮어 체크가 막힌다(2026-11-17 mobile
  * NEAR-005: `maplibregl-popup-content … intercepts pointer events`, 같은 순서의 NEAR-004는 통과).
  */
+async function openComparisonIfEmbedded(page: Page) {
+  const summary = page.getByText('주변 가격 비교와 최근 30일 유가', { exact: true });
+  // 원본과 별도인 비교·추이 부분은 공개 링크가 있을 때만 접혀 있다.
+  await expect(summary.or(page.getByTestId('fuel-comparison-error')).or(
+    page.getByTestId('fuel-comparison-unavailable')).or(page.getByTestId('fuel-grade-rings')).or(
+    page.getByTestId('fuel-comparison-not-priced')).or(page.getByTestId('transport-price-history-open')
+  ).filter({visible:true}).first()).toBeVisible();
+  if (await summary.isVisible()) {
+    const frame=page.locator('iframe[title$="Fuel 상세"]');
+    await expect(frame).toHaveAttribute('src', /[?&]station=[1-9][0-9]*$/);
+    await expect(frame.contentFrame().getByText('주유소 상세', {exact:true}).first()).toBeVisible();
+    await summary.click();
+  }
+}
+
 async function flyToSeoulStation(page: Page): Promise<void> {
   await searchAndFly(page, '서울역');
   await dismissFeaturePopup(page);
@@ -67,6 +82,7 @@ test.describe('NEAR transport detail dialog', () => {
     await expect(detailError(page)).toHaveCount(0);
     await expect(detailDialog(page)).toContainText(title);
     await expect(detailDialog(page)).toContainText('주유소');
+    await openComparisonIfEmbedded(page);
     const prices = page.getByTestId('transport-fuel-prices');
     await expect(prices).toBeVisible();
     const priceText = (await prices.textContent()) ?? '';
@@ -100,6 +116,7 @@ test.describe('NEAR transport detail dialog', () => {
     const disabled = !enabled || tres === null;
     if (!disabled) {
       // ADR-086: transport service export 직접 — "최근 30일 유가" 그래프(또는 비오류 안내). 예전 버튼은 없다.
+      await openComparisonIfEmbedded(page);
       const section = page.getByTestId('fuel-trend-section');
       await expect(section).toBeVisible();
       await expect(section).toContainText('최근 30일 유가');
@@ -171,6 +188,7 @@ test.describe('NEAR transport detail dialog', () => {
     }
     const station = dbody.data!.distribution.station;
     test.skip(!station || station.price == null || station.comparisons.length === 0, 'station not priced for the default product');
+    await openComparisonIfEmbedded(page);
     const rings = page.getByTestId('fuel-grade-rings');
     await expect(rings.getByRole('listitem')).toHaveCount(1 + station!.comparisons.length);
     // 차이가 0원이면 "평균과 같음"(앞에 "평균"을 겹쳐 쓰지 않는다).

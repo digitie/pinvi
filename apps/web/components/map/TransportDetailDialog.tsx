@@ -1,5 +1,6 @@
 'use client';
 
+import { FuelStationFrame, fuelStationUrl } from '@/components/map/FuelStationFrame';
 import { FeatureDetailModal } from '@/components/map/FeatureDetailModal';
 import { FuelDistributionDialog } from '@/components/map/FuelDistributionDialog';
 import { FuelPriceTrendChart } from '@/components/map/FuelPriceTrendChart';
@@ -456,15 +457,28 @@ function FuelStationInsightsBody({
   const headingId = useId();
   const heading = useRef<HTMLHeadingElement>(null);
 
-  if (distribution?.state === 'disabled' || trend?.state === 'disabled') {
+  const publicKey = lastOk?.station_id === stationId ? lastOk.public_station_key : null;
+  const src =
+    publicKey && item.coord && lastOk
+      ? fuelStationUrl(
+          window.location.origin,
+          publicKey,
+          item.coord,
+          lastOk.distribution.product_code,
+        )
+      : null;
+  if (!src && (distribution?.state === 'disabled' || trend?.state === 'disabled')) {
     return <LegacyFuelStationBody item={item} rows={rows} />;
   }
   const grades = new Map(
-    (lastOk?.distribution.station?.product_grades ?? []).map((grade) => [grade.product_code, grade]),
+    (lastOk?.distribution.station?.product_grades ?? []).map((grade) => [
+      grade.product_code,
+      grade,
+    ]),
   );
   const shownProduct =
     product ?? lastOk?.distribution.product_code ?? choices[0] ?? FUEL_PRODUCT_ORDER[0]!;
-  return (
+  const comparisons = (
     <>
       <FuelBrandLine brand={fuelBrand(item.brand_code, item.brand_name)} />
       {lastOk && (
@@ -521,6 +535,18 @@ function FuelStationInsightsBody({
         windowEndMs={nowMs}
       />
       <FuelDataSource source={FUEL_SOURCE} baseUpdatedAt={item.source_last_seen_at} rows={rows} />
+    </>
+  );
+  if (!src) return comparisons;
+  return (
+    <>
+      <FuelStationFrame src={src} name={item.name} />
+      <details className="space-y-3">
+        <summary className="focus-ring min-h-11 cursor-pointer py-3 text-sm font-semibold">
+          주변 가격 비교와 최근 30일 유가
+        </summary>
+        {comparisons}
+      </details>
     </>
   );
 }

@@ -44,16 +44,16 @@ const point: ExploreMapPoint = {
 
 /**
  * 소유자 요청 2026-11-17 "탐색지도의 마커도 여행과 동일하게" — 탐색 지도 장소 마커는 여행 지도 장소 마커와
- * 같은 컴포넌트(`CirclePlaceMarker`)·크기(22/13)로 원 + 상자 없는 이름 라벨을 그린다.
+ * 같은 컴포넌트(`CirclePlaceMarker`)·크기(33/19.5)로 원 + 상자 없는 이름 라벨을 그린다.
  */
 describe('ExploreFeatureMarker(탐색 지도 장소 마커 = 여행 지도 마커 모양)', () => {
-  it('여행 지도와 같은 원(22px, 원 중심 = 좌표) + 이름 라벨 + 탐색 지도 class', () => {
+  it('여행 지도와 같은 원(33px, 원 중심 = 좌표) + 이름 라벨 + 탐색 지도 class', () => {
     render(<ExploreFeatureMarker point={point} selected={false} onSelect={vi.fn()} />);
-    expect(EXPLORE_MARKER_SIZE).toBe(22);
-    expect(EXPLORE_ICON_SIZE).toBe(13);
+    expect(EXPLORE_MARKER_SIZE).toBe(33);
+    expect(EXPLORE_ICON_SIZE).toBe(19.5);
     expect(markerProps.last).toMatchObject({
       anchor: 'left',
-      offset: [-11, 0],
+      offset: [-16.5, 0],
       className: EXPLORE_MARKER_CLASS,
       ariaLabel: '국립중앙박물관',
       interactionId: 'feature:f-1',
@@ -62,7 +62,7 @@ describe('ExploreFeatureMarker(탐색 지도 장소 마커 = 여행 지도 마�
     // 이름은 라벨로 늘 보이므로 hover 상자(title)는 없다(여행 지도와 같다).
     expect(markerProps.last?.title).toBeUndefined();
     const dot = screen.getByTestId('circle-place-marker-dot');
-    expect(dot).toHaveStyle({ width: '22px', height: '22px', backgroundColor: '#8E24AA' });
+    expect(dot).toHaveStyle({ width: '33px', height: '33px', backgroundColor: '#8E24AA' });
     expect(screen.getByTestId('circle-place-marker-label')).toHaveTextContent('국립중앙박물관');
   });
 

@@ -168,6 +168,7 @@ async def test_in_bounds_maps_kor_travel_map_shape(
     assert data["clusters"][0]["coord"] == {"lon": 127.04, "lat": 37.52}
     # client 가 min_lon/.../max_items 로 호출됐는지 (구 limit/bbox tuple 폐기)
     assert fake.calls["in_bounds"]["min_lon"] == 129.0
+    assert fake.calls["in_bounds"]["zoom"] == 14
     # 응답을 거르지 않으므로 여유분 없이 limit을 그대로 청한다(주유소는 Map exclude가 뺀다).
     assert fake.calls["in_bounds"]["max_items"] == 500
     assert fake.calls["in_bounds"]["match"] == ["place"]
@@ -678,3 +679,34 @@ async def test_in_bounds_sends_limit_as_max_items_and_keeps_maps_truncated(
     # 응답을 거르지 않으므로 여유분 없이 `max_items == limit`이고, truncated는 Map 값 그대로다.
     assert fake.calls["in_bounds"]["max_items"] == 5
     assert data["truncated"] is False
+
+
+async def test_singleton_and_recommendations(
+    client: Any, verified_user: tuple[str, str], auth_cookies: Any
+) -> None:
+    class Singleton(_FakeKorTravelMapClient):
+        async def features_in_bounds(self, **kwargs: Any) -> dict[str, Any]:
+            data = await super().features_in_bounds(**kwargs)
+            data["clusters"].append({
+                "cluster_key": "26", "feature_count": 1,
+                "lon": 129.118, "lat": 35.155, "singleton": data["items"].pop(),
+            })
+            return data
+
+    fake = Singleton()
+    _override(fake)
+    try:
+        response = await client.get(
+            "/features/in-bounds?bbox=129,35,129.2,35.2&zoom=10"
+            "&recommendations=concierge&recommendations=heritage",
+            cookies=auth_cookies(verified_user[0]),
+        )
+        assert response.status_code == 200, response.text
+        assert fake.calls["in_bounds"]["providers"] == [
+            "kor-travel-concierge-youtube", "python-krheritage-api",
+        ]
+        data = response.json()["data"]
+        assert data["items"][0]["name"] == "광안리 해수욕장"
+        assert [c["feature_count"] for c in data["clusters"]] == [47]
+    finally:
+        _clear()

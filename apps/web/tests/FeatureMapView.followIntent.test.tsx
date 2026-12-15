@@ -55,7 +55,7 @@ vi.mock('@/components/map/vworldPrimitives', () => ({
     radius?: number;
   }) => {
     (radius === 44 ? h.serverLayer : h.clientClustered).push(...points.map((point) => point.id));
-    if (radius === 48 && h.mergePlaces && renderCluster && points.length > 0) {
+    if (radius === 36 && h.mergePlaces && renderCluster && points.length > 0) {
       const placeCluster = {
         properties: { cluster: true, cluster_id: 9, point_count: points.length },
         geometry: { type: 'Point', coordinates: [127.05, 37.3] },
@@ -143,7 +143,7 @@ vi.mock('@/components/map/MyLocationControl', () => ({
   MyLocationControl: () => null,
 }));
 vi.mock('@/components/map/ExploreFeatureMarker', () => ({
-  EXPLORE_MARKER_SIZE: 22,
+  EXPLORE_MARKER_SIZE: 33,
   ExploreFeatureMarker: () => null,
 }));
 vi.mock('@/components/map/TransportMarkers', () => ({
@@ -293,7 +293,7 @@ describe('FeatureMapView — 사용자가 고른 이동은 옮기기 직전에 �
     expect(cluster).toHaveTextContent('12곳');
     fireEvent.click(cluster);
     expectNotifiedBeforeFly(map);
-    expect(map.flyTo).toHaveBeenCalledWith({ center: [127.2, 37.7], zoom: 11 });
+    expect(map.flyTo).toHaveBeenCalledWith({ center: [127.2, 37.7], zoom: 12 });
   });
 
   it('"여기서 주변 보기"', async () => {
@@ -350,7 +350,7 @@ describe('FeatureMapView — 서버 묶음은 장소와 섞지 않고 공용 서
     ).toEqual(['4', '3']);
   });
 
-  it('거품을 누르면 그 묶음 자리로 두 단계 확대하고, 옮기기 직전에 따라가기에 알린다', async () => {
+  it('거품을 누르면 그 묶음 자리로 세 단계 확대하고, 옮기기 직전에 따라가기에 알린다', async () => {
     const map = fakeMap();
     h.map = map;
     h.inBoundsClusters = NEIGHBORS;
@@ -358,10 +358,10 @@ describe('FeatureMapView — 서버 묶음은 장소와 섞지 않고 공용 서
     await waitFor(() => expect(bubbles()).toHaveLength(2));
     fireEvent.click(bubbles()[1]!);
     expectNotifiedBeforeFly(map);
-    expect(map.flyTo).toHaveBeenCalledWith({ center: [127.13, 37.29], zoom: 11 });
+    expect(map.flyTo).toHaveBeenCalledWith({ center: [127.13, 37.29], zoom: 12 });
   });
 
-  it('화면에서 겹쳐 합친 거품은 장소 수 합을 달고, 누르면 따라가기를 끈 뒤 max(+2, 풀림 줌)으로 간다', async () => {
+  it('화면에서 겹쳐 합친 거품은 장소 수 합을 달고, 누르면 따라가기를 끈 뒤 max(+3, 풀림 줌)으로 간다', async () => {
     const map = fakeMap();
     h.map = map;
     h.inBoundsClusters = NEIGHBORS;
@@ -388,7 +388,7 @@ describe('FeatureMapView — 서버 묶음은 장소와 섞지 않고 공용 서
 // #860: 장소 클라이언트 묶음(라이브러리 기본 거품)은 스스로 flyTo해 따라가기를 끄지 못했다 — 따라가는 중이면 다음 위치 갱신이
 // 시점을 되돌렸다. 이제 서버 묶음과 같은 길(notify → clusterFlyZoom)이고, 누른 거품이 사라져도 포커스는 지도 캔버스에 남는다.
 describe('FeatureMapView — 장소 묶음 거품', () => {
-  it('누르면 옮기기 직전에 따라가기에 알리고 max(+2, 풀림 줌)으로, 포커스는 지도 캔버스로 간다', async () => {
+  it('누르면 옮기기 직전에 따라가기에 알리고 max(+3, 풀림 줌)으로, 포커스는 지도 캔버스로 간다', async () => {
     const map = fakeMap();
     h.map = map;
     h.mergePlaces = true;

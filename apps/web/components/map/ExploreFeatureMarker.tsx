@@ -6,8 +6,8 @@ import type { ExploreMapPoint } from '@/lib/exploreMapPoints';
 import { markerZIndex } from '@/lib/markerStacking';
 
 /** 여행 지도 장소 마커(`TripMapView` TRIP_MAP_MARKER_SIZE/ICON_SIZE)와 같은 원·아이콘 크기. */
-export const EXPLORE_MARKER_SIZE = 22;
-export const EXPLORE_ICON_SIZE = 13;
+export const EXPLORE_MARKER_SIZE = 33;
+export const EXPLORE_ICON_SIZE = 19.5;
 /** live e2e가 탐색 지도 장소 마커를 찾는 class(여행 지도의 `trip-map-marker`에 대응). */
 export const EXPLORE_MARKER_CLASS = 'explore-map-marker';
 

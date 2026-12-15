@@ -261,6 +261,7 @@ class RestAreaFood(_Upstream):
     price_min: int | None = None
     price_median: int | None = None
     price_max: int | None = None
+    menus: list[RestAreaMenuItem] = Field(default_factory=list)
     featured: list[RestAreaMenuItem] = Field(default_factory=list)
     seasonal: list[RestAreaMenuItem] = Field(default_factory=list)
     menu_updated_on: date | None = None
@@ -324,7 +325,7 @@ class FuelPriceHistoryResponse(BaseModel):
 
 # ── 주유소 가격 비교·이력 — kor-travel-transport service export 직접 (ADR-086) ──────────────────
 # transport `FuelPriceDistributionExport`·`FuelPriceHistoryExportPage` 투영. 읽는 필드만 두고 나머지는 버린다.
-# 주유소 행의 transport 내부 정수 id(`distribution.station.station_id`)는 싣지 않는다 — 키는 오피넷 uni_id다.
+# 조회 키는 오피넷 uni_id다. Fuel 공개 상세 링크에서만 public_station_key를 쓴다.
 
 FuelProductCode = Literal["B027", "D047", "B034", "K015", "C004"]
 
@@ -424,6 +425,7 @@ class FuelStationPriceDistributionResponse(BaseModel):
 
     station_id: str
     station: FuelStationSummary
+    public_station_key: str | None = Field(default=None, description="Fuel 공개 상세 링크 전용 키")
     #: 계산에 쓴 공개 세대가 24시간을 넘었다(transport ``meta.source_status=stale``).
     stale: bool
     distribution: FuelPriceDistribution

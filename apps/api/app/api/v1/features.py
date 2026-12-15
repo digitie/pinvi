@@ -18,7 +18,7 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
-from typing import Annotated, Any, cast
+from typing import Annotated, Any, Literal, cast
 
 import structlog
 from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request, status
@@ -123,6 +123,12 @@ DECIMAL_6 = Decimal("0.000001")
 # Map은 도형을 bbox로 자르지 않으므로 범위와 건수를 서버에서 직접 묶는다.
 GEOMETRY_MAX_SPAN_DEG = 1.0
 GEOMETRY_MAX_ITEMS = 200
+
+_RECOMMENDATION_PROVIDERS = {
+    "concierge": "kor-travel-concierge-youtube",
+    "heritage": "python-krheritage-api",
+    "forest": "python-krforest-api",
+}
 # Map `/v1/features/nearby` page_size 상한(vendored user OpenAPI). in-bounds는 응답을 거르지 않아
 # 여유분을 더 청하지 않는다 — `limit`(≤2000 = Map `max_items` 상한)을 그대로 보낸다.
 MAP_NEARBY_MAX_PAGE_SIZE = 500
@@ -477,6 +483,10 @@ async def features_in_bounds(
             description="없앤 파라미터 — 값을 보내면 422 PARAMETER_REMOVED. `category_groups`를 쓴다.",
         ),
     ] = None,
+    recommendations: Annotated[
+        list[Literal["concierge", "heritage", "forest"]] | None,
+        Query(description="추천여행지 원천. 여러 개를 고르면 합집합으로 조회한다.", max_length=3),
+    ] = None,
     cluster_unit: Annotated[str | None, Query()] = None,
     limit: Annotated[int, Query(ge=1, le=2000)] = 500,
     include_geometry: Annotated[bool, Query()] = False,
@@ -494,7 +504,10 @@ async def features_in_bounds(
             message="category는 category_groups로 바뀌었습니다.",
         )
     try:
-        selection = build_in_bounds_selection(kinds, category_groups)
+        selection = build_in_bounds_selection(
+            ["place"] if recommendations and not kinds and not category_groups else kinds,
+            category_groups,
+        )
     except FeatureSelectionError as exc:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
@@ -534,7 +547,9 @@ async def features_in_bounds(
             max_lat=bbox_obj.lat_max,
             match=list(selection.match),
             exclude=list(selection.exclude),
-            zoom=zoom,
+            providers=[_RECOMMENDATION_PROVIDERS[k] for k in recommendations or ()],
+            # 줌 12부터 개별 항목을 받아 화면에서만 가까운 점을 묶는다.
+            zoom=14 if 12 <= zoom < 14 and cluster_unit is None else zoom,
             cluster_unit=cluster_unit,
             max_items=max_items,
             include_geometry=include_geometry,
@@ -545,6 +560,15 @@ async def features_in_bounds(
         for x in data.get("items", [])
         if isinstance(x, dict)
     ]
+    clusters = []
+    for cluster in data.get("clusters", []):
+        if not isinstance(cluster, dict):
+            continue
+        singleton = cluster.get("singleton")
+        if cluster.get("feature_count") == 1 and isinstance(singleton, dict):
+            items.append(_summary_from_kor_travel_map(singleton, labels))
+        else:
+            clusters.append(_cluster_from_kor_travel_map(cluster))
     trimmed = len(items) > max_items
     if trimmed:
         # Map은 `max_items`를 넘겨 주지 않는다 — 넘겼다면 계약 위반이라 남기고 자른다(거르기가 아니라 상한 방어).
@@ -554,9 +578,6 @@ async def features_in_bounds(
             max_items=max_items,
         )
         items = items[:max_items]
-    clusters = [
-        _cluster_from_kor_travel_map(x) for x in data.get("clusters", []) if isinstance(x, dict)
-    ]
     return Envelope.of(
         FeaturesInBoundsResponse(
             items=items,

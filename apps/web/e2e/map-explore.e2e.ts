@@ -281,7 +281,7 @@ test('탐색 지도 장소 마커는 여행 지도와 같은 원형 + 상자 없
   );
 
   test.skip(process.env.PINVI_E2E_EXPECT_VWORLD_CANVAS !== '1', 'VWorld canvas 검증 환경에서 실행');
-  await expect(legend).toHaveAttribute('data-marker-size', '22');
+  await expect(legend).toHaveAttribute('data-marker-size', '33');
   await expect(legend).toHaveAttribute('data-marker-label', 'true');
   await expect(legend).toHaveAttribute('data-marker-icon', 'museum');
   const marker = page.locator('.maplibregl-marker.explore-map-marker').first();
@@ -295,8 +295,8 @@ test('탐색 지도 장소 마커는 여행 지도와 같은 원형 + 상자 없
   );
   const dot = marker.getByTestId('circle-place-marker-dot');
   const dotBox = (await dot.boundingBox())!;
-  expect(Math.round(dotBox.width)).toBe(22);
-  expect(Math.round(dotBox.height)).toBe(22);
+  expect(Math.round(dotBox.width)).toBe(33);
+  expect(Math.round(dotBox.height)).toBe(33);
   expect(await dot.evaluate((el) => getComputedStyle(el).borderRadius)).not.toBe('0px');
   const label = marker.getByTestId('circle-place-marker-label');
   await expect(label).toContainText(CENTER_FEATURE.name);

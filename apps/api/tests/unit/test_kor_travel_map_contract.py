@@ -50,8 +50,8 @@ from app.schemas.public import (
 )
 
 _SNAPSHOT = Path(__file__).resolve().parent.parent / "contract" / "kor-travel-map-openapi-user.json"
-_UPSTREAM_COMMIT = "3799e0d2691f6a7869af0368409b6735f5ca6d6b"
-_SNAPSHOT_SHA256 = "1210f2af3ab4d99fdb6a477b47f59ed27f3e5a444cb6d34b5c01b2f01999173e"
+_UPSTREAM_COMMIT = "30654eda3df36d4311f2d58be131fd82a176d81e"
+_SNAPSHOT_SHA256 = "2896b19c5a9866281fb886ec18df7fb5bd96c476b179d4a999d7178f876d4da7"
 
 # service profile 스냅샷 — byte-핀·재추출 절차는 cache-target 계약 테스트
 # (`test_kor_travel_map_cache_target_contract.py`)가 소유하고 본 파일은 읽기만 한다.
@@ -104,9 +104,7 @@ _CLIENT_PATHS = [
 # 남긴다). 우리가 선언되지 않은 query를 보내지 않는지는
 # `test_client_never_sends_a_query_the_snapshot_does_not_declare`가 따로 본다.
 _CLIENT_QUERY_PARAMETERS: dict[str, set[str]] = {
-    # client는 `include_geometry`/`provider`를 보내지 않는다(geometry는 상세에서, provider
-    # 필터는 admin 표면에서 다룬다) — 나머지는 그대로 사용. `attribute`(Map ADR-121 장소 속성
-    # 필터)도 아직 보내지 않는다.
+    # 추천여행지는 provider를 반복해 보낸다. attribute는 아직 보내지 않는다.
     "/v1/features/in-bounds": {
         "min_lon",
         "min_lat",
@@ -1164,6 +1162,7 @@ async def test_client_never_sends_a_query_the_snapshot_does_not_declare() -> Non
                 max_lat=35.2,
                 match=["place", "place:01070100"],
                 exclude=["place:06020000"],
+                providers=["python-krheritage-api", "kor-travel-concierge-youtube"],
                 zoom=12,
                 cluster_unit="sigungu",
                 max_items=1000,

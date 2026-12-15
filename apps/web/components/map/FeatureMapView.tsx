@@ -270,6 +270,7 @@ function useFeatureMapViewModel({
     dismissChipHint,
     toggleKind,
     toggleGroup,
+    selectRecommendations,
     clear: clearChips,
   } = useExploreFilterChips();
 
@@ -305,7 +306,9 @@ function useFeatureMapViewModel({
         {
           bbox,
           zoom,
+          ...(zoom === 12 || zoom === 13 ? { limit: 2000 } : {}),
           ...(query.kinds.length > 0 ? { kinds: [...query.kinds] } : {}),
+          ...(query.recommendations?.length ? { recommendations: query.recommendations } : {}),
           ...(query.categoryGroups.length > 0 ? { categoryGroups: query.categoryGroups } : {}),
         },
         { signal: controller.signal },
@@ -764,6 +767,8 @@ function useFeatureMapViewModel({
     toggleKindFilter,
     toggleGroupFilter,
     clearFilters,
+    selectRecommendations,
+    handleFilterQueryChange,
     chipStatus,
   };
 }
@@ -872,8 +877,8 @@ function FeatureMapViewView0({ viewModel }: { viewModel: FeatureMapViewView0Mode
               {/* 장소 묶음 — 라이브러리 기본 확대 대신 같은 확대 길(따라가기 해제 + clusterFlyZoom, #860). */}
               <ClusterLayer
                 points={featurePoints}
-                radius={48}
-                maxZoom={15}
+                radius={36}
+                maxZoom={12}
                 renderCluster={(cluster, count, index) => (
                   <ClientClusterBubble
                     cluster={cluster}
@@ -906,8 +911,8 @@ function FeatureMapViewView0({ viewModel }: { viewModel: FeatureMapViewView0Mode
               {/* T-368 — kor-travel-weather 직접 조회. feature와 완전히 분리된 별도 layer다. */}
               <ClusterLayer
                 points={weatherPoints}
-                radius={48}
-                maxZoom={15}
+                radius={36}
+                maxZoom={12}
                 renderCluster={(cluster, count, index) => (
                   <ClientClusterBubble
                     cluster={cluster}
@@ -1048,6 +1053,8 @@ function FeatureMapViewView0Part0({ viewModel }: { viewModel: FeatureMapViewView
     toggleKindFilter,
     toggleGroupFilter,
     clearFilters,
+    selectRecommendations,
+    handleFilterQueryChange,
     chipStatus,
   } = viewModel;
   // 칩 줄 아래 상태·교통 카드는 모바일에서 오른쪽 확대/축소 버튼 열(칩 줄 아래로 내려온다)을 비운다.
@@ -1078,6 +1085,7 @@ function FeatureMapViewView0Part0({ viewModel }: { viewModel: FeatureMapViewView
           onToggleKind={toggleKindFilter}
           onToggleGroup={toggleGroupFilter}
           onClear={clearFilters}
+          onRecommendations={(ids) => handleFilterQueryChange(selectRecommendations(ids))}
           transport={transport}
           className="mt-2"
         />

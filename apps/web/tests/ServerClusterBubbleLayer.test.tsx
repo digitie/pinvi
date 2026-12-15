@@ -147,14 +147,14 @@ describe('sumServerClusterLeaves', () => {
 });
 
 describe('ServerClusterBubbleLayer', () => {
-  it('서버 묶음끼리만 반경 44px·z13까지 합친다', () => {
+  it('서버 묶음끼리만 반경 44px·z11까지 합친다', () => {
     render(<ServerClusterBubbleLayer clusters={SEOUL_GU} onZoomInto={() => {}} />);
     expect(h.layerProps).toEqual({
       radius: SERVER_CLUSTER_MERGE_RADIUS,
       maxZoom: SERVER_CLUSTER_MERGE_MAX_ZOOM,
     });
     expect(SERVER_CLUSTER_MERGE_RADIUS).toBe(44);
-    expect(SERVER_CLUSTER_MERGE_MAX_ZOOM).toBe(13);
+    expect(SERVER_CLUSTER_MERGE_MAX_ZOOM).toBe(11);
   });
 
   it('합쳐지지 않은 묶음은 묶음마다 거품 하나, 누르면 풀림 줌 없이(null) 그 자리를 넘긴다', () => {
@@ -194,10 +194,10 @@ describe('ServerClusterBubbleLayer', () => {
 });
 
 describe('clusterFlyZoom — 풀림 줌', () => {
-  it('지금 줌 + 2와 풀림 줌 중 큰 쪽, 상한 17', () => {
-    expect(clusterFlyZoom(8)).toBe(10);
-    expect(clusterFlyZoom(8, null)).toBe(10);
-    expect(clusterFlyZoom(8, 9)).toBe(10);
+  it('지금 줌 + 3와 풀림 줌 중 큰 쪽, 상한 17', () => {
+    expect(clusterFlyZoom(8)).toBe(11);
+    expect(clusterFlyZoom(8, null)).toBe(11);
+    expect(clusterFlyZoom(8, 9)).toBe(11);
     expect(clusterFlyZoom(8, 12)).toBe(12);
     expect(clusterFlyZoom(16, 14)).toBe(17);
   });
