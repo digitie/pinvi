@@ -226,6 +226,7 @@ export const RestAreaFoodSchema = z.object({
   price_min: z.number().int().nullable().optional(),
   price_median: z.number().int().nullable().optional(),
   price_max: z.number().int().nullable().optional(),
+  menus: z.array(RestAreaMenuItemSchema).optional(),
   featured: z.array(RestAreaMenuItemSchema).default([]),
   seasonal: z.array(RestAreaMenuItemSchema).default([]),
   menu_updated_on: optionalText,
@@ -348,6 +349,7 @@ export type FuelPriceDistribution = z.infer<typeof FuelPriceDistributionSchema>;
 
 /** `GET /transport/fuel-stations/opinet/{station_id}/price-distribution`. */
 export const FuelStationPriceDistributionResponseSchema = z.object({
+  public_station_key: optionalText,
   station_id: z.string(),
   station: z.object({
     name: z.string(),

@@ -300,7 +300,7 @@ async function renderSettled(props: Partial<Parameters<typeof TripMapView>[0]> =
     <TripMapView points={[POI]} showFeatures transportLayers overlayTopLeft={search} {...props} />,
   );
   await waitFor(() => expect(h.requests).toHaveLength(1));
-  expect(h.requests[0]).toEqual({ limit: 300 });
+  expect(h.requests[0]).toEqual({ limit: 2000 });
   return view;
 }
 
@@ -384,11 +384,11 @@ describe('TripMapView 칩 줄 — 배치', () => {
 describe('TripMapView 칩 줄 — 지도 feature 조회', () => {
   it('칩을 누르면 디바운스 없이 고른 kind·분류로 다시 부르고, 여행 장소 마커는 그대로다', async () => {
     await renderSettled();
-    expect(await tap(kind('event'))).toEqual([{ limit: 300, kinds: ['event'] }]);
+    expect(await tap(kind('event'))).toEqual([{ limit: 2000, kinds: ['event'] }]);
     expect(kind('event')).toHaveAttribute('aria-pressed', 'true');
     expect(kind('all')).toHaveAttribute('aria-pressed', 'false');
     expect(await tap(group(RESTAURANT))).toEqual([
-      { limit: 300, kinds: ['event'], categoryGroups: [RESTAURANT] },
+      { limit: 2000, kinds: ['event'], categoryGroups: [RESTAURANT] },
     ]);
     // 여행 장소는 칩과 상관없다.
     expect(screen.getByRole('button', { name: '마커 여행 장소' })).toBeInTheDocument();
@@ -396,7 +396,7 @@ describe('TripMapView 칩 줄 — 지도 feature 조회', () => {
       screen.getAllByTestId('trip-map-marker-style').map((el) => el.dataset.poiId),
     ).toEqual(['poi-1']);
 
-    expect(await tap(kind('all'))).toEqual([{ limit: 300 }]);
+    expect(await tap(kind('all'))).toEqual([{ limit: 2000 }]);
     expect(kind('all')).toHaveAttribute('aria-pressed', 'true');
   });
 
@@ -454,7 +454,7 @@ describe('TripMapView 칩 줄 — 지도 feature 조회', () => {
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: '다시 불러오기' }));
     });
-    expect(h.requests.slice(before)).toEqual([{ limit: 300, kinds: ['event'] }]);
+    expect(h.requests.slice(before)).toEqual([{ limit: 2000, kinds: ['event'] }]);
     await waitFor(() => expect(screen.queryByTestId('trip-map-features-error')).toBeNull());
   });
 
@@ -521,7 +521,7 @@ describe('TripMapView 칩 줄 — 낮은 줌의 서버 묶음', () => {
   it('묶음만 온 범위는 비었다고 하지 않고 묶음 거품을 그린다', async () => {
     await renderSettled();
     h.clusters = CLUSTERS;
-    expect(await tap(group(REST_AREA))).toEqual([{ limit: 300, categoryGroups: [REST_AREA] }]);
+    expect(await tap(group(REST_AREA))).toEqual([{ limit: 2000, categoryGroups: [REST_AREA] }]);
     await waitFor(() =>
       expect(
         screen.getAllByTestId('trip-map-feature-cluster').map((el) => el.dataset.featureCount),
@@ -555,14 +555,14 @@ describe('TripMapView 칩 줄 — 낮은 줌의 서버 묶음', () => {
     await waitFor(() => expect(screen.getAllByTestId('trip-map-feature-cluster')).toHaveLength(2));
   });
 
-  it('묶음 거품을 누르면 그 자리로 두 단계 확대한다', async () => {
+  it('묶음 거품을 누르면 그 자리로 세 단계 확대한다', async () => {
     await renderSettled();
     h.clusters = CLUSTERS;
     await tap(group(REST_AREA));
     const bubble = await screen.findByRole('button', { name: '묶음 3곳 묶음 — 눌러 확대' });
     fireEvent.click(bubble);
     const map = h.map as ReturnType<typeof fakeMap>;
-    expect(map.flyTo).toHaveBeenLastCalledWith({ center: [127.53, 36.98], zoom: 14 });
+    expect(map.flyTo).toHaveBeenLastCalledWith({ center: [127.53, 36.98], zoom: 15 });
   });
 
   it('칩을 바꾸면 낡은 묶음을 바로 내리고, 새 응답에도 장소·묶음이 없을 때만 비었다고 알린다', async () => {

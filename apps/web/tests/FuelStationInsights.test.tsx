@@ -494,3 +494,22 @@ describe('30일 그래프 선 끊기(transport fuelLineValues 규칙)', () => {
     expect(trendLinePath(points, x, y).match(/M/g)).toHaveLength(1);
   });
 });
+
+it('공개 키가 있으면 Fuel 원본부터 열고 기존 가격 비교는 접어 둔다', async () => {
+  const original = window.location;
+  vi.stubGlobal('location', { ...original, origin: 'https://pinvi.example.com' });
+  try {
+    fuelPriceDistribution.mockResolvedValue({ ...DISTRIBUTION, public_station_key: '104' });
+    open();
+    const frame = await screen.findByTitle('주유소104 Fuel 상세');
+    expect(frame).toHaveAttribute(
+      'src',
+      'https://fuel.example.com/?latitude=37.5&longitude=127&product=B027&station=104',
+    );
+    expect(screen.getByTestId('fuel-grade-rings')).not.toBeVisible();
+    fireEvent.click(screen.getByText('주변 가격 비교와 최근 30일 유가'));
+    expect(screen.getByTestId('fuel-grade-rings')).toBeVisible();
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});

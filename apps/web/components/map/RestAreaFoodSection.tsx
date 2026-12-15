@@ -17,7 +17,7 @@ const SEASON_LABEL: Record<'summer' | 'winter', string> = { summer: '여름', wi
 const won = new Intl.NumberFormat('ko-KR');
 
 function priceText(price: number | null | undefined): string {
-  return price == null ? '가격 정보 없음' : `${won.format(price)}원`;
+  return price == null || price <= 0 ? '가격 정보 없음' : `${won.format(price)}원`;
 }
 
 /** 수집 시각의 한국 날짜(YYYY-MM-DD) — 화면의 "기준일". */
@@ -128,13 +128,29 @@ export function RestAreaFoodSection({
           </p>
         )}
       </div>
-      {food.featured.length > 0 && (
+      {food.menus?.length ? (
         <MenuList
-          items={food.featured}
-          testId="rest-area-food-featured"
-          visible={FEATURED_VISIBLE}
-          label={(item) => item.tags.map((tag) => TAG_LABEL[tag]).join('·') || null}
+          items={food.menus}
+          testId="rest-area-food-all"
+          visible={food.menus.length}
+          label={(item) =>
+            [
+              ...item.tags.map((tag) => TAG_LABEL[tag]),
+              ...(item.season === 'summer' || item.season === 'winter'
+                ? [SEASON_LABEL[item.season]]
+                : []),
+            ].join('·') || null
+          }
         />
+      ) : (
+        food.featured.length > 0 && (
+          <MenuList
+            items={food.featured}
+            testId="rest-area-food-featured"
+            visible={FEATURED_VISIBLE}
+            label={(item) => item.tags.map((tag) => TAG_LABEL[tag]).join('·') || null}
+          />
+        )
       )}
       <p className="text-sm text-body" data-testid="rest-area-food-price-range">
         {range && (
@@ -145,7 +161,7 @@ export function RestAreaFoodSection({
         )}
         <span className="text-muted">(메뉴 {food.menu_count}개)</span>
       </p>
-      {food.seasonal.length > 0 && (
+      {!food.menus?.length && food.seasonal.length > 0 && (
         <div>
           <p className="text-xs font-semibold text-muted">계절 메뉴</p>
           <MenuList

@@ -66,9 +66,9 @@ test.describe('CORE full-screen explore map', () => {
 
     const dot = pin!.getByTestId('circle-place-marker-dot');
     const dotBox = await box(dot);
-    // 여행 지도 장소 마커와 같은 22px 원(테두리 포함 반올림 오차 ±1).
-    expect(Math.abs(Math.round(dotBox.width) - 22)).toBeLessThanOrEqual(1);
-    expect(Math.abs(Math.round(dotBox.height) - 22)).toBeLessThanOrEqual(1);
+    // 여행 지도 장소 마커와 같은 33px 원(테두리 포함 반올림 오차 ±1).
+    expect(Math.abs(Math.round(dotBox.width) - 33)).toBeLessThanOrEqual(1);
+    expect(Math.abs(Math.round(dotBox.height) - 33)).toBeLessThanOrEqual(1);
     expect(await dot.evaluate((el) => getComputedStyle(el).borderRadius)).not.toBe('0px');
     // 원 안에 아이콘이 있다(카테고리 아이콘).
     await expect(dot.locator('[data-maki-icon]')).toHaveCount(1);
@@ -87,7 +87,7 @@ test.describe('CORE full-screen explore map', () => {
 
     const featureId = ((await pin!.getAttribute('data-interaction-id')) ?? '').replace(/^feature:/, '');
     const legend = page.locator(`[data-testid="feature-map-marker-style"][data-feature-id="${featureId}"]`);
-    await expect(legend).toHaveAttribute('data-marker-size', '22');
+    await expect(legend).toHaveAttribute('data-marker-size', '33');
     await expect(legend).toHaveAttribute('data-marker-label', 'true');
     await shot(page, 'CORE-048', 'markers');
 

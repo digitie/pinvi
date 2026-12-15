@@ -1,5 +1,7 @@
 # kor-travel-map REST API 계약 — Pinvi 소비 기준 (붙이는 작업 청사진)
 
+> 2026-12-15에 Map #1671의 공개·서비스·관리자 명세를 반영했다. 한 건짜리 지역은 `ClusterSummary.singleton`에서 개별 마커를 읽고, 휴게소는 `RestAreaFoodState.menus`가 비어 있으면 기존 요약을 사용한다. 세 명세의 지문은 `contracts/kor-travel-map-m05-pair-provenance-v1.json`을 따른다.
+
 > **목적**: Pinvi `apps/api`/`apps/web`가 `kor-travel-map`의 **운영 HTTP API**를
 > 실제로 연결(integrate)하기 위한 권위 계약 + Pinvi 측 작업 목록.
 > **상태(중대 변화)**: 2026-06-08 기준 **kor-travel-map이 운영급 HTTP API를 이미 구축했다.**

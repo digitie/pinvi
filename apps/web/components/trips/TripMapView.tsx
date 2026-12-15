@@ -104,14 +104,14 @@ function syncMapSize(map: MapLibreMap): void {
   }
 }
 const DEFAULT_ZOOM = 7;
-// 구글 지도식 원형 마커(원의 중심이 좌표). 옛 물방울 핀(27×40px)보다 작게 — 여행 장소는 22px,
-// 주변 추천 feature는 18px. 터치는 원 + 이름 라벨 전체가 받는다.
-const TRIP_MAP_MARKER_SIZE = 22;
-const TRIP_MAP_ICON_SIZE = 13;
+// 구글 지도식 원형 마커(원의 중심이 좌표). 여행 장소는 33px,
+// 주변 추천 feature는 27px. 터치는 원 + 이름 라벨 전체가 받는다.
+const TRIP_MAP_MARKER_SIZE = 33;
+const TRIP_MAP_ICON_SIZE = 19.5;
 // 맞춤 여백이 피할 "앵커 위로 솟는 높이" — 원 중심에서 선택 확대(1.18배) 원의 위 끝까지 + 여유.
 const TRIP_MAP_PIN_HEIGHT = Math.ceil((TRIP_MAP_MARKER_SIZE * 1.18) / 2) + 8;
-const FEATURE_MARKER_SIZE = 18;
-const FEATURE_ICON_SIZE = 11;
+const FEATURE_MARKER_SIZE = 27;
+const FEATURE_ICON_SIZE = 16.5;
 const FEATURE_DEBOUNCE_MS = 250;
 // 팝업 상세는 외부 enrichment 없이 — 참조가 렌더마다 바뀌지 않게 모듈 상수로 둔다.
 const NO_ENRICHMENT: EnrichmentProvider[] = [];
@@ -302,6 +302,7 @@ function useTripMapViewModel({
     dismissChipHint,
     toggleKind,
     toggleGroup,
+    selectRecommendations,
     clear: clearChips,
   } = useExploreFilterChips();
   // 지금 칩 선택으로 조회가 끝났는지 — 빈 결과 문구는 그 응답을 받은 뒤에만 낸다(칩을 바꾸면 다시 false).
@@ -349,8 +350,9 @@ function useTripMapViewModel({
         {
           bbox,
           zoom,
-          limit: 300,
+          limit: zoom === 12 || zoom === 13 ? 2000 : 300,
           ...(query.kinds.length > 0 ? { kinds: [...query.kinds] } : {}),
+          ...(query.recommendations?.length ? { recommendations: query.recommendations } : {}),
           ...(query.categoryGroups.length > 0 ? { categoryGroups: query.categoryGroups } : {}),
         },
         { signal: controller.signal },
@@ -360,7 +362,7 @@ function useTripMapViewModel({
       setFeatureClusters(data.clusters);
       // 확대 뒤 알림의 "N곳" — 이 화면에 실제로 그리는 것: 지도 장소(좌표 있고 일정에 넣지 않은 것) + 칩으로 고른 때만 그리는
       // 서버 묶음의 장소 수 + 화면 안 일정 장소.
-      const chipQuery = query.kinds.length > 0 || query.categoryGroups.length > 0;
+      const chipQuery = !!query.recommendations?.length || query.kinds.length > 0 || query.categoryGroups.length > 0;
       const hidden = hiddenFeatureIdsRef.current;
       settleClusterZoom(
         data.items.filter((item) => item.coord != null && !hidden?.has(item.feature_id)).length +
@@ -916,6 +918,8 @@ function useTripMapViewModel({
     toggleKindFilter,
     toggleGroupFilter,
     clearFilters,
+    selectRecommendations,
+    handleFilterQueryChange,
     chipStatus,
     featuresSettled,
     featuresLoading,
@@ -1043,7 +1047,7 @@ function TripMapViewView0({ viewModel }: { viewModel: TripMapViewView0Model }) {
           <ClusterLayer
             points={markerPoints}
             radius={28}
-            maxZoom={16}
+            maxZoom={12}
             renderCluster={(cluster, count, index) => (
               <ClientClusterBubble
                 cluster={cluster}
@@ -1094,7 +1098,7 @@ function TripMapViewView0({ viewModel }: { viewModel: TripMapViewView0Model }) {
             <ClusterLayer
               points={featurePoints}
               radius={36}
-              maxZoom={15}
+              maxZoom={12}
               renderCluster={(cluster, count, index) => (
                 <ClientClusterBubble
                   cluster={cluster}
@@ -1216,6 +1220,8 @@ function TripMapViewView0Part0({ viewModel }: { viewModel: TripMapViewView0Model
     toggleKindFilter,
     toggleGroupFilter,
     clearFilters,
+    selectRecommendations,
+    handleFilterQueryChange,
     chipStatus,
     featurePoints,
     featureClusterPoints,
@@ -1261,6 +1267,7 @@ function TripMapViewView0Part0({ viewModel }: { viewModel: TripMapViewView0Model
             onToggleKind={toggleKindFilter}
             onToggleGroup={toggleGroupFilter}
             onClear={clearFilters}
+            onRecommendations={(ids) => handleFilterQueryChange(selectRecommendations(ids))}
             transport={transport}
             categories={showFeatures}
           />

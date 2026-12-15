@@ -1,6 +1,10 @@
 'use client';
 
+import { FeatureDetailModal } from '@/components/map/FeatureDetailModal';
 import {
+  RECOMMENDATIONS,
+  recommendationIds,
+  type Recommendation,
   CATEGORY_GROUP_INCLUDED_DESCRIPTION,
   EXPLORE_CATEGORY_GROUPS,
   EXPLORE_KIND_FILTERS,
@@ -17,8 +21,8 @@ import type { ChipStatus } from '@/lib/useExploreFilterChips';
 import type { TransportLayersState } from '@/lib/useTransportLayers';
 import { TRANSPORT_LAYER_META } from '@pinvi/domain';
 import type { TransportLayer } from '@pinvi/schemas';
-import { Check, Fuel, LayoutGrid, TriangleAlert, type LucideIcon } from 'lucide-react';
-import { useId, useRef, type CSSProperties } from 'react';
+import { Check, Compass, Fuel, LayoutGrid, TriangleAlert, type LucideIcon } from 'lucide-react';
+import { useId, useRef, useState, type CSSProperties } from 'react';
 
 const TRANSPORT_ICON: Record<TransportLayer, LucideIcon | undefined> = {
   fuel_station: Fuel,
@@ -117,6 +121,7 @@ export interface MapFilterChipsProps {
   onToggleGroup: (group: ExploreCategoryGroup) => void;
   /** '전체' 칩 — kind와 분류 선택을 모두 푼다. */
   onClear: () => void;
+  onRecommendations?: (ids: readonly Recommendation[]) => void;
   /** 교통 레이어(주유소·교통 돌발). 기능이 꺼져 있으면(`visible=false`) 그 칩을 그리지 않는다. */
   transport: TransportLayersState | null;
   /**
@@ -150,10 +155,12 @@ export function MapFilterChips({
   onToggleKind,
   onToggleGroup,
   onClear,
+  onRecommendations,
   transport,
   categories = true,
   className = '',
 }: MapFilterChipsProps) {
+  const [draft, setDraft] = useState<readonly Recommendation[] | null>(null);
   const showTransport = transport?.visible === true;
   const scrollerRef = useRef<HTMLDivElement | null>(null);
   const cue = useScrollCue(scrollerRef);
@@ -195,6 +202,78 @@ export function MapFilterChips({
                 onToggle={onClear}
                 testId="map-kind-chip-all"
               />
+              {onRecommendations && (
+                <>
+                  <FilterChip
+                    icon={Compass}
+                    color={undefined}
+                    label={
+                      filters.recommendations?.length
+                        ? '추천여행지 ' + filters.recommendations.length
+                        : '추천여행지'
+                    }
+                    pressed={!!filters.recommendations?.length}
+                    testId="map-recommendations"
+                    onToggle={() => setDraft(filters.recommendations ?? [])}
+                  />
+                  {draft && (
+                    <FeatureDetailModal
+                      open
+                      title="추천여행지"
+                      onClose={() => setDraft(null)}
+                      testId="map-recommendation-picker"
+                    >
+                      <p className="text-sm text-muted">
+                        여러 가지를 함께 고를 수 있어요. 적용하면 현재 지도 분류 대신 선택한
+                        여행지만 표시합니다.
+                      </p>
+                      <div className="my-3 divide-y divide-hairline">
+                        {RECOMMENDATIONS.map(({ id, label, description }) => (
+                          <label key={id} className="flex cursor-pointer items-center gap-3 py-4">
+                            <input
+                              type="checkbox"
+                              className="size-5 accent-primary"
+                              checked={draft.includes(id)}
+                              onChange={() =>
+                                setDraft(
+                                  draft.includes(id)
+                                    ? draft.filter((k) => k !== id)
+                                    : [...draft, id],
+                                )
+                              }
+                            />
+                            <span className="text-base font-semibold text-ink">
+                              {label}
+                              <span className="mt-1 block text-sm font-normal text-muted">
+                                {description}
+                              </span>
+                            </span>
+                          </label>
+                        ))}
+                      </div>
+                      <div className="flex gap-3">
+                        <button
+                          type="button"
+                          className="focus-ring min-h-11 px-3 text-sm"
+                          onClick={() => setDraft([])}
+                        >
+                          초기화
+                        </button>
+                        <button
+                          type="button"
+                          className="focus-ring min-h-11 flex-1 rounded-lg bg-primary font-semibold text-on-primary"
+                          onClick={() => {
+                            onRecommendations(recommendationIds(draft));
+                            setDraft(null);
+                          }}
+                        >
+                          {draft.length ? '지도에 적용' : '전체 보기'}
+                        </button>
+                      </div>
+                    </FeatureDetailModal>
+                  )}
+                </>
+              )}
               {kindChip(EXPLORE_KIND_FILTERS[0])}
               {/* 장소의 자식 — 구분선과 들여쓰기로 부모·자식 관계를 보인다. */}
               <div

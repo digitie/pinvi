@@ -88,3 +88,16 @@ describe('RestAreaFoodSection', () => {
     expect(screen.queryByTestId('rest-area-food-seasonal')).toBeNull();
   });
 });
+
+it('전체 메뉴가 오면 대표·계절 메뉴를 중복하지 않고 모두 표시한다', () => {
+  const menus = Array.from({ length: 28 }, (_, i) => ({
+    name: '메뉴' + i,
+    price: i * 100,
+    tags: [],
+  }));
+  render(<RestAreaFoodSection food={{ ...FOOD, menu_count: 28, menus }} />);
+  expect(screen.getAllByRole('listitem')).toHaveLength(28);
+  expect(screen.getByText('메뉴27')).toBeVisible();
+  expect(screen.getByText('가격 정보 없음')).toBeVisible();
+  expect(screen.queryByText(/더 보기/)).toBeNull();
+});

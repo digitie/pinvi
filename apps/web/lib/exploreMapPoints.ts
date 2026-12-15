@@ -37,16 +37,19 @@ export type ExploreMapPoint = ClusterPoint & {
 export const CLUSTER_COLOR = '#37404a';
 const CLUSTER_MARKER_COLOR = 'cluster';
 /** 서버 묶음 거품을 누르면 지금 줌에서 이만큼 확대한다(탐색 지도·여행 지도 공통). */
-export const CLUSTER_ZOOM_STEP = 2;
+export const CLUSTER_ZOOM_STEP = 3;
 /** 묶음 확대의 상한 줌. */
 export const CLUSTER_MAX_FLY_ZOOM = 17;
 
 /**
- * 묶음 거품을 눌렀을 때 갈 줌 — 지금 줌 + 2. 화면에서 합친 거품이면 그 합침이 풀리는 줌(`expansionZoom`,
+ * 묶음 거품을 눌렀을 때 갈 줌 — 지금 줌 + 3. 화면에서 합친 거품이면 그 합침이 풀리는 줌(`expansionZoom`,
  * supercluster `getClusterExpansionZoom`)보다 낮지 않게 — 눌렀는데 같은 합친 거품이 그대로 남지 않는다. 상한 17.
  */
 export function clusterFlyZoom(currentZoom: number, expansionZoom?: number | null): number {
-  const target = Math.max(currentZoom + CLUSTER_ZOOM_STEP, expansionZoom ?? Number.NEGATIVE_INFINITY);
+  const target = Math.max(
+    currentZoom + CLUSTER_ZOOM_STEP,
+    expansionZoom ?? Number.NEGATIVE_INFINITY,
+  );
   return Math.min(target, CLUSTER_MAX_FLY_ZOOM);
 }
 
@@ -97,10 +100,10 @@ export const SERVER_CLUSTER_BUBBLE_SIZE = 44;
 /** 화면에서 이 거리(px) 안의 서버 묶음 거품은 한 거품으로 합친다 — 거품 지름(`SERVER_CLUSTER_BUBBLE_SIZE`)과 같다. */
 export const SERVER_CLUSTER_MERGE_RADIUS = SERVER_CLUSTER_BUBBLE_SIZE;
 /**
- * 이 줌까지만 합친다. Map은 z≤12 무렵에만 묶음을 준다 — 그 위에서는 합칠 일이 없고, 합친 거품을 누르면 적어도 묶음이
+ * 이 줌까지만 합친다. Map은 z≤11에서만 묶음을 준다 — 그 위에서는 합칠 일이 없고, 합친 거품을 누르면 적어도 묶음이
  * 풀리는 줌(`getClusterExpansionZoom`)까지 간다.
  */
-export const SERVER_CLUSTER_MERGE_MAX_ZOOM = 13;
+export const SERVER_CLUSTER_MERGE_MAX_ZOOM = 11;
 
 /** 서버 묶음 거품 층(`ServerClusterBubbleLayer`)에서 합친 거품의 개수 — 묶음 수가 아니라 그 안 서버 묶음들의 장소 수 합이다. */
 export function sumServerClusterLeaves(leaves: readonly { properties?: unknown }[]): number {

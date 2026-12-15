@@ -7,7 +7,11 @@ import type { PlaceSearchResult } from '@pinvi/schemas';
 // 규칙을 실제 FeatureMapView 배선으로 고정한다. 변화 감지는 상태로, 요청은 쿼리로 한다 — 같은 쿼리면 0건이다.
 // 지도는 대역이고, 화면 범위를 조회마다 조금씩 옮겨 viewport 캐시가 요청을 가리지 않게 한다.
 
-type InBoundsParams = { kinds?: string[]; categoryGroups?: readonly string[] };
+type InBoundsParams = {
+  recommendations?: readonly string[];
+  kinds?: string[];
+  categoryGroups?: readonly string[];
+};
 
 const h = vi.hoisted(() => ({
   map: null as unknown,
@@ -56,7 +60,7 @@ vi.mock('@/components/map/MyLocationControl', () => ({
   MyLocationControl: () => null,
 }));
 vi.mock('@/components/map/ExploreFeatureMarker', () => ({
-  EXPLORE_MARKER_SIZE: 22,
+  EXPLORE_MARKER_SIZE: 33,
   ExploreFeatureMarker: ({
     point,
     onSelect,
@@ -104,6 +108,7 @@ vi.mock('@pinvi/api-client', async (importOriginal) => {
     featureApi: () => ({
       inBounds: async (params: InBoundsParams) => {
         h.requests.push({
+          ...(params.recommendations ? { recommendations: params.recommendations } : {}),
           ...(params.kinds ? { kinds: [...params.kinds] } : {}),
           ...(params.categoryGroups ? { categoryGroups: [...params.categoryGroups] } : {}),
         });
@@ -397,4 +402,29 @@ describe('FeatureMapView 분류 칩 — 빈 결과 문구', () => {
       expect(screen.getByTestId('feature-map-empty')).toHaveTextContent('고른 분류(공지, 숙박)'),
     );
   });
+});
+
+it('추천여행지 여러 항목은 적용할 때만 저장하고 다시 열어도 첫 조회에 포함한다', async () => {
+  const key = 'pinvi.map.recommendations.v1';
+  try {
+    const first = render(<FeatureMapView apiKey="test" />);
+    await waitFor(() => expect(h.requests).toHaveLength(1));
+    await tap(chip('map-recommendations'));
+    await tap(screen.getByRole('checkbox', { name: /국가유산투어/ }));
+    await tap(screen.getByRole('checkbox', { name: /Concierge/ }));
+    expect(localStorage.getItem(key)).toBeNull();
+    const recommendations = ['concierge', 'heritage'];
+    expect(await tap(screen.getByRole('button', { name: '지도에 적용' }))).toEqual([
+      { recommendations },
+    ]);
+    expect(JSON.parse(localStorage.getItem(key)!)).toEqual(recommendations);
+    first.unmount();
+    h.requests = [];
+    render(<FeatureMapView apiKey="test" />);
+    await waitFor(() => expect(h.requests).toEqual([{ recommendations }]));
+    await tap(kind('all'));
+    expect(localStorage.getItem(key)).toBeNull();
+  } finally {
+    localStorage.removeItem(key);
+  }
 });

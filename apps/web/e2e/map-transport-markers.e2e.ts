@@ -4,7 +4,7 @@ import { expect, test, type Page } from './fixtures';
  * 주유소·교통 돌발 마커와 상세 — kor-travel-transport 유가 지도와 같은 모양(소유자 요청 2026-11-27).
  *
  * - 주유소 마커: 상표 로고 칩 + 오른쪽 흰 가격 라벨("휘 1,650"), 판매하지 않는 유종은 라벨에도 없다.
- * - 교통 돌발 마커: 24px 원 배지.
+ * - 교통 돌발 마커: 36px 원 배지.
  * - 화면 예산(22,000px²당 1곳)을 넘으면 묶음 거품, 안이면 펼친다.
  * - 상세: 판매 중인 유종만, `원/L`, 상표 로고. 가격 비교(ADR-086 — transport service export 직접): 전산보고 배지,
  *   유종별 등급 배지, 링 넷, 시군구 가격 분포 대화상자, 최근 30일 유가 그래프.
@@ -333,20 +333,20 @@ for (const viewport of [
     await expect(page.locator('.maplibregl-marker[data-is-cluster="true"]')).toHaveCount(0);
     const chip = first.getByTestId('fuel-station-marker');
     const box = (await chip.boundingBox())!;
-    // 로고 40×24 + 안쪽 여백 2px + 테두리 1px — 예전 핀 마커보다 낮고, transport 칩과 같다.
-    expect(Math.round(box.width)).toBe(46);
-    expect(Math.round(box.height)).toBe(30);
+    // 로고 60×36 + 양쪽 안쪽 여백 각 2px + 테두리 각 1px.
+    expect(Math.round(box.width)).toBe(66);
+    expect(Math.round(box.height)).toBe(42);
     const label = first.getByTestId('fuel-station-marker-price');
     // 첫 곳은 경유를 팔지 않는다 — 라벨에 경유 줄이 없다(LPG는 판다).
     await expect(label).toHaveText('휘 1,650\nLPG 1,100');
     await expect(first).toHaveAttribute('aria-label', /휘발유 1,650원, LPG 1,100원 상세 보기$/);
-    // 교통 돌발은 24px 원 배지.
+    // 교통 돌발은 36px 원 배지.
     const incident = page.locator(
       '.maplibregl-marker[data-interaction-id="transport:highway_incident:f_e2e_incident"]',
     );
     const dot = incident.getByTestId('circle-place-marker-dot');
     await expect(dot).toBeVisible();
-    expect(Math.round((await dot.boundingBox())!.width)).toBe(24);
+    expect(Math.round((await dot.boundingBox())!.width)).toBe(36);
     await shot(page, `fuel-markers-sparse-${viewport.name}`);
 
     // 320px에서는 펼친 레이어 패널이 지도 가운데를 덮어 포인터로 못 누른다 — 키보드(role=button)로 연다. 넓은 화면은 포인터 경로(라벨은 pointer-events:none)를 검증한다.
