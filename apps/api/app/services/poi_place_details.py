@@ -132,6 +132,8 @@ def extract_place_details(dto: dict[str, Any], *, today: date) -> ExtractedPlace
             closed_dates = _upcoming_closed_dates(structured, today)
             if hours_lines:
                 break
+    # 주유소는 기존대로 이용시간 원문을 보완하기 전에 구조화 시간표 사용 여부를 판정한다.
+    structured_used = bool(hours_lines)
     # Map `visitor_info`(ADR-126)의 이용시간·휴무 원문 — 구조화 영업시간이 없을 때 옛 평면 키보다 먼저 쓴다.
     # 아는 원천(`source`)일 때만 읽고, 그 값을 쓴 필드는 실제 원천을 출처로 남긴다.
     info = visitor_info_of(dto)
@@ -158,7 +160,7 @@ def extract_place_details(dto: dict[str, Any], *, today: date) -> ExtractedPlace
 
     closed_parts: list[str] = []
     # 이용시간 원문만으로는 휴무를 알 수 없다. 빈 집합은 연중무휴가 확인된 경우다.
-    has_closure = bool(hours_lines) if fuel else closed_weekdays is not None or bool(closed_dates)
+    has_closure = structured_used if fuel else closed_weekdays is not None or bool(closed_dates)
     visitor_rest = None if has_closure else guide_text(visitor.get("rest_days"))
     if visitor_source == "gocamping":
         # 저장값(만료 없음)에 "현재 휴장" 시점 문장을 두지 않는다 — 지금 휴장인지는 실시간 상세 카드의 휴장 배지가
