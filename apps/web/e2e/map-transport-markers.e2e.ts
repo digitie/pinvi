@@ -420,9 +420,11 @@ for (const viewport of [
     await expect(openDistribution).toBeFocused();
     await page.keyboard.press('Escape');
 
+    await expect(page.getByTestId('transport-detail')).toHaveCount(0);
     if (viewport.width < 375) {
-      await incident.focus();
-      await page.keyboard.press('Enter');
+      // 시트가 열렸던 마커로 초점을 돌려준 뒤에 다음 마커를 선택한다.
+      await expect(first).toBeFocused();
+      await incident.press('Enter');
     } else {
       await dot.click();
     }
