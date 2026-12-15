@@ -82,10 +82,19 @@ def _originals(hours: FeatureOpeningHours) -> list[str]:
     if isinstance(hours, OpeningHours):
         if hours.source_text and hours.source_text.strip():
             lines.append(hours.source_text)
-        # 공휴일은 일요일에 대입하지 않고 공급자가 준 시각만 원문에 보인다.
         group = hours.day_groups
-        if group and (group.holiday_open or group.holiday_close):
-            lines.append(f"공휴일: {group.holiday_open or ''}~{group.holiday_close or ''}")
+        if group:
+            # 한쪽 시각만 있으면 주간 표는 미확정으로 두고 받은 쪽만 원문에 남긴다.
+            for label, start, end in (
+                ("평일", group.weekday_open, group.weekday_close),
+                ("토요일", group.saturday_open, group.saturday_close),
+            ):
+                opened, closed = (start or "").strip(), (end or "").strip()
+                if bool(opened) != bool(closed):
+                    lines.append(f"{label}: {opened}~{closed}")
+            # 공휴일은 일요일에 대입하지 않고 공급자가 준 시각만 원문에 보인다.
+            if group.holiday_open or group.holiday_close:
+                lines.append(f"공휴일: {group.holiday_open or ''}~{group.holiday_close or ''}")
     return lines
 
 

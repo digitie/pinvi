@@ -89,3 +89,32 @@ def test_note_only_and_invalid_hours_never_supply_closed_days() -> None:
     invalid = {**raw, "periods": [{"open": {"day": 2, "time": "9999"}}]}
     assert hours_summary(invalid) is None
     assert hours_from_structured(invalid) == (result.source_text, None)
+
+
+@pytest.mark.parametrize(
+    ("weekday_open", "weekday_close", "saturday_open", "saturday_close", "originals"),
+    [
+        ("20:00", None, "10:00", None, ["평일: 20:00~", "토요일: 10:00~"]),
+        (None, "0200", None, "18:30", ["평일: ~0200", "토요일: ~18:30"]),
+    ],
+)
+def test_incomplete_day_groups_preserve_only_measured_times(
+    weekday_open: str | None,
+    weekday_close: str | None,
+    saturday_open: str | None,
+    saturday_close: str | None,
+    originals: list[str],
+) -> None:
+    hours = encode_hours(
+        from_day_groups(
+            weekday_open=weekday_open,
+            weekday_close=weekday_close,
+            saturday_open=saturday_open,
+            saturday_close=saturday_close,
+        )
+    )
+    result = hours_summary(hours, datetime.fromisoformat("2026-12-19T01:00:00+09:00"))
+    assert result and result.status == "unknown" and result.carry_until is None
+    assert result.week[4:6] == ["금요일: 정보 없음", "토요일: 정보 없음"]
+    assert result.source_text == originals
+    assert hours_from_structured(hours) == (result.week + originals, None)
