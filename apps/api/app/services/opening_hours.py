@@ -9,11 +9,61 @@
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from typing import Any
+from zoneinfo import ZoneInfo
+
+from kortravelcommon.opening_hours import (
+    FeatureOpeningHours,
+    OpeningHours,
+    decode_hours,
+    today_summary,
+    weekly_rows,
+)
+from pydantic import ValidationError
+
+from app.schemas.feature import PlaceHoursSummary
 
 WEEKDAYS = ("일요일", "월요일", "화요일", "수요일", "목요일", "금요일", "토요일")
 # 표시는 월요일부터.
 DISPLAY_ORDER = (1, 2, 3, 4, 5, 6, 0)
+
+
+def _decode(value: Any) -> FeatureOpeningHours | None:
+    if not isinstance(value, dict):
+        return None
+    try:
+        return decode_hours(value)
+    except ValidationError:
+        # 이전 Map 응답에는 종료 시각이 빠진 구간도 있다. 현재 상태는 추정하지 않는다.
+        return None
+
+
+def hours_summary(value: Any, at: datetime | None = None) -> PlaceHoursSummary | None:
+    """저장된 주간 표시와 별개로, 해당 요청의 현지 시점에만 유효한 안내를 만든다."""
+    hours = _decode(value)
+    if hours is None or not (hours.periods or hours.special_days):
+        return None
+    local = (at or datetime.now(UTC)).astimezone(ZoneInfo(hours.timezone))
+    today = today_summary(hours, local)
+    exceptions = []
+    for day in sorted(hours.special_days, key=lambda item: item.date):
+        if day.date >= local.date():
+            instant = datetime.combine(day.date, local.timetz())
+            text = today_summary(hours, instant)["text"]
+            exceptions.append(f"{day.date}: {text}")
+    source_text = list(hours.weekday_text)
+    if isinstance(hours, OpeningHours) and hours.source_text:
+        source_text.append(hours.source_text)
+    return PlaceHoursSummary(
+        as_of=local.strftime("%Y-%m-%d %H:%M"),
+        status=today["status"],
+        text=today["text"],
+        carry_until=today["carry_until"],
+        week=[f"{r['label']}: {r['text']}" for r in weekly_rows(hours)] if hours.periods else [],
+        exceptions=exceptions,
+        source_text=source_text,
+    )
 
 
 def _hhmm(value: Any) -> str | None:
@@ -56,6 +106,13 @@ def hours_from_structured(hours: dict[str, Any]) -> tuple[list[str], set[int] | 
     periods = periods if isinstance(periods, list) else []
     if _is_always_open(periods):
         return weekday_text or ["매일 24시간 영업"], set()
+    parsed = _decode(hours)
+    if parsed is not None and parsed.periods:
+        rows = weekly_rows(parsed)
+        lines = weekday_text or [f"{row['label']}: {row['text']}" for row in rows]
+        if isinstance(parsed, OpeningHours) and parsed.partial:
+            return lines, None
+        return lines, {row["day"] for row in rows if row["text"] == "휴무"}
     by_day: dict[int, list[str]] = {}
     for period in periods:
         bounds = _period_bounds(period)

@@ -360,6 +360,8 @@ def test_place_card_renders_structured_business_hours() -> None:
     )
     assert isinstance(card, PlaceDetailCard)
     assert card.business_hours is not None
+    assert card.hours_summary is not None
+    assert card.hours_summary.week == card.business_hours.splitlines()
     lines = card.business_hours.split("\n")
     assert lines[0] == "월요일: 09:00~18:00"
     assert lines[-1] == "일요일: 휴무"

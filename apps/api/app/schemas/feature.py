@@ -504,10 +504,25 @@ TransportRef = Annotated[
 ]
 
 
+class PlaceHoursSummary(BaseModel):
+    """공개 Map 시간표의 조회 시점 투영. 시각은 장소 현지 기준이다."""
+
+    as_of: str
+    status: Literal["open", "closed", "unknown"]
+    text: str
+    carry_until: str | None
+    week: list[str]
+    exceptions: list[str]
+    source_text: list[str]
+
+
 class PlaceDetailCard(DetailCardBase):
     kind: Literal["place"] = "place"
     phone: str | None = None
     business_hours: str | None = None
+    hours_summary: PlaceHoursSummary | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
     # 원천(고캠핑)이 밝힌 영업 상태(ADR-085). `temporarily_closed`면 화면이 "현재 휴장" 배지를 붙인다. 모르면 null.
     operating_status: OperatingStatus | None = None
     # 그 상태의 기준일 — Map이 이 feature를 기록한 날(KST, Map `updated_at`). 배지 곁에 "… 기준"으로 보인다.
