@@ -140,7 +140,11 @@ const DISTRIBUTION: FuelStationPriceDistributionResponse = {
       product_grades: [
         { ...comparison('sigungu', '종로구'), product_code: 'B027' },
         {
-          ...comparison('sigungu', '종로구', { grade: 'B+', grade_label: '조금 싸요' }),
+          ...comparison('sigungu', '종로구', {
+            price: 1550,
+            grade: 'B+',
+            grade_label: '조금 싸요',
+          }),
           product_code: 'D047',
         },
       ],
@@ -388,14 +392,22 @@ describe('주유소 상세 가격 비교 — 리뷰 반영', () => {
     expect(busy).toHaveAttribute('aria-busy', 'true');
     expect(screen.getByTestId('fuel-grade-rings')).toBeInTheDocument();
     expect(screen.queryByTestId('fuel-comparison-loading')).toBeNull();
-    resolve({
-      ...DISTRIBUTION,
-      distribution: { ...DISTRIBUTION.distribution, product_code: 'D047' },
-    });
+    expect(screen.getByTestId('fuel-comparison-basis')).toHaveTextContent(
+      '휘발유 등급 기준 1,700원/L',
+    );
+    const newer = structuredClone(DISTRIBUTION);
+    newer.distribution.product_code = 'D047';
+    newer.distribution.station!.product_grades[1]!.price = 1700;
+    resolve(newer);
     await waitFor(() =>
       expect(screen.getByTestId('fuel-comparison')).not.toHaveAttribute('aria-busy'),
     );
     expect(screen.getByTestId('fuel-grade-rings')).toHaveAttribute('aria-label', '경유 가격 비교');
+    expect(screen.getByTestId('fuel-selected-price')).toHaveTextContent(/^경유 1,550원\/L$/);
+    expect(screen.getAllByTestId('fuel-product-grade')).toHaveLength(1);
+    expect(screen.getByTestId('fuel-comparison-basis')).toHaveTextContent(
+      /경유 등급 기준 1,700원\/L.*10:10/,
+    );
   });
 
   it('평균과 같으면 "평균 평균과 같음"으로 겹쳐 쓰지 않는다', async () => {
@@ -475,6 +487,13 @@ describe('주유소 상세 가격 비교 — 리뷰 반영', () => {
     vi.spyOn(chart, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 320, 148));
     fireEvent.pointerDown(chart, { clientX: 124, clientY: 35, pointerType: 'touch' });
     expect(screen.getByTestId('fuel-trend-tooltip')).toHaveTextContent('KST · 원/L');
+    fireEvent.pointerCancel(chart, { pointerType: 'touch' });
+    expect(screen.queryByTestId('fuel-trend-tooltip')).toBeNull();
+    fireEvent.pointerMove(chart, { clientX: 124, clientY: 35, pointerType: 'mouse' });
+    fireEvent.pointerOut(chart, {
+      pointerType: 'mouse',
+      relatedTarget: screen.getByTestId('fuel-trend-tooltip'),
+    });
     fireEvent.click(screen.getByRole('button', { name: '가격 정보 닫기' }));
     expect(screen.queryByTestId('fuel-trend-tooltip')).toBeNull();
   });

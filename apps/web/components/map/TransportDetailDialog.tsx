@@ -228,7 +228,9 @@ function productLabelOf(code: string): string {
 function FuelComparisonRings({
   data,
   busy,
+  currentPrice,
 }: {
+  currentPrice?: number;
   data: FuelStationPriceDistributionResponse;
   busy: boolean;
 }) {
@@ -245,6 +247,12 @@ function FuelComparisonRings({
   }
   return (
     <div className="space-y-3" data-testid="fuel-comparison" aria-busy={busy || undefined}>
+      {(busy || station.price !== currentPrice) && (
+        <p className="text-xs text-muted text-center" data-testid="fuel-comparison-basis">
+          {productLabel} 등급 기준 {formatFuelPrice(station.price)} ·{' '}
+          {fuelDateTime(dist.generated_at) ?? '통계 시각 미확인'}
+        </p>
+      )}
       <FuelGradeRings
         comparisons={station.comparisons}
         productLabel={productLabel}
@@ -258,6 +266,7 @@ function FuelComparisonRings({
 }
 
 function FuelComparison({
+  currentPrice,
   distribution,
   previous,
   productCode,
@@ -265,6 +274,7 @@ function FuelComparison({
   headingRef,
 }: {
   distribution: InsightState<FuelStationPriceDistributionResponse> | undefined;
+  currentPrice: number | undefined;
   /** 유종을 바꿔 다시 묻는 동안 보일 마지막 응답(다른 유종). */
   previous: FuelStationPriceDistributionResponse | null;
   productCode: string;
@@ -311,7 +321,7 @@ function FuelComparison({
       />
     );
   }
-  return <FuelComparisonRings data={distribution.data} busy={false} />;
+  return <FuelComparisonRings data={distribution.data} busy={false} currentPrice={currentPrice} />;
 }
 
 /** "최근 30일 유가" — 예전 "가격 추이 보기" 7행 목록을 대신한다. */
@@ -485,10 +495,9 @@ function FuelStationInsightsBody({
     return <LegacyFuelStationBody item={item} rows={rows} />;
   }
   const grades = new Map(
-    (lastOk?.distribution.station?.product_grades ?? []).map((grade) => [
-      grade.product_code,
-      grade,
-    ]),
+    (lastOk?.distribution.station?.product_grades ?? [])
+      .filter((g) => rows.some((r) => r.key === g.product_code && r.price === g.price))
+      .map((grade) => [grade.product_code, grade]),
   );
   const shownProduct =
     product ?? lastOk?.distribution.product_code ?? choices[0] ?? FUEL_PRODUCT_ORDER[0]!;
@@ -540,6 +549,7 @@ function FuelStationInsightsBody({
           주변 대비 가격
         </h3>
         <FuelComparison
+          currentPrice={row?.price}
           distribution={distribution}
           previous={lastOk}
           productCode={shownProduct}

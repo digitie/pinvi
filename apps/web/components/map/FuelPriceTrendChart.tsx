@@ -1,5 +1,6 @@
 'use client';
 
+import { X } from 'lucide-react';
 import { useState, type PointerEvent } from 'react';
 import {
   TREND_WINDOW_MS,
@@ -97,7 +98,13 @@ export function FuelPriceTrendChart({
   }
   return (
     <div className="space-y-1" data-testid="fuel-trend">
-      <div className="relative">
+      <div
+        className="relative"
+        onPointerLeave={(event) => {
+          if (event.pointerType === 'mouse') setPicked(null);
+        }}
+        onPointerCancel={() => setPicked(null)}
+      >
         <svg
           viewBox={'0 0 ' + W + ' ' + H}
           className="h-auto w-full touch-pan-y"
@@ -106,9 +113,6 @@ export function FuelPriceTrendChart({
           data-testid="fuel-trend-chart"
           onPointerDown={pick}
           onPointerMove={pick}
-          onPointerLeave={(event) => {
-            if (event.pointerType === 'mouse') setPicked(null);
-          }}
         >
           <text className="fill-muted text-xs" x={PAD_LEFT - 6} y={11} textAnchor="end">
             원/L
@@ -198,23 +202,28 @@ export function FuelPriceTrendChart({
           )}
         </svg>
         {selectedPoint && (
-          <button
-            type="button"
-            onClick={() => setPicked(null)}
+          <div
             className={
               'absolute top-1 rounded-lg border border-hairline bg-surface p-2 text-left text-xs shadow-card ' +
               (x(selectedPoint.at) > W / 2 ? 'left-1' : 'right-1')
             }
-            aria-label="가격 정보 닫기"
             data-testid="fuel-trend-tooltip"
           >
-            <time className="block border-b border-hairline pb-1">
-              {kstDateTime(selectedPoint.at)} KST · 원/L
-            </time>
+            <div className="flex items-center gap-1 border-b border-hairline pb-1">
+              <time>{kstDateTime(selectedPoint.at)} KST · 원/L</time>
+              <button
+                type="button"
+                className="focus-ring inline-flex size-8 items-center justify-center"
+                aria-label="가격 정보 닫기"
+                onClick={() => setPicked(null)}
+              >
+                <X size={16} aria-hidden />
+              </button>
+            </div>
             <span className="mt-1 block font-semibold">
               {selectedPoint.label} · 가격 {selectedPoint.price.toLocaleString('ko-KR')}
             </span>
-          </button>
+          </div>
         )}
       </div>
       <ul className="flex flex-wrap gap-x-4 gap-y-1 text-xs">
