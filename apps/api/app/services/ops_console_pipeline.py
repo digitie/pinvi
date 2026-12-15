@@ -24,6 +24,7 @@ from kortravelcommon.dagster_run_scope import matches_run_events
 from kortravelcommon.ops.action_handler import ActionAccess
 from kortravelcommon.ops.cursor import CursorTampered, query_fingerprint
 from kortravelcommon.ops.dagster_actions import DagsterActions, switch_allowed_actions
+from kortravelcommon.ops.dagster_bridge import DagsterUnavailable, DeferBridgeRun
 from kortravelcommon.ops.dagster_events import EventCursorError, matches_event, next_event_cursor
 from kortravelcommon.ops.log_query import read_log_rows
 from kortravelcommon.ops.models import (
@@ -890,6 +891,9 @@ async def run_detail(
             replacement = await has_replacement(run_id)
     except _Down as exc:
         raise SourceDown(exc.reason) from exc
+    except (DeferBridgeRun, DagsterUnavailable) as exc:
+        # 브리지의 실행 보류는 REST에서 부분 결과 없이 조회 실패로 응답한다.
+        raise SourceDown("RUN_EVENTS_INVALID") from exc
     async with db_session.engine.connect() as conn:
         signature = (
             await conn.execute(

@@ -11,12 +11,16 @@ from unittest.mock import AsyncMock, Mock, call
 
 import httpx
 import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
 from kortravelcommon.ops.action_handler import ActionAccess
 from kortravelcommon.ops.cursor import CursorCodec
 from kortravelcommon.ops.dagster_bridge import BridgeRun, DagsterUnavailable, DeferBridgeRun
+from kortravelcommon.ops.live import Principal
 from kortravelcommon.ops.models import OpsActionRequest, OpsActionTarget, OpsAllowedAction
 from pydantic import SecretStr
 
+from app.api.v1.admin import ops
 from app.core.config import settings
 from app.core.ops_console import SCHEMA
 from app.services import ops_console_actions as actions
@@ -479,6 +483,38 @@ async def test_event_page_must_match_detail(monkeypatch: pytest.MonkeyPatch, bad
     bridge = ops_console_bridge.build_bridge(graphql)
     with pytest.raises(DeferBridgeRun):
         await bridge._fetch_logs("mine", None)
+
+
+@pytest.mark.parametrize("status", ["FAILURE", "CANCELED"])
+@pytest.mark.parametrize("bad", [{}, {"runId": "foreign"}, {"runId": None}, None])
+def test_run_detail_rejects_unverified_second_page(
+    monkeypatch: pytest.MonkeyPatch, status: str, bad: object
+) -> None:
+    app = FastAPI()
+    app.include_router(ops.router)
+    app.dependency_overrides[ops.ops_user] = lambda: Mock(user_id="reader", roles=[])
+    app.dependency_overrides[ops.ops_principal] = lambda: Principal(
+        sub="reader", scopes=frozenset({"ops:read", "ops:logs"})
+    )
+    first = _page("first", _step_failure("private-step"))
+    second = _page("last", _step_failure("valid"), more=False)
+    if bad is None:
+        second = {"logsForRun": None}
+    else:
+        second["logsForRun"]["events"].append(bad)
+    read = AsyncMock(
+        side_effect=[{"runOrError": dict(_node("mine"), status=status)}, first, second]
+    )
+    monkeypatch.setattr(pipe, "_live", AsyncMock(return_value=("cursor", "ledger")))
+    monkeypatch.setattr(pipe, "dagster", read)
+
+    with TestClient(app) as client:
+        response = client.get("/admin/ops/dagster/runs/mine")
+    assert read.await_count == 3
+    assert read.await_args.args[1]["afterCursor"] == "first"
+    assert response.status_code == 503
+    assert response.json()["code"] == "DAGSTER_UNAVAILABLE"
+    assert "private-step" not in response.text and "foreign" not in response.text
 
 
 @pytest.mark.parametrize("operation", ["KtOpsRunEvents", "KtOpsRunLogs"])
