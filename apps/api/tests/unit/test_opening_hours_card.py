@@ -3,8 +3,9 @@
 from datetime import datetime
 
 import pytest
+from kortravelcommon.opening_hours import encode_hours, from_day_groups
 
-from app.services.opening_hours import hours_summary
+from app.services.opening_hours import hours_from_structured, hours_summary
 
 
 def schedule(end: str = "0200") -> dict[str, object]:
@@ -55,3 +56,36 @@ def test_no_false_status_from_partial_or_invalid_data() -> None:
     result = hours_summary({**schedule(), "partial": True}, at)
     assert result is not None and result.status == "unknown"
     assert "토요일: 정보 없음" in result.week
+
+
+def test_standard_groups_do_not_infer_a_holiday_calendar() -> None:
+    hours = encode_hours(
+        from_day_groups(
+            weekday_open="0900",
+            weekday_close="1700",
+            saturday_open="10:00",
+            saturday_close="1300",
+            holiday_open="1100",
+            holiday_close="1200",
+            source_text="명절 별도 공지",
+        )
+    )
+    at = datetime.fromisoformat("2026-12-19T11:00:00+09:00")
+    result = hours_summary(hours, at)
+    assert result and result.status == "unknown" and result.carry_until is None
+    assert result.as_of_ms == int(at.timestamp() * 1000)
+    assert result.week[0] == "월요일: 09:00~17:00"
+    assert result.week[5:] == ["토요일: 10:00~13:00", "일요일: 정보 없음"]
+    assert result.source_text == ["명절 별도 공지", "공휴일: 1100~1200"]
+    assert hours_from_structured(hours) == (result.week + result.source_text, None)
+
+
+def test_note_only_and_invalid_hours_never_supply_closed_days() -> None:
+    raw = {"source_text": "둘째 주 화요일 휴관", "partial": True}
+    result = hours_summary(raw)
+    assert result and result.status == "unknown" and not result.week
+    assert result.source_text == [raw["source_text"]]
+    assert hours_from_structured(raw) == (result.source_text, None)
+    invalid = {**raw, "periods": [{"open": {"day": 2, "time": "9999"}}]}
+    assert hours_summary(invalid) is None
+    assert hours_from_structured(invalid) == (result.source_text, None)

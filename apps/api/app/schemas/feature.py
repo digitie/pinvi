@@ -508,6 +508,7 @@ class PlaceHoursSummary(BaseModel):
     """공개 Map 시간표의 조회 시점 투영. 시각은 장소 현지 기준이다."""
 
     as_of: str
+    as_of_ms: int
     status: Literal["open", "closed", "unknown"]
     text: str
     carry_until: str | None

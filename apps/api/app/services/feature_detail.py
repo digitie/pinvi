@@ -129,15 +129,15 @@ def _phone(detail: Any) -> str | None:
     return _pick(facility, "tel", "phone") or _pick(detail, "phone", "tel", "telephone")
 
 
-def _business_hours(detail: Any) -> tuple[str | None, PlaceHoursSummary | None]:
+def _business_hours(detail: Any, *, fuel: bool) -> tuple[str | None, PlaceHoursSummary | None]:
     """Map place detail 영업시간 — 구조화 `business_hours`(`FeatureOpeningHours`)를 요일별 줄로 펴고,
     없으면 예전 평면 문자열 키를 쓴다. 예전에는 문자열만 읽어 구조화 값이 카드에서 빠졌다."""
     if not isinstance(detail, dict):
         return None, None
     for key in ("business_hours", "opening_hours"):
         value = detail.get(key)
-        text = opening_hours_text(value)
-        summary = hours_summary(value)
+        text = opening_hours_text(value, fuel=fuel)
+        summary = None if fuel else hours_summary(value)
         if text or summary:
             return text, summary
     return _pick(detail, "hours", "open_hours"), None
@@ -297,7 +297,9 @@ def build_detail_card(
 
     if kind == "place":
         operating_status = place_operating_status(dto)
-        hours_text, summary = _business_hours(detail)
+        hours_text, summary = _business_hours(
+            detail, fuel=common["category"] == FUEL_STATION_CATEGORY
+        )
         return PlaceDetailCard(
             **common,
             phone=_phone(detail),

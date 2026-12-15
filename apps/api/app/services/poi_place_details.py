@@ -31,6 +31,7 @@ from app.core.time import KST
 from app.models.poi import TripDayPoi
 from app.models.poi_place_detail import TripPoiPlaceDetail
 from app.services.feature_detail import _clean, _homepage, _phone, _pick
+from app.services.feature_selection import FUEL_STATION_CATEGORY
 from app.services.opening_hours import DISPLAY_ORDER as _DISPLAY_ORDER
 from app.services.opening_hours import WEEKDAYS as _WEEKDAYS
 from app.services.opening_hours import hours_from_structured as _hours_from_structured
@@ -126,7 +127,9 @@ def extract_place_details(dto: dict[str, Any], *, today: date) -> ExtractedPlace
     for key in ("business_hours", "opening_hours"):
         structured = detail.get(key)
         if isinstance(structured, dict):
-            hours_lines, closed_weekdays = _hours_from_structured(structured)
+            hours_lines, closed_weekdays = _hours_from_structured(
+                structured, fuel=dto.get("category") == FUEL_STATION_CATEGORY
+            )
             closed_dates = _upcoming_closed_dates(structured, today)
             if hours_lines:
                 break
