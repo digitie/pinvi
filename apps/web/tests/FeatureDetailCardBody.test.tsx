@@ -259,7 +259,10 @@ it('공통 영업시간 응답은 야간 영업과 휴무일·원문·예외를 
   expect(screen.queryByTestId('feature-detail-card-body-category')).toBeNull();
   const hours = screen.getByTestId('feature-detail-card-body-hours');
   expect(hours).toHaveTextContent('조회 당시 영업 중 · 02:00까지');
-  const saturday = within(hours).getByText('토요일').closest('[role=listitem]');
+  const week = within(hours).getByRole('list', { name: '주간 영업시간' });
+  expect(week.tagName).toBe('UL');
+  expect(week.closest('span')).toBeNull();
+  const saturday = within(week).getByText('토요일').closest('li');
   expect(saturday).toHaveTextContent('휴무');
   expect(hours).not.toHaveTextContent('오늘');
   expect(hours).toHaveTextContent('전날 영업 · 2026-12-19 01:00 기준');
@@ -293,7 +296,7 @@ it('열어 둔 상세는 마감 분에 현재 표시와 오늘 강조를 기록 
     });
     render(<FeatureDetailCardBody card={card} />);
     expect(screen.getByText('영업 중 · 02:00까지')).toBeVisible();
-    expect(screen.getByText('오늘').closest('[role=listitem]')).toHaveTextContent('토요일');
+    expect(screen.getByText('오늘').closest('li')).toHaveTextContent('토요일');
     act(() => vi.advanceTimersByTime(1000));
     expect(screen.queryByText('오늘')).toBeNull();
     expect(screen.getByText('조회 당시 영업 중 · 02:00까지')).toBeVisible();

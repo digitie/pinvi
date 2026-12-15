@@ -74,7 +74,7 @@ function Line({
 }
 
 /** 상세 카드에서 "오늘" 한 줄 — 장소는 오늘 영업시간, 행사·공지는 기간. */
-function scheduleLine(card: FeatureDetailCard | null | undefined, now: number): string | null {
+function fallbackSchedule(card: FeatureDetailCard | null | undefined, now: number): string | null {
   if (!card || cardTemporarilyClosed(card)) return null;
   if (card.kind === 'place' && card.business_hours) {
     const lines = card.business_hours
@@ -87,6 +87,26 @@ function scheduleLine(card: FeatureDetailCard | null | undefined, now: number): 
     return [card.start_date, card.end_date].filter(Boolean).join(' ~ ');
   }
   return null;
+}
+
+function ScheduleLine({ card, now }: { card: FeatureDetailCard | null; now: number }) {
+  const hours = useCardHours(card);
+  const schedule = hours ? hours.headline : fallbackSchedule(card, now);
+  const dated = card?.kind === 'event' || card?.kind === 'notice';
+  if (!schedule) return null;
+  return (
+    <Line
+      icon={dated ? <CalendarDays className="size-3" /> : <Clock className="size-3" />}
+      testId="feature-popup-schedule"
+    >
+      {schedule}
+      {hours && (
+        <span className="block whitespace-normal text-xs text-muted tabular-nums">
+          {hours.asOf}
+        </span>
+      )}
+    </Line>
+  );
 }
 
 /** 오늘 최고/최저 — 같으면 하나만. */
@@ -363,9 +383,6 @@ export function FeaturePopupCard({
   const at = now ?? clock;
   const [failedImages, setFailedImages] = useState<ReadonlySet<string>>(NO_FAILED);
   const { thumbnail, overview, attribution } = featurePopupMedia(card, failedImages);
-  const hours = useCardHours(card);
-  const schedule = hours ? hours.headline : scheduleLine(card, at);
-  const dated = card?.kind === 'event' || card?.kind === 'notice';
 
   return (
     <div
@@ -404,19 +421,7 @@ export function FeaturePopupCard({
               {card.address_line}
             </Line>
           )}
-          {schedule && (
-            <Line
-              icon={dated ? <CalendarDays className="size-3" /> : <Clock className="size-3" />}
-              testId="feature-popup-schedule"
-            >
-              {schedule}
-              {hours && (
-                <span className="block whitespace-normal text-xs text-muted tabular-nums">
-                  {hours.asOf}
-                </span>
-              )}
-            </Line>
-          )}
+          <ScheduleLine card={card} now={at} />
         </ul>
       </div>
       {thumbnail && <SourceCaption thumbnail={thumbnail} attribution={null} />}

@@ -360,7 +360,8 @@ function PanelSummary({
   tripId,
   poi,
   name,
-  todayHours,
+  details,
+  now,
   hours,
   alerts,
   closure,
@@ -368,12 +369,18 @@ function PanelSummary({
   tripId: string;
   poi: TripViewPoi;
   name: string;
-  todayHours: string | null;
+  details: PoiPlaceDetails | null;
+  now: number;
   hours: CardHours | null;
   alerts: WeatherAlert[];
   /** 원천(고캠핑)이 밝힌 휴장(ADR-085) — 요약에 "현재 휴장" 배지(+ 기준일). 휴장이 아니면 null. */
   closure: { asOf: string | null } | null;
 }) {
+  const todayHours = hours
+    ? hours.headline
+    : details && !closure
+      ? todayHoursLine(details.opening_hours, now)
+      : null;
   const resolutionNotice = featureResolutionNotice(poi.feature_resolution_state);
   return (
     <div className="min-w-0 flex-1">
@@ -511,11 +518,6 @@ export function PlaceInfoPanel({
   // 출처 소개(소개문·원본 이미지)·이용 안내는 지도 상세 카드와 같은 서버 투영을 읽는다 — 저장하지 않는다.
   const { card: featureCard } = useFeatureDetailCard(poi.feature_id);
   const hours = useCardHours(featureCard);
-  const todayHours = hours
-    ? hours.headline
-    : details && !cardTemporarilyClosed(featureCard)
-      ? todayHoursLine(details.opening_hours, now)
-      : null;
   const introduction = cardIntroduction(featureCard);
   const visitGuide = cardVisitGuide(featureCard);
   // 깨진 이미지는 패널이 기억한다 — 항목을 접었다 펴도 다시 받지 않고, 항목 존재와 내용이 같은 기준을 쓴다.
@@ -625,7 +627,8 @@ export function PlaceInfoPanel({
           tripId={tripId}
           poi={poi}
           name={name}
-          todayHours={todayHours}
+          details={details}
+          now={now}
           hours={hours}
           alerts={alerts}
           closure={

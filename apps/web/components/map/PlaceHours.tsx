@@ -26,15 +26,14 @@ export function PlaceHours({
   showHeadline?: boolean;
 }) {
   return (
-    <span className="block space-y-3 text-sm text-body [overflow-wrap:anywhere]">
+    <div className="space-y-3 text-sm text-body [overflow-wrap:anywhere]">
       {showHeadline && <HoursHeadline hours={hours} />}
       {hours.week.length > 0 && (
-        <span className="block">
+        <div>
           <span className="mb-1.5 block text-xs font-semibold text-ink">주간 영업시간</span>
-          <span role="list" aria-label="주간 영업시간" className="block">
+          <ul aria-label="주간 영업시간">
             {hours.week.map(({ day, text, today, timed }) => (
-              <span
-                role="listitem"
+              <li
                 key={day || text}
                 className={`flex items-center justify-between gap-2 rounded-sm px-2 py-1 ${today ? 'bg-primary/5' : ''}`}
               >
@@ -55,10 +54,10 @@ export function PlaceHours({
                 >
                   {text}
                 </span>
-              </span>
+              </li>
             ))}
-          </span>
-        </span>
+          </ul>
+        </div>
       )}
       {hours.groups.map(({ label, lines }) => (
         <span key={label} className="block border-t border-hairline pt-2.5">
@@ -67,6 +66,6 @@ export function PlaceHours({
         </span>
       ))}
       <span className="block text-xs text-muted">{hours.source}</span>
-    </span>
+    </div>
   );
 }

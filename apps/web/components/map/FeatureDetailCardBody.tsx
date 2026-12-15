@@ -121,7 +121,7 @@ function Row({
       <span className="mt-0.5 shrink-0 text-muted" aria-hidden="true">
         {icon}
       </span>
-      <span className="min-w-0 flex-1">{children}</span>
+      <div className="min-w-0 flex-1">{children}</div>
     </div>
   );
 }
