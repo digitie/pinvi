@@ -393,6 +393,16 @@ for (const viewport of [
     await expect(chart.locator('.fuel-chart-tooltip')).toContainText('KST');
     await expect(chart.locator('.fuel-chart-tooltip')).toContainText('휘발유');
     await shot(page, `fuel-detail-${viewport.name}`);
+    const keyboard = page.getByRole('button', { name: /날짜 선택/ });
+    await keyboard.focus();
+    await keyboard.press('Home');
+    const price = page.getByTestId('fuel-trend').getByRole('status');
+    await expect(price).toContainText('KST');
+    await expect(keyboard).toHaveAccessibleName(/날짜 선택 해제/);
+    await keyboard.press('Enter');
+    await expect(price).toHaveCount(0);
+    await expect(keyboard).toBeFocused();
+    await expect(page.getByTestId('transport-detail')).toBeVisible();
     // 시군구 가격 분포 대화상자 — 이 주유소 구간 강조, 닫으면 여는 버튼으로 초점이 돌아온다.
     const openDistribution = page.getByTestId('fuel-distribution-open');
     await expect(openDistribution).toHaveText('중구 가격 분포');

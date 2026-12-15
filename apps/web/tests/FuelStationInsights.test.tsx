@@ -53,6 +53,7 @@ vi.mock('@pinvi/api-client', async (importOriginal) => {
 });
 
 import { ApiError } from '@pinvi/api-client';
+import { FuelPriceTrendChart } from '@/components/map/FuelPriceTrendChart';
 import { TransportDetailDialog } from '@/components/map/TransportDetailDialog';
 import { fuelLineValues, trendPoints } from '@/lib/fuelPriceTrend';
 
@@ -503,17 +504,28 @@ describe('주유소 상세 가격 비교 — 리뷰 반영', () => {
     ).toBe(true);
   });
 
-  it('30일 그래프 가로축은 받은 시각까지의 30일 창이다', async () => {
-    open();
+  it.each([
+    ['2026-12-02T00:00:00Z', 0],
+    ['2026-12-20T00:05:00Z', 300000],
+  ] as const)('30일 창과 캐시 경계의 첫 관측을 포함한다 (%s)', async (end, extra) => {
+    render(
+      <FuelPriceTrendChart
+        items={TREND.items}
+        productCode="B027"
+        truncated={false}
+        stale={false}
+        windowEndMs={Date.parse(end)}
+      />,
+    );
     const chart = await screen.findByTestId('price-plot');
-    expect(chart).toHaveAttribute('data-span', String(30 * 86400000));
+    expect(chart).toHaveAttribute('data-span', String(30 * 86400000 + extra));
     expect(chart).toHaveTextContent('KST</strong> · 원/L');
     expect(chart).toHaveTextContent('1,550');
     expect(chart).toHaveTextContent('휘발유');
     const keyboard = screen.getByRole('button', { name: /날짜 선택/ });
     fireEvent.keyDown(keyboard, { key: 'End' });
     expect(within(screen.getByTestId('fuel-trend')).getByRole('status')).toHaveTextContent('KST');
-    fireEvent.keyDown(keyboard, { key: 'Escape' });
+    fireEvent.click(screen.getByRole('button', { name: /날짜 선택 해제/ }));
     expect(within(screen.getByTestId('fuel-trend')).queryByRole('status')).toBeNull();
   });
 });

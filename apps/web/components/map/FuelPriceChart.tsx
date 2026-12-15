@@ -174,13 +174,12 @@ export default function FuelPriceChart({
       <button
         type="button"
         className="sr-only fuel-chart-keyboard"
-        aria-label={`${label} 날짜 선택`}
-        onClick={() => setActive(Math.max(0, times.length - 1))}
+        aria-label={`${label} 날짜 선택${selected == null ? '' : ' 해제'}`}
+        onClick={() => setActive(selected == null ? Math.max(0, times.length - 1) : null)}
         onKeyDown={(event) => {
-          if (!['ArrowLeft', 'ArrowRight', 'Home', 'End', 'Escape'].includes(event.key)) return;
+          if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
           event.preventDefault();
-          if (event.key === 'Escape') setActive(null);
-          else if (event.key === 'Home') setActive(0);
+          if (event.key === 'Home') setActive(0);
           else if (event.key === 'End') setActive(Math.max(0, times.length - 1));
           else
             setActive((value) =>
@@ -194,7 +193,7 @@ export default function FuelPriceChart({
             );
         }}
       >
-        날짜별 가격 확인 · 좌우 방향키 / Home / End
+        {selected == null ? '날짜별 가격 확인' : '날짜 선택 해제'} · 좌우 방향키 / Home / End
       </button>
       <p className="sr-only">
         터치 또는 마우스로 관측 시각과 가격을 확인합니다. 좌우 방향키로 날짜를 선택할 수 있습니다.

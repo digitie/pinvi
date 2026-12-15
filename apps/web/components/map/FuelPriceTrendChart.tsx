@@ -18,7 +18,7 @@ export function FuelPriceTrendChart({
   productCode: string;
   truncated: boolean;
   stale: boolean;
-  /** 30일 창의 끝(응답을 받은 시각). 가로축은 [끝 - 30일, 끝]이다. */
+  /** 30일 창의 끝(응답을 받은 시각). 이력 캐시의 첫 관측이 그보다 30일 이상 앞서도 표와 함께 표시한다. */
   windowEndMs: number;
 }) {
   const series = FUEL_PRODUCT_ORDER.map((code) => ({
@@ -37,7 +37,7 @@ export function FuelPriceTrendChart({
     );
   }
   const t1 = Math.max(windowEndMs, points.at(-1)!.at);
-  const t0 = t1 - TREND_WINDOW_MS;
+  const t0 = Math.min(t1 - TREND_WINDOW_MS, points[0]!.at);
   const focus = series.find((row) => row.code === productCode) ?? series[0]!;
   const selected = focus.points.map((p) => p.price);
   return (

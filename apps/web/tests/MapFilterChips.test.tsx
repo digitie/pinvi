@@ -603,6 +603,8 @@ it('추천 원천 수와 표시 건수를 구분하고 잘린 결과는 전체 �
   rerender(<MapLimitNotice sources={1} count={18} truncated={false} />);
   expect(screen.getByRole('status')).toHaveTextContent('추천 1종 · 18건 표시');
   expect(screen.queryByText(/일부 장소만/)).toBeNull();
+  rerender(<MapLimitNotice sources={2} count={0} truncated={false} />);
+  expect(screen.getByRole('status')).toHaveTextContent('추천 2종 · 0건 표시');
   rerender(<MapLimitNotice truncated={false} />);
   expect(screen.queryByRole('status')).toBeNull();
 });
