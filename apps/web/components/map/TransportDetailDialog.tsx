@@ -466,7 +466,7 @@ function FuelStationInsightsBody({
   const heading = useRef<HTMLHeadingElement>(null);
 
   const src = stationShareLink(item, lastOk);
-  if (distribution?.state === 'disabled' || trend?.state === 'disabled') {
+  if (distribution?.state === 'disabled' && trend?.state === 'disabled') {
     return <LegacyFuelStationBody item={item} rows={rows} />;
   }
   const grades = new Map(

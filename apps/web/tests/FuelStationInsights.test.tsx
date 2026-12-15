@@ -529,3 +529,21 @@ it('공개 키가 있어도 가격 등급과 모든 유종의 추이를 바로 �
     vi.unstubAllGlobals();
   }
 });
+
+it('30일 이력만 꺼져도 유효한 Fuel 링크와 가격 등급은 유지한다', async () => {
+  const original = window.location;
+  vi.stubGlobal('location', { ...original, origin: 'https://pinvi.example.com' });
+  try {
+    fuelPriceDistribution.mockResolvedValue({ ...DISTRIBUTION, public_station_key: '104' });
+    fuelStationPriceTrend.mockRejectedValue(new ApiError('TRANSPORT_EXPORT_DISABLED', '꺼짐', 404));
+    open();
+    expect(await screen.findByTestId('fuel-trend-unavailable')).toBeVisible();
+    expect(await screen.findByRole('link', { name: 'Fuel에서 열기' })).toHaveAttribute(
+      'href',
+      expect.stringContaining('station=104'),
+    );
+    expect(screen.getByTestId('fuel-grade-rings')).toBeVisible();
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
