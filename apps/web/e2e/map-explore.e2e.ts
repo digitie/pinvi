@@ -172,15 +172,16 @@ test('탐색 지도는 데스크톱에서 상단 바 아래 창 전체를 지도
   }));
   expect(scroll.h).toBeLessThanOrEqual(900);
   expect(scroll.w).toBeLessThanOrEqual(1440);
-  // 칩은 13개라(분류 칩 4개 추가 2026-12-01, 역·공항 2026-12-02) 데스크톱(46rem)에서도 한 줄 가로 스크롤이다 — 페이지는 그대로이고
+  // 추천여행지를 포함한 칩 14개는 데스크톱(46rem)에서도 한 줄 가로 스크롤이다 — 페이지는 그대로이고
   // 모든 칩에 닿으며, 잘린 끝 흐림과 화면 밖 눌린 칩 단서가 그대로 동작한다.
   const lastChip = page.getByTestId('transport-layer-toggle-highway_incident');
   await expect(lastChip).toBeAttached();
   const chipsRow = page.getByTestId('map-filter-chips');
   const chips = chipsRow.getByRole('button');
-  await expect(chips).toHaveCount(13);
+  await expect(chips).toHaveCount(14);
+  await expect(chipsRow.getByTestId('map-recommendations')).toHaveAccessibleName('추천여행지');
   await expect(chipsRow).toHaveAttribute('data-scroll-end', 'true');
-  for (let i = 0; i < 13; i += 1) {
+  for (let i = 0; i < 14; i += 1) {
     const chip = chips.nth(i);
     await chip.scrollIntoViewIfNeeded();
     await expect(chip).toBeInViewport();
@@ -385,7 +386,7 @@ test('탐색 지도 선택 popup은 왼쪽 위 분류 칩 줄을 덮지 않는�
     .toBe(false);
   // 칩이 맨 위 요소다 — 무엇에도 가리지 않고 눌린다(force 없이).
   const toggle = page.getByTestId('transport-layer-toggle-fuel_station');
-  // 칩 13개는 데스크톱에서도 가로 스크롤이다 — 칩 줄 안에서 보이게 옮긴 뒤 잰다.
+  // 칩 14개는 데스크톱에서도 가로 스크롤이다 — 칩 줄 안에서 보이게 옮긴 뒤 잰다.
   await toggle.scrollIntoViewIfNeeded();
   const covered = await toggle.evaluate((el) => {
     const r = el.getBoundingClientRect();
@@ -555,7 +556,7 @@ test('탐색 지도 390px 칩 줄은 화면 끝까지 닿고 확대/축소 버�
   // 모든 칩: 보이게 스크롤한 뒤 가운데 점의 맨 위 요소가 그 칩이다(force 없이 눌린다).
   const chips = chipsRow.getByRole('button');
   const count = await chips.count();
-  expect(count).toBe(13);
+  expect(count).toBe(14);
   for (let i = 0; i < count; i += 1) {
     const chip = chips.nth(i);
     await chip.scrollIntoViewIfNeeded();

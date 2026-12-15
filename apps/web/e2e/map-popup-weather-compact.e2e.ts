@@ -657,7 +657,7 @@ for (const viewport of [
     expect(await page.evaluate(() => document.scrollingElement!.scrollWidth)).toBeLessThanOrEqual(
       viewport.width,
     );
-    // 칩은 맨 위 요소다 — 팝업에 가리지 않고 눌린다. 칩 13개(2026-12-02 역·공항)는 데스크톱 줄(46rem)에서도 가로로
+    // 칩은 맨 위 요소다 — 팝업에 가리지 않고 눌린다. 추천여행지를 포함한 칩 14개는 데스크톱 줄(46rem)에서도 가로로
     // 스크롤되고 축제·행사 칩은 처음에 줄 밖(스크롤 영역에 잘림)이다 — 잘린 칩의 가운데 점은 줄 아래 지도라 "가려짐"으로 잘못
     // 잡힌다. 사용자처럼 칩 줄 안에서 보이게 옮긴 뒤 잰다(칩 줄 상자는 그대로라 팝업 비킴과 무관하다).
     const chip = page.getByTestId('map-kind-chip-event');
