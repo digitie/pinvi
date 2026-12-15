@@ -1,9 +1,10 @@
+import { clusterCountLabel } from '@kor-travel/ui/map-markers';
 import { useCallback, useRef, useState } from 'react';
 import type { MapLibreMap } from '@/components/map/vworldPrimitives';
 
 /** 확대 뒤 알림 문구 — 보이는 장소가 있으면 "확대됨 — N곳 표시", 없으면(날씨 묶음 확대 등) "확대됨". */
 export function clusterZoomAnnouncement(shownCount: number): string {
-  return shownCount > 0 ? `확대됨 — ${shownCount}곳 표시` : '확대됨';
+  return shownCount > 0 ? `확대됨 — ${clusterCountLabel(shownCount)} 표시` : '확대됨';
 }
 
 /**

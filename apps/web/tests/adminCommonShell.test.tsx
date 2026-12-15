@@ -60,9 +60,26 @@ describe('PinVi 공통 관리자 셸', () => {
     localStorage.setItem('pinvi.admin.sidebar.collapsed', '0');
     await open();
     const rail = document.querySelector('[data-slot="admin-shell-rail"]');
+    const brand = screen.getByRole('link', { name: 'Pinvi Admin' });
+    expect(brand).toHaveAttribute('data-slot', 'admin-brand-link');
+    expect(brand).toHaveAttribute('href', '/admin');
+    expect(within(brand).getByText('Pinvi')).toBeInTheDocument();
+    expect(within(brand).getByText('admin')).toBeInTheDocument();
+    expect(screen.getByTestId('admin-me')).toHaveAttribute(
+      'aria-label',
+      '로그인 사용자 admin@example.com',
+    );
     expect(rail).not.toHaveAttribute('data-collapsed');
     await userEvent.click(screen.getByRole('button', { name: 'Admin 메뉴 접기' }));
     expect(rail).toHaveAttribute('data-collapsed', 'true');
+    const compact = screen.getByRole('link', { name: 'pv — Pinvi Admin' });
+    expect(compact).toHaveTextContent('pv');
+    expect(compact).toHaveAttribute('title', 'Pinvi Admin');
+    expect(compact).toHaveAttribute('href', '/admin');
+    expect(screen.getByRole('button', { name: '로그아웃' })).toHaveAttribute(
+      'data-slot',
+      'admin-logout-button',
+    );
     expect(localStorage.getItem('pinvi.admin.sidebar.collapsed')).toBe('1');
     expect(screen.getByRole('link', { name: '사용자' })).toHaveAttribute('aria-label', '사용자');
     await userEvent.click(screen.getByRole('button', { name: 'Admin 메뉴 펼치기' }));
@@ -142,12 +159,37 @@ describe('PinVi 공통 관리자 셸', () => {
       '모니터링 - Request timeline',
     );
   });
+  it('로그아웃 대기 중에는 재요청하지 않고 성공한 뒤에만 다른 탭에 알린다', async () => {
+    let finish!: () => void;
+    const pending = new Promise<void>((resolve) => {
+      finish = resolve;
+    });
+    mocks.logout.mockReturnValueOnce(pending);
+    await open();
+    const button = screen.getByRole('button', { name: '로그아웃' });
+    await userEvent.click(button);
+    expect(button).toBeEnabled();
+    expect(button).toHaveAttribute('aria-disabled', 'true');
+    expect(button).toHaveAttribute('aria-busy', 'true');
+    await userEvent.click(button);
+    expect(mocks.logout).toHaveBeenCalledTimes(1);
+    expect(localStorage.getItem('pinvi.admin.logout')).toBeNull();
+    expect(mocks.replace).not.toHaveBeenCalled();
+    await act(async () => {
+      finish();
+      await pending;
+    });
+    await waitFor(() => expect(mocks.replace).toHaveBeenCalledWith('/admin/login'));
+    expect(localStorage.getItem('pinvi.admin.logout')).not.toBeNull();
+  });
   it('로그아웃 실패 시 이동하지 않고 재시도 성공 후 로그인으로 이동한다', async () => {
     mocks.logout.mockRejectedValueOnce(new Error('내부 오류 원문'));
     await open();
     await userEvent.click(screen.getByRole('button', { name: '로그아웃' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('로그아웃하지 못했습니다.');
     expect(screen.getByRole('alert')).not.toHaveTextContent('내부 오류 원문');
+    expect(screen.getByRole('button', { name: '로그아웃' })).toHaveAttribute('aria-disabled', 'false');
+    expect(localStorage.getItem('pinvi.admin.logout')).toBeNull();
     expect(mocks.replace).not.toHaveBeenCalled();
     await userEvent.click(screen.getByRole('button', { name: '로그아웃' }));
     await waitFor(() => expect(mocks.replace).toHaveBeenCalledWith('/admin/login'));

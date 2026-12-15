@@ -1,3 +1,15 @@
+import { MAP_MARKERS } from '@kor-travel/ui/map-markers';
+
+/** 여행 지도 장소 마커(`TripMapView` TRIP_MAP_MARKER_SIZE/ICON_SIZE)와 같은 원·아이콘 크기. */
+export const EXPLORE_MARKER_SIZE = MAP_MARKERS.placeSize;
+export const EXPLORE_ICON_SIZE = MAP_MARKERS.placeIconSize;
+/** live e2e가 탐색 지도 장소 마커를 찾는 class(여행 지도의 `trip-map-marker`에 대응). */
+export const EXPLORE_MARKER_CLASS = 'explore-map-marker';
+
+/** 교통 돌발 마커 원 지름 — transport·Map 공용 마커 배지(24px 원 + maki 글리프)와 같다. */
+export const TRANSPORT_BADGE_SIZE = MAP_MARKERS.transportSize;
+export const TRANSPORT_BADGE_ICON_SIZE = MAP_MARKERS.transportIconSize;
+
 /**
  * 지도 마커 z-index — #710, 층 정리 #859.
  *

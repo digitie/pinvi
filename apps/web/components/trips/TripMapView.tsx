@@ -60,7 +60,7 @@ import {
   type ExploreKindFilter,
 } from '@/lib/exploreKindFilters';
 import { useExploreFilterChips } from '@/lib/useExploreFilterChips';
-import { clusterFlyZoom } from '@/lib/exploreMapPoints';
+import { MAP_MARKERS, clusterFlyZoom } from '@kor-travel/ui/map-markers';
 import { boundsToBbox, clampZoom } from '@/lib/featureBounds';
 import {
   fitBottomRect,
@@ -106,8 +106,8 @@ function syncMapSize(map: MapLibreMap): void {
 const DEFAULT_ZOOM = 7;
 // 구글 지도식 원형 마커(원의 중심이 좌표). 옛 물방울 핀(27×40px)보다 작게 — 여행 장소는 22px,
 // 주변 추천 feature는 18px. 터치는 원 + 이름 라벨 전체가 받는다.
-const TRIP_MAP_MARKER_SIZE = 22;
-const TRIP_MAP_ICON_SIZE = 13;
+const TRIP_MAP_MARKER_SIZE = MAP_MARKERS.placeSize;
+const TRIP_MAP_ICON_SIZE = MAP_MARKERS.placeIconSize;
 // 맞춤 여백이 피할 "앵커 위로 솟는 높이" — 원 중심에서 선택 확대(1.18배) 원의 위 끝까지 + 여유.
 const TRIP_MAP_PIN_HEIGHT = Math.ceil((TRIP_MAP_MARKER_SIZE * 1.18) / 2) + 8;
 const FEATURE_MARKER_SIZE = 18;
@@ -1134,6 +1134,7 @@ function TripMapViewView0({ viewModel }: { viewModel: TripMapViewView0Model }) {
           <TripMapUserLocation viewModel={viewModel} />
           {transport.visible && (
             <TransportMarkers
+              onZoomInto={zoomIntoCluster}
               points={transport.points}
               selectedId={transport.selectedId}
               onSelect={openTransportDetail}

@@ -10,6 +10,7 @@ import {
   type AppMenuGroup,
   type AppMenuLinkProps,
 } from '@kor-travel/ui';
+import { AdminBrandLink, AdminLogoutButton } from '@kor-travel/ui/admin-shell';
 import { ApiClient, ApiError, authApi, queryKeys } from '@pinvi/api-client';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -23,7 +24,6 @@ import {
   KeyRound,
   LayoutDashboard,
   Lightbulb,
-  LogOut,
   Mail,
   MapPin,
   Newspaper,
@@ -168,7 +168,7 @@ function CommonDocumentLink({ href, children, ...props }: AppMenuLinkProps) {
 /** 권한 가드 + 사이드바 — Query provider 내부에서 me()를 useQuery로 확인한다. */
 function AdminGuard(...args: Parameters<typeof useAdminGuardModel>) {
   const viewModel = useAdminGuardModel(...args);
-  if (viewModel.renderBranch === 'render0') return <AdminGuardView0 viewModel={viewModel} />;
+  if (viewModel.renderBranch === 'render0') return viewModel.children;
   if (viewModel.renderBranch === 'render1') return <AdminGuardView1 />;
   if (viewModel.renderBranch === 'render2') return <AdminGuardView2 viewModel={viewModel} />;
   if (viewModel.renderBranch === 'render3') return <AdminGuardView3 />;
@@ -253,14 +253,6 @@ function useAdminGuardModel({ children }: { children: ReactNode }) {
   };
 }
 
-type AdminGuardView0Model = Extract<
-  ReturnType<typeof useAdminGuardModel>,
-  { renderBranch: 'render0' }
->;
-function AdminGuardView0({ viewModel }: { viewModel: AdminGuardView0Model }) {
-  const { children } = viewModel;
-  return <div className="min-h-dvh bg-surface-soft">{children}</div>;
-}
 function AdminGuardView1() {
   return (
     <div className="flex min-h-dvh items-center justify-center text-sm text-muted">
@@ -372,21 +364,19 @@ function AdminGuardView4({ viewModel }: { viewModel: AdminGuardView4Model }) {
 
 function AdminBrand({ collapsed }: AdminShellSlotState) {
   return (
-    <DocumentNavLink
+    <AdminBrandLink
+      collapsed={collapsed}
       href="/admin"
-      aria-label="Pinvi Admin"
-      title={collapsed ? 'Pinvi Admin' : undefined}
-      className="flex min-w-0 items-baseline gap-2 rounded-control text-sm font-semibold tracking-tight text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-kt-focus"
-    >
-      {collapsed ? (
-        <span aria-hidden="true">pv</span>
-      ) : (
-        <>
+      ariaLabel="Pinvi Admin"
+      className="text-ink"
+      compact="pv"
+      brand={
+        <span className="inline-flex items-baseline gap-2">
           <span>Pinvi</span>
           <span className="text-xs text-muted">admin</span>
-        </>
-      )}
-    </DocumentNavLink>
+        </span>
+      }
+    />
   );
 }
 
@@ -419,24 +409,14 @@ function AdminRailFooter({
           {roles.filter((r) => r !== 'user').join(', ') || 'user'}
         </span>
       </div>
-      <button
-        type="button"
-        onClick={() => void logout()}
-        disabled={loggingOut}
-        aria-label="로그아웃"
+      <AdminLogoutButton
+        collapsed={collapsed}
+        onLogout={logout}
+        pending={loggingOut}
+        error={logoutError}
         title="로그아웃"
-        className={`flex min-h-11 items-center gap-2 rounded-control text-xs text-muted hover:bg-admin-subtle hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-kt-focus disabled:cursor-wait lg:min-h-9 ${collapsed ? 'justify-center px-0' : 'px-3'}`}
-      >
-        <LogOut className="size-4 shrink-0" aria-hidden="true" />
-        <span className={collapsed ? 'sr-only' : ''}>
-          {loggingOut ? '로그아웃 중…' : '로그아웃'}
-        </span>
-      </button>
-      {logoutError ? (
-        <p role="alert" className="text-xs text-admin-danger">
-          {logoutError}
-        </p>
-      ) : null}
+        className="text-muted hover:bg-admin-subtle hover:text-ink lg:min-h-9"
+      />
     </div>
   );
 }

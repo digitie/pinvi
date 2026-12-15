@@ -19,12 +19,12 @@ vi.mock('@/components/map/vworldPrimitives', () => ({
   },
 }));
 
+import { ExploreFeatureMarker } from '@/components/map/ExploreFeatureMarker';
 import {
   EXPLORE_ICON_SIZE,
   EXPLORE_MARKER_CLASS,
   EXPLORE_MARKER_SIZE,
-  ExploreFeatureMarker,
-} from '@/components/map/ExploreFeatureMarker';
+} from '@/lib/markerStacking';
 import type { ExploreMapPoint } from '@/lib/exploreMapPoints';
 
 const point: ExploreMapPoint = {

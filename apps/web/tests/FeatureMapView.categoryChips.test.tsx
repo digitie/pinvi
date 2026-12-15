@@ -56,7 +56,6 @@ vi.mock('@/components/map/MyLocationControl', () => ({
   MyLocationControl: () => null,
 }));
 vi.mock('@/components/map/ExploreFeatureMarker', () => ({
-  EXPLORE_MARKER_SIZE: 22,
   ExploreFeatureMarker: ({
     point,
     onSelect,
