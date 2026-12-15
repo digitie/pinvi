@@ -1,5 +1,7 @@
 'use client';
 
+import { useCardHours } from '@/lib/useCardHours';
+
 import { ImageCredit } from '@/components/map/ImageCredit';
 import { TemporarilyClosedBadge } from '@/components/map/TemporarilyClosedBadge';
 import { WeatherIcon } from '@/components/weather/WeatherIcon';
@@ -12,7 +14,6 @@ import {
 import { useMinuteNow } from '@/lib/usePoiWeather';
 import { providerLabel } from '@/lib/weatherProviderLabels';
 import {
-  cardHours,
   cardTemporarilyClosed,
   closureAsOfLabel,
   conditionLabel,
@@ -75,8 +76,6 @@ function Line({
 /** 상세 카드에서 "오늘" 한 줄 — 장소는 오늘 영업시간, 행사·공지는 기간. */
 function scheduleLine(card: FeatureDetailCard | null | undefined, now: number): string | null {
   if (!card || cardTemporarilyClosed(card)) return null;
-  const hours = cardHours(card);
-  if (hours) return hours.headline;
   if (card.kind === 'place' && card.business_hours) {
     const lines = card.business_hours
       .split('\n')
@@ -364,7 +363,8 @@ export function FeaturePopupCard({
   const at = now ?? clock;
   const [failedImages, setFailedImages] = useState<ReadonlySet<string>>(NO_FAILED);
   const { thumbnail, overview, attribution } = featurePopupMedia(card, failedImages);
-  const schedule = scheduleLine(card, at);
+  const hours = useCardHours(card);
+  const schedule = hours ? hours.headline : scheduleLine(card, at);
   const dated = card?.kind === 'event' || card?.kind === 'notice';
 
   return (
@@ -410,6 +410,11 @@ export function FeaturePopupCard({
               testId="feature-popup-schedule"
             >
               {schedule}
+              {hours && (
+                <span className="block whitespace-normal text-xs text-muted tabular-nums">
+                  {hours.asOf}
+                </span>
+              )}
             </Line>
           )}
         </ul>

@@ -761,10 +761,16 @@ it('여행 장소는 상세 카드 영업시간과 저장한 전화만 함께 �
   });
   renderPanel();
   await waitFor(() =>
-    expect(screen.getByTestId('place-info-today-hours')).toHaveTextContent('영업 중 · 10:30~14:30'),
+    expect(screen.getByTestId('place-info-today-hours')).toHaveTextContent(
+      '조회 당시 영업 중 · 10:30~14:30',
+    ),
   );
   fireEvent.click(screen.getByTestId('place-info-hours-toggle'));
   const panel = await screen.findByTestId('place-info-hours');
+  expect(screen.getByText('2026-11-16 12:00 기준')).toBeVisible();
+  expect(within(panel).getByRole('list', { name: '주간 영업시간' })).toHaveTextContent(
+    '월요일휴무',
+  );
   expect(panel).toHaveTextContent('2026-11-16: 10:30~14:30');
   expect(panel).toHaveTextContent('임시 개관');
   expect(panel).not.toHaveTextContent('매주 화요일');

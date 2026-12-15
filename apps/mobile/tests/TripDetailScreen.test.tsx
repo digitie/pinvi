@@ -530,15 +530,37 @@ describe('모바일 여행 상세 지도', () => {
     const sheet = within(await screen.findByTestId('place-sheet'));
     await waitFor(() =>
       expect(sheet.getByTestId('place-sheet-today-hours').textContent).toContain(
-        '전날 영업 · 02:00까지',
+        '조회 당시 영업 중 · 02:00까지',
       ),
     );
     fireEvent.click(sheet.getByTestId('place-sheet-hours-toggle'));
-    expect(sheet.getByText('토요일: 휴무')).toBeTruthy();
+    expect(sheet.getByText('토요일')).toBeTruthy();
+    expect(sheet.queryByText('오늘')).toBeNull();
+    expect(sheet.getByText('휴무')).toBeTruthy();
+    expect(sheet.getByText('전날 영업 · 2026-12-19 01:00 기준')).toBeTruthy();
     expect(sheet.getByText('2026-12-20: 휴무')).toBeTruthy();
     expect(sheet.getByText('야간 운영')).toBeTruthy();
     expect(sheet.queryByText('매일 09:00~18:00')).toBeNull();
     expect(sheet.getAllByText(/한국 여행 지도/).length).toBeGreaterThan(0);
+  });
+
+  it('시트를 바로 다시 열어도 조회 시각이 있는 장소 카드는 다시 읽는다', async () => {
+    server.nightHours = true;
+    renderScreen();
+    const open = async () =>
+      fireEvent.click(await screen.findByRole('button', { name: 'marker 경포대' }));
+    await open();
+    await screen.findByText('전날 영업 · 2026-12-19 01:00 기준');
+    const calls = () => server.paths.filter((path) => path.endsWith('/detail-card')).length;
+    const before = calls();
+    fireEvent.click(
+      within(screen.getByTestId('place-sheet')).getByRole('button', { name: '닫기' }),
+    );
+    await waitFor(() => expect(screen.queryByTestId('place-sheet')).toBeNull());
+    server.nightHours = false;
+    await open();
+    await waitFor(() => expect(calls()).toBeGreaterThan(before));
+    await waitFor(() => expect(screen.queryByText('전날 영업 · 2026-12-19 01:00 기준')).toBeNull());
   });
 
   it('영업 정보: 저장된 전화가 있으면 카카오를 부르지 않고, 없으면 카카오 전화를 출처와 함께 보인다', async () => {

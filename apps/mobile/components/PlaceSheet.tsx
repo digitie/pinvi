@@ -241,7 +241,22 @@ function SheetSummary({
             <TemporarilyClosedBadge asOf={closure.asOf} testID="place-sheet-closed" />
           ) : null}
           <WeatherBadge card={card} />
-          {todayHours ? (
+          {todayHours && hours ? (
+            <View className="shrink gap-0.5">
+              <View className="flex-row items-center gap-1.5">
+                {hours.active && (
+                  <View accessible={false} className="h-2 w-2 rounded-full bg-primary" />
+                )}
+                <Text
+                  className="shrink text-xs font-semibold text-ink"
+                  testID="place-sheet-today-hours"
+                >
+                  {todayHours}
+                </Text>
+              </View>
+              <Text className="text-xs text-muted tabular-nums">{hours.asOf}</Text>
+            </View>
+          ) : todayHours ? (
             <Text className="text-xs text-body" testID="place-sheet-today-hours">
               {todayHours}
             </Text>
@@ -463,10 +478,42 @@ function HoursContent({
   else body = hours ? null : <Muted>확인된 영업 정보가 없습니다.</Muted>;
   return (
     <View className="gap-2">
-      {hours?.groups.map(({ label, lines }) => (
-        <DetailRow key={label} label={label}>
-          <Text className="text-sm text-body">{lines.join('\n')}</Text>
+      {hours && hours.week.length > 0 && (
+        <DetailRow label="주간 영업시간">
+          {hours.week.map(({ day, text, today, timed }) => (
+            <View
+              key={day || text}
+              className={`flex-row items-center gap-2 rounded-sm px-2 py-1 ${today ? 'bg-primary/5' : ''}`}
+            >
+              <View className="w-20 flex-row items-center gap-1.5">
+                <Text className={today ? 'text-sm font-semibold text-ink' : 'text-sm text-body'}>
+                  {day}
+                </Text>
+                {today && (
+                  <Text className="rounded-full bg-primary/10 px-1.5 py-0.5 text-xs font-semibold text-ink">
+                    오늘
+                  </Text>
+                )}
+              </View>
+              <Text
+                className={
+                  timed
+                    ? 'flex-1 text-right text-sm font-semibold text-ink tabular-nums'
+                    : 'flex-1 text-right text-sm text-muted'
+                }
+              >
+                {text}
+              </Text>
+            </View>
+          ))}
         </DetailRow>
+      )}
+      {hours?.groups.map(({ label, lines }) => (
+        <View key={label} className="border-t border-hairline pt-2">
+          <DetailRow label={label}>
+            <Text className="text-sm text-body">{lines.join('\n')}</Text>
+          </DetailRow>
+        </View>
       ))}
       {hours && <Muted>{hours.source}</Muted>}
       {body}

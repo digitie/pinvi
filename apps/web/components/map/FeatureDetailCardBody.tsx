@@ -1,5 +1,7 @@
 'use client';
 
+import { useCardHours } from '@/lib/useCardHours';
+
 import { withOccurrenceKeys } from '@/lib/occurrenceKeys';
 import { EXTERNAL_PROVIDER_LABEL } from '@/lib/sourceAttributionLabels';
 import type { ContainingArea, ExternalEnrichment, FeatureDetailCard } from '@pinvi/schemas';
@@ -22,7 +24,6 @@ import { VisitGuide } from '@/components/map/VisitGuide';
 import { WikipediaIntroduction } from '@/components/map/WikipediaIntroduction';
 import {
   cardIntroduction,
-  cardHours,
   cardTemporarilyClosed,
   cardVisitGuide,
   closureAsOfLabel,
@@ -63,14 +64,23 @@ function CardWikipedia({
  * 분류 줄 — 표시용 분류 이름과, 원천(고캠핑)이 밝힌 휴장이면 "현재 휴장" 배지(ADR-085). 기간·사유는 이용 안내 휴무 줄
  * 원문이 맡는다. 둘 다 없으면 줄이 없다.
  */
-function CategoryLine({ card, testId }: { card: FeatureDetailCard; testId: string }) {
+function CategoryLine({
+  card,
+  testId,
+  headerCategory,
+}: {
+  card: FeatureDetailCard;
+  testId: string;
+  headerCategory?: string | null;
+}) {
   const closed = cardTemporarilyClosed(card);
-  if (!card.category_label && !closed) return null;
+  const label = headerCategory === card.category_label ? null : card.category_label;
+  if (!label && !closed) return null;
   return (
     <div className="flex flex-wrap items-center gap-2">
-      {card.category_label && (
+      {label && (
         <p className="text-xs font-medium text-muted" data-testid={`${testId}-category`}>
-          {card.category_label}
+          {label}
         </p>
       )}
       {closed && (
@@ -86,6 +96,7 @@ function CategoryLine({ card, testId }: { card: FeatureDetailCard; testId: strin
  * 컴포넌트(데이터 로딩은 `useFeatureDetailCard`가 담당).
  */
 export interface FeatureDetailCardBodyProps {
+  headerCategory?: string | null;
   card: FeatureDetailCard;
   /** enrichment(providers) 요청이 이미 걸렸는지 — true면 결과/로딩을 보여준다. */
   enrichmentRequested?: boolean;
@@ -110,7 +121,7 @@ function Row({
       <span className="mt-0.5 shrink-0 text-muted" aria-hidden="true">
         {icon}
       </span>
-      <span className="min-w-0">{children}</span>
+      <span className="min-w-0 flex-1">{children}</span>
     </div>
   );
 }
@@ -161,6 +172,7 @@ export function FeatureDetailCardBody(...args: Parameters<typeof useFeatureDetai
 
 function useFeatureDetailCardBodyModel({
   card,
+  headerCategory,
   enrichmentRequested = false,
   enriching = false,
   onLoadEnrichment,
@@ -168,6 +180,7 @@ function useFeatureDetailCardBodyModel({
 }: FeatureDetailCardBodyProps) {
   return {
     renderBranch: 'render0' as const,
+    headerCategory,
     card,
     enriching,
     enrichmentRequested,
@@ -210,7 +223,7 @@ function FeatureDetailCardBodyView0Part0({
           일부 상세 정보를 불러오지 못했습니다.
         </p>
       )}
-      <CategoryLine card={card} testId={testId} />
+      <CategoryLine headerCategory={viewModel.headerCategory} card={card} testId={testId} />
       {/* 출처 소개(원본 이미지·소개문·출처/공공누리 표시) — place·축제(event)만, 값이 없으면 블록이 없다. */}
       {introduction && (
         <SourceIntroduction introduction={introduction} testId={`${testId}-introduction`} />
@@ -343,7 +356,7 @@ function PlaceFacts({
   card: Extract<FeatureDetailCard, { kind: 'place' }>;
   testId: string;
 }) {
-  const hours = cardHours(card);
+  const hours = useCardHours(card);
   return (
     <>
       {card.phone && (

@@ -1,12 +1,14 @@
 'use client';
 
+import { useCardHours } from '@/lib/useCardHours';
+
 import { SourceIntroduction } from '@/components/map/SourceIntroduction';
 import { TemporarilyClosedBadge } from '@/components/map/TemporarilyClosedBadge';
 import { VisitGuide } from '@/components/map/VisitGuide';
 import { WikipediaIntroduction } from '@/components/map/WikipediaIntroduction';
 import { PoiWeatherBadge } from '@/components/weather/WeatherBadge';
 import { WeatherForecastBody } from '@/components/weather/WeatherForecastPopup';
-import { PlaceHours } from '@/components/map/PlaceHours';
+import { HoursHeadline, PlaceHours } from '@/components/map/PlaceHours';
 import { useFeatureDetailCard } from '@/lib/useFeatureDetailCard';
 import { buildMapLinks, openMapLink, type MapLink } from '@/lib/mapLinks';
 import {
@@ -31,7 +33,6 @@ import {
   hasAnyPlaceDetail,
   placeDetailsSourceLine,
   telHref,
-  cardHours,
   type CardHours,
   remainingPlaceDetails,
   todayHoursLine,
@@ -360,6 +361,7 @@ function PanelSummary({
   poi,
   name,
   todayHours,
+  hours,
   alerts,
   closure,
 }: {
@@ -367,6 +369,7 @@ function PanelSummary({
   poi: TripViewPoi;
   name: string;
   todayHours: string | null;
+  hours: CardHours | null;
   alerts: WeatherAlert[];
   /** 원천(고캠핑)이 밝힌 휴장(ADR-085) — 요약에 "현재 휴장" 배지(+ 기준일). 휴장이 아니면 null. */
   closure: { asOf: string | null } | null;
@@ -386,7 +389,7 @@ function PanelSummary({
         {todayHours && (
           <span className="inline-flex items-center gap-1" data-testid="place-info-today-hours">
             <Clock className="h-3.5 w-3.5 text-muted" aria-hidden="true" />
-            {todayHours}
+            {hours ? <HoursHeadline hours={hours} /> : todayHours}
           </span>
         )}
       </div>
@@ -507,7 +510,7 @@ export function PlaceInfoPanel({
   );
   // 출처 소개(소개문·원본 이미지)·이용 안내는 지도 상세 카드와 같은 서버 투영을 읽는다 — 저장하지 않는다.
   const { card: featureCard } = useFeatureDetailCard(poi.feature_id);
-  const hours = cardHours(featureCard);
+  const hours = useCardHours(featureCard);
   const todayHours = hours
     ? hours.headline
     : details && !cardTemporarilyClosed(featureCard)
@@ -623,6 +626,7 @@ export function PlaceInfoPanel({
           poi={poi}
           name={name}
           todayHours={todayHours}
+          hours={hours}
           alerts={alerts}
           closure={
             cardTemporarilyClosed(featureCard) ? { asOf: closureAsOfLabel(featureCard) } : null

@@ -494,5 +494,7 @@ it('팝업은 주간 휴무보다 조회 시점의 야간 영업을 먼저 보�
       now={NOW}
     />,
   );
-  expect(screen.getByTestId('feature-popup-schedule')).toHaveTextContent('전날 영업 · 02:00까지');
+  expect(screen.getByTestId('feature-popup-schedule')).toHaveTextContent(
+    '조회 당시 영업 중 · 02:00까지',
+  );
 });

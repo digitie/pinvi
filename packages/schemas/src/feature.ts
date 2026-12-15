@@ -526,10 +526,14 @@ export type TransportRef = z.infer<typeof TransportRefSchema>;
 
 // 장소 현지 시각의 조회 결과다. 클라이언트에서 영업일이나 마감 경계를 다시 계산하지 않는다.
 const placeHoursSummary = z.object({
+  as_of_ms: z.number().int().optional(),
   as_of: z.string().regex(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/),
   status: z.enum(['open', 'closed', 'unknown']),
   text: z.string(),
-  carry_until: z.string().regex(/^\d{2}:\d{2}$/).nullable(),
+  carry_until: z
+    .string()
+    .regex(/^\d{2}:\d{2}$/)
+    .nullable(),
   week: z.array(z.string()),
   exceptions: z.array(z.string()),
   source_text: z.array(z.string()),

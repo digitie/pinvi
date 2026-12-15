@@ -54,6 +54,7 @@ export function FeatureDetailModalController({
       {card && (
         <FeatureDetailCardBody
           card={card}
+          headerCategory={card.kind === 'place' && card.hours_summary ? card.category_label : null}
           enrichmentRequested={enrichmentRequested}
           enriching={loading && enrichmentRequested}
           onLoadEnrichment={() => setProviders(ENRICH_PROVIDERS)}

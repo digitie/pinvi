@@ -21,22 +21,44 @@ const SOURCE_LABELS: Record<string, string> = {
 const WEEKDAYS = ['일요일', '월요일', '화요일', '수요일', '목요일', '금요일', '토요일'];
 
 /** 지도·여행 화면이 같은 조회 결과를 쓴다. 상태 시각과 시간표의 영업일은 다를 수 있다. */
-export function cardHours(card: FeatureDetailCard | null | undefined) {
+export function cardHours(card: FeatureDetailCard | null | undefined, fresh: boolean) {
   if (card?.kind !== 'place' || !card.hours_summary) return null;
   const hours = card.hours_summary;
   const status = { open: '영업 중', closed: '영업 외 시간', unknown: '영업 여부 미확인' }[
     hours.status
   ];
-  const schedule = hours.carry_until ? `전날 영업 · ${hours.carry_until}까지` : hours.text;
+  const schedule = hours.carry_until ? `${hours.carry_until}까지` : hours.text;
+  const historical = !fresh && hours.status !== 'unknown';
+  const title = historical ? `조회 당시 ${status}` : status;
   const headline = cardTemporarilyClosed(card)
     ? null
-    : `${status} · ${schedule} (${hours.as_of} 기준)`;
+    : hours.status === 'unknown'
+      ? title
+      : `${title} · ${schedule}`;
+  const localDay = WEEKDAYS[new Date(hours.as_of.slice(0, 10)).getUTCDay()];
+  const week = hours.week.map((line) => {
+    const split = line.indexOf(': ');
+    const day = split < 0 ? '' : line.slice(0, split);
+    const text = split < 0 ? line : line.slice(split + 2);
+    return {
+      day,
+      text,
+      today: fresh && day === localDay,
+      timed: text.includes('~') || text === '24시간',
+    };
+  });
   const groups = [
-    { label: '주간 영업시간', lines: hours.week },
     { label: '예외일', lines: hours.exceptions },
     { label: '원문', lines: hours.source_text },
   ].filter((group) => group.lines.length > 0);
-  return { headline, groups, source: `출처: ${SOURCE_LABELS.kor_travel_map}` };
+  return {
+    headline,
+    active: fresh && hours.status === 'open',
+    asOf: `${hours.carry_until ? '전날 영업 · ' : ''}${hours.as_of} 기준`,
+    week,
+    groups,
+    source: `출처: ${SOURCE_LABELS.kor_travel_map}`,
+  };
 }
 
 export type CardHours = NonNullable<ReturnType<typeof cardHours>>;
