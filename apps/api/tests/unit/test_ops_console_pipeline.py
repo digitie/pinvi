@@ -7,12 +7,13 @@ import json
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, Mock, call
 
 import httpx
 import pytest
 from kortravelcommon.ops.action_handler import ActionAccess
-from kortravelcommon.ops.dagster_bridge import DagsterUnavailable
+from kortravelcommon.ops.cursor import CursorCodec
+from kortravelcommon.ops.dagster_bridge import BridgeRun, DagsterUnavailable, DeferBridgeRun
 from kortravelcommon.ops.models import OpsActionRequest, OpsActionTarget, OpsAllowedAction
 from pydantic import SecretStr
 
@@ -297,19 +298,225 @@ def test_scope_injection_overrides_caller_location() -> None:
     }
 
 
-def test_run_in_scope_drops_other_locations() -> None:
-    mine = {
-        "repositoryOrigin": {"repositoryLocationName": LOCATION, "repositoryName": "__repository__"}
+def _node(run_id: str, repository: str = "__repository__") -> dict[str, Any]:
+    return {
+        "__typename": "Run",
+        "runId": run_id,
+        "jobName": "pinvi_job",
+        "status": "FAILURE",
+        "repositoryOrigin": {"repositoryLocationName": LOCATION, "repositoryName": repository},
     }
-    other = {
-        "repositoryOrigin": {
-            "repositoryLocationName": "kor_travel_map",
-            "repositoryName": "__repository__",
+
+
+async def test_mixed_runs_filter_before_join_and_keep_raw_cursor(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    mine = _node("mine")
+    other = _node("other")
+    other["repositoryOrigin"]["repositoryLocationName"] = "kor_travel_map"
+    foreign = _node("foreign", "other")
+    rows = [mine, other, foreign, _node("next")]
+    data = {"runsOrError": {"__typename": "Runs", "results": rows}}
+    assert pipe._runs(data) == [mine, rows[-1]]
+    assert not ops_dagster.run_in_scope({})
+    assert not ops_dagster.run_in_scope(_node(""))
+    codec = Mock()
+    codec.encode.return_value = "signed"
+    signatures = AsyncMock(return_value={})
+    monkeypatch.setattr(pipe, "dagster", AsyncMock(return_value=data))
+    monkeypatch.setattr(pipe, "_live", AsyncMock(return_value=("cursor", "ledger")))
+    monkeypatch.setattr(pipe, "_summary_signatures", signatures)
+    monkeypatch.setattr(pipe, "cursor_codec", lambda: codec)
+    result = await pipe.list_runs(
+        job_key=None,
+        status=None,
+        signature=None,
+        started_from=None,
+        started_to=None,
+        page_size=3,
+        cursor=None,
+    )
+    assert [item.run_id for item in result.data] == ["mine"]
+    signatures.assert_awaited_once_with(["mine"])
+    assert result.next_cursor == "signed"
+    assert codec.encode.call_args.kwargs["key"] == "foreign"
+
+
+async def _events() -> Any:
+    return await pipe.run_events(
+        "mine", min_level=None, step_key=None, errors_only=False, page_size=10, cursor=None
+    )
+
+
+@pytest.mark.parametrize("node", [_node("mine", "other"), _node("swapped"), _node("")])
+async def test_unowned_detail_stops_followup_reads_and_actions(
+    monkeypatch: pytest.MonkeyPatch, node: dict[str, Any]
+) -> None:
+    graphql = AsyncMock()
+    graphql.execute.return_value = {"runOrError": node}
+    monkeypatch.setattr(pipe, "dagster", graphql.execute)
+    monkeypatch.setattr(pipe, "_live", AsyncMock(return_value=("cursor", "ledger")))
+    mutate = AsyncMock()
+    monkeypatch.setattr(actions, "_mutate", mutate)
+    with pytest.raises(pipe.NotFound):
+        await pipe.run_detail("mine", caller=_caller(ADMIN), include_text=True)
+    with pytest.raises(pipe.NotFound):
+        await _events()
+    with pytest.raises(pipe.NotFound):
+        await pipe.run_stall("mine")
+    ctx = actions._Ctx("owner", "key", None, "run.cancel", "mine", None)
+    with pytest.raises(pipe.NotFound):
+        await actions._terminate(ctx, force=False)
+    ctx.action = "run.reexecute"
+    with pytest.raises(pipe.NotFound):
+        await actions._reexecute_locked(ctx)
+    assert await ops_failures.fetch_run(graphql, "mine") is None
+    assert graphql.execute.await_args_list == [call("KtOpsRunDetail", {"runId": "mine"})] * 6
+    mutate.assert_not_awaited()
+
+
+def _page(cursor: str, *events: dict[str, Any], more: bool = True) -> dict[str, Any]:
+    return {
+        "logsForRun": {
+            "__typename": "EventConnection",
+            "events": list(events),
+            "hasMore": more,
+            "cursor": cursor,
         }
     }
-    assert ops_dagster.run_in_scope(mine)
-    assert not ops_dagster.run_in_scope(other)
-    assert not ops_dagster.run_in_scope({})
+
+
+async def test_filtered_event_pages_keep_position_and_signed_scope(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    codec = CursorCodec({"test": b"x" * 32}, "test")
+    monkeypatch.setattr(pipe, "cursor_codec", lambda: codec)
+    detail = {"runOrError": _node("mine")}
+    low = dict(_step_failure("a"), level="DEBUG")
+    failed = dict(_step_failure("b"), level="INFO")
+    excluded = _step_failure("other")
+    read = AsyncMock(
+        side_effect=[
+            detail,
+            *[_page(str(i), low, excluded) for i in range(5)],
+            detail,
+            _page("5", low),
+            _page("5", excluded, failed, failed, more=False),
+        ]
+    )
+    monkeypatch.setattr(pipe, "dagster", read)
+
+    async def query(
+        cursor: str | None, run: str = "mine", steps: tuple[str, ...] = ("a", "b")
+    ) -> Any:
+        return await pipe.run_events(
+            run,
+            min_level="INFO",
+            step_key=steps,
+            errors_only=True,
+            page_size=3,
+            cursor=cursor,
+        )
+
+    first = await query(None, steps=("b", "a", "b"))
+    assert not first.data and first.next_cursor and first.next_cursor != "4"
+    assert read.await_count == 6
+    with pytest.raises(pipe.BadQuery):
+        await query(first.next_cursor, run="other")
+    with pytest.raises(pipe.BadQuery):
+        await query(first.next_cursor, steps=("b",))
+    assert read.await_count == 6
+    last = await query(first.next_cursor)
+    assert last.next_cursor is None
+    assert [item.log_id for item in last.data] == [f"mine:{pipe._digest('5')}:{i}" for i in (1, 2)]
+    assert [
+        c.args[1]["afterCursor"] for c in read.await_args_list if c.args[0] == "KtOpsRunLogs"
+    ] == [None, "0", "1", "2", "3", "4", "5"]
+
+
+@pytest.mark.parametrize("positions", [("A", "A"), ("A", "B", "A")])
+async def test_event_cursor_cycle_stops_immediately(
+    monkeypatch: pytest.MonkeyPatch, positions: tuple[str, ...]
+) -> None:
+    read = AsyncMock(side_effect=[{"runOrError": _node("mine")}, *map(_page, positions)])
+    monkeypatch.setattr(pipe, "dagster", read)
+    with pytest.raises(pipe.SourceDown, match="RUN_EVENTS_CURSOR_UNAVAILABLE"):
+        await _events()
+    assert read.await_count == len(positions) + 1
+
+
+async def test_event_cursor_limit_applies_after_signing(monkeypatch: pytest.MonkeyPatch) -> None:
+    codec = CursorCodec({"test": b"x" * 32}, "test")
+    position = "a" * 1500
+    assert len(codec.encode(kind="dagster.events", fingerprint="0" * 16, key=position)) > 2048
+    monkeypatch.setattr(pipe, "cursor_codec", lambda: codec)
+    read = AsyncMock(
+        side_effect=[{"runOrError": _node("mine")}, _page(position, _step_failure("a"))]
+    )
+    monkeypatch.setattr(pipe, "dagster", read)
+    with pytest.raises(pipe.SourceDown, match="RUN_EVENTS_CURSOR_UNAVAILABLE"):
+        await _events()
+    assert read.await_count == 2
+
+
+async def test_event_id_must_match_detail(monkeypatch: pytest.MonkeyPatch) -> None:
+    events = [dict(_step_failure(key), runId=key) for key in ("foreign", "mine")]
+    logs = {"logsForRun": {"__typename": "EventConnection", "events": events, "hasMore": False}}
+    graphql = AsyncMock()
+    graphql.execute.side_effect = [{"runOrError": _node("mine")}, logs, logs]
+    monkeypatch.setattr(pipe, "dagster", graphql.execute)
+    assert [item.step_key for item in (await _events()).data] == ["mine"]
+    assert await ops_failures.fetch_failure_events(graphql, "mine") == [events[1]]
+
+
+@pytest.mark.parametrize(
+    ("node", "owned"),
+    [(_node("mine"), True), (_node("mine", "other"), False), (_node("swapped"), False)],
+)
+async def test_bridge_checks_stored_run_via_registry(node: dict[str, Any], owned: bool) -> None:
+    graphql = AsyncMock()
+    graphql.execute.return_value = {"pipelineRunOrError": node}
+    bridge = ops_console_bridge.build_bridge(graphql)
+    assert await bridge._owns_stored_run("mine", f"{LOCATION}:pinvi_job") is owned
+    graphql.execute.assert_awaited_once_with("KtOpsBridgeRunScope", {"runId": "mine"})
+    document, variables = ops_dagster.prepare(*graphql.execute.await_args.args)
+    assert "repositoryName" in document and variables == {"runId": "mine"}
+
+
+@pytest.mark.parametrize(
+    "node",
+    [
+        {"__typename": "RunNotFoundError"},
+        _node("swapped"),
+        _node("mine", "other"),
+        dict(_node("mine"), jobName="other"),
+        dict(
+            _node("mine"),
+            repositoryOrigin={
+                "repositoryLocationName": "other",
+                "repositoryName": "__repository__",
+            },
+        ),
+    ],
+)
+async def test_bridge_defers_unowned_terminal_detail(node: dict[str, Any]) -> None:
+    graphql = AsyncMock()
+    graphql.execute.return_value = {"runOrError": node}
+    bridge = ops_console_bridge.build_bridge(graphql)
+    run = BridgeRun("mine", LOCATION, "pinvi_job", "FAILURE", None, None, None)
+    with pytest.raises(DeferBridgeRun):
+        await bridge._prepare_finished(run, "final")
+    graphql.execute.assert_awaited_once_with("KtOpsRunDetail", {"runId": "mine"})
+    assert not bridge._alerts
+
+
+async def test_bridge_propagates_terminal_service_error() -> None:
+    graphql = AsyncMock()
+    graphql.execute.return_value = {"runOrError": {"__typename": "PythonError"}}
+    bridge = ops_console_bridge.build_bridge(graphql)
+    run = BridgeRun("mine", LOCATION, "pinvi_job", "FAILURE", None, None, None)
+    with pytest.raises(DagsterUnavailable, match="PythonError"):
+        await bridge._prepare_finished(run, "final")
 
 
 async def test_executor_sends_named_operation_and_maps_errors() -> None:
@@ -390,6 +597,22 @@ def _validate(action: str, kind: str, target: str = "5f0c1a2b-9999", **kw: Any) 
             422,
             "PARAMS_INVALID",
         ),
+        ("failure.ack", "failure", {"params": {"other": 1}}, 422, "TARGET_INVALID"),
+        ("failure.ack", "signature", {"params": {"memo": None, "other": 1}}, 422, "PARAMS_INVALID"),
+        (
+            "failure.mute",
+            "signature",
+            {"reason": "공공 API 점검", "params": {"hours": True}},
+            422,
+            "PARAMS_INVALID",
+        ),
+        (
+            "failure.ack",
+            "signature",
+            {"roles": frozenset(), "params": {"other": 1}},
+            403,
+            "FORBIDDEN",
+        ),
         ("failure.ack", "signature", {"params": {"memo": "x" * 501}}, 422, "PARAMS_INVALID"),
         ("failure.ack", "signature", {"params": {"other": 1}}, 422, "PARAMS_INVALID"),
         ("schedule.start", "schedule", {"dry_run": True}, 422, "DRY_RUN_UNSUPPORTED"),
@@ -402,6 +625,32 @@ def test_action_validation_rejections(
     with pytest.raises(actions.Rejected) as caught:
         _validate(action, kind, **kw)
     assert (caught.value.status, caught.value.code) == (status, code)
+
+
+@pytest.mark.parametrize(
+    ("action", "params", "execution"),
+    [
+        ("failure.ack", {}, {}),
+        ("failure.ack", {"memo": None}, {}),
+        ("failure.ack", {"memo": "가" * 500}, {"memo": "가" * 500}),
+        ("failure.mute", {}, {"hours": 24}),
+        ("failure.mute", {"hours": 1}, {"hours": 1}),
+        ("failure.mute", {"hours": 168}, {"hours": 168}),
+    ],
+)
+def test_failure_alias_preserves_fingerprint(
+    action: str, params: dict[str, Any], execution: dict[str, Any]
+) -> None:
+    req = OpsActionRequest(
+        action=action,
+        target=OpsActionTarget(kind="signature", id="test"),
+        params=params,
+        reason="공급자 점검 중",
+    )
+    before = actions.redacted_body(req)
+    assert actions.validate(_caller(OPERATOR), req)[1] == execution
+    assert actions.redacted_body(req) == before
+    assert req.params == params and req.target.kind == "signature"
 
 
 def test_action_validation_accepts_and_normalizes_params() -> None:

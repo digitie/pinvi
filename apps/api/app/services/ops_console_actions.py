@@ -35,7 +35,7 @@ from kortravelcommon.ops.actions import (
 )
 from kortravelcommon.ops.dagster_actions import DAGSTER_TARGETS, validate_dagster_action
 from kortravelcommon.ops.events import emit_events
-from kortravelcommon.ops.failure_actions import FAILURE_TARGETS, validate_failure_action
+from kortravelcommon.ops.failure_actions import FAILURE_TARGETS, validate_failure_alias
 from kortravelcommon.ops.models import OpsActionRequest
 from sqlalchemy import text
 
@@ -172,13 +172,12 @@ def validate(caller: ActionAccess, req: OpsActionRequest) -> tuple[int, dict[str
         raise Rejected(422, code)
     params = dict(req.params)
     if req.action in FAILURE_TARGETS:
-        # 외부 계약과 원장 지문은 signature 그대로 두고 공용 검증에만 대상을 변환한다.
+        error = validate_failure_alias(req, expected_kind="signature")
+        # 원장 지문은 원문을 유지하고 실행용 사본만 정규화한다.
         if req.action == "failure.ack" and params.get("memo") is None:
             params.pop("memo", None)
         if req.action == "failure.mute":
             params.setdefault("hours", MUTE_DEFAULT_HOURS)
-        target = req.target.model_copy(update={"kind": FAILURE_TARGETS[req.action]})
-        error = validate_failure_action(req.model_copy(update={"target": target, "params": params}))
     elif req.target.kind == "run":
         # PinVi는 UUID 이외의 기존 실행 식별자도 위치·저장소 조회로 검증한다.
         error = "BAD_PARAMS" if params else None

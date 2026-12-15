@@ -6,7 +6,7 @@
 - **scope 주입**: operation마다 주입기가 PinVi `(code_location, repository)`를 변수에 **덮어쓴다**(호출자가 준 selector·
   tag는 무시된다). 응답의 run은 `repositoryOrigin`이 PinVi 위치가 아니면 호출자가 버린다(`run_in_scope`).
   PinVi가 자체 instance를 쓰든 공유 webserver에 실리든 같은 결과다.
-- common 브리지의 두 operation(`KtOpsRunsUpdatedSince`·`KtOpsRunEvents`)도 같은 레지스트리로 보낸다.
+- common 브리지의 세 operation(`KtOpsRunsUpdatedSince`·`KtOpsBridgeRunScope`·`KtOpsRunEvents`)도 같은 레지스트리로 보낸다.
 - 전송: common `bounded_request`(응답 4 MiB·전체 10초·redirect 금지), 연결은 lifespan 수명의 `httpx.AsyncClient` 하나.
   REST·동작 경로의 호출은 운영 호출 로그(`ops_call_log`)에 남기고, 2~5초 주기 브리지 polling은 남기지 않는다(부피).
 - native Dagster webserver에는 `launchIdempotentRun`(common `dagster_webserver` 확장)이 없다. 재실행은 native
@@ -21,6 +21,7 @@ from dataclasses import dataclass
 from typing import Any
 
 import httpx
+from kortravelcommon.dagster_run_scope import matches_run
 from kortravelcommon.http import bounded_request
 from kortravelcommon.ops.calllog import CallSink
 from kortravelcommon.ops.dagster_bridge import OPERATIONS as BRIDGE_OPERATIONS
@@ -166,7 +167,7 @@ query KtOpsRunLogs($runId: ID!, $afterCursor: String, $limit: Int) {
       hasMore
       events {
         __typename
-        ... on MessageEvent { message timestamp level stepKey eventType }
+        ... on MessageEvent { runId message timestamp level stepKey eventType }
         ... on ExecutionStepFailureEvent {
           error { ...KtOpsError cause { ...KtOpsError cause { ...KtOpsError cause { ...KtOpsError } } } }
         }
@@ -317,6 +318,7 @@ class Operation:
 
 REGISTRY: Mapping[str, Operation] = {
     "KtOpsRunsUpdatedSince": Operation(BRIDGE_OPERATIONS["KtOpsRunsUpdatedSince"], _scoped_filter),
+    "KtOpsBridgeRunScope": Operation(BRIDGE_OPERATIONS["KtOpsBridgeRunScope"], _as_is),
     "KtOpsRunEvents": Operation(BRIDGE_OPERATIONS["KtOpsRunEvents"], _as_is),
     "KtOpsLocation": Operation(OPS_DAGSTER_DOCUMENTS["KtOpsLocation"], _location),
     "KtOpsRuns": Operation(OPS_DAGSTER_DOCUMENTS["KtOpsRuns"], _scoped_filter),
@@ -341,15 +343,13 @@ def prepare(operation: str, variables: Mapping[str, Any]) -> tuple[str, dict[str
     return entry.document, entry.inject(dict(variables))
 
 
-def run_in_scope(run: Mapping[str, Any] | None) -> bool:
-    """GraphQL run(`repositoryOrigin` 포함)이 PinVi 위치·저장소의 것인가."""
-    if not isinstance(run, Mapping):
-        return False
-    origin = run.get("repositoryOrigin")
-    return (
-        isinstance(origin, Mapping)
-        and origin.get("repositoryLocationName") == location_name()
-        and origin.get("repositoryName") == PINVI_DAGSTER_REPOSITORY_NAME
+def run_in_scope(run: object, *, expected_run_id: str | None = None) -> bool:
+    """목록은 PinVi 위치·저장소를, 단건은 요청한 실행 ID까지 확인한다."""
+    return matches_run(
+        run,
+        location=location_name(),
+        repository=PINVI_DAGSTER_REPOSITORY_NAME,
+        expected_run_id=expected_run_id,
     )
 
 

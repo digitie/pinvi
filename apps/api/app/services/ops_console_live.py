@@ -19,7 +19,7 @@ from typing import Annotated, Any, cast
 from urllib.parse import urlsplit
 
 from fastapi import Depends, FastAPI
-from kortravelcommon.ops.live import DEFAULT_TOPICS, LiveHub, Principal, build_live_router
+from kortravelcommon.ops.live import LiveHub, Principal, build_live_router
 
 from app.core.config import settings
 from app.core.ops_console import APP_NAME, SCHEMA
@@ -79,10 +79,6 @@ class _HubProxy:
 
 hub_proxy = _HubProxy()
 live_router = build_live_router(cast(LiveHub, hub_proxy), authenticate=ops_principal)
-
-
-def topic_names(scopes: frozenset[str]) -> list[str]:
-    return sorted(spec.name for spec in DEFAULT_TOPICS if spec.permits(scopes))
 
 
 @asynccontextmanager

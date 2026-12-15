@@ -24,7 +24,13 @@ from typing import Any
 
 import httpx
 from fastapi import FastAPI
-from kortravelcommon.ops.dagster_bridge import BridgeRun, BridgeStats, DagsterBridge, Fenced
+from kortravelcommon.ops.dagster_bridge import (
+    BridgeRun,
+    BridgeStats,
+    DagsterBridge,
+    DeferBridgeRun,
+    Fenced,
+)
 from kortravelcommon.ops.events import emit_events
 from kortravelcommon.ops.models import to_kst_iso
 from sqlalchemy import text
@@ -36,6 +42,7 @@ from app.core.ops_console import LEDGER, OPS_REDACTOR, SCHEMA, call_sink
 from app.db import session as db_session
 from app.db.session import SESSION_TIMEOUT_SERVER_SETTINGS
 from app.services import ops_dagster, ops_failures
+from app.services.admin_etl import PINVI_DAGSTER_REPOSITORY_NAME
 from app.services.ops_console_live import hub_proxy
 
 _log = logging.getLogger("pinvi.ops_console.bridge")
@@ -43,66 +50,45 @@ _log = logging.getLogger("pinvi.ops_console.bridge")
 INSTIGATOR_INTERVAL_SECONDS = 60.0
 SWEEP_INTERVAL_SECONDS = 60.0
 BRIDGE_SHUTDOWN_SECONDS = 5.0
-TERMINAL_STATUSES = frozenset({"SUCCESS", "FAILURE", "CANCELED"})
 
 
 class PinviDagsterBridge(DagsterBridge):
     """common 브리지 + PinVi 산출(run 요약·서명·경보·instigator·의존성 상태)."""
 
     def __init__(self, **kwargs: Any) -> None:
-        super().__init__(on_run_finished=None, **kwargs)
-        self.on_run_finished = self._record_finished
+        super().__init__(
+            prepare_finished=self._prepare_finished, on_run_finished=self._record_finished, **kwargs
+        )
         self._alerts: list[ops_failures.PendingAlert] = []
         self._dagster_health: str | None = None
         self._instigators: dict[tuple[str, str], tuple[str, str | None]] = {}
         self._next_instigator = 0.0
         self._next_sweep = 0.0
-        self._terminal: dict[str, str] = {}
-        self._observed: dict[str, tuple[dict[str, Any] | None, list[dict[str, Any]]]] = {}
 
-    async def _fetch_runs(self, since: float) -> list[BridgeRun]:
-        runs = await super()._fetch_runs(since)
-        # 로그가 여러 poll에 걸친 종료 run은 updatedAfter 읽기에서 먼저 벗어날 수 있다.
-        async with self.engine.connect() as db:
-            rows = await db.execute(
-                text(
-                    f"SELECT run_id, status FROM {SCHEMA}.ops_bridge_run "  # noqa: S608
-                    "WHERE NOT finished AND status IN ('SUCCESS', 'FAILURE', 'CANCELED')"
-                )
-            )
-            self._terminal = {row.run_id: row.status for row in rows}
-        for run in runs:
-            if run.status in TERMINAL_STATUSES:
-                self._terminal[run.run_id] = run.status
-            else:
-                self._terminal.pop(run.run_id, None)
-        return runs
-
-    async def _fetch_logs(
-        self, run_id: str, cursor: str | None, failure_hint: dict[str, Any] | None = None
-    ) -> tuple[list[dict[str, Any]], str | None, int, bool]:
-        result = await super()._fetch_logs(run_id, cursor, failure_hint)
-        status = self._terminal.get(run_id)
-        if status is not None and not result[3]:
-            # fenced transaction을 열기 전에 상세를 읽으므로 상위 시간 초과가 DB 잠금을 늘리지 않는다.
-            detail = await ops_failures.fetch_run(self.graphql, run_id)
-            failure_events = (
-                await ops_failures.fetch_failure_events(self.graphql, run_id)
-                if detail and status in ("FAILURE", "CANCELED")
-                else []
-            )
-            self._observed[run_id] = (detail, failure_events)
-        return result
+    async def _prepare_finished(self, run: BridgeRun, cursor: str | None) -> dict[str, Any]:
+        # 마지막 로그 페이지 뒤, 트랜잭션 전에 소유권을 재확인한다. 실패 서명은 처음부터 읽는다.
+        detail = await ops_failures.fetch_run(self.graphql, run.run_id)
+        if detail is None or detail.get("jobName") != run.job_name:
+            raise DeferBridgeRun
+        failure_events = (
+            await ops_failures.fetch_failure_events(self.graphql, run.run_id)
+            if run.status in ("FAILURE", "CANCELED")
+            else []
+        )
+        return {"detail": detail, "failure_events": failure_events}
 
     async def _record_finished(self, db: AsyncConnection, run: BridgeRun) -> None:
-        detail, failure_events = self._observed[run.run_id]
-        alert = await ops_failures.record_run_finished(db, run, detail, failure_events)
+        payload = run.terminal_payload
+        if payload is None:
+            raise RuntimeError("종료 실행의 사전 조회 결과가 없습니다.")
+        alert = await ops_failures.record_run_finished(
+            db, run, payload["detail"], payload["failure_events"]
+        )
         if alert is not None:
             self._alerts.append(alert)
 
     async def poll_once(self) -> BridgeStats | None:
         self._alerts = []
-        self._observed.clear()
         try:
             stats = await super().poll_once()
         except Exception as exc:
@@ -110,7 +96,6 @@ class PinviDagsterBridge(DagsterBridge):
             if self.epoch is not None and not isinstance(exc, Fenced):
                 await self._health("unavailable", ops_dagster.unavailable_reason(exc))
             raise
-        self._observed.clear()
         alerts, self._alerts = self._alerts, []
         if stats is None:
             return None
@@ -240,12 +225,14 @@ def leader_engine() -> AsyncEngine:
 def build_bridge(
     graphql: Any, *, engine: AsyncEngine | None = None, leader: AsyncEngine | None = None
 ) -> PinviDagsterBridge:
+    location = ops_dagster.location_name()
     return PinviDagsterBridge(
         engine=engine or db_session.engine,
         leader_engine=leader or leader_engine(),
         cfg=LEDGER,
         graphql=graphql,
-        code_locations=[ops_dagster.location_name()],
+        code_locations=[location],
+        repositories={location: PINVI_DAGSTER_REPOSITORY_NAME},
         hub=hub_proxy.hub,
     )
 

@@ -1,10 +1,10 @@
 """운영 콘솔 Dagster 명명 operation(`KtOps*`)을 **이 lock의 dagster** 스키마로 검증한다.
 
 `apps/api/app/services/ops_dagster.py`의 `OPS_DAGSTER_DOCUMENTS`는 API가 PinVi Dagster에 보내는 GraphQL
-문서 전부다(common ops console §4.10 레지스트리). API 시험은 응답을 흉내 낼 뿐이라 필드·인자·입력 타입이 실제
+앱 전용 문서다(common ops console §4.10 레지스트리). API 시험은 응답을 흉내 낼 뿐이라 필드·인자·입력 타입이 실제
 스키마와 어긋나도 초록이다 — 운영에서 `sources.dagster = unavailable`로만 드러난다. API 환경에는 dagster가
 없으므로 운영 webserver와 같은 lock인 ETL 환경에서 검증한다(`test_admin_probe_graphql_schema.py`와 같은 방식).
-문서는 import하지 않고 소스에서 읽는다.
+앱 문서는 API를 import하지 않고 소스에서 읽고, 브리지 문서는 Common에서 가져온다.
 """
 
 from __future__ import annotations
@@ -13,6 +13,7 @@ import ast
 from pathlib import Path
 
 from graphql import GraphQLSchema, OperationDefinitionNode, parse, validate
+from kortravelcommon.ops.dagster_bridge import OPERATIONS as BRIDGE_OPERATIONS
 
 _REPO_ROOT = Path(__file__).resolve().parents[3]
 _OPS_DAGSTER = _REPO_ROOT / "apps" / "api" / "app" / "services" / "ops_dagster.py"
@@ -32,6 +33,8 @@ def _documents() -> dict[str, str]:
     assert len(found) == 1, f"{_NAME} dict 리터럴을 정확히 하나 찾지 못했다: {_OPS_DAGSTER}"
     documents = ast.literal_eval(found[0])
     assert isinstance(documents, dict) and documents
+    for name in ("KtOpsRunsUpdatedSince", "KtOpsBridgeRunScope", "KtOpsRunEvents"):
+        documents[name] = BRIDGE_OPERATIONS[name]
     return documents
 
 
