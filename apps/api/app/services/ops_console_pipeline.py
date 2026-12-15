@@ -20,9 +20,12 @@ from datetime import UTC, datetime
 from typing import Any
 
 from kortravelcommon.dagster_ops import supports_full_reexecution
+from kortravelcommon.dagster_run_scope import matches_run_events
 from kortravelcommon.ops.action_handler import ActionAccess
 from kortravelcommon.ops.cursor import CursorTampered, query_fingerprint
 from kortravelcommon.ops.dagster_actions import DagsterActions, switch_allowed_actions
+from kortravelcommon.ops.dagster_bridge import DagsterUnavailable, DeferBridgeRun
+from kortravelcommon.ops.dagster_events import EventCursorError, matches_event, next_event_cursor
 from kortravelcommon.ops.log_query import read_log_rows
 from kortravelcommon.ops.models import (
     OpsAllowedAction,
@@ -786,12 +789,14 @@ async def fetch_scoped_run(run_id: str) -> dict[str, Any]:
         data = await dagster("KtOpsRunDetail", {"runId": run_id})
     except _Down as exc:
         raise SourceDown(exc.reason) from exc
-    run = data.get("runOrError") or {}
+    run = data.get("runOrError")
+    if not isinstance(run, dict):
+        raise SourceDown("NO_RESULT")
     if run.get("__typename") == "RunNotFoundError":
         raise NotFound("RUN_NOT_FOUND")
     if run.get("__typename") != "Run":
         raise SourceDown(_typename_code(run.get("__typename")))
-    if not ops_dagster.run_in_scope(run):
+    if not ops_dagster.run_in_scope(run, expected_run_id=run_id):
         raise NotFound("RUN_NOT_FOUND")  # 다른 앱 run은 없는 것과 같다(§4.10)
     return dict(run)
 
@@ -886,6 +891,9 @@ async def run_detail(
             replacement = await has_replacement(run_id)
     except _Down as exc:
         raise SourceDown(exc.reason) from exc
+    except (DeferBridgeRun, DagsterUnavailable) as exc:
+        # 브리지의 실행 보류는 REST에서 부분 결과 없이 조회 실패로 응답한다.
+        raise SourceDown("RUN_EVENTS_INVALID") from exc
     async with db_session.engine.connect() as conn:
         signature = (
             await conn.execute(
@@ -976,30 +984,48 @@ async def run_events(
     await fetch_scoped_run(run_id)
     rank = _LEVELS.index(min_level) if min_level in _LEVELS else 0
     items: list[OpsRunEvent] = []
-    has_more = False
     position = after
+    seen: set[str] = {after} if after is not None else set()
+    allowed_levels = _LEVELS[rank:]
+    steps = frozenset(step_key or ())
     try:
         for _ in range(5):  # 거른 뒤 빈 쪽이 이어지면 몇 쪽 더 읽는다
             data = await dagster(
                 "KtOpsRunLogs", {"runId": run_id, "afterCursor": position, "limit": page_size}
             )
-            conn = data.get("logsForRun") or {}
+            conn = data.get("logsForRun")
+            if not isinstance(conn, Mapping):
+                raise SourceDown("RUN_EVENTS_INVALID")
             if conn.get("__typename") == "RunNotFoundError":
                 raise NotFound("RUN_NOT_FOUND")
             if conn.get("__typename") != "EventConnection":
                 raise SourceDown(_typename_code(conn.get("__typename")))
+            events = conn.get("events")
+            if not isinstance(events, list) or not matches_run_events(events, run_id):
+                raise SourceDown("RUN_EVENTS_INVALID")
             start = position or "0"
-            for i, event in enumerate(conn.get("events") or []):
-                if not isinstance(event, Mapping):
-                    continue
+            position = next_event_cursor(
+                after=position, has_more=conn.get("hasMore"), cursor=conn.get("cursor")
+            )
+            if position is not None:
+                if position in seen:
+                    raise SourceDown("RUN_EVENTS_CURSOR_UNAVAILABLE")
+                seen.add(position)
+            for i, event in enumerate(events):
+                step = event.get("stepKey")
+                if step is not None and not isinstance(step, str):
+                    raise SourceDown("RUN_EVENTS_INVALID")
                 level = str(event.get("level") or "INFO").upper()
                 level = level if level in _LEVELS else "INFO"
                 failed = event.get("__typename") in ("ExecutionStepFailureEvent", "RunFailureEvent")
-                if _LEVELS.index(level) < rank:
-                    continue
-                if step_key and event.get("stepKey") not in step_key:
-                    continue
-                if errors_only and not (failed or level in ("ERROR", "CRITICAL")):
+                if not matches_event(
+                    level=level,
+                    allowed_levels=allowed_levels,
+                    step=step,
+                    steps=steps,
+                    errors_only=errors_only,
+                    failed=failed,
+                ):
                     continue
                 at = ops_failures.ms_ts(event.get("timestamp"))
                 if at is None:
@@ -1010,22 +1036,25 @@ async def run_events(
                         log_id=f"{run_id[:8]}:{_digest(start)}:{i}",
                         at=at,
                         level=level,
-                        step_key=event.get("stepKey"),
+                        step_key=step,
                         event=str(event.get("eventType") or event.get("__typename") or "EVENT"),
                         message=OPS_REDACTOR.redact_text(str(message))[:2048] if message else None,
                     )
                 )
-            position = conn.get("cursor") or position
-            has_more = bool(conn.get("hasMore"))
-            if items or not has_more:
+            if items or position is None:
                 break
+    except EventCursorError as exc:
+        raise SourceDown("RUN_EVENTS_CURSOR_UNAVAILABLE") from exc
     except _Down as exc:
         raise SourceDown(exc.reason) from exc
     next_cursor = (
         cursor_codec().encode(kind="dagster.events", fingerprint=fp, key=position)
-        if has_more and position
+        if position is not None
         else None
     )
+    # 원본 위치가 짧아도 서명·인코딩 뒤 다음 요청의 쿼리 제한을 넘을 수 있다.
+    if next_cursor is not None and len(next_cursor) > 2048:
+        raise SourceDown("RUN_EVENTS_CURSOR_UNAVAILABLE")
     return Result(items, [ok("dagster")], next_cursor=next_cursor)
 
 

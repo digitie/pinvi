@@ -1,10 +1,9 @@
 import { describe, expect, it } from 'vitest';
+import { clusterCountLabel, clusterFlyZoom } from '@kor-travel/ui/map-markers';
 import { CATEGORY_MARKER, paletteHex } from '@pinvi/domain';
 import type { FeaturesInBoundsResponse, PlaceSearchResult } from '@pinvi/schemas';
 import {
   CLUSTER_COLOR,
-  clusterCountLabel,
-  clusterFlyZoom,
   explorePointFromSearch,
   splitServerClusters,
   toExplorePoints,

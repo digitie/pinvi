@@ -13,7 +13,7 @@ import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } fro
 import { FeatureDetailModalController } from '@/components/map/FeatureDetailModalController';
 import { FeaturePopupCard } from '@/components/map/FeaturePopupCard';
 import { FeatureRequestDialog } from '@/components/map/FeatureRequestDialog';
-import { EXPLORE_MARKER_SIZE, ExploreFeatureMarker } from '@/components/map/ExploreFeatureMarker';
+import { ExploreFeatureMarker } from '@/components/map/ExploreFeatureMarker';
 import { MyLocationControl, useMyLocationControl } from '@/components/map/MyLocationControl';
 import { MapSearchBox } from '@/components/map/MapSearchBox';
 import { TransportDetailDialog } from '@/components/map/TransportDetailDialog';
@@ -45,8 +45,8 @@ import {
   MapZoomAnnouncement,
 } from '@/components/map/MapMarkerKeyboard';
 import { useClusterZoomAnnouncement } from '@/lib/useClusterZoomAnnouncement';
+import { clusterFlyZoom } from '@kor-travel/ui/map-markers';
 import {
-  clusterFlyZoom,
   explorePointFromSearch,
   shownPlaceCount,
   splitServerClusters,
@@ -65,7 +65,7 @@ import {
 import { boundsToBbox, clampZoom } from '@/lib/featureBounds';
 import { webLocationAdapter } from '@/lib/locationAdapter';
 import { getLocationConsentState } from '@/lib/locationConsent';
-import { MARKER_Z_BASE, markerZIndex } from '@/lib/markerStacking';
+import { EXPLORE_MARKER_SIZE, MARKER_Z_BASE, markerZIndex } from '@/lib/markerStacking';
 import { viewportSearchBias } from '@/lib/searchBias';
 import { usePopupClearOfOverlays } from '@/lib/popupClearance';
 import { useCloseOnMapDrag } from '@/lib/useCloseOnMapDrag';
@@ -945,6 +945,7 @@ function FeatureMapViewView0({ viewModel }: { viewModel: FeatureMapViewView0Mode
                 }}
               />
               <TransportMarkers
+                onZoomInto={zoomIntoCluster}
                 points={transport.points}
                 selectedId={transport.selectedId}
                 onSelect={openTransportDetail}

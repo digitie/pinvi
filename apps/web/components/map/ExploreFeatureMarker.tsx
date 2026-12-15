@@ -3,13 +3,12 @@
 import { CirclePlaceMarker } from '@/components/map/CirclePlaceMarker';
 import { MakiIcon } from '@/components/map/MakiIcon';
 import type { ExploreMapPoint } from '@/lib/exploreMapPoints';
-import { markerZIndex } from '@/lib/markerStacking';
-
-/** 여행 지도 장소 마커(`TripMapView` TRIP_MAP_MARKER_SIZE/ICON_SIZE)와 같은 원·아이콘 크기. */
-export const EXPLORE_MARKER_SIZE = 33;
-export const EXPLORE_ICON_SIZE = 19.5;
-/** live e2e가 탐색 지도 장소 마커를 찾는 class(여행 지도의 `trip-map-marker`에 대응). */
-export const EXPLORE_MARKER_CLASS = 'explore-map-marker';
+import {
+  EXPLORE_ICON_SIZE,
+  EXPLORE_MARKER_CLASS,
+  EXPLORE_MARKER_SIZE,
+  markerZIndex,
+} from '@/lib/markerStacking';
 
 /**
  * 탐색 지도 장소 마커 — 여행 지도 장소 마커와 **같은 컴포넌트**(`CirclePlaceMarker`)로 같은 모양을 그린다:

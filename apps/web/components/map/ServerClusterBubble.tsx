@@ -7,15 +7,12 @@ import {
   type ClusterPointFeature,
 } from '@/components/map/vworldPrimitives';
 import {
-  CLUSTER_COLOR,
+  MAP_MARKERS,
   clusterBubbleFontSize,
   clusterBubbleText,
   clusterCountLabel,
-  SERVER_CLUSTER_BUBBLE_SIZE,
-  SERVER_CLUSTER_MERGE_MAX_ZOOM,
-  SERVER_CLUSTER_MERGE_RADIUS,
-  sumServerClusterLeaves,
-} from '@/lib/exploreMapPoints';
+} from '@kor-travel/ui/map-markers';
+import { CLUSTER_COLOR, sumServerClusterLeaves } from '@/lib/exploreMapPoints';
 import { MARKER_Z_CLIENT_CLUSTER, serverClusterZIndex } from '@/lib/markerStacking';
 
 /** 묶음 거품 확대 요청 — 자리와 (화면에서 합친 거품이면) 합침이 풀리는 줌. 호출부가 `notifyUserMove` 뒤 `clusterFlyZoom`으로 옮긴다. */
@@ -25,6 +22,7 @@ export type ClusterZoomHandler = (lngLat: [number, number], expansionZoom: numbe
 function ClusterCircle({
   lngLat,
   count,
+  unit,
   zIndex,
   className,
   isCluster,
@@ -32,17 +30,18 @@ function ClusterCircle({
 }: {
   lngLat: [number, number];
   count: number;
+  unit?: '곳' | '건';
   zIndex: number;
   className?: string;
   isCluster?: boolean;
   onClick: () => void;
 }) {
-  const text = clusterBubbleText(count);
+  const text = clusterBubbleText(count, unit);
   return (
     <Marker
       lngLat={lngLat}
       zIndex={zIndex}
-      ariaLabel={`${clusterCountLabel(count)} 묶음 — 눌러 확대`}
+      ariaLabel={`${clusterCountLabel(count, unit)} 묶음 — 눌러 확대`}
       className={className}
       isCluster={isCluster}
       onClick={onClick}
@@ -50,8 +49,8 @@ function ClusterCircle({
       <div
         data-feature-count={count}
         style={{
-          width: SERVER_CLUSTER_BUBBLE_SIZE,
-          height: SERVER_CLUSTER_BUBBLE_SIZE,
+          width: MAP_MARKERS.clusterSize,
+          height: MAP_MARKERS.clusterSize,
           borderRadius: '50%',
           // 흰 글자와 대비 ≈ 10.5:1(WCAG AA 4.5:1 이상).
           backgroundColor: CLUSTER_COLOR,
@@ -76,10 +75,10 @@ function ClusterCircle({
 /**
  * Map 서버 묶음(시도·시군구·읍면동 단위 개수) 거품 — 탐색 지도와 여행 지도가 같이 쓴다.
  *
- * 좌표 **가운데**에 놓는 지름 `SERVER_CLUSTER_BUBBLE_SIZE`(44px — 휴대폰 터치 목표) 원이고 개수("N곳", 큰 수는
+ * 좌표 **가운데**에 놓는 지름 `MAP_MARKERS.clusterSize`(44px — 휴대폰 터치 목표) 원이고 개수("N곳", 큰 수는
  * `clusterBubbleText`로 줄임)는 원 안에 **늘 보인다**(휴대폰엔 hover가 없다, #857). 예전 핀+아래 라벨은 세로로 ~84px을 차지해
  * 세로 이웃이 겹쳤다(#859 P3) — 가운데 원은 모든 방향으로 지름 하나라 겹침을 크게 줄인다(완전히 없애지는 못한다 — 합칠 때
- * 가중 중심으로 옮겨진 거품이 이웃에 반경보다 가까워질 수 있다, `SERVER_CLUSTER_BUBBLE_SIZE` 설명).
+ * 가중 중심으로 옮겨진 거품이 이웃에 반경보다 가까워질 수 있다, `MAP_MARKERS.clusterSize` 설명).
  * 정확한 개수는 화면 읽기 이름("N곳 묶음 — 눌러 확대")과 `data-feature-count`에 있다. 쌓임은 개수 순(`serverClusterZIndex`,
  * 0~99) — 모든 보통 마커(`MARKER_Z_BASE`) 아래라 일정 핀·날씨·교통·장소 마커·내 위치를 덮지 않는다.
  * `pinvi-server-cluster-bubble` 클래스로 클라이언트 묶음 거품과 구별한다(live 검사).
@@ -117,11 +116,13 @@ export function ServerClusterBubble({
 export function ClientClusterBubble({
   cluster,
   count,
+  unit,
   index,
   onZoomInto,
 }: {
   cluster: ClusterPointFeature;
   count: number;
+  unit?: '곳' | '건';
   index: { getClusterExpansionZoom: (clusterId: number) => number };
   onZoomInto: ClusterZoomHandler;
 }) {
@@ -132,6 +133,7 @@ export function ClientClusterBubble({
     <ClusterCircle
       lngLat={lngLat}
       count={count}
+      unit={unit}
       zIndex={MARKER_Z_CLIENT_CLUSTER}
       isCluster
       onClick={() => onZoomInto(lngLat, index.getClusterExpansionZoom(id))}
@@ -169,8 +171,8 @@ export function ServerClusterBubbleLayer({
   return (
     <ClusterLayer
       points={clusters}
-      radius={SERVER_CLUSTER_MERGE_RADIUS}
-      maxZoom={SERVER_CLUSTER_MERGE_MAX_ZOOM}
+      radius={MAP_MARKERS.clusterRadius}
+      maxZoom={MAP_MARKERS.clusterMaxZoom}
       renderMarker={(point) => {
         const cluster = point as ServerClusterBubblePoint;
         return (

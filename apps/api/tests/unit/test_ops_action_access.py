@@ -12,12 +12,12 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from kortravelcommon.ops.action_store import ActionBegin, ActionRecord, ActionStore
-from kortravelcommon.ops.live import Principal
+from kortravelcommon.ops.live import DEFAULT_TOPICS, Principal
 
 from app.api.v1.admin import ops
 from app.services import ops_console_actions as actions
 from app.services import ops_console_pipeline as pipe
-from app.services import ops_failures
+from app.services import ops_dagster, ops_failures
 from app.services.ops_console_live import ops_principal, ops_user
 
 KEY = "f9cb61d6-bb70-4b55-9773-4bc51b453119"
@@ -119,7 +119,12 @@ def test_no_read_permission_hides_all_actions_before_storage(console: SimpleName
     assert not pipe.instigator_allowed_actions("sensor", "RUNNING", caller=caller)
     assert not ops_failures.failure_allowed_actions("open", caller=caller)
     with TestClient(console.app) as client:
-        assert client.get("/admin/ops/capabilities").json()["data"]["actions"] == []
+        assert client.get("/admin/ops/capabilities").json()["data"] == {
+            "ops_contract": 1,
+            "capabilities": [],
+            "topics": [],
+            "actions": [],
+        }
         denied = client.post(BASE, headers={"Idempotency-Key": KEY}, json=BODY)
         assert denied.status_code == 403
         assert client.get(f"{BASE}/{KEY}").status_code == 404
@@ -249,3 +254,84 @@ def test_failure_submission_preserves_signature_and_original_fingerprint_body(
     stored = console.store.begin.await_args.kwargs["body"]
     assert stored["target"] == target and stored["params"] == {}
     assert console.execute.await_args.args[0].params == {"hours": 24}
+
+
+def test_capabilities_follow_current_subject_and_registration(console: SimpleNamespace) -> None:
+    console.scopes = frozenset({"ops:read", "ops:logs", "ops:metrics"})
+    with TestClient(console.app) as client:
+        url = "/admin/ops/capabilities"
+        data = client.get(url).json()["data"]
+        assert data["capabilities"] == [
+            "overview",
+            "dagster",
+            "failures",
+            "logs",
+            "calls",
+            "live",
+            "resources",
+        ]
+        assert data["topics"] == sorted(spec.name for spec in DEFAULT_TOPICS)
+        assert data["actions"] == sorted(actions.ACTIONS)
+        console.user.user_id = "other"
+        assert client.get(url).json()["data"]["actions"] == []
+        assert client.post(BASE, headers={"Idempotency-Key": KEY}, json=BODY).status_code == 403
+        console.user.user_id = "owner"
+        console.user.roles = ["user"]
+        assert client.get(url).json()["data"]["actions"] == []
+    console.store.begin.assert_not_awaited()
+    console.execute.assert_not_awaited()
+
+
+@pytest.mark.parametrize(
+    "fields",
+    [
+        {},
+        {"hasMore": "false"},
+        {"hasMore": True},
+        {"hasMore": True, "cursor": 1},
+        {"hasMore": True, "cursor": " "},
+        {"hasMore": False, "events": None},
+        {"hasMore": False, "events": [None]},
+    ],
+)
+def test_malformed_event_page_fails_closed(
+    console: SimpleNamespace, monkeypatch: pytest.MonkeyPatch, fields: dict[str, object]
+) -> None:
+    detail = AsyncMock()
+    page = AsyncMock(
+        return_value={
+            "logsForRun": {
+                "__typename": "EventConnection",
+                "events": [],
+                **fields,
+            }
+        }
+    )
+    monkeypatch.setattr(pipe, "fetch_scoped_run", detail)
+    monkeypatch.setattr(pipe, "dagster", page)
+    with TestClient(console.app) as client:
+        url = f"/admin/ops/dagster/runs/{RUN}/events"
+        assert client.get(url).status_code == 404
+        detail.assert_not_awaited()
+        console.scopes = frozenset({"ops:read", "ops:logs"})
+        result = client.get(url)
+        assert result.status_code == 503
+        assert result.json()["code"] == "DAGSTER_UNAVAILABLE"
+    detail.assert_awaited_once_with(RUN)
+    page.assert_awaited_once()
+
+
+async def test_recovery_ignores_swapped_run(monkeypatch: pytest.MonkeyPatch) -> None:
+    read = AsyncMock(
+        return_value={
+            "runOrError": {
+                "__typename": "Run",
+                "runId": "other",
+                "status": "CANCELED",
+                "repositoryOrigin": ops_dagster.repository_selector(),
+            }
+        }
+    )
+    monkeypatch.setattr(pipe, "dagster", read)
+    assert await actions.probe(_record()) is None
+    read.assert_awaited_once_with("KtOpsRunDetail", {"runId": RUN})

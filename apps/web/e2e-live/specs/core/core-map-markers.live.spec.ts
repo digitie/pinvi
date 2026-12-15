@@ -102,7 +102,7 @@ test.describe('CORE map markers', () => {
       const pin = pins.filter({ hasText: name }).first();
       const dot = pin.getByTestId('circle-place-marker-dot');
       const box = (await dot.boundingBox()) as Box;
-      expect(Math.round(box.width), `${name} 원 지름`).toBeLessThanOrEqual(24);
+      await expect(dot).toHaveCSS("width", "33px");
       expect(Math.abs(box.width - box.height)).toBeLessThan(1);
       const label = pin.getByTestId('circle-place-marker-label');
       await expect(label).toContainText(name.slice(0, 4));

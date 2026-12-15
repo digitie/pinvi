@@ -12,12 +12,12 @@
  * 바깥쪽 묶음 수 이하·안쪽에 묶음이 있으면 1 이상. 거품 수와 라벨은 함께 기다린다.
  *
  * - NEAR-049: '전체'(칩 없음) — 탐색 지도는 '전체'에서도 묶음을 그린다(여행 지도는 칩을 고른 때만, #857 소유자 결정).
- * - NEAR-050: '휴게소' 칩 — 같은 검사 + 빈 결과 문구 없음 + 가려지지 않은(`elementFromPoint`) 가운데 거품을 누르면 적어도 두
- *   단계 더 큰 zoom(`max(+2, 합침이 풀리는 줌)`)으로 다시 부르고, 그 응답에도 같은 검사.
+ * - NEAR-050: '휴게소' 칩 — 같은 검사 + 빈 결과 문구 없음 + 가려지지 않은(`elementFromPoint`) 가운데 거품을 누르면 적어도 세
+ *   단계 더 큰 zoom(`max(+3, 합침이 풀리는 줌)`)으로 다시 부르고, 그 응답에도 같은 검사.
  *
  * UI reference: apps/web/components/map/FeatureMapView.tsx(`feature-map-frame`, `feature-map-empty`, 숨은 범례
  * `feature-map-marker-style[data-kind=cluster]` — 응답 묶음마다 하나), apps/web/components/map/ServerClusterBubble.tsx
- * (`ServerClusterBubbleLayer`, aria-label "N곳 묶음 — 눌러 확대"), apps/web/lib/exploreMapPoints.ts(`clusterFlyZoom`).
+ * (`ServerClusterBubbleLayer`, aria-label "N곳 묶음 — 눌러 확대"), @kor-travel/ui/map-markers(`clusterFlyZoom`).
  *
  * Read-only: 지도 이동·칩·거품 누르기만 한다.
  */
@@ -142,7 +142,9 @@ test.describe('NEAR explore map — server cluster bubbles (merged by count sum,
       const next = page.waitForResponse((r) => restAreaOnly(r) && zoomOf(r) > zoom, {
         timeout: 45_000,
       });
-      await bubble.click();
+      await bubble.focus();
+      await expect(bubble).toBeFocused();
+      await bubble.press('Enter');
       // 누른 거품은 확대로 사라진다 — 포커스는 body가 아니라 지도 캔버스에 남는다(#860).
       await expect(explore.canvas(page)).toBeFocused();
       const nextRes = await next;
@@ -154,14 +156,16 @@ test.describe('NEAR explore map — server cluster bubbles (merged by count sum,
         { timeout: 15_000 },
       );
       const nextZoom = zoomOf(nextRes);
-      // 공용 확대 `clusterFlyZoom` = max(+2, 합침이 풀리는 줌), 상한 17 — 라이브러리 기본 확대가 아니다.
-      expect(nextZoom - zoom, '거품을 누르면 적어도 두 단계 확대(clusterFlyZoom)').toBeGreaterThanOrEqual(2);
+      // 공용 확대 `clusterFlyZoom` = max(+3, 합침이 풀리는 줌), 상한 17 — 라이브러리 기본 확대가 아니다.
+      expect(nextZoom - zoom, '거품을 누르면 적어도 세 단계 확대(clusterFlyZoom)').toBeGreaterThanOrEqual(3);
       expect(nextZoom).toBeLessThanOrEqual(17);
       const afterDrawn = await expectServerBubblesMatch(
         frame(page),
         after.clusterPoints,
         "'휴게소' 확대 뒤",
       );
+      // 확대 응답을 반영해 거품 층을 다시 그린 뒤에도 키보드 포커스를 유지한다.
+      await expect(explore.canvas(page)).toBeFocused();
       ti.annotations.push({
         type: 'explore-rest-area-zoom-in',
         description: `zoom=${nextZoom} items=${after.items.length} clusters=${after.clusters} labels=${afterDrawn.drawnSum} range=${afterDrawn.innerSum}..${afterDrawn.outerSum} bubbles=${afterDrawn.drawn}`,

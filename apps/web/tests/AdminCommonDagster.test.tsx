@@ -2,7 +2,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { queryKeys } from '@pinvi/api-client';
 import { AdminEtlSummarySchema } from '@pinvi/schemas';
-import { beforeEach, expect, test, vi } from 'vitest';
+import { beforeEach, expect, onTestFinished, test, vi } from 'vitest';
 import AdminEtlPage from '../app/(admin)/admin/etl/page';
 import AdminLoginPage from '../app/(admin)/admin/login/page';
 
@@ -93,21 +93,35 @@ test('shared login preserves PinVi validation/focus and clears submitted passwor
   expect(mocks.login).not.toHaveBeenCalled();
 });
 
-test('non-admin login is logged out and cannot navigate into admin', async () => {
-  mocks.login.mockResolvedValue({ roles: ['user'] });
-  const { container, client } = host(<AdminLoginPage />);
-  client.setQueryData(['admin', 'me'], { roles: ['admin'] });
-  fireEvent.change(container.querySelector('[name=username]')!, {
-    target: { value: 'user@example.com' },
-  });
-  fireEvent.change(container.querySelector('[name=password]')!, {
-    target: { value: 'valid-password' },
-  });
-  fireEvent.submit(screen.getByTestId('admin-login-form'));
-  await waitFor(() => expect(mocks.logout).toHaveBeenCalledOnce());
-  await waitFor(() => expect(client.getQueryData(['admin', 'me'])).toBeUndefined());
-  expect(mocks.push).not.toHaveBeenCalled();
-});
+test.each([false, true])(
+  '일반 계정은 로그아웃하고 캐시를 지운 뒤 관리자 이동을 차단한다 (로그아웃 실패 %s)',
+  async (fails) => {
+    onTestFinished(() => {
+      vi.unstubAllGlobals();
+    });
+    const replace = vi.fn();
+    vi.stubGlobal('location', { ...window.location, replace });
+    if (fails) mocks.logout.mockRejectedValueOnce(new Error('logout failed'));
+    mocks.login.mockResolvedValue({ roles: ['user'] });
+    const { container, client } = host(<AdminLoginPage />);
+    client.setQueryData(['admin', 'me'], { roles: ['admin'] });
+    fireEvent.change(container.querySelector('[name=username]')!, {
+      target: { value: 'user@example.com' },
+    });
+    fireEvent.change(container.querySelector('[name=password]')!, {
+      target: { value: 'valid-password' },
+    });
+    fireEvent.submit(screen.getByTestId('admin-login-form'));
+    await waitFor(() => expect(mocks.logout).toHaveBeenCalledOnce());
+    await waitFor(() => expect(client.getQueryData(['admin', 'me'])).toBeUndefined());
+    await waitFor(() =>
+      expect(screen.getByRole('alert')).toHaveTextContent('관리자 권한이 없는 계정입니다.'),
+    );
+    expect(client.getQueryCache().getAll()).toHaveLength(0);
+    expect(replace).not.toHaveBeenCalled();
+    expect(mocks.push).not.toHaveBeenCalled();
+  },
+);
 
 test.each(['ok', 'unavailable'])(
   '운영 개요의 Dagster %s와 미지원 지표를 구분한다',

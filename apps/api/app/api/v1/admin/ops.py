@@ -17,7 +17,8 @@ from fastapi.responses import JSONResponse
 from kortravelcommon.ops.action_handler import ActionAccess
 from kortravelcommon.ops.action_store import REPLAY_HEADERS, ActionRecord
 from kortravelcommon.ops.actions import parse_idempotency_key
-from kortravelcommon.ops.live import Principal, can_read_audit
+from kortravelcommon.ops.capabilities import build_ops_capabilities
+from kortravelcommon.ops.live import DEFAULT_TOPICS, Principal, can_read_audit
 from kortravelcommon.ops.models import (
     LogLevel,
     OpsActionOutcome,
@@ -43,7 +44,7 @@ from kortravelcommon.ops.models import (
     RunStatus,
 )
 from kortravelcommon.ops.resource_reader import ResourceReader
-from kortravelcommon.ops.resource_router import build_resource_router, can_read_resources
+from kortravelcommon.ops.resource_router import build_resource_router
 from pydantic import ValidationError
 
 from app.core.config import settings
@@ -53,7 +54,7 @@ from app.schemas.ops_console import InboundListData, RunEventListData, RunListDa
 from app.services import ops_console_actions as actions
 from app.services import ops_console_pipeline as pipe
 from app.services import ops_console_read as reads
-from app.services.ops_console_live import live_router, ops_principal, ops_user, topic_names
+from app.services.ops_console_live import live_router, ops_principal, ops_user
 
 router = APIRouter(prefix="/admin/ops", tags=["admin-ops"])
 router.include_router(live_router)
@@ -69,7 +70,7 @@ _ACTION_ERRORS: dict[int | str, dict[str, Any]] = {
     409: _PROBLEM,
     422: _PROBLEM,
 }
-CAPABILITIES = ["overview", "dagster", "failures", "logs", "calls", "live"]
+CAPABILITIES = ["overview", "dagster", "failures", "logs", "calls", "live", "resources"]
 
 
 def _rid(request: Request) -> str:
@@ -179,13 +180,12 @@ async def get_capabilities(
 ) -> OpsEnvelope[OpsCapabilities]:
     started = time.monotonic()
     return OpsEnvelope(
-        data=OpsCapabilities(
-            capabilities=[
-                *(name for name in CAPABILITIES if name != "logs" or can_read_audit(_p.scopes)),
-                *(["resources"] if can_read_resources(_p.scopes) else []),
-            ],
-            topics=topic_names(_p.scopes),
-            actions=_access(_p, user).visible(sorted(actions.ACTIONS)),
+        data=build_ops_capabilities(
+            _access(_p, user),
+            capabilities=CAPABILITIES,
+            topics=sorted(DEFAULT_TOPICS, key=lambda spec: spec.name),
+            actions=sorted(actions.ACTIONS),
+            live_enabled=True,
         ),
         meta=_meta(request, started),
     )

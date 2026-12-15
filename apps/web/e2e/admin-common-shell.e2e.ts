@@ -1,3 +1,10 @@
+import {
+  expectAdminDrawerClosed,
+  expectAdminDrawerLeft,
+  expectAdminShellHeader,
+  expectAdminShellNavigation,
+  expectAdminShellWidth,
+} from '@kor-travel/ui/ops-browser-test';
 import { test, expect } from './fixtures';
 import AxeBuilder from '@axe-core/playwright';
 import type { Locator, Page } from '@playwright/test';
@@ -7,7 +14,6 @@ import { join } from 'node:path';
 // 메뉴 버튼으로 여는 좌측 drawer다. drawer가 열린 동안 메뉴가 DOM에 두 벌이고 메뉴 버튼은 Radix
 // aria-hidden 뒤에 있어 data-slot과 dialog 범위로 찾는다.
 const RAIL = '[data-slot="admin-shell-rail"]';
-const MENU_BUTTON = '[data-slot="admin-shell-menu-button"]';
 const HEADER = '[data-slot="admin-shell-header"]';
 const TITLE = '[data-slot="admin-shell-title"]';
 const DESCRIPTION = '[data-slot="admin-shell-description"]';
@@ -56,11 +62,10 @@ test('공통 Admin 셸: rail 메뉴·PinVi 색상·접힘 저장·로그아웃(�
   await mockAdmin(page);
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.goto('/admin/trips');
-  const rail = page.locator(RAIL);
+  const { rail } = await expectAdminShellNavigation(page, 'desktop');
   const nav = rail.getByRole('navigation', { name: '관리자 주요 메뉴' });
   await expectTripsMenu(nav);
   await expect(rail).toHaveCSS('width', '256px');
-  await expect(page.locator(MENU_BUTTON)).toBeHidden();
   expect(
     await nav.evaluate((el) => {
       const style = getComputedStyle(el);
@@ -132,9 +137,7 @@ test('공통 Admin 셸: 모바일 메뉴는 좌측 drawer로 접힌다', async (
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/admin/trips');
   await expect(page.locator(TITLE)).toHaveText('Pinvi 운영 - 여행');
-  await expect(page.locator(RAIL)).toBeHidden();
-  const menuButton = page.locator(MENU_BUTTON);
-  await expect(menuButton).toBeVisible();
+  const { menuButton } = await expectAdminShellNavigation(page, 'mobile');
   await expect(menuButton).toHaveAccessibleName('Admin 메뉴 열기');
   expect((await menuButton.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44);
   if (output) await page.screenshot({ path: join(output, 'pinvi-admin-mobile.png') });
@@ -144,8 +147,7 @@ test('공통 Admin 셸: 모바일 메뉴는 좌측 drawer로 접힌다', async (
   await expect(drawer).toBeVisible();
   await expect(drawer).toHaveAttribute('data-slot', 'admin-shell-drawer');
   // 좌측에서 열리고 최대 280px.
-  await expect.poll(async () => (await drawer.boundingBox())?.x).toBe(0);
-  expect((await drawer.boundingBox())?.width ?? 0).toBeLessThanOrEqual(280);
+  await expectAdminDrawerLeft(drawer);
   const nav = drawer.getByRole('navigation', { name: '관리자 주요 메뉴' });
   await expectTripsMenu(nav);
   // drawer는 Portal이라 `[data-pv-surface='admin']` 밖이지만 같은 PinVi 토큰을 받는다.
@@ -175,31 +177,27 @@ test('공통 Admin 셸: 모바일 메뉴는 좌측 drawer로 접힌다', async (
   if (output) await page.screenshot({ path: join(output, 'pinvi-admin-mobile-drawer.png') });
 
   await page.keyboard.press('Escape');
-  await expect(drawer).toHaveCount(0);
-  await expect(menuButton).toBeFocused();
+  await expectAdminDrawerClosed(drawer, 'absent', menuButton);
 
   // drawer 안 메뉴로 이동하면 drawer가 닫힌 채 새 페이지가 뜬다.
   await menuButton.click();
   await page.getByRole('dialog').getByRole('link', { name: '사용자', exact: true }).click();
   await expect(page).toHaveURL(/\/admin\/users$/);
   await expect(page.locator(TITLE)).toHaveText('Pinvi 운영 - 사용자');
-  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expectAdminDrawerClosed(drawer, 'absent');
 
   for (const width of [320, 375, 414, 768, 1023]) {
     await page.setViewportSize({ width, height: 900 });
-    await expect(page.locator(MENU_BUTTON)).toBeVisible();
-    await expect(page.locator(RAIL)).toBeHidden();
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
-      true,
-    );
+    await expectAdminShellNavigation(page, 'mobile');
+    await expectAdminShellWidth(page);
   }
   // lg로 넓어지면 열린 drawer가 닫히고 rail이 돌아온다.
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.locator(MENU_BUTTON).click();
+  await menuButton.click();
   await expect(page.getByRole('dialog')).toBeVisible();
   await page.setViewportSize({ width: 1280, height: 900 });
-  await expect(page.getByRole('dialog')).toHaveCount(0);
-  await expect(page.locator(RAIL)).toBeVisible();
+  await expectAdminDrawerClosed(drawer, 'absent');
+  await expectAdminShellNavigation(page, 'desktop');
 });
 
 test('공통 Admin 셸: 맨 위 한 줄은 "영역 - 페이지" 제목과 작은 설명뿐이다(PC·모바일)', async ({
@@ -238,8 +236,7 @@ test('공통 Admin 셸: 맨 위 한 줄은 "영역 - 페이지" 제목과 작은
       await expect(description).toHaveCSS('white-space', 'nowrap');
       await expect(page.getByRole('main')).not.toContainText(route.description);
       // 상단 바는 한 줄(약 48px)이다.
-      const box = await header.boundingBox();
-      expect(box?.height ?? 0).toBeLessThanOrEqual(56);
+      await expectAdminShellHeader(header);
       const titleBox = await title.boundingBox();
       const descriptionBox = await description.boundingBox();
       // 모바일에서도 설명이 말줄임으로 사라지지 않고 보인다.
