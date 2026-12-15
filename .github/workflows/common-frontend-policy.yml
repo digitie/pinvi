@@ -10,17 +10,17 @@ permissions:
   contents: read
 jobs:
   common-policy-web:
-    uses: digitie/kor-travel-common/.github/workflows/frontend-consumer-guard.yml@98714cddd81fe9d1c3907a0f0a581ffee037ae31
+    uses: digitie/kor-travel-common/.github/workflows/frontend-consumer-guard.yml@040c97d538923ca9471a6d7d05bbac9ee5024043
     with:
-      common-ref: 98714cddd81fe9d1c3907a0f0a581ffee037ae31
+      common-ref: 040c97d538923ca9471a6d7d05bbac9ee5024043
       frontends: >-
         [{"package":"apps/web/package.json","lock":"package-lock.json","workspace":"apps/web","profile":"web"}]
       toolchain-manifests: '["package.json"]'
       node-dockerfiles: '["apps/web/Dockerfile"]'
   common-policy-mobile:
-    uses: digitie/kor-travel-common/.github/workflows/frontend-consumer-guard.yml@98714cddd81fe9d1c3907a0f0a581ffee037ae31
+    uses: digitie/kor-travel-common/.github/workflows/frontend-consumer-guard.yml@040c97d538923ca9471a6d7d05bbac9ee5024043
     with:
-      common-ref: 98714cddd81fe9d1c3907a0f0a581ffee037ae31
+      common-ref: 040c97d538923ca9471a6d7d05bbac9ee5024043
       frontends: >-
         [{"package":"apps/mobile/package.json","lock":"package-lock.json","workspace":"apps/mobile","profile":"mobile"}]
       toolchain-manifests: '["package.json"]'
