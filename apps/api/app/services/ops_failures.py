@@ -24,8 +24,9 @@ from functools import partial
 from typing import Any
 
 import httpx
+from kortravelcommon.dagster_run_scope import matches_run_events
 from kortravelcommon.ops.action_handler import ActionAccess
-from kortravelcommon.ops.dagster_bridge import BridgeRun, DagsterUnavailable
+from kortravelcommon.ops.dagster_bridge import BridgeRun, DagsterUnavailable, DeferBridgeRun
 from kortravelcommon.ops.events import emit_events
 from kortravelcommon.ops.failure_actions import failure_allowed_actions as common_failure_actions
 from kortravelcommon.ops.failure_processor import DeliveryResult, process_alerts, transition
@@ -260,9 +261,11 @@ async def fetch_failure_events(graphql: Any, run_id: str) -> list[dict[str, Any]
             break
         if conn.get("__typename") != "EventConnection":
             raise DagsterUnavailable(str(conn.get("__typename") or "NO_RESULT"))
-        for event in conn.get("events") or []:
-            if not isinstance(event, dict) or event.get("runId", run_id) != run_id:
-                continue
+        events = conn.get("events")
+        # 뒤쪽 페이지라도 출처가 섞이면 앞에서 읽은 실패까지 함께 보류한다.
+        if not isinstance(events, list) or not matches_run_events(events, run_id):
+            raise DeferBridgeRun
+        for event in events:
             typename = event.get("__typename")
             text_value = str(event.get("message") or "").lower()
             if typename in (

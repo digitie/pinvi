@@ -20,6 +20,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 from kortravelcommon.dagster_ops import supports_full_reexecution
+from kortravelcommon.dagster_run_scope import matches_run_events
 from kortravelcommon.ops.action_handler import ActionAccess
 from kortravelcommon.ops.cursor import CursorTampered, query_fingerprint
 from kortravelcommon.ops.dagster_actions import DagsterActions, switch_allowed_actions
@@ -996,7 +997,7 @@ async def run_events(
             if conn.get("__typename") != "EventConnection":
                 raise SourceDown(_typename_code(conn.get("__typename")))
             events = conn.get("events")
-            if not isinstance(events, list):
+            if not isinstance(events, list) or not matches_run_events(events, run_id):
                 raise SourceDown("RUN_EVENTS_INVALID")
             start = position or "0"
             position = next_event_cursor(
@@ -1007,10 +1008,6 @@ async def run_events(
                     raise SourceDown("RUN_EVENTS_CURSOR_UNAVAILABLE")
                 seen.add(position)
             for i, event in enumerate(events):
-                if not isinstance(event, Mapping):
-                    raise SourceDown("RUN_EVENTS_INVALID")
-                if event.get("runId", run_id) != run_id:
-                    continue
                 step = event.get("stepKey")
                 if step is not None and not isinstance(step, str):
                     raise SourceDown("RUN_EVENTS_INVALID")

@@ -43,6 +43,7 @@ WRAPPED_ERROR = {
 def _step_failure(step_key: str, error: dict[str, Any] | None = None) -> dict[str, Any]:
     return {
         "__typename": "ExecutionStepFailureEvent",
+        "runId": "mine",
         "message": "step failed",
         "timestamp": "1765500000000",
         "level": "ERROR",
@@ -459,14 +460,31 @@ async def test_event_cursor_limit_applies_after_signing(monkeypatch: pytest.Monk
     assert read.await_count == 2
 
 
-async def test_event_id_must_match_detail(monkeypatch: pytest.MonkeyPatch) -> None:
-    events = [dict(_step_failure(key), runId=key) for key in ("foreign", "mine")]
-    logs = {"logsForRun": {"__typename": "EventConnection", "events": events, "hasMore": False}}
+@pytest.mark.parametrize("bad", [{}, {"runId": "foreign"}, {"runId": None}, None])
+async def test_event_page_must_match_detail(monkeypatch: pytest.MonkeyPatch, bad: object) -> None:
+    page = _page("bad", _step_failure("valid"))
+    page["logsForRun"]["events"].append(bad)
     graphql = AsyncMock()
-    graphql.execute.side_effect = [{"runOrError": _node("mine")}, logs, logs]
+    graphql.execute.side_effect = [{"runOrError": _node("mine")}, page]
     monkeypatch.setattr(pipe, "dagster", graphql.execute)
-    assert [item.step_key for item in (await _events()).data] == ["mine"]
-    assert await ops_failures.fetch_failure_events(graphql, "mine") == [events[1]]
+    with pytest.raises(pipe.SourceDown, match="RUN_EVENTS_INVALID"):
+        await _events()
+
+    # 두 번째 페이지의 불일치도 첫 페이지의 결과를 무효화한다.
+    first = _page("first", _step_failure("first"))
+    graphql.execute.side_effect = [first, page]
+    with pytest.raises(DeferBridgeRun):
+        await ops_failures.fetch_failure_events(graphql, "mine")
+    graphql.execute.side_effect = [first, page]
+    bridge = ops_console_bridge.build_bridge(graphql)
+    with pytest.raises(DeferBridgeRun):
+        await bridge._fetch_logs("mine", None)
+
+
+@pytest.mark.parametrize("operation", ["KtOpsRunEvents", "KtOpsRunLogs"])
+def test_bridge_requests_event_run_id(operation: str) -> None:
+    document, _ = ops_dagster.prepare(operation, {"runId": "mine"})
+    assert "on MessageEvent { runId" in " ".join(document.split())
 
 
 @pytest.mark.parametrize(
@@ -688,7 +706,7 @@ def test_migration_0113_matches_app_constants() -> None:
 @pytest.mark.parametrize("collect", [False, True])
 async def test_bridge_forwards_common_failure_hint(collect: bool) -> None:
     graphql = AsyncMock()
-    events = [_step_failure("fetch")]
+    events = [dict(_step_failure("fetch"), runId="run")]
     graphql.execute.return_value = {
         "logsForRun": {
             "__typename": "EventConnection",

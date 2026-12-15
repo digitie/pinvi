@@ -392,17 +392,35 @@ async def test_bridge_skips_unfinished_run_after_repository_change(
     )
 
 
+@pytest.mark.parametrize("operation", ["KtOpsRunDetail", "KtOpsRunEvents", "KtOpsRunLogs"])
 async def test_bridge_defers_only_missing_or_foreign_terminal_runs(
-    session_factory: Any, fake: FakeDagster, monkeypatch: pytest.MonkeyPatch
+    session_factory: Any, fake: FakeDagster, monkeypatch: pytest.MonkeyPatch, operation: str
 ) -> None:
     missing = fake.add_run("missing_job", "STARTED")
     await _poll(fake)
     fake.set_status(missing, "FAILURE")
     foreign = fake.add_run("foreign_job", "FAILURE")
     healthy = fake.add_run("healthy_job", "SUCCESS")
-    original = fake._KtOpsRunDetail
+    fake.add_event(missing, "STEP_FAILURE", "watch", error=WRAPPED_ERROR)
+    original = {
+        "KtOpsRunDetail": fake._KtOpsRunDetail,
+        "KtOpsRunEvents": fake._KtOpsRunEvents,
+        "KtOpsRunLogs": fake._KtOpsRunLogs,
+    }[operation]
 
-    def detail(variables: dict[str, Any]) -> dict[str, Any]:
+    def invalid_owner(variables: dict[str, Any]) -> dict[str, Any]:
+        if operation != "KtOpsRunDetail":
+            result = original(variables)
+            run_id = variables["runId"]
+            if run_id in (missing, foreign):
+                events = result["logsForRun"]["events"]
+                last = dict(events[-1])
+                if run_id == missing:
+                    del last["runId"]
+                else:
+                    last["runId"] = healthy
+                events[-1] = last
+            return result
         if variables["runId"] == missing:
             return {"runOrError": {"__typename": "RunNotFoundError"}}
         result = original(variables)
@@ -427,14 +445,15 @@ async def test_bridge_defers_only_missing_or_foreign_terminal_runs(
 
     before = await snapshot(missing)
     assert before[0] and not before[0][0]["finished"]
-    monkeypatch.setattr(fake, "_KtOpsRunDetail", detail)
+    monkeypatch.setattr(fake, f"_{operation}", invalid_owner)
     fake.calls.clear()
     stats = await _poll(fake)
     assert stats.run_ids == [healthy] and stats.finished == 1
     assert await snapshot(missing) == before
     assert await snapshot(foreign) == ([], 0)
     assert fake.calls.count(("KtOpsRunDetail", {"runId": healthy})) == 1
-    assert not any(name == "KtOpsRunLogs" for name, _ in fake.calls)
+    tail_ids = {args["runId"] for name, args in fake.calls if name == "KtOpsRunLogs"}
+    assert tail_ids == ({missing, foreign} if operation == "KtOpsRunLogs" else set())
     summaries = await _rows(
         session_factory,
         f"SELECT run_id FROM {SCHEMA}.ops_run_summary WHERE run_id IN (:a, :b, :c)",
