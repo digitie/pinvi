@@ -356,6 +356,16 @@ describe('FeatureMapView 분류 칩 — popup 출처 규칙(§5.4)', () => {
     marker_icon: 'restaurant',
   };
 
+  it('좌표가 같은 곳을 누르면 목록에서 다른 장소도 고를 수 있다', async () => {
+    h.items = [restaurant, { ...restaurant, feature_id: 'second', name: '서울 식당' }];
+    await renderSettled();
+    await tap(await screen.findByRole('button', { name: '마커 을지로 식당' }));
+    expect(screen.queryByTestId('mock-popup')).toBeNull();
+    await tap(screen.getByRole('button', { name: '서울 식당' }));
+    expect(screen.getByTestId('mock-popup')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '서울 식당' })).toBeNull();
+  });
+
   it('지도 마커에서 고른 장소는 새 실효 선택에 맞지 않으면 닫고, 맞으면 남긴다', async () => {
     h.items = [restaurant];
     await renderSettled();
@@ -403,27 +413,40 @@ describe('FeatureMapView 분류 칩 — 빈 결과 문구', () => {
   });
 });
 
-it('추천여행지 여러 항목은 적용할 때만 저장하고 다시 열어도 첫 조회에 포함한다', async () => {
-  const key = 'pinvi.map.recommendations.v1';
-  try {
-    const first = render(<FeatureMapView apiKey="test" />);
-    await waitFor(() => expect(h.requests).toHaveLength(1));
-    await tap(chip('map-recommendations'));
-    await tap(screen.getByRole('checkbox', { name: /국가유산투어/ }));
-    await tap(screen.getByRole('checkbox', { name: /Concierge/ }));
-    expect(localStorage.getItem(key)).toBeNull();
-    const recommendations = ['concierge', 'heritage'];
-    expect(await tap(screen.getByRole('button', { name: '지도에 적용' }))).toEqual([
-      { recommendations },
-    ]);
-    expect(JSON.parse(localStorage.getItem(key)!)).toEqual(recommendations);
-    first.unmount();
-    h.requests = [];
-    render(<FeatureMapView apiKey="test" />);
-    await waitFor(() => expect(h.requests).toEqual([{ recommendations }]));
-    await tap(kind('all'));
-    expect(localStorage.getItem(key)).toBeNull();
-  } finally {
-    localStorage.removeItem(key);
-  }
+const prefs = vi.hoisted(() => ({
+  readRecommendations: vi
+    .fn()
+    .mockResolvedValue({ selected: [], active: false, account_id: 'user-a' }),
+  saveRecommendations: vi.fn(),
+}));
+vi.mock('@/lib/mapRecommendations', () => prefs);
+it('추천을 분류와 교차하고 계정에서 복원한다. 전체를 눌러도 고른 항목은 남는다', async () => {
+  const first = render(<FeatureMapView apiKey="test" />);
+  await waitFor(() => expect(h.requests).toHaveLength(1));
+  await tap(chip('map-recommendations'));
+  await tap(screen.getByRole('checkbox', { name: /여권 2/ }));
+  await tap(screen.getByRole('checkbox', { name: /Concierge/ }));
+  expect(prefs.saveRecommendations).not.toHaveBeenCalled();
+  const recommendations = ['concierge', 'passport2'];
+  expect(await tap(screen.getByRole('button', { name: '지도에 적용' }))).toEqual([
+    { recommendations },
+  ]);
+  expect(prefs.saveRecommendations).toHaveBeenCalledWith(recommendations, true, 'user-a');
+  expect(await tap(group(RESTAURANT))).toEqual([{ recommendations, categoryGroups: [RESTAURANT] }]);
+  first.unmount();
+  h.requests = [];
+  prefs.readRecommendations.mockResolvedValue({
+    selected: recommendations,
+    active: true,
+    account_id: 'user-a',
+  });
+  render(<FeatureMapView apiKey="test" />);
+  await waitFor(() => expect(h.requests.at(-1)).toEqual({ recommendations }));
+  await tap(kind('all'));
+  expect(prefs.saveRecommendations).toHaveBeenLastCalledWith(recommendations, false, 'user-a');
+  await tap(chip('map-recommendations'));
+  expect(screen.getByRole('checkbox', { name: /여권 2/ })).toBeChecked();
+  await tap(screen.getByRole('button', { name: '초기화' }));
+  await tap(screen.getByRole('button', { name: '선택 지우기' }));
+  expect(prefs.saveRecommendations).toHaveBeenLastCalledWith([], false, 'user-a');
 });

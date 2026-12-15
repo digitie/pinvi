@@ -308,6 +308,7 @@ class TestPublicStatusFieldRemoved:
             "marker_color",
             "marker_icon",
             "homepage_url",
+            "official_collections",
             "enrichment",
             "degraded_providers",
             "containing_areas",

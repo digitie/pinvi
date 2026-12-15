@@ -1,0 +1,377 @@
+/* Transport 886735eb 공개 주유소 상세. PinVi 시트 안에만 적용한다. */
+[role='dialog']:has(.fuel-summary),
+.fuel-station-history,
+.fuel-actions,
+.fuel-contact,
+.fuel-station-position,
+.fuel-current-prices {
+  --brand: var(--color-cta);
+  --success: var(--color-success-text);
+  --warning: var(--color-warning-text);
+  --danger: var(--color-error-text);
+  --text-primary: var(--color-ink);
+  --text-secondary: var(--color-muted);
+  --card: var(--color-canvas);
+  --line: var(--color-hairline);
+  --control-line: var(--color-border-strong);
+  --surface-subtle: var(--color-surface-soft);
+  --action: var(--color-surface-strong);
+  --accent: var(--color-cta);
+  --brand-tint: var(--color-canvas);
+  --fuel-chart-height: 20rem;
+  --fuel-chart-height-mobile: 17rem;
+}
+.fuel-trend-table {
+  font-size: 0.78rem;
+}
+.fuel-trend-table summary {
+  min-height: 28px;
+  cursor: pointer;
+}
+.fuel-trend-table [data-slot='table-container'] {
+  max-height: 10rem;
+  overflow: auto;
+}
+.fuel-trend-table :is(th, td) {
+  padding: 4px 6px;
+  font-size: 0.78rem;
+}
+.fuel-echarts {
+  height: var(--fuel-chart-height);
+  min-width: 0;
+  width: 100%;
+}
+.fuel-echarts > div {
+  height: 100%;
+}
+.fuel-chart-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  font-size: 0.75rem;
+}
+.fuel-chart-tooltip {
+  max-width: min(30rem, 80vw);
+  line-height: 1.7;
+  white-space: normal;
+}
+.fuel-chart-tooltip {
+  max-height: 60vh;
+  overflow: auto;
+  font-size: 0.75rem;
+  line-height: 1.5;
+}
+.fuel-chart-tooltip-row {
+  margin-top: 0.35rem;
+  padding-top: 0.35rem;
+  border-top: 1px solid var(--control-line);
+}
+.fuel-chart-keyboard:focus {
+  position: static;
+  width: auto;
+  height: auto;
+  margin: 0.25rem 0;
+  clip: auto;
+  white-space: normal;
+}
+.fuel-station-history .fuel-echarts {
+  height: calc(var(--fuel-chart-height) / 2);
+}
+@media (max-width: 480px) {
+  .fuel-station-history .fuel-echarts {
+    height: calc(var(--fuel-chart-height-mobile) / 2);
+  }
+}
+.fuel-grade {
+  --tone: var(--line);
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  min-width: 64px;
+  text-align: center;
+}
+.fuel-grade[data-tone='cheap'] {
+  --tone: var(--success);
+}
+.fuel-grade[data-tone='fair'] {
+  --tone: var(--text-primary);
+}
+.fuel-grade[data-tone='pricey'] {
+  --tone: var(--warning);
+}
+.fuel-grade[data-tone='expensive'] {
+  --tone: var(--danger);
+}
+.fuel-grade-circle {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 60px;
+  height: 60px;
+  background: var(--card);
+  border: 3px solid var(--tone);
+  border-radius: 9999px;
+  color: var(--tone);
+  font-size: 1.15rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.fuel-grade-circle small {
+  position: absolute;
+  left: 50%;
+  bottom: -8px;
+  translate: -50% 0;
+  padding: 1px 6px;
+  border-radius: 9999px;
+  background: var(--tone);
+  color: var(--card);
+  font-size: 10px;
+  font-weight: 650;
+  white-space: normal;
+  line-height: 1.3;
+  max-width: 78px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.fuel-grade[data-tone='none'] .fuel-grade-circle small {
+  color: var(--text-primary);
+}
+.fuel-grade-caption {
+  margin-top: 8px;
+  color: var(--text-primary);
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+.fuel-grade-diff {
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+.fuel-product-grade {
+  --tone: var(--line);
+  display: inline-flex;
+  align-items: center;
+  min-height: 22px;
+  padding: 0 8px;
+  border: 1px solid color-mix(in srgb, var(--tone) 45%, transparent);
+  border-radius: 9999px;
+  background: color-mix(in srgb, var(--tone) 10%, var(--card));
+  color: var(--text-primary);
+  font-size: 0.78rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.fuel-product-grade[data-tone='cheap'] {
+  --tone: var(--success);
+}
+.fuel-product-grade[data-tone='fair'] {
+  --tone: var(--text-primary);
+}
+.fuel-product-grade[data-tone='pricey'] {
+  --tone: var(--warning);
+}
+.fuel-product-grade[data-tone='expensive'] {
+  --tone: var(--danger);
+}
+
+.fuel-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  flex-wrap: wrap;
+  padding: 8px 0;
+}
+.fuel-summary p:first-child span.truncate {
+  position: absolute;
+  clip-path: inset(50%);
+}
+.fuel-summary p:nth-child(2) {
+  color: var(--accent);
+  font-size: 1.2rem;
+  font-weight: 750;
+  line-height: 1.3;
+}
+.fuel-summary select {
+  font-size: 0.82rem;
+  min-height: 34px;
+  border-radius: 999px;
+  color: var(--accent);
+  border-color: var(--line);
+  background: var(--card);
+}
+.fuel-actions {
+  gap: 6px;
+  padding-bottom: 8px;
+}
+.fuel-actions button,
+.fuel-grade-open {
+  position: relative;
+  background: var(--action);
+  color: var(--text-primary);
+  height: 39px;
+  min-height: 39px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  line-height: 1;
+  gap: 4px;
+  padding: 0 10px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+}
+.fuel-actions button:before,
+.fuel-grade-open:before {
+  content: '';
+  position: absolute;
+  inset: -3px 0;
+}
+.fuel-actions svg,
+.fuel-grade-open svg {
+  height: 14px;
+  width: 14px;
+}
+.fuel-current-prices > div {
+  display: grid;
+  grid-template-columns: 3.25rem minmax(0, 1fr);
+  gap: 0.25rem;
+  align-items: center;
+  min-height: 38px;
+  padding-block: 2px;
+  border-color: var(--line);
+}
+.fuel-current-prices dt {
+  font-size: 0.8rem;
+  color: var(--text-secondary);
+}
+.fuel-current-prices dd {
+  justify-content: flex-start;
+  gap: 0.35rem;
+}
+.fuel-current-prices dd > span {
+  font-size: 0.8rem;
+}
+.fuel-current-prices dd > .fuel-product-grade {
+  font-size: 0.78rem;
+}
+.fuel-station-position {
+  padding: 14px 12px 12px;
+  border-radius: 12px;
+  background: var(--surface-subtle);
+}
+.fuel-history-heading {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+  justify-content: space-between;
+}
+.fuel-history-heading h3 {
+  font-weight: 700;
+}
+.fuel-grade-open {
+  height: 24px;
+  min-height: 24px;
+}
+.fuel-grade-open:before {
+  inset: -10px 0;
+}
+.fuel-history-heading button[aria-label],
+.fuel-contact button[aria-label] {
+  width: 26px;
+}
+.fuel-history-heading button svg,
+.fuel-contact button svg {
+  width: 15px;
+  height: 15px;
+}
+.fuel-trend-table summary {
+  display: list-item;
+  list-style: revert;
+  padding: 4px 0;
+  font-size: 13px;
+  min-height: 32px;
+  font-weight: 500;
+}
+.fuel-contact {
+  padding: 10px 12px;
+  margin-top: 16px;
+}
+.fuel-contact dl > div {
+  padding-block: 10px;
+  font-size: 0.85rem;
+}
+.fuel-contact svg,
+.fuel-contact a {
+  color: var(--accent);
+}
+.fuel-contact dt {
+  gap: 6px;
+}
+.fuel-contact h3 {
+  font-size: 0.92rem;
+}
+.fuel-contact a[target] {
+  font-size: 0.8rem;
+}
+@media (max-width: 480px) {
+  .fuel-grade-circle {
+    width: 52px;
+    height: 52px;
+    font-size: 1rem;
+  }
+}
+[role='dialog']:has([data-layer='fuel_station'] .fuel-summary) > div:first-child {
+  padding-block: 10px 0;
+  border-bottom: 0;
+  align-items: center;
+  background: var(--brand-tint);
+}
+[role='dialog']:has([data-layer='fuel_station'] .fuel-summary) > div:first-child + div {
+  padding-top: 0;
+}
+[data-layer='fuel_station'] .fuel-summary {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  margin-inline: -20px;
+  padding: 0 20px 10px;
+  background: var(--brand-tint);
+}
+[data-layer='fuel_station']:has(.fuel-summary) > * {
+  margin-bottom: 6px;
+}
+[data-layer='fuel_station']:has(.fuel-summary) > section.py-2 {
+  padding-block: 0;
+}
+.fuel-history-heading h3 {
+  font-size: 15px;
+}
+.fuel-actions button:first-child {
+  background: var(--color-cta);
+  color: var(--color-on-primary);
+}
+.fuel-current-prices dd > span:first-child {
+  font-size: 14px;
+}
+.fuel-grade-caption {
+  font-size: 13px;
+}
+.fuel-actions button {
+  padding-inline: 12px;
+  font-size: 13.5px;
+}
+.fuel-current-prices dt,
+.fuel-current-prices dd > .fuel-product-grade {
+  font-size: 13px;
+}
+.fuel-grade-circle {
+  font-size: 17px;
+}
+.fuel-summary select {
+  background: var(--brand-tint);
+}
+.fuel-contact a[target] {
+  font-weight: 600;
+}

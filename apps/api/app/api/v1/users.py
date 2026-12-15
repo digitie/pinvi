@@ -28,6 +28,7 @@ from app.schemas.dsr import (
     DsrRequestWithdrawRequest,
 )
 from app.schemas.envelope import Envelope
+from app.schemas.map_recommendations import MapRecommendations
 from app.schemas.mcp import McpTokenIssueRequest, McpTokenIssueResponse, McpTokenResponse
 from app.schemas.moderation import (
     ContentReportAppealRequest,
@@ -114,6 +115,36 @@ async def _get_current_user(db: DbSession, current_user_id: CurrentUserId) -> Us
             detail={"code": "RESOURCE_NOT_FOUND", "message": "Not found."},
         )
     return user
+
+
+@router.get("/map-recommendations")
+async def get_map_recommendations(
+    current_user_id: CurrentUserId, db: DbSession, response: Response
+) -> Envelope[MapRecommendations]:
+    user = await _get_current_user(db, current_user_id)
+    response.headers["Cache-Control"] = "private, no-store"
+    return Envelope.of(
+        MapRecommendations.model_validate(
+            {
+                "selected": [],
+                "active": False,
+                **(user.map_recommendations or {}),
+                "account_id": current_user_id,
+            }
+        )
+    )
+
+
+@router.put("/map-recommendations")
+async def put_map_recommendations(
+    body: MapRecommendations, current_user_id: CurrentUserId, db: DbSession
+) -> Envelope[MapRecommendations]:
+    if body.account_id != uuid.UUID(current_user_id):
+        raise HTTPException(status_code=409, detail="로그인한 계정이 바뀌었습니다.")
+    user = await _get_current_user(db, current_user_id)
+    user.map_recommendations = body.model_dump(exclude={"account_id"}) if body.selected else None
+    await db.commit()
+    return Envelope.of(body)
 
 
 @router.get("/home", response_model=Envelope[UserHome])

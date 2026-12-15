@@ -170,6 +170,7 @@ export type ContainingArea = z.infer<typeof ContainingAreaSchema>;
 
 // kind별 detail-card 공통 필드(일반 사용자 노출용). 원본 detail/urls dict는 노출하지 않는다.
 const detailCardBase = {
+  official_collections: z.array(z.string()).optional(),
   feature_id: z.string().min(1).max(200),
   name: z.string(),
   coord: CoordSchema.nullable().default(null),
@@ -525,6 +526,17 @@ export const TransportRefSchema = z.discriminatedUnion('kind', [
 export type TransportRef = z.infer<typeof TransportRefSchema>;
 
 export const PlaceDetailCardSchema = z.object({
+  heritage_record: z.boolean().optional(),
+  videos: z
+    .array(
+      z.object({
+        video_id: z.string().regex(/^[a-zA-Z0-9_-]{11}$/),
+        title: z.string().nullable(),
+        channel: z.string().nullable(),
+        starts: z.array(z.number().int().nonnegative()),
+      }),
+    )
+    .optional(),
   ...detailCardBase,
   kind: z.literal('place'),
   phone: z.string().nullable().default(null),

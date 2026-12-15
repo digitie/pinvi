@@ -7,7 +7,7 @@ import { expect, test, type Page } from './fixtures';
  * - 교통 돌발 마커: 36px 원 배지.
  * - 화면 예산(22,000px²당 1곳)을 넘으면 묶음 거품, 안이면 펼친다.
  * - 상세: 판매 중인 유종만, `원/L`, 상표 로고. 가격 비교(ADR-086 — transport service export 직접): 전산보고 배지,
- *   유종별 등급 배지, 링 넷, 시군구 가격 분포 대화상자, 최근 30일 유가 그래프.
+ *   유종별 등급 배지, 링 셋, 시군구 가격 분포 대화상자, 최근 30일 유가 그래프.
  *
  * 실제 MapLibre canvas가 있어야 마커가 붙는다(`test:e2e:map-canvas`). `PINVI_E2E_SHOT_DIR`을 주면 화면을 남긴다.
  */
@@ -174,11 +174,18 @@ function distribution(stationId: string) {
         comparisons: [
           comparison('sigungu', '중구'),
           comparison('sido', '서울', { grade: 'B', grade_label: '평범해요', difference: -3 }),
-          comparison('nationwide', '전국', { grade: 'C', grade_label: '조금 비싸요', difference: 8 }),
+          comparison('nationwide', '전국', {
+            grade: 'C',
+            grade_label: '조금 비싸요',
+            difference: 8,
+          }),
         ],
         product_grades: [
           { ...comparison('sigungu', '중구'), product_code: 'B027' },
-          { ...comparison('sigungu', '중구', { grade: 'A', grade_label: '싸요' }), product_code: 'K015' },
+          {
+            ...comparison('sigungu', '중구', { grade: 'A', grade_label: '싸요' }),
+            product_code: 'K015',
+          },
         ],
       },
     },
@@ -188,7 +195,7 @@ function distribution(stationId: string) {
 function trend(stationId: string) {
   const items = Array.from({ length: 30 }, (_, day) => ({
     product_code: 'B027',
-    observed_at: new Date(Date.parse('2026-10-23T00:00:00Z') - day * 86_400_000).toISOString(),
+    observed_at: new Date(Date.now() - day * 86_400_000).toISOString(),
     price: 1650 + (day % 5) * 4,
   }));
   return { station_id: stationId, stale: false, truncated: false, items };
@@ -364,22 +371,38 @@ for (const viewport of [
     await expect(prices).toContainText('1,650원/L');
     await expect(prices).not.toContainText('경유');
     await expect(page.getByTestId('fuel-brand')).toContainText('SK에너지');
-    // 가격 비교(ADR-086): 인증 배지 둘, 유종별 등급 배지, 링 넷, 30일 그래프. 예전 "가격 추이 보기"는 없다.
+    // 가격 비교(ADR-086): 인증 배지 둘, 유종별 등급 배지, 링 셋, 30일 그래프. 예전 "가격 추이 보기"는 없다.
     await expect(page.getByTestId('fuel-cert-badge')).toHaveCount(2);
     // 배지의 보이는 글자(화면 읽기용 문장은 같은 배지 안 sr-only라 textContent에 함께 들어간다).
     await expect(prices.getByTestId('fuel-product-grade-label').first()).toHaveText('B+ 조금 싸요');
     const rings = page.getByTestId('fuel-grade-rings');
-    await expect(rings.getByRole('listitem')).toHaveCount(4);
+    await expect(rings.getByRole('listitem')).toHaveCount(3);
     await expect(rings).toContainText('평균 -11원');
     await expect(rings).not.toContainText('평균 평균');
-    await expect(page.getByTestId('fuel-trend-chart')).toBeVisible();
+    const chart = page.getByTestId('fuel-trend-chart');
+    await expect(chart).toBeVisible();
+    await expect(chart.locator('canvas, svg').first()).toBeVisible();
+    await expect(page.getByTestId('fuel-selected-price')).toContainText('1,650원/L (B+)');
     await expect(page.getByTestId('transport-price-history-open')).toHaveCount(0);
     // 좁은 화면에서도 가로 넘침이 없다.
     const overflow = await page
       .getByTestId('transport-detail')
       .evaluate((el) => el.scrollWidth - el.clientWidth);
     expect(overflow).toBeLessThanOrEqual(0);
+    await chart.hover();
+    await expect(chart.locator('.fuel-chart-tooltip')).toContainText('KST');
+    await expect(chart.locator('.fuel-chart-tooltip')).toContainText('휘발유');
     await shot(page, `fuel-detail-${viewport.name}`);
+    const keyboard = page.getByRole('button', { name: /날짜 선택/ });
+    await keyboard.focus();
+    await keyboard.press('Home');
+    const price = page.getByTestId('fuel-trend').getByRole('status');
+    await expect(price).toContainText('KST');
+    await expect(keyboard).toHaveAccessibleName(/날짜 선택 해제/);
+    await keyboard.press('Enter');
+    await expect(price).toHaveCount(0);
+    await expect(keyboard).toBeFocused();
+    await expect(page.getByTestId('transport-detail')).toBeVisible();
     // 시군구 가격 분포 대화상자 — 이 주유소 구간 강조, 닫으면 여는 버튼으로 초점이 돌아온다.
     const openDistribution = page.getByTestId('fuel-distribution-open');
     await expect(openDistribution).toHaveText('중구 가격 분포');
@@ -387,7 +410,9 @@ for (const viewport of [
     const distributionDialog = page.getByTestId('fuel-distribution-dialog');
     await expect(distributionDialog).toContainText('중구 휘발유 가격 분포');
     await expect(
-      distributionDialog.locator('[data-testid="fuel-distribution-histogram"] rect[data-station="true"]'),
+      distributionDialog.locator(
+        '[data-testid="fuel-distribution-histogram"] rect[data-station="true"]',
+      ),
     ).toHaveCount(1);
     await shot(page, `fuel-distribution-${viewport.name}`);
     await page.keyboard.press('Escape');
@@ -395,9 +420,11 @@ for (const viewport of [
     await expect(openDistribution).toBeFocused();
     await page.keyboard.press('Escape');
 
+    await expect(page.getByTestId('transport-detail')).toHaveCount(0);
     if (viewport.width < 375) {
-      await incident.focus();
-      await page.keyboard.press('Enter');
+      // 시트가 열렸던 마커로 초점을 돌려준 뒤에 다음 마커를 선택한다.
+      await expect(first).toBeFocused();
+      await incident.press('Enter');
     } else {
       await dot.click();
     }

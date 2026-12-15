@@ -1108,6 +1108,7 @@ _EXECUTE_PII_SQL = text(
           gender = NULL,
           birth_year_month = NULL,
           residence_sigungu_code = NULL,
+          map_recommendations = NULL,
           email_verified_at = NULL,
           email_status = 'suppressed',
           status = 'deleted',

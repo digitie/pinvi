@@ -18,7 +18,7 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
-from typing import Annotated, Any, Literal, cast
+from typing import Annotated, Any, cast
 
 import structlog
 from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request, status
@@ -77,6 +77,7 @@ from app.schemas.feature import (
     PlaceDetailCard,
     RouteSummary,
 )
+from app.schemas.map_recommendations import Recommendation
 from app.services.category_labels import (
     EMPTY_CATEGORY_LABELS,
     CategoryLabels,
@@ -89,6 +90,7 @@ from app.services.feature_detail import (
 )
 from app.services.feature_request import find_active_suggestion_by_external_ref
 from app.services.feature_selection import FeatureSelectionError, build_in_bounds_selection
+from app.services.map_recommendations import PROVIDERS, official_places
 from app.services.transport_place_overlap import (
     overfetch_limit,
     without_transport_layer_features,
@@ -124,11 +126,6 @@ DECIMAL_6 = Decimal("0.000001")
 GEOMETRY_MAX_SPAN_DEG = 1.0
 GEOMETRY_MAX_ITEMS = 200
 
-_RECOMMENDATION_PROVIDERS = {
-    "concierge": "kor-travel-concierge-youtube",
-    "heritage": "python-krheritage-api",
-    "forest": "python-krforest-api",
-}
 # Map `/v1/features/nearby` page_size 상한(vendored user OpenAPI). in-bounds는 응답을 거르지 않아
 # 여유분을 더 청하지 않는다 — `limit`(≤2000 = Map `max_items` 상한)을 그대로 보낸다.
 MAP_NEARBY_MAX_PAGE_SIZE = 500
@@ -484,8 +481,8 @@ async def features_in_bounds(
         ),
     ] = None,
     recommendations: Annotated[
-        list[Literal["concierge", "heritage", "forest"]] | None,
-        Query(description="추천여행지 원천. 여러 개를 고르면 합집합으로 조회한다.", max_length=3),
+        list[Recommendation] | None,
+        Query(description="추천여행지 원천. 여러 개를 고르면 합집합으로 조회한다.", max_length=8),
     ] = None,
     cluster_unit: Annotated[str | None, Query()] = None,
     limit: Annotated[int, Query(ge=1, le=2000)] = 500,
@@ -513,6 +510,12 @@ async def features_in_bounds(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
             detail={"code": "VALIDATION_ERROR", "message": str(exc), "details": exc.details},
         ) from exc
+    if recommendations and (
+        cluster_unit or include_geometry or any(k != "place" for k in kinds or ())
+    ):
+        raise HTTPException(
+            status_code=422, detail="추천여행지는 장소와 자동 지도 집계만 지원합니다."
+        )
     if include_geometry and zoom < 14:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
@@ -540,20 +543,38 @@ async def features_in_bounds(
     # 넘친 건은 Map의 truncated로 드러난다. 응답을 거르지 않으므로 여유분을 더 청하지 않는다.
     max_items = min(limit, GEOMETRY_MAX_ITEMS) if include_geometry else limit
     with _map_kor_travel_map_errors(forward_details=True):
-        data = await client.features_in_bounds(
-            min_lon=bbox_obj.lng_min,
-            min_lat=bbox_obj.lat_min,
-            max_lon=bbox_obj.lng_max,
-            max_lat=bbox_obj.lat_max,
-            match=list(selection.match),
-            exclude=list(selection.exclude),
-            providers=[_RECOMMENDATION_PROVIDERS[k] for k in recommendations or ()],
-            # 줌 12부터 개별 항목을 받아 화면에서만 가까운 점을 묶는다.
-            zoom=14 if 12 <= zoom < 14 and cluster_unit is None else zoom,
-            cluster_unit=cluster_unit,
-            max_items=max_items,
-            include_geometry=include_geometry,
+        providers = [PROVIDERS[k] for k in recommendations or () if k in PROVIDERS]
+        official, more_official = await official_places(
+            client, bbox_obj, recommendations, selection
         )
+        # 공식 목록만 고른 경우 빈 provider로 전체 지도를 요청하면 안 된다.
+        data: dict[str, Any] = {}
+        if providers or not recommendations:
+            data = await client.features_in_bounds(
+                min_lon=bbox_obj.lng_min,
+                min_lat=bbox_obj.lat_min,
+                max_lon=bbox_obj.lng_max,
+                max_lat=bbox_obj.lat_max,
+                match=list(selection.match),
+                exclude=list(selection.exclude),
+                providers=providers,
+                # 줌 12부터 개별 항목을 받아 화면에서만 가까운 점을 묶는다.
+                zoom=14 if official or (12 <= zoom < 14 and cluster_unit is None) else zoom,
+                cluster_unit=cluster_unit,
+                max_items=max_items,
+                include_geometry=include_geometry,
+            )
+        if official:
+            # 공개 목록과 원천 양쪽에 속한 장소도 한 번만 센다. 기존 마커 스타일은 보존한다.
+            merged = {item["feature_id"]: item for item in official}
+            merged.update(
+                {
+                    item["feature_id"]: item
+                    for item in data.get("items", [])
+                    if isinstance(item, dict)
+                }
+            )
+            data["items"] = list(merged.values())
     labels = await get_category_labels(client)
     items = [
         _summary_from_kor_travel_map(x, labels)
@@ -570,20 +591,20 @@ async def features_in_bounds(
         else:
             clusters.append(_cluster_from_kor_travel_map(cluster))
     trimmed = len(items) > max_items
-    if trimmed:
+    if trimmed and not official:
         # Map은 `max_items`를 넘겨 주지 않는다 — 넘겼다면 계약 위반이라 남기고 자른다(거르기가 아니라 상한 방어).
         log.warning(
             "features_in_bounds.trimmed_over_max_items",
             received=len(items),
             max_items=max_items,
         )
-        items = items[:max_items]
+    items = items[:max_items]
     return Envelope.of(
         FeaturesInBoundsResponse(
             items=items,
             clusters=clusters,
             cluster_unit=data.get("cluster_unit"),
-            truncated=bool(data.get("truncated", False)) or trimmed,
+            truncated=bool(data.get("truncated", False)) or trimmed or more_official,
             zoom=zoom,
             bbox=bbox_obj,
         )

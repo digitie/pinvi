@@ -176,3 +176,31 @@ async def test_home_counts_trips_joined_as_companion(  # type: ignore[no-untyped
     # 소유자에게는 같은 여행이 한 번, 동행 표시 없이 보인다.
     assert owner["stats"]["trip_count"] == 1
     assert [(t["title"], t["joined"]) for t in owner["recent_trips"]] == [("같이 간 여행", False)]
+
+
+async def test_map_recommendations_per_account(
+    client, verified_user, auth_cookies, session_factory
+) -> None:
+    path = "/users/me/map-recommendations"
+    other = await _create_verified_user(session_factory, f"other-{uuid.uuid4().hex}@pinvi.test")
+    cookies = auth_cookies(verified_user[0])
+    account = str(verified_user[0])
+    blank = {"selected": [], "active": False, "account_id": account}
+    for active in (True, False):
+        body = {"selected": ["concierge", "campaign"], "active": active, "account_id": account}
+        assert (await client.put(path, json=body, cookies=cookies)).status_code == 200
+        assert (await client.get(path, cookies=cookies)).json()["data"] == body
+        assert (await client.put(path, json=body, cookies=auth_cookies(other))).status_code == 409
+        assert (await client.get(path, cookies=auth_cookies(other))).json()["data"] == dict(
+            blank, account_id=str(other)
+        )
+    for invalid in (["unknown"], ["forest", "forest"], []):
+        assert (
+            await client.put(
+                path,
+                json={"selected": invalid, "active": True, "account_id": account},
+                cookies=cookies,
+            )
+        ).status_code == 422
+    assert (await client.put(path, json=blank, cookies=cookies)).status_code == 200
+    assert (await client.get(path, cookies=cookies)).json()["data"] == blank

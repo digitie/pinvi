@@ -1,7 +1,9 @@
 'use client';
+import './fuel-detail.css';
+import { InfoPopoverButton } from '@/components/trips/TripInfoPopovers';
 
 import { stationShareLink } from '@/lib/fuelStationUrl';
-import { FuelStationFrame } from '@/components/map/FuelStationFrame';
+import { FuelStationActions, FuelContact } from '@/components/map/FuelStationActions';
 import { FeatureDetailModal } from '@/components/map/FeatureDetailModal';
 import { FuelDistributionDialog } from '@/components/map/FuelDistributionDialog';
 import { FuelPriceTrendChart } from '@/components/map/FuelPriceTrendChart';
@@ -10,12 +12,7 @@ import {
   FuelGradeRings,
   InsightRetry,
 } from '@/components/map/FuelStationGrades';
-import {
-  FuelBrandLine,
-  FuelDataSource,
-  FuelFacilities,
-  FuelPriceList,
-} from '@/components/map/FuelStationInfo';
+import { FuelBrandLine, FuelDataSource, FuelPriceList } from '@/components/map/FuelStationInfo';
 import { RestAreaFoodSection } from '@/components/map/RestAreaFoodSection';
 import { isAbortError } from '@/lib/abort';
 import {
@@ -33,7 +30,6 @@ import {
   fuelBrand,
   fuelDateTime,
   fuelProductLabel,
-  fuelStationFacilities,
   fuelStationPriceRows,
   formatFuelPrice,
   isFuelPriceSold,
@@ -203,8 +199,9 @@ function LegacyFuelStationBody({ item, rows }: { item: FuelStationItem; rows: Fu
   return (
     <>
       <FuelBrandLine brand={fuelBrand(item.brand_code, item.brand_name)} />
+      <FuelStationActions item={item} />
       <FuelPriceList rows={rows} />
-      <FuelFacilities facilities={fuelStationFacilities(item)} />
+      <FuelContact item={item} url={null} />
       <div>
         {showHistory ? (
           <FuelHistory featureId={item.feature_id} />
@@ -228,16 +225,16 @@ function productLabelOf(code: string): string {
   return fuelProductLabel(code, null, code);
 }
 
-/** 링 네 개 + "<시군구> 가격 분포" 버튼 — transport `FuelStationPricePosition`과 같은 상태 문구. */
+/** 링 세 개 + "<시군구> 가격 분포" 버튼 — transport `FuelStationPricePosition`과 같은 상태 문구. */
 function FuelComparisonRings({
   data,
   busy,
+  currentPrice,
 }: {
+  currentPrice?: number;
   data: FuelStationPriceDistributionResponse;
   busy: boolean;
 }) {
-  const [open, setOpen] = useState(false);
-  const opener = useRef<HTMLButtonElement>(null);
   const { distribution: dist, stale } = data;
   const station = dist.station;
   // 실제로 계산한 유종(요청을 빼면 서버가 고른 기본 유종)으로 이름을 붙인다.
@@ -250,39 +247,31 @@ function FuelComparisonRings({
     );
   }
   return (
-    <div className="space-y-3" data-testid="fuel-comparison" aria-busy={busy || undefined}>
+    <div
+      className="fuel-station-position"
+      data-testid="fuel-comparison"
+      aria-busy={busy || undefined}
+    >
+      {(busy || station.price !== currentPrice) && (
+        <p className="text-xs text-muted text-center" data-testid="fuel-comparison-basis">
+          {productLabel} 등급 기준 {formatFuelPrice(station.price)} ·{' '}
+          {fuelDateTime(dist.generated_at) ?? '통계 시각 미확인'}
+        </p>
+      )}
       <FuelGradeRings
         comparisons={station.comparisons}
-        price={station.price}
         productLabel={productLabel}
         sidoName={dist.sido_name}
       />
       {stale && (
         <p className="text-xs text-warning-text">가격 통계가 하루 넘게 갱신되지 않았습니다.</p>
       )}
-      <button
-        ref={opener}
-        type="button"
-        onClick={() => setOpen(true)}
-        disabled={busy}
-        data-testid="fuel-distribution-open"
-        className="focus-ring inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-sm border border-hairline px-3 text-sm font-semibold text-ink hover:bg-surface-soft disabled:cursor-progress disabled:text-muted"
-      >
-        <ChartColumn size={16} aria-hidden="true" />
-        {dist.sigungu_name ?? '지역'} 가격 분포
-      </button>
-      <FuelDistributionDialog
-        open={open}
-        onClose={() => setOpen(false)}
-        distribution={dist}
-        productLabel={productLabel}
-        returnFocusRef={opener}
-      />
     </div>
   );
 }
 
 function FuelComparison({
+  currentPrice,
   distribution,
   previous,
   productCode,
@@ -290,6 +279,7 @@ function FuelComparison({
   headingRef,
 }: {
   distribution: InsightState<FuelStationPriceDistributionResponse> | undefined;
+  currentPrice: number | undefined;
   /** 유종을 바꿔 다시 묻는 동안 보일 마지막 응답(다른 유종). */
   previous: FuelStationPriceDistributionResponse | null;
   productCode: string;
@@ -336,16 +326,47 @@ function FuelComparison({
       />
     );
   }
-  return <FuelComparisonRings data={distribution.data} busy={false} />;
+  return <FuelComparisonRings data={distribution.data} busy={false} currentPrice={currentPrice} />;
 }
 
 /** "최근 30일 유가" — 예전 "가격 추이 보기" 7행 목록을 대신한다. */
+function DistributionButton({ data }: { data: FuelStationPriceDistributionResponse }) {
+  const [open, setOpen] = useState(false);
+  const opener = useRef<HTMLButtonElement>(null);
+  const dist = data.distribution;
+  const productLabel = productLabelOf(dist.product_code);
+  if (dist.station?.price == null || !dist.station.comparisons.length) return null;
+  return (
+    <>
+      <button
+        ref={opener}
+        type="button"
+        onClick={() => setOpen(true)}
+        data-testid="fuel-distribution-open"
+        className="fuel-grade-open focus-ring"
+      >
+        <ChartColumn size={16} aria-hidden="true" />
+        {dist.sigungu_name ?? '지역'} 가격 분포
+      </button>
+      <FuelDistributionDialog
+        open={open}
+        onClose={() => setOpen(false)}
+        distribution={dist}
+        productLabel={productLabel}
+        returnFocusRef={opener}
+      />
+    </>
+  );
+}
+
 function FuelTrend({
+  distribution,
   trend,
   productCode,
   onRetry,
   windowEndMs,
 }: {
+  distribution: InsightState<FuelStationPriceDistributionResponse> | undefined;
   trend: InsightState<FuelStationPriceTrendResponse> | undefined;
   productCode: string;
   onRetry: () => void;
@@ -365,7 +386,6 @@ function FuelTrend({
       <FuelPriceTrendChart
         items={trend.data.items}
         productCode={productCode}
-        productLabel={productLabelOf(productCode)}
         truncated={trend.data.truncated}
         stale={trend.data.stale}
         windowEndMs={windowEndMs}
@@ -392,17 +412,26 @@ function FuelTrend({
     <section
       aria-labelledby={headingId}
       aria-busy={!trend || undefined}
-      className="space-y-1"
+      className="fuel-history"
       data-testid="fuel-trend-section"
     >
-      <h3
-        id={headingId}
-        ref={heading}
-        tabIndex={-1}
-        className="text-sm font-semibold text-ink outline-hidden"
-      >
-        최근 30일 유가
-      </h3>
+      <div className="fuel-history-heading">
+        <div className="flex items-center">
+          <h3
+            id={headingId}
+            ref={heading}
+            tabIndex={-1}
+            className="text-sm font-semibold text-ink outline-hidden"
+          >
+            최근 30일 유가
+          </h3>
+          <InfoPopoverButton label="주유소 가격 추이 안내">
+            최근 720시간의 관측값입니다. 한국 시각 기준으로 관측이 없는 날은 선을 잇지 않습니다.
+            현재가와 마지막 관측 가격의 시각은 다를 수 있습니다.
+          </InfoPopoverButton>
+        </div>
+        {distribution?.state === 'ok' && <DistributionButton data={distribution.data} />}
+      </div>
       {body}
     </section>
   );
@@ -410,7 +439,7 @@ function FuelTrend({
 
 /**
  * 주유소 본문 — kor-travel-transport 공개 유가 화면의 장소 상세와 같은 내용(ADR-086): 상표·전산보고/품질인증 →
- * 유종별 가격 + 시군구 등급 배지 → 고른 유종의 가격·시군구·시도·전국 링 + 시군구 가격 분포 → 편의시설 →
+ * 유종별 가격 + 시군구 등급 배지 → 고른 유종의 시군구·시도·전국 등급 + 시군구 가격 분포 → 편의시설 →
  * 최근 30일 유가 그래프 → 데이터 출처.
  *
  * 서버가 상세 응답에 `fuel_insights_available`(설정 + `natural_key`)을 실어 보낸다 — false면 첫 화면부터 예전 본문이고
@@ -431,7 +460,15 @@ export function FuelStationBody({
   const rows = fuelStationPriceRows(item.prices, nowMs);
   const stationId = insightsAvailable ? item.natural_key?.trim() || null : null;
   if (stationId === null) return <LegacyFuelStationBody item={item} rows={rows} />;
-  return <FuelStationInsightsBody item={item} rows={rows} stationId={stationId} nowMs={nowMs} />;
+  return (
+    <FuelStationInsightsBody
+      key={stationId}
+      item={item}
+      rows={rows}
+      stationId={stationId}
+      nowMs={nowMs}
+    />
+  );
 }
 
 function FuelStationInsightsBody({
@@ -459,20 +496,52 @@ function FuelStationInsightsBody({
   const heading = useRef<HTMLHeadingElement>(null);
 
   const src = stationShareLink(item, lastOk);
-  if (!src && (distribution?.state === 'disabled' || trend?.state === 'disabled')) {
+  if (distribution?.state === 'disabled' && trend?.state === 'disabled') {
     return <LegacyFuelStationBody item={item} rows={rows} />;
   }
   const grades = new Map(
-    (lastOk?.distribution.station?.product_grades ?? []).map((grade) => [
-      grade.product_code,
-      grade,
-    ]),
+    (lastOk?.distribution.station?.product_grades ?? [])
+      .filter((g) => rows.some((r) => r.key === g.product_code && r.price === g.price))
+      .map((grade) => [grade.product_code, grade]),
   );
   const shownProduct =
     product ?? lastOk?.distribution.product_code ?? choices[0] ?? FUEL_PRODUCT_ORDER[0]!;
-  const comparisons = (
+  const row = rows.find((r) => r.key === shownProduct);
+  const grade = grades.get(shownProduct)?.grade;
+  return (
     <>
-      <FuelBrandLine brand={fuelBrand(item.brand_code, item.brand_name)} />
+      <div className="fuel-summary">
+        <div className="min-w-0 flex items-center gap-2">
+          <FuelBrandLine brand={fuelBrand(item.brand_code, item.brand_name)} />
+          {row && (
+            <p className="text-lg font-bold text-primary" data-testid="fuel-selected-price">
+              {row.label} {formatFuelPrice(row.price)}
+              {grade ? ' (' + grade + ')' : ''}
+            </p>
+          )}
+        </div>
+        {choices.length > 1 && (
+          <div className="flex items-center gap-2 text-sm">
+            <label htmlFor={selectId} className="sr-only">
+              비교 유종
+            </label>
+            <select
+              id={selectId}
+              value={shownProduct}
+              onChange={(event) => setProduct(event.target.value as FuelProductCode)}
+              data-testid="fuel-comparison-product"
+              className="focus-ring min-h-11 rounded-sm border border-hairline bg-canvas px-2 text-base text-ink"
+            >
+              {choices.map((code) => (
+                <option key={code} value={code}>
+                  {productLabelOf(code)}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
+      </div>
+      <FuelStationActions item={item} />
       {lastOk && (
         <FuelCertificationBadges
           isElectronic={lastOk.station.is_electronic}
@@ -480,38 +549,12 @@ function FuelStationInsightsBody({
         />
       )}
       <FuelPriceList rows={rows} grades={grades} />
-      <section aria-labelledby={headingId} className="space-y-2">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h3
-            id={headingId}
-            ref={heading}
-            tabIndex={-1}
-            className="text-sm font-semibold text-ink outline-hidden"
-          >
-            주변 대비 가격
-          </h3>
-          {choices.length > 1 && (
-            <div className="flex items-center gap-2 text-sm">
-              <label htmlFor={selectId} className="text-muted">
-                비교 유종
-              </label>
-              <select
-                id={selectId}
-                value={shownProduct}
-                onChange={(event) => setProduct(event.target.value as FuelProductCode)}
-                data-testid="fuel-comparison-product"
-                className="focus-ring min-h-11 rounded-sm border border-hairline bg-canvas px-2 text-base text-ink"
-              >
-                {choices.map((code) => (
-                  <option key={code} value={code}>
-                    {productLabelOf(code)}
-                  </option>
-                ))}
-              </select>
-            </div>
-          )}
-        </div>
+      <section aria-labelledby={headingId} className="py-2">
+        <h3 id={headingId} ref={heading} tabIndex={-1} className="sr-only">
+          주변 대비 가격
+        </h3>
         <FuelComparison
+          currentPrice={row?.price}
           distribution={distribution}
           previous={lastOk}
           productCode={shownProduct}
@@ -519,26 +562,15 @@ function FuelStationInsightsBody({
           headingRef={heading}
         />
       </section>
-      <FuelFacilities facilities={fuelStationFacilities(item)} />
       <FuelTrend
+        distribution={distribution}
         trend={trend}
         productCode={shownProduct}
         onRetry={retryTrend}
         windowEndMs={nowMs}
       />
+      <FuelContact item={item} url={src} />
       <FuelDataSource source={FUEL_SOURCE} baseUpdatedAt={item.source_last_seen_at} rows={rows} />
-    </>
-  );
-  if (!src) return comparisons;
-  return (
-    <>
-      <FuelStationFrame src={src} name={item.name} />
-      <details className="space-y-3">
-        <summary className="focus-ring min-h-11 cursor-pointer py-3 text-sm font-semibold">
-          주변 가격 비교와 최근 30일 유가
-        </summary>
-        {comparisons}
-      </details>
     </>
   );
 }
@@ -742,32 +774,35 @@ type TransportDetailDialogView1Model = Extract<
   ReturnType<typeof useTransportDetailDialogModel>,
   { renderBranch: 'render1' }
 >;
+function TransportSource({ loaded }: { loaded: Loaded }) {
+  return (
+    <div className="space-y-0.5">
+      <Freshness freshness={loaded.data.freshness} receivedAt={loaded.receivedAt} />
+      {loaded.data.fuel_price_freshness && (
+        <Freshness
+          freshness={loaded.data.fuel_price_freshness}
+          receivedAt={loaded.receivedAt}
+          label="유가"
+        />
+      )}
+      <p>{TRANSPORT_SOURCE_LINE}</p>
+    </div>
+  );
+}
 function TransportDetailDialogView1({ viewModel }: { viewModel: TransportDetailDialogView1Model }) {
   const { address, error, item, loaded, onClose, phone, target } = viewModel;
+  const source = loaded && <TransportSource loaded={loaded} />;
+  const station = item?.layer === 'fuel_station';
   return (
     <FeatureDetailModal
       open
       title={item ? transportItemTitle(item) : target.title}
-      subtitle={transportLayerLabel(target.layer)}
+      subtitle={station ? null : transportLayerLabel(target.layer)}
       loading={!loaded && !error}
       error={error ?? undefined}
       onClose={onClose}
       testId="transport-detail"
-      footer={
-        loaded ? (
-          <div className="space-y-0.5">
-            <Freshness freshness={loaded.data.freshness} receivedAt={loaded.receivedAt} />
-            {loaded.data.fuel_price_freshness && (
-              <Freshness
-                freshness={loaded.data.fuel_price_freshness}
-                receivedAt={loaded.receivedAt}
-                label="유가"
-              />
-            )}
-            <p>{TRANSPORT_SOURCE_LINE}</p>
-          </div>
-        ) : null
-      }
+      footer={station ? null : source}
     >
       {item && (
         <div className="space-y-3" data-layer={item.layer}>
@@ -776,8 +811,9 @@ function TransportDetailDialogView1({ viewModel }: { viewModel: TransportDetailD
             nowMs={loaded?.receivedAt ?? 0}
             fuelInsightsAvailable={loaded?.data.fuel_insights_available === true}
           />
-          <RestAreaFoodSection food={loaded?.data.food} paired={item.layer === 'fuel_station'} />
-          {(address || phone) && (
+          {station && <div className="text-xs text-muted">{source}</div>}
+          <RestAreaFoodSection food={loaded?.data.food} paired={station} />
+          {!station && (address || phone) && (
             <dl>
               {address && <Row label="주소">{address}</Row>}
               {phone && (

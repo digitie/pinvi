@@ -25,9 +25,11 @@ export function ExploreFeatureMarker({
   point,
   selected,
   onSelect,
+  label,
 }: {
   point: ExploreMapPoint;
   selected: boolean;
+  label?: string;
   onSelect: (point: ExploreMapPoint) => void;
 }) {
   return (
@@ -36,11 +38,11 @@ export function ExploreFeatureMarker({
       icon={<MakiIcon icon={point.icon} size={EXPLORE_ICON_SIZE} />}
       color={point.color}
       size={EXPLORE_MARKER_SIZE}
-      label={point.title}
+      label={label ?? point.title}
       className={EXPLORE_MARKER_CLASS}
       selected={selected}
       zIndex={markerZIndex(selected)}
-      ariaLabel={point.title}
+      ariaLabel={label ?? point.title}
       interactionId={'feature:' + point.featureId}
       onClick={() => onSelect(point)}
     />
