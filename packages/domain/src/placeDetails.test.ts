@@ -27,6 +27,7 @@ describe('장소 정보 공용 문구', () => {
     // 2026-11-17은 화요일(KST).
     const now = Date.parse('2026-11-17T03:00:00Z');
     expect(todayHoursLine([], now)).toBeNull();
+    expect(todayHoursLine(['월요일 휴무'], now)).toBeNull();
     expect(todayHoursLine(['매일 09:00~18:00'], now)).toBe('매일 09:00~18:00');
     expect(todayHoursLine(['월요일 휴무', '화요일 10:00~20:00'], now)).toBe('화요일 10:00~20:00');
   });

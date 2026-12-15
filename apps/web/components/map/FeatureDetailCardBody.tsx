@@ -14,6 +14,7 @@ import {
   Trees,
 } from 'lucide-react';
 import type { ReactNode } from 'react';
+import { PlaceHours } from '@/components/map/PlaceHours';
 import { SourceIntroduction } from '@/components/map/SourceIntroduction';
 import { TemporarilyClosedBadge } from '@/components/map/TemporarilyClosedBadge';
 import { TransportPlaceInsights } from '@/components/map/TransportPlaceInsights';
@@ -21,6 +22,7 @@ import { VisitGuide } from '@/components/map/VisitGuide';
 import { WikipediaIntroduction } from '@/components/map/WikipediaIntroduction';
 import {
   cardIntroduction,
+  cardHours,
   cardTemporarilyClosed,
   cardVisitGuide,
   closureAsOfLabel,
@@ -341,6 +343,7 @@ function PlaceFacts({
   card: Extract<FeatureDetailCard, { kind: 'place' }>;
   testId: string;
 }) {
+  const hours = cardHours(card);
   return (
     <>
       {card.phone && (
@@ -348,10 +351,13 @@ function PlaceFacts({
           {card.phone}
         </Row>
       )}
-      {card.business_hours && (
+      {(hours || card.business_hours) && (
         <Row icon={<Clock className="h-4 w-4" />} testId={`${testId}-hours`}>
-          {/* 구조화 영업시간은 서버가 요일별 줄을 줄바꿈으로 이어 준다. */}
-          <span className="whitespace-pre-line">{card.business_hours}</span>
+          {hours ? (
+            <PlaceHours hours={hours} showHeadline />
+          ) : (
+            <span className="whitespace-pre-line">{card.business_hours}</span>
+          )}
         </Row>
       )}
     </>

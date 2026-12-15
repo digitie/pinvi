@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
 import type { ContainingArea, FeatureDetailCard, ExternalEnrichment } from '@pinvi/schemas';
+import { FeatureDetailCardSchema } from '@pinvi/schemas';
 import { FeatureDetailCardBody } from '@/components/map/FeatureDetailCardBody';
 
 function placeCard(over: Partial<Extract<FeatureDetailCard, { kind: 'place' }>> = {}) {
@@ -238,4 +239,33 @@ describe('FeatureDetailCardBody', () => {
       '월요일: 09:00~18:00\n일요일: 휴무',
     );
   });
+});
+
+it('공통 영업시간 응답은 야간 영업과 휴무일·원문·예외를 구분한다', () => {
+  const card = FeatureDetailCardSchema.parse(
+    placeCard({
+      hours_summary: {
+        as_of: '2026-12-19 01:00',
+        status: 'open',
+        text: '휴무',
+        carry_until: '02:00',
+        week: ['금요일: 20:00~익일 02:00', '토요일: 휴무'],
+        exceptions: ['2026-12-20: 10:30~14:30'],
+        source_text: ['금요일 저녁부터 운영'],
+      },
+    }),
+  );
+  const { rerender } = render(<FeatureDetailCardBody card={card} />);
+  const hours = screen.getByTestId('feature-detail-card-body-hours');
+  expect(hours).toHaveTextContent('영업 중 · 전날 영업 · 02:00까지');
+  expect(hours).toHaveTextContent('토요일: 휴무');
+  expect(hours).toHaveTextContent('2026-12-20: 10:30~14:30');
+  expect(hours).toHaveTextContent('금요일 저녁부터 운영');
+  expect(hours).toHaveTextContent('한국 여행 지도');
+  rerender(
+    <FeatureDetailCardBody
+      card={FeatureDetailCardSchema.parse({ ...card, hours_summary: { status: 'bad' } })}
+    />,
+  );
+  expect(screen.getByText('09:00-22:00')).toBeVisible();
 });

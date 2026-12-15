@@ -736,3 +736,38 @@ describe('PlaceInfoPanel', () => {
     expect(screen.queryByTestId('place-info-kakao-phone')).toBeNull();
   });
 });
+
+it('여행 장소는 상세 카드 영업시간과 저장한 전화만 함께 보인다', async () => {
+  api.placeDetails.mockResolvedValue(
+    details({
+      sources: {
+        opening_hours: 'kor_travel_map',
+        closed_days: 'kor_travel_map',
+        phone: 'kor_travel_map',
+      },
+    }),
+  );
+  features.detailCard.mockResolvedValue({
+    ...placeCard(null),
+    hours_summary: {
+      as_of: '2026-11-16 12:00',
+      status: 'open',
+      text: '10:30~14:30',
+      carry_until: null,
+      week: ['월요일: 휴무'],
+      exceptions: ['2026-11-16: 10:30~14:30'],
+      source_text: ['임시 개관'],
+    },
+  });
+  renderPanel();
+  await waitFor(() =>
+    expect(screen.getByTestId('place-info-today-hours')).toHaveTextContent('영업 중 · 10:30~14:30'),
+  );
+  fireEvent.click(screen.getByTestId('place-info-hours-toggle'));
+  const panel = await screen.findByTestId('place-info-hours');
+  expect(panel).toHaveTextContent('2026-11-16: 10:30~14:30');
+  expect(panel).toHaveTextContent('임시 개관');
+  expect(panel).not.toHaveTextContent('매주 화요일');
+  expect(panel).not.toHaveTextContent('09:00~18:00');
+  expect(await within(panel).findByText('054-853-0109')).toBeVisible();
+});

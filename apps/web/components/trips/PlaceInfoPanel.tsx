@@ -6,6 +6,7 @@ import { VisitGuide } from '@/components/map/VisitGuide';
 import { WikipediaIntroduction } from '@/components/map/WikipediaIntroduction';
 import { PoiWeatherBadge } from '@/components/weather/WeatherBadge';
 import { WeatherForecastBody } from '@/components/weather/WeatherForecastPopup';
+import { PlaceHours } from '@/components/map/PlaceHours';
 import { useFeatureDetailCard } from '@/lib/useFeatureDetailCard';
 import { buildMapLinks, openMapLink, type MapLink } from '@/lib/mapLinks';
 import {
@@ -30,6 +31,9 @@ import {
   hasAnyPlaceDetail,
   placeDetailsSourceLine,
   telHref,
+  cardHours,
+  type CardHours,
+  remainingPlaceDetails,
   todayHoursLine,
   type WeatherAlert,
 } from '@pinvi/domain';
@@ -100,10 +104,7 @@ function introductionSections(
             />
           )}
           {layout.wikipediaInAbout && (
-            <WikipediaIntroduction
-              wikipedia={layout.wikipediaInAbout}
-              testId="place-info-wiki"
-            />
+            <WikipediaIntroduction wikipedia={layout.wikipediaInAbout} testId="place-info-wiki" />
           )}
         </div>
       ),
@@ -245,6 +246,7 @@ function KakaoPhone({ tripId, poiId }: { tripId: string; poiId: string }) {
 }
 
 function HoursContent({
+  hours,
   tripId,
   poiId,
   state,
@@ -253,11 +255,12 @@ function HoursContent({
 }: {
   tripId: string;
   poiId: string;
+  hours: CardHours | null;
   state: PlaceDetailsState;
   refreshState: PlaceDetailsRefreshState;
   onRefresh: () => void;
 }) {
-  const details = state.data;
+  const details = remainingPlaceDetails(state.data, hours);
   const refreshing = refreshState.status === 'loading';
   // 저장된 전화(공공데이터)가 있으면 Kakao를 부르지 않는다.
   const needsKakaoPhone = state.status !== 'loading' && !details?.phone;
@@ -270,6 +273,8 @@ function HoursContent({
     );
   } else if (hasAnyPlaceDetail(details)) {
     body = <DetailsList details={details} />;
+  } else if (hours) {
+    body = null;
   } else {
     body = (
       <p className="text-sm text-muted" data-testid="place-info-hours-empty">
@@ -279,11 +284,12 @@ function HoursContent({
   }
   return (
     <>
+      {hours && <PlaceHours hours={hours} />}
       {body}
       {needsKakaoPhone && <KakaoPhone tripId={tripId} poiId={poiId} />}
       <div className="mt-3 flex flex-wrap items-center gap-2 text-xs text-muted">
         <span className="min-w-0 flex-1" data-testid="place-info-hours-source">
-          {placeDetailsSourceLine(details)}
+          {(!hours || hasAnyPlaceDetail(details)) && placeDetailsSourceLine(details)}
         </span>
         <button
           type="button"
@@ -495,13 +501,18 @@ export function PlaceInfoPanel({
   const alerts = useMemo(() => activeAlerts(card, now), [card, now]);
   const { state, refreshState, refresh } = usePlaceDetails(tripId, poi.poi_id);
   const details = state.data;
-  const todayHours = details ? todayHoursLine(details.opening_hours, now) : null;
   const mapLinks = useMemo(
     () => (coord ? buildMapLinks({ name, lat: coord.lat, lon: coord.lon }) : []),
     [coord, name],
   );
   // 출처 소개(소개문·원본 이미지)·이용 안내는 지도 상세 카드와 같은 서버 투영을 읽는다 — 저장하지 않는다.
   const { card: featureCard } = useFeatureDetailCard(poi.feature_id);
+  const hours = cardHours(featureCard);
+  const todayHours = hours
+    ? hours.headline
+    : details && !cardTemporarilyClosed(featureCard)
+      ? todayHoursLine(details.opening_hours, now)
+      : null;
   const introduction = cardIntroduction(featureCard);
   const visitGuide = cardVisitGuide(featureCard);
   // 깨진 이미지는 패널이 기억한다 — 항목을 접었다 펴도 다시 받지 않고, 항목 존재와 내용이 같은 기준을 쓴다.
@@ -529,6 +540,7 @@ export function PlaceInfoPanel({
       icon: <Clock className="h-5 w-5" />,
       content: (
         <HoursContent
+          hours={hours}
           tripId={tripId}
           poiId={poi.poi_id}
           state={state}

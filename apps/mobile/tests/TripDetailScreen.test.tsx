@@ -72,6 +72,7 @@ const server = vi.hoisted(() => ({
   // 위키백과 보조 소개(ADR-082) — 기본은 빈 목록(서버 kill switch `PINVI_WIKIPEDIA_ENABLED=false`와 같은 응답).
   supplements: (_path: string): unknown[] => [],
   // 고캠핑 휴장(ADR-085) — 이 문자열이 든 detail-card 경로만 휴장(기준일 함께). 기본은 없음.
+  nightHours: false,
   closedFeature: null as string | null,
   // 저장된 영업 정보 — 경포대만 전화가 있다.
   placeDetails: (path: string): unknown => ({
@@ -223,6 +224,17 @@ function detailCard(path: string) {
     name: '경포대',
     marker_color: 'P-02',
     marker_icon: 'attraction',
+    hours_summary: server.nightHours
+      ? {
+          as_of: '2026-12-19 01:00',
+          status: 'open',
+          text: '휴무',
+          carry_until: '02:00',
+          week: ['토요일: 휴무'],
+          exceptions: ['2026-12-20: 휴무'],
+          source_text: ['야간 운영'],
+        }
+      : null,
     introduction: withIntro
       ? {
           provider: 'tourapi',
@@ -333,6 +345,7 @@ beforeEach(() => {
   server.weather = null;
   server.introOverview = '경포대는 강릉시 저동에 있는 누각이다.';
   server.supplements = () => [];
+  server.nightHours = false;
   server.closedFeature = null;
   auth.userId = 'user-owner';
   poiWeatherStore.reset();
@@ -508,6 +521,24 @@ describe('모바일 여행 상세 지도', () => {
     const other = await screen.findByTestId('place-sheet');
     await within(other).findByTestId('place-sheet-about-toggle');
     expect(within(other).queryByTestId('place-sheet-closed')).toBeNull();
+  });
+
+  it('장소 시트에 전날 영업과 주간 휴무, 예외일과 출처를 구분한다', async () => {
+    server.nightHours = true;
+    renderScreen();
+    fireEvent.click(await screen.findByRole('button', { name: 'marker 경포대' }));
+    const sheet = within(await screen.findByTestId('place-sheet'));
+    await waitFor(() =>
+      expect(sheet.getByTestId('place-sheet-today-hours').textContent).toContain(
+        '전날 영업 · 02:00까지',
+      ),
+    );
+    fireEvent.click(sheet.getByTestId('place-sheet-hours-toggle'));
+    expect(sheet.getByText('토요일: 휴무')).toBeTruthy();
+    expect(sheet.getByText('2026-12-20: 휴무')).toBeTruthy();
+    expect(sheet.getByText('야간 운영')).toBeTruthy();
+    expect(sheet.queryByText('매일 09:00~18:00')).toBeNull();
+    expect(sheet.getAllByText(/한국 여행 지도/).length).toBeGreaterThan(0);
   });
 
   it('영업 정보: 저장된 전화가 있으면 카카오를 부르지 않고, 없으면 카카오 전화를 출처와 함께 보인다', async () => {

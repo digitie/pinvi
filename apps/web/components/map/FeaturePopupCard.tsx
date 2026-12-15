@@ -12,6 +12,7 @@ import {
 import { useMinuteNow } from '@/lib/usePoiWeather';
 import { providerLabel } from '@/lib/weatherProviderLabels';
 import {
+  cardHours,
   cardTemporarilyClosed,
   closureAsOfLabel,
   conditionLabel,
@@ -73,7 +74,9 @@ function Line({
 
 /** 상세 카드에서 "오늘" 한 줄 — 장소는 오늘 영업시간, 행사·공지는 기간. */
 function scheduleLine(card: FeatureDetailCard | null | undefined, now: number): string | null {
-  if (!card) return null;
+  if (!card || cardTemporarilyClosed(card)) return null;
+  const hours = cardHours(card);
+  if (hours) return hours.headline;
   if (card.kind === 'place' && card.business_hours) {
     const lines = card.business_hours
       .split('\n')
