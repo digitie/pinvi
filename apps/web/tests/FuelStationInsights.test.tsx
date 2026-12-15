@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type {
   FuelStationPriceDistributionResponse,
@@ -6,6 +6,34 @@ import type {
   TransportDetailResponse,
 } from '@pinvi/schemas';
 
+// 실제 렌더러는 브라우저에서 확인한다. 여기서는 공용 차트에 넘기는 옵션과 툴팁을 검사한다.
+vi.mock('@kor-travel/ui/echarts-line-chart', async (original) => {
+  const originalChart = await original<typeof import('@kor-travel/ui/echarts-line-chart')>();
+  return {
+    ...originalChart,
+    EChartsLineChart: ({
+      chartOptions,
+    }: {
+      chartOptions: {
+        xAxis: { min: number; max: number };
+        series: { id: string; data: [number, number][] }[];
+        tooltip: { formatter: (arg: unknown) => string };
+      };
+    }) => (
+      <div data-testid="price-plot" data-span={chartOptions.xAxis.max - chartOptions.xAxis.min}>
+        {chartOptions.series.map(({ id, data }) => (
+          <span key={id} data-product={id}>
+            {chartOptions.tooltip.formatter({ seriesId: id, value: data[0] })}
+          </span>
+        ))}
+      </div>
+    ),
+  };
+});
+beforeAll(async () => {
+  // 차트 의존성 로딩 비용을 첫 상호작용의 대기 시간과 분리한다.
+  await import('@/components/map/FuelPriceChart');
+});
 const detail = vi.fn();
 const fuelPriceHistory = vi.fn();
 const fuelPriceDistribution = vi.fn();
@@ -26,7 +54,7 @@ vi.mock('@pinvi/api-client', async (importOriginal) => {
 
 import { ApiError } from '@pinvi/api-client';
 import { TransportDetailDialog } from '@/components/map/TransportDetailDialog';
-import { trendLinePath, trendPoints } from '@/lib/fuelPriceTrend';
+import { fuelLineValues, trendPoints } from '@/lib/fuelPriceTrend';
 
 const FRESHNESS = {
   source_collected_at: '2026-12-02T09:00:00+09:00',
@@ -435,8 +463,7 @@ describe('주유소 상세 가격 비교 — 리뷰 반영', () => {
     open();
     const badge = (await screen.findAllByTestId('fuel-product-grade'))[0]!;
     expect(badge).toHaveAttribute('data-tone', 'cheap');
-    expect(badge.className).toContain('bg-success-text');
-    expect(badge.className).toContain('text-on-primary');
+    expect(badge).toHaveClass('fuel-product-grade');
     const kpetro = screen
       .getAllByTestId('fuel-cert-badge')
       .find((b) => b.getAttribute('data-cert') === 'kpetro')!;
@@ -478,31 +505,20 @@ describe('주유소 상세 가격 비교 — 리뷰 반영', () => {
 
   it('30일 그래프 가로축은 받은 시각까지의 30일 창이다', async () => {
     open();
-    const chart = await screen.findByTestId('fuel-trend-chart');
-    const labels = [...chart.querySelectorAll('text')].map((t) => t.textContent);
-    // 상세를 받은 시각(테스트 실행 시각) 기준 30일 전 ~ 받은 시각. 최저가 라벨도 있다.
-    expect(labels).toContain('원/L');
-    expect(labels).toContain('1,550');
-    expect(labels).toContain('1,700');
-    vi.spyOn(chart, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 320, 148));
-    fireEvent.pointerDown(chart, { clientX: 124, clientY: 35, pointerType: 'touch' });
-    expect(screen.getByTestId('fuel-trend-tooltip')).toHaveTextContent('KST · 원/L');
-    fireEvent.pointerCancel(chart, { pointerType: 'touch' });
-    expect(screen.queryByTestId('fuel-trend-tooltip')).toBeNull();
-    fireEvent.pointerMove(chart, { clientX: 124, clientY: 35, pointerType: 'mouse' });
-    fireEvent.pointerOut(chart, {
-      pointerType: 'mouse',
-      relatedTarget: screen.getByTestId('fuel-trend-tooltip'),
-    });
-    fireEvent.click(screen.getByRole('button', { name: '가격 정보 닫기' }));
-    expect(screen.queryByTestId('fuel-trend-tooltip')).toBeNull();
+    const chart = await screen.findByTestId('price-plot');
+    expect(chart).toHaveAttribute('data-span', String(30 * 86400000));
+    expect(chart).toHaveTextContent('KST</strong> · 원/L');
+    expect(chart).toHaveTextContent('1,550');
+    expect(chart).toHaveTextContent('휘발유');
+    const keyboard = screen.getByRole('button', { name: /날짜 선택/ });
+    fireEvent.keyDown(keyboard, { key: 'End' });
+    expect(within(screen.getByTestId('fuel-trend')).getByRole('status')).toHaveTextContent('KST');
+    fireEvent.keyDown(keyboard, { key: 'Escape' });
+    expect(within(screen.getByTestId('fuel-trend')).queryByRole('status')).toBeNull();
   });
 });
 
 describe('30일 그래프 선 끊기(transport fuelLineValues 규칙)', () => {
-  const x = (t: number) => t;
-  const y = (p: number) => p;
-
   it('관측 없는 한국 날짜(11-30)가 끼면 선을 끊는다 — 48시간 미만이어도', () => {
     const points = trendPoints(
       [
@@ -512,7 +528,7 @@ describe('30일 그래프 선 끊기(transport fuelLineValues 규칙)', () => {
       'B027',
     );
     expect(points[1]!.at - points[0]!.at).toBeLessThan(48 * 3_600_000);
-    expect(trendLinePath(points, x, y).match(/M/g)).toHaveLength(2);
+    expect(fuelLineValues(points).map(([, price]) => price)).toEqual([1700, null, 1690]);
   });
 
   it('이웃한 한국 날짜는 이어 그린다 — 시간 차가 커도', () => {
@@ -523,7 +539,7 @@ describe('30일 그래프 선 끊기(transport fuelLineValues 규칙)', () => {
       ],
       'B027',
     );
-    expect(trendLinePath(points, x, y).match(/M/g)).toHaveLength(1);
+    expect(fuelLineValues(points).map(([, price]) => price)).toEqual([1700, 1690]);
   });
 });
 
@@ -546,7 +562,7 @@ it('공개 키가 있어도 가격 등급과 모든 유종의 추이를 바로 �
     );
     expect(screen.getByRole('button', { name: '주소 복사' })).toBeVisible();
     expect(
-      (await screen.findByTestId('fuel-trend-chart')).querySelectorAll('g[data-product]'),
+      (await screen.findByTestId('price-plot')).querySelectorAll('[data-product]'),
     ).toHaveLength(2);
     expect(screen.getByTestId('fuel-grade-rings')).toBeVisible();
   } finally {

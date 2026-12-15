@@ -24,6 +24,7 @@ export function RecommendationEvidence({ card }: { card: FeatureDetailCard }) {
           국가유산 등록 자료에는 소장 유물도 포함됩니다. 방문 전 관람 가능 여부를 확인해 주세요.
         </p>
       )}
+      {videos.length > 0 && <p className="font-semibold">Concierge 추천 영상 {videos.length}편</p>}
       {videos.map(({ video_id, title, channel, starts }) => {
         const url = 'https://www.youtube.com/watch?v=' + video_id;
         return (

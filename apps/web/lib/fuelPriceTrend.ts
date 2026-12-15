@@ -46,17 +46,15 @@ export function trendSummary(points: readonly TrendPoint[], productLabel: string
   return `${productLabel} 최근 30일 ${points.length}건 관측: 최저 ${formatWon(Math.min(...prices))}, 최고 ${formatWon(Math.max(...prices))}, 가장 최근 ${formatWon(last.price)}(${kstDay(last.at)}).`;
 }
 
-/** 앞 점과 사이에 관측 없는 한국 날짜가 하루라도 끼면 새 선분(M)을 시작한다. */
-export function trendLinePath(
-  points: readonly TrendPoint[],
-  x: (t: number) => number,
-  y: (p: number) => number,
-) {
-  return points
-    .map((point, index) => {
-      const prev = points[index - 1];
-      const move = !prev || kstDayIndex(point.at) - kstDayIndex(prev.at) > 1;
-      return `${move ? 'M' : 'L'}${x(point.at).toFixed(1)},${y(point.price).toFixed(1)}`;
-    })
-    .join(' ');
+/** Fuel의 fuelLineValues와 같이 관측이 없는 한국 날짜에서 선을 끊는다. */
+export function fuelLineValues(points: readonly TrendPoint[]) {
+  const values: [number, number | null][] = [];
+  for (const [i, point] of points.entries()) {
+    const previous = points[i - 1];
+    if (previous && kstDayIndex(point.at) - kstDayIndex(previous.at) > 1) {
+      values.push([previous.at + (point.at - previous.at) / 2, null]);
+    }
+    values.push([point.at, point.price]);
+  }
+  return values;
 }

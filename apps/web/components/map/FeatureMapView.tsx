@@ -1116,7 +1116,13 @@ function FeatureMapViewView0Part0({ viewModel }: { viewModel: FeatureMapViewView
           transport={transport}
           className="mt-2"
         />
-        <MapLimitNotice truncated={truncated} />
+        {loaded && !loading && !error && (
+          <MapLimitNotice
+            truncated={truncated}
+            sources={filters.recommendations?.length}
+            count={filters.recommendations?.length ? shownPlaceCount(points) : 0}
+          />
+        )}
         <MapChipStatusLine status={chipStatus} className={belowChips} />
         {/* 상태는 상시 표가 아니라 **일이 생겼을 때만** 뜬다(DESIGN.md 상태 UI). */}
         {error ? (

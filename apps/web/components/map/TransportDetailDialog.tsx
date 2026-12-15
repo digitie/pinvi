@@ -1,4 +1,5 @@
 'use client';
+import './fuel-detail.css';
 import { InfoPopoverButton } from '@/components/trips/TripInfoPopovers';
 
 import { stationShareLink } from '@/lib/fuelStationUrl';
@@ -246,7 +247,11 @@ function FuelComparisonRings({
     );
   }
   return (
-    <div className="space-y-3" data-testid="fuel-comparison" aria-busy={busy || undefined}>
+    <div
+      className="fuel-station-position"
+      data-testid="fuel-comparison"
+      aria-busy={busy || undefined}
+    >
       {(busy || station.price !== currentPrice) && (
         <p className="text-xs text-muted text-center" data-testid="fuel-comparison-basis">
           {productLabel} 등급 기준 {formatFuelPrice(station.price)} ·{' '}
@@ -338,7 +343,7 @@ function DistributionButton({ data }: { data: FuelStationPriceDistributionRespon
         type="button"
         onClick={() => setOpen(true)}
         data-testid="fuel-distribution-open"
-        className="focus-ring inline-flex min-h-11 items-center justify-center gap-2 rounded-full bg-surface-soft px-3 text-sm font-semibold text-ink hover:bg-surface-soft disabled:cursor-progress disabled:text-muted"
+        className="fuel-grade-open focus-ring"
       >
         <ChartColumn size={16} aria-hidden="true" />
         {dist.sigungu_name ?? '지역'} 가격 분포
@@ -407,10 +412,10 @@ function FuelTrend({
     <section
       aria-labelledby={headingId}
       aria-busy={!trend || undefined}
-      className="space-y-1"
+      className="fuel-history"
       data-testid="fuel-trend-section"
     >
-      <div className="flex flex-wrap items-center justify-between gap-1">
+      <div className="fuel-history-heading">
         <div className="flex items-center">
           <h3
             id={headingId}
@@ -505,8 +510,8 @@ function FuelStationInsightsBody({
   const grade = grades.get(shownProduct)?.grade;
   return (
     <>
-      <div className="flex flex-wrap items-center justify-between gap-1">
-        <div className="min-w-0">
+      <div className="fuel-summary">
+        <div className="min-w-0 flex items-center gap-2">
           <FuelBrandLine brand={fuelBrand(item.brand_code, item.brand_name)} />
           {row && (
             <p className="text-lg font-bold text-primary" data-testid="fuel-selected-price">
@@ -769,32 +774,35 @@ type TransportDetailDialogView1Model = Extract<
   ReturnType<typeof useTransportDetailDialogModel>,
   { renderBranch: 'render1' }
 >;
+function TransportSource({ loaded }: { loaded: Loaded }) {
+  return (
+    <div className="space-y-0.5">
+      <Freshness freshness={loaded.data.freshness} receivedAt={loaded.receivedAt} />
+      {loaded.data.fuel_price_freshness && (
+        <Freshness
+          freshness={loaded.data.fuel_price_freshness}
+          receivedAt={loaded.receivedAt}
+          label="유가"
+        />
+      )}
+      <p>{TRANSPORT_SOURCE_LINE}</p>
+    </div>
+  );
+}
 function TransportDetailDialogView1({ viewModel }: { viewModel: TransportDetailDialogView1Model }) {
   const { address, error, item, loaded, onClose, phone, target } = viewModel;
+  const source = loaded && <TransportSource loaded={loaded} />;
+  const station = item?.layer === 'fuel_station';
   return (
     <FeatureDetailModal
       open
       title={item ? transportItemTitle(item) : target.title}
-      subtitle={transportLayerLabel(target.layer)}
+      subtitle={station ? null : transportLayerLabel(target.layer)}
       loading={!loaded && !error}
       error={error ?? undefined}
       onClose={onClose}
       testId="transport-detail"
-      footer={
-        loaded ? (
-          <div className="space-y-0.5">
-            <Freshness freshness={loaded.data.freshness} receivedAt={loaded.receivedAt} />
-            {loaded.data.fuel_price_freshness && (
-              <Freshness
-                freshness={loaded.data.fuel_price_freshness}
-                receivedAt={loaded.receivedAt}
-                label="유가"
-              />
-            )}
-            <p>{TRANSPORT_SOURCE_LINE}</p>
-          </div>
-        ) : null
-      }
+      footer={station ? null : source}
     >
       {item && (
         <div className="space-y-3" data-layer={item.layer}>
@@ -803,8 +811,9 @@ function TransportDetailDialogView1({ viewModel }: { viewModel: TransportDetailD
             nowMs={loaded?.receivedAt ?? 0}
             fuelInsightsAvailable={loaded?.data.fuel_insights_available === true}
           />
-          <RestAreaFoodSection food={loaded?.data.food} paired={item.layer === 'fuel_station'} />
-          {item.layer !== 'fuel_station' && (address || phone) && (
+          {station && <div className="text-xs text-muted">{source}</div>}
+          <RestAreaFoodSection food={loaded?.data.food} paired={station} />
+          {!station && (address || phone) && (
             <dl>
               {address && <Row label="주소">{address}</Row>}
               {phone && (

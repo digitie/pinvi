@@ -52,7 +52,10 @@ export function FuelPriceList({
   // dl에는 이름을 붙일 role이 없다 — 이름은 감싸는 section이 갖는다.
   return (
     <section aria-label={labelledBy ? undefined : '유종별 현재 가격'} aria-labelledby={labelledBy}>
-      <dl className="rounded-sm border border-hairline px-3" data-testid="transport-fuel-prices">
+      <dl
+        className={grades ? 'fuel-current-prices' : 'rounded-sm border border-hairline px-3'}
+        data-testid="transport-fuel-prices"
+      >
         {rows.map((row) => {
           const checked = fuelDateTime(row.observedAt);
           const grade = grades?.get(row.key);

@@ -1251,7 +1251,6 @@ function TripMapViewView0Part0({ viewModel }: { viewModel: TripMapViewView0Model
     selectRecommendations,
     handleFilterQueryChange,
     savedRecommendations,
-    truncated,
     chipStatus,
     featurePoints,
     featureClusterPoints,
@@ -1314,7 +1313,7 @@ function TripMapViewView0Part0({ viewModel }: { viewModel: TripMapViewView0Model
         fitPanel
         className={`min-h-0 w-80 shrink self-start ${overlayStatusCardMaxWidthClassName}`}
       />
-      <MapLimitNotice truncated={truncated} />
+      <TripRecommendationCount viewModel={viewModel} />
       <MapChipStatusLine status={chipStatus} />
       {filtered && featuresError ? (
         <p
@@ -1558,4 +1557,29 @@ function TripMapUserLocation({ viewModel }: { viewModel: TripMapViewView0Model }
   if (!showMyLocation || !myLocation.position) return null;
   // 내 위치는 보통 층 — 서버 묶음 거품(0~99)이 덮지 않는다.
   return <UserLocationMarker lngLat={myLocation.position} zIndex={MARKER_Z_BASE} />;
+}
+
+function TripRecommendationCount({ viewModel }: { viewModel: TripMapViewView0Model }) {
+  const {
+    showFeatures,
+    featuresSettled,
+    featuresLoading,
+    featuresError,
+    truncated,
+    filters,
+    featurePoints,
+    featureClusterPoints,
+  } = viewModel;
+  if (!showFeatures || !featuresSettled || featuresLoading || featuresError) return null;
+  return (
+    <MapLimitNotice
+      truncated={truncated}
+      sources={filters.recommendations?.length}
+      count={
+        filters.recommendations?.length
+          ? featurePoints.length + featureClusterPoints.reduce((sum, c) => sum + c.count, 0)
+          : 0
+      }
+    />
+  );
 }

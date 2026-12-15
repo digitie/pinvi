@@ -75,7 +75,7 @@ export function FuelStationActions({ item }: { item: FuelStationItem }) {
   }
   return (
     <div className="space-y-2">
-      <div className="flex flex-wrap gap-1.5">
+      <div className="fuel-actions flex flex-wrap gap-1.5">
         {address && (
           <>
             <button type="button" className={action} onClick={() => void send(true)}>
@@ -111,7 +111,7 @@ export function FuelContact({ item, url }: { item: FuelStationItem; url: string 
   const address = item.address.road ?? item.address.jibun;
   const facilities = fuelStationFacilities(item);
   return (
-    <section className="mt-4 space-y-2 border-t border-hairline pt-4">
+    <section className="fuel-contact">
       <div className="flex flex-wrap items-center justify-between">
         <div className="flex items-center">
           <h3 className="font-semibold">주유소 정보</h3>

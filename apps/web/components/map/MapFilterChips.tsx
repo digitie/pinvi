@@ -374,18 +374,32 @@ export function MapChipStatusLine({
   );
 }
 
-export function MapLimitNotice({ truncated }: { truncated: boolean }) {
+export function MapLimitNotice({
+  truncated,
+  sources = 0,
+  count = 0,
+}: {
+  truncated: boolean;
+  sources?: number;
+  count?: number;
+}) {
+  const hasCount = sources > 0 && count > 0;
+  if (!truncated && !hasCount) return null;
   return (
-    <>
-      {truncated && (
-        <p
-          data-map-overlay
-          role="status"
-          className="mt-2 self-start rounded-sm bg-surface-soft px-2 py-1 text-xs text-body shadow-card"
-        >
-          일부 장소만 표시됩니다. 지도를 확대하거나 분류를 좁혀 보세요.
-        </p>
+    <p
+      data-map-overlay
+      role="status"
+      data-testid="map-result-summary"
+      className="mt-2 self-start rounded-sm bg-surface-soft px-2 py-1 text-xs text-body shadow-card max-sm:mr-12"
+    >
+      {hasCount && (
+        <span>
+          추천 {sources}종 · {count.toLocaleString('ko-KR')}건 표시
+        </span>
       )}
-    </>
+      {truncated && (
+        <span className="block">일부 장소만 표시됩니다. 지도를 확대하거나 분류를 좁혀 보세요.</span>
+      )}
+    </p>
   );
 }
