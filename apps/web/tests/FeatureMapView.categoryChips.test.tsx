@@ -414,7 +414,9 @@ describe('FeatureMapView 분류 칩 — 빈 결과 문구', () => {
 });
 
 const prefs = vi.hoisted(() => ({
-  readRecommendations: vi.fn().mockResolvedValue({ selected: [], active: false }),
+  readRecommendations: vi
+    .fn()
+    .mockResolvedValue({ selected: [], active: false, account_id: 'user-a' }),
   saveRecommendations: vi.fn(),
 }));
 vi.mock('@/lib/mapRecommendations', () => prefs);
@@ -429,18 +431,22 @@ it('추천을 분류와 교차하고 계정에서 복원한다. 전체를 눌러
   expect(await tap(screen.getByRole('button', { name: '지도에 적용' }))).toEqual([
     { recommendations },
   ]);
-  expect(prefs.saveRecommendations).toHaveBeenCalledWith(recommendations, true);
+  expect(prefs.saveRecommendations).toHaveBeenCalledWith(recommendations, true, 'user-a');
   expect(await tap(group(RESTAURANT))).toEqual([{ recommendations, categoryGroups: [RESTAURANT] }]);
   first.unmount();
   h.requests = [];
-  prefs.readRecommendations.mockResolvedValue({ selected: recommendations, active: true });
+  prefs.readRecommendations.mockResolvedValue({
+    selected: recommendations,
+    active: true,
+    account_id: 'user-a',
+  });
   render(<FeatureMapView apiKey="test" />);
   await waitFor(() => expect(h.requests.at(-1)).toEqual({ recommendations }));
   await tap(kind('all'));
-  expect(prefs.saveRecommendations).toHaveBeenLastCalledWith(recommendations, false);
+  expect(prefs.saveRecommendations).toHaveBeenLastCalledWith(recommendations, false, 'user-a');
   await tap(chip('map-recommendations'));
   expect(screen.getByRole('checkbox', { name: /여권 2/ })).toBeChecked();
   await tap(screen.getByRole('button', { name: '초기화' }));
   await tap(screen.getByRole('button', { name: '선택 지우기' }));
-  expect(prefs.saveRecommendations).toHaveBeenLastCalledWith([], false);
+  expect(prefs.saveRecommendations).toHaveBeenLastCalledWith([], false, 'user-a');
 });

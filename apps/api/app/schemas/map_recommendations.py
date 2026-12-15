@@ -1,6 +1,7 @@
 """사용자가 직접 고른 지도 추천 원천과 지도 표시 여부."""
 
 from typing import Literal, Self
+from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
@@ -21,6 +22,7 @@ class MapRecommendations(BaseModel):
 
     selected: list[Recommendation] = Field(max_length=8)
     active: bool
+    account_id: UUID
 
     @model_validator(mode="after")
     def check_selection(self) -> Self:

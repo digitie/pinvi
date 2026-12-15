@@ -125,7 +125,12 @@ async def get_map_recommendations(
     response.headers["Cache-Control"] = "private, no-store"
     return Envelope.of(
         MapRecommendations.model_validate(
-            user.map_recommendations or {"selected": [], "active": False}
+            {
+                "selected": [],
+                "active": False,
+                **(user.map_recommendations or {}),
+                "account_id": current_user_id,
+            }
         )
     )
 
@@ -134,8 +139,10 @@ async def get_map_recommendations(
 async def put_map_recommendations(
     body: MapRecommendations, current_user_id: CurrentUserId, db: DbSession
 ) -> Envelope[MapRecommendations]:
+    if body.account_id != uuid.UUID(current_user_id):
+        raise HTTPException(status_code=409, detail="로그인한 계정이 바뀌었습니다.")
     user = await _get_current_user(db, current_user_id)
-    user.map_recommendations = body.model_dump() if body.selected else None
+    user.map_recommendations = body.model_dump(exclude={"account_id"}) if body.selected else None
     await db.commit()
     return Envelope.of(body)
 

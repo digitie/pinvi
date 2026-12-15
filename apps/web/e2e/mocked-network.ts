@@ -186,7 +186,7 @@ export async function installMockedNetwork(
           ? // 장소 현재 날씨 배지: 값 없는 카드(배지는 조용히 그리지 않는다). 날씨를 검사하는 spec은 page mock으로 덮는다.
             { feature_id: 'poi:' + poiWeather[1], is_stale: false, source_styles: [], metrics: [] }
           : path === '/users/me/map-recommendations'
-            ? { selected: [], active: false }
+            ? { selected: [], active: false, account_id: 'user-a' }
             : path === '/public/festivals/monthly'
               ? { months: [], items: [] }
               : path === '/transport/status'

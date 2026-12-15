@@ -101,13 +101,19 @@ export function useExploreFilterChips() {
 
   const [savedRecommendations, setSaved] = useState<readonly Recommendation[]>([]);
   const touched = useRef(false);
+  const owner = useRef<string | null>(null);
   const queue = useRef<Promise<void> | null>(null);
   const save = useCallback(
     (ids: readonly Recommendation[], active: boolean) => {
       setSaved(ids);
+      const account = owner.current;
       queue.current = (queue.current ?? Promise.resolve()).then(async () => {
         try {
-          await saveRecommendations(ids, active);
+          if (!account || owner.current !== account) {
+            announce('계정 확인 전이라 현재 지도에만 적용합니다.', true);
+            return;
+          }
+          await saveRecommendations(ids, active, account);
         } catch {
           announce('계정에 저장하지 못했어요. 현재 지도에만 적용합니다.', true);
         }
@@ -117,7 +123,8 @@ export function useExploreFilterChips() {
   );
 
   const restoreRecommendations = useCallback(
-    (ids: Recommendation[], active: boolean) => {
+    (ids: Recommendation[], active: boolean, account: string) => {
+      owner.current = account;
       if (touched.current) return null;
       setSaved(ids);
       return active && ids.length ? apply({ ...EMPTY_EXPLORE_FILTER, recommendations: ids }) : null;
@@ -183,13 +190,15 @@ export function useExploreFilterChips() {
 }
 
 export function useRestoreRecommendations(
-  restore: (ids: Recommendation[], active: boolean) => ExploreFilterQuery | null,
+  restore: (ids: Recommendation[], active: boolean, account: string) => ExploreFilterQuery | null,
   onChange: (query: ExploreFilterQuery | null) => void,
   enabled = true,
 ) {
-  const onRead = useEffectEvent((data: { selected: string[]; active: boolean }) => {
-    onChange(restore(recommendationIds(data.selected), data.active));
-  });
+  const onRead = useEffectEvent(
+    (data: { account_id: string; selected: string[]; active: boolean }) => {
+      onChange(restore(recommendationIds(data.selected), data.active, data.account_id));
+    },
+  );
   useEffect(() => {
     if (!enabled) return;
     const controller = new AbortController();
