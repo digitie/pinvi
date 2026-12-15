@@ -6,12 +6,8 @@ import {
   type ClusterPoint,
   type ClusterPointFeature,
 } from '@/components/map/vworldPrimitives';
-import {
-  MAP_MARKERS,
-  clusterBubbleFontSize,
-  clusterBubbleText,
-  clusterCountLabel,
-} from '@kor-travel/ui/map-markers';
+import { MAP_MARKERS, clusterCountLabel } from '@kor-travel/ui/map-markers';
+import { MapClusterBubble } from '@kor-travel/ui/map-presentation';
 import { CLUSTER_COLOR, sumServerClusterLeaves } from '@/lib/exploreMapPoints';
 import { MARKER_Z_CLIENT_CLUSTER, serverClusterZIndex } from '@/lib/markerStacking';
 
@@ -36,7 +32,6 @@ function ClusterCircle({
   isCluster?: boolean;
   onClick: () => void;
 }) {
-  const text = clusterBubbleText(count, unit);
   return (
     <Marker
       lngLat={lngLat}
@@ -46,28 +41,17 @@ function ClusterCircle({
       isCluster={isCluster}
       onClick={onClick}
     >
-      <div
-        data-feature-count={count}
+      <MapClusterBubble
+        count={count}
+        unit={unit}
+        decorative
         style={{
-          width: MAP_MARKERS.clusterSize,
-          height: MAP_MARKERS.clusterSize,
-          borderRadius: '50%',
-          // 흰 글자와 대비 ≈ 10.5:1(WCAG AA 4.5:1 이상).
           backgroundColor: CLUSTER_COLOR,
           color: '#fff',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          fontSize: clusterBubbleFontSize(text),
-          fontWeight: 700,
-          letterSpacing: '-0.02em',
-          whiteSpace: 'nowrap',
           boxShadow: '0 0 0 3px rgba(255,255,255,0.85), 0 2px 4px rgba(0,0,0,0.35)',
           cursor: 'pointer',
         }}
-      >
-        {text}
-      </div>
+      />
     </Marker>
   );
 }
@@ -187,11 +171,13 @@ export function ServerClusterBubbleLayer({
       renderCluster={(merged, _pointCount, index) => {
         const id = merged.properties.cluster_id;
         if (id == null) return null;
+        const count = sumServerClusterLeaves(index.getLeaves(id, Infinity));
+        if (!count) return null;
         const lngLat = merged.geometry.coordinates;
         return (
           <ServerClusterBubble
             lngLat={lngLat}
-            count={sumServerClusterLeaves(index.getLeaves(id, Infinity))}
+            count={count}
             onClick={() => onZoomInto(lngLat, index.getClusterExpansionZoom(id))}
           />
         );

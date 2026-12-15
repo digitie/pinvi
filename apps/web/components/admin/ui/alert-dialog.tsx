@@ -1,8 +1,8 @@
 'use client';
 
 import { AlertDialogContent as CommonContent } from '@kor-travel/ui/alert-dialog';
-import { useRef, type ComponentProps, type RefObject } from 'react';
-import { isRestorableFocusTarget } from '@/lib/focusTarget';
+import type { ComponentProps, RefObject } from 'react';
+import { useDialogFocusReturn } from '@kor-travel/ui/dialog-focus-return';
 export {
   AlertDialog,
   AlertDialogAction,
@@ -28,31 +28,11 @@ export function AlertDialogContent({
   initialFocus?: RefObject<HTMLElement | null>;
   finalFocus?: RefObject<HTMLElement | null>;
 }) {
-  const openerRef = useRef<HTMLElement | null>(null);
-  return (
-    <CommonContent
-      {...props}
-      data-pv-surface="admin"
-      onOpenAutoFocus={(event) => {
-        openerRef.current =
-          document.activeElement instanceof HTMLElement ? document.activeElement : null;
-        onOpenAutoFocus?.(event);
-        if (!event.defaultPrevented && initialFocus?.current) {
-          event.preventDefault();
-          initialFocus.current.focus();
-        }
-      }}
-      onCloseAutoFocus={(event) => {
-        onCloseAutoFocus?.(event);
-        if (event.defaultPrevented) return;
-        const target = isRestorableFocusTarget(finalFocus?.current)
-          ? finalFocus.current
-          : openerRef.current;
-        if (isRestorableFocusTarget(target)) {
-          event.preventDefault();
-          target.focus({ preventScroll: true });
-        }
-      }}
-    />
-  );
+  const focus = useDialogFocusReturn({
+    initialFocus,
+    finalFocus,
+    onOpenAutoFocus,
+    onCloseAutoFocus,
+  });
+  return <CommonContent {...props} data-pv-surface="admin" {...focus} />;
 }
