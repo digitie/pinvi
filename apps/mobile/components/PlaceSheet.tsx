@@ -248,7 +248,7 @@ function SheetSummary({
                   <View accessible={false} className="h-2 w-2 rounded-full bg-primary" />
                 )}
                 <Text
-                  className="shrink text-xs font-semibold text-ink"
+                  className="shrink text-sm font-semibold text-ink"
                   testID="place-sheet-today-hours"
                 >
                   {todayHours}
@@ -483,9 +483,10 @@ function HoursContent({
           {hours.week.map(({ day, text, today, timed }) => (
             <View
               key={day || text}
-              className={`flex-row items-center gap-2 rounded-sm px-2 py-1 ${today ? 'bg-primary/5' : ''}`}
+              testID={`place-sheet-hours-${day}`}
+              className={`flex-row items-center justify-between gap-2 rounded-sm px-2 py-1 ${today ? 'bg-primary/5' : ''}`}
             >
-              <View className="w-20 flex-row items-center gap-1.5">
+              <View className="shrink-0 flex-row items-center gap-1.5">
                 <Text className={today ? 'text-sm font-semibold text-ink' : 'text-sm text-body'}>
                   {day}
                 </Text>

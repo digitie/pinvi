@@ -73,6 +73,7 @@ const server = vi.hoisted(() => ({
   supplements: (_path: string): unknown[] => [],
   // 고캠핑 휴장(ADR-085) — 이 문자열이 든 detail-card 경로만 휴장(기준일 함께). 기본은 없음.
   nightHours: false,
+  snapshotMinute: undefined as number | undefined,
   closedFeature: null as string | null,
   // 저장된 영업 정보 — 경포대만 전화가 있다.
   placeDetails: (path: string): unknown => ({
@@ -227,10 +228,11 @@ function detailCard(path: string) {
     hours_summary: server.nightHours
       ? {
           as_of: '2026-12-19 01:00',
+          as_of_ms: server.snapshotMinute,
           status: 'open',
           text: '휴무',
           carry_until: '02:00',
-          week: ['토요일: 휴무'],
+          week: ['금요일: 20:00~익일 02:00', '토요일: 휴무'],
           exceptions: ['2026-12-20: 휴무'],
           source_text: ['야간 운영'],
         }
@@ -346,6 +348,7 @@ beforeEach(() => {
   server.introOverview = '경포대는 강릉시 저동에 있는 누각이다.';
   server.supplements = () => [];
   server.nightHours = false;
+  server.snapshotMinute = undefined;
   server.closedFeature = null;
   auth.userId = 'user-owner';
   poiWeatherStore.reset();
@@ -542,6 +545,28 @@ describe('모바일 여행 상세 지도', () => {
     expect(sheet.getByText('야간 운영')).toBeTruthy();
     expect(sheet.queryByText('매일 09:00~18:00')).toBeNull();
     expect(sheet.getAllByText(/한국 여행 지도/).length).toBeGreaterThan(0);
+  });
+
+  it('야간 영업 시트는 금요일 시간과 토요일 오늘 표시를 구분하고 기준 시각을 별도로 보인다', async () => {
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-12-19T01:00:05+09:00'));
+    try {
+      server.nightHours = true;
+      server.snapshotMinute = Date.parse('2026-12-19T01:00:00+09:00');
+      renderScreen();
+      fireEvent.click(await screen.findByRole('button', { name: 'marker 경포대' }));
+      const sheet = within(await screen.findByTestId('place-sheet'));
+      await sheet.findByText('전날 영업 · 2026-12-19 01:00 기준');
+      expect(sheet.getByTestId('place-sheet-today-hours').textContent).toBe('영업 중 · 02:00까지');
+      fireEvent.click(sheet.getByTestId('place-sheet-hours-toggle'));
+      const friday = within(sheet.getByTestId('place-sheet-hours-금요일'));
+      const saturday = within(sheet.getByTestId('place-sheet-hours-토요일'));
+      expect(friday.getByText('20:00~익일 02:00')).toBeTruthy();
+      expect(friday.queryByText('오늘')).toBeNull();
+      expect(saturday.getByText('오늘')).toBeTruthy();
+      expect(saturday.getByText('휴무')).toBeTruthy();
+    } finally {
+      clock.mockRestore();
+    }
   });
 
   it('시트를 바로 다시 열어도 조회 시각이 있는 장소 카드는 다시 읽는다', async () => {
