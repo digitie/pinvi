@@ -146,6 +146,7 @@ export async function installMockedNetwork(
       (emptyLists.some((pattern) => pattern.test(url.pathname)) ||
         POI_WEATHER_PATH.test(url.pathname) ||
         POI_PLACE_DETAILS_PATH.test(url.pathname) ||
+        url.pathname === '/public/festivals/monthly' ||
         url.pathname === '/transport/status' ||
         url.pathname === '/users/me/telegram-notification-preferences'),
     async (route) => {
@@ -169,6 +170,8 @@ export async function installMockedNetwork(
         : poiWeather
         ? // 장소 현재 날씨 배지: 값 없는 카드(배지는 조용히 그리지 않는다). 날씨를 검사하는 spec은 page mock으로 덮는다.
           { feature_id: 'poi:' + poiWeather[1], is_stale: false, source_styles: [], metrics: [] }
+        : path === '/public/festivals/monthly'
+        ? { months: [], items: [] }
         : path === '/transport/status'
           ? { enabled: false, layers: [] }
           : path === '/users/me/telegram-notification-preferences'

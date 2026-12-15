@@ -656,20 +656,20 @@ test('여행 지도 marker는 5상태와 transport unverified를 구분한다', 
   await expect(custom).toHaveAttribute('data-marker-color', 'P-10');
   await expect(custom).toHaveAttribute('data-marker-icon', 'lodging');
   await expect(custom).toHaveAttribute('data-marker-rendered-icon', 'lodging');
-  await expect(custom).toHaveAttribute('data-marker-size', '22');
+  await expect(custom).toHaveAttribute('data-marker-size', '33');
   await expect(custom).toHaveAttribute('data-marker-source', 'resolved');
 
   await expect(snapshot).toHaveAttribute('data-marker-color', 'P-03');
   await expect(snapshot).toHaveAttribute('data-marker-icon', 'monument');
   await expect(snapshot).toHaveAttribute('data-marker-rendered-icon', 'monument');
-  await expect(snapshot).toHaveAttribute('data-marker-size', '22');
+  await expect(snapshot).toHaveAttribute('data-marker-size', '33');
   await expect(snapshot).toHaveAttribute('data-marker-source', 'snapshot');
   await expect(snapshot).toHaveAttribute('data-marker-category', '국가유산');
 
   await expect(broken).toHaveAttribute('data-marker-color', 'P-14');
   await expect(broken).toHaveAttribute('data-marker-icon', 'alert');
   await expect(broken).toHaveAttribute('data-marker-rendered-icon', 'danger');
-  await expect(broken).toHaveAttribute('data-marker-size', '22');
+  await expect(broken).toHaveAttribute('data-marker-size', '33');
   await expect(broken).toHaveAttribute('data-marker-source', 'category');
   await expect(broken).toHaveAttribute('data-feature-resolution-state', 'missing');
 
@@ -1704,8 +1704,9 @@ test.describe('모바일 지도 오버레이', () => {
     const chipsBox = (await chipsRow.boundingBox())!;
     expect(Math.round(chipsBox.x)).toBe(0);
     expect(Math.round(chipsBox.x + chipsBox.width)).toBe(390);
-    // 분류 11개 + 교통 2개 — 탐색 지도와 같은 칩이다.
-    await expect(chipsRow.getByRole('button')).toHaveCount(13);
+    // 분류 11개 + 추천여행지 + 교통 2개 — 탐색 지도와 같은 칩이다.
+    await expect(chipsRow.getByRole('button')).toHaveCount(14);
+    await expect(chipsRow.getByTestId('map-recommendations')).toHaveAccessibleName('추천여행지');
     // 가로 스크롤은 칩 줄 안에서만 — 문서는 넘치지 않는다.
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
@@ -1897,7 +1898,7 @@ for (const { label, viewport, view, minMapHeight, minFitSpanPath } of [
       });
 
       if (minFitSpanPath) {
-        // 전제: 검색 줄 clearance(원형 마커 21+간격 24)와 기본 아래 여백 64를 빼면 MIN_FIT_SPAN(120)보다 좁다.
+        // 전제: 검색 줄 clearance(원형 마커 28+간격 24)와 기본 아래 여백 64를 빼면 MIN_FIT_SPAN(120)보다 좁다.
         // 지도 위 장소 검색(일정 패널 안의 같은 검색 상자가 아니라).
         const anchor = (await page
           .getByTestId('trip-map-place-search')
@@ -1905,10 +1906,10 @@ for (const { label, viewport, view, minMapHeight, minFitSpanPath } of [
           .boundingBox())!;
         const surfaceTop = surfaceBox.y;
         const topClearance = Math.min(
-          anchor.y + anchor.height - surfaceTop + 45,
+          anchor.y + anchor.height - surfaceTop + 52,
           surfaceBox.height * 0.6,
         );
-        // 원형 마커(21px)로 줄어든 뒤로는 이 창에서 맞춤 폭이 MIN_FIT_SPAN(120)을 넘을 수 있다 — 낮은 지도
+        // 원형 마커(28px)를 고려하면 이 창에서 맞춤 폭이 MIN_FIT_SPAN(120)을 넘을 수 있다 — 낮은 지도
         // 여백 경로 자체는 tests/tripMapViewFit.test.tsx('낮은 지도…', 300px 컨테이너)가 고정한다. 여기서는
         // 어느 경로든 아래 실지도 단언(모든 핀이 보이는 지도 안)이 지켜지는지를 본다.
         test.info().annotations.push({
@@ -2176,7 +2177,7 @@ test('여행 장소 마커는 원형 + 상자 없는 이름 라벨 + 현재 날�
   await stubTilesInCanvasMode(page);
   await page.goto(`/trips/${tripId}`);
   const legend = page.locator(`[data-testid="trip-map-marker-style"][data-poi-id="${poiId}"]`);
-  await expect(legend).toHaveAttribute('data-marker-size', '22');
+  await expect(legend).toHaveAttribute('data-marker-size', '33');
   await expect(legend).toHaveAttribute('data-marker-weather', 'rain');
 
   test.skip(process.env.PINVI_E2E_EXPECT_VWORLD_CANVAS !== '1', 'VWorld canvas 검증 환경에서 실행');
@@ -2184,8 +2185,8 @@ test('여행 장소 마커는 원형 + 상자 없는 이름 라벨 + 현재 날�
   await expect(marker).toBeVisible({ timeout: 20_000 });
   const dot = marker.getByTestId('circle-place-marker-dot');
   const dotBox = (await dot.boundingBox())!;
-  expect(Math.round(dotBox.width)).toBe(22);
-  expect(Math.round(dotBox.height)).toBe(22);
+  expect(Math.round(dotBox.width)).toBe(33);
+  expect(Math.round(dotBox.height)).toBe(33);
   expect(await dot.evaluate((el) => getComputedStyle(el).borderRadius)).not.toBe('0px');
   const label = marker.getByTestId('circle-place-marker-label');
   await expect(label).toContainText('해운대 해수욕장');

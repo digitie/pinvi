@@ -743,6 +743,7 @@ class KorTravelMapClient:
         max_lat: float,
         match: Sequence[str] | None,
         exclude: Sequence[str] | None = None,
+        providers: Sequence[str] | None = None,
         zoom: int | None = None,
         cluster_unit: str | None = None,
         max_items: int | None = None,
@@ -772,6 +773,8 @@ class KorTravelMapClient:
             raise ValueError("features_in_bounds: match는 비어 있지 않은 선택자 목록이어야 합니다")
         sent_exclude = list(exclude or ())
         params["match"] = sent_match
+        if providers:
+            params["provider"] = list(providers)
         if sent_exclude:
             params["exclude"] = sent_exclude
         if zoom is not None:

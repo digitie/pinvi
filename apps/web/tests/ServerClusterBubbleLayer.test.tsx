@@ -147,14 +147,14 @@ describe('sumServerClusterLeaves', () => {
 });
 
 describe('ServerClusterBubbleLayer', () => {
-  it('서버 묶음끼리만 반경 44px·z13까지 합친다', () => {
+  it('서버 묶음끼리만 반경 44px·z11까지 합친다', () => {
     render(<ServerClusterBubbleLayer clusters={SEOUL_GU} onZoomInto={() => {}} />);
     expect(h.layerProps).toEqual({
       radius: MAP_MARKERS.clusterRadius,
       maxZoom: MAP_MARKERS.clusterMaxZoom,
     });
     expect(MAP_MARKERS.clusterRadius).toBe(44);
-    expect(MAP_MARKERS.clusterMaxZoom).toBe(13);
+    expect(MAP_MARKERS.clusterMaxZoom).toBe(11);
   });
 
   it('합쳐지지 않은 묶음은 묶음마다 거품 하나, 누르면 풀림 줌 없이(null) 그 자리를 넘긴다', () => {
@@ -222,10 +222,10 @@ describe('교통 마커와 묶음', () => {
     );
     expect(h.layerProps).toEqual({ radius: 60, maxZoom: 10 });
     expect(screen.getByTestId('circle-place-marker-dot')).toHaveStyle({
-      width: '24px',
-      height: '24px',
+      width: '36px',
+      height: '36px',
     });
-    expect(screen.getByTestId('trip-map-maki-icon')).toHaveAttribute('width', '14');
+    expect(screen.getByTestId('trip-map-maki-icon')).toHaveAttribute('width', '21');
     expect(screen.getByTestId('fuel-station-marker-price').textContent).toBe('휘 1,650\n경 1,520');
     fireEvent.click(screen.getByRole('button', { name: /휘발유 1650원, 경유 1520원/ }));
     expect(select).toHaveBeenCalledWith({
@@ -260,10 +260,10 @@ describe('교통 마커와 묶음', () => {
 });
 
 describe('clusterFlyZoom — 풀림 줌', () => {
-  it('지금 줌 + 2와 풀림 줌 중 큰 쪽, 상한 17', () => {
-    expect(clusterFlyZoom(8)).toBe(10);
-    expect(clusterFlyZoom(8, null)).toBe(10);
-    expect(clusterFlyZoom(8, 9)).toBe(10);
+  it('지금 줌 + 3와 풀림 줌 중 큰 쪽, 상한 17', () => {
+    expect(clusterFlyZoom(8)).toBe(11);
+    expect(clusterFlyZoom(8, null)).toBe(11);
+    expect(clusterFlyZoom(8, 9)).toBe(11);
     expect(clusterFlyZoom(8, 12)).toBe(12);
     expect(clusterFlyZoom(16, 14)).toBe(17);
   });

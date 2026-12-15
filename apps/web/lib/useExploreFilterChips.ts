@@ -1,9 +1,11 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 import {
   EMPTY_EXPLORE_FILTER,
+  recommendationIds,
+  type Recommendation,
   exploreFilterQuery,
   exploreFilterQueryKey,
   exploreGroupLabels,
@@ -17,6 +19,8 @@ import {
 } from '@/lib/exploreKindFilters';
 
 /** 죽은 탭 안내가 보이는 시간. 지도를 움직이거나 칩을 바꾸면 더 일찍 내린다. */
+const STORAGE_KEY = 'pinvi.map.recommendations.v1';
+
 export const CHIP_HINT_VISIBLE_MS = 4_500;
 /** '전체'(아무것도 고르지 않음)의 실효 쿼리 — 서버 기본. */
 export const EMPTY_EXPLORE_QUERY = exploreFilterQuery(EMPTY_EXPLORE_FILTER);
@@ -32,7 +36,7 @@ export interface ChipStatus {
 /**
  * 지도 분류 칩(`MapFilterChips`)의 상태 — 탐색 지도와 여행 지도가 같이 쓴다(`docs/architecture/explore-map-category-chips.md`).
  *
- * 상태는 {kinds, groups}이고 조회는 그 실효 쿼리(`queryRef`)로 한다. 조회 콜백은 안정 참조라 최신 쿼리를 ref로 읽는다 —
+ * 상태는 일반 분류 또는 별도 추천 원천 선택이고 조회는 그 실효 쿼리(`queryRef`)로 한다. 조회 콜백은 안정 참조라 최신 쿼리를 ref로 읽는다 —
  * 칩을 누른 이벤트 핸들러가 ref를 먼저 갱신하고, 토글 함수가 **바뀐 실효 쿼리**를 돌려주면 호출자가 곧바로 다시 조회한다.
  * 변화 감지는 상태로, 요청은 쿼리로 한다 — 칩 모양만 바뀌고 쿼리가 같으면(예: kind 4개 → '전체') `null`을 돌려준다.
  *
@@ -70,6 +74,15 @@ export function useExploreFilterChips() {
     (next: ExploreFilterState): ExploreFilterQuery | null => {
       const previous = filtersRef.current;
       if (sameExploreFilter(previous, next)) return null;
+      if (next.recommendations || previous.recommendations) {
+        try {
+          if (next.recommendations?.length)
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(next.recommendations));
+          else localStorage.removeItem(STORAGE_KEY);
+        } catch {
+          /* 저장소가 막혀도 현재 지도에는 적용한다. */
+        }
+      }
       filtersRef.current = next;
       setFilters(next);
       // 칩이 바뀌면 상태 줄(죽은 탭 안내·지난 장소 토글 알림)을 모두 내린다 — 낡은 "…포함됩니다"가 남지 않게.
@@ -94,6 +107,22 @@ export function useExploreFilterChips() {
     },
     [announce],
   );
+
+  const selectRecommendations = useCallback(
+    (ids: readonly Recommendation[]) => apply({ ...EMPTY_EXPLORE_FILTER, recommendations: ids }),
+    [apply],
+  );
+
+  useLayoutEffect(() => {
+    try {
+      const saved: unknown = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '[]');
+      if (!Array.isArray(saved)) return;
+      const ids = recommendationIds(saved);
+      if (ids.length) selectRecommendations(ids);
+    } catch {
+      /* 저장소 접근 실패나 손상된 값은 무시한다. */
+    }
+  }, [selectRecommendations]);
 
   const toggleKind = useCallback(
     (kind: ExploreKindFilter) => apply(toggleExploreKind(filtersRef.current, kind)),
@@ -123,6 +152,7 @@ export function useExploreFilterChips() {
     /** 각 토글은 실효 쿼리가 바뀌었으면 그 쿼리를, 아니면 `null`을 돌려준다(호출자가 다시 조회·popup 정리). */
     toggleKind,
     toggleGroup,
+    selectRecommendations,
     clear,
   };
 }

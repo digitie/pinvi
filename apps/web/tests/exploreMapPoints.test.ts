@@ -164,8 +164,8 @@ describe('explorePointFromSearch', () => {
 });
 
 describe('서버 묶음 거품 공용 값', () => {
-  it('누르면 두 단계 확대하되 17을 넘지 않고, 개수 라벨은 "N곳"', () => {
-    expect(clusterFlyZoom(8)).toBe(10);
+  it('누르면 세 단계 확대하되 17을 넘지 않고, 개수 라벨은 "N곳"', () => {
+    expect(clusterFlyZoom(8)).toBe(11);
     expect(clusterFlyZoom(16.5)).toBe(17);
     expect(clusterCountLabel(79)).toBe('79곳');
   });

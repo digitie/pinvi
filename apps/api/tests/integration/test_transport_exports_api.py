@@ -157,6 +157,7 @@ async def test_distribution_projects_station_grades_and_comparisons(
     assert dist["sigungu"]["histogram"][0] == {"start": 1600.0, "end": 1620.0, "count": 1}
     # transport 내부 정수 id는 싣지 않는다.
     assert "station_id" not in dist["station"]
+    assert data["public_station_key"] == "104"
     request = fake.requests[0]
     assert request.url.path.endswith(f"/{fx.STATION_KEY}/price-distribution")
     assert request.url.params["product_code"] == "B027"

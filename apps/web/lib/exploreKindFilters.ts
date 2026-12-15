@@ -192,7 +192,20 @@ export function markerTextClass(color: string | null | undefined): string {
  * 탐색 지도 칩 상태(§2.1) — kind 집합 K와 분류 집합 G 둘뿐이다. 장소가 켜져 있어도 G를 지우거나 옮겨 두지 않는다
  * (실효 분류만 비어 있다 — `exploreFilterQuery`).
  */
+export const RECOMMENDATIONS = [
+  { id: 'concierge', label: 'Concierge 추천', description: 'Concierge가 여행 영상에서 찾은 장소' },
+  { id: 'heritage', label: '국가유산투어', description: '국가유산청에 등록된 유적과 문화유산' },
+  { id: 'forest', label: '숲 여행', description: '산림청 휴양림과 수목원' },
+] as const;
+export type Recommendation = (typeof RECOMMENDATIONS)[number]['id'];
+
+export function recommendationIds(values: readonly unknown[]): Recommendation[] {
+  const selected = new Set(values);
+  return RECOMMENDATIONS.map((r) => r.id).filter((id) => selected.has(id));
+}
+
 export interface ExploreFilterState {
+  readonly recommendations?: readonly Recommendation[];
   readonly kinds: ReadonlySet<ExploreKindFilter>;
   readonly groups: ReadonlySet<ExploreCategoryGroup>;
 }
@@ -204,6 +217,7 @@ export const EMPTY_EXPLORE_FILTER: ExploreFilterState = { kinds: new Set(), grou
  * 분류 코드를 칩 순서·칩 안 순서로 펼친 것이다(API `category_groups` — '역' 하나가 코드 둘).
  */
 export interface ExploreFilterQuery {
+  readonly recommendations?: readonly Recommendation[];
   readonly kinds: readonly ExploreKindFilter[];
   readonly categoryGroups: readonly ExploreCategoryCode[];
 }
@@ -220,7 +234,7 @@ export const MAX_EXPLORE_QUERY_SELECTORS =
 
 /** '전체' — 아무 kind·분류도 고르지 않은 상태. '전체' 칩은 이때만 눌린다. */
 export function isExploreFilterEmpty(state: ExploreFilterState): boolean {
-  return state.kinds.size === 0 && state.groups.size === 0;
+  return state.kinds.size === 0 && state.groups.size === 0 && !state.recommendations?.length;
 }
 
 /** 장소가 켜져 있으면 분류 칩은 "장소에 포함" 상태다(토글할 수 없다, 고른 분류는 눌린 채 남는다). */
@@ -242,12 +256,14 @@ export function exploreFilterQuery(state: ExploreFilterState): ExploreFilterQuer
   return {
     kinds: kinds.length === EXPLORE_KIND_FILTERS.length ? [] : kinds,
     categoryGroups,
+    ...(state.recommendations?.length ? { recommendations: state.recommendations } : {}),
   };
 }
 
 /** 쿼리 비교·캐시 키 조각. kind와 분류를 구분해 같은 값이 다른 뜻으로 겹치지 않게 한다. */
 export function exploreFilterQueryKey(query: ExploreFilterQuery): string {
-  return `k=${query.kinds.join(',')}|g=${query.categoryGroups.join(',')}`;
+  const sources = query.recommendations?.length ? '|r=' + query.recommendations.join(',') : '';
+  return `k=${query.kinds.join(',')}|g=${query.categoryGroups.join(',')}${sources}`;
 }
 
 /** kind 칩 하나를 누름 — K에서 그 kind만 토글한다. G는 그대로다(장소 칩도 마찬가지). */
@@ -280,13 +296,19 @@ export function toggleExploreGroup(
 export function sameExploreFilter(a: ExploreFilterState, b: ExploreFilterState): boolean {
   const same = <T>(x: ReadonlySet<T>, y: ReadonlySet<T>) =>
     x.size === y.size && [...x].every((v) => y.has(v));
-  return same(a.kinds, b.kinds) && same(a.groups, b.groups);
+  return (
+    same(a.kinds, b.kinds) &&
+    same(a.groups, b.groups) &&
+    (a.recommendations ?? []).join() === (b.recommendations ?? []).join()
+  );
 }
 
 /** 빈 결과 문구에 쓰는 실효 선택 이름("축제·행사, 공지, 음식점") — 칩 순서. */
 export function exploreFilterLabels(state: ExploreFilterState): string {
   const included = isCategoryGroupIncluded(state);
+  const ids = new Set(state.recommendations);
   return [
+    ...RECOMMENDATIONS.filter((r) => ids.has(r.id)).map((r) => r.label),
     ...EXPLORE_KIND_FILTERS.filter((f) => state.kinds.has(f.kind)).map((f) => f.label),
     ...(included ? [] : EXPLORE_CATEGORY_GROUPS.filter((g) => state.groups.has(g.code))).map(
       (g) => g.label,
@@ -314,6 +336,7 @@ export function explorePointMatchesQuery(
   point: { featureKind?: string | null; category?: string | null },
   query: ExploreFilterQuery,
 ): boolean {
+  if (query.recommendations?.length) return false;
   if (query.kinds.length === 0 && query.categoryGroups.length === 0) return true;
   const kind = point.featureKind ?? null;
   if (kind != null && (query.kinds as readonly string[]).includes(kind)) return true;

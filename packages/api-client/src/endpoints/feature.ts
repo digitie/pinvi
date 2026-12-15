@@ -28,6 +28,7 @@ export const featureApi = (client: ApiClient) => ({
        * `category_groups=a&category_groups=b`로 보낸다. 옛 단일 `category`는 서버가 422 `PARAMETER_REMOVED`로 막는다.
        */
       categoryGroups?: readonly string[];
+      recommendations?: readonly string[];
       clusterUnit?: string;
       limit?: number;
       includeGeometry?: boolean;
@@ -41,6 +42,7 @@ export const featureApi = (client: ApiClient) => ({
     qs.set('zoom', String(params.zoom));
     if (params.includeGeometry) qs.set('include_geometry', 'true');
     if (params.kinds) for (const k of params.kinds) qs.append('kinds', k);
+    for (const id of params.recommendations ?? []) qs.append('recommendations', id);
     if (params.categoryGroups)
       for (const g of params.categoryGroups) qs.append('category_groups', g);
     if (params.clusterUnit) qs.set('cluster_unit', params.clusterUnit);

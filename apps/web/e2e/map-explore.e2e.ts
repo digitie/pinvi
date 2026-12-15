@@ -5,21 +5,7 @@ const isFetch = (resourceType: string) => ['fetch', 'xhr'].includes(resourceType
 // 탐색 지도(`/map`) — VWorld 키 유무와 무관하게 셸 + 컨트롤이 렌더된다.
 test('탐색 지도가 검색·내 위치 컨트롤과 함께 렌더링된다', async ({ page }) => {
   // 키가 있으면 onLoad 에서 in-bounds 를 부르므로 mock(없으면 호출 안 됨 — 둘 다 허용).
-  await page.route(/.*\/features\/in-bounds(\?.*)?$/, async (route, request) => {
-    if (!isFetch(request.resourceType())) return route.fallback();
-    await route.fulfill({
-      contentType: 'application/json',
-      body: JSON.stringify({
-        data: {
-          items: [],
-          clusters: [],
-          cluster_unit: 'individual',
-          zoom: 12,
-          bbox: { lng_min: 126.9, lat_min: 37.4, lng_max: 127.1, lat_max: 37.6 },
-        },
-      }),
-    });
-  });
+  await mockExploreRoutes(page);
 
   await page.goto('/map');
 
@@ -38,21 +24,7 @@ test('탐색 지도가 검색·내 위치 컨트롤과 함께 렌더링된다', 
 // 아래 절반 이상이 비었다. 지도(또는 키가 없을 때의 fallback)는 지도 상자 높이를 채워야 한다.
 test('탐색 지도는 데스크톱에서 지도 상자 높이를 채운다', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
-  await page.route(/.*\/features\/in-bounds(\?.*)?$/, async (route, request) => {
-    if (!isFetch(request.resourceType())) return route.fallback();
-    await route.fulfill({
-      contentType: 'application/json',
-      body: JSON.stringify({
-        data: {
-          items: [],
-          clusters: [],
-          cluster_unit: 'individual',
-          zoom: 12,
-          bbox: { lng_min: 126.9, lat_min: 37.4, lng_max: 127.1, lat_max: 37.6 },
-        },
-      }),
-    });
-  });
+  await mockExploreRoutes(page);
 
   await page.goto('/map');
 
@@ -172,15 +144,16 @@ test('탐색 지도는 데스크톱에서 상단 바 아래 창 전체를 지도
   }));
   expect(scroll.h).toBeLessThanOrEqual(900);
   expect(scroll.w).toBeLessThanOrEqual(1440);
-  // 칩은 13개라(분류 칩 4개 추가 2026-12-01, 역·공항 2026-12-02) 데스크톱(46rem)에서도 한 줄 가로 스크롤이다 — 페이지는 그대로이고
+  // 추천여행지를 포함한 칩 14개는 데스크톱(46rem)에서도 한 줄 가로 스크롤이다 — 페이지는 그대로이고
   // 모든 칩에 닿으며, 잘린 끝 흐림과 화면 밖 눌린 칩 단서가 그대로 동작한다.
   const lastChip = page.getByTestId('transport-layer-toggle-highway_incident');
   await expect(lastChip).toBeAttached();
   const chipsRow = page.getByTestId('map-filter-chips');
   const chips = chipsRow.getByRole('button');
-  await expect(chips).toHaveCount(13);
+  await expect(chips).toHaveCount(14);
+  await expect(chipsRow.getByTestId('map-recommendations')).toHaveAccessibleName('추천여행지');
   await expect(chipsRow).toHaveAttribute('data-scroll-end', 'true');
-  for (let i = 0; i < 13; i += 1) {
+  for (let i = 0; i < 14; i += 1) {
     const chip = chips.nth(i);
     await chip.scrollIntoViewIfNeeded();
     await expect(chip).toBeInViewport();
@@ -281,7 +254,7 @@ test('탐색 지도 장소 마커는 여행 지도와 같은 원형 + 상자 없
   );
 
   test.skip(process.env.PINVI_E2E_EXPECT_VWORLD_CANVAS !== '1', 'VWorld canvas 검증 환경에서 실행');
-  await expect(legend).toHaveAttribute('data-marker-size', '22');
+  await expect(legend).toHaveAttribute('data-marker-size', '33');
   await expect(legend).toHaveAttribute('data-marker-label', 'true');
   await expect(legend).toHaveAttribute('data-marker-icon', 'museum');
   const marker = page.locator('.maplibregl-marker.explore-map-marker').first();
@@ -295,8 +268,8 @@ test('탐색 지도 장소 마커는 여행 지도와 같은 원형 + 상자 없
   );
   const dot = marker.getByTestId('circle-place-marker-dot');
   const dotBox = (await dot.boundingBox())!;
-  expect(Math.round(dotBox.width)).toBe(22);
-  expect(Math.round(dotBox.height)).toBe(22);
+  expect(Math.round(dotBox.width)).toBe(33);
+  expect(Math.round(dotBox.height)).toBe(33);
   expect(await dot.evaluate((el) => getComputedStyle(el).borderRadius)).not.toBe('0px');
   const label = marker.getByTestId('circle-place-marker-label');
   await expect(label).toContainText(CENTER_FEATURE.name);
@@ -385,7 +358,7 @@ test('탐색 지도 선택 popup은 왼쪽 위 분류 칩 줄을 덮지 않는�
     .toBe(false);
   // 칩이 맨 위 요소다 — 무엇에도 가리지 않고 눌린다(force 없이).
   const toggle = page.getByTestId('transport-layer-toggle-fuel_station');
-  // 칩 13개는 데스크톱에서도 가로 스크롤이다 — 칩 줄 안에서 보이게 옮긴 뒤 잰다.
+  // 칩 14개는 데스크톱에서도 가로 스크롤이다 — 칩 줄 안에서 보이게 옮긴 뒤 잰다.
   await toggle.scrollIntoViewIfNeeded();
   const covered = await toggle.evaluate((el) => {
     const r = el.getBoundingClientRect();
@@ -555,7 +528,7 @@ test('탐색 지도 390px 칩 줄은 화면 끝까지 닿고 확대/축소 버�
   // 모든 칩: 보이게 스크롤한 뒤 가운데 점의 맨 위 요소가 그 칩이다(force 없이 눌린다).
   const chips = chipsRow.getByRole('button');
   const count = await chips.count();
-  expect(count).toBe(13);
+  expect(count).toBe(14);
   for (let i = 0; i < count; i += 1) {
     const chip = chips.nth(i);
     await chip.scrollIntoViewIfNeeded();

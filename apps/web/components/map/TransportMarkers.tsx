@@ -23,8 +23,8 @@ export interface TransportMarkersProps {
 
 /** 화면 예산을 넘었을 때의 묶음 반경(px). 주유소 마커는 로고 + 가격 라벨이라 넓다. */
 const DENSE_CLUSTER_RADIUS = 60;
-/** 예산을 넘으면 이 줌까지 묶는다(예전과 같은 14 — 줌 15 이상은 늘 펼친다). */
-const DENSE_CLUSTER_MAX_ZOOM = 14;
+/** 예산을 넘으면 이 줌까지 묶는다(줌 13 이상은 늘 펼친다). */
+const DENSE_CLUSTER_MAX_ZOOM = 12;
 /** transport `clusterAtScale`의 상세 줌(11) 미만은 개수와 무관하게 묶는다 — 교통 돌발은 줌 7부터 온다. */
 const ALWAYS_CLUSTER_MAX_ZOOM = 10;
 
@@ -36,7 +36,7 @@ const viewportArea = () => `${window.innerWidth}x${window.innerHeight}`;
 
 /**
  * 화면 면적 대비 마커가 많을 때만 묶는다(transport `clusterAtScale`). 적으면 전부 펼쳐 가격 라벨을 바로
- * 읽게 한다 — 줌 11~14에서도 몇 곳뿐이면 묶음 거품을 보이지 않는다.
+ * 읽게 한다 — 줌 11~12에서도 몇 곳뿐이면 묶음 거품을 보이지 않는다.
  *
  * 근사: transport는 지도 크기와 화면 안 장소 수로 세지만, 이 layer는 지도 인스턴스 밖(마커 portal)이라 창 크기와
  * 받은 항목 수(주유소+돌발)로 센다. 여행 지도 반경 결과처럼 화면보다 넓은 응답은 조금 더 일찍 묶인다.
@@ -52,9 +52,9 @@ function useDenseClustering(count: number): boolean {
  * 중간 팝업 없이 상세 대화상자를 연다(transport id는 feature 상세로 가지 않는다 — D7).
  *
  * 모양은 kor-travel-transport 유가 지도와 같다:
- * - 주유소: 상표 로고 칩(40×24) + 오른쪽 흰 가격 라벨("휘 1,650" 한 줄에 한 유종, 판매 중인 유종만). 글자는
+ * - 주유소: 상표 로고 칩(60×36) + 오른쪽 흰 가격 라벨("휘 1,650" 한 줄에 한 유종, 판매 중인 유종만). 글자는
  *   transport의 11px 대신 DESIGN.md 최소 단계 text-xs(12px).
- * - 교통 돌발: 24px 원 배지(roadblock 글리프, Map 팔레트 색). 이름은 hover 제목·접근 이름으로만.
+ * - 교통 돌발: 36px 원 배지(roadblock 글리프, Map 팔레트 색). 이름은 hover 제목·접근 이름으로만.
  */
 export function TransportMarkers({
   points,
@@ -165,7 +165,7 @@ function FuelStationMarker({
     >
       {/* 칩·라벨 모양은 globals.css `.fuel-marker-chip`·`.fuel-marker-price`(마커 예외, 토큰 색). */}
       <span className="fuel-marker-chip" data-testid="fuel-station-marker">
-        <FuelBrandIcon brand={brand} decorative />
+        <FuelBrandIcon brand={brand} decorative className="h-9! w-15! [&>svg]:size-[27px]" />
         {lines.length > 0 && (
           <span
             className="fuel-marker-price"
