@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest';
 import { render, screen } from '@testing-library/react';
-import { FuelStationFrame, fuelStationUrl } from '@/components/map/FuelStationFrame';
+import { fuelStationUrl } from '@/lib/fuelStationUrl';
+import { FuelStationFrame } from '@/components/map/FuelStationFrame';
 
 it('Fuel 원본에 주유소의 공개 키와 좌표, 유종만 넘긴다', () => {
   const coord = { lon: 127.123, lat: 36.765 };

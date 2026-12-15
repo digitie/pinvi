@@ -199,6 +199,11 @@ export const RECOMMENDATIONS = [
 ] as const;
 export type Recommendation = (typeof RECOMMENDATIONS)[number]['id'];
 
+export function recommendationIds(values: readonly unknown[]): Recommendation[] {
+  const selected = new Set(values);
+  return RECOMMENDATIONS.map((r) => r.id).filter((id) => selected.has(id));
+}
+
 export interface ExploreFilterState {
   readonly recommendations?: readonly Recommendation[];
   readonly kinds: ReadonlySet<ExploreKindFilter>;
@@ -301,8 +306,9 @@ export function sameExploreFilter(a: ExploreFilterState, b: ExploreFilterState):
 /** 빈 결과 문구에 쓰는 실효 선택 이름("축제·행사, 공지, 음식점") — 칩 순서. */
 export function exploreFilterLabels(state: ExploreFilterState): string {
   const included = isCategoryGroupIncluded(state);
+  const ids = new Set(state.recommendations);
   return [
-    ...RECOMMENDATIONS.filter((r) => state.recommendations?.includes(r.id)).map((r) => r.label),
+    ...RECOMMENDATIONS.filter((r) => ids.has(r.id)).map((r) => r.label),
     ...EXPLORE_KIND_FILTERS.filter((f) => state.kinds.has(f.kind)).map((f) => f.label),
     ...(included ? [] : EXPLORE_CATEGORY_GROUPS.filter((g) => state.groups.has(g.code))).map(
       (g) => g.label,

@@ -3,6 +3,7 @@
 import { FeatureDetailModal } from '@/components/map/FeatureDetailModal';
 import {
   RECOMMENDATIONS,
+  recommendationIds,
   type Recommendation,
   CATEGORY_GROUP_INCLUDED_DESCRIPTION,
   EXPLORE_CATEGORY_GROUPS,
@@ -262,9 +263,7 @@ export function MapFilterChips({
                           type="button"
                           className="focus-ring min-h-11 flex-1 rounded-lg bg-primary font-semibold text-on-primary"
                           onClick={() => {
-                            onRecommendations(
-                              RECOMMENDATIONS.map((r) => r.id).filter((id) => draft.includes(id)),
-                            );
+                            onRecommendations(recommendationIds(draft));
                             setDraft(null);
                           }}
                         >

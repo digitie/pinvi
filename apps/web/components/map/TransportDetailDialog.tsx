@@ -1,6 +1,7 @@
 'use client';
 
-import { FuelStationFrame, fuelStationUrl } from '@/components/map/FuelStationFrame';
+import { stationShareLink } from '@/lib/fuelStationUrl';
+import { FuelStationFrame } from '@/components/map/FuelStationFrame';
 import { FeatureDetailModal } from '@/components/map/FeatureDetailModal';
 import { FuelDistributionDialog } from '@/components/map/FuelDistributionDialog';
 import { FuelPriceTrendChart } from '@/components/map/FuelPriceTrendChart';
@@ -457,16 +458,7 @@ function FuelStationInsightsBody({
   const headingId = useId();
   const heading = useRef<HTMLHeadingElement>(null);
 
-  const publicKey = lastOk?.station_id === stationId ? lastOk.public_station_key : null;
-  const src =
-    publicKey && item.coord && lastOk
-      ? fuelStationUrl(
-          window.location.origin,
-          publicKey,
-          item.coord,
-          lastOk.distribution.product_code,
-        )
-      : null;
+  const src = stationShareLink(item, lastOk);
   if (!src && (distribution?.state === 'disabled' || trend?.state === 'disabled')) {
     return <LegacyFuelStationBody item={item} rows={rows} />;
   }

@@ -687,10 +687,15 @@ async def test_singleton_and_recommendations(
     class Singleton(_FakeKorTravelMapClient):
         async def features_in_bounds(self, **kwargs: Any) -> dict[str, Any]:
             data = await super().features_in_bounds(**kwargs)
-            data["clusters"].append({
-                "cluster_key": "26", "feature_count": 1,
-                "lon": 129.118, "lat": 35.155, "singleton": data["items"].pop(),
-            })
+            data["clusters"].append(
+                {
+                    "cluster_key": "26",
+                    "feature_count": 1,
+                    "lon": 129.118,
+                    "lat": 35.155,
+                    "singleton": data["items"].pop(),
+                }
+            )
             return data
 
     fake = Singleton()
@@ -703,7 +708,8 @@ async def test_singleton_and_recommendations(
         )
         assert response.status_code == 200, response.text
         assert fake.calls["in_bounds"]["providers"] == [
-            "kor-travel-concierge-youtube", "python-krheritage-api",
+            "kor-travel-concierge-youtube",
+            "python-krheritage-api",
         ]
         data = response.json()["data"]
         assert data["items"][0]["name"] == "광안리 해수욕장"

@@ -74,15 +74,9 @@ function todayKst() {
 }
 const control =
   'focus-ring grid size-11 place-items-center rounded-full border border-hairline text-ink hover:bg-surface-soft';
-export function LoginDiscovery() {
+function useFestivals() {
   const [day, setDay] = useState(todayKst);
   const [events, setEvents] = useState<PublicFestivalView[] | null>(null);
-  const [tab, setTab] = useState(0);
-  const [index, setIndex] = useState(0);
-  const [playing, setPlaying] = useState(false);
-  const [failed, setFailed] = useState<string[]>([]);
-  const touch = useRef<{ x: number; y: number } | null>(null);
-  const rail = useRef<HTMLElement>(null);
   useEffect(() => {
     const refresh = () => setDay(todayKst());
     const timer = setInterval(refresh, 60000);
@@ -132,7 +126,18 @@ export function LoginDiscovery() {
     .map(festivalSlide)
     .sort((a, b) => Number(!!b.photo) - Number(!!a.photo))
     .slice(0, 8);
-  const selected = events && !festivals.length ? 1 : tab;
+  return { festivals, empty: events !== null && festivals.length === 0 };
+}
+
+export function LoginDiscovery() {
+  const { festivals, empty } = useFestivals();
+  const [tab, setTab] = useState(0);
+  const [index, setIndex] = useState(0);
+  const [playing, setPlaying] = useState(false);
+  const [failed, setFailed] = useState<string[]>([]);
+  const touch = useRef<{ x: number; y: number } | null>(null);
+  const rail = useRef<HTMLElement>(null);
+  const selected = empty ? 1 : tab;
   const slides = selected === 0 ? festivals : destinations;
   const count = slides.length;
   const current = index % Math.max(count, 1);
@@ -170,7 +175,7 @@ export function LoginDiscovery() {
               (selected === i ? 'border-primary text-ink' : 'border-transparent text-muted')
             }
             aria-pressed={selected === i}
-            disabled={i === 0 && !!events && !festivals.length}
+            disabled={i === 0 && empty}
             onClick={() => {
               setTab(i);
               setIndex(0);
@@ -279,9 +284,7 @@ export function LoginDiscovery() {
           · 일부 영역 표시
         </p>
       )}
-      {events && !festivals.length && (
-        <p className="mt-2 text-sm text-muted">지금은 표시할 축제·행사가 없습니다.</p>
-      )}
+      {empty && <p className="mt-2 text-sm text-muted">지금은 표시할 축제·행사가 없습니다.</p>}
     </aside>
   );
 }

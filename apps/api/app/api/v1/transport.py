@@ -533,9 +533,7 @@ async def fuel_station_price_distribution(
         station = dist.get("station") if isinstance(dist, dict) else None
         key = station.get("station_id") if isinstance(station, dict) else None
         result = FuelStationPriceDistributionResponse(
-            public_station_key=(
-                str(key) if type(key) is int and 0 < key <= 2**53 - 1 else None
-            ),
+            public_station_key=(str(key) if type(key) is int and 0 < key <= 2**53 - 1 else None),
             station_id=station_id,
             station=FuelStationSummary.model_validate(body.get("station")),
             stale=_source_stale(body),

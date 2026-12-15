@@ -4,7 +4,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 
 import {
   EMPTY_EXPLORE_FILTER,
-  RECOMMENDATIONS,
+  recommendationIds,
   type Recommendation,
   exploreFilterQuery,
   exploreFilterQueryKey,
@@ -117,7 +117,7 @@ export function useExploreFilterChips() {
     try {
       const saved: unknown = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '[]');
       if (!Array.isArray(saved)) return;
-      const ids = RECOMMENDATIONS.map((r) => r.id).filter((id) => saved.includes(id));
+      const ids = recommendationIds(saved);
       if (ids.length) selectRecommendations(ids);
     } catch {
       /* 저장소 접근 실패나 손상된 값은 무시한다. */
