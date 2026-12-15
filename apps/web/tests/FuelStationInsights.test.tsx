@@ -177,7 +177,7 @@ beforeEach(() => {
 });
 
 describe('주유소 상세 가격 비교(ADR-086)', () => {
-  it('전산보고 배지·유종별 등급 배지·링 넷·분포 버튼·30일 그래프를 보이고 예전 목록은 없다', async () => {
+  it('전산보고 배지·유종별 등급 배지·링 셋·분포 버튼·30일 그래프를 보이고 예전 목록은 없다', async () => {
     open();
     const rings = await screen.findByTestId('fuel-grade-rings');
     expect(fuelPriceDistribution).toHaveBeenCalledWith('A0000104', {}, expect.anything());
@@ -202,9 +202,8 @@ describe('주유소 상세 가격 비교(ADR-086)', () => {
     expect(badges[1]).toHaveTextContent('B+ 조금 싸요');
     expect(badges[1]).toHaveAttribute('data-tone', 'fair');
 
-    expect(within(rings).getByTestId('fuel-grade-ring-price')).toHaveTextContent(
-      '이 주유소 휘발유 1,700원',
-    );
+    expect(screen.getByTestId('fuel-selected-price')).toHaveTextContent('휘발유 1,700원/L (C+)');
+    expect(within(rings).getAllByRole('listitem')).toHaveLength(3);
     const scoped = within(rings).getAllByTestId('fuel-grade-ring');
     expect(scoped.map((r) => r.getAttribute('data-scope'))).toEqual([
       'sigungu',
@@ -220,7 +219,7 @@ describe('주유소 상세 가격 비교(ADR-086)', () => {
 
     const chart = await screen.findByTestId('fuel-trend-chart');
     expect(chart).toHaveAttribute('role', 'img');
-    // 가격 null인 관측은 빼고 고른 유종(휘발유)만.
+    // 가격이 없는 관측은 빼고 모든 유종을 그린다.
     expect(chart.getAttribute('aria-label')).toContain('휘발유 최근 30일 2건 관측');
     expect(screen.getByTestId('fuel-trend-summary')).toHaveTextContent('최저 1,650원');
     expect(within(screen.getByTestId('fuel-trend-table')).getAllByRole('row')).toHaveLength(4);
@@ -438,7 +437,7 @@ describe('주유소 상세 가격 비교 — 리뷰 반영', () => {
     long.distribution.station!.comparisons[0] = comparison('sigungu', '창원시 마산합포구');
     fuelPriceDistribution.mockResolvedValue(long);
     open();
-    const scope = (await screen.findAllByTestId('fuel-grade-ring-scope'))[1]!;
+    const scope = (await screen.findAllByTestId('fuel-grade-ring-scope'))[0]!;
     expect(scope).toHaveTextContent('창원시 마산합포구');
     expect(scope).toHaveAttribute('title', '창원시 마산합포구');
     expect(scope.className).toContain('line-clamp-2');
@@ -470,9 +469,14 @@ describe('주유소 상세 가격 비교 — 리뷰 반영', () => {
     const chart = await screen.findByTestId('fuel-trend-chart');
     const labels = [...chart.querySelectorAll('text')].map((t) => t.textContent);
     // 상세를 받은 시각(테스트 실행 시각) 기준 30일 전 ~ 받은 시각. 최저가 라벨도 있다.
-    expect(labels).toContain('1,550원');
-    expect(labels).toContain('1,700원');
-    expect(labels.length).toBe(4);
+    expect(labels).toContain('원/L');
+    expect(labels).toContain('1,550');
+    expect(labels).toContain('1,700');
+    vi.spyOn(chart, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 320, 148));
+    fireEvent.pointerDown(chart, { clientX: 124, clientY: 35, pointerType: 'touch' });
+    expect(screen.getByTestId('fuel-trend-tooltip')).toHaveTextContent('KST · 원/L');
+    fireEvent.click(screen.getByRole('button', { name: '가격 정보 닫기' }));
+    expect(screen.queryByTestId('fuel-trend-tooltip')).toBeNull();
   });
 });
 
@@ -516,11 +520,12 @@ it('공개 키가 있어도 가격 등급과 모든 유종의 추이를 바로 �
       'https://fuel.example.com/?latitude=37.5&longitude=127&product=B027&station=104',
     );
     expect(document.querySelector('iframe')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: '길찾기' }));
     expect(screen.getByRole('link', { name: '카카오맵' })).toHaveAttribute(
       'href',
       expect.stringContaining('37.5,127'),
     );
-    expect(screen.getByRole('button', { name: '링크 복사' })).toBeVisible();
+    expect(screen.getByRole('button', { name: '주소 복사' })).toBeVisible();
     expect(
       (await screen.findByTestId('fuel-trend-chart')).querySelectorAll('g[data-product]'),
     ).toHaveLength(2);

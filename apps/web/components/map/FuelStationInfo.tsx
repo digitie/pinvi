@@ -65,7 +65,6 @@ export function FuelPriceList({
             >
               <dt className="min-w-0 text-sm text-body [overflow-wrap:anywhere]">{row.label}</dt>
               <dd className="flex min-w-0 flex-wrap items-center justify-end gap-x-2 gap-y-1">
-                {grade && <FuelProductGradeBadge grade={grade} productLabel={row.label} />}
                 {row.old && (
                   <span
                     className="inline-flex items-center gap-1 rounded-full bg-warning-bg px-2 py-0.5 text-xs font-semibold text-warning-text"
@@ -76,14 +75,12 @@ export function FuelPriceList({
                     오래됨
                   </span>
                 )}
-                <span className="text-lg font-bold tabular-nums text-ink">
+                <span className="text-base font-bold tabular-nums text-ink">
                   {formatFuelPrice(row.price)}
                 </span>
+                {grade && <FuelProductGradeBadge grade={grade} productLabel={row.label} />}
                 {announceObserved && checked && row.observedAt && (
-                  <time
-                    className={grades ? 'w-full text-right text-xs text-muted' : 'sr-only'}
-                    dateTime={row.observedAt}
-                  >
+                  <time className="sr-only" dateTime={row.observedAt}>
                     관측 {checked}
                   </time>
                 )}

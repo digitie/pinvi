@@ -34,6 +34,7 @@ async def _user(
             email=f"ret_{uuid.uuid4().hex[:10]}@pinvi.test",
             password_hash="x",
             nickname="회원",
+            map_recommendations={"selected": ["tourism100"], "active": True},
             status=status,
             roles=roles or ["user"],
             is_active=status == "active",
@@ -169,6 +170,12 @@ async def test_withdrawn_owner_trips_go_to_best_member_and_only_solo_trips_are_t
     assert snapshot["withdrawn_trips_to_trash"] == 1
 
     async with session_factory() as db:
+        prefs = text("SELECT map_recommendations FROM app.users WHERE user_id = :uid")
+        assert await db.scalar(prefs, {"uid": withdrawn}) is None
+        assert await db.scalar(prefs, {"uid": recent}) == {
+            "selected": ["tourism100"],
+            "active": True,
+        }
         rows = {
             row.trip_id: row
             for row in (

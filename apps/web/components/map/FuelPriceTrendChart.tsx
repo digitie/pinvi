@@ -1,5 +1,6 @@
 'use client';
 
+import { useState, type PointerEvent } from 'react';
 import {
   TREND_WINDOW_MS,
   kstDateTime,
@@ -20,8 +21,8 @@ import type { FuelStationPricePoint } from '@pinvi/schemas';
  */
 
 const W = 320;
-const H = 132;
-const PAD_LEFT = 4;
+const H = 148;
+const PAD_LEFT = 42;
 const PAD_RIGHT = 4;
 const PAD_TOP = 18;
 const PAD_BOTTOM = 22;
@@ -39,18 +40,19 @@ export function FuelPriceTrendChart({
   /** 30일 창의 끝(응답을 받은 시각). 가로축은 [끝 - 30일, 끝]이다. */
   windowEndMs: number;
 }) {
+  const [picked, setPicked] = useState<number | null>(null);
   const series = FUEL_PRODUCT_ORDER.map((code, i) => ({
     code,
     label: fuelProductLabel(code, null, code),
     points: trendPoints(items, code),
     color: [
-      'text-primary',
-      'text-success-text',
-      'text-warning-text',
-      'text-error-text',
+      'text-blue-600 dark:text-blue-400',
+      'text-green-700 dark:text-green-400',
+      'text-amber-700 dark:text-amber-400',
+      'text-purple-600 dark:text-purple-400',
       'text-ink',
     ][i],
-    dash: ['', '7 3', '3 2', '9 3 2 3', '1 3'][i],
+    dash: ['', '', '', '9 3 2 3', '1 3'][i],
   })).filter((row) => row.points.length);
   const points = series
     .flatMap((row) => row.points.map((point) => ({ ...point, code: row.code, label: row.label })))
@@ -70,6 +72,9 @@ export function FuelPriceTrendChart({
     lo = mid - 10;
     hi = mid + 10;
   }
+  const step = Math.max(10, Math.ceil((hi - lo) / 30) * 10);
+  lo = Math.floor(lo / step) * step;
+  hi = Math.ceil(hi / step) * step;
   const t1 = Math.max(windowEndMs, points[points.length - 1]!.at);
   const t0 = Math.min(t1 - TREND_WINDOW_MS, points[0]!.at);
   const span = Math.max(1, t1 - t0);
@@ -78,87 +83,162 @@ export function FuelPriceTrendChart({
   const focus = series.find((row) => row.code === productCode) ?? series[0]!;
   const selected = focus.points.map((p) => p.price);
   const summary = series.map((row) => trendSummary(row.points, row.label)).join(' ');
+  const selectedPoint = picked === null ? null : points[picked];
+  function pick(event: PointerEvent<SVGSVGElement>) {
+    const bounds = event.currentTarget.getBoundingClientRect();
+    if (!bounds.width || !bounds.height) return;
+    const px = ((event.clientX - bounds.left) * W) / bounds.width;
+    const py = ((event.clientY - bounds.top) * H) / bounds.height;
+    const distance = (point: (typeof points)[number]) =>
+      Math.hypot(x(point.at) - px, y(point.price) - py);
+    setPicked(
+      points.reduce((best, pt, i) => (distance(pt) < distance(points[best]!) ? i : best), 0),
+    );
+  }
   return (
     <div className="space-y-1" data-testid="fuel-trend">
-      <svg
-        viewBox={`0 0 ${W} ${H}`}
-        className="h-auto w-full"
-        role="img"
-        aria-label={`${summary} 아래 표에 같은 값이 있습니다.`}
-        data-testid="fuel-trend-chart"
-      >
-        <line
-          x1={0}
-          x2={W}
-          y1={H - PAD_BOTTOM}
-          y2={H - PAD_BOTTOM}
-          className="stroke-hairline"
-          strokeWidth={1}
-        />
-        <text x={0} y={12} className="fill-muted text-xs">
-          {formatWon(Math.max(...prices))}
-        </text>
-        <text x={0} y={H - PAD_BOTTOM - 4} className="fill-muted text-xs">
-          {formatWon(Math.min(...prices))}
-        </text>
-        {series.map((row) => {
-          const end = row.points.at(-1)!;
-          return (
-            <g key={row.code} className={row.color} data-product={row.code}>
-              <path
-                d={trendLinePath(row.points, x, y)}
-                fill="none"
-                stroke="currentColor"
-                strokeDasharray={row.dash}
-                strokeWidth={row.code === productCode ? 2.5 : 1.8}
-                strokeLinejoin="round"
-                strokeLinecap="round"
-              />
-              {row.points.map((point) => (
-                <circle
-                  key={point.at}
-                  cx={x(point.at)}
-                  cy={y(point.price)}
-                  r={point === end ? 3.5 : 1.7}
-                  fill="currentColor"
+      <div className="relative">
+        <svg
+          viewBox={'0 0 ' + W + ' ' + H}
+          className="h-auto w-full touch-pan-y"
+          role="img"
+          aria-label={summary + ' 아래 표에 같은 값이 있습니다.'}
+          data-testid="fuel-trend-chart"
+          onPointerDown={pick}
+          onPointerMove={pick}
+          onPointerLeave={(event) => {
+            if (event.pointerType === 'mouse') setPicked(null);
+          }}
+        >
+          <text className="fill-muted text-xs" x={PAD_LEFT - 6} y={11} textAnchor="end">
+            원/L
+          </text>
+          {Array.from({ length: Math.round((hi - lo) / step) + 1 }, (_, i) => lo + i * step).map(
+            (tick) => (
+              <g key={tick}>
+                <line
+                  x1={PAD_LEFT}
+                  x2={W - PAD_RIGHT}
+                  y1={y(tick)}
+                  y2={y(tick)}
+                  className="stroke-hairline"
+                />
+                <text
+                  x={PAD_LEFT - 6}
+                  y={y(tick) + 4}
+                  textAnchor="end"
+                  className="fill-muted text-xs"
                 >
-                  <title>
-                    {row.label} {kstDateTime(point.at)} {formatWon(point.price)}
-                  </title>
-                </circle>
-              ))}
+                  {tick.toLocaleString('ko-KR')}
+                </text>
+              </g>
+            ),
+          )}
+          {series.map((row) => {
+            const end = row.points.at(-1)!;
+            return (
+              <g key={row.code} className={row.color} data-product={row.code}>
+                <path
+                  d={trendLinePath(row.points, x, y)}
+                  fill="none"
+                  stroke="currentColor"
+                  strokeDasharray={row.dash}
+                  strokeWidth={row.code === productCode ? 2.5 : 1.8}
+                  strokeLinejoin="round"
+                  strokeLinecap="round"
+                />
+                {row.points.map((point) => (
+                  <circle
+                    key={point.at}
+                    cx={x(point.at)}
+                    cy={y(point.price)}
+                    r={point === end ? 3.5 : 1.7}
+                    fill="currentColor"
+                  >
+                    <title>
+                      {row.label} {kstDateTime(point.at)} {formatWon(point.price)}
+                    </title>
+                  </circle>
+                ))}
+              </g>
+            );
+          })}
+          {[0.13, 0.39, 0.65, 0.91].map((fraction) => {
+            const time = t0 + span * fraction;
+            return (
+              <text
+                key={fraction}
+                x={x(time)}
+                y={H - 5}
+                textAnchor="middle"
+                className="fill-muted text-xs"
+              >
+                {kstDay(time)}
+              </text>
+            );
+          })}
+          {selectedPoint && (
+            <g>
+              <line
+                x1={x(selectedPoint.at)}
+                x2={x(selectedPoint.at)}
+                y1={PAD_TOP}
+                y2={H - PAD_BOTTOM}
+                strokeDasharray="3 3"
+                className="stroke-muted"
+              />
+              <circle
+                cx={x(selectedPoint.at)}
+                cy={y(selectedPoint.price)}
+                r={4}
+                className="fill-surface stroke-ink"
+                strokeWidth={2}
+              />
             </g>
-          );
-        })}
-        <text x={0} y={H - 6} className="fill-muted text-xs">
-          {kstDay(t0)}
-        </text>
-        <text x={W} y={H - 6} textAnchor="end" className="fill-muted text-xs">
-          {kstDay(t1)}
-        </text>
-      </svg>
+          )}
+        </svg>
+        {selectedPoint && (
+          <button
+            type="button"
+            onClick={() => setPicked(null)}
+            className={
+              'absolute top-1 rounded-lg border border-hairline bg-surface p-2 text-left text-xs shadow-card ' +
+              (x(selectedPoint.at) > W / 2 ? 'left-1' : 'right-1')
+            }
+            aria-label="가격 정보 닫기"
+            data-testid="fuel-trend-tooltip"
+          >
+            <time className="block border-b border-hairline pb-1">
+              {kstDateTime(selectedPoint.at)} KST · 원/L
+            </time>
+            <span className="mt-1 block font-semibold">
+              {selectedPoint.label} · 가격 {selectedPoint.price.toLocaleString('ko-KR')}
+            </span>
+          </button>
+        )}
+      </div>
       <ul className="flex flex-wrap gap-x-4 gap-y-1 text-xs">
         {series.map((row) => (
           <li key={row.code} className="inline-flex items-center gap-1">
             <svg aria-hidden="true" className={row.color} width="22" height="8">
               <path d="M0 4H22" stroke="currentColor" strokeWidth={2} strokeDasharray={row.dash} />
             </svg>
-            {row.label} {formatWon(row.points.at(-1)!.price)}
+            {row.label}
+            <span className="sr-only"> {formatWon(row.points.at(-1)!.price)}</span>
           </li>
         ))}
       </ul>
-      <p className="text-xs text-muted" data-testid="fuel-trend-summary">
+      <p
+        className={stale || truncated ? 'text-xs text-muted' : 'sr-only'}
+        data-testid="fuel-trend-summary"
+      >
         {focus.label} 최저 {formatWon(Math.min(...selected))} · 최고{' '}
         {formatWon(Math.max(...selected))} · 최근 {formatWon(selected.at(-1)!)}
         {stale && <span className="ml-1 font-semibold text-warning-text">· 수집 지연</span>}
         {truncated && ' · 최근 기록만'}
       </p>
-      <p className="text-xs text-muted">
-        최근 720시간 중 관측이 없는 날은 선을 잇지 않습니다. 현재가와 마지막 관측 가격의 시각은 다를
-        수 있습니다.
-      </p>
       <details className="text-sm" data-testid="fuel-trend-table">
-        <summary className="focus-ring inline-flex min-h-11 cursor-pointer items-center rounded-sm font-semibold text-ink">
+        <summary className="focus-ring list-item min-h-11 cursor-pointer py-3 items-center rounded-sm font-semibold text-ink">
           관측값 표 · {points.length}건
         </summary>
         <VirtualTable

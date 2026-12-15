@@ -24,7 +24,7 @@ class User(Base, TimestampMixin):
     )
     email: Mapped[str] = mapped_column(String(320), nullable=False, unique=True)
     password_hash: Mapped[str | None] = mapped_column(String(255))
-    map_recommendations: Mapped[dict[str, object] | None] = mapped_column(JSONB)
+    map_recommendations: Mapped[dict[str, object] | None] = mapped_column(JSONB(none_as_null=True))
     nickname: Mapped[str | None] = mapped_column(String(80))
     avatar_url: Mapped[str | None] = mapped_column(String(1024))
     avatar_kind: Mapped[str] = mapped_column(String(16), nullable=False, server_default="default")

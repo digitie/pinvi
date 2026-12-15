@@ -5,7 +5,6 @@ import {
   fuelAverageDiffText,
   fuelGradeTone,
   fuelGradeVerdict,
-  formatWon,
   type FuelGradeTone,
 } from '@pinvi/domain';
 import type { FuelPriceComparison, FuelProductGrade } from '@pinvi/schemas';
@@ -29,11 +28,13 @@ const BADGE_TONE: Record<FuelGradeTone, string> = {
   none: 'bg-surface-strong text-muted',
 };
 
-const RING_TONE: Record<FuelGradeTone | 'price', { ring: string; pill: string }> = {
-  price: { ring: 'border-primary text-ink', pill: 'bg-cta text-on-primary' },
-  cheap: { ring: 'border-success-text text-success-text', pill: 'bg-success-text text-on-primary' },
+const RING_TONE: Record<FuelGradeTone, { ring: string; pill: string }> = {
+  cheap: { ring: 'border-primary text-primary', pill: 'bg-cta text-on-primary' },
   fair: { ring: 'border-ink text-ink', pill: 'bg-ink text-on-primary' },
-  pricey: { ring: 'border-warning-text text-warning-text', pill: 'bg-warning-text text-on-primary' },
+  pricey: {
+    ring: 'border-warning-text text-warning-text',
+    pill: 'bg-warning-text text-on-primary',
+  },
   expensive: { ring: 'border-error-text text-error-text', pill: 'bg-error-text text-on-primary' },
   none: { ring: 'border-hairline text-muted', pill: 'bg-surface-strong text-body' },
 };
@@ -130,7 +131,7 @@ function Ring({
   testId,
   scope,
 }: {
-  tone: FuelGradeTone | 'price';
+  tone: FuelGradeTone;
   center: ReactNode;
   pill: string;
   caption: string;
@@ -142,7 +143,7 @@ function Ring({
   const style = RING_TONE[tone];
   return (
     <li
-      className="flex w-[4.75rem] flex-col items-center gap-0.5 text-center"
+      className="flex min-w-0 flex-1 flex-col items-center gap-0.5 text-center"
       data-testid={testId}
       data-tone={tone}
       data-scope={scope}
@@ -176,34 +177,24 @@ function Ring({
 }
 
 /**
- * 링 네 개: 이 주유소 가격, 그리고 시군구·시도·전국 등급과 평균 대비 차이. 링 모양은 장식이고(aria-hidden)
+ * 등급 링 세 개와 시군구·시도·전국 등급과 평균 대비 차이. 링 모양은 장식이고(aria-hidden)
  * 같은 내용을 링마다 화면 읽기용 문장으로 둔다.
  */
 export function FuelGradeRings({
   comparisons,
-  price,
   productLabel,
   sidoName,
 }: {
   comparisons: readonly FuelPriceComparison[];
-  price: number;
   productLabel: string;
   sidoName?: string | null;
 }) {
   return (
     <ul
-      className="flex flex-wrap items-start justify-around gap-x-2 gap-y-3"
+      className="flex items-start justify-around gap-x-2 gap-y-3"
       aria-label={`${productLabel} 가격 비교`}
       data-testid="fuel-grade-rings"
     >
-      <Ring
-        tone="price"
-        center={<span className="text-sm">{Math.round(price).toLocaleString('ko-KR')}</span>}
-        pill="원"
-        caption={`${productLabel} 값`}
-        speech={`이 주유소 ${productLabel} ${formatWon(price)}`}
-        testId="fuel-grade-ring-price"
-      />
       {comparisons.map((row) => {
         const scope = scopeName(row, sidoName);
         const verdict = fuelGradeVerdict(row.grade, row.grade_label);

@@ -16,21 +16,11 @@ function kstDayIndex(ms: number): number {
 }
 
 export function kstDay(ms: number): string {
-  return new Date(ms).toLocaleDateString('ko-KR', {
-    timeZone: 'Asia/Seoul',
-    month: 'numeric',
-    day: 'numeric',
-  });
+  return kstDateTime(ms).slice(5, 10);
 }
 
 export function kstDateTime(ms: number): string {
-  return new Date(ms).toLocaleString('ko-KR', {
-    timeZone: 'Asia/Seoul',
-    month: 'numeric',
-    day: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
+  return new Date(ms + KST_OFFSET_MS).toISOString().slice(0, 16).replace('T', ' ');
 }
 
 export interface TrendPoint {
@@ -70,4 +60,3 @@ export function trendLinePath(
     })
     .join(' ');
 }
-

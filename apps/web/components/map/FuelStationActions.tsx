@@ -1,9 +1,12 @@
 'use client';
-import { useRef, useState } from 'react';
+import { InfoPopoverButton } from '@/components/trips/TripInfoPopovers';
+import { useState } from 'react';
+import { Copy, MapPin, Navigation, Phone, Share2, Store } from 'lucide-react';
+import { fuelStationFacilities } from '@pinvi/domain';
 import type { FuelStationItem } from '@pinvi/schemas';
 
 const action =
-  'focus-ring inline-flex min-h-11 items-center justify-center rounded-lg border border-hairline px-3 text-sm font-semibold hover:bg-surface-soft';
+  'focus-ring inline-flex min-h-11 items-center justify-center gap-1 rounded-full bg-surface-soft px-2.5 text-sm font-semibold hover:bg-surface-soft';
 
 function Directions({ item }: { item: FuelStationItem }) {
   if (!item.coord) return null;
@@ -49,97 +52,124 @@ function Directions({ item }: { item: FuelStationItem }) {
   );
 }
 
-function ShareStation({ item, url }: { item: FuelStationItem; url: string }) {
-  const input = useRef<HTMLInputElement>(null);
+export function FuelStationActions({ item }: { item: FuelStationItem }) {
   const [notice, setNotice] = useState('');
+  const [directions, show] = useState(false);
   const address = item.address.road ?? item.address.jibun ?? '';
-  async function copy() {
+  async function send(share: boolean) {
+    if (share && navigator.share) {
+      try {
+        await navigator.share({ title: item.name, text: item.name + ' ' + address });
+        setNotice('');
+        return;
+      } catch (error) {
+        if (error instanceof DOMException && error.name === 'AbortError') return;
+      }
+    }
     try {
-      await navigator.clipboard.writeText(url);
-      setNotice('주유소 상세 공유 링크를 복사했습니다.');
+      await navigator.clipboard.writeText(address);
+      setNotice(share ? '공유창 대신 주소를 복사했어요.' : '주소를 복사했어요.');
     } catch {
-      input.current?.focus();
-      input.current?.select();
-      setNotice('선택한 링크를 복사해 주세요.');
-    }
-  }
-  async function share(locationOnly: boolean) {
-    if (!navigator.share) {
-      setNotice('앱 공유창을 지원하지 않는 브라우저입니다. 주소나 링크를 복사해 주세요.');
-      return;
-    }
-    const map =
-      item.coord &&
-      'https://map.kakao.com/link/map/' +
-        encodeURIComponent(item.name) +
-        ',' +
-        item.coord.lat +
-        ',' +
-        item.coord.lon;
-    try {
-      await navigator.share({
-        title: item.name,
-        text: locationOnly ? [item.name, address].join(' ') : address,
-        url: locationOnly && map ? map : url,
-      });
-      setNotice('공유창에 전달했습니다.');
-    } catch (error) {
-      setNotice(
-        error instanceof DOMException && error.name === 'AbortError'
-          ? '공유를 취소했습니다.'
-          : '공유창을 열지 못했습니다.',
-      );
+      setNotice('아래 주소를 길게 눌러 복사하세요.');
     }
   }
   return (
-    <section className="space-y-2">
-      <div className="flex items-center justify-between">
-        <h3 className="text-sm font-semibold">공유</h3>
-        <a
-          href={url}
-          target="_blank"
-          rel="noreferrer"
-          className="focus-ring inline-flex min-h-11 items-center text-sm font-semibold underline"
-        >
-          Fuel에서 열기
-        </a>
+    <div className="space-y-2">
+      <div className="flex flex-wrap gap-1.5">
+        {address && (
+          <>
+            <button type="button" className={action} onClick={() => void send(true)}>
+              <Share2 size={15} aria-hidden />
+              주소 공유
+            </button>
+            <button type="button" className={action} onClick={() => void send(false)}>
+              <Copy size={15} aria-hidden />
+              주소 복사
+            </button>
+          </>
+        )}
+        {item.coord && (
+          <button
+            type="button"
+            className={action}
+            aria-expanded={directions}
+            onClick={() => show(!directions)}
+          >
+            <Navigation size={15} aria-hidden />
+            길찾기
+          </button>
+        )}
       </div>
-      <label className="block text-xs text-muted">
-        주유소 상세 링크
-        <input
-          className="focus-ring mt-1 block min-h-11 w-full rounded-lg border border-hairline bg-surface px-3 text-sm text-ink"
-          ref={input}
-          readOnly
-          value={url}
-        />
-      </label>
-      <div className="flex flex-wrap gap-2">
-        <button type="button" className={action} onClick={() => void copy()}>
-          링크 복사
-        </button>
-        <button type="button" className={action} onClick={() => void share(true)}>
-          마이현대로 위치 공유
-        </button>
-        <button type="button" className={action} onClick={() => void share(false)}>
-          다른 앱으로 공유
-        </button>
-      </div>
-      <p className="text-xs text-muted">
-        휴대폰 공유창에서 마이현대를 선택하세요. 목록에 없으면 주유소 주소를 복사해 앱 지도에서
-        검색할 수 있습니다.
-      </p>
-      <p role="status" className="text-sm">
+      {directions && <Directions item={item} />}
+      <p role="status" className="text-xs text-muted empty:hidden">
         {notice}
       </p>
-    </section>
+    </div>
   );
 }
-
-export function FuelStationActions({ item, url }: { item: FuelStationItem; url: string | null }) {
+export function FuelContact({ item, url }: { item: FuelStationItem; url: string | null }) {
+  const address = item.address.road ?? item.address.jibun;
+  const facilities = fuelStationFacilities(item);
   return (
-    <>
-      <Directions item={item} />
-      {url && <ShareStation key={url} item={item} url={url} />}
-    </>
+    <section className="mt-4 space-y-2 border-t border-hairline pt-4">
+      <div className="flex flex-wrap items-center justify-between">
+        <div className="flex items-center">
+          <h3 className="font-semibold">주유소 정보</h3>
+          <InfoPopoverButton label="주유소 정보 안내">
+            오피넷에 등록된 주소와 전화번호, 편의시설입니다. 실제 운영 여부는 방문 전 주유소에
+            확인하세요.
+          </InfoPopoverButton>
+        </div>
+        {url && (
+          <a
+            className="focus-ring inline-flex min-h-11 items-center text-sm font-semibold text-primary underline"
+            href={url}
+            target="_blank"
+            rel="noreferrer"
+          >
+            Fuel에서 열기
+          </a>
+        )}
+      </div>
+      <dl className="divide-y divide-hairline text-sm">
+        {address && (
+          <div className="grid grid-cols-[5.5rem_1fr] gap-2 py-3">
+            <dt className="flex items-center gap-1 text-muted">
+              <MapPin size={16} aria-hidden />
+              주소
+            </dt>
+            <dd className="select-text">{address}</dd>
+          </div>
+        )}
+        {item.phone && (
+          <div className="grid grid-cols-[5.5rem_1fr] gap-2 py-3">
+            <dt className="flex items-center gap-1 text-muted">
+              <Phone size={16} aria-hidden />
+              전화
+            </dt>
+            <dd>
+              <a className="focus-ring text-primary underline" href={'tel:' + item.phone}>
+                {item.phone}
+              </a>
+            </dd>
+          </div>
+        )}
+        {facilities.length > 0 && (
+          <div data-testid="fuel-facilities" className="grid grid-cols-[5.5rem_1fr] gap-2 py-3">
+            <dt className="flex items-center gap-1 text-muted">
+              <Store size={16} aria-hidden />
+              편의시설
+            </dt>
+            <dd className="flex flex-wrap gap-1">
+              {facilities.map((name) => (
+                <span className="rounded-full border border-hairline px-2 py-0.5" key={name}>
+                  {name}
+                </span>
+              ))}
+            </dd>
+          </div>
+        )}
+      </dl>
+    </section>
   );
 }
