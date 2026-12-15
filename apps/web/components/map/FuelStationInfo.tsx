@@ -80,7 +80,10 @@ export function FuelPriceList({
                   {formatFuelPrice(row.price)}
                 </span>
                 {announceObserved && checked && row.observedAt && (
-                  <time className="sr-only" dateTime={row.observedAt}>
+                  <time
+                    className={grades ? 'w-full text-right text-xs text-muted' : 'sr-only'}
+                    dateTime={row.observedAt}
+                  >
                     관측 {checked}
                   </time>
                 )}

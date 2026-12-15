@@ -1,7 +1,7 @@
 'use client';
 
 import { stationShareLink } from '@/lib/fuelStationUrl';
-import { FuelStationFrame } from '@/components/map/FuelStationFrame';
+import { FuelStationActions } from '@/components/map/FuelStationActions';
 import { FeatureDetailModal } from '@/components/map/FeatureDetailModal';
 import { FuelDistributionDialog } from '@/components/map/FuelDistributionDialog';
 import { FuelPriceTrendChart } from '@/components/map/FuelPriceTrendChart';
@@ -365,7 +365,6 @@ function FuelTrend({
       <FuelPriceTrendChart
         items={trend.data.items}
         productCode={productCode}
-        productLabel={productLabelOf(productCode)}
         truncated={trend.data.truncated}
         stale={trend.data.stale}
         windowEndMs={windowEndMs}
@@ -431,7 +430,15 @@ export function FuelStationBody({
   const rows = fuelStationPriceRows(item.prices, nowMs);
   const stationId = insightsAvailable ? item.natural_key?.trim() || null : null;
   if (stationId === null) return <LegacyFuelStationBody item={item} rows={rows} />;
-  return <FuelStationInsightsBody item={item} rows={rows} stationId={stationId} nowMs={nowMs} />;
+  return (
+    <FuelStationInsightsBody
+      key={stationId}
+      item={item}
+      rows={rows}
+      stationId={stationId}
+      nowMs={nowMs}
+    />
+  );
 }
 
 function FuelStationInsightsBody({
@@ -459,7 +466,7 @@ function FuelStationInsightsBody({
   const heading = useRef<HTMLHeadingElement>(null);
 
   const src = stationShareLink(item, lastOk);
-  if (!src && (distribution?.state === 'disabled' || trend?.state === 'disabled')) {
+  if (distribution?.state === 'disabled' || trend?.state === 'disabled') {
     return <LegacyFuelStationBody item={item} rows={rows} />;
   }
   const grades = new Map(
@@ -470,7 +477,7 @@ function FuelStationInsightsBody({
   );
   const shownProduct =
     product ?? lastOk?.distribution.product_code ?? choices[0] ?? FUEL_PRODUCT_ORDER[0]!;
-  const comparisons = (
+  return (
     <>
       <FuelBrandLine brand={fuelBrand(item.brand_code, item.brand_name)} />
       {lastOk && (
@@ -480,6 +487,9 @@ function FuelStationInsightsBody({
         />
       )}
       <FuelPriceList rows={rows} grades={grades} />
+      <p className="text-xs text-muted">
+        저장된 가격입니다. 실제 판매가는 주유소에서 확인해 주세요.
+      </p>
       <section aria-labelledby={headingId} className="space-y-2">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h3
@@ -526,19 +536,8 @@ function FuelStationInsightsBody({
         onRetry={retryTrend}
         windowEndMs={nowMs}
       />
+      <FuelStationActions item={item} url={src} />
       <FuelDataSource source={FUEL_SOURCE} baseUpdatedAt={item.source_last_seen_at} rows={rows} />
-    </>
-  );
-  if (!src) return comparisons;
-  return (
-    <>
-      <FuelStationFrame src={src} name={item.name} />
-      <details className="space-y-3">
-        <summary className="focus-ring min-h-11 cursor-pointer py-3 text-sm font-semibold">
-          주변 가격 비교와 최근 30일 유가
-        </summary>
-        {comparisons}
-      </details>
     </>
   );
 }
