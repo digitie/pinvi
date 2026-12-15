@@ -867,9 +867,19 @@ async def test_trip_view_flag_on_reads_live_values_from_map_and_summaries_from_w
 ) -> None:
     """관측·예보는 Map 배치, 세 구간 요약(지난 일자)은 kor-travel-weather 직접 — Map에는 요약을 묻지 않는다."""
     settings.pinvi_kor_travel_map_weather_enabled = True
-    today = datetime.now(KST).date()
+    observed_at = datetime.now(KST).replace(minute=0, second=0, microsecond=0)
+    today = observed_at.date()
     yesterday = today - timedelta(days=1)
-    fake = _Map(_nearest_then_batch())
+
+    def batch(ids: list[str]) -> httpx.Response:
+        # 기본 관측은 한 시간 전이라 KST 0시대에는 어제 요약에 섞인다.
+        bundles = [fx.kma_bundle(loc) for loc in ids]
+        for bundle in bundles:
+            for observation in bundle["current"]["observations"]:
+                observation["target_at"] = observation["known_at"] = observed_at.isoformat()
+        return httpx.Response(200, json=fx.batch_body(bundles))
+
+    fake = _Map(_nearest_then_batch(batch=batch))
     weather = _Weather()
     # Map 대역의 요약(기온 8~14)과 다른 값(1.5~4.5)으로 weather 직결에서 왔음을 가린다.
     detail = _WeatherDetail(
@@ -890,7 +900,7 @@ async def test_trip_view_flag_on_reads_live_values_from_map_and_summaries_from_w
     today_state = _day(view, 1)["weather_by_feature_id"][f_today]
     assert today_state["state"] == "found"
     card = _day(view, 1)["weather_cards"][today_state["card_key"]]
-    assert card["metrics"], card
+    assert any(m["forecast_style"] == "observed" for m in card["metrics"]), card
 
     past_state = _day(view, 2)["weather_by_feature_id"][f_past]
     assert past_state["state"] == "found"
