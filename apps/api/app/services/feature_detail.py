@@ -26,6 +26,7 @@ from app.schemas.feature import (
     GenericDetailCard,
     NoticeDetailCard,
     PlaceDetailCard,
+    PlaceVideo,
     PriceDetailCard,
     PriceItem,
     RailStationTransportRef,
@@ -34,6 +35,7 @@ from app.schemas.feature import (
 )
 from app.services.category_labels import EMPTY_CATEGORY_LABELS, CategoryLabels
 from app.services.feature_selection import FUEL_STATION_CATEGORY
+from app.services.map_recommendations import official_collections
 from app.services.opening_hours import opening_hours_text
 from app.services.place_search import kakao_document_to_result, naver_item_to_result
 from app.services.source_introduction import (
@@ -268,6 +270,36 @@ def apply_transport_availability(
     )
 
 
+def _videos(detail: dict[str, Any]) -> list[PlaceVideo]:
+    values = detail.get("videos")
+    if not isinstance(values, list):
+        return []
+    videos = []
+    for item in values:
+        if not isinstance(item, dict):
+            continue
+        key = _clean(item.get("video_id"))
+        if not key or not re.fullmatch(r"[A-Za-z0-9_-]{11}", key):
+            continue
+        starts: set[int] = set()
+        times = item.get("starts")
+        for stamp in times if isinstance(times, list) else []:
+            if isinstance(stamp, str) and re.fullmatch(
+                r"(?:[0-9]{1,3}:)?[0-5]?[0-9]:[0-5][0-9]", stamp
+            ):
+                parts = [int(p) for p in stamp.split(":")]
+                starts.add(sum(value * 60**i for i, value in enumerate(reversed(parts))))
+        videos.append(
+            PlaceVideo(
+                video_id=key,
+                title=_clean(item.get("title")),
+                channel=_clean(item.get("channel")),
+                starts=sorted(starts),
+            )
+        )
+    return videos
+
+
 def build_detail_card(
     dto: dict[str, Any], labels: CategoryLabels = EMPTY_CATEGORY_LABELS
 ) -> FeatureDetailCard:
@@ -279,6 +311,8 @@ def build_detail_card(
     """
     kind = str(dto.get("kind") or "")
     detail = dto.get("detail")
+    if not isinstance(detail, dict):
+        detail = {}
     urls = dto.get("urls")
     common: dict[str, Any] = {
         "feature_id": str(dto["feature_id"]),
@@ -290,12 +324,20 @@ def build_detail_card(
         "marker_color": dto.get("marker_color") or "P-13",
         "marker_icon": dto.get("marker_icon") or "marker",
         "homepage_url": _homepage(urls, detail),
+        "official_collections": [
+            title
+            for titles in official_collections(dto.get("curations")).values()
+            for title in titles
+        ],
     }
 
     if kind == "place":
         operating_status = place_operating_status(dto)
         return PlaceDetailCard(
             **common,
+            videos=_videos(detail),
+            heritage_record=detail.get("place_kind")
+            in ("heritage_site", "natural_heritage", "intangible_heritage_venue"),
             phone=_phone(detail),
             business_hours=_business_hours(detail),
             operating_status=operating_status,

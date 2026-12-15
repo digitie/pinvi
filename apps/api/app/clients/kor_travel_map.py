@@ -1269,6 +1269,7 @@ class KorTravelMapClient:
         max_lat: float | None = None,
         theme_slug: str | None = None,
         page_size: int | None = None,
+        cursor: str | None = None,
     ) -> dict[str, Any]:
         """공개 큐레이션 Feature 그룹(Feature 1건 + 그 Feature가 속한 공개 membership 전부).
 
@@ -1283,6 +1284,7 @@ class KorTravelMapClient:
             ("max_lat", max_lat),
             ("theme_slug", theme_slug),
             ("page_size", page_size),
+            ("cursor", cursor),
         ):
             if value is not None:
                 params[key] = value

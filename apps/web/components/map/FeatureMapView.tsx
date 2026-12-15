@@ -17,7 +17,7 @@ import { ExploreFeatureMarker } from '@/components/map/ExploreFeatureMarker';
 import { MyLocationControl, useMyLocationControl } from '@/components/map/MyLocationControl';
 import { MapSearchBox } from '@/components/map/MapSearchBox';
 import { TransportDetailDialog } from '@/components/map/TransportDetailDialog';
-import { MapChipStatusLine, MapFilterChips } from '@/components/map/MapFilterChips';
+import { MapLimitNotice, MapChipStatusLine, MapFilterChips } from '@/components/map/MapFilterChips';
 import { MapLayerStatusCard } from '@/components/map/MapLayerStatusCard';
 import { TransportMarkerLegend, TransportMarkers } from '@/components/map/TransportMarkers';
 import {
@@ -70,7 +70,8 @@ import { viewportSearchBias } from '@/lib/searchBias';
 import { usePopupClearOfOverlays } from '@/lib/popupClearance';
 import { useCloseOnMapDrag } from '@/lib/useCloseOnMapDrag';
 import { useAbortableLoad } from '@/lib/useAbortableLoad';
-import { useExploreFilterChips } from '@/lib/useExploreFilterChips';
+import { usePlacePicker } from '@/components/map/usePlacePicker';
+import { useExploreFilterChips, useRestoreRecommendations } from '@/lib/useExploreFilterChips';
 import { useFeatureDetailCard } from '@/lib/useFeatureDetailCard';
 import { useMobileWebLayout } from '@/lib/useMobileWebLayout';
 import { useTransportLayers, type TransportDetailTarget } from '@/lib/useTransportLayers';
@@ -266,6 +267,8 @@ function useFeatureMapViewModel({
   const {
     filters,
     queryRef: filterQueryRef,
+    savedRecommendations,
+    restoreRecommendations,
     chipStatus,
     dismissChipHint,
     toggleKind,
@@ -273,62 +276,68 @@ function useFeatureMapViewModel({
     selectRecommendations,
     clear: clearChips,
   } = useExploreFilterChips();
+  const [truncated, setTruncated] = useState(false);
 
-  const fetchInBounds = useCallback(async (map: MapLibreMap) => {
-    const zoom = clampZoom(map.getZoom());
-    const bbox = boundsToBbox(map.getBounds(), zoom);
-    const query = filterQueryRef.current;
-    const cacheKey = `${zoom}:${bbox}:${exploreFilterQueryKey(query)}`;
-    const requestId = latestRequest.current + 1;
-    latestRequest.current = requestId;
-    // 묶음 확대 알림 세대 — 누르기 전에 떠난 조회는 확대 뒤 화면을 알리지 않는다.
-    const zoomToken = clusterZoomToken();
-    // 직전 in-flight 요청을 취소해 빠른 pan에서 superseded viewport 검색이 백엔드에
-    // 쌓이지 않게 한다 (kor-travel-concierge #111 — abort 미전파 패턴 예방).
-    inBoundsAbort.current?.abort();
+  const fetchInBounds = useCallback(
+    async (map: MapLibreMap) => {
+      const zoom = clampZoom(map.getZoom());
+      const bbox = boundsToBbox(map.getBounds(), zoom);
+      const query = filterQueryRef.current;
+      const cacheKey = `${zoom}:${bbox}:${exploreFilterQueryKey(query)}`;
+      const requestId = latestRequest.current + 1;
+      latestRequest.current = requestId;
+      // 묶음 확대 알림 세대 — 누르기 전에 떠난 조회는 확대 뒤 화면을 알리지 않는다.
+      const zoomToken = clusterZoomToken();
+      // 직전 in-flight 요청을 취소해 빠른 pan에서 superseded viewport 검색이 백엔드에
+      // 쌓이지 않게 한다 (kor-travel-concierge #111 — abort 미전파 패턴 예방).
+      inBoundsAbort.current?.abort();
 
-    const cached = cachedViewport(viewportCache.current, cacheKey);
-    if (cached) {
-      const cachedPoints = toExplorePoints(cached);
-      setPoints(cachedPoints);
-      settleClusterZoom(shownPlaceCount(cachedPoints), zoomToken);
-      setError(null);
-      setLoading(false);
-      setViewportSource('cache');
-      return;
-    }
+      const cached = cachedViewport(viewportCache.current, cacheKey);
+      if (cached) {
+        const cachedPoints = toExplorePoints(cached);
+        setPoints(cachedPoints);
+        setTruncated(!!cached.truncated);
+        settleClusterZoom(shownPlaceCount(cachedPoints), zoomToken);
+        setError(null);
+        setLoading(false);
+        setViewportSource('cache');
+        return;
+      }
 
-    const controller = new AbortController();
-    inBoundsAbort.current = controller;
-    setLoading(true);
-    try {
-      const data = await featureApi(apiClient).inBounds(
-        {
-          bbox,
-          zoom,
-          ...(zoom === 12 || zoom === 13 ? { limit: 2000 } : {}),
-          ...(query.kinds.length > 0 ? { kinds: [...query.kinds] } : {}),
-          ...(query.recommendations?.length ? { recommendations: query.recommendations } : {}),
-          ...(query.categoryGroups.length > 0 ? { categoryGroups: query.categoryGroups } : {}),
-        },
-        { signal: controller.signal },
-      );
-      if (requestId !== latestRequest.current) return;
-      rememberViewport(viewportCache.current, cacheKey, data);
-      const nextPoints = toExplorePoints(data);
-      setPoints(nextPoints);
-      settleClusterZoom(shownPlaceCount(nextPoints), zoomToken);
-      setError(null);
-      setViewportSource('network');
-    } catch (err) {
-      if (isAbortError(err) || requestId !== latestRequest.current) return;
-      // 실패 — 기다리던 확대 알림을 지워 나중의 보통 이동이 "확대됨"을 알리지 않게 한다.
-      cancelClusterZoom(zoomToken);
-      setError(err instanceof ApiError ? err.message : '지도 데이터를 불러오지 못했습니다.');
-    } finally {
-      setLoading((current) => (requestId === latestRequest.current ? false : current));
-    }
-  }, [cancelClusterZoom, clusterZoomToken, filterQueryRef, settleClusterZoom]);
+      const controller = new AbortController();
+      inBoundsAbort.current = controller;
+      setLoading(true);
+      try {
+        const data = await featureApi(apiClient).inBounds(
+          {
+            bbox,
+            zoom,
+            ...(query.recommendations?.length || zoom === 12 || zoom === 13 ? { limit: 2000 } : {}),
+            ...(query.kinds.length > 0 ? { kinds: [...query.kinds] } : {}),
+            ...(query.recommendations?.length ? { recommendations: query.recommendations } : {}),
+            ...(query.categoryGroups.length > 0 ? { categoryGroups: query.categoryGroups } : {}),
+          },
+          { signal: controller.signal },
+        );
+        if (requestId !== latestRequest.current) return;
+        rememberViewport(viewportCache.current, cacheKey, data);
+        const nextPoints = toExplorePoints(data);
+        setPoints(nextPoints);
+        setTruncated(!!data.truncated);
+        settleClusterZoom(shownPlaceCount(nextPoints), zoomToken);
+        setError(null);
+        setViewportSource('network');
+      } catch (err) {
+        if (isAbortError(err) || requestId !== latestRequest.current) return;
+        // 실패 — 기다리던 확대 알림을 지워 나중의 보통 이동이 "확대됨"을 알리지 않게 한다.
+        cancelClusterZoom(zoomToken);
+        setError(err instanceof ApiError ? err.message : '지도 데이터를 불러오지 못했습니다.');
+      } finally {
+        setLoading((current) => (requestId === latestRequest.current ? false : current));
+      }
+    },
+    [cancelClusterZoom, clusterZoomToken, filterQueryRef, settleClusterZoom],
+  );
 
   /**
    * T-368 — weather marker 전용 조회. `kor-travel-map`을 전혀 거치지 않는다(완전 분리,
@@ -463,6 +472,8 @@ function useFeatureMapViewModel({
   const handleFilterQueryChange = useCallback(
     (query: ExploreFilterQuery | null) => {
       if (query == null) return;
+      setTruncated(false);
+      setPoints([]);
       // 칩으로 걸러진 **지도 마커에서 고른** 장소의 popup은 닫는다 — 지도에 없는 장소의 말풍선이 남지 않게. 검색으로
       // 고른 장소는 칩(지도 레이어 필터)과 상관없으므로 남긴다. '전체'로 바꾼 경우는 닫는 근거가 아니다.
       setSelected((current) =>
@@ -475,6 +486,7 @@ function useFeatureMapViewModel({
     },
     [fetchInBounds],
   );
+  useRestoreRecommendations(restoreRecommendations, handleFilterQueryChange);
   const toggleKindFilter = useCallback(
     (kind: ExploreKindFilter) => handleFilterQueryChange(toggleKind(kind)),
     [handleFilterQueryChange, toggleKind],
@@ -769,6 +781,8 @@ function useFeatureMapViewModel({
     clearFilters,
     selectRecommendations,
     handleFilterQueryChange,
+    savedRecommendations,
+    truncated,
     chipStatus,
   };
 }
@@ -828,12 +842,17 @@ function FeatureMapViewView0({ viewModel }: { viewModel: FeatureMapViewView0Mode
       })),
     };
   }, [points]);
+  const picker = usePlacePicker(featurePoints, (p) => p.title, handlePointClick);
   return (
     // 높이는 셸이 흘려보낸다 — 바깥 래퍼까지 flex 사슬을 이어야 `h-full`이 실제로 해소된다
     // (사슬이 끊기면 content 높이로 붕괴한다, T-316 리뷰 P1).
     // 전체 화면 지도(소유자 요청 2026-11-17 "지도도 전체화면으로"): 테두리·둥근 모서리·최소 높이 상자 없이
     // 셸이 내준 자리를 지도가 다 쓰고, 검색·레이어·내 위치는 지도 위 오버레이다.
-    <div className={`flex min-h-0 flex-col ${className ?? ''}`} data-testid="feature-map" data-viewport-source={viewModel.viewportSource}>
+    <div
+      className={`flex min-h-0 flex-col ${className ?? ''}`}
+      data-testid="feature-map"
+      data-viewport-source={viewModel.viewportSource}
+    >
       <div
         className="flex min-h-0 flex-1 flex-col overflow-hidden bg-canvas"
         data-testid="feature-map-frame"
@@ -898,7 +917,8 @@ function FeatureMapViewView0({ viewModel }: { viewModel: FeatureMapViewView0Mode
                       key={mapPoint.id}
                       point={mapPoint}
                       selected={isSelected}
-                      onSelect={handlePointClick}
+                      onSelect={picker.choose}
+                      label={picker.label(mapPoint)}
                     />
                   );
                 }}
@@ -951,7 +971,9 @@ function FeatureMapViewView0({ viewModel }: { viewModel: FeatureMapViewView0Mode
                 onSelect={openTransportDetail}
               />
               {/* 내 위치는 보통 층 — 서버 묶음 거품(0~99)이 덮지 않는다. */}
-              {shownLocation && <UserLocationMarker lngLat={shownLocation} zIndex={MARKER_Z_BASE} />}
+              {shownLocation && (
+                <UserLocationMarker lngLat={shownLocation} zIndex={MARKER_Z_BASE} />
+              )}
               {selected && !sheetOpen && (
                 <FeatureMapViewView0Part1 viewModel={viewModel} overlayRoot={frameEl} />
               )}
@@ -1020,6 +1042,7 @@ function FeatureMapViewView0({ viewModel }: { viewModel: FeatureMapViewView0Mode
           onSubmitted={() => setNotice('장소 제안이 접수됐습니다.')}
         />
       )}
+      {picker.dialog}
       <FeatureDetailModalController
         featureId={detailFeatureId}
         fallbackTitle={selected?.title}
@@ -1056,6 +1079,8 @@ function FeatureMapViewView0Part0({ viewModel }: { viewModel: FeatureMapViewView
     clearFilters,
     selectRecommendations,
     handleFilterQueryChange,
+    savedRecommendations,
+    truncated,
     chipStatus,
   } = viewModel;
   // 칩 줄 아래 상태·교통 카드는 모바일에서 오른쪽 확대/축소 버튼 열(칩 줄 아래로 내려온다)을 비운다.
@@ -1086,10 +1111,12 @@ function FeatureMapViewView0Part0({ viewModel }: { viewModel: FeatureMapViewView
           onToggleKind={toggleKindFilter}
           onToggleGroup={toggleGroupFilter}
           onClear={clearFilters}
+          savedRecommendations={savedRecommendations}
           onRecommendations={(ids) => handleFilterQueryChange(selectRecommendations(ids))}
           transport={transport}
           className="mt-2"
         />
+        <MapLimitNotice truncated={truncated} />
         <MapChipStatusLine status={chipStatus} className={belowChips} />
         {/* 상태는 상시 표가 아니라 **일이 생겼을 때만** 뜬다(DESIGN.md 상태 UI). */}
         {error ? (

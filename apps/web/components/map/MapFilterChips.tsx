@@ -121,6 +121,7 @@ export interface MapFilterChipsProps {
   onToggleGroup: (group: ExploreCategoryGroup) => void;
   /** '전체' 칩 — kind와 분류 선택을 모두 푼다. */
   onClear: () => void;
+  savedRecommendations?: readonly Recommendation[];
   onRecommendations?: (ids: readonly Recommendation[]) => void;
   /** 교통 레이어(주유소·교통 돌발). 기능이 꺼져 있으면(`visible=false`) 그 칩을 그리지 않는다. */
   transport: TransportLayersState | null;
@@ -155,6 +156,7 @@ export function MapFilterChips({
   onToggleKind,
   onToggleGroup,
   onClear,
+  savedRecommendations,
   onRecommendations,
   transport,
   categories = true,
@@ -214,7 +216,7 @@ export function MapFilterChips({
                     }
                     pressed={!!filters.recommendations?.length}
                     testId="map-recommendations"
-                    onToggle={() => setDraft(filters.recommendations ?? [])}
+                    onToggle={() => setDraft(filters.recommendations ?? savedRecommendations ?? [])}
                   />
                   {draft && (
                     <FeatureDetailModal
@@ -224,8 +226,8 @@ export function MapFilterChips({
                       testId="map-recommendation-picker"
                     >
                       <p className="text-sm text-muted">
-                        여러 가지를 함께 고를 수 있어요. 적용하면 현재 지도 분류 대신 선택한
-                        여행지만 표시합니다.
+                        여러 항목을 함께 고르고 음식점 등으로 좁혀 보세요. 공개된 장소만 표시됩니다.
+                        전체로 돌아가도 선택은 계정에 남습니다.
                       </p>
                       <div className="my-3 divide-y divide-hairline">
                         {RECOMMENDATIONS.map(({ id, label, description }) => (
@@ -267,7 +269,7 @@ export function MapFilterChips({
                             setDraft(null);
                           }}
                         >
-                          {draft.length ? '지도에 적용' : '전체 보기'}
+                          {draft.length ? '지도에 적용' : '선택 지우기'}
                         </button>
                       </div>
                     </FeatureDetailModal>
@@ -369,5 +371,21 @@ export function MapChipStatusLine({
         </p>
       )}
     </div>
+  );
+}
+
+export function MapLimitNotice({ truncated }: { truncated: boolean }) {
+  return (
+    <>
+      {truncated && (
+        <p
+          data-map-overlay
+          role="status"
+          className="mt-2 self-start rounded-sm bg-surface-soft px-2 py-1 text-xs text-body shadow-card"
+        >
+          일부 장소만 표시됩니다. 지도를 확대하거나 분류를 좁혀 보세요.
+        </p>
+      )}
+    </>
   );
 }

@@ -2,6 +2,7 @@
 
 import { withOccurrenceKeys } from '@/lib/occurrenceKeys';
 import { EXTERNAL_PROVIDER_LABEL } from '@/lib/sourceAttributionLabels';
+import { RecommendationEvidence } from './RecommendationEvidence';
 import type { ContainingArea, ExternalEnrichment, FeatureDetailCard } from '@pinvi/schemas';
 import {
   AlertTriangle,
@@ -209,6 +210,7 @@ function FeatureDetailCardBodyView0Part0({
         </p>
       )}
       <CategoryLine card={card} testId={testId} />
+      <RecommendationEvidence card={card} />
       {/* 출처 소개(원본 이미지·소개문·출처/공공누리 표시) — place·축제(event)만, 값이 없으면 블록이 없다. */}
       {introduction && (
         <SourceIntroduction introduction={introduction} testId={`${testId}-introduction`} />

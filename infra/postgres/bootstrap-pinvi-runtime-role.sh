@@ -1382,5 +1382,10 @@ SQL
     apply_runtime_acl_repair
     apply_ops_console_acl_repair
   fi
+  # 0114는 기존 users에 추천 설정 열만 더한다.
+  if [ "${applied_revision}" = "20261216_0114" ]; then
+    apply_runtime_acl_repair
+    apply_ops_console_acl_repair
+  fi
 
 fi

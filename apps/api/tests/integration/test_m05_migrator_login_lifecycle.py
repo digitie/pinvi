@@ -682,7 +682,7 @@ def test_migrator_login_is_opened_only_for_migration_and_sealed_with_sessions(
             "f",
             "t",
             "t",
-            "20261212_0113",  # 현재 head — 0113(운영 콘솔 파이프라인 표)이 0112 뒤에 추가
+            "20261216_0114",  # 현재 head — 계정별 지도 추천 설정
         )
         canonical_fingerprint = role_catalog_fingerprint()
         assert sealed_role_topology_diagnostic() == (
@@ -856,7 +856,7 @@ def test_migrator_login_is_opened_only_for_migration_and_sealed_with_sessions(
             '--username="$PINVI_APP_DB_USER" '
             '--dbname="$POSTGRES_DB" --command="SELECT version_num FROM app.alembic_version"',
         )
-        assert runtime_version_select.stdout.strip() == "20261212_0113"  # 현재 head
+        assert runtime_version_select.stdout.strip() == "20261216_0114"  # 현재 head
         feature_acl = compose(
             "exec",
             "-T",

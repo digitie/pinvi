@@ -225,6 +225,13 @@ class ContainingArea(BaseModel):
     category_label: str | None = Field(default=None, max_length=200)
 
 
+class PlaceVideo(BaseModel):
+    video_id: str
+    title: str | None
+    channel: str | None
+    starts: list[int]
+
+
 class DetailCardBase(BaseModel):
     """kind별 detail-card 공통 필드(일반 사용자 노출용). 원본 detail/urls dict는 노출하지 않는다."""
 
@@ -237,6 +244,7 @@ class DetailCardBase(BaseModel):
     marker_color: str = Field(default="P-13", pattern=r"^P-\d{2}$")
     marker_icon: str = Field(default="marker", max_length=64)
     homepage_url: str | None = None
+    official_collections: list[str] = Field(default_factory=list)
     # 옵트인 enrichment 결과. degraded_providers는 외부 provider와 category_labels 저하를 표시한다.
     enrichment: list[ExternalEnrichment] = Field(default_factory=list)
     degraded_providers: list[str] = Field(default_factory=list)
@@ -505,6 +513,8 @@ TransportRef = Annotated[
 
 
 class PlaceDetailCard(DetailCardBase):
+    videos: list[PlaceVideo] = Field(default_factory=list)
+    heritage_record: bool = False
     kind: Literal["place"] = "place"
     phone: str | None = None
     business_hours: str | None = None

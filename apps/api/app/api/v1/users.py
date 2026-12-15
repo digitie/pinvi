@@ -28,6 +28,7 @@ from app.schemas.dsr import (
     DsrRequestWithdrawRequest,
 )
 from app.schemas.envelope import Envelope
+from app.schemas.map_recommendations import MapRecommendations
 from app.schemas.mcp import McpTokenIssueRequest, McpTokenIssueResponse, McpTokenResponse
 from app.schemas.moderation import (
     ContentReportAppealRequest,
@@ -114,6 +115,29 @@ async def _get_current_user(db: DbSession, current_user_id: CurrentUserId) -> Us
             detail={"code": "RESOURCE_NOT_FOUND", "message": "Not found."},
         )
     return user
+
+
+@router.get("/map-recommendations")
+async def get_map_recommendations(
+    current_user_id: CurrentUserId, db: DbSession, response: Response
+) -> Envelope[MapRecommendations]:
+    user = await _get_current_user(db, current_user_id)
+    response.headers["Cache-Control"] = "private, no-store"
+    return Envelope.of(
+        MapRecommendations.model_validate(
+            user.map_recommendations or {"selected": [], "active": False}
+        )
+    )
+
+
+@router.put("/map-recommendations")
+async def put_map_recommendations(
+    body: MapRecommendations, current_user_id: CurrentUserId, db: DbSession
+) -> Envelope[MapRecommendations]:
+    user = await _get_current_user(db, current_user_id)
+    user.map_recommendations = body.model_dump() if body.selected else None
+    await db.commit()
+    return Envelope.of(body)
 
 
 @router.get("/home", response_model=Envelope[UserHome])

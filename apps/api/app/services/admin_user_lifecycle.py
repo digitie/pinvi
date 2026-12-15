@@ -373,6 +373,7 @@ async def anonymize_user_now(
     user.email = f"deleted+{user.user_id}@deleted.pinvi.local"
     user.password_hash = None
     user.nickname = None
+    user.map_recommendations = None
     user.avatar_url = None
     user.avatar_kind = "default"
     user.avatar_bucket = None
