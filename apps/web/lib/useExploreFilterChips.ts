@@ -1,7 +1,8 @@
 'use client';
 
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
 
+import { readRecommendations, saveRecommendations } from '@/lib/mapRecommendations';
 import {
   EMPTY_EXPLORE_FILTER,
   recommendationIds,
@@ -19,7 +20,6 @@ import {
 } from '@/lib/exploreKindFilters';
 
 /** 죽은 탭 안내가 보이는 시간. 지도를 움직이거나 칩을 바꾸면 더 일찍 내린다. */
-const STORAGE_KEY = 'pinvi.map.recommendations.v1';
 
 export const CHIP_HINT_VISIBLE_MS = 4_500;
 /** '전체'(아무것도 고르지 않음)의 실효 쿼리 — 서버 기본. */
@@ -74,15 +74,6 @@ export function useExploreFilterChips() {
     (next: ExploreFilterState): ExploreFilterQuery | null => {
       const previous = filtersRef.current;
       if (sameExploreFilter(previous, next)) return null;
-      if (next.recommendations || previous.recommendations) {
-        try {
-          if (next.recommendations?.length)
-            localStorage.setItem(STORAGE_KEY, JSON.stringify(next.recommendations));
-          else localStorage.removeItem(STORAGE_KEY);
-        } catch {
-          /* 저장소가 막혀도 현재 지도에는 적용한다. */
-        }
-      }
       filtersRef.current = next;
       setFilters(next);
       // 칩이 바뀌면 상태 줄(죽은 탭 안내·지난 장소 토글 알림)을 모두 내린다 — 낡은 "…포함됩니다"가 남지 않게.
@@ -108,25 +99,63 @@ export function useExploreFilterChips() {
     [announce],
   );
 
-  const selectRecommendations = useCallback(
-    (ids: readonly Recommendation[]) => apply({ ...EMPTY_EXPLORE_FILTER, recommendations: ids }),
+  const [savedRecommendations, setSaved] = useState<readonly Recommendation[]>([]);
+  const touched = useRef(false);
+  const owner = useRef<string | null>(null);
+  const queue = useRef<Promise<void> | null>(null);
+  const save = useCallback(
+    (ids: readonly Recommendation[], active: boolean) => {
+      setSaved(ids);
+      const account = owner.current;
+      queue.current = (queue.current ?? Promise.resolve()).then(async () => {
+        try {
+          if (!account || owner.current !== account) {
+            announce('계정 확인 전이라 현재 지도에만 적용합니다.', true);
+            return;
+          }
+          await saveRecommendations(ids, active, account);
+        } catch {
+          announce('계정에 저장하지 못했어요. 현재 지도에만 적용합니다.', true);
+        }
+      });
+    },
+    [announce],
+  );
+
+  const restoreRecommendations = useCallback(
+    (ids: Recommendation[], active: boolean, account: string) => {
+      owner.current = account;
+      if (touched.current) return null;
+      setSaved(ids);
+      return active && ids.length ? apply({ ...EMPTY_EXPLORE_FILTER, recommendations: ids }) : null;
+    },
     [apply],
   );
 
-  useLayoutEffect(() => {
-    try {
-      const saved: unknown = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '[]');
-      if (!Array.isArray(saved)) return;
-      const ids = recommendationIds(saved);
-      if (ids.length) selectRecommendations(ids);
-    } catch {
-      /* 저장소 접근 실패나 손상된 값은 무시한다. */
-    }
-  }, [selectRecommendations]);
-
+  const selectRecommendations = useCallback(
+    (ids: readonly Recommendation[]) => {
+      touched.current = true;
+      save(ids, ids.length > 0);
+      return apply({
+        kinds: EMPTY_EXPLORE_FILTER.kinds,
+        groups: filtersRef.current.groups,
+        recommendations: ids,
+      });
+    },
+    [apply, save],
+  );
+  const switchKind = useCallback(
+    (next: ExploreFilterState) => {
+      touched.current = true;
+      const ids = filtersRef.current.recommendations;
+      if (ids?.length) save(ids, false);
+      return apply(next);
+    },
+    [save, apply],
+  );
   const toggleKind = useCallback(
-    (kind: ExploreKindFilter) => apply(toggleExploreKind(filtersRef.current, kind)),
-    [apply],
+    (kind: ExploreKindFilter) => switchKind(toggleExploreKind(filtersRef.current, kind)),
+    [switchKind],
   );
   const toggleGroup = useCallback(
     (group: ExploreCategoryGroup) => {
@@ -137,11 +166,12 @@ export function useExploreFilterChips() {
         announce('장소에 포함된 분류입니다 — 장소를 끄면 고른 분류만 볼 수 있습니다.', true);
         return null;
       }
+      touched.current = true;
       return apply(next);
     },
     [announce, apply],
   );
-  const clear = useCallback(() => apply(EMPTY_EXPLORE_FILTER), [apply]);
+  const clear = useCallback(() => switchKind(EMPTY_EXPLORE_FILTER), [switchKind]);
 
   return {
     filters,
@@ -153,6 +183,34 @@ export function useExploreFilterChips() {
     toggleKind,
     toggleGroup,
     selectRecommendations,
+    restoreRecommendations,
+    savedRecommendations,
     clear,
   };
+}
+
+export function useRestoreRecommendations(
+  restore: (ids: Recommendation[], active: boolean, account: string) => ExploreFilterQuery | null,
+  onChange: (query: ExploreFilterQuery | null) => void,
+  enabled = true,
+) {
+  const onRead = useEffectEvent(
+    (data: { account_id: string; selected: string[]; active: boolean }) => {
+      onChange(restore(recommendationIds(data.selected), data.active, data.account_id));
+    },
+  );
+  useEffect(() => {
+    if (!enabled) return;
+    const controller = new AbortController();
+    async function load() {
+      try {
+        const data = await readRecommendations(controller.signal);
+        if (!controller.signal.aborted) onRead(data);
+      } catch {
+        /* 계정 설정 조회가 불가능해도 기본 지도는 쓸 수 있다. */
+      }
+    }
+    void load();
+    return () => controller.abort();
+  }, [enabled]);
 }

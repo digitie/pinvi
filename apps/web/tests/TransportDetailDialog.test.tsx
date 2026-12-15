@@ -126,7 +126,7 @@ describe('TransportDetailDialog', () => {
       'src',
       '/fuel-brands/sk.gif',
     );
-    expect(screen.getByTestId('fuel-facilities')).toHaveTextContent('편의시설 · 셀프 · 세차');
+    expect(screen.getByTestId('fuel-facilities')).toHaveTextContent(/편의시설\s*셀프\s*세차/);
     const source = screen.getByTestId('fuel-data-source');
     expect(source).toHaveTextContent('전국 주유소·유가 정보');
     expect(source).toHaveTextContent('기준정보 반영');

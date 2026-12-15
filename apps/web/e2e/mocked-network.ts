@@ -60,7 +60,11 @@ function label(url: URL, method: string): string {
 /** 동일 앱이어도 서버의 다른 origin 조회를 유발하는 proxy는 명시 mock 없이는 허용하지 않는다. */
 function allowedAppRequest(target: URL, appOrigin: string): boolean {
   let path: string;
-  try { path = decodeURIComponent(target.pathname); } catch { return false; }
+  try {
+    path = decodeURIComponent(target.pathname);
+  } catch {
+    return false;
+  }
   return target.origin === appOrigin && path !== '/admin/grafana/health' && path !== '/_next/image';
 }
 
@@ -75,18 +79,28 @@ export async function installMockedNetwork(
 ): Promise<MockedNetworkFence> {
   const violations: string[] = [];
   let closing = false;
-  context.on('close', () => { closing = true; });
+  context.on('close', () => {
+    closing = true;
+  });
   const disposedDuringClose = (error: unknown, route?: Route) => {
     if (!(error instanceof Error)) return false;
-    const terminal = /Request context disposed|Fetch response has been disposed|Target page, context or browser has been closed|route\.(?:fetch|fulfill|abort): Test ended\./.test(error.message);
+    const terminal =
+      /Request context disposed|Fetch response has been disposed|Target page, context or browser has been closed|route\.(?:fetch|fulfill|abort): Test ended\./.test(
+        error.message,
+      );
     let pageClosed = false;
-    try { pageClosed = route?.request().frame().page().isClosed() ?? false; } catch { /* frame 생성 전 요청 */ }
+    try {
+      pageClosed = route?.request().frame().page().isClosed() ?? false;
+    } catch {
+      /* frame 생성 전 요청 */
+    }
     // page fixture와 worker가 context보다 먼저 끝내는 요청도 Playwright의 명시 종료 사유로 구분한다.
     const testEnded = /route\.(?:fetch|fulfill|abort): Test ended\./.test(error.message);
     const request = route?.request();
     // C10 전체 suite의 context.close 도중 취소된 로컬 RSC prefetch를 재현했다.
     // 실행 중 오류·일반 요청·mutation은 이 예외에 포함하지 않는다.
-    const cancelledPrefetch = closing &&
+    const cancelledPrefetch =
+      closing &&
       error.message.startsWith('route.fetch: socket hang up (ECONNRESET)') &&
       request?.method() === 'GET' &&
       new URL(request.url()).origin === appOrigin &&
@@ -146,6 +160,7 @@ export async function installMockedNetwork(
       (emptyLists.some((pattern) => pattern.test(url.pathname)) ||
         POI_WEATHER_PATH.test(url.pathname) ||
         POI_PLACE_DETAILS_PATH.test(url.pathname) ||
+        url.pathname === '/users/me/map-recommendations' ||
         url.pathname === '/public/festivals/monthly' ||
         url.pathname === '/transport/status' ||
         url.pathname === '/users/me/telegram-notification-preferences'),
@@ -168,22 +183,24 @@ export async function installMockedNetwork(
             refresh_available_at: null,
           }
         : poiWeather
-        ? // 장소 현재 날씨 배지: 값 없는 카드(배지는 조용히 그리지 않는다). 날씨를 검사하는 spec은 page mock으로 덮는다.
-          { feature_id: 'poi:' + poiWeather[1], is_stale: false, source_styles: [], metrics: [] }
-        : path === '/public/festivals/monthly'
-        ? { months: [], items: [] }
-        : path === '/transport/status'
-          ? { enabled: false, layers: [] }
-          : path === '/users/me/telegram-notification-preferences'
-            ? {
-                weather_enabled: false,
-                daily_enabled: false,
-                weekly_enabled: false,
-                send_time: '08:00',
-                weekly_day: 0,
-                weekly_target_id: null,
-              }
-            : [];
+          ? // 장소 현재 날씨 배지: 값 없는 카드(배지는 조용히 그리지 않는다). 날씨를 검사하는 spec은 page mock으로 덮는다.
+            { feature_id: 'poi:' + poiWeather[1], is_stale: false, source_styles: [], metrics: [] }
+          : path === '/users/me/map-recommendations'
+            ? { selected: [], active: false, account_id: 'user-a' }
+            : path === '/public/festivals/monthly'
+              ? { months: [], items: [] }
+              : path === '/transport/status'
+                ? { enabled: false, layers: [] }
+                : path === '/users/me/telegram-notification-preferences'
+                  ? {
+                      weather_enabled: false,
+                      daily_enabled: false,
+                      weekly_enabled: false,
+                      send_time: '08:00',
+                      weekly_day: 0,
+                      weekly_target_id: null,
+                    }
+                  : [];
       try {
         await route.fulfill({ contentType: 'application/json', body: JSON.stringify({ data }) });
       } catch (error) {

@@ -182,3 +182,97 @@ async def test_geometry_request_still_clamps_items() -> None:
     await _call(client, bbox="127,37.5,127.1,37.6", zoom=14, kinds=["route"], include_geometry=True)
     assert client.calls[0]["max_items"] == 200
     assert client.calls[0]["match"] == ["route"]
+
+
+@pytest.mark.asyncio
+async def test_official_membership_with_categories_and_duplicate_marker() -> None:
+    place = {
+        "name": "궁궐",
+        "feature_id": "f_one",
+        "kind": "place",
+        "category": "01070200",
+        "lon": 129.1,
+        "lat": 35.1,
+    }
+    campaign = {
+        "collection_key": "heritage-visit-campaign:royal-family-route:current",
+        "title": "왕가의 길",
+        "status": "included",
+        "provider": "korea-heritage-agency",
+    }
+    tourism = {
+        "collection_key": "korean-tourism-100:2025-2026",
+        "title": "한국관광 100선",
+        "status": "included",
+        "provider": "korea-tourism-organization",
+    }
+
+    class Official(_FakeClient):
+        async def public_curation_groups(self, **kwargs: Any) -> dict[str, Any]:
+            if not kwargs["cursor"]:
+                return {"items": [], "next_cursor": "more"}
+            return {
+                "items": [
+                    {"feature": place, "curations": [campaign, tourism]},
+                    {
+                        "feature": dict(place, feature_id="f_other", category="02010100"),
+                        "curations": [tourism],
+                    },
+                    {
+                        "feature": dict(place, feature_id="f_hidden"),
+                        "curations": [dict(campaign, status="excluded")],
+                    },
+                    {
+                        "feature": dict(place, feature_id="f_old"),
+                        "curations": [dict(tourism, collection_key="korean-tourism-100:2023-2024")],
+                    },
+                ]
+            }
+
+    client = Official({"items": [place], "clusters": []})
+    official = await _call(
+        client, recommendations=["campaign", "tourism100"], category_groups=["01000000"]
+    )
+    assert [i.feature_id for i in official.data.items] == ["f_one", "f_old"]
+    assert not client.calls
+    mixed = await _call(client, recommendations=["campaign", "heritage"], zoom=10)
+    assert len(mixed.data.items) == 1
+    assert client.calls[0]["zoom"] == 14
+    assert client.calls[0]["providers"] == ["python-krheritage-api"]
+    limited = await _call(client, recommendations=["tourism100"], limit=1)
+    assert len(limited.data.items) == 1 and limited.data.truncated
+
+
+def test_stamp_tours_are_distinct_and_require_the_official_provider() -> None:
+    from app.services.map_recommendations import official_collections
+
+    results = official_collections(
+        [
+            {"provider": provider, "collection_key": key, "status": "included", "title": name}
+            for provider, key, name in [
+                (
+                    "korea-heritage-agency",
+                    "heritage-visit-campaign:modern:passport-2",
+                    "근대유산의 길",
+                ),
+                (
+                    "korea-institute-of-aids-to-navigation",
+                    "lighthouse-stamp-tour:beautiful-lighthouses:season-1",
+                    "등대",
+                ),
+                (
+                    "korea-arboreta-and-gardens-institute",
+                    "arboretum-garden-stamp-tour:2026",
+                    "정원",
+                ),
+                ("korea-tourism-organization", "korean-tourism-100:2013-2014", "첫 회"),
+                ("other", "korean-tourism-100:2013-2014", "제외"),
+            ]
+        ]
+    )
+    assert results == {
+        "passport2": ["근대유산의 길"],
+        "lighthouse": ["등대"],
+        "arboretum": ["정원"],
+        "tourism100": ["첫 회"],
+    }

@@ -193,8 +193,21 @@ export function markerTextClass(color: string | null | undefined): string {
  * (실효 분류만 비어 있다 — `exploreFilterQuery`).
  */
 export const RECOMMENDATIONS = [
-  { id: 'concierge', label: 'Concierge 추천', description: 'Concierge가 여행 영상에서 찾은 장소' },
-  { id: 'heritage', label: '국가유산투어', description: '국가유산청에 등록된 유적과 문화유산' },
+  { id: 'concierge', label: 'Concierge 추천', description: '여행 영상 속 장소와 소개 시점' },
+  { id: 'tourism100', label: '한국관광 100선', description: '2013–2026 역대 7회 선정지' },
+  { id: 'campaign', label: '국가유산 방문자 여권 1', description: '가야 문명의 길 등 10개 코스' },
+  {
+    id: 'passport2',
+    label: '국가유산 방문자 여권 2',
+    description: '근대유산의 길 · 천연동굴의 길 · 한반도 공룡의 길',
+  },
+  { id: 'lighthouse', label: '등대 스탬프투어', description: '시즌 1–6 등대와 해양 전시관' },
+  { id: 'arboretum', label: '수목원·정원 스탬프투어', description: '2026 아름다운 동행 참여 기관' },
+  {
+    id: 'heritage',
+    label: '국가유산 등록 자료',
+    description: '유적과 소장 유물 포함 · 관람 가능 여부 확인 필요',
+  },
   { id: 'forest', label: '숲 여행', description: '산림청 휴양림과 수목원' },
 ] as const;
 export type Recommendation = (typeof RECOMMENDATIONS)[number]['id'];
@@ -289,7 +302,7 @@ export function toggleExploreGroup(
   const groups = new Set(state.groups);
   if (groups.has(group)) groups.delete(group);
   else groups.add(group);
-  return { kinds: state.kinds, groups };
+  return { ...state, groups };
 }
 
 /** 두 상태가 같은 칩 모양인지. */

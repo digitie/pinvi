@@ -52,7 +52,10 @@ export function FuelPriceList({
   // dl에는 이름을 붙일 role이 없다 — 이름은 감싸는 section이 갖는다.
   return (
     <section aria-label={labelledBy ? undefined : '유종별 현재 가격'} aria-labelledby={labelledBy}>
-      <dl className="rounded-sm border border-hairline px-3" data-testid="transport-fuel-prices">
+      <dl
+        className={grades ? 'fuel-current-prices' : 'rounded-sm border border-hairline px-3'}
+        data-testid="transport-fuel-prices"
+      >
         {rows.map((row) => {
           const checked = fuelDateTime(row.observedAt);
           const grade = grades?.get(row.key);
@@ -65,7 +68,6 @@ export function FuelPriceList({
             >
               <dt className="min-w-0 text-sm text-body [overflow-wrap:anywhere]">{row.label}</dt>
               <dd className="flex min-w-0 flex-wrap items-center justify-end gap-x-2 gap-y-1">
-                {grade && <FuelProductGradeBadge grade={grade} productLabel={row.label} />}
                 {row.old && (
                   <span
                     className="inline-flex items-center gap-1 rounded-full bg-warning-bg px-2 py-0.5 text-xs font-semibold text-warning-text"
@@ -76,9 +78,10 @@ export function FuelPriceList({
                     오래됨
                   </span>
                 )}
-                <span className="text-lg font-bold tabular-nums text-ink">
+                <span className="text-base font-bold tabular-nums text-ink">
                   {formatFuelPrice(row.price)}
                 </span>
+                {grade && <FuelProductGradeBadge grade={grade} productLabel={row.label} />}
                 {announceObserved && checked && row.observedAt && (
                   <time className="sr-only" dateTime={row.observedAt}>
                     관측 {checked}

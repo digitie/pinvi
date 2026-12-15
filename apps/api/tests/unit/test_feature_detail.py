@@ -614,3 +614,36 @@ def test_fuel_keeps_original_hours_without_new_projection() -> None:
         "금요일: 20:00~02:00",
         "토요일: 휴무",
     ]
+
+
+def test_venue_versus_record_and_video_time_links() -> None:
+    from app.services.feature_detail import build_detail_card
+
+    card = build_detail_card(
+        {
+            "feature_id": "sample",
+            "name": "도서",
+            "kind": "place",
+            "detail": {
+                "place_kind": "heritage_site",
+                "videos": [
+                    {
+                        "video_id": "abcdefgh_12",
+                        "starts": ["00:01:10", "01:10", "00:00", "not-a-time"],
+                    },
+                    {"video_id": "https://example.com"},
+                ],
+            },
+            "curations": [
+                {
+                    "status": "included",
+                    "title": "왕가의 길",
+                    "collection_key": "heritage-visit-campaign:royal-family-route:current",
+                    "provider": "korea-heritage-agency",
+                }
+            ],
+        }
+    )
+    assert card.kind == "place" and card.heritage_record
+    assert card.official_collections == ["왕가의 길"]
+    assert [video.starts for video in card.videos] == [[0, 70]]
