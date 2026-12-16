@@ -1234,7 +1234,7 @@ function FeatureMapViewView0Part1({ viewModel, overlayRoot }: PopupPartProps) {
     <Popup
       key={selected.id}
       lngLat={selected.lngLat}
-      maxWidth="240px"
+      maxWidth="272px"
       closeButton={false}
       className="pinvi-compact-popup"
       onClose={() => setSelected((current) => (current?.id === selected.id ? null : current))}

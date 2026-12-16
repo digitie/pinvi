@@ -1,5 +1,6 @@
 'use client';
 
+import { Dialog } from '@/components/ui/Dialog';
 import { useCardHours } from '@/lib/useCardHours';
 
 import { ImageCredit } from '@/components/map/ImageCredit';
@@ -15,6 +16,8 @@ import { useMinuteNow } from '@/lib/usePoiWeather';
 import { providerLabel } from '@/lib/weatherProviderLabels';
 import {
   cardTemporarilyClosed,
+  cardVisitGuide,
+  formatFees,
   closureAsOfLabel,
   conditionLabel,
   currentWeather,
@@ -23,7 +26,19 @@ import {
   todayRange,
 } from '@pinvi/domain';
 import type { FeatureDetailCard, FeatureWeatherCard } from '@pinvi/schemas';
-import { CalendarDays, Clock, Loader2, MapPin, Plus, X } from 'lucide-react';
+import {
+  CalendarDays,
+  CalendarOff,
+  CarFront,
+  Ticket,
+  CalendarPlus,
+  Clock,
+  FileText,
+  Info,
+  Loader2,
+  MapPin,
+  X,
+} from 'lucide-react';
 import { useMemo, useState, type ReactNode } from 'react';
 
 const NO_FAILED: ReadonlySet<string> = new Set();
@@ -109,6 +124,51 @@ function ScheduleLine({ card, now }: { card: FeatureDetailCard | null; now: numb
   );
 }
 
+function VisitBasics({ card, now }: { card: FeatureDetailCard | null; now: number }) {
+  const guide = cardVisitGuide(card);
+  const hasHours =
+    card?.kind === 'place' &&
+    (card.hours_summary?.status === 'open' ||
+      card.hours_summary?.status === 'closed' ||
+      (!card.hours_summary && fallbackSchedule(card, now)));
+  const usage = !hasHours && !cardTemporarilyClosed(card) && guide?.usage_hours?.trim();
+  const feeText = guide?.fee_text?.trim();
+  const fee = guide && formatFees(guide.fees ?? [], { zeroAsFree: !feeText });
+  const price = Array.from(new Set([fee, feeText].filter(Boolean))).join(' · ');
+  const rest = !cardTemporarilyClosed(card) && guide?.rest_days?.trim();
+  const parking = guide?.parking_fee?.trim();
+  return (
+    <ul className="space-y-1 [&:not(:empty)]:mt-2 [&:not(:empty)]:border-t [&:not(:empty)]:border-hairline [&:not(:empty)]:pt-2">
+      <ScheduleLine card={card} now={now} />
+      {usage && (
+        <Line icon={<Clock className="size-3.5" />} testId="feature-popup-usage">
+          <span className="sr-only">이용시간 </span>
+          {usage}
+        </Line>
+      )}
+      {price && (
+        <Line icon={<Ticket className="size-3.5" />} testId="feature-popup-fees">
+          <span className="sr-only">요금 </span>
+          <span className="line-clamp-2 whitespace-normal break-words" title={price}>
+            {price}
+          </span>
+        </Line>
+      )}
+      {rest && (
+        <Line icon={<CalendarOff className="size-3.5" />} testId="feature-popup-rest">
+          <span className="sr-only">휴무일 </span>
+          {rest}
+        </Line>
+      )}
+      {parking && (
+        <Line icon={<CarFront className="size-3.5" />} testId="feature-popup-parking">
+          주차 {parking}
+        </Line>
+      )}
+    </ul>
+  );
+}
+
 /** 오늘 최고/최저 — 같으면 하나만. */
 function rangeText(range: { max: number; min: number } | null): string | null {
   if (!range) return null;
@@ -145,7 +205,7 @@ function WeatherLine({ weather, now }: { weather: FeatureWeatherCard; now: numbe
     .join(', ');
   const short = rangeText(range);
   return (
-    <li className="flex min-w-0 items-center gap-1" data-testid="feature-popup-weather">
+    <div className="flex min-w-0 flex-wrap items-center gap-1" data-testid="feature-popup-weather">
       <span
         role="img"
         aria-label={spoken}
@@ -165,20 +225,22 @@ function WeatherLine({ weather, now }: { weather: FeatureWeatherCard; now: numbe
         stale={weather.is_stale}
         testId="feature-popup-weather-source"
       />
-    </li>
+    </div>
   );
 }
 
 /** 원본 사진을 작은 틀에 크롭·필터 없이(`thumbnail.fit` = contain, ADR-080) 그린다. 글자·배지를 얹지 않는다. */
 function Thumbnail({
   thumbnail,
+  preview = true,
   onError,
 }: {
   thumbnail: FeaturePopupThumbnail;
+  preview?: boolean;
   onError: () => void;
 }) {
   return (
-    <span className="flex size-12 shrink-0 items-center justify-center border border-hairline bg-surface-soft">
+    <span className="flex max-h-28 w-full items-center justify-center overflow-hidden rounded-t-[14px] bg-surface-soft">
       {/* eslint-disable-next-line @next/next/no-img-element -- 원본 그대로 표시(next/image 최적화 = 변형 금지) */}
       <img
         src={thumbnail.image.url}
@@ -188,8 +250,8 @@ function Thumbnail({
         referrerPolicy="no-referrer"
         onError={onError}
         style={{ objectFit: thumbnail.fit }}
-        className="block max-h-full max-w-full"
-        data-testid="feature-popup-thumbnail"
+        className="block max-h-28 w-full [@media(max-height:700px)]:max-h-16"
+        data-testid={preview ? 'feature-popup-thumbnail' : 'feature-popup-info-photo'}
         data-no-derivatives={thumbnail.image.no_derivatives ? 'true' : 'false'}
         data-unverified={isUnverifiedPopupThumbnail(thumbnail) ? 'true' : undefined}
       />
@@ -252,37 +314,6 @@ function ClosureLine({ card }: { card: FeatureDetailCard | null }) {
   );
 }
 
-/** 이름 + 분류(같은 줄) — 닫기 버튼은 카드 오른쪽 위에 따로. */
-function Heading({
-  title,
-  category,
-  extraLine,
-  testId,
-}: {
-  title: string;
-  category: string | null;
-  extraLine: string | null;
-  testId: string;
-}) {
-  return (
-    <li className="min-w-0 pr-6 leading-5">
-      <p className="truncate">
-        <span className="text-sm font-semibold text-ink">{title}</span>
-        {category && (
-          <span className="ml-1 text-muted" data-testid="feature-popup-category">
-            {category}
-          </span>
-        )}
-      </p>
-      {extraLine && (
-        <p className="truncate text-muted" data-testid={`${testId}-route-summary`}>
-          {extraLine}
-        </p>
-      )}
-    </li>
-  );
-}
-
 function LoadState({
   card,
   loading,
@@ -315,8 +346,8 @@ function LoadState({
   );
 }
 
-// 데스크톱은 작게(36px), 손가락 포인터(coarse)에서는 44px — DESIGN.md "sm 크기는 coarse pointer에서 44px 승격".
-const ACTION_SIZE = 'min-h-9 pointer-coarse:min-h-11';
+const ACTION_SIZE =
+  'focus-ring group inline-flex size-11 shrink-0 items-center justify-center rounded-sm disabled:opacity-50';
 
 function PopupActions({
   onOpenDetail,
@@ -326,15 +357,19 @@ function PopupActions({
 }: Pick<FeaturePopupCardProps, 'onOpenDetail' | 'onAdd' | 'addDisabled' | 'testId'>) {
   if (!onOpenDetail && !onAdd) return null;
   return (
-    <div className="mt-1.5 flex gap-1.5">
+    <div className="-mr-1.5 ml-auto flex shrink-0">
       {onOpenDetail && (
         <button
           type="button"
           onClick={onOpenDetail}
           data-testid={`${testId}-detail-open`}
-          className={`focus-ring inline-flex ${ACTION_SIZE} flex-1 items-center justify-center rounded-sm border border-hairline px-2 text-sm font-semibold text-ink hover:bg-surface-soft`}
+          aria-label="상세보기"
+          title="상세보기"
+          className={ACTION_SIZE}
         >
-          상세보기
+          <span className="grid size-9 place-items-center rounded-sm bg-surface-soft text-ink group-hover:bg-hairline">
+            <FileText className="size-5" aria-hidden="true" />
+          </span>
         </button>
       )}
       {onAdd && (
@@ -345,25 +380,90 @@ function PopupActions({
           aria-label="일정에 추가"
           title="일정에 추가"
           data-testid={`${testId}-add`}
-          className={`focus-ring inline-flex ${ACTION_SIZE} shrink-0 items-center justify-center gap-1 rounded-sm bg-ink px-2.5 text-sm font-semibold text-canvas hover:bg-ink/90 disabled:opacity-50`}
+          className={ACTION_SIZE}
         >
-          <Plus className="size-4" aria-hidden="true" />
-          추가
+          <span className="grid size-9 place-items-center rounded-sm bg-cta text-canvas group-hover:opacity-90">
+            <CalendarPlus className="size-5" aria-hidden="true" />
+          </span>
         </button>
       )}
     </div>
   );
 }
 
-/**
- * 지도 마커 팝업 카드 — 옛 팝업(이름·분류 + 전폭 버튼 두 줄)보다 작은 면적에 상세 미리보기를 담는다(소유자 요청
- * 2026-11-29, 적대 리뷰 A1). 이름·분류 / 날씨(아이콘·현재·최고/최저 + 출처 아이콘) / 주소 / 오늘 영업시간(행사는
- * 기간)을 48px 사진 옆에 아이콘 + 짧은 한 줄씩, 그 아래 출처·공공누리 한 줄과 소개 한 줄 — **값이 있는 것만**.
- * "상세보기"는 소개 전문·영업시간·사진 갤러리·공공누리·이용 안내가 있는 전체 상세 시트를 연다.
- *
- * 사진·소개·출처는 `featurePopupMedia` 한 곳에서 고른다 — domain `introductionThumbnail`(`SOURCE_IMAGE_FIT` =
- * contain, 크롭·필터 금지). 사진 아래 출처 줄(기준일 포함)과 공공누리 유형 링크는 말줄임하지 않는다(ADR-080).
- */
+function PopupInfo({
+  title,
+  thumbnail,
+  overview,
+  attribution,
+  imageFailed,
+  infoOpen,
+  setInfoOpen,
+  guide,
+}: ReturnType<typeof featurePopupMedia> & {
+  title: string;
+  imageFailed: () => void;
+  infoOpen: boolean;
+  setInfoOpen: (value: boolean) => void;
+  guide: ReturnType<typeof cardVisitGuide>;
+}) {
+  if (!thumbnail && !overview && !attribution && !guide) return null;
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => setInfoOpen(true)}
+        className={ACTION_SIZE}
+        aria-haspopup="dialog"
+        title="소개 및 출처"
+        aria-label="소개 및 출처"
+        data-testid="feature-popup-info"
+      >
+        <Info aria-hidden="true" className="size-4.5 text-body" />
+      </button>
+      {infoOpen && (
+        <Dialog
+          open
+          onClose={() => setInfoOpen(false)}
+          size="sm"
+          variant="sheet"
+          title={title + ' · 소개 및 출처'}
+          testId="feature-popup-info-dialog"
+        >
+          {thumbnail && (
+            <figure>
+              <Thumbnail thumbnail={thumbnail} preview={false} onError={imageFailed} />
+              <figcaption>
+                <SourceCaption thumbnail={thumbnail} attribution={null} />
+              </figcaption>
+            </figure>
+          )}
+          {overview && (
+            <p
+              className="mt-3 whitespace-pre-line break-words text-sm text-body"
+              data-testid="feature-popup-overview"
+            >
+              {overview}
+            </p>
+          )}
+          <SourceCaption
+            thumbnail={null}
+            attribution={attribution}
+            testId={thumbnail ? 'feature-popup-overview-attribution' : 'feature-popup-attribution'}
+          />
+          {guide && (
+            <p className="mt-2 break-words text-sm text-muted">
+              이용 안내 출처 · {guide.attribution}
+              {guide.reference_date && ' · ' + guide.reference_date + ' 기준'}
+            </p>
+          )}
+        </Dialog>
+      )}
+    </>
+  );
+}
+
+/** 사진과 핵심 정보는 바로 보이고, 원본·출처와 소개 전문은 사진 옆 정보 버튼으로 연다. */
 export function FeaturePopupCard({
   name,
   categoryLabel = null,
@@ -379,74 +479,94 @@ export function FeaturePopupCard({
   testId,
   now,
 }: FeaturePopupCardProps) {
+  const [infoOpen, setInfoOpen] = useState(false);
   const clock = useMinuteNow();
   const at = now ?? clock;
   const [failedImages, setFailedImages] = useState<ReadonlySet<string>>(NO_FAILED);
   const { thumbnail, overview, attribution } = featurePopupMedia(card, failedImages);
 
+  const title = card?.name || name;
+  const category = card?.category_label ?? categoryLabel;
+  const imageFailed = () => {
+    if (thumbnail) setFailedImages((prev) => new Set(prev).add(thumbnail.image.url));
+  };
   return (
     <div
-      className="relative w-[min(12.5rem,calc(100vw-5rem))] text-xs leading-4 text-body"
+      className="max-h-[clamp(12rem,calc(100dvh-18rem),27rem)] w-[min(17rem,calc(100vw-3rem))] overflow-y-auto overscroll-contain rounded-[14px] bg-canvas text-sm leading-5 text-body"
       data-testid={`${testId}-popup-card`}
       data-loaded={card ? 'true' : 'false'}
     >
-      <button
-        type="button"
-        onClick={onClose}
-        aria-label="닫기"
-        title="닫기"
-        className="focus-ring absolute -right-1 -top-1 inline-flex size-6 items-center justify-center rounded-sm text-muted before:absolute before:-inset-2.5 before:content-[''] hover:bg-surface-soft hover:text-ink focus-visible:outline-offset-0"
-        data-testid={`${testId}-popup-close`}
-      >
-        <X className="size-4" aria-hidden="true" />
-      </button>
-      <div className="flex items-start gap-2">
-        {thumbnail && (
-          <Thumbnail
+      {thumbnail && !isUnverifiedPopupThumbnail(thumbnail) && (
+        <Thumbnail thumbnail={thumbnail} onError={imageFailed} />
+      )}
+      <div className="px-3.5 pb-1.5">
+        <div className="-mr-3 flex items-center">
+          <p className="min-w-0 flex-1 py-1.5">
+            <span className="break-words text-lg font-bold leading-6 text-ink">{title}</span>
+            {category && (
+              <span className="ml-1.5 text-xs text-muted" data-testid="feature-popup-category">
+                {category}
+              </span>
+            )}
+          </p>
+          <PopupInfo
+            title={title}
             thumbnail={thumbnail}
-            onError={() => setFailedImages((prev) => new Set(prev).add(thumbnail.image.url))}
+            overview={overview}
+            attribution={attribution}
+            imageFailed={imageFailed}
+            infoOpen={infoOpen}
+            setInfoOpen={setInfoOpen}
+            guide={cardVisitGuide(card)}
           />
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="닫기"
+            title="닫기"
+            className={ACTION_SIZE}
+            data-testid={`${testId}-popup-close`}
+          >
+            <X className="size-4.5 text-muted" aria-hidden="true" />
+          </button>
+        </div>
+        {extraLine && (
+          <p className="truncate text-muted" data-testid={`${testId}-route-summary`}>
+            {extraLine}
+          </p>
         )}
-        <ul className="min-w-0 flex-1">
-          <Heading
-            title={card?.name || name}
-            category={card?.category_label ?? categoryLabel}
-            extraLine={extraLine}
-            testId={testId}
-          />
+        <ul className="space-y-1">
           <ClosureLine card={card} />
-          {weather && <WeatherLine weather={weather} now={at} />}
           {card?.address_line && (
-            <Line icon={<MapPin className="size-3" />} testId="feature-popup-address">
+            <Line icon={<MapPin className="size-3.5" />} testId="feature-popup-address">
               {card.address_line}
             </Line>
           )}
-          <ScheduleLine card={card} now={at} />
         </ul>
+        {overview && (
+          <button
+            className="focus-ring mt-1.5 line-clamp-2 w-full break-words text-left text-sm leading-5 text-body"
+            type="button"
+            aria-label="소개 전문 보기"
+            aria-haspopup="dialog"
+            data-testid="feature-popup-summary"
+            onClick={() => setInfoOpen(true)}
+          >
+            {overview}
+          </button>
+        )}
+        <VisitBasics card={card} now={at} />
+        <LoadState card={card} loading={loading} error={error} />
+        <div className="sticky bottom-0 mt-1 flex items-center justify-between bg-canvas">
+          {weather && <WeatherLine weather={weather} now={at} />}
+          <PopupActions
+            onOpenDetail={onOpenDetail}
+            onAdd={onAdd}
+            addDisabled={addDisabled}
+            testId={testId}
+          />
+        </div>
       </div>
-      {thumbnail && <SourceCaption thumbnail={thumbnail} attribution={null} />}
-      {overview && (
-        <p
-          className="mt-0.5 truncate text-body"
-          title={overview}
-          data-testid="feature-popup-overview"
-        >
-          {overview}
-        </p>
-      )}
-      {/* 소개문 출처 — 사진이 없거나 사진 출처와 다를 때만(국가유산 소개문 + 관광사진, ADR-085). */}
-      <SourceCaption
-        thumbnail={null}
-        attribution={attribution}
-        testId={thumbnail ? 'feature-popup-overview-attribution' : 'feature-popup-attribution'}
-      />
-      <LoadState card={card} loading={loading} error={error} />
-      <PopupActions
-        onOpenDetail={onOpenDetail}
-        onAdd={onAdd}
-        addDisabled={addDisabled}
-        testId={testId}
-      />
     </div>
   );
 }
