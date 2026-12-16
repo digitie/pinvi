@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  RestAreaFoodSchema,
   TransportMarkersInBoundsResponseSchema,
   TransportMarkersNearResponseSchema,
 } from './transport';
@@ -74,5 +75,48 @@ describe('TransportMarkersNearResponseSchema', () => {
     });
     expect(parsed.radius_m.fuel_station).toBe(10000);
     expect(parsed.radius_m.highway_incident).toBeUndefined();
+  });
+});
+
+describe('RestAreaFoodSchema', () => {
+  const food = {
+    rest_area_name: '망향휴게소',
+    std_rest_code: '000123',
+    menu_count: 3,
+    menus: [{ name: '우동', tags: ['recommended'] }, { name: '국밥' }, { name: '비빔밥' }],
+    source_collected_at: '2026-12-01T00:00:00Z',
+  };
+
+  it('추천 순서와 도로공사 태그를 독립적으로 보존한다', () => {
+    const parsed = RestAreaFoodSchema.parse({
+      ...food,
+      recommended_menus: ['비빔밥', '국밥'],
+      paired_distance_m: 55,
+    });
+    expect(parsed.recommended_menus).toEqual(['비빔밥', '국밥']);
+    expect(parsed.menus?.[0]?.tags).toEqual(['recommended']);
+    expect(parsed.paired_distance_m).toBe(55);
+  });
+
+  it('같은 방향의 판매 목록에 있는 이름만 한 번씩 남긴다', () => {
+    const parsed = RestAreaFoodSchema.parse({
+      ...food,
+      recommended_menus: ['반대편 메뉴', '우동', '우동'],
+    });
+    expect(parsed.recommended_menus).toEqual(['우동']);
+    expect(
+      RestAreaFoodSchema.parse({ ...food, menus: undefined, recommended_menus: ['우동'] })
+        .recommended_menus,
+    ).toEqual([]);
+  });
+
+  it('기존 응답은 빈 추천 목록으로 읽고 세 개를 넘는 응답은 거부한다', () => {
+    expect(RestAreaFoodSchema.parse(food).recommended_menus).toEqual([]);
+    expect(
+      RestAreaFoodSchema.safeParse({
+        ...food,
+        recommended_menus: ['우동', '국밥', '비빔밥', '냉면'],
+      }).success,
+    ).toBe(false);
   });
 });

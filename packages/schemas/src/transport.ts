@@ -215,10 +215,10 @@ export const RestAreaMenuItemSchema = z.object({
 export type RestAreaMenuItem = z.infer<typeof RestAreaMenuItemSchema>;
 
 /**
- * 휴게소 먹거리 요약 — 한국도로공사 원천 데이터(LLM 요약 아님). 주유소 상세에서는 같은 방향 휴게소의
+ * 휴게소 먹거리 요약과 방향별 추천 메뉴명. 주유소 상세에서는 같은 방향 휴게소의
  * 값이고 `paired_distance_m`이 채워진다.
  */
-export const RestAreaFoodSchema = z.object({
+const RestAreaFoodFields = z.object({
   rest_area_name: z.string(),
   std_rest_code: z.string(),
   route_name: optionalText,
@@ -227,12 +227,23 @@ export const RestAreaFoodSchema = z.object({
   price_median: z.number().int().nullable().optional(),
   price_max: z.number().int().nullable().optional(),
   menus: z.array(RestAreaMenuItemSchema).optional(),
+  // 기존 응답과 직접 구성한 객체도 허용한다. 파싱하면 누락된 추천 목록은 빈 배열이 된다.
+  recommended_menus: z.array(z.string()).max(3).default([]).optional(),
   featured: z.array(RestAreaMenuItemSchema).default([]),
   seasonal: z.array(RestAreaMenuItemSchema).default([]),
   menu_updated_on: optionalText,
   source_collected_at: Iso8601Schema,
   attribution: z.string().default('한국도로공사'),
   paired_distance_m: z.number().nullable().optional(),
+});
+export const RestAreaFoodSchema = RestAreaFoodFields.overwrite((food) => {
+  const available = new Set(food.menus?.map((item) => item.name));
+  return {
+    ...food,
+    recommended_menus: [...new Set(food.recommended_menus)].filter(
+      (name) => name.trim() !== '' && available.has(name),
+    ),
+  };
 });
 export type RestAreaFood = z.infer<typeof RestAreaFoodSchema>;
 
