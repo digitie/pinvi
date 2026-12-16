@@ -1,5 +1,6 @@
 import type { Route } from '@playwright/test';
 import { expect, test, type Locator, type Page } from './fixtures';
+import { expectFoodPicks, menuFood } from './rest-menu-fixture';
 
 /*
  * 주유소 장소 상세 브라우저 회귀(Map #1639 `transport_ref.kind="fuel_station"`) — 통합 검색으로 고른 주유소(PG place,
@@ -75,6 +76,7 @@ function fuelBody() {
     },
     // transport 직결(가격 비교·추이)은 이 회귀의 관심 밖 — 예전 본문으로 고정한다.
     fuel_insights_available: false,
+    food: { ...menuFood, paired_distance_m: 55 },
   };
 }
 
@@ -182,7 +184,7 @@ test.describe('주유소 장소 상세 시트 — 검색으로 연 주유소의 
 
   test('주유소 장소 상세 시트 — 검색 → 주유소(transport_ref 상태 id): 상표·유종별 원 단위 가격', async ({
     page,
-  }) => {
+  }, testInfo) => {
     const calls = await mockRoutes(page, ON);
     const sheet = await openFuelSheetFromSearch(page);
     const section = sheet.getByTestId(SECTION);
@@ -194,6 +196,8 @@ test.describe('주유소 장소 상세 시트 — 검색으로 연 주유소의 
     await expect(rows.nth(0)).toContainText('휘발유');
     await expect(rows.nth(0)).toContainText('1,700원/L');
     await expect(rows.nth(1)).toContainText('경유');
+    await expect(section.getByRole('heading', { name: '평택휴게소 먹거리' })).toBeVisible();
+    await expectFoodPicks(section, testInfo);
     // 상태 id로 한 번만 부른다 — 장소 UUID는 보내지 않는다.
     expect(calls).toEqual([FUEL_STATION_REF.state_feature_id]);
   });

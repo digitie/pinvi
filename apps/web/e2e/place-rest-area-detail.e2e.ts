@@ -1,5 +1,6 @@
 import type { Route } from '@playwright/test';
 import { expect, test, type Locator, type Page } from './fixtures';
+import { expectFoodPicks, menuFood } from './rest-menu-fixture';
 
 /*
  * 고속도로 휴게소 장소 상세 브라우저 회귀(소유자 결정 2026-12-02) — 지도 '휴게소' 분류 칩으로 고른 휴게소 장소를 열면
@@ -364,6 +365,14 @@ test.describe('휴게소 장소 상세 시트 — 방향별 유가·먹거리(20
 
 test.describe('휴게소 장소 상세 시트 — 390px', () => {
   test.use({ viewport: { width: 390, height: 844 } });
+
+  test('휴게소 장소 상세 시트 — AI 추천 메뉴와 전체 메뉴를 구분한다', async ({
+    page,
+  }, testInfo) => {
+    await mockRoutes(page, ON, { current: { body: { food: menuFood } } });
+    const sheet = await openRestAreaSheet(page);
+    await expectFoodPicks(sheet, testInfo);
+  });
 
   test('휴게소 장소 상세 시트 — 390px 시트가 가로로 넘치지 않는다', async ({ page }) => {
     await mockRoutes(page, ON);

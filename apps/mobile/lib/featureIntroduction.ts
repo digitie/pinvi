@@ -10,10 +10,17 @@ import {
   closureAsOfLabel,
   cardWikipedia,
 } from '@pinvi/domain';
-import type { IntroductionSupplement, SourceIntroduction, VisitGuide } from '@pinvi/schemas';
+import type {
+  FuelStationTransportRef,
+  IntroductionSupplement,
+  RestAreaTransportRef,
+  SourceIntroduction,
+  VisitGuide,
+} from '@pinvi/schemas';
 import { apiClient } from './api';
 
 export interface FeatureSourceInfo {
+  menuRef: RestAreaTransportRef | FuelStationTransportRef | null;
   hours: CardHours | null;
   introduction: SourceIntroduction | null;
   visitGuide: VisitGuide | null;
@@ -38,10 +45,16 @@ export function useFeatureSourceInfo(featureId: string | null): FeatureSourceInf
       data?.kind === 'place' && data.hours_summary ? 0 : 10 * 60_000,
   });
   const card = query.data;
-  const fresh = useSnapshotMinute(
-    card?.kind === 'place' ? card.hours_summary?.as_of_ms : undefined,
-  );
+  const place = card?.kind === 'place' ? card : null;
+  const fresh = useSnapshotMinute(place?.hours_summary?.as_of_ms);
+  const ref = place?.transport_ref;
+  const menuRef =
+    (ref?.kind === 'rest_area' && place?.rest_area_insights_available === true) ||
+    (ref?.kind === 'fuel_station' && place?.fuel_station_insights_available === true)
+      ? ref
+      : null;
   return {
+    menuRef,
     hours: cardHours(card, fresh),
     introduction: cardIntroduction(card),
     visitGuide: cardVisitGuide(card),

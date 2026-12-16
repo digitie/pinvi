@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  getRecommendedMenuNames,
   RestAreaFoodSchema,
   TransportMarkersInBoundsResponseSchema,
   TransportMarkersNearResponseSchema,
@@ -108,6 +109,22 @@ describe('RestAreaFoodSchema', () => {
       RestAreaFoodSchema.parse({ ...food, menus: undefined, recommended_menus: ['우동'] })
         .recommended_menus,
     ).toEqual([]);
+  });
+
+  it('화면에서 같은 방향의 판매 메뉴만 추천 순서대로 최대 세 개 사용한다', () => {
+    const parsed = RestAreaFoodSchema.parse(food);
+    const picks = ['반대편 메뉴', '비빔밥', '비빔밥', '국밥', '우동', '냉면'];
+    const current = {
+      ...parsed,
+      menus: [...(parsed.menus ?? []), { name: '냉면', tags: [] }],
+      recommended_menus: picks,
+    };
+    expect(getRecommendedMenuNames(current)).toEqual(['비빔밥', '국밥', '우동']);
+    expect(getRecommendedMenuNames({ ...current, menu_count: 0 })).toEqual([]);
+    expect(getRecommendedMenuNames({ ...current, menus: undefined })).toEqual([]);
+    expect(getRecommendedMenuNames(parsed)).toEqual([]);
+    expect(getRecommendedMenuNames(null)).toEqual([]);
+    expect(getRecommendedMenuNames(undefined)).toEqual([]);
   });
 
   it('기존 응답은 빈 추천 목록으로 읽고 세 개를 넘는 응답은 거부한다', () => {

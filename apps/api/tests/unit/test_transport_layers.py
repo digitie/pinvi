@@ -973,3 +973,27 @@ async def test_real_1604_rest_area_row_goes_through_items() -> None:
     dumped = item.model_dump(mode="json")
     assert "fuel_link" not in dumped
     assert "std_rest_code" not in dumped["fuel_prices"][0]
+
+
+@pytest.mark.parametrize("dataset", ["rest-areas", "fuel-stations"])
+async def test_separate_menu_recommendations(dataset: str) -> None:
+    body = fx.detail_body(dataset)
+    data = body["data"]
+    food = data["food"] if dataset == "rest-areas" else data["rest_area_food"]["rest_area"]
+    food["menus"] = food["featured"]
+    name = food["menus"][0]["name"]
+    expected = [{"name": "쌀도넛", "matched": False}, {"name": name, "matched": True}]
+    food["menu_recommendations"] = [
+        *expected,
+        {"name": "반대편 국밥", "matched": True},
+        {"name": "오류", "matched": "false"},
+        {"name": name, "matched": False},
+    ]
+    handler, _ = _by_dataset({dataset: httpx.Response(200, json=body)})
+    if dataset == "rest-areas":
+        detail = await transport_layers.detail(_client(handler), "rest_area", fx.REST_AREA_ID)
+    else:
+        detail = await transport_layers.detail(_client(handler), "fuel_station", fx.FUEL_STATION_ID)
+    assert detail.food is not None
+    assert detail.food.model_dump()["menu_recommendations"] == expected
+    assert detail.food.recommended_menus == [name]

@@ -228,6 +228,15 @@ const RestAreaFoodFields = z.object({
   price_max: z.number().int().nullable().optional(),
   menus: z.array(RestAreaMenuItemSchema).optional(),
   // 기존 응답과 직접 구성한 객체도 허용한다. 파싱하면 누락된 추천 목록은 빈 배열이 된다.
+  menu_recommendations: z
+    .array(
+      z.object({
+        name: z.string().trim().min(1).max(200),
+        matched: z.boolean(),
+      }),
+    )
+    .max(3)
+    .optional(),
   recommended_menus: z.array(z.string()).max(3).default([]).optional(),
   featured: z.array(RestAreaMenuItemSchema).default([]),
   seasonal: z.array(RestAreaMenuItemSchema).default([]),
@@ -236,15 +245,39 @@ const RestAreaFoodFields = z.object({
   attribution: z.string().default('한국도로공사'),
   paired_distance_m: z.number().nullable().optional(),
 });
-export const RestAreaFoodSchema = RestAreaFoodFields.overwrite((food) => {
+/** 같은 방향의 현재 판매 목록만 사용한다. 도로공사 추천 태그와 AI 추천 순서는 독립적이다. */
+export function getRecommendedMenuNames(
+  food: z.infer<typeof RestAreaFoodFields> | null | undefined,
+): string[] {
+  if (!food?.menu_count || !food.menus?.length) return [];
+  const available = new Set(food.menus.map((item) => item.name));
+  const names = food.menu_recommendations?.length
+    ? food.menu_recommendations.filter((item) => item.matched).map((item) => item.name)
+    : food.recommended_menus;
+  return [...new Set(names)]
+    .filter((name) => name.trim() !== '' && available.has(name))
+    .slice(0, 3);
+}
+
+/** 판매 목록에서 사라진 기존 추천을 미확인 추천으로 바꾸지 않는다. */
+export function getUnmatchedMenuNames(
+  food: z.infer<typeof RestAreaFoodFields> | null | undefined,
+): string[] {
+  if (!food?.menu_count || !food.menu_recommendations?.length) return [];
   const available = new Set(food.menus?.map((item) => item.name));
-  return {
-    ...food,
-    recommended_menus: [...new Set(food.recommended_menus)].filter(
-      (name) => name.trim() !== '' && available.has(name),
+  return [
+    ...new Set(
+      food.menu_recommendations
+        .filter(({ name, matched }) => matched === false && name.trim() && !available.has(name))
+        .map(({ name }) => name),
     ),
-  };
-});
+  ].slice(0, 3);
+}
+
+export const RestAreaFoodSchema = RestAreaFoodFields.overwrite((food) => ({
+  ...food,
+  recommended_menus: getRecommendedMenuNames(food),
+}));
 export type RestAreaFood = z.infer<typeof RestAreaFoodSchema>;
 
 /** `GET /transport/{fuel-stations|rest-areas|highway-incidents|airports}/{feature_id}`. */

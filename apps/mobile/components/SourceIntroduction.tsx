@@ -5,6 +5,7 @@ import {
   Linking,
   Pressable,
   Text,
+  useWindowDimensions,
   View,
   type ListRenderItemInfo,
 } from 'react-native';
@@ -12,12 +13,14 @@ import {
   SOURCE_IMAGE_FIT,
   imageCredit,
   introductionNeedsCollapse,
+  introductionThumbnail,
   introductionOverviewAttribution,
   moreImagesLabel,
   isIntroductionImageUrl,
   isKoglLicenseUrl,
   isUnverifiedIntroductionImageUrl,
   unverifiedImageCaption,
+  unverifiedIntroductionThumbnail,
   visibleIntroductionImages,
   visibleUnverifiedImages,
 } from '@pinvi/domain';
@@ -28,7 +31,66 @@ import type {
 } from '@pinvi/schemas';
 
 const NO_FAILED: ReadonlySet<string> = new Set();
-const GALLERY_ITEM_WIDTH = 260;
+
+/** 원본 비율을 보존한 채 시트 폭을 쓴다. 가로 화면에서도 사진 아래 출처로 스크롤할 수 있게 높이를 제한한다. */
+function SourcePhoto({
+  uri,
+  onError,
+  testID,
+}: {
+  uri: string;
+  onError: () => void;
+  testID: string;
+}) {
+  const { height } = useWindowDimensions();
+  return (
+    <Image
+      source={{ uri }}
+      accessibilityIgnoresInvertColors
+      accessible={false}
+      resizeMode={SOURCE_IMAGE_FIT}
+      onError={onError}
+      style={{ width: '100%', aspectRatio: 4 / 3, maxHeight: Math.min(360, height * 0.32) }}
+      testID={testID}
+    />
+  );
+}
+
+/** 마커를 선택한 시트에서 한 장만 미리 보인다. 소개를 열면 같은 출처 규칙으로 전체 갤러리를 그린다. */
+export function PlacePhotoPreview({
+  introduction,
+  failedImageUrls,
+  onImageError,
+}: {
+  introduction: SourceIntroductionData;
+  failedImageUrls: ReadonlySet<string>;
+  onImageError: (url: string) => void;
+}) {
+  const photo =
+    introductionThumbnail(introduction, failedImageUrls) ??
+    unverifiedIntroductionThumbnail(introduction, failedImageUrls);
+  if (!photo) return null;
+  const onError = () => onImageError(photo.image.url);
+  return (
+    <View className="mt-2">
+      {'notice' in photo ? (
+        <UnverifiedImage
+          provider={introduction.provider}
+          image={photo.image}
+          width="100%"
+          onError={onError}
+        />
+      ) : (
+        <OriginalImage
+          introduction={introduction}
+          image={photo.image}
+          width="100%"
+          onError={onError}
+        />
+      )}
+    </View>
+  );
+}
 
 /**
  * 원본 이미지 1장 + 그 이미지의 출처·공공누리 표시 — 원본 URL 그대로 보이고 누르면 원본을 연다. 변경금지(제3·4유형)를
@@ -62,15 +124,7 @@ function OriginalImage({
         className="border border-hairline bg-surface-soft p-1"
         testID="place-sheet-introduction-image-link"
       >
-        <Image
-          source={{ uri: image.url }}
-          accessibilityIgnoresInvertColors
-          accessible={false}
-          resizeMode={SOURCE_IMAGE_FIT}
-          onError={onError}
-          style={{ width: '100%', height: 180 }}
-          testID="place-sheet-introduction-image"
-        />
+        <SourcePhoto uri={image.url} onError={onError} testID="place-sheet-introduction-image" />
       </Pressable>
       {credit?.work ? (
         <Text className="text-xs text-muted" testID="place-sheet-introduction-image-work">
@@ -138,13 +192,9 @@ function UnverifiedImage({
         className="border border-hairline bg-surface-soft p-1"
         testID="place-sheet-introduction-unverified-image-link"
       >
-        <Image
-          source={{ uri: image.url }}
-          accessibilityIgnoresInvertColors
-          accessible={false}
-          resizeMode={SOURCE_IMAGE_FIT}
+        <SourcePhoto
+          uri={image.url}
           onError={onError}
-          style={{ width: '100%', height: 180 }}
           testID="place-sheet-introduction-unverified-image"
         />
       </Pressable>
@@ -158,16 +208,6 @@ function UnverifiedImage({
 /** 갤러리 항목 — 공공누리 유형 확인(`kogl`) 또는 미확인(`unverified`) 이미지. */
 type GalleryItem =
   { kind: 'kogl'; image: SourceImage } | { kind: 'unverified'; image: UnverifiedSourceImage };
-
-function GallerySeparator() {
-  return <View style={{ width: 8 }} />;
-}
-
-const GALLERY_ITEM_STRIDE = GALLERY_ITEM_WIDTH + 8;
-
-function galleryItemLayout(_data: ArrayLike<GalleryItem> | null | undefined, index: number) {
-  return { length: GALLERY_ITEM_STRIDE, offset: GALLERY_ITEM_STRIDE * index, index };
-}
 
 function imageKey(item: GalleryItem): string {
   return item.image.url;
@@ -183,39 +223,49 @@ function Gallery({
   images: GalleryItem[];
   onImageError: (url: string) => void;
 }) {
+  // 실제 시트 안쪽 폭과 한 페이지의 이동 거리를 맞춘다. 회전하면 이전 폭으로 계산한 위치를 버린다.
+  const [width, setWidth] = useState(0);
   const renderItem = useCallback(
     ({ item }: ListRenderItemInfo<GalleryItem>) =>
       item.kind === 'kogl' ? (
         <OriginalImage
           introduction={introduction}
           image={item.image}
-          width={GALLERY_ITEM_WIDTH}
+          width={width}
           onError={() => onImageError(item.image.url)}
         />
       ) : (
         <UnverifiedImage
           provider={introduction.provider}
           image={item.image}
-          width={GALLERY_ITEM_WIDTH}
+          width={width}
           onError={() => onImageError(item.image.url)}
         />
       ),
-    [introduction, onImageError],
+    [introduction, onImageError, width],
   );
   return (
-    <FlatList
-      horizontal
-      data={images}
-      keyExtractor={imageKey}
-      initialNumToRender={2}
-      maxToRenderPerBatch={2}
-      windowSize={3}
-      getItemLayout={galleryItemLayout}
-      ItemSeparatorComponent={GallerySeparator}
-      accessibilityLabel={`사진 ${images.length}장`}
-      testID="place-sheet-introduction-gallery"
-      renderItem={renderItem}
-    />
+    <View onLayout={({ nativeEvent }) => setWidth(nativeEvent.layout.width)}>
+      {width > 0 ? (
+        <FlatList
+          key={width}
+          horizontal
+          pagingEnabled
+          data={images}
+          keyExtractor={imageKey}
+          initialNumToRender={2}
+          maxToRenderPerBatch={2}
+          windowSize={3}
+          getItemLayout={(_, index) => ({ length: width, offset: width * index, index })}
+          accessibilityLabel={`사진 ${images.length}장`}
+          testID="place-sheet-introduction-gallery"
+          renderItem={renderItem}
+        />
+      ) : null}
+      {images.length > 1 ? (
+        <Text className="text-xs text-muted">사진 {images.length}장 · 옆으로 넘겨 보세요</Text>
+      ) : null}
+    </View>
   );
 }
 
