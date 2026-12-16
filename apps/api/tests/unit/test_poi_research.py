@@ -133,6 +133,11 @@ def test_no_fallback_or_credential_reuse() -> None:
         ["--trip-id", _FID, "--enqueue"],
         ["--trip-id", _FID, "--max-places", "14"],
         ["--trip-id", _FID, "--enqueue", "--max-places", "14", "--all"],
+        ["--requeue-accepted", _FID],
+        ["--trip-id", _FID, "--requeue-accepted"],
+        ["--trip-id", _FID, "--requeue-accepted", "wrong"],
+        ["--trip-id", _FID, "--requeue-accepted", _FID, "--enqueue"],
+        ["--trip-id", _FID, "--requeue-accepted", _FID, "--enqueue", "--max-places", "2"],
     ],
 )
 def test_catchup_requires_explicit_scope(monkeypatch: pytest.MonkeyPatch, args: list[str]) -> None:

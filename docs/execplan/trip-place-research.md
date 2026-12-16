@@ -27,6 +27,22 @@ python -m app.commands.poi_research_catchup --trip-id "$TRIP_ID" --enqueue --max
 - `feature_uuid`가 있으면 우선 사용한다. 없으면 `feature_id`에 저장된 소문자 하이픈 UUID 또는 Map의 기존 `f_{법정동코드 또는 global}_p_{16자리 소문자 16진수}` 장소 키를 쓴다. 원본 열은 수정하지 않는다. 별칭과 UUID가 함께 들어오더라도 Map은 정본 UUID당 한 번만 접수한다.
 - 수동·외부 출처, 끊어진 연결, 해석할 수 없는 값은 제외한다. 새로 저장한 장소에도 같은 기준을 적용한다.
 
+## Map에서 삭제한 조사 한 건 다시 요청하기
+
+Map 관리자가 해당 조사 기록을 삭제했는지 먼저 확인하고 재등록 승인을 받는다. Pinvi는 Map에서 삭제 여부를 조회하지 않는다.
+`TRIP_ID`는 해당 여행 UUID, `FEATURE_ID`는 그 여행의 원장에 접수된 정확한 Map 장소 키다.
+일반 저장과 일반 등록은 기존 `accepted`를 유지한다. 아래 첫 명령으로 `eligible=1`을 확인한 뒤 두 번째 명령을 한 번 실행한다.
+
+```bash
+python -m app.commands.poi_research_catchup --trip-id "$TRIP_ID" --requeue-accepted "$FEATURE_ID"
+python -m app.commands.poi_research_catchup --trip-id "$TRIP_ID" --requeue-accepted "$FEATURE_ID" --enqueue --max-places 1
+```
+
+해당 여행에서 활성 상태인 장소 한 곳의 기존 `accepted` 행만 `pending`으로 바꾸고 시도 횟수를 초기화한다.
+여러 여행에 저장된 같은 장소는 원장 한 행을 공유한다. 다른 장소, 미등록, 대기·선점 중, 실패 상태에는 영향이 없다.
+동시에 실행해도 먼저 바뀐 행을 덮어쓰지 않는다. 새 접수 완료 뒤 같은 명령을 다시 실행하면 재요청하므로 자동 반복하지 않는다.
+Map에 기존 기록이 남아 있으면 기존 접수증을 반환한다. 삭제된 경우 새 유료 조사가 시작될 수 있다.
+
 ## 실패와 재시도
 
 - 서버는 여행 저장 트랜잭션 안의 저장점에서만 원장을 갱신한다. 잠금 대기는 250밀리초로 제한한다. `poi_research.enqueue_failed`가 남으면 원장 장애를 해결한 뒤 요청받은 여행만 위 절차로 복구한다.

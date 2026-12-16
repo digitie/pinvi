@@ -240,3 +240,55 @@ async def test_worker_requires_credentials_and_sends_only_committed_places(  # t
     assert mock.is_closed
     assert len(sent) == 1 and sent[0].url.path == f"/v1/service/features/{FID}/ai-research"
     assert sent[0].content == b"" and not sent[0].url.query
+
+
+async def test_requeue_only_one_accepted_live_reference(  # type: ignore[no-untyped-def]
+    save, session_factory
+) -> None:
+    from app.commands.poi_research_catchup import Report, catch_up
+    from app.models.trip import Trip
+
+    second = str(uuid.uuid4())
+    assert await save("a0") == 201
+    assert await save("a1") == 201
+    assert await save("a2", second) == 201
+    async with session_factory.begin() as db:
+        trip = (await db.scalars(select(Trip))).one()
+        other = Trip(owner_user_id=trip.owner_user_id, title="다른 여행")
+        db.add(other)
+        await db.flush()
+        trip_id, other_id = trip.trip_id, other.trip_id
+
+    async def request(tid: uuid.UUID, limit: int | None = 1) -> Report:
+        return await catch_up(session_factory, tid, max_places=limit, requeue_accepted=FID)
+
+    for _ in range(2):
+        claim = await claim_next(session_factory)
+        assert claim
+        await finish_claim(session_factory, claim, "accepted")
+    assert await request(other_id) == Report(0, 0)
+    with pytest.raises(ValueError, match="한 곳"):
+        await request(trip_id, 2)
+    assert await request(trip_id, None) == Report(1, 0)
+    assert (await catch_up(session_factory, trip_id, max_places=2)).enqueued == 0
+    assert await claim_next(session_factory) is None
+    results = await asyncio.gather(request(trip_id), request(trip_id))
+    assert sum(row.enqueued for row in results) == 1
+    assert await request(trip_id) == Report(0, 0)
+    claim = await claim_next(session_factory)
+    assert claim and claim.feature_id == FID and claim.attempt == 1
+    assert await request(trip_id) == Report(0, 0)
+    await finish_claim(session_factory, claim, "failed")
+    assert await request(trip_id) == Report(0, 0)
+    async with session_factory.begin() as db:
+        assert (
+            await db.scalar(select(Request.state).where(Request.feature_id == second)) == "accepted"
+        )
+        await db.execute(update(Request).values(state="accepted", next_attempt_at=None))
+        await db.execute(update(TripDayPoi).values(deleted_at=func.now()))
+    assert await request(trip_id) == Report(0, 0)
+    async with session_factory.begin() as db:
+        await db.execute(update(TripDayPoi).values(deleted_at=None))
+        await db.execute(update(Trip).where(Trip.trip_id == trip_id).values(deleted_at=func.now()))
+    with pytest.raises(ValueError, match="활성 여행"):
+        await request(trip_id)
