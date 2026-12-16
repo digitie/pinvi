@@ -1,5 +1,5 @@
 import { expect, test } from './fixtures';
-import { clickDayDelete, clickDayRename } from './tripUi';
+import { mockVisitCards, clickDayDelete, clickDayRename } from './tripUi';
 
 const tripId = '11111111-1111-4111-8111-111111111111';
 const userId = '22222222-2222-4222-8222-222222222222';
@@ -105,6 +105,7 @@ function companion() {
 }
 
 async function commonRoutes(page: import('@playwright/test').Page) {
+  await mockVisitCards(page);
   await page.route(/.*\/auth\/me$/, async (route, request) => {
     if (!isFetch(request.resourceType())) return route.fallback();
     await route.fulfill({

@@ -16,6 +16,8 @@ import { useMinuteNow } from '@/lib/usePoiWeather';
 import { providerLabel } from '@/lib/weatherProviderLabels';
 import {
   cardTemporarilyClosed,
+  cardVisitGuide,
+  formatFees,
   closureAsOfLabel,
   conditionLabel,
   currentWeather,
@@ -26,6 +28,9 @@ import {
 import type { FeatureDetailCard, FeatureWeatherCard } from '@pinvi/schemas';
 import {
   CalendarDays,
+  CalendarOff,
+  CarFront,
+  Ticket,
   CalendarPlus,
   Clock,
   FileText,
@@ -116,6 +121,51 @@ function ScheduleLine({ card, now }: { card: FeatureDetailCard | null; now: numb
         </span>
       )}
     </Line>
+  );
+}
+
+function VisitBasics({ card, now }: { card: FeatureDetailCard | null; now: number }) {
+  const guide = cardVisitGuide(card);
+  const hasHours =
+    card?.kind === 'place' &&
+    (card.hours_summary?.status === 'open' ||
+      card.hours_summary?.status === 'closed' ||
+      (!card.hours_summary && fallbackSchedule(card, now)));
+  const usage = !hasHours && !cardTemporarilyClosed(card) && guide?.usage_hours?.trim();
+  const feeText = guide?.fee_text?.trim();
+  const fee = guide && formatFees(guide.fees ?? [], { zeroAsFree: !feeText });
+  const price = Array.from(new Set([fee, feeText].filter(Boolean))).join(' · ');
+  const rest = !cardTemporarilyClosed(card) && guide?.rest_days?.trim();
+  const parking = guide?.parking_fee?.trim();
+  return (
+    <ul className="space-y-1 [&:not(:empty)]:mt-2 [&:not(:empty)]:border-t [&:not(:empty)]:border-hairline [&:not(:empty)]:pt-2">
+      <ScheduleLine card={card} now={now} />
+      {usage && (
+        <Line icon={<Clock className="size-3.5" />} testId="feature-popup-usage">
+          <span className="sr-only">이용시간 </span>
+          {usage}
+        </Line>
+      )}
+      {price && (
+        <Line icon={<Ticket className="size-3.5" />} testId="feature-popup-fees">
+          <span className="sr-only">요금 </span>
+          <span className="line-clamp-2 whitespace-normal break-words" title={price}>
+            {price}
+          </span>
+        </Line>
+      )}
+      {rest && (
+        <Line icon={<CalendarOff className="size-3.5" />} testId="feature-popup-rest">
+          <span className="sr-only">휴무일 </span>
+          {rest}
+        </Line>
+      )}
+      {parking && (
+        <Line icon={<CarFront className="size-3.5" />} testId="feature-popup-parking">
+          주차 {parking}
+        </Line>
+      )}
+    </ul>
   );
 }
 
@@ -347,9 +397,17 @@ function PopupInfo({
   overview,
   attribution,
   imageFailed,
-}: ReturnType<typeof featurePopupMedia> & { title: string; imageFailed: () => void }) {
-  const [infoOpen, setInfoOpen] = useState(false);
-  if (!thumbnail && !overview && !attribution) return null;
+  infoOpen,
+  setInfoOpen,
+  guide,
+}: ReturnType<typeof featurePopupMedia> & {
+  title: string;
+  imageFailed: () => void;
+  infoOpen: boolean;
+  setInfoOpen: (value: boolean) => void;
+  guide: ReturnType<typeof cardVisitGuide>;
+}) {
+  if (!thumbnail && !overview && !attribution && !guide) return null;
   return (
     <>
       <button
@@ -393,6 +451,12 @@ function PopupInfo({
             attribution={attribution}
             testId={thumbnail ? 'feature-popup-overview-attribution' : 'feature-popup-attribution'}
           />
+          {guide && (
+            <p className="mt-2 break-words text-sm text-muted">
+              이용 안내 출처 · {guide.attribution}
+              {guide.reference_date && ' · ' + guide.reference_date + ' 기준'}
+            </p>
+          )}
         </Dialog>
       )}
     </>
@@ -415,6 +479,7 @@ export function FeaturePopupCard({
   testId,
   now,
 }: FeaturePopupCardProps) {
+  const [infoOpen, setInfoOpen] = useState(false);
   const clock = useMinuteNow();
   const at = now ?? clock;
   const [failedImages, setFailedImages] = useState<ReadonlySet<string>>(NO_FAILED);
@@ -427,7 +492,7 @@ export function FeaturePopupCard({
   };
   return (
     <div
-      className="w-[min(17rem,calc(100vw-3rem))] rounded-[14px] bg-canvas text-sm leading-5 text-body"
+      className="max-h-[min(27rem,calc(100dvh-12rem))] w-[min(17rem,calc(100vw-3rem))] overflow-y-auto overscroll-contain rounded-[14px] bg-canvas text-sm leading-5 text-body"
       data-testid={`${testId}-popup-card`}
       data-loaded={card ? 'true' : 'false'}
     >
@@ -450,6 +515,9 @@ export function FeaturePopupCard({
             overview={overview}
             attribution={attribution}
             imageFailed={imageFailed}
+            infoOpen={infoOpen}
+            setInfoOpen={setInfoOpen}
+            guide={cardVisitGuide(card)}
           />
           <button
             type="button"
@@ -474,8 +542,20 @@ export function FeaturePopupCard({
               {card.address_line}
             </Line>
           )}
-          <ScheduleLine card={card} now={at} />
         </ul>
+        {overview && (
+          <button
+            className="focus-ring mt-1.5 line-clamp-2 w-full break-words text-left text-sm leading-5 text-body"
+            type="button"
+            aria-label="소개 전문 보기"
+            aria-haspopup="dialog"
+            data-testid="feature-popup-summary"
+            onClick={() => setInfoOpen(true)}
+          >
+            {overview}
+          </button>
+        )}
+        <VisitBasics card={card} now={at} />
         <LoadState card={card} loading={loading} error={error} />
         <div className="mt-1 flex items-center justify-between">
           {weather && <WeatherLine weather={weather} now={at} />}

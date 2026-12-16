@@ -1,5 +1,5 @@
 import { expect, test, type Page } from './fixtures';
-import { openTripMenu } from './tripUi';
+import { mockVisitCards, openTripMenu } from './tripUi';
 
 const tripId = '11111111-1111-4111-8111-111111111111';
 const userId = '22222222-2222-4222-8222-222222222222';
@@ -71,6 +71,7 @@ function tripView(title: string, tripVersion: number, note: string | null, poiVe
 }
 
 async function commonRoutes(page: Page) {
+  await mockVisitCards(page);
   await page.route(/.*\/auth\/me$/, async (route, request) => {
     if (!isFetch(request.resourceType())) return route.fallback();
     await route.fulfill({

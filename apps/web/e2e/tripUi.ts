@@ -73,3 +73,17 @@ export async function openMobileTripPanel(page: Page): Promise<void> {
   if (await open.isVisible()) await open.click();
   await expect(page.getByTestId('trip-detail-panel')).toBeVisible();
 }
+
+/** 협업·편집 시나리오의 일정 행. 상세 보강을 요청하지 않는 테스트용 장소만 응답한다. */
+export async function mockVisitCards(page: Page) {
+  await page.route(/\/features\/feat-[^/?]+\/detail-card$/, async (route, request) => {
+    if (request.method() !== 'GET' || !['fetch', 'xhr'].includes(request.resourceType()))
+      return route.fallback();
+    const id = new URL(request.url()).pathname.split('/').at(-2);
+    await route.fulfill({
+      json: {
+        data: { kind: 'place', feature_id: id, name: id, visit_guide: null, introduction: null },
+      },
+    });
+  });
+}

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, within } from '@testing-library/react';
-import type { FeatureDetailCard, FeatureWeatherCard } from '@pinvi/schemas';
+import { VisitGuideSchema, type FeatureDetailCard, type FeatureWeatherCard } from '@pinvi/schemas';
 import { FeaturePopupCard } from '@/components/map/FeaturePopupCard';
 
 // 2026-11-30(월) 10:00 KST
@@ -508,4 +508,74 @@ it('팝업은 주간 휴무보다 조회 시점의 야간 영업을 먼저 보�
   expect(screen.getByTestId('feature-popup-schedule')).toHaveTextContent(
     '조회 당시 영업 중 · 02:00까지',
   );
+});
+
+describe('지도 마커 이용 안내', () => {
+  function show(guide: Record<string, unknown>, kind: 'event' | 'place' = 'place') {
+    const card = {
+      ...CARD,
+      business_hours: null,
+      kind,
+      start_date: '2026-12-18',
+      end_date: '2026-12-27',
+      visit_guide: VisitGuideSchema.parse({
+        provider: 'tourapi',
+        attribution: '한국관광공사',
+        ...guide,
+      }),
+    } as FeatureDetailCard;
+    render(
+      <FeaturePopupCard name="관광지" card={card} onClose={vi.fn()} testId="trip-map" now={NOW} />,
+    );
+  }
+
+  it('두 줄 소개를 누르면 전문이 열리고 연령별 요금과 휴무일은 바로 보인다', () => {
+    show({
+      usage_hours: '09:00~18:00',
+      fees: [
+        { audience: 'child', amount_krw: 0 },
+        { audience: 'adult', amount_krw: 3000 },
+      ],
+      rest_days: '매주 월요일 휴관',
+    });
+    expect(screen.getByTestId('feature-popup-usage')).toHaveTextContent('09:00~18:00');
+    expect(screen.getByTestId('feature-popup-fees')).toHaveTextContent(
+      '성인 3,000원 · 어린이 무료',
+    );
+    expect(screen.getByTestId('feature-popup-rest')).toHaveTextContent('매주 월요일 휴관');
+    const summary = screen.getByRole('button', { name: '소개 전문 보기' });
+    expect(summary).toHaveClass('line-clamp-2');
+    fireEvent.click(summary);
+    expect(screen.getByTestId('feature-popup-overview').textContent).toEqual(summary.textContent);
+  });
+  it('휴무일 안내가 있어도 무료 관람과 유료 주차를 구분해 함께 보인다', () => {
+    show({ rest_days: '연중무휴', fee_text: '무료', parking_fee: '소형 3,000원' });
+    expect(screen.getByTestId('feature-popup-rest')).toHaveTextContent('연중무휴');
+    expect(screen.getByTestId('feature-popup-fees')).toHaveTextContent('무료');
+    expect(screen.getByTestId('feature-popup-parking')).toHaveTextContent('주차 소형 3,000원');
+  });
+  it('주차비를 입장료와 구분하며 조건이 있는 0원은 무료로 단정하지 않는다', () => {
+    show({
+      fees: [{ audience: 'adult', amount_krw: 0 }],
+      fee_text: '사전 예약자 한정',
+      parking_fee: '2,000원',
+    });
+    expect(screen.getByTestId('feature-popup-fees')).toHaveTextContent(
+      '성인 0원 · 사전 예약자 한정',
+    );
+    expect(screen.getByTestId('feature-popup-parking')).toHaveTextContent('주차 2,000원');
+  });
+  it('행사 기간, 시간, 요금 원문을 따로 보인다', () => {
+    show({ usage_hours: '17:00~21:00', fee_text: '관람 무료 · 체험 별도' }, 'event');
+    expect(screen.getByTestId('feature-popup-schedule')).toHaveTextContent(
+      '2026-12-18 ~ 2026-12-27',
+    );
+    expect(screen.getByTestId('feature-popup-usage')).toHaveTextContent('17:00~21:00');
+    expect(screen.getByTestId('feature-popup-fees')).toHaveTextContent('관람 무료 · 체험 별도');
+  });
+  it('미확인 원천은 시간이나 요금으로 쓰지 않는다', () => {
+    show({ provider: 'unknown', usage_hours: '상시', fee_text: '무료' });
+    expect(screen.queryByTestId('feature-popup-usage')).toBeNull();
+    expect(screen.queryByTestId('feature-popup-fees')).toBeNull();
+  });
 });

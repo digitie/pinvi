@@ -433,7 +433,8 @@ test.describe('컴팩트 팝업·날씨 — 지도 팝업', () => {
     await expect(popup.getByRole('img', { name: /^현재 기온 6°C, 비/ })).toBeVisible();
     await expect(popup.getByTestId('feature-popup-thumbnail')).toHaveCSS('object-fit', 'contain');
     await expect(popup.getByTestId('feature-popup-attribution')).toHaveCount(0);
-    await popup.getByTestId('feature-popup-info').click();
+    await expect(popup.getByTestId('feature-popup-summary')).toHaveCSS('-webkit-line-clamp', '2');
+    await popup.getByTestId('feature-popup-summary').click();
     const info = page.getByTestId('feature-popup-info-dialog');
     const caption = info.getByTestId('feature-popup-attribution');
     // 좁은 팝업은 기관명 자체가 출처 누리집 링크다(ADR-085 — 원본 파일 링크가 아니다).
@@ -455,7 +456,7 @@ test.describe('컴팩트 팝업·날씨 — 지도 팝업', () => {
     await expect(info).toBeHidden();
     const size = await recordPopupSize(page, 'desktop-explore');
     expect(size.width).toBeLessThanOrEqual(272);
-    expect(size.height).toBeLessThanOrEqual(272);
+    expect(size.height).toBeLessThanOrEqual(352);
 
     await popup.getByTestId('feature-map-detail-open').click();
     const sheet = page.getByTestId('feature-detail-modal');
@@ -496,7 +497,7 @@ test.describe('컴팩트 팝업·날씨 — 지도 팝업', () => {
     expect(detailBox.width).toBe(44);
     const size = await recordPopupSize(page, 'desktop-trip');
     expect(size.width).toBeLessThanOrEqual(272);
-    expect(size.height).toBeLessThanOrEqual(272);
+    expect(size.height).toBeLessThanOrEqual(352);
     await card.getByTestId('trip-map-detail-open').click();
     await expect(page.getByTestId('feature-detail-modal')).toBeVisible();
   });
