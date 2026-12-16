@@ -303,3 +303,25 @@ def test_fixture_matches_vendored_schema(spec: dict[str, Any], name: str, body: 
 
 def test_every_fixture_has_a_schema() -> None:
     assert set(fx.all_fixtures()) == set(fx.RESPONSE_SCHEMAS)
+
+
+@pytest.mark.parametrize("dataset", ["rest-areas", "fuel-stations"])
+def test_recommendations_follow_the_service_detail_schema(
+    spec: dict[str, Any], dataset: str
+) -> None:
+    """두 상세 응답에서 같은 휴게소 먹거리 계약을 사용한다."""
+    body = fx.detail_body(dataset)
+    data = body["data"]
+    food = data["food"] if dataset == "rest-areas" else data["rest_area_food"]["rest_area"]
+    food["menus"] = food["featured"]
+    food["recommended_menus"] = [menu["name"] for menu in food["menus"][:3]]
+    assert food["recommended_menus"]
+    schema = fx.RESPONSE_SCHEMAS[f"detail:{dataset}"]
+    assert not _errors(spec, {"$ref": f"#/components/schemas/{schema}"}, body, "$")
+    source = spec["components"]["schemas"]["RestAreaFoodState"]
+    assert "recommended_menus" not in source.get("required", [])
+    for model in (source, RestAreaFood.model_json_schema()):
+        field = model["properties"]["recommended_menus"]
+        assert field["type"] == "array"
+        assert field["items"]["type"] == "string"
+        assert field["maxItems"] == 3

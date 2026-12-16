@@ -13,7 +13,15 @@ from __future__ import annotations
 from datetime import date
 from typing import Annotated, Any, Literal, get_args
 
-from pydantic import AwareDatetime, BaseModel, BeforeValidator, ConfigDict, Field
+from pydantic import (
+    AwareDatetime,
+    BaseModel,
+    BeforeValidator,
+    ConfigDict,
+    Field,
+    ValidationInfo,
+    field_validator,
+)
 
 from app.schemas.feature import BBox
 
@@ -248,7 +256,7 @@ class RestAreaMenuItem(_Upstream):
 
 
 class RestAreaFood(_Upstream):
-    """휴게소 먹거리 요약(Map `RestAreaFoodState`, Map ADR-127). LLM 요약이 아니라 원천 데이터다.
+    """휴게소 먹거리 요약(Map `RestAreaFoodState`, Map ADR-127). 추천명과 도로공사 메뉴 태그는 별개다.
 
     주유소 상세에서는 같은 방향 휴게소(400 m 안, Map 규칙의 신뢰도 0.8 이상 짝)의 값이고
     ``paired_distance_m``이 채워진다.
@@ -262,12 +270,32 @@ class RestAreaFood(_Upstream):
     price_median: int | None = None
     price_max: int | None = None
     menus: list[RestAreaMenuItem] = Field(default_factory=list)
+    recommended_menus: list[str] = Field(
+        default_factory=list,
+        max_length=3,
+        description="해당 방향의 판매 메뉴 중 추천 순서대로 최대 3개",
+    )
     featured: list[RestAreaMenuItem] = Field(default_factory=list)
     seasonal: list[RestAreaMenuItem] = Field(default_factory=list)
     menu_updated_on: date | None = None
     source_collected_at: AwareDatetime
     attribution: str = "한국도로공사"
     paired_distance_m: float | None = None
+
+    @field_validator("recommended_menus", mode="before")
+    @classmethod
+    def _current_recommendations(cls, value: object, info: ValidationInfo) -> list[str]:
+        """같은 방향의 전체 메뉴만 대조한다. 대표·계절 메뉴나 도로공사 추천 태그로 보충하지 않는다."""
+        if not isinstance(value, list):
+            return []
+        available = {menu.name for menu in info.data.get("menus", []) if menu.name.strip()}
+        ranked: list[str] = []
+        for name in value:
+            if isinstance(name, str) and name in available and name not in ranked:
+                ranked.append(name)
+                if len(ranked) == 3:
+                    break
+        return ranked
 
 
 class TransportDetailResponse(BaseModel):

@@ -1,5 +1,12 @@
 # kor-travel-map REST API 계약 — Pinvi 소비 기준 (붙이는 작업 청사진)
 
+> 2026-12-16에 Map #1677(`9568b601a24a00d3daa2a0f6ca122e37061e09dd`)의 전체·서비스·사용자 명세를
+> 커밋 원본과 바이트 단위로 대조하고 리비전과 SHA-256을 고정했다. 전체·서비스 명세에
+> `RestAreaFoodState.recommended_menus`가 추가됐고 사용자용 명세는 기존과 동일하다.
+> 휴게소와 연결 주유소 모두 기존 서비스 권한으로 조회한다. 필터링 규칙은 [교통 API 상세](../api/transport.md),
+> 명세별 지문은 `contracts/kor-travel-map-m05-pair-provenance-v1.json`을 따른다.
+> 운영 Map에서 이 필드가 오기 전에는 빈 배열을 반환한다.
+
 > 2026-12-15에 Map #1671의 공개·서비스·관리자 명세를 반영했다. 한 건짜리 지역은 `ClusterSummary.singleton`에서 개별 마커를 읽고, 휴게소는 `RestAreaFoodState.menus`가 비어 있으면 기존 요약을 사용한다. 세 명세의 지문은 `contracts/kor-travel-map-m05-pair-provenance-v1.json`을 따른다.
 
 > **목적**: Pinvi `apps/api`/`apps/web`가 `kor-travel-map`의 **운영 HTTP API**를

@@ -11,9 +11,13 @@ from typing import Any
 
 import httpx
 import pytest
+from fastapi import FastAPI
 
+from app.api.v1.transport import router as transport_router
 from app.clients.kor_travel_map import KorTravelMapClient, KorTravelMapFeatureNotFound
 from app.clients.kor_travel_map_transport import KorTravelMapTransportClient
+from app.core.config import settings
+from app.core.deps import get_current_user_id, get_db
 from app.core.time import KST
 from app.schemas.transport import FuelStationItem, RestAreaItem
 from app.services import transport_layers
@@ -154,12 +158,97 @@ async def test_detail_carries_rest_area_food_for_rest_areas_and_paired_fuel_stat
     rest = await transport_layers.detail(_client(handler), "rest_area", fx.REST_AREA_ID)
     assert rest.food is not None
     assert rest.food.std_rest_code == "000341"
+    assert rest.food.recommended_menus == []
     assert rest.food.paired_distance_m is None
     assert [m.tags for m in rest.food.featured] == [["best"], ["premium", "recommended"]]
     station = await transport_layers.detail(_client(handler), "fuel_station", fx.FUEL_STATION_ID)
     assert station.food is not None
     assert station.food.rest_area_name == "행담도휴게소"
+    assert station.food.recommended_menus == []
     assert station.food.paired_distance_m == 55.0
+
+
+@pytest.mark.parametrize(
+    ("dataset", "feature_id", "distance"),
+    [("rest-areas", fx.REST_AREA_ID, None), ("fuel-stations", fx.FUEL_STATION_ID, 55.0)],
+)
+async def test_detail_forwards_ranked_food_from_map(
+    monkeypatch: pytest.MonkeyPatch, dataset: str, feature_id: str, distance: float | None
+) -> None:
+    """Map HTTP 응답부터 휴게소와 연결 주유소의 실제 라우터 직렬화까지 검증한다."""
+    body = fx.detail_body(dataset)
+    data = body["data"]
+    food = data["food"] if dataset == "rest-areas" else data["rest_area_food"]["rest_area"]
+    food["menus"] = [
+        *food["featured"],
+        {"name": "비빔밥", "tags": []},
+        {"name": "돈가스", "tags": []},
+    ]
+    food["recommended_menus"] = [
+        "반대편 메뉴",
+        "돈가스",
+        "돈가스",
+        "냉모밀",
+        "비빔밥",
+        "어묵우동",
+        "한우국밥",
+    ]
+    food["recommendation_reason"] = "응답에서 제외할 설명"
+    handler, seen = _by_dataset({dataset: httpx.Response(200, json=body)})
+    app = FastAPI()
+    app.include_router(transport_router)
+    app.dependency_overrides[get_db] = lambda: None
+    monkeypatch.setattr(settings, "pinvi_kor_travel_map_transport_enabled", True)
+    async with httpx.AsyncClient(
+        base_url="http://map.test", transport=httpx.MockTransport(handler)
+    ) as upstream:
+        async with httpx.AsyncClient(
+            base_url="http://pinvi.test", transport=httpx.ASGITransport(app=app)
+        ) as client:
+            path = f"/transport/{dataset}/{feature_id}"
+            app.state.kor_travel_map_client = KorTravelMapClient(
+                upstream, service_token="fixture", max_attempts=1
+            )
+            assert (await client.get(path)).status_code == 401
+            assert not seen
+            app.dependency_overrides[get_current_user_id] = lambda: "test-user"
+            authorized = app.state.kor_travel_map_client
+            app.state.kor_travel_map_client = KorTravelMapClient(upstream, max_attempts=1)
+            assert (await client.get(path)).status_code == 503
+            assert not seen
+            app.state.kor_travel_map_client = authorized
+            response = await client.get(path)
+
+    assert response.status_code == 200
+    assert [r.url.path for r in seen] == [f"/v1/service/transport/{dataset}/{feature_id}"]
+    assert "X-Kor-Travel-Map-Service-Token" in seen[0].headers
+    assert "X-Kor-Travel-Map-Api-Key" not in seen[0].headers
+    result = response.json()["data"]["food"]
+    assert result["recommended_menus"] == ["돈가스", "비빔밥", "어묵우동"]
+    assert result["paired_distance_m"] == distance
+    assert result["menus"][1]["tags"] == ["premium", "recommended"]
+    assert result["menus"][-1]["tags"] == []
+    assert "recommendation_reason" not in result
+
+
+@pytest.mark.parametrize("value", [None, "한우국밥", ["한우국밥"], [{"name": "한우국밥"}]])
+async def test_recommendations_require_the_full_menu_list(value: Any) -> None:
+    body = fx.detail_body("rest-areas")
+    body["data"]["food"]["recommended_menus"] = value
+    handler, _ = _by_dataset({"rest-areas": httpx.Response(200, json=body)})
+    rest = await transport_layers.detail(_client(handler), "rest_area", fx.REST_AREA_ID)
+    assert rest.food is not None and rest.food.featured
+    assert rest.food.recommended_menus == []
+
+
+async def test_other_direction_state_cannot_supply_recommendations() -> None:
+    body = fx.detail_body("rest-areas")
+    food = body["data"]["food"]
+    food.update(feature_id="opposite", menus=food["featured"], recommended_menus=["한우국밥"])
+    handler, _ = _by_dataset({"rest-areas": httpx.Response(200, json=body)})
+    rest = await transport_layers.detail(_client(handler), "rest_area", fx.REST_AREA_ID)
+    assert rest.food is not None and rest.food.recommended_menus == []
+    assert rest.food.featured[1].tags == ["premium", "recommended"]
 
 
 async def test_detail_without_or_with_a_broken_food_block_keeps_the_detail() -> None:

@@ -91,10 +91,17 @@
 `menu_count`·`price_min`/`price_median`/`price_max`·`featured[]`(대표 → 프리미엄 → 추천, `{name, price, tags[], season}`)·
 `seasonal[]`(여름·겨울)·`menu_updated_on`·`source_collected_at`(화면의 기준일)·`attribution`("한국도로공사"). 주유소는 Map이
 400 m 안 같은 방향 휴게소와 짝지은 경우(신뢰도 0.8 이상)에만 있고 `paired_distance_m`이 채워진다. 없거나 Map 블록이 계약과
-다르면 `null`이고 상세의 나머지는 그대로다(주유소에서 거리 `distance_m`이 없거나 이상해도 `null`). LLM 요약이 아니라
-원천 데이터만 보인다. Map의 `food_freshness`(데이터셋 신선도)는 싣지 않는다 — 화면은 수집일(`source_collected_at`)과 메뉴
+다르면 `null`이고 상세의 나머지는 그대로다(주유소에서 거리 `distance_m`이 없거나 이상해도 `null`). 도로공사 메뉴 태그는 그대로 전달한다.
+Map의 `food_freshness`(데이터셋 신선도)는 싣지 않는다 — 화면은 수집일(`source_collected_at`)과 메뉴
 갱신일(`menu_updated_on`)을 직접 보인다(Map 적재가 8일 넘게 멈추면 `stale`이지만 메뉴는 천천히 바뀌어 같은 값을 보인다).
 404 `TRANSPORT_FEATURE_NOT_FOUND`, 503 `TRANSPORT_UNAVAILABLE`.
+
+먹거리 블록이 있으면 `data.food.recommended_menus`는 추천 순서대로 메뉴명만 담은 문자열 배열이다.
+휴게소는 Map의 `data.food`, 연결 주유소는 `data.rest_area_food.rest_area`에서 읽는다.
+같은 방향의 현재 판매 목록(`menus[].name`)과 정확히 일치하는 이름을 첫 등장 순으로 최대 3개까지 남긴다.
+추천이나 판매 목록이 없거나 휴게소 상세와 먹거리의 상태 ID가 다르면 `[]`이다. 예전 응답에서 필드가
+빠져 있어도 공용 스키마는 `[]`로 읽는다. 도로공사 `is_recommended`에서 온 `recommended` 태그는
+추천명과 독립적이다. 대표·계절 메뉴로 추천을 보충하지 않는다.
 
 `feature_id`는 Map `make_feature_id` 값이다 — POI의 `feature_id`(Map PG UUID)가 아니므로 `/features/{id}`·POI 추가에 쓰지 않는다.
 

@@ -13,5 +13,5 @@ from __future__ import annotations
 from pathlib import Path
 
 SNAPSHOT = Path(__file__).resolve().parent.parent / "contract" / "kor-travel-map-openapi-admin.json"
-UPSTREAM_COMMIT = "26270a7995641b73d0361ecfbe92afd649ab2c48"
-SNAPSHOT_SHA256 = "c599c026d6937c69127f297467193022f2742775b39d0530b9f9b34a698d1f88"
+UPSTREAM_COMMIT = "9568b601a24a00d3daa2a0f6ca122e37061e09dd"
+SNAPSHOT_SHA256 = "b0c8cd61c4367dc8233d1a7605215b84353b8b5d908e682de1ef19f2584f1358"
