@@ -121,8 +121,10 @@ describe('FeaturePopupCard — 지도 팝업 상세 미리보기', () => {
     expect(thumb).toHaveAttribute('alt', '늘푸른약국 외관');
     expect(thumb).toHaveStyle({ objectFit: 'contain' });
     expect(thumb).toHaveAttribute('data-no-derivatives', 'true');
-    // 소개는 한 줄 말줄임(전문은 상세 시트) — 출처·공공누리 줄은 말줄임 금지.
-    expect(screen.getByTestId('feature-popup-overview')).toHaveClass('truncate');
+    expect(screen.queryByTestId('feature-popup-attribution')).toBeNull();
+    expect(screen.queryByTestId('feature-popup-overview')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: '소개 및 출처' }));
+    expect(screen.getByTestId('feature-popup-overview')).not.toHaveClass('truncate');
     // 사진 곁 출처 줄 + 공공누리 유형 링크(ADR-080 결정 3) — 말줄임 없이 줄바꿈.
     const caption = screen.getByTestId('feature-popup-attribution');
     // 출처 기관 + 출처 누리집 링크(원본 파일이 아니다 — ADR-085) + 공공누리 유형. 좁은 팝업은 기관명이 곧 누리집
@@ -183,6 +185,7 @@ describe('FeaturePopupCard — 지도 팝업 상세 미리보기', () => {
       />,
     );
     // 사진 곁은 사진의 출처표시, 기준일은 소개문 출처 줄에(같은 기관이어도 기준일이 있으면 따로 보인다).
+    fireEvent.click(screen.getByTestId('feature-popup-info'));
     expect(screen.getByTestId('feature-popup-attribution')).toHaveTextContent('출처: 한국관광공사');
     expect(screen.getByTestId('feature-popup-image-source-site')).toHaveAttribute(
       'href',
@@ -211,9 +214,9 @@ describe('FeaturePopupCard — 지도 팝업 상세 미리보기', () => {
     fireEvent.click(screen.getByTestId('trip-map-detail-open'));
     expect(onOpenDetail).toHaveBeenCalledTimes(1);
     const add = screen.getByRole('button', { name: '일정에 추가' });
-    expect(add).toHaveTextContent('추가');
-    // 데스크톱은 작게, 손가락(coarse pointer)에서는 44px.
-    expect(add).toHaveClass('min-h-9', 'pointer-coarse:min-h-11');
+    expect(add).toHaveTextContent('');
+    // 아이콘 주위에 44px 터치 영역을 둔다.
+    expect(add).toHaveClass('size-11');
     fireEvent.click(add);
     expect(onAdd).toHaveBeenCalledTimes(1);
     fireEvent.click(screen.getByRole('button', { name: '닫기' }));
@@ -261,6 +264,7 @@ describe('FeaturePopupCard — 지도 팝업 상세 미리보기', () => {
     );
     fireEvent.error(screen.getByTestId('feature-popup-thumbnail'));
     expect(screen.queryByTestId('feature-popup-thumbnail')).toBeNull();
+    fireEvent.click(screen.getByTestId('feature-popup-info'));
     expect(screen.getByTestId('feature-popup-attribution')).toHaveTextContent('출처: 한국관광공사');
     expect(screen.getByTestId('feature-popup-attribution')).not.toHaveTextContent('공공누리');
   });
@@ -300,7 +304,9 @@ describe('FeaturePopupCard — 지도 팝업 상세 미리보기', () => {
         now={NOW}
       />,
     );
-    const img = screen.getByTestId('feature-popup-thumbnail');
+    expect(screen.queryByTestId('feature-popup-thumbnail')).toBeNull();
+    fireEvent.click(screen.getByTestId('feature-popup-info'));
+    const img = screen.getByTestId('feature-popup-info-photo');
     expect(img).toHaveAttribute('src', khs);
     expect(img).toHaveStyle({ objectFit: 'contain' });
     expect(img).toHaveAttribute('data-unverified', 'true');
@@ -348,6 +354,7 @@ describe('FeaturePopupCard — 지도 팝업 상세 미리보기', () => {
       />,
     );
     expect(screen.getByTestId('feature-popup-thumbnail')).toHaveAttribute('src', gallery);
+    fireEvent.click(screen.getByTestId('feature-popup-info'));
     expect(screen.getByTestId('feature-popup-attribution')).toHaveTextContent(
       "'근정전'(작성자: 김지호) · 출처: 한국관광공사",
     );
@@ -369,7 +376,7 @@ describe('FeaturePopupCard — 지도 팝업 상세 미리보기', () => {
   });
 
   it('사진 출처가 소개 출처와 같으면(TourAPI) 출처 줄은 하나다', () => {
-    const { container } = render(
+    render(
       <FeaturePopupCard
         name="늘푸른약국"
         card={CARD}
@@ -378,8 +385,11 @@ describe('FeaturePopupCard — 지도 팝업 상세 미리보기', () => {
         now={NOW}
       />,
     );
+    fireEvent.click(screen.getByTestId('feature-popup-info'));
     // 팝업의 기관명은 누리집 링크 안이라 글자 노드가 나뉜다 — 보이는 글 전체에서 센다.
-    expect(container.textContent?.match(/출처: 한국관광공사/g)).toHaveLength(1);
+    expect(
+      screen.getByTestId('feature-popup-info-dialog').textContent?.match(/출처: 한국관광공사/g),
+    ).toHaveLength(1);
     expect(screen.queryByTestId('feature-popup-overview-attribution')).toBeNull();
   });
 
@@ -408,6 +418,7 @@ describe('FeaturePopupCard — 지도 팝업 상세 미리보기', () => {
       />,
     );
     expect(screen.queryByTestId('feature-popup-thumbnail')).toBeNull();
+    fireEvent.click(screen.getByTestId('feature-popup-info'));
     expect(screen.getByTestId('feature-popup-attribution')).toHaveTextContent(
       '출처: 국가유산청, www.khs.go.kr',
     );

@@ -690,12 +690,15 @@ test.describe('2차 원천 지도 — 마커 팝업·지도 상세 카드(ADR-08
     });
     const popup = await openExplorePopup(page);
     await expect(popup.getByTestId('feature-popup-thumbnail')).toHaveAttribute('src', GALLERY);
-    await expectCredit(popup, 'feature-popup', "'근정전'(작성자: 김지호)", PHOTO_SITE, true);
+    await popup.getByTestId('feature-popup-info').click();
+    const info = page.getByTestId('feature-popup-info-dialog');
+    await expectCredit(info, 'feature-popup', "'근정전'(작성자: 김지호)", PHOTO_SITE, true);
     // 소개문 출처(국가유산청)는 사진 곁이 아니라 소개문 아래에 따로.
-    await expect(popup.getByTestId('feature-popup-attribution')).not.toContainText('국가유산청');
-    await expect(popup.getByTestId('feature-popup-overview-attribution')).toHaveText(
+    await expect(info.getByTestId('feature-popup-attribution')).not.toContainText('국가유산청');
+    await expect(info.getByTestId('feature-popup-overview-attribution')).toHaveText(
       '출처: 국가유산청, www.khs.go.kr',
     );
+    await page.getByTestId('feature-popup-info-dialog-close').click();
     await expect(popup.getByTestId('feature-popup-closed')).toHaveCount(0);
     await popup.getByTestId('feature-map-detail-open').click();
     const sheet = page.getByTestId('feature-detail-modal');

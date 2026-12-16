@@ -100,14 +100,17 @@ describe('장소 편집기 접힘 항목 (요청 11)', () => {
 });
 
 describe('장소 행 (요청 11·12)', () => {
-  it('예산·실제 비용은 메모 아래 마지막 줄에 보인다', async () => {
-    render(<TripPoiList pois={[poi]} />);
-    const cost = screen.getByTestId('trip-poi-cost');
-    expect(cost).toHaveTextContent('예산 12000 KRW');
-    expect(cost).toHaveTextContent('실제 9000 KRW');
-    const note = screen.getByText('메모');
-    expect(note.compareDocumentPosition(cost) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-  });
+  it.each([true, false])(
+    '예산·실제 비용은 메모 아래 마지막 줄에 보인다 (방문 정보 %s)',
+    (showVisitInfo) => {
+      render(<TripPoiList pois={[poi]} showVisitInfo={showVisitInfo} />);
+      const cost = screen.getByTestId('trip-poi-cost');
+      expect(cost).toHaveTextContent('예산 12000 KRW');
+      expect(cost).toHaveTextContent('실제 9000 KRW');
+      const note = screen.getByText('메모');
+      expect(note.compareDocumentPosition(cost) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    },
+  );
 
   it('장소 파일 버튼은 마커 편집 버튼 바로 앞에 있고, 누르면 행 아래에 목록이 펼쳐진다', async () => {
     mocks.listPoiAttachments.mockResolvedValue([ATTACHMENT]);

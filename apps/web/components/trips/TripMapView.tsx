@@ -1428,7 +1428,7 @@ function TripMapFeaturePopup({
     <Popup
       lngLat={lngLat}
       onClose={onClose}
-      maxWidth="240px"
+      maxWidth="272px"
       closeButton={false}
       className="pinvi-compact-popup"
     >

@@ -271,6 +271,35 @@ async function recordPopupSize(
 test.describe('컴팩트 팝업·날씨 — 일정', () => {
   test.use({ viewport: { width: 1440, height: 900 } });
 
+  test('일정에는 방문 시간·링크·접힌 메모를 보이고 장소별 예보 줄은 숨긴다', async ({ page }) => {
+    await mockRoutes(page);
+    await json(page, /.*\/trips\/[0-9a-f-]{36}$/, () => ({
+      ...TRIP_VIEW,
+      days: TRIP_VIEW.days.map((day) => ({
+        ...day,
+        pois: day.pois.map((poi) => ({
+          ...poi,
+          user_note: '입구에서 만나기\n예약 확인\n돌아오는 길에 사진 찍기',
+          user_url: 'https://example.org/hotel',
+        })),
+      })),
+    }));
+    await page.goto(`/trips/${tripId}`);
+    const plan = page.getByTestId('trip-layer-list');
+    await expect(plan.getByTestId('trip-weather-summary')).toHaveCount(0);
+    const visit = plan.getByTestId('trip-visit-info').first();
+    await expect(visit.getByTestId('trip-visit-hours')).toHaveText('운영시간 09:00~19:00');
+    await expect(visit.getByRole('link', { name: /추가 정보/ })).toHaveAttribute(
+      'href',
+      'https://example.org/hotel',
+    );
+    const note = visit.getByTestId('trip-visit-note');
+    const folded = (await note.boundingBox())!;
+    await note.getByRole('button', { name: '메모 펼치기' }).click();
+    expect((await note.boundingBox())!.height).toBeGreaterThan(folded.height);
+    await note.getByRole('button', { name: '메모 접기' }).click();
+  });
+
   test('컴팩트 팝업·날씨 — 일자마다 ⓘ 버튼이 있고, 누르면 그 날짜 예보 팝업(선택 여부와 무관)', async ({
     page,
   }) => {
@@ -403,30 +432,30 @@ test.describe('컴팩트 팝업·날씨 — 지도 팝업', () => {
     await expect(popup.getByTestId('feature-popup-schedule')).toContainText('09:00~19:00');
     await expect(popup.getByRole('img', { name: /^현재 기온 6°C, 비/ })).toBeVisible();
     await expect(popup.getByTestId('feature-popup-thumbnail')).toHaveCSS('object-fit', 'contain');
-    const caption = popup.getByTestId('feature-popup-attribution');
+    await expect(popup.getByTestId('feature-popup-attribution')).toHaveCount(0);
+    await popup.getByTestId('feature-popup-info').click();
+    const info = page.getByTestId('feature-popup-info-dialog');
+    const caption = info.getByTestId('feature-popup-attribution');
     // 좁은 팝업은 기관명 자체가 출처 누리집 링크다(ADR-085 — 원본 파일 링크가 아니다).
     await expect(caption).toContainText('출처: 한국관광공사');
     await expect(caption).toContainText('공공누리 제1유형: 출처표시');
-    await expect(popup.getByTestId('feature-popup-image-source-site')).toHaveAttribute(
+    await expect(info.getByTestId('feature-popup-image-source-site')).toHaveAttribute(
       'href',
       'https://korean.visitkorea.or.kr/',
     );
     // 공공누리 유형 링크는 사진마다, 잘리지 않는다(말줄임·넘침 없음).
-    await expect(popup.getByTestId('feature-popup-license')).toHaveAttribute(
+    await expect(info.getByTestId('feature-popup-license')).toHaveAttribute(
       'href',
       'https://www.kogl.or.kr/info/licenseType1.do',
     );
     expect(await caption.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
     await expect(caption).not.toHaveCSS('text-overflow', 'ellipsis');
-    // 소개는 한 줄 말줄임 — 전문은 상세 시트에.
-    await expect(popup.getByTestId('feature-popup-overview')).toHaveCSS(
-      'text-overflow',
-      'ellipsis',
-    );
-    // 옛 팝업(이름·분류 + 전폭 버튼 두 줄, 약 200×170)과 같은 크기대.
+    await expect(info.getByTestId('feature-popup-overview')).toHaveText(OVERVIEW);
+    await page.getByTestId('feature-popup-info-dialog-close').click();
+    await expect(info).toBeHidden();
     const size = await recordPopupSize(page, 'desktop-explore');
-    expect(size.width).toBeLessThanOrEqual(240);
-    expect(size.height).toBeLessThanOrEqual(190);
+    expect(size.width).toBeLessThanOrEqual(272);
+    expect(size.height).toBeLessThanOrEqual(272);
 
     await popup.getByTestId('feature-map-detail-open').click();
     const sheet = page.getByTestId('feature-detail-modal');
@@ -458,15 +487,16 @@ test.describe('컴팩트 팝업·날씨 — 지도 팝업', () => {
     await expect(card.getByTestId('feature-popup-address')).toContainText('강원 춘천시 중앙로 12');
     await expect(card.getByRole('img', { name: /^현재 기온 6°C/ })).toBeVisible();
     const add = card.getByRole('button', { name: '일정에 추가' });
-    await expect(add).toHaveText('추가');
+    await expect(add).toHaveAccessibleName('일정에 추가');
     const addBox = (await add.boundingBox())!;
     const detailBox = (await card.getByTestId('trip-map-detail-open').boundingBox())!;
     // 두 버튼은 한 줄에 — 옛 팝업의 전폭 버튼 두 줄이 아니다.
     expect(Math.abs(addBox.y - detailBox.y)).toBeLessThan(2);
-    expect(addBox.width).toBeLessThan(detailBox.width);
+    expect(addBox.width).toBe(44);
+    expect(detailBox.width).toBe(44);
     const size = await recordPopupSize(page, 'desktop-trip');
-    expect(size.width).toBeLessThanOrEqual(240);
-    expect(size.height).toBeLessThanOrEqual(190);
+    expect(size.width).toBeLessThanOrEqual(272);
+    expect(size.height).toBeLessThanOrEqual(272);
     await card.getByTestId('trip-map-detail-open').click();
     await expect(page.getByTestId('feature-detail-modal')).toBeVisible();
   });
@@ -488,15 +518,19 @@ test.describe('컴팩트 팝업·날씨 — 지도 팝업', () => {
     await expect(popup).toBeVisible();
     await expect(page.getByTestId('feature-detail-modal')).toHaveCount(0);
     await expect(popup.getByTestId('feature-popup-address')).toBeVisible();
-    const license = popup.getByTestId('feature-popup-license');
+    await popup.getByTestId('feature-popup-info').click();
+    const info = page.getByTestId('feature-popup-info-dialog');
+    const license = info.getByTestId('feature-popup-license');
     await expect(license).toHaveText(/공공누리 제1유형: 출처표시/);
     const box = (await popup.boundingBox())!;
     const licenseBox = (await license.boundingBox())!;
-    expect(licenseBox.x + licenseBox.width).toBeLessThanOrEqual(box.x + box.width);
+    expect(licenseBox.x + licenseBox.width).toBeLessThanOrEqual(390);
+    await page.getByTestId('feature-popup-info-dialog-close').click();
+    await expect(info).toBeHidden();
     expect(box.x).toBeGreaterThanOrEqual(0);
     expect(box.x + box.width).toBeLessThanOrEqual(390);
     const size = await recordPopupSize(page, 'mobile-explore');
-    expect(size.width).toBeLessThanOrEqual(240);
+    expect(size.width).toBeLessThanOrEqual(272);
     expect(await page.evaluate(() => document.scrollingElement!.scrollWidth)).toBeLessThanOrEqual(
       390,
     );
