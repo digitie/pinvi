@@ -429,6 +429,21 @@ body {
 .pinvi-mobile-preview .pinvi-preview-actions {
   padding-bottom: 0.375rem;
 }
+/* 작은 지도에서는 두 동작 줄을 각각 44px로 유지한다. */
+.pinvi-short-preview .pinvi-preview-header > p {
+  -webkit-line-clamp: 1;
+}
+.pinvi-short-preview .pinvi-preview-actions {
+  margin-top: 0;
+  padding-bottom: 0;
+}
+.pinvi-mobile-preview .pinvi-preview-actions > :first-child {
+  flex-wrap: nowrap;
+}
+.pinvi-mobile-preview .pinvi-preview-actions [role='img'] {
+  overflow: hidden;
+  white-space: nowrap;
+}
 
 /* #700: vworld-map-web Marker는 클릭한 마커에 전역 카운터 z-index(1001부터 계속 증가)를 inline으로 준다.
    마커는 canvas container 안, popup은 그 형제라 둘이 같은 쌓임 맥락에서 겨뤄 클릭했던 이웃 마커가 열린

@@ -45,6 +45,7 @@ const NO_FAILED: ReadonlySet<string> = new Set();
 export interface FeaturePopupCardProps {
   /** 상세가 오기 전·실패 때 보이는 이름(마커 제목). */
   name: string;
+  savedTitle?: string;
   /** 상세가 오기 전 보이는 분류(목록 응답의 category_label). */
   categoryLabel?: string | null;
   /** 상세 카드(`GET /features/{id}/detail-card`) — 오면 미리보기 줄을 채운다. */
@@ -471,6 +472,7 @@ function PopupInfo({
 /** 사진과 핵심 정보는 바로 보이고, 원본·출처와 소개 전문은 사진 옆 정보 버튼으로 연다. */
 export function FeaturePopupCard({
   name,
+  savedTitle,
   categoryLabel = null,
   card = null,
   loading = false,
@@ -490,7 +492,7 @@ export function FeaturePopupCard({
   const [failedImages, setFailedImages] = useState<ReadonlySet<string>>(NO_FAILED);
   const { thumbnail, overview, attribution } = featurePopupMedia(card, failedImages);
 
-  const title = card?.name || name;
+  const title = savedTitle || card?.name || name;
   const category = card?.category_label ?? categoryLabel;
   const imageFailed = () => {
     if (thumbnail) setFailedImages((prev) => new Set(prev).add(thumbnail.image.url));

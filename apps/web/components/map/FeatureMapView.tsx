@@ -67,6 +67,7 @@ import { webLocationAdapter } from '@/lib/locationAdapter';
 import { getLocationConsentState } from '@/lib/locationConsent';
 import { EXPLORE_MARKER_SIZE, MARKER_Z_BASE, markerZIndex } from '@/lib/markerStacking';
 import { viewportSearchBias } from '@/lib/searchBias';
+import { bindMarkerTap } from '@/lib/markerTap';
 import { usePopupClearOfOverlays } from '@/lib/popupClearance';
 import { useAbortableLoad } from '@/lib/useAbortableLoad';
 import { usePlacePicker } from '@/components/map/usePlacePicker';
@@ -118,8 +119,10 @@ function bindUserInteraction(
   listener: (event?: { originalEvent?: unknown }) => void,
 ) {
   const events = ['dragstart', 'zoomstart', 'rotatestart', 'pitchstart'] as const;
+  const unbindTap = bindMarkerTap(map);
   for (const event of events) map.on(event, listener);
   return () => {
+    unbindTap();
     for (const event of events) map.off(event, listener);
   };
 }

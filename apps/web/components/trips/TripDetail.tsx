@@ -1555,7 +1555,14 @@ function useTripDetailModel({ tripId }: TripDetailProps) {
     setEditingPoiId,
     setManualPoiCoord,
     setManualPoiError,
-    setMobilePanelOpen,
+    toggleMobilePanel: () => {
+      if (previewPoiId != null) handleSelectPoi(null);
+      setMobilePanelOpen((open) => !open);
+    },
+    closeMobilePanel: () => {
+      setMobilePanelOpen(false);
+      setMobilePanelExpanded(false);
+    },
     setPanelScrollElement,
     setPanelScrollFocused,
     showRealtimeBackoffNotice,
@@ -1726,6 +1733,8 @@ function TripDetailSection2_0({ viewModel }: { viewModel: TripDetailView2Model }
     handleMarkerContextMenu,
     handleSelectPoi,
     handleViewportBboxChange,
+    mobilePanelOpen,
+    closeMobilePanel,
     mapPoints,
     mobileWebLayout,
     plannedFeatureIds,
@@ -1789,6 +1798,8 @@ function TripDetailSection2_0({ viewModel }: { viewModel: TripDetailView2Model }
         onCreatePoiAtCoordinate={handleCreatePoiAtCoordinate}
         showNavigationControls={!mobileWebLayout}
         onPreviewPoi={(id) => handleSelectPoi(id, true)}
+        mobilePanelOpen={mobileWebLayout && mobilePanelOpen}
+        onPreviewFeature={mobileWebLayout ? closeMobilePanel : undefined}
         poiPreview={preview}
         showSelectedPoiPopup={false}
         className="h-full"
@@ -1861,7 +1872,7 @@ function TripDetailView2Part0({ viewModel }: { viewModel: TripDetailView2Model }
     totalPoiCount,
     tripId,
     realtimeStatus,
-    setMobilePanelOpen,
+    toggleMobilePanel,
     mobilePanelOpen,
     showRealtimeBackoffNotice,
     addDayDisabledReason,
@@ -1899,7 +1910,7 @@ function TripDetailView2Part0({ viewModel }: { viewModel: TripDetailView2Model }
         )}
         <button
           type="button"
-          onClick={() => setMobilePanelOpen((open) => !open)}
+          onClick={toggleMobilePanel}
           aria-controls="trip-detail-panel"
           aria-expanded={mobilePanelOpen}
           aria-label={mobilePanelOpen ? '패널 닫기' : '패널 열기'}

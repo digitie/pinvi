@@ -120,6 +120,31 @@ describe('mobilePopupSlot', () => {
     }
   });
 
+  it('가로 640×320은 가운데 마커 양옆의 빈 공간을 쓴다', () => {
+    const short = rect(0, 56, 640, 264);
+    for (const overlays of [[], [rect(0, 64, 640, 100), rect(584, 180, 44, 44)]]) {
+      const slot = mobilePopupSlot(short, { x: 320, y: 188 }, width, overlays);
+      expect(slot.x + width <= 294 || slot.x >= 346).toBe(true);
+      expect(slot.height).toBeGreaterThanOrEqual(128);
+      expect(slot.y).toBeGreaterThanOrEqual(overlays.length ? 172 : 64);
+      expect(slot.y + slot.height).toBeLessThanOrEqual(312);
+    }
+  });
+
+  it('320×568에서 1px 이동으로 위아래가 뒤집히거나 칩과 위치 버튼을 덮지 않는다', () => {
+    const small = rect(0, 56, 320, 512);
+    const obstacles = [chips, rect(264, 428, 44, 44)];
+    const first = mobilePopupSlot(small, { x: 160, y: 312 }, width, obstacles);
+    const next = mobilePopupSlot(small, { x: 160, y: 313 }, width, obstacles, first.above);
+    expect(next.above).toBe(first.above);
+    expect(Math.abs(first.y - next.y)).toBeLessThanOrEqual(1);
+    for (const slot of [first, next]) {
+      const top = slot.above ? slot.y - slot.height : slot.y;
+      expect(top).toBeGreaterThanOrEqual(176);
+      expect(top + slot.height).toBeLessThanOrEqual(420);
+    }
+  });
+
   it('가로 화면에서 패널에 가려도 카드와 닫기는 여행 헤더 아래에 둔다', () => {
     const short = rect(0, 56, 640, 264);
     const slot = mobilePopupSlot(short, { x: 611, y: 187 }, width, [short]);

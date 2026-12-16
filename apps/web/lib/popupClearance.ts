@@ -123,16 +123,24 @@ function toRect(rect: DOMRect): Rect {
  * 지도 컨테이너 위에 보이는 오버레이(`[data-map-overlay]`) 상자. popup 자신과 popup 안의 요소, 크기 0인
  * 요소는 뺀다. 오버레이 안의 오버레이(레이어 패널 ⊂ 왼쪽 위 스택)는 바깥 것만 센다.
  */
-export function overlayRects(root: ParentNode, popup: Element): Rect[] {
-  const all = Array.from(root.querySelectorAll('[data-map-overlay]')).filter(
-    (el) => !popup.contains(el) && !el.contains(popup),
+function overlayElements(root: ParentNode, popup: Element) {
+  return Array.from(root.querySelectorAll('[data-map-overlay]')).filter(
+    (el) =>
+      !popup.contains(el) &&
+      !el.contains(popup) &&
+      !el.parentElement?.closest('[data-map-overlay]'),
   );
-  return all
-    .filter((el) => !all.some((other) => other !== el && other.contains(el)))
-    .flatMap((el) => {
-      const rect = el.getBoundingClientRect();
-      return rect.width > 0 && rect.height > 0 ? [toRect(rect)] : [];
-    });
+}
+
+function measureOverlays(elements: Element[]) {
+  return elements.flatMap((el) => {
+    const rect = el.getBoundingClientRect();
+    return rect.width > 0 && rect.height > 0 ? [toRect(rect)] : [];
+  });
+}
+
+export function overlayRects(root: ParentNode, popup: Element): Rect[] {
+  return measureOverlays(overlayElements(root, popup));
 }
 
 /** popup 하나에 허용하는 자동 이동 횟수 — 오버레이가 pan에 따라 커지는 이상한 경우에도 되풀이하지 않는다. */
@@ -141,31 +149,59 @@ const MAX_AUTO_PANS = 3;
 // 원형 마커의 누를 자리와 닫기·상세보기 두 줄을 남긴다.
 const MARKER_GAP = 26;
 const MIN_PREVIEW_HEIGHT = 128;
+const COMPACT_HEIGHT = 96;
 
 type Anchor = { x: number; y: number };
 
-/** 마커의 위·아래에서 카드가 들어갈 빈 구간을 찾는다. 화면 밖 마커도 같은 경계로 제한한다. */
-export function mobilePopupSlot(surface: Rect, anchor: Anchor, width: number, overlays: Rect[]) {
+/** 마커의 위·아래·양옆에서 카드가 들어갈 빈 구간을 찾는다. 화면 밖 마커도 같은 경계로 제한한다. */
+export function mobilePopupSlot(
+  surface: Rect,
+  anchor: Anchor,
+  width: number,
+  overlays: Rect[],
+  previousAbove?: boolean,
+) {
   const gap = POPUP_OVERLAY_GAP;
   const left = surface.left + gap;
   const right = Math.max(left, surface.right - width - gap);
   const top = surface.top + gap;
   const bottom = surface.bottom - gap;
   const center = Math.max(left, Math.min(right, anchor.x - width / 2));
-  const columns = new Set([center, left, right]);
+  const columns = new Set([
+    center,
+    left,
+    right,
+    anchor.x - MARKER_GAP - width,
+    anchor.x + MARKER_GAP,
+  ]);
   for (const box of overlays) {
     columns.add(box.left - gap - width);
     columns.add(box.right + gap);
   }
   const slots = [];
+  const sides = [];
+  const sorted = [...overlays].sort((a, b) => a.top - b.top);
+  let largest = { x: center, y: top, above: false, height: 0 };
   for (const x of columns) {
     if (x < left || x > right) continue;
-    const blocked = overlays
-      .filter((box) => box.left < x + width + gap && box.right + gap > x)
-      .sort((a, b) => a.top - b.top);
     let start = top;
-    for (const box of [...blocked, { top: bottom + gap, bottom }]) {
+    for (const box of [
+      ...sorted,
+      { left: -Infinity, right: Infinity, top: bottom + gap, bottom },
+    ]) {
+      if (box.left >= x + width + gap || box.right + gap <= x) continue;
       const end = Math.min(bottom, box.top - gap);
+      if (end - start > largest.height)
+        largest = { x, y: start, above: false, height: end - start };
+      const beside = x + width <= anchor.x - MARKER_GAP || x >= anchor.x + MARKER_GAP;
+      if (
+        beside &&
+        anchor.x >= left &&
+        anchor.x <= surface.right - gap &&
+        end - start >= COMPACT_HEIGHT
+      ) {
+        sides.push({ x, y: start, above: false, height: end - start });
+      }
       const above = Math.min(anchor.y - MARKER_GAP, end);
       const below = Math.max(anchor.y + MARKER_GAP, start);
       if (above > start) slots.push({ x, y: above, above: true, height: above - start });
@@ -173,17 +209,25 @@ export function mobilePopupSlot(surface: Rect, anchor: Anchor, width: number, ov
       start = Math.max(start, box.bottom + gap);
     }
   }
-  // 충분한 공간이 있으면 마커에서 멀리 떨어진 구간보다 가까운 쪽을 우선한다.
-  const usable = slots.filter((slot) => slot.height >= MIN_PREVIEW_HEIGHT);
+  // 두 줄을 놓을 수 있으면 직전 방향을 우대해 경계에서 작은 흔들림으로 뒤집히지 않게 한다.
+  const usable = slots.filter((slot) => slot.height >= COMPACT_HEIGHT);
+  // 가로 화면에서 위아래에 동작 두 줄만 겨우 들어가면 마커 옆의 넓은 칸을 쓴다.
+  if (sides.length && !usable.some((slot) => slot.height >= MIN_PREVIEW_HEIGHT)) {
+    const bestSide = sides.reduce((best, slot) => (slot.height > best.height ? slot : best));
+    if (bestSide.height >= MIN_PREVIEW_HEIGHT || !usable.length) return bestSide;
+  }
   if (usable.length) {
     const score = (s: (typeof usable)[number]) =>
-      Math.abs(s.y - anchor.y) + Math.abs(s.x - center) - Math.min(432, s.height);
-    return usable.sort((a, b) => score(a) - score(b))[0]!;
+      Math.abs(s.y - anchor.y) +
+      Math.abs(s.x - center) -
+      Math.min(432, s.height) -
+      (s.above === previousAbove ? 48 : 0);
+    return usable.reduce((best, slot) => (score(slot) < score(best) ? slot : best));
   }
-  // 가로 화면이나 펼친 패널로 빈 곳이 부족해도 닫기와 상세보기를 지도 안에 둔다.
-  const above = anchor.y > (top + bottom) / 2;
-  const room = above ? anchor.y - MARKER_GAP - top : bottom - anchor.y - MARKER_GAP;
-  const height = Math.min(bottom - top, Math.max(MIN_PREVIEW_HEIGHT, room));
+  // 마커 양쪽 공간을 합쳐야 하는 가로 화면에서도 검색·위치 버튼을 먼저 보존한다.
+  if (largest.height >= MIN_PREVIEW_HEIGHT) return largest;
+  const above = previousAbove ?? anchor.y > (top + bottom) / 2;
+  const height = Math.min(bottom - top, MIN_PREVIEW_HEIGHT);
   return { x: center, y: above ? top + height : bottom - height, above, height };
 }
 
@@ -200,49 +244,116 @@ function positionMobilePopup(
     .closest('[data-map-popup-boundary]')
     ?.querySelector('[data-map-popup-header]');
   let frame = 0;
+  let previousAbove: boolean | undefined;
+  let dirty = true;
+  let elements: Element[] = [];
+  const viewport = window.visualViewport;
+  const measure = () => {
+    const rect = container.getBoundingClientRect();
+    const left = viewport?.offsetLeft ?? 0;
+    const top = viewport?.offsetTop ?? 0;
+    const surface = {
+      left: Math.max(left, rect.left),
+      top: Math.max(top, rect.top, header?.getBoundingClientRect().bottom ?? 0),
+      right: Math.min(left + (viewport?.width ?? window.innerWidth), rect.right),
+      bottom: Math.min(top + (viewport?.height ?? window.innerHeight), rect.bottom),
+    };
+    return { rect, surface, overlays: measureOverlays(elements) };
+  };
+  let layout: ReturnType<typeof measure> | undefined;
+  const write = (key: string, value: string) => {
+    if (popup.style.getPropertyValue(key) !== value) popup.style.setProperty(key, value);
+  };
   const place = () => {
     frame = 0;
-    const rect = container.getBoundingClientRect();
-    const surface = {
-      left: Math.max(0, rect.left),
-      top: Math.max(0, rect.top, header?.getBoundingClientRect().bottom ?? 0),
-      right: Math.min(window.innerWidth, rect.right),
-      bottom: Math.min(window.innerHeight, rect.bottom),
-    };
+    if (dirty || !layout) {
+      layout = measure();
+      dirty = false;
+    }
+    const { rect, surface, overlays } = layout;
     const point = map.project(lngLat);
     const anchor = { x: point.x + rect.left, y: point.y + rect.top };
-    const width = Math.min(272, surface.right - surface.left - 48);
+    let width = Math.min(272, surface.right - surface.left - 48);
     if (width <= 0 || surface.bottom <= surface.top + 2 * POPUP_OVERLAY_GAP) return;
-    const slot = mobilePopupSlot(surface, anchor, width, overlayRects(root, popup));
-    const offset = slot.above ? 'translateY(-100%)' : '';
-    popup.style.setProperty(
+    let slot = mobilePopupSlot(surface, anchor, width, overlays, previousAbove);
+    // 폭 320에서도 오른쪽 내 위치 버튼 옆으로 들어가면 본문과 마커를 모두 남길 수 있다.
+    if (slot.height < MIN_PREVIEW_HEIGHT + 24 && width > 240) {
+      const narrow = mobilePopupSlot(surface, anchor, 240, overlays, previousAbove);
+      if (narrow.height > slot.height + 24) {
+        width = 240;
+        slot = narrow;
+      }
+    }
+    previousAbove = slot.above;
+    const offset = slot.above ? ' translateY(-100%)' : '';
+    write(
       '--preview-position',
-      `translate(${slot.x - rect.left}px, ${slot.y - rect.top}px) ${offset}`,
+      `translate(${slot.x - rect.left}px, ${slot.y - rect.top}px)${offset}`,
     );
-    popup.style.setProperty('--preview-width', width + 'px');
-    popup.style.setProperty('--preview-height', slot.height + 'px');
+    write('--preview-width', width + 'px');
+    write('--preview-height', slot.height + 'px');
+    popup.classList.toggle('pinvi-short-preview', slot.height < MIN_PREVIEW_HEIGHT);
     popup.classList.add('pinvi-mobile-preview');
   };
   const schedule = () => {
     if (!frame) frame = requestAnimationFrame(place);
   };
-  const observer = new ResizeObserver(schedule);
+  const invalidate = () => {
+    dirty = true;
+    schedule();
+  };
+  const observer = new ResizeObserver(invalidate);
   observer.observe(container);
   if (header) observer.observe(header);
-  root.querySelectorAll('[data-map-overlay]').forEach((element) => observer.observe(element));
+  const refresh = () => {
+    const next = overlayElements(root, popup);
+    for (const el of elements) if (!next.includes(el)) observer.unobserve(el);
+    for (const el of next) if (!elements.includes(el)) observer.observe(el);
+    elements = next;
+  };
+  refresh();
+  // 이동 뒤 비동기로 추가되는 상태 줄을 감시한다. 마커의 매 프레임 transform은 대상에서 뺀다.
+  const mutations = new MutationObserver((records) => {
+    if (
+      records.some(
+        ({ target }) =>
+          target instanceof Element &&
+          !popup.contains(target) &&
+          !target.closest('.maplibregl-canvas-container'),
+      )
+    ) {
+      refresh();
+      invalidate();
+    }
+  });
+  mutations.observe(root, {
+    subtree: true,
+    childList: true,
+    attributes: true,
+    attributeFilter: ['data-map-overlay'],
+  });
+  const onScroll = (event: Event) => {
+    if (event.target instanceof Node && popup.contains(event.target)) return;
+    invalidate();
+  };
   map.on('move', schedule);
   map.on('moveend', schedule);
-  window.addEventListener('resize', schedule);
-  window.addEventListener('scroll', schedule, true);
+  window.addEventListener('resize', invalidate);
+  window.addEventListener('scroll', onScroll, true);
+  viewport?.addEventListener('resize', invalidate);
+  viewport?.addEventListener('scroll', invalidate);
   place();
   return () => {
     if (frame) cancelAnimationFrame(frame);
     observer.disconnect();
+    mutations.disconnect();
     map.off('move', schedule);
     map.off('moveend', schedule);
-    window.removeEventListener('resize', schedule);
-    window.removeEventListener('scroll', schedule, true);
-    popup.classList.remove('pinvi-mobile-preview');
+    window.removeEventListener('resize', invalidate);
+    window.removeEventListener('scroll', onScroll, true);
+    viewport?.removeEventListener('resize', invalidate);
+    viewport?.removeEventListener('scroll', invalidate);
+    popup.classList.remove('pinvi-mobile-preview', 'pinvi-short-preview');
     for (const name of ['position', 'width', 'height'])
       popup.style.removeProperty('--preview-' + name);
   };
