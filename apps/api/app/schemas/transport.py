@@ -10,6 +10,7 @@ PG feature UUID와 **다른 이름공간**이다(ADR-076 D7) — POI 추가·`/f
 
 from __future__ import annotations
 
+import unicodedata
 from datetime import date
 from typing import Annotated, Any, Literal, get_args
 
@@ -307,8 +308,19 @@ class RestAreaFood(_Upstream):
         menus = info.data.get("menus", [])
         if not menus or not isinstance(value, list) or not info.data.get("menu_count"):
             return []
-        listed = {menu.name for menu in menus}
-        available = {menu.name for menu in menus if menu.price != 0}
+        # menu_count에는 0원 매장 안내도 포함된다. 가격 미상은 판매 후보로 유지한다.
+        listed: set[str] = set()
+        available: dict[str, str] = {}
+        for menu in menus:
+            official = menu.name.strip()
+            if not official:
+                continue
+            key = unicodedata.normalize("NFC", official)
+            listed.add(key)
+            if menu.price != 0:
+                available[key] = official
+        if not available:
+            return []
         ranked: dict[str, MenuRecommendation] = {}
         for item in value:
             if isinstance(item, MenuRecommendation):
@@ -316,17 +328,19 @@ class RestAreaFood(_Upstream):
             if not isinstance(item, dict) or item.keys() != {"name", "matched"}:
                 continue
             name, matched = item["name"], item["matched"]
-            if (
-                not isinstance(name, str)
-                or not name.strip()
-                or not name.isprintable()
-                or not isinstance(matched, bool)
-                or name in ranked
-                or (matched and name not in available)
-                or (not matched and (name in listed or len(name) > 200))
-            ):
+            if not isinstance(name, str) or not name.isprintable() or not isinstance(matched, bool):
                 continue
-            ranked[name] = MenuRecommendation(name=name, matched=matched)
+            name = name.strip()
+            key = unicodedata.normalize("NFC", name)
+            if not key or key in ranked:
+                continue
+            if matched:
+                if key not in available:
+                    continue
+                name = available[key]
+            elif key in listed or len(name) > 200:
+                continue
+            ranked[key] = MenuRecommendation(name=name, matched=matched)
             if len(ranked) == 3:
                 break
         return list(ranked.values())

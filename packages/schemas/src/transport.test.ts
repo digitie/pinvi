@@ -149,6 +149,72 @@ describe('RestAreaFoodSchema', () => {
     expect(getUnmatchedMenuNames({ ...mixed, menus: [] })).toEqual([]);
   });
 
+  it('0원 안내만 있으면 원본을 남기고 미확인 추천까지 비운다', () => {
+    const raw = {
+      ...food,
+      menu_count: 1,
+      menus: [{ name: '매장 안내', price: 0, tags: [] }],
+      menu_recommendations: [
+        { name: '군밤', matched: false },
+        { name: '매장 안내', matched: true },
+      ],
+      recommended_menus: ['매장 안내'],
+    };
+    const direct = { ...RestAreaFoodSchema.parse(food), ...raw };
+    expect(getUnmatchedMenuNames(direct)).toEqual([]);
+    expect(getRecommendedMenuNames(direct)).toEqual([]);
+    const parsed = RestAreaFoodSchema.parse(raw);
+    expect(parsed.menus).toEqual(raw.menus);
+    expect(parsed.menu_recommendations).toEqual([]);
+    expect(parsed.recommended_menus).toEqual([]);
+  });
+
+  it('NFC로 안내와 판매명을 대조하고 같은 이름의 판매 행 표기를 보존한다', () => {
+    const official = '우동'.normalize('NFD');
+    const menus = [
+      { name: '매장 안내', price: 0, tags: [] },
+      { name: '우동', price: 0, tags: [] },
+      { name: official, price: null, tags: [] },
+    ];
+    const direct = {
+      ...RestAreaFoodSchema.parse(food),
+      menus,
+      menu_recommendations: [
+        { name: '매장 안내'.normalize('NFD'), matched: false },
+        { name: '우동', matched: false },
+        { name: '우동', matched: true },
+      ],
+    };
+    expect(getUnmatchedMenuNames(direct)).toEqual([]);
+    expect(getRecommendedMenuNames(direct)).toEqual([official]);
+    expect(RestAreaFoodSchema.parse(direct).menu_recommendations).toEqual([
+      { name: official, matched: true },
+    ]);
+    const legacy = RestAreaFoodSchema.parse({
+      ...food,
+      menus,
+      recommended_menus: ['우동', official, '매장 안내'.normalize('NFD')],
+    });
+    expect(legacy.recommended_menus).toEqual([official]);
+  });
+
+  it('한글 조합 방식이 다른 중복 추천은 첫 순서에 한 번만 남긴다', () => {
+    const parsed = RestAreaFoodSchema.parse({
+      ...food,
+      menu_recommendations: [
+        { name: '군밤', matched: false },
+        { name: '군밤'.normalize('NFD'), matched: false },
+        { name: '국밥'.normalize('NFD'), matched: true },
+      ],
+    });
+    expect(parsed.menu_recommendations).toEqual([
+      { name: '군밤', matched: false },
+      { name: '국밥', matched: true },
+    ]);
+    expect(getUnmatchedMenuNames(parsed)).toEqual(['군밤']);
+    expect(parsed.recommended_menus).toEqual(['국밥']);
+  });
+
   it('기존 응답은 빈 추천 목록으로 읽고 세 개를 넘는 응답은 거부한다', () => {
     expect(RestAreaFoodSchema.parse(food).recommended_menus).toEqual([]);
     expect(

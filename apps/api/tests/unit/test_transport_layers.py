@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import copy
 import json
+import unicodedata
 from collections.abc import Callable
 from datetime import datetime
 from typing import Any
@@ -19,7 +20,7 @@ from app.clients.kor_travel_map_transport import KorTravelMapTransportClient
 from app.core.config import settings
 from app.core.deps import get_current_user_id, get_db
 from app.core.time import KST
-from app.schemas.transport import FuelStationItem, RestAreaItem
+from app.schemas.transport import FuelStationItem, RestAreaFood, RestAreaItem
 from app.services import transport_layers
 from tests import transport_map_fixtures as fx
 
@@ -997,3 +998,54 @@ async def test_separate_menu_recommendations(dataset: str) -> None:
     assert detail.food is not None
     assert detail.food.model_dump()["menu_recommendations"] == expected
     assert detail.food.recommended_menus == [name]
+
+
+@pytest.mark.parametrize("dataset", ["rest-areas", "fuel-stations"])
+def test_menu_guidance_only_hides_even_web_picks(dataset: str) -> None:
+    data = fx.detail_body(dataset)["data"]
+    raw = data["food"] if dataset == "rest-areas" else data["rest_area_food"]["rest_area"]
+    raw.update(
+        menu_count=1,
+        menus=[{"name": "매장 안내", "price": 0}],
+        menu_recommendations=[
+            {"name": "군밤", "matched": False},
+            {"name": "매장 안내", "matched": True},
+        ],
+        recommended_menus=["매장 안내"],
+    )
+    food = transport_layers._food("rest_area" if dataset == "rest-areas" else "fuel_station", data)
+    assert food is not None and food.menus[0].price == 0
+    assert food.menu_recommendations == []
+    assert food.recommended_menus == []
+
+
+def test_menu_guidance_and_picks_use_nfc_keys_and_keep_official_names() -> None:
+    raw = fx.detail_body("rest-areas")["data"]["food"]
+    official = unicodedata.normalize("NFD", "우동")
+    raw["menus"] = [
+        {"name": "매장 안내", "price": 0},
+        {"name": "우동", "price": 0},
+        {"name": official, "price": None},
+        {"name": "국밥", "price": 7000},
+    ]
+    raw["menu_recommendations"] = [
+        {"name": unicodedata.normalize("NFD", "매장 안내"), "matched": False},
+        {"name": "우동", "matched": False},
+        {"name": "우동", "matched": True},
+        {"name": official, "matched": True},
+        {"name": "군밤", "matched": False},
+        {"name": unicodedata.normalize("NFD", "군밤"), "matched": False},
+        {"name": unicodedata.normalize("NFD", "국밥"), "matched": True},
+    ]
+    food = RestAreaFood.model_validate(raw)
+    assert food.model_dump()["menu_recommendations"] == [
+        {"name": official, "matched": True},
+        {"name": "군밤", "matched": False},
+        {"name": "국밥", "matched": True},
+    ]
+    assert food.recommended_menus == [official, "국밥"]
+    raw["recommended_menus"] = ["우동", official, unicodedata.normalize("NFD", "매장 안내")]
+    raw["menu_recommendations"] = []
+    assert RestAreaFood.model_validate(raw).recommended_menus == []
+    del raw["menu_recommendations"]
+    assert RestAreaFood.model_validate(raw).recommended_menus == [official]
