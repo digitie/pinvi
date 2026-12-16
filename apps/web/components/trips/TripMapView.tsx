@@ -223,6 +223,35 @@ export function TripMapView(...args: Parameters<typeof useTripMapViewModel>) {
   return null;
 }
 
+function useTripFeatureSelection({
+  selectedPoiId,
+  mobilePanelOpen,
+  hiddenFeatureIds,
+}: Pick<TripMapViewProps, 'selectedPoiId' | 'mobilePanelOpen' | 'hiddenFeatureIds'>) {
+  const [selectedFeature, setSelectedFeature] = useState<FeatureSummary | null>(null);
+
+  // 여행 장소를 고르면 지도 feature 선택(팝업)을 닫는다 — 두 팝업이 함께 뜨지 않게.
+  const [previousSelectedPoiId, setPreviousSelectedPoiId] = useState(selectedPoiId);
+  if (previousSelectedPoiId !== selectedPoiId) {
+    setPreviousSelectedPoiId(selectedPoiId);
+    if (selectedPoiId != null && selectedFeature) setSelectedFeature(null);
+  }
+
+  // 패널을 다시 열면 그 뒤에 남은 주변 장소를 해제한다. 지도 이동은 선택을 바꾸지 않는다.
+  if (mobilePanelOpen && selectedFeature) setSelectedFeature(null);
+
+  // hiddenFeatureIds가 바뀌어 현재 선택된 feature가 숨겨지면 선택을 해제한다.
+  const [prevHiddenFeatureIds, setPrevHiddenFeatureIds] = useState(hiddenFeatureIds);
+  if (hiddenFeatureIds !== prevHiddenFeatureIds) {
+    setPrevHiddenFeatureIds(hiddenFeatureIds);
+    if (selectedFeature && hiddenFeatureIds?.has(selectedFeature.feature_id)) {
+      setSelectedFeature(null);
+    }
+  }
+
+  return { selectedFeature, setSelectedFeature };
+}
+
 function useTripMapViewModel({
   apiKey = '',
   points,
@@ -278,7 +307,11 @@ function useTripMapViewModel({
   const longPressCreatedAtRef = useRef(0);
   const [features, setFeatures] = useState<FeatureSummary[]>([]);
   const [featureClusters, setFeatureClusters] = useState<FeatureCluster[]>([]);
-  const [selectedFeature, setSelectedFeature] = useState<FeatureSummary | null>(null);
+  const { selectedFeature, setSelectedFeature } = useTripFeatureSelection({
+    selectedPoiId,
+    mobilePanelOpen,
+    hiddenFeatureIds,
+  });
   // F5: feature 상세 풀스크린 모달(weather 제외).
   const [detailFeatureId, setDetailFeatureId] = useState<string | null>(null);
   const mobileLayout = useMobileWebLayout();
@@ -324,16 +357,6 @@ function useTripMapViewModel({
   // 마지막으로 보낸(또는 받은) 조회의 키(zoom·bbox·실효 쿼리). 같은 화면·같은 칩이면 다시 부르지 않는다 — 맞춤이 낸
   // moveend·zoomend가 같은 범위를 거듭 부르거나, 오버레이 크기 변화가 조회를 되풀이하지 않게.
   const lastFeatureKeyRef = useRef<string | null>(null);
-  // 여행 장소를 고르면 지도 feature 선택(팝업)을 닫는다 — 두 팝업이 함께 뜨지 않게.
-  const [previousSelectedPoiId, setPreviousSelectedPoiId] = useState(selectedPoiId);
-  if (previousSelectedPoiId !== selectedPoiId) {
-    setPreviousSelectedPoiId(selectedPoiId);
-    if (selectedPoiId != null && selectedFeature) setSelectedFeature(null);
-  }
-
-  // 패널을 다시 열면 그 뒤에 남은 주변 장소를 해제한다. 지도 이동은 선택을 바꾸지 않는다.
-  if (mobilePanelOpen && selectedFeature) setSelectedFeature(null);
-
   // 여행 상세 지도는 가로로 돌린 휴대폰에서도 실제 열 높이를 따른다.
   const mapMinHeightClassName = chrome === 'flush' ? 'min-h-0' : 'min-h-[360px]';
   const surfaceClassName =
@@ -661,7 +684,7 @@ function useTripMapViewModel({
       if (featureDebounceRef.current) clearTimeout(featureDebounceRef.current);
       void fetchFeaturesInBounds(map);
     },
-    [fetchFeaturesInBounds, showFeatures],
+    [fetchFeaturesInBounds, showFeatures, setSelectedFeature],
   );
   /** 오류 줄의 "다시 불러오기" — 같은 범위라도 다시 부른다. */
   const retryFeatures = useCallback(() => {
@@ -760,7 +783,7 @@ function useTripMapViewModel({
       );
       map.flyTo({ center: lngLat, zoom: clusterFlyZoom(map.getZoom(), expansionZoom) });
     },
-    [beginClusterZoom, notifyUserMove, showFeatures],
+    [beginClusterZoom, notifyUserMove, showFeatures, setSelectedFeature],
   );
 
   const selected = useMemo(
@@ -770,15 +793,6 @@ function useTripMapViewModel({
   const selectedResolutionNotice = selected
     ? featureResolutionNotice(selected.featureResolutionState)
     : null;
-
-  // hiddenFeatureIds가 바뀌어 현재 선택된 feature가 숨겨지면 선택을 해제한다.
-  const [prevHiddenFeatureIds, setPrevHiddenFeatureIds] = useState(hiddenFeatureIds);
-  if (hiddenFeatureIds !== prevHiddenFeatureIds) {
-    setPrevHiddenFeatureIds(hiddenFeatureIds);
-    if (selectedFeature && hiddenFeatureIds?.has(selectedFeature.feature_id)) {
-      setSelectedFeature(null);
-    }
-  }
 
   // 외부에서 POI 를 선택하면 해당 위치로 이동. 고른 장소·포커스 요청이 그대로인 재실행(장소 목록을 다시 받아
   // `selected` 참조만 바뀜, 일자를 숨겼다 다시 보여 고른 장소가 지도 목록에서 잠깐 빠졌다 돌아옴)은 사용자 선택이
@@ -901,7 +915,7 @@ function useTripMapViewModel({
       if (poiPreview) onSelectPoi?.(null);
       openTransportDetailRaw(target);
     },
-    [openTransportDetailRaw, onSelectPoi, poiPreview],
+    [openTransportDetailRaw, onSelectPoi, poiPreview, setSelectedFeature],
   );
 
   return {

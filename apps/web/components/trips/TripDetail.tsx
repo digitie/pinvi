@@ -1748,9 +1748,6 @@ function TripDetailSection2_0({ viewModel }: { viewModel: TripDetailView2Model }
     previewPoiId,
   } = viewModel;
   const preview = selectedPoi && previewPoiId === selectedPoi.poi_id ? selectedPoi : null;
-  const selectedPoint = selectedPoi
-    ? (mapPoints.find((point) => point.poiId === selectedPoi.poi_id) ?? null)
-    : null;
   return (
     <section
       id="trip-map-canvas"
@@ -1805,36 +1802,7 @@ function TripDetailSection2_0({ viewModel }: { viewModel: TripDetailView2Model }
         className="h-full"
         chrome="flush"
       />
-      {selectedPoi && !preview && (
-        // 상세보기 또는 목록 행을 고르면 장소 정보 패널 — 데스크톱은 지도 오른쪽 위, 모바일은 지도 아래쪽.
-        // 모바일 패널은 지도 맞춤의 아래 영역(`data-map-fit-bottom`)이다 — 목록에서 고른 장소를 가운데로 옮길 때
-        // 패널 위로 보이는 지도의 가운데에 둔다(패널 밑에 숨지 않게).
-        <div
-          className={
-            mobileWebLayout
-              ? 'absolute inset-x-2 bottom-16 z-10 flex max-h-[55%] flex-col'
-              : // 오른쪽 위 확대/축소 컨트롤 아래에 둔다(컨트롤을 가리지 않게). 왼쪽 위 칩 줄(아래 끝 112px)이 좁은 창에서
-                // 이 열까지 닿아도 맞닿지 않게 그보다 16px 아래에서 시작한다.
-                'absolute right-3 top-32 z-10 flex max-h-[calc(100%-9rem)] w-[min(360px,calc(100%-1.5rem))] flex-col md:right-4'
-          }
-          data-map-fit-bottom={mobileWebLayout ? '' : undefined}
-          // 모바일: "내 위치" 버튼이 이 패널 위로 올라간다(가려지지 않게, `useLiftAboveObstacle`).
-          data-map-location-avoid={mobileWebLayout ? '' : undefined}
-        >
-          <PlaceInfoPanel
-            key={selectedPoi.poi_id}
-            tripId={tripId}
-            poi={selectedPoi}
-            coord={
-              selectedPoint
-                ? { lon: selectedPoint.lon, lat: selectedPoint.lat }
-                : extractCoord(selectedPoi.feature)
-            }
-            onClose={() => handleSelectPoi(null)}
-            className="min-h-0 overflow-y-auto"
-          />
-        </div>
-      )}
+      {!preview && <TripMapPlaceInfo viewModel={viewModel} />}
       <div
         data-testid="trip-map-stats"
         data-map-fit-bottom=""
@@ -1862,6 +1830,42 @@ function TripDetailSection2_0({ viewModel }: { viewModel: TripDetailView2Model }
         )}
       </div>
     </section>
+  );
+}
+
+function TripMapPlaceInfo({ viewModel }: { viewModel: TripDetailView2Model }) {
+  const { selectedPoi, mapPoints, mobileWebLayout, tripId, handleSelectPoi } = viewModel;
+  if (!selectedPoi) return null;
+  const selectedPoint = mapPoints.find((point) => point.poiId === selectedPoi.poi_id);
+  return (
+    // 상세보기 또는 목록 행을 고르면 장소 정보 패널 — 데스크톱은 지도 오른쪽 위, 모바일은 지도 아래쪽.
+    // 모바일 패널은 지도 맞춤의 아래 영역(`data-map-fit-bottom`)이다 — 목록에서 고른 장소를 가운데로 옮길 때
+    // 패널 위로 보이는 지도의 가운데에 둔다(패널 밑에 숨지 않게).
+    <div
+      className={
+        mobileWebLayout
+          ? 'absolute inset-x-2 bottom-16 z-10 flex max-h-[55%] flex-col'
+          : // 오른쪽 위 확대/축소 컨트롤 아래에 둔다(컨트롤을 가리지 않게). 왼쪽 위 칩 줄(아래 끝 112px)이 좁은 창에서
+            // 이 열까지 닿아도 맞닿지 않게 그보다 16px 아래에서 시작한다.
+            'absolute right-3 top-32 z-10 flex max-h-[calc(100%-9rem)] w-[min(360px,calc(100%-1.5rem))] flex-col md:right-4'
+      }
+      data-map-fit-bottom={mobileWebLayout ? '' : undefined}
+      // 모바일: "내 위치" 버튼이 이 패널 위로 올라간다(가려지지 않게, `useLiftAboveObstacle`).
+      data-map-location-avoid={mobileWebLayout ? '' : undefined}
+    >
+      <PlaceInfoPanel
+        key={selectedPoi.poi_id}
+        tripId={tripId}
+        poi={selectedPoi}
+        coord={
+          selectedPoint
+            ? { lon: selectedPoint.lon, lat: selectedPoint.lat }
+            : extractCoord(selectedPoi.feature)
+        }
+        onClose={() => handleSelectPoi(null)}
+        className="min-h-0 overflow-y-auto"
+      />
+    </div>
   );
 }
 

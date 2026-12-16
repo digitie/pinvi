@@ -794,31 +794,41 @@ test.describe('컴팩트 팝업·날씨 — 작은 여행 지도', () => {
     await expect(card).toHaveCount(0);
   });
 
-  test('640×320 가로 화면에서 마커 옆에 열고 재탭한 뒤 상세보기를 누른다', async ({
-    page,
-  }, testInfo) => {
-    await page.setViewportSize({ width: 640, height: 320 });
-    await page.goto(`/trips/${tripId}`);
-    await closeMobileTripPanel(page);
-    const dot = page.locator('.trip-map-marker').getByTestId('circle-place-marker-dot').last();
-    await moveMarker(page, dot, 320, 188);
-    await dot.tap();
-    const card = page.getByTestId('trip-map-popup-card');
-    await expect(card).toHaveAttribute('data-loaded', 'true');
-    await previewActions(page, 'trip-map');
-    const position = await markerCenter(dot);
-    expect(position.y).toBe(188);
-    const before = await stationaryMarker(dot);
-    expect(before).not.toBeNull();
-    const box = (await card.boundingBox())!;
-    expect(box.x + box.width <= position.x - 24 || box.x >= position.x + 24).toBe(true);
-    await dot.tap();
-    await previewActions(page, 'trip-map');
-    expect(await stationaryMarker(dot)).toEqual(before);
-    await page.screenshot({ path: testInfo.outputPath('trip-landscape-640x320.png') });
-    await page.getByTestId('trip-map-detail-open').tap();
-    await expect(page.getByTestId('place-info-panel')).toBeVisible();
-  });
+  // 같은 높이에서 272px 카드는 마커를 덮고 240px 카드만 왼쪽에 들어가는 두 경계도 확인한다.
+  for (const { width, x, y, cardWidth } of [
+    { width: 640, x: 320, y: 188, cardWidth: 272 },
+    { width: 640, x: 290, y: 198, cardWidth: 240 },
+    { width: 568, x: 284, y: 204, cardWidth: 240 },
+  ]) {
+    test(`${width}×320 가로 화면에서 마커 (${x}, ${y}) 옆에 열고 재탭한 뒤 상세보기를 누른다`, async ({
+      page,
+    }, testInfo) => {
+      await page.setViewportSize({ width, height: 320 });
+      await page.goto(`/trips/${tripId}`);
+      await closeMobileTripPanel(page);
+      const dot = page.locator('.trip-map-marker').getByTestId('circle-place-marker-dot').last();
+      await moveMarker(page, dot, x, y);
+      await dot.tap();
+      const card = page.getByTestId('trip-map-popup-card');
+      await expect(card).toHaveAttribute('data-loaded', 'true');
+      await previewActions(page, 'trip-map');
+      const position = await markerCenter(dot);
+      expect(position.y).toBe(y);
+      const before = await stationaryMarker(dot);
+      expect(before).not.toBeNull();
+      const box = (await card.boundingBox())!;
+      expect(box.width).toBe(cardWidth);
+      expect(box.x + box.width <= position.x - 24 || box.x >= position.x + 24).toBe(true);
+      await dot.tap();
+      await previewActions(page, 'trip-map');
+      expect(await stationaryMarker(dot)).toEqual(before);
+      await page.screenshot({
+        path: testInfo.outputPath(`trip-landscape-${width}x320-${x}-${y}.png`),
+      });
+      await page.getByTestId('trip-map-detail-open').tap();
+      await expect(page.getByTestId('place-info-panel')).toBeVisible();
+    });
+  }
 });
 
 test.describe('컴팩트 팝업·날씨 — 실제 터치 이동', () => {

@@ -231,6 +231,15 @@ export function mobilePopupSlot(
   return { x: center, y: above ? top + height : bottom - height, above, height };
 }
 
+function coversMarker(slot: ReturnType<typeof mobilePopupSlot>, width: number, anchor: Anchor) {
+  const top = slot.above ? slot.y - slot.height : slot.y;
+  return overlaps(
+    { left: slot.x, right: slot.x + width, top, bottom: top + slot.height },
+    { left: anchor.x, right: anchor.x, top: anchor.y, bottom: anchor.y },
+    MARKER_GAP,
+  );
+}
+
 /** MapLibre의 좌표와 카메라는 그대로 두고 모바일 미리보기의 화면 위치만 갱신한다. */
 function positionMobilePopup(
   map: MapLibreMap,
@@ -246,7 +255,7 @@ function positionMobilePopup(
   let frame = 0;
   let previousAbove: boolean | undefined;
   let dirty = true;
-  let elements: Element[] = [];
+  let elements = new Set<Element>();
   const viewport = window.visualViewport;
   const measure = () => {
     const rect = container.getBoundingClientRect();
@@ -258,7 +267,7 @@ function positionMobilePopup(
       right: Math.min(left + (viewport?.width ?? window.innerWidth), rect.right),
       bottom: Math.min(top + (viewport?.height ?? window.innerHeight), rect.bottom),
     };
-    return { rect, surface, overlays: measureOverlays(elements) };
+    return { rect, surface, overlays: measureOverlays([...elements]) };
   };
   let layout: ReturnType<typeof measure> | undefined;
   const write = (key: string, value: string) => {
@@ -276,10 +285,12 @@ function positionMobilePopup(
     let width = Math.min(272, surface.right - surface.left - 48);
     if (width <= 0 || surface.bottom <= surface.top + 2 * POPUP_OVERLAY_GAP) return;
     let slot = mobilePopupSlot(surface, anchor, width, overlays, previousAbove);
-    // 폭 320에서도 오른쪽 내 위치 버튼 옆으로 들어가면 본문과 마커를 모두 남길 수 있다.
-    if (slot.height < MIN_PREVIEW_HEIGHT + 24 && width > 240) {
+    // 재탭할 자리가 먼저다. 두 후보의 가림 여부가 같을 때만 본문 한 줄의 높이 차이를 따진다.
+    const covered = coversMarker(slot, width, anchor);
+    if (width > 240 && (covered || slot.height < MIN_PREVIEW_HEIGHT + 24)) {
       const narrow = mobilePopupSlot(surface, anchor, 240, overlays, previousAbove);
-      if (narrow.height > slot.height + 24) {
+      const narrowCovered = coversMarker(narrow, 240, anchor);
+      if (covered !== narrowCovered ? !narrowCovered : narrow.height > slot.height + 24) {
         width = 240;
         slot = narrow;
       }
@@ -306,9 +317,9 @@ function positionMobilePopup(
   observer.observe(container);
   if (header) observer.observe(header);
   const refresh = () => {
-    const next = overlayElements(root, popup);
-    for (const el of elements) if (!next.includes(el)) observer.unobserve(el);
-    for (const el of next) if (!elements.includes(el)) observer.observe(el);
+    const next = new Set(overlayElements(root, popup));
+    for (const el of elements) if (!next.has(el)) observer.unobserve(el);
+    for (const el of next) if (!elements.has(el)) observer.observe(el);
     elements = next;
   };
   refresh();
