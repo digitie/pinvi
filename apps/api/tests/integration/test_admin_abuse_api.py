@@ -43,6 +43,7 @@ async def _seed_bucket(
     limit_name: str,
     raw_key: str,
     count: int,
+    window_start: datetime | None = None,
 ) -> str:
     now = datetime.now(UTC)
     bucket_hash = rate_limit_bucket_hash(limit_name, raw_key)
@@ -50,7 +51,8 @@ async def _seed_bucket(
         db.add(
             RateLimitBucket(
                 bucket_hash=bucket_hash,
-                window_start=now.replace(second=0, microsecond=0),
+                # 분 경계를 지나도 요청과 같은 버킷을 쓴다. 만료와 갱신 시각은 실제 시계를 따른다.
+                window_start=window_start or now.replace(second=0, microsecond=0),
                 limit_name=limit_name,
                 count=count,
                 expires_at=now + timedelta(minutes=2),
@@ -179,7 +181,7 @@ async def test_block_override_is_enforced_by_rate_limit_middleware(
     assert blocked.json()["error"]["code"] == "RATE_LIMIT_BLOCKED"
 
 
-def _freeze_limiter_window(monkeypatch: pytest.MonkeyPatch) -> None:
+def _freeze_limiter_window(monkeypatch: pytest.MonkeyPatch) -> datetime:
     import app.middleware.rate_limit as middleware
 
     fixed = datetime.now(UTC).replace(second=10, microsecond=0)
@@ -190,6 +192,7 @@ def _freeze_limiter_window(monkeypatch: pytest.MonkeyPatch) -> None:
             return fixed
 
     monkeypatch.setattr(middleware, "datetime", Clock)
+    return fixed.replace(second=0)
 
 
 async def _user_override(
@@ -269,7 +272,7 @@ async def test_configured_user_blocked_wins_both_creation_orders(
 ) -> None:
     from app.core.config import settings
 
-    _freeze_limiter_window(monkeypatch)
+    window_start = _freeze_limiter_window(monkeypatch)
 
     admin_id = await _create_user(
         session_factory, email="order-admin@example.com", roles=["user", "admin"]
@@ -300,7 +303,11 @@ async def test_configured_user_blocked_wins_both_creation_orders(
     summary = await client.get("/admin/abuse", cookies=auth_cookies(str(admin_id)))
     # Blocked attempts do not need a counter row; seed one to verify admin choice too.
     await _seed_bucket(
-        session_factory, limit_name="authenticated_default", raw_key="user:" + str(user_id), count=1
+        session_factory,
+        limit_name="authenticated_default",
+        raw_key="user:" + str(user_id),
+        count=1,
+        window_start=window_start,
     )
     summary = await client.get("/admin/abuse", cookies=auth_cookies(str(admin_id)))
     assert summary.status_code == 200
@@ -329,7 +336,7 @@ async def test_admin_counter_summary_uses_configured_cap(
 ) -> None:
     from app.core.config import settings
 
-    _freeze_limiter_window(monkeypatch)
+    window_start = _freeze_limiter_window(monkeypatch)
 
     admin_id = await _create_user(
         session_factory, email="summary-cap-admin@example.com", roles=["user", "admin"]
@@ -340,7 +347,11 @@ async def test_admin_counter_summary_uses_configured_cap(
         settings.__dict__, "pinvi_rate_limit_user_limit_overrides", {str(user_id): 4}
     )
     bucket_hash = await _seed_bucket(
-        session_factory, limit_name="authenticated_default", raw_key="user:" + str(user_id), count=5
+        session_factory,
+        limit_name="authenticated_default",
+        raw_key="user:" + str(user_id),
+        count=5,
+        window_start=window_start,
     )
     summary = await client.get("/admin/abuse", cookies=auth_cookies(str(admin_id)))
     assert summary.status_code == 200
