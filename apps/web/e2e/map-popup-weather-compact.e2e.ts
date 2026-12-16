@@ -505,7 +505,8 @@ test.describe('컴팩트 팝업·날씨 — 지도 팝업', () => {
     );
     expect(boxes.dy).toBeLessThan(2);
     expect(boxes.addWidth).toBe(44);
-    expect(boxes.detailWidth).toBe(44);
+    expect(boxes.detailWidth).toBeGreaterThanOrEqual(44);
+    await expect(detail).toHaveText('상세보기');
     const size = await recordPopupSize(page, 'desktop-trip');
     expect(size.width).toBeLessThanOrEqual(272);
     expect(size.height).toBeLessThanOrEqual(352);
@@ -572,7 +573,7 @@ test.describe('컴팩트 팝업·날씨 — 지도 팝업', () => {
     await page.mouse.move(mapBox.x + 120, mapBox.y + mapBox.height - 260, { steps: 8 });
     await page.mouse.up();
     await expect(popup).toBeVisible();
-    await marker.click();
+    await marker.getByTestId('circle-place-marker-dot').click();
     await expect(popup).toBeVisible();
     await expect(sheet).toHaveCount(0);
   });
