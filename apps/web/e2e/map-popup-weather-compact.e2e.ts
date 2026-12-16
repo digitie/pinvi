@@ -635,6 +635,7 @@ for (const viewport of [
   { width: 1440, height: 900, mobile: false },
   { width: 1024, height: 768, mobile: false },
   { width: 390, height: 844, mobile: true },
+  { width: 375, height: 820, mobile: true },
 ]) {
   test(`컴팩트 팝업·날씨 — 축소 팝업은 검색 줄·칩 줄·상태 오버레이를 덮지 않게 비켜 선다 (${viewport.width})`, async ({
     page,
@@ -680,7 +681,11 @@ for (const viewport of [
       .poll(
         async () => {
           const box = (await popup.boundingBox())!;
-          return (await overlayBoxes(page)).some((overlay) => overlaps(box, overlay));
+          return (
+            box.x < 0 ||
+            box.x + box.width > viewport.width ||
+            (await overlayBoxes(page)).some((overlay) => overlaps(box, overlay))
+          );
         },
         { timeout: 5_000 },
       )

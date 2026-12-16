@@ -74,6 +74,16 @@ export function popupClearanceShift(
   surface: Rect,
   gap = POPUP_OVERLAY_GAP,
 ): PanShift {
+  // 좁은 지도에서 MapLibre가 마커의 왼쪽 또는 오른쪽에 팝업을 붙이면 반대쪽이 잘릴 수 있다.
+  // 잘린 폭만큼 밀면 옆 앵커가 유지되거나 반대로 뒤집힌다. 마커를 가운데로 보내고 다음
+  // moveend에서 바뀐 앵커 기준으로 상단 오버레이와의 간격을 다시 확인한다.
+  const width = popup.right - popup.left;
+  const surfaceWidth = surface.right - surface.left;
+  if (width <= surfaceWidth && surfaceWidth < width * 2) {
+    const center = (surface.left + surface.right) / 2;
+    if (popup.left < surface.left - 0.5) return { dx: center - popup.right, dy: 0 };
+    if (popup.right > surface.right + 0.5) return { dx: center - popup.left, dy: 0 };
+  }
   const hits = overlays.filter((overlay) => overlaps(popup, overlay, gap));
   if (hits.length === 0) return NO_SHIFT;
 
