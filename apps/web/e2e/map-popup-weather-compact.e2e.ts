@@ -603,6 +603,114 @@ test.describe('컴팩트 팝업·날씨 — 지도 팝업', () => {
   });
 });
 
+/** 캔버스에 직접 닿는 지점을 고른다. 카드나 마커를 누르고 이동으로 오인하지 않는다. */
+async function canvasPoint(page: Page, dx = 0, dy = 0) {
+  return page.evaluate(
+    ({ dx, dy }) => {
+      const canvas = document.querySelector('.maplibregl-canvas')!;
+      const rect = canvas.getBoundingClientRect();
+      for (let y = rect.bottom - 96; y > rect.top; y -= 24) {
+        for (let x = rect.left + 20; x < rect.right; x += 24) {
+          if (x + dx < rect.left + 8 || x + dx > rect.right - 8 || y + dy < rect.top + 8) continue;
+          if (document.elementFromPoint(x, y) === canvas) return { x, y };
+        }
+      }
+      throw new Error('탭할 빈 지도 영역이 없습니다.');
+    },
+    { dx, dy },
+  );
+}
+
+async function touchPan(page: Page, dx: number, dy: number) {
+  const { x, y } = await canvasPoint(page, dx, dy);
+  const session = await page.context().newCDPSession(page);
+  try {
+    for (let i = 0; i <= 12; i++) {
+      await session.send('Input.dispatchTouchEvent', {
+        type: i ? 'touchMove' : 'touchStart',
+        touchPoints: [{ x: x + (dx * i) / 12, y: y + (dy * i) / 12 }],
+      });
+    }
+    // 관성 이동을 없애도록 손가락을 멈춘 다음 뗀다.
+    await page.waitForTimeout(180);
+    await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  } finally {
+    await session.detach();
+  }
+}
+
+test.describe('컴팩트 팝업·날씨 — 실제 터치 이동', () => {
+  test.use({ viewport: { width: 320, height: 640 }, isMobile: true, hasTouch: true });
+  for (const trip of [false, true]) {
+    test(`${trip ? '저장 여행' : '탐색'} 마커 재탭은 이동한 지도를 유지하고 닫기와 상세보기가 보인다`, async ({
+      page,
+    }) => {
+      canvasOnly();
+      await mockRoutes(page);
+      await page.goto(trip ? `/trips/${tripId}` : '/map');
+      if (trip) await closeMobileTripPanel(page);
+      const prefix = trip ? 'trip-map' : 'feature-map';
+      const dot = page
+        .locator(
+          trip
+            ? '.maplibregl-marker.trip-map-marker'
+            : `.explore-map-marker[data-interaction-id="feature:${EXPLORE_FEATURE.feature_id}"]`,
+        )
+        .getByTestId('circle-place-marker-dot')
+        .last();
+      const card = page.getByTestId(prefix + '-popup-card');
+      const close = card.getByTestId(prefix + '-popup-close');
+      const detail = card.getByTestId(prefix + '-detail-open');
+      await dot.tap({ timeout: 20000 });
+      await expect(card).toHaveAttribute('data-loaded', 'true');
+      const start = (await dot.boundingBox())!;
+      const dx = start.x > 140 ? -88 : 88;
+      await touchPan(page, dx, -64);
+      const moved = (await dot.boundingBox())!;
+      expect(moved.x - start.x).toBeCloseTo(dx, -1);
+      expect(moved.y - start.y).toBeCloseTo(-64, -1);
+      await expect(card).toBeInViewport({ ratio: 0.99 });
+      await dot.tap();
+      // 기다리지 않으면 재탭 직후의 flyTo 첫 프레임만 보고 통과할 수 있다.
+      await page.waitForTimeout(500);
+      const after = (await dot.boundingBox())!;
+      expect(after.x).toBeCloseTo(moved.x, 0);
+      expect(after.y).toBeCloseTo(moved.y, 0);
+      await expect(card).toBeInViewport({ ratio: 0.99 });
+      await expect(
+        page.getByTestId(trip ? 'place-info-panel' : 'feature-detail-modal'),
+      ).toHaveCount(0);
+      const bounds = (await card.boundingBox())!;
+      expect((await overlayBoxes(page)).some((box) => overlaps(bounds, box))).toBe(false);
+      await card.evaluate((el) => {
+        el.scrollTop = el.scrollHeight;
+      });
+      for (const action of [close, detail]) {
+        await expect(action).toBeInViewport({ ratio: 0.99 });
+        expect(
+          await action.evaluate((el) => {
+            const r = el.getBoundingClientRect();
+            return el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+          }),
+        ).toBe(true);
+      }
+      await close.tap();
+      await expect(card).toHaveCount(0);
+      await dot.tap();
+      await expect(card).toBeVisible();
+      const blank = await canvasPoint(page);
+      await page.touchscreen.tap(blank.x, blank.y);
+      await expect(card).toHaveCount(0);
+      await dot.tap();
+      await expect(card).toBeVisible();
+      await touchPan(page, dx * 2, -32);
+      await expect(card).toBeInViewport({ ratio: 0.99 });
+      await close.tap();
+      await expect(card).toHaveCount(0);
+    });
+  }
+});
+
 type Box = { x: number; y: number; width: number; height: number };
 const overlaps = (a: Box, b: Box) =>
   a.x < b.x + b.width && a.x + a.width > b.x && a.y < b.y + b.height && a.y + a.height > b.y;

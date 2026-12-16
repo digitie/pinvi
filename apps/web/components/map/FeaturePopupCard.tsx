@@ -497,15 +497,15 @@ export function FeaturePopupCard({
   };
   return (
     <div
-      className="max-h-[clamp(12rem,calc(100dvh-18rem),27rem)] w-[min(17rem,calc(100vw-3rem))] overflow-y-auto overscroll-contain rounded-b-[14px] bg-canvas text-sm leading-5 text-body"
+      className="pinvi-preview-card max-h-[clamp(12rem,calc(100dvh-18rem),27rem)] w-[min(17rem,calc(100vw-3rem))] overflow-y-auto overscroll-contain rounded-b-[14px] bg-canvas text-sm leading-5 text-body"
       data-testid={`${testId}-popup-card`}
       data-loaded={card ? 'true' : 'false'}
     >
       {thumbnail && !isUnverifiedPopupThumbnail(thumbnail) && (
         <Thumbnail thumbnail={thumbnail} onError={imageFailed} />
       )}
-      <div className="px-3.5 pb-1.5">
-        <div className="-mr-3 flex items-center">
+      <div className="pinvi-preview-content px-3.5 pb-1.5">
+        <div className="pinvi-preview-header -mr-3 flex items-center">
           <p className="min-w-0 flex-1 py-1.5">
             <span className="break-words text-lg font-bold leading-6 text-ink">{title}</span>
             {category && (
@@ -535,34 +535,36 @@ export function FeaturePopupCard({
             <X className="size-4.5 text-muted" aria-hidden="true" />
           </button>
         </div>
-        {extraLine && (
-          <p className="truncate text-muted" data-testid={`${testId}-route-summary`}>
-            {extraLine}
-          </p>
-        )}
-        <ul className="space-y-1">
-          <ClosureLine card={card} />
-          {card?.address_line && (
-            <Line icon={<MapPin className="size-3.5" />} testId="feature-popup-address">
-              {card.address_line}
-            </Line>
+        <div className="pinvi-preview-body">
+          {extraLine && (
+            <p className="truncate text-muted" data-testid={`${testId}-route-summary`}>
+              {extraLine}
+            </p>
           )}
-        </ul>
-        {overview && (
-          <button
-            className="focus-ring mt-1.5 line-clamp-2 w-full break-words text-left text-sm leading-5 text-body"
-            type="button"
-            aria-label="소개 전문 보기"
-            aria-haspopup="dialog"
-            data-testid="feature-popup-summary"
-            onClick={() => setInfoOpen(true)}
-          >
-            {overview}
-          </button>
-        )}
-        <VisitBasics card={card} now={at} />
-        <LoadState card={card} loading={loading} error={error} />
-        <div className="sticky bottom-0 mt-1 flex items-center justify-between bg-canvas">
+          <ul className="space-y-1">
+            <ClosureLine card={card} />
+            {card?.address_line && (
+              <Line icon={<MapPin className="size-3.5" />} testId="feature-popup-address">
+                {card.address_line}
+              </Line>
+            )}
+          </ul>
+          {overview && (
+            <button
+              className="focus-ring mt-1.5 line-clamp-2 w-full break-words text-left text-sm leading-5 text-body"
+              type="button"
+              aria-label="소개 전문 보기"
+              aria-haspopup="dialog"
+              data-testid="feature-popup-summary"
+              onClick={() => setInfoOpen(true)}
+            >
+              {overview}
+            </button>
+          )}
+          <VisitBasics card={card} now={at} />
+          <LoadState card={card} loading={loading} error={error} />
+        </div>
+        <div className="pinvi-preview-actions sticky bottom-0 mt-1 flex items-center justify-between bg-canvas">
           {weather && <WeatherLine weather={weather} now={at} />}
           <PopupActions
             onOpenDetail={onOpenDetail}

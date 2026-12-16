@@ -1221,9 +1221,13 @@ function FeatureMapViewView0Part1({ viewModel, overlayRoot }: PopupPartProps) {
     setDetailFeatureId,
     getMap,
   } = viewModel;
-  // popup이 날씨·상세가 붙으며 자라 왼쪽 위 검색·레이어 패널을 덮으면 지도를 밀어 비킨다(NEAR-005 mobile).
   const [content, setContent] = useState<HTMLDivElement | null>(null);
-  usePopupClearOfOverlays(getMap, content, overlayRoot);
+  usePopupClearOfOverlays(
+    getMap,
+    content,
+    overlayRoot,
+    viewModel.mobileLayout ? selected?.lngLat : undefined,
+  );
   if (selected == null) return null;
   const featureId = selected.featureId ?? null;
   return (

@@ -1630,6 +1630,7 @@ function TripDetailView2({ viewModel }: { viewModel: TripDetailView2Model }) {
             // min-h-[calc(100svh-4rem)]는 lg 미만(SSR 첫 페인트)에만 의미가 있다.
             '-mx-4 -my-6 flex min-h-[calc(100svh-4rem)] flex-col bg-surface-soft md:-mx-6 md:-my-8 lg:min-h-0 lg:flex-1'
       }
+      data-map-popup-boundary=""
       data-testid="trip-detail-shell"
     >
       {mobileWebLayout ? (
@@ -1869,6 +1870,7 @@ function TripDetailView2Part0({ viewModel }: { viewModel: TripDetailView2Model }
     <header
       className="pointer-events-none absolute left-2 right-2 top-2 z-40 space-y-2"
       aria-label="여행 작업 패널"
+      data-map-popup-header=""
       data-testid="trip-top-panel"
     >
       <div className="pointer-events-auto flex h-12 items-center gap-1.5 rounded-sm border border-hairline bg-canvas/95 p-1.5 shadow-card backdrop-blur">
@@ -2233,6 +2235,7 @@ function TripDesktopHeader({ viewModel }: { viewModel: TripDetailView2Model }) {
     <header
       className="z-20 border-b border-hairline bg-canvas"
       aria-label="여행 작업 패널"
+      data-map-popup-header=""
       data-testid="trip-top-panel"
     >
       <TripDetailView2Part1 viewModel={viewModel} />

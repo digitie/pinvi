@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  mobilePopupSlot,
   overlayRects,
   popupClearanceShift,
   POPUP_OVERLAY_GAP,
@@ -85,6 +86,47 @@ describe('popupClearanceShift', () => {
     expect(shift.dx).toBe(0);
     expect(shift.dy).toBeGreaterThanOrEqual(0);
     expect(popup.bottom + shift.dy).toBeLessThanOrEqual(surface.bottom);
+  });
+});
+
+describe('mobilePopupSlot', () => {
+  const surface = rect(0, 56, 320, 584);
+  const chips = rect(0, 116, 320, 52);
+  const location = rect(264, 500, 44, 44);
+  const width = 272;
+
+  it('저장 여행에서 상단 칩과 내 위치 사이로 옮기고 같은 마커를 누를 자리를 남긴다', () => {
+    for (const y of [215, 332, 435]) {
+      const slot = mobilePopupSlot(surface, { x: 72, y }, width, [chips, location]);
+      const top = slot.above ? slot.y - slot.height : slot.y;
+      expect(top).toBeGreaterThanOrEqual(chips.bottom + POPUP_OVERLAY_GAP);
+      expect(top + slot.height).toBeLessThanOrEqual(location.top - POPUP_OVERLAY_GAP);
+      expect(Math.abs(slot.y - y)).toBeGreaterThanOrEqual(22);
+      expect(slot.height).toBeGreaterThanOrEqual(128);
+    }
+  });
+
+  it('화면 밖까지 끌어도 지도 안에 남고 중심을 지나면 반대편으로 붙는다', () => {
+    for (const x of [-800, 30, 300, 900]) {
+      for (const y of [-500, 180, 566, 1000]) {
+        const slot = mobilePopupSlot(surface, { x, y }, width, [chips]);
+        const top = slot.above ? slot.y - slot.height : slot.y;
+        expect(slot.above).toBe(y > 350);
+        expect(slot.x).toBeGreaterThanOrEqual(8);
+        expect(slot.x + width).toBeLessThanOrEqual(312);
+        expect(top).toBeGreaterThanOrEqual(176);
+        expect(top + slot.height).toBeLessThanOrEqual(632);
+      }
+    }
+  });
+
+  it('가로 화면에서 패널에 가려도 카드와 닫기는 여행 헤더 아래에 둔다', () => {
+    const short = rect(0, 56, 640, 264);
+    const slot = mobilePopupSlot(short, { x: 611, y: 187 }, width, [short]);
+    const top = slot.above ? slot.y - slot.height : slot.y;
+    expect(top).toBeGreaterThanOrEqual(64);
+    expect(top + slot.height).toBeLessThanOrEqual(312);
+    expect(slot.height).toBeGreaterThanOrEqual(128);
   });
 });
 

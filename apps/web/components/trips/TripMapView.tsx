@@ -775,6 +775,7 @@ function useTripMapViewModel({
   // 외부에서 POI 를 선택하면 해당 위치로 이동. 고른 장소·포커스 요청이 그대로인 재실행(장소 목록을 다시 받아
   // `selected` 참조만 바뀜, 일자를 숨겼다 다시 보여 고른 장소가 지도 목록에서 잠깐 빠졌다 돌아옴)은 사용자 선택이
   // 아니므로 따라가는 중이면 옮기지 않는다. 사용자 선택은 **선택 id(`selectedPoiId`)·포커스 요청**으로만 가른다.
+  const previewing = mobileLayout && poiPreview?.poi_id === selectedPoiId;
   const lastFocusRef = useRef<{ poiId: string; focusRequest: number } | null>(null);
   useEffect(() => {
     // 사용자가 선택을 풀면 잊는다 — 같은 장소를 다시 고르는 것도 고른 이동이다. 목록 가시성 때문에 `selected`가
@@ -783,6 +784,11 @@ function useTripMapViewModel({
   }, [selectedPoiId]);
   useEffect(() => {
     if (selected && mapRef.current) {
+      // 이미 보이는 마커를 눌렀을 때는 이동한 지도를 유지한다. 목록 선택과 상세보기 요청만 다시 맞춘다.
+      if (previewing) {
+        userMovedRef.current = true;
+        return;
+      }
       const last = lastFocusRef.current;
       const chosen = last?.poiId !== selected.poiId || last.focusRequest !== focusRequest;
       lastFocusRef.current = { poiId: selected.poiId, focusRequest };
@@ -810,7 +816,7 @@ function useTripMapViewModel({
         offset: [0, (padding.top - padding.bottom) / 2],
       });
     }
-  }, [selected, focusRequest, notifyUserMove, isFollowing]);
+  }, [selected, focusRequest, notifyUserMove, isFollowing, previewing]);
 
   const coordFromClientPoint = useCallback((clientX: number, clientY: number) => {
     const map = mapRef.current;
@@ -1402,7 +1408,7 @@ function TripMapViewView0Part2({
  * 주변 feature 팝업 — 상세 미리보기 카드(`FeaturePopupCard`). 상세·날씨는 팝업이 뜰 때 따로 읽는다(느린 날씨가
  * 상세를 기다리게 하지 않는다). 상세는 weather feature 말고 모두, 날씨는 장소(place)만 읽는다 — 길·행사·공지의
  * 날씨 한 줄은 뜻이 없다(적대 리뷰 B2). 둘 다 5분 캐시라 같은 장소를 다시 열어도 다시 받지 않는다. 팝업이
- * 검색·교통 패널을 덮으면 지도가 비켜 서고(탐색 지도와 같은 `usePopupClearOfOverlays`), 지도 이동은 선택을 유지한다.
+ * 검색·교통 패널을 덮으면 모바일은 카드만, 데스크톱은 지도가 비켜 서고(탐색 지도와 같은 `usePopupClearOfOverlays`), 지도 이동은 선택을 유지한다.
  */
 function TripMapFeaturePopup({
   title,
@@ -1432,7 +1438,8 @@ function TripMapFeaturePopup({
   const { card, loading, error } = useFeatureDetailCard(detailId, NO_ENRICHMENT, { cache: true });
   const weather = useFeatureWeather(feature?.kind === 'place' ? feature.feature_id : null);
   const [content, setContent] = useState<HTMLDivElement | null>(null);
-  usePopupClearOfOverlays(getMap, content, overlayRoot);
+  const mobileLayout = useMobileWebLayout();
+  usePopupClearOfOverlays(getMap, content, overlayRoot, mobileLayout ? lngLat : undefined);
   return (
     <Popup
       lngLat={lngLat}
