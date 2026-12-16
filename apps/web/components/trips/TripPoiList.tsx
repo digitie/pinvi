@@ -3,6 +3,7 @@
 import { PoiEditor } from '@/components/trips/PoiEditor';
 import { TripAttachmentsDisclosure } from '@/components/trips/TripAttachments';
 import { PoiRiseSetLine } from '@/components/trips/TripDayHeader';
+import { TripVisitInfo } from '@/components/trips/TripVisitInfo';
 import { TripWeatherSummary } from '@/components/trips/TripWeatherSummary';
 import { PoiWeatherBadge } from '@/components/weather/WeatherBadge';
 import { type PoiDrag, rowInsertIndex } from '@/lib/usePoiDrag';
@@ -39,12 +40,14 @@ export interface TripPoiListProps {
   weatherCards?: Record<string, TripWeatherCard>;
   weatherByFeatureId?: Record<string, TripWeatherResolution>;
   showInlineAttachments?: boolean;
+  showVisitInfo?: boolean;
+  isHoliday?: boolean;
   showWeather?: boolean;
   /** 장소 줄의 일출·일몰 줄. 여행 상세는 일자 ⓘ에서 보므로 끈다(2026-12-12). 기본 true. */
   showRiseSet?: boolean;
   /** 예보 범위 밖 안내를 장소 줄마다 보일지. 여행 상세는 일자 ⓘ 한 곳에만 둔다. 기본 true. */
   showBeyondForecastNotice?: boolean;
-  /** 장소 날씨 요약의 '장소 날씨' 제목을 보일지. 여행 상세는 요약 한 줄만 둔다. 기본 true. */
+  /** 장소 날씨 요약의 '장소 날씨' 제목을 보일지. 공유 일정에서 사용한다. 기본 true. */
   showWeatherLabel?: boolean;
   /**
    * 장소 이름 옆 현재 날씨 배지(아이콘·기온·오늘 최고/최저, 누르면 예보 팝업). 로그인 사용자의
@@ -182,6 +185,8 @@ export function TripPoiList({
   weatherCards = EMPTY_WEATHER_CARDS,
   weatherByFeatureId = EMPTY_WEATHER_BY_FEATURE,
   showInlineAttachments = false,
+  showVisitInfo = false,
+  isHoliday = false,
   showWeather = false,
   showRiseSet = true,
   showBeyondForecastNotice = true,
@@ -222,6 +227,24 @@ export function TripPoiList({
       {...dnd?.listProps}
     >
       {pois.map((poi, index) => {
+        // 비용은 항상 링크와 메모 아래 마지막 줄에 둔다.
+        const cost = (poi.budget_amount || poi.actual_amount) && (
+          <span
+            className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted"
+            data-testid="trip-poi-cost"
+          >
+            {poi.budget_amount && (
+              <span>
+                예산 {poi.budget_amount} {poi.currency}
+              </span>
+            )}
+            {poi.actual_amount && (
+              <span>
+                실제 {poi.actual_amount} {poi.currency}
+              </span>
+            )}
+          </span>
+        );
         const arrival = formatTime(poi.planned_arrival_at);
         const departure = formatTime(poi.planned_departure_at);
         const selected = poi.poi_id === selectedPoiId;
@@ -320,29 +343,12 @@ export function TripPoiList({
                             {departure && <span>{departure} 출발</span>}
                           </span>
                         )}
-                        {poi.user_note && (
+                        {!showVisitInfo && poi.user_note && (
                           <span className="mt-1 line-clamp-2 block text-xs text-body">
                             {poi.user_note}
                           </span>
                         )}
-                        {/* 예산·실제 비용은 링크·메모 아래 마지막 줄(2026-11-16 소유자 요청 11). */}
-                        {(poi.budget_amount || poi.actual_amount) && (
-                          <span
-                            className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted"
-                            data-testid="trip-poi-cost"
-                          >
-                            {poi.budget_amount && (
-                              <span>
-                                예산 {poi.budget_amount} {poi.currency}
-                              </span>
-                            )}
-                            {poi.actual_amount && (
-                              <span>
-                                실제 {poi.actual_amount} {poi.currency}
-                              </span>
-                            )}
-                          </span>
-                        )}
+                        {!showVisitInfo && cost}
                       </span>
                     </button>
                     {showCurrentWeather && tripId && (
@@ -380,6 +386,10 @@ export function TripPoiList({
                       </div>
                     )}
                   </div>
+                  {showVisitInfo && (
+                    <TripVisitInfo poi={poi} date={dayDate} isHoliday={isHoliday} />
+                  )}
+                  {showVisitInfo && cost && <div className="ml-8">{cost}</div>}
                   {editing && onEditPoi && (
                     <PoiEditor
                       poi={poi}

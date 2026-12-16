@@ -23,6 +23,26 @@ const MOBILE_STACK = rect(8, 8, 320, 142);
 const MY_LOCATION = rect(334, 704, 44, 44);
 
 describe('popupClearanceShift', () => {
+  it('좁은 화면 좌우가 잘리면 팝업을 붙인 마커를 가운데로 보낸다', () => {
+    const surface = rect(0, 0, 375, 820);
+    expect(popupClearanceShift(rect(-34, 294, 272, 254), [], surface)).toEqual({
+      dx: -50.5,
+      dy: 0,
+    });
+    expect(popupClearanceShift(rect(123, 294, 272, 254), [], surface)).toEqual({ dx: 64.5, dy: 0 });
+    expect(popupClearanceShift(rect(51, 294, 272, 254), [], surface)).toEqual({ dx: 0, dy: 0 });
+  });
+
+  it('320px 여행 지도에서 소개와 요금이 붙은 카드의 하단 동작을 잘라내지 않는다', () => {
+    const surface = rect(0, 0, 320, 640);
+    const popup = rect(24, 331, 272, 362);
+    for (const overlays of [[], [rect(0, 0, 320, 189), rect(0, 510, 320, 130)]]) {
+      const shift = popupClearanceShift(popup, overlays, surface);
+      expect(popup.bottom + shift.dy).toBeLessThanOrEqual(640 - POPUP_OVERLAY_GAP);
+      expect(popup.top + shift.dy).toBeGreaterThanOrEqual(0);
+    }
+  });
+
   it('겹치지 않으면 옮기지 않는다', () => {
     const popup = rect(70, 300, 250, 180);
     expect(popupClearanceShift(popup, [MOBILE_STACK, MY_LOCATION], MOBILE_SURFACE)).toEqual({

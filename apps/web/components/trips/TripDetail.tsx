@@ -33,11 +33,7 @@ import {
   type PoiConflictFieldKey,
   type TripConflictFieldKey,
 } from '@/lib/tripConflictFields';
-import {
-  formatTripDate,
-  holidaysByDate,
-  tripWeekday,
-} from '@/lib/tripDateLabels';
+import { formatTripDate, holidaysByDate, tripWeekday } from '@/lib/tripDateLabels';
 import { tripDayHeadingText } from '@/lib/tripDayHeading';
 import { type PendingCreatedPoi, withCreatedPois } from '@/lib/tripViewCreatedPoi';
 import { useMobileWebLayout } from '@/lib/useMobileWebLayout';
@@ -1572,9 +1568,12 @@ function useTripDetailModel({ tripId }: TripDetailProps) {
 }
 function TripDetailView0() {
   return (
-    <div className="flex min-h-64 items-center justify-center rounded-sm border border-hairline bg-canvas text-sm text-muted">
-      <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />
-      불러오는 중…
+    <div
+      role="status"
+      className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 bg-canvas text-sm text-muted"
+    >
+      <Loader2 className="size-6 text-primary motion-safe:animate-spin" aria-hidden="true" />
+      지도를 불러오는 중…
     </div>
   );
 }
@@ -2680,15 +2679,10 @@ function TripPlanPanel({ viewModel }: { viewModel: TripDetailView2Model }) {
                         selectedPoiId={selectedPoiId}
                         onSelectPoi={handleSelectPoi}
                         tripId={tripId}
-                        dayDate={day.effective_date}
-                        weatherCards={day.weather_cards}
-                        weatherByFeatureId={day.weather_by_feature_id}
+                        dayDate={day.effective_date ?? day.date}
                         showInlineAttachments
-                        // 장소마다 날씨 요약은 보이고, 일출·일몰과 '예보는 N일 앞…' 안내는 일자 ⓘ 한 곳에(2026-12-12 소유자 요청).
-                        showWeather
-                        showRiseSet={false}
-                        showBeyondForecastNotice={false}
-                        showWeatherLabel={false}
+                        showVisitInfo
+                        isHoliday={day.holidays.length > 0}
                         showCurrentWeather
                         compact={mobileWebLayout}
                         editable={!busy}
@@ -2704,9 +2698,6 @@ function TripPlanPanel({ viewModel }: { viewModel: TripDetailView2Model }) {
                         savingPoiId={savingPoiId}
                         editingPoiId={editingPoiId}
                         onEditToggle={setEditingPoiId}
-                        onRefreshWeather={(poiId) =>
-                          refreshTripWeather(tripId, day.day_index, poiId, reload)
-                        }
                       />
                     </div>
                   ) : (
