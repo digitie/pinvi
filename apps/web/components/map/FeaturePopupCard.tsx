@@ -250,7 +250,7 @@ function Thumbnail({
         referrerPolicy="no-referrer"
         onError={onError}
         style={{ objectFit: thumbnail.fit }}
-        className="block max-h-28 w-full"
+        className="block max-h-28 w-full [@media(max-height:700px)]:max-h-16"
         data-testid={preview ? 'feature-popup-thumbnail' : 'feature-popup-info-photo'}
         data-no-derivatives={thumbnail.image.no_derivatives ? 'true' : 'false'}
         data-unverified={isUnverifiedPopupThumbnail(thumbnail) ? 'true' : undefined}
@@ -492,7 +492,7 @@ export function FeaturePopupCard({
   };
   return (
     <div
-      className="max-h-[min(27rem,calc(100dvh-12rem))] w-[min(17rem,calc(100vw-3rem))] overflow-y-auto overscroll-contain rounded-[14px] bg-canvas text-sm leading-5 text-body"
+      className="max-h-[clamp(12rem,calc(100dvh-18rem),27rem)] w-[min(17rem,calc(100vw-3rem))] overflow-y-auto overscroll-contain rounded-[14px] bg-canvas text-sm leading-5 text-body"
       data-testid={`${testId}-popup-card`}
       data-loaded={card ? 'true' : 'false'}
     >
@@ -557,7 +557,7 @@ export function FeaturePopupCard({
         )}
         <VisitBasics card={card} now={at} />
         <LoadState card={card} loading={loading} error={error} />
-        <div className="mt-1 flex items-center justify-between">
+        <div className="sticky bottom-0 mt-1 flex items-center justify-between bg-canvas">
           {weather && <WeatherLine weather={weather} now={at} />}
           <PopupActions
             onOpenDetail={onOpenDetail}

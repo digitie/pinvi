@@ -33,6 +33,16 @@ describe('popupClearanceShift', () => {
     expect(popupClearanceShift(rect(51, 294, 272, 254), [], surface)).toEqual({ dx: 0, dy: 0 });
   });
 
+  it('320px 여행 지도에서 소개와 요금이 붙은 카드의 하단 동작을 잘라내지 않는다', () => {
+    const surface = rect(0, 0, 320, 640);
+    const popup = rect(24, 331, 272, 362);
+    for (const overlays of [[], [rect(0, 0, 320, 189), rect(0, 510, 320, 130)]]) {
+      const shift = popupClearanceShift(popup, overlays, surface);
+      expect(popup.bottom + shift.dy).toBeLessThanOrEqual(640 - POPUP_OVERLAY_GAP);
+      expect(popup.top + shift.dy).toBeGreaterThanOrEqual(0);
+    }
+  });
+
   it('겹치지 않으면 옮기지 않는다', () => {
     const popup = rect(70, 300, 250, 180);
     expect(popupClearanceShift(popup, [MOBILE_STACK, MY_LOCATION], MOBILE_SURFACE)).toEqual({

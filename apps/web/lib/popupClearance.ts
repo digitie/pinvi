@@ -85,7 +85,14 @@ export function popupClearanceShift(
     if (popup.right > surface.right + 0.5) return { dx: center - popup.left, dy: 0 };
   }
   const hits = overlays.filter((overlay) => overlaps(popup, overlay, gap));
-  if (hits.length === 0) return NO_SHIFT;
+  // 화면의 절반보다 키가 큰 팝업은 아래쪽 앵커로 바뀐 뒤에도 지도 밖에 남을 수 있다.
+  // 오버레이를 피하는 후보를 우선하고 남는 공간이 작으면 최소한 카드 전체를 지도 안으로 옮긴다.
+  const clip =
+    popup.bottom - popup.top <= surface.bottom - surface.top - 2 * gap
+      ? Math.min(0, surface.bottom - gap - popup.bottom) +
+        Math.max(0, surface.top + gap - popup.top)
+      : 0;
+  if (hits.length === 0) return clip ? { dx: 0, dy: clip } : NO_SHIFT;
 
   const candidates: PanShift[] = hits.flatMap((overlay) => [
     { dx: 0, dy: overlay.bottom + gap - popup.top },
@@ -101,6 +108,7 @@ export function popupClearanceShift(
     .sort((a, b) => Math.hypot(a.dx, a.dy) - Math.hypot(b.dx, b.dy));
   const best = valid[0];
   if (best) return best;
+  if (clip) return { dx: 0, dy: clip };
 
   const first = hits[0]!;
   const room = Math.max(0, surface.bottom - popup.bottom);
