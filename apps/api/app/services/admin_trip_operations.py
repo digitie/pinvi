@@ -19,6 +19,7 @@ from app.models.trip_day import TripDay
 from app.models.user import User
 from app.schemas.admin import AdminOperationImpact, AdminOperationPolicyOption, AdminOperationResult
 from app.services import lexorank
+from app.services.poi_research import enqueue_research, research_reference
 from app.services.rustfs_storage import InvalidStorageRefError
 from app.services.storage_lifecycle import assert_copy_sources_writable
 from app.services.storage_policy import (
@@ -287,6 +288,7 @@ async def copy_admin_day(
             await db.flush()
             poi_id_map[poi.attachment_id] = copied.attachment_id
             affected["pois"] += 1
+        await enqueue_research(db, (research_reference(src) for src in pois))
     if include_attachments:
         affected["attachments"] = await _copy_day_and_poi_attachments(
             db,
@@ -490,6 +492,7 @@ async def copy_admin_poi(
     db.add(copied)
     await db.flush()
     attachment_count = 0
+    await enqueue_research(db, [research_reference(poi)])
     if include_attachments:
         attachment_count = await _copy_poi_attachments(
             db,

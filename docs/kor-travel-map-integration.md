@@ -282,6 +282,15 @@ ETag(없으면 `If-None-Match: *`)이고 seal의 precondition은 별도 reconcil
 않으며 source count/Merkle와 cutover/request ID를 durable하게 저장해 응답 유실 뒤 같은 ledger command를
 재생한다. ordinary API 컨테이너에는 recovery token을 주입하지 않고 sync flag도 완료 전까지 off다.
 
+### 여행에 저장한 장소 조사
+
+`POST /v1/service/features/{feature_id}/ai-research`에 본문과 쿼리 없이 전용
+`X-Kor-Travel-Map-Service-Token`을 한 번 보낸다. 권한은 `pinvi:ai-research:submit`이다.
+신규와 중복 모두 `202`로 접수한다. `data.feature_id`는 Map의 정본 UUID이고 `data.revision`은 양의 정수다.
+`data.status`는 `queued`, `running`, `completed`, `failed` 중 하나이며 `meta`가 함께 온다.
+이미 실패한 조사도 접수 이력이다. 재조사와 결과 관리는 Map에서 담당한다.
+[전용 자격 설정과 기존 여행 한 건의 등록 절차](execplan/trip-place-research.md)를 따른다.
+
 ## 6. HTTP client 패턴
 
 ```python

@@ -22,6 +22,7 @@ from app.services.poi import (
     _fill_trip_primary_region_from_snapshot,
     ensure_trip_day,
 )
+from app.services.poi_research import enqueue_research, research_reference
 
 
 class AdminPoiError(Exception):
@@ -178,6 +179,7 @@ async def create_admin_poi(
         await db.flush()
     except IntegrityError as exc:
         raise SortOrderConflictError("같은 위치(sort_order)에 이미 POI가 있습니다.") from exc
+    await enqueue_research(db, [research_reference(poi)])
     return poi
 
 
