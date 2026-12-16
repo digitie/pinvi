@@ -525,6 +525,21 @@ export const TransportRefSchema = z.discriminatedUnion('kind', [
 ]);
 export type TransportRef = z.infer<typeof TransportRefSchema>;
 
+// 장소 현지 시각의 조회 결과다. 클라이언트에서 영업일이나 마감 경계를 다시 계산하지 않는다.
+const placeHoursSummary = z.object({
+  as_of_ms: z.number().int().optional(),
+  as_of: z.string().regex(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/),
+  status: z.enum(['open', 'closed', 'unknown']),
+  text: z.string(),
+  carry_until: z
+    .string()
+    .regex(/^\d{2}:\d{2}$/)
+    .nullable(),
+  week: z.array(z.string()),
+  exceptions: z.array(z.string()),
+  source_text: z.array(z.string()),
+});
+
 export const PlaceDetailCardSchema = z.object({
   heritage_record: z.boolean().optional(),
   videos: z
@@ -541,6 +556,7 @@ export const PlaceDetailCardSchema = z.object({
   kind: z.literal('place'),
   phone: z.string().nullable().default(null),
   business_hours: z.string().nullable().default(null),
+  hours_summary: placeHoursSummary.nullable().optional().catch(null),
   /** 영업 상태(ADR-085). 모르는 값·없는 필드는 그대로 받거나 null — 화면이 아는 값만 쓴다. */
   operating_status: z.string().max(64).nullable().optional().catch(null),
   /** 그 영업 상태의 기준일(YYYY-MM-DD — Map이 기록한 날, KST). 휴장 배지 곁에 "… 기준". */

@@ -77,3 +77,25 @@ describe('상세 카드 요청 소유권', () => {
     expect(result.current.error).toBeNull();
   });
 });
+
+it('팝업 재진입 시 시각이 있는 카드는 다시 읽고 다른 카드는 재사용한다', async () => {
+  const first = { ...card('night'), hours_summary: { status: 'open' } };
+  const second = { ...card('night'), hours_summary: { status: 'closed' } };
+  mocks.detailCard
+    .mockResolvedValueOnce(first)
+    .mockResolvedValueOnce(card('plain'))
+    .mockResolvedValueOnce(second);
+  const { result, rerender } = renderHook(
+    (id: string) => useFeatureDetailCard(id, [], { cache: true }),
+    { initialProps: 'night' },
+  );
+  await waitFor(() => expect(result.current.card).toEqual(first));
+  rerender('plain');
+  await waitFor(() => expect(result.current.card).toEqual(card('plain')));
+  rerender('night');
+  expect(result.current.card).toBeNull();
+  await waitFor(() => expect(result.current.card).toEqual(second));
+  rerender('plain');
+  expect(result.current.card).toEqual(card('plain'));
+  expect(mocks.detailCard).toHaveBeenCalledTimes(3);
+});

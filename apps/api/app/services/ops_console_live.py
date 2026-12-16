@@ -16,10 +16,10 @@ import hmac
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from typing import Annotated, Any, cast
-from urllib.parse import urlsplit
 
 from fastapi import Depends, FastAPI
 from kortravelcommon.ops.live import LiveHub, Principal, build_live_router
+from kortravelcommon.origins import normalize_origin
 
 from app.core.config import settings
 from app.core.ops_console import APP_NAME, SCHEMA
@@ -55,12 +55,10 @@ def allowed_origins() -> frozenset[str]:
     """`{ops}/live`·ticket 발급을 허용할 관리자 화면 origin(scheme://host[:port], 끝 `/` 없음)."""
     raw = [value for value in settings.kt_ops_live_allowed_origins.split(",") if value.strip()]
     configured = raw or [settings.pinvi_web_base_url]
-    origins: set[str] = set()
-    for value in configured:
-        parts = urlsplit(value.strip())
-        if parts.scheme in ("http", "https") and parts.netloc:
-            origins.add(f"{parts.scheme}://{parts.netloc}")
-    return frozenset(origins)
+    # Pinvi의 명시적 HTTP 설정은 유지한다. 잘못된 설정을 웹 기본 주소로 대체하지 않는다.
+    return frozenset(
+        origin for value in configured if (origin := normalize_origin(value, http="allow"))
+    )
 
 
 class _HubProxy:

@@ -26,6 +26,7 @@ from app.schemas.feature import (
     GenericDetailCard,
     NoticeDetailCard,
     PlaceDetailCard,
+    PlaceHoursSummary,
     PlaceVideo,
     PriceDetailCard,
     PriceItem,
@@ -36,7 +37,7 @@ from app.schemas.feature import (
 from app.services.category_labels import EMPTY_CATEGORY_LABELS, CategoryLabels
 from app.services.feature_selection import FUEL_STATION_CATEGORY
 from app.services.map_recommendations import official_collections
-from app.services.opening_hours import opening_hours_text
+from app.services.opening_hours import hours_summary, opening_hours_text
 from app.services.place_search import kakao_document_to_result, naver_item_to_result
 from app.services.source_introduction import (
     introduction_supplements,
@@ -130,16 +131,18 @@ def _phone(detail: Any) -> str | None:
     return _pick(facility, "tel", "phone") or _pick(detail, "phone", "tel", "telephone")
 
 
-def _business_hours(detail: Any) -> str | None:
+def _business_hours(detail: Any, *, fuel: bool) -> tuple[str | None, PlaceHoursSummary | None]:
     """Map place detail 영업시간 — 구조화 `business_hours`(`FeatureOpeningHours`)를 요일별 줄로 펴고,
     없으면 예전 평면 문자열 키를 쓴다. 예전에는 문자열만 읽어 구조화 값이 카드에서 빠졌다."""
     if not isinstance(detail, dict):
-        return None
+        return None, None
     for key in ("business_hours", "opening_hours"):
-        text = opening_hours_text(detail.get(key))
-        if text:
-            return text
-    return _pick(detail, "hours", "open_hours")
+        value = detail.get(key)
+        text = opening_hours_text(value, fuel=fuel)
+        summary = None if fuel else hours_summary(value)
+        if text or summary:
+            return text, summary
+    return _pick(detail, "hours", "open_hours"), None
 
 
 def _http_url(value: str | None) -> str | None:
@@ -333,13 +336,17 @@ def build_detail_card(
 
     if kind == "place":
         operating_status = place_operating_status(dto)
+        hours_text, summary = _business_hours(
+            detail, fuel=common["category"] == FUEL_STATION_CATEGORY
+        )
         return PlaceDetailCard(
             **common,
             videos=_videos(detail),
             heritage_record=detail.get("place_kind")
             in ("heritage_site", "natural_heritage", "intangible_heritage_venue"),
             phone=_phone(detail),
-            business_hours=_business_hours(detail),
+            business_hours=hours_text,
+            hours_summary=summary,
             operating_status=operating_status,
             operating_status_as_of=map_recorded_on(dto) if operating_status else None,
             introduction=source_introduction(dto, name=common["name"]),

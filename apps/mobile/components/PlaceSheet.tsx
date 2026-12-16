@@ -14,6 +14,8 @@ import {
   placeDetailsRefreshErrorMessage,
   placeDetailsSourceLine,
   telHref,
+  type CardHours,
+  remainingPlaceDetails,
   todayHoursLine,
   type MapLink,
 } from '@pinvi/domain';
@@ -60,7 +62,10 @@ export function PlaceSheet({ tripId, poi, coord, canEdit, onClose }: PlaceSheetP
   const weather = usePoiWeather(tripId, coord ? poi.poi_id : null);
   const card = 'card' in weather ? weather.card : null;
   const { query, refresh } = usePlaceDetails(tripId, poi.poi_id);
-  const details = query.data ?? null;
+  const { introduction, visitGuide, wikipedia, closure, hours } = useFeatureSourceInfo(
+    poi.feature_id,
+  );
+  const details = remainingPlaceDetails(query.data ?? null, hours);
   const mapLinks = useMemo(
     () => (coord ? buildMapLinks({ name, ...coord }, { appName: MAP_APP_NAME }) : []),
     [coord, name],
@@ -68,7 +73,6 @@ export function PlaceSheet({ tripId, poi, coord, canEdit, onClose }: PlaceSheetP
   // 출처 소개·이용 안내는 보여 줄 값이 있을 때만 항목으로 둔다(빈 항목 없음). 응답이 늦게 와도 앞 항목
   // 버튼이 밀리지 않게 고정 항목 뒤(지도 앱 앞)에 붙는다. 깨진 이미지는 시트가 기억해 항목 존재와 내용이
   // 같은 기준(`introductionHasContent`)을 쓴다 — 내용이 사라지면 항목과 펼침도 사라진다.
-  const { introduction, visitGuide, wikipedia, closure } = useFeatureSourceInfo(poi.feature_id);
   const [failedImageUrls, setFailedImageUrls] = useState<ReadonlySet<string>>(() => new Set());
   // 위키백과(ADR-082): 원천 소개문이 없으면 소개 항목 안(원천 이미지 아래), 있으면 섞지 않는 별도 항목.
   const layout = introductionLayout(introduction, wikipedia, failedImageUrls);
@@ -119,6 +123,7 @@ export function PlaceSheet({ tripId, poi, coord, canEdit, onClose }: PlaceSheetP
             poi={poi}
             card={card}
             details={details}
+            hours={hours}
             closure={closure}
             onClose={onClose}
           />
@@ -130,6 +135,7 @@ export function PlaceSheet({ tripId, poi, coord, canEdit, onClose }: PlaceSheetP
                 tripId={tripId}
                 poi={poi}
                 details={details}
+                hours={hours}
                 detailsLoading={query.isLoading}
                 refresh={refresh}
                 mapLinks={mapLinks}
@@ -203,6 +209,7 @@ function SheetSummary({
   poi,
   card,
   details,
+  hours,
   closure,
   onClose,
 }: {
@@ -210,13 +217,18 @@ function SheetSummary({
   poi: TripViewPoi;
   card: FeatureWeatherCard | null;
   details: PoiPlaceDetails | null;
+  hours: CardHours | null;
   /** 원천(고캠핑)이 밝힌 휴장(ADR-085) — 기준일과 함께. 휴장이 아니면 null. */
   closure: { asOf: string | null } | null;
   onClose: () => void;
 }) {
   const now = useMinuteNow();
   const alerts = useMemo(() => (now ? activeAlerts(card, now) : []), [card, now]);
-  const todayHours = details && now ? todayHoursLine(details.opening_hours, now) : null;
+  const todayHours = hours
+    ? hours.headline
+    : !closure && details && now
+      ? todayHoursLine(details.opening_hours, now)
+      : null;
   const resolutionNotice = featureResolutionNotice(poi.feature_resolution_state);
   return (
     <View className="flex-row items-start gap-2">
@@ -229,7 +241,22 @@ function SheetSummary({
             <TemporarilyClosedBadge asOf={closure.asOf} testID="place-sheet-closed" />
           ) : null}
           <WeatherBadge card={card} />
-          {todayHours ? (
+          {todayHours && hours ? (
+            <View className="shrink gap-0.5">
+              <View className="flex-row items-center gap-1.5">
+                {hours.active && (
+                  <View accessible={false} className="h-2 w-2 rounded-full bg-primary" />
+                )}
+                <Text
+                  className="shrink text-sm font-semibold text-ink"
+                  testID="place-sheet-today-hours"
+                >
+                  {todayHours}
+                </Text>
+              </View>
+              <Text className="text-xs text-muted tabular-nums">{hours.asOf}</Text>
+            </View>
+          ) : todayHours ? (
             <Text className="text-xs text-body" testID="place-sheet-today-hours">
               {todayHours}
             </Text>
@@ -294,6 +321,7 @@ function SectionContent({
   tripId,
   poi,
   details,
+  hours,
   detailsLoading,
   refresh,
   mapLinks,
@@ -305,6 +333,7 @@ function SectionContent({
   tripId: string;
   poi: TripViewPoi;
   details: PoiPlaceDetails | null;
+  hours: CardHours | null;
   detailsLoading: boolean;
   refresh: ReturnType<typeof usePlaceDetails>['refresh'];
   mapLinks: MapLink[];
@@ -324,6 +353,7 @@ function SectionContent({
         <HoursContent
           tripId={tripId}
           poiId={poi.poi_id}
+          hours={hours}
           loading={detailsLoading}
           details={details}
           refreshing={refresh.isPending}
@@ -423,6 +453,7 @@ function HoursContent({
   tripId,
   poiId,
   loading,
+  hours,
   details,
   refreshing,
   refreshError,
@@ -432,6 +463,7 @@ function HoursContent({
   tripId: string;
   poiId: string;
   loading: boolean;
+  hours: CardHours | null;
   details: PoiPlaceDetails | null;
   refreshing: boolean;
   refreshError: string | null;
@@ -443,13 +475,54 @@ function HoursContent({
   let body: ReactNode;
   if (loading && !details) body = <Muted>불러오는 중</Muted>;
   else if (hasAnyPlaceDetail(details)) body = <DetailsList details={details} />;
-  else body = <Muted>확인된 영업 정보가 없습니다.</Muted>;
+  else body = hours ? null : <Muted>확인된 영업 정보가 없습니다.</Muted>;
   return (
     <View className="gap-2">
+      {hours && hours.week.length > 0 && (
+        <DetailRow label="주간 영업시간">
+          {hours.week.map(({ day, text, today, timed }) => (
+            <View
+              key={day || text}
+              testID={`place-sheet-hours-${day}`}
+              className={`flex-row items-center justify-between gap-2 rounded-sm px-2 py-1 ${today ? 'bg-primary/5' : ''}`}
+            >
+              <View className="shrink-0 flex-row items-center gap-1.5">
+                <Text className={today ? 'text-sm font-semibold text-ink' : 'text-sm text-body'}>
+                  {day}
+                </Text>
+                {today && (
+                  <Text className="rounded-full bg-primary/10 px-1.5 py-0.5 text-xs font-semibold text-ink">
+                    오늘
+                  </Text>
+                )}
+              </View>
+              <Text
+                className={
+                  timed
+                    ? 'flex-1 text-right text-sm font-semibold text-ink tabular-nums'
+                    : 'flex-1 text-right text-sm text-muted'
+                }
+              >
+                {text}
+              </Text>
+            </View>
+          ))}
+        </DetailRow>
+      )}
+      {hours?.groups.map(({ label, lines }) => (
+        <View key={label} className="border-t border-hairline pt-2">
+          <DetailRow label={label}>
+            <Text className="text-sm text-body">{lines.join('\n')}</Text>
+          </DetailRow>
+        </View>
+      ))}
+      {hours && <Muted>{hours.source}</Muted>}
       {body}
       {needsKakaoPhone ? <KakaoPhone tripId={tripId} poiId={poiId} /> : null}
       <View className="flex-row items-center gap-2">
-        <Muted className="flex-1">{placeDetailsSourceLine(details)}</Muted>
+        <Muted className="flex-1">
+          {!hours || hasAnyPlaceDetail(details) ? placeDetailsSourceLine(details) : ''}
+        </Muted>
         <Button
           label="다시 읽어오기"
           variant="secondary"

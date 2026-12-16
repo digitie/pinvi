@@ -72,6 +72,8 @@ const server = vi.hoisted(() => ({
   // 위키백과 보조 소개(ADR-082) — 기본은 빈 목록(서버 kill switch `PINVI_WIKIPEDIA_ENABLED=false`와 같은 응답).
   supplements: (_path: string): unknown[] => [],
   // 고캠핑 휴장(ADR-085) — 이 문자열이 든 detail-card 경로만 휴장(기준일 함께). 기본은 없음.
+  nightHours: false,
+  snapshotMinute: undefined as number | undefined,
   closedFeature: null as string | null,
   // 저장된 영업 정보 — 경포대만 전화가 있다.
   placeDetails: (path: string): unknown => ({
@@ -223,6 +225,18 @@ function detailCard(path: string) {
     name: '경포대',
     marker_color: 'P-02',
     marker_icon: 'attraction',
+    hours_summary: server.nightHours
+      ? {
+          as_of: '2026-12-19 01:00',
+          as_of_ms: server.snapshotMinute,
+          status: 'open',
+          text: '휴무',
+          carry_until: '02:00',
+          week: ['금요일: 20:00~익일 02:00', '토요일: 휴무'],
+          exceptions: ['2026-12-20: 휴무'],
+          source_text: ['야간 운영'],
+        }
+      : null,
     introduction: withIntro
       ? {
           provider: 'tourapi',
@@ -333,6 +347,8 @@ beforeEach(() => {
   server.weather = null;
   server.introOverview = '경포대는 강릉시 저동에 있는 누각이다.';
   server.supplements = () => [];
+  server.nightHours = false;
+  server.snapshotMinute = undefined;
   server.closedFeature = null;
   auth.userId = 'user-owner';
   poiWeatherStore.reset();
@@ -508,6 +524,68 @@ describe('모바일 여행 상세 지도', () => {
     const other = await screen.findByTestId('place-sheet');
     await within(other).findByTestId('place-sheet-about-toggle');
     expect(within(other).queryByTestId('place-sheet-closed')).toBeNull();
+  });
+
+  it('장소 시트에 전날 영업과 주간 휴무, 예외일과 출처를 구분한다', async () => {
+    server.nightHours = true;
+    renderScreen();
+    fireEvent.click(await screen.findByRole('button', { name: 'marker 경포대' }));
+    const sheet = within(await screen.findByTestId('place-sheet'));
+    await waitFor(() =>
+      expect(sheet.getByTestId('place-sheet-today-hours').textContent).toContain(
+        '조회 당시 영업 중 · 02:00까지',
+      ),
+    );
+    fireEvent.click(sheet.getByTestId('place-sheet-hours-toggle'));
+    expect(sheet.getByText('토요일')).toBeTruthy();
+    expect(sheet.queryByText('오늘')).toBeNull();
+    expect(sheet.getByText('휴무')).toBeTruthy();
+    expect(sheet.getByText('전날 영업 · 2026-12-19 01:00 기준')).toBeTruthy();
+    expect(sheet.getByText('2026-12-20: 휴무')).toBeTruthy();
+    expect(sheet.getByText('야간 운영')).toBeTruthy();
+    expect(sheet.queryByText('매일 09:00~18:00')).toBeNull();
+    expect(sheet.getAllByText(/한국 여행 지도/).length).toBeGreaterThan(0);
+  });
+
+  it('야간 영업 시트는 금요일 시간과 토요일 오늘 표시를 구분하고 기준 시각을 별도로 보인다', async () => {
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-12-19T01:00:05+09:00'));
+    try {
+      server.nightHours = true;
+      server.snapshotMinute = Date.parse('2026-12-19T01:00:00+09:00');
+      renderScreen();
+      fireEvent.click(await screen.findByRole('button', { name: 'marker 경포대' }));
+      const sheet = within(await screen.findByTestId('place-sheet'));
+      await sheet.findByText('전날 영업 · 2026-12-19 01:00 기준');
+      expect(sheet.getByTestId('place-sheet-today-hours').textContent).toBe('영업 중 · 02:00까지');
+      fireEvent.click(sheet.getByTestId('place-sheet-hours-toggle'));
+      const friday = within(sheet.getByTestId('place-sheet-hours-금요일'));
+      const saturday = within(sheet.getByTestId('place-sheet-hours-토요일'));
+      expect(friday.getByText('20:00~익일 02:00')).toBeTruthy();
+      expect(friday.queryByText('오늘')).toBeNull();
+      expect(saturday.getByText('오늘')).toBeTruthy();
+      expect(saturday.getByText('휴무')).toBeTruthy();
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
+  it('시트를 바로 다시 열어도 조회 시각이 있는 장소 카드는 다시 읽는다', async () => {
+    server.nightHours = true;
+    renderScreen();
+    const open = async () =>
+      fireEvent.click(await screen.findByRole('button', { name: 'marker 경포대' }));
+    await open();
+    await screen.findByText('전날 영업 · 2026-12-19 01:00 기준');
+    const calls = () => server.paths.filter((path) => path.endsWith('/detail-card')).length;
+    const before = calls();
+    fireEvent.click(
+      within(screen.getByTestId('place-sheet')).getByRole('button', { name: '닫기' }),
+    );
+    await waitFor(() => expect(screen.queryByTestId('place-sheet')).toBeNull());
+    server.nightHours = false;
+    await open();
+    await waitFor(() => expect(calls()).toBeGreaterThan(before));
+    await waitFor(() => expect(screen.queryByText('전날 영업 · 2026-12-19 01:00 기준')).toBeNull());
   });
 
   it('영업 정보: 저장된 전화가 있으면 카카오를 부르지 않고, 없으면 카카오 전화를 출처와 함께 보인다', async () => {

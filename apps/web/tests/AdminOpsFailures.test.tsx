@@ -144,6 +144,25 @@ function open(detail = false) {
   return render(<AdminLayout>{detail ? <FailurePage /> : <FailuresPage />}</AdminLayout>);
 }
 
+test('실패 목록은 50건씩 이동하고 취소 필터를 바꾸면 첫 쪽을 조회한다', async () => {
+  const previous = fetcher.getMockImplementation()!;
+  const searches: string[] = [];
+  fetcher.mockImplementation(async (url, init) => {
+    const { pathname, search } = new URL(String(url));
+    if (pathname !== '/admin/ops/failures') return previous(url, init);
+    searches.push(search);
+    const body = await response({ items: [item] }).json();
+    body.meta.page = { page_size: 50, next_cursor: 'a+b' };
+    return Response.json(body);
+  });
+  open();
+  fireEvent.click(await screen.findByRole('button', { name: '다음' }));
+  await waitFor(() => expect(searches.at(-1)).toBe('?page_size=50&cursor=a%2Bb'));
+  fireEvent.click(await screen.findByLabelText('사람이 한 취소 포함'));
+  await waitFor(() => expect(searches.at(-1)).toBe('?page_size=50&include_canceled=true'));
+  expect(await screen.findByRole('button', { name: '처음' })).toBeDisabled();
+});
+
 test('목록에서 서명 상세로 연결하고 메모와 함께 확인한 뒤 새로 조회한다', async () => {
   open();
   expect(await screen.findByRole('link', { name: signature })).toHaveAttribute(

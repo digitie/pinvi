@@ -736,3 +736,73 @@ describe('PlaceInfoPanel', () => {
     expect(screen.queryByTestId('place-info-kakao-phone')).toBeNull();
   });
 });
+
+it('여행 장소는 상세 카드 영업시간과 저장한 전화만 함께 보인다', async () => {
+  api.placeDetails.mockResolvedValue(
+    details({
+      sources: {
+        opening_hours: 'kor_travel_map',
+        closed_days: 'kor_travel_map',
+        phone: 'kor_travel_map',
+      },
+    }),
+  );
+  features.detailCard.mockResolvedValue({
+    ...placeCard(null),
+    hours_summary: {
+      as_of: '2026-11-16 12:00',
+      status: 'open',
+      text: '10:30~14:30',
+      carry_until: null,
+      week: ['월요일: 휴무'],
+      exceptions: ['2026-11-16: 10:30~14:30'],
+      source_text: ['임시 개관'],
+    },
+  });
+  renderPanel();
+  await waitFor(() =>
+    expect(screen.getByTestId('place-info-today-hours')).toHaveTextContent(
+      '조회 당시 영업 중 · 10:30~14:30',
+    ),
+  );
+  fireEvent.click(screen.getByTestId('place-info-hours-toggle'));
+  const panel = await screen.findByTestId('place-info-hours');
+  expect(screen.getByText('2026-11-16 12:00 기준')).toBeVisible();
+  expect(within(panel).getByRole('list', { name: '주간 영업시간' })).toHaveTextContent(
+    '월요일휴무',
+  );
+  expect(panel).toHaveTextContent('2026-11-16: 10:30~14:30');
+  expect(panel).toHaveTextContent('임시 개관');
+  expect(panel).not.toHaveTextContent('매주 화요일');
+  expect(panel).not.toHaveTextContent('09:00~18:00');
+  expect(await within(panel).findByText('054-853-0109')).toBeVisible();
+});
+
+it('상세 카드에 Map 이용시간 원문이 있어도 별도 관광공사 휴무 안내를 보존한다', async () => {
+  api.placeDetails.mockResolvedValue(
+    details({
+      opening_hours: ['상시 이용'],
+      closed_days: '매월 둘째 화요일',
+      sources: { opening_hours: 'kor_travel_map', closed_days: 'tourapi' },
+    }),
+  );
+  features.detailCard.mockResolvedValue({
+    ...placeCard(null),
+    hours_summary: {
+      as_of: '2026-11-16 12:00',
+      status: 'unknown',
+      text: '정보 없음',
+      carry_until: null,
+      week: [],
+      exceptions: [],
+      source_text: ['상시 이용'],
+    },
+  });
+  renderPanel();
+  await screen.findByText('영업 여부 미확인');
+  fireEvent.click(screen.getByTestId('place-info-hours-toggle'));
+  const panel = within(await screen.findByTestId('place-info-hours'));
+  expect(await panel.findByText('매월 둘째 화요일')).toBeVisible();
+  expect(panel.getAllByText('상시 이용')).toHaveLength(1);
+  expect(panel.getByTestId('place-info-hours-source')).toHaveTextContent('한국관광공사');
+});

@@ -470,3 +470,31 @@ describe('FeaturePopupCard — 지도 팝업 상세 미리보기', () => {
     );
   });
 });
+
+it('팝업은 주간 휴무보다 조회 시점의 야간 영업을 먼저 보인다', () => {
+  if (CARD.kind !== 'place') throw Error();
+  render(
+    <FeaturePopupCard
+      name="약국"
+      card={{
+        ...CARD,
+        hours_summary: {
+          as_of: '2026-11-30 01:00',
+          status: 'open',
+          text: '휴무',
+          carry_until: '02:00',
+          week: ['월요일: 휴무'],
+          exceptions: [],
+          source_text: [],
+        },
+      }}
+      onClose={vi.fn()}
+      onOpenDetail={vi.fn()}
+      testId="feature-map"
+      now={NOW}
+    />,
+  );
+  expect(screen.getByTestId('feature-popup-schedule')).toHaveTextContent(
+    '조회 당시 영업 중 · 02:00까지',
+  );
+});

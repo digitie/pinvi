@@ -1,3 +1,4 @@
+import { sumClusterCounts } from '@kor-travel/ui/map-presentation';
 import { clusterCountLabel } from '@kor-travel/ui/map-markers';
 import type { ClusterPoint } from '@/components/map/vworldPrimitives';
 import type { FeaturesInBoundsResponse, PlaceSearchResult } from '@pinvi/schemas';
@@ -40,15 +41,17 @@ const CLUSTER_MARKER_COLOR = 'cluster';
 
 /** 지도에 보이는 장소 수 — 개별 장소 + 서버 묶음 개수 합(확대 뒤 알림 "확대됨 — N곳 표시"에 쓴다). */
 export function shownPlaceCount(points: readonly { kind: string; count?: number }[]): number {
-  return points.reduce((sum, p) => sum + (p.kind === 'cluster' ? (p.count ?? 0) : 1), 0);
+  return sumClusterCounts(points, (p) => (p.kind === 'cluster' ? p.count : 1)) ?? 0;
 }
 
 /** 서버 묶음 거품 층(`ServerClusterBubbleLayer`)에서 합친 거품의 개수 — 묶음 수가 아니라 그 안 서버 묶음들의 장소 수 합이다. */
 export function sumServerClusterLeaves(leaves: readonly { properties?: unknown }[]): number {
-  return leaves.reduce((sum, leaf) => {
+  // 기존 마커 계약대로 수량이 없는 잎은 제외한다. 합계를 표현할 수 없으면 수량을 표시하지 않는다.
+  const counts = leaves.flatMap((leaf) => {
     const count = (leaf.properties as { count?: unknown } | undefined)?.count;
-    return sum + (typeof count === 'number' && Number.isFinite(count) ? count : 0);
-  }, 0);
+    return typeof count === 'number' && Number.isFinite(count) ? [count] : [];
+  });
+  return sumClusterCounts(counts, (count) => count) ?? 0;
 }
 
 /** in-bounds 응답 → 지도 point. point geometry(평면 lon/lat)가 없는 feature는 마커에서 뺀다. */

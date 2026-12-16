@@ -360,6 +360,8 @@ def test_place_card_renders_structured_business_hours() -> None:
     )
     assert isinstance(card, PlaceDetailCard)
     assert card.business_hours is not None
+    assert card.hours_summary is not None
+    assert card.hours_summary.week == card.business_hours.splitlines()
     lines = card.business_hours.split("\n")
     assert lines[0] == "월요일: 09:00~18:00"
     assert lines[-1] == "일요일: 휴무"
@@ -601,6 +603,17 @@ def test_transport_ref_is_only_for_place_cards() -> None:
         }
     )
     assert "transport_ref" not in card.model_dump()
+
+
+def test_fuel_keeps_original_hours_without_new_projection() -> None:
+    raw = {"periods": [{"open": {"day": 5, "time": "2000"}, "close": {"day": 6, "time": "0200"}}]}
+    card = build_detail_card(_place_dto(category="06020000", detail={"business_hours": raw}))
+    assert isinstance(card, PlaceDetailCard)
+    assert "hours_summary" not in card.model_dump()
+    assert card.business_hours and card.business_hours.splitlines()[4:6] == [
+        "금요일: 20:00~02:00",
+        "토요일: 휴무",
+    ]
 
 
 def test_venue_versus_record_and_video_time_links() -> None:

@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import type { ContainingArea, FeatureDetailCard, ExternalEnrichment } from '@pinvi/schemas';
+import { FeatureDetailCardSchema } from '@pinvi/schemas';
 import { FeatureDetailCardBody } from '@/components/map/FeatureDetailCardBody';
 
 function placeCard(over: Partial<Extract<FeatureDetailCard, { kind: 'place' }>> = {}) {
@@ -238,4 +239,69 @@ describe('FeatureDetailCardBody', () => {
       '월요일: 09:00~18:00\n일요일: 휴무',
     );
   });
+});
+
+it('공통 영업시간 응답은 야간 영업과 휴무일·원문·예외를 구분한다', () => {
+  const card = FeatureDetailCardSchema.parse(
+    placeCard({
+      hours_summary: {
+        as_of: '2026-12-19 01:00',
+        status: 'open',
+        text: '휴무',
+        carry_until: '02:00',
+        week: ['금요일: 20:00~익일 02:00', '토요일: 휴무'],
+        exceptions: ['2026-12-20: 10:30~14:30'],
+        source_text: ['금요일 저녁부터 운영'],
+      },
+    }),
+  );
+  const { rerender } = render(<FeatureDetailCardBody card={card} headerCategory="카페" />);
+  expect(screen.queryByTestId('feature-detail-card-body-category')).toBeNull();
+  const hours = screen.getByTestId('feature-detail-card-body-hours');
+  expect(hours).toHaveTextContent('조회 당시 영업 중 · 02:00까지');
+  const week = within(hours).getByRole('list', { name: '주간 영업시간' });
+  expect(week.tagName).toBe('UL');
+  expect(week.closest('span')).toBeNull();
+  const saturday = within(week).getByText('토요일').closest('li');
+  expect(saturday).toHaveTextContent('휴무');
+  expect(hours).not.toHaveTextContent('오늘');
+  expect(hours).toHaveTextContent('전날 영업 · 2026-12-19 01:00 기준');
+  expect(hours).toHaveTextContent('2026-12-20: 10:30~14:30');
+  expect(hours).toHaveTextContent('금요일 저녁부터 운영');
+  expect(hours).toHaveTextContent('한국 여행 지도');
+  rerender(
+    <FeatureDetailCardBody
+      card={FeatureDetailCardSchema.parse({ ...card, hours_summary: { status: 'bad' } })}
+    />,
+  );
+  expect(screen.getByText('09:00-22:00')).toBeVisible();
+});
+
+it('열어 둔 상세는 마감 분에 현재 표시와 오늘 강조를 기록 시점 안내로 바꾼다', () => {
+  vi.useFakeTimers();
+  try {
+    const minute = Date.parse('2026-12-19T01:59:00+09:00');
+    vi.setSystemTime(minute + 59000);
+    const card = placeCard({
+      hours_summary: {
+        as_of: '2026-12-19 01:59',
+        as_of_ms: minute,
+        status: 'open',
+        carry_until: '02:00',
+        text: '휴무',
+        week: ['금요일: 20:00~익일 02:00', '토요일: 휴무'],
+        exceptions: [],
+        source_text: [],
+      },
+    });
+    render(<FeatureDetailCardBody card={card} />);
+    expect(screen.getByText('영업 중 · 02:00까지')).toBeVisible();
+    expect(screen.getByText('오늘').closest('li')).toHaveTextContent('토요일');
+    act(() => vi.advanceTimersByTime(1000));
+    expect(screen.queryByText('오늘')).toBeNull();
+    expect(screen.getByText('조회 당시 영업 중 · 02:00까지')).toBeVisible();
+    expect(screen.getByText('전날 영업 · 2026-12-19 01:59 기준')).toBeVisible();
+  } finally {
+    vi.useRealTimers();
+  }
 });

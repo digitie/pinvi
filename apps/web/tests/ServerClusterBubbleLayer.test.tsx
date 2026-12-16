@@ -74,7 +74,12 @@ vi.mock('@/components/map/vworldPrimitives', () => ({
     zIndex?: number;
     onClick?: () => void;
   }) => (
-    <button type="button" aria-label={`${count}개 위치 묶음 펼치기`} data-z={zIndex} onClick={onClick} />
+    <button
+      type="button"
+      aria-label={`${count}개 위치 묶음 펼치기`}
+      data-z={zIndex}
+      onClick={onClick}
+    />
   ),
   MakiMarker: ({
     ariaLabel,
@@ -172,6 +177,10 @@ describe('ServerClusterBubbleLayer', () => {
     render(<ServerClusterBubbleLayer clusters={SEOUL_GU} onZoomInto={onZoomInto} />);
     const merged = screen.getByRole('button', { name: '45곳 묶음 — 눌러 확대' });
     expect(merged).toHaveTextContent('45곳');
+    expect(merged.querySelector('[data-slot="map-cluster-bubble"]')).toHaveAttribute(
+      'aria-hidden',
+      'true',
+    );
     expect(screen.getAllByRole('button')).toHaveLength(1);
     // 잎은 모두 센다(기본 10개 제한이면 합이 모자란다).
     expect(h.getLeaves).toHaveBeenCalledWith(3, Infinity);
@@ -242,7 +251,9 @@ describe('교통 마커와 묶음', () => {
     h.merge = true;
     const points = [point, { ...point, id: 'second', featureId: 'second' }];
     render(<TransportMarkers points={points} onSelect={vi.fn()} onZoomInto={vi.fn()} />);
-    expect(screen.getByRole('button', { name: label + ' 묶음 — 눌러 확대' })).toHaveTextContent(label);
+    expect(screen.getByRole('button', { name: label + ' 묶음 — 눌러 확대' })).toHaveTextContent(
+      label,
+    );
     expect(h.getLeaves).toHaveBeenCalledWith(3, 2);
   });
 
@@ -280,7 +291,10 @@ describe('서버 묶음 거품 모양 — 가운데 원', () => {
     const d = MAP_MARKERS.clusterSize;
     for (let deg = 0; deg < 360; deg += 15) {
       const rad = (deg * Math.PI) / 180;
-      const dist = Math.hypot(Math.cos(rad) * MAP_MARKERS.clusterRadius, Math.sin(rad) * MAP_MARKERS.clusterRadius);
+      const dist = Math.hypot(
+        Math.cos(rad) * MAP_MARKERS.clusterRadius,
+        Math.sin(rad) * MAP_MARKERS.clusterRadius,
+      );
       expect(dist).toBeGreaterThanOrEqual(d - 1e-9);
     }
   });
@@ -311,8 +325,15 @@ describe('서버 묶음 거품 모양 — 가운데 원', () => {
       expect(width(text)).toBeLessThanOrEqual(MAP_MARKERS.clusterSize);
       expect(clusterBubbleFontSize(text)).toBeGreaterThanOrEqual(11);
     }
-    render(<ServerClusterBubbleLayer clusters={[{ id: 'c', lngLat: [127, 37], count: 12_345 }]} onZoomInto={() => {}} />);
-    expect(screen.getByRole('button', { name: '12345곳 묶음 — 눌러 확대' })).toHaveTextContent('1.2만곳');
+    render(
+      <ServerClusterBubbleLayer
+        clusters={[{ id: 'c', lngLat: [127, 37], count: 12_345 }]}
+        onZoomInto={() => {}}
+      />,
+    );
+    expect(screen.getByRole('button', { name: '12345곳 묶음 — 눌러 확대' })).toHaveTextContent(
+      '1.2만곳',
+    );
   });
 });
 

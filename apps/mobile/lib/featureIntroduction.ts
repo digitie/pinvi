@@ -1,6 +1,9 @@
+import { useSnapshotMinute } from '@pinvi/hooks';
 import { useQuery } from '@tanstack/react-query';
 import { featureApi } from '@pinvi/api-client';
 import {
+  cardHours,
+  type CardHours,
   cardIntroduction,
   cardTemporarilyClosed,
   cardVisitGuide,
@@ -11,6 +14,7 @@ import type { IntroductionSupplement, SourceIntroduction, VisitGuide } from '@pi
 import { apiClient } from './api';
 
 export interface FeatureSourceInfo {
+  hours: CardHours | null;
   introduction: SourceIntroduction | null;
   visitGuide: VisitGuide | null;
   /** 위키백과 보조 소개(ADR-082) — 표시 가능 판정(`cardWikipedia`)을 통과한 값만. */
@@ -30,10 +34,15 @@ export function useFeatureSourceInfo(featureId: string | null): FeatureSourceInf
     queryFn: ({ signal }) => featureApi(apiClient).detailCard(featureId as string, {}, { signal }),
     enabled: Boolean(featureId),
     retry: false,
-    staleTime: 10 * 60_000,
+    staleTime: ({ state: { data } }) =>
+      data?.kind === 'place' && data.hours_summary ? 0 : 10 * 60_000,
   });
   const card = query.data;
+  const fresh = useSnapshotMinute(
+    card?.kind === 'place' ? card.hours_summary?.as_of_ms : undefined,
+  );
   return {
+    hours: cardHours(card, fresh),
     introduction: cardIntroduction(card),
     visitGuide: cardVisitGuide(card),
     wikipedia: cardWikipedia(card),

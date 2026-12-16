@@ -609,6 +609,30 @@ def test_place_details_structured_hours_still_win() -> None:
     assert extracted.sources()["opening_hours"] == "kor_travel_map"
 
 
+def test_legacy_fuel_keeps_both_visitor_hours_and_rest_days() -> None:
+    dto = _dto(
+        _tourapi_info(usage_hours="06:00~22:00", rest_days="매주 일요일"),
+        category="06020000",
+    )
+    extracted = extract_place_details(dto, today=_TODAY)
+    assert extracted.opening_hours == ["06:00~22:00"]
+    assert extracted.closed_days == "매주 일요일"
+    assert extracted.sources()["opening_hours"] == "tourapi"
+    assert extracted.sources()["closed_days"] == "tourapi"
+
+
+def test_place_details_tourapi_hours_note_keeps_separate_rest_days() -> None:
+    dto = _dto(
+        _tourapi_info(usage_hours="상시 이용", rest_days="매월 둘째 화요일"),
+        detail={"business_hours": {"source_text": "상시 이용", "partial": True}},
+    )
+    extracted = extract_place_details(dto, today=_TODAY)
+    assert extracted.opening_hours == ["상시 이용"]
+    assert extracted.closed_days == "매월 둘째 화요일"
+    assert extracted.sources()["opening_hours"] == "kor_travel_map"
+    assert extracted.sources()["closed_days"] == "tourapi"
+
+
 def test_place_details_structured_closed_days_beat_visitor_rest_text() -> None:
     """구조화 영업시간을 썼으면 휴무도 구조화 값(쉬는 요일)을 원문 문장보다 앞세운다(출처 일관)."""
     periods = [

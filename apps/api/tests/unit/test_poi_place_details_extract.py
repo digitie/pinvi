@@ -58,8 +58,8 @@ def test_periods_without_weekday_text_are_rendered_monday_first() -> None:
     extracted = extract_place_details(dto, today=TODAY)
     assert extracted.opening_hours[0] == "월요일: 10:00~14:00, 17:00~21:00"
     assert extracted.opening_hours[5] == "토요일: 10:00~"
-    assert extracted.opening_hours[6] == "일요일: 휴무"
-    assert extracted.closed_days == "매주 화요일, 수요일, 목요일, 금요일, 일요일"
+    assert extracted.opening_hours[6] == "일요일: 정보 없음"
+    assert extracted.closed_days is None
 
 
 def test_always_open() -> None:
