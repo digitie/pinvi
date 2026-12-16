@@ -75,7 +75,7 @@ function VisitNote({ note }: { note: string }) {
       {(expanded || clipped) && (
         <button
           type="button"
-          className="focus-ring -my-2 -mr-1 grid size-9 shrink-0 place-items-center rounded-sm text-muted"
+          className="focus-ring -my-2 grid size-9 shrink-0 place-items-center rounded-sm text-muted"
           aria-label={expanded ? '메모 접기' : '메모 펼치기'}
           aria-expanded={expanded}
           onClick={() => setExpanded(!expanded)}

@@ -294,9 +294,12 @@ test.describe('컴팩트 팝업·날씨 — 일정', () => {
       'https://example.org/hotel',
     );
     const note = visit.getByTestId('trip-visit-note');
+    const overflow = () => visit.evaluate((node) => node.scrollWidth - node.clientWidth);
     const folded = (await note.boundingBox())!;
+    await expect.poll(overflow).toBeLessThanOrEqual(1);
     await note.getByRole('button', { name: '메모 펼치기' }).click();
     expect((await note.boundingBox())!.height).toBeGreaterThan(folded.height);
+    await expect.poll(overflow).toBeLessThanOrEqual(1);
     await note.getByRole('button', { name: '메모 접기' }).click();
   });
 
@@ -489,12 +492,20 @@ test.describe('컴팩트 팝업·날씨 — 지도 팝업', () => {
     await expect(card.getByRole('img', { name: /^현재 기온 6°C/ })).toBeVisible();
     const add = card.getByRole('button', { name: '일정에 추가' });
     await expect(add).toHaveAccessibleName('일정에 추가');
-    const addBox = (await add.boundingBox())!;
-    const detailBox = (await card.getByTestId('trip-map-detail-open').boundingBox())!;
-    // 두 버튼은 한 줄에 — 옛 팝업의 전폭 버튼 두 줄이 아니다.
-    expect(Math.abs(addBox.y - detailBox.y)).toBeLessThan(2);
-    expect(addBox.width).toBe(44);
-    expect(detailBox.width).toBe(44);
+    const detail = card.getByTestId('trip-map-detail-open');
+    await expect(detail).toBeVisible();
+    // 지도 이동 중 두 버튼의 위치를 같은 프레임에서 읽는다.
+    const boxes = await add.evaluate(
+      (button, other) => {
+        const a = button.getBoundingClientRect();
+        const b = other.getBoundingClientRect();
+        return { dy: Math.abs(a.y - b.y), addWidth: a.width, detailWidth: b.width };
+      },
+      await detail.elementHandle(),
+    );
+    expect(boxes.dy).toBeLessThan(2);
+    expect(boxes.addWidth).toBe(44);
+    expect(boxes.detailWidth).toBe(44);
     const size = await recordPopupSize(page, 'desktop-trip');
     expect(size.width).toBeLessThanOrEqual(272);
     expect(size.height).toBeLessThanOrEqual(352);

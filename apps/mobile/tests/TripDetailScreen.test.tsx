@@ -413,6 +413,18 @@ describe('모바일 여행 상세 지도', () => {
     await waitFor(() => expect(map.flyTo).toHaveBeenCalledTimes(2));
   });
 
+  it('장소 정보 버튼은 목록의 지도 이동 버튼과 분리돼 선택을 바꾸지 않는다', async () => {
+    renderScreen();
+    const row = await screen.findByTestId('trip-poi-row-poi-b');
+    const info = screen.getByRole('button', { name: '안목해변 장소 정보' });
+    expect(row.contains(info)).toBe(false);
+
+    fireEvent.click(info);
+    await screen.findByTestId('place-sheet');
+    expect(row.getAttribute('aria-selected')).toBe('false');
+    expect(map.flyTo).not.toHaveBeenCalled();
+  });
+
   it('지도에서 장소 마커를 누르면 목록의 그 줄이 강조된다', async () => {
     renderScreen();
     const marker = await screen.findByRole('button', { name: 'marker 오죽헌' });
