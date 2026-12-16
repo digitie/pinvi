@@ -36,6 +36,7 @@ from app.schemas.transport import (
     FuelPriceHistoryPoint,
     FuelStationItem,
     HighwayIncidentItem,
+    MenuRecommendation,
     RestAreaFood,
     RestAreaFuelPrices,
     RestAreaItem,
@@ -247,6 +248,7 @@ _MODEL_SCHEMAS: list[tuple[type[BaseModel], str, set[str]]] = [
     (RestAreaFuelPrices, "RestAreaFuelPriceState", set()),
     (RestAreaFood, "RestAreaFoodState", {"paired_distance_m"}),
     (RestAreaMenuItem, "RestAreaMenuItemState", set()),
+    (MenuRecommendation, "RestAreaMenuRecommendationState", set()),
     (FuelPriceHistoryPoint, "PriceHistoryPoint", set()),
 ]
 
@@ -314,13 +316,29 @@ def test_recommendations_follow_the_service_detail_schema(
     data = body["data"]
     food = data["food"] if dataset == "rest-areas" else data["rest_area_food"]["rest_area"]
     food["menus"] = food["featured"]
-    food["recommended_menus"] = [menu["name"] for menu in food["menus"][:3]]
-    assert food["recommended_menus"]
+    official = food["menus"][0]["name"]
+    food["menu_recommendations"] = [
+        {"name": "찰옥수수", "matched": False},
+        {"name": official, "matched": True},
+    ]
+    food["recommended_menus"] = [official]
+    parsed = RestAreaFood.model_validate(food)
+    ranked_items = [item.model_dump() for item in parsed.menu_recommendations]
+    assert ranked_items == food["menu_recommendations"]
+    assert parsed.recommended_menus == [official]
     schema = fx.RESPONSE_SCHEMAS[f"detail:{dataset}"]
     assert not _errors(spec, {"$ref": f"#/components/schemas/{schema}"}, body, "$")
     source = spec["components"]["schemas"]["RestAreaFoodState"]
     assert "recommended_menus" not in source.get("required", [])
-    for model in (source, RestAreaFood.model_json_schema()):
+    assert "menu_recommendations" not in source.get("required", [])
+    for model, reference in (
+        (source, "#/components/schemas/RestAreaMenuRecommendationState"),
+        (RestAreaFood.model_json_schema(), "#/$defs/MenuRecommendation"),
+    ):
+        ranked = model["properties"]["menu_recommendations"]
+        assert ranked["type"] == "array"
+        assert ranked["items"]["$ref"] == reference
+        assert ranked["maxItems"] == 3
         field = model["properties"]["recommended_menus"]
         assert field["type"] == "array"
         assert field["items"]["type"] == "string"

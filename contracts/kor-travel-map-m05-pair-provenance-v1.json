@@ -1,21 +1,21 @@
 {
   "map": {
     "admin": {
-      "openapi_sha256": "b0c8cd61c4367dc8233d1a7605215b84353b8b5d908e682de1ef19f2584f1358",
+      "openapi_sha256": "0212e28a8101fd670d56cfbe72911dfbb2a6e8c0211cbfad84830e8eda89b924",
       "runtime_operation_contract_sha256": "6d3a618ffd462350273b55b893cffefdc92a2dcb2e9dc8b7cc124d5003d694b9",
-      "source_canonical_sha256": "9cb0e28eb8aeb424fa14ba62860daded0e6402438384cb4400afe75bf3d684a6",
+      "source_canonical_sha256": "568dc0d9ee3c7a18a40836b7a1d469e31b7ee7819977795809f0c32fe72ff9b1",
       "source_operation_contract_sha256": "6d3a618ffd462350273b55b893cffefdc92a2dcb2e9dc8b7cc124d5003d694b9"
     },
     "full": {
-      "openapi_sha256": "b0c8cd61c4367dc8233d1a7605215b84353b8b5d908e682de1ef19f2584f1358",
+      "openapi_sha256": "0212e28a8101fd670d56cfbe72911dfbb2a6e8c0211cbfad84830e8eda89b924",
       "runtime_operation_contract_sha256": "6d3a618ffd462350273b55b893cffefdc92a2dcb2e9dc8b7cc124d5003d694b9",
-      "source_canonical_sha256": "9cb0e28eb8aeb424fa14ba62860daded0e6402438384cb4400afe75bf3d684a6",
+      "source_canonical_sha256": "568dc0d9ee3c7a18a40836b7a1d469e31b7ee7819977795809f0c32fe72ff9b1",
       "source_operation_contract_sha256": "6d3a618ffd462350273b55b893cffefdc92a2dcb2e9dc8b7cc124d5003d694b9"
     },
     "service": {
-      "openapi_sha256": "26a62a66e844869d7c3149a5ef39858a24646ab624bdbafaae6b421cf7873daf",
+      "openapi_sha256": "471f080917f570b91eb2c9cab9961eef4d9bbabcccceefe6a728ded414751883",
       "runtime_operation_contract_sha256": "1b0e7bcd6fafc4a6814772e7b202f51d95d8b1ff893d4516c34d6868c011adf3",
-      "source_canonical_sha256": "be96b991308afd19415f801e7d8640a9e173c3480e652fb3476745b6c59ad19b",
+      "source_canonical_sha256": "df71b2ee37900115103594b129c43b6daf0662b19be1cb2164e663bceb261567",
       "source_operation_contract_sha256": "1b0e7bcd6fafc4a6814772e7b202f51d95d8b1ff893d4516c34d6868c011adf3"
     },
     "user": {
