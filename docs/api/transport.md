@@ -102,6 +102,8 @@ Map의 `food_freshness`(데이터셋 신선도)는 싣지 않는다 — 화면�
 추천이나 판매 목록이 없거나 휴게소 상세와 먹거리의 상태 ID가 다르면 `[]`이다. 예전 응답에서 필드가
 빠져 있어도 공용 스키마는 `[]`로 읽는다. 도로공사 `is_recommended`에서 온 `recommended` 태그는
 추천명과 독립적이다. 대표·계절 메뉴로 추천을 보충하지 않는다.
+`menu_recommendations`는 이름 `name`과 공식 메뉴 일치 여부 `matched`를 합쳐 최대 3개 전달한다.
+웹과 모바일에서는 미확인 항목을 가격 없는 별도 목록에 표시한다. 예전 문자열 추천은 공식 목록에서 사라져도 미확인으로 바꾸지 않는다.
 
 `feature_id`는 Map `make_feature_id` 값이다 — POI의 `feature_id`(Map PG UUID)가 아니므로 `/features/{id}`·POI 추가에 쓰지 않는다.
 

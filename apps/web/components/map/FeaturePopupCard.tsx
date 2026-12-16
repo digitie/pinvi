@@ -240,7 +240,13 @@ function Thumbnail({
   onError: () => void;
 }) {
   return (
-    <span className="flex max-h-28 w-full items-center justify-center overflow-hidden rounded-t-[14px] bg-surface-soft">
+    <span
+      className={
+        preview
+          ? 'flex h-[clamp(6rem,19svh,9rem)] w-full items-center justify-center bg-surface-soft'
+          : 'flex h-[clamp(14rem,42svh,26rem)] w-full items-center justify-center bg-surface-soft'
+      }
+    >
       {/* eslint-disable-next-line @next/next/no-img-element -- 원본 그대로 표시(next/image 최적화 = 변형 금지) */}
       <img
         src={thumbnail.image.url}
@@ -250,7 +256,7 @@ function Thumbnail({
         referrerPolicy="no-referrer"
         onError={onError}
         style={{ objectFit: thumbnail.fit }}
-        className="block max-h-28 w-full [@media(max-height:700px)]:max-h-16"
+        className="block h-full w-full"
         data-testid={preview ? 'feature-popup-thumbnail' : 'feature-popup-info-photo'}
         data-no-derivatives={thumbnail.image.no_derivatives ? 'true' : 'false'}
         data-unverified={isUnverifiedPopupThumbnail(thumbnail) ? 'true' : undefined}

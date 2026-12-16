@@ -2458,11 +2458,20 @@ test.describe('장소 정보 패널 소개 갤러리·이용 안내 — 360px(AD
     });
     await stubTilesInCanvasMode(page);
     await page.goto(`/trips/${tripId}`);
-    await openMobileTripPanel(page); // already open on load since 2026-12-12
-    await page
-      .getByRole('button', { name: /해운대 해수욕장/ })
-      .first()
-      .click();
+    if (process.env.PINVI_E2E_EXPECT_VWORLD_CANVAS === '1') {
+      await closeMobileTripPanel(page);
+      const marker = page
+        .locator('.maplibregl-marker.trip-map-marker')
+        .filter({ hasText: '해운대 해수욕장' })
+        .first();
+      await marker.click();
+    } else {
+      await openMobileTripPanel(page);
+      await page
+        .getByRole('button', { name: /해운대 해수욕장/ })
+        .first()
+        .click();
+    }
     const panel = page.getByTestId('place-info-panel');
     await expect(panel).toBeVisible();
 
@@ -2470,6 +2479,10 @@ test.describe('장소 정보 패널 소개 갤러리·이용 안내 — 360px(AD
     const gallery = panel.getByTestId('place-info-introduction-gallery');
     await expect(gallery).toBeVisible();
     const figures = gallery.getByTestId('place-info-introduction-figure');
+    const photo = figures.first().getByTestId('place-info-introduction-image');
+    await expect(photo).toBeVisible();
+    expect((await photo.boundingBox())!.width).toBeGreaterThan(220);
+    expect((await photo.boundingBox())!.height).toBeGreaterThan(200);
     await expect(figures).toHaveCount(3);
     for (let i = 0; i < 3; i += 1) {
       const license = figures.nth(i).getByTestId('place-info-introduction-license');
@@ -2641,9 +2654,9 @@ test.describe('장소를 다른 일자로 옮기기', () => {
     );
     await expect(rows).toHaveCount(1);
     // the 'N곳' chip was removed from day rows (2026-12-12) — the moved place shows in the collapsed preview
-    await expect(
-      page.locator('[data-testid="trip-day-row"][data-day-index="2"]'),
-    ).toContainText('해운대 해수욕장');
+    await expect(page.locator('[data-testid="trip-day-row"][data-day-index="2"]')).toContainText(
+      '해운대 해수욕장',
+    );
   });
 
   test('빈 일자와 접힌 일자 미리보기 줄 앞에도 놓을 수 있다', async ({ page }) => {
@@ -2766,9 +2779,7 @@ test.describe('장소를 다른 일자로 옮기기', () => {
     expect(bodies[0]).toEqual({ day_index: 1, before_poi_id: brokenPoiId });
   });
 
-  test('키보드 이동이 409로 실패하면 초점이 그 장소 줄에 남고 실패를 알린다', async ({
-    page,
-  }) => {
+  test('키보드 이동이 409로 실패하면 초점이 그 장소 줄에 남고 실패를 알린다', async ({ page }) => {
     const view = viewWith([
       day(1, '2026-07-01', [haeundae, gwangalli]),
       day(2, '2026-07-02', [gamcheon]),

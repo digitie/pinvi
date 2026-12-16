@@ -1,5 +1,7 @@
 # tasks.md — 활성 작업
 
+- [x] T-REST-AREA-AI-PICKS — 상세 추천과 미확인 목록 분리, 여행 지도 사진 크기 조정 및 모바일 패치 버전 정렬.
+
 - [x] T-REST-MENU-FORWARD — 휴게소·연결 주유소의 방향별 추천명 전달과 Map #1677(`9568b601`) 계약 동기화 완료. 운영 반영은 별도다.
 
 2026-11-12 공개 UI 공통화 후속: Dialog/ConfirmDialog 자체 모달 엔진을 공통 Radix 어댑터로 이관하고 useModalDialog를 정리했다. 기존14행동cases와 추가회귀 유지, AppShell 더보기 common Popover6casesPASS. 새공통overlayProps/unstyled pack 대기 및 실제브라우저 initial-panel ShiftTab 회귀1건이 남는다. 과거전체493/1·203/6/4는 최종PASS가 아니며 새pack후전체재검증필수. 상세 docs/reports/common-unification-20261111.md.
