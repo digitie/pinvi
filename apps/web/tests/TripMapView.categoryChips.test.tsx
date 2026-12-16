@@ -110,7 +110,12 @@ vi.mock('@/components/map/vworldPrimitives', () => ({
     zIndex?: number;
     onClick?: () => void;
   }) => (
-    <button type="button" aria-label={`${count}개 위치 묶음 펼치기`} data-z={zIndex} onClick={onClick} />
+    <button
+      type="button"
+      aria-label={`${count}개 위치 묶음 펼치기`}
+      data-z={zIndex}
+      onClick={onClick}
+    />
   ),
   MakiMarker: ({
     ariaLabel,
@@ -184,7 +189,6 @@ vi.mock('@/lib/useFeatureDetailCard', () => ({
   useFeatureDetailCard: () => ({ card: null, loading: false, error: null }),
 }));
 vi.mock('@/lib/useFeatureWeather', () => ({ useFeatureWeather: () => null }));
-vi.mock('@/lib/useCloseOnMapDrag', () => ({ useCloseOnMapDrag: () => {} }));
 vi.mock('@/lib/popupClearance', () => ({ usePopupClearOfOverlays: () => {} }));
 vi.mock('@pinvi/api-client', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@pinvi/api-client')>();
@@ -392,9 +396,9 @@ describe('TripMapView 칩 줄 — 지도 feature 조회', () => {
     ]);
     // 여행 장소는 칩과 상관없다.
     expect(screen.getByRole('button', { name: '마커 여행 장소' })).toBeInTheDocument();
-    expect(
-      screen.getAllByTestId('trip-map-marker-style').map((el) => el.dataset.poiId),
-    ).toEqual(['poi-1']);
+    expect(screen.getAllByTestId('trip-map-marker-style').map((el) => el.dataset.poiId)).toEqual([
+      'poi-1',
+    ]);
 
     expect(await tap(kind('all'))).toEqual([{ limit: 2000 }]);
     expect(kind('all')).toHaveAttribute('aria-pressed', 'true');
@@ -463,7 +467,9 @@ describe('TripMapView 칩 줄 — 지도 feature 조회', () => {
     await renderSettled({ hiddenFeatureIds: new Set(['f-event']) });
     await tap(kind('event'));
     await waitFor(() =>
-      expect(screen.getByTestId('trip-map-features-empty')).toHaveTextContent('고른 분류(축제·행사)'),
+      expect(screen.getByTestId('trip-map-features-empty')).toHaveTextContent(
+        '고른 분류(축제·행사)',
+      ),
     );
   });
 

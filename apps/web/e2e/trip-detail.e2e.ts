@@ -598,7 +598,9 @@ test.describe('Samsung Internet 모바일 상세 레이아웃', () => {
     await expect(sheetHeader.getByTestId('trip-info')).toBeVisible();
     await expect(sheetHeader.getByTestId('trip-actions-menu')).toBeVisible();
     await expect(sheetHeader.getByTestId('trip-panel-expand')).toBeVisible();
-    await expect(page.getByTestId('trip-detail-panel').getByRole('button', { name: '패널 닫기' })).toHaveCount(0);
+    await expect(
+      page.getByTestId('trip-detail-panel').getByRole('button', { name: '패널 닫기' }),
+    ).toHaveCount(0);
     const addDayBox = await page.getByTestId('trip-add-day').boundingBox();
     const tabsBox = await page.getByRole('tablist', { name: '여행 작업 탭' }).boundingBox();
     expect(addDayBox).not.toBeNull();
@@ -1045,10 +1047,19 @@ test('종료일을 넘는 일자 추가는 막지 않는다 — 서버가 7일 �
   await expect(page.getByTestId('trip-add-day-hint')).toHaveCount(0);
 });
 
-test('7일 상한에 닿으면 일자 추가 줄은 aria-disabled이고 누르면 이유를 보인다', async ({ page }) => {
+test('7일 상한에 닿으면 일자 추가 줄은 aria-disabled이고 누르면 이유를 보인다', async ({
+  page,
+}) => {
   const days = Array.from({ length: 7 }, (_, index) => {
     const date = `2026-07-0${index + 1}`;
-    return { ...BASE_MARKER_DAY, day_index: index + 1, date, effective_date: date, title: null, pois: [] };
+    return {
+      ...BASE_MARKER_DAY,
+      day_index: index + 1,
+      date,
+      effective_date: date,
+      title: null,
+      pois: [],
+    };
   });
   let posted = 0;
   page.on('request', (request) => {
@@ -1419,7 +1430,9 @@ test('일자 설정 409 뒤 한 번 더 저장하면 최신 version으로 덮어
   expect(ifMatchHeaders).toEqual(['1', '2']);
 });
 
-test('Day Plan 안에서 날짜·장소 파일을, 일자 ⓘ에서 날짜에 맞는 날씨를 보여준다', async ({ page }) => {
+test('Day Plan 안에서 날짜·장소 파일을, 일자 ⓘ에서 날짜에 맞는 날씨를 보여준다', async ({
+  page,
+}) => {
   const weatherRequests: URL[] = [];
   const weatherCardKey = 'weather-card:haeundae';
   const weatherCard = {
@@ -1681,7 +1694,9 @@ test.describe('모바일 지도 오버레이', () => {
 
   // 2026-12-01 소유자 요청 — 여행 지도도 탐색 지도와 같은 둥근 검색창 + 칩 줄. 칩 줄은 화면 양 끝까지 닿고, 스택은
   // 작업 헤더(56px) 바로 아래다.
-  test('여행 지도 검색창은 둥근 floating이고 칩 줄은 화면 끝까지 닿는다(모바일)', async ({ page }) => {
+  test('여행 지도 검색창은 둥근 floating이고 칩 줄은 화면 끝까지 닿는다(모바일)', async ({
+    page,
+  }) => {
     await mockTripDetailRoutes(page);
     await mockTransportEnabled(page);
 
@@ -2207,9 +2222,7 @@ test('여행 장소 마커는 원형 + 상자 없는 이름 라벨 + 현재 날�
       .getBoundingClientRect();
     return {
       gap: labelRect.left - dotRect.right,
-      centerDy: Math.abs(
-        labelRect.top + labelRect.height / 2 - (dotRect.top + dotRect.height / 2),
-      ),
+      centerDy: Math.abs(labelRect.top + labelRect.height / 2 - (dotRect.top + dotRect.height / 2)),
     };
   });
   // CirclePlaceMarker는 원과 라벨 사이 4px 간격, 세로 가운데 정렬이다.
@@ -2465,6 +2478,19 @@ test.describe('장소 정보 패널 소개 갤러리·이용 안내 — 360px(AD
         .filter({ hasText: '해운대 해수욕장' })
         .first();
       await marker.click();
+      const preview = page.getByTestId('trip-map-popup-card');
+      await expect(preview).toBeVisible();
+      await expect(page.getByTestId('place-info-panel')).toHaveCount(0);
+      const mapBox = (await page.getByTestId('trip-detail-map').boundingBox())!;
+      await page.mouse.move(mapBox.x + 24, mapBox.y + mapBox.height - 135);
+      await page.mouse.down();
+      await page.mouse.move(mapBox.x + 58, mapBox.y + mapBox.height - 170, { steps: 12 });
+      await page.mouse.up();
+      await expect(preview).toBeVisible();
+      await marker.getByTestId('circle-place-marker-dot').click();
+      await expect(page.getByTestId('place-info-panel')).toHaveCount(0);
+      await preview.getByRole('button', { name: '상세보기' }).click();
+      await expect(preview).toHaveCount(0);
     } else {
       await openMobileTripPanel(page);
       await page

@@ -33,7 +33,6 @@ import {
   Ticket,
   CalendarPlus,
   Clock,
-  FileText,
   Info,
   Loader2,
   MapPin,
@@ -371,10 +370,10 @@ function PopupActions({
           data-testid={`${testId}-detail-open`}
           aria-label="상세보기"
           title="상세보기"
-          className={ACTION_SIZE}
+          className="focus-ring group inline-flex min-h-11 shrink-0 items-center rounded-sm px-1"
         >
-          <span className="grid size-9 place-items-center rounded-sm bg-surface-soft text-ink group-hover:bg-hairline">
-            <FileText className="size-5" aria-hidden="true" />
+          <span className="rounded-sm bg-surface-soft px-2 py-2 text-xs font-semibold text-ink group-hover:bg-hairline">
+            상세보기
           </span>
         </button>
       )}
@@ -498,7 +497,7 @@ export function FeaturePopupCard({
   };
   return (
     <div
-      className="max-h-[clamp(12rem,calc(100dvh-18rem),27rem)] w-[min(17rem,calc(100vw-3rem))] overflow-y-auto overscroll-contain rounded-[14px] bg-canvas text-sm leading-5 text-body"
+      className="max-h-[clamp(12rem,calc(100dvh-18rem),27rem)] w-[min(17rem,calc(100vw-3rem))] overflow-y-auto overscroll-contain rounded-b-[14px] bg-canvas text-sm leading-5 text-body"
       data-testid={`${testId}-popup-card`}
       data-loaded={card ? 'true' : 'false'}
     >

@@ -41,7 +41,6 @@ import {
 import { useClusterZoomAnnouncement } from '@/lib/useClusterZoomAnnouncement';
 import { useFeatureDetailCard, type EnrichmentProvider } from '@/lib/useFeatureDetailCard';
 import { useFeatureWeather } from '@/lib/useFeatureWeather';
-import { useCloseOnMapDrag } from '@/lib/useCloseOnMapDrag';
 import { usePopupClearOfOverlays } from '@/lib/popupClearance';
 import { MakiIcon } from '@/components/map/MakiIcon';
 import { MyLocationControl, useMyLocationControl } from '@/components/map/MyLocationControl';
@@ -161,6 +160,8 @@ export interface TripMapViewProps {
   hiddenFeatureIds?: ReadonlySet<string>;
   canAddFeature?: boolean;
   onSelectPoi?: (poiId: string | null) => void;
+  onPreviewPoi?: (poiId: string) => void;
+  poiPreview?: { poi_id: string; feature_id: string | null } | null;
   onMarkerContextMenu?: (poiId: string) => void;
   onAddFeature?: (feature: FeatureSummary) => void;
   onCreatePoiAtCoordinate?: (coord: { lon: number; lat: number }) => void;
@@ -227,6 +228,8 @@ function useTripMapViewModel({
   hiddenFeatureIds,
   canAddFeature = true,
   onSelectPoi,
+  onPreviewPoi,
+  poiPreview,
   onMarkerContextMenu,
   onAddFeature,
   onCreatePoiAtCoordinate,
@@ -914,6 +917,8 @@ function useTripMapViewModel({
     onCreatePoiAtCoordinate,
     onMarkerContextMenu,
     onSelectPoi,
+    onPreviewPoi,
+    poiPreview,
     openCoordinatePoiDialog,
     overlayStackRef,
     overlayTopLeft,
@@ -981,6 +986,7 @@ function TripMapViewView0({ viewModel }: { viewModel: TripMapViewView0Model }) {
     onCreatePoiAtCoordinate,
     onMarkerContextMenu,
     onSelectPoi,
+    onPreviewPoi,
     openCoordinatePoiDialog,
     openTransportDetail,
     overlayTopLeft,
@@ -1111,7 +1117,8 @@ function TripMapViewView0({ viewModel }: { viewModel: TripMapViewView0Model }) {
                   interactionId={'poi:' + marker.point.poiId}
                   onClick={() => {
                     setSelectedFeature(null);
-                    onSelectPoi?.(marker.point.poiId);
+                    if (onPreviewPoi) onPreviewPoi(marker.point.poiId);
+                    else onSelectPoi?.(marker.point.poiId);
                   }}
                   onContextMenu={(event) => {
                     event.preventDefault();
@@ -1369,12 +1376,13 @@ function TripMapViewView0Part2({
     canAddFeature,
     onAddFeature,
     getMap,
-    mobileLayout,
   } = viewModel;
   if (selectedFeature == null || selectedFeature.coord == null) return null;
   return (
     <TripMapFeaturePopup
       key={selectedFeature.feature_id}
+      title={selectedFeature.name}
+      featureId={selectedFeature.kind === 'weather' ? null : selectedFeature.feature_id}
       feature={selectedFeature}
       lngLat={[selectedFeature.coord.lon, selectedFeature.coord.lat]}
       onClose={() => setSelectedFeature(null)}
@@ -1382,7 +1390,6 @@ function TripMapViewView0Part2({
       canAdd={canAddFeature}
       getMap={getMap}
       overlayRoot={overlayRoot}
-      mobile={mobileLayout}
       onAdd={() => {
         onAddFeature?.(selectedFeature);
         setSelectedFeature(null);
@@ -1395,9 +1402,12 @@ function TripMapViewView0Part2({
  * 주변 feature 팝업 — 상세 미리보기 카드(`FeaturePopupCard`). 상세·날씨는 팝업이 뜰 때 따로 읽는다(느린 날씨가
  * 상세를 기다리게 하지 않는다). 상세는 weather feature 말고 모두, 날씨는 장소(place)만 읽는다 — 길·행사·공지의
  * 날씨 한 줄은 뜻이 없다(적대 리뷰 B2). 둘 다 5분 캐시라 같은 장소를 다시 열어도 다시 받지 않는다. 팝업이
- * 검색·교통 패널을 덮으면 지도가 비켜 서고(탐색 지도와 같은 `usePopupClearOfOverlays`), 모바일은 지도를 끌면 닫힌다.
+ * 검색·교통 패널을 덮으면 지도가 비켜 서고(탐색 지도와 같은 `usePopupClearOfOverlays`), 지도 이동은 선택을 유지한다.
  */
 function TripMapFeaturePopup({
+  title,
+  featureId: detailId,
+  notice,
   feature,
   lngLat,
   onClose,
@@ -1406,24 +1416,23 @@ function TripMapFeaturePopup({
   onAdd,
   getMap,
   overlayRoot,
-  mobile,
 }: {
-  feature: FeatureSummary;
+  title: string;
+  featureId: string | null;
+  notice?: string | null;
+  feature?: FeatureSummary;
   lngLat: [number, number];
   onClose: () => void;
   onOpenDetail: () => void;
-  canAdd: boolean | undefined;
-  onAdd: () => void;
+  canAdd?: boolean;
+  onAdd?: () => void;
   getMap: () => MapLibreMap | null;
   overlayRoot: HTMLElement | null;
-  mobile: boolean;
 }) {
-  const detailId = feature.kind === 'weather' ? null : feature.feature_id;
   const { card, loading, error } = useFeatureDetailCard(detailId, NO_ENRICHMENT, { cache: true });
-  const weather = useFeatureWeather(feature.kind === 'place' ? feature.feature_id : null);
+  const weather = useFeatureWeather(feature?.kind === 'place' ? feature.feature_id : null);
   const [content, setContent] = useState<HTMLDivElement | null>(null);
   usePopupClearOfOverlays(getMap, content, overlayRoot);
-  useCloseOnMapDrag(getMap, mobile, onClose);
   return (
     <Popup
       lngLat={lngLat}
@@ -1435,15 +1444,15 @@ function TripMapFeaturePopup({
       <div ref={setContent}>
         <FeaturePopupCard
           testId="trip-map"
-          name={feature.name}
-          categoryLabel={feature.category_label}
-          extraLine={feature.kind === 'route' ? routeSummaryLine(feature.route) : null}
+          name={title}
+          categoryLabel={feature?.category_label}
+          extraLine={feature?.kind === 'route' ? routeSummaryLine(feature.route) : notice}
           card={card}
           loading={loading}
           error={error}
           weather={weather}
           onClose={onClose}
-          onOpenDetail={detailId ? onOpenDetail : undefined}
+          onOpenDetail={detailId || !feature ? onOpenDetail : undefined}
           onAdd={onAdd}
           addDisabled={!canAdd}
         />
@@ -1529,6 +1538,19 @@ function TripMapPopups({
     showSelectedPoiPopup && selected != null && (!mobileLayout || selectedResolutionNotice != null);
   return (
     <>
+      {selected && viewModel.poiPreview?.poi_id === selected.poiId && (
+        <TripMapFeaturePopup
+          key={selected.poiId}
+          title={selected.title}
+          featureId={viewModel.poiPreview.feature_id}
+          notice={selectedResolutionNotice}
+          lngLat={[selected.lon, selected.lat]}
+          onClose={() => onSelectPoi?.(null)}
+          onOpenDetail={() => onSelectPoi?.(selected.poiId)}
+          getMap={viewModel.getMap}
+          overlayRoot={overlayRoot}
+        />
+      )}
       {showPoiPopup && selected && (
         <Popup
           key={selected.poiId}

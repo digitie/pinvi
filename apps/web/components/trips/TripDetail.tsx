@@ -548,6 +548,7 @@ function useTripDetailModel({ tripId }: TripDetailProps) {
   const [realtimeCloseInfo, setRealtimeCloseInfo] = useState<TripRealtimeCloseInfo | null>(null);
   const [presence, setPresence] = useState<Map<string, PresenceEntry>>(() => new Map());
   const [selectedDayIndex, setSelectedDayIndex] = useState<number | null>(null);
+  const [previewPoiId, setPreviewPoiId] = useState<string | null>(null);
   const [selectedPoiId, setSelectedPoiId] = useState<string | null>(null);
   // 장소를 고를 때마다 늘린다 — 같은 장소를 다시 골라도 지도가 그 장소를 다시 가운데로 가져온다.
   const [poiFocusRequest, setPoiFocusRequest] = useState(0);
@@ -798,7 +799,8 @@ function useTripDetailModel({ tripId }: TripDetailProps) {
     });
   };
 
-  const handleSelectPoi = (poiId: string | null) => {
+  const handleSelectPoi = (poiId: string | null, preview = false) => {
+    setPreviewPoiId(preview ? poiId : null);
     if (poiId == null) {
       setSelectedPoiId(null);
       return;
@@ -1066,6 +1068,7 @@ function useTripDetailModel({ tripId }: TripDetailProps) {
           currency: 'KRW',
         });
         setSelectedDayIndex(selectedDay.day_index);
+        setPreviewPoiId(null);
         setSelectedPoiId(created.attachment_id);
         return created;
       },
@@ -1529,6 +1532,7 @@ function useTripDetailModel({ tripId }: TripDetailProps) {
     mutationError,
     weatherCardsByPoiId,
     poiFocusRequest,
+    previewPoiId,
     mobilePanelExpanded,
     setMobilePanelExpanded,
     onlinePresence,
@@ -1731,7 +1735,9 @@ function TripDetailSection2_0({ viewModel }: { viewModel: TripDetailView2Model }
     visibleLayerCount,
     weatherCardsByPoiId,
     poiFocusRequest,
+    previewPoiId,
   } = viewModel;
+  const preview = selectedPoi && previewPoiId === selectedPoi.poi_id ? selectedPoi : null;
   const selectedPoint = selectedPoi
     ? (mapPoints.find((point) => point.poiId === selectedPoi.poi_id) ?? null)
     : null;
@@ -1781,12 +1787,14 @@ function TripDetailSection2_0({ viewModel }: { viewModel: TripDetailView2Model }
         onAddFeature={handleAddFeature}
         onCreatePoiAtCoordinate={handleCreatePoiAtCoordinate}
         showNavigationControls={!mobileWebLayout}
+        onPreviewPoi={(id) => handleSelectPoi(id, true)}
+        poiPreview={preview}
         showSelectedPoiPopup={false}
         className="h-full"
         chrome="flush"
       />
-      {selectedPoi && (
-        // 마커(또는 목록 행)를 고르면 장소 정보 패널 — 데스크톱은 지도 오른쪽 위, 모바일은 지도 아래쪽.
+      {selectedPoi && !preview && (
+        // 상세보기 또는 목록 행을 고르면 장소 정보 패널 — 데스크톱은 지도 오른쪽 위, 모바일은 지도 아래쪽.
         // 모바일 패널은 지도 맞춤의 아래 영역(`data-map-fit-bottom`)이다 — 목록에서 고른 장소를 가운데로 옮길 때
         // 패널 위로 보이는 지도의 가운데에 둔다(패널 밑에 숨지 않게).
         <div

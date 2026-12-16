@@ -68,7 +68,6 @@ import { getLocationConsentState } from '@/lib/locationConsent';
 import { EXPLORE_MARKER_SIZE, MARKER_Z_BASE, markerZIndex } from '@/lib/markerStacking';
 import { viewportSearchBias } from '@/lib/searchBias';
 import { usePopupClearOfOverlays } from '@/lib/popupClearance';
-import { useCloseOnMapDrag } from '@/lib/useCloseOnMapDrag';
 import { useAbortableLoad } from '@/lib/useAbortableLoad';
 import { usePlacePicker } from '@/components/map/usePlacePicker';
 import { useExploreFilterChips, useRestoreRecommendations } from '@/lib/useExploreFilterChips';
@@ -1221,10 +1220,7 @@ function FeatureMapViewView0Part1({ viewModel, overlayRoot }: PopupPartProps) {
     detailError,
     setDetailFeatureId,
     getMap,
-    mobileLayout,
   } = viewModel;
-  // 모바일은 지도를 끌면 팝업을 닫는다(다른 곳 탭은 popup closeOnClick).
-  useCloseOnMapDrag(getMap, mobileLayout && selected != null, () => setSelected(null));
   // popup이 날씨·상세가 붙으며 자라 왼쪽 위 검색·레이어 패널을 덮으면 지도를 밀어 비킨다(NEAR-005 mobile).
   const [content, setContent] = useState<HTMLDivElement | null>(null);
   usePopupClearOfOverlays(getMap, content, overlayRoot);

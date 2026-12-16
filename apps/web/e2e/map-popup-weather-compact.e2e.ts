@@ -513,7 +513,7 @@ test.describe('컴팩트 팝업·날씨 — 지도 팝업', () => {
     await expect(page.getByTestId('feature-detail-modal')).toBeVisible();
   });
 
-  test('컴팩트 팝업·날씨 — 390px 모바일 탭은 팝업이 먼저, 상세보기 → 시트, 바깥 탭·드래그로 닫힘', async ({
+  test('컴팩트 팝업·날씨 — 390px 모바일 탭은 팝업이 먼저, 상세보기 → 시트, 바깥 탭은 닫기·드래그는 유지', async ({
     page,
   }) => {
     await page.setViewportSize({ width: 390, height: 844 });
@@ -564,14 +564,17 @@ test.describe('컴팩트 팝업·날씨 — 지도 팝업', () => {
     await page.mouse.click(mapBox.x + 40, mapBox.y + mapBox.height - 140);
     await expect(popup).toHaveCount(0);
 
-    // 다시 탭 → 팝업, 지도를 끌면 닫힘.
+    // 다시 탭 → 팝업, 지도를 끌어도 같은 미리보기 유지.
     await marker.click();
     await expect(popup).toBeVisible();
     await page.mouse.move(mapBox.x + 200, mapBox.y + mapBox.height - 200);
     await page.mouse.down();
     await page.mouse.move(mapBox.x + 120, mapBox.y + mapBox.height - 260, { steps: 8 });
     await page.mouse.up();
-    await expect(popup).toHaveCount(0);
+    await expect(popup).toBeVisible();
+    await marker.click();
+    await expect(popup).toBeVisible();
+    await expect(sheet).toHaveCount(0);
   });
 
   test('컴팩트 팝업·날씨 — 390px 모바일 여행 지도도 탭하면 팝업이 먼저, 상세보기로 시트', async ({

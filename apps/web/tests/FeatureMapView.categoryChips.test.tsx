@@ -94,7 +94,6 @@ vi.mock('@/lib/useFeatureDetailCard', () => ({
   useFeatureDetailCard: () => ({ card: null, loading: false, error: null }),
 }));
 vi.mock('@/lib/useAbortableLoad', () => ({ useAbortableLoad: () => {} }));
-vi.mock('@/lib/useCloseOnMapDrag', () => ({ useCloseOnMapDrag: () => {} }));
 vi.mock('@/lib/popupClearance', () => ({ usePopupClearOfOverlays: () => {} }));
 vi.mock('@/lib/locationAdapter', () => ({
   webLocationAdapter: { getPermissionState: async () => 'denied' },
