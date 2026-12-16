@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   getRecommendedMenuNames,
+  getUnmatchedMenuNames,
   RestAreaFoodSchema,
   TransportMarkersInBoundsResponseSchema,
   TransportMarkersNearResponseSchema,
@@ -125,6 +126,27 @@ describe('RestAreaFoodSchema', () => {
     expect(getRecommendedMenuNames(parsed)).toEqual([]);
     expect(getRecommendedMenuNames(null)).toEqual([]);
     expect(getRecommendedMenuNames(undefined)).toEqual([]);
+  });
+
+  it('명시한 빈 배열은 옛 추천을 지우고 0원 안내는 두 목록에서 제외한다', () => {
+    const parsed = RestAreaFoodSchema.parse({
+      ...food,
+      recommended_menus: ['우동'],
+      menu_recommendations: [],
+    });
+    expect(parsed.recommended_menus).toEqual([]);
+    const mixed = RestAreaFoodSchema.parse({
+      ...food,
+      menus: [...food.menus, { name: '안내', price: 0 }],
+      menu_recommendations: [
+        { name: '안내', matched: true },
+        { name: '쌀도넛', matched: false },
+        { name: '우동', matched: true },
+      ],
+    });
+    expect(getRecommendedMenuNames(mixed)).toEqual(['우동']);
+    expect(getUnmatchedMenuNames(mixed)).toEqual(['쌀도넛']);
+    expect(getUnmatchedMenuNames({ ...mixed, menus: [] })).toEqual([]);
   });
 
   it('기존 응답은 빈 추천 목록으로 읽고 세 개를 넘는 응답은 거부한다', () => {

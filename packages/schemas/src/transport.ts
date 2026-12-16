@@ -250,10 +250,11 @@ export function getRecommendedMenuNames(
   food: z.infer<typeof RestAreaFoodFields> | null | undefined,
 ): string[] {
   if (!food?.menu_count || !food.menus?.length) return [];
-  const available = new Set(food.menus.map((item) => item.name));
-  const names = food.menu_recommendations?.length
-    ? food.menu_recommendations.filter((item) => item.matched).map((item) => item.name)
-    : food.recommended_menus;
+  const available = new Set(food.menus.filter((item) => item.price !== 0).map((item) => item.name));
+  const names =
+    food.menu_recommendations !== undefined
+      ? food.menu_recommendations.filter((item) => item.matched).map((item) => item.name)
+      : food.recommended_menus;
   return [...new Set(names)]
     .filter((name) => name.trim() !== '' && available.has(name))
     .slice(0, 3);
@@ -263,7 +264,7 @@ export function getRecommendedMenuNames(
 export function getUnmatchedMenuNames(
   food: z.infer<typeof RestAreaFoodFields> | null | undefined,
 ): string[] {
-  if (!food?.menu_count || !food.menu_recommendations?.length) return [];
+  if (!food?.menu_count || !food.menus?.length || !food.menu_recommendations?.length) return [];
   const available = new Set(food.menus?.map((item) => item.name));
   return [
     ...new Set(
