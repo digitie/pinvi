@@ -14,8 +14,10 @@ from pathlib import Path
 from kortravelcommon.ops.events import LedgerConfig, ledger_upgrade_sql
 from kortravelcommon.ops.store import store_upgrade_sql
 
-# common py 0.1.0.dev10(f874eaf) 생성기 출력 + 0112 보존 삭제 함수.
-EXPECTED_SHA256 = "7aac15850cecb1dfdc0eb9c1e0f3ab9060926e4a44be3f6dcd6d5b8a9acfd035"
+# common 통합 브랜치 b260b923 생성기 출력 + 0112 보존 삭제 함수. 이전 dev10(f874eaf) 출력
+# `7aac1585…`로 만든 DB는 0113(dev10 patch)·0117(b260b923 `store_patch_sql` — 운영자 확정 열·대상 색인·감사
+# 보호 함수)이 같은 모양으로 맞춘다. 새 DB도 0113이 옛 보호 함수를 덮으므로 0117이 다시 새 정의로 바꾼다.
+EXPECTED_SHA256 = "bd172baf8b62cda1f849bcbb020853e6478ebacf468b8b21adac4725017151c4"
 
 
 def test_0112_ddl_fingerprint_is_pinned() -> None:

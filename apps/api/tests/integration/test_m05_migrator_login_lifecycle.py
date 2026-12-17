@@ -682,7 +682,7 @@ def test_migrator_login_is_opened_only_for_migration_and_sealed_with_sessions(
             "f",
             "t",
             "t",
-            "20261217_0116",  # 현재 head — 시스템 알림 common outbox
+            "20261218_0117",  # 현재 head — 운영 콘솔 동작 운영자 확정
         )
         canonical_fingerprint = role_catalog_fingerprint()
         assert sealed_role_topology_diagnostic() == (
@@ -856,7 +856,7 @@ def test_migrator_login_is_opened_only_for_migration_and_sealed_with_sessions(
             '--username="$PINVI_APP_DB_USER" '
             '--dbname="$POSTGRES_DB" --command="SELECT version_num FROM app.alembic_version"',
         )
-        assert runtime_version_select.stdout.strip() == "20261217_0116"  # 현재 head
+        assert runtime_version_select.stdout.strip() == "20261218_0117"  # 현재 head
         feature_acl = compose(
             "exec",
             "-T",

@@ -3,10 +3,12 @@
 - 0112: common DDL 생성기(`ledger_upgrade_sql`·`store_upgrade_sql`)의 runtime 권한 + PinVi 보존 함수.
 - 0113: migration `runtime_grant_sql`(파이프라인 표·`purge_pipeline_expired`) — 표가 있을 때만 준다.
 - 0116: common `outbox_upgrade_sql` runtime 권한 + migration `runtime_grant_sql`(`purge_outbox_expired`) — 표가 있을 때만.
+- 0117: common `store_patch_sql`(운영자 확정 열) + migration `runtime_grant_sql` — 열이 있을 때만(psql 조건).
 """
 
 from __future__ import annotations
 
+import hashlib
 import importlib.util
 import re
 from pathlib import Path
@@ -31,6 +33,14 @@ _MIGRATION_0116 = (
     / "versions"
     / "20261217_0116_common_ops_outbox.py"
 )
+_MIGRATION_0117 = (
+    Path(__file__).resolve().parents[2]
+    / "alembic"
+    / "versions"
+    / "20261218_0117_ops_action_operator_resolution.py"
+)
+# 0113이 동결한 common dev10 `store_patch_sql` 문장 — 적용된 migration은 고치지 않는다(새 patch는 0117).
+_FROZEN_0113_SHA256 = "8d1a12d23f6bd3264d6011fb54e958f9868783029c30ce9f4edcf6d8c3caf651"
 _PURGE = {
     f"GRANT EXECUTE ON FUNCTION {SCHEMA}.purge_expired(integer), "
     f"{SCHEMA}.advance_ledger_watermark(), {SCHEMA}.ops_event_delete_purged(integer) TO app_role"
@@ -88,17 +98,33 @@ def test_repair_grants_match_common_runtime_grants() -> None:
         if statement.startswith("GRANT UPDATE (state,") and "ops_action" in statement
     )
     generated.remove(full_action_update)
-    generated.add(full_action_update.replace(", resolved_by, resolved_request_id", ""))
+    # 확정 열 넷은 그 열을 더한 patch migration(0113·0117)의 권한으로 따로 준다(열이 있을 때만).
+    generated.add(
+        full_action_update.replace(
+            ", resolved_by, resolved_request_id, resolution_actor, resolution_reason", ""
+        )
+    )
     generated.add(_norm(_migration_0113()._store_patch_grant_sql("app_role")))
+    generated |= {_norm(s) for s in _load("m0117", _MIGRATION_0117).runtime_grant_sql("app_role")}
     assert ledger_block == generated | _PURGE
 
 
-def test_migration_0113_frozen_store_patch_matches_common() -> None:
-    cfg = LedgerConfig(namespace_key=NAMESPACE_KEY, schema=SCHEMA)
-    assert list(_migration_0113()._STORE_PATCH_SQL) == store_patch_sql(cfg)
+def test_migration_0113_store_patch_stays_frozen() -> None:
+    """0113은 dev10 생성기 출력을 동결했다 — 적용된 migration은 바꾸지 않는다(새 patch는 0117)."""
+    frozen = "\n;\n".join(_migration_0113()._STORE_PATCH_SQL)
+    assert hashlib.sha256(frozen.encode()).hexdigest() == _FROZEN_0113_SHA256
     body = _body()
     assert body.index(r"\if :ops_action_resolution_columns") < body.index(
         "GRANT UPDATE (resolved_by, resolved_request_id)"
+    )
+
+
+def test_migration_0117_runs_current_store_patch() -> None:
+    cfg = LedgerConfig(namespace_key=NAMESPACE_KEY, schema=SCHEMA)
+    assert _load("m0117", _MIGRATION_0117).patch_sql() == store_patch_sql(cfg)
+    body = _body()
+    assert body.index(r"\if :ops_action_operator_columns") < body.index(
+        "GRANT UPDATE (resolution_actor, resolution_reason)"
     )
 
 
@@ -135,7 +161,7 @@ def test_repair_skips_when_schema_or_pipeline_tables_absent() -> None:
 
 def test_repair_runs_for_0112_and_0113_heads() -> None:
     text = _SCRIPT.read_text()
-    for revision in ("20261212_0112", "20261212_0113", "20261217_0116"):
+    for revision in ("20261212_0112", "20261212_0113", "20261217_0116", "20261218_0117"):
         block = text.split(f'if [ "${{applied_revision}}" = "{revision}" ]; then', 1)[1]
         block = block.split("  fi\n", 1)[0]
         assert "apply_ops_console_acl_repair" in block, revision
