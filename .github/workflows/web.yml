@@ -60,8 +60,10 @@ on:
       - 'scripts/tests/test_web_image_provenance.py'
 
 concurrency:
-  group: web-${{ github.ref }}
-  cancel-in-progress: true
+  # PR에서는 같은 PR의 이전 run을 취소한다(계정 동시 실행 한도가 찬 시간에 superseded run이 큐를 차지한다).
+  # main push·schedule·dispatch는 run_id로 그룹을 따로 둬 진행 중이든 대기 중이든 취소되지 않는다.
+  group: web-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   # 로컬 Common·lock·Doctor·lint·타입 검사를 한 번 통과한 뒤 build·image 작업을 병렬 실행한다.
