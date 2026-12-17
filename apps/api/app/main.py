@@ -51,8 +51,24 @@ from app.services.location_audit import location_audit_outbox_worker_lifespan
 from app.services.m05_activation_anchor import verify_m05_activation_database_anchor
 from app.services.ops_console_bridge import ops_dagster_lifespan
 from app.services.ops_console_live import ops_live_lifespan
+from app.services.poi_research import poi_research_lifespan
 from app.services.retention_scheduler import retention_schedule_worker_lifespan
 from app.services.telegram_outbox import telegram_outbox_worker_lifespan
+
+
+@asynccontextmanager
+async def _background_workers(app: FastAPI) -> AsyncIterator[None]:
+    async with (
+        email_outbox_worker_lifespan(app),
+        location_audit_outbox_worker_lifespan(app),
+        telegram_outbox_worker_lifespan(app),
+        poi_research_lifespan(app),
+        cache_target_sync_worker_lifespan(app),
+        feature_reference_reconciliation_worker_lifespan(app),
+        # ADR-083 — 보존기한 파기 예약 실행(기본 꺼짐, 켜도 관리자 승인 24시간 뒤부터 실제 파기).
+        retention_schedule_worker_lifespan(app),
+    ):
+        yield
 
 
 @asynccontextmanager
@@ -95,13 +111,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         kor_travel_transport_client_lifespan(app),
         kakao_local_client_lifespan(app),
         naver_local_client_lifespan(app),
-        email_outbox_worker_lifespan(app),
-        location_audit_outbox_worker_lifespan(app),
-        telegram_outbox_worker_lifespan(app),
-        cache_target_sync_worker_lifespan(app),
-        feature_reference_reconciliation_worker_lifespan(app),
-        # ADR-083 — 보존기한 파기 예약 실행(기본 꺼짐, 켜도 관리자 승인 24시간 뒤부터 실제 파기).
-        retention_schedule_worker_lifespan(app),
+        _background_workers(app),
     ):
         yield
     log.info("pinvi.api.stop")

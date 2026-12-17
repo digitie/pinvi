@@ -400,6 +400,15 @@ PUT/DELETE command를 기록한다. unrelated update는 generation과 outbox를 
 좌표 POI는 migration에서 generation 1 + PUT으로 backfill하고, 기존 head와 충돌하면 중복 command를
 만들지 않는다. network relay/consumer는 여전히 default-off다.
 
+### 3.3.3 `app.poi_research_requests` (0115)
+
+여행에 저장된 Map 장소별 [조사 요청 원장](execplan/trip-place-research.md)이다.
+`feature_id varchar(200)`를 기본 키로 사용한다. `state`는 `pending`, `accepted`, `failed` 중 하나다.
+`attempts`는 선점 횟수, `claim_id`는 워커 선점용 임시 UUID다.
+`next_attempt_at`은 선점 만료, 다음 시도 또는 실패 후 재등록 가능 시각이며 접수되면 비운다.
+`pending` 행에만 `(next_attempt_at, feature_id)` 색인을 둔다.
+여행과 사용자에 대한 외래 키, 요청 본문, 조사 결과는 없다. 이관 시 기존 여행을 읽거나 일괄 등록하지 않는다.
+
 ### 3.4 `app.trip_companions`
 
 ```sql

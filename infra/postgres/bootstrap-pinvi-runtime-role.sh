@@ -1387,5 +1387,10 @@ SQL
     apply_runtime_acl_repair
     apply_ops_console_acl_repair
   fi
+  # 0115는 여행 장소 조사 원장에 대한 API 권한까지 복구한다.
+  if [ "${applied_revision}" = "20261217_0115" ]; then
+    apply_runtime_acl_repair
+    apply_ops_console_acl_repair
+  fi
 
 fi

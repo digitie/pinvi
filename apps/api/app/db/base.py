@@ -45,6 +45,7 @@ from app.models import (  # noqa: E402,F401
     oauth_identity,
     poi,
     poi_place_detail,
+    poi_research,
     rate_limit,
     security,
     session,

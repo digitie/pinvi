@@ -181,7 +181,7 @@ async def test_0101_installs_m05_final_contract_with_minimal_public_surface(
             async with engine.begin() as connection:
                 assert (
                     await connection.scalar(text("SELECT version_num FROM app.alembic_version"))
-                    == "20261216_0114"  # 현재 head — 계정별 지도 추천 설정
+                    == "20261217_0115"  # 현재 head — 여행 장소 조사 요청
                 )
                 assert (
                     await connection.scalar(
@@ -1257,7 +1257,7 @@ async def test_online_alembic_serializes_concurrent_fresh_upgrades(
         async with engine.connect() as connection:
             assert await connection.scalar(
                 text("SELECT array_agg(version_num ORDER BY version_num) FROM app.alembic_version")
-            ) == ["20261216_0114"]  # 현재 head — 계정별 지도 추천 설정
+            ) == ["20261217_0115"]  # 현재 head — 여행 장소 조사 요청
     finally:
         for process in processes:
             if process.returncode is None:

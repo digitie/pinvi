@@ -22,6 +22,7 @@ from app.models.trip import Trip
 from app.models.trip_day import TripDay
 from app.models.user import User
 from app.services import lexorank
+from app.services.poi_research import enqueue_research
 from app.services.rustfs_storage import InvalidStorageRefError
 from app.services.storage_lifecycle import assert_copy_sources_writable
 from app.services.storage_policy import AttachmentQuotaError, assert_attachment_capacity
@@ -623,6 +624,9 @@ async def copy_plan_to_trip(
             )
             copied_attachment_count += 1
 
+    await enqueue_research(
+        db, (str(src.feature_uuid) if src.feature_uuid else src.feature_id for src in source_pois)
+    )
     await db.commit()
     await db.refresh(trip)
     return trip, created_trip, copied_poi_ids, copied_attachment_count

@@ -807,6 +807,8 @@ class Settings(BaseSettings):
     pinvi_kor_travel_map_admin_actor: str = "pinvi-admin"
     # 관리자 Feature 목록·상세 GET만 허용하는 별도 서비스 자격. 다른 token fallback 금지.
     pinvi_kor_travel_map_admin_features_read_token: SecretStr | None = None
+    # Map 장소 조사 전용 서비스 자격. 미설정 시 원장만 유지하고 전송을 중단한다.
+    pinvi_kor_travel_map_ai_research_token: SecretStr | None = None
     # 범용 Feature 요청 큐 write 전용 principal. admin/public/general service token fallback 금지.
     kor_travel_map_feature_request_token: SecretStr | None = None
     # canonical /v1/ops/datasets*·/v1/ops/pipeline* 전용 server principal.
@@ -1387,17 +1389,12 @@ class Settings(BaseSettings):
         return self
 
     @model_validator(mode="after")
-    def validate_admin_features_read_token(self) -> Self:
-        """관리자 Feature 읽기 자격은 선택 설정이지만 설정하면 독립된 강한 값이어야 한다."""
+    def validate_map_feature_credentials(self) -> Self:
+        """관리자 Feature 읽기와 장소 조사 쓰기 자격은 다른 자격과 분리한다."""
         secret = self.pinvi_kor_travel_map_admin_features_read_token
-        if secret is None:
+        research = self.pinvi_kor_travel_map_ai_research_token
+        if secret is None and research is None:
             return self
-        token = secret.get_secret_value()
-        if len(token) < 32 or any(character.isspace() for character in token):
-            raise ValueError(
-                "PINVI_KOR_TRAVEL_MAP_ADMIN_FEATURES_READ_TOKEN must contain "
-                "at least 32 characters without whitespace"
-            )
         credentials = (
             self.pinvi_kor_travel_map_service_token,
             self.pinvi_kor_travel_map_admin_service_token,
@@ -1418,14 +1415,40 @@ class Settings(BaseSettings):
             self.pinvi_kor_travel_map_cache_target_restore_fence_token,
             self.pinvi_kor_travel_map_cache_target_recovery_token,
         )
-        if any(
-            token == (value.get_secret_value() if isinstance(value, SecretStr) else value.strip())
+        other = {
+            value.get_secret_value() if isinstance(value, SecretStr) else value.strip()
             for value in credentials
             if value is not None
-        ):
-            raise ValueError(
-                "admin features read token must not reuse another trust-boundary credential"
+        }
+        if secret is not None:
+            token = secret.get_secret_value()
+            if len(token) < 32 or any(character.isspace() for character in token):
+                raise ValueError(
+                    "PINVI_KOR_TRAVEL_MAP_ADMIN_FEATURES_READ_TOKEN must contain "
+                    "at least 32 characters without whitespace"
+                )
+            if token in other:
+                raise ValueError(
+                    "admin features read token must not reuse another trust-boundary credential"
+                )
+            other.add(token)
+        if research is not None:
+            other.update(
+                service.get_secret_value().strip()
+                for service in (
+                    self.pinvi_kor_travel_transport_service_token,
+                    self.pinvi_kor_travel_weather_service_token,
+                )
+                if service is not None
             )
+            token = research.get_secret_value()
+            if not re.fullmatch(r"[!-~]{32,512}", token) or token in other:
+                raise ValueError("Map 장소 조사에는 별도 서비스 자격이 필요합니다.")
+            if self.pinvi_environment == "production":
+                _validate_production_map_root_url(
+                    self.pinvi_kor_travel_map_api_base_url,
+                    env_name="PINVI_KOR_TRAVEL_MAP_API_BASE_URL",
+                )
         return self
 
     @model_validator(mode="after")
@@ -1611,6 +1634,7 @@ class Settings(BaseSettings):
         return self
 
     @field_validator(
+        "pinvi_kor_travel_map_ai_research_token",
         "pinvi_kor_travel_map_admin_features_read_token",
         "pinvi_kor_travel_map_curation_snapshot_token",
         "pinvi_kor_travel_map_curation_cutover_mapping_token",
