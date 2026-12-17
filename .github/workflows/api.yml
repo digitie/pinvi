@@ -288,7 +288,14 @@ jobs:
       - name: pytest (integration, shard ${{ matrix.group }}/4)
         env:
           PINVI_JWT_SECRET_KEY: pinvi-ci-jwt-secret-32-bytes-minimum-aaaa
-        run: pytest tests/integration -q --splits 4 --group ${{ matrix.group }}
+        run: pytest tests/integration -q --store-durations --durations-path "$RUNNER_TEMP/durations.json" --splits 4 --group ${{ matrix.group }}
+
+      - name: TEMP upload durations
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: durations-${{ matrix.group }}
+          path: ${{ runner.temp }}/durations.json
 
   docker-provenance-image:
     # 예약 실행은 staleness 확인만 수행한다. Docker image 검증은 변경 가능한 PR/push에서만 한다.
