@@ -48,7 +48,11 @@ def test_etl_raw_sql_statements_import_and_compile_for_postgresql() -> None:
 
     compiled = [str(statement.compile(dialect=dialect)) for statement in statements]
 
-    assert all("app." in sql for sql in compiled)
+    # 시스템 Telegram 알림 적재는 common outbox 표(`ops_console.ops_outbox`, API migration 0116)다.
+    assert all("app." in sql or "ops_console.ops_outbox" in sql for sql in compiled)
+    notice = str(RETENTION_NOTICE_INSERT_SQL.compile(dialect=dialect))
+    assert "INSERT INTO ops_console.ops_outbox" in notice
+    assert "ON CONFLICT (channel, dedupe_key)" in notice
     assert any("app.users" in sql for sql in compiled)
     assert any("app.location_access_log" in sql for sql in compiled)
 

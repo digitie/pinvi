@@ -296,13 +296,13 @@ async def test_pending_approval_alarm_and_auto_revocation_notice(session_factory
         outbox = (
             await db.execute(
                 text(
-                    "SELECT category, payload ->> 'audience' AS audience, status "
-                    "FROM app.telegram_system_notification_outbox"
+                    "SELECT category, recipient, payload ->> 'audience' AS audience, status "
+                    "FROM ops_console.ops_outbox WHERE channel = 'telegram'"
                 )
             )
         ).all()
         assert [tuple(row) for row in outbox] == [
-            ("retention_approval_revoked", "admin", "pending")
+            ("retention_approval_revoked", "admin", "admin", "pending")
         ]
 
         # 재승인하면 승인 대기가 끝난다(승인 시각 뒤 dry-run이 없다).

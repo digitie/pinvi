@@ -44,6 +44,7 @@ _OPS_CONSOLE_DATA_TABLES = (
     "ops_event_txmark",
     "ops_live_ticket_claim",
     "ops_bridge_run",
+    "ops_outbox",
 )
 
 

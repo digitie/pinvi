@@ -2,6 +2,7 @@
 
 - 0112: common DDL 생성기(`ledger_upgrade_sql`·`store_upgrade_sql`)의 runtime 권한 + PinVi 보존 함수.
 - 0113: migration `runtime_grant_sql`(파이프라인 표·`purge_pipeline_expired`) — 표가 있을 때만 준다.
+- 0116: common `outbox_upgrade_sql` runtime 권한 + migration `runtime_grant_sql`(`purge_outbox_expired`) — 표가 있을 때만.
 """
 
 from __future__ import annotations
@@ -12,6 +13,7 @@ from pathlib import Path
 from types import ModuleType
 
 from kortravelcommon.ops.events import LedgerConfig, ledger_upgrade_sql
+from kortravelcommon.ops.outbox import outbox_upgrade_sql
 from kortravelcommon.ops.store import store_patch_sql, store_upgrade_sql
 
 from app.core.ops_console import NAMESPACE_KEY, SCHEMA
@@ -22,6 +24,12 @@ _MIGRATION_0113 = (
     / "alembic"
     / "versions"
     / "20261212_0113_ops_console_pipeline.py"
+)
+_MIGRATION_0116 = (
+    Path(__file__).resolve().parents[2]
+    / "alembic"
+    / "versions"
+    / "20261217_0116_common_ops_outbox.py"
 )
 _PURGE = {
     f"GRANT EXECUTE ON FUNCTION {SCHEMA}.purge_expired(integer), "
@@ -54,12 +62,16 @@ def _blocks() -> list[set[str]]:
     return blocks
 
 
-def _migration_0113() -> ModuleType:
-    spec = importlib.util.spec_from_file_location("m0113", _MIGRATION_0113)
+def _load(name: str, path: Path) -> ModuleType:
+    spec = importlib.util.spec_from_file_location(name, path)
     assert spec is not None and spec.loader is not None
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
+
+
+def _migration_0113() -> ModuleType:
+    return _load("m0113", _MIGRATION_0113)
 
 
 def test_repair_grants_match_common_runtime_grants() -> None:
@@ -92,9 +104,24 @@ def test_migration_0113_frozen_store_patch_matches_common() -> None:
 
 def test_repair_grants_match_migration_0113_runtime_grants() -> None:
     blocks = _blocks()
-    assert len(blocks) == 2
+    assert len(blocks) == 3
     expected = {_norm(s) for s in _migration_0113().runtime_grant_sql("app_role")}
     assert blocks[1] == expected
+
+
+def test_repair_grants_match_migration_0116_outbox_grants() -> None:
+    cfg = LedgerConfig(namespace_key=NAMESPACE_KEY, schema=SCHEMA, runtime_roles=("app_role",))
+    expected = {
+        _norm(s)
+        for s in outbox_upgrade_sql(cfg)
+        if s.startswith("GRANT ") and s.rstrip().endswith('"app_role"')
+    }
+    expected |= {_norm(s) for s in _load("m0116", _MIGRATION_0116).runtime_grant_sql("app_role")}
+    assert _blocks()[2] == expected
+    body = _body()
+    outbox_check = body.index("to_regclass('ops_console.ops_outbox') IS NOT NULL")
+    third_begin = body.index("BEGIN;", outbox_check)
+    assert outbox_check < body.index("return 0", outbox_check) < third_begin
 
 
 def test_repair_skips_when_schema_or_pipeline_tables_absent() -> None:
@@ -108,7 +135,7 @@ def test_repair_skips_when_schema_or_pipeline_tables_absent() -> None:
 
 def test_repair_runs_for_0112_and_0113_heads() -> None:
     text = _SCRIPT.read_text()
-    for revision in ("20261212_0112", "20261212_0113"):
+    for revision in ("20261212_0112", "20261212_0113", "20261217_0116"):
         block = text.split(f'if [ "${{applied_revision}}" = "{revision}" ]; then', 1)[1]
         block = block.split("  fi\n", 1)[0]
         assert "apply_ops_console_acl_repair" in block, revision

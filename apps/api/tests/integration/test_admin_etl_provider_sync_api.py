@@ -28,7 +28,6 @@ from app.models.audit import AdminAuditLog, LocationAuditOutbox
 from app.models.email_queue import EmailQueue
 from app.models.oauth_identity import OAuthLoginState, OAuthMobileExchange, UserOAuthIdentity
 from app.models.session import UserSession
-from app.models.telegram_outbox import TelegramNotificationOutbox
 from app.models.user import User
 from app.models.user_email_verification import UserEmailVerification
 from app.schemas.admin import (
@@ -39,6 +38,7 @@ from app.schemas.admin import (
 )
 from app.services import admin_etl as admin_etl_service
 from app.services.location_audit import append_location_log
+from tests.integration._ops_outbox import seed_outbox_row
 
 pytestmark = pytest.mark.asyncio
 
@@ -123,47 +123,25 @@ async def _seed_email_queue(session_factory: Any) -> None:
 
 async def _seed_telegram_outbox(session_factory: Any) -> None:
     now = datetime.now(UTC)
+    rows: list[dict[str, Any]] = [
+        {"status": "pending", "scheduled_at": now - timedelta(minutes=20)},
+        {"status": "pending", "attempts": 1, "scheduled_at": now + timedelta(minutes=5)},
+        {"status": "failed", "attempts": 5, "scheduled_at": now - timedelta(hours=1)},
+        {"status": "skipped", "attempts": 1, "scheduled_at": now - timedelta(hours=1)},
+    ]
     async with session_factory() as db:
-        db.add_all(
-            [
-                TelegramNotificationOutbox(
-                    category="trip_created",
-                    payload={"user_id": str(uuid.uuid4()), "text": "due"},
-                    status="pending",
-                    attempts=0,
-                    scheduled_at=now - timedelta(minutes=20),
-                ),
-                TelegramNotificationOutbox(
-                    category="trip_created",
-                    payload={"user_id": str(uuid.uuid4()), "text": "backoff"},
-                    status="pending",
-                    attempts=1,
-                    scheduled_at=now + timedelta(minutes=5),
-                ),
-                TelegramNotificationOutbox(
-                    category="trip_created",
-                    payload={"user_id": str(uuid.uuid4()), "text": "failed"},
-                    status="failed",
-                    attempts=5,
-                    last_error="provider down",
-                    scheduled_at=now - timedelta(hours=1),
-                ),
-                TelegramNotificationOutbox(
-                    category="trip_created",
-                    payload={"user_id": str(uuid.uuid4()), "text": "skipped"},
-                    status="skipped",
-                    attempts=1,
-                    scheduled_at=now - timedelta(hours=1),
-                ),
-                TelegramNotificationOutbox(
-                    category="companion_invited",
-                    payload={"user_id": str(uuid.uuid4()), "text": "sent"},
-                    status="sent",
-                    attempts=1,
-                    sent_at=now - timedelta(minutes=5),
-                    scheduled_at=now - timedelta(minutes=10),
-                ),
-            ]
+        for row in rows:
+            await seed_outbox_row(
+                db, category="trip_created", recipient=f"user:{uuid.uuid4()}", **row
+            )
+        await seed_outbox_row(
+            db,
+            category="companion_invited",
+            recipient=f"user:{uuid.uuid4()}",
+            status="sent",
+            attempts=1,
+            scheduled_at=now - timedelta(minutes=10),
+            sent_at=now - timedelta(minutes=5),
         )
         await db.commit()
 

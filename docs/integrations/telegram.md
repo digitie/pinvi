@@ -53,9 +53,15 @@ CREATE TABLE app.trip_telegram_targets (
 
 trip별 target 수 제한 (`<= 3`) — 응용 레이어 CHECK 또는 trigger.
 
-### 2.3 `app.telegram_system_notification_outbox`
+### 2.3 시스템 알림 outbox — `ops_console.ops_outbox`(0116부터)
 
-Admin / system 알림 (ETL retry 소진 등).
+Admin / system 알림(ETL retry 소진·보존 알림·보안 사고)과 사용자 단건 알림(`trip_created`·`companion_invited`)은
+migration `20261217_0116`부터 kor-travel-common `ops.outbox` 표 `ops_console.ops_outbox`(channel `telegram`)에 적재한다
+(공용화 2단계 B18, 정본 common `docs/architecture/ops-outbox.md`). 수신자 키는 `user:<user_id>`·`admin`이고 payload는
+`text`(+ 사용자 알림 `user_id`, Admin 알림 `audience="admin"`·식별자)만 담는다 — 토큰·chat id는 전송 시점에 해석한다.
+ETL 적재(실패 sensor·보존 알림)는 `dedupe_key`(`<분류>:<run id>`)로 한 번만 들어간다.
+
+아래 옛 표는 0116 이관 원천으로만 남는다(옛 대기 행은 옮긴 뒤 `skipped`로 닫는다). 퇴역은 별도 cleanup migration이 한다.
 
 ```sql
 CREATE TABLE app.telegram_system_notification_outbox (
@@ -207,7 +213,14 @@ raw_log_excerpt 같은 민감 정보는 별도 endpoint (`/admin/debug/request/{
 
 ## 8. 발송 / Outbox 패턴
 
-기존 telegram_system_notification_outbox는 기존 batch transaction을 유지한다. 새 일정·예약은 telegram_notifications와 대상별 deliveries를 사용하며 한 transaction에서 한 chunk만 보낸다. SKIP LOCKED claim 뒤 동의→Trip→User→Target 순서로 현재 상태를 확인한다. 정책 잠금을 기다린 시간까지 반영하여 HTTP 직전에 예약 만료를 다시 검사한다.
+시스템 알림 outbox(§2.3)는 API lifespan worker 하나가 common `process_outbox`로 보낸다 — 예약 잠금(`ops_console`
+namespace, lock key 3) 아래 수신자별 순번·전송 한도(수신자 초당 1·분당 18건, 봇 초당 25건) 안에서 lease를 걸고,
+transaction 밖에서 보내고, 같은 lease일 때만 결과를 기록한다. 재시도는 30초·5분·30분·1시간·4시간(최대 5회,
+`max(정책 간격, retry_after)`)이고 400·401·403·404는 영구 실패다. 대상 해석(default → 최신 enabled)·봇/Admin chat 미설정
+건너뜀은 `resolve`, 대상 `last_send_status`와 `bot_forbidden`(403) 비활성화·세대 변경은 `on_result`가 한다. 운영 경보
+(`KT_OPS_TELEGRAM_BOT_TOKEN`)는 다른 봇이라 전송 예산을 나누지 않는다. 끝난 행은 본문 30일·행 90일 뒤 기간 고정 함수
+`ops_console.purge_outbox_expired`로 정리한다. `PINVI_TELEGRAM_API_BASE`는 이 경로에 쓰이지 않는다(common 전송 경계는
+Telegram 공개 API 주소 고정). 새 일정·예약은 telegram_notifications와 대상별 deliveries를 사용하며 한 transaction에서 한 chunk만 보낸다. SKIP LOCKED claim 뒤 동의→Trip→User→Target 순서로 현재 상태를 확인한다. 정책 잠금을 기다린 시간까지 반영하여 HTTP 직전에 예약 만료를 다시 검사한다.
 
 성공 ACK는 literal ok=true와 양의 message_id가 필요하다. HTTP 요청·response hook 전체에 timeout을 적용하고 오류를 받은 시각부터 양의 retry_after와 backoff를 존중한다. 확인한 chunk는 재발송하지 않지만 Telegram 수락 후 DB ACK가 유실되면 해당 chunk가 중복될 수 있다.
 

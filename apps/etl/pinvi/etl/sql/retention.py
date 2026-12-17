@@ -222,15 +222,16 @@ SCHEDULED_RETENTION_AUTO_REVOCATIONS_SQL = text(
     """
 )
 
-# 정보성 알림을 system outbox에 한 번만 넣는다(같은 영수증의 같은 알림이 이미 있으면 건너뛴다).
+# 정보성 알림을 시스템 Telegram outbox(`ops_console.ops_outbox`, 수신자 admin)에 영수증마다 한 번만 넣는다 —
+# common `enqueue`와 같은 한 문장이고 중복 방지는 `dedupe_key`(분류:영수증)다. 끝난 행이 보존(90일)으로 지워지면
+# 중복 방지도 끝나지만 자동 무효화 조회 창은 7일이다.
 RETENTION_NOTICE_INSERT_SQL = text(
     """
-    INSERT INTO app.telegram_system_notification_outbox (category, payload)
-    SELECT CAST(:category AS varchar), CAST(:payload AS jsonb)
-    WHERE NOT EXISTS (
-      SELECT 1 FROM app.telegram_system_notification_outbox
-      WHERE category = CAST(:category AS varchar)
-        AND payload ->> 'retention_run_id' = CAST(:run_id AS text)
+    INSERT INTO ops_console.ops_outbox (channel, recipient, category, dedupe_key, payload)
+    VALUES (
+      'telegram', 'admin', CAST(:category AS text),
+      CAST(:category AS text) || ':' || CAST(:run_id AS text), CAST(:payload AS jsonb)
     )
+    ON CONFLICT (channel, dedupe_key) WHERE dedupe_key IS NOT NULL DO NOTHING
     """
 )

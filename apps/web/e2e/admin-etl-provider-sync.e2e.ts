@@ -174,7 +174,7 @@ const etlSummary = {
       {
         key: 'pinvi_telegram_system_outbox',
         group_name: 'pinvi_telegram',
-        description: 'telegram_system_notification_outbox 상태',
+        description: 'Telegram 시스템 outbox 상태',
       },
       {
         key: 'pinvi_pii_retention',

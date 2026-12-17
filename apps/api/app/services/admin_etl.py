@@ -143,7 +143,7 @@ PINVI_ETL_ASSETS = [
     AdminEtlDefinitionAsset(
         key="pinvi_telegram_system_outbox",
         group_name="pinvi_telegram",
-        description="telegram_system_notification_outbox retry/backoff/stuck 상태를 payload 없이 집계합니다.",
+        description="Telegram 시스템 outbox(ops_console.ops_outbox)·일정 알림 retry/backoff/stuck 상태를 payload 없이 집계합니다.",
     ),
     AdminEtlDefinitionAsset(
         key="pinvi_pii_retention",
@@ -1380,8 +1380,11 @@ _TELEGRAM_OUTBOX_SUMMARY_SQL = text(
       )::int AS retry_exhausted,
       min(scheduled_at) FILTER (WHERE status = 'pending') AS oldest_pending_scheduled_at
     FROM (
-        SELECT category, status, attempts, scheduled_at, created_at
-        FROM app.telegram_system_notification_outbox
+        SELECT category,
+               CASE WHEN status = 'expired' THEN 'failed' ELSE status END AS status,
+               attempts, scheduled_at, created_at
+        FROM ops_console.ops_outbox
+        WHERE channel = 'telegram'
         UNION ALL
         SELECT n.category, d.status, d.attempts, d.scheduled_at, n.created_at
         FROM app.telegram_notification_deliveries AS d
@@ -1407,8 +1410,11 @@ _TELEGRAM_OUTBOX_CATEGORY_SQL = text(
         WHERE status = 'failed' OR (status = 'pending' AND attempts >= :max_attempts)
       )::int AS retry_exhausted
     FROM (
-        SELECT category, status, attempts, scheduled_at, created_at
-        FROM app.telegram_system_notification_outbox
+        SELECT category,
+               CASE WHEN status = 'expired' THEN 'failed' ELSE status END AS status,
+               attempts, scheduled_at, created_at
+        FROM ops_console.ops_outbox
+        WHERE channel = 'telegram'
         UNION ALL
         SELECT n.category, d.status, d.attempts, d.scheduled_at, n.created_at
         FROM app.telegram_notification_deliveries AS d
