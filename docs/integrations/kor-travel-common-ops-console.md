@@ -66,7 +66,10 @@ P1-3에서 열린 것:
   첫 단계)은 대상을 다시 조회해 효과가 확인되면 `resolve_unknown`으로 확정하고(다시 실행하지 않는다), 아니면 recover가 역할·tier를 다시
   확인한 뒤 새 시도로 다시 보낸다. `dry_run` 항목은 PinVi UI가 ui 0.2.11 이상이 된 뒤에만 낸다.
 - **경보**: `ops_alert_delivery`. 운영 Telegram 비밀(Manager canonical env `KT_OPS_TELEGRAM_BOT_TOKEN`·`KT_OPS_TELEGRAM_CHAT_ID`)이 없으면 `disabled`, 있으면 `pending` →
-  commit 뒤 전송(`[{KT_OPS_APP}] job · signature` 첫 줄, 분류 코드만) → `sent`·`failed`. leader sweeper가 실패·미전송을 5·15·35·75분… 간격으로
+  commit 뒤 전송(`[{KT_OPS_APP}] job · signature` 첫 줄, 분류 코드만) → `sent`·`failed`. 전송은 common `ops.alert_delivery.telegram_request`
+  (hook 없는 전용 client, 실패 코드 `TELEGRAM_HTTP_<status>`·`TELEGRAM_NETWORK`·`TELEGRAM_REJECTED`·`TELEGRAM_BAD_RESPONSE`)이고 사용자 알림용
+  `app.clients.telegram`과 섞지 않는다. 예약·결과 갱신(`_claim`·`deliver`)은 0113 표 모양(별도 예약 시각 없음) 때문에 PinVi SQL이다 — common
+  `claim_alerts`·`finish_alert`는 `next_attempt_at`·`job_key` 열을 전제한다. leader sweeper가 실패·미전송을 5·15·35·75분… 간격으로
   5회까지 다시 보낸다(하루 지나면 포기, at-least-once).
 
 ### PinVi 고유 편차(이유)
@@ -74,6 +77,7 @@ P1-3에서 열린 것:
 - **스키마 `ops_console`**: `ops`는 M05 봉인 객체 자리라 섞지 않는다. `app` 밖이라 M05 catalog fingerprint·`--schema=app` 백업 범위 밖.
 - **정비 역할 대신 보존 기간 고정 함수**: PinVi에는 별도 정비 login이 없다. 기간을 본문에 고정한 `SECURITY DEFINER` 함수
   (`purge_expired`·`advance_ledger_watermark`·`purge_pipeline_expired`)만 runtime에 열어 감사·관측 행을 기간 전에 지울 수 없게 한다.
+  그래서 직접 DELETE하는 common `ops.purge.purge_older_than`은 쓰지 않고, 주기 실행만 common `wait_and_purge`(첫 주기도 interval 뒤)로 돈다.
 - **파이프라인 표는 PinVi DDL**(0113): common dev10 생성기에도 `ops_run_summary`·`ops_failure_*`·`ops_alert_delivery`가 없어 설계 §8 열 그대로
   만들었다. common이 생성기를 내면 그 문장으로 바꾼다. 전달 상태에 `disabled`를 더했다(§2.3 `delivery` domain).
 - **계약 모델**: common dev10 정본 `Ops*`를 그대로 쓴다. PinVi가 두는 것은 common에 없는 목록 wrapper(`InboundListData`·`RunListData`·

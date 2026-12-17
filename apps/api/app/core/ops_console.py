@@ -15,7 +15,6 @@ writer는 매번 `app.db.session.engine`을 읽는다(시험이 엔진을 바꿔
 from __future__ import annotations
 
 import asyncio
-import contextlib
 import contextvars
 import hashlib
 import hmac
@@ -30,6 +29,7 @@ from fastapi import FastAPI
 from kortravelcommon.ops.calllog import QueueCallSink, record_error_count
 from kortravelcommon.ops.events import LedgerConfig
 from kortravelcommon.ops.log_handler import OpsLogHandler, _cut_utf8, ops_log_writer
+from kortravelcommon.ops.purge import wait_and_purge
 from kortravelcommon.ops.redaction import Redactor
 from kortravelcommon.ops.request_log import request_log_writer
 from kortravelcommon.ops.store import call_log_writer
@@ -338,16 +338,24 @@ async def purge_once(
     return totals
 
 
+async def _purge_cycle() -> None:
+    totals = await purge_once()
+    if any(totals.values()):
+        _log.info("ops_console.purged %s", totals)
+
+
+def _purge_failed(exc: Exception) -> None:
+    # 보존 삭제 실패가 API를 멈추지 않는다 — 다음 주기에 다시(예외 원문은 남기지 않는다)
+    _log.warning("ops_console.purge_failed %s", type(exc).__name__)
+
+
 async def _purge_loop(stop: asyncio.Event, interval: float) -> None:
-    while not stop.is_set():
-        try:
-            totals = await purge_once()
-            if any(totals.values()):
-                _log.info("ops_console.purged %s", totals)
-        except Exception as exc:  # 보존 삭제 실패가 API를 멈추지 않는다 — 다음 주기에 다시
-            _log.warning("ops_console.purge_failed %s", type(exc).__name__)
-        with contextlib.suppress(TimeoutError):
-            await asyncio.wait_for(stop.wait(), timeout=interval)
+    """common `wait_and_purge` 주기 — 첫 주기도 interval 뒤에 돈다(기동 직후 부하를 피한다).
+
+    삭제 자체는 migration의 `SECURITY DEFINER` 함수다: PinVi는 정비 login이 없어 runtime 역할에 DELETE를
+    주지 않으므로 common `purge_older_than`(직접 DELETE)을 쓰지 않는다.
+    """
+    await wait_and_purge(stop, interval, _purge_cycle, _purge_failed)
 
 
 @asynccontextmanager
