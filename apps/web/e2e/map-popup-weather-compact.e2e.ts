@@ -1,3 +1,4 @@
+import { renderedMap, waitForCamera } from '../e2e-live/helpers/mapCamera';
 import { expect, test, type Page } from './fixtures';
 import { closeMobileTripPanel } from './tripUi';
 
@@ -865,8 +866,24 @@ test.describe('컴팩트 팝업·날씨 — 실제 터치 이동', () => {
       expect(moved.x - start.x).toBeCloseTo(dx, -1);
       expect(moved.y - start.y).toBeCloseTo(-64, -1);
       await expect(card).toBeInViewport({ ratio: 0.99 });
+      // MapLibre는 이동 중의 소수 픽셀을 moveend에서 반올림한다. 재탭이 실제로
+      // 지도를 움직였는지는 마커 DOM의 반 픽셀 차이가 아닌 카메라로 확인한다.
+      const map = await renderedMap(page);
+      const camera = async () => {
+        await waitForCamera(map);
+        return map.evaluate((m) => {
+          const { lng, lat } = m.getCenter();
+          return { lng, lat, zoom: m.getZoom() };
+        });
+      };
+      const beforeTap = await camera();
       await dot.tap();
-      expect(await stationaryMarker(dot)).toEqual(moved);
+      const afterTap = await stationaryMarker(dot);
+      if (!afterTap) throw new Error('재탭 후 마커가 정지하지 않았습니다.');
+      expect(await camera()).toEqual(beforeTap);
+      expect(Math.abs(afterTap.x - moved.x)).toBeLessThanOrEqual(0.5);
+      expect(Math.abs(afterTap.y - moved.y)).toBeLessThanOrEqual(0.5);
+      await map.dispose();
       await expect(card).toBeInViewport({ ratio: 0.99 });
       await expect(
         page.getByTestId(trip ? 'place-info-panel' : 'feature-detail-modal'),
