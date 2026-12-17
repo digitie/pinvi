@@ -50,7 +50,7 @@ from app.schemas.public import (
 )
 
 _SNAPSHOT = Path(__file__).resolve().parent.parent / "contract" / "kor-travel-map-openapi-user.json"
-_UPSTREAM_COMMIT = "61ee6a9d5848eeb120f3d8a646a61c2448099927"
+_UPSTREAM_COMMIT = "b4489a1d7f75d4784286048c20edd6677270133b"
 _SNAPSHOT_SHA256 = "2896b19c5a9866281fb886ec18df7fb5bd96c476b179d4a999d7178f876d4da7"
 
 # service profile 스냅샷 — byte-핀·재추출 절차는 cache-target 계약 테스트
