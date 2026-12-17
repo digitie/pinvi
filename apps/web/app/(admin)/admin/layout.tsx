@@ -1,7 +1,6 @@
 'use client';
 
 import { OPS_ROUTES, OPS_GROUPS, opsItem, canReadOps } from '@/lib/admin-ops-menu';
-import { ADMIN_MAIN_CONTENT_ID } from '@/components/admin/admin-shell-parts';
 import { AdminQueryProvider } from '@/components/admin/AdminQueryProvider';
 import {
   AdminShell,
@@ -109,6 +108,8 @@ const NAV_GROUPS: {
 ];
 const ADMIN_ROLES = new Set(['admin', 'operator', 'cpo']);
 /** 접힘 상태 저장 키. 공통 셸이 기존 "1"/"0" 저장값을 그대로 읽고 같은 형식으로 쓴다. */
+// 공통 AdminShell skip link(`본문으로 건너뛰기`)의 대상 `<main>` id. e2e·단위 시험이 이 값을 본다.
+const ADMIN_MAIN_CONTENT_ID = 'admin-main-content';
 const SIDEBAR_COLLAPSED_STORAGE_KEY = 'pinvi.admin.sidebar.collapsed';
 const ADMIN_AREA_FALLBACK = 'Pinvi 관리';
 const ADMIN_SHELL_LABELS = {
