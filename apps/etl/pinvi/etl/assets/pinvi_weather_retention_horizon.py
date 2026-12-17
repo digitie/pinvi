@@ -39,6 +39,7 @@ from typing import Any
 import httpx
 from dagster import Backoff, Failure, Field, Jitter, RetryPolicy, asset
 
+from pinvi.etl.ops_calllog import call_log_scope
 from pinvi.etl.resources import KorTravelWeatherResource
 
 # ADR-073(2026-10-13): kor-travel-weather 보존 7일에 하루 여유를 둔 임계. run config로만 바꾼다.
@@ -234,18 +235,19 @@ async def pinvi_weather_retention_horizon_guard(  # type: ignore[no-untyped-def]
     sample_limit = int(context.op_config.get("sample_limit", DEFAULT_SAMPLE_LIMIT))
 
     now = datetime.now(UTC)
-    client = kor_travel_weather.create_client()
-    try:
-        location_id, values = await fetch_reference_values(
-            client,
-            location_id=reference_location_id,
-            lat=reference_lat,
-            lon=reference_lon,
-            now=now,
-            limit=sample_limit,
-        )
-    finally:
-        await client.aclose()
+    async with call_log_scope(context):
+        client = kor_travel_weather.create_client()
+        try:
+            location_id, values = await fetch_reference_values(
+                client,
+                location_id=reference_location_id,
+                lat=reference_lat,
+                lon=reference_lon,
+                now=now,
+                limit=sample_limit,
+            )
+        finally:
+            await client.aclose()
 
     oldest_known_at = compute_oldest_known_at(values)
     result = evaluate_retention_horizon(

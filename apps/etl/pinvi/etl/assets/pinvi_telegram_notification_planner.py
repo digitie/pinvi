@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from dagster import asset
 
+from pinvi.etl.ops_calllog import call_log_scope
 from pinvi.etl.resources import PinviNotificationPlannerResource
 
 
@@ -20,7 +21,7 @@ async def pinvi_telegram_notification_planner(
         # 설정 전에는 사용자에게 아무것도 보내지 않는다.
         context.add_output_metadata({"configured": False, "enqueued": 0})
         return {"enqueued": 0}
-    async with notification_planner.create_client() as client:
+    async with call_log_scope(context), notification_planner.create_client() as client:
         response = await client.post(
             "/internal/telegram/plan",
             headers={
