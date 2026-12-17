@@ -20,7 +20,7 @@
 - 산출물: Common 발행본(제작 ddee232, 카탈로그 36d305b)을 `update_frontend_artifacts.py --workspace apps/web
   --shared-workspace apps/mobile`로 반영했다. ui·tokens·toast 1.5.0 vendor tgz·lock integrity·`common-artifacts.json` 3곳·
   공통 정책 워크플로 ref(web·mobile guard, api·etl checkout)를 바꾸고 `apps/web/vendor/kor-travel-common-PROVENANCE.md`에 기록했다.
-  Python `kor-travel-common`은 `py-v1.7.0` 태그(ddee232)로 api·etl 핀과 `uv.lock`을 올렸다. 원장 상태 값은 카탈로그와 같은
+  Python `kor-travel-common`은 `py-v1.7.0` 제작 커밋 SHA(ddee232, `check_versions` immutable tree 규칙)로 api·etl 핀과 `uv.lock`을 올렸다. 원장 상태 값은 카탈로그와 같은
   `CANDIDATE_NOT_RELEASED`다.
 - migration `20261218_0116`: Common py 1.7.0 CHANGELOG가 배포 전 `store_patch_sql` 적용을 요구해(운영자 확정
   열·제약·대상 이력 색인·감사 보호 함수) 그 문장을 동결했다(Weather 0064·Geo 0039와 같은 내용). runtime 역할에는 새 두 열의

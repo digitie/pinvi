@@ -682,7 +682,6 @@ def test_migrator_login_is_opened_only_for_migration_and_sealed_with_sessions(
             "f",
             "t",
             "t",
-            "20261217_0115",  # 여행 장소 조사 요청
             "20261218_0116",  # 현재 head — 운영 콘솔 운영자 확정
         )
         canonical_fingerprint = role_catalog_fingerprint()
