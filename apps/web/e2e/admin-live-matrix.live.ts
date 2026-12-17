@@ -168,11 +168,7 @@ const sortSpecs = [
     columns: ['to_email', 'template', 'status', 'attempts', 'scheduled'],
   },
   { route: '/admin/audit', heading: '감사 로그', columns: ['log_id', 'action', 'occurred_at'] },
-  {
-    route: '/admin/backup',
-    heading: 'Backup',
-    columns: ['filename', 'created_at', 'size', 'status'],
-  },
+  // /admin/backup은 공용 BackupHistoryTable(서버 최신순, 열 정렬 없음)이라 정렬 case가 없다.
   {
     route: '/admin/mcp-tokens',
     heading: 'MCP 토큰',
@@ -427,7 +423,11 @@ async function waitForAdminTable(page: Page) {
     page
       .getByTestId('admin-table-scroll')
       .or(page.getByTestId('admin-mobile-cards'))
-      .or(page.locator('[data-slot=ops-log-table], [data-slot=ops-outbound-call-table]'))
+      .or(
+        page.locator(
+          '[data-slot=ops-log-table], [data-slot=ops-outbound-call-table], [data-slot=backup-history]',
+        ),
+      )
       .filter({ visible: true })
       .first(),
   ).toBeVisible();
@@ -714,7 +714,6 @@ function pushBackupReadOnlyGuardCases(cases: AdminUiCase[]) {
       });
 
       await openTableRoute(page, '/admin/backup', 'Backup');
-      await page.getByTestId('admin-table-sort-filename').click();
       await throttle();
       await page.getByTestId('admin-backup-status-filter').selectOption('verified');
       await expect(page.getByTestId('admin-backup-status-filter')).toHaveValue('verified');

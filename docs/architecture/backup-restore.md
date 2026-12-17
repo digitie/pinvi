@@ -53,6 +53,20 @@ UI: `/admin/backup` 페이지에서 "지금 백업" 버튼과 snapshot 목록을
 핫스왑 cut-over는 `POST /admin/backup/restore-hotswap`과
 `scripts/restore-hotswap.sh`가 담당한다.
 
+### 3.2.1 common `db_backup` 계약 채택 범위(2026-12-17)
+
+common `docs/architecture/backup-restore.md` §9의 PinVi 행(manifest v1·`toc` 검증·보존 정리·이력 표,
+스키마 교체·forensic latch·trusted entrypoint 유지) 중 이번에 채택한 것과 남긴 것:
+
+| 항목 | 상태 | 위치·이유 |
+|---|---|---|
+| 이력 표 | 채택 | `GET /admin/backup/records` = common `BackupRecord.to_json()` 형식(`app/services/backup_records.py`), UI `BackupHistoryTable`. role `pinvi_app`, 파일 이름은 `labels.filename`, 호스트 경로 없음 |
+| 복원 계획·확인 | 채택 | `GET /admin/backup/restore-hotswap/plan` = common `RestorePlan` 형식, finding은 common `Finding`. 실행 요청은 `run_id`·`plan_digest`·`confirm`(`RESTORE app FROM <snapshot_id>`)을 보내고 서버가 다시 계산해 비교한다(1시간 만료, dump sha256·스키마·실행 guard·환경 결속). UI `RestoreSwapDialog` |
+| manifest v1 | 보류 | common v1은 DB 단위 배치(`<root>/<role>/<backup_id>/db.dump`)다. PinVi `.m05-manifest`(key=value)·`.sha256`·metadata catalog는 root restore runner(`restore-hotswap.sh`)·`trusted-hotswap-entrypoint.py`·M05 증거가 그대로 읽으므로, 형식 교체는 소비자 셋을 함께 바꾸는 별도 작업이다 |
+| `toc` 검증 | 보류 | PinVi는 `pg_restore --list` 원문 sha256(`pg_restore_list_sha256`)을 root runner가 검증한다. common `toc_digest`(정규화)로 바꾸면 위 소비자와 기존 artifact 검증이 함께 바뀐다 |
+| 보존 정리 | 보류 | common `gc_backups`는 v1 배치에만 동작한다. 운영 dump는 root 전용 0700 디렉터리에 있어 API가 지울 수 없다. v1 배치 전환 뒤 root producer에서 채택한다 |
+| 스키마 교체·write fence·forensic latch·trusted entrypoint | 유지 | common 비목표(스키마 단위 교체 공용화는 후속 task) |
+
 ### 3.3 검증
 
 매 backup 후:
@@ -132,10 +146,13 @@ restore 준비 시간을 사용자 트래픽과 병렬로 처리하고, 쓰기 �
 
 `/admin/backup`:
 
-- snapshot 목록 (날짜 / 크기 / 검증 상태)
-- "Restore (schema-swap)" 버튼 → `RestoreHotswapDialog`
+- snapshot 목록 (날짜 / 크기 / 검증 상태) — common `BackupHistoryTable`(서버 최신순, 열 정렬 없음).
+  PinVi 파일 이름·Restore 버튼은 `renderActions` 슬롯
+- "Restore" 버튼 → common `RestoreSwapDialog`(`lib/admin/backupRestoreBridge.ts`가 동기 실행 API를
+  공용 "실행 → run_id → 조회" 계약에 잇는다). 2026-12-17 이전의 `RestoreHotswapDialog`는 제거했다
 - 다이얼로그:
-  - snapshot 선택 + 사유 입력 (audit log 강제)
+  - 서버 계획(차단 finding·단계·보존 스키마 이름) → 사유(5~500자) + 정확 문구 `RESTORE app FROM <snapshot_id>`
+    (audit log 강제). staging/production은 `API_RESTORE_FORBIDDEN` 차단 finding으로 읽기 전용
   - precheck 결과 표시 (checksum, disk guard, active restore lock)
   - "시작" 클릭 → progress bar (preparing / restoring / validating / draining / switching)
   - 각 단계 estimate + 실시간 로그 표시 (WebSocket 또는 SSE)

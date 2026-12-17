@@ -711,17 +711,24 @@ async def restore_backup_hotswap(
     *,
     snapshot_id: str,
     access_reason: str,
+    restore_id: str | None = None,
 ) -> BackupRestoreRun:
+    """schema-swap 실행. `restore_id`는 서버가 재판정한 복원 계획의 run id(없으면 새로 만든다)."""
+
     async with _restore_lock:
         return await _restore_backup_hotswap_locked(
-            snapshot_id=snapshot_id, access_reason=access_reason
+            snapshot_id=snapshot_id, access_reason=access_reason, restore_id=restore_id
         )
+
+
+_RESTORE_ID_RE = re.compile(r"^[0-9]{14}_[0-9a-f]{8}$")
 
 
 async def _restore_backup_hotswap_locked(
     *,
     snapshot_id: str,
     access_reason: str,
+    restore_id: str | None = None,
 ) -> BackupRestoreRun:
     if settings.pinvi_environment in _STRICT_BACKUP_ENVIRONMENTS:
         raise BackupServiceError(
@@ -750,7 +757,12 @@ async def _restore_backup_hotswap_locked(
 
     started_at = datetime.now(UTC)
     # 초 해상도만 쓰면 같은 초에 두 번 복원 시 restore_id(→ 스키마명)가 충돌한다. uuid suffix로 고유화.
-    restore_id = f"{started_at.strftime('%Y%m%d%H%M%S')}_{uuid.uuid4().hex[:8]}"
+    # 계획에서 받은 id를 다시 쓰더라도 restore-hotswap.sh가 이미 있는 restore 스키마를 거부하므로
+    # 같은 계획의 재실행이 기존 후보 스키마를 덮지 않는다.
+    if restore_id is None:
+        restore_id = f"{started_at.strftime('%Y%m%d%H%M%S')}_{uuid.uuid4().hex[:8]}"
+    elif _RESTORE_ID_RE.fullmatch(restore_id) is None:
+        raise BackupServiceError("restore id 형식이 올바르지 않습니다.")
     schema = settings.pinvi_backup_schema
     restore_schema = f"{schema}_restore_{restore_id}"
     previous_schema = f"{schema}_previous_{restore_id}"

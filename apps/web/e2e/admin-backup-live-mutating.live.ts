@@ -147,7 +147,8 @@ test.describe('admin backup staging live mutating e2e', () => {
     );
     await expectNoRawBackupLeaks(page);
 
-    const rows = page.locator('[data-testid^="admin-backup-row-"]');
+    // 공용 이력 표(`@kor-travel/ui/backup-restore`)의 행 testid는 `backup-row-<backup_id>`다.
+    const rows = page.locator('[data-slot="backup-history"] [data-testid^="backup-row-"]');
     expect(await rows.count()).toBeLessThanOrEqual(50);
 
     await throttle();
