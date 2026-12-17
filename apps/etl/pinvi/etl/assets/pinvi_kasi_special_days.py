@@ -14,6 +14,7 @@ from sqlalchemy import bindparam, text
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.ext.asyncio import AsyncConnection
 
+from pinvi.etl.ops_calllog import call_log_scope
 from pinvi.etl.provider_errors import fail_fast_on_provider_drift
 from pinvi.etl.resources import KasiResource, PinviDatabaseResource
 
@@ -149,36 +150,41 @@ async def pinvi_kasi_special_days(  # type: ignore[no-untyped-def]
 
     # 형식 변경(KasiSchemaDriftError)은 재시도해도 같다 — RetryPolicy를 건너뛰고 바로 실패한다.
     with fail_fast_on_provider_drift("kasi"):
-        engine = db.create_engine()
-        client = kasi.create_client()
-        try:
-            batch: list[SpecialDayRecord] = []
-            batch_bytes = 0
-            upserted = 0
-            async for record in iter_special_day_records(
-                client=client,
-                today=today,
-                lookback_months=lookback,
-                lookahead_months=lookahead,
-            ):
-                size = len(json.dumps(record.raw_payload, ensure_ascii=False).encode("utf-8"))
-                if size > 65536:
-                    raise ValueError("특일 raw payload는 행당 64KiB를 넘을 수 없습니다.")
-                if batch and (len(batch) >= 100 or batch_bytes + size > 1048576):
+        # 호출 기록(ops_call_log): 범위 안에서 만든 KASI session의 호출만 run에 이어 남긴다.
+        async with call_log_scope(context):
+            engine = db.create_engine()
+            session = kasi.create_call_log_session()
+            client = kasi.create_client(session=session)
+            try:
+                batch: list[SpecialDayRecord] = []
+                batch_bytes = 0
+                upserted = 0
+                async for record in iter_special_day_records(
+                    client=client,
+                    today=today,
+                    lookback_months=lookback,
+                    lookahead_months=lookahead,
+                ):
+                    size = len(json.dumps(record.raw_payload, ensure_ascii=False).encode("utf-8"))
+                    if size > 65536:
+                        raise ValueError("특일 raw payload는 행당 64KiB를 넘을 수 없습니다.")
+                    if batch and (len(batch) >= 100 or batch_bytes + size > 1048576):
+                        async with engine.begin() as conn:
+                            upserted += await upsert_special_day_records(conn, batch)
+                        batch.clear()
+                        batch_bytes = 0
+                    batch.append(record)
+                    batch_bytes += size
+                if batch:
                     async with engine.begin() as conn:
                         upserted += await upsert_special_day_records(conn, batch)
                     batch.clear()
-                    batch_bytes = 0
-                batch.append(record)
-                batch_bytes += size
-            if batch:
-                async with engine.begin() as conn:
-                    upserted += await upsert_special_day_records(conn, batch)
-                batch.clear()
 
-        finally:
-            await client.aclose()
-            await engine.dispose()
+            finally:
+                await client.aclose()
+                if session is not None:
+                    await session.aclose()
+                await engine.dispose()
 
     context.add_output_metadata(
         {

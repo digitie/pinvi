@@ -87,7 +87,8 @@ P1-3에서 열린 것:
   불변(다른 `action_id`의 두 번째 요청은 `unchanged`)은 같고, `dagster_submission_key`는 쓰지 않는다(recover는 `kortravel/action_id` tag로 찾는다).
 - **정체 추정**: DB 활동 함수(`ops_monitor`, Manager 외부 선행)와 procstat 수집기가 없어 `postgres`·`procstat` 원천이 `unavailable`, 추정은
   `UNKNOWN`(low). `suspected`는 경과 > `dagster/max_runtime`(없으면 600초)만 본다. `ops_run_summary`의 최대 CPU·RSS는 NULL이다.
-- **서명 구성 요소**: PinVi ETL은 아웃바운드 호출을 run에 잇지 않고(`ops_call_log.run_id` 없음) GraphQL 오류에는 SQLSTATE가 없어
+- **서명 구성 요소**: PinVi ETL은 KASI·kor-travel-weather·API planner 호출을 `ops_call_log`에 run(`run_id`·`step_key`)과 함께 남기지만
+  (`apps/etl/pinvi/etl/ops_calllog.py`, common `AsyncCallLogTransport`) 서명 산출은 아직 그 기록을 읽지 않고, GraphQL 오류에는 SQLSTATE가 없어
   `upstream`·`sqlstate`는 빈 값이다. 앱 frame 접두는 `pinvi`.
 - **역할**: `admin`·`operator`가 콘솔 전체와 동작을, `run.force_terminate`는 `admin`만 한다. 그 밖 주체에는 경로 자체가 404다.
 
