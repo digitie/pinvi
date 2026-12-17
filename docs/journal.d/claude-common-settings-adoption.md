@@ -22,4 +22,8 @@
   공통 정책 워크플로 ref(web·mobile guard, api·etl checkout)를 바꾸고 `apps/web/vendor/kor-travel-common-PROVENANCE.md`에 기록했다.
   Python `kor-travel-common`은 `py-v1.7.0` 태그(ddee232)로 api·etl 핀과 `uv.lock`을 올렸다. 원장 상태 값은 카탈로그와 같은
   `CANDIDATE_NOT_RELEASED`다.
-- 다음: 배포 시 웹·API·ETL 이미지 재빌드가 필요하다(Python 1.7.0 포함). DB·환경 변수·헤더 변경은 없다.
+- migration `20261218_0116`: Common py 1.7.0 CHANGELOG가 배포 전 `store_patch_sql` 적용을 요구해(운영자 확정
+  열·제약·대상 이력 색인·감사 보호 함수) 그 문장을 동결했다(Weather 0064·Geo 0039와 같은 내용). runtime 역할에는 새 두 열의
+  UPDATE를 더하고 bootstrap ACL 복구·배포 head 목록·경계 계약 revision 목록·ORM 표 정의를 함께 맞췄다. 0113의 동결 문장이
+  설치된 common과 같은지 보던 시험은 0116 대조로 옮기고, 0116 내림이 0113 보호 함수를 되돌리는지 확인한다.
+- 다음: 배포 시 API migration(0116)을 앱보다 먼저 적용하고 웹·API·ETL 이미지를 다시 만든다. 환경 변수·헤더 변경은 없다.
