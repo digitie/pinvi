@@ -17,7 +17,9 @@
   `data-testid="admin-me"`는 유지하고 e2e는 `aria-label` 대신 보이는 이메일·라벨을 확인한다.
 - 설정: PinVi 관리 화면에는 공용 설정 구역(공개 API 키, 로그인 기록, 비밀값 입력)에 대응하는 화면이 없어 넣지 않았다.
   역할은 이미 있으므로 백엔드 변경도 없다.
-- 미검증: Common 1.5.0·1.7.0이 아직 발행 전이라 로컬에서 만든 미서명 tarball을 node_modules에만 풀어 type-check·단위 시험을
-  돌렸다. vendor·lock·`common-artifacts.json`은 1.4.0 그대로이므로 CI는 교체 전까지 실패한다. 브라우저 e2e는 교체 뒤 실행한다.
-- 다음: Common 1.5.0 발행 뒤 `update_frontend_artifacts.py --consumer pinvi --workspace apps/web --shared-workspace apps/mobile`로
-  ui·tokens·toast 1.5.0 핀(vendor tgz·lock integrity·common-artifacts.json 3곳·워크플로 common ref)을 교체하고 e2e(admin-common-shell 등)를 돌린다.
+- 산출물: Common 발행본(제작 ddee232, 카탈로그 36d305b)을 `update_frontend_artifacts.py --workspace apps/web
+  --shared-workspace apps/mobile`로 반영했다. ui·tokens·toast 1.5.0 vendor tgz·lock integrity·`common-artifacts.json` 3곳·
+  공통 정책 워크플로 ref(web·mobile guard, api·etl checkout)를 바꾸고 `apps/web/vendor/kor-travel-common-PROVENANCE.md`에 기록했다.
+  Python `kor-travel-common`은 `py-v1.7.0` 태그(ddee232)로 api·etl 핀과 `uv.lock`을 올렸다. 원장 상태 값은 카탈로그와 같은
+  `CANDIDATE_NOT_RELEASED`다.
+- 다음: 배포 시 웹·API·ETL 이미지 재빌드가 필요하다(Python 1.7.0 포함). DB·환경 변수·헤더 변경은 없다.
