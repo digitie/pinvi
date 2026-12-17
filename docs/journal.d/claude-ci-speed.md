@@ -15,6 +15,10 @@
 - `common-frontend-policy.yml`: PR에서는 중앙 검사기가 읽는 입력(frontend manifest·lock·`.npmrc`·`.nvmrc`·
   `.node-version`·`apps/web/Dockerfile`·common-ref)이 바뀔 때만 돈다. main push는 그대로 항상 돈다.
   Aggregate gate가 기다리지 않는 권고 check다.
+- concurrency: `api`·`web`·`mobile`·`etl`·`공통 프론트엔드 정책`은 PR에서만 같은 PR의 이전 run을 취소하고
+  (`cancel-in-progress: ${{ github.event_name == 'pull_request' }}`), main push·schedule·dispatch는 `run_id`
+  그룹으로 떼어 취소되지 않는다. 종전에는 `공통 프론트엔드 정책`에 concurrency가 없어 superseded PR run이 큐에
+  남았고, 나머지 넷은 main push끼리도 서로 취소했다.
 - 새 `apps/api/tests/unit/test_ci_shard_checks.py`: integration matrix group ↔ `--splits` ↔ gate check 이름,
   e2e suite ↔ gate check 이름 ↔ Playwright step 배정, duration 파일 경로·형식을 묶는다.
 - 다음: 머지 뒤 run 시간 재측정. 남은 후보 — web `docker-image` 빌드 187초(GHA layer cache), `mobile-lint`·
