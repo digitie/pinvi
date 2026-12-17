@@ -1068,6 +1068,8 @@ class AdminConsistencyReportsResponse(BaseModel):
 
 
 class AdminUpstreamSystemLogRecord(BaseModel):
+    """옛 Map system-logs 항목 — 퇴역 예정 `services/admin_request_timeline.py`만 쓴다(함께 지운다)."""
+
     log_id: str
     level: str
     source: str
@@ -1076,12 +1078,6 @@ class AdminUpstreamSystemLogRecord(BaseModel):
     detail: dict[str, Any] = Field(default_factory=dict)
     request_id: str | None = None
     created_at: datetime
-
-
-class AdminUpstreamSystemLogsResponse(BaseModel):
-    items: list[AdminUpstreamSystemLogRecord] = Field(default_factory=list)
-    page_size: int
-    next_cursor: str | None = None
 
 
 class AdminUpstreamApiCallLogRecord(BaseModel):
@@ -1093,12 +1089,6 @@ class AdminUpstreamApiCallLogRecord(BaseModel):
     request_id: str | None = None
     error_code: str | None = None
     created_at: datetime
-
-
-class AdminUpstreamApiCallLogsResponse(BaseModel):
-    items: list[AdminUpstreamApiCallLogRecord] = Field(default_factory=list)
-    page_size: int
-    next_cursor: str | None = None
 
 
 class AdminDebugLogStreamStatus(BaseModel):

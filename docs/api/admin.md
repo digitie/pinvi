@@ -66,7 +66,7 @@ RBAC 상세는 [`docs/architecture/admin-rbac.md`](../architecture/admin-rbac.md
 | `GET /admin/features/{id}/weather-values`                         | weather timeline                                     | 5      |
 | `GET /admin/provider-sync` / `import-jobs`                        | provider/dataset sync 상태와 import job 조회         | 5      |
 | `GET /admin/integrity/issues` / `reports`                         | kor-travel-map consistency issue/report 조회         | 5      |
-| `GET /admin/ops/map/logs` / `calls/inbound`                      | kor-travel-map sanitized system/API logs 조회        | 5      |
+| `GET /admin/ops/map/logs` / `calls/inbound`                      | Map 공용 `{ops}` 로그·인바운드 요청 중계(공용 모양)  | 5      |
 | `GET /admin/grafana/health`                                       | Grafana embed origin health probe                    | 5      |
 | `GET /admin/backup/snapshots`                                     | `app` schema backup snapshot 목록                    | 5      |
 | `POST /admin/backup/snapshot`                                     | 수동 backup snapshot 생성 + audit                    | 5      |
@@ -2604,45 +2604,30 @@ Query:
 
 ### 14.1 `GET /admin/ops/map/logs`
 
-Map의 `GET /v1/ops/logs?source=system`을 사용한다. 정확 일치 필터와 공용 경로 미지원 배포에서는 `/v1/ops/system-logs`를 사용한다.
+공용 운영 콘솔 `{ops}` 경로다(`api/v1/admin/ops.py`). Map 공용 `GET /v1/ops/logs?source=system`
+(`ops:logs`) 응답을 **모양 그대로** 중계한다 — 응답은 `OpsEnvelope[OpsLogListData]`(common
+`OpsLogRecord`, 다음 쪽은 `meta.page.next_cursor`)이고 화면은 PinVi 자기 로그와 같은 reader로
+공용 `LogExplorer`를 그린다. 옛 변환 proxy(`level`·`source` 정확 필터, deprecated `/v1/ops/system-logs`
+fallback)는 지웠다 — logger는 `q`가 Map 쪽에서 message·event와 함께 찾는다(common
+`ops-console-parity.md` §2.5).
 
-권한: `admin` / `operator`
+권한: `admin` / `operator`(PinVi ops scope `ops:logs`, 없으면 404 problem+json)
 
-Query:
+Query: `min_level`(`DEBUG`~`CRITICAL`), `q`(≤200), `request_id`, `page_size`(1~200, 기본 50), `cursor`(Map cursor).
 
-| 이름         | 설명                                                |
-| ------------ | --------------------------------------------------- |
-| `level`      | `debug` / `info` / `warning` / `error` / `critical` |
-| `min_level`  | 해당 수준 이상(공용 Map 경로에서 서버 필터) |
-| `source`     | sanitized log source                                |
-| `q`          | message/event 검색어                                |
-| `request_id` | upstream request id 문자열                          |
-| `page_size`  | 1~200, 기본 50                                      |
-| `cursor`     | upstream cursor                                     |
-
-응답 `data.items[]`는 `log_id`, `level`, `source`, `event`, `message`, `detail`,
-`request_id`, `created_at`을 포함한다. raw secret, Authorization header, 운영 도메인/IP는
-upstream sanitization 이후 값만 표시한다.
+오류: Map 미배포·인증 실패·응답 형식 오류는 503 `SOURCE_UNAVAILABLE`, Map이 거절한 입력(cursor 등)은
+422 problem+json. Map이 더 새 common 필드를 보내면 PinVi가 pin한 모델 밖의 필드는 버린다.
 
 ### 14.2 `GET /admin/ops/map/calls/inbound`
 
-Map의 `GET /v1/ops/calls/inbound`를 사용한다. 미지원 배포에서는 `/v1/ops/api-call-logs`를 사용한다.
+Map 공용 `GET /v1/ops/calls/inbound`(`ops:read`) 중계. 응답은 `OpsEnvelope[InboundListData]`(common
+`OpsInboundRequestRecord`)이고 화면은 공용 `InboundRequestTable`이다(공용 reader가 경로의
+query·fragment와 actor를 버린다). deprecated `/v1/ops/api-call-logs` fallback은 지웠다.
 
-권한: `admin` / `operator`
+권한: 14.1과 같다.
 
-Query:
-
-| 이름         | 설명                       |
-| ------------ | -------------------------- |
-| `method`     | HTTP method                |
-| `min_status` | 100~599                    |
-| `path`       | path prefix/search         |
-| `request_id` | upstream request id 문자열 |
-| `page_size`  | 1~200, 기본 50             |
-| `cursor`     | upstream cursor            |
-
-응답 `data.items[]`는 `log_id`, `method`, `path`, `status_code`, `duration_ms`,
-`request_id`, `error_code`, `created_at`을 포함한다.
+Query: `method`, `route`(route template 부분 문자열 — 옛 `path`), `min_status`(100~599), `request_id`,
+`page_size`, `cursor`.
 
 ### 14.3 PinVi 로그와 실시간 갱신
 

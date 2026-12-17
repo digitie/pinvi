@@ -30,8 +30,10 @@ from kortravelcommon.ops.models import (
     OpsEnvelope,
     OpsFailureList,
     OpsFailureSignature,
+    OpsInboundRequestRecord,
     OpsJobDetail,
     OpsLogListData,
+    OpsLogRecord,
     OpsMeta,
     OpsOutboundCallsData,
     OpsOverviewData,
@@ -47,6 +49,8 @@ from kortravelcommon.ops.resource_reader import ResourceReader
 from kortravelcommon.ops.resource_router import build_resource_router
 from pydantic import ValidationError
 
+from app.clients.kor_travel_map import KorTravelMapBadRequest, KorTravelMapError
+from app.clients.kor_travel_map_admin import KorTravelMapAdminClientDep
 from app.core.config import settings
 from app.db import session as db_session
 from app.models.user import User
@@ -350,6 +354,119 @@ async def get_inbound(
         )
 
     return await _guard(request, run)
+
+
+# --- Map 중계(common ops-console-parity §2.5) -------------------------------------------------
+# Map 공용 `{ops}` 로그·인바운드 요청을 모양 그대로 중계해 공용 `LogExplorer`·`InboundRequestTable`이 PinVi
+# 자기 로그와 같은 reader로 그린다. 옛 `/admin/ops/map/*` 변환 proxy(`debug_logs.py`)를 대신한다.
+
+
+def _map_items[T: (OpsLogRecord, OpsInboundRequestRecord)](
+    payload: dict[str, Any], model: type[T]
+) -> tuple[list[T], str | None]:
+    """Map 응답 항목을 PinVi가 pin한 common 모델로 검증한다(Map이 더 새 common이면 모르는 필드는 버린다)."""
+    data = payload.get("data")
+    items = data.get("items") if isinstance(data, dict) else None
+    if not isinstance(items, list):
+        raise _MapRelayDown
+    fields = model.model_fields.keys()
+    try:
+        rows = [
+            model.model_validate({key: value for key, value in item.items() if key in fields})
+            for item in items
+            if isinstance(item, dict)
+        ]
+    except ValidationError as exc:
+        raise _MapRelayDown from exc
+    if len(rows) != len(items):
+        raise _MapRelayDown
+    meta = payload.get("meta")
+    page = meta.get("page") if isinstance(meta, dict) else None
+    after = page.get("next_cursor") if isinstance(page, dict) else None
+    return rows, after if isinstance(after, str) and after else None
+
+
+class _MapRelayDown(Exception):
+    """Map 중계 실패(미배포·인증·응답 형식) — 503 `SOURCE_UNAVAILABLE`."""
+
+
+async def _map_guard(request: Request, fn: Callable[[], Any]) -> Any:
+    try:
+        return await _guard(request, fn)
+    except KorTravelMapBadRequest as exc:
+        return _problem(request, 422, exc.code or "BAD_QUERY")
+    except (KorTravelMapError, _MapRelayDown):
+        return _problem(request, 503, "SOURCE_UNAVAILABLE")
+
+
+@router.get(
+    "/map/logs",
+    response_model=OpsEnvelope[OpsLogListData],
+    responses=_DAGSTER_ERRORS,
+)
+async def get_map_logs(
+    request: Request,
+    principal: OpsPrincipal,
+    map_client: KorTravelMapAdminClientDep,
+    min_level: Annotated[LogLevel | None, Query()] = None,
+    q: Annotated[str | None, Query(max_length=200)] = None,
+    request_id: Annotated[str | None, Query(max_length=64)] = None,
+    page_size: Annotated[int, Query(ge=1, le=200)] = 50,
+    cursor: Annotated[str | None, Query(max_length=2048)] = None,
+) -> Any:
+    """Map system 로그 중계(`ops:logs`). `q`는 Map 쪽에서 message·event·logger를 함께 찾는다."""
+    started = time.monotonic()
+
+    async def run() -> OpsEnvelope[OpsLogListData]:
+        _require(principal, "ops:logs")
+        payload = await map_client.relay_ops_logs(
+            min_level=min_level, q=q, request_id=request_id, page_size=page_size, cursor=cursor
+        )
+        items, after = _map_items(payload, OpsLogRecord)
+        return OpsEnvelope(
+            data=OpsLogListData(items=items),
+            meta=_meta(request, started, page=OpsPageMeta(page_size=page_size, next_cursor=after)),
+        )
+
+    return await _map_guard(request, run)
+
+
+@router.get(
+    "/map/calls/inbound",
+    response_model=OpsEnvelope[InboundListData],
+    responses=_DAGSTER_ERRORS,
+)
+async def get_map_inbound(
+    request: Request,
+    principal: OpsPrincipal,
+    map_client: KorTravelMapAdminClientDep,
+    method: Annotated[str | None, Query(pattern=r"^[A-Za-z]{1,10}$")] = None,
+    route: Annotated[str | None, Query(max_length=200)] = None,
+    min_status: Annotated[int | None, Query(ge=100, le=599)] = None,
+    request_id: Annotated[str | None, Query(max_length=64)] = None,
+    page_size: Annotated[int, Query(ge=1, le=200)] = 50,
+    cursor: Annotated[str | None, Query(max_length=2048)] = None,
+) -> Any:
+    """Map 인바운드 요청 중계(PinVi 쪽 `ops:logs` — 자기 인바운드 요청과 같은 권한)."""
+    started = time.monotonic()
+
+    async def run() -> OpsEnvelope[InboundListData]:
+        _require(principal, "ops:logs")
+        payload = await map_client.relay_ops_inbound(
+            method=method.upper() if method else None,
+            route=route,
+            min_status=min_status,
+            request_id=request_id,
+            page_size=page_size,
+            cursor=cursor,
+        )
+        items, after = _map_items(payload, OpsInboundRequestRecord)
+        return OpsEnvelope(
+            data=InboundListData(items=items),
+            meta=_meta(request, started, page=OpsPageMeta(page_size=page_size, next_cursor=after)),
+        )
+
+    return await _map_guard(request, run)
 
 
 @router.get("/calls/{call_id}", response_model=OpsEnvelope[OpsCallRecord], responses=_ERRORS)

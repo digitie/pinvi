@@ -79,8 +79,6 @@ export type {
   AdminSecurityIncidentNotifyBody,
   AdminSecurityIncidentReportBody,
   AdminSecurityIncidentTriageBody,
-  AdminSystemLogListParams,
-  AdminUpstreamApiCallLogListParams,
 } from './endpoints/admin';
 export type { NoticePlanListParams } from './endpoints/notice-plans';
 export type {
