@@ -53,20 +53,31 @@ _ROUTABLE = (
     "(payload->>'audience' = 'admin' OR payload->>'user_id' IS NOT NULL) "
     "AND category ~ '^[a-z][a-z0-9_.:-]{0,63}$'"
 )
+# 한 문장(한 스냅샷)으로 옮기고 닫는다 — 옛 worker가 쥔 행(`FOR UPDATE`)은 건너뛰고 새 worker의
+# `sweep_legacy_outbox`가 나중에 줍는다(옮긴 뒤 옛 worker가 `sent`로 끝내 두 번 나가는 창이 없다).
 _MIGRATE_PENDING = (
-    f"""INSERT INTO {SCHEMA}.ops_outbox (channel, recipient, category, payload, attempts,
-  scheduled_at, created_at)
-SELECT 'telegram',
-       CASE WHEN payload->>'audience' = 'admin' THEN 'admin' ELSE 'user:' || (payload->>'user_id') END,
-       category, payload, LEAST(attempts, 20), scheduled_at, created_at
-FROM app.telegram_system_notification_outbox
-WHERE status = 'pending' AND {_ROUTABLE}
-ORDER BY created_at, id""",
-    f"""UPDATE app.telegram_system_notification_outbox
-SET status = CASE WHEN {_ROUTABLE} THEN 'skipped' ELSE 'failed' END,
-    last_error = CASE WHEN {_ROUTABLE} THEN 'migrated to {SCHEMA}.ops_outbox (20261217_0116)'
+    f"""WITH moved AS (
+  SELECT id, category, payload, attempts, scheduled_at, created_at, ({_ROUTABLE}) AS routable
+  FROM app.telegram_system_notification_outbox
+  WHERE status = 'pending'
+  ORDER BY created_at, id
+  FOR UPDATE SKIP LOCKED
+), inserted AS (
+  INSERT INTO {SCHEMA}.ops_outbox (channel, recipient, category, payload, attempts,
+    scheduled_at, created_at)
+  SELECT 'telegram',
+         CASE WHEN payload->>'audience' = 'admin' THEN 'admin' ELSE 'user:' || (payload->>'user_id') END,
+         category, payload, LEAST(attempts, 20), scheduled_at, created_at
+  FROM moved WHERE routable
+  ORDER BY created_at, id
+  RETURNING 1
+)
+UPDATE app.telegram_system_notification_outbox AS o
+SET status = CASE WHEN moved.routable THEN 'skipped' ELSE 'failed' END,
+    last_error = CASE WHEN moved.routable THEN 'migrated to {SCHEMA}.ops_outbox (20261217_0116)'
                       ELSE 'unroutable payload at 20261217_0116' END
-WHERE status = 'pending'""",
+FROM moved
+WHERE o.id = moved.id""",
 )
 
 
@@ -96,7 +107,7 @@ def _purge_function_sql() -> list[str]:
     s = SCHEMA
     definer = "SECURITY DEFINER SET search_path = pg_catalog, pg_temp"
     return [
-        f"""CREATE FUNCTION {s}.purge_outbox_expired(p_batch integer)
+        f"""CREATE OR REPLACE FUNCTION {s}.purge_outbox_expired(p_batch integer)
 RETURNS TABLE (purged integer, deleted integer) LANGUAGE plpgsql {definer} AS $fn$
 DECLARE
   v_batch integer := LEAST(GREATEST(COALESCE(p_batch, 1), 1), 5000);
@@ -129,7 +140,14 @@ def upgrade() -> None:
     current = op.get_bind().exec_driver_sql("SELECT current_user").scalar_one()
     runtime_roles = (role,) if role is not None and role != current else ()
     cfg = LedgerConfig(namespace_key=NAMESPACE_KEY, schema=SCHEMA, runtime_roles=runtime_roles)
-    for statement in outbox_upgrade_sql(cfg) + _purge_function_sql():
+    # `ops_console`은 `--schema=app` 백업 밖이다. 0116 이전 백업을 제자리 복원하면 `app.alembic_version`만
+    # 0115로 돌아가고 표는 남는다(미전송 알림 포함) — 그때는 표를 다시 만들지 않고 이어서 쓴다(0112와 같은 재실행 불변).
+    exists = (
+        op.get_bind()
+        .exec_driver_sql(f"SELECT to_regclass('{SCHEMA}.ops_outbox') IS NOT NULL")
+        .scalar_one()
+    )
+    for statement in ([] if exists else outbox_upgrade_sql(cfg)) + _purge_function_sql():
         op.execute(statement)
     for runtime in runtime_roles:
         for statement in runtime_grant_sql(runtime):

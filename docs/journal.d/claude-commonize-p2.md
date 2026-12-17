@@ -6,3 +6,4 @@
 - `TransportCircuit`를 `kortravelcommon.circuit`으로(bulkhead counter는 앱), ETL `provider_errors`를 `dagster_retry.fail_fast_on_terminal`로(한도 소진도 재시도 끔, kasi 429는 그대로 재시도 — 시험 추가), 보안 헤더 미들웨어를 common 순수 ASGI로, 요청 수 제한의 고정 창·bucket HMAC·메모리 저장소·만료 청소를 common 프리미티브로 바꿨다(override·fail-closed는 앱).
 - 문서 조각 도구를 common `tools/fragments.py` 재사용 workflow(`docs/fragments.toml`)로 바꾸고 옛 스크립트·시험을 지웠다.
 - 다음: outbox·백업·옛 운영 화면 이관 병합, common 릴리스 뒤 최종 pin.
+- 두 번째 적대 리뷰(마이그레이션·인가 렌즈) 반영: 0116은 `ops_console.ops_outbox`가 이미 있으면(0116 이전 `--schema=app` 백업 복원 뒤) 표를 다시 만들지 않고 보존 함수는 `CREATE OR REPLACE`로 재실행 가능하게 했다. 옛 대기 행 이관은 한 문장 CTE(`FOR UPDATE SKIP LOCKED`)로 바꿔 두 문장 사이 경합을 없앴고, 옛 표 sweep 실패가 새 outbox·일정 알림 발송을 멈추지 않게 분리했다. 남은 minor(이관 행 `dedupe_key`, 401·400 영구 실패, downgrade 시 lease 행·운영자 확정 열, 동기 복원 게이트웨이 5xx 표기, 계획 token 재사용·실행 직전 sha256 재결속)는 후속.

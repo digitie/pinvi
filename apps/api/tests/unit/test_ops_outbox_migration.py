@@ -18,8 +18,8 @@ from kortravelcommon.ops.outbox import outbox_upgrade_sql
 from app.core.ops_console import LEDGER
 from app.services import telegram_outbox
 
-# common 통합 브랜치 8b0797fe 생성기 출력 + 0116 보존 함수.
-EXPECTED_SHA256 = "cc96e6e55c99af5923201371231c27a0735269939bf5e24ebcdaad858c53cefe"
+# common 통합 브랜치 b260b923 생성기 출력 + 0116 보존 함수(CREATE OR REPLACE — 0116 이전 백업 복원 뒤 재실행).
+EXPECTED_SHA256 = "8642ba313090beaa29d9436bf1029078d26b54637205510b97c36c336b086df7"
 
 
 def _migration() -> ModuleType:

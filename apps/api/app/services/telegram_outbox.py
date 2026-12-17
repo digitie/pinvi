@@ -370,6 +370,12 @@ async def _drain_loop(interval: float, batch_size: int) -> None:
             await run_body_retention()
         try:
             await sweep_legacy_outbox()
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            # 옛 표 이관이 실패해도(옛 표 삭제·권한·형식 위반 행) 새 outbox와 일정 알림 발송은 멈추지 않는다.
+            logger.warning("telegram legacy outbox sweep 실패", exc_info=True)
+        try:
             result = await process_system_outbox(batch_size)
             # 사용자별 순번으로 한 바퀴 처리한다. 한 사용자의 backlog가 다른 사용자를 밀지 않는다.
             notified = await drain_fair(limit=batch_size)
