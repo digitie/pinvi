@@ -7,7 +7,6 @@ from app.api.v1.admin import (
     audit,
     backup,
     category_mappings,
-    debug_logs,
     dedup_review,
     dsr,
     emails,
@@ -50,7 +49,6 @@ admin_router.include_router(category_mappings.router)
 admin_router.include_router(dedup_review.router)
 admin_router.include_router(provider_sync.router)
 admin_router.include_router(integrity.router)
-admin_router.include_router(debug_logs.router)
 admin_router.include_router(files.router)
 admin_router.include_router(incidents.router)
 admin_router.include_router(dsr.router)

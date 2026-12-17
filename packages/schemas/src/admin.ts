@@ -1395,46 +1395,6 @@ export const AdminConsistencyReportsResponseSchema = z.object({
 });
 export type AdminConsistencyReportsResponse = z.infer<typeof AdminConsistencyReportsResponseSchema>;
 
-export const AdminUpstreamSystemLogRecordSchema = z.object({
-  log_id: z.string(),
-  level: z.string(),
-  source: z.string(),
-  event: z.string(),
-  message: z.string(),
-  detail: AdminJsonObjectSchema.default({}),
-  request_id: z.string().nullable().default(null),
-  created_at: Iso8601Schema,
-});
-export type AdminUpstreamSystemLogRecord = z.infer<typeof AdminUpstreamSystemLogRecordSchema>;
-
-export const AdminUpstreamSystemLogsResponseSchema = z.object({
-  items: z.array(AdminUpstreamSystemLogRecordSchema).default([]),
-  page_size: z.number().int(),
-  next_cursor: z.string().nullable().default(null),
-});
-export type AdminUpstreamSystemLogsResponse = z.infer<typeof AdminUpstreamSystemLogsResponseSchema>;
-
-export const AdminUpstreamApiCallLogRecordSchema = z.object({
-  log_id: z.string(),
-  method: z.string(),
-  path: z.string(),
-  status_code: z.number().int(),
-  duration_ms: z.number().int(),
-  request_id: z.string().nullable().default(null),
-  error_code: z.string().nullable().default(null),
-  created_at: Iso8601Schema,
-});
-export type AdminUpstreamApiCallLogRecord = z.infer<typeof AdminUpstreamApiCallLogRecordSchema>;
-
-export const AdminUpstreamApiCallLogsResponseSchema = z.object({
-  items: z.array(AdminUpstreamApiCallLogRecordSchema).default([]),
-  page_size: z.number().int(),
-  next_cursor: z.string().nullable().default(null),
-});
-export type AdminUpstreamApiCallLogsResponse = z.infer<
-  typeof AdminUpstreamApiCallLogsResponseSchema
->;
-
 export const AdminDebugLogStreamStatusSchema = z.object({
   mode: z.literal('polling'),
   status: z.literal('ok'),

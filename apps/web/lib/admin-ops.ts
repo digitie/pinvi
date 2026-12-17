@@ -149,18 +149,19 @@ const timeline = z.object({
   ),
 });
 
-export const fetchLogRecords = async (
-  filters: Record<string, string | number | null | undefined>,
-  signal: AbortSignal,
-) => {
-  return readOps('/logs' + query(filters), z.object({ items: z.array(log) }), { signal });
+type Filters = Record<string, string | number | null | undefined>;
+// Map 공용 `{ops}` 로그·인바운드 요청은 PinVi BFF `{ops}/map/*`가 모양 그대로 중계한다(ops-console-parity §2.5).
+type OpsApp = 'map';
+const appPrefix = (app?: OpsApp) => (app === 'map' ? '/map' : '');
+
+export const fetchLogRecords = async (filters: Filters, signal: AbortSignal, app?: OpsApp) => {
+  return readOps(appPrefix(app) + '/logs' + query(filters), z.object({ items: z.array(log) }), {
+    signal,
+  });
 };
 
-export const fetchLogs = async (
-  filters: Record<string, string | number | null | undefined>,
-  signal: AbortSignal,
-) => {
-  const { data, meta } = await fetchLogRecords(filters, signal);
+export const fetchLogs = async (filters: Filters, signal: AbortSignal, app?: OpsApp) => {
+  const { data, meta } = await fetchLogRecords(filters, signal, app);
   return page(data.items, meta);
 };
 
@@ -176,12 +177,9 @@ export const fetchCalls = async (
   return page(data, meta);
 };
 
-export const fetchInbound = async (
-  filters: Record<string, string | number | null | undefined>,
-  signal: AbortSignal,
-) => {
+export const fetchInbound = async (filters: Filters, signal: AbortSignal, app?: OpsApp) => {
   const { data, meta } = await readOps(
-    '/calls/inbound' + query(filters),
+    appPrefix(app) + '/calls/inbound' + query(filters),
     z.object({ items: z.array(inboundRequest) }),
     { signal },
   );
