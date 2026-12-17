@@ -128,7 +128,7 @@ test.describe('ADM read-only pages', () => {
       await expect(page.locator(ADMIN_SHELL.rail)).toHaveAttribute('data-collapsed', 'true');
       await page.keyboard.press('Tab');
       const focusedHref = await page.evaluate(() => (document.activeElement as HTMLAnchorElement | null)?.getAttribute('href') ?? '');
-      // The shell skip link targets #<ADMIN_MAIN_CONTENT_ID> (admin-main-content).
+      // The common AdminShell skip link targets #admin-main-content (layout ADMIN_MAIN_CONTENT_ID).
       expect(focusedHref.startsWith('#'), 'first Tab should land on the skip link').toBe(true);
     } finally {
       await page.evaluate(() => window.localStorage.setItem('pinvi.admin.sidebar.collapsed', '0'));
