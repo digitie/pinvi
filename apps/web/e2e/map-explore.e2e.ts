@@ -405,7 +405,14 @@ test('탐색 지도 분류 칩은 고른 kind만 in-bounds로 다시 불러와 �
     await route.fulfill({
       contentType: 'application/json',
       body: JSON.stringify({
-        data: { items, clusters: [], cluster_unit: 'individual', zoom: 14, bbox: BBOX },
+        data: {
+          items,
+          clusters: [],
+          truncated: items.length === 0,
+          cluster_unit: 'individual',
+          zoom: 14,
+          bbox: BBOX,
+        },
       }),
     });
   });
@@ -439,17 +446,29 @@ test('탐색 지도 분류 칩은 고른 kind만 in-bounds로 다시 불러와 �
   await expect.poll(() => requested.at(-1)).toEqual(['place', 'event']);
   await expect(legend(CENTER_FEATURE.feature_id)).toHaveCount(1);
 
-  // 고른 분류에 결과가 없으면 그 사실과 회복 행동을 알린다.
+  // 빈 결과가 와도 선택을 유지하고 지도 위에 안내를 띄우지 않는다.
   await placeChip.click();
   await eventChip.click();
   const noticeChip = page.getByTestId('map-kind-chip-notice');
+  const emptyResponse = page.waitForResponse((res) => {
+    const url = new URL(res.url());
+    return (
+      res.request().method() === 'GET' &&
+      url.pathname === '/features/in-bounds' &&
+      url.searchParams.getAll('kinds').join() === 'notice'
+    );
+  });
   await noticeChip.click();
-  await expect.poll(() => requested.at(-1)).toEqual(['notice']);
-  await expect(page.getByTestId('feature-map-empty')).toContainText(
-    '고른 분류(공지)의 장소가 없습니다',
-  );
-
-  await expect(page.getByTestId('feature-map-empty')).toContainText('(공지)');
+  const response = await emptyResponse;
+  expect(response.status()).toBe(200);
+  expect(await response.json()).toMatchObject({ data: { items: [], clusters: [] } });
+  await expect(page.getByTestId('feature-map-error')).toHaveCount(0);
+  await expect(page.getByTestId('feature-map-loading')).toHaveCount(0);
+  await expect(legend(EVENT_FEATURE.feature_id)).toHaveCount(0);
+  await expect(noticeChip).toHaveAttribute('aria-pressed', 'true');
+  await expect(
+    page.getByText(/장소가 없습니다|지도를 움직여|0건 표시|일부 장소만 표시/),
+  ).toHaveCount(0);
   await expect(page.getByTestId('map-kind-chip-all')).toHaveAttribute('aria-pressed', 'false');
 
   // 다 끄면 전체로 돌아온다(같은 화면은 캐시로 바로 그린다). '전체' 칩이 눌린다.

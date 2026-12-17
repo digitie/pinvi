@@ -316,19 +316,6 @@ export function sameExploreFilter(a: ExploreFilterState, b: ExploreFilterState):
   );
 }
 
-/** 빈 결과 문구에 쓰는 실효 선택 이름("축제·행사, 공지, 음식점") — 칩 순서. */
-export function exploreFilterLabels(state: ExploreFilterState): string {
-  const included = isCategoryGroupIncluded(state);
-  const ids = new Set(state.recommendations);
-  return [
-    ...RECOMMENDATIONS.filter((r) => ids.has(r.id)).map((r) => r.label),
-    ...EXPLORE_KIND_FILTERS.filter((f) => state.kinds.has(f.kind)).map((f) => f.label),
-    ...(included ? [] : EXPLORE_CATEGORY_GROUPS.filter((g) => state.groups.has(g.code))).map(
-      (g) => g.label,
-    ),
-  ].join(', ');
-}
-
 /** 분류 칩 라벨(칩 순서, 가운뎃점으로 잇는다) — 장소 칩 토글 알림에 쓴다. */
 export function exploreGroupLabels(groups: ReadonlySet<ExploreCategoryGroup>): string {
   return EXPLORE_CATEGORY_GROUPS.filter((g) => groups.has(g.code))

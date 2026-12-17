@@ -135,7 +135,7 @@ Spec files: 72.
 | SRCH-044 | search | 마커 클릭 → 팝업 카드(이름·카테고리·주소·상세보기) | P1 | desktop, nearby, poi | scripted | `specs/search/explore-map.live.spec.ts#SRCH-044` |
 | SRCH-045 | search | 모바일 마커 탭 → 미리보기 팝업 → 상세보기 → 상세 시트(탭한 장소) | P2 | mobile, nearby, poi | scripted | `specs/search/explore-map.live.spec.ts#SRCH-045` |
 | SRCH-046 | search | 지도 높이가 컨테이너를 채운다(#619) — 데스크톱/모바일 | P2 | desktop, mobile | scripted | `specs/search/explore-map.live.spec.ts#SRCH-046` |
-| SRCH-047 | search | 빈 범위 — 바다로 이동 시 '이 범위에 표시할 장소가 없습니다' | P3 | desktop, nearby | manual |  |
+| SRCH-047 | search | 빈 범위 — 바다로 이동해도 지도 위에 빈 결과 안내가 뜨지 않는다 | P3 | desktop, nearby | manual |  |
 | SRCH-048 | search | 범위 안 이벤트/공지 마커 → 상세 카드 kind별 필드 | P2 | desktop, nearby, poi | scripted | `specs/search/explore-map.live.spec.ts#SRCH-048` |
 | SRCH-049 | search | '하회마을' → 안동하회마을이 첫 feature 행 | P1 | desktop, search | scripted | `specs/search/search-ranking.live.spec.ts#SRCH-049` |
 | SRCH-050 | search | 별칭 '고씨동굴' → 영월 고씨굴이 첫 feature 행 | P1 | desktop, search | scripted | `specs/search/search-ranking.live.spec.ts#SRCH-050` |
@@ -196,7 +196,7 @@ Spec files: 72.
 | NEAR-047 | nearby | 탐색 지도 '휴게소' 칩 → 기흥휴게소 장소 → 상세에 방향별 원 단위 유가 | P1 | desktop, nearby | scripted | `specs/nearby/rest-area-fuel.live.spec.ts#NEAR-047` |
 | NEAR-048 | nearby | 줄인 여행 지도(z8, 수도권~충청)에서 '휴게소' 칩 → 서버 묶음이 그려지고 '고른 분류의 장소가 없습니다'가 뜨지 않는다 | P1 | desktop, mobile, mutating, nearby | scripted | `specs/nearby/trip-map-rest-area.live.spec.ts#NEAR-048` |
 | NEAR-049 | nearby | 줄인 탐색 지도(z8, 수도권~충청) '전체' → 서버 묶음 거품 라벨 합이 화면 안팎 응답 묶음 장소 수 합 범위 안(장소와 섞어 묶지 않음) | P1 | desktop, mobile, nearby | scripted | `specs/nearby/explore-map-server-clusters.live.spec.ts#NEAR-049` |
-| NEAR-050 | nearby | 줄인 탐색 지도(z8) '휴게소' 칩 → 거품 라벨 합이 장소 수 합 범위 안·빈 문구 없음, 가운데 거품 → 두 단계 이상 확대해 다시 조회 | P1 | desktop, mobile, nearby | scripted | `specs/nearby/explore-map-server-clusters.live.spec.ts#NEAR-050` |
+| NEAR-050 | nearby | 줄인 탐색 지도(z8) '휴게소' 칩 → 거품 라벨 합이 장소 수 합 범위 안·빈 문구 없음, 가운데 거품 → 세 단계 이상 확대해 다시 조회 | P1 | desktop, mobile, nearby | scripted | `specs/nearby/explore-map-server-clusters.live.spec.ts#NEAR-050` |
 | NEAR-051 | nearby | 탐색 지도 '지도 표식 건너뛰기' — 포커스를 받으면 보이고, Enter로 표식 층 뒤 도착점으로 가며 다음 Tab은 표식이 아니다 | P2 | desktop, nearby | scripted | `specs/nearby/explore-map-server-clusters.live.spec.ts#NEAR-051` |
 | WX-001 | weather | 오늘~모레 여행 1일차 '날짜 날씨'에 현재·예보(초단기/단기) 그룹 표시 | P1 | desktop, mutating, weather | scripted | `specs/weather/weather-trip-days.live.spec.ts#WX-001` |
 | WX-002 | weather | 3~10일 뒤 여행 일자에 중기(mid) 예보 그룹 표시 | P1 | desktop, mutating, weather | scripted | `specs/weather/weather-trip-days.live.spec.ts#WX-002` |

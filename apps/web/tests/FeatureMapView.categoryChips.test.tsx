@@ -402,13 +402,22 @@ describe('FeatureMapView 분류 칩 — popup 출처 규칙(§5.4)', () => {
 });
 
 describe('FeatureMapView 분류 칩 — 빈 결과 문구', () => {
-  it('고른 분류 이름(kind·분류)을 문구에 넣는다', async () => {
+  it('전체와 국가유산 방문자 여권 1·휴게소 조합 모두 빈 지도에 안내를 띄우지 않는다', async () => {
     await renderSettled();
-    await tap(kind('notice'));
-    await tap(group(LODGING));
-    await waitFor(() =>
-      expect(screen.getByTestId('feature-map-empty')).toHaveTextContent('고른 분류(공지, 숙박)'),
-    );
+    expect(
+      screen.queryByText(/장소가 없습니다|지도를 움직여|0건 표시|일부 장소만 표시/),
+    ).toBeNull();
+    await tap(chip('map-recommendations'));
+    await tap(screen.getByRole('checkbox', { name: /여권 1/ }));
+    await tap(screen.getByRole('button', { name: '지도에 적용' }));
+    expect(await tap(group('06040100'))).toEqual([
+      { recommendations: ['campaign'], categoryGroups: ['06040100'] },
+    ]);
+    expect(screen.queryByTestId('feature-map-loading')).toBeNull();
+    expect(
+      screen.queryByText(/장소가 없습니다|지도를 움직여|0건 표시|일부 장소만 표시/),
+    ).toBeNull();
+    expect(screen.queryByTestId('map-result-summary')).toBeNull();
   });
 });
 
@@ -420,6 +429,7 @@ const prefs = vi.hoisted(() => ({
 }));
 vi.mock('@/lib/mapRecommendations', () => prefs);
 it('추천을 분류와 교차하고 계정에서 복원한다. 전체를 눌러도 고른 항목은 남는다', async () => {
+  prefs.saveRecommendations.mockClear();
   const first = render(<FeatureMapView apiKey="test" />);
   await waitFor(() => expect(h.requests).toHaveLength(1));
   await tap(chip('map-recommendations'));

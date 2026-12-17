@@ -616,13 +616,13 @@
   spec: specs/search/explore-map.live.spec.ts#SRCH-046
 
 - id: SRCH-047
-  title: 빈 범위 — 바다로 이동 시 '이 범위에 표시할 장소가 없습니다'
+  title: 빈 범위 — 바다로 이동해도 지도 위에 빈 결과 안내가 뜨지 않는다
   priority: P3
   tags: [desktop, nearby]
   preconditions: [account: test@test.com (user)]
   data_sources: [map:in-bounds]
   steps: [/map → 동해 먼바다로 드래그]
-  expected: ["feature-map-empty 텍스트 '이 범위에 표시할 장소가 없습니다 — 지도를 움직여 보세요.'"]
+  expected: ["장소 조회가 끝나면 로딩 표시가 사라지고 빈 결과 안내가 뜨지 않는다"]
   cleanup: [읽기 전용]
   automation: manual
   notes: 프로그램적으로 먼바다로 이동할 공개 API(center 파라미터)가 없음. 드래그 반복은 flaky.

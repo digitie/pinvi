@@ -383,7 +383,7 @@ export function MapLimitNotice({
   sources?: number;
   count?: number;
 }) {
-  const hasCount = sources > 0;
+  const hasCount = sources > 0 && count > 0;
   if (!truncated && !hasCount) return null;
   return (
     <p

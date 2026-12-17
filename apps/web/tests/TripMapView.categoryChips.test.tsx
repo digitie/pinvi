@@ -444,8 +444,10 @@ describe('TripMapView 칩 줄 — 지도 feature 조회', () => {
     expect(screen.getByTestId('trip-map-features-loading')).toHaveTextContent('장소를 불러오는 중');
     h.items = [];
     await release();
-    await waitFor(() => expect(screen.getByTestId('trip-map-features-empty')).toBeInTheDocument());
-    expect(screen.queryByTestId('trip-map-features-loading')).toBeNull();
+    await waitFor(() => expect(screen.queryByTestId('trip-map-features-loading')).toBeNull());
+    expect(
+      screen.queryByText(/장소가 없습니다|지도를 움직여|0건 표시|일부 장소만 표시/),
+    ).toBeNull();
   });
 
   it('칩으로 거른 조회가 실패하면 오류 줄과 다시 불러오기를 보이고, 다시 누르면 같은 범위라도 다시 부른다', async () => {
@@ -466,15 +468,14 @@ describe('TripMapView 칩 줄 — 지도 feature 조회', () => {
     await waitFor(() => expect(screen.queryByTestId('trip-map-features-error')).toBeNull());
   });
 
-  it('빈 결과는 지도에 그릴 장소로 센다 — 일정에 넣어 숨긴 장소만 왔으면 비었다고 알린다', async () => {
+  it('일정에 넣어 숨긴 장소만 와도 빈 결과 안내를 띄우지 않는다', async () => {
     h.items = [EVENT_FEATURE];
     await renderSettled({ hiddenFeatureIds: new Set(['f-event']) });
     await tap(kind('event'));
-    await waitFor(() =>
-      expect(screen.getByTestId('trip-map-features-empty')).toHaveTextContent(
-        '고른 분류(축제·행사)',
-      ),
-    );
+    expect(screen.queryAllByTestId('trip-map-feature-style')).toHaveLength(0);
+    expect(
+      screen.queryByText(/장소가 없습니다|지도를 움직여|0건 표시|일부 장소만 표시/),
+    ).toBeNull();
   });
 
   it('잠깐 뜨는 줄(칩 안내·조회 상태)은 맞춤 패널(상태 카드)보다 아래에 있다 — 떠도 카드를 밀지 않는다', async () => {
@@ -518,17 +519,18 @@ describe('TripMapView 칩 줄 — 지도 feature 조회', () => {
     expect(screen.queryByTestId('mock-popup')).toBeNull();
   });
 
-  it('고른 분류에 결과가 없으면 그 이름과 회복 행동을 알린다 — 전체일 때는 조용하다', async () => {
+  it('빈 결과여도 분류 선택을 유지하고 전체로 돌아올 수 있다', async () => {
     await renderSettled();
-    expect(screen.queryByTestId('trip-map-features-empty')).toBeNull();
     await tap(kind('notice'));
-    await waitFor(() =>
-      expect(screen.getByTestId('trip-map-features-empty')).toHaveTextContent(
-        "고른 분류(공지)의 장소가 없습니다 — '전체'를 누르거나",
-      ),
-    );
+    expect(kind('notice')).toHaveAttribute('aria-pressed', 'true');
+    expect(
+      screen.queryByText(/장소가 없습니다|지도를 움직여|0건 표시|일부 장소만 표시/),
+    ).toBeNull();
     await tap(kind('all'));
-    expect(screen.queryByTestId('trip-map-features-empty')).toBeNull();
+    expect(kind('all')).toHaveAttribute('aria-pressed', 'true');
+    expect(
+      screen.queryByText(/장소가 없습니다|지도를 움직여|0건 표시|일부 장소만 표시/),
+    ).toBeNull();
   });
 });
 
@@ -598,7 +600,10 @@ describe('TripMapView 칩 줄 — 낮은 줌의 서버 묶음', () => {
     expect(screen.queryAllByTestId('trip-map-feature-cluster')).toHaveLength(0);
     h.clusters = [];
     await release();
-    await waitFor(() => expect(screen.getByTestId('trip-map-features-empty')).toBeInTheDocument());
+    await waitFor(() => expect(screen.queryByTestId('trip-map-features-loading')).toBeNull());
+    expect(
+      screen.queryByText(/장소가 없습니다|지도를 움직여|0건 표시|일부 장소만 표시/),
+    ).toBeNull();
   });
 });
 
