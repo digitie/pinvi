@@ -312,7 +312,7 @@ function AdminFilesPageView0({ viewModel }: { viewModel: AdminFilesPageView0Mode
     total,
   } = viewModel;
   return (
-    <AdminPage title="파일" description="여행/날짜/POI 첨부 관리">
+    <AdminPage title="파일 관리" description="여행/날짜/POI 첨부 관리">
       {error && <p className="rounded-sm bg-error-bg p-3 text-sm text-error-text">{error}</p>}
 
       <AdminFilesPageSection0_0 viewModel={viewModel} />

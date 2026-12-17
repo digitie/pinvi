@@ -575,7 +575,7 @@ function AdminProviderSyncPageView0({ viewModel }: { viewModel: AdminProviderSyn
   } = viewModel;
   return (
     <AdminPage
-      title="Provider sync"
+      title="공급원 동기화"
       description="kor-travel-map provider/dataset 수집 상태와 import job 실행 이력"
       actions={
         <button

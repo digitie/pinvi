@@ -412,7 +412,7 @@ function AdminIncidentsPageView0({ viewModel }: { viewModel: AdminIncidentsPageV
   } = viewModel;
   return (
     <AdminPage
-      title="Security incidents"
+      title="보안 사고"
       description="PIPA incident CPO review, subject notification, KISA/PIPC report workflow."
       actions={
         <button

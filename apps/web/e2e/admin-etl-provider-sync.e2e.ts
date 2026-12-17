@@ -673,7 +673,7 @@ test('Provider sync 페이지가 provider key와 job status 필터를 proxy quer
   );
 
   await page.goto('/admin/provider-sync');
-  await expect(page.getByRole('heading', { name: 'Provider sync' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '공급원 동기화' })).toBeVisible();
   await expect(page.getByRole('columnheader', { name: '재호출 가능' })).toBeVisible();
   await expect(page.getByRole('columnheader', { name: '다음 예약' })).toBeVisible();
   await expect(

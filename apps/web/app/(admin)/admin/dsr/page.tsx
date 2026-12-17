@@ -359,7 +359,7 @@ function AdminDsrPageView0({ viewModel }: { viewModel: AdminDsrPageView0Model })
   } = viewModel;
   return (
     <AdminPage
-      title="DSR"
+      title="정보주체 요청"
       description="개인정보 열람, 정정, 삭제, 처리정지 권리행사 접수와 CPO 처리 큐."
       actions={
         <button

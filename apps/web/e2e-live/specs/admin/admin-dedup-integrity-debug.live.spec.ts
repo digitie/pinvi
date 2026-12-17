@@ -16,7 +16,7 @@ test.describe('ADM dedup / integrity / debug (read-only)', () => {
     await page.goto('/admin/dedup-review');
     // #651 (fixed by #660): the list is read through Map's ops dedup-review endpoint and answers 200.
     expect((await list).status(), 'GET /admin/dedup-review').toBe(200);
-    await expect(page.getByRole('heading', { name: 'Dedup review' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: '중복 검토' })).toBeVisible();
     const rows = page.locator('[data-testid^="admin-dedup-row-"]');
     if (await rows.count()) {
       await rows.first().click();

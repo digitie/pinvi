@@ -489,7 +489,7 @@ function AdminRetentionPageView0({ viewModel }: { viewModel: AdminRetentionPageV
     viewModel;
   return (
     <AdminPage
-      title="Retention"
+      title="보존 정책"
       description="PII 보존기간 정리와 위치 로그 archive 실행 상태"
       actions={
         <button

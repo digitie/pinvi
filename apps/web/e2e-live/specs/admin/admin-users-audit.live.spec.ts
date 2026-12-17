@@ -61,7 +61,7 @@ test.describe('ADM users / audit (read-only)', () => {
 
   test('ADM-012 RBAC page lists the four roles and the permission matrix', async ({ page }) => {
     await page.goto('/admin/rbac');
-    await expect(page.getByRole('heading', { name: 'RBAC' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: '사용자·권한 - 역할' })).toBeVisible();
     const roles = page.getByTestId('admin-rbac-roles');
     await expect(roles).toBeVisible({ timeout: 30_000 });
     for (const role of ['admin', 'operator', 'cpo', 'user']) await expect(roles).toContainText(role);

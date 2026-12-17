@@ -66,7 +66,7 @@ export default function AdminRbacPage() {
   const matrix = matrixQuery.data ?? null;
 
   return (
-    <AdminPage title="RBAC" description="역할별 Admin 권한 매트릭스">
+    <AdminPage title="역할" description="역할별 Admin 권한 매트릭스">
       {error && (
         <p role="alert" className="rounded-sm bg-error-bg px-3 py-2 text-sm text-error-text">
           {error}

@@ -113,7 +113,7 @@ export default function AdminSystemPage() {
   const containers = detail?.containers ?? [];
 
   return (
-    <AdminPage title="시스템" description="Docker container와 의존 API 상태">
+    <AdminPage title="시스템 상태" description="Docker container와 의존 API 상태">
       {error && <p className="rounded-sm bg-error-bg p-3 text-sm text-error-text">{error}</p>}
 
       <Section title="의존 API">

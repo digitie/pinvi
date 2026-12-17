@@ -118,7 +118,7 @@ test.describe('admin backup staging live mutating e2e', () => {
     await ensureAdminAuth(page);
     await throttle();
     await page.goto('/admin/backup');
-    await expect(page.getByRole('heading', { name: 'Backup' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: '백업' })).toBeVisible();
     await expect(page.getByText('불러오는 중…')).toHaveCount(0, { timeout: 15_000 });
     await expect(page.getByTestId('admin-backup-error')).toHaveCount(0);
 

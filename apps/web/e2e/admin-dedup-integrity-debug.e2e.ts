@@ -182,7 +182,7 @@ test('Dedup review 페이지가 후보 행과 필터 query를 표시한다', asy
   );
 
   await page.goto('/admin/dedup-review');
-  await expect(page.getByRole('heading', { name: 'Dedup review' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '중복 검토' })).toBeVisible();
   await expect(page.getByTestId('admin-dedup-row-review-1')).toBeVisible();
   await page.getByTestId('admin-dedup-row-review-1').click();
 

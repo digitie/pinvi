@@ -80,7 +80,7 @@ test('Admin backup page가 snapshot 목록, 필터, 수동 trigger, restore 상�
 
   await page.goto('/admin/backup');
 
-  await expect(page.getByRole('heading', { name: 'Backup' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '백업' })).toBeVisible();
   await expect(page.getByTestId('admin-backup-filename')).toHaveCount(2);
   await expect(page.getByTestId('admin-backup-visible-count')).toContainText('2 / 2');
 
@@ -182,7 +182,7 @@ test('Admin backup restore dialog가 확인 문구, focus, 단계 표시, POST b
   });
 
   await page.goto('/admin/backup');
-  await expect(page.getByRole('heading', { name: 'Backup' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '백업' })).toBeVisible();
   await page.getByTestId('admin-backup-restore').first().click();
 
   await expect(page.getByTestId('restore-hotswap-dialog')).toBeVisible();
@@ -285,7 +285,7 @@ test('Admin backup restore dialog가 restore POST 500 오류를 표시하고 재
   });
 
   await page.goto('/admin/backup');
-  await expect(page.getByRole('heading', { name: 'Backup' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '백업' })).toBeVisible();
   await page.getByTestId('admin-backup-restore').first().click();
 
   await expect(page.getByTestId('restore-hotswap-dialog')).toBeVisible();
