@@ -41,9 +41,12 @@ open https://pinvi-api.example.com/admin/etl
 snapshot 행의 Restore 버튼에서 `POST /admin/backup/restore-hotswap`을 호출한다.
 단, Web 빌드타임 `NEXT_PUBLIC_PINVI_RESTORE_HOTSWAP_UI_ENABLED=1`이 명시되지 않으면
 Restore 버튼은 비활성화된다. production Web image의 기본값은 `0`이며, staging drill에서
-UI restore를 열 때만 `1`로 빌드한다. Restore dialog는 snapshot 파일명 직접 입력,
-schema-swap 확인 체크, 운영 사유를 모두 요구한다. 실행 중에는 Escape/backdrop/닫기 버튼으로
-dialog를 닫을 수 없고, 완료 후 API가 반환한 phase와 restore/previous schema를 표시한다.
+UI restore를 열 때만 `1`로 빌드한다. 목록은 common `BackupHistoryTable`(`GET /admin/backup/records`),
+Restore dialog는 common `RestoreSwapDialog`다. 대화는 서버 계획(`GET /admin/backup/restore-hotswap/plan`)을
+먼저 보여 주고, 운영 사유(5자 이상)와 정확 문구 `RESTORE app FROM <snapshot_id>`를 요구한다. 서버는
+실행 요청의 계획 token(1시간)·문구를 다시 계산해 비교하고, staging/production은 `API_RESTORE_FORBIDDEN`
+차단 finding으로 읽기 전용이다. 실행 중에는 Escape/backdrop/닫기 버튼으로 dialog를 닫을 수 없고,
+완료 후 API가 반환한 phase를 공용 단계 이름(preflight·restoring·validating·draining·switching)으로 표시한다.
 RustFS/외부 미러 표시는 후속 운영 보강이다.
 
 ### 2.2 root maintenance producer (긴급)
@@ -154,7 +157,7 @@ schema switch 동안 계속 별도 방어선으로 유지한다. 이 파일 leas
 
 ### 2.3 live e2e
 
-- read-only: `apps/web/e2e/admin-live-backup.live.ts`가 `/admin/backup` 목록, sort/filter,
+- read-only: `apps/web/e2e/admin-live-backup.live.ts`가 `/admin/backup` 목록, filter,
   empty state, restore 버튼 잠금, raw path/secret 미노출을 확인한다. `POST /admin/backup/*` 호출이
   발생하면 실패한다.
 - staging mutating: `apps/web/e2e/admin-backup-live-mutating.live.ts`가
@@ -256,11 +259,11 @@ target operation lease FD와 token을 `m05_restore_drill.py`가 명시적으로 
 ```
 1. /admin/backup 진입
 2. snapshot 목록에서 복구 대상 선택
-3. "Restore (schema-swap)" 버튼 → 다이얼로그
-4. 사유 입력 (audit log)
-5. snapshot 파일명을 그대로 입력하고 schema-swap 확인 체크
-6. "Restore" → progress 단계 추적:
-   - preparing: app_restore_<ts> schema 준비 + disk guard (10s)
+3. "Restore" 버튼 → 공용 복원 대화(서버 계획·차단 finding 확인)
+4. 사유 입력 (audit log, 5자 이상)
+5. 확인 문구 `RESTORE app FROM <snapshot_id>`를 그대로 입력
+6. "복원 교체 실행" → progress 단계 추적(공용 단계 이름, 괄호는 스크립트 단계):
+   - preflight(preparing): app_restore_<ts> schema 준비 + disk guard (10s)
    - restoring: pg_restore 실행 (수 분 ~ 수십 분, 사이즈 의존)
    - validating: row count + audit chain (10s)
    - draining: write drain + API/Web 연결 종료 (10~30s)

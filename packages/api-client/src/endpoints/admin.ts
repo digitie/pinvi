@@ -5,6 +5,8 @@ import {
   AdminAvatarSettingsSchema,
   AdminAvatarSettingsUpdateRequestSchema,
   AdminAuditEntrySchema,
+  AdminBackupRecordSchema,
+  AdminBackupRestorePlanSchema,
   AdminBackupRestoreRequestSchema,
   AdminBackupRestoreRunSchema,
   AdminBackupSnapshotRequestSchema,
@@ -1553,6 +1555,21 @@ export const adminApi = (client: ApiClient) => ({
       method: 'GET',
       schema: z.array(AdminBackupSnapshotSchema),
     }),
+
+  listBackupRecords: (limit = 50) =>
+    client.request(`/admin/backup/records?limit=${limit}`, {
+      method: 'GET',
+      schema: z.array(AdminBackupRecordSchema),
+    }),
+
+  getBackupRestorePlan: (snapshotId: string) =>
+    client.request(
+      `/admin/backup/restore-hotswap/plan?snapshot_id=${encodeURIComponent(snapshotId)}`,
+      {
+        method: 'GET',
+        schema: AdminBackupRestorePlanSchema,
+      },
+    ),
 
   createBackupSnapshot: (body: z.infer<typeof AdminBackupSnapshotRequestSchema>) =>
     client.request('/admin/backup/snapshot', {

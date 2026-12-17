@@ -2334,10 +2334,56 @@ export const AdminBackupSnapshotSchema = z.object({
 });
 export type AdminBackupSnapshot = z.infer<typeof AdminBackupSnapshotSchema>;
 
+/** common `BackupRecord`(kortravelcommon `db_backup.BackupRecord.to_json()`) — `GET /admin/backup/records`. */
+export const AdminBackupRecordSchema = z.object({
+  role: z.string(),
+  backup_id: z.string(),
+  state: z.enum(['available', 'verified', 'unreadable']),
+  reason: z.string().nullable(),
+  pinned: z.boolean(),
+  created_at: z.string().nullable(),
+  database: z.string().nullable(),
+  size_bytes: z.number().int().nullable(),
+  sha256: z.string().nullable(),
+  schema_revision: z.string().nullable(),
+  server_version: z.string().nullable(),
+  source_instance: z.string().nullable(),
+  retention: z.enum(['default', 'scheduled', 'pinned']).nullable(),
+  labels: z.record(z.string(), z.string()),
+});
+export type AdminBackupRecord = z.infer<typeof AdminBackupRecordSchema>;
+
+export const AdminBackupRestoreFindingSchema = z.object({
+  code: z.string(),
+  blocking: z.boolean(),
+  message: z.string(),
+});
+
+/** common UI `RestorePlan` — `GET /admin/backup/restore-hotswap/plan`. 서버가 실행 요청에서 재판정한다. */
+export const AdminBackupRestorePlanSchema = z.object({
+  run_id: z.string(),
+  backup_id: z.string(),
+  database: z.string(),
+  staging: z.string(),
+  previous: z.string(),
+  confirm_phrase: z.string(),
+  plan_digest: z.string(),
+  findings: z.array(AdminBackupRestoreFindingSchema),
+  steps: z.array(z.enum(['preflight', 'restoring', 'validating', 'draining', 'switching'])),
+  notes: z.array(z.string()),
+  can_run: z.boolean(),
+  current_oid: z.number().int().nullable(),
+  dump_sha256: z.string().nullable(),
+});
+export type AdminBackupRestorePlan = z.infer<typeof AdminBackupRestorePlanSchema>;
+
 export const AdminBackupRestoreRequestSchema = z.object({
   snapshot_id: z.string().min(1).max(200),
-  access_reason: z.string().min(1).max(500),
+  access_reason: z.string().min(5).max(500),
   confirm_schema_swap: z.boolean(),
+  run_id: z.string().min(1).max(64),
+  plan_digest: z.string().length(64),
+  confirm: z.string().min(1).max(300),
 });
 export type AdminBackupRestoreRequest = z.infer<typeof AdminBackupRestoreRequestSchema>;
 

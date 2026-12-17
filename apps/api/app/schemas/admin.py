@@ -1857,10 +1857,57 @@ class AdminBackupSnapshot(BaseModel):
     created_at: datetime
 
 
+class AdminBackupRecord(BaseModel):
+    """common `kortravelcommon.db_backup.BackupRecord.to_json()` 형식(UI `BackupHistoryTable`)."""
+
+    role: str
+    backup_id: str
+    state: Literal["available", "verified", "unreadable"]
+    reason: str | None
+    pinned: bool
+    created_at: str | None
+    database: str | None
+    size_bytes: int | None
+    sha256: str | None
+    schema_revision: str | None
+    server_version: str | None
+    source_instance: str | None
+    retention: Literal["default", "scheduled", "pinned"] | None
+    labels: dict[str, str]
+
+
+class AdminBackupRestoreFinding(BaseModel):
+    code: str
+    blocking: bool
+    message: str
+
+
+class AdminBackupRestorePlan(BaseModel):
+    """common UI `RestorePlan` 형식. 서버가 실행 요청에서 같은 값을 다시 계산한다."""
+
+    run_id: str
+    backup_id: str
+    database: str
+    staging: str
+    previous: str
+    confirm_phrase: str
+    plan_digest: str
+    findings: list[AdminBackupRestoreFinding]
+    steps: list[Literal["preflight", "restoring", "validating", "draining", "switching"]]
+    notes: list[str]
+    can_run: bool
+    current_oid: int | None
+    dump_sha256: str | None
+
+
 class AdminBackupRestoreRequest(BaseModel):
     snapshot_id: str = Field(min_length=1, max_length=200)
-    access_reason: str = Field(min_length=1, max_length=500)
+    access_reason: str = Field(min_length=5, max_length=500)
     confirm_schema_swap: bool
+    # 복원 계획(`GET /admin/backup/restore-hotswap/plan`)의 run id·token과 정확 확인 문구.
+    run_id: str = Field(min_length=1, max_length=64)
+    plan_digest: str = Field(min_length=64, max_length=64)
+    confirm: str = Field(min_length=1, max_length=300)
 
 
 class AdminBackupRestorePhase(BaseModel):
