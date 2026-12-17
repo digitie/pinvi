@@ -109,8 +109,6 @@ import {
   AdminIntegrityIssuesResponseSchema,
   AdminPermissionMatrixResponseSchema,
   AdminStatsOverviewSchema,
-  AdminSystemSummarySchema,
-  AdminSystemDetailSchema,
   AdminTripCopyRequestSchema,
   AdminTripCreateRequestSchema,
   AdminTripDeleteRequestSchema,
@@ -351,18 +349,6 @@ export const adminApi = (client: ApiClient) => ({
     client.request('/admin/stats/overview', {
       method: 'GET',
       schema: AdminStatsOverviewSchema,
-    }),
-
-  getSystemSummary: () =>
-    client.request('/admin/system/summary', {
-      method: 'GET',
-      schema: AdminSystemSummarySchema,
-    }),
-
-  getSystemDetail: () =>
-    client.request('/admin/system/detail', {
-      method: 'GET',
-      schema: AdminSystemDetailSchema,
     }),
 
   getEtlSummary: (options: { signal?: AbortSignal } = {}) =>

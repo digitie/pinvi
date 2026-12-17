@@ -42,8 +42,8 @@ from app.core.ops_console import LEDGER, OPS_REDACTOR, SCHEMA, call_sink
 from app.db import session as db_session
 from app.db.session import SESSION_TIMEOUT_SERVER_SETTINGS
 from app.services import ops_dagster, ops_failures
-from app.services.admin_etl import PINVI_DAGSTER_REPOSITORY_NAME
 from app.services.ops_console_live import hub_proxy
+from app.services.ops_dagster import PINVI_DAGSTER_REPOSITORY_NAME
 
 _log = logging.getLogger("pinvi.ops_console.bridge")
 

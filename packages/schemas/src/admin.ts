@@ -162,108 +162,6 @@ export type AdminStatsOverview = z.infer<typeof AdminStatsOverviewSchema>;
 export const AdminSystemStatusSchema = z.enum(['ok', 'degraded', 'down', 'unknown']);
 export type AdminSystemStatus = z.infer<typeof AdminSystemStatusSchema>;
 
-export const AdminSystemServiceStatusSchema = z.object({
-  key: z.string(),
-  label: z.string(),
-  status: AdminSystemStatusSchema,
-  message: z.string().nullable().default(null),
-  latency_ms: z.number().int().nullable().default(null),
-});
-export type AdminSystemServiceStatus = z.infer<typeof AdminSystemServiceStatusSchema>;
-
-export const AdminSystemSummarySchema = z.object({
-  generated_at: Iso8601Schema,
-  services: z.array(AdminSystemServiceStatusSchema),
-});
-export type AdminSystemSummary = z.infer<typeof AdminSystemSummarySchema>;
-
-export const AdminDockerContainerStatusSchema = z.object({
-  container_id: z.string(),
-  name: z.string(),
-  image: z.string(),
-  state: z.string(),
-  status: z.string(),
-  health: z.string().nullable().default(null),
-  compose_project: z.string().nullable().default(null),
-  compose_service: z.string().nullable().default(null),
-});
-export type AdminDockerContainerStatus = z.infer<typeof AdminDockerContainerStatusSchema>;
-
-export const AdminSystemDetailSchema = z.object({
-  generated_at: Iso8601Schema,
-  dependencies: z.array(AdminSystemServiceStatusSchema),
-  docker: AdminSystemServiceStatusSchema,
-  containers: z.array(AdminDockerContainerStatusSchema).default([]),
-});
-export type AdminSystemDetail = z.infer<typeof AdminSystemDetailSchema>;
-
-export const AdminEtlDefinitionAssetSchema = z.object({
-  key: z.string(),
-  group_name: z.string().nullable().default(null),
-  description: z.string().nullable().default(null),
-});
-export type AdminEtlDefinitionAsset = z.infer<typeof AdminEtlDefinitionAssetSchema>;
-
-export const AdminEtlDefinitionJobSchema = z.object({
-  name: z.string(),
-  trigger: z.string(),
-  description: z.string().nullable().default(null),
-  asset_keys: z.array(z.string()).default([]),
-});
-export type AdminEtlDefinitionJob = z.infer<typeof AdminEtlDefinitionJobSchema>;
-
-export const AdminEtlDefinitionScheduleSchema = z.object({
-  name: z.string(),
-  job_name: z.string(),
-  cron_schedule: z.string(),
-  execution_timezone: z.string().nullable().default(null),
-  status: z.string().default('configured'),
-});
-export type AdminEtlDefinitionSchedule = z.infer<typeof AdminEtlDefinitionScheduleSchema>;
-
-export const AdminEtlDefinitionSensorSchema = z.object({
-  name: z.string(),
-  job_name: z.string().nullable().default(null),
-  status: z.string().default('configured'),
-});
-export type AdminEtlDefinitionSensor = z.infer<typeof AdminEtlDefinitionSensorSchema>;
-
-export const AdminEmailOutboxTemplateSummarySchema = z.object({
-  template: z.string(),
-  total: z.number().int().default(0),
-  pending: z.number().int().default(0),
-  sent: z.number().int().default(0),
-  delivered: z.number().int().default(0),
-  delivery_delayed: z.number().int().default(0),
-  failed: z.number().int().default(0),
-  bounced: z.number().int().default(0),
-  complained: z.number().int().default(0),
-  suppressed: z.number().int().default(0),
-  failure_count: z.number().int().default(0),
-  failure_rate: z.number().default(0),
-});
-export type AdminEmailOutboxTemplateSummary = z.infer<typeof AdminEmailOutboxTemplateSummarySchema>;
-
-export const AdminEmailOutboxSummarySchema = z.object({
-  total: z.number().int().default(0),
-  pending_total: z.number().int().default(0),
-  pending_due: z.number().int().default(0),
-  pending_backoff: z.number().int().default(0),
-  stuck_pending: z.number().int().default(0),
-  failed: z.number().int().default(0),
-  bounced: z.number().int().default(0),
-  complained: z.number().int().default(0),
-  suppressed: z.number().int().default(0),
-  delivery_delayed: z.number().int().default(0),
-  retry_exhausted: z.number().int().default(0),
-  oldest_pending_scheduled_at: Iso8601Schema.nullable().default(null),
-  stuck_threshold_minutes: z.number().int(),
-  max_attempts: z.number().int(),
-  template_window_hours: z.number().int(),
-  template_stats: z.array(AdminEmailOutboxTemplateSummarySchema).default([]),
-});
-export type AdminEmailOutboxSummary = z.infer<typeof AdminEmailOutboxSummarySchema>;
-
 export const AdminEmailDeliverabilityCheckSchema = z.object({
   key: z.string(),
   label: z.string(),
@@ -324,38 +222,6 @@ export const AdminEmailDeliverabilitySchema = z.object({
   checks: z.array(AdminEmailDeliverabilityCheckSchema).default([]),
 });
 export type AdminEmailDeliverability = z.infer<typeof AdminEmailDeliverabilitySchema>;
-
-export const AdminTelegramOutboxCategorySummarySchema = z.object({
-  category: z.string(),
-  total: z.number().int().default(0),
-  pending: z.number().int().default(0),
-  sent: z.number().int().default(0),
-  skipped: z.number().int().default(0),
-  failed: z.number().int().default(0),
-  retry_exhausted: z.number().int().default(0),
-  retry_exhausted_rate: z.number().default(0),
-});
-export type AdminTelegramOutboxCategorySummary = z.infer<
-  typeof AdminTelegramOutboxCategorySummarySchema
->;
-
-export const AdminTelegramOutboxSummarySchema = z.object({
-  total: z.number().int().default(0),
-  pending_total: z.number().int().default(0),
-  pending_due: z.number().int().default(0),
-  pending_backoff: z.number().int().default(0),
-  stuck_pending: z.number().int().default(0),
-  sent: z.number().int().default(0),
-  skipped: z.number().int().default(0),
-  failed: z.number().int().default(0),
-  retry_exhausted: z.number().int().default(0),
-  oldest_pending_scheduled_at: Iso8601Schema.nullable().default(null),
-  stuck_threshold_minutes: z.number().int(),
-  max_attempts: z.number().int(),
-  category_window_hours: z.number().int(),
-  category_stats: z.array(AdminTelegramOutboxCategorySummarySchema).default([]),
-});
-export type AdminTelegramOutboxSummary = z.infer<typeof AdminTelegramOutboxSummarySchema>;
 
 export const AdminPiiRetentionSummarySchema = z.object({
   dry_run: z.boolean().default(true),
@@ -535,45 +401,6 @@ export const AdminRetentionRunListResponseSchema = z.object({
 });
 export type AdminRetentionRunListResponse = z.infer<typeof AdminRetentionRunListResponseSchema>;
 
-export const AdminDagsterJobSummarySchema = z.object({
-  name: z.string(),
-  is_job: z.boolean().default(true),
-});
-export type AdminDagsterJobSummary = z.infer<typeof AdminDagsterJobSummarySchema>;
-
-const AdminDagsterTickSummarySchema = z.object({
-  status: z.string(),
-  timestamp: z.number().nullable().default(null),
-});
-
-export const AdminDagsterScheduleSummarySchema = z.object({
-  name: z.string(),
-  job_name: z.string().nullable().default(null),
-  cron_schedule: z.string().nullable().default(null),
-  execution_timezone: z.string().nullable().default(null),
-  status: z.string().nullable().default(null),
-  last_tick: AdminDagsterTickSummarySchema.nullable().default(null),
-});
-export type AdminDagsterScheduleSummary = z.infer<typeof AdminDagsterScheduleSummarySchema>;
-
-export const AdminDagsterSensorSummarySchema = z.object({
-  name: z.string(),
-  status: z.string().nullable().default(null),
-  last_tick: AdminDagsterTickSummarySchema.nullable().default(null),
-});
-export type AdminDagsterSensorSummary = z.infer<typeof AdminDagsterSensorSummarySchema>;
-
-export const AdminDagsterRepositorySummarySchema = z.object({
-  name: z.string(),
-  location_name: z.string().nullable().default(null),
-  jobs: z.array(AdminDagsterJobSummarySchema).default([]),
-  schedules: z.array(AdminDagsterScheduleSummarySchema).default([]),
-  sensors: z.array(AdminDagsterSensorSummarySchema).default([]),
-  asset_count: z.number().int().default(0),
-  asset_groups: z.array(z.string()).default([]),
-});
-export type AdminDagsterRepositorySummary = z.infer<typeof AdminDagsterRepositorySummarySchema>;
-
 export const AdminDagsterRunSummarySchema = z.object({
   run_id: z.string(),
   status: z.string(),
@@ -584,33 +411,6 @@ export const AdminDagsterRunSummarySchema = z.object({
   tags: z.record(z.string(), z.unknown()).default({}),
 });
 export type AdminDagsterRunSummary = z.infer<typeof AdminDagsterRunSummarySchema>;
-
-export const AdminPinviEtlSummarySchema = z.object({
-  status: AdminSystemStatusSchema,
-  message: z.string().nullable().default(null),
-  latency_ms: z.number().int().nullable().default(null),
-  checked_at: Iso8601Schema.nullable().default(null),
-  dagster_version: z.string().nullable().default(null),
-  dagster_webserver_version: z.string().nullable().default(null),
-  dagster_graphql_version: z.string().nullable().default(null),
-  repository_count: z.number().int().nullable().default(null),
-  job_count: z.number().int().nullable().default(null),
-  asset_count: z.number().int().nullable().default(null),
-  schedule_count: z.number().int().nullable().default(null),
-  sensor_count: z.number().int().nullable().default(null),
-  repositories: z.array(AdminDagsterRepositorySummarySchema).default([]),
-  recent_runs: z.array(AdminDagsterRunSummarySchema).default([]),
-  assets: z.array(AdminEtlDefinitionAssetSchema).default([]),
-  jobs: z.array(AdminEtlDefinitionJobSchema).default([]),
-  schedules: z.array(AdminEtlDefinitionScheduleSchema).default([]),
-  sensors: z.array(AdminEtlDefinitionSensorSchema).default([]),
-  email_outbox: AdminEmailOutboxSummarySchema.nullable().default(null),
-  telegram_outbox: AdminTelegramOutboxSummarySchema.nullable().default(null),
-  pii_retention: AdminPiiRetentionSummarySchema.nullable().default(null),
-  audit_retention: AdminAuditRetentionSummarySchema.nullable().default(null),
-  location_log_archive: AdminLocationLogArchiveSummarySchema.nullable().default(null),
-});
-export type AdminPinviEtlSummary = z.infer<typeof AdminPinviEtlSummarySchema>;
 
 const AdminProviderLinkSchema = z.object({
   rel: z.string(),
@@ -745,9 +545,9 @@ export const AdminKorTravelMapEtlSummarySchema = z.object({
 });
 export type AdminKorTravelMapEtlSummary = z.infer<typeof AdminKorTravelMapEtlSummarySchema>;
 
+// PinVi 쪽 Dagster 등록부 비교·outbox·보존 요약은 공용 `{ops}/dagster/catalog`·`{ops}/panels`가 낸다.
 export const AdminEtlSummarySchema = z.object({
   generated_at: Iso8601Schema,
-  pinvi: AdminPinviEtlSummarySchema,
   kor_travel_map: AdminKorTravelMapEtlSummarySchema,
 });
 export type AdminEtlSummary = z.infer<typeof AdminEtlSummarySchema>;

@@ -251,13 +251,13 @@
   preconditions:
     - account: test@test.com (user) + admin
     - data: 테스트 계정에 Telegram 대상 0개(실 대상 있으면 스킵)
-  data_sources: [pinvi:telegram-outbox, pinvi:admin-etl-summary, pinvi:admin-api-calls]
+  data_sources: [pinvi:telegram-outbox, pinvi:admin-ops-panels, pinvi:admin-api-calls]
   steps:
     - "여행 '[e2e] NTF-014 …' 저장 → 12s 대기 → admin api-calls provider=telegram / admin ETL 요약"
   expected:
     - 토스트 '초안 여행을 저장했습니다.', role=alert 없음
     - 생성 시각 이후 sendMessage 행 없음
-    - /admin/etl Telegram outbox 카드에 category trip_created(skipped ≥ 1) 표시
+    - /admin/etl Telegram outbox 패널(`{ops}/panels` details)에 category trip_created(skipped ≥ 1) 표시
   cleanup:
     - "여행 삭제"
   automation: scripted
@@ -413,16 +413,16 @@
   spec: specs/notify/notify-admin.live.spec.ts#NTF-022
 
 - id: NTF-023
-  title: admin /admin/etl Telegram outbox 카드 — due/backoff/stuck/retry exhausted·sent/skipped/failed·임계값·카테고리
+  title: admin /admin/etl Telegram outbox 패널 — due/backoff/stuck/retry exhausted·sent/skipped/failed·임계값
   priority: P2
   tags: [desktop, admin]
   preconditions:
     - "account: admin"
-  data_sources: [pinvi:admin-etl-summary]
+  data_sources: [pinvi:admin-ops-panels]
   steps:
-    - "/admin/etl → GET /admin/ops/pinvi/etl-summary 캡처"
+    - "/admin/etl → GET /admin/ops/panels 캡처"
   expected:
-    - telegram_outbox 존재, max_attempts 5, 카드 라벨·'threshold …m / max attempts 5 / 24h categories', 카테고리별 testid
+    - telegram_outbox 패널 존재(state≠unknown), 메모에 '최대 5회', 지표 라벨 7종, stuck 지표 값 일치
     - stuck_pending 값을 annotation으로 기록(0 기대, 게이트 아님)
   cleanup:
     - "없음"

@@ -31,7 +31,6 @@ from app.api.v1.admin import (
     settings,
     stats,
     storage_retention,
-    system,
     trips,
     users,
 )
@@ -61,7 +60,6 @@ admin_router.include_router(mcp_tokens.router)
 admin_router.include_router(rbac.router)
 admin_router.include_router(rustfs.router)
 admin_router.include_router(notice_plans.router)
-admin_router.include_router(system.router)
 admin_router.include_router(etl.router)
 admin_router.include_router(ops.router)
 admin_router.include_router(retention.router)

@@ -91,283 +91,6 @@ const providerScopeRollup = {
 
 const etlSummary = {
   generated_at: '2026-06-12T00:03:00+09:00',
-  pinvi: {
-    status: 'ok',
-    message: 'Dagster server_info/live snapshot 정상',
-    latency_ms: 10,
-    checked_at: '2026-06-12T00:03:00+09:00',
-    dagster_version: '1.13.11',
-    dagster_webserver_version: '1.13.11',
-    dagster_graphql_version: '1.13.11',
-    repository_count: 1,
-    job_count: 4,
-    asset_count: 5,
-    schedule_count: 4,
-    sensor_count: 0,
-    repositories: [
-      {
-        name: '__repository__',
-        location_name: 'pinvi.etl.definitions',
-        jobs: [
-          { name: 'kasi_special_days_job', is_job: true },
-          { name: 'pinvi_outbox_watch_job', is_job: true },
-          { name: 'pinvi_pii_retention_job', is_job: true },
-          { name: 'pinvi_location_log_archive_job', is_job: true },
-        ],
-        schedules: [
-          {
-            name: 'kasi_special_days_job_schedule',
-            job_name: 'kasi_special_days_job',
-            cron_schedule: '30 3 * * *',
-            execution_timezone: 'Asia/Seoul',
-            status: 'RUNNING',
-          },
-          {
-            name: 'pinvi_outbox_watch_schedule',
-            job_name: 'pinvi_outbox_watch_job',
-            cron_schedule: '*/15 * * * *',
-            execution_timezone: 'Asia/Seoul',
-            status: 'RUNNING',
-          },
-          {
-            name: 'pinvi_pii_retention_schedule',
-            job_name: 'pinvi_pii_retention_job',
-            cron_schedule: '15 4 * * *',
-            execution_timezone: 'Asia/Seoul',
-            status: 'RUNNING',
-          },
-          {
-            name: 'pinvi_location_log_archive_schedule',
-            job_name: 'pinvi_location_log_archive_job',
-            cron_schedule: '30 4 * * *',
-            execution_timezone: 'Asia/Seoul',
-            status: 'RUNNING',
-          },
-        ],
-        sensors: [],
-        asset_count: 5,
-        asset_groups: ['pinvi_email', 'pinvi_kasi', 'pinvi_retention', 'pinvi_telegram'],
-      },
-    ],
-    recent_runs: [
-      {
-        run_id: 'pinvi-run-1',
-        status: 'SUCCESS',
-        job_name: 'pinvi_outbox_watch_job',
-        start_time: 1781190000,
-        end_time: 1781190010,
-        update_time: 1781190010,
-        tags: {},
-      },
-    ],
-    assets: [
-      {
-        key: 'pinvi_kasi_special_days',
-        group_name: 'pinvi_kasi',
-        description: 'KASI 특일·공휴일 기준 데이터',
-      },
-      {
-        key: 'pinvi_email_outbox',
-        group_name: 'pinvi_email',
-        description: 'email_queue 상태',
-      },
-      {
-        key: 'pinvi_telegram_system_outbox',
-        group_name: 'pinvi_telegram',
-        description: 'Telegram 시스템 outbox 상태',
-      },
-      {
-        key: 'pinvi_pii_retention',
-        group_name: 'pinvi_retention',
-        description: 'PII 보존 기간 만료 후보 dry-run',
-      },
-      {
-        key: 'pinvi_location_log_archive',
-        group_name: 'pinvi_retention',
-        description: 'location_access_log archive 후보 dry-run',
-      },
-    ],
-    jobs: [
-      {
-        name: 'kasi_special_days_job',
-        trigger: 'schedule',
-        description: '매일 KST 03:30 KASI 특일 데이터를 갱신합니다.',
-        asset_keys: ['pinvi_kasi_special_days'],
-      },
-      {
-        name: 'pinvi_outbox_watch_job',
-        trigger: 'schedule',
-        description: '15분마다 email_queue와 Telegram system outbox 상태를 한 run에서 점검합니다.',
-        asset_keys: ['pinvi_email_outbox', 'pinvi_telegram_system_outbox'],
-      },
-      {
-        name: 'pinvi_pii_retention_job',
-        trigger: 'schedule',
-        description: '매일 KST 04:15 PII 보존 기간 만료 후보를 dry-run으로 점검합니다.',
-        asset_keys: ['pinvi_pii_retention'],
-      },
-      {
-        name: 'pinvi_location_log_archive_job',
-        trigger: 'schedule',
-        description: '매일 KST 04:30 위치 접근 로그 archive 후보와 chain bridge 상태를 점검합니다.',
-        asset_keys: ['pinvi_location_log_archive'],
-      },
-    ],
-    schedules: [
-      {
-        name: 'kasi_special_days_job_schedule',
-        job_name: 'kasi_special_days_job',
-        cron_schedule: '30 3 * * *',
-        execution_timezone: 'Asia/Seoul',
-        status: 'configured',
-      },
-      {
-        name: 'pinvi_outbox_watch_schedule',
-        job_name: 'pinvi_outbox_watch_job',
-        cron_schedule: '*/15 * * * *',
-        execution_timezone: 'Asia/Seoul',
-        status: 'configured',
-      },
-      {
-        name: 'pinvi_pii_retention_schedule',
-        job_name: 'pinvi_pii_retention_job',
-        cron_schedule: '15 4 * * *',
-        execution_timezone: 'Asia/Seoul',
-        status: 'configured',
-      },
-      {
-        name: 'pinvi_location_log_archive_schedule',
-        job_name: 'pinvi_location_log_archive_job',
-        cron_schedule: '30 4 * * *',
-        execution_timezone: 'Asia/Seoul',
-        status: 'configured',
-      },
-    ],
-    sensors: [],
-    email_outbox: {
-      total: 4,
-      pending_total: 2,
-      pending_due: 1,
-      pending_backoff: 1,
-      stuck_pending: 1,
-      failed: 1,
-      bounced: 1,
-      complained: 0,
-      retry_exhausted: 1,
-      oldest_pending_scheduled_at: '2026-06-12T00:00:00+09:00',
-      stuck_threshold_minutes: 15,
-      max_attempts: 5,
-      template_window_hours: 24,
-      template_stats: [
-        {
-          template: 'verify_email',
-          total: 3,
-          pending: 2,
-          sent: 0,
-          delivered: 0,
-          failed: 1,
-          bounced: 0,
-          complained: 0,
-          failure_count: 1,
-          failure_rate: 0.3333,
-        },
-        {
-          template: 'trip_invite',
-          total: 1,
-          pending: 0,
-          sent: 0,
-          delivered: 0,
-          failed: 0,
-          bounced: 1,
-          complained: 0,
-          failure_count: 1,
-          failure_rate: 1,
-        },
-      ],
-    },
-    telegram_outbox: {
-      total: 5,
-      pending_total: 2,
-      pending_due: 1,
-      pending_backoff: 1,
-      stuck_pending: 1,
-      sent: 1,
-      skipped: 1,
-      failed: 1,
-      retry_exhausted: 2,
-      oldest_pending_scheduled_at: '2026-06-12T00:00:00+09:00',
-      stuck_threshold_minutes: 15,
-      max_attempts: 5,
-      category_window_hours: 24,
-      category_stats: [
-        {
-          category: 'trip_created',
-          total: 3,
-          pending: 1,
-          sent: 0,
-          skipped: 1,
-          failed: 1,
-          retry_exhausted: 2,
-          retry_exhausted_rate: 0.6667,
-        },
-        {
-          category: 'companion_invited',
-          total: 2,
-          pending: 1,
-          sent: 1,
-          skipped: 0,
-          failed: 0,
-          retry_exhausted: 0,
-          retry_exhausted_rate: 0,
-        },
-      ],
-    },
-    pii_retention: {
-      dry_run: true,
-      generated_at: '2026-06-12T00:03:00+09:00',
-      user_pii_cutoff: '2026-05-13T00:03:00+09:00',
-      session_cutoff: '2026-05-13T00:03:00+09:00',
-      user_pii_grace_days: 30,
-      session_grace_days: 30,
-      total_candidates: 10,
-      deleted_user_pii_candidates: 2,
-      deleted_user_oauth_identity_candidates: 1,
-      excluded_privileged_deleted_users: 1,
-      expired_signup_verifications: 2,
-      expired_password_reset_tokens: 1,
-      old_revoked_sessions: 1,
-      old_expired_sessions: 1,
-      expired_oauth_login_states: 1,
-      expired_mobile_oauth_exchanges: 1,
-    },
-    audit_retention: {
-      dry_run: true,
-      generated_at: '2026-06-12T00:03:00+09:00',
-      audit_cutoff: '2026-03-14T00:03:00+09:00',
-      audit_retention_days: 90,
-      policy: 'append_only_cold_storage',
-      admin_audit_pii_over_retention: 0,
-    },
-    location_log_archive: {
-      dry_run: true,
-      generated_at: '2026-06-12T00:03:00+09:00',
-      archive_cutoff: '2025-12-12T00:03:00+09:00',
-      location_retention_months: 6,
-      total_candidates: 1,
-      oldest_candidate_at: '2025-12-11T00:03:00+09:00',
-      newest_candidate_at: '2025-12-11T00:03:00+09:00',
-      archive_tail_log_id: 10,
-      active_head_log_id: 11,
-      active_rows_after_cutoff: 1,
-      chain_bridge_required: true,
-      bridge_anchor_matches: true,
-      pending_outbox_total: 1,
-      pending_outbox_before_cutoff: 0,
-      archive_blocked_by_pending_outbox: false,
-      oldest_pending_outbox_at: '2026-06-11T00:03:00+09:00',
-      purpose_stats: [{ purpose: 'nearby_attractions', total: 1 }],
-    },
-  },
   kor_travel_map: {
     status: 'ok',
     dagster_status: 'ok',
@@ -414,7 +137,9 @@ test.beforeEach(async ({ page }) => {
   );
 });
 
-test('ETL 페이지가 Pinvi 실제 Dagster 정의와 upstream import job을 표시한다', async ({ page }) => {
+test('ETL 페이지가 Pinvi 공용 카탈로그·운영 요약 패널과 upstream import job을 표시한다', async ({
+  page,
+}) => {
   const seenJobUrls: string[] = [];
   await page.route(
     (url) => url.port === '12801' && url.pathname === '/admin/ops/pinvi/etl-summary',
@@ -447,7 +172,10 @@ test('ETL 페이지가 Pinvi 실제 Dagster 정의와 upstream import job을 표
     (url) => url.port === '12801' && url.pathname === '/admin/ops/capabilities',
     (route) =>
       route.fulfill({
-        json: { data: { capabilities: ['overview', 'dagster'], actions: [], topics: [] }, meta },
+        json: {
+          data: { capabilities: ['overview', 'dagster', 'panels'], actions: [], topics: [] },
+          meta,
+        },
       }),
   );
   await page.route(
@@ -470,6 +198,8 @@ test('ETL 페이지가 Pinvi 실제 Dagster 정의와 upstream import job을 표
                 error_code: null,
                 schedule_count: 4,
                 sensor_count: 0,
+                dagster_version: '1.13.24',
+                missing: [{ kind: 'job', name: 'pinvi_pii_retention_job' }],
                 jobs: [
                   {
                     job_key: 'pinvi.etl.definitions:pinvi_outbox_watch_job',
@@ -479,6 +209,17 @@ test('ETL 페이지가 Pinvi 실제 Dagster 정의와 upstream import job을 표
                     open_signatures: 0,
                     schedule_names: ['pinvi_outbox_watch_schedule'],
                     stats_7d: { runs: 0, success_rate: null, avg_ms: null, p95_ms: null },
+                    registered: true,
+                  },
+                  {
+                    job_key: 'pinvi.etl.definitions:pinvi_adhoc_job',
+                    name: 'pinvi_adhoc_job',
+                    last_runs: [],
+                    next_run_at: null,
+                    open_signatures: 0,
+                    schedule_names: [],
+                    stats_7d: { runs: 0, success_rate: null, avg_ms: null, p95_ms: null },
+                    registered: false,
                   },
                 ],
               },
@@ -519,47 +260,114 @@ test('ETL 페이지가 Pinvi 실제 Dagster 정의와 upstream import job을 표
       }),
   );
 
+  const metric = (key: string, label: string, value: number | null, tone?: string) => ({
+    key,
+    label,
+    value,
+    unit: null,
+    tone: tone ?? null,
+  });
+  await page.route(
+    (url) => url.port === '12801' && url.pathname === '/admin/ops/panels',
+    (route) =>
+      route.fulfill({
+        json: {
+          data: {
+            items: [
+              {
+                key: 'email_outbox',
+                label: 'Email outbox',
+                state: 'warning',
+                checked_at: etlSummary.generated_at,
+                metrics: [
+                  metric('pending_backoff', 'backoff', 1),
+                  metric('stuck_pending', 'stuck', 1, 'warning'),
+                ],
+                notes: ['stuck 기준 15분 · 최대 5회 · template 통계 24시간'],
+                details: { template_stats: [{ template: 'verify_email', failure_rate: 0.3333 }] },
+              },
+              {
+                key: 'telegram_outbox',
+                label: 'Telegram outbox',
+                state: 'ok',
+                checked_at: etlSummary.generated_at,
+                metrics: [metric('stuck_pending', 'stuck', 0)],
+                notes: [],
+                details: null,
+              },
+              {
+                key: 'pii_retention',
+                label: 'PII retention',
+                state: 'ok',
+                checked_at: etlSummary.generated_at,
+                metrics: [metric('total_candidates', 'candidates', 10, 'info')],
+                notes: ['dry-run · 사용자 30일 · 세션 30일'],
+                details: null,
+              },
+              {
+                key: 'audit_retention',
+                label: 'Audit retention',
+                state: 'unknown',
+                checked_at: etlSummary.generated_at,
+                metrics: [],
+                notes: ['요약을 계산하지 못했습니다.'],
+                details: null,
+              },
+              {
+                key: 'location_log_archive',
+                label: 'Location log archive',
+                state: 'ok',
+                checked_at: etlSummary.generated_at,
+                metrics: [metric('pending_outbox_before_cutoff', 'pending outbox(cutoff 전)', 0)],
+                notes: ['chain bridge 일치 · tail — · head —'],
+                details: { purpose_stats: [{ purpose: 'nearby_attractions', total: 1 }] },
+              },
+            ],
+          },
+          meta: {
+            ...meta,
+            sources: [
+              {
+                name: 'panel:audit_retention',
+                status: 'unavailable',
+                checked_at: etlSummary.generated_at,
+                reason: 'QUERY_FAILED',
+              },
+            ],
+          },
+        },
+      }),
+  );
+
   await page.goto('/admin/etl');
   await expect(page.getByRole('heading', { name: 'ETL' })).toBeVisible();
-  await expect(page.getByTestId('admin-etl-pinvi-status')).toContainText('정상');
-  await expect(page.getByTestId('admin-etl-pinvi-live-repository-count')).toContainText('1');
-  await expect(page.getByTestId('admin-etl-pinvi-live-job-count')).toContainText('4');
-  await expect(page.getByTestId('admin-etl-pinvi-live-schedule-count')).toContainText('4');
-  await expect(page.getByTestId('admin-etl-job-kasi_special_days_job')).toBeVisible();
-  await expect(page.getByTestId('admin-etl-job-pinvi_outbox_watch_job')).toBeVisible();
-  await expect(page.getByTestId('admin-etl-job-pinvi_pii_retention_job')).toBeVisible();
-  await expect(page.getByTestId('admin-etl-job-pinvi_location_log_archive_job')).toBeVisible();
-  await expect(page.getByTestId('admin-etl-job-pinvi_outbox_watch_job-live')).toContainText('live');
-  await expect(page.getByTestId('admin-etl-job-pinvi_outbox_watch_job-timezone')).toContainText(
-    'Asia/Seoul',
-  );
-  await expect(page.getByTestId('admin-etl-job-pinvi_outbox_watch_job-latest-run')).toContainText(
-    'SUCCESS',
-  );
   const catalog = page.locator('[data-slot=dagster-catalog]');
   await expect(catalog).toContainText('pinvi.etl.definitions');
   await expect(catalog).toContainText('pinvi_outbox_watch_job');
+  // 정적 등록부 대조(parity G9): 등록부 밖 live job 배지, 적재되지 않은 등록부 정의, Dagster 버전.
+  await expect(catalog.locator('[data-slot=dagster-catalog-version]')).toContainText('1.13.24');
+  await expect(catalog.locator('[data-slot=dagster-catalog-missing]')).toContainText(
+    'pinvi_pii_retention_job',
+  );
+  await expect(catalog.locator('[data-slot=dagster-catalog-unregistered]')).toHaveCount(1);
   await expect(page.locator('[data-slot=schedule-board]')).toContainText(
     'pinvi_outbox_watch_schedule',
   );
-  await expect(page.getByTestId('admin-etl-email-outbox')).toContainText('backoff');
-  await expect(page.getByTestId('admin-etl-email-stuck')).toContainText('1');
-  await expect(page.getByTestId('admin-etl-email-template-verify_email')).toContainText('33.3%');
-  await expect(page.getByTestId('admin-etl-telegram-outbox')).toContainText('backoff');
-  await expect(page.getByTestId('admin-etl-telegram-stuck')).toContainText('1');
-  await expect(page.getByTestId('admin-etl-telegram-category-trip_created')).toContainText('66.7%');
-  await expect(page.getByTestId('admin-etl-pii-retention')).toContainText('dry-run');
-  await expect(page.getByTestId('admin-etl-pii-total')).toContainText('10');
-  await expect(page.getByTestId('admin-etl-pii-tokens')).toContainText('3');
-  await expect(page.getByTestId('admin-etl-pii-privileged-excluded')).toContainText('1');
-  await expect(page.getByTestId('admin-etl-audit-total')).toContainText('0');
-  await expect(page.getByTestId('admin-etl-location-archive')).toContainText('dry-run');
-  await expect(page.getByTestId('admin-etl-location-archive-total')).toContainText('1');
-  await expect(page.getByTestId('admin-etl-location-archive-bridge')).toContainText('일치');
-  await expect(page.getByTestId('admin-etl-location-archive-pending')).toContainText('0 / 1');
-  await expect(page.getByTestId('admin-etl-location-purpose-nearby_attractions')).toContainText(
-    '1',
-  );
+  const panels = page.getByTestId('admin-etl-status-panels');
+  const email = panels.locator('[data-slot=ops-status-panel][data-key=email_outbox]');
+  await expect(email).toHaveAttribute('data-state', 'warning');
+  await expect(
+    email.locator('[data-slot=ops-status-panel-metric][data-key=stuck_pending]'),
+  ).toHaveText('1');
+  await expect(
+    panels.locator('[data-slot=ops-status-panel][data-key=pii_retention]'),
+  ).toContainText('10');
+  await expect(
+    panels.locator('[data-slot=ops-status-panel][data-key=audit_retention]'),
+  ).toContainText('요약을 계산하지 못했습니다.');
+  await expect(
+    panels.locator('[data-slot=ops-status-panel][data-key=location_log_archive]'),
+  ).toContainText('chain bridge 일치');
   await expect(page.getByTestId('admin-etl-kmap-dagster-status')).toContainText('정상');
   await expect(page.getByTestId('admin-etl-kmap-features')).toContainText('—');
   await expect(page.getByTestId('admin-etl-kmap-source-records')).toContainText('—');

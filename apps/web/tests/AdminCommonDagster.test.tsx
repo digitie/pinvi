@@ -43,13 +43,9 @@ vi.mock('@/lib/admin-ops', () => ({
   opsActions: { run: vi.fn(), checkStatus: vi.fn() },
 }));
 
-function snapshot(status: 'ok' | 'degraded') {
+function snapshot() {
   return AdminEtlSummarySchema.parse({
     generated_at: '2026-10-05T00:00:00Z',
-    pinvi: {
-      status,
-      message: status === 'ok' ? null : 'Dagster 연결 실패',
-    },
     kor_travel_map: { status: 'down', dagster_status: 'unavailable' },
   });
 }
@@ -59,7 +55,7 @@ beforeEach(() => {
 });
 
 test('ETL reads Common pipeline screens and refreshes them with an abort signal', async () => {
-  mocks.summary.mockResolvedValue(snapshot('ok'));
+  mocks.summary.mockResolvedValue(snapshot());
   mocks.ops.mockImplementation(async (path: string) => {
     const meta = { request_id: 'req-1', duration_ms: 1, generated_at: '2026-10-05T00:00:00Z' };
     if (path === '/overview') return { data: { provided: [] }, meta };
@@ -70,14 +66,24 @@ test('ETL reads Common pipeline screens and refreshes them with an abort signal'
   await waitFor(() =>
     expect(container.querySelector('[data-slot="dagster-catalog"]')).toBeInTheDocument(),
   );
-  expect(mocks.ops.mock.calls.map(([path]) => path)).toEqual([
+  // PinVi 운영 요약 패널(`{ops}/panels`)은 Dagster 화면과 따로 읽는다.
+  const dagsterCalls = () =>
+    mocks.ops.mock.calls.filter(([path]) => path !== '/panels') as [
+      string,
+      unknown,
+      { signal?: AbortSignal } | undefined,
+    ][];
+  expect(dagsterCalls().map(([path]) => path)).toEqual([
     '/overview',
     '/dagster/catalog',
     '/dagster/schedules',
   ]);
-  expect(mocks.ops.mock.calls[0]![2]?.signal).toBeInstanceOf(AbortSignal);
+  expect(dagsterCalls()[0]![2]?.signal).toBeInstanceOf(AbortSignal);
+  await waitFor(() =>
+    expect(mocks.ops.mock.calls.filter(([path]) => path === '/panels')).toHaveLength(1),
+  );
   fireEvent.click(screen.getByRole('button', { name: 'Dagster 갱신' }));
-  await waitFor(() => expect(mocks.ops).toHaveBeenCalledTimes(6));
+  await waitFor(() => expect(dagsterCalls()).toHaveLength(6));
 });
 
 test('shared login preserves PinVi validation/focus and clears submitted password', async () => {

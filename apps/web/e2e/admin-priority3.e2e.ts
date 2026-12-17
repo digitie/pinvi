@@ -4,9 +4,8 @@ import type {
   AdminFeatureDetail,
   AdminFeaturePagedResponse,
   AdminLocationAuditEntry,
-  AdminSystemDetail,
-  AdminSystemSummary,
 } from '@pinvi/schemas';
+import type { OpsDependencyStatus, OpsResources } from '@kor-travel/ui/ops';
 
 const adminUser = {
   user_id: '77777777-7777-4777-8777-777777777777',
@@ -46,69 +45,82 @@ const locationAudit: AdminLocationAuditEntry = {
   content_hash: '1'.repeat(64),
 };
 
-const systemSummary: AdminSystemSummary = {
-  generated_at: '2026-06-09T10:00:00+09:00',
-  services: [
-    {
-      key: 'pinvi_api',
-      label: 'Pinvi API',
-      status: 'ok',
-      message: 'admin route 응답 정상',
-      latency_ms: 0,
-    },
-    { key: 'postgres', label: 'DB', status: 'ok', message: 'SELECT 1 정상', latency_ms: 3 },
-    { key: 'pinvi_web', label: 'Web', status: 'ok', message: '응답 정상', latency_ms: 6 },
-    {
-      key: 'dagster',
-      label: 'Dagster',
-      status: 'unknown',
-      message: 'base URL 미설정',
-      latency_ms: null,
-    },
-    {
-      key: 'kor_travel_map_api',
-      label: 'kor-travel-map API',
-      status: 'degraded',
-      message: 'HTTP 503',
-      latency_ms: 12,
-    },
-    { key: 'rustfs', label: 'RustFS', status: 'ok', message: '응답 정상', latency_ms: 8 },
-  ],
-};
-
-const systemDetail: AdminSystemDetail = {
-  generated_at: '2026-06-09T10:00:00+09:00',
-  dependencies: systemSummary.services,
-  docker: {
-    key: 'docker',
+const checkedAt = '2026-06-09T10:00:00+09:00';
+const opsMeta = { request_id: 'fixture', duration_ms: 1, generated_at: checkedAt };
+// `{ops}/dependencies`(옛 `/admin/system/summary`·`detail`의 의존 API + Docker 카드).
+const dependencies: OpsDependencyStatus[] = [
+  {
+    name: 'pinvi_api',
+    label: 'Pinvi API',
+    status: 'ok',
+    checked_at: checkedAt,
+    detail: 'admin route 응답 정상',
+    latency_ms: 0,
+  },
+  { name: 'postgres', label: 'DB', status: 'ok', checked_at: checkedAt, detail: 'SELECT 1 정상' },
+  {
+    name: 'dagster',
+    label: 'Dagster',
+    status: 'unavailable',
+    checked_at: checkedAt,
+    reason: 'NOT_CONFIGURED',
+    detail: 'base URL 미설정',
+  },
+  {
+    name: 'kor_travel_map_api',
+    label: 'kor-travel-map API',
+    status: 'unavailable',
+    checked_at: checkedAt,
+    reason: 'HTTP_503',
+    detail: 'HTTP 503',
+    latency_ms: 12,
+  },
+  {
+    name: 'docker',
     label: 'Docker',
     status: 'ok',
-    message: '2개 container 수집',
+    checked_at: checkedAt,
+    detail: '2개 container 수집',
     latency_ms: 5,
   },
+];
+
+const container = (name: string, service: string, sampled: boolean) => ({
+  sampled,
+  shared_network: false,
+  name,
+  container_id: 'abc123def456',
+  image: `${service}:latest-main`,
+  service,
+  status_text: 'Up 1 minute (healthy)',
+  host: 'n150',
+  cpu_pct: sampled ? 1.5 : null,
+  mem_bytes: sampled ? 1048576 : null,
+  mem_limit_bytes: null,
+  net_rx_bps: null,
+  net_tx_bps: null,
+  state: 'running',
+  health: 'healthy',
+});
+// `{ops}/resources` — Prometheus 표본 + Docker 메타데이터(표본 밖 컨테이너는 sampled=false).
+const resources: OpsResources = {
+  hosts: [],
   containers: [
-    {
-      container_id: 'abc123',
-      name: 'pinvi-api-latest',
-      image: 'pinvi-api:latest-main',
-      state: 'running',
-      status: 'Up 1 minute (healthy)',
-      health: 'healthy',
-      compose_project: 'pinvi',
-      compose_service: 'pinvi-api',
-    },
-    {
-      container_id: 'def456',
-      name: 'pinvi-web-latest',
-      image: 'pinvi-web:latest-main',
-      state: 'running',
-      status: 'Up 1 minute (healthy)',
-      health: 'healthy',
-      compose_project: 'pinvi',
-      compose_service: 'pinvi-web',
-    },
+    container('pinvi-api-latest', 'pinvi-api', true),
+    container('pinvi-web-latest', 'pinvi-web', false),
   ],
+  concurrency: null,
+  run_queue: null,
+  db: null,
+  valkey: null,
 };
+
+async function routeDependencies(page: import('@playwright/test').Page) {
+  await page.route(
+    (url) => url.port === '12801' && url.pathname === '/admin/ops/dependencies',
+    (route) => route.fulfill({ json: { data: { items: dependencies }, meta: opsMeta } }),
+  );
+}
 
 const featurePage: AdminFeaturePagedResponse = {
   items: [
@@ -399,21 +411,19 @@ test('Admin 대시보드가 앱 소유 통계를 표시한다', async ({ page })
       });
     },
   );
-  await page.route(
-    (url) => url.port === '12801' && url.pathname === '/admin/system/summary',
-    async (route) => {
-      await route.fulfill({
-        contentType: 'application/json',
-        body: JSON.stringify({ data: systemSummary }),
-      });
-    },
-  );
+  await routeDependencies(page);
 
   await page.goto('/admin');
 
   await expect(page.getByRole('heading', { name: '대시보드' })).toBeVisible();
-  await expect(page.getByTestId('admin-system-pinvi_api')).toContainText('정상');
-  await expect(page.getByTestId('admin-system-kor_travel_map_api')).toContainText('주의');
+  const health = page.getByTestId('admin-system-dependencies');
+  await expect(health.locator('[data-slot=ops-dependency][data-name=pinvi_api]')).toHaveAttribute(
+    'data-status',
+    'ok',
+  );
+  await expect(
+    health.locator('[data-slot=ops-dependency][data-name=kor_travel_map_api]'),
+  ).toContainText('HTTP 503');
   await expect(page.getByTestId('admin-stat-사용자 총 수')).toContainText('12');
   await expect(page.getByTestId('admin-stat-API 실패 24h')).toContainText('1');
   await expect(page.getByTestId('admin-stat-API P95')).toContainText('320 ms');
@@ -426,14 +436,22 @@ test('Admin 대시보드가 앱 소유 통계를 표시한다', async ({ page })
 });
 
 test('Admin 시스템 화면이 의존 API와 Docker 상태를 표시한다', async ({ page }) => {
+  await routeDependencies(page);
   await page.route(
-    (url) => url.port === '12801' && url.pathname === '/admin/system/detail',
-    async (route) => {
-      await route.fulfill({
-        contentType: 'application/json',
-        body: JSON.stringify({ data: systemDetail }),
-      });
-    },
+    (url) => url.port === '12801' && url.pathname === '/admin/ops/resources',
+    (route) =>
+      route.fulfill({
+        json: {
+          data: resources,
+          meta: {
+            ...opsMeta,
+            sources: [
+              { name: 'prometheus', status: 'ok', checked_at: checkedAt },
+              { name: 'docker', status: 'ok', checked_at: checkedAt },
+            ],
+          },
+        },
+      }),
   );
 
   await page.goto('/admin/system');
@@ -441,13 +459,21 @@ test('Admin 시스템 화면이 의존 API와 Docker 상태를 표시한다', as
   await expect(
     page.getByRole('heading', { level: 1, name: '시스템 운영 - 시스템', exact: true }),
   ).toBeVisible();
-  await expect(page.getByTestId('admin-system-dependency-pinvi_api')).toContainText('정상');
-  await expect(page.getByTestId('admin-system-dependency-kor_travel_map_api')).toContainText(
-    '주의',
+  const health = page.getByTestId('admin-system-dependencies');
+  await expect(health.locator('[data-slot=ops-dependency][data-name=pinvi_api]')).toHaveAttribute(
+    'data-status',
+    'ok',
   );
-  await expect(page.getByTestId('admin-system-docker')).toContainText('2개 container 수집');
-  await expect(page.getByTestId('admin-system-containers')).toContainText('pinvi-api-latest');
-  await expect(page.getByTestId('admin-system-containers')).toContainText('pinvi-web:latest-main');
+  await expect(
+    health.locator('[data-slot=ops-dependency][data-name=kor_travel_map_api]'),
+  ).toHaveAttribute('data-status', 'unavailable');
+  await expect(health.locator('[data-slot=ops-dependency][data-name=docker]')).toContainText(
+    '2개 container 수집',
+  );
+  const containers = page.locator('[data-slot=resource-containers]');
+  await expect(containers).toContainText('pinvi-api-latest');
+  await expect(containers).toContainText('pinvi-web:latest-main');
+  await expect(containers).toContainText('최근 표본 없음');
 });
 
 test('Admin API 호출 로그가 필터를 API에 전달한다', async ({ page }) => {

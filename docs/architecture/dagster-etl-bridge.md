@@ -206,25 +206,20 @@ Dagster `run_failure_sensor`(`pinvi/etl/sensors.py`의 `pinvi_run_failure_sensor
 
 ## 5.1 Admin live snapshot
 
-T-243 기준 `/admin/etl/summary`는 Pinvi Dagster webserver의 `/server_info`와 `/graphql`을
-읽는다. `/server_info`는 Dagster version과 webserver health를 확인하고, GraphQL
-`repositoryOrError` / `runsOrError`는 code location repository, job, asset, schedule,
-최근 run 상태를 가져온다.
+2026-12-18부터 `/admin/etl`의 PinVi Dagster 상태는 공용 운영 콘솔 카탈로그(`GET /admin/ops/dagster/catalog`)가 낸다 —
+옛 `admin_etl` live probe(`/server_info` + `_PINVI_DAGSTER_LIVE_QUERY`)를 그 reader로 합쳤다(common ops-console-parity
+§4 PinVi 5). 조회 `KtOpsLocation`(`app/services/ops_dagster.py`)은 `version`·위치 load 상태·repository job/schedule/sensor/asset을
+읽고, 카탈로그가 정적 등록부(`app/services/ops_registry.py`)와 비교해 `OpsCatalogJob.registered`·`OpsCodeLocation.missing`을
+채운다.
 
-두 조회는 **PinVi code location(`pinvi.etl.definitions`) 하나로 좁힌다** —
-`repositoryOrError(repositorySelector: {repositoryLocationName, repositoryName: "__repository__"})`와
-`runsOrError(filter: {tags: [{key: ".dagster/repository", value: "__repository__@pinvi.etl.definitions"}]})`.
-공유 Dagster plane(webserver 하나가 여러 프로젝트의 code location을 싣는다)에서 필터 없는 조회는
-다른 테넌트의 repository·run을 섞는다. 좁힌 조회는 PinVi 전용 webserver에서도 같은 결과라 이전
-전후 모두 맞다. location 이름은 API 설정 `PINVI_DAGSTER_LOCATION_NAME`이고, 기본값의 정본은
-`apps/etl/workspace.yaml`이다 — 테스트가 기본값을 그 파일과 code-server 모듈 이름
-(`pyproject [tool.dagster].module_name`, 이미지 CMD `-m`)에 묶는다. 조회 문자열은 ETL 테스트가
-lock의 `dagster_graphql` 스키마로 검증한다(`apps/etl/tests/test_admin_probe_graphql_schema.py`). 공유 webserver에 PinVi location이 아직 없으면 `RepositoryNotFoundError`로 `degraded`가 된다.
+조회는 **PinVi code location(`pinvi.etl.definitions`) 하나로 좁힌다** — `repositoryOrError(repositorySelector:
+{repositoryLocationName, repositoryName: "__repository__"})`, run 목록은 `dagster/code_location` tag. 공유 Dagster plane에서
+필터 없는 조회는 다른 테넌트의 repository·run을 섞는다. location 이름은 API 설정 `PINVI_DAGSTER_LOCATION_NAME`이고 기본값의
+정본은 `apps/etl/workspace.yaml`이다(`apps/api/tests/unit/test_ops_dagster_location.py`가 묶는다). 조회 문자열은 ETL
+테스트가 lock의 `dagster_graphql` 스키마로 검증하고(`test_ops_dagster_operations_schema.py`), tick 시간 창이 storage까지
+닿는지는 `test_ops_dagster_tick_window.py`가, 등록부와 정의의 일치는 `test_ops_registry_definition_lists.py`가 본다.
 
-이 live snapshot은 운영 관측용이며 mutation을 수행하지 않는다. GraphQL이 실패하면
-`pinvi.status=degraded`로 표시하고 static registry(`assets`, `jobs`, `schedules`)와
-app-owned DB summary는 유지한다. Admin 응답에는 Dagster run tag 값을 싣지 않고
-`run_id`, `status`, `job_name`, timestamp만 노출한다.
+이 snapshot은 운영 관측용이며 mutation을 수행하지 않는다(동작은 `POST {ops}/actions`).
 
 ## 6. AI agent 체크리스트
 

@@ -4,8 +4,10 @@ on:
   pull_request:
     paths:
       - "apps/etl/**"
-      # ETL 테스트가 이 파일의 Dagster GraphQL 조회를 dagster_graphql 스키마로 검증한다.
-      - "apps/api/app/services/admin_etl.py"
+      # ETL 테스트가 운영 콘솔 Dagster 조회(ops_dagster)를 dagster_graphql 스키마로,
+      # 정적 등록부(ops_registry)를 code location 정의로 검증한다.
+      - "apps/api/app/services/ops_dagster.py"
+      - "apps/api/app/services/ops_registry.py"
       - "scripts/validate-image-provenance.sh"
       - ".dockerignore"
       - ".github/workflows/aggregate-ci.yml"
@@ -14,8 +16,10 @@ on:
     branches: [main]
     paths:
       - "apps/etl/**"
-      # ETL 테스트가 이 파일의 Dagster GraphQL 조회를 dagster_graphql 스키마로 검증한다.
-      - "apps/api/app/services/admin_etl.py"
+      # ETL 테스트가 운영 콘솔 Dagster 조회(ops_dagster)를 dagster_graphql 스키마로,
+      # 정적 등록부(ops_registry)를 code location 정의로 검증한다.
+      - "apps/api/app/services/ops_dagster.py"
+      - "apps/api/app/services/ops_registry.py"
       - "scripts/validate-image-provenance.sh"
       - ".dockerignore"
       - ".github/workflows/aggregate-ci.yml"

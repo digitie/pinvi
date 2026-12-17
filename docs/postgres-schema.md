@@ -949,6 +949,13 @@ Resend webhook은 `resend_webhook_events`로 중복을 제거하고 terminal sup
 `ops_console`은 `--schema=app` 백업 범위 밖이라 복원 때 아직 보내지 않은 알림은 되살아나지 않는다. runtime 역할은
 SELECT·INSERT·상태 열 UPDATE와 기간 고정 보존 함수 `purge_outbox_expired`(본문 30일·행 90일) EXECUTE만 받는다.
 
+### 6.4.2 `ops_console.ops_action` — 운영자 확정 열(0117)
+
+`20261218_0117`은 kor-travel-common `store_patch_sql`을 실행해 동작 감사 행에 운영자 확정(`resolved_by = 'operator'`,
+`resolution_actor`·`resolution_reason` — common `ActionStore`가 읽는다. PinVi `{ops}/actions/{id}/resolve` 경로 채택은 후속)과 대상별 이력 색인 `ops_action_target_idx`를
+더하고 감사 보호 함수 `ops_action_guard()`를 새 정의로 바꾼다. runtime 역할은 새 두 열의 UPDATE만 더 받는다(bootstrap
+`apply_ops_console_acl_repair`가 열이 있을 때 같은 문장을 복구한다). 앱 배포 전에 실행한다.
+
 ### 6.5 `app.kasi_special_days`
 
 ```sql

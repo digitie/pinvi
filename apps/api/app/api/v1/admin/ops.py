@@ -1,7 +1,9 @@
 """`{ops}` = `/admin/ops` — 공용 운영 콘솔 REST·WS(common ops console §4·§5, T-OPS-CONSOLE).
 
 capability: `overview`·`dagster`(카탈로그·job·실행·정체·스케줄)·`failures`(실패 서명)·`logs`(로그·요청 타임라인)·
-`calls`(아웃바운드 집계·호출 목록·인바운드 요청)·`live`, 동작은 `POST {ops}/actions`(§4.9). 권한 없는 주체에는 404(존재 숨김 — PinVi RBAC).
+`calls`(아웃바운드 집계·호출 목록·인바운드 요청)·`live`·`resources`(자원 + Docker 메타데이터)·`panels`(앱 상태 패널)·
+`dependencies`(의존 서비스), 동작은 `POST {ops}/actions`(§4.9). 권한 없는 주체에는 404(존재 숨김 — PinVi RBAC).
+`panels`·`dependencies`는 common `build_ops_read_router`(parity §3.5, `denied_status=404`)가 경로·envelope를 맞춘다.
 성공은 common envelope `{data, meta}`, 입력 오류는 problem+json(M3).
 """
 
@@ -45,6 +47,14 @@ from kortravelcommon.ops.models import (
     OpsTimelineData,
     RunStatus,
 )
+from kortravelcommon.ops.read_router import (
+    OpsDependencyList,
+    OpsReadError,
+    OpsReaders,
+    OpsReadQuery,
+    OpsReadResult,
+    build_ops_read_router,
+)
 from kortravelcommon.ops.resource_reader import ResourceReader
 from kortravelcommon.ops.resource_router import build_resource_router
 from pydantic import ValidationError
@@ -58,6 +68,7 @@ from app.schemas.ops_console import InboundListData, RunEventListData, RunListDa
 from app.services import ops_console_actions as actions
 from app.services import ops_console_pipeline as pipe
 from app.services import ops_console_read as reads
+from app.services import ops_panels, ops_system
 from app.services.ops_console_live import live_router, ops_principal, ops_user
 
 router = APIRouter(prefix="/admin/ops", tags=["admin-ops"])
@@ -74,7 +85,17 @@ _ACTION_ERRORS: dict[int | str, dict[str, Any]] = {
     409: _PROBLEM,
     422: _PROBLEM,
 }
-CAPABILITIES = ["overview", "dagster", "failures", "logs", "calls", "live", "resources"]
+CAPABILITIES = [
+    "overview",
+    "dagster",
+    "failures",
+    "logs",
+    "calls",
+    "live",
+    "resources",
+    "panels",
+    "dependencies",
+]
 
 
 def _rid(request: Request) -> str:
@@ -95,7 +116,7 @@ def _resource_reader(request: Request) -> ResourceReader:
     # 라우터는 모듈 단위로 등록하지만 DB 엔진과 캐시는 앱마다 분리한다.
     reader = getattr(request.app.state, "ops_resource_reader", None)
     if not isinstance(reader, ResourceReader):
-        reader = ResourceReader(
+        reader = ops_system.PinviResourceReader(
             lambda: db_session.engine,
             prometheus_url=settings.kt_ops_prometheus_url.strip(),
             dagster_url=settings.pinvi_dagster_base_url.strip(),
@@ -110,6 +131,36 @@ def _resource_reader(request: Request) -> ResourceReader:
 router.include_router(
     build_resource_router(
         _resource_reader,
+        authenticate=ops_principal,
+        request_id=_rid,
+        denied_status=404,
+    )
+)
+
+
+def _read_scope(query: OpsReadQuery) -> None:
+    principal = query.principal
+    if not isinstance(principal, Principal) or "ops:read" not in principal.scopes:
+        raise OpsReadError(404, "NOT_FOUND")
+
+
+async def _read_panels(query: OpsReadQuery) -> OpsReadResult:
+    """outbox·PII·감사 보존·위치 로그 archive 요약 카드(값은 PinVi `ops_panels`)."""
+    _read_scope(query)
+    data, sources = await ops_panels.build_panels()
+    return OpsReadResult(data=data, sources=sources or None)
+
+
+async def _read_dependencies(query: OpsReadQuery) -> OpsReadResult:
+    """의존 API·DB·Docker 수집 상태(`label`·`latency_ms`·`detail`)."""
+    _read_scope(query)
+    items = await ops_system.dependency_statuses(db_session.engine)
+    return OpsReadResult(data=OpsDependencyList(items=items))
+
+
+router.include_router(
+    build_ops_read_router(
+        OpsReaders(panels=_read_panels, dependencies=_read_dependencies),
         authenticate=ops_principal,
         request_id=_rid,
         denied_status=404,

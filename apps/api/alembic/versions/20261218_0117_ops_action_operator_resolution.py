@@ -4,8 +4,9 @@
 `kortravelcommon.ops.store.store_patch_sql`이 만든 문장을 그대로 실행한다 — PinVi가 문장을 복사하지 않는다
 (0116과 같은 방식, 지문은 `tests/unit/test_ops_action_patch_migration.py`가 고정한다).
 
-- **열**: `ops_console.ops_action`에 `resolution_actor`·`resolution_reason`(운영자 확정 `POST {ops}/actions/{id}/resolve`의
-  해소자·가린 사유)을 더하고, `resolved_by` 검사를 `requery`·`operator` 둘로 넓힌다(0113 dev10 동결본은 `requery`만).
+- **열**: `ops_console.ops_action`에 `resolution_actor`·`resolution_reason`(common 운영자 확정
+  `POST {ops}/actions/{id}/resolve`의 해소자·가린 사유 — common `ActionStore`가 읽는다. PinVi 경로 채택은
+  후속)을 더하고, `resolved_by` 검사를 `requery`·`operator` 둘로 넓힌다(0113 dev10 동결본은 `requery`만).
 - **색인**: `ops_action_target_idx`(대상별 감사 이력 `GET {ops}/actions?target_kind=&target_id=`).
 - **감사 보호 함수**: `ops_action_guard()`를 새 정의로 바꾼다 — 확정 표시 네 열은 `unknown` 확정 전이에서만 붙는다.
 - **권한**: 생성기를 역할 없이 부른다(0113과 같다 — 0112 runtime 권한은 이미 있다). runtime 역할(`PINVI_APP_DB_USER`,

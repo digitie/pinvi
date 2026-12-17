@@ -2,7 +2,7 @@
 
 Aggregate gate가 유일한 required check다. `etl.yml`은 자기 `paths`에서 돌지만, gate는
 `aggregate-ci.yml`의 `hasAny([...])` 목록에 걸린 PR에서만 `sanity`를 기다린다. 두 목록이
-갈라지면 etl.yml에만 있는 경로(예: `apps/api/app/services/admin_etl.py` — ETL 테스트가
+갈라지면 etl.yml에만 있는 경로(예: `apps/api/app/services/ops_dagster.py` — ETL 테스트가
 그 GraphQL 조회를 검증한다)만 바꾼 PR은 `sanity`가 빨개도 머지된다.
 """
 

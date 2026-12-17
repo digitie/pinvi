@@ -248,6 +248,7 @@ class FakeDagster:
         }
         jobs = sorted(mine | {"pinvi_outbox_watch_job"})
         return {
+            "version": "1.13.24",
             "workspaceLocationEntryOrError": {
                 "__typename": "WorkspaceLocationEntry",
                 "name": LOCATION,
@@ -643,13 +644,18 @@ async def test_capabilities_and_non_admin_hidden(
     resp = await client.get("/admin/ops/capabilities", cookies=auth_cookies(admin))
     assert resp.status_code == 200
     data = resp.json()["data"]
-    assert {"overview", "dagster", "failures"} <= set(data["capabilities"])
+    assert {"overview", "dagster", "failures", "panels", "dependencies"} <= set(
+        data["capabilities"]
+    )
     assert "run.reexecute" in data["actions"] and "failure.mute" in data["actions"]
     user = await _user(session_factory, ["user"])
     for method, path in (
         ("get", "/admin/ops/overview"),
         ("get", "/admin/ops/dagster/catalog"),
         ("get", "/admin/ops/failures"),
+        ("get", "/admin/ops/panels"),
+        ("get", "/admin/ops/dependencies"),
+        ("get", "/admin/ops/resources"),
         ("post", "/admin/ops/actions"),
     ):
         resp = await getattr(client, method)(path, cookies=auth_cookies(user))
@@ -674,6 +680,17 @@ async def test_catalog_runs_detail_and_schedules(
     assert "__ASSET_JOB" not in jobs and "map_job" not in jobs
     assert jobs[job]["stats_7d"]["runs"] == 1 and jobs[job]["open_signatures"] == 1
     assert jobs["pinvi_outbox_watch_job"]["schedule_names"] == ["pinvi_outbox_watch_schedule"]
+    # 정적 등록부(`ops_registry`) 대조(parity G9): 등록부 밖 live job, 등록부에 있는데 적재되지 않은 정의.
+    assert jobs["pinvi_outbox_watch_job"]["registered"] is True
+    assert jobs[job]["registered"] is False
+    assert location["dagster_version"] == "1.13.24"
+    missing = {(m["kind"], m["name"]) for m in location["missing"]}
+    assert ("job", "kasi_special_days_job") in missing
+    assert ("job", "pinvi_outbox_watch_job") not in missing
+    assert ("schedule", "pinvi_pii_retention_schedule") in missing
+    assert ("schedule", "pinvi_outbox_watch_schedule") not in missing
+    assert ("sensor", "pinvi_run_failure_sensor") in missing
+    assert ("asset", "pinvi_email_outbox") in missing
 
     runs = (
         await client.get(f"/admin/ops/dagster/runs?job_key={LOCATION}:{job}", cookies=cookies)

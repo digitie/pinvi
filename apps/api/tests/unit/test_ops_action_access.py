@@ -269,6 +269,8 @@ def test_capabilities_follow_current_subject_and_registration(console: SimpleNam
             "calls",
             "live",
             "resources",
+            "panels",
+            "dependencies",
         ]
         assert data["topics"] == sorted(spec.name for spec in DEFAULT_TOPICS)
         assert data["actions"] == sorted(actions.ACTIONS)

@@ -1,11 +1,12 @@
-"""API Admin ETL 요약의 정적 asset·job·schedule·sensor 목록을 이 code location의 정의에 묶는다(T-377).
+"""API 운영 콘솔 정적 등록부의 asset·job·schedule·sensor 목록을 이 code location의 정의에 묶는다(T-377).
 
-`apps/api/app/services/admin_etl.py`의 `PINVI_ETL_SCHEDULES`·`PINVI_ETL_SENSORS`는 Dagster가 죽어 있어도
-"무엇이 구성돼 있나"를 보여 주는 정적 사본이다. 정의에 schedule·sensor가 늘었는데 사본을 고치지 않아 같은
-payload 안에서 `pinvi.schedules`(5)와 live `schedule_count`(7), 빈 `sensors`와 `sensor_count`(6)가 어긋났다.
+`apps/api/app/services/ops_registry.py`의 `PINVI_ETL_*`는 카탈로그 reader가 live 정의와 비교해
+`registered`·`missing`(common ops-console-parity G9)을 채우는 정적 사본이다(옛 `admin_etl.py` 화면 사본을
+옮겼다). 사본이 정의보다 늦으면 정상 정의가 "등록부 밖"·"적재 안 됨"으로 보인다(옛 화면에서 schedule 5 vs live 7이
+어긋났던 것과 같은 결함).
 
-API 패키지는 이 환경에 없으므로 `test_admin_probe_graphql_schema.py`처럼 소스를 AST로 읽는다 — 목록 원소는
-`AdminEtlDefinition*(...)` 호출이고 인자는 전부 키워드 리터럴이어야 한다.
+API 패키지는 이 환경에 없으므로 `test_ops_dagster_operations_schema.py`처럼 소스를 AST로 읽는다 — 목록 원소는
+`Registered*(...)` 호출이고 인자는 전부 키워드 리터럴이어야 한다.
 """
 
 from __future__ import annotations
@@ -16,11 +17,11 @@ from pathlib import Path
 from dagster import DagsterError
 
 _REPO_ROOT = Path(__file__).resolve().parents[3]
-_ADMIN_ETL = _REPO_ROOT / "apps" / "api" / "app" / "services" / "admin_etl.py"
+_REGISTRY = _REPO_ROOT / "apps" / "api" / "app" / "services" / "ops_registry.py"
 
 
 def _static_entries(name: str, call: str) -> list[dict[str, object]]:
-    module = ast.parse(_ADMIN_ETL.read_text(encoding="utf-8"))
+    module = ast.parse(_REGISTRY.read_text(encoding="utf-8"))
     lists = [
         node.value
         for node in module.body
@@ -30,7 +31,7 @@ def _static_entries(name: str, call: str) -> list[dict[str, object]]:
             for t in (node.targets if isinstance(node, ast.Assign) else [node.target])
         )
     ]
-    assert len(lists) == 1, f"{name}를 정확히 하나 찾지 못했다: {_ADMIN_ETL}"
+    assert len(lists) == 1, f"{name}를 정확히 하나 찾지 못했다: {_REGISTRY}"
     value = lists[0]
     assert isinstance(value, ast.List), f"{name}는 리스트 리터럴이어야 한다"
     entries: list[dict[str, object]] = []
@@ -56,7 +57,7 @@ def test_static_schedules_match_definitions() -> None:
     }
     static = [
         (e["name"], e["job_name"], e["cron_schedule"], e.get("execution_timezone"))
-        for e in _static_entries("PINVI_ETL_SCHEDULES", "AdminEtlDefinitionSchedule")
+        for e in _static_entries("PINVI_ETL_SCHEDULES", "RegisteredSchedule")
     ]
     # 하한은 본 것에 건다 — 빈 정의·빈 사본이 항진명제로 통과하지 않게(outbox 점검 schedule 둘을
     # 하나로 합쳐 6개다).
@@ -82,7 +83,7 @@ def test_static_sensors_match_definitions() -> None:
     }
     static = [
         (e["name"], e.get("job_name"))
-        for e in _static_entries("PINVI_ETL_SENSORS", "AdminEtlDefinitionSensor")
+        for e in _static_entries("PINVI_ETL_SENSORS", "RegisteredSensor")
     ]
     # run failure sensor + 인프라 재시도 sensor 하나(Common T-484a).
     assert len(defined) >= 2
@@ -99,8 +100,7 @@ def test_static_assets_match_definitions() -> None:
         for node in defs.resolve_asset_graph().asset_nodes
     }
     static = [
-        (e["key"], e["group_name"])
-        for e in _static_entries("PINVI_ETL_ASSETS", "AdminEtlDefinitionAsset")
+        (e["key"], e["group_name"]) for e in _static_entries("PINVI_ETL_ASSETS", "RegisteredAsset")
     ]
     assert len(defined) >= 7
     assert len(static) == len(set(static)), "중복 항목"
@@ -118,7 +118,7 @@ def test_static_jobs_match_definitions() -> None:
     }
     static = [
         (e["name"], frozenset(e.get("asset_keys") or []))
-        for e in _static_entries("PINVI_ETL_JOBS", "AdminEtlDefinitionJob")
+        for e in _static_entries("PINVI_ETL_JOBS", "RegisteredJob")
     ]
     assert len(defined) >= 6  # 0109: KASI 해·달 출몰 job 둘 은퇴, outbox 점검 job 둘은 하나로
     assert len(static) == len(set(static)), "중복 항목"

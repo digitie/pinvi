@@ -125,64 +125,6 @@ class AdminStatsOverview(BaseModel):
 AdminSystemStatus = Literal["ok", "degraded", "down", "unknown"]
 
 
-class AdminSystemServiceStatus(BaseModel):
-    key: str
-    label: str
-    status: AdminSystemStatus
-    message: str | None = None
-    latency_ms: int | None = None
-
-
-class AdminSystemSummary(BaseModel):
-    generated_at: datetime
-    services: list[AdminSystemServiceStatus]
-
-
-class AdminDockerContainerStatus(BaseModel):
-    container_id: str
-    name: str
-    image: str
-    state: str
-    status: str
-    health: str | None = None
-    compose_project: str | None = None
-    compose_service: str | None = None
-
-
-class AdminSystemDetail(BaseModel):
-    generated_at: datetime
-    dependencies: list[AdminSystemServiceStatus]
-    docker: AdminSystemServiceStatus
-    containers: list[AdminDockerContainerStatus] = Field(default_factory=list)
-
-
-class AdminEtlDefinitionAsset(BaseModel):
-    key: str
-    group_name: str | None = None
-    description: str | None = None
-
-
-class AdminEtlDefinitionJob(BaseModel):
-    name: str
-    trigger: str
-    description: str | None = None
-    asset_keys: list[str] = Field(default_factory=list)
-
-
-class AdminEtlDefinitionSchedule(BaseModel):
-    name: str
-    job_name: str
-    cron_schedule: str
-    execution_timezone: str | None = None
-    status: str = "configured"
-
-
-class AdminEtlDefinitionSensor(BaseModel):
-    name: str
-    job_name: str | None = None
-    status: str = "configured"
-
-
 class AdminEmailOutboxTemplateSummary(BaseModel):
     template: str
     total: int = 0
@@ -459,67 +401,6 @@ class AdminRetentionRunListResponse(BaseModel):
     page_size: int
 
 
-class AdminPinviEtlSummary(BaseModel):
-    status: AdminSystemStatus
-    message: str | None = None
-    latency_ms: int | None = None
-    checked_at: datetime | None = None
-    dagster_version: str | None = None
-    dagster_webserver_version: str | None = None
-    dagster_graphql_version: str | None = None
-    repository_count: int | None = None
-    job_count: int | None = None
-    asset_count: int | None = None
-    schedule_count: int | None = None
-    sensor_count: int | None = None
-    repositories: list[AdminDagsterRepositorySummary] = Field(default_factory=list)
-    recent_runs: list[AdminDagsterRunSummary] = Field(default_factory=list)
-    assets: list[AdminEtlDefinitionAsset] = Field(default_factory=list)
-    jobs: list[AdminEtlDefinitionJob] = Field(default_factory=list)
-    schedules: list[AdminEtlDefinitionSchedule] = Field(default_factory=list)
-    sensors: list[AdminEtlDefinitionSensor] = Field(default_factory=list)
-    email_outbox: AdminEmailOutboxSummary | None = None
-    telegram_outbox: AdminTelegramOutboxSummary | None = None
-    pii_retention: AdminPiiRetentionSummary | None = None
-    audit_retention: AdminAuditRetentionSummary | None = None
-    location_log_archive: AdminLocationLogArchiveSummary | None = None
-
-
-class AdminDagsterJobSummary(BaseModel):
-    name: str
-    is_job: bool = True
-
-
-class AdminDagsterTickSummary(BaseModel):
-    status: str
-    timestamp: float | None = None
-
-
-class AdminDagsterScheduleSummary(BaseModel):
-    name: str
-    job_name: str | None = None
-    cron_schedule: str | None = None
-    execution_timezone: str | None = None
-    status: str | None = None
-    last_tick: AdminDagsterTickSummary | None = None
-
-
-class AdminDagsterSensorSummary(BaseModel):
-    name: str
-    status: str | None = None
-    last_tick: AdminDagsterTickSummary | None = None
-
-
-class AdminDagsterRepositorySummary(BaseModel):
-    name: str
-    location_name: str | None = None
-    jobs: list[AdminDagsterJobSummary] = Field(default_factory=list)
-    schedules: list[AdminDagsterScheduleSummary] = Field(default_factory=list)
-    sensors: list[AdminDagsterSensorSummary] = Field(default_factory=list)
-    asset_count: int = 0
-    asset_groups: list[str] = Field(default_factory=list)
-
-
 class AdminDagsterRunSummary(BaseModel):
     run_id: str
     status: str
@@ -646,8 +527,9 @@ class AdminKorTravelMapEtlSummary(BaseModel):
 
 
 class AdminEtlSummary(BaseModel):
+    """Map ETL 요약(PinVi 쪽은 공용 `{ops}/dagster/catalog`·`{ops}/panels`)."""
+
     generated_at: datetime
-    pinvi: AdminPinviEtlSummary
     kor_travel_map: AdminKorTravelMapEtlSummary
 
 

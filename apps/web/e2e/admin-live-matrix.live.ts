@@ -128,7 +128,7 @@ const uiRoutes: AdminRoute[] = [
   { path: '/admin/integrity', heading: '정합성', table: true },
   { path: '/admin/category-mapping', heading: '카테고리 매핑', table: true },
   { path: '/admin/debug/logs', heading: '로그·요청 타임라인', table: true },
-  { path: '/admin/system', heading: '시스템', readyTestId: 'admin-system-containers' },
+  { path: '/admin/system', heading: '시스템', readyTestId: 'admin-system-dependencies' },
   { path: '/admin/etl', heading: 'ETL', table: true },
   { path: '/admin/grafana', heading: 'Grafana', readyTestId: 'admin-grafana-health-status' },
   { path: '/admin/api-calls', heading: 'API 호출', table: true },
@@ -979,18 +979,16 @@ function pushEtlAppOwnedCases(cases: AdminUiCase[]) {
   for (const viewport of compactViewports) {
     pushCase(cases, 'etl app-owned job rows expose live metadata', viewport, async (page) => {
       await openTableRoute(page, '/admin/etl', 'ETL');
-      await expect(page.getByTestId('admin-etl-pinvi-status')).toBeVisible();
-      await expect(page.getByTestId('admin-etl-pinvi-live-job-count')).toBeVisible();
-      await expect(page.getByTestId('admin-etl-pinvi-live-schedule-count')).toBeVisible();
+      // 공용 카탈로그(등록부 대조)와 `{ops}/panels` 운영 요약 카드.
+      const catalog = page.locator('[data-slot=dagster-catalog]');
+      await expect(catalog.locator('[data-slot=dagster-catalog-version]')).toBeVisible();
       for (const jobName of appOwnedJobs) {
-        await expect(page.getByTestId(`admin-etl-job-${jobName}`)).toBeVisible();
-        await expect(page.getByTestId(`admin-etl-job-${jobName}-live`)).toBeVisible();
-        await expect(page.getByTestId(`admin-etl-job-${jobName}-timezone`)).toBeVisible();
-        await expect(page.getByTestId(`admin-etl-job-${jobName}-latest-run`)).toBeVisible();
+        await expect(catalog.getByText(jobName, { exact: true })).toBeVisible();
       }
-      await expect(page.getByTestId('admin-etl-email-outbox')).toBeVisible();
-      await expect(page.getByTestId('admin-etl-telegram-outbox')).toBeVisible();
-      await expect(page.getByTestId('admin-etl-location-archive')).toBeVisible();
+      const panels = page.getByTestId('admin-etl-status-panels');
+      for (const key of ['email_outbox', 'telegram_outbox', 'location_log_archive']) {
+        await expect(panels.locator(`[data-slot=ops-status-panel][data-key=${key}]`)).toBeVisible();
+      }
       await expectNoBlockingErrors(page);
     });
   }
@@ -1116,8 +1114,13 @@ function pushDashboardCases(cases: AdminUiCase[]) {
     for (const viewport of viewports) {
       pushCase(cases, `dashboard stat cards repeat=${repeat}`, viewport, async (page) => {
         await openRoute(page, dashboardRoute);
-        await expect(page.getByTestId('admin-system-pinvi_api')).toBeVisible();
-        await expect(page.getByTestId('admin-system-kor_travel_map_api')).toBeVisible();
+        const dependencies = page.getByTestId('admin-system-dependencies');
+        await expect(
+          dependencies.locator('[data-slot=ops-dependency][data-name=pinvi_api]'),
+        ).toBeVisible();
+        await expect(
+          dependencies.locator('[data-slot=ops-dependency][data-name=kor_travel_map_api]'),
+        ).toBeVisible();
         await expect(page.getByTestId('admin-stat-사용자 총 수')).toBeVisible();
         await expect(page.getByTestId('admin-stat-여행 총 수')).toBeVisible();
       });
