@@ -941,6 +941,14 @@ Resend webhook은 `resend_webhook_events`로 중복을 제거하고 terminal sup
 `20261212_0112`에서 지웠다. 외부 호출 기록은 `ops_console.ops_call_log`(kor-travel-common 공용 운영 콘솔 DDL 생성기,
 `ops_console` 스키마 — `--schema=app` 백업 범위 밖의 관측 데이터)다. Resend 발송도 `target='resend'`로 거기 남는다.
 
+### 6.4.1 `app.telegram_system_notification_outbox` — 이관 원천(0116)
+
+`20261217_0116`부터 시스템 Telegram 알림은 `ops_console.ops_outbox`(kor-travel-common `outbox_upgrade_sql`, channel
+`telegram`, 수신자 `user:<id>`·`admin`)에 적재·전송한다. 0116이 옛 대기 행을 옮기고 `skipped`(경로 없는 행은 `failed`)로
+닫았고, 배포 중 옛 코드가 넣은 행은 API worker가 같은 규칙으로 옮긴다. 옛 표는 cleanup migration 전까지 남는다.
+`ops_console`은 `--schema=app` 백업 범위 밖이라 복원 때 아직 보내지 않은 알림은 되살아나지 않는다. runtime 역할은
+SELECT·INSERT·상태 열 UPDATE와 기간 고정 보존 함수 `purge_outbox_expired`(본문 30일·행 90일) EXECUTE만 받는다.
+
 ### 6.5 `app.kasi_special_days`
 
 ```sql

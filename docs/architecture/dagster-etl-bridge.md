@@ -110,7 +110,7 @@ apps/etl/
 ### 3.6 `pinvi_telegram_system_outbox`
 
 - 15분마다 KST 실행.
-- `app.telegram_system_notification_outbox`의 pending due/backoff/stuck, sent, skipped,
+- `ops_console.ops_outbox`(channel `telegram`, 0116부터 — 옛 `app.telegram_system_notification_outbox`는 이관 원천)의 pending due/backoff/stuck, sent, skipped,
   failed, retry exhausted를 집계한다.
 - category별 retry exhausted 비율은 최근 24시간 상위 10개 category만 metadata로 남긴다.
 - payload, message text, user id, chat id, token, last_error 원문은 metadata/API 응답에 넣지 않는다.
@@ -198,7 +198,7 @@ PinVi가 바꾸지 않는다. 필요하면 Launchpad에서 그 run에 `dagster/m
 ## 5. 실패 알림
 
 Dagster `run_failure_sensor`(`pinvi/etl/sensors.py`의 `pinvi_run_failure_sensor`,
-`default_status=RUNNING`)는 retry가 모두 소진된 실패를 `app.telegram_system_notification_outbox`
+`default_status=RUNNING`)는 retry가 모두 소진된 실패를 `ops_console.ops_outbox`(channel `telegram`, 0116부터 — 옛 `app.telegram_system_notification_outbox`는 이관 원천)
 (status=pending → 기존 outbox worker가 전송)로 적재하고, `SENTRY_DSN`이 설정돼 있으면 Sentry로도
 통지한다(Sentry는 선택, outbox가 durable 경로). payload는 PII/secret-free — `job_name`/`run_id`/
 예외 **클래스명**만 담고 예외 message·stack은 제외한다(T-291). 개별 asset/job은 Telegram을 직접

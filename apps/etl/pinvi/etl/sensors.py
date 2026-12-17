@@ -1,8 +1,8 @@
 """Dagster run-failure sensor — ADR-050 실패 알림 (Sentry + system outbox).
 
 app-owned Dagster job의 run이 retry를 모두 소진하고 실패하면, PII/secret 없는 요약을
-`app.telegram_system_notification_outbox`(status=pending)로 적재해 기존 outbox worker가
-전송하게 하고, Sentry가 구성돼 있으면 함께 통지한다. 예외 message/stack은 행 데이터나
+시스템 Telegram outbox(`ops_console.ops_outbox`, channel=telegram·수신자 admin)에 적재해 API outbox
+worker가 전송하게 하고, Sentry가 구성돼 있으면 함께 통지한다. 예외 message/stack은 행 데이터나
 비밀을 담을 수 있어 payload에 넣지 않고 **예외 클래스명**과 run 식별자만 남긴다.
 """
 
@@ -44,10 +44,13 @@ OUTBOX_CATEGORY = "etl_run_failure"
 RUN_FAILURE_SENSOR_INTERVAL_SECONDS = 120
 _MAX_ERROR_CLASS_LEN = 200
 
+# common `kortravelcommon.ops.outbox.enqueue`와 같은 한 문장(채널·수신자·dedupe 충돌 무시). 같은 run의 실패 통지는
+# 한 번만 들어간다(sensor 재평가·재시작).
 _INSERT_OUTBOX_SQL = text(
     """
-    INSERT INTO app.telegram_system_notification_outbox (category, payload)
-    VALUES (:category, CAST(:payload AS jsonb))
+    INSERT INTO ops_console.ops_outbox (channel, recipient, category, dedupe_key, payload)
+    VALUES ('telegram', 'admin', :category, :dedupe_key, CAST(:payload AS jsonb))
+    ON CONFLICT (channel, dedupe_key) WHERE dedupe_key IS NOT NULL DO NOTHING
     """
 )
 
@@ -62,8 +65,8 @@ def build_run_failure_payload(
     """PII/secret-free 실패 알림 payload — run 식별자와 예외 '클래스'만 담는다.
 
     예외 message/stack은 행 데이터·자격증명을 담을 수 있어 제외한다(ADR-050).
-    outbox worker 계약(`telegram_outbox.py`)에 맞춰 `audience="admin"` + `text`를 포함해야
-    admin target으로 전송된다. text/structured 모두 operational identifier만 담는다.
+    outbox worker 계약(API `telegram_outbox.py`)에 맞춰 `text`를 포함한다(`audience="admin"`은 옛 표와 같은
+    모양을 유지하는 표시다 — 경로는 수신자 `admin`이 정한다). text/structured 모두 operational identifier만 담는다.
     """
     cls = (error_class or "UnknownError")[:_MAX_ERROR_CLASS_LEN]
     occurred = occurred_at.astimezone(UTC).isoformat()
@@ -106,7 +109,11 @@ async def _insert_outbox(dsn: str, payload: dict[str, Any]) -> None:
         async with engine.begin() as conn:
             await conn.execute(
                 _INSERT_OUTBOX_SQL,
-                {"category": OUTBOX_CATEGORY, "payload": json.dumps(payload)},
+                {
+                    "category": OUTBOX_CATEGORY,
+                    "dedupe_key": f"{OUTBOX_CATEGORY}:{payload['run_id']}",
+                    "payload": json.dumps(payload),
+                },
             )
     finally:
         await engine.dispose()
@@ -131,7 +138,7 @@ def _capture_sentry(payload: dict[str, Any]) -> bool:
     name="pinvi_run_failure_sensor",
     description=(
         "ADR-050: app-owned Dagster job 실패를 Sentry + "
-        "app.telegram_system_notification_outbox로 통지"
+        "시스템 Telegram outbox(ops_console.ops_outbox)로 통지"
     ),
     monitored_jobs=_MONITORED_JOBS,
     minimum_interval_seconds=RUN_FAILURE_SENSOR_INTERVAL_SECONDS,

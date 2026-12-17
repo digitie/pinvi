@@ -122,7 +122,7 @@ backoff=Backoff.EXPONENTIAL)`를 쓴다. queue worker/provider client가 이미 
 - log/run metadata는 bounded summary만 남긴다. PII, secret, raw token, full URL query,
   긴 raw payload 금지.
 - retry 소진 실패는 `run_failure_sensor`가 Sentry와
-  `app.telegram_system_notification_outbox`로 전달한다. asset/job에서 Telegram을 직접 호출하지 않는다.
+  시스템 Telegram outbox `ops_console.ops_outbox`(channel `telegram`, 0116부터 — 옛 `app.telegram_system_notification_outbox`는 이관 원천)로 전달한다. asset/job에서 Telegram을 직접 호출하지 않는다.
 - PII delete/anonymize, location archive/delete, backup/restore 같은 파괴적 작업은 Sprint 5에서
   dry-run만 허용한다. 실제 실행은 kill-switch, `access_reason`, admin audit, staging mutating e2e,
   rollback 절차가 있는 별도 task에서 연다.
@@ -199,7 +199,7 @@ T-276 kill-switch/dashboard/evidence log 범위다.
 
 구현 상태(2026-06-28, job 통합 2026-12-12): `pinvi_telegram_system_outbox` asset은
 email outbox 점검과 같은 `pinvi_outbox_watch_job`으로 돈다. 15분마다
-`app.telegram_system_notification_outbox`의 pending due/backoff/stuck, sent, skipped,
+시스템 Telegram outbox(`ops_console.ops_outbox`(channel `telegram`, 0116부터 — 옛 `app.telegram_system_notification_outbox`는 이관 원천))의 pending due/backoff/stuck, sent, skipped,
 failed, retry exhausted, category별 retry exhausted 비율을 집계한다.
 
 이 asset은 발송을 수행하지 않는 운영 점검 전용이다. 실제 발송 source of truth는 FastAPI
@@ -496,15 +496,15 @@ import sentry_sdk
 def on_run_failure(context: RunFailureSensorContext):
     sentry_sdk.capture_message(...)
     # admin_notifications row insert
-    # telegram_system_notification_outbox row insert
+    # ops_console.ops_outbox row insert (channel telegram, 수신자 admin, dedupe run_id)
 ```
 
 retry 소진된 마지막 시도에서만 발송 (`RetryPolicy(max_retries=3)` 모두 실패 후).
 
 ### 9.2 Outbox 발송
 
-별도 schedule이 `app.telegram_system_notification_outbox` `status='pending'`
-처리 — exponential backoff.
+API lifespan worker가 common `process_outbox`로 `ops_console.ops_outbox`(channel `telegram`) 대기 행을
+전송 한도 안에서 처리한다 — 30초~4시간 backoff, 최대 5회.
 
 ## 10. 데이터 정책
 

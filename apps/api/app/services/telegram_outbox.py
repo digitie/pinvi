@@ -1,8 +1,19 @@
-"""Telegram 알림 outbox + 재시도 worker — `docs/integrations/telegram.md` §8. T-106.
+"""시스템 Telegram 알림 outbox — common `kortravelcommon.ops.outbox` 채택(공용화 2단계 B18). T-106.
 
-email_queue와 같은 패턴: enqueue는 요청 트랜잭션에서 row만 넣고, lifespan drain
-worker가 `FOR UPDATE SKIP LOCKED`로 claim해 전송한다. 실패는 exponential backoff로
-재시도, 소진 시 `failed`. 대상/토큰이 없으면 `skipped`(재시도 무의미).
+정본: kor-travel-common `docs/architecture/ops-outbox.md`(§6 채택), PinVi `docs/integrations/telegram.md` §8.
+
+- **적재**: `enqueue_user_notification`·`enqueue_admin_notification`은 요청 transaction 안에서
+  `ops_console.ops_outbox`에 한 행을 넣는다(common `enqueue`, 수신자 `user:<id>`·`admin`). commit은 호출자다.
+  ETL(실패 sensor·보존 알림)은 같은 표에 같은 의미의 SQL로 적재한다(`pinvi.etl.sql.outbox`).
+- **전송**: lifespan worker 하나가 common `process_outbox`를 돈다 — 예약 잠금 아래 수신자별 순번·전송 한도 안에서
+  lease를 걸고, transaction 밖에서 보내고, 같은 lease일 때만 결과를 기록한다. 대상 해석과 PinVi 정책 검사(봇 미설정·
+  대상 없음은 건너뜀)는 `resolve`, 대상 `last_send_status`·`bot_forbidden` 비활성화는 `on_result`가 한다.
+- **보존**: 끝난 행의 본문 30일·행 90일 — migration 0116의 기간 고정 함수 `purge_outbox_expired`(PinVi에 정비 login이
+  없어 common `purge_outbox`를 runtime이 직접 부르지 않는다).
+- **옛 표**: `app.telegram_system_notification_outbox`는 읽기 전용 이관 원천이다. 배포 중 옛 코드가 적재한 대기 행은
+  `sweep_legacy_outbox`가 같은 규칙으로 옮기고 닫는다(두 worker가 같은 봇으로 보내지 않는다).
+
+`telegram_notifications`(일정 알림 deliveries)는 아직 자체 큐다 — 같은 drain loop가 `drain_fair`를 함께 돈다.
 """
 
 from __future__ import annotations
@@ -13,23 +24,48 @@ import time
 import uuid
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager, suppress
-from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta
+from typing import TYPE_CHECKING
 
+import httpx
 from fastapi import FastAPI
-from sqlalchemy import select
+from kortravelcommon.ops.outbox import (
+    ClaimedMessage,
+    OutboxBatchResult,
+    OutboxMessage,
+    SendLimits,
+    SendOutcome,
+    TelegramDestination,
+    TelegramOutboxSender,
+    enqueue,
+    process_outbox,
+)
+from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.clients.telegram import TelegramError
 from app.core.config import settings
-from app.models.telegram_outbox import TelegramNotificationOutbox
-from app.services.telegram_notify import deliver_admin_notification, deliver_user_notification
+from app.core.ops_console import LEDGER
+from app.middleware.api_call_logging import ApiCallLoggingTransport
+
+if TYPE_CHECKING:
+    from sqlalchemy.ext.asyncio import AsyncConnection
 
 logger = logging.getLogger(__name__)
 
+CHANNEL = "telegram"
+ADMIN_RECIPIENT = "admin"
 MAX_TELEGRAM_ATTEMPTS = 5
-# email_queue와 동일한 backoff 계열 (30s/5m/30m/1h/4h).
+# email_queue와 동일한 backoff 계열 (30s/5m/30m/1h/4h). 일정 알림(`telegram_notifications`)도 같은 값을 쓴다.
 _RETRY_DELAYS_SECONDS = (30, 300, 1800, 3600, 14400)
+# outbox 예약 잠금 키 — 같은 namespace(`LEDGER.namespace_key`)의 원장(1)·브리지(2) 잠금 키와 다르다.
+OUTBOX_LOCK_KEY = 3
+# common TelegramOutboxSender 결과 코드 → 대상 `last_send_status`에 남기던 PinVi 코드(`clients.telegram`).
+_TARGET_STATUS_CODES = {
+    "TELEGRAM_FORBIDDEN": "bot_forbidden",
+    "TELEGRAM_RATE_LIMITED": "rate_limited",
+    "TELEGRAM_NETWORK": "network_error",
+    "TELEGRAM_BAD_REQUEST": "invalid_chat",
+    "TELEGRAM_NOT_FOUND": "invalid_chat",
+}
 
 
 def _retry_delay(attempts: int) -> int:
@@ -37,13 +73,15 @@ def _retry_delay(attempts: int) -> int:
     return _RETRY_DELAYS_SECONDS[max(0, index)]
 
 
-@dataclass(frozen=True)
-class TelegramBatchResult:
-    claimed: int
-    sent: int
-    skipped: int
-    retried: int
-    failed: int
+def send_limits(batch_size: int | None = None) -> SendLimits:
+    """시스템 알림 전송 한도 — common 기본 창(수신자 초당 1·분당 18, 봇 초당 25) + PinVi 재시도 정책."""
+    batch = batch_size if batch_size is not None else settings.pinvi_telegram_outbox_batch_size
+    return SendLimits(
+        batch=max(1, min(batch, 200)),
+        retry_delays=_RETRY_DELAYS_SECONDS,
+        max_attempts=MAX_TELEGRAM_ATTEMPTS,
+        lock_key=OUTBOX_LOCK_KEY,
+    )
 
 
 async def enqueue_user_notification(
@@ -52,17 +90,19 @@ async def enqueue_user_notification(
     category: str,
     user_id: uuid.UUID,
     text: str,
-) -> TelegramNotificationOutbox:
+) -> uuid.UUID | None:
     """사용자 알림을 outbox에 적재한다(전송은 worker). commit은 호출자."""
-    row = TelegramNotificationOutbox(
-        category=category,
-        payload={"user_id": str(user_id), "text": text},
-        status="pending",
-        scheduled_at=datetime.now(UTC),
+    conn = await db.connection()
+    return await enqueue(
+        conn,
+        LEDGER,
+        OutboxMessage(
+            channel=CHANNEL,
+            recipient=f"user:{user_id}",
+            category=category,
+            payload={"user_id": str(user_id), "text": text},
+        ),
     )
-    db.add(row)
-    await db.flush()
-    return row
 
 
 async def enqueue_admin_notification(
@@ -71,110 +111,227 @@ async def enqueue_admin_notification(
     category: str,
     text: str,
     payload: dict[str, object] | None = None,
-) -> TelegramNotificationOutbox:
+) -> uuid.UUID | None:
     """Admin/CPO 채널 알림을 outbox에 적재한다(전송은 worker). commit은 호출자."""
-    row = TelegramNotificationOutbox(
-        category=category,
-        payload={"audience": "admin", "text": text, **(payload or {})},
-        status="pending",
-        scheduled_at=datetime.now(UTC),
+    conn = await db.connection()
+    return await enqueue(
+        conn,
+        LEDGER,
+        OutboxMessage(
+            channel=CHANNEL,
+            recipient=ADMIN_RECIPIENT,
+            category=category,
+            payload={"audience": "admin", "text": text, **(payload or {})},
+        ),
     )
-    db.add(row)
-    await db.flush()
-    return row
 
 
-async def process_pending_telegram_batch(
-    db: AsyncSession,
-    *,
-    limit: int = 50,
-    now: datetime | None = None,
-) -> TelegramBatchResult:
-    """pending 알림을 `FOR UPDATE SKIP LOCKED`로 claim해 한 batch 전송한다."""
-    current = now or datetime.now(UTC)
-    started = time.monotonic()
-    result = await db.execute(
-        select(TelegramNotificationOutbox)
-        .where(
-            TelegramNotificationOutbox.status == "pending",
-            TelegramNotificationOutbox.scheduled_at <= current,
-        )
-        .order_by(TelegramNotificationOutbox.scheduled_at, TelegramNotificationOutbox.created_at)
-        .limit(limit)
-        .with_for_update(skip_locked=True)
+def _http_transport() -> httpx.AsyncBaseTransport:
+    """실제 transport. 시험이 MockTransport로 바꿔 끼운다."""
+    return httpx.AsyncHTTPTransport()
+
+
+def _make_http_client() -> httpx.AsyncClient:
+    """전송용 client. common 경계는 event hook 없는 client만 받으므로 호출 기록(`ops_call_log`, target
+    `telegram`)은 transport 래퍼가 남긴다 — 옛 `telegram_notify` client와 같은 관측(운영 콘솔·live e2e 증거)."""
+    return httpx.AsyncClient(
+        transport=ApiCallLoggingTransport(_http_transport(), provider="telegram"),
+        follow_redirects=False,
     )
-    rows = list(result.scalars())
-    sent = skipped = retried = failed = 0
 
-    for row in rows:
-        row.attempts += 1
+
+class _SystemOutboxDelivery:
+    """한 바퀴의 `resolve`·`on_result`. 해석한 대상(id·세대)을 결과 후처리까지 들고 간다."""
+
+    def __init__(self) -> None:
+        self._targets: dict[uuid.UUID, tuple[uuid.UUID, uuid.UUID]] = {}
+
+    async def resolve(self, message: ClaimedMessage) -> TelegramDestination | SendOutcome | None:
+        token = settings.pinvi_telegram_bot_token_default
+        if not token:
+            # 봇 미설정은 재시도해도 같다 — 옛 worker와 같이 건너뛴다.
+            return SendOutcome(skipped=True, error_code="BOT_NOT_CONFIGURED")
+        body = message.payload.get("text")
+        text_value = body if isinstance(body, str) else ""
+        if message.recipient == ADMIN_RECIPIENT:
+            chat_id = settings.pinvi_telegram_admin_chat_id.strip()
+            if not chat_id:
+                return SendOutcome(skipped=True, error_code="ADMIN_CHAT_NOT_CONFIGURED")
+            return TelegramDestination(bot_key=token, chat_id=chat_id, text=text_value)
+        if not message.recipient.startswith("user:"):
+            return SendOutcome(error_code="BAD_RECIPIENT", permanent=True)
         try:
-            text = str(row.payload.get("text") or "")
-            if row.payload.get("audience") == "admin":
-                outcome = await deliver_admin_notification(text=text)
-            else:
-                user_id = uuid.UUID(str(row.payload.get("user_id")))
-                outcome = await deliver_user_notification(db, user_id=user_id, text=text)
-        except TelegramError as exc:
-            if row.attempts >= MAX_TELEGRAM_ATTEMPTS:
-                row.status = "failed"
-                failed += 1
-            else:
-                retry_after = exc.retry_after
-                delay = max(
-                    _retry_delay(row.attempts),
-                    retry_after if type(retry_after) is int and retry_after > 0 else 0,
+            user_id = uuid.UUID(message.recipient.removeprefix("user:"))
+        except ValueError:
+            return SendOutcome(error_code="BAD_RECIPIENT", permanent=True)
+        target = await self._default_target(user_id)
+        if target is None:
+            return SendOutcome(skipped=True, error_code="NO_TARGET")
+        target_id, generation, chat_id, thread_id = target
+        thread = int(thread_id) if thread_id is not None and thread_id.strip().isdigit() else None
+        destination = TelegramDestination(
+            bot_key=token, chat_id=chat_id, text=text_value, thread_id=thread
+        )
+        self._targets[message.id] = (target_id, generation)
+        return destination
+
+    async def _default_target(
+        self, user_id: uuid.UUID
+    ) -> tuple[uuid.UUID, uuid.UUID, str, str | None] | None:
+        """default(없으면 최신 enabled) 대상 — 옛 `telegram_notify.deliver_user_notification`과 같은 순서."""
+        from app.db import session as db_session
+
+        async with db_session.engine.connect() as conn:
+            row = (
+                await conn.execute(
+                    text(
+                        "SELECT id, generation, telegram_chat_id, telegram_message_thread_id "
+                        "FROM app.telegram_targets WHERE user_id = :user_id "
+                        "AND deleted_at IS NULL AND is_enabled "
+                        "ORDER BY is_default DESC, created_at DESC LIMIT 1"
+                    ),
+                    {"user_id": user_id},
                 )
-                try:
-                    row.scheduled_at = current + timedelta(
-                        seconds=time.monotonic() - started + delay
-                    )
-                except OverflowError:
-                    row.status = "failed"
-                    failed += 1
-                else:
-                    retried += 1
-            row.last_error = str(exc)
-            logger.warning(
-                "telegram outbox 전송 실패 id=%s category=%s attempts=%s code=%s",
-                row.id,
-                row.category,
-                row.attempts,
-                exc.code,
-            )
-            continue
-        except Exception as exc:  # payload 손상 등 — 재시도 무의미.
-            row.status = "failed"
-            row.last_error = str(exc)
-            failed += 1
-            logger.exception("telegram outbox 처리 오류 id=%s", row.id)
-            continue
+            ).first()
+        if row is None:
+            return None
+        return row.id, row.generation, row.telegram_chat_id, row.telegram_message_thread_id
 
-        if outcome == "skipped":
-            row.status = "skipped"
-            row.last_error = None
-            skipped += 1
+    async def on_result(
+        self, conn: AsyncConnection, message: ClaimedMessage, outcome: SendOutcome, status: str
+    ) -> None:
+        """대상의 최근 전송 상태와 `bot_forbidden` 비활성화 — 전송 중 바뀐 대상(세대 변경)은 덮어쓰지 않는다."""
+        resolved = self._targets.pop(message.id, None)
+        if resolved is None or outcome.skipped:
+            return
+        target_id, generation = resolved
+        if outcome.error_code is None:
+            last_status = "ok"
         else:
-            row.status = "sent"
-            row.sent_at = current
-            row.last_error = None
-            sent += 1
+            last_status = f"failed:{_TARGET_STATUS_CODES.get(outcome.error_code, 'unknown_error')}"
+        forbidden = outcome.error_code == "TELEGRAM_FORBIDDEN"
+        await conn.execute(
+            text(
+                "UPDATE app.telegram_targets SET last_send_status = :last_status, "
+                "is_enabled = CASE WHEN :forbidden THEN false ELSE is_enabled END, "
+                "generation = CASE WHEN :forbidden THEN gen_random_uuid() ELSE generation END "
+                "WHERE id = :id AND generation = :generation AND deleted_at IS NULL AND is_enabled"
+            ),
+            {
+                "last_status": last_status,
+                "forbidden": forbidden,
+                "id": target_id,
+                "generation": generation,
+            },
+        )
+        if outcome.error_code is not None:
+            logger.warning(
+                "telegram outbox 전송 실패 id=%s category=%s attempt=%s code=%s status=%s",
+                message.id,
+                message.category,
+                message.attempt,
+                outcome.error_code,
+                status,
+            )
 
-    if rows:
-        await db.commit()
-    return TelegramBatchResult(
-        claimed=len(rows), sent=sent, skipped=skipped, retried=retried, failed=failed
+
+async def process_system_outbox(batch_size: int | None = None) -> OutboxBatchResult:
+    """한 바퀴 — common `process_outbox`(예약 commit → 건마다 lease 갱신 → 전송 → 결과 commit)."""
+    from app.db import session as db_session
+
+    delivery = _SystemOutboxDelivery()
+    async with _make_http_client() as http:
+        return await process_outbox(
+            db_session.engine,
+            LEDGER,
+            send_limits(batch_size),
+            channel=CHANNEL,
+            send=TelegramOutboxSender(
+                http, delivery.resolve, timeout=settings.pinvi_telegram_timeout_seconds
+            ),
+            on_result=delivery.on_result,
+        )
+
+
+# 옛 표의 대기 행 → common outbox. migration 0116 이관 문장과 같은 규칙(경로·분류 검사)이고, 옛 worker가 쥔 행은
+# SKIP LOCKED로 건너뛴다(그 worker가 끝내면 pending이 아니다). 배포 중 옛 API·ETL 코드가 적재한 행을 줍는다.
+_LEGACY_ROUTABLE = (
+    "(payload->>'audience' = 'admin' OR payload->>'user_id' IS NOT NULL) "
+    "AND category ~ '^[a-z][a-z0-9_.:-]{0,63}$'"
+)
+_SWEEP_LEGACY_SQL = text(
+    f"""
+    WITH moved AS (
+      SELECT id, category, payload, attempts, scheduled_at, created_at,
+             ({_LEGACY_ROUTABLE}) AS routable
+      FROM app.telegram_system_notification_outbox
+      WHERE status = 'pending'
+      ORDER BY created_at, id
+      LIMIT :limit
+      FOR UPDATE SKIP LOCKED
+    ), inserted AS (
+      INSERT INTO ops_console.ops_outbox
+        (channel, recipient, category, payload, attempts, scheduled_at, created_at)
+      SELECT 'telegram',
+             CASE WHEN payload->>'audience' = 'admin' THEN 'admin'
+                  ELSE 'user:' || (payload->>'user_id') END,
+             category, payload, LEAST(attempts, 20), scheduled_at, created_at
+      FROM moved WHERE routable
+      ORDER BY created_at, id
+      RETURNING 1
     )
+    UPDATE app.telegram_system_notification_outbox AS o
+    SET status = CASE WHEN moved.routable THEN 'skipped' ELSE 'failed' END,
+        last_error = CASE WHEN moved.routable THEN 'migrated to ops_console.ops_outbox'
+                          ELSE 'unroutable legacy payload' END
+    FROM moved
+    WHERE o.id = moved.id
+    """  # noqa: S608 - 상수 조각뿐(입력 없음)
+)
 
 
-# 발송이 끝난 일정 알림 본문의 보존 기한 정리 주기(초)와 한 번에 처리할 최대 batch 수.
+async def sweep_legacy_outbox(*, limit: int = 500) -> int:
+    """옛 표의 대기 행을 옮기고 닫는다. 옮긴(닫은) 행 수."""
+    from app.db import session as db_session
+
+    async with db_session.engine.begin() as conn:
+        result = await conn.execute(_SWEEP_LEGACY_SQL, {"limit": limit})
+    return int(result.rowcount or 0)
+
+
+# 발송이 끝난 알림 본문의 보존 기한 정리 주기(초)와 한 번에 처리할 최대 batch 수.
 # planner(Dagster)가 멈춰 있어도 보존 기한이 지켜지도록 API worker가 직접 돈다.
 BODY_RETENTION_INTERVAL_SECONDS = 3600.0
 _BODY_RETENTION_MAX_BATCHES = 20
+_OUTBOX_PURGE_BATCH = 500
+
+
+async def purge_system_outbox() -> tuple[int, int]:
+    """끝난 시스템 알림의 본문(30일)·행(90일) 보존 — migration 0116 기간 고정 함수. (비운 수, 지운 수)."""
+    from app.db import session as db_session
+
+    totals = [0, 0]
+    for _ in range(_BODY_RETENTION_MAX_BATCHES):
+        async with db_session.engine.begin() as conn:
+            row = (
+                await conn.execute(
+                    text("SELECT purged, deleted FROM ops_console.purge_outbox_expired(:batch)"),
+                    {"batch": _OUTBOX_PURGE_BATCH},
+                )
+            ).one()
+        totals[0] += int(row.purged)
+        totals[1] += int(row.deleted)
+        if row.purged < _OUTBOX_PURGE_BATCH and row.deleted < _OUTBOX_PURGE_BATCH:
+            break
+    return totals[0], totals[1]
 
 
 async def run_body_retention() -> int:
-    """보존 기한이 지난 알림 본문을 정리한다. 실패는 다음 주기에 재시도하며 drain을 멈추지 않는다."""
+    """보존 기한이 지난 알림 본문을 정리한다. 실패는 다음 주기에 재시도하며 drain을 멈추지 않는다.
+
+    일정 알림(`telegram_notifications`) 본문과 시스템 outbox(`ops_outbox`) 본문·행을 함께 정리한다.
+    돌려주는 값은 일정 알림 정리 수다(시스템 outbox 수는 로그로 남긴다).
+    """
     from app.db import session as db_session
     from app.services.telegram_notifications import purge_expired_bodies
 
@@ -190,11 +347,19 @@ async def run_body_retention() -> int:
         raise
     except Exception as exc:
         logger.warning("telegram notification body retention failed: %s", type(exc).__name__)
+    try:
+        cleared, deleted = await purge_system_outbox()
+        if cleared or deleted:
+            logger.info("telegram system outbox retention cleared=%s deleted=%s", cleared, deleted)
+    except asyncio.CancelledError:
+        raise
+    except Exception as exc:
+        logger.warning("telegram system outbox retention failed: %s", type(exc).__name__)
     return purged
 
 
 async def _drain_loop(interval: float, batch_size: int) -> None:
-    from app.db import session as db_session
+    from app.services.telegram_notifications import drain_fair
 
     last_retention: float | None = None
     while True:
@@ -204,14 +369,13 @@ async def _drain_loop(interval: float, batch_size: int) -> None:
             last_retention = time.monotonic()
             await run_body_retention()
         try:
-            async with db_session.async_session_factory() as session:
-                result = await process_pending_telegram_batch(session, limit=batch_size)
-            from app.services.telegram_notifications import drain_fair
-
+            await sweep_legacy_outbox()
+            result = await process_system_outbox(batch_size)
             # 사용자별 순번으로 한 바퀴 처리한다. 한 사용자의 backlog가 다른 사용자를 밀지 않는다.
             notified = await drain_fair(limit=batch_size)
-            # 어느 쪽이든 배치가 가득이면 즉시 한 번 더, 아니면 interval 대기.
-            if result.claimed < batch_size and notified < batch_size:
+            # 어느 쪽이든 배치가 가득이면 즉시 한 번 더, 아니면 interval 대기. 시스템 outbox는 전송 한도에 걸려
+            # 배치보다 적게 예약할 수 있다 — 그때는 interval 뒤 다시 본다.
+            if result.claimed < send_limits(batch_size).batch and notified < batch_size:
                 await asyncio.sleep(interval)
         except asyncio.CancelledError:
             raise

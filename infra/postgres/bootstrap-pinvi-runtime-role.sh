@@ -1309,6 +1309,23 @@ GRANT SELECT, INSERT, UPDATE ON TABLE ops_console.ops_run_summary, ops_console.o
 GRANT EXECUTE ON FUNCTION ops_console.purge_pipeline_expired(integer) TO :"app_role";
 COMMIT;
 SQL
+  # 0116 시스템 알림 outbox(common `outbox_upgrade_sql` runtime 권한)와 보존 함수 — 표가 있을 때만.
+  # 문장은 common 생성기 출력과 migration 0116 `runtime_grant_sql`의 사본이다(같은 시험이 대조한다).
+  ops_console_outbox_exists="$(
+    PGPASSWORD="${POSTGRES_PASSWORD}" psql --no-psqlrc --no-password --tuples-only --no-align       --host="${PINVI_DB_HOST}" --port="${PINVI_DB_PORT}" --username="${POSTGRES_USER}" --dbname="${POSTGRES_DB}"       --command="SELECT (to_regclass('ops_console.ops_outbox') IS NOT NULL)::text;"
+  )"
+  if [ "${ops_console_outbox_exists}" != "true" ]; then
+    return 0
+  fi
+  PGPASSWORD="${POSTGRES_PASSWORD}" psql --no-psqlrc --no-password --set=ON_ERROR_STOP=1     --host="${PINVI_DB_HOST}" --port="${PINVI_DB_PORT}" --username="${POSTGRES_USER}" --dbname="${POSTGRES_DB}"     --set="app_role=${PINVI_APP_DB_USER}"     >/dev/null <<'SQL'
+BEGIN;
+GRANT USAGE ON SCHEMA ops_console TO :"app_role";
+GRANT SELECT, INSERT ON TABLE ops_console.ops_outbox TO :"app_role";
+GRANT UPDATE (status, attempts, error_code, scheduled_at, lease_id, sent_at, finished_at)
+  ON TABLE ops_console.ops_outbox TO :"app_role";
+GRANT EXECUTE ON FUNCTION ops_console.purge_outbox_expired(integer) TO :"app_role";
+COMMIT;
+SQL
 }
 
 if [ "${PINVI_M05_LEGACY_REBASELINE}" = "0" ]; then
@@ -1389,6 +1406,11 @@ SQL
   fi
   # 0115는 여행 장소 조사 원장에 대한 API 권한까지 복구한다.
   if [ "${applied_revision}" = "20261217_0115" ]; then
+    apply_runtime_acl_repair
+    apply_ops_console_acl_repair
+  fi
+  # 0116은 시스템 알림 outbox를 common `ops_console.ops_outbox`로 옮긴다(권한은 migration이 직접 준다).
+  if [ "${applied_revision}" = "20261217_0116" ]; then
     apply_runtime_acl_repair
     apply_ops_console_acl_repair
   fi

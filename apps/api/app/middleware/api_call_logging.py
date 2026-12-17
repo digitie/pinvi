@@ -186,6 +186,54 @@ class ApiCallLoggingClient(httpx.AsyncClient):
             request.extensions.pop(_DEFER_RESPONSE_EXTENSION, None)
 
 
+class ApiCallLoggingTransport(httpx.AsyncBaseTransport):
+    """event hook 없이 attempt당 한 번 기록하는 transport 래퍼(응답 헤더 시점·전송 오류·취소).
+
+    hook 있는 client를 거부하는 common 전송 경계(`kortravelcommon.ops.outbox.telegram_send_message`)에 넘기는
+    client용이다 — 그 경계 안의 호출도 같은 `ops_call_log`에 남는다. URL은 같은 가림 규칙으로 가린다.
+    """
+
+    def __init__(self, inner: httpx.AsyncBaseTransport, *, provider: str) -> None:
+        self._inner = inner
+        self._provider = (provider.strip() or "unknown")[:64]
+
+    async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
+        started = time.time()
+        try:
+            response = await self._inner.handle_async_request(request)
+        except BaseException as exc:
+            self._record(request, started, status_code=None, error=exc)
+            raise
+        self._record(
+            request, started, status_code=response.status_code, bytes_in=_content_length(response)
+        )
+        return response
+
+    def _record(
+        self,
+        request: httpx.Request,
+        started: float,
+        *,
+        status_code: int | None,
+        error: BaseException | None = None,
+        bytes_in: int | None = None,
+    ) -> None:
+        record_call(
+            call_sink,
+            target=self._provider,
+            method=request.method,
+            url=_redacted_url(request.url),
+            started=started,
+            ended=time.time(),
+            status=status_code,
+            bytes_in=bytes_in,
+            error=error,
+        )
+
+    async def aclose(self) -> None:
+        await self._inner.aclose()
+
+
 def api_call_event_hooks(*, provider: str) -> dict[str, list[Callable[..., Any]]]:
     """호출 지점의 provider tag(`target`)를 단다. transport 예외 기록은 ApiCallLoggingClient가 맡는다."""
     tracker = ApiCallTracker()
