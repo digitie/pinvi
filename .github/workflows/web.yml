@@ -64,7 +64,8 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # 로컬 Common·lock·Doctor·lint·타입 검사를 한 번 통과한 뒤 큰 작업을 병렬 실행한다.
+  # 로컬 Common·lock·Doctor·lint·타입 검사를 한 번 통과한 뒤 build·image 작업을 병렬 실행한다.
+  # 임계 경로인 e2e는 이 job을 기다리지 않는다(아래 e2e 주석).
   frontend-static:
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -241,12 +242,22 @@ jobs:
           docker rm -f web-ci >/dev/null
           exit 1
 
+  # T-323: aggregate-ci.yml이 Web 변경에서 아래 두 shard check(`e2e (mocked)`·`e2e (canvas)`)를 정확히
+  # 그 이름으로 기다린다. shard 이름을 바꾸면 aggregate-ci.yml과
+  # apps/api/tests/unit/test_ci_shard_checks.py도 같이 바꾼다.
+  #
+  # CI 속도(2026-12-17 실측, 성공 41회 중앙값): 한 job에서 세 suite를 순차로 돌면 8.1분이었다
+  # (mocked 234초 + canvas 150초 + restore 35초, 설치·chromium 약 45초). 두 shard로 나눠 병렬로 돌리고,
+  # frontend-static(1.8분)을 기다리지 않게 해 Web 임계 경로를 약 10분에서 약 5분으로 줄인다.
+  # 정적 검사가 실패해도 e2e는 끝까지 돈다(실패 PR에서 러너 몇 분을 더 쓰는 대신 정상 PR의 대기를 줄인다).
   e2e:
-    needs: frontend-static
     runs-on: ubuntu-latest
     timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [mocked, canvas]
 
-    # T-323: aggregate-ci.yml waits for this exact GitHub Actions check on Web changes.
     steps:
       - uses: actions/checkout@v4
         with:
@@ -268,6 +279,7 @@ jobs:
 
       # 실제 mutation은 N150 격리 stack에서만 허용하지만, 두 pinned suite의 탐색 가능성은 PR CI에서 고정한다.
       - name: Verify M04/M05 live-mutating E2E catalog
+        if: matrix.suite == 'mocked'
         working-directory: apps/web
         run: >-
           npx playwright test -c playwright.live-mutating.config.ts --list
@@ -277,6 +289,7 @@ jobs:
       # admin live UI matrix 카탈로그 불변식(하한·family 비지 않음·이름 유일). 브라우저·live env 없이
       # 카탈로그 생성만 검사한다 — 카탈로그를 바꾸는 PR에서 바로 잡히게(2026-11-25 상수 drift 재발 방지).
       - name: Verify admin live UI catalog invariants
+        if: matrix.suite == 'mocked'
         working-directory: apps/web
         run: >-
           npx playwright test -c playwright.admin-live.config.ts
@@ -290,18 +303,21 @@ jobs:
       # playwright webServer 가 `npm run build && npm run start`(:13805)로 앱을 띄운다.
       # mocked config가 API/Grafana를 reserved .invalid origin으로 고정한다. live env는 상속하지 않는다.
       - name: Run Playwright e2e
+        if: matrix.suite == 'mocked'
         working-directory: apps/web
         env:
           PLAYWRIGHT_BASE_URL: http://127.0.0.1:13805
         run: npx playwright test
 
       - name: Run VWorld canvas with local tile and icon fixtures
+        if: matrix.suite == 'canvas'
         working-directory: apps/web
         env:
           PLAYWRIGHT_BASE_URL: http://127.0.0.1:13805
         run: npm run test:e2e:map-canvas
 
       - name: Run restore UI with isolated mocked API
+        if: matrix.suite == 'canvas'
         working-directory: apps/web
         env:
           PLAYWRIGHT_BASE_URL: http://127.0.0.1:13805
@@ -311,6 +327,6 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: playwright-traces
+          name: playwright-traces-${{ matrix.suite }}
           path: apps/web/test-results
           retention-days: 7
