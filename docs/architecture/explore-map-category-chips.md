@@ -210,7 +210,7 @@ x ⊑ c ⇔ x가 c의 하위 분류 접두(Map `category_subtree_prefix`)로 시
   (`explorePointFromSearch`)는 `search`다. 칩을 바꿨을 때 **layer 출처 선택만** 검사해서 새 실효 쿼리에 맞지 않으면 닫는다(맞음 =
   kind ∈ K, 또는 kind = place이고 category가 쿼리에 실린 분류 코드 중 하나의 prefix로 시작 — `explorePointMatchesQuery`). search 출처 popup은 칩으로
   닫지 않는다. '전체'로 바꾼 경우와 truncated 응답은 닫는 근거가 아니다.
-- 빈 결과 문구에는 실효 그룹 라벨도 넣는다. 칩 상태는 URL에 싣지 않는다(1차 유지).
+- 탐색·여행 지도는 빈 결과 안내와 추천 0건 표시를 생략한다. 칩 상태는 URL에 싣지 않는다(1차 유지).
 - **모바일은 범위 밖**이다 — 모바일 지도에는 feature in-bounds 레이어가 없다. API는 플랫폼과 무관하므로 나중에 같은
   `kinds`/`category_groups`를 쓰면 된다.
 
@@ -224,7 +224,7 @@ x ⊑ c ⇔ x가 c의 하위 분류 접두(Map `category_subtree_prefix`)로 시
 | API integration | `tests/integration/test_features_api.py` | "주유소는 어떤 요청에도 in-bounds에 없다"(Map 의미를 흉내 낸 fake), `max_items == limit`, `PARAMETER_REMOVED`, Map 422 `details`, 실제 client로 echo 불일치 → 503 |
 | 계약 | `tests/unit/test_kor_travel_map_contract.py` | `FeatureMatchMeta.{match, exclude}`, Meta 결합, client 전송 query — PR-2a(#833) 재vendor 스냅샷 위에서 green |
 | vitest | `tests/MapFilterChips.test.tsx` | 13개 칩·중첩 group, 역·공항(코드 펼치기·칩 키 = 대표 코드·선택 값 상한 10 ≤ 16·역 popup 판정은 버스 정류장 제외·아이콘 = 마커 그림), 포함 상태(`aria-disabled`·설명·`aria-pressed` 유지·포함 채움), 대비(흰 칩·포함 채움), prefix 상수, 쿼리 정규화(접지 않음), 상태 전이, popup 출처 규칙 |
-| vitest | `tests/FeatureMapView.categoryChips.test.tsx` | 시퀀스 ①~⑤의 정확한 요청 순서(조회마다 화면 범위를 옮겨 캐시를 비켜 간다), 역·공항 코드 펼침 순서, 죽은 탭 재알림, popup 출처, 빈 결과 문구 |
+| vitest | `tests/FeatureMapView.categoryChips.test.tsx` | 시퀀스 ①~⑤의 정확한 요청 순서(조회마다 화면 범위를 옮겨 캐시를 비켜 간다), 역·공항 코드 펼침 순서, 죽은 탭 재알림, popup 출처, 빈 결과 안내 미표시 |
 | vitest | `tests/apiClientInBoundsQuery.test.ts` | `category_groups` 반복 파라미터, 캐시(query) 키가 kinds와 groups를 구분 |
 | e2e(mocked) | `e2e/map-explore.e2e.ts` | 데스크톱·390px에서 13개 칩 모두 도달·단서(키보드 Tab 포함) |
 | e2e(canvas) | `e2e/map-explore.e2e.ts` `탐색 지도 분류 칩은 …` | 시퀀스 ①~⑤(같은 화면의 같은 쿼리는 viewport 캐시가 그리므로 "처음 보는 쿼리의 순서" + '0건'), '관광지'가 `category_groups=01000000`만 보내고 축제 마커가 섞이지 않음(목 응답 기준), 역이 두 코드를 보내고 버스 정류장을 섞지 않음, 검색 출처 popup 유지 |

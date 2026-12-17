@@ -54,10 +54,8 @@ import {
   type ExploreMapPoint,
 } from '@/lib/exploreMapPoints';
 import {
-  exploreFilterLabels,
   exploreFilterQueryKey,
   explorePointMatchesQuery,
-  isExploreFilterEmpty,
   type ExploreCategoryGroup,
   type ExploreFilterQuery,
   type ExploreKindFilter,
@@ -259,8 +257,6 @@ function useFeatureMapViewModel({
   const autoCenterSettledRef = useRef(false);
   const pendingFetchRef = useRef<MapLibreMap | null>(null);
 
-  // 최소 1회 조회가 끝났는지 — 조회 전에는 "표시할 장소가 없습니다"라고 단언하지 않는다
-  // (지도 키 미설정·초기화 실패 시 지도 fallback과 모순되는 문구가 겹쳐 떴다, T-316 리뷰 P2).
   const [viewportSource, setViewportSource] = useState<'cache' | 'network' | null>(null);
   const loaded = viewportSource !== null;
 
@@ -1118,7 +1114,7 @@ function FeatureMapViewView0Part0({ viewModel }: { viewModel: FeatureMapViewView
           transport={transport}
           className="mt-2"
         />
-        {loaded && !loading && !error && (
+        {loaded && !loading && !error && points.length > 0 && (
           <MapLimitNotice
             truncated={truncated}
             sources={filters.recommendations?.length}
@@ -1155,17 +1151,6 @@ function FeatureMapViewView0Part0({ viewModel }: { viewModel: FeatureMapViewView
             data-testid="feature-map-loading"
           >
             장소를 불러오는 중…
-          </p>
-        ) : loaded && points.length === 0 ? (
-          <p
-            className={`pointer-events-auto mt-2 self-start rounded-sm bg-surface-soft px-2 py-1 text-xs text-body shadow-card ${belowChips}`}
-            role="status"
-            data-map-overlay=""
-            data-testid="feature-map-empty"
-          >
-            {!isExploreFilterEmpty(filters)
-              ? `이 범위에 고른 분류(${exploreFilterLabels(filters)})의 장소가 없습니다 — '전체'를 누르거나 지도를 움직여 보세요.`
-              : '이 범위에 표시할 장소가 없습니다 — 지도를 움직이거나 확대해 보세요.'}
           </p>
         ) : null}
         {notice && (

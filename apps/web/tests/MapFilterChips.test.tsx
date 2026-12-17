@@ -15,7 +15,6 @@ import {
   EXPLORE_CATEGORY_GROUPS,
   EXPLORE_KIND_FILTERS,
   TRANSPORT_CHIP_COLOR,
-  exploreFilterLabels,
   exploreFilterQuery,
   exploreFilterQueryKey,
   explorePointMatchesQuery,
@@ -431,14 +430,6 @@ describe('칩 상태 전이(§2.2)', () => {
     expect(toggleExploreGroup(placeOn, '02010000')).toBe(placeOn);
     expect(toggleExploreGroup(placeOn, '03000000')).toBe(placeOn);
   });
-
-  it('빈 결과 문구는 실효 선택 이름을 칩 순서로 잇는다(분류 포함)', () => {
-    expect(exploreFilterLabels(filters(['notice', 'event'], ['03000000']))).toBe(
-      '축제·행사, 공지, 숙박',
-    );
-    // 장소가 켜져 있으면 분류는 실효가 아니다.
-    expect(exploreFilterLabels(filters(['place'], ['03000000']))).toBe('장소');
-  });
 });
 
 describe('popup 출처 규칙(explorePointMatchesQuery)', () => {
@@ -604,7 +595,7 @@ it('추천 원천 수와 표시 건수를 구분하고 잘린 결과는 전체 �
   expect(screen.getByRole('status')).toHaveTextContent('추천 1종 · 18건 표시');
   expect(screen.queryByText(/일부 장소만/)).toBeNull();
   rerender(<MapLimitNotice sources={2} count={0} truncated={false} />);
-  expect(screen.getByRole('status')).toHaveTextContent('추천 2종 · 0건 표시');
+  expect(screen.queryByRole('status')).toBeNull();
   rerender(<MapLimitNotice truncated={false} />);
   expect(screen.queryByRole('status')).toBeNull();
 });

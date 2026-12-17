@@ -51,7 +51,6 @@ import { MapLayerStatusCard } from '@/components/map/MapLayerStatusCard';
 import { TransportMarkerLegend, TransportMarkers } from '@/components/map/TransportMarkers';
 import { isAbortError } from '@/lib/abort';
 import {
-  exploreFilterLabels,
   exploreFilterQueryKey,
   explorePointMatchesQuery,
   isExploreFilterEmpty,
@@ -349,7 +348,7 @@ function useTripMapViewModel({
     clear: clearChips,
   } = useExploreFilterChips();
   const [truncated, setTruncated] = useState(false);
-  // 지금 칩 선택으로 조회가 끝났는지 — 빈 결과 문구는 그 응답을 받은 뒤에만 낸다(칩을 바꾸면 다시 false).
+  // 새 선택의 조회가 끝난 뒤에만 추천 건수를 표시한다.
   const [featuresSettled, setFeaturesSettled] = useState(false);
   // 지도 feature 조회 상태(칩 줄 아래 한 줄) — 탐색 지도의 불러오는 중·오류 줄과 같은 모양.
   const [featuresLoading, setFeaturesLoading] = useState(false);
@@ -672,7 +671,7 @@ function useTripMapViewModel({
       // 여행 지도의 feature popup은 늘 지도 마커에서 고른 것이다 — 새 선택에 맞지 않으면 닫는다('전체'는 닫는 근거가
       // 아니다). 여행 장소 선택은 칩과 상관없다.
       setSelectedFeature((current) => (current && !matches(current) ? null : current));
-      // 새 응답 전까지 맞지 않는 마커를 바로 내리고, 빈 결과 문구는 새 선택의 응답을 받은 뒤에만 낸다.
+      // 새 응답 전까지 맞지 않는 마커를 바로 내리고, 이전 선택의 추천 건수를 숨긴다.
       setFeatures((current) => current.filter(matches));
       // 묶음은 개수뿐이라 새 선택에 맞는지 알 수 없다 — 새 응답이 다시 채운다.
       setFeatureClusters([]);
@@ -1264,7 +1263,7 @@ function TripMapViewView0({ viewModel }: { viewModel: TripMapViewView0Model }) {
 
 /**
  * 지도 왼쪽 위 오버레이 스택 — 호출부 검색창(둥근 floating) → 분류·교통 칩 줄 → 켠 교통 레이어 상태 카드 → 칩 상태 줄 →
- * 지도 장소 조회 상태(오류·불러오는 중·고른 분류 빈 결과). 탐색 지도(`FeatureMapView`)와 같은 모양이다(소유자 요청 2026-12-01
+ * 지도 장소 조회 상태(오류·불러오는 중). 탐색 지도(`FeatureMapView`)와 같은 모양이다(소유자 요청 2026-12-01
  * "여행 지도도 새 탐색 지도 UI로"). 순서만 다르다 — 잠깐 뜨는 줄을 맞춤 패널(상태 카드) 아래에 두어 다시 맞추지 않게 한다.
  *
  * - 스택 자체는 클릭을 통과시키고 카드·칩만 받는다(빈 틈으로 지도를 끌 수 있게). `data-map-overlay`는 실제로 보이는
@@ -1290,9 +1289,6 @@ function TripMapViewView0Part0({ viewModel }: { viewModel: TripMapViewView0Model
     handleFilterQueryChange,
     savedRecommendations,
     chipStatus,
-    featurePoints,
-    featureClusterPoints,
-    featuresSettled,
     featuresLoading,
     featuresError,
     retryFeatures,
@@ -1300,14 +1296,6 @@ function TripMapViewView0Part0({ viewModel }: { viewModel: TripMapViewView0Model
   } = viewModel;
   const showChips = showFeatures || transport.visible;
   const filtered = showFeatures && !isExploreFilterEmpty(filters);
-  // 빈 결과는 지도에 실제로 그릴 장소로 센다(일정에 넣은 장소·좌표 없는 항목을 뺀 뒤). 낮은 줌에서 Map이 준 묶음도
-  // 그리는 장소다 — 묶음만 온 범위를 비었다고 하면 안 된다(2026-12-03 prod 여행 지도 z8 휴게소).
-  const filteredEmpty =
-    filtered &&
-    featuresSettled &&
-    !featuresLoading &&
-    featurePoints.length === 0 &&
-    featureClusterPoints.length === 0;
   const lineClass =
     'pointer-events-auto mt-2 shrink-0 self-start rounded-sm px-2 py-1 text-xs shadow-card';
   return (
@@ -1378,15 +1366,6 @@ function TripMapViewView0Part0({ viewModel }: { viewModel: TripMapViewView0Model
           data-testid="trip-map-features-loading"
         >
           장소를 불러오는 중…
-        </p>
-      ) : filteredEmpty ? (
-        <p
-          className={`${lineClass} bg-surface-soft text-body`}
-          role="status"
-          data-map-overlay=""
-          data-testid="trip-map-features-empty"
-        >
-          {`이 범위에 고른 분류(${exploreFilterLabels(filters)})의 장소가 없습니다 — '전체'를 누르거나 지도를 움직여 보세요.`}
         </p>
       ) : null}
     </div>
@@ -1629,6 +1608,7 @@ function TripRecommendationCount({ viewModel }: { viewModel: TripMapViewView0Mod
     featureClusterPoints,
   } = viewModel;
   if (!showFeatures || !featuresSettled || featuresLoading || featuresError) return null;
+  if (!featurePoints.length && !featureClusterPoints.length) return null;
   return (
     <MapLimitNotice
       truncated={truncated}

@@ -286,11 +286,6 @@ function TripMapCanvas({
         className="absolute bottom-3 left-3 right-3 max-h-[90%] gap-2"
         style={{ pointerEvents: 'box-none' }}
       >
-        {points.length === 0 ? (
-          <View className="self-start rounded-md bg-canvas px-3 py-2">
-            <Muted>지도에 표시할 장소가 없습니다.</Muted>
-          </View>
-        ) : null}
         {selectedTransport && transport ? (
           <TransportItemCard
             item={selectedTransport}
