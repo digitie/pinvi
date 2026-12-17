@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
+  getRecommendedMenuNames,
+  getUnmatchedMenuNames,
   RestAreaFoodSchema,
   TransportMarkersInBoundsResponseSchema,
   TransportMarkersNearResponseSchema,
@@ -108,6 +110,109 @@ describe('RestAreaFoodSchema', () => {
       RestAreaFoodSchema.parse({ ...food, menus: undefined, recommended_menus: ['우동'] })
         .recommended_menus,
     ).toEqual([]);
+  });
+
+  it('화면에서 같은 방향의 판매 메뉴만 추천 순서대로 최대 세 개 사용한다', () => {
+    const parsed = RestAreaFoodSchema.parse(food);
+    const picks = ['반대편 메뉴', '비빔밥', '비빔밥', '국밥', '우동', '냉면'];
+    const current = {
+      ...parsed,
+      menus: [...(parsed.menus ?? []), { name: '냉면', tags: [] }],
+      recommended_menus: picks,
+    };
+    expect(getRecommendedMenuNames(current)).toEqual(['비빔밥', '국밥', '우동']);
+    expect(getRecommendedMenuNames({ ...current, menu_count: 0 })).toEqual([]);
+    expect(getRecommendedMenuNames({ ...current, menus: undefined })).toEqual([]);
+    expect(getRecommendedMenuNames(parsed)).toEqual([]);
+    expect(getRecommendedMenuNames(null)).toEqual([]);
+    expect(getRecommendedMenuNames(undefined)).toEqual([]);
+  });
+
+  it('명시한 빈 배열은 옛 추천을 지우고 0원 안내는 두 목록에서 제외한다', () => {
+    const parsed = RestAreaFoodSchema.parse({
+      ...food,
+      recommended_menus: ['우동'],
+      menu_recommendations: [],
+    });
+    expect(parsed.recommended_menus).toEqual([]);
+    const mixed = RestAreaFoodSchema.parse({
+      ...food,
+      menus: [...food.menus, { name: '안내', price: 0 }],
+      menu_recommendations: [
+        { name: '안내', matched: true },
+        { name: '쌀도넛', matched: false },
+        { name: '우동', matched: true },
+      ],
+    });
+    expect(getRecommendedMenuNames(mixed)).toEqual(['우동']);
+    expect(getUnmatchedMenuNames(mixed)).toEqual(['쌀도넛']);
+    expect(getUnmatchedMenuNames({ ...mixed, menus: [] })).toEqual([]);
+  });
+
+  it('0원 안내만 있으면 원본을 남기고 미확인 추천까지 비운다', () => {
+    const raw = {
+      ...food,
+      menu_count: 1,
+      menus: [{ name: '매장 안내', price: 0, tags: [] }],
+      menu_recommendations: [
+        { name: '군밤', matched: false },
+        { name: '매장 안내', matched: true },
+      ],
+      recommended_menus: ['매장 안내'],
+    };
+    const direct = { ...RestAreaFoodSchema.parse(food), ...raw };
+    expect(getUnmatchedMenuNames(direct)).toEqual([]);
+    expect(getRecommendedMenuNames(direct)).toEqual([]);
+    const parsed = RestAreaFoodSchema.parse(raw);
+    expect(parsed.menus).toEqual(raw.menus);
+    expect(parsed.menu_recommendations).toEqual([]);
+    expect(parsed.recommended_menus).toEqual([]);
+  });
+
+  it('NFC로 안내와 판매명을 대조하고 같은 이름의 판매 행 표기를 보존한다', () => {
+    const official = '우동'.normalize('NFD');
+    const menus = [
+      { name: '매장 안내', price: 0, tags: [] },
+      { name: '우동', price: 0, tags: [] },
+      { name: official, price: null, tags: [] },
+    ];
+    const direct = {
+      ...RestAreaFoodSchema.parse(food),
+      menus,
+      menu_recommendations: [
+        { name: '매장 안내'.normalize('NFD'), matched: false },
+        { name: '우동', matched: false },
+        { name: '우동', matched: true },
+      ],
+    };
+    expect(getUnmatchedMenuNames(direct)).toEqual([]);
+    expect(getRecommendedMenuNames(direct)).toEqual([official]);
+    expect(RestAreaFoodSchema.parse(direct).menu_recommendations).toEqual([
+      { name: official, matched: true },
+    ]);
+    const legacy = RestAreaFoodSchema.parse({
+      ...food,
+      menus,
+      recommended_menus: ['우동', official, '매장 안내'.normalize('NFD')],
+    });
+    expect(legacy.recommended_menus).toEqual([official]);
+  });
+
+  it('한글 조합 방식이 다른 중복 추천은 첫 순서에 한 번만 남긴다', () => {
+    const parsed = RestAreaFoodSchema.parse({
+      ...food,
+      menu_recommendations: [
+        { name: '군밤', matched: false },
+        { name: '군밤'.normalize('NFD'), matched: false },
+        { name: '국밥'.normalize('NFD'), matched: true },
+      ],
+    });
+    expect(parsed.menu_recommendations).toEqual([
+      { name: '군밤', matched: false },
+      { name: '국밥', matched: true },
+    ]);
+    expect(getUnmatchedMenuNames(parsed)).toEqual(['군밤']);
+    expect(parsed.recommended_menus).toEqual(['국밥']);
   });
 
   it('기존 응답은 빈 추천 목록으로 읽고 세 개를 넘는 응답은 거부한다', () => {

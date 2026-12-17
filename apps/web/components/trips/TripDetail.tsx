@@ -548,6 +548,7 @@ function useTripDetailModel({ tripId }: TripDetailProps) {
   const [realtimeCloseInfo, setRealtimeCloseInfo] = useState<TripRealtimeCloseInfo | null>(null);
   const [presence, setPresence] = useState<Map<string, PresenceEntry>>(() => new Map());
   const [selectedDayIndex, setSelectedDayIndex] = useState<number | null>(null);
+  const [previewPoiId, setPreviewPoiId] = useState<string | null>(null);
   const [selectedPoiId, setSelectedPoiId] = useState<string | null>(null);
   // 장소를 고를 때마다 늘린다 — 같은 장소를 다시 골라도 지도가 그 장소를 다시 가운데로 가져온다.
   const [poiFocusRequest, setPoiFocusRequest] = useState(0);
@@ -798,7 +799,8 @@ function useTripDetailModel({ tripId }: TripDetailProps) {
     });
   };
 
-  const handleSelectPoi = (poiId: string | null) => {
+  const handleSelectPoi = (poiId: string | null, preview = false) => {
+    setPreviewPoiId(preview ? poiId : null);
     if (poiId == null) {
       setSelectedPoiId(null);
       return;
@@ -1066,6 +1068,7 @@ function useTripDetailModel({ tripId }: TripDetailProps) {
           currency: 'KRW',
         });
         setSelectedDayIndex(selectedDay.day_index);
+        setPreviewPoiId(null);
         setSelectedPoiId(created.attachment_id);
         return created;
       },
@@ -1529,6 +1532,7 @@ function useTripDetailModel({ tripId }: TripDetailProps) {
     mutationError,
     weatherCardsByPoiId,
     poiFocusRequest,
+    previewPoiId,
     mobilePanelExpanded,
     setMobilePanelExpanded,
     onlinePresence,
@@ -1551,7 +1555,14 @@ function useTripDetailModel({ tripId }: TripDetailProps) {
     setEditingPoiId,
     setManualPoiCoord,
     setManualPoiError,
-    setMobilePanelOpen,
+    toggleMobilePanel: () => {
+      if (previewPoiId != null) handleSelectPoi(null);
+      setMobilePanelOpen((open) => !open);
+    },
+    closeMobilePanel: () => {
+      setMobilePanelOpen(false);
+      setMobilePanelExpanded(false);
+    },
     setPanelScrollElement,
     setPanelScrollFocused,
     showRealtimeBackoffNotice,
@@ -1626,6 +1637,7 @@ function TripDetailView2({ viewModel }: { viewModel: TripDetailView2Model }) {
             // min-h-[calc(100svh-4rem)]는 lg 미만(SSR 첫 페인트)에만 의미가 있다.
             '-mx-4 -my-6 flex min-h-[calc(100svh-4rem)] flex-col bg-surface-soft md:-mx-6 md:-my-8 lg:min-h-0 lg:flex-1'
       }
+      data-map-popup-boundary=""
       data-testid="trip-detail-shell"
     >
       {mobileWebLayout ? (
@@ -1721,6 +1733,8 @@ function TripDetailSection2_0({ viewModel }: { viewModel: TripDetailView2Model }
     handleMarkerContextMenu,
     handleSelectPoi,
     handleViewportBboxChange,
+    mobilePanelOpen,
+    closeMobilePanel,
     mapPoints,
     mobileWebLayout,
     plannedFeatureIds,
@@ -1731,10 +1745,9 @@ function TripDetailSection2_0({ viewModel }: { viewModel: TripDetailView2Model }
     visibleLayerCount,
     weatherCardsByPoiId,
     poiFocusRequest,
+    previewPoiId,
   } = viewModel;
-  const selectedPoint = selectedPoi
-    ? (mapPoints.find((point) => point.poiId === selectedPoi.poi_id) ?? null)
-    : null;
+  const preview = selectedPoi && previewPoiId === selectedPoi.poi_id ? selectedPoi : null;
   return (
     <section
       id="trip-map-canvas"
@@ -1781,40 +1794,15 @@ function TripDetailSection2_0({ viewModel }: { viewModel: TripDetailView2Model }
         onAddFeature={handleAddFeature}
         onCreatePoiAtCoordinate={handleCreatePoiAtCoordinate}
         showNavigationControls={!mobileWebLayout}
+        onPreviewPoi={(id) => handleSelectPoi(id, true)}
+        mobilePanelOpen={mobileWebLayout && mobilePanelOpen}
+        onPreviewFeature={mobileWebLayout ? closeMobilePanel : undefined}
+        poiPreview={preview}
         showSelectedPoiPopup={false}
         className="h-full"
         chrome="flush"
       />
-      {selectedPoi && (
-        // 마커(또는 목록 행)를 고르면 장소 정보 패널 — 데스크톱은 지도 오른쪽 위, 모바일은 지도 아래쪽.
-        // 모바일 패널은 지도 맞춤의 아래 영역(`data-map-fit-bottom`)이다 — 목록에서 고른 장소를 가운데로 옮길 때
-        // 패널 위로 보이는 지도의 가운데에 둔다(패널 밑에 숨지 않게).
-        <div
-          className={
-            mobileWebLayout
-              ? 'absolute inset-x-2 bottom-16 z-10 flex max-h-[55%] flex-col'
-              : // 오른쪽 위 확대/축소 컨트롤 아래에 둔다(컨트롤을 가리지 않게). 왼쪽 위 칩 줄(아래 끝 112px)이 좁은 창에서
-                // 이 열까지 닿아도 맞닿지 않게 그보다 16px 아래에서 시작한다.
-                'absolute right-3 top-32 z-10 flex max-h-[calc(100%-9rem)] w-[min(360px,calc(100%-1.5rem))] flex-col md:right-4'
-          }
-          data-map-fit-bottom={mobileWebLayout ? '' : undefined}
-          // 모바일: "내 위치" 버튼이 이 패널 위로 올라간다(가려지지 않게, `useLiftAboveObstacle`).
-          data-map-location-avoid={mobileWebLayout ? '' : undefined}
-        >
-          <PlaceInfoPanel
-            key={selectedPoi.poi_id}
-            tripId={tripId}
-            poi={selectedPoi}
-            coord={
-              selectedPoint
-                ? { lon: selectedPoint.lon, lat: selectedPoint.lat }
-                : extractCoord(selectedPoi.feature)
-            }
-            onClose={() => handleSelectPoi(null)}
-            className="min-h-0 overflow-y-auto"
-          />
-        </div>
-      )}
+      {!preview && <TripMapPlaceInfo viewModel={viewModel} />}
       <div
         data-testid="trip-map-stats"
         data-map-fit-bottom=""
@@ -1845,6 +1833,42 @@ function TripDetailSection2_0({ viewModel }: { viewModel: TripDetailView2Model }
   );
 }
 
+function TripMapPlaceInfo({ viewModel }: { viewModel: TripDetailView2Model }) {
+  const { selectedPoi, mapPoints, mobileWebLayout, tripId, handleSelectPoi } = viewModel;
+  if (!selectedPoi) return null;
+  const selectedPoint = mapPoints.find((point) => point.poiId === selectedPoi.poi_id);
+  return (
+    // 상세보기 또는 목록 행을 고르면 장소 정보 패널 — 데스크톱은 지도 오른쪽 위, 모바일은 지도 아래쪽.
+    // 모바일 패널은 지도 맞춤의 아래 영역(`data-map-fit-bottom`)이다 — 목록에서 고른 장소를 가운데로 옮길 때
+    // 패널 위로 보이는 지도의 가운데에 둔다(패널 밑에 숨지 않게).
+    <div
+      className={
+        mobileWebLayout
+          ? 'absolute inset-x-2 bottom-16 z-10 flex max-h-[55%] flex-col'
+          : // 오른쪽 위 확대/축소 컨트롤 아래에 둔다(컨트롤을 가리지 않게). 왼쪽 위 칩 줄(아래 끝 112px)이 좁은 창에서
+            // 이 열까지 닿아도 맞닿지 않게 그보다 16px 아래에서 시작한다.
+            'absolute right-3 top-32 z-10 flex max-h-[calc(100%-9rem)] w-[min(360px,calc(100%-1.5rem))] flex-col md:right-4'
+      }
+      data-map-fit-bottom={mobileWebLayout ? '' : undefined}
+      // 모바일: "내 위치" 버튼이 이 패널 위로 올라간다(가려지지 않게, `useLiftAboveObstacle`).
+      data-map-location-avoid={mobileWebLayout ? '' : undefined}
+    >
+      <PlaceInfoPanel
+        key={selectedPoi.poi_id}
+        tripId={tripId}
+        poi={selectedPoi}
+        coord={
+          selectedPoint
+            ? { lon: selectedPoint.lon, lat: selectedPoint.lat }
+            : extractCoord(selectedPoi.feature)
+        }
+        onClose={() => handleSelectPoi(null)}
+        className="min-h-0 overflow-y-auto"
+      />
+    </div>
+  );
+}
+
 function TripDetailView2Part0({ viewModel }: { viewModel: TripDetailView2Model }) {
   const {
     trip,
@@ -1852,7 +1876,7 @@ function TripDetailView2Part0({ viewModel }: { viewModel: TripDetailView2Model }
     totalPoiCount,
     tripId,
     realtimeStatus,
-    setMobilePanelOpen,
+    toggleMobilePanel,
     mobilePanelOpen,
     showRealtimeBackoffNotice,
     addDayDisabledReason,
@@ -1861,6 +1885,7 @@ function TripDetailView2Part0({ viewModel }: { viewModel: TripDetailView2Model }
     <header
       className="pointer-events-none absolute left-2 right-2 top-2 z-40 space-y-2"
       aria-label="여행 작업 패널"
+      data-map-popup-header=""
       data-testid="trip-top-panel"
     >
       <div className="pointer-events-auto flex h-12 items-center gap-1.5 rounded-sm border border-hairline bg-canvas/95 p-1.5 shadow-card backdrop-blur">
@@ -1889,7 +1914,7 @@ function TripDetailView2Part0({ viewModel }: { viewModel: TripDetailView2Model }
         )}
         <button
           type="button"
-          onClick={() => setMobilePanelOpen((open) => !open)}
+          onClick={toggleMobilePanel}
           aria-controls="trip-detail-panel"
           aria-expanded={mobilePanelOpen}
           aria-label={mobilePanelOpen ? '패널 닫기' : '패널 열기'}
@@ -2225,6 +2250,7 @@ function TripDesktopHeader({ viewModel }: { viewModel: TripDetailView2Model }) {
     <header
       className="z-20 border-b border-hairline bg-canvas"
       aria-label="여행 작업 패널"
+      data-map-popup-header=""
       data-testid="trip-top-panel"
     >
       <TripDetailView2Part1 viewModel={viewModel} />

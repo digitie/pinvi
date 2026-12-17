@@ -523,10 +523,11 @@ def _food(layer: TransportLayer, data: Mapping[str, Any]) -> RestAreaFood | None
     # 휴게소 상세는 먹거리와 같은 상태 ID를 쓴다. 주유소 ID는 연결된 휴게소 ID와 다르다.
     if (
         layer == "rest_area"
-        and food.recommended_menus
+        and food.menu_recommendations
         and raw.get("feature_id") != data["item"]["feature_id"]
     ):
         food.recommended_menus = []
+        food.menu_recommendations = []
     if layer == "fuel_station":
         # Map 계약상 필수 거리다. 없거나 이상하면 어느 휴게소의 먹거리인지 보증할 수 없어 버린다.
         if (

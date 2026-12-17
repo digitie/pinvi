@@ -51,12 +51,13 @@
 - 마커 스타일: 항목마다 `marker_icon`(maki)·`marker_color`(P-xx)가 온다. PinVi 팔레트(`resolveMarkerStyle`)가
   그대로 해석한다.
 
-### 2.1. 방향별 추천 메뉴 전달 (2026-12-16)
+### 2.1. 방향별 추천 메뉴 전달 (2026-12-17)
 
-로그인한 사용자가 보는 휴게소·연결 주유소 상세에서 기존 Map 서비스 권한으로 받은 먹거리만 사용한다.
-두 경로의 `RestAreaFoodState.recommended_menus`를 같은 블록의 판매 목록과 대조하고 PinVi API와
-공용 스키마에서 순서·상한·누락 호환을 검증한다. 별도 검색, 추가 요청, 화면 변경은 없다.
-권한이 없을 때 Map을 호출하지 않는지와 두 상세의 응답 구조는 모의 HTTP 및 고정 명세로 확인한다.
+로그인한 사용자의 휴게소·연결 주유소 상세에서 기존 Map 서비스 권한으로 받은 먹거리를 사용한다.
+Map #1678의 `RestAreaFoodState.menu_recommendations`는 일치·미일치 음식을 합쳐 최대 세 건이다.
+기존 `recommended_menus`에는 일치한 이름만 남는다. [교통 API 상세](../api/transport.md)의
+누락 호환 규칙과 두 상세의 순서·상한·항목 형식을 고정 명세와 모의 HTTP 응답으로 확인한다.
+추가 검색이나 Transport 직접 호출은 없다.
 
 ## 3. 결정
 

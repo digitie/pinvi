@@ -275,6 +275,34 @@ describe('TripMapView 맞춤 배선', () => {
   });
 });
 
+it('마커 재탭만 확대에서 제외하고 빈 지도와 꺼진 확대 설정은 유지한다', () => {
+  const zoom = { isEnabled: vi.fn(() => true), disable: vi.fn(), enable: vi.fn() };
+  const map = { ...fakeMap({ x: 300, y: 300 }), doubleClickZoom: zoom };
+  h.map = map;
+  const view = render(<TripMapView points={POINTS} />);
+  const end = map.on.mock.calls.find(([name]) => name === 'touchend')![1];
+  const doubleClick = map.on.mock.calls.find(([name]) => name === 'dblclick')![1];
+  const marker = document.createElement('div');
+  marker.className = 'trip-map-marker';
+  const dot = marker.appendChild(document.createElement('span'));
+  const tap = { originalEvent: { target: dot, touches: [] } };
+  const preventDefault = vi.fn();
+  end({ originalEvent: { target: map.getCanvas(), touches: [] } });
+  doubleClick({ originalEvent: { target: map.getCanvas() }, preventDefault });
+  expect(preventDefault).not.toHaveBeenCalled();
+  expect(zoom.disable).not.toHaveBeenCalled();
+  doubleClick({ ...tap, preventDefault });
+  expect(preventDefault).toHaveBeenCalledOnce();
+  end(tap);
+  zoom.isEnabled.mockReturnValue(false);
+  end(tap);
+  expect(zoom.disable).toHaveBeenCalledOnce();
+  expect(zoom.enable).toHaveBeenCalledOnce();
+  view.unmount();
+  expect(map.off).toHaveBeenCalledWith('touchend', end);
+  expect(map.off).toHaveBeenCalledWith('dblclick', doubleClick);
+});
+
 it('제어된 POI popup이 native로 닫히면 선택 해제를 소유자에게 전달한다(데스크톱)', () => {
   h.mobile = false;
   h.map = fakeMap({ x: 300, y: 300 });
@@ -409,6 +437,18 @@ describe('TripMapView와 내 위치 따라가기(2026-11-28 "dmz 자생" 보고 
     h.following = false;
     view.rerender(<TripMapView points={[POINTS[1]!, POINTS[0]!]} transportLayers overlayTopLeft={overlay} />);
     expect(map.fitBounds.mock.calls.length).toBeGreaterThan(fitted);
+  });
+
+  it('모바일 마커 미리보기는 첫 측위가 시점을 바꾸지 않게 알리고 지도를 옮기지 않는다', () => {
+    const map = fakeMap({ x: 300, y: 300 });
+    h.map = map;
+    const view = render(<TripMapView points={POINTS} />);
+    map.flyTo.mockClear();
+    const preview = { poi_id: 'north', feature_id: null };
+    view.rerender(<TripMapView points={POINTS} selectedPoiId="north" poiPreview={preview} />);
+    view.rerender(<TripMapView points={[...POINTS]} selectedPoiId="north" poiPreview={preview} />);
+    expect(h.notifyUserMove).toHaveBeenCalledTimes(1);
+    expect(map.flyTo).not.toHaveBeenCalled();
   });
 
   it('목록에서 장소를 고르면 알리고 옮긴다 — 같은 선택에서 목록만 다시 받으면 따라가는 동안 옮기지 않는다', () => {

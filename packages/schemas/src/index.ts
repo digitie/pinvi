@@ -895,6 +895,8 @@ export {
   FuelPriceSchema,
   FuelStationItemSchema,
   HighwayIncidentItemSchema,
+  getRecommendedMenuNames,
+  getUnmatchedMenuNames,
   RestAreaFoodSchema,
   RestAreaFuelPricesSchema,
   RestAreaItemSchema,

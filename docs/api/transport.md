@@ -96,12 +96,18 @@ Map의 `food_freshness`(데이터셋 신선도)는 싣지 않는다 — 화면�
 갱신일(`menu_updated_on`)을 직접 보인다(Map 적재가 8일 넘게 멈추면 `stale`이지만 메뉴는 천천히 바뀌어 같은 값을 보인다).
 404 `TRANSPORT_FEATURE_NOT_FOUND`, 503 `TRANSPORT_UNAVAILABLE`.
 
-먹거리 블록이 있으면 `data.food.recommended_menus`는 추천 순서대로 메뉴명만 담은 문자열 배열이다.
-휴게소는 Map의 `data.food`, 연결 주유소는 `data.rest_area_food.rest_area`에서 읽는다.
-같은 방향의 현재 판매 목록(`menus[].name`)과 정확히 일치하는 이름을 첫 등장 순으로 최대 3개까지 남긴다.
-추천이나 판매 목록이 없거나 휴게소 상세와 먹거리의 상태 ID가 다르면 `[]`이다. 예전 응답에서 필드가
-빠져 있어도 공용 스키마는 `[]`로 읽는다. 도로공사 `is_recommended`에서 온 `recommended` 태그는
-추천명과 독립적이다. 대표·계절 메뉴로 추천을 보충하지 않는다.
+휴게소는 Map의 `data.food`, 자동 연결 주유소는 `data.rest_area_food.rest_area`에서 읽는다.
+Pinvi는 두 경로 모두 `data.food.menu_recommendations`에 추천 순서대로 최대 세 건을 담는다.
+각 항목은 음식명 `name`과 공식 판매 목록 일치 여부 `matched`로 구성된다.
+
+- `matched=true`이면 같은 방향의 현재 판매 메뉴명과 일치한다. 가격이 0원인 매장 안내는 제외한다.
+- `matched=false`이면 판매 여부를 확인할 수 없다. 웹과 모바일에서 가격 없는 별도 목록에 표시하며
+  판매 목록과 기존 `recommended_menus`에 넣지 않는다.
+- `recommended_menus`에는 일치한 이름만 순서대로 담는다. Map 응답에 새 키가 없을 때만
+  기존 추천명을 일치 후보로 읽는다. 공식 목록에서 사라진 이름은 미확인으로 바꾸지 않는다.
+  새 배열이 비어 있으면 예전 추천명으로 채우지 않는다.
+- 판매 목록이 없거나 휴게소 상태 ID가 맞지 않으면 두 추천 배열은 비어 있다.
+  도로공사 `recommended` 태그와 대표·계절 메뉴는 추천 목록을 결정하지 않는다.
 
 `feature_id`는 Map `make_feature_id` 값이다 — POI의 `feature_id`(Map PG UUID)가 아니므로 `/features/{id}`·POI 추가에 쓰지 않는다.
 

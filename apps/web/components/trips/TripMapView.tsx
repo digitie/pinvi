@@ -41,7 +41,7 @@ import {
 import { useClusterZoomAnnouncement } from '@/lib/useClusterZoomAnnouncement';
 import { useFeatureDetailCard, type EnrichmentProvider } from '@/lib/useFeatureDetailCard';
 import { useFeatureWeather } from '@/lib/useFeatureWeather';
-import { useCloseOnMapDrag } from '@/lib/useCloseOnMapDrag';
+import { bindMarkerTap } from '@/lib/markerTap';
 import { usePopupClearOfOverlays } from '@/lib/popupClearance';
 import { MakiIcon } from '@/components/map/MakiIcon';
 import { MyLocationControl, useMyLocationControl } from '@/components/map/MyLocationControl';
@@ -161,6 +161,10 @@ export interface TripMapViewProps {
   hiddenFeatureIds?: ReadonlySet<string>;
   canAddFeature?: boolean;
   onSelectPoi?: (poiId: string | null) => void;
+  onPreviewPoi?: (poiId: string) => void;
+  mobilePanelOpen?: boolean;
+  onPreviewFeature?: () => void;
+  poiPreview?: { poi_id: string; feature_id: string | null } | null;
   onMarkerContextMenu?: (poiId: string) => void;
   onAddFeature?: (feature: FeatureSummary) => void;
   onCreatePoiAtCoordinate?: (coord: { lon: number; lat: number }) => void;
@@ -219,6 +223,35 @@ export function TripMapView(...args: Parameters<typeof useTripMapViewModel>) {
   return null;
 }
 
+function useTripFeatureSelection({
+  selectedPoiId,
+  mobilePanelOpen,
+  hiddenFeatureIds,
+}: Pick<TripMapViewProps, 'selectedPoiId' | 'mobilePanelOpen' | 'hiddenFeatureIds'>) {
+  const [selectedFeature, setSelectedFeature] = useState<FeatureSummary | null>(null);
+
+  // 여행 장소를 고르면 지도 feature 선택(팝업)을 닫는다 — 두 팝업이 함께 뜨지 않게.
+  const [previousSelectedPoiId, setPreviousSelectedPoiId] = useState(selectedPoiId);
+  if (previousSelectedPoiId !== selectedPoiId) {
+    setPreviousSelectedPoiId(selectedPoiId);
+    if (selectedPoiId != null && selectedFeature) setSelectedFeature(null);
+  }
+
+  // 패널을 다시 열면 그 뒤에 남은 주변 장소를 해제한다. 지도 이동은 선택을 바꾸지 않는다.
+  if (mobilePanelOpen && selectedFeature) setSelectedFeature(null);
+
+  // hiddenFeatureIds가 바뀌어 현재 선택된 feature가 숨겨지면 선택을 해제한다.
+  const [prevHiddenFeatureIds, setPrevHiddenFeatureIds] = useState(hiddenFeatureIds);
+  if (hiddenFeatureIds !== prevHiddenFeatureIds) {
+    setPrevHiddenFeatureIds(hiddenFeatureIds);
+    if (selectedFeature && hiddenFeatureIds?.has(selectedFeature.feature_id)) {
+      setSelectedFeature(null);
+    }
+  }
+
+  return { selectedFeature, setSelectedFeature };
+}
+
 function useTripMapViewModel({
   apiKey = '',
   points,
@@ -227,6 +260,10 @@ function useTripMapViewModel({
   hiddenFeatureIds,
   canAddFeature = true,
   onSelectPoi,
+  onPreviewPoi,
+  mobilePanelOpen,
+  onPreviewFeature,
+  poiPreview,
   onMarkerContextMenu,
   onAddFeature,
   onCreatePoiAtCoordinate,
@@ -270,7 +307,11 @@ function useTripMapViewModel({
   const longPressCreatedAtRef = useRef(0);
   const [features, setFeatures] = useState<FeatureSummary[]>([]);
   const [featureClusters, setFeatureClusters] = useState<FeatureCluster[]>([]);
-  const [selectedFeature, setSelectedFeature] = useState<FeatureSummary | null>(null);
+  const { selectedFeature, setSelectedFeature } = useTripFeatureSelection({
+    selectedPoiId,
+    mobilePanelOpen,
+    hiddenFeatureIds,
+  });
   // F5: feature 상세 풀스크린 모달(weather 제외).
   const [detailFeatureId, setDetailFeatureId] = useState<string | null>(null);
   const mobileLayout = useMobileWebLayout();
@@ -316,20 +357,11 @@ function useTripMapViewModel({
   // 마지막으로 보낸(또는 받은) 조회의 키(zoom·bbox·실효 쿼리). 같은 화면·같은 칩이면 다시 부르지 않는다 — 맞춤이 낸
   // moveend·zoomend가 같은 범위를 거듭 부르거나, 오버레이 크기 변화가 조회를 되풀이하지 않게.
   const lastFeatureKeyRef = useRef<string | null>(null);
-  // 여행 장소를 고르면 지도 feature 선택(팝업)을 닫는다 — 두 팝업이 함께 뜨지 않게.
-  const [previousSelectedPoiId, setPreviousSelectedPoiId] = useState(selectedPoiId);
-  if (previousSelectedPoiId !== selectedPoiId) {
-    setPreviousSelectedPoiId(selectedPoiId);
-    if (selectedPoiId != null && selectedFeature) setSelectedFeature(null);
-  }
-
-  // flush = 여행 상세 지도 열. 데스크톱(lg)은 창 높이에 고정된 열을 그대로 채운다 — 고정 최소 높이가 남으면
-  // 짧은 창에서 지도가 열 밖으로 넘쳐 아래쪽 핀이 fold 아래에 그려진다(#704).
-  // 지도·fallback·로딩 상자 공통 최소 높이 — flush는 lg에서 열 높이를 그대로 따른다.
-  const mapMinHeightClassName = chrome === 'flush' ? 'min-h-[360px] lg:min-h-0' : 'min-h-[360px]';
+  // 여행 상세 지도는 가로로 돌린 휴대폰에서도 실제 열 높이를 따른다.
+  const mapMinHeightClassName = chrome === 'flush' ? 'min-h-0' : 'min-h-[360px]';
   const surfaceClassName =
     chrome === 'flush'
-      ? 'relative h-full min-h-[420px] overflow-hidden bg-canvas lg:min-h-0'
+      ? 'relative h-full min-h-0 overflow-hidden bg-canvas'
       : 'relative h-full min-h-[420px] overflow-hidden rounded-sm border border-hairline bg-canvas';
 
   const fetchFeaturesInBounds = useCallback(
@@ -551,6 +583,7 @@ function useTripMapViewModel({
       const markUserMove = (event: { originalEvent?: unknown }) => {
         if (event.originalEvent) userMovedRef.current = true;
       };
+      const unbindTap = bindMarkerTap(map);
       map.on('movestart', markUserMove);
       fitToPoints(map);
       const stack = overlayStackRef.current;
@@ -606,6 +639,7 @@ function useTripMapViewModel({
       fitCleanupRef.current = () => {
         observer?.disconnect();
         mutations?.disconnect();
+        unbindTap();
         map.off('movestart', markUserMove);
       };
       scheduleFeatureFetch(map);
@@ -650,7 +684,7 @@ function useTripMapViewModel({
       if (featureDebounceRef.current) clearTimeout(featureDebounceRef.current);
       void fetchFeaturesInBounds(map);
     },
-    [fetchFeaturesInBounds, showFeatures],
+    [fetchFeaturesInBounds, showFeatures, setSelectedFeature],
   );
   /** 오류 줄의 "다시 불러오기" — 같은 범위라도 다시 부른다. */
   const retryFeatures = useCallback(() => {
@@ -749,7 +783,7 @@ function useTripMapViewModel({
       );
       map.flyTo({ center: lngLat, zoom: clusterFlyZoom(map.getZoom(), expansionZoom) });
     },
-    [beginClusterZoom, notifyUserMove, showFeatures],
+    [beginClusterZoom, notifyUserMove, showFeatures, setSelectedFeature],
   );
 
   const selected = useMemo(
@@ -760,18 +794,10 @@ function useTripMapViewModel({
     ? featureResolutionNotice(selected.featureResolutionState)
     : null;
 
-  // hiddenFeatureIds가 바뀌어 현재 선택된 feature가 숨겨지면 선택을 해제한다.
-  const [prevHiddenFeatureIds, setPrevHiddenFeatureIds] = useState(hiddenFeatureIds);
-  if (hiddenFeatureIds !== prevHiddenFeatureIds) {
-    setPrevHiddenFeatureIds(hiddenFeatureIds);
-    if (selectedFeature && hiddenFeatureIds?.has(selectedFeature.feature_id)) {
-      setSelectedFeature(null);
-    }
-  }
-
   // 외부에서 POI 를 선택하면 해당 위치로 이동. 고른 장소·포커스 요청이 그대로인 재실행(장소 목록을 다시 받아
   // `selected` 참조만 바뀜, 일자를 숨겼다 다시 보여 고른 장소가 지도 목록에서 잠깐 빠졌다 돌아옴)은 사용자 선택이
   // 아니므로 따라가는 중이면 옮기지 않는다. 사용자 선택은 **선택 id(`selectedPoiId`)·포커스 요청**으로만 가른다.
+  const previewing = mobileLayout && poiPreview?.poi_id === selectedPoiId;
   const lastFocusRef = useRef<{ poiId: string; focusRequest: number } | null>(null);
   useEffect(() => {
     // 사용자가 선택을 풀면 잊는다 — 같은 장소를 다시 고르는 것도 고른 이동이다. 목록 가시성 때문에 `selected`가
@@ -787,6 +813,8 @@ function useTripMapViewModel({
       else if (isFollowing()) return;
       // 사용자가 고른 장소로 가는 이동 — 늦게 나타난 교통 패널의 재맞춤이 되돌리지 않게.
       userMovedRef.current = true;
+      // 측위 대기 중에도 선택 의도를 알리되 미리보기는 이동한 지도를 유지한다.
+      if (previewing) return;
       const map = mapRef.current;
       const container = map.getContainer().getBoundingClientRect();
       const stack = overlayStackRef.current;
@@ -807,7 +835,7 @@ function useTripMapViewModel({
         offset: [0, (padding.top - padding.bottom) / 2],
       });
     }
-  }, [selected, focusRequest, notifyUserMove, isFollowing]);
+  }, [selected, focusRequest, notifyUserMove, isFollowing, previewing]);
 
   const coordFromClientPoint = useCallback((clientX: number, clientY: number) => {
     const map = mapRef.current;
@@ -884,9 +912,10 @@ function useTripMapViewModel({
   const openTransportDetail = useCallback(
     (target: TransportDetailTarget) => {
       setSelectedFeature(null);
+      if (poiPreview) onSelectPoi?.(null);
       openTransportDetailRaw(target);
     },
-    [openTransportDetailRaw],
+    [openTransportDetailRaw, onSelectPoi, poiPreview, setSelectedFeature],
   );
 
   return {
@@ -914,6 +943,9 @@ function useTripMapViewModel({
     onCreatePoiAtCoordinate,
     onMarkerContextMenu,
     onSelectPoi,
+    onPreviewPoi,
+    onPreviewFeature,
+    poiPreview,
     openCoordinatePoiDialog,
     overlayStackRef,
     overlayTopLeft,
@@ -981,6 +1013,8 @@ function TripMapViewView0({ viewModel }: { viewModel: TripMapViewView0Model }) {
     onCreatePoiAtCoordinate,
     onMarkerContextMenu,
     onSelectPoi,
+    onPreviewPoi,
+    onPreviewFeature,
     openCoordinatePoiDialog,
     openTransportDetail,
     overlayTopLeft,
@@ -1003,6 +1037,9 @@ function TripMapViewView0({ viewModel }: { viewModel: TripMapViewView0Model }) {
     (p) => p.feature.name,
     (p) => {
       onSelectPoi?.(null);
+      onPreviewFeature?.();
+      myLocation.notifyUserMove();
+      userMovedRef.current = true;
       setSelectedFeature(p.feature);
     },
   );
@@ -1111,7 +1148,8 @@ function TripMapViewView0({ viewModel }: { viewModel: TripMapViewView0Model }) {
                   interactionId={'poi:' + marker.point.poiId}
                   onClick={() => {
                     setSelectedFeature(null);
-                    onSelectPoi?.(marker.point.poiId);
+                    if (onPreviewPoi) onPreviewPoi(marker.point.poiId);
+                    else onSelectPoi?.(marker.point.poiId);
                   }}
                   onContextMenu={(event) => {
                     event.preventDefault();
@@ -1369,12 +1407,13 @@ function TripMapViewView0Part2({
     canAddFeature,
     onAddFeature,
     getMap,
-    mobileLayout,
   } = viewModel;
   if (selectedFeature == null || selectedFeature.coord == null) return null;
   return (
     <TripMapFeaturePopup
       key={selectedFeature.feature_id}
+      title={selectedFeature.name}
+      featureId={selectedFeature.kind === 'weather' ? null : selectedFeature.feature_id}
       feature={selectedFeature}
       lngLat={[selectedFeature.coord.lon, selectedFeature.coord.lat]}
       onClose={() => setSelectedFeature(null)}
@@ -1382,7 +1421,6 @@ function TripMapViewView0Part2({
       canAdd={canAddFeature}
       getMap={getMap}
       overlayRoot={overlayRoot}
-      mobile={mobileLayout}
       onAdd={() => {
         onAddFeature?.(selectedFeature);
         setSelectedFeature(null);
@@ -1395,9 +1433,13 @@ function TripMapViewView0Part2({
  * 주변 feature 팝업 — 상세 미리보기 카드(`FeaturePopupCard`). 상세·날씨는 팝업이 뜰 때 따로 읽는다(느린 날씨가
  * 상세를 기다리게 하지 않는다). 상세는 weather feature 말고 모두, 날씨는 장소(place)만 읽는다 — 길·행사·공지의
  * 날씨 한 줄은 뜻이 없다(적대 리뷰 B2). 둘 다 5분 캐시라 같은 장소를 다시 열어도 다시 받지 않는다. 팝업이
- * 검색·교통 패널을 덮으면 지도가 비켜 서고(탐색 지도와 같은 `usePopupClearOfOverlays`), 모바일은 지도를 끌면 닫힌다.
+ * 검색·교통 패널을 덮으면 모바일은 카드만, 데스크톱은 지도가 비켜 서고(탐색 지도와 같은 `usePopupClearOfOverlays`), 지도 이동은 선택을 유지한다.
  */
 function TripMapFeaturePopup({
+  title,
+  featureId: detailId,
+  savedKind,
+  notice,
   feature,
   lngLat,
   onClose,
@@ -1406,24 +1448,25 @@ function TripMapFeaturePopup({
   onAdd,
   getMap,
   overlayRoot,
-  mobile,
 }: {
-  feature: FeatureSummary;
+  title: string;
+  featureId: string | null;
+  notice?: string | null;
+  savedKind?: string | null;
+  feature?: FeatureSummary;
   lngLat: [number, number];
   onClose: () => void;
   onOpenDetail: () => void;
-  canAdd: boolean | undefined;
-  onAdd: () => void;
+  canAdd?: boolean;
+  onAdd?: () => void;
   getMap: () => MapLibreMap | null;
   overlayRoot: HTMLElement | null;
-  mobile: boolean;
 }) {
-  const detailId = feature.kind === 'weather' ? null : feature.feature_id;
   const { card, loading, error } = useFeatureDetailCard(detailId, NO_ENRICHMENT, { cache: true });
-  const weather = useFeatureWeather(feature.kind === 'place' ? feature.feature_id : null);
+  const weather = useFeatureWeather((feature?.kind ?? savedKind) === 'place' ? detailId : null);
   const [content, setContent] = useState<HTMLDivElement | null>(null);
-  usePopupClearOfOverlays(getMap, content, overlayRoot);
-  useCloseOnMapDrag(getMap, mobile, onClose);
+  const mobileLayout = useMobileWebLayout();
+  usePopupClearOfOverlays(getMap, content, overlayRoot, mobileLayout ? lngLat : undefined);
   return (
     <Popup
       lngLat={lngLat}
@@ -1435,15 +1478,16 @@ function TripMapFeaturePopup({
       <div ref={setContent}>
         <FeaturePopupCard
           testId="trip-map"
-          name={feature.name}
-          categoryLabel={feature.category_label}
-          extraLine={feature.kind === 'route' ? routeSummaryLine(feature.route) : null}
+          name={title}
+          savedTitle={feature ? undefined : title}
+          categoryLabel={feature?.category_label}
+          extraLine={feature?.kind === 'route' ? routeSummaryLine(feature.route) : notice}
           card={card}
           loading={loading}
           error={error}
           weather={weather}
           onClose={onClose}
-          onOpenDetail={detailId ? onOpenDetail : undefined}
+          onOpenDetail={detailId || !feature ? onOpenDetail : undefined}
           onAdd={onAdd}
           addDisabled={!canAdd}
         />
@@ -1529,6 +1573,20 @@ function TripMapPopups({
     showSelectedPoiPopup && selected != null && (!mobileLayout || selectedResolutionNotice != null);
   return (
     <>
+      {selected && viewModel.poiPreview?.poi_id === selected.poiId && (
+        <TripMapFeaturePopup
+          key={selected.poiId}
+          title={selected.title}
+          featureId={viewModel.poiPreview.feature_id}
+          savedKind={selected.kind}
+          notice={selectedResolutionNotice}
+          lngLat={[selected.lon, selected.lat]}
+          onClose={() => onSelectPoi?.(null)}
+          onOpenDetail={() => onSelectPoi?.(selected.poiId)}
+          getMap={viewModel.getMap}
+          overlayRoot={overlayRoot}
+        />
+      )}
       {showPoiPopup && selected && (
         <Popup
           key={selected.poiId}

@@ -110,7 +110,12 @@ vi.mock('@/components/map/vworldPrimitives', () => ({
     zIndex?: number;
     onClick?: () => void;
   }) => (
-    <button type="button" aria-label={`${count}개 위치 묶음 펼치기`} data-z={zIndex} onClick={onClick} />
+    <button
+      type="button"
+      aria-label={`${count}개 위치 묶음 펼치기`}
+      data-z={zIndex}
+      onClick={onClick}
+    />
   ),
   MakiMarker: ({
     ariaLabel,
@@ -142,7 +147,11 @@ vi.mock('@/components/map/CirclePlaceMarker', () => ({
 vi.mock('@/components/map/MakiIcon', () => ({ MakiIcon: () => null }));
 vi.mock('@/components/map/PlaceWeatherGlyph', () => ({ usePlaceWeather: () => null }));
 vi.mock('@/components/map/TransportMarkers', () => ({
-  TransportMarkers: () => null,
+  TransportMarkers: ({ onSelect }: { onSelect: (target: unknown) => void }) => (
+    <button type="button" data-testid="transport-probe" onClick={() => onSelect({})}>
+      교통 상세
+    </button>
+  ),
   TransportMarkerLegend: () => null,
 }));
 vi.mock('@/components/map/TransportDetailDialog', () => ({ TransportDetailDialog: () => null }));
@@ -184,7 +193,6 @@ vi.mock('@/lib/useFeatureDetailCard', () => ({
   useFeatureDetailCard: () => ({ card: null, loading: false, error: null }),
 }));
 vi.mock('@/lib/useFeatureWeather', () => ({ useFeatureWeather: () => null }));
-vi.mock('@/lib/useCloseOnMapDrag', () => ({ useCloseOnMapDrag: () => {} }));
 vi.mock('@/lib/popupClearance', () => ({ usePopupClearOfOverlays: () => {} }));
 vi.mock('@pinvi/api-client', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@pinvi/api-client')>();
@@ -392,9 +400,9 @@ describe('TripMapView 칩 줄 — 지도 feature 조회', () => {
     ]);
     // 여행 장소는 칩과 상관없다.
     expect(screen.getByRole('button', { name: '마커 여행 장소' })).toBeInTheDocument();
-    expect(
-      screen.getAllByTestId('trip-map-marker-style').map((el) => el.dataset.poiId),
-    ).toEqual(['poi-1']);
+    expect(screen.getAllByTestId('trip-map-marker-style').map((el) => el.dataset.poiId)).toEqual([
+      'poi-1',
+    ]);
 
     expect(await tap(kind('all'))).toEqual([{ limit: 2000 }]);
     expect(kind('all')).toHaveAttribute('aria-pressed', 'true');
@@ -463,7 +471,9 @@ describe('TripMapView 칩 줄 — 지도 feature 조회', () => {
     await renderSettled({ hiddenFeatureIds: new Set(['f-event']) });
     await tap(kind('event'));
     await waitFor(() =>
-      expect(screen.getByTestId('trip-map-features-empty')).toHaveTextContent('고른 분류(축제·행사)'),
+      expect(screen.getByTestId('trip-map-features-empty')).toHaveTextContent(
+        '고른 분류(축제·행사)',
+      ),
     );
   });
 
@@ -477,6 +487,19 @@ describe('TripMapView 칩 줄 — 지도 feature 조회', () => {
     expect(card.compareDocumentPosition(hint) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     // 짧은 지도에서는 카드가 줄어들어 안에서 스크롤한다.
     expect(card).toHaveClass('min-h-0', 'shrink', 'overflow-y-auto');
+  });
+
+  it('교통 상세를 열면 저장 장소 미리보기도 해제한다', async () => {
+    const onSelectPoi = vi.fn();
+    await renderSettled({
+      selectedPoiId: POI.poiId,
+      poiPreview: { poi_id: POI.poiId, feature_id: 'saved' },
+      showSelectedPoiPopup: false,
+      onSelectPoi,
+    });
+    expect(screen.getByTestId('mock-popup')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('transport-probe'));
+    expect(onSelectPoi).toHaveBeenCalledWith(null);
   });
 
   it('고른 장소 popup은 새 선택에 맞지 않으면 닫고, 맞으면 남긴다', async () => {

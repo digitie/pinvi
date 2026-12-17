@@ -1,6 +1,6 @@
 import { cameraBbox, clamp, type MapCamera } from '../lib/cameraBbox';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { FlatList, Pressable, Text, View } from 'react-native';
+import { FlatList, Pressable, ScrollView, Text, View } from 'react-native';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { transportApi } from '@pinvi/api-client';
 import type { TransportItem, TransportLayer, TransportLayerResult } from '@pinvi/schemas';
@@ -22,6 +22,7 @@ import {
   type FuelPriceRow,
 } from '@pinvi/domain';
 import { apiClient } from '../lib/api';
+import { TransportMenus } from './RecommendedMenus';
 import { Body, Card, Muted, Subheading } from './ui';
 
 const DEBOUNCE_MS = 400;
@@ -184,7 +185,7 @@ function subtitleOf(item: TransportItem): string | null {
   }
 }
 
-/** 마커를 누르면 하단에 뜨는 카드 — 현재가·신선도만(가격 추이는 웹에서). 탐색 지도·여행 지도 공용. */
+/** 마커를 누르면 하단에 뜨는 카드 — 현재가·신선도와 휴게소 추천 메뉴. 탐색 지도·여행 지도 공용. */
 export function TransportItemCard({
   item,
   state,
@@ -198,10 +199,9 @@ export function TransportItemCard({
   const freshness = result?.freshness;
   // 카드를 연 시각 — react-query 캐시에서 꺼낸 결과도 받은 뒤 흐른 시간을 더해 센다.
   const [openedAt] = useState(() => Date.now());
-  const fuel = fuelInfoOf(item, openedAt);
   const subtitle = subtitleOf(item);
   return (
-    <Card className="gap-1">
+    <Card className="shrink gap-1">
       <View className="flex-row items-start justify-between gap-2">
         <View className="flex-1">
           <Subheading>{transportItemTitle(item)}</Subheading>
@@ -215,7 +215,30 @@ export function TransportItemCard({
           <Text className="text-sm text-muted">닫기</Text>
         </Pressable>
       </View>
-      {subtitle ? <Body>{subtitle}</Body> : null}
+      {/* 여행 지도는 화면의 절반만 차지한다. 제목과 닫기는 고정하고 긴 내용만 스크롤한다. */}
+      <ScrollView contentContainerStyle={{ gap: 4 }}>
+        {subtitle ? <Body>{subtitle}</Body> : null}
+        <FuelInfo item={item} nowMs={openedAt} />
+        {freshness && state.receivedAt ? (
+          <Muted>
+            {transportFreshnessLabel(
+              transportFreshnessAgeSeconds(freshness, state.receivedAt, openedAt),
+            )}
+            {freshness.stale ? ' · 오래된 정보' : ''}
+          </Muted>
+        ) : null}
+        {item.layer === 'fuel_station' || item.layer === 'rest_area' ? (
+          <TransportMenus layer={item.layer} featureId={item.feature_id} />
+        ) : null}
+      </ScrollView>
+    </Card>
+  );
+}
+
+function FuelInfo({ item, nowMs }: { item: TransportItem; nowMs: number }) {
+  const fuel = fuelInfoOf(item, nowMs);
+  return (
+    <>
       {/* 굵기는 weight가 아니라 정적 글꼴 family로(Body의 font-pinvi-regular 위에 weight만 얹으면 기기에서 굵지 않다). */}
       {fuel.brand ? (
         <Text className="text-sm font-pinvi-semibold text-ink">{fuel.brand}</Text>
@@ -244,15 +267,7 @@ export function TransportItemCard({
         <Muted>등록된 유효 유가가 없습니다.</Muted>
       ) : null}
       {fuel.facilities.length > 0 ? <Muted>편의시설 · {fuel.facilities.join(' · ')}</Muted> : null}
-      {freshness && state.receivedAt ? (
-        <Muted>
-          {transportFreshnessLabel(
-            transportFreshnessAgeSeconds(freshness, state.receivedAt, openedAt),
-          )}
-          {freshness.stale ? ' · 오래된 정보' : ''}
-        </Muted>
-      ) : null}
-    </Card>
+    </>
   );
 }
 

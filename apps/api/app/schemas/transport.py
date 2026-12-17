@@ -10,6 +10,7 @@ PG feature UUID와 **다른 이름공간**이다(ADR-076 D7) — POI 추가·`/f
 
 from __future__ import annotations
 
+import unicodedata
 from datetime import date
 from typing import Annotated, Any, Literal, get_args
 
@@ -19,8 +20,10 @@ from pydantic import (
     BeforeValidator,
     ConfigDict,
     Field,
+    StrictBool,
     ValidationInfo,
     field_validator,
+    model_validator,
 )
 
 from app.schemas.feature import BBox
@@ -255,6 +258,11 @@ class RestAreaMenuItem(_Upstream):
     season: Literal["all_year", "summer", "winter"] | None = None
 
 
+class MenuRecommendation(_Upstream):
+    name: str
+    matched: StrictBool
+
+
 class RestAreaFood(_Upstream):
     """휴게소 먹거리 요약(Map `RestAreaFoodState`, Map ADR-127). 추천명과 도로공사 메뉴 태그는 별개다.
 
@@ -270,6 +278,7 @@ class RestAreaFood(_Upstream):
     price_median: int | None = None
     price_max: int | None = None
     menus: list[RestAreaMenuItem] = Field(default_factory=list)
+    menu_recommendations: list[MenuRecommendation] = Field(default_factory=list, max_length=3)
     recommended_menus: list[str] = Field(
         default_factory=list,
         max_length=3,
@@ -282,20 +291,64 @@ class RestAreaFood(_Upstream):
     attribution: str = "한국도로공사"
     paired_distance_m: float | None = None
 
+    @model_validator(mode="before")
+    @classmethod
+    def _accept_legacy(cls, value: Any) -> Any:
+        if not isinstance(value, dict):
+            return value
+        rows = value.get("menu_recommendations")
+        legacy = value.get("recommended_menus")
+        if "menu_recommendations" not in value and isinstance(legacy, list):
+            rows = [{"name": name, "matched": True} for name in legacy]
+        return {**value, "menu_recommendations": rows, "recommended_menus": []}
+
+    @field_validator("menu_recommendations", mode="before")
+    @classmethod
+    def _ranked(cls, value: object, info: ValidationInfo) -> list[MenuRecommendation]:
+        menus = info.data.get("menus", [])
+        if not menus or not isinstance(value, list) or not info.data.get("menu_count"):
+            return []
+        # menu_count에는 0원 매장 안내도 포함된다. 가격 미상은 판매 후보로 유지한다.
+        listed: set[str] = set()
+        available: dict[str, str] = {}
+        for menu in menus:
+            official = menu.name.strip()
+            if not official:
+                continue
+            key = unicodedata.normalize("NFC", official)
+            listed.add(key)
+            if menu.price != 0:
+                available[key] = official
+        if not available:
+            return []
+        ranked: dict[str, MenuRecommendation] = {}
+        for item in value:
+            if isinstance(item, MenuRecommendation):
+                item = item.model_dump()
+            if not isinstance(item, dict) or item.keys() != {"name", "matched"}:
+                continue
+            name, matched = item["name"], item["matched"]
+            if not isinstance(name, str) or not name.isprintable() or not isinstance(matched, bool):
+                continue
+            name = name.strip()
+            key = unicodedata.normalize("NFC", name)
+            if not key or key in ranked:
+                continue
+            if matched:
+                if key not in available:
+                    continue
+                name = available[key]
+            elif key in listed or len(name) > 200:
+                continue
+            ranked[key] = MenuRecommendation(name=name, matched=matched)
+            if len(ranked) == 3:
+                break
+        return list(ranked.values())
+
     @field_validator("recommended_menus", mode="before")
     @classmethod
     def _current_recommendations(cls, value: object, info: ValidationInfo) -> list[str]:
-        """같은 방향의 전체 메뉴만 대조한다. 대표·계절 메뉴나 도로공사 추천 태그로 보충하지 않는다."""
-        if not isinstance(value, list):
-            return []
-        available = {menu.name for menu in info.data.get("menus", []) if menu.name.strip()}
-        ranked: list[str] = []
-        for name in value:
-            if isinstance(name, str) and name in available and name not in ranked:
-                ranked.append(name)
-                if len(ranked) == 3:
-                    break
-        return ranked
+        return [item.name for item in info.data.get("menu_recommendations", []) if item.matched]
 
 
 class TransportDetailResponse(BaseModel):

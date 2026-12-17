@@ -283,7 +283,7 @@ function TripMapCanvas({
       ) : null}
 
       <View
-        className="absolute bottom-3 left-3 right-3 gap-2"
+        className="absolute bottom-3 left-3 right-3 max-h-[90%] gap-2"
         style={{ pointerEvents: 'box-none' }}
       >
         {points.length === 0 ? (

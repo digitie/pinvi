@@ -33,7 +33,6 @@ import {
   Ticket,
   CalendarPlus,
   Clock,
-  FileText,
   Info,
   Loader2,
   MapPin,
@@ -46,6 +45,7 @@ const NO_FAILED: ReadonlySet<string> = new Set();
 export interface FeaturePopupCardProps {
   /** 상세가 오기 전·실패 때 보이는 이름(마커 제목). */
   name: string;
+  savedTitle?: string;
   /** 상세가 오기 전 보이는 분류(목록 응답의 category_label). */
   categoryLabel?: string | null;
   /** 상세 카드(`GET /features/{id}/detail-card`) — 오면 미리보기 줄을 채운다. */
@@ -240,7 +240,13 @@ function Thumbnail({
   onError: () => void;
 }) {
   return (
-    <span className="flex max-h-28 w-full items-center justify-center overflow-hidden rounded-t-[14px] bg-surface-soft">
+    <span
+      className={
+        preview
+          ? 'flex h-[clamp(6rem,19svh,9rem)] w-full items-center justify-center bg-surface-soft'
+          : 'flex h-[clamp(14rem,42svh,26rem)] w-full items-center justify-center bg-surface-soft'
+      }
+    >
       {/* eslint-disable-next-line @next/next/no-img-element -- 원본 그대로 표시(next/image 최적화 = 변형 금지) */}
       <img
         src={thumbnail.image.url}
@@ -250,7 +256,7 @@ function Thumbnail({
         referrerPolicy="no-referrer"
         onError={onError}
         style={{ objectFit: thumbnail.fit }}
-        className="block max-h-28 w-full [@media(max-height:700px)]:max-h-16"
+        className="block h-full w-full"
         data-testid={preview ? 'feature-popup-thumbnail' : 'feature-popup-info-photo'}
         data-no-derivatives={thumbnail.image.no_derivatives ? 'true' : 'false'}
         data-unverified={isUnverifiedPopupThumbnail(thumbnail) ? 'true' : undefined}
@@ -365,10 +371,10 @@ function PopupActions({
           data-testid={`${testId}-detail-open`}
           aria-label="상세보기"
           title="상세보기"
-          className={ACTION_SIZE}
+          className="focus-ring group inline-flex min-h-11 shrink-0 items-center rounded-sm px-1"
         >
-          <span className="grid size-9 place-items-center rounded-sm bg-surface-soft text-ink group-hover:bg-hairline">
-            <FileText className="size-5" aria-hidden="true" />
+          <span className="rounded-sm bg-surface-soft px-2 py-2 text-xs font-semibold text-ink group-hover:bg-hairline">
+            상세보기
           </span>
         </button>
       )}
@@ -466,6 +472,7 @@ function PopupInfo({
 /** 사진과 핵심 정보는 바로 보이고, 원본·출처와 소개 전문은 사진 옆 정보 버튼으로 연다. */
 export function FeaturePopupCard({
   name,
+  savedTitle,
   categoryLabel = null,
   card = null,
   loading = false,
@@ -485,22 +492,22 @@ export function FeaturePopupCard({
   const [failedImages, setFailedImages] = useState<ReadonlySet<string>>(NO_FAILED);
   const { thumbnail, overview, attribution } = featurePopupMedia(card, failedImages);
 
-  const title = card?.name || name;
+  const title = savedTitle || card?.name || name;
   const category = card?.category_label ?? categoryLabel;
   const imageFailed = () => {
     if (thumbnail) setFailedImages((prev) => new Set(prev).add(thumbnail.image.url));
   };
   return (
     <div
-      className="max-h-[clamp(12rem,calc(100dvh-18rem),27rem)] w-[min(17rem,calc(100vw-3rem))] overflow-y-auto overscroll-contain rounded-[14px] bg-canvas text-sm leading-5 text-body"
+      className="pinvi-preview-card max-h-[clamp(12rem,calc(100dvh-18rem),27rem)] w-[min(17rem,calc(100vw-3rem))] overflow-y-auto overscroll-contain rounded-b-[14px] bg-canvas text-sm leading-5 text-body"
       data-testid={`${testId}-popup-card`}
       data-loaded={card ? 'true' : 'false'}
     >
       {thumbnail && !isUnverifiedPopupThumbnail(thumbnail) && (
         <Thumbnail thumbnail={thumbnail} onError={imageFailed} />
       )}
-      <div className="px-3.5 pb-1.5">
-        <div className="-mr-3 flex items-center">
+      <div className="pinvi-preview-content px-3.5 pb-1.5">
+        <div className="pinvi-preview-header -mr-3 flex items-center">
           <p className="min-w-0 flex-1 py-1.5">
             <span className="break-words text-lg font-bold leading-6 text-ink">{title}</span>
             {category && (
@@ -530,34 +537,36 @@ export function FeaturePopupCard({
             <X className="size-4.5 text-muted" aria-hidden="true" />
           </button>
         </div>
-        {extraLine && (
-          <p className="truncate text-muted" data-testid={`${testId}-route-summary`}>
-            {extraLine}
-          </p>
-        )}
-        <ul className="space-y-1">
-          <ClosureLine card={card} />
-          {card?.address_line && (
-            <Line icon={<MapPin className="size-3.5" />} testId="feature-popup-address">
-              {card.address_line}
-            </Line>
+        <div className="pinvi-preview-body">
+          {extraLine && (
+            <p className="truncate text-muted" data-testid={`${testId}-route-summary`}>
+              {extraLine}
+            </p>
           )}
-        </ul>
-        {overview && (
-          <button
-            className="focus-ring mt-1.5 line-clamp-2 w-full break-words text-left text-sm leading-5 text-body"
-            type="button"
-            aria-label="소개 전문 보기"
-            aria-haspopup="dialog"
-            data-testid="feature-popup-summary"
-            onClick={() => setInfoOpen(true)}
-          >
-            {overview}
-          </button>
-        )}
-        <VisitBasics card={card} now={at} />
-        <LoadState card={card} loading={loading} error={error} />
-        <div className="sticky bottom-0 mt-1 flex items-center justify-between bg-canvas">
+          <ul className="space-y-1">
+            <ClosureLine card={card} />
+            {card?.address_line && (
+              <Line icon={<MapPin className="size-3.5" />} testId="feature-popup-address">
+                {card.address_line}
+              </Line>
+            )}
+          </ul>
+          {overview && (
+            <button
+              className="focus-ring mt-1.5 line-clamp-2 w-full break-words text-left text-sm leading-5 text-body"
+              type="button"
+              aria-label="소개 전문 보기"
+              aria-haspopup="dialog"
+              data-testid="feature-popup-summary"
+              onClick={() => setInfoOpen(true)}
+            >
+              {overview}
+            </button>
+          )}
+          <VisitBasics card={card} now={at} />
+          <LoadState card={card} loading={loading} error={error} />
+        </div>
+        <div className="pinvi-preview-actions sticky bottom-0 mt-1 flex items-center justify-between bg-canvas">
           {weather && <WeatherLine weather={weather} now={at} />}
           <PopupActions
             onOpenDetail={onOpenDetail}

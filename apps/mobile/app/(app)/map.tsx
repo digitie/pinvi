@@ -220,7 +220,7 @@ export default function MapScreen() {
         ) : null}
 
         {/* 오버레이 컨트롤 */}
-        <View className="absolute bottom-5 left-5 right-5 gap-2">
+        <View className="absolute bottom-5 left-5 right-5 max-h-[90%] gap-2">
           {selectedTransport ? (
             <TransportItemCard
               item={selectedTransport}

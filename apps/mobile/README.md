@@ -151,6 +151,34 @@ apps/mobile/
 > ADR-051: 설치·실행·테스트·git·commit·push는 Linux worktree에서 수행한다. RN
 > 메트로/시뮬레이터 실행은 플랫폼 제약을 따르되, Windows git/CodeGraph shim은 사용하지 않는다.
 
+## 휴게소 추천 메뉴 확인
+
+여행 장소 시트는 상세 카드의 조회 허용 값과 `transport_ref.state_feature_id`를 확인한다.
+탐색·여행 지도는 선택한 주유소 마커의 `feature_id`로 상세 정보를 읽는다.
+두 화면 모두 `data.food`를 공용 함수 `getRecommendedMenuNames`와 `getUnmatchedMenuNames`에
+넘긴다. 공식 메뉴와 일치하는 이름은 기존 응답의 `recommended_menus`도 지원한다.
+`menu_recommendations`에 미확인 추천만 있어도 별도 목록과 판매 여부 안내를 표시한다.
+주유소에는 연결된 휴게소 이름도 표시한다.
+
+로그인이나 지도 없이 화면을 캡처하려면 `dist/` 아래 임시 Expo 프로젝트를 만든다.
+앱과 같은 Babel·PostCSS·Metro 설정을 쓰되 Metro의 `workspaceRoot`는 Pinvi 루트를 가리키고,
+임시 프로젝트에 별도 `tsconfig.json`을 둔다. 웹 출력은 `single`로 지정한다.
+진입점에서 앱의 `global.css`와 `app/_layout.tsx`의 Pretendard 글꼴을 불러온 뒤
+`registerRootComponent`로 다음 두 예시를 렌더링한다. 앱 라우트는 추가하지 않는다.
+
+```tsx
+// components/RecommendedMenus의 실제 컴포넌트와 tests/fixtures/restAreaFood의 예시 데이터
+<View>
+  <RecommendedMenus food={mixedFood} />
+  <RecommendedMenus food={unmatchedFood} paired />
+</View>
+```
+
+임시 프로젝트에서 `expo export --platform web`을 실행하고 Playwright로 로컬 산출물만 연다.
+폭 320px와 375px에서 글꼴 로딩 후 캡처한다. 두 목록이 모두 비면 제목과 출처까지
+숨겨져야 한다. 네이티브 화면 검증에는 Dev Client를, 내부 설치용에는
+`preview`를, 스토어 제출용에는 `production`을 쓴다.
+
 ## Android 에뮬레이터 smoke 실행 (WSL Metro + Windows 에뮬레이터)
 
 ADR-051대로 설치·git은 Linux(WSL)에서 하되, Android 에뮬레이터는 Windows 호스트에서 돈다.

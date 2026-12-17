@@ -101,3 +101,53 @@ it('전체 메뉴가 오면 대표·계절 메뉴를 중복하지 않고 모두 
   expect(screen.getByText('가격 정보 없음')).toBeVisible();
   expect(screen.queryByText(/더 보기/)).toBeNull();
 });
+
+describe('AI 추천 메뉴', () => {
+  const food = {
+    ...FOOD,
+    menus: FOOD.featured,
+    recommended_menus: ['김밥', '한우국밥', '어묵우동'],
+  };
+
+  it.each([false, true])(
+    '판매 목록과 도로공사 태그를 유지하고 추천 순서를 구분한다 (연결 %s)',
+    (paired) => {
+      render(<RestAreaFoodSection food={food} paired={paired} headingLevel="h4" />);
+      const picks = screen.getByRole('list', { name: 'AI 추천 메뉴' });
+      expect(
+        within(picks)
+          .getAllByRole('listitem')
+          .map((row) => row.textContent),
+      ).toEqual(food.recommended_menus);
+      expect(within(picks).queryByText('추천')).toBeNull();
+      expect(screen.getByRole('heading', { name: 'AI 추천 메뉴', level: 5 })).toBeVisible();
+      const all = screen.getByTestId('rest-area-food-all');
+      expect(within(all).getAllByRole('listitem')).toHaveLength(FOOD.featured.length);
+      expect(within(all).getByText('프리미엄·추천')).toBeVisible();
+      expect(within(all).getByText('13,000원')).toBeVisible();
+    },
+  );
+  it.each([{ names: undefined }, { names: [] }, { names: ['반대편 국밥'] }])(
+    '유효한 추천이 없으면 추천 칸을 만들지 않는다 (%j)',
+    ({ names }) => {
+      render(<RestAreaFoodSection food={{ ...food, recommended_menus: names }} />);
+      expect(screen.queryByText('AI 추천 메뉴')).toBeNull();
+      expect(screen.getByTestId('rest-area-food-all')).toBeVisible();
+    },
+  );
+  it.each([true, false])(
+    '공식 메뉴에 없는 추천은 판매 목록과 가격에서 분리한다 (연결 %s)',
+    (paired) => {
+      render(
+        <RestAreaFoodSection
+          paired={paired}
+          food={{ ...food, menu_recommendations: [{ name: '버섯강정', matched: false }] }}
+        />,
+      );
+      const separate = screen.getByRole('list', { name: 'AI 추천 · 공식 메뉴 미확인' });
+      expect(separate.textContent).toBe('버섯강정');
+      expect(screen.queryByRole('list', { name: 'AI 추천 메뉴' })).toBeNull();
+      expect(screen.getByTestId('rest-area-food-all')).not.toHaveTextContent('버섯강정');
+    },
+  );
+});
