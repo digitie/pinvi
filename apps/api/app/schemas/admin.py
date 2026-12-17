@@ -1111,38 +1111,6 @@ class AdminDebugLogStreamStatus(BaseModel):
     message: str
 
 
-AdminRequestTimelineStatus = Literal["ok", "partial"]
-
-
-class AdminRequestTimelineSource(BaseModel):
-    source: str
-    status: Literal["ok", "degraded"]
-    event_count: int = 0
-    message: str | None = None
-
-
-class AdminRequestTimelineEvent(BaseModel):
-    event_id: str
-    occurred_at: datetime
-    source: str
-    title: str
-    status: str | None = None
-    duration_ms: int | None = None
-    error_code: str | None = None
-    detail: dict[str, Any] = Field(default_factory=dict)
-
-
-class AdminRequestTimelineResponse(BaseModel):
-    request_id: uuid.UUID
-    generated_at: datetime
-    status: AdminRequestTimelineStatus
-    started_at: datetime | None = None
-    finished_at: datetime | None = None
-    duration_ms: int | None = None
-    sources: list[AdminRequestTimelineSource] = Field(default_factory=list)
-    events: list[AdminRequestTimelineEvent] = Field(default_factory=list)
-
-
 # kor-travel-map 3축 feature state (Map `1f2bdc3a` "complete feature state cutover").
 # 합성 단일 문자열 `status`는 Map admin/user 표면에서 모두 사라졌다. 세 축은 서로
 # 독립적으로 움직이므로(예: lifecycle=active + publication=suppressed + quality=quarantined)
