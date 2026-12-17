@@ -553,6 +553,7 @@ async def _send(alert: PendingAlert, http: httpx.AsyncClient | None = None) -> s
         return "NOT_CONFIGURED"
     owned = http is None
     client = http or httpx.AsyncClient(
+        timeout=settings.pinvi_telegram_timeout_seconds,
         limits=httpx.Limits(max_connections=2, max_keepalive_connections=1),
         follow_redirects=False,
     )

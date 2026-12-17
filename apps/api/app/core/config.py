@@ -1059,7 +1059,7 @@ class Settings(BaseSettings):
     # 확정 takedown 첨부를 증거로 보존하는 기간(일). 지나면 자동 삭제되고 휴지통 여행도 정리된다.
     pinvi_moderation_evidence_retention_days: int = Field(default=180, ge=1, le=3650)
     pinvi_telegram_api_base: str = "https://api.telegram.org"
-    pinvi_telegram_timeout_seconds: float = 5.0
+    pinvi_telegram_timeout_seconds: float = Field(default=5.0, gt=0, le=60)
     # 요청 경로(target 등록·검증) Telegram 호출의 worker 내 동시 상한(#621). 그 경로는 쓰기 트랜잭션
     # 안에서 Telegram을 부르므로, 이 값이 Telegram 정지 때 붙잡히는 DB 연결 수의 상한이다. 꽉 차면
     # 기다리지 않고 기존 `network_error`(503)다. 알림 drain worker에는 걸지 않는다(재시도 횟수 보호).

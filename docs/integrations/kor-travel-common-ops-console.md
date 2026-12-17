@@ -77,7 +77,7 @@ P1-3에서 열린 것:
 - **스키마 `ops_console`**: `ops`는 M05 봉인 객체 자리라 섞지 않는다. `app` 밖이라 M05 catalog fingerprint·`--schema=app` 백업 범위 밖.
 - **정비 역할 대신 보존 기간 고정 함수**: PinVi에는 별도 정비 login이 없다. 기간을 본문에 고정한 `SECURITY DEFINER` 함수
   (`purge_expired`·`advance_ledger_watermark`·`purge_pipeline_expired`)만 runtime에 열어 감사·관측 행을 기간 전에 지울 수 없게 한다.
-  그래서 직접 DELETE하는 common `ops.purge.purge_older_than`은 쓰지 않고, 주기 실행만 common `wait_and_purge`(첫 주기도 interval 뒤)로 돈다.
+  그래서 직접 DELETE하는 common `ops.purge.purge_older_than`은 쓰지 않고, 주기 실행만 common `wait_and_purge`로 돈다(기동 직후 한 번 더).
 - **파이프라인 표는 PinVi DDL**(0113): common dev10 생성기에도 `ops_run_summary`·`ops_failure_*`·`ops_alert_delivery`가 없어 설계 §8 열 그대로
   만들었다. common이 생성기를 내면 그 문장으로 바꾼다. 전달 상태에 `disabled`를 더했다(§2.3 `delivery` domain).
 - **계약 모델**: common dev10 정본 `Ops*`를 그대로 쓴다. PinVi가 두는 것은 common에 없는 목록 wrapper(`InboundListData`·`RunListData`·

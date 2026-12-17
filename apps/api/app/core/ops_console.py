@@ -350,11 +350,16 @@ def _purge_failed(exc: Exception) -> None:
 
 
 async def _purge_loop(stop: asyncio.Event, interval: float) -> None:
-    """common `wait_and_purge` 주기 — 첫 주기도 interval 뒤에 돈다(기동 직후 부하를 피한다).
+    """기동 직후 한 번 지우고, 그 뒤는 common `wait_and_purge` 주기(interval마다).
 
+    기동 직후 한 번은 남긴다 — interval보다 자주 재시작하면 `wait_and_purge`만으로는 한 번도 돌지 않는다.
     삭제 자체는 migration의 `SECURITY DEFINER` 함수다: PinVi는 정비 login이 없어 runtime 역할에 DELETE를
     주지 않으므로 common `purge_older_than`(직접 DELETE)을 쓰지 않는다.
     """
+    try:
+        await _purge_cycle()
+    except Exception as exc:
+        _purge_failed(exc)
     await wait_and_purge(stop, interval, _purge_cycle, _purge_failed)
 
 
