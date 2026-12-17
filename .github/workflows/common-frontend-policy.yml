@@ -2,10 +2,30 @@
 # SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
 name: 공통 프론트엔드 정책
 on:
+  # PR에서는 중앙 검사기가 읽는 입력이 바뀔 때만 돈다(2026-12-17: 모든 PR에서 2 job × 1.1분을 썼고,
+  # 계정 동시 실행 한도가 찬 시간에는 큐에서 20분 넘게 기다렸다). Aggregate gate가 기다리지 않는
+  # 권고 check다. main push는 path filter 없이 그대로 돈다.
+  # 입력: 각 frontend package.json·common-artifacts.json·.npmrc, 루트 package.json·lock·.npmrc·.nvmrc·
+  # .node-version, node Dockerfile(apps/web/Dockerfile), 그리고 이 workflow의 common-ref.
   pull_request:
+    paths:
+      - 'apps/web/**'
+      - 'apps/mobile/**'
+      - 'packages/**'
+      - 'package.json'
+      - 'package-lock.json'
+      - '.npmrc'
+      - '.nvmrc'
+      - '.node-version'
+      - '.github/workflows/common-frontend-policy.yml'
   push:
     branches: [main]
   workflow_dispatch:
+concurrency:
+  # PR에서는 같은 PR의 이전 run을 취소한다(계정 동시 실행 한도가 찬 시간에 superseded run이 큐를 차지한다).
+  # main push·schedule·dispatch는 run_id로 그룹을 따로 둬 진행 중이든 대기 중이든 취소되지 않는다.
+  group: common-frontend-policy-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 permissions:
   contents: read
 jobs:
