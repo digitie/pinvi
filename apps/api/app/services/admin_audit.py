@@ -8,11 +8,11 @@ import uuid
 from datetime import UTC, datetime
 from typing import Any
 
+from kortravelcommon.hash_chain import GENESIS_HASH, compute_content_hash, sha256_hex
 from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.audit import AdminAuditLog
-from app.services.hash_chain import GENESIS_HASH, compute_content_hash, sha256_hex
 
 _ADMIN_AUDIT_CHAIN_LOCK_NAMESPACE = 0x54524D54  # "TRMT"
 _ADMIN_AUDIT_CHAIN_LOCK_RESOURCE = 0x41414454  # "AADT"

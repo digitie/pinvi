@@ -18,13 +18,13 @@ from decimal import Decimal
 from typing import Any
 
 from fastapi import FastAPI
+from kortravelcommon.hash_chain import GENESIS_HASH, compute_content_hash
 from sqlalchemy import func, select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
 from app.db.session import async_session_factory
 from app.models.audit import LocationAccessLog, LocationAuditOutbox
-from app.services.hash_chain import GENESIS_HASH, compute_content_hash
 
 logger = logging.getLogger("location_audit")
 

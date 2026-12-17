@@ -13,7 +13,7 @@ PinVi 서버가 transport의 token 보호 service export(`/v1/service/exports/*`
 - 동시 호출 상한과 회로는 **상세 종류(lane)마다 따로**다 — 주유소 4, 출도착 2, 주차 2, 역 시간표 2(worker당).
   제공기관을 기다리는 느린 출도착(최대 20초)이 주유소·주차·시간표의 자리를 잡거나 회로를 열지 않게 한다. 꽉 차면
   1.5초까지 자리를 기다리고 그래도 없으면 `BULKHEAD_FULL`이다. 전송 실패가 이어지면 그 lane의 회로를 연다
-  (`_resilience.TransportCircuit`). 운영 gateway는 상세 경로 전체에 동시 8(`transport_export_detail`)을 두고 넘으면
+  (`kortravelcommon.circuit.TransportCircuit`). 운영 gateway는 상세 경로 전체에 동시 8(`transport_export_detail`)을 두고 넘으면
   503 `EXPORT_BUSY`다.
 - 성공 응답만 process-local TTL 캐시에 둔다. 404·503은 캐시하지 않는다(다음 세대·재시도에서 풀릴 수 있다).
   - 주유소 5분(uni_id + 유종) — 가격 통계 세대는 약 8시간 주기다.
@@ -45,8 +45,9 @@ from urllib.parse import quote
 import httpx
 from fastapi import Depends, FastAPI, Request, status
 from kortravelcommon.backoff import retry_after_integer
+from kortravelcommon.circuit import TransportCircuit
 
-from app.clients._resilience import BULKHEAD_REJECTIONS, TransportCircuit
+from app.clients._resilience import BULKHEAD_REJECTIONS
 from app.core.config import Settings, settings
 from app.middleware.api_call_logging import ApiCallLoggingClient, api_call_event_hooks
 

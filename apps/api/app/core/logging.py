@@ -19,10 +19,10 @@ from collections.abc import MutableMapping
 from typing import Any, cast
 
 import structlog
+from kortravelcommon.pii_masking import AccessLogIpMaskingFilter
 from structlog.tracebacks import ExceptionDictTransformer
 
-from app.core.pii_masking import AccessLogIpMaskingFilter
-from app.core.redaction import REDACTED, SENSITIVE_QUERY_KEYS, SecretRedactingFilter
+from app.core.redaction import REDACTED, SecretRedactingFilter, is_secret_key_name
 
 # 요청마다 전체 URL을 INFO/DEBUG로 찍는 HTTP client 로거.
 _QUIET_HTTP_LOGGERS = ("httpx", "httpcore")
@@ -72,7 +72,7 @@ def redact_event_dict(
 
 
 def _is_secret_key(key: object) -> bool:
-    return isinstance(key, str) and key.lower() in SENSITIVE_QUERY_KEYS
+    return is_secret_key_name(key)
 
 
 def _redacted_copy(value: Any, *, depth: int) -> Any:

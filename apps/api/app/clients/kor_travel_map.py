@@ -30,8 +30,9 @@ from urllib.parse import quote
 import httpx
 from fastapi import Depends, FastAPI, HTTPException, Request, status
 from kortravelcommon.backoff import exponential_delay, retry_after_integer
+from kortravelcommon.circuit import CircuitToken, TransportCircuit
 
-from app.clients._resilience import BULKHEAD_REJECTIONS, TransportCircuit
+from app.clients._resilience import BULKHEAD_REJECTIONS
 from app.core.config import Settings, settings
 from app.middleware.api_call_logging import ApiCallLoggingClient, api_call_event_hooks
 from app.middleware.resilience_runtime import outbound_resilience_lifespan
@@ -544,7 +545,7 @@ class KorTravelMapClient:
         # locked 검사와 acquire 사이에는 suspension이 없어 다른 task가 자리를 가로채지 않는다.
         async with slots:
             breaker = self._circuits[circuit] if circuit is not None else None
-            token = breaker.acquire() if breaker is not None else (False, 0)
+            token = breaker.acquire() if breaker is not None else CircuitToken(False, 0)
             if token is None:
                 raise KorTravelMapUnavailable(
                     "kor-travel-map 회로 열림 — 호출하지 않음", code="CIRCUIT_OPEN"

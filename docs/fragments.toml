@@ -1,0 +1,26 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
+# common `templates/fragments/pinvi.toml`(8b0797fe) 사본. 도구는 common `tools/fragments.py`(docs/tasks-rule.md §11).
+version = 1
+
+[[target]]
+name = "journal"
+directory = "docs/journal.d"
+document = "docs/journal.md"
+first_line = '^## \d{4}-\d{2}-\d{2}\b'
+date = true
+insert = "after-h1"
+direct_edit = "headings"
+
+[[target]]
+name = "changelog"
+directory = "changelog.d"
+document = "CHANGELOG.md"
+kind = "bullets"
+insert = "section"
+section = '^## 개발 중\b'
+direct_edit = "bullets"
+
+[[companion]]
+path = "docs/resume.md"
+rule = "no-new-headings"

@@ -99,7 +99,7 @@ def test_httpx_record_that_is_emitted_is_redacted(
     out = prod_stdout.getvalue()
     assert "HTTP Request: POST" in out  # 줄은 실제로 나왔다
     assert SECRET not in out
-    assert "key=***&limit=5" in out
+    assert "key=[REDACTED]&limit=5" in out
 
 
 def test_structlog_fields_and_tracebacks_are_redacted(
@@ -121,7 +121,7 @@ def test_structlog_fields_and_tracebacks_are_redacted(
     assert "weather.failed" in out
     assert "geo.failed" in out
     assert SECRET not in out
-    assert "serviceKey=***" in out
+    assert "serviceKey=[REDACTED]" in out
 
 
 def _call_upstream(api_key: str) -> None:
@@ -169,7 +169,7 @@ def test_uvicorn_access_line_keeps_args_shape_and_hides_inbound_token() -> None:
         access.propagate = saved_propagate
 
     lines = stream.getvalue()
-    assert "GET /api/v1/auth/reset?token=*** HTTP/1.1" in lines
-    assert f"GET /api/v1/trips/{trip_id}/shared/*** HTTP/1.1" in lines
-    assert "GET /api/v1/storage/downloads/*** HTTP/1.1" in lines
+    assert "GET /api/v1/auth/reset?token=[REDACTED] HTTP/1.1" in lines
+    assert f"GET /api/v1/trips/{trip_id}/shared/[REDACTED] HTTP/1.1" in lines
+    assert "GET /api/v1/storage/downloads/[REDACTED] HTTP/1.1" in lines
     assert SECRET not in lines

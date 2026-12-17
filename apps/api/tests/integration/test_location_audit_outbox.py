@@ -7,10 +7,10 @@ from datetime import UTC, datetime
 from decimal import Decimal
 
 import pytest
+from kortravelcommon.hash_chain import GENESIS_HASH
 from sqlalchemy import func, select
 
 from app.models.audit import LocationAccessLog, LocationAuditOutbox
-from app.services.hash_chain import GENESIS_HASH
 from app.services.location_audit import (
     drain_location_audit_outbox,
     enqueue_location_audit_outbox,

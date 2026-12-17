@@ -9,6 +9,7 @@ from itertools import pairwise
 from math import asin, cos, radians, sin, sqrt
 from typing import Any, Literal
 
+from kortravelcommon.hash_chain import sha256_hex
 from sqlalchemy import and_, func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -26,7 +27,6 @@ from app.models.user import User
 from app.schemas.trip import MAX_TRIP_DAYS, MAX_TRIP_DAYS_MESSAGE
 from app.services import lexorank
 from app.services.email_service import enqueue_trip_invite_email
-from app.services.hash_chain import sha256_hex
 from app.services.poi_research import enqueue_research, research_reference
 from app.services.rustfs_storage import InvalidStorageRefError, validate_attachment_storage_ref
 from app.services.storage_lifecycle import (

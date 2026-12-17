@@ -10,11 +10,11 @@ from datetime import UTC, date, datetime
 from typing import Any
 
 from dagster import Backoff, Field, RetryPolicy, asset
+from kortravelcommon.dagster_retry import fail_fast_on_terminal
 from sqlalchemy import bindparam, text
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.ext.asyncio import AsyncConnection
 
-from pinvi.etl.provider_errors import fail_fast_on_provider_drift
 from pinvi.etl.resources import KasiResource, PinviDatabaseResource
 
 SPECIAL_DAY_DATASETS: dict[str, str] = {
@@ -147,8 +147,9 @@ async def pinvi_kasi_special_days(  # type: ignore[no-untyped-def]
     lookback = int(context.op_config.get("lookback_months", 6))
     lookahead = int(context.op_config.get("lookahead_months", 18))
 
-    # 형식 변경(KasiSchemaDriftError)은 재시도해도 같다 — RetryPolicy를 건너뛰고 바로 실패한다.
-    with fail_fast_on_provider_drift("kasi"):
+    # 형식 변경(KasiSchemaDriftError)·일일 한도 소진은 재시도해도 같다 — RetryPolicy를 건너뛰고
+    # 바로 실패한다(common `fail_fast_on_terminal`).
+    with fail_fast_on_terminal("kasi"):
         engine = db.create_engine()
         client = kasi.create_client()
         try:

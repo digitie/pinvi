@@ -54,7 +54,8 @@ jobs:
             const requiredChecks = [];
             // doc-fragments.yml은 path filter 없이 모든 PR에서 돈다(docs/tasks-rule.md §11) —
             // 정본(journal·CHANGELOG·resume)에 항목을 더한 docs-only PR도 막아야 하므로 늘 기다린다.
-            requiredChecks.push("doc-fragments");
+            // 재사용 workflow(common fragments-check.yml) job이라 check 이름은 "<호출 job> / <name>"이다.
+            requiredChecks.push("doc-fragments / doc-fragments");
             if (hasAny([
               startsWith("apps/api/"),
               startsWith("contracts/"),

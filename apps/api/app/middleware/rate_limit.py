@@ -3,23 +3,28 @@
 Production/staging uses a PostgreSQL fixed-window bucket so multiple Uvicorn
 workers and deployment nodes share the same counters. Development/test defaults
 to process-local memory to keep unit tests and local shells lightweight.
+
+고정 창 계산·bucket HMAC·메모리 저장소·만료 bucket 청소는 common
+`kortravelcommon.web.rate_limit`이 정본이다(공용화 2단계, 2026-12-17). 운영자 차단·허용 override와
+같은 문장에서 증가를 결정하는 `_CHECK_SQL`, 로그인 경로의 본문 e-mail 식별, 경로별 정책 표, 저장소
+장애 시 fail-closed(`pinvi_rate_limit_fail_open` 기본 False)는 PinVi에 남는다 — 그래서 common
+`RateLimitMiddleware` 대신 이 미들웨어가 프리미티브만 쓴다.
 """
 
 from __future__ import annotations
 
 import asyncio
-import hashlib
-import hmac
 import json
 import logging
 import re
 import uuid
 from contextlib import suppress
 from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 from math import ceil
 from typing import Final, Literal, Protocol, cast
 
+from kortravelcommon.web import rate_limit as _common
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 from starlette.requests import Request
@@ -114,56 +119,10 @@ class RateLimitBackend(Protocol):
         """Increment a bucket and return the new count."""
 
 
-class MemoryRateLimitBackend:
-    def __init__(self) -> None:
-        self._lock = asyncio.Lock()
-        self._counts: dict[tuple[str, datetime], tuple[int, datetime]] = {}
-
-    def reset(self) -> None:
-        """누적 카운트를 비운다 — 테스트 격리(모듈 싱글톤이 테스트 간 누적되지 않게)."""
-        self._counts.clear()
-
-    async def hit(
-        self,
-        *,
-        bucket_hash: str,
-        limit_name: str,
-        window_start: datetime,
-        expires_at: datetime,
-    ) -> int:
-        del limit_name
-        now = datetime.now(UTC)
-        async with self._lock:
-            expired_keys = [
-                key
-                for key, (_, bucket_expires_at) in self._counts.items()
-                if bucket_expires_at < now
-            ]
-            for key in expired_keys:
-                self._counts.pop(key, None)
-
-            key = (bucket_hash, window_start)
-            count = self._counts.get(key, (0, expires_at))[0] + 1
-            self._counts[key] = (count, expires_at)
-            return count
+MemoryRateLimitBackend = _common.MemoryRateLimitBackend
 
 
 class PostgresRateLimitBackend:
-    _UPSERT_SQL: Final = text(
-        """
-        INSERT INTO app.rate_limit_buckets (
-          bucket_hash, window_start, limit_name, count, expires_at
-        )
-        VALUES (:bucket_hash, :window_start, :limit_name, 1, :expires_at)
-        ON CONFLICT (bucket_hash, window_start)
-        DO UPDATE SET
-          count = app.rate_limit_buckets.count + 1,
-          limit_name = EXCLUDED.limit_name,
-          expires_at = GREATEST(app.rate_limit_buckets.expires_at, EXCLUDED.expires_at),
-          updated_at = now()
-        RETURNING count
-        """
-    )
     # override와 증가는 같은 statement snapshot에서 결정한다. configured cap이 있으면
     # 과거 allowed는 우회가 아니며 blocked는 생성 순서와 무관하게 우선한다.
     #
@@ -252,19 +211,17 @@ class PostgresRateLimitBackend:
         window_start: datetime,
         expires_at: datetime,
     ) -> int:
-        async with db_session.async_session_factory() as session:
-            result = await session.execute(
-                self._UPSERT_SQL,
-                {
-                    "bucket_hash": bucket_hash,
-                    "window_start": window_start,
-                    "limit_name": limit_name,
-                    "expires_at": expires_at,
-                },
-            )
-            count = int(result.scalar_one())
-            await session.commit()
-            return count
+        return await _common_postgres_backend().hit(
+            bucket_hash=bucket_hash,
+            limit_name=limit_name,
+            window_start=window_start,
+            expires_at=expires_at,
+        )
+
+
+def _common_postgres_backend() -> _common.PostgresRateLimitBackend:
+    # 엔진은 매번 `app.db.session.engine`에서 읽는다(시험이 엔진을 바꿔 끼운다).
+    return _common.PostgresRateLimitBackend(db_session.engine, table="app.rate_limit_buckets")
 
 
 _MEMORY_BACKEND = MemoryRateLimitBackend()
@@ -298,8 +255,8 @@ class RateLimitMiddleware:
 
         now = datetime.now(UTC)
         window_seconds = max(1, settings.pinvi_rate_limit_window_seconds)
-        window_start = _window_start(now, window_seconds)
-        expires_at = window_start + timedelta(seconds=window_seconds * 2)
+        window = _common.fixed_window(now, window_seconds)
+        window_start, expires_at = window.start, window.expires_at
         raw_key = _identity_key(request, path=path, policy=policy, email=email)
         bucket_hash = _bucket_hash(policy.name, raw_key)
         configured_limit = _configured_user_limit(policy.name, raw_key)
@@ -370,7 +327,7 @@ class RateLimitMiddleware:
             return
 
         if count > effective_limit:
-            retry_after = _retry_after_seconds(now, window_start, window_seconds)
+            retry_after = window.retry_after(now)
             response = JSONResponse(
                 status_code=429,
                 content=build_error(
@@ -605,12 +562,7 @@ def _bearer_token(request: Request) -> str | None:
 
 
 def _bucket_hash(policy_name: str, raw_key: str) -> str:
-    digest = hmac.new(
-        settings.pinvi_jwt_secret_key.encode("utf-8"),
-        f"{policy_name}:{raw_key}".encode(),
-        hashlib.sha256,
-    )
-    return digest.hexdigest()
+    return _common.bucket_hash(settings.pinvi_jwt_secret_key, policy_name, raw_key)
 
 
 def rate_limit_bucket_hash(policy_name: str, raw_key: str) -> str:
@@ -619,36 +571,10 @@ def rate_limit_bucket_hash(policy_name: str, raw_key: str) -> str:
 
 _CLEANUP_BATCH_SIZE: Final = 1000
 
-_CLEANUP_SQL: Final = text(
-    """
-    WITH expired AS (
-      SELECT bucket_hash, window_start
-      FROM app.rate_limit_buckets
-      WHERE expires_at < :cutoff
-      ORDER BY expires_at
-      LIMIT :batch_size
-      FOR UPDATE SKIP LOCKED
-    )
-    DELETE FROM app.rate_limit_buckets AS bucket
-    USING expired
-    WHERE bucket.bucket_hash = expired.bucket_hash
-      AND bucket.window_start = expired.window_start
-    RETURNING 1
-    """
-)
-
 
 async def cleanup_expired_rate_limit_buckets(*, batch_size: int = _CLEANUP_BATCH_SIZE) -> int:
-    """요청과 독립된 짧은 transaction에서 만료 bucket만 제한 수량 정리한다."""
-    if batch_size < 1:
-        raise ValueError("batch_size는 양수여야 합니다.")
-    async with db_session.async_session_factory() as session:
-        result = await session.execute(
-            _CLEANUP_SQL, {"cutoff": datetime.now(UTC), "batch_size": batch_size}
-        )
-        count = len(result.all())
-        await session.commit()
-        return count
+    """요청과 독립된 짧은 transaction에서 만료 bucket만 제한 수량 정리한다(common `cleanup_expired`)."""
+    return await _common_postgres_backend().cleanup_expired(batch_size=batch_size)
 
 
 class RateLimitBucketCleanup:
@@ -752,14 +678,3 @@ def _email_from_body(request: Request, body: bytes) -> str | None:
         return None
     normalized = email.strip().lower()
     return normalized or None
-
-
-def _window_start(now: datetime, window_seconds: int) -> datetime:
-    epoch_seconds = int(now.timestamp())
-    window_epoch = epoch_seconds - (epoch_seconds % window_seconds)
-    return datetime.fromtimestamp(window_epoch, UTC)
-
-
-def _retry_after_seconds(now: datetime, window_start: datetime, window_seconds: int) -> int:
-    reset_at = window_start + timedelta(seconds=window_seconds)
-    return max(1, ceil((reset_at - now).total_seconds()))
