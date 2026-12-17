@@ -151,6 +151,22 @@ def test_kasi_http_429_rate_limit_still_retries() -> None:
     assert caught.value is limited
 
 
+def test_kasi_daily_quota_without_http_status_fails_fast() -> None:
+    """kasi는 결과 코드 22(일일 한도)·`LIMIT` 문구에 상태 없이 `failure_kind="rate_limit"`를 단다 —
+    common은 이를 일일 한도 소진(QUOTA)으로 보고 재시도 없이 끝낸다(같은 창에서는 같은 답)."""
+    from kasi import KasiRateLimitError
+
+    quota = KasiRateLimitError(
+        "LIMITED_NUMBER_OF_SERVICE_REQUESTS_EXCEEDS_ERROR",
+        failure_kind="rate_limit",
+        retryable=True,
+    )
+    with pytest.raises(Failure) as caught, fail_fast_on_terminal("kasi"):
+        raise quota
+    assert caught.value.allow_retries is False
+    assert caught.value.__cause__ is quota
+
+
 def test_context_manager_keeps_existing_failure() -> None:
     original = Failure(description="already decided", allow_retries=True)
     with pytest.raises(Failure) as caught, fail_fast_on_terminal("kasi"):

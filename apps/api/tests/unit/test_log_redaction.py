@@ -356,3 +356,80 @@ def test_sanitize_url_leaves_clean_url_byte_identical() -> None:
 
     raw = "/mcp/v1/features?ids=a,b&q=하회 마을&flag"
     assert sanitize_url(raw) == raw
+
+
+def test_common_adoption_review_gaps_stay_redacted() -> None:
+    """공용화 2단계 적대 리뷰: common 규칙만으로는 새던 꼴을 PinVi 잔여 규칙이 덮는다."""
+
+    aa = "AA" + "h" * 33
+    cases = {
+        # 따옴표 값(`key`·`sig`·`signature`·`x-amz-*`는 common `secret_assignment` 이름 밖)
+        f"RuntimeError: call failed sig='{SECRET}'": "RuntimeError: call failed sig='[REDACTED]'",
+        f"Client(service_key='abc', key='{SECRET}')": None,
+        f'X-Amz-Signature="{SECRET}"': None,
+        # `/bot` 밖 Telegram token — id 7·11·12자리, `AA`로 시작하지 않는 token
+        f"sent 1234567:{aa}": "sent 1234567:[REDACTED]",
+        f"sent 12345678901:{aa}": "sent 12345678901:[REDACTED]",
+        f"sent 123456789012:{aa}": "sent 123456789012:[REDACTED]",
+        "sent 1234567890:Xb" + "c" * 33: "sent 1234567890:[REDACTED]",
+        f"telegram token 1234567:{aa}": None,
+    }
+    for raw, expected in cases.items():
+        redacted = redact_secrets(raw)
+        assert SECRET not in redacted, raw
+        assert "h" * 33 not in redacted and "c" * 33 not in redacted, raw
+        if expected is not None:
+            assert redacted == expected, raw
+
+
+def test_json_line_keys_duplicates_arrays_and_depth() -> None:
+    # 객체 키 안의 비밀
+    line = json.dumps({"event": "x", "urls": {f"https://h/?key={SECRET}": 3}})
+    redacted = redact_secrets(line)
+    assert SECRET not in redacted
+    json.loads(redacted)
+    # 겹친 키 — `json.loads`가 앞 값을 버리므로 문자열 경로로 가린다
+    assert SECRET not in redact_secrets(f'{{"event":"x","a":"token={SECRET}","a":1}}')
+    # 최상위 배열도 JSON으로 남는다
+    redacted = redact_secrets(json.dumps([{"token": SECRET}, f"key={SECRET}"]))
+    assert SECRET not in redacted
+    json.loads(redacted)
+    # 너무 깊은 중첩은 예외 없이 문자열 경로로
+    deep = '{"a":' + "[" * 5000 + f'"token={SECRET}"' + "]" * 5000 + "}"
+    assert SECRET not in redact_secrets(deep)
+
+
+def test_masked_client_address_band_is_kept() -> None:
+    """ADR-083: 접근 기록 IP는 대역까지 남긴다 — common 개인정보 규칙이 대역을 다시 지우지 않는다."""
+
+    record = logging.LogRecord(
+        "uvicorn.access",
+        logging.INFO,
+        __file__,
+        1,
+        '%s - "%s %s HTTP/%s" %d',
+        ("203.0.113.0", "GET", f"/x?token={SECRET}", "1.1", 200),
+        None,
+    )
+    assert SecretRedactingFilter().filter(record) is True
+    message = record.getMessage()
+    assert message.startswith("203.0.113.0 - ")
+    assert SECRET not in message
+    # structlog 필드의 대역도 그대로
+    assert '"client_ip_band": "203.0.113.0"' in redact_secrets(
+        json.dumps({"event": "x", "client_ip_band": "203.0.113.0"})
+    )
+
+
+def test_event_dict_common_key_rule_skips_counts() -> None:
+    from app.core.logging import redact_event_dict
+
+    event = redact_event_dict(
+        None, "info", {"event": "x", "revoked_sessions": 3, "session_id": "s-1", "token": 7}
+    )
+    assert event == {
+        "event": "x",
+        "revoked_sessions": 3,
+        "session_id": "[REDACTED]",
+        "token": "[REDACTED]",
+    }

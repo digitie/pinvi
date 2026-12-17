@@ -173,3 +173,36 @@ def test_uvicorn_access_line_keeps_args_shape_and_hides_inbound_token() -> None:
     assert f"GET /api/v1/trips/{trip_id}/shared/[REDACTED] HTTP/1.1" in lines
     assert "GET /api/v1/storage/downloads/[REDACTED] HTTP/1.1" in lines
     assert SECRET not in lines
+
+
+def test_access_log_keeps_client_band_through_installed_filters() -> None:
+    """설치된 필터 순서(IP 대역 → 비밀값)로 접근 줄의 대역이 남는다(ADR-083)."""
+
+    from uvicorn.logging import AccessFormatter
+
+    from app.core.logging import install_secret_redaction
+
+    stream = io.StringIO()
+    handler = logging.StreamHandler(stream)
+    handler.setFormatter(AccessFormatter('%(client_addr)s - "%(request_line)s" %(status_code)s'))
+    access = logging.getLogger("uvicorn.access")
+    saved_propagate = access.propagate
+    saved_filters = list(access.filters)
+    saved_level = access.level
+    access.addHandler(handler)
+    access.propagate = False
+    access.setLevel(logging.INFO)
+    try:
+        install_secret_redaction()
+        access.info(
+            '%s - "%s %s HTTP/%s" %d', "203.0.113.57:5555", "GET", f"/x?token={SECRET}", "1.1", 200
+        )
+    finally:
+        access.removeHandler(handler)
+        access.propagate = saved_propagate
+        access.setLevel(saved_level)
+        access.filters[:] = saved_filters
+
+    line = stream.getvalue()
+    assert line.startswith("203.0.113.0 - ")
+    assert SECRET not in line
