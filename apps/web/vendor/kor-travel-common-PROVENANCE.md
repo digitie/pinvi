@@ -1,3 +1,18 @@
+# Common 임시 통합 브랜치(2단계 공용화 이관, 릴리스 아님)
+
+- **임시 pin — 릴리스 전 draft 전용.** common 릴리스가 나오면 릴리스 커밋·버전으로 다시 pin한다.
+- 통합 브랜치 `claude/commonize-integration` 커밋 8b0797fe765762623ac8b14041634a75d29638a1
+  (main f3342f84 + common #228·#229·#231·#232·#235·#236·#239·#243·#249)
+- Python(API `http,ops,web` · ETL `dagster`)도 같은 커밋이다(버전 문자열 1.6.0 그대로).
+- tgz는 그 커밋에서 `npm pack`했다. 버전 문자열이 발행된 1.4.0과 같아 lock의 integrity로만 구분된다.
+  공용 카탈로그(`frontend-artifacts.json`)에 이 integrity가 없어 공통 프런트 정책 검사는 릴리스 pin 전까지 실패한다.
+- kor-travel-tokens-1.4.0.tgz SHA-256 fdc68b6a080479cd86452cf66c945d6f4a8250a1be07956a01f284ee446f409c
+- kor-travel-ui-1.4.0.tgz SHA-256 6491caef1dc8f724ec876fd66a12be645c94f1f3104f0cf8f1411a1d4a4763ce
+- kor-travel-toast-1.4.0.tgz SHA-256 8701d17c85939c6b2cc7e3719983b765a5d6b7f71bf0e2e410e854e1d1c6fcfe
+- ui·tokens·toast의 dependencies·peerDependencies는 da4e37ac 제작본과 같다(lock은 integrity만 바뀐다).
+
+## 이전 적용 기록
+
 # Common 프런트엔드 1.4.0
 
 - 제작 커밋 da4e37ac580bafdf89514d05074ffb501c4d8f6b

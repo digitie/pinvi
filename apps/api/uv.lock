@@ -889,7 +889,7 @@ wheels = [
 [[package]]
 name = "kor-travel-common"
 version = "1.6.0"
-source = { git = "https://github.com/digitie/kor-travel-common.git?subdirectory=packages%2Fpy%2Fkor-travel-common&rev=04c7ea365623bf6ef3ea04fb925e89f028d862f2#04c7ea365623bf6ef3ea04fb925e89f028d862f2" }
+source = { git = "https://github.com/digitie/kor-travel-common.git?subdirectory=packages%2Fpy%2Fkor-travel-common&rev=8b0797fe765762623ac8b14041634a75d29638a1#8b0797fe765762623ac8b14041634a75d29638a1" }
 
 [package.optional-dependencies]
 http = [
@@ -898,6 +898,11 @@ http = [
 ops = [
     { name = "fastapi" },
     { name = "httpx" },
+    { name = "pydantic" },
+    { name = "sqlalchemy", extra = ["asyncio"] },
+]
+web = [
+    { name = "fastapi" },
     { name = "pydantic" },
     { name = "sqlalchemy", extra = ["asyncio"] },
 ]
@@ -1266,7 +1271,7 @@ dependencies = [
     { name = "email-validator" },
     { name = "fastapi" },
     { name = "httpx" },
-    { name = "kor-travel-common", extra = ["http", "ops"] },
+    { name = "kor-travel-common", extra = ["http", "ops", "web"] },
     { name = "passlib", extra = ["argon2"] },
     { name = "prometheus-client" },
     { name = "pydantic" },
@@ -1308,7 +1313,7 @@ requires-dist = [
     { name = "freezegun", marker = "extra == 'dev'", specifier = ">=1.5" },
     { name = "httpx", specifier = "==0.28.1" },
     { name = "httpx", marker = "extra == 'dev'", specifier = "==0.28.1" },
-    { name = "kor-travel-common", extras = ["http", "ops"], git = "https://github.com/digitie/kor-travel-common.git?subdirectory=packages%2Fpy%2Fkor-travel-common&rev=04c7ea365623bf6ef3ea04fb925e89f028d862f2" },
+    { name = "kor-travel-common", extras = ["http", "ops", "web"], git = "https://github.com/digitie/kor-travel-common.git?subdirectory=packages%2Fpy%2Fkor-travel-common&rev=8b0797fe765762623ac8b14041634a75d29638a1" },
     { name = "mypy", marker = "extra == 'dev'", specifier = ">=1.13" },
     { name = "passlib", extras = ["argon2"], specifier = ">=1.7" },
     { name = "prometheus-client", specifier = ">=0.22" },
