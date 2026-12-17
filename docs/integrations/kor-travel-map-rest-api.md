@@ -1,5 +1,10 @@
 # kor-travel-map REST API 계약 — Pinvi 소비 기준 (붙이는 작업 청사진)
 
+> 2026-12-17에 Map #1678(`61ee6a9d5848eeb120f3d8a646a61c2448099927`)의 전체·서비스 명세와
+> 출처 지문을 갱신했다. 사용자용 명세는 이전과 바이트가 같다. 휴게소와 자동 연결 주유소는
+> `RestAreaFoodState.menu_recommendations`로 공식 메뉴 일치 여부를 전달한다.
+> 기존 추천명과의 호환 규칙은 [교통 API 상세](../api/transport.md)에 있다.
+
 > 2026-12-16에 Map #1677(`9568b601a24a00d3daa2a0f6ca122e37061e09dd`)의 전체·서비스·사용자 명세를
 > 커밋 원본과 바이트 단위로 대조하고 리비전과 SHA-256을 고정했다. 전체·서비스 명세에
 > `RestAreaFoodState.recommended_menus`가 추가됐고 사용자용 명세는 기존과 동일하다.

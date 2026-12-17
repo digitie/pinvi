@@ -505,7 +505,8 @@ test.describe('컴팩트 팝업·날씨 — 지도 팝업', () => {
     );
     expect(boxes.dy).toBeLessThan(2);
     expect(boxes.addWidth).toBe(44);
-    expect(boxes.detailWidth).toBe(44);
+    expect(boxes.detailWidth).toBeGreaterThanOrEqual(44);
+    await expect(detail).toHaveText('상세보기');
     const size = await recordPopupSize(page, 'desktop-trip');
     expect(size.width).toBeLessThanOrEqual(272);
     expect(size.height).toBeLessThanOrEqual(352);
@@ -513,7 +514,7 @@ test.describe('컴팩트 팝업·날씨 — 지도 팝업', () => {
     await expect(page.getByTestId('feature-detail-modal')).toBeVisible();
   });
 
-  test('컴팩트 팝업·날씨 — 390px 모바일 탭은 팝업이 먼저, 상세보기 → 시트, 바깥 탭·드래그로 닫힘', async ({
+  test('컴팩트 팝업·날씨 — 390px 모바일 탭은 팝업이 먼저, 상세보기 → 시트, 바깥 탭은 닫기·드래그는 유지', async ({
     page,
   }) => {
     await page.setViewportSize({ width: 390, height: 844 });
@@ -564,14 +565,17 @@ test.describe('컴팩트 팝업·날씨 — 지도 팝업', () => {
     await page.mouse.click(mapBox.x + 40, mapBox.y + mapBox.height - 140);
     await expect(popup).toHaveCount(0);
 
-    // 다시 탭 → 팝업, 지도를 끌면 닫힘.
+    // 다시 탭 → 팝업, 지도를 끌어도 같은 미리보기 유지.
     await marker.click();
     await expect(popup).toBeVisible();
     await page.mouse.move(mapBox.x + 200, mapBox.y + mapBox.height - 200);
     await page.mouse.down();
     await page.mouse.move(mapBox.x + 120, mapBox.y + mapBox.height - 260, { steps: 8 });
     await page.mouse.up();
-    await expect(popup).toHaveCount(0);
+    await expect(popup).toBeVisible();
+    await marker.getByTestId('circle-place-marker-dot').click();
+    await expect(popup).toBeVisible();
+    await expect(sheet).toHaveCount(0);
   });
 
   test('컴팩트 팝업·날씨 — 390px 모바일 여행 지도도 탭하면 팝업이 먼저, 상세보기로 시트', async ({
@@ -597,6 +601,301 @@ test.describe('컴팩트 팝업·날씨 — 지도 팝업', () => {
     await expect(page.getByTestId('feature-detail-modal')).toHaveCount(0);
     await expect(card).toHaveCount(0);
   });
+});
+
+/** 캔버스에 직접 닿는 지점을 고른다. 카드나 마커를 누르고 이동으로 오인하지 않는다. */
+async function canvasPoint(page: Page, dx = 0, dy = 0) {
+  return page.evaluate(
+    ({ dx, dy }) => {
+      const canvas = document.querySelector('.maplibregl-canvas')!;
+      const rect = canvas.getBoundingClientRect();
+      for (let y = rect.bottom - 96; y > rect.top; y -= 24) {
+        for (let x = rect.left + 20; x < rect.right; x += 24) {
+          if (x + dx < rect.left + 8 || x + dx > rect.right - 8 || y + dy < rect.top + 8) continue;
+          if (document.elementFromPoint(x, y) === canvas) return { x, y };
+        }
+      }
+      throw new Error('탭할 빈 지도 영역이 없습니다.');
+    },
+    { dx, dy },
+  );
+}
+
+async function touchPan(page: Page, dx: number, dy: number) {
+  const { x, y } = await canvasPoint(page, dx, dy);
+  const session = await page.context().newCDPSession(page);
+  try {
+    for (let i = 0; i <= 12; i++) {
+      await session.send('Input.dispatchTouchEvent', {
+        type: i ? 'touchMove' : 'touchStart',
+        touchPoints: [{ x: x + (dx * i) / 12, y: y + (dy * i) / 12 }],
+      });
+    }
+    // 관성 이동을 없애도록 손가락을 멈춘 다음 뗀다.
+    await page.waitForTimeout(180);
+    await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  } finally {
+    await session.detach();
+  }
+}
+
+async function previewActions(page: Page, prefix: string) {
+  const card = page.getByTestId(prefix + '-popup-card');
+  await expect(card).toBeInViewport({ ratio: 0.99 });
+  for (const id of ['-popup-close', '-detail-open']) {
+    const action = card.getByTestId(prefix + id);
+    await expect(action).toBeInViewport({ ratio: 0.99 });
+    await expect
+      .poll(() =>
+        action.evaluate((el) => {
+          const r = el.getBoundingClientRect();
+          return el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+        }),
+      )
+      .toBe(true);
+  }
+}
+
+async function markerCenter(dot: import('@playwright/test').Locator) {
+  return dot.evaluate((el) => {
+    const r = el.getBoundingClientRect();
+    return { x: Math.round(r.x + r.width / 2), y: Math.round(r.y + r.height / 2) };
+  });
+}
+
+async function moveMarker(
+  page: Page,
+  dot: import('@playwright/test').Locator,
+  x: number,
+  y: number,
+) {
+  await expect(dot).toBeVisible({ timeout: 20000 });
+  const start = await markerCenter(dot);
+  await panMapBy(page, start.x - x, start.y - y);
+  await expect
+    .poll(async () => {
+      const at = await markerCenter(dot);
+      return Math.max(Math.abs(at.x - x), Math.abs(at.y - y));
+    })
+    .toBeLessThanOrEqual(1);
+}
+
+async function stationaryMarker(dot: import('@playwright/test').Locator) {
+  // 선택 효과의 배율이 바뀌는 원 내부 대신 MapLibre가 옮기는 부모의 좌표를 연속 프레임에서 확인한다.
+  return dot.evaluate(async (el) => {
+    const marker = el.closest('.maplibregl-marker')!;
+    const start = marker.getBoundingClientRect();
+    for (let i = 0; i < 8; i++) {
+      await new Promise(requestAnimationFrame);
+      const r = marker.getBoundingClientRect();
+      if (Math.abs(start.x - r.x) > 0.5 || Math.abs(start.y - r.y) > 0.5) return null;
+    }
+    return { x: start.x, y: start.y };
+  });
+}
+
+test.describe('컴팩트 팝업·날씨 — 작은 여행 지도', () => {
+  test.beforeEach(async ({ page }) => {
+    canvasOnly();
+    await mockRoutes(page);
+    await json(page, /.*\/features\/feat-bella\/detail-card(\?.*)?$/, () => ({
+      ...detailCard('feat-bella'),
+      name: '숙박 원본 이름',
+      category_label: '숙박',
+      introduction: {
+        ...detailCard('feat-bella').introduction,
+        images: [],
+        overview: '춘천 여행 첫날 숙소입니다. 체크인 시간과 주차 안내를 확인하세요.',
+      },
+    }));
+  });
+  test.use({ viewport: { width: 320, height: 568 }, isMobile: true, hasTouch: true });
+
+  test('저장 장소를 끌어도 동작을 유지하고 패널 재개방은 선택을 닫는다', async ({
+    page,
+  }, testInfo) => {
+    await page.goto(`/trips/${tripId}`);
+    await closeMobileTripPanel(page);
+    const dot = page.locator('.trip-map-marker').getByTestId('circle-place-marker-dot').last();
+    await moveMarker(page, dot, 112, 360);
+    await dot.tap();
+    const card = page.getByTestId('trip-map-popup-card');
+    await expect(card).toHaveAttribute('data-loaded', 'true');
+    await expect(card).toContainText(POI.title);
+    await touchPan(page, 48, -48);
+    await expect.poll(async () => (await markerCenter(dot)).y).toBeCloseTo(312, -1);
+    await previewActions(page, 'trip-map');
+    await page.screenshot({ path: testInfo.outputPath('trip-pan-320x568.png') });
+    await dot.tap();
+    await previewActions(page, 'trip-map');
+    await page.getByRole('button', { name: '패널 열기', exact: true }).tap();
+    await expect(card).toHaveCount(0);
+    await closeMobileTripPanel(page);
+    await expect(card).toHaveCount(0);
+    await expect(page.getByTestId('trip-detail-panel')).toBeHidden();
+    await dot.tap();
+    await expect(card).toBeVisible();
+    await page.getByTestId('trip-map-detail-open').tap();
+    await expect(page.getByTestId('place-info-panel')).toBeVisible();
+  });
+
+  test('열린 패널 위 주변 마커가 패널을 닫고 다시 열면 미리보기가 사라진다', async ({ page }) => {
+    await json(page, /.*\/features\/in-bounds(\?.*)?$/, () => ({
+      items: [{ ...MAP_FEATURE, coord: { lon: 127.7315, lat: 37.881 } }],
+      clusters: [],
+      cluster_unit: 'individual',
+      zoom: 15,
+      bbox: { lng_min: 127.7, lat_min: 37.8, lng_max: 127.8, lat_max: 37.9 },
+    }));
+    await page.goto(`/trips/${tripId}`);
+    const panel = page.getByTestId('trip-detail-panel');
+    await expect(panel).toBeVisible();
+    await page.getByRole('button', { name: '패널 줄이기' }).tap();
+    const dot = page
+      .locator('.trip-map-feature-marker')
+      .getByTestId('circle-place-marker-dot')
+      .first();
+    await moveMarker(page, dot, 125, 230);
+    await dot.tap();
+    await expect(panel).toBeHidden();
+    await previewActions(page, 'trip-map');
+    await page.getByRole('button', { name: '패널 열기', exact: true }).tap();
+    await expect(panel).toBeVisible();
+    await expect(page.getByTestId('trip-map-popup-card')).toHaveCount(0);
+    await closeMobileTripPanel(page);
+    await expect(page.getByTestId('trip-map-popup-card')).toHaveCount(0);
+  });
+
+  test('지도 이동이 끝나고 늦게 붙은 안내와 겹치지 않는다', async ({ page }) => {
+    await page.goto(`/trips/${tripId}`);
+    await closeMobileTripPanel(page);
+    const dot = page.locator('.trip-map-marker').getByTestId('circle-place-marker-dot').last();
+    await moveMarker(page, dot, 150, 220);
+    await dot.tap();
+    const card = page.getByTestId('trip-map-popup-card');
+    await expect(card).toHaveAttribute('data-loaded', 'true');
+    await previewActions(page, 'trip-map');
+    const bounds = (await card.boundingBox())!;
+    const surface = page.getByTestId('trip-map-surface');
+    await surface.evaluate((el, top) => {
+      const message = document.createElement('button');
+      message.dataset.mapOverlay = '';
+      message.textContent = '다시 불러오기';
+      message.style.cssText = `position:absolute;left:0;right:0;top:${top - el.getBoundingClientRect().top}px;height:40px;z-index:10`;
+      el.append(message);
+    }, bounds.y);
+    const retry = surface.getByRole('button', { name: '다시 불러오기' });
+    await expect
+      .poll(async () => overlaps((await card.boundingBox())!, (await retry.boundingBox())!))
+      .toBe(false);
+    await retry.tap({ trial: true });
+    await previewActions(page, 'trip-map');
+    await page.getByTestId('trip-map-popup-close').tap();
+    await expect(card).toHaveCount(0);
+  });
+
+  // 같은 높이에서 272px 카드는 마커를 덮고 240px 카드만 왼쪽에 들어가는 두 경계도 확인한다.
+  for (const { width, x, y, cardWidth } of [
+    { width: 640, x: 320, y: 188, cardWidth: 272 },
+    { width: 640, x: 290, y: 198, cardWidth: 240 },
+    { width: 568, x: 284, y: 204, cardWidth: 240 },
+  ]) {
+    test(`${width}×320 가로 화면에서 마커 (${x}, ${y}) 옆에 열고 재탭한 뒤 상세보기를 누른다`, async ({
+      page,
+    }, testInfo) => {
+      await page.setViewportSize({ width, height: 320 });
+      await page.goto(`/trips/${tripId}`);
+      await closeMobileTripPanel(page);
+      const dot = page.locator('.trip-map-marker').getByTestId('circle-place-marker-dot').last();
+      await moveMarker(page, dot, x, y);
+      await dot.tap();
+      const card = page.getByTestId('trip-map-popup-card');
+      await expect(card).toHaveAttribute('data-loaded', 'true');
+      await previewActions(page, 'trip-map');
+      const position = await markerCenter(dot);
+      expect(position.y).toBe(y);
+      const before = await stationaryMarker(dot);
+      expect(before).not.toBeNull();
+      const box = (await card.boundingBox())!;
+      expect(box.width).toBe(cardWidth);
+      expect(box.x + box.width <= position.x - 24 || box.x >= position.x + 24).toBe(true);
+      await dot.tap();
+      await previewActions(page, 'trip-map');
+      expect(await stationaryMarker(dot)).toEqual(before);
+      await page.screenshot({
+        path: testInfo.outputPath(`trip-landscape-${width}x320-${x}-${y}.png`),
+      });
+      await page.getByTestId('trip-map-detail-open').tap();
+      await expect(page.getByTestId('place-info-panel')).toBeVisible();
+    });
+  }
+});
+
+test.describe('컴팩트 팝업·날씨 — 실제 터치 이동', () => {
+  test.use({ viewport: { width: 320, height: 640 }, isMobile: true, hasTouch: true });
+  for (const trip of [false, true]) {
+    test(`${trip ? '저장 여행' : '탐색'} 마커 재탭은 이동한 지도를 유지하고 닫기와 상세보기가 보인다`, async ({
+      page,
+    }) => {
+      canvasOnly();
+      await mockRoutes(page);
+      await page.goto(trip ? `/trips/${tripId}` : '/map');
+      if (trip) await closeMobileTripPanel(page);
+      const prefix = trip ? 'trip-map' : 'feature-map';
+      const dot = page
+        .locator(
+          trip
+            ? '.maplibregl-marker.trip-map-marker'
+            : `.explore-map-marker[data-interaction-id="feature:${EXPLORE_FEATURE.feature_id}"]`,
+        )
+        .getByTestId('circle-place-marker-dot')
+        .last();
+      const card = page.getByTestId(prefix + '-popup-card');
+      const close = card.getByTestId(prefix + '-popup-close');
+
+      await dot.tap({ timeout: 20000 });
+      await expect(card).toHaveAttribute('data-loaded', 'true');
+      const start = (await dot.boundingBox())!;
+      const dx = start.x > 140 ? -88 : 88;
+      await touchPan(page, dx, -64);
+      const moved = (await dot.boundingBox())!;
+      expect(moved.x - start.x).toBeCloseTo(dx, -1);
+      expect(moved.y - start.y).toBeCloseTo(-64, -1);
+      await expect(card).toBeInViewport({ ratio: 0.99 });
+      await dot.tap();
+      expect(await stationaryMarker(dot)).not.toBeNull();
+      const after = (await dot.boundingBox())!;
+      expect(after.x).toBeCloseTo(moved.x, 0);
+      expect(after.y).toBeCloseTo(moved.y, 0);
+      await expect(card).toBeInViewport({ ratio: 0.99 });
+      await expect(
+        page.getByTestId(trip ? 'place-info-panel' : 'feature-detail-modal'),
+      ).toHaveCount(0);
+      const bounds = (await card.boundingBox())!;
+      expect((await overlayBoxes(page)).some((box) => overlaps(bounds, box))).toBe(false);
+      await previewActions(page, prefix);
+      for (const fraction of [0.5, 1]) {
+        await card.evaluate((el, f) => {
+          el.scrollTop = (el.scrollHeight - el.clientHeight) * f;
+        }, fraction);
+        await previewActions(page, prefix);
+      }
+      await close.tap();
+      await expect(card).toHaveCount(0);
+      await dot.tap();
+      await expect(card).toBeVisible();
+      const blank = await canvasPoint(page);
+      await page.touchscreen.tap(blank.x, blank.y);
+      await expect(card).toHaveCount(0);
+      await dot.tap();
+      await expect(card).toBeVisible();
+      await touchPan(page, dx * 2, -32);
+      await expect(dot).not.toBeInViewport();
+      await previewActions(page, prefix);
+      await close.tap();
+      await expect(card).toHaveCount(0);
+    });
+  }
 });
 
 type Box = { x: number; y: number; width: number; height: number };

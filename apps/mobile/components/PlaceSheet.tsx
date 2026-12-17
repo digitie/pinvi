@@ -29,8 +29,9 @@ import { useFeatureSourceInfo } from '../lib/featureIntroduction';
 import { MAP_APP_NAME, openMapLink } from '../lib/mapApps';
 import { useKakaoPhone, usePlaceDetails } from '../lib/placeDetails';
 import { usePoiWeather } from '../lib/poiWeather';
+import { TransportMenus } from './RecommendedMenus';
 import { WeatherBadge } from './PoiWeatherBadge';
-import { SourceIntroduction } from './SourceIntroduction';
+import { PlacePhotoPreview, SourceIntroduction } from './SourceIntroduction';
 import { TemporarilyClosedBadge } from './TemporarilyClosedBadge';
 import { VisitGuide } from './VisitGuide';
 import { WikipediaIntroduction } from './WikipediaIntroduction';
@@ -62,7 +63,7 @@ export function PlaceSheet({ tripId, poi, coord, canEdit, onClose }: PlaceSheetP
   const weather = usePoiWeather(tripId, coord ? poi.poi_id : null);
   const card = 'card' in weather ? weather.card : null;
   const { query, refresh } = usePlaceDetails(tripId, poi.poi_id);
-  const { introduction, visitGuide, wikipedia, closure, hours } = useFeatureSourceInfo(
+  const { introduction, visitGuide, wikipedia, closure, hours, menuRef } = useFeatureSourceInfo(
     poi.feature_id,
   );
   const details = remainingPlaceDetails(query.data ?? null, hours);
@@ -76,12 +77,13 @@ export function PlaceSheet({ tripId, poi, coord, canEdit, onClose }: PlaceSheetP
   const [failedImageUrls, setFailedImageUrls] = useState<ReadonlySet<string>>(() => new Set());
   // 위키백과(ADR-082): 원천 소개문이 없으면 소개 항목 안(원천 이미지 아래), 있으면 섞지 않는 별도 항목.
   const layout = introductionLayout(introduction, wikipedia, failedImageUrls);
+  const onImageError = (url: string) => setFailedImageUrls((prev) => new Set(prev).add(url));
   const about = layout.about ? (
     <AboutContent
       introduction={introduction}
       layout={layout}
       failedImageUrls={failedImageUrls}
-      onImageError={(url) => setFailedImageUrls((prev) => new Set(prev).add(url))}
+      onImageError={onImageError}
     />
   ) : null;
   const wikipediaSection = layout.wikipediaSeparate ? (
@@ -127,24 +129,35 @@ export function PlaceSheet({ tripId, poi, coord, canEdit, onClose }: PlaceSheetP
             closure={closure}
             onClose={onClose}
           />
-          <SectionToggles keys={sectionKeys} open={shownSection} onToggle={setOpenSection} />
-          {shownSection ? (
-            <ScrollView className="mt-2" testID={`place-sheet-${shownSection}`}>
-              <SectionContent
-                section={shownSection}
-                tripId={tripId}
-                poi={poi}
-                details={details}
-                hours={hours}
-                detailsLoading={query.isLoading}
-                refresh={refresh}
-                mapLinks={mapLinks}
-                about={about}
-                wikipedia={wikipediaSection}
-                guide={guide}
+          <ScrollView>
+            {menuRef ? (
+              <TransportMenus layer={menuRef.kind} featureId={menuRef.state_feature_id} />
+            ) : null}
+            <SectionToggles keys={sectionKeys} open={shownSection} onToggle={setOpenSection} />
+            {shownSection ? (
+              <View className="mt-2" testID={`place-sheet-${shownSection}`}>
+                <SectionContent
+                  section={shownSection}
+                  tripId={tripId}
+                  poi={poi}
+                  details={details}
+                  hours={hours}
+                  detailsLoading={query.isLoading}
+                  refresh={refresh}
+                  mapLinks={mapLinks}
+                  about={about}
+                  wikipedia={wikipediaSection}
+                  guide={guide}
+                />
+              </View>
+            ) : introduction ? (
+              <PlacePhotoPreview
+                introduction={introduction}
+                failedImageUrls={failedImageUrls}
+                onImageError={onImageError}
               />
-            </ScrollView>
-          ) : null}
+            ) : null}
+          </ScrollView>
           {canEdit ? (
             <Button label="장소 편집" variant="secondary" className="mt-3" onPress={openEditor} />
           ) : null}
