@@ -2,6 +2,7 @@
 
 - 0112: common DDL 생성기(`ledger_upgrade_sql`·`store_upgrade_sql`)의 runtime 권한 + PinVi 보존 함수.
 - 0113: migration `runtime_grant_sql`(파이프라인 표·`purge_pipeline_expired`) — 표가 있을 때만 준다.
+- 0116: common py 1.7.0 `store_patch_sql`의 운영자 확정 열 UPDATE — 열이 있을 때만 준다.
 """
 
 from __future__ import annotations
@@ -23,6 +24,7 @@ _MIGRATION_0113 = (
     / "versions"
     / "20261212_0113_ops_console_pipeline.py"
 )
+_MIGRATION_0116 = _MIGRATION_0113.with_name("20261218_0116_ops_operator_resolve.py")
 _PURGE = {
     f"GRANT EXECUTE ON FUNCTION {SCHEMA}.purge_expired(integer), "
     f"{SCHEMA}.advance_ledger_watermark(), {SCHEMA}.ops_event_delete_purged(integer) TO app_role"
@@ -54,12 +56,20 @@ def _blocks() -> list[set[str]]:
     return blocks
 
 
-def _migration_0113() -> ModuleType:
-    spec = importlib.util.spec_from_file_location("m0113", _MIGRATION_0113)
+def _load(name: str, path: Path) -> ModuleType:
+    spec = importlib.util.spec_from_file_location(name, path)
     assert spec is not None and spec.loader is not None
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
+
+
+def _migration_0113() -> ModuleType:
+    return _load("m0113", _MIGRATION_0113)
+
+
+def _migration_0116() -> ModuleType:
+    return _load("m0116", _MIGRATION_0116)
 
 
 def test_repair_grants_match_common_runtime_grants() -> None:
@@ -76,18 +86,45 @@ def test_repair_grants_match_common_runtime_grants() -> None:
         if statement.startswith("GRANT UPDATE (state,") and "ops_action" in statement
     )
     generated.remove(full_action_update)
-    generated.add(full_action_update.replace(", resolved_by, resolved_request_id", ""))
+    generated.add(
+        full_action_update.replace(
+            ", resolved_by, resolved_request_id, resolution_actor, resolution_reason", ""
+        )
+    )
     generated.add(_norm(_migration_0113()._store_patch_grant_sql("app_role")))
+    generated.add(_norm(_migration_0116().runtime_grant_sql("app_role")))
     assert ledger_block == generated | _PURGE
 
 
-def test_migration_0113_frozen_store_patch_matches_common() -> None:
+def test_migration_0116_frozen_store_patch_matches_common() -> None:
+    # 0116은 설치된 common(py-v1.7.0)의 `store_patch_sql`을 그대로 얼린다. runtime 권한은 따로 준다.
     cfg = LedgerConfig(namespace_key=NAMESPACE_KEY, schema=SCHEMA)
-    assert list(_migration_0113()._STORE_PATCH_SQL) == store_patch_sql(cfg)
+    assert list(_migration_0116().UPGRADE_SQL) == store_patch_sql(cfg)
     body = _body()
     assert body.index(r"\if :ops_action_resolution_columns") < body.index(
         "GRANT UPDATE (resolved_by, resolved_request_id)"
     )
+    assert body.index(r"\if :ops_action_operator_columns") < body.index(
+        "GRANT UPDATE (resolution_actor, resolution_reason)"
+    )
+
+
+def test_migration_0116_runtime_grant_is_common_operator_columns() -> None:
+    cfg = LedgerConfig(namespace_key=NAMESPACE_KEY, schema=SCHEMA, runtime_roles=("app_role",))
+    full = next(
+        statement
+        for statement in store_patch_sql(cfg)
+        if statement.startswith("GRANT UPDATE (state,") and "ops_action" in statement
+    )
+    assert "resolution_actor, resolution_reason" in full
+    assert _norm(_migration_0116().runtime_grant_sql("app_role")) == (
+        f"GRANT UPDATE (resolution_actor, resolution_reason) ON TABLE {SCHEMA}.ops_action TO app_role"
+    )
+
+
+def test_migration_0116_downgrade_restores_0113_guard() -> None:
+    guard_0113 = next(s for s in _migration_0113()._STORE_PATCH_SQL if "ops_action_guard()" in s)
+    assert _migration_0116().DOWNGRADE_SQL[0] == guard_0113
 
 
 def test_repair_grants_match_migration_0113_runtime_grants() -> None:
@@ -106,9 +143,9 @@ def test_repair_skips_when_schema_or_pipeline_tables_absent() -> None:
     assert pipeline_check < body.index("return 0", pipeline_check) < second_begin
 
 
-def test_repair_runs_for_0112_and_0113_heads() -> None:
+def test_repair_runs_for_ops_console_heads() -> None:
     text = _SCRIPT.read_text()
-    for revision in ("20261212_0112", "20261212_0113"):
+    for revision in ("20261212_0112", "20261212_0113", "20261218_0116"):
         block = text.split(f'if [ "${{applied_revision}}" = "{revision}" ]; then', 1)[1]
         block = block.split("  fi\n", 1)[0]
         assert "apply_ops_console_acl_repair" in block, revision
