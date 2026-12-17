@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import json
 from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
+from contextlib import AsyncExitStack
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from typing import Any
@@ -151,40 +152,38 @@ async def pinvi_kasi_special_days(  # type: ignore[no-untyped-def]
     # 형식 변경(KasiSchemaDriftError)은 재시도해도 같다 — RetryPolicy를 건너뛰고 바로 실패한다.
     with fail_fast_on_provider_drift("kasi"):
         # 호출 기록(ops_call_log): 범위 안에서 만든 KASI session의 호출만 run에 이어 남긴다.
-        async with call_log_scope(context):
+        async with call_log_scope(context), AsyncExitStack() as cleanup:
+            # 닫기는 만든 역순(client → session → engine)이고, 하나가 실패해도 나머지를 닫는다.
             engine = db.create_engine()
+            cleanup.push_async_callback(engine.dispose)
             session = kasi.create_call_log_session()
+            if session is not None:
+                cleanup.push_async_callback(session.aclose)
             client = kasi.create_client(session=session)
-            try:
-                batch: list[SpecialDayRecord] = []
-                batch_bytes = 0
-                upserted = 0
-                async for record in iter_special_day_records(
-                    client=client,
-                    today=today,
-                    lookback_months=lookback,
-                    lookahead_months=lookahead,
-                ):
-                    size = len(json.dumps(record.raw_payload, ensure_ascii=False).encode("utf-8"))
-                    if size > 65536:
-                        raise ValueError("특일 raw payload는 행당 64KiB를 넘을 수 없습니다.")
-                    if batch and (len(batch) >= 100 or batch_bytes + size > 1048576):
-                        async with engine.begin() as conn:
-                            upserted += await upsert_special_day_records(conn, batch)
-                        batch.clear()
-                        batch_bytes = 0
-                    batch.append(record)
-                    batch_bytes += size
-                if batch:
+            cleanup.push_async_callback(client.aclose)
+            batch: list[SpecialDayRecord] = []
+            batch_bytes = 0
+            upserted = 0
+            async for record in iter_special_day_records(
+                client=client,
+                today=today,
+                lookback_months=lookback,
+                lookahead_months=lookahead,
+            ):
+                size = len(json.dumps(record.raw_payload, ensure_ascii=False).encode("utf-8"))
+                if size > 65536:
+                    raise ValueError("특일 raw payload는 행당 64KiB를 넘을 수 없습니다.")
+                if batch and (len(batch) >= 100 or batch_bytes + size > 1048576):
                     async with engine.begin() as conn:
                         upserted += await upsert_special_day_records(conn, batch)
                     batch.clear()
-
-            finally:
-                await client.aclose()
-                if session is not None:
-                    await session.aclose()
-                await engine.dispose()
+                    batch_bytes = 0
+                batch.append(record)
+                batch_bytes += size
+            if batch:
+                async with engine.begin() as conn:
+                    upserted += await upsert_special_day_records(conn, batch)
+                batch.clear()
 
     context.add_output_metadata(
         {

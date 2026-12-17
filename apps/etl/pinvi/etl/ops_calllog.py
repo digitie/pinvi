@@ -23,6 +23,7 @@ URL은 common 가림 규칙(query `serviceKey` 등·userinfo)으로 가린 뒤 �
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import os
 from collections.abc import AsyncIterator
@@ -129,7 +130,11 @@ async def call_log_scope(context: Any) -> AsyncIterator[None]:
         except Exception as exc:  # noqa: BLE001 - 기록 정리가 asset 결과를 바꾸지 않는다
             _log.warning("ETL 호출 기록 정리 실패 %s", type(exc).__name__)
         finally:
-            await engine.dispose()
+            try:
+                async with asyncio.timeout(STOP_TIMEOUT_SECONDS):
+                    await engine.dispose()
+            except Exception as exc:  # noqa: BLE001 - 기록 연결 정리가 asset 결과를 바꾸지 않는다
+                _log.warning("ETL 호출 기록 연결 정리 실패 %s", type(exc).__name__)
         if sink.dropped:
             _log.warning("ETL 호출 기록 %d건을 버림", sink.dropped)
 
