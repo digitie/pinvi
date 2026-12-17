@@ -26,4 +26,10 @@
   열·제약·대상 이력 색인·감사 보호 함수) 그 문장을 동결했다(Weather 0064·Geo 0039와 같은 내용). runtime 역할에는 새 두 열의
   UPDATE를 더하고 bootstrap ACL 복구·배포 head 목록·경계 계약 revision 목록·ORM 표 정의를 함께 맞췄다. 0113의 동결 문장이
   설치된 common과 같은지 보던 시험은 0116 대조로 옮기고, 0116 내림이 0113 보호 함수를 되돌리는지 확인한다.
+- 0112 동결: 0112는 실행 시점에 설치된 common 생성기(`ledger_upgrade_sql`·`store_upgrade_sql`)를 불러, common 1.7.0에서는
+  새 DB만 1.7.0 모양으로 만들어져 운영 DB(1.6.0 모양)와 갈라지고 0116이 두 경로에서 다르게 동작한다(지문 시험
+  `test_0112_ddl_fingerprint_is_pinned`가 잡았다). py 1.6.0 출력을 runtime 역할 자리표시자와 함께 `_FROZEN_DDL`로 동결해
+  지문은 그대로(`7aac1585…`) 두고, 0112가 common을 import하지 않는지 시험한다. 실제 PG에서 새 DB→head와
+  main 코드(common 1.6.0)로 0115까지 올린 DB→새 코드로 0116의 `pg_dump --schema-only`가 같았다(덤프의 `estrict` 토큰만 다름).
+  0116→0115 내림은 원래 0115와 비교해 `resolved_by` 검사가 열 안 검사가 아닌 별도 `NOT VALID` 제약이 되는 차이만 있다(의도).
 - 다음: 배포 시 API migration(0116)을 앱보다 먼저 적용하고 웹·API·ETL 이미지를 다시 만든다. 환경 변수·헤더 변경은 없다.

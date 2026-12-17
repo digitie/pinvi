@@ -1,6 +1,6 @@
 """bootstrap `apply_ops_console_acl_repair`가 migration이 준 runtime 권한과 같은지(손 사본 drift 방지).
 
-- 0112: common DDL 생성기(`ledger_upgrade_sql`·`store_upgrade_sql`)의 runtime 권한 + PinVi 보존 함수.
+- 0112: 동결한 common DDL(`_FROZEN_DDL`, py 1.6.0 생성기 출력)의 runtime 권한 + PinVi 보존 함수.
 - 0113: migration `runtime_grant_sql`(파이프라인 표·`purge_pipeline_expired`) — 표가 있을 때만 준다.
 - 0116: common py 1.7.0 `store_patch_sql`의 운영자 확정 열 UPDATE — 열이 있을 때만 준다.
 """
@@ -12,8 +12,8 @@ import re
 from pathlib import Path
 from types import ModuleType
 
-from kortravelcommon.ops.events import LedgerConfig, ledger_upgrade_sql
-from kortravelcommon.ops.store import store_patch_sql, store_upgrade_sql
+from kortravelcommon.ops.events import LedgerConfig
+from kortravelcommon.ops.store import store_patch_sql
 
 from app.core.ops_console import NAMESPACE_KEY, SCHEMA
 
@@ -68,16 +68,19 @@ def _migration_0113() -> ModuleType:
     return _load("m0113", _MIGRATION_0113)
 
 
+def _migration_0112() -> ModuleType:
+    return _load("m0112", _MIGRATION_0113.with_name("20261212_0112_ops_console_ledger.py"))
+
+
 def _migration_0116() -> ModuleType:
     return _load("m0116", _MIGRATION_0116)
 
 
 def test_repair_grants_match_common_runtime_grants() -> None:
     ledger_block = _blocks()[0]
-    cfg = LedgerConfig(namespace_key=NAMESPACE_KEY, schema=SCHEMA, runtime_roles=("app_role",))
     generated = {
         _norm(s)
-        for s in ledger_upgrade_sql(cfg) + store_upgrade_sql(cfg)
+        for s in _migration_0112().frozen_ddl(("app_role",))
         if s.startswith("GRANT ") and s.rstrip().endswith('"app_role"')
     }
     full_action_update = next(
@@ -86,11 +89,7 @@ def test_repair_grants_match_common_runtime_grants() -> None:
         if statement.startswith("GRANT UPDATE (state,") and "ops_action" in statement
     )
     generated.remove(full_action_update)
-    generated.add(
-        full_action_update.replace(
-            ", resolved_by, resolved_request_id, resolution_actor, resolution_reason", ""
-        )
-    )
+    generated.add(full_action_update.replace(", resolved_by, resolved_request_id", ""))
     generated.add(_norm(_migration_0113()._store_patch_grant_sql("app_role")))
     generated.add(_norm(_migration_0116().runtime_grant_sql("app_role")))
     assert ledger_block == generated | _PURGE
