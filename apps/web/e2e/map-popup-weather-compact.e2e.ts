@@ -855,18 +855,18 @@ test.describe('컴팩트 팝업·날씨 — 실제 터치 이동', () => {
 
       await dot.tap({ timeout: 20000 });
       await expect(card).toHaveAttribute('data-loaded', 'true');
-      const start = (await dot.boundingBox())!;
+      // 원의 선택 애니메이션이 바꾼 반 픽셀과 실제 카메라 이동을 구분한다.
+      const start = await stationaryMarker(dot);
+      if (!start) throw new Error('이동 전 마커가 정지하지 않았습니다.');
       const dx = start.x > 140 ? -88 : 88;
       await touchPan(page, dx, -64);
-      const moved = (await dot.boundingBox())!;
+      const moved = await stationaryMarker(dot);
+      if (!moved) throw new Error('이동 후 마커가 정지하지 않았습니다.');
       expect(moved.x - start.x).toBeCloseTo(dx, -1);
       expect(moved.y - start.y).toBeCloseTo(-64, -1);
       await expect(card).toBeInViewport({ ratio: 0.99 });
       await dot.tap();
-      expect(await stationaryMarker(dot)).not.toBeNull();
-      const after = (await dot.boundingBox())!;
-      expect(after.x).toBeCloseTo(moved.x, 0);
-      expect(after.y).toBeCloseTo(moved.y, 0);
+      expect(await stationaryMarker(dot)).toEqual(moved);
       await expect(card).toBeInViewport({ ratio: 0.99 });
       await expect(
         page.getByTestId(trip ? 'place-info-panel' : 'feature-detail-modal'),
