@@ -223,7 +223,7 @@ class _FakeDb(PinviDatabaseResource):
 
 
 class _FakeKasi(KasiResource):
-    def create_client(self) -> Any:
+    def create_client(self, *, session: Any = None) -> Any:
         return _DriftingKasiClient()
 
 

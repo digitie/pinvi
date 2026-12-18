@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import json
 from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
+from contextlib import AsyncExitStack
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from typing import Any
@@ -15,6 +16,7 @@ from sqlalchemy import bindparam, text
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.ext.asyncio import AsyncConnection
 
+from pinvi.etl.ops_calllog import call_log_scope
 from pinvi.etl.resources import KasiResource, PinviDatabaseResource
 
 SPECIAL_DAY_DATASETS: dict[str, str] = {
@@ -150,9 +152,16 @@ async def pinvi_kasi_special_days(  # type: ignore[no-untyped-def]
     # 형식 변경(KasiSchemaDriftError)·일일 한도 소진은 재시도해도 같다 — RetryPolicy를 건너뛰고
     # 바로 실패한다(common `fail_fast_on_terminal`).
     with fail_fast_on_terminal("kasi"):
-        engine = db.create_engine()
-        client = kasi.create_client()
-        try:
+        # 호출 기록(ops_call_log): 범위 안에서 만든 KASI session의 호출만 run에 이어 남긴다.
+        async with call_log_scope(context), AsyncExitStack() as cleanup:
+            # 닫기는 만든 역순(client → session → engine)이고, 하나가 실패해도 나머지를 닫는다.
+            engine = db.create_engine()
+            cleanup.push_async_callback(engine.dispose)
+            session = kasi.create_call_log_session()
+            if session is not None:
+                cleanup.push_async_callback(session.aclose)
+            client = kasi.create_client(session=session)
+            cleanup.push_async_callback(client.aclose)
             batch: list[SpecialDayRecord] = []
             batch_bytes = 0
             upserted = 0
@@ -176,10 +185,6 @@ async def pinvi_kasi_special_days(  # type: ignore[no-untyped-def]
                 async with engine.begin() as conn:
                     upserted += await upsert_special_day_records(conn, batch)
                 batch.clear()
-
-        finally:
-            await client.aclose()
-            await engine.dispose()
 
     context.add_output_metadata(
         {

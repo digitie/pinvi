@@ -2,11 +2,18 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, cast
 
 import httpx
 from dagster import ConfigurableResource
 from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
+
+from pinvi.etl.ops_calllog import (
+    KASI_CALL_TARGET,
+    PINVI_API_CALL_TARGET,
+    WEATHER_CALL_TARGET,
+    call_log_transport,
+)
 
 
 class PinviDatabaseResource(ConfigurableResource[Any]):
@@ -44,7 +51,26 @@ class KasiResource(ConfigurableResource[Any]):
     retries: int = 3
     max_rps: float = 5.0
 
-    def create_client(self) -> Any:
+    def create_call_log_session(self) -> httpx.AsyncClient | None:
+        """호출 기록 범위(`ops_calllog.call_log_scope`) 안이면 기록 transport를 단 session, 밖이면 None.
+
+        라이브러리는 받은 session을 닫지 않는다(빌려 쓴다) — 호출자가 client를 닫은 뒤 이것도 닫는다.
+        설정은 라이브러리 기본 session(`kasi._http.build_session`)과 같게 둔다(timeout·redirect·Accept).
+        """
+        transport = call_log_transport(KASI_CALL_TARGET)
+        if transport is None:
+            return None
+        return httpx.AsyncClient(
+            timeout=self.timeout,
+            follow_redirects=True,
+            headers={
+                "User-Agent": "pinvi-etl (python-kasi-api)",
+                "Accept": "application/json, application/xml;q=0.9, text/xml;q=0.9, */*;q=0.8",
+            },
+            transport=transport,
+        )
+
+    def create_client(self, *, session: httpx.AsyncClient | None = None) -> Any:
         from kasi import KasiClient
 
         return KasiClient(
@@ -52,6 +78,8 @@ class KasiResource(ConfigurableResource[Any]):
             timeout=self.timeout,
             retries=self.retries,
             max_rps=self.max_rps,
+            # httpx.AsyncClient는 라이브러리 SessionLike(async get)를 만족한다(기본 session과 같은 형).
+            session=cast(Any, session),
             # 원천 형식 변경(키가 모든 행에서 사라짐)은 `KasiSchemaDriftError`로 실패시킨다
             # (python-kasi-api #9, 기본값과 같지만 결정을 드러내려 명시). 이 client는 특일
             # 적재 asset에서만 쓰고 API 사용자 경로는 `app.kasi_special_days` 저장분만 읽는다.
@@ -76,7 +104,11 @@ class KorTravelWeatherResource(ConfigurableResource[Any]):
     timeout: float = 30.0
 
     def create_client(self) -> httpx.AsyncClient:
-        return httpx.AsyncClient(base_url=self.base_url, timeout=self.timeout)
+        return httpx.AsyncClient(
+            base_url=self.base_url,
+            timeout=self.timeout,
+            transport=call_log_transport(WEATHER_CALL_TARGET),
+        )
 
 
 class PinviNotificationPlannerResource(ConfigurableResource[Any]):
@@ -87,7 +119,11 @@ class PinviNotificationPlannerResource(ConfigurableResource[Any]):
 
     def create_client(self) -> httpx.AsyncClient:
         # API의 tick당 예산(기본 240초, 상한 280초)보다 길게 둔다 — planner tick은 5분마다다.
-        return httpx.AsyncClient(base_url=self.base_url, timeout=300)
+        return httpx.AsyncClient(
+            base_url=self.base_url,
+            timeout=300,
+            transport=call_log_transport(PINVI_API_CALL_TARGET),
+        )
 
     def create_gate_client(self) -> httpx.Client:
         """예약 tick의 할 일 점검용. schedule 평가는 동기이고 gRPC 60초 안에 끝나야 한다."""
