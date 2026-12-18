@@ -266,6 +266,18 @@ describe('PinVi 공통 관리자 셸', () => {
     expect(await screen.findByText('보호된 본문')).toBeInTheDocument();
     expect(screen.queryByTestId('admin-roles-notice')).not.toBeInTheDocument();
   });
+  it('역할 응답 형식 오류여도 읽기 전용 홈(/admin) 본문은 그리고 메뉴는 홈만 남긴다(AC-17)', async () => {
+    mocks.pathname = '/admin';
+    mocks.me.mockResolvedValue({ user_id: 'a', email: 'admin@example.com', roles: 'admin' });
+    render(<AdminLayout>홈 본문</AdminLayout>);
+    expect(await screen.findByTestId('admin-roles-notice')).toBeInTheDocument();
+    expect(screen.getByText('홈 본문')).toBeInTheDocument();
+    const nav = screen.getByRole('navigation', { name: '관리자 주요 메뉴' });
+    expect(within(nav).getAllByRole('link').map((link) => link.getAttribute('href'))).toEqual([
+      '/admin',
+    ]);
+    expect(screen.queryByRole('link', { name: /운영 개요/ })).not.toBeInTheDocument();
+  });
   it('관리자 역할이 없는 사용자의 메뉴 노출을 차단한다', async () => {
     mocks.me.mockResolvedValue({ email: 'user@example.com', roles: ['user'] });
     render(<AdminLayout>보호된 본문</AdminLayout>);

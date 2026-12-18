@@ -27,8 +27,9 @@ export function adminIdentityQuery(client: ApiClient) {
 }
 
 /**
- * `onIssue`는 셸(layout) 한 곳에서만 넘긴다 — 여러 화면이 같은 응답을 해석하므로 각자 넘기면 같은 형식 오류가 여러 번
- * 집계된다. 넘기지 않아도 common이 `console.warn`을 페이지에서 한 번 쓴다.
+ * `onIssue`(앱 지표 훅)를 연결할 때는 셸(layout) 한 곳에서만 넘긴다 — 여러 화면이 같은 응답을 해석하므로 각자 넘기면 같은
+ * 형식 오류가 여러 번 집계된다. PinVi web에는 아직 client 지표 수집 경로가 없어 지금은 아무 곳도 넘기지 않으며, common이
+ * `console.warn`을 페이지에서 한 번 쓴다(후속: 지표 경로가 생기면 layout에서 연결).
  */
 export function useAdminIdentity(
   client: ApiClient,
