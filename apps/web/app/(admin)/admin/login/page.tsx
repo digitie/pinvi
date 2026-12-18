@@ -52,6 +52,12 @@ function AdminLoginForm() {
       return { ok: true };
     } catch (err) {
       if (!(err instanceof ApiError)) return { ok: false };
+      if (err.code === 'RESPONSE_SHAPE_INVALID') {
+        // 로그인은 됐지만 계정·역할 응답 형식이 틀렸다 — 최소 권한(AC-17): 세션을 남기지 않고 권한 없음으로 끝낸다.
+        await auth.logout().catch(() => undefined);
+        queryClient.clear();
+        return { ok: false, reason: 'forbidden' };
+      }
       if (err.code === 'AUTH_INVALID_CREDENTIALS') return { ok: false, reason: 'invalid' };
       if (err.code === 'EMAIL_NOT_VERIFIED') return { ok: false, reason: 'unverified' };
       return { ok: false, status: err.status };

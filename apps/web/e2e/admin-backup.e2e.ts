@@ -111,15 +111,8 @@ test('Admin backup page가 공용 이력 표, 필터, 수동 trigger, restore �
 
   await mockAdminAuth(page);
 
+  // 서버 순서와 무관하게 표가 생성 시각 내림차순으로 시작하는지 보려고 오름차순으로 준다.
   const records = [
-    record({
-      backup_id: 'pinvi-app-20260606-003000',
-      filename: 'pinvi-app-20260606-003000.dump',
-      sha256: 'b'.repeat(64),
-      state: 'available',
-      size_bytes: 2097152,
-      created_at: '2026-06-05T15:30:00Z',
-    }),
     record({
       backup_id: 'pinvi-app-20260606-001500',
       filename: 'pinvi-app-20260606-001500.dump',
@@ -127,6 +120,14 @@ test('Admin backup page가 공용 이력 표, 필터, 수동 trigger, restore �
       state: 'verified',
       size_bytes: 1048576,
       created_at: '2026-06-05T15:15:00Z',
+    }),
+    record({
+      backup_id: 'pinvi-app-20260606-003000',
+      filename: 'pinvi-app-20260606-003000.dump',
+      sha256: 'b'.repeat(64),
+      state: 'available',
+      size_bytes: 2097152,
+      created_at: '2026-06-05T15:30:00Z',
     }),
   ];
   await page.route(/.*\/admin\/backup\/records(\?.*)?$/, async (route) => {

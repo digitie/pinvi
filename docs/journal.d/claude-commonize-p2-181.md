@@ -29,8 +29,12 @@
 - **역할 fail-closed(AC-17)**: 관리자 셸이 `/auth/me`를 역할 값만 느슨하게 받아 `useAdminRoles`(`appRoles` `user`·`cpo`) +
   `hasAdminRole`로 정한다(`lib/admin-identity.ts`). 형식 오류면 로그인 거부로 보내지 않고 셸·로그아웃을 남긴 채 홈 메뉴만
   두고 본문 대신 `AdminRolesNotice`(다시 시도)를 보인다. 운영 메뉴·세션 재확인·실행 강제 종료·공급원 동기화 취소·로그인
-  허용도 같은 해석으로 바꿨다. 앱 전용 링크 그룹 이름은 `extensionsLabel` `수집 도구`.
+  허용도 같은 해석으로 바꿨다(로그인 응답 형식 오류는 세션을 지우고 권한 없음). 앱 전용 링크 그룹 이름은 `extensionsLabel` `수집 도구`.
+  형식 오류 때도 읽기 전용 홈(`/admin`)은 그린다. `onIssue` 앱 지표는 PinVi web에 client 지표 수집 경로가 없어 연결하지 않았다
+  (common `console.warn` 한 번) — 후속.
 - **백업 표(consumers §13)**: 파일 이름을 앱 전용 열(`admin-backup-filename`, 정렬 가능)로 옮기고 열을 파일·생성·크기·상태·
   sha256으로, 행 testid `admin-backup-row-<파일 이름>`, 정렬 버튼 `admin-table-sort-*`, 크기는 예전 KB·MB 표기. 상태 필터
   문구는 표의 한국어 상태 이름과 맞췄다.
+- **0117 downgrade(리뷰)**: 0117 경계 감사 이력을 지우지 않고 거부(0114~0116과 같다), outbox를 잠그고 lease 중인 행은 옛 표로
+  되돌리지 않는다(중복 발송 방지 — API worker를 멈춘 뒤 실행). admin 알림 payload는 고정 키(`audience`·`text`)가 이긴다.
 - **남김**: `OpsStaticLog`는 PinVi에 대체할 정적 로그 화면이 없다.

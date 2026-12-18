@@ -26,15 +26,16 @@ export function adminIdentityQuery(client: ApiClient) {
   };
 }
 
-/** 형식 오류·모르는 역할 관측. 응답 내용(역할 문자열)은 담지 않는다. */
-function reportRolesIssue(event: AdminRolesIssueEvent) {
-  if (typeof window === 'undefined') return;
-  window.dispatchEvent(new CustomEvent('pinvi:admin-roles-issue', { detail: event }));
-}
-
+/**
+ * `onIssue`는 셸(layout) 한 곳에서만 넘긴다 — 여러 화면이 같은 응답을 해석하므로 각자 넘기면 같은 형식 오류가 여러 번
+ * 집계된다. 넘기지 않아도 common이 `console.warn`을 페이지에서 한 번 쓴다.
+ */
 export function useAdminIdentity(
   client: ApiClient,
-  { enabled = true }: { enabled?: boolean } = {},
+  {
+    enabled = true,
+    onIssue,
+  }: { enabled?: boolean; onIssue?: (event: AdminRolesIssueEvent) => void } = {},
 ) {
   const query = useQuery({
     ...adminIdentityQuery(client),
@@ -45,7 +46,7 @@ export function useAdminIdentity(
   const roles = useAdminRoles(query.data, {
     appRoles: PINVI_APP_ROLES,
     pending: query.isPending,
-    onIssue: reportRolesIssue,
+    onIssue,
   });
   return { query, identity: query.data ?? null, roles };
 }

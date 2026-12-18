@@ -410,7 +410,7 @@ function AdminGuardView4({ viewModel }: { viewModel: AdminGuardView4Model }) {
         />
       }
     >
-      {/* 역할 응답 형식 오류(AC-17): 최소 권한 + 안내. 셸·로그아웃은 남기고 본문(쓰기 동작)은 그리지 않는다.
+      {/* 역할 응답 형식 오류(AC-17): 최소 권한 + 안내. 셸·로그아웃·읽기 전용 홈(`/admin`)만 남기고 다른 본문은 그리지 않는다.
           안내는 늘 두어(형식 오류가 아니면 아무것도 그리지 않는다) 다시 시도로 풀릴 때 초점을 본문으로 옮긴다. */}
       <AdminRolesNotice
         status={roles.status}
@@ -419,7 +419,7 @@ function AdminGuardView4({ viewModel }: { viewModel: AdminGuardView4Model }) {
         testId="admin-roles-notice"
       />
       {permitted && pathname === '/admin' && <OpsHomeLink />}
-      {rolesMalformed ? null : selected && !permitted ? (
+      {rolesMalformed && pathname !== '/admin' ? null : selected && !permitted ? (
         <p role="alert">운영 콘솔 조회 권한이 없습니다.</p>
       ) : selected ? (
         <OpsSessionBoundary

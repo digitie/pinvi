@@ -244,9 +244,9 @@ describe('PinVi 공통 관리자 셸', () => {
     expect(screen.queryByRole('navigation')).not.toBeInTheDocument();
   });
   it.each([
-    ['역할 없음', { email: 'admin@example.com' }],
-    ['배열 아님', { email: 'admin@example.com', roles: 'admin' }],
-    ['모르는 역할뿐', { email: 'admin@example.com', roles: ['superuser'] }],
+    ['역할 없음', { user_id: 'a', email: 'admin@example.com' }],
+    ['배열 아님', { user_id: 'a', email: 'admin@example.com', roles: 'admin' }],
+    ['모르는 역할뿐', { user_id: 'a', email: 'admin@example.com', roles: ['superuser'] }],
   ])('역할 응답 형식 오류(%s)는 최소 권한 + 안내로 셸을 유지한다(AC-17)', async (_name, body) => {
     mocks.me.mockResolvedValue(body);
     render(<AdminLayout>보호된 본문</AdminLayout>);
