@@ -1022,8 +1022,8 @@ class KorTravelMapAdminClient:
     ) -> dict[str, Any]:
         """Map system 로그 — 옛 `system-logs` 응답 모양 envelope로 돌려준다.
 
-        남은 호출자는 퇴역 예정 `services/admin_request_timeline.py`뿐이다(관리자 화면은 `relay_ops_logs`).
-        그 모듈을 지울 때 이 메서드·`list_ops_api_call_logs`·옛 모양 변환기도 함께 지운다.
+        운영 호출자는 없다 — 유일한 호출자 `services/admin_request_timeline.py`는 지웠다(관리자 화면은
+        `relay_ops_logs`). 이 메서드·`list_ops_api_call_logs`·옛 모양 변환기는 별도 정리에서 함께 지운다.
 
         두 경로 모두 `ops:logs`가 필수다. 정확 일치 필터가 없으면 공용 로그 경로(Map #1650)를 쓴다.
         정확 단계·logger 필터 또는 미배포 응답(404·405)은 deprecated `/v1/ops/system-logs`로 읽는다.
