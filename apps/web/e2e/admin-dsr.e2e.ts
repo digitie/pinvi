@@ -154,7 +154,7 @@ test('Admin DSR page가 목록, 필터, CPO 처리 흐름을 렌더링한다', a
 
   await page.goto('/admin/dsr');
 
-  await expect(page.getByRole('heading', { name: 'DSR' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '정보주체 요청' })).toBeVisible();
   await expect(page.getByTestId('admin-nav--admin-dsr')).toBeVisible();
   await expect(page.getByTestId(`admin-dsr-row-${requestId}`)).toContainText(
     '최근 1년 위치/계정 정보 열람 요청',

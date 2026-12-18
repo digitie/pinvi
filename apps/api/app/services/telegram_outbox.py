@@ -8,7 +8,7 @@
 - **전송**: lifespan worker 하나가 common `process_outbox`를 돈다 — 예약 잠금 아래 수신자별 순번·전송 한도 안에서
   lease를 걸고, transaction 밖에서 보내고, 같은 lease일 때만 결과를 기록한다. 대상 해석과 PinVi 정책 검사(봇 미설정·
   대상 없음은 건너뜀)는 `resolve`, 대상 `last_send_status`·`bot_forbidden` 비활성화는 `on_result`가 한다.
-- **보존**: 끝난 행의 본문 30일·행 90일 — migration 0116의 기간 고정 함수 `purge_outbox_expired`(PinVi에 정비 login이
+- **보존**: 끝난 행의 본문 30일·행 90일 — migration 0117의 기간 고정 함수 `purge_outbox_expired`(PinVi에 정비 login이
   없어 common `purge_outbox`를 runtime이 직접 부르지 않는다).
 - **옛 표**: `app.telegram_system_notification_outbox`는 읽기 전용 이관 원천이다. 배포 중 옛 코드가 적재한 대기 행은
   `sweep_legacy_outbox`가 같은 규칙으로 옮기고 닫는다(두 worker가 같은 봇으로 보내지 않는다).
@@ -253,7 +253,7 @@ async def process_system_outbox(batch_size: int | None = None) -> OutboxBatchRes
         )
 
 
-# 옛 표의 대기 행 → common outbox. migration 0116 이관 문장과 같은 규칙(경로·분류 검사)이고, 옛 worker가 쥔 행은
+# 옛 표의 대기 행 → common outbox. migration 0117 이관 문장과 같은 규칙(경로·분류 검사)이고, 옛 worker가 쥔 행은
 # SKIP LOCKED로 건너뛴다(그 worker가 끝내면 pending이 아니다). 배포 중 옛 API·ETL 코드가 적재한 행을 줍는다.
 _LEGACY_ROUTABLE = (
     "(payload->>'audience' = 'admin' OR payload->>'user_id' IS NOT NULL) "
@@ -307,7 +307,7 @@ _OUTBOX_PURGE_BATCH = 500
 
 
 async def purge_system_outbox() -> tuple[int, int]:
-    """끝난 시스템 알림의 본문(30일)·행(90일) 보존 — migration 0116 기간 고정 함수. (비운 수, 지운 수)."""
+    """끝난 시스템 알림의 본문(30일)·행(90일) 보존 — migration 0117 기간 고정 함수. (비운 수, 지운 수)."""
     from app.db import session as db_session
 
     totals = [0, 0]

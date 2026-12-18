@@ -283,7 +283,7 @@ function AdminDedupReviewPageView0({ viewModel }: { viewModel: AdminDedupReviewP
   } = viewModel;
   return (
     <AdminPage
-      title="Dedup review"
+      title="중복 검토"
       description="kor-travel-map record linkage 후보 조회"
       actions={
         <button

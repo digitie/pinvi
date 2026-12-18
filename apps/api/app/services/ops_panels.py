@@ -5,7 +5,7 @@
 `OpsStatusPanels`가 그린다. 패널 하나의 조회가 실패해도 나머지는 낸다 — 실패한 패널은 `unknown` + 값 null("확인 불가")이고
 `meta.sources`에 `panel:<key>`를 `unavailable`로 싣는다(오류 원문 없음).
 
-Telegram outbox는 0116부터 common `ops_console.ops_outbox`(channel `telegram`) + 일정 알림 전달 표다.
+Telegram outbox는 0117부터 common `ops_console.ops_outbox`(channel `telegram`) + 일정 알림 전달 표다.
 """
 
 from __future__ import annotations

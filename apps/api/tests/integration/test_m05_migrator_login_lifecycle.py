@@ -682,7 +682,7 @@ def test_migrator_login_is_opened_only_for_migration_and_sealed_with_sessions(
             "f",
             "t",
             "t",
-            "20261218_0117",  # 현재 head — 운영 콘솔 동작 운영자 확정
+            "20261218_0117",  # 현재 head — 시스템 알림 outbox(common ops.outbox)
         )
         canonical_fingerprint = role_catalog_fingerprint()
         assert sealed_role_topology_diagnostic() == (

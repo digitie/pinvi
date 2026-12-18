@@ -1317,8 +1317,8 @@ GRANT SELECT, INSERT, UPDATE ON TABLE ops_console.ops_run_summary, ops_console.o
 GRANT EXECUTE ON FUNCTION ops_console.purge_pipeline_expired(integer) TO :"app_role";
 COMMIT;
 SQL
-  # 0116 시스템 알림 outbox(common `outbox_upgrade_sql` runtime 권한)와 보존 함수 — 표가 있을 때만.
-  # 문장은 common 생성기 출력과 migration 0116 `runtime_grant_sql`의 사본이다(같은 시험이 대조한다).
+  # 0117 시스템 알림 outbox(common `outbox_upgrade_sql` runtime 권한)와 보존 함수 — 표가 있을 때만.
+  # 문장은 common 생성기 출력과 migration 0117 `runtime_grant_sql`의 사본이다(같은 시험이 대조한다).
   ops_console_outbox_exists="$(
     PGPASSWORD="${POSTGRES_PASSWORD}" psql --no-psqlrc --no-password --tuples-only --no-align       --host="${PINVI_DB_HOST}" --port="${PINVI_DB_PORT}" --username="${POSTGRES_USER}" --dbname="${POSTGRES_DB}"       --command="SELECT (to_regclass('ops_console.ops_outbox') IS NOT NULL)::text;"
   )"
@@ -1417,12 +1417,12 @@ SQL
     apply_runtime_acl_repair
     apply_ops_console_acl_repair
   fi
-  # 0116은 시스템 알림 outbox를 common `ops_console.ops_outbox`로 옮긴다(권한은 migration이 직접 준다).
-  if [ "${applied_revision}" = "20261217_0116" ]; then
+  # 0116은 `ops_console.ops_action` 운영자 확정 열(common py 1.7.0 `store_patch_sql`)과 그 UPDATE 권한이다.
+  if [ "${applied_revision}" = "20261218_0116" ]; then
     apply_runtime_acl_repair
     apply_ops_console_acl_repair
   fi
-  # 0117은 `ops_console.ops_action`에 운영자 확정 열·대상 색인을 더한다(common `store_patch_sql`, 권한은 migration이 준다).
+  # 0117은 시스템 알림 outbox를 common `ops_console.ops_outbox`로 옮긴다(권한은 migration이 직접 준다).
   if [ "${applied_revision}" = "20261218_0117" ]; then
     apply_runtime_acl_repair
     apply_ops_console_acl_repair

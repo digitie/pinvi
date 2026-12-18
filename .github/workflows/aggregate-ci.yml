@@ -148,7 +148,10 @@ jobs:
               requiredChecks.push("docker-image");
               // Web Playwright는 lint/build와 별개 job이다. Aggregate gate가 유일한
               // required check이므로 여기서 기다리지 않으면 E2E 실패가 merge를 막지 못한다(T-323).
-              requiredChecks.push("e2e");
+              // web.yml `e2e` matrix(`suite: [mocked, canvas]`)가 만드는 두 check 이름이다 —
+              // shard를 바꾸면 여기도 같이 바꾼다(apps/api/tests/unit/test_ci_shard_checks.py가 묶는다).
+              requiredChecks.push("e2e (mocked)");
+              requiredChecks.push("e2e (canvas)");
             }
             if (hasAny([
               startsWith("apps/mobile/"),

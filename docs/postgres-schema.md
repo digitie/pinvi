@@ -941,20 +941,20 @@ Resend webhook은 `resend_webhook_events`로 중복을 제거하고 terminal sup
 `20261212_0112`에서 지웠다. 외부 호출 기록은 `ops_console.ops_call_log`(kor-travel-common 공용 운영 콘솔 DDL 생성기,
 `ops_console` 스키마 — `--schema=app` 백업 범위 밖의 관측 데이터)다. Resend 발송도 `target='resend'`로 거기 남는다.
 
-### 6.4.1 `app.telegram_system_notification_outbox` — 이관 원천(0116)
+### 6.4.1 `ops_console.ops_action` — 운영자 확정 열(0116)
 
-`20261217_0116`부터 시스템 Telegram 알림은 `ops_console.ops_outbox`(kor-travel-common `outbox_upgrade_sql`, channel
-`telegram`, 수신자 `user:<id>`·`admin`)에 적재·전송한다. 0116이 옛 대기 행을 옮기고 `skipped`(경로 없는 행은 `failed`)로
+`20261218_0116`은 common py 1.7.0 `store_patch_sql`을 동결해 `ops_console.ops_action`에 운영자 확정 열
+(`resolution_actor`·`resolution_reason`, `resolved_by`에 `operator` 허용), 모양 제약 `ops_action_operator_resolution`,
+대상 이력 색인 `ops_action_target_idx`를 더하고 감사 보호 함수를 바꾼다. runtime 역할은 새 두 열의 UPDATE만 더 받는다.
+common `ActionStore`가 이 열을 읽고, PinVi `POST {ops}/actions/{id}/resolve`·대상별 이력 경로가 쓴다.
+
+### 6.4.2 `app.telegram_system_notification_outbox` — 이관 원천(0117)
+
+`20261218_0117`부터 시스템 Telegram 알림은 `ops_console.ops_outbox`(kor-travel-common `outbox_upgrade_sql`, channel
+`telegram`, 수신자 `user:<id>`·`admin`)에 적재·전송한다. 0117이 옛 대기 행을 옮기고 `skipped`(경로 없는 행은 `failed`)로
 닫았고, 배포 중 옛 코드가 넣은 행은 API worker가 같은 규칙으로 옮긴다. 옛 표는 cleanup migration 전까지 남는다.
 `ops_console`은 `--schema=app` 백업 범위 밖이라 복원 때 아직 보내지 않은 알림은 되살아나지 않는다. runtime 역할은
 SELECT·INSERT·상태 열 UPDATE와 기간 고정 보존 함수 `purge_outbox_expired`(본문 30일·행 90일) EXECUTE만 받는다.
-
-### 6.4.2 `ops_console.ops_action` — 운영자 확정 열(0117)
-
-`20261218_0117`은 kor-travel-common `store_patch_sql`을 실행해 동작 감사 행에 운영자 확정(`resolved_by = 'operator'`,
-`resolution_actor`·`resolution_reason` — common `ActionStore`가 읽는다. PinVi `{ops}/actions/{id}/resolve` 경로 채택은 후속)과 대상별 이력 색인 `ops_action_target_idx`를
-더하고 감사 보호 함수 `ops_action_guard()`를 새 정의로 바꾼다. runtime 역할은 새 두 열의 UPDATE만 더 받는다(bootstrap
-`apply_ops_console_acl_repair`가 열이 있을 때 같은 문장을 복구한다). 앱 배포 전에 실행한다.
 
 ### 6.5 `app.kasi_special_days`
 

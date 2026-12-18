@@ -53,15 +53,15 @@ CREATE TABLE app.trip_telegram_targets (
 
 trip별 target 수 제한 (`<= 3`) — 응용 레이어 CHECK 또는 trigger.
 
-### 2.3 시스템 알림 outbox — `ops_console.ops_outbox`(0116부터)
+### 2.3 시스템 알림 outbox — `ops_console.ops_outbox`(0117부터)
 
 Admin / system 알림(ETL retry 소진·보존 알림·보안 사고)과 사용자 단건 알림(`trip_created`·`companion_invited`)은
-migration `20261217_0116`부터 kor-travel-common `ops.outbox` 표 `ops_console.ops_outbox`(channel `telegram`)에 적재한다
+migration `20261218_0117`부터 kor-travel-common `ops.outbox` 표 `ops_console.ops_outbox`(channel `telegram`)에 적재한다
 (공용화 2단계 B18, 정본 common `docs/architecture/ops-outbox.md`). 수신자 키는 `user:<user_id>`·`admin`이고 payload는
 `text`(+ 사용자 알림 `user_id`, Admin 알림 `audience="admin"`·식별자)만 담는다 — 토큰·chat id는 전송 시점에 해석한다.
 ETL 적재(실패 sensor·보존 알림)는 `dedupe_key`(`<분류>:<run id>`)로 한 번만 들어간다.
 
-아래 옛 표는 0116 이관 원천으로만 남는다(옛 대기 행은 옮긴 뒤 `skipped`로 닫는다). 퇴역은 별도 cleanup migration이 한다.
+아래 옛 표는 0117 이관 원천으로만 남는다(옛 대기 행은 옮긴 뒤 `skipped`로 닫는다). 퇴역은 별도 cleanup migration이 한다.
 
 ```sql
 CREATE TABLE app.telegram_system_notification_outbox (

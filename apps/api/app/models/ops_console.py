@@ -105,6 +105,9 @@ ops_action = Table(
     Column("recovered_request_id", Text),
     Column("resolved_by", Text),
     Column("resolved_request_id", Text),
+    # 운영자 확정(migration `20261218_0116`, common py 1.7.0 `store_patch_sql`)
+    Column("resolution_actor", Text),
+    Column("resolution_reason", Text),
     Column("created_at", DateTime(timezone=True), nullable=False),
     Column("updated_at", DateTime(timezone=True), nullable=False),
 )

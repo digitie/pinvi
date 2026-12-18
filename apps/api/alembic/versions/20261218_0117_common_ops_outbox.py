@@ -32,13 +32,13 @@ from kortravelcommon.ops.outbox import outbox_downgrade_sql, outbox_upgrade_sql
 
 from alembic import op
 
-revision: str = "20261217_0116"
-down_revision: str | None = "20261217_0115"
+revision: str = "20261218_0117"
+down_revision: str | None = "20261218_0116"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
-_PRIOR = "contract_version = 'pinvi-cache-target-final-boundary/v1' AND status = 'succeeded' AND (schema_revision = '20260824_0101' OR schema_revision = '20260917_0102' OR schema_revision = '20261105_0103' OR schema_revision = '20261105_0104' OR schema_revision = '20261105_0105' OR schema_revision = '20261106_0106' OR schema_revision = '20261107_0107' OR schema_revision = '20261116_0108' OR schema_revision = '20261117_0109' OR schema_revision = '20261127_0110' OR schema_revision = '20261130_0111' OR schema_revision = '20261212_0112' OR schema_revision = '20261212_0113' OR schema_revision = '20261216_0114' OR schema_revision = '20261217_0115')"
-_CHECK = _PRIOR[:-1] + " OR schema_revision = '20261217_0116')"
+_PRIOR = "contract_version = 'pinvi-cache-target-final-boundary/v1' AND status = 'succeeded' AND (schema_revision = '20260824_0101' OR schema_revision = '20260917_0102' OR schema_revision = '20261105_0103' OR schema_revision = '20261105_0104' OR schema_revision = '20261105_0105' OR schema_revision = '20261106_0106' OR schema_revision = '20261107_0107' OR schema_revision = '20261116_0108' OR schema_revision = '20261117_0109' OR schema_revision = '20261127_0110' OR schema_revision = '20261130_0111' OR schema_revision = '20261212_0112' OR schema_revision = '20261212_0113' OR schema_revision = '20261216_0114' OR schema_revision = '20261217_0115' OR schema_revision = '20261218_0116')"
+_CHECK = _PRIOR[:-1] + " OR schema_revision = '20261218_0117')"
 
 # 이 값들은 앱 코드(`app.core.ops_console`)와 같아야 한다 — 시험이 둘을 대조한다.
 SCHEMA = "ops_console"
@@ -74,8 +74,8 @@ _MIGRATE_PENDING = (
 )
 UPDATE app.telegram_system_notification_outbox AS o
 SET status = CASE WHEN moved.routable THEN 'skipped' ELSE 'failed' END,
-    last_error = CASE WHEN moved.routable THEN 'migrated to {SCHEMA}.ops_outbox (20261217_0116)'
-                      ELSE 'unroutable payload at 20261217_0116' END
+    last_error = CASE WHEN moved.routable THEN 'migrated to {SCHEMA}.ops_outbox (20261218_0117)'
+                      ELSE 'unroutable payload at 20261218_0117' END
 FROM moved
 WHERE o.id = moved.id""",
 )
@@ -86,7 +86,7 @@ def _runtime_role() -> str | None:
     if configured is None or not configured.strip():
         return None
     if configured != configured.strip() or _ROLE_IDENTIFIER.fullmatch(configured) is None:
-        raise RuntimeError("0116 app runtime role configuration is invalid")
+        raise RuntimeError("0117 app runtime role configuration is invalid")
     return configured
 
 
@@ -140,8 +140,8 @@ def upgrade() -> None:
     current = op.get_bind().exec_driver_sql("SELECT current_user").scalar_one()
     runtime_roles = (role,) if role is not None and role != current else ()
     cfg = LedgerConfig(namespace_key=NAMESPACE_KEY, schema=SCHEMA, runtime_roles=runtime_roles)
-    # `ops_console`은 `--schema=app` 백업 밖이다. 0116 이전 백업을 제자리 복원하면 `app.alembic_version`만
-    # 0115로 돌아가고 표는 남는다(미전송 알림 포함) — 그때는 표를 다시 만들지 않고 이어서 쓴다(0112와 같은 재실행 불변).
+    # `ops_console`은 `--schema=app` 백업 밖이다. 0117 이전 백업을 제자리 복원하면 `app.alembic_version`만
+    # 이전 revision으로 돌아가고 표는 남는다(미전송 알림 포함) — 그때는 표를 다시 만들지 않고 이어서 쓴다(0112와 같은 재실행 불변).
     exists = (
         op.get_bind()
         .exec_driver_sql(f"SELECT to_regclass('{SCHEMA}.ops_outbox') IS NOT NULL")
@@ -159,7 +159,7 @@ def upgrade() -> None:
 
 def downgrade() -> None:
     op.execute(
-        "DELETE FROM app.ktm_cache_target_boundary_audits WHERE schema_revision = '20261217_0116'"
+        "DELETE FROM app.ktm_cache_target_boundary_audits WHERE schema_revision = '20261218_0117'"
     )
     _boundary(_PRIOR)
     # 아직 보내지 않은 알림은 옛 worker가 이어 보내게 되돌린다(시도 수·다음 시각 유지).

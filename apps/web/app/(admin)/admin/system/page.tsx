@@ -7,7 +7,7 @@ import { DependencyHealth, SystemResources } from '@/components/admin/OpsSystemP
 // `DependencyHealthList`, 컨테이너 표는 `{ops}/resources`(Prometheus 표본 + Docker 메타데이터) + `ResourceBoard`.
 export default function AdminSystemPage() {
   return (
-    <AdminPage title="시스템" description="의존 API·Docker 수집 상태와 컨테이너 자원">
+    <AdminPage title="시스템 상태" description="의존 API·Docker 수집 상태와 컨테이너 자원">
       <Section title="의존 API">
         <DependencyHealth />
       </Section>

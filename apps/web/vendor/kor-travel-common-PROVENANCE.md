@@ -1,15 +1,12 @@
-# Common 임시 통합 브랜치(2단계 공용화 이관, 릴리스 아님)
+# Common 프런트엔드 1.5.0 · Python 1.7.0
 
-- **임시 pin — 릴리스 전 draft 전용.** common 릴리스가 나오면 릴리스 커밋·버전으로 다시 pin한다.
-- 통합 브랜치 `claude/commonize-integration` 커밋 b260b923ead9c4d2e34779860c7f78f68eac5890
-  (main ddee2322 — #228·#229·#243 포함 — + common #231·#232·#235·#236·#239·#249 구현까지; 이전 8b0797fe는 #249 문서만 담았다)
-- Python(API `http,ops,web` · ETL `dagster`)도 같은 커밋이다(버전 문자열 1.6.0 그대로).
-- tgz는 그 커밋에서 `npm pack`했다. 버전 문자열이 발행된 1.4.0과 같아 lock의 integrity로만 구분된다.
-  공용 카탈로그(`frontend-artifacts.json`)에 이 integrity가 없어 공통 프런트 정책 검사는 릴리스 pin 전까지 실패한다.
-- kor-travel-tokens-1.4.0.tgz SHA-256 fdc68b6a080479cd86452cf66c945d6f4a8250a1be07956a01f284ee446f409c
-- kor-travel-ui-1.4.0.tgz SHA-256 27a62a5a7b2a7b2083d00ba2a477569dcc5739556869f1e03754e66dfa6e4eac
-- kor-travel-toast-1.4.0.tgz SHA-256 8701d17c85939c6b2cc7e3719983b765a5d6b7f71bf0e2e410e854e1d1c6fcfe
-- ui·tokens·toast의 dependencies·peerDependencies는 da4e37ac 제작본과 같다(lock은 integrity만 바뀐다).
+- 제작 커밋 ddee2322418d5e71678e5dc9947d2cf1d15fc7d3 (태그 tokens-v1.5.0·ui-v1.5.0·toast-v1.5.0·py-v1.7.0)
+- 카탈로그 및 정책 36d305bfbc091f011ca37a8d2de949c47095c438, 제작 run 50096754889
+- Python 1.7.0 `py-v1.7.0` → ddee2322418d5e71678e5dc9947d2cf1d15fc7d3, 패키지 트리 34d67f576052e6ab3c2203a9c46e8448070e2191
+- 원장 상태는 카탈로그 그대로 CANDIDATE_NOT_RELEASED · 공개 자산의 SHA256SUMS·SRI 대조 완료
+- kor-travel-tokens-1.5.0.tgz SHA-256 fe5d6cbf7f5b1fb4ccad89a72afd712df8051a917a083e49013f53ccc1e2d53e
+- kor-travel-ui-1.5.0.tgz SHA-256 800bae176e978b4eeaa7e266d882ae448999d79c2b1f1b78999ffed230a87d63
+- kor-travel-toast-1.5.0.tgz SHA-256 ed98c94e0d534331c136ceaff1071a0f33bf95b4f58ac0cc94d2440fae799002
 
 ## 이전 적용 기록
 

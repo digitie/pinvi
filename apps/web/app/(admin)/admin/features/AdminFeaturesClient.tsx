@@ -613,7 +613,7 @@ function AdminFeaturesClientView0({ viewModel }: { viewModel: AdminFeaturesClien
   } = viewModel;
   return (
     <AdminPage
-      title="Features"
+      title="Feature 목록"
       description="kor-travel-map admin API 기반 feature 목록과 원천 상세 조회"
     >
       {/* 툴바는 한 묶음(space-y-3)으로 붙여 둔다 — AdminPage의 space-y-6은 섹션 간격이다. */}

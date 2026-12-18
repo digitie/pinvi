@@ -8,8 +8,11 @@ import {
   AppMenu,
   type AdminShellSlotState,
   type AppMenuGroup,
+  type AppMenuLinkItem,
   type AppMenuLinkProps,
 } from '@kor-travel/ui';
+import { AdminIdentity, adminIdentityRoles } from '@kor-travel/ui/admin-identity';
+import { buildAdminMenu, type AdminSystemMenuItem } from '@kor-travel/ui/admin-menu';
 import { AdminBrandLink, AdminLogoutButton } from '@kor-travel/ui/admin-shell';
 import { ApiClient, ApiError, authApi, queryKeys } from '@pinvi/api-client';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -39,7 +42,6 @@ import {
   ShieldCheck,
   Sprout,
   Tags,
-  UserRound,
   Users,
   type LucideIcon,
 } from 'lucide-react';
@@ -55,58 +57,106 @@ const apiClient = new ApiClient({
   baseUrl: process.env.NEXT_PUBLIC_PINVI_API_URL ?? 'http://localhost:12801',
 });
 
-const NAV_GROUPS: {
-  title: string;
-  items: { href: string; label: string; sprint: number; icon: LucideIcon }[];
-}[] = [
+interface NavItem {
+  href: string;
+  label: string;
+  icon: LucideIcon;
+}
+
+/**
+ * 공통 관리자 메뉴 규칙(kor-travel-common `docs/standards/admin-console.md` AC-1~AC-5)의 PinVi 구성.
+ * 홈(이름 없음) → 앱 도메인 그룹 → 수집 파이프라인 → 모니터링 → 앱 확장 칸 → 시스템 순이며
+ * `buildAdminMenu`가 순서를 맞춘다. 라벨은 한국어(고유명사 POI·Feature·MCP·Grafana만 영어)이고 href는 그대로다.
+ */
+const HOME_ITEMS: NavItem[] = [{ href: '/admin', label: '대시보드', icon: LayoutDashboard }];
+const DOMAIN_GROUPS: { id: string; title: string; items: NavItem[] }[] = [
   {
-    title: 'Pinvi 운영',
+    id: 'users',
+    title: '사용자·권한',
     items: [
-      { href: '/admin', label: '대시보드', sprint: 4, icon: LayoutDashboard },
-      { href: '/admin/users', label: '사용자', sprint: 3, icon: Users },
-      { href: '/admin/rbac', label: 'RBAC', sprint: 6, icon: Shield },
-      { href: '/admin/trips', label: '여행', sprint: 3, icon: Route },
-      { href: '/admin/pois', label: 'POI', sprint: 3, icon: MapPin },
-      { href: '/admin/notice-plans', label: '추천 여행', sprint: 6, icon: Newspaper },
-      { href: '/admin/files', label: '파일', sprint: 4, icon: Paperclip },
-      { href: '/admin/feature-requests', label: 'Feature 제안', sprint: 4, icon: Lightbulb },
+      { href: '/admin/users', label: '사용자', icon: Users },
+      { href: '/admin/rbac', label: '역할', icon: Shield },
+      { href: '/admin/mcp-tokens', label: 'MCP 토큰', icon: KeyRound },
+    ],
+  },
+  {
+    id: 'content',
+    title: '여행·콘텐츠',
+    items: [
+      { href: '/admin/trips', label: '여행', icon: Route },
+      { href: '/admin/pois', label: 'POI', icon: MapPin },
+      { href: '/admin/notice-plans', label: '추천 여행', icon: Newspaper },
+      { href: '/admin/feature-requests', label: 'Feature 제안', icon: Lightbulb },
+    ],
+  },
+  {
+    id: 'trust',
+    title: '신뢰·안전',
+    items: [
+      { href: '/admin/incidents', label: '보안 사고', icon: ShieldAlert },
+      { href: '/admin/abuse', label: '어뷰징', icon: Ban },
+      { href: '/admin/moderation', label: '모더레이션', icon: Gavel },
+      { href: '/admin/dsr', label: '정보주체 요청', icon: ClipboardCheck },
+      { href: '/admin/audit', label: '감사 로그', icon: ScrollText },
+    ],
+  },
+  {
+    id: 'map-data',
+    title: '지도 데이터',
+    items: [
+      { href: '/admin/features', label: 'Feature 목록', icon: Search },
+      { href: '/admin/dedup-review', label: '중복 검토', icon: GitCompare },
+      { href: '/admin/provider-sync', label: '공급원 동기화', icon: RefreshCw },
+      { href: '/admin/integrity', label: '정합성 점검', icon: ShieldCheck },
+      { href: '/admin/category-mapping', label: '카테고리 매핑', icon: Tags },
       {
         href: '/admin/feature-reference-reconciliations',
         label: '참조 조정 증거',
-        sprint: 5,
         icon: GitCompare,
       },
-      { href: '/admin/audit', label: '감사 로그', sprint: 3, icon: ScrollText },
-      { href: '/admin/incidents', label: 'Incidents', sprint: 6, icon: ShieldAlert },
-      { href: '/admin/abuse', label: 'Abuse', sprint: 6, icon: Ban },
-      { href: '/admin/dsr', label: 'DSR', sprint: 6, icon: ClipboardCheck },
-      { href: '/admin/moderation', label: 'Moderation', sprint: 6, icon: Gavel },
-    ],
-  },
-  {
-    title: '지도 데이터',
-    items: [
-      { href: '/admin/features', label: 'Features', sprint: 4, icon: Search },
-      { href: '/admin/dedup-review', label: 'Dedup review', sprint: 5, icon: GitCompare },
-      { href: '/admin/provider-sync', label: 'Provider sync', sprint: 5, icon: RefreshCw },
-      { href: '/admin/integrity', label: '정합성', sprint: 5, icon: ShieldCheck },
-      { href: '/admin/category-mapping', label: '카테고리 매핑', sprint: 6, icon: Tags },
-    ],
-  },
-  {
-    title: '시스템 운영',
-    items: [
-      { href: '/admin/system', label: '시스템', sprint: 5, icon: ServerCog },
-      { href: '/admin/grafana', label: 'Grafana', sprint: 5, icon: BarChart3 },
-      { href: '/admin/emails', label: '이메일 큐', sprint: 3, icon: Mail },
-      { href: '/admin/backup', label: 'Backup', sprint: 5, icon: HardDrive },
-      { href: '/admin/mcp-tokens', label: 'MCP 토큰', sprint: 6, icon: KeyRound },
-      { href: '/admin/retention', label: 'Retention', sprint: 6, icon: Archive },
-      { href: '/admin/seed', label: '시드 (dev)', sprint: 3, icon: Sprout },
-      { href: '/admin/reset', label: '리셋 (dev)', sprint: 3, icon: RotateCcw },
     ],
   },
 ];
+/** 표준 밖 시스템 항목. 개발 전용 도구(시드·리셋)는 맨 끝에 둔다. */
+const SYSTEM_EXTRA: NavItem[] = [
+  { href: '/admin/retention', label: '보존 정책', icon: Archive },
+  { href: '/admin/emails', label: '이메일 큐', icon: Mail },
+  { href: '/admin/system', label: '시스템 상태', icon: ServerCog },
+  { href: '/admin/grafana', label: 'Grafana', icon: BarChart3 },
+  { href: '/admin/seed', label: '시드 (개발용)', icon: Sprout },
+  { href: '/admin/reset', label: '리셋 (개발용)', icon: RotateCcw },
+];
+
+/** 라벨 없는 메뉴 링크. 시스템 표준 항목은 라벨을 공통 `ADMIN_SYSTEM_MENU_LABELS`가 채운다. */
+function systemItem(href: string, Icon: LucideIcon): AdminSystemMenuItem {
+  return { id: href, href, icon: <Icon className="size-4" aria-hidden="true" /> };
+}
+
+function menuItem(item: NavItem): AppMenuLinkItem {
+  return { ...systemItem(item.href, item.icon), label: item.label, exact: item.href === '/admin' };
+}
+
+function adminMenu(withOps: boolean): AppMenuGroup[] {
+  return buildAdminMenu({
+    home: HOME_ITEMS.map(menuItem),
+    domains: DOMAIN_GROUPS.map((group) => ({
+      id: group.id,
+      label: group.title,
+      items: group.items.map(menuItem),
+    })),
+    ops: withOps ? OPS_GROUPS : [],
+    system: {
+      files: systemItem('/admin/files', Paperclip),
+      backup: systemItem('/admin/backup', HardDrive),
+      extra: SYSTEM_EXTRA.map(menuItem),
+    },
+  });
+}
+
+const MENU_WITHOUT_OPS = adminMenu(false);
+const MENU_WITH_OPS = adminMenu(true);
+/** PinVi 고유 역할 라벨. `user`는 관리자 화면 역할이 아니라 표시하지 않는다(AC-11). */
+const PINVI_ROLE_LABELS = { cpo: '개인정보 보호책임자' };
 const ADMIN_ROLES = new Set(['admin', 'operator', 'cpo']);
 /** 접힘 상태 저장 키. 공통 셸이 기존 "1"/"0" 저장값을 그대로 읽고 같은 형식으로 쓴다. */
 const SIDEBAR_COLLAPSED_STORAGE_KEY = 'pinvi.admin.sidebar.collapsed';
@@ -130,32 +180,20 @@ function adminSection(pathname: string) {
  */
 function adminNavTitle(pathname: string): { area: string; title?: string } {
   let best: { area: string; title: string; score: number } | null = null;
-  for (const group of NAV_GROUPS) {
+  for (const group of MENU_WITHOUT_OPS) {
     for (const item of group.items) {
+      if (!item.href) continue;
       const exact = pathname === item.href;
       const nested = item.href !== '/admin' && pathname.startsWith(`${item.href}/`);
       const sameSection =
         item.href !== '/admin' && adminSection(item.href) === adminSection(pathname);
       const score = exact || nested ? item.href.length + 1000 : sameSection ? item.href.length : -1;
       if (score >= 0 && (!best || score > best.score))
-        best = { area: group.title, title: item.label, score };
+        best = { area: group.label ?? ADMIN_AREA_FALLBACK, title: item.label, score };
     }
   }
   return best ? { area: best.area, title: best.title } : { area: ADMIN_AREA_FALLBACK };
 }
-
-const COMMON_MENU_GROUPS: AppMenuGroup[] = NAV_GROUPS.map((group) => ({
-  id: group.title,
-  label: group.title,
-  items: group.items.map((item) => ({
-    id: item.href,
-    href: item.href,
-    label: item.label,
-    exact: item.href === '/admin',
-    icon: <item.icon className="size-4" aria-hidden="true" />,
-  })),
-}));
-const WITH_OPS = [...COMMON_MENU_GROUPS, ...OPS_GROUPS];
 
 function CommonDocumentLink({ href, children, ...props }: AppMenuLinkProps) {
   return (
@@ -308,8 +346,9 @@ function AdminGuardView4({ viewModel }: { viewModel: AdminGuardView4Model }) {
   // 공통 AdminShell(@kor-travel/ui 0.2.3): lg 이상은 좌측 rail(접힘 4rem), 미만은 상단 바 메뉴
   // 버튼으로 여는 좌측 drawer다. 맨 위 한 줄은 "영역 - 페이지" 제목과 작은 설명만 둔다 — 페이지는
   // `AdminPage`가 `AdminPageTitle`로 제목·설명을 덮어쓴다. 셸 안 AppMenu에는 orientation을 주지 않는다
-  // (rail·drawer가 배치를 알린다). drawer는 Portal이라 `[data-pv-surface='admin']` 밖으로 나가므로
-  // globals.css가 `[data-slot='admin-shell-drawer']`에도 같은 admin 토큰을 건다.
+  // (rail·drawer가 배치를 알린다). rail·drawer는 공통 브랜드 색 어두운 면(`railTone="brand"`, AC-7)이며
+  // 색은 `--kt-brand` 색상에서 공통 셸이 만든다. drawer는 Portal이라 `[data-pv-surface='admin']` 밖으로
+  // 나가므로 globals.css가 `[data-slot='admin-shell-drawer']`에는 브랜드 입력값만 건다.
   return (
     <AdminShell
       testId="admin-shell"
@@ -320,6 +359,7 @@ function AdminGuardView4({ viewModel }: { viewModel: AdminGuardView4Model }) {
       mainId={ADMIN_MAIN_CONTENT_ID}
       mainClassName="overflow-x-clip px-4 py-6 sm:px-6 lg:px-8"
       labels={ADMIN_SHELL_LABELS}
+      railTone="brand"
       brand={AdminBrand}
       railFooter={(state) => (
         <AdminRailFooter
@@ -333,7 +373,7 @@ function AdminGuardView4({ viewModel }: { viewModel: AdminGuardView4Model }) {
       )}
       menu={
         <AppMenu
-          groups={permitted ? WITH_OPS : COMMON_MENU_GROUPS}
+          groups={permitted ? MENU_WITH_OPS : MENU_WITHOUT_OPS}
           activeItemId={permitted ? selected?.id : undefined}
           selection="solid"
           pathname={pathname}
@@ -368,12 +408,12 @@ function AdminBrand({ collapsed }: AdminShellSlotState) {
       collapsed={collapsed}
       href="/admin"
       ariaLabel="Pinvi Admin"
-      className="text-ink"
+      className="text-kt-text-primary"
       compact="pv"
       brand={
         <span className="inline-flex items-baseline gap-2">
           <span>Pinvi</span>
-          <span className="text-xs text-muted">admin</span>
+          <span className="text-xs text-kt-text-secondary">admin</span>
         </span>
       }
     />
@@ -396,26 +436,26 @@ function AdminRailFooter({
   logoutError: string | null;
 }) {
   const { collapsed } = state;
+  // 공통 계정·권한 표시(AC-6). 관리자 계정은 이메일로 식별하므로 이메일을 그대로 보이고,
+  // 역할 키 원문 대신 라벨을 보인다. `user`는 관리자 화면 역할이 아니다.
   return (
     <div className="flex flex-col gap-1">
-      <div
-        className={`flex min-w-0 items-center gap-2 py-1 text-xs text-muted ${collapsed ? 'justify-center' : 'px-2'}`}
-        data-testid="admin-me"
-        title={email}
-        aria-label={`로그인 사용자 ${email}`}
-      >
-        <UserRound className="size-4 shrink-0" aria-hidden="true" />
-        <span className={collapsed ? 'sr-only' : 'truncate'}>
-          {roles.filter((r) => r !== 'user').join(', ') || 'user'}
-        </span>
-      </div>
+      <AdminIdentity
+        testId="admin-me"
+        collapsed={collapsed}
+        email={email}
+        roles={adminIdentityRoles(
+          roles.filter((role) => role !== 'user'),
+          PINVI_ROLE_LABELS,
+        )}
+      />
       <AdminLogoutButton
         collapsed={collapsed}
         onLogout={logout}
         pending={loggingOut}
         error={logoutError}
         title="로그아웃"
-        className="text-muted hover:bg-admin-subtle hover:text-ink lg:min-h-9"
+        className="lg:min-h-9"
       />
     </div>
   );

@@ -160,7 +160,7 @@ export default function AdminBackupPage() {
 
   return (
     <AdminPage
-      title="Backup"
+      title="백업"
       description="ADR-022 수동 snapshot trigger와 복구 준비 상태."
       actions={
         <button

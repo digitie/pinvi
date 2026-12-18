@@ -470,7 +470,7 @@ test('Admin RBAC 권한 매트릭스를 표시한다', async ({ page }) => {
 
   await page.goto('/admin/rbac');
 
-  await expect(page.getByRole('heading', { name: 'RBAC' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: '사용자·권한 - 역할' })).toBeVisible();
   await expect(page.getByTestId('admin-rbac-roles')).toContainText('admin');
   await expect(page.getByTestId('admin-table-scroll')).toContainText('role_grant_revoke');
 });

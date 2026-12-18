@@ -1,4 +1,4 @@
-"""시험용 `ops_console.ops_outbox` 행 적재·조회(시스템 Telegram 알림, migration 0116)."""
+"""시험용 `ops_console.ops_outbox` 행 적재·조회(시스템 Telegram 알림, migration 0117)."""
 
 from __future__ import annotations
 

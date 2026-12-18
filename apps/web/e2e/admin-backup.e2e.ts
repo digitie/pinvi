@@ -167,7 +167,7 @@ test('Admin backup page가 공용 이력 표, 필터, 수동 trigger, restore �
 
   await page.goto('/admin/backup');
 
-  await expect(page.getByRole('heading', { name: 'Backup' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '백업' })).toBeVisible();
   await expect(page.locator('[data-slot="backup-history"]')).toBeVisible();
   await expect(page.getByTestId('admin-backup-filename')).toHaveCount(2);
   await expect(page.getByTestId('admin-backup-visible-count')).toContainText('2 / 2');
@@ -245,7 +245,7 @@ test('Admin backup 공용 복원 대화가 서버 계획·정확 문구·진행 
   });
 
   await page.goto('/admin/backup');
-  await expect(page.getByRole('heading', { name: 'Backup' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '백업' })).toBeVisible();
   await page.getByTestId('admin-backup-restore').first().click();
 
   await expect(dialog(page)).toBeVisible();
@@ -329,7 +329,7 @@ test('Admin backup 복원 대화가 restore POST 5xx를 실패로 표시하고 �
   });
 
   await page.goto('/admin/backup');
-  await expect(page.getByRole('heading', { name: 'Backup' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '백업' })).toBeVisible();
   await page.getByTestId('admin-backup-restore').first().click();
   await expect(dialog(page)).toHaveAttribute('data-step', 'confirm');
   await dialog(page).getByLabel(/사유/).fill('스테이징 schema-swap 훈련');

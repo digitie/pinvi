@@ -432,7 +432,7 @@ function AdminIntegrityPageView0({ viewModel }: { viewModel: AdminIntegrityPageV
   } = viewModel;
   return (
     <AdminPage
-      title="정합성"
+      title="정합성 점검"
       description="kor-travel-map consistency issue와 Pinvi app integrity issue 조회"
       actions={
         <button

@@ -1,12 +1,7 @@
-## 2026-12-18 (claude) — 2단계 공용화: `/admin/etl`·`/admin/system`을 공용 `{ops}` 카탈로그·패널·의존성·자원으로, store patch migration 0117
+## 2026-12-18 (claude) — 2단계 공용화: `/admin/etl`·`/admin/system`을 공용 `{ops}` 카탈로그·패널·의존성·자원으로
 
-- **migration `20261218_0117`**: common `store_patch_sql`(통합 b260b923, #249)을 역할 없이 실행해 `ops_console.ops_action`에
-  운영자 확정 열(`resolution_actor`·`resolution_reason`, `resolved_by` 검사 `requery`·`operator`)·대상별 이력 색인
-  `ops_action_target_idx`를 더하고 감사 보호 함수를 새 정의로 바꾼다. runtime 역할에는 새 두 열 UPDATE만 준다(0113과 같은
-  방식). bootstrap `apply_ops_console_acl_repair`(열 있을 때만 `\if`)·`deploy-node.sh` canonical head·cache-target 경계
-  CHECK/`FINALIZE_SCHEMA_REVISIONS`·M05 head 기대값에 0117을 더했다. 0113 동결 patch는 고치지 않고 지문으로 고정,
-  0112 DDL 지문(0112는 실행 시 생성기를 부른다)은 b260b923 출력으로 갱신, 0117 지문 시험을 더했다
-  (pin 상향으로 빨개졌던 `test_ops_console_acl_repair` 2건·`test_ops_console_ddl_fingerprint` 복구).
+- **store patch migration**: 처음 0117로 더했던 common `store_patch_sql` 적용은 main #916의 `20261218_0116`(py 1.7.0 출력
+  동결)과 같은 일이라 main 합칠 때 지웠다(2026-12-18 1.8.0 재고정 조각 참고).
 - **`/admin/etl`**: PinVi Dagster 상태·정적 등록부 비교를 공용 카탈로그 reader로 옮겼다 — 등록부는
   `services/ops_registry.py`(옛 `admin_etl.PINVI_ETL_*` 사본), 카탈로그가 `OpsCatalogJob.registered`·`OpsCodeLocation.missing`·
   `dagster_version`(`KtOpsLocation`에 `version` 추가)을 채우고 화면은 공용 `DagsterCatalog`가 그린다. outbox(Email·Telegram —

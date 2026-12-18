@@ -25,7 +25,7 @@
     - /admin 으로 이동 확인
   expected:
     - URL 이 /admin 으로 바뀐다
-    - 공통 관리자 셸(data-testid=admin-shell) 이 보이고 rail([data-slot=admin-shell-rail]) 안 admin-me 의 aria-label 이 '로그인 사용자 <admin email>' 이다 (값은 env 와 비교만, 로그 금지)
+    - 공통 관리자 셸(data-testid=admin-shell) 이 보이고 rail([data-slot=admin-shell-rail]) 안 admin-me(공통 AdminIdentity) 가 admin email 과 권한 라벨 '관리자' 를 보인다 (값은 env 와 비교만, 로그 금지)
     - admin-nav--admin-feature-requests / -features / -dedup-review / -integrity / -audit 링크가 rail 안에 있다
   cleanup:
     - 없음 (read-only)
@@ -226,7 +226,7 @@
   steps:
     - /admin/rbac 진입
   expected:
-    - 제목 'RBAC', admin-rbac-roles 에 admin / operator / cpo / user 네 역할, '권한 매트릭스' 섹션 표시
+    - 제목 '역할', admin-rbac-roles 에 admin / operator / cpo / user 네 역할, '권한 매트릭스' 섹션 표시
   cleanup:
     - 없음
   automation: scripted
@@ -401,7 +401,7 @@
   steps:
     - /admin/dedup-review → GET /admin/dedup-review 응답 대기 → 첫 행 클릭
   expected:
-    - 제목 'Dedup review'; admin-dedup-row-* 행이 있으면 클릭 시 admin-dedup-detail 에 feature A/B 이름·점수 표시, 행이 없으면 빈 상태 문구
+    - 제목 '중복 검토'; admin-dedup-row-* 행이 있으면 클릭 시 admin-dedup-detail 에 feature A/B 이름·점수 표시, 행이 없으면 빈 상태 문구
     - admin-dedup-submit-verdict 는 절대 클릭하지 않는다(Map merge 는 비가역)
   cleanup:
     - 없음
@@ -435,7 +435,7 @@
   steps:
     - /admin/integrity → issues/reports 응답 대기 → admin-integrity-source 'pinvi_app'
   expected:
-    - 제목 '정합성', Issues/Reports 섹션, 행 0개 이상
+    - 제목 '정합성 점검', Issues/Reports 섹션, 행 0개 이상
     - source=pinvi_app 요청 전송, 그 행에는 'read-only' 표기와 admin-integrity-action-* 버튼 없음
     - admin-integrity-action-submit 은 절대 호출하지 않는다
   cleanup:
@@ -835,7 +835,7 @@
   steps:
     - /admin/users 진입 → 상단 바 메뉴 버튼([data-slot=admin-shell-menu-button]) → Escape
   expected:
-    - rail 은 숨김, 상단 바 h1 은 'Pinvi 운영 - 사용자', 상단 바 높이 56px 이하(앱 설명 문구 없음)
+    - rail 은 숨김, 상단 바 h1 은 '사용자·권한 - 사용자', 상단 바 높이 56px 이하(앱 설명 문구 없음)
     - drawer(role=dialog) 가 화면 왼쪽 끝(x=0)에서 280px 이하 폭으로 열리고 현재 메뉴(admin-nav--admin-users) 에 aria-current=page
     - Escape 로 닫히면 포커스가 메뉴 버튼으로 돌아가고 루트 가로 스크롤이 없다
   cleanup:

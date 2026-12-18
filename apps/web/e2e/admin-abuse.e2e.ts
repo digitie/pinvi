@@ -149,7 +149,7 @@ test('Admin abuse page가 bucket 조회, override 생성, rollback을 처리한�
 
   await page.goto('/admin/abuse');
 
-  await expect(page.getByRole('heading', { name: 'Rate-limit abuse' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: '신뢰·안전 - 어뷰징' })).toBeVisible();
   await expect(page.getByTestId('admin-nav--admin-abuse')).toBeVisible();
   await expect(page.getByTestId('admin-abuse-store-status')).toContainText('ok');
   await expect(page.getByTestId('admin-abuse-bucket-auth_low-abcdef1234567890')).toContainText(
