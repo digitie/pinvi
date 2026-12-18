@@ -156,15 +156,19 @@ async def test_downgrade_restores_requery_only_shape(session_factory) -> None:
         for statement in downgrade_sql:
             await conn.exec_driver_sql(statement)
         columns = (
-            await db.execute(
-                text(
-                    "SELECT column_name FROM information_schema.columns "
-                    "WHERE table_schema = 'ops_console' AND table_name = 'ops_action' "
-                    "AND column_name IN ('resolved_by', 'resolved_request_id', "
-                    "'resolution_actor', 'resolution_reason') ORDER BY column_name"
+            (
+                await db.execute(
+                    text(
+                        "SELECT column_name FROM information_schema.columns "
+                        "WHERE table_schema = 'ops_console' AND table_name = 'ops_action' "
+                        "AND column_name IN ('resolved_by', 'resolved_request_id', "
+                        "'resolution_actor', 'resolution_reason') ORDER BY column_name"
+                    )
                 )
             )
-        ).scalars().all()
+            .scalars()
+            .all()
+        )
         index = (
             await db.execute(text("SELECT to_regclass('ops_console.ops_action_target_idx')"))
         ).scalar_one()
