@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # SPDX-FileCopyrightText: 2026 Youn-sok Choi (digitie)
-# common `templates/fragments/pinvi.toml`(b260b923) 사본. 도구는 common `tools/fragments.py`(docs/tasks-rule.md §11).
+# common `templates/fragments/pinvi.toml`(1.8.1 카탈로그 16147592) 사본. 도구는 common `tools/fragments.py`(docs/tasks-rule.md §11).
 version = 1
 
 [[target]]
