@@ -138,7 +138,8 @@ export type AuthUser = z.infer<typeof AuthUserSchema>;
 export const AdminIdentityBodySchema = z.object({
   user_id: z.string(),
   email: z.string(),
-  roles: z.unknown(),
+  // client 수신용: 역할이 빠져도(서버 계약 위반) 받아서 `parseAdminIdentity`가 `missing` 형식 오류로 읽게 한다.
+  roles: z.unknown().optional(),
 });
 export type AdminIdentityBody = z.infer<typeof AdminIdentityBodySchema>;
 export type AuthUserOAuthIdentity = z.infer<typeof AuthUserOAuthIdentitySchema>;
