@@ -26,7 +26,7 @@ from typing import Any
 import httpx
 from kortravelcommon.dagster_run_scope import matches_run_events
 from kortravelcommon.ops.action_handler import ActionAccess
-from kortravelcommon.ops.alert_delivery import TelegramPolicy, telegram_request
+from kortravelcommon.ops.alert_delivery import TelegramAlerter
 from kortravelcommon.ops.dagster_bridge import BridgeRun, DagsterUnavailable, DeferBridgeRun
 from kortravelcommon.ops.events import emit_events
 from kortravelcommon.ops.failure_actions import failure_allowed_actions as common_failure_actions
@@ -515,7 +515,12 @@ async def _resolve_job(db: AsyncConnection, job_key: str) -> list[dict[str, Any]
 # 경보 전송(commit 뒤) ---------------------------------------------------------------
 def alert_text(alert: PendingAlert) -> str:
     """첫 줄 `[pinvi] job · signature`(§8). 분류 코드만 — 예외 원문은 보내지 않는다."""
-    lines = [f"[{APP_NAME}] {alert.job_key} · {alert.signature}", f"reason: {alert.reason}"]
+    return f"[{APP_NAME}] {_alert_body(alert)}"
+
+
+def _alert_body(alert: PendingAlert) -> str:
+    # `[앱]` 머리는 common `TelegramAlerter.send_text`가 붙인다.
+    lines = [f"{alert.job_key} · {alert.signature}", f"reason: {alert.reason}"]
     if alert.step_key:
         lines.append(f"step: {alert.step_key}")
     if alert.error_class:
@@ -524,53 +529,34 @@ def alert_text(alert: PendingAlert) -> str:
     return OPS_REDACTOR.redact_text("\n".join(lines))
 
 
-# 운영 경보 전송 계약 — common `telegram_request`(Map과 같은 발송기). 응답 본문·예외 원문은 저장하지 않고
-# 분류 코드만 남긴다: HTTP 비200 `TELEGRAM_HTTP_<status>`, 연결·시간 초과 `TELEGRAM_NETWORK`,
-# `ok`가 아님 `TELEGRAM_REJECTED`, JSON 아님 `TELEGRAM_BAD_RESPONSE`. 재시도는 전달 행의 sweeper가 정한다.
-ALERT_MESSAGE_CHARS = 4000
-ALERT_RESPONSE_BYTES = 64 * 1024
-
-
-def _alert_policy() -> TelegramPolicy:
-    return TelegramPolicy(
-        timeout=settings.pinvi_telegram_timeout_seconds,
-        size=ALERT_RESPONSE_BYTES,
-        network="TELEGRAM_NETWORK",
-        bad_json="TELEGRAM_BAD_RESPONSE",
-        http_prefix="TELEGRAM_HTTP_",
-    )
-
-
-async def _send(alert: PendingAlert, http: httpx.AsyncClient | None = None) -> str | None:
+async def _send(alert: PendingAlert) -> str | None:
     """보내고 실패 코드(UPPER_SNAKE)를 돌려준다. 성공이면 None.
 
-    common `telegram_request`는 hook이 걸린 client를 거부한다(호출 로그 hook이 bot 경로를 남기지 않게) —
-    hook 없는 전용 client를 이 전송에만 쓴다.
+    common `TelegramAlerter.send_text`(원장 없이 문장 하나, UTF-16 4096 단위 자름, 다시 가림, httpx 요청 로그의
+    `/bot<id>:<토큰>` 가림)로 보낸다. `PINVI_TELEGRAM_API_BASE`(자체 Bot API 서버·relay)는 `api_base`로 준다 —
+    common이 주소를 검사해 잘못된 값·봇 키 형식은 전송하지 않고 오류 코드로 남긴다.
     """
     token = settings.kt_ops_telegram_bot_token
     chat = settings.kt_ops_telegram_chat_id
     if token is None or chat is None:
         return "NOT_CONFIGURED"
-    owned = http is None
-    client = http or httpx.AsyncClient(
-        timeout=settings.pinvi_telegram_timeout_seconds,
-        limits=httpx.Limits(max_connections=2, max_keepalive_connections=1),
-        follow_redirects=False,
-    )
-    try:
-        code = await telegram_request(
-            client,
-            token=token.get_secret_value(),
-            chat_id=chat.get_secret_value(),
-            message=alert_text(alert)[:ALERT_MESSAGE_CHARS],
-            policy=_alert_policy(),
-            api_base=settings.pinvi_telegram_api_base.rstrip("/"),
-        )
-    finally:
-        if owned:
-            await client.aclose()
+    async with httpx.AsyncClient(
+        timeout=settings.pinvi_telegram_timeout_seconds, follow_redirects=False
+    ) as http:
+        try:
+            alerter = TelegramAlerter(
+                http,
+                app=APP_NAME,
+                bot_key=token.get_secret_value(),
+                chat_id=chat.get_secret_value(),
+                api_base=settings.pinvi_telegram_api_base,
+            )
+        except ValueError:
+            return "TELEGRAM_BAD_CONFIG"
+        code = await alerter.send_text(_alert_body(alert))
     if code is None:
         return None
+    code = code.upper()
     return code if _ERROR_CODE.match(code) else "TELEGRAM_ERROR"
 
 

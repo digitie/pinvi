@@ -5,6 +5,8 @@ import {
   AdminAvatarSettingsSchema,
   AdminAvatarSettingsUpdateRequestSchema,
   AdminAuditEntrySchema,
+  AdminBackupRecordSchema,
+  AdminBackupRestorePlanSchema,
   AdminBackupRestoreRequestSchema,
   AdminBackupRestoreRunSchema,
   AdminBackupSnapshotRequestSchema,
@@ -107,8 +109,6 @@ import {
   AdminIntegrityIssuesResponseSchema,
   AdminPermissionMatrixResponseSchema,
   AdminStatsOverviewSchema,
-  AdminSystemSummarySchema,
-  AdminSystemDetailSchema,
   AdminTripCopyRequestSchema,
   AdminTripCreateRequestSchema,
   AdminTripDeleteRequestSchema,
@@ -117,8 +117,6 @@ import {
   AdminTripPagedResponseSchema,
   AdminTripStatusRequestSchema,
   AdminUserDetailSchema,
-  AdminUpstreamApiCallLogsResponseSchema,
-  AdminUpstreamSystemLogsResponseSchema,
   AttachmentCreateSchema,
   AttachmentResponseSchema,
   AvatarUploadUrlRequestSchema,
@@ -320,25 +318,6 @@ export interface AdminConsistencyReportListParams {
 
 export type AdminIntegrityIssueActionBody = z.infer<typeof AdminIntegrityIssueActionRequestSchema>;
 
-export interface AdminSystemLogListParams {
-  level?: 'debug' | 'info' | 'warning' | 'error' | 'critical';
-  source?: string;
-  minLevel?: 'DEBUG' | 'INFO' | 'WARNING' | 'ERROR' | 'CRITICAL';
-  q?: string;
-  requestId?: string;
-  pageSize?: number;
-  cursor?: string;
-}
-
-export interface AdminUpstreamApiCallLogListParams {
-  method?: string;
-  minStatus?: number;
-  path?: string;
-  requestId?: string;
-  pageSize?: number;
-  cursor?: string;
-}
-
 export interface AdminFileListParams {
   page?: number;
   limit?: number;
@@ -370,18 +349,6 @@ export const adminApi = (client: ApiClient) => ({
     client.request('/admin/stats/overview', {
       method: 'GET',
       schema: AdminStatsOverviewSchema,
-    }),
-
-  getSystemSummary: () =>
-    client.request('/admin/system/summary', {
-      method: 'GET',
-      schema: AdminSystemSummarySchema,
-    }),
-
-  getSystemDetail: () =>
-    client.request('/admin/system/detail', {
-      method: 'GET',
-      schema: AdminSystemDetailSchema,
     }),
 
   getEtlSummary: (options: { signal?: AbortSignal } = {}) =>
@@ -926,42 +893,6 @@ export const adminApi = (client: ApiClient) => ({
     return client.request(path, {
       method: 'GET',
       schema: AdminConsistencyReportsResponseSchema,
-    });
-  },
-
-  listUpstreamSystemLogs: (params: AdminSystemLogListParams = {}, signal?: AbortSignal) => {
-    const qs = new URLSearchParams();
-    if (params.level) qs.set('level', params.level);
-    if (params.minLevel) qs.set('min_level', params.minLevel);
-    if (params.source) qs.set('source', params.source);
-    if (params.q) qs.set('q', params.q);
-    if (params.requestId) qs.set('request_id', params.requestId);
-    if (params.pageSize) qs.set('page_size', String(params.pageSize));
-    if (params.cursor) qs.set('cursor', params.cursor);
-    const path = `/admin/ops/map/logs${qs.toString() ? `?${qs.toString()}` : ''}`;
-    return client.request(path, {
-      method: 'GET',
-      signal,
-      schema: AdminUpstreamSystemLogsResponseSchema,
-    });
-  },
-
-  listUpstreamApiCallLogs: (
-    params: AdminUpstreamApiCallLogListParams = {},
-    signal?: AbortSignal,
-  ) => {
-    const qs = new URLSearchParams();
-    if (params.method) qs.set('method', params.method);
-    if (params.minStatus !== undefined) qs.set('min_status', String(params.minStatus));
-    if (params.path) qs.set('path', params.path);
-    if (params.requestId) qs.set('request_id', params.requestId);
-    if (params.pageSize) qs.set('page_size', String(params.pageSize));
-    if (params.cursor) qs.set('cursor', params.cursor);
-    const path = `/admin/ops/map/calls/inbound${qs.toString() ? `?${qs.toString()}` : ''}`;
-    return client.request(path, {
-      method: 'GET',
-      signal,
-      schema: AdminUpstreamApiCallLogsResponseSchema,
     });
   },
 
@@ -1553,6 +1484,21 @@ export const adminApi = (client: ApiClient) => ({
       method: 'GET',
       schema: z.array(AdminBackupSnapshotSchema),
     }),
+
+  listBackupRecords: (limit = 50) =>
+    client.request(`/admin/backup/records?limit=${limit}`, {
+      method: 'GET',
+      schema: z.array(AdminBackupRecordSchema),
+    }),
+
+  getBackupRestorePlan: (snapshotId: string) =>
+    client.request(
+      `/admin/backup/restore-hotswap/plan?snapshot_id=${encodeURIComponent(snapshotId)}`,
+      {
+        method: 'GET',
+        schema: AdminBackupRestorePlanSchema,
+      },
+    ),
 
   createBackupSnapshot: (body: z.infer<typeof AdminBackupSnapshotRequestSchema>) =>
     client.request('/admin/backup/snapshot', {

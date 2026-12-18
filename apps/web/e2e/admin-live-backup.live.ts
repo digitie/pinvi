@@ -76,9 +76,7 @@ test.describe('admin backup live read-only e2e', () => {
   }
   test.describe.configure({ mode: 'serial' });
 
-  test('/admin/backup 목록, 정렬, 필터, empty, masking을 live read-only로 검증한다', async ({
-    page,
-  }) => {
+  test('/admin/backup 목록, 필터, empty, masking을 live read-only로 검증한다', async ({ page }) => {
     const backupMutations: string[] = [];
     page.on('request', (request) => {
       const path = backupMutationPath(request.url(), request.method());
@@ -88,14 +86,12 @@ test.describe('admin backup live read-only e2e', () => {
     await ensureAdminAuth(page);
     await throttle();
     await page.goto('/admin/backup');
-    await expect(page.getByRole('heading', { name: 'Backup' })).toBeVisible();
-    await expect(page.getByTestId('admin-table-scroll')).toBeVisible();
+    await expect(page.getByRole('heading', { name: '백업' })).toBeVisible();
+    await expect(page.locator('[data-slot="backup-history"]')).toBeVisible();
     await expect(page.getByText('불러오는 중…')).toHaveCount(0, { timeout: 15_000 });
     await expect(page.getByTestId('admin-backup-error')).toHaveCount(0);
 
-    await page.getByTestId('admin-table-sort-filename').click();
-    await throttle();
-    await page.getByTestId('admin-table-sort-status').click();
+    // 공용 이력 표는 서버 최신순 그대로 보이며 열 정렬이 없다.
     await expect(page.getByTestId('admin-backup-status-filter')).toHaveValue('all');
 
     await page.getByTestId('admin-backup-status-filter').selectOption('verified');

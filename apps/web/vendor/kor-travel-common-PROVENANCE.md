@@ -1,3 +1,29 @@
+# Common 프런트엔드 1.6.1 · Python 1.8.1
+
+- 제작 커밋 ca529b50ebd9927924f54f7bb13b8f7bb27dd29f (태그 tokens-v1.6.1·ui-v1.6.1·toast-v1.6.1·py-v1.8.1)
+- 카탈로그 및 정책 16147592bdc30fef2ced74b69162579edeb1498e (common #264), 제작 run 50263401207
+- Python 1.8.1 `py-v1.8.1` → ca529b50ebd9927924f54f7bb13b8f7bb27dd29f, 패키지 트리 62f83c73d82c98de6a1453849ccbd615bc905471
+- 원장 상태는 카탈로그 그대로 CANDIDATE_NOT_RELEASED · GitHub Release 공개 자산을 내려받아 카탈로그 SHA-256·SRI와 대조
+- 지도 vworld-map-core·web·rn 1.1.0(maplibre-vworld-react 34b6b8be140d0256253eb7a631480c52b4ac6de2) release asset, SRI 대조
+- kor-travel-tokens-1.6.1.tgz SHA-256 ad155b20d974091f036c5cac8842058bf4841daa845a0f02765abacba9e04cf9
+- kor-travel-ui-1.6.1.tgz SHA-256 c672ba079b85f1580bef83c8f4006878c8b08b9fe2629623624f0c7be0dbb7c7
+- kor-travel-toast-1.6.1.tgz SHA-256 93b1f37c6ff845351bb01a29dd3c898ca6702263c75811187f3494780575f6ca
+- 1.6.0 → 1.6.1 의존성 목록은 같고 UI의 tokens 피어만 1.6.1이다. package-lock은 세 tgz의 version·resolved·integrity와 그 피어만 바꿨다.
+
+## 이전 적용 기록
+
+# Common 프런트엔드 1.5.0 · Python 1.7.0
+
+- 제작 커밋 ddee2322418d5e71678e5dc9947d2cf1d15fc7d3 (태그 tokens-v1.5.0·ui-v1.5.0·toast-v1.5.0·py-v1.7.0)
+- 카탈로그 및 정책 36d305bfbc091f011ca37a8d2de949c47095c438, 제작 run 50096754889
+- Python 1.7.0 `py-v1.7.0` → ddee2322418d5e71678e5dc9947d2cf1d15fc7d3, 패키지 트리 34d67f576052e6ab3c2203a9c46e8448070e2191
+- 원장 상태는 카탈로그 그대로 CANDIDATE_NOT_RELEASED · 공개 자산의 SHA256SUMS·SRI 대조 완료
+- kor-travel-tokens-1.5.0.tgz SHA-256 fe5d6cbf7f5b1fb4ccad89a72afd712df8051a917a083e49013f53ccc1e2d53e
+- kor-travel-ui-1.5.0.tgz SHA-256 800bae176e978b4eeaa7e266d882ae448999d79c2b1f1b78999ffed230a87d63
+- kor-travel-toast-1.5.0.tgz SHA-256 ed98c94e0d534331c136ceaff1071a0f33bf95b4f58ac0cc94d2440fae799002
+
+## 이전 적용 기록
+
 # Common 프런트엔드 1.4.0
 
 - 제작 커밋 da4e37ac580bafdf89514d05074ffb501c4d8f6b

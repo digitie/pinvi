@@ -137,7 +137,7 @@ async function setup(page: Page) {
       }),
   );
   await page.goto('/admin/users');
-  await expect(page.locator('[data-slot="admin-shell-title"]')).toHaveText('Pinvi 운영 - 사용자');
+  await expect(page.locator('[data-slot="admin-shell-title"]')).toHaveText('사용자·권한 - 사용자');
 }
 
 const output = process.env.PINVI_PLAYWRIGHT_RUNNER_OUTPUT_DIR;

@@ -29,11 +29,12 @@ tracemalloc의 합성 5000행 결과는 Python allocation만 측정한다. 운�
 
 ## Admin 계약과 복구 UI
 
-GraphQL은 PinVi repository selector/tag로 제한한다. 최근 30건에 active run(최대 1000)을 병합한다.
-1000건 cap·active 조회 오류는 degraded로 표시하며 완전한 결과인 척하지 않는다.
-최대 응답 4MiB·전체 probe 10초이며 schedule/sensor tick은 최근 3개의 상태/시각만 읽는다.
-실패 probe count는 **null**이다(0이 아님). Python DTO·TS/Zod·OpenAPI export를 함께 갱신했다.
-`docs/api/admin-dagster-openapi.json`의 component drift는 actual app.openapi()로 검사한다.
+2026-12-18부터 PinVi Dagster 상태는 옛 `admin_etl` live probe가 아니라 공용 운영 콘솔 카탈로그 reader
+(`GET /admin/ops/dagster/catalog`, 조회 `KtOpsLocation`)가 낸다 — 정적 등록부(`app/services/ops_registry.py`) 대조
+`registered`·`missing`, `dagster_version`(common ops-console-parity G9). GraphQL은 PinVi location/repository selector로
+제한하고 응답 4MiB·전체 10초, schedule/sensor tick은 시간 창 안의 최근 1개만 읽는다. Dagster에 닿지 못하면 `locations: []` +
+`meta.sources[dagster]=unavailable`이고 화면은 마지막 정상 카탈로그를 유지한다. 옛 `docs/api/admin-dagster-openapi.json`
+export(`AdminPinviEtlSummary` 등)는 계약과 함께 지웠다.
 Common 대시보드는 마지막 정상 snapshot 1개를 장애 중에도 유지하고 오류와 새로고침을 제공한다.
 30초 polling·AbortSignal·60초 GC와 공통 50행 pagination을 사용한다.
 LoginForm/AppMenu는 공통 표현을 쓰되 API RBAC·cookie는 PinVi의 기존 정본이다.

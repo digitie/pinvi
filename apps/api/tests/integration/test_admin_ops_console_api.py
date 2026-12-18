@@ -79,6 +79,8 @@ async def test_capabilities_lists_logs_calls_live(client, session_factory, auth_
         "calls",
         "resources",
         "live",
+        "panels",
+        "dependencies",
     }
     assert "log.tail" in body["data"]["topics"]
     assert body["meta"]["request_id"]

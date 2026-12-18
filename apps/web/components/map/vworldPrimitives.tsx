@@ -6,8 +6,9 @@
  */
 
 import 'maplibre-gl/dist/maplibre-gl.css';
+import '@kor-travel/ui/map-engine.css';
 import dynamic from 'next/dynamic';
-import { useState } from 'react';
+import { MapStatusOverlay, mapStatusFallback } from '@kor-travel/ui/map-engine';
 import type {
   ClusterLayerProps,
   MakiMarkerProps,
@@ -16,11 +17,10 @@ import type {
   PinMarkerProps,
   PopupProps,
   UserLocationMarkerProps,
-  VWorldMapFallbackInfo,
+  VWorldMapErrorState,
   VWorldMapViewProps,
   WeatherMarkerProps,
 } from 'vworld-map-web';
-import { isWebGLAvailable, mapFallbackCopy } from '@/lib/mapFallback';
 
 export type {
   ClusterPoint,
@@ -34,40 +34,44 @@ export type {
 /** 높이가 정해진 부모(데스크톱 여행 지도 열 등)는 `minHeightClassName`으로 고정 최소 높이를 푼다(#704). */
 const DEFAULT_MAP_MIN_HEIGHT = 'min-h-[360px]';
 
+/** 엔진 스타일 적재 마감(ms). 넘으면 `load-timeout` 안내로 바뀐다(타일 정지는 로딩 판의 지연 안내가 맡는다). */
+export const MAP_LOAD_TIMEOUT_MS = 15_000;
+
+/** 지도 로딩 판 — 공용 `MapStatusOverlay`(common ui map-engine, 20초 뒤 지연 안내). */
 export function MapLoadingSkeleton({
   minHeightClassName = DEFAULT_MAP_MIN_HEIGHT,
 }: { minHeightClassName?: string } = {}) {
   return (
     <div
-      className={`flex h-full ${minHeightClassName} items-center justify-center bg-surface-soft text-sm text-muted`}
+      className={`relative h-full ${minHeightClassName} bg-surface-soft`}
       data-testid="vworld-map-loading"
     >
-      지도 로딩 중
+      <MapStatusOverlay state="loading" />
     </div>
   );
 }
 
+/**
+ * 지도를 표시할 수 없을 때(키 없음·WebGL 미지원·시작 실패·스타일 실패·시간 초과) — 공용 `mapStatusFallback`.
+ * 원본 오류·URL·키는 그리지 않는다. 감싼 칸은 초점을 받을 수 있어(다시 시도 뒤 초점 잇기) `tabIndex=-1`이다.
+ */
 export function MapFallback({
-  info,
+  state,
   minHeightClassName = DEFAULT_MAP_MIN_HEIGHT,
 }: {
-  info: VWorldMapFallbackInfo;
+  state: VWorldMapErrorState;
   minHeightClassName?: string;
 }) {
-  // fallback은 지도 엔진(ssr:false)이 브라우저에서 실패한 뒤에만 그려지므로 여기서 한 번 확인하면 된다.
-  const [webglAvailable] = useState(() => info.reason !== 'map-init-error' || isWebGLAvailable());
-  const { message, detail } = mapFallbackCopy(info, webglAvailable);
-  const reason = info.reason === 'map-init-error' && !webglAvailable ? 'webgl-unavailable' : info.reason;
   return (
     <div
-      className={`flex h-full ${minHeightClassName} items-center justify-center bg-surface-soft px-6 text-center`}
+      role="region"
+      aria-label="지도"
+      tabIndex={-1}
+      className={`relative h-full ${minHeightClassName} bg-surface-soft`}
       data-testid="vworld-map-fallback"
-      data-fallback-reason={reason}
+      data-fallback-reason={state.code}
     >
-      <div className="max-w-sm space-y-2">
-        <p className="text-base font-semibold text-ink">{message}</p>
-        <p className="text-sm text-muted">{detail}</p>
-      </div>
+      {mapStatusFallback(state)}
     </div>
   );
 }
@@ -145,8 +149,25 @@ const DynamicMapContextMenu = dynamic<MapContextMenuProps>(
   { ssr: false },
 );
 
-export function VWorldMap(props: VWorldMapViewProps) {
-  return <DynamicVWorldMap {...props} />;
+/** 지도 하나. 실패·로딩 판과 스타일 적재 마감은 공용 기본값을 쓰고, 호출자가 준 값이 있으면 그것을 쓴다. */
+export function VWorldMap({
+  errorFallback = defaultErrorFallback,
+  loadTimeoutMs = MAP_LOAD_TIMEOUT_MS,
+  loadingSkeleton = <MapLoadingSkeleton />,
+  ...props
+}: VWorldMapViewProps) {
+  return (
+    <DynamicVWorldMap
+      {...props}
+      errorFallback={errorFallback}
+      loadTimeoutMs={loadTimeoutMs}
+      loadingSkeleton={loadingSkeleton}
+    />
+  );
+}
+
+function defaultErrorFallback(state: VWorldMapErrorState) {
+  return <MapFallback state={state} />;
 }
 
 export function ClusterLayer(props: ClusterLayerProps) {

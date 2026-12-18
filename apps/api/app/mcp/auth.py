@@ -8,11 +8,11 @@ from datetime import UTC, datetime
 from typing import Annotated
 
 from fastapi import Header, HTTPException, Request, status
+from kortravelcommon.hash_chain import sha256_hex
 
 from app.core.config import settings
 from app.core.deps import DbSession
 from app.models.mcp_token import McpToken
-from app.services.hash_chain import sha256_hex
 from app.services.mcp_tokens import (
     McpPrincipal,
     McpTokenError,

@@ -1100,8 +1100,8 @@ function TripMapViewView0({ viewModel }: { viewModel: TripMapViewView0Model }) {
                 }
               : undefined
           }
-          fallback={(info) => (
-            <MapFallback info={info} minHeightClassName={mapMinHeightClassName} />
+          errorFallback={(state) => (
+            <MapFallback state={state} minHeightClassName={mapMinHeightClassName} />
           )}
           loadingSkeleton={<MapLoadingSkeleton minHeightClassName={mapMinHeightClassName} />}
           className={`h-full ${mapMinHeightClassName}`}

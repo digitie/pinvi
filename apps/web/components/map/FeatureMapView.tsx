@@ -23,7 +23,6 @@ import { TransportMarkerLegend, TransportMarkers } from '@/components/map/Transp
 import {
   ClusterLayer,
   MapContextMenu,
-  MapFallback,
   MapLoadingSkeleton,
   Popup,
   UserLocationMarker,
@@ -880,7 +879,6 @@ function FeatureMapViewView0({ viewModel }: { viewModel: FeatureMapViewView0Mode
               onMoveEnd={handleViewportChange}
               onZoomEnd={handleViewportChange}
               onContextMenu={handleContextMenu}
-              fallback={(info) => <MapFallback info={info} />}
               // 지도 컨테이너가 상자를 다 채우므로 형제로 붙는 로딩 표시는 지도 위에 겹쳐 둔다
               // (흐름에 두면 상자 밖으로 밀려 보이지 않는다).
               loadingSkeleton={

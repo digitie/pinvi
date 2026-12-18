@@ -7,6 +7,7 @@ import uuid
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
+from kortravelcommon.hash_chain import sha256_hex
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -22,7 +23,6 @@ from app.schemas.admin import (
     AdminSecurityIncidentReportRequest,
     AdminSecurityIncidentTriageRequest,
 )
-from app.services.hash_chain import sha256_hex
 from app.services.telegram_outbox import enqueue_admin_notification
 
 CPO_REVIEW_SLA = timedelta(minutes=30)

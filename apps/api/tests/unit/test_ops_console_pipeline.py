@@ -756,3 +756,37 @@ async def test_bridge_forwards_common_failure_hint(collect: bool) -> None:
     assert await bridge._fetch_logs("run", None, hint) == (events, "next", 1, False)
     if hint is not None:
         assert hint["step"]["stepKey"] == "fetch"
+
+
+def test_sensor_next_tick_is_last_tick_plus_min_interval(monkeypatch: pytest.MonkeyPatch) -> None:
+    """센서 다음 평가는 Dagster `nextTick`(창 없는 tick 이력 조회) 대신 마지막 tick + 최소 간격으로 계산한다."""
+    monkeypatch.setattr(settings, "pinvi_dagster_location_name", "pinvi.etl.definitions")
+    last = datetime(2026, 12, 18, 3, 0, tzinfo=UTC)
+
+    def sensor(name: str, status: str, ticks: list[dict[str, Any]]) -> dict[str, Any]:
+        return {
+            "name": name,
+            "defaultStatus": "RUNNING",
+            "minIntervalSeconds": 30,
+            "targets": [],
+            "sensorState": {"id": name, "status": status, "ticks": ticks},
+        }
+
+    tick = {"status": "SKIPPED", "timestamp": last.timestamp(), "runIds": [], "error": None}
+    data = {
+        "repositoryOrError": {
+            "__typename": "Repository",
+            "location": {"name": "pinvi.etl.definitions"},
+            "schedules": [],
+            "sensors": [
+                sensor("running", "RUNNING", [tick]),
+                sensor("no_tick", "RUNNING", []),
+                sensor("stopped", "STOPPED", [tick]),
+            ],
+        }
+    }
+    items = {item.name: item for item in pipe.schedule_items_from_location(data)}
+    assert items["running"].next_tick_at == last + timedelta(seconds=30)
+    assert items["no_tick"].next_tick_at is None
+    assert items["stopped"].next_tick_at is None
+    assert "nextTick" not in ops_dagster.OPS_DAGSTER_DOCUMENTS["KtOpsLocation"]

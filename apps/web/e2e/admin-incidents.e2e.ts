@@ -128,7 +128,7 @@ test('Admin incidents page가 목록, 필터, 등록, triage 조치를 렌더링
 
   await page.goto('/admin/incidents');
 
-  await expect(page.getByRole('heading', { name: 'Security incidents' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: '신뢰·안전 - 보안 사고' })).toBeVisible();
   await expect(page.getByTestId('admin-nav--admin-incidents')).toBeVisible();
   await expect(page.getByTestId(`admin-incidents-row-${incidentId}`)).toContainText(
     'Admin bulk export anomaly',

@@ -12,11 +12,11 @@ from datetime import UTC, datetime
 from decimal import Decimal
 
 import pytest
+from kortravelcommon.hash_chain import GENESIS_HASH, compute_content_hash
 from sqlalchemy import select
 
 from app.middleware.location_audit import _append_log
 from app.models.audit import LocationAccessLog
-from app.services.hash_chain import GENESIS_HASH, compute_content_hash
 
 pytestmark = pytest.mark.asyncio
 

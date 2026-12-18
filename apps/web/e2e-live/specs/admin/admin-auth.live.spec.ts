@@ -2,7 +2,7 @@
 // Selectors re-verified against origin/main b1cef056:
 //   apps/web/app/(admin)/admin/login/page.tsx  -> LoginForm from @kor-travel/ui: data-slot login-username/password/submit/error,
 //                                                 wrapper data-testid="admin-login", brand text 'Pinvi Admin'
-//   apps/web/app/(admin)/admin/layout.tsx      -> admin-shell (common AdminShell), admin-me (aria-label '로그인 사용자 <email>'), admin-nav-*
+//   apps/web/app/(admin)/admin/layout.tsx      -> admin-shell (common AdminShell), admin-me (common AdminIdentity: email + role labels), admin-nav-*
 // Contract: apps/api/app/core/rbac.py (non-admin => 404 RESOURCE_NOT_FOUND), apps/api/app/api/v1/auth.py (/auth/refresh)
 // Ordinary-user identity: PINVI_E2E_USER2_* (test2@test.com) when provisioned, else PINVI_E2E_USER_*.
 import { expect, test } from '@playwright/test';
@@ -41,7 +41,8 @@ test.describe('ADM auth', () => {
     const me = isMobileProject()
       ? page.getByRole('dialog').getByTestId('admin-me')
       : page.locator(ADMIN_SHELL.rail).getByTestId('admin-me');
-    await expect(me).toHaveAttribute('aria-label', `로그인 사용자 ${email}`);
+    await expect(me).toContainText(email);
+    await expect(me).toContainText('관리자');
     await closeAdminDrawer(page);
     await shot(page, 'ADM-001', 'dashboard');
   });

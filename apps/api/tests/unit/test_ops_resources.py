@@ -66,10 +66,12 @@ def test_resource_access_and_capability(monkeypatch: pytest.MonkeyPatch) -> None
         response = client.get(path)
         assert response.status_code == 200 and response.headers["cache-control"] == "no-store"
         assert "private-" not in response.text
+        # Docker socket 메타데이터 원천(`ops_system.PinviResourceReader`)도 함께 선언한다.
         assert {s["name"] for s in response.json()["meta"]["sources"]} == {
             "dagster",
             "prometheus",
             "postgres",
+            "docker",
         }
         scopes = frozenset({"ops:read"})
         assert client.get(path).status_code == 404

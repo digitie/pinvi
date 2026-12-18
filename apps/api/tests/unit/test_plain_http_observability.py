@@ -88,8 +88,6 @@ async def test_factory_response_is_not_duplicated_or_blocked_by_log_database(
         result = await asyncio.wait_for(exercise(monkeypatch, tmp_path, case), 1)
         if case == "oauth":
             assert result.provider_user_id == "fixture-user"
-        elif case == "dagster":
-            assert result.status == "degraded"
         elif case.startswith("cache") or case == "reconciliation":
             assert result.status_code == 200
     finally:
@@ -97,6 +95,6 @@ async def test_factory_response_is_not_duplicated_or_blocked_by_log_database(
     assert scenario.requests
     assert len(factory.rows) == (0 if db_failed else len(scenario.requests))
     if not db_failed:
-        assert all(row["status"] in {200, 503} for row in factory.rows)
+        assert all(row["status"] == 200 for row in factory.rows)
         assert "fixture-private" not in repr(factory.rows)
         assert FIXTURE_BOT not in repr(factory.rows)

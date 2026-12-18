@@ -92,7 +92,7 @@ Task 완료 기준은 다음 순서다.
 
 1. 최신 main fetch/rebase 가능 여부와 열린 PR/브랜치 확인.
 2. `tasks.md` 현재 선점 / 충돌 회피 섹션 확인 및 선점 기록.
-3. `docs/resume.md`, 최신 journal(`python3 scripts/assemble_fragments.py --print journal` → `docs/journal.md` 상단) 확인.
+3. `docs/resume.md`, 최신 journal(`python3 ../kor-travel-common/tools/fragments.py --root . print journal` → `docs/journal.md` 상단) 확인.
 4. 관련 ADR/런북/도메인 문서 확인.
 5. 코드 수정 전 CodeGraph 영향도 확인.
 6. 구현 범위와 검증 계획을 자기 journal 조각 `docs/journal.d/<브랜치>.md`에 기록(§11).
@@ -128,13 +128,13 @@ PR마다 `journal.md`·`resume.md`·`CHANGELOG.md` **맨 위**에 항목을 끼�
   `docs/journal.md` 기준으로 쓴다(조각 자리에서는 어긋나 보이는 것이 정상).
 - **CHANGELOG 조각** 내용은 종전 `## 개발 중 — …` 절에 쓰던 사용자 대상 한국어 불릿 그대로다: 첫 줄 `- `,
   제목(`#`)·빈 줄 금지. 접기가 그 절 맨 위에 얹는다.
-- 형식은 CI `doc-fragments`(`scripts/assemble_fragments.py --check` +
-  `scripts/tests/test_doc_fragments_are_valid.py`)가 PR에서 본다.
+- 형식은 CI `doc-fragments`(common 재사용 workflow `fragments-check.yml` — `tools/fragments.py check`,
+  설정 `docs/fragments.toml`)가 PR에서 본다. 로컬은 `python3 ../kor-travel-common/tools/fragments.py --root . check`.
 
 ### 11.2 접기 (어디서·언제·어떤 순서로)
 
 - **docs 전용 PR에서만** 접는다: `git fetch origin main` 직후 **갓 받은 `origin/main`에서 브랜치를 새로 따고**
-  `python3 scripts/assemble_fragments.py --apply` → 커밋 → PR → 머지(docs 전용 PR 규칙).
+  `python3 ../kor-travel-common/tools/fragments.py --root . apply` → 커밋 → PR → 머지(docs 전용 PR 규칙).
   **접기 브랜치에 main을 동기화 merge하지 않는다** — 그 사이 들어온 조각이 모두 merge 커밋 하나의 시각을 받아
   순서가 뭉개진다. main이 움직였으면 브랜치를 버리고 새로 딴다. 스크립트는 shallow clone이거나 HEAD의
   first-parent에 `--base`(기본 `origin/main`) 밖 merge 커밋이 있으면 `--apply`를 거절한다(읽기 모드는 경고).
@@ -145,8 +145,9 @@ PR마다 `journal.md`·`resume.md`·`CHANGELOG.md` **맨 위**에 항목을 끼�
   정본·`resume.md`와 조각 **삭제**만 바꾸고, 열린 PR은 **새 조각 추가**만 하므로 서로 충돌하지 않는다.
 - 주기: 아무 때나(권장 주 1회 또는 조각이 10개를 넘을 때). 접지 않아도 정확성은 깨지지 않는다 —
   아직 접히지 않은 최신 기록은 조각에 있다(§11.4).
-- **순서 = main에 들어온 시각**, 최신이 위: `git log --first-parent`에서 조각을 더한 커밋(PinVi는 squash
-  머지라 squash 커밋)의 committer 시각. 파일 이름·브랜치 커밋 시각은 쓰지 않는다. 같은 커밋이면 이름 순.
+- **순서 = main에 들어온 순번**, 최신이 위: `git log --first-parent`에서 조각을 더한 커밋(PinVi는 squash
+  머지라 squash 커밋)의 순번(커밋 시각은 쓰지 않는다 — common `tools/fragments.py`). 같은 커밋이면 이름 순.
+  접기는 가장 오래된 조각부터 연속이어야 하고, 접기 PR의 정본은 그 조각을 머지 순서대로 접은 결과와 같아야 한다.
 - journal 조각은 `docs/journal.md` 맨 위에, CHANGELOG 조각은 `CHANGELOG.md` 첫 `## 개발 중 — …` 절 맨 위에
   얹는다. 그 절이 첫 `## ` 절이 아니면(릴리스를 자른 직후) 스크립트가 **아무것도 쓰지 않고** 거절한다 —
   새 `## 개발 중 — …` 절을 먼저 만든다. 대상 하나라도 실패하면 전부 쓰지 않는다.
@@ -165,16 +166,17 @@ journal의 복제가 됐고, 충돌의 상당수가 여기서 났다. 조각을 
 
 ### 11.4 읽기
 
-최신 맥락 = **접히지 않은 조각 + 정본 상단**. `python3 scripts/assemble_fragments.py --print journal`이
+최신 맥락 = **접히지 않은 조각 + 정본 상단**. `python3 ../kor-travel-common/tools/fragments.py --root . print journal`이
 조각을 머지 순서로 보여 준다(쓰지 않음). 인수 에이전트의 "journal 최신 3건"은 이 출력 → `journal.md` 상단 순이다.
 
 ### 11.5 이행과 게이트
 
 - CI `doc-fragments`(`.github/workflows/doc-fragments.yml`, path filter 없음 — `Aggregate CI gate`가 늘 기다린다)의
-  `scripts/check_fragment_policy.py origin/main`이 PR diff(`base...HEAD`)에서 거절하는 것:
+  common `tools/fragments.py policy --base <PR base>`(설정 `docs/fragments.toml`)가 PR diff(`merge-base..HEAD`)에서
+  거절하는 것:
   `docs/journal.md`에 **항목 제목 줄(`## `)을 더한 것**, `CHANGELOG.md`의 **최상위 불릿(`- `) 순증가**,
   `docs/resume.md`에 **`## ` 제목을 더한 것**, main에 있는 조각의 수정(`M`), 접기 PR이 아닌 PR의 조각 삭제(`D`).
-  같은 job이 `scripts/assemble_fragments.py --check`로 조각 형식을 보고 접기·게이트 단위 시험을 돈다.
+  같은 job이 `tools/fragments.py check`로 조각 형식을 본다(도구 단위 시험은 common 저장소가 돈다).
 - 예외는 **접기 PR**뿐이다 = 조각을 하나 이상 지우고 diff의 **모든** 경로가 세 정본(`docs/journal.md`·
   `CHANGELOG.md`·`docs/resume.md`)·지운 조각뿐인 PR. 그래서 접기 PR에는 다른 변경을 섞지 않는다.
 - **옛 항목 정정**: 제목·불릿을 새로 더하지 않는 본문 편집(오탈자·끊어진 링크 정정, CHANGELOG 불릿 문구 정정,

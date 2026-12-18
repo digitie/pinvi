@@ -1020,7 +1020,10 @@ class KorTravelMapAdminClient:
         page_size: int = 50,
         cursor: str | None = None,
     ) -> dict[str, Any]:
-        """Map system 로그 — 옛 `system-logs` 응답 모양 envelope로 돌려준다(관리자 화면 계약 유지).
+        """Map system 로그 — 옛 `system-logs` 응답 모양 envelope로 돌려준다.
+
+        운영 호출자는 없다 — 유일한 호출자 `services/admin_request_timeline.py`는 지웠다(관리자 화면은
+        `relay_ops_logs`). 이 메서드·`list_ops_api_call_logs`·옛 모양 변환기는 별도 정리에서 함께 지운다.
 
         두 경로 모두 `ops:logs`가 필수다. 정확 일치 필터가 없으면 공용 로그 경로(Map #1650)를 쓴다.
         정확 단계·logger 필터 또는 미배포 응답(404·405)은 deprecated `/v1/ops/system-logs`로 읽는다.
@@ -1095,6 +1098,57 @@ class KorTravelMapAdminClient:
             )
         )
 
+    async def relay_ops_logs(
+        self,
+        *,
+        min_level: str | None = None,
+        q: str | None = None,
+        request_id: str | None = None,
+        page_size: int = 50,
+        cursor: str | None = None,
+    ) -> dict[str, Any]:
+        """Map 공용 `GET /v1/ops/logs?source=system`(`ops:logs`) 응답 envelope를 모양 그대로 돌려준다.
+
+        PinVi `{ops}/map/logs` 중계 전용이다. logger 정확 필터는 두지 않는다 — 공용 `q`가 logger를 함께
+        찾는다(common ops-console-parity §2.5). Map 미배포 응답은 옛 경로로 내려가지 않고 오류로 낸다.
+        """
+        params: dict[str, Any] = {"source": "system", "page_size": page_size}
+        for key, value in (
+            ("min_level", min_level),
+            ("q", q),
+            ("request_id", request_id),
+            ("cursor", cursor),
+        ):
+            if value:
+                params[key] = value
+        return self._payload(await self._send_ops_observability_read("/v1/ops/logs", params=params))
+
+    async def relay_ops_inbound(
+        self,
+        *,
+        method: str | None = None,
+        route: str | None = None,
+        min_status: int | None = None,
+        request_id: str | None = None,
+        page_size: int = 50,
+        cursor: str | None = None,
+    ) -> dict[str, Any]:
+        """Map 공용 `GET /v1/ops/calls/inbound`(`ops:read`) 응답 envelope를 모양 그대로 돌려준다."""
+        params: dict[str, Any] = {"page_size": page_size}
+        for key, value in (
+            ("method", method),
+            ("route", route),
+            ("request_id", request_id),
+            ("cursor", cursor),
+        ):
+            if value:
+                params[key] = value
+        if min_status is not None:
+            params["min_status"] = min_status
+        return self._payload(
+            await self._send_ops_observability_read("/v1/ops/calls/inbound", params=params)
+        )
+
     def ops_logs_configured(self) -> bool:
         return bool(self._ops_tokens["ops:logs"])
 
@@ -1136,8 +1190,8 @@ def _legacy_system_logs(payload: dict[str, Any]) -> dict[str, Any]:
     """공용 `OpsLogRecord` 목록 → 옛 system-logs 항목 모양(`source`=logger, `created_at`=at, level 소문자)."""
     data = payload.get("data")
     if not isinstance(data, dict) or not isinstance(data.get("items"), list):
-        return payload  # 형식 오류는 호출자(debug_logs) 검증이 502로 낸다
-    items: list[Any] = data["items"]  # 형식 오류는 호출자(debug_logs) 검증이 502로 낸다
+        return payload  # 형식 오류는 호출자 검증이 낸다
+    items: list[Any] = data["items"]  # 형식 오류는 호출자 검증이 낸다
     converted = [
         {
             "log_id": item.get("log_id"),
@@ -1160,7 +1214,7 @@ def _legacy_api_call_logs(payload: dict[str, Any]) -> dict[str, Any]:
     """공용 `OpsInboundRequestRecord` 목록 → 옛 api-call-logs 항목 모양."""
     data = payload.get("data")
     if not isinstance(data, dict) or not isinstance(data.get("items"), list):
-        return payload  # 형식 오류는 호출자(debug_logs) 검증이 502로 낸다
+        return payload  # 형식 오류는 호출자 검증이 낸다
     items: list[Any] = data["items"]
     converted = [
         {

@@ -1,8 +1,9 @@
-"""`app.telegram_system_notification_outbox` — Telegram 알림 outbox — `docs/integrations/telegram.md` §2.3/§8.
+"""`app.telegram_system_notification_outbox` — **퇴역 중인** 옛 시스템 Telegram 알림 outbox.
 
-이름은 doc §2.3을 따른다. 사용자 알림 category(`trip_created`, `companion_invited`)도
-같은 outbox로 흐른다 — payload에 `user_id`/`text`를 담고 worker가 default target을
-해석해 전송한다(§8 재시도 패턴).
+시스템 알림은 migration 0117부터 common `ops_console.ops_outbox`로 적재·전송한다(공용화 2단계 B18,
+`app.services.telegram_outbox`). 이 표는 이관 원천으로만 남는다 — 배포 중 옛 코드가 넣은 대기 행은
+`telegram_outbox.sweep_legacy_outbox`가 옮기고 `skipped`로 닫는다. 새 코드는 이 표에 적재하지 않는다.
+표 퇴역은 별도 cleanup migration이 한다.
 """
 
 from __future__ import annotations

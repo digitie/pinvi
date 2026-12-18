@@ -28,11 +28,38 @@ from kortravelcommon.ops.dagster_bridge import OPERATIONS as BRIDGE_OPERATIONS
 from kortravelcommon.ops.dagster_bridge import DagsterUnavailable
 
 from app.core.config import settings
-from app.services.admin_etl import (
-    PINVI_DAGSTER_REPOSITORY_NAME,
-    PINVI_DAGSTER_SCHEDULE_TICK_WINDOW_SECONDS,
-    PINVI_DAGSTER_SENSOR_TICK_WINDOW_SECONDS,
-)
+
+# `last_tick` 조회 창. Dagster의 `ticks(limit: N)`은 `afterTimestamp`가 없으면 그 instigator의
+# **전체** tick 이력을 읽고 정렬한 뒤 N건만 남긴다(`job_ticks`의 `selector_id IS NULL` OR 조건이
+# 인덱스 순서 탐색을 막는다). 공유 `dagster_shared`에서 `job_ticks`는 하루 ~58k건씩 쌓여
+# instigator 하나가 heap 블록 18k개를 읽었고, webserver의 statement timeout 15초와 PinVi의
+# probe timeout(2초)을 모두 넘겨 `/admin/etl/summary`가 항상 degraded였다(2026-10-13 C6c 실패).
+# 창을 두면 **읽는 행 수**가 테이블 크기와 무관하게 창 안의 tick 수에 비례한다(n150 EXPLAIN:
+# 1시간 창 heap 블록 190개/1.3 ms, 2일 창 8,199개/146 ms). 벽시계 시간은 그래도 cold cache와 호스트
+# iowait에 따른다 — n150 2026-10-13 실측: 04:11Z(iowait 21-28 %) 새 문서 첫 호출 1.92초 → 0.12초,
+# 07:47Z(load 11.5-14.7, iowait 61-65 %) tick 절반 첫 호출 7.96초 → 0.21초, 07:50Z `runsOrError`
+# 절반(시간 경계 없음) 16.3초 → HTTP 500. (옛 `admin_etl` probe 실측 — 2026-12-18 카탈로그 reader로 합쳤다.)
+#   schedule: 가장 긴 cron 주기(일 1회)의 2배 — 하루 한 번 도는 schedule도 tick 하나는 창 안에 든다.
+#   sensor: 최소 간격 30/60초의 60배 — daemon이 잠시 멈춰도 창이 비지 않는다.
+# 창은 ETL 정의에 묶인다(`apps/etl/tests/test_ops_dagster_tick_window.py`). 창 밖의 tick은
+# `last_tick=null`이다 — 창보다 오래 멈춘 schedule/sensor는 "최근 tick 없음"으로 보인다.
+# 대안으로 검토한 `dayRange`(서버가 now - N일을 계산, 변수·시계 불필요)는 하루 단위라 30초 sensor에
+# ~2,880 tick을 읽게 돼 버렸다 — 1시간 창이 실질적으로 더 좁아 명시 변수를 택했다.
+PINVI_DAGSTER_SCHEDULE_TICK_WINDOW_SECONDS = 172_800  # 2일
+PINVI_DAGSTER_SENSOR_TICK_WINDOW_SECONDS = 3_600  # 1시간
+
+# PinVi Dagster 조회는 **PinVi code location 하나로만** 좁힌다. 공유 Dagster plane
+# (webserver 하나가 Map·geo·weather 등의 code location을 함께 싣는다)에서
+# `repositoriesOrError`·필터 없는 `runsOrError`는 다른 테넌트의 repository와
+# run까지 돌려준다. 좁힌 조회는 지금의 PinVi 전용 webserver에서도 같은 결과를
+# 내므로 이전 전후 모두에서 맞다.
+#
+# location 이름은 설정 `pinvi_dagster_location_name`이다. 기본값의 정본은
+# `apps/etl/workspace.yaml`의 `location_name`(= `pyproject.toml
+# [tool.dagster].module_name`, code-server가 싣는 모듈)이고 테스트
+# (`tests/unit/test_ops_dagster_location.py`)로 그 파일들에 묶인다.
+# `Definitions`로 만든 code location의 repository 이름은 Dagster가 고정한다.
+PINVI_DAGSTER_REPOSITORY_NAME = "__repository__"
 
 CODE_LOCATION_TAG = "dagster/code_location"
 SOURCE_RUN_TAG = "kortravel/operator-source-run"
@@ -48,6 +75,7 @@ query KtOpsLocation(
   $scheduleTicksAfter: Float!
   $sensorTicksAfter: Float!
 ) {
+  version
   workspaceLocationEntryOrError(name: $location) {
     __typename
     ... on WorkspaceLocationEntry {
@@ -91,9 +119,8 @@ query KtOpsLocation(
             status timestamp runIds error { className }
           }
         }
-        nextTick { timestamp }
       }
-      assetNodes { assetKey { path } jobNames }
+      assetNodes { assetKey { path } jobNames description }
     }
     ... on PythonError { className }
     ... on RepositoryNotFoundError { message }

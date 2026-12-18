@@ -32,53 +32,46 @@ test.describe('NTF admin — 알림 운영 화면 (read-only)', () => {
     await shot(page, 'NTF-022', 'emails', { mask: [page.locator('main .font-mono')] });
   });
 
-  test('NTF-023 /admin/etl Telegram outbox 카드: due/backoff/stuck/retry exhausted 숫자 + 임계값', async ({
+  test('NTF-023 /admin/etl Telegram outbox 패널: due/backoff/stuck/retry exhausted 숫자 + 임계값', async ({
     page,
   }) => {
+    // 운영 요약 카드는 공용 `{ops}/panels` + `OpsStatusPanels`(ops-console-parity §2.5)다.
     const [res] = await Promise.all([
-      page.waitForResponse((r) => r.url().includes('/admin/ops/pinvi/etl-summary')),
+      page.waitForResponse((r) => new URL(r.url()).pathname === '/admin/ops/panels'),
       page.goto('/admin/etl'),
     ]);
     expect(res.ok()).toBeTruthy();
     const body = (await res.json()) as {
       data: {
-        pinvi: {
-          telegram_outbox: null | {
-            pending_due: number;
-            stuck_pending: number;
-            max_attempts: number;
-            stuck_threshold_minutes: number;
-            category_window_hours: number;
-            category_stats: { category: string }[];
-          };
-        };
+        items: {
+          key: string;
+          state: string;
+          metrics: { key: string; value: number | null }[];
+          notes: string[];
+          details: { category_stats?: { category: string }[] } | null;
+        }[];
       };
     };
-    const tg = body.data.pinvi.telegram_outbox;
-    expect(tg, 'telegram_outbox summary must be present').toBeTruthy();
-    expect(tg!.max_attempts).toBe(5); // telegram_outbox.MAX_TELEGRAM_ATTEMPTS
-    const card = page.getByTestId('admin-etl-telegram-outbox');
+    const tg = body.data.items.find((item) => item.key === 'telegram_outbox');
+    expect(tg, 'telegram_outbox panel must be present').toBeTruthy();
+    expect(tg!.state, 'telegram_outbox panel must be computed').not.toBe('unknown');
+    // 최대 시도 5회(telegram_outbox.MAX_TELEGRAM_ATTEMPTS)는 메모 줄에 싣는다.
+    expect(tg!.notes.join(' ')).toContain('최대 5회');
+    const card = page.locator('[data-slot=ops-status-panel][data-key=telegram_outbox]');
     await expect(card).toBeVisible();
     await expect(card).toContainText('Telegram outbox');
     for (const k of ['due', 'backoff', 'stuck', 'retry exhausted', 'sent', 'skipped', 'failed']) {
       await expect(card).toContainText(k);
     }
-    await expect(card).toContainText(
-      `threshold ${tg!.stuck_threshold_minutes}m / max attempts ${tg!.max_attempts} / ${tg!.category_window_hours}h categories`,
-    );
-    await expect(page.getByTestId('admin-etl-telegram-stuck')).toContainText(
-      String(tg!.stuck_pending),
-    );
-    for (const s of tg!.category_stats) {
-      await expect(page.getByTestId(`admin-etl-telegram-category-${s.category}`)).toBeVisible();
-    }
+    const stuck = tg!.metrics.find((metric) => metric.key === 'stuck_pending')?.value;
+    await expect(
+      card.locator('[data-slot=ops-status-panel-metric][data-key=stuck_pending]'),
+    ).toHaveText(String(stuck));
     // Operational signal, not a hard gate: stuck pending should be 0 in a healthy prod.
-    test
-      .info()
-      .annotations.push({
-        type: 'telegram_outbox.stuck_pending',
-        description: String(tg!.stuck_pending),
-      });
+    test.info().annotations.push({
+      type: 'telegram_outbox.stuck_pending',
+      description: String(stuck),
+    });
     await shot(page, 'NTF-023', 'etl-telegram-outbox');
   });
 

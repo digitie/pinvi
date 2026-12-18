@@ -28,8 +28,8 @@ MapLibre GL JS 채택 결정은 유지하되, 기존 Web 의존성 `maplibre-vwo
 ```json
 {
   "dependencies": {
-    "vworld-map-core": "file:vendor/vworld-map-core-1.0.1.tgz",
-    "vworld-map-web": "file:vendor/vworld-map-web-1.0.4.tgz",
+    "vworld-map-core": "file:vendor/vworld-map-core-1.1.0.tgz",
+    "vworld-map-web": "file:vendor/vworld-map-web-1.1.0.tgz",
     "maplibre-gl": "6.17.0",
     "zod": "4.6.7"
   }
@@ -45,9 +45,9 @@ MapLibre GL JS 채택 결정은 유지하되, 기존 Web 의존성 `maplibre-vwo
 manifest와 원장 갱신 뒤 frontend cwd에서 명시 설치하여 같은 버전 후보의 이전 integrity가 lock에 남지 않게 한다. 다음은 웹 명령이다.
 
 ```bash
-npx --yes npm@12.0.1 install vworld-map-core@file:apps/web/vendor/vworld-map-core-1.0.1.tgz
+npx --yes npm@12.0.1 install vworld-map-core@file:apps/web/vendor/vworld-map-core-1.1.0.tgz
 cd apps/web
-npx --yes npm@12.0.1 install vworld-map-web@file:vendor/vworld-map-web-1.0.4.tgz
+npx --yes npm@12.0.1 install vworld-map-web@file:vendor/vworld-map-web-1.1.0.tgz
 cd ../..
 node scripts/check-lockfile-integrity.mjs
 npx --yes npm@12.0.1 ci --no-audit --no-fund

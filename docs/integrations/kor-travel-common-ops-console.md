@@ -66,9 +66,9 @@ P1-3에서 열린 것:
   첫 단계)은 대상을 다시 조회해 효과가 확인되면 `resolve_unknown`으로 확정하고(다시 실행하지 않는다), 아니면 recover가 역할·tier를 다시
   확인한 뒤 새 시도로 다시 보낸다. `dry_run` 항목은 PinVi UI가 ui 0.2.11 이상이 된 뒤에만 낸다.
 - **경보**: `ops_alert_delivery`. 운영 Telegram 비밀(Manager canonical env `KT_OPS_TELEGRAM_BOT_TOKEN`·`KT_OPS_TELEGRAM_CHAT_ID`)이 없으면 `disabled`, 있으면 `pending` →
-  commit 뒤 전송(`[{KT_OPS_APP}] job · signature` 첫 줄, 분류 코드만) → `sent`·`failed`. 전송은 common `ops.alert_delivery.telegram_request`
-  (hook 없는 전용 client, 실패 코드 `TELEGRAM_HTTP_<status>`·`TELEGRAM_NETWORK`·`TELEGRAM_REJECTED`·`TELEGRAM_BAD_RESPONSE`)이고 사용자 알림용
-  `app.clients.telegram`과 섞지 않는다. 예약·결과 갱신(`_claim`·`deliver`)은 0113 표 모양(별도 예약 시각 없음) 때문에 PinVi SQL이다 — common
+  commit 뒤 전송(`[{KT_OPS_APP}] job · signature` 첫 줄, 분류 코드만) → `sent`·`failed`. 전송은 common `ops.alert_delivery.TelegramAlerter.send_text`
+  (요청마다 만드는 전용 client, `PINVI_TELEGRAM_API_BASE`는 `api_base`로, 잘못된 설정은 `TELEGRAM_BAD_CONFIG`, 그 밖 실패는 대문자 분류 코드)이고
+  사용자 알림용 `app.clients.telegram`·시스템 알림 outbox(`ops_console.ops_outbox`)와 섞지 않는다. 예약·결과 갱신(`_claim`·`deliver`)은 0113 표 모양(별도 예약 시각 없음) 때문에 PinVi SQL이다 — common
   `claim_alerts`·`finish_alert`는 `next_attempt_at`·`job_key` 열을 전제한다. leader sweeper가 실패·미전송을 5·15·35·75분… 간격으로
   5회까지 다시 보낸다(하루 지나면 포기, at-least-once).
 

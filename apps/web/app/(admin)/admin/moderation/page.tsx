@@ -228,7 +228,7 @@ export default function AdminModerationPage() {
 
   return (
     <AdminPage
-      title="Moderation"
+      title="모더레이션"
       description="콘텐츠 신고 접수, 숨김, 게시중단, 복구, 이의제기 심사 큐."
       actions={
         <button

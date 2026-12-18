@@ -328,7 +328,7 @@ Spec files: 72.
 | NTF-020 | notify | 일정 정보 알람으로 보내기 — 여행 전체·2일차 전송 완료, 같은 요청 ID 멱등·다른 범위 재사용 422 | P2 | desktop, mobile, telegram, mutating | scripted | `specs/notify/notify-schedule.live.spec.ts#NTF-020` |
 | NTF-021 | notify | 이메일 알림 수신 — 동반자 초대 메일(Resend email_queue) 실제 수신·본문 | P3 | share, mutating | blocked |  |
 | NTF-022 | notify | admin /admin/emails 이메일 큐 smoke — 제목·deliverability·상태 필터·새로고침 | P2 | desktop, admin | scripted | `specs/notify/notify-admin.live.spec.ts#NTF-022` |
-| NTF-023 | notify | admin /admin/etl Telegram outbox 카드 — due/backoff/stuck/retry exhausted·sent/skipped/failed·임계값·카테고리 | P2 | desktop, admin | scripted | `specs/notify/notify-admin.live.spec.ts#NTF-023` |
+| NTF-023 | notify | admin /admin/etl Telegram outbox 패널 — due/backoff/stuck/retry exhausted·sent/skipped/failed·임계값 | P2 | desktop, admin | scripted | `specs/notify/notify-admin.live.spec.ts#NTF-023` |
 | NTF-024 | notify | admin /admin/api-calls provider=telegram — 모든 행의 endpoint가 /bot<id>:***/(getChat\|sendMessage)로 마스킹 | P1 | desktop, admin, telegram | scripted | `specs/notify/notify-admin.live.spec.ts#NTF-024` |
 | NTF-025 | notify | 보안 incident Admin 채널 알림(category security_incident → PINVI_TELEGRAM_ADMIN_CHAT_ID) | P3 | admin, telegram | blocked |  |
 | NTF-026 | notify | Telegram 설정 모바일 390 — 설정 탭 nav 노출, 폼 세로 스택, 연결 버튼 ≥44px, 가로 스크롤 없음 | P2 | mobile, telegram, a11y | scripted | `specs/notify/notify-settings.live.spec.ts#NTF-026` |

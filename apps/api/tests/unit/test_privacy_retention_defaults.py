@@ -8,9 +8,9 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+from kortravelcommon.pii_masking import MASKED_IP, AccessLogIpMaskingFilter, mask_email, mask_ip
 
 from app.core.config import Settings
-from app.core.pii_masking import MASKED_IP, AccessLogIpMaskingFilter, mask_email, mask_ip
 from app.services.email_service import (
     TOKEN_LINK_REMOVED_MARKER,
     minimized_token_payload,

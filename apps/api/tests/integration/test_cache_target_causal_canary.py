@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import asyncio
 import uuid
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -341,6 +343,119 @@ async def _seed_zero_source_initial_receipt(session_factory) -> None:  # type: i
             )
         )
         await db.commit()
+
+
+# 경계 서비스의 `database_not_quiescent` 판정(`_DATABASE_ACTIVITY_QUERY`)과 같은 조건이다.
+_OTHER_ACTIVE_BACKENDS = text(
+    "SELECT pid, application_name, state, left(query, 120) FROM pg_stat_activity "
+    "WHERE datname = current_database() AND pid <> pg_backend_pid() AND state <> 'idle'"
+)
+
+
+async def _wait_until_quiescent(session_factory) -> None:  # type: ignore[no-untyped-def]
+    """앞선 세션의 backend가 빠질 때까지 기다린다(최대 10초, 남으면 그 세션을 보이며 실패).
+
+    NullPool 세션은 닫히면 바로 돌아오지만 서버 backend는 잠시(특히 transaction 중단 뒤) 남는다.
+    부하가 큰 CI shard에서 바로 다음 경계 호출이 그 backend를 세어 `database_not_quiescent`로
+    실패했다(통합 shard 4, #914 이후 main). 열린 채 새는 세션이면 여기서 그대로 드러난다.
+    """
+    async with session_factory() as probe:
+        rows: list[object] = []
+        for _ in range(200):
+            rows = list((await probe.execute(_OTHER_ACTIVE_BACKENDS)).all())
+            # pg_stat_activity는 transaction 안에서 한 번 읽은 값을 유지하므로 매번 끝낸다.
+            await probe.rollback()
+            if not rows:
+                return
+            await asyncio.sleep(0.05)
+    raise AssertionError(f"database did not become quiescent within 10s: {rows}")
+
+
+@pytest.fixture(autouse=True)
+async def _quiescent_database(session_factory) -> None:  # type: ignore[no-untyped-def]
+    await _wait_until_quiescent(session_factory)
+
+
+@asynccontextmanager
+async def _held_boundary_transaction(session_factory) -> AsyncIterator[None]:  # type: ignore[no-untyped-def]
+    """경계 서비스와 같은 application_name의 외부 transaction을 연 채로 둔다.
+
+    블록을 나가면 rollback하고 다른 backend가 모두 빠질 때까지 기다린다(`_wait_until_quiescent`).
+    """
+    async with session_factory() as held:
+        await held.execute(text("SET LOCAL application_name = 'pinvi-cache-target-final-boundary'"))
+        await held.execute(text("SELECT 1"))
+        yield
+        await held.rollback()
+    await _wait_until_quiescent(session_factory)
+
+
+# 경계 서비스가 replay 대기자로 빼 주는 세션(같은 이름, audit 직렬화 lock을 기다리는 중)인지.
+_IS_WAITING_FINALIZER = (
+    "(activity.application_name = 'pinvi-cache-target-final-boundary' "
+    "AND activity.wait_event_type = 'Lock' "
+    "AND EXISTS (SELECT 1 FROM pg_locks AS waiting_lock "
+    "WHERE waiting_lock.pid = activity.pid AND waiting_lock.locktype = 'relation' "
+    "AND waiting_lock.relation = 'app.ktm_cache_target_boundary_audits'::regclass "
+    "AND NOT waiting_lock.granted))"
+)
+_FINALIZE_RELEASE_STATE = text(
+    "SELECT "  # noqa: S608 — 이 모듈의 상수 조각만 붙인다(입력 없음).
+    f"(SELECT count(*) FROM pg_stat_activity AS activity WHERE {_IS_WAITING_FINALIZER} "
+    "AND activity.datname = current_database()), "
+    "(SELECT coalesce(array_agg(activity.pid::text || ':' || coalesce(activity.application_name, '') "
+    "|| ':' || coalesce(activity.state, '') || ':' || left(coalesce(activity.query, ''), 80)), '{}') "
+    "FROM pg_stat_activity AS activity WHERE activity.datname = current_database() "
+    "AND activity.pid <> pg_backend_pid() AND activity.pid <> :blocker "
+    f"AND activity.state <> 'idle' AND NOT {_IS_WAITING_FINALIZER})"
+)
+
+
+async def _finalize_twice_serialized(session_factory, request):  # type: ignore[no-untyped-def]
+    """같은 finalize 두 번을 동시에 돌리되, 둘 다 audit 직렬화 lock을 기다린 뒤 풀어 준다.
+
+    그냥 `asyncio.gather`하면 앞선 finalize가 정숙 여부를 볼 때 뒤 finalize가 아직 lock 앞 문장
+    (`SET TRANSACTION`·`SET LOCAL application_name`) 사이에 있어 `idle in transaction`으로 세어진다.
+    서비스는 lock을 기다리는 대기자만 빼 주므로(application_name만으로는 빼지 않는다) 부하가 큰 CI에서
+    `database_not_quiescent`가 났다(#914 이후 통합 shard). 다른 이름의 세션이 같은 lock을 먼저 잡아
+    두 대기자를 줄 세우고, 그 둘 말고 남은 non-idle 세션(앞 단계에서 막 닫힌 backend)이 빠진 뒤 놓는다.
+    10초 안에 빠지지 않으면 그 세션 목록과 함께 실패한다(새는 세션은 숨기지 않는다).
+    """
+    async with session_factory() as blocker:
+        blocker_pid = await blocker.scalar(text("SELECT pg_backend_pid()"))
+        await blocker.execute(
+            text("LOCK TABLE app.ktm_cache_target_boundary_audits IN SHARE ROW EXCLUSIVE MODE")
+        )
+        tasks = [
+            asyncio.create_task(
+                run_cache_target_boundary_finalize(
+                    session_factory,
+                    request=request,
+                    runtime_source_revision="a" * 40,
+                    consumer_id=CONSUMER_ID,
+                )
+            )
+            for _ in range(2)
+        ]
+        try:
+            async with session_factory() as probe:
+                state: tuple[object, ...] = ()
+                for _ in range(200):
+                    state = tuple(
+                        (
+                            await probe.execute(_FINALIZE_RELEASE_STATE, {"blocker": blocker_pid})
+                        ).one()
+                    )
+                    # pg_stat_activity는 transaction 안에서 한 번 읽은 값을 유지하므로 매번 끝낸다.
+                    await probe.rollback()
+                    if (state[0] == 2 and not state[1]) or any(task.done() for task in tasks):
+                        break
+                    await asyncio.sleep(0.05)
+                else:
+                    raise AssertionError(f"finalizers not serialized within 10s: {state}")
+        finally:
+            await blocker.rollback()
+        return await asyncio.gather(*tasks)
 
 
 async def _boundary_request(
@@ -990,20 +1105,7 @@ async def test_final_boundary_appends_exact_audit_and_replays_only_exact_evidenc
         canary_run_id=run_id,
     )
 
-    first, second = await asyncio.gather(
-        run_cache_target_boundary_finalize(
-            session_factory,
-            request=request,
-            runtime_source_revision="a" * 40,
-            consumer_id=CONSUMER_ID,
-        ),
-        run_cache_target_boundary_finalize(
-            session_factory,
-            request=request,
-            runtime_source_revision="a" * 40,
-            consumer_id=CONSUMER_ID,
-        ),
-    )
+    first, second = await _finalize_twice_serialized(session_factory, request)
 
     assert first == second
     assert first["operation"] == "finalize"
@@ -1025,9 +1127,7 @@ async def test_final_boundary_appends_exact_audit_and_replays_only_exact_evidenc
         assert audit.evidence_sha256.hex() == first["evidence_sha256"]
 
     # 같은 application_name만으로는 외부 transaction을 replay 대기자로 취급할 수 없다.
-    async with session_factory() as held:
-        await held.execute(text("SET LOCAL application_name = 'pinvi-cache-target-final-boundary'"))
-        await held.execute(text("SELECT 1"))
+    async with _held_boundary_transaction(session_factory):
         with pytest.raises(CacheTargetBoundaryFailure, match="database_not_quiescent"):
             await run_cache_target_boundary_finalize(
                 session_factory,
@@ -1120,9 +1220,7 @@ async def test_boundary_preflight_rejects_another_boundary_named_transaction(
         return "20260801_0047"
 
     monkeypatch.setattr(boundary_service, "_schema_revision", schema_0047)
-    async with session_factory() as held:
-        await held.execute(text("SET LOCAL application_name = 'pinvi-cache-target-final-boundary'"))
-        await held.execute(text("SELECT 1"))
+    async with _held_boundary_transaction(session_factory):
         with pytest.raises(CacheTargetBoundaryFailure, match="database_not_quiescent"):
             await run_cache_target_boundary_preflight(
                 session_factory,

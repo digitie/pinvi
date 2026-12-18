@@ -291,7 +291,7 @@ git 포인터 복구는 `docs/runbooks/codegraph-worktrees.md`가 1차 reference
 5. **`docs/sprints/README.md`** — 현재 Sprint 위치 확인
 6. **`docs/resume.md`** — "다음 한 작업" + 진척도
 7. **최신 journal 3건** — 직전 컨텍스트. 아직 접히지 않은 조각
-   (`python3 scripts/assemble_fragments.py --print journal`, 머지 순서) → `docs/journal.md` 상단 순
+   (`python3 ../kor-travel-common/tools/fragments.py --root . print journal`, 머지 순서) → `docs/journal.md` 상단 순
    (`docs/tasks-rule.md` §11.4)
 
 작업 종류별 다음 진입 문서:
@@ -407,7 +407,7 @@ Telegram에 간단한 완료 요약과 PR 링크를 보낸다. PR이 없는 문�
   직접 고치지 않고 `docs/journal.d/<브랜치의 / 를 - 로>.md`(첫 줄 `## YYYY-MM-DD (agent) — 제목`,
   후속 단계는 `- 다음:` 줄)와, 사용자 가시 변경이면 `changelog.d/<같은 이름>.md`(`- ` 불릿만)를 더한다.
   `docs/resume.md`는 PR마다 고치지 않는다(접기 PR·소유자 우선순위 변경 때만). 조각은 Claude가
-  docs 전용 접기 PR에서 `python3 scripts/assemble_fragments.py --apply`로 머지 순서대로 정본에 접는다.
+  docs 전용 접기 PR에서 `python3 ../kor-travel-common/tools/fragments.py --root . apply`로 머지 순서대로 정본에 접는다.
   CI `doc-fragments`가 정본 직접 추가·main에 있는 조각 수정을 거절한다.
 
 코드 작성 요청이 들어오면:

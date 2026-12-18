@@ -10,7 +10,7 @@
 | [web.yml](./web.yml)                           | `apps/web/**` / `packages/**` PR / push               | lint (next + ESLint) + tsc --noEmit + next build + Playwright E2E                            | 4+     |
 | [etl.yml](./etl.yml)                           | `apps/etl/**` PR / push                               | ruff check + Dagster definitions load test (placeholder, Sprint 5 본격)                      | 5+     |
 | [aggregate-ci.yml](./aggregate-ci.yml)         | 모든 PR                                               | 변경 파일 기준 필요한 path-filtered check를 기다리는 required gate                           | 4+     |
-| [doc-fragments.yml](./doc-fragments.yml)       | 모든 PR                                               | journal·CHANGELOG 조각 규칙·형식 + 접기 스크립트 시험 (`docs/tasks-rule.md` §11)             | -      |
+| [doc-fragments.yml](./doc-fragments.yml)       | 모든 PR                                               | journal·CHANGELOG 조각 규칙·형식 — common `fragments-check.yml` 재사용 (`docs/tasks-rule.md` §11) | -      |
 | [docker-images.yml](./docker-images.yml)       | tag `v*` push / 수동 실행                             | API/Web `linux/amd64,linux/arm64` image를 GHCR에 push (T-108)                                | 6+     |
 | [codex-pr-review.yml](./codex-pr-review.yml)   | PR opened / ready_for_review / reopened / synchronize | 외부 API key 없이 MCP 기반 review 필요 알림 + head SHA 마커 댓글                             | 4+     |
 | [codex-pr-monitor.yml](./codex-pr-monitor.yml) | 5분 cron / 수동 실행                                  | 머지되지 않은 PR 중 최신 head SHA에 review reminder 마커가 없으면 MCP 기반 알림 댓글         | 4+     |

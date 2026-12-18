@@ -16,7 +16,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from kortravelcommon.dagster_ops import supports_full_reexecution
@@ -30,6 +30,7 @@ from kortravelcommon.ops.log_query import read_log_rows
 from kortravelcommon.ops.models import (
     OpsAllowedAction,
     OpsCatalogJob,
+    OpsCatalogMissing,
     OpsCodeLocation,
     OpsDagsterCatalog,
     OpsDependencyStatus,
@@ -75,9 +76,9 @@ from sqlalchemy.ext.asyncio import AsyncConnection
 
 from app.core.ops_console import OPS_REDACTOR, SCHEMA
 from app.db import session as db_session
-from app.services import ops_dagster, ops_failures
-from app.services.admin_etl import PINVI_DAGSTER_REPOSITORY_NAME
+from app.services import ops_dagster, ops_failures, ops_registry
 from app.services.ops_console_read import BadQuery, _ledger, cursor_codec
+from app.services.ops_dagster import PINVI_DAGSTER_REPOSITORY_NAME
 
 TERMINAL = frozenset({"SUCCESS", "FAILURE", "CANCELED"})
 ACTIVE_STATUSES = ("QUEUED", "NOT_STARTED", "STARTING", "STARTED", "CANCELING")
@@ -330,7 +331,14 @@ def schedule_items_from_location(
         targets = [
             t.get("pipelineName") for t in sensor.get("targets") or [] if isinstance(t, Mapping)
         ]
-        next_tick = sensor.get("nextTick") or {}
+        # 센서 다음 평가 = 마지막 tick + 최소 간격. Dagster `nextTick`은 시간 창 없이 그 센서의 tick 이력을 읽어
+        # 공유 `job_ticks`에서 statement timeout을 부른다(ETL `test_ops_dagster_tick_window.py`가 막는다).
+        interval = sensor.get("minIntervalSeconds")
+        next_tick_at = (
+            tick.at + timedelta(seconds=int(interval))
+            if tick is not None and tick.at is not None and isinstance(interval, int | float)
+            else None
+        )
         items.append(
             OpsScheduleItem(
                 name=str(sensor["name"]),
@@ -346,9 +354,7 @@ def schedule_items_from_location(
                 ),
                 holds=[],
                 last_tick=tick,
-                next_tick_at=ops_failures.ts(next_tick.get("timestamp"))
-                if status == "RUNNING"
-                else None,
+                next_tick_at=next_tick_at if status == "RUNNING" else None,
                 src_ver=_src_ver(tick),
                 allowed_actions=instigator_allowed_actions("sensor", status, caller=caller),
             )
@@ -482,6 +488,13 @@ async def catalog() -> Result[OpsDagsterCatalog]:
     schedules_by_job: dict[str, list[Mapping[str, Any]]] = {}
     for schedule in repo.get("schedules") or []:
         schedules_by_job.setdefault(str(schedule.get("pipelineName")), []).append(schedule)
+    registered = ops_registry.registered_job_names()
+    sensor_jobs = {
+        str(target.get("pipelineName"))
+        for sensor in repo.get("sensors") or []
+        for target in sensor.get("targets") or []
+        if target.get("pipelineName")
+    }
     jobs = []
     for job in repo.get("jobs") or []:
         name = str(job.get("name") or "")
@@ -507,6 +520,11 @@ async def catalog() -> Result[OpsDagsterCatalog]:
                 next_run_at=min(upcoming) if upcoming else None,
                 schedule_names=[str(s["name"]) for s in job_schedules],
                 open_signatures=open_by_job.get(key, 0),
+                registered=name in registered,
+                description=_description(job.get("description")),
+                # 자동 시작 방식(schedule·sensor). 빈 목록은 수동 실행만.
+                triggers=(["schedule"] if job_schedules else [])
+                + (["sensor"] if name in sensor_jobs else []),
             )
         )
     location = OpsCodeLocation(
@@ -521,8 +539,44 @@ async def catalog() -> Result[OpsDagsterCatalog]:
         schedule_count=len(repo.get("schedules") or []),
         sensor_count=len(repo.get("sensors") or []),
         assets_stale=None,
+        dagster_version=_version(data.get("version")),
+        missing=_missing(repo),
     )
     return Result(OpsDagsterCatalog(locations=[location]), [source], live, ledger_id)
+
+
+def _description(value: Any) -> str | None:
+    """코드 정의 설명 — 가린 뒤 공백을 접고 300자(공용 계약 상한)로 자른다."""
+    if not isinstance(value, str):
+        return None
+    text = " ".join(OPS_REDACTOR.redact_text(value).split())
+    return text[:300] or None
+
+
+def _version(value: Any) -> str | None:
+    return value[:64] if isinstance(value, str) and value else None
+
+
+def _missing(repo: Mapping[str, Any]) -> list[OpsCatalogMissing]:
+    """정적 등록부(`ops_registry`)에 있는데 이 위치에 적재되지 않은 정의(parity G9)."""
+
+    def names(key: str) -> set[str]:
+        return {str(item.get("name")) for item in repo.get(key) or [] if item.get("name")}
+
+    assets = {
+        "/".join(str(part) for part in path)
+        for node in repo.get("assetNodes") or []
+        if (path := (node.get("assetKey") or {}).get("path"))
+    }
+    return [
+        OpsCatalogMissing(kind=kind, name=name)
+        for kind, name in ops_registry.missing_definitions(
+            jobs=names("jobs"),
+            schedules=names("schedules"),
+            sensors=names("sensors"),
+            assets=assets,
+        )
+    ]
 
 
 # job 상세 ---------------------------------------------------------------------------
@@ -616,7 +670,10 @@ async def job_detail(job_key: str) -> Result[OpsJobDetail]:
         if s.get("pipelineName") == name
     ]
     assets = [
-        OpsJobAsset(asset_key="/".join(str(p) for p in (a.get("assetKey") or {}).get("path") or []))
+        OpsJobAsset(
+            asset_key="/".join(str(p) for p in (a.get("assetKey") or {}).get("path") or []),
+            description=_description(a.get("description")),
+        )
         for a in repo.get("assetNodes") or []
         if name in (a.get("jobNames") or [])
     ]

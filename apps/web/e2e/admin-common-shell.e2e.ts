@@ -66,15 +66,11 @@ test('공통 Admin 셸: rail 메뉴·PinVi 색상·접힘 저장·로그아웃(�
   const nav = rail.getByRole('navigation', { name: '관리자 주요 메뉴' });
   await expectTripsMenu(nav);
   await expect(rail).toHaveCSS('width', '256px');
-  expect(
-    await nav.evaluate((el) => {
-      const style = getComputedStyle(el);
-      return (
-        style.getPropertyValue('--kt-brand-tint').trim() ===
-        style.getPropertyValue('--color-admin-brand-tint').trim()
-      );
-    }),
-  ).toBe(true);
+  // 공통 브랜드 rail(AC-7): 흰 카드 면이 아니라 PinVi `--kt-brand` 색상에서 만든 어두운 면이다.
+  await expect(rail).toHaveAttribute('data-tone', 'brand');
+  await expect(rail).not.toHaveCSS('background-color', 'rgb(255, 255, 255)');
+  await expect(rail.getByTestId('admin-me')).toContainText('admin@example.com');
+  await expect(rail.getByTestId('admin-me')).toContainText('관리자');
   await nav.getByRole('link', { name: '사용자', exact: true }).focus();
   await expect(nav.getByRole('link', { name: '사용자', exact: true })).toBeFocused();
   const scan = await new AxeBuilder({ page })
@@ -136,7 +132,7 @@ test('공통 Admin 셸: 모바일 메뉴는 좌측 drawer로 접힌다', async (
   await mockAdmin(page);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/admin/trips');
-  await expect(page.locator(TITLE)).toHaveText('Pinvi 운영 - 여행');
+  await expect(page.locator(TITLE)).toHaveText('여행·콘텐츠 - 여행');
   const { menuButton } = await expectAdminShellNavigation(page, 'mobile');
   await expect(menuButton).toHaveAccessibleName('Admin 메뉴 열기');
   expect((await menuButton.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44);
@@ -150,18 +146,17 @@ test('공통 Admin 셸: 모바일 메뉴는 좌측 drawer로 접힌다', async (
   await expectAdminDrawerLeft(drawer);
   const nav = drawer.getByRole('navigation', { name: '관리자 주요 메뉴' });
   await expectTripsMenu(nav);
-  // drawer는 Portal이라 `[data-pv-surface='admin']` 밖이지만 같은 PinVi 토큰을 받는다.
+  // drawer는 Portal이라 `[data-pv-surface='admin']` 밖이지만 같은 브랜드 입력값을 받아 rail과 같은 면이 된다.
+  await expect(drawer).toHaveAttribute('data-tone', 'brand');
   expect(
     await drawer.evaluate((el) => {
       const style = getComputedStyle(el);
       return {
-        mapped:
-          style.getPropertyValue('--kt-brand-tint').trim() ===
-          style.getPropertyValue('--color-admin-brand-tint').trim(),
+        dark: style.backgroundColor !== 'rgb(255, 255, 255)',
         textSm: Number.parseFloat(style.getPropertyValue('--text-sm')),
       };
     }),
-  ).toEqual({ mapped: true, textSm: 0.9375 });
+  ).toEqual({ dark: true, textSm: 0.9375 });
   await expect(nav.getByRole('link', { name: '사용자', exact: true })).toHaveCSS(
     'min-height',
     '44px',
@@ -170,10 +165,7 @@ test('공통 Admin 셸: 모바일 메뉴는 좌측 drawer로 접힌다', async (
     'min-height',
     '44px',
   );
-  await expect(drawer.getByTestId('admin-me')).toHaveAttribute(
-    'aria-label',
-    '로그인 사용자 admin@example.com',
-  );
+  await expect(drawer.getByTestId('admin-me')).toContainText('admin@example.com');
   if (output) await page.screenshot({ path: join(output, 'pinvi-admin-mobile-drawer.png') });
 
   await page.keyboard.press('Escape');
@@ -183,7 +175,7 @@ test('공통 Admin 셸: 모바일 메뉴는 좌측 drawer로 접힌다', async (
   await menuButton.click();
   await page.getByRole('dialog').getByRole('link', { name: '사용자', exact: true }).click();
   await expect(page).toHaveURL(/\/admin\/users$/);
-  await expect(page.locator(TITLE)).toHaveText('Pinvi 운영 - 사용자');
+  await expect(page.locator(TITLE)).toHaveText('사용자·권한 - 사용자');
   await expectAdminDrawerClosed(drawer, 'absent');
 
   for (const width of [320, 375, 414, 768, 1023]) {
@@ -212,12 +204,12 @@ test('공통 Admin 셸: 맨 위 한 줄은 "영역 - 페이지" 제목과 작은
     for (const route of [
       {
         path: '/admin/users',
-        title: 'Pinvi 운영 - 사용자',
+        title: '사용자·권한 - 사용자',
         description: '운영 계정 조회와 상태 관리',
       },
       {
         path: '/admin/trips',
-        title: 'Pinvi 운영 - 여행',
+        title: '여행·콘텐츠 - 여행',
         description: '여행계획 조회와 운영 상태 관리',
       },
     ]) {

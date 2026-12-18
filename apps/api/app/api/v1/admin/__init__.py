@@ -7,7 +7,6 @@ from app.api.v1.admin import (
     audit,
     backup,
     category_mappings,
-    debug_logs,
     dedup_review,
     dsr,
     emails,
@@ -32,7 +31,6 @@ from app.api.v1.admin import (
     settings,
     stats,
     storage_retention,
-    system,
     trips,
     users,
 )
@@ -50,7 +48,6 @@ admin_router.include_router(category_mappings.router)
 admin_router.include_router(dedup_review.router)
 admin_router.include_router(provider_sync.router)
 admin_router.include_router(integrity.router)
-admin_router.include_router(debug_logs.router)
 admin_router.include_router(files.router)
 admin_router.include_router(incidents.router)
 admin_router.include_router(dsr.router)
@@ -63,7 +60,6 @@ admin_router.include_router(mcp_tokens.router)
 admin_router.include_router(rbac.router)
 admin_router.include_router(rustfs.router)
 admin_router.include_router(notice_plans.router)
-admin_router.include_router(system.router)
 admin_router.include_router(etl.router)
 admin_router.include_router(ops.router)
 admin_router.include_router(retention.router)

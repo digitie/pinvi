@@ -165,7 +165,7 @@ test.describe('admin debug live UI e2e', () => {
       (url) =>
         url.pathname === '/admin/ops/map/calls/inbound' &&
         url.searchParams.get('method') === 'GET' &&
-        url.searchParams.get('path') === '/v1',
+        url.searchParams.get('route') === '/v1',
     );
 
     const count = captured.urls.length;

@@ -7,13 +7,13 @@ import uuid
 from datetime import UTC, datetime
 
 import pytest
+from kortravelcommon.hash_chain import GENESIS_HASH
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
 from app.models.audit import AdminAuditLog
 from app.models.user import User
 from app.services.admin_audit import append_admin_audit
-from app.services.hash_chain import GENESIS_HASH
 
 pytestmark = pytest.mark.asyncio
 

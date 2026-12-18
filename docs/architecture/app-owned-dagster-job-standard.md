@@ -34,7 +34,7 @@ Pinvi Dagster job의 공통 표준을 먼저 고정한다.
 - run metadata와 log에는 bounded summary만 남긴다. PII, secret, raw token, full URL query,
   긴 raw payload는 남기지 않는다.
 - retry가 모두 소진된 실패는 Dagster `run_failure_sensor`에서 Sentry와
-  `app.telegram_system_notification_outbox`로 전달한다. 개별 asset/job은 Telegram을 직접
+  `ops_console.ops_outbox`(channel `telegram`, 0116부터 — 옛 `app.telegram_system_notification_outbox`는 이관 원천)로 전달한다. 개별 asset/job은 Telegram을 직접
   호출하지 않는다.
 - PII delete/anonymize, location archive/delete, backup/restore처럼 파괴적이거나 복구가 필요한
   작업은 Sprint 5에서 dry-run이 기본이다. 실제 실행은 별도 task에서 kill-switch,

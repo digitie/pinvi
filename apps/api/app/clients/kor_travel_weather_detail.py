@@ -13,7 +13,7 @@ Map을 거치지 않고 kor-travel-weather의 token 보호 표면(`/v1/service/w
   ``NotFound``다. weather는 두 404에 같은 problem code(``HTTP_ERROR``)를 주므로 ``detail`` 문장(``Not Found``)으로 가른다.
 - 재시도 0회. 사용자가 연 화면의 요청이고 weather DB 경로의 마감이 15초다. 연결 2초, 읽기 20초(weather 권장).
 - worker당 동시 상한 4. 꽉 차면 1.5초까지 자리를 기다리고 그래도 없으면 ``BULKHEAD_FULL``이다. 전송 실패·code 없는
-  5xx가 이어지면 회로를 연다(`_resilience.TransportCircuit`, 3회 → 120초). code 있는 503(``DETAIL_UNAVAILABLE`` —
+  5xx가 이어지면 회로를 연다(`kortravelcommon.circuit.TransportCircuit`, 3회 → 120초). code 있는 503(``DETAIL_UNAVAILABLE`` —
   weather는 살아 있다)은 회로에 세지 않는다.
 - 503은 `Retry-After`(weather는 5초)를 그대로 ``retry_after``로 싣는다.
 - ``/resolve`` 결과(원천 위치 집합)만 process-local TTL 캐시에 둔다(좌표 + 반경, 10분). 값 묶음(``/locations/batch``)은
@@ -39,8 +39,9 @@ from typing import Annotated, Any, Final, Literal
 import httpx
 from fastapi import Depends, FastAPI, Request, status
 from kortravelcommon.backoff import retry_after_integer
+from kortravelcommon.circuit import TransportCircuit
 
-from app.clients._resilience import BULKHEAD_REJECTIONS, TransportCircuit
+from app.clients._resilience import BULKHEAD_REJECTIONS
 from app.core.config import Settings, settings
 from app.middleware.api_call_logging import ApiCallLoggingClient, api_call_event_hooks
 

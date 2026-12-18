@@ -12,6 +12,7 @@ from collections.abc import Awaitable, Callable
 from decimal import Decimal
 
 import structlog
+from kortravelcommon.hash_chain import sha256_hex
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.requests import Request
@@ -19,7 +20,6 @@ from starlette.responses import Response
 
 from app.core.coord_source import CoordSource
 from app.db.session import async_session_factory
-from app.services.hash_chain import sha256_hex
 from app.services.location_audit import append_location_log, enqueue_location_audit_outbox
 
 log = structlog.get_logger("location_audit")

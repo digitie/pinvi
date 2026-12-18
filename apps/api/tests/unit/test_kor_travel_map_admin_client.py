@@ -1385,6 +1385,45 @@ async def test_ops_consistency_and_log_methods_use_ops_paths() -> None:
     await client.aclose()
 
 
+async def test_relay_ops_reads_use_common_paths_without_legacy_fallback() -> None:
+    """`{ops}/map/*` 중계는 Map 공용 경로만 부르고 응답 모양을 바꾸지 않는다(옛 경로로 내려가지 않는다)."""
+    seen: list[tuple[str, str, dict[str, str]]] = []
+    item = {"log_id": "l1", "logger": "kortravelmap.api"}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(
+            (
+                request.url.path,
+                request.headers.get("X-Kor-Travel-Map-Ops-Scope", ""),
+                dict(request.url.params),
+            )
+        )
+        if request.url.path == "/v1/ops/calls/inbound":
+            return httpx.Response(404, json={"code": "NOT_FOUND"})
+        return httpx.Response(
+            200, json={"data": {"items": [item]}, "meta": {"page": {"next_cursor": "n"}}}
+        )
+
+    client = _client(handler, ops_logs_token="ops-logs-tok")
+    payload = await client.relay_ops_logs(min_level="ERROR", q="kortravelmap", page_size=5)
+    assert payload["data"]["items"] == [item]
+    with pytest.raises(KorTravelMapFeatureNotFound):
+        await client.relay_ops_inbound(method="GET", route="/v1", min_status=500, page_size=5)
+    assert seen == [
+        (
+            "/v1/ops/logs",
+            "ops:logs",
+            {"source": "system", "page_size": "5", "min_level": "ERROR", "q": "kortravelmap"},
+        ),
+        (
+            "/v1/ops/calls/inbound",
+            "ops:read",
+            {"page_size": "5", "method": "GET", "route": "/v1", "min_status": "500"},
+        ),
+    ]
+    await client.aclose()
+
+
 def test_ops_observability_runtime_inventory_is_closed() -> None:
     assert _OPS_OBSERVABILITY_READ_PATHS == {
         "/v1/ops/dedup-reviews",

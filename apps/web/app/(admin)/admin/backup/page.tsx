@@ -1,11 +1,27 @@
 'use client';
 
 import { AdminPage, Section } from '@/components/admin/AdminPage';
-import { AdminTable, type AdminTableColumn } from '@/components/admin/AdminTable';
-import { RestoreHotswapDialog } from '@/components/admin/RestoreHotswapDialog';
 import { apiClient } from '@/lib/api';
+import {
+  BACKUP_RECORD_ROLE,
+  createSyncRestoreBridge,
+  toCommonRestorePlan,
+} from '@/lib/admin/backupRestoreBridge';
+import {
+  BACKUP_STATE_LABELS,
+  BackupHistoryTable,
+  RestoreSwapDialog,
+  type BackupExtraColumn,
+  type BackupHeaderLabels,
+} from '@kor-travel/ui/backup-restore';
+import type {
+  BackupRecord,
+  RestoreExecuteRequest,
+  RestorePlan,
+  RestoreRun,
+} from '@kor-travel/ui/backup-restore-model';
 import { ApiError, adminApi, queryKeys } from '@pinvi/api-client';
-import type { AdminBackupRestoreRun, AdminBackupSnapshot } from '@pinvi/schemas';
+import type { AdminBackupRecord } from '@pinvi/schemas';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { DatabaseBackup, Loader2, RefreshCw, RotateCcw } from 'lucide-react';
 import { useMemo, useState } from 'react';
@@ -17,114 +33,138 @@ const displayFormatter1 = new Intl.DateTimeFormat('ko-KR', {
 });
 
 const restoreHotswapUiEnabled = process.env.NEXT_PUBLIC_PINVI_RESTORE_HOTSWAP_UI_ENABLED === '1';
-const snapshotListLimit = 50;
+const recordListLimit = 50;
+// SPEC V8 RPO 24h — 최신 백업이 30시간(1.25배)을 넘으면 공용 이력 표가 신선도 경고를 낸다.
+const expectedIntervalHours = { [BACKUP_RECORD_ROLE]: 24 };
+const recordsQueryKey = queryKeys.admin.backupRecords({ limit: recordListLimit });
 
 function formatDateTime(value: string) {
   return displayFormatter1.format(new Date(value));
 }
 
-function formatBytes(value: number) {
+// 대화가 닫혀 있을 때(대상 없음)의 자리표시. 닫힌 대화는 이 함수들을 부르지 않는다.
+const noRestoreTarget = () => Promise.reject(new Error('restore target is missing'));
+const noRestorePlan: () => Promise<RestorePlan> = noRestoreTarget;
+const noRestoreExecute: (request: RestoreExecuteRequest) => Promise<{ run_id: string }> =
+  noRestoreTarget;
+const noRestoreRun: (runId: string) => Promise<RestoreRun> = noRestoreTarget;
+
+function recordFilename(record: BackupRecord) {
+  return record.labels.filename ?? `${record.backup_id}.dump`;
+}
+
+/** 크기는 예전 PinVi 표기(1024 단위 B·KB·MB·GB, 소수 한 자리)를 지킨다(common 기본은 KiB·천 단위 쉼표). */
+function formatSize(value: number | null | undefined) {
+  if (value == null || !Number.isFinite(value)) return '없음';
   if (value < 1024) return `${value} B`;
   if (value < 1024 * 1024) return `${(value / 1024).toFixed(1)} KB`;
   if (value < 1024 * 1024 * 1024) return `${(value / 1024 / 1024).toFixed(1)} MB`;
   return `${(value / 1024 / 1024 / 1024).toFixed(1)} GB`;
 }
 
-const columns: AdminTableColumn<AdminBackupSnapshot>[] = [
+// common consumers §13(PinVi): 파일 이름은 앱 전용 열(칸 안 testid를 e2e가 찾는다), 나머지는 표준 열.
+const backupColumns = ['filename', 'created_at', 'size', 'state', 'sha256'] as const;
+const backupExtraColumns: readonly BackupExtraColumn<BackupRecord>[] = [
   {
-    key: 'filename',
+    id: 'filename',
     header: '파일',
-    sortable: true,
-    sortValue: (row) => row.filename,
-    cell: (row) => <span data-testid="admin-backup-filename">{row.filename}</span>,
-  },
-  {
-    key: 'created_at',
-    header: '생성',
-    sortable: true,
-    sortValue: (row) => new Date(row.created_at).getTime(),
-    cell: (row) => formatDateTime(row.created_at),
-  },
-  {
-    key: 'size',
-    header: '크기',
-    sortable: true,
-    sortValue: (row) => row.size_bytes,
-    cell: (row) => formatBytes(row.size_bytes),
-  },
-  {
-    key: 'status',
-    header: '상태',
-    sortable: true,
-    sortValue: (row) => row.status,
-    cell: (row) => row.status,
-  },
-  {
-    key: 'checksum',
-    header: 'sha256',
-    cell: (row) => row.checksum_sha256?.slice(0, 12) ?? '없음',
+    cell: (record) => (
+      <span className="font-mono text-xs" data-testid="admin-backup-filename">
+        {recordFilename(record)}
+      </span>
+    ),
+    sortValue: recordFilename,
   },
 ];
+const backupHeaderLabels: BackupHeaderLabels = {
+  created_at: '생성',
+  sha256: 'sha256',
+  actions: 'restore',
+};
+const backupRowTestId = (record: BackupRecord) => `admin-backup-row-${recordFilename(record)}`;
+const backupSortTestId = (key: string) => `admin-table-sort-${key === 'state' ? 'status' : key}`;
+const stateFilterOptions = (['verified', 'available', 'unreadable'] as const).map((state) => ({
+  value: state,
+  label: BACKUP_STATE_LABELS[state]?.label ?? state,
+}));
 
+/* Hallmark · component: data-table + dialog(admin, destructive) · design-system: common ui
+ * 이력 표와 복원 대화는 공용 `@kor-travel/ui/backup-restore`가 그린다(common backup-restore §8·§9).
+ * PinVi 고유 표시(파일 이름·복원 버튼)는 `renderActions` 슬롯으로 넣고, 스키마 교체 실행은
+ * 서버 계획(`/restore-hotswap/plan`)과 동기 실행 API를 잇는 어댑터(`backupRestoreBridge`)가 맡는다. */
 export default function AdminBackupPage() {
   const queryClient = useQueryClient();
   const [reason, setReason] = useState('정기 수동 점검');
-  const [snapshotQuery, setSnapshotQuery] = useState('');
-  const [statusFilter, setStatusFilter] = useState<'all' | AdminBackupSnapshot['status']>('all');
+  const [recordQuery, setRecordQuery] = useState('');
+  const [statusFilter, setStatusFilter] = useState<'all' | AdminBackupRecord['state']>('all');
   const [message, setMessage] = useState<string | null>(null);
   const [createError, setCreateError] = useState<string | null>(null);
-  const [restoreSnapshot, setRestoreSnapshot] = useState<AdminBackupSnapshot | null>(null);
+  const [restoreRecord, setRestoreRecord] = useState<BackupRecord | null>(null);
 
-  const snapshotsQuery = useQuery({
-    queryKey: queryKeys.admin.backupSnapshots({ limit: snapshotListLimit }),
-    queryFn: () => adminApi(apiClient).listBackupSnapshots(snapshotListLimit),
+  const recordsQuery = useQuery({
+    queryKey: recordsQueryKey,
+    queryFn: () => adminApi(apiClient).listBackupRecords(recordListLimit),
   });
 
   const createMutation = useMutation({
     mutationFn: (access_reason: string) =>
       adminApi(apiClient).createBackupSnapshot({ access_reason }),
-    onSuccess: (created) => {
+    onSuccess: () => {
       setMessage('수동 백업 snapshot을 생성했습니다.');
       setCreateError(null);
-      // 생성된 snapshot을 캐시 목록 맨 앞에 낙관적으로 추가(원래 UX 유지 — 즉시 표시).
-      queryClient.setQueryData<AdminBackupSnapshot[]>(
-        queryKeys.admin.backupSnapshots({ limit: snapshotListLimit }),
-        // snapshot_id 중복 제거(원본 동작 복원) — 재생성/경합 시 중복 행 방지.
-        (old) =>
-          [
-            created,
-            ...(old ?? []).filter((item) => item.snapshot_id !== created.snapshot_id),
-          ].slice(0, snapshotListLimit),
-      );
+      // 이력은 서버가 공용 BackupRecord 형식으로 만든다 — 낙관적 삽입 대신 다시 읽는다.
+      void queryClient.invalidateQueries({ queryKey: recordsQueryKey });
     },
     onError: (err) => {
       setCreateError(err instanceof ApiError ? err.message : '수동 백업을 시작하지 못했습니다.');
     },
   });
 
-  const listError = snapshotsQuery.isError
-    ? snapshotsQuery.error instanceof ApiError
-      ? snapshotsQuery.error.message
+  const listError = recordsQuery.isError
+    ? recordsQuery.error instanceof ApiError
+      ? recordsQuery.error.message
       : '백업 snapshot을 불러오지 못했습니다.'
     : null;
   const error = createError ?? listError;
-  const snapshots = useMemo(() => snapshotsQuery.data ?? [], [snapshotsQuery.data]);
-  const filteredSnapshots = useMemo(() => {
-    const query = snapshotQuery.trim().toLowerCase();
-    return snapshots.filter((snapshot) => {
-      if (statusFilter !== 'all' && snapshot.status !== statusFilter) return false;
+  const records = useMemo<BackupRecord[]>(() => recordsQuery.data ?? [], [recordsQuery.data]);
+  const filteredRecords = useMemo(() => {
+    const query = recordQuery.trim().toLowerCase();
+    return records.filter((record) => {
+      if (statusFilter !== 'all' && record.state !== statusFilter) return false;
       if (!query) return true;
       return (
-        snapshot.filename.toLowerCase().includes(query) ||
-        snapshot.snapshot_id.toLowerCase().includes(query) ||
-        (snapshot.checksum_sha256?.toLowerCase().includes(query) ?? false)
+        recordFilename(record).toLowerCase().includes(query) ||
+        record.backup_id.toLowerCase().includes(query) ||
+        (record.sha256?.toLowerCase().includes(query) ?? false)
       );
     });
-  }, [snapshotQuery, snapshots, statusFilter]);
+  }, [recordQuery, records, statusFilter]);
 
-  const completeRestore = (run: AdminBackupRestoreRun) => {
-    setMessage(`핫스왑 restore 요청이 완료됐습니다. restore id: ${run.restore_id}`);
-  };
+  // 대화 한 번(대상 snapshot 하나)마다 어댑터를 새로 만든다. 계획·실행 결과는 그 안에만 둔다.
+  const restoreBridge = useMemo(() => {
+    if (!restoreRecord) return null;
+    return createSyncRestoreBridge({
+      loadPlan: async () =>
+        toCommonRestorePlan(
+          await adminApi(apiClient).getBackupRestorePlan(restoreRecord.backup_id),
+        ),
+      run: (request) =>
+        adminApi(apiClient).restoreBackupHotswap({
+          snapshot_id: request.backup_id,
+          access_reason: request.reason,
+          confirm_schema_swap: true,
+          run_id: request.run_id,
+          plan_digest: request.plan_digest,
+          confirm: request.confirm,
+        }),
+      onFinished: (run: RestoreRun) => {
+        if (run.state === 'done') {
+          setMessage(`핫스왑 restore 요청이 완료됐습니다. restore id: ${run.run_id}`);
+        }
+        void queryClient.invalidateQueries({ queryKey: recordsQueryKey });
+      },
+    });
+  }, [queryClient, restoreRecord]);
 
   const createSnapshot = () => {
     const trimmed = reason.trim();
@@ -137,41 +177,36 @@ export default function AdminBackupPage() {
     createMutation.mutate(trimmed);
   };
 
-  const restoreColumns: AdminTableColumn<AdminBackupSnapshot>[] = [
-    ...columns,
-    {
-      key: 'restore',
-      header: 'restore',
-      cell: (row) => (
-        <button
-          type="button"
-          onClick={() => setRestoreSnapshot(row)}
-          disabled={!restoreHotswapUiEnabled}
-          title={
-            restoreHotswapUiEnabled ? undefined : 'NEXT_PUBLIC_PINVI_RESTORE_HOTSWAP_UI_ENABLED=1'
-          }
-          className="inline-flex h-8 items-center gap-1 rounded-sm border border-hairline px-2 text-xs font-semibold text-ink hover:bg-surface-soft disabled:cursor-not-allowed disabled:opacity-50"
-          data-testid="admin-backup-restore"
-        >
-          <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-          Restore
-        </button>
-      ),
-    },
-  ];
+  const renderActions = (record: BackupRecord) => (
+    <span className="inline-flex items-center justify-end gap-2">
+      <button
+        type="button"
+        onClick={() => setRestoreRecord(record)}
+        disabled={!restoreHotswapUiEnabled || record.state === 'unreadable'}
+        title={
+          restoreHotswapUiEnabled ? undefined : 'NEXT_PUBLIC_PINVI_RESTORE_HOTSWAP_UI_ENABLED=1'
+        }
+        className="inline-flex h-8 items-center gap-1 rounded-sm border border-hairline px-2 text-xs font-semibold text-ink hover:bg-surface-soft disabled:cursor-not-allowed disabled:opacity-50"
+        data-testid="admin-backup-restore"
+      >
+        <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+        Restore
+      </button>
+    </span>
+  );
 
   return (
     <AdminPage
-      title="Backup"
+      title="백업"
       description="ADR-022 수동 snapshot trigger와 복구 준비 상태."
       actions={
         <button
           type="button"
-          onClick={() => void snapshotsQuery.refetch()}
+          onClick={() => void recordsQuery.refetch()}
           className="inline-flex h-10 items-center gap-2 rounded-sm border border-hairline bg-canvas px-3 text-sm font-semibold text-ink hover:bg-surface-soft"
-          disabled={snapshotsQuery.isFetching}
+          disabled={recordsQuery.isFetching}
         >
-          {snapshotsQuery.isFetching ? (
+          {recordsQuery.isFetching ? (
             <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
           ) : (
             <RefreshCw className="h-4 w-4" aria-hidden="true" />
@@ -226,8 +261,8 @@ export default function AdminBackupPage() {
           <label className="space-y-1 text-sm font-semibold text-ink">
             검색
             <input
-              value={snapshotQuery}
-              onChange={(event) => setSnapshotQuery(event.target.value)}
+              value={recordQuery}
+              onChange={(event) => setRecordQuery(event.target.value)}
               className="h-10 w-full rounded-sm border border-hairline px-3 text-sm font-normal text-ink"
               data-testid="admin-backup-search"
               maxLength={120}
@@ -238,45 +273,65 @@ export default function AdminBackupPage() {
             <select
               value={statusFilter}
               onChange={(event) =>
-                setStatusFilter(event.target.value as 'all' | AdminBackupSnapshot['status'])
+                setStatusFilter(event.target.value as 'all' | AdminBackupRecord['state'])
               }
               className="h-10 w-full rounded-sm border border-hairline px-3 text-sm font-normal text-ink"
               data-testid="admin-backup-status-filter"
             >
               <option value="all">전체</option>
-              <option value="verified">verified</option>
-              <option value="available">available</option>
+              {stateFilterOptions.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
             </select>
           </label>
           <p className="self-end pb-2 text-sm text-muted" data-testid="admin-backup-visible-count">
-            {filteredSnapshots.length} / {snapshots.length}
+            {filteredRecords.length} / {records.length}
           </p>
         </div>
-        <AdminTable
-          rows={filteredSnapshots}
-          loading={snapshotsQuery.isLoading}
-          empty={
-            snapshots.length > 0
-              ? '조건에 맞는 snapshot이 없습니다.'
-              : '생성된 snapshot이 없습니다.'
+        <BackupHistoryTable
+          items={filteredRecords}
+          // 신선도는 거르지 않은 전체 목록으로 판정한다(필터로 최신 백업이 빠져도 경고가 틀리지 않는다).
+          freshnessItems={recordsQuery.isSuccess ? records : null}
+          expectedIntervalHours={expectedIntervalHours}
+          columns={backupColumns}
+          extraColumns={backupExtraColumns}
+          headerLabels={backupHeaderLabels}
+          getRowTestId={backupRowTestId}
+          containerTestId="admin-table-scroll"
+          sortButtonTestId={backupSortTestId}
+          caption="백업 snapshot 목록"
+          placeholder="없음"
+          sortable
+          renderActions={renderActions}
+          formatTime={formatDateTime}
+          formatSize={formatSize}
+          isLoading={recordsQuery.isLoading}
+          error={listError ? '백업 이력을 불러오지 못했습니다.' : undefined}
+          emptyText={
+            records.length > 0 ? '조건에 맞는 snapshot이 없습니다.' : '생성된 snapshot이 없습니다.'
           }
-          rowKey={(row) => row.snapshot_id}
-          rowTestId={(row) => `admin-backup-row-${row.filename}`}
-          columns={restoreColumns}
         />
       </Section>
 
       <Section title="Restore">
         <p className="text-sm text-muted">
           핫스왑 restore는 동일 DB schema-swap 스크립트로 실행되며 결과 단계와 schema 이름이 audit
-          log에 남는다.
+          log에 남는다. staging/production은 root restore runner만 실행하고 이 화면은 읽기 전용
+          계획만 보인다.
         </p>
       </Section>
 
-      <RestoreHotswapDialog
-        snapshot={restoreSnapshot}
-        onClose={() => setRestoreSnapshot(null)}
-        onComplete={completeRestore}
+      <RestoreSwapDialog
+        open={restoreRecord !== null}
+        onOpenChange={(open) => {
+          if (!open) setRestoreRecord(null);
+        }}
+        title="Restore schema-swap"
+        loadPlan={restoreBridge?.loadPlan ?? noRestorePlan}
+        execute={restoreBridge?.execute ?? noRestoreExecute}
+        loadRun={restoreBridge?.loadRun ?? noRestoreRun}
       />
     </AdminPage>
   );

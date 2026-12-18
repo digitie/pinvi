@@ -1,4 +1,5 @@
 import {
+  AdminIdentityBodySchema,
   AvatarApplyRequestSchema,
   AvatarInfoSchema,
   AvatarUploadUrlRequestSchema,
@@ -73,6 +74,13 @@ export const authApi = (client: ApiClient) => ({
     client.request('/auth/me', {
       method: 'GET',
       schema: AuthUserSchema,
+    }),
+
+  /** 관리자 셸 identity — 역할 값은 검사하지 않는다(common `useAdminRoles`가 해석, AC-17). */
+  adminIdentity: () =>
+    client.request('/auth/me', {
+      method: 'GET',
+      schema: AdminIdentityBodySchema,
     }),
 
   createAvatarUploadUrl: (body: z.infer<typeof AvatarUploadUrlRequestSchema>) =>

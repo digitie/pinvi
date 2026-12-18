@@ -20,7 +20,10 @@ vi.mock('@/lib/api', () => ({
               },
               meta,
             }
-          : await request(path, init),
+          : path.startsWith('/admin/ops/actions?')
+            ? // 실행 상세 아래 동작 이력(공용 ActionHistory) — 이 시험은 상세·이벤트 순서만 본다.
+              { data: { items: [] }, meta: { ...meta, page: { page_size: 20, next_cursor: null } } }
+            : await request(path, init),
       ),
   },
 }));
@@ -100,7 +103,8 @@ test('operator는 서명 커서로 이동하고 step과 오류 필터는 첫 쪽
   expect(request.mock.calls[1]?.[0]).toBe(path + '/events?page_size=200');
   expect(request.mock.calls[1]?.[1].signal).toBeInstanceOf(AbortSignal);
 
-  fireEvent.click(screen.getByRole('button', { name: '다음' }));
+  // 실행 이벤트 쪽 넘김(아래 동작 이력 표의 쪽 넘김보다 앞).
+  fireEvent.click(screen.getAllByRole('button', { name: '다음' })[0]!);
   await screen.findByText('다음 이벤트');
   const params = (index: number) =>
     Object.fromEntries(new URLSearchParams(request.mock.calls[index]?.[0].split('?')[1]));
@@ -120,7 +124,8 @@ test('이벤트 403이면 실행 정보는 남기고 로그와 상세 JSON의 �
   const client = mount('admin');
   await screen.findByText('이전 이벤트');
   expect(screen.getByText('비공개 예외')).toBeInTheDocument();
-  fireEvent.click(screen.getByRole('button', { name: '다음' }));
+  // 실행 이벤트 쪽 넘김(아래 동작 이력 표의 쪽 넘김보다 앞).
+  fireEvent.click(screen.getAllByRole('button', { name: '다음' })[0]!);
   await screen.findByText('message 없음(로그 권한이 없거나 기록되지 않음)');
   expect(screen.queryByText('이벤트 로그')).not.toBeInTheDocument();
   expect(screen.queryByText('이전 이벤트')).not.toBeInTheDocument();

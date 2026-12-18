@@ -1,4 +1,8 @@
-"""provider 형식 변경(schema drift)은 Dagster 재시도를 건너뛴다."""
+"""provider 형식 변경(schema drift)·일일 한도 소진은 Dagster 재시도를 건너뛴다.
+
+판정·변환은 common `kortravelcommon.provider_errors`·`dagster_retry.fail_fast_on_terminal`이 정본이다
+(공용화 2단계, 2026-12-17). 이 시험은 PinVi가 쓰는 kasi 계약과 asset 배선을 고정한다.
+"""
 
 from __future__ import annotations
 
@@ -13,12 +17,13 @@ import pytest
 from dagster import Failure, build_asset_context
 from kasi import KasiSchemaDriftError, KasiServerError
 from kasi.parser import parse_function_response
+from kortravelcommon.dagster_retry import fail_fast_on_terminal
+from kortravelcommon.provider_errors import find_schema_drift as find_provider_drift_error
 
 from pinvi.etl.assets.pinvi_kasi_special_days import (
     SPECIAL_DAY_DATASETS,
     pinvi_kasi_special_days,
 )
-from pinvi.etl.provider_errors import fail_fast_on_provider_drift, find_provider_drift_error
 from pinvi.etl.resources import KasiResource, PinviDatabaseResource
 
 
@@ -56,7 +61,11 @@ def test_direct_drift_error_is_found() -> None:
     assert find_provider_drift_error(drift) is drift
 
 
-@pytest.mark.parametrize("error_type", [_OtherLibSchemaDriftError, _ResultCodeDrift])
+@pytest.mark.parametrize(
+    "error_type",
+    # `retryable` 속성이 없거나 None인 `…SchemaDriftError`도 형식 변경이다(common — True만 아니면).
+    [_OtherLibSchemaDriftError, _ResultCodeDrift, _UnknownRetryableSchemaDriftError],
+)
 def test_other_provider_drift_contracts_are_found(error_type: type[Exception]) -> None:
     error = error_type("x")
     assert find_provider_drift_error(error) is error
@@ -91,7 +100,6 @@ def test_drift_inside_cause_context_and_group_is_found() -> None:
         KasiServerError("503", retryable=True),
         KasiServerError("unknown"),  # retryable=None — 판단 불가는 기존 재시도에 맡긴다
         _RetryableSchemaDriftError("x"),
-        _UnknownRetryableSchemaDriftError("x"),
         ValueError("plain"),
         TimeoutError(),
     ],
@@ -109,7 +117,7 @@ def test_cyclic_chain_terminates() -> None:
 
 
 def test_context_manager_converts_drift_to_non_retryable_failure() -> None:
-    with pytest.raises(Failure) as caught, fail_fast_on_provider_drift("kasi"):
+    with pytest.raises(Failure) as caught, fail_fast_on_terminal("kasi"):
         raise RuntimeError("wrapped") from _kasi_drift()
 
     failure = caught.value
@@ -125,14 +133,43 @@ def test_context_manager_converts_drift_to_non_retryable_failure() -> None:
 
 def test_context_manager_passes_through_retryable_errors() -> None:
     server = KasiServerError("503", retryable=True)
-    with pytest.raises(KasiServerError) as caught, fail_fast_on_provider_drift("kasi"):
+    with pytest.raises(KasiServerError) as caught, fail_fast_on_terminal("kasi"):
         raise server
     assert caught.value is server
 
 
+def test_kasi_http_429_rate_limit_still_retries() -> None:
+    """kasi는 429에 `failure_kind="rate_limit", retryable=True, status_code=429`를 단다 — common은
+    429를 일일 한도가 아니라 초·분 throttle로 보고 그대로 올린다(asset `RetryPolicy`가 재시도)."""
+    from kasi import KasiRateLimitError
+
+    limited = KasiRateLimitError(
+        "HTTP 429: slow down", status_code=429, failure_kind="rate_limit", retryable=True
+    )
+    with pytest.raises(KasiRateLimitError) as caught, fail_fast_on_terminal("kasi"):
+        raise limited
+    assert caught.value is limited
+
+
+def test_kasi_daily_quota_without_http_status_fails_fast() -> None:
+    """kasi는 결과 코드 22(일일 한도)·`LIMIT` 문구에 상태 없이 `failure_kind="rate_limit"`를 단다 —
+    common은 이를 일일 한도 소진(QUOTA)으로 보고 재시도 없이 끝낸다(같은 창에서는 같은 답)."""
+    from kasi import KasiRateLimitError
+
+    quota = KasiRateLimitError(
+        "LIMITED_NUMBER_OF_SERVICE_REQUESTS_EXCEEDS_ERROR",
+        failure_kind="rate_limit",
+        retryable=True,
+    )
+    with pytest.raises(Failure) as caught, fail_fast_on_terminal("kasi"):
+        raise quota
+    assert caught.value.allow_retries is False
+    assert caught.value.__cause__ is quota
+
+
 def test_context_manager_keeps_existing_failure() -> None:
     original = Failure(description="already decided", allow_retries=True)
-    with pytest.raises(Failure) as caught, fail_fast_on_provider_drift("kasi"):
+    with pytest.raises(Failure) as caught, fail_fast_on_terminal("kasi"):
         raise original
     assert caught.value is original
 
@@ -242,5 +279,5 @@ def test_assets_using_provider_clients_fail_fast_on_drift() -> None:
         source = path.read_text("utf-8")
         if any(name in source for name in PROVIDER_CLIENT_RESOURCES):
             users.append(path.name)
-            assert "fail_fast_on_provider_drift(" in source, path.name
+            assert "fail_fast_on_terminal(" in source, path.name
     assert users  # 대상이 사라지면 목록을 다시 본다

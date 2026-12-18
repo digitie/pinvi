@@ -20,8 +20,9 @@ from typing import Annotated, Any
 import httpx
 from fastapi import Depends, FastAPI, HTTPException, Request, status
 from kortravelcommon.backoff import exponential_delay
+from kortravelcommon.circuit import TransportCircuit
 
-from app.clients._resilience import BULKHEAD_REJECTIONS, TransportCircuit
+from app.clients._resilience import BULKHEAD_REJECTIONS
 from app.core.config import Settings, settings
 from app.middleware.api_call_logging import ApiCallLoggingClient, api_call_event_hooks
 

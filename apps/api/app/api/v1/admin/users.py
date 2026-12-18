@@ -7,6 +7,7 @@ from datetime import UTC, datetime
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request, status
+from kortravelcommon.hash_chain import sha256_hex
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.request_url import public_api_base_url
@@ -70,7 +71,6 @@ from app.services.avatar_storage import (
     get_storage_settings,
     validate_avatar_apply,
 )
-from app.services.hash_chain import sha256_hex
 from app.services.rustfs_admin import delete_object
 from app.services.rustfs_storage import (
     FileTooLargeError,

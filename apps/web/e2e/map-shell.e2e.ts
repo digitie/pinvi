@@ -25,7 +25,9 @@ test('지도 shell이 kor-travel-map feature 조회 없이 렌더링된다', asy
     expect(box?.height ?? 0).toBeGreaterThan(300);
     await expect(fallback).toHaveCount(0);
   } else if (await fallback.isVisible()) {
-    await expect(fallback).toContainText('VWorld API 키가 설정되지 않았습니다.');
+    // 공용 지도 안내(common ui map-engine MapStatusOverlay) — 키 없음 코드
+    await expect(fallback).toHaveAttribute('data-fallback-reason', 'missing-api-key');
+    await expect(fallback).toContainText('지도 키가 설정되지 않았습니다');
   } else {
     await expect(canvas).toBeVisible();
   }

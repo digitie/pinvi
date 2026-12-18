@@ -118,7 +118,7 @@ test.describe('admin backup staging live mutating e2e', () => {
     await ensureAdminAuth(page);
     await throttle();
     await page.goto('/admin/backup');
-    await expect(page.getByRole('heading', { name: 'Backup' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: '백업' })).toBeVisible();
     await expect(page.getByText('불러오는 중…')).toHaveCount(0, { timeout: 15_000 });
     await expect(page.getByTestId('admin-backup-error')).toHaveCount(0);
 
@@ -147,7 +147,8 @@ test.describe('admin backup staging live mutating e2e', () => {
     );
     await expectNoRawBackupLeaks(page);
 
-    const rows = page.locator('[data-testid^="admin-backup-row-"]');
+    // 공용 이력 표(`@kor-travel/ui/backup-restore`)의 행 testid는 `admin-backup-row-<파일 이름>`이다(consumers §13).
+    const rows = page.locator('[data-slot="backup-history"] [data-testid^="admin-backup-row-"]');
     expect(await rows.count()).toBeLessThanOrEqual(50);
 
     await throttle();

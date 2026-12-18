@@ -19,7 +19,8 @@ vi.mock('next/navigation', () => ({
 vi.mock('@pinvi/api-client', () => ({
   ApiClient: class {},
   ApiError: class extends Error {},
-  authApi: () => ({ me: mocks.me, logout: mocks.logout }),
+  // 관리자 셸은 역할 값을 검사하지 않는 `adminIdentity()`로 읽는다(AC-17).
+  authApi: () => ({ me: mocks.me, adminIdentity: mocks.me, logout: mocks.logout }),
   queryKeys: { admin: { me: () => ['admin', 'me'] } },
 }));
 
@@ -44,7 +45,7 @@ describe('PinVi 공통 관리자 셸', () => {
     const links = within(nav).getAllByRole('link');
     expect(links).toHaveLength(35);
     expect(links[0]).toHaveAttribute('href', '/admin');
-    expect(links.at(-1)).toHaveAttribute('href', '/admin/etl');
+    expect(links.at(-1)).toHaveAttribute('href', '/admin/reset');
     expect(nav.querySelectorAll('[aria-current="page"]')).toHaveLength(1);
     expect(within(nav).getByRole('link', { name: '사용자' })).toHaveAttribute(
       'aria-current',
@@ -65,10 +66,12 @@ describe('PinVi 공통 관리자 셸', () => {
     expect(brand).toHaveAttribute('href', '/admin');
     expect(within(brand).getByText('Pinvi')).toBeInTheDocument();
     expect(within(brand).getByText('admin')).toBeInTheDocument();
-    expect(screen.getByTestId('admin-me')).toHaveAttribute(
-      'aria-label',
-      '로그인 사용자 admin@example.com',
-    );
+    const identity = screen.getByTestId('admin-me');
+    expect(identity).toHaveAttribute('data-slot', 'admin-identity');
+    expect(identity).toHaveTextContent('admin@example.com');
+    expect(identity).toHaveTextContent('관리자');
+    expect(identity).not.toHaveTextContent('user');
+    expect(rail).toHaveAttribute('data-tone', 'brand');
     expect(rail).not.toHaveAttribute('data-collapsed');
     await userEvent.click(screen.getByRole('button', { name: 'Admin 메뉴 접기' }));
     expect(rail).toHaveAttribute('data-collapsed', 'true');
@@ -104,7 +107,7 @@ describe('PinVi 공통 관리자 셸', () => {
       </AdminLayout>,
     );
     const heading = await screen.findByRole('heading', { level: 1 });
-    expect(heading).toHaveTextContent('Pinvi 운영 - 사용자');
+    expect(heading).toHaveTextContent('사용자·권한 - 사용자');
     expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
     const header = heading.closest('[data-slot="admin-shell-header"]');
     expect(header).not.toBeNull();
@@ -194,11 +197,86 @@ describe('PinVi 공통 관리자 셸', () => {
     await userEvent.click(screen.getByRole('button', { name: '로그아웃' }));
     await waitFor(() => expect(mocks.replace).toHaveBeenCalledWith('/admin/login'));
   });
+  it('공통 메뉴 순서(홈 → 도메인 → 운영 → 시스템)와 한국어 그룹 이름을 쓴다', async () => {
+    const nav = await open();
+    const groups = Array.from(nav.querySelectorAll('[data-slot="app-menu-group-label"]')).map(
+      (el) => el.textContent,
+    );
+    expect(groups).toEqual([
+      '사용자·권한',
+      '여행·콘텐츠',
+      '신뢰·안전',
+      '지도 데이터',
+      '수집 파이프라인',
+      '모니터링',
+      '수집 도구',
+      '시스템',
+    ]);
+    const labels = within(nav)
+      .getAllByRole('link')
+      .map((link) => link.getAttribute('aria-label') ?? link.textContent);
+    expect(labels.slice(0, 4)).toEqual(['대시보드', '사용자', '역할', 'MCP 토큰']);
+    expect(labels.slice(-8)).toEqual([
+      '파일 관리',
+      '백업',
+      '보존 정책',
+      '이메일 큐',
+      '시스템 상태',
+      'Grafana',
+      '시드 (개발용)',
+      '리셋 (개발용)',
+    ]);
+    for (const old of ['RBAC', 'Incidents', 'Abuse', 'DSR', 'Moderation', 'Dedup review', 'Backup', 'Retention'])
+      expect(within(nav).queryByRole('link', { name: old })).not.toBeInTheDocument();
+  });
+  it('rail 하단에 역할 키 대신 한국어 권한 라벨을 보인다', async () => {
+    mocks.me.mockResolvedValue({ email: 'cpo@example.com', roles: ['user', 'cpo', 'operator'] });
+    await open();
+    const identity = screen.getByTestId('admin-me');
+    expect(identity).toHaveTextContent('cpo@example.com');
+    expect(identity).toHaveTextContent('운영자, 개인정보 보호책임자');
+    expect(identity).not.toHaveTextContent('operator');
+  });
   it('로그인 페이지는 권한 조회와 메뉴를 렌더하지 않는다', () => {
     mocks.pathname = '/admin/login';
     render(<AdminLayout>로그인</AdminLayout>);
     expect(mocks.me).not.toHaveBeenCalled();
     expect(screen.queryByRole('navigation')).not.toBeInTheDocument();
+  });
+  it.each([
+    ['역할 없음', { user_id: 'a', email: 'admin@example.com' }],
+    ['배열 아님', { user_id: 'a', email: 'admin@example.com', roles: 'admin' }],
+    ['모르는 역할뿐', { user_id: 'a', email: 'admin@example.com', roles: ['superuser'] }],
+  ])('역할 응답 형식 오류(%s)는 최소 권한 + 안내로 셸을 유지한다(AC-17)', async (_name, body) => {
+    mocks.me.mockResolvedValue(body);
+    render(<AdminLayout>보호된 본문</AdminLayout>);
+    const notice = await screen.findByTestId('admin-roles-notice');
+    expect(notice).toHaveAttribute('role', 'alert');
+    expect(notice).toHaveTextContent('권한 정보를 받지 못했습니다');
+    expect(mocks.replace).not.toHaveBeenCalled();
+    expect(screen.queryByText('보호된 본문')).not.toBeInTheDocument();
+    const nav = screen.getByRole('navigation', { name: '관리자 주요 메뉴' });
+    expect(within(nav).getAllByRole('link').map((link) => link.getAttribute('href'))).toEqual([
+      '/admin',
+    ]);
+    expect(screen.getByTestId('admin-me')).toHaveTextContent('권한 확인 불가');
+    expect(screen.getByRole('button', { name: '로그아웃' })).toBeInTheDocument();
+    mocks.me.mockResolvedValue({ email: 'admin@example.com', roles: ['admin'] });
+    await userEvent.click(within(notice).getByRole('button', { name: '다시 시도' }));
+    expect(await screen.findByText('보호된 본문')).toBeInTheDocument();
+    expect(screen.queryByTestId('admin-roles-notice')).not.toBeInTheDocument();
+  });
+  it('역할 응답 형식 오류여도 읽기 전용 홈(/admin) 본문은 그리고 메뉴는 홈만 남긴다(AC-17)', async () => {
+    mocks.pathname = '/admin';
+    mocks.me.mockResolvedValue({ user_id: 'a', email: 'admin@example.com', roles: 'admin' });
+    render(<AdminLayout>홈 본문</AdminLayout>);
+    expect(await screen.findByTestId('admin-roles-notice')).toBeInTheDocument();
+    expect(screen.getByText('홈 본문')).toBeInTheDocument();
+    const nav = screen.getByRole('navigation', { name: '관리자 주요 메뉴' });
+    expect(within(nav).getAllByRole('link').map((link) => link.getAttribute('href'))).toEqual([
+      '/admin',
+    ]);
+    expect(screen.queryByRole('link', { name: /운영 개요/ })).not.toBeInTheDocument();
   });
   it('관리자 역할이 없는 사용자의 메뉴 노출을 차단한다', async () => {
     mocks.me.mockResolvedValue({ email: 'user@example.com', roles: ['user'] });

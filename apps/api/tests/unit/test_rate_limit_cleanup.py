@@ -12,6 +12,16 @@ from sqlalchemy.exc import SQLAlchemyError
 import app.middleware.rate_limit as module
 
 
+class _Engine:
+    """`db_session.engine` 대역 — common `PostgresRateLimitBackend.cleanup_expired`는 `engine.begin()`을 연다."""
+
+    def __init__(self, connection_factory: Any) -> None:
+        self._connection_factory = connection_factory
+
+    def begin(self) -> Any:
+        return self._connection_factory()
+
+
 @pytest.mark.parametrize("kind", ["database", "timeout"])
 async def test_cleanup_recovers_on_next_tick_without_exposing_database_error(
     monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture, kind: str
@@ -63,7 +73,7 @@ async def test_cleanup_stop_cancels_inflight_session_and_allows_restart(
             entered.set()
             await asyncio.Event().wait()
 
-    monkeypatch.setattr(module.db_session, "async_session_factory", Session)
+    monkeypatch.setattr(module.db_session, "engine", _Engine(Session))
     worker = module.RateLimitBucketCleanup(interval_seconds=0.001)
     worker.start()
     worker.start()
@@ -98,7 +108,7 @@ async def test_cleanup_cancellation_propagates_and_closes_session(
             entered.set()
             await asyncio.Event().wait()
 
-    monkeypatch.setattr(module.db_session, "async_session_factory", Session)
+    monkeypatch.setattr(module.db_session, "engine", _Engine(Session))
     task = asyncio.create_task(module.cleanup_expired_rate_limit_buckets())
     await asyncio.wait_for(entered.wait(), timeout=1)
     task.cancel()
@@ -119,7 +129,7 @@ async def test_cleanup_rejects_invalid_batch_without_opening_session(
     def unexpected() -> Iterator[None]:
         raise AssertionError("DB must not be opened")
 
-    monkeypatch.setattr(module.db_session, "async_session_factory", unexpected)
+    monkeypatch.setattr(module.db_session, "engine", _Engine(unexpected))
     with pytest.raises(ValueError):
         await module.cleanup_expired_rate_limit_buckets(batch_size=0)
 
@@ -134,8 +144,7 @@ async def test_connection_creation_error_recovers_on_next_tick_and_stops_cleanly
     recovered = asyncio.Event()
 
     class Result:
-        def all(self) -> list[tuple[()]]:
-            return []
+        rowcount = 0
 
     class Session:
         async def __aenter__(self) -> Session:
@@ -155,7 +164,7 @@ async def test_connection_creation_error_recovers_on_next_tick_and_stops_cleanly
         async def commit(self) -> None:
             pass
 
-    monkeypatch.setattr(module.db_session, "async_session_factory", Session)
+    monkeypatch.setattr(module.db_session, "engine", _Engine(Session))
     worker = module.RateLimitBucketCleanup(interval_seconds=0.001, timeout_seconds=0.1)
     worker.start()
     try:

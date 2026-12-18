@@ -22,7 +22,7 @@ import hmac
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
-from typing import Any
+from typing import Any, Literal
 
 from kortravelcommon.ops.action_handler import ActionAccess
 from kortravelcommon.ops.action_store import ActionRecord, ActionStore, params_need_operator
@@ -503,6 +503,57 @@ async def requery(
         request_id=request_id,
     )
     return resolved, observed
+
+
+def resolve_targets(caller: ActionAccess) -> dict[str, str]:
+    """운영자 확정·이력 조회에서 이 주체가 볼 수 있는 동작 → 대상 kind(현재 권한 기준)."""
+    return {name: ACTIONS[name].target_kind for name in caller.visible(ACTIONS)}
+
+
+async def resolve_by_operator(
+    caller: ActionAccess,
+    key: str,
+    *,
+    resolution: Literal["applied", "not_applied"],
+    reason: str,
+    original_actor: str | None,
+    request_id: str | None,
+) -> tuple[str, ActionRecord | None]:
+    """결과 미상(`unknown`) 동작을 운영자가 대상 상태를 확인해 확정한다(common `ActionStore.resolve_by_operator`).
+
+    감사 행은 (원래 요청자, 동작 ID)로 찾고 해소자는 호출자다. 그 동작을 지금 실행할 수 있는 주체만 확정한다
+    (`resolve_targets`). 사유는 PinVi 가림기로 먼저 가린다(common도 기본 가림을 다시 건다)."""
+    targets = resolve_targets(caller)
+    if not targets:
+        return "not_found", None
+    return await store().resolve_by_operator(
+        original_actor or caller.actor,
+        key,
+        resolver=caller.actor,
+        resolution=resolution,
+        reason=OPS_REDACTOR.redact_text(reason),
+        targets=targets,
+        request_id=request_id,
+    )
+
+
+async def history(
+    caller: ActionAccess,
+    target_kind: str,
+    target_id: str,
+    *,
+    limit: int,
+    before: tuple[str, int] | None,
+) -> tuple[list[ActionRecord], tuple[str, int] | None]:
+    """대상 하나의 감사 이력(최신 순). 이 주체가 지금 실행할 수 있는 동작만 보인다."""
+    allowed = frozenset(
+        name for name, kind in resolve_targets(caller).items() if kind == target_kind
+    )
+    if not allowed:
+        return [], None
+    return await store().list_for_target(
+        target_kind, target_id, allowed_actions=allowed, limit=limit, before=before
+    )
 
 
 def redacted_body(req: OpsActionRequest) -> dict[str, Any]:

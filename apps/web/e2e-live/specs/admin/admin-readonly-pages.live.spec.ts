@@ -141,7 +141,7 @@ test.describe('ADM read-only pages', () => {
     test.skip(!isMobileProject(), 'drawer is below lg only');
     await page.goto('/admin/users');
     await expect(page.locator(ADMIN_SHELL.rail)).toBeHidden();
-    await expect(page.locator(ADMIN_SHELL.title)).toHaveText('Pinvi 운영 - 사용자');
+    await expect(page.locator(ADMIN_SHELL.title)).toHaveText('사용자·권한 - 사용자');
     expect((await page.locator(ADMIN_SHELL.header).boundingBox())?.height ?? 0).toBeLessThanOrEqual(56);
     await page.locator(ADMIN_SHELL.menuButton).click();
     const drawer = page.getByRole('dialog');

@@ -7,11 +7,11 @@ import { Button } from '@/components/admin/ui/button';
 import { Input } from '@/components/admin/ui/input';
 import { NativeSelect } from '@/components/admin/ui/native-select';
 import { NativeSelectOption } from '@/components/admin/ui/native-select-option';
+import { isAdmin, useAdminIdentity } from '@/lib/admin-identity';
 import {
   ApiClient,
   ApiError,
   adminApi,
-  authApi,
   queryKeys,
   type AdminProviderImportJobListParams,
   type AdminProviderSyncListParams,
@@ -182,12 +182,8 @@ function useAdminProviderSyncPageModel() {
   >({});
   const [reconciliationJobIds, setReconciliationJobIds] = useState<string[]>([]);
 
-  const meQuery = useQuery({
-    queryKey: queryKeys.admin.me(),
-    queryFn: () => authApi(apiClient).me(),
-    staleTime: 60_000,
-  });
-  const canCancel = meQuery.data?.roles.includes('admin') ?? false;
+  const { roles } = useAdminIdentity(apiClient);
+  const canCancel = isAdmin(roles);
 
   const providerParams = useMemo<AdminProviderSyncListParams>(
     () => ({
@@ -575,7 +571,7 @@ function AdminProviderSyncPageView0({ viewModel }: { viewModel: AdminProviderSyn
   } = viewModel;
   return (
     <AdminPage
-      title="Provider sync"
+      title="공급원 동기화"
       description="kor-travel-map provider/dataset 수집 상태와 import job 실행 이력"
       actions={
         <button

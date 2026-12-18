@@ -28,17 +28,11 @@ from app.models.audit import AdminAuditLog, LocationAuditOutbox
 from app.models.email_queue import EmailQueue
 from app.models.oauth_identity import OAuthLoginState, OAuthMobileExchange, UserOAuthIdentity
 from app.models.session import UserSession
-from app.models.telegram_outbox import TelegramNotificationOutbox
 from app.models.user import User
 from app.models.user_email_verification import UserEmailVerification
-from app.schemas.admin import (
-    AdminDagsterJobSummary,
-    AdminDagsterRepositorySummary,
-    AdminDagsterRunSummary,
-    AdminDagsterScheduleSummary,
-)
 from app.services import admin_etl as admin_etl_service
 from app.services.location_audit import append_location_log
+from tests.integration._ops_outbox import seed_outbox_row
 
 pytestmark = pytest.mark.asyncio
 
@@ -123,47 +117,25 @@ async def _seed_email_queue(session_factory: Any) -> None:
 
 async def _seed_telegram_outbox(session_factory: Any) -> None:
     now = datetime.now(UTC)
+    rows: list[dict[str, Any]] = [
+        {"status": "pending", "scheduled_at": now - timedelta(minutes=20)},
+        {"status": "pending", "attempts": 1, "scheduled_at": now + timedelta(minutes=5)},
+        {"status": "failed", "attempts": 5, "scheduled_at": now - timedelta(hours=1)},
+        {"status": "skipped", "attempts": 1, "scheduled_at": now - timedelta(hours=1)},
+    ]
     async with session_factory() as db:
-        db.add_all(
-            [
-                TelegramNotificationOutbox(
-                    category="trip_created",
-                    payload={"user_id": str(uuid.uuid4()), "text": "due"},
-                    status="pending",
-                    attempts=0,
-                    scheduled_at=now - timedelta(minutes=20),
-                ),
-                TelegramNotificationOutbox(
-                    category="trip_created",
-                    payload={"user_id": str(uuid.uuid4()), "text": "backoff"},
-                    status="pending",
-                    attempts=1,
-                    scheduled_at=now + timedelta(minutes=5),
-                ),
-                TelegramNotificationOutbox(
-                    category="trip_created",
-                    payload={"user_id": str(uuid.uuid4()), "text": "failed"},
-                    status="failed",
-                    attempts=5,
-                    last_error="provider down",
-                    scheduled_at=now - timedelta(hours=1),
-                ),
-                TelegramNotificationOutbox(
-                    category="trip_created",
-                    payload={"user_id": str(uuid.uuid4()), "text": "skipped"},
-                    status="skipped",
-                    attempts=1,
-                    scheduled_at=now - timedelta(hours=1),
-                ),
-                TelegramNotificationOutbox(
-                    category="companion_invited",
-                    payload={"user_id": str(uuid.uuid4()), "text": "sent"},
-                    status="sent",
-                    attempts=1,
-                    sent_at=now - timedelta(minutes=5),
-                    scheduled_at=now - timedelta(minutes=10),
-                ),
-            ]
+        for row in rows:
+            await seed_outbox_row(
+                db, category="trip_created", recipient=f"user:{uuid.uuid4()}", **row
+            )
+        await seed_outbox_row(
+            db,
+            category="companion_invited",
+            recipient=f"user:{uuid.uuid4()}",
+            status="sent",
+            attempts=1,
+            scheduled_at=now - timedelta(minutes=10),
+            sent_at=now - timedelta(minutes=5),
         )
         await db.commit()
 
@@ -829,57 +801,21 @@ class _PolicyOpsClient(_FakeOpsClient):
         return data
 
 
-async def test_admin_etl_summary_combines_pinvi_registry_and_upstream_ops(
+def _panel(panels: list[dict[str, Any]], key: str) -> dict[str, Any]:
+    return next(panel for panel in panels if panel["key"] == key)
+
+
+def _metric(panel: dict[str, Any], key: str) -> Any:
+    return next(metric["value"] for metric in panel["metrics"] if metric["key"] == key)
+
+
+async def test_admin_etl_summary_and_pinvi_panels(
     client: Any,
     session_factory: Any,
     auth_cookies: Any,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    async def fake_probe() -> admin_etl_service._PinviDagsterProbeResult:
-        return admin_etl_service._PinviDagsterProbeResult(
-            status="ok",
-            message="Dagster server_info/live snapshot 정상",
-            latency_ms=11,
-            checked_at=datetime.now(UTC),
-            dagster_version="1.13.11",
-            dagster_webserver_version="1.13.11",
-            dagster_graphql_version="1.13.11",
-            repositories=[
-                AdminDagsterRepositorySummary(
-                    name="__repository__",
-                    location_name="pinvi.etl.definitions",
-                    jobs=[
-                        AdminDagsterJobSummary(name="kasi_special_days_job"),
-                        AdminDagsterJobSummary(name="pinvi_outbox_watch_job"),
-                    ],
-                    schedules=[
-                        AdminDagsterScheduleSummary(
-                            name="pinvi_outbox_watch_schedule",
-                            job_name="pinvi_outbox_watch_job",
-                            cron_schedule="*/15 * * * *",
-                            execution_timezone="Asia/Seoul",
-                            status="RUNNING",
-                        )
-                    ],
-                    sensors=[],
-                    asset_count=5,
-                    asset_groups=["pinvi_email", "pinvi_kasi"],
-                )
-            ],
-            recent_runs=[
-                AdminDagsterRunSummary(
-                    run_id="pinvi-run-1",
-                    status="SUCCESS",
-                    job_name="pinvi_outbox_watch_job",
-                    start_time=1781190000.0,
-                    end_time=1781190010.0,
-                    update_time=1781190010.0,
-                    tags={},
-                )
-            ],
-        )
-
-    monkeypatch.setattr(admin_etl_service, "_probe_pinvi_dagster", fake_probe)
+    """Map 요약은 `/admin/ops/pinvi/etl-summary`, PinVi outbox·보존 요약은 공용 `{ops}/panels`."""
     monkeypatch.setattr(
         etl_router, "build_admin_etl_summary", admin_etl_service.build_admin_etl_summary
     )
@@ -901,76 +837,65 @@ async def test_admin_etl_summary_combines_pinvi_registry_and_upstream_ops(
     assert resp.status_code == 200, resp.text
     assert "localhost" not in resp.text
     data = resp.json()["data"]
-    assert data["pinvi"]["status"] == "ok"
-    assert data["pinvi"]["dagster_version"] == "1.13.11"
-    assert data["pinvi"]["repository_count"] == 1
-    assert data["pinvi"]["job_count"] == 2
-    assert data["pinvi"]["asset_count"] == 5
-    assert data["pinvi"]["schedule_count"] == 1
-    assert data["pinvi"]["repositories"][0]["location_name"] == "pinvi.etl.definitions"
-    assert data["pinvi"]["repositories"][0]["schedules"][0]["job_name"] == "pinvi_outbox_watch_job"
-    assert data["pinvi"]["repositories"][0]["schedules"][0]["execution_timezone"] == "Asia/Seoul"
-    assert data["pinvi"]["recent_runs"][0]["job_name"] == "pinvi_outbox_watch_job"
-    assert data["pinvi"]["recent_runs"][0]["tags"] == {}
-    assert {job["name"] for job in data["pinvi"]["jobs"]} == {
-        "kasi_special_days_job",
-        "pinvi_outbox_watch_job",
-        "pinvi_telegram_notification_planner_job",
-        "pinvi_pii_retention_job",
-        "pinvi_location_log_archive_job",
-        "pinvi_weather_retention_horizon_job",
-    }
-    assert data["pinvi"]["email_outbox"]["pending_due"] == 1
-    assert data["pinvi"]["email_outbox"]["pending_backoff"] == 1
-    assert data["pinvi"]["email_outbox"]["stuck_pending"] == 1
-    assert data["pinvi"]["email_outbox"]["retry_exhausted"] == 1
-    assert data["pinvi"]["telegram_outbox"]["pending_due"] == 1
-    assert data["pinvi"]["telegram_outbox"]["pending_backoff"] == 1
-    assert data["pinvi"]["telegram_outbox"]["stuck_pending"] == 1
-    assert data["pinvi"]["telegram_outbox"]["sent"] == 1
-    assert data["pinvi"]["telegram_outbox"]["skipped"] == 1
-    assert data["pinvi"]["telegram_outbox"]["retry_exhausted"] == 1
-    trip_created_stats = next(
-        item
-        for item in data["pinvi"]["telegram_outbox"]["category_stats"]
-        if item["category"] == "trip_created"
-    )
-    assert trip_created_stats["total"] == 4
-    assert trip_created_stats["retry_exhausted"] == 1
-    assert trip_created_stats["retry_exhausted_rate"] == pytest.approx(0.25, abs=0.0001)
-    assert data["pinvi"]["pii_retention"]["dry_run"] is True
-    assert data["pinvi"]["pii_retention"]["deleted_user_pii_candidates"] == 1
-    assert data["pinvi"]["pii_retention"]["deleted_user_oauth_identity_candidates"] == 1
-    assert data["pinvi"]["pii_retention"]["excluded_privileged_deleted_users"] == 1
-    assert data["pinvi"]["pii_retention"]["expired_signup_verifications"] == 1
-    assert data["pinvi"]["pii_retention"]["expired_password_reset_tokens"] == 1
-    assert data["pinvi"]["pii_retention"]["old_revoked_sessions"] == 1
-    assert data["pinvi"]["pii_retention"]["old_expired_sessions"] == 1
-    assert data["pinvi"]["pii_retention"]["expired_oauth_login_states"] == 1
-    assert data["pinvi"]["pii_retention"]["expired_mobile_oauth_exchanges"] == 1
-    assert data["pinvi"]["pii_retention"]["total_candidates"] == 8
-    assert data["pinvi"]["audit_retention"]["policy"] == "append_only_cold_storage"
-    assert data["pinvi"]["audit_retention"]["audit_retention_days"] == 90
-    assert data["pinvi"]["audit_retention"]["admin_audit_pii_over_retention"] == 1
-    assert data["pinvi"]["location_log_archive"]["dry_run"] is True
-    assert data["pinvi"]["location_log_archive"]["total_candidates"] == 1
-    assert data["pinvi"]["location_log_archive"]["active_rows_after_cutoff"] == 1
-    assert data["pinvi"]["location_log_archive"]["chain_bridge_required"] is True
-    assert data["pinvi"]["location_log_archive"]["bridge_anchor_matches"] is True
-    assert data["pinvi"]["location_log_archive"]["pending_outbox_total"] == 1
-    assert data["pinvi"]["location_log_archive"]["pending_outbox_before_cutoff"] == 0
-    assert data["pinvi"]["location_log_archive"]["archive_blocked_by_pending_outbox"] is False
-    assert data["pinvi"]["location_log_archive"]["purpose_stats"] == [
-        {"purpose": "nearby_attractions", "total": 1}
+    assert "pinvi" not in data
+    panels_resp = await client.get("/admin/ops/panels", cookies=auth_cookies(str(admin_id)))
+    assert panels_resp.status_code == 200, panels_resp.text
+    assert panels_resp.headers["cache-control"] == "no-store"
+    panels = panels_resp.json()["data"]["items"]
+    assert [panel["key"] for panel in panels] == [
+        "email_outbox",
+        "telegram_outbox",
+        "pii_retention",
+        "audit_retention",
+        "location_log_archive",
     ]
+    email = _panel(panels, "email_outbox")
+    assert email["state"] == "warning"
+    assert _metric(email, "pending_due") == 1
+    assert _metric(email, "pending_backoff") == 1
+    assert _metric(email, "stuck_pending") == 1
+    assert _metric(email, "retry_exhausted") == 1
     verify_stats = next(
-        item
-        for item in data["pinvi"]["email_outbox"]["template_stats"]
-        if item["template"] == "verify_email"
+        item for item in email["details"]["template_stats"] if item["template"] == "verify_email"
     )
     assert verify_stats["total"] == 3
     assert verify_stats["failure_count"] == 1
     assert verify_stats["failure_rate"] == pytest.approx(1 / 3, abs=0.0001)
+    telegram = _panel(panels, "telegram_outbox")
+    assert _metric(telegram, "pending_due") == 1
+    assert _metric(telegram, "pending_backoff") == 1
+    assert _metric(telegram, "stuck_pending") == 1
+    assert _metric(telegram, "sent") == 1
+    assert _metric(telegram, "skipped") == 1
+    assert _metric(telegram, "retry_exhausted") == 1
+    trip_created_stats = next(
+        item for item in telegram["details"]["category_stats"] if item["category"] == "trip_created"
+    )
+    assert trip_created_stats["total"] == 4
+    assert trip_created_stats["retry_exhausted"] == 1
+    assert trip_created_stats["retry_exhausted_rate"] == pytest.approx(0.25, abs=0.0001)
+    pii = _panel(panels, "pii_retention")
+    assert pii["details"]["dry_run"] is True
+    assert pii["details"]["deleted_user_oauth_identity_candidates"] == 1
+    assert _metric(pii, "deleted_user_pii_candidates") == 1
+    assert _metric(pii, "excluded_privileged_deleted_users") == 1
+    assert _metric(pii, "tokens") == 2
+    assert _metric(pii, "sessions") == 2
+    assert _metric(pii, "oauth") == 2
+    assert _metric(pii, "total_candidates") == 8
+    audit = _panel(panels, "audit_retention")
+    assert _metric(audit, "audit_retention_days") == 90
+    assert _metric(audit, "admin_audit_pii_over_retention") == 1
+    assert any("append_only_cold_storage" in note for note in audit["notes"])
+    archive = _panel(panels, "location_log_archive")
+    assert archive["state"] == "ok"
+    assert _metric(archive, "total_candidates") == 1
+    assert _metric(archive, "active_rows_after_cutoff") == 1
+    assert _metric(archive, "pending_outbox_total") == 1
+    assert _metric(archive, "pending_outbox_before_cutoff") == 0
+    assert any("chain bridge 일치" in note for note in archive["notes"])
+    assert any("archive blocked no" in note for note in archive["notes"])
+    assert archive["details"]["purpose_stats"] == [{"purpose": "nearby_attractions", "total": 1}]
     assert data["kor_travel_map"]["dagster_status"] == "ok"
     assert data["kor_travel_map"]["schedule_count"] == 2
     assert data["kor_travel_map"]["repository_count"] is None
@@ -1006,15 +931,6 @@ async def test_admin_etl_summary_degrades_when_upstream_ops_is_unavailable(
     auth_cookies: Any,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    async def fake_probe() -> admin_etl_service._PinviDagsterProbeResult:
-        return admin_etl_service._PinviDagsterProbeResult(
-            status="ok",
-            message="Dagster server_info/live snapshot 정상",
-            latency_ms=11,
-            checked_at=datetime.now(UTC),
-        )
-
-    monkeypatch.setattr(admin_etl_service, "_probe_pinvi_dagster", fake_probe)
     monkeypatch.setattr(
         etl_router, "build_admin_etl_summary", admin_etl_service.build_admin_etl_summary
     )
@@ -1030,7 +946,6 @@ async def test_admin_etl_summary_degrades_when_upstream_ops_is_unavailable(
 
     assert resp.status_code == 200, resp.text
     data = resp.json()["data"]
-    assert data["pinvi"]["status"] == "ok"
     assert data["kor_travel_map"]["status"] == "down"
     assert data["kor_travel_map"]["dagster_status"] == "unavailable"
     assert len(data["kor_travel_map"]["errors"]) >= 1
