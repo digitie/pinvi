@@ -168,7 +168,7 @@ const sortSpecs = [
     columns: ['to_email', 'template', 'status', 'attempts', 'scheduled'],
   },
   { route: '/admin/audit', heading: '감사 로그', columns: ['log_id', 'action', 'occurred_at'] },
-  // /admin/backup은 공용 BackupHistoryTable(서버 최신순, 열 정렬 없음)이라 정렬 case가 없다.
+  // /admin/backup 공용 BackupHistoryTable의 열 정렬(admin-table-sort-*)은 mocked e2e(admin-backup.e2e.ts)가 본다.
   {
     route: '/admin/mcp-tokens',
     heading: 'MCP 토큰',

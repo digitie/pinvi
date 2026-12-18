@@ -7,7 +7,13 @@ import {
   createSyncRestoreBridge,
   toCommonRestorePlan,
 } from '@/lib/admin/backupRestoreBridge';
-import { BackupHistoryTable, RestoreSwapDialog } from '@kor-travel/ui/backup-restore';
+import {
+  BACKUP_STATE_LABELS,
+  BackupHistoryTable,
+  RestoreSwapDialog,
+  type BackupExtraColumn,
+  type BackupHeaderLabels,
+} from '@kor-travel/ui/backup-restore';
 import type {
   BackupRecord,
   RestoreExecuteRequest,
@@ -46,6 +52,41 @@ const noRestoreRun: (runId: string) => Promise<RestoreRun> = noRestoreTarget;
 function recordFilename(record: BackupRecord) {
   return record.labels.filename ?? `${record.backup_id}.dump`;
 }
+
+/** 크기는 예전 PinVi 표기(1024 단위 B·KB·MB·GB, 소수 한 자리)를 지킨다(common 기본은 KiB·천 단위 쉼표). */
+function formatSize(value: number | null | undefined) {
+  if (value == null || !Number.isFinite(value)) return '없음';
+  if (value < 1024) return `${value} B`;
+  if (value < 1024 * 1024) return `${(value / 1024).toFixed(1)} KB`;
+  if (value < 1024 * 1024 * 1024) return `${(value / 1024 / 1024).toFixed(1)} MB`;
+  return `${(value / 1024 / 1024 / 1024).toFixed(1)} GB`;
+}
+
+// common consumers §13(PinVi): 파일 이름은 앱 전용 열(칸 안 testid를 e2e가 찾는다), 나머지는 표준 열.
+const backupColumns = ['filename', 'created_at', 'size', 'state', 'sha256'] as const;
+const backupExtraColumns: readonly BackupExtraColumn<BackupRecord>[] = [
+  {
+    id: 'filename',
+    header: '파일',
+    cell: (record) => (
+      <span className="font-mono text-xs" data-testid="admin-backup-filename">
+        {recordFilename(record)}
+      </span>
+    ),
+    sortValue: recordFilename,
+  },
+];
+const backupHeaderLabels: BackupHeaderLabels = {
+  created_at: '생성',
+  sha256: 'sha256',
+  actions: 'restore',
+};
+const backupRowTestId = (record: BackupRecord) => `admin-backup-row-${recordFilename(record)}`;
+const backupSortTestId = (key: string) => `admin-table-sort-${key === 'state' ? 'status' : key}`;
+const stateFilterOptions = (['verified', 'available', 'unreadable'] as const).map((state) => ({
+  value: state,
+  label: BACKUP_STATE_LABELS[state]?.label ?? state,
+}));
 
 /* Hallmark · component: data-table + dialog(admin, destructive) · design-system: common ui
  * 이력 표와 복원 대화는 공용 `@kor-travel/ui/backup-restore`가 그린다(common backup-restore §8·§9).
@@ -138,9 +179,6 @@ export default function AdminBackupPage() {
 
   const renderActions = (record: BackupRecord) => (
     <span className="inline-flex items-center justify-end gap-2">
-      <span className="font-mono text-xs text-muted" data-testid="admin-backup-filename">
-        {recordFilename(record)}
-      </span>
       <button
         type="button"
         onClick={() => setRestoreRecord(record)}
@@ -241,9 +279,11 @@ export default function AdminBackupPage() {
               data-testid="admin-backup-status-filter"
             >
               <option value="all">전체</option>
-              <option value="verified">verified</option>
-              <option value="available">available</option>
-              <option value="unreadable">unreadable</option>
+              {stateFilterOptions.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
             </select>
           </label>
           <p className="self-end pb-2 text-sm text-muted" data-testid="admin-backup-visible-count">
@@ -255,10 +295,18 @@ export default function AdminBackupPage() {
           // 신선도는 거르지 않은 전체 목록으로 판정한다(필터로 최신 백업이 빠져도 경고가 틀리지 않는다).
           freshnessItems={recordsQuery.isSuccess ? records : null}
           expectedIntervalHours={expectedIntervalHours}
-          showBackupId
+          columns={backupColumns}
+          extraColumns={backupExtraColumns}
+          headerLabels={backupHeaderLabels}
+          getRowTestId={backupRowTestId}
+          containerTestId="admin-table-scroll"
+          sortButtonTestId={backupSortTestId}
+          caption="백업 snapshot 목록"
+          placeholder="없음"
           sortable
           renderActions={renderActions}
           formatTime={formatDateTime}
+          formatSize={formatSize}
           isLoading={recordsQuery.isLoading}
           error={listError ? '백업 이력을 불러오지 못했습니다.' : undefined}
           emptyText={

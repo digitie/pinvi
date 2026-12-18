@@ -10,12 +10,12 @@ import { validateForm } from '@pinvi/domain';
 import { LoginRequestSchema } from '@pinvi/schemas';
 import { useQueryClient } from '@tanstack/react-query';
 import { useSearchParams } from 'next/navigation';
+import { canEnterAdmin, parsePinviAdminIdentity } from '@/lib/admin-identity';
 import { Suspense } from 'react';
 
 const apiClient = new ApiClient({
   baseUrl: process.env.NEXT_PUBLIC_PINVI_API_URL ?? 'http://localhost:12801',
 });
-const ADMIN_ROLES = new Set(['admin', 'operator', 'cpo']);
 
 export default function AdminLoginPage() {
   return (
@@ -44,7 +44,7 @@ function AdminLoginForm() {
     const auth = authApi(apiClient);
     try {
       const user = await auth.login(result.data);
-      if (!user.roles.some((role) => ADMIN_ROLES.has(role))) {
+      if (!canEnterAdmin(parsePinviAdminIdentity(user))) {
         await auth.logout().catch(() => undefined);
         queryClient.clear();
         return { ok: false, reason: 'forbidden' };

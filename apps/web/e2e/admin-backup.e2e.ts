@@ -171,7 +171,21 @@ test('Admin backup page가 공용 이력 표, 필터, 수동 trigger, restore �
   await expect(page.locator('[data-slot="backup-history"]')).toBeVisible();
   await expect(page.getByTestId('admin-backup-filename')).toHaveCount(2);
   await expect(page.getByTestId('admin-backup-visible-count')).toContainText('2 / 2');
-  await expect(page.getByTestId('backup-row-pinvi-app-20260606-001500')).toContainText('검증됨');
+  // common consumers §13: 행 testid는 파일 이름, 크기는 예전 PinVi 표기(KB·MB 소수 한 자리).
+  const verifiedRow = page.getByTestId('admin-backup-row-pinvi-app-20260606-001500.dump');
+  await expect(verifiedRow).toContainText('검증됨');
+  await expect(verifiedRow).toContainText('1.0 MB');
+  await expect(page.getByTestId('admin-table-scroll')).toBeVisible();
+  // 처음 정렬은 생성 시각 내림차순 — 파일 이름 머리글을 누르면 오름차순으로 바뀐다.
+  await expect(page.getByTestId('admin-backup-filename').first()).toContainText(
+    'pinvi-app-20260606-003000.dump',
+  );
+  await page.getByTestId('admin-table-sort-filename').click();
+  await expect(page.getByTestId('admin-backup-filename').first()).toContainText(
+    'pinvi-app-20260606-001500.dump',
+  );
+  await page.getByTestId('admin-table-sort-created_at').click();
+  await expect(page.getByTestId('admin-table-sort-status')).toBeVisible();
 
   await page.getByTestId('admin-backup-search').fill('001500');
   await expect(page.getByTestId('admin-backup-filename')).toHaveCount(1);

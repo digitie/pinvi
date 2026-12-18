@@ -16,7 +16,7 @@ from types import ModuleType
 
 from kortravelcommon.ops.events import LedgerConfig
 from kortravelcommon.ops.outbox import outbox_upgrade_sql
-from kortravelcommon.ops.store import store_patch_sql
+from kortravelcommon.ops.store import store_patch_downgrade_sql, store_patch_sql
 
 from app.core.ops_console import NAMESPACE_KEY, SCHEMA
 
@@ -134,9 +134,28 @@ def test_migration_0116_runtime_grant_is_common_operator_columns() -> None:
     )
 
 
+def test_migration_0116_frozen_downgrade_matches_common() -> None:
+    """0116 downgrade는 설치된 common의 `store_patch_downgrade_sql` 출력을 그대로 얼린다.
+
+    실행 시 생성기를 부르지 않는다(적용된 migration 동결). 어긋나면 common이 역연산을 바꾼 것이므로
+    동결 SQL을 고치지 말고 원인을 본다. 첫 두 문장이 운영자 확정 행이 있으면 55000으로 거절한다.
+    """
+    cfg = LedgerConfig(namespace_key=NAMESPACE_KEY, schema=SCHEMA)
+    downgrade = _migration_0116().DOWNGRADE_SQL
+    assert list(downgrade) == store_patch_downgrade_sql(cfg)
+    assert downgrade[0] == f"LOCK TABLE {SCHEMA}.ops_action IN ACCESS EXCLUSIVE MODE"
+    assert "resolved_by = 'operator'" in downgrade[1]
+    assert "object_not_in_prerequisite_state" in downgrade[1]
+    assert not any("NOT VALID" in statement for statement in downgrade)
+    for statement in downgrade:
+        # `op.execute(str)`는 `text()`라 `:name`을 bind로 읽는다.
+        assert not re.search(r"(?<![:\w]):[A-Za-z_]", statement), statement[:120]
+
+
 def test_migration_0116_downgrade_restores_0113_guard() -> None:
     guard_0113 = next(s for s in _migration_0113()._STORE_PATCH_SQL if "ops_action_guard()" in s)
-    assert _migration_0116().DOWNGRADE_SQL[0] == guard_0113
+    guards = [s for s in _migration_0116().DOWNGRADE_SQL if "ops_action_guard()" in s]
+    assert guards == [guard_0113]
 
 
 def test_repair_grants_match_migration_0113_runtime_grants() -> None:

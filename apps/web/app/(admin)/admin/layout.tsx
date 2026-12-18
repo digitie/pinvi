@@ -1,6 +1,13 @@
 'use client';
 
-import { OPS_ROUTES, OPS_GROUPS, opsItem, canReadOps } from '@/lib/admin-ops-menu';
+import { OPS_ROUTES, OPS_GROUPS, opsItem } from '@/lib/admin-ops-menu';
+import {
+  adminIdentityQuery,
+  canEnterAdmin,
+  canReadOps,
+  parsePinviAdminIdentity,
+  useAdminIdentity,
+} from '@/lib/admin-identity';
 import { ADMIN_MAIN_CONTENT_ID } from '@/components/admin/admin-shell-parts';
 import { AdminQueryProvider } from '@/components/admin/AdminQueryProvider';
 import {
@@ -12,10 +19,11 @@ import {
   type AppMenuLinkProps,
 } from '@kor-travel/ui';
 import { AdminIdentity, adminIdentityRoles } from '@kor-travel/ui/admin-identity';
+import { AdminRolesNotice } from '@kor-travel/ui/admin-roles-notice';
 import { buildAdminMenu, type AdminSystemMenuItem } from '@kor-travel/ui/admin-menu';
 import { AdminBrandLink, AdminLogoutButton } from '@kor-travel/ui/admin-shell';
-import { ApiClient, ApiError, authApi, queryKeys } from '@pinvi/api-client';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { ApiClient, ApiError, authApi } from '@pinvi/api-client';
+import { useQueryClient } from '@tanstack/react-query';
 import {
   Archive,
   Ban,
@@ -65,7 +73,7 @@ interface NavItem {
 
 /**
  * 공통 관리자 메뉴 규칙(kor-travel-common `docs/standards/admin-console.md` AC-1~AC-5)의 PinVi 구성.
- * 홈(이름 없음) → 앱 도메인 그룹 → 수집 파이프라인 → 모니터링 → 앱 확장 칸 → 시스템 순이며
+ * 홈(이름 없음) → 앱 도메인 그룹 → 수집 파이프라인 → 모니터링 → 앱 전용 링크 그룹 → 시스템 순이며
  * `buildAdminMenu`가 순서를 맞춘다. 라벨은 한국어(고유명사 POI·Feature·MCP·Grafana만 영어)이고 href는 그대로다.
  */
 const HOME_ITEMS: NavItem[] = [{ href: '/admin', label: '대시보드', icon: LayoutDashboard }];
@@ -155,9 +163,12 @@ function adminMenu(withOps: boolean): AppMenuGroup[] {
 
 const MENU_WITHOUT_OPS = adminMenu(false);
 const MENU_WITH_OPS = adminMenu(true);
+/** 역할 응답 형식 오류(AC-17)일 때는 홈만 남기고 다른 메뉴는 숨긴다. */
+const MENU_HOME_ONLY = MENU_WITHOUT_OPS.filter((group) =>
+  group.items.every((item) => item.href === '/admin'),
+);
 /** PinVi 고유 역할 라벨. `user`는 관리자 화면 역할이 아니라 표시하지 않는다(AC-11). */
 const PINVI_ROLE_LABELS = { cpo: '개인정보 보호책임자' };
-const ADMIN_ROLES = new Set(['admin', 'operator', 'cpo']);
 /** 접힘 상태 저장 키. 공통 셸이 기존 "1"/"0" 저장값을 그대로 읽고 같은 형식으로 쓴다. */
 const SIDEBAR_COLLAPSED_STORAGE_KEY = 'pinvi.admin.sidebar.collapsed';
 const ADMIN_AREA_FALLBACK = 'Pinvi 관리';
@@ -240,18 +251,20 @@ function useAdminGuardModel({ children }: { children: ReactNode }) {
   // login 페이지 자체는 가드 적용 X (무한 redirect 방지)
   const isLoginPage = pathname === '/admin/login';
 
-  const meQuery = useQuery({
-    queryKey: queryKeys.admin.me(),
-    queryFn: () => authApi(apiClient).me(),
+  // 역할은 응답을 직접 읽지 않고 공용 해석(useAdminRoles + hasAdminRole, AC-17)으로 정한다.
+  const { query: meQuery, identity: me, roles } = useAdminIdentity(apiClient, {
     enabled: !isLoginPage,
-    retry: false,
-    staleTime: 60_000,
   });
+  const rolesMalformed = roles.status === 'malformed';
+  const hasAdmin = me ? canEnterAdmin(roles) : false;
 
-  const me = meQuery.data ?? null;
-  const hasAdmin = me ? me.roles.some((r) => ADMIN_ROLES.has(r)) : false;
-
-  const destination = adminLoginDestination(isLoginPage, meQuery, Boolean(me), hasAdmin);
+  // 역할 형식 오류는 접근 거부(로그인 화면)로 보내지 않고 셸 안에서 안내한다.
+  const destination = adminLoginDestination(
+    isLoginPage,
+    meQuery,
+    Boolean(me),
+    hasAdmin || rolesMalformed,
+  );
   if (destination) redirect(destination);
 
   async function logout() {
@@ -278,7 +291,7 @@ function useAdminGuardModel({ children }: { children: ReactNode }) {
   if (meQuery.isError) {
     return { renderBranch: 'render2' as const, meQuery };
   }
-  if (!me || !hasAdmin) return { renderBranch: 'render3' as const };
+  if (!me || !(hasAdmin || rolesMalformed)) return { renderBranch: 'render3' as const };
 
   return {
     renderBranch: 'render4' as const,
@@ -287,6 +300,10 @@ function useAdminGuardModel({ children }: { children: ReactNode }) {
     logout,
     logoutError,
     me,
+    roles,
+    rolesMalformed,
+    refetchMe: () => void meQuery.refetch(),
+    refetchingMe: meQuery.isFetching,
     pathname,
   };
 }
@@ -323,24 +340,33 @@ type AdminGuardView4Model = Extract<
   { renderBranch: 'render4' }
 >;
 function AdminGuardView4({ viewModel }: { viewModel: AdminGuardView4Model }) {
-  const { children, loggingOut, logout, logoutError, me, pathname } = viewModel;
+  const {
+    children,
+    loggingOut,
+    logout,
+    logoutError,
+    me,
+    roles,
+    rolesMalformed,
+    refetchMe,
+    refetchingMe,
+    pathname,
+  } = viewModel;
   const client = useQueryClient();
   const verify = useCallback(
     async (signal: AbortSignal) => {
       const current = await client.fetchQuery({
-        queryKey: queryKeys.admin.me(),
-        queryFn: () => authApi(apiClient).me(),
+        ...adminIdentityQuery(apiClient),
         staleTime: 0,
         retry: false,
       });
       signal.throwIfAborted();
-      return current && canReadOps(current.roles)
-        ? JSON.stringify([current.user_id, current.roles])
-        : null;
+      const parsed = parsePinviAdminIdentity(current);
+      return current && canReadOps(parsed) ? JSON.stringify([current.user_id, parsed.roles]) : null;
     },
     [client],
   );
-  const permitted = canReadOps(me.roles);
+  const permitted = !rolesMalformed && canReadOps(roles);
   const selected = opsItem(pathname);
   const navTitle = permitted && selected ? selected : adminNavTitle(pathname);
   // 공통 AdminShell(@kor-travel/ui 0.2.3): lg 이상은 좌측 rail(접힘 4rem), 미만은 상단 바 메뉴
@@ -365,7 +391,8 @@ function AdminGuardView4({ viewModel }: { viewModel: AdminGuardView4Model }) {
         <AdminRailFooter
           state={state}
           email={me.email}
-          roles={me.roles}
+          roles={roles.roles.filter((role) => role !== 'user')}
+          rolesStatus={roles.status === 'pending' ? undefined : roles.status}
           loggingOut={loggingOut}
           logout={logout}
           logoutError={logoutError}
@@ -373,7 +400,7 @@ function AdminGuardView4({ viewModel }: { viewModel: AdminGuardView4Model }) {
       )}
       menu={
         <AppMenu
-          groups={permitted ? MENU_WITH_OPS : MENU_WITHOUT_OPS}
+          groups={rolesMalformed ? MENU_HOME_ONLY : permitted ? MENU_WITH_OPS : MENU_WITHOUT_OPS}
           activeItemId={permitted ? selected?.id : undefined}
           selection="solid"
           pathname={pathname}
@@ -383,13 +410,21 @@ function AdminGuardView4({ viewModel }: { viewModel: AdminGuardView4Model }) {
         />
       }
     >
+      {/* 역할 응답 형식 오류(AC-17): 최소 권한 + 안내. 셸·로그아웃은 남기고 본문(쓰기 동작)은 그리지 않는다.
+          안내는 늘 두어(형식 오류가 아니면 아무것도 그리지 않는다) 다시 시도로 풀릴 때 초점을 본문으로 옮긴다. */}
+      <AdminRolesNotice
+        status={roles.status}
+        onRetry={refetchMe}
+        retrying={refetchingMe}
+        testId="admin-roles-notice"
+      />
       {permitted && pathname === '/admin' && <OpsHomeLink />}
-      {selected && !permitted ? (
+      {rolesMalformed ? null : selected && !permitted ? (
         <p role="alert">운영 콘솔 조회 권한이 없습니다.</p>
       ) : selected ? (
         <OpsSessionBoundary
           key={pathname}
-          scopeKey={JSON.stringify([me.user_id, me.roles])}
+          scopeKey={JSON.stringify([me.user_id, roles.roles])}
           verify={verify}
           subscribe={adminOpsSession.subscribe}
         >
@@ -424,13 +459,15 @@ function AdminRailFooter({
   state,
   email,
   roles,
+  rolesStatus,
   loggingOut,
   logout,
   logoutError,
 }: {
   state: AdminShellSlotState;
   email: string;
-  roles: string[];
+  roles: readonly string[];
+  rolesStatus?: 'ok' | 'partial' | 'malformed';
   loggingOut: boolean;
   logout: () => Promise<void>;
   logoutError: string | null;
@@ -444,10 +481,8 @@ function AdminRailFooter({
         testId="admin-me"
         collapsed={collapsed}
         email={email}
-        roles={adminIdentityRoles(
-          roles.filter((role) => role !== 'user'),
-          PINVI_ROLE_LABELS,
-        )}
+        roles={adminIdentityRoles(roles, PINVI_ROLE_LABELS)}
+        rolesStatus={rolesStatus}
       />
       <AdminLogoutButton
         collapsed={collapsed}
