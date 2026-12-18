@@ -390,16 +390,24 @@ async def _held_boundary_transaction(session_factory) -> AsyncIterator[None]:  #
     await _wait_until_quiescent(session_factory)
 
 
-# 두 finalize가 모두 audit 직렬화 lock을 기다리는 상태(경계 서비스가 replay 대기자로만 빼 주는 상태)인지.
-_WAITING_BOUNDARY_FINALIZERS = text(
-    "SELECT count(*) FROM pg_stat_activity AS activity "
-    "WHERE activity.datname = current_database() "
-    "AND activity.application_name = 'pinvi-cache-target-final-boundary' "
+# 경계 서비스가 replay 대기자로 빼 주는 세션(같은 이름, audit 직렬화 lock을 기다리는 중)인지.
+_IS_WAITING_FINALIZER = (
+    "(activity.application_name = 'pinvi-cache-target-final-boundary' "
     "AND activity.wait_event_type = 'Lock' "
     "AND EXISTS (SELECT 1 FROM pg_locks AS waiting_lock "
     "WHERE waiting_lock.pid = activity.pid AND waiting_lock.locktype = 'relation' "
     "AND waiting_lock.relation = 'app.ktm_cache_target_boundary_audits'::regclass "
-    "AND NOT waiting_lock.granted)"
+    "AND NOT waiting_lock.granted))"
+)
+_FINALIZE_RELEASE_STATE = text(
+    "SELECT "  # noqa: S608 — 이 모듈의 상수 조각만 붙인다(입력 없음).
+    f"(SELECT count(*) FROM pg_stat_activity AS activity WHERE {_IS_WAITING_FINALIZER} "
+    "AND activity.datname = current_database()), "
+    "(SELECT coalesce(array_agg(activity.pid::text || ':' || coalesce(activity.application_name, '') "
+    "|| ':' || coalesce(activity.state, '') || ':' || left(coalesce(activity.query, ''), 80)), '{}') "
+    "FROM pg_stat_activity AS activity WHERE activity.datname = current_database() "
+    "AND activity.pid <> pg_backend_pid() AND activity.pid <> :blocker "
+    f"AND activity.state <> 'idle' AND NOT {_IS_WAITING_FINALIZER})"
 )
 
 
@@ -410,9 +418,11 @@ async def _finalize_twice_serialized(session_factory, request):  # type: ignore[
     (`SET TRANSACTION`·`SET LOCAL application_name`) 사이에 있어 `idle in transaction`으로 세어진다.
     서비스는 lock을 기다리는 대기자만 빼 주므로(application_name만으로는 빼지 않는다) 부하가 큰 CI에서
     `database_not_quiescent`가 났다(#914 이후 통합 shard). 다른 이름의 세션이 같은 lock을 먼저 잡아
-    두 대기자를 줄 세운 뒤 놓으면 순서가 항상 같다.
+    두 대기자를 줄 세우고, 그 둘 말고 남은 non-idle 세션(앞 단계에서 막 닫힌 backend)이 빠진 뒤 놓는다.
+    10초 안에 빠지지 않으면 그 세션 목록과 함께 실패한다(새는 세션은 숨기지 않는다).
     """
     async with session_factory() as blocker:
+        blocker_pid = await blocker.scalar(text("SELECT pg_backend_pid()"))
         await blocker.execute(
             text("LOCK TABLE app.ktm_cache_target_boundary_audits IN SHARE ROW EXCLUSIVE MODE")
         )
@@ -429,17 +439,20 @@ async def _finalize_twice_serialized(session_factory, request):  # type: ignore[
         ]
         try:
             async with session_factory() as probe:
+                state: tuple[object, ...] = ()
                 for _ in range(200):
-                    waiting = await probe.scalar(_WAITING_BOUNDARY_FINALIZERS)
+                    state = tuple(
+                        (
+                            await probe.execute(_FINALIZE_RELEASE_STATE, {"blocker": blocker_pid})
+                        ).one()
+                    )
                     # pg_stat_activity는 transaction 안에서 한 번 읽은 값을 유지하므로 매번 끝낸다.
                     await probe.rollback()
-                    if waiting == 2 or any(task.done() for task in tasks):
+                    if (state[0] == 2 and not state[1]) or any(task.done() for task in tasks):
                         break
                     await asyncio.sleep(0.05)
                 else:
-                    raise AssertionError(
-                        "both finalizers did not wait on the audit lock within 10s"
-                    )
+                    raise AssertionError(f"finalizers not serialized within 10s: {state}")
         finally:
             await blocker.rollback()
         return await asyncio.gather(*tasks)
