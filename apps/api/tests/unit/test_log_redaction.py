@@ -57,18 +57,18 @@ def test_redact_secrets_review_620_round3() -> None:
         f"foo=a,key={SECRET}": "foo=a,key=[REDACTED]",
         # 따옴표 없는 값은 공백·구분자까지 가린다 — `)`도 비밀의 일부일 수 있다(재리뷰 #620 M2)
         f"q=f(key={SECRET})": "q=f(key=[REDACTED]",
-        # 따옴표 값(repr·kwargs)
+        # 따옴표 값(repr·kwargs) — common 1.8.0부터 따옴표를 남기고 안만 가린다
         f"GeoConfig(base_url='http://g', api_key='{SECRET}')": (
-            "GeoConfig(base_url='http://g', api_key=[REDACTED]"
+            "GeoConfig(base_url='http://g', api_key='[REDACTED]')"
         ),
-        f'call(serviceKey="{SECRET}")': "call(serviceKey=[REDACTED]",
+        f'call(serviceKey="{SECRET}")': 'call(serviceKey="[REDACTED]")',
         # 이름 앞 문자가 무엇이든(이름 문자만 아니면)
         f"[key={SECRET} {{token={SECRET} opts:key={SECRET} x|token={SECRET}": (
             "[key=[REDACTED] {token=[REDACTED] opts:key=[REDACTED] x|token=[REDACTED]"
         ),
         # JSON 렌더 뒤: 줄바꿈·탭 escape 다음, escape된 따옴표 값
         f'{{"exc": "bad\\nkey={SECRET}", "kw": "token=\\"{SECRET}\\""}}': (
-            '{"exc": "bad\\nkey=[REDACTED]", "kw": "token=[REDACTED]"}'
+            '{"exc": "bad\\nkey=[REDACTED]", "kw": "token=\\"[REDACTED]\\""}'
         ),
         # Telegram: 슬래시 없는 bot 접두, 인코딩된 콜론
         f"bot{TG_TOKEN}": "bot123456789:[REDACTED]",
@@ -99,9 +99,9 @@ def test_redact_secrets_review_620_round4() -> None:
         f"redirect_uri=https%3A%2F%2Fx%2Fcb%3Fa%3D1%26key%3D{SECRET}": (
             "redirect_uri=https%3A%2F%2Fx%2Fcb%3Fa%3D1%26key%3D[REDACTED]"
         ),
-        # 따옴표 값은 닫는 따옴표까지(쉼표·공백·괄호가 들어 있어도 꼬리가 새지 않는다)
-        f"password='ab,cd{SECRET}'": "password=[REDACTED]",
-        f'password="ab cd{SECRET}"': "password=[REDACTED]",
+        # 따옴표 값은 닫는 따옴표까지 가리고 따옴표는 남긴다(쉼표·공백·괄호가 들어 있어도 꼬리가 새지 않는다)
+        f"password='ab,cd{SECRET}'": "password='[REDACTED]'",
+        f'password="ab cd{SECRET}"': 'password="[REDACTED]"',
         f"password=p){SECRET}": "password=[REDACTED]",
         # 헤더 꼴
         f"Authorization: Bearer {SECRET}": "Authorization: Bearer [REDACTED]",
@@ -138,8 +138,8 @@ def test_redact_secrets_review_620_round5() -> None:
             '{"event": "sent \\"Authorization: Bearer [REDACTED]"}'
         ),
         # 큰따옴표 값 안의 작은따옴표, 값 안의 escape된 백슬래시
-        f'api_key="ab\'cd{SECRET}"': "api_key=[REDACTED]",
-        f"password='ab\\\\cd{SECRET}'": "password=[REDACTED]",
+        f'api_key="ab\'cd{SECRET}"': 'api_key="[REDACTED]"',
+        f"password='ab\\\\cd{SECRET}'": "password='[REDACTED]'",
         # 이중 인코딩된 중첩 URL
         f"?next=https%253A%252F%252Fx%252Fcb%253Ftoken%253D{SECRET}": (
             "?next=https%253A%252F%252Fx%252Fcb%253Ftoken%253D[REDACTED]"
@@ -152,7 +152,7 @@ def test_redact_secrets_review_620_round5() -> None:
             '{"event": "\\u00e9key=[REDACTED]", "e2": "bad\\rtoken=[REDACTED]"}'
         ),
         # 따옴표 값 안의 \uXXXX
-        f"token='\\u00e9{SECRET}'": "token=[REDACTED]",
+        f"token='\\u00e9{SECRET}'": "token='[REDACTED]'",
     }
     for raw, expected in cases.items():
         assert redact_secrets(raw) == expected, raw

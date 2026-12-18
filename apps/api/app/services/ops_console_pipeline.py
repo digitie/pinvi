@@ -489,6 +489,12 @@ async def catalog() -> Result[OpsDagsterCatalog]:
     for schedule in repo.get("schedules") or []:
         schedules_by_job.setdefault(str(schedule.get("pipelineName")), []).append(schedule)
     registered = ops_registry.registered_job_names()
+    sensor_jobs = {
+        str(target.get("pipelineName"))
+        for sensor in repo.get("sensors") or []
+        for target in sensor.get("targets") or []
+        if target.get("pipelineName")
+    }
     jobs = []
     for job in repo.get("jobs") or []:
         name = str(job.get("name") or "")
@@ -515,6 +521,10 @@ async def catalog() -> Result[OpsDagsterCatalog]:
                 schedule_names=[str(s["name"]) for s in job_schedules],
                 open_signatures=open_by_job.get(key, 0),
                 registered=name in registered,
+                description=_description(job.get("description")),
+                # 자동 시작 방식(schedule·sensor). 빈 목록은 수동 실행만.
+                triggers=(["schedule"] if job_schedules else [])
+                + (["sensor"] if name in sensor_jobs else []),
             )
         )
     location = OpsCodeLocation(
@@ -533,6 +543,14 @@ async def catalog() -> Result[OpsDagsterCatalog]:
         missing=_missing(repo),
     )
     return Result(OpsDagsterCatalog(locations=[location]), [source], live, ledger_id)
+
+
+def _description(value: Any) -> str | None:
+    """코드 정의 설명 — 가린 뒤 공백을 접고 300자(공용 계약 상한)로 자른다."""
+    if not isinstance(value, str):
+        return None
+    text = " ".join(OPS_REDACTOR.redact_text(value).split())
+    return text[:300] or None
 
 
 def _version(value: Any) -> str | None:
@@ -652,7 +670,10 @@ async def job_detail(job_key: str) -> Result[OpsJobDetail]:
         if s.get("pipelineName") == name
     ]
     assets = [
-        OpsJobAsset(asset_key="/".join(str(p) for p in (a.get("assetKey") or {}).get("path") or []))
+        OpsJobAsset(
+            asset_key="/".join(str(p) for p in (a.get("assetKey") or {}).get("path") or []),
+            description=_description(a.get("description")),
+        )
         for a in repo.get("assetNodes") or []
         if name in (a.get("jobNames") or [])
     ]

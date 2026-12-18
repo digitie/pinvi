@@ -26,6 +26,7 @@ from typing import Any
 import httpx
 from kortravelcommon.dagster_run_scope import matches_run_events
 from kortravelcommon.ops.action_handler import ActionAccess
+from kortravelcommon.ops.alert_delivery import TelegramAlerter
 from kortravelcommon.ops.dagster_bridge import BridgeRun, DagsterUnavailable, DeferBridgeRun
 from kortravelcommon.ops.events import emit_events
 from kortravelcommon.ops.failure_actions import failure_allowed_actions as common_failure_actions
@@ -46,7 +47,6 @@ from kortravelcommon.ops.signature import (
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
 
-from app.clients.telegram import TelegramClient, TelegramError
 from app.core.config import settings
 from app.core.ops_console import APP_NAME, OPS_REDACTOR, SCHEMA
 from app.services import ops_dagster
@@ -515,7 +515,12 @@ async def _resolve_job(db: AsyncConnection, job_key: str) -> list[dict[str, Any]
 # 경보 전송(commit 뒤) ---------------------------------------------------------------
 def alert_text(alert: PendingAlert) -> str:
     """첫 줄 `[pinvi] job · signature`(§8). 분류 코드만 — 예외 원문은 보내지 않는다."""
-    lines = [f"[{APP_NAME}] {alert.job_key} · {alert.signature}", f"reason: {alert.reason}"]
+    return f"[{APP_NAME}] {_alert_body(alert)}"
+
+
+def _alert_body(alert: PendingAlert) -> str:
+    # `[앱]` 머리는 common `TelegramAlerter.send_text`가 붙인다.
+    lines = [f"{alert.job_key} · {alert.signature}", f"reason: {alert.reason}"]
     if alert.step_key:
         lines.append(f"step: {alert.step_key}")
     if alert.error_class:
@@ -525,24 +530,34 @@ def alert_text(alert: PendingAlert) -> str:
 
 
 async def _send(alert: PendingAlert) -> str | None:
-    """보내고 실패 코드(UPPER_SNAKE)를 돌려준다. 성공이면 None."""
+    """보내고 실패 코드(UPPER_SNAKE)를 돌려준다. 성공이면 None.
+
+    common `TelegramAlerter.send_text`(원장 없이 문장 하나, UTF-16 4096 단위 자름, 다시 가림, httpx 요청 로그의
+    `/bot<id>:<토큰>` 가림)로 보낸다. `PINVI_TELEGRAM_API_BASE`(자체 Bot API 서버·relay)는 `api_base`로 준다 —
+    common이 주소를 검사해 잘못된 값·봇 키 형식은 전송하지 않고 오류 코드로 남긴다.
+    """
     token = settings.kt_ops_telegram_bot_token
     chat = settings.kt_ops_telegram_chat_id
     if token is None or chat is None:
         return "NOT_CONFIGURED"
-    async with httpx.AsyncClient(base_url=settings.pinvi_telegram_api_base) as http:
-        client = TelegramClient(http, timeout_seconds=settings.pinvi_telegram_timeout_seconds)
+    async with httpx.AsyncClient(
+        timeout=settings.pinvi_telegram_timeout_seconds, follow_redirects=False
+    ) as http:
         try:
-            await client.send_to_target(
-                token.get_secret_value(),
-                chat.get_secret_value(),
-                alert_text(alert),
-                parse_mode=None,
+            alerter = TelegramAlerter(
+                http,
+                app=APP_NAME,
+                bot_key=token.get_secret_value(),
+                chat_id=chat.get_secret_value(),
+                api_base=settings.pinvi_telegram_api_base,
             )
-        except TelegramError as exc:
-            code = exc.code.upper()
-            return code if _ERROR_CODE.match(code) else "TELEGRAM_ERROR"
-    return None
+        except ValueError:
+            return "TELEGRAM_BAD_CONFIG"
+        code = await alerter.send_text(_alert_body(alert))
+    if code is None:
+        return None
+    code = code.upper()
+    return code if _ERROR_CODE.match(code) else "TELEGRAM_ERROR"
 
 
 def _lease_code(at: datetime) -> str:

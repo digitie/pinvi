@@ -86,7 +86,6 @@ export default function AdminBackupPage() {
     : null;
   const error = createError ?? listError;
   const records = useMemo<BackupRecord[]>(() => recordsQuery.data ?? [], [recordsQuery.data]);
-  const filtering = statusFilter !== 'all' || recordQuery.trim() !== '';
   const filteredRecords = useMemo(() => {
     const query = recordQuery.trim().toLowerCase();
     return records.filter((record) => {
@@ -253,8 +252,11 @@ export default function AdminBackupPage() {
         </div>
         <BackupHistoryTable
           items={filteredRecords}
-          // 필터가 걸리면 최신 백업이 빠질 수 있어 신선도 판정을 하지 않는다.
-          expectedIntervalHours={filtering ? undefined : expectedIntervalHours}
+          // 신선도는 거르지 않은 전체 목록으로 판정한다(필터로 최신 백업이 빠져도 경고가 틀리지 않는다).
+          freshnessItems={recordsQuery.isSuccess ? records : null}
+          expectedIntervalHours={expectedIntervalHours}
+          showBackupId
+          sortable
           renderActions={renderActions}
           formatTime={formatDateTime}
           isLoading={recordsQuery.isLoading}

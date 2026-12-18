@@ -3,7 +3,8 @@
 import { FailureSignatureDetail } from '@kor-travel/ui/ops';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
-import { AdminPage } from '@/components/admin/AdminPage';
+import { AdminPage, Section } from '@/components/admin/AdminPage';
+import { OpsActionHistoryPanel } from '@/components/admin/OpsActionHistoryPanel';
 import { PipelineAccess, usePipelineSnapshot } from '@/components/admin/OpsPipeline';
 import { OPS_ROUTES } from '@/lib/admin-ops-menu';
 import { failureDetailSchema, runHref, signatureSchema } from '@/lib/admin-ops-pipeline';
@@ -54,6 +55,12 @@ function Detail({ signature }: { signature: string }) {
         error={query.isError ? '실패 알림 상세를 불러오지 못했습니다.' : undefined}
         onRetry={() => void query.refetch()}
       />
+      {item && (
+        <Section title="동작 이력">
+          {/* PinVi 실패 동작은 대상 kind `signature`로 저장된다(common `failureTargetKind`). */}
+          <OpsActionHistoryPanel targetKind="signature" targetId={signature} />
+        </Section>
+      )}
     </>
   );
 }

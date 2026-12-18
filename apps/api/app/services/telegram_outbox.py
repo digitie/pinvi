@@ -247,7 +247,12 @@ async def process_system_outbox(batch_size: int | None = None) -> OutboxBatchRes
             send_limits(batch_size),
             channel=CHANNEL,
             send=TelegramOutboxSender(
-                http, delivery.resolve, timeout=settings.pinvi_telegram_timeout_seconds
+                http,
+                delivery.resolve,
+                timeout=settings.pinvi_telegram_timeout_seconds,
+                # 자체 Bot API 서버·relay(`PINVI_TELEGRAM_API_BASE`). common이 주소를 검사한다 — 평문 http는
+                # loopback·사설 IP·점 없는 서비스 이름만(잘못된 값은 이 바퀴를 실패로 남기고 다음 바퀴에 다시 본다).
+                api_base=settings.pinvi_telegram_api_base,
             ),
             on_result=delivery.on_result,
         )

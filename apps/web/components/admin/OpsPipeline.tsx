@@ -5,6 +5,7 @@ import {
   OpsLiveRejection,
   useOpsScreenLive,
   type OpsActionHandlers,
+  type OpsActionResolve,
   type OpsAllowedAction,
   type OpsEnvelope,
   type OpsMeta,
@@ -23,7 +24,14 @@ import {
 } from 'react';
 import { z } from 'zod';
 import { apiClient } from '@/lib/api';
-import { getOpsTicket, opsActions, opsLiveUrl, pollOps, readOps } from '@/lib/admin-ops';
+import {
+  getOpsTicket,
+  opsActions,
+  opsLiveUrl,
+  opsResolveAction,
+  pollOps,
+  readOps,
+} from '@/lib/admin-ops';
 import { canReadOps } from '@/lib/admin-ops-menu';
 import { adminOpsSession } from '@/lib/admin-ops-session';
 import { Button } from '@/components/admin/ui/button';
@@ -39,6 +47,8 @@ type Access = {
   topics: ReadonlySet<string>;
   capabilities: string[];
   actions: OpsActionHandlers;
+  /** 결과 미상 동작의 운영자 확정. 보내기 직전 세션·권한을 다시 확인한다. */
+  resolve: OpsActionResolve;
   allowed: (
     actions: OpsAllowedAction[],
     kind: 'failure' | 'schedule' | 'sensor' | 'run',
@@ -124,6 +134,7 @@ export function PipelineAccess({
         run: (intent) => verified(() => opsActions.run(intent), intent.action),
         checkStatus: (id) => verified(() => opsActions.checkStatus(id)),
       },
+      resolve: (actionId, body) => verified(() => opsResolveAction(actionId, body)),
     };
   }, [capability, granted, grants, identity, isAdmin, refetch, scope]);
 

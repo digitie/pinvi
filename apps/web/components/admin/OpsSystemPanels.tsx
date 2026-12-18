@@ -4,8 +4,8 @@ import {
   DependencyHealthList,
   OpsStatusPanels,
   ResourceBoard,
+  opsResourcesSchema,
   type OpsDependencyStatus,
-  type OpsResources,
   type OpsStatusPanelList,
 } from '@kor-travel/ui/ops';
 import { useQuery } from '@tanstack/react-query';
@@ -17,7 +17,8 @@ import { opsList } from '@/lib/admin-ops-pipeline';
 import { readOps } from '@/lib/admin-ops';
 
 // 공용 `{ops}` 읽기(common ops-console-parity §2.5): 의존 서비스(`/dependencies`), 앱 상태 패널(`/panels`),
-// 자원 + Docker 메타데이터(`/resources`). 옛 `/admin/system/*`·ETL 요약 카드를 대신한다.
+// 자원 + Docker 메타데이터(`/resources` — common 1.6 `opsResourcesSchema`가 Docker 필드를 보존하고 `ResourceBoard`가
+// Prometheus 불가여도 Docker 컨테이너 목록을 보인다). 옛 `/admin/system/*`·ETL 요약 카드를 대신한다.
 
 const text = z.string().nullish();
 const dependencySchema = z.object({
@@ -34,15 +35,6 @@ const dependencySchema = z.object({
   ),
 }) satisfies z.ZodType<{ items: OpsDependencyStatus[] }>;
 const panelsSchema = opsList<OpsStatusPanelList>('items');
-// 공용 `opsResourcesSchema`는 화면에 쓰지 않는 확장 필드를 버린다 — Docker 메타데이터(`image`·`service`·`status_text`·
-// `container_id`, parity G9)를 그대로 넘기려고 모양만 확인한다.
-const resourcesSchema = z.custom<OpsResources>(
-  (value) =>
-    value != null &&
-    typeof value === 'object' &&
-    ['hosts', 'containers', 'db'].every((key) => Reflect.has(value, key)),
-);
-
 function message(error: unknown, fallback: string) {
   return error instanceof ApiError ? error.message : fallback;
 }
@@ -92,7 +84,7 @@ export function PinviStatusPanels() {
 }
 
 export function SystemResources() {
-  const query = useOpsRead('/resources', resourcesSchema);
+  const query = useOpsRead('/resources', opsResourcesSchema);
   return (
     <div data-testid="admin-system-resources">
       <ResourceBoard

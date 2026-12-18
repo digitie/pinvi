@@ -88,7 +88,10 @@ export function WebVWorldMap({
           notifyCamera();
         }}
         onMoveEnd={notifyCamera}
-        fallback={<Muted>지도를 표시하지 못했습니다. 잠시 후 다시 시도해 주세요.</Muted>}
+        // vworld-map-web 1.1.0 `errorFallback`(옛 `fallback`은 deprecated) — 스타일 실패·시간 초과까지 같은 안내.
+        // 공용 `MapStatusOverlay`는 웹 DOM 부품이라 RN 앱은 자체 문구를 둔다(common consumers §10: mobile 대상 밖).
+        errorFallback={<Muted>지도를 표시하지 못했습니다. 잠시 후 다시 시도해 주세요.</Muted>}
+        loadTimeoutMs={15_000}
       >
         {markers.map((marker) => (
           <Marker

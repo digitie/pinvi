@@ -219,8 +219,9 @@ transaction 밖에서 보내고, 같은 lease일 때만 결과를 기록한다. 
 `max(정책 간격, retry_after)`)이고 400·401·403·404는 영구 실패다. 대상 해석(default → 최신 enabled)·봇/Admin chat 미설정
 건너뜀은 `resolve`, 대상 `last_send_status`와 `bot_forbidden`(403) 비활성화·세대 변경은 `on_result`가 한다. 운영 경보
 (`KT_OPS_TELEGRAM_BOT_TOKEN`)는 다른 봇이라 전송 예산을 나누지 않는다. 끝난 행은 본문 30일·행 90일 뒤 기간 고정 함수
-`ops_console.purge_outbox_expired`로 정리한다. `PINVI_TELEGRAM_API_BASE`는 이 경로에 쓰이지 않는다(common 전송 경계는
-Telegram 공개 API 주소 고정). 새 일정·예약은 telegram_notifications와 대상별 deliveries를 사용하며 한 transaction에서 한 chunk만 보낸다. SKIP LOCKED claim 뒤 동의→Trip→User→Target 순서로 현재 상태를 확인한다. 정책 잠금을 기다린 시간까지 반영하여 HTTP 직전에 예약 만료를 다시 검사한다.
+`ops_console.purge_outbox_expired`로 정리한다. `PINVI_TELEGRAM_API_BASE`는 common 1.8.0 `TelegramOutboxSender(api_base=…)`로
+이 경로에도 쓰인다 — common이 주소를 검사해 평문 http는 loopback·사설 IP·점 없는 서비스 이름만 받는다(점 있는 공인 host의
+http는 그 바퀴가 실패로 남는다). 새 일정·예약은 telegram_notifications와 대상별 deliveries를 사용하며 한 transaction에서 한 chunk만 보낸다. SKIP LOCKED claim 뒤 동의→Trip→User→Target 순서로 현재 상태를 확인한다. 정책 잠금을 기다린 시간까지 반영하여 HTTP 직전에 예약 만료를 다시 검사한다.
 
 성공 ACK는 literal ok=true와 양의 message_id가 필요하다. HTTP 요청·response hook 전체에 timeout을 적용하고 오류를 받은 시각부터 양의 retry_after와 backoff를 존중한다. 확인한 chunk는 재발송하지 않지만 Telegram 수락 후 DB ACK가 유실되면 해당 chunk가 중복될 수 있다.
 

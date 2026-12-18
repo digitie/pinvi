@@ -14,7 +14,8 @@ import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useEffect } from 'react';
 import { z } from 'zod';
-import { AdminPage } from '@/components/admin/AdminPage';
+import { AdminPage, Section } from '@/components/admin/AdminPage';
+import { OpsActionHistoryPanel } from '@/components/admin/OpsActionHistoryPanel';
 import { readOps } from '@/lib/admin-ops';
 import { PipelineAccess, PipelineLive, usePipelineAccess } from '@/components/admin/OpsPipeline';
 import { failureHref } from '@/lib/admin-ops-pipeline';
@@ -133,6 +134,11 @@ function Run({ runId }: { runId: string }) {
           },
         }}
       />
+      {run && (
+        <Section title="동작 이력">
+          <OpsActionHistoryPanel targetKind="run" targetId={runId} />
+        </Section>
+      )}
     </AdminPage>
   );
 }

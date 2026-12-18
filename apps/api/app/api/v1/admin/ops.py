@@ -18,13 +18,17 @@ from fastapi import APIRouter, Body, Depends, Header, Path, Query, Request
 from fastapi.responses import JSONResponse
 from kortravelcommon.ops.action_handler import ActionAccess
 from kortravelcommon.ops.action_store import REPLAY_HEADERS, ActionRecord
-from kortravelcommon.ops.actions import parse_idempotency_key
+from kortravelcommon.ops.actions import MIN_REASON_CHARS, parse_idempotency_key
 from kortravelcommon.ops.capabilities import build_ops_capabilities
+from kortravelcommon.ops.cursor import CursorTampered, query_fingerprint
 from kortravelcommon.ops.live import DEFAULT_TOPICS, Principal, can_read_audit
 from kortravelcommon.ops.models import (
     LogLevel,
+    OpsActionHistory,
     OpsActionOutcome,
+    OpsActionRecord,
     OpsActionRequest,
+    OpsActionResolution,
     OpsActionTarget,
     OpsCallRecord,
     OpsCapabilities,
@@ -1020,4 +1024,157 @@ async def recover_action(
             "reason": record.reason,
             "params": params,
         },
+    )
+
+
+@router.post(
+    "/actions/{action_id}/resolve",
+    response_model=OpsEnvelope[OpsActionOutcome],
+    responses=_ACTION_ERRORS,
+)
+async def resolve_action(
+    request: Request,
+    principal: OpsPrincipal,
+    user: OpsUser,
+    action_id: Annotated[str, Path(max_length=64)],
+    body: Annotated[dict[str, Any], Body()],
+) -> Any:
+    """결과 미상(`unknown`)을 운영자가 대상 상태를 직접 확인해 확정한다(common parity §3.1, `ActionHistory`).
+
+    다시 실행하지 않는다 — `applied`는 `accepted`, `not_applied`는 `blocked`(`OPERATOR_CONFIRMED_NOT_APPLIED`)로
+    닫고 `resolved_by = operator`·확인자·가린 사유를 남긴다. 그 동작을 지금 실행할 수 있는 주체만 확정한다."""
+    started = time.monotonic()
+    key = _action_id_or_none(action_id)
+    if key is None:
+        return _problem(request, 404, "ACTION_NOT_FOUND")
+    try:
+        resolution = OpsActionResolution.model_validate(body, strict=True)
+    except ValidationError:
+        return _problem(request, 422, "REQUEST_INVALID", result="rejected", action_id=key)
+    reason = resolution.reason.strip()
+    if len(reason) < MIN_REASON_CHARS:
+        return _problem(request, 422, "REASON_REQUIRED", result="rejected", action_id=key)
+    caller = _access(principal, user)
+    state, record = await actions.resolve_by_operator(
+        caller,
+        key,
+        resolution=resolution.resolution,
+        reason=reason,
+        original_actor=resolution.actor,
+        request_id=_rid(request),
+    )
+    if record is None or state == "not_found":
+        return _problem(request, 404, "ACTION_NOT_FOUND")
+    conflict = {
+        "dry_run": "ACTION_NOT_RESOLVABLE",
+        "in_progress": "IDEMPOTENCY_IN_PROGRESS",
+        "not_unknown": "ACTION_NOT_UNKNOWN",
+    }.get(state)
+    if conflict is not None:
+        return _problem(request, 409, conflict, result="blocked", action_id=key)
+    outcome = OpsActionOutcome(
+        action_id=record.action_id,
+        action=record.action,
+        target=OpsActionTarget(kind=record.target_kind, id=record.target_id),
+        result=record.result or "unknown",
+        effect=record.effect,
+        reason_code=record.reason_code,
+    )
+    return JSONResponse(
+        OpsEnvelope(data=outcome, meta=_meta(request, started)).model_dump(
+            mode="json", exclude_none=True
+        ),
+        headers={"Cache-Control": "no-store"},
+    )
+
+
+_HISTORY_QUERY = frozenset({"target_kind", "target_id", "page_size", "cursor"})
+
+
+@router.get(
+    "/actions",
+    response_model=OpsEnvelope[OpsActionHistory],
+    responses={404: _PROBLEM, 422: _PROBLEM},
+)
+async def list_action_history(request: Request, principal: OpsPrincipal, user: OpsUser) -> Any:
+    """대상별 동작 감사 이력(`GET {ops}/actions?target_kind=&target_id=`, 최신 순, 서명 keyset cursor).
+
+    지금 실행할 수 있는 동작만 보인다(권한 회수 뒤에는 그 동작의 행도 숨는다)."""
+    started = time.monotonic()
+    query = request.query_params
+    target_kind = query.get("target_kind") or ""
+    target_id = query.get("target_id") or ""
+    cursor = query.get("cursor")
+    try:
+        page_size = int(query.get("page_size", "50"))
+    except ValueError:
+        page_size = 0
+    if (
+        not 0 < len(target_kind) <= 64
+        or not 0 < len(target_id) <= 256
+        or not 1 <= page_size <= 200
+        or any(len(query.getlist(name)) > 1 for name in query)
+        or not set(query) <= _HISTORY_QUERY
+    ):
+        return _problem(request, 422, "INVALID_QUERY")
+    caller = _access(principal, user)
+    if not caller.visible(actions.ACTIONS):
+        return _problem(request, 404, "RESOURCE_NOT_FOUND")
+    codec = reads.cursor_codec()
+    fingerprint = query_fingerprint(
+        "created_at_desc", {"target_kind": target_kind, "target_id": target_id}
+    )
+    before: tuple[str, int] | None = None
+    if cursor is not None:
+        try:
+            if not 0 < len(cursor) <= 2048:
+                raise CursorTampered("cursor 길이가 올바르지 않습니다.")
+            raw = codec.decode(cursor, kind="ops.actions", fingerprint=fingerprint)
+            if (
+                not isinstance(raw, list)
+                or len(raw) != 2
+                or not isinstance(raw[0], str)
+                or type(raw[1]) is not int
+            ):
+                raise CursorTampered("cursor 값이 올바르지 않습니다.")
+            datetime.fromisoformat(raw[0])
+            before = (raw[0], raw[1])
+        except (CursorTampered, ValueError):
+            return _problem(request, 422, CursorTampered.code)
+    records, nxt = await actions.history(
+        caller, target_kind, target_id, limit=page_size, before=before
+    )
+    data = OpsActionHistory(items=[_action_record(record) for record in records])
+    next_cursor = (
+        None
+        if nxt is None
+        else codec.encode(kind="ops.actions", fingerprint=fingerprint, key=[nxt[0], nxt[1]])
+    )
+    meta = _meta(request, started, page=OpsPageMeta(page_size=page_size, next_cursor=next_cursor))
+    return JSONResponse(
+        OpsEnvelope(data=data, meta=meta).model_dump(mode="json", exclude_none=True),
+        headers={"Cache-Control": "no-store"},
+    )
+
+
+def _action_record(record: ActionRecord) -> OpsActionRecord:
+    return OpsActionRecord(
+        action_id=record.action_id,
+        action=record.action,
+        target=OpsActionTarget(kind=record.target_kind, id=record.target_id),
+        actor=record.actor,
+        tier=record.tier,
+        dry_run=record.dry_run,
+        state=record.state,
+        result=record.result,
+        reason_code=record.reason_code,
+        reason=record.reason,
+        effect=record.effect,
+        attempt=record.attempt,
+        request_id=record.request_id,
+        created_at=record.created_at,
+        updated_at=record.updated_at,
+        resolved_by=record.resolved_by,
+        resolution_actor=record.resolution_actor,
+        resolution_reason=record.resolution_reason,
     )

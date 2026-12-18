@@ -3,6 +3,10 @@ import {
   OPS_LOG_SOURCES,
   createOpsActionAdapter,
   type OpsActionHandlers,
+  type OpsActionHistoryPage,
+  type OpsActionHistoryQuery,
+  type OpsActionRecord,
+  type OpsActionResolve,
   type OpsActionRunResponse,
   type OpsLivePollData,
   type OpsMeta,
@@ -60,7 +64,7 @@ function page<T>(items: T[], meta: OpsMeta): OpsPage<T> {
   };
 }
 
-function query(values: Record<string, string | number | null | undefined>) {
+function queryString(values: Record<string, string | number | null | undefined>) {
   const params = new URLSearchParams();
   for (const [key, value] of Object.entries(values)) {
     if (value != null && value !== '') params.set(key, String(value));
@@ -155,7 +159,7 @@ type OpsApp = 'map';
 const appPrefix = (app?: OpsApp) => (app === 'map' ? '/map' : '');
 
 export const fetchLogRecords = async (filters: Filters, signal: AbortSignal, app?: OpsApp) => {
-  return readOps(appPrefix(app) + '/logs' + query(filters), z.object({ items: z.array(log) }), {
+  return readOps(appPrefix(app) + '/logs' + queryString(filters), z.object({ items: z.array(log) }), {
     signal,
   });
 };
@@ -170,7 +174,7 @@ export const fetchCalls = async (
   signal: AbortSignal,
 ) => {
   const { data, meta } = await readOps(
-    '/calls/outbound/list' + query(filters),
+    '/calls/outbound/list' + queryString(filters),
     z.array(outboundCall),
     { signal },
   );
@@ -179,7 +183,7 @@ export const fetchCalls = async (
 
 export const fetchInbound = async (filters: Filters, signal: AbortSignal, app?: OpsApp) => {
   const { data, meta } = await readOps(
-    appPrefix(app) + '/calls/inbound' + query(filters),
+    appPrefix(app) + '/calls/inbound' + queryString(filters),
     z.object({ items: z.array(inboundRequest) }),
     { signal },
   );
@@ -217,7 +221,7 @@ export async function getOpsTicket(signal?: AbortSignal) {
 
 export const pollOps = (subs: string, signal?: AbortSignal) =>
   apiClient
-    .request(root + '/live/events' + query({ subs }), {
+    .request(root + '/live/events' + queryString({ subs }), {
       signal,
       schema: z.custom<OpsLivePollData>((value) => value != null && typeof value === 'object'),
     })
@@ -262,3 +266,34 @@ export const opsActions: OpsActionHandlers = {
   run: (request) => actions.run(request).then(pinviOutcome),
   checkStatus: (id) => actions.checkStatus(id).then(pinviOutcome),
 };
+
+// 결과 미상 동작의 운영자 확정(`POST {ops}/actions/{id}/resolve`)과 대상별 감사 이력(`GET {ops}/actions?target_kind=&target_id=`).
+// 공용 `ActionHistory`에 그대로 준다(common ops-console-parity §3.1).
+export const opsResolveAction: OpsActionResolve = (actionId, body) =>
+  actions.resolve(actionId, body).then(pinviOutcome);
+
+const historyRecord = z.custom<OpsActionRecord>(
+  (value) =>
+    value != null &&
+    typeof value === 'object' &&
+    typeof Reflect.get(value, 'action_id') === 'string' &&
+    typeof Reflect.get(value, 'action') === 'string',
+);
+
+export async function fetchActionHistory(
+  query: OpsActionHistoryQuery,
+  signal?: AbortSignal,
+): Promise<OpsActionHistoryPage> {
+  const params: Record<string, string | number | null | undefined> = {
+    target_kind: query.targetKind,
+    target_id: query.targetId,
+    page_size: query.pageSize,
+    cursor: query.cursor,
+  };
+  const { data, meta } = await readOps(
+    '/actions' + queryString(params),
+    z.object({ items: z.array(historyRecord) }),
+    { signal },
+  );
+  return { items: data.items, nextCursor: meta.page?.next_cursor ?? null, meta };
+}

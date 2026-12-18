@@ -1038,3 +1038,131 @@ async def test_cancelled_action_preserves_lease_for_reconciliation(
         )
         == "in_progress"
     )
+
+
+async def _insert_unknown_action(
+    session_factory: Any, *, actor: str, run_id: str, created_offset_s: int = 0
+) -> str:
+    """대상 상태로 확정할 수 없는 결과 미상 `run.cancel` 감사 행(운영자 확정 대상)."""
+    from kortravelcommon.ops.actions import DEFAULT_ACTION_TIERS
+
+    key = _key()
+    async with session_factory() as db:
+        await db.execute(
+            text(
+                f"INSERT INTO {SCHEMA}.ops_action (actor, action_id, action, target_kind, target_id, "
+                "tier, request_fingerprint, state, result, http_status, reason, created_at, updated_at) "
+                "VALUES (:actor, CAST(:key AS uuid), 'run.cancel', 'run', :run, :tier, 'fp', 'done', "
+                "'unknown', 202, '응답 유실', now() - make_interval(secs => :off), "
+                "now() - make_interval(secs => :off))"
+            ),
+            {
+                "actor": actor,
+                "key": key,
+                "run": run_id,
+                "tier": DEFAULT_ACTION_TIERS["run.cancel"],
+                "off": created_offset_s,
+            },
+        )
+        await db.commit()
+    return key
+
+
+async def test_action_history_and_operator_resolve(
+    client: Any, session_factory: Any, auth_cookies: Any, fake: FakeDagster
+) -> None:
+    """대상별 감사 이력(`GET {ops}/actions`)과 결과 미상의 운영자 확정(`POST .../resolve`, common ActionHistory)."""
+    admin = await _user(session_factory, ["user", "admin"])
+    operator = await _user(session_factory, ["user", "operator"])
+    plain = await _user(session_factory, ["user"])
+    run_id = str(uuid.uuid4())
+    older = await _insert_unknown_action(
+        session_factory, actor=admin, run_id=run_id, created_offset_s=60
+    )
+    newer = await _insert_unknown_action(session_factory, actor=admin, run_id=run_id)
+    query = {"target_kind": "run", "target_id": run_id}
+
+    first = await client.get(
+        "/admin/ops/actions", params={**query, "page_size": 1}, cookies=auth_cookies(operator)
+    )
+    assert first.status_code == 200, first.text
+    body = first.json()
+    assert [item["action_id"] for item in body["data"]["items"]] == [newer]
+    assert body["data"]["items"][0]["result"] == "unknown"
+    cursor = body["meta"]["page"]["next_cursor"]
+    assert cursor
+    second = await client.get(
+        "/admin/ops/actions",
+        params={**query, "page_size": 1, "cursor": cursor},
+        cookies=auth_cookies(operator),
+    )
+    assert [item["action_id"] for item in second.json()["data"]["items"]] == [older]
+    assert second.json()["meta"]["page"].get("next_cursor") is None
+    # cursor는 질의 지문에 묶인다(다른 대상에 붙이면 거절).
+    moved = await client.get(
+        "/admin/ops/actions",
+        params={"target_kind": "run", "target_id": "other", "cursor": cursor},
+        cookies=auth_cookies(operator),
+    )
+    assert moved.status_code == 422
+    bad = await client.get(
+        "/admin/ops/actions", params={"target_kind": "run"}, cookies=auth_cookies(operator)
+    )
+    assert bad.status_code == 422 and bad.json()["code"] == "INVALID_QUERY"
+    hidden = await client.get("/admin/ops/actions", params=query, cookies=auth_cookies(plain))
+    assert hidden.status_code == 404
+
+    url = f"/admin/ops/actions/{newer}/resolve"
+    short = await client.post(
+        url,
+        json={"resolution": "applied", "reason": "짧음", "actor": admin},
+        cookies=auth_cookies(operator),
+    )
+    assert short.status_code == 422 and short.json()["code"] == "REASON_REQUIRED"
+    denied = await client.post(
+        url,
+        json={"resolution": "applied", "reason": "대상 상태 확인함", "actor": admin},
+        cookies=auth_cookies(plain),
+    )
+    assert denied.status_code == 404
+    # 다른 운영자가 원래 요청자(actor)의 행을 확정한다 — 다시 실행하지 않는다.
+    resolved = await client.post(
+        url,
+        json={"resolution": "applied", "reason": "Dagster에서 CANCELED 확인", "actor": admin},
+        cookies=auth_cookies(operator),
+    )
+    assert resolved.status_code == 200, resolved.text
+    assert resolved.json()["data"]["result"] == "accepted"
+    assert not [c for c in fake.calls if c[0] == "KtOpsTerminateRun"]
+    row = (
+        await _rows(
+            session_factory,
+            f"SELECT resolved_by, resolution_actor, resolution_reason FROM {SCHEMA}.ops_action "
+            "WHERE action_id = CAST(:k AS uuid)",
+            k=newer,
+        )
+    )[0]
+    assert dict(row) == {
+        "resolved_by": "operator",
+        "resolution_actor": operator,
+        "resolution_reason": "Dagster에서 CANCELED 확인",
+    }
+    again = await client.post(
+        url,
+        json={"resolution": "not_applied", "reason": "다시 확정 시도", "actor": admin},
+        cookies=auth_cookies(operator),
+    )
+    assert again.status_code == 409 and again.json()["code"] == "ACTION_NOT_UNKNOWN"
+    not_applied = await client.post(
+        f"/admin/ops/actions/{older}/resolve",
+        json={"resolution": "not_applied", "reason": "Dagster에서 실행 중 확인", "actor": admin},
+        cookies=auth_cookies(admin),
+    )
+    assert not_applied.status_code == 200, not_applied.text
+    assert not_applied.json()["data"]["result"] == "blocked"
+    assert not_applied.json()["data"]["reason_code"] == "OPERATOR_CONFIRMED_NOT_APPLIED"
+    listed = await client.get("/admin/ops/actions", params=query, cookies=auth_cookies(admin))
+    items = {item["action_id"]: item for item in listed.json()["data"]["items"]}
+    assert items[newer]["resolved_by"] == "operator"
+    assert items[newer]["resolution_actor"] == operator
+    assert items[older]["result"] == "blocked"

@@ -120,7 +120,7 @@ query KtOpsLocation(
           }
         }
       }
-      assetNodes { assetKey { path } jobNames }
+      assetNodes { assetKey { path } jobNames description }
     }
     ... on PythonError { className }
     ... on RepositoryNotFoundError { message }

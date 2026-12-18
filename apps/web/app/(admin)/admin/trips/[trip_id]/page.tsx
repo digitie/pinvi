@@ -34,7 +34,6 @@ import {
 import { FormTextArea } from '@/components/forms/FormTextArea';
 import {
   MakiMarker,
-  MapFallback,
   MapLoadingSkeleton,
   Popup,
   VWorldMap,
@@ -368,7 +367,6 @@ function AdminPoiMapPreview({ poi }: { poi: AdminTripPoiSummary }) {
         scale={false}
         geolocate={false}
         animateCameraChanges={false}
-        fallback={(info) => <MapFallback info={info} />}
         loadingSkeleton={<MapLoadingSkeleton />}
         className="h-full min-h-64"
         unsupportedTileFallback={{ label: 'VWorld tile' }}
