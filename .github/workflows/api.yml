@@ -39,6 +39,8 @@ on:
       - '.github/workflows/api.yml'
       - '.github/workflows/aggregate-ci.yml'
       - '.github/workflows/uv-lock-refresh.yml'
+      # test_prometheus_alert_rules.py의 입력(경보 규칙 정본 ↔ API 지표 이름).
+      - 'infra/prometheus/alerts.yml'
   push:
     branches: [main]
     paths:
@@ -78,6 +80,8 @@ on:
       - '.github/workflows/api.yml'
       - '.github/workflows/aggregate-ci.yml'
       - '.github/workflows/uv-lock-refresh.yml'
+      # test_prometheus_alert_rules.py의 입력(경보 규칙 정본 ↔ API 지표 이름).
+      - 'infra/prometheus/alerts.yml'
   # T-VN-H07D: vendored 스냅샷이 kor-travel-map main보다 뒤처졌는지 매일 비차단으로 확인한다.
   schedule:
     - cron: '17 20 * * *'

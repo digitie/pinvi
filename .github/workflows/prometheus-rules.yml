@@ -1,0 +1,45 @@
+name: prometheus-rules
+
+# 경보 규칙 정본(`infra/prometheus/alerts.yml`)을 운영 중앙 Prometheus와 같은 이미지(Manager compose `PROMETHEUS_IMAGE`
+# 기본값 v2.53.1)의 promtool로 본다 — 구문 검사(`check rules`)와 동작 시험(`test rules`, `tests/prometheus/alerts_test.yml`).
+# paths는 aggregate-ci.yml의 prometheus-rules 블록과 같은 집합이어야 한다(갈라지면 게이트가 오지 않을 체크를 기다리거나
+# 실패한 체크를 놓친다).
+on:
+  pull_request:
+    paths:
+      - "infra/prometheus/**"
+      - "tests/prometheus/**"
+      - ".github/workflows/prometheus-rules.yml"
+      - ".github/workflows/aggregate-ci.yml"
+  push:
+    branches: [main]
+    paths:
+      - "infra/prometheus/**"
+      - "tests/prometheus/**"
+      - ".github/workflows/prometheus-rules.yml"
+      - ".github/workflows/aggregate-ci.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: prometheus-rules-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  prometheus-rules:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: promtool check rules + test rules
+        run: |
+          docker run --rm --entrypoint promtool \
+            -v "$PWD/infra/prometheus:/etc/prometheus:ro" \
+            prom/prometheus:v2.53.1 check rules /etc/prometheus/alerts.yml
+          docker run --rm --entrypoint promtool \
+            -v "$PWD/infra/prometheus:/etc/prometheus:ro" \
+            -v "$PWD/tests/prometheus:/tests:ro" \
+            prom/prometheus:v2.53.1 test rules /tests/alerts_test.yml

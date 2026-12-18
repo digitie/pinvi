@@ -146,8 +146,14 @@ restore 준비 시간을 사용자 트래픽과 병렬로 처리하고, 쓰기 �
 
 `/admin/backup`:
 
-- snapshot 목록 (날짜 / 크기 / 검증 상태) — common `BackupHistoryTable`(서버 최신순, 열 정렬 없음).
-  PinVi 파일 이름·Restore 버튼은 `renderActions` 슬롯
+- snapshot 목록 (날짜 / 크기 / 검증 상태) — common `BackupHistoryTable`. 처음은 생성 시각 내림차순이고
+  머리글로 열 정렬을 바꾼다(`sortable`, #915 — 상태 열은 보이는 이름으로 정렬). PinVi 파일 이름·Restore 버튼은
+  `renderActions` 슬롯
+- 상태 표기(T-BACKUP-STATE-LABELS, **소유자 결정 2026-12-18**): 데이터·필터 `<option value>`·testid·e2e
+  `selectOption`은 영어 엔진 값(`verified`·`available`·`unreadable`)이고, 화면 표시는 UI 언어(한국어 — 검증됨·사용 가능·
+  읽을 수 없음)다. 표시는 PinVi 표 `apps/web/lib/admin/backupStateLabels.ts`(`PINVI_BACKUP_STATE_LABELS`) 하나로만
+  바꾸며, 상태 필터 option과 `BackupHistoryTable stateLabels`가 같은 표를 쓴다 — common 기본 `BACKUP_STATE_LABELS`
+  문구가 바뀌어도 PinVi 화면·e2e는 바뀌지 않는다. 키는 schema enum과 1:1(`satisfies`)이라 엔진 상태가 늘면 타입 오류로 드러난다
 - "Restore" 버튼 → common `RestoreSwapDialog`(`lib/admin/backupRestoreBridge.ts`가 동기 실행 API를
   공용 "실행 → run_id → 조회" 계약에 잇는다). 2026-12-17 이전의 `RestoreHotswapDialog`는 제거했다
 - 다이얼로그:

@@ -689,6 +689,7 @@ function pushEmailsFilterCases(cases: AdminUiCase[]) {
 }
 
 function pushBackupFilterCases(cases: AdminUiCase[]) {
+  // 상태 필터 value는 영어 엔진 값이다(표시 글자는 PinVi 표 `lib/admin/backupStateLabels`, 소유자 결정 2026-12-18).
   const statuses = ['all', 'verified', 'available'];
   for (const viewport of compactViewports) {
     for (const status of statuses) {
