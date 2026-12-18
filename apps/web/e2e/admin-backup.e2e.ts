@@ -357,8 +357,9 @@ test('Admin backup 복원 대화가 restore POST 5xx를 실패로 표시하고 �
   await expect(dialog(page).getByText('RESTORE_FAILED')).toBeVisible();
   await expect(page.getByText(/핫스왑 restore 요청이 완료됐습니다/)).toHaveCount(0);
 
-  // 끝난 실행은 닫을 수 있고, 다시 열면 계획을 새로 조회해 재시도할 수 있다.
-  await dialog(page).getByRole('button', { name: '닫기' }).click();
+  // 끝난 실행은 닫을 수 있고, 다시 열면 계획을 새로 조회해 재시도할 수 있다. 잠김이 풀리면 머리글 X(닫기)도
+  // 다시 보이므로 하단 동작 줄의 닫기를 누른다.
+  await dialog(page).locator('[data-slot="dialog-footer"]').getByRole('button', { name: '닫기' }).click();
   await expect(dialog(page)).toHaveCount(0);
   await page.getByTestId('admin-backup-restore').first().click();
   await expect(dialog(page)).toHaveAttribute('data-step', 'confirm');
