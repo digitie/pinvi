@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import asyncio
 import uuid
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -341,6 +343,51 @@ async def _seed_zero_source_initial_receipt(session_factory) -> None:  # type: i
             )
         )
         await db.commit()
+
+
+# 경계 서비스의 `database_not_quiescent` 판정(`_DATABASE_ACTIVITY_QUERY`)과 같은 조건이다.
+_OTHER_ACTIVE_BACKENDS = text(
+    "SELECT pid, application_name, state, left(query, 120) FROM pg_stat_activity "
+    "WHERE datname = current_database() AND pid <> pg_backend_pid() AND state <> 'idle'"
+)
+
+
+async def _wait_until_quiescent(session_factory) -> None:  # type: ignore[no-untyped-def]
+    """앞선 세션의 backend가 빠질 때까지 기다린다(최대 10초, 남으면 그 세션을 보이며 실패).
+
+    NullPool 세션은 닫히면 바로 돌아오지만 서버 backend는 잠시(특히 transaction 중단 뒤) 남는다.
+    부하가 큰 CI shard에서 바로 다음 경계 호출이 그 backend를 세어 `database_not_quiescent`로
+    실패했다(통합 shard 4, #914 이후 main). 열린 채 새는 세션이면 여기서 그대로 드러난다.
+    """
+    async with session_factory() as probe:
+        rows: list[object] = []
+        for _ in range(200):
+            rows = list((await probe.execute(_OTHER_ACTIVE_BACKENDS)).all())
+            # pg_stat_activity는 transaction 안에서 한 번 읽은 값을 유지하므로 매번 끝낸다.
+            await probe.rollback()
+            if not rows:
+                return
+            await asyncio.sleep(0.05)
+    raise AssertionError(f"database did not become quiescent within 10s: {rows}")
+
+
+@pytest.fixture(autouse=True)
+async def _quiescent_database(session_factory) -> None:  # type: ignore[no-untyped-def]
+    await _wait_until_quiescent(session_factory)
+
+
+@asynccontextmanager
+async def _held_boundary_transaction(session_factory) -> AsyncIterator[None]:  # type: ignore[no-untyped-def]
+    """경계 서비스와 같은 application_name의 외부 transaction을 연 채로 둔다.
+
+    블록을 나가면 rollback하고 다른 backend가 모두 빠질 때까지 기다린다(`_wait_until_quiescent`).
+    """
+    async with session_factory() as held:
+        await held.execute(text("SET LOCAL application_name = 'pinvi-cache-target-final-boundary'"))
+        await held.execute(text("SELECT 1"))
+        yield
+        await held.rollback()
+    await _wait_until_quiescent(session_factory)
 
 
 async def _boundary_request(
@@ -1025,9 +1072,7 @@ async def test_final_boundary_appends_exact_audit_and_replays_only_exact_evidenc
         assert audit.evidence_sha256.hex() == first["evidence_sha256"]
 
     # 같은 application_name만으로는 외부 transaction을 replay 대기자로 취급할 수 없다.
-    async with session_factory() as held:
-        await held.execute(text("SET LOCAL application_name = 'pinvi-cache-target-final-boundary'"))
-        await held.execute(text("SELECT 1"))
+    async with _held_boundary_transaction(session_factory):
         with pytest.raises(CacheTargetBoundaryFailure, match="database_not_quiescent"):
             await run_cache_target_boundary_finalize(
                 session_factory,
@@ -1120,9 +1165,7 @@ async def test_boundary_preflight_rejects_another_boundary_named_transaction(
         return "20260801_0047"
 
     monkeypatch.setattr(boundary_service, "_schema_revision", schema_0047)
-    async with session_factory() as held:
-        await held.execute(text("SET LOCAL application_name = 'pinvi-cache-target-final-boundary'"))
-        await held.execute(text("SELECT 1"))
+    async with _held_boundary_transaction(session_factory):
         with pytest.raises(CacheTargetBoundaryFailure, match="database_not_quiescent"):
             await run_cache_target_boundary_preflight(
                 session_factory,
