@@ -8,7 +8,7 @@ vi.mock('next/dynamic', () => ({ default: () => () => null }));
 
 describe('MapFallback', () => {
   it('WebGL 미지원 → 그래픽 가속 안내, 다시 시도 없음', () => {
-    render(<MapFallback state={{ code: 'webgl-unsupported', error: new Error('no webgl'), retryable: false }} />);
+    render(<MapFallback state={{ code: 'webgl-unsupported', error: new Error('no webgl'), retryable: false, retry: vi.fn() }} />);
     const box = screen.getByTestId('vworld-map-fallback');
     expect(box).toHaveAttribute('data-fallback-reason', 'webgl-unsupported');
     expect(box).toHaveTextContent('이 브라우저에서는 지도를 표시할 수 없습니다');
@@ -30,7 +30,7 @@ describe('MapFallback', () => {
   });
 
   it('키 없음 → 키 안내, 환경 변수 이름은 보이지 않는다', () => {
-    render(<MapFallback state={{ code: 'missing-api-key', retryable: false }} />);
+    render(<MapFallback state={{ code: 'missing-api-key', retryable: false, retry: vi.fn() }} />);
     const box = screen.getByTestId('vworld-map-fallback');
     expect(box).toHaveAttribute('data-fallback-reason', 'missing-api-key');
     expect(box).toHaveTextContent('지도 키가 설정되지 않았습니다');
