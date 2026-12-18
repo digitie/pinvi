@@ -121,7 +121,8 @@ async def enqueue_admin_notification(
             channel=CHANNEL,
             recipient=ADMIN_RECIPIENT,
             category=category,
-            payload={"audience": "admin", "text": text, **(payload or {})},
+            # 고정 키(audience·text)가 호출자 payload보다 이긴다 — 옛 표 경로 판정·downgrade가 이 값을 본다.
+            payload={**(payload or {}), "audience": "admin", "text": text},
         ),
     )
 
