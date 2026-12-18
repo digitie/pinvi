@@ -11,9 +11,13 @@
 - 고침: AC-7이 허용한 조정 경로 `--kt-rail-*`로 d64c3fe1(common 1.4.0 `surface`) 모습을 지정했다 — 흰 면(canvas)·ink 글자·
   muted 보조 글자·admin-subtle/muted hover·press·admin-line 경계·cta 포커스·**cta 단색 선택 + 흰 글자**(`selection="solid"`와
   같은 값). `railTone="brand"`는 유지한다. drawer는 Portal이라 같은 입력을 drawer 선택자에도 건다.
+- 공통 rail class는 `--kt-destructive`(oklch 0.82)·`--kt-destructive-tint`(0.4)를 입력 없이 rail·drawer 요소에 고정한다.
+  흰 rail에서 로그아웃 실패 문구(`AdminLogoutButton`의 `text-kt-destructive`)가 1.85:1이 되므로(리뷰 blocker) 같은 요소에
+  비계층 규칙으로 PinVi danger 쌍(`#c13515`/`#fdecea`, 흰 위 5.54·tint 위 4.85)을 되돌렸다.
 - 가드: `apps/web/tests/adminRailTone.test.ts` — rail 입력 10개가 PinVi 팔레트 hex로 풀리는지, 글자 쌍 AA(4.5)·포커스 3:1,
-  `railTone="brand"` 유지, drawer 선택자 포함을 globals.css·design-tokens theme.css에서 직접 계산해 잠근다.
+  destructive 쌍, `railTone="brand"` 유지, drawer 선택자 포함을 globals.css·design-tokens theme.css에서 계산하고, 설치된
+  `@kor-travel/ui` admin-shell.js가 그 10개 입력을 그대로 읽는지와 입력 없이 고정한 토큰이 destructive 쌍뿐인지 확인한다
+  (common 올림에서 입력 이름이 바뀌어 어두운 기본으로 조용히 돌아가는 것을 막는다).
 - common 쪽 남은 점(이 PR에서 고치지 않음): ① 기본 식이 hue만 다르게 해 따뜻한 hue의 앱끼리 구분이 사라진다(PinVi·Manager).
-  ② `ADMIN_RAIL_TONE_CLASS`가 `--kt-destructive`(0.82)·`--kt-destructive-tint`(0.4)를 어두운 면 전제로 고정해 `--kt-rail-*`로
-  밝은 rail을 만든 앱은 메뉴 경보 숫자(`alertCount`) 알약이 어두운 알약이 된다(알약 안 대비는 유지). PinVi는 `alertCount`를 쓰지 않는다.
+  ② `ADMIN_RAIL_TONE_CLASS`의 destructive 쌍 고정 — `--kt-rail-destructive*` 입력이 필요하다(생기면 PinVi 비계층 규칙을 지운다).
   ③ AC-7 문구는 "어두운 면"을 MUST로 적었지만 조정 경로가 밝은 값을 막지 않는다 — 앱 고유 톤 허용 범위를 standard에 명시할 필요.
