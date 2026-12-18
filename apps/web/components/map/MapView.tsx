@@ -4,7 +4,6 @@ import type { ClusterPoint, MapLibreEvent, MapLibreMap } from '@/components/map/
 import {
   ClusterLayer,
   MakiMarker,
-  MapFallback,
   MapLoadingSkeleton,
   Popup,
   VWorldMap,
@@ -132,7 +131,6 @@ export function MapView({
             onLoad={handleMapLoad}
             onMoveEnd={handleMoveEnd}
             onZoomEnd={handleZoomEnd}
-            fallback={(info) => <MapFallback info={info} />}
             loadingSkeleton={<MapLoadingSkeleton />}
             className="h-full min-h-[360px]"
             unsupportedTileFallback={{ label: 'VWorld tile' }}

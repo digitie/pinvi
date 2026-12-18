@@ -1259,7 +1259,7 @@ apply_ops_console_acl_repair() {
     echo "ops_console schema absent; skipping ops console ACL repair" >&2
     return 0
   fi
-  # 아래 권한은 common 0.1.0.dev10 `ledger_upgrade_sql`·`store_upgrade_sql`의 runtime 권한 사본이다 — common 핀을
+  # 아래 권한은 common `ledger_upgrade_sql`·`store_upgrade_sql`(통합 b260b923)의 runtime 권한 사본이다(확정 열 넷은 열이 있을 때만) — common 핀을
   # 올릴 때 생성기 출력과 대조한다(apps/api/tests/unit/test_ops_console_acl_repair.py).
   PGPASSWORD="${POSTGRES_PASSWORD}" psql --no-psqlrc --no-password --set=ON_ERROR_STOP=1 \
     --host="${PINVI_DB_HOST}" --port="${PINVI_DB_PORT}" --username="${POSTGRES_USER}" --dbname="${POSTGRES_DB}" \
@@ -1315,6 +1315,23 @@ BEGIN;
 GRANT SELECT, INSERT, UPDATE ON TABLE ops_console.ops_run_summary, ops_console.ops_failure_signature,
   ops_console.ops_failure_occurrence, ops_console.ops_alert_delivery TO :"app_role";
 GRANT EXECUTE ON FUNCTION ops_console.purge_pipeline_expired(integer) TO :"app_role";
+COMMIT;
+SQL
+  # 0117 시스템 알림 outbox(common `outbox_upgrade_sql` runtime 권한)와 보존 함수 — 표가 있을 때만.
+  # 문장은 common 생성기 출력과 migration 0117 `runtime_grant_sql`의 사본이다(같은 시험이 대조한다).
+  ops_console_outbox_exists="$(
+    PGPASSWORD="${POSTGRES_PASSWORD}" psql --no-psqlrc --no-password --tuples-only --no-align       --host="${PINVI_DB_HOST}" --port="${PINVI_DB_PORT}" --username="${POSTGRES_USER}" --dbname="${POSTGRES_DB}"       --command="SELECT (to_regclass('ops_console.ops_outbox') IS NOT NULL)::text;"
+  )"
+  if [ "${ops_console_outbox_exists}" != "true" ]; then
+    return 0
+  fi
+  PGPASSWORD="${POSTGRES_PASSWORD}" psql --no-psqlrc --no-password --set=ON_ERROR_STOP=1     --host="${PINVI_DB_HOST}" --port="${PINVI_DB_PORT}" --username="${POSTGRES_USER}" --dbname="${POSTGRES_DB}"     --set="app_role=${PINVI_APP_DB_USER}"     >/dev/null <<'SQL'
+BEGIN;
+GRANT USAGE ON SCHEMA ops_console TO :"app_role";
+GRANT SELECT, INSERT ON TABLE ops_console.ops_outbox TO :"app_role";
+GRANT UPDATE (status, attempts, error_code, scheduled_at, lease_id, sent_at, finished_at)
+  ON TABLE ops_console.ops_outbox TO :"app_role";
+GRANT EXECUTE ON FUNCTION ops_console.purge_outbox_expired(integer) TO :"app_role";
 COMMIT;
 SQL
 }
@@ -1402,6 +1419,11 @@ SQL
   fi
   # 0116은 `ops_console.ops_action` 운영자 확정 열(common py 1.7.0 `store_patch_sql`)과 그 UPDATE 권한이다.
   if [ "${applied_revision}" = "20261218_0116" ]; then
+    apply_runtime_acl_repair
+    apply_ops_console_acl_repair
+  fi
+  # 0117은 시스템 알림 outbox를 common `ops_console.ops_outbox`로 옮긴다(권한은 migration이 직접 준다).
+  if [ "${applied_revision}" = "20261218_0117" ]; then
     apply_runtime_acl_repair
     apply_ops_console_acl_repair
   fi

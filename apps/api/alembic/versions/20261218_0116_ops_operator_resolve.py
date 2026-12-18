@@ -11,8 +11,11 @@ CHANGELOG가 앱에 **배포 전** `store_patch_sql(cfg)` 적용을 요구하므
   bootstrap `apply_ops_console_acl_repair`가 같은 권한을 복구한다(시험이 대조).
 - 정비 역할이 없으므로 `maintenance_roles`는 비어 있고 보호 함수의 정비 분기는 `(false)`다(0112·0113과 같다).
 
-downgrade는 0113 보호 함수를 먼저 되돌리고 추가 객체를 지운다. 좁힌 `resolved_by` 검사는 운영자가 확정한
-행이 있어도 막히지 않도록 `NOT VALID`로 건다.
+downgrade는 common py-v1.8.1 `store_patch_downgrade_sql(LEDGER)` 출력을 그대로 동결한다(실행 시 생성기를 부르지
+않는다 — 적용된 migration은 바뀌지 않는다). `ops_action`을 ACCESS EXCLUSIVE로 잠근 뒤 운영자 확정 행
+(`resolved_by = 'operator'`)이 하나라도 있으면 `55000`(object_not_in_prerequisite_state)으로 거절하고 아무것도 바꾸지
+않는다 — 그 행의 확정 주체·사유는 0115 스키마에 담을 곳이 없고 `'requery'`로 바꾸면 감사 기록을 위조하게 된다.
+운영자가 보존(백업) 여부를 정해 직접 정리한 뒤 다시 내린다. 그다음 0113 보호 함수로 되돌리고 추가 객체를 지운다.
 """
 
 from __future__ import annotations
@@ -154,7 +157,19 @@ END
 $fn$""",
 )
 
+# common py-v1.8.1 `store_patch_downgrade_sql(LedgerConfig(schema="ops_console"))` 그대로(1.7.0 패치의 역연산).
+# `tests/unit/test_ops_console_acl_repair.py`가 설치된 common 출력과 같은지 대조한다.
 DOWNGRADE_SQL: tuple[str, ...] = (
+    """LOCK TABLE ops_console.ops_action IN ACCESS EXCLUSIVE MODE""",
+    """DO $guard$
+BEGIN
+  IF EXISTS (SELECT 1 FROM ops_console.ops_action WHERE resolved_by = 'operator') THEN
+    RAISE EXCEPTION 'ops_action: 운영자 확정 행이 있어 1.7.0 패치를 되돌릴 수 없다(감사 기록 손실)'
+      USING ERRCODE = 'object_not_in_prerequisite_state',
+            HINT = '운영자 확정 행(resolved_by = operator)을 보존·정리한 뒤 다시 실행한다';
+  END IF;
+END
+$guard$""",
     """CREATE OR REPLACE FUNCTION ops_console.ops_action_guard() RETURNS trigger LANGUAGE plpgsql
 SET search_path = pg_catalog, pg_temp AS $fn$
 BEGIN
@@ -212,8 +227,8 @@ END
 $fn$""",
     """DROP INDEX IF EXISTS ops_console.ops_action_target_idx""",
     """ALTER TABLE ops_console.ops_action DROP CONSTRAINT IF EXISTS ops_action_operator_resolution""",
+    """ALTER TABLE ops_console.ops_action DROP CONSTRAINT IF EXISTS ops_action_resolved_by_check""",
+    """ALTER TABLE ops_console.ops_action ADD CONSTRAINT ops_action_resolved_by_check CHECK (resolved_by IN ('requery'))""",
     """ALTER TABLE ops_console.ops_action DROP COLUMN IF EXISTS resolution_reason""",
     """ALTER TABLE ops_console.ops_action DROP COLUMN IF EXISTS resolution_actor""",
-    """ALTER TABLE ops_console.ops_action DROP CONSTRAINT IF EXISTS ops_action_resolved_by_check""",
-    """ALTER TABLE ops_console.ops_action ADD CONSTRAINT ops_action_resolved_by_check CHECK (resolved_by IN ('requery')) NOT VALID""",
 )

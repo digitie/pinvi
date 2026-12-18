@@ -18,13 +18,13 @@ from typing import Any
 from urllib.parse import parse_qs, urlsplit
 
 from fastapi import FastAPI
+from kortravelcommon.pii_masking import mask_email
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.clients.resend import ResendPermanentError, create_resend_client
 from app.core.config import settings
 from app.core.logging import get_logger
-from app.core.pii_masking import mask_email
 from app.models.email_queue import EmailQueue
 from app.services.email_deliverability import get_email_suppression_decision
 

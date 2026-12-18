@@ -96,7 +96,7 @@ async def collect_telegram_outbox_summary(
     max_attempts: int = DEFAULT_MAX_ATTEMPTS,
     category_window_hours: int = DEFAULT_CATEGORY_WINDOW_HOURS,
 ) -> TelegramOutboxSummary:
-    """`app.telegram_system_notification_outbox` 상태를 payload 없이 집계합니다."""
+    """시스템 Telegram outbox(`ops_console.ops_outbox`, channel=telegram)와 일정 알림 상태를 payload 없이 집계합니다."""
 
     params = {
         "now": now,
@@ -155,7 +155,7 @@ def telegram_outbox_summary_from_rows(
             int, default_value=DEFAULT_CATEGORY_WINDOW_HOURS, is_required=False
         ),
     },
-    description="telegram_system_notification_outbox retry/backoff/stuck 상태를 payload 없이 집계",
+    description="Telegram 시스템 outbox(ops_console.ops_outbox)·일정 알림 retry/backoff/stuck 상태를 payload 없이 집계",
 )
 @watch_retry("telegram system outbox 점검")
 def pinvi_telegram_system_outbox(  # type: ignore[no-untyped-def]

@@ -20,7 +20,7 @@ RBAC 상세는 [`docs/architecture/admin-rbac.md`](../architecture/admin-rbac.md
 | Path                                                              | 용도                                                 | Sprint |
 | ----------------------------------------------------------------- | ---------------------------------------------------- | ------ |
 | `GET /admin/stats/overview`                                       | 대시보드 운영 통계/그래프 지표                       | 3      |
-| `GET /admin/system/summary` / `detail`                            | 의존 API / Docker container 상태                     | 4      |
+| `GET /admin/ops/dependencies` / `resources`                       | 의존 API·Docker 수집 / 자원·container(공용 `{ops}`) | 4      |
 | `GET /admin/users` / `{user_id}` / `PATCH`                        | 사용자 목록 / 상세 / 편집                            | 3      |
 | `POST /admin/users/{id}/roles/grant\|revoke`                      | 사용자 role 부여 / 회수 + 감사                       | 6      |
 | `POST /admin/users/{id}/force-verify`                             | 강제 verify (디버그)                                 | 3      |
@@ -58,7 +58,7 @@ RBAC 상세는 [`docs/architecture/admin-rbac.md`](../architecture/admin-rbac.md
 | `GET /admin/feature-requests`                                     | 사용자 feature 제안 검토 큐 (§9.6)                   | 8      |
 | `POST /admin/feature-requests/{id}/approve\|reject`               | 검토 → 신규 장소 service 요청 큐 / 변경·폐쇄 admin 릴레이 | 8      |
 | `GET/PATCH/DELETE /admin/category-mappings[/{category_key}]`      | category catalog + Pinvi marker override             | 6      |
-| `GET /admin/ops/pinvi/etl-summary`                                          | Pinvi ETL registry + kor-travel-map ops 요약         | 5      |
+| `GET /admin/ops/pinvi/etl-summary`                                          | kor-travel-map ops 요약(PinVi 쪽은 `{ops}` 카탈로그·패널) | 5      |
 | `GET /admin/dedup-review`                                         | Record Linkage 후보 조회                             | 5      |
 | `POST /admin/dedup-review/{review_id}/verdict`                    | Record Linkage 후보 판정 + audit                     | 5      |
 | `GET /admin/features/{id}/sources`                                | source_links                                         | 5      |
@@ -66,7 +66,7 @@ RBAC 상세는 [`docs/architecture/admin-rbac.md`](../architecture/admin-rbac.md
 | `GET /admin/features/{id}/weather-values`                         | weather timeline                                     | 5      |
 | `GET /admin/provider-sync` / `import-jobs`                        | provider/dataset sync 상태와 import job 조회         | 5      |
 | `GET /admin/integrity/issues` / `reports`                         | kor-travel-map consistency issue/report 조회         | 5      |
-| `GET /admin/ops/map/logs` / `calls/inbound`                      | kor-travel-map sanitized system/API logs 조회        | 5      |
+| `GET /admin/ops/map/logs` / `calls/inbound`                      | Map 공용 `{ops}` 로그·인바운드 요청 중계(공용 모양)  | 5      |
 | `GET /admin/grafana/health`                                       | Grafana embed origin health probe                    | 5      |
 | `GET /admin/backup/snapshots`                                     | `app` schema backup snapshot 목록                    | 5      |
 | `POST /admin/backup/snapshot`                                     | 수동 backup snapshot 생성 + audit                    | 5      |
@@ -593,52 +593,21 @@ Pinvi app schema에서 계산 가능한 운영 지표를 즉시 반환한다. �
 
 권한: `admin` / `operator`.
 
-### 3.2 `GET /admin/system/detail`
+### 3.2 시스템 상태 — 공용 `{ops}/dependencies`·`{ops}/resources`
 
-Admin 시스템 화면용 read-only 상태를 반환한다. Docker socket은 기본 compose에 mount하지 않으며,
-socket이 없거나 권한이 없으면 `docker.status`를 `unknown` 또는 `down`으로 강등하고 빈
-`containers`를 반환한다. 응답에는 SSH target, 운영 도메인/IP, raw Docker labels/env, secret을
-넣지 않는다.
+옛 `GET /admin/system/summary`·`/admin/system/detail`은 2026-12-18 지웠다(common `ops-console-parity.md` §2.5).
+화면 `/admin`(대시보드 시스템 상태)·`/admin/system`은 공용 운영 콘솔 읽기를 쓴다. 권한은 `{ops}` 공통(`admin`·`operator`,
+없으면 404 — 존재 숨김).
 
-응답 200:
-
-```jsonc
-{
-  "data": {
-    "generated_at": "2026-06-27T06:30:00Z",
-    "dependencies": [
-      {
-        "key": "pinvi_api",
-        "label": "Pinvi API",
-        "status": "ok",
-        "message": "admin route 응답 정상",
-        "latency_ms": 0,
-      },
-    ],
-    "docker": {
-      "key": "docker",
-      "label": "Docker",
-      "status": "ok",
-      "message": "3개 container 수집",
-      "latency_ms": 8,
-    },
-    "containers": [
-      {
-        "container_id": "abc123",
-        "name": "pinvi-api-latest",
-        "image": "pinvi-api:latest-main",
-        "state": "running",
-        "status": "Up 1 minute (healthy)",
-        "health": "healthy",
-        "compose_project": "pinvi",
-        "compose_service": "pinvi-api",
-      },
-    ],
-  },
-}
-```
-
-권한: `admin` / `operator`.
+- `GET /admin/ops/dependencies` — common `build_ops_read_router`(`denied_status=404`). `data.items[]`는
+  `OpsDependencyStatus`(`name`·`label`·`status`(`ok`·`unavailable`)·`checked_at`·`reason`·`latency_ms`·`detail`).
+  PinVi API·DB·Web·Dagster·Map API·RustFS 확인과 Docker 수집 상태(`docker`, `detail` = "N개 container 수집")다.
+  옛 `degraded`(HTTP 오류)·`unknown`(base URL·socket 미설정)은 `unavailable` + `reason`(`HTTP_503`·`NOT_CONFIGURED` 등)이다.
+  URL·예외 원문은 싣지 않는다.
+- `GET /admin/ops/resources` — common resource router. `data.containers[]`는 Prometheus 표본에 Docker socket 메타데이터
+  (`container_id`·`image`·`service`·`status_text`·`state`·`health`)를 채운 것이고, 표본 대상 밖 Docker 컨테이너는
+  `sampled=false`로 덧붙인다. 수집 상태는 `meta.sources`의 `docker`다. 공용 `ResourceBoard`는 `prometheus` 원천이
+  `unavailable`이면 컨테이너 절을 "확인 불가"로 그린다(Docker 메타데이터만으로는 보이지 않는다).
 
 ### 3.3 `GET /admin/grafana/health`
 
@@ -1926,9 +1895,8 @@ SPEC V8 M-10 ~ M-11.
 
 ### 13.0 `GET /admin/ops/pinvi/etl-summary`
 
-Pinvi app-owned ETL 정의와 `kor-travel-map` provider ETL 운영 상태를 한 응답으로 합쳐
-반환한다. Pinvi는 `feature` / `provider_sync` schema를 직접 조회하지 않고,
-`kor-travel-map` `/v1/ops/pipeline/overview`, `/v1/ops/datasets`,
+`kor-travel-map` provider ETL 운영 상태(두 plane 중 Map 쪽)를 반환한다. Pinvi는 `feature` / `provider_sync` schema를
+직접 조회하지 않고, `kor-travel-map` `/v1/ops/pipeline/overview`, `/v1/ops/datasets`,
 `/v1/ops/pipeline/executions?kind=import_job`를 ops service principal로 호출한다.
 upstream 일부가 실패해도 화면은 열 수 있도록
 `kor_travel_map.status = degraded | down`과 `errors[]`로 강등한다.
@@ -1938,11 +1906,17 @@ upstream 일부가 실패해도 화면은 열 수 있도록
 보존한다. upstream overview가 제공하지 않는 repository/job/asset/feature/source-record 집계는
 성공처럼 보이는 `0` 대신 `null`을 반환한다.
 
-Pinvi 자체 Dagster는 `PINVI_DAGSTER_BASE_URL`의 `/server_info`와 `/graphql`을 읽어
-code location repository/job/asset/schedule, 최근 run 상태를 live snapshot으로 노출한다.
-두 조회는 `PINVI_DAGSTER_LOCATION_NAME`(기본 `pinvi.etl.definitions`) location 하나로 좁힌다 —
-공유 Dagster webserver에서 다른 테넌트의 repository·run이 섞이지 않는다. GraphQL 조회가 실패하면 `pinvi.status = degraded`로 강등하되 static registry
-(`assets` / `jobs` / `schedules`)와 app-owned outbox/retention summary는 계속 반환한다.
+PinVi 자체 Dagster·운영 요약은 이 응답에 없다(2026-12-18, common `ops-console-parity.md` §2.5·§4 PinVi):
+
+- **등록부 vs live**: `GET /admin/ops/dagster/catalog` — `OpsCatalogJob.registered`(live job이 정적 등록부
+  `app/services/ops_registry.py`에 있나), `OpsCodeLocation.missing[]`(등록부에 있는데 적재되지 않은 job·schedule·sensor·asset),
+  `OpsCodeLocation.dagster_version`. 조회는 `PINVI_DAGSTER_LOCATION_NAME` location 하나로 좁힌다(`KtOpsLocation`).
+  Dagster에 닿지 못하면 `locations: []` + `meta.sources[dagster] = unavailable`이고 화면은 마지막 정상 카탈로그를 유지한다
+  (옛 응답처럼 Dagster가 죽은 동안 정적 등록부만 따로 보여 주지는 않는다).
+- **운영 요약 카드**: `GET /admin/ops/panels` — common `build_ops_read_router`. `OpsStatusPanel` 다섯(`email_outbox`·
+  `telegram_outbox`(0116부터 `ops_console.ops_outbox` + 일정 알림 전달)·`pii_retention`·`audit_retention`·
+  `location_log_archive`). 값·임계·tone은 PinVi(`services/ops_panels.py`)가 정하고 상세(template·분류별 통계, purpose 통계)는
+  `details`다. 패널 하나가 실패하면 그 패널만 `state=unknown`이고 `meta.sources`에 `panel:<key>`(`unavailable`)를 싣는다.
 
 권한: `admin` / `operator`
 
@@ -1951,195 +1925,6 @@ code location repository/job/asset/schedule, 최근 run 상태를 live snapshot�
 ```jsonc
 {
   "generated_at": "2026-06-27T00:00:00Z",
-  "pinvi": {
-    "status": "ok",
-    "message": "Dagster server_info/live snapshot 정상",
-    "latency_ms": 11,
-    "checked_at": "2026-06-27T00:00:00Z",
-    "dagster_version": "1.13.11",
-    "dagster_webserver_version": "1.13.11",
-    "dagster_graphql_version": "1.13.11",
-    "repository_count": 1,
-    "job_count": 6,
-    "asset_count": 5,
-    "schedule_count": 5,
-    "sensor_count": 0,
-    "repositories": [
-      {
-        "name": "__repository__",
-        "location_name": "pinvi.etl.definitions",
-        "jobs": [{ "name": "pinvi_outbox_watch_job", "is_job": true }],
-        "schedules": [
-          {
-            "name": "pinvi_outbox_watch_schedule",
-            "job_name": "pinvi_outbox_watch_job",
-            "cron_schedule": "*/15 * * * *",
-            "execution_timezone": "Asia/Seoul",
-            "status": "RUNNING",
-          },
-        ],
-        "sensors": [],
-        "asset_count": 5,
-        "asset_groups": ["pinvi_email", "pinvi_kasi", "pinvi_retention", "pinvi_telegram"],
-      },
-    ],
-    "recent_runs": [
-      {
-        "run_id": "pinvi-run-1",
-        "status": "SUCCESS",
-        "job_name": "pinvi_outbox_watch_job",
-        "start_time": 1781190000,
-        "end_time": 1781190010,
-        "update_time": 1781190010,
-        "tags": {},
-      },
-    ],
-    "assets": [
-      { "key": "pinvi_kasi_special_days", "group_name": "pinvi_kasi" },
-      { "key": "pinvi_email_outbox", "group_name": "pinvi_email" },
-      { "key": "pinvi_telegram_system_outbox", "group_name": "pinvi_telegram" },
-      { "key": "pinvi_pii_retention", "group_name": "pinvi_retention" },
-      { "key": "pinvi_location_log_archive", "group_name": "pinvi_retention" },
-    ],
-    "jobs": [
-      { "name": "kasi_special_days_job", "trigger": "schedule" },
-      { "name": "pinvi_outbox_watch_job", "trigger": "schedule" },
-      { "name": "pinvi_pii_retention_job", "trigger": "schedule" },
-      { "name": "pinvi_location_log_archive_job", "trigger": "schedule" },
-    ],
-    "schedules": [
-      {
-        "name": "kasi_special_days_job_schedule",
-        "job_name": "kasi_special_days_job",
-        "cron_schedule": "30 3 * * *",
-        "execution_timezone": "Asia/Seoul",
-        "status": "configured",
-      },
-      {
-        "name": "pinvi_outbox_watch_schedule",
-        "job_name": "pinvi_outbox_watch_job",
-        "cron_schedule": "*/15 * * * *",
-        "execution_timezone": "Asia/Seoul",
-        "status": "configured",
-      },
-      {
-        "name": "pinvi_pii_retention_schedule",
-        "job_name": "pinvi_pii_retention_job",
-        "cron_schedule": "15 4 * * *",
-        "execution_timezone": "Asia/Seoul",
-        "status": "configured",
-      },
-      {
-        "name": "pinvi_location_log_archive_schedule",
-        "job_name": "pinvi_location_log_archive_job",
-        "cron_schedule": "30 4 * * *",
-        "execution_timezone": "Asia/Seoul",
-        "status": "configured",
-      },
-    ],
-    "sensors": [],
-    "email_outbox": {
-      "total": 4,
-      "pending_total": 2,
-      "pending_due": 1,
-      "pending_backoff": 1,
-      "stuck_pending": 1,
-      "failed": 1,
-      "bounced": 1,
-      "complained": 0,
-      "retry_exhausted": 1,
-      "oldest_pending_scheduled_at": "2026-06-27T23:45:00Z",
-      "stuck_threshold_minutes": 15,
-      "max_attempts": 5,
-      "template_window_hours": 24,
-      "template_stats": [
-        {
-          "template": "verify_email",
-          "total": 3,
-          "pending": 2,
-          "sent": 0,
-          "delivered": 0,
-          "failed": 1,
-          "bounced": 0,
-          "complained": 0,
-          "failure_count": 1,
-          "failure_rate": 0.3333,
-        },
-      ],
-    },
-    "telegram_outbox": {
-      "total": 5,
-      "pending_total": 2,
-      "pending_due": 1,
-      "pending_backoff": 1,
-      "stuck_pending": 1,
-      "sent": 1,
-      "skipped": 1,
-      "failed": 1,
-      "retry_exhausted": 1,
-      "oldest_pending_scheduled_at": "2026-06-27T23:45:00Z",
-      "stuck_threshold_minutes": 15,
-      "max_attempts": 5,
-      "category_window_hours": 24,
-      "category_stats": [
-        {
-          "category": "trip_created",
-          "total": 4,
-          "pending": 2,
-          "sent": 0,
-          "skipped": 1,
-          "failed": 1,
-          "retry_exhausted": 1,
-          "retry_exhausted_rate": 0.25,
-        },
-      ],
-    },
-    "pii_retention": {
-      "dry_run": true,
-      "generated_at": "2026-06-27T00:00:00Z",
-      "user_pii_cutoff": "2026-05-28T00:00:00Z",
-      "session_cutoff": "2026-05-28T00:00:00Z",
-      "user_pii_grace_days": 30,
-      "session_grace_days": 30,
-      "total_candidates": 8,
-      "deleted_user_pii_candidates": 1,
-      "deleted_user_oauth_identity_candidates": 1,
-      "excluded_privileged_deleted_users": 1,
-      "expired_signup_verifications": 1,
-      "expired_password_reset_tokens": 1,
-      "old_revoked_sessions": 1,
-      "old_expired_sessions": 1,
-      "expired_oauth_login_states": 1,
-      "expired_mobile_oauth_exchanges": 1,
-    },
-    "audit_retention": {
-      "dry_run": true,
-      "generated_at": "2026-06-27T00:00:00Z",
-      "audit_cutoff": "2026-03-29T00:00:00Z",
-      "audit_retention_days": 90,
-      "policy": "append_only_cold_storage",
-      "admin_audit_pii_over_retention": 1,
-    },
-    "location_log_archive": {
-      "dry_run": true,
-      "generated_at": "2026-06-27T00:00:00Z",
-      "archive_cutoff": "2025-12-27T00:00:00Z",
-      "location_retention_months": 6,
-      "total_candidates": 1,
-      "oldest_candidate_at": "2025-12-26T00:00:00Z",
-      "newest_candidate_at": "2025-12-26T00:00:00Z",
-      "archive_tail_log_id": 10,
-      "active_head_log_id": 11,
-      "active_rows_after_cutoff": 1,
-      "chain_bridge_required": true,
-      "bridge_anchor_matches": true,
-      "pending_outbox_total": 1,
-      "pending_outbox_before_cutoff": 0,
-      "archive_blocked_by_pending_outbox": false,
-      "oldest_pending_outbox_at": "2026-06-26T00:00:00Z",
-      "purpose_stats": [{ "purpose": "nearby_attractions", "total": 1 }],
-    },
-  },
   "kor_travel_map": {
     "status": "ok",
     "dagster_status": "ok",
@@ -2604,45 +2389,30 @@ Query:
 
 ### 14.1 `GET /admin/ops/map/logs`
 
-Map의 `GET /v1/ops/logs?source=system`을 사용한다. 정확 일치 필터와 공용 경로 미지원 배포에서는 `/v1/ops/system-logs`를 사용한다.
+공용 운영 콘솔 `{ops}` 경로다(`api/v1/admin/ops.py`). Map 공용 `GET /v1/ops/logs?source=system`
+(`ops:logs`) 응답을 **모양 그대로** 중계한다 — 응답은 `OpsEnvelope[OpsLogListData]`(common
+`OpsLogRecord`, 다음 쪽은 `meta.page.next_cursor`)이고 화면은 PinVi 자기 로그와 같은 reader로
+공용 `LogExplorer`를 그린다. 옛 변환 proxy(`level`·`source` 정확 필터, deprecated `/v1/ops/system-logs`
+fallback)는 지웠다 — logger는 `q`가 Map 쪽에서 message·event와 함께 찾는다(common
+`ops-console-parity.md` §2.5).
 
-권한: `admin` / `operator`
+권한: `admin` / `operator`(PinVi ops scope `ops:logs`, 없으면 404 problem+json)
 
-Query:
+Query: `min_level`(`DEBUG`~`CRITICAL`), `q`(≤200), `request_id`, `page_size`(1~200, 기본 50), `cursor`(Map cursor).
 
-| 이름         | 설명                                                |
-| ------------ | --------------------------------------------------- |
-| `level`      | `debug` / `info` / `warning` / `error` / `critical` |
-| `min_level`  | 해당 수준 이상(공용 Map 경로에서 서버 필터) |
-| `source`     | sanitized log source                                |
-| `q`          | message/event 검색어                                |
-| `request_id` | upstream request id 문자열                          |
-| `page_size`  | 1~200, 기본 50                                      |
-| `cursor`     | upstream cursor                                     |
-
-응답 `data.items[]`는 `log_id`, `level`, `source`, `event`, `message`, `detail`,
-`request_id`, `created_at`을 포함한다. raw secret, Authorization header, 운영 도메인/IP는
-upstream sanitization 이후 값만 표시한다.
+오류: Map 미배포·인증 실패·응답 형식 오류는 503 `SOURCE_UNAVAILABLE`, Map이 거절한 입력(cursor 등)은
+422 problem+json. Map이 더 새 common 필드를 보내면 PinVi가 pin한 모델 밖의 필드는 버린다.
 
 ### 14.2 `GET /admin/ops/map/calls/inbound`
 
-Map의 `GET /v1/ops/calls/inbound`를 사용한다. 미지원 배포에서는 `/v1/ops/api-call-logs`를 사용한다.
+Map 공용 `GET /v1/ops/calls/inbound`(`ops:read`) 중계. 응답은 `OpsEnvelope[InboundListData]`(common
+`OpsInboundRequestRecord`)이고 화면은 공용 `InboundRequestTable`이다(공용 reader가 경로의
+query·fragment와 actor를 버린다). deprecated `/v1/ops/api-call-logs` fallback은 지웠다.
 
-권한: `admin` / `operator`
+권한: 14.1과 같다.
 
-Query:
-
-| 이름         | 설명                       |
-| ------------ | -------------------------- |
-| `method`     | HTTP method                |
-| `min_status` | 100~599                    |
-| `path`       | path prefix/search         |
-| `request_id` | upstream request id 문자열 |
-| `page_size`  | 1~200, 기본 50             |
-| `cursor`     | upstream cursor            |
-
-응답 `data.items[]`는 `log_id`, `method`, `path`, `status_code`, `duration_ms`,
-`request_id`, `error_code`, `created_at`을 포함한다.
+Query: `method`, `route`(route template 부분 문자열 — 옛 `path`), `min_status`(100~599), `request_id`,
+`page_size`, `cursor`.
 
 ### 14.3 PinVi 로그와 실시간 갱신
 

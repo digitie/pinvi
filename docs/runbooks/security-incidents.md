@@ -72,7 +72,7 @@ curl -fsS -X POST "$PINVI_API_BASE_URL/admin/incidents" \
 - `app.security_incidents.status`가 순서대로 변한다.
 - `cpo_review_due_at = detected_at + 30 minutes`.
 - `external_report_due_at = detected_at + 72 hours`.
-- 생성 시 `app.telegram_system_notification_outbox.category='security_incident'` row가 생긴다.
+- 생성 시 `ops_console.ops_outbox`(channel `telegram`, 수신자 `admin`) `category='security_incident'` row가 생긴다.
 - `notify` 호출 후 `notification_payload_hash`가 채워지고, `recipient_email`을 넣은 경우
   `app.email_queue.template='security_incident_notice'` row가 생긴다.
 - `report` 호출 후 `external_report_receipt_ref`, `kisa_reported_at`이 채워진다.

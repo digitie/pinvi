@@ -106,7 +106,7 @@ ADR로 남긴다(`docs/decisions.md` 머리의 규약이 ADR-001의 "한 건씩 
 3. `docs/sprints/README.md` — Sprint 1~N 계획
 4. `docs/architecture.md` — 책임 경계 (Pinvi vs `kor-travel-map`)
 5. `docs/resume.md` — 다음 한 작업
-6. 최신 journal 3건 — 아직 접히지 않은 조각(`python3 scripts/assemble_fragments.py --print journal`,
+6. 최신 journal 3건 — 아직 접히지 않은 조각(`python3 ../kor-travel-common/tools/fragments.py --root . print journal`,
    머지 순서) → `docs/journal.md` 상단 순(`docs/tasks-rule.md` §11.4)
 7. 관련 ADR (`docs/decisions.md`)
 

@@ -19,7 +19,7 @@
 3. `SKILL.md` — DO NOT, 도메인 어휘
 4. `docs/sprints/README.md` — Sprint 1~N 계획
 5. `docs/resume.md` — 현재 상태와 다음 한 작업
-6. 최신 journal 3건 — 직전 컨텍스트: 아직 접히지 않은 조각(`python3 scripts/assemble_fragments.py --print journal`,
+6. 최신 journal 3건 — 직전 컨텍스트: 아직 접히지 않은 조각(`python3 ../kor-travel-common/tools/fragments.py --root . print journal`,
    머지 순서) → `docs/journal.md` 상단 순(`docs/tasks-rule.md` §11.4)
 7. `docs/decisions.md` — 관련 ADR
 8. `README.md` — 저장소 정체성, 빠른 시작, 문서 지도

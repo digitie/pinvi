@@ -125,64 +125,6 @@ class AdminStatsOverview(BaseModel):
 AdminSystemStatus = Literal["ok", "degraded", "down", "unknown"]
 
 
-class AdminSystemServiceStatus(BaseModel):
-    key: str
-    label: str
-    status: AdminSystemStatus
-    message: str | None = None
-    latency_ms: int | None = None
-
-
-class AdminSystemSummary(BaseModel):
-    generated_at: datetime
-    services: list[AdminSystemServiceStatus]
-
-
-class AdminDockerContainerStatus(BaseModel):
-    container_id: str
-    name: str
-    image: str
-    state: str
-    status: str
-    health: str | None = None
-    compose_project: str | None = None
-    compose_service: str | None = None
-
-
-class AdminSystemDetail(BaseModel):
-    generated_at: datetime
-    dependencies: list[AdminSystemServiceStatus]
-    docker: AdminSystemServiceStatus
-    containers: list[AdminDockerContainerStatus] = Field(default_factory=list)
-
-
-class AdminEtlDefinitionAsset(BaseModel):
-    key: str
-    group_name: str | None = None
-    description: str | None = None
-
-
-class AdminEtlDefinitionJob(BaseModel):
-    name: str
-    trigger: str
-    description: str | None = None
-    asset_keys: list[str] = Field(default_factory=list)
-
-
-class AdminEtlDefinitionSchedule(BaseModel):
-    name: str
-    job_name: str
-    cron_schedule: str
-    execution_timezone: str | None = None
-    status: str = "configured"
-
-
-class AdminEtlDefinitionSensor(BaseModel):
-    name: str
-    job_name: str | None = None
-    status: str = "configured"
-
-
 class AdminEmailOutboxTemplateSummary(BaseModel):
     template: str
     total: int = 0
@@ -459,67 +401,6 @@ class AdminRetentionRunListResponse(BaseModel):
     page_size: int
 
 
-class AdminPinviEtlSummary(BaseModel):
-    status: AdminSystemStatus
-    message: str | None = None
-    latency_ms: int | None = None
-    checked_at: datetime | None = None
-    dagster_version: str | None = None
-    dagster_webserver_version: str | None = None
-    dagster_graphql_version: str | None = None
-    repository_count: int | None = None
-    job_count: int | None = None
-    asset_count: int | None = None
-    schedule_count: int | None = None
-    sensor_count: int | None = None
-    repositories: list[AdminDagsterRepositorySummary] = Field(default_factory=list)
-    recent_runs: list[AdminDagsterRunSummary] = Field(default_factory=list)
-    assets: list[AdminEtlDefinitionAsset] = Field(default_factory=list)
-    jobs: list[AdminEtlDefinitionJob] = Field(default_factory=list)
-    schedules: list[AdminEtlDefinitionSchedule] = Field(default_factory=list)
-    sensors: list[AdminEtlDefinitionSensor] = Field(default_factory=list)
-    email_outbox: AdminEmailOutboxSummary | None = None
-    telegram_outbox: AdminTelegramOutboxSummary | None = None
-    pii_retention: AdminPiiRetentionSummary | None = None
-    audit_retention: AdminAuditRetentionSummary | None = None
-    location_log_archive: AdminLocationLogArchiveSummary | None = None
-
-
-class AdminDagsterJobSummary(BaseModel):
-    name: str
-    is_job: bool = True
-
-
-class AdminDagsterTickSummary(BaseModel):
-    status: str
-    timestamp: float | None = None
-
-
-class AdminDagsterScheduleSummary(BaseModel):
-    name: str
-    job_name: str | None = None
-    cron_schedule: str | None = None
-    execution_timezone: str | None = None
-    status: str | None = None
-    last_tick: AdminDagsterTickSummary | None = None
-
-
-class AdminDagsterSensorSummary(BaseModel):
-    name: str
-    status: str | None = None
-    last_tick: AdminDagsterTickSummary | None = None
-
-
-class AdminDagsterRepositorySummary(BaseModel):
-    name: str
-    location_name: str | None = None
-    jobs: list[AdminDagsterJobSummary] = Field(default_factory=list)
-    schedules: list[AdminDagsterScheduleSummary] = Field(default_factory=list)
-    sensors: list[AdminDagsterSensorSummary] = Field(default_factory=list)
-    asset_count: int = 0
-    asset_groups: list[str] = Field(default_factory=list)
-
-
 class AdminDagsterRunSummary(BaseModel):
     run_id: str
     status: str
@@ -646,8 +527,9 @@ class AdminKorTravelMapEtlSummary(BaseModel):
 
 
 class AdminEtlSummary(BaseModel):
+    """Map ETL 요약(PinVi 쪽은 공용 `{ops}/dagster/catalog`·`{ops}/panels`)."""
+
     generated_at: datetime
-    pinvi: AdminPinviEtlSummary
     kor_travel_map: AdminKorTravelMapEtlSummary
 
 
@@ -1068,6 +950,8 @@ class AdminConsistencyReportsResponse(BaseModel):
 
 
 class AdminUpstreamSystemLogRecord(BaseModel):
+    """옛 Map system-logs 항목 — 퇴역 예정 `services/admin_request_timeline.py`만 쓴다(함께 지운다)."""
+
     log_id: str
     level: str
     source: str
@@ -1076,12 +960,6 @@ class AdminUpstreamSystemLogRecord(BaseModel):
     detail: dict[str, Any] = Field(default_factory=dict)
     request_id: str | None = None
     created_at: datetime
-
-
-class AdminUpstreamSystemLogsResponse(BaseModel):
-    items: list[AdminUpstreamSystemLogRecord] = Field(default_factory=list)
-    page_size: int
-    next_cursor: str | None = None
 
 
 class AdminUpstreamApiCallLogRecord(BaseModel):
@@ -1093,12 +971,6 @@ class AdminUpstreamApiCallLogRecord(BaseModel):
     request_id: str | None = None
     error_code: str | None = None
     created_at: datetime
-
-
-class AdminUpstreamApiCallLogsResponse(BaseModel):
-    items: list[AdminUpstreamApiCallLogRecord] = Field(default_factory=list)
-    page_size: int
-    next_cursor: str | None = None
 
 
 class AdminDebugLogStreamStatus(BaseModel):
@@ -1857,10 +1729,57 @@ class AdminBackupSnapshot(BaseModel):
     created_at: datetime
 
 
+class AdminBackupRecord(BaseModel):
+    """common `kortravelcommon.db_backup.BackupRecord.to_json()` 형식(UI `BackupHistoryTable`)."""
+
+    role: str
+    backup_id: str
+    state: Literal["available", "verified", "unreadable"]
+    reason: str | None
+    pinned: bool
+    created_at: str | None
+    database: str | None
+    size_bytes: int | None
+    sha256: str | None
+    schema_revision: str | None
+    server_version: str | None
+    source_instance: str | None
+    retention: Literal["default", "scheduled", "pinned"] | None
+    labels: dict[str, str]
+
+
+class AdminBackupRestoreFinding(BaseModel):
+    code: str
+    blocking: bool
+    message: str
+
+
+class AdminBackupRestorePlan(BaseModel):
+    """common UI `RestorePlan` 형식. 서버가 실행 요청에서 같은 값을 다시 계산한다."""
+
+    run_id: str
+    backup_id: str
+    database: str
+    staging: str
+    previous: str
+    confirm_phrase: str
+    plan_digest: str
+    findings: list[AdminBackupRestoreFinding]
+    steps: list[Literal["preflight", "restoring", "validating", "draining", "switching"]]
+    notes: list[str]
+    can_run: bool
+    current_oid: int | None
+    dump_sha256: str | None
+
+
 class AdminBackupRestoreRequest(BaseModel):
     snapshot_id: str = Field(min_length=1, max_length=200)
-    access_reason: str = Field(min_length=1, max_length=500)
+    access_reason: str = Field(min_length=5, max_length=500)
     confirm_schema_swap: bool
+    # 복원 계획(`GET /admin/backup/restore-hotswap/plan`)의 run id·token과 정확 확인 문구.
+    run_id: str = Field(min_length=1, max_length=64)
+    plan_digest: str = Field(min_length=64, max_length=64)
+    confirm: str = Field(min_length=1, max_length=300)
 
 
 class AdminBackupRestorePhase(BaseModel):

@@ -1,13 +1,12 @@
-"""API의 Admin Dagster live query를 **이 lock의 dagster**로 검증한다.
+"""운영 콘솔 카탈로그·스케줄 조회(`KtOpsLocation`)의 tick 조회 창을 **이 lock의 dagster**로 검증한다.
 
-`apps/api/app/services/admin_etl.py`의 `_PINVI_DAGSTER_LIVE_QUERY`는 Dagster webserver에
-보내는 GraphQL 문자열이다. API 단위 테스트는 응답을 흉내 낼 뿐이라, 필드 이름·인자·
-입력 타입(`RepositorySelector`, `RunsFilter`)이 실제 스키마와 어긋나도 초록이다 — 운영에서
-`degraded`로만 드러난다. API 환경에는 dagster가 없으므로 검증은 dagster_graphql이
-설치된 ETL 환경(= 운영 webserver와 같은 lock)에서 한다.
+`apps/api/app/services/ops_dagster.py`의 `KtOpsLocation`은 카탈로그(`registered`·`missing`·`dagster_version`)와
+스케줄 보드가 함께 쓰는 위치 조회다(옛 `admin_etl` live probe를 2026-12-18 이 조회로 합쳤다). 문서 자체의 스키마
+유효성은 `test_ops_dagster_operations_schema.py`가 본다. API 환경에는 dagster가 없으므로 ETL 환경(= 운영 webserver와
+같은 lock)에서 검증한다.
 
 세 가지를 본다.
-1. 문서가 스키마에서 유효한가.
+1. 문서가 스키마에서 유효한가(창 변수 포함).
 2. `last_tick` 조회 창(`PINVI_DAGSTER_*_TICK_WINDOW_SECONDS`)이 이 code location의 schedule
    cron 주기·sensor 최소 간격을 덮는가 — 창이 정의보다 짧으면 정상 instigator가 `last_tick=null`
    로 보인다.
@@ -31,15 +30,14 @@ import pytest
 from graphql import GraphQLSchema, parse, validate
 
 _REPO_ROOT = Path(__file__).resolve().parents[3]
-_ADMIN_ETL = _REPO_ROOT / "apps" / "api" / "app" / "services" / "admin_etl.py"
-_QUERY_NAME = "_PINVI_DAGSTER_LIVE_QUERY"
+_OPS_DAGSTER = _REPO_ROOT / "apps" / "api" / "app" / "services" / "ops_dagster.py"
 _SCHEDULE_WINDOW_NAME = "PINVI_DAGSTER_SCHEDULE_TICK_WINDOW_SECONDS"
 _SENSOR_WINDOW_NAME = "PINVI_DAGSTER_SENSOR_TICK_WINDOW_SECONDS"
 _LOCATION_NAME = "pinvi.etl.definitions"
 
 
 def _module_constant(name: str) -> Any:
-    module = ast.parse(_ADMIN_ETL.read_text(encoding="utf-8"))
+    module = ast.parse(_OPS_DAGSTER.read_text(encoding="utf-8"))
     values = [
         node.value.value
         for node in module.body
@@ -47,12 +45,23 @@ def _module_constant(name: str) -> Any:
         and any(isinstance(t, ast.Name) and t.id == name for t in node.targets)
         and isinstance(node.value, ast.Constant)
     ]
-    assert len(values) == 1, f"리터럴 상수 {name}를 정확히 하나 찾지 못했다: {_ADMIN_ETL}"
+    assert len(values) == 1, f"리터럴 상수 {name}를 정확히 하나 찾지 못했다: {_OPS_DAGSTER}"
     return values[0]
 
 
 def _live_query() -> str:
-    query = _module_constant(_QUERY_NAME)
+    module = ast.parse(_OPS_DAGSTER.read_text(encoding="utf-8"))
+    found = [
+        node.value
+        for node in module.body
+        if isinstance(node, ast.AnnAssign)
+        and isinstance(node.target, ast.Name)
+        and node.target.id == "OPS_DAGSTER_DOCUMENTS"
+        and node.value is not None
+    ]
+    assert len(found) == 1
+    documents = ast.literal_eval(found[0])
+    query = documents["KtOpsLocation"]
     assert isinstance(query, str)
     return query
 
@@ -71,14 +80,14 @@ def _dagster_schema() -> GraphQLSchema:
     return schema
 
 
-def test_the_admin_live_query_is_valid_against_the_locked_dagster_schema() -> None:
+def test_the_location_query_is_valid_against_the_locked_dagster_schema() -> None:
     errors = validate(_dagster_schema(), parse(_live_query()))
     assert errors == [], [error.message for error in errors]
 
 
 def test_the_schema_check_rejects_an_unknown_field() -> None:
     """검증이 공허하지 않다 — 스키마에 없는 필드는 거부된다."""
-    broken = _live_query().replace("assetNodes { groupName }", "assetNodes { noSuchField }")
+    broken = _live_query().replace("assetNodes { assetKey", "assetNodes { noSuchField assetKey")
     assert broken != _live_query()
     errors = validate(_dagster_schema(), parse(broken))
     assert any("noSuchField" in error.message for error in errors)
@@ -140,22 +149,15 @@ def test_the_sensor_window_covers_ten_sensor_intervals() -> None:
 
 
 def _live_variables(now: float) -> dict[str, Any]:
-    """API의 `_pinvi_dagster_live_variables()`와 같은 모양. 이름이 갈리면 실행이 거부된다."""
-    repository_tag = {"key": ".dagster/repository", "value": f"__repository__@{_LOCATION_NAME}"}
+    """API `ops_dagster._location()`과 같은 모양. 이름이 갈리면 실행이 거부된다."""
     return {
+        "location": _LOCATION_NAME,
         "scheduleTicksAfter": now - _window(_SCHEDULE_WINDOW_NAME),
         "sensorTicksAfter": now - _window(_SENSOR_WINDOW_NAME),
         "repositorySelector": {
             "repositoryLocationName": _LOCATION_NAME,
             "repositoryName": "__repository__",
         },
-        "runsFilter": {"tags": [repository_tag]},
-        "runLimit": 30,
-        "activeRunsFilter": {
-            "tags": [repository_tag],
-            "statuses": ["NOT_STARTED", "QUEUED", "STARTING", "STARTED", "CANCELING"],
-        },
-        "activeRunLimit": 1000,
     }
 
 
@@ -165,7 +167,7 @@ def test_the_live_query_passes_the_window_down_to_tick_storage(
     """문서를 실제 Dagster로 실행해 storage `get_ticks`가 `after`를 받는지 본다.
 
     query 문자열이 아니라 효과에 묶는다: `afterTimestamp`가 빠지거나 다른 인자로 바뀌어
-    storage가 전체 이력을 읽게 되면 `after=None`으로 떨어진다. instigator마다 정확히 한 번
+    storage가 전체 이력을 읽게 되면 `after=None`으로 떨어진다. instigator 수 이상
     조회되는지도 세어 단언이 공허하지 않게 한다.
 
     아래 import와 이 파일의 `cron_string_iterator`·`DEFAULT_SENSOR_DAEMON_INTERVAL`은 dagster의
@@ -213,7 +215,9 @@ def test_the_live_query_passes_the_window_down_to_tick_storage(
     assert repository["__typename"] == "Repository", repository
     instigators = len(repository["schedules"]) + len(repository["sensors"])
     assert instigators > 0
-    assert len(seen_after) == instigators, seen_after
+    # instigator마다 적어도 한 번(카탈로그 조회는 schedule·sensor 상태 외에 tick을 더 읽을 수 있다 — 그 조회도
+    # 모두 창을 가져야 한다).
+    assert len(seen_after) >= instigators, seen_after
     widest = max(_window(_SCHEDULE_WINDOW_NAME), _window(_SENSOR_WINDOW_NAME))
     for after in seen_after:
         assert after is not None, "tick 조회가 창 없이 storage에 닿았다"

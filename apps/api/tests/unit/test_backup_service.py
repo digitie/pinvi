@@ -475,3 +475,43 @@ async def test_restore_backup_hotswap_rejects_unknown_snapshot() -> None:
             snapshot_id="../missing",
             access_reason="잘못된 복구",
         )
+
+
+@pytest.mark.asyncio
+async def test_restore_backup_hotswap_uses_plan_restore_id(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    backup_dir = anyio.Path(settings.pinvi_backup_dir)
+    await backup_dir.mkdir(parents=True)
+    await (backup_dir / "pinvi-app-plan.dump").write_text("dump", encoding="utf-8")
+    await (backup_dir / "pinvi-app-plan.dump.sha256").write_text(
+        f"{hashlib.sha256(b'dump').hexdigest()}\n", encoding="utf-8"
+    )
+    script = tmp_path / "restore-hotswap.sh"
+    _write_script(
+        script,
+        """#!/usr/bin/env bash
+set -euo pipefail
+test "$3" = app_restore_20260606003000_abcdef12
+test "$4" = app_previous_20260606003000_abcdef12
+printf 'RESTORE_PHASE=preparing:success:checked\n'
+""",
+    )
+    monkeypatch.setattr(settings, "pinvi_restore_hotswap_script_path", str(script))
+
+    run = await restore_backup_hotswap(
+        snapshot_id="pinvi-app-plan",
+        access_reason="계획 id 결속",
+        restore_id="20260606003000_abcdef12",
+    )
+
+    assert run.restore_id == "20260606003000_abcdef12"
+    assert run.restore_schema == "app_restore_20260606003000_abcdef12"
+
+    with pytest.raises(BackupServiceError, match="restore id"):
+        await restore_backup_hotswap(
+            snapshot_id="pinvi-app-plan",
+            access_reason="계획 id 결속",
+            restore_id="app; DROP SCHEMA app",
+        )

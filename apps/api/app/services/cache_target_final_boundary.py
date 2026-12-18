@@ -61,6 +61,7 @@ FINALIZE_SCHEMA_REVISIONS = (
     "20261216_0114",
     "20261217_0115",
     "20261218_0116",
+    "20261218_0117",
 )
 WRITER_REGISTRY_SHA256 = "526240609e2919357699b90244eb8cc8b9505f37db6c60552a98c7a37ed22d7c"
 _APPLICATION_NAME = "pinvi-cache-target-final-boundary"
@@ -432,6 +433,17 @@ async def _application_queue_counts(db: AsyncSession) -> tuple[int, int, int]:
         )
         or 0
     )
+    # 시스템 알림 outbox(0117부터 common `ops_console.ops_outbox`). 옛 표의 대기 행은 새 worker가 옮기는 동안만 남는다.
+    if await db.scalar(text("SELECT to_regclass('ops_console.ops_outbox')")):
+        telegram += int(
+            await db.scalar(
+                text(
+                    "SELECT count(*) FROM ops_console.ops_outbox "
+                    "WHERE channel = 'telegram' AND status = 'pending'"
+                )
+            )
+            or 0
+        )
     # 이전 canonical revision 복원에도 쓰이는 경계이므로 새 큐가 존재할 때만 읽는다.
     if await db.scalar(text("SELECT to_regclass('app.telegram_notification_deliveries')")):
         telegram += int(

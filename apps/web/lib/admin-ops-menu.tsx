@@ -20,11 +20,6 @@ export const OPS_ROUTES = {
   logs: '/admin/debug/logs',
 } as const;
 
-// 서버 ops_user·ETL과 같은 역할만 공용 운영 메뉴를 조회한다.
-export function canReadOps(roles: readonly string[]) {
-  return roles.some((role) => role === 'admin' || role === 'operator');
-}
-
 export const OPS_GROUPS = opsMenuGroups({
   capabilities: ['overview', 'dagster', 'failures', 'resources', 'logs', 'calls'],
   routes: OPS_ROUTES,
@@ -37,6 +32,8 @@ export const OPS_GROUPS = opsMenuGroups({
     calls: <Activity className="size-4" aria-hidden="true" />,
     logs: <ScrollText className="size-4" aria-hidden="true" />,
   },
+  // 앱 전용 링크 그룹(id `ops-extensions`) 이름(AC-2, ui 1.6.1). 도메인 그룹 `지도 데이터`와 겹치지 않게 한다.
+  extensionsLabel: '수집 도구',
   extensions: [
     {
       id: 'etl',

@@ -7,6 +7,7 @@ import uuid
 from datetime import UTC, datetime, timedelta
 from typing import Any, Literal, cast
 
+from kortravelcommon.hash_chain import sha256_hex
 from sqlalchemy import func, literal, select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -32,7 +33,6 @@ from app.schemas.admin import (
     AdminRateLimitPolicyRecord,
     AdminRateLimitSuspiciousActivityRecord,
 )
-from app.services.hash_chain import sha256_hex
 
 SUSPICIOUS_LIMIT_NAMES: tuple[str, ...] = (
     "auth_low",

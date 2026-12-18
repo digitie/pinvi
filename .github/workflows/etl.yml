@@ -4,8 +4,10 @@ on:
   pull_request:
     paths:
       - "apps/etl/**"
-      # ETL 테스트가 이 파일의 Dagster GraphQL 조회를 dagster_graphql 스키마로 검증한다.
-      - "apps/api/app/services/admin_etl.py"
+      # ETL 테스트가 운영 콘솔 Dagster 조회(ops_dagster)를 dagster_graphql 스키마로,
+      # 정적 등록부(ops_registry)를 code location 정의로 검증한다.
+      - "apps/api/app/services/ops_dagster.py"
+      - "apps/api/app/services/ops_registry.py"
       - "scripts/validate-image-provenance.sh"
       - ".dockerignore"
       - ".github/workflows/aggregate-ci.yml"
@@ -14,8 +16,10 @@ on:
     branches: [main]
     paths:
       - "apps/etl/**"
-      # ETL 테스트가 이 파일의 Dagster GraphQL 조회를 dagster_graphql 스키마로 검증한다.
-      - "apps/api/app/services/admin_etl.py"
+      # ETL 테스트가 운영 콘솔 Dagster 조회(ops_dagster)를 dagster_graphql 스키마로,
+      # 정적 등록부(ops_registry)를 code location 정의로 검증한다.
+      - "apps/api/app/services/ops_dagster.py"
+      - "apps/api/app/services/ops_registry.py"
       - "scripts/validate-image-provenance.sh"
       - ".dockerignore"
       - ".github/workflows/aggregate-ci.yml"
@@ -72,7 +76,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: digitie/kor-travel-common
-          ref: 36d305bfbc091f011ca37a8d2de949c47095c438
+          ref: 16147592bdc30fef2ced74b69162579edeb1498e
           path: common-python-policy
           persist-credentials: false
 

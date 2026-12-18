@@ -10,6 +10,7 @@ from email.utils import parseaddr
 from typing import Any, Literal, cast
 from urllib.parse import urlsplit
 
+from kortravelcommon.hash_chain import sha256_hex
 from sqlalchemy import func, select, text
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -28,7 +29,6 @@ from app.schemas.admin import (
     AdminEmailDeliverabilitySuppression,
     AdminEmailDeliverabilityWebhook,
 )
-from app.services.hash_chain import sha256_hex
 
 EmailQueueStatus = Literal[
     "pending",

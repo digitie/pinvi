@@ -99,7 +99,7 @@ def test_httpx_record_that_is_emitted_is_redacted(
     out = prod_stdout.getvalue()
     assert "HTTP Request: POST" in out  # 줄은 실제로 나왔다
     assert SECRET not in out
-    assert "key=***&limit=5" in out
+    assert "key=[REDACTED]&limit=5" in out
 
 
 def test_structlog_fields_and_tracebacks_are_redacted(
@@ -121,7 +121,7 @@ def test_structlog_fields_and_tracebacks_are_redacted(
     assert "weather.failed" in out
     assert "geo.failed" in out
     assert SECRET not in out
-    assert "serviceKey=***" in out
+    assert "serviceKey=[REDACTED]" in out
 
 
 def _call_upstream(api_key: str) -> None:
@@ -169,7 +169,40 @@ def test_uvicorn_access_line_keeps_args_shape_and_hides_inbound_token() -> None:
         access.propagate = saved_propagate
 
     lines = stream.getvalue()
-    assert "GET /api/v1/auth/reset?token=*** HTTP/1.1" in lines
-    assert f"GET /api/v1/trips/{trip_id}/shared/*** HTTP/1.1" in lines
-    assert "GET /api/v1/storage/downloads/*** HTTP/1.1" in lines
+    assert "GET /api/v1/auth/reset?token=[REDACTED] HTTP/1.1" in lines
+    assert f"GET /api/v1/trips/{trip_id}/shared/[REDACTED] HTTP/1.1" in lines
+    assert "GET /api/v1/storage/downloads/[REDACTED] HTTP/1.1" in lines
     assert SECRET not in lines
+
+
+def test_access_log_keeps_client_band_through_installed_filters() -> None:
+    """설치된 필터 순서(IP 대역 → 비밀값)로 접근 줄의 대역이 남는다(ADR-083)."""
+
+    from uvicorn.logging import AccessFormatter
+
+    from app.core.logging import install_secret_redaction
+
+    stream = io.StringIO()
+    handler = logging.StreamHandler(stream)
+    handler.setFormatter(AccessFormatter('%(client_addr)s - "%(request_line)s" %(status_code)s'))
+    access = logging.getLogger("uvicorn.access")
+    saved_propagate = access.propagate
+    saved_filters = list(access.filters)
+    saved_level = access.level
+    access.addHandler(handler)
+    access.propagate = False
+    access.setLevel(logging.INFO)
+    try:
+        install_secret_redaction()
+        access.info(
+            '%s - "%s %s HTTP/%s" %d', "203.0.113.57:5555", "GET", f"/x?token={SECRET}", "1.1", 200
+        )
+    finally:
+        access.removeHandler(handler)
+        access.propagate = saved_propagate
+        access.setLevel(saved_level)
+        access.filters[:] = saved_filters
+
+    line = stream.getvalue()
+    assert line.startswith("203.0.113.0 - ")
+    assert SECRET not in line

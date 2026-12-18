@@ -18,12 +18,14 @@ def test_public_ip_host_is_replaced_but_url_stays_parseable() -> None:
     assert url == "http://redacted.invalid/v1/x?appkey=[REDACTED]"
 
 
-def test_telegram_bot_token_path_is_fully_redacted() -> None:
+def test_telegram_bot_token_path_is_redacted() -> None:
+    # common 1.8.0은 `/bot<id>:<토큰>`의 토큰만 가리고 공개 봇 id는 남긴다(host와 무관 — 자체 Bot API 서버 포함).
     url = _redacted_url(
         httpx.URL("https://api.telegram.org/bot123456:ABCdefGhIJklmnOPqrstUVwxyz12345/sendMessage")
     )
     assert "ABCdef" not in url
-    assert "123456" not in url
+    assert "UVwxyz12345" not in url
+    assert url == "https://api.telegram.org/bot123456:[REDACTED]/sendMessage"
 
 
 def test_pinvi_path_tokens_and_sig_are_redacted() -> None:

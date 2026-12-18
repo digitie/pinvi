@@ -19,7 +19,7 @@ vi.mock('next/navigation', () => ({
 }));
 vi.mock('@pinvi/api-client', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@pinvi/api-client')>()),
-  authApi: () => ({ me: route.me }),
+  authApi: () => ({ me: route.me, adminIdentity: route.me }),
 }));
 
 const signature = 'v1:abc';

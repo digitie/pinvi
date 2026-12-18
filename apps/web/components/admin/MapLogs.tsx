@@ -6,29 +6,38 @@ import {
   InboundRequestTable,
   OpsListError,
   useOpsCursorList,
-  isOpsLogLevel,
   LogExplorer,
   type CallExplorerProps,
   type LogExplorerProps,
   type OpsLogFilters,
 } from '@kor-travel/ui/ops';
-import { adminApi } from '@pinvi/api-client';
 import { useEffect, useState } from 'react';
 import { FilterBar, FilterField } from '@/components/admin/filter-bar';
 import { Button } from '@/components/admin/ui/button';
 import { Input } from '@/components/admin/ui/input';
-import { requestHref } from '@/lib/admin-ops';
-import { apiClient } from '@/lib/api';
+import { fetchInbound, fetchLogs, requestHref } from '@/lib/admin-ops';
 
+// Map 공용 `{ops}` 로그·인바운드 요청을 PinVi BFF `{ops}/map/*`가 모양 그대로 중계한다(ops-console-parity
+// §2.5). logger 정확 필터는 없다 — 공용 검색어(`q`)가 Map 쪽에서 message·event·logger를 함께 찾는다.
 const systemSources = ['system'] as const;
-const admin = adminApi(apiClient);
 const mapRequestHref = (id: string) => requestHref(id, 'map');
+
+const fetchSystem: LogExplorerProps['fetchPage'] = ({ cursor, pageSize, filters }, signal) =>
+  fetchLogs(
+    {
+      min_level: filters.min_level,
+      q: filters.q,
+      cursor,
+      page_size: pageSize,
+    },
+    signal,
+    'map',
+  );
 
 export function MapLogs() {
   const [method, setMethod] = useState('');
   const [path, setPath] = useState('');
   const [status, setStatus] = useState('500');
-  const [logger, setLogger] = useState('');
   const [logFilters, setLogFilters] = useState<OpsLogFilters>({ source: 'system' });
   const [polling, setPolling] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
@@ -41,72 +50,23 @@ export function MapLogs() {
     return () => window.clearInterval(timer);
   }, [polling]);
 
-  const fetchSystem: LogExplorerProps['fetchPage'] = async (
-    { cursor, pageSize, filters },
-    signal,
-  ) => {
-    const result = await admin.listUpstreamSystemLogs(
-      {
-        q: filters.q,
-        minLevel: filters.min_level,
-        source: logger.trim() || undefined,
-        cursor: cursor ?? undefined,
-        pageSize,
-      },
-      signal,
-    );
-    return {
-      items: result.items.flatMap((row) => {
-        const level = row.level.toUpperCase();
-        if (!isOpsLogLevel(level)) return [];
-        return [
-          {
-            log_id: row.log_id,
-            at: row.created_at,
-            source: 'system',
-            app: 'map',
-            level,
-            logger: row.source,
-            event: row.event,
-            message: row.message,
-            detail: row.detail,
-            request_id: row.request_id,
-          },
-        ];
-      }),
-      nextCursor: result.next_cursor,
-    };
-  };
-  const fetchInbound: NonNullable<CallExplorerProps['fetchInbound']> = async (
+  const fetchMapInbound: NonNullable<CallExplorerProps['fetchInbound']> = (
     { cursor, pageSize },
     signal,
-  ) => {
-    const result = await admin.listUpstreamApiCallLogs(
+  ) =>
+    fetchInbound(
       {
         method: method.trim().toUpperCase(),
-        path: path.trim(),
-        minStatus: /^[1-5][0-9]{2}$/.test(status) ? Number(status) : undefined,
-        cursor: cursor ?? undefined,
-        pageSize,
+        route: path.trim(),
+        min_status: /^[1-5][0-9]{2}$/.test(status) ? Number(status) : undefined,
+        cursor,
+        page_size: pageSize,
       },
       signal,
+      'map',
     );
-    return {
-      items: result.items.map((row) => ({
-        request_log_id: row.log_id,
-        request_id: row.request_id ?? '',
-        at: row.created_at,
-        route: row.path,
-        method: row.method,
-        status: row.status_code,
-        duration_ms: row.duration_ms,
-        error_code: row.error_code,
-      })),
-      nextCursor: result.next_cursor,
-    };
-  };
   const requests = useOpsCursorList(
-    createOpsInboundReader(fetchInbound, { allowMissingRequestId: true }),
+    createOpsInboundReader(fetchMapInbound),
     {},
     {
       filterKey: JSON.stringify([method.trim(), path.trim(), status]),
@@ -116,13 +76,6 @@ export function MapLogs() {
   return (
     <div className="grid gap-6">
       <FilterBar>
-        <FilterField label="로거" htmlFor="map-log-logger">
-          <Input
-            id="map-log-logger"
-            value={logger}
-            onChange={(event) => setLogger(event.target.value)}
-          />
-        </FilterField>
         <Button type="button" variant="outline" onClick={refresh}>
           Map 로그 갱신
         </Button>
@@ -136,7 +89,6 @@ export function MapLogs() {
         </Button>
       </FilterBar>
       <LogExplorer
-        key={logger.trim()}
         sources={systemSources}
         filters={logFilters}
         onFiltersChange={setLogFilters}

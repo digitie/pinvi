@@ -10,7 +10,6 @@ from types import SimpleNamespace
 import httpx
 import pytest
 
-from app.api.v1.admin import system
 from app.clients.kor_travel_map_cache_target import CacheTargetNetworkError
 from app.clients.kor_travel_map_feature_reference_reconciliation import (
     FeatureReferenceReconciliationUnavailable,
@@ -18,7 +17,7 @@ from app.clients.kor_travel_map_feature_reference_reconciliation import (
 from app.clients.telegram import TelegramError
 from app.core.config import settings
 from app.middleware.api_call_logging import close_api_call_logs
-from app.services import admin_etl, oauth_google
+from app.services import oauth_google, ops_system
 from tests.ops_console_fixtures import fetch_call_rows, short_error
 from tests.plain_http_fixtures import CASES, FIXTURE_BOT, exercise
 
@@ -62,7 +61,7 @@ async def fixture_server(tmp_path, case, is_timeout):
             else:
                 payload = {}
             body = json.dumps(payload).encode()
-            status = "503 Service Unavailable" if case == "dagster" else "200 OK"
+            status = "200 OK"
             writer.write(
                 f"HTTP/1.1 {status}\r\nContent-Length: {len(body)}\r\nConnection: close\r\n\r\n".encode()
                 + body
@@ -111,8 +110,7 @@ async def test_owned_http_factory_observations_persist_in_pg(
             "pinvi_docker_status_timeout_seconds",
         ):
             monkeypatch.setattr(settings, name, 0.08)
-        monkeypatch.setattr(system, "SYSTEM_PROBE_TIMEOUT_SECONDS", 0.08)
-        monkeypatch.setattr(admin_etl, "PINVI_DAGSTER_PROBE_TIMEOUT_SECONDS", 0.08)
+        monkeypatch.setattr(ops_system, "SYSTEM_PROBE_TIMEOUT_SECONDS", 0.08)
         config = oauth_google.get_provider_config("google")
         monkeypatch.setattr(
             oauth_google,
@@ -159,7 +157,7 @@ async def test_owned_http_factory_observations_persist_in_pg(
         if case.startswith("telegram"):
             assert all(row["duration_ms"] >= 40 for row in rows)
     else:
-        assert all(row["status"] in {200, 503} for row in rows)
+        assert all(row["status"] == 200 for row in rows)
     content = repr([(row["url"], row["error_class"]) for row in rows])
     assert "fixture-private" not in content
     assert FIXTURE_BOT not in content

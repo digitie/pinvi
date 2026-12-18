@@ -3,11 +3,16 @@
 - 결과 미상(unknown) 행만 운영자가 확정할 수 있고, 확정 표시(행위자·사유)는 그 전이에서만 붙는다.
 - `resolved_by = 'operator'`와 `resolution_actor`는 함께만 있다(모양 제약).
 - 대상별 감사 이력 색인이 있다.
+- downgrade(common `store_patch_downgrade_sql` 동결)는 운영자 확정 행이 있으면 55000으로 거절하고, 없으면 0115
+  모양으로 되돌린다(시험은 트랜잭션을 되돌려 head 스키마를 남긴다).
 """
 
 from __future__ import annotations
 
+import importlib.util
 import uuid
+from pathlib import Path
+from types import ModuleType
 
 import pytest
 from sqlalchemy import text
@@ -104,3 +109,78 @@ async def test_target_history_index_exists(session_factory) -> None:
             )
         ).scalar_one()
     assert found is True
+
+
+def _migration_0116() -> ModuleType:
+    path = (
+        Path(__file__).resolve().parents[2]
+        / "alembic/versions/20261218_0116_ops_operator_resolve.py"
+    )
+    spec = importlib.util.spec_from_file_location("m0116_downgrade", path)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+async def test_downgrade_refuses_when_operator_resolution_exists(session_factory) -> None:
+    downgrade_sql = _migration_0116().DOWNGRADE_SQL
+    async with session_factory() as db:
+        action_id = await _insert_unknown(db)
+        await db.execute(
+            _RESOLVE,
+            {
+                "resolved_by": "operator",
+                "actor": "ops-admin",
+                "reason": "수동 확인",
+                "action_id": action_id,
+            },
+        )
+        conn = await db.connection()
+        with pytest.raises(DBAPIError) as raised:
+            for statement in downgrade_sql:
+                await conn.exec_driver_sql(statement)
+        assert getattr(raised.value.orig, "sqlstate", None) == "55000"
+        await db.rollback()
+
+
+async def test_downgrade_restores_requery_only_shape(session_factory) -> None:
+    downgrade_sql = _migration_0116().DOWNGRADE_SQL
+    async with session_factory() as db:
+        conn = await db.connection()
+        # 다른 시험(API 확정 경로)이 남긴 운영자 확정 행은 이 트랜잭션 안에서만 지운다 — 표 소유자는 완료 행을
+        # 지울 수 있다(감사 보호 함수의 보존 삭제 분기). 거절 경로는 위 시험이 본다.
+        await conn.exec_driver_sql(
+            "DELETE FROM ops_console.ops_action WHERE resolved_by = 'operator'"
+        )
+        for statement in downgrade_sql:
+            await conn.exec_driver_sql(statement)
+        columns = (
+            (
+                await db.execute(
+                    text(
+                        "SELECT column_name FROM information_schema.columns "
+                        "WHERE table_schema = 'ops_console' AND table_name = 'ops_action' "
+                        "AND column_name IN ('resolved_by', 'resolved_request_id', "
+                        "'resolution_actor', 'resolution_reason') ORDER BY column_name"
+                    )
+                )
+            )
+            .scalars()
+            .all()
+        )
+        index = (
+            await db.execute(text("SELECT to_regclass('ops_console.ops_action_target_idx')"))
+        ).scalar_one()
+        check = (
+            await db.execute(
+                text(
+                    "SELECT pg_get_constraintdef(oid) FROM pg_constraint "
+                    "WHERE conname = 'ops_action_resolved_by_check'"
+                )
+            )
+        ).scalar_one()
+        await db.rollback()
+    assert columns == ["resolved_by", "resolved_request_id"]
+    assert index is None
+    assert "requery" in check and "operator" not in check and "NOT VALID" not in check

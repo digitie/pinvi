@@ -129,6 +129,19 @@ export const AuthUserSchema = z.object({
   oauth_identities: z.array(AuthUserOAuthIdentitySchema).default([]),
 });
 export type AuthUser = z.infer<typeof AuthUserSchema>;
+
+/**
+ * 관리자 셸이 읽는 identity(`GET /auth/me`). 역할 값은 형식을 검사하지 않고 그대로 받는다 — 관리자 화면은 common
+ * `parseAdminIdentity`/`useAdminRoles`(AC-17)가 형식 오류를 "최소 권한 + 안내"로 다루므로, 여기서 enum 배열로 검사해
+ * 응답 전체를 오류로 만들면 안 된다. 역할은 이 값으로 직접 판단하지 않는다.
+ */
+export const AdminIdentityBodySchema = z.object({
+  user_id: z.string(),
+  email: z.string(),
+  // client 수신용: 역할이 빠져도(서버 계약 위반) 받아서 `parseAdminIdentity`가 `missing` 형식 오류로 읽게 한다.
+  roles: z.unknown().optional(),
+});
+export type AdminIdentityBody = z.infer<typeof AdminIdentityBodySchema>;
 export type AuthUserOAuthIdentity = z.infer<typeof AuthUserOAuthIdentitySchema>;
 
 /** OAuth provider 목록. */

@@ -66,26 +66,23 @@ test('old active run, scope, tick and semantic outage recovery through real UI',
   await expect(page).toHaveURL(/\/admin$/);
   await page.getByTestId('admin-nav--admin-etl').click();
   await expect(page).toHaveURL(/\/admin\/etl$/);
-  await expect(page.getByTestId('admin-etl-pinvi-status')).toContainText('정상');
   const panel = page.locator('[data-slot=dagster-catalog]');
   await expect(panel).toBeVisible();
   await expect(panel).toContainText('pinvi.etl.definitions');
-  const envelope = await (
-    await page.request.get('http://127.0.0.1:12801/admin/ops/pinvi/etl-summary')
-  ).json();
-  const data = envelope.data;
-  expect(data.pinvi.repositories).toHaveLength(1);
-  expect(data.pinvi.job_count).toBe(9); // 8 named jobs + implicit asset job.
-  expect(
-    data.pinvi.recent_runs.some(
-      (run: { run_id: string }) => run.run_id === '042d0b0a-fe62-5a20-8f8d-ee6593395508',
-    ),
-  ).toBe(true);
-  expect(
-    data.pinvi.recent_runs.some(
-      (run: { run_id: string }) => run.run_id === 'a9339146-a057-557c-8eda-ab7390b1f2a2',
-    ),
-  ).toBe(false);
+  // PinVi Dagster 상태·범위는 공용 카탈로그·실행 목록 reader가 낸다(옛 etl-summary `pinvi` probe 대체).
+  const catalog = (
+    await (await page.request.get('http://127.0.0.1:12801/admin/ops/dagster/catalog')).json()
+  ).data;
+  expect(catalog.locations).toHaveLength(1);
+  expect(catalog.locations[0].jobs).toHaveLength(8); // 8 named jobs(암묵 asset job 제외).
+  expect(catalog.locations[0].dagster_version).toBeTruthy();
+  const runs = (
+    await (
+      await page.request.get('http://127.0.0.1:12801/admin/ops/dagster/runs?page_size=200')
+    ).json()
+  ).data.items as { run_id: string }[];
+  expect(runs.some((run) => run.run_id === '042d0b0a-fe62-5a20-8f8d-ee6593395508')).toBe(true);
+  expect(runs.some((run) => run.run_id === 'a9339146-a057-557c-8eda-ab7390b1f2a2')).toBe(false);
   await expect(panel.getByText('pinvi_outbox_watch_job', { exact: true })).toBeVisible();
   await expect(page.locator('[data-slot=schedule-board]')).toBeVisible();
   await mkdir(evidence, { recursive: true });
@@ -96,13 +93,11 @@ test('old active run, scope, tick and semantic outage recovery through real UI',
   await control(`${info.project.name}-down`);
   await page.getByTestId('admin-etl-refresh').click();
   await page.getByRole('button', { name: 'Dagster 갱신' }).click();
-  await expect(page.getByTestId('admin-etl-pinvi-status')).toContainText('중단');
   await expect(panel.getByText('pinvi_outbox_watch_job', { exact: true })).toBeVisible();
   await expect(page.locator('[data-slot=dagster-last-good]')).toBeVisible();
   await control(`${info.project.name}-up`);
   await page.getByTestId('admin-etl-refresh').click();
   await page.getByRole('button', { name: 'Dagster 갱신' }).click();
-  await expect(page.getByTestId('admin-etl-pinvi-status')).toContainText('정상');
   await expect(page.locator('[data-slot=dagster-last-good]')).toHaveCount(0);
   await expect(panel.getByText('pinvi_outbox_watch_job', { exact: true })).toBeVisible();
   await page.setViewportSize({ width: 390, height: 844 });
