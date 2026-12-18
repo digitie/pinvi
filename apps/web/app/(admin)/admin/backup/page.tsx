@@ -7,8 +7,8 @@ import {
   createSyncRestoreBridge,
   toCommonRestorePlan,
 } from '@/lib/admin/backupRestoreBridge';
+import { PINVI_BACKUP_STATE_LABELS, backupStateFilterOptions } from '@/lib/admin/backupStateLabels';
 import {
-  BACKUP_STATE_LABELS,
   BackupHistoryTable,
   RestoreSwapDialog,
   type BackupExtraColumn,
@@ -83,10 +83,6 @@ const backupHeaderLabels: BackupHeaderLabels = {
 };
 const backupRowTestId = (record: BackupRecord) => `admin-backup-row-${recordFilename(record)}`;
 const backupSortTestId = (key: string) => `admin-table-sort-${key === 'state' ? 'status' : key}`;
-const stateFilterOptions = (['verified', 'available', 'unreadable'] as const).map((state) => ({
-  value: state,
-  label: BACKUP_STATE_LABELS[state]?.label ?? state,
-}));
 
 /* Hallmark · component: data-table + dialog(admin, destructive) · design-system: common ui
  * 이력 표와 복원 대화는 공용 `@kor-travel/ui/backup-restore`가 그린다(common backup-restore §8·§9).
@@ -279,7 +275,7 @@ export default function AdminBackupPage() {
               data-testid="admin-backup-status-filter"
             >
               <option value="all">전체</option>
-              {stateFilterOptions.map((option) => (
+              {backupStateFilterOptions.map((option) => (
                 <option key={option.value} value={option.value}>
                   {option.label}
                 </option>
@@ -298,6 +294,8 @@ export default function AdminBackupPage() {
           columns={backupColumns}
           extraColumns={backupExtraColumns}
           headerLabels={backupHeaderLabels}
+          // 상태 표시는 필터 option과 같은 PinVi 표(`lib/admin/backupStateLabels`) — 값은 영어 엔진 값 그대로.
+          stateLabels={PINVI_BACKUP_STATE_LABELS}
           getRowTestId={backupRowTestId}
           containerTestId="admin-table-scroll"
           sortButtonTestId={backupSortTestId}

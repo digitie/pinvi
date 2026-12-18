@@ -27,9 +27,13 @@ export function adminIdentityQuery(client: ApiClient) {
 }
 
 /**
- * `onIssue`(앱 지표 훅)를 연결할 때는 셸(layout) 한 곳에서만 넘긴다 — 여러 화면이 같은 응답을 해석하므로 각자 넘기면 같은
- * 형식 오류가 여러 번 집계된다. PinVi web에는 아직 client 지표 수집 경로가 없어 지금은 아무 곳도 넘기지 않으며, common이
- * `console.warn`을 페이지에서 한 번 쓴다(후속: 지표 경로가 생기면 layout에서 연결).
+ * `onIssue`(앱 지표 훅)는 셸(layout) 한 곳에서만 넘긴다 — 여러 화면이 같은 응답을 해석하므로 각자 넘기면 같은 형식 오류가
+ * 여러 번 집계된다. layout은 `reportAdminRolesIssue`(`lib/admin-roles-issue-report`, API 지표
+ * `pinvi_web_admin_roles_issues_total{issue}`)를 넘긴다.
+ *
+ * `onIssue`는 `/auth/me`가 **성공(2xx)한 본문**을 해석했을 때만 연결한다. 401·403·5xx·연결 실패에서는 `query.data`가
+ * 없고 `pending`도 false라 공용 parser가 `missing`으로 읽는데, 그건 역할 형식 결함이 아니라 요청 실패다(공용 계약도
+ * 실패 응답은 이 훅에 넘기지 않는다고 한다 — 화면 처리는 기존 그대로 두고 집계에서만 뺀다).
  */
 export function useAdminIdentity(
   client: ApiClient,
@@ -47,7 +51,7 @@ export function useAdminIdentity(
   const roles = useAdminRoles(query.data, {
     appRoles: PINVI_APP_ROLES,
     pending: query.isPending,
-    onIssue,
+    onIssue: query.isSuccess ? onIssue : undefined,
   });
   return { query, identity: query.data ?? null, roles };
 }

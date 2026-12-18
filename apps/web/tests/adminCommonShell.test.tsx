@@ -10,7 +10,10 @@ const mocks = vi.hoisted(() => ({
   replace: vi.fn(),
   me: vi.fn(),
   logout: vi.fn(),
+  reportIssue: vi.fn(),
 }));
+// 역할 형식 오류 지표 보고는 layout 한 곳에서만 연결된다 — 여기서는 호출만 센다(전송은 adminRolesIssueReport.test.ts).
+vi.mock('@/lib/admin-roles-issue-report', () => ({ reportAdminRolesIssue: mocks.reportIssue }));
 vi.mock('next/navigation', () => ({
   redirect: (href: string) => mocks.replace(href),
   usePathname: () => mocks.pathname,
@@ -244,13 +247,16 @@ describe('PinVi 공통 관리자 셸', () => {
     expect(screen.queryByRole('navigation')).not.toBeInTheDocument();
   });
   it.each([
-    ['역할 없음', { user_id: 'a', email: 'admin@example.com' }],
-    ['배열 아님', { user_id: 'a', email: 'admin@example.com', roles: 'admin' }],
-    ['모르는 역할뿐', { user_id: 'a', email: 'admin@example.com', roles: ['superuser'] }],
-  ])('역할 응답 형식 오류(%s)는 최소 권한 + 안내로 셸을 유지한다(AC-17)', async (_name, body) => {
+    ['역할 없음', { user_id: 'a', email: 'admin@example.com' }, 'missing'],
+    ['배열 아님', { user_id: 'a', email: 'admin@example.com', roles: 'admin' }, 'not-array'],
+    ['모르는 역할뿐', { user_id: 'a', email: 'admin@example.com', roles: ['superuser'] }, 'unknown-role'],
+  ])('역할 응답 형식 오류(%s)는 최소 권한 + 안내로 셸을 유지한다(AC-17)', async (_name, body, issue) => {
     mocks.me.mockResolvedValue(body);
     render(<AdminLayout>보호된 본문</AdminLayout>);
     const notice = await screen.findByTestId('admin-roles-notice');
+    // 지표 보고는 layout 한 곳에서 한 번, 오류 종류만.
+    await waitFor(() => expect(mocks.reportIssue).toHaveBeenCalledTimes(1));
+    expect(mocks.reportIssue.mock.calls[0]?.[0]).toMatchObject({ issues: [issue] });
     expect(notice).toHaveAttribute('role', 'alert');
     expect(notice).toHaveTextContent('권한 정보를 받지 못했습니다');
     expect(mocks.replace).not.toHaveBeenCalled();
@@ -286,6 +292,14 @@ describe('PinVi 공통 관리자 셸', () => {
     );
     expect(screen.queryByRole('navigation')).not.toBeInTheDocument();
     expect(screen.queryByText('보호된 본문')).not.toBeInTheDocument();
+    expect(mocks.reportIssue).not.toHaveBeenCalled();
+  });
+  it('역할 조회 자체가 실패하면(5xx·연결 실패) 형식 오류 지표로 세지 않는다', async () => {
+    mocks.me.mockRejectedValue(new Error('upstream down'));
+    render(<AdminLayout>보호된 본문</AdminLayout>);
+    // 화면은 기존 처리 그대로(최소 권한 + 안내)지만, 요청 실패는 역할 형식 결함이 아니다.
+    expect(await screen.findByTestId('admin-roles-notice')).toBeInTheDocument();
+    expect(mocks.reportIssue).not.toHaveBeenCalled();
   });
 });
 

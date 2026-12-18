@@ -56,6 +56,7 @@ import {
 import { redirect, usePathname, useRouter } from 'next/navigation';
 import { useCallback, useState, type ReactNode } from 'react';
 import { adminOpsSession } from '@/lib/admin-ops-session';
+import { reportAdminRolesIssue } from '@/lib/admin-roles-issue-report';
 import { OpsSessionBoundary } from '@kor-travel/ui/ops';
 // 좌측 메뉴 이동 중 RSC/client transition 실패가 Next 기본 오류 화면으로 새지 않도록
 // document navigation으로 이동한다 (kor-travel-geo T-278 이식).
@@ -252,8 +253,10 @@ function useAdminGuardModel({ children }: { children: ReactNode }) {
   const isLoginPage = pathname === '/admin/login';
 
   // 역할은 응답을 직접 읽지 않고 공용 해석(useAdminRoles + hasAdminRole, AC-17)으로 정한다.
+  // 형식 오류 종류는 여기 한 곳에서만 지표(`pinvi_web_admin_roles_issues_total{issue}`)로 보낸다.
   const { query: meQuery, identity: me, roles } = useAdminIdentity(apiClient, {
     enabled: !isLoginPage,
+    onIssue: reportAdminRolesIssue,
   });
   const rolesMalformed = roles.status === 'malformed';
   const hasAdmin = me ? canEnterAdmin(roles) : false;

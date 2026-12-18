@@ -1,3 +1,4 @@
+import { PINVI_BACKUP_STATE_LABELS } from '../lib/admin/backupStateLabels';
 import { expect, test, type Page } from './fixtures';
 
 const adminUserId = '55555555-5555-4555-8555-555555555555';
@@ -174,7 +175,12 @@ test('Admin backup page가 공용 이력 표, 필터, 수동 trigger, restore �
   await expect(page.getByTestId('admin-backup-visible-count')).toContainText('2 / 2');
   // common consumers §13: 행 testid는 파일 이름, 크기는 예전 PinVi 표기(KB·MB 소수 한 자리).
   const verifiedRow = page.getByTestId('admin-backup-row-pinvi-app-20260606-001500.dump');
-  await expect(verifiedRow).toContainText('검증됨');
+  // 상태 표시는 PinVi 표(`lib/admin/backupStateLabels`, 소유자 결정 2026-12-18: 데이터는 영어 엔진 값, 화면은 한국어).
+  // common 기본 문구가 바뀌어도 이 표가 정본이다.
+  await expect(verifiedRow).toContainText(PINVI_BACKUP_STATE_LABELS.verified.label);
+  await expect(page.getByTestId('admin-backup-row-pinvi-app-20260606-003000.dump')).toContainText(
+    PINVI_BACKUP_STATE_LABELS.available.label,
+  );
   await expect(verifiedRow).toContainText('1.0 MB');
   await expect(page.getByTestId('admin-table-scroll')).toBeVisible();
   // 처음 정렬은 생성 시각 내림차순 — 파일 이름 머리글을 누르면 오름차순으로 바뀐다.
@@ -196,6 +202,10 @@ test('Admin backup page가 공용 이력 표, 필터, 수동 trigger, restore �
   );
 
   await page.getByTestId('admin-backup-search').fill('');
+  // 필터 option: value는 엔진 값, 글자는 표와 같은 PinVi 표기.
+  await expect(
+    page.getByTestId('admin-backup-status-filter').locator('option[value="available"]'),
+  ).toHaveText(PINVI_BACKUP_STATE_LABELS.available.label);
   await page.getByTestId('admin-backup-status-filter').selectOption('available');
   await expect(page.getByTestId('admin-backup-filename')).toContainText(
     'pinvi-app-20260606-003000.dump',

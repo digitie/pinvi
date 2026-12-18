@@ -7,6 +7,7 @@ interface BackupSnapshotResponse {
     path: string;
     size_bytes: number;
     checksum_sha256: string | null;
+    // 영어 엔진 값(데이터). 화면 표시는 PinVi 표 `lib/admin/backupStateLabels`가 한국어로 바꾼다.
     status: 'available' | 'verified';
     created_at: string;
   };

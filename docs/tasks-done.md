@@ -1,5 +1,14 @@
 # tasks-done.md — 완료·아카이브
 
+## 2026-12-18 — T-ADMIN-ROLES-ISSUE-METRIC · T-BACKUP-STATE-LABELS (#915 후속)
+
+- [x] [#919](https://github.com/digitie/pinvi/pull/919): 관리자 셸 역할 형식 오류를 API 지표
+  `pinvi_web_admin_roles_issues_total{issue}`(닫힌 5값)·`pinvi_web_admin_roles_issue_reports_dropped_total`로 센다
+  (`POST /auth/me/roles-issues` — 로그인·Origin 필수·512B·사용자당 5/60s·worker당 30/60s, geo #707 설계). `onIssue`는 layout
+  한 곳, `/auth/me` 성공 본문만. 경보 정본 `infra/prometheus/alerts.yml` `PinviWebAdminRolesIssue`(Manager 사본 필요).
+  백업 상태 표기는 PinVi 표 `PINVI_BACKUP_STATE_LABELS` 하나(소유자 결정 2026-12-18: 데이터 영어 엔진 값, 화면 한국어).
+  남은 것: 배포 → Manager 규칙 사본(`config/prometheus/rules/pinvi.yml`).
+
 ## 2026-12-12 — T-JOURNAL-FRAGMENTS journal·CHANGELOG 조각 + 머지 순서 접기
 
 - [x] Map tasks-rule §9 방식 이식([#876](https://github.com/digitie/pinvi/pull/876), `766ce8f1`): PR은

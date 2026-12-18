@@ -12,9 +12,6 @@
 
 - [/] T-COMMON-20261111 — 원 A OCI/ENV source 동등성+validSHA 음성검사 수정, 원 B CI경로 green. 같은 final head 원 A/B closure·actual image CI 확인. SDK4 latest/필수Doctor20·main476 bounded merge 뒤 fresh hosted export/smoke·web CI 확인. C11 actual7종297파일·원장/lock/guard·unit527·type/Doctor0 검증. N150 새 production 전체browser209/0/기존flagSKIP4·canvas3·restore2 PASS. 소비자 독립2리뷰·정확 HEAD CI·merge·부모 go 및 이미지 배포. 근거: docs/reports/common-unification-20261111.md.
 
-- [ ] T-ADMIN-ROLES-ISSUE-METRIC — #915(`d4865ba0`)가 채택한 common ui 1.6.1 `useAdminRoles`(AC-17)의 역할 형식 오류가 `console.warn`뿐이다(PinVi web에 client 지표 경로가 없어 `onIssue` 미연결, `apps/web/lib/admin-identity.ts`). 최소 client-issue 지표 경로(작은 API endpoint 또는 기존 수집 경로 → Prometheus counter, label은 issue 종류 닫힌 집합만 — 응답 본문·역할 값·user id·토큰 금지, 속도 제한·중복 제거)를 만들고 `onIssue`를 관리자 layout 한 곳에서만 연결한다. geo PR #707(digitie/kor-travel-geo)이 같은 것을 geo에 구현 중 — 머지되면 그 설계를 따른다. 계획: journal 조각 `claude-followups-after-915`.
-- [ ] T-BACKUP-STATE-LABELS — #915 `/admin/backup`이 상태 필터·표를 common 기본 `BACKUP_STATE_LABELS`(한국어)로 보인다 — common consumers §13(PinVi 행)은 영어 엔진 값을 `stateLabels`로 보이라고 권한다(프런트 리뷰 지적, 필터 문구와 맞추려 유지). 규칙 하나로 정한다: 데이터·필터 value·testid는 영어 엔진 값(`verified`·`available`·`unreadable`), 표시는 앱이 정의한 `stateLabels` 하나로만 바꾸고 필터 option과 `BackupHistoryTable`이 같은 표를 쓴다(표시 언어 결정 포함 — common §13 문구도 함께 맞춘다). 계획: journal 조각 `claude-followups-after-915`.
-
 - [/] T-H1-HEARTBEAT-PIN — kor-travel-common `088fa94`(py-v0.1.0.dev7 — 재시작 고리 수정 포함) 핀으로 Dagster 이미지에 `kortravelcommon.heartbeat`·`dagster_heartbeat`를 싣는다. 남은 것: 머지 → Manager code-server heartbeat 전환과 함께 배포.
 
 - [x] T-COMMON-UI-0210 — 공용 화면 0.2.12·토큰 0.1.13과 Python dev10으로 웹·모바일·ETL 검사 기준을 맞췄다.

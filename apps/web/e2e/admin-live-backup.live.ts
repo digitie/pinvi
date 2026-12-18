@@ -91,7 +91,8 @@ test.describe('admin backup live read-only e2e', () => {
     await expect(page.getByText('불러오는 중…')).toHaveCount(0, { timeout: 15_000 });
     await expect(page.getByTestId('admin-backup-error')).toHaveCount(0);
 
-    // 공용 이력 표는 서버 최신순 그대로 보이며 열 정렬이 없다.
+    // 공용 이력 표는 서버 최신순으로 시작하고 머리글로 열 정렬을 바꿀 수 있다(#915 `sortable`).
+    // 상태 필터는 영어 엔진 값(`verified`)을 value로 고르고, 보이는 글자는 PinVi 표(한국어)다(소유자 결정 2026-12-18).
     await expect(page.getByTestId('admin-backup-status-filter')).toHaveValue('all');
 
     await page.getByTestId('admin-backup-status-filter').selectOption('verified');
