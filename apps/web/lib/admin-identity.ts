@@ -5,32 +5,24 @@ import {
   type AdminRolesIssueEvent,
 } from '@kor-travel/ui/admin-identity';
 import { useAdminRoles } from '@kor-travel/ui/admin-roles-notice';
-import { queryKeys, type ApiClient } from '@pinvi/api-client';
+import { authApi, queryKeys, type ApiClient } from '@pinvi/api-client';
 import { useQuery } from '@tanstack/react-query';
-import { z } from 'zod';
 
 /**
  * 관리자 identity(`GET /auth/me`)를 공용 역할 해석(AC-17)으로 읽는다.
  *
  * `authApi.me()`는 `roles`를 enum 배열로 엄격히 검사해 형식이 틀리면 응답 전체를 오류로 던진다. 관리자 셸은 역할
- * 형식 오류를 "최소 권한 + 안내"로 다뤄야 하므로 역할 값만 `unknown`으로 받고, 해석은 client에서
+ * 형식 오류를 "최소 권한 + 안내"로 다뤄야 하므로 역할 값만 `unknown`으로 받는 `authApi.adminIdentity()`를 쓰고, 해석은 client에서
  * `useAdminRoles`/`parseAdminIdentity` + `hasAdminRole`이 한다. 응답의 `roles`를 직접 읽지 않는다.
  */
 
 /** PinVi 고유 역할(기준 역할 viewer·operator·admin 밖). 빠뜨리면 그 역할만 가진 계정이 형식 오류 안내를 본다. */
 export const PINVI_APP_ROLES = ['user', 'cpo'] as const;
 
-const AdminIdentityBodySchema = z.object({
-  user_id: z.string(),
-  email: z.string(),
-  roles: z.unknown(),
-});
-export type AdminIdentityBody = z.infer<typeof AdminIdentityBodySchema>;
-
 export function adminIdentityQuery(client: ApiClient) {
   return {
     queryKey: queryKeys.admin.me(),
-    queryFn: () => client.request('/auth/me', { method: 'GET', schema: AdminIdentityBodySchema }),
+    queryFn: () => authApi(client).adminIdentity(),
   };
 }
 

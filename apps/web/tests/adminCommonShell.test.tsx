@@ -17,12 +17,10 @@ vi.mock('next/navigation', () => ({
   useRouter: () => ({ replace: mocks.replace }),
 }));
 vi.mock('@pinvi/api-client', () => ({
-  // 관리자 셸은 identity를 역할 값만 느슨하게 받는 `client.request('/auth/me')`로 읽는다(AC-17).
-  ApiClient: class {
-    request = () => mocks.me();
-  },
+  ApiClient: class {},
   ApiError: class extends Error {},
-  authApi: () => ({ me: mocks.me, logout: mocks.logout }),
+  // 관리자 셸은 역할 값을 검사하지 않는 `adminIdentity()`로 읽는다(AC-17).
+  authApi: () => ({ me: mocks.me, adminIdentity: mocks.me, logout: mocks.logout }),
   queryKeys: { admin: { me: () => ['admin', 'me'] } },
 }));
 
