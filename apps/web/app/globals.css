@@ -344,9 +344,9 @@ body {
 }
 
 /* 공통 로그인·메뉴·관리자 셸의 색상 역할을 PinVi 팔레트에 매핑한다. 사용자 표면에는 전파하지 않는다.
-   관리자 rail·drawer는 공통 `railTone="brand"`가 `--kt-brand` 색상에서 어두운 면과 글자·테두리 토큰을
-   직접 만든다(kor-travel-common AC-7: rail의 `--kt-surface-card`를 앱이 덮지 않는다).
-   drawer는 Radix Portal로 body에 붙어 `[data-pv-surface='admin']` 밖에 놓이므로 브랜드 입력값만
+   관리자 rail·drawer는 공통 `railTone="brand"`(kor-travel-common AC-7)가 표면·글자·테두리 토큰을
+   `--kt-rail-*` 입력에서 다시 만든다(rail의 `--kt-surface-card`를 앱이 덮지 않는다).
+   drawer는 Radix Portal로 body에 붙어 `[data-pv-surface='admin']` 밖에 놓이므로 입력값만
    drawer 자신에 건다. 표면·글자 토큰까지 걸면 이 비계층 규칙이 공통 rail 톤(utilities 계층)을 이긴다. */
 [data-pv-surface='admin'],
 [data-slot='admin-shell-drawer'] {
@@ -354,6 +354,22 @@ body {
   --kt-brand: var(--color-cta);
   --kt-brand-hover: var(--color-cta-hover);
   --kt-brand-foreground: var(--color-on-primary);
+  /* PinVi rail 톤 — 흰 면 + Rausch 단색 선택(common 1.4.0 `surface` 시절 PinVi 모습 그대로).
+     `--kt-rail-*`를 비우면 공통이 `--kt-brand` 색상(hue)에서 밝기 0.29의 어두운 면을 만드는데,
+     PinVi cta(hue≈18)와 Docker Manager Ember(hue≈41)가 둘 다 어두운 적갈색 rail로 수렴해 두 앱의
+     관리자 화면이 같은 톤이 됐다(#916). 조정은 AC-7이 허용한 `--kt-rail-*`로만 한다.
+     대비(실측, tests/adminRailTone.test.ts가 잠근다): ink/흰 15.91 · muted/흰 5.41 · muted/hover 5.05 ·
+     muted/press 4.83 · 흰/cta 4.89(선택 항목) · cta 포커스/흰 4.89. */
+  --kt-rail-bg: var(--color-canvas);
+  --kt-rail-fg: var(--color-ink);
+  --kt-rail-muted: var(--color-muted);
+  --kt-rail-hover: var(--color-admin-subtle);
+  --kt-rail-press: var(--color-admin-muted);
+  --kt-rail-active-bg: var(--color-cta);
+  --kt-rail-active-fg: var(--color-on-primary);
+  --kt-rail-border: var(--color-admin-line);
+  --kt-rail-focus: var(--color-cta);
+  --kt-rail-disabled: var(--color-muted);
   /* 공통 shadcn alias `--primary`는 tokens가 `:root`에서 `var(--kt-brand)`로 정하므로 root의 기본
      brand(녹색)로 풀린 값이 상속된다 — 위의 `--kt-brand` 재정의가 닿지 않는다. 눌림 버튼의 굵기 단서
      (`inset 0 0 0 1px var(--primary)`)가 테두리(`border-primary` = PinVi primary)와 같은 색이 되도록
