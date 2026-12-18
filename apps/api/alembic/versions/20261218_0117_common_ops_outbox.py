@@ -18,7 +18,7 @@
   기간(본문 30일·행 90일)은 호출자가 줄일 수 없다.
 - `ops_console`은 `--schema=app` 백업 밖이다. 백업 복원 뒤 아직 보내지 않은 알림은 되살아나지 않는다(0112 복원 규칙).
 
-downgrade는 전송 worker(API)를 멈춘 뒤 실행한다. 표를 잠그고 아직 보내지 않은(lease 없는) 알림을 옛 표로 되돌린 뒤
+downgrade는 전송 worker(API)를 멈춘 뒤 실행한다. 표를 잠그고 아직 보내지 않은 알림(전송 중 lease 행 제외)을 옛 표로 되돌린 뒤
 이 revision의 표·함수를 지운다. 0117 경계 감사 이력이 있으면 지우지 않고 거부한다(0114~0116과 같다).
 """
 
@@ -162,8 +162,9 @@ def downgrade() -> None:
     # 새 버전의 감사 이력이 있으면 이력을 삭제하지 않고 이전 제약 복원을 거부한다(0114~0116과 같다).
     op.execute("SET LOCAL lock_timeout = '5s'")
     _boundary(_PRIOR)
-    # 전송 worker(API lifespan)를 멈춘 뒤 실행한다. 표를 잠가 되돌리는 동안 새 적재·lease를 막는다 — lease 중인
-    # 행(`lease_id`가 있는 pending)은 이미 보냈을 수 있으므로 되돌리지 않는다(중복 발송 방지).
+    # 전송 worker(API lifespan)를 멈춘 뒤 실행한다. 표를 잠가 되돌리는 동안 새 적재·lease를 막는다. lease가 아직 살아
+    # 있는 행(전송 중)은 되돌리지 않는다(중복 발송 방지). lease가 끝난 행은 common과 같이 다시 보낼 대상으로 본다
+    # (최소 한 번 전송 — common은 만료 lease 행을 다시 예약한다).
     op.execute(f"LOCK TABLE {SCHEMA}.ops_outbox IN EXCLUSIVE MODE")
     # 아직 보내지 않은 알림은 옛 worker가 이어 보내게 되돌린다(시도 수·다음 시각 유지).
     op.execute(
@@ -171,7 +172,8 @@ def downgrade() -> None:
   (category, payload, status, attempts, scheduled_at, created_at)
 SELECT category, payload, 'pending', attempts, scheduled_at, created_at
 FROM {SCHEMA}.ops_outbox
-WHERE channel = 'telegram' AND status = 'pending' AND lease_id IS NULL
+WHERE channel = 'telegram' AND status = 'pending'
+  AND (lease_id IS NULL OR scheduled_at <= pg_catalog.now())
 ORDER BY seq"""
     )
     op.execute(f"DROP FUNCTION IF EXISTS {SCHEMA}.purge_outbox_expired(integer)")
