@@ -390,6 +390,61 @@ async def _held_boundary_transaction(session_factory) -> AsyncIterator[None]:  #
     await _wait_until_quiescent(session_factory)
 
 
+# 두 finalize가 모두 audit 직렬화 lock을 기다리는 상태(경계 서비스가 replay 대기자로만 빼 주는 상태)인지.
+_WAITING_BOUNDARY_FINALIZERS = text(
+    "SELECT count(*) FROM pg_stat_activity AS activity "
+    "WHERE activity.datname = current_database() "
+    "AND activity.application_name = 'pinvi-cache-target-final-boundary' "
+    "AND activity.wait_event_type = 'Lock' "
+    "AND EXISTS (SELECT 1 FROM pg_locks AS waiting_lock "
+    "WHERE waiting_lock.pid = activity.pid AND waiting_lock.locktype = 'relation' "
+    "AND waiting_lock.relation = 'app.ktm_cache_target_boundary_audits'::regclass "
+    "AND NOT waiting_lock.granted)"
+)
+
+
+async def _finalize_twice_serialized(session_factory, request):  # type: ignore[no-untyped-def]
+    """같은 finalize 두 번을 동시에 돌리되, 둘 다 audit 직렬화 lock을 기다린 뒤 풀어 준다.
+
+    그냥 `asyncio.gather`하면 앞선 finalize가 정숙 여부를 볼 때 뒤 finalize가 아직 lock 앞 문장
+    (`SET TRANSACTION`·`SET LOCAL application_name`) 사이에 있어 `idle in transaction`으로 세어진다.
+    서비스는 lock을 기다리는 대기자만 빼 주므로(application_name만으로는 빼지 않는다) 부하가 큰 CI에서
+    `database_not_quiescent`가 났다(#914 이후 통합 shard). 다른 이름의 세션이 같은 lock을 먼저 잡아
+    두 대기자를 줄 세운 뒤 놓으면 순서가 항상 같다.
+    """
+    async with session_factory() as blocker:
+        await blocker.execute(
+            text("LOCK TABLE app.ktm_cache_target_boundary_audits IN SHARE ROW EXCLUSIVE MODE")
+        )
+        tasks = [
+            asyncio.create_task(
+                run_cache_target_boundary_finalize(
+                    session_factory,
+                    request=request,
+                    runtime_source_revision="a" * 40,
+                    consumer_id=CONSUMER_ID,
+                )
+            )
+            for _ in range(2)
+        ]
+        try:
+            async with session_factory() as probe:
+                for _ in range(200):
+                    waiting = await probe.scalar(_WAITING_BOUNDARY_FINALIZERS)
+                    # pg_stat_activity는 transaction 안에서 한 번 읽은 값을 유지하므로 매번 끝낸다.
+                    await probe.rollback()
+                    if waiting == 2 or any(task.done() for task in tasks):
+                        break
+                    await asyncio.sleep(0.05)
+                else:
+                    raise AssertionError(
+                        "both finalizers did not wait on the audit lock within 10s"
+                    )
+        finally:
+            await blocker.rollback()
+        return await asyncio.gather(*tasks)
+
+
 async def _boundary_request(
     session_factory,
     *,
@@ -1037,20 +1092,7 @@ async def test_final_boundary_appends_exact_audit_and_replays_only_exact_evidenc
         canary_run_id=run_id,
     )
 
-    first, second = await asyncio.gather(
-        run_cache_target_boundary_finalize(
-            session_factory,
-            request=request,
-            runtime_source_revision="a" * 40,
-            consumer_id=CONSUMER_ID,
-        ),
-        run_cache_target_boundary_finalize(
-            session_factory,
-            request=request,
-            runtime_source_revision="a" * 40,
-            consumer_id=CONSUMER_ID,
-        ),
-    )
+    first, second = await _finalize_twice_serialized(session_factory, request)
 
     assert first == second
     assert first["operation"] == "finalize"
