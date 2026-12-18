@@ -352,20 +352,6 @@ function AdminGuardView4({ viewModel }: { viewModel: AdminGuardView4Model }) {
     refetchingMe,
     pathname,
   } = viewModel;
-  const client = useQueryClient();
-  const verify = useCallback(
-    async (signal: AbortSignal) => {
-      const current = await client.fetchQuery({
-        ...adminIdentityQuery(apiClient),
-        staleTime: 0,
-        retry: false,
-      });
-      signal.throwIfAborted();
-      const parsed = parsePinviAdminIdentity(current);
-      return current && canReadOps(parsed) ? JSON.stringify([current.user_id, parsed.roles]) : null;
-    },
-    [client],
-  );
   const permitted = !rolesMalformed && canReadOps(roles);
   const selected = opsItem(pathname);
   const navTitle = permitted && selected ? selected : adminNavTitle(pathname);
@@ -400,7 +386,7 @@ function AdminGuardView4({ viewModel }: { viewModel: AdminGuardView4Model }) {
       )}
       menu={
         <AppMenu
-          groups={rolesMalformed ? MENU_HOME_ONLY : permitted ? MENU_WITH_OPS : MENU_WITHOUT_OPS}
+          groups={shellMenuGroups(rolesMalformed, permitted)}
           activeItemId={permitted ? selected?.id : undefined}
           selection="solid"
           pathname={pathname}
@@ -419,21 +405,71 @@ function AdminGuardView4({ viewModel }: { viewModel: AdminGuardView4Model }) {
         testId="admin-roles-notice"
       />
       {permitted && pathname === '/admin' && <OpsHomeLink />}
-      {rolesMalformed && pathname !== '/admin' ? null : selected && !permitted ? (
-        <p role="alert">운영 콘솔 조회 권한이 없습니다.</p>
-      ) : selected ? (
-        <OpsSessionBoundary
-          key={pathname}
-          scopeKey={JSON.stringify([me.user_id, roles.roles])}
-          verify={verify}
-          subscribe={adminOpsSession.subscribe}
-        >
-          {children}
-        </OpsSessionBoundary>
-      ) : (
-        children
-      )}
+      <AdminShellBody
+        pathname={pathname}
+        hidden={rolesMalformed && pathname !== '/admin'}
+        ops={selected !== undefined}
+        permitted={permitted}
+        scopeKey={JSON.stringify([me.user_id, roles.roles])}
+      >
+        {children}
+      </AdminShellBody>
     </AdminShell>
+  );
+}
+
+/** 형식 오류(AC-17)는 홈만, 운영 조회 권한이 있으면 운영 메뉴까지. */
+function shellMenuGroups(rolesMalformed: boolean, permitted: boolean) {
+  if (rolesMalformed) return MENU_HOME_ONLY;
+  return permitted ? MENU_WITH_OPS : MENU_WITHOUT_OPS;
+}
+
+/** 운영 화면 세션 재확인 — 다시 받은 identity를 같은 공용 해석으로 읽는다. */
+function useOpsVerify() {
+  const client = useQueryClient();
+  return useCallback(
+    async (signal: AbortSignal) => {
+      const current = await client.fetchQuery({
+        ...adminIdentityQuery(apiClient),
+        staleTime: 0,
+        retry: false,
+      });
+      signal.throwIfAborted();
+      const parsed = parsePinviAdminIdentity(current);
+      return current && canReadOps(parsed) ? JSON.stringify([current.user_id, parsed.roles]) : null;
+    },
+    [client],
+  );
+}
+
+function AdminShellBody({
+  pathname,
+  hidden,
+  ops,
+  permitted,
+  scopeKey,
+  children,
+}: {
+  pathname: string;
+  hidden: boolean;
+  ops: boolean;
+  permitted: boolean;
+  scopeKey: string;
+  children: ReactNode;
+}) {
+  const verify = useOpsVerify();
+  if (hidden) return null;
+  if (!ops) return children;
+  if (!permitted) return <p role="alert">운영 콘솔 조회 권한이 없습니다.</p>;
+  return (
+    <OpsSessionBoundary
+      key={pathname}
+      scopeKey={scopeKey}
+      verify={verify}
+      subscribe={adminOpsSession.subscribe}
+    >
+      {children}
+    </OpsSessionBoundary>
   );
 }
 
