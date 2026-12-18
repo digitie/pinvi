@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
+import { join } from 'node:path';
 import { AdminBackupRecordSchema } from '@pinvi/schemas';
 import { describe, expect, it } from 'vitest';
 import {
@@ -31,10 +31,8 @@ describe('PINVI_BACKUP_STATE_LABELS', () => {
 
   it('백업 화면은 필터와 표 모두 이 표를 쓰고 common 기본 표를 직접 읽지 않는다', () => {
     // 표 렌더 경로(BackupHistoryTable)는 common 기본과 문구가 같아 화면 글자만으로는 구별되지 않으므로 연결을 본다.
-    const page = readFileSync(
-      fileURLToPath(new URL('../app/(admin)/admin/backup/page.tsx', import.meta.url)),
-      'utf8',
-    );
+    // vitest(jsdom)에서는 import.meta.url이 file:가 아니다 — 다른 소스 대조 시험처럼 cwd(apps/web) 기준으로 읽는다.
+    const page = readFileSync(join(process.cwd(), 'app/(admin)/admin/backup/page.tsx'), 'utf8');
     expect(page).toContain('stateLabels={PINVI_BACKUP_STATE_LABELS}');
     expect(page).toContain('backupStateFilterOptions.map(');
     expect(page).not.toMatch(/\bBACKUP_STATE_LABELS\b/);
