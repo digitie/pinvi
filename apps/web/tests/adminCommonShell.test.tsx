@@ -44,7 +44,7 @@ describe('PinVi 공통 관리자 셸', () => {
     const links = within(nav).getAllByRole('link');
     expect(links).toHaveLength(35);
     expect(links[0]).toHaveAttribute('href', '/admin');
-    expect(links.at(-1)).toHaveAttribute('href', '/admin/etl');
+    expect(links.at(-1)).toHaveAttribute('href', '/admin/reset');
     expect(nav.querySelectorAll('[aria-current="page"]')).toHaveLength(1);
     expect(within(nav).getByRole('link', { name: '사용자' })).toHaveAttribute(
       'aria-current',
@@ -65,10 +65,12 @@ describe('PinVi 공통 관리자 셸', () => {
     expect(brand).toHaveAttribute('href', '/admin');
     expect(within(brand).getByText('Pinvi')).toBeInTheDocument();
     expect(within(brand).getByText('admin')).toBeInTheDocument();
-    expect(screen.getByTestId('admin-me')).toHaveAttribute(
-      'aria-label',
-      '로그인 사용자 admin@example.com',
-    );
+    const identity = screen.getByTestId('admin-me');
+    expect(identity).toHaveAttribute('data-slot', 'admin-identity');
+    expect(identity).toHaveTextContent('admin@example.com');
+    expect(identity).toHaveTextContent('관리자');
+    expect(identity).not.toHaveTextContent('user');
+    expect(rail).toHaveAttribute('data-tone', 'brand');
     expect(rail).not.toHaveAttribute('data-collapsed');
     await userEvent.click(screen.getByRole('button', { name: 'Admin 메뉴 접기' }));
     expect(rail).toHaveAttribute('data-collapsed', 'true');
@@ -104,7 +106,7 @@ describe('PinVi 공통 관리자 셸', () => {
       </AdminLayout>,
     );
     const heading = await screen.findByRole('heading', { level: 1 });
-    expect(heading).toHaveTextContent('Pinvi 운영 - 사용자');
+    expect(heading).toHaveTextContent('사용자·권한 - 사용자');
     expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
     const header = heading.closest('[data-slot="admin-shell-header"]');
     expect(header).not.toBeNull();
@@ -193,6 +195,46 @@ describe('PinVi 공통 관리자 셸', () => {
     expect(mocks.replace).not.toHaveBeenCalled();
     await userEvent.click(screen.getByRole('button', { name: '로그아웃' }));
     await waitFor(() => expect(mocks.replace).toHaveBeenCalledWith('/admin/login'));
+  });
+  it('공통 메뉴 순서(홈 → 도메인 → 운영 → 시스템)와 한국어 그룹 이름을 쓴다', async () => {
+    const nav = await open();
+    const groups = Array.from(nav.querySelectorAll('[data-slot="app-menu-group-label"]')).map(
+      (el) => el.textContent,
+    );
+    expect(groups).toEqual([
+      '사용자·권한',
+      '여행·콘텐츠',
+      '신뢰·안전',
+      '지도 데이터',
+      '수집 파이프라인',
+      '모니터링',
+      '앱 확장 칸',
+      '시스템',
+    ]);
+    const labels = within(nav)
+      .getAllByRole('link')
+      .map((link) => link.getAttribute('aria-label') ?? link.textContent);
+    expect(labels.slice(0, 4)).toEqual(['대시보드', '사용자', '역할', 'MCP 토큰']);
+    expect(labels.slice(-8)).toEqual([
+      '파일 관리',
+      '백업',
+      '보존 정책',
+      '이메일 큐',
+      '시스템 상태',
+      'Grafana',
+      '시드 (개발용)',
+      '리셋 (개발용)',
+    ]);
+    for (const old of ['RBAC', 'Incidents', 'Abuse', 'DSR', 'Moderation', 'Dedup review', 'Backup', 'Retention'])
+      expect(within(nav).queryByRole('link', { name: old })).not.toBeInTheDocument();
+  });
+  it('rail 하단에 역할 키 대신 한국어 권한 라벨을 보인다', async () => {
+    mocks.me.mockResolvedValue({ email: 'cpo@example.com', roles: ['user', 'cpo', 'operator'] });
+    await open();
+    const identity = screen.getByTestId('admin-me');
+    expect(identity).toHaveTextContent('cpo@example.com');
+    expect(identity).toHaveTextContent('운영자, 개인정보 보호책임자');
+    expect(identity).not.toHaveTextContent('operator');
   });
   it('로그인 페이지는 권한 조회와 메뉴를 렌더하지 않는다', () => {
     mocks.pathname = '/admin/login';

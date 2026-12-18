@@ -941,6 +941,10 @@ Resend webhook은 `resend_webhook_events`로 중복을 제거하고 terminal sup
 `20261212_0112`에서 지웠다. 외부 호출 기록은 `ops_console.ops_call_log`(kor-travel-common 공용 운영 콘솔 DDL 생성기,
 `ops_console` 스키마 — `--schema=app` 백업 범위 밖의 관측 데이터)다. Resend 발송도 `target='resend'`로 거기 남는다.
 
+`20261218_0116`은 common py 1.7.0 `store_patch_sql`을 동결해 `ops_console.ops_action`에 운영자 확정 열
+(`resolution_actor`·`resolution_reason`, `resolved_by`에 `operator` 허용), 모양 제약 `ops_action_operator_resolution`,
+대상 이력 색인 `ops_action_target_idx`를 더하고 감사 보호 함수를 바꾼다. runtime 역할은 새 두 열의 UPDATE만 더 받는다.
+
 ### 6.5 `app.kasi_special_days`
 
 ```sql

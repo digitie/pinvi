@@ -352,7 +352,7 @@ function AdminAbusePageView0({ viewModel }: { viewModel: AdminAbusePageView0Mode
     viewModel;
   return (
     <AdminPage
-      title="Rate-limit abuse"
+      title="어뷰징"
       description="ADR-038 bucket 상태와 block/allow override"
       actions={
         <button

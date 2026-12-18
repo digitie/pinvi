@@ -138,7 +138,7 @@ test('Admin Moderation page가 신고 목록과 조치 흐름을 렌더링한다
 
   await page.goto('/admin/moderation');
 
-  await expect(page.getByRole('heading', { name: 'Moderation' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: '신뢰·안전 - 모더레이션' })).toBeVisible();
   await expect(page.getByTestId('admin-nav--admin-moderation')).toBeVisible();
   await expect(page.getByTestId(`admin-moderation-row-${reportId}`)).toContainText(
     '댓글에 개인정보가 포함되어 있습니다.',

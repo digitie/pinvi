@@ -888,8 +888,8 @@ wheels = [
 
 [[package]]
 name = "kor-travel-common"
-version = "1.6.0"
-source = { git = "https://github.com/digitie/kor-travel-common.git?subdirectory=packages%2Fpy%2Fkor-travel-common&rev=04c7ea365623bf6ef3ea04fb925e89f028d862f2#04c7ea365623bf6ef3ea04fb925e89f028d862f2" }
+version = "1.7.0"
+source = { git = "https://github.com/digitie/kor-travel-common.git?subdirectory=packages%2Fpy%2Fkor-travel-common&rev=ddee2322418d5e71678e5dc9947d2cf1d15fc7d3#ddee2322418d5e71678e5dc9947d2cf1d15fc7d3" }
 
 [package.optional-dependencies]
 http = [
@@ -1308,7 +1308,7 @@ requires-dist = [
     { name = "freezegun", marker = "extra == 'dev'", specifier = ">=1.5" },
     { name = "httpx", specifier = "==0.28.1" },
     { name = "httpx", marker = "extra == 'dev'", specifier = "==0.28.1" },
-    { name = "kor-travel-common", extras = ["http", "ops"], git = "https://github.com/digitie/kor-travel-common.git?subdirectory=packages%2Fpy%2Fkor-travel-common&rev=04c7ea365623bf6ef3ea04fb925e89f028d862f2" },
+    { name = "kor-travel-common", extras = ["http", "ops"], git = "https://github.com/digitie/kor-travel-common.git?subdirectory=packages%2Fpy%2Fkor-travel-common&rev=ddee2322418d5e71678e5dc9947d2cf1d15fc7d3" },
     { name = "mypy", marker = "extra == 'dev'", specifier = ">=1.13" },
     { name = "passlib", extras = ["argon2"], specifier = ">=1.7" },
     { name = "prometheus-client", specifier = ">=0.22" },

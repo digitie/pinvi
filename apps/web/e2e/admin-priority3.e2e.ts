@@ -305,7 +305,7 @@ test('Admin Features가 Pinvi proxy로 목록 필터와 상세를 조회한다',
 
   await page.goto('/admin/features');
 
-  await expect(page.getByRole('heading', { name: 'Features' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Feature 목록' })).toBeVisible();
   await expect(page.getByTestId('admin-features-row-f_place_1')).toContainText('해운대 카페');
 
   await page.getByTestId('admin-features-search').fill('해운대');
@@ -439,7 +439,7 @@ test('Admin 시스템 화면이 의존 API와 Docker 상태를 표시한다', as
   await page.goto('/admin/system');
 
   await expect(
-    page.getByRole('heading', { level: 1, name: '시스템 운영 - 시스템', exact: true }),
+    page.getByRole('heading', { level: 1, name: '시스템 - 시스템 상태', exact: true }),
   ).toBeVisible();
   await expect(page.getByTestId('admin-system-dependency-pinvi_api')).toContainText('정상');
   await expect(page.getByTestId('admin-system-dependency-kor_travel_map_api')).toContainText(

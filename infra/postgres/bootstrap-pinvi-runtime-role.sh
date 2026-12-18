@@ -1283,6 +1283,14 @@ WHERE attrelid = 'ops_console.ops_action'::regclass
 \if :ops_action_resolution_columns
 GRANT UPDATE (resolved_by, resolved_request_id) ON TABLE ops_console.ops_action TO :"app_role";
 \endif
+SELECT COUNT(*) = 2 AS ops_action_operator_columns
+FROM pg_catalog.pg_attribute
+WHERE attrelid = 'ops_console.ops_action'::regclass
+  AND attname IN ('resolution_actor', 'resolution_reason') AND NOT attisdropped
+\gset
+\if :ops_action_operator_columns
+GRANT UPDATE (resolution_actor, resolution_reason) ON TABLE ops_console.ops_action TO :"app_role";
+\endif
 GRANT SELECT, INSERT ON TABLE ops_console.ops_log, ops_console.ops_request_log, ops_console.ops_call_log
   TO :"app_role";
 GRANT EXECUTE ON FUNCTION ops_console.purge_expired(integer), ops_console.advance_ledger_watermark(),
@@ -1389,6 +1397,11 @@ SQL
   fi
   # 0115는 여행 장소 조사 원장에 대한 API 권한까지 복구한다.
   if [ "${applied_revision}" = "20261217_0115" ]; then
+    apply_runtime_acl_repair
+    apply_ops_console_acl_repair
+  fi
+  # 0116은 `ops_console.ops_action` 운영자 확정 열(common py 1.7.0 `store_patch_sql`)과 그 UPDATE 권한이다.
+  if [ "${applied_revision}" = "20261218_0116" ]; then
     apply_runtime_acl_repair
     apply_ops_console_acl_repair
   fi

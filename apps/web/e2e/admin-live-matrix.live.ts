@@ -117,23 +117,23 @@ const rawSecretPatterns = [
 const uiRoutes: AdminRoute[] = [
   { path: '/admin', heading: '대시보드' },
   { path: '/admin/users', heading: '사용자', table: true },
-  { path: '/admin/rbac', heading: 'RBAC', table: true },
+  { path: '/admin/rbac', heading: '역할', table: true },
   { path: '/admin/trips', heading: '여행', table: true },
   { path: '/admin/pois', heading: 'POI', table: true },
   { path: '/admin/feature-requests', heading: 'Feature 제안 검토', table: true },
   { path: '/admin/audit', heading: '감사 로그', table: true },
-  { path: '/admin/features', heading: 'Features', table: true },
-  { path: '/admin/dedup-review', heading: 'Dedup review', table: true },
-  { path: '/admin/provider-sync', heading: 'Provider sync', table: true },
+  { path: '/admin/features', heading: 'Feature 목록', table: true },
+  { path: '/admin/dedup-review', heading: '중복 검토', table: true },
+  { path: '/admin/provider-sync', heading: '공급원 동기화', table: true },
   { path: '/admin/integrity', heading: '정합성', table: true },
   { path: '/admin/category-mapping', heading: '카테고리 매핑', table: true },
   { path: '/admin/debug/logs', heading: '로그·요청 타임라인', table: true },
-  { path: '/admin/system', heading: '시스템', readyTestId: 'admin-system-containers' },
+  { path: '/admin/system', heading: '시스템 상태', readyTestId: 'admin-system-containers' },
   { path: '/admin/etl', heading: 'ETL', table: true },
   { path: '/admin/grafana', heading: 'Grafana', readyTestId: 'admin-grafana-health-status' },
   { path: '/admin/api-calls', heading: 'API 호출', table: true },
   { path: '/admin/emails', heading: '이메일 큐', table: true },
-  { path: '/admin/backup', heading: 'Backup', table: true },
+  { path: '/admin/backup', heading: '백업', table: true },
   { path: '/admin/mcp-tokens', heading: 'MCP 토큰', table: true },
   {
     path: '/admin/seed',
@@ -170,7 +170,7 @@ const sortSpecs = [
   { route: '/admin/audit', heading: '감사 로그', columns: ['log_id', 'action', 'occurred_at'] },
   {
     route: '/admin/backup',
-    heading: 'Backup',
+    heading: '백업',
     columns: ['filename', 'created_at', 'size', 'status'],
   },
   {
@@ -185,12 +185,12 @@ const sortSpecs = [
   },
   {
     route: '/admin/features',
-    heading: 'Features',
+    heading: 'Feature 목록',
     columns: ['feature', 'kind', 'provider', 'issue_count', 'updated_at'],
   },
   {
     route: '/admin/provider-sync',
-    heading: 'Provider sync',
+    heading: '공급원 동기화',
     columns: ['provider', 'scope', 'status', 'last_success', 'failures', 'next_run'],
   },
   {
@@ -200,7 +200,7 @@ const sortSpecs = [
   },
   {
     route: '/admin/dedup-review',
-    heading: 'Dedup review',
+    heading: '중복 검토',
     columns: ['review', 'score', 'status', 'feature_a', 'feature_b', 'distance'],
   },
   {
@@ -693,7 +693,7 @@ function pushBackupFilterCases(cases: AdminUiCase[]) {
   for (const viewport of compactViewports) {
     for (const status of statuses) {
       pushCase(cases, `backup filter status=${status}`, viewport, async (page) => {
-        await openTableRoute(page, '/admin/backup', 'Backup');
+        await openTableRoute(page, '/admin/backup', '백업');
         await page.getByTestId('admin-backup-status-filter').selectOption(status);
         await expect(page.getByTestId('admin-backup-status-filter')).toHaveValue(status);
         await page.getByTestId('admin-backup-search').fill(`pinvi-live-no-match-${status}`);
@@ -713,7 +713,7 @@ function pushBackupReadOnlyGuardCases(cases: AdminUiCase[]) {
         if (pathName) backupMutations.push(pathName);
       });
 
-      await openTableRoute(page, '/admin/backup', 'Backup');
+      await openTableRoute(page, '/admin/backup', '백업');
       await page.getByTestId('admin-table-sort-filename').click();
       await throttle();
       await page.getByTestId('admin-backup-status-filter').selectOption('verified');
@@ -799,7 +799,7 @@ function pushFeaturesFilterCases(cases: AdminUiCase[]) {
               `features filter kind=${kind} lifecycle=${lifecycle} issue=${issue} q=${query}`,
               viewport,
               async (page) => {
-                await openTableRoute(page, '/admin/features', 'Features');
+                await openTableRoute(page, '/admin/features', 'Feature 목록');
                 await page.getByTestId('admin-features-search').fill(query);
                 await throttle();
                 await page.getByTestId('admin-features-search-submit').click();
@@ -829,7 +829,7 @@ function pushFeaturesFilterCases(cases: AdminUiCase[]) {
           `features publication=${publication} quality=${quality}`,
           viewport,
           async (page) => {
-            await openTableRoute(page, '/admin/features', 'Features');
+            await openTableRoute(page, '/admin/features', 'Feature 목록');
             await page.getByTestId('admin-features-publication-filter').selectOption(publication);
             await throttle();
             await page.getByTestId('admin-features-quality-filter').selectOption(quality);
@@ -849,7 +849,7 @@ function pushFeaturesFilterCases(cases: AdminUiCase[]) {
           `features provider_dataset_id=${providerDatasetId || 'all'} category=${category || 'all'}`,
           viewport,
           async (page) => {
-            await openTableRoute(page, '/admin/features', 'Features');
+            await openTableRoute(page, '/admin/features', 'Feature 목록');
             await page
               .getByTestId('admin-features-provider-dataset-filter')
               .fill(providerDatasetId);
@@ -875,7 +875,7 @@ function pushFeatureDetailSubpageCases(cases: AdminUiCase[]) {
       `feature detail subpages route read-only tabs ${viewport.name}`,
       viewport,
       async (page) => {
-        await openTableRoute(page, '/admin/features', 'Features');
+        await openTableRoute(page, '/admin/features', 'Feature 목록');
         await page.getByTestId('admin-features-kind-filter').selectOption('weather');
         await waitForAdminTable(page);
 
@@ -942,7 +942,7 @@ function pushProviderSyncFilterCases(cases: AdminUiCase[]) {
           `provider-sync filter provider=${provider || 'all'} status=${status}`,
           viewport,
           async (page) => {
-            await openTableRoute(page, '/admin/provider-sync', 'Provider sync');
+            await openTableRoute(page, '/admin/provider-sync', '공급원 동기화');
             await page.getByTestId('admin-provider-sync-key').fill(provider);
             await throttle();
             await page.getByTestId('admin-provider-sync-submit').click();
@@ -1005,7 +1005,7 @@ function pushDedupIntegrityDebugCases(cases: AdminUiCase[]) {
   for (const viewport of compactViewports) {
     for (const status of dedupStatuses) {
       pushCase(cases, `dedup filter status=${status}`, viewport, async (page) => {
-        await openTableRoute(page, '/admin/dedup-review', 'Dedup review');
+        await openTableRoute(page, '/admin/dedup-review', '중복 검토');
         await page.getByTestId('admin-dedup-search').fill('kma');
         await throttle();
         await page.getByTestId('admin-dedup-submit').click();
