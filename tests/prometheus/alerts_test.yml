@@ -1,0 +1,110 @@
+# promtool unit tests for infra/prometheus/alerts.yml (CI: `.github/workflows/prometheus-rules.yml`).
+#
+# 저장소 루트에서:
+#   docker run --rm --entrypoint promtool \
+#     -v "$PWD/infra/prometheus:/etc/prometheus:ro" -v "$PWD/tests/prometheus:/tests:ro" \
+#     prom/prometheus:v2.53.1 test rules /tests/alerts_test.yml
+#
+# 중앙 Prometheus는 15초마다 긁고 평가한다. API는 다섯 issue child를 0으로 미리 내보낸다.
+rule_files:
+  - /etc/prometheus/alerts.yml
+
+evaluation_interval: 15s
+
+tests:
+  # 정상 운영: 0이 이어지면 울리지 않는다.
+  - interval: 15s
+    input_series:
+      - series: 'pinvi_web_admin_roles_issues_total{job="pinvi-api",instance="127.0.0.1:12801",host="n150",issue="unknown-role"}'
+        values: '0x480'
+    alert_rule_test:
+      - eval_time: 2h
+        alertname: PinviWebAdminRolesIssue
+        exp_alerts: []
+
+  # 보고 하나(0 → 1, 10분 시점)는 바로 울리고 1시간 창이 지나면 풀린다. 0으로 미리 내보낸 child라 첫 보고를 잡는다.
+  # issue별로 갈라진다. 다른 job의 같은 이름 지표는 고르지 않는다.
+  - interval: 15s
+    input_series:
+      - series: 'pinvi_web_admin_roles_issues_total{job="pinvi-api",instance="127.0.0.1:12801",host="n150",issue="unknown-role"}'
+        values: '0x40 1x400'
+      - series: 'pinvi_web_admin_roles_issues_total{job="pinvi-api",instance="127.0.0.1:12801",host="n150",issue="missing"}'
+        values: '0x440'
+      - series: 'pinvi_web_admin_roles_issues_total{job="other-api",instance="127.0.0.1:1",issue="missing"}'
+        values: '0x40 5x400'
+    alert_rule_test:
+      - eval_time: 9m
+        alertname: PinviWebAdminRolesIssue
+        exp_alerts: []
+      - eval_time: 12m
+        alertname: PinviWebAdminRolesIssue
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              issue: unknown-role
+            exp_annotations: &unknown_role_annotations
+              summary: "PinVi 관리자 web 세션 역할 형식 오류(unknown-role)"
+              description: >-
+                지난 1시간에 관리자 web 문서 약 1개가 역할 형식 오류 `unknown-role`를 보았다.
+                API와 web이 역할 목록을 다르게 읽는 계약 결함이다(AC-17, 사용자는 최소 권한).
+                확인: (1) web 이미지의 `@kor-travel/ui` 버전·배포 직후 옛 탭,
+                (2) API `app/core/rbac.py` `Role`과 web `lib/admin-identity.ts` `PINVI_APP_ROLES`가 맞는지, `GET /auth/me`의 `roles` 형식,
+                (3) `pinvi_web_admin_roles_issue_reports_dropped_total`(버린 보고 수).
+                자세히는 docs/api/auth.md §3.6.
+      - eval_time: 75m
+        alertname: PinviWebAdminRolesIssue
+        exp_alerts: []
+
+  # API 재시작(카운터가 0부터 다시)은 경보가 아니다. 재시작 뒤 보고는 다시 잡힌다(3 → 0 → 1).
+  - interval: 15s
+    input_series:
+      - series: 'pinvi_web_admin_roles_issues_total{job="pinvi-api",instance="127.0.0.1:12801",host="n150",issue="unknown-role"}'
+        values: '3x300 0x40 1x100'
+    alert_rule_test:
+      - eval_time: 75m
+        alertname: PinviWebAdminRolesIssue
+        exp_alerts: []
+      - eval_time: 86m
+        alertname: PinviWebAdminRolesIssue
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              issue: unknown-role
+            exp_annotations: *unknown_role_annotations
+
+  # 울리는 중 API가 재시작해도(1 → 0) 풀리지 않는다 — increase()가 reset 전 증가를 더한다.
+  - interval: 15s
+    input_series:
+      - series: 'pinvi_web_admin_roles_issues_total{job="pinvi-api",instance="127.0.0.1:12801",host="n150",issue="unknown-role"}'
+        values: '0x40 1x40 0x100'
+    alert_rule_test:
+      - eval_time: 25m
+        alertname: PinviWebAdminRolesIssue
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              issue: unknown-role
+            exp_annotations: *unknown_role_annotations
+
+  # 수집이 5분 넘게 끊기면 PinviApiScrapeDown이 운다(그동안 위 규칙은 울릴 수 없다). 4분은 아직 아니다.
+  - interval: 15s
+    input_series:
+      - series: 'up{job="pinvi-api",instance="127.0.0.1:12801",host="n150"}'
+        values: '1x40 0x40'
+    alert_rule_test:
+      - eval_time: 14m
+        alertname: PinviApiScrapeDown
+        exp_alerts: []
+      - eval_time: 16m
+        alertname: PinviApiScrapeDown
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              job: pinvi-api
+              instance: 127.0.0.1:12801
+              host: n150
+            exp_annotations:
+              summary: "PinVi API 지표 수집 실패"
+              description: >-
+                n150 중앙 Prometheus가 127.0.0.1:12801의 `/metrics`를 5분째 긁지 못했다 — 그동안 PinVi 경보(PinviWebAdminRolesIssue)는 울릴 수 없다.
+                n150 PinVi API 컨테이너 상태와 `PINVI_PROMETHEUS_METRICS_ENABLED`·12801 포트를 확인한다.

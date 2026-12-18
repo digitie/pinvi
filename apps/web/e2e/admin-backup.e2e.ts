@@ -178,6 +178,9 @@ test('Admin backup page가 공용 이력 표, 필터, 수동 trigger, restore �
   // 상태 표시는 PinVi 표(`lib/admin/backupStateLabels`, 소유자 결정 2026-12-18: 데이터는 영어 엔진 값, 화면은 한국어).
   // common 기본 문구가 바뀌어도 이 표가 정본이다.
   await expect(verifiedRow).toContainText(PINVI_BACKUP_STATE_LABELS.verified.label);
+  // 표가 PinVi 표를 실제로 쓰는지(common 기본과 문구가 같아 위 비교만으로는 구별되지 않는다)는 단위 시험
+  // `adminBackupStateLabels.test.ts`가 본다. 여기서는 소유자 결정 문구를 글자로도 고정한다.
+  await expect(verifiedRow).toContainText('검증됨');
   await expect(page.getByTestId('admin-backup-row-pinvi-app-20260606-003000.dump')).toContainText(
     PINVI_BACKUP_STATE_LABELS.available.label,
   );

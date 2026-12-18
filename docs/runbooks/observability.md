@@ -114,3 +114,29 @@ Prometheus UI의 **Status → Targets**에서 `pinvi-api-dev` 또는 `pinvi-api`
 - geofence strict 모드에서도 내부 Prometheus scrape가 막히지 않도록 `/metrics`는
   `PINVI_GEOFENCE_BYPASS_PATHS` 기본값에 포함한다.
 - Grafana 기본 admin password는 운영 `.env`에서 반드시 교체한다.
+
+## 7. 경보 규칙 (n150 중앙 Prometheus)
+
+정본은 `infra/prometheus/alerts.yml`이다(이 저장소의 dev Prometheus는 읽지 않는다). 동작 시험은
+`tests/prometheus/alerts_test.yml`이고, CI `prometheus-rules` job이 운영과 같은 `prom/prometheus:v2.53.1` promtool로
+`check rules`·`test rules`를 돌린다. 지표 이름은 `apps/api/tests/unit/test_prometheus_alert_rules.py`가 API 코드와 대조한다.
+
+| 경보 | 식 | for | severity |
+|---|---|---|---|
+| `PinviWebAdminRolesIssue` | `sum by (issue) (increase(pinvi_web_admin_roles_issues_total{job="pinvi-api"}[1h])) > 0` | 없음 | warning |
+| `PinviApiScrapeDown` | `up{job="pinvi-api"} == 0` | 5m | warning |
+
+`pinvi-api`는 Manager `config/prometheus/prometheus.yml`의 registry 파생 job(n150 `127.0.0.1:12801` `/metrics`)이다.
+
+평가·발송은 Manager가 한다(Manager ADR-70). 반영 절차:
+
+1. PinVi를 n150에 배포한다(규칙이 고르는 지표가 운영에 먼저 있어야 한다).
+2. Manager 저장소 PR로 `config/prometheus/rules/pinvi.yml`을 이 파일로 **통째로** 바꾸고 머리에
+   `# source: pinvi@<n150에 배포된 PinVi sha> infra/prometheus/alerts.yml`을 적는다. 사본은 손으로 고치지 않는다.
+3. Manager release 반영 뒤 n150에서 `prometheus`를 `up -d --no-deps --force-recreate`로 다시 만든다
+   (lifecycle API가 없어 `/-/reload`는 쓰지 않는다).
+4. 확인: 중앙 Prometheus `/api/v1/rules`에 두 규칙이 보이고, `pinvi_web_admin_roles_issues_total{job="pinvi-api"}`가
+   issue 다섯 개 0으로 보인다. 발화한 경보는 Alertmanager 없이 Manager 수집 경보(`prometheus_alerts`)가 Telegram으로 보낸다
+   (`warning`은 매일 요약, description은 600자 안).
+
+규칙을 바꾸면 여기서 고치고 promtool 시험을 함께 고친 뒤, 배포 → 2~3을 다시 한다.

@@ -19,7 +19,7 @@ function endpoint(): string {
  * 역할 값·응답 본문·URL은 싣지 않는다. 보내기 실패는 화면 동작을 바꾸지 않는다(콘솔 경고는 공용 parser가 이미 한 번 남긴다).
  *
  * API는 web과 다른 origin이다. beacon은 본문을 `text/plain`으로 보내 CORS 사전 요청 없이 cookie와 함께 나가게 하고
- * (서버는 Origin 허용 목록으로 위조를 막는다), beacon이 없거나 거절되면 `fetch(credentials: 'include', keepalive)`로 보낸다.
+ * (서버는 Origin 허용 목록으로 위조를 막는다), beacon이 없거나 거절되면 같은 `text/plain` 본문을 `fetch(credentials: 'include', keepalive)`로 보낸다.
  * `ApiClient`를 쓰지 않는 이유: 401이면 로그인 화면으로 보내는 처리(`onUnauthorized`)가 관측 실패에 붙으면 안 된다.
  */
 export function reportAdminRolesIssue(event: AdminRolesIssueEvent): void {
@@ -44,7 +44,8 @@ export function reportAdminRolesIssue(event: AdminRolesIssueEvent): void {
     void fetch(url, {
       method: 'POST',
       body: payload,
-      headers: { 'content-type': 'application/json' },
+      // beacon과 같은 text/plain — CORS 사전 요청 없이 나간다(keepalive + 사전 요청은 일부 브라우저가 거절한다).
+      headers: { 'content-type': 'text/plain;charset=UTF-8' },
       keepalive: true,
       credentials: 'include',
     }).catch(() => undefined);

@@ -70,6 +70,7 @@ describe('reportAdminRolesIssue', () => {
       body: JSON.stringify({ issues: ['not-array'] }),
       keepalive: true,
       credentials: 'include',
+      headers: { 'content-type': 'text/plain;charset=UTF-8' },
     });
   });
 

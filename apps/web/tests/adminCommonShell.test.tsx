@@ -294,12 +294,21 @@ describe('PinVi 공통 관리자 셸', () => {
     expect(screen.queryByText('보호된 본문')).not.toBeInTheDocument();
     expect(mocks.reportIssue).not.toHaveBeenCalled();
   });
-  it('역할 조회 자체가 실패하면(5xx·연결 실패) 형식 오류 지표로 세지 않는다', async () => {
+  it('역할 조회 자체가 실패하면(5xx·연결 실패) 형식 오류 지표로 세지 않고, 다시 확인이 성공하면 센다', async () => {
     mocks.me.mockRejectedValue(new Error('upstream down'));
     render(<AdminLayout>보호된 본문</AdminLayout>);
-    // 화면은 기존 처리 그대로(최소 권한 + 안내)지만, 요청 실패는 역할 형식 결함이 아니다.
-    expect(await screen.findByTestId('admin-roles-notice')).toBeInTheDocument();
+    // 화면은 기존 처리 그대로("권한을 확인하지 못했습니다" + 다시 확인)이고, 요청 실패는 역할 형식 결함이 아니다
+    // (공용 parser는 이때 본문 없음을 `missing`으로 읽는다).
+    const failureText = await screen.findByText(/권한을 확인하지 못했습니다/);
+    const failure = failureText.closest<HTMLElement>('[role="alert"]') ?? failureText;
+    await act(async () => {});
     expect(mocks.reportIssue).not.toHaveBeenCalled();
+    // 다시 확인이 성공했는데 본문에 정말 역할이 없으면(공용 해석 결과는 실패 때와 같은 `missing`) 그때는 센다.
+    mocks.me.mockResolvedValue({ user_id: 'a', email: 'admin@example.com' });
+    await userEvent.click(within(failure).getByRole('button', { name: '다시 확인' }));
+    expect(await screen.findByTestId('admin-roles-notice')).toBeInTheDocument();
+    await waitFor(() => expect(mocks.reportIssue).toHaveBeenCalledTimes(1));
+    expect(mocks.reportIssue.mock.calls[0]?.[0]).toMatchObject({ issues: ['missing'] });
   });
 });
 
