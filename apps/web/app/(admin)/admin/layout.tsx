@@ -362,9 +362,10 @@ function AdminGuardView4({ viewModel }: { viewModel: AdminGuardView4Model }) {
   // 공통 AdminShell(@kor-travel/ui 0.2.3): lg 이상은 좌측 rail(접힘 4rem), 미만은 상단 바 메뉴
   // 버튼으로 여는 좌측 drawer다. 맨 위 한 줄은 "영역 - 페이지" 제목과 작은 설명만 둔다 — 페이지는
   // `AdminPage`가 `AdminPageTitle`로 제목·설명을 덮어쓴다. 셸 안 AppMenu에는 orientation을 주지 않는다
-  // (rail·drawer가 배치를 알린다). rail·drawer는 공통 브랜드 색 어두운 면(`railTone="brand"`, AC-7)이며
-  // 색은 `--kt-brand` 색상에서 공통 셸이 만든다. drawer는 Portal이라 `[data-pv-surface='admin']` 밖으로
-  // 나가므로 globals.css가 `[data-slot='admin-shell-drawer']`에는 브랜드 입력값만 건다.
+  // (rail·drawer가 배치를 알린다). rail·drawer는 공통 `railTone="brand"`(AC-7)이고, 색은 globals.css가
+  // `--kt-rail-*`로 지정한 PinVi 팔레트(흰 면 + cta 단색 선택)다 — 비우면 공통이 `--kt-brand` hue로 어두운
+  // 면을 만들어 Docker Manager와 같은 톤이 된다. drawer는 Portal이라 `[data-pv-surface='admin']` 밖으로
+  // 나가므로 globals.css가 `[data-slot='admin-shell-drawer']`에도 같은 입력값을 건다.
   return (
     <AdminShell
       testId="admin-shell"
