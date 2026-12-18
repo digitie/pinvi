@@ -370,6 +370,11 @@ body {
   --kt-rail-border: var(--color-admin-line);
   --kt-rail-focus: var(--color-cta);
   --kt-rail-disabled: var(--color-muted);
+  /* 공통 shadcn alias `--primary`는 tokens가 `:root`에서 `var(--kt-brand)`로 정하므로 root의 기본
+     brand(녹색)로 풀린 값이 상속된다 — 위의 `--kt-brand` 재정의가 닿지 않는다. 눌림 버튼의 굵기 단서
+     (`inset 0 0 0 1px var(--primary)`)가 테두리(`border-primary` = PinVi primary)와 같은 색이 되도록
+     관리자 범위에서 다시 묶는다. utility `--color-primary`는 PinVi theme이 이미 정하므로 영향이 없다. */
+  --primary: var(--color-primary);
 }
 /* 공통 rail 톤 class는 `--kt-destructive`(oklch 0.82)·`--kt-destructive-tint`(0.4)를 어두운 면 전제로 rail·drawer
    요소 자신에 고정하고 `--kt-rail-*` 입력이 없다. 흰 rail에서는 로그아웃 실패 문구(`text-kt-destructive`)가 1.85:1이
@@ -379,11 +384,6 @@ body {
 [data-slot='admin-shell-drawer'] {
   --kt-destructive: var(--color-admin-danger);
   --kt-destructive-tint: var(--color-admin-danger-tint);
-  /* 공통 shadcn alias `--primary`는 tokens가 `:root`에서 `var(--kt-brand)`로 정하므로 root의 기본
-     brand(녹색)로 풀린 값이 상속된다 — 위의 `--kt-brand` 재정의가 닿지 않는다. 눌림 버튼의 굵기 단서
-     (`inset 0 0 0 1px var(--primary)`)가 테두리(`border-primary` = PinVi primary)와 같은 색이 되도록
-     관리자 범위에서 다시 묶는다. utility `--color-primary`는 PinVi theme이 이미 정하므로 영향이 없다. */
-  --primary: var(--color-primary);
 }
 [data-pv-surface='admin'] {
   --kt-brand-tint: var(--color-admin-brand-tint);

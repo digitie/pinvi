@@ -123,6 +123,11 @@ describe('관리자 rail 색 톤', () => {
     expect(danger('--kt-destructive-tint')).toBe('#fdecea');
   });
 
+  it('관리자 범위의 shadcn `--primary` 재묶음을 같은 블록에 유지한다 (눌림 버튼 inset = 테두리 색)', () => {
+    expect(RAIL.get('--primary')).toBe('var(--color-primary)');
+    expect(DANGER_DECL.has('--primary')).toBe(false);
+  });
+
   it('Portal로 scope 밖에 붙는 drawer에도 같은 입력을 건다', () => {
     expect(selector).toContain("[data-pv-surface='admin']");
     expect(selector).toContain("[data-slot='admin-shell-drawer']");
