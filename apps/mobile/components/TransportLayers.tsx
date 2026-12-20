@@ -1,7 +1,8 @@
+import { ChipStrip } from './ChipStrip';
 import { cameraBbox, clamp, type MapCamera } from '../lib/cameraBbox';
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { FlatList, Pressable, ScrollView, Text, View } from 'react-native';
-import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { useEffect, useMemo, useState } from 'react';
+import { Pressable, ScrollView, Text, View } from 'react-native';
+import { useQuery } from '@tanstack/react-query';
 import { transportApi } from '@pinvi/api-client';
 import type { TransportItem, TransportLayer, TransportLayerResult } from '@pinvi/schemas';
 import {
@@ -59,8 +60,6 @@ export function useMobileTransport(camera: MapCamera | null) {
         { signal },
       ),
     enabled: visible && bbox != null && zoom != null && layers.length > 0,
-    // 지도를 옮기는 동안 지난 마커를 유지한다(응답 전 깜빡임 방지).
-    placeholderData: keepPreviousData,
     retry: false,
     staleTime: 60_000,
   });
@@ -126,22 +125,26 @@ export function useMobileTransport(camera: MapCamera | null) {
 export type MobileTransportState = ReturnType<typeof useMobileTransport>;
 
 type LayerMeta = (typeof TRANSPORT_LAYER_META)[number];
-const layerKey = (meta: LayerMeta) => meta.layer;
-export function TransportChips({ state }: { state: MobileTransportState }) {
-  const renderItem = useCallback(
-    ({ item }: { item: LayerMeta }) => <TransportChip meta={item} state={state} />,
-    [state],
-  );
+type ChipState = Pick<MobileTransportState, 'visible' | 'enabled' | 'toggle' | 'results'> & {
+  zoom?: number | null;
+};
+export function TransportChips({ state }: { state: ChipState }) {
   if (!state.visible) return null;
+  const all = state.enabled.size === 0;
   return (
-    <FlatList
-      data={TRANSPORT_LAYER_META}
-      keyExtractor={layerKey}
-      horizontal
-      showsHorizontalScrollIndicator={false}
-      contentContainerStyle={{ gap: 8 }}
-      renderItem={renderItem}
-    />
+    <ChipStrip>
+      <Pressable
+        accessibilityRole="button"
+        aria-selected={all}
+        onPress={() => state.enabled.forEach((layer) => state.toggle(layer))}
+        className={`min-h-11 justify-center rounded-full border px-4 ${all ? 'border-primary bg-primary' : 'border-hairline bg-canvas'}`}
+      >
+        <Text className={all ? 'text-sm text-white' : 'text-sm text-body'}>전체</Text>
+      </Pressable>
+      {TRANSPORT_LAYER_META.map((meta) => (
+        <TransportChip key={meta.layer} meta={meta} state={state} />
+      ))}
+    </ChipStrip>
   );
 }
 
@@ -271,7 +274,7 @@ function FuelInfo({ item, nowMs }: { item: TransportItem; nowMs: number }) {
   );
 }
 
-function TransportChip({ meta, state }: { meta: LayerMeta; state: MobileTransportState }) {
+function TransportChip({ meta, state }: { meta: LayerMeta; state: ChipState }) {
   const on = state.enabled.has(meta.layer);
   const result = state.results.find((r) => r.layer === meta.layer);
   const hint =
@@ -283,7 +286,7 @@ function TransportChip({ meta, state }: { meta: LayerMeta; state: MobileTranspor
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityState={{ selected: on }}
+      aria-selected={on}
       onPress={() => state.toggle(meta.layer)}
       className={`min-h-11 justify-center rounded-full border px-4 ${on ? 'border-primary bg-primary' : 'border-hairline bg-canvas'}`}
     >

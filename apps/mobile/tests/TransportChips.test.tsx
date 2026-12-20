@@ -63,5 +63,8 @@ describe('탐색 지도 교통 칩', () => {
         'layers=fuel_station',
       ),
     );
+    expect(requests.paths.find((p) => p.includes('markers-in-bounds'))).toContain('bbox=');
+    fireEvent.click(screen.getByRole('button', { name: '전체' }));
+    expect(fuel.getAttribute('aria-selected')).toBe('false');
   });
 });

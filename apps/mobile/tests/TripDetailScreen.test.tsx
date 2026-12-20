@@ -375,6 +375,16 @@ beforeEach(() => {
 });
 
 describe('모바일 여행 상세 지도', () => {
+  it('날짜를 고르면 해당 날짜의 순번 마커만 보이고 전체로 복귀한다', async () => {
+    renderScreen();
+    await screen.findByTestId('vworld-map');
+    fireEvent.click(screen.getByRole('button', { name: 'Day 2' }));
+    expect(markers().filter((m) => m.id.startsWith('poi:'))).toMatchObject([
+      { id: 'poi:poi-c', ordinal: 1 },
+    ]);
+    fireEvent.click(screen.getAllByRole('button', { name: '전체' }).at(-1)!);
+    expect(markers().filter((m) => m.id.startsWith('poi:'))).toHaveLength(3);
+  });
   it('마커는 원 안 아이콘과 이름 옆 현재 날씨를 싣고, 목록 줄은 좌표를 아는 장소만 날씨를 묻는다', async () => {
     server.weather = (path) => (path.includes('poi-b') ? rainyPoiCard() : emptyWeather(path));
     renderScreen();

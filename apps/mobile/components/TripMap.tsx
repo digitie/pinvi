@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
-import { FlatList, Pressable, Text, View } from 'react-native';
+import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
+import { Pressable, Text, View } from 'react-native';
 import type { TransportItem, TripWeatherCard } from '@pinvi/schemas';
 import { useMinuteNow } from '@pinvi/hooks';
 import {
@@ -15,7 +15,7 @@ import { fitCameraToPoints, type CameraPadding, type CameraTarget } from '../lib
 import type { TripTransportState } from '../lib/useTripTransport';
 import { usePoiWeatherPeekAll } from '../lib/poiWeather';
 import type { VWorldTokenQuery } from '../lib/vworldToken';
-import { TransportItemCard } from './TransportLayers';
+import { TransportChips, TransportItemCard } from './TransportLayers';
 import { Button, Muted } from './ui';
 import { VWorldMapView, type VWorldMapHandle } from './VWorldMap';
 import type { PlatformMarkerItem } from './VWorldMap.types';
@@ -306,42 +306,8 @@ function TripMapCanvas({
   );
 }
 
-type LayerMeta = (typeof TRANSPORT_LAYER_META)[number];
-const layerKey = (meta: LayerMeta) => meta.layer;
-
-/** 여행 장소 반경 교통 칩(주유소·교통 돌발). 기능이 꺼져 있으면 아무것도 그리지 않는다. */
 export function TripTransportChips({ transport }: { transport: TripTransportState }) {
-  const { enabled, toggle } = transport;
-  const renderItem = useCallback(
-    ({ item }: { item: LayerMeta }) => {
-      const on = enabled.has(item.layer);
-      return (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityState={{ selected: on }}
-          onPress={() => toggle(item.layer)}
-          className={`min-h-11 justify-center rounded-full border px-4 ${on ? 'border-primary bg-primary' : 'border-hairline bg-canvas'}`}
-        >
-          <Text className={`text-sm font-medium ${on ? 'text-white' : 'text-body'}`}>
-            {item.label}
-          </Text>
-        </Pressable>
-      );
-    },
-    [enabled, toggle],
-  );
-  if (!transport.visible) return null;
-  return (
-    <FlatList
-      data={TRANSPORT_LAYER_META}
-      keyExtractor={layerKey}
-      horizontal
-      showsHorizontalScrollIndicator={false}
-      contentContainerStyle={{ gap: 8 }}
-      renderItem={renderItem}
-      extraData={enabled}
-    />
-  );
+  return <TransportChips state={transport} />;
 }
 
 /** 켠 레이어의 상태 줄 — "주유소 · 12곳 · 여행 장소 10km 이내 · 5분 전 갱신"(웹 레이어 패널과 같은 문구). */
