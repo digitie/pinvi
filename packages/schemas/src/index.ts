@@ -941,3 +941,4 @@ export type {
   HomeVisitedPlace,
   UserHome,
 } from './home';
+export * from './mobility';

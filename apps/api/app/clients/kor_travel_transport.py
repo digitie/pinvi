@@ -179,7 +179,7 @@ class _TtlCache:
 
 
 #: 동시 상한·회로를 따로 두는 상세 종류. 값은 bulkhead 거절 지표의 ``scope`` label이다.
-Lane = Literal["fuel", "flights", "parking", "rail"]
+Lane = Literal["fuel", "flights", "parking", "rail", "mobility"]
 
 
 class _LaneGuard:
@@ -218,6 +218,7 @@ class KorTravelTransportClient:
             "fuel": _LaneGuard(max_concurrent_requests, clock),
             "flights": _LaneGuard(detail_lane_concurrency, clock),
             "parking": _LaneGuard(detail_lane_concurrency, clock),
+            "mobility": _LaneGuard(detail_lane_concurrency, clock),
             "rail": _LaneGuard(detail_lane_concurrency, clock),
         }
         self._slot_wait_seconds = slot_wait_seconds
@@ -421,6 +422,14 @@ class KorTravelTransportClient:
                 ("airport-flights", code, day), body, ttl_seconds=FLIGHTS_CACHE_TTL_SECONDS
             )
         return body
+
+    async def mobility(self, dataset: str, *, q: str, limit: int, offset: int) -> dict[str, Any]:
+        return await self._get_export(
+            f"/v1/service/exports/mobility/{_path_segment(dataset)}",
+            params={"limit": limit, "offset": offset, "q": q},
+            read_timeout=AIRPORT_READ_TIMEOUT_SECONDS,
+            lane="mobility",
+        )
 
     async def airport_parking(self, iata: str) -> dict[str, Any]:
         """주차장별 현황·합계·평소 대비·요일·시간대 패턴. 본문 = ``{meta, airport_code, airport_name, totals, lots,

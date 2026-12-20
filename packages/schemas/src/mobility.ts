@@ -1,0 +1,66 @@
+import { z } from 'zod';
+
+const site = {
+  provider_id: z.string().min(1),
+  name: z.string(),
+  latitude: z.number().nullable(),
+  longitude: z.number().nullable(),
+};
+const page = { collected_at: z.string(), has_more: z.boolean() };
+const count = z.number().int().nonnegative();
+
+export const ShelterInfoSchema = z.object({
+  route_no: z.string().nullable(),
+  route_name: z.string().nullable(),
+  direction: z.string().nullable(),
+  parking_spaces: count.nullable(),
+  has_toilet: z.boolean().nullable(),
+  amenities: z.string().nullable(),
+  reference_date: z.string().nullable(),
+  cctv_count: count.nullable(),
+});
+
+export const ParkingSchema = z.object({
+  ...site,
+  source: z.enum(['15134478', '15099883']),
+  address: z.string().nullable(),
+  capacity: count.nullable(),
+  available_spaces: count.nullable(),
+  availability_collected_at: z.string().nullable(),
+  free_minutes: count.nullable(),
+});
+
+export const EvStationSchema = z.object({
+  ...site,
+  address: z.string().nullable(),
+  operator: z.string().nullable(),
+  hours: z.string().nullable(),
+  total: count,
+  available: count,
+  max_kw: z.number().nullable(),
+  chargers: z.array(z.object({
+    id: z.string(),
+    kind: z.string().nullable(),
+    kw: z.number().nullable(),
+    status: z.string().nullable(),
+    updated: z.string().nullable(),
+  })),
+});
+
+export const ShelterSchema = ShelterInfoSchema.extend({
+  ...site,
+  facility_type: z.literal('rest_area'),
+  road_address: z.string().nullable(),
+  lot_address: z.string().nullable(),
+});
+
+export const MobilityPageSchema = z.discriminatedUnion('dataset', [
+  z.object({ ...page, dataset: z.enum(['parking', 'parking-live']), items: z.array(ParkingSchema) }),
+  z.object({ ...page, dataset: z.literal('ev'), items: z.array(EvStationSchema) }),
+  z.object({ ...page, dataset: z.literal('shelters'), items: z.array(ShelterSchema) }),
+]);
+export type MobilityPage = z.infer<typeof MobilityPageSchema>;
+export type MobilityDataset = MobilityPage['dataset'];
+export type Parking = z.infer<typeof ParkingSchema>;
+export type EvStation = z.infer<typeof EvStationSchema>;
+export type Shelter = z.infer<typeof ShelterSchema>;

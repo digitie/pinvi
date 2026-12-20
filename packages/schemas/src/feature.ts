@@ -1,3 +1,4 @@
+import { ShelterInfoSchema } from './mobility';
 import { z } from 'zod';
 import { CoordSchema, CoordSourceSchema, Iso8601Schema } from './common';
 
@@ -553,6 +554,8 @@ export type EncyclopediaReference = z.infer<typeof EncyclopediaReferenceSchema>;
 
 export const PlaceDetailCardSchema = z.object({
   enckc: EncyclopediaReferenceSchema.nullish().catch(null),
+  facility_type: z.enum(['service_area', 'rest_area']).nullish().catch(null),
+  shelter: ShelterInfoSchema.nullish().catch(null),
   heritage_record: z.boolean().optional(),
   videos: z
     .array(

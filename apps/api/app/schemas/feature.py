@@ -26,6 +26,7 @@ from pydantic import BaseModel, Field, model_validator
 
 from app.core.coord_range import SERVICE_AREA_LAT_MAX
 from app.core.coord_source import CoordSource
+from app.schemas.mobility import ShelterInfo
 
 FeatureKind = Literal[
     "place",
@@ -536,7 +537,13 @@ class EncyclopediaReference(BaseModel):
 
 
 class PlaceDetailCard(DetailCardBase):
-    enckc: EncyclopediaReference | None = Field(default=None, exclude_if=lambda value: value is None)
+    facility_type: Literal["service_area", "rest_area"] | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
+    shelter: ShelterInfo | None = Field(default=None, exclude_if=lambda value: value is None)
+    enckc: EncyclopediaReference | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
     videos: list[PlaceVideo] = Field(default_factory=list)
     heritage_record: bool = False
     kind: Literal["place"] = "place"
