@@ -1,3 +1,4 @@
+import { ExploreCard, useExplorePlaces } from '../../components/ExplorePlaces';
 import type { RefObject } from 'react';
 import type { MapCamera } from '../../lib/cameraBbox';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -71,6 +72,13 @@ export default function MapScreen() {
   // ADR-076 — 교통 정보 레이어. 기능이 꺼져 있으면 칩도 마커도 없다(지금 화면과 같다).
   const [camera, setCamera] = useState<MapCamera | null>(null);
   const transport = useMobileTransport(camera);
+  const places = useExplorePlaces(
+    transport.bbox,
+    transport.zoom,
+    transport.visible && transport.enabled.size > 0,
+  );
+  const [featureId, setFeatureId] = useState<string | null>(null);
+  const feature = places.items.find((item) => item.feature_id === featureId);
   // 선택은 id로 들고 항목은 지금 결과에서 다시 찾는다 — 레이어를 끄거나 결과에서 빠지면 카드도 닫힌다.
   const [selectedTransportId, setSelectedTransportId] = useState<string | null>(null);
   const selectedTransport: TransportItem | null =
@@ -165,6 +173,7 @@ export default function MapScreen() {
   }
 
   const markers = [
+    ...places.markers,
     ...transport.markers.map((m) => ({
       ...m,
       selected:
@@ -200,8 +209,15 @@ export default function MapScreen() {
             }
             onFeaturePress={(marker) => {
               const id = (marker as { id?: unknown }).id;
-              // transport 마커만 카드로 연다 — 'me'(내 위치) 등은 접두가 없어 null이다.
+
               if (typeof id === 'string') {
+                setFeatureId(id.startsWith('feature:') ? id.slice(8) : null);
+                const cluster = places.clusters.find((c) => 'cluster:' + c.cluster_key === id);
+                if (cluster)
+                  mapRef.current?.flyTo({
+                    center: [cluster.coord.lon, cluster.coord.lat],
+                    zoom: Math.min(19, (transport.zoom ?? 5) + 2),
+                  });
                 setSelectedTransportId(transport.itemForMarker(id) ? id : null);
               }
             }}
@@ -213,14 +229,24 @@ export default function MapScreen() {
           </View>
         )}
 
-        {transport.visible && autoCenter.resolved ? (
+        {tokenQuery.isSuccess && autoCenter.resolved ? (
           <View className="absolute left-3 right-3 top-3">
-            <TransportChips state={transport} />
+            <TransportChips state={transport} places={places} />
+            {places.failed ? (
+              <Button label="장소 다시 불러오기" onPress={() => void places.retry()} />
+            ) : null}
           </View>
         ) : null}
 
         {/* 오버레이 컨트롤 */}
         <View className="absolute bottom-5 left-5 right-5 max-h-[90%] gap-2">
+          {feature ? (
+            <ExploreCard
+              key={feature.feature_id}
+              item={feature}
+              onClose={() => setFeatureId(null)}
+            />
+          ) : null}
           {selectedTransport ? (
             <TransportItemCard
               item={selectedTransport}

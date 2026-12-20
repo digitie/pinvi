@@ -1,3 +1,4 @@
+import { PlaceChips, type ExploreState } from './ExplorePlaces';
 import { AirportInsights } from './TransportInsights';
 import { MAP_APP_NAME, openMapLink } from '../lib/mapApps';
 import { ChipStrip } from './ChipStrip';
@@ -108,6 +109,7 @@ export function useMobileTransport(camera: MapCamera | null) {
   };
 
   return {
+    bbox,
     visible,
     enabled,
     zoom,
@@ -125,22 +127,27 @@ type LayerMeta = (typeof TRANSPORT_LAYER_META)[number];
 type ChipState = Pick<MobileTransportState, 'visible' | 'enabled' | 'toggle' | 'results'> & {
   zoom?: number | null;
 };
-export function TransportChips({ state }: { state: ChipState }) {
-  if (!state.visible) return null;
-  const all = state.enabled.size === 0;
+export function TransportChips({ state, places }: { state: ChipState; places?: ExploreState }) {
+  if (!state.visible && !places) return null;
+  const all = state.enabled.size === 0 && !places?.selected.length;
   return (
     <ChipStrip>
       <Pressable
         accessibilityRole="button"
         aria-selected={all}
-        onPress={() => state.enabled.forEach((layer) => state.toggle(layer))}
+        onPress={() => {
+          places?.setSelected([]);
+          state.enabled.forEach((layer) => state.toggle(layer));
+        }}
         className={`min-h-11 justify-center rounded-full border px-4 ${all ? 'border-primary bg-primary' : 'border-hairline bg-canvas'}`}
       >
         <Text className={all ? 'text-sm text-white' : 'text-sm text-body'}>전체</Text>
       </Pressable>
-      {TRANSPORT_LAYER_META.map((meta) => (
-        <TransportChip key={meta.layer} meta={meta} state={state} />
-      ))}
+      {places ? <PlaceChips state={places} /> : null}
+      {state.visible &&
+        TRANSPORT_LAYER_META.map((meta) => (
+          <TransportChip key={meta.layer} meta={meta} state={state} />
+        ))}
     </ChipStrip>
   );
 }

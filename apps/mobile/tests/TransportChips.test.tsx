@@ -23,6 +23,7 @@ vi.mock('../lib/api', () => ({
   },
 }));
 
+const { useExplorePlaces } = await import('../components/ExplorePlaces');
 const { TransportChips, useMobileTransport } = await import('../components/TransportLayers');
 
 const CAMERA: MapCamera = {
@@ -33,7 +34,8 @@ const CAMERA: MapCamera = {
 
 function Harness({ camera }: { camera: MapCamera | null }) {
   const state = useMobileTransport(camera);
-  return <TransportChips state={state} />;
+  const places = useExplorePlaces(state.bbox, state.zoom, state.enabled.size > 0);
+  return <TransportChips state={state} places={places} />;
 }
 
 function renderHarness(camera: MapCamera | null) {
@@ -57,6 +59,8 @@ describe('탐색 지도 교통 칩', () => {
     // 켜기 전에는 마커를 조회하지 않는다.
     expect(requests.paths.some((p) => p.startsWith('/transport/markers'))).toBe(false);
 
+    const before = requests.paths.filter((p) => p.includes('features/in-bounds')).length;
+    expect(before).toBe(1);
     fireEvent.click(fuel);
     await waitFor(() =>
       expect(requests.paths.find((p) => p.startsWith('/transport/markers-in-bounds'))).toContain(
@@ -64,6 +68,13 @@ describe('탐색 지도 교통 칩', () => {
       ),
     );
     expect(requests.paths.find((p) => p.includes('markers-in-bounds'))).toContain('bbox=');
+    expect(requests.paths.filter((p) => p.includes('features/in-bounds'))).toHaveLength(before);
+    fireEvent.click(screen.getByRole('button', { name: '역' }));
+    await waitFor(() =>
+      expect(
+        requests.paths.some((p) => p.includes('category_groups=06030300&category_groups=06030200')),
+      ).toBe(true),
+    );
     fireEvent.click(screen.getByRole('button', { name: '전체' }));
     expect(fuel.getAttribute('aria-selected')).toBe('false');
   });
