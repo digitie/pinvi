@@ -1,5 +1,6 @@
+import { ChipButton } from './ChipStrip';
 import { useState } from 'react';
-import { Pressable, ScrollView, Text, View } from 'react-native';
+import { ScrollView, Text, View } from 'react-native';
 import { useQuery } from '@tanstack/react-query';
 import { featureApi } from '@pinvi/api-client';
 import { buildMapLinks, paletteHex } from '@pinvi/domain';
@@ -30,7 +31,11 @@ const chips = [
   { label: '공지', kind: 'notice' },
 ] as const;
 
-export function useExplorePlaces(bbox: string | null, zoom: number | null, hasTransport: boolean) {
+export function useExplorePlaces(
+  bbox: string | null,
+  zoom: number | null,
+  hideUnfiltered: boolean,
+) {
   const [selected, setSelected] = useState<string[]>([]);
   const active = chips.filter((c) => selected.includes(c.label));
   const kinds = active.flatMap((c) => ('kind' in c ? [c.kind] : []));
@@ -38,7 +43,7 @@ export function useExplorePlaces(bbox: string | null, zoom: number | null, hasTr
   const categoryGroups = active.flatMap((c) =>
     'codes' in c && !includesPlaces ? [...c.codes] : [],
   );
-  const show = !hasTransport || active.length > 0;
+  const show = !hideUnfiltered || active.length > 0;
   const query = useQuery({
     queryKey: ['features', 'bounds', bbox, zoom, kinds, categoryGroups],
     queryFn: ({ signal }) =>
@@ -93,7 +98,7 @@ export function PlaceChips({ state }: { state: ExploreState }) {
         const on = state.selected.includes(c.label);
         const disabled = state.includesPlaces && 'codes' in c;
         return (
-          <Pressable
+          <ChipButton
             key={c.label}
             accessibilityRole="button"
             aria-selected={on}
@@ -106,7 +111,7 @@ export function PlaceChips({ state }: { state: ExploreState }) {
             className={`min-h-11 justify-center rounded-full border px-4 ${disabled ? 'opacity-60' : ''} ${on ? 'border-primary bg-primary' : 'border-hairline bg-canvas'}`}
           >
             <Text className={on ? 'text-sm text-white' : 'text-sm text-body'}>{c.label}</Text>
-          </Pressable>
+          </ChipButton>
         );
       })}
     </>
@@ -119,7 +124,7 @@ export function ExploreCard({ item, onClose }: { item: FeatureSummary; onClose: 
   const weather = useQuery({
     queryKey: ['feature', 'weather', item.feature_id],
     queryFn: ({ signal }) => featureApi(apiClient).weather(item.feature_id, {}, { signal }),
-    enabled: !!item.coord,
+    enabled: item.kind === 'place' && !!item.coord,
     staleTime: 300000,
     retry: false,
   });

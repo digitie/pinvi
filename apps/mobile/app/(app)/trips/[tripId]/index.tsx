@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
-import { ChipStrip } from '../../../../components/ChipStrip';
-import { Pressable, Alert, ScrollView, Text, useWindowDimensions, View } from 'react-native';
+import { ChipButton, ChipStrip } from '../../../../components/ChipStrip';
+import { Alert, ScrollView, Text, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -83,6 +83,15 @@ export default function TripDetailScreen() {
     () => tripDaysToMapPoints(chosen ? [chosen] : (days ?? [])),
     [chosen, days],
   );
+  const savedFeatures = useMemo(
+    () =>
+      new Set(
+        (chosen ? [chosen] : (days ?? [])).flatMap((day) =>
+          day.pois.flatMap((p) => (p.feature_id ? [p.feature_id] : [])),
+        ),
+      ),
+    [chosen, days],
+  );
   const ordinals = useMemo(
     () => (chosen ? new Map(chosen.pois.map((poi, i) => [poi.poi_id, i + 1])) : undefined),
     [chosen],
@@ -152,6 +161,7 @@ export default function TripDetailScreen() {
   return (
     <SafeAreaView className="flex-1 bg-canvas" edges={['bottom']}>
       <TripMapPanel
+        savedFeatures={savedFeatures}
         ordinals={ordinals}
         points={points}
         selectedPoiId={linking.selectedPoiId}
@@ -175,7 +185,7 @@ export default function TripDetailScreen() {
             {[null, ...tripDays].map((day) => {
               const active = chosen?.day_index === day?.day_index;
               return (
-                <Pressable
+                <ChipButton
                   key={day?.day_index ?? 'all'}
                   accessibilityRole="button"
                   accessibilityState={{ selected: active }}
@@ -188,7 +198,7 @@ export default function TripDetailScreen() {
                   <Text className={active ? 'text-white' : 'text-body'}>
                     {day ? 'Day ' + day.day_index + (day.date ? ' · ' + day.date : '') : '전체'}
                   </Text>
-                </Pressable>
+                </ChipButton>
               );
             })}
           </ChipStrip>

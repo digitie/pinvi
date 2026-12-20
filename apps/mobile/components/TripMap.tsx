@@ -1,3 +1,5 @@
+import { ExploreCard, useExplorePlaces } from './ExplorePlaces';
+import { cameraBbox, clamp, type MapCamera } from '../lib/cameraBbox';
 import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import type { TransportItem, TripWeatherCard } from '@pinvi/schemas';
@@ -91,6 +93,7 @@ export interface TripMapPanelProps {
    * 읽는다)와 여행 화면이 이미 받은 일자 카드(`placeWeatherCards`). 둘 다 없으면 날씨 아이콘이 없다.
    */
   tripId?: string | null;
+  savedFeatures?: ReadonlySet<string>;
   ordinals?: ReadonlyMap<string, number>;
   dayWeatherCards?: Readonly<Record<string, TripWeatherCard>>;
 }
@@ -103,7 +106,7 @@ export interface TripMapPanelProps {
  */
 export function TripMapPanel(props: TripMapPanelProps) {
   const { collapsed, onToggleCollapsed, transport = null, points, width, height } = props;
-  const transportVisible = transport?.visible ?? false;
+  const transportVisible = Boolean(transport && (transport.visible || props.tripId));
   const mapRef = useRef<VWorldMapHandle>(null);
   // 모든 장소를 다시 담는다(지도 아래 막대 — 지도 위에 두면 출처 표기와 겹친다).
   const fitAll = () =>
@@ -148,10 +151,27 @@ function TripMapCanvas({
   height,
   mapRef,
   tripId = null,
+  savedFeatures,
   ordinals,
   dayWeatherCards,
 }: TripMapPanelProps & { mapRef: RefObject<VWorldMapHandle | null> }) {
-  const transportVisible = transport?.visible ?? false;
+  const transportVisible = Boolean(transport && (transport.visible || tripId));
+  const [viewport, setViewport] = useState<MapCamera | null>(null);
+  const [featureId, setFeatureId] = useState<string | null>(null);
+  // 여행은 분류를 직접 고른 경우에만 주변 장소를 겹친다.
+  const places = useExplorePlaces(
+    viewport ? cameraBbox(viewport) : null,
+    viewport ? Math.round(clamp(viewport.zoom, 5, 19)) : null,
+    true,
+  );
+  const feature = places.items.find((item) => item.feature_id === featureId);
+  const cameraTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(
+    () => () => {
+      if (cameraTimer.current) clearTimeout(cameraTimer.current);
+    },
+    [],
+  );
   const lastZoomRef = useRef<number | null>(null);
   const padding = fitPadding(transportVisible);
   const size = { width, height };
@@ -214,6 +234,7 @@ function TripMapCanvas({
 
   const markers = useMemo<PlatformMarkerItem[]>(
     () => [
+      ...places.markers.filter((marker) => !savedFeatures?.has(marker.id.slice(8))),
       ...(transport?.markers ?? []).map((m) => ({
         ...m,
         // 교통 항목은 여행 장소보다 작은 원(이름 없음) — 누르면 카드.
@@ -240,7 +261,16 @@ function TripMapCanvas({
         };
       }),
     ],
-    [transport?.markers, points, selectedPoiId, selectedTransport, weatherByPoi, ordinals],
+    [
+      places.markers,
+      savedFeatures,
+      transport?.markers,
+      points,
+      selectedPoiId,
+      selectedTransport,
+      weatherByPoi,
+      ordinals,
+    ],
   );
 
   if (tokenQuery.isError || (tokenQuery.isSuccess && !tokenQuery.data.api_key)) {
@@ -264,10 +294,21 @@ function TripMapCanvas({
           markers={markers}
           onCameraChanged={(camera) => {
             lastZoomRef.current = camera.zoom;
+            if (tripId) {
+              if (cameraTimer.current) clearTimeout(cameraTimer.current);
+              cameraTimer.current = setTimeout(() => setViewport(camera), 250);
+            }
           }}
           onFeaturePress={(marker) => {
             const id = (marker as { id?: unknown }).id;
             if (typeof id !== 'string') return;
+            setFeatureId(id.startsWith('feature:') ? id.slice(8) : null);
+            const cluster = places.clusters.find((c) => 'cluster:' + c.cluster_key === id);
+            if (cluster)
+              mapRef.current?.flyTo({
+                center: [cluster.coord.lon, cluster.coord.lat],
+                zoom: Math.min(19, (viewport?.zoom ?? 5) + 2),
+              });
             if (id.startsWith(POI_MARKER_PREFIX)) {
               setSelectedTransportId(null);
               onSelectPoi(id.slice(POI_MARKER_PREFIX.length));
@@ -285,7 +326,10 @@ function TripMapCanvas({
 
       {transport && transportVisible ? (
         <View className="absolute left-3 right-3 top-3">
-          <TripTransportChips transport={transport} />
+          <TransportChips state={transport} places={tripId ? places : undefined} />
+          {places.failed ? (
+            <Button label="장소 다시 불러오기" onPress={() => void places.retry()} />
+          ) : null}
         </View>
       ) : null}
 
@@ -293,6 +337,9 @@ function TripMapCanvas({
         className="absolute bottom-3 left-3 right-3 max-h-[90%] gap-2"
         style={{ pointerEvents: 'box-none' }}
       >
+        {feature ? (
+          <ExploreCard key={feature.feature_id} item={feature} onClose={() => setFeatureId(null)} />
+        ) : null}
         {selectedTransport && transport ? (
           <TransportItemCard
             item={selectedTransport}
@@ -304,10 +351,6 @@ function TripMapCanvas({
       </View>
     </View>
   );
-}
-
-export function TripTransportChips({ transport }: { transport: TripTransportState }) {
-  return <TransportChips state={transport} />;
 }
 
 /** 켠 레이어의 상태 줄 — "주유소 · 12곳 · 여행 장소 10km 이내 · 5분 전 갱신"(웹 레이어 패널과 같은 문구). */

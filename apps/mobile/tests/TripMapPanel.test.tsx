@@ -3,6 +3,9 @@ import { expect, it, vi } from 'vitest';
 import type { VWorldTokenQuery } from '../lib/vworldToken';
 import { TripMapPanel } from '../components/TripMap';
 
+vi.mock('../components/ExplorePlaces', () => ({
+  useExplorePlaces: () => ({ markers: [], items: [], clusters: [] }),
+}));
 vi.mock('../components/VWorldMap', () => ({ VWorldMapView: () => <div data-testid="canvas" /> }));
 vi.mock('../components/TransportLayers', () => ({ TransportItemCard: () => null }));
 vi.mock('../lib/poiWeather', () => ({ usePoiWeatherPeekAll: () => () => null }));

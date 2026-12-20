@@ -1,7 +1,7 @@
 import { PlaceChips, type ExploreState } from './ExplorePlaces';
 import { AirportInsights } from './TransportInsights';
 import { MAP_APP_NAME, openMapLink } from '../lib/mapApps';
-import { ChipStrip } from './ChipStrip';
+import { ChipButton, ChipStrip } from './ChipStrip';
 import { cameraBbox, clamp, type MapCamera } from '../lib/cameraBbox';
 import { useEffect, useMemo, useState } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
@@ -132,7 +132,7 @@ export function TransportChips({ state, places }: { state: ChipState; places?: E
   const all = state.enabled.size === 0 && !places?.selected.length;
   return (
     <ChipStrip>
-      <Pressable
+      <ChipButton
         accessibilityRole="button"
         aria-selected={all}
         onPress={() => {
@@ -142,7 +142,7 @@ export function TransportChips({ state, places }: { state: ChipState; places?: E
         className={`min-h-11 justify-center rounded-full border px-4 ${all ? 'border-primary bg-primary' : 'border-hairline bg-canvas'}`}
       >
         <Text className={all ? 'text-sm text-white' : 'text-sm text-body'}>전체</Text>
-      </Pressable>
+      </ChipButton>
       {places ? <PlaceChips state={places} /> : null}
       {state.visible &&
         TRANSPORT_LAYER_META.map((meta) => (
@@ -243,7 +243,7 @@ function TransportChip({ meta, state }: { meta: LayerMeta; state: ChipState }) {
         ? ' · 불가'
         : '';
   return (
-    <Pressable
+    <ChipButton
       accessibilityRole="button"
       aria-selected={on}
       onPress={() => state.toggle(meta.layer)}
@@ -253,6 +253,6 @@ function TransportChip({ meta, state }: { meta: LayerMeta; state: ChipState }) {
         {meta.label}
         {hint}
       </Text>
-    </Pressable>
+    </ChipButton>
   );
 }
