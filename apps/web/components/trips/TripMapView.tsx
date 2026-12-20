@@ -128,7 +128,8 @@ function ignoreLongPressTarget(target: EventTarget | null): boolean {
   );
 }
 
-type MarkerPoint = ClusterPoint & { point: TripMapPoint };
+type ItineraryPoint = TripMapPoint & { stopNumber?: number };
+type MarkerPoint = ClusterPoint & { point: ItineraryPoint };
 type FeaturePoint = ClusterPoint & {
   feature: FeatureSummary;
   color: string;
@@ -154,7 +155,7 @@ function tripPinsInView(map: MapLibreMap, pins: readonly TripMapPoint[]): number
 
 export interface TripMapViewProps {
   apiKey?: string;
-  points: TripMapPoint[];
+  points: ItineraryPoint[];
   selectedPoiId?: string | null;
   showFeatures?: boolean;
   hiddenFeatureIds?: ReadonlySet<string>;
@@ -1123,7 +1124,19 @@ function TripMapViewView0({ viewModel }: { viewModel: TripMapViewView0Model }) {
                 <CirclePlaceMarker
                   key={marker.point.poiId}
                   lngLat={marker.lngLat}
-                  icon={<MakiIcon icon={marker.point.icon} size={TRIP_MAP_ICON_SIZE} />}
+                  icon={
+                    <span className="relative flex items-center justify-center">
+                      <MakiIcon icon={marker.point.icon} size={TRIP_MAP_ICON_SIZE} />
+                      {marker.point.stopNumber && (
+                        <span
+                          data-testid="trip-stop-number"
+                          className="absolute -left-3 -top-3 flex h-5 min-w-5 items-center justify-center rounded-full border-2 border-canvas bg-ink px-0.5 text-xs font-bold tabular-nums text-canvas shadow-card"
+                        >
+                          {marker.point.stopNumber}
+                        </span>
+                      )}
+                    </span>
+                  }
                   color={marker.point.color}
                   size={TRIP_MAP_MARKER_SIZE}
                   label={marker.point.title}
@@ -1140,7 +1153,16 @@ function TripMapViewView0({ viewModel }: { viewModel: TripMapViewView0Model }) {
                   selected={marker.point.poiId === selectedPoiId}
                   zIndex={markerZIndex(marker.point.poiId === selectedPoiId)}
                   highlighted={marker.point.featureResolutionState === 'missing'}
-                  ariaLabel={marker.point.title}
+                  ariaLabel={
+                    marker.point.stopNumber
+                      ? marker.point.title +
+                        ', ' +
+                        marker.point.dayIndex +
+                        '일차 ' +
+                        marker.point.stopNumber +
+                        '번째'
+                      : marker.point.title
+                  }
                   interactionId={'poi:' + marker.point.poiId}
                   onClick={() => {
                     setSelectedFeature(null);
@@ -1495,7 +1517,7 @@ function TripMapMarkerLegendRow({
   tripId,
   dayCard,
 }: {
-  point: TripMapPoint;
+  point: ItineraryPoint;
   selected: boolean;
   tripId: string | undefined;
   dayCard: TripWeatherCard | null;
@@ -1506,6 +1528,7 @@ function TripMapMarkerLegendRow({
       data-testid="trip-map-marker-style"
       data-poi-id={point.poiId}
       data-day-index={point.dayIndex}
+      data-stop-number={point.stopNumber}
       data-marker-color={point.markerColor}
       data-marker-hex={point.color}
       data-marker-icon={point.icon}

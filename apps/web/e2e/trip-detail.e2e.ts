@@ -628,6 +628,11 @@ test('상세 지도는 왼쪽 일자 레이어 표시 상태만 반영하고 오
     `[data-testid="trip-map-marker-style"][data-poi-id="${snapshotPoiId}"]`,
   );
   await expect(secondMarker).toHaveText('감천문화마을');
+  await page.getByRole('tab', { name: /2일차/ }).click();
+  await expect(page.getByTestId('trip-map-marker-style')).toHaveCount(1);
+  await expect(secondMarker).toHaveAttribute('data-stop-number', '1');
+  await page.getByRole('button', { name: '전체 일정 보기' }).click();
+  await expect(page.getByTestId('trip-map-marker-style')).toHaveCount(2);
   await page.getByRole('checkbox', { name: '2일차 지도 표시' }).uncheck();
   await expect(secondMarker).toHaveCount(0);
   await expect(page.getByTestId('trip-detail-map').locator('aside')).toHaveCount(0);

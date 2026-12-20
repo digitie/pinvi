@@ -59,7 +59,7 @@ import {
   poiInsertTarget,
   poiPositionAfterMove,
   poiStepMoveTarget,
-  tripDaysToMapPoints,
+  tripPoiToMapPoint,
   type PoiDayOrder,
   type PoiMoveTarget,
 } from '@pinvi/domain';
@@ -712,7 +712,19 @@ function useTripDetailModel({ tripId }: TripDetailProps) {
   const dayIndexes = useMemo(() => view?.days.map((day) => day.day_index) ?? [], [view]);
   const { visibleDayIndexes, setVisibleDayIndexes } = useDayVisibility(dayIndexes);
 
-  const allMapPoints = useMemo(() => (view ? tripDaysToMapPoints(view.days) : []), [view]);
+  const allMapPoints = useMemo(
+    () =>
+      view
+        ? view.days.flatMap((day) =>
+            day.pois.flatMap((poi, index) => {
+              const point = tripPoiToMapPoint(poi, day.day_index);
+              // 좌표가 없는 장소도 일정 목록에서 한 자리를 차지한다.
+              return point ? [{ ...point, stopNumber: index + 1 }] : [];
+            }),
+          )
+        : [],
+    [view],
+  );
   // 마커 이름 옆 현재 날씨 아이콘 — 이미 받은 일자별 날씨 카드에서 뽑는다(새 조회 없음).
   const weatherCardsByPoiId = useMemo(() => placeWeatherCards(view?.days ?? []), [view]);
   // 장소 검색 지역 편향 — 이 여행의 장소 범위가 먼저, 장소가 없으면 지금 지도 화면(2026-11-02 결정).
@@ -836,6 +848,12 @@ function useTripDetailModel({ tripId }: TripDetailProps) {
     });
   };
 
+  const focusDays = (dayIndex: number | null) => {
+    handleSelectPoi(null);
+    if (dayIndex != null) setSelectedDayIndex(dayIndex);
+    setVisibleDayIndexes(new Set(dayIndex == null ? [] : [dayIndex]));
+  };
+
   const toggleDayVisibility = (dayIndex: number) => {
     const allVisible = visibleDayIndexes.size === 0;
     const currentVisible = allVisible
@@ -847,6 +865,7 @@ function useTripDetailModel({ tripId }: TripDetailProps) {
     const next = new Set(currentVisible);
     if (isVisible) {
       next.delete(dayIndex);
+      if (selectedPoiId && poiDay.get(selectedPoiId) === dayIndex) handleSelectPoi(null);
       if (selectedDayIndex === dayIndex) setSelectedDayIndex(next.values().next().value ?? null);
     } else {
       next.add(dayIndex);
@@ -1566,6 +1585,7 @@ function useTripDetailModel({ tripId }: TripDetailProps) {
     setPanelScrollElement,
     setPanelScrollFocused,
     showRealtimeBackoffNotice,
+    focusDays,
     toggleDayVisibility,
     totalPoiCount,
     trip,
@@ -2470,7 +2490,6 @@ function TripPlanPanel({ viewModel }: { viewModel: TripDetailView2Model }) {
     handleDelete,
     handleDeleteDay,
     handleEditPoi,
-    handleSelectDay,
     handleSelectPoi,
     handleUpdateDay,
     mobileWebLayout,
@@ -2480,6 +2499,7 @@ function TripPlanPanel({ viewModel }: { viewModel: TripDetailView2Model }) {
     selectedDayIndex,
     selectedPoiId,
     setEditingPoiId,
+    focusDays,
     toggleDayVisibility,
     tripId,
     view,
@@ -2512,6 +2532,15 @@ function TripPlanPanel({ viewModel }: { viewModel: TripDetailView2Model }) {
         <p role="status" aria-live="polite" className="sr-only" data-testid="trip-poi-move-status">
           {moveAnnouncement}
         </p>
+        {view.days.length > 1 && visibleLayerCount < view.days.length && (
+          <button
+            type="button"
+            onClick={() => focusDays(null)}
+            className="focus-ring min-h-11 rounded-full border border-hairline bg-canvas px-3.5 text-sm font-semibold text-ink hover:bg-surface-soft"
+          >
+            전체 일정 보기
+          </button>
+        )}
         {view.days.length > 0 && (
           <div
             className="divide-y divide-hairline border-y border-hairline"
@@ -2597,7 +2626,7 @@ function TripPlanPanel({ viewModel }: { viewModel: TripDetailView2Model }) {
                                 .filter(Boolean)
                                 .join(' ')}
                               aria-selected={active}
-                              onClick={() => handleSelectDay(day.day_index)}
+                              onClick={() => focusDays(day.day_index)}
                               className="min-w-0 flex-1 py-1 text-left"
                             >
                               {/* 한 줄: 큰 날짜(요일) 옆에 n일차. 특일 이름은 일자 ⓘ 팝업에(2026-12-12 소유자 요청). */}
