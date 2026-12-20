@@ -359,3 +359,17 @@ it.each([
     expect(await screen.findByText(/세션 또는 권한을 확인할 수 없습니다/)).toBeVisible();
   },
 );
+
+it('일반 관리자 화면도 다른 탭에서 로그아웃하면 캐시 만료 전에 권한을 재확인한다', async () => {
+  await open();
+  let finish!: (value: unknown) => void;
+  mocks.me.mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
+  act(() => {
+    window.dispatchEvent(new StorageEvent('storage', { key: 'pinvi.admin.logout' }));
+  });
+  await waitFor(() => expect(screen.queryByRole('heading', { name: '사용자 관리' })).toBeNull());
+  finish({ roles: ['user'] });
+  await waitFor(() => expect(mocks.replace).toHaveBeenCalledWith('/admin/login?reason=forbidden'));
+  expect(mocks.logout).not.toHaveBeenCalled();
+  expect(localStorage.getItem('pinvi.admin.logout')).toBeNull();
+});

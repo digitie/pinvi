@@ -116,3 +116,24 @@ describe('Pinvi 공통 관리자 로그인', () => {
     expect(mocks.login).not.toHaveBeenCalled();
   });
 });
+
+it.each([true, false])('관리자 로그인 거부 시 캐시 폐기와 로그아웃 전파 (서버 성공 %s)', async (ok) => {
+  localStorage.clear();
+  if (ok) {
+    mocks.login.mockResolvedValueOnce({ roles: ['user'] });
+    mocks.logout.mockResolvedValueOnce(undefined);
+  } else {
+    mocks.login.mockRejectedValueOnce(new ApiError('RESPONSE_SHAPE_INVALID', 'invalid', 200));
+    mocks.logout.mockRejectedValueOnce(new Error('offline'));
+  }
+  const { username, password: field, form, queryClient } = openLogin();
+  queryClient.setQueryData(['admin', 'me'], { roles: ['admin'] });
+  username.value = 'ops123';
+  field.value = 'example-pass-123';
+  fireEvent.submit(form);
+  await screen.findByRole('alert');
+  expect(mocks.logout).toHaveBeenCalledTimes(1);
+  expect(mocks.replace).not.toHaveBeenCalled();
+  expect(queryClient.getQueryData(['admin', 'me'])).toBeUndefined();
+  expect(Boolean(localStorage.getItem('pinvi.admin.logout'))).toBe(ok);
+});
