@@ -928,3 +928,23 @@ test.describe('탐색 지도 분류 칩은 장소 세부 분류를 OR로 고른�
     await expect(popup).toBeVisible();
   });
 });
+
+test.describe('분류 줄 입력', () => {
+  test.use({ hasTouch: true, viewport: { width: 390, height: 844 } });
+  test('마우스 끌기는 선택하지 않고 터치 탭은 한 번만 선택한다', async ({ page }) => {
+    await mockExploreRoutes(page, [CENTER_FEATURE]);
+    await page.goto('/map');
+    const row = page.getByTestId('map-filter-chips');
+    const place = page.getByTestId('map-kind-chip-place');
+    await expect(place).toBeVisible();
+    const box = (await place.boundingBox())!;
+    await page.mouse.move(box.x + 15, box.y + 20);
+    await page.mouse.down();
+    await page.mouse.move(30, box.y + 20, { steps: 12 });
+    await page.mouse.up();
+    await expect.poll(() => row.evaluate((el) => el.scrollLeft)).toBeGreaterThan(60);
+    await expect(place).toHaveAttribute('aria-pressed', 'false');
+    await place.tap();
+    await expect(place).toHaveAttribute('aria-pressed', 'true');
+  });
+});

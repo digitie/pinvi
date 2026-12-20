@@ -165,6 +165,7 @@ export function MapFilterChips({
   const [draft, setDraft] = useState<readonly Recommendation[] | null>(null);
   const showTransport = transport?.visible === true;
   const scrollerRef = useRef<HTMLDivElement | null>(null);
+  const drag = useRef<{ id: number; x: number; left: number; moved: boolean } | null>(null);
   const cue = useScrollCue(scrollerRef);
   const includedDescriptionId = useId();
   const included = isCategoryGroupIncluded(filters);
@@ -186,7 +187,43 @@ export function MapFilterChips({
     >
       <div
         ref={scrollerRef}
-        className="pointer-events-auto -my-1 flex snap-x scroll-px-2 gap-2 overflow-x-auto overscroll-x-contain px-2 py-1 [scrollbar-width:none] sm:scroll-px-1 sm:px-1"
+        onPointerDown={(event) => {
+          drag.current = null;
+          // 터치는 브라우저의 관성 스크롤과 탭 판정에 맡긴다.
+          if (
+            !event.isPrimary ||
+            event.button !== 0 ||
+            event.pointerType === 'touch' ||
+            !event.currentTarget.contains(event.target as Node)
+          )
+            return;
+          drag.current = {
+            id: event.pointerId,
+            x: event.clientX,
+            left: event.currentTarget.scrollLeft,
+            moved: false,
+          };
+        }}
+        onPointerMove={(event) => {
+          const start = drag.current;
+          if (!start || start.id !== event.pointerId || !(event.buttons & 1)) return;
+          const delta = start.x - event.clientX;
+          if (!start.moved && Math.abs(delta) < 6) return;
+          if (!start.moved) event.currentTarget.setPointerCapture(start.id);
+          start.moved = true;
+          event.currentTarget.scrollLeft = start.left + delta;
+        }}
+        onPointerCancel={() => {
+          drag.current = null;
+        }}
+        onClickCapture={(event) => {
+          if (drag.current?.moved && event.detail > 0) {
+            event.preventDefault();
+            event.stopPropagation();
+          }
+          drag.current = null;
+        }}
+        className="pointer-events-auto -my-1 flex touch-pan-x select-none scroll-px-2 gap-2 overflow-x-auto overscroll-x-contain px-2 py-1 [scrollbar-width:none] sm:scroll-px-1 sm:px-1"
         style={edgeMask(cue.start, cue.end)}
         data-map-overlay=""
         data-testid="map-filter-chips"
