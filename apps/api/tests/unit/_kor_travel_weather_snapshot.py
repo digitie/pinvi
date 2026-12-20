@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Any
 
 _SNAPSHOT = Path(__file__).resolve().parent.parent / "contract" / "kor-travel-weather-openapi.json"
-_UPSTREAM_COMMIT = "f139abb4ee7f4b5cc87fc8a2fdfa60843472cd13"
+_UPSTREAM_COMMIT = "de33bf54d82651b5c9e6c95893b845ddfc93db13"
 _SNAPSHOT_SHA256 = "a75e4023d3dc595d996279c52ce647b9c5ccb12549a9c03b965a0242b4d7f29b"
 
 
