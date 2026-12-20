@@ -163,7 +163,7 @@ class FuelStationItem(_TransportItem):
 
 
 class RestAreaItem(_TransportItem):
-    @computed_field
+    @computed_field  # type: ignore[prop-decorator]  # mypy는 property 위의 데코레이터를 지원하지 않는다.
     @property
     def facility_type(self) -> Literal["service_area"]:
         return "service_area"

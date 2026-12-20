@@ -78,6 +78,7 @@ async def test_layers_degrade_independently() -> None:
     assert rest.fuel_price_freshness is not None
     item = rest.items[0]
     assert isinstance(item, RestAreaItem)
+    assert item.model_dump(mode="json")["facility_type"] == "service_area"
     # 옛 단일 객체(vendored 스냅샷)도 PinVi 안에서는 한 행 목록이다.
     assert [p.gasoline_price for p in item.fuel_prices] == [1650]
     assert all(r.url.params["limit"] == "100" for r in seen)
