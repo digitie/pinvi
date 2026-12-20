@@ -1,6 +1,6 @@
 import { scheduleDrop, type DropZone } from '../../../../lib/scheduleDrop';
 import { useMemo, useRef, useState } from 'react';
-import { Alert, Pressable, View, type HostInstance } from 'react-native';
+import { Alert, Platform, Pressable, View, type HostInstance, type ViewStyle } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { queryKeys } from '@pinvi/api-client';
@@ -49,6 +49,9 @@ const STATUS_OPTIONS = (Object.keys(STATUS_LABEL) as TripStatus[]).map((s) => ({
  * 여행 편집 — 메타 수정(`tripApi.update`, If-Match version) + POI 한 칸 이동(`poiApi.move`, 일자 경계를
  * 넘으면 이전·다음 일자로) + POI 삭제. POI 필드(메모/비용) 편집은 후속.
  */
+// 브라우저에서만 드래그 손잡이가 스크롤 제스처를 선점한다.
+const webDragStyle: ViewStyle & { touchAction: 'none' } = { touchAction: 'none' };
+
 export default function TripEditScreen() {
   const { tripId } = useLocalSearchParams<{ tripId: string }>();
   const router = useRouter();
@@ -449,7 +452,7 @@ function TripDayList({
                         <View
                           accessibilityLabel={(poi.title ?? '장소') + ' 드래그 이동'}
                           className="min-h-11 min-w-11 items-center justify-center rounded-md bg-surface-soft"
-                          style={{ touchAction: 'none' }}
+                          style={Platform.OS === 'web' ? webDragStyle : undefined}
                           onStartShouldSetResponder={() =>
                             !pending.reorder && !pending.delete && !pending.day
                           }
