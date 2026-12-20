@@ -18,12 +18,51 @@ export const searches = {
 } as const;
 export type Search = keyof typeof searches;
 
+type SubscribeResume = (check: () => void) => () => void;
+
+function expiresAt(row: Parking) {
+  return Date.parse(row.availability_collected_at ?? '') + 600_000;
+}
+
+function freshParking(page: MobilityPage, now: number) {
+  if (page.dataset !== 'parking-live' && page.dataset !== 'parking') return page;
+  const items = page.items.map((row) =>
+    row.available_spaces == null || expiresAt(row) > now ? row : { ...row, available_spaces: null },
+  );
+  return items.every((row, i) => row === page.items[i]) ? page : { ...page, items };
+}
+
+// Recompute the remaining delay from wall time when a suspended app returns.
+function onParkingExpiry(
+  next: number,
+  subscribeResume: SubscribeResume | undefined,
+  expire: (now: number) => void,
+) {
+  let timer: ReturnType<typeof setTimeout>;
+  const check = () => {
+    clearTimeout(timer);
+    const now = Date.now();
+    if (next > now) {
+      timer = setTimeout(check, Math.min(next - now, 600_000));
+      return;
+    }
+    expire(now);
+  };
+  check();
+  const unsubscribe = subscribeResume?.(check);
+  return () => {
+    clearTimeout(timer);
+    unsubscribe?.();
+  };
+}
+
 export function useMobility(
   apiClient: ApiClient,
   dataset: MobilityDataset | null,
   q = '',
   offset = 0,
   limit = 20,
+  subscribeResume?: SubscribeResume,
 ) {
   const [retry, setRetry] = useState(0);
   const key = JSON.stringify([dataset, q, offset, retry, limit]);
@@ -42,7 +81,7 @@ export function useMobility(
           { signal: controller.signal },
         )
         .then((page) => {
-          if (!controller.signal.aborted) setResult({ key, page });
+          if (!controller.signal.aborted) setResult({ key, page: freshParking(page, Date.now()) });
         })
         .catch(() => {
           if (!controller.signal.aborted) setResult({ key, page: null });
@@ -59,13 +98,26 @@ export function useMobility(
       clearInterval(timer);
     };
   }, [apiClient, dataset, q, offset, key, limit]);
+  const page = result?.key === key ? result.page : undefined;
+  useEffect(() => {
+    if (page?.dataset !== 'parking-live' && page?.dataset !== 'parking') return;
+    const next = Math.min(
+      ...page.items.filter((row) => row.available_spaces != null).map(expiresAt),
+    );
+    if (!Number.isFinite(next)) return;
+    return onParkingExpiry(next, subscribeResume, (now) => {
+      setResult((current) =>
+        current?.page === page ? { key, page: freshParking(page, now) } : current,
+      );
+    });
+  }, [key, page, subscribeResume]);
   return {
-    page: result?.key === key ? result.page : undefined,
+    page,
     reload: () => setRetry((n) => n + 1),
   };
 }
 
-export function useParking(apiClient: ApiClient, place: Place) {
+export function useParking(apiClient: ApiClient, place: Place, subscribeResume: SubscribeResume) {
   const name = place.name?.trim() ?? '';
   const enabled =
     place.facility_type !== 'rest_area' &&
@@ -73,10 +125,17 @@ export function useParking(apiClient: ApiClient, place: Place) {
     !!place.address_line?.trim() &&
     name.length > 0 &&
     name.length <= 100;
-  const { page } = useMobility(apiClient, enabled ? 'parking-live' : null, name, 0, 100);
+  const { page } = useMobility(
+    apiClient,
+    enabled ? 'parking-live' : null,
+    name,
+    0,
+    100,
+    subscribeResume,
+  );
   return page?.dataset === 'parking-live' ? matchParkingLot(page, place, 0) : null;
 }
-export function useSearch(apiClient: ApiClient) {
+export function useSearch(apiClient: ApiClient, subscribeResume: SubscribeResume) {
   const [dataset, select] = useState<Search>('parking');
   const [draft, edit] = useState('');
   const [q, submit] = useState('');
@@ -85,7 +144,7 @@ export function useSearch(apiClient: ApiClient) {
     snapshot?: string | undefined;
     notice?: string;
   }>({ offset: 0 });
-  const { page, reload } = useMobility(apiClient, dataset, q, offset);
+  const { page, reload } = useMobility(apiClient, dataset, q, offset, 20, subscribeResume);
   // Compare before rendering a later page, including poll and retry responses.
   if (offset > 0 && page && snapshot !== page.collected_at) {
     navigate({ offset: 0, notice: '정보가 갱신되어 첫 쪽으로 돌아왔습니다.' });
@@ -138,7 +197,7 @@ export function stamp(value: string) {
 }
 export function parkingFacts(p: Parking | null, base?: Place['parking_lot']) {
   const capacity = base?.capacity ?? p?.capacity;
-  const free = p?.available_spaces;
+  const free = p && expiresAt(p) > Date.now() ? p.available_spaces : null;
   return [
     join(
       base?.classification,
