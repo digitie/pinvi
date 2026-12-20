@@ -386,6 +386,13 @@ describe('TripMapView 칩 줄 — 배치', () => {
     const card = screen.getByTestId('map-layer-status');
     expect(card).toHaveAttribute('data-map-fit-panel', '');
     expect(card).toHaveAttribute('data-map-overlay', '');
+
+    h.transport.enabled = new Set();
+    view.rerender(
+      <TripMapView points={[POI]} showFeatures transportLayers overlayTopLeft={search} />,
+    );
+    await waitFor(() => expect(h.requests).toHaveLength(2));
+    expect(h.requests[1]).toEqual({ limit: 2000 });
   });
 });
 

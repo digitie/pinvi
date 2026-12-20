@@ -464,10 +464,15 @@ function useTripMapViewModel({
   // ref(진행 중인 요청 취소)는 render 중에 접근할 수 없으므로 effect로 유지한다.
   useEffect(() => {
     if (!includeFeatures) {
+      if (featureDebounceRef.current) clearTimeout(featureDebounceRef.current);
+      latestFeatureRequestRef.current += 1;
       featureAbortRef.current?.abort();
       lastFeatureKeyRef.current = null;
+    } else if (mapRef.current) {
+      // 교통 단독 선택을 풀어도 카메라는 그대로라 moveend를 기다릴 수 없다.
+      scheduleFeatureFetch(mapRef.current);
     }
-  }, [includeFeatures]);
+  }, [includeFeatures, scheduleFeatureFetch]);
 
   useEffect(() => {
     return () => {

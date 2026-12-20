@@ -891,6 +891,17 @@ test('여행 지도 분류 칩은 지도 feature만 고른 kind로 다시 불러
     category: '01090000',
   };
   await mockTripDetailRoutes(page);
+  await mockTransportEnabled(page);
+  await page.route(/.*\/transport\/markers-near(\?.*)?$/, (route) =>
+    route.fulfill({
+      json: {
+        data: {
+          radius_m: { fuel_station: 10000 },
+          layers: [{ layer: 'fuel_station', status: 'ok', truncated: false, items: [] }],
+        },
+      },
+    }),
+  );
   const requested: string[][] = [];
   // 나중에 건 route가 먼저 맞는다 — mockTripDetailRoutes의 in-bounds를 이 검사의 것으로 덮는다.
   await page.route(/.*\/features\/in-bounds(\?.*)?$/, async (route, request) => {
@@ -935,6 +946,14 @@ test('여행 지도 분류 칩은 지도 feature만 고른 kind로 다시 불러
   await page.getByTestId('map-kind-chip-all').click();
   await expect.poll(() => requested.at(-1)).toEqual([]);
   await expect(feature(placeFeature.feature_id)).toHaveCount(1);
+
+  await page.getByTestId('transport-layer-toggle-fuel_station').click();
+  await expect(feature(placeFeature.feature_id)).toHaveCount(0);
+  await expect(feature(eventFeature.feature_id)).toHaveCount(0);
+  await expect(tripMarkers).toHaveCount(tripMarkerCount);
+  await page.getByTestId('map-kind-chip-all').click();
+  await expect(feature(placeFeature.feature_id)).toHaveCount(1);
+  await expect(feature(eventFeature.feature_id)).toHaveCount(1);
 });
 
 // #733: 장소 추가 뒤 목록 행은 POST 응답으로 곧바로 보여야 한다. 그 뒤의 `GET /trips/{id}` 재조회는
