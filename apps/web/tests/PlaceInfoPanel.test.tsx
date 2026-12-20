@@ -560,7 +560,7 @@ describe('PlaceInfoPanel', () => {
     const expected: Record<string, string> = {
       weather: '날씨·예보 (특보 있음)',
       hours: '영업 정보',
-      memo: '메모',
+      memo: '메모 (작성됨)',
       links: '링크',
       maps: '지도 앱',
     };

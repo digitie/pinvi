@@ -1,5 +1,9 @@
 'use client';
 
+import { MapLinkButton } from './MapLinkButton';
+import { buildMapLinks } from '@/lib/mapLinks';
+import { useFeatureWeather } from '@/lib/useFeatureWeather';
+import { WeatherForecastBody } from '@/components/weather/WeatherForecastPopup';
 import { useState } from 'react';
 import { FeatureDetailModal } from '@/components/map/FeatureDetailModal';
 import { FeatureDetailCardBody } from '@/components/map/FeatureDetailCardBody';
@@ -38,15 +42,13 @@ export function FeatureDetailModalController({
   const enrichmentRequested = providers.length > 0;
 
   const title = card?.name || fallbackTitle || '장소';
-  const subtitle = card
-    ? [card.category_label, card.address_line].filter(Boolean).join(' · ') || undefined
-    : undefined;
-
+  const weather = useFeatureWeather(card?.kind === 'place' ? featureId : null);
+  const links = card?.coord ? buildMapLinks({ name: title, ...card.coord }) : [];
   return (
     <FeatureDetailModal
       open={featureId != null}
       title={title}
-      subtitle={subtitle}
+      subtitle={card?.category_label || undefined}
       loading={loading && card == null}
       error={error && card == null ? error : undefined}
       onClose={onClose}
@@ -54,11 +56,26 @@ export function FeatureDetailModalController({
       {card && (
         <FeatureDetailCardBody
           card={card}
-          headerCategory={card.kind === 'place' && card.hours_summary ? card.category_label : null}
+          headerCategory={card.category_label}
           enrichmentRequested={enrichmentRequested}
           enriching={loading && enrichmentRequested}
           onLoadEnrichment={() => setProviders(ENRICH_PROVIDERS)}
         />
+      )}
+      {weather && (
+        <details className="mt-3 border-t border-hairline">
+          <summary className="focus-ring cursor-pointer py-3 text-sm font-semibold text-ink">
+            날씨·예보
+          </summary>
+          <WeatherForecastBody card={weather} />
+        </details>
+      )}
+      {links.length > 0 && (
+        <section aria-label="지도 앱" className="mt-3 flex gap-2">
+          {links.map((link) => (
+            <MapLinkButton key={link.provider} link={link} />
+          ))}
+        </section>
       )}
     </FeatureDetailModal>
   );

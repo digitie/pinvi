@@ -393,7 +393,7 @@ function EventFacts({
           {[card.start_date, card.end_date].filter(Boolean).join(' ~ ')}
         </Row>
       )}
-      {card.venue && (
+      {card.venue && card.venue.trim() !== card.address_line?.trim() && (
         <Row icon={<MapPin className="h-4 w-4" />} testId={`${testId}-venue`}>
           {card.venue}
         </Row>

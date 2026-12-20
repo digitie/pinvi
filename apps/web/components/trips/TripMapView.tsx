@@ -164,7 +164,7 @@ export interface TripMapViewProps {
   onPreviewPoi?: (poiId: string) => void;
   mobilePanelOpen?: boolean;
   onPreviewFeature?: () => void;
-  poiPreview?: { poi_id: string; feature_id: string | null } | null;
+  poiPreview?: { user_note?: string | null; poi_id: string; feature_id: string | null } | null;
   onMarkerContextMenu?: (poiId: string) => void;
   onAddFeature?: (feature: FeatureSummary) => void;
   onCreatePoiAtCoordinate?: (coord: { lon: number; lat: number }) => void;
@@ -1437,6 +1437,7 @@ function TripMapFeaturePopup({
   title,
   featureId: detailId,
   savedKind,
+  savedNote,
   notice,
   feature,
   lngLat,
@@ -1450,6 +1451,7 @@ function TripMapFeaturePopup({
   title: string;
   featureId: string | null;
   notice?: string | null;
+  savedNote?: string | null;
   savedKind?: string | null;
   feature?: FeatureSummary;
   lngLat: [number, number];
@@ -1477,6 +1479,7 @@ function TripMapFeaturePopup({
         <FeaturePopupCard
           testId="trip-map"
           name={title}
+          savedNote={savedNote}
           savedTitle={feature ? undefined : title}
           categoryLabel={feature?.category_label}
           extraLine={feature?.kind === 'route' ? routeSummaryLine(feature.route) : notice}
@@ -1578,6 +1581,7 @@ function TripMapPopups({
           title={selected.title}
           featureId={viewModel.poiPreview.feature_id}
           savedKind={selected.kind}
+          savedNote={viewModel.poiPreview.user_note}
           notice={selectedResolutionNotice}
           lngLat={[selected.lon, selected.lat]}
           onClose={() => onSelectPoi?.(null)}

@@ -46,6 +46,7 @@ export interface FeaturePopupCardProps {
   /** 상세가 오기 전·실패 때 보이는 이름(마커 제목). */
   name: string;
   savedTitle?: string;
+  savedNote?: string | null;
   /** 상세가 오기 전 보이는 분류(목록 응답의 category_label). */
   categoryLabel?: string | null;
   /** 상세 카드(`GET /features/{id}/detail-card`) — 오면 미리보기 줄을 채운다. */
@@ -473,6 +474,7 @@ function PopupInfo({
 export function FeaturePopupCard({
   name,
   savedTitle,
+  savedNote,
   categoryLabel = null,
   card = null,
   loading = false,
@@ -538,6 +540,16 @@ export function FeaturePopupCard({
           </button>
         </div>
         <div className="pinvi-preview-body">
+          {savedTitle && (
+            <div className="mb-1.5 flex items-start gap-2 text-xs">
+              <span className="shrink-0 rounded-full bg-surface-soft px-2 py-1 font-semibold text-ink">
+                일정에 저장됨
+              </span>
+              {savedNote?.trim() && (
+                <p className="line-clamp-2 break-words py-1">메모 · {savedNote.trim()}</p>
+              )}
+            </div>
+          )}
           {extraLine && (
             <p className="truncate text-muted" data-testid={`${testId}-route-summary`}>
               {extraLine}
