@@ -247,6 +247,45 @@ function adminLoginDestination(
   return null;
 }
 
+function identityScope(identity: AdminIdentityBody) {
+  const roles = parsePinviAdminIdentity(identity);
+  return JSON.stringify([identity.user_id, roles.status, [...roles.roles].sort()]);
+}
+
+function useAdminScopeChange(
+  identity: AdminIdentityBody | null,
+  renew: (identity?: AdminIdentityBody) => void,
+) {
+  const client = useQueryClient();
+  const scope = identity && identityScope(identity);
+  const [initialScope, setInitialScope] = useState(scope);
+  if (scope && !initialScope) setInitialScope(scope);
+
+  useEffect(() => {
+    if (!initialScope) return;
+    const key = adminIdentityQuery(apiClient).queryKey;
+    const cache = client.getQueryCache();
+    // 일반 재조회와 운영 화면의 fetchQuery 모두 같은 인증 캐시에 성공을 기록한다.
+    const checkIdentity = () => {
+      const state = client.getQueryState<AdminIdentityBody>(key);
+      if (state?.status !== 'success' || !state.data || identityScope(state.data) === initialScope)
+        return;
+      client.clear();
+      renew(state.data);
+    };
+    const unsubscribe = cache.subscribe((event) => {
+      if (event.type !== 'updated' || event.action.type !== 'success') return;
+      if (event.query === cache.find({ queryKey: key, exact: true })) checkIdentity();
+    });
+    // 첫 렌더와 구독 사이에 완료한 조회도 놓치지 않는다.
+    checkIdentity();
+    return unsubscribe;
+  }, [client, initialScope, renew]);
+
+  // 구독 처리 전에도 이전 계정의 본문은 열지 않는다.
+  return !!scope && !!initialScope && scope !== initialScope;
+}
+
 function useAdminGuardModel({
   children,
   renew,
@@ -268,18 +307,7 @@ function useAdminGuardModel({
     enabled: !isLoginPage,
     onIssue: reportAdminRolesIssue,
   });
-  // 로그아웃 알림 없이 계정이나 권한이 바뀐 경우에도 새 캐시가 준비되기 전에는 본문을 열지 않는다.
-  const scope = meQuery.isSuccess && me
-    ? JSON.stringify([me.user_id, roles.status, [...roles.roles].sort()])
-    : null;
-  const [initialScope, setInitialScope] = useState(scope);
-  if (scope && !initialScope) setInitialScope(scope);
-  const changed = !!scope && !!initialScope && scope !== initialScope;
-  useEffect(() => {
-    if (!changed || !me) return;
-    queryClient.clear();
-    renew(me);
-  }, [changed, me, queryClient, renew]);
+  const changed = useAdminScopeChange(meQuery.isSuccess ? me : null, renew);
 
   const logoutPhase = useRef<'idle' | 'request' | 'confirmed'>('idle');
   useEffect(() => {

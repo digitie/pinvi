@@ -134,3 +134,40 @@ it.each([
     expect(mocks.replace).not.toHaveBeenCalled();
   },
 );
+
+it('역할 순서와 다른 조회의 변경은 캐시를 유지하고 계정 교체는 인증 응답만 넘긴다', async () => {
+  vi.clearAllMocks();
+  const first = { user_id: 'a', email: 'a@example.test', roles: ['admin', 'user'] };
+  const second = { ...first, user_id: 'b', email: 'b@example.test' };
+  mocks.me.mockResolvedValue(first);
+  const clients = new Set<ReturnType<typeof useQueryClient>>();
+  function CacheActions() {
+    const client = useQueryClient();
+    return (
+      <button
+        onClick={() => {
+          clients.add(client);
+          client.setQueryData(['admin', 'other'], second);
+          client.setQueryData(queryKeys.admin.me(), { ...first, roles: ['user', 'admin'] });
+        }}
+      >
+        역할 순서 변경
+      </button>
+    );
+  }
+  render(
+    <AdminLayout>
+      <CacheActions />
+    </AdminLayout>,
+  );
+  fireEvent.click(await screen.findByText('역할 순서 변경'));
+  const [original] = clients;
+  await waitFor(() => expect(screen.getByTestId('admin-me')).toHaveTextContent(first.email));
+  expect(original!.getQueryData(['admin', 'other'])).toEqual(second);
+  act(() => {
+    original!.setQueryData(queryKeys.admin.me(), second);
+  });
+  await waitFor(() => expect(screen.getByTestId('admin-me')).toHaveTextContent(second.email));
+  expect(original!.getQueryCache().getAll()).toHaveLength(0);
+  expect(mocks.me).toHaveBeenCalledOnce();
+});
