@@ -28,7 +28,8 @@ async def run_admin_check(
     db: DbSession,
 ) -> Envelope[AdminCheckResult]:
     async def database() -> bool:
-        return await db.scalar(text("SELECT 1")) == 1
+        value: object = await db.scalar(text("SELECT 1"))
+        return value == 1
 
     registry = CheckRegistry({"database": database})
     try:
