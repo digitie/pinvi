@@ -1,5 +1,6 @@
 'use client';
 
+import { StorageObjectList, StorageObjectName, storageListState, type StorageListState } from '@kor-travel/ui/storage';
 import { AdminPage, Section } from '@/components/admin/AdminPage';
 import { AdminTable, type AdminTableColumn } from '@/components/admin/AdminTable';
 import { FilterActions, FilterBar, FilterField } from '@/components/admin/filter-bar';
@@ -69,7 +70,7 @@ function useAdminFilesPageModel() {
   const [settingsReason, setSettingsReason] = useState('');
   const [q, setQ] = useState('');
   const [scope, setScope] = useState<'' | AttachmentLibraryItem['target_scope']>('');
-  const [loading, setLoading] = useState(true);
+  const [listState, setListState] = useState<StorageListState>('loading');
   const [busyId, setBusyId] = useState<string | null>(null);
   const [settingsBusy, setSettingsBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -96,6 +97,7 @@ function useAdminFilesPageModel() {
     Promise.all([admin.listFiles({ limit: 100 }), admin.getFileSettings()])
       .then(([filePage, nextSettings]) => {
         if (cancelled) return;
+        setListState('ready');
         setItems(filePage.items);
         setTotal(filePage.total);
         setSettings(nextSettings);
@@ -107,11 +109,9 @@ function useAdminFilesPageModel() {
       })
       .catch((err) => {
         if (!cancelled) {
-          setError(err instanceof ApiError ? err.message : '파일 정보를 불러오지 못했습니다.');
+          setError('파일 정보와 전역 용량 정책을 불러오지 못했습니다. 페이지를 새로고침하세요.');
+          setListState(storageListState(false, err ?? true));
         }
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
       });
     return () => {
       cancelled = true;
@@ -119,14 +119,13 @@ function useAdminFilesPageModel() {
   }, []);
 
   const applyFilter = async () => {
-    setLoading(true);
+    setListState('loading');
     setError(null);
     try {
       await loadFiles();
+      setListState('ready');
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : '파일 목록을 불러오지 못했습니다.');
-    } finally {
-      setLoading(false);
+      setListState(storageListState(false, err ?? true));
     }
   };
 
@@ -201,12 +200,11 @@ function useAdminFilesPageModel() {
       key: 'file',
       header: '파일',
       cell: (row) => (
-        <span>
-          <span className="block font-semibold text-ink">{row.original_filename}</span>
-          <span className="block text-xs text-muted">
-            {row.content_type} · {formatBytes(row.byte_size)}
-          </span>
-        </span>
+        <StorageObjectName
+          kind="file"
+          name={row.original_filename}
+          detail={row.content_type + ' · ' + formatBytes(row.byte_size)}
+        />
       ),
     },
     {
@@ -271,7 +269,7 @@ function useAdminFilesPageModel() {
     error,
     fileSectionRef,
     items,
-    loading,
+    listState,
     pendingDelete,
     q,
     remove,
@@ -303,7 +301,7 @@ function AdminFilesPageView0({ viewModel }: { viewModel: AdminFilesPageView0Mode
     error,
     fileSectionRef,
     items,
-    loading,
+    listState,
     pendingDelete,
     q,
     scope,
@@ -353,22 +351,23 @@ function AdminFilesPageView0({ viewModel }: { viewModel: AdminFilesPageView0Mode
         <span className="self-end text-sm text-muted">{total.toLocaleString('ko-KR')}개</span>
       </FilterBar>
 
-      {loading ? (
-        <div className="flex h-32 items-center justify-center text-sm text-muted">
-          <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />
-          불러오는 중…
-        </div>
-      ) : (
-        // 삭제 성공 후 행 버튼이 사라지면 포커스가 이 컨테이너로 돌아온다.
-        <div ref={fileSectionRef} tabIndex={-1} className="outline-hidden">
+      {/* 마지막 행 삭제 후에도 포커스가 돌아올 컨테이너를 유지한다. */}
+      <div ref={fileSectionRef} tabIndex={-1} className="outline-hidden">
+        <StorageObjectList
+          rows={items}
+          state={listState}
+          size={{ bytes: (row) => row.byte_size, format: formatBytes }}
+          empty="파일이 없습니다."
+          onRetry={viewModel.settings ? applyFilter : undefined}
+        >
           <AdminTable
             columns={columns}
             rows={items}
             rowKey={(row) => row.attachment_id}
             empty="파일이 없습니다."
           />
-        </div>
-      )}
+        </StorageObjectList>
+      </div>
       {/* 삭제 대상이 있을 때만 마운트한다 — 닫힘 트랜지션 동안 `pendingDelete`가 null이 되어
           제목/파일명이 사라지는 깜빡임을 피한다. 열림/닫힘 상태 소유자는 그대로 `pendingDelete`. */}
       {pendingDelete != null && <AdminFilesPageSection0_1 viewModel={viewModel} />}

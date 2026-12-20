@@ -1,5 +1,6 @@
 'use client';
 
+import { RetentionSummary } from '@kor-travel/ui/storage';
 import { Section } from '@/components/admin/AdminPage';
 import {
   AlertDialog,
@@ -101,19 +102,14 @@ function StorageRetentionPanelView0Part0({
       ) : (
         data && (
           <>
-            <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-              {[
-                ['기한 지난 여행', data.expired_trips],
-                ['정리 대상 첨부', data.eligible_attachments],
-                ['만료된 미등록 업로드', data.expired_uploads],
-                ['정리 대기 파일', data.pending_objects],
-              ].map(([label, value]) => (
-                <div key={label}>
-                  <dt className="text-sm text-muted">{label}</dt>
-                  <dd className="font-semibold">{value}</dd>
-                </div>
-              ))}
-            </dl>
+            <RetentionSummary
+              items={[
+                { label: '기한 지난 여행', value: data.expired_trips },
+                { label: '정리 대상 첨부', value: data.eligible_attachments },
+                { label: '만료된 미등록 업로드', value: data.expired_uploads },
+                { label: '정리 대기 파일', value: data.pending_objects },
+              ]}
+            />
             {data.held_attachments > 0 && (
               <p className="text-sm text-muted">
                 신고 복원을 위해 보존 중인 첨부 {data.held_attachments}개는 정리하지 않습니다. 보존
