@@ -291,3 +291,53 @@ async def test_build_returns_empty_when_computed_radius_exceeds_service_max() ->
 
     assert markers == []
     assert client.calls == []
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("half_width", "half_height"), [(0.3, 0.02), (0.02, 0.3)])
+async def test_nearby_circle_is_clipped_to_closed_viewport_in_source_order(
+    half_width: float, half_height: float
+) -> None:
+    west, east = 127.0 - half_width, 127.0 + half_width
+    south, north = 37.5 - half_height, 37.5 + half_height
+    bbox = BBox(lng_min=west, lng_max=east, lat_min=south, lat_max=north)
+    points = [
+        ("north-east", east, north),
+        ("above", 127.0, north + 0.00001),
+        ("west-edge", west, 37.5),
+        ("left", west - 0.00001, 37.5),
+        ("south-west", west, south),
+        ("below", 127.0, south - 0.00001),
+        ("north-west", west, north),
+        ("right", east + 0.00001, 37.5),
+        ("south-east", east, south),
+    ]
+    client = _FakeWeatherClient(
+        result=tuple(
+            _nearby(
+                location_id=key,
+                longitude=lon,
+                latitude=lat,
+                latest=(_weather_value(location_id=key, metric_key="TEMP", value_number=12.0),),
+            )
+            for key, lon, lat in points
+        )
+    )
+
+    markers = await build_weather_markers_in_bounds(
+        bbox=bbox, zoom=10, limit=len(points), weather_client=client
+    )
+
+    assert len(client.calls) == 1
+    assert client.calls[0]["limit"] == len(points)
+    assert all(
+        _haversine_km(37.5, 127.0, lat, lon) <= client.calls[0]["radius_km"]
+        for _, lon, lat in points
+    )
+    assert [marker.location_id for marker in markers] == [
+        "north-east",
+        "west-edge",
+        "south-west",
+        "north-west",
+        "south-east",
+    ]
