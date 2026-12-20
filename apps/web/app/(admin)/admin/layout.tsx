@@ -246,7 +246,7 @@ function adminLoginDestination(
   return null;
 }
 
-function useAdminGuardModel({ children }: { children: ReactNode }) {
+function useAdminGuardModel({ children, renew }: { children: ReactNode; renew: () => void }) {
   const router = useRouter();
   const queryClient = useQueryClient();
   const [loggingOut, setLoggingOut] = useState(false);
@@ -269,12 +269,17 @@ function useAdminGuardModel({ children }: { children: ReactNode }) {
       // 운영 화면의 거부 상태는 유지하고, 일반 관리자 화면도 만료된 권한을 다시 확인한다.
       const identity = { queryKey: adminIdentityQuery(apiClient).queryKey, exact: true };
       if (opsItem(pathname) && queryClient.getQueryData(identity.queryKey) !== undefined) {
+        const current = queryClient.getQueryCache().find(identity);
+        queryClient.removeQueries({ predicate: (query) => query !== current });
+        queryClient.getMutationCache().clear();
         void queryClient.invalidateQueries(identity);
       } else {
-        void queryClient.resetQueries(identity);
+        // 이전 계정의 목록과 늦게 완료되는 요청은 새 세션의 캐시에 연결하지 않는다.
+        queryClient.clear();
+        renew();
       }
     });
-  }, [isLoginPage, pathname, queryClient]);
+  }, [isLoginPage, pathname, queryClient, renew]);
 
   const rolesMalformed = roles.status === 'malformed';
   const hasAdmin = me ? canEnterAdmin(roles) : false;
@@ -553,9 +558,11 @@ function AdminRailFooter({
 }
 
 export default function AdminLayout({ children }: { children: ReactNode }) {
+  const [generation, setGeneration] = useState(0);
+  const renew = useCallback(() => setGeneration((current) => current + 1), []);
   return (
-    <AdminQueryProvider>
-      <AdminGuard>{children}</AdminGuard>
+    <AdminQueryProvider key={generation}>
+      <AdminGuard renew={renew}>{children}</AdminGuard>
     </AdminQueryProvider>
   );
 }
