@@ -17,6 +17,7 @@ export interface MapPinWeather {
  * 날씨 아이콘을 그리지 않는다.
  */
 export function MapPin({
+  ordinal,
   color,
   label,
   selected,
@@ -24,6 +25,7 @@ export function MapPin({
   icon,
   weather,
 }: {
+  ordinal?: number;
   color: string;
   label?: string;
   selected?: boolean;
@@ -31,7 +33,7 @@ export function MapPin({
   icon?: string;
   weather?: MapPinWeather | null;
 }) {
-  const size = mapPinSize({ compact, selected, icon });
+  const size = mapPinSize({ compact, selected, icon, ordinal });
   const circle = (
     <View
       style={{
@@ -45,7 +47,11 @@ export function MapPin({
         justifyContent: 'center',
       }}
     >
-      {icon && !compact ? (
+      {ordinal ? (
+        <Text numberOfLines={1} adjustsFontSizeToFit className="text-sm font-pinvi-bold text-white">
+          {ordinal}
+        </Text>
+      ) : icon && !compact ? (
         <MarkerIcon icon={icon} size={Math.round(size * 0.6)} color="#ffffff" />
       ) : null}
     </View>

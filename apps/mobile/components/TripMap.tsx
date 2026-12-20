@@ -91,6 +91,7 @@ export interface TripMapPanelProps {
    * 읽는다)와 여행 화면이 이미 받은 일자 카드(`placeWeatherCards`). 둘 다 없으면 날씨 아이콘이 없다.
    */
   tripId?: string | null;
+  ordinals?: ReadonlyMap<string, number>;
   dayWeatherCards?: Readonly<Record<string, TripWeatherCard>>;
 }
 
@@ -147,6 +148,7 @@ function TripMapCanvas({
   height,
   mapRef,
   tripId = null,
+  ordinals,
   dayWeatherCards,
 }: TripMapPanelProps & { mapRef: RefObject<VWorldMapHandle | null> }) {
   const transportVisible = transport?.visible ?? false;
@@ -165,7 +167,11 @@ function TripMapCanvas({
   // 목록에서 장소를 고르면 그 장소를 가운데로. mount 때의 요청은 첫 시점이 이미 반영했다.
   const handledFocusRef = useRef(focus?.seq ?? 0);
   useEffect(() => {
-    if (!focus || focus.seq === handledFocusRef.current) return;
+    if (!focus) {
+      handledFocusRef.current = 0;
+      return;
+    }
+    if (focus.seq === handledFocusRef.current) return;
     handledFocusRef.current = focus.seq;
     const point = points.find((p) => p.poiId === focus.poiId);
     if (!point) return;
@@ -223,17 +229,18 @@ function TripMapCanvas({
           id: tripPoiMarkerId(p.poiId),
           coordinate: [p.lon, p.lat] as [number, number],
           color: p.color,
+          ordinal: ordinals?.get(p.poiId),
           label: p.title,
           icon: p.icon,
           weather: weatherByPoi.get(p.poiId) ?? null,
-          ariaLabel: p.title,
+          ariaLabel: ordinals?.has(p.poiId) ? ordinals.get(p.poiId) + '. ' + p.title : p.title,
           selected,
           // 여행 장소가 교통 마커 위, 고른 장소가 맨 위.
           zIndex: selected ? 3 : 2,
         };
       }),
     ],
-    [transport?.markers, points, selectedPoiId, selectedTransport, weatherByPoi],
+    [transport?.markers, points, selectedPoiId, selectedTransport, weatherByPoi, ordinals],
   );
 
   if (tokenQuery.isError || (tokenQuery.isSuccess && !tokenQuery.data.api_key)) {
