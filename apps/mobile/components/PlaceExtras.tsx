@@ -1,4 +1,4 @@
-import { Pressable, ScrollView, Text, View } from 'react-native';
+import { Pressable, FlatList, Text, View } from 'react-native';
 import { useMinuteNow } from '@pinvi/hooks';
 import {
   type MapLink,
@@ -33,17 +33,13 @@ export function Forecast({ card }: { card: FeatureWeatherCard | null }) {
     <View className="gap-2">
       {card?.is_stale ? <Muted>오래된 정보</Muted> : null}
       {hours.length ? (
-        <ScrollView horizontal contentContainerStyle={{ gap: 12 }}>
-          {hours.map((h) => (
-            <View key={h.at}>
-              <Muted>{kstHour(h.at)}시</Muted>
-              <Text className="text-sm text-body">
-                {conditionLabel(h.condition)} {formatTemp(h.temp)}
-              </Text>
-              <Muted>{h.pop != null ? '강수 ' + Math.round(h.pop) + '%' : '—'}</Muted>
-            </View>
-          ))}
-        </ScrollView>
+        <FlatList
+          horizontal
+          contentContainerStyle={{ gap: 12 }}
+          data={hours}
+          keyExtractor={(h) => String(h.at)}
+          renderItem={renderHour}
+        />
       ) : null}
       {days.map((d) => (
         <Text key={d.date} className="text-sm text-body">
@@ -51,6 +47,18 @@ export function Forecast({ card }: { card: FeatureWeatherCard | null }) {
           {d.popMax != null ? '강수 ' + Math.round(d.popMax) + '%' : ''}
         </Text>
       ))}
+    </View>
+  );
+}
+
+function renderHour({ item: h }: { item: ReturnType<typeof hourlyForecast>[number] }) {
+  return (
+    <View>
+      <Muted>{kstHour(h.at)}시</Muted>
+      <Text className="text-sm text-body">
+        {conditionLabel(h.condition)} {formatTemp(h.temp)}
+      </Text>
+      <Muted>{h.pop != null ? '강수 ' + Math.round(h.pop) + '%' : '—'}</Muted>
     </View>
   );
 }

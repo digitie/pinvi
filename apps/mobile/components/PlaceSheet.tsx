@@ -1,5 +1,5 @@
 import { Forecast, MapLinkButton } from './PlaceExtras';
-import { AirportInsights, StationLine } from './TransportInsights';
+import { PlaceTransport } from './TransportInsights';
 import { useMemo, useState, type ReactNode } from 'react';
 import { Linking, Modal, Pressable, ScrollView, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
@@ -31,7 +31,7 @@ import { useFeatureSourceInfo } from '../lib/featureIntroduction';
 import { MAP_APP_NAME } from '../lib/mapApps';
 import { useKakaoPhone, usePlaceDetails } from '../lib/placeDetails';
 import { usePoiWeather } from '../lib/poiWeather';
-import { TransportMenus } from './RecommendedMenus';
+
 import { WeatherBadge } from './PoiWeatherBadge';
 import { PlacePhotoPreview, SourceIntroduction } from './SourceIntroduction';
 import { TemporarilyClosedBadge } from './TemporarilyClosedBadge';
@@ -66,8 +66,8 @@ export function PlaceSheet({ tripId, poi, coord, canEdit, onClose }: PlaceSheetP
   const weather = usePoiWeather(tripId, coord ? poi.poi_id : null);
   const card = 'card' in weather ? weather.card : null;
   const { query, refresh } = usePlaceDetails(tripId, poi.poi_id);
-  const { address, airport, lines, introduction, visitGuide, wikipedia, closure, hours, menuRef } =
-    useFeatureSourceInfo(poi.feature_id);
+  const info = useFeatureSourceInfo(poi.feature_id);
+  const { address, introduction, visitGuide, wikipedia, closure, hours } = info;
   const details = remainingPlaceDetails(query.data ?? null, hours);
   const mapLinks = useMemo(
     () => (coord ? buildMapLinks({ name, ...coord }, { appName: MAP_APP_NAME }) : []),
@@ -101,11 +101,9 @@ export function PlaceSheet({ tripId, poi, coord, canEdit, onClose }: PlaceSheetP
     wikipedia: Boolean(wikipediaSection),
     guide: Boolean(guide),
     maps: mapLinks.length > 0,
+    forecast: Boolean(card),
   });
-  const shownSection =
-    openSection && (sectionKeys.includes(openSection) || (openSection === 'forecast' && card))
-      ? openSection
-      : null;
+  const shownSection = openSection && sectionKeys.includes(openSection) ? openSection : null;
   const openEditor = () => {
     onClose();
     router.push(`/trips/${tripId}/poi/${poi.poi_id}`);
@@ -135,28 +133,9 @@ export function PlaceSheet({ tripId, poi, coord, canEdit, onClose }: PlaceSheetP
             onClose={onClose}
           />
           <ScrollView>
-            <Muted>일정에 저장됨{poi.user_note?.trim() ? ' · 메모 작성됨' : ''}</Muted>
-            {address && address !== name ? (
-              <Text selectable className="text-sm text-body">
-                {address}
-              </Text>
-            ) : null}
-            {airport ? <AirportInsights iata={airport} /> : null}
-            {lines.map((line) => (
-              <StationLine
-                key={line.identity_key}
-                identity={line.identity_key}
-                label={line.line_name ?? line.operator_name ?? name}
-              />
-            ))}
-            {menuRef ? (
-              <TransportMenus showFuel layer={menuRef.kind} featureId={menuRef.state_feature_id} />
-            ) : null}
-            <SectionToggles
-              keys={card ? [...sectionKeys, 'forecast'] : sectionKeys}
-              open={shownSection}
-              onToggle={setOpenSection}
-            />
+            <SavedSummary poi={poi} address={address} name={name} />
+            <PlaceTransport info={info} name={name} />
+            <SectionToggles keys={sectionKeys} open={shownSection} onToggle={setOpenSection} />
             {shownSection ? (
               <View className="mt-2" testID={`place-sheet-${shownSection}`}>
                 <SectionContent
@@ -197,8 +176,9 @@ function sheetSectionKeys(has: {
   wikipedia: boolean;
   guide: boolean;
   maps: boolean;
+  forecast: boolean;
 }): SectionKey[] {
-  const optional: SectionKey[] = ['about', 'wikipedia', 'guide', 'maps'];
+  const optional: SectionKey[] = ['about', 'wikipedia', 'guide', 'maps', 'forecast'];
   return ['hours', 'memo', 'links', ...optional.filter((key) => has[key as keyof typeof has])];
 }
 
@@ -594,5 +574,26 @@ function LinksContent({ userUrl, website }: { userUrl: string | null; website: s
         <LinkText key={url} url={url} />
       ))}
     </View>
+  );
+}
+
+function SavedSummary({
+  poi,
+  address,
+  name,
+}: {
+  poi: TripViewPoi;
+  address: string | null;
+  name: string;
+}) {
+  return (
+    <>
+      <Muted>일정에 저장됨{poi.user_note?.trim() ? ' · 메모 작성됨' : ''}</Muted>
+      {address && address !== name ? (
+        <Text selectable className="text-sm text-body">
+          {address}
+        </Text>
+      ) : null}
+    </>
   );
 }

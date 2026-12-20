@@ -1,4 +1,4 @@
-import { ExploreCard, useExplorePlaces } from '../../components/ExplorePlaces';
+import { ExploreSelection, useExplorePlaces } from '../../components/ExplorePlaces';
 import type { RefObject } from 'react';
 import type { MapCamera } from '../../lib/cameraBbox';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -77,8 +77,6 @@ export default function MapScreen() {
     transport.zoom,
     transport.visible && transport.enabled.size > 0,
   );
-  const [featureId, setFeatureId] = useState<string | null>(null);
-  const feature = places.items.find((item) => item.feature_id === featureId);
   // 선택은 id로 들고 항목은 지금 결과에서 다시 찾는다 — 레이어를 끄거나 결과에서 빠지면 카드도 닫힌다.
   const [selectedTransportId, setSelectedTransportId] = useState<string | null>(null);
   const selectedTransport: TransportItem | null =
@@ -172,27 +170,7 @@ export default function MapScreen() {
     );
   }
 
-  const markers = [
-    ...places.markers,
-    ...transport.markers.map((m) => ({
-      ...m,
-      selected:
-        selectedTransport != null &&
-        m.id === transportMarkerId(selectedTransport.layer, selectedTransport.feature_id),
-    })),
-    ...(location != null
-      ? [
-          {
-            id: 'me',
-            coordinate: [location.coord.lon, location.coord.lat] as [number, number],
-            color: '#1E88E5',
-            selected: true,
-            ariaLabel: '내 위치',
-          },
-        ]
-      : []),
-  ];
-
+  const markers = exploreMarkers(places, transport, selectedTransport, location);
   return (
     <SafeAreaView className="flex-1 bg-canvas" edges={['bottom']}>
       <View className="flex-1">
@@ -211,13 +189,7 @@ export default function MapScreen() {
               const id = (marker as { id?: unknown }).id;
 
               if (typeof id === 'string') {
-                setFeatureId(id.startsWith('feature:') ? id.slice(8) : null);
-                const cluster = places.clusters.find((c) => 'cluster:' + c.cluster_key === id);
-                if (cluster)
-                  mapRef.current?.flyTo({
-                    center: [cluster.coord.lon, cluster.coord.lat],
-                    zoom: Math.min(19, (transport.zoom ?? 5) + 2),
-                  });
+                places.press(id, mapRef.current);
                 setSelectedTransportId(transport.itemForMarker(id) ? id : null);
               }
             }}
@@ -232,21 +204,12 @@ export default function MapScreen() {
         {tokenQuery.isSuccess && autoCenter.resolved ? (
           <View className="absolute left-3 right-3 top-3">
             <TransportChips state={transport} places={places} />
-            {places.failed ? (
-              <Button label="장소 다시 불러오기" onPress={() => void places.retry()} />
-            ) : null}
           </View>
         ) : null}
 
         {/* 오버레이 컨트롤 */}
         <View className="absolute bottom-5 left-5 right-5 max-h-[90%] gap-2">
-          {feature ? (
-            <ExploreCard
-              key={feature.feature_id}
-              item={feature}
-              onClose={() => setFeatureId(null)}
-            />
-          ) : null}
+          <ExploreSelection places={places} />
           {selectedTransport ? (
             <TransportItemCard
               item={selectedTransport}
@@ -418,4 +381,32 @@ function MapLocationControls({
       />
     </>
   );
+}
+
+function exploreMarkers(
+  places: ReturnType<typeof useExplorePlaces>,
+  transport: ReturnType<typeof useMobileTransport>,
+  selectedTransport: TransportItem | null,
+  location: { coord: { lon: number; lat: number } } | null,
+) {
+  return [
+    ...places.markers,
+    ...transport.markers.map((m) => ({
+      ...m,
+      selected:
+        selectedTransport != null &&
+        m.id === transportMarkerId(selectedTransport.layer, selectedTransport.feature_id),
+    })),
+    ...(location != null
+      ? [
+          {
+            id: 'me',
+            coordinate: [location.coord.lon, location.coord.lat] as [number, number],
+            color: '#1E88E5',
+            selected: true,
+            ariaLabel: '내 위치',
+          },
+        ]
+      : []),
+  ];
 }

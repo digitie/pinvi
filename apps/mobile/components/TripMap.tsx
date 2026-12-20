@@ -1,4 +1,4 @@
-import { ExploreCard, useExplorePlaces } from './ExplorePlaces';
+import { ExploreSelection, useExplorePlaces } from './ExplorePlaces';
 import { cameraBbox, clamp, type MapCamera } from '../lib/cameraBbox';
 import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { Pressable, Text, View } from 'react-native';
@@ -156,34 +156,14 @@ function TripMapCanvas({
   dayWeatherCards,
 }: TripMapPanelProps & { mapRef: RefObject<VWorldMapHandle | null> }) {
   const transportVisible = Boolean(transport && (transport.visible || tripId));
-  const [viewport, setViewport] = useState<MapCamera | null>(null);
-  const [featureId, setFeatureId] = useState<string | null>(null);
-  // 여행은 분류를 직접 고른 경우에만 주변 장소를 겹친다.
-  const places = useExplorePlaces(
-    viewport ? cameraBbox(viewport) : null,
-    viewport ? Math.round(clamp(viewport.zoom, 5, 19)) : null,
-    true,
-  );
-  const feature = places.items.find((item) => item.feature_id === featureId);
-  const cameraTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  useEffect(
-    () => () => {
-      if (cameraTimer.current) clearTimeout(cameraTimer.current);
-    },
-    [],
-  );
+  const { places, onViewport } = useTripPlaces(tripId);
   const lastZoomRef = useRef<number | null>(null);
   const padding = fitPadding(transportVisible);
   const size = { width, height };
 
   // 첫 시점 — `initialCenter`/`initialZoom`은 mount 때 한 번만 읽힌다. 펼치며 장소를 골랐으면 그 장소,
   // 아니면 모든 장소를 담는다.
-  const [initial] = useState<CameraTarget>(() => {
-    const focused = focus ? points.find((p) => p.poiId === focus.poiId) : undefined;
-    if (focused) return { center: [focused.lon, focused.lat], zoom: FOCUS_ZOOM };
-    return fitCameraToPoints(points, size, padding, { maxZoom: FIT_MAX_ZOOM }) ?? KOREA_VIEW;
-  });
-
+  const [initial] = useState<CameraTarget>(() => firstCamera(points, focus, size, padding));
   // 목록에서 장소를 고르면 그 장소를 가운데로. mount 때의 요청은 첫 시점이 이미 반영했다.
   const handledFocusRef = useRef(focus?.seq ?? 0);
   useEffect(() => {
@@ -215,23 +195,7 @@ function TripMapCanvas({
   const selectedTransport: TransportItem | null =
     selectedTransportId != null && transport ? transport.itemForMarker(selectedTransportId) : null;
 
-  // 마커 이름 옆 현재 날씨 — 새 요청 없이 이미 받은 카드에서(웹 `usePlaceWeather`와 같은 판정). 모르면 null.
-  const peekWeather = usePoiWeatherPeekAll();
-  const now = useMinuteNow();
-  const weatherByPoi = useMemo(() => {
-    const result = new Map<string, { condition: WeatherConditionKind; night: boolean }>();
-    if (now === 0) return result;
-    for (const p of points) {
-      const weather = placeCurrentWeather(
-        tripId ? peekWeather(tripId, p.poiId) : null,
-        dayWeatherCards?.[p.poiId] ?? null,
-        now,
-      );
-      if (weather) result.set(p.poiId, { condition: weather.condition, night: weather.night });
-    }
-    return result;
-  }, [points, tripId, peekWeather, dayWeatherCards, now]);
-
+  const weatherByPoi = usePinWeather(points, tripId, dayWeatherCards);
   const markers = useMemo<PlatformMarkerItem[]>(
     () => [
       ...places.markers.filter((marker) => !savedFeatures?.has(marker.id.slice(8))),
@@ -294,21 +258,12 @@ function TripMapCanvas({
           markers={markers}
           onCameraChanged={(camera) => {
             lastZoomRef.current = camera.zoom;
-            if (tripId) {
-              if (cameraTimer.current) clearTimeout(cameraTimer.current);
-              cameraTimer.current = setTimeout(() => setViewport(camera), 250);
-            }
+            onViewport(camera);
           }}
           onFeaturePress={(marker) => {
             const id = (marker as { id?: unknown }).id;
             if (typeof id !== 'string') return;
-            setFeatureId(id.startsWith('feature:') ? id.slice(8) : null);
-            const cluster = places.clusters.find((c) => 'cluster:' + c.cluster_key === id);
-            if (cluster)
-              mapRef.current?.flyTo({
-                center: [cluster.coord.lon, cluster.coord.lat],
-                zoom: Math.min(19, (viewport?.zoom ?? 5) + 2),
-              });
+            places.press(id, mapRef.current);
             if (id.startsWith(POI_MARKER_PREFIX)) {
               setSelectedTransportId(null);
               onSelectPoi(id.slice(POI_MARKER_PREFIX.length));
@@ -324,31 +279,13 @@ function TripMapCanvas({
         </View>
       )}
 
-      {transport && transportVisible ? (
-        <View className="absolute left-3 right-3 top-3">
-          <TransportChips state={transport} places={tripId ? places : undefined} />
-          {places.failed ? (
-            <Button label="장소 다시 불러오기" onPress={() => void places.retry()} />
-          ) : null}
-        </View>
-      ) : null}
-
-      <View
-        className="absolute bottom-3 left-3 right-3 max-h-[90%] gap-2"
-        style={{ pointerEvents: 'box-none' }}
-      >
-        {feature ? (
-          <ExploreCard key={feature.feature_id} item={feature} onClose={() => setFeatureId(null)} />
-        ) : null}
-        {selectedTransport && transport ? (
-          <TransportItemCard
-            item={selectedTransport}
-            state={transport}
-            key={selectedTransportId ?? ''}
-            onClose={() => setSelectedTransportId(null)}
-          />
-        ) : null}
-      </View>
+      <TripOverlays
+        transport={transport}
+        places={places}
+        tripId={tripId}
+        selectedTransport={selectedTransport}
+        onClose={() => setSelectedTransportId(null)}
+      />
     </View>
   );
 }
@@ -379,5 +316,104 @@ export function TripTransportStatus({ transport }: { transport: TripTransportSta
         <Muted key={line.layer}>{line.text}</Muted>
       ))}
     </View>
+  );
+}
+
+function useTripPlaces(tripId: string | null) {
+  const [viewport, setViewport] = useState<MapCamera | null>(null);
+  // 여행은 분류를 직접 고른 경우에만 주변 장소를 겹친다.
+  const places = useExplorePlaces(
+    viewport ? cameraBbox(viewport) : null,
+    viewport ? Math.round(clamp(viewport.zoom, 5, 19)) : null,
+    true,
+  );
+  const cameraTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(
+    () => () => {
+      if (cameraTimer.current) clearTimeout(cameraTimer.current);
+    },
+    [],
+  );
+  return {
+    places,
+    onViewport: (camera: MapCamera) => {
+      if (tripId) {
+        if (cameraTimer.current) clearTimeout(cameraTimer.current);
+        cameraTimer.current = setTimeout(() => setViewport(camera), 250);
+      }
+    },
+  };
+}
+
+function usePinWeather(
+  points: TripMapPoint[],
+  tripId: string | null,
+  dayWeatherCards: TripMapPanelProps['dayWeatherCards'],
+) {
+  // 마커 이름 옆 현재 날씨 — 새 요청 없이 이미 받은 카드에서(웹 `usePlaceWeather`와 같은 판정). 모르면 null.
+  const peekWeather = usePoiWeatherPeekAll();
+  const now = useMinuteNow();
+  return useMemo(() => {
+    const result = new Map<string, { condition: WeatherConditionKind; night: boolean }>();
+    if (now === 0) return result;
+    for (const p of points) {
+      const weather = placeCurrentWeather(
+        tripId ? peekWeather(tripId, p.poiId) : null,
+        dayWeatherCards?.[p.poiId] ?? null,
+        now,
+      );
+      if (weather) result.set(p.poiId, { condition: weather.condition, night: weather.night });
+    }
+    return result;
+  }, [points, tripId, peekWeather, dayWeatherCards, now]);
+}
+
+function firstCamera(
+  points: TripMapPoint[],
+  focus: TripMapFocus | null,
+  size: { width: number; height: number },
+  padding: CameraPadding,
+): CameraTarget {
+  const focused = focus ? points.find((p) => p.poiId === focus.poiId) : undefined;
+  if (focused) return { center: [focused.lon, focused.lat], zoom: FOCUS_ZOOM };
+  return fitCameraToPoints(points, size, padding, { maxZoom: FIT_MAX_ZOOM }) ?? KOREA_VIEW;
+}
+
+function TripOverlays({
+  transport,
+  places,
+  tripId,
+  selectedTransport,
+  onClose,
+}: {
+  transport: TripTransportState | null;
+  places: ReturnType<typeof useExplorePlaces>;
+  tripId: string | null;
+  selectedTransport: TransportItem | null;
+  onClose: () => void;
+}) {
+  return (
+    <>
+      {transport && (transport.visible || tripId) ? (
+        <View className="absolute left-3 right-3 top-3">
+          <TransportChips state={transport} places={tripId ? places : undefined} />
+        </View>
+      ) : null}
+
+      <View
+        className="absolute bottom-3 left-3 right-3 max-h-[90%] gap-2"
+        style={{ pointerEvents: 'box-none' }}
+      >
+        <ExploreSelection places={places} />
+        {selectedTransport && transport ? (
+          <TransportItemCard
+            item={selectedTransport}
+            state={transport}
+            key={transportMarkerId(selectedTransport.layer, selectedTransport.feature_id)}
+            onClose={onClose}
+          />
+        ) : null}
+      </View>
+    </>
   );
 }

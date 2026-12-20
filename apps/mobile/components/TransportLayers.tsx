@@ -22,7 +22,7 @@ import {
 } from '@pinvi/domain';
 import { apiClient } from '../lib/api';
 import { FuelInfo, TransportMenus } from './RecommendedMenus';
-import { Body, Card, Muted, Subheading } from './ui';
+import { Button, Body, Card, Muted, Subheading } from './ui';
 
 const DEBOUNCE_MS = 400;
 /** 클러스터링이 없는 네이티브 마커라 레이어당 상한을 낮게 둔다. */
@@ -131,24 +131,29 @@ export function TransportChips({ state, places }: { state: ChipState; places?: E
   if (!state.visible && !places) return null;
   const all = state.enabled.size === 0 && !places?.selected.length;
   return (
-    <ChipStrip>
-      <ChipButton
-        accessibilityRole="button"
-        aria-selected={all}
-        onPress={() => {
-          places?.setSelected([]);
-          state.enabled.forEach((layer) => state.toggle(layer));
-        }}
-        className={`min-h-11 justify-center rounded-full border px-4 ${all ? 'border-primary bg-primary' : 'border-hairline bg-canvas'}`}
-      >
-        <Text className={all ? 'text-sm text-white' : 'text-sm text-body'}>전체</Text>
-      </ChipButton>
-      {places ? <PlaceChips state={places} /> : null}
-      {state.visible &&
-        TRANSPORT_LAYER_META.map((meta) => (
-          <TransportChip key={meta.layer} meta={meta} state={state} />
-        ))}
-    </ChipStrip>
+    <>
+      <ChipStrip>
+        <ChipButton
+          accessibilityRole="button"
+          aria-selected={all}
+          onPress={() => {
+            places?.setSelected([]);
+            state.enabled.forEach((layer) => state.toggle(layer));
+          }}
+          className={`min-h-11 justify-center rounded-full border px-4 ${all ? 'border-primary bg-primary' : 'border-hairline bg-canvas'}`}
+        >
+          <Text className={all ? 'text-sm text-white' : 'text-sm text-body'}>전체</Text>
+        </ChipButton>
+        {places ? <PlaceChips state={places} /> : null}
+        {state.visible &&
+          TRANSPORT_LAYER_META.map((meta) => (
+            <TransportChip key={meta.layer} meta={meta} state={state} />
+          ))}
+      </ChipStrip>
+      {places?.failed ? (
+        <Button label="장소 다시 불러오기" onPress={() => void places.retry()} />
+      ) : null}
+    </>
   );
 }
 

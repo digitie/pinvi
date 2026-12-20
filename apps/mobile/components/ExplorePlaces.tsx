@@ -10,8 +10,8 @@ import { MAP_APP_NAME } from '../lib/mapApps';
 import { useFeatureSourceInfo } from '../lib/featureIntroduction';
 import { Body, Button, Card, Muted, Subheading } from './ui';
 import { Forecast, MapLinkButton } from './PlaceExtras';
-import { AirportInsights, StationLine } from './TransportInsights';
-import { TransportMenus } from './RecommendedMenus';
+import { PlaceTransport } from './TransportInsights';
+
 import { VisitGuide } from './VisitGuide';
 import { SourceIntroduction } from './SourceIntroduction';
 import { WikipediaIntroduction } from './WikipediaIntroduction';
@@ -36,8 +36,10 @@ export function useExplorePlaces(
   zoom: number | null,
   hideUnfiltered: boolean,
 ) {
+  const [featureId, setFeatureId] = useState<string | null>(null);
   const [selected, setSelected] = useState<string[]>([]);
-  const active = chips.filter((c) => selected.includes(c.label));
+  const selectedSet = new Set(selected);
+  const active = chips.filter((c) => selectedSet.has(c.label));
   const kinds = active.flatMap((c) => ('kind' in c ? [c.kind] : []));
   const includesPlaces = kinds.includes('place');
   const categoryGroups = active.flatMap((c) =>
@@ -80,10 +82,22 @@ export function useExplorePlaces(
     });
   }
   return {
+    feature: items.find((item) => item.feature_id === featureId),
+    closeFeature: () => setFeatureId(null),
+    press: (id: string, map: import('./VWorldMap.types').VWorldMapHandle | null) => {
+      setFeatureId(id.startsWith('feature:') ? id.slice(8) : null);
+      const cluster = clusters.find((c) => 'cluster:' + c.cluster_key === id);
+      if (cluster)
+        map?.flyTo({
+          center: [cluster.coord.lon, cluster.coord.lat],
+          zoom: Math.min(19, (zoom ?? 5) + 2),
+        });
+    },
     markers,
     items,
     clusters,
     selected,
+    selectedSet,
     setSelected,
     includesPlaces,
     failed: show && query.isError,
@@ -95,7 +109,7 @@ export function PlaceChips({ state }: { state: ExploreState }) {
   return (
     <>
       {chips.map((c) => {
-        const on = state.selected.includes(c.label);
+        const on = state.selectedSet.has(c.label);
         const disabled = state.includesPlaces && 'codes' in c;
         return (
           <ChipButton
@@ -146,21 +160,7 @@ export function ExploreCard({ item, onClose }: { item: FeatureSummary; onClose: 
             )}
           </View>
         ) : null}
-        {info.airport ? <AirportInsights iata={info.airport} /> : null}
-        {info.lines.map((line) => (
-          <StationLine
-            key={line.identity_key}
-            identity={line.identity_key}
-            label={line.line_name ?? line.operator_name ?? item.name}
-          />
-        ))}
-        {info.menuRef ? (
-          <TransportMenus
-            showFuel
-            layer={info.menuRef.kind}
-            featureId={info.menuRef.state_feature_id}
-          />
-        ) : null}
+        <PlaceTransport info={info} name={item.name} />
         {info.hours ? <Body>{info.hours.headline}</Body> : null}
         {info.introduction ? (
           <SourceIntroduction
@@ -180,4 +180,14 @@ export function ExploreCard({ item, onClose }: { item: FeatureSummary; onClose: 
       </ScrollView>
     </Card>
   );
+}
+
+export function ExploreSelection({ places }: { places: ExploreState }) {
+  return places.feature ? (
+    <ExploreCard
+      key={places.feature.feature_id}
+      item={places.feature}
+      onClose={places.closeFeature}
+    />
+  ) : null;
 }
