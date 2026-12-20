@@ -137,7 +137,9 @@ function VisitBasics({ card, now }: { card: FeatureDetailCard | null; now: numbe
   const fee = guide && formatFees(guide.fees ?? [], { zeroAsFree: !feeText });
   const price = Array.from(new Set([fee, feeText].filter(Boolean))).join(' · ');
   const rest = !cardTemporarilyClosed(card) && guide?.rest_days?.trim();
-  const parking = guide?.parking_fee?.trim();
+  const parking = [
+    ...new Set([guide?.parking?.trim(), guide?.parking_fee?.trim()].filter(Boolean)),
+  ].join(' · ');
   return (
     <ul className="space-y-1 [&:not(:empty)]:mt-2 [&:not(:empty)]:border-t [&:not(:empty)]:border-hairline [&:not(:empty)]:pt-2">
       <ScheduleLine card={card} now={now} />

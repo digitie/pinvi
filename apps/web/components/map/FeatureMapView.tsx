@@ -278,9 +278,7 @@ function useFeatureMapViewModel({
   const transportOnly =
     transport.visible && transport.enabled.size > 0 && isExploreFilterEmpty(filters);
   const points = transportOnly ? [] : viewportPoints;
-  useEffect(() => {
-    if (transportOnly) setSelected((current) => (current?.source === 'layer' ? null : current));
-  }, [transportOnly]);
+  if (transportOnly && selected?.source === 'layer') setSelected(null);
 
   const fetchInBounds = useCallback(
     async (map: MapLibreMap) => {
@@ -1045,6 +1043,7 @@ function FeatureMapViewView0({ viewModel }: { viewModel: FeatureMapViewView0Mode
       <FeatureDetailModalController
         featureId={detailFeatureId}
         fallbackTitle={selected?.title}
+        weather={viewModel.weather}
         onClose={() => {
           setDetailFeatureId(null);
           // 모바일은 시트를 열 때 팝업을 내렸다 — 시트를 닫으면 팝업을 다시 띄우지(다시 읽지) 않고 선택을 끝낸다.

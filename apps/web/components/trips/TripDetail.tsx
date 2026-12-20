@@ -850,6 +850,7 @@ function useTripDetailModel({ tripId }: TripDetailProps) {
 
   const focusDays = (dayIndex: number | null) => {
     handleSelectPoi(null);
+    if (mobileWebLayout) setMobilePanelExpanded(false);
     if (dayIndex != null) setSelectedDayIndex(dayIndex);
     setVisibleDayIndexes(new Set(dayIndex == null ? [] : [dayIndex]));
   };
@@ -1666,7 +1667,7 @@ function TripDetailView2({ viewModel }: { viewModel: TripDetailView2Model }) {
         <TripDesktopHeader viewModel={viewModel} />
       )}
 
-      <div className={detailGridClassName}>
+      <div className={detailGridClassName} data-map-fit-boundary="">
         <TripSidePanel viewModel={viewModel} />
 
         <TripDetailSection2_0 viewModel={viewModel} />
@@ -1771,7 +1772,6 @@ function TripDetailSection2_0({ viewModel }: { viewModel: TripDetailView2Model }
   return (
     <section
       id="trip-map-canvas"
-      data-map-fit-boundary=""
       className={
         mobileWebLayout
           ? 'relative min-h-0 flex-1 bg-canvas'
@@ -1825,6 +1825,7 @@ function TripDetailSection2_0({ viewModel }: { viewModel: TripDetailView2Model }
       {!preview && <TripMapPlaceInfo viewModel={viewModel} />}
       <div
         data-testid="trip-map-stats"
+        style={mobileWebLayout && selectedPoi && !preview ? { display: 'none' } : undefined}
         data-map-fit-bottom=""
         className={
           mobileWebLayout
@@ -2893,6 +2894,11 @@ function TripSidePanel({ viewModel }: { viewModel: TripDetailView2Model }) {
   return (
     <aside
       id="trip-detail-panel"
+      data-map-fit-bottom={
+        mobileWebLayout && viewModel.mobilePanelOpen && !viewModel.mobilePanelExpanded
+          ? ''
+          : undefined
+      }
       className={detailPanelClassName}
       aria-label="여행 상세"
       data-testid="trip-detail-panel"

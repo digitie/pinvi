@@ -4,6 +4,7 @@ import { MapLinkButton } from './MapLinkButton';
 import { buildMapLinks } from '@/lib/mapLinks';
 import { useFeatureWeather } from '@/lib/useFeatureWeather';
 import { WeatherForecastBody } from '@/components/weather/WeatherForecastPopup';
+import type { FeatureWeatherCard } from '@pinvi/schemas';
 import { useState } from 'react';
 import { FeatureDetailModal } from '@/components/map/FeatureDetailModal';
 import { FeatureDetailCardBody } from '@/components/map/FeatureDetailCardBody';
@@ -19,6 +20,7 @@ export interface FeatureDetailModalControllerProps {
   featureId: string | null;
   /** detail-card 로드 전/이름 부재 시 표시할 제목(마커 title). */
   fallbackTitle?: string;
+  weather?: FeatureWeatherCard | null;
   onClose: () => void;
 }
 
@@ -27,6 +29,7 @@ const ENRICH_PROVIDERS: EnrichmentProvider[] = ['kakao', 'naver'];
 export function FeatureDetailModalController({
   featureId,
   fallbackTitle,
+  weather: previewWeather,
   onClose,
 }: FeatureDetailModalControllerProps) {
   const [providers, setProviders] = useState<EnrichmentProvider[]>([]);
@@ -42,7 +45,10 @@ export function FeatureDetailModalController({
   const enrichmentRequested = providers.length > 0;
 
   const title = card?.name || fallbackTitle || '장소';
-  const weather = useFeatureWeather(card?.kind === 'place' ? featureId : null);
+  const loadedWeather = useFeatureWeather(
+    previewWeather === undefined && card?.kind === 'place' ? featureId : null,
+  );
+  const weather = previewWeather === undefined ? loadedWeather : previewWeather;
   const links = card?.coord ? buildMapLinks({ name: title, ...card.coord }) : [];
   return (
     <FeatureDetailModal
