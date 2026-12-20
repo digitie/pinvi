@@ -29,6 +29,6 @@ def test_live_snapshot():
             )
         )
         assert isinstance(card, PlaceDetailCard)
-        card.category_label = "사찰"
+        card.category_label = "전통사찰"
         attach_reference(card, index)
         assert (card.enckc.eid if card.enckc else None) == expected

@@ -25,6 +25,7 @@ from app.schemas.feature import (
     FuelStationTransportRef,
     GenericDetailCard,
     NoticeDetailCard,
+    ParkingInfo,
     PlaceDetailCard,
     PlaceHoursSummary,
     PlaceVideo,
@@ -344,6 +345,13 @@ def build_detail_card(
         info = detail.get("facility_info")
         info = info if isinstance(info, dict) else {}
         ref = transport_ref_of(dto)
+        if detail.get("place_kind") == "parking":
+            capacity = info.get("prkcmprt")
+            common["parking_lot"] = ParkingInfo(
+                capacity=capacity if type(capacity) is int and capacity >= 0 else None,
+                classification=_clean(info.get("prkplce_se")),
+                fee=_clean(info.get("parkingchrge_info")),
+            )
         shelter = None
         if detail.get("place_kind") == "drowsy_shelter" or info.get("facility_type") == "rest_area":
             common["facility_type"] = "rest_area"
@@ -352,7 +360,11 @@ def build_detail_card(
                 shelter = ShelterInfo.model_validate(info)
             except ValidationError:
                 logger.info("feature_detail.invalid_shelter")
-        elif info.get("facility_type") == "service_area" or isinstance(ref, RestAreaTransportRef):
+        elif (
+            info.get("facility_type") == "service_area"
+            or detail.get("place_kind") == "rest_area"
+            or isinstance(ref, RestAreaTransportRef)
+        ):
             common["facility_type"] = "service_area"
         return PlaceDetailCard(
             **common,

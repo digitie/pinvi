@@ -38,13 +38,15 @@ export const EvStationSchema = z.object({
   total: count,
   available: count,
   max_kw: z.number().nullable(),
-  chargers: z.array(z.object({
-    id: z.string(),
-    kind: z.string().nullable(),
-    kw: z.number().nullable(),
-    status: z.string().nullable(),
-    updated: z.string().nullable(),
-  })),
+  chargers: z.array(
+    z.object({
+      id: z.string(),
+      kind: z.string().nullable(),
+      kw: z.number().nullable(),
+      status: z.string().nullable(),
+      updated: z.string().nullable(),
+    }),
+  ),
 });
 
 export const ShelterSchema = ShelterInfoSchema.extend({
@@ -64,3 +66,20 @@ export type MobilityDataset = MobilityPage['dataset'];
 export type Parking = z.infer<typeof ParkingSchema>;
 export type EvStation = z.infer<typeof EvStationSchema>;
 export type Shelter = z.infer<typeof ShelterSchema>;
+
+/** 이름 검색의 첫 페이지가 완전할 때만 장소와 연결한다. 동명·주소 누락은 제외한다. */
+export function matchParkingLot(
+  page: MobilityPage,
+  place: { name: string; address_line?: string | null },
+  offset: number,
+): Parking | null {
+  if (offset !== 0 || page.has_more || (page.dataset !== 'parking' && page.dataset !== 'parking-live')) {
+    return null;
+  }
+  const address = place.address_line?.trim();
+  if (!address || !place.name.trim()) return null;
+  const hits = page.items.filter(
+    (row) => row.name.trim() === place.name.trim() && row.address?.trim() === address,
+  );
+  return hits.length === 1 ? (hits[0] ?? null) : null;
+}

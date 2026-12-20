@@ -90,3 +90,31 @@ def test_local_export():
             assert data["has_more"] == (dataset == "parking")
             if dataset == "shelters":
                 assert all(i["facility_type"] == "rest_area" for i in data["items"])
+
+
+def test_parking_and_legacy_service_area():
+    place = dict(feature_id="1", kind="place", name="주차장")
+    card = build_detail_card(
+        {
+            **place,
+            "detail": dict(
+                place_kind="parking", facility_info=dict(prkcmprt=0, parkingchrge_info="무료")
+            ),
+        }
+    )
+    assert isinstance(card, PlaceDetailCard) and card.parking_lot
+    assert card.parking_lot.capacity == 0 and card.parking_lot.fee == "무료"
+    area = build_detail_card({**place, "detail": {"place_kind": "rest_area"}})
+    assert isinstance(area, PlaceDetailCard) and area.facility_type == "service_area"
+
+
+def test_bad_export_is_hidden():
+    def upstream(request):
+        return httpx.Response(200, json={"items": [{"raw": "hidden"}]})
+
+    http = httpx.AsyncClient(
+        transport=httpx.MockTransport(upstream), base_url="https://example.org"
+    )
+    with api(KorTravelTransportClient(http, service_token="test")) as client:
+        res = client.get("/transport/mobility/parking-live")
+        assert res.status_code == 503 and "hidden" not in res.text

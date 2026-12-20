@@ -90,6 +90,10 @@ class RouteSummary(BaseModel):
     """
 
     route_type: str
+    route_idx: str | None = None
+    route_name: str | None = None
+    mountain_name: str | None = None
+    dataset_id: str | None = None
     length_m: float | None = Field(default=None, ge=0)
     duration_minutes: int | None = Field(default=None, ge=0)
     duration_basis: Literal["source", "estimated"] | None = None
@@ -113,7 +117,7 @@ class RouteSummary(BaseModel):
             if name == "duration_minutes" and isinstance(value, float) and math.isfinite(value):
                 value = round(value)
             cleaned[name] = value
-        for name in ("start", "end"):
+        for name in ("start", "end", "route_idx", "route_name", "mountain_name", "dataset_id"):
             cleaned[name] = raw.get(name)
         for name in list(cleaned):
             if name == "route_type":
@@ -536,7 +540,14 @@ class EncyclopediaReference(BaseModel):
     media_title: str
 
 
+class ParkingInfo(BaseModel):
+    capacity: int | None = Field(None, ge=0)
+    classification: str | None = None
+    fee: str | None = None
+
+
 class PlaceDetailCard(DetailCardBase):
+    parking_lot: ParkingInfo | None = Field(default=None, exclude_if=lambda value: value is None)
     facility_type: Literal["service_area", "rest_area"] | None = Field(
         default=None, exclude_if=lambda value: value is None
     )

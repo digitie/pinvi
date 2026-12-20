@@ -5,6 +5,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
@@ -114,7 +115,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         naver_local_client_lifespan(app),
         _background_workers(app),
     ):
-        app.state.enckc = load_index()
+        app.state.enckc = await asyncio.to_thread(load_index)
         yield
     log.info("pinvi.api.stop")
 
