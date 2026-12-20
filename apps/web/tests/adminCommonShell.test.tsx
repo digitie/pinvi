@@ -48,7 +48,8 @@ describe('PinVi 공통 관리자 셸', () => {
     const links = within(nav).getAllByRole('link');
     expect(links).toHaveLength(35);
     expect(links[0]).toHaveAttribute('href', '/admin');
-    expect(links.at(-1)).toHaveAttribute('href', '/admin/reset');
+    expect(links.at(-3)).toHaveAttribute('href', '/admin/reset');
+    expect(links.at(-1)).toHaveAttribute('href', '/admin/mcp-tokens');
     expect(nav.querySelectorAll('[aria-current="page"]')).toHaveLength(1);
     expect(within(nav).getByRole('link', { name: '사용자' })).toHaveAttribute(
       'aria-current',
@@ -214,20 +215,23 @@ describe('PinVi 공통 관리자 셸', () => {
       '모니터링',
       '수집 도구',
       '시스템',
+      '보안·감사',
     ]);
     const labels = within(nav)
       .getAllByRole('link')
       .map((link) => link.getAttribute('aria-label') ?? link.textContent);
-    expect(labels.slice(0, 4)).toEqual(['대시보드', '사용자', '역할', 'MCP 토큰']);
-    expect(labels.slice(-8)).toEqual([
+    expect(labels.slice(0, 3)).toEqual(['대시보드', '사용자', '역할']);
+    expect(labels.slice(-10)).toEqual([
+      '시스템 상태',
       '파일 관리',
       '백업',
       '보존 정책',
       '이메일 큐',
-      '시스템 상태',
       'Grafana',
       '시드 (개발용)',
       '리셋 (개발용)',
+      '로그인·관리자 감사',
+      'MCP 토큰',
     ]);
     for (const old of ['RBAC', 'Incidents', 'Abuse', 'DSR', 'Moderation', 'Dedup review', 'Backup', 'Retention'])
       expect(within(nav).queryByRole('link', { name: old })).not.toBeInTheDocument();

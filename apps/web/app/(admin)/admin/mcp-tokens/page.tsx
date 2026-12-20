@@ -12,7 +12,13 @@ import { FormSelect } from '@/components/forms/FormSelect';
 import { ApiClient, ApiError, adminApi, queryKeys } from '@pinvi/api-client';
 import type { McpToken } from '@pinvi/schemas';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Copy, KeyRound, Trash2 } from 'lucide-react';
+import {
+  IssuedMcpToken,
+  MCP_EXPIRY_OPTIONS as EXPIRY_OPTIONS,
+  mcpExpiresAt,
+  mcpTokenStatus as tokenStatus,
+} from '@kor-travel/ui/settings';
+import { KeyRound, Trash2 } from 'lucide-react';
 import { useCallback, useMemo, useRef, useState, type FormEvent } from 'react';
 
 type IssueFieldErrors = { userId?: string; reason?: string };
@@ -20,25 +26,6 @@ type IssueFieldErrors = { userId?: string; reason?: string };
 const apiClient = new ApiClient({
   baseUrl: process.env.NEXT_PUBLIC_PINVI_API_URL ?? 'http://localhost:12801',
 });
-
-const EXPIRY_OPTIONS = [
-  { value: '30', label: '30일' },
-  { value: '7', label: '7일' },
-  { value: '90', label: '90일' },
-  { value: 'never', label: '무기한' },
-] as const;
-
-function addDays(days: number): string {
-  const expires = new Date();
-  expires.setDate(expires.getDate() + days);
-  return expires.toISOString();
-}
-
-function tokenStatus(token: McpToken): string {
-  if (token.revoked_at) return 'revoked';
-  if (token.expires_at && new Date(token.expires_at).getTime() <= Date.now()) return 'expired';
-  return 'active';
-}
 
 export default function AdminMcpTokensPage(...args: Parameters<typeof useAdminMcpTokensPageModel>) {
   const viewModel = useAdminMcpTokensPageModel(...args);
@@ -78,14 +65,17 @@ function useAdminMcpTokensPageModel() {
   });
 
   const issueMutation = useMutation({
-    mutationFn: (body: {
+    gcTime: 0,
+    mutationFn: async (body: {
       user_id: string;
       name: string;
       expires_at: string | null;
       access_reason: string;
-    }) => adminApi(apiClient).issueMcpToken(body),
-    onSuccess: (created) => {
-      setIssued(created.token);
+    }) => {
+      const { token } = await adminApi(apiClient).issueMcpToken(body);
+      setIssued(token);
+    },
+    onSuccess: () => {
       setActionError(null);
       void queryClient.invalidateQueries({ queryKey: queryKeys.admin.mcpTokensAll() });
     },
@@ -98,6 +88,7 @@ function useAdminMcpTokensPageModel() {
     mutationFn: ({ tokenId, access_reason }: { tokenId: string; access_reason: string }) =>
       adminApi(apiClient).revokeMcpToken(tokenId, { access_reason }),
     onSuccess: () => {
+      setIssued(null);
       setActionError(null);
       void queryClient.invalidateQueries({ queryKey: queryKeys.admin.mcpTokensAll() });
     },
@@ -133,7 +124,8 @@ function useAdminMcpTokensPageModel() {
       return;
     }
     setActionError(null);
-    const expires_at = expiry === 'never' ? null : addDays(Number(expiry));
+    const expires_at = mcpExpiresAt(expiry);
+    setIssued(null);
     issueMutation.mutate({
       user_id: userId,
       name,
@@ -181,6 +173,11 @@ function useAdminMcpTokensPageModel() {
         cell: (t) => tokenStatus(t),
       },
       {
+        key: 'scopes',
+        header: '권한 범위',
+        cell: (t) => t.scopes.join(', ') || '—',
+      },
+      {
         key: 'expires',
         header: '만료',
         sortable: true,
@@ -215,10 +212,7 @@ function useAdminMcpTokensPageModel() {
     [onRevoke],
   );
 
-  const onCopy = async () => {
-    if (!issued || !navigator.clipboard) return;
-    await navigator.clipboard.writeText(issued);
-  };
+  const dismissIssued = () => setIssued(null);
 
   return {
     renderBranch: 'render0' as const,
@@ -229,7 +223,7 @@ function useAdminMcpTokensPageModel() {
     issueMutation,
     issued,
     name,
-    onCopy,
+    dismissIssued,
     onIssue,
     onSearch,
     query,
@@ -259,7 +253,7 @@ function AdminMcpTokensPageView0({ viewModel }: { viewModel: AdminMcpTokensPageV
     columns,
     error,
     issued,
-    onCopy,
+    dismissIssued,
     onSearch,
     query,
     revokeReason,
@@ -322,25 +316,7 @@ function AdminMcpTokensPageView0({ viewModel }: { viewModel: AdminMcpTokensPageV
 
       {issued && (
         <Section title="발급 원문">
-          <div className="flex min-w-0 items-end gap-2">
-            <FormField
-              id="admin-mcp-issued"
-              label="발급된 MCP 토큰"
-              readOnly
-              value={issued}
-              className="min-w-0 flex-1 font-mono text-xs"
-              data-testid="admin-mcp-issued"
-            />
-            <button
-              type="button"
-              onClick={onCopy}
-              title="복사"
-              aria-label="토큰 복사"
-              className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-sm border border-hairline"
-            >
-              <Copy className="h-4 w-4" aria-hidden="true" />
-            </button>
-          </div>
+          <IssuedMcpToken value={issued} onDismiss={dismissIssued} testId="admin-mcp-issued" />
         </Section>
       )}
 

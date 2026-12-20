@@ -84,7 +84,6 @@ const DOMAIN_GROUPS: { id: string; title: string; items: NavItem[] }[] = [
     items: [
       { href: '/admin/users', label: '사용자', icon: Users },
       { href: '/admin/rbac', label: '역할', icon: Shield },
-      { href: '/admin/mcp-tokens', label: 'MCP 토큰', icon: KeyRound },
     ],
   },
   {
@@ -105,7 +104,6 @@ const DOMAIN_GROUPS: { id: string; title: string; items: NavItem[] }[] = [
       { href: '/admin/abuse', label: '어뷰징', icon: Ban },
       { href: '/admin/moderation', label: '모더레이션', icon: Gavel },
       { href: '/admin/dsr', label: '정보주체 요청', icon: ClipboardCheck },
-      { href: '/admin/audit', label: '감사 로그', icon: ScrollText },
     ],
   },
   {
@@ -127,9 +125,7 @@ const DOMAIN_GROUPS: { id: string; title: string; items: NavItem[] }[] = [
 ];
 /** 표준 밖 시스템 항목. 개발 전용 도구(시드·리셋)는 맨 끝에 둔다. */
 const SYSTEM_EXTRA: NavItem[] = [
-  { href: '/admin/retention', label: '보존 정책', icon: Archive },
   { href: '/admin/emails', label: '이메일 큐', icon: Mail },
-  { href: '/admin/system', label: '시스템 상태', icon: ServerCog },
   { href: '/admin/grafana', label: 'Grafana', icon: BarChart3 },
   { href: '/admin/seed', label: '시드 (개발용)', icon: Sprout },
   { href: '/admin/reset', label: '리셋 (개발용)', icon: RotateCcw },
@@ -153,7 +149,13 @@ function adminMenu(withOps: boolean): AppMenuGroup[] {
       items: group.items.map(menuItem),
     })),
     ops: withOps ? OPS_GROUPS : [],
+    security: {
+      audit: systemItem('/admin/audit', ScrollText),
+      mcp: systemItem('/admin/mcp-tokens', KeyRound),
+    },
     system: {
+      status: systemItem('/admin/system', ServerCog),
+      retention: systemItem('/admin/retention', Archive),
       files: systemItem('/admin/files', Paperclip),
       backup: systemItem('/admin/backup', HardDrive),
       extra: SYSTEM_EXTRA.map(menuItem),

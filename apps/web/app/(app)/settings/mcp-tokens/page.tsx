@@ -7,27 +7,15 @@ import { buttonClassName } from '@/components/ui/button-styles';
 import { apiClient } from '@/lib/api';
 import { ApiError, userApi } from '@pinvi/api-client';
 import type { McpToken } from '@pinvi/schemas';
-import { Copy, KeyRound, Trash2 } from 'lucide-react';
+import {
+  IssuedMcpToken,
+  MCP_EXPIRY_OPTIONS as EXPIRY_OPTIONS,
+  mcpExpiresAt,
+  McpTokenDetails,
+  mcpListEntry,
+} from '@kor-travel/ui/settings';
+import { KeyRound, Trash2 } from 'lucide-react';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
-
-const EXPIRY_OPTIONS = [
-  { value: '30', label: '30일' },
-  { value: '7', label: '7일' },
-  { value: '90', label: '90일' },
-  { value: 'never', label: '무기한' },
-] as const;
-
-function addDays(days: number): string {
-  const expires = new Date();
-  expires.setDate(expires.getDate() + days);
-  return expires.toISOString();
-}
-
-function tokenStatus(token: McpToken): string {
-  if (token.revoked_at) return 'revoked';
-  if (token.expires_at && new Date(token.expires_at).getTime() <= Date.now()) return 'expired';
-  return 'active';
-}
 
 export default function McpTokensSettingsPage() {
   const [tokens, setTokens] = useState<McpToken[]>([]);
@@ -61,13 +49,11 @@ export default function McpTokensSettingsPage() {
     setSaving(true);
     setError(null);
     try {
-      const body =
-        expiry === 'never'
-          ? { name, expires_at: null }
-          : { name, expires_at: addDays(Number(expiry)) };
+      setIssued(null);
+      const body = { name, expires_at: mcpExpiresAt(expiry) };
       const created = await userApi(apiClient).issueMcpToken(body);
       setIssued(created.token);
-      setTokens((prev) => [created, ...prev]);
+      setTokens((prev) => [mcpListEntry(created), ...prev]);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : '발급 실패');
     } finally {
@@ -80,6 +66,7 @@ export default function McpTokensSettingsPage() {
       setError(null);
       try {
         await userApi(apiClient).revokeMcpToken(tokenId);
+        setIssued(null);
         setLoading(true);
         await load();
       } catch (err) {
@@ -89,10 +76,7 @@ export default function McpTokensSettingsPage() {
     [load],
   );
 
-  const onCopy = async () => {
-    if (!issued || !navigator.clipboard) return;
-    await navigator.clipboard.writeText(issued);
-  };
+  const dismissIssued = () => setIssued(null);
 
   return (
     <div className="space-y-6">
@@ -146,25 +130,7 @@ export default function McpTokensSettingsPage() {
 
       {issued && (
         <SettingsSection title="발급 원문">
-          <div className="flex min-w-0 items-end gap-2">
-            <FormField
-              id="settings-mcp-issued"
-              label="발급된 MCP 토큰"
-              readOnly
-              value={issued}
-              className="min-w-0 flex-1 font-mono text-xs"
-              data-testid="settings-mcp-issued"
-            />
-            <button
-              type="button"
-              onClick={onCopy}
-              title="복사"
-              aria-label="토큰 복사"
-              className="inline-flex size-11 shrink-0 items-center justify-center rounded-sm border border-hairline"
-            >
-              <Copy className="h-4 w-4" aria-hidden="true" />
-            </button>
-          </div>
+          <IssuedMcpToken value={issued} onDismiss={dismissIssued} testId="settings-mcp-issued" />
         </SettingsSection>
       )}
 
@@ -178,12 +144,7 @@ export default function McpTokensSettingsPage() {
           renderRow={(t) => (
             <>
               <p className="text-base font-semibold text-ink">{t.name}</p>
-              <p className="mt-1 font-mono text-sm text-muted">{t.masked_token}</p>
-              <p className="mt-1 text-sm text-muted">
-                {tokenStatus(t)} · 만료{' '}
-                {t.expires_at ? new Date(t.expires_at).toLocaleString('ko-KR') : '무기한'} · 마지막
-                사용 {t.last_used_at ? new Date(t.last_used_at).toLocaleString('ko-KR') : '—'}
-              </p>
+              <McpTokenDetails token={t} />
             </>
           )}
           renderActions={(t) => (
