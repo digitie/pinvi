@@ -322,7 +322,13 @@ function FeatureDetailCardBodyView0Part0Part1({
 }) {
   const { enrichmentRequested, onLoadEnrichment, enriching, testId, card } = viewModel;
   return (
-    <div className="border-t border-hairline pt-3">
+    <div className="group/lookup border-t border-hairline pt-3 only:border-0 only:pt-0">
+      {/* 비동기 특화 정보까지 실제로 표시할 항목이 없을 때만 안내한다. */}
+      {!enrichmentRequested && (
+        <p className="mb-3 hidden text-sm text-muted group-only/lookup:block">
+          아직 등록된 장소 정보가 없습니다.
+        </p>
+      )}
       {!enrichmentRequested ? (
         <button
           type="button"
