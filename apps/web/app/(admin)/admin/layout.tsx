@@ -21,7 +21,7 @@ import { AdminIdentity, adminIdentityRoles } from '@kor-travel/ui/admin-identity
 import { AdminRolesNotice } from '@kor-travel/ui/admin-roles-notice';
 import { buildAdminMenu, type AdminSystemMenuItem } from '@kor-travel/ui/admin-menu';
 import { AdminBrandLink, AdminLogoutButton } from '@kor-travel/ui/admin-shell';
-import { ApiClient, ApiError, authApi } from '@pinvi/api-client';
+import { ApiClient, ApiError } from '@pinvi/api-client';
 import { useQueryClient } from '@tanstack/react-query';
 import {
   Archive,
@@ -53,8 +53,8 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { redirect, usePathname, useRouter } from 'next/navigation';
-import { useCallback, useState, type ReactNode } from 'react';
-import { adminOpsSession } from '@/lib/admin-ops-session';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { adminOpsSession, logoutAdminSession } from '@/lib/admin-ops-session';
 import { reportAdminRolesIssue } from '@/lib/admin-roles-issue-report';
 import { OpsSessionBoundary } from '@kor-travel/ui/ops';
 // 좌측 메뉴 이동 중 RSC/client transition 실패가 Next 기본 오류 화면으로 새지 않도록
@@ -261,6 +261,21 @@ function useAdminGuardModel({ children }: { children: ReactNode }) {
     enabled: !isLoginPage,
     onIssue: reportAdminRolesIssue,
   });
+  const logoutPending = useRef(false);
+  useEffect(() => {
+    if (isLoginPage) return;
+    return adminOpsSession.subscribe(() => {
+      if (logoutPending.current) return;
+      // 운영 화면의 거부 상태는 유지하고, 일반 관리자 화면도 만료된 권한을 다시 확인한다.
+      const identity = { queryKey: adminIdentityQuery(apiClient).queryKey, exact: true };
+      if (opsItem(pathname) && queryClient.getQueryData(identity.queryKey) !== undefined) {
+        void queryClient.invalidateQueries(identity);
+      } else {
+        void queryClient.resetQueries(identity);
+      }
+    });
+  }, [isLoginPage, pathname, queryClient]);
+
   const rolesMalformed = roles.status === 'malformed';
   const hasAdmin = me ? canEnterAdmin(roles) : false;
 
@@ -274,16 +289,16 @@ function useAdminGuardModel({ children }: { children: ReactNode }) {
   if (destination) redirect(destination);
 
   async function logout() {
-    if (loggingOut) return;
+    if (logoutPending.current) return;
+    logoutPending.current = true;
     setLoggingOut(true);
     setLogoutError(null);
     try {
-      await authApi(apiClient).logout();
-      adminOpsSession.logout();
-      queryClient.clear();
+      await logoutAdminSession(apiClient, queryClient);
       router.replace('/admin/login');
     } catch {
       setLogoutError('로그아웃하지 못했습니다. 다시 시도해 주세요.');
+      logoutPending.current = false;
       setLoggingOut(false);
     }
   }
