@@ -50,7 +50,7 @@ from app.schemas.public import (
 )
 
 _SNAPSHOT = Path(__file__).resolve().parent.parent / "contract" / "kor-travel-map-openapi-user.json"
-_UPSTREAM_COMMIT = "4fae6b517f5cf46c4832852e2f57214d88a54bbf"
+_UPSTREAM_COMMIT = "bb7200da9a5f84897a4fd79e723c261f95e62d58"
 _SNAPSHOT_SHA256 = "590d5b21306edc643de5c04dac347881f8ab19596ce27546fc59250df3c1f163"
 
 # service profile 스냅샷 — byte-핀·재추출 절차는 cache-target 계약 테스트
@@ -274,6 +274,14 @@ _PUBLIC_API_KEY_SECURITY = [{"PublicApiKey": []}, {"ServiceToken": []}]
 # `meta.cluster.cluster_unit`를 `data`로 re-projection하므로 실제 값이 온다(위 `ClusterMeta` 핀).
 # `data.get("next_cursor")`/`get("total")`(`public.py _page_meta`)도 같은 방식이다(`PageMeta` 핀).
 _CONSUMED_FIELD_CONTRACTS: dict[str, dict[str, dict[str, Any]]] = {
+    "RouteSummaryOut": {
+        "route_type": {"type": "string", "required": True, "nullable": False},
+        "route_idx": {"type": "string", "required": False, "nullable": True},
+        "route_name": {"type": "string", "required": False, "nullable": True},
+        "mountain_name": {"type": "string", "required": False, "nullable": True},
+        "dataset_id": {"type": "string", "required": False, "nullable": True},
+        "geometry_source": {"type": "string", "required": False, "nullable": True},
+    },
     # `clients/kor_travel_map.py::get_feature_containing_areas` → `schemas/feature.ContainingArea`.
     "ContainingAreasData": {
         "items": {
