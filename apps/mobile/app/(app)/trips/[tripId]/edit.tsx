@@ -1,5 +1,6 @@
-import { useMemo, useState } from 'react';
-import { Alert, Pressable, View } from 'react-native';
+import { scheduleDrop, type DropZone } from '../../../../lib/scheduleDrop';
+import { useMemo, useRef, useState } from 'react';
+import { Alert, Pressable, View, type HostInstance } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { queryKeys } from '@pinvi/api-client';
@@ -8,6 +9,7 @@ import {
   STATUS_LABEL,
   VISIBILITY_LABEL,
   applyPoiMove,
+  isNoopPoiMove,
   buildTripUpdate,
   friendlyErrorText,
   paletteHex,
@@ -225,11 +227,20 @@ export default function TripEditScreen() {
     poiStepMoveTarget(dayOrders, poiId, direction);
 
   // ↑/↓ 한 칸 이동 — 첫 장소의 ↑는 이전 일자 맨 끝, 마지막 장소의 ↓는 다음 일자 맨 앞(웹 키보드 이동과 같다).
-  const move = (poiId: string, direction: 'up' | 'down') => {
-    const target = stepTarget(poiId, direction);
+  const move = (poiId: string, direction: 'up' | 'down' | PoiMoveTarget) => {
+    const target = typeof direction === 'string' ? stepTarget(poiId, direction) : direction;
     const poi = poiById.get(poiId);
     const from = dayOrders.find((d) => d.poiIds.includes(poiId));
-    if (!target || !poi || !from) return;
+    if (
+      !target ||
+      !poi ||
+      !from ||
+      isNoopPoiMove(poiId, from, target) ||
+      moveMutation.isPending ||
+      deleteMutation.isPending ||
+      deleteDayMutation.isPending
+    )
+      return;
     const next = applyPoiMove(dayOrders, poiId, target);
     const touched = new Set([from.dayIndex, target.dayIndex]);
     setOrder((prev) => {
@@ -355,11 +366,33 @@ function TripDayList({
   poiById: Map<string, TripViewPoi>;
   onDeleteDay: (day: number, version: number) => void;
   onDelete: (day: number, id: string, title: string) => void;
-  move: (poiId: string, direction: 'up' | 'down') => void;
+  move: (poiId: string, direction: 'up' | 'down' | PoiMoveTarget) => void;
   canMove: (poiId: string, direction: 'up' | 'down') => boolean;
   onEditPoi: (id: string) => void;
   pending: { day: boolean; dayIndex?: number; reorder: boolean; delete: boolean; poiId?: string };
 }) {
+  const nodes = useRef(new Map<string, HostInstance>());
+  const zones = useRef<DropZone[]>([]);
+  const [target, setTarget] = useState<PoiMoveTarget | null>(null);
+  const register = (key: string) => (node: HostInstance | null) => {
+    if (node) nodes.current.set(key, node);
+    else nodes.current.delete(key);
+  };
+  const measure = () => {
+    const current: DropZone[] = [];
+    zones.current = current;
+    for (const day of days) {
+      const dayIndex = day.day_index;
+      const ids = idsForDay(dayIndex);
+      const add = (key: string, beforePoiId: string | null, next: string | null) => {
+        nodes.current.get(key)?.measureInWindow((_x, top, _w, height) => {
+          if (height > 0) current.push({ dayIndex, beforePoiId, next, top, bottom: top + height });
+        });
+      };
+      add('day:' + dayIndex, ids[0] ?? null, ids[0] ?? null);
+      ids.forEach((id, i) => add(id, id, ids[i + 1] ?? null));
+    }
+  };
   return (
     <>
       {days.length === 0 ? (
@@ -369,27 +402,37 @@ function TripDayList({
           const ids = idsForDay(day.day_index);
           return (
             <Card key={day.day_index} className="gap-3">
-              <View className="flex-row items-center gap-2">
-                <Subheading className="flex-1">
-                  Day {day.day_index}
-                  {day.title ? ` · ${day.title}` : ''}
-                  {day.date ? ` (${day.date})` : ''}
-                </Subheading>
-                <Button
-                  label="일자 삭제"
-                  variant="secondary"
-                  loading={pending.day && pending.dayIndex === day.day_index}
-                  onPress={() => onDeleteDay(day.day_index, day.version)}
-                />
+              <View
+                collapsable={false}
+                ref={register('day:' + day.day_index)}
+                className={target?.dayIndex === day.day_index ? 'bg-surface-strong' : ''}
+              >
+                <View className="flex-row items-center gap-2">
+                  <Subheading className="flex-1">
+                    Day {day.day_index}
+                    {day.title ? ` · ${day.title}` : ''}
+                    {day.date ? ` (${day.date})` : ''}
+                  </Subheading>
+                  <Button
+                    label="일자 삭제"
+                    variant="secondary"
+                    loading={pending.day && pending.dayIndex === day.day_index}
+                    onPress={() => onDeleteDay(day.day_index, day.version)}
+                  />
+                </View>
+                {ids.length === 0 ? <Muted>이 날의 장소가 없습니다.</Muted> : null}
               </View>
-              {ids.length === 0 ? (
-                <Muted>이 날의 장소가 없습니다.</Muted>
-              ) : (
+              {ids.length > 0 &&
                 ids.map((poiId) => {
                   const poi = poiById.get(poiId);
                   if (!poi) return null;
                   return (
-                    <View key={poiId} className="gap-1.5 border-t border-hairline-soft pt-2">
+                    <View
+                      key={poiId}
+                      ref={register(poiId)}
+                      collapsable={false}
+                      className={`gap-1.5 border-t pt-2 ${target?.beforePoiId === poiId ? 'border-primary' : 'border-hairline-soft'} ${target?.dayIndex === day.day_index && !target.beforePoiId && ids.at(-1) === poiId ? 'border-b border-primary' : ''}`}
+                    >
                       <Pressable
                         accessibilityRole="button"
                         onPress={() => onEditPoi(poiId)}
@@ -403,6 +446,27 @@ function TripDayList({
                         <Muted>편집 ›</Muted>
                       </Pressable>
                       <View className="flex-row gap-2">
+                        <View
+                          accessibilityLabel={(poi.title ?? '장소') + ' 드래그 이동'}
+                          className="min-h-11 min-w-11 items-center justify-center rounded-md bg-surface-soft"
+                          style={{ touchAction: 'none' }}
+                          onStartShouldSetResponder={() =>
+                            !pending.reorder && !pending.delete && !pending.day
+                          }
+                          onResponderGrant={measure}
+                          onResponderTerminationRequest={() => false}
+                          onResponderMove={(e) =>
+                            setTarget(scheduleDrop(zones.current, e.nativeEvent.pageY))
+                          }
+                          onResponderTerminate={() => setTarget(null)}
+                          onResponderRelease={(e) => {
+                            const drop = scheduleDrop(zones.current, e.nativeEvent.pageY);
+                            setTarget(null);
+                            if (drop) move(poiId, drop);
+                          }}
+                        >
+                          <Body>☰</Body>
+                        </View>
                         <Button
                           label="↑"
                           variant="secondary"
@@ -428,8 +492,7 @@ function TripDayList({
                       </View>
                     </View>
                   );
-                })
-              )}
+                })}
             </Card>
           );
         })
