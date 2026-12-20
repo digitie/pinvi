@@ -1,5 +1,6 @@
 'use client';
 
+import { MobilitySearch } from './MobilitySearch';
 import { FeatureDetailModal } from '@/components/map/FeatureDetailModal';
 import {
   RECOMMENDATIONS,
@@ -115,6 +116,7 @@ function edgeMask(start: boolean, end: boolean): CSSProperties | undefined {
 
 export interface MapFilterChipsProps {
   /** 고른 kind·분류. 추천·교통까지 모두 비어 있으면 '전체' 칩이 눌린다. */
+  shelters?: import('@/lib/mobility').Shelters;
   filters: ExploreFilterState;
   onToggleKind: (kind: ExploreKindFilter) => void;
   /** 분류 칩. 장소가 켜져 있으면 상태를 바꾸지 않고 부모가 안내를 낸다(죽은 탭). */
@@ -152,9 +154,10 @@ export interface MapFilterChipsProps {
  * `data-map-overlay`: 선택 popup이 이 줄(실제로 칩이 있는 상자)을 덮지 않게 지도를 민다(popupClearance).
  */
 export function MapFilterChips({
+  shelters,
   filters,
-  onToggleKind,
-  onToggleGroup,
+  onToggleKind: toggleKind,
+  onToggleGroup: toggleGroup,
   onClear,
   savedRecommendations,
   onRecommendations,
@@ -163,6 +166,14 @@ export function MapFilterChips({
   className = '',
 }: MapFilterChipsProps) {
   const [draft, setDraft] = useState<readonly Recommendation[] | null>(null);
+  const onToggleKind: MapFilterChipsProps['onToggleKind'] = (value) => {
+    if (shelters?.active) shelters.toggle();
+    toggleKind(value);
+  };
+  const onToggleGroup: MapFilterChipsProps['onToggleGroup'] = (value) => {
+    if (shelters?.active) shelters.toggle();
+    toggleGroup(value);
+  };
   const showTransport = transport?.visible === true;
   const scrollerRef = useRef<HTMLDivElement | null>(null);
   const drag = useRef<{ id: number; x: number; left: number; moved: boolean } | null>(null);
@@ -238,9 +249,12 @@ export function MapFilterChips({
                 color={undefined}
                 label="전체"
                 pressed={
-                  isExploreFilterEmpty(filters) && !(showTransport && transport.enabled.size)
+                  !shelters?.active &&
+                  isExploreFilterEmpty(filters) &&
+                  !(showTransport && transport.enabled.size)
                 }
                 onToggle={() => {
+                  if (shelters?.active) shelters.toggle();
                   if (showTransport) transport.enabled.forEach((layer) => transport.toggle(layer));
                   onClear();
                 }}
@@ -307,6 +321,7 @@ export function MapFilterChips({
                           type="button"
                           className="focus-ring min-h-11 flex-1 rounded-lg bg-primary font-semibold text-on-primary"
                           onClick={() => {
+                            if (shelters?.active) shelters.toggle();
                             onRecommendations(recommendationIds(draft));
                             setDraft(null);
                           }}
@@ -350,6 +365,20 @@ export function MapFilterChips({
         )}
         {showTransport && (
           <div className="flex gap-2" role="group" aria-label="지도 레이어 표시">
+            {shelters && (
+              <FilterChip
+                icon={undefined}
+                color={undefined}
+                label="졸음쉼터"
+                pressed={shelters.active}
+                onToggle={() => {
+                  if (!shelters.active) onClear();
+                  shelters.toggle();
+                }}
+                testId="shelter-layer"
+              />
+            )}
+            {shelters && <MobilitySearch />}
             {TRANSPORT_LAYER_META.map((meta) => (
               <FilterChip
                 key={meta.layer}

@@ -8,6 +8,9 @@ import type {
   PlaceSearchResult,
   WeatherMarkersInBoundsResponse,
 } from '@pinvi/schemas';
+import { useShelters } from '@/lib/mobility';
+import { Marker as ShelterMarker } from './vworldPrimitives';
+import { FeatureDetailModal as ShelterModal } from './FeatureDetailModal';
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 
 import { FeatureDetailModalController } from '@/components/map/FeatureDetailModalController';
@@ -275,8 +278,11 @@ function useFeatureMapViewModel({
     clear: clearChips,
   } = useExploreFilterChips();
 
+  const [shelterBounds, setShelterBounds] = useState<string | null>(null);
+  const shelters = useShelters(transport.visible, shelterBounds);
   const transportOnly =
-    transport.visible && transport.enabled.size > 0 && isExploreFilterEmpty(filters);
+    shelters.active ||
+    (transport.visible && transport.enabled.size > 0 && isExploreFilterEmpty(filters));
   const points = transportOnly ? [] : viewportPoints;
   if (transportOnly && selected?.source === 'layer') setSelected(null);
 
@@ -284,6 +290,7 @@ function useFeatureMapViewModel({
     async (map: MapLibreMap) => {
       const zoom = clampZoom(map.getZoom());
       const bbox = boundsToBbox(map.getBounds(), zoom);
+      setShelterBounds(bbox);
       const query = filterQueryRef.current;
       const cacheKey = `${zoom}:${bbox}:${exploreFilterQueryKey(query)}`;
       const requestId = latestRequest.current + 1;
@@ -770,6 +777,7 @@ function useFeatureMapViewModel({
     setSelected,
     setSelectedWeatherMarker,
     transport,
+    shelters,
     userLocation,
     weather,
     weatherPoints,
@@ -961,6 +969,22 @@ function FeatureMapViewView0({ viewModel }: { viewModel: FeatureMapViewView0Mode
                   );
                 }}
               />
+              {viewModel.shelters.sites.map((site) => {
+                const id = 'shelters:' + site.provider_id;
+                return (
+                  <ShelterMarker
+                    key={id}
+                    lngLat={[site.longitude, site.latitude]}
+                    ariaLabel={'졸음쉼터 ' + site.name}
+                    interactionId={id}
+                    onClick={() => viewModel.shelters.select(id)}
+                  >
+                    <span className="rounded-full border border-hairline bg-canvas px-2 py-1 text-xs font-semibold whitespace-nowrap text-ink shadow-card">
+                      졸음쉼터
+                    </span>
+                  </ShelterMarker>
+                );
+              })}
               <TransportMarkers
                 onZoomInto={zoomIntoCluster}
                 points={transport.points}
@@ -1050,6 +1074,20 @@ function FeatureMapViewView0({ viewModel }: { viewModel: FeatureMapViewView0Mode
           if (mobileLayout) setSelected(null);
         }}
       />
+      {viewModel.shelters.selected && (
+        <ShelterModal
+          open
+          title={viewModel.shelters.selected.name}
+          subtitle="졸음쉼터"
+          onClose={() => viewModel.shelters.select(null)}
+        >
+          {viewModel.shelters.details.map((line) => (
+            <p key={line} className="mb-2 text-sm text-body">
+              {line}
+            </p>
+          ))}
+        </ShelterModal>
+      )}
       <TransportDetailDialog target={transport.detail} onClose={transport.closeDetail} />
     </div>
   );
@@ -1104,6 +1142,7 @@ function FeatureMapViewView0Part0({ viewModel }: { viewModel: FeatureMapViewView
           />
         </div>
         <MapFilterChips
+          shelters={viewModel.shelters}
           filters={filters}
           onToggleKind={toggleKindFilter}
           onToggleGroup={toggleGroupFilter}
@@ -1113,6 +1152,21 @@ function FeatureMapViewView0Part0({ viewModel }: { viewModel: FeatureMapViewView
           transport={transport}
           className="mt-2"
         />
+        {viewModel.shelters.status && (
+          <div className="pointer-events-auto w-fit rounded-lg bg-canvas px-3 py-2 text-sm text-body">
+            {viewModel.shelters.error ? (
+              <button
+                type="button"
+                className="min-h-11 underline"
+                onClick={viewModel.shelters.reload}
+              >
+                {viewModel.shelters.status}
+              </button>
+            ) : (
+              viewModel.shelters.status
+            )}
+          </div>
+        )}
         {loaded && !loading && !error && points.length > 0 && (
           <MapLimitNotice
             sources={filters.recommendations?.length}

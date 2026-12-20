@@ -1,5 +1,6 @@
 'use client';
 
+import { PlaceSources } from '@/components/map/PlaceSources';
 import { Dialog } from '@/components/ui/Dialog';
 import { useCardHours } from '@/lib/useCardHours';
 
@@ -577,6 +578,7 @@ export function FeaturePopupCard({
               {overview}
             </button>
           )}
+          {card?.kind === 'place' && <PlaceSources card={card} category={category} preview />}
           <VisitBasics card={card} now={at} />
           <LoadState card={card} loading={loading} error={error} />
         </div>

@@ -34,7 +34,7 @@ export function transportInsight(card: FeatureDetailCard, testId: string) {
   if (card.kind !== 'place') return null;
   // 휴게소 칸은 Map 휴게소 상태 id(`transport_ref.kind="rest_area"`, Map #1604)로만 연다. 키가 없는 카드는 칸 없이 기본
   // 카드 그대로다 — 이름·좌표로 찾는 폴백은 걷었다(T-REST-AREA-REF ②, 엉뚱한 휴게소를 고르지 않는다).
-  if (!card.transport_ref) return null;
+  if (card.facility_type === 'rest_area' || !card.transport_ref) return null;
   const ref = card.transport_ref;
   if (ref.kind === 'rest_area') {
     return card.rest_area_insights_available === true

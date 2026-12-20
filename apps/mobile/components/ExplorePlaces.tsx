@@ -149,7 +149,9 @@ export function ExploreCard({ item, onClose }: { item: FeatureSummary; onClose: 
         <Button label="닫기" variant="secondary" onPress={onClose} />
       </View>
       <ScrollView contentContainerStyle={{ gap: 10 }}>
-        {item.category_label ? <Muted>{item.category_label}</Muted> : null}
+        {!info.place?.facility_type && item.category_label ? (
+          <Muted>{item.category_label}</Muted>
+        ) : null}
         {info.address && info.address !== item.name ? <Body>{info.address}</Body> : null}
         {item.coord ? (
           <View className="flex-row gap-2">

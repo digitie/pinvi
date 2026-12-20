@@ -1,3 +1,4 @@
+import { MobilitySearch } from './MobilitySearch';
 import { PlaceChips, type ExploreState } from './ExplorePlaces';
 import { AirportInsights } from './TransportInsights';
 import { MAP_APP_NAME, openMapLink } from '../lib/mapApps';
@@ -127,9 +128,17 @@ type LayerMeta = (typeof TRANSPORT_LAYER_META)[number];
 type ChipState = Pick<MobileTransportState, 'visible' | 'enabled' | 'toggle' | 'results'> & {
   zoom?: number | null;
 };
-export function TransportChips({ state, places }: { state: ChipState; places?: ExploreState }) {
+export function TransportChips({
+  state,
+  places,
+  shelters,
+}: {
+  shelters?: import('../lib/mobility').Shelters;
+  state: ChipState;
+  places?: ExploreState;
+}) {
   if (!state.visible && !places) return null;
-  const all = state.enabled.size === 0 && !places?.selected.length;
+  const all = !shelters?.active && state.enabled.size === 0 && !places?.selected.length;
   return (
     <>
       <ChipStrip>
@@ -137,6 +146,7 @@ export function TransportChips({ state, places }: { state: ChipState; places?: E
           accessibilityRole="button"
           aria-selected={all}
           onPress={() => {
+            if (shelters?.active) shelters.toggle();
             places?.setSelected([]);
             state.enabled.forEach((layer) => state.toggle(layer));
           }}
@@ -145,6 +155,22 @@ export function TransportChips({ state, places }: { state: ChipState; places?: E
           <Text className={all ? 'text-sm text-white' : 'text-sm text-body'}>전체</Text>
         </ChipButton>
         {places ? <PlaceChips state={places} /> : null}
+        {state.visible && shelters ? (
+          <ChipButton
+            accessibilityRole="button"
+            aria-selected={shelters.active}
+            onPress={() => {
+              places?.setSelected([]);
+              shelters.toggle();
+            }}
+            className={`min-h-11 justify-center rounded-full border px-4 ${shelters.active ? 'border-primary bg-primary' : 'border-hairline bg-canvas'}`}
+          >
+            <Text className={shelters.active ? 'text-sm text-white' : 'text-sm text-body'}>
+              졸음쉼터
+            </Text>
+          </ChipButton>
+        ) : null}
+        {state.visible && shelters ? <MobilitySearch /> : null}
         {state.visible &&
           TRANSPORT_LAYER_META.map((meta) => (
             <TransportChip key={meta.layer} meta={meta} state={state} />

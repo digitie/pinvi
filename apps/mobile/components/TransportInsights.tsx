@@ -1,3 +1,4 @@
+import { PlaceSources } from './PlaceSources';
 import type { AirportFlightsResponse, AirportParkingResponse } from '@pinvi/schemas';
 import type { FeatureSourceInfo } from '../lib/featureIntroduction';
 import { TransportMenus } from './RecommendedMenus';
@@ -141,6 +142,7 @@ export function PlaceTransport({ info, name }: { info: FeatureSourceInfo; name: 
   const { airport, lines, menuRef } = info;
   return (
     <>
+      {info.place ? <PlaceSources card={info.place} /> : null}
       {airport ? <AirportInsights iata={airport} /> : null}
       {lines.map((line) => (
         <StationLine

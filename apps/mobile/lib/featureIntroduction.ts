@@ -21,6 +21,7 @@ import type {
 import { apiClient } from './api';
 
 export interface FeatureSourceInfo {
+  place?: Extract<import('@pinvi/schemas').FeatureDetailCard, { kind: 'place' }> | null;
   address: string | null;
   airport: string | null;
   lines: RailStationLineRef[];
@@ -58,13 +59,14 @@ export function useFeatureSourceInfo(featureId: string | null): FeatureSourceInf
       ? ref
       : null;
   return {
+    place,
     address: place?.address_line?.trim() || null,
     airport: ref?.kind === 'airport' && place?.airport_insights_available ? ref.iata_code : null,
     lines:
       ref?.kind === 'rail_station' && place?.station_timetable_available
         ? ref.lines.filter((l) => l.timetable_supported)
         : [],
-    menuRef,
+    menuRef: place?.facility_type === 'rest_area' ? null : menuRef,
     hours: cardHours(card, fresh),
     introduction: cardIntroduction(card),
     visitGuide: cardVisitGuide(card),

@@ -1,5 +1,6 @@
 'use client';
 
+import { PlaceSources } from '@/components/map/PlaceSources';
 import { useCardHours } from '@/lib/useCardHours';
 
 import { SourceIntroduction } from '@/components/map/SourceIntroduction';
@@ -640,6 +641,7 @@ export function PlaceInfoPanel({
           <X className="h-5 w-5" aria-hidden="true" />
         </button>
       </header>
+      {featureCard?.kind === 'place' && <PlaceSources card={featureCard} />}
       <div className="mt-1 flex items-start gap-2 text-xs text-muted">
         <span className="shrink-0 rounded-full bg-surface-soft px-2 py-1 font-semibold text-ink">
           일정에 저장됨
