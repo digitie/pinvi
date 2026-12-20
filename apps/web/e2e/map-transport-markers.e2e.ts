@@ -456,3 +456,41 @@ for (const viewport of [
     await shot(page, `fuel-markers-dense-${viewport.name}`);
   });
 }
+
+test('주유소 단독 선택은 일반 장소를 가리고 전체로 돌아가면 복원한다', async ({ page }) => {
+  test.skip(process.env.PINVI_E2E_EXPECT_VWORLD_CANVAS !== '1', 'VWorld canvas 검증 환경에서 실행');
+  await mockRoutes(page, SPARSE);
+  await page.route(/.*\/features\/in-bounds(\?.*)?$/, (route) =>
+    route.fulfill({
+      json: {
+        data: {
+          items: [
+            {
+              feature_id: 'explore-library',
+              kind: 'place',
+              name: '서울도서관',
+              coord: CENTER,
+              category: '미술관/박물관',
+              category_label: '미술관/박물관',
+              marker_color: 'P-09',
+              marker_icon: 'museum',
+            },
+          ],
+          clusters: [],
+          cluster_unit: 'individual',
+          zoom: 12,
+          bbox: BBOX,
+        },
+      },
+    }),
+  );
+  await page.goto('/map');
+  const places = page.locator('.maplibregl-marker.explore-map-marker');
+  await expect(places.first()).toBeVisible();
+  await pressChip(page, 'transport-layer-toggle-fuel_station');
+  await expect(page.getByTestId('fuel-station-marker')).toHaveCount(3);
+  await expect(places).toHaveCount(0);
+  await pressChip(page, 'map-kind-chip-all');
+  await expect(places.first()).toBeVisible();
+  await expect(page.getByTestId('fuel-station-marker')).toHaveCount(0);
+});
