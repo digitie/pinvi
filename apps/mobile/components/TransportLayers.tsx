@@ -1,3 +1,5 @@
+import { AirportInsights } from './TransportInsights';
+import { MAP_APP_NAME, openMapLink } from '../lib/mapApps';
 import { ChipStrip } from './ChipStrip';
 import { cameraBbox, clamp, type MapCamera } from '../lib/cameraBbox';
 import { useEffect, useMemo, useState } from 'react';
@@ -6,11 +8,8 @@ import { useQuery } from '@tanstack/react-query';
 import { transportApi } from '@pinvi/api-client';
 import type { TransportItem, TransportLayer, TransportLayerResult } from '@pinvi/schemas';
 import {
+  buildMapLinks,
   TRANSPORT_LAYER_META,
-  formatFuelPrice,
-  fuelBrand,
-  fuelStationFacilities,
-  fuelStationPriceRows,
   paletteHex,
   parseTransportMarkerId,
   requestableTransportLayers,
@@ -19,11 +18,9 @@ import {
   transportItemTitle,
   transportLayerLabel,
   transportMarkerId,
-  restAreaFuelPriceRows,
-  type FuelPriceRow,
 } from '@pinvi/domain';
 import { apiClient } from '../lib/api';
-import { TransportMenus } from './RecommendedMenus';
+import { FuelInfo, TransportMenus } from './RecommendedMenus';
 import { Body, Card, Muted, Subheading } from './ui';
 
 const DEBOUNCE_MS = 400;
@@ -148,33 +145,6 @@ export function TransportChips({ state }: { state: ChipState }) {
   );
 }
 
-/**
- * 카드의 주유소 정보 — 웹 교통 상세와 같은 규칙(`@pinvi/domain` fuelStation): 판매 중인 유종만, `1,689원/L`,
- * 7일 넘은 값은 "오래됨", 상표 이름, 편의시설.
- */
-function fuelInfoOf(
-  item: TransportItem,
-  nowMs: number,
-): { brand: string | null; rows: FuelPriceRow[]; facilities: string[] } {
-  if (item.layer === 'fuel_station') {
-    return {
-      brand: fuelBrand(item.brand_code, item.brand_name)?.name ?? null,
-      rows: fuelStationPriceRows(item.prices, nowMs),
-      facilities: fuelStationFacilities(item),
-    };
-  }
-  // 휴게소 레이어는 지도에서 빠져(#749) 닿지 않는다. fuel_prices가 목록이 되어(Map ADR-136) 컴파일만 맞춘다.
-  const restAreaStation = item.layer === 'rest_area' ? item.fuel_prices[0] : undefined;
-  if (restAreaStation) {
-    return {
-      brand: fuelBrand(null, restAreaStation.oil_company)?.name ?? null,
-      rows: restAreaFuelPriceRows(restAreaStation, nowMs),
-      facilities: [],
-    };
-  }
-  return { brand: null, rows: [], facilities: [] };
-}
-
 function subtitleOf(item: TransportItem): string | null {
   switch (item.layer) {
     case 'highway_incident':
@@ -208,7 +178,7 @@ export function TransportItemCard({
       <View className="flex-row items-start justify-between gap-2">
         <View className="flex-1">
           <Subheading>{transportItemTitle(item)}</Subheading>
-          <Muted>{transportLayerLabel(item.layer)}</Muted>
+          <Muted>{item.layer === 'airport' ? '공항' : transportLayerLabel(item.layer)}</Muted>
         </View>
         <Pressable
           accessibilityRole="button"
@@ -220,7 +190,8 @@ export function TransportItemCard({
       </View>
       {/* 여행 지도는 화면의 절반만 차지한다. 제목과 닫기는 고정하고 긴 내용만 스크롤한다. */}
       <ScrollView contentContainerStyle={{ gap: 4 }}>
-        {subtitle ? <Body>{subtitle}</Body> : null}
+        {subtitle && subtitle !== transportItemTitle(item) ? <Body>{subtitle}</Body> : null}
+        {item.layer === 'airport' ? <AirportInsights iata={item.iata_code} /> : null}
         <FuelInfo item={item} nowMs={openedAt} />
         {freshness && state.receivedAt ? (
           <Muted>
@@ -233,44 +204,25 @@ export function TransportItemCard({
         {item.layer === 'fuel_station' || item.layer === 'rest_area' ? (
           <TransportMenus layer={item.layer} featureId={item.feature_id} />
         ) : null}
+        {item.coord ? (
+          <View className="flex-row flex-wrap gap-2">
+            {buildMapLinks(
+              { name: transportItemTitle(item), ...item.coord },
+              { appName: MAP_APP_NAME },
+            ).map((link) => (
+              <Pressable
+                key={link.provider}
+                accessibilityRole="link"
+                className="min-h-11 justify-center px-2"
+                onPress={() => void openMapLink(link)}
+              >
+                <Text className="text-sm text-primary">{link.label}</Text>
+              </Pressable>
+            ))}
+          </View>
+        ) : null}
       </ScrollView>
     </Card>
-  );
-}
-
-function FuelInfo({ item, nowMs }: { item: TransportItem; nowMs: number }) {
-  const fuel = fuelInfoOf(item, nowMs);
-  return (
-    <>
-      {/* 굵기는 weight가 아니라 정적 글꼴 family로(Body의 font-pinvi-regular 위에 weight만 얹으면 기기에서 굵지 않다). */}
-      {fuel.brand ? (
-        <Text className="text-sm font-pinvi-semibold text-ink">{fuel.brand}</Text>
-      ) : null}
-      {fuel.rows.map((row) => (
-        <View
-          key={row.key}
-          className="flex-row items-center justify-between gap-2 border-b border-hairline py-1"
-          testID={`transport-fuel-price-${row.key}`}
-          accessible
-          accessibilityLabel={`${row.label} ${formatFuelPrice(row.price)}${row.old ? ', 오래됨' : ''}`}
-        >
-          <Body>{row.label}</Body>
-          <View className="flex-row items-center gap-2">
-            {row.old ? (
-              // iOS Text는 배경을 둥글게 자르지 않는다 — View가 모양을 갖는다.
-              <View className="overflow-hidden rounded-full bg-warning-bg px-2 py-0.5">
-                <Text className="text-xs font-pinvi-semibold text-warning-text">오래됨</Text>
-              </View>
-            ) : null}
-            <Text className="text-sm font-pinvi-bold text-ink">{formatFuelPrice(row.price)}</Text>
-          </View>
-        </View>
-      ))}
-      {item.layer === 'fuel_station' && fuel.rows.length === 0 ? (
-        <Muted>등록된 유효 유가가 없습니다.</Muted>
-      ) : null}
-      {fuel.facilities.length > 0 ? <Muted>편의시설 · {fuel.facilities.join(' · ')}</Muted> : null}
-    </>
   );
 }
 

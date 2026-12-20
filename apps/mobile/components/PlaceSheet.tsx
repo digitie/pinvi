@@ -1,8 +1,14 @@
+import { AirportInsights, StationLine } from './TransportInsights';
 import { useMemo, useState, type ReactNode } from 'react';
 import { Linking, Modal, Pressable, ScrollView, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useMinuteNow } from '@pinvi/hooks';
 import {
+  hourlyForecast,
+  dailyForecast,
+  conditionLabel,
+  formatTemp,
+  kstHour,
   activeAlerts,
   introductionLayout,
   type IntroductionLayout,
@@ -37,7 +43,8 @@ import { VisitGuide } from './VisitGuide';
 import { WikipediaIntroduction } from './WikipediaIntroduction';
 import { Button, Muted } from './ui';
 
-type SectionKey = 'about' | 'wikipedia' | 'guide' | 'hours' | 'memo' | 'links' | 'maps';
+type SectionKey =
+  'forecast' | 'about' | 'wikipedia' | 'guide' | 'hours' | 'memo' | 'links' | 'maps';
 
 export interface PlaceSheetProps {
   tripId: string;
@@ -63,9 +70,8 @@ export function PlaceSheet({ tripId, poi, coord, canEdit, onClose }: PlaceSheetP
   const weather = usePoiWeather(tripId, coord ? poi.poi_id : null);
   const card = 'card' in weather ? weather.card : null;
   const { query, refresh } = usePlaceDetails(tripId, poi.poi_id);
-  const { introduction, visitGuide, wikipedia, closure, hours, menuRef } = useFeatureSourceInfo(
-    poi.feature_id,
-  );
+  const { address, airport, lines, introduction, visitGuide, wikipedia, closure, hours, menuRef } =
+    useFeatureSourceInfo(poi.feature_id);
   const details = remainingPlaceDetails(query.data ?? null, hours);
   const mapLinks = useMemo(
     () => (coord ? buildMapLinks({ name, ...coord }, { appName: MAP_APP_NAME }) : []),
@@ -100,7 +106,10 @@ export function PlaceSheet({ tripId, poi, coord, canEdit, onClose }: PlaceSheetP
     guide: Boolean(guide),
     maps: mapLinks.length > 0,
   });
-  const shownSection = openSection && sectionKeys.includes(openSection) ? openSection : null;
+  const shownSection =
+    openSection && (sectionKeys.includes(openSection) || (openSection === 'forecast' && card))
+      ? openSection
+      : null;
   const openEditor = () => {
     onClose();
     router.push(`/trips/${tripId}/poi/${poi.poi_id}`);
@@ -130,13 +139,32 @@ export function PlaceSheet({ tripId, poi, coord, canEdit, onClose }: PlaceSheetP
             onClose={onClose}
           />
           <ScrollView>
-            {menuRef ? (
-              <TransportMenus layer={menuRef.kind} featureId={menuRef.state_feature_id} />
+            <Muted>일정에 저장됨{poi.user_note?.trim() ? ' · 메모 작성됨' : ''}</Muted>
+            {address && address !== name ? (
+              <Text selectable className="text-sm text-body">
+                {address}
+              </Text>
             ) : null}
-            <SectionToggles keys={sectionKeys} open={shownSection} onToggle={setOpenSection} />
+            {airport ? <AirportInsights iata={airport} /> : null}
+            {lines.map((line) => (
+              <StationLine
+                key={line.identity_key}
+                identity={line.identity_key}
+                label={line.line_name ?? line.operator_name ?? name}
+              />
+            ))}
+            {menuRef ? (
+              <TransportMenus showFuel layer={menuRef.kind} featureId={menuRef.state_feature_id} />
+            ) : null}
+            <SectionToggles
+              keys={card ? [...sectionKeys, 'forecast'] : sectionKeys}
+              open={shownSection}
+              onToggle={setOpenSection}
+            />
             {shownSection ? (
               <View className="mt-2" testID={`place-sheet-${shownSection}`}>
                 <SectionContent
+                  card={card}
                   section={shownSection}
                   tripId={tripId}
                   poi={poi}
@@ -207,6 +235,7 @@ function AboutContent({
 }
 
 const SECTION_TITLES: Record<SectionKey, string> = {
+  forecast: '날씨·예보',
   about: '소개',
   wikipedia: '위키백과',
   guide: '이용 안내',
@@ -330,6 +359,7 @@ function SectionToggles({
 }
 
 function SectionContent({
+  card,
   section,
   tripId,
   poi,
@@ -342,6 +372,7 @@ function SectionContent({
   wikipedia,
   guide,
 }: {
+  card: FeatureWeatherCard | null;
   section: SectionKey;
   tripId: string;
   poi: TripViewPoi;
@@ -355,6 +386,8 @@ function SectionContent({
   guide: ReactNode;
 }) {
   switch (section) {
+    case 'forecast':
+      return <Forecast card={card} />;
     case 'about':
       return about;
     case 'wikipedia':
@@ -376,8 +409,10 @@ function SectionContent({
         />
       );
     case 'memo':
-      return poi.user_note ? (
-        <Text className="text-sm text-body">{poi.user_note}</Text>
+      return poi.user_note?.trim() ? (
+        <Text selectable className="text-sm text-body">
+          {poi.user_note}
+        </Text>
       ) : (
         <Muted>메모가 없습니다.</Muted>
       );
@@ -576,5 +611,36 @@ function MapLinkButton({ link }: { link: MapLink }) {
     >
       <Text className="text-sm font-semibold text-ink">{link.label}</Text>
     </Pressable>
+  );
+}
+
+function Forecast({ card }: { card: FeatureWeatherCard | null }) {
+  const now = useMinuteNow();
+  const hours = hourlyForecast(card, now, 24);
+  const days = dailyForecast(card, now, 7);
+  if (!hours.length && !days.length) return <Muted>예보가 없습니다.</Muted>;
+  return (
+    <View className="gap-2">
+      {card?.is_stale ? <Muted>오래된 정보</Muted> : null}
+      {hours.length ? (
+        <ScrollView horizontal contentContainerStyle={{ gap: 12 }}>
+          {hours.map((h) => (
+            <View key={h.at}>
+              <Muted>{kstHour(h.at)}시</Muted>
+              <Text className="text-sm text-body">
+                {conditionLabel(h.condition)} {formatTemp(h.temp)}
+              </Text>
+              <Muted>{h.pop != null ? '강수 ' + Math.round(h.pop) + '%' : '—'}</Muted>
+            </View>
+          ))}
+        </ScrollView>
+      ) : null}
+      {days.map((d) => (
+        <Text key={d.date} className="text-sm text-body">
+          {d.date} · {conditionLabel(d.condition)} {formatTemp(d.min)} / {formatTemp(d.max)}{' '}
+          {d.popMax != null ? '강수 ' + Math.round(d.popMax) + '%' : ''}
+        </Text>
+      ))}
+    </View>
   );
 }

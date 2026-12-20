@@ -724,6 +724,7 @@ describe('모바일 여행 상세 지도', () => {
       'place-sheet-about-toggle',
       'place-sheet-guide-toggle',
       'place-sheet-maps-toggle',
+      'place-sheet-forecast-toggle',
     ]);
     fireEvent.click(toggle);
     const intro = await within(sheet).findByTestId('place-sheet-introduction');
@@ -826,6 +827,7 @@ describe('모바일 장소 시트 — 위키백과 소개(ADR-082)', () => {
       'place-sheet-wikipedia-toggle',
       'place-sheet-guide-toggle',
       'place-sheet-maps-toggle',
+      'place-sheet-forecast-toggle',
     ]);
 
     // 소개 항목은 원천 소개 그대로 — 위키백과가 섞이지 않는다.
