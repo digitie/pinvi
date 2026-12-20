@@ -7,7 +7,7 @@ name: doc-fragments
 #
 # 검사기는 common `tools/fragments.py`(재사용 workflow `fragments-check.yml`)다 — 설정은
 # `docs/fragments.toml`. 2026-12-17 공용화 2단계로 옛 `scripts/assemble_fragments.py`·
-# `check_fragment_policy.py`·시험을 대체했다. common-ref는 common 1.8.1 카탈로그 커밋이다.
+# `check_fragment_policy.py`·시험을 대체했다. common-ref는 common 1.9.0 카탈로그 커밋이다.
 
 on:
   pull_request:
@@ -17,8 +17,8 @@ permissions:
 
 jobs:
   doc-fragments:
-    uses: digitie/kor-travel-common/.github/workflows/fragments-check.yml@16147592bdc30fef2ced74b69162579edeb1498e
+    uses: digitie/kor-travel-common/.github/workflows/fragments-check.yml@6bb9d09412436f67277fe1faaaff0caf5b673f43
     with:
       name: doc-fragments
-      common-ref: 16147592bdc30fef2ced74b69162579edeb1498e
+      common-ref: 6bb9d09412436f67277fe1faaaff0caf5b673f43
       config: docs/fragments.toml
