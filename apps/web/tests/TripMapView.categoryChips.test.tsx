@@ -480,7 +480,8 @@ describe('TripMapView 칩 줄 — 지도 feature 조회', () => {
 
   it('잠깐 뜨는 줄(칩 안내·조회 상태)은 맞춤 패널(상태 카드)보다 아래에 있다 — 떠도 카드를 밀지 않는다', async () => {
     h.transport.enabled = new Set(['fuel_station']);
-    await renderSettled();
+    render(<TripMapView points={[POI]} showFeatures transportLayers overlayTopLeft={search} />);
+    expect(h.requests).toHaveLength(0);
     await tap(kind('place'));
     await tap(group(RESTAURANT));
     const card = screen.getByTestId('map-layer-status');

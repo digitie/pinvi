@@ -200,8 +200,13 @@ export function MapFilterChips({
                 icon={LayoutGrid}
                 color={undefined}
                 label="전체"
-                pressed={isExploreFilterEmpty(filters)}
-                onToggle={onClear}
+                pressed={
+                  isExploreFilterEmpty(filters) && !(showTransport && transport.enabled.size)
+                }
+                onToggle={() => {
+                  if (showTransport) transport.enabled.forEach((layer) => transport.toggle(layer));
+                  onClear();
+                }}
                 testId="map-kind-chip-all"
               />
               {onRecommendations && (
@@ -374,17 +379,9 @@ export function MapChipStatusLine({
   );
 }
 
-export function MapLimitNotice({
-  truncated,
-  sources = 0,
-  count = 0,
-}: {
-  truncated: boolean;
-  sources?: number;
-  count?: number;
-}) {
+export function MapLimitNotice({ sources = 0, count = 0 }: { sources?: number; count?: number }) {
   const hasCount = sources > 0 && count > 0;
-  if (!truncated && !hasCount) return null;
+  if (!hasCount) return null;
   return (
     <p
       data-map-overlay
@@ -392,14 +389,7 @@ export function MapLimitNotice({
       data-testid="map-result-summary"
       className="mt-2 self-start rounded-sm bg-surface-soft px-2 py-1 text-xs text-body shadow-card max-sm:mr-12"
     >
-      {hasCount && (
-        <span>
-          추천 {sources}종 · {count.toLocaleString('ko-KR')}건 표시
-        </span>
-      )}
-      {truncated && (
-        <span className="block">일부 장소만 표시됩니다. 지도를 확대하거나 분류를 좁혀 보세요.</span>
-      )}
+      추천 {sources}종 · {count.toLocaleString('ko-KR')}건 표시
     </p>
   );
 }

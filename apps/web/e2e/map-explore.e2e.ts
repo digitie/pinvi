@@ -369,11 +369,12 @@ test('탐색 지도 선택 popup은 왼쪽 위 분류 칩 줄을 덮지 않는�
   const before = await toggle.getAttribute('aria-pressed');
   await toggle.click();
   await expect(toggle).toHaveAttribute('aria-pressed', before === 'true' ? 'false' : 'true');
-  // popup은 그대로 열려 있다(지도만 옮겼다).
-  await expect(page.getByTestId('feature-map-popup')).toBeVisible();
-  // 칩으로 그 장소(kind=place)가 걸러지면 열린 popup도 닫힌다 — 지도에 없는 장소의 말풍선이 남지 않게.
-  await page.getByTestId('map-kind-chip-event').click();
+  const markers = page.locator('.maplibregl-marker.explore-map-marker');
   await expect(page.getByTestId('feature-map-popup')).toHaveCount(0);
+  await expect(markers).toHaveCount(0);
+  await page.getByTestId('map-kind-chip-all').click();
+  await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+  await expect(markers.first()).toBeVisible();
 });
 
 // 소유자 요청 2026-11-29 "상부 검색창과 분류 선택 ux" — 분류 칩은 in-bounds `kinds`를 바꿔 다시 불러온다(서버

@@ -54,6 +54,7 @@ import {
 } from '@/lib/exploreMapPoints';
 import {
   exploreFilterQueryKey,
+  isExploreFilterEmpty,
   explorePointMatchesQuery,
   type ExploreCategoryGroup,
   type ExploreFilterQuery,
@@ -207,7 +208,7 @@ function useFeatureMapViewModel({
     Map<string, ViewportCacheEntry<WeatherMarkersInBoundsResponse>>
   >(new Map());
 
-  const [points, setPoints] = useState<MapPoint[]>([]);
+  const [viewportPoints, setPoints] = useState<MapPoint[]>([]);
   const [weatherPoints, setWeatherPoints] = useState<WeatherMapPoint[]>([]);
   const [selectedWeatherMarker, setSelectedWeatherMarker] = useState<WeatherMapPoint | null>(null);
   const [loading, setLoading] = useState(false);
@@ -273,7 +274,13 @@ function useFeatureMapViewModel({
     selectRecommendations,
     clear: clearChips,
   } = useExploreFilterChips();
-  const [truncated, setTruncated] = useState(false);
+
+  const transportOnly =
+    transport.visible && transport.enabled.size > 0 && isExploreFilterEmpty(filters);
+  const points = transportOnly ? [] : viewportPoints;
+  useEffect(() => {
+    if (transportOnly) setSelected((current) => (current?.source === 'layer' ? null : current));
+  }, [transportOnly]);
 
   const fetchInBounds = useCallback(
     async (map: MapLibreMap) => {
@@ -293,7 +300,6 @@ function useFeatureMapViewModel({
       if (cached) {
         const cachedPoints = toExplorePoints(cached);
         setPoints(cachedPoints);
-        setTruncated(!!cached.truncated);
         settleClusterZoom(shownPlaceCount(cachedPoints), zoomToken);
         setError(null);
         setLoading(false);
@@ -320,7 +326,6 @@ function useFeatureMapViewModel({
         rememberViewport(viewportCache.current, cacheKey, data);
         const nextPoints = toExplorePoints(data);
         setPoints(nextPoints);
-        setTruncated(!!data.truncated);
         settleClusterZoom(shownPlaceCount(nextPoints), zoomToken);
         setError(null);
         setViewportSource('network');
@@ -469,7 +474,6 @@ function useFeatureMapViewModel({
   const handleFilterQueryChange = useCallback(
     (query: ExploreFilterQuery | null) => {
       if (query == null) return;
-      setTruncated(false);
       setPoints([]);
       // 칩으로 걸러진 **지도 마커에서 고른** 장소의 popup은 닫는다 — 지도에 없는 장소의 말풍선이 남지 않게. 검색으로
       // 고른 장소는 칩(지도 레이어 필터)과 상관없으므로 남긴다. '전체'로 바꾼 경우는 닫는 근거가 아니다.
@@ -779,7 +783,6 @@ function useFeatureMapViewModel({
     selectRecommendations,
     handleFilterQueryChange,
     savedRecommendations,
-    truncated,
     chipStatus,
   };
 }
@@ -1076,7 +1079,6 @@ function FeatureMapViewView0Part0({ viewModel }: { viewModel: FeatureMapViewView
     selectRecommendations,
     handleFilterQueryChange,
     savedRecommendations,
-    truncated,
     chipStatus,
   } = viewModel;
   // 칩 줄 아래 상태·교통 카드는 모바일에서 오른쪽 확대/축소 버튼 열(칩 줄 아래로 내려온다)을 비운다.
@@ -1114,7 +1116,6 @@ function FeatureMapViewView0Part0({ viewModel }: { viewModel: FeatureMapViewView
         />
         {loaded && !loading && !error && points.length > 0 && (
           <MapLimitNotice
-            truncated={truncated}
             sources={filters.recommendations?.length}
             count={filters.recommendations?.length ? shownPlaceCount(points) : 0}
           />

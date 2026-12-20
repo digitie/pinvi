@@ -347,7 +347,6 @@ function useTripMapViewModel({
     selectRecommendations,
     clear: clearChips,
   } = useExploreFilterChips();
-  const [truncated, setTruncated] = useState(false);
   // 새 선택의 조회가 끝난 뒤에만 추천 건수를 표시한다.
   const [featuresSettled, setFeaturesSettled] = useState(false);
   // 지도 feature 조회 상태(칩 줄 아래 한 줄) — 탐색 지도의 불러오는 중·오류 줄과 같은 모양.
@@ -394,7 +393,6 @@ function useTripMapViewModel({
         );
         if (requestId !== latestFeatureRequestRef.current) return;
         setFeatures(data.items);
-        setTruncated(!!data.truncated);
         setFeatureClusters(data.clusters);
         // 확대 뒤 알림의 "N곳" — 이 화면에 실제로 그리는 것: 지도 장소(좌표 있고 일정에 넣지 않은 것) + 칩으로 고른 때만 그리는
         // 서버 묶음의 장소 수 + 화면 안 일정 장소.
@@ -420,7 +418,6 @@ function useTripMapViewModel({
         setFeaturesSettled(false);
         // 지도 feature layer는 보조 정보라 실패해도 여행 지도 자체를 막지 않는다 — 비우고 한 줄로 알린다.
         setFeatures([]);
-        setTruncated(false);
         setFeatureClusters([]);
         setFeaturesError(
           err instanceof ApiError ? err.message : '지도 장소를 불러오지 못했습니다.',
@@ -434,25 +431,27 @@ function useTripMapViewModel({
     [cancelClusterZoom, clusterZoomToken, filterQueryRef, settleClusterZoom],
   );
 
+  const includeFeatures =
+    showFeatures &&
+    !(transport.visible && transport.enabled.size > 0 && isExploreFilterEmpty(filters));
   const scheduleFeatureFetch = useCallback(
     (map: MapLibreMap) => {
-      if (!showFeatures) return;
+      if (!includeFeatures) return;
       if (featureDebounceRef.current) clearTimeout(featureDebounceRef.current);
       featureDebounceRef.current = setTimeout(
         () => void fetchFeaturesInBounds(map),
         FEATURE_DEBOUNCE_MS,
       );
     },
-    [fetchFeaturesInBounds, showFeatures],
+    [fetchFeaturesInBounds, includeFeatures],
   );
 
-  // showFeatures가 꺼지면 feature 상태를 리셋한다.
-  const [prevShowFeatures, setPrevShowFeatures] = useState(showFeatures);
-  if (showFeatures !== prevShowFeatures) {
-    setPrevShowFeatures(showFeatures);
-    if (!showFeatures) {
+  // includeFeatures가 꺼지면 feature 상태를 리셋한다.
+  const [prevShowFeatures, setPrevShowFeatures] = useState(includeFeatures);
+  if (includeFeatures !== prevShowFeatures) {
+    setPrevShowFeatures(includeFeatures);
+    if (!includeFeatures) {
       setFeatures([]);
-      setTruncated(false);
       setFeatureClusters([]);
       setFeaturesSettled(false);
       setFeaturesLoading(false);
@@ -463,11 +462,11 @@ function useTripMapViewModel({
 
   // ref(진행 중인 요청 취소)는 render 중에 접근할 수 없으므로 effect로 유지한다.
   useEffect(() => {
-    if (!showFeatures) {
+    if (!includeFeatures) {
       featureAbortRef.current?.abort();
       lastFeatureKeyRef.current = null;
     }
-  }, [showFeatures]);
+  }, [includeFeatures]);
 
   useEffect(() => {
     return () => {
@@ -665,7 +664,6 @@ function useTripMapViewModel({
   const handleFilterQueryChange = useCallback(
     (query: ExploreFilterQuery | null) => {
       if (query == null) return;
-      setTruncated(false);
       const matches = (feature: FeatureSummary) =>
         explorePointMatchesQuery({ featureKind: feature.kind, category: feature.category }, query);
       // 여행 지도의 feature popup은 늘 지도 마커에서 고른 것이다 — 새 선택에 맞지 않으면 닫는다('전체'는 닫는 근거가
@@ -679,17 +677,17 @@ function useTripMapViewModel({
       // 디바운스 없이 바로 다시 조회한다 — 칩은 한 번 누르는 동작이다. 대기 중인 화면 이동 조회는 같은 값을 다시
       // 부르므로 거둔다.
       const map = mapRef.current;
-      if (!map || !showFeatures) return;
+      if (!map || !includeFeatures) return;
       if (featureDebounceRef.current) clearTimeout(featureDebounceRef.current);
       void fetchFeaturesInBounds(map);
     },
-    [fetchFeaturesInBounds, showFeatures, setSelectedFeature],
+    [fetchFeaturesInBounds, includeFeatures, setSelectedFeature],
   );
   /** 오류 줄의 "다시 불러오기" — 같은 범위라도 다시 부른다. */
   const retryFeatures = useCallback(() => {
     const map = mapRef.current;
-    if (map && showFeatures) void fetchFeaturesInBounds(map, true);
-  }, [fetchFeaturesInBounds, showFeatures]);
+    if (map && includeFeatures) void fetchFeaturesInBounds(map, true);
+  }, [fetchFeaturesInBounds, includeFeatures]);
   useRestoreRecommendations(restoreRecommendations, handleFilterQueryChange, showFeatures);
   const toggleKindFilter = useCallback(
     (kind: ExploreKindFilter) => handleFilterQueryChange(toggleKind(kind)),
@@ -969,7 +967,6 @@ function useTripMapViewModel({
     selectRecommendations,
     handleFilterQueryChange,
     savedRecommendations,
-    truncated,
     chipStatus,
     featuresSettled,
     featuresLoading,
@@ -1602,7 +1599,6 @@ function TripRecommendationCount({ viewModel }: { viewModel: TripMapViewView0Mod
     featuresSettled,
     featuresLoading,
     featuresError,
-    truncated,
     filters,
     featurePoints,
     featureClusterPoints,
@@ -1611,7 +1607,6 @@ function TripRecommendationCount({ viewModel }: { viewModel: TripMapViewView0Mod
   if (!featurePoints.length && !featureClusterPoints.length) return null;
   return (
     <MapLimitNotice
-      truncated={truncated}
       sources={filters.recommendations?.length}
       count={
         filters.recommendations?.length
