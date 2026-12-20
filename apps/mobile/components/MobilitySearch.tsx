@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Modal, ScrollView, View, Text } from 'react-native';
+import { Modal, FlatList, View, Text } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { searches, useSearch, resultRows, stamp, type Search } from '../lib/mobility';
 import { ChipButton } from './ChipStrip';
@@ -30,7 +30,7 @@ export function MobilitySearch() {
   );
 }
 export function SearchResults() {
-  const { draft, edit, dataset, change, page, search, offset, move, reload } = useSearch();
+  const { draft, edit, dataset, change, page, search, notice, offset, move, reload } = useSearch();
   return (
     <>
       <View className="my-2 flex-row flex-wrap gap-1">
@@ -55,31 +55,47 @@ export function SearchResults() {
         </View>
         <Button label="검색" onPress={search} />
       </View>
+      {notice ? (
+        <Text accessibilityLiveRegion="polite" className="text-body">
+          {notice}
+        </Text>
+      ) : null}
       {page === undefined ? (
         <Muted>불러오는 중…</Muted>
       ) : page === null ? (
         <Button label="정보를 불러오지 못했습니다. 다시 시도" onPress={reload} />
       ) : (
-        <ScrollView key={dataset + offset}>
-          <Muted>
-            수집 {stamp(page.collected_at)} · {offset / 20 + 1}쪽
-          </Muted>
-          {!page.items.length ? <Body>검색 결과가 없습니다.</Body> : null}
-          {resultRows(page).map((row) => (
-            <View className="gap-1 border-b border-hairline py-3" key={row.id}>
-              <Subheading>{row.name}</Subheading>
-              {row.address ? <Muted>{row.address}</Muted> : null}
-              {row.facts.map((line, i) => (
-                <Body key={i}>{line}</Body>
-              ))}
+        <FlatList
+          key={dataset + offset}
+          data={resultRows(page)}
+          keyExtractor={(row) => row.id}
+          ListHeaderComponent={
+            <Muted>
+              수집 {stamp(page.collected_at)} · {offset / 20 + 1}쪽
+            </Muted>
+          }
+          ListEmptyComponent={<Body>검색 결과가 없습니다.</Body>}
+          renderItem={renderResult}
+          ListFooterComponent={
+            <View className="flex-row justify-between">
+              {offset > 0 ? <Button label="이전" onPress={() => move(offset - 20)} /> : null}
+              {page.has_more ? <Button label="다음" onPress={() => move(offset + 20)} /> : null}
             </View>
-          ))}
-          <View className="flex-row justify-between">
-            {offset > 0 ? <Button label="이전" onPress={() => move(offset - 20)} /> : null}
-            {page.has_more ? <Button label="다음" onPress={() => move(offset + 20)} /> : null}
-          </View>
-        </ScrollView>
+          }
+        />
       )}
     </>
+  );
+}
+
+function renderResult({ item: row }: { item: ReturnType<typeof resultRows>[number] }) {
+  return (
+    <View className="gap-1 border-b border-hairline py-3">
+      <Subheading>{row.name}</Subheading>
+      {row.address ? <Muted>{row.address}</Muted> : null}
+      {[...new Set(row.facts)].map((line) => (
+        <Body key={line}>{line}</Body>
+      ))}
+    </View>
   );
 }

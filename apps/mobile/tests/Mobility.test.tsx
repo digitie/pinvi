@@ -1,7 +1,7 @@
-import { render, screen } from '@testing-library/react';
+import { act, renderHook, waitFor, render, screen } from '@testing-library/react';
 import { it, expect, vi } from 'vitest';
 import { PlaceSources } from '../components/PlaceSources';
-import { inBounds, parkingFacts, resultRows, type Place } from '../lib/mobility';
+import { useSearch, inBounds, parkingFacts, resultRows, type Place } from '../lib/mobility';
 import type { Parking, MobilityPage } from '@pinvi/schemas';
 
 const request = vi.hoisted(() => vi.fn());
@@ -84,4 +84,37 @@ it('충전소와 충전기별 출력·상태·갱신 시각을 구분한다', ()
     '사용 가능 0 / 1기 · 최대 100 kW',
     '01번 · 100 kW · 상태 충전 중 · 갱신 2026-01-02 10:11:12',
   ]);
+});
+
+it.each(['next', 'poll'])('수집 시점 변경 시 첫 쪽으로 돌아가 알린다 (%s)', async (trigger) => {
+  const first = { dataset: 'parking-live', items: [lot], collected_at: 'a', has_more: true };
+  const refreshed = { ...first, collected_at: 'b' };
+  request
+    .mockReset()
+    .mockResolvedValueOnce({ ...first, dataset: 'parking' })
+    .mockResolvedValueOnce(first);
+  if (trigger === 'poll') request.mockResolvedValueOnce(first);
+  request.mockResolvedValue(refreshed);
+  const { result, unmount } = renderHook(() => useSearch());
+  try {
+    await waitFor(() => expect(result.current.page?.dataset).toBe('parking'));
+    act(() => result.current.change('parking-live'));
+    await waitFor(() => expect(result.current.page).toBe(first));
+    vi.useFakeTimers();
+    await act(async () => result.current.move(20));
+    if (trigger === 'poll') {
+      expect(result.current.offset).toBe(20);
+      expect(result.current.page).toBe(first);
+      await act(async () => vi.advanceTimersByTimeAsync(60000));
+    }
+    expect(result.current.offset).toBe(0);
+    expect(result.current.notice).toBeTruthy();
+    expect(result.current.page).toBe(refreshed);
+    expect(request.mock.calls.at(-1)?.[0]).toContain('offset=0');
+    await act(async () => result.current.search());
+    expect(result.current.notice).toBeFalsy();
+  } finally {
+    unmount();
+    vi.useRealTimers();
+  }
 });

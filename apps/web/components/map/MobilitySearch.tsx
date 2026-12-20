@@ -23,7 +23,7 @@ export function MobilitySearch() {
   );
 }
 export function SearchResults() {
-  const { draft, edit, dataset, change, page, search, offset, move, reload } = useSearch();
+  const { draft, edit, dataset, change, page, search, notice, offset, move, reload } = useSearch();
   return (
     <div className="space-y-3 text-sm text-body">
       <div className="flex flex-wrap gap-1">
@@ -54,8 +54,11 @@ export function SearchResults() {
           value={draft}
           onChange={(e) => edit(e.target.value)}
         />
-        <button className="min-h-11 rounded-lg bg-ink px-4 text-canvas">검색</button>
+        <button type="submit" className="min-h-11 rounded-lg bg-ink px-4 text-canvas">
+          검색
+        </button>
       </form>
+      {notice && <p role="status">{notice}</p>}
       {page === undefined ? (
         <p role="status">불러오는 중…</p>
       ) : page === null ? (
@@ -73,8 +76,8 @@ export function SearchResults() {
               <article className="space-y-1 py-3" key={row.id}>
                 <h3 className="font-semibold text-ink">{row.name}</h3>
                 {row.address && <p className="text-xs text-muted">{row.address}</p>}
-                {row.facts.map((line, i) => (
-                  <p key={i}>{line}</p>
+                {[...new Set(row.facts)].map((line) => (
+                  <p key={line}>{line}</p>
                 ))}
               </article>
             ))}
