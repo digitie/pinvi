@@ -155,21 +155,7 @@ export function TransportChips({
           <Text className={all ? 'text-sm text-white' : 'text-sm text-body'}>전체</Text>
         </ChipButton>
         {places ? <PlaceChips state={places} /> : null}
-        {state.visible && shelters ? (
-          <ChipButton
-            accessibilityRole="button"
-            aria-selected={shelters.active}
-            onPress={() => {
-              places?.setSelected([]);
-              shelters.toggle();
-            }}
-            className={`min-h-11 justify-center rounded-full border px-4 ${shelters.active ? 'border-primary bg-primary' : 'border-hairline bg-canvas'}`}
-          >
-            <Text className={shelters.active ? 'text-sm text-white' : 'text-sm text-body'}>
-              졸음쉼터
-            </Text>
-          </ChipButton>
-        ) : null}
+        {state.visible && shelters ? <ShelterChip shelters={shelters} places={places} /> : null}
         {state.visible && shelters ? <MobilitySearch /> : null}
         {state.visible &&
           TRANSPORT_LAYER_META.map((meta) => (
@@ -284,6 +270,28 @@ function TransportChip({ meta, state }: { meta: LayerMeta; state: ChipState }) {
         {meta.label}
         {hint}
       </Text>
+    </ChipButton>
+  );
+}
+
+function ShelterChip({
+  shelters,
+  places,
+}: {
+  shelters: import('../lib/mobility').Shelters;
+  places: ExploreState | undefined;
+}) {
+  return (
+    <ChipButton
+      accessibilityRole="button"
+      aria-selected={shelters.active}
+      onPress={() => {
+        places?.setSelected([]);
+        shelters.toggle();
+      }}
+      className={`min-h-11 justify-center rounded-full border px-4 ${shelters.active ? 'border-primary bg-primary' : 'border-hairline bg-canvas'}`}
+    >
+      <Text className={shelters.active ? 'text-sm text-white' : 'text-sm text-body'}>졸음쉼터</Text>
     </ChipButton>
   );
 }

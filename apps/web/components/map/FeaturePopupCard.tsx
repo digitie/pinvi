@@ -1,6 +1,6 @@
 'use client';
 
-import { facility } from '@/lib/mobility';
+import { featureCategory } from '@/lib/mobility';
 import { PlaceSources } from '@/components/map/PlaceSources';
 import { Dialog } from '@/components/ui/Dialog';
 import { useCardHours } from '@/lib/useCardHours';
@@ -499,8 +499,7 @@ export function FeaturePopupCard({
   const { thumbnail, overview, attribution } = featurePopupMedia(card, failedImages);
 
   const title = savedTitle || card?.name || name;
-  const category =
-    (card?.kind === 'place' && facility(card)) || card?.category_label || categoryLabel;
+  const category = featureCategory(card) || categoryLabel;
   const imageFailed = () => {
     if (thumbnail) setFailedImages((prev) => new Set(prev).add(thumbnail.image.url));
   };
@@ -545,16 +544,7 @@ export function FeaturePopupCard({
           </button>
         </div>
         <div className="pinvi-preview-body">
-          {savedTitle && (
-            <div className="mb-1.5 flex items-start gap-2 text-xs">
-              <span className="shrink-0 rounded-full bg-surface-soft px-2 py-1 font-semibold text-ink">
-                일정에 저장됨
-              </span>
-              {savedNote?.trim() && (
-                <p className="line-clamp-2 break-words py-1">메모 · {savedNote.trim()}</p>
-              )}
-            </div>
-          )}
+          {savedTitle && <SavedNote note={savedNote} />}
           {extraLine && (
             <p className="truncate text-muted" data-testid={`${testId}-route-summary`}>
               {extraLine}
@@ -594,6 +584,17 @@ export function FeaturePopupCard({
           />
         </div>
       </div>
+    </div>
+  );
+}
+
+function SavedNote({ note }: { note: string | null | undefined }) {
+  return (
+    <div className="mb-1.5 flex items-start gap-2 text-xs">
+      <span className="shrink-0 rounded-full bg-surface-soft px-2 py-1 font-semibold text-ink">
+        일정에 저장됨
+      </span>
+      {note?.trim() && <p className="line-clamp-2 break-words py-1">메모 · {note.trim()}</p>}
     </div>
   );
 }

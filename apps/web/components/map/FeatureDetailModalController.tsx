@@ -1,6 +1,6 @@
 'use client';
 
-import { facility } from '@/lib/mobility';
+import { featureCategory } from '@/lib/mobility';
 import { MapLinkButton } from './MapLinkButton';
 import { buildMapLinks } from '@/lib/mapLinks';
 import { useFeatureWeather } from '@/lib/useFeatureWeather';
@@ -45,12 +45,9 @@ export function FeatureDetailModalController({
   const { card, loading, error } = useFeatureDetailCard(featureId, providers);
   const enrichmentRequested = providers.length > 0;
 
-  const category = (card?.kind === 'place' && facility(card)) || card?.category_label;
+  const category = featureCategory(card);
   const title = card?.name || fallbackTitle || '장소';
-  const loadedWeather = useFeatureWeather(
-    previewWeather === undefined && card?.kind === 'place' ? featureId : null,
-  );
-  const weather = previewWeather === undefined ? loadedWeather : previewWeather;
+  const weather = useDetailWeather(featureId, card, previewWeather);
   const links = card?.coord ? buildMapLinks({ name: title, ...card.coord }) : [];
   return (
     <FeatureDetailModal
@@ -87,4 +84,15 @@ export function FeatureDetailModalController({
       )}
     </FeatureDetailModal>
   );
+}
+
+function useDetailWeather(
+  featureId: string | null,
+  card: ReturnType<typeof useFeatureDetailCard>['card'],
+  previewWeather: FeatureWeatherCard | null | undefined,
+) {
+  const loadedWeather = useFeatureWeather(
+    previewWeather === undefined && card?.kind === 'place' ? featureId : null,
+  );
+  return previewWeather === undefined ? loadedWeather : previewWeather;
 }

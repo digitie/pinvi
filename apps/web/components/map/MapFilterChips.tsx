@@ -165,7 +165,6 @@ export function MapFilterChips({
   categories = true,
   className = '',
 }: MapFilterChipsProps) {
-  const [draft, setDraft] = useState<readonly Recommendation[] | null>(null);
   const onToggleKind: MapFilterChipsProps['onToggleKind'] = (value) => {
     if (shelters?.active) shelters.toggle();
     toggleKind(value);
@@ -176,7 +175,7 @@ export function MapFilterChips({
   };
   const showTransport = transport?.visible === true;
   const scrollerRef = useRef<HTMLDivElement | null>(null);
-  const drag = useRef<{ id: number; x: number; left: number; moved: boolean } | null>(null);
+  const dragHandlers = useChipDrag();
   const cue = useScrollCue(scrollerRef);
   const includedDescriptionId = useId();
   const included = isCategoryGroupIncluded(filters);
@@ -198,42 +197,7 @@ export function MapFilterChips({
     >
       <div
         ref={scrollerRef}
-        onPointerDown={(event) => {
-          drag.current = null;
-          // 터치는 브라우저의 관성 스크롤과 탭 판정에 맡긴다.
-          if (
-            !event.isPrimary ||
-            event.button !== 0 ||
-            event.pointerType === 'touch' ||
-            !event.currentTarget.contains(event.target as Node)
-          )
-            return;
-          drag.current = {
-            id: event.pointerId,
-            x: event.clientX,
-            left: event.currentTarget.scrollLeft,
-            moved: false,
-          };
-        }}
-        onPointerMove={(event) => {
-          const start = drag.current;
-          if (!start || start.id !== event.pointerId || !(event.buttons & 1)) return;
-          const delta = start.x - event.clientX;
-          if (!start.moved && Math.abs(delta) < 6) return;
-          if (!start.moved) event.currentTarget.setPointerCapture(start.id);
-          start.moved = true;
-          event.currentTarget.scrollLeft = start.left + delta;
-        }}
-        onPointerCancel={() => {
-          drag.current = null;
-        }}
-        onClickCapture={(event) => {
-          if (drag.current?.moved && event.detail > 0) {
-            event.preventDefault();
-            event.stopPropagation();
-          }
-          drag.current = null;
-        }}
+        {...dragHandlers}
         className="pointer-events-auto -my-1 flex touch-pan-x select-none scroll-px-2 gap-2 overflow-x-auto overscroll-x-contain px-2 py-1 [scrollbar-width:none] sm:scroll-px-1 sm:px-1"
         style={edgeMask(cue.start, cue.end)}
         data-map-overlay=""
@@ -261,77 +225,12 @@ export function MapFilterChips({
                 testId="map-kind-chip-all"
               />
               {onRecommendations && (
-                <>
-                  <FilterChip
-                    icon={Compass}
-                    color={undefined}
-                    label={
-                      filters.recommendations?.length
-                        ? '추천여행지 ' + filters.recommendations.length
-                        : '추천여행지'
-                    }
-                    pressed={!!filters.recommendations?.length}
-                    testId="map-recommendations"
-                    onToggle={() => setDraft(filters.recommendations ?? savedRecommendations ?? [])}
-                  />
-                  {draft && (
-                    <FeatureDetailModal
-                      open
-                      title="추천여행지"
-                      onClose={() => setDraft(null)}
-                      testId="map-recommendation-picker"
-                    >
-                      <p className="text-sm text-muted">
-                        여러 항목을 함께 고르고 음식점 등으로 좁혀 보세요. 공개된 장소만 표시됩니다.
-                        전체로 돌아가도 선택은 계정에 남습니다.
-                      </p>
-                      <div className="my-3 divide-y divide-hairline">
-                        {RECOMMENDATIONS.map(({ id, label, description }) => (
-                          <label key={id} className="flex cursor-pointer items-center gap-3 py-4">
-                            <input
-                              type="checkbox"
-                              className="size-5 accent-primary"
-                              checked={draft.includes(id)}
-                              onChange={() =>
-                                setDraft(
-                                  draft.includes(id)
-                                    ? draft.filter((k) => k !== id)
-                                    : [...draft, id],
-                                )
-                              }
-                            />
-                            <span className="text-base font-semibold text-ink">
-                              {label}
-                              <span className="mt-1 block text-sm font-normal text-muted">
-                                {description}
-                              </span>
-                            </span>
-                          </label>
-                        ))}
-                      </div>
-                      <div className="flex gap-3">
-                        <button
-                          type="button"
-                          className="focus-ring min-h-11 px-3 text-sm"
-                          onClick={() => setDraft([])}
-                        >
-                          초기화
-                        </button>
-                        <button
-                          type="button"
-                          className="focus-ring min-h-11 flex-1 rounded-lg bg-primary font-semibold text-on-primary"
-                          onClick={() => {
-                            if (shelters?.active) shelters.toggle();
-                            onRecommendations(recommendationIds(draft));
-                            setDraft(null);
-                          }}
-                        >
-                          {draft.length ? '지도에 적용' : '선택 지우기'}
-                        </button>
-                      </div>
-                    </FeatureDetailModal>
-                  )}
-                </>
+                <RecommendationPicker
+                  filters={filters}
+                  savedRecommendations={savedRecommendations}
+                  onRecommendations={onRecommendations}
+                  shelters={shelters}
+                />
               )}
               {kindChip(EXPLORE_KIND_FILTERS[0])}
               {/* 장소의 자식 — 구분선과 들여쓰기로 부모·자식 관계를 보인다. */}
@@ -457,5 +356,131 @@ export function MapLimitNotice({ sources = 0, count = 0 }: { sources?: number; c
     >
       추천 {sources}종 · {count.toLocaleString('ko-KR')}건 표시
     </p>
+  );
+}
+
+function useChipDrag(): React.DOMAttributes<HTMLDivElement> {
+  const drag = useRef<{ id: number; x: number; left: number; moved: boolean } | null>(null);
+  return {
+    onPointerDown: (event) => {
+      drag.current = null;
+      // 터치는 브라우저의 관성 스크롤과 탭 판정에 맡긴다.
+      if (
+        !event.isPrimary ||
+        event.button !== 0 ||
+        event.pointerType === 'touch' ||
+        !event.currentTarget.contains(event.target as Node)
+      )
+        return;
+      drag.current = {
+        id: event.pointerId,
+        x: event.clientX,
+        left: event.currentTarget.scrollLeft,
+        moved: false,
+      };
+    },
+    onPointerMove: (event) => {
+      const start = drag.current;
+      if (!start || start.id !== event.pointerId || !(event.buttons & 1)) return;
+      const delta = start.x - event.clientX;
+      if (!start.moved && Math.abs(delta) < 6) return;
+      if (!start.moved) event.currentTarget.setPointerCapture(start.id);
+      start.moved = true;
+      event.currentTarget.scrollLeft = start.left + delta;
+    },
+    onPointerCancel: () => {
+      drag.current = null;
+    },
+    onClickCapture: (event) => {
+      if (drag.current?.moved && event.detail > 0) {
+        event.preventDefault();
+        event.stopPropagation();
+      }
+      drag.current = null;
+    },
+    onKeyDownCapture: (event) => {
+      if (event.key === 'Enter' || event.key === ' ') drag.current = null;
+    },
+  };
+}
+
+function RecommendationPicker({
+  filters,
+  savedRecommendations,
+  onRecommendations,
+  shelters,
+}: {
+  filters: ExploreFilterState;
+  savedRecommendations: MapFilterChipsProps['savedRecommendations'];
+  onRecommendations: NonNullable<MapFilterChipsProps['onRecommendations']>;
+  shelters: MapFilterChipsProps['shelters'];
+}) {
+  const [draft, setDraft] = useState<readonly Recommendation[] | null>(null);
+  return (
+    <>
+      <FilterChip
+        icon={Compass}
+        color={undefined}
+        label={
+          filters.recommendations?.length
+            ? '추천여행지 ' + filters.recommendations.length
+            : '추천여행지'
+        }
+        pressed={!!filters.recommendations?.length}
+        testId="map-recommendations"
+        onToggle={() => setDraft(filters.recommendations ?? savedRecommendations ?? [])}
+      />
+      {draft && (
+        <FeatureDetailModal
+          open
+          title="추천여행지"
+          onClose={() => setDraft(null)}
+          testId="map-recommendation-picker"
+        >
+          <p className="text-sm text-muted">
+            여러 항목을 함께 고르고 음식점 등으로 좁혀 보세요. 공개된 장소만 표시됩니다. 전체로
+            돌아가도 선택은 계정에 남습니다.
+          </p>
+          <div className="my-3 divide-y divide-hairline">
+            {RECOMMENDATIONS.map(({ id, label, description }) => (
+              <label key={id} className="flex cursor-pointer items-center gap-3 py-4">
+                <input
+                  type="checkbox"
+                  className="size-5 accent-primary"
+                  checked={draft.includes(id)}
+                  onChange={() =>
+                    setDraft(draft.includes(id) ? draft.filter((k) => k !== id) : [...draft, id])
+                  }
+                />
+                <span className="text-base font-semibold text-ink">
+                  {label}
+                  <span className="mt-1 block text-sm font-normal text-muted">{description}</span>
+                </span>
+              </label>
+            ))}
+          </div>
+          <div className="flex gap-3">
+            <button
+              type="button"
+              className="focus-ring min-h-11 px-3 text-sm"
+              onClick={() => setDraft([])}
+            >
+              초기화
+            </button>
+            <button
+              type="button"
+              className="focus-ring min-h-11 flex-1 rounded-lg bg-primary font-semibold text-on-primary"
+              onClick={() => {
+                if (shelters?.active) shelters.toggle();
+                onRecommendations(recommendationIds(draft));
+                setDraft(null);
+              }}
+            >
+              {draft.length ? '지도에 적용' : '선택 지우기'}
+            </button>
+          </div>
+        </FeatureDetailModal>
+      )}
+    </>
   );
 }

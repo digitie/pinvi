@@ -238,24 +238,7 @@ export default function MapScreen() {
 
         {/* 오버레이 컨트롤 */}
         <View className="absolute bottom-5 left-5 right-5 max-h-[90%] gap-2">
-          {shelters.status ? (
-            <ShelterCard>
-              {shelters.error ? (
-                <Button label={shelters.status} onPress={shelters.reload} />
-              ) : (
-                <Muted>{shelters.status}</Muted>
-              )}
-            </ShelterCard>
-          ) : null}
-          {shelters.selected ? (
-            <ShelterCard>
-              <ShelterName>{shelters.selected.name}</ShelterName>
-              {shelters.details.map((line) => (
-                <ShelterLine key={line}>{line}</ShelterLine>
-              ))}
-              <Button label="닫기" onPress={() => shelters.select(null)} />
-            </ShelterCard>
-          ) : null}
+          <ShelterOverlay shelters={shelters} />
           <ExploreSelection places={places} />
           {selectedTransport ? (
             <TransportItemCard
@@ -456,4 +439,29 @@ function exploreMarkers(
         ]
       : []),
   ];
+}
+
+function ShelterOverlay({ shelters }: { shelters: ReturnType<typeof useShelters> }) {
+  return (
+    <>
+      {shelters.status ? (
+        <ShelterCard>
+          {shelters.error ? (
+            <Button label={shelters.status} onPress={shelters.reload} />
+          ) : (
+            <Muted>{shelters.status}</Muted>
+          )}
+        </ShelterCard>
+      ) : null}
+      {shelters.selected ? (
+        <ShelterCard>
+          <ShelterName>{shelters.selected.name}</ShelterName>
+          {shelters.details.map((line) => (
+            <ShelterLine key={line}>{line}</ShelterLine>
+          ))}
+          <Button label="닫기" onPress={() => shelters.select(null)} />
+        </ShelterCard>
+      ) : null}
+    </>
+  );
 }

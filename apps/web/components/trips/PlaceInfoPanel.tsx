@@ -538,20 +538,7 @@ export function PlaceInfoPanel({
         />
       ),
     },
-    {
-      key: 'memo',
-      title: '메모',
-      icon: <NotebookPen className="h-5 w-5" />,
-      badge: note ? (
-        <span className="block size-2 rounded-full bg-primary ring-1 ring-canvas" />
-      ) : undefined,
-      badgeLabel: note ? '작성됨' : undefined,
-      content: note ? (
-        <p className="whitespace-pre-wrap break-words text-sm text-body">{note}</p>
-      ) : (
-        <p className="text-sm text-muted">메모가 없습니다.</p>
-      ),
-    },
+    memoSection(note),
     {
       key: 'links',
       title: '링크',
@@ -641,15 +628,7 @@ export function PlaceInfoPanel({
           <X className="h-5 w-5" aria-hidden="true" />
         </button>
       </header>
-      {featureCard?.kind === 'place' && <PlaceSources card={featureCard} />}
-      <div className="mt-1 flex items-start gap-2 text-xs text-muted">
-        <span className="shrink-0 rounded-full bg-surface-soft px-2 py-1 font-semibold text-ink">
-          일정에 저장됨
-        </span>
-        {featureCard?.address_line && (
-          <span className="py-1 break-words">{featureCard.address_line}</span>
-        )}
-      </div>
+      <SavedPlaceDetails featureCard={featureCard} />
       <SectionToggles
         sections={sections}
         openSection={shownSection}
@@ -668,4 +647,41 @@ export function PlaceInfoPanel({
       )}
     </aside>
   );
+}
+
+function SavedPlaceDetails({
+  featureCard,
+}: {
+  featureCard: ReturnType<typeof useFeatureDetailCard>['card'];
+}) {
+  return (
+    <>
+      {featureCard?.kind === 'place' && <PlaceSources card={featureCard} />}
+      <div className="mt-1 flex items-start gap-2 text-xs text-muted">
+        <span className="shrink-0 rounded-full bg-surface-soft px-2 py-1 font-semibold text-ink">
+          일정에 저장됨
+        </span>
+        {featureCard?.address_line && (
+          <span className="py-1 break-words">{featureCard.address_line}</span>
+        )}
+      </div>
+    </>
+  );
+}
+
+function memoSection(note: string | undefined | null): SectionDef {
+  return {
+    key: 'memo',
+    title: '메모',
+    icon: <NotebookPen className="h-5 w-5" />,
+    badge: note ? (
+      <span className="block size-2 rounded-full bg-primary ring-1 ring-canvas" />
+    ) : undefined,
+    badgeLabel: note ? '작성됨' : undefined,
+    content: note ? (
+      <p className="whitespace-pre-wrap break-words text-sm text-body">{note}</p>
+    ) : (
+      <p className="text-sm text-muted">메모가 없습니다.</p>
+    ),
+  };
 }

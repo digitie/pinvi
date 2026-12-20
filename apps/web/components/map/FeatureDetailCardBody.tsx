@@ -1,6 +1,6 @@
 'use client';
 
-import { facility } from '@/lib/mobility';
+import { featureCategory } from '@/lib/mobility';
 import { PlaceSources } from '@/components/map/PlaceSources';
 import { useCardHours } from '@/lib/useCardHours';
 
@@ -77,7 +77,7 @@ function CategoryLine({
   headerCategory?: string | null;
 }) {
   const closed = cardTemporarilyClosed(card);
-  const category = (card.kind === 'place' && facility(card)) || card.category_label;
+  const category = featureCategory(card);
   const label = headerCategory === category ? null : category;
   if (!label && !closed) return null;
   return (
@@ -243,13 +243,14 @@ function FeatureDetailCardBodyView0Part0({
         <ContainingAreas areas={card.containing_areas} testId={testId} />
       )}
 
-      {card.kind === 'place' && <PlaceFacts card={card} testId={testId} />}
-
+      {card.kind === 'place' && (
+        <>
+          <PlaceFacts card={card} testId={testId} />
+          <PlaceSources card={card} category={featureCategory(card)} />
+        </>
+      )}
       {/* 공항 운항·주차, 지하철역 시간표(ADR-086), 고속도로 휴게소 방향별 유가·먹거리(Map transport — 휴게소 칩, 2026-12-02)
           — 서버 플래그가 false면 칸도 요청도 없다. */}
-      {card.kind === 'place' && (
-        <PlaceSources card={card} category={facility(card) ?? card.category_label} />
-      )}
       <TransportPlaceInsights card={card} testId={testId} />
 
       {card.kind === 'event' && <EventFacts card={card} testId={testId} />}
