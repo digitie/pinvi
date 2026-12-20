@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import re
 import subprocess
 from pathlib import Path
@@ -71,6 +72,15 @@ def main() -> None:
         if source.count(args.old) != count:
             parser.error(f"{path} 기존 핀이 일치하지 않습니다.")
         changes[path] = source.replace(args.old, args.new)
+    if args.service == "map":
+        artifact = ROOT / "contracts/kor-travel-map-service-provenance-v1.json"
+        workflow = ROOT / ".github/workflows/api.yml"
+        policy = workflow.read_text(encoding="utf-8")
+        before = hashlib.sha256(artifact.read_bytes()).hexdigest()
+        after = hashlib.sha256(changes[artifact].encode("utf-8")).hexdigest()
+        if policy.count(before) != 1:
+            parser.error("API 이미지 검증의 기존 계약 해시가 일치하지 않습니다.")
+        changes[workflow] = policy.replace(before, after)
     for path, content in changes.items():
         path.write_text(content, encoding="utf-8")
 
