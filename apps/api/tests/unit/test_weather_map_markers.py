@@ -10,7 +10,7 @@ from datetime import UTC, datetime
 
 import pytest
 
-from app.clients.kor_travel_weather import NearbyOut, WeatherValueOut
+from app.clients.kor_travel_weather import KorTravelWeatherClient, NearbyOut, WeatherValueOut
 from app.schemas.feature import BBox
 from app.services.weather_map_markers import (
     MIN_WEATHER_MARKER_ZOOM,
@@ -69,13 +69,13 @@ def _nearby(
     )
 
 
-class _FakeWeatherClient:
+class _FakeWeatherClient(KorTravelWeatherClient):
     def __init__(self, result: tuple[NearbyOut, ...] = ()) -> None:
         self.result = result
         self.calls: list[dict[str, float | int]] = []
 
     async def nearby(
-        self, *, lat: float, lon: float, radius_km: float, limit: int
+        self, *, lat: float, lon: float, radius_km: float = 25.0, limit: int = 20
     ) -> tuple[NearbyOut, ...]:
         self.calls.append({"lat": lat, "lon": lon, "radius_km": radius_km, "limit": limit})
         return self.result
