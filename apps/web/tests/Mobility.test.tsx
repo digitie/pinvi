@@ -1,3 +1,4 @@
+import { Profiler } from 'react';
 import { act, renderHook, waitFor, render, screen } from '@testing-library/react';
 import { afterEach, it, expect, vi } from 'vitest';
 import { PlaceSources } from '../components/map/PlaceSources';
@@ -5,6 +6,7 @@ import { useSearch, inBounds, parkingFacts, resultRows, type Place } from '../li
 import type { Parking, MobilityPage } from '@pinvi/schemas';
 
 afterEach(() => {
+  vi.restoreAllMocks();
   vi.useRealTimers();
 });
 const request = vi.hoisted(() => vi.fn());
@@ -25,20 +27,35 @@ const lot: Parking = {
 it('일치한 주차장만 수집 시각과 만차를 표시하고, 미상과 0을 구분한다', async () => {
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(new Date('2026-01-01T15:21:50Z'));
+  const subscribedAtCommit = vi.fn();
+  const subscriptions = vi.spyOn(document, 'addEventListener');
   request.mockResolvedValueOnce({ dataset: 'parking-live', items: [lot], has_more: false });
   render(
-    <PlaceSources
-      card={
-        {
-          kind: 'place',
-          name: '주차장',
-          address_line: '서울',
-          parking_lot: { fee: '1,000원', classification: null, capacity: 200 },
-        } as Place
-      }
-    />,
+    <Profiler
+      id="parking"
+      onRender={() => {
+        // The first commit showing a count must already handle a resume event.
+        if (screen.queryByText(/만차/)) {
+          subscribedAtCommit(
+            subscriptions.mock.calls.some(([event]) => event === 'visibilitychange'),
+          );
+        }
+      }}
+    >
+      <PlaceSources
+        card={
+          {
+            kind: 'place',
+            name: '주차장',
+            address_line: '서울',
+            parking_lot: { fee: '1,000원', classification: null, capacity: 200 },
+          } as Place
+        }
+      />
+    </Profiler>,
   );
   expect(await screen.findByText('만차 · 수집 2026-01-02 00:12 KST')).toBeTruthy();
+  expect(subscribedAtCommit).toHaveBeenNthCalledWith(1, true);
   expect(screen.getByText('총 200면 · 요금 1,000원 · 30분 무료')).toBeTruthy();
   vi.setSystemTime(new Date('2026-01-01T15:22:01Z'));
   act(() => {
@@ -126,6 +143,7 @@ it.each(['next', 'poll'])('수집 시점 변경 시 첫 쪽으로 돌아가 알�
     expect(result.current.notice).toBeFalsy();
   } finally {
     unmount();
+    vi.restoreAllMocks();
     vi.useRealTimers();
   }
 });

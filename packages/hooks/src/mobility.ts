@@ -8,7 +8,7 @@ import {
   type MobilityDataset,
   type MobilityPage,
 } from '@pinvi/schemas';
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useLayoutEffect } from 'react';
 
 export type Place = Extract<FeatureDetailCard, { kind: 'place' }>;
 export const searches = {
@@ -99,7 +99,8 @@ export function useMobility(
     };
   }, [apiClient, dataset, q, offset, key, limit]);
   const page = result?.key === key ? result.page : undefined;
-  useEffect(() => {
+  // Arm expiry before a concurrent commit can yield to a foreground event.
+  useLayoutEffect(() => {
     if (page?.dataset !== 'parking-live' && page?.dataset !== 'parking') return;
     const next = Math.min(
       ...page.items.filter((row) => row.available_spaces != null).map(expiresAt),
