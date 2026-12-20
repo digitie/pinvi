@@ -38,6 +38,7 @@ export function SearchResults() {
           <Button
             key={id}
             label={searches[id]}
+            selected={dataset === id}
             variant={dataset === id ? 'primary' : 'secondary'}
             onPress={() => change(id)}
           />
