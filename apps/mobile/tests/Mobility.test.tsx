@@ -1,5 +1,6 @@
 import { act, renderHook, waitFor, render, screen } from '@testing-library/react';
 import { afterEach, it, expect, vi } from 'vitest';
+import { AppState } from 'react-native';
 import { PlaceSources } from '../components/PlaceSources';
 import { useSearch, inBounds, parkingFacts, resultRows, type Place } from '../lib/mobility';
 import type { Parking, MobilityPage } from '@pinvi/schemas';
@@ -26,6 +27,7 @@ const lot: Parking = {
 it('일치한 주차장만 수집 시각과 만차를 표시하고, 미상과 0을 구분한다', async () => {
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(new Date('2026-01-01T15:21:50Z'));
+  const subscriptions = vi.spyOn(AppState, 'addEventListener');
   request.mockResolvedValueOnce({ dataset: 'parking-live', items: [lot], has_more: false });
   render(
     <PlaceSources
@@ -41,11 +43,11 @@ it('일치한 주차장만 수집 시각과 만차를 표시하고, 미상과 0�
   );
   expect(await screen.findByText('만차 · 수집 2026-01-02 00:12 KST')).toBeTruthy();
   expect(screen.getByText('총 200면 · 요금 1,000원 · 30분 무료')).toBeTruthy();
+  // Wait for the expiry effect to subscribe, then simulate a native foreground event.
+  await waitFor(() => expect(subscriptions).toHaveBeenCalledWith('change', expect.any(Function)));
+  const resume = subscriptions.mock.calls.find(([event]) => event === 'change')![1];
   vi.setSystemTime(new Date('2026-01-01T15:22:01Z'));
-  vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
-  act(() => {
-    document.dispatchEvent(new Event('visibilitychange'));
-  });
+  act(() => resume('active'));
   expect(screen.getByText(/여유 정보 없음/)).toBeTruthy();
   expect(screen.queryByText(/만차/)).toBeNull();
   expect(parkingFacts({ ...lot, available_spaces: null }).join()).toContain('여유 정보 없음');
