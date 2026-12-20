@@ -173,8 +173,15 @@ async def build_weather_markers_in_bounds(
     nearby = await weather_client.nearby(
         lat=center_lat, lon=center_lon, radius_km=radius_km, limit=limit
     )
-    markers = [_marker_from_nearby(item) for item in nearby]
-    return [marker for marker in markers if marker is not None]
+    # 외접원 안에도 화면 밖 지점이 있다. 유효성 검사와 경고는 유지하고 원래 경계를 포함한다.
+    markers = (_marker_from_nearby(item) for item in nearby)
+    return [
+        marker
+        for marker in markers
+        if marker is not None
+        and bbox.lng_min <= marker.coord.lon <= bbox.lng_max
+        and bbox.lat_min <= marker.coord.lat <= bbox.lat_max
+    ]
 
 
 async def build_weather_markers_in_bounds_via_map(

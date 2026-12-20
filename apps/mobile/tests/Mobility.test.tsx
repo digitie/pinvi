@@ -1,8 +1,9 @@
 import { Profiler } from 'react';
-import { act, renderHook, waitFor, render, screen } from '@testing-library/react';
+import { act, fireEvent, renderHook, waitFor, render, screen } from '@testing-library/react';
 import { afterEach, it, expect, vi } from 'vitest';
 import { AppState } from 'react-native';
 import { PlaceSources } from '../components/PlaceSources';
+import { SearchResults } from '../components/MobilitySearch';
 import { useSearch, inBounds, parkingFacts, resultRows, type Place } from '../lib/mobility';
 import type { Parking, MobilityPage } from '@pinvi/schemas';
 
@@ -183,3 +184,15 @@ it.each([null, 'invalid', '2026-01-01T15:12:00Z'])(
     ).toContain('여유 정보 없음');
   },
 );
+
+it('주차·충전 검색에서 현재 고른 종류 하나만 선택 상태를 노출한다', () => {
+  request.mockReset().mockReturnValue(new Promise(() => {}));
+  render(<SearchResults />);
+  const selected = () =>
+    screen
+      .getAllByRole('button')
+      .filter((button) => button.getAttribute('aria-pressed') === 'true');
+  expect(selected().map((button) => button.textContent)).toEqual(['주차장']);
+  fireEvent.click(screen.getByRole('button', { name: '전기차 충전소' }));
+  expect(selected().map((button) => button.textContent)).toEqual(['전기차 충전소']);
+});

@@ -10,6 +10,7 @@ from __future__ import annotations
 import math
 
 from fastapi import HTTPException, status
+from pydantic import ValidationError
 
 from app.schemas.feature import BBox
 
@@ -21,7 +22,18 @@ MAX_ZOOM: int = 19
 def parse_bbox(bbox_str: str) -> BBox:
     """`lng_min,lat_min,lng_max,lat_max` → `BBox`."""
     nums = parse_bbox_numbers(bbox_str)
-    return BBox(lng_min=nums[0], lat_min=nums[1], lng_max=nums[2], lat_max=nums[3])
+    if nums[0] > nums[2] or nums[1] > nums[3]:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail={"code": "VALIDATION_ERROR", "message": "bbox 최솟값이 최댓값보다 큽니다."},
+        )
+    try:
+        return BBox(lng_min=nums[0], lat_min=nums[1], lng_max=nums[2], lat_max=nums[3])
+    except ValidationError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail={"code": "VALIDATION_ERROR", "message": "bbox 좌표가 허용 범위를 벗어났습니다."},
+        ) from exc
 
 
 def parse_bbox_numbers(bbox_str: str) -> tuple[float, float, float, float]:
