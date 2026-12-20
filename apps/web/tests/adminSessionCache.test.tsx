@@ -1,11 +1,11 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { act, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
-import { ApiError } from '@pinvi/api-client';
+import { ApiError, queryKeys } from '@pinvi/api-client';
 import AdminLayout from '@/app/(admin)/admin/layout';
 import AdminUsersPage from '@/app/(admin)/admin/users/page';
 
-const mocks = vi.hoisted(() => ({ me: vi.fn(), list: vi.fn(), replace: vi.fn() }));
+const mocks = vi.hoisted(() => ({ me: vi.fn(), logout: vi.fn(), list: vi.fn(), replace: vi.fn() }));
 vi.mock('next/navigation', () => ({
   redirect: mocks.replace,
   usePathname: () => '/admin/users',
@@ -13,7 +13,7 @@ vi.mock('next/navigation', () => ({
 }));
 vi.mock('@pinvi/api-client', async (original) => ({
   ...(await original<typeof import('@pinvi/api-client')>()),
-  authApi: () => ({ adminIdentity: mocks.me }),
+  authApi: () => ({ adminIdentity: mocks.me, logout: mocks.logout }),
   adminApi: () => ({ listUsers: mocks.list }),
 }));
 
@@ -43,13 +43,23 @@ function page(nickname: string) {
   };
 }
 
-it.each(['cpo', 'admin'])(
-  '탭 로그아웃 후 %s 세션에 이전 목록과 지연 응답을 넘기지 않는다',
-  async (role) => {
+it.each([
+  { role: 'cpo', pending: false },
+  { role: 'admin', pending: false },
+  { role: 'cpo', pending: true },
+  { role: 'cpo', pending: false, refetch: 'b' },
+  { role: 'cpo', pending: false, refetch: 'a' },
+  { role: 'admin', pending: false, refetch: 'b' },
+])(
+  '세션 변경 후 $role 계정에 이전 행을 넘기지 않는다 (로그아웃 대기 $pending, 재조회 $refetch)',
+  async ({ role, pending, refetch }) => {
     vi.clearAllMocks();
     const admin = { user_id: 'a', email: 'a@example.test', roles: ['admin'] };
-    const next =
-      role === 'admin' ? admin : { user_id: 'b', email: 'b@example.test', roles: ['cpo'] };
+    const id = refetch ?? (role === 'admin' ? 'a' : 'b');
+    const next = { user_id: id, email: id + '@example.test', roles: [role] };
+    localStorage.removeItem('pinvi.admin.logout');
+    const logout = deferred<void>();
+    if (pending) mocks.logout.mockReturnValueOnce(logout.promise);
     const identity = deferred<typeof admin>();
     const late = deferred<ReturnType<typeof page>>();
     const fresh = deferred<ReturnType<typeof page>>();
@@ -66,6 +76,13 @@ it.each(['cpo', 'admin'])(
           <button onClick={() => void client.refetchQueries({ queryKey: ['admin', 'users'] })}>
             목록 재조회
           </button>
+          <button
+            onClick={() =>
+              void client.refetchQueries({ queryKey: queryKeys.admin.me(), exact: true })
+            }
+          >
+            계정 재조회
+          </button>
           <AdminUsersPage />
         </>
       );
@@ -78,14 +95,29 @@ it.each(['cpo', 'admin'])(
     await screen.findAllByText('previous');
     screen.getByText('목록 재조회').click();
     await waitFor(() => expect(mocks.list).toHaveBeenCalledTimes(2));
-    act(() => {
-      window.dispatchEvent(
-        new StorageEvent('storage', { key: 'pinvi.admin.logout', newValue: '1' }),
-      );
-    });
-    await waitFor(() => expect(screen.queryByText('목록 재조회')).toBeNull());
-    expect(screen.queryAllByText('previous')).toHaveLength(0);
+    if (pending) {
+      fireEvent.click(screen.getByRole('button', { name: '로그아웃' }));
+      await waitFor(() => expect(mocks.logout).toHaveBeenCalledOnce());
+    }
+    if (refetch) {
+      fireEvent.click(screen.getByText('계정 재조회'));
+      await waitFor(() => expect(mocks.me).toHaveBeenCalledTimes(2));
+    } else {
+      act(() => {
+        window.dispatchEvent(
+          new StorageEvent('storage', { key: 'pinvi.admin.logout', newValue: '1' }),
+        );
+      });
+      await waitFor(() => expect(screen.queryByText('목록 재조회')).toBeNull());
+      expect(screen.queryAllByText('previous')).toHaveLength(0);
+    }
+    if (pending) {
+      await act(async () => logout.reject(new Error('offline')));
+      expect(screen.queryByText(/로그아웃하지 못했습니다/)).toBeNull();
+      expect(localStorage.getItem('pinvi.admin.logout')).toBeNull();
+    }
     await act(async () => identity.resolve(next));
+    await waitFor(() => expect(screen.getByTestId('admin-me')).toHaveTextContent(next.email));
     await screen.findByText('목록 재조회');
     expect(screen.queryAllByText('previous')).toHaveLength(0);
     expect(mocks.list).toHaveBeenCalledTimes(3);
