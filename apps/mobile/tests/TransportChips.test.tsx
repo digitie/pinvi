@@ -18,6 +18,18 @@ vi.mock('../lib/api', () => ({
           ],
         };
       }
+      if (path.startsWith('/features/in-bounds'))
+        return {
+          items: [
+            {
+              feature_id: 'a',
+              name: '경복궁',
+              marker_color: 'P-08',
+              coord: { lat: 37.5, lon: 127 },
+            },
+          ],
+          clusters: [{ cluster_key: 'b', feature_count: 12, coord: { lat: 37.5, lon: 127 } }],
+        };
       return { layers: [] };
     },
   },
@@ -35,7 +47,12 @@ const CAMERA: MapCamera = {
 function Harness({ camera }: { camera: MapCamera | null }) {
   const state = useMobileTransport(camera);
   const places = useExplorePlaces(state.bbox, state.zoom, state.enabled.size > 0);
-  return <TransportChips state={state} places={places} />;
+  return (
+    <>
+      <TransportChips state={state} places={places} />
+      <output>{places.markers.map((m) => m.label).join(',')}</output>
+    </>
+  );
 }
 
 function renderHarness(camera: MapCamera | null) {
@@ -59,9 +76,11 @@ describe('탐색 지도 교통 칩', () => {
     // 켜기 전에는 마커를 조회하지 않는다.
     expect(requests.paths.some((p) => p.startsWith('/transport/markers'))).toBe(false);
 
+    await screen.findByText('경복궁,12곳');
     const before = requests.paths.filter((p) => p.includes('features/in-bounds')).length;
     expect(before).toBe(1);
     fireEvent.click(fuel);
+    expect(screen.queryByText('경복궁,12곳')).toBeNull();
     await waitFor(() =>
       expect(requests.paths.find((p) => p.startsWith('/transport/markers-in-bounds'))).toContain(
         'layers=fuel_station',
@@ -76,6 +95,7 @@ describe('탐색 지도 교통 칩', () => {
       ).toBe(true),
     );
     fireEvent.click(screen.getByRole('button', { name: '전체' }));
+    await screen.findByText('경복궁,12곳');
     expect(fuel.getAttribute('aria-selected')).toBe('false');
   });
 });
