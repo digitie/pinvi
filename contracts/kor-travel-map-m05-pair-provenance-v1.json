@@ -1,15 +1,15 @@
 {
   "map": {
     "admin": {
-      "openapi_sha256": "d7485371aa07da398dce5807af1cc71d3c0ff447aad3919e31812aeb94fe470e",
+      "openapi_sha256": "7e766123af3db68c5aa88beaf56411dd84f8418f983dcfd1b1ae254db0fbc79e",
       "runtime_operation_contract_sha256": "51ffc9500b02aa0f94b8cda7c29e88d4368c50fe4f7c77907e550c02b784c2d8",
-      "source_canonical_sha256": "83830cd3fda6ae81f317f2f4fe4e2205220c23a512b105188202a85fb2c7be16",
+      "source_canonical_sha256": "24e5f0aca246739a2966c5ed3e2aa0ce14c5eaf80bd8d910a370d0884a4d93f2",
       "source_operation_contract_sha256": "51ffc9500b02aa0f94b8cda7c29e88d4368c50fe4f7c77907e550c02b784c2d8"
     },
     "full": {
-      "openapi_sha256": "d7485371aa07da398dce5807af1cc71d3c0ff447aad3919e31812aeb94fe470e",
+      "openapi_sha256": "7e766123af3db68c5aa88beaf56411dd84f8418f983dcfd1b1ae254db0fbc79e",
       "runtime_operation_contract_sha256": "51ffc9500b02aa0f94b8cda7c29e88d4368c50fe4f7c77907e550c02b784c2d8",
-      "source_canonical_sha256": "83830cd3fda6ae81f317f2f4fe4e2205220c23a512b105188202a85fb2c7be16",
+      "source_canonical_sha256": "24e5f0aca246739a2966c5ed3e2aa0ce14c5eaf80bd8d910a370d0884a4d93f2",
       "source_operation_contract_sha256": "51ffc9500b02aa0f94b8cda7c29e88d4368c50fe4f7c77907e550c02b784c2d8"
     },
     "service": {
