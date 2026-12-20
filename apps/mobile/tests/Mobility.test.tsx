@@ -1,0 +1,87 @@
+import { render, screen } from '@testing-library/react';
+import { it, expect, vi } from 'vitest';
+import { PlaceSources } from '../components/PlaceSources';
+import { inBounds, parkingFacts, resultRows, type Place } from '../lib/mobility';
+import type { Parking, MobilityPage } from '@pinvi/schemas';
+
+const request = vi.hoisted(() => vi.fn());
+vi.mock('../lib/api', () => ({ apiClient: { request } }));
+const lot: Parking = {
+  name: '주차장',
+  address: '서울',
+  source: '15099883',
+  provider_id: '1',
+  capacity: 200,
+  free_minutes: 30,
+  available_spaces: 0,
+  availability_collected_at: '2026-01-01T15:12:00Z',
+  latitude: null,
+  longitude: null,
+};
+
+it('일치한 주차장만 수집 시각과 만차를 표시하고, 미상과 0을 구분한다', async () => {
+  request.mockResolvedValueOnce({ dataset: 'parking-live', items: [lot], has_more: false });
+  render(
+    <PlaceSources
+      card={
+        {
+          kind: 'place',
+          name: '주차장',
+          address_line: '서울',
+          parking_lot: { fee: '1,000원', classification: null, capacity: 200 },
+        } as Place
+      }
+    />,
+  );
+  expect(await screen.findByText('만차 · 수집 2026-01-02 00:12 KST')).toBeTruthy();
+  expect(screen.getByText('총 200면 · 요금 1,000원 · 30분 무료')).toBeTruthy();
+  expect(parkingFacts({ ...lot, available_spaces: null }).join()).toContain('여유 정보 없음');
+});
+it('졸음쉼터 시설의 0과 false를 보존하고 없는 출처를 그리지 않는다', () => {
+  const { container, rerender } = render(<PlaceSources card={{ name: '장소' } as Place} />);
+  expect(container.textContent).toBe('');
+  rerender(
+    <PlaceSources
+      card={
+        {
+          name: '쉼터',
+          facility_type: 'rest_area',
+          shelter: { parking_spaces: 0, has_toilet: false },
+        } as Place
+      }
+    />,
+  );
+  expect(screen.getByText('졸음쉼터')).toBeTruthy();
+  expect(screen.getByText('주차 0면 · 화장실 없음')).toBeTruthy();
+});
+it('화면 밖·좌표 누락·중복 쉼터를 제외한다', () => {
+  const row = { facility_type: 'rest_area', provider_id: '1', latitude: 37, longitude: 127 };
+  const page = {
+    dataset: 'shelters',
+    items: [
+      row,
+      row,
+      { ...row, provider_id: '2', latitude: null },
+      { ...row, provider_id: '3', longitude: 129 },
+    ],
+  } as MobilityPage;
+  expect(inBounds(page, '126,36,128,38')).toEqual([row]);
+});
+it('충전소와 충전기별 출력·상태·갱신 시각을 구분한다', () => {
+  const page = {
+    dataset: 'ev',
+    items: [
+      {
+        provider_id: '7',
+        total: 1,
+        available: 0,
+        max_kw: 100,
+        chargers: [{ id: '01', kw: 100, status: '3', updated: '20260102101112' }],
+      },
+    ],
+  } as MobilityPage;
+  expect(resultRows(page)[0]?.facts).toEqual([
+    '사용 가능 0 / 1기 · 최대 100 kW',
+    '01번 · 100 kW · 상태 충전 중 · 갱신 2026-01-02 10:11:12',
+  ]);
+});

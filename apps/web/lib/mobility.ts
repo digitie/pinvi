@@ -13,7 +13,7 @@ import { apiClient } from './api';
 
 export type Place = Extract<FeatureDetailCard, { kind: 'place' }>;
 export const searches = {
-  parking: '공영주차장',
+  parking: '주차장',
   'parking-live': '주차 여유',
   ev: '전기차 충전소',
 } as const;
@@ -26,8 +26,11 @@ export function useMobility(dataset: MobilityDataset | null, q = '', offset = 0,
   useEffect(() => {
     if (!dataset) return;
     const controller = new AbortController();
-    const load = () =>
-      transportApi(apiClient)
+    let pending = false;
+    const load = () => {
+      if (pending) return;
+      pending = true;
+      void transportApi(apiClient)
         .mobility(
           dataset,
           { q, limit: dataset === 'shelters' ? 500 : limit, offset },
@@ -38,9 +41,14 @@ export function useMobility(dataset: MobilityDataset | null, q = '', offset = 0,
         })
         .catch(() => {
           if (!controller.signal.aborted) setResult({ key, page: null });
+        })
+        .finally(() => {
+          pending = false;
         });
-    void load();
-    const timer = setInterval(load, 60000);
+    };
+    load();
+    const timer =
+      dataset === 'shelters' || dataset === 'parking' ? undefined : setInterval(load, 60000);
     return () => {
       controller.abort();
       clearInterval(timer);
@@ -53,11 +61,15 @@ export function useMobility(dataset: MobilityDataset | null, q = '', offset = 0,
 }
 
 export function useParking(place: Place) {
-  const name = place.name.trim();
+  const name = place.name?.trim() ?? '';
   const enabled =
-    !!place.parking_lot && !!place.address_line?.trim() && name.length > 0 && name.length <= 100;
+    place.facility_type !== 'rest_area' &&
+    !!place.parking_lot &&
+    !!place.address_line?.trim() &&
+    name.length > 0 &&
+    name.length <= 100;
   const { page } = useMobility(enabled ? 'parking-live' : null, name, 0, 100);
-  return page ? matchParkingLot(page, place, 0) : null;
+  return page?.dataset === 'parking-live' ? matchParkingLot(page, place, 0) : null;
 }
 export function useSearch() {
   const [dataset, select] = useState<Search>('parking');
@@ -171,6 +183,9 @@ export function inBounds(page: MobilityPage | undefined | null, bbox: string | n
       r.latitude <= n!,
   );
 }
+function updated(value: string) {
+  return value.replace(/^(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})$/, '$1-$2-$3 $4:$5:$6');
+}
 export function stationFacts(r: EvStation) {
   return [
     join(
@@ -187,7 +202,7 @@ export function stationFacts(r: EvStation) {
           '상태 ' +
             ({ '2': '사용 가능', '3': '충전 중', '4': '운영 중지', '5': '점검 중' }[c.status] ??
               c.status),
-        c.updated && '갱신 ' + c.updated,
+        c.updated && '갱신 ' + updated(c.updated),
       ),
     ),
   ].filter(Boolean);

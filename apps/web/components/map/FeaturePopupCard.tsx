@@ -1,5 +1,6 @@
 'use client';
 
+import { facility } from '@/lib/mobility';
 import { PlaceSources } from '@/components/map/PlaceSources';
 import { Dialog } from '@/components/ui/Dialog';
 import { useCardHours } from '@/lib/useCardHours';
@@ -498,7 +499,8 @@ export function FeaturePopupCard({
   const { thumbnail, overview, attribution } = featurePopupMedia(card, failedImages);
 
   const title = savedTitle || card?.name || name;
-  const category = card?.category_label ?? categoryLabel;
+  const category =
+    (card?.kind === 'place' && facility(card)) || card?.category_label || categoryLabel;
   const imageFailed = () => {
     if (thumbnail) setFailedImages((prev) => new Set(prev).add(thumbnail.image.url));
   };

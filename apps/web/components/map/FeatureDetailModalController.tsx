@@ -1,5 +1,6 @@
 'use client';
 
+import { facility } from '@/lib/mobility';
 import { MapLinkButton } from './MapLinkButton';
 import { buildMapLinks } from '@/lib/mapLinks';
 import { useFeatureWeather } from '@/lib/useFeatureWeather';
@@ -44,6 +45,7 @@ export function FeatureDetailModalController({
   const { card, loading, error } = useFeatureDetailCard(featureId, providers);
   const enrichmentRequested = providers.length > 0;
 
+  const category = (card?.kind === 'place' && facility(card)) || card?.category_label;
   const title = card?.name || fallbackTitle || '장소';
   const loadedWeather = useFeatureWeather(
     previewWeather === undefined && card?.kind === 'place' ? featureId : null,
@@ -54,7 +56,7 @@ export function FeatureDetailModalController({
     <FeatureDetailModal
       open={featureId != null}
       title={title}
-      subtitle={card?.category_label || undefined}
+      subtitle={category || undefined}
       loading={loading && card == null}
       error={error && card == null ? error : undefined}
       onClose={onClose}
@@ -62,7 +64,7 @@ export function FeatureDetailModalController({
       {card && (
         <FeatureDetailCardBody
           card={card}
-          headerCategory={card.category_label}
+          headerCategory={category ?? null}
           enrichmentRequested={enrichmentRequested}
           enriching={loading && enrichmentRequested}
           onLoadEnrichment={() => setProviders(ENRICH_PROVIDERS)}
