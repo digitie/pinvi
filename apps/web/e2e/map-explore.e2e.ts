@@ -946,5 +946,26 @@ test.describe('분류 줄 입력', () => {
     await expect(place).toHaveAttribute('aria-pressed', 'false');
     await place.tap();
     await expect(place).toHaveAttribute('aria-pressed', 'true');
+    const start = await row.evaluate((el) => el.scrollLeft);
+    const session = await page.context().newCDPSession(page);
+    const y = box.y + 20;
+    try {
+      await session.send('Input.dispatchTouchEvent', {
+        type: 'touchStart',
+        touchPoints: [{ x: 320, y }],
+      });
+      for (const x of [290, 255, 210, 160, 110, 65]) {
+        await session.send('Input.dispatchTouchEvent', {
+          type: 'touchMove',
+          touchPoints: [{ x, y }],
+        });
+      }
+      await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    } finally {
+      await session.detach();
+    }
+    await expect.poll(() => row.evaluate((el) => el.scrollLeft)).toBeGreaterThan(start + 80);
+    await expect(row.locator('[aria-pressed="true"]')).toHaveCount(1);
+    await expect(place).toHaveAttribute('aria-pressed', 'true');
   });
 });

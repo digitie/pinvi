@@ -69,7 +69,7 @@ function FilterChip({
       onClick={onToggle}
       data-testid={testId}
       data-included={included ? 'true' : undefined}
-      className={`focus-ring inline-flex min-h-11 shrink-0 snap-start items-center gap-1.5 rounded-full border px-3.5 text-sm font-semibold whitespace-nowrap shadow-card transition-colors duration-100 ease-pinvi ${
+      className={`focus-ring inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full border px-3.5 text-sm font-semibold whitespace-nowrap shadow-card transition-colors duration-100 ease-pinvi ${
         pressed
           ? 'border-ink bg-ink text-canvas'
           : included
@@ -114,12 +114,12 @@ function edgeMask(start: boolean, end: boolean): CSSProperties | undefined {
 }
 
 export interface MapFilterChipsProps {
-  /** 고른 kind·분류. 둘 다 비어 있으면 전체(서버 기본 kind)를 보이고 '전체' 칩이 눌린다. */
+  /** 고른 kind·분류. 추천·교통까지 모두 비어 있으면 '전체' 칩이 눌린다. */
   filters: ExploreFilterState;
   onToggleKind: (kind: ExploreKindFilter) => void;
   /** 분류 칩. 장소가 켜져 있으면 상태를 바꾸지 않고 부모가 안내를 낸다(죽은 탭). */
   onToggleGroup: (group: ExploreCategoryGroup) => void;
-  /** '전체' 칩 — kind와 분류 선택을 모두 푼다. */
+  /** '전체' 칩 — 종류·분류·추천·교통 선택을 모두 푼다. */
   onClear: () => void;
   savedRecommendations?: readonly Recommendation[];
   onRecommendations?: (ids: readonly Recommendation[]) => void;
