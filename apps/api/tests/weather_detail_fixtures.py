@@ -1,6 +1,6 @@
 """kor-travel-weather service 상세 표면(`/v1/service/weather/*`, weather ADR-107) 응답 fixture (PinVi ADR-086).
 
-모든 대표 본문은 vendored `contract/kor-travel-weather-detail-openapi.json`의 응답 schema에 맞는다 —
+모든 대표 본문은 vendored `contract/kor-travel-weather-openapi.json`의 응답 schema에 맞는다 —
 `tests/unit/test_kor_travel_weather_detail_contract.py`가 `all_fixtures()` 전부를 매번 대조한다(낡은 대역이 계약
 파손을 가리지 않게). 모양은 Map weather 묶음(`weather_map_fixtures.py`)과 같고 Map 전용 `feature_id`(와 Map 마커
 필드)가 없다 — 위치에는 `station`이 더 있다.

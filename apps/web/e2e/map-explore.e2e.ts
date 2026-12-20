@@ -122,6 +122,23 @@ async function mockExploreRoutes(
   );
 }
 
+const afterPlace = [
+  '관광지',
+  '음식점',
+  '카페',
+  '숙박',
+  '역',
+  '공항',
+  '휴게소',
+  '축제·행사',
+  '공지',
+  '졸음쉼터',
+  '주차·충전 검색',
+  '주유소',
+  '교통 돌발',
+];
+const expectedChips = ['전체', '추천여행지', '장소', ...afterPlace];
+
 test('탐색 지도는 데스크톱에서 상단 바 아래 창 전체를 지도로 쓴다', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await mockExploreRoutes(page);
@@ -144,16 +161,16 @@ test('탐색 지도는 데스크톱에서 상단 바 아래 창 전체를 지도
   }));
   expect(scroll.h).toBeLessThanOrEqual(900);
   expect(scroll.w).toBeLessThanOrEqual(1440);
-  // 추천여행지를 포함한 칩 14개는 데스크톱(46rem)에서도 한 줄 가로 스크롤이다 — 페이지는 그대로이고
+  // 추천여행지와 교통 검색을 포함한 칩 16개는 데스크톱(46rem)에서도 한 줄 가로 스크롤이다 — 페이지는 그대로이고
   // 모든 칩에 닿으며, 잘린 끝 흐림과 화면 밖 눌린 칩 단서가 그대로 동작한다.
   const lastChip = page.getByTestId('transport-layer-toggle-highway_incident');
   await expect(lastChip).toBeAttached();
   const chipsRow = page.getByTestId('map-filter-chips');
   const chips = chipsRow.getByRole('button');
-  await expect(chips).toHaveCount(14);
+  await expect(chips).toHaveText(expectedChips);
   await expect(chipsRow.getByTestId('map-recommendations')).toHaveAccessibleName('추천여행지');
   await expect(chipsRow).toHaveAttribute('data-scroll-end', 'true');
-  for (let i = 0; i < 14; i += 1) {
+  for (let i = 0; i < expectedChips.length; i += 1) {
     const chip = chips.nth(i);
     await chip.scrollIntoViewIfNeeded();
     await expect(chip).toBeInViewport();
@@ -215,18 +232,12 @@ test('탐색 지도는 390px 모바일에서 하단 탭바 위까지 지도로 �
   const scroll = await chipsRow.evaluate((el) => ({ sw: el.scrollWidth, cw: el.clientWidth }));
   expect(scroll.sw).toBeGreaterThan(scroll.cw);
   await page.getByTestId('map-kind-chip-place').focus();
-  // 장소 → 관광지 → 음식점 → 카페 → 숙박 → 역 → 공항 → 휴게소 → 축제·행사 → 공지 → 주유소 → 교통 돌발.
-  // Tab 횟수는 칩 목록(DOM 순서)에서 센다 — 칩을 더해도 숫자를 고치지 않는다.
-  const tabs = await chipsRow.evaluate((el) => {
-    const buttons = [...el.querySelectorAll('button')];
-    const from = buttons.findIndex((b) => b.dataset.testid === 'map-kind-chip-place');
-    const to = buttons.findIndex(
-      (b) => b.dataset.testid === 'transport-layer-toggle-highway_incident',
-    );
-    return to - from;
-  });
-  expect(tabs).toBe(11);
-  for (let i = 0; i < tabs; i += 1) await page.keyboard.press('Tab');
+  for (const label of afterPlace) {
+    await page.keyboard.press('Tab');
+    const focused = chipsRow.locator('button:focus');
+    await expect(focused).toHaveText(label);
+    await expect(focused).toBeInViewport();
+  }
   await expect(lastChip).toBeFocused();
   await expect(lastChip).toBeInViewport();
   expect(await chipsRow.evaluate((el) => el.scrollLeft)).toBeGreaterThan(0);
@@ -369,11 +380,12 @@ test('탐색 지도 선택 popup은 왼쪽 위 분류 칩 줄을 덮지 않는�
   const before = await toggle.getAttribute('aria-pressed');
   await toggle.click();
   await expect(toggle).toHaveAttribute('aria-pressed', before === 'true' ? 'false' : 'true');
-  // popup은 그대로 열려 있다(지도만 옮겼다).
-  await expect(page.getByTestId('feature-map-popup')).toBeVisible();
-  // 칩으로 그 장소(kind=place)가 걸러지면 열린 popup도 닫힌다 — 지도에 없는 장소의 말풍선이 남지 않게.
-  await page.getByTestId('map-kind-chip-event').click();
+  const markers = page.locator('.maplibregl-marker.explore-map-marker');
   await expect(page.getByTestId('feature-map-popup')).toHaveCount(0);
+  await expect(markers).toHaveCount(0);
+  await page.getByTestId('map-kind-chip-all').click();
+  await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+  await expect(markers.first()).toBeVisible();
 });
 
 // 소유자 요청 2026-11-29 "상부 검색창과 분류 선택 ux" — 분류 칩은 in-bounds `kinds`를 바꿔 다시 불러온다(서버
@@ -546,9 +558,8 @@ test('탐색 지도 390px 칩 줄은 화면 끝까지 닿고 확대/축소 버�
 
   // 모든 칩: 보이게 스크롤한 뒤 가운데 점의 맨 위 요소가 그 칩이다(force 없이 눌린다).
   const chips = chipsRow.getByRole('button');
-  const count = await chips.count();
-  expect(count).toBe(14);
-  for (let i = 0; i < count; i += 1) {
+  await expect(chips).toHaveText(expectedChips);
+  for (let i = 0; i < expectedChips.length; i += 1) {
     const chip = chips.nth(i);
     await chip.scrollIntoViewIfNeeded();
     const topmost = await chip.evaluate((el) => {
@@ -925,5 +936,46 @@ test.describe('탐색 지도 분류 칩은 장소 세부 분류를 OR로 고른�
     await expect(chipOf(page, 'map-kind-chip-event')).toHaveAttribute('aria-pressed', 'true');
     await page.waitForTimeout(500);
     await expect(popup).toBeVisible();
+  });
+});
+
+test.describe('분류 줄 입력', () => {
+  test.use({ hasTouch: true, viewport: { width: 390, height: 844 } });
+  test('마우스 끌기는 선택하지 않고 터치 탭은 한 번만 선택한다', async ({ page }) => {
+    await mockExploreRoutes(page, [CENTER_FEATURE]);
+    await page.goto('/map');
+    const row = page.getByTestId('map-filter-chips');
+    const place = page.getByTestId('map-kind-chip-place');
+    await expect(place).toBeVisible();
+    const box = (await place.boundingBox())!;
+    await page.mouse.move(box.x + 15, box.y + 20);
+    await page.mouse.down();
+    await page.mouse.move(30, box.y + 20, { steps: 12 });
+    await page.mouse.up();
+    await expect.poll(() => row.evaluate((el) => el.scrollLeft)).toBeGreaterThan(60);
+    await expect(place).toHaveAttribute('aria-pressed', 'false');
+    await place.tap();
+    await expect(place).toHaveAttribute('aria-pressed', 'true');
+    const start = await row.evaluate((el) => el.scrollLeft);
+    const session = await page.context().newCDPSession(page);
+    const y = box.y + 20;
+    try {
+      await session.send('Input.dispatchTouchEvent', {
+        type: 'touchStart',
+        touchPoints: [{ x: 320, y }],
+      });
+      for (const x of [290, 255, 210, 160, 110, 65]) {
+        await session.send('Input.dispatchTouchEvent', {
+          type: 'touchMove',
+          touchPoints: [{ x, y }],
+        });
+      }
+      await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    } finally {
+      await session.detach();
+    }
+    await expect.poll(() => row.evaluate((el) => el.scrollLeft)).toBeGreaterThan(start + 80);
+    await expect(row.locator('[aria-pressed="true"]')).toHaveCount(1);
+    await expect(place).toHaveAttribute('aria-pressed', 'true');
   });
 });

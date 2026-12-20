@@ -1,5 +1,7 @@
 'use client';
 
+import { featureCategory } from '@/lib/mobility';
+import { PlaceSources } from '@/components/map/PlaceSources';
 import { useCardHours } from '@/lib/useCardHours';
 
 import { withOccurrenceKeys } from '@/lib/occurrenceKeys';
@@ -75,7 +77,8 @@ function CategoryLine({
   headerCategory?: string | null;
 }) {
   const closed = cardTemporarilyClosed(card);
-  const label = headerCategory === card.category_label ? null : card.category_label;
+  const category = featureCategory(card);
+  const label = headerCategory === category ? null : category;
   if (!label && !closed) return null;
   return (
     <div className="flex flex-wrap items-center gap-2">
@@ -240,8 +243,12 @@ function FeatureDetailCardBodyView0Part0({
         <ContainingAreas areas={card.containing_areas} testId={testId} />
       )}
 
-      {card.kind === 'place' && <PlaceFacts card={card} testId={testId} />}
-
+      {card.kind === 'place' && (
+        <>
+          <PlaceFacts card={card} testId={testId} />
+          <PlaceSources card={card} category={featureCategory(card)} />
+        </>
+      )}
       {/* 공항 운항·주차, 지하철역 시간표(ADR-086), 고속도로 휴게소 방향별 유가·먹거리(Map transport — 휴게소 칩, 2026-12-02)
           — 서버 플래그가 false면 칸도 요청도 없다. */}
       <TransportPlaceInsights card={card} testId={testId} />
@@ -322,7 +329,7 @@ function FeatureDetailCardBodyView0Part0Part1({
 }) {
   const { enrichmentRequested, onLoadEnrichment, enriching, testId, card } = viewModel;
   return (
-    <div className="border-t border-hairline pt-3">
+    <div className="border-t border-hairline pt-3 only:border-0 only:pt-0">
       {!enrichmentRequested ? (
         <button
           type="button"
@@ -393,7 +400,7 @@ function EventFacts({
           {[card.start_date, card.end_date].filter(Boolean).join(' ~ ')}
         </Row>
       )}
-      {card.venue && (
+      {card.venue && card.venue.trim() !== card.address_line?.trim() && (
         <Row icon={<MapPin className="h-4 w-4" />} testId={`${testId}-venue`}>
           {card.venue}
         </Row>

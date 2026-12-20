@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { CoordSchema, CoordSourceSchema, Iso8601Schema } from './common';
+import { ShelterInfoSchema } from './mobility';
 
 /** `kor-travel-map` 의 7가지 kind. */
 export const FeatureKindSchema = z.enum([
@@ -78,6 +79,10 @@ export type RouteEndpoint = z.infer<typeof RouteEndpointSchema>;
  */
 export const RouteSummarySchema = z.object({
   route_type: z.string(),
+  route_idx: z.string().nullish().catch(null),
+  route_name: z.string().nullish().catch(null),
+  mountain_name: z.string().nullish().catch(null),
+  dataset_id: z.string().nullish().catch(null),
   length_m: z.number().nonnegative().nullable().optional().catch(null),
   duration_minutes: z.number().int().nonnegative().nullable().optional().catch(null),
   duration_basis: z.enum(['source', 'estimated']).nullable().optional().catch(null),
@@ -540,7 +545,26 @@ const placeHoursSummary = z.object({
   source_text: z.array(z.string()),
 });
 
+export const EncyclopediaReferenceSchema = z.object({
+  eid: z.string(),
+  headword: z.string(),
+  field: z.string(),
+  url: z.string().startsWith('https://encykorea.aks.ac.kr/Article/'),
+  description: z.string(),
+  keywords: z.array(z.string()),
+  media_title: z.string(),
+});
+export type EncyclopediaReference = z.infer<typeof EncyclopediaReferenceSchema>;
+
 export const PlaceDetailCardSchema = z.object({
+  enckc: EncyclopediaReferenceSchema.nullish().catch(null),
+  facility_type: z.enum(['service_area', 'rest_area']).nullish().catch(null),
+  parking_lot: z.object({
+    capacity: z.number().int().nonnegative().nullable(),
+    classification: z.string().nullable(),
+    fee: z.string().nullable(),
+  }).nullish().catch(null),
+  shelter: ShelterInfoSchema.nullish().catch(null),
   heritage_record: z.boolean().optional(),
   videos: z
     .array(

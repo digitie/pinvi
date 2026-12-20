@@ -1,4 +1,5 @@
 import {
+  MobilityPageSchema,
   AirportFlightsResponseSchema,
   AirportParkingResponseSchema,
   FuelPriceHistoryResponseSchema,
@@ -10,7 +11,7 @@ import {
   TransportMarkersNearResponseSchema,
   TransportStatusResponseSchema,
 } from '@pinvi/schemas';
-import type { FuelProductCode, TransportLayer } from '@pinvi/schemas';
+import type { FuelProductCode, MobilityDataset, TransportLayer } from '@pinvi/schemas';
 import type { ApiClient } from '../client';
 
 /** layer → PinVi 상세 경로 segment(Map과 같은 복수 kebab). */
@@ -40,6 +41,22 @@ const AIRPORT_TIMEOUT_MS = 35_000;
  * 404 `TRANSPORT_FEATURE_NOT_FOUND`·503 `TRANSPORT_UNAVAILABLE`/`TRANSPORT_DISABLED`를 던진다.
  */
 export const transportApi = (client: ApiClient) => ({
+  mobility: (
+    dataset: MobilityDataset,
+    params: { q?: string; limit?: number; offset?: number } = {},
+    opts?: { signal?: AbortSignal },
+  ) => {
+    const qs = new URLSearchParams();
+    if (params.q) qs.set('q', params.q);
+    if (params.limit !== undefined) qs.set('limit', String(params.limit));
+    if (params.offset !== undefined) qs.set('offset', String(params.offset));
+    return client.request(`/transport/mobility/${dataset}?${qs.toString()}`, {
+      method: 'GET',
+      schema: MobilityPageSchema,
+      signal: opts?.signal,
+    });
+  },
+
   status: (opts?: { signal?: AbortSignal }) =>
     client.request('/transport/status', {
       method: 'GET',

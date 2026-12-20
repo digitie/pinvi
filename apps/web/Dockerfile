@@ -1,10 +1,10 @@
-# syntax=docker/dockerfile:1.7.1-labs@sha256:b99fecfe00268a8b556fad7d9c37ee25d716ae08a5d7320e6d51c4dd83246894
+# syntax=docker/dockerfile:1.20.0@sha256:26147acbda4f14c5add9946e2fd2ed543fc402884fd75146bd342a7f6271dc1d
 # 위 줄은 **반드시 첫 줄**이다. 파서 지시자는 주석·빈 줄·명령보다 뒤에 오면
-# 조용히 평범한 주석이 되고, 그러면 `COPY --parents`(labs)가 unknown flag로
+# 조용히 평범한 주석이 되고, 그러면 `COPY --parents`가 unknown flag로
 # 죽는다. `--parents`를 쓰는 이상 이 frontend는 load-bearing이므로, base image가
 # 전부 digest로 고정된 저장소에서 여기만 떠 있는 태그로 두지 않는다 — 같은
 # revision의 pinned rebuild가 Docker가 태그를 다시 밀었다는 이유로 달라진다.
-FROM node:26.13.1-bookworm-slim@sha256:5df79989ed685e09f0a98019db4cebfb22fb9df1a53c0161664a011f7ff6b0f1 AS deps
+FROM node:26.13.1-trixie-slim@sha256:abe7e5a82b61a8ef67b315b85497c9e65173387ccf2f4a029248184b8e020be5 AS deps
 WORKDIR /repo
 
 # workspace manifest 만 먼저 복사 — install 캐시 layer.
@@ -13,7 +13,7 @@ WORKDIR /repo
 # `apps/mobile/vendor/vworld-map-rn-1.0.0.tgz`가 빠져 있었고, 그러면
 # `npm install`이 lockfile 트리를 **조용히 버리고** 다시 푼다. 루트
 # `package.json`의 `workspaces` glob과 이 목록이 갈라져도 아무도 알려주지
-# 않는 이중 선언이었다. glob에서 직접 유도한다(`--parents`, 1.7-labs).
+# 않는 이중 선언이었다. glob에서 직접 유도한다(`--parents`, 1.20).
 COPY package.json package-lock.json .npmrc ./
 COPY --parents apps/*/package.json packages/*/package.json ./
 # 이 glob이 **하나도** 매치하지 않으면 COPY는 조용히 넘어가지 않고 죽는다.
@@ -26,7 +26,7 @@ COPY --parents apps/*/vendor/ ./
 RUN npx --yes npm@12.0.1 ci --no-audit --no-fund --engine-strict
 
 # ─────────────────────────────────────────────
-FROM node:26.13.1-bookworm-slim@sha256:5df79989ed685e09f0a98019db4cebfb22fb9df1a53c0161664a011f7ff6b0f1 AS build
+FROM node:26.13.1-trixie-slim@sha256:abe7e5a82b61a8ef67b315b85497c9e65173387ccf2f4a029248184b8e020be5 AS build
 WORKDIR /repo
 # 루트 `node_modules`만이 아니라 deps 스테이지의 트리를 통째로 가져온다.
 # npm은 버전이 충돌하면 hoist 대신 **중첩**한다 — 과거에는 루트의
@@ -53,10 +53,10 @@ RUN npx --yes npm@12.0.1 --workspace apps/web run build \
     && mkdir -p /repo/apps/web/node_modules
 
 # ─────────────────────────────────────────────
-FROM node:26.13.1-bookworm-slim@sha256:5df79989ed685e09f0a98019db4cebfb22fb9df1a53c0161664a011f7ff6b0f1 AS runtime
+FROM node:26.13.1-trixie-slim@sha256:abe7e5a82b61a8ef67b315b85497c9e65173387ccf2f4a029248184b8e020be5 AS runtime
 # HEALTHCHECK 전용 curl(H1). 종전 `node -e` probe는 점검마다 Node 인터프리터를 새로 띄워
 # (x86 실측 29.5 ms CPU/회, curl 5.9 ms) 부하가 걸린 운영 호스트에서 probe 자신이 timeout을
-# 내고 멀쩡한 컨테이너를 unhealthy로 만들었다. bookworm-slim에는 curl이 없다. apt-get을 RUN에
+# 내고 멀쩡한 컨테이너를 unhealthy로 만들었다. trixie-slim에는 curl이 없다. apt-get을 RUN에
 # 직접 쓰지 않고 정적 script로 부르는 이유는 공통 프론트엔드 guard다(script 머리말 참고).
 COPY apps/web/docker/install-healthcheck-curl.sh /tmp/install-healthcheck-curl.sh
 RUN sh /tmp/install-healthcheck-curl.sh && rm /tmp/install-healthcheck-curl.sh

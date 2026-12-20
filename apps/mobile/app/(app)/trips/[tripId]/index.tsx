@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { ChipButton, ChipStrip } from '../../../../components/ChipStrip';
 import { Alert, ScrollView, Text, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
@@ -76,7 +77,25 @@ export default function TripDetailScreen() {
   });
 
   const days = tripQuery.data?.days;
-  const points = useMemo(() => (days ? tripDaysToMapPoints(days) : []), [days]);
+  const [dayIndex, setDayIndex] = useState<number | null>(null);
+  const chosen = days?.find((day) => day.day_index === dayIndex);
+  const points = useMemo(
+    () => tripDaysToMapPoints(chosen ? [chosen] : (days ?? [])),
+    [chosen, days],
+  );
+  const savedFeatures = useMemo(
+    () =>
+      new Set(
+        (chosen ? [chosen] : (days ?? [])).flatMap((day) =>
+          day.pois.flatMap((p) => (p.feature_id ? [p.feature_id] : [])),
+        ),
+      ),
+    [chosen, days],
+  );
+  const ordinals = useMemo(
+    () => (chosen ? new Map(chosen.pois.map((poi, i) => [poi.poi_id, i + 1])) : undefined),
+    [chosen],
+  );
   // 마커 이름 옆 날씨의 일자 카드(여행 응답에 이미 있다 — 새 요청 없음).
   const dayWeatherCards = useMemo(() => (days ? placeWeatherCards(days) : {}), [days]);
   const transport = useTripTransport({ active: true, points });
@@ -142,6 +161,8 @@ export default function TripDetailScreen() {
   return (
     <SafeAreaView className="flex-1 bg-canvas" edges={['bottom']}>
       <TripMapPanel
+        savedFeatures={savedFeatures}
+        ordinals={ordinals}
         points={points}
         selectedPoiId={linking.selectedPoiId}
         focus={linking.focus}
@@ -158,6 +179,31 @@ export default function TripDetailScreen() {
         tripId={tripId}
         dayWeatherCards={dayWeatherCards}
       />
+      {tripDays.length > 0 ? (
+        <View className="px-4 py-2">
+          <ChipStrip>
+            {[null, ...tripDays].map((day) => {
+              const active = chosen?.day_index === day?.day_index;
+              return (
+                <ChipButton
+                  key={day?.day_index ?? 'all'}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: active }}
+                  onPress={() => {
+                    setDayIndex(day?.day_index ?? null);
+                    linking.showDay();
+                  }}
+                  className={`min-h-11 justify-center rounded-full border px-4 ${active ? 'bg-primary border-primary' : 'bg-canvas border-hairline'}`}
+                >
+                  <Text className={active ? 'text-white' : 'text-body'}>
+                    {day ? 'Day ' + day.day_index + (day.date ? ' · ' + day.date : '') : '전체'}
+                  </Text>
+                </ChipButton>
+              );
+            })}
+          </ChipStrip>
+        </View>
+      ) : null}
       <ScrollView
         ref={linking.scrollRef}
         className="flex-1"
@@ -185,7 +231,7 @@ export default function TripDetailScreen() {
           {tripDays.length === 0 ? (
             <Muted>아직 일정이 없습니다.</Muted>
           ) : (
-            tripDays.map((day) => (
+            (chosen ? [chosen] : tripDays).map((day) => (
               <Card key={day.day_index} className="gap-3">
                 <TripDayHeader day={day} />
                 {day.pois.length === 0 ? (
@@ -195,6 +241,7 @@ export default function TripDetailScreen() {
                     {day.pois.map((poi) => (
                       <TripPoiRow
                         key={poi.poi_id}
+                        ordinal={ordinals?.get(poi.poi_id)}
                         poi={poi}
                         point={linking.pointById.get(poi.poi_id)}
                         selected={poi.poi_id === linking.selectedPoiId}

@@ -498,3 +498,23 @@ Cookie: pinvi_access=...
 Map 경로는 선택된 부분의 freshness.stale가 true이거나 source_status가 stale이면 내부 사실에 경고 근거를 보존한다. provider 중복 제거와 여행 날짜 선택 이후 남은 사실 중 하나라도 해당하면 카드의 is_stale가 true다. 위치 roster의 신선도와 위치 해석 캐시의 stale는 카드에 섞지 않으며, 대상 날짜가 과거라는 이유만으로 경고하지 않는다.
 
 이 bool은 카드 전체에 업데이트가 지연된 자료가 포함됨을 뜻한다. 특정 현재기온 한 값이 오래됐다는 뜻은 아니다. 직접 weather 경로와 freshness 메타 부재에서 false는 최신 검증을 뜻하지 않으며, 근거 없는 수집 SLA를 새로 정하지 않는다.
+
+## 장소 카드의 백과사전과 교통 정보
+
+`GET /features/{feature_id}/detail-card`의 장소 응답에서 아래 항목은 선택 사항이다. 원천별 근거는 기존 소개나 저장한 메모와 분리해 표시한다.
+
+- `enckc`는 한국학중앙연구원 한국민족문화대백과사전의 `eid`, `headword`, `field`, `url`, `description`, `keywords[]`, `media_title`을 담는다. 간단히 보기에는 분야·짧은 설명·원문 링크를, 상세에는 키워드와 미디어 제목을 함께 표시한다. 설명은 미디어 자료의 설명이며 항목 본문과 다르다. 지역·분류 단서가 맞는 유일한 항목만 싣는다. 분류명이나 색인이 없으면 생략한다.
+- `parking_lot`은 Map 주차장의 `capacity`(면수), `classification`(구분), `fee`(요금 안내)다. 빈 값은 미상이다. 여유 면수는 [교통 검색](transport.md)에서 별도로 조회한다.
+- `facility_type`은 휴게소 `service_area`와 졸음쉼터 `rest_area`를 구분한다. 쉼터의 `shelter`에는 노선 번호·이름, 방향, 주차 면수, 화장실 여부, 편의시설, 기준일, CCTV 수가 들어간다. 쉼터에는 휴게소 유가·음식 정보를 연결하지 않는다.
+
+경로 요약 `route`에는 Map이 제공하는 경우 `route_idx`, `route_name`, `mountain_name`, `dataset_id` 문자열도 전달한다. 앞자리 0을 보존한다.
+
+### 백과사전 원본 교체
+
+`python-enckc-api`의 `ReferenceIndex` 지원 버전을 설치한 API 환경에서 `apps/api`를 기준으로 실행한다.
+
+```sh
+python -m app.commands.enckc_snapshot /data/enckc-v1
+```
+
+부모 디렉터리에는 쓰기 권한이 필요하다. 대상은 새 경로여야 한다. 공개 파일 3059498과 3059514를 내려받아 함께 검증한 뒤 디렉터리를 교체한다. API 실행 계정에 읽기 권한을 주고 `PINVI_ENCKC_DIR`을 그 경로로 지정한다. 각 워커는 시작 시 한 번 색인을 만든다. 요청 중 다운로드나 인증 API 호출은 없다. 이전 원본으로 되돌릴 때는 설정을 이전 경로로 바꿔 다시 시작한다.

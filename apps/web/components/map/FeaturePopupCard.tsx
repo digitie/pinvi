@@ -1,5 +1,7 @@
 'use client';
 
+import { featureCategory } from '@/lib/mobility';
+import { PlaceSources } from '@/components/map/PlaceSources';
 import { Dialog } from '@/components/ui/Dialog';
 import { useCardHours } from '@/lib/useCardHours';
 
@@ -46,6 +48,7 @@ export interface FeaturePopupCardProps {
   /** 상세가 오기 전·실패 때 보이는 이름(마커 제목). */
   name: string;
   savedTitle?: string;
+  savedNote?: string | null;
   /** 상세가 오기 전 보이는 분류(목록 응답의 category_label). */
   categoryLabel?: string | null;
   /** 상세 카드(`GET /features/{id}/detail-card`) — 오면 미리보기 줄을 채운다. */
@@ -136,7 +139,9 @@ function VisitBasics({ card, now }: { card: FeatureDetailCard | null; now: numbe
   const fee = guide && formatFees(guide.fees ?? [], { zeroAsFree: !feeText });
   const price = Array.from(new Set([fee, feeText].filter(Boolean))).join(' · ');
   const rest = !cardTemporarilyClosed(card) && guide?.rest_days?.trim();
-  const parking = guide?.parking_fee?.trim();
+  const parking = [
+    ...new Set([guide?.parking?.trim(), guide?.parking_fee?.trim()].filter(Boolean)),
+  ].join(' · ');
   return (
     <ul className="space-y-1 [&:not(:empty)]:mt-2 [&:not(:empty)]:border-t [&:not(:empty)]:border-hairline [&:not(:empty)]:pt-2">
       <ScheduleLine card={card} now={now} />
@@ -473,6 +478,7 @@ function PopupInfo({
 export function FeaturePopupCard({
   name,
   savedTitle,
+  savedNote,
   categoryLabel = null,
   card = null,
   loading = false,
@@ -493,7 +499,7 @@ export function FeaturePopupCard({
   const { thumbnail, overview, attribution } = featurePopupMedia(card, failedImages);
 
   const title = savedTitle || card?.name || name;
-  const category = card?.category_label ?? categoryLabel;
+  const category = featureCategory(card) || categoryLabel;
   const imageFailed = () => {
     if (thumbnail) setFailedImages((prev) => new Set(prev).add(thumbnail.image.url));
   };
@@ -538,6 +544,7 @@ export function FeaturePopupCard({
           </button>
         </div>
         <div className="pinvi-preview-body">
+          {savedTitle && <SavedNote note={savedNote} />}
           {extraLine && (
             <p className="truncate text-muted" data-testid={`${testId}-route-summary`}>
               {extraLine}
@@ -563,6 +570,7 @@ export function FeaturePopupCard({
               {overview}
             </button>
           )}
+          {card?.kind === 'place' && <PlaceSources card={card} category={category} preview />}
           <VisitBasics card={card} now={at} />
           <LoadState card={card} loading={loading} error={error} />
         </div>
@@ -576,6 +584,17 @@ export function FeaturePopupCard({
           />
         </div>
       </div>
+    </div>
+  );
+}
+
+function SavedNote({ note }: { note: string | null | undefined }) {
+  return (
+    <div className="mb-1.5 flex items-start gap-2 text-xs">
+      <span className="shrink-0 rounded-full bg-surface-soft px-2 py-1 font-semibold text-ink">
+        일정에 저장됨
+      </span>
+      {note?.trim() && <p className="line-clamp-2 break-words py-1">메모 · {note.trim()}</p>}
     </div>
   );
 }

@@ -1,0 +1,188 @@
+import { Profiler } from 'react';
+import { act, renderHook, waitFor, render, screen } from '@testing-library/react';
+import { afterEach, it, expect, vi } from 'vitest';
+import { PlaceSources } from '../components/map/PlaceSources';
+import { useSearch, inBounds, parkingFacts, resultRows, type Place } from '../lib/mobility';
+import type { Parking, MobilityPage } from '@pinvi/schemas';
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.useRealTimers();
+});
+const request = vi.hoisted(() => vi.fn());
+vi.mock('../lib/api', () => ({ apiClient: { request } }));
+const lot: Parking = {
+  name: '주차장',
+  address: '서울',
+  source: '15099883',
+  provider_id: '1',
+  capacity: 200,
+  free_minutes: 30,
+  available_spaces: 0,
+  availability_collected_at: '2026-01-01T15:12:00Z',
+  latitude: null,
+  longitude: null,
+};
+
+it('일치한 주차장만 수집 시각과 만차를 표시하고, 미상과 0을 구분한다', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date('2026-01-01T15:21:50Z'));
+  const subscribedAtCommit = vi.fn();
+  const subscriptions = vi.spyOn(document, 'addEventListener');
+  request.mockResolvedValueOnce({ dataset: 'parking-live', items: [lot], has_more: false });
+  render(
+    <Profiler
+      id="parking"
+      onRender={() => {
+        // The first commit showing a count must already handle a resume event.
+        if (screen.queryByText(/만차/)) {
+          subscribedAtCommit(
+            subscriptions.mock.calls.some(([event]) => event === 'visibilitychange'),
+          );
+        }
+      }}
+    >
+      <PlaceSources
+        card={
+          {
+            kind: 'place',
+            name: '주차장',
+            address_line: '서울',
+            parking_lot: { fee: '1,000원', classification: null, capacity: 200 },
+          } as Place
+        }
+      />
+    </Profiler>,
+  );
+  expect(await screen.findByText('만차 · 수집 2026-01-02 00:12 KST')).toBeTruthy();
+  expect(subscribedAtCommit).toHaveBeenNthCalledWith(1, true);
+  expect(screen.getByText('총 200면 · 요금 1,000원 · 30분 무료')).toBeTruthy();
+  vi.setSystemTime(new Date('2026-01-01T15:22:01Z'));
+  act(() => {
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  expect(screen.getByText(/여유 정보 없음/)).toBeTruthy();
+  expect(screen.queryByText(/만차/)).toBeNull();
+  expect(parkingFacts({ ...lot, available_spaces: null }).join()).toContain('여유 정보 없음');
+});
+it('졸음쉼터 시설의 0과 false를 보존하고 없는 출처를 그리지 않는다', () => {
+  const { container, rerender } = render(<PlaceSources card={{ name: '장소' } as Place} />);
+  expect(container.textContent).toBe('');
+  rerender(
+    <PlaceSources
+      card={
+        {
+          name: '쉼터',
+          facility_type: 'rest_area',
+          shelter: { parking_spaces: 0, has_toilet: false },
+        } as Place
+      }
+    />,
+  );
+  expect(screen.getByText('졸음쉼터')).toBeTruthy();
+  expect(screen.getByText('주차 0면 · 화장실 없음')).toBeTruthy();
+});
+it('화면 밖·좌표 누락·중복 쉼터를 제외한다', () => {
+  const row = { facility_type: 'rest_area', provider_id: '1', latitude: 37, longitude: 127 };
+  const page = {
+    dataset: 'shelters',
+    items: [
+      row,
+      row,
+      { ...row, provider_id: '2', latitude: null },
+      { ...row, provider_id: '3', longitude: 129 },
+    ],
+  } as MobilityPage;
+  expect(inBounds(page, '126,36,128,38')).toEqual([row]);
+});
+it('충전소와 충전기별 출력·상태·갱신 시각을 구분한다', () => {
+  const page = {
+    dataset: 'ev',
+    items: [
+      {
+        provider_id: '7',
+        total: 1,
+        available: 0,
+        max_kw: 100,
+        chargers: [{ id: '01', kw: 100, status: '3', updated: '20260102101112' }],
+      },
+    ],
+  } as MobilityPage;
+  expect(resultRows(page)[0]?.facts).toEqual([
+    '사용 가능 0 / 1기 · 최대 100 kW',
+    '01번 · 100 kW · 상태 충전 중 · 갱신 2026-01-02 10:11:12',
+  ]);
+});
+
+it.each(['next', 'poll'])('수집 시점 변경 시 첫 쪽으로 돌아가 알린다 (%s)', async (trigger) => {
+  const first = { dataset: 'parking-live', items: [], collected_at: 'a', has_more: true };
+  const refreshed = { ...first, collected_at: 'b' };
+  request
+    .mockReset()
+    .mockResolvedValueOnce({ ...first, dataset: 'parking' })
+    .mockResolvedValueOnce(first);
+  if (trigger === 'poll') request.mockResolvedValueOnce(first);
+  request.mockResolvedValue(refreshed);
+  const { result, unmount } = renderHook(() => useSearch());
+  try {
+    await waitFor(() => expect(result.current.page?.dataset).toBe('parking'));
+    act(() => result.current.change('parking-live'));
+    await waitFor(() => expect(result.current.page).toBe(first));
+    vi.useFakeTimers();
+    await act(async () => result.current.move(20));
+    if (trigger === 'poll') {
+      expect(result.current.offset).toBe(20);
+      expect(result.current.page).toBe(first);
+      await act(async () => vi.advanceTimersByTimeAsync(60000));
+    }
+    expect(result.current.offset).toBe(0);
+    expect(result.current.notice).toBeTruthy();
+    expect(result.current.page).toBe(refreshed);
+    expect(request.mock.calls.at(-1)?.[0]).toContain('offset=0');
+    await act(async () => result.current.search());
+    expect(result.current.notice).toBeFalsy();
+  } finally {
+    unmount();
+    vi.restoreAllMocks();
+    vi.useRealTimers();
+  }
+});
+
+it('다음 조회 전에도 각 주차장의 수집 10분 시점에 여유를 숨긴다', async () => {
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date('2026-01-01T15:21:50Z'));
+  const items = [
+    { ...lot, available_spaces: 2 },
+    { ...lot, provider_id: '2', availability_collected_at: '2026-01-02T00:12:05+09:00' },
+  ];
+  request
+    .mockReset()
+    .mockResolvedValueOnce({ dataset: 'parking', items: [] })
+    .mockResolvedValueOnce({ dataset: 'parking-live', items });
+  const { result, unmount } = renderHook(() => useSearch());
+  await act(async () => result.current.change('parking-live'));
+  const facts = () =>
+    resultRows(result.current.page!)
+      .flatMap((row) => row.facts)
+      .join();
+  await act(async () => vi.advanceTimersByTimeAsync(9999));
+  expect(facts()).toContain('여유 2면');
+  await act(async () => vi.advanceTimersByTimeAsync(1));
+  expect(result.current.page?.items[0]).toMatchObject({ available_spaces: null });
+  expect(facts()).toContain('만차');
+  await act(async () => vi.advanceTimersByTimeAsync(5000));
+  expect(facts()).not.toContain('만차');
+  expect(request).toHaveBeenCalledTimes(2);
+  unmount();
+});
+
+it.each([null, 'invalid', '2026-01-01T15:12:00Z'])(
+  '오래되거나 시각이 없는 여유는 표시하지 않는다 (%s)',
+  (at) => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-01-01T15:22:10Z'));
+    expect(
+      parkingFacts({ ...lot, availability_collected_at: at, available_spaces: 2 }).join(),
+    ).toContain('여유 정보 없음');
+  },
+);

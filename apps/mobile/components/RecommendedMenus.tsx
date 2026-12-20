@@ -1,3 +1,14 @@
+import {
+  formatFuelPrice,
+  fuelBrand,
+  fuelStationFacilities,
+  fuelStationPriceRows,
+  restAreaFuelPriceRows,
+  type FuelPriceRow,
+} from '@pinvi/domain';
+import type { TransportItem } from '@pinvi/schemas';
+import { Body, Muted } from './ui';
+import { useState } from 'react';
 import { Text, View } from 'react-native';
 import { useQuery } from '@tanstack/react-query';
 import { transportApi } from '@pinvi/api-client';
@@ -6,12 +17,15 @@ import { apiClient } from '../lib/api';
 
 /** 선택한 장소와 마커가 같은 교통 상태 ID를 가리키면 상세 캐시도 공유한다. */
 export function TransportMenus({
+  showFuel = false,
   layer,
   featureId,
 }: {
+  showFuel?: boolean;
   layer: 'rest_area' | 'fuel_station';
   featureId: string;
 }) {
+  const [now] = useState(() => Date.now());
   const { data } = useQuery({
     queryKey: ['transport', 'detail', layer, featureId],
     queryFn: ({ signal }) => transportApi(apiClient).detail(layer, featureId, { signal }),
@@ -19,7 +33,12 @@ export function TransportMenus({
     retry: false,
   });
   if (data?.item.layer !== layer || data.item.feature_id !== featureId) return null;
-  return <RecommendedMenus food={data.food} paired={layer === 'fuel_station'} />;
+  return (
+    <>
+      {showFuel ? <FuelInfo item={data.item} nowMs={now} /> : null}
+      <RecommendedMenus food={data.food} paired={layer === 'fuel_station'} />
+    </>
+  );
 }
 
 export function RecommendedMenus({
@@ -87,6 +106,64 @@ function MenuRows({ names, numbered = false }: { names: string[]; numbered?: boo
           <Text className="flex-1 text-sm font-pinvi-medium leading-6 text-body">{name}</Text>
         </View>
       ))}
+    </>
+  );
+}
+function fuelInfoOf(
+  item: TransportItem,
+  nowMs: number,
+): { brand: string | null; rows: FuelPriceRow[]; facilities: string[] } {
+  if (item.layer === 'fuel_station') {
+    return {
+      brand: fuelBrand(item.brand_code, item.brand_name)?.name ?? null,
+      rows: fuelStationPriceRows(item.prices ?? [], nowMs),
+      facilities: fuelStationFacilities(item),
+    };
+  }
+  // 휴게소 레이어는 지도에서 빠져(#749) 닿지 않는다. fuel_prices가 목록이 되어(Map ADR-136) 컴파일만 맞춘다.
+  const restAreaStation = item.layer === 'rest_area' ? item.fuel_prices?.[0] : undefined;
+  if (restAreaStation) {
+    return {
+      brand: fuelBrand(null, restAreaStation.oil_company)?.name ?? null,
+      rows: restAreaFuelPriceRows(restAreaStation, nowMs),
+      facilities: [],
+    };
+  }
+  return { brand: null, rows: [], facilities: [] };
+}
+
+export function FuelInfo({ item, nowMs }: { item: TransportItem; nowMs: number }) {
+  const fuel = fuelInfoOf(item, nowMs);
+  return (
+    <>
+      {/* 굵기는 weight가 아니라 정적 글꼴 family로(Body의 font-pinvi-regular 위에 weight만 얹으면 기기에서 굵지 않다). */}
+      {fuel.brand ? (
+        <Text className="text-sm font-pinvi-semibold text-ink">{fuel.brand}</Text>
+      ) : null}
+      {fuel.rows.map((row) => (
+        <View
+          key={row.key}
+          className="flex-row items-center justify-between gap-2 border-b border-hairline py-1"
+          testID={`transport-fuel-price-${row.key}`}
+          accessible
+          accessibilityLabel={`${row.label} ${formatFuelPrice(row.price)}${row.old ? ', 오래됨' : ''}`}
+        >
+          <Body>{row.label}</Body>
+          <View className="flex-row items-center gap-2">
+            {row.old ? (
+              // iOS Text는 배경을 둥글게 자르지 않는다 — View가 모양을 갖는다.
+              <View className="overflow-hidden rounded-full bg-warning-bg px-2 py-0.5">
+                <Text className="text-xs font-pinvi-semibold text-warning-text">오래됨</Text>
+              </View>
+            ) : null}
+            <Text className="text-sm font-pinvi-bold text-ink">{formatFuelPrice(row.price)}</Text>
+          </View>
+        </View>
+      ))}
+      {item.layer === 'fuel_station' && fuel.rows.length === 0 ? (
+        <Muted>등록된 유효 유가가 없습니다.</Muted>
+      ) : null}
+      {fuel.facilities.length > 0 ? <Muted>편의시설 · {fuel.facilities.join(' · ')}</Muted> : null}
     </>
   );
 }

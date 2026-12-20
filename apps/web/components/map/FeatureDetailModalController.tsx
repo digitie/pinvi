@@ -1,5 +1,11 @@
 'use client';
 
+import { featureCategory } from '@/lib/mobility';
+import { MapLinkButton } from './MapLinkButton';
+import { buildMapLinks } from '@/lib/mapLinks';
+import { useFeatureWeather } from '@/lib/useFeatureWeather';
+import { WeatherForecastBody } from '@/components/weather/WeatherForecastPopup';
+import type { FeatureWeatherCard } from '@pinvi/schemas';
 import { useState } from 'react';
 import { FeatureDetailModal } from '@/components/map/FeatureDetailModal';
 import { FeatureDetailCardBody } from '@/components/map/FeatureDetailCardBody';
@@ -15,6 +21,7 @@ export interface FeatureDetailModalControllerProps {
   featureId: string | null;
   /** detail-card 로드 전/이름 부재 시 표시할 제목(마커 title). */
   fallbackTitle?: string;
+  weather?: FeatureWeatherCard | null;
   onClose: () => void;
 }
 
@@ -23,6 +30,7 @@ const ENRICH_PROVIDERS: EnrichmentProvider[] = ['kakao', 'naver'];
 export function FeatureDetailModalController({
   featureId,
   fallbackTitle,
+  weather: previewWeather,
   onClose,
 }: FeatureDetailModalControllerProps) {
   const [providers, setProviders] = useState<EnrichmentProvider[]>([]);
@@ -37,16 +45,15 @@ export function FeatureDetailModalController({
   const { card, loading, error } = useFeatureDetailCard(featureId, providers);
   const enrichmentRequested = providers.length > 0;
 
+  const category = featureCategory(card);
   const title = card?.name || fallbackTitle || '장소';
-  const subtitle = card
-    ? [card.category_label, card.address_line].filter(Boolean).join(' · ') || undefined
-    : undefined;
-
+  const weather = useDetailWeather(featureId, card, previewWeather);
+  const links = card?.coord ? buildMapLinks({ name: title, ...card.coord }) : [];
   return (
     <FeatureDetailModal
       open={featureId != null}
       title={title}
-      subtitle={subtitle}
+      subtitle={category || undefined}
       loading={loading && card == null}
       error={error && card == null ? error : undefined}
       onClose={onClose}
@@ -54,12 +61,38 @@ export function FeatureDetailModalController({
       {card && (
         <FeatureDetailCardBody
           card={card}
-          headerCategory={card.kind === 'place' && card.hours_summary ? card.category_label : null}
+          headerCategory={category ?? null}
           enrichmentRequested={enrichmentRequested}
           enriching={loading && enrichmentRequested}
           onLoadEnrichment={() => setProviders(ENRICH_PROVIDERS)}
         />
       )}
+      {weather && (
+        <details className="mt-3 border-t border-hairline">
+          <summary className="focus-ring cursor-pointer py-3 text-sm font-semibold text-ink">
+            날씨·예보
+          </summary>
+          <WeatherForecastBody card={weather} />
+        </details>
+      )}
+      {links.length > 0 && (
+        <section aria-label="지도 앱" className="mt-3 flex gap-2">
+          {links.map((link) => (
+            <MapLinkButton key={link.provider} link={link} />
+          ))}
+        </section>
+      )}
     </FeatureDetailModal>
   );
+}
+
+function useDetailWeather(
+  featureId: string | null,
+  card: ReturnType<typeof useFeatureDetailCard>['card'],
+  previewWeather: FeatureWeatherCard | null | undefined,
+) {
+  const loadedWeather = useFeatureWeather(
+    previewWeather === undefined && card?.kind === 'place' ? featureId : null,
+  );
+  return previewWeather === undefined ? loadedWeather : previewWeather;
 }

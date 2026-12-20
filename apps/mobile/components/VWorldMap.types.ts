@@ -13,6 +13,7 @@ export type { VWorldMapHandle } from 'vworld-map-rn';
  */
 export type PlatformMarkerItem = MarkerItem & {
   label?: string;
+  ordinal?: number;
   compact?: boolean;
   icon?: string;
   weather?: MapPinWeather | null;

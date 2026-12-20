@@ -252,6 +252,7 @@ test.describe('휴게소 장소 상세 시트 — 방향별 유가·먹거리(20
   }) => {
     const calls = await mockRoutes(page, ON);
     const sheet = await openRestAreaSheet(page);
+    await expect(sheet.getByText('경기 평택시 경부고속도로', { exact: true })).toHaveCount(1);
     const section = sheet.getByTestId(SECTION);
     await expect(section).toHaveAttribute('data-state', 'ok');
     await expect(sheet.getByRole('region', { name: '휴게소 주유·먹거리' })).toBeVisible();
@@ -380,4 +381,12 @@ test.describe('휴게소 장소 상세 시트 — 390px', () => {
     await expect(sheet.getByTestId(`${SECTION}-fuel-station`)).toHaveCount(2);
     expect(await horizontalOverflow(page)).toBeLessThanOrEqual(0);
   });
+});
+
+test('빈 장소 본문에는 안내문 없이 외부 조회 버튼만 남긴다', async ({ page }) => {
+  await mockRoutes(page, { address_line: null, coord: null, category_label: null });
+  const sheet = await openRestAreaSheet(page);
+  await expect(sheet.getByTestId(ID)).toHaveText('카카오·네이버에서 더 보기');
+  await expect(sheet.getByRole('button', { name: '카카오·네이버에서 더 보기' })).toBeVisible();
+  await expect(sheet.getByRole('region', { name: '지도 앱' })).toHaveCount(0);
 });

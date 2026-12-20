@@ -8,7 +8,7 @@
 import 'maplibre-gl/dist/maplibre-gl.css';
 import '@kor-travel/ui/map-engine.css';
 import dynamic from 'next/dynamic';
-import { MapStatusOverlay, mapStatusFallback } from '@kor-travel/ui/map-engine';
+import { MapStatusOverlay, mapStatusFallback, useMapBasemap } from '@kor-travel/ui/map-engine';
 import type {
   ClusterLayerProps,
   MakiMarkerProps,
@@ -156,13 +156,18 @@ export function VWorldMap({
   loadingSkeleton = <MapLoadingSkeleton />,
   ...props
 }: VWorldMapViewProps) {
+  const { onBasemapStatus, notice } = useMapBasemap();
   return (
-    <DynamicVWorldMap
-      {...props}
-      errorFallback={errorFallback}
-      loadTimeoutMs={loadTimeoutMs}
-      loadingSkeleton={loadingSkeleton}
-    />
+    <>
+      <DynamicVWorldMap
+        onBasemapStatus={onBasemapStatus}
+        {...props}
+        errorFallback={errorFallback}
+        loadTimeoutMs={loadTimeoutMs}
+        loadingSkeleton={loadingSkeleton}
+      />
+      {props.onBasemapStatus ? null : notice}
+    </>
   );
 }
 

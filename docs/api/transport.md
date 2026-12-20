@@ -299,3 +299,20 @@ client는 키의 `.`도 `%2E`로 인코딩한다. 일반철도·KTX 키는 trans
 
 `status`는 `stored`·`not_collected`·`unlinked`·`day_unresolved`(시간표가 없어도 200). 시각은 `HH:MM`(서버가 원문 `HHMMSS`를 맞춘다).
 오류: 404 `RAIL_STATION_TIMETABLE_UNAVAILABLE`(`station_not_found`·`timetable_unsupported`), 503(`query_timeout`·`busy`·…).
+
+## 주차장·전기차 충전소·졸음쉼터 검색
+
+로그인한 사용자가 `GET /transport/mobility/{dataset}` 또는 `transportApi(client).mobility(dataset, {q, limit, offset}, {signal})`로 조회한다. 서버가 교통 서비스의 같은 이름의 export를 읽는다. 설정이 없으면 404 `TRANSPORT_EXPORT_DISABLED`, 수집본이 없거나 계약이 어긋나면 503 `TRANSPORT_EXPORT_UNAVAILABLE`이다.
+
+검색어 `q`는 최대 100자, `limit`은 1~500(기본 100), `offset`은 0~10000000(기본 0)이다. 전국 문자열 검색이므로 지도 범위는 별도로 거른다. 응답 `data`는 `dataset`, `collected_at`, `has_more`, `items`로 구성한다. 다음 페이지는 반환 개수만큼 offset을 더한다. 수집 시각이 바뀌면 첫 페이지부터 다시 읽는다.
+
+| dataset | 표시 정보 |
+| --- | --- |
+| parking | 15134478 주차장 주소와 총 면수, 입구 좌표 |
+| parking-live | 15099883 여유 면수와 수집 시각, 무료 시간 |
+| ev | 충전소 운영사, 운영 시간, 전체·사용 가능 수, 최대 kW 및 충전기별 상태와 갱신값 |
+| shelters | 졸음쉼터의 노선, 방향, 주소와 시설 정보 |
+
+항목 키는 `dataset`과 `provider_id`의 조합이다. Map 장소 ID로 쓰지 않는다. 위도 또는 경도가 없으면 마커는 생략한다. 여유 면수 0은 만차, null은 미상이다. `availability_collected_at`은 수집 시각이다. 웹과 모바일은 항목별 수집 시각부터 10분이 지나거나 시각을 확인할 수 없으면 여유 면수와 만차 표시를 미상으로 바꾼다. 검색과 장소 상세 모두 화면 복귀 시 만료 여부를 다시 확인한다. 주차장명으로 검색한 뒤 `@pinvi/schemas`의 `matchParkingLot(page, card, offset)`으로 첫 페이지에 전체 결과가 있고 이름과 주소가 정확히 한 번 일치할 때만 연결한다.
+
+기존 지도 레이어 `rest_area`와 `/transport/rest-areas/{feature_id}`는 계속 고속도로 휴게소 상태를 제공한다. 이 항목의 `facility_type`은 `service_area`다. 졸음쉼터는 `shelters`에서 `facility_type=rest_area`로 받는다. 장소 카드에서는 `rest_area_insights_available`이 참인 경우에만 휴게소 상세를 호출한다.

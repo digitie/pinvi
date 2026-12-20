@@ -1,5 +1,6 @@
 /** `MapPin` 모양을 정하는 마커 속성. */
 export interface MapPinShape {
+  ordinal?: number;
   label?: string;
   compact?: boolean;
   selected?: boolean;
@@ -11,7 +12,8 @@ export interface MapPinShape {
  * `MapPin` 원 지름(dp). 아이콘이 든 여행 장소 원은 22(웹 여행 지도와 같다), 아이콘 없는 원은 16, 보조 마커
  * (교통 등)는 12. 고르면 커진다.
  */
-export function mapPinSize({ compact, selected, icon }: MapPinShape): number {
+export function mapPinSize({ compact, selected, icon, ordinal }: MapPinShape): number {
+  if (ordinal) return selected ? 38 : 32;
   if (compact) return selected ? 18 : 12;
   if (icon) return selected ? 26 : 22;
   return selected ? 22 : 16;

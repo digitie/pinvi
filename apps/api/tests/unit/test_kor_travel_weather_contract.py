@@ -1,11 +1,6 @@
 """`kor-travel-weather` OpenAPI 계약 드리프트 게이트 (T-360/P1, ADR-068).
 
-`kor-travel-weather` `3411ecc`(2026-09-16, `packages/kor-travel-weather-api/openapi.json`)의
-전체 스냅샷을 byte-for-byte vendor하고 pinned SHA-256으로 수기 graft를 차단한다. Pinvi
-client(`clients/kor_travel_weather.py`)가 쓰는 **4개 엔드포인트만** 스코프로 잡는다 —
-이 client는 T-360 시점에 아직 어떤 라우터에도 배선되지 않았으므로, `kor-travel-map`
-계약 게이트(`test_kor_travel_map_contract.py`)가 하는 전체 필드 type/format 정밀 검증은
-과잉이다. 대신 실제 실패 모드 둘을 정확히 겨눈다:
+공개 경로 6개의 필드와 쿼리 상한을 서비스 상세와 같은 명세에서 확인한다.
 
 1. **필드 이름 드리프트** — decoder의 required/optional field set이 스냅샷의
    `required`/`properties`와 정확히 일치하는지(양방향)를 검증한다. 어긋나면 이 게이트가
@@ -20,9 +15,6 @@ kor-travel-weather.md`) 본 테스트를 돌린다. 실패하면 client/decoder�
 
 from __future__ import annotations
 
-import hashlib
-import json
-from pathlib import Path
 from typing import Any
 
 from app.clients.kor_travel_weather import (
@@ -36,10 +28,7 @@ from app.clients.kor_travel_weather import (
     _WEATHER_VALUE_REQUIRED,
     KorTravelWeatherClient,
 )
-
-_SNAPSHOT = Path(__file__).resolve().parent.parent / "contract" / "kor-travel-weather-openapi.json"
-_UPSTREAM_COMMIT = "d8534aeae8852f9c514e39d625ea7dded956f3ed"
-_SNAPSHOT_SHA256 = "63ff8f07c0d51cfec7011f3f470f0ffc27392c0d8832b388d5368199ba645273"
+from tests.unit._kor_travel_weather_snapshot import load_snapshot as _load_snapshot
 
 _CLIENT_PATHS = [
     "/v1/weather/alert-events",
@@ -49,16 +38,6 @@ _CLIENT_PATHS = [
     "/v1/weather/locations/{location_id}/forecast",
     "/v1/weather/nearby",
 ]
-
-
-def _load_snapshot() -> dict[str, Any]:
-    raw = _SNAPSHOT.read_bytes()
-    digest = hashlib.sha256(raw).hexdigest()
-    assert digest == _SNAPSHOT_SHA256, (
-        f"kor-travel-weather-openapi.json이 pinned SHA-256과 다릅니다 "
-        f"(upstream {_UPSTREAM_COMMIT} 기준 재vendor 후 이 상수도 함께 갱신할 것): {digest}"
-    )
-    return json.loads(raw)
 
 
 def _schema(spec: dict[str, Any], name: str) -> dict[str, Any]:

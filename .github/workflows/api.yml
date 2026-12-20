@@ -136,7 +136,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: digitie/kor-travel-common
-          ref: 16147592bdc30fef2ced74b69162579edeb1498e
+          ref: 6bb9d09412436f67277fe1faaaff0caf5b673f43
           path: common-python-policy
           persist-credentials: false
 
@@ -238,7 +238,7 @@ jobs:
 
           assert Path(config.__file__).is_relative_to("/tmp/pinvi-api-wheel-verify")
           assert config.KOR_TRAVEL_MAP_SERVICE_OPENAPI_SHA256 == (
-              "2019edc5704cdf6065fde02152a60bdbb93c6b2716e0f43255f715979a0edd0e"
+              "829a06b4e263bc9111907e130a4dd5fcab369f4bff4a56f814f470d0b677a73b"
           )
           assert config.KOR_TRAVEL_MAP_CACHE_TARGET_CAPABILITY_GENERATION == 7
           assert config.KOR_TRAVEL_MAP_C6C_CANCEL_PROBE_CAPABILITY_GENERATION == 2
@@ -351,7 +351,7 @@ jobs:
           assert artifact.is_file()
           payload = json.loads(artifact.read_text(encoding="utf-8"))
           assert hashlib.sha256(artifact.read_bytes()).hexdigest() == (
-              "9fc955316e28b73d534433001765b08d5d76afb62782f5694360bda75c670237"
+              "ff3789f8d6f187a48ba4845b7a09f0dd71fce68a20eee85fbbc77fbfa9e36e03"
           )
           assert payload == {
               "capabilities": {

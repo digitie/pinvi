@@ -50,8 +50,8 @@ from app.schemas.public import (
 )
 
 _SNAPSHOT = Path(__file__).resolve().parent.parent / "contract" / "kor-travel-map-openapi-user.json"
-_UPSTREAM_COMMIT = "b4489a1d7f75d4784286048c20edd6677270133b"
-_SNAPSHOT_SHA256 = "2896b19c5a9866281fb886ec18df7fb5bd96c476b179d4a999d7178f876d4da7"
+_UPSTREAM_COMMIT = "fe0ee693152203eeb2e2fed8cdb868bb46bcfc48"
+_SNAPSHOT_SHA256 = "590d5b21306edc643de5c04dac347881f8ab19596ce27546fc59250df3c1f163"
 
 # service profile 스냅샷 — byte-핀·재추출 절차는 cache-target 계약 테스트
 # (`test_kor_travel_map_cache_target_contract.py`)가 소유하고 본 파일은 읽기만 한다.
@@ -274,6 +274,14 @@ _PUBLIC_API_KEY_SECURITY = [{"PublicApiKey": []}, {"ServiceToken": []}]
 # `meta.cluster.cluster_unit`를 `data`로 re-projection하므로 실제 값이 온다(위 `ClusterMeta` 핀).
 # `data.get("next_cursor")`/`get("total")`(`public.py _page_meta`)도 같은 방식이다(`PageMeta` 핀).
 _CONSUMED_FIELD_CONTRACTS: dict[str, dict[str, dict[str, Any]]] = {
+    "RouteSummaryOut": {
+        "route_type": {"type": "string", "required": True, "nullable": False},
+        "route_idx": {"type": "string", "required": False, "nullable": True},
+        "route_name": {"type": "string", "required": False, "nullable": True},
+        "mountain_name": {"type": "string", "required": False, "nullable": True},
+        "dataset_id": {"type": "string", "required": False, "nullable": True},
+        "geometry_source": {"type": "string", "required": False, "nullable": True},
+    },
     # `clients/kor_travel_map.py::get_feature_containing_areas` → `schemas/feature.ContainingArea`.
     "ContainingAreasData": {
         "items": {

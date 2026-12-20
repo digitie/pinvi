@@ -288,3 +288,15 @@ describe('2차 원천 표시(ADR-085) — 관용 파싱, 어긋난 항목만 버
     expect(parsePlace({ operating_status_as_of: '어제' }).operating_status_as_of).toBeNull();
   });
 });
+
+it('백과사전 근거를 보존하고 다른 도메인은 버린다', () => {
+  const enckc = {
+    eid: 'E0024933', headword: '불국사', field: '건축',
+    url: 'https://encykorea.aks.ac.kr/Article/E0024933',
+    keywords: ['경주'], media_title: '불국사', description: '사찰',
+  };
+  const parse = (url: string) =>
+    FeatureDetailCardSchema.parse({ ...placeCard(), enckc: { ...enckc, url } });
+  expect(parse(enckc.url)).toMatchObject({ enckc });
+  expect(parse('https://example.org')).toMatchObject({ enckc: null });
+});

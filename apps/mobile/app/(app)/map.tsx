@@ -1,3 +1,11 @@
+import { useShelters } from '../../lib/mobility';
+import {
+  Card as ShelterCard,
+  Body as ShelterLine,
+  Subheading as ShelterName,
+} from '../../components/ui';
+import { paletteHex as shelterColor } from '@pinvi/domain';
+import { ExploreSelection, useExplorePlaces } from '../../components/ExplorePlaces';
 import type { RefObject } from 'react';
 import type { MapCamera } from '../../lib/cameraBbox';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -71,6 +79,12 @@ export default function MapScreen() {
   // ADR-076 — 교통 정보 레이어. 기능이 꺼져 있으면 칩도 마커도 없다(지금 화면과 같다).
   const [camera, setCamera] = useState<MapCamera | null>(null);
   const transport = useMobileTransport(camera);
+  const shelters = useShelters(transport.visible, transport.bbox);
+  const places = useExplorePlaces(
+    transport.bbox,
+    transport.zoom,
+    shelters.active || (transport.visible && transport.enabled.size > 0),
+  );
   // 선택은 id로 들고 항목은 지금 결과에서 다시 찾는다 — 레이어를 끄거나 결과에서 빠지면 카드도 닫힌다.
   const [selectedTransportId, setSelectedTransportId] = useState<string | null>(null);
   const selectedTransport: TransportItem | null =
@@ -164,26 +178,7 @@ export default function MapScreen() {
     );
   }
 
-  const markers = [
-    ...transport.markers.map((m) => ({
-      ...m,
-      selected:
-        selectedTransport != null &&
-        m.id === transportMarkerId(selectedTransport.layer, selectedTransport.feature_id),
-    })),
-    ...(location != null
-      ? [
-          {
-            id: 'me',
-            coordinate: [location.coord.lon, location.coord.lat] as [number, number],
-            color: '#1E88E5',
-            selected: true,
-            ariaLabel: '내 위치',
-          },
-        ]
-      : []),
-  ];
-
+  const markers = exploreMarkers(places, transport, selectedTransport, location);
   return (
     <SafeAreaView className="flex-1 bg-canvas" edges={['bottom']}>
       <View className="flex-1">
@@ -194,14 +189,26 @@ export default function MapScreen() {
             mapType="base"
             initialCenter={autoCenter.center}
             initialZoom={autoCenter.zoom}
-            markers={markers}
+            markers={[
+              ...markers,
+              ...shelters.sites.map((site) => ({
+                id: 'shelters:' + site.provider_id,
+                coordinate: [site.longitude, site.latitude] as [number, number],
+                color: shelterColor('P-08'),
+                label: '졸음쉼터',
+                ariaLabel: '졸음쉼터 ' + site.name,
+                selected: shelters.selected === site,
+              })),
+            ]}
             onCameraChanged={(next) =>
               setCamera({ center: next.center, zoom: next.zoom, bounds: next.bounds })
             }
             onFeaturePress={(marker) => {
               const id = (marker as { id?: unknown }).id;
-              // transport 마커만 카드로 연다 — 'me'(내 위치) 등은 접두가 없어 null이다.
+
               if (typeof id === 'string') {
+                shelters.select(id);
+                places.press(id, mapRef.current);
                 setSelectedTransportId(transport.itemForMarker(id) ? id : null);
               }
             }}
@@ -213,14 +220,26 @@ export default function MapScreen() {
           </View>
         )}
 
-        {transport.visible && autoCenter.resolved ? (
+        {tokenQuery.isSuccess && autoCenter.resolved ? (
           <View className="absolute left-3 right-3 top-3">
-            <TransportChips state={transport} />
+            <TransportChips
+              state={transport}
+              shelters={shelters}
+              places={{
+                ...places,
+                setSelected: (values) => {
+                  if (shelters.active) shelters.toggle();
+                  places.setSelected(values);
+                },
+              }}
+            />
           </View>
         ) : null}
 
         {/* 오버레이 컨트롤 */}
         <View className="absolute bottom-5 left-5 right-5 max-h-[90%] gap-2">
+          <ShelterOverlay shelters={shelters} />
+          <ExploreSelection places={places} />
           {selectedTransport ? (
             <TransportItemCard
               item={selectedTransport}
@@ -390,6 +409,59 @@ function MapLocationControls({
         onPress={onMyLocation}
         loading={loading || granting || consentStatus === 'loading' || !resolved}
       />
+    </>
+  );
+}
+
+function exploreMarkers(
+  places: ReturnType<typeof useExplorePlaces>,
+  transport: ReturnType<typeof useMobileTransport>,
+  selectedTransport: TransportItem | null,
+  location: { coord: { lon: number; lat: number } } | null,
+) {
+  return [
+    ...places.markers,
+    ...transport.markers.map((m) => ({
+      ...m,
+      selected:
+        selectedTransport != null &&
+        m.id === transportMarkerId(selectedTransport.layer, selectedTransport.feature_id),
+    })),
+    ...(location != null
+      ? [
+          {
+            id: 'me',
+            coordinate: [location.coord.lon, location.coord.lat] as [number, number],
+            color: '#1E88E5',
+            selected: true,
+            ariaLabel: '내 위치',
+          },
+        ]
+      : []),
+  ];
+}
+
+function ShelterOverlay({ shelters }: { shelters: ReturnType<typeof useShelters> }) {
+  return (
+    <>
+      {shelters.status ? (
+        <ShelterCard>
+          {shelters.error ? (
+            <Button label={shelters.status} onPress={shelters.reload} />
+          ) : (
+            <Muted>{shelters.status}</Muted>
+          )}
+        </ShelterCard>
+      ) : null}
+      {shelters.selected ? (
+        <ShelterCard>
+          <ShelterName>{shelters.selected.name}</ShelterName>
+          {shelters.details.map((line) => (
+            <ShelterLine key={line}>{line}</ShelterLine>
+          ))}
+          <Button label="닫기" onPress={() => shelters.select(null)} />
+        </ShelterCard>
+      ) : null}
     </>
   );
 }

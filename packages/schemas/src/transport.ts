@@ -113,6 +113,7 @@ export const RestAreaFuelPriceListSchema = z.preprocess(
 export const RestAreaItemSchema = z.object({
   ...ItemBase,
   layer: z.literal('rest_area'),
+  facility_type: z.literal('service_area').optional(),
   name: z.string(),
   address: TransportAddressSchema,
   route_name: optionalText,

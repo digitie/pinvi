@@ -8,6 +8,9 @@ import type {
   PlaceSearchResult,
   WeatherMarkersInBoundsResponse,
 } from '@pinvi/schemas';
+import { useShelters } from '@/lib/mobility';
+import { Marker as ShelterMarker } from './vworldPrimitives';
+import { FeatureDetailModal as ShelterModal } from './FeatureDetailModal';
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 
 import { FeatureDetailModalController } from '@/components/map/FeatureDetailModalController';
@@ -54,6 +57,7 @@ import {
 } from '@/lib/exploreMapPoints';
 import {
   exploreFilterQueryKey,
+  isExploreFilterEmpty,
   explorePointMatchesQuery,
   type ExploreCategoryGroup,
   type ExploreFilterQuery,
@@ -207,7 +211,7 @@ function useFeatureMapViewModel({
     Map<string, ViewportCacheEntry<WeatherMarkersInBoundsResponse>>
   >(new Map());
 
-  const [points, setPoints] = useState<MapPoint[]>([]);
+  const [viewportPoints, setPoints] = useState<MapPoint[]>([]);
   const [weatherPoints, setWeatherPoints] = useState<WeatherMapPoint[]>([]);
   const [selectedWeatherMarker, setSelectedWeatherMarker] = useState<WeatherMapPoint | null>(null);
   const [loading, setLoading] = useState(false);
@@ -273,12 +277,20 @@ function useFeatureMapViewModel({
     selectRecommendations,
     clear: clearChips,
   } = useExploreFilterChips();
-  const [truncated, setTruncated] = useState(false);
+
+  const [shelterBounds, setShelterBounds] = useState<string | null>(null);
+  const shelters = useShelters(transport.visible, shelterBounds);
+  const transportOnly =
+    shelters.active ||
+    (transport.visible && transport.enabled.size > 0 && isExploreFilterEmpty(filters));
+  const points = transportOnly ? [] : viewportPoints;
+  if (transportOnly && selected?.source === 'layer') setSelected(null);
 
   const fetchInBounds = useCallback(
     async (map: MapLibreMap) => {
       const zoom = clampZoom(map.getZoom());
       const bbox = boundsToBbox(map.getBounds(), zoom);
+      setShelterBounds(bbox);
       const query = filterQueryRef.current;
       const cacheKey = `${zoom}:${bbox}:${exploreFilterQueryKey(query)}`;
       const requestId = latestRequest.current + 1;
@@ -293,7 +305,6 @@ function useFeatureMapViewModel({
       if (cached) {
         const cachedPoints = toExplorePoints(cached);
         setPoints(cachedPoints);
-        setTruncated(!!cached.truncated);
         settleClusterZoom(shownPlaceCount(cachedPoints), zoomToken);
         setError(null);
         setLoading(false);
@@ -320,7 +331,6 @@ function useFeatureMapViewModel({
         rememberViewport(viewportCache.current, cacheKey, data);
         const nextPoints = toExplorePoints(data);
         setPoints(nextPoints);
-        setTruncated(!!data.truncated);
         settleClusterZoom(shownPlaceCount(nextPoints), zoomToken);
         setError(null);
         setViewportSource('network');
@@ -469,7 +479,6 @@ function useFeatureMapViewModel({
   const handleFilterQueryChange = useCallback(
     (query: ExploreFilterQuery | null) => {
       if (query == null) return;
-      setTruncated(false);
       setPoints([]);
       // 칩으로 걸러진 **지도 마커에서 고른** 장소의 popup은 닫는다 — 지도에 없는 장소의 말풍선이 남지 않게. 검색으로
       // 고른 장소는 칩(지도 레이어 필터)과 상관없으므로 남긴다. '전체'로 바꾼 경우는 닫는 근거가 아니다.
@@ -768,6 +777,7 @@ function useFeatureMapViewModel({
     setSelected,
     setSelectedWeatherMarker,
     transport,
+    shelters,
     userLocation,
     weather,
     weatherPoints,
@@ -779,7 +789,6 @@ function useFeatureMapViewModel({
     selectRecommendations,
     handleFilterQueryChange,
     savedRecommendations,
-    truncated,
     chipStatus,
   };
 }
@@ -960,6 +969,22 @@ function FeatureMapViewView0({ viewModel }: { viewModel: FeatureMapViewView0Mode
                   );
                 }}
               />
+              {viewModel.shelters.sites.map((site) => {
+                const id = 'shelters:' + site.provider_id;
+                return (
+                  <ShelterMarker
+                    key={id}
+                    lngLat={[site.longitude, site.latitude]}
+                    ariaLabel={'졸음쉼터 ' + site.name}
+                    interactionId={id}
+                    onClick={() => viewModel.shelters.select(id)}
+                  >
+                    <span className="rounded-full border border-hairline bg-canvas px-2 py-1 text-xs font-semibold whitespace-nowrap text-ink shadow-card">
+                      졸음쉼터
+                    </span>
+                  </ShelterMarker>
+                );
+              })}
               <TransportMarkers
                 onZoomInto={zoomIntoCluster}
                 points={transport.points}
@@ -1042,12 +1067,27 @@ function FeatureMapViewView0({ viewModel }: { viewModel: FeatureMapViewView0Mode
       <FeatureDetailModalController
         featureId={detailFeatureId}
         fallbackTitle={selected?.title}
+        weather={viewModel.weather}
         onClose={() => {
           setDetailFeatureId(null);
           // 모바일은 시트를 열 때 팝업을 내렸다 — 시트를 닫으면 팝업을 다시 띄우지(다시 읽지) 않고 선택을 끝낸다.
           if (mobileLayout) setSelected(null);
         }}
       />
+      {viewModel.shelters.selected && (
+        <ShelterModal
+          open
+          title={viewModel.shelters.selected.name}
+          subtitle="졸음쉼터"
+          onClose={() => viewModel.shelters.select(null)}
+        >
+          {viewModel.shelters.details.map((line) => (
+            <p key={line} className="mb-2 text-sm text-body">
+              {line}
+            </p>
+          ))}
+        </ShelterModal>
+      )}
       <TransportDetailDialog target={transport.detail} onClose={transport.closeDetail} />
     </div>
   );
@@ -1076,7 +1116,6 @@ function FeatureMapViewView0Part0({ viewModel }: { viewModel: FeatureMapViewView
     selectRecommendations,
     handleFilterQueryChange,
     savedRecommendations,
-    truncated,
     chipStatus,
   } = viewModel;
   // 칩 줄 아래 상태·교통 카드는 모바일에서 오른쪽 확대/축소 버튼 열(칩 줄 아래로 내려온다)을 비운다.
@@ -1103,6 +1142,7 @@ function FeatureMapViewView0Part0({ viewModel }: { viewModel: FeatureMapViewView
           />
         </div>
         <MapFilterChips
+          shelters={viewModel.shelters}
           filters={filters}
           onToggleKind={toggleKindFilter}
           onToggleGroup={toggleGroupFilter}
@@ -1112,9 +1152,23 @@ function FeatureMapViewView0Part0({ viewModel }: { viewModel: FeatureMapViewView
           transport={transport}
           className="mt-2"
         />
+        {viewModel.shelters.status && (
+          <div className="pointer-events-auto w-fit rounded-lg bg-canvas px-3 py-2 text-sm text-body">
+            {viewModel.shelters.error ? (
+              <button
+                type="button"
+                className="min-h-11 underline"
+                onClick={viewModel.shelters.reload}
+              >
+                {viewModel.shelters.status}
+              </button>
+            ) : (
+              viewModel.shelters.status
+            )}
+          </div>
+        )}
         {loaded && !loading && !error && points.length > 0 && (
           <MapLimitNotice
-            truncated={truncated}
             sources={filters.recommendations?.length}
             count={filters.recommendations?.length ? shownPlaceCount(points) : 0}
           />

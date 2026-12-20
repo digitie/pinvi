@@ -211,6 +211,18 @@ PINVI_SOURCE_REVISION="$(git rev-parse --verify HEAD^{commit})" scripts/docker-a
 기존 `scripts/docker-app-smoke-test.sh`는 호환 wrapper이며 내부적으로
 `scripts/docker-app.sh smoke`를 호출한다.
 
+### 3.1 베이스 변경 후 이미지 반출(T-510)
+
+깨끗한 릴리스 커밋에서 `python3 -m unittest scripts.tests.test_container_base_images`로
+API·ETL의 Python 및 uv, 웹의 Node와 Dockerfile frontend 핀을 확인한다.
+각 참조를 `docker buildx imagetools inspect`로 조회해 index digest와 linux/amd64·linux/arm64
+목록을 기록한다. 로컬 WSL ext4에서 해당 커밋의 불변 아카이브로 linux/amd64 이미지를
+다시 빌드한다. 기존 API·웹 provenance 검사에서 revision과 환경이 일치한 새 이미지의
+ID만 반출 목록에 넣는다. 이전 이미지에 태그만 다시 붙이지 않는다.
+
+선택 edge는 GeoIP2 ABI 때문에 Debian stable의 nginx와 모듈을 함께 쓴다.
+실제 DB와 설정을 마운트한 뒤 `nginx -t`를 확인한다([edge 절차](../../infra/nginx/README.md)).
+
 ## 4. Smoke test 시퀀스
 
 ```bash

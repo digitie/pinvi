@@ -490,6 +490,11 @@ describe("'전체' 칩", () => {
     expect(all).toHaveAttribute('aria-pressed', 'false');
     await user.click(all);
     expect(onClear).toHaveBeenCalledTimes(1);
+    const layers = transport();
+    rerender(<MapFilterChips filters={EMPTY_EXPLORE_FILTER} {...base} transport={layers} />);
+    expect(all).toHaveAttribute('aria-pressed', 'false');
+    await user.click(all);
+    expect(layers.toggle).toHaveBeenCalledWith('fuel_station');
   });
 });
 
@@ -588,14 +593,14 @@ describe('MapChipStatusLine', () => {
 });
 
 it('추천 원천 수와 표시 건수를 구분하고 잘린 결과는 전체 건수로 단정하지 않는다', () => {
-  const { rerender } = render(<MapLimitNotice sources={2} count={300} truncated />);
+  const { rerender } = render(<MapLimitNotice sources={2} count={300} />);
   expect(screen.getByRole('status')).toHaveTextContent('추천 2종 · 300건 표시');
-  expect(screen.getByRole('status')).toHaveTextContent('일부 장소만 표시됩니다');
-  rerender(<MapLimitNotice sources={1} count={18} truncated={false} />);
+  expect(screen.queryByText(/일부 장소만/)).toBeNull();
+  rerender(<MapLimitNotice sources={1} count={18} />);
   expect(screen.getByRole('status')).toHaveTextContent('추천 1종 · 18건 표시');
   expect(screen.queryByText(/일부 장소만/)).toBeNull();
-  rerender(<MapLimitNotice sources={2} count={0} truncated={false} />);
+  rerender(<MapLimitNotice sources={2} count={0} />);
   expect(screen.queryByRole('status')).toBeNull();
-  rerender(<MapLimitNotice truncated={false} />);
+  rerender(<MapLimitNotice />);
   expect(screen.queryByRole('status')).toBeNull();
 });

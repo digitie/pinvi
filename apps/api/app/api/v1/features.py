@@ -83,6 +83,7 @@ from app.services.category_labels import (
     CategoryLabels,
     get_category_labels,
 )
+from app.services.encyclopedia import attach_reference
 from app.services.feature_detail import (
     apply_transport_availability,
     best_match_enrichment,
@@ -860,6 +861,7 @@ async def _attach_containing_areas(
 
 @router.get("/{feature_id}/detail-card", response_model=Envelope[FeatureDetailCard])
 async def get_feature_detail_card(
+    request: Request,
     feature_id: Annotated[str, Path(min_length=1, max_length=200)],
     _current_user: CurrentUserId,
     client: KorTravelMapHttpClientDep,
@@ -934,6 +936,8 @@ async def get_feature_detail_card(
                     )
                     card.degraded_providers.extend(p for p in requested if p not in completed)
         assert card is not None
+        if isinstance(card, PlaceDetailCard):
+            attach_reference(card, getattr(request.app.state, "enckc", None))
         apply_transport_availability(
             card,
             exports_enabled=transport_exports is not None,

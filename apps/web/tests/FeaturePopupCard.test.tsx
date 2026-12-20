@@ -579,3 +579,13 @@ describe('지도 마커 이용 안내', () => {
     expect(screen.queryByTestId('feature-popup-fees')).toBeNull();
   });
 });
+
+it('상세 카드가 없어도 일정 이름과 메모를 보이고 빈 메모는 생략한다', () => {
+  const props = { name: '원래 이름', savedTitle: '산책로', onClose: vi.fn(), testId: 'trip-map' };
+  const { rerender } = render(<FeaturePopupCard {...props} savedNote="  해질 때 방문  " />);
+  expect(screen.getByText('일정에 저장됨')).toBeVisible();
+  expect(screen.getByText('메모 · 해질 때 방문')).toBeVisible();
+  rerender(<FeaturePopupCard {...props} card={CARD} savedNote=" " />);
+  expect(screen.getByText('산책로')).toBeVisible();
+  expect(screen.queryByText(/메모 ·/)).toBeNull();
+});

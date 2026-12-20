@@ -1,5 +1,6 @@
 'use client';
 
+import { PlaceSources } from '@/components/map/PlaceSources';
 import { useCardHours } from '@/lib/useCardHours';
 
 import { SourceIntroduction } from '@/components/map/SourceIntroduction';
@@ -10,7 +11,9 @@ import { PoiWeatherBadge } from '@/components/weather/WeatherBadge';
 import { WeatherForecastBody } from '@/components/weather/WeatherForecastPopup';
 import { HoursHeadline, PlaceHours } from '@/components/map/PlaceHours';
 import { useFeatureDetailCard } from '@/lib/useFeatureDetailCard';
-import { buildMapLinks, openMapLink, type MapLink } from '@/lib/mapLinks';
+import { MapLinkButton } from '@/components/map/MapLinkButton';
+import { transportInsight } from '@/components/map/TransportPlaceInsights';
+import { buildMapLinks } from '@/lib/mapLinks';
 import {
   useKakaoPhone,
   usePlaceDetails,
@@ -50,7 +53,6 @@ import {
   Clock,
   ClipboardList,
   CloudSun,
-  ExternalLink,
   Globe,
   Info,
   Link2,
@@ -65,7 +67,8 @@ import { useId, useMemo, useState, type ReactNode } from 'react';
 
 const LINK_CLASS = 'break-all text-primary underline-offset-2 hover:underline';
 
-type SectionKey = 'about' | 'wikipedia' | 'guide' | 'weather' | 'hours' | 'memo' | 'links' | 'maps';
+type SectionKey =
+  'transport' | 'about' | 'wikipedia' | 'guide' | 'weather' | 'hours' | 'memo' | 'links' | 'maps';
 
 interface SectionDef {
   key: SectionKey;
@@ -336,26 +339,6 @@ function LinksContent({ userUrl, website }: { userUrl: string | null; website: s
   );
 }
 
-function MapLinkButton({ link }: { link: MapLink }) {
-  return (
-    <a
-      href={link.web}
-      target="_blank"
-      rel="noopener noreferrer"
-      onClick={(event) => {
-        // 모바일은 앱을 먼저 시도한다(없으면 웹). PC는 기본 동작(새 탭)과 같다.
-        event.preventDefault();
-        openMapLink(link);
-      }}
-      className="inline-flex min-h-11 flex-1 items-center justify-center gap-1 rounded-sm border border-hairline px-2 text-sm font-semibold text-ink hover:bg-surface-soft"
-      data-testid={`place-info-map-${link.provider}`}
-    >
-      {link.label}
-      <ExternalLink className="h-3.5 w-3.5 text-muted" aria-hidden="true" />
-    </a>
-  );
-}
-
 function PanelSummary({
   tripId,
   poi,
@@ -523,6 +506,7 @@ export function PlaceInfoPanel({
   // 깨진 이미지는 패널이 기억한다 — 항목을 접었다 펴도 다시 받지 않고, 항목 존재와 내용이 같은 기준을 쓴다.
   const [failedImageUrls, setFailedImageUrls] = useState<ReadonlySet<string>>(() => new Set());
 
+  const note = poi.user_note?.trim();
   const sections: SectionDef[] = [
     {
       key: 'weather',
@@ -554,16 +538,7 @@ export function PlaceInfoPanel({
         />
       ),
     },
-    {
-      key: 'memo',
-      title: '메모',
-      icon: <NotebookPen className="h-5 w-5" />,
-      content: poi.user_note ? (
-        <p className="whitespace-pre-wrap text-sm text-body">{poi.user_note}</p>
-      ) : (
-        <p className="text-sm text-muted">메모가 없습니다.</p>
-      ),
-    },
+    memoSection(note),
     {
       key: 'links',
       title: '링크',
@@ -598,6 +573,14 @@ export function PlaceInfoPanel({
       ),
     });
   }
+  const insight = featureCard && transportInsight(featureCard, 'place-info');
+  if (insight)
+    sections.push({
+      key: 'transport',
+      title: insight.title,
+      icon: <ClipboardList className="size-5" />,
+      content: insight.content,
+    });
   if (mapLinks.length > 0) {
     sections.push({
       key: 'maps',
@@ -645,6 +628,7 @@ export function PlaceInfoPanel({
           <X className="h-5 w-5" aria-hidden="true" />
         </button>
       </header>
+      <SavedPlaceDetails featureCard={featureCard} />
       <SectionToggles
         sections={sections}
         openSection={shownSection}
@@ -663,4 +647,41 @@ export function PlaceInfoPanel({
       )}
     </aside>
   );
+}
+
+function SavedPlaceDetails({
+  featureCard,
+}: {
+  featureCard: ReturnType<typeof useFeatureDetailCard>['card'];
+}) {
+  return (
+    <>
+      {featureCard?.kind === 'place' && <PlaceSources card={featureCard} />}
+      <div className="mt-1 flex items-start gap-2 text-xs text-muted">
+        <span className="shrink-0 rounded-full bg-surface-soft px-2 py-1 font-semibold text-ink">
+          일정에 저장됨
+        </span>
+        {featureCard?.address_line && (
+          <span className="py-1 break-words">{featureCard.address_line}</span>
+        )}
+      </div>
+    </>
+  );
+}
+
+function memoSection(note: string | undefined | null): SectionDef {
+  return {
+    key: 'memo',
+    title: '메모',
+    icon: <NotebookPen className="h-5 w-5" />,
+    badge: note ? (
+      <span className="block size-2 rounded-full bg-primary ring-1 ring-canvas" />
+    ) : undefined,
+    badgeLabel: note ? '작성됨' : undefined,
+    content: note ? (
+      <p className="whitespace-pre-wrap break-words text-sm text-body">{note}</p>
+    ) : (
+      <p className="text-sm text-muted">메모가 없습니다.</p>
+    ),
+  };
 }

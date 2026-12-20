@@ -45,6 +45,7 @@ from app.core.deps import CurrentUserId
 from app.core.time import kst_now
 from app.schemas.envelope import Envelope
 from app.schemas.feature import BBox
+from app.schemas.mobility import Dataset, MobilityPage, ParkingPage, ShelterPage, StationPage
 from app.schemas.transport import (
     TRANSPORT_LAYERS,
     AirportFlight,
@@ -875,3 +876,41 @@ async def rail_station_timetable(
             "UPSTREAM_CONTRACT", message=_TIMETABLE_UNAVAILABLE_MESSAGE
         ) from exc
     return Envelope.of(result)
+
+
+@router.get("/mobility/{dataset}", response_model=Envelope[MobilityPage])
+async def mobility(
+    _current_user: CurrentUserId,
+    client: OptionalKorTravelTransportClientDep,
+    dataset: Dataset,
+    q: Annotated[str, Query(max_length=100)] = "",
+    limit: Annotated[int, Query(ge=1, le=500)] = 100,
+    offset: Annotated[int, Query(ge=0, le=10_000_000)] = 0,
+) -> Envelope[MobilityPage]:
+    """주차장·충전소·졸음쉼터 검색. 수집 시각은 원천 관측 시각과 다르다."""
+    message = "교통 시설 정보를 불러올 수 없습니다."
+    resolved = _require_export_client(client, message)
+    try:
+        body = await resolved.mobility(dataset, q=q.strip(), limit=limit, offset=offset)
+        page = {
+            "items": body.get("items"),
+            "has_more": body.get("has_more"),
+            "collected_at": body.get("collected_at"),
+            "dataset": dataset,
+        }
+        result: MobilityPage
+        if dataset == "ev":
+            result = StationPage.model_validate(page)
+        elif dataset == "shelters":
+            result = ShelterPage.model_validate(page)
+        else:
+            result = ParkingPage.model_validate(page)
+    except KorTravelTransportError as exc:
+        _raise_export(
+            exc,
+            not_found=_export_unavailable("UPSTREAM_UNAVAILABLE", message=message),
+            message=message,
+        )
+    except ValidationError:
+        raise _export_unavailable("UPSTREAM_CONTRACT", message=message) from None
+    return Envelope[MobilityPage].of(result)

@@ -628,6 +628,11 @@ test('상세 지도는 왼쪽 일자 레이어 표시 상태만 반영하고 오
     `[data-testid="trip-map-marker-style"][data-poi-id="${snapshotPoiId}"]`,
   );
   await expect(secondMarker).toHaveText('감천문화마을');
+  await page.getByRole('tab', { name: /2일차/ }).click();
+  await expect(page.getByTestId('trip-map-marker-style')).toHaveCount(1);
+  await expect(secondMarker).toHaveAttribute('data-stop-number', '1');
+  await page.getByRole('button', { name: '전체 일정 보기' }).click();
+  await expect(page.getByTestId('trip-map-marker-style')).toHaveCount(2);
   await page.getByRole('checkbox', { name: '2일차 지도 표시' }).uncheck();
   await expect(secondMarker).toHaveCount(0);
   await expect(page.getByTestId('trip-detail-map').locator('aside')).toHaveCount(0);
@@ -886,6 +891,17 @@ test('여행 지도 분류 칩은 지도 feature만 고른 kind로 다시 불러
     category: '01090000',
   };
   await mockTripDetailRoutes(page);
+  await mockTransportEnabled(page);
+  await page.route(/.*\/transport\/markers-near(\?.*)?$/, (route) =>
+    route.fulfill({
+      json: {
+        data: {
+          radius_m: { fuel_station: 10000 },
+          layers: [{ layer: 'fuel_station', status: 'ok', truncated: false, items: [] }],
+        },
+      },
+    }),
+  );
   const requested: string[][] = [];
   // 나중에 건 route가 먼저 맞는다 — mockTripDetailRoutes의 in-bounds를 이 검사의 것으로 덮는다.
   await page.route(/.*\/features\/in-bounds(\?.*)?$/, async (route, request) => {
@@ -930,6 +946,14 @@ test('여행 지도 분류 칩은 지도 feature만 고른 kind로 다시 불러
   await page.getByTestId('map-kind-chip-all').click();
   await expect.poll(() => requested.at(-1)).toEqual([]);
   await expect(feature(placeFeature.feature_id)).toHaveCount(1);
+
+  await page.getByTestId('transport-layer-toggle-fuel_station').click();
+  await expect(feature(placeFeature.feature_id)).toHaveCount(0);
+  await expect(feature(eventFeature.feature_id)).toHaveCount(0);
+  await expect(tripMarkers).toHaveCount(tripMarkerCount);
+  await page.getByTestId('map-kind-chip-all').click();
+  await expect(feature(placeFeature.feature_id)).toHaveCount(1);
+  await expect(feature(eventFeature.feature_id)).toHaveCount(1);
 });
 
 // #733: 장소 추가 뒤 목록 행은 POST 응답으로 곧바로 보여야 한다. 그 뒤의 `GET /trips/{id}` 재조회는
@@ -2845,4 +2869,29 @@ test.describe('장소를 다른 일자로 옮기기', () => {
       'true',
     );
   });
+});
+
+test('모바일 날짜 선택은 펼친 일정 위에 번호가 있는 핀을 맞춘다', async ({ page }) => {
+  test.skip(process.env.PINVI_E2E_EXPECT_VWORLD_CANVAS !== '1', 'VWorld canvas 검증 환경에서 실행');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await mockTripDetailRoutes(page, LAYER_VIEW);
+  await page.goto('/trips/' + tripId);
+  await page.getByRole('tab', { name: /2일차/ }).click();
+  const marker = page
+    .locator('.maplibregl-marker.trip-map-marker')
+    .filter({ hasText: '감천문화마을' });
+  await expect(marker.getByTestId('trip-stop-number')).toHaveText('1');
+  const panel = (await page.getByTestId('trip-detail-panel').boundingBox())!;
+  const chips = (await page.getByTestId('map-filter-chips').boundingBox())!;
+  await expect
+    .poll(async () => {
+      const dot = await marker.getByTestId('circle-place-marker-dot').boundingBox();
+      return (
+        !!dot &&
+        dot.y > chips.y + chips.height &&
+        dot.y + dot.height < panel.y &&
+        Math.abs(dot.x + dot.width / 2 - 195) < 3
+      );
+    })
+    .toBe(true);
 });

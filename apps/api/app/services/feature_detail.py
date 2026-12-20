@@ -25,6 +25,7 @@ from app.schemas.feature import (
     FuelStationTransportRef,
     GenericDetailCard,
     NoticeDetailCard,
+    ParkingInfo,
     PlaceDetailCard,
     PlaceHoursSummary,
     PlaceVideo,
@@ -34,6 +35,7 @@ from app.schemas.feature import (
     RestAreaTransportRef,
     TransportRef,
 )
+from app.schemas.mobility import ShelterInfo
 from app.services.category_labels import EMPTY_CATEGORY_LABELS, CategoryLabels
 from app.services.feature_selection import FUEL_STATION_CATEGORY
 from app.services.map_recommendations import official_collections
@@ -254,6 +256,7 @@ def apply_transport_availability(
     card.rest_area_insights_available = (
         map_transport_enabled
         and card.category == REST_AREA_CATEGORY
+        and card.facility_type != "rest_area"
         and isinstance(ref, RestAreaTransportRef)
     )
     card.fuel_station_insights_available = (
@@ -339,8 +342,33 @@ def build_detail_card(
         hours_text, summary = _business_hours(
             detail, fuel=common["category"] == FUEL_STATION_CATEGORY
         )
+        info = detail.get("facility_info")
+        info = info if isinstance(info, dict) else {}
+        ref = transport_ref_of(dto)
+        if detail.get("place_kind") == "parking":
+            capacity = info.get("prkcmprt")
+            common["parking_lot"] = ParkingInfo(
+                capacity=capacity if type(capacity) is int and capacity >= 0 else None,
+                classification=_clean(info.get("prkplce_se")),
+                fee=_clean(info.get("parkingchrge_info")),
+            )
+        shelter = None
+        if detail.get("place_kind") == "drowsy_shelter" or info.get("facility_type") == "rest_area":
+            common["facility_type"] = "rest_area"
+            ref = None
+            try:
+                shelter = ShelterInfo.model_validate(info)
+            except ValidationError:
+                logger.info("feature_detail.invalid_shelter")
+        elif (
+            info.get("facility_type") == "service_area"
+            or detail.get("place_kind") == "rest_area"
+            or isinstance(ref, RestAreaTransportRef)
+        ):
+            common["facility_type"] = "service_area"
         return PlaceDetailCard(
             **common,
+            shelter=shelter,
             videos=_videos(detail),
             heritage_record=detail.get("place_kind")
             in ("heritage_site", "natural_heritage", "intangible_heritage_venue"),
@@ -352,7 +380,7 @@ def build_detail_card(
             introduction=source_introduction(dto, name=common["name"]),
             visit_guide=source_visit_guide(dto),
             introduction_supplements=introduction_supplements(dto),
-            transport_ref=transport_ref_of(dto),
+            transport_ref=ref,
         )
     if kind == "event":
         return EventDetailCard(

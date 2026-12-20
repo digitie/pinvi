@@ -84,7 +84,6 @@ const DOMAIN_GROUPS: { id: string; title: string; items: NavItem[] }[] = [
     items: [
       { href: '/admin/users', label: '사용자', icon: Users },
       { href: '/admin/rbac', label: '역할', icon: Shield },
-      { href: '/admin/mcp-tokens', label: 'MCP 토큰', icon: KeyRound },
     ],
   },
   {
@@ -105,7 +104,6 @@ const DOMAIN_GROUPS: { id: string; title: string; items: NavItem[] }[] = [
       { href: '/admin/abuse', label: '어뷰징', icon: Ban },
       { href: '/admin/moderation', label: '모더레이션', icon: Gavel },
       { href: '/admin/dsr', label: '정보주체 요청', icon: ClipboardCheck },
-      { href: '/admin/audit', label: '감사 로그', icon: ScrollText },
     ],
   },
   {
@@ -127,9 +125,7 @@ const DOMAIN_GROUPS: { id: string; title: string; items: NavItem[] }[] = [
 ];
 /** 표준 밖 시스템 항목. 개발 전용 도구(시드·리셋)는 맨 끝에 둔다. */
 const SYSTEM_EXTRA: NavItem[] = [
-  { href: '/admin/retention', label: '보존 정책', icon: Archive },
   { href: '/admin/emails', label: '이메일 큐', icon: Mail },
-  { href: '/admin/system', label: '시스템 상태', icon: ServerCog },
   { href: '/admin/grafana', label: 'Grafana', icon: BarChart3 },
   { href: '/admin/seed', label: '시드 (개발용)', icon: Sprout },
   { href: '/admin/reset', label: '리셋 (개발용)', icon: RotateCcw },
@@ -153,7 +149,13 @@ function adminMenu(withOps: boolean): AppMenuGroup[] {
       items: group.items.map(menuItem),
     })),
     ops: withOps ? OPS_GROUPS : [],
+    security: {
+      audit: systemItem('/admin/audit', ScrollText),
+      mcp: systemItem('/admin/mcp-tokens', KeyRound),
+    },
     system: {
+      status: systemItem('/admin/system', ServerCog),
+      retention: systemItem('/admin/retention', Archive),
       files: systemItem('/admin/files', Paperclip),
       backup: systemItem('/admin/backup', HardDrive),
       extra: SYSTEM_EXTRA.map(menuItem),
@@ -362,10 +364,7 @@ function AdminGuardView4({ viewModel }: { viewModel: AdminGuardView4Model }) {
   // 공통 AdminShell(@kor-travel/ui 0.2.3): lg 이상은 좌측 rail(접힘 4rem), 미만은 상단 바 메뉴
   // 버튼으로 여는 좌측 drawer다. 맨 위 한 줄은 "영역 - 페이지" 제목과 작은 설명만 둔다 — 페이지는
   // `AdminPage`가 `AdminPageTitle`로 제목·설명을 덮어쓴다. 셸 안 AppMenu에는 orientation을 주지 않는다
-  // (rail·drawer가 배치를 알린다). rail·drawer는 공통 `railTone="brand"`(AC-7)이고, 색은 globals.css가
-  // `--kt-rail-*`로 지정한 PinVi 팔레트(흰 면 + cta 단색 선택)다 — 비우면 공통이 `--kt-brand` hue로 어두운
-  // 면을 만들어 Docker Manager와 같은 톤이 된다. drawer는 Portal이라 `[data-pv-surface='admin']` 밖으로
-  // 나가므로 globals.css가 `[data-slot='admin-shell-drawer']`에도 같은 입력값을 건다.
+  // (rail·drawer가 배치를 알린다). 두 메뉴의 색과 대비는 공용 서비스 프로필에서 정한다.
   return (
     <AdminShell
       testId="admin-shell"
@@ -377,6 +376,7 @@ function AdminGuardView4({ viewModel }: { viewModel: AdminGuardView4Model }) {
       mainClassName="overflow-x-clip px-4 py-6 sm:px-6 lg:px-8"
       labels={ADMIN_SHELL_LABELS}
       railTone="brand"
+      railService="pinvi-admin"
       brand={AdminBrand}
       railFooter={(state) => (
         <AdminRailFooter

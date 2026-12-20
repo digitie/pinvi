@@ -12,6 +12,7 @@ import { Body, Muted } from './ui';
  * 로그인이 필요해 공유 화면은 넘기지 않는다.
  */
 export function TripPoiRow({
+  ordinal,
   poi,
   point,
   selected,
@@ -21,6 +22,7 @@ export function TripPoiRow({
   showNote = true,
   onInfo,
 }: {
+  ordinal?: number;
   poi: Pick<
     TripViewPoi,
     | 'poi_id'
@@ -64,6 +66,7 @@ export function TripPoiRow({
         />
         <View className="flex-1">
           <Body className="font-medium text-ink">
+            {ordinal ? ordinal + '. ' : ''}
             {title}
             {resolutionNotice ? ` · (${resolutionNotice})` : ''}
           </Body>

@@ -66,15 +66,14 @@ test('공통 Admin 셸: rail 메뉴·PinVi 색상·접힘 저장·로그아웃(�
   const nav = rail.getByRole('navigation', { name: '관리자 주요 메뉴' });
   await expectTripsMenu(nav);
   await expect(rail).toHaveCSS('width', '256px');
-  // 공통 브랜드 rail(AC-7)이되 PinVi가 `--kt-rail-*`로 지정한 흰 면 + cta 단색 선택이다. 비우면 공통이
-  // `--kt-brand` hue로 어두운 면을 만들어 Docker Manager와 같은 톤이 된다(#922).
+  await expect(rail).toHaveAttribute('data-kt-service', 'pinvi-admin');
   await expect(rail).toHaveAttribute('data-tone', 'brand');
-  await expect(rail).toHaveCSS('background-color', 'rgb(255, 255, 255)');
+  await expect(rail).toHaveCSS('background-color', 'rgb(89, 19, 47)');
   await expect(nav.locator('[aria-current="page"]')).toHaveCSS(
     'background-color',
-    'rgb(224, 11, 65)',
+    'rgb(255, 228, 230)',
   );
-  await expect(nav.locator('[aria-current="page"]')).toHaveCSS('color', 'rgb(255, 255, 255)');
+  await expect(nav.locator('[aria-current="page"]')).toHaveCSS('color', 'rgb(136, 19, 55)');
   await expect(rail.getByTestId('admin-me')).toContainText('admin@example.com');
   await expect(rail.getByTestId('admin-me')).toContainText('관리자');
   await nav.getByRole('link', { name: '사용자', exact: true }).focus();
@@ -153,6 +152,7 @@ test('공통 Admin 셸: 모바일 메뉴는 좌측 drawer로 접힌다', async (
   const nav = drawer.getByRole('navigation', { name: '관리자 주요 메뉴' });
   await expectTripsMenu(nav);
   // drawer는 Portal이라 `[data-pv-surface='admin']` 밖이지만 같은 rail 입력값을 받아 rail과 같은 면이 된다.
+  await expect(drawer).toHaveAttribute('data-kt-service', 'pinvi-admin');
   await expect(drawer).toHaveAttribute('data-tone', 'brand');
   expect(
     await drawer.evaluate((el) => {
@@ -162,10 +162,10 @@ test('공통 Admin 셸: 모바일 메뉴는 좌측 drawer로 접힌다', async (
         textSm: Number.parseFloat(style.getPropertyValue('--text-sm')),
       };
     }),
-  ).toEqual({ background: 'rgb(255, 255, 255)', textSm: 0.9375 });
+  ).toEqual({ background: 'rgb(89, 19, 47)', textSm: 0.9375 });
   await expect(nav.locator('[aria-current="page"]')).toHaveCSS(
     'background-color',
-    'rgb(224, 11, 65)',
+    'rgb(255, 228, 230)',
   );
   await expect(nav.getByRole('link', { name: '사용자', exact: true })).toHaveCSS(
     'min-height',

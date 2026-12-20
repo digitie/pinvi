@@ -26,6 +26,7 @@ from pydantic import BaseModel, Field, model_validator
 
 from app.core.coord_range import SERVICE_AREA_LAT_MAX
 from app.core.coord_source import CoordSource
+from app.schemas.mobility import ShelterInfo
 
 FeatureKind = Literal[
     "place",
@@ -89,6 +90,11 @@ class RouteSummary(BaseModel):
     """
 
     route_type: str
+    route_idx: str | None = None
+    route_name: str | None = None
+    mountain_name: str | None = None
+    dataset_id: str | None = None
+    geometry_source: str | None = None
     length_m: float | None = Field(default=None, ge=0)
     duration_minutes: int | None = Field(default=None, ge=0)
     duration_basis: Literal["source", "estimated"] | None = None
@@ -112,7 +118,15 @@ class RouteSummary(BaseModel):
             if name == "duration_minutes" and isinstance(value, float) and math.isfinite(value):
                 value = round(value)
             cleaned[name] = value
-        for name in ("start", "end"):
+        for name in (
+            "start",
+            "end",
+            "route_idx",
+            "route_name",
+            "mountain_name",
+            "dataset_id",
+            "geometry_source",
+        ):
             cleaned[name] = raw.get(name)
         for name in list(cleaned):
             if name == "route_type":
@@ -525,7 +539,31 @@ class PlaceHoursSummary(BaseModel):
     source_text: list[str]
 
 
+class EncyclopediaReference(BaseModel):
+    eid: str
+    headword: str
+    field: str
+    url: str
+    description: str
+    keywords: list[str]
+    media_title: str
+
+
+class ParkingInfo(BaseModel):
+    capacity: int | None = Field(None, ge=0)
+    classification: str | None = None
+    fee: str | None = None
+
+
 class PlaceDetailCard(DetailCardBase):
+    parking_lot: ParkingInfo | None = Field(default=None, exclude_if=lambda value: value is None)
+    facility_type: Literal["service_area", "rest_area"] | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
+    shelter: ShelterInfo | None = Field(default=None, exclude_if=lambda value: value is None)
+    enckc: EncyclopediaReference | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
     videos: list[PlaceVideo] = Field(default_factory=list)
     heritage_record: bool = False
     kind: Literal["place"] = "place"

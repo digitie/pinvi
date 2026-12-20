@@ -1,5 +1,6 @@
 'use client';
 
+import { useMapBasemap } from '@kor-travel/ui/map-engine';
 import { AdminPage, Section } from '@/components/admin/AdminPage';
 import { AdminTable, type AdminTableColumn } from '@/components/admin/AdminTable';
 import { Button } from '@/components/admin/ui/button';
@@ -335,6 +336,7 @@ const auditColumns: AdminTableColumn<AdminAuditEntry>[] = [
 ];
 
 function AdminPoiMapPreview({ poi }: { poi: AdminTripPoiSummary }) {
+  const basemap = useMapBasemap();
   if (poi.lon == null || poi.lat == null) {
     return (
       <div
@@ -355,14 +357,14 @@ function AdminPoiMapPreview({ poi }: { poi: AdminTripPoiSummary }) {
   });
   return (
     <div
-      className="h-64 overflow-hidden rounded-sm border border-hairline"
+      className="relative h-64 overflow-hidden rounded-sm border border-hairline"
       data-testid="admin-trip-poi-map"
     >
       <VWorldMap
         apiKey={process.env.NEXT_PUBLIC_VWORLD_API_KEY ?? ''}
         center={center}
         zoom={15}
-        layerType="Base"
+        {...basemap.mapProps}
         navigation
         scale={false}
         geolocate={false}
@@ -388,6 +390,7 @@ function AdminPoiMapPreview({ poi }: { poi: AdminTripPoiSummary }) {
           </div>
         </Popup>
       </VWorldMap>
+      {process.env.NEXT_PUBLIC_VWORLD_API_KEY ? basemap.controls : null}
       <div className="sr-only" aria-hidden="true" data-testid="admin-trip-poi-map-marker-legend">
         <span
           data-testid="admin-trip-poi-map-marker-style"

@@ -1,5 +1,25 @@
 # kor-travel-map REST API 계약 — Pinvi 소비 기준 (붙이는 작업 청사진)
 
+### Map #1691과 Weather #394 병합 후 재핀
+
+Map의 사용자·서비스 경로 요약에서 코스 번호·이름, 산 이름, 데이터셋과 도형 출처를 선택 문자열로 읽는다.
+관리자 지도 필터와 연결 점검 경로는 사용하지 않는다. 공개·서비스·관리자 명세와 M05 네 표면을 함께 검증한다.
+Weather의 공개·상세 명세는 하나의 파일을 공유한다.
+
+저장소 루트에서 아래 변수에 각 저장소의 기존 핀과 실제 병합 커밋 전체 SHA를 지정한다.
+명세 또는 Map 공통 검증 예시가 다르면 스크립트가 쓰기 전에 중단한다. 이때는 변경된 필드와 클라이언트를
+검토하고 명세 원본·SHA-256·서비스 출처·CI·환경 예시를 함께 갱신한 뒤 M05 계약을 다시 생성한다.
+
+```bash
+python3 scripts/repin_openapi.py map ../map "$MAP_OLD" "$MAP_MERGE"
+python3 scripts/repin_openapi.py weather ../weather "$WEATHER_OLD" "$WEATHER_MERGE"
+python3 scripts/generate_m05_pair_contract.py --write
+(cd apps/api && python -m pytest -q tests/unit/test_kor_travel_*contract.py tests/unit/test_m05_*.py tests/unit/test_feature_reference_reconciliation_contract.py tests/unit/test_route_summary.py)
+```
+
+바이트가 같으면 M05 생성물은 변하지 않는다. 커밋 후 실제 양쪽 커밋으로 짝 검사를 다시 실행한다.
+이 검사는 기존 T-VN 인수 기록이나 승인 상태를 바꾸지 않는다.
+
 > 2026-12-18에 Map #1685(`b3368302adaed15f216844e751c3533daa203f11`)의 전체(admin/full) 명세와 M05 출처 지문을
 > 동기화했다. 추가된 운영 경로(작업 항목·데이터셋 신선도·백업 이력·`/v1/admin/me` 등)와 바뀐 운영 액션·스케줄
 > 경로는 PinVi가 호출하지 않는다. 사용자·서비스 명세는 #1679와 바이트가 같다.

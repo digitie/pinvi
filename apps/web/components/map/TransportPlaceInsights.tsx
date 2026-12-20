@@ -27,47 +27,67 @@ export function TransportPlaceInsights({
   card: FeatureDetailCard;
   testId: string;
 }) {
+  return transportInsight(card, testId)?.content ?? null;
+}
+
+export function transportInsight(card: FeatureDetailCard, testId: string) {
   if (card.kind !== 'place') return null;
   // 휴게소 칸은 Map 휴게소 상태 id(`transport_ref.kind="rest_area"`, Map #1604)로만 연다. 키가 없는 카드는 칸 없이 기본
   // 카드 그대로다 — 이름·좌표로 찾는 폴백은 걷었다(T-REST-AREA-REF ②, 엉뚱한 휴게소를 고르지 않는다).
-  if (!card.transport_ref) return null;
+  if (card.facility_type === 'rest_area' || !card.transport_ref) return null;
   const ref = card.transport_ref;
   if (ref.kind === 'rest_area') {
-    return card.rest_area_insights_available === true ? (
-      <RestAreaPlaceInsights
-        key={ref.state_feature_id}
-        stateFeatureId={ref.state_feature_id}
-        testId={`${testId}-rest-area`}
-      />
-    ) : null;
+    return card.rest_area_insights_available === true
+      ? {
+          title: '휴게소 정보',
+          content: (
+            <RestAreaPlaceInsights
+              key={ref.state_feature_id}
+              stateFeatureId={ref.state_feature_id}
+              testId={`${testId}-rest-area`}
+            />
+          ),
+        }
+      : null;
   }
   if (ref.kind === 'fuel_station') {
     // 주유소도 Map 주유소 상태 id(`transport_ref.kind="fuel_station"`, Map #1639)로만 연다 — PG place id(UUID)로는 부르지 않는다.
-    return card.fuel_station_insights_available === true ? (
-      <FuelStationPlaceInsights
-        key={ref.state_feature_id}
-        stateFeatureId={ref.state_feature_id}
-        testId={`${testId}-fuel-station`}
-      />
-    ) : null;
+    return card.fuel_station_insights_available === true
+      ? {
+          title: '주유 가격',
+          content: (
+            <FuelStationPlaceInsights
+              key={ref.state_feature_id}
+              stateFeatureId={ref.state_feature_id}
+              testId={`${testId}-fuel-station`}
+            />
+          ),
+        }
+      : null;
   }
   if (
     ref.kind === 'airport' &&
     card.airport_insights_available === true &&
     CALLABLE_IATA.test(ref.iata_code)
   ) {
-    return (
-      <AirportInsights key={ref.iata_code} iata={ref.iata_code} testId={`${testId}-airport`} />
-    );
+    return {
+      title: '운항·주차',
+      content: (
+        <AirportInsights key={ref.iata_code} iata={ref.iata_code} testId={`${testId}-airport`} />
+      ),
+    };
   }
   if (ref.kind === 'rail_station' && card.station_timetable_available === true) {
-    return (
-      <StationTimetables
-        key={ref.anchor_identity_key}
-        lines={ref.lines}
-        testId={`${testId}-station`}
-      />
-    );
+    return {
+      title: '열차 시간표',
+      content: (
+        <StationTimetables
+          key={ref.anchor_identity_key}
+          lines={ref.lines}
+          testId={`${testId}-station`}
+        />
+      ),
+    };
   }
   return null;
 }

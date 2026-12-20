@@ -665,8 +665,10 @@ test.describe('2차 원천 지도 — 마커 팝업·지도 상세 카드(ADR-08
     const badge = sheet.getByTestId(`${ID}-closed`);
     await expect(badge).toContainText('현재 휴장');
     await expect(sheet.getByTestId(`${ID}-closed-as-of`)).toHaveText('· 2026-11-21 기준');
-    // 분류 옆에 붙는다.
-    await expect(sheet.getByTestId(`${ID}-category`)).toHaveText('캠핑장');
+    // 분류는 상세 제목 아래에 한 번만 표시하고 휴장 배지는 본문에 남긴다.
+    await expect(sheet).toHaveAccessibleDescription('캠핑장');
+    await expect(sheet.getByText('캠핑장', { exact: true })).toBeVisible();
+    await expect(sheet.getByTestId(`${ID}-category`)).toHaveCount(0);
     await expect(sheet.getByTestId(`${ID}-visit-guide-rest_days`)).toContainText('현재 휴장');
     await expect(sheet.getByTestId(`${ID}-visit-guide-attribution`)).toContainText(
       '출처: 한국관광공사 고캠핑',

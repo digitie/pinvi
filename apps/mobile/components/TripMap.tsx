@@ -1,5 +1,7 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
-import { FlatList, Pressable, Text, View } from 'react-native';
+import { ExploreSelection, useExplorePlaces } from './ExplorePlaces';
+import { cameraBbox, clamp, type MapCamera } from '../lib/cameraBbox';
+import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
+import { Pressable, Text, View } from 'react-native';
 import type { TransportItem, TripWeatherCard } from '@pinvi/schemas';
 import { useMinuteNow } from '@pinvi/hooks';
 import {
@@ -15,7 +17,7 @@ import { fitCameraToPoints, type CameraPadding, type CameraTarget } from '../lib
 import type { TripTransportState } from '../lib/useTripTransport';
 import { usePoiWeatherPeekAll } from '../lib/poiWeather';
 import type { VWorldTokenQuery } from '../lib/vworldToken';
-import { TransportItemCard } from './TransportLayers';
+import { TransportChips, TransportItemCard } from './TransportLayers';
 import { Button, Muted } from './ui';
 import { VWorldMapView, type VWorldMapHandle } from './VWorldMap';
 import type { PlatformMarkerItem } from './VWorldMap.types';
@@ -91,6 +93,8 @@ export interface TripMapPanelProps {
    * 읽는다)와 여행 화면이 이미 받은 일자 카드(`placeWeatherCards`). 둘 다 없으면 날씨 아이콘이 없다.
    */
   tripId?: string | null;
+  savedFeatures?: ReadonlySet<string>;
+  ordinals?: ReadonlyMap<string, number>;
   dayWeatherCards?: Readonly<Record<string, TripWeatherCard>>;
 }
 
@@ -102,7 +106,7 @@ export interface TripMapPanelProps {
  */
 export function TripMapPanel(props: TripMapPanelProps) {
   const { collapsed, onToggleCollapsed, transport = null, points, width, height } = props;
-  const transportVisible = transport?.visible ?? false;
+  const transportVisible = Boolean(transport && (transport.visible || props.tripId));
   const mapRef = useRef<VWorldMapHandle>(null);
   // 모든 장소를 다시 담는다(지도 아래 막대 — 지도 위에 두면 출처 표기와 겹친다).
   const fitAll = () =>
@@ -147,25 +151,27 @@ function TripMapCanvas({
   height,
   mapRef,
   tripId = null,
+  savedFeatures,
+  ordinals,
   dayWeatherCards,
 }: TripMapPanelProps & { mapRef: RefObject<VWorldMapHandle | null> }) {
-  const transportVisible = transport?.visible ?? false;
+  const transportVisible = Boolean(transport && (transport.visible || tripId));
+  const { places, onViewport } = useTripPlaces(tripId);
   const lastZoomRef = useRef<number | null>(null);
   const padding = fitPadding(transportVisible);
   const size = { width, height };
 
   // 첫 시점 — `initialCenter`/`initialZoom`은 mount 때 한 번만 읽힌다. 펼치며 장소를 골랐으면 그 장소,
   // 아니면 모든 장소를 담는다.
-  const [initial] = useState<CameraTarget>(() => {
-    const focused = focus ? points.find((p) => p.poiId === focus.poiId) : undefined;
-    if (focused) return { center: [focused.lon, focused.lat], zoom: FOCUS_ZOOM };
-    return fitCameraToPoints(points, size, padding, { maxZoom: FIT_MAX_ZOOM }) ?? KOREA_VIEW;
-  });
-
+  const [initial] = useState<CameraTarget>(() => firstCamera(points, focus, size, padding));
   // 목록에서 장소를 고르면 그 장소를 가운데로. mount 때의 요청은 첫 시점이 이미 반영했다.
   const handledFocusRef = useRef(focus?.seq ?? 0);
   useEffect(() => {
-    if (!focus || focus.seq === handledFocusRef.current) return;
+    if (!focus) {
+      handledFocusRef.current = 0;
+      return;
+    }
+    if (focus.seq === handledFocusRef.current) return;
     handledFocusRef.current = focus.seq;
     const point = points.find((p) => p.poiId === focus.poiId);
     if (!point) return;
@@ -189,25 +195,10 @@ function TripMapCanvas({
   const selectedTransport: TransportItem | null =
     selectedTransportId != null && transport ? transport.itemForMarker(selectedTransportId) : null;
 
-  // 마커 이름 옆 현재 날씨 — 새 요청 없이 이미 받은 카드에서(웹 `usePlaceWeather`와 같은 판정). 모르면 null.
-  const peekWeather = usePoiWeatherPeekAll();
-  const now = useMinuteNow();
-  const weatherByPoi = useMemo(() => {
-    const result = new Map<string, { condition: WeatherConditionKind; night: boolean }>();
-    if (now === 0) return result;
-    for (const p of points) {
-      const weather = placeCurrentWeather(
-        tripId ? peekWeather(tripId, p.poiId) : null,
-        dayWeatherCards?.[p.poiId] ?? null,
-        now,
-      );
-      if (weather) result.set(p.poiId, { condition: weather.condition, night: weather.night });
-    }
-    return result;
-  }, [points, tripId, peekWeather, dayWeatherCards, now]);
-
+  const weatherByPoi = usePinWeather(points, tripId, dayWeatherCards);
   const markers = useMemo<PlatformMarkerItem[]>(
     () => [
+      ...places.markers.filter((marker) => !savedFeatures?.has(marker.id.slice(8))),
       ...(transport?.markers ?? []).map((m) => ({
         ...m,
         // 교통 항목은 여행 장소보다 작은 원(이름 없음) — 누르면 카드.
@@ -223,17 +214,27 @@ function TripMapCanvas({
           id: tripPoiMarkerId(p.poiId),
           coordinate: [p.lon, p.lat] as [number, number],
           color: p.color,
+          ordinal: ordinals?.get(p.poiId),
           label: p.title,
           icon: p.icon,
           weather: weatherByPoi.get(p.poiId) ?? null,
-          ariaLabel: p.title,
+          ariaLabel: ordinals?.has(p.poiId) ? ordinals.get(p.poiId) + '. ' + p.title : p.title,
           selected,
           // 여행 장소가 교통 마커 위, 고른 장소가 맨 위.
           zIndex: selected ? 3 : 2,
         };
       }),
     ],
-    [transport?.markers, points, selectedPoiId, selectedTransport, weatherByPoi],
+    [
+      places.markers,
+      savedFeatures,
+      transport?.markers,
+      points,
+      selectedPoiId,
+      selectedTransport,
+      weatherByPoi,
+      ordinals,
+    ],
   );
 
   if (tokenQuery.isError || (tokenQuery.isSuccess && !tokenQuery.data.api_key)) {
@@ -257,10 +258,12 @@ function TripMapCanvas({
           markers={markers}
           onCameraChanged={(camera) => {
             lastZoomRef.current = camera.zoom;
+            onViewport(camera);
           }}
           onFeaturePress={(marker) => {
             const id = (marker as { id?: unknown }).id;
             if (typeof id !== 'string') return;
+            places.press(id, mapRef.current);
             if (id.startsWith(POI_MARKER_PREFIX)) {
               setSelectedTransportId(null);
               onSelectPoi(id.slice(POI_MARKER_PREFIX.length));
@@ -276,64 +279,14 @@ function TripMapCanvas({
         </View>
       )}
 
-      {transport && transportVisible ? (
-        <View className="absolute left-3 right-3 top-3">
-          <TripTransportChips transport={transport} />
-        </View>
-      ) : null}
-
-      <View
-        className="absolute bottom-3 left-3 right-3 max-h-[90%] gap-2"
-        style={{ pointerEvents: 'box-none' }}
-      >
-        {selectedTransport && transport ? (
-          <TransportItemCard
-            item={selectedTransport}
-            state={transport}
-            key={selectedTransportId ?? ''}
-            onClose={() => setSelectedTransportId(null)}
-          />
-        ) : null}
-      </View>
+      <TripOverlays
+        transport={transport}
+        places={places}
+        tripId={tripId}
+        selectedTransport={selectedTransport}
+        onClose={() => setSelectedTransportId(null)}
+      />
     </View>
-  );
-}
-
-type LayerMeta = (typeof TRANSPORT_LAYER_META)[number];
-const layerKey = (meta: LayerMeta) => meta.layer;
-
-/** 여행 장소 반경 교통 칩(주유소·교통 돌발). 기능이 꺼져 있으면 아무것도 그리지 않는다. */
-export function TripTransportChips({ transport }: { transport: TripTransportState }) {
-  const { enabled, toggle } = transport;
-  const renderItem = useCallback(
-    ({ item }: { item: LayerMeta }) => {
-      const on = enabled.has(item.layer);
-      return (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityState={{ selected: on }}
-          onPress={() => toggle(item.layer)}
-          className={`min-h-11 justify-center rounded-full border px-4 ${on ? 'border-primary bg-primary' : 'border-hairline bg-canvas'}`}
-        >
-          <Text className={`text-sm font-medium ${on ? 'text-white' : 'text-body'}`}>
-            {item.label}
-          </Text>
-        </Pressable>
-      );
-    },
-    [enabled, toggle],
-  );
-  if (!transport.visible) return null;
-  return (
-    <FlatList
-      data={TRANSPORT_LAYER_META}
-      keyExtractor={layerKey}
-      horizontal
-      showsHorizontalScrollIndicator={false}
-      contentContainerStyle={{ gap: 8 }}
-      renderItem={renderItem}
-      extraData={enabled}
-    />
   );
 }
 
@@ -363,5 +316,104 @@ export function TripTransportStatus({ transport }: { transport: TripTransportSta
         <Muted key={line.layer}>{line.text}</Muted>
       ))}
     </View>
+  );
+}
+
+function useTripPlaces(tripId: string | null) {
+  const [viewport, setViewport] = useState<MapCamera | null>(null);
+  // 여행은 분류를 직접 고른 경우에만 주변 장소를 겹친다.
+  const places = useExplorePlaces(
+    viewport ? cameraBbox(viewport) : null,
+    viewport ? Math.round(clamp(viewport.zoom, 5, 19)) : null,
+    true,
+  );
+  const cameraTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(
+    () => () => {
+      if (cameraTimer.current) clearTimeout(cameraTimer.current);
+    },
+    [],
+  );
+  return {
+    places,
+    onViewport: (camera: MapCamera) => {
+      if (tripId) {
+        if (cameraTimer.current) clearTimeout(cameraTimer.current);
+        cameraTimer.current = setTimeout(() => setViewport(camera), 250);
+      }
+    },
+  };
+}
+
+function usePinWeather(
+  points: TripMapPoint[],
+  tripId: string | null,
+  dayWeatherCards: TripMapPanelProps['dayWeatherCards'],
+) {
+  // 마커 이름 옆 현재 날씨 — 새 요청 없이 이미 받은 카드에서(웹 `usePlaceWeather`와 같은 판정). 모르면 null.
+  const peekWeather = usePoiWeatherPeekAll();
+  const now = useMinuteNow();
+  return useMemo(() => {
+    const result = new Map<string, { condition: WeatherConditionKind; night: boolean }>();
+    if (now === 0) return result;
+    for (const p of points) {
+      const weather = placeCurrentWeather(
+        tripId ? peekWeather(tripId, p.poiId) : null,
+        dayWeatherCards?.[p.poiId] ?? null,
+        now,
+      );
+      if (weather) result.set(p.poiId, { condition: weather.condition, night: weather.night });
+    }
+    return result;
+  }, [points, tripId, peekWeather, dayWeatherCards, now]);
+}
+
+function firstCamera(
+  points: TripMapPoint[],
+  focus: TripMapFocus | null,
+  size: { width: number; height: number },
+  padding: CameraPadding,
+): CameraTarget {
+  const focused = focus ? points.find((p) => p.poiId === focus.poiId) : undefined;
+  if (focused) return { center: [focused.lon, focused.lat], zoom: FOCUS_ZOOM };
+  return fitCameraToPoints(points, size, padding, { maxZoom: FIT_MAX_ZOOM }) ?? KOREA_VIEW;
+}
+
+function TripOverlays({
+  transport,
+  places,
+  tripId,
+  selectedTransport,
+  onClose,
+}: {
+  transport: TripTransportState | null;
+  places: ReturnType<typeof useExplorePlaces>;
+  tripId: string | null;
+  selectedTransport: TransportItem | null;
+  onClose: () => void;
+}) {
+  return (
+    <>
+      {transport && (transport.visible || tripId) ? (
+        <View className="absolute left-3 right-3 top-3">
+          <TransportChips state={transport} places={tripId ? places : undefined} />
+        </View>
+      ) : null}
+
+      <View
+        className="absolute bottom-3 left-3 right-3 max-h-[90%] gap-2"
+        style={{ pointerEvents: 'box-none' }}
+      >
+        <ExploreSelection places={places} />
+        {selectedTransport && transport ? (
+          <TransportItemCard
+            item={selectedTransport}
+            state={transport}
+            key={transportMarkerId(selectedTransport.layer, selectedTransport.feature_id)}
+            onClose={onClose}
+          />
+        ) : null}
+      </View>
+    </>
   );
 }
