@@ -1,8 +1,9 @@
 import AdminSystemPage from '@/app/(admin)/admin/system/page';
+import { adminOpsSession } from '@/lib/admin-ops-session';
 import { apiClient } from '@/lib/api';
 import { queryKeys } from '@pinvi/api-client';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { expect, it, vi } from 'vitest';
 
@@ -37,7 +38,22 @@ it('운영 역할만 수동 점검하고 계정 전환 시 이전 결과를 지�
     expect.objectContaining({ method: 'POST', signal: expect.any(AbortSignal) }),
   );
   expect(await screen.findByText('정상 · 4 ms')).toBeInTheDocument();
+  act(() => adminOpsSession.invalidate());
+  expect(screen.getByText('점검 전')).toBeInTheDocument();
+  await userEvent.click(screen.getByRole('button', { name }));
+  await screen.findByText('정상 · 4 ms');
   identity('b', ['admin']);
   expect(await screen.findByText('점검 전')).toBeInTheDocument();
+  request.mockImplementationOnce(() => new Promise(() => {}));
+  await userEvent.click(screen.getByRole('button', { name }));
+  const signal = request.mock.calls.at(-1)?.[1]?.signal;
+  expect(signal?.aborted).toBe(false);
+  act(() => {
+    window.dispatchEvent(new StorageEvent('storage', { key: 'pinvi.admin.logout' }));
+  });
+  expect(signal?.aborted).toBe(true);
+  expect(screen.getByText('점검 전')).toBeInTheDocument();
+  identity('b', ['cpo']);
+  await waitFor(() => expect(screen.queryByRole('button', { name })).toBeNull());
   request.mockRestore();
 });

@@ -22,6 +22,7 @@ import { AdminRolesNotice } from '@kor-travel/ui/admin-roles-notice';
 import { buildAdminMenu, type AdminSystemMenuItem } from '@kor-travel/ui/admin-menu';
 import { AdminBrandLink, AdminLogoutButton } from '@kor-travel/ui/admin-shell';
 import { ApiClient, ApiError, authApi } from '@pinvi/api-client';
+import type { AdminIdentityBody } from '@pinvi/schemas';
 import { useQueryClient } from '@tanstack/react-query';
 import {
   Archive,
@@ -53,8 +54,8 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { redirect, usePathname, useRouter } from 'next/navigation';
-import { useCallback, useState, type ReactNode } from 'react';
-import { adminOpsSession } from '@/lib/admin-ops-session';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { adminOpsSession, finishAdminLogout } from '@/lib/admin-ops-session';
 import { reportAdminRolesIssue } from '@/lib/admin-roles-issue-report';
 import { OpsSessionBoundary } from '@kor-travel/ui/ops';
 // 좌측 메뉴 이동 중 RSC/client transition 실패가 Next 기본 오류 화면으로 새지 않도록
@@ -246,7 +247,52 @@ function adminLoginDestination(
   return null;
 }
 
-function useAdminGuardModel({ children }: { children: ReactNode }) {
+function identityScope(identity: AdminIdentityBody) {
+  const roles = parsePinviAdminIdentity(identity);
+  return JSON.stringify([identity.user_id, roles.status, [...roles.roles].sort()]);
+}
+
+function useAdminScopeChange(
+  identity: AdminIdentityBody | null,
+  renew: (identity?: AdminIdentityBody) => void,
+) {
+  const client = useQueryClient();
+  const scope = identity && identityScope(identity);
+  const [initialScope, setInitialScope] = useState(scope);
+  if (scope && !initialScope) setInitialScope(scope);
+
+  useEffect(() => {
+    if (!initialScope) return;
+    const key = adminIdentityQuery(apiClient).queryKey;
+    const cache = client.getQueryCache();
+    // 일반 재조회와 운영 화면의 fetchQuery 모두 같은 인증 캐시에 성공을 기록한다.
+    const checkIdentity = () => {
+      const state = client.getQueryState<AdminIdentityBody>(key);
+      if (state?.status !== 'success' || !state.data || identityScope(state.data) === initialScope)
+        return;
+      client.clear();
+      renew(state.data);
+    };
+    const unsubscribe = cache.subscribe((event) => {
+      if (event.type !== 'updated' || event.action.type !== 'success') return;
+      if (event.query === cache.find({ queryKey: key, exact: true })) checkIdentity();
+    });
+    // 첫 렌더와 구독 사이에 완료한 조회도 놓치지 않는다.
+    checkIdentity();
+    return unsubscribe;
+  }, [client, initialScope, renew]);
+
+  // 구독 처리 전에도 이전 계정의 본문은 열지 않는다.
+  return !!scope && !!initialScope && scope !== initialScope;
+}
+
+function useAdminGuardModel({
+  children,
+  renew,
+}: {
+  children: ReactNode;
+  renew: (identity?: AdminIdentityBody) => void;
+}) {
   const router = useRouter();
   const queryClient = useQueryClient();
   const [loggingOut, setLoggingOut] = useState(false);
@@ -261,6 +307,29 @@ function useAdminGuardModel({ children }: { children: ReactNode }) {
     enabled: !isLoginPage,
     onIssue: reportAdminRolesIssue,
   });
+  const changed = useAdminScopeChange(meQuery.isSuccess ? me : null, renew);
+
+  const logoutPhase = useRef<'idle' | 'request' | 'confirmed'>('idle');
+  useEffect(() => {
+    if (isLoginPage) return;
+    return adminOpsSession.subscribe(() => {
+      // 요청 중에는 다른 탭의 알림을 처리한다. 직접 성공을 알릴 때만 중복 재조회를 생략한다.
+      if (logoutPhase.current === 'confirmed') return;
+      // 운영 화면의 거부 상태는 유지하고, 일반 관리자 화면도 만료된 권한을 다시 확인한다.
+      const identity = { queryKey: adminIdentityQuery(apiClient).queryKey, exact: true };
+      if (opsItem(pathname) && queryClient.getQueryData(identity.queryKey) !== undefined) {
+        const current = queryClient.getQueryCache().find(identity);
+        queryClient.removeQueries({ predicate: (query) => query !== current });
+        queryClient.getMutationCache().clear();
+        void queryClient.invalidateQueries(identity);
+      } else {
+        // 이전 계정의 목록과 늦게 완료되는 요청은 새 세션의 캐시에 연결하지 않는다.
+        queryClient.clear();
+        renew();
+      }
+    });
+  }, [isLoginPage, pathname, queryClient, renew]);
+
   const rolesMalformed = roles.status === 'malformed';
   const hasAdmin = me ? canEnterAdmin(roles) : false;
 
@@ -274,16 +343,18 @@ function useAdminGuardModel({ children }: { children: ReactNode }) {
   if (destination) redirect(destination);
 
   async function logout() {
-    if (loggingOut) return;
+    if (logoutPhase.current !== 'idle') return;
+    logoutPhase.current = 'request';
     setLoggingOut(true);
     setLogoutError(null);
     try {
       await authApi(apiClient).logout();
-      adminOpsSession.logout();
-      queryClient.clear();
+      logoutPhase.current = 'confirmed';
+      finishAdminLogout(queryClient);
       router.replace('/admin/login');
     } catch {
       setLogoutError('로그아웃하지 못했습니다. 다시 시도해 주세요.');
+      logoutPhase.current = 'idle';
       setLoggingOut(false);
     }
   }
@@ -291,7 +362,7 @@ function useAdminGuardModel({ children }: { children: ReactNode }) {
   if (isLoginPage) {
     return { renderBranch: 'render0' as const, children };
   }
-  if (meQuery.isPending) {
+  if (meQuery.isPending || changed) {
     return { renderBranch: 'render1' as const };
   }
   if (meQuery.isError) {
@@ -538,9 +609,15 @@ function AdminRailFooter({
 }
 
 export default function AdminLayout({ children }: { children: ReactNode }) {
+  const [session, setSession] = useState<{ generation: number; identity?: AdminIdentityBody }>({
+    generation: 0,
+  });
+  const renew = useCallback((identity?: AdminIdentityBody) => {
+    setSession((current) => ({ generation: current.generation + 1, identity }));
+  }, []);
   return (
-    <AdminQueryProvider>
-      <AdminGuard>{children}</AdminGuard>
+    <AdminQueryProvider key={session.generation} initialIdentity={session.identity}>
+      <AdminGuard renew={renew}>{children}</AdminGuard>
     </AdminQueryProvider>
   );
 }
