@@ -94,6 +94,7 @@ class RouteSummary(BaseModel):
     route_name: str | None = None
     mountain_name: str | None = None
     dataset_id: str | None = None
+    geometry_source: str | None = None
     length_m: float | None = Field(default=None, ge=0)
     duration_minutes: int | None = Field(default=None, ge=0)
     duration_basis: Literal["source", "estimated"] | None = None
@@ -117,7 +118,15 @@ class RouteSummary(BaseModel):
             if name == "duration_minutes" and isinstance(value, float) and math.isfinite(value):
                 value = round(value)
             cleaned[name] = value
-        for name in ("start", "end", "route_idx", "route_name", "mountain_name", "dataset_id"):
+        for name in (
+            "start",
+            "end",
+            "route_idx",
+            "route_name",
+            "mountain_name",
+            "dataset_id",
+            "geometry_source",
+        ):
             cleaned[name] = raw.get(name)
         for name in list(cleaned):
             if name == "route_type":

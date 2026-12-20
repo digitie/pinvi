@@ -11,6 +11,7 @@ from app.services.place_search import feature_item_to_result
 
 _ROUTE: dict[str, Any] = {
     "route_type": "hiking_course",
+    "geometry_source": "source",
     "length_m": 23003.7,
     "duration_minutes": 775,
     "duration_basis": "source",
@@ -57,6 +58,7 @@ def test_route_summary_drops_contract_violations_instead_of_the_item() -> None:
 def test_summary_and_detail_carry_route_and_start_coordinate() -> None:
     summary = _summary_from_kor_travel_map(_course())
     assert summary.route is not None
+    assert summary.route.geometry_source == "source"
     assert summary.route.duration_minutes == 775
     assert summary.coord is not None
     assert summary.route.start is not None

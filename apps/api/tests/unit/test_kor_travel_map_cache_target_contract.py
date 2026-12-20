@@ -24,8 +24,8 @@ _SNAPSHOT = (
 _SERVICE_PROVENANCE = (
     Path(__file__).resolve().parents[4] / "contracts" / "kor-travel-map-service-provenance-v1.json"
 )
-_MAP_RELEASE_REVISION = "b4489a1d7f75d4784286048c20edd6677270133b"
-_SNAPSHOT_SHA256 = "2019edc5704cdf6065fde02152a60bdbb93c6b2716e0f43255f715979a0edd0e"
+_MAP_RELEASE_REVISION = "4fae6b517f5cf46c4832852e2f57214d88a54bbf"
+_SNAPSHOT_SHA256 = "829a06b4e263bc9111907e130a4dd5fcab369f4bff4a56f814f470d0b677a73b"
 
 _GENERATION7_ROLE_SCOPES = {
     "command": {"cache-target:command"},

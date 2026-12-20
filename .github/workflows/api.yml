@@ -238,7 +238,7 @@ jobs:
 
           assert Path(config.__file__).is_relative_to("/tmp/pinvi-api-wheel-verify")
           assert config.KOR_TRAVEL_MAP_SERVICE_OPENAPI_SHA256 == (
-              "2019edc5704cdf6065fde02152a60bdbb93c6b2716e0f43255f715979a0edd0e"
+              "829a06b4e263bc9111907e130a4dd5fcab369f4bff4a56f814f470d0b677a73b"
           )
           assert config.KOR_TRAVEL_MAP_CACHE_TARGET_CAPABILITY_GENERATION == 7
           assert config.KOR_TRAVEL_MAP_C6C_CANCEL_PROBE_CAPABILITY_GENERATION == 2
