@@ -1,6 +1,7 @@
 import { forwardRef, type ComponentRef, type ReactNode } from 'react';
 import {
   ActivityIndicator,
+  Platform,
   Pressable,
   ScrollView,
   Text,
@@ -116,7 +117,7 @@ export function Button({
   return (
     <Pressable
       accessibilityRole="button"
-      aria-selected={selected}
+      aria-pressed={Platform.OS === 'web' ? selected : undefined}
       accessibilityState={{ disabled: isOff, busy: loading, selected }}
       disabled={isOff}
       onPress={onPress}

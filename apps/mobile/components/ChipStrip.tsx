@@ -2,7 +2,7 @@ import {
   createContext,
   useCallback,
   useContext,
-  useId,
+  type ComponentRef,
   useLayoutEffect,
   useState,
   type RefObject,
@@ -10,6 +10,7 @@ import {
   type ReactNode,
 } from 'react';
 import {
+  Platform,
   Pressable,
   View,
   type PressableProps,
@@ -19,32 +20,47 @@ import {
 
 const dragState = createContext<RefObject<boolean> | null>(null);
 
-type TrackSelection = (id: string, center: number | null) => void;
+type ReadCenter = () => number | null;
+type TrackSelection = (read?: ReadCenter) => () => void;
 const selectionContext = createContext<TrackSelection | null>(null);
 
-export function ChipButton({ onPress, onLayout, ...props }: PressableProps) {
-  const selected = props['aria-selected'] ?? props.accessibilityState?.selected;
+export function ChipButton({
+  'aria-selected': ariaSelected,
+  onPress,
+  onLayout,
+  ...props
+}: PressableProps) {
+  const selected = ariaSelected ?? props.accessibilityState?.selected;
   const track = useContext(selectionContext);
-  const id = useId();
+  const button = useRef<ComponentRef<typeof Pressable>>(null);
   const center = useRef<number | null>(null);
 
   // 선택만 바뀌면 onLayout은 다시 오지 않는다. 제거한 칩의 위치도 함께 지운다.
   useLayoutEffect(() => {
     if (!selected || !track) return;
-    track(id, center.current);
-    return () => track(id, null);
-  }, [id, selected, track]);
+    return track(() => {
+      // 웹은 앞 칩만 커지면 이 칩의 onLayout이 오지 않는다. 콘텐츠 기준으로 다시 읽는다.
+      if (Platform.OS === 'web' && button.current) {
+        const parent = button.current.parentElement;
+        const rect = button.current.getBoundingClientRect();
+        if (parent && rect.width > 0)
+          return rect.left - parent.getBoundingClientRect().left + rect.width / 2;
+      }
+      return center.current;
+    });
+  }, [selected, track]);
 
   const dragged = useContext(dragState);
   return (
     <Pressable
       {...props}
-      aria-selected={selected}
+      ref={button}
+      aria-pressed={Platform.OS === 'web' ? selected : undefined}
       accessibilityState={{ ...props.accessibilityState, selected }}
       onLayout={(event) => {
         const { x, width } = event.nativeEvent.layout;
         center.current = width > 0 ? x + width / 2 : null;
-        if (selected) track?.(id, center.current);
+        track?.();
         onLayout?.(event);
       }}
       onPress={(e) => {
@@ -63,7 +79,7 @@ function SelectionCue({ side }: { side: 'left' | 'right' }) {
     <View
       pointerEvents="none"
       accessible
-      accessibilityRole="text"
+      accessibilityRole={Platform.OS === 'web' ? 'image' : 'text'}
       accessibilityLabel={
         side === 'left' ? '왼쪽에 선택한 항목이 있습니다' : '오른쪽에 선택한 항목이 있습니다'
       }
@@ -79,7 +95,8 @@ export function ChipStrip({ children }: { children: ReactNode }) {
   const offset = useRef(0);
   const viewport = useRef(0);
   const contentWidth = useRef(0);
-  const centers = useRef(new Map<string, number>());
+  const readers = useRef(new Set<ReadCenter>());
+  const centers = useRef<number[]>([]);
   const [cue, setCue] = useState({ left: false, right: false });
   const measure = useCallback(() => {
     // 칩의 절반을 넘게 가렸을 때만 점을 붙인다. 스크롤 중 같은 방향이면 다시 그리지 않는다.
@@ -89,20 +106,27 @@ export function ChipStrip({ children }: { children: ReactNode }) {
     let left = false;
     let right = false;
     if (viewport.current > 0 && maxOffset > 0) {
-      for (const center of centers.current.values()) {
+      for (const center of centers.current) {
         if (center < leftEdge) left = true;
         if (center > rightEdge) right = true;
       }
     }
     setCue((prev) => (prev.left === left && prev.right === right ? prev : { left, right }));
   }, []);
+  const refresh = useCallback(() => {
+    centers.current = Array.from(readers.current, (read) => read()).filter((x) => x !== null);
+    measure();
+  }, [measure]);
   const track = useCallback<TrackSelection>(
-    (id, center) => {
-      if (center === null) centers.current.delete(id);
-      else centers.current.set(id, center);
-      measure();
+    (read) => {
+      if (read) readers.current.add(read);
+      refresh();
+      return () => {
+        if (read) readers.current.delete(read);
+        refresh();
+      };
     },
-    [measure],
+    [refresh],
   );
 
   const start = useRef<{ x: number; offset: number } | null>(null);
@@ -119,11 +143,11 @@ export function ChipStrip({ children }: { children: ReactNode }) {
             scrollEventThrottle={16}
             onLayout={(e) => {
               viewport.current = e.nativeEvent.layout.width;
-              measure();
+              refresh();
             }}
             onContentSizeChange={(width) => {
               contentWidth.current = width;
-              measure();
+              refresh();
             }}
             onScroll={(e) => {
               offset.current = e.nativeEvent.contentOffset.x;
@@ -152,6 +176,7 @@ export function ChipStrip({ children }: { children: ReactNode }) {
                 }, 0);
             }}
             onPointerCancel={() => {
+              dragged.current = false;
               start.current = null;
             }}
           >

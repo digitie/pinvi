@@ -96,6 +96,7 @@ describe('탐색 지도 교통 칩', () => {
     );
     fireEvent.click(screen.getByRole('button', { name: '전체' }));
     await screen.findByText('경복궁,12곳');
-    expect(fuel.getAttribute('aria-selected')).toBe('false');
+    expect(fuel.hasAttribute('aria-selected')).toBe(false);
+    expect(fuel.getAttribute('aria-pressed')).toBe('false');
   });
 });

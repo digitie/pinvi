@@ -191,7 +191,7 @@ it('주차·충전 검색에서 현재 고른 종류 하나만 선택 상태를 
   const selected = () =>
     screen
       .getAllByRole('button')
-      .filter((button) => button.getAttribute('aria-selected') === 'true');
+      .filter((button) => button.getAttribute('aria-pressed') === 'true');
   expect(selected().map((button) => button.textContent)).toEqual(['주차장']);
   fireEvent.click(screen.getByRole('button', { name: '전기차 충전소' }));
   expect(selected().map((button) => button.textContent)).toEqual(['전기차 충전소']);
