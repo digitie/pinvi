@@ -44,6 +44,7 @@ from app.middleware.security_headers import (
 from app.services.cache_target_sync_worker import cache_target_sync_worker_lifespan
 from app.services.email_deliverability import email_config_warnings
 from app.services.email_service import email_outbox_worker_lifespan
+from app.services.encyclopedia import load_index
 from app.services.feature_reference_reconciliation_worker import (
     feature_reference_reconciliation_worker_lifespan,
 )
@@ -113,6 +114,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         naver_local_client_lifespan(app),
         _background_workers(app),
     ):
+        app.state.enckc = load_index()
         yield
     log.info("pinvi.api.stop")
 

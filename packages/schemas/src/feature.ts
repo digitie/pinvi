@@ -540,7 +540,19 @@ const placeHoursSummary = z.object({
   source_text: z.array(z.string()),
 });
 
+export const EncyclopediaReferenceSchema = z.object({
+  eid: z.string(),
+  headword: z.string(),
+  field: z.string(),
+  url: z.string().startsWith('https://encykorea.aks.ac.kr/Article/'),
+  description: z.string(),
+  keywords: z.array(z.string()),
+  media_title: z.string(),
+});
+export type EncyclopediaReference = z.infer<typeof EncyclopediaReferenceSchema>;
+
 export const PlaceDetailCardSchema = z.object({
+  enckc: EncyclopediaReferenceSchema.nullish().catch(null),
   heritage_record: z.boolean().optional(),
   videos: z
     .array(

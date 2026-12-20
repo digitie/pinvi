@@ -684,6 +684,7 @@ export {
   PriceItemSchema,
   PriceDetailCardSchema,
   FeatureDetailCardSchema,
+  EncyclopediaReferenceSchema,
 } from './feature';
 export type {
   FeatureKind,
@@ -711,6 +712,7 @@ export type {
   ContainingArea,
   ExternalEnrichment,
   FeatureDetailCard,
+  EncyclopediaReference,
   KoglType,
   IntroductionProvider,
   SourceImage,

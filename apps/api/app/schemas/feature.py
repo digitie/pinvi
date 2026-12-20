@@ -525,7 +525,18 @@ class PlaceHoursSummary(BaseModel):
     source_text: list[str]
 
 
+class EncyclopediaReference(BaseModel):
+    eid: str
+    headword: str
+    field: str
+    url: str
+    description: str
+    keywords: list[str]
+    media_title: str
+
+
 class PlaceDetailCard(DetailCardBase):
+    enckc: EncyclopediaReference | None = Field(default=None, exclude_if=lambda value: value is None)
     videos: list[PlaceVideo] = Field(default_factory=list)
     heritage_record: bool = False
     kind: Literal["place"] = "place"
