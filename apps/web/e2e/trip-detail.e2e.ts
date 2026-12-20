@@ -2851,3 +2851,28 @@ test.describe('장소를 다른 일자로 옮기기', () => {
     );
   });
 });
+
+test('모바일 날짜 선택은 펼친 일정 위에 번호가 있는 핀을 맞춘다', async ({ page }) => {
+  test.skip(process.env.PINVI_E2E_EXPECT_VWORLD_CANVAS !== '1', 'VWorld canvas 검증 환경에서 실행');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await mockTripDetailRoutes(page, LAYER_VIEW);
+  await page.goto('/trips/' + tripId);
+  await page.getByRole('tab', { name: /2일차/ }).click();
+  const marker = page
+    .locator('.maplibregl-marker.trip-map-marker')
+    .filter({ hasText: '감천문화마을' });
+  await expect(marker.getByTestId('trip-stop-number')).toHaveText('1');
+  const panel = (await page.getByTestId('trip-detail-panel').boundingBox())!;
+  const chips = (await page.getByTestId('map-filter-chips').boundingBox())!;
+  await expect
+    .poll(async () => {
+      const dot = await marker.getByTestId('circle-place-marker-dot').boundingBox();
+      return (
+        !!dot &&
+        dot.y > chips.y + chips.height &&
+        dot.y + dot.height < panel.y &&
+        Math.abs(dot.x + dot.width / 2 - 195) < 3
+      );
+    })
+    .toBe(true);
+});
