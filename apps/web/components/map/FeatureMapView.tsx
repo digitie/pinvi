@@ -44,7 +44,6 @@ import {
 import {
   MapMarkerSkipLink,
   MapMarkerSkipTarget,
-  MapZoomAnnouncement,
 } from '@/components/map/MapMarkerKeyboard';
 import { useClusterZoomAnnouncement } from '@/lib/useClusterZoomAnnouncement';
 import { clusterFlyZoom } from '@kor-travel/ui/map-markers';
@@ -190,13 +189,14 @@ function useFeatureMapViewModel({
     [],
   );
   const latestRequest = useRef(0);
-  // 묶음 확대 뒤 포커스(지도 캔버스)·알림("확대됨 — N곳 표시") — 여행 지도와 같은 훅(#860).
+  // 묶음 확대 뒤 포커스(지도 캔버스)·알림(보이는 지점·묶음) — 여행 지도와 같은 훅(#860).
   const {
     announcement: zoomAnnouncement,
     beginZoom: beginClusterZoom,
     requestToken: clusterZoomToken,
     settle: settleClusterZoom,
     cancel: cancelClusterZoom,
+    clear: clearClusterZoom,
   } = useClusterZoomAnnouncement();
   const inBoundsAbort = useRef<AbortController | null>(null);
   const debounceTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -296,7 +296,7 @@ function useFeatureMapViewModel({
       const requestId = latestRequest.current + 1;
       latestRequest.current = requestId;
       // 묶음 확대 알림 세대 — 누르기 전에 떠난 조회는 확대 뒤 화면을 알리지 않는다.
-      const zoomToken = clusterZoomToken();
+      const zoomToken = clusterZoomToken(map);
       // 직전 in-flight 요청을 취소해 빠른 pan에서 superseded viewport 검색이 백엔드에
       // 쌓이지 않게 한다 (kor-travel-concierge #111 — abort 미전파 패턴 예방).
       inBoundsAbort.current?.abort();
@@ -305,7 +305,7 @@ function useFeatureMapViewModel({
       if (cached) {
         const cachedPoints = toExplorePoints(cached);
         setPoints(cachedPoints);
-        settleClusterZoom(shownPlaceCount(cachedPoints), zoomToken);
+        if (zoomToken) settleClusterZoom(zoomToken);
         setError(null);
         setLoading(false);
         setViewportSource('cache');
@@ -331,7 +331,7 @@ function useFeatureMapViewModel({
         rememberViewport(viewportCache.current, cacheKey, data);
         const nextPoints = toExplorePoints(data);
         setPoints(nextPoints);
-        settleClusterZoom(shownPlaceCount(nextPoints), zoomToken);
+        if (zoomToken) settleClusterZoom(zoomToken);
         setError(null);
         setViewportSource('network');
       } catch (err) {
@@ -479,6 +479,7 @@ function useFeatureMapViewModel({
   const handleFilterQueryChange = useCallback(
     (query: ExploreFilterQuery | null) => {
       if (query == null) return;
+      clearClusterZoom();
       setPoints([]);
       // 칩으로 걸러진 **지도 마커에서 고른** 장소의 popup은 닫는다 — 지도에 없는 장소의 말풍선이 남지 않게. 검색으로
       // 고른 장소는 칩(지도 레이어 필터)과 상관없으므로 남긴다. '전체'로 바꾼 경우는 닫는 근거가 아니다.
@@ -490,7 +491,7 @@ function useFeatureMapViewModel({
       const map = mapRef.current;
       if (map && autoCenterSettledRef.current) void fetchInBounds(map);
     },
-    [fetchInBounds],
+    [clearClusterZoom, fetchInBounds],
   );
   useRestoreRecommendations(restoreRecommendations, handleFilterQueryChange);
   const toggleKindFilter = useCallback(
@@ -553,15 +554,16 @@ function useFeatureMapViewModel({
 
   /**
    * 묶음 거품(서버 묶음·장소·날씨 클라이언트 묶음 — 합친 거품이면 풀림 줌과 함께) → 따라가기를 끄고 그 자리로 확대. 누른 거품은
-   * 사라지므로 포커스는 지도 캔버스로, 새 데이터가 오면 "확대됨 — N곳 표시"를 알린다(#860).
+   * 사라지므로 포커스는 지도 캔버스로, 새 데이터가 오면 표시 결과를 알린다(#860).
    */
   const zoomIntoCluster = useCallback(
     (lngLat: [number, number], expansionZoom: number | null) => {
       const map = mapRef.current;
       if (!map) return;
       notifyUserMove();
-      beginClusterZoom(map);
-      flyTo(lngLat[0], lngLat[1], clusterFlyZoom(map.getZoom(), expansionZoom));
+      const zoom = clusterFlyZoom(map.getZoom(), expansionZoom);
+      beginClusterZoom(map, lngLat, zoom);
+      flyTo(lngLat[0], lngLat[1], zoom);
     },
     [beginClusterZoom, flyTo, notifyUserMove],
   );
@@ -1006,7 +1008,7 @@ function FeatureMapViewView0({ viewModel }: { viewModel: FeatureMapViewView0Mode
             </VWorldMap>
           </div>
           <MapMarkerSkipTarget id={MARKER_SKIP_TARGET_ID} />
-          <MapZoomAnnouncement message={zoomAnnouncement.message} seq={zoomAnnouncement.seq} />
+          <div data-testid="map-zoom-announcement">{zoomAnnouncement}</div>
           <FeatureMapViewView0Part3 viewModel={viewModel} />
           {/* T-368 — VWorld 키 없는 CI에서도 weather marker 데이터를 검증할 수 있게 노출한다. */}
           <FeatureMapViewView0Part4 viewModel={viewModel} />

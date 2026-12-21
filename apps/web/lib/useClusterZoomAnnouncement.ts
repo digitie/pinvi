@@ -1,69 +1,103 @@
-import { clusterCountLabel } from '@kor-travel/ui/map-markers';
-import { useCallback, useRef, useState } from 'react';
+import { useClusterZoomAnnouncement as useAnnouncement } from '@kor-travel/ui/map-marker-skip';
+import { useCallback, useLayoutEffect, useRef, useState } from 'react';
 import type { MapLibreMap } from '@/components/map/vworldPrimitives';
 
-/** 확대 뒤 알림 문구 — 보이는 장소가 있으면 "확대됨 — N곳 표시", 없으면(날씨 묶음 확대 등) "확대됨". */
-export function clusterZoomAnnouncement(shownCount: number): string {
-  return shownCount > 0 ? `확대됨 — ${clusterCountLabel(shownCount)} 표시` : '확대됨';
+function rangeOf(map: MapLibreMap) {
+  const b = map.getBounds();
+  return JSON.stringify([map.getZoom(), b.getWest(), b.getSouth(), b.getEast(), b.getNorth()]);
 }
 
-/**
- * 묶음 거품 확대의 키보드·화면 읽기 처리(#860) — 탐색 지도·여행 지도 공용.
- *
- * - `beginZoom(map)`: 거품을 누른 순간 부른다. 누른 거품은 확대하면 사라져 포커스가 `body`로 떨어지므로 지도 캔버스(MapLibre가
- *   `tabindex=0`으로 키보드 조작을 받는 요소)로 옮기고, **새 세대**를 연다.
- * - `requestToken()`: 화면 범위 조회를 **시작할 때** 받아 둔다. `settle(count, token)`·`cancel(token)`은 그 조회가 확대 뒤에
- *   시작한 것(같은 세대)일 때만 듣는다 — 누르기 전에 떠난 조회가 비행 중에 도착해 확대 전 화면의 N을 알리는 일이 없다(#860 리뷰).
- * - `settle(count, token)`: 새 데이터를 그릴 때 부른다(캐시 포함). 기다리는 확대가 있으면 한 번 알린다.
- * - `cancel(token)`: 조회가 실패하면 부른다 — 기다림을 지워, 나중의 보통 이동이 "확대됨"을 알리지 않게 한다.
- * - `beginZoom(map, countAfterMove)`: 조회가 없는 지도(장소 층 없는 여행 지도)는 이동이 끝날 때 그 셈으로 알린다. 빠르게 두 번
- *   누르면 앞의 `moveend` 구독은 떼어 한 번만 알린다.
- */
-export function useClusterZoomAnnouncement() {
-  const [announcement, setAnnouncement] = useState({ message: '', seq: 0 });
-  const generationRef = useRef(0);
-  /** 알림을 기다리는 확대의 세대(없으면 null). */
-  const pendingRef = useRef<number | null>(null);
-  const moveEndRef = useRef<{ map: MapLibreMap; handler: () => void } | null>(null);
+// 서버에서 센 원본 수 대신 화면에서 합쳐진 거품 하나를 한 묶음으로 센다.
+function visibleMarkers(map: MapLibreMap) {
+  const root = map.getContainer();
+  const view = root.getBoundingClientRect();
+  if (!view.width || !view.height) return null;
+  let points = 0;
+  let clusters = 0;
+  for (const marker of root.querySelectorAll<HTMLElement>('.maplibregl-marker[role="button"]')) {
+    const box = marker.getBoundingClientRect();
+    if (!box.width || !box.height || box.right <= view.left || box.left >= view.right ||
+        box.bottom <= view.top || box.top >= view.bottom ||
+        marker.checkVisibility?.({ opacityProperty: true, visibilityProperty: true }) === false) continue;
+    if (marker.dataset.isCluster === 'true' || marker.classList.contains('pinvi-server-cluster-bubble')) clusters++;
+    else points++;
+  }
+  return { points, clusters };
+}
 
-  const announce = useCallback((count: number) => {
-    pendingRef.current = null;
-    setAnnouncement((prev) => ({ message: clusterZoomAnnouncement(count), seq: prev.seq + 1 }));
+type Expansion = {
+  map: MapLibreMap;
+  task: ReturnType<ReturnType<typeof useAnnouncement>['begin']>;
+  stop: () => void;
+};
+type Request = { expansion: Expansion; range: string };
+
+/** 탐색·여행 지도에서 확대 이후의 확정 조회와 해당 이동만 연결한다. */
+export function useClusterZoomAnnouncement() {
+  const { begin, status } = useAnnouncement('pinvi');
+  const current = useRef<Expansion | null>(null);
+  const [arrival, arrive] = useState<Request | null>(null);
+  const [result, settle] = useState<Request | null>(null);
+  const clear = useCallback(() => {
+    current.current?.stop();
+    current.current = null;
   }, []);
+  useLayoutEffect(() => clear, [clear]);
 
   const beginZoom = useCallback(
-    (map: MapLibreMap, countAfterMove?: () => number) => {
-      generationRef.current += 1;
-      const generation = generationRef.current;
-      pendingRef.current = generation;
+    (map: MapLibreMap, center: [number, number], zoom: number, local = false) => {
+      clear();
+      // 이전 비행이 중단되며 내보내는 moveend는 새 구독보다 먼저 처리한다.
+      map.stop();
       map.getCanvas().focus({ preventScroll: true });
-      const previous = moveEndRef.current;
-      if (previous) previous.map.off('moveend', previous.handler);
-      moveEndRef.current = null;
-      if (countAfterMove) {
-        const handler = () => {
-          moveEndRef.current = null;
-          if (pendingRef.current === generation) announce(countAfterMove());
-        };
-        map.once('moveend', handler);
-        moveEndRef.current = { map, handler };
+      const task = begin();
+      const expansion: Expansion = {
+        map, task,
+        stop() {
+          map.off('moveend', moved);
+          map.off('movestart', clear);
+          task.cancel();
+        },
+      };
+      function moved() {
+        if (current.current !== expansion) return;
+        const { lng, lat } = map.getCenter();
+        if (Math.abs(lng - center[0]) > 1e-5 || Math.abs(lat - center[1]) > 1e-5 ||
+            Math.abs(map.getZoom() - zoom) > 1e-6) return clear();
+        const range = rangeOf(map);
+        task.moved(range);
+        arrive({ expansion, range });
+        map.on('movestart', clear);
+        if (local) settle({ expansion, range });
       }
+      current.current = expansion;
+      map.once('moveend', moved);
     },
-    [announce],
+    [begin, clear],
   );
 
-  const requestToken = useCallback(() => generationRef.current, []);
-
-  const settle = useCallback(
-    (shownCount: number, token: number) => {
-      if (pendingRef.current !== null && pendingRef.current === token) announce(shownCount);
-    },
-    [announce],
-  );
-
-  const cancel = useCallback((token: number) => {
-    if (pendingRef.current === token) pendingRef.current = null;
+  const requestToken = useCallback((map: MapLibreMap) => {
+    const expansion = current.current;
+    return expansion?.map === map ? { expansion, range: rangeOf(map) } : null;
   }, []);
+  const cancel = useCallback((token: Request | null) => {
+    if (token && token.expansion === current.current && token.range === rangeOf(token.expansion.map)) clear();
+  }, [clear]);
 
-  return { announcement, beginZoom, requestToken, settle, cancel };
+  // 조회가 끝나도 React의 표식 층과 화면 병합이 반영되기 전에는 읽지 않는다.
+  useLayoutEffect(() => {
+    if (!result || !arrival || arrival.expansion !== result.expansion || arrival.range !== result.range || current.current !== result.expansion) return;
+    const { expansion, range } = result;
+    const { map, task } = expansion;
+    let frame = requestAnimationFrame(() => {
+      frame = requestAnimationFrame(() => {
+        if (current.current !== expansion || map.isMoving() || range !== rangeOf(map)) return;
+        task.displayed(range, visibleMarkers(map));
+        clear();
+      });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [arrival, clear, result]);
+
+  return { announcement: status, beginZoom, requestToken, settle, cancel, clear };
 }

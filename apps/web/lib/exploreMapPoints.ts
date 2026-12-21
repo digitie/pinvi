@@ -39,7 +39,7 @@ export type ExploreMapPoint = ClusterPoint & {
 export const CLUSTER_COLOR = '#37404a';
 const CLUSTER_MARKER_COLOR = 'cluster';
 
-/** 지도에 보이는 장소 수 — 개별 장소 + 서버 묶음 개수 합(확대 뒤 알림 "확대됨 — N곳 표시"에 쓴다). */
+/** 추천 결과 장소 수 — 개별 장소 + 서버 묶음 개수 합. 확대 안내는 화면의 표식을 따로 센다. */
 export function shownPlaceCount(points: readonly { kind: string; count?: number }[]): number {
   return sumClusterCounts(points, (p) => (p.kind === 'cluster' ? p.count : 1)) ?? 0;
 }

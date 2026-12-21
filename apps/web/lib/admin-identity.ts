@@ -35,10 +35,8 @@ export function adminIdentityQuery(client: ApiClient) {
  * 없고 `pending`도 false라 공용 parser가 `missing`으로 읽는데, 그건 역할 형식 결함이 아니라 요청 실패다(공용 계약도
  * 실패 응답은 이 훅에 넘기지 않는다고 한다 — 화면 처리는 기존 그대로 두고 집계에서만 뺀다).
  *
- * 화면용 해석과 별도로 보고용 해석을 하나 더 둔다: 공용 훅은 해석 결과(`status:issues:dropped`)가 바뀔 때만 `onIssue`를
- * 부르므로, 화면용 해석에 그대로 넘기면 실패(`missing`으로 읽힘) 뒤 다시 확인이 성공했는데 본문도 정말 `roles`가 없을 때 결과가
- * 같아 알리지 않는다. 보고용 해석은 성공 본문이 아니면 `pending`이라, 성공하는 순간 결과가 바뀌어 알린다. 같은 문서의
- * 중복은 보고기(`reportAdminRolesIssue`)가 묶음별 1회로 거른다.
+ * 실패 뒤 성공한 본문도 같은 missing일 수 있다. 공용 훅이 보고 허용 전환을 따로 관찰하고,
+ * 보고기는 문서 안에서 같은 묶음을 한 번만 보낸다.
  */
 export function useAdminIdentity(
   client: ApiClient,
@@ -56,10 +54,7 @@ export function useAdminIdentity(
   const roles = useAdminRoles(query.data, {
     appRoles: PINVI_APP_ROLES,
     pending: query.isPending,
-  });
-  useAdminRoles(query.isSuccess ? query.data : undefined, {
-    appRoles: PINVI_APP_ROLES,
-    pending: !query.isSuccess,
+    reportEnabled: query.isSuccess,
     onIssue,
   });
   return { query, identity: query.data ?? null, roles };

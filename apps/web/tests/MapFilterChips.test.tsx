@@ -523,6 +523,11 @@ describe('measureScrollCue', () => {
       pressedStart: false,
       pressedEnd: true,
     });
+    visible.getBoundingClientRect = () => box(-41, 80) as DOMRect;
+    expect(measureScrollCue(scroller)).toMatchObject({ pressedStart: true, pressedEnd: true });
+    visible.getBoundingClientRect = () => box(-40, 80) as DOMRect;
+    offRight.remove();
+    expect(measureScrollCue(scroller)).toMatchObject({ pressedStart: false, pressedEnd: false });
   });
 });
 
