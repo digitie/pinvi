@@ -9,7 +9,7 @@ import pytest
 from app.clients.kor_travel_weather_detail import get_optional_kor_travel_weather_detail_client
 from app.core.config import settings
 from app.main import app
-from tests import weather_map_fixtures as fx
+from tests import weather_detail_fixtures as fx
 
 pytestmark = pytest.mark.asyncio
 
@@ -22,8 +22,12 @@ class _FakeWeatherClient:
 
     async def markers(self, **kwargs: Any) -> dict[str, Any]:
         self.calls.append(kwargs)
-        return fx.list_body(
-            [fx.location("loc-1", lat=37.5, lon=127.0, observations=[fx.observation("T1H", 23.5)])]
+        return fx.marker_body(
+            [
+                fx.service_marker(
+                    "loc-1", lat=37.5, lon=127.0, observations=[fx.observation("T1H", 23.5)]
+                )
+            ]
         )["data"]
 
 
@@ -84,6 +88,7 @@ async def test_flag_on_returns_markers_with_temperature(
     assert len(data["items"]) == 1
     marker = data["items"][0]
     assert marker["location_id"] == "loc-1"
+    assert "feature_id" not in marker
     assert marker["temperature_c"] == 23.5
     assert marker["condition"] == "cloudy"
     assert marker["coord"] == {"lon": 127.0, "lat": 37.5}
@@ -152,3 +157,25 @@ async def test_zoom_out_of_range_returns_422(
     )
 
     assert resp.status_code == 422
+
+
+async def test_mismatched_feature_returns_unavailable_without_echo(
+    client: Any, verified_user: tuple[str, str], auth_cookies: Any
+) -> None:
+    class BrokenClient(_FakeWeatherClient):
+        async def markers(self, **kwargs: Any) -> dict[str, Any]:
+            data = await super().markers(**kwargs)
+            data["items"][0]["location_id"] = "mismatched-station"
+            return data
+
+    settings.pinvi_kor_travel_weather_map_markers_enabled = True
+    _override(BrokenClient())
+    try:
+        resp = await client.get(
+            f"/weather/markers-in-bounds?bbox={_BBOX}&zoom=10",
+            cookies=auth_cookies(verified_user[0]),
+        )
+    finally:
+        _clear()
+    assert resp.status_code == 503
+    assert "mismatched-station" not in resp.text

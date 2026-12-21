@@ -11,6 +11,8 @@ from __future__ import annotations
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
+from kortravelcommon.feature.markers import WEATHER_LOCATION
+
 from app.core.time import KST
 
 LOC_KMA = "kma-grid-60-127"
@@ -102,6 +104,34 @@ def observation(
         "target_at": at,
         "known_at": at,
         "forecast_style": forecast_style,
+    }
+
+
+def service_marker(
+    location_id: str = LOC_KMA,
+    *,
+    lon: float | None = 126.978,
+    lat: float | None = 37.5665,
+    observations: list[dict[str, Any]] | None = None,
+) -> dict[str, Any]:
+    return {
+        **WEATHER_LOCATION.fields(location_id),
+        "location_id": location_id,
+        "name": "서울 중구",
+        "coord": None if lon is None or lat is None else {"lon": lon, "lat": lat},
+        "observations": observations or [],
+    }
+
+
+def marker_body(items: list[dict[str, Any]]) -> dict[str, Any]:
+    return {
+        "data": {
+            "items": items,
+            "truncated": False,
+            "freshness": freshness("locations", served_from="database"),
+            "current_freshness": freshness("weather.current"),
+        },
+        "meta": meta(),
     }
 
 
@@ -400,6 +430,7 @@ def all_fixtures() -> dict[str, Any]:
     """대조 대상 대표 본문 — 이름은 `RESPONSE_SCHEMAS` 키와 같다."""
     today = datetime.now(KST).date()
     return {
+        "markers": marker_body([service_marker(observations=[observation("T1H", 12.5)])]),
         "batch_full": batch_body([kma_bundle(), air_bundle()], ["gone-location"]),
         "batch_db_path": {
             "data": {
@@ -425,6 +456,7 @@ def all_fixtures() -> dict[str, Any]:
 
 
 RESPONSE_SCHEMAS: dict[str, str] = {
+    "markers": "MarkerResponse",
     "batch_full": "DetailBatchResponse",
     "batch_db_path": "DetailBatchResponse",
     "resolve": "DetailResolveResponse",
