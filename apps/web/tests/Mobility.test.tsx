@@ -1,5 +1,6 @@
+import { MobilitySearch, MobilitySheet } from '../components/map/MobilitySearch';
 import { Profiler } from 'react';
-import { act, renderHook, waitFor, render, screen } from '@testing-library/react';
+import { fireEvent, act, renderHook, waitFor, render, screen } from '@testing-library/react';
 import { afterEach, it, expect, vi } from 'vitest';
 import { PlaceSources } from '../components/map/PlaceSources';
 import { useSearch, inBounds, parkingFacts, resultRows, type Place } from '../lib/mobility';
@@ -186,3 +187,121 @@ it.each([null, 'invalid', '2026-01-01T15:12:00Z'])(
     ).toContain('여유 정보 없음');
   },
 );
+
+it('상세는 최신 목록에서 찾고 주차 여유 만료와 페이지 전환을 반영한다', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date('2026-01-01T15:21:50Z'));
+  const page = {
+    dataset: 'parking',
+    items: [lot],
+    collected_at: '2026-01-01T15:12:00Z',
+    has_more: true,
+  };
+  request.mockReset().mockResolvedValue(page);
+  const { result, unmount } = renderHook(() => useSearch());
+  await waitFor(() => expect(result.current.results).toHaveLength(1));
+  act(() => result.current.selectResult('parking:1'));
+  expect(result.current.selected?.facts.join()).toContain('만차');
+  expect(result.current.selected?.coord).toBeNull();
+  vi.setSystemTime(new Date('2026-01-01T15:22:01Z'));
+  act(() => {
+    window.dispatchEvent(new Event('pageshow'));
+  });
+  expect(result.current.selected?.facts.join()).toContain('여유 정보 없음');
+  act(() => result.current.move(20));
+  expect(result.current.selected).toBeUndefined();
+  unmount();
+});
+
+it('한 시트에서 충전소 상세와 결과를 오가며 입력·초점·쪽을 유지한다', async () => {
+  const close = vi.fn();
+  const collected_at = '2026-01-01T15:12:00Z';
+  const ev = {
+    ...lot,
+    name: '솔빛 충전소',
+    latitude: 37.5,
+    longitude: 127,
+    available: 0,
+    total: 1,
+    max_kw: 50,
+    operator: '충전망',
+    hours: '24시간',
+    chargers: [{ id: '01', status: '3', kw: 50, updated: '20260102101112' }],
+  };
+  const first = { dataset: 'ev', collected_at, items: [ev], has_more: true };
+  request
+    .mockReset()
+    .mockResolvedValueOnce({ dataset: 'parking', collected_at, items: [lot] })
+    .mockResolvedValueOnce(first)
+    .mockResolvedValueOnce({ ...first, has_more: false });
+  render(<MobilitySearch onClose={close} />);
+  fireEvent.click(await screen.findByRole('button', { name: /서울/ }));
+  expect(screen.queryByText('길찾기')).toBeNull();
+  fireEvent.click(screen.getByText('목록으로'));
+  fireEvent.click(screen.getByRole('button', { name: '전기차 충전소' }));
+  fireEvent.click(await screen.findByText('다음'));
+  await screen.findByText(/2쪽/);
+  fireEvent.change(screen.getByRole('textbox'), { target: { value: '다음 검색' } });
+  const dialog = screen.getByRole('dialog');
+  fireEvent.click(screen.getByText('솔빛 충전소'));
+  expect(screen.getByRole('dialog')).toBe(dialog);
+  expect(document.activeElement).toBe(screen.getByRole('button', { name: '목록으로' }));
+  expect(screen.getByText(/01번.*충전 중/)).toBeTruthy();
+  expect(screen.getByText(/충전망.*24시간/)).toBeTruthy();
+  fireEvent.click(screen.getByText('길찾기'));
+  expect(screen.getByRole('link', { name: '카카오맵' }).getAttribute('href')).toContain('37.5,127');
+  fireEvent.click(screen.getByText('목록으로'));
+  expect(document.activeElement).toBe(screen.getByRole('button', { name: /솔빛 충전소/ }));
+  expect(screen.getByDisplayValue('다음 검색')).toBeTruthy();
+  expect(screen.getByText(/2쪽/)).toBeTruthy();
+  expect(request).toHaveBeenCalledTimes(3);
+  fireEvent.keyDown(document, { key: 'Escape' });
+  expect(close).toHaveBeenCalledOnce();
+});
+
+it('졸음쉼터의 지도 이동과 닫기를 주유소 상세와 같은 영역에 제공한다', () => {
+  const close = vi.fn();
+  render(
+    <MobilitySheet
+      item={{
+        id: 'shelters:1',
+        name: '솔빛',
+        category: '졸음쉼터',
+        address: null,
+        coord: { lat: 37, lon: 127 },
+        facts: ['서울 방향', '주차 0면 · 화장실 없음'],
+        collected: '2026-01-02 00:12 KST',
+      }}
+      onClose={close}
+    />,
+  );
+  expect(screen.getByText('주차 0면 · 화장실 없음')).toBeTruthy();
+  expect(screen.getByText('길찾기')).toBeTruthy();
+  expect(screen.queryByText('주소 공유')).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: '닫기' }));
+  expect(close).toHaveBeenCalledOnce();
+});
+
+it('주차 여유 목록에서 총량보다 만차·여유와 시각을 먼저 보이고 만료 시 숨긴다', async () => {
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date('2026-01-01T15:21:50Z'));
+  const collected_at = '2026-01-01T15:12:00Z';
+  request
+    .mockReset()
+    .mockResolvedValueOnce({ dataset: 'parking', items: [], collected_at })
+    .mockResolvedValueOnce({
+      dataset: 'parking-live',
+      items: [lot, { ...lot, provider_id: '2', available_spaces: 42 }],
+      collected_at,
+    });
+  const { unmount } = render(<MobilitySearch onClose={vi.fn()} />);
+  await act(async () => {
+    fireEvent.click(screen.getByText('주차 여유'));
+  });
+  expect(screen.getByText('만차 · 수집 2026-01-02 00:12 KST')).toBeTruthy();
+  expect(screen.getByText('여유 42면 · 수집 2026-01-02 00:12 KST')).toBeTruthy();
+  await act(async () => vi.advanceTimersByTimeAsync(10000));
+  expect(screen.queryByText(/만차|여유 42면/)).toBeNull();
+  expect(screen.getAllByText(/여유 정보 없음/)).toHaveLength(2);
+  unmount();
+});

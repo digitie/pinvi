@@ -12,19 +12,18 @@ from prometheus_client import Counter
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.clients.kor_travel_weather_detail import (
-    LAT_RANGE,
-    LON_RANGE,
     MAX_BATCH_IDS,
     MAX_DAILY_DAYS,
     DetailSection,
     KorTravelWeatherDetailClient,
     KorTravelWeatherDetailUnavailable,
     ResolvedSources,
+    weather_in_bounds,
 )
 from app.core.time import KST as _SEOUL
 from app.db.session import release_read_connection
 from app.models.poi import TripDayPoi
-from app.services.poi_weather import poi_coord, poi_weather_key
+from app.services.poi_weather import day_weather_keys, poi_coord
 from app.services.weather_detail import (
     _RESOLVE_RADII_KM,
     DetailWeatherBundle,
@@ -210,23 +209,17 @@ async def build_trip_weather_via_kor_travel_weather(
     cards: DayMaps = {i: {} for i in day_effective_date}
     targets: dict[tuple[int, str], tuple[Coord, date]] = {}
     today = (now or datetime.now(UTC)).astimezone(_SEOUL).date()
-    for poi in pois:
+    for poi, key, _ in day_weather_keys(pois):
         i = poi.day_index
         day = day_effective_date.get(i)
         if day is None:
             continue
-        key = poi_weather_key(poi)
         coord = poi_coord(poi)
-        if key in states[i] and targets.get((i, key)) != (coord, day):
-            key = f"poi:{poi.attachment_id}"
         states[i][key] = {"state": "unavailable"}
         if coord is None or weather_client is None:
             continue
         lat, lon = coord
-        if (
-            not (LAT_RANGE[0] <= lat <= LAT_RANGE[1] and LON_RANGE[0] <= lon <= LON_RANGE[1])
-            or (today - day).days >= MAX_DAILY_DAYS
-        ):
+        if not weather_in_bounds(lat, lon) or (today - day).days >= MAX_DAILY_DAYS:
             states[i][key] = {"state": "no_data"}
             continue
         targets[i, key] = (coord, day)
@@ -304,7 +297,13 @@ async def build_trip_weather_via_kor_travel_weather(
         if facts:
             # 같은 대표 지점이라도 보조 지점·요약 선택이 다르면 다른 카드다.
             identity = (*locations, daily or "")
-            card_key = keys.setdefault(identity, f"weather-{len(keys)}")
+            # 첫 묶음은 종전 대표 지점 키를 유지한다. 원천 구성이 다를 때만 별도 키를 쓴다.
+            if identity not in keys:
+                candidate = locations[0]
+                while candidate in keys.values():
+                    candidate += "-alt"
+                keys[identity] = candidate
+            card_key = keys[identity]
             cards[i][card_key] = _card(facts, day)
             states[i][key] = {"state": "found", "card_key": card_key}
             continue

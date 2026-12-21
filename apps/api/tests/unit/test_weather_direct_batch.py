@@ -105,3 +105,23 @@ async def test_unknown_location_is_not_no_data(failure: str) -> None:
         assert states[1]["poi:0"] == {"state": "unavailable"} and not cards[1]
     finally:
         await client.aclose()
+
+
+def test_day_keys_are_order_independent_and_coalesce_equal_coordinates() -> None:
+    from app.services.poi_weather import day_weather_keys
+
+    first, second, third, tomorrow = poi(1), poi(2), poi(3), poi(4, 2)
+    rows = [first, second, third, tomorrow]
+    third.cache_target_lat = first.cache_target_lat
+    for row in rows:
+        row.feature_id = "f_shared"
+    for order in (rows, rows[::-1]):
+        assert {
+            p.attachment_id: (shown, refresh) for p, shown, refresh in day_weather_keys(order)
+        } == {
+            "1": ("poi:1", "poi:1"),
+            "2": ("poi:2", "poi:2"),
+            "3": ("poi:3", "poi:1"),
+            "4": ("f_shared", "f_shared"),
+        }
+    assert {pair for _, *rest in day_weather_keys([first, third]) for pair in rest} == {"f_shared"}

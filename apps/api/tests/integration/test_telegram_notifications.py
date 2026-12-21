@@ -630,7 +630,12 @@ async def test_cached_daily_weather_works_with_one_database_connection(
 
         if request.url.path.endswith("/resolve/batch"):
             return httpx.Response(
-                200, json={"data": {"items": [fx.resolve_body([fx.LOC_KMA])["data"]]}}
+                200,
+                json={
+                    "data": {
+                        "items": [fx.resolve_body([fx.LOC_KMA], lat=35.153, lon=129.118)["data"]]
+                    }
+                },
             )
         bundle = fx.bundle(
             fx.LOC_KMA,

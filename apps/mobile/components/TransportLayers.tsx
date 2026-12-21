@@ -1,16 +1,14 @@
-import { MobilitySearch } from './MobilitySearch';
+import { TransportCard } from './TransportCard';
 import { PlaceChips, type ExploreState } from './ExplorePlaces';
 import { AirportInsights } from './TransportInsights';
-import { MAP_APP_NAME, openMapLink } from '../lib/mapApps';
 import { ChipButton, ChipStrip } from './ChipStrip';
 import { cameraBbox, clamp, type MapCamera } from '../lib/cameraBbox';
 import { useEffect, useMemo, useState } from 'react';
-import { Pressable, ScrollView, Text, View } from 'react-native';
+import { Text } from 'react-native';
 import { useQuery } from '@tanstack/react-query';
 import { transportApi } from '@pinvi/api-client';
 import type { TransportItem, TransportLayer, TransportLayerResult } from '@pinvi/schemas';
 import {
-  buildMapLinks,
   TRANSPORT_LAYER_META,
   paletteHex,
   parseTransportMarkerId,
@@ -23,7 +21,7 @@ import {
 } from '@pinvi/domain';
 import { apiClient } from '../lib/api';
 import { FuelInfo, TransportMenus } from './RecommendedMenus';
-import { Button, Body, Card, Muted, Subheading } from './ui';
+import { Button, Body, Muted } from './ui';
 
 const DEBOUNCE_MS = 400;
 /** 클러스터링이 없는 네이티브 마커라 레이어당 상한을 낮게 둔다. */
@@ -115,6 +113,7 @@ export function useMobileTransport(camera: MapCamera | null) {
     enabled,
     zoom,
     results,
+    loadingMarkers: markersQuery.isFetching,
     receivedAt: markersQuery.dataUpdatedAt || null,
     markers,
     itemForMarker,
@@ -132,7 +131,11 @@ export function TransportChips({
   state,
   places,
   shelters,
+  onReset,
+  onMobilitySearch,
 }: {
+  onReset?: () => void;
+  onMobilitySearch?: () => void;
   shelters?: import('../lib/mobility').Shelters;
   state: ChipState;
   places?: ExploreState;
@@ -146,6 +149,7 @@ export function TransportChips({
           accessibilityRole="button"
           aria-selected={all}
           onPress={() => {
+            onReset?.();
             if (shelters?.active) shelters.toggle();
             places?.setSelected([]);
             state.enabled.forEach((layer) => state.toggle(layer));
@@ -156,7 +160,15 @@ export function TransportChips({
         </ChipButton>
         {places ? <PlaceChips state={places} /> : null}
         {state.visible && shelters ? <ShelterChip shelters={shelters} places={places} /> : null}
-        {state.visible && shelters ? <MobilitySearch /> : null}
+        {state.visible && shelters && onMobilitySearch ? (
+          <ChipButton
+            accessibilityRole="button"
+            className="min-h-11 justify-center rounded-full border border-hairline bg-canvas px-4"
+            onPress={onMobilitySearch}
+          >
+            <Text className="text-sm text-body">주차·충전 검색</Text>
+          </ChipButton>
+        ) : null}
         {state.visible &&
           TRANSPORT_LAYER_META.map((meta) => (
             <TransportChip key={meta.layer} meta={meta} state={state} />
@@ -198,55 +210,27 @@ export function TransportItemCard({
   const [openedAt] = useState(() => Date.now());
   const subtitle = subtitleOf(item);
   return (
-    <Card className="shrink gap-1">
-      <View className="flex-row items-start justify-between gap-2">
-        <View className="flex-1">
-          <Subheading>{transportItemTitle(item)}</Subheading>
-          <Muted>{item.layer === 'airport' ? '공항' : transportLayerLabel(item.layer)}</Muted>
-        </View>
-        <Pressable
-          accessibilityRole="button"
-          onPress={onClose}
-          className="min-h-11 justify-center px-2"
-        >
-          <Text className="text-sm text-muted">닫기</Text>
-        </Pressable>
-      </View>
-      {/* 여행 지도는 화면의 절반만 차지한다. 제목과 닫기는 고정하고 긴 내용만 스크롤한다. */}
-      <ScrollView contentContainerStyle={{ gap: 4 }}>
-        {subtitle && subtitle !== transportItemTitle(item) ? <Body>{subtitle}</Body> : null}
-        {item.layer === 'airport' ? <AirportInsights iata={item.iata_code} /> : null}
-        <FuelInfo item={item} nowMs={openedAt} />
-        {freshness && state.receivedAt ? (
-          <Muted>
-            {transportFreshnessLabel(
-              transportFreshnessAgeSeconds(freshness, state.receivedAt, openedAt),
-            )}
-            {freshness.stale ? ' · 오래된 정보' : ''}
-          </Muted>
-        ) : null}
-        {item.layer === 'fuel_station' || item.layer === 'rest_area' ? (
-          <TransportMenus layer={item.layer} featureId={item.feature_id} />
-        ) : null}
-        {item.coord ? (
-          <View className="flex-row flex-wrap gap-2">
-            {buildMapLinks(
-              { name: transportItemTitle(item), ...item.coord },
-              { appName: MAP_APP_NAME },
-            ).map((link) => (
-              <Pressable
-                key={link.provider}
-                accessibilityRole="link"
-                className="min-h-11 justify-center px-2"
-                onPress={() => void openMapLink(link)}
-              >
-                <Text className="text-sm text-primary">{link.label}</Text>
-              </Pressable>
-            ))}
-          </View>
-        ) : null}
-      </ScrollView>
-    </Card>
+    <TransportCard
+      title={transportItemTitle(item)}
+      category={item.layer === 'airport' ? '공항' : transportLayerLabel(item.layer)}
+      coord={item.coord}
+      onClose={onClose}
+    >
+      {subtitle && subtitle !== transportItemTitle(item) ? <Body>{subtitle}</Body> : null}
+      {item.layer === 'airport' ? <AirportInsights iata={item.iata_code} /> : null}
+      <FuelInfo item={item} nowMs={openedAt} />
+      {freshness && state.receivedAt ? (
+        <Muted>
+          {transportFreshnessLabel(
+            transportFreshnessAgeSeconds(freshness, state.receivedAt, openedAt),
+          )}
+          {freshness.stale ? ' · 오래된 정보' : ''}
+        </Muted>
+      ) : null}
+      {item.layer === 'fuel_station' || item.layer === 'rest_area' ? (
+        <TransportMenus layer={item.layer} featureId={item.feature_id} />
+      ) : null}
+    </TransportCard>
   );
 }
 

@@ -8,7 +8,9 @@ import type { FuelStationItem } from '@pinvi/schemas';
 const action =
   'focus-ring inline-flex min-h-11 items-center justify-center gap-1 rounded-full bg-surface-soft px-2.5 text-sm font-semibold hover:bg-surface-soft';
 
-function Directions({ item }: { item: FuelStationItem }) {
+type Destination = Pick<FuelStationItem, 'name' | 'address' | 'coord'>;
+
+function Directions({ item, category }: { item: Destination; category: string }) {
   if (!item.coord) return null;
   const { lat, lon } = item.coord;
   const name = encodeURIComponent(item.name);
@@ -40,7 +42,9 @@ function Directions({ item }: { item: FuelStationItem }) {
   return (
     <section className="space-y-2">
       <h3 className="text-sm font-semibold">목적지로 길찾기</h3>
-      <p className="text-xs text-muted">주유소가 도착지로 지정됩니다.</p>
+      <p className="text-xs text-muted">
+        {category === '주차장' ? '주차장이' : category + '가'} 도착지로 지정됩니다.
+      </p>
       <div className="flex flex-wrap gap-2">
         {links.map(([label, href]) => (
           <a key={label} className={action} href={href} rel="noreferrer" target="_blank">
@@ -52,7 +56,13 @@ function Directions({ item }: { item: FuelStationItem }) {
   );
 }
 
-export function FuelStationActions({ item }: { item: FuelStationItem }) {
+export function FuelStationActions({
+  item,
+  category = '주유소',
+}: {
+  item: Destination;
+  category?: string;
+}) {
   const [notice, setNotice] = useState('');
   const [directions, show] = useState(false);
   const address = item.address.road ?? item.address.jibun ?? '';
@@ -100,7 +110,7 @@ export function FuelStationActions({ item }: { item: FuelStationItem }) {
           </button>
         )}
       </div>
-      {directions && <Directions item={item} />}
+      {directions && <Directions item={item} category={category} />}
       <p role="status" className="text-xs text-muted empty:hidden">
         {notice}
       </p>

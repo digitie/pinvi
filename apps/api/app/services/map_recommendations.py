@@ -4,10 +4,13 @@ from __future__ import annotations
 
 from typing import Any
 
+from kortravelcommon.feature.category import category_subtree_prefix
+
 from app.clients.kor_travel_map import KorTravelMapClient
 from app.schemas.feature import BBox
 from app.schemas.map_recommendations import Recommendation
 from app.services.feature_selection import FeatureSelection
+from app.services.transport_place_overlap import is_fuel_station_category
 
 TOURISM_EDITIONS = {f"korean-tourism-100:{year}-{year + 1}" for year in range(2013, 2026, 2)}
 
@@ -53,15 +56,19 @@ def official_collections(items: object) -> dict[str, list[str]]:
 
 
 def _matches(category: str, selection: FeatureSelection) -> bool:
-    if category.startswith("0602"):
+    if is_fuel_station_category(category):
         return False
     for selector in selection.match:
         if selector == "place":
             return True
         if selector.startswith("place:"):
             code = selector[6:]
-            while code.endswith("00"):
-                code = code[:-2]
+            try:
+                code = category_subtree_prefix(code)
+            except ValueError:
+                # Map이 먼저 배포한 신규 분류는 기존 두 자리 단위 규칙으로 호환한다.
+                while code.endswith("00"):
+                    code = code[:-2]
             if code and category.startswith(code):
                 return True
     return False

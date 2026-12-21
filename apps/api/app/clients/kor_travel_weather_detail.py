@@ -37,6 +37,7 @@ import httpx
 from fastapi import Depends, FastAPI, Request, status
 from kortravelcommon.backoff import retry_after_integer
 from kortravelcommon.circuit import TransportCircuit
+from kortravelcommon.feature import GeoPoint
 
 from app.clients._resilience import BULKHEAD_REJECTIONS
 from app.core.config import Settings, settings
@@ -58,6 +59,7 @@ MAX_BATCH_IDS: Final = 50
 MAX_DAILY_DAYS: Final = 14
 #: ``/resolve`` ``radius_m`` 상한(100 km).
 MAX_RADIUS_M: Final = 100_000.0
+DEFAULT_RADIUS_M: Final = 20_000.0
 #: ``/resolve`` 좌표 범위(weather 계약 — 밖이면 422다).
 LAT_RANGE: Final = (33.0, 43.0)
 LON_RANGE: Final = (124.0, 132.0)
@@ -80,6 +82,17 @@ _LATCHED_CODES: Final = frozenset({"UPSTREAM_AUTH", "UPSTREAM_DISABLED"})
 UNKNOWN_STATUSES: Final = frozenset({"not_loaded", "unavailable"})
 #: resolve가 부분마다 고르는 예보 style — 배치 묶음의 `forecasts.<style>`과 같은 이름이다.
 FORECAST_STYLES: Final[tuple[str, ...]] = ("ultra_short", "short", "mid", "external")
+
+
+def weather_in_bounds(lat: float, lon: float) -> bool:
+    """Weather의 서비스 범위는 Pinvi 저장 좌표보다 북쪽으로 넓다."""
+    try:
+        point = GeoPoint(lat=lat, lon=lon)
+    except (TypeError, ValueError, OverflowError):
+        return False
+    return point.in_bounds(
+        west=LON_RANGE[0], south=LAT_RANGE[0], east=LON_RANGE[1], north=LAT_RANGE[1]
+    )
 
 
 class KorTravelWeatherDetailError(Exception):
@@ -141,13 +154,21 @@ def _parse_pick(raw: object, *, part: str) -> ResolvePick:
         if not isinstance(source, Mapping) or not isinstance(source.get("location_id"), str):
             raise _contract(f"weather resolve 응답의 {part}.source가 맞지 않습니다.")
         location_id = source["location_id"]
+    if raw["status"] not in {"ok", "no_data", *UNKNOWN_STATUSES} or (raw["status"] == "ok") != bool(
+        location_id
+    ):
+        raise _contract(f"weather resolve 응답의 {part} 상태와 선택이 맞지 않습니다.")
     return ResolvePick(status=raw["status"], location_id=location_id)
 
 
 def parse_resolved(data: Mapping[str, Any]) -> ResolvedSources:
     """resolve ``data``에서 위치 집합과 부분별 선택만 꺼낸다(계약이 어긋나면 ``UPSTREAM_CONTRACT``)."""
     raw_ids = data.get("source_location_ids")
-    if not isinstance(raw_ids, list) or not all(isinstance(i, str) and i for i in raw_ids):
+    if (
+        not isinstance(raw_ids, list)
+        or not raw_ids
+        or not all(isinstance(i, str) and i.strip() for i in raw_ids)
+    ):
         raise _contract("weather resolve 응답의 source_location_ids가 문자열 배열이 아닙니다.")
     forecasts = data.get("forecasts")
     if not isinstance(forecasts, Mapping):
@@ -158,7 +179,23 @@ def parse_resolved(data: Mapping[str, Any]) -> ResolvedSources:
     }
     for style in FORECAST_STYLES:
         picks[f"forecasts.{style}"] = _parse_pick(forecasts.get(style), part=f"forecasts.{style}")
+    if any(p.location_id and p.location_id not in raw_ids for p in picks.values()):
+        raise _contract("weather가 선택한 지점이 원천 목록에 없습니다.")
     return ResolvedSources(source_location_ids=tuple(dict.fromkeys(raw_ids)), picks=picks)
+
+
+def _checked_resolution(
+    data: Mapping[str, Any], lat: float, lon: float, radius_m: float
+) -> ResolvedSources:
+    """단건과 일괄 조회가 같은 캐시를 쓰므로 저장 전 요청 일치 여부를 함께 검사한다."""
+    requested = data.get("requested")
+    if not isinstance(requested, Mapping) or (
+        requested.get("latitude"),
+        requested.get("longitude"),
+        requested.get("radius_m"),
+    ) != (lat, lon, radius_m):
+        raise _contract("weather 좌표 또는 반경이 요청과 다릅니다.")
+    return parse_resolved(data)
 
 
 def _problem(resp: httpx.Response) -> tuple[str | None, str | None]:
@@ -418,13 +455,12 @@ class KorTravelWeatherDetailClient:
         부분이든 `not_loaded`·`unavailable`인 해석은 캐시하지 않는다 — 적재 전·장애 중의 선택을 10분 동안 붙잡지 않게.
         캐시에는 위치 집합과 선택만 둔다(응답 원문·신선도는 두지 않는다).
         """
-        if not (math.isfinite(lat) and LAT_RANGE[0] <= lat <= LAT_RANGE[1]):
-            raise ValueError(f"lat은 {LAT_RANGE} 범위여야 합니다: {lat}")
-        if not (math.isfinite(lon) and LON_RANGE[0] <= lon <= LON_RANGE[1]):
-            raise ValueError(f"lon은 {LON_RANGE} 범위여야 합니다: {lon}")
+        if not weather_in_bounds(lat, lon):
+            raise ValueError("weather 좌표 범위를 벗어났습니다.")
         if radius_m is not None and not 0 < radius_m <= MAX_RADIUS_M:
             raise ValueError(f"radius_m은 0 초과 {MAX_RADIUS_M} 이하여야 합니다: {radius_m}")
-        key = (lat, lon, float(radius_m or 0.0))
+        effective_radius = DEFAULT_RADIUS_M if radius_m is None else radius_m
+        key = (lat, lon, effective_radius)
         hit = self._resolve_cache_get(key)
         if hit is not None:
             found, resolved = hit
@@ -441,7 +477,7 @@ class KorTravelWeatherDetailClient:
         except KorTravelWeatherDetailNotFound:
             self._resolve_cache_put(key, None)
             raise
-        resolved = parse_resolved(data)
+        resolved = _checked_resolution(data, lat, lon, effective_radius)
         if not resolved.degraded:
             self._resolve_cache_put(key, resolved)
         return resolved
@@ -455,7 +491,7 @@ class KorTravelWeatherDetailClient:
         found: dict[tuple[float, float], ResolvedSources | None] = {}
         pending = []
         for lat, lon in dict.fromkeys(coords):
-            if not (LAT_RANGE[0] <= lat <= LAT_RANGE[1] and LON_RANGE[0] <= lon <= LON_RANGE[1]):
+            if not weather_in_bounds(lat, lon):
                 raise ValueError("weather 좌표 범위를 벗어났습니다.")
             hit = self._resolve_cache_get((lat, lon, radius_m))
             if hit is None:
@@ -478,7 +514,11 @@ class KorTravelWeatherDetailClient:
                 or not all(x is None or isinstance(x, dict) for x in items)
             ):
                 raise _contract("weather 좌표 일괄 응답의 길이나 형식이 다릅니다.")
-            parsed = [parse_resolved(x) if x is not None else None for x in items]
+            # 전부 검증하기 전에는 캐시를 갱신하지 않는다. 순서가 바뀐 응답은 다른 장소에 섞지 않는다.
+            parsed = [
+                _checked_resolution(item, y, x, radius_m) if item is not None else None
+                for (y, x), item in zip(pending, items, strict=True)
+            ]
             for coord, result in zip(pending, parsed, strict=True):
                 found[coord] = result
                 if result is None or not result.degraded:
@@ -584,7 +624,7 @@ def weather_detail_configured(app_settings: Settings) -> bool:
 def create_kor_travel_weather_detail_client(
     app_settings: Settings,
 ) -> KorTravelWeatherDetailClient | None:
-    """token이 없으면 None(기능 꺼짐 — 상세는 지금처럼 Map·공개 weather 경로를 읽는다)."""
+    """서비스 인증이 없으면 None이다. 다른 소스로 대체하지 않는다."""
     token = app_settings.pinvi_kor_travel_weather_service_token
     if token is None or not weather_detail_configured(app_settings):
         return None

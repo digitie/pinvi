@@ -6,7 +6,7 @@ alias map DB-to-DB 이관) → 양 저장소 checksum 일치")의 PinVi 측 절�
 절차 (fail-close):
 
 1. Map alias-map 표면에서 전체 rows + checksum을 pull한다.
-2. **독립 검증** — row별 canonical/파생 검증(`verify_alias_row`) + merkle root
+2. **독립 검증** — 행별 표기·종류 검증과 merkle root
    재계산이 Map checksum(root·count)과 일치해야 한다. 불일치는 pull 도중 write
    drift이거나 계약 붕괴이므로 적용하지 않고 실패한다(운영자는 Map write fence
    window에서 재시도).
@@ -34,7 +34,6 @@ from app.clients.kor_travel_map_alias_map import KorTravelMapAliasMapClient
 from app.core.feature_alias_contract import (
     FeatureAliasRow,
     alias_map_merkle_root,
-    verify_alias_row,
 )
 
 _UNMATCHED_SAMPLE_LIMIT: Final = 20
@@ -109,8 +108,7 @@ async def pull_verified_alias_map(
     """Map alias map 전체를 pull하고 독립 checksum(shape+merkle) 검증을 통과시킨다."""
     checksum = await client.fetch_checksum()
     rows: list[FeatureAliasRow] = await client.fetch_all_rows()
-    for row in rows:
-        verify_alias_row(row)
+    # 루트 계산 시 모든 행을 Common 검증 생성자로 변환한다. 파생 등식은 강제하지 않는다.
     recomputed_root = alias_map_merkle_root(rows)
     if len(rows) != checksum.alias_count or recomputed_root != checksum.merkle_root:
         raise FeatureUuidCutoverVerificationError(

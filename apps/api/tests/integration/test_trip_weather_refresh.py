@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import uuid
 from collections.abc import Iterator
 from datetime import UTC, date, datetime, timedelta
@@ -35,8 +36,14 @@ def _restore() -> Iterator[None]:
 def _install(status: int = 200) -> list[httpx.Request]:
     def handle(req: httpx.Request) -> httpx.Response:
         assert req.url.path == "/v1/service/weather/resolve/batch"
-        item = detail.resolve_body([fx.LOC_KMA])["data"] if status == 200 else None
-        return httpx.Response(503 if status == 503 else 200, json={"data": {"items": [item]}})
+        body = json.loads(req.content)
+        items = [
+            detail.resolve_body([fx.LOC_KMA], **point, radius_m=body["radius_m"])["data"]
+            if status == 200
+            else None
+            for point in body["coordinates"]
+        ]
+        return httpx.Response(503 if status == 503 else 200, json={"data": {"items": items}})
 
     client, seen = _detail_client(handle)
     app.dependency_overrides[get_optional_kor_travel_weather_detail_client] = lambda: (
@@ -114,7 +121,7 @@ async def test_weather_reresolves_cached_link_then_cools_down(
     trip_id, _ = await _seed(
         session_factory, user_id, pois=[(feature_id, True), (None, True), ("f_nocoord", False)]
     )
-    # 하루 전 해석된 행 — TTL(7일) 안이라 화면 조회는 이 낡은 집합을 그대로 쓴다.
+    # 이전 배포에서 하루 전 해석된 행도 갱신한다.
     await _stale_map_link(session_factory, feature_id, age=timedelta(days=1))
 
     resp = await client.post(_url(trip_id), json={}, cookies=auth_cookies(user_id))
@@ -135,7 +142,7 @@ async def test_weather_reresolves_cached_link_then_cools_down(
     data = again.json()["data"]
     assert data["refreshed"] == 0 and data["cooldown"] == 2
     assert 1 <= data["retry_after_seconds"] <= 60
-    assert len(seen) == 1  # 쿨다운 중엔 Map을 부르지 않는다
+    assert len(seen) == 1  # 쿨다운 중엔 Weather를 부르지 않는다
 
 
 async def test_single_poi_and_error_outcomes(
@@ -195,3 +202,31 @@ async def test_non_member_is_forbidden_and_missing_token_is_503(
     unavailable = await client.post(_url(trip_id), cookies=auth_cookies(user_id))
     assert unavailable.status_code == 503
     assert unavailable.json()["error"]["code"] == "WEATHER_SERVICE_UNAVAILABLE"
+
+
+async def test_conflicting_feature_coordinates_share_cooldown_with_each_single_refresh(
+    client: Any, verified_user: Any, auth_cookies: Any, session_factory: Any
+) -> None:
+    seen = _install()
+    user_id, _ = verified_user
+    cookies = auth_cookies(user_id)
+    feature = f"f_{uuid.uuid4().hex}"
+    trip_id, ids = await _seed(session_factory, user_id, pois=[(feature, True)] * 3)
+    async with session_factory() as db:
+        row = await db.get(TripDayPoi, ids[1])
+        row.feature_snapshot = {"coord": {"lat": 36, "lon": 127}}
+        await db.commit()
+    result = await client.post(_url(trip_id), json={}, cookies=cookies)
+    assert result.status_code == 200
+    assert result.json()["data"]["refreshed"] == 2
+    assert len(seen) == 1
+    assert json.loads(seen[0].content)["coordinates"] == [
+        {"lat": 36, "lon": 127},
+        {"lat": _LAT, "lon": _LON},
+    ]
+    for poi_id in reversed(ids):
+        retry = await client.post(_url(trip_id), json={"poi_id": str(poi_id)}, cookies=cookies)
+        assert retry.status_code == 200
+        assert retry.json()["data"]["cooldown"] == 1
+    assert len(seen) == 1
+    assert await _link(session_factory, feature) is None

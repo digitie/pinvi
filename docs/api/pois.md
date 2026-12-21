@@ -283,13 +283,9 @@ viewer는 POI 생성·수정·삭제·정렬을 할 수 없다.
   가까운 3일 예보 + 특보(`forecast_style="advisory"`).
 - 좌표는 Map feature를 다시 조회하지 않고 POI snapshot 좌표(`cache_target_lon/lat`)를 쓴다. 그래서 지도
   feature가 없는 직접 추가 장소(manual/kakao/naver)도 날씨가 나온다. snapshot에 좌표가 없으면 빈 카드다.
-- 위치 해석 캐시(`weather_location_links`) 키는 feature가 있으면 `feature_id`(trip view와 공유), 없으면
-  `poi:{poi_id}`다. 응답의 `feature_id`가 이 키다.
-- 소스 선택(Map 경로/kor-travel-weather 직접)과 `503 WEATHER_SERVICE_UNAVAILABLE` 정책은 feature
-  weather와 같다. 첫 조회(캐시 미스)는 배경 해석 동안 빈 카드일 수 있다.
-- 웹은 장소별 카드를 공유 캐시(`apps/web/lib/usePoiWeather.ts`, 동시 2건·성공 10분/실패 1분)로 받아
-  배지·팝업·장소 정보 패널이 나눠 쓴다. 화면 표시 규칙(제공자 우선순위, 상태 판정)은
-  `apps/web/lib/weatherNow.ts`가 정본이다.
+- 응답 키는 feature_id 또는 ID가 없는 경우 poi:{poi_id}다. Weather 조회는 저장 좌표와 반경을 기준으로 공유한다.
+- 서버에 서비스 클라이언트가 없으면 503 WEATHER_SERVICE_UNAVAILABLE이다. 기본 카드는 확인한 부분만 표시하고, 읽지 못하면 빈 카드다.
+- 웹 공유 캐시는 apps/web/lib/usePoiWeather.ts, 표시 규칙은 packages/domain/src/weatherNow.ts를 따른다.
 
 ## 장소 날씨 상세 (`GET /trips/{trip_id}/pois/{poi_id}/weather/detail`, ADR-086)
 
