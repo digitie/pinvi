@@ -304,7 +304,13 @@ async def build_trip_weather_via_kor_travel_weather(
         if facts:
             # 같은 대표 지점이라도 보조 지점·요약 선택이 다르면 다른 카드다.
             identity = (*locations, daily or "")
-            card_key = keys.setdefault(identity, f"weather-{len(keys)}")
+            # 첫 묶음은 종전 대표 지점 키를 유지한다. 원천 구성이 다를 때만 별도 키를 쓴다.
+            if identity not in keys:
+                candidate = locations[0]
+                while candidate in keys.values():
+                    candidate += "-alt"
+                keys[identity] = candidate
+            card_key = keys[identity]
             cards[i][card_key] = _card(facts, day)
             states[i][key] = {"state": "found", "card_key": card_key}
             continue

@@ -141,6 +141,10 @@ def _parse_pick(raw: object, *, part: str) -> ResolvePick:
         if not isinstance(source, Mapping) or not isinstance(source.get("location_id"), str):
             raise _contract(f"weather resolve 응답의 {part}.source가 맞지 않습니다.")
         location_id = source["location_id"]
+    if raw["status"] not in {"ok", "no_data", *UNKNOWN_STATUSES} or (raw["status"] == "ok") != bool(
+        location_id
+    ):
+        raise _contract(f"weather resolve 응답의 {part} 상태와 선택이 맞지 않습니다.")
     return ResolvePick(status=raw["status"], location_id=location_id)
 
 
@@ -158,6 +162,8 @@ def parse_resolved(data: Mapping[str, Any]) -> ResolvedSources:
     }
     for style in FORECAST_STYLES:
         picks[f"forecasts.{style}"] = _parse_pick(forecasts.get(style), part=f"forecasts.{style}")
+    if any(p.location_id and p.location_id not in raw_ids for p in picks.values()):
+        raise _contract("weather가 선택한 지점이 원천 목록에 없습니다.")
     return ResolvedSources(source_location_ids=tuple(dict.fromkeys(raw_ids)), picks=picks)
 
 
@@ -478,7 +484,23 @@ class KorTravelWeatherDetailClient:
                 or not all(x is None or isinstance(x, dict) for x in items)
             ):
                 raise _contract("weather 좌표 일괄 응답의 길이나 형식이 다릅니다.")
-            parsed = [parse_resolved(x) if x is not None else None for x in items]
+            # 전부 검증하기 전에는 캐시를 갱신하지 않는다. 순서가 바뀐 응답은 다른 장소에 섞지 않는다.
+            for (y, x), item in zip(pending, items, strict=True):
+                if item is None:
+                    continue
+                requested = item.get("requested")
+                if (
+                    not isinstance(requested, dict)
+                    or (
+                        requested.get("latitude"),
+                        requested.get("longitude"),
+                        requested.get("radius_m"),
+                    )
+                    != (y, x, radius_m)
+                    or not item.get("source_location_ids")
+                ):
+                    raise _contract("weather 좌표 또는 반경이 요청과 다릅니다.")
+            parsed = [parse_resolved(item) if item is not None else None for item in items]
             for coord, result in zip(pending, parsed, strict=True):
                 found[coord] = result
                 if result is None or not result.degraded:
@@ -584,7 +606,7 @@ def weather_detail_configured(app_settings: Settings) -> bool:
 def create_kor_travel_weather_detail_client(
     app_settings: Settings,
 ) -> KorTravelWeatherDetailClient | None:
-    """token이 없으면 None(기능 꺼짐 — 상세는 지금처럼 Map·공개 weather 경로를 읽는다)."""
+    """서비스 인증이 없으면 None이다. 다른 소스로 대체하지 않는다."""
     token = app_settings.pinvi_kor_travel_weather_service_token
     if token is None or not weather_detail_configured(app_settings):
         return None

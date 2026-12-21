@@ -419,7 +419,9 @@ def test_token_must_differ_from_other_service_credentials() -> None:
 
 async def test_resolve_batch_order_duplicates_and_shared_cache() -> None:
     a, b = (37.5, 127.0), (35.0, 128.0)
-    client, seen = _client(_ok({"data": {"items": [fx.resolve_body()["data"], None]}}))
+    client, seen = _client(
+        _ok({"data": {"items": [fx.resolve_body(lat=a[0], lon=a[1])["data"], None]}})
+    )
     results = await client.resolve_batch([a, b, a], radius_m=20000)
     assert results[0] == results[2] and results[1] is None
     assert await client.resolve(lat=a[0], lon=a[1], radius_m=20000) == results[0]
@@ -463,3 +465,12 @@ async def test_parallel_reads_survive_first_caller_cancellation() -> None:
     assert await b == fx.batch_body([])["data"]
     assert calls == 1
     await client.aclose()
+
+
+async def test_resolve_batch_swapped_order_cannot_poison_cache() -> None:
+    a, b = (37.5, 127.0), (35.0, 128.0)
+    items = [fx.resolve_body(lat=y, lon=x)["data"] for y, x in (b, a)]
+    client, _ = _client(_ok({"data": {"items": items}}))
+    with pytest.raises(KorTravelWeatherDetailUnavailable, match="좌표"):
+        await client.resolve_batch([a, b], radius_m=20000)
+    assert not client._resolve_cache

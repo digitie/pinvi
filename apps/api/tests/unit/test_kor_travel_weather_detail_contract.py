@@ -126,6 +126,8 @@ def test_section_and_style_values_match(spec: dict[str, Any]) -> None:
 _MODEL_SCHEMAS: list[tuple[type[BaseModel], str]] = [
     (wd.DetailWeatherBundle, "DetailBundle"),
     (st.MapWeatherLocation, "DetailLocationOut"),
+    (st.MapWeatherLocation, "WeatherMarker"),
+    (st.MapWeatherLocationList, "MarkerData"),
     (st.MapWeatherCoord, "DetailCoordinate"),
     (st.MapWeatherSource, "DetailSectionSource"),
     (st.MapWeatherFreshness, "DetailFreshness"),
@@ -227,3 +229,13 @@ def test_resolve_fixtures_parse_and_pick_keys_match_the_schema(spec: dict[str, A
     assert set(_schema(spec, "DetailResolvePick")["properties"]["status"]["enum"]) >= set(
         detail_client.UNKNOWN_STATUSES
     )
+
+
+def test_service_batch_and_marker_request_limits(spec: dict[str, Any]) -> None:
+    coords = _schema(spec, "ResolveBatchRequest")["properties"]["coordinates"]
+    assert (coords["minItems"], coords["maxItems"]) == (1, detail_client.MAX_BATCH_IDS)
+    params = {
+        param["name"]: param["schema"]
+        for param in spec["paths"][f"{_PREFIX}/markers"]["get"]["parameters"]
+    }
+    assert "bbox" in params and params["limit"]["maximum"] == 100

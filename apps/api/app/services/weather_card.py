@@ -1,4 +1,4 @@
-"""사용자 기본 카드는 부분 장애 시 빈 카드로 강등하고 상세 오류는 전용 라우트가 처리한다."""
+"""사용자 기본 카드는 부분 장애 시 확인된 값만 표시하고 상세 오류는 전용 라우트가 처리한다."""
 
 from datetime import datetime
 
@@ -35,6 +35,7 @@ async def build_feature_weather_card(
             lat=lat,
             lon=lon,
             target=target,
+            allow_partial=True,
             budget_seconds=settings.pinvi_kor_travel_weather_request_budget_seconds,
         )
     except KorTravelWeatherDetailUnavailable:

@@ -272,6 +272,7 @@ async def collect_detail_values(
     lon: float,
     window: DetailWindow,
     radii_km: Sequence[float] = _RESOLVE_RADII_KM,
+    allow_partial: bool = False,
 ) -> DetailValues:
     """해석 → 값 묶음(청크) → 평탄화·dedupe·날짜 자르기.
 
@@ -323,7 +324,7 @@ async def collect_detail_values(
                 missing.add(item.location_id)
 
     await asyncio.gather(*(one(chunk) for chunk in chunked(ids, MAX_BATCH_IDS)))
-    if errors:
+    if errors and not allow_partial:
         # 청크 하나라도 실패하면 그 위치들의 값을 모른다 — 남은 값으로 확신 있는 카드를 만들지 않는다.
         first = errors[0]
         retry_after = max((e.retry_after for e in errors if e.retry_after), default=None)
@@ -340,7 +341,7 @@ async def collect_detail_values(
     unknown = _unknown_parts(
         window, resolved, bundles=bundles, missing=missing, failed_chunk_ids=failed_chunk_ids
     )
-    if unknown:
+    if unknown and not allow_partial:
         logger.info("weather_detail.unknown_parts", extra={"parts": unknown})
         raise KorTravelWeatherDetailUnavailable(
             f"weather 상세의 부분을 모른다: {', '.join(unknown)}", code="DETAIL_PARTIAL"
@@ -373,14 +374,18 @@ async def collect_detail_values_within_budget(
     target: date | None,
     budget_seconds: float = DETAIL_REQUEST_BUDGET_SECONDS,
     now: datetime | None = None,
+    allow_partial: bool = False,
 ) -> tuple[DetailValues, DetailWindow | None]:
     """창을 정하고 예산 안에서 모은다. 예산을 넘기면 ``Unavailable(UPSTREAM_TIMEOUT)``."""
-    window = detail_window(target, now=now or datetime.now(UTC))
+    # 동시에 열린 기본 카드의 now가 마이크로초 차이로 공유를 막지 않게 초에 맞춘다.
+    window = detail_window(target, now=now or datetime.now(UTC).replace(microsecond=0))
     if window is None:
         return DetailValues(), None
     try:
         async with asyncio.timeout(budget_seconds):
-            return await collect_detail_values(client, lat=lat, lon=lon, window=window), window
+            return await collect_detail_values(
+                client, lat=lat, lon=lon, window=window, allow_partial=allow_partial
+            ), window
     except TimeoutError as exc:
         logger.warning("weather_detail.budget_exceeded", extra={"budget_seconds": budget_seconds})
         raise KorTravelWeatherDetailUnavailable(
@@ -397,11 +402,18 @@ async def build_weather_detail_card(
     target: date | None,
     budget_seconds: float = DETAIL_REQUEST_BUDGET_SECONDS,
     now: datetime | None = None,
+    allow_partial: bool = False,
 ) -> FeatureWeatherCard:
     """좌표의 상세 카드(`FeatureWeatherCard` — 기본 카드와 같은 셰입). 모르면 ``Unavailable``."""
     asof = _kst_midnight(target) if target is not None else None
     result, _window = await collect_detail_values_within_budget(
-        client, lat=lat, lon=lon, target=target, budget_seconds=budget_seconds, now=now
+        client,
+        lat=lat,
+        lon=lon,
+        target=target,
+        budget_seconds=budget_seconds,
+        now=now,
+        allow_partial=allow_partial,
     )
     if not result.values:
         # 전부 확인됐는데 값이 없다(모르는 부분이 있었으면 위에서 `Unavailable`이었다).

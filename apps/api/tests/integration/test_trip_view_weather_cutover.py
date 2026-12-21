@@ -85,7 +85,11 @@ async def test_manual_and_saved_share_coordinates(session_factory: Any, status: 
     def handle(r: httpx.Request) -> httpx.Response:
         if r.url.path.endswith("/resolve/batch"):
             assert json.loads(r.content)["coordinates"] == [{"lat": 37.5, "lon": 127.0}]
-            item = fx.resolve_body([fx.LOC_KMA])["data"] if status != 404 else None
+            item = (
+                fx.resolve_body([fx.LOC_KMA], lat=37.5, lon=127.0)["data"]
+                if status != 404
+                else None
+            )
             return httpx.Response(200, json={"data": {"items": [item]}})
         return httpx.Response(status, json=fx.batch_body([fx.kma_bundle()]))
 
