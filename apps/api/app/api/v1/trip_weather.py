@@ -12,15 +12,13 @@ import uuid
 from fastapi import APIRouter, HTTPException, status
 from sqlalchemy import select
 
-from app.clients.kor_travel_map import OptionalKorTravelMapHttpClientDep
-from app.clients.kor_travel_map_weather import create_map_weather_client
-from app.core.config import settings
+from app.clients.kor_travel_weather_detail import OptionalKorTravelWeatherDetailClientDep
 from app.core.deps import CurrentUserId, DbSession
 from app.models.poi import TripDayPoi
 from app.schemas.envelope import Envelope
 from app.schemas.trip_weather import TripWeatherRefreshRequest, TripWeatherRefreshResponse
+from app.services.poi_weather import poi_coord, poi_weather_key
 from app.services.trip import TripNotFoundError, TripPermissionError, get_trip_access
-from app.services.trip_weather_batch import _snapshot_coord
 from app.services.weather_refresh import MAX_REFRESH_FEATURES, refresh_weather_locations
 
 router = APIRouter(prefix="/trips", tags=["trips"])
@@ -39,7 +37,7 @@ async def refresh_trip_day_weather_endpoint(
     day_index: int,
     current_user_id: CurrentUserId,
     db: DbSession,
-    kor_travel_map_client: OptionalKorTravelMapHttpClientDep,
+    client: OptionalKorTravelWeatherDetailClientDep,
     body: TripWeatherRefreshRequest | None = None,
 ) -> Envelope[TripWeatherRefreshResponse]:
     try:
@@ -65,25 +63,23 @@ async def refresh_trip_day_weather_endpoint(
     coords: dict[str, tuple[float, float]] = {}
     skipped = 0
     for poi in pois:
-        coord = _snapshot_coord(poi)
-        if poi.feature_id is None or coord is None:
+        coord = poi_coord(poi)
+        if coord is None:
             skipped += 1
             continue
-        coords.setdefault(poi.feature_id, coord)
+        coords.setdefault(poi_weather_key(poi), coord)
     if len(coords) > MAX_REFRESH_FEATURES:
         coords = dict(list(coords.items())[:MAX_REFRESH_FEATURES])
 
-    map_client = None
-    if settings.pinvi_kor_travel_map_weather_enabled:
-        if kor_travel_map_client is None or not kor_travel_map_client.has_service_token:
-            raise _http_error(
-                status.HTTP_503_SERVICE_UNAVAILABLE,
-                "WEATHER_SERVICE_UNAVAILABLE",
-                "날씨 서비스가 일시적으로 사용 불가합니다.",
-            )
-        map_client = create_map_weather_client(kor_travel_map_client)
-
-    result = await refresh_weather_locations(db, coords, map_client=map_client)
+    if client is None:
+        raise _http_error(
+            status.HTTP_503_SERVICE_UNAVAILABLE,
+            "WEATHER_SERVICE_UNAVAILABLE",
+            "날씨 서비스가 일시적으로 사용 불가합니다.",
+        )
+    result = await refresh_weather_locations(db, coords, client=client)
+    if result.refreshed:
+        await db.commit()
     return Envelope.of(
         TripWeatherRefreshResponse(
             trip_id=trip_id,

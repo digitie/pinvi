@@ -19,13 +19,9 @@ from app.clients.kor_travel_map import (
     KorTravelMapPreconditionFailed,
     KorTravelMapRateLimited,
     KorTravelMapUnavailable,
-    OptionalKorTravelMapHttpClientDep,
 )
 from app.clients.kor_travel_map_admin import KorTravelMapAdminClientDep
-from app.clients.kor_travel_map_weather import create_map_weather_client
-from app.clients.kor_travel_weather import OptionalKorTravelWeatherClientDep
 from app.clients.kor_travel_weather_detail import OptionalKorTravelWeatherDetailClientDep
-from app.core.config import settings
 from app.core.deps import DbSession
 from app.core.rbac import require_role
 from app.models.user import User
@@ -292,28 +288,14 @@ async def get_feature_overrides_endpoint(
 async def get_feature_weather_values_endpoint(
     feature_id: str,
     _admin: Annotated[User, Depends(require_role("admin", "operator"))],
-    admin_client: KorTravelMapAdminClientDep,
     db: DbSession,
-    weather_client: OptionalKorTravelWeatherClientDep,
-    map_client: OptionalKorTravelMapHttpClientDep,
     detail_client: OptionalKorTravelWeatherDetailClientDep,
+    lat: Annotated[float | None, Query(ge=-90, le=90)] = None,
+    lon: Annotated[float | None, Query(ge=-180, le=180)] = None,
     asof: Annotated[datetime | None, Query()] = None,
 ) -> Envelope[AdminFeatureWeatherValuesResponse]:
-    """관리자 상세 좌표와 사용자와 같은 소스 설정으로 정본 weather 사실을 조회한다.
-
-    ADR-086: weather service 상세 client가 있으면 kor-travel-weather에서 직접 읽는다(관리 weather-values는 열어서
-    보는 상세다 — 인증 거절·표면 꺼짐이면 아래 기존 경로로). 없으면 Map 모드의 관측·예보는 Map, 특보는 선택적인
-    직접 weather 경로다. 직접 모드와 asof 축소는 기존 계약을 유지한다. Map 원천 dataset provenance는 지어내지 않는다.
-    """
-    map_mode = settings.pinvi_kor_travel_map_weather_enabled
-    map_weather_client = (
-        create_map_weather_client(map_client)
-        if map_mode and map_client is not None and map_client.has_service_token
-        else None
-    )
-    if detail_client is None and (
-        (map_mode and map_weather_client is None) or (not map_mode and weather_client is None)
-    ):
+    """이미 표시 중인 장소 좌표를 사용한다. ID는 응답 상관키로만 사용한다."""
+    if detail_client is None:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail={
@@ -321,10 +303,6 @@ async def get_feature_weather_values_endpoint(
                 "message": "날씨 서비스가 일시적으로 사용 불가합니다.",
             },
         )
-    with _map_admin_errors():
-        detail_payload = await admin_client.get_feature_detail(feature_id)
-    detail = _validate_feature_detail(detail_payload)
-    lon, lat = detail.feature.lon, detail.feature.lat
     if lon is None or lat is None:
         return Envelope.of(AdminFeatureWeatherValuesResponse(feature_id=feature_id, asof=asof))
     normalized_asof = normalize_asof_query(asof)
@@ -335,9 +313,6 @@ async def get_feature_weather_values_endpoint(
             lat=lat,
             lon=lon,
             asof=normalized_asof,
-            weather_client=weather_client,
-            map_weather_client=map_weather_client,
-            map_budget_seconds=settings.pinvi_kor_travel_map_weather_request_budget_seconds,
             detail_client=detail_client,
         )
     )

@@ -12,30 +12,13 @@ from typing import Any
 
 import pytest
 
-from app.clients.kor_travel_weather import get_optional_kor_travel_weather_client
-from app.main import app
-from app.services.weather_resolve_worker import get_weather_resolve_worker
-from tests.integration.test_features_weather_cutover import (
-    _background_clients,
-    _close_background_resolvers,  # noqa: F401 — autouse fixture: worker 정리
-    _FakeWeatherClient,
-    _weather_value,
-)
 from tests.integration.test_pois_reorder import _make_trip
+from tests.integration.test_weather_detail_direct_api import _clear, _detail_client
+from tests.integration.test_weather_detail_direct_api import _install as _override
 
 pytestmark = pytest.mark.asyncio
 
 _LAT, _LON = 36.5397, 128.5181
-
-
-def _override(weather_client: Any) -> None:
-    app.dependency_overrides[get_optional_kor_travel_weather_client] = lambda: weather_client
-    if weather_client is not None:
-        _background_clients.append(weather_client)
-
-
-def _clear() -> None:
-    app.dependency_overrides.pop(get_optional_kor_travel_weather_client, None)
 
 
 async def _add_poi(client: Any, cookies: Any, trip_id: str, **body: Any) -> dict[str, Any]:
@@ -62,23 +45,10 @@ async def test_manual_poi_weather_uses_snapshot_coord(
         source="manual",
         feature_snapshot={"name": "직접 추가", "coord": {"lon": _LON, "lat": _LAT}},
     )
-    now = datetime.now(UTC)
-    weather_client = _FakeWeatherClient(
-        values_by_location={
-            "loc-1": (
-                _weather_value(
-                    location_id="loc-1", metric_key="TEMP", value_number=11.3, target_at=now
-                ),
-            )
-        }
-    )
+    weather_client, seen = _detail_client()
     _override(weather_client)
     url = f"/trips/{trip_id}/pois/{poi['attachment_id']}/weather"
     try:
-        cold = await client.get(url, cookies=cookies)
-        assert cold.status_code == 200, cold.text
-        assert cold.json()["data"]["metrics"] == []
-        await get_weather_resolve_worker(weather_client).drain()
         resp = await client.get(url, cookies=cookies)
     finally:
         _clear()
@@ -86,10 +56,8 @@ async def test_manual_poi_weather_uses_snapshot_coord(
     assert resp.status_code == 200, resp.text
     data = resp.json()["data"]
     assert data["feature_id"] == f"poi:{poi['attachment_id']}"
-    assert [m["metric_key"] for m in data["metrics"]] == ["T1H"]
-    assert data["metrics"][0]["value_number"] == 11.3
-    resolve = weather_client.calls["resolve"][0]
-    assert (resolve["lat"], resolve["lon"]) == (_LAT, _LON)
+    assert data["metrics"]
+    assert (float(seen[0].url.params["lat"]), float(seen[0].url.params["lon"])) == (_LAT, _LON)
 
 
 async def test_feature_poi_weather_keys_by_feature_id(
@@ -105,7 +73,7 @@ async def test_feature_poi_weather_keys_by_feature_id(
         feature_id="f_poi_weather",
         feature_snapshot={"name": "하회마을", "lon": _LON, "lat": _LAT},
     )
-    weather_client = _FakeWeatherClient()
+    weather_client, _ = _detail_client()
     _override(weather_client)
     try:
         resp = await client.get(
@@ -124,7 +92,7 @@ async def test_poi_without_coord_returns_empty_card_without_lookup(
     cookies = auth_cookies(user_id)
     trip_id = await _make_trip(client, cookies)
     poi = await _add_poi(client, cookies, trip_id, feature_id="f_no_coord")
-    weather_client = _FakeWeatherClient()
+    weather_client, seen = _detail_client()
     _override(weather_client)
     try:
         resp = await client.get(
@@ -134,7 +102,7 @@ async def test_poi_without_coord_returns_empty_card_without_lookup(
         _clear()
     assert resp.status_code == 200, resp.text
     assert resp.json()["data"]["metrics"] == []
-    assert weather_client.calls["resolve"] == []
+    assert seen == []
 
 
 async def test_poi_weather_requires_trip_membership_and_live_poi(
@@ -157,7 +125,7 @@ async def test_poi_weather_requires_trip_membership_and_live_poi(
         db.add(stranger)
         await db.commit()
         await db.refresh(stranger)
-    _override(_FakeWeatherClient())
+    _override(_detail_client()[0])
     try:
         url = f"/trips/{trip_id}/pois/{poi['attachment_id']}/weather"
         forbidden = await client.get(url, cookies=auth_cookies(str(stranger.user_id)))

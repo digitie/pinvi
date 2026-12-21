@@ -11,22 +11,19 @@ from app.core.config import settings
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("via_map", [False, True])
 @pytest.mark.parametrize(
     "bbox",
     ["128,36,127,37", "127,37,128,36", "123,36,128,37", "127,36,128,44", "nan,36,128,37"],
 )
 async def test_reject_invalid_bounds_before_lookup(
-    monkeypatch: pytest.MonkeyPatch, via_map: bool, bbox: str
+    monkeypatch: pytest.MonkeyPatch, bbox: str
 ) -> None:
     monkeypatch.setattr(settings, "pinvi_kor_travel_weather_map_markers_enabled", True)
-    monkeypatch.setattr(settings, "pinvi_kor_travel_map_weather_enabled", via_map)
     weather, maps = Mock(), Mock()
     with pytest.raises(HTTPException) as error:
         await weather_markers_in_bounds(
             _current_user="test",
             weather_client=weather,
-            kor_travel_map_client=maps,
             bbox=bbox,
             zoom=12,
         )

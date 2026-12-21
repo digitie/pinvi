@@ -36,7 +36,6 @@ _ECHO_META: dict[str, object] = {"feature_match": {"match": ["place"], "exclude"
 _SLOW_PATHS = {
     "viewport": "/v1/features/in-bounds",
     "transport": "/v1/service/transport/",
-    "weather": "/v1/service/weather/",
 }
 
 
@@ -64,12 +63,10 @@ async def _call_surface(client: KorTravelMapClient, surface: str) -> Any:
         return await KorTravelMapTransportClient(client).list_items(
             "fuel-stations", bbox=(128.0, 36.0, 129.0, 37.0)
         )
-    from app.clients.kor_travel_map_weather import KorTravelMapWeatherClient
-
-    return await KorTravelMapWeatherClient(client).nearest(lon=126.9, lat=37.5)
+    raise AssertionError(surface)
 
 
-@pytest.mark.parametrize("slow_surface", ["viewport", "transport", "weather"])
+@pytest.mark.parametrize("slow_surface", ["viewport", "transport"])
 async def test_slow_surface_cannot_take_feature_slots(slow_surface: str) -> None:
     release = asyncio.Event()
     started = 0
@@ -163,7 +160,6 @@ async def test_factories_take_caps_from_settings() -> None:
         pinvi_kor_travel_map_features_max_concurrency=11,
         pinvi_kor_travel_map_viewport_max_concurrency=7,
         pinvi_kor_travel_map_transport_max_concurrency=3,
-        pinvi_kor_travel_map_weather_max_concurrency=2,
         pinvi_kor_travel_geo_max_concurrency=5,
         pinvi_kor_travel_weather_max_concurrency=6,
     )
@@ -176,7 +172,6 @@ async def test_factories_take_caps_from_settings() -> None:
             "viewport": 7,
             "transport": 3,
             "festivals": 4,
-            "weather": 2,
             # 선택 정보(containing-areas)는 상세와 같은 크기의 별도 자리.
             "areas": 11,
         }
@@ -213,15 +208,12 @@ def test_default_caps_keep_db_surfaces_near_the_old_shared_sixteen() -> None:
 def test_default_transport_and_weather_caps_cover_one_requests_fanout() -> None:
     """T-READ-PIN-01 — 대기열 없는 상한이 한 요청의 내부 팬아웃보다 작으면 그 요청이 스스로 거부된다."""
     from app.core.config import Settings
-    from app.services import transport_layers, weather_map_resolver, weather_map_state
+    from app.services import transport_layers
 
     defaults = Settings()
     transport_fanout = transport_layers.NEAR_CONCURRENCY * len(transport_layers.NEAR_RADIUS_M)
-    weather_fanout = weather_map_resolver.RESOLVE_CONCURRENCY + weather_map_state._BATCH_CONCURRENCY
     assert defaults.pinvi_kor_travel_map_transport_max_concurrency >= transport_fanout
-    assert defaults.pinvi_kor_travel_map_weather_max_concurrency >= weather_fanout
     assert defaults.pinvi_kor_travel_map_transport_max_concurrency == 16
-    assert defaults.pinvi_kor_travel_map_weather_max_concurrency == 16
 
 
 def _default_capped_map(handler: Any) -> KorTravelMapClient:
@@ -235,7 +227,6 @@ def _default_capped_map(handler: Any) -> KorTravelMapClient:
             "features": defaults.pinvi_kor_travel_map_features_max_concurrency,
             "viewport": defaults.pinvi_kor_travel_map_viewport_max_concurrency,
             "transport": defaults.pinvi_kor_travel_map_transport_max_concurrency,
-            "weather": defaults.pinvi_kor_travel_map_weather_max_concurrency,
         },
     )
 
@@ -293,40 +284,6 @@ async def test_trip_transport_near_layers_are_not_rejected_by_their_own_fanout(
     ]
     assert sent == expected_calls
     assert _sample("kor_travel_map", "transport") == before
-
-
-async def test_weather_resolve_and_batch_fanout_fit_the_default_weather_cap() -> None:
-    """해석 동시 4 + 값 묶음 동시 4가 한 worker의 weather 자리를 함께 써도 거부가 없다(지연 30 ms)."""
-    from app.clients.kor_travel_map_weather import KorTravelMapWeatherClient
-    from app.services import weather_map_resolver, weather_map_state
-
-    in_flight = 0
-    peak = 0
-
-    async def handler(request: httpx.Request) -> httpx.Response:
-        nonlocal in_flight, peak
-        in_flight += 1
-        peak = max(peak, in_flight)
-        try:
-            await asyncio.sleep(0.03)
-        finally:
-            in_flight -= 1
-        return httpx.Response(200, json={"data": {"items": []}, "meta": _ECHO_META})
-
-    before = _sample("kor_travel_map", "weather")
-    client = _default_capped_map(handler)
-    weather = KorTravelMapWeatherClient(client)
-    fanout = weather_map_resolver.RESOLVE_CONCURRENCY + weather_map_state._BATCH_CONCURRENCY
-    try:
-        outcomes = await asyncio.gather(
-            *(weather.nearest(lon=126.9 + i * 0.01, lat=37.5) for i in range(fanout)),
-            return_exceptions=True,
-        )
-    finally:
-        await client.aclose()
-    assert [o for o in outcomes if isinstance(o, BaseException)] == []
-    assert peak == fanout
-    assert _sample("kor_travel_map", "weather") == before
 
 
 def _telegram_handler(counter: dict[str, int], release: asyncio.Event) -> Any:

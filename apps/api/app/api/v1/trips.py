@@ -14,7 +14,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.request_url import public_api_base_url
 from app.clients.kor_travel_map import OptionalKorTravelMapHttpClientDep
-from app.clients.kor_travel_weather import OptionalKorTravelWeatherClientDep
 from app.clients.kor_travel_weather_detail import OptionalKorTravelWeatherDetailClientDep
 from app.core.config import settings
 from app.core.deps import CurrentUserId, DbSession
@@ -435,7 +434,6 @@ async def get_trip_endpoint(
     current_user_id: CurrentUserId,
     db: DbSession,
     kor_travel_map_client: OptionalKorTravelMapHttpClientDep,
-    weather_client: OptionalKorTravelWeatherClientDep,
     weather_detail_client: OptionalKorTravelWeatherDetailClientDep,
 ) -> Envelope[TripView]:
     try:
@@ -447,7 +445,6 @@ async def get_trip_endpoint(
             db,
             trip=trip,
             kor_travel_map_client=kor_travel_map_client,
-            weather_client=weather_client,
             weather_detail_client=weather_detail_client,
             include_management=can_manage_trip(role),
         )
@@ -811,7 +808,6 @@ async def get_shared_trip_endpoint(
     token: str,
     db: DbSession,
     kor_travel_map_client: OptionalKorTravelMapHttpClientDep,
-    weather_client: OptionalKorTravelWeatherClientDep,
     weather_detail_client: OptionalKorTravelWeatherDetailClientDep,
 ) -> Envelope[TripSharedView]:
     try:
@@ -826,7 +822,6 @@ async def get_shared_trip_endpoint(
             db,
             trip=trip,
             kor_travel_map_client=kor_travel_map_client,
-            weather_client=weather_client,
             # 공유 화면도 기본 카드의 지난 일자 요약은 서버가 weather에서 읽는다(상세 라우트는 여전히 멤버 전용).
             weather_detail_client=weather_detail_client,
             include_management=False,

@@ -1,8 +1,4 @@
-"""kor-travel-weather service 상세 읽기 client (PinVi ADR-086, weather ADR-107) — `docs/integrations/kor-travel-weather.md` §10.
-
-PinVi 서버가 사용자가 **열어서 보는** 장소 날씨 상세(예보 팝업·"+N" 펼침·지난 날의 아침/점심/저녁·관리자 weather-values)를
-Map을 거치지 않고 kor-travel-weather의 token 보호 표면(`/v1/service/weather/*`)에서 직접 읽는다. 늘 보이는 기본 화면
-(지도 마커·배지·날짜 칩)은 계속 Map을 읽는다 — 이 client를 부르지 않는다.
+"""여행과 공유 화면, 장소와 관리자, 영역 관측을 위한 Weather 인증 클라이언트.
 
 공개 REST client(`kor_travel_weather.py`, 인증 없음·재시도 있음)와 **따로** 둔다. 이 표면은 token이 있어야 열리고
 재시도하지 않으며 오류 의미가 다르다. 설계는 transport export client(`kor_travel_transport.py`)와 같다.

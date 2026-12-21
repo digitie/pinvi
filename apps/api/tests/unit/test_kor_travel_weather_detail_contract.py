@@ -51,6 +51,8 @@ def test_service_token_header_is_the_declared_security_scheme(spec: dict[str, An
     assert scheme["name"] == detail_client.SERVICE_TOKEN_HEADER
     for method, path in (
         ("post", f"{_PREFIX}/locations/batch"),
+        ("post", f"{_PREFIX}/resolve/batch"),
+        ("get", f"{_PREFIX}/markers"),
         ("get", f"{_PREFIX}/resolve"),
     ):
         assert spec["paths"][path][method]["security"] == [{"ServiceReadToken": []}]

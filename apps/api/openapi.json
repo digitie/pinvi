@@ -39863,7 +39863,7 @@
     },
     "/admin/features/{feature_id}/weather-values": {
       "get": {
-        "description": "관리자 상세 좌표와 사용자와 같은 소스 설정으로 정본 weather 사실을 조회한다.\n\nADR-086: weather service 상세 client가 있으면 kor-travel-weather에서 직접 읽는다(관리 weather-values는 열어서\n보는 상세다 — 인증 거절·표면 꺼짐이면 아래 기존 경로로). 없으면 Map 모드의 관측·예보는 Map, 특보는 선택적인\n직접 weather 경로다. 직접 모드와 asof 축소는 기존 계약을 유지한다. Map 원천 dataset provenance는 지어내지 않는다.",
+        "description": "이미 표시 중인 장소 좌표를 사용한다. ID는 응답 상관키로만 사용한다.",
         "operationId": "get_feature_weather_values_endpoint_admin_features__feature_id__weather_values_get",
         "parameters": [
           {
@@ -39873,6 +39873,42 @@
             "schema": {
               "title": "Feature Id",
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "lat",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 90,
+                  "minimum": -90,
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Lat"
+            }
+          },
+          {
+            "in": "query",
+            "name": "lon",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 180,
+                  "minimum": -180,
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Lon"
             }
           },
           {
@@ -44341,7 +44377,7 @@
               },
               "application/problem+json": {}
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           }
         },
         "summary": "List Action History",
@@ -44467,7 +44503,7 @@
               },
               "application/problem+json": {}
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           }
         },
         "summary": "Post Action",
@@ -44577,7 +44613,7 @@
               },
               "application/problem+json": {}
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           }
         },
         "summary": "Get Action",
@@ -44705,7 +44741,7 @@
               },
               "application/problem+json": {}
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           }
         },
         "summary": "Recover Action",
@@ -44827,7 +44863,7 @@
               },
               "application/problem+json": {}
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           }
         },
         "summary": "Resolve Action",
@@ -44985,7 +45021,7 @@
               },
               "application/problem+json": {}
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           }
         },
         "summary": "Get Inbound",
@@ -45074,7 +45110,7 @@
               },
               "application/problem+json": {}
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           }
         },
         "summary": "Get Outbound",
@@ -45260,7 +45296,7 @@
               },
               "application/problem+json": {}
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           }
         },
         "summary": "Get Outbound List",
@@ -45347,7 +45383,7 @@
               },
               "application/problem+json": {}
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           }
         },
         "summary": "Get Call",
@@ -45489,7 +45525,7 @@
               },
               "application/problem+json": {}
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           }
         },
         "summary": "Get Dagster Catalog",
@@ -45576,7 +45612,7 @@
               },
               "application/problem+json": {}
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "503": {
             "content": {
@@ -45787,7 +45823,7 @@
               },
               "application/problem+json": {}
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "503": {
             "content": {
@@ -45885,7 +45921,7 @@
               },
               "application/problem+json": {}
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "503": {
             "content": {
@@ -46065,7 +46101,7 @@
               },
               "application/problem+json": {}
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "503": {
             "content": {
@@ -46163,7 +46199,7 @@
               },
               "application/problem+json": {}
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "503": {
             "content": {
@@ -46251,7 +46287,7 @@
               },
               "application/problem+json": {}
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           }
         },
         "summary": "Get Dagster Schedules",
@@ -46328,7 +46364,7 @@
               },
               "application/problem+json": {}
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           }
         },
         "summary": "의존 서비스 상태",
@@ -46466,7 +46502,7 @@
               },
               "application/problem+json": {}
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           }
         },
         "summary": "Get Failures",
@@ -46553,7 +46589,7 @@
               },
               "application/problem+json": {}
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           }
         },
         "summary": "Get Failure",
@@ -46656,7 +46692,7 @@
               },
               "application/problem+json": {}
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           }
         },
         "summary": "Ops Live Events",
@@ -46922,7 +46958,7 @@
               },
               "application/problem+json": {}
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           }
         },
         "summary": "Get Logs",
@@ -47098,7 +47134,7 @@
               },
               "application/problem+json": {}
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "503": {
             "content": {
@@ -47273,7 +47309,7 @@
               },
               "application/problem+json": {}
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "503": {
             "content": {
@@ -47361,7 +47397,7 @@
               },
               "application/problem+json": {}
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           }
         },
         "summary": "Get Overview",
@@ -47438,7 +47474,7 @@
               },
               "application/problem+json": {}
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           }
         },
         "summary": "앱 상태 패널",
@@ -47581,7 +47617,7 @@
               },
               "application/problem+json": {}
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           },
           "503": {
             "content": {
@@ -47699,7 +47735,7 @@
               },
               "application/problem+json": {}
             },
-            "description": "Unprocessable Entity"
+            "description": "Unprocessable Content"
           }
         },
         "summary": "Get Timeline",
@@ -55303,7 +55339,7 @@
     },
     "/features/{feature_id}/weather": {
       "get": {
-        "description": "weather card — `kor-travel-weather` location 축(ADR-068, T-362/T-365).\n\n`feature_id`로 `kor-travel-map`에서 좌표만 얻고(feature 정보는 여전히 그쪽\n소관), 실제 weather 조회는 `kor-travel-weather`를 쓴다 —\n`build_feature_weather_card`가 좌표로 location을 해석하고 카드를 조립한다.\n\n`asof`를 주면 offset 없는 값은 KST로 해석한다(`normalize_asof_query`). `asof`가\n어제(KST) 이전이면 빈 카드가 된다(§3.1-(1)) — 대상 서비스 보존은 7일(ADR-073)이고\n그 안의 과거 날짜도 이 단건 경로는 지원하지 않는다(`weather_card.py` 참조).",
+        "description": "이미 표시 중인 장소 좌표를 사용한다. ID는 응답 상관키로만 사용한다.",
         "operationId": "get_feature_weather_features__feature_id__weather_get",
         "parameters": [
           {
@@ -55315,6 +55351,42 @@
               "minLength": 1,
               "title": "Feature Id",
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "lat",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 90,
+                  "minimum": -90,
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Lat"
+            }
+          },
+          {
+            "in": "query",
+            "name": "lon",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 180,
+                  "minimum": -180,
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Lon"
             }
           },
           {
@@ -66307,7 +66379,6 @@
     },
     "/weather/markers-in-bounds": {
       "get": {
-        "description": "viewport 내 weather marker(위치+현재 온도) 목록.\n\n`pinvi_kor_travel_weather_map_markers_enabled`가 꺼져 있으면 (기본값) 빈 목록을\n돌려준다 — 지금 운영 중인 `/features/in-bounds`가 `weather` kind를 기본에서\n제외해 마커가 애초에 하나도 안 보이는 것과 관측상 동일하다. 새 기능이 검증돼\n켜지기 전까지는 사용자 경험 변화가 없다.\n\n`pinvi_kor_travel_map_weather_enabled`가 켜져 있으면 kor-travel-weather 대신 Map weather 상태\n표면을 읽는다(ADR-077) — 응답 셰입·줌 게이트·503 의미는 같다.",
         "operationId": "weather_markers_in_bounds_weather_markers_in_bounds_get",
         "parameters": [
           {
