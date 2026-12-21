@@ -632,7 +632,11 @@ describe('TripMapView — 클라이언트 묶음 거품', () => {
     h.mergeClient = true;
     await renderSettled();
     const link = screen.getByRole('link', { name: '지도 표식 건너뛰기' });
-    const target = screen.getByTestId('map-marker-skip-target');
+    expect(link).toHaveAttribute('data-slot', 'map-marker-skip-link');
+    const target = screen.getByText('지도 표식 끝');
+    expect(target).toHaveAttribute('data-slot', 'map-marker-skip-target');
+    expect(target).toHaveAttribute('tabindex', '-1');
+    expect(link).toHaveAttribute('href', `#${encodeURIComponent(target.id)}`);
     const marker = screen.getByRole('button', { name: '묶음 1곳 묶음 — 눌러 확대' });
     expect(link.compareDocumentPosition(marker) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(marker.compareDocumentPosition(target) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();

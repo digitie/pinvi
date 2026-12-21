@@ -5,6 +5,7 @@ import {
   EChartsLineChart,
   escapeTooltipHtml as escapeHtml,
 } from '@kor-travel/ui/echarts-line-chart';
+import { nextChartTime } from '@kor-travel/ui/chart-time-selector';
 import { normalizeColor } from '@kor-travel/ui/chart-runtime';
 
 import { fuelProductLabel as nameOf, FUEL_PRODUCT_ORDER as FUEL_CHART_ORDER } from '@pinvi/domain';
@@ -177,20 +178,17 @@ export default function FuelPriceChart({
         aria-label={`${label} 날짜 선택${selected == null ? '' : ' 해제'}`}
         onClick={() => setActive(selected == null ? Math.max(0, times.length - 1) : null)}
         onKeyDown={(event) => {
-          if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+          const { key } = event;
+          if (key !== 'ArrowLeft' && key !== 'ArrowRight' && key !== 'Home' && key !== 'End')
+            return;
           event.preventDefault();
-          if (event.key === 'Home') setActive(0);
-          else if (event.key === 'End') setActive(Math.max(0, times.length - 1));
-          else
-            setActive((value) =>
-              Math.max(
-                0,
-                Math.min(
-                  times.length - 1,
-                  (value ?? times.length - 1) + (event.key === 'ArrowLeft' ? -1 : 1),
-                ),
-              ),
-            );
+          setActive((index) => {
+            // 목록이 줄어 기존 인덱스가 벗어나면 첫 왼쪽 이동도 마지막 시점에 머문다.
+            const current = index === null ? null : times[index];
+            const move = current === undefined && key === 'ArrowLeft' ? 'End' : key;
+            const next = nextChartTime(times, current ?? null, move);
+            return next === null ? 0 : times.indexOf(next);
+          });
         }}
       >
         {selected == null ? '날짜별 가격 확인' : '날짜 선택 해제'} · 좌우 방향키 / Home / End

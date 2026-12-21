@@ -1,4 +1,4 @@
-import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type {
   FuelStationPriceDistributionResponse,
@@ -30,10 +30,6 @@ vi.mock('@kor-travel/ui/echarts-line-chart', async (original) => {
     ),
   };
 });
-beforeAll(async () => {
-  // 차트 의존성 로딩 비용을 첫 상호작용의 대기 시간과 분리한다.
-  await import('@/components/map/FuelPriceChart');
-});
 const detail = vi.fn();
 const fuelPriceHistory = vi.fn();
 const fuelPriceDistribution = vi.fn();
@@ -53,6 +49,7 @@ vi.mock('@pinvi/api-client', async (importOriginal) => {
 });
 
 import { ApiError } from '@pinvi/api-client';
+import FuelPriceChart from '@/components/map/FuelPriceChart';
 import { FuelPriceTrendChart } from '@/components/map/FuelPriceTrendChart';
 import { TransportDetailDialog } from '@/components/map/TransportDetailDialog';
 import { fuelLineValues, trendPoints } from '@/lib/fuelPriceTrend';
@@ -527,6 +524,66 @@ describe('주유소 상세 가격 비교 — 리뷰 반영', () => {
     expect(within(screen.getByTestId('fuel-trend')).getByRole('status')).toHaveTextContent('KST');
     fireEvent.click(screen.getByRole('button', { name: /날짜 선택 해제/ }));
     expect(within(screen.getByTestId('fuel-trend')).queryByRole('status')).toBeNull();
+  });
+});
+
+describe('유가 차트 키보드 시점 이동', () => {
+  const day = 86_400_000;
+  const chart = (days: number[]) => (
+    <FuelPriceChart
+      label="시험 유가"
+      window={{ from_at: 0, to_at: 3 * day }}
+      series={
+        days.length
+          ? [
+              { product: 'B027', points: days.map((at) => ({ at: at * day, price: 1600 + at })) },
+              { product: 'D047', points: [{ at: 0, price: 1500 }] },
+            ]
+          : []
+      }
+    />
+  );
+
+  it('겹친 시각은 한 번만 방문하고 양 끝에서 멈추며 선택 해제 후에도 초점을 유지한다', () => {
+    render(chart([2, 0, 1]));
+    const button = screen.getByRole('button', { name: '시험 유가 날짜 선택' });
+    button.focus();
+    const press = (key: string) => fireEvent.keyDown(button, { key });
+    press('ArrowLeft');
+    expect(screen.getByRole('status')).toHaveTextContent('1970-01-02');
+    press('Home');
+    press('ArrowLeft');
+    expect(screen.getByRole('status')).toHaveTextContent('1,600원/L');
+    expect(screen.getByRole('status')).toHaveTextContent('1,500원/L');
+    press('ArrowRight');
+    expect(screen.getByRole('status')).toHaveTextContent('1970-01-02');
+    press('End');
+    press('ArrowRight');
+    press('Escape');
+    expect(screen.getByRole('status')).toHaveTextContent('1970-01-03');
+    expect(button).toHaveAccessibleName('시험 유가 날짜 선택 해제');
+    fireEvent.click(button);
+    expect(button).toHaveFocus();
+    expect(screen.queryByRole('status')).toBeNull();
+    press('ArrowRight');
+    expect(screen.getByRole('status')).toHaveTextContent('1970-01-03');
+  });
+
+  it('목록이 짧아지면 첫 왼쪽 이동에서 마지막 시점을 건너뛰지 않는다', () => {
+    const { rerender } = render(chart([0, 1, 2]));
+    const button = screen.getByRole('button', { name: '시험 유가 날짜 선택' });
+    fireEvent.keyDown(button, { key: 'End' });
+    rerender(chart([0, 1]));
+    fireEvent.keyDown(button, { key: 'ArrowLeft' });
+    expect(screen.getByRole('status')).toHaveTextContent('1970-01-02');
+    fireEvent.keyDown(button, { key: 'ArrowLeft' });
+    expect(screen.getByRole('status')).toHaveTextContent('1970-01-01');
+    rerender(chart([]));
+    fireEvent.keyDown(button, { key: 'End' });
+    expect(screen.queryByRole('status')).toBeNull();
+    rerender(chart([0]));
+    fireEvent.keyDown(button, { key: 'ArrowRight' });
+    expect(screen.getByRole('status')).toHaveTextContent('1970-01-01');
   });
 });
 

@@ -411,7 +411,11 @@ describe('FeatureMapView — 장소 묶음 거품', () => {
     h.map = fakeMap();
     await renderSettled();
     const link = screen.getByRole('link', { name: '지도 표식 건너뛰기' });
-    const target = screen.getByTestId('map-marker-skip-target');
+    expect(link).toHaveAttribute('data-slot', 'map-marker-skip-link');
+    const target = screen.getByText('지도 표식 끝');
+    expect(target).toHaveAttribute('data-slot', 'map-marker-skip-target');
+    expect(target).toHaveAttribute('tabindex', '-1');
+    expect(link).toHaveAttribute('href', `#${encodeURIComponent(target.id)}`);
     const bubble = screen.getByRole('button', { name: '12곳 묶음 — 눌러 확대' });
     expect(link.compareDocumentPosition(bubble) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(bubble.compareDocumentPosition(target) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
