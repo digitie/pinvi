@@ -25,7 +25,7 @@ import {
   BUBBLE_TEXT_RE,
   clickableServerBubble,
   expectServerBubblesMatch,
-  expectedZoomAnnouncement,
+  expectZoomAnnouncement,
   serverClusterBubbles,
 } from '../../helpers/serverClusters';
 
@@ -133,12 +133,7 @@ test.describe('NEAR trip map — zoomed-out rest-area chip', () => {
         const nextRes = await next;
         expect(nextRes.status()).toBe(200);
         const after = await readInBounds(nextRes);
-        // 새 상태를 화면 읽기 프로그램에 알린다(polite) — 확대 뒤 응답에서 그리는 장소 수('휴게소' 칩이라 묶음 포함, 빈 여행이라
-        // 일정 장소 0).
-        await expect(surface(page).getByTestId('map-zoom-announcement')).toHaveText(
-          expectedZoomAnnouncement(after.items, after.clusterPoints),
-          { timeout: 15_000 },
-        );
+        await expectZoomAnnouncement(surface(page));
         ti.annotations.push({
           type: 'trip-rest-area-zoom-in',
           description: `zoom=${zoomOf(nextRes)} items=${after.items.length} clusters=${after.clusters}`,

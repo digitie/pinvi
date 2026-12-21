@@ -42,7 +42,7 @@ tests:
           - exp_labels:
               severity: warning
               issue: unknown-role
-            exp_annotations: &unknown_role_annotations
+            exp_annotations:
               summary: "PinVi 관리자 web 세션 역할 형식 오류(unknown-role)"
               description: >-
                 지난 1시간에 관리자 web 문서 약 1개가 역할 형식 오류 `unknown-role`를 보았다.
@@ -70,7 +70,18 @@ tests:
           - exp_labels:
               severity: warning
               issue: unknown-role
-            exp_annotations: *unknown_role_annotations
+            exp_annotations:
+              summary: "PinVi 관리자 web 세션 역할 형식 오류(unknown-role)"
+              description: >-
+                지난 1시간에 관리자 web 문서 약 1개가 역할 형식 오류 `unknown-role`를 보았다.
+                API와 web이 역할 목록을 다르게 읽는 계약 결함이다(AC-17, 사용자는 최소 권한).
+                확인: (1) web 이미지의 `@kor-travel/ui` 버전·배포 직후 옛 탭,
+                (2) API `app/core/rbac.py` `Role`과 web `lib/admin-identity.ts` `PINVI_APP_ROLES`가 맞는지, `GET /auth/me`의 `roles` 형식,
+                (3) `pinvi_web_admin_roles_issue_reports_dropped_total`(버린 보고 수).
+                자세히는 docs/api/auth.md §3.6.
+      - eval_time: 75m
+        alertname: PinviWebAdminRolesIssue
+        exp_alerts: []
 
   # 울리는 중 API가 재시작해도(1 → 0) 풀리지 않는다 — increase()가 reset 전 증가를 더한다.
   - interval: 15s
@@ -84,7 +95,18 @@ tests:
           - exp_labels:
               severity: warning
               issue: unknown-role
-            exp_annotations: *unknown_role_annotations
+            exp_annotations:
+              summary: "PinVi 관리자 web 세션 역할 형식 오류(unknown-role)"
+              description: >-
+                지난 1시간에 관리자 web 문서 약 1개가 역할 형식 오류 `unknown-role`를 보았다.
+                API와 web이 역할 목록을 다르게 읽는 계약 결함이다(AC-17, 사용자는 최소 권한).
+                확인: (1) web 이미지의 `@kor-travel/ui` 버전·배포 직후 옛 탭,
+                (2) API `app/core/rbac.py` `Role`과 web `lib/admin-identity.ts` `PINVI_APP_ROLES`가 맞는지, `GET /auth/me`의 `roles` 형식,
+                (3) `pinvi_web_admin_roles_issue_reports_dropped_total`(버린 보고 수).
+                자세히는 docs/api/auth.md §3.6.
+      - eval_time: 75m
+        alertname: PinviWebAdminRolesIssue
+        exp_alerts: []
 
   # 수집이 5분 넘게 끊기면 PinviApiScrapeDown이 운다(그동안 위 규칙은 울릴 수 없다). 4분은 아직 아니다.
   - interval: 15s
@@ -99,7 +121,7 @@ tests:
         alertname: PinviApiScrapeDown
         exp_alerts:
           - exp_labels:
-              severity: warning
+              severity: critical
               job: pinvi-api
               instance: 127.0.0.1:12801
               host: n150
@@ -108,3 +130,87 @@ tests:
               description: >-
                 n150 중앙 Prometheus가 127.0.0.1:12801의 `/metrics`를 5분째 긁지 못했다 — 그동안 PinVi 경보(PinviWebAdminRolesIssue)는 울릴 수 없다.
                 n150 PinVi API 컨테이너 상태와 `PINVI_PROMETHEUS_METRICS_ENABLED`·12801 포트를 확인한다.
+
+  - interval: 1m
+    input_series:
+      - series: 'up{job="pinvi-api",host="n150"}'
+        values: '0x8'
+      - series: 'up{job="kor-travel-node-exporter",host="n150"}'
+        values: '0x8'
+    alert_rule_test:
+      - eval_time: 7m
+        alertname: PinviApiScrapeDown
+        exp_alerts: []
+
+  - interval: 1m
+    input_series:
+      - series: 'pinvi_api_http_requests_total{job="pinvi-api",route="/items",status_code="200"}'
+        values: '0+9x25'
+      - series: 'pinvi_api_http_requests_total{job="pinvi-api",route="/items",status_code="503"}'
+        values: '0+1x25'
+    alert_rule_test:
+      - eval_time: 9m
+        alertname: PinviApi5xxRatio
+        exp_alerts: []
+      - eval_time: 22m
+        alertname: PinviApi5xxRatio
+        exp_alerts:
+          - exp_labels: {severity: "critical"}
+            exp_annotations:
+              summary: "PinVi API 서버 오류율 상승"
+              description: "점검과 지표 요청을 제외한 5분 오류율이 5%를 넘고 최근 10분간 오류가 5건 이상인 상태가 10분 지속됐다."
+
+  - interval: 1m
+    input_series:
+      - series: 'pinvi_api_http_requests_total{job="pinvi-api",route="/items",status_code="200"}'
+        values: '0+19x25'
+      - series: 'pinvi_api_http_requests_total{job="pinvi-api",route="/items",status_code="503"}'
+        values: '0+1x25'
+    alert_rule_test:
+      - eval_time: 9m
+        alertname: PinviApi5xxRatio
+        exp_alerts: []
+      - eval_time: 22m
+        alertname: PinviApi5xxRatio
+        exp_alerts: []
+
+  - interval: 1m
+    input_series:
+      - series: 'pinvi_api_http_requests_total{job="pinvi-api",route="/items",status_code="200"}'
+        values: '0+2x25'
+      - series: 'pinvi_api_http_requests_total{job="pinvi-api",route="/items",status_code="503"}'
+        values: '0+1x25'
+    alert_rule_test:
+      - eval_time: 9m
+        alertname: PinviApi5xxRatio
+        exp_alerts: []
+      - eval_time: 22m
+        alertname: PinviApi5xxRatio
+        exp_alerts: []
+
+  - interval: 1m
+    input_series:
+      - series: 'pinvi_api_http_requests_total{job="pinvi-api",route="/items",status_code="200"}'
+        values: '0+4x25'
+      - series: 'pinvi_api_http_requests_total{job="pinvi-api",route="/items",status_code="503"}'
+        values: '0 0 0 1 1 1 2 2 2 3 3 3 4 4 4 5 5 5 6 6 6 7 7 7 8 8'
+    alert_rule_test:
+      - eval_time: 9m
+        alertname: PinviApi5xxRatio
+        exp_alerts: []
+      - eval_time: 22m
+        alertname: PinviApi5xxRatio
+        exp_alerts: []
+
+  - interval: 1m
+    input_series:
+      - series: 'pinvi_api_http_requests_total{job="pinvi-api",route="/metrics",status_code="500"}'
+        values: '0+10x25'
+      - series: 'pinvi_api_http_requests_total{job="pinvi-api",route="/health",status_code="500"}'
+        values: '0+10x25'
+      - series: 'pinvi_api_http_requests_total{job="pinvi-api",route="/health/db",status_code="500"}'
+        values: '0+10x25'
+    alert_rule_test:
+      - eval_time: 22m
+        alertname: PinviApi5xxRatio
+        exp_alerts: []

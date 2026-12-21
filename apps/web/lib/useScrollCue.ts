@@ -1,5 +1,6 @@
 'use client';
 
+import { hiddenSelectionDirection } from '@kor-travel/ui/selection-direction';
 import { useEffect, useState, type RefObject } from 'react';
 
 export interface ScrollCue {
@@ -31,16 +32,23 @@ export function measureScrollCue(el: HTMLElement): ScrollCue {
   const start = el.scrollLeft > EDGE_EPSILON_PX;
   const end = el.scrollLeft + el.clientWidth < el.scrollWidth - EDGE_EPSILON_PX;
   const box = el.getBoundingClientRect();
-  let pressedStart = false;
-  let pressedEnd = false;
+  const centers: number[] = [];
   for (const button of el.querySelectorAll('[aria-pressed="true"]')) {
-    const r = button.getBoundingClientRect();
-    // 절반 넘게 가려졌으면 "밖"이다.
-    const mid = r.left + r.width / 2;
-    if (mid < box.left) pressedStart = true;
-    if (mid > box.right) pressedEnd = true;
+    const rect = button.getBoundingClientRect();
+    if (rect.width > 0) centers.push(el.scrollLeft + rect.left - box.left + rect.width / 2);
   }
-  return { start, end, pressedStart, pressedEnd };
+  const side = hiddenSelectionDirection({
+    viewportWidth: el.clientWidth,
+    contentWidth: el.scrollWidth,
+    offset: el.scrollLeft,
+    centers,
+  });
+  return {
+    start,
+    end,
+    pressedStart: side === 'left' || side === 'both',
+    pressedEnd: side === 'right' || side === 'both',
+  };
 }
 
 /**

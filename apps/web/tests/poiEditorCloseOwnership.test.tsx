@@ -42,3 +42,8 @@ describe('편집기 닫기 소유권 (#699)', () => {
     await waitFor(() => expect(screen.queryByTestId('poi-editor')).toBeNull());
   });
 });
+
+it('여행 순번은 서버 표시색과 같은 팔레트의 글자색을 쓴다', () => {
+  render(<TripPoiList pois={[{ ...poi, marker_color: 'P-14', display_marker_color: 'P-03' }]} />);
+  expect(screen.getByText('1')).toHaveStyle({ backgroundColor: '#FDD835', color: '#222222' });
+});

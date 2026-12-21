@@ -790,3 +790,13 @@ def test_sensor_next_tick_is_last_tick_plus_min_interval(monkeypatch: pytest.Mon
     assert items["no_tick"].next_tick_at is None
     assert items["stopped"].next_tick_at is None
     assert "nextTick" not in ops_dagster.OPS_DAGSTER_DOCUMENTS["KtOpsLocation"]
+
+
+def test_steps_keep_local_unknown_fallback_and_attempt_history() -> None:
+    row = {"stepKey": "load", "status": "IN_PROGRESS", "attempts": [{}, {}]}
+    step, unknown = pipe._steps({"stepStats": [row, {**row, "status": "NEW"}]})
+    assert step.status == "RUNNING"
+    assert [attempt.status for attempt in step.attempts] == ["FAILED", "RUNNING"]
+    assert unknown.status == "PENDING"
+    assert "CANCELING" not in pipe.TERMINAL
+    assert pipe.TERMINAL == {"SUCCESS", "FAILURE", "CANCELED"}

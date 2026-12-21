@@ -1,12 +1,12 @@
 'use client';
 
-import { ApiCheckSection } from '@kor-travel/ui/settings';
+import { ApiCheckSection, SettingsSection, SettingsWorkspace } from '@kor-travel/ui/settings';
 import { useEffect, useState } from 'react';
 import { adminOpsSession } from '@/lib/admin-ops-session';
 import { z } from 'zod';
 import { canReadOps, useAdminIdentity } from '@/lib/admin-identity';
 import { apiClient } from '@/lib/api';
-import { AdminPage, Section } from '@/components/admin/AdminPage';
+import { AdminPage } from '@/components/admin/AdminPage';
 import { DependencyHealth, SystemResources } from '@/components/admin/OpsSystemPanels';
 
 // 공용 운영 콘솔 화면(common ops-console-parity §2.5): 의존 API·Docker 수집 상태는 `{ops}/dependencies` +
@@ -22,27 +22,34 @@ export default function AdminSystemPage() {
       : null;
   return (
     <AdminPage title="시스템 상태" description="의존 API·Docker 수집 상태와 컨테이너 자원">
-      <ApiCheckSection
-        sessionKey={sessionKey}
-        checks={[{ id: 'database', label: 'Pinvi 데이터베이스' }]}
-        run={(id, signal) =>
-          apiClient.request('/admin/api-checks/' + id, {
-            method: 'POST',
-            signal,
-            schema: z.object({
-              id: z.string(),
-              status: z.enum(['ok', 'failed', 'timeout', 'unconfigured']),
-              elapsed_ms: z.number(),
-            }),
-          })
-        }
-      />
-      <Section title="의존 API">
-        <DependencyHealth />
-      </Section>
-      <Section title="컨테이너·자원">
-        <SystemResources />
-      </Section>
+      <SettingsWorkspace
+        sections={{
+          checks: sessionKey ? (
+            <ApiCheckSection
+              sessionKey={sessionKey}
+              checks={[{ id: 'database', label: 'Pinvi 데이터베이스' }]}
+              run={(id, signal) =>
+                apiClient.request('/admin/api-checks/' + id, {
+                  method: 'POST',
+                  signal,
+                  schema: z.object({
+                    id: z.string(),
+                    status: z.enum(['ok', 'failed', 'timeout', 'unconfigured']),
+                    elapsed_ms: z.number(),
+                  }),
+                })
+              }
+            />
+          ) : null,
+        }}
+      >
+        <SettingsSection title="의존 API">
+          <DependencyHealth />
+        </SettingsSection>
+        <SettingsSection title="컨테이너·자원">
+          <SystemResources />
+        </SettingsSection>
+      </SettingsWorkspace>
     </AdminPage>
   );
 }

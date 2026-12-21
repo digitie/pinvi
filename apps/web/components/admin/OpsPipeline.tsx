@@ -37,7 +37,7 @@ import {
   parsePinviAdminIdentity,
   useAdminIdentity,
 } from '@/lib/admin-identity';
-import { adminOpsSession } from '@/lib/admin-ops-session';
+import { adminOpsScope, adminOpsSession } from '@/lib/admin-ops-session';
 import { Button } from '@/components/admin/ui/button';
 
 const capabilities = z.object({
@@ -83,7 +83,7 @@ export function PipelineAccess({
   });
   const grants = query.isSuccess ? query.data.data : undefined;
   const granted = grants?.capabilities.includes(capability);
-  const scope = JSON.stringify([session, grants?.actions, grants?.capabilities]);
+  const scope = adminOpsScope(session, grants);
   const active = useRef<AbortController | null>(null);
   useEffect(() => {
     const controller = new AbortController();

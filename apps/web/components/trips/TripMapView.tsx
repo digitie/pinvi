@@ -36,7 +36,6 @@ import {
 import {
   MapMarkerSkipLink,
   MapMarkerSkipTarget,
-  MapZoomAnnouncement,
 } from '@/components/map/MapMarkerKeyboard';
 import { useClusterZoomAnnouncement } from '@/lib/useClusterZoomAnnouncement';
 import { useFeatureDetailCard, type EnrichmentProvider } from '@/lib/useFeatureDetailCard';
@@ -60,6 +59,7 @@ import {
 } from '@/lib/exploreKindFilters';
 import { usePlacePicker } from '@/components/map/usePlacePicker';
 import { useExploreFilterChips, useRestoreRecommendations } from '@/lib/useExploreFilterChips';
+import { syncMapSize } from '@kor-travel/ui/map-engine';
 import { MAP_MARKERS, clusterFlyZoom } from '@kor-travel/ui/map-markers';
 import { boundsToBbox, clampZoom } from '@/lib/featureBounds';
 import {
@@ -87,22 +87,6 @@ import {
 // 전국이 보이는 기본 시점(POI 가 없을 때).
 const DEFAULT_CENTER: [number, number] = [127.5, 36.5];
 
-/**
- * 맞춤 여백은 지금 DOM 상자로 계산하는데 maplibre transform은 컨테이너 크기를 ResizeObserver→rAF `resize()`로
- * 늦게 따라간다. 데스크톱 여행 지도는 왼쪽 일정 패널 내용이 늘면서 컨테이너가 자라므로(운영 데스크톱 약 1590px),
- * 옛 transform에 새 여백을 주면 fitBounds가 "cannot fit"으로 아무 일도 하지 않아 기본 시점(127.5,36.5 z7)에
- * 남는다(#686 NEAR-024 — 교통 요청 bbox=124.80,33.00,130.20,40.05 z7). 맞추기 전에 크기를 맞춘다.
- */
-function syncMapSize(map: MapLibreMap): void {
-  const container = map.getContainer();
-  const canvas = map.getCanvas();
-  if (
-    container.clientWidth !== canvas.clientWidth ||
-    container.clientHeight !== canvas.clientHeight
-  ) {
-    map.resize();
-  }
-}
 const DEFAULT_ZOOM = 7;
 // 여행 장소는 공용 마커 크기를 쓰고 주변 추천 장소는 27px로 구분한다.
 const TRIP_MAP_MARKER_SIZE = MAP_MARKERS.placeSize;
@@ -146,12 +130,6 @@ type FeaturePoint = ClusterPoint & {
  * 묶음 개수는 Map이 센 것이라 **이미 여행에 넣은 장소도 포함될 수 있다**(개별 마커는 `hiddenFeatureIds`로 빼지만 묶음
  * 개수에서는 뺄 수 없다). 확대해 개별 장소가 되면 그 장소는 빠진다.
  */
-
-/** 지금 지도 화면 안의 일정 장소 수(확대 뒤 알림 "N곳"). */
-function tripPinsInView(map: MapLibreMap, pins: readonly TripMapPoint[]): number {
-  const bounds = map.getBounds();
-  return pins.filter((pin) => bounds.contains([pin.lon, pin.lat])).length;
-}
 
 export interface TripMapViewProps {
   apiKey?: string;
@@ -287,21 +265,15 @@ function useTripMapViewModel({
   const featureAbortRef = useRef<AbortController | null>(null);
   const featureDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const latestFeatureRequestRef = useRef(0);
-  // 묶음 확대 뒤 포커스(지도 캔버스)·알림("확대됨 — N곳 표시") — 탐색 지도와 같은 훅(#860).
+  // 묶음 확대 뒤 포커스(지도 캔버스)·알림(보이는 지점·묶음) — 탐색 지도와 같은 훅(#860).
   const {
     announcement: zoomAnnouncement,
     beginZoom: beginClusterZoom,
     requestToken: clusterZoomToken,
     settle: settleClusterZoom,
     cancel: cancelClusterZoom,
+    clear: clearClusterZoom,
   } = useClusterZoomAnnouncement();
-  // 확대 뒤 알림의 "N곳"에 넣을 일정 장소·숨긴 지도 장소 — 조회 콜백이 최신 값을 읽는다(렌더 중이 아니라 effect에서 맞춘다).
-  const tripPinsRef = useRef(points);
-  const hiddenFeatureIdsRef = useRef(hiddenFeatureIds);
-  useEffect(() => {
-    tripPinsRef.current = points;
-    hiddenFeatureIdsRef.current = hiddenFeatureIds;
-  }, [points, hiddenFeatureIds]);
   const longPressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const longPressStartRef = useRef<{ clientX: number; clientY: number } | null>(null);
   const longPressCreatedAtRef = useRef(0);
@@ -374,7 +346,7 @@ function useTripMapViewModel({
       const requestId = latestFeatureRequestRef.current + 1;
       latestFeatureRequestRef.current = requestId;
       // 묶음 확대 알림 세대 — 누르기 전에 떠난 조회는 확대 뒤 화면을 알리지 않는다.
-      const zoomToken = clusterZoomToken();
+      const zoomToken = clusterZoomToken(map);
       featureAbortRef.current?.abort();
 
       const controller = new AbortController();
@@ -395,19 +367,7 @@ function useTripMapViewModel({
         if (requestId !== latestFeatureRequestRef.current) return;
         setFeatures(data.items);
         setFeatureClusters(data.clusters);
-        // 확대 뒤 알림의 "N곳" — 이 화면에 실제로 그리는 것: 지도 장소(좌표 있고 일정에 넣지 않은 것) + 칩으로 고른 때만 그리는
-        // 서버 묶음의 장소 수 + 화면 안 일정 장소.
-        const chipQuery =
-          !!query.recommendations?.length ||
-          query.kinds.length > 0 ||
-          query.categoryGroups.length > 0;
-        const hidden = hiddenFeatureIdsRef.current;
-        settleClusterZoom(
-          data.items.filter((item) => item.coord != null && !hidden?.has(item.feature_id)).length +
-            (chipQuery ? data.clusters.reduce((sum, c) => sum + c.feature_count, 0) : 0) +
-            tripPinsInView(map, tripPinsRef.current),
-          zoomToken,
-        );
+        if (zoomToken) settleClusterZoom(zoomToken);
         setFeaturesSettled(true);
         setFeaturesError(null);
       } catch (err) {
@@ -493,6 +453,7 @@ function useTripMapViewModel({
       userMovedRef.current = false;
       const bounds = pointsBounds(points);
       if (!bounds) return;
+      // 패널 크기 변경 직후에는 ResizeObserver보다 먼저 새 여백을 적용한다(#686).
       syncMapSize(map);
       // 위쪽 여백은 지도 위 장소 검색 줄 아래로 — 북쪽 핀이 그 밑에 숨지 않게. 여백은 핀
       // 앵커(아래 꼭짓점) 자리라 핀 머리 높이도 더한다. 기준 높이는 maplibre가 맞춤을 검사하는
@@ -670,6 +631,7 @@ function useTripMapViewModel({
   const handleFilterQueryChange = useCallback(
     (query: ExploreFilterQuery | null) => {
       if (query == null) return;
+      clearClusterZoom();
       const matches = (feature: FeatureSummary) =>
         explorePointMatchesQuery({ featureKind: feature.kind, category: feature.category }, query);
       // 여행 지도의 feature popup은 늘 지도 마커에서 고른 것이다 — 새 선택에 맞지 않으면 닫는다('전체'는 닫는 근거가
@@ -687,7 +649,7 @@ function useTripMapViewModel({
       if (featureDebounceRef.current) clearTimeout(featureDebounceRef.current);
       void fetchFeaturesInBounds(map);
     },
-    [fetchFeaturesInBounds, includeFeatures, setSelectedFeature],
+    [clearClusterZoom, fetchFeaturesInBounds, includeFeatures, setSelectedFeature],
   );
   /** 오류 줄의 "다시 불러오기" — 같은 범위라도 다시 부른다. */
   const retryFeatures = useCallback(() => {
@@ -780,13 +742,11 @@ function useTripMapViewModel({
       notifyUserMove();
       userMovedRef.current = true;
       setSelectedFeature(null);
-      beginClusterZoom(
-        map,
-        showFeatures ? undefined : () => tripPinsInView(map, tripPinsRef.current),
-      );
-      map.flyTo({ center: lngLat, zoom: clusterFlyZoom(map.getZoom(), expansionZoom) });
+      const zoom = clusterFlyZoom(map.getZoom(), expansionZoom);
+      beginClusterZoom(map, lngLat, zoom, !includeFeatures);
+      map.flyTo({ center: lngLat, zoom });
     },
-    [beginClusterZoom, notifyUserMove, showFeatures, setSelectedFeature],
+    [beginClusterZoom, notifyUserMove, includeFeatures, setSelectedFeature],
   );
 
   const selected = useMemo(
@@ -1234,7 +1194,7 @@ function TripMapViewView0({ viewModel }: { viewModel: TripMapViewView0Model }) {
           <TripMapPopups viewModel={viewModel} overlayRoot={surfaceEl} />
         </VWorldMap>
         <MapMarkerSkipTarget id={markerSkipTargetId} />
-        <MapZoomAnnouncement message={zoomAnnouncement.message} seq={zoomAnnouncement.seq} />
+        <div data-testid="map-zoom-announcement">{zoomAnnouncement}</div>
         <TransportMarkerLegend points={transport.points} />
         <MyLocationControl
           state={myLocation}

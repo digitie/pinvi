@@ -242,3 +242,19 @@ async def test_endpoint_requires_login() -> None:
     ) as anonymous:
         response = await anonymous.post(PATH, content=b'{"issues":["missing"]}', headers=WEB)
     assert response.status_code == 401
+
+
+def test_common_counters_keep_document_semantics() -> None:
+    from kortravelcommon.web.admin_roles_issues_metrics import admin_roles_issue_counters
+
+    counters = admin_roles_issue_counters("pinvi_web")
+    assert counters.issues is metrics.ADMIN_ROLES_ISSUES_TOTAL
+    assert counters.reports_dropped is metrics.ADMIN_ROLES_ISSUE_REPORTS_DROPPED_TOTAL
+    limiter = AdminRolesIssueLimiter(now=lambda: 0.0)
+    issue = "unknown-role"
+    name = "pinvi_web_admin_roles_issues_total"
+    before = REGISTRY.get_sample_value(name, {"issue": issue})
+    assert before is not None
+    for _ in range(2):
+        assert record_admin_roles_issues((issue,), "same-subject", limiter=limiter)
+    assert REGISTRY.get_sample_value(name, {"issue": issue}) == before + 2

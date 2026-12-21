@@ -2,7 +2,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   ADMIN_ROLES_ISSUE_PATH,
   reportAdminRolesIssue,
-  resetAdminRolesIssueReportsForTest,
 } from '@/lib/admin-roles-issue-report';
 import { API_BASE_URL } from '@/lib/api';
 
@@ -17,7 +16,6 @@ describe('reportAdminRolesIssue', () => {
   const fetchMock = vi.fn<typeof fetch>();
 
   beforeEach(() => {
-    resetAdminRolesIssueReportsForTest();
     sendBeacon.mockReset().mockReturnValue(true);
     fetchMock.mockReset().mockResolvedValue(new Response(null, { status: 204 }));
     Object.defineProperty(navigator, 'sendBeacon', { configurable: true, value: sendBeacon });
@@ -78,7 +76,8 @@ describe('reportAdminRolesIssue', () => {
     sendBeacon.mockReturnValue(false);
     fetchMock.mockRejectedValue(new TypeError('offline'));
     expect(() =>
-      reportAdminRolesIssue({ status: 'malformed', issues: ['missing'], dropped: 0 }),
+      reportAdminRolesIssue({ status: 'malformed', issues: ['too-many'], dropped: 0 }),
     ).not.toThrow();
+    expect(fetchMock).toHaveBeenCalledOnce();
   });
 });

@@ -221,6 +221,7 @@ function fakeMap() {
       }
       return h.canvas;
     },
+    stop: vi.fn(),
     once: vi.fn(),
     flyTo: vi.fn(),
     on: vi.fn(),

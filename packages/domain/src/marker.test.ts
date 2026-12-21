@@ -36,9 +36,20 @@ describe('markerPalette', () => {
     expect(resolveDayMarkerColor(2, undefined)).toBe('P-02');
   });
 
-  it('paletteLabelColor: 노랑(P-03)만 어두운 글자', () => {
-    expect(paletteLabelColor('P-03')).toBe('#222222');
-    expect(paletteLabelColor('P-01')).toBe('#FFFFFF');
+  it('순번은 모든 팔레트 배경에서 일반 글자 대비 4.5 이상이다', () => {
+    function luminance(hex: string) {
+      const channel = (offset: number) => {
+        const c = Number.parseInt(hex.slice(offset, offset + 2), 16) / 255;
+        return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+      };
+      return 0.2126 * channel(1) + 0.7152 * channel(3) + 0.0722 * channel(5);
+    }
+    for (const code of Object.keys(MARKER_PALETTE)) {
+      const bg = luminance(paletteHex(code));
+      const fg = luminance(paletteLabelColor(code));
+      expect((Math.max(bg, fg) + 0.05) / (Math.min(bg, fg) + 0.05), code).toBeGreaterThanOrEqual(4.5);
+    }
+    expect(paletteLabelColor('constructor')).toBe(paletteLabelColor('P-13'));
     expect(paletteLabelColor('bogus')).toBe('#FFFFFF');
   });
 

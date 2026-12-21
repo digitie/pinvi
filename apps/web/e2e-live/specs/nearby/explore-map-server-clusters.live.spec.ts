@@ -34,7 +34,7 @@ import {
 import {
   clickableServerBubble,
   expectServerBubblesMatch,
-  expectedZoomAnnouncement,
+  expectZoomAnnouncement,
   serverClusterBubbles,
 } from '../../helpers/serverClusters';
 
@@ -150,11 +150,7 @@ test.describe('NEAR explore map — server cluster bubbles (merged by count sum,
       const nextRes = await next;
       expect(nextRes.status()).toBe(200);
       const after = await readInBounds(nextRes);
-      // 새 상태를 화면 읽기 프로그램에 알린다(polite) — 수는 확대 뒤 응답에서 그리는 장소 수다(확대 전 화면의 수가 아니다).
-      await expect(frame(page).getByTestId('map-zoom-announcement')).toHaveText(
-        expectedZoomAnnouncement(after.items, after.clusterPoints),
-        { timeout: 15_000 },
-      );
+      await expectZoomAnnouncement(frame(page));
       const nextZoom = zoomOf(nextRes);
       // 공용 확대 `clusterFlyZoom` = max(+3, 합침이 풀리는 줌), 상한 17 — 라이브러리 기본 확대가 아니다.
       expect(nextZoom - zoom, '거품을 누르면 적어도 세 단계 확대(clusterFlyZoom)').toBeGreaterThanOrEqual(3);

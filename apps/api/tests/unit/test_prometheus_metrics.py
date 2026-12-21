@@ -2,9 +2,16 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
+from kortravelcommon.testing.prometheus import (
+    assert_counter_preinitialized,
+    assert_rules_metrics_exposed,
+)
 
+from app.core import admin_roles_issue_metrics
 from app.core.config import settings
 from app.middleware.prometheus import PrometheusMetricsMiddleware, prometheus_metrics
 from app.services import realtime_metrics
@@ -35,6 +42,8 @@ def test_prometheus_metrics_endpoint_emits_route_template_labels(
     metrics = client.get("/metrics")
     assert metrics.status_code == 200
     assert metrics.headers["content-type"].startswith("text/plain")
+    rules = Path(__file__).resolve().parents[4] / "infra/prometheus/alerts.yml"
+    assert_rules_metrics_exposed(rules, metrics.text)
     assert "pinvi_api_http_requests_total" in metrics.text
     assert 'route="/items/{item_id}"' in metrics.text
     assert 'status_code="200"' in metrics.text
@@ -157,3 +166,25 @@ def test_slow_multiprocess_scrape_returns_503_to_waiter(monkeypatch) -> None:  #
         assert response.status_code == 200
         assert "slow_snapshot 1.0" in response.text
         assert client.get("/metrics").status_code == 200
+
+
+def test_admin_issue_series_exist_in_fresh_scrape() -> None:
+    from subprocess import check_output
+    from sys import executable
+
+    # 다른 시험의 전역 카운터 값이 최초 0 표본을 대신하지 않도록 격리한다.
+    payload = check_output(
+        [
+            executable,
+            "-c",
+            "import os; os.environ.pop('PROMETHEUS_MULTIPROC_DIR', None); "
+            "from app.core import admin_roles_issue_metrics; "
+            "from prometheus_client import generate_latest; "
+            "import sys; sys.stdout.buffer.write(generate_latest())",
+        ]
+    )
+    assert_counter_preinitialized(
+        payload,
+        "pinvi_web_admin_roles_issues_total",
+        {"issue": admin_roles_issue_metrics.ADMIN_ROLES_ISSUE_KINDS},
+    )

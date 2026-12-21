@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { PlaceSearchResult } from '@pinvi/schemas';
 
 // 통합 검색은 geoApi(apiClient).searchPlaces로 나간다 — 그 한 지점만 스텁한다.
@@ -44,7 +44,7 @@ describe('MapSearchBox', () => {
     let bias: string | null = '128.2,36.3,129.1,37.4';
     render(<MapSearchBox onSelect={vi.fn()} getBias={() => bias} />);
     fireEvent.change(screen.getByLabelText('장소·주소 검색'), { target: { value: '하회마을' } });
-    await vi.waitFor(() => expect(searchPlaces).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(searchPlaces).toHaveBeenCalledTimes(1));
     expect(searchPlaces.mock.calls[0]![0]).toEqual({
       q: '하회마을',
       limit: 8,
@@ -53,7 +53,7 @@ describe('MapSearchBox', () => {
 
     bias = null;
     fireEvent.change(screen.getByLabelText('장소·주소 검색'), { target: { value: '도산서원' } });
-    await vi.waitFor(() => expect(searchPlaces).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(searchPlaces).toHaveBeenCalledTimes(2));
     expect(searchPlaces.mock.calls[1]![0]).toEqual({ q: '도산서원', limit: 8, bbox: null });
   });
 
@@ -184,7 +184,7 @@ it('취소를 무시한 이전 검색 응답도 새 debounce 구간에 다시 �
   render(<MapSearchBox onSelect={vi.fn()} />);
   const input = screen.getByLabelText('장소·주소 검색');
   fireEvent.change(input, { target: { value: '서울' } });
-  await vi.waitFor(() => expect(searchPlaces).toHaveBeenCalledOnce());
+  await waitFor(() => expect(searchPlaces).toHaveBeenCalledOnce());
   const oldSignal = searchPlaces.mock.calls[0]![1].signal as AbortSignal;
   fireEvent.change(input, { target: { value: '부산' } });
   expect(oldSignal.aborted).toBe(true);
@@ -247,8 +247,9 @@ describe('MapSearchBox floating', () => {
     fireEvent.change(input, { target: { value: '설' } });
     const clear = screen.getByRole('button', { name: '검색어 지우기' });
     fireEvent.click(clear);
-    expect(input).toHaveValue('');
-    expect(input).toHaveFocus();
+    const cleared = screen.getByRole('textbox', { name: '장소·주소 검색' });
+    expect(cleared).toHaveValue('');
+    expect(cleared).toHaveFocus();
     expect(screen.queryByRole('button', { name: '검색어 지우기' })).toBeNull();
   });
 
@@ -258,4 +259,38 @@ describe('MapSearchBox floating', () => {
     expect(screen.queryByRole('search')).toBeNull();
     expect(screen.queryByRole('button', { name: '검색어 지우기' })).toBeNull();
   });
+});
+
+it('조합 중에는 제출하지 않고 확정 후 Enter는 예약 요청까지 한 번만 보낸다', async () => {
+  vi.useFakeTimers();
+  try {
+    searchPlaces.mockResolvedValue({ results: [], degraded_sources: [] });
+    render(<MapSearchBox onSelect={vi.fn()} variant="floating" />);
+    const input = screen.getByRole('textbox');
+    const form = screen.getByRole('search');
+    fireEvent.compositionStart(input);
+    fireEvent.change(input, { target: { value: '서울' } });
+    fireEvent.submit(form);
+    await act(() => vi.advanceTimersByTimeAsync(300));
+    expect(searchPlaces).not.toHaveBeenCalled();
+    fireEvent.compositionEnd(input);
+    fireEvent.submit(form);
+    expect(searchPlaces).toHaveBeenCalledOnce();
+    await act(() => vi.advanceTimersByTimeAsync(300));
+    expect(searchPlaces).toHaveBeenCalledOnce();
+    fireEvent.change(input, { target: { value: '제주' } });
+    await act(() => vi.advanceTimersByTimeAsync(250));
+    fireEvent.change(input, { target: { value: '대전' } });
+    fireEvent.change(input, { target: { value: '제주' } });
+    await act(() => vi.advanceTimersByTimeAsync(250));
+    expect(searchPlaces).toHaveBeenCalledTimes(3);
+    fireEvent.compositionStart(input);
+    fireEvent.change(input, { target: { value: '부산' } });
+    fireEvent.click(screen.getByRole('button', { name: '검색어 지우기' }));
+    fireEvent.compositionEnd(input);
+    await act(() => vi.advanceTimersByTimeAsync(300));
+    expect(searchPlaces).toHaveBeenCalledTimes(3);
+  } finally {
+    vi.useRealTimers();
+  }
 });

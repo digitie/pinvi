@@ -18,7 +18,7 @@ export const FALLBACK_COLOR: MarkerColorKey = 'P-13';
 
 function isMarkerColorKey(value: string | null | undefined): value is MarkerColorKey {
   if (!value) return false;
-  return value in MARKER_PALETTE;
+  return Object.hasOwn(MARKER_PALETTE, value);
 }
 
 function markerColorKey(value: string | null | undefined): MarkerColorKey | null {
@@ -64,7 +64,7 @@ export function resolveDayMarkerColor(
   return `P-${String(slot).padStart(2, '0')}` as MarkerColorKey;
 }
 
-/** 마커 라벨(텍스트) 대비 색 — 노랑(P-03)만 어두운 글자. */
+/** 마커 라벨(텍스트) 대비 색 — 배경별 팔레트의 글자색을 따른다. */
 export function paletteLabelColor(color: string | null | undefined): string {
   if (color && isMarkerColorKey(color)) {
     return MARKER_PALETTE[color].label_color;

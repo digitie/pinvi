@@ -19,6 +19,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
+from kortravelcommon.dagster_diagnostics import TERMINAL_RUN_STATUSES, step_status
 from kortravelcommon.dagster_ops import supports_full_reexecution
 from kortravelcommon.dagster_run_scope import matches_run_events
 from kortravelcommon.ops.action_handler import ActionAccess
@@ -80,19 +81,13 @@ from app.services import ops_dagster, ops_failures, ops_registry
 from app.services.ops_console_read import BadQuery, _ledger, cursor_codec
 from app.services.ops_dagster import PINVI_DAGSTER_REPOSITORY_NAME
 
-TERMINAL = frozenset({"SUCCESS", "FAILURE", "CANCELED"})
+TERMINAL = TERMINAL_RUN_STATUSES
 ACTIVE_STATUSES = ("QUEUED", "NOT_STARTED", "STARTING", "STARTED", "CANCELING")
 DEFAULT_STALL_SECONDS = 600  # common `STALLED_RUN_THRESHOLD_SECONDS`
 ASSET_JOB_PREFIX = "__ASSET_JOB"
 STRIP_RUNS = 20
 TREND_RUNS = 50
 OVERVIEW_PREVIEW = 5
-_STEP_STATUS = {
-    "SUCCESS": "SUCCEEDED",
-    "FAILURE": "FAILED",
-    "SKIPPED": "SKIPPED",
-    "IN_PROGRESS": "RUNNING",
-}
 _LEVELS = ("DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL")
 
 
@@ -863,7 +858,7 @@ def _steps(run: Mapping[str, Any]) -> list[OpsStep]:
     for stat in run.get("stepStats") or []:
         if not isinstance(stat, Mapping) or not stat.get("stepKey"):
             continue
-        status = _STEP_STATUS.get(str(stat.get("status")), "PENDING")
+        status = step_status(stat.get("status")) or "PENDING"
         markers = [m for m in stat.get("attempts") or [] if isinstance(m, Mapping)]
         attempts = [
             OpsStepAttempt(

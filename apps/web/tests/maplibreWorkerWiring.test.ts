@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
@@ -23,13 +23,6 @@ const MAP_PRIMITIVES = path.join(WEB_ROOT, 'components', 'map', 'vworldPrimitive
 const PACKAGE_JSON = path.join(WEB_ROOT, 'package.json');
 const GITIGNORE = path.join(WEB_ROOT, '.gitignore');
 
-function copiedFileNames(): string[] {
-  const source = readFileSync(SCRIPT, 'utf8');
-  const match = source.match(/WORKER_FILES\s*=\s*\[([^\]]+)\]/);
-  if (match === null) throw new Error('복사 스크립트에서 WORKER_FILES를 찾지 못했다');
-  return [...match[1]!.matchAll(/'([^']+)'/g)].map((m) => m[1]!);
-}
-
 function configuredWorkerUrl(): string {
   const source = readFileSync(MAP_PRIMITIVES, 'utf8');
   const match = source.match(/MAPLIBRE_WORKER_URL\s*=\s*'([^']+)'/);
@@ -41,19 +34,6 @@ function configuredWorkerUrl(): string {
 }
 
 describe('maplibre worker 배선', () => {
-  it('worker와 그 형제 파일을 **함께** 옮긴다', () => {
-    const files = copiedFileNames();
-    // 둘 중 하나만 옮기면 worker가 상대 import를 풀지 못해 죽는다.
-    expect(files).toContain('maplibre-gl-worker.mjs');
-    expect(files).toContain('maplibre-gl-shared.mjs');
-  });
-
-  it('소스가 가리키는 URL이 실제로 복사되는 파일이다', () => {
-    const url = configuredWorkerUrl();
-    expect(url.startsWith('/maplibre/')).toBe(true);
-    expect(copiedFileNames()).toContain(path.posix.basename(url));
-  });
-
   it('빌드/개발 훅이 그 스크립트를 부른다', () => {
     const pkg = JSON.parse(readFileSync(PACKAGE_JSON, 'utf8')) as {
       scripts: Record<string, string>;
@@ -73,9 +53,15 @@ describe('maplibre worker 배선', () => {
     const workdir = mkdtempSync(path.join(tmpdir(), 'maplibre-worker-'));
     try {
       execFileSync(process.execPath, [SCRIPT], { cwd: workdir, stdio: 'pipe' });
-      for (const file of copiedFileNames()) {
-        expect(existsSync(path.join(workdir, 'public', 'maplibre', file))).toBe(true);
-      }
+      const output = path.join(workdir, 'public', 'maplibre');
+      expect(readdirSync(output).sort()).toEqual(['maplibre-gl-shared.mjs', 'maplibre-gl-worker.mjs']);
+      expect(configuredWorkerUrl()).toBe('/maplibre/maplibre-gl-worker.mjs');
+      const check = () => execFileSync(process.execPath, [SCRIPT, '--check'], { cwd: workdir, stdio: 'pipe' });
+      check();
+      const shared = path.join(output, 'maplibre-gl-shared.mjs');
+      writeFileSync(shared, 'changed');
+      expect(check).toThrow();
+      expect(readFileSync(shared, 'utf8')).toBe('changed');
     } finally {
       rmSync(workdir, { recursive: true, force: true });
     }

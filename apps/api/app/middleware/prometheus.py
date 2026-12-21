@@ -15,13 +15,12 @@ from fastapi import HTTPException, Request
 from kortravelcommon.pool_status import read_pool_status
 from kortravelcommon.prometheus_http import HttpObservation, instrument_http, metric_route
 from kortravelcommon.prometheus_multiprocess import SingleFlightRegistry, SingleFlightTimeout
+from kortravelcommon.web.metrics_response import metrics_response
 from prometheus_client import (
-    CONTENT_TYPE_LATEST,
     CollectorRegistry,
     Counter,
     Gauge,
     Histogram,
-    generate_latest,
     multiprocess,
 )
 from starlette.concurrency import run_in_threadpool
@@ -87,14 +86,13 @@ async def prometheus_metrics() -> Response:
         raise HTTPException(status_code=404)
     update_db_pool_metrics()
     publish_telemetry_metrics()
-    if os.environ.get("PROMETHEUS_MULTIPROC_DIR"):
-        try:
-            body = await run_in_threadpool(_generate_latest)
-        except SingleFlightTimeout:
-            return Response(status_code=503)
-    else:
-        body = _generate_latest()
-    return Response(content=body, media_type=CONTENT_TYPE_LATEST)
+    directory = os.environ.get("PROMETHEUS_MULTIPROC_DIR")
+    if not directory:
+        return metrics_response()
+    try:
+        return await run_in_threadpool(_worker_response, directory)
+    except SingleFlightTimeout:
+        return Response(status_code=503)
 
 
 def _is_excluded_path(path: str) -> bool:
@@ -114,12 +112,9 @@ def _worker_registry(pid: int, directory: str) -> SingleFlightRegistry:
     return SingleFlightRegistry(registry, max_age_seconds=0)
 
 
-def _generate_latest() -> bytes:
-    directory = os.environ.get("PROMETHEUS_MULTIPROC_DIR")
-    if directory:
-        registry = _worker_registry(os.getpid(), directory)
-        return bytes(generate_latest(cast(CollectorRegistry, registry)))
-    return bytes(generate_latest())
+def _worker_response(directory: str) -> Response:
+    registry = _worker_registry(os.getpid(), directory)
+    return metrics_response(cast(CollectorRegistry, registry))
 
 
 def update_db_pool_metrics() -> None:

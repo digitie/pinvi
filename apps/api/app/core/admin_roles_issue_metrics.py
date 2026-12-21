@@ -26,36 +26,20 @@ import time
 from collections.abc import Callable
 from typing import Final
 
-from prometheus_client import Counter
+from kortravelcommon.admin_roles import ADMIN_ROLES_ISSUES
+from kortravelcommon.web.admin_roles_issues import MAX_REPORT_BYTES as MAX_REPORT_BYTES
+from kortravelcommon.web.admin_roles_issues_metrics import admin_roles_issue_counters
 
-ADMIN_ROLES_ISSUE_KINDS: Final[tuple[str, ...]] = (
-    "missing",
-    "not-array",
-    "invalid-entry",
-    "unknown-role",
-    "too-many",
-)
-_ISSUE_KIND_SET: Final[frozenset[str]] = frozenset(ADMIN_ROLES_ISSUE_KINDS)
+ADMIN_ROLES_ISSUE_KINDS: Final = ADMIN_ROLES_ISSUES
+_ISSUE_KIND_SET: Final = frozenset(ADMIN_ROLES_ISSUE_KINDS)
 
-#: ``{"issues":["unknown-role"]}`` 꼴이면 100바이트도 안 된다. 넘으면 읽지 않고 거절한다.
-MAX_REPORT_BYTES: Final[int] = 512
-
-ADMIN_ROLES_ISSUES_TOTAL = Counter(
-    "pinvi_web_admin_roles_issues_total",
-    "Admin web documents that saw a session role format issue, by issue kind "
-    "(once per document, rate-limited). Should stay 0; non-zero means the API and "
-    "web role lists disagree.",
-    ("issue",),
-)
-ADMIN_ROLES_ISSUE_REPORTS_DROPPED_TOTAL = Counter(
-    "pinvi_web_admin_roles_issue_reports_dropped_total",
-    "Admin role issue reports dropped by the per-user or per-worker rate limit.",
-)
-# 0부터 내보내야 rate()·increase()가 첫 보고를 놓치지 않는다.
-for _issue in ADMIN_ROLES_ISSUE_KINDS:
-    ADMIN_ROLES_ISSUES_TOTAL.labels(issue=_issue)
+_counters = admin_roles_issue_counters("pinvi_web")
+ADMIN_ROLES_ISSUES_TOTAL = _counters.issues
+ADMIN_ROLES_ISSUE_REPORTS_DROPPED_TOTAL = _counters.reports_dropped
 
 
+# Pinvi는 5개 초과·미등록 항목을 거부하고 문서마다 센다. 공용 라우터의
+# 최대 16개·미등록 무시·한 시간 중복 제거와 달라 파서와 창 정책은 유지한다.
 def parse_admin_roles_issue_report(raw: bytes) -> tuple[str, ...] | None:
     """보고 본문을 검사한다. ``issues``가 닫힌 목록의 값 1~5개가 아니면 None. 다른 키는 무시한다.
 
@@ -131,8 +115,7 @@ def record_admin_roles_issues(
 ) -> bool:
     """검사를 통과한 보고를 센다. 상한에 걸리면 dropped만 올리고 False."""
     if not (limiter or _limiter).admit(subject):
-        ADMIN_ROLES_ISSUE_REPORTS_DROPPED_TOTAL.inc()
+        _counters.dropped()
         return False
-    for issue in issues:
-        ADMIN_ROLES_ISSUES_TOTAL.labels(issue=issue).inc()
+    _counters.report(issues)
     return True

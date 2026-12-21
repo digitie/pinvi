@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, renderHook, screen, waitFor } from '@testing-library/react';
+import { useDialogFocus } from '@/lib/dialogFocus';
 import { isRestorableFocusTarget } from '@/lib/focusTarget';
 import { Dialog } from '@/components/ui/Dialog';
 import { useRef, useState } from 'react';
@@ -336,4 +337,28 @@ describe('공개 Dialog 도메인 정책', () => {
       rects.mockRestore();
     }
   });
+});
+
+it('늦게 활성화된 호출 버튼이 다른 곳으로 옮긴 초점을 빼앗지 않는다', () => {
+  const opener = document.createElement('button');
+  const other = document.createElement('button');
+  document.body.append(opener, other);
+  const frame = vi.spyOn(window, 'requestAnimationFrame').mockReturnValue(1);
+  vi.spyOn(opener, 'getClientRects').mockReturnValue([{}] as unknown as DOMRectList);
+  try {
+    const { result } = renderHook(() => useDialogFocus());
+    opener.focus();
+    result.current.onOpenAutoFocus(new Event('open', { cancelable: true }));
+    opener.blur();
+    opener.disabled = true;
+    result.current.onCloseAutoFocus(new Event('close', { cancelable: true }));
+    other.focus();
+    opener.disabled = false;
+    frame.mock.calls.at(-1)![0](0);
+    expect(other).toHaveFocus();
+  } finally {
+    frame.mockRestore();
+    opener.remove();
+    other.remove();
+  }
 });

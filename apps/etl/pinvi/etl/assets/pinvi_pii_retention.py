@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 import os
 from collections.abc import Mapping
 from dataclasses import dataclass
@@ -16,18 +15,17 @@ from sqlalchemy.ext.asyncio import AsyncConnection
 from pinvi.etl.resources import PinviDatabaseResource
 from pinvi.etl.retention_watch import (
     AUTO_REVOCATION_LOOKBACK_DAYS,
-    NOTICE_CATEGORY,
     RetentionWatch,
     judge_scheduled_retention,
     pending_since,
 )
 from pinvi.etl.sql.retention import LATEST_SCHEDULED_RETENTION_SQL as _LATEST_SCHEDULED_SQL
 from pinvi.etl.sql.retention import PII_RETENTION_SUMMARY_SQL as _PII_RETENTION_SUMMARY_SQL
-from pinvi.etl.sql.retention import RETENTION_NOTICE_INSERT_SQL as _NOTICE_INSERT_SQL
 from pinvi.etl.sql.retention import (
     SCHEDULED_RETENTION_AUTO_REVOCATIONS_SQL as _AUTO_REVOCATIONS_SQL,
 )
 from pinvi.etl.sql.retention import SCHEDULED_RETENTION_STATE_SQL as _STATE_SQL
+from pinvi.etl.sql.retention import enqueue_retention_notices
 
 DEFAULT_USER_PII_GRACE_DAYS = 30
 DEFAULT_SESSION_GRACE_DAYS = 30
@@ -232,21 +230,6 @@ async def pinvi_pii_retention(  # type: ignore[no-untyped-def]
     context.add_output_metadata(summary.metadata())
     context.add_output_metadata(scheduled_retention_metadata(watch))
     return summary.result()
-
-
-async def enqueue_retention_notices(
-    conn: AsyncConnection, notices: tuple[dict[str, Any], ...]
-) -> None:
-    """자동 무효화 정보성 알림을 system outbox에 영수증마다 한 번 넣는다(이미 있으면 건너뛴다)."""
-    for notice in notices:
-        await conn.execute(
-            _NOTICE_INSERT_SQL,
-            {
-                "category": NOTICE_CATEGORY,
-                "payload": json.dumps(notice, ensure_ascii=False),
-                "run_id": notice["retention_run_id"],
-            },
-        )
 
 
 def scheduled_retention_metadata(watch: RetentionWatch) -> dict[str, Any]:

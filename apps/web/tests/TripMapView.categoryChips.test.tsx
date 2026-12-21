@@ -234,6 +234,7 @@ function fakeMap() {
       contains: ([lon, lat]: [number, number]) =>
         lon >= 126.9 && lon <= 127.1 && lat >= 37.4 && lat <= 37.6,
     }),
+    stop: vi.fn(),
     once: vi.fn(),
     getContainer: () => container,
     getCanvas: () => document.createElement('canvas'),
@@ -593,8 +594,10 @@ describe('TripMapView 칩 줄 — 낮은 줌의 서버 묶음', () => {
     h.clusters = CLUSTERS;
     await tap(group(REST_AREA));
     const bubble = await screen.findByRole('button', { name: '묶음 3곳 묶음 — 눌러 확대' });
-    fireEvent.click(bubble);
     const map = h.map as ReturnType<typeof fakeMap>;
+    map.flyTo.mockClear();
+    fireEvent.click(bubble);
+    expect(map.stop).toHaveBeenCalledBefore(map.flyTo);
     expect(map.flyTo).toHaveBeenLastCalledWith({ center: [127.53, 36.98], zoom: 15 });
   });
 
@@ -622,8 +625,10 @@ describe('TripMapView — 클라이언트 묶음 거품', () => {
     await renderSettled();
     const bubble = screen.getByRole('button', { name: '묶음 1곳 묶음 — 눌러 확대' });
     expect(Number(bubble.dataset.z)).toBe(MARKER_Z_CLIENT_CLUSTER);
-    fireEvent.click(bubble);
     const map = h.map as ReturnType<typeof fakeMap>;
+    map.flyTo.mockClear();
+    fireEvent.click(bubble);
+    expect(map.stop).toHaveBeenCalledBefore(map.flyTo);
     // 지금 줌 12 → +2는 14, 묶음이 풀리는 줌 15가 더 크다.
     expect(map.flyTo).toHaveBeenLastCalledWith({ center: [127.0, 37.5], zoom: 15 });
   });

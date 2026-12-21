@@ -143,6 +143,7 @@ export const Field = forwardRef<FieldHandle, TextInputProps & { label: string; e
         <Text className="text-sm font-medium font-pinvi-medium text-ink">{label}</Text>
         <TextInput
           ref={ref}
+          accessibilityLabel={label}
           placeholderTextColor={colors['muted-soft']}
           className={`min-h-12 rounded-md border bg-canvas px-3 py-3 text-base text-ink ${error ? 'border-error-text' : 'border-hairline'} ${className ?? ''}`}
           {...props}

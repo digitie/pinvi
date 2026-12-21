@@ -1,6 +1,7 @@
 'use client';
 
-import { AdminPage, Section } from '@/components/admin/AdminPage';
+import { SettingsSection } from '@kor-travel/ui/settings';
+import { AdminSettingsPage } from '@/components/admin/AdminSettingsPage';
 import { AdminTable, type AdminTableColumn } from '@/components/admin/AdminTable';
 import { StorageRetentionPanel } from '@/components/admin/StorageRetentionPanel';
 import { apiClient } from '@/lib/api';
@@ -443,7 +444,7 @@ function ScheduledRetentionApproval({
     ? `승인됨 ${formatDateTime(summary.schedule_approved_at)} — 승인 24시간 뒤부터 매일 실제로 파기합니다.`
     : '승인 전입니다. 예약 실행은 매일 dry-run 영수증만 남깁니다.';
   return (
-    <Section title="예약 파기 승인">
+    <SettingsSection title="예약 파기 승인">
       <p className="text-sm text-muted" data-testid="admin-retention-approval-state">
         {state}
       </p>
@@ -476,7 +477,7 @@ function ScheduledRetentionApproval({
           />
         </>
       )}
-    </Section>
+    </SettingsSection>
   );
 }
 
@@ -488,7 +489,8 @@ function AdminRetentionPageView0({ viewModel }: { viewModel: AdminRetentionPageV
   const { columns, confirmPrefix, error, notice, refresh, runs, runsQuery, summary, summaryQuery } =
     viewModel;
   return (
-    <AdminPage
+    <AdminSettingsPage
+      section="retention"
       title="보존 정책"
       description="PII 보존기간 정리와 위치 로그 archive 실행 상태"
       actions={
@@ -509,7 +511,7 @@ function AdminRetentionPageView0({ viewModel }: { viewModel: AdminRetentionPageV
       {error && <ErrorBox message={error} />}
 
       <StorageRetentionPanel />
-      <Section title="실행 게이트">
+      <SettingsSection title="실행 게이트">
         <div className="grid gap-3 text-sm sm:grid-cols-4" data-testid="admin-retention-summary">
           <MetricBox
             label="execute"
@@ -529,7 +531,7 @@ function AdminRetentionPageView0({ viewModel }: { viewModel: AdminRetentionPageV
             `PINVI_RETENTION_EXECUTE_ENABLED=false`
           </p>
         )}
-      </Section>
+      </SettingsSection>
 
       <ScheduledRetentionApproval runs={runs} summary={summary} />
 
@@ -537,7 +539,7 @@ function AdminRetentionPageView0({ viewModel }: { viewModel: AdminRetentionPageV
 
       <AdminRetentionPageSection0_1 viewModel={viewModel} />
 
-      <Section title="실행 이력">
+      <SettingsSection title="실행 이력">
         <AdminTable
           columns={columns}
           rows={runs}
@@ -547,15 +549,15 @@ function AdminRetentionPageView0({ viewModel }: { viewModel: AdminRetentionPageV
           rowTestId={(run) => `admin-retention-row-${run.run_id}`}
           initialSort={{ columnKey: 'run', desc: true }}
         />
-      </Section>
-    </AdminPage>
+      </SettingsSection>
+    </AdminSettingsPage>
   );
 }
 
 function AdminRetentionPageSection0_0({ viewModel }: { viewModel: AdminRetentionPageView0Model }) {
   const { audit, location, pii } = viewModel;
   return (
-    <Section title="대상 요약">
+    <SettingsSection title="대상 요약">
       <div className="grid gap-4 xl:grid-cols-3">
         <div className="rounded-sm border border-hairline p-3">
           <h3 className="mb-3 flex items-center gap-2 text-sm font-semibold text-ink">
@@ -634,7 +636,7 @@ function AdminRetentionPageSection0_0({ viewModel }: { viewModel: AdminRetention
           </div>
         </div>
       </div>
-    </Section>
+    </SettingsSection>
   );
 }
 
@@ -658,7 +660,7 @@ function AdminRetentionPageSection0_1({ viewModel }: { viewModel: AdminRetention
     submitExecute,
   } = viewModel;
   return (
-    <Section title="작업">
+    <SettingsSection title="작업">
       <div className="grid gap-4 lg:grid-cols-2">
         <form className="space-y-3" onSubmit={submitDryRun}>
           <div className="flex items-center gap-2 text-sm font-semibold text-ink">
@@ -747,6 +749,6 @@ function AdminRetentionPageSection0_1({ viewModel }: { viewModel: AdminRetention
           </button>
         </form>
       </div>
-    </Section>
+    </SettingsSection>
   );
 }
