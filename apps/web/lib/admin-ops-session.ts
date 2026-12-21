@@ -1,8 +1,12 @@
-import { createOpsSessionEvents } from '@kor-travel/ui/ops';
+import { createOpsSessionEvents, opsCapabilitiesKey, type OpsCapabilities } from '@kor-travel/ui/ops';
 import { authApi, type ApiClient } from '@pinvi/api-client';
 import type { QueryClient } from '@tanstack/react-query';
 
 export const adminOpsSession = createOpsSessionEvents('pinvi.admin.logout');
+
+export function adminOpsScope(session: string, grants: OpsCapabilities | undefined) {
+  return JSON.stringify([session, opsCapabilitiesKey(grants)]);
+}
 
 export function finishAdminLogout(cache: QueryClient) {
   adminOpsSession.logout();

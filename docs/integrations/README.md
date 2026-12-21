@@ -22,8 +22,8 @@ AI provider(Gemini / Claude / Codex) 직접 구현은 ADR-020에 따라 별도 r
 | [kor-travel-common-ops-console.md](./kor-travel-common-ops-console.md) | kor-travel-common 공용 운영 콘솔 채택 포인터 — `{ops}` 계약·WS `{ops}/live`·이벤트 원장·Dagster 브리지 (common ADR-022/023, T-OPS-CONSOLE) | post-0.1 |
 | [kasi.md](./kasi.md)                                       | KASI 특일 + 위치별 해·달 출몰시각                                                                                    | 5        |
 | ~~[kakao-map.md](./kakao-map.md)~~                         | 폐기 — VWorld + MapLibre 계열로 교체 (ADR-015/046)                                                                   | —        |
-| [youtube-intelligence.md](./youtube-intelligence.md)       | YouTube + AI companion 비디오 분석 후보                                                                              | (v2)     |
-| [mcp-tools.md](./mcp-tools.md)                             | MCP 도구 표준 (read-only / draft-only)                                                                               | (v2)     |
+| [youtube-travel-intelligence.md](../architecture/youtube-travel-intelligence.md)       | YouTube + AI companion 비디오 분석 후보                                                                              | (v2)     |
+| [mcp-tools.md](../architecture/mcp-tools.md)                             | MCP 도구 표준 (read-only / draft-only)                                                                               | (v2)     |
 | [sentry.md](./sentry.md)                                   | Sentry (에러 / 성능 / Replay)                                                                                        | 1~5      |
 | [loki.md](./loki.md)                                       | Loki + Promtail + Grafana (로그 집계)                                                                                | 5        |
 

@@ -58,6 +58,7 @@ jobs:
             requiredChecks.push("doc-fragments / doc-fragments");
             // common-adoption.yml runs for every PR, including manifest-only changes.
             requiredChecks.push("common-adoption-locks");
+            requiredChecks.push("docs / documentation-policy");
             requiredChecks.push("migrations / migration-contract");
             requiredChecks.push("ledger / task-history");
             if (hasAny([

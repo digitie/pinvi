@@ -1,4 +1,4 @@
-import { expectCallTimeline, expectInboundCall } from '@kor-travel/ui/ops-browser-test';
+import { expectCallTimeline, expectInboundCall, expectLogControls } from '@kor-travel/ui/ops-browser-test';
 import { expect, test, type Page } from './fixtures';
 
 const adminUser = {
@@ -604,6 +604,7 @@ test('공용 실시간 보기는 시스템 원천 하나만 열고 권한 거부
     'aria-busy',
     'false',
   );
+  await expectLogControls(page);
   expect(sources.sort()).toEqual(['audit', 'request', 'system']);
   sources.length = 0;
   await page.getByRole('button', { name: '실시간 로그 보기' }).click();
