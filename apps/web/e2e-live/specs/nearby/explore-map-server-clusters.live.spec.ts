@@ -193,7 +193,7 @@ test.describe('NEAR explore map — server cluster bubbles (merged by count sum,
     await shot(page, 'NEAR-051', 'skip-link-focused');
 
     await page.keyboard.press('Enter');
-    const target = frame(page).getByTestId('map-marker-skip-target');
+    const target = frame(page).locator('[data-slot="map-marker-skip-target"]');
     await expect(target).toBeFocused();
     // 다음 Tab은 지도 표식(마커 버튼)이 아니다.
     await page.keyboard.press('Tab');
