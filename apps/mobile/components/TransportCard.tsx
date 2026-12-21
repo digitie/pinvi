@@ -11,12 +11,14 @@ export function TransportCard({
   coord,
   onClose,
   scrollRef,
+  onScrollY,
   children,
 }: {
   title: string;
   category?: string;
   coord?: { lat: number; lon: number } | null;
   onClose: () => void;
+  onScrollY?: (offset: number) => void;
   scrollRef?: Ref<ScrollViewInstance>;
   children: ReactNode;
 }) {
@@ -38,6 +40,8 @@ export function TransportCard({
       {/* 여행 지도는 화면의 절반만 차지한다. 제목과 닫기는 고정하고 긴 내용만 스크롤한다. */}
       <ScrollView
         ref={scrollRef}
+        scrollEventThrottle={16}
+        onScroll={onScrollY ? (e) => onScrollY(e.nativeEvent.contentOffset.y) : undefined}
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={{ gap: 4 }}
       >

@@ -1,6 +1,7 @@
-import { useCallback, useRef } from 'react';
-import { useFocusEffect } from 'expo-router';
+import { useCallback, useRef, useLayoutEffect, type ComponentRef } from 'react';
+import { useFocusEffect, useIsFocused, usePreventRemove } from 'expo-router';
 import {
+  AccessibilityInfo,
   BackHandler,
   Keyboard,
   Platform,
@@ -11,9 +12,15 @@ import {
 import { detailLines, type MobilityDetail } from '@pinvi/hooks/mobility';
 import { searches, useSearch, stamp, type Search } from '../lib/mobility';
 import { TransportCard } from './TransportCard';
-import { Button, Field, Body, Muted, Subheading } from './ui';
+import { Button, Field, type FieldHandle, Body, Muted, Subheading } from './ui';
 
 function useMapBack(back: () => void) {
+  const focused = useIsFocused();
+  usePreventRemove(focused && Platform.OS !== 'web', ({ data, repeat }) => {
+    // 헤더와 가장자리 뒤로 가기만 소비한다. 로그아웃 등의 경로 교체는 통과시킨다.
+    if (data.action.type === 'POP' || data.action.type === 'GO_BACK') back();
+    else repeat();
+  });
   useFocusEffect(
     useCallback(() => {
       if (Platform.OS !== 'android') return;
@@ -52,6 +59,43 @@ export function ShelterDetail({ item, onClose }: { item: MobilityDetail; onClose
   return <MobilityCard item={item} onClose={onClose} />;
 }
 
+function useListReturn(selected: MobilityDetail | undefined) {
+  const list = useRef<ScrollViewInstance>(null);
+  const field = useRef<FieldHandle>(null);
+  const buttons = useRef(new Map<string, ComponentRef<typeof Pressable>>());
+  const scroll = useRef(0);
+  const previous = useRef<{ id: string; y: number } | null>(null);
+  useLayoutEffect(() => {
+    if (selected || !previous.current) return;
+    const saved = previous.current;
+    const frame = requestAnimationFrame(() => {
+      const row = buttons.current.get(saved.id);
+      list.current?.scrollTo({ y: row ? saved.y : 0, animated: false });
+      const target = row ?? field.current;
+      if (target) {
+        if (Platform.OS === 'web') target.focus();
+        else AccessibilityInfo.sendAccessibilityEvent(target, 'focus');
+      }
+      previous.current = null;
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [selected]);
+  return {
+    list,
+    field,
+    onScrollY: (y: number) => {
+      scroll.current = y;
+    },
+    remember: (id: string) => {
+      previous.current = { id, y: scroll.current };
+    },
+    register: (id: string, node: ComponentRef<typeof Pressable> | null) => {
+      if (node) buttons.current.set(id, node);
+      else buttons.current.delete(id);
+    },
+  };
+}
+
 export function SearchResults({ onClose }: { onClose: () => void }) {
   const {
     draft,
@@ -68,14 +112,14 @@ export function SearchResults({ onClose }: { onClose: () => void }) {
     selected,
     selectResult,
   } = useSearch();
-  const list = useRef<ScrollViewInstance>(null);
-  const returnTo = useRef<string | null>(null);
+  const restore = useListReturn(selected);
   const back = () => selectResult(null);
   useMapBack(selected ? back : onClose);
   if (selected) return <MobilityCard item={selected} onClose={onClose} onBack={back} />;
   return (
     <TransportCard
-      scrollRef={list}
+      scrollRef={restore.list}
+      onScrollY={restore.onScrollY}
       key={dataset + offset}
       title="전국 주차·충전 검색"
       onClose={onClose}
@@ -94,6 +138,7 @@ export function SearchResults({ onClose }: { onClose: () => void }) {
       <View className="mb-3 flex-row items-end gap-2">
         <View className="flex-1">
           <Field
+            ref={restore.field}
             label="이름 또는 주소"
             maxLength={100}
             value={draft}
@@ -125,14 +170,10 @@ export function SearchResults({ onClose }: { onClose: () => void }) {
               className="min-h-11 gap-1 border-b border-hairline py-3"
               onPress={() => {
                 Keyboard.dismiss();
-                returnTo.current = row.id;
+                restore.remember(row.id);
                 selectResult(row.id);
               }}
-              onLayout={({ nativeEvent }) => {
-                if (returnTo.current !== row.id) return;
-                list.current?.scrollTo({ y: nativeEvent.layout.y, animated: false });
-                returnTo.current = null;
-              }}
+              ref={(node) => restore.register(row.id, node)}
             >
               <Subheading>{row.name}</Subheading>
               {row.address ? <Muted>{row.address}</Muted> : null}

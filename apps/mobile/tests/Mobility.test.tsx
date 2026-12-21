@@ -11,6 +11,7 @@ afterEach(() => {
   vi.restoreAllMocks();
   vi.useRealTimers();
 });
+const navigation = vi.hoisted(() => ({ guard: vi.fn(), focus: vi.fn() }));
 vi.mock('react-native', async (original) => {
   const rn = await original<typeof import('react-native')>();
   return {
@@ -21,10 +22,15 @@ vi.mock('react-native', async (original) => {
         return rn.Platform.OS;
       },
     },
+    AccessibilityInfo: { ...rn.AccessibilityInfo, sendAccessibilityEvent: navigation.focus },
     BackHandler: { addEventListener: vi.fn(() => ({ remove: vi.fn() })) },
   };
 });
-vi.mock('expo-router', async () => ({ useFocusEffect: (await import('react')).useEffect }));
+vi.mock('expo-router', async () => ({
+  useIsFocused: () => true,
+  usePreventRemove: navigation.guard,
+  useFocusEffect: (await import('react')).useEffect,
+}));
 const request = vi.hoisted(() => vi.fn());
 vi.mock('../lib/api', () => ({ apiClient: { request } }));
 const lot: Parking = {
@@ -282,4 +288,96 @@ it('쉼터 상세는 검색 복귀 없이 닫히고 시설과 시각을 보여�
   expect(screen.queryByText('목록으로')).toBeNull();
   fireEvent.click(screen.getByText('닫기'));
   expect(close).toHaveBeenCalledOnce();
+});
+
+it('스택 뒤로 가기는 상세에서 읽던 행과 스크롤로 돌아가고 그다음 검색을 닫는다', async () => {
+  vi.spyOn(Platform, 'OS', 'get').mockReturnValue('ios');
+  const close = vi.fn();
+  const repeat = vi.fn();
+  const action = (type: string) =>
+    act(() => {
+      const [enabled, run] = navigation.guard.mock.calls.at(-1)!;
+      expect(enabled).toBe(true);
+      run({ data: { action: { type } }, repeat });
+    });
+  request.mockReset().mockResolvedValueOnce({
+    dataset: 'parking',
+    items: Array.from({ length: 20 }, (_, i) => ({
+      ...lot,
+      provider_id: String(i),
+      name: '공영 ' + i,
+    })),
+    collected_at: '2026-01-02T01:00:00Z',
+  });
+  render(<SearchResults onClose={close} />);
+  const row = await screen.findByText('공영 15');
+  const scroll = () =>
+    Array.from(document.querySelectorAll('div')).find(
+      (el) => 'scrollToEnd' in el && typeof el.scrollToEnd === 'function',
+    )!;
+  const scroller = scroll();
+  scroller.scrollTop = 900;
+  fireEvent.scroll(scroller);
+  fireEvent.click(row);
+  expect(screen.getByText('목록으로')).toBeTruthy();
+  action('POP');
+  await waitFor(() =>
+    expect(navigation.focus).toHaveBeenCalledWith(
+      screen.getByRole('button', { name: /공영 15/ }),
+      'focus',
+    ),
+  );
+  expect(scroll().scrollTop).toBe(900);
+  expect(close).not.toHaveBeenCalled();
+  action('GO_BACK');
+  expect(close).toHaveBeenCalledOnce();
+  expect(repeat).not.toHaveBeenCalled();
+  action('REPLACE');
+  expect(repeat).toHaveBeenCalledOnce();
+});
+
+it('주차 여유 목록에서 총량보다 만차·여유와 시각을 먼저 보이고 만료 시 숨긴다', async () => {
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date('2026-01-01T15:21:50Z'));
+  const collected_at = '2026-01-01T15:12:00Z';
+  request
+    .mockReset()
+    .mockResolvedValueOnce({ dataset: 'parking', items: [], collected_at })
+    .mockResolvedValueOnce({
+      dataset: 'parking-live',
+      items: [lot, { ...lot, provider_id: '2', available_spaces: 42 }],
+      collected_at,
+    });
+  const { unmount } = render(<SearchResults onClose={vi.fn()} />);
+  await act(async () => {
+    fireEvent.click(screen.getByText('주차 여유'));
+  });
+  expect(screen.getByText('만차 · 수집 2026-01-02 00:12 KST')).toBeTruthy();
+  expect(screen.getByText('여유 42면 · 수집 2026-01-02 00:12 KST')).toBeTruthy();
+  await act(async () => vi.advanceTimersByTimeAsync(10000));
+  expect(screen.queryByText(/만차|여유 42면/)).toBeNull();
+  expect(screen.getAllByText(/여유 정보 없음/)).toHaveLength(2);
+  unmount();
+});
+
+it('갱신으로 선택한 주차장이 사라지면 검색 필드로 접근성 초점을 돌린다', async () => {
+  vi.spyOn(Platform, 'OS', 'get').mockReturnValue('android');
+  vi.useFakeTimers();
+  const collected_at = '2026-01-01T15:12:00Z';
+  request
+    .mockReset()
+    .mockResolvedValueOnce({ dataset: 'parking', items: [], collected_at })
+    .mockResolvedValueOnce({ dataset: 'parking-live', items: [lot], collected_at })
+    .mockResolvedValueOnce({ dataset: 'parking-live', items: [], collected_at });
+  const { unmount } = render(<SearchResults onClose={vi.fn()} />);
+  await act(async () => {
+    fireEvent.click(screen.getByText('주차 여유'));
+  });
+  fireEvent.click(screen.getByText('서울'));
+  expect(screen.getByText('목록으로')).toBeTruthy();
+  await act(async () => vi.advanceTimersByTimeAsync(60000));
+  await act(async () => vi.advanceTimersByTimeAsync(32));
+  expect(screen.queryByText('목록으로')).toBeNull();
+  expect(navigation.focus).toHaveBeenLastCalledWith(screen.getByRole('textbox'), 'focus');
+  unmount();
 });

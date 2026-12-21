@@ -281,3 +281,27 @@ it('졸음쉼터의 지도 이동과 닫기를 주유소 상세와 같은 영역
   fireEvent.click(screen.getByRole('button', { name: '닫기' }));
   expect(close).toHaveBeenCalledOnce();
 });
+
+it('주차 여유 목록에서 총량보다 만차·여유와 시각을 먼저 보이고 만료 시 숨긴다', async () => {
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date('2026-01-01T15:21:50Z'));
+  const collected_at = '2026-01-01T15:12:00Z';
+  request
+    .mockReset()
+    .mockResolvedValueOnce({ dataset: 'parking', items: [], collected_at })
+    .mockResolvedValueOnce({
+      dataset: 'parking-live',
+      items: [lot, { ...lot, provider_id: '2', available_spaces: 42 }],
+      collected_at,
+    });
+  const { unmount } = render(<MobilitySearch onClose={vi.fn()} />);
+  await act(async () => {
+    fireEvent.click(screen.getByText('주차 여유'));
+  });
+  expect(screen.getByText('만차 · 수집 2026-01-02 00:12 KST')).toBeTruthy();
+  expect(screen.getByText('여유 42면 · 수집 2026-01-02 00:12 KST')).toBeTruthy();
+  await act(async () => vi.advanceTimersByTimeAsync(10000));
+  expect(screen.queryByText(/만차|여유 42면/)).toBeNull();
+  expect(screen.getAllByText(/여유 정보 없음/)).toHaveLength(2);
+  unmount();
+});
