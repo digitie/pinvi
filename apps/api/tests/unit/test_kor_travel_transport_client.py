@@ -331,6 +331,7 @@ def test_whitespace_only_token_is_off_and_half_config_is_detected() -> None:
         pinvi_kor_travel_transport_service_token=SecretStr("   "),
     )
     assert not transport_exports_configured(blank)
+    assert create_kor_travel_transport_client(blank) is None
     assert transport_exports_half_configured(blank)
     assert transport_exports_half_configured(
         _settings(pinvi_kor_travel_transport_service_token=SecretStr("tok"))

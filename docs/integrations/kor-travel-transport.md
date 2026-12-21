@@ -13,7 +13,7 @@ PinVi **서버**가 kor-travel-transport의 token 보호 service export(`/v1/ser
 | 환경 변수 | 뜻 |
 | --- | --- |
 | `PINVI_KOR_TRAVEL_TRANSPORT_BASE_URL` | transport API origin(운영은 transport API gateway). `http://`·`https://`만(기동 검증). 비우면 기능 꺼짐 |
-| `PINVI_KOR_TRAVEL_TRANSPORT_SERVICE_TOKEN` | `X-Kor-Travel-Transport-Service-Token` 값. 비거나 공백뿐이면 기능 꺼짐. 중간 공백 금지, Map·VWorld·geo 자격증명과 달라야 한다(기동 검증) |
+| `PINVI_KOR_TRAVEL_TRANSPORT_SERVICE_TOKEN` | `X-Kor-Travel-Transport-Service-Token` 값. 비거나 공백뿐이면 기능 꺼짐. 앞뒤 공백 제거 후 공백 없는 출력 가능 ASCII만 전송. 중간 공백 금지, Map·VWorld·geo 자격증명과 달라야 한다(기동 검증) |
 
 - 둘 중 하나만 있으면 기능은 꺼진 채 기동 경고(`kor_travel_transport.half_configured`)를 남긴다 — 배선 실수다. 켜지면
   `kor_travel_transport.client_ready`에 base URL과 scheme을 남긴다.

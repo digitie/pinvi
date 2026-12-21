@@ -1117,3 +1117,53 @@ async def test_status_uses_transport_only_and_never_returns_credentials(
         result = (await client.get("/transport/status")).json()["data"]
         assert all(not layer["available"] for layer in result["layers"])
         assert len(seen) == 2
+
+
+@pytest.mark.parametrize("suffix", ["한", "\x00", "\x7f"])
+async def test_invalid_transport_header_degrades_before_send(
+    suffix: str, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    from unittest.mock import AsyncMock
+
+    from app.clients.kor_travel_transport import create_kor_travel_transport_client
+    from app.core.config import Settings
+    from app.middleware.api_call_logging import ApiCallLoggingClient
+
+    prefix = "synthetic-header-" * 2
+    configured = Settings(
+        _env_file=None,
+        pinvi_kor_travel_transport_base_url="https://transport.test",
+        pinvi_kor_travel_transport_service_token=prefix + suffix,
+    )
+    send = AsyncMock(side_effect=AssertionError("전송 금지"))
+    monkeypatch.setattr(ApiCallLoggingClient, "send", send)
+    monkeypatch.setattr(settings, "pinvi_kor_travel_map_transport_enabled", True)
+    app = FastAPI()
+    app.include_router(transport_router)
+    app.dependency_overrides[get_db] = lambda: None
+    app.dependency_overrides[get_current_user_id] = lambda: "user"
+    upstream = create_kor_travel_transport_client(configured)
+    assert upstream is not None
+    app.state.kor_travel_transport_client = upstream
+    try:
+        async with httpx.AsyncClient(
+            base_url="http://pinvi.test", transport=httpx.ASGITransport(app=app)
+        ) as client:
+            for path in (
+                "/transport/status",
+                "/transport/markers-in-bounds?bbox=126,37,127,38&zoom=12",
+                "/transport/markers-near?points=127,37",
+            ):
+                response = await client.get(path)
+                assert response.status_code == 200
+                layers = response.json()["data"]["layers"]
+                assert layers and all(row["reason"] == "UPSTREAM_AUTH" for row in layers)
+                assert prefix not in response.text
+            detail = await client.get(f"/transport/fuel-stations/{fx.FUEL_STATION_ID}")
+            assert detail.status_code == 503
+            assert detail.json()["detail"]["code"] == "TRANSPORT_UNAVAILABLE"
+            assert prefix not in detail.text
+    finally:
+        await upstream.aclose()
+    send.assert_not_called()
+    assert prefix not in caplog.text

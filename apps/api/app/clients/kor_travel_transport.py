@@ -216,7 +216,8 @@ class KorTravelTransportClient:
         if state_concurrency < 1:
             raise ValueError("state_concurrency는 양수여야 합니다.")
         self._http = http
-        self._headers = {SERVICE_TOKEN_HEADER: token}
+        # HTTP 헤더에 실을 수 없는 값을 보관하거나 httpx에 넘기지 않는다.
+        self._headers = {SERVICE_TOKEN_HEADER: token} if re.fullmatch(r"[!-~]+", token) else None
         self._lanes: dict[Lane, _LaneGuard] = {
             "fuel": _LaneGuard(max_concurrent_requests, clock),
             "flights": _LaneGuard(detail_lane_concurrency, clock),
@@ -261,6 +262,10 @@ class KorTravelTransportClient:
         body: dict[str, Any] | None = None,
     ) -> httpx.Response:
         """원천과 지도 상태의 인증·전송을 공유하고 동시성과 회로는 종류별로 격리한다."""
+        if self._headers is None:
+            raise KorTravelTransportUnavailable(
+                "교통 서비스 인증 헤더 형식 오류", code="UPSTREAM_AUTH"
+            )
         guard = self._lanes[lane]
         try:
             # 식은 cache의 가격 분포 한 건이 수 초를 잡을 수 있다 — 바로 거절하지 않고 잠깐 기다린다.
@@ -571,6 +576,8 @@ async def kor_travel_transport_client_lifespan(app: FastAPI) -> AsyncIterator[No
             )
         else:
             logger.info("kor_travel_transport.disabled")
+    elif client._headers is None:
+        logger.warning("kor_travel_transport.invalid_service_header")
     else:
         base_url = settings.pinvi_kor_travel_transport_base_url.strip()
         logger.info(
