@@ -36,12 +36,26 @@ groups:
       # 위 규칙은 수집이 끊기면 조용히 아무것도 고르지 않는다(카운터를 0으로 미리 내보내도 수집될 때만 보인다).
       # weather `KorTravelWeatherScrapeDown`·geo `GeoUiScrapeDown`과 같은 짝.
       - alert: PinviApiScrapeDown
-        expr: up{job="pinvi-api"} == 0
+        expr: |
+          up{job="pinvi-api"} == 0
+          unless on(host) up{job="kor-travel-node-exporter"} == 0
         for: 5m
         labels:
-          severity: warning
+          severity: critical
         annotations:
           summary: "PinVi API 지표 수집 실패"
           description: >-
             n150 중앙 Prometheus가 {{ $labels.instance }}의 `/metrics`를 5분째 긁지 못했다 — 그동안 PinVi 경보(PinviWebAdminRolesIssue)는 울릴 수 없다.
             n150 PinVi API 컨테이너 상태와 `PINVI_PROMETHEUS_METRICS_ENABLED`·12801 포트를 확인한다.
+
+      - alert: PinviApi5xxRatio
+        expr: |
+          (sum(rate(pinvi_api_http_requests_total{job="pinvi-api",route!~"/metrics|/health|/health/db",status_code=~"5.."}[5m])) / sum(rate(pinvi_api_http_requests_total{job="pinvi-api",route!~"/metrics|/health|/health/db"}[5m]))) > 0.05
+          and on() sum(rate(pinvi_api_http_requests_total{job="pinvi-api",route!~"/metrics|/health|/health/db"}[5m])) > 0.05
+          and on() sum(increase(pinvi_api_http_requests_total{job="pinvi-api",route!~"/metrics|/health|/health/db",status_code=~"5.."}[10m])) >= 5
+        for: 10m
+        labels:
+          severity: critical
+        annotations:
+          summary: "PinVi API 서버 오류율 상승"
+          description: "점검과 지표 요청을 제외한 5분 오류율이 5%를 넘고 최근 10분간 오류가 5건 이상인 상태가 10분 지속됐다."

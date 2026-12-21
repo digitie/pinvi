@@ -27,19 +27,18 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  rules:
+    uses: digitie/kor-travel-common/.github/workflows/prometheus-rules-check.yml@3d279d7144474cfc58d89bba5af19a1e1973743b
+    with:
+      name: pinvi-alerts
+      common-ref: 3d279d7144474cfc58d89bba5af19a1e1973743b
+      config: infra/prometheus/lint.toml
+
+  # aggregate-ci는 기존 체크 이름을 정확히 비교한다. 실패·취소도 건너뛰지 않는다.
   prometheus-rules:
+    needs: rules
+    if: always()
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 2
     steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - name: promtool check rules + test rules
-        run: |
-          docker run --rm --entrypoint promtool \
-            -v "$PWD/infra/prometheus:/etc/prometheus:ro" \
-            prom/prometheus:v2.53.1 check rules /etc/prometheus/alerts.yml
-          docker run --rm --entrypoint promtool \
-            -v "$PWD/infra/prometheus:/etc/prometheus:ro" \
-            -v "$PWD/tests/prometheus:/tests:ro" \
-            prom/prometheus:v2.53.1 test rules /tests/alerts_test.yml
+      - run: test "${{ needs.rules.result }}" = success

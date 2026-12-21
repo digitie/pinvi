@@ -1,0 +1,6 @@
+version = 1
+alert_prefix = "Pinvi"
+jobs = ["pinvi-api"]
+preinitialized_counters = ["pinvi_web_admin_roles_issues_total"]
+traffic_counters = ["pinvi_api_http_requests_total"]
+rules = "infra/prometheus/alerts.yml"
