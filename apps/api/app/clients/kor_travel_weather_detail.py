@@ -25,6 +25,7 @@ import asyncio
 import json as json_codec
 import logging
 import math
+import re
 import time
 from collections import OrderedDict
 from collections.abc import AsyncIterator, Callable, Mapping, Sequence
@@ -248,7 +249,8 @@ class KorTravelWeatherDetailClient:
         if max_concurrent_requests < 1:
             raise ValueError("max_concurrent_requests는 양수여야 합니다.")
         self._http = http
-        self._headers = {SERVICE_TOKEN_HEADER: token}
+        # httpx 헤더 변환 전에 전송할 수 없는 자격은 버린다.
+        self._headers = {SERVICE_TOKEN_HEADER: token} if re.fullmatch(r"[!-~]+", token) else None
         self._slots = asyncio.Semaphore(max_concurrent_requests)
         self._slot_wait_seconds = slot_wait_seconds
         self._circuit = TransportCircuit(clock=clock)
@@ -278,6 +280,10 @@ class KorTravelWeatherDetailClient:
         params: Mapping[str, str | float] | None = None,
         json: Mapping[str, Any] | None = None,
     ) -> httpx.Response:
+        if self._headers is None:
+            raise KorTravelWeatherDetailUnavailable(
+                "날씨 서비스 인증 헤더 형식 오류", code="UPSTREAM_AUTH"
+            )
         # 같은 요청의 진행 중인 읽기만 공유한다. 한 화면의 취소가 다른 화면의 대기를 끊지 않는다.
         key = json_codec.dumps([method, path, params, json], sort_keys=True)
         task = self._pending.get(key)
