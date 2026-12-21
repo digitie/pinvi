@@ -1,4 +1,10 @@
-import { CATEGORY_MARKER, KIND_MARKER, type MarkerColorKey } from '@pinvi/domain';
+import {
+  CATEGORY_MARKER,
+  EXPLORE_CATEGORIES,
+  exploreCategoryCodes,
+  KIND_MARKER,
+  type MarkerColorKey,
+} from '@pinvi/domain';
 import type { TransportLayer } from '@pinvi/schemas';
 import {
   BedDouble,
@@ -62,80 +68,65 @@ export const EXPLORE_KIND_FILTERS = [
  *   마커와 칩이 같은 그림이다).
  * - `ariaLabel`(선택): 보이는 라벨보다 자세한 접근 이름. '역'은 "역(기차·지하철)", '휴게소'는 "휴게소(고속도로)"로 무엇이
  *   드는지 알린다 — 보이는 라벨을 앞에 그대로 두어 음성 명령("역 누르기")도 맞는다(WCAG 2.5.3).
- * - 모바일이 채택할 때 `@pinvi/domain`으로 옮긴다.
  */
-export const EXPLORE_CATEGORY_GROUPS = [
-  {
-    code: '01000000',
-    categories: [{ code: '01000000', prefix: '01' }],
-    label: '관광지',
+const CATEGORY_PRESENTATION = {
+  관광지: {
     icon: Landmark,
     paletteKey: '관광명소',
     color: CATEGORY_MARKER['관광명소']!.color,
   },
-  {
-    code: '02010000',
-    categories: [{ code: '02010000', prefix: '0201' }],
-    label: '음식점',
+  음식점: {
     icon: UtensilsCrossed,
     paletteKey: '음식점',
     color: CATEGORY_MARKER['음식점']!.color,
   },
-  {
-    code: '02020000',
-    categories: [{ code: '02020000', prefix: '0202' }],
-    label: '카페',
+  카페: {
     icon: Coffee,
     paletteKey: '카페',
     color: CATEGORY_MARKER['카페']!.color,
   },
-  {
-    code: '03000000',
-    categories: [{ code: '03000000', prefix: '03' }],
-    label: '숙박',
+  숙박: {
     icon: BedDouble,
     paletteKey: '숙박',
     color: CATEGORY_MARKER['숙박']!.color,
   },
-  {
-    code: '06030300',
-    categories: [
-      { code: '06030300', prefix: '060303' },
-      { code: '06030200', prefix: '060302' },
-    ],
-    label: '역',
+  역: {
     ariaLabel: '역(기차·지하철)',
     icon: TrainFront,
     paletteKey: null,
     color: 'P-10',
   },
-  {
-    code: '06050000',
-    categories: [{ code: '06050000', prefix: '0605' }],
-    label: '공항',
+  공항: {
     icon: Plane,
     paletteKey: null,
     color: 'P-10',
   },
-  {
-    code: '06040100',
-    categories: [{ code: '06040100', prefix: '060401' }],
-    label: '휴게소',
+  휴게소: {
     ariaLabel: '휴게소(고속도로)',
     icon: Hamburger,
     paletteKey: null,
     color: 'P-06',
   },
-] as const satisfies ReadonlyArray<{
-  code: string;
-  categories: ReadonlyArray<{ code: string; prefix: string }>;
-  label: string;
-  ariaLabel?: string;
-  icon: LucideIcon;
-  /** `CATEGORY_MARKER` 키. 없으면(null) `color`는 Map이 그 마커에 주는 색이다. */
-  paletteKey: string | null;
-  color: string;
-}>;
+} as const satisfies Record<
+  (typeof EXPLORE_CATEGORIES)[number]['label'],
+  {
+    ariaLabel?: string;
+    icon: LucideIcon;
+    paletteKey: string | null;
+    color: string;
+  }
+>;
+
+function category(code: (typeof EXPLORE_CATEGORIES)[number]['codes'][number]) {
+  return { code, prefix: code.replace(/(?:00)+$/, '') };
+}
+
+export const EXPLORE_CATEGORY_GROUPS = EXPLORE_CATEGORIES.map(({ label, codes }) => ({
+  code: codes[0],
+  categories: [category(codes[0]), ...codes.slice(1).map(category)] as const,
+  label,
+  ...CATEGORY_PRESENTATION[label],
+}));
 
 /** 분류 칩의 키(대표 코드) — 상태 G의 원소. */
 export type ExploreCategoryGroup = (typeof EXPLORE_CATEGORY_GROUPS)[number]['code'];
@@ -261,11 +252,9 @@ export function isCategoryGroupIncluded(state: ExploreFilterState): boolean {
  */
 export function exploreFilterQuery(state: ExploreFilterState): ExploreFilterQuery {
   const kinds = EXPLORE_KIND_FILTERS.map((f) => f.kind).filter((kind) => state.kinds.has(kind));
-  const categoryGroups = isCategoryGroupIncluded(state)
-    ? []
-    : EXPLORE_CATEGORY_GROUPS.filter((g) => state.groups.has(g.code)).flatMap((g) =>
-        g.categories.map((c) => c.code),
-      );
+  const categoryGroups = exploreCategoryCodes(isCategoryGroupIncluded(state), ({ codes }) =>
+    state.groups.has(codes[0]),
+  );
   return {
     kinds: kinds.length === EXPLORE_KIND_FILTERS.length ? [] : kinds,
     categoryGroups,

@@ -541,3 +541,24 @@ async def test_bad_single_resolution_cannot_poison_batch_cache(
         assert [r.method for r in seen] == ["GET", "POST"]
     finally:
         await client.aclose()
+
+
+@pytest.mark.parametrize("invalid", ["가", "\x00", "\x7f", "\x01", " "])
+async def test_bad_header_rejected_before_request_slot(
+    invalid: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from unittest.mock import AsyncMock
+
+    async with httpx.AsyncClient(base_url="http://weather.test") as http:
+        client = KorTravelWeatherDetailClient(
+            http, service_token=f"synthetic-prefix{invalid}suffix"
+        )
+        acquire = AsyncMock(side_effect=AssertionError("unexpected slot"))
+        monkeypatch.setattr(client._slots, "acquire", acquire)
+        assert client._headers is None
+        with pytest.raises(KorTravelWeatherDetailUnavailable) as caught:
+            await client.resolve_batch([(37.5, 127.0)], radius_m=20000)
+        assert caught.value.code == "UPSTREAM_AUTH"
+        assert "synthetic-prefix" not in str(caught.value)
+        assert not client._pending
+        acquire.assert_not_called()

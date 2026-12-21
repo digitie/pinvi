@@ -9,6 +9,7 @@ from datetime import date, datetime, time, timedelta
 from datetime import date as _Date
 from typing import Any, Final, Literal
 
+from kortravelcommon.feature.markers import WEATHER_LOCATION, WeatherFeatureFields
 from pydantic import (
     AwareDatetime,
     BaseModel,
@@ -161,7 +162,7 @@ class MapWeatherObservation(_MapModel):
 
 
 class MapWeatherLocation(_MapModel):
-    #: Map만 싣는다(weather 상세 표면에는 없다 — `MapWeatherSource.feature_id`와 같다).
+    #: Weather 영역 마커에는 있고, 단일 지점 상세에는 없다.
     feature_id: str | None = None
     location_id: str
     name: str
@@ -283,8 +284,21 @@ class MapWeatherBatch(_MapModel):
     missing: list[MapWeatherBatchMissing]
 
 
+class WeatherServiceMarker(MapWeatherLocation):
+    """마커 전용 계약. 구 Weather가 공통 필드 전체를 생략한 경우만 허용한다."""
+
+    @model_validator(mode="before")
+    @classmethod
+    def validate_projection(cls, raw: Any) -> Any:
+        if isinstance(raw, dict) and not WeatherFeatureFields.model_fields.keys().isdisjoint(raw):
+            location_id = raw.get("location_id")
+            if not isinstance(location_id, str) or not WEATHER_LOCATION.matches(location_id, raw):
+                raise ValueError("Weather 마커의 지점과 공통 장소 정보가 일치하지 않습니다.")
+        return raw
+
+
 class MapWeatherLocationList(_MapModel):
-    items: list[MapWeatherLocation]
+    items: list[WeatherServiceMarker]
     truncated: bool
     freshness: MapWeatherFreshness
     current_freshness: MapWeatherFreshness | None = None

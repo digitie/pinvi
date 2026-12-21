@@ -1196,6 +1196,7 @@ resolve가 `no_data`로 답한 부분(어느 위치에도 값이 없다)은 확�
 
 | weather 응답 | client | PinVi 상세 라우트 |
 | --- | --- | --- |
+| 앞뒤 공백 제거 후 전송 불가한 헤더 문자(출력 가능한 ASCII `!`부터 `~`까지 외) | 전송·슬롯·회로 진입 전 `UPSTREAM_AUTH` | 여행 조회는 유지하고 해당 날씨만 `unavailable`, 활성 마커 조회는 503 |
 | 401·403 | `UPSTREAM_AUTH`, **60초 기억**(그동안 부르지 않고 같은 오류) | 503, `Retry-After` = 남은 초 |
 | 404 `Not Found`(운영 weather token 미설정·옛 weather)·problem 본문 없는 404 | `UPSTREAM_DISABLED`, 60초 기억 | 503, `Retry-After` = 남은 초 |
 | `/resolve` 404(반경 안 위치 없음) | 다음 반경, 끝까지 없으면 확인된 없음 | 빈 카드(200) |

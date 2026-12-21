@@ -14,7 +14,7 @@ from app.clients.kor_travel_weather_detail import (
 )
 from app.schemas.feature import BBox
 from app.services.weather_map_markers import build_weather_markers_in_bounds
-from tests import weather_map_fixtures as fx
+from tests import weather_detail_fixtures as fx
 
 pytestmark = pytest.mark.asyncio
 
@@ -37,18 +37,20 @@ def _client(handler: Any) -> tuple[KorTravelWeatherDetailClient, list[httpx.Requ
 
 
 async def test_markers_use_bbox_with_include_current() -> None:
-    body = fx.list_body(
+    body = fx.marker_body(
         [
-            fx.location(
+            fx.service_marker(
                 observations=[
                     fx.observation("T1H", 12.5, unit="deg_c"),
                     fx.observation("RN1", 1.5, unit="mm"),
                 ]
             ),
             # 관측 부분을 못 읽은 위치 — 온도가 없으니 빠진다.
-            fx.location(fx.LOC_AIR, include_observations=True),
+            fx.service_marker(fx.LOC_AIR),
             # 좌표 없는 위치는 지도에 놓을 수 없다.
-            fx.location(fx.LOC_EXT, lon=None, lat=None, observations=[fx.observation("T1H", 3)]),
+            fx.service_marker(
+                fx.LOC_EXT, lon=None, lat=None, observations=[fx.observation("T1H", 3)]
+            ),
         ]
     )
     client, seen = _client(lambda r: httpx.Response(200, json=body))
@@ -92,7 +94,7 @@ async def test_weather_failure_propagates_for_the_route_to_503() -> None:
 
 
 async def test_empty_observations_without_timestamp_are_not_an_outage() -> None:
-    data = fx.list_body([fx.location(include_observations=True)])
+    data = fx.marker_body([fx.service_marker()])
     data["data"]["current_freshness"] = None
     client, _ = _client(lambda r: httpx.Response(200, json=data))
     assert (
@@ -102,3 +104,31 @@ async def test_empty_observations_without_timestamp_are_not_an_outage() -> None:
     data["data"]["items"][0]["observations"] = [fx.observation("T1H", 5)]
     with pytest.raises(KorTravelWeatherDetailUnavailable):
         await build_weather_markers_in_bounds(bbox=_SEOUL, zoom=10, limit=10, weather_client=client)
+
+
+async def test_legacy_marker_without_projection_keeps_location_id() -> None:
+    row = fx.service_marker(observations=[fx.observation("T1H", 2)])
+    for key in ("feature_id", "kind", "category", "marker_icon", "marker_color"):
+        del row[key]
+    client, _ = _client(lambda r: httpx.Response(200, json=fx.marker_body([row])))
+    markers = await build_weather_markers_in_bounds(
+        bbox=_SEOUL, zoom=10, limit=10, weather_client=client
+    )
+    assert [marker.location_id for marker in markers] == [fx.LOC_KMA]
+
+
+@pytest.mark.parametrize("key", ["feature_id", "kind", "category", "marker_icon", "marker_color"])
+@pytest.mark.parametrize("mode", ["omitted", "null", "wrong"])
+async def test_reject_partial_or_inconsistent_projection(key: str, mode: str) -> None:
+    row = fx.service_marker(observations=[fx.observation("T1H", 2)])
+    if mode == "omitted":
+        del row[key]
+    elif mode == "null":
+        row[key] = None
+    else:
+        row[key] = fx.service_marker(fx.LOC_EXT)["feature_id"] if key == "feature_id" else "wrong"
+    body = fx.marker_body([fx.service_marker(fx.LOC_AIR), row])
+    client, _ = _client(lambda r: httpx.Response(200, json=body))
+    with pytest.raises(KorTravelWeatherDetailUnavailable) as err:
+        await build_weather_markers_in_bounds(bbox=_SEOUL, zoom=10, limit=10, weather_client=client)
+    assert err.value.code == "UPSTREAM_CONTRACT"

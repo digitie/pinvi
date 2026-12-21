@@ -7,12 +7,18 @@ import uuid
 from collections.abc import Iterator
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
+from unittest.mock import AsyncMock
 
 import httpx
 import pytest
+from pydantic import SecretStr
 from sqlalchemy import select
 
-from app.clients.kor_travel_weather_detail import get_optional_kor_travel_weather_detail_client
+from app.clients.kor_travel_weather_detail import (
+    create_kor_travel_weather_detail_client,
+    get_optional_kor_travel_weather_detail_client,
+)
+from app.core.config import Settings, settings
 from app.main import app
 from app.models.poi import TripDayPoi
 from app.models.trip import Trip
@@ -53,14 +59,18 @@ def _install(status: int = 200) -> list[httpx.Request]:
 
 
 async def _seed(
-    session_factory: Any, owner_id: str, *, pois: list[tuple[str | None, bool]]
+    session_factory: Any,
+    owner_id: str,
+    *,
+    pois: list[tuple[str | None, bool]],
+    day: date = date(2026, 11, 20),
 ) -> tuple[uuid.UUID, list[uuid.UUID]]:
     """1일차에 `(feature_id, 좌표 있음)` 장소들을 둔다."""
     trip_id = uuid.uuid4()
     owner = uuid.UUID(owner_id)
     async with session_factory() as db:
         db.add(Trip(trip_id=trip_id, owner_user_id=owner, title="날씨 새로고침"))
-        db.add(TripDay(trip_id=trip_id, day_index=1, date=date(2026, 11, 20)))
+        db.add(TripDay(trip_id=trip_id, day_index=1, date=day))
         await db.flush()
         rows = [
             TripDayPoi(
@@ -230,3 +240,48 @@ async def test_conflicting_feature_coordinates_share_cooldown_with_each_single_r
         assert retry.json()["data"]["cooldown"] == 1
     assert len(seen) == 1
     assert await _link(session_factory, feature) is None
+
+
+@pytest.mark.parametrize("invalid", ["가", "\x00", "\x7f"], ids=["unicode", "nul", "del"])
+async def test_invalid_weather_header_isolated_from_trip(
+    client: Any,
+    session_factory: Any,
+    verified_user: tuple[str, str],
+    auth_cookies: Any,
+    invalid: str,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    owner, _ = verified_user
+    trip_id, _ = await _seed(
+        session_factory, owner, pois=[(None, True)], day=datetime.now(detail.KST).date()
+    )
+    config = Settings(
+        _env_file=None,
+        pinvi_environment="test",
+        pinvi_kor_travel_weather_base_url="http://weather.test",
+        pinvi_kor_travel_weather_service_token=SecretStr(
+            f"synthetic-weather-prefix{invalid}suffix"
+        ),
+    )
+    weather = create_kor_travel_weather_detail_client(config)
+    assert weather is not None
+    send = AsyncMock(side_effect=AssertionError("unexpected weather request"))
+    monkeypatch.setattr(weather._http, "send", send)
+    monkeypatch.setattr(settings, "pinvi_kor_travel_weather_map_markers_enabled", True)
+    app.dependency_overrides[get_optional_kor_travel_weather_detail_client] = lambda: weather
+    try:
+        trip = await client.get(f"/trips/{trip_id}", cookies=auth_cookies(owner))
+        markers = await client.get(
+            "/weather/markers-in-bounds?bbox=126.9,37.4,127.1,37.6&zoom=10",
+            cookies=auth_cookies(owner),
+        )
+    finally:
+        await weather.aclose()
+    send.assert_not_called()
+    assert "synthetic-weather-prefix" not in trip.text + markers.text + caplog.text
+    assert markers.status_code == 503
+    assert trip.status_code == 200
+    [day] = trip.json()["data"]["days"]
+    assert day["weather_cards"] == {}
+    assert list(day["weather_by_feature_id"].values()) == [{"state": "unavailable"}]
