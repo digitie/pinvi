@@ -12,6 +12,7 @@ from functools import lru_cache
 from typing import Final, cast
 
 from fastapi import HTTPException, Request
+from kortravelcommon.pool_status import read_pool_status
 from kortravelcommon.prometheus_http import HttpObservation, instrument_http, metric_route
 from kortravelcommon.prometheus_multiprocess import SingleFlightRegistry, SingleFlightTimeout
 from prometheus_client import (
@@ -133,21 +134,23 @@ def _db_pool_snapshot() -> dict[str, float]:
         from app.db import session as db_session
 
         pool = db_session.engine.sync_engine.pool
-        return {
-            "size": _pool_value(pool, "size"),
-            "checked_in": _pool_value(pool, "checkedin"),
-            "checked_out": _pool_value(pool, "checkedout"),
-            "overflow": _pool_value(pool, "overflow"),
-        }
     except Exception:
-        return {"size": 0.0, "checked_in": 0.0, "checked_out": 0.0, "overflow": 0.0}
+        pool = None
+
+    status = read_pool_status(pool)
+    return {
+        "size": _pool_count(status.size),
+        "checked_in": _pool_count(status.checkedin),
+        "checked_out": _pool_count(status.checkedout),
+        "overflow": _pool_count(status.overflow),
+    }
 
 
-def _pool_value(pool: object, attr: str) -> float:
-    value = getattr(pool, attr, None)
-    if not callable(value):
+def _pool_count(value: int | None) -> float:
+    """관측 불가 항목만 0으로 갱신한다. 초기 풀의 음수 overflow는 원값을 쓴다."""
+    if value is None:
         return 0.0
     try:
-        return float(value())
-    except Exception:
+        return float(value)
+    except OverflowError:
         return 0.0
