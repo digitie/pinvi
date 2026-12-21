@@ -1,9 +1,5 @@
 import { useShelters } from '../../lib/mobility';
-import {
-  Card as ShelterCard,
-  Body as ShelterLine,
-  Subheading as ShelterName,
-} from '../../components/ui';
+import { SearchResults, ShelterDetail } from '../../components/MobilitySearch';
 import { paletteHex as shelterColor } from '@pinvi/domain';
 import { ExploreSelection, useExplorePlaces } from '../../components/ExplorePlaces';
 import type { RefObject } from 'react';
@@ -87,6 +83,8 @@ export default function MapScreen() {
   );
   // 선택은 id로 들고 항목은 지금 결과에서 다시 찾는다 — 레이어를 끄거나 결과에서 빠지면 카드도 닫힌다.
   const [selectedTransportId, setSelectedTransportId] = useState<string | null>(null);
+  const [searching, setSearching] = useState(false);
+  if (searching && !transport.visible) setSearching(false);
   const selectedTransport: TransportItem | null =
     selectedTransportId != null ? transport.itemForMarker(selectedTransportId) : null;
 
@@ -207,7 +205,8 @@ export default function MapScreen() {
               const id = (marker as { id?: unknown }).id;
 
               if (typeof id === 'string') {
-                shelters.select(id);
+                setSearching(false);
+                shelters.select(id.startsWith('shelters:') ? id : null);
                 places.press(id, mapRef.current);
                 setSelectedTransportId(transport.itemForMarker(id) ? id : null);
               }
@@ -225,6 +224,12 @@ export default function MapScreen() {
             <TransportChips
               state={transport}
               shelters={shelters}
+              onMobilitySearch={() => {
+                places.closeFeature();
+                shelters.select(null);
+                setSelectedTransportId(null);
+                setSearching(true);
+              }}
               places={{
                 ...places,
                 setSelected: (values) => {
@@ -238,25 +243,43 @@ export default function MapScreen() {
 
         {/* 오버레이 컨트롤 */}
         <View className="absolute bottom-5 left-5 right-5 max-h-[90%] gap-2">
-          <ShelterOverlay shelters={shelters} />
-          <ExploreSelection places={places} />
-          {selectedTransport ? (
+          {searching ? (
+            <SearchResults onClose={() => setSearching(false)} />
+          ) : shelters.detail ? (
+            <ShelterDetail
+              key={shelters.detail.id}
+              item={shelters.detail}
+              onClose={() => shelters.select(null)}
+            />
+          ) : selectedTransport ? (
             <TransportItemCard
               item={selectedTransport}
               state={transport}
               key={selectedTransportId ?? ''}
               onClose={() => setSelectedTransportId(null)}
             />
+          ) : places.feature ? (
+            <ExploreSelection places={places} />
+          ) : shelters.status ? (
+            <Card>
+              {shelters.error ? (
+                <Button label={shelters.status} onPress={shelters.reload} />
+              ) : (
+                <Muted>{shelters.status}</Muted>
+              )}
+            </Card>
           ) : null}
-          <MapLocationControls
-            error={error}
-            outOfServiceArea={autoCenter.outOfServiceArea}
-            resolved={autoCenter.resolved}
-            consentStatus={consent.status}
-            loading={loading}
-            granting={granting}
-            onMyLocation={onMyLocation}
-          />
+          {!searching && !shelters.detail ? (
+            <MapLocationControls
+              error={error}
+              outOfServiceArea={autoCenter.outOfServiceArea}
+              resolved={autoCenter.resolved}
+              consentStatus={consent.status}
+              loading={loading}
+              granting={granting}
+              onMyLocation={onMyLocation}
+            />
+          ) : null}
         </View>
       </View>
     </SafeAreaView>
@@ -439,29 +462,4 @@ function exploreMarkers(
         ]
       : []),
   ];
-}
-
-function ShelterOverlay({ shelters }: { shelters: ReturnType<typeof useShelters> }) {
-  return (
-    <>
-      {shelters.status ? (
-        <ShelterCard>
-          {shelters.error ? (
-            <Button label={shelters.status} onPress={shelters.reload} />
-          ) : (
-            <Muted>{shelters.status}</Muted>
-          )}
-        </ShelterCard>
-      ) : null}
-      {shelters.selected ? (
-        <ShelterCard>
-          <ShelterName>{shelters.selected.name}</ShelterName>
-          {shelters.details.map((line) => (
-            <ShelterLine key={line}>{line}</ShelterLine>
-          ))}
-          <Button label="닫기" onPress={() => shelters.select(null)} />
-        </ShelterCard>
-      ) : null}
-    </>
-  );
 }

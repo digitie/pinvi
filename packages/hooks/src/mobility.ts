@@ -340,13 +340,6 @@ export function useShelters(apiClient: ApiClient, visible: boolean, bbox: string
       setEnabled(!active);
     },
     detail: selected && page ? describe(selected, page) : null,
-    details: selected
-      ? [
-          selected.road_address || selected.lot_address,
-          ...shelterFacts(selected),
-          page && '수집 ' + stamp(page.collected_at),
-        ].filter(Boolean)
-      : [],
   };
 }
 export type Shelters = ReturnType<typeof useShelters>;
