@@ -50,8 +50,8 @@ from app.schemas.public import (
 )
 
 _SNAPSHOT = Path(__file__).resolve().parent.parent / "contract" / "kor-travel-map-openapi-user.json"
-_UPSTREAM_COMMIT = "fe0ee693152203eeb2e2fed8cdb868bb46bcfc48"
-_SNAPSHOT_SHA256 = "590d5b21306edc643de5c04dac347881f8ab19596ce27546fc59250df3c1f163"
+_UPSTREAM_COMMIT = "d2e269f3e13b37d306bff9ac3eb52669a7f8d942"
+_SNAPSHOT_SHA256 = "381c85f6e68d24423b02d35342d5d436f3d6daecd1e86a8dc4988969bacc9551"
 
 # service profile 스냅샷 — byte-핀·재추출 절차는 cache-target 계약 테스트
 # (`test_kor_travel_map_cache_target_contract.py`)가 소유하고 본 파일은 읽기만 한다.

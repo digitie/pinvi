@@ -24,9 +24,9 @@ from app.core.feature_alias_contract import (
 )
 
 _GOLDEN = Path(__file__).resolve().parent.parent / "contract" / "feature-alias-map-v1-golden.json"
-# Map 0083 PR(#950) merge SHA 핀 — contract-pin-consistency workflow가 이 핀
+# Map 서비스와 같은 SHA 핀 — contract-pin-consistency workflow가 이 핀
 # 커밋 원본과 vendored bytes를 대조하고, contract-staleness가 main 드리프트를 감시한다.
-_UPSTREAM_MAP_COMMIT = "2a8642bde10ef0cd384001fb72b1a3fc9fb5ae81"
+_UPSTREAM_MAP_COMMIT = "d2e269f3e13b37d306bff9ac3eb52669a7f8d942"
 _GOLDEN_SHA256 = "dc0a659500549061a98a2390bf8e225a122ec1639cc99d7a18b18a2f1c4984bc"
 
 
