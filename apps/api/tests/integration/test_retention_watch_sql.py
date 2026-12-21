@@ -7,7 +7,6 @@ ETL `pinvi.etl.sql.retention`의 SQL을 마이그레이션된 schema에서 돌�
 from __future__ import annotations
 
 import importlib
-import json
 import sys
 import uuid
 from datetime import UTC, date, datetime, timedelta
@@ -283,15 +282,9 @@ async def test_pending_approval_alarm_and_auto_revocation_notice(session_factory
         assert notice["reason"] == "app_changed"
 
         # 같은 영수증의 알림은 한 번만 outbox에 들어간다(asset 재실행·다음 날 실행).
+        conn = await db.connection()
         for _ in range(2):
-            await db.execute(
-                sql.RETENTION_NOTICE_INSERT_SQL,
-                {
-                    "category": "retention_approval_revoked",
-                    "payload": json.dumps(notice, ensure_ascii=False),
-                    "run_id": notice["retention_run_id"],
-                },
-            )
+            await sql.enqueue_retention_notices(conn, (notice,))
         await db.commit()
         outbox = (
             await db.execute(

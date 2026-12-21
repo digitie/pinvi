@@ -2,7 +2,14 @@
 
 from __future__ import annotations
 
+from typing import Any
+
+from kortravelcommon.ops.outbox import OutboxMessage, enqueue
 from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncConnection
+
+from pinvi.etl.ops_calllog import LEDGER
+from pinvi.etl.retention_watch import NOTICE_CATEGORY
 
 # deleted_users intentionally matches both 'pending_delete' and 'deleted' (kept
 # equivalent to the API copy `admin_etl._PII_RETENTION_SUMMARY_SQL`). A soft-deleted
@@ -222,16 +229,20 @@ SCHEDULED_RETENTION_AUTO_REVOCATIONS_SQL = text(
     """
 )
 
-# 정보성 알림을 시스템 Telegram outbox(`ops_console.ops_outbox`, 수신자 admin)에 영수증마다 한 번만 넣는다 —
-# common `enqueue`와 같은 한 문장이고 중복 방지는 `dedupe_key`(분류:영수증)다. 끝난 행이 보존(90일)으로 지워지면
-# 중복 방지도 끝나지만 자동 무효화 조회 창은 7일이다.
-RETENTION_NOTICE_INSERT_SQL = text(
-    """
-    INSERT INTO ops_console.ops_outbox (channel, recipient, category, dedupe_key, payload)
-    VALUES (
-      'telegram', 'admin', CAST(:category AS text),
-      CAST(:category AS text) || ':' || CAST(:run_id AS text), CAST(:payload AS jsonb)
-    )
-    ON CONFLICT (channel, dedupe_key) WHERE dedupe_key IS NOT NULL DO NOTHING
-    """
-)
+
+async def enqueue_retention_notices(
+    conn: AsyncConnection, notices: tuple[dict[str, Any], ...]
+) -> None:
+    """영수증마다 한 번만 적재한다. 조회 창 7일 동안 중복 방지 행(90일)이 유지된다."""
+    for notice in notices:
+        await enqueue(
+            conn,
+            LEDGER,
+            OutboxMessage(
+                channel="telegram",
+                recipient="admin",
+                category=NOTICE_CATEGORY,
+                dedupe_key=f"{NOTICE_CATEGORY}:{notice['retention_run_id']}",
+                payload=notice,
+            ),
+        )

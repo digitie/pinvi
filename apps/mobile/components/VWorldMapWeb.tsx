@@ -110,6 +110,7 @@ export function WebVWorldMap({
                 selected={marker.selected}
                 compact={marker.compact}
                 ordinal={marker.ordinal}
+                labelColor={marker.labelColor}
                 icon={marker.icon}
                 weather={marker.weather}
               />

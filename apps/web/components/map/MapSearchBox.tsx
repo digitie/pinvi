@@ -3,11 +3,12 @@
 import { isAbortError } from '@/lib/abort';
 import { apiClient } from '@/lib/api';
 import { searchResultCategory } from '@/lib/searchResultCategory';
+import { useImeSearch } from '@kor-travel/ui/use-ime-search';
 import { ApiError, geoApi } from '@pinvi/api-client';
 import { routeSummaryLine } from '@pinvi/domain';
 import type { PlaceSearchResult } from '@pinvi/schemas';
 import { Bookmark, ExternalLink, Loader2, MapPin, Search, X } from 'lucide-react';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 export interface MapSearchBoxProps {
   onSelect: (result: PlaceSearchResult) => void;
@@ -49,7 +50,7 @@ const VARIANT_LOOK: Record<
   card: {
     form: 'flex items-center gap-1.5 rounded-sm border border-hairline bg-canvas px-2 shadow-card',
     icon: 'h-4 w-4 shrink-0 text-muted',
-    input: 'min-h-11 w-full min-w-0 bg-transparent text-sm text-ink outline-hidden',
+    input: 'min-h-11 w-full min-w-0 bg-transparent text-base text-ink outline-hidden',
     error: 'mt-1 rounded-sm bg-error-bg px-2 py-1 text-xs text-error-text',
     list: 'mt-1 max-h-64 overflow-auto rounded-sm border border-hairline bg-canvas shadow-card',
   },
@@ -114,7 +115,10 @@ export function MapSearchBox({
   const floating = variant === 'floating';
   const look = VARIANT_LOOK[variant];
   const inputRef = useRef<HTMLInputElement | null>(null);
-  const [query, setQuery] = useState('');
+  const [resetKey, setResetKey] = useState(0);
+  const composing = useRef(false);
+  const restoreInput = useRef(false);
+  const edit = useRef(0);
   const [results, setResults] = useState<PlaceSearchResult[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -149,46 +153,54 @@ export function MapSearchBox({
     }
   }, []);
 
-  // 검색어가 바뀌면 이전 결과를 즉시 지워 새 debounce 구간에서 다른 장소를 고르지 않게 한다.
-  // 결과/에러/로딩을 렌더 중에
-  // 리셋한다(react-hooks/set-state-in-effect: effect 안 동기 setState 금지 — 공식
-  // "Adjusting state when a prop changes" 패턴). 디바운스 타이머 예약과 abort는 side effect라
-  // 아래 effect에 그대로 둔다.
-  const term = query.trim();
-  const [prevTerm, setPrevTerm] = useState(term);
-  if (term !== prevTerm) {
-    setPrevTerm(term);
+  const invalidate = () => {
+    searchAbort.current?.abort();
+    searchAbort.current = null;
     setResults([]);
     setError(null);
     setLoading(false);
-  }
+  };
+  const search = () => {
+    const term = inputRef.current?.value.trim() ?? '';
+    if (term.length >= MIN_CHARS) void runSearch(term);
+  };
+  const { inputKey, inputProps, cancel } = useImeSearch({
+    value: '',
+    resetKey,
+    delayMs: DEBOUNCE_MS,
+    // 이전 요청을 즉시 폐기하므로 A→B→A도 새 검색이다. 중복 판정은 편집 번호로 한다.
+    normalize: () => String(edit.current),
+    onDraftChange: () => {
+      edit.current += 1;
+      invalidate();
+    },
+    onCommit: search,
+  });
 
-  // 디바운스 자동완성(F3) — 2자 이상 입력 시 250ms 뒤 검색. 입력마다 재요청/직전 요청은 취소.
-  // 트림 값이 아니라 원본 `query`를 dep으로 둬야 공백만 바뀌어도 디바운스가 그대로 재시작된다
-  // (기존 동작 유지).
-  useEffect(() => {
-    if (term.length < MIN_CHARS) {
-      searchAbort.current?.abort();
-      return;
-    }
-    const timer = setTimeout(() => void runSearch(term), DEBOUNCE_MS);
-    return () => {
-      clearTimeout(timer);
-      searchAbort.current?.abort();
-    };
-  }, [query, term, runSearch]);
+  useEffect(() => () => searchAbort.current?.abort(), []);
+  useLayoutEffect(() => {
+    if (restoreInput.current) inputRef.current?.focus();
+    restoreInput.current = false;
+  }, [resetKey]);
+
+  const reset = (focus: boolean) => {
+    cancel();
+    composing.current = false;
+    restoreInput.current = focus;
+    invalidate();
+    setResetKey((key) => key + 1);
+  };
 
   const submit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const term = query.trim();
-    // Enter는 디바운스를 건너뛰고 즉시 검색.
-    if (term.length >= MIN_CHARS) void runSearch(term);
+    if (composing.current) return;
+    cancel();
+    search();
   };
 
   const handlePick = (result: PlaceSearchResult) => {
     onSelect(result);
-    setResults([]);
-    setQuery('');
+    reset(false);
   };
 
   return (
@@ -204,8 +216,16 @@ export function MapSearchBox({
         <Search className={look.icon} aria-hidden="true" />
         <input
           ref={inputRef}
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
+          key={inputKey}
+          {...inputProps}
+          onCompositionStart={() => {
+            composing.current = true;
+            inputProps.onCompositionStart();
+          }}
+          onCompositionEnd={(event) => {
+            composing.current = false;
+            inputProps.onCompositionEnd(event);
+          }}
           placeholder="장소·주소 검색"
           aria-label="장소·주소 검색"
           enterKeyHint={floating ? 'search' : undefined}
@@ -214,11 +234,8 @@ export function MapSearchBox({
         <SearchTrailingSlot
           loading={loading}
           floating={floating}
-          canClear={query !== ''}
-          onClear={() => {
-            setQuery('');
-            inputRef.current?.focus();
-          }}
+          canClear={inputProps.value !== ''}
+          onClear={() => reset(true)}
         />
       </form>
       {error && (

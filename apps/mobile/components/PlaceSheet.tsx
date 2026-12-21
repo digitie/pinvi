@@ -3,6 +3,7 @@ import { PlaceTransport } from './TransportInsights';
 import { useMemo, useState, type ReactNode } from 'react';
 import { Linking, Modal, Pressable, ScrollView, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
+import { useReducedMotion } from 'react-native-reanimated';
 import { useMinuteNow } from '@pinvi/hooks';
 import {
   activeAlerts,
@@ -60,6 +61,7 @@ export interface PlaceSheetProps {
  */
 export function PlaceSheet({ tripId, poi, coord, canEdit, onClose }: PlaceSheetProps) {
   const router = useRouter();
+  const reducedMotion = useReducedMotion();
   const name = poi.title ?? '장소';
   const [openSection, setOpenSection] = useState<SectionKey | null>(null);
   // 좌표를 모르는 장소는 날씨를 묻지 않는다(목록 배지와 같은 공유 캐시).
@@ -110,7 +112,7 @@ export function PlaceSheet({ tripId, poi, coord, canEdit, onClose }: PlaceSheetP
   };
 
   return (
-    <Modal visible transparent animationType="slide" onRequestClose={onClose}>
+    <Modal visible transparent animationType={reducedMotion ? 'none' : 'slide'} onRequestClose={onClose}>
       <View className="flex-1 justify-end">
         <Pressable
           accessibilityRole="button"

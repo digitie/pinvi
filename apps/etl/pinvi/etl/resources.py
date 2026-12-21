@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import re
 from typing import Any, cast
 
 import httpx
-from dagster import ConfigurableResource
+from dagster import ConfigurableResource, InitResourceContext
+from pydantic import PrivateAttr
 from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
 
 from pinvi.etl.ops_calllog import (
@@ -21,8 +23,18 @@ class PinviDatabaseResource(ConfigurableResource[Any]):
 
     dsn: str
     pool_size: int = 1
+    _run_id: str | None = PrivateAttr(default=None)
+
+    def setup_for_execution(self, context: InitResourceContext) -> None:
+        self._run_id = context.run_id
 
     def create_engine(self) -> AsyncEngine:
+        server_settings = {"statement_timeout": "60000", "lock_timeout": "5000"}
+        run_id = self._run_id
+        if isinstance(run_id, str) and re.fullmatch(
+            r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}", run_id
+        ):
+            server_settings["application_name"] = f"dagster-run:{run_id[:8]}"
         return create_async_engine(
             self.dsn,
             pool_size=self.pool_size,
@@ -32,7 +44,7 @@ class PinviDatabaseResource(ConfigurableResource[Any]):
             connect_args={
                 "timeout": 10,
                 "command_timeout": 60,
-                "server_settings": {"statement_timeout": "60000", "lock_timeout": "5000"},
+                "server_settings": server_settings,
             },
         )
 

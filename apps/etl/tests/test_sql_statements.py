@@ -23,7 +23,6 @@ from pinvi.etl.sql.retention import (
     LOCATION_LOG_ARCHIVE_PURPOSE_SQL,
     LOCATION_LOG_ARCHIVE_SUMMARY_SQL,
     PII_RETENTION_SUMMARY_SQL,
-    RETENTION_NOTICE_INSERT_SQL,
     SCHEDULED_RETENTION_AUTO_REVOCATIONS_SQL,
     SCHEDULED_RETENTION_STATE_SQL,
 )
@@ -43,16 +42,11 @@ def test_etl_raw_sql_statements_import_and_compile_for_postgresql() -> None:
         LATEST_SCHEDULED_RETENTION_SQL,
         SCHEDULED_RETENTION_STATE_SQL,
         SCHEDULED_RETENTION_AUTO_REVOCATIONS_SQL,
-        RETENTION_NOTICE_INSERT_SQL,
     ]
 
     compiled = [str(statement.compile(dialect=dialect)) for statement in statements]
 
-    # 시스템 Telegram 알림 적재는 common outbox 표(`ops_console.ops_outbox`, API migration 0116)다.
-    assert all("app." in sql or "ops_console.ops_outbox" in sql for sql in compiled)
-    notice = str(RETENTION_NOTICE_INSERT_SQL.compile(dialect=dialect))
-    assert "INSERT INTO ops_console.ops_outbox" in notice
-    assert "ON CONFLICT (channel, dedupe_key)" in notice
+    assert all("app." in sql for sql in compiled)
     assert any("app.users" in sql for sql in compiled)
     assert any("app.location_access_log" in sql for sql in compiled)
 

@@ -18,6 +18,7 @@ export interface MapPinWeather {
  */
 export function MapPin({
   ordinal,
+  labelColor,
   color,
   label,
   selected,
@@ -26,6 +27,7 @@ export function MapPin({
   weather,
 }: {
   ordinal?: number;
+  labelColor?: string;
   color: string;
   label?: string;
   selected?: boolean;
@@ -48,7 +50,12 @@ export function MapPin({
       }}
     >
       {ordinal ? (
-        <Text numberOfLines={1} adjustsFontSizeToFit className="text-sm font-pinvi-bold text-white">
+        <Text
+          numberOfLines={1}
+          adjustsFontSizeToFit
+          className="text-sm font-pinvi-bold"
+          style={{ color: labelColor ?? '#ffffff' }}
+        >
           {ordinal}
         </Text>
       ) : icon && !compact ? (

@@ -214,6 +214,7 @@ function TripMapCanvas({
           id: tripPoiMarkerId(p.poiId),
           coordinate: [p.lon, p.lat] as [number, number],
           color: p.color,
+          labelColor: p.labelColor,
           ordinal: ordinals?.get(p.poiId),
           label: p.title,
           icon: p.icon,

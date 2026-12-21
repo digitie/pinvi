@@ -9,15 +9,15 @@ worker가 전송하게 하고, Sentry가 구성돼 있으면 함께 통지한다
 from __future__ import annotations
 
 import asyncio
-import json
 import os
 from datetime import UTC, datetime
 from typing import Any
 
 from dagster import DefaultSensorStatus, RunFailureSensorContext, run_failure_sensor
-from sqlalchemy import text
+from kortravelcommon.ops.outbox import OutboxMessage, enqueue
 from sqlalchemy.ext.asyncio import create_async_engine
 
+from pinvi.etl.ops_calllog import LEDGER
 from pinvi.etl.schedules import (
     kasi_special_days_job,
     pinvi_location_log_archive_job,
@@ -43,16 +43,6 @@ OUTBOX_CATEGORY = "etl_run_failure"
 # 대상 job은 15분·하루 주기라 2분 늦은 관리자 통지로 충분하다.
 RUN_FAILURE_SENSOR_INTERVAL_SECONDS = 120
 _MAX_ERROR_CLASS_LEN = 200
-
-# common `kortravelcommon.ops.outbox.enqueue`와 같은 한 문장(채널·수신자·dedupe 충돌 무시). 같은 run의 실패 통지는
-# 한 번만 들어간다(sensor 재평가·재시작).
-_INSERT_OUTBOX_SQL = text(
-    """
-    INSERT INTO ops_console.ops_outbox (channel, recipient, category, dedupe_key, payload)
-    VALUES ('telegram', 'admin', :category, :dedupe_key, CAST(:payload AS jsonb))
-    ON CONFLICT (channel, dedupe_key) WHERE dedupe_key IS NOT NULL DO NOTHING
-    """
-)
 
 
 def build_run_failure_payload(
@@ -107,13 +97,16 @@ async def _insert_outbox(dsn: str, payload: dict[str, Any]) -> None:
     )
     try:
         async with engine.begin() as conn:
-            await conn.execute(
-                _INSERT_OUTBOX_SQL,
-                {
-                    "category": OUTBOX_CATEGORY,
-                    "dedupe_key": f"{OUTBOX_CATEGORY}:{payload['run_id']}",
-                    "payload": json.dumps(payload),
-                },
+            await enqueue(
+                conn,
+                LEDGER,
+                OutboxMessage(
+                    channel="telegram",
+                    recipient="admin",
+                    category=OUTBOX_CATEGORY,
+                    dedupe_key=f"{OUTBOX_CATEGORY}:{payload['run_id']}",
+                    payload=payload,
+                ),
             )
     finally:
         await engine.dispose()

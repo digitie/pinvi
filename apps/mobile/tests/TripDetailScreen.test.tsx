@@ -46,6 +46,9 @@ vi.mock('../components/VWorldMap', () => ({
   },
 }));
 
+// 기기에서 읽는 모션 감소 설정을 활성화한 상태로 장소 시트를 연다.
+vi.mock('react-native-reanimated', () => ({ useReducedMotion: () => true }));
+
 const auth = vi.hoisted(() => ({ userId: 'user-owner' as string | null }));
 vi.mock('../lib/auth', () => ({
   useAuth: () => ({ user: auth.userId ? { user_id: auth.userId } : null }),
@@ -380,7 +383,7 @@ describe('모바일 여행 상세 지도', () => {
     await screen.findByTestId('vworld-map');
     fireEvent.click(screen.getByRole('button', { name: 'Day 2' }));
     expect(markers().filter((m) => m.id.startsWith('poi:'))).toMatchObject([
-      { id: 'poi:poi-c', ordinal: 1 },
+      { id: 'poi:poi-c', ordinal: 1, color: '#43A047', labelColor: '#000000' },
     ]);
     fireEvent.click(screen.getAllByRole('button', { name: '전체' }).at(-1)!);
     expect(markers().filter((m) => m.id.startsWith('poi:'))).toHaveLength(3);
