@@ -253,7 +253,7 @@ jobs:
   # frontend-static(1.8분)을 기다리지 않게 해 Web 임계 경로를 약 10분에서 약 5분으로 줄인다.
   # 정적 검사가 실패해도 e2e는 끝까지 돈다(실패 PR에서 러너 몇 분을 더 쓰는 대신 정상 PR의 대기를 줄인다).
   e2e:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 25
     strategy:
       fail-fast: false
