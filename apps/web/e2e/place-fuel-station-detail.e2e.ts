@@ -6,9 +6,9 @@ import { expectFoodPicks, menuFood } from './rest-menu-fixture';
  * 주유소 장소 상세 브라우저 회귀(Map #1639 `transport_ref.kind="fuel_station"`) — 통합 검색으로 고른 주유소(PG place,
  * UUID id, 06020000)를 열면 상세 시트(`FeatureDetailCardBody` → `TransportPlaceInsights` → `FuelStationPlaceInsights`)에
  * 교통 레이어 주유소 시트와 같은 유가 본문(상표·유종별 원/L·편의시설)이 붙는다. 값은 카드의
- * `transport_ref.state_feature_id`로 부르는 PinVi `/transport/fuel-stations/{id}`(Map transport 경유)에서 온다.
+ * `transport_ref.state_feature_id`로 부르는 PinVi `/transport/fuel-stations/{id}`(Transport 직결)에서 온다.
  *
- * - 장소 UUID로는 부르지 않는다(Map 상태 id와 다른 이름공간).
+ * - 장소 UUID로는 부르지 않는다(교통 상태 id와 다른 이름공간).
  * - 꺼진 배포(`fuel_station_insights_available=false`)·`transport_ref`가 없는 카드(Map #1639 전)는 예전 카드 그대로이고
  *   주유소 요청이 0건이다.
  * - 404는 칸이 없고 기본 카드가 남는다.

@@ -249,7 +249,7 @@ function FeatureDetailCardBodyView0Part0({
           <PlaceSources card={card} category={featureCategory(card)} />
         </>
       )}
-      {/* 공항 운항·주차, 지하철역 시간표(ADR-086), 고속도로 휴게소 방향별 유가·먹거리(Map transport — 휴게소 칩, 2026-12-02)
+      {/* 공항 운항·주차, 지하철역 시간표(ADR-086), 고속도로 휴게소 방향별 유가·먹거리(Transport — 휴게소 칩, 2026-12-02)
           — 서버 플래그가 false면 칸도 요청도 없다. */}
       <TransportPlaceInsights card={card} testId={testId} />
 

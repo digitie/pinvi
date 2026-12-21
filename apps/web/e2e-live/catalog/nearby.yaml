@@ -56,7 +56,7 @@
   tags: [desktop, nearby]
   preconditions:
     - account: test@test.com (user)
-    - data: Map transport.fuel_stations 적재
+    - data: Transport의 transport.fuel_stations 적재
   data_sources: [transport:gas]
   steps:
     - /map → zoom 10 → '주유소' 클릭
@@ -83,7 +83,7 @@
     - GET /transport/fuel-stations/{id} 200, transport-detail-body 표시, error 없음
     - 제목=마커 제목, 부제 '주유소'
     - transport-fuel-prices에 '…원' 또는 '판매 안 함' 행(없으면 '가격 정보가 없습니다.')
-    - "footer transport-detail-freshness '… 갱신', '출처: 한국석유공사·한국도로공사·한국공항공사(kor-travel-map 경유)'"
+    - "footer transport-detail-freshness '… 갱신', '출처: 한국석유공사·한국도로공사·한국공항공사(kor-travel-transport 경유)'"
     - "'일정에 추가'·'상세보기' 버튼 없음"
   cleanup: []
   automation: scripted
@@ -129,7 +129,7 @@
   tags: [desktop, nearby]
   preconditions:
     - account: test@test.com (user)
-    - data: Map transport.highway_incidents(KREX 활성 사건, 0건일 수 있음)
+    - data: Transport의 transport.highway_incidents(KREX 활성 사건, 0건일 수 있음)
   data_sources: [transport:incident]
   steps:
     - /map → zoom 7 → '교통 돌발'
@@ -596,7 +596,7 @@
   priority: P2
   tags: [desktop, mobile, nearby]
   preconditions:
-    - env: 운영자가 Map transport state(Valkey 12704) 정지 또는 transport_state_* schedule 중단으로 NOT_LOADED/STORE_UNAVAILABLE 유도
+    - env: 격리된 시험 환경에서 Transport 상태 API의 NOT_LOADED/STORE_UNAVAILABLE 응답 준비
   data_sources: [transport:status]
   steps:
     - 장애 유도 후 /map·/trips/{id} 진입 → 칩 켜기 → 상세 열기
@@ -607,7 +607,7 @@
   cleanup:
     - 장애 원복, status 레이어 available 확인
   automation: blocked
-  notes: prod에서 route mock 금지(#618)이고 장애를 자동으로 유도할 권한이 테스트에 없다. 코드 경로는 PinVi `services/transport_layers.py`(3초 기한·레이어별 강등)·web `useTransportLayers.ts` catch 분기. 운영 점검 창에서 수동 실행 권장.
+  notes: prod에서 route mock 금지(#618)이고 장애를 자동으로 유도할 권한이 테스트에 없다. 코드 경로는 PinVi `services/transport_layers.py`(3초 기한·레이어별 강등)·web `useTransportLayers.ts` catch 분기. 운영 서비스나 일정을 중단하지 않고 격리 환경에서만 확인한다.
 
 - id: NEAR-035
   title: 존재하지 않는 transport id → 404 TRANSPORT_FEATURE_NOT_FOUND(4종 경로), 잘못된 id 형식 4xx
@@ -790,7 +790,7 @@
   preconditions:
     - account: test@test.com (user)
     - env: transport export 설정(NEAR-005와 같음). 없으면 상세 응답 fuel_insights_available=false·가격 비교 요청 없음 → skip
-    - data: 서울역 주변 주유소 ≥1, Map 상세에 natural_key(오피넷 uni_id)
+    - data: 서울역 주변 주유소 ≥1, Transport 상세에 natural_key(오피넷 uni_id)
   data_sources: [transport:gas]
   steps:
     - NEAR-004처럼 주유소 상세 열기 → GET /transport/fuel-stations/opinet/{uni_id}/price-distribution 응답 대기(최대 40초 — 식은 cache)

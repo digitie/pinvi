@@ -60,7 +60,7 @@ export type TransportDetailTarget = {
 
 type Fetched = {
   results: TransportLayerResult[];
-  /** 응답을 받은 시각 — 신선도는 Map `age_seconds` + 이후 경과로 센다(ADR-076). */
+  /** 응답을 받은 시각 — 신선도는 Transport `age_seconds` + 이후 경과로 센다(ADR-076). */
   receivedAt: number;
 };
 

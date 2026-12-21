@@ -3,9 +3,9 @@ import { BBoxSchema } from './feature';
 import { Iso8601Schema } from './common';
 
 /**
- * 지도 transport 레이어 — Map `/v1/service/transport/*` 투영 (ADR-076).
+ * 지도 transport 레이어 — Transport `/v1/service/transport/*` 투영 (ADR-076).
  *
- * feature가 아니다. `feature_id`는 Map `make_feature_id` 값이라 POI·feature 상세가 쓰는 Map PG
+ * feature가 아니다. `feature_id`는 기존 `make_feature_id` 값이라 POI·feature 상세가 쓰는 Map PG
  * feature UUID와 다른 이름공간이다 — `featureApi`·POI 추가로 흘려보내지 않는다(ADR-076 D7).
  */
 export const TransportLayerSchema = z.enum([

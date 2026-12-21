@@ -15,7 +15,7 @@ const CALLABLE_IATA = /^[A-Za-z]{3}$/;
 
 /**
  * 장소 상세 카드의 원천 직결 칸(ADR-086) — 공항이면 운항·주차, 지하철역이면 노선별 시간표, 고속도로 휴게소면 방향별
- * 유가·먹거리·편의시설(Map transport 경유, 소유자 결정 2026-12-02), 주유소면 교통 레이어 시트와 같은 유가 칸(Map #1639).
+ * 유가·먹거리·편의시설(Transport 직결, 소유자 결정 2026-12-02), 주유소면 교통 레이어 시트와 같은 유가 칸(Map #1639).
  * 카드의 서버 계산 플래그(`airport_insights_available`·`station_timetable_available`·`rest_area_insights_available`·
  * `fuel_station_insights_available`)가 false면 아무것도 그리지도 요청하지도 않는다 — transport
  * 설정이 없는 배포·옛 서버의 첫 화면은 예전 카드 그대로다.
@@ -32,7 +32,7 @@ export function TransportPlaceInsights({
 
 export function transportInsight(card: FeatureDetailCard, testId: string) {
   if (card.kind !== 'place') return null;
-  // 휴게소 칸은 Map 휴게소 상태 id(`transport_ref.kind="rest_area"`, Map #1604)로만 연다. 키가 없는 카드는 칸 없이 기본
+  // 휴게소 칸은 휴게소 상태 id(`transport_ref.kind="rest_area"`, Map #1604)로만 연다. 키가 없는 카드는 칸 없이 기본
   // 카드 그대로다 — 이름·좌표로 찾는 폴백은 걷었다(T-REST-AREA-REF ②, 엉뚱한 휴게소를 고르지 않는다).
   if (card.facility_type === 'rest_area' || !card.transport_ref) return null;
   const ref = card.transport_ref;
@@ -51,7 +51,7 @@ export function transportInsight(card: FeatureDetailCard, testId: string) {
       : null;
   }
   if (ref.kind === 'fuel_station') {
-    // 주유소도 Map 주유소 상태 id(`transport_ref.kind="fuel_station"`, Map #1639)로만 연다 — PG place id(UUID)로는 부르지 않는다.
+    // 주유소도 주유소 상태 id(`transport_ref.kind="fuel_station"`, Map #1639)로만 연다 — PG place id(UUID)로는 부르지 않는다.
     return card.fuel_station_insights_available === true
       ? {
           title: '주유 가격',

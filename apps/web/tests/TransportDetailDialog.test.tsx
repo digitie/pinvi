@@ -133,6 +133,7 @@ describe('TransportDetailDialog', () => {
     expect(source).toHaveTextContent('휘발유 제공기관 공시');
     expect(screen.getByTestId('transport-detail-freshness')).toHaveTextContent('10분 전 갱신');
     expect(screen.getByTestId('transport-detail-freshness')).toHaveTextContent('오래된 정보');
+    expect(screen.getByText(/한국공항공사.*kor-travel-transport 경유/)).toBeInTheDocument();
     expect(detail).toHaveBeenCalledWith('fuel_station', 'f_fuel', expect.anything());
   });
 
