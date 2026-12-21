@@ -141,7 +141,10 @@ test('Admin 파일 화면에서 정책 저장, 검색, 다운로드, 삭제를 �
   );
 
   await page.goto('/admin/files');
-  await expect(page.getByRole('heading', { name: '파일' })).toBeVisible();
+  await expect(
+    page.getByRole('heading', { name: '시스템 - 파일 관리', level: 1, exact: true }),
+  ).toBeVisible();
+  await expect(page.getByRole('heading', { name: '첨부 파일', level: 2, exact: true })).toBeVisible();
   await expect(page.getByText('receipt.jpg')).toBeVisible();
   await expect(page.getByText('u***@example.com')).toBeVisible();
 
