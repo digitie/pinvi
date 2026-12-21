@@ -415,3 +415,51 @@ def test_token_must_differ_from_other_service_credentials() -> None:
         )
     with pytest.raises(ValidationError):
         _settings(pinvi_kor_travel_weather_service_token=SecretStr("has space"))
+
+
+async def test_resolve_batch_order_duplicates_and_shared_cache() -> None:
+    a, b = (37.5, 127.0), (35.0, 128.0)
+    client, seen = _client(_ok({"data": {"items": [fx.resolve_body()["data"], None]}}))
+    results = await client.resolve_batch([a, b, a], radius_m=20000)
+    assert results[0] == results[2] and results[1] is None
+    assert await client.resolve(lat=a[0], lon=a[1], radius_m=20000) == results[0]
+    with pytest.raises(KorTravelWeatherDetailNotFound):
+        await client.resolve(lat=b[0], lon=b[1], radius_m=20000)
+    assert len(seen) == 1 and seen[0].url.path == _RESOLVE + "/batch"
+    assert seen[0].headers[SERVICE_TOKEN_HEADER] == fx.TOKEN
+    assert json.loads(seen[0].content) == {
+        "coordinates": [{"lat": lat, "lon": lon} for lat, lon in (a, b)],
+        "radius_m": 20000,
+    }
+
+
+async def test_short_response_is_not_absence() -> None:
+    client, _ = _client(_ok({"data": {"items": []}}))
+    with pytest.raises(KorTravelWeatherDetailUnavailable, match="길이"):
+        await client.resolve_batch([(37.0, 127.0)], radius_m=20000)
+
+
+async def test_parallel_reads_survive_first_caller_cancellation() -> None:
+    started, release = asyncio.Event(), asyncio.Event()
+    calls = 0
+
+    async def handle(request: httpx.Request) -> httpx.Response:
+        nonlocal calls
+        calls += 1
+        started.set()
+        await release.wait()
+        return httpx.Response(200, json=fx.batch_body([]))
+
+    http = httpx.AsyncClient(base_url="http://weather.test", transport=httpx.MockTransport(handle))
+    client = KorTravelWeatherDetailClient(http, service_token=fx.TOKEN)
+    a = asyncio.create_task(client.batch(["a"]))
+    await asyncio.wait_for(started.wait(), timeout=2)
+    b = asyncio.create_task(client.batch(["a"]))
+    await asyncio.sleep(0)
+    a.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await a
+    release.set()
+    assert await b == fx.batch_body([])["data"]
+    assert calls == 1
+    await client.aclose()

@@ -26,6 +26,7 @@ weather OpenAPI와 대조한다.
 from __future__ import annotations
 
 import asyncio
+import json as json_codec
 import logging
 import math
 import time
@@ -224,9 +225,14 @@ class KorTravelWeatherDetailClient:
         self._resolve_cache: OrderedDict[
             tuple[float, float, float], tuple[float, ResolvedSources | None]
         ] = OrderedDict()
+        self._pending: dict[str, asyncio.Task[httpx.Response]] = {}
         self._latched: tuple[float, str] | None = None
 
     async def aclose(self) -> None:
+        tasks = list(self._pending.values())
+        for task in tasks:
+            task.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
         await self._http.aclose()
 
     # ── 전송 ──────────────────────────────────────────────────────────────────────────────
@@ -238,6 +244,29 @@ class KorTravelWeatherDetailClient:
         *,
         params: Mapping[str, str | float] | None = None,
         json: Mapping[str, Any] | None = None,
+    ) -> httpx.Response:
+        # 같은 요청의 진행 중인 읽기만 공유한다. 한 화면의 취소가 다른 화면의 대기를 끊지 않는다.
+        key = json_codec.dumps([method, path, params, json], sort_keys=True)
+        task = self._pending.get(key)
+        if task is None:
+            task = asyncio.create_task(self._request(method, path, params=params, json=json))
+            self._pending[key] = task
+
+            def done(finished: asyncio.Task[httpx.Response]) -> None:
+                self._pending.pop(key, None)
+                if not finished.cancelled():
+                    finished.exception()
+
+            task.add_done_callback(done)
+        return await asyncio.shield(task)
+
+    async def _request(
+        self,
+        method: Literal["GET", "POST"],
+        path: str,
+        *,
+        params: Mapping[str, str | float] | None,
+        json: Mapping[str, Any] | None,
     ) -> httpx.Response:
         try:
             await asyncio.wait_for(self._slots.acquire(), timeout=self._slot_wait_seconds)
@@ -399,7 +428,7 @@ class KorTravelWeatherDetailClient:
             raise ValueError(f"lon은 {LON_RANGE} 범위여야 합니다: {lon}")
         if radius_m is not None and not 0 < radius_m <= MAX_RADIUS_M:
             raise ValueError(f"radius_m은 0 초과 {MAX_RADIUS_M} 이하여야 합니다: {radius_m}")
-        key = (round(lat, 6), round(lon, 6), float(radius_m or 0.0))
+        key = (lat, lon, float(radius_m or 0.0))
         hit = self._resolve_cache_get(key)
         if hit is not None:
             found, resolved = hit
@@ -421,12 +450,62 @@ class KorTravelWeatherDetailClient:
             self._resolve_cache_put(key, resolved)
         return resolved
 
+    async def resolve_batch(
+        self, coords: Sequence[tuple[float, float]], *, radius_m: float
+    ) -> list[ResolvedSources | None]:
+        """입력 순서대로 반환한다. 반경 내 위치가 없는 좌표만 None이다."""
+        if not 1 <= len(coords) <= MAX_BATCH_IDS or not 0 < radius_m <= MAX_RADIUS_M:
+            raise ValueError("weather 좌표 수 또는 반경이 범위를 벗어났습니다.")
+        found: dict[tuple[float, float], ResolvedSources | None] = {}
+        pending = []
+        for lat, lon in dict.fromkeys(coords):
+            if not (LAT_RANGE[0] <= lat <= LAT_RANGE[1] and LON_RANGE[0] <= lon <= LON_RANGE[1]):
+                raise ValueError("weather 좌표 범위를 벗어났습니다.")
+            hit = self._resolve_cache_get((lat, lon, radius_m))
+            if hit is None:
+                pending.append((lat, lon))
+            else:
+                found[lat, lon] = hit[1]
+        if pending:
+            resp = await self._send(
+                "POST",
+                _RESOLVE_PATH + "/batch",
+                json={
+                    "coordinates": [{"lat": lat, "lon": lon} for lat, lon in pending],
+                    "radius_m": radius_m,
+                },
+            )
+            items = self._data_or_latch(resp, kind="resolve_batch").get("items")
+            if (
+                not isinstance(items, list)
+                or len(items) != len(pending)
+                or not all(x is None or isinstance(x, dict) for x in items)
+            ):
+                raise _contract("weather 좌표 일괄 응답의 길이나 형식이 다릅니다.")
+            parsed = [parse_resolved(x) if x is not None else None for x in items]
+            for coord, result in zip(pending, parsed, strict=True):
+                found[coord] = result
+                if result is None or not result.degraded:
+                    self._resolve_cache_put((*coord, radius_m), result)
+        return [found[c] for c in coords]
+
+    async def markers(
+        self, *, bbox: tuple[float, float, float, float], limit: int
+    ) -> dict[str, Any]:
+        """국내 화면 영역의 최신 관측을 받는다."""
+        resp = await self._send(
+            "GET",
+            "/v1/service/weather/markers",
+            params={"bbox": ",".join(map(str, bbox)), "limit": limit},
+        )
+        return self._data_or_latch(resp, kind="markers")
+
     def forget_resolve(self, *, lat: float, lon: float) -> None:
         """그 좌표의 resolve 캐시(반경 전부)를 지운다 — 고른 위치가 배치에서 `missing`(세대가 바뀌었다)일 때 호출자가 부른다.
 
         지우지 않으면 지난 세대의 선택을 캐시 수명(10분) 동안 계속 묻는다.
         """
-        target = (round(lat, 6), round(lon, 6))
+        target = (lat, lon)
         for key in [k for k in self._resolve_cache if (k[0], k[1]) == target]:
             del self._resolve_cache[key]
 
