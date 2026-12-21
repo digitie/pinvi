@@ -6,7 +6,7 @@ import { expectFoodPicks, menuFood } from './rest-menu-fixture';
  * 고속도로 휴게소 장소 상세 브라우저 회귀(소유자 결정 2026-12-02) — 지도 '휴게소' 분류 칩으로 고른 휴게소 장소를 열면
  * 상세 시트(`FeatureDetailCardBody` → `TransportPlaceInsights` → `RestAreaPlaceInsights`)에 방향별 주유소 유가(휘발유·
  * 경유·LPG, 관측 시각, 늦은 갱신 안내), 편의시설, 먹거리 요약이 붙는다. 값은 카드의 `transport_ref.state_feature_id`
- * (Map #1604)로 부르는 PinVi `/transport/rest-areas/{id}`(Map transport 경유)에서 온다.
+ * (Map #1604)로 부르는 PinVi `/transport/rest-areas/{id}`(Transport 직결)에서 온다.
  *
  * - 응답은 목록 모양이다(Map ADR-136 — 양방향 휴게소는 방향마다 주유소 한 곳). 서버가 옛 단일 객체도 목록으로 편다.
  * - 꺼진 배포(`rest_area_insights_available=false`)·`transport_ref`가 없는 카드는 예전 카드 그대로이고 휴게소 요청이 0건이다

@@ -1,7 +1,7 @@
-"""Map `/v1/service/transport/*` 응답 fixture (ADR-076).
+"""Transport `/v1/service/transport/*` 응답 fixture (ADR-076).
 
-모든 fixture는 vendored `contract/kor-travel-map-openapi-service.json`의 응답 schema에 맞는다 —
-`tests/unit/test_kor_travel_map_transport_contract.py`가 매번 대조한다(낡은 대역이 계약 파손을 가리지
+모든 fixture는 vendored `contract/transport-state-v1.json`의 응답 schema에 맞는다 —
+`tests/unit/test_kor_travel_transport_state_contract.py`가 매번 대조한다(낡은 대역이 계약 파손을 가리지
 않게). 단위·통합 테스트가 함께 쓴다.
 """
 
@@ -192,10 +192,10 @@ RESPONSE_SCHEMAS: dict[str, str] = {
     "detail:rest-areas": "RestAreaDetailResponse",
     "detail:highway-incidents": "HighwayIncidentDetailResponse",
     "detail:airports": "AirportDetailResponse",
-    "history:available": "FuelStationPriceHistoryResponse",
-    "history:unavailable": "FuelStationPriceHistoryResponse",
+    "history:available": "ServiceStationPriceHistoryResponse",
+    "history:unavailable": "ServiceStationPriceHistoryResponse",
     "status": "TransportStatusResponse",
-    "problem:not_loaded": "ProblemDetail",
+    "problem:not_loaded": "ProblemDetails",
 }
 
 
@@ -327,6 +327,7 @@ def status_body(*, fuel_loaded: bool = False) -> dict[str, Any]:
         "transport.fuel_stations",
         "transport.rest_areas",
         "transport.rest_area_fuel_prices",
+        "transport.rest_area_food",
         "transport.highway_incidents",
         "transport.airports",
     ):
@@ -344,12 +345,12 @@ def status_body(*, fuel_loaded: bool = False) -> dict[str, Any]:
 
 def problem_body(status: int, code: str) -> dict[str, Any]:
     return {
-        "type": f"https://kor-travel-map/errors/{code.lower()}",
+        "type": "about:blank",
         "title": code,
         "status": status,
         "detail": code,
         "code": code,
-        "request_id": "req-1",
+        "instance": "/v1/service/transport/status",
     }
 
 

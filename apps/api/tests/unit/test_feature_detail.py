@@ -421,14 +421,14 @@ _REST_AREA_REF = {
 
 
 @pytest.mark.parametrize(
-    ("overrides", "map_transport_enabled", "expected"),
+    ("overrides", "state_enabled", "expected"),
     [
         # Map #1604 transport_ref가 있으면 켠다(상태 id로 바로 부른다) — 좌표와 무관하다.
         ({"transport_ref": _REST_AREA_REF}, True, True),
         ({"transport_ref": _REST_AREA_REF, "lon": None, "lat": None}, True, True),
         # T-REST-AREA-REF ②: 키가 없으면 이름·좌표가 있어도 칸이 없다(이름 매칭 폴백 없음 — 기본 카드만).
         ({}, True, False),
-        # Map transport를 부를 수 없는 배포(플래그 꺼짐 또는 service token 없는 client) — 칸도 요청도 없다.
+        # Transport를 부를 수 없는 배포(플래그 꺼짐 또는 service token 없는 client) — 칸도 요청도 없다.
         ({}, False, False),
         ({"transport_ref": _REST_AREA_REF}, False, False),
         # 고속도로 휴게소가 아닌 장소(음식점).
@@ -438,20 +438,21 @@ _REST_AREA_REF = {
     ],
 )
 def test_rest_area_availability(
-    overrides: dict[str, Any], map_transport_enabled: bool, expected: bool
+    overrides: dict[str, Any], state_enabled: bool, expected: bool
 ) -> None:
     from app.schemas.feature import PlaceDetailCard
     from app.services.feature_detail import apply_transport_availability
 
     card = build_detail_card(_rest_area_dto(**overrides))
     assert isinstance(card, PlaceDetailCard)
-    # transport 직결 설정(exports)과는 무관하다 — 휴게소 값은 Map에서 읽는다(ADR-086 기본 화면 값).
     apply_transport_availability(
         card,
-        exports_enabled=False,
-        map_transport_enabled=map_transport_enabled,
+        exports_enabled=True,
+        state_enabled=state_enabled,
     )
     assert card.rest_area_insights_available is expected
+    apply_transport_availability(card, exports_enabled=False, state_enabled=True)
+    assert card.rest_area_insights_available is False
     assert card.airport_insights_available is False
 
 
@@ -493,14 +494,14 @@ _FUEL_STATION_REF = {
 
 
 @pytest.mark.parametrize(
-    ("overrides", "map_transport_enabled", "expected"),
+    ("overrides", "state_enabled", "expected"),
     [
         # 검색·PG 장소 카드로 연 주유소 — Map 주유소 상태 id로 유가 칸을 켠다(좌표와 무관).
         ({"transport_ref": _FUEL_STATION_REF}, True, True),
         ({"transport_ref": _FUEL_STATION_REF, "lon": None, "lat": None}, True, True),
         # 키가 없으면(Map #1639 전 배포) 칸이 없다 — PG place id(UUID)로는 부르지 않는다.
         ({}, True, False),
-        # Map transport를 부를 수 없는 배포(플래그 꺼짐 또는 service token 없는 client).
+        # Transport를 부를 수 없는 배포(플래그 꺼짐 또는 service token 없는 client).
         ({"transport_ref": _FUEL_STATION_REF}, False, False),
         # 주유소가 아닌 장소에 주유소 키가 붙어 와도 켜지 않는다.
         ({"category": "02010000", "transport_ref": _FUEL_STATION_REF}, True, False),
@@ -511,20 +512,21 @@ _FUEL_STATION_REF = {
     ],
 )
 def test_fuel_station_availability(
-    overrides: dict[str, Any], map_transport_enabled: bool, expected: bool
+    overrides: dict[str, Any], state_enabled: bool, expected: bool
 ) -> None:
     from app.schemas.feature import PlaceDetailCard
     from app.services.feature_detail import apply_transport_availability
 
     card = build_detail_card(_fuel_station_dto(**overrides))
     assert isinstance(card, PlaceDetailCard)
-    # transport 직결 설정(exports)과는 무관하다 — 유가 칸의 값은 Map에서 읽는다(ADR-086 기본 화면 값).
     apply_transport_availability(
         card,
-        exports_enabled=False,
-        map_transport_enabled=map_transport_enabled,
+        exports_enabled=True,
+        state_enabled=state_enabled,
     )
     assert card.fuel_station_insights_available is expected
+    apply_transport_availability(card, exports_enabled=False, state_enabled=True)
+    assert card.fuel_station_insights_available is False
     assert card.rest_area_insights_available is False
     assert card.airport_insights_available is False
 
@@ -552,7 +554,7 @@ def test_fuel_station_transport_ref_bad_keys_are_dropped(bad_ref: dict[str, Any]
     card = build_detail_card(_fuel_station_dto(transport_ref=bad_ref))
     assert isinstance(card, PlaceDetailCard)
     assert card.transport_ref is None
-    apply_transport_availability(card, exports_enabled=True, map_transport_enabled=True)
+    apply_transport_availability(card, exports_enabled=True, state_enabled=True)
     assert card.fuel_station_insights_available is False
 
 

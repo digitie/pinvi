@@ -240,7 +240,7 @@ jobs:
 
           assert Path(config.__file__).is_relative_to("/tmp/pinvi-api-wheel-verify")
           assert config.KOR_TRAVEL_MAP_SERVICE_OPENAPI_SHA256 == (
-              "829a06b4e263bc9111907e130a4dd5fcab369f4bff4a56f814f470d0b677a73b"
+              "4b975ac9983e0f36ddb6bf720f2d5206542b51272a4c5a33a84bbed119187863"
           )
           assert config.KOR_TRAVEL_MAP_CACHE_TARGET_CAPABILITY_GENERATION == 7
           assert config.KOR_TRAVEL_MAP_C6C_CANCEL_PROBE_CAPABILITY_GENERATION == 2
@@ -353,7 +353,7 @@ jobs:
           assert artifact.is_file()
           payload = json.loads(artifact.read_text(encoding="utf-8"))
           assert hashlib.sha256(artifact.read_bytes()).hexdigest() == (
-              "ff3789f8d6f187a48ba4845b7a09f0dd71fce68a20eee85fbbc77fbfa9e36e03"
+              "deaa8218226b46fe9a265a56a054595bce7c266d58db03f6c9e21a647f7df72f"
           )
           assert payload == {
               "capabilities": {

@@ -12,6 +12,7 @@ import math
 import re
 from typing import Any, Protocol
 
+from kortravelcommon.feature.category import PlaceCategoryCode
 from pydantic import TypeAdapter, ValidationError
 
 from app.clients.kor_travel_transport import is_general_rail_key
@@ -231,36 +232,33 @@ _IATA_RE = re.compile(r"^[A-Za-z]{3}$")
 
 
 #: Map 카탈로그 고속도로 휴게소(한국도로공사) — Map `krex.REST_AREA_CATEGORY`. transport 휴게소 상태가 있는 분류는 이것뿐이다.
-REST_AREA_CATEGORY = "06040101"
+REST_AREA_CATEGORY = PlaceCategoryCode.TRANSPORT_REST_AREA_HIGHWAY_EX.value
 
 
 def apply_transport_availability(
     card: FeatureDetailCard,
     *,
     exports_enabled: bool,
-    map_transport_enabled: bool = False,
+    state_enabled: bool = False,
 ) -> None:
     """원천 직결 상세(ADR-086)를 부를 수 있는지 카드에 적는다 — 웹은 false면 그 칸을 그리지도 부르지도 않는다.
 
     공항: transport 설정 + 영문 3자 IATA. 역: transport 설정 + 시간표를 부를 수 있는 노선(일반철도·KTX 아님)이 하나 이상.
-    휴게소: Map transport를 부를 수 있고(`map_transport_enabled` — 플래그 **와** service token 있는 Map client) 고속도로
-    휴게소 분류이며, `transport_ref.kind="rest_area"`(Map 상태 id)가 있음 — 없으면 칸이 없다(이름 매칭 폴백은
-    T-REST-AREA-REF ②로 걷었다). 유가·편의시설은 ADR-086의 "기본 화면 값"이라 Map에서 읽는다(transport 직결 설정과 무관).
-    주유소: 휴게소와 같은 조건 — Map transport를 부를 수 있고 주유소 분류이며 `transport_ref.kind="fuel_station"`(Map
-    주유소 상태 id, Map #1639)이 있음. 가격 비교·추이(transport 직결)는 그 칸이 부르는 상세 응답의 `fuel_insights_available`이
-    따로 정한다.
+    휴게소와 주유소는 일반 장소에 연결된 기존 상태 식별자를 Transport에 그대로 전달한다.
+    이름이나 좌표를 보고 다른 시설로 추정하지 않는다.
     """
     if not isinstance(card, PlaceDetailCard):
         return
+    state_enabled = state_enabled and exports_enabled
     ref = card.transport_ref
     card.rest_area_insights_available = (
-        map_transport_enabled
+        state_enabled
         and card.category == REST_AREA_CATEGORY
         and card.facility_type != "rest_area"
         and isinstance(ref, RestAreaTransportRef)
     )
     card.fuel_station_insights_available = (
-        map_transport_enabled
+        state_enabled
         and card.category == FUEL_STATION_CATEGORY
         and isinstance(ref, FuelStationTransportRef)
     )

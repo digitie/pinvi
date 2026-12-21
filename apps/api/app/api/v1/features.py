@@ -940,11 +940,7 @@ async def get_feature_detail_card(
         apply_transport_availability(
             card,
             exports_enabled=transport_exports is not None,
-            # Map transport 표면을 실제로 부를 수 있어야 한다 — 플래그만이 아니라 service token 있는 client(transport 라우터가
-            # 같은 조건으로 UPSTREAM_AUTH를 낸다). 공항이 transport client 존재로 가르는 것과 같다.
-            map_transport_enabled=(
-                settings.pinvi_kor_travel_map_transport_enabled and client.has_service_token
-            ),
+            state_enabled=settings.pinvi_kor_travel_map_transport_enabled,
         )
         # 완료 순서가 달라도 category 신호는 앞에 두고 provider 저하는 요청 순서로 고정한다.
         order: dict[str, int] = {provider: index for index, provider in enumerate(requested)}

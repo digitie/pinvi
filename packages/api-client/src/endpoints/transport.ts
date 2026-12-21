@@ -14,7 +14,7 @@ import {
 import type { FuelProductCode, MobilityDataset, TransportLayer } from '@pinvi/schemas';
 import type { ApiClient } from '../client';
 
-/** layer → PinVi 상세 경로 segment(Map과 같은 복수 kebab). */
+/** layer → PinVi 상세 경로 segment(Transport와 같은 복수 kebab). */
 export const TRANSPORT_LAYER_PATH: Record<TransportLayer, string> = {
   fuel_station: 'fuel-stations',
   rest_area: 'rest-areas',
@@ -35,9 +35,9 @@ const FUEL_DISTRIBUTION_TIMEOUT_MS = 35_000;
 const AIRPORT_TIMEOUT_MS = 35_000;
 
 /**
- * 지도 transport 레이어 — Map REST 경유(ADR-076, `docs/api/transport.md`).
+ * 지도 transport 레이어 — Pinvi 서버가 Transport에서 조회(ADR-076, `docs/api/transport.md`).
  *
- * `status`·`markersInBounds`는 Map 장애에도 200이고 레이어별 `status`로 강등된다. 상세·가격 추이는
+ * `status`·`markersInBounds`는 Transport 장애에도 200이고 레이어별 `status`로 강등된다. 상세·가격 추이는
  * 404 `TRANSPORT_FEATURE_NOT_FOUND`·503 `TRANSPORT_UNAVAILABLE`/`TRANSPORT_DISABLED`를 던진다.
  */
 export const transportApi = (client: ApiClient) => ({
@@ -83,7 +83,7 @@ export const transportApi = (client: ApiClient) => ({
 
   /**
    * 여행 장소들에서 레이어별 반경(주유소 10 km·교통 돌발 20 km — 서버 정책) 안의 항목. 가까운 순.
-   * `points`가 비면 서버가 Map을 부르지 않고 빈 `ok`를 준다.
+   * `points`가 비면 서버가 Transport를 부르지 않고 빈 `ok`를 준다.
    */
   markersNear: (
     params: { points: ReadonlyArray<{ lon: number; lat: number }>; layers: TransportLayer[]; limit?: number },

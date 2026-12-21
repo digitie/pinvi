@@ -1,13 +1,12 @@
-"""`/transport/*` — 지도 transport 레이어(주유소·휴게소·고속도로 돌발·공항), Map REST 경유 (ADR-076).
+"""`/transport/*` — 지도 transport 레이어(주유소·휴게소·고속도로 돌발·공항), Transport 직결 (ADR-076).
 
-PinVi는 transport 데이터를 kor-travel-map `/v1/service/transport/*`로만 읽는다(Map ADR-114 결정 5). 설계
-정본은 `docs/execplan/map-transport-integration.md`, 엔드포인트 계약은 `docs/api/transport.md`.
+교통 상태는 Transport `/v1/service/transport/*`로만 읽는다. 엔드포인트 계약은 `docs/api/transport.md`.
 
-- `/transport/status`·`/transport/markers-in-bounds`는 **5xx를 내지 않는다** — Map 장애·적재 전은 레이어별
+- `/transport/status`·`/transport/markers-in-bounds`는 **5xx를 내지 않는다** — Transport 장애·적재 전은 레이어별
   상태로 강등한다(지도·여행 화면 보호).
 - 상세·가격 추이는 사용자가 연 대화상자의 요청이라 404 `TRANSPORT_FEATURE_NOT_FOUND`·503
   `TRANSPORT_UNAVAILABLE`/`TRANSPORT_DISABLED`를 그대로 낸다.
-- `PINVI_KOR_TRAVEL_MAP_TRANSPORT_ENABLED`가 꺼져 있으면(기본) Map을 부르지 않는다.
+- `PINVI_KOR_TRAVEL_MAP_TRANSPORT_ENABLED`가 꺼져 있으면(기본) Transport를 부르지 않는다.
 - 예외(ADR-086): 주유소 상세의 가격 등급·지역 비교·30일 이력(`/fuel-stations/opinet/{station_id}/…`), 공항 상세의
   오늘 출도착·주차(`/airports/iata/{iata}/…`), 지하철역 시간표(`/rail-stations/timetable`)는 kor-travel-transport
   service export를 서버가 직접 부른다. 설정이 없으면 404 `TRANSPORT_EXPORT_DISABLED`.
@@ -21,15 +20,9 @@ import re
 from typing import Annotated, Any, NoReturn
 
 from fastapi import APIRouter, HTTPException, Path, Query, status
+from kortravelcommon.feature import GeoPoint
 from pydantic import ValidationError
 
-from app.clients.kor_travel_map import (
-    KorTravelMapClient,
-    KorTravelMapError,
-    KorTravelMapFeatureNotFound,
-    OptionalKorTravelMapHttpClientDep,
-)
-from app.clients.kor_travel_map_transport import KorTravelMapTransportClient
 from app.clients.kor_travel_transport import (
     IDENTITY_KEY_MAX_LENGTH,
     KorTravelTransportClient,
@@ -39,6 +32,7 @@ from app.clients.kor_travel_transport import (
     OptionalKorTravelTransportClientDep,
     is_general_rail_key,
 )
+from app.clients.kor_travel_transport_state import TransportStateClient
 from app.core.bbox import MAX_ZOOM, MIN_ZOOM
 from app.core.config import settings
 from app.core.deps import CurrentUserId
@@ -79,9 +73,9 @@ logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/transport", tags=["transport"])
 
 _DEFAULT_LIMIT = 200
-#: Map `/v1/service/transport/*` `limit` 상한과 같다.
+#: Transport `/v1/service/transport/*` `limit` 상한과 같다.
 _MAX_LIMIT = 500
-#: Map path `feature_id` 패턴(`^[A-Za-z0-9_\-]+$`, 1..128) — Map에 닿기 전에 막는다(경로 주입 차단).
+#: Transport path `feature_id` 패턴(`^[A-Za-z0-9_\-]+$`, 1..128) — Transport에 닿기 전에 막는다(경로 주입 차단).
 _FEATURE_ID_PATTERN = r"^[A-Za-z0-9_\-]+$"
 
 FeatureIdPath = Annotated[str, Path(min_length=1, max_length=128, pattern=_FEATURE_ID_PATTERN)]
@@ -99,16 +93,16 @@ def _unavailable(code: str = "TRANSPORT_UNAVAILABLE") -> HTTPException:
     )
 
 
-def _require_client(client: KorTravelMapClient | None) -> KorTravelMapTransportClient:
+def _require_client(client: KorTravelTransportClient | None) -> TransportStateClient:
     if not settings.pinvi_kor_travel_map_transport_enabled:
         raise _unavailable("TRANSPORT_DISABLED")
     if client is None:
         raise _unavailable()
-    return KorTravelMapTransportClient(client)
+    return TransportStateClient(client)
 
 
-def _raise_for(exc: KorTravelMapError) -> NoReturn:
-    if isinstance(exc, KorTravelMapFeatureNotFound):
+def _raise_for(exc: KorTravelTransportError) -> NoReturn:
+    if isinstance(exc, KorTravelTransportNotFound):
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail={
@@ -173,9 +167,9 @@ def _parse_layers(raw: list[str] | None) -> list[TransportLayer]:
 @router.get("/status", response_model=Envelope[TransportStatusResponse])
 async def transport_status(
     _current_user: CurrentUserId,
-    client: OptionalKorTravelMapHttpClientDep,
+    client: OptionalKorTravelTransportClientDep,
 ) -> Envelope[TransportStatusResponse]:
-    """레이어 컨트롤 표시 여부·레이어별 가용성. 꺼져 있으면 ``enabled=false``(Map 미호출)."""
+    """레이어 컨트롤 표시 여부·레이어별 가용성. 꺼져 있으면 ``enabled=false``(Transport 미호출)."""
     if not settings.pinvi_kor_travel_map_transport_enabled:
         return Envelope.of(TransportStatusResponse(enabled=False))
     if client is None:
@@ -193,7 +187,7 @@ async def transport_status(
     return Envelope.of(
         TransportStatusResponse(
             enabled=True,
-            layers=await transport_layers.layer_status(KorTravelMapTransportClient(client)),
+            layers=await transport_layers.layer_status(TransportStateClient(client)),
         )
     )
 
@@ -201,7 +195,7 @@ async def transport_status(
 @router.get("/markers-in-bounds", response_model=Envelope[TransportMarkersInBoundsResponse])
 async def transport_markers_in_bounds(
     _current_user: CurrentUserId,
-    client: OptionalKorTravelMapHttpClientDep,
+    client: OptionalKorTravelTransportClientDep,
     bbox: Annotated[str, Query(description="lng_min,lat_min,lng_max,lat_max")],
     zoom: Annotated[int, Query(ge=MIN_ZOOM, le=MAX_ZOOM)],
     layers: Annotated[list[str] | None, Query(max_length=8)] = None,
@@ -219,7 +213,7 @@ async def transport_markers_in_bounds(
         ]
     else:
         results = await transport_layers.markers_in_bounds(
-            KorTravelMapTransportClient(client),
+            TransportStateClient(client),
             bbox=bbox_obj.as_tuple(),
             layers=wanted,
             limit=limit,
@@ -251,16 +245,12 @@ def _parse_points(raw: str) -> list[tuple[float, float]]:
             raise invalid
         try:
             lon, lat = (float(v) for v in values)
+            position = GeoPoint(lon=lon, lat=lat)
         except ValueError as exc:
             raise invalid from exc
-        if not (
-            math.isfinite(lon)
-            and math.isfinite(lat)
-            and 124.0 <= lon <= 132.0
-            and 33.0 <= lat <= 43.0
-        ):
+        if not position.in_bounds(west=124, south=33, east=132, north=43):
             raise invalid
-        point = (round(lon, 6), round(lat, 6))
+        point = (round(position.lon, 6), round(position.lat, 6))
         if point not in points:
             points.append(point)
     if len(points) > transport_layers.NEAR_MAX_POINTS:
@@ -288,7 +278,7 @@ def _parse_near_layers(raw: list[str] | None) -> list[TransportLayer]:
 @router.get("/markers-near", response_model=Envelope[TransportMarkersNearResponse])
 async def transport_markers_near(
     _current_user: CurrentUserId,
-    client: OptionalKorTravelMapHttpClientDep,
+    client: OptionalKorTravelTransportClientDep,
     points: Annotated[
         str,
         Query(
@@ -311,7 +301,7 @@ async def transport_markers_near(
         ]
     else:
         results = await transport_layers.markers_near_points(
-            KorTravelMapTransportClient(client),
+            TransportStateClient(client),
             points=parsed_points,
             layers=wanted,
             limit=limit,
@@ -325,29 +315,26 @@ async def transport_markers_near(
 
 
 async def _detail(
-    client: KorTravelMapClient | None, layer: TransportLayer, feature_id: str
+    client: KorTravelTransportClient | None, layer: TransportLayer, feature_id: str
 ) -> Envelope[TransportDetailResponse]:
     resolved = _require_client(client)
     try:
         return Envelope.of(await transport_layers.detail(resolved, layer, feature_id))
-    except KorTravelMapError as exc:
+    except KorTravelTransportError as exc:
         _raise_for(exc)
 
 
 @router.get("/fuel-stations/{feature_id}", response_model=Envelope[TransportDetailResponse])
 async def fuel_station_detail(
     _current_user: CurrentUserId,
-    client: OptionalKorTravelMapHttpClientDep,
-    export_client: OptionalKorTravelTransportClientDep,
+    client: OptionalKorTravelTransportClientDep,
     feature_id: FeatureIdPath,
 ) -> Envelope[TransportDetailResponse]:
     envelope = await _detail(client, "fuel_station", feature_id)
     item = envelope.data.item
     # ADR-086 — 웹이 첫 화면부터 새 시트/예전 시트를 고르게 한다(꺼진 배포에서 탐색 요청·화면 점프 없음).
-    envelope.data.fuel_insights_available = (
-        export_client is not None
-        and isinstance(item, FuelStationItem)
-        and bool(item.natural_key and item.natural_key.strip())
+    envelope.data.fuel_insights_available = isinstance(item, FuelStationItem) and bool(
+        item.natural_key and item.natural_key.strip()
     )
     return envelope
 
@@ -355,7 +342,7 @@ async def fuel_station_detail(
 @router.get("/rest-areas/{feature_id}", response_model=Envelope[TransportDetailResponse])
 async def rest_area_detail(
     _current_user: CurrentUserId,
-    client: OptionalKorTravelMapHttpClientDep,
+    client: OptionalKorTravelTransportClientDep,
     feature_id: FeatureIdPath,
 ) -> Envelope[TransportDetailResponse]:
     return await _detail(client, "rest_area", feature_id)
@@ -364,7 +351,7 @@ async def rest_area_detail(
 @router.get("/highway-incidents/{feature_id}", response_model=Envelope[TransportDetailResponse])
 async def highway_incident_detail(
     _current_user: CurrentUserId,
-    client: OptionalKorTravelMapHttpClientDep,
+    client: OptionalKorTravelTransportClientDep,
     feature_id: FeatureIdPath,
 ) -> Envelope[TransportDetailResponse]:
     return await _detail(client, "highway_incident", feature_id)
@@ -373,7 +360,7 @@ async def highway_incident_detail(
 @router.get("/airports/{feature_id}", response_model=Envelope[TransportDetailResponse])
 async def airport_detail(
     _current_user: CurrentUserId,
-    client: OptionalKorTravelMapHttpClientDep,
+    client: OptionalKorTravelTransportClientDep,
     feature_id: FeatureIdPath,
 ) -> Envelope[TransportDetailResponse]:
     return await _detail(client, "airport", feature_id)
@@ -385,7 +372,7 @@ async def airport_detail(
 )
 async def fuel_station_price_history(
     _current_user: CurrentUserId,
-    client: OptionalKorTravelMapHttpClientDep,
+    client: OptionalKorTravelTransportClientDep,
     feature_id: FeatureIdPath,
     product_key: Annotated[str | None, Query(min_length=1, max_length=40)] = None,
     days: Annotated[int, Query(ge=1, le=90)] = 30,
@@ -402,14 +389,14 @@ async def fuel_station_price_history(
                 now=kst_now(),
             )
         )
-    except KorTravelMapError as exc:
+    except KorTravelTransportError as exc:
         _raise_for(exc)
 
 
 # ── 주유소 가격 비교·이력 — kor-travel-transport service export 직접 (ADR-086) ─────────────────
-# 키는 Map 상세의 `natural_key`(오피넷 uni_id)다. Map feature_id 경로(`/fuel-stations/{feature_id}`)와
+# 키는 교통 상세의 `natural_key`(오피넷 uni_id)다. 상태 feature_id 경로(`/fuel-stations/{feature_id}`)와
 # 섞이지 않게 `opinet/` 아래에 둔다. 설정(base URL + token)이 없으면 404 `TRANSPORT_EXPORT_DISABLED` —
-# 웹 시트는 이 code를 보고 예전 모습(Map 경유 "가격 추이 보기")으로 남는다.
+# 웹 시트는 이 code를 보고 예전 모습(기존 "가격 추이 보기")으로 남는다.
 
 #: 오피넷 uni_id(예 ``A0000104``, 선행 0 유지). transport 경로에 그대로 넣으므로 경로 주입을 여기서 막는다.
 OpinetStationIdPath = Annotated[str, Path(min_length=1, max_length=32, pattern=r"^[A-Za-z0-9]+$")]

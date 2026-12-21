@@ -592,11 +592,11 @@ class PlaceDetailCard(DetailCardBase):
     # 그리지도 요청하지도 않는다(꺼진 배포의 첫 화면은 예전 카드 그대로). 주유소 `fuel_insights_available`과 같은 뜻.
     airport_insights_available: bool = False
     station_timetable_available: bool = False
-    # 고속도로 휴게소(Map `06040101`) — Map transport 표면(`PINVI_KOR_TRAVEL_MAP_TRANSPORT_ENABLED` + service token)을 부를
+    # 고속도로 휴게소(Map `06040101`) — Transport 상태 표면(`PINVI_KOR_TRAVEL_MAP_TRANSPORT_ENABLED` + service token)을 부를
     # 수 있고 `transport_ref.kind="rest_area"`가 있으면 true. 웹은 그때만 `/transport/rest-areas/{state_feature_id}`로 방향별
     # 유가·먹거리·편의시설을 부른다(소유자 결정 2026-12-02). 키가 없으면 false — 기본 카드만 보인다.
     rest_area_insights_available: bool = False
-    # 주유소(Map `06020000`) — 휴게소와 같은 조건(Map transport 표면을 부를 수 있음)에 `transport_ref.kind="fuel_station"`이
+    # 주유소(Map `06020000`) — 휴게소와 같은 조건(Transport 상태 표면을 부를 수 있음)에 `transport_ref.kind="fuel_station"`이
     # 있으면 true. 웹은 그때만 `/transport/fuel-stations/{state_feature_id}`로 교통 레이어 시트와 같은 유가 칸을 그린다.
     # 주유소 상세 응답의 `fuel_insights_available`(transport 직결 가격 비교·추이 가능)과는 다른 단계다 — 이 플래그는 "유가
     # 칸을 열 수 있나", 그 응답 플래그는 "그 칸 안에서 비교·추이를 부를 수 있나"다.

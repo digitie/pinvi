@@ -17680,7 +17680,7 @@
         "type": "object"
       },
       "FuelPriceHistoryResponse": {
-        "description": "`GET /transport/fuel-stations/{feature_id}/price-history`.\n\n``status=unavailable``은 오류가 아니다 — Map이 추이를 지금 주지 못한다는 뜻이고 ``reason``이 이유다\n(`disabled`면 transport가 아직 추이를 내보내지 않는다).",
+        "description": "`GET /transport/fuel-stations/{feature_id}/price-history`.\n\n``status=unavailable``은 오류가 아니다 — Transport가 추이를 지금 주지 못한다는 뜻이고 ``reason``이 이유다\n(`disabled`면 transport가 아직 추이를 내보내지 않는다).",
         "properties": {
           "current_prices": {
             "items": {
@@ -30673,7 +30673,7 @@
         "type": "object"
       },
       "RestAreaFood": {
-        "description": "휴게소 먹거리 요약(Map `RestAreaFoodState`, Map ADR-127). 추천명과 도로공사 메뉴 태그는 별개다.\n\n주유소 상세에서는 같은 방향 휴게소(400 m 안, Map 규칙의 신뢰도 0.8 이상 짝)의 값이고\n``paired_distance_m``이 채워진다.",
+        "description": "휴게소 먹거리 요약(Transport `RestAreaFoodState`, Map ADR-127). 추천명과 도로공사 메뉴 태그는 별개다.\n\n주유소 상세에서는 같은 방향 휴게소(400 m 안, 기존 규칙의 신뢰도 0.8 이상 짝)의 값이고\n``paired_distance_m``이 채워진다.",
         "properties": {
           "attribution": {
             "default": "한국도로공사",
@@ -31042,7 +31042,7 @@
         "type": "object"
       },
       "RestAreaMenuItem": {
-        "description": "휴게소 메뉴 하나(한국도로공사 0502 — Map `RestAreaMenuItemState`).",
+        "description": "휴게소 메뉴 하나(한국도로공사 0502 — Transport `RestAreaMenuItemState`).",
         "properties": {
           "name": {
             "title": "Name",
@@ -32758,7 +32758,7 @@
         "type": "object"
       },
       "TransportCoord": {
-        "description": "WGS84 경위도(Map `StateCoordinate`). Map이 한국 주변 범위만 실어 보낸다.",
+        "description": "WGS84 경위도(Transport `StateCoordinate`). Transport가 한국 주변 범위만 실어 보낸다.",
         "properties": {
           "lat": {
             "maximum": 90.0,
@@ -32846,7 +32846,7 @@
         "type": "object"
       },
       "TransportFreshness": {
-        "description": "데이터셋 세대 하나의 신선도(Map `TransportFreshness`).",
+        "description": "데이터셋 세대 하나의 신선도(Transport `TransportFreshness`).",
         "properties": {
           "age_seconds": {
             "title": "Age Seconds",
@@ -59215,7 +59215,7 @@
     },
     "/transport/status": {
       "get": {
-        "description": "레이어 컨트롤 표시 여부·레이어별 가용성. 꺼져 있으면 ``enabled=false``(Map 미호출).",
+        "description": "레이어 컨트롤 표시 여부·레이어별 가용성. 꺼져 있으면 ``enabled=false``(Transport 미호출).",
         "operationId": "transport_status_transport_status_get",
         "parameters": [
           {

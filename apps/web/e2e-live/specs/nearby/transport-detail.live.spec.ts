@@ -36,7 +36,7 @@ import {
 test.describe.configure({ mode: 'serial' });
 test.setTimeout(180_000);
 
-const SOURCE_CAPTION = '출처: 한국석유공사·한국도로공사·한국공항공사(kor-travel-map 경유)';
+const SOURCE_CAPTION = '출처: 한국석유공사·한국도로공사·한국공항공사(kor-travel-transport 경유)';
 
 /**
  * 검색으로 '서울역'(zoom 15)에 간 뒤, 고른 장소의 선택 popup을 사용자가 하듯 닫는다. popup은 날씨 줄이 늦게
@@ -135,7 +135,7 @@ test.describe('NEAR transport detail dialog', () => {
       await closeDetail(page);
       return;
     }
-    // 기능 꺼짐(설정 없음) — 예전 시트 그대로: Map 경유 '가격 추이 보기'.
+    // 자연키 없음 — 예전 시트 그대로: 상태 ID 기반 가격 추이 보기.
     const open = page.getByTestId('transport-price-history-open');
     await expect(open).toBeVisible();
     const history = waitForRequest(page, HISTORY_RE);
@@ -173,7 +173,7 @@ test.describe('NEAR transport detail dialog', () => {
     const distReq = waitForRequest(page, DISTRIBUTION_RE, 40_000).catch(() => null);
     await clickTransportMarker(page, 'fuel_station');
     const dres = await distReq;
-    test.skip(dres === null, 'no natural_key on the fuel detail (Map 응답) — price-distribution not requested');
+    test.skip(dres === null, 'no natural_key on the fuel detail (Transport 응답) — price-distribution not requested');
     const dbody = (await dres!.json()) as {
       error?: { code?: string };
       data?: { distribution: { sigungu_name: string | null; station: { price: number | null; comparisons: unknown[] } | null } };

@@ -486,7 +486,7 @@ export const FerryPortTransportRefSchema = z.object({
 });
 
 /**
- * 고속도로 휴게소(06040101) — Map 휴게소 상태 id(Map #1604, ADR-136). `state_feature_id`로 `/transport/rest-areas/{id}`를
+ * 고속도로 휴게소(06040101) — 휴게소 상태 id(Map #1604, ADR-136). `state_feature_id`로 `/transport/rest-areas/{id}`를
  * 바로 부른다(이름 매칭 폴백 불필요). 아직 Map 계약 vendor 전이라 서버가 선택으로 싣는다.
  */
 export const RestAreaTransportRefSchema = z.object({
@@ -506,7 +506,7 @@ export const RestAreaTransportRefSchema = z.object({
 export type RestAreaTransportRef = z.infer<typeof RestAreaTransportRefSchema>;
 
 /**
- * 주유소(06020000) — Map 주유소 상태 id(Map #1639). `state_feature_id`로 `/transport/fuel-stations/{id}`를 바로 불러
+ * 주유소(06020000) — 주유소 상태 id(Map #1639). `state_feature_id`로 `/transport/fuel-stations/{id}`를 바로 불러
  * 교통 레이어 시트와 같은 유가 칸을 그린다(검색·PG 장소 카드로 연 주유소). `natural_key`는 OpiNet uni_id다. 아직 Map
  * 계약 vendor 전이라 서버가 선택으로 싣는다.
  */
@@ -603,7 +603,7 @@ export const PlaceDetailCardSchema = z.object({
   airport_insights_available: z.boolean().optional().catch(undefined),
   station_timetable_available: z.boolean().optional().catch(undefined),
   /**
-   * 고속도로 휴게소(Map `06040101`) — 서버가 Map transport를 부를 수 있고(플래그 + service token) `transport_ref.kind="rest_area"`가
+   * 고속도로 휴게소(Map `06040101`) — 서버가 Transport를 부를 수 있고(플래그 + service token) `transport_ref.kind="rest_area"`가
    * 있으면 true. 웹은 그때만 `/transport/rest-areas/{state_feature_id}`로 칸을 그린다. 키가 없으면 칸 없이 기본 카드다
    * (이름 매칭 폴백은 T-REST-AREA-REF ②로 걷었다).
    */

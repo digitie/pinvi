@@ -2,7 +2,7 @@
 
 PinVi **서버**가 kor-travel-transport의 token 보호 service export(`/v1/service/exports/*`)를 Map을 거치지 않고
 직접 읽는다. 결정은 [ADR-086](../decisions.md)(Map 쪽 짝은 kor-travel-map ADR-135)이고, 이 문서는 그 결정 위의
-연결 세부(설정·client·오류 매핑·화면)다. 지도 레이어·마커·주유소 현재가·편의시설은 지금처럼 Map에서 읽는다(ADR-076).
+연결 세부(설정·client·오류 매핑·화면)다. 지도 레이어·마커·주유소 현재가·편의시설도 Transport의 상태 API에서 읽는다.
 
 첫 적용은 주유소 상세 시트(가격 등급·지역 비교·시군구 분포·30일 이력)이고, 이어서 장소 상세 카드의 공항(오늘 운항·주차장
 현황·주차 통계, §3.2)과 지하철역(노선별 시간표, §3.3)이 같은 client를 쓴다(2026-12-02). 공항·역 조회 키는 Map 공개 상세의
@@ -13,7 +13,7 @@ PinVi **서버**가 kor-travel-transport의 token 보호 service export(`/v1/ser
 | 환경 변수 | 뜻 |
 | --- | --- |
 | `PINVI_KOR_TRAVEL_TRANSPORT_BASE_URL` | transport API origin(운영은 transport API gateway). `http://`·`https://`만(기동 검증). 비우면 기능 꺼짐 |
-| `PINVI_KOR_TRAVEL_TRANSPORT_SERVICE_TOKEN` | `X-Kor-Travel-Transport-Service-Token` 값. 비거나 공백뿐이면 기능 꺼짐. 중간 공백 금지, Map·VWorld·geo 자격증명과 달라야 한다(기동 검증) |
+| `PINVI_KOR_TRAVEL_TRANSPORT_SERVICE_TOKEN` | `X-Kor-Travel-Transport-Service-Token` 값. 비거나 공백뿐이면 기능 꺼짐. 앞뒤 공백 제거 후 공백 없는 출력 가능 ASCII만 전송. 중간 공백 금지, Map·VWorld·geo 자격증명과 달라야 한다(기동 검증) |
 
 - 둘 중 하나만 있으면 기능은 꺼진 채 기동 경고(`kor_travel_transport.half_configured`)를 남긴다 — 배선 실수다. 켜지면
   `kor_travel_transport.client_ready`에 base URL과 scheme을 남긴다.
@@ -69,7 +69,7 @@ PinVi **서버**가 kor-travel-transport의 token 보호 service export(`/v1/ser
 
 ## 3. PinVi 표면 — 주유소 상세
 
-키는 Map 주유소 상세의 `natural_key`(오피넷 uni_id, `FuelStationItem.natural_key`로 통과)다. Map feature_id 경로와
+키는 Transport 주유소 상세의 `natural_key`(오피넷 uni_id, `FuelStationItem.natural_key`로 통과)다. 상태 feature_id 경로와
 섞이지 않게 `opinet/` 아래에 둔다. 주유소 상세(`GET /transport/fuel-stations/{feature_id}`) 응답의 `fuel_insights_available`은
 서버 설정(client 있음) + `natural_key`가 있을 때만 true다 — 웹은 이 값으로 첫 화면부터 새/예전 시트를 고르고, false면 아래 두
 경로를 부르지 않는다. 계약 정본: transport `docs/service-fuel-station-detail.md`(PR #322). 엔드포인트 표는
@@ -84,7 +84,7 @@ PinVi **서버**가 kor-travel-transport의 token 보호 service export(`/v1/ser
 
 | 상황 | PinVi |
 | --- | --- |
-| 설정 없음 | 404 `TRANSPORT_EXPORT_DISABLED` — 웹은 예전 시트(Map 경유 "가격 추이 보기")로 남는다 |
+| 설정 없음 | 404 `TRANSPORT_EXPORT_DISABLED` — 상태 상세도 사용할 수 없다 |
 | 분포 404 `STATION_NOT_FOUND`·`STATION_REGION_UNKNOWN`·`STATION_NOT_PRICED` | 404 `FUEL_STATION_COMPARISON_UNAVAILABLE`, `details.reason` = 소문자 code |
 | 분포 code 없는 404 | 503 `TRANSPORT_EXPORT_UNAVAILABLE` `upstream_auth`(이 경로의 주유소 404는 모두 code가 있다) |
 | 이력 404 | 404 `FUEL_STATION_HISTORY_NOT_FOUND`(code 없는 404는 모르는 주유소 **또는** 인증 거절이라 경고 로그를 남긴다) |
@@ -107,7 +107,7 @@ PinVi **서버**가 kor-travel-transport의 token 보호 service export(`/v1/ser
 | `GET /transport/airports/iata/{iata}/flights` | `GET /v1/service/exports/airports/{IATA}/flights`(날짜·방향 생략 = 오늘, 전체) |
 | `GET /transport/airports/iata/{iata}/parking` | `GET /v1/service/exports/airports/{IATA}/parking` |
 
-`/airports/iata/…`는 Map feature_id 경로(`/airports/{feature_id}`, Map 레이어 상세)와 섞이지 않게 둔 이름이다(주유소 `opinet/`과 같은
+`/airports/iata/…`는 상태 feature_id 경로(`/airports/{feature_id}`, 교통 레이어 상세)와 섞이지 않게 둔 이름이다(주유소 `opinet/`과 같은
 방식). IATA는 `^[A-Za-z]{3}$`(422)이고 client가 다시 검사해 대문자로 보낸다.
 
 | 상황 | PinVi |
@@ -198,9 +198,10 @@ true다. 계약 정본: transport main 158e9ad3 `docs/service-rail-station-detai
   `…-station-line-<순번>`. 일반철도·KTX 노선은 그리지도 부르지도 않는다. 400·422는 칸 숨김(끝없는 "다시 시도"를 만들지 않는다).
 - 색은 토큰만, 컨트롤 44px(`min-h-11`), 390px에서 행은 `grid`·`truncate`로 감싼다. 계산은 `lib/airportInsights.ts`·`lib/stationTimetable.ts`.
 
-## 5. 남은 것
+## 5. 교통 레이어 전환
 
-- transport PR #322(price-distribution export) 배포 + Manager #670 운영 배선 + gateway allowlist 뒤 live NEAR-005·NEAR-045.
-- 켜진 배포에서 검증되면 Map 경유 가격 추이(`/transport/fuel-stations/{feature_id}/price-history`, 꺼짐 폴백)를 끊는다(ADR-086 결과).
-- 공항·역: transport main 158e9ad3 배포 + Map #1602 배포·적재(역·항구 주 1회, 공항 월 1회 — 바로 채우려면 Map job 수동 1회) 뒤 live
-  SRCH-057·SRCH-058. 모바일 앱 장소 상세에는 아직 없다(웹만). 여객선 항구(`ferry_port`)는 키만 통과시키고 칸은 없다(transport export 없음).
+- 기존 배포 이름 `PINVI_KOR_TRAVEL_MAP_TRANSPORT_ENABLED`(기본 꺼짐)와 `PINVI_KOR_TRAVEL_MAP_TRANSPORT_MAX_CONCURRENCY`(기본 16)를 유지한다. 둘 다 Transport 상태 요청에만 적용한다. 기존 export와 인증을 공유하되 회로와 동시 상한은 분리한다. 프록시 환경 변수나 리다이렉트를 따라가지 않는다.
+- Transport gateway에서 Pinvi 서버에 상태 12경로와 기존 export를 허용한 뒤 상태 6종, 목록·단건·근처 묶음·가격 이력, 옛 휴게소 별칭과 저장 여행을 대조한다. 브라우저와 모바일은 서버 인증 정보를 받지 않는다.
+- 서버 설정이 빠지거나 상태가 미적재면 가용하지 않은 레이어로 표시한다. 404 중 `NOT_FOUND`만 실제 항목 없음이다. 405에 한해 같은 서버의 중심별 근처 조회를 허용한다.
+- 검증 후에만 기존 Map 경로와 수집을 종료한다. 실패하면 종료를 보류하고 이전 호환 버전 조합을 유지한다. Pinvi에는 Map 재시도 분기가 없다.
+- `apps/api/tests/contract/transport-state-v1.json`은 Transport #453의 `docs/openapi.json`에서 `/v1/service/transport/` 아래 경로와 참조하는 스키마를 추출한 소비자 시험 기준이다. 문서용 설명·예시·헤더는 제외하고 인증은 MockTransport에서 검증한다. 제공자 변경 시 실제 명세로 재대조한다.

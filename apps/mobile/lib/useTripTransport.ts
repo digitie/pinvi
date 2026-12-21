@@ -132,7 +132,7 @@ export function useTripTransport({
     [fetched, enabled],
   );
 
-  // 신선도 = Map `age_seconds` + 받은 뒤 흐른 시간. 시계는 받은 시각보다 앞서지 않게 둔다.
+  // 신선도 = Transport `age_seconds` + 받은 뒤 흐른 시간. 시계는 받은 시각보다 앞서지 않게 둔다.
   const [tickMs, setTickMs] = useState(() => Date.now());
   const receivedAt = fetched?.receivedAt ?? null;
   const hasResults = receivedAt != null;

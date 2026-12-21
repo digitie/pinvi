@@ -20,10 +20,8 @@ from app.clients.kor_travel_map import (
     KorTravelMapUnavailable,
     create_kor_travel_map_client,
 )
-from app.clients.kor_travel_map_transport import (
-    KorTravelMapTransportClient,
-    KorTravelMapTransportUnavailable,
-)
+from app.clients.kor_travel_transport import KorTravelTransportClient, KorTravelTransportUnavailable
+from app.clients.kor_travel_transport_state import TransportStateClient
 from app.core.config import Settings
 
 # in-bounds는 선택자(`match`)를 늘 보낸다 — 200 응답은 그 echo를 싣는다(Map ADR-134). 다른 경로에는 무해하다.
@@ -135,11 +133,18 @@ async def test_transport_failures_never_open_the_map_feature_circuits() -> None:
         return httpx.Response(200, json={"data": {"items": [], "clusters": []}, "meta": _ECHO_META})
 
     client = _client(handler)
-    transport = KorTravelMapTransportClient(client)
+    transport = TransportStateClient(
+        KorTravelTransportClient(
+            httpx.AsyncClient(
+                base_url="http://transport.test", transport=httpx.MockTransport(handler)
+            ),
+            service_token="fixture",
+        )
+    )
     for _ in range(3):
-        with pytest.raises(KorTravelMapTransportUnavailable):
+        with pytest.raises(KorTravelTransportUnavailable):
             await transport.list_items("rest-areas", bbox=(126.0, 37.0, 127.0, 38.0))
-    with pytest.raises(KorTravelMapTransportUnavailable, match="회로 열림"):
+    with pytest.raises(KorTravelTransportUnavailable, match="회로 열림"):
         await transport.list_items("rest-areas", bbox=(126.0, 37.0, 127.0, 38.0))
     assert (await _in_bounds(client))["items"] == []
     await client.get_feature("f_x")
@@ -159,8 +164,9 @@ async def test_stale_disconnect_on_get_is_resent_once_even_without_retry() -> No
         return httpx.Response(200, json={"data": {"items": []}, "meta": _ECHO_META})
 
     client = _client(handler)
-    transport = KorTravelMapTransportClient(client)
-    assert (await transport.list_items("rest-areas"))["items"] == []
+    assert (await client._send("GET", "/v1/features", retry=False, circuit="features")).json()[
+        "data"
+    ]["items"] == []
     assert sent == 2
     await client.aclose()
 
@@ -174,17 +180,16 @@ async def test_stale_resend_is_once_and_counts_as_one_failure() -> None:
         raise httpx.RemoteProtocolError("disconnected", request=request)
 
     client = _client(handler)
-    transport = KorTravelMapTransportClient(client)
     for calls in (1, 2):
-        with pytest.raises(KorTravelMapTransportUnavailable):
-            await transport.list_items("rest-areas")
+        with pytest.raises(KorTravelMapUnavailable):
+            await client._send("GET", "/v1/features", retry=False, circuit="features")
         assert sent == 2 * calls
     # 논리 호출 하나가 실패 하나다 — 세 번째에서야 회로가 열린다.
-    with pytest.raises(KorTravelMapTransportUnavailable):
-        await transport.list_items("rest-areas")
+    with pytest.raises(KorTravelMapUnavailable):
+        await client._send("GET", "/v1/features", retry=False, circuit="features")
     assert sent == 6
-    with pytest.raises(KorTravelMapTransportUnavailable, match="회로 열림"):
-        await transport.list_items("rest-areas")
+    with pytest.raises(KorTravelMapUnavailable, match="회로 열림"):
+        await client._send("GET", "/v1/features", retry=False, circuit="features")
     assert sent == 6
     await client.aclose()
 
@@ -336,10 +341,11 @@ async def test_real_server_closing_a_kept_alive_connection_is_survived() -> None
     port = server.sockets[0].getsockname()[1]
     http = httpx.AsyncClient(base_url=f"http://127.0.0.1:{port}", timeout=2.0)
     client = KorTravelMapClient(http, service_token="svc", max_attempts=1)
-    transport = KorTravelMapTransportClient(client)
     try:
         for _ in range(4):
-            assert (await transport.list_items("rest-areas"))["items"] == []
+            assert (
+                await client._send("GET", "/v1/features", retry=False, circuit="features")
+            ).json()["data"]["items"] == []
         # 2·3·4번째 논리 호출은 각각 끊긴 재사용 연결 1번 + 새 연결 1번이다.
         assert requests == 7
     finally:
@@ -457,10 +463,10 @@ async def test_map_budget_exhausted_503_counts_once_per_call_toward_the_circuit(
 
 
 async def test_map_budget_exhausted_503_without_retry_is_still_returned_as_response() -> None:
-    # retry=False 호출자(transport·weather 상태 표면)는 5xx 응답을 그대로 받아 code를 직접 읽는다.
+    # retry=False 호출자(단발 조회)는 5xx 응답을 그대로 받아 code를 직접 읽는다.
     handler, counter = _counting_503("READ_TIMEOUT")
     client = _client(handler)
-    resp = await client._send("GET", "/v1/service/transport/status", retry=False, circuit=None)
+    resp = await client._send("GET", "/v1/features", retry=False, circuit=None)
     assert resp.status_code == 503
     assert counter["sent"] == 1
     await client.aclose()
