@@ -170,6 +170,8 @@ jobs:
           echo "VIRTUAL_ENV=$PWD/.venv" >> "$GITHUB_ENV"
           echo "$PWD/.venv/bin" >> "$GITHUB_PATH"
 
+      - name: Check OpenAPI snapshot
+        run: python scripts/export_openapi.py --check
       - name: ruff check
         run: ruff check .
 

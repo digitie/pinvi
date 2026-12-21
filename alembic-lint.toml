@@ -1,0 +1,7 @@
+version = 1
+alembic_root = "apps/api/alembic"
+versions = ["apps/api/alembic/versions"]
+width = 32
+single_head = true
+scan = ["apps/api/alembic", "apps/api/app", "apps/api/tests", "scripts", "tests"]
+require_path_literals = true
