@@ -150,7 +150,15 @@ export function useSearch(apiClient: ApiClient, subscribeResume: SubscribeResume
   if (offset > 0 && page && snapshot !== page.collected_at) {
     navigate({ offset: 0, notice: '정보가 갱신되어 첫 쪽으로 돌아왔습니다.' });
   }
-  const move = (next: number) => navigate({ offset: next, snapshot: page?.collected_at });
+  // 항목 사본을 보관하면 폴링·주차 여유 만료 뒤에도 옛 수치가 남는다.
+  const [selectedId, selectResult] = useState<string | null>(null);
+  const results = page ? resultRows(page) : [];
+  const selected = results.find((item) => item.id === selectedId);
+  if (selectedId !== null && !selected) selectResult(null);
+  const move = (next: number) => {
+    selectResult(null);
+    navigate({ offset: next, snapshot: page?.collected_at });
+  };
   const search = () => {
     submit(draft.trim());
     move(0);
@@ -158,6 +166,9 @@ export function useSearch(apiClient: ApiClient, subscribeResume: SubscribeResume
   };
   return {
     dataset,
+    results,
+    selected,
+    selectResult,
     draft,
     edit,
     offset,
@@ -173,19 +184,43 @@ export function useSearch(apiClient: ApiClient, subscribeResume: SubscribeResume
     },
   };
 }
+export type MobilityDetail = {
+  id: string;
+  name: string;
+  category: string;
+  address: string | null;
+  coord: { lat: number; lon: number } | null;
+  facts: string[];
+  collected: string;
+};
+
+function describe(row: Parking | EvStation | Shelter, page: MobilityPage): MobilityDetail {
+  const { latitude: lat, longitude: lon } = row;
+  const shelter = 'facility_type' in row;
+  const category = shelter ? '졸음쉼터' : 'chargers' in row ? '전기차 충전소' : '주차장';
+  const facts = shelter
+    ? shelterFacts(row)
+    : 'chargers' in row
+      ? stationFacts(row)
+      : parkingFacts(row);
+  return {
+    id: page.dataset + ':' + row.provider_id,
+    name: row.name?.trim() || category,
+    category,
+    address: shelter ? row.road_address || row.lot_address : row.address,
+    coord:
+      lat != null && lon != null && lat >= 32 && lat <= 40 && lon >= 124 && lon <= 132
+        ? { lat, lon }
+        : null,
+    facts: facts.filter((fact): fact is string => !!fact),
+    collected: stamp(page.collected_at),
+  };
+}
+
 export function resultRows(page: MobilityPage) {
-  return rows(page).flatMap((row) =>
-    'facility_type' in row
-      ? []
-      : [
-          {
-            id: page.dataset + ':' + row.provider_id,
-            name: row.name,
-            address: row.address,
-            facts: 'chargers' in row ? stationFacts(row) : parkingFacts(row),
-          },
-        ],
-  );
+  return rows(page)
+    .filter((row) => !('facility_type' in row))
+    .map((row) => describe(row, page));
 }
 function join(...values: (string | null | undefined | false)[]) {
   return [...new Set(values.filter(Boolean))].join(' · ');
@@ -289,6 +324,8 @@ export function useShelters(apiClient: ApiClient, visible: boolean, bbox: string
   const { page, reload } = useMobility(apiClient, active ? 'shelters' : null);
   const sites = inBounds(page, bbox);
   const selected = sites.find((site) => 'shelters:' + site.provider_id === id);
+  // 화면 밖으로 나간 선택이 지도 이동 후 저절로 다시 열리지 않게 한다.
+  if (id !== null && !selected) select(null);
   const status = shelterStatus(active, page, sites.length);
   return {
     active,
@@ -302,6 +339,7 @@ export function useShelters(apiClient: ApiClient, visible: boolean, bbox: string
       select(null);
       setEnabled(!active);
     },
+    detail: selected && page ? describe(selected, page) : null,
     details: selected
       ? [
           selected.road_address || selected.lot_address,

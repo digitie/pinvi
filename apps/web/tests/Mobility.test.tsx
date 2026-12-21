@@ -186,3 +186,28 @@ it.each([null, 'invalid', '2026-01-01T15:12:00Z'])(
     ).toContain('여유 정보 없음');
   },
 );
+
+it('상세는 최신 목록에서 찾고 주차 여유 만료와 페이지 전환을 반영한다', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date('2026-01-01T15:21:50Z'));
+  const page = {
+    dataset: 'parking',
+    items: [lot],
+    collected_at: '2026-01-01T15:12:00Z',
+    has_more: true,
+  };
+  request.mockReset().mockResolvedValue(page);
+  const { result, unmount } = renderHook(() => useSearch());
+  await waitFor(() => expect(result.current.results).toHaveLength(1));
+  act(() => result.current.selectResult('parking:1'));
+  expect(result.current.selected?.facts.join()).toContain('만차');
+  expect(result.current.selected?.coord).toBeNull();
+  vi.setSystemTime(new Date('2026-01-01T15:22:01Z'));
+  act(() => {
+    window.dispatchEvent(new Event('pageshow'));
+  });
+  expect(result.current.selected?.facts.join()).toContain('여유 정보 없음');
+  act(() => result.current.move(20));
+  expect(result.current.selected).toBeUndefined();
+  unmount();
+});
