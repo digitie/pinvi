@@ -10,7 +10,7 @@ import type {
 } from '@pinvi/schemas';
 import { useShelters } from '@/lib/mobility';
 import { Marker as ShelterMarker } from './vworldPrimitives';
-import { FeatureDetailModal as ShelterModal } from './FeatureDetailModal';
+import { MobilitySearch, MobilitySheet } from './MobilitySearch';
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 
 import { FeatureDetailModalController } from '@/components/map/FeatureDetailModalController';
@@ -41,10 +41,7 @@ import {
   ServerClusterBubbleLayer,
   type ServerClusterBubblePoint,
 } from '@/components/map/ServerClusterBubble';
-import {
-  MapMarkerSkipLink,
-  MapMarkerSkipTarget,
-} from '@/components/map/MapMarkerKeyboard';
+import { MapMarkerSkipLink, MapMarkerSkipTarget } from '@/components/map/MapMarkerKeyboard';
 import { useClusterZoomAnnouncement } from '@/lib/useClusterZoomAnnouncement';
 import { clusterFlyZoom } from '@kor-travel/ui/map-markers';
 import {
@@ -280,6 +277,19 @@ function useFeatureMapViewModel({
 
   const [shelterBounds, setShelterBounds] = useState<string | null>(null);
   const shelters = useShelters(transport.visible, shelterBounds);
+  const [searchingMobility, setSearchingMobility] = useState(false);
+  const otherSelection = selected || selectedWeatherMarker || detailFeatureId || transport.detail;
+  if (searchingMobility && (!transport.visible || otherSelection)) setSearchingMobility(false);
+  if (shelters.detail && otherSelection) shelters.select(null);
+  function openMobility(shelterId: string | null) {
+    setSelected(null);
+    setDetailFeatureId(null);
+    setSelectedWeatherMarker(null);
+    setContextMenu(null);
+    transport.closeDetail();
+    shelters.select(shelterId);
+    setSearchingMobility(shelterId === null);
+  }
   const transportOnly =
     shelters.active ||
     (transport.visible && transport.enabled.size > 0 && isExploreFilterEmpty(filters));
@@ -768,6 +778,9 @@ function useFeatureMapViewModel({
     notifyUserMove,
     notice,
     openTransportDetail,
+    openMobility,
+    searchingMobility,
+    setSearchingMobility,
     points,
     requestCoord,
     selected,
@@ -979,7 +992,7 @@ function FeatureMapViewView0({ viewModel }: { viewModel: FeatureMapViewView0Mode
                     lngLat={[site.longitude, site.latitude]}
                     ariaLabel={'졸음쉼터 ' + site.name}
                     interactionId={id}
-                    onClick={() => viewModel.shelters.select(id)}
+                    onClick={() => viewModel.openMobility(id)}
                   >
                     <span className="rounded-full border border-hairline bg-canvas px-2 py-1 text-xs font-semibold whitespace-nowrap text-ink shadow-card">
                       졸음쉼터
@@ -1076,20 +1089,14 @@ function FeatureMapViewView0({ viewModel }: { viewModel: FeatureMapViewView0Mode
           if (mobileLayout) setSelected(null);
         }}
       />
-      {viewModel.shelters.selected && (
-        <ShelterModal
-          open
-          title={viewModel.shelters.selected.name}
-          subtitle="졸음쉼터"
+      {viewModel.searchingMobility ? (
+        <MobilitySearch onClose={() => viewModel.setSearchingMobility(false)} />
+      ) : viewModel.shelters.detail ? (
+        <MobilitySheet
+          item={viewModel.shelters.detail}
           onClose={() => viewModel.shelters.select(null)}
-        >
-          {viewModel.shelters.details.map((line) => (
-            <p key={line} className="mb-2 text-sm text-body">
-              {line}
-            </p>
-          ))}
-        </ShelterModal>
-      )}
+        />
+      ) : null}
       <TransportDetailDialog target={transport.detail} onClose={transport.closeDetail} />
     </div>
   );
@@ -1145,6 +1152,7 @@ function FeatureMapViewView0Part0({ viewModel }: { viewModel: FeatureMapViewView
         </div>
         <MapFilterChips
           shelters={viewModel.shelters}
+          onMobilitySearch={() => viewModel.openMobility(null)}
           filters={filters}
           onToggleKind={toggleKindFilter}
           onToggleGroup={toggleGroupFilter}

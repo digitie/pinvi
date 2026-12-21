@@ -1,6 +1,5 @@
 'use client';
 
-import { MobilitySearch } from './MobilitySearch';
 import { FeatureDetailModal } from '@/components/map/FeatureDetailModal';
 import {
   RECOMMENDATIONS,
@@ -115,8 +114,9 @@ function edgeMask(start: boolean, end: boolean): CSSProperties | undefined {
 }
 
 export interface MapFilterChipsProps {
-  /** 고른 kind·분류. 추천·교통까지 모두 비어 있으면 '전체' 칩이 눌린다. */
+  onMobilitySearch?: () => void;
   shelters?: import('@/lib/mobility').Shelters;
+  /** 고른 kind·분류. 추천·교통까지 모두 비어 있으면 '전체' 칩이 눌린다. */
   filters: ExploreFilterState;
   onToggleKind: (kind: ExploreKindFilter) => void;
   /** 분류 칩. 장소가 켜져 있으면 상태를 바꾸지 않고 부모가 안내를 낸다(죽은 탭). */
@@ -155,6 +155,7 @@ export interface MapFilterChipsProps {
  */
 export function MapFilterChips({
   shelters,
+  onMobilitySearch,
   filters,
   onToggleKind: toggleKind,
   onToggleGroup: toggleGroup,
@@ -277,7 +278,15 @@ export function MapFilterChips({
                 testId="shelter-layer"
               />
             )}
-            {shelters && <MobilitySearch />}
+            {shelters && onMobilitySearch && (
+              <button
+                type="button"
+                className="focus-ring min-h-11 shrink-0 whitespace-nowrap rounded-full border border-hairline bg-canvas px-4 text-sm font-semibold text-ink"
+                onClick={onMobilitySearch}
+              >
+                주차·충전 검색
+              </button>
+            )}
             {TRANSPORT_LAYER_META.map((meta) => (
               <FilterChip
                 key={meta.layer}
@@ -410,6 +419,7 @@ function RecommendationPicker({
   onRecommendations,
   shelters,
 }: {
+  /** 고른 kind·분류. 추천·교통까지 모두 비어 있으면 '전체' 칩이 눌린다. */
   filters: ExploreFilterState;
   savedRecommendations: MapFilterChipsProps['savedRecommendations'];
   onRecommendations: NonNullable<MapFilterChipsProps['onRecommendations']>;
