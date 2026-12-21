@@ -1,7 +1,14 @@
-import { useCallback } from 'react';
+import { useCallback, useRef } from 'react';
 import { useFocusEffect } from 'expo-router';
-import { BackHandler, Keyboard, Platform, Pressable, View } from 'react-native';
-import type { MobilityDetail } from '@pinvi/hooks/mobility';
+import {
+  BackHandler,
+  Keyboard,
+  Platform,
+  Pressable,
+  type ScrollViewInstance,
+  View,
+} from 'react-native';
+import { detailLines, type MobilityDetail } from '@pinvi/hooks/mobility';
 import { searches, useSearch, stamp, type Search } from '../lib/mobility';
 import { TransportCard } from './TransportCard';
 import { Button, Field, Body, Muted, Subheading } from './ui';
@@ -33,8 +40,8 @@ export function MobilityCard({
       {onBack ? <Button label="목록으로" variant="secondary" onPress={onBack} /> : null}
       {item.address ? <Body>{item.address}</Body> : null}
       <Muted>수집 {item.collected} · 수집 당시 기준</Muted>
-      {item.facts.map((line, i) => (
-        <Body key={i}>{line}</Body>
+      {detailLines(item.facts).map(({ text: line, key }) => (
+        <Body key={key}>{line}</Body>
       ))}
     </TransportCard>
   );
@@ -61,11 +68,18 @@ export function SearchResults({ onClose }: { onClose: () => void }) {
     selected,
     selectResult,
   } = useSearch();
+  const list = useRef<ScrollViewInstance>(null);
+  const returnTo = useRef<string | null>(null);
   const back = () => selectResult(null);
   useMapBack(selected ? back : onClose);
   if (selected) return <MobilityCard item={selected} onClose={onClose} onBack={back} />;
   return (
-    <TransportCard key={dataset + offset} title="전국 주차·충전 검색" onClose={onClose}>
+    <TransportCard
+      scrollRef={list}
+      key={dataset + offset}
+      title="전국 주차·충전 검색"
+      onClose={onClose}
+    >
       <View className="my-2 flex-row flex-wrap gap-1">
         {(Object.keys(searches) as Search[]).map((id) => (
           <Button
@@ -111,7 +125,13 @@ export function SearchResults({ onClose }: { onClose: () => void }) {
               className="min-h-11 gap-1 border-b border-hairline py-3"
               onPress={() => {
                 Keyboard.dismiss();
+                returnTo.current = row.id;
                 selectResult(row.id);
+              }}
+              onLayout={({ nativeEvent }) => {
+                if (returnTo.current !== row.id) return;
+                list.current?.scrollTo({ y: nativeEvent.layout.y, animated: false });
+                returnTo.current = null;
               }}
             >
               <Subheading>{row.name}</Subheading>

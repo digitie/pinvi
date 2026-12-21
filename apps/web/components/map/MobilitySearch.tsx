@@ -1,13 +1,14 @@
 'use client';
 import { useLayoutEffect, useRef, type ReactNode } from 'react';
 import { ArrowLeft, ChevronRight } from 'lucide-react';
-import type { MobilityDetail } from '@pinvi/hooks/mobility';
+import { detailLines, type MobilityDetail } from '@pinvi/hooks/mobility';
 import { searches, useSearch, stamp, type Search } from '@/lib/mobility';
 import { FeatureDetailModal } from './FeatureDetailModal';
 import { FuelStationActions } from './FuelStationActions';
 import './fuel-detail.css';
 
 function focusBack(button: HTMLButtonElement | null) {
+  button?.closest('[data-mobility-detail]')?.scrollIntoView?.({ block: 'start' });
   button?.focus();
   if (button) button.scrollIntoView?.({ block: 'nearest' });
 }
@@ -58,22 +59,26 @@ export function MobilitySheet({
             category={item.category}
             item={{ name: item.name, address: { road: item.address }, coord: item.coord }}
           />
-          {item.facts.slice(1).map((fact, i) => (
-            <p key={i} className="border-b border-hairline py-2">
+          {detailLines(item.facts.slice(1)).map(({ text: fact, key }) => (
+            <p key={key} className="border-b border-hairline py-2">
               {fact}
             </p>
           ))}
-          {item.address && (
-            <section className="fuel-contact">
-              <h3 className="font-semibold">{item.category} 정보</h3>
-              <dl>
+          <section className="fuel-contact">
+            <h3 className="font-semibold">{item.category} 정보</h3>
+            <dl>
+              <div className="grid grid-cols-[4rem_minmax(0,1fr)] gap-2">
+                <dt className="text-muted">이름</dt>
+                <dd className="select-text">{item.name}</dd>
+              </div>
+              {item.address && (
                 <div className="grid grid-cols-[4rem_minmax(0,1fr)] gap-2">
                   <dt className="text-muted">주소</dt>
                   <dd className="select-text">{item.address}</dd>
                 </div>
-              </dl>
-            </section>
-          )}
+              )}
+            </dl>
+          </section>
         </div>
       ) : (
         children

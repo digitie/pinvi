@@ -81,12 +81,8 @@ export default function MapScreen() {
     transport.zoom,
     shelters.active || (transport.visible && transport.enabled.size > 0),
   );
-  // 선택은 id로 들고 항목은 지금 결과에서 다시 찾는다 — 레이어를 끄거나 결과에서 빠지면 카드도 닫힌다.
-  const [selectedTransportId, setSelectedTransportId] = useState<string | null>(null);
-  const [searching, setSearching] = useState(false);
-  if (searching && !transport.visible) setSearching(false);
-  const selectedTransport: TransportItem | null =
-    selectedTransportId != null ? transport.itemForMarker(selectedTransportId) : null;
+  const selection = useMapSelection(transport, shelters, places);
+  const { selectedTransport } = selection;
 
   // 버튼으로 얻은 위치는 지도가 이미 떠 있으므로 명령형으로 옮긴다. 훅 콜백이 아니라 effect에서
   // 부르는 이유는 카메라 API 예외가 측위 실패로 오분류되지 않게 하기 위해서다.
@@ -201,16 +197,9 @@ export default function MapScreen() {
             onCameraChanged={(next) =>
               setCamera({ center: next.center, zoom: next.zoom, bounds: next.bounds })
             }
-            onFeaturePress={(marker) => {
-              const id = (marker as { id?: unknown }).id;
-
-              if (typeof id === 'string') {
-                setSearching(false);
-                shelters.select(id.startsWith('shelters:') ? id : null);
-                places.press(id, mapRef.current);
-                setSelectedTransportId(transport.itemForMarker(id) ? id : null);
-              }
-            }}
+            onFeaturePress={(marker) =>
+              selection.press((marker as { id?: unknown }).id, mapRef.current)
+            }
             style={{ flex: 1 }}
           />
         ) : (
@@ -224,12 +213,7 @@ export default function MapScreen() {
             <TransportChips
               state={transport}
               shelters={shelters}
-              onMobilitySearch={() => {
-                places.closeFeature();
-                shelters.select(null);
-                setSelectedTransportId(null);
-                setSearching(true);
-              }}
+              onMobilitySearch={selection.openSearch}
               places={{
                 ...places,
                 setSelected: (values) => {
@@ -243,33 +227,13 @@ export default function MapScreen() {
 
         {/* 오버레이 컨트롤 */}
         <View className="absolute bottom-5 left-5 right-5 max-h-[90%] gap-2">
-          {searching ? (
-            <SearchResults onClose={() => setSearching(false)} />
-          ) : shelters.detail ? (
-            <ShelterDetail
-              key={shelters.detail.id}
-              item={shelters.detail}
-              onClose={() => shelters.select(null)}
-            />
-          ) : selectedTransport ? (
-            <TransportItemCard
-              item={selectedTransport}
-              state={transport}
-              key={selectedTransportId ?? ''}
-              onClose={() => setSelectedTransportId(null)}
-            />
-          ) : places.feature ? (
-            <ExploreSelection places={places} />
-          ) : shelters.status ? (
-            <Card>
-              {shelters.error ? (
-                <Button label={shelters.status} onPress={shelters.reload} />
-              ) : (
-                <Muted>{shelters.status}</Muted>
-              )}
-            </Card>
-          ) : null}
-          {!searching && !shelters.detail ? (
+          <MapSelection
+            selection={selection}
+            shelters={shelters}
+            places={places}
+            transport={transport}
+          />
+          {selection.showLocation ? (
             <MapLocationControls
               error={error}
               outOfServiceArea={autoCenter.outOfServiceArea}
@@ -462,4 +426,84 @@ function exploreMarkers(
         ]
       : []),
   ];
+}
+
+function useMapSelection(
+  transport: ReturnType<typeof useMobileTransport>,
+  shelters: ReturnType<typeof useShelters>,
+  places: ReturnType<typeof useExplorePlaces>,
+) {
+  // 선택은 id로 들고 항목은 지금 결과에서 다시 찾는다 — 레이어를 끄거나 결과에서 빠지면 카드도 닫힌다.
+  const [selectedTransportId, setSelectedTransportId] = useState<string | null>(null);
+  const [searching, setSearching] = useState(false);
+  if (searching && !transport.visible) setSearching(false);
+  const selectedTransport: TransportItem | null =
+    selectedTransportId != null ? transport.itemForMarker(selectedTransportId) : null;
+
+  if (selectedTransportId && !selectedTransport) setSelectedTransportId(null);
+  function openSearch() {
+    places.closeFeature();
+    shelters.select(null);
+    setSelectedTransportId(null);
+    setSearching(true);
+  }
+  function press(id: unknown, map: VWorldMapHandle | null) {
+    if (typeof id !== 'string') return;
+    setSearching(false);
+    shelters.select(id.startsWith('shelters:') ? id : null);
+    places.press(id, map);
+    setSelectedTransportId(transport.itemForMarker(id) ? id : null);
+  }
+  return {
+    searching,
+    selectedTransport,
+    openSearch,
+    press,
+    closeSearch: () => setSearching(false),
+    closeTransport: () => setSelectedTransportId(null),
+    showLocation: !searching && !shelters.detail,
+  };
+}
+
+function MapSelection({
+  selection,
+  shelters,
+  places,
+  transport,
+}: {
+  selection: ReturnType<typeof useMapSelection>;
+  shelters: ReturnType<typeof useShelters>;
+  places: ReturnType<typeof useExplorePlaces>;
+  transport: ReturnType<typeof useMobileTransport>;
+}) {
+  const { selectedTransport } = selection;
+  if (selection.searching) return <SearchResults onClose={selection.closeSearch} />;
+  if (shelters.detail)
+    return (
+      <ShelterDetail
+        key={shelters.detail.id}
+        item={shelters.detail}
+        onClose={() => shelters.select(null)}
+      />
+    );
+  if (selectedTransport)
+    return (
+      <TransportItemCard
+        item={selectedTransport}
+        state={transport}
+        key={transportMarkerId(selectedTransport.layer, selectedTransport.feature_id)}
+        onClose={selection.closeTransport}
+      />
+    );
+  if (places.feature) return <ExploreSelection places={places} />;
+  if (!shelters.status) return null;
+  return (
+    <Card>
+      {shelters.error ? (
+        <Button label={shelters.status} onPress={shelters.reload} />
+      ) : (
+        <Muted>{shelters.status}</Muted>
+      )}
+    </Card>
+  );
 }

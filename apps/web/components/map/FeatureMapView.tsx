@@ -171,6 +171,16 @@ export function FeatureMapView(...args: Parameters<typeof useFeatureMapViewModel
   return null;
 }
 
+function useMobilitySelection(visible: boolean, otherSelections: readonly unknown[]) {
+  const [shelterBounds, setShelterBounds] = useState<string | null>(null);
+  const shelters = useShelters(visible, shelterBounds);
+  const [searchingMobility, setSearchingMobility] = useState(false);
+  const otherSelection = otherSelections.some(Boolean);
+  if (searchingMobility && (!visible || otherSelection)) setSearchingMobility(false);
+  if (shelters.detail && otherSelection) shelters.select(null);
+  return { shelters, setShelterBounds, searchingMobility, setSearchingMobility };
+}
+
 function useFeatureMapViewModel({
   apiKey = '',
   className,
@@ -275,12 +285,14 @@ function useFeatureMapViewModel({
     clear: clearChips,
   } = useExploreFilterChips();
 
-  const [shelterBounds, setShelterBounds] = useState<string | null>(null);
-  const shelters = useShelters(transport.visible, shelterBounds);
-  const [searchingMobility, setSearchingMobility] = useState(false);
-  const otherSelection = selected || selectedWeatherMarker || detailFeatureId || transport.detail;
-  if (searchingMobility && (!transport.visible || otherSelection)) setSearchingMobility(false);
-  if (shelters.detail && otherSelection) shelters.select(null);
+  const { shelters, setShelterBounds, searchingMobility, setSearchingMobility } =
+    useMobilitySelection(transport.visible, [
+      selected,
+      selectedWeatherMarker,
+      detailFeatureId,
+      transport.detail,
+      requestCoord,
+    ]);
   function openMobility(shelterId: string | null) {
     setSelected(null);
     setDetailFeatureId(null);
@@ -353,7 +365,7 @@ function useFeatureMapViewModel({
         setLoading((current) => (requestId === latestRequest.current ? false : current));
       }
     },
-    [cancelClusterZoom, clusterZoomToken, filterQueryRef, settleClusterZoom],
+    [cancelClusterZoom, clusterZoomToken, filterQueryRef, setShelterBounds, settleClusterZoom],
   );
 
   /**

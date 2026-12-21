@@ -212,9 +212,21 @@ function describe(row: Parking | EvStation | Shelter, page: MobilityPage): Mobil
       lat != null && lon != null && lat >= 32 && lat <= 40 && lon >= 124 && lon <= 132
         ? { lat, lon }
         : null,
-    facts: facts.filter((fact): fact is string => !!fact),
+    facts: (page.dataset === 'parking-live' ? facts.reverse() : facts).filter(
+      (fact): fact is string => !!fact,
+    ),
     collected: stamp(page.collected_at),
   };
+}
+
+// 같은 문구가 여러 번 와도 각 충전기 행을 유지한다.
+export function detailLines(facts: string[]) {
+  const counts = new Map<string, number>();
+  return facts.map((text) => {
+    const n = counts.get(text) ?? 0;
+    counts.set(text, n + 1);
+    return { key: n + ':' + text, text };
+  });
 }
 
 export function resultRows(page: MobilityPage) {

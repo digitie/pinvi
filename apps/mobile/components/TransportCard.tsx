@@ -1,5 +1,5 @@
-import type { ReactNode } from 'react';
-import { Pressable, ScrollView, Text, View } from 'react-native';
+import type { ReactNode, Ref } from 'react';
+import { Pressable, ScrollView, type ScrollViewInstance, Text, View } from 'react-native';
 import { buildMapLinks } from '@pinvi/domain';
 import { MAP_APP_NAME, openMapLink } from '../lib/mapApps';
 import { Card, Muted, Subheading } from './ui';
@@ -10,12 +10,14 @@ export function TransportCard({
   category,
   coord,
   onClose,
+  scrollRef,
   children,
 }: {
   title: string;
   category?: string;
   coord?: { lat: number; lon: number } | null;
   onClose: () => void;
+  scrollRef?: Ref<ScrollViewInstance>;
   children: ReactNode;
 }) {
   return (
@@ -34,7 +36,11 @@ export function TransportCard({
         </Pressable>
       </View>
       {/* 여행 지도는 화면의 절반만 차지한다. 제목과 닫기는 고정하고 긴 내용만 스크롤한다. */}
-      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 4 }}>
+      <ScrollView
+        ref={scrollRef}
+        keyboardShouldPersistTaps="handled"
+        contentContainerStyle={{ gap: 4 }}
+      >
         {children}
         {coord ? (
           <View className="flex-row flex-wrap gap-2">
