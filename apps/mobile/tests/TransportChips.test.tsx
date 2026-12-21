@@ -184,3 +184,23 @@ it('선택 레이어를 유지한 채 다른 레이어를 불러오면 새 응�
   resolve();
   expect(await screen.findByText('솔빛 주유소')).toBeTruthy();
 });
+
+it('휴게소 다음 역을 선택해도 칩 순서로 요청하고 장소 전체에서는 분류를 생략한다', async () => {
+  renderHarness(CAMERA);
+  const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
+  const lastQuery = () =>
+    new URLSearchParams(
+      requests.paths
+        .filter((path) => path.startsWith('/features/in-bounds'))
+        .at(-1)
+        ?.split('?')[1],
+    );
+  click('휴게소');
+  click('역');
+  await waitFor(() =>
+    expect(lastQuery().getAll('category_groups')).toEqual(['06030300', '06030200', '06040100']),
+  );
+  click('장소');
+  await waitFor(() => expect(lastQuery().getAll('kinds')).toEqual(['place']));
+  expect(lastQuery().has('category_groups')).toBe(false);
+});
