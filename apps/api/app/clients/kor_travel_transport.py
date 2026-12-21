@@ -2,7 +2,7 @@
 
 PinVi 서버가 transport의 token 보호 service export(`/v1/service/exports/*`)를 Map을 거치지 않고 직접 읽는다.
 주유소 상세(가격 등급·지역 비교·30일 가격 이력), 공항 상세(오늘 출도착·주차 현황과 평소 대비), 지하철역 시간표가
-같은 client의 메서드다(`_get_export`가 공통 전송·오류 의미를 맡는다).
+같은 client의 메서드다. 지도 상태도 같은 인증을 사용하되 전용 회로와 동시 상한을 둔다.
 
 - 인증: `X-Kor-Travel-Transport-Service-Token` 헤더. 토큰은 로그·오류 메시지에 싣지 않는다(API 호출 로그는
   URL만 남긴다). 토큰이 틀리거나 접속 주소가 allowlist 밖이면 transport는 code 없는 404(경로 은닉)나 gateway
@@ -15,7 +15,7 @@ PinVi 서버가 transport의 token 보호 service export(`/v1/service/exports/*`
   1.5초까지 자리를 기다리고 그래도 없으면 `BULKHEAD_FULL`이다. 전송 실패가 이어지면 그 lane의 회로를 연다
   (`kortravelcommon.circuit.TransportCircuit`). 운영 gateway는 상세 경로 전체에 동시 8(`transport_export_detail`)을 두고 넘으면
   503 `EXPORT_BUSY`다.
-- 성공 응답만 process-local TTL 캐시에 둔다. 404·503은 캐시하지 않는다(다음 세대·재시도에서 풀릴 수 있다).
+- export 성공 응답만 process-local TTL 캐시에 둔다. 404·503은 캐시하지 않는다(다음 세대·재시도에서 풀릴 수 있다).
   - 주유소 5분(uni_id + 유종) — 가격 통계 세대는 약 8시간 주기다.
   - 출도착 60초(IATA + 한국 날짜) — transport가 제공기관 응답을 이미 5분 캐시·single-flight로 나눠 쓴다. PinVi
     캐시는 같은 worker의 연달은 열기만 흡수하고 transport 캐시 위에 지연을 거의 더하지 않게 짧게 둔다.
@@ -127,7 +127,7 @@ class KorTravelTransportUnavailable(KorTravelTransportError):
 def _problem_code(resp: httpx.Response) -> str | None:
     try:
         payload = resp.json()
-    except ValueError:
+    except (ValueError, RecursionError):
         return None
     if isinstance(payload, Mapping):
         value = payload.get("code")
@@ -179,7 +179,7 @@ class _TtlCache:
 
 
 #: 동시 상한·회로를 따로 두는 상세 종류. 값은 bulkhead 거절 지표의 ``scope`` label이다.
-Lane = Literal["fuel", "flights", "parking", "rail", "mobility"]
+Lane = Literal["fuel", "flights", "parking", "rail", "mobility", "state"]
 
 
 class _LaneGuard:
@@ -201,6 +201,7 @@ class KorTravelTransportClient:
         *,
         service_token: str,
         max_concurrent_requests: int = _MAX_CONCURRENCY,
+        state_concurrency: int = 16,
         detail_lane_concurrency: int = _DETAIL_LANE_CONCURRENCY,
         slot_wait_seconds: float = _SLOT_WAIT_SECONDS,
         cache_ttl_seconds: float = _CACHE_TTL_SECONDS,
@@ -212,6 +213,8 @@ class KorTravelTransportClient:
             raise ValueError("kor-travel-transport service token이 비어 있습니다.")
         if max_concurrent_requests < 1:
             raise ValueError("max_concurrent_requests는 양수여야 합니다.")
+        if state_concurrency < 1:
+            raise ValueError("state_concurrency는 양수여야 합니다.")
         self._http = http
         self._headers = {SERVICE_TOKEN_HEADER: token}
         self._lanes: dict[Lane, _LaneGuard] = {
@@ -219,6 +222,7 @@ class KorTravelTransportClient:
             "flights": _LaneGuard(detail_lane_concurrency, clock),
             "parking": _LaneGuard(detail_lane_concurrency, clock),
             "mobility": _LaneGuard(detail_lane_concurrency, clock),
+            "state": _LaneGuard(state_concurrency, clock),
             "rail": _LaneGuard(detail_lane_concurrency, clock),
         }
         self._slot_wait_seconds = slot_wait_seconds
@@ -241,6 +245,22 @@ class KorTravelTransportClient:
         lane: Lane = "fuel",
     ) -> dict[str, Any]:
         """export GET 하나. 200 본문 dict를 돌려주고 나머지는 위 예외로 바꾼다."""
+        response = await self._send(
+            "GET", path, params=params, read_timeout=read_timeout, lane=lane
+        )
+        return self._unwrap(response, kind=lane)
+
+    async def _send(
+        self,
+        method: Literal["GET", "POST"],
+        path: str,
+        *,
+        params: Mapping[str, Any] | None,
+        read_timeout: float,
+        lane: Lane,
+        body: dict[str, Any] | None = None,
+    ) -> httpx.Response:
+        """원천과 지도 상태의 인증·전송을 공유하고 동시성과 회로는 종류별로 격리한다."""
         guard = self._lanes[lane]
         try:
             # 식은 cache의 가격 분포 한 건이 수 초를 잡을 수 있다 — 바로 거절하지 않고 잠깐 기다린다.
@@ -257,8 +277,11 @@ class KorTravelTransportClient:
                     "kor-travel-transport 회로 열림 — 호출하지 않음", code="CIRCUIT_OPEN"
                 )
             try:
-                resp = await self._http.get(
+                resp = await self._http.request(
+                    method,
                     path,
+                    json=body,
+                    follow_redirects=False,
                     params=dict(params) if params else None,
                     headers=self._headers,
                     timeout=httpx.Timeout(read_timeout, connect=CONNECT_TIMEOUT_SECONDS),
@@ -288,7 +311,7 @@ class KorTravelTransportClient:
                     logger.warning("kor_travel_transport.circuit_open", extra={"lane": lane})
             else:
                 guard.circuit.success(token)
-            return self._unwrap(resp, kind=lane)
+            return resp
         finally:
             guard.slots.release()
 
@@ -525,10 +548,15 @@ def create_kor_travel_transport_client(app_settings: Settings) -> KorTravelTrans
         return None
     http = ApiCallLoggingClient(
         base_url=app_settings.pinvi_kor_travel_transport_base_url.strip(),
+        trust_env=False,
         timeout=httpx.Timeout(HISTORY_READ_TIMEOUT_SECONDS, connect=CONNECT_TIMEOUT_SECONDS),
         event_hooks=api_call_event_hooks(provider="kor_travel_transport"),
     )
-    return KorTravelTransportClient(http, service_token=token.get_secret_value())
+    return KorTravelTransportClient(
+        http,
+        service_token=token.get_secret_value(),
+        state_concurrency=app_settings.pinvi_kor_travel_map_transport_max_concurrency,
+    )
 
 
 @asynccontextmanager

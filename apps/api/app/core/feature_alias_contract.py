@@ -33,6 +33,8 @@ from dataclasses import dataclass
 from functools import cache
 from typing import Final
 
+from kortravelcommon.feature import FeatureIdentityRefError, validate_feature_ref
+
 FEATURE_ALIAS_MAP_VERSION: Final = "feature-alias-map-v1"
 LEGACY_ALIAS_KIND: Final = "legacy_feature_id"
 KNOWN_ALIAS_KINDS: Final = frozenset({LEGACY_ALIAS_KIND})
@@ -59,10 +61,13 @@ def derive_feature_uuid(alias: str) -> uuid.UUID:
 
 def validate_alias(value: str) -> str:
     """alias canonical 계약 — trim·비어있지 않음·NFC·256자 이하 (위반 거부)."""
-    if not isinstance(value, str) or not value or value != value.strip():
-        raise ValueError("alias는 trim된 비어 있지 않은 문자열이어야 합니다.")
-    if len(value) > MAX_ALIAS_LENGTH:
+    # Map 참조 경계에 더해 Pinvi 독립 byte 계약의 NFC·길이 조건도 유지한다.
+    if isinstance(value, str) and len(value) > MAX_ALIAS_LENGTH and value == value.strip():
         raise ValueError(f"alias는 {MAX_ALIAS_LENGTH}자 이하여야 합니다.")
+    try:
+        validate_feature_ref(value)
+    except FeatureIdentityRefError as exc:
+        raise ValueError("alias는 trim된 비어 있지 않은 문자열이어야 합니다.") from exc
     if unicodedata.normalize("NFC", value) != value:
         raise ValueError("alias는 NFC 정규형이어야 합니다 — 정규화하지 않고 거부한다.")
     return value

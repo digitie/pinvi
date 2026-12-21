@@ -4,7 +4,7 @@
 주유소 계층을 **Map 술어 안에서** 뺀다(`services/feature_selection.py`, Map ADR-134) — 응답을 뒤에서 거르면 Map이 센
 묶음(cluster) 개수와 항목 목록이 어긋났다(아래 "남는 한계"). nearby도 Map 선택자로 옮기면(후속 PR-4b) 이 모듈을 지운다.
 
-주유소·교통 돌발은 지도에서 **transport 레이어**(`/transport/*`, Map 상태 저장소)가 그린다 — "주유소"·"교통 돌발"
+주유소·교통 돌발은 지도에서 **transport 레이어**(`/transport/*`, Transport 상태 저장소)가 그린다 — "주유소"·"교통 돌발"
 토글이 켜져 있을 때만 보인다. 그런데 Map PG에는 같은 주유소가 일반 장소 feature(카테고리 `06020000`
 `TRANSPORT_FUEL`, ADR-106 place job)로도 남아 있어, 토글을 꺼도 `/features/in-bounds`·`/features/nearby`가
 평범한 장소 마커·주변 목록으로 돌려줬고, 켜면 같은 주유소가 두 번(주유소 마커 + 장소 마커) 보였다.
@@ -30,9 +30,10 @@ from __future__ import annotations
 from typing import Final
 
 from app.schemas.feature import FeatureSummary
+from app.services.feature_selection import FUEL_STATION_CATEGORY
 
 #: Map `PlaceCategoryCode.TRANSPORT_FUEL`(`06020000`) 계층 접두.
-FUEL_STATION_CATEGORY_PREFIX: Final[str] = "0602"
+FUEL_STATION_CATEGORY_PREFIX: Final[str] = FUEL_STATION_CATEGORY[:4]
 #: Map krex 교통 notice 식별자(`providers/krex.py` TRAFFIC_NOTICE_CATEGORY·TRAFFIC_NOTICE_MARKER_ICON).
 TRAFFIC_NOTICE_CATEGORY: Final[str] = "99000000"
 TRAFFIC_NOTICE_MARKER_ICON: Final[str] = "roadblock"

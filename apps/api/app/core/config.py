@@ -842,25 +842,19 @@ class Settings(BaseSettings):
         le=200,
     )  # /v1/features/batch cap
     # Map 표면별 worker 내 동시 호출 상한(#621). 꽉 차면 기다리지 않고 `BULKHEAD_FULL`(공개 503)이다.
-    # 회로 범위(#702)와 같은 단위라 느린 viewport·transport가 상세·검색·trip view의 자리를
+    # 회로 범위(#702)와 같은 단위라 느린 viewport가 상세·검색·trip view의 자리를
     # 가져가지 못한다. 축제 월별 조회는 별도 상수(4)를 그대로 쓴다. PostgreSQL을 읽는 표면(features·
     # viewport·축제)의 합 10+4+4=18은 예전 공용 16과 비슷하게 둔다 — worker당 Map DB 부하가 크게 늘지 않게.
-    # transport는 Map에서 Valkey 읽기라(명령당 µs) 자리를 오래 쥐지 않는다. 대신 한 요청의 내부
-    # 팬아웃(교통 레이어당 근처 조회 6 x 레이어 2 = 12, 날씨 해석 4 + 값 묶음 4 = 8)이 상한 2를 넘어 대기열
-    # 없는 상한에 바로 거부됐다(T-READ-PIN-01) — 팬아웃보다 큰 16을 기본으로 둔다. 회로는 그대로다.
-    # 16은 worker 하나에 무거운 교통 요청 하나 분량이다 — 같은 worker에서 둘이 겹치면 여전히 거부될 수
-    # 있다. 근본 수정은 레이어당 Map 호출 한 번(`near-batch`, T-READ-PIN-01 ③) 또는 상한 대기(②의 다)다.
     pinvi_kor_travel_map_features_max_concurrency: int = Field(default=10, ge=1, le=64)
     pinvi_kor_travel_map_viewport_max_concurrency: int = Field(default=4, ge=1, le=64)
+    # 이전 환경 이름을 보존한다. Transport 전용 상태 조회 회로에만 적용한다.
     pinvi_kor_travel_map_transport_max_concurrency: int = Field(default=16, ge=1, le=64)
     # 장소 상세 출처 이미지 중 공공누리 유형 **미확인** 국가유산 이미지(Map `visitor_info.unverified_images`,
     # Map ADR-126 개정)를 보일지. 기본 true는 소유자 결정(2026-11-29 "테스트용이니 이미지까지 담아")이고
     # **내부 테스트 단계 한정**이다. 정식 공개 전 국가유산청 회신(imageNuri 코드표·원본 URL 직접 표시 허용)이 없으면
     # false로 내린다 — 코드 수정 없이 그 이미지가 상세 카드에서 빠진다(소개문·확인된 공공누리 이미지는 그대로).
     pinvi_unverified_heritage_images_enabled: bool = True
-    # ADR-076 — 지도 transport 레이어(주유소·휴게소·고속도로 돌발·공항)를 Map
-    # `/v1/service/transport/*`(service token 필요)로 읽는다. off(기본)면 `/transport/status`가
-    # `enabled=false`를 주고 Map을 부르지 않는다 — 클라이언트는 레이어 컨트롤을 숨긴다.
+    # 기존 배포 플래그의 이름과 기본값을 유지한다. 조회에는 Transport 전용 인증만 사용한다.
     pinvi_kor_travel_map_transport_enabled: bool = False
     # 장소 상세 카드의 "○○국립공원 안 / ○○ 보호지역 안" — Map `GET /v1/features/{id}/containing-areas`.
     # off(기본)면 Map을 부르지 않고 빈 목록이다. Map이 국립공원 경계를 재적재(3 km 버퍼 → 실제 경계,

@@ -1,4 +1,4 @@
-"""Map transport → PinVi 레이어 투영·강등 (ADR-076 D4)."""
+"""Transport → PinVi 레이어 투영·강등 (ADR-076 D4)."""
 
 from __future__ import annotations
 
@@ -15,23 +15,23 @@ import pytest
 from fastapi import FastAPI
 
 from app.api.v1.transport import router as transport_router
-from app.clients.kor_travel_map import KorTravelMapClient, KorTravelMapFeatureNotFound
-from app.clients.kor_travel_map_transport import KorTravelMapTransportClient
+from app.clients.kor_travel_transport import KorTravelTransportClient, KorTravelTransportNotFound
+from app.clients.kor_travel_transport_state import TransportStateClient
 from app.core.config import settings
 from app.core.deps import get_current_user_id, get_db
 from app.core.time import KST
 from app.schemas.transport import FuelStationItem, RestAreaFood, RestAreaItem
 from app.services import transport_layers
-from tests import transport_map_fixtures as fx
+from tests import transport_state_fixtures as fx
 
 Handler = Callable[[httpx.Request], httpx.Response]
 
 
-def _client(handler: Handler) -> KorTravelMapTransportClient:
-    http = httpx.AsyncClient(base_url="http://map.test", transport=httpx.MockTransport(handler))
-    return KorTravelMapTransportClient(
-        KorTravelMapClient(http, service_token="t", max_attempts=1, backoff_base_seconds=0.0)
+def _client(handler: Handler) -> TransportStateClient:
+    http = httpx.AsyncClient(
+        base_url="http://transport.test", transport=httpx.MockTransport(handler)
     )
+    return TransportStateClient(KorTravelTransportClient(http, service_token="t"))
 
 
 def _by_dataset(responses: dict[str, httpx.Response]) -> tuple[Handler, list[httpx.Request]]:
@@ -96,12 +96,12 @@ async def test_bbox_outside_korea_skips_map() -> None:
 async def test_slow_layer_hits_deadline(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(transport_layers, "LAYER_DEADLINE_SECONDS", 0.01)
 
-    class _Slow(KorTravelMapTransportClient):
+    class _Slow(TransportStateClient):
         async def list_items(self, *args: Any, **kwargs: Any) -> dict[str, Any]:
             await asyncio.sleep(1)
             return {}
 
-    slow = _Slow(KorTravelMapClient(httpx.AsyncClient()))
+    slow = _Slow(KorTravelTransportClient(httpx.AsyncClient(), service_token="t"))
     results = await transport_layers.markers_in_bounds(
         slow, bbox=(126.0, 37.0, 127.0, 38.0), layers=["airport"], limit=10
     )
@@ -177,7 +177,7 @@ async def test_detail_carries_rest_area_food_for_rest_areas_and_paired_fuel_stat
 async def test_detail_forwards_ranked_food_from_map(
     monkeypatch: pytest.MonkeyPatch, dataset: str, feature_id: str, distance: float | None
 ) -> None:
-    """Map HTTP 응답부터 휴게소와 연결 주유소의 실제 라우터 직렬화까지 검증한다."""
+    """Transport HTTP 응답부터 휴게소와 연결 주유소의 실제 라우터 직렬화까지 검증한다."""
     body = fx.detail_body(dataset)
     data = body["data"]
     food = data["food"] if dataset == "rest-areas" else data["rest_area_food"]["rest_area"]
@@ -202,28 +202,28 @@ async def test_detail_forwards_ranked_food_from_map(
     app.dependency_overrides[get_db] = lambda: None
     monkeypatch.setattr(settings, "pinvi_kor_travel_map_transport_enabled", True)
     async with httpx.AsyncClient(
-        base_url="http://map.test", transport=httpx.MockTransport(handler)
+        base_url="http://transport.test", transport=httpx.MockTransport(handler)
     ) as upstream:
         async with httpx.AsyncClient(
             base_url="http://pinvi.test", transport=httpx.ASGITransport(app=app)
         ) as client:
             path = f"/transport/{dataset}/{feature_id}"
-            app.state.kor_travel_map_client = KorTravelMapClient(
-                upstream, service_token="fixture", max_attempts=1
+            app.state.kor_travel_transport_client = KorTravelTransportClient(
+                upstream, service_token="fixture"
             )
             assert (await client.get(path)).status_code == 401
             assert not seen
             app.dependency_overrides[get_current_user_id] = lambda: "test-user"
-            authorized = app.state.kor_travel_map_client
-            app.state.kor_travel_map_client = KorTravelMapClient(upstream, max_attempts=1)
+            authorized = app.state.kor_travel_transport_client
+            app.state.kor_travel_transport_client = None
             assert (await client.get(path)).status_code == 503
             assert not seen
-            app.state.kor_travel_map_client = authorized
+            app.state.kor_travel_transport_client = authorized
             response = await client.get(path)
 
     assert response.status_code == 200
     assert [r.url.path for r in seen] == [f"/v1/service/transport/{dataset}/{feature_id}"]
-    assert "X-Kor-Travel-Map-Service-Token" in seen[0].headers
+    assert "X-Kor-Travel-Transport-Service-Token" in seen[0].headers
     assert "X-Kor-Travel-Map-Api-Key" not in seen[0].headers
     result = response.json()["data"]["food"]
     assert result["recommended_menus"] == ["돈가스", "비빔밥", "어묵우동"]
@@ -281,7 +281,7 @@ async def test_detail_404_propagates() -> None:
     handler, _ = _by_dataset(
         {"airports": httpx.Response(404, json=fx.problem_body(404, "NOT_FOUND"))}
     )
-    with pytest.raises(KorTravelMapFeatureNotFound):
+    with pytest.raises(KorTravelTransportNotFound):
         await transport_layers.detail(_client(handler), "airport", fx.AIRPORT_ID)
 
 
@@ -297,7 +297,7 @@ async def test_price_history_filters_product_and_uses_since() -> None:
     assert [p.product_key for p in out.items] == ["diesel"]
     assert [p.product_key for p in out.current_prices] == ["diesel"]
     assert seen[0].url.params["since"] == "2026-10-16T12:00:00+09:00"
-    # limit은 유종 합계 행 수라 한 유종만 볼 때는 Map이 서버에서 거르게 한다(+ 상한 1000).
+    # limit은 유종 합계 행 수라 한 유종만 볼 때는 Transport가 서버에서 거르게 한다(+ 상한 1000).
     assert seen[0].url.params["product_code"] == "D047"
     assert seen[0].url.params["limit"] == "1000"
 
@@ -342,7 +342,10 @@ async def test_price_history_unavailable_is_not_an_error() -> None:
 
 async def test_status_one_broken_freshness_degrades_only_that_layer() -> None:
     body = fx.status_body(fuel_loaded=True)
-    body["data"]["datasets"][3]["freshness"] = {"broken": True}  # highway_incidents
+    incident = next(
+        row for row in body["data"]["datasets"] if row["dataset"] == "transport.highway_incidents"
+    )
+    incident["freshness"] = {"broken": True}
     handler, _ = _by_dataset({"status": httpx.Response(200, json=body)})
     statuses = {s.layer: s for s in await transport_layers.layer_status(_client(handler))}
     assert statuses["highway_incident"].reason == "UPSTREAM_CONTRACT"
@@ -421,7 +424,7 @@ async def test_price_history_unknown_reason_is_folded_and_id_checked() -> None:
 
 
 def _near_page(items: list[tuple[str, float, float]], *, truncated: bool = False) -> dict[str, Any]:
-    """Map 근처 검색 응답 — (feature_id, lon, lat) 주유소 목록."""
+    """Transport 근처 검색 응답 — (feature_id, lon, lat) 주유소 목록."""
     body = fx.list_body("fuel-stations", truncated=truncated)
     template = body["data"]["items"][0]
     body["data"]["items"] = [
@@ -432,7 +435,7 @@ def _near_page(items: list[tuple[str, float, float]], *, truncated: bool = False
 
 
 def _legacy_map(handler: Handler) -> Handler:
-    """묶음 근처 route가 없는 옛 Map — ``POST …/near-batch``는 405(``GET /{feature_id}``가 경로를 잡는다)."""
+    """묶음 근처 route가 없는 옛 Transport — ``POST …/near-batch``는 405(``GET /{feature_id}``가 경로를 잡는다)."""
 
     def wrapped(request: httpx.Request) -> httpx.Response:
         if request.method == "POST":
@@ -442,8 +445,8 @@ def _legacy_map(handler: Handler) -> Handler:
     return wrapped
 
 
-async def test_near_points_calls_map_once_per_layer_with_every_point() -> None:
-    """T-READ-04: 장소 60곳 x 레이어 2개 → Map 묶음 조회 2번(중심 묶기 없이 장소 전부, 레이어별 반경)."""
+async def test_near_points_calls_transport_once_per_layer_with_every_point() -> None:
+    """T-READ-04: 장소 60곳 x 레이어 2개 → Transport 묶음 조회 2번(중심 묶기 없이 장소 전부, 레이어별 반경)."""
     seen: list[httpx.Request] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -474,7 +477,7 @@ async def test_near_points_calls_map_once_per_layer_with_every_point() -> None:
 
 
 async def test_near_batch_refilters_exact_radius_and_recomputes_distance() -> None:
-    """Map 묶음 응답(여유 반경·Map 거리)을 PinVi 거리로 다시 거르고 가까운 순으로 둔다."""
+    """Transport 묶음 응답(여유 반경·Transport 거리)을 PinVi 거리로 다시 거르고 가까운 순으로 둔다."""
     page = _near_page(
         [
             ("f_x_place_far", 127.0, 37.595),  # 약 10.6 km — 반경 밖
@@ -483,7 +486,7 @@ async def test_near_batch_refilters_exact_radius_and_recomputes_distance() -> No
         ]
     )
     for raw in page["data"]["items"]:
-        raw["distance_m"] = 1.0  # Map 거리는 쓰지 않는다
+        raw["distance_m"] = 1.0  # Transport 거리는 쓰지 않는다
 
     def handler(request: httpx.Request) -> httpx.Response:
         return httpx.Response(200, json=page)
@@ -501,7 +504,7 @@ async def test_near_batch_refilters_exact_radius_and_recomputes_distance() -> No
 
 
 async def test_near_batch_and_legacy_fallback_give_the_same_result() -> None:
-    """같은 Map 데이터에서 묶음 경로와 옛 Map(405) fallback 경로의 결과가 같다."""
+    """같은 Transport 데이터에서 묶음 경로와 이전 Transport(405) fallback 경로의 결과가 같다."""
     stations = [
         ("f_x_place_shared", 127.0, 37.55),
         ("f_x_place_seoul", 127.0, 37.51),
@@ -541,7 +544,7 @@ async def test_near_batch_and_legacy_fallback_give_the_same_result() -> None:
 
 
 async def test_near_batch_failure_degrades_layer_without_fallback() -> None:
-    """405가 아닌 Map 오류(503)는 옛 경로로 떨어지지 않고 그 레이어만 강등한다."""
+    """405가 아닌 Transport 오류(503)는 옛 경로로 떨어지지 않고 그 레이어만 강등한다."""
     seen: list[httpx.Request] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -842,7 +845,7 @@ async def test_not_loaded_layer_is_logged_as_warning_not_alert(
 
 
 def _legacy_pages(pages: list[dict[str, Any]]) -> Handler:
-    """옛 Map(405) fallback — 근처 GET마다 다음 페이지를 준다(기준 장소가 멀어 조회가 여러 번)."""
+    """이전 Transport(405) fallback — 근처 GET마다 다음 페이지를 준다(기준 장소가 멀어 조회가 여러 번)."""
     queue = list(pages)
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -892,7 +895,7 @@ async def test_near_path_degrades_when_the_sum_is_a_mass_failure(layer: str) -> 
 
 
 # Map #1604(ADR-136) `RestAreaOut` 한 행 그대로 — `fuel_link`·전체 `RestAreaFuelPriceState` 목록(양방향 휴게소 두 주유소).
-# 이름·코드는 Map 골든 `tests/unit/golden/kor-travel-transport/rest-area-fuel-link-20261202.json`의 옥천 행이다.
+# 이름·코드는 Transport 골든 `tests/unit/golden/kor-travel-transport/rest-area-fuel-link-20261202.json`의 옥천 행이다.
 _REST_AREA_OUT_1604: dict[str, Any] = {
     "feature_id": "f_x_place_okcheon0000000000",
     "kind": "place",
@@ -971,7 +974,7 @@ async def test_real_1604_rest_area_row_goes_through_items() -> None:
         ("옥천(부산)주유소", "부산", 1739, 1629),
         ("옥천(서울)주유소", "서울", 1739, None),
     ]
-    # 소비하지 않는 Map 필드(fuel_link·std_rest_code·route_code 등)는 PinVi 응답으로 새지 않는다.
+    # 소비하지 않는 Transport 필드(fuel_link·std_rest_code·route_code 등)는 PinVi 응답으로 새지 않는다.
     dumped = item.model_dump(mode="json")
     assert "fuel_link" not in dumped
     assert "std_rest_code" not in dumped["fuel_prices"][0]
@@ -1050,3 +1053,67 @@ def test_menu_guidance_and_picks_use_nfc_keys_and_keep_official_names() -> None:
     assert RestAreaFood.model_validate(raw).recommended_menus == []
     del raw["menu_recommendations"]
     assert RestAreaFood.model_validate(raw).recommended_menus == [official]
+
+
+def test_trip_points_keep_pinvi_bounds_and_deduplication() -> None:
+    from fastapi import HTTPException
+
+    from app.api.v1.transport import _parse_points
+
+    assert _parse_points("124,33;132,43;124.0000001,33") == [(124, 33), (132, 43)]
+    for raw in ("nan,37", "127,inf", "123.9,37", "127,43.1", "181,34"):
+        with pytest.raises(HTTPException) as caught:
+            _parse_points(raw)
+        assert caught.value.status_code == 400
+
+
+async def test_status_uses_transport_only_and_never_returns_credentials(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    app = FastAPI()
+    app.include_router(transport_router)
+    app.dependency_overrides[get_db] = lambda: None
+    app.dependency_overrides[get_current_user_id] = lambda: "user"
+    seen = []
+
+    def status(request: httpx.Request) -> httpx.Response:
+        assert request.url.host == "transport.test"
+        assert request.url.path == "/v1/service/transport/status"
+        assert request.headers["X-Kor-Travel-Transport-Service-Token"] == "test-only"
+        assert "X-Kor-Travel-Map-Service-Token" not in request.headers
+        seen.append(request)
+        if len(seen) > 1:
+            return httpx.Response(404, json={"detail": "test-only"})
+        return httpx.Response(200, json=fx.status_body(fuel_loaded=True))
+
+    async with (
+        httpx.AsyncClient(
+            base_url="http://transport.test", transport=httpx.MockTransport(status)
+        ) as upstream,
+        httpx.AsyncClient(
+            base_url="http://pinvi.test", transport=httpx.ASGITransport(app=app)
+        ) as client,
+    ):
+        app.state.kor_travel_transport_client = KorTravelTransportClient(
+            upstream, service_token="test-only"
+        )
+        monkeypatch.setattr(settings, "pinvi_kor_travel_map_transport_enabled", False)
+        assert (await client.get("/transport/status")).json()["data"] == {
+            "enabled": False,
+            "layers": [],
+        }
+        assert not seen
+        monkeypatch.setattr(settings, "pinvi_kor_travel_map_transport_enabled", True)
+        data = (await client.get("/transport/status")).json()["data"]
+        assert (
+            data["enabled"]
+            and len(data["layers"]) == 4
+            and all(layer["available"] for layer in data["layers"])
+        )
+        response = await client.get("/transport/status")
+        assert response.status_code == 200 and "test-only" not in response.text
+        assert all(not layer["available"] for layer in response.json()["data"]["layers"])
+        app.state.kor_travel_transport_client = None
+        result = (await client.get("/transport/status")).json()["data"]
+        assert all(not layer["available"] for layer in result["layers"])
+        assert len(seen) == 2

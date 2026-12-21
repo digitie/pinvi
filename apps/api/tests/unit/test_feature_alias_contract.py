@@ -141,3 +141,11 @@ def test_merkle_rejects_duplicate_alias() -> None:
     rows = _rows()
     with pytest.raises(ValueError, match="중복"):
         alias_map_merkle_root([rows[0], rows[0]])
+
+
+def test_common_reference_preserves_opaque_alias_and_pinvi_nfc() -> None:
+    alias = "가" * 256
+    assert validate_alias(alias) == alias
+    for bad in (" " + alias, alias + " ", alias + "가", "가"):
+        with pytest.raises(ValueError):
+            validate_alias(bad)

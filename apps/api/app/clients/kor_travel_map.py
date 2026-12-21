@@ -52,10 +52,10 @@ KEEPALIVE_EXPIRY_SECONDS: float = 3.0
 #: batch까지 120초 503으로 만들었다).
 #: ``festivals``: 공개 월별 축제 목록 — 첫 조회 월의 느린 응답이 검색·상세를 끊지 않게(#714).
 #: `areas`는 상세 카드의 선택 정보(containing-areas) — 실패가 핵심 상세(`features`) 회로를 열지 않게 따로 둔다.
-CircuitScope = Literal["features", "viewport", "transport", "festivals", "areas"]
+CircuitScope = Literal["features", "viewport", "festivals", "areas"]
 #: 동시 호출 상한(bulkhead) 범위(#621). 회로 범위와 같다.
 #: 한 표면이 느려져 자리를 다 써도 다른 표면은 자기 자리로 Map에 닿는다.
-BulkheadScope = Literal["features", "viewport", "transport", "festivals", "areas"]
+BulkheadScope = Literal["features", "viewport", "festivals", "areas"]
 
 #: 공개 월별 축제 목록의 read 예산(초). Map이 처음 조회하는 월은 기본 5초를 넘었다(#714 운영 2026-11-08:
 #: 1·2월 5.9~6.2초 뒤 ReadTimeout, 직후 같은 월은 0.02~0.33초). 연결 예산은 기본값 그대로다.
@@ -460,7 +460,6 @@ class KorTravelMapClient:
         limits: dict[BulkheadScope, int] = {
             "features": max_concurrent_requests,
             "viewport": max_concurrent_requests,
-            "transport": max_concurrent_requests,
             "festivals": FESTIVALS_MAX_CONCURRENT_REQUESTS,
         }
         for scope, limit in (surface_concurrency or {}).items():
@@ -478,7 +477,6 @@ class KorTravelMapClient:
         self._circuits: dict[CircuitScope, TransportCircuit] = {
             "features": TransportCircuit(clock=clock),
             "viewport": TransportCircuit(clock=clock),
-            "transport": TransportCircuit(clock=clock),
             "festivals": TransportCircuit(clock=clock),
             "areas": TransportCircuit(clock=clock),
         }
@@ -501,7 +499,7 @@ class KorTravelMapClient:
 
     @property
     def has_service_token(self) -> bool:
-        """service 표면(transport 등)을 부를 자격이 있는지 — 값은 노출하지 않는다."""
+        """service 표면을 부를 자격이 있는지 — 값은 노출하지 않는다."""
         return bool(self._service_token)
 
     # ── 내부 ────────────────────────────────────────────────────────────────
@@ -597,8 +595,7 @@ class KorTravelMapClient:
         5xx라도 problem ``code``가 ``READ_TIMEOUT``·``POOL_BUSY``면 다시 보내지 않는다(T-READ-PIN-04).
 
         ``retry=False``면 한 번만 보내고 5xx 응답도 그대로 돌려준다 — 호출자가 problem ``code``를 읽어
-        판단한다(transport 상태 표면: 503 ``NOT_LOADED``는 결정적이고, 지도 요청은 다음 이동이 곧
-        재시도다 — ADR-076 D2). 단 멱등 GET이 재사용 연결의 끊김(``RemoteProtocolError`` 등)으로 실패하면
+        판단한다. 단 멱등 GET이 재사용 연결의 끊김(``RemoteProtocolError`` 등)으로 실패하면
         어느 쪽이든 새 연결로 **한 번** 더 보낸다(시도 횟수에 넣지 않는다) — Map 장애가 아니라 pooled 연결의
         수명 문제다.
 
@@ -1423,7 +1420,6 @@ def create_kor_travel_map_client(app_settings: Settings) -> KorTravelMapClient:
         surface_concurrency={
             "features": app_settings.pinvi_kor_travel_map_features_max_concurrency,
             "viewport": app_settings.pinvi_kor_travel_map_viewport_max_concurrency,
-            "transport": app_settings.pinvi_kor_travel_map_transport_max_concurrency,
         },
     )
 

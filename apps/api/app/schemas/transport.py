@@ -1,11 +1,11 @@
-"""지도 transport 레이어 응답 schema — Map `/v1/service/transport/*` 투영 (ADR-076).
+"""지도 transport 레이어 응답 schema — Transport `/v1/service/transport/*` 투영 (ADR-076).
 
-feature가 아니다. 항목의 ``feature_id``는 Map `make_feature_id` 값이라 PinVi POI·feature 상세가 쓰는 Map
+feature가 아니다. 항목의 ``feature_id``는 기존 `make_feature_id` 값이라 PinVi POI·feature 상세가 쓰는 Map
 PG feature UUID와 **다른 이름공간**이다(ADR-076 D7) — POI 추가·`/features/{id}`로 흘려보내지 않는다.
 
-항목 모델은 Map 응답 해석에도 그대로 쓴다. **소비하는 필드만** 두고 나머지는 무시한다(``extra="ignore"``)
-— Map의 additive 변경에 깨지지 않게 하고, 필드 이름·필수성 드리프트는 계약 게이트
-(`tests/unit/test_kor_travel_map_transport_contract.py`)가 vendored OpenAPI와 대조해 잡는다.
+항목 모델은 Transport 응답 해석에도 그대로 쓴다. **소비하는 필드만** 두고 나머지는 무시한다(``extra="ignore"``)
+— Transport의 additive 변경에 깨지지 않게 하고, 필드 이름·필수성 드리프트는 계약 게이트
+(`tests/unit/test_kor_travel_transport_state_contract.py`)가 기존 소비자 계약와 대조해 잡는다.
 """
 
 from __future__ import annotations
@@ -37,7 +37,7 @@ TRANSPORT_LAYERS: tuple[TransportLayer, ...] = (
     "airport",
 )
 
-#: 레이어를 읽을 수 없는 이유. 사용자 문구는 하나로 묶고 운영 진단에만 쓴다(ADR-076 D6). Map의 원문
+#: 레이어를 읽을 수 없는 이유. 사용자 문구는 하나로 묶고 운영 진단에만 쓴다(ADR-076 D6). Transport의 원문
 #: 오류 메시지는 넘기지 않는다 — 이 enum만 노출한다.
 TransportUnavailableReason = Literal[
     "NOT_LOADED",
@@ -50,13 +50,13 @@ TransportUnavailableReason = Literal[
 
 
 class _Upstream(BaseModel):
-    """Map 응답 해석용 — 소비하지 않는 필드는 버린다."""
+    """Transport 응답 해석용 — 소비하지 않는 필드는 버린다."""
 
     model_config = ConfigDict(extra="ignore")
 
 
 class TransportCoord(_Upstream):
-    """WGS84 경위도(Map `StateCoordinate`). Map이 한국 주변 범위만 실어 보낸다."""
+    """WGS84 경위도(Transport `StateCoordinate`). Transport가 한국 주변 범위만 실어 보낸다."""
 
     lon: float = Field(ge=-180.0, le=180.0, allow_inf_nan=False)
     lat: float = Field(ge=-90.0, le=90.0, allow_inf_nan=False)
@@ -68,7 +68,7 @@ class TransportAddress(_Upstream):
 
 
 class TransportFreshness(_Upstream):
-    """데이터셋 세대 하나의 신선도(Map `TransportFreshness`)."""
+    """데이터셋 세대 하나의 신선도(Transport `TransportFreshness`)."""
 
     source_collected_at: AwareDatetime | None
     loaded_at: AwareDatetime
@@ -108,7 +108,7 @@ class RestAreaFuelPrices(_Upstream):
 
 
 def _fuel_prices_as_list(value: Any) -> Any:
-    """Map `RestAreaOut.fuel_prices` 전환기 — 옛 단일 객체·null과 새 목록(Map #1604, ADR-136)을 모두 받는다.
+    """Transport `RestAreaOut.fuel_prices` 전환기 — 옛 단일 객체·null과 새 목록(Map #1604, ADR-136)을 모두 받는다.
 
     null → 빈 목록, 객체 → 한 행 목록, 목록 → 그대로. 그 밖의 값은 그대로 넘겨 목록 검증이 거부하게 한다(항목
     하나만 계약 위반으로 건너뛰고, 대량이면 레이어가 강등된다 — `transport_layers._items`).
@@ -121,7 +121,7 @@ def _fuel_prices_as_list(value: Any) -> Any:
 
 
 #: PinVi 안에서는 늘 목록이다. 입력 schema는 세 모양(목록·객체·null)을 다 받는다고 적는다 — transport 계약 게이트가
-#: "Map이 보낼 수 있는 타입 ⊆ PinVi가 받는 타입"을 옛·새 vendored 스냅샷 모두에서 통과하게.
+#: "Transport가 보낼 수 있는 타입 ⊆ PinVi가 받는 타입"을 옛·새 vendored 스냅샷 모두에서 통과하게.
 RestAreaFuelPriceList = Annotated[
     list[RestAreaFuelPrices],
     BeforeValidator(
@@ -157,8 +157,8 @@ class FuelStationItem(_TransportItem):
     prices: list[FuelPrice]
     #: transport가 이 주유소(기준정보)를 원천에서 마지막으로 본 시각("기준정보 반영").
     source_last_seen_at: AwareDatetime | None = None
-    #: 오피넷 주유소 ID(uni_id, Map `natural_key`). 상세 시트가 transport 가격 비교·이력(ADR-086)을
-    #: 이 키로 묻는다. Map은 필수로 싣지만 옛 응답에 대비해 선택으로 받는다.
+    #: 오피넷 주유소 ID(uni_id, Transport `natural_key`). 상세 시트가 transport 가격 비교·이력(ADR-086)을
+    #: 이 키로 묻는다. Transport는 필수로 싣지만 옛 응답에 대비해 선택으로 받는다.
     natural_key: str | None = Field(default=None, max_length=64)
 
 
@@ -256,7 +256,7 @@ class TransportStatusResponse(BaseModel):
 
 
 class RestAreaMenuItem(_Upstream):
-    """휴게소 메뉴 하나(한국도로공사 0502 — Map `RestAreaMenuItemState`)."""
+    """휴게소 메뉴 하나(한국도로공사 0502 — Transport `RestAreaMenuItemState`)."""
 
     name: str
     price: int | None = None
@@ -270,9 +270,9 @@ class MenuRecommendation(_Upstream):
 
 
 class RestAreaFood(_Upstream):
-    """휴게소 먹거리 요약(Map `RestAreaFoodState`, Map ADR-127). 추천명과 도로공사 메뉴 태그는 별개다.
+    """휴게소 먹거리 요약(Transport `RestAreaFoodState`, Map ADR-127). 추천명과 도로공사 메뉴 태그는 별개다.
 
-    주유소 상세에서는 같은 방향 휴게소(400 m 안, Map 규칙의 신뢰도 0.8 이상 짝)의 값이고
+    주유소 상세에서는 같은 방향 휴게소(400 m 안, 기존 규칙의 신뢰도 0.8 이상 짝)의 값이고
     ``paired_distance_m``이 채워진다.
     """
 
@@ -370,7 +370,7 @@ class TransportDetailResponse(BaseModel):
     fuel_insights_available: bool = False
 
 
-#: Map `PriceHistoryBlock.reason` enum. 모르는 값은 `upstream_contract`로 접는다(원문 비노출).
+#: Transport `PriceHistoryBlock.reason` enum. 모르는 값은 `upstream_contract`로 접는다(원문 비노출).
 #: cursor 만료는 이유가 아니라 HTTP 409 ``TRANSPORT_PRICE_HISTORY_CURSOR_EXPIRED``다(PinVi는 cursor를 보내지 않는다).
 PriceHistoryUnavailableReason = Literal[
     "disabled",
@@ -397,7 +397,7 @@ class FuelPriceHistoryPoint(_Upstream):
 class FuelPriceHistoryResponse(BaseModel):
     """`GET /transport/fuel-stations/{feature_id}/price-history`.
 
-    ``status=unavailable``은 오류가 아니다 — Map이 추이를 지금 주지 못한다는 뜻이고 ``reason``이 이유다
+    ``status=unavailable``은 오류가 아니다 — Transport가 추이를 지금 주지 못한다는 뜻이고 ``reason``이 이유다
     (`disabled`면 transport가 아직 추이를 내보내지 않는다).
     """
 

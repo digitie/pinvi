@@ -12,7 +12,6 @@ from typing import Any
 import httpx
 import pytest
 
-from app.clients.kor_travel_map import KorTravelMapClient, get_optional_kor_travel_map_client
 from app.clients.kor_travel_transport import (
     SERVICE_TOKEN_HEADER,
     KorTravelTransportClient,
@@ -21,7 +20,7 @@ from app.clients.kor_travel_transport import (
 from app.core.config import settings
 from app.main import app
 from tests import transport_export_fixtures as fx
-from tests import transport_map_fixtures as map_fx
+from tests import transport_state_fixtures as state_fx
 
 pytestmark = pytest.mark.asyncio
 
@@ -60,25 +59,15 @@ def _restore() -> Iterator[None]:
     yield
     settings.pinvi_kor_travel_map_transport_enabled = original
     app.dependency_overrides.pop(get_optional_kor_travel_transport_client, None)
-    app.dependency_overrides.pop(get_optional_kor_travel_map_client, None)
 
 
-def _install_map(natural_key: str | None) -> None:
-    body = map_fx.detail_body("fuel-stations")
+def _detail_handler(natural_key: str | None) -> Handler:
+    body = state_fx.detail_body("fuel-stations")
     if natural_key is None:
         body["data"]["item"].pop("natural_key", None)
     else:
         body["data"]["item"]["natural_key"] = natural_key
-    client = KorTravelMapClient(
-        httpx.AsyncClient(
-            base_url="http://map.test",
-            transport=httpx.MockTransport(lambda _r: httpx.Response(200, json=body)),
-        ),
-        service_token="svc",
-        max_attempts=1,
-        backoff_base_seconds=0.0,
-    )
-    app.dependency_overrides[get_optional_kor_travel_map_client] = lambda: client
+    return lambda _r: httpx.Response(200, json=body)
 
 
 @pytest.mark.parametrize(
@@ -95,18 +84,20 @@ async def test_fuel_detail_says_whether_insights_are_available(
 ) -> None:
     # 웹은 이 값으로 첫 화면부터 새/예전 시트를 고른다 — 꺼진 배포에서 탐색 요청을 보내지 않는다.
     settings.pinvi_kor_travel_map_transport_enabled = True
-    _install_map(natural_key)
-    fake = _install(
-        (lambda _r: httpx.Response(200, json=fx.distribution_body())) if configured else None
-    )
+    fake = _install(_detail_handler(natural_key) if configured else None)
     resp = await _get(
-        client, auth_cookies, verified_user, f"/transport/fuel-stations/{map_fx.FUEL_STATION_ID}"
+        client, auth_cookies, verified_user, f"/transport/fuel-stations/{state_fx.FUEL_STATION_ID}"
     )
+    if fake is None:
+        assert resp.status_code == 503
+        return
     assert resp.status_code == 200, resp.text
     data = resp.json()["data"]
     assert data["fuel_insights_available"] is expected
     assert data["item"]["natural_key"] == natural_key
-    assert fake is None or fake.requests == []
+    assert [r.url.path for r in fake.requests] == [
+        f"/v1/service/transport/fuel-stations/{state_fx.FUEL_STATION_ID}"
+    ]
 
 
 async def _get(client: Any, auth_cookies: Any, user: tuple[str, str], url: str) -> httpx.Response:

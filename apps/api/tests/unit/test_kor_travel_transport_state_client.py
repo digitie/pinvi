@@ -1,4 +1,4 @@
-"""Map transport 상태 표면 client (ADR-076 D2) — httpx.MockTransport."""
+"""Transport 상태 표면 client (ADR-076 D2) — httpx.MockTransport."""
 
 from __future__ import annotations
 
@@ -8,20 +8,20 @@ from datetime import datetime
 import httpx
 import pytest
 
-from app.clients.kor_travel_map import (
-    KorTravelMapBadRequest,
-    KorTravelMapClient,
-    KorTravelMapContractError,
-    KorTravelMapFeatureNotFound,
-    KorTravelMapUnavailable,
+from app.clients.kor_travel_map import KorTravelMapClient, KorTravelMapUnavailable
+from app.clients.kor_travel_transport import (
+    KorTravelTransportClient,
+    KorTravelTransportNotFound,
+    KorTravelTransportUnavailable,
 )
-from app.clients.kor_travel_map_transport import (
-    KorTravelMapTransportClient,
-    KorTravelMapTransportCursorExpired,
-    KorTravelMapTransportUnavailable,
+from app.clients.kor_travel_transport_state import (
+    StateContractError,
+    StateCursorExpired,
+    StateRejected,
+    TransportStateClient,
 )
 from app.core.time import KST
-from tests import transport_map_fixtures as fx
+from tests import transport_state_fixtures as fx
 
 Handler = Callable[[httpx.Request], httpx.Response]
 
@@ -37,8 +37,17 @@ def _map(handler: Handler, *, token: str = "svc-token") -> KorTravelMapClient:
     )
 
 
-def _client(handler: Handler, *, token: str = "svc-token") -> KorTravelMapTransportClient:
-    return KorTravelMapTransportClient(_map(handler, token=token))
+def _client(handler: Handler, *, token: str = "svc-token") -> TransportStateClient:
+    return TransportStateClient(
+        KorTravelTransportClient(
+            httpx.AsyncClient(
+                base_url="http://transport.test",
+                transport=httpx.MockTransport(handler),
+                follow_redirects=True,
+            ),
+            service_token=token,
+        )
+    )
 
 
 def _recorder(response: httpx.Response) -> tuple[Handler, list[httpx.Request]]:
@@ -67,7 +76,9 @@ async def test_list_bbox_sends_service_token_and_threads_cursor() -> None:
         "max_lat": "37.6",
         "limit": "50",
     }
-    assert request.headers["X-Kor-Travel-Map-Service-Token"] == "svc-token"
+    assert request.url.host == "transport.test"
+    assert "X-Kor-Travel-Map-Service-Token" not in request.headers
+    assert request.headers["X-Kor-Travel-Transport-Service-Token"] == "svc-token"
     # transport는 service 표면이다 — public API key로 fallback하지 않는다.
     assert "X-Kor-Travel-Map-Api-Key" not in request.headers
     assert data["items"][0]["feature_id"] == fx.REST_AREA_ID
@@ -80,12 +91,11 @@ async def test_near_query_shape() -> None:
     assert dict(seen[0].url.params) == {"lon": "126.8", "lat": "37.5", "radius_m": "5000.0"}
 
 
-async def test_missing_service_token_short_circuits_without_calling_map() -> None:
-    """service token이 없으면 운영 Map은 401이다 — 뷰포트마다 거절당하러 가지 않는다."""
+async def test_missing_service_token_short_circuits_without_calling_transport() -> None:
+    """인증 없는 Transport 요청을 보내지 않는다."""
     handler, seen = _recorder(httpx.Response(200, json=fx.list_body("airports")))
-    with pytest.raises(KorTravelMapTransportUnavailable) as caught:
+    with pytest.raises(ValueError):
         await _client(handler, token="").list_items("airports", near=(126.8, 37.5, 5000.0))
-    assert caught.value.code == "UPSTREAM_AUTH"
     assert seen == []
 
 
@@ -93,19 +103,18 @@ async def test_non_transport_httpx_errors_become_unavailable() -> None:
     def handler(request: httpx.Request) -> httpx.Response:
         raise httpx.DecodingError("bad gzip", request=request)
 
-    with pytest.raises(KorTravelMapTransportUnavailable):
+    with pytest.raises(KorTravelTransportUnavailable):
         await _client(handler).status()
 
 
 async def test_route_404_without_not_found_code_is_not_item_missing() -> None:
-    """transport 라우터가 없는 옛 Map의 404는 "항목 없음"이 아니다."""
+    """transport 라우터가 없는 이전 Transport의 404는 "항목 없음"이 아니다."""
     handler, _ = _recorder(httpx.Response(404, json={"detail": "Not Found"}))
-    with pytest.raises(KorTravelMapTransportUnavailable) as caught:
+    with pytest.raises(StateRejected):
         await _client(handler).detail("airports", fx.AIRPORT_ID)
-    assert caught.value.code == "UPSTREAM_REJECTED"
 
 
-async def test_list_rejects_combinations_map_would_422() -> None:
+async def test_list_rejects_combinations_transport_would_422() -> None:
     client = _client(_recorder(httpx.Response(200, json={}))[0])
     with pytest.raises(ValueError):
         await client.list_items("airports", bbox=(1, 2, 3, 4), near=(1, 2, 3))
@@ -117,7 +126,7 @@ async def test_503_not_loaded_is_not_retried_and_keeps_code() -> None:
     handler, seen = _recorder(
         httpx.Response(503, json=fx.problem_body(503, "TRANSPORT_STATE_NOT_LOADED"))
     )
-    with pytest.raises(KorTravelMapTransportUnavailable) as caught:
+    with pytest.raises(KorTravelTransportUnavailable) as caught:
         await _client(handler).list_items("fuel-stations", bbox=(126, 37, 127, 38))
     assert caught.value.code == "TRANSPORT_STATE_NOT_LOADED"
     assert len(seen) == 1
@@ -131,9 +140,9 @@ async def test_timeout_is_not_retried() -> None:
         calls += 1
         raise httpx.ReadTimeout("slow", request=request)
 
-    with pytest.raises(KorTravelMapTransportUnavailable) as caught:
+    with pytest.raises(KorTravelTransportUnavailable) as caught:
         await _client(handler).status()
-    assert caught.value.code is None
+    assert caught.value.code == "UPSTREAM_TIMEOUT"
     assert calls == 1
 
 
@@ -142,22 +151,22 @@ async def test_auth_rejection_is_upstream_auth(status_code: int) -> None:
     handler, _ = _recorder(
         httpx.Response(status_code, json=fx.problem_body(status_code, "UNAUTHORIZED"))
     )
-    with pytest.raises(KorTravelMapTransportUnavailable) as caught:
+    with pytest.raises(KorTravelTransportUnavailable) as caught:
         await _client(handler).status()
     assert caught.value.code == "UPSTREAM_AUTH"
 
 
 async def test_404_409_422_mapping() -> None:
     handler, _ = _recorder(httpx.Response(404, json=fx.problem_body(404, "NOT_FOUND")))
-    with pytest.raises(KorTravelMapFeatureNotFound):
+    with pytest.raises(KorTravelTransportNotFound):
         await _client(handler).detail("airports", fx.AIRPORT_ID)
     handler, _ = _recorder(
         httpx.Response(409, json=fx.problem_body(409, "TRANSPORT_STATE_GENERATION_EXPIRED"))
     )
-    with pytest.raises(KorTravelMapTransportCursorExpired):
+    with pytest.raises(StateCursorExpired):
         await _client(handler).list_items("airports", cursor="c1")
     handler, _ = _recorder(httpx.Response(422, json=fx.problem_body(422, "VALIDATION_ERROR")))
-    with pytest.raises(KorTravelMapBadRequest) as caught:
+    with pytest.raises(StateRejected) as caught:
         await _client(handler).list_items("airports", bbox=(126, 37, 127, 38))
     assert caught.value.code == "VALIDATION_ERROR"
 
@@ -166,7 +175,7 @@ async def test_success_body_is_parsed_strictly() -> None:
     handler, _ = _recorder(
         httpx.Response(200, content=b'{"data": {"items": [], "items": []}, "meta": {}}')
     )
-    with pytest.raises(KorTravelMapContractError):
+    with pytest.raises(StateContractError):
         await _client(handler).list_items("airports")
 
 
@@ -198,3 +207,14 @@ async def test_feature_paths_keep_retrying_5xx() -> None:
     with pytest.raises(KorTravelMapUnavailable):
         await _map(handler).get_feature("f-1")
     assert calls == 3
+
+
+async def test_redirect_and_invalid_ids_never_forward_credentials() -> None:
+    handler, seen = _recorder(httpx.Response(307, headers={"location": "https://other.invalid/"}))
+    client = _client(handler)
+    for value in ("..", "a/b", "x?y", "%2F", "x#z"):
+        with pytest.raises(ValueError):
+            await client.detail("airports", value)
+    with pytest.raises(StateRejected):
+        await client.status()
+    assert [r.url.host for r in seen] == ["transport.test"]

@@ -1,6 +1,6 @@
-"""`/transport/*` — Map transport 레이어 (ADR-076).
+"""`/transport/*` — Transport 레이어 (ADR-076).
 
-핵심 단언: 플래그가 꺼져 있으면 Map을 부르지 않고, Map이 503이어도 `/transport/status`·
+핵심 단언: 플래그가 꺼져 있으면 Transport를 부르지 않고, Transport가 503이어도 `/transport/status`·
 `/transport/markers-in-bounds`는 200(레이어별 강등)이다 — 지도·여행 화면 보호.
 """
 
@@ -13,10 +13,13 @@ from typing import Any
 import httpx
 import pytest
 
-from app.clients.kor_travel_map import KorTravelMapClient, get_optional_kor_travel_map_client
+from app.clients.kor_travel_transport import (
+    KorTravelTransportClient,
+    get_optional_kor_travel_transport_client,
+)
 from app.core.config import settings
 from app.main import app
-from tests import transport_map_fixtures as fx
+from tests import transport_state_fixtures as fx
 
 pytestmark = pytest.mark.asyncio
 
@@ -24,7 +27,7 @@ _BBOX = "126.9,37.4,127.1,37.6"
 Handler = Callable[[httpx.Request], httpx.Response]
 
 
-class _Map:
+class _Transport:
     def __init__(self, handler: Handler) -> None:
         self.requests: list[httpx.Request] = []
 
@@ -32,17 +35,17 @@ class _Map:
             self.requests.append(request)
             return handler(request)
 
-        self.client = KorTravelMapClient(
-            httpx.AsyncClient(base_url="http://map.test", transport=httpx.MockTransport(record)),
+        self.client = KorTravelTransportClient(
+            httpx.AsyncClient(
+                base_url="http://transport.test", transport=httpx.MockTransport(record)
+            ),
             service_token="svc",
-            max_attempts=1,
-            backoff_base_seconds=0.0,
         )
 
 
-def _install(handler: Handler) -> _Map:
-    fake = _Map(handler)
-    app.dependency_overrides[get_optional_kor_travel_map_client] = lambda: fake.client
+def _install(handler: Handler) -> _Transport:
+    fake = _Transport(handler)
+    app.dependency_overrides[get_optional_kor_travel_transport_client] = lambda: fake.client
     return fake
 
 
@@ -67,7 +70,7 @@ def _restore() -> Iterator[None]:
     original = settings.pinvi_kor_travel_map_transport_enabled
     yield
     settings.pinvi_kor_travel_map_transport_enabled = original
-    app.dependency_overrides.pop(get_optional_kor_travel_map_client, None)
+    app.dependency_overrides.pop(get_optional_kor_travel_transport_client, None)
 
 
 async def _get(client: Any, auth_cookies: Any, user: tuple[str, str], url: str) -> httpx.Response:
@@ -119,7 +122,7 @@ async def test_markers_and_status_when_enabled(
     assert airport["items"][0]["layer"] == "airport"
     assert airport["items"][0]["iata_code"] == "GMP"
     assert airport["freshness"]["age_seconds"] == 600
-    assert all(r.headers["X-Kor-Travel-Map-Service-Token"] == "svc" for r in fake.requests)
+    assert all(r.headers["X-Kor-Travel-Transport-Service-Token"] == "svc" for r in fake.requests)
 
     status_resp = await _get(client, auth_cookies, verified_user, "/transport/status")
     data = status_resp.json()["data"]
@@ -133,7 +136,7 @@ async def test_markers_and_status_when_enabled(
     }
 
 
-async def test_map_down_degrades_without_5xx(
+async def test_transport_down_degrades_without_5xx(
     client: Any, verified_user: tuple[str, str], auth_cookies: Any
 ) -> None:
     settings.pinvi_kor_travel_map_transport_enabled = True
@@ -168,7 +171,7 @@ async def test_detail_history_and_not_found(
     assert detail.status_code == 200, detail.text
     assert detail.json()["data"]["item"]["layer"] == "rest_area"
 
-    # 주유소 상세는 transport식 표시(상표 로고·기준정보 반영)에 쓰는 Map 필드를 그대로 전한다.
+    # 주유소 상세는 transport식 표시(상표 로고·기준정보 반영)에 쓰는 Transport 필드를 그대로 전한다.
     fuel = await _get(
         client, auth_cookies, verified_user, f"/transport/fuel-stations/{fx.FUEL_STATION_ID}"
     )
@@ -231,7 +234,7 @@ async def test_out_of_range_bbox_is_clamped_not_500(
         "lng_max": 132.0,
         "lat_max": 43.0,
     }
-    # Map에는 국내 범위(위도 39 상한)와 교차한 상자가 간다.
+    # Transport에는 국내 범위(위도 39 상한)와 교차한 상자가 간다.
     assert fake.requests[-1].url.params["max_lat"] == "39.0"
     bad = await _get(
         client, auth_cookies, verified_user, "/transport/markers-in-bounds?bbox=a,b,c,d&zoom=6"
@@ -239,7 +242,7 @@ async def test_out_of_range_bbox_is_clamped_not_500(
     assert bad.status_code == 400
 
 
-async def test_markers_near_uses_map_near_search(
+async def test_markers_near_uses_transport_near_search(
     client: Any, verified_user: tuple[str, str], auth_cookies: Any
 ) -> None:
     settings.pinvi_kor_travel_map_transport_enabled = True
@@ -258,7 +261,7 @@ async def test_markers_near_uses_map_near_search(
     assert fuel["status"] == "ok"
     assert fuel["items"][0]["feature_id"] == fx.FUEL_STATION_ID
     assert fuel["items"][0]["distance_m"] < 1000
-    # 레이어당 Map 묶음 근처 조회 한 번(T-READ-04), 같은 좌표 두 번은 한 점으로 보낸다.
+    # 레이어당 Transport 묶음 근처 조회 한 번(T-READ-04), 같은 좌표 두 번은 한 점으로 보낸다.
     assert len(fake.requests) == 1
     sent = fake.requests[0]
     assert (sent.method, sent.url.path) == (
@@ -272,10 +275,10 @@ async def test_markers_near_uses_map_near_search(
     }
 
 
-async def test_markers_near_falls_back_on_a_map_without_near_batch(
+async def test_markers_near_falls_back_on_transport_without_near_batch(
     client: Any, verified_user: tuple[str, str], auth_cookies: Any
 ) -> None:
-    """옛 Map(묶음 route 없음 → 405)과 짝지어져도 중심마다 근처 조회로 같은 결과를 낸다."""
+    """이전 Transport(묶음 route 없음 → 405)과 짝지어져도 중심마다 근처 조회로 같은 결과를 낸다."""
     settings.pinvi_kor_travel_map_transport_enabled = True
 
     def legacy(request: httpx.Request) -> httpx.Response:
