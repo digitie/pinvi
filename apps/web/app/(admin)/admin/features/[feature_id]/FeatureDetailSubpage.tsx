@@ -11,7 +11,7 @@ import type {
 import { useQuery } from '@tanstack/react-query';
 import { ArrowLeft, CloudSun, Database, History, RefreshCw } from 'lucide-react';
 import Link from 'next/link';
-import { useParams } from 'next/navigation';
+import { useParams, useSearchParams } from 'next/navigation';
 
 const apiClient = new ApiClient({
   baseUrl: process.env.NEXT_PUBLIC_PINVI_API_URL ?? 'http://localhost:12801',
@@ -42,8 +42,13 @@ function formatDateTime(value: string | null | undefined) {
   return value ? new Date(value).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' }) : '—';
 }
 
-function featureTabHref(featureId: string, tab: FeatureDetailTab) {
-  return `/admin/features/${encodeURIComponent(featureId)}/${tab}`;
+function useFeatureCoord() {
+  const params = useSearchParams();
+  const lat = params?.get('lat'),
+    lon = params?.get('lon');
+  return lat && lon && Number.isFinite(Number(lat)) && Number.isFinite(Number(lon))
+    ? { lat: Number(lat), lon: Number(lon) }
+    : null;
 }
 
 function ErrorBox({ message }: { message: string }) {
@@ -67,6 +72,8 @@ function JsonInline({ value }: { value: unknown }) {
 }
 
 function TabNav({ featureId, activeTab }: { featureId: string; activeTab: FeatureDetailTab }) {
+  const coord = useFeatureCoord();
+  const query = coord ? `?lat=${coord.lat}&lon=${coord.lon}` : '';
   const items: Array<{ tab: FeatureDetailTab; icon: typeof Database }> = [
     { tab: 'sources', icon: Database },
     { tab: 'overrides', icon: History },
@@ -89,7 +96,7 @@ function TabNav({ featureId, activeTab }: { featureId: string; activeTab: Featur
       {items.map(({ tab, icon: Icon }) => (
         <Link
           key={tab}
-          href={featureTabHref(featureId, tab)}
+          href={`/admin/features/${encodeURIComponent(featureId)}/${tab}${query}`}
           className={`inline-flex items-center gap-1 rounded-sm border px-3 py-1 text-sm ${
             activeTab === tab
               ? 'border-ink bg-ink text-canvas'
@@ -354,9 +361,10 @@ function OverridesTab({ featureId }: { featureId: string }) {
 }
 
 function WeatherValuesTab({ featureId }: { featureId: string }) {
+  const coord = useFeatureCoord();
   const query = useQuery({
-    queryKey: queryKeys.admin.featureWeatherValues(featureId),
-    queryFn: () => adminApi(apiClient).getFeatureWeatherValues(featureId),
+    queryKey: [...queryKeys.admin.featureWeatherValues(featureId), coord],
+    queryFn: () => adminApi(apiClient).getFeatureWeatherValues(featureId, coord),
   });
   const error = query.isError
     ? query.error instanceof ApiError

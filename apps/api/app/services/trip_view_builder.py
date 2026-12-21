@@ -29,8 +29,6 @@ from app.clients.kor_travel_map import (
     SuppressedFeatureBatchItem,
     UnchangedFeatureBatchItem,
 )
-from app.clients.kor_travel_map_weather import create_map_weather_client
-from app.clients.kor_travel_weather import KorTravelWeatherClient
 from app.clients.kor_travel_weather_detail import KorTravelWeatherDetailClient
 from app.core.config import settings
 from app.core.markers import resolve_display_marker_color
@@ -45,7 +43,6 @@ from app.services.feature_cache import CachedFeature, cache_generation_observer,
 from app.services.kasi import extract_feature_coordinates
 from app.services.sun_times import DayReference, resolve_day_reference, sun_rise_set_dict
 from app.services.trip_weather_batch import (
-    build_trip_weather_via_kor_travel_map,
     build_trip_weather_via_kor_travel_weather,
 )
 
@@ -60,7 +57,6 @@ async def build_trip_view(
     *,
     trip: Trip,
     kor_travel_map_client: KorTravelMapClient | None,
-    weather_client: KorTravelWeatherClient | None = None,
     weather_detail_client: KorTravelWeatherDetailClient | None = None,
     include_management: bool = True,
 ) -> dict[str, Any]:
@@ -80,7 +76,7 @@ async def build_trip_view(
     kor_travel_map client가 미주입 (`kor_travel_map_client=None`) 인 경우 — POI의 stored `feature_snapshot`
     만 사용 (fresh fetch 없음). 사용자에게 stale 경고 표시.
 
-    `weather_client`가 미주입(`None`)인 경우 — 같은 원칙으로 weather 조회를 시도하지
+    `weather_detail_client`가 미주입(`None`)인 경우 — 같은 원칙으로 weather 조회를 시도하지
     않고 POI마다 균일하게 `unavailable`로 표시한다(feature 상태와 무관, MCP 도구처럼
     live 호출을 안 하는 소비자가 이 경로를 쓴다).
 
@@ -88,7 +84,7 @@ async def build_trip_view(
         db: AsyncSession.
         trip: Trip 인스턴스 (eager loaded 권장).
         kor_travel_map_client: 라이브러리 client. None 가능 (placeholder).
-        weather_client: `kor-travel-weather` client. None 가능(위 참조).
+        weather_detail_client: `kor-travel-weather` client. None 가능(위 참조).
 
     Returns:
         dict: {
@@ -264,61 +260,16 @@ async def build_trip_view(
                     if stale_feature is not None:
                         resolved_features[feature_id] = stale_feature.trip_card
 
-    # weather는 kor-travel-weather 전용 경로다(T-365, ADR-068 — 구 kor_travel_map 날짜별
-    # batch 경로 제거). feature batch(resolved_features/resolution_states)는 넘기지 않는다 —
-    # weather는 POI 자신의 feature_snapshot.coord만으로 완전히 독립된 경로를 탄다
-    # (trip_weather_batch.py 모듈 docstring, T-363의 "완전 분리" 원칙).
-    if (
-        settings.pinvi_kor_travel_map_weather_enabled
-        and kor_travel_map_client is not None
-        and kor_travel_map_client.has_service_token
-    ):
-        # ADR-077 — 관측·예보는 Map weather 상태 표면, 특보와 세 구간 요약(지난 일자·오늘 끝난 구간)은 weather 직접
-        # (요약: weather `docs/design/weather-detail-state-cache.md` §9 1단계 — Map에 묻지 않는다).
-        (
-            weather_by_day_index,
-            weather_cards_by_day_index,
-        ) = await build_trip_weather_via_kor_travel_map(
-            db,
-            pois=pois,
-            day_effective_date=day_effective_date,
-            map_client=create_map_weather_client(kor_travel_map_client),
-            weather_client=weather_client,
-            summary_client=weather_detail_client,
-            budget_seconds=settings.pinvi_trip_view_weather_budget_seconds,
-        )
-    elif weather_client is not None and not settings.pinvi_kor_travel_map_weather_enabled:
-        (
-            weather_by_day_index,
-            weather_cards_by_day_index,
-        ) = await build_trip_weather_via_kor_travel_weather(
-            db,
-            pois=pois,
-            day_effective_date=day_effective_date,
-            weather_client=weather_client,
-            budget_seconds=_WEATHER_BATCH_VIEW_BUDGET_SECONDS,
-        )
-    else:
-        # weather 소스 미주입(직접 경로: weather_client 없음, Map 경로: kor_travel_map_client 없음 — MCP 도구 등
-        # live 호출을 안 하는 소비자) — kor_travel_map_client
-        # 미주입 시 feature를 stored snapshot만 쓰는 것과 같은 원칙으로, 조회 자체를
-        # 시도하지 않고 POI마다 균일하게 unavailable로 표시한다. feature 상태(missing/
-        # retired/suppressed)와도 무관하다 — weather는 feature 상태를 보지 않는다.
-        # effective_date가 없는 day(날짜 미지정 + trip.start_date도 없음)는
-        # `build_trip_weather_via_kor_travel_weather`도 대상에서 제외하므로
-        # (`trip_weather_batch.py`의 `effective_date is None` 스킵) 여기서도 같은
-        # day는 생략해 두 경로의 셰입을 맞춘다.
-        weather_by_day_index = {
-            day.day_index: {
-                poi.feature_id: {"state": "unavailable"}
-                for poi in pois
-                if poi.day_index == day.day_index
-                and poi.feature_id is not None
-                and day_effective_date.get(poi.day_index) is not None
-            }
-            for day in days
-        }
-        weather_cards_by_day_index = {day.day_index: {} for day in days}
+    (
+        weather_by_day_index,
+        weather_cards_by_day_index,
+    ) = await build_trip_weather_via_kor_travel_weather(
+        db,
+        pois=pois,
+        day_effective_date=day_effective_date,
+        weather_client=weather_detail_client,
+        budget_seconds=settings.pinvi_trip_view_weather_budget_seconds,
+    )
 
     # 일출·일몰은 좌표·날짜로 바로 계산한다(2026-11-16 소유자 요청 18, `services/sun_times.py`). 일자 기준
     # 좌표는 그 일자 POI들의 centroid, 기준 라벨은 가장 먼저 추가된 장소(`resolve_day_reference`)다.

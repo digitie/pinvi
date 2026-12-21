@@ -4,7 +4,7 @@ Map ``GET /v1/service/feature-alias-maps``(canonical keyset 페이지)와
 ``GET /v1/service/feature-alias-maps/checksum``(전체 merkle root)을 소비한다.
 계약 정본은 vendored ``tests/contract/feature-alias-map-v1-golden.json``
 (feature-alias-map-v1)이고, row 검증·checksum 재계산은
-``app.core.feature_alias_contract`` 독립 구현이 담당한다 — 본 client는 응답을
+``app.core.feature_alias_contract`` 어댑터가 담당한다 — 본 client는 응답을
 canonical 타입으로만 변환하고, 계약과 다른 응답은 즉시 거부한다 (fail-close).
 """
 

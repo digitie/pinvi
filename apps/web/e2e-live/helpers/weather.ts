@@ -55,8 +55,6 @@ export const STATUS_TEXT: Record<string, string> = {
   missing: TEXT.missing,
 };
 
-/** Weather comes through Map REST (PINVI_KOR_TRAVEL_MAP_WEATHER_ENABLED) — strict Map-path assertions when '1'. */
-export const WEATHER_VIA_MAP = (process.env.PINVI_E2E_WEATHER_VIA_MAP ?? '1') === '1';
 export const TRIP_VIEW_BUDGET_MS = Number(process.env.PINVI_E2E_TRIP_VIEW_BUDGET_MS ?? '6000');
 export const SEED_SUN_TRIP_TITLE = process.env.PINVI_E2E_SEED_SUN_TRIP ?? '[e2e-seed] weather-sun';
 

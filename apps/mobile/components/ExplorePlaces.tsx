@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { ScrollView, Text, View } from 'react-native';
 import { useQuery } from '@tanstack/react-query';
 import { featureApi } from '@pinvi/api-client';
-import { buildMapLinks, paletteHex } from '@pinvi/domain';
+import { buildMapLinks, EXPLORE_CATEGORIES, exploreCategoryCodes, paletteHex } from '@pinvi/domain';
 import type { FeatureSummary } from '@pinvi/schemas';
 import { apiClient } from '../lib/api';
 import { MAP_APP_NAME } from '../lib/mapApps';
@@ -20,13 +20,7 @@ import type { PlatformMarkerItem } from './VWorldMap.types';
 
 const chips = [
   { label: '장소', kind: 'place' },
-  { label: '관광지', codes: ['01000000'] },
-  { label: '음식점', codes: ['02010000'] },
-  { label: '카페', codes: ['02020000'] },
-  { label: '숙박', codes: ['03000000'] },
-  { label: '역', codes: ['06030300', '06030200'] },
-  { label: '공항', codes: ['06050000'] },
-  { label: '휴게소', codes: ['06040100'] },
+  ...EXPLORE_CATEGORIES,
   { label: '축제·행사', kind: 'event' },
   { label: '공지', kind: 'notice' },
 ] as const;
@@ -42,8 +36,8 @@ export function useExplorePlaces(
   const active = chips.filter((c) => selectedSet.has(c.label));
   const kinds = active.flatMap((c) => ('kind' in c ? [c.kind] : []));
   const includesPlaces = kinds.includes('place');
-  const categoryGroups = active.flatMap((c) =>
-    'codes' in c && !includesPlaces ? [...c.codes] : [],
+  const categoryGroups = exploreCategoryCodes(includesPlaces, ({ label }) =>
+    selectedSet.has(label),
   );
   const show = !hideUnfiltered || active.length > 0;
   const query = useQuery({
@@ -136,8 +130,9 @@ export function ExploreCard({ item, onClose }: { item: FeatureSummary; onClose: 
   const info = useFeatureSourceInfo(item.feature_id);
   const [failed, setFailed] = useState<ReadonlySet<string>>(new Set());
   const weather = useQuery({
-    queryKey: ['feature', 'weather', item.feature_id],
-    queryFn: ({ signal }) => featureApi(apiClient).weather(item.feature_id, {}, { signal }),
+    queryKey: ['feature', 'weather', item.feature_id, item.coord],
+    queryFn: ({ signal }) =>
+      featureApi(apiClient).weather(item.feature_id, { coord: item.coord }, { signal }),
     enabled: item.kind === 'place' && !!item.coord,
     staleTime: 300000,
     retry: false,

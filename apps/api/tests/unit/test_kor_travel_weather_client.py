@@ -1655,13 +1655,8 @@ async def test_slow_5xx_consumes_one_attempt_but_fast_5xx_still_retries() -> Non
         await client.aclose()
 
 
-@pytest.mark.parametrize("worker_fails", [False, True])
-async def test_client_lifespan_stops_resolve_worker_before_closing_http(
-    monkeypatch: pytest.MonkeyPatch, worker_fails: bool
-) -> None:
+async def test_client_lifespan_closes_http(monkeypatch: pytest.MonkeyPatch) -> None:
     from fastapi import FastAPI
-
-    import app.services.weather_resolve_worker as worker_module
 
     calls: list[str] = []
 
@@ -1671,16 +1666,9 @@ async def test_client_lifespan_stops_resolve_worker_before_closing_http(
 
     client = Client()
 
-    async def close_worker(value: object) -> None:
-        assert value is client
-        calls.append("worker.close")
-        if worker_fails:
-            raise RuntimeError("fixture worker shutdown failure")
-
     monkeypatch.setattr(
         kor_travel_weather_module, "create_kor_travel_weather_client", lambda _: client
     )
-    monkeypatch.setattr(worker_module, "close_weather_resolve_worker", close_worker)
     app = FastAPI()
 
     async def run() -> None:
@@ -1688,12 +1676,8 @@ async def test_client_lifespan_stops_resolve_worker_before_closing_http(
             assert app.state.kor_travel_weather_client is client
             calls.append("running")
 
-    if worker_fails:
-        with pytest.raises(RuntimeError, match="fixture worker shutdown failure"):
-            await run()
-    else:
-        await run()
-    assert calls == ["running", "worker.close", "client.close"]
+    await run()
+    assert calls == ["running", "client.close"]
     assert app.state.kor_travel_weather_client is None
 
 

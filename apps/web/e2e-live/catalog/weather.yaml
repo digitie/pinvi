@@ -13,8 +13,8 @@
   preconditions:
     - account: test@test.com (user)
     - data: Map has 안동하회마을 feature (heritage)
-    - env: PINVI_KOR_TRAVEL_MAP_WEATHER_ENABLED=true (weather via Map REST); KMA ultra_short/short datasets loaded
-  data_sources: [map:heritage, weather:map-rest]
+    - env: Weather 서비스 인증 설정; KMA ultra_short/short datasets loaded
+  data_sources: [map:heritage, weather:service]
   steps:
     - 여행 목록 → '새 여행' → 제목 '[e2e] WX-001 …', 날짜 D~D+2 → 저장
     - 1일차에 '안동하회마을' 검색 → 첫 결과 추가 → 새로고침
@@ -36,8 +36,8 @@
   preconditions:
     - account: test@test.com (user)
     - data: Map has 소수서원 feature (heritage)
-    - env: Map mid forecast dataset loaded
-  data_sources: [map:heritage, weather:map-rest]
+    - env: Weather mid forecast dataset loaded
+  data_sources: [map:heritage, weather:service]
   steps:
     - 여행 생성 D+4~D+6, 1일차에 '소수서원' 추가 → 새로고침 → 1일차 탭
   expected:
@@ -56,7 +56,7 @@
   preconditions:
     - account: test@test.com (user)
     - data: Map has 고씨굴 feature (영월, 동굴/관광지)
-  data_sources: [map:attraction, weather:map-rest]
+  data_sources: [map:attraction, weather:service]
   steps:
     - 여행 생성 D+15~D+16, 1일차에 '고씨굴' 추가 → 새로고침 → 1일차 탭
   expected:
@@ -70,25 +70,25 @@
   notes: PinVi에는 '예보 범위 밖' 전용 문구가 없다 — no_data 문구가 정본(TripWeatherSummary.tsx).
 
 - id: WX-004
-  title: 지난 날짜 여행은 Map 세 구간 요약('시간대별')으로 표시
+  title: 지난 날짜 여행은 Weather 세 구간 요약('시간대별')으로 표시
   priority: P2
   tags: [desktop, mutating, weather]
   preconditions:
     - account: test@test.com (user)
     - data: Map has 도산서원 feature (heritage)
-    - env: PINVI_KOR_TRAVEL_MAP_WEATHER_ENABLED=true and daily_summaries dataset loaded (14일 보존)
-  data_sources: [map:heritage, weather:map-rest]
+    - env: Weather 서비스 인증 설정 and daily_summaries dataset loaded (14일 보존)
+  data_sources: [map:heritage, weather:service]
   steps:
     - 여행 생성 D-3~D-2, 1일차에 '도산서원' 추가 → 새로고침 → 1일차 탭
   expected:
-    - PINVI_E2E_WEATHER_VIA_MAP=1 이면 summary에 '시간대별' 그룹(아침/점심/저녁 '최저~최고°C')
-    - 아니면(직접 경로) no_data 문구 허용; 어느 경우든 unavailable 금지
+    - 관측 표본이 있으면 summary에 '시간대별' 그룹(아침/점심/저녁 '최저~최고°C')
+    - 표본이 없으면 no_data 문구 허용. 어느 경우든 unavailable 금지
     - 고른 날짜에 상류 표본이 없으면(no_data 문구 + 그 날짜 metric 0건, 일관성은 단언) 실패가 아니라 'upstream gap'으로 skip
   cleanup:
     - 생성한 여행 삭제
   automation: scripted
   spec: specs/weather/weather-trip-days.live.spec.ts#WX-004
-  notes: kor-travel-weather.md §9.2 — 지난 일자는 daily_summaries만, 직접 경로는 보존 2일이라 no_data.
+  notes: 지난 일자는 Weather의 14일 daily_summaries만 조회한다.
   # Map#1440 원인은 2026-10-28~11-01 상류 weather 일회성 공백(D-5가 그 구간에 걸림) — 2026-11-07 test.fail 제거, D-3로 이동, 공백은 skip.
 
 - id: WX-005
@@ -98,7 +98,7 @@
   preconditions:
     - account: test@test.com (user)
     - data: Map has 서울역(교통/역), 성산일출봉(자연유산/공원)
-  data_sources: [map:transit, map:park, weather:map-rest]
+  data_sources: [map:transit, map:park, weather:service]
   steps:
     - 여행 생성 D~D+1, 1일차에 '서울역' 추가, 이어서 '성산일출봉' 추가 → 새로고침 → 1일차
   expected:
@@ -116,7 +116,7 @@
   preconditions:
     - account: test@test.com (user)
     - data: Map has 성산일출봉 feature
-  data_sources: [map:park, weather:map-rest]
+  data_sources: [map:park, weather:service]
   steps:
     - 여행 생성 D~D+1, 1일차 '성산일출봉' 추가 → 새로고침 → 1일차
   expected:
@@ -136,7 +136,7 @@
   preconditions:
     - account: test@test.com (user)
     - data: Map has 설악산(국립공원/등산로) feature
-  data_sources: [map:hiking-trail, map:park, weather:map-rest]
+  data_sources: [map:hiking-trail, map:park, weather:service]
   steps:
     - 여행 생성 D~D+1, 1일차 '설악산' 추가 → 새로고침 → 1일차
   expected:
@@ -155,7 +155,7 @@
   preconditions:
     - account: test@test.com (user)
     - data: Map has an 울릉 feature (검색 '울릉도', 이름에 '울릉' 포함)
-  data_sources: [map:any, weather:map-rest]
+  data_sources: [map:any, weather:service]
   steps:
     - 여행 생성 D~D+1, 1일차 '울릉도' 검색 → 이름에 '울릉' 포함 첫 결과 추가 → 새로고침
   expected:
@@ -173,7 +173,7 @@
   preconditions:
     - account: test@test.com (user)
     - data: Map has 안동하회마을
-  data_sources: [map:heritage, weather:map-rest]
+  data_sources: [map:heritage, weather:service]
   steps:
     - 여행 생성 D~D+1, 1일차 '안동하회마을' 추가 → 새로고침 → 1일차
   expected:
@@ -265,7 +265,7 @@
   preconditions:
     - account: test@test.com (user)
     - data: Map has 안동하회마을
-  data_sources: [map:heritage, weather:map-rest, kasi]
+  data_sources: [map:heritage, weather:service, kasi]
   steps:
     - 여행 생성 D~D+1, 1일차 '안동하회마을' 추가
     - '공유' 탭 → '링크 만들기' → new-share-url의 '열기' 링크 href 획득
@@ -286,7 +286,7 @@
   preconditions:
     - account: test@test.com (user)
     - data: Map has 안동하회마을
-  data_sources: [map:heritage, weather:map-rest]
+  data_sources: [map:heritage, weather:service]
   steps:
     - 모바일 프로젝트에서 여행 생성 D~D+1, 1일차 '안동하회마을' 추가 → 1일차
   expected:
@@ -303,7 +303,7 @@
   preconditions:
     - account: test@test.com (user)
     - data: Map has 서울역 feature
-  data_sources: [map:transit, weather:map-rest]
+  data_sources: [map:transit, weather:service]
   steps:
     - /map → 검색 '서울역' → map-search-result-feature 첫 행 클릭
     - GET /features/{id}/weather 응답 대기
@@ -323,7 +323,7 @@
   preconditions:
     - account: test@test.com (user)
     - env: pinvi_kor_travel_weather_map_markers_enabled=true (운영 값 미확인)
-  data_sources: [weather:map-rest]
+  data_sources: [weather:service]
   steps:
     - /map → 줌인 버튼 4회(zoom ≥ 8) → GET /weather/markers-in-bounds 대기
   expected:
@@ -379,7 +379,7 @@
   preconditions:
     - account: test@test.com (user)
     - data: 고씨굴·소수서원·도산서원·안동하회마을
-  data_sources: [map:attraction, map:heritage, weather:map-rest]
+  data_sources: [map:attraction, map:heritage, weather:service]
   steps:
     - 여행 생성 D~D+3, 일자마다 1곳 추가 → 새 탭 이동으로 /trips/{id} 로드 시간 측정
   expected:
@@ -398,7 +398,7 @@
   preconditions:
     - account: test@test.com (user)
     - data: Map has 안동하회마을
-  data_sources: [map:heritage, weather:map-rest]
+  data_sources: [map:heritage, weather:service]
   steps:
     - 여행 생성 D~D+1, 1일차 '안동하회마을' 추가 → JSON 캡처
   expected:
@@ -409,7 +409,7 @@
     - 생성한 여행 삭제
   automation: scripted
   spec: specs/weather/weather-resilience.live.spec.ts#WX-021
-  notes: "#642/#675. Map freshness.stale은 선택한 사실을 통해 카드 전체에 투영한다. 미확인과 false 신호를 fresh로 단정하지 않는다. 운영 stale 유도는 WX-024, WSL 소유 fixture로 별도 검증한다."
+  notes: "#642/#675. Weather freshness.stale은 선택한 사실을 통해 카드 전체에 투영한다. 미확인과 false 신호를 fresh로 단정하지 않는다. 운영 stale 유도는 WX-024, WSL 소유 fixture로 별도 검증한다."
 
 - id: WX-022
   title: 강등 관찰 — unavailable 이 있으면 문구만 바뀌고 페이지는 깨지지 않는다
@@ -418,7 +418,7 @@
   preconditions:
     - account: test@test.com (user)
     - data: 고씨굴·성산일출봉
-  data_sources: [map:attraction, map:park, weather:map-rest]
+  data_sources: [map:attraction, map:park, weather:service]
   steps:
     - 여행 생성 D~D+1, 1일차 고씨굴, 2일차 성산일출봉 → 상태 집계
   expected:
@@ -431,12 +431,12 @@
   spec: specs/weather/weather-resilience.live.spec.ts#WX-022
 
 - id: WX-023
-  title: Map 데이터셋 not_loaded 유도 시 trip 날씨는 unavailable 문구, 500 없음
+  title: Weather 데이터셋 not_loaded 유도 시 trip 날씨는 unavailable 문구, 500 없음
   priority: P3
   tags: [desktop, weather]
   preconditions:
-    - env: Map Dagster weather_state_* job 을 멈추거나 Valkey 세대를 비울 수 있는 권한(운영 변경)
-  data_sources: [weather:map-rest]
+    - env: 격리 시험 환경에서 Weather not_loaded 응답을 모의한다
+  data_sources: [weather:service]
   steps:
     - (운영자) 한 데이터셋을 not_loaded 로 만든 뒤 WX-001 여행을 연다
   expected:
@@ -447,20 +447,20 @@
   notes: prod 에서 데이터셋을 고의로 비울 수 없다(소유자 결정 필요). 계약은 kor-travel-weather.md §9.3 표.
 
 - id: WX-024
-  title: Map freshness.stale=true 인 위치도 PinVi 카드가 그대로 렌더
+  title: Weather freshness.stale=true 인 위치도 PinVi 카드가 그대로 렌더
   priority: P3
   tags: [desktop, weather]
   preconditions:
-    - env: Map service token 으로 GET /v1/service/weather/status 를 읽을 수 있어야 stale 데이터셋을 고를 수 있다
-  data_sources: [weather:map-rest]
+    - env: 격리 시험 환경의 Weather 서비스에 지연 표본 필요
+  data_sources: [weather:service]
   steps:
-    - Map status 에서 stale=true 데이터셋·위치를 고른다 → 그 위치 근처 장소로 여행 생성 → 카드 확인
+    - Weather에서 stale=true 위치를 고른다 → 그 위치 근처 장소로 여행 생성 → 카드 확인
   expected:
     - summary 표시, unavailable 아님
   cleanup:
     - 생성한 여행 삭제
   automation: blocked
-  notes: e2e 환경에 Map service token 이 없다. 토큰 없이 stale 위치를 고를 방법이 없음.
+  notes: 지연 표본은 격리 환경에서 확인한다.
 
 - id: WX-025
   title: 특보(advisory)가 있으면 날짜 날씨에 등급/이름이 보인다 (조건부)
@@ -487,7 +487,7 @@
   tags: [desktop, mutating, weather]
   preconditions:
     - account: test@test.com (user)
-  data_sources: [weather:map-rest, kasi]
+  data_sources: [weather:service, kasi]
   steps:
     - 여행 D~D+1, 1일차 장소 추가 → 일자 편집(TripDayControls)으로 1일차 date 를 D+12 로 변경
   expected:
@@ -504,7 +504,7 @@
   preconditions:
     - account: test@test.com (user)
     - data: Map has 고씨굴
-  data_sources: [map:attraction, weather:map-rest, kasi]
+  data_sources: [map:attraction, weather:service, kasi]
   steps:
     - 여행 D~D+1, 1일차 고씨굴 추가 → 새로고침 → 행의 '장소 삭제' → 새로고침
   expected:
@@ -521,7 +521,7 @@
   preconditions:
     - account: test@test.com (user)
     - data: Map has 안동하회마을
-  data_sources: [map:heritage, weather:map-rest]
+  data_sources: [map:heritage, weather:service]
   steps:
     - 여행 D+7~D+13(7일 상한 — 14일 여행은 이제 422), 1·5·7일차에 '안동하회마을' 추가 → 각 일자 ⓘ 팝업 확인
   expected:
@@ -539,7 +539,7 @@
   preconditions:
     - account: test@test.com (user)
     - data: Map has 안동하회마을
-  data_sources: [map:heritage, weather:map-rest]
+  data_sources: [map:heritage, weather:service]
   steps:
     - 여행 D~D+1, 1일차 안동하회마을 → 1일차
   expected:
@@ -578,7 +578,7 @@
     - account: test@test.com (user)
     - data: Map has 안동하회마을
     - deploy: GET /trips/{id}/pois/{poi}/weather 배포 필요(장소 날씨 PR)
-  data_sources: [map:heritage, weather:map-rest]
+  data_sources: [map:heritage, weather:service]
   steps:
     - 여행 D~D+1, 1일차 '안동하회마을' 추가 → 1일차 탭
     - 장소 행의 날씨 배지 확인 → 배지 클릭 → 팝업 확인 → Escape
@@ -601,7 +601,7 @@
     - account: test@test.com (user)
     - data: Map has 안동하회마을
     - deploy: GET /trips/{id}/pois/{poi}/weather 배포 필요(장소 날씨 PR)
-  data_sources: [map:heritage, weather:map-rest]
+  data_sources: [map:heritage, weather:service]
   steps:
     - 모바일 프로젝트에서 WX-041과 같은 절차
   expected:
@@ -618,7 +618,7 @@
   preconditions:
     - account: test@test.com (user)
     - data: Map has 고씨굴
-  data_sources: [map:weather-state, pinvi:weather_location_links]
+  data_sources: [weather:service, pinvi:weather_location_links]
   steps:
     - 여행 D+30 당일(예보 범위 밖) → 1일차 '고씨굴' 추가 → trip view 재조회 → 1일차 ⓘ 팝업 날짜 날씨
     - POST /trips/{id}/days/1/weather/refresh {poi_id} 두 번(API 직접)

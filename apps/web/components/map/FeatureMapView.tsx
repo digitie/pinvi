@@ -4,7 +4,6 @@ import { apiClient } from '@/lib/api';
 import { ApiError, featureApi, weatherApi } from '@pinvi/api-client';
 import type {
   FeaturesInBoundsResponse,
-  FeatureWeatherCard,
   PlaceSearchResult,
   WeatherMarkersInBoundsResponse,
 } from '@pinvi/schemas';
@@ -66,7 +65,7 @@ import { EXPLORE_MARKER_SIZE, MARKER_Z_BASE, markerZIndex } from '@/lib/markerSt
 import { viewportSearchBias } from '@/lib/searchBias';
 import { bindMarkerTap } from '@/lib/markerTap';
 import { usePopupClearOfOverlays } from '@/lib/popupClearance';
-import { useAbortableLoad } from '@/lib/useAbortableLoad';
+import { useFeatureWeather } from '@/lib/useFeatureWeather';
 import { usePlacePicker } from '@/components/map/usePlacePicker';
 import { useExploreFilterChips, useRestoreRecommendations } from '@/lib/useExploreFilterChips';
 import { useFeatureDetailCard } from '@/lib/useFeatureDetailCard';
@@ -227,7 +226,7 @@ function useFeatureMapViewModel({
   // F5: feature 상세 풀스크린 모달(weather 제외). null이면 닫힘.
   const [detailFeatureId, setDetailFeatureId] = useState<string | null>(null);
   const mobileLayout = useMobileWebLayout();
-  const [weather, setWeather] = useState<FeatureWeatherCard | null>(null);
+
   const [userLocation, setUserLocation] = useState<[number, number] | null>(null);
   const [contextMenu, setContextMenu] = useState<ContextMenuState | null>(null);
   const [requestCoord, setRequestCoord] = useState<{ lon: number; lat: number } | null>(
@@ -542,12 +541,6 @@ function useFeatureMapViewModel({
   // (react-hooks/set-state-in-effect: effect 안 동기 setState 금지 — 공식 "Adjusting state
   // when a prop changes" 패턴). 실제 fetch는 아래 effect에서 비동기로만 수행한다.
   const selectedFeatureId = selected?.featureId ?? null;
-  const [prevSelectedFeatureId, setPrevSelectedFeatureId] = useState(selectedFeatureId);
-  if (selectedFeatureId !== prevSelectedFeatureId) {
-    setPrevSelectedFeatureId(selectedFeatureId);
-    setWeather(null);
-  }
-
   // 선택된 feature 의 상세·날씨를 **따로** 로드한다 — 상세(~0.1 s)가 느린 날씨(최대 4 s)를 기다리지
   // 않게. 선택이 바뀌면 직전 요청을 **취소**한다(느린 날씨 응답이 브라우저 연결을 붙잡아 다른 요청을
   // 줄 세우지 않게). 실패는 팝업 제목만으로 degrade.
@@ -556,10 +549,9 @@ function useFeatureMapViewModel({
     loading: detailLoading,
     error: detailError,
   } = useFeatureDetailCard(detailFeatureId ? null : selectedFeatureId);
-  useAbortableLoad(
+  const weather = useFeatureWeather(
     selectedFeatureId,
-    (featureId, signal) => featureApi(apiClient).weather(featureId, {}, { signal }),
-    setWeather,
+    selected ? { lon: selected.lngLat[0], lat: selected.lngLat[1] } : null,
   );
 
   // "내 위치" 버튼 — 여행 지도와 같은 따라가기 모드(누르면 이동·따라가기, 손으로 끌면 해제, 다시 누르면 복귀).

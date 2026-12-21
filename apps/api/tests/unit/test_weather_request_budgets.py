@@ -2,10 +2,8 @@
 
 from __future__ import annotations
 
-import asyncio
 from types import SimpleNamespace
 
-from app.clients import kor_travel_weather
 from app.services import admin_weather_values, weather_card
 
 
@@ -13,9 +11,10 @@ async def test_direct_card_reads_its_configured_budget(monkeypatch) -> None:
     seen = []
 
     async def collect(*_args, **_kwargs):
-        scope = kor_travel_weather._call_scope.get()
-        seen.append(scope.deadline - asyncio.get_running_loop().time())
-        return [], None
+        seen.append(_kwargs["budget_seconds"])
+        from app.schemas.feature import FeatureWeatherCard
+
+        return FeatureWeatherCard(feature_id="fixture")
 
     monkeypatch.setattr(
         weather_card,
@@ -23,9 +22,9 @@ async def test_direct_card_reads_its_configured_budget(monkeypatch) -> None:
         SimpleNamespace(pinvi_kor_travel_weather_request_budget_seconds=0.25),
         raising=False,
     )
-    monkeypatch.setattr(weather_card, "_collect_direct", collect)
-    await weather_card.resolve_and_collect_deduped_values(
-        None,
+    monkeypatch.setattr(weather_card, "build_weather_detail_card", collect)
+    await weather_card.build_feature_weather_card(
+        SimpleNamespace(in_transaction=lambda: False),
         feature_id="fixture",
         lat=37.5,
         lon=127.0,
@@ -39,8 +38,8 @@ async def test_admin_uses_its_budget_instead_of_card_budget(monkeypatch) -> None
     seen = []
 
     async def collect(*_args, **kwargs):
-        seen.append(kwargs.get("direct_budget_seconds"))
-        return [], None
+        seen.append(kwargs.get("budget_seconds"))
+        return SimpleNamespace(values=[], latest_known=None), None
 
     monkeypatch.setattr(
         admin_weather_values,
@@ -48,13 +47,13 @@ async def test_admin_uses_its_budget_instead_of_card_budget(monkeypatch) -> None
         SimpleNamespace(pinvi_kor_travel_weather_admin_request_budget_seconds=0.8),
         raising=False,
     )
-    monkeypatch.setattr(admin_weather_values, "collect_weather_values", collect)
+    monkeypatch.setattr(admin_weather_values, "collect_detail_values_within_budget", collect)
     await admin_weather_values.build_admin_feature_weather_values(
-        None,
+        SimpleNamespace(in_transaction=lambda: False),
         feature_id="fixture",
         lat=37.5,
         lon=127.0,
         asof=None,
-        weather_client=None,
+        detail_client=None,
     )
     assert seen == [0.8]

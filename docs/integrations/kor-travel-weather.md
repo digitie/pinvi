@@ -1,5 +1,13 @@
 # kor-travel-weather 연동 (날씨 소스 이관 설계)
 
+## 현재 계약(ADR-087, #946)
+
+장소·관리자 카드는 화면이 넘긴 lat/lon, 여행·공유·일일 안내는 저장 좌표를 사용한다. 서버에 PINVI_KOR_TRAVEL_WEATHER_BASE_URL과 PINVI_KOR_TRAVEL_WEATHER_SERVICE_TOKEN을 설정한다. 브라우저에는 서비스 자격을 전달하지 않는다.
+Weather #416의 /v1/service/weather 아래 resolve, resolve/batch, locations/batch, markers를 사용한다. 일괄 해석은 50개씩 순서와 좌표를 확인하고, 미해석만 20→50→100 km로 확장한다. 지도는 별도 표시 설정을 따른다. 지역 특보 발송은 공개 Weather 경로를 유지한다.
+Map 날씨 플래그와 해석 작업은 폐기했다. 아래는 이관 이력이며 현재 호출 방법은 docs/api의 features·trips·admin·weather를 따른다.
+
+## 이관 이력
+
 > Weather #394부터 공개·서비스 상세 테스트는 전체 명세 한 벌과 `tests/unit/_kor_travel_weather_snapshot.py`의 핀을 공유한다. 지역명과 특보 범위 확인 여부는 선택 필드로 인식한다.
 
 Pinvi 날씨 데이터 소스를 `kor-travel-map`에서 **`kor-travel-weather`**로 옮기는 설계
@@ -1188,6 +1196,7 @@ resolve가 `no_data`로 답한 부분(어느 위치에도 값이 없다)은 확�
 
 | weather 응답 | client | PinVi 상세 라우트 |
 | --- | --- | --- |
+| 앞뒤 공백 제거 후 전송 불가한 헤더 문자(출력 가능한 ASCII `!`부터 `~`까지 외) | 전송·슬롯·회로 진입 전 `UPSTREAM_AUTH` | 여행 조회는 유지하고 해당 날씨만 `unavailable`, 활성 마커 조회는 503 |
 | 401·403 | `UPSTREAM_AUTH`, **60초 기억**(그동안 부르지 않고 같은 오류) | 503, `Retry-After` = 남은 초 |
 | 404 `Not Found`(운영 weather token 미설정·옛 weather)·problem 본문 없는 404 | `UPSTREAM_DISABLED`, 60초 기억 | 503, `Retry-After` = 남은 초 |
 | `/resolve` 404(반경 안 위치 없음) | 다음 반경, 끝까지 없으면 확인된 없음 | 빈 카드(200) |

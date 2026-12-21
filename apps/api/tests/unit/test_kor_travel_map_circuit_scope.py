@@ -24,10 +24,6 @@ from app.clients.kor_travel_map_transport import (
     KorTravelMapTransportClient,
     KorTravelMapTransportUnavailable,
 )
-from app.clients.kor_travel_map_weather import (
-    KorTravelMapWeatherClient,
-    KorTravelMapWeatherUnavailable,
-)
 from app.core.config import Settings
 
 # in-bounds는 선택자(`match`)를 늘 보낸다 — 200 응답은 그 echo를 싣는다(Map ADR-134). 다른 경로에는 무해하다.
@@ -129,32 +125,6 @@ async def test_feature_failures_do_not_cut_the_viewport() -> None:
         with pytest.raises(KorTravelMapUnavailable):
             await client.get_feature("f_x")
     assert (await _in_bounds(client))["items"] == []
-    await client.aclose()
-
-
-async def test_weather_timeouts_never_open_the_map_feature_circuits() -> None:
-    sent: list[str] = []
-
-    def handler(request: httpx.Request) -> httpx.Response:
-        sent.append(request.url.path)
-        if request.url.path.startswith("/v1/service/weather/"):
-            raise httpx.ReadTimeout("slow weather", request=request)
-        return httpx.Response(200, json={"data": {"items": [], "clusters": []}, "meta": _ECHO_META})
-
-    client = _client(handler)
-    weather = KorTravelMapWeatherClient(client)
-    for _ in range(3):
-        with pytest.raises(KorTravelMapWeatherUnavailable):
-            await weather.nearest(lon=126.9, lat=37.5)
-    # weather 자체 회로는 열린다 — Map을 더 부르지 않는다.
-    with pytest.raises(KorTravelMapWeatherUnavailable) as info:
-        await weather.nearest(lon=126.9, lat=37.5)
-    assert info.value.code == "CIRCUIT_OPEN"
-    assert sent.count("/v1/service/weather/nearest") == 3
-    # 지도·검색·상세는 영향 없다.
-    assert (await _in_bounds(client))["items"] == []
-    await client.get_feature("f_x")
-    await client.search_features(q="경복궁")
     await client.aclose()
 
 

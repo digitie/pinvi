@@ -93,6 +93,7 @@ function useDetailWeather(
 ) {
   const loadedWeather = useFeatureWeather(
     previewWeather === undefined && card?.kind === 'place' ? featureId : null,
+    card?.coord,
   );
   return previewWeather === undefined ? loadedWeather : previewWeather;
 }

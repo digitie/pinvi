@@ -180,3 +180,31 @@ async def test_cancelled_cold_waiter_does_not_cancel_shared_fetch(clock: _Clock)
     assert labels.label("06010000") == "주차장"
     assert await get_category_labels(client) is labels
     assert client.calls == 1
+
+
+def test_common_catalog_public_projection_and_feature_kinds() -> None:
+    """Map 공개 분류 형태와 Pinvi 표시·응답의 경계를 전체 카탈로그로 확인한다."""
+    from typing import get_args
+
+    from kortravelcommon.feature.category import iter_categories
+    from kortravelcommon.feature.dto import FeatureKind as CommonFeatureKind
+
+    from app.api.v1.features import _category_from_kor_travel_map
+    from app.schemas.feature import FeatureKind
+
+    assert set(get_args(FeatureKind)) == {kind.value for kind in CommonFeatureKind}
+    rows = list(iter_categories(active_only=False))
+    assert rows
+    for row in rows:
+        public = {
+            "code": row.code,
+            "label": row.label,
+            "path": list(row.path),
+            "parent_code": row.parent_code,
+            "depth": row.depth,
+            "is_active": row.is_active,
+            "sort_order": row.sort_order,
+            "maki_icon": row.mapbox_maki_icon,
+        }
+        assert _category_from_kor_travel_map(public).model_dump() == public
+        assert build_category_labels([public]).label(row.code) == row.path[-1]

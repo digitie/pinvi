@@ -633,7 +633,7 @@
     - account: test@test.com (user)
     - data: Map has 안동하회마을
     - deploy: GET /trips/{id}/pois/{poi}/place-details 배포 필요(장소 정보 PR)
-  data_sources: [map:heritage, weather:map-rest]
+  data_sources: [map:heritage, weather:service]
   steps:
     - 여행 생성 → 1일차 '안동하회마을' 추가 → 패널 닫기 → 목록 행으로 다시 선택
     - 영업 정보 항목 펼치기 → 지도 앱 항목 펼치기 → 닫기

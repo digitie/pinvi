@@ -842,10 +842,10 @@ class Settings(BaseSettings):
         le=200,
     )  # /v1/features/batch cap
     # Map 표면별 worker 내 동시 호출 상한(#621). 꽉 차면 기다리지 않고 `BULKHEAD_FULL`(공개 503)이다.
-    # 회로 범위(#702)와 같은 단위라 느린 viewport·transport·weather가 상세·검색·trip view의 자리를
+    # 회로 범위(#702)와 같은 단위라 느린 viewport·transport가 상세·검색·trip view의 자리를
     # 가져가지 못한다. 축제 월별 조회는 별도 상수(4)를 그대로 쓴다. PostgreSQL을 읽는 표면(features·
     # viewport·축제)의 합 10+4+4=18은 예전 공용 16과 비슷하게 둔다 — worker당 Map DB 부하가 크게 늘지 않게.
-    # transport·weather는 Map에서 Valkey 읽기라(명령당 µs) 자리를 오래 쥐지 않는다. 대신 한 요청의 내부
+    # transport는 Map에서 Valkey 읽기라(명령당 µs) 자리를 오래 쥐지 않는다. 대신 한 요청의 내부
     # 팬아웃(교통 레이어당 근처 조회 6 x 레이어 2 = 12, 날씨 해석 4 + 값 묶음 4 = 8)이 상한 2를 넘어 대기열
     # 없는 상한에 바로 거부됐다(T-READ-PIN-01) — 팬아웃보다 큰 16을 기본으로 둔다. 회로는 그대로다.
     # 16은 worker 하나에 무거운 교통 요청 하나 분량이다 — 같은 worker에서 둘이 겹치면 여전히 거부될 수
@@ -853,7 +853,6 @@ class Settings(BaseSettings):
     pinvi_kor_travel_map_features_max_concurrency: int = Field(default=10, ge=1, le=64)
     pinvi_kor_travel_map_viewport_max_concurrency: int = Field(default=4, ge=1, le=64)
     pinvi_kor_travel_map_transport_max_concurrency: int = Field(default=16, ge=1, le=64)
-    pinvi_kor_travel_map_weather_max_concurrency: int = Field(default=16, ge=1, le=64)
     # 장소 상세 출처 이미지 중 공공누리 유형 **미확인** 국가유산 이미지(Map `visitor_info.unverified_images`,
     # Map ADR-126 개정)를 보일지. 기본 true는 소유자 결정(2026-11-29 "테스트용이니 이미지까지 담아")이고
     # **내부 테스트 단계 한정**이다. 정식 공개 전 국가유산청 회신(imageNuri 코드표·원본 URL 직접 표시 허용)이 없으면
@@ -863,10 +862,6 @@ class Settings(BaseSettings):
     # `/v1/service/transport/*`(service token 필요)로 읽는다. off(기본)면 `/transport/status`가
     # `enabled=false`를 주고 Map을 부르지 않는다 — 클라이언트는 레이어 컨트롤을 숨긴다.
     pinvi_kor_travel_map_transport_enabled: bool = False
-    # ADR-077 — weather 카드·trip weather·지도 weather marker의 관측·예보를 Map
-    # `/v1/service/weather/*`(service token 필요, Map ADR-114 W7)로 읽는다. off(기본)면 지금처럼
-    # kor-travel-weather를 직접 부르고 Map weather 표면은 부르지 않는다. 특보는 켜도 weather 직접 경로다.
-    pinvi_kor_travel_map_weather_enabled: bool = False
     # 장소 상세 카드의 "○○국립공원 안 / ○○ 보호지역 안" — Map `GET /v1/features/{id}/containing-areas`.
     # off(기본)면 Map을 부르지 않고 빈 목록이다. Map이 국립공원 경계를 재적재(3 km 버퍼 → 실제 경계,
     # 2026-11-27)한 **뒤에** 켠다 — 그 전엔 버퍼 면이 은평·도봉 시가지까지 "북한산 안"으로 답한다.
@@ -880,18 +875,6 @@ class Settings(BaseSettings):
     # 오매칭·라이선스 표시 문제가 보이면 코드 수정 없이 env만 내린다). 운영은 Manager compose pinvi-api
     # `environment`에 배선해야 env가 닿는다(kor-travel-docker-manager 짝 PR — ADR-082 결정 6).
     pinvi_wikipedia_enabled: bool = True
-    # Map weather 호출 한 번의 read·connect 상한과 카드·marker 요청 하나의 전체 예산(초). Map이 죽었을 때 빨리
-    # 실패하도록 Map 공용 timeout(5초)보다 짧다. trip view는 기존 view 예산(10초)을 그대로 쓴다.
-    pinvi_kor_travel_map_weather_timeout_seconds: float = Field(
-        default=3.0, gt=0, allow_inf_nan=False
-    )
-    pinvi_kor_travel_map_weather_connect_timeout_seconds: float = Field(
-        default=1.0, gt=0, allow_inf_nan=False
-    )
-    pinvi_kor_travel_map_weather_request_budget_seconds: float = Field(
-        default=5.0, gt=0, allow_inf_nan=False
-    )
-
     # cache target generation/outbox paired worker (ADR-058). false여도 DB projection은 계속된다.
     pinvi_kor_travel_map_cache_target_sync_enabled: bool = False
     pinvi_kor_travel_map_cache_target_command_token: SecretStr | None = None
@@ -997,10 +980,7 @@ class Settings(BaseSettings):
     # 기본값 `localhost:14101`은 개발용(weather standalone compose)이다. 운영 값은 Manager
     # compose가 pinvi-api 블록에 주입한다(ADR-074; 2026-10-15 odroid `192.168.1.13:12201`).
     pinvi_kor_travel_weather_base_url: str = "http://localhost:14101"
-    # ADR-086 — 사용자가 열어서 보는 장소 날씨 상세(예보 팝업·"+N" 펼침·지난 날의 아침/점심/저녁·관리자
-    # weather-values)를 위 base URL의 token 보호 표면 `/v1/service/weather/*`(weather ADR-107)에서 직접 읽는다.
-    # 비면(기본) 기능이 꺼지고 상세는 지금처럼 Map·공개 weather 경로를 읽는다. 늘 보이는 기본 화면은 켜도 Map이다.
-    # 토큰은 서버에만 둔다(브라우저·앱에 싣지 않는다). 운영 값은 Manager compose가 pinvi-api 블록에 넣는다.
+    # 좌표 해석과 모든 화면의 날씨는 Weather 서비스 인증을 사용한다.
     pinvi_kor_travel_weather_service_token: SecretStr | None = None
     pinvi_kor_travel_weather_timeout_seconds: float = 10.0
     # connect만 따로 짧게 둔다(ADR-074 결정 4(a), `kor-travel-weather.md` §8.3 "대응") — 피호출자가
@@ -1013,31 +993,13 @@ class Settings(BaseSettings):
     # 직접 경로의 사용자 카드와 관리자 진단 예산을 분리한다(#621).
     pinvi_kor_travel_weather_request_budget_seconds: float = Field(default=4.0, gt=0, le=60)
     pinvi_kor_travel_weather_admin_request_budget_seconds: float = Field(default=10.0, gt=0, le=60)
-    # #621 weather `/markers`(현재값+특보) 결과의 프로세스 캐시. 키는 정규화한 location 집합이다(PinVi는
-    # `kind`를 보내지 않는다). 성공만 담고 TTL 0이면 끈다. 항목 수와 담긴 location 수 합으로 메모리를 묶는다
-    # (지점당 ~2 KB). 공유 조회는 요청 예산과 별개인 자기 예산으로 끝까지 가서 캐시를 채운다.
-    pinvi_kor_travel_weather_markers_cache_ttl_seconds: float = Field(
-        default=90.0, ge=0, le=600, allow_inf_nan=False
-    )
-    pinvi_kor_travel_weather_markers_cache_max_entries: int = Field(default=512, ge=1, le=100_000)
-    pinvi_kor_travel_weather_markers_cache_max_locations: int = Field(
-        default=20_000, ge=1, le=1_000_000
-    )
-    pinvi_kor_travel_weather_markers_fetch_budget_seconds: float = Field(
-        default=8.0, gt=0, le=60, allow_inf_nan=False
-    )
     # #621 trip view(소유자·공유 view)가 weather를 기다리는 전체 예산. 넘기면 weather만 `unavailable`이고
     # view의 나머지는 그대로 응답한다. Map 경로에서 특보(`/markers`)만 늦으면 특보 없이 Map 값으로 응답한다
     # (특보 실패와 같은 규칙) — 늦은 특보 조회는 뒤에서 끝나 markers 캐시를 채운다.
     pinvi_trip_view_weather_budget_seconds: float = Field(
         default=1.5, gt=0, le=60, allow_inf_nan=False
     )
-    # T-368. 기본값 off. on이면 `GET /weather/markers-in-bounds`가 지도 weather
-    # marker를 `kor-travel-weather`의 `/nearby`로 직접 조회해 노출한다 — `kor-travel-map`을
-    # 전혀 거치지 않는다(위 세 flag의 "완전 분리"를 지도 marker 표면까지 확장, T-363과
-    # 같은 원칙). 이 flag가 off거나 `weather_client`가 없으면 항상 빈 목록을 돌려준다
-    # (지금 운영 중인 in-bounds 기본 kind(`services/feature_selection.py` `DEFAULT_IN_BOUNDS_KINDS`)가 `weather`를 제외해 마커가 애초에 하나도
-    # 안 보이는 것과 관측상 동일 — 새 기능이 켜지기 전까지 사용자 경험 변화가 없다).
+    # 지도 마커를 켜면 서비스 인증으로 영역 관측을 읽는다.
     pinvi_kor_travel_weather_map_markers_enabled: bool = False
 
     # VWorld 지도 키 (ADR-043/048) — 웹은 빌드타임 NEXT_PUBLIC_VWORLD_API_KEY를 쓰지만,
@@ -1255,17 +1217,6 @@ class Settings(BaseSettings):
 
     # Feature flag
     pinvi_enable_seed: bool = False
-
-    @model_validator(mode="after")
-    def _validate_map_weather_requires_service_token(self) -> Self:
-        """weather Map 경유(ADR-077)는 service token 없이는 동작할 수 없다 — 켜 놓고 조용히 빈 카드가 되지 않게."""
-        if self.pinvi_kor_travel_map_weather_enabled and not (
-            self.pinvi_kor_travel_map_service_token.strip()
-        ):
-            raise ValueError(
-                "PINVI_KOR_TRAVEL_MAP_WEATHER_ENABLED=true requires PINVI_KOR_TRAVEL_MAP_SERVICE_TOKEN"
-            )
-        return self
 
     @model_validator(mode="after")
     def _validate_kor_travel_geo_api_key(self) -> Self:

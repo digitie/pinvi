@@ -38,9 +38,8 @@ from app.clients.kor_travel_map import (
     KorTravelMapRateLimited,
     KorTravelMapUnavailable,
 )
-from app.clients.kor_travel_map_weather import create_map_weather_client
 from app.clients.kor_travel_transport import OptionalKorTravelTransportClientDep
-from app.clients.kor_travel_weather import OptionalKorTravelWeatherClientDep
+from app.clients.kor_travel_weather_detail import OptionalKorTravelWeatherDetailClientDep
 from app.clients.naver_local import NaverLocalClient, NaverLocalClientDep
 from app.core.bbox import MAX_ZOOM, MIN_ZOOM, parse_bbox
 from app.core.config import settings
@@ -967,30 +966,14 @@ async def get_feature_detail_card(
 async def get_feature_weather(
     feature_id: Annotated[str, Path(min_length=1, max_length=200)],
     _current_user: CurrentUserId,
-    client: KorTravelMapHttpClientDep,
     db: DbSession,
-    weather_client: OptionalKorTravelWeatherClientDep,
+    weather_client: OptionalKorTravelWeatherDetailClientDep,
+    lat: Annotated[float | None, Query(ge=-90, le=90)] = None,
+    lon: Annotated[float | None, Query(ge=-180, le=180)] = None,
     asof: Annotated[datetime | None, Query()] = None,
 ) -> Envelope[FeatureWeatherCard]:
-    """weather card — `kor-travel-weather` location 축(ADR-068, T-362/T-365).
-
-    `feature_id`로 `kor-travel-map`에서 좌표만 얻고(feature 정보는 여전히 그쪽
-    소관), 실제 weather 조회는 `kor-travel-weather`를 쓴다 —
-    `build_feature_weather_card`가 좌표로 location을 해석하고 카드를 조립한다.
-
-    `asof`를 주면 offset 없는 값은 KST로 해석한다(`normalize_asof_query`). `asof`가
-    어제(KST) 이전이면 빈 카드가 된다(§3.1-(1)) — 대상 서비스 보존은 7일(ADR-073)이고
-    그 안의 과거 날짜도 이 단건 경로는 지원하지 않는다(`weather_card.py` 참조).
-    """
-    # ADR-077: 플래그 on이면 관측·예보는 Map `/v1/service/weather/*`, 특보만 weather 직접(없으면 특보 생략).
-    # 소스 client가 없으면(직접: weather client, Map: service token) 같은 503이다.
-    map_weather_client = (
-        create_map_weather_client(client)
-        if settings.pinvi_kor_travel_map_weather_enabled and client.has_service_token
-        else None
-    )
-    map_mode = settings.pinvi_kor_travel_map_weather_enabled
-    if (map_mode and map_weather_client is None) or (not map_mode and weather_client is None):
+    """이미 표시 중인 장소 좌표를 사용한다. ID는 응답 상관키로만 사용한다."""
+    if weather_client is None:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail={
@@ -999,25 +982,15 @@ async def get_feature_weather(
             },
         )
     normalized_asof = normalize_asof_query(asof)
-    with _map_kor_travel_map_errors():
-        feature_dto = await client.get_feature(feature_id)
-    if feature_dto is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail={"code": "RESOURCE_NOT_FOUND", "message": "Feature not found."},
-        )
-    coord = _coord_from_kor_travel_map(feature_dto)
-    if coord is None:
+    if lon is None or lat is None:
         return Envelope.of(FeatureWeatherCard(feature_id=feature_id, asof=normalized_asof))
     card = await build_feature_weather_card(
         db,
         feature_id=feature_id,
-        lat=coord.lat,
-        lon=coord.lon,
+        lat=lat,
+        lon=lon,
         asof=normalized_asof,
         weather_client=weather_client,
-        map_weather_client=map_weather_client,
-        map_budget_seconds=settings.pinvi_kor_travel_map_weather_request_budget_seconds,
     )
     return Envelope.of(card)
 

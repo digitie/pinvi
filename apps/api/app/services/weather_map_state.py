@@ -1,44 +1,15 @@
-"""Map weather 상태 표면(`/v1/service/weather/*`) 해석·평탄화 (PinVi ADR-077, Map ADR-114 W7).
-
-Map은 위치 하나의 관측·예보·세 구간 요약을 **묶음**으로 준다 — 부분(`current`·`forecasts.<style>`·
-`daily_summaries`)마다 `status`(`ok`·`not_loaded`·`unavailable`·`no_data`)와 신선도가 따로 있고, 예보는 provider별
-묶음(`target_at[]` + `metrics{metric: 값[]}`)이다. PinVi의 weather 규칙(`weather_metrics.py` — provider 우선순위
-dedupe·안전 KMA metric key 정규화·`WeatherMetric` 투영)은 kor-travel-weather의 **평탄 행**을 전제로 하므로, 여기서
-Map 응답을 같은 모양의 행(`MapWeatherValue`, `WeatherFact` 구조 타입)으로 편다. 공개 응답 셰입은 바뀌지 않는다.
-
-평탄화 규칙(직접 경로와 같은 화면을 내기 위한 것 — 근거는 `docs/integrations/kor-travel-weather.md` §9):
-
-- 관측: 한 값 = 한 행. `forecast_style`은 Map 값(`observed`·`nowcast`) 그대로, `valid_at = target_at`,
-  `observed`면 `observed_at = target_at`.
-- 예보: 묶음의 `target_at[i]`와 metric마다 한 행, `null` 자리는 버린다(Map 배열의 정렬용 null이다 — 직접 경로에는
-  값 없는 행이 없다). `issued_at = published_at`. Map 예보에는 **단위가 없다**.
-- `external` 예보 묶음은 `forecast_style="short"`로 편다 — weather는 외부 provider(OpenWeatherMap 등)·KHOA 예보를
-  `short` 사실로 저장하고 직접 경로가 그 값을 그대로 줬다(Map은 export 묶음 이름 `external`로만 나눈다).
-- 단위·이름(Map 예보에는 단위가 없다): weather provider 코드의 고정 표로 채운다 — `python-kma-api`는 `providers/kma.py`
-  `KMA_METRIC_UNITS`·`KMA_METRIC_NAMES`, KHOA는 `providers/khoa.py` `_METRIC_FIELDS`, 외부 provider는 `providers/external.py`의
-  metric별 단위(모든 provider가 같다 — `TEMP` deg_c, `PRECIP` mm, `CLOUD_COVER` %, `VISIBILITY` km 등). `WIND_SPEED`만
-  provider마다 다르다(km/h: weatherapi·open_meteo·visual_crossing·weatherstack·accuweather·wttr_in, m/s: openweathermap·
-  tomorrow_io·weatherbit·KHOA) — provider 표로 채우고, 표에 없는 provider의 풍속 예보는 **버린다**(잘못된 풍속을 보이는 것보다
-  빠지는 편이 안전하다 — 정규화 원칙과 같다). 표에 없는 그 밖 key는 단위 `null`로 둔다.
-- 세 구간 요약은 호출자가 고른 날짜(지난 여행 일자, 오늘은 끝난 구간만)에만 행으로 편다(`daily_values`) — 별도
-  `forecast_style="daily_summary"`와 KMA와 겹치지 않는 key(`SLOT_TEMP_MIN` 등)로 낸다. web은 이 style을 구간별로 따로
-  보인다. `vs_previous_day`는 모델이 Map 값을 그대로 보존한다(partial이면 Map이 null로 준다 — PinVi가 다시 계산하지 않는다).
-- 특보는 Map에 없다(Map ADR-114 W7 범위 밖). 호출자가 kor-travel-weather `markers()`의 `alerts`로 합친다.
-
-**같은 모델을 kor-travel-weather 상세 표면도 쓴다**(PinVi ADR-086, weather ADR-107 — `services/weather_detail.py`). 그
-응답은 이 묶음과 같은 모양에서 Map 전용 `feature_id`만 없다(그래서 `feature_id`는 선택이다 — 매칭은 `location_id`).
-"""
+"""Weather 서비스 DTO를 화면의 측정값으로 변환한다. 기존 호환 모델명은 유지한다."""
 
 from __future__ import annotations
 
-import asyncio
 import logging
 from collections.abc import Iterable, Sequence
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, replace
 from datetime import date, datetime, time, timedelta
 from datetime import date as _Date
 from typing import Any, Final, Literal
 
+from kortravelcommon.feature.markers import WEATHER_LOCATION, WeatherFeatureFields
 from pydantic import (
     AwareDatetime,
     BaseModel,
@@ -51,21 +22,7 @@ from pydantic import (
     model_validator,
 )
 
-from app.clients.kor_travel_map import KorTravelMapContractError, KorTravelMapError
-from app.clients.kor_travel_map_weather import (
-    MAX_BATCH_IDS,
-    KorTravelMapWeatherClient,
-    KorTravelMapWeatherUnavailable,
-    WeatherSection,
-    valid_location_id,
-)
-from app.clients.kor_travel_weather import (
-    KorTravelWeatherClient,
-    KorTravelWeatherError,
-    WeatherValueOut,
-)
 from app.core.time import KST
-from app.services.weather_markers_cache import cached_markers
 from app.services.weather_metrics import provider_rank
 
 logger = logging.getLogger(__name__)
@@ -205,7 +162,7 @@ class MapWeatherObservation(_MapModel):
 
 
 class MapWeatherLocation(_MapModel):
-    #: Map만 싣는다(weather 상세 표면에는 없다 — `MapWeatherSource.feature_id`와 같다).
+    #: Weather 영역 마커에는 있고, 단일 지점 상세에는 없다.
     feature_id: str | None = None
     location_id: str
     name: str
@@ -327,14 +284,27 @@ class MapWeatherBatch(_MapModel):
     missing: list[MapWeatherBatchMissing]
 
 
+class WeatherServiceMarker(MapWeatherLocation):
+    """마커 전용 계약. 구 Weather가 공통 필드 전체를 생략한 경우만 허용한다."""
+
+    @model_validator(mode="before")
+    @classmethod
+    def validate_projection(cls, raw: Any) -> Any:
+        if isinstance(raw, dict) and not WeatherFeatureFields.model_fields.keys().isdisjoint(raw):
+            location_id = raw.get("location_id")
+            if not isinstance(location_id, str) or not WEATHER_LOCATION.matches(location_id, raw):
+                raise ValueError("Weather 마커의 지점과 공통 장소 정보가 일치하지 않습니다.")
+        return raw
+
+
 class MapWeatherLocationList(_MapModel):
-    items: list[MapWeatherLocation]
+    items: list[WeatherServiceMarker]
     truncated: bool
     freshness: MapWeatherFreshness
     current_freshness: MapWeatherFreshness | None = None
 
 
-class MapWeatherContractError(KorTravelMapContractError):
+class MapWeatherContractError(ValueError):
     """Map weather 응답이 PinVi 해석 모델과 맞지 않음(필드 누락·타입·배열 길이)."""
 
 
@@ -342,9 +312,7 @@ def _parse[ModelT: BaseModel](model: type[ModelT], data: dict[str, Any]) -> Mode
     try:
         return model.model_validate(data)
     except ValidationError as exc:
-        raise MapWeatherContractError(
-            f"Map weather 응답 해석 실패({model.__name__}): {exc}"
-        ) from exc
+        raise MapWeatherContractError(f"Map weather 응답 해석 실패({model.__name__})") from exc
 
 
 def parse_bundle(data: dict[str, Any]) -> MapWeatherBundle:
@@ -601,116 +569,5 @@ def bundle_values(
     return out
 
 
-# ── 배치 조회 ──────────────────────────────────────────────────────────────────────────
-
-
-#: 배치 청크를 동시에 몇 개까지 보낼지(청크 하나 = 위치 50곳).
-_BATCH_CONCURRENCY: Final = 4
-#: kor-travel-weather `/markers` 한 번의 location_id 상한(client가 강제하는 서버 상한).
-_ALERT_MARKERS_CHUNK: Final = 500
-
-
 def chunked(items: Sequence[str], size: int) -> list[list[str]]:
     return [list(items[i : i + size]) for i in range(0, len(items), size)]
-
-
-@dataclass(slots=True)
-class MapBatchResult:
-    """위치 id(weather `location_id`)별 묶음과, 읽지 못한 위치 id.
-
-    `failed`: 그 위치가 든 청크 호출이 실패했거나(Map 장애·계약 위반) 묶음의 요청 부분 중 하나가
-    `not_loaded`·`unavailable`이었다 — "값 없음"이 아니라 "모른다"다. Map `missing`(지금 세대에 없는 위치)은
-    실패가 아니다(그 위치의 값이 없다는 확정).
-    """
-
-    bundles: dict[str, MapWeatherBundle] = field(default_factory=dict)
-    failed: set[str] = field(default_factory=set)
-    missing: set[str] = field(default_factory=set)
-
-
-async def fetch_location_bundles(
-    client: KorTravelMapWeatherClient,
-    location_ids: Sequence[str],
-    *,
-    sections: Sequence[WeatherSection],
-    forecast_from: datetime | None = None,
-    forecast_to: datetime | None = None,
-) -> MapBatchResult:
-    """`POST /v1/service/weather/locations/batch`를 50곳씩 나눠 부른다. 청크 실패는 그 청크만 `failed`다.
-
-    Map location_id 계약(`valid_location_id`)에 맞지 않는 id는 보내지 않고 `missing`으로 둔다 — 하나 때문에 청크
-    전체가 422가 되지 않게(그런 id는 Map에서 찾을 수 없다).
-    """
-    result = MapBatchResult()
-    ids: list[str] = []
-    for location_id in dict.fromkeys(location_ids):
-        if valid_location_id(location_id):
-            ids.append(location_id)
-        else:
-            result.missing.add(location_id)
-    if result.missing:
-        logger.warning(
-            "weather_map.invalid_location_ids_skipped", extra={"count": len(result.missing)}
-        )
-    if not ids:
-        return result
-    semaphore = asyncio.Semaphore(_BATCH_CONCURRENCY)
-
-    async def one(chunk: list[str]) -> None:
-        async with semaphore:
-            try:
-                batch = parse_batch(
-                    await client.batch(
-                        location_ids=chunk,
-                        sections=sections,
-                        forecast_from=forecast_from if "forecasts" in sections else None,
-                        forecast_to=forecast_to if "forecasts" in sections else None,
-                    )
-                )
-            except KorTravelMapError as exc:
-                circuit_open = (
-                    isinstance(exc, KorTravelMapWeatherUnavailable) and exc.code == "CIRCUIT_OPEN"
-                )
-                # 회로가 열렸으면 그 사실은 회로가 한 번 남겼다 — 청크마다 다시 경고하지 않는다.
-                (logger.debug if circuit_open else logger.warning)(
-                    "weather_map.batch_failed: %s",
-                    exc,
-                    extra={"location_count": len(chunk), "error": type(exc).__name__},
-                )
-                result.failed.update(chunk)
-                return
-        for bundle in batch.items:
-            location_id = bundle.location.location_id
-            result.bundles[location_id] = bundle
-            if bundle.any_section_failed():
-                result.failed.add(location_id)
-        for missing in batch.missing:
-            if missing.location_id is not None:
-                result.missing.add(missing.location_id)
-
-    await asyncio.gather(*(one(chunk) for chunk in chunked(ids, MAX_BATCH_IDS)))
-    return result
-
-
-async def fetch_alerts(
-    weather_client: KorTravelWeatherClient | None,
-    location_ids: Sequence[str],
-    *,
-    fresh: bool = False,
-) -> dict[str, list[WeatherValueOut]]:
-    """특보는 Map에 없다 — kor-travel-weather `/markers`의 `alerts`만 읽는다(위치 id별).
-
-    weather client가 없거나 실패하면 빈 결과다(특보는 카드의 보조 정보 — 관측·예보를 막지 않는다).
-    """
-    ids = list(dict.fromkeys(location_ids))
-    out: dict[str, list[WeatherValueOut]] = {}
-    if weather_client is None or not ids:
-        return out
-    try:
-        for chunk in chunked(ids, _ALERT_MARKERS_CHUNK):
-            for marker in await cached_markers(weather_client, chunk, fresh=fresh):
-                if marker.alerts:
-                    out.setdefault(marker.location_id, []).extend(marker.alerts)
-    except KorTravelWeatherError as exc:
-        logger.warning("weather_map.alerts_failed: %s — 특보 없이 진행", exc)
-    return out

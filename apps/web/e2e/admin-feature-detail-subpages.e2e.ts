@@ -210,8 +210,8 @@ test('Admin feature detail subpage가 deep link와 tab 상태를 처리한다', 
     'href',
     '/admin/features/f_place_1/weather-values',
   );
-  await page.goto('/admin/features/f_place_1/weather-values');
-  await expect(page).toHaveURL(/\/admin\/features\/f_place_1\/weather-values$/);
+  await page.goto('/admin/features/f_place_1/weather-values?lat=37.5&lon=127');
+  await expect(page).toHaveURL(/\/admin\/features\/f_place_1\/weather-values[?]lat=37.5&lon=127$/);
   const weatherRows = page.locator('[data-testid^="admin-feature-weather-row-T1H-"]');
   await expect(weatherRows).toHaveCount(3);
   await expect(weatherRows.filter({ hasText: '24.5' })).toContainText('nowcast');
@@ -219,6 +219,7 @@ test('Admin feature detail subpage가 deep link와 tab 상태를 처리한다', 
   await expect(weatherRows.filter({ hasText: '24.5' })).toContainText('kma_vilage_forecast');
   await expect(weatherRows.filter({ hasText: '23.8' })).toContainText('기상청 관측');
   await expect(weatherRows.filter({ hasText: '23.8' })).toContainText('known');
+  expect(requests.some((url) => url.includes('/weather-values?lat=37.5&lon=127'))).toBe(true);
   const weatherRowTestIds = await weatherRows.evaluateAll((rows) =>
     rows.map((row) => row.getAttribute('data-testid')),
   );

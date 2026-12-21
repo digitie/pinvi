@@ -17,8 +17,6 @@ from typing import Any
 import httpx
 import pytest
 
-from app.clients.kor_travel_map_admin import get_kor_travel_map_admin_client
-from app.clients.kor_travel_weather import get_optional_kor_travel_weather_client
 from app.clients.kor_travel_weather_detail import (
     SERVICE_TOKEN_HEADER,
     KorTravelWeatherDetailClient,
@@ -26,14 +24,7 @@ from app.clients.kor_travel_weather_detail import (
 )
 from app.core.time import KST
 from app.main import app
-from app.services.weather_resolve_worker import get_weather_resolve_worker
 from tests import weather_detail_fixtures as fx
-from tests.integration.test_admin_features_weather_cutover import _FakeAdminClient
-from tests.integration.test_features_weather_cutover import (
-    _background_clients,
-    _close_background_resolvers,  # noqa: F401 — autouse fixture: worker 정리
-    _FakeWeatherClient,
-)
 from tests.integration.test_pois_reorder import _make_trip
 
 pytestmark = pytest.mark.asyncio
@@ -47,7 +38,13 @@ Handler = Callable[[httpx.Request], httpx.Response]
 
 def _default_handler(request: httpx.Request) -> httpx.Response:
     if request.url.path == _RESOLVE:
-        return httpx.Response(200, json=fx.resolve_body())
+        q = request.url.params
+        return httpx.Response(
+            200,
+            json=fx.resolve_body(
+                lat=float(q["lat"]), lon=float(q["lon"]), radius_m=float(q.get("radius_m", 20000))
+            ),
+        )
     return httpx.Response(200, json=fx.batch_body([fx.kma_bundle()], [fx.LOC_AIR]))
 
 
@@ -62,17 +59,12 @@ def _detail_client(handler: Handler = _default_handler) -> tuple[Any, list[httpx
     return KorTravelWeatherDetailClient(http, service_token=fx.TOKEN), seen
 
 
-def _install(detail_client: Any, weather_client: Any = None) -> None:
+def _install(detail_client: Any) -> None:
     app.dependency_overrides[get_optional_kor_travel_weather_detail_client] = lambda: detail_client
-    app.dependency_overrides[get_optional_kor_travel_weather_client] = lambda: weather_client
-    if weather_client is not None:
-        _background_clients.append(weather_client)
 
 
 def _clear() -> None:
     app.dependency_overrides.pop(get_optional_kor_travel_weather_detail_client, None)
-    app.dependency_overrides.pop(get_optional_kor_travel_weather_client, None)
-    app.dependency_overrides.pop(get_kor_travel_map_admin_client, None)
 
 
 async def _poi(client: Any, cookies: Any, **body: Any) -> tuple[str, dict[str, Any]]:
@@ -114,15 +106,11 @@ async def test_detail_reads_weather_direct_and_basic_card_keeps_its_source(
     cookies = auth_cookies(verified_user[0])
     trip_id, poi = await _poi(client, cookies)
     detail, seen = _detail_client()
-    basic = _FakeWeatherClient()
-    _install(detail, basic)
+    _install(detail)
     base = f"/trips/{trip_id}/pois/{poi['attachment_id']}"
     try:
         resp = await client.get(f"{base}/weather/detail", cookies=cookies)
         after_detail = len(seen)
-        # 상세는 기본 카드 소스(공개 weather·Map)를 부르지 않는다 — 기본 카드를 부르기 **전에** 본다(기본 카드의 캐시
-        # 미스는 배경 해석으로 basic.resolve를 부른다. CI shard 4가 그 호출을 상세 탓으로 잘못 셌다).
-        basic_calls_after_detail = {name: list(calls) for name, calls in basic.calls.items()}
         basic_resp = await client.get(f"{base}/weather", cookies=cookies)
     finally:
         _clear()
@@ -132,13 +120,11 @@ async def test_detail_reads_weather_direct_and_basic_card_keeps_its_source(
     assert data["asof"] is None
     styles = {m["forecast_style"] for m in data["metrics"]}
     assert {"observed", "ultra_short", "short", "advisory"} <= styles
-    assert [r.url.path for r in seen] == [_RESOLVE, _BATCH]
+    assert [r.url.path for r in seen[:after_detail]] == [_RESOLVE, _BATCH]
     assert all(r.headers[SERVICE_TOKEN_HEADER] == fx.TOKEN for r in seen)
     assert (seen[0].url.params["lat"], seen[0].url.params["lon"]) == (str(_LAT), str(_LON))
-    assert basic_calls_after_detail == {"resolve": [], "latest": [], "forecast": []}
-    # 기본 카드는 token이 있어도 상세 client를 부르지 않는다(ADR-086 — 늘 보이는 기본 화면은 그대로).
     assert basic_resp.status_code == 200, basic_resp.text
-    assert len(seen) == after_detail
+    assert len(seen) > after_detail and basic_resp.json()["data"]["metrics"]
 
 
 async def test_detail_with_past_date_reads_that_day_summary(
@@ -368,11 +354,11 @@ async def test_admin_weather_values_read_weather_direct_when_token_is_set(
 ) -> None:
     cookies = await _admin_cookies(session_factory, auth_cookies)
     detail, seen = _detail_client()
-    basic = _FakeWeatherClient()
-    _install(detail, basic)
-    app.dependency_overrides[get_kor_travel_map_admin_client] = lambda: _FakeAdminClient()
+    _install(detail)
     try:
-        resp = await client.get("/admin/features/f_admin_detail/weather-values", cookies=cookies)
+        resp = await client.get(
+            "/admin/features/f_admin_detail/weather-values?lat=37.5665&lon=126.978", cookies=cookies
+        )
     finally:
         _clear()
     assert resp.status_code == 200, resp.text
@@ -383,7 +369,6 @@ async def test_admin_weather_values_read_weather_direct_when_token_is_set(
     assert advisory[0]["dataset_key"] == "kma.weather_alert"
     assert {item["dataset_key"] for item in items if item["forecast_style"] == "observed"} == {None}
     assert [r.url.path for r in seen] == [_RESOLVE, _BATCH]
-    assert basic.calls["resolve"] == []
 
 
 async def test_admin_weather_values_failure_is_empty_without_fallback(
@@ -391,37 +376,39 @@ async def test_admin_weather_values_failure_is_empty_without_fallback(
 ) -> None:
     cookies = await _admin_cookies(session_factory, auth_cookies)
     detail, _ = _detail_client(lambda _r: httpx.Response(502, text="bad gateway"))
-    basic = _FakeWeatherClient()
-    _install(detail, basic)
-    app.dependency_overrides[get_kor_travel_map_admin_client] = lambda: _FakeAdminClient()
+    _install(detail)
     try:
-        resp = await client.get("/admin/features/f_admin_down/weather-values", cookies=cookies)
+        resp = await client.get(
+            "/admin/features/f_admin_down/weather-values?lat=37.5665&lon=126.978", cookies=cookies
+        )
     finally:
         _clear()
     assert resp.status_code == 200, resp.text
     assert resp.json()["data"]["items"] == []
-    assert basic.calls["resolve"] == []  # Map·공개 weather로 숨은 fallback을 하지 않는다
 
 
-async def test_admin_weather_values_fall_back_to_the_existing_path_when_weather_rejects_the_token(
+# Map·공개 weather로 숨은 fallback을 하지 않는다
+
+
+async def test_admin_weather_values_do_not_fall_back_when_weather_rejects_the_token(
     client: Any, session_factory: Any, auth_cookies: Any
 ) -> None:
     cookies = await _admin_cookies(session_factory, auth_cookies)
     detail, seen = _detail_client(
         lambda _r: httpx.Response(401, json=fx.problem_body(401, "HTTP_ERROR"))
     )
-    basic = _FakeWeatherClient()
-    _install(detail, basic)
-    app.dependency_overrides[get_kor_travel_map_admin_client] = lambda: _FakeAdminClient()
+    _install(detail)
     try:
-        resp = await client.get("/admin/features/f_admin_auth/weather-values", cookies=cookies)
-        await get_weather_resolve_worker(basic).drain()
+        resp = await client.get(
+            "/admin/features/f_admin_auth/weather-values?lat=37.5665&lon=126.978", cookies=cookies
+        )
+
     finally:
         _clear()
     assert resp.status_code == 200, resp.text
     assert [r.url.path for r in seen] == [_RESOLVE]
-    # 설정 문제(인증 거절)는 기존 경로(공개 weather — 이 시험의 기본 소스)로 읽는다.
-    assert basic.calls["resolve"]
+
+    assert resp.json()["data"]["items"] == []
 
 
 # ── trip view 기능 표시 ───────────────────────────────────────────────────────────────────
@@ -434,11 +421,32 @@ async def test_trip_view_tells_the_web_whether_detail_is_available(
     cookies = auth_cookies(verified_user[0])
     trip_id, _poi_data = await _poi(client, cookies)
     detail, seen = _detail_client()
-    _install(detail if configured else None, _FakeWeatherClient())
+    _install(detail if configured else None)
     try:
         resp = await client.get(f"/trips/{trip_id}", cookies=cookies)
     finally:
         _clear()
     assert resp.status_code == 200, resp.text
     assert resp.json()["data"]["weather_detail_available"] is configured
-    assert seen == []  # trip view는 상세를 부르지 않는다
+    assert all(r.url.path in {_BATCH, _RESOLVE + "/batch"} for r in seen)
+
+
+async def test_feature_and_admin_weather_use_given_coord_and_enforce_role(
+    client: Any, verified_user: Any, auth_cookies: Any
+) -> None:
+    detail, seen = _detail_client()
+    _install(detail)
+    cookies = auth_cookies(verified_user[0])
+    try:
+        denied = await client.get(
+            "/admin/features/id/weather-values?lat=37&lon=127", cookies=cookies
+        )
+        assert denied.status_code == 404 and not seen
+        no_coord = await client.get("/features/id/weather", cookies=cookies)
+        assert no_coord.json()["data"]["metrics"] == [] and not seen
+        resp = await client.get("/features/id/weather?lat=37&lon=127", cookies=cookies)
+        assert resp.json()["data"]["metrics"]
+        assert [r.url.path for r in seen] == [_RESOLVE, _BATCH]
+        assert float(seen[0].url.params["lat"]) == 37
+    finally:
+        _clear()

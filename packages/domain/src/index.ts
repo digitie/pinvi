@@ -5,6 +5,7 @@ export * from './comments';
 export * from './companion';
 export * from './distance';
 export * from './errorMessage';
+export * from './exploreCategories';
 export * from './featureRequest';
 export * from './formValidation';
 export * from './fuelStation';

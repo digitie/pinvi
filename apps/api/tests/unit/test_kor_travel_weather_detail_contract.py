@@ -5,7 +5,7 @@
 1. **인증·경로·입력 상한** — service token 헤더 이름, 경로·메서드, `/resolve` query 이름(exact)과 좌표·반경 상한,
    배치 본문 키·`location_ids` 50·`daily_days` 1~14·`sections`/`forecast_styles` 값.
 2. **필드** — PinVi 해석 모델(`weather_map_state.py` + `weather_detail.py`)이 읽는 필드가 weather schema properties에
-   있고, 모델에서 필수인 필드는 weather에서도 required다. Map 전용 `feature_id`는 모델에서 선택이어야 한다.
+   있고, 모델에서 필수인 필드는 weather에서도 required다. 이전 마커 응답은 공통 필드 전체를 생략할 수 있다.
 3. **fixture** — `tests/weather_detail_fixtures.py`의 대표 본문이 vendored schema에 맞고 PinVi 모델로 해석된다.
 
 """
@@ -51,6 +51,8 @@ def test_service_token_header_is_the_declared_security_scheme(spec: dict[str, An
     assert scheme["name"] == detail_client.SERVICE_TOKEN_HEADER
     for method, path in (
         ("post", f"{_PREFIX}/locations/batch"),
+        ("post", f"{_PREFIX}/resolve/batch"),
+        ("get", f"{_PREFIX}/markers"),
         ("get", f"{_PREFIX}/resolve"),
     ):
         assert spec["paths"][path][method]["security"] == [{"ServiceReadToken": []}]
@@ -77,6 +79,7 @@ def test_resolve_query_names_and_bounds(spec: dict[str, Any]) -> None:
     assert set(params) == {"lat", "lon", "radius_m"}
     assert (params["lat"]["minimum"], params["lat"]["maximum"]) == detail_client.LAT_RANGE
     assert (params["lon"]["minimum"], params["lon"]["maximum"]) == detail_client.LON_RANGE
+    assert params["radius_m"]["default"] == detail_client.DEFAULT_RADIUS_M
     assert params["radius_m"]["maximum"] == detail_client.MAX_RADIUS_M
     assert params["radius_m"]["exclusiveMinimum"] == 0
 
@@ -124,6 +127,8 @@ def test_section_and_style_values_match(spec: dict[str, Any]) -> None:
 _MODEL_SCHEMAS: list[tuple[type[BaseModel], str]] = [
     (wd.DetailWeatherBundle, "DetailBundle"),
     (st.MapWeatherLocation, "DetailLocationOut"),
+    (st.WeatherServiceMarker, "WeatherMarker"),
+    (st.MapWeatherLocationList, "MarkerData"),
     (st.MapWeatherCoord, "DetailCoordinate"),
     (st.MapWeatherSource, "DetailSectionSource"),
     (st.MapWeatherFreshness, "DetailFreshness"),
@@ -159,6 +164,19 @@ def test_model_fields_exist_and_required_match(
             assert name in required, (
                 f"{model.__name__}.{name}는 필수인데 weather는 required가 아니다"
             )
+
+
+def test_marker_projection_required_on_provider_and_verified_by_consumer(
+    spec: dict[str, Any],
+) -> None:
+    schema = _schema(spec, "WeatherMarker")
+    assert {"feature_id", "kind", "category", "marker_icon", "marker_color"} <= set(
+        schema["required"]
+    )
+    assert schema["properties"]["kind"]["const"] == "weather"
+    [marker] = st.parse_location_list(fx.all_fixtures()["markers"]["data"]).items
+    assert marker.location_id == fx.LOC_KMA
+    assert marker.feature_id == "f_global_w_1bf29f802c6853cf"
 
 
 def test_location_and_source_feature_id_are_optional() -> None:
@@ -225,3 +243,13 @@ def test_resolve_fixtures_parse_and_pick_keys_match_the_schema(spec: dict[str, A
     assert set(_schema(spec, "DetailResolvePick")["properties"]["status"]["enum"]) >= set(
         detail_client.UNKNOWN_STATUSES
     )
+
+
+def test_service_batch_and_marker_request_limits(spec: dict[str, Any]) -> None:
+    coords = _schema(spec, "ResolveBatchRequest")["properties"]["coordinates"]
+    assert (coords["minItems"], coords["maxItems"]) == (1, detail_client.MAX_BATCH_IDS)
+    params = {
+        param["name"]: param["schema"]
+        for param in spec["paths"][f"{_PREFIX}/markers"]["get"]["parameters"]
+    }
+    assert "bbox" in params and params["limit"]["maximum"] == 100

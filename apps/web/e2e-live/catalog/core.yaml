@@ -383,7 +383,7 @@
   tags: [desktop, mobile, weather, poi]
   preconditions:
     - account: test@test.com
-  data_sources: [map:*, weather:map-rest]
+  data_sources: [map:*, weather:service]
   steps:
     - /map → 마커 선택(데스크톱·모바일 모두 미리보기 popup) → 상세보기 → feature-detail-card-body 시간 측정, weather 응답 시간 기록
   expected:
@@ -399,7 +399,7 @@
   tags: [desktop, weather, poi]
   preconditions:
     - account: test@test.com
-  data_sources: [map:*, weather:map-rest]
+  data_sources: [map:*, weather:service]
   steps:
     - /map → 마커 클릭 → 선택 ID의 detail-card 응답과 팝업 본문·오류 안내 시간을 측정한다.
   expected:

@@ -1287,11 +1287,7 @@ legacy 두 키를 남겨 둔 것은 소비자 호환 때문이며 값이 채워�
 
 Pinvi는 detail subpage를 위해 `kor-travel-map` 데이터를 read-only로 투영한다. `sources`와
 `overrides`는 `GET /v1/admin/features/{feature_id}` detail payload에서 필요한 list만 잘라
-반환한다. `weather-values`는 `sources`/`overrides`와 달리 `kor-travel-map`이 아니라
-`kor-travel-weather`가 소스다(ADR-068, T-364/T-365로 완전 이관 — 구 Map Admin weather
-경로는 남아있지 않다) — 좌표만 Map Admin feature 상세에서 얻고, 값은 `kor-travel-weather`에서
-직접 모은다. 따라서 공개되지 않은 feature도 운영자가 조회할 수 있다. Pinvi는
-`feature.*` 또는 `provider_sync.*` 테이블을 직접 조회하거나 override mutation을 만들지 않는다.
+반환한다. weather-values는 관리자 화면의 이미 선택한 좌표로 Weather를 직접 조회한다(ADR-087).
 
 > **`weather-values` 셰입 노트 (ADR-068 결정 2)**: `AdminFeatureWeatherMetric`의
 > `provider_dataset_id`·`dataset_display_name`은 `kor-travel-map`의 정수 dataset registry에서
@@ -1300,11 +1296,7 @@ Pinvi는 detail subpage를 위해 `kor-travel-map` 데이터를 read-only로 투
 > 실제 값이 온다. 설계는
 > [`docs/integrations/kor-travel-weather.md`](../integrations/kor-travel-weather.md) §3.1-(2).
 >
-> **ADR-086 (2026-12-02)**: 서버에 `PINVI_KOR_TRAVEL_WEATHER_SERVICE_TOKEN`이 있으면 `weather-values`는 kor-travel-weather
-> service 표면(`/v1/service/weather/*`)에서 직접 읽는다(관측·예보·세 구간 요약·특보). 셰입은 같다 — 묶음 값의
-> `dataset_key`는 원천 키가 없어 `null`, 특보 행은 원천 키를 그대로 싣는다. 일시 장애·모르는 부분은 빈 `items`다(Map·공개
-> 경로로 숨은 fallback 없음). 인증 거절·표면 꺼짐(weather 쪽 설정 문제)이면 기존 경로로 읽는다. `asof`가 지난 날짜(14일 안)면
-> 그날 세 구간 요약이 나온다. 설계는 같은 문서 §10.
+> 관측·예보·요약의 원천 키가 없으면 dataset_key는 null이다. 인증 오류 시 Map이나 공개 경로로 재시도하지 않는다.
 
 #### `GET /admin/features/{feature_id}/sources`
 
@@ -1359,10 +1351,7 @@ Pinvi는 detail subpage를 위해 `kor-travel-map` 데이터를 read-only로 투
 
 #### `GET /admin/features/{feature_id}/weather-values`
 
-`asof`(선택, 사용자 표면과 같은 KST-naive 해석 정책)를 지원한다 — `kor-travel-weather`
-기반 transport는 시점 조회가 가능하므로 T-362 단건 사용자 경로와 같은 축소 규칙(대상
-서비스 보존 지평 밖은 빈 카드)을 그대로 적용한다. `kor-travel-weather` client가
-주입되지 않은 경우 `503 WEATHER_SERVICE_UNAVAILABLE`을 반환한다.
+lat과 lon을 함께 전달한다. 하나라도 없으면 빈 items다. asof는 선택이며 시간대 생략 시 KST다. 서비스 미설정은 503 WEATHER_SERVICE_UNAVAILABLE이다.
 
 응답 `data` — `provider_dataset_id`·`dataset_display_name`은 `kor-travel-weather`에
 대응물이 없어 항상 `null`이다(ADR-068 결정 2):

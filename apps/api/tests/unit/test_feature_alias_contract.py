@@ -1,9 +1,10 @@
-"""Map shared alias-map golden에 대한 PinVi 독립 byte-contract gate (T-VN-32C)."""
+"""Map shared alias-map golden에 대한 Pinvi 어댑터 호환 검사 (T-VN-32C)."""
 
 from __future__ import annotations
 
 import hashlib
 import json
+import uuid
 from pathlib import Path
 from typing import Any, cast
 
@@ -53,7 +54,7 @@ def test_schema_version_kinds_and_namespace_match_independent_derivation() -> No
     fixture = _fixture()
     assert fixture["schema"] == FEATURE_ALIAS_MAP_VERSION
     assert fixture["alias_kinds"] == sorted(KNOWN_ALIAS_KINDS)
-    # namespace는 상수 복사가 아니라 basis 문자열에서 독립 재파생한 값과 대조한다.
+    # 저장소에 고정된 기존 이름 공간을 공통 구현과 대조한다.
     assert str(feature_uuid_namespace()) == fixture["derivation"]["feature_uuid_namespace"]
 
 
@@ -78,7 +79,7 @@ def test_rows_match_independent_derivation_leaf_order_and_roots() -> None:
 def test_nonderived_golden_vector_matches_independent_derivation() -> None:
     """Map 0083 개정 — 비파생 UUIDv7 행 수용(파생 등식은 더 이상 계약이 아님).
 
-    golden ``nonderived_v1`` 벡터를 독립 재계산으로 고정한다: leaf digest,
+    golden ``nonderived_v1`` 벡터를 Pinvi의 고정본으로 고정한다: leaf digest,
     파생 세대 rows와 합친 merkle root·NFC UTF-8 정렬까지 Map과 동일해야 한다.
     기존 backfill 세대 행의 파생 일치는 위의 golden 벡터 테스트가 역사
     앵커로 계속 고정한다(직접 ``derive_feature_uuid`` 대조).
@@ -141,3 +142,34 @@ def test_merkle_rejects_duplicate_alias() -> None:
     rows = _rows()
     with pytest.raises(ValueError, match="중복"):
         alias_map_merkle_root([rows[0], rows[0]])
+
+
+def test_pinvi_keeps_uuid_and_binary_digests() -> None:
+    rows = _rows()
+    first = rows[0]
+    assert isinstance(first.feature_uuid, uuid.UUID)
+    assert validate_alias("가" * 256) == "가" * 256
+    for digest in (
+        alias_leaf_digest(first),
+        alias_map_merkle_root(rows),
+        alias_map_merkle_root([]),
+    ):
+        assert isinstance(digest, bytes)
+        assert len(digest) == 32
+
+
+@pytest.mark.parametrize("invalid", ["uuid", "alias", "kind"])
+def test_invalid_rows_are_rejected_by_every_adapter(invalid: str) -> None:
+    good = _rows()[0]
+    row = FeatureAliasRow(
+        alias="e\u0301" if invalid == "alias" else good.alias,
+        feature_uuid=cast(Any, str(good.feature_uuid)) if invalid == "uuid" else good.feature_uuid,
+        alias_kind="unknown" if invalid == "kind" else good.alias_kind,
+    )
+    match = {"uuid": "uuid.UUID", "alias": "NFC", "kind": "alias_kind"}[invalid]
+    with pytest.raises(ValueError, match=match):
+        verify_alias_row(row)
+    with pytest.raises(ValueError, match=match):
+        alias_leaf_digest(row)
+    with pytest.raises(ValueError, match=match):
+        alias_map_merkle_root([good, row])

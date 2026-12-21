@@ -29,10 +29,13 @@ from __future__ import annotations
 
 from typing import Final
 
+from kortravelcommon.feature.category import category_subtree_prefix
+
 from app.schemas.feature import FeatureSummary
+from app.services.feature_selection import FUEL_STATION_CATEGORY
 
 #: Map `PlaceCategoryCode.TRANSPORT_FUEL`(`06020000`) 계층 접두.
-FUEL_STATION_CATEGORY_PREFIX: Final[str] = "0602"
+FUEL_STATION_CATEGORY_PREFIX: Final[str] = category_subtree_prefix(FUEL_STATION_CATEGORY)
 #: Map krex 교통 notice 식별자(`providers/krex.py` TRAFFIC_NOTICE_CATEGORY·TRAFFIC_NOTICE_MARKER_ICON).
 TRAFFIC_NOTICE_CATEGORY: Final[str] = "99000000"
 TRAFFIC_NOTICE_MARKER_ICON: Final[str] = "roadblock"

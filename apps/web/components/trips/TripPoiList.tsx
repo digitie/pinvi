@@ -8,6 +8,7 @@ import { TripWeatherSummary } from '@/components/trips/TripWeatherSummary';
 import { PoiWeatherBadge } from '@/components/weather/WeatherBadge';
 import { type PoiDrag, rowInsertIndex } from '@/lib/usePoiDrag';
 import {
+  dayWeatherForPoi,
   featureResolutionNotice,
   formatKstTime,
   isNoopPoiMove,
@@ -419,9 +420,7 @@ export function TripPoiList({
                       {attachmentPanel}
                       {showWeather && (
                         <TripWeatherSummary
-                          weather={
-                            poi.feature_id ? (weatherByFeatureId[poi.feature_id] ?? null) : null
-                          }
+                          weather={dayWeatherForPoi(weatherByFeatureId, poi)}
                           weatherCards={weatherCards}
                           date={dayDate}
                           label="장소 날씨"

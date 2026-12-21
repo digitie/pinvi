@@ -49,13 +49,13 @@ _POSTGRES_BIGINT_MAX = 9_223_372_036_854_775_807
 KEEPALIVE_EXPIRY_SECONDS: float = 3.0
 
 #: 회로 범위. 한 표면의 실패가 다른 표면을 끊지 않는다(#702 — 전국 viewport timeout이 검색·상세·trip
-#: batch까지 120초 503으로 만들었다). weather 표면은 자체 회로(``kor_travel_map_weather``)만 쓴다.
+#: batch까지 120초 503으로 만들었다).
 #: ``festivals``: 공개 월별 축제 목록 — 첫 조회 월의 느린 응답이 검색·상세를 끊지 않게(#714).
 #: `areas`는 상세 카드의 선택 정보(containing-areas) — 실패가 핵심 상세(`features`) 회로를 열지 않게 따로 둔다.
 CircuitScope = Literal["features", "viewport", "transport", "festivals", "areas"]
-#: 동시 호출 상한(bulkhead) 범위(#621). 회로 범위와 같고, 자체 회로를 가진 weather 표면만 더한다.
+#: 동시 호출 상한(bulkhead) 범위(#621). 회로 범위와 같다.
 #: 한 표면이 느려져 자리를 다 써도 다른 표면은 자기 자리로 Map에 닿는다.
-BulkheadScope = Literal["features", "viewport", "transport", "festivals", "weather", "areas"]
+BulkheadScope = Literal["features", "viewport", "transport", "festivals", "areas"]
 
 #: 공개 월별 축제 목록의 read 예산(초). Map이 처음 조회하는 월은 기본 5초를 넘었다(#714 운영 2026-11-08:
 #: 1·2월 5.9~6.2초 뒤 ReadTimeout, 직후 같은 월은 0.02~0.33초). 연결 예산은 기본값 그대로다.
@@ -454,7 +454,7 @@ class KorTravelMapClient:
         if max_concurrent_requests < 1:
             raise ValueError("max_concurrent_requests는 양수여야 합니다.")
         # 논리 호출(재시도·backoff 포함)마다 자기 표면의 worker 내 한 자리를 쓴다. 대기열은 만들지 않는다.
-        # 표면을 하나로 묶으면 느린 viewport·weather가 상세·trip view의 자리까지 가져간다(#621).
+        # 표면을 하나로 묶으면 느린 viewport가 상세·trip view의 자리까지 가져간다(#621).
         # 축제는 공유 조회 task 수를 `_festivals_slots`(4)가 바깥에서 묶고 task마다 `_send`가 한 번이라,
         # 안쪽 자리를 같은 값으로 두면 안쪽은 결코 거부하지 않는다(덮어쓰기 대상도 아니다).
         limits: dict[BulkheadScope, int] = {
@@ -462,7 +462,6 @@ class KorTravelMapClient:
             "viewport": max_concurrent_requests,
             "transport": max_concurrent_requests,
             "festivals": FESTIVALS_MAX_CONCURRENT_REQUESTS,
-            "weather": max_concurrent_requests,
         }
         for scope, limit in (surface_concurrency or {}).items():
             if scope not in limits or scope == "festivals":
@@ -1425,7 +1424,6 @@ def create_kor_travel_map_client(app_settings: Settings) -> KorTravelMapClient:
             "features": app_settings.pinvi_kor_travel_map_features_max_concurrency,
             "viewport": app_settings.pinvi_kor_travel_map_viewport_max_concurrency,
             "transport": app_settings.pinvi_kor_travel_map_transport_max_concurrency,
-            "weather": app_settings.pinvi_kor_travel_map_weather_max_concurrency,
         },
     )
 

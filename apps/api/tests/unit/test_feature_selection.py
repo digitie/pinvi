@@ -147,3 +147,22 @@ def test_selector_lists_stay_within_the_map_limits() -> None:
     selection = build_in_bounds_selection(kinds, None)
     assert len(selection.match) <= MAX_SELECTORS
     assert len(selection.exclude) == len(kinds) <= MAX_SELECTORS
+
+
+@pytest.mark.parametrize(
+    "group,category,expected",
+    [
+        ("02010000", "02010100", True),
+        ("02010000", "02020000", False),
+        ("06000000", "06020100", False),
+        ("06020000", "06020000", False),
+        ("88010000", "88010100", True),  # 배포 순서상 Map에만 있는 새 분류
+        ("00000000", "01000000", False),
+    ],
+)
+def test_recommendation_category_matches_map_subtree(
+    group: str, category: str, expected: bool
+) -> None:
+    from app.services.map_recommendations import _matches
+
+    assert _matches(category, build_in_bounds_selection([], [group])) is expected

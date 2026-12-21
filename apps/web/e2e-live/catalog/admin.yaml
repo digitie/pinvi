@@ -362,7 +362,7 @@
   preconditions:
     - ADM-015 의 feature_id(좌표 있음)
     - 설정된 날씨 소스의 관측·예보가 응답(Map 모드이면 Map service, 특보만 직접 weather)
-  data_sources: [map:heritage, weather:map-rest]
+  data_sources: [map:heritage, weather:service]
   steps:
     - /admin/features/<id>/weather-values → GET /admin/features/<id>/weather-values 200 대기
   expected:

@@ -1,7 +1,7 @@
 """장소 하나의 날씨 — 기본 카드(`/weather`)와 열어서 보는 상세(`/weather/detail`, ADR-086).
 
 - `GET /trips/{trip_id}/pois/{poi_id}/weather` — 장소 목록의 날씨 배지(아이콘 + 현재 기온 + 오늘 최고/최저)가 늘
-  읽는 기본 카드. 소스 선택(Map 경로/kor-travel-weather 공개 경로)과 503 정책은 `GET /features/{id}/weather`와 같다.
+  읽는 기본 카드. 서비스 인증과 503 정책은 `GET /features/{id}/weather`와 같다.
   예보 팝업은 상세가 오기 전·상세가 꺼졌거나 실패했을 때 이 카드를 그대로 보인다.
 - `GET /trips/{trip_id}/pois/{poi_id}/weather/detail` — 사용자가 연 상세(예보 팝업·장소 정보 패널 "날씨·예보", 날짜
   날씨의 "+N" 펼침·지난 날 시간대별 — `date`)를 kor-travel-weather service 표면에서 직접 읽는다(ADR-086). 셰입은
@@ -22,14 +22,10 @@ from typing import Annotated, Final
 from fastapi import APIRouter, HTTPException, Query, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.clients.kor_travel_map import OptionalKorTravelMapHttpClientDep
-from app.clients.kor_travel_map_weather import create_map_weather_client
-from app.clients.kor_travel_weather import OptionalKorTravelWeatherClientDep
 from app.clients.kor_travel_weather_detail import (
     KorTravelWeatherDetailUnavailable,
     OptionalKorTravelWeatherDetailClientDep,
 )
-from app.core.config import settings
 from app.core.deps import CurrentUserId, DbSession
 from app.db.session import release_read_connection
 from app.models.poi import TripDayPoi
@@ -68,17 +64,10 @@ async def get_poi_weather(
     poi_id: uuid.UUID,
     current_user_id: CurrentUserId,
     db: DbSession,
-    map_client: OptionalKorTravelMapHttpClientDep,
-    weather_client: OptionalKorTravelWeatherClientDep,
+    weather_client: OptionalKorTravelWeatherDetailClientDep,
 ) -> Envelope[FeatureWeatherCard]:
     poi = await _readable_poi(db, trip_id=trip_id, poi_id=poi_id, user_id=current_user_id)
-    map_mode = settings.pinvi_kor_travel_map_weather_enabled
-    map_weather_client = (
-        create_map_weather_client(map_client)
-        if map_mode and map_client is not None and map_client.has_service_token
-        else None
-    )
-    if (map_mode and map_weather_client is None) or (not map_mode and weather_client is None):
+    if weather_client is None:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail={
@@ -90,8 +79,6 @@ async def get_poi_weather(
         db,
         poi=poi,
         weather_client=weather_client,
-        map_weather_client=map_weather_client,
-        map_budget_seconds=settings.pinvi_kor_travel_map_weather_request_budget_seconds,
     )
     return Envelope.of(card)
 
