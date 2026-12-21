@@ -1,7 +1,7 @@
 'use client';
 
 import { RetentionSummary } from '@kor-travel/ui/storage';
-import { Section } from '@/components/admin/AdminPage';
+import { SettingsSection } from '@kor-travel/ui/settings';
 import {
   AlertDialog,
   AlertDialogContent,
@@ -78,9 +78,9 @@ type StorageRetentionPanelView0Model = Extract<
 >;
 function StorageRetentionPanelView0({ viewModel }: { viewModel: StorageRetentionPanelView0Model }) {
   return (
-    <Section title="여행 휴지통·첨부 정리">
+    <SettingsSection title="여행 휴지통·첨부 정리">
       <StorageRetentionPanelView0Part0 viewModel={viewModel} />
-    </Section>
+    </SettingsSection>
   );
 }
 

@@ -1,6 +1,7 @@
 'use client';
 
-import { AdminPage, Section } from '@/components/admin/AdminPage';
+import { SettingsSection } from '@kor-travel/ui/settings';
+import { AdminSettingsPage } from '@/components/admin/AdminSettingsPage';
 import { apiClient } from '@/lib/api';
 import {
   BACKUP_RECORD_ROLE,
@@ -192,7 +193,8 @@ export default function AdminBackupPage() {
   );
 
   return (
-    <AdminPage
+    <AdminSettingsPage
+      section="backup"
       title="백업"
       description="ADR-022 수동 snapshot trigger와 복구 준비 상태."
       actions={
@@ -223,7 +225,7 @@ export default function AdminBackupPage() {
         </p>
       )}
 
-      <Section title="수동 snapshot">
+      <SettingsSection title="수동 snapshot">
         <div className="grid gap-3 md:grid-cols-[1fr_auto]">
           <label className="space-y-1 text-sm font-semibold text-ink">
             사유
@@ -250,9 +252,9 @@ export default function AdminBackupPage() {
             지금 백업
           </button>
         </div>
-      </Section>
+      </SettingsSection>
 
-      <Section title="Snapshot 목록">
+      <SettingsSection title="Snapshot 목록">
         <div className="grid gap-3 md:grid-cols-[1fr_180px_auto]">
           <label className="space-y-1 text-sm font-semibold text-ink">
             검색
@@ -311,15 +313,15 @@ export default function AdminBackupPage() {
             records.length > 0 ? '조건에 맞는 snapshot이 없습니다.' : '생성된 snapshot이 없습니다.'
           }
         />
-      </Section>
+      </SettingsSection>
 
-      <Section title="Restore">
+      <SettingsSection title="Restore">
         <p className="text-sm text-muted">
           핫스왑 restore는 동일 DB schema-swap 스크립트로 실행되며 결과 단계와 schema 이름이 audit
           log에 남는다. staging/production은 root restore runner만 실행하고 이 화면은 읽기 전용
           계획만 보인다.
         </p>
-      </Section>
+      </SettingsSection>
 
       <RestoreSwapDialog
         open={restoreRecord !== null}
@@ -331,6 +333,6 @@ export default function AdminBackupPage() {
         execute={restoreBridge?.execute ?? noRestoreExecute}
         loadRun={restoreBridge?.loadRun ?? noRestoreRun}
       />
-    </AdminPage>
+    </AdminSettingsPage>
   );
 }

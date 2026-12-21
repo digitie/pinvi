@@ -24,6 +24,7 @@ from kortravelcommon.ops.cursor import CursorTampered, query_fingerprint
 from kortravelcommon.ops.live import DEFAULT_TOPICS, Principal, can_read_audit
 from kortravelcommon.ops.models import (
     LogLevel,
+    LogSource,
     OpsActionHistory,
     OpsActionOutcome,
     OpsActionRecord,
@@ -254,7 +255,7 @@ async def get_capabilities(
 async def get_logs(
     request: Request,
     principal: OpsPrincipal,
-    source: Annotated[Literal["system", "run", "audit", "request"], Query()] = "system",
+    source: Annotated[LogSource, Query()] = "system",
     min_level: Annotated[LogLevel | None, Query()] = None,
     q: Annotated[str | None, Query(max_length=200)] = None,
     request_id: Annotated[str | None, Query(max_length=64)] = None,

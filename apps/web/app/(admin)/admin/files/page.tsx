@@ -1,7 +1,13 @@
 'use client';
 
-import { StorageObjectList, StorageObjectName, storageListState, type StorageListState } from '@kor-travel/ui/storage';
-import { AdminPage, Section } from '@/components/admin/AdminPage';
+import {
+  StorageObjectList,
+  StorageObjectName,
+  storageListState,
+  type StorageListState,
+} from '@kor-travel/ui/storage';
+import { SettingsSection } from '@kor-travel/ui/settings';
+import { AdminSettingsPage } from '@/components/admin/AdminSettingsPage';
 import { AdminTable, type AdminTableColumn } from '@/components/admin/AdminTable';
 import { FilterActions, FilterBar, FilterField } from '@/components/admin/filter-bar';
 import { ApiError, adminApi } from '@pinvi/api-client';
@@ -310,68 +316,72 @@ function AdminFilesPageView0({ viewModel }: { viewModel: AdminFilesPageView0Mode
     total,
   } = viewModel;
   return (
-    <AdminPage title="파일 관리" description="여행/날짜/POI 첨부 관리">
+    <AdminSettingsPage section="storage" title="파일 관리" description="여행/날짜/POI 첨부 관리">
       {error && <p className="rounded-sm bg-error-bg p-3 text-sm text-error-text">{error}</p>}
 
       <AdminFilesPageSection0_0 viewModel={viewModel} />
 
-      <FilterBar>
-        <FilterField className="w-64" htmlFor="admin-files-search" label="검색">
-          <Input
-            id="admin-files-search"
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
-            placeholder="파일명, 여행명, 이메일"
-            data-testid="admin-files-search"
-          />
-        </FilterField>
-        <FilterField htmlFor="admin-files-scope" label="대상">
-          <NativeSelect
-            id="admin-files-scope"
-            value={scope}
-            onChange={(e) => setScope(e.target.value as '' | AttachmentLibraryItem['target_scope'])}
-            data-testid="admin-files-scope"
-          >
-            {scopeOptions.map((option) => (
-              <NativeSelectOption key={option.value || 'all'} value={option.value}>
-                {option.label}
-              </NativeSelectOption>
-            ))}
-          </NativeSelect>
-        </FilterField>
-        <FilterActions>
-          <AdminButton
-            variant="outline"
-            onClick={applyFilter}
-            data-testid="admin-files-search-submit"
-          >
-            검색
-          </AdminButton>
-        </FilterActions>
-        <span className="self-end text-sm text-muted">{total.toLocaleString('ko-KR')}개</span>
-      </FilterBar>
+      <SettingsSection title="첨부 파일">
+        <FilterBar>
+          <FilterField className="w-64 max-w-full" htmlFor="admin-files-search" label="검색">
+            <Input
+              id="admin-files-search"
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+              placeholder="파일명, 여행명, 이메일"
+              data-testid="admin-files-search"
+            />
+          </FilterField>
+          <FilterField htmlFor="admin-files-scope" label="대상">
+            <NativeSelect
+              id="admin-files-scope"
+              value={scope}
+              onChange={(e) =>
+                setScope(e.target.value as '' | AttachmentLibraryItem['target_scope'])
+              }
+              data-testid="admin-files-scope"
+            >
+              {scopeOptions.map((option) => (
+                <NativeSelectOption key={option.value || 'all'} value={option.value}>
+                  {option.label}
+                </NativeSelectOption>
+              ))}
+            </NativeSelect>
+          </FilterField>
+          <FilterActions>
+            <AdminButton
+              variant="outline"
+              onClick={applyFilter}
+              data-testid="admin-files-search-submit"
+            >
+              검색
+            </AdminButton>
+          </FilterActions>
+          <span className="self-end text-sm text-muted">{total.toLocaleString('ko-KR')}개</span>
+        </FilterBar>
 
-      {/* 마지막 행 삭제 후에도 포커스가 돌아올 컨테이너를 유지한다. */}
-      <div ref={fileSectionRef} tabIndex={-1} className="outline-hidden">
-        <StorageObjectList
-          rows={items}
-          state={listState}
-          size={{ bytes: (row) => row.byte_size, format: formatBytes }}
-          empty="파일이 없습니다."
-          onRetry={viewModel.settings ? applyFilter : undefined}
-        >
-          <AdminTable
-            columns={columns}
+        {/* 마지막 행 삭제 후에도 포커스가 돌아올 컨테이너를 유지한다. */}
+        <div ref={fileSectionRef} tabIndex={-1} className="outline-hidden">
+          <StorageObjectList
             rows={items}
-            rowKey={(row) => row.attachment_id}
+            state={listState}
+            size={{ bytes: (row) => row.byte_size, format: formatBytes }}
             empty="파일이 없습니다."
-          />
-        </StorageObjectList>
-      </div>
+            onRetry={viewModel.settings ? applyFilter : undefined}
+          >
+            <AdminTable
+              columns={columns}
+              rows={items}
+              rowKey={(row) => row.attachment_id}
+              empty="파일이 없습니다."
+            />
+          </StorageObjectList>
+        </div>
+      </SettingsSection>
       {/* 삭제 대상이 있을 때만 마운트한다 — 닫힘 트랜지션 동안 `pendingDelete`가 null이 되어
           제목/파일명이 사라지는 깜빡임을 피한다. 열림/닫힘 상태 소유자는 그대로 `pendingDelete`. */}
       {pendingDelete != null && <AdminFilesPageSection0_1 viewModel={viewModel} />}
-    </AdminPage>
+    </AdminSettingsPage>
   );
 }
 
@@ -386,7 +396,7 @@ function AdminFilesPageSection0_0({ viewModel }: { viewModel: AdminFilesPageView
     settingsReason,
   } = viewModel;
   return (
-    <Section title="전역 용량 정책">
+    <SettingsSection title="전역 용량 정책">
       <div className="grid gap-3 lg:grid-cols-4">
         {(
           [
@@ -433,7 +443,7 @@ function AdminFilesPageSection0_0({ viewModel }: { viewModel: AdminFilesPageView
           </button>
         </div>
       </div>
-    </Section>
+    </SettingsSection>
   );
 }
 

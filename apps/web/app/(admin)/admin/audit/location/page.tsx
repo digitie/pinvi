@@ -5,7 +5,8 @@ import { useState, type FormEvent } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { ApiError, adminApi, queryKeys } from '@pinvi/api-client';
 import type { AdminLocationAuditEntry } from '@pinvi/schemas';
-import { AdminPage } from '@/components/admin/AdminPage';
+import { SettingsSection } from '@kor-travel/ui/settings';
+import { AdminSettingsPage } from '@/components/admin/AdminSettingsPage';
 import { AdminTable, type AdminTableColumn } from '@/components/admin/AdminTable';
 import { FilterActions, FilterBar, FilterField } from '@/components/admin/filter-bar';
 import { Button } from '@/components/admin/ui/button';
@@ -118,7 +119,8 @@ export default function AdminLocationAuditPage() {
   };
 
   return (
-    <AdminPage
+    <AdminSettingsPage
+      section="audit"
       title="위치 감사 로그"
       description="location_access_log CPO 전용 조회. 좌표는 4자리로 마스킹됩니다."
       actions={
@@ -132,57 +134,59 @@ export default function AdminLocationAuditPage() {
     >
       {/* 세 필터 모두 제출로만 적용된다(전환 전과 동일) — form이 툴바 전체를 감싼다.
           User ID 폭은 input이 아니라 FilterField가 갖는다(Input이 `w-full`). */}
-      <form onSubmit={onSubmit}>
-        <FilterBar>
-          <FilterField className="w-64" htmlFor="admin-location-user" label="User ID">
-            <Input
-              id="admin-location-user"
-              value={userIdInput}
-              onChange={(event) => setUserIdInput(event.target.value)}
-              data-testid="admin-location-user"
-            />
-          </FilterField>
-          <FilterField htmlFor="admin-location-from" label="From">
-            <Input
-              id="admin-location-from"
-              type="datetime-local"
-              value={fromInput}
-              onChange={(event) => setFromInput(event.target.value)}
-              data-testid="admin-location-from"
-            />
-          </FilterField>
-          <FilterField htmlFor="admin-location-to" label="To">
-            <Input
-              id="admin-location-to"
-              type="datetime-local"
-              value={toInput}
-              onChange={(event) => setToInput(event.target.value)}
-              data-testid="admin-location-to"
-            />
-          </FilterField>
-          <FilterActions>
-            <Button type="submit" variant="outline" data-testid="admin-location-submit">
-              조회
-            </Button>
-          </FilterActions>
-        </FilterBar>
-      </form>
+      <SettingsSection title="위치 접근 기록">
+        <form onSubmit={onSubmit}>
+          <FilterBar>
+            <FilterField className="w-64 max-w-full" htmlFor="admin-location-user" label="User ID">
+              <Input
+                id="admin-location-user"
+                value={userIdInput}
+                onChange={(event) => setUserIdInput(event.target.value)}
+                data-testid="admin-location-user"
+              />
+            </FilterField>
+            <FilterField htmlFor="admin-location-from" label="From">
+              <Input
+                id="admin-location-from"
+                type="datetime-local"
+                value={fromInput}
+                onChange={(event) => setFromInput(event.target.value)}
+                data-testid="admin-location-from"
+              />
+            </FilterField>
+            <FilterField htmlFor="admin-location-to" label="To">
+              <Input
+                id="admin-location-to"
+                type="datetime-local"
+                value={toInput}
+                onChange={(event) => setToInput(event.target.value)}
+                data-testid="admin-location-to"
+              />
+            </FilterField>
+            <FilterActions>
+              <Button type="submit" variant="outline" data-testid="admin-location-submit">
+                조회
+              </Button>
+            </FilterActions>
+          </FilterBar>
+        </form>
 
-      {error && (
-        <p role="alert" className="rounded-sm bg-error-bg p-3 text-sm text-error-text">
-          {error}
-        </p>
-      )}
+        {error && (
+          <p role="alert" className="rounded-sm bg-error-bg p-3 text-sm text-error-text">
+            {error}
+          </p>
+        )}
 
-      <AdminTable
-        columns={columns}
-        rows={rows}
-        loading={locationAuditQuery.isLoading}
-        rowKey={(row) => String(row.log_id)}
-        rowTestId={(row) => `admin-location-row-${row.log_id}`}
-        virtualized
-        maxHeight="70dvh"
-      />
-    </AdminPage>
+        <AdminTable
+          columns={columns}
+          rows={rows}
+          loading={locationAuditQuery.isLoading}
+          rowKey={(row) => String(row.log_id)}
+          rowTestId={(row) => `admin-location-row-${row.log_id}`}
+          virtualized
+          maxHeight="70dvh"
+        />
+      </SettingsSection>
+    </AdminSettingsPage>
   );
 }

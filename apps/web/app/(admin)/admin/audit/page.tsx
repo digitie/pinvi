@@ -5,7 +5,8 @@ import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { ApiClient, ApiError, adminApi, queryKeys } from '@pinvi/api-client';
 import type { AdminAuditEntry, AdminChainVerify } from '@pinvi/schemas';
-import { AdminPage, Section } from '@/components/admin/AdminPage';
+import { SettingsSection } from '@kor-travel/ui/settings';
+import { AdminSettingsPage } from '@/components/admin/AdminSettingsPage';
 import { AdminTable, type AdminTableColumn } from '@/components/admin/AdminTable';
 
 const apiClient = new ApiClient({
@@ -84,7 +85,8 @@ export default function AdminAuditPage() {
   };
 
   return (
-    <AdminPage
+    <AdminSettingsPage
+      section="audit"
       title="감사 로그"
       description="admin_audit_log read-only — SHA-256 chain. CPO 권한이 있어야 검증 가능."
       actions={
@@ -108,7 +110,7 @@ export default function AdminAuditPage() {
       }
     >
       {verify && (
-        <Section title="chain 검증 결과">
+        <SettingsSection title="chain 검증 결과">
           <p
             className={
               verify.valid ? 'text-sm text-success-text' : 'text-sm font-bold text-error-text'
@@ -119,20 +121,22 @@ export default function AdminAuditPage() {
               ? `OK — ${verify.rows_checked}건 검증 완료`
               : `BROKEN — log_id ${verify.broken_at} 에서 chain 깨짐 (${verify.rows_checked}건 검사)`}
           </p>
-        </Section>
+        </SettingsSection>
       )}
 
       {error && <p className="rounded-sm bg-error-bg p-3 text-sm text-error-text">{error}</p>}
 
-      <AdminTable
-        columns={columns}
-        rows={rows}
-        loading={auditQuery.isLoading}
-        rowKey={(r) => String(r.log_id)}
-        rowTestId={(r) => `admin-audit-row-${r.log_id}`}
-        virtualized
-        maxHeight="70dvh"
-      />
-    </AdminPage>
+      <SettingsSection title="관리자 활동">
+        <AdminTable
+          columns={columns}
+          rows={rows}
+          loading={auditQuery.isLoading}
+          rowKey={(r) => String(r.log_id)}
+          rowTestId={(r) => `admin-audit-row-${r.log_id}`}
+          virtualized
+          maxHeight="70dvh"
+        />
+      </SettingsSection>
+    </AdminSettingsPage>
   );
 }

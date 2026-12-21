@@ -1,4 +1,9 @@
-import { expectCallTimeline, expectInboundCall, expectLogControls } from '@kor-travel/ui/ops-browser-test';
+import {
+  expectCallTimeline,
+  expectInboundCall,
+  expectLogControls,
+  expectMobileLogDetail,
+} from '@kor-travel/ui/ops-browser-test';
 import { expect, test, type Page } from './fixtures';
 
 const adminUser = {
@@ -611,4 +616,40 @@ test('공용 실시간 보기는 시스템 원천 하나만 열고 권한 거부
   await expect(page.getByRole('alert').filter({ hasText: '세션 또는 권한' })).toBeVisible();
   expect(sources).toEqual(['system']);
   await expect(page.locator('[data-slot="ops-log-explorer"]')).toHaveCount(0);
+});
+
+test('모바일 로그 검색 후 Enter로 상세를 열고 Escape로 같은 행에 돌아온다', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const entry = {
+    ...systemLog,
+    app: 'pinvi',
+    at: new Date().toISOString(),
+    request_id: timelineRequestId,
+  };
+  await page.route(
+    (url) => url.port === '12801' && url.pathname === '/admin/ops/logs',
+    (route) => {
+      const source = new URL(route.request().url()).searchParams.get('source');
+      const items =
+        source === 'system' ? [entry, { ...entry, log_id: 'sys-2', message: 'other' }] : [];
+      return route.fulfill({ json: { data: { items }, meta: opsMeta } });
+    },
+  );
+  await page.route(
+    (url) => url.port === '12801' && url.pathname === '/admin/ops/timeline/' + timelineRequestId,
+    (route) => route.fulfill({ json: { data: requestTimeline, meta: opsMeta } }),
+  );
+  await page.goto('/admin/debug/logs');
+  const rows = page.locator('[data-slot="ops-log-row"]');
+  await expect(rows).toHaveCount(2);
+  await expectLogControls(page);
+  await page.getByRole('textbox', { name: '로그 검색' }).fill('timeout');
+  await expect(rows).toHaveCount(1);
+  await expect(rows).toContainText(entry.message);
+  await rows.press('Enter');
+  const detail = await expectMobileLogDetail(page);
+  await expect(detail.getByText('kor_travel_map API call')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(detail).toBeHidden();
+  await expect(rows).toBeFocused();
 });

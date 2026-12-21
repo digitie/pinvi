@@ -1,6 +1,6 @@
 'use client';
 
-import { AdminPage, Section } from '@/components/admin/AdminPage';
+import { AdminSettingsPage } from '@/components/admin/AdminSettingsPage';
 import { AdminTable, type AdminTableColumn } from '@/components/admin/AdminTable';
 import { FilterActions, FilterBar, FilterField } from '@/components/admin/filter-bar';
 import { Button } from '@/components/admin/ui/button';
@@ -14,6 +14,7 @@ import type { McpToken } from '@pinvi/schemas';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   IssuedMcpToken,
+  SettingsSection,
   MCP_EXPIRY_OPTIONS as EXPIRY_OPTIONS,
   mcpExpiresAt,
   mcpTokenStatus as tokenStatus,
@@ -264,7 +265,7 @@ function AdminMcpTokensPageView0({ viewModel }: { viewModel: AdminMcpTokensPageV
     tokensQuery,
   } = viewModel;
   return (
-    <AdminPage title="MCP 토큰" description="외부 agent read-only 토큰 관리">
+    <AdminSettingsPage section="mcp" title="MCP 토큰" description="외부 agent read-only 토큰 관리">
       {/*
         T-356 필터 툴바 전환 — `FormField`/`FormSelect`/수제 제출 버튼을
         `FilterField` + `Input`/`NativeSelect` + `FilterActions`로 바꿨다. 라벨 문구(`검색`/`상태`),
@@ -315,12 +316,12 @@ function AdminMcpTokensPageView0({ viewModel }: { viewModel: AdminMcpTokensPageV
       <AdminMcpTokensPageSection0_0 viewModel={viewModel} />
 
       {issued && (
-        <Section title="발급 원문">
+        <SettingsSection title="발급 원문">
           <IssuedMcpToken value={issued} onDismiss={dismissIssued} testId="admin-mcp-issued" />
-        </Section>
+        </SettingsSection>
       )}
 
-      <Section title="회수 사유">
+      <SettingsSection title="회수 사유">
         <FormField
           id="admin-mcp-revoke-reason"
           label="회수 사유"
@@ -330,16 +331,18 @@ function AdminMcpTokensPageView0({ viewModel }: { viewModel: AdminMcpTokensPageV
           placeholder="토큰 유출 의심"
           data-testid="admin-mcp-revoke-reason"
         />
-      </Section>
+      </SettingsSection>
 
-      <AdminTable
-        columns={columns}
-        rows={tokensQuery.data ?? []}
-        loading={tokensQuery.isLoading}
-        rowKey={(t) => t.token_id}
-        rowTestId={(t) => `admin-mcp-row-${t.token_id ?? t.user_id}`}
-      />
-    </AdminPage>
+      <SettingsSection title="토큰 목록">
+        <AdminTable
+          columns={columns}
+          rows={tokensQuery.data ?? []}
+          loading={tokensQuery.isLoading}
+          rowKey={(t) => t.token_id}
+          rowTestId={(t) => `admin-mcp-row-${t.token_id ?? t.user_id}`}
+        />
+      </SettingsSection>
+    </AdminSettingsPage>
   );
 }
 
@@ -360,7 +363,7 @@ function AdminMcpTokensPageSection0_0({ viewModel }: { viewModel: AdminMcpTokens
     userIdRef,
   } = viewModel;
   return (
-    <Section title="대리 발급">
+    <SettingsSection title="대리 발급">
       <form
         onSubmit={onIssue}
         className="grid items-start gap-3 lg:grid-cols-[1.2fr_1fr_120px_1.2fr_auto]"
@@ -420,6 +423,6 @@ function AdminMcpTokensPageSection0_0({ viewModel }: { viewModel: AdminMcpTokens
           {issueMutation.isPending ? '발급 중…' : '발급'}
         </button>
       </form>
-    </Section>
+    </SettingsSection>
   );
 }

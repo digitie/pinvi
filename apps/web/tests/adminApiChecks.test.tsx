@@ -22,15 +22,20 @@ it('운영 역할만 수동 점검하고 계정 전환 시 이전 결과를 지�
     status: 'ok',
     elapsed_ms: 4,
   });
-  render(
+  const { container } = render(
     <QueryClientProvider client={client}>
       <AdminSystemPage />
     </QueryClientProvider>,
   );
   const name = 'Pinvi 데이터베이스 점검';
   expect(screen.queryByRole('button', { name })).toBeNull();
+  expect(container.querySelector('[data-section="checks"]')).toBeNull();
   identity('a', ['operator']);
   const button = await screen.findByRole('button', { name });
+  expect(button.closest('[data-slot="settings-workspace"] [data-section]')).toHaveAttribute(
+    'data-section',
+    'checks',
+  );
   expect(request).not.toHaveBeenCalled();
   await userEvent.click(button);
   expect(request).toHaveBeenCalledWith(
@@ -55,5 +60,6 @@ it('운영 역할만 수동 점검하고 계정 전환 시 이전 결과를 지�
   expect(screen.getByText('점검 전')).toBeInTheDocument();
   identity('b', ['cpo']);
   await waitFor(() => expect(screen.queryByRole('button', { name })).toBeNull());
+  expect(container.querySelector('[data-section="checks"]')).toBeNull();
   request.mockRestore();
 });
