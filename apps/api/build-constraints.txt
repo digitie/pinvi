@@ -14,7 +14,7 @@
 # `Successfully installed` 줄이 필요한 전체 집합이다.
 editables==0.6
 hatchling==1.32.4
-packaging==26.3
+packaging==26.4
 pathspec==1.1.1
 pip==26.3
 pluggy==1.7.0
