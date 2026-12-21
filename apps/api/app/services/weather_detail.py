@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import asyncio
 import logging
-import math
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, time, timedelta
@@ -19,8 +18,6 @@ from app.clients.kor_travel_weather import (
 )
 from app.clients.kor_travel_weather_detail import (
     FORECAST_STYLES,
-    LAT_RANGE,
-    LON_RANGE,
     MAX_BATCH_IDS,
     MAX_DAILY_DAYS,
     UNKNOWN_STATUSES,
@@ -29,6 +26,7 @@ from app.clients.kor_travel_weather_detail import (
     KorTravelWeatherDetailNotFound,
     KorTravelWeatherDetailUnavailable,
     ResolvedSources,
+    weather_in_bounds,
 )
 from app.core.time import KST
 from app.schemas.feature import FeatureWeatherCard
@@ -191,12 +189,7 @@ async def resolve_sources(
 
     weather 좌표 범위 밖(해외에 직접 추가한 장소 등)은 부르지 않고 None이다 — weather는 422로 거절한다.
     """
-    if not (
-        math.isfinite(lat)
-        and math.isfinite(lon)
-        and LAT_RANGE[0] <= lat <= LAT_RANGE[1]
-        and LON_RANGE[0] <= lon <= LON_RANGE[1]
-    ):
+    if not weather_in_bounds(lat, lon):
         return None
     for radius_km in radii_km:
         try:

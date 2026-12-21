@@ -112,26 +112,12 @@ revision이 같은 캐시를 재사용한 성공 상태이므로 소비자 응�
 `retired|missing`만 집계하며 `suppressed|unverified`는 포함하지 않는다.
 
 일자 날씨는 `weather_by_feature_id`의 상태와 `weather_cards`의 정규화된 카드로 나뉜다.
-`found` 상태는 `card_key`만 가지며, 같은 일자·`kor-travel-weather` `location_id`의
-여러 feature가 같은 카드를 참조한다(`card_key := location_id`). 참조된 card가
-빠지거나 참조되지 않은 card가 있으면 응답 계약 오류다.
+found 상태의 card_key로 같은 일자의 카드를 참조한다. feature_id가 없는 POI나 같은 ID에 다른 좌표가 겹치는 경우 poi:<attachment_id> 키도 확인한다. 저장 좌표를 Weather에서 직접 해석하고 원천 지점별 관측·예보·지난 일자 요약을 묶는다. 서비스가 없으면 unavailable이다(ADR-087).
 
-> **소스: `kor-travel-weather`(ADR-068, T-363/T-365로 완료)**. weather 조회는
-> feature batch(위 `feature_resolution_state`)와 **완전히 독립**이다 — POI 자신의
-> `feature_snapshot.coord`만 보고 결정하므로 `weather_by_feature_id`의 상태는
-> `found`/`no_data`/`unavailable` 셋뿐이며, feature가 `retired`/`suppressed`/`missing`이어도
-> 좌표가 있으면 그 지점의 날씨를 그대로 낸다. `kor-travel-weather` client가
-> 주입되지 않은 호출 경로(예: MCP 도구)는 조회를 시도하지 않고 모든 feature-linked
-> POI를 균일하게 `unavailable`로 표시한다. 상세 —
-> [`docs/integrations/kor-travel-weather.md`](../integrations/kor-travel-weather.md) §3.4/§3.5.
-> **Map 경유(ADR-077)**: `PINVI_KOR_TRAVEL_MAP_WEATHER_ENABLED`가 켜지면 같은 셰입·상태 규칙으로 kor-travel-map
-> `POST /v1/service/weather/locations/batch`(50곳씩)에서 관측·예보·지난 일자 세 구간 요약을 읽는다(특보만
-> `kor-travel-weather`). 이때 kor-travel-map client가 없는 호출 경로는 균일하게 `unavailable`이다 — §9.
->
-> **예보 범위 밖(2026-11-17)**: Map 경로는 예보 창을 오늘부터 연다(값은 날짜별로 잘라 쓴다). 받은 예보의 마지막
+> 예보 창은 오늘부터 연다. 받은 예보의 마지막
 > 대상 시각(KST 날짜)보다 뒤인 날짜의 `no_data`에는 `forecast_until`(그 날짜)을 싣고, 화면은 "이 날짜의 날씨
 > 정보가 없습니다." 대신 "예보는 N일 앞(M월 D일)까지만 제공됩니다."(N = `forecast_until` − 오늘)를 보이며 새로고침
-> 버튼을 두지 않는다. 예보가 하나도 없거나(적재 전) 직접 경로면 `forecast_until`은 없다(null).
+> 버튼을 두지 않는다. 예보가 하나도 없으면 forecast_until은 null이다.
 
 응답 shape:
 
@@ -529,18 +515,11 @@ meter 정수 또는 좌표 누락 시 `null`을 반환한다. optimize는 `neare
 
 - `POST /trips/{trip_id}/days/{day_index}/weather/refresh` — body `{"poi_id": uuid | null}`(생략 가능)
 
-일정 화면의 "이 날짜의 날씨 정보가 없습니다." 옆 새로고침 버튼이 부른다. 여행을 볼 수 있는 구성원이면 누구나
-부를 수 있다(값을 바꾸지 않는다). 그 일자(또는 한 장소)의 날씨 대상 — `feature_id`와 저장 좌표
-`feature_snapshot.coord`가 있는 POI — 의 **날씨 위치 해석 캐시**(`weather_location_links`)를 건너뛰고 다시
-해석한다. Map 경로(운영)는 Map `/v1/service/weather/nearest`·`/locations?near=`를 바로 불러 저장하고, 직접 경로는
-행을 stale로 표시해 다음 조회가 재해석한다. 날씨 값 자체는 Map·weather가 적재하므로 예보 범위 밖 날짜는
-새로고침해도 비어 있다.
+여행을 볼 수 있는 구성원이 해당 일자 또는 한 POI의 저장 좌표 해석을 갱신한다. 현재 프로세스의 해석 캐시를 비우고 Weather에 직접 요청한다. 새 관측이나 예보를 생성하지 않는다.
 
-- 속도 제한: 같은 feature는 60초 안에 다시 해석하지 않는다(`cooldown` + `retry_after_seconds`, 행의
-  `resolved_at` 기준이라 worker·노드 공유). 한 요청은 30곳까지. 사용자별 일반 한도는 `authenticated_default`.
-- 응답: `refreshed`·`cooldown`·`no_data`·`failed`·`skipped`(좌표·Map 연결 없음)·`retry_after_seconds`. 호출자는
-  이어서 `GET /trips/{trip_id}`를 다시 읽는다.
-- Map 경로에서 service token이 없으면 503 `WEATHER_SERVICE_UNAVAILABLE`, 일자에 없는 `poi_id`는 404.
+- 대상 키 최대 30개. 같은 키와 좌표의 성공 시각을 weather_location_links에 남겨 60초간 재시도 간격을 공유한다.
+- 응답은 refreshed·cooldown·no_data·failed·skipped(좌표 없음)·retry_after_seconds다. 이후 여행을 다시 읽는다.
+- 서비스 미설정은 503 WEATHER_SERVICE_UNAVAILABLE, 해당 일자에 없는 poi_id는 404다.
 
 ## 11. 여행 내보내기
 
@@ -682,9 +661,9 @@ POI 생성으로 없는 일자를 자동 생성할 때도 같은 날짜·여행 
 
 ### 날씨 카드의 오래된 정보 표시
 
-Map 경로는 선택된 부분의 freshness.stale가 true이거나 source_status가 stale이면 내부 사실에 경고 근거를 보존한다. provider 중복 제거와 여행 날짜 선택 이후 남은 사실 중 하나라도 해당하면 카드의 is_stale가 true다. 위치 roster의 신선도와 위치 해석 캐시의 stale는 카드에 섞지 않으며, 대상 날짜가 과거라는 이유만으로 경고하지 않는다.
+Weather 경로는 선택된 부분의 freshness.stale가 true이거나 source_status가 stale이면 내부 사실에 경고 근거를 보존한다. provider 중복 제거와 여행 날짜 선택 이후 남은 사실 중 하나라도 해당하면 카드의 is_stale가 true다. 위치 roster의 신선도와 위치 해석 캐시의 stale는 카드에 섞지 않으며, 대상 날짜가 과거라는 이유만으로 경고하지 않는다.
 
-이 bool은 카드 전체에 업데이트가 지연된 자료가 포함됨을 뜻한다. 특정 현재기온 한 값이 오래됐다는 뜻은 아니다. 직접 weather 경로와 freshness 메타 부재에서 false는 최신 검증을 뜻하지 않으며, 근거 없는 수집 SLA를 새로 정하지 않는다.
+이 bool은 카드 전체에 업데이트가 지연된 자료가 포함됨을 뜻한다. 특정 현재기온 한 값이 오래됐다는 뜻은 아니다. freshness 메타 부재에서 false는 최신 검증을 뜻하지 않으며, 근거 없는 수집 SLA를 새로 정하지 않는다.
 
 ### 휴지통 보존 기한 (#667)
 

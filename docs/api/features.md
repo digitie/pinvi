@@ -203,35 +203,17 @@ kor-travel-map 호출: `GET /v1/features/{feature_id}` (`name`, 구조화 `addre
 
 ### 2.3 `GET /features/{feature_id}/weather`
 
-해당 좌표/지점의 날씨 (관측 + 예보 + 특보). 소스는 `kor-travel-weather`다(ADR-068 —
-T-362~T-365로 `kor-travel-map`에서 완전히 이관했다. 구 소스·flag는 더 남아있지 않다).
-설계는 [`docs/integrations/kor-travel-weather.md`](../integrations/kor-travel-weather.md).
+선택한 장소의 좌표를 함께 보낸다. feature_id는 응답 연결용이다. lat 또는 lon이 빠지면 빈 카드다. Map에서 좌표를 다시 찾지 않는다.
 
 ```http
-GET /features/{feature_id}/weather?asof=2026-06-02T14:00:00+09:00
+GET /features/{feature_id}/weather?lat=35.155&lon=129.118&asof=2026-06-02T14:00:00%2B09:00
 ```
 
 `asof`(선택): 보고 싶은 **관측/예보 시각**(valid time). 생략하면 최신 카드.
 offset을 붙인 KST 값(`+09:00`)을 권장한다 — offset 없이 보내면 서버가 **KST(Asia/Seoul)로
 해석**하고(`app/api/v1/features.py normalize_asof_query`), offset이 있으면 그대로 존중한다.
 
-`kor-travel-weather`에는 시점 재현(snapshot) 엔드포인트가 없고 보존이 7일이다
-(ADR-068, 2026-10-13 ADR-073으로 15일 → 7일). `asof`가 **어제(KST) 이전**이면 —
-보존 7일 안이든 밖이든 — location 해석조차 시도하지 않고 빈 카드(`metrics: []`)를
-준다. 404/422가 아니라 조용한 no_data다(이 단건 경로는 현재값을 함께 합치므로 과거
-날짜 카드를 만들지 않는다. 지난 여행 일자 날씨는 trip view가 보존 7일 안에서 준다). 그 외(오늘~예보
-가능 범위)는 그 날짜 하루 구간의 예보로 좁혀 응답한다. `asof` 없음(기본, 가장 흔한
-경로)은 현재값 + 가까운 며칠 예보를 합친다.
-
-`kor-travel-weather` client가 (설정 오류 등으로) 주입되지 않은 경우 `503
-WEATHER_SERVICE_UNAVAILABLE`을 반환한다.
-
-**Map 경유(ADR-077)**: `PINVI_KOR_TRAVEL_MAP_WEATHER_ENABLED`(기본 off)가 켜지면 관측·예보를 kor-travel-map
-`/v1/service/weather/*`(위치 해석 `/nearest`, 값 `POST /locations/batch`)에서 읽고 특보만 `kor-travel-weather`에서 합친다.
-응답 셰입·`asof` 규칙은 같다. 이때는 `kor-travel-weather` client가 없어도 503이 아니고(특보만 빠진다), 대신 Map service
-token이 없으면 같은 503 `WEATHER_SERVICE_UNAVAILABLE`이다. Map이 부분을 못 읽으면 그 부분만 빠지고, Map 전체 장애·요청 예산(5초)
-초과는 빈 카드다. `asof`=오늘이어도 Map은 지난 예보 시각을 주지 않는다(그날의 지난 시간대는 관측만). 상세 —
-[`kor-travel-weather.md`](../integrations/kor-travel-weather.md) §9.
+서버가 Weather 서비스에서 직접 읽는다(ADR-087). 서비스 클라이언트 미설정 시 503 WEATHER_SERVICE_UNAVAILABLE이다. 지난 KST 날짜는 빈 카드다. 오늘 이후에는 확인 가능한 부분만 반환하며 읽지 못한 경우 빈 카드다. 과거 요약은 여행 일자와 POI 상세에서 제공한다.
 
 응답 200 — **평탄한 metric 목록 + `forecast_style` 태그**를 준다(KMA 시간축 그룹핑은
 프런트 표현 계층):
@@ -495,9 +477,9 @@ Cookie: pinvi_access=...
 
 ### 날씨 카드의 오래된 정보 표시
 
-Map 경로는 선택된 부분의 freshness.stale가 true이거나 source_status가 stale이면 내부 사실에 경고 근거를 보존한다. provider 중복 제거와 여행 날짜 선택 이후 남은 사실 중 하나라도 해당하면 카드의 is_stale가 true다. 위치 roster의 신선도와 위치 해석 캐시의 stale는 카드에 섞지 않으며, 대상 날짜가 과거라는 이유만으로 경고하지 않는다.
+Weather 경로는 선택된 부분의 freshness.stale가 true이거나 source_status가 stale이면 내부 사실에 경고 근거를 보존한다. provider 중복 제거와 여행 날짜 선택 이후 남은 사실 중 하나라도 해당하면 카드의 is_stale가 true다. 위치 roster의 신선도와 위치 해석 캐시의 stale는 카드에 섞지 않으며, 대상 날짜가 과거라는 이유만으로 경고하지 않는다.
 
-이 bool은 카드 전체에 업데이트가 지연된 자료가 포함됨을 뜻한다. 특정 현재기온 한 값이 오래됐다는 뜻은 아니다. 직접 weather 경로와 freshness 메타 부재에서 false는 최신 검증을 뜻하지 않으며, 근거 없는 수집 SLA를 새로 정하지 않는다.
+이 bool은 카드 전체에 업데이트가 지연된 자료가 포함됨을 뜻한다. 특정 현재기온 한 값이 오래됐다는 뜻은 아니다. freshness 메타 부재에서 false는 최신 검증을 뜻하지 않으며, 근거 없는 수집 SLA를 새로 정하지 않는다.
 
 ## 장소 카드의 백과사전과 교통 정보
 

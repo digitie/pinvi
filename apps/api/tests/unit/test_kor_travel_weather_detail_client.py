@@ -474,3 +474,26 @@ async def test_resolve_batch_swapped_order_cannot_poison_cache() -> None:
     with pytest.raises(KorTravelWeatherDetailUnavailable, match="좌표"):
         await client.resolve_batch([a, b], radius_m=20000)
     assert not client._resolve_cache
+
+
+@pytest.mark.parametrize("lat,lon", [(33.0, 124.0), (43.0, 132.0)])
+async def test_batch_accepts_weather_bounds_and_shares_single_lookup(
+    lat: float, lon: float
+) -> None:
+    client, seen = _client(_ok({"data": {"items": [None]}}))
+    assert await client.resolve_batch([(lat, lon)], radius_m=20000) == [None]
+    with pytest.raises(KorTravelWeatherDetailNotFound):
+        await client.resolve(lat=lat, lon=lon, radius_m=20000)
+    assert len(seen) == 1
+
+
+@pytest.mark.parametrize(
+    "lat,lon", [(43.001, 127), (37, 123.999), (float("nan"), 127), (37, float("inf"))]
+)
+async def test_invalid_coordinate_stops_entire_batch_before_io(lat: float, lon: float) -> None:
+    client, seen = _client(_ok({"data": {}}))
+    with pytest.raises(ValueError):
+        await client.resolve_batch([(37, 127), (lat, lon)], radius_m=20000)
+    with pytest.raises(ValueError):
+        await client.resolve(lat=lat, lon=lon)
+    assert not seen

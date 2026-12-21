@@ -19,13 +19,15 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any, Final
 
+from kortravelcommon.feature.category import PlaceCategoryCode
+
 #: 아무것도 고르지 않았을 때의 kind(= 탐색 지도 '전체'). weather·route·area는 보이지 않는다.
 #: `price`는 뺐다(소유자 결정 2026-12-02) — Map migration 419(Map ADR-114 결정 7)가 PG 유가 price Feature(주유소·
 #: 휴게소)를 모두 퇴역시켜 이 kind로 오는 지도 항목이 없다. 휴게소 유가는 '휴게소' 분류 칩 → 장소 상세에서 본다.
 #: `kinds=price`를 직접 보내면 그대로 전달한다(빈 결과).
 DEFAULT_IN_BOUNDS_KINDS: Final[tuple[str, ...]] = ("place", "event", "notice")
 #: Map 카탈로그 `06020000`(주유) — 이 계층은 transport 레이어가 그린다(ADR-076 D6).
-FUEL_STATION_CATEGORY: Final[str] = "06020000"
+FUEL_STATION_CATEGORY: Final[str] = PlaceCategoryCode.TRANSPORT_FUEL.value
 #: 분류 그룹이 거는 kind.
 CATEGORY_GROUP_KIND: Final[str] = "place"
 #: Map `match`/`exclude` 각각의 상한(중복 제거 뒤). PinVi는 kinds + groups에 같은 상한을 먼저 건다.

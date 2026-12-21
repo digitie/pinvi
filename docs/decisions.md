@@ -79,7 +79,7 @@ ADR의 목적은 미래의 나나 동료가 코드를 봤을 때 **왜 이런 �
 
 ## 다음 ADR 번호
 
-다음 후보는 **ADR-087**이다(이 파일의 ADR과 끝의 번호 색인을 통틀어 마지막이 ADR-086). 새 ADR은 번호 색인 절 바로 위에 넣는다.
+다음 후보는 **ADR-088**이다(이 파일의 ADR과 끝의 번호 색인을 통틀어 마지막이 ADR-087). 새 ADR은 번호 색인 절 바로 위에 넣는다.
 
 ## ADR-001: v1은 `v1` 브랜치 보존, main은 v2로 재시작
 
@@ -1108,6 +1108,8 @@ head까지 올린다. DB를 지우는 길은 명시적 `rebuild-pinned --restart
 
 ## ADR-077: weather 관측·예보는 kor-travel-map weather 상태 표면으로 읽는다(플래그), 특보만 kor-travel-weather 직접
 
+> 2026-12-21 ADR-087로 종료했다.
+
 - **상태**: accepted
 - **날짜**: 2026-10-24
 - **결정자**: 사용자(소유자) + Claude
@@ -1241,6 +1243,13 @@ head까지 올린다. DB를 지우는 길은 명시적 `rebuild-pinned --restart
   공개 상세 `transport_ref.kind="rest_area"`의 `state_feature_id`(Map #1604)이고, 그 키가 없는 Map에 한해 장소 이름 + 500 m로
   찾는 **임시 예외**(`/transport/rest-areas/by-place`, `PINVI_REST_AREA_NAME_MATCH_FALLBACK_ENABLED`)를 두었다 — 2026-12-03
   T-REST-AREA-REF ②로 걷었다(키 없는 카드는 칸 없음). 세부 [architecture/explore-map-category-chips.md](architecture/explore-map-category-chips.md) §9.
+
+## ADR-087: Pinvi가 보유한 좌표로 Weather를 직접 조회한다
+
+- 결정일 2026-12-21, 채택(#946). 소유자 요청으로 ADR-077과 ADR-086의 날씨 우회 경로를 종료한다. 교통 계약은 변경하지 않는다.
+- 장소 선택 화면은 좌표를 함께 보내고 저장한 여행·공유·Telegram 일일 안내는 POI 생성 열을 쓴다. feature ID가 없어도 조회한다. 독립적인 장소 검색과 Telegram 지역 특보는 유지한다.
+- 서버만 Weather 서비스 인증을 사용한다. 동시 조회를 합치고 해석 실패와 자료 없음을 구분한다. 영속 위치 캐시는 날씨 근거로 읽지 않는다. 기존 행은 명시적 새로고침 간격 확인에만 쓴다.
+- Weather #416을 먼저 제공해야 한다. 구버전 화면에서 좌표 없이 호출한 카드는 비어 있으므로 화면도 갱신한다. 스키마 변경은 없다. 이전 조합으로 되돌릴 때는 해당 Map 날씨 표면과 설정까지 함께 복원해야 한다.
 
 ## 번호 색인(이관)
 

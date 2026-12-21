@@ -12,14 +12,13 @@ from prometheus_client import Counter
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.clients.kor_travel_weather_detail import (
-    LAT_RANGE,
-    LON_RANGE,
     MAX_BATCH_IDS,
     MAX_DAILY_DAYS,
     DetailSection,
     KorTravelWeatherDetailClient,
     KorTravelWeatherDetailUnavailable,
     ResolvedSources,
+    weather_in_bounds,
 )
 from app.core.time import KST as _SEOUL
 from app.db.session import release_read_connection
@@ -223,10 +222,7 @@ async def build_trip_weather_via_kor_travel_weather(
         if coord is None or weather_client is None:
             continue
         lat, lon = coord
-        if (
-            not (LAT_RANGE[0] <= lat <= LAT_RANGE[1] and LON_RANGE[0] <= lon <= LON_RANGE[1])
-            or (today - day).days >= MAX_DAILY_DAYS
-        ):
+        if not weather_in_bounds(lat, lon) or (today - day).days >= MAX_DAILY_DAYS:
             states[i][key] = {"state": "no_data"}
             continue
         targets[i, key] = (coord, day)

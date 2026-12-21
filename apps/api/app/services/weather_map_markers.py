@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 from collections.abc import Sequence
 
+from kortravelcommon.feature import GeoPoint
 from pydantic import ValidationError
 
 from app.clients.kor_travel_weather_detail import (
@@ -123,6 +124,7 @@ async def build_weather_markers_in_bounds(
         marker
         for marker in markers
         if marker is not None
-        and clipped[0] <= marker.coord.lon <= clipped[2]
-        and clipped[1] <= marker.coord.lat <= clipped[3]
+        and GeoPoint(lon=marker.coord.lon, lat=marker.coord.lat).in_bounds(
+            west=clipped[0], south=clipped[1], east=clipped[2], north=clipped[3]
+        )
     ][:limit]

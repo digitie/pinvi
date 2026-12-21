@@ -20,7 +20,7 @@ canonical 규칙 (feature-alias-map-v1):
   등식은 더 이상 계약이 아니다(신규 행은 비파생 UUIDv7). "검증된 alias map"
   판정 = row shape 검증 + merkle root/checksum 대조이며, 파생 일치는 backfill
   세대 golden 벡터에만 역사 앵커로 남는다. ``derive_feature_uuid``와
-  namespace 재파생(``uuid5(NAMESPACE_URL, 'kor-travel-map:feature-uuid:v1')``)은
+  Common namespace(``uuid5(NAMESPACE_URL, 'kor-travel-map:feature-uuid:v1')``)은
   그 역사 앵커 대조 용도로만 유지한다.
 """
 
@@ -30,13 +30,20 @@ import hashlib
 import unicodedata
 import uuid
 from dataclasses import dataclass
-from functools import cache
 from typing import Final
+
+from kortravelcommon.feature import (
+    FEATURE_UUID_NAMESPACE,
+    MAX_FEATURE_REF_LENGTH,
+    FeatureIdentityRefError,
+    feature_uuid_from_legacy,
+    validate_feature_ref,
+)
 
 FEATURE_ALIAS_MAP_VERSION: Final = "feature-alias-map-v1"
 LEGACY_ALIAS_KIND: Final = "legacy_feature_id"
 KNOWN_ALIAS_KINDS: Final = frozenset({LEGACY_ALIAS_KIND})
-MAX_ALIAS_LENGTH: Final = 256
+MAX_ALIAS_LENGTH: Final = MAX_FEATURE_REF_LENGTH
 
 _LEAF_DOMAIN: Final = b"KTMFAMLEAF\x00"
 _NODE_DOMAIN: Final = b"KTMFAMNODE\x00"
@@ -44,25 +51,26 @@ _EMPTY_DOMAIN: Final = b"KTMFAMEMPTY\x00"
 _MAX_U32: Final = 2**32 - 1
 
 
-@cache
 def feature_uuid_namespace() -> uuid.UUID:
-    """Map ADR-068 파생 namespace를 basis 문자열에서 재파생한다."""
-    return uuid.uuid5(uuid.NAMESPACE_URL, "kor-travel-map:feature-uuid:v1")
+    """Common의 Map ADR-068 이름 공간을 기존 golden과 대조한다."""
+    return FEATURE_UUID_NAMESPACE
 
 
 def derive_feature_uuid(alias: str) -> uuid.UUID:
-    """legacy alias → 결정적 feature UUID (Map과 독립 동일 계산)."""
+    """legacy alias → 결정적 feature UUID (기존 세대의 golden 검증용)."""
     if not alias:
         raise ValueError("alias는 비어 있지 않은 문자열이어야 합니다.")
-    return uuid.uuid5(feature_uuid_namespace(), alias)
+    return feature_uuid_from_legacy(alias)
 
 
 def validate_alias(value: str) -> str:
     """alias canonical 계약 — trim·비어있지 않음·NFC·256자 이하 (위반 거부)."""
-    if not isinstance(value, str) or not value or value != value.strip():
-        raise ValueError("alias는 trim된 비어 있지 않은 문자열이어야 합니다.")
-    if len(value) > MAX_ALIAS_LENGTH:
-        raise ValueError(f"alias는 {MAX_ALIAS_LENGTH}자 이하여야 합니다.")
+    try:
+        validate_feature_ref(value)
+    except FeatureIdentityRefError as exc:
+        raise ValueError(
+            f"alias는 trim된 비어 있지 않은 {MAX_ALIAS_LENGTH}자 이하 문자열이어야 합니다."
+        ) from exc
     if unicodedata.normalize("NFC", value) != value:
         raise ValueError("alias는 NFC 정규형이어야 합니다 — 정규화하지 않고 거부한다.")
     return value

@@ -37,6 +37,7 @@ import httpx
 from fastapi import Depends, FastAPI, Request, status
 from kortravelcommon.backoff import retry_after_integer
 from kortravelcommon.circuit import TransportCircuit
+from kortravelcommon.feature import GeoPoint
 
 from app.clients._resilience import BULKHEAD_REJECTIONS
 from app.core.config import Settings, settings
@@ -80,6 +81,17 @@ _LATCHED_CODES: Final = frozenset({"UPSTREAM_AUTH", "UPSTREAM_DISABLED"})
 UNKNOWN_STATUSES: Final = frozenset({"not_loaded", "unavailable"})
 #: resolve가 부분마다 고르는 예보 style — 배치 묶음의 `forecasts.<style>`과 같은 이름이다.
 FORECAST_STYLES: Final[tuple[str, ...]] = ("ultra_short", "short", "mid", "external")
+
+
+def weather_in_bounds(lat: float, lon: float) -> bool:
+    """Weather의 서비스 범위는 Pinvi 저장 좌표보다 북쪽으로 넓다."""
+    try:
+        point = GeoPoint(lat=lat, lon=lon)
+    except (TypeError, ValueError, OverflowError):
+        return False
+    return point.in_bounds(
+        west=LON_RANGE[0], south=LAT_RANGE[0], east=LON_RANGE[1], north=LAT_RANGE[1]
+    )
 
 
 class KorTravelWeatherDetailError(Exception):
@@ -424,10 +436,8 @@ class KorTravelWeatherDetailClient:
         부분이든 `not_loaded`·`unavailable`인 해석은 캐시하지 않는다 — 적재 전·장애 중의 선택을 10분 동안 붙잡지 않게.
         캐시에는 위치 집합과 선택만 둔다(응답 원문·신선도는 두지 않는다).
         """
-        if not (math.isfinite(lat) and LAT_RANGE[0] <= lat <= LAT_RANGE[1]):
-            raise ValueError(f"lat은 {LAT_RANGE} 범위여야 합니다: {lat}")
-        if not (math.isfinite(lon) and LON_RANGE[0] <= lon <= LON_RANGE[1]):
-            raise ValueError(f"lon은 {LON_RANGE} 범위여야 합니다: {lon}")
+        if not weather_in_bounds(lat, lon):
+            raise ValueError("weather 좌표 범위를 벗어났습니다.")
         if radius_m is not None and not 0 < radius_m <= MAX_RADIUS_M:
             raise ValueError(f"radius_m은 0 초과 {MAX_RADIUS_M} 이하여야 합니다: {radius_m}")
         key = (lat, lon, float(radius_m or 0.0))
@@ -461,7 +471,7 @@ class KorTravelWeatherDetailClient:
         found: dict[tuple[float, float], ResolvedSources | None] = {}
         pending = []
         for lat, lon in dict.fromkeys(coords):
-            if not (LAT_RANGE[0] <= lat <= LAT_RANGE[1] and LON_RANGE[0] <= lon <= LON_RANGE[1]):
+            if not weather_in_bounds(lat, lon):
                 raise ValueError("weather 좌표 범위를 벗어났습니다.")
             hit = self._resolve_cache_get((lat, lon, radius_m))
             if hit is None:
