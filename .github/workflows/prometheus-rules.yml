@@ -28,7 +28,7 @@ concurrency:
 
 jobs:
   rules:
-    uses: digitie/kor-travel-common/.github/workflows/prometheus-rules-check.yml@b9239dac55388d343a9cc60bafeac1540fd4e40b
+    uses: digitie/kor-travel-common/.github/workflows/prometheus-rules-check.yml@078f5837fdeadb7d8ce1b95394d03de5d3dedec4
     with:
       name: pinvi-alerts
       common-ref: b9239dac55388d343a9cc60bafeac1540fd4e40b
