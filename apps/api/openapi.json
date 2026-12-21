@@ -44377,7 +44377,7 @@
               },
               "application/problem+json": {}
             },
-            "description": "Unprocessable Content"
+            "description": "Unprocessable Entity"
           }
         },
         "summary": "List Action History",
@@ -44503,7 +44503,7 @@
               },
               "application/problem+json": {}
             },
-            "description": "Unprocessable Content"
+            "description": "Unprocessable Entity"
           }
         },
         "summary": "Post Action",
@@ -44613,7 +44613,7 @@
               },
               "application/problem+json": {}
             },
-            "description": "Unprocessable Content"
+            "description": "Unprocessable Entity"
           }
         },
         "summary": "Get Action",
@@ -44741,7 +44741,7 @@
               },
               "application/problem+json": {}
             },
-            "description": "Unprocessable Content"
+            "description": "Unprocessable Entity"
           }
         },
         "summary": "Recover Action",
@@ -44863,7 +44863,7 @@
               },
               "application/problem+json": {}
             },
-            "description": "Unprocessable Content"
+            "description": "Unprocessable Entity"
           }
         },
         "summary": "Resolve Action",
@@ -45021,7 +45021,7 @@
               },
               "application/problem+json": {}
             },
-            "description": "Unprocessable Content"
+            "description": "Unprocessable Entity"
           }
         },
         "summary": "Get Inbound",
@@ -45110,7 +45110,7 @@
               },
               "application/problem+json": {}
             },
-            "description": "Unprocessable Content"
+            "description": "Unprocessable Entity"
           }
         },
         "summary": "Get Outbound",
@@ -45296,7 +45296,7 @@
               },
               "application/problem+json": {}
             },
-            "description": "Unprocessable Content"
+            "description": "Unprocessable Entity"
           }
         },
         "summary": "Get Outbound List",
@@ -45383,7 +45383,7 @@
               },
               "application/problem+json": {}
             },
-            "description": "Unprocessable Content"
+            "description": "Unprocessable Entity"
           }
         },
         "summary": "Get Call",
@@ -45525,7 +45525,7 @@
               },
               "application/problem+json": {}
             },
-            "description": "Unprocessable Content"
+            "description": "Unprocessable Entity"
           }
         },
         "summary": "Get Dagster Catalog",
@@ -45612,7 +45612,7 @@
               },
               "application/problem+json": {}
             },
-            "description": "Unprocessable Content"
+            "description": "Unprocessable Entity"
           },
           "503": {
             "content": {
@@ -45823,7 +45823,7 @@
               },
               "application/problem+json": {}
             },
-            "description": "Unprocessable Content"
+            "description": "Unprocessable Entity"
           },
           "503": {
             "content": {
@@ -45921,7 +45921,7 @@
               },
               "application/problem+json": {}
             },
-            "description": "Unprocessable Content"
+            "description": "Unprocessable Entity"
           },
           "503": {
             "content": {
@@ -46101,7 +46101,7 @@
               },
               "application/problem+json": {}
             },
-            "description": "Unprocessable Content"
+            "description": "Unprocessable Entity"
           },
           "503": {
             "content": {
@@ -46199,7 +46199,7 @@
               },
               "application/problem+json": {}
             },
-            "description": "Unprocessable Content"
+            "description": "Unprocessable Entity"
           },
           "503": {
             "content": {
@@ -46287,7 +46287,7 @@
               },
               "application/problem+json": {}
             },
-            "description": "Unprocessable Content"
+            "description": "Unprocessable Entity"
           }
         },
         "summary": "Get Dagster Schedules",
@@ -46364,7 +46364,7 @@
               },
               "application/problem+json": {}
             },
-            "description": "Unprocessable Content"
+            "description": "Unprocessable Entity"
           }
         },
         "summary": "의존 서비스 상태",
@@ -46502,7 +46502,7 @@
               },
               "application/problem+json": {}
             },
-            "description": "Unprocessable Content"
+            "description": "Unprocessable Entity"
           }
         },
         "summary": "Get Failures",
@@ -46589,7 +46589,7 @@
               },
               "application/problem+json": {}
             },
-            "description": "Unprocessable Content"
+            "description": "Unprocessable Entity"
           }
         },
         "summary": "Get Failure",
@@ -46692,7 +46692,7 @@
               },
               "application/problem+json": {}
             },
-            "description": "Unprocessable Content"
+            "description": "Unprocessable Entity"
           }
         },
         "summary": "Ops Live Events",
@@ -46958,7 +46958,7 @@
               },
               "application/problem+json": {}
             },
-            "description": "Unprocessable Content"
+            "description": "Unprocessable Entity"
           }
         },
         "summary": "Get Logs",
@@ -47134,7 +47134,7 @@
               },
               "application/problem+json": {}
             },
-            "description": "Unprocessable Content"
+            "description": "Unprocessable Entity"
           },
           "503": {
             "content": {
@@ -47309,7 +47309,7 @@
               },
               "application/problem+json": {}
             },
-            "description": "Unprocessable Content"
+            "description": "Unprocessable Entity"
           },
           "503": {
             "content": {
@@ -47397,7 +47397,7 @@
               },
               "application/problem+json": {}
             },
-            "description": "Unprocessable Content"
+            "description": "Unprocessable Entity"
           }
         },
         "summary": "Get Overview",
@@ -47474,7 +47474,7 @@
               },
               "application/problem+json": {}
             },
-            "description": "Unprocessable Content"
+            "description": "Unprocessable Entity"
           }
         },
         "summary": "앱 상태 패널",
@@ -47617,7 +47617,7 @@
               },
               "application/problem+json": {}
             },
-            "description": "Unprocessable Content"
+            "description": "Unprocessable Entity"
           },
           "503": {
             "content": {
@@ -47735,7 +47735,7 @@
               },
               "application/problem+json": {}
             },
-            "description": "Unprocessable Content"
+            "description": "Unprocessable Entity"
           }
         },
         "summary": "Get Timeline",
