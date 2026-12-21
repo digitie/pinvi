@@ -160,8 +160,13 @@ function StateAxes({
   );
 }
 
-function featureTabHref(featureId: string, tab: 'sources' | 'overrides' | 'weather-values') {
-  return `/admin/features/${encodeURIComponent(featureId)}/${tab}`;
+function featureTabHref(
+  feature: Pick<AdminFeatureSummary, 'lon' | 'lat' | 'feature_id'>,
+  tab: 'sources' | 'overrides' | 'weather-values',
+) {
+  const { feature_id: featureId, lat, lon } = feature;
+  const query = lat != null && lon != null ? `?lat=${lat}&lon=${lon}` : '';
+  return `/admin/features/${encodeURIComponent(featureId)}/${tab}${query}`;
 }
 
 function JsonBlock({ value }: { value: unknown }) {
@@ -299,21 +304,21 @@ function DetailInspectorSection1_0({ viewModel }: { viewModel: DetailInspectorVi
 
           <nav className="flex flex-wrap gap-2 text-xs" aria-label="feature detail tabs">
             <Link
-              href={featureTabHref(detail.feature.feature_id, 'sources')}
+              href={featureTabHref(detail.feature, 'sources')}
               className="rounded-sm border border-hairline px-2 py-1"
               data-testid="admin-features-link-sources"
             >
               sources
             </Link>
             <Link
-              href={featureTabHref(detail.feature.feature_id, 'overrides')}
+              href={featureTabHref(detail.feature, 'overrides')}
               className="rounded-sm border border-hairline px-2 py-1"
               data-testid="admin-features-link-overrides"
             >
               overrides
             </Link>
             <Link
-              href={featureTabHref(detail.feature.feature_id, 'weather-values')}
+              href={featureTabHref(detail.feature, 'weather-values')}
               className="rounded-sm border border-hairline px-2 py-1"
               data-testid="admin-features-link-weather-values"
             >

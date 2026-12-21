@@ -5,7 +5,10 @@ import { AdminFeatureWeatherValuesResponseSchema } from '@pinvi/schemas';
 import { FeatureDetailSubpage } from '@/app/(admin)/admin/features/[feature_id]/FeatureDetailSubpage';
 
 const state = vi.hoisted(() => ({ query: {} as Record<string, unknown> }));
-vi.mock('next/navigation', () => ({ useParams: () => ({ feature_id: 'fixture-weather' }) }));
+vi.mock('next/navigation', () => ({
+  useSearchParams: () => new URLSearchParams('lat=37.5&lon=127'),
+  useParams: () => ({ feature_id: 'fixture-weather' }),
+}));
 vi.mock('@tanstack/react-query', () => ({ useQuery: () => state.query }));
 
 beforeEach(() => {

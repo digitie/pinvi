@@ -16,12 +16,17 @@ test.describe.serial('ADM features', () => {
     await loginAsAdmin(page);
   });
 
-  test('ADM-015 + ADM-016 search 안동하회마을, state badges and detail inspector', async ({ page }) => {
+  test('ADM-015 + ADM-016 search 안동하회마을, state badges and detail inspector', async ({
+    page,
+  }) => {
     await page.goto('/admin/features');
     await page.getByTestId('admin-features-search').fill(PLACE);
     await searchAdminFeatures(page); // #648 (fixed by #660): Korean q must answer < 500
 
-    const row = page.locator('[data-testid^="admin-features-row-"]').filter({ hasText: PLACE }).first();
+    const row = page
+      .locator('[data-testid^="admin-features-row-"]')
+      .filter({ hasText: PLACE })
+      .first();
     await expect(row).toBeVisible({ timeout: 30_000 });
     const axes = row.getByTestId('admin-features-state-axes');
     await expect(axes).toContainText('활성');
@@ -43,7 +48,12 @@ test.describe.serial('ADM features', () => {
     await expect(panel).toContainText(/sources \d+/);
     await expect(panel).toContainText(/curations \d+/);
     for (const tab of ['sources', 'overrides', 'weather-values']) {
-      await expect(panel.getByTestId(`admin-features-link-${tab}`)).toHaveAttribute('href', `/admin/features/${encodeURIComponent(featureId)}/${tab}`);
+      const link = new URL(
+        (await panel.getByTestId(`admin-features-link-${tab}`).getAttribute('href'))!,
+        page.url(),
+      );
+      expect(link.pathname).toBe(`/admin/features/${encodeURIComponent(featureId)}/${tab}`);
+      expect(link.searchParams.has('lat') && link.searchParams.has('lon')).toBe(true);
     }
     await shot(page, 'ADM-016', 'detail');
   });
@@ -51,9 +61,24 @@ test.describe.serial('ADM features', () => {
   test('ADM-017 state-axis filters are forwarded and rows match the axis', async ({ page }) => {
     await page.goto('/admin/features');
     const checks: Array<{ testid: string; value: string; param: string; label: string }> = [
-      { testid: 'admin-features-lifecycle-filter', value: 'retired', param: 'lifecycle_state=retired', label: '종료' },
-      { testid: 'admin-features-publication-filter', value: 'suppressed', param: 'publication_state=suppressed', label: '비공개' },
-      { testid: 'admin-features-quality-filter', value: 'quarantined', param: 'quality_state=quarantined', label: '격리' },
+      {
+        testid: 'admin-features-lifecycle-filter',
+        value: 'retired',
+        param: 'lifecycle_state=retired',
+        label: '종료',
+      },
+      {
+        testid: 'admin-features-publication-filter',
+        value: 'suppressed',
+        param: 'publication_state=suppressed',
+        label: '비공개',
+      },
+      {
+        testid: 'admin-features-quality-filter',
+        value: 'quarantined',
+        param: 'quality_state=quarantined',
+        label: '격리',
+      },
     ];
     for (const c of checks) {
       const res = waitForGet(page, new RegExp(`/admin/features\\?.*${c.param}`), 60_000);
@@ -62,12 +87,15 @@ test.describe.serial('ADM features', () => {
       expect(new URL(response.url()).search).toContain(c.param);
       const rows = page.locator('[data-testid^="admin-features-row-"]');
       // the table re-renders after the response — wait for rows or the empty state before counting
-      await expect(rows.first().or(page.getByText('feature가 없습니다.'))).toBeVisible({ timeout: 20_000 });
+      await expect(rows.first().or(page.getByText('feature가 없습니다.'))).toBeVisible({
+        timeout: 20_000,
+      });
       const count = await rows.count();
       if (count === 0) {
         await expect(page.getByText('feature가 없습니다.')).toBeVisible();
       } else {
-        for (let i = 0; i < Math.min(count, 25); i += 1) await expect(rows.nth(i).getByTestId('admin-features-state-axes')).toContainText(c.label);
+        for (let i = 0; i < Math.min(count, 25); i += 1)
+          await expect(rows.nth(i).getByTestId('admin-features-state-axes')).toContainText(c.label);
       }
       // '전체' must drop the parameter entirely (page comment: new axis values must not be silently cut).
       // '전체' may be served from the query cache (same params as an earlier state) — when a request is
@@ -84,9 +112,17 @@ test.describe.serial('ADM features', () => {
     test.skip(!featureId, 'needs ADM-015');
     await page.goto(`/admin/features/${encodeURIComponent(featureId)}/sources`);
     await expect(page.getByRole('heading', { name: 'Sources' })).toBeVisible();
-    await expect(page.locator('[data-testid^="admin-feature-source-row-"]').first()).toBeVisible({ timeout: 30_000 });
-    await expect(page.getByTestId('admin-feature-tab-overrides')).toHaveAttribute('href', `/admin/features/${featureId}/overrides`);
-    await expect(page.getByTestId('admin-feature-tab-weather-values')).toHaveAttribute('href', `/admin/features/${featureId}/weather-values`);
+    await expect(page.locator('[data-testid^="admin-feature-source-row-"]').first()).toBeVisible({
+      timeout: 30_000,
+    });
+    await expect(page.getByTestId('admin-feature-tab-overrides')).toHaveAttribute(
+      'href',
+      `/admin/features/${featureId}/overrides`,
+    );
+    await expect(page.getByTestId('admin-feature-tab-weather-values')).toHaveAttribute(
+      'href',
+      `/admin/features/${featureId}/weather-values`,
+    );
     await shot(page, 'ADM-018', 'sources');
 
     await page.goto(`/admin/features/${encodeURIComponent(featureId)}/overrides`);
@@ -103,7 +139,11 @@ test.describe.serial('ADM features', () => {
       new RegExp(`/admin/features/${featureId}/weather-values`),
       60_000,
     );
-    await page.goto(`/admin/features/${encodeURIComponent(featureId)}/weather-values`);
+    await page.goto('/admin/features');
+    await page.getByTestId('admin-features-search').fill(PLACE);
+    await searchAdminFeatures(page);
+    await page.getByTestId(`admin-features-detail-${featureId}`).click();
+    await page.getByTestId('admin-features-link-weather-values').click();
     const res = await weather;
     expect(
       res.status(),
@@ -139,12 +179,18 @@ test.describe.serial('ADM features', () => {
     await shot(page, 'ADM-020', 'weather-values');
   });
 
-  test('ADM-038 change-requests page: record Map drift branch without crashing', async ({ page }) => {
+  test('ADM-038 change-requests page: record Map drift branch without crashing', async ({
+    page,
+  }) => {
     // #659(#631): Map이 whole-row change-request 라우트를 제거해 옛 경로는 제안 검토로 redirect한다.
     // 제거된 Map 라우트를 다시 부르지 않는지(GET /admin/features/change-requests 0회)도 본다.
     let legacyCalls = 0;
     page.on('request', (req) => {
-      if (req.method() === 'GET' && /\/admin\/features\/change-requests/.test(new URL(req.url()).pathname) && !req.isNavigationRequest())
+      if (
+        req.method() === 'GET' &&
+        /\/admin\/features\/change-requests/.test(new URL(req.url()).pathname) &&
+        !req.isNavigationRequest()
+      )
         legacyCalls += 1;
     });
     await page.goto('/admin/features/change-requests');
@@ -152,7 +198,12 @@ test.describe.serial('ADM features', () => {
     await expect(page.getByRole('heading', { name: 'Feature 제안 검토' })).toBeVisible();
     await expect(page.getByText(/Application error|Unhandled Runtime Error/)).toHaveCount(0);
     expect(legacyCalls, 'removed Map change-request route must not be called').toBe(0);
-    test.info().annotations.push({ type: 'drift', description: 'legacy change-requests redirects to /admin/feature-requests (#659)' });
+    test
+      .info()
+      .annotations.push({
+        type: 'drift',
+        description: 'legacy change-requests redirects to /admin/feature-requests (#659)',
+      });
     await shot(page, 'ADM-038', 'change-requests');
   });
 });

@@ -121,10 +121,14 @@ export const featureApi = (client: ApiClient) => ({
    */
   weather: (
     featureId: string,
-    params: { asof?: string | null } = {},
+    params: { asof?: string | null; coord?: { lat: number; lon: number } | null } = {},
     opts?: { signal?: AbortSignal },
   ) => {
     const qs = new URLSearchParams();
+    if (params.coord) {
+      qs.set('lat', String(params.coord.lat));
+      qs.set('lon', String(params.coord.lon));
+    }
     if (params.asof) qs.set('asof', params.asof);
     return client.request(`/features/${featureId}/weather${qs.toString() ? `?${qs}` : ''}`, {
       method: 'GET',

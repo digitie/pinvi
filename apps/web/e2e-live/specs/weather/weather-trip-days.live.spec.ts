@@ -16,7 +16,6 @@ import {
   TEMP_RANGE,
   TEMP_UNIT_RE,
   TEXT,
-  WEATHER_VIA_MAP,
   annotate,
   dayOf,
   daySection,
@@ -152,7 +151,7 @@ test.describe('weather · trip days', () => {
     await shot(page, 'WX-003', 'beyond-horizon');
   });
 
-  test('WX-004 지난 날짜: Map 세 구간 요약(시간대별)', async ({ page }) => {
+  test('WX-004 지난 날짜: Weather 세 구간 요약(시간대별)', async ({ page }) => {
     // D-3: 보존(14일) 안쪽의 최근 지난 날짜. Map#1440의 원인은 10-28~11-01 상류 일회성 공백이었다 —
     // 고른 날짜에 상류 표본이 없으면(no_data·그 날짜 metric 0) 실패가 아니라 '상류 공백'으로 건너뛴다.
     const { id } = await createTrip(page, { title: wxTitle('WX-004'), start: D(-3), end: D(-2) });
@@ -167,7 +166,7 @@ test.describe('weather · trip days', () => {
 
     const section = daySection(await openDayWeather(page, 1));
     const kind = await expectWeatherConsistent(section, res, day1.weather_cards, date);
-    if (WEATHER_VIA_MAP) {
+    {
       // status(no_data 문구)는 위 일관성 검사가 '그 날짜 metric 0건 또는 no_data 해석'일 때만 허용한다.
       // 건너뛰는 것은 '표본 없음'뿐이다: no_data, 또는 found인데 그 날짜 metric 0건(위 검사가 단언).
       // retired·suppressed·missing 같은 다른 status는 상류 공백이 아니라 아래 단언에서 실패한다.
@@ -182,15 +181,14 @@ test.describe('weather · trip days', () => {
         );
         test.skip(
           true,
-          `upstream gap: ${date}에 Map weather 표본이 없다 — 상류 공백(제품 결함 아님)`,
+          `upstream gap: ${date}에 Weather 표본이 없다 — 상류 공백(제품 결함 아님)`,
         );
       }
-      expect(kind, 'Map 경로는 지난 일자에 daily_summaries 를 준다(§9.2)').toBe('summary');
+      expect(kind, 'Weather는 지난 일자에 daily_summaries 를 준다(§9.2)').toBe('summary');
       await expect(section).toContainText(TEXT.group.daily);
       await expect(section).toContainText(/아침|점심|저녁/);
       await expect(section).toContainText(/°C/);
-    } else {
-      annotate(`직접 경로(보존 2일): kind=${kind}`);
+
     }
     await shot(page, 'WX-004', 'past-day');
   });

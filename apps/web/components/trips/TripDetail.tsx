@@ -38,7 +38,12 @@ import { tripDayHeadingText } from '@/lib/tripDayHeading';
 import { type PendingCreatedPoi, withCreatedPois } from '@/lib/tripViewCreatedPoi';
 import { useMobileWebLayout } from '@/lib/useMobileWebLayout';
 import { rowInsertIndex, usePoiDrag, type PoiDrag, type PoiDragSource } from '@/lib/usePoiDrag';
-import { MAX_TRIP_DAYS, MAX_TRIP_DAYS_MESSAGE, placeWeatherCards } from '@pinvi/domain';
+import {
+  MAX_TRIP_DAYS,
+  MAX_TRIP_DAYS_MESSAGE,
+  dayWeatherForPoi,
+  placeWeatherCards,
+} from '@pinvi/domain';
 import {
   ApiError,
   TripRealtimeClient,
@@ -2558,16 +2563,14 @@ function TripPlanPanel({ viewModel }: { viewModel: TripDetailView2Model }) {
               ).join(', ');
               // 날짜 날씨는 그 일자 첫 장소의 날씨다 — 날짜 옆 칩과 아래 요약이 같은 값을 쓴다.
               const firstPoi = day.pois[0];
-              const dayWeather = firstPoi?.feature_id
-                ? (day.weather_by_feature_id[firstPoi.feature_id] ?? null)
+              const dayWeather = firstPoi
+                ? dayWeatherForPoi(day.weather_by_feature_id, firstPoi)
                 : null;
-              const refreshDayWeather = firstPoi?.feature_id
+              const refreshDayWeather = firstPoi
                 ? () => refreshTripWeather(tripId, day.day_index, firstPoi.poi_id, reload)
                 : undefined;
               // 열어서 보는 날짜 날씨 상세(팝업·"+N"·지난 날 시간대별)는 같은 첫 장소를 weather에서 직접 읽는다(ADR-086).
-              const dayWeatherDetailTarget = firstPoi?.feature_id
-                ? { tripId, poiId: firstPoi.poi_id }
-                : null;
+              const dayWeatherDetailTarget = firstPoi ? { tripId, poiId: firstPoi.poi_id } : null;
               const dayOrder = dayOrders.find((order) => order.dayIndex === day.day_index)!;
               // 일자 전체가 놓을 자리다(접힌 일자 줄·빈 일자 포함) — 행 위가 아니면 그 일자 맨 끝.
               const appendTarget = { dayIndex: day.day_index, beforePoiId: null };

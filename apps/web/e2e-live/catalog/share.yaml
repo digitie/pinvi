@@ -29,7 +29,7 @@
   preconditions:
     - account: test@test.com (user)
     - data: Map에 안동하회마을 feature(heritage)
-  data_sources: [map:heritage, weather:map-rest]
+  data_sources: [map:heritage, weather:service]
   steps:
     - 2일 여행 생성 → 1일차에 '안동하회마을' 검색 후 추가 → '공유' 탭 → 링크 생성
     - 새 브라우저 컨텍스트(쿠키 없음)로 /shared/{tripId}/{token} 열기
@@ -195,7 +195,7 @@
   preconditions:
     - account: test@test.com (user)
     - data: Map에 설악산 feature(park/hiking)
-  data_sources: [map:park, weather:map-rest]
+  data_sources: [map:park, weather:service]
   steps:
     - 1일 여행 + '설악산' 추가 → 링크 생성 → 새 컨텍스트로 열기
   expected:
@@ -232,7 +232,7 @@
   preconditions:
     - account: test@test.com (user)
     - data: Map에 소수서원 feature(heritage)
-  data_sources: [map:heritage, weather:map-rest]
+  data_sources: [map:heritage, weather:service]
   steps:
     - 여행+소수서원 → 링크 → 390x844 새 컨텍스트로 열기
   expected:

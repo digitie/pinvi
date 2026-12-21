@@ -994,11 +994,18 @@ export const adminApi = (client: ApiClient) => ({
       schema: AdminFeatureOverridesResponseSchema,
     }),
 
-  getFeatureWeatherValues: (featureId: string) =>
-    client.request(`/admin/features/${encodeURIComponent(featureId)}/weather-values`, {
-      method: 'GET',
-      schema: AdminFeatureWeatherValuesResponseSchema,
-    }),
+  getFeatureWeatherValues: (featureId: string, coord?: { lat: number; lon: number } | null) => {
+    const qs = coord
+      ? new URLSearchParams({ lat: String(coord.lat), lon: String(coord.lon) })
+      : null;
+    return client.request(
+      `/admin/features/${encodeURIComponent(featureId)}/weather-values${qs ? '?' + qs.toString() : ''}`,
+      {
+        method: 'GET',
+        schema: AdminFeatureWeatherValuesResponseSchema,
+      },
+    );
+  },
 
   /** 사용자 feature 제안 검토 큐 (T-179). */
   listFeatureRequests: (params: { status?: string; page?: number; limit?: number } = {}) => {

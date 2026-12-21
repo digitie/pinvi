@@ -136,8 +136,9 @@ export function ExploreCard({ item, onClose }: { item: FeatureSummary; onClose: 
   const info = useFeatureSourceInfo(item.feature_id);
   const [failed, setFailed] = useState<ReadonlySet<string>>(new Set());
   const weather = useQuery({
-    queryKey: ['feature', 'weather', item.feature_id],
-    queryFn: ({ signal }) => featureApi(apiClient).weather(item.feature_id, {}, { signal }),
+    queryKey: ['feature', 'weather', item.feature_id, item.coord],
+    queryFn: ({ signal }) =>
+      featureApi(apiClient).weather(item.feature_id, { coord: item.coord }, { signal }),
     enabled: item.kind === 'place' && !!item.coord,
     staleTime: 300000,
     retry: false,

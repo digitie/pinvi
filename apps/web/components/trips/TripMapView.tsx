@@ -33,10 +33,7 @@ import {
   ServerClusterBubbleLayer,
   type ServerClusterBubblePoint,
 } from '@/components/map/ServerClusterBubble';
-import {
-  MapMarkerSkipLink,
-  MapMarkerSkipTarget,
-} from '@/components/map/MapMarkerKeyboard';
+import { MapMarkerSkipLink, MapMarkerSkipTarget } from '@/components/map/MapMarkerKeyboard';
 import { useClusterZoomAnnouncement } from '@/lib/useClusterZoomAnnouncement';
 import { useFeatureDetailCard, type EnrichmentProvider } from '@/lib/useFeatureDetailCard';
 import { useFeatureWeather } from '@/lib/useFeatureWeather';
@@ -1428,7 +1425,10 @@ function TripMapFeaturePopup({
   overlayRoot: HTMLElement | null;
 }) {
   const { card, loading, error } = useFeatureDetailCard(detailId, NO_ENRICHMENT, { cache: true });
-  const weather = useFeatureWeather((feature?.kind ?? savedKind) === 'place' ? detailId : null);
+  const weather = useFeatureWeather((feature?.kind ?? savedKind) === 'place' ? detailId : null, {
+    lon: lngLat[0],
+    lat: lngLat[1],
+  });
   const [content, setContent] = useState<HTMLDivElement | null>(null);
   const mobileLayout = useMobileWebLayout();
   usePopupClearOfOverlays(getMap, content, overlayRoot, mobileLayout ? lngLat : undefined);
