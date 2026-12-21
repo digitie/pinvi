@@ -79,6 +79,7 @@ def test_resolve_query_names_and_bounds(spec: dict[str, Any]) -> None:
     assert set(params) == {"lat", "lon", "radius_m"}
     assert (params["lat"]["minimum"], params["lat"]["maximum"]) == detail_client.LAT_RANGE
     assert (params["lon"]["minimum"], params["lon"]["maximum"]) == detail_client.LON_RANGE
+    assert params["radius_m"]["default"] == detail_client.DEFAULT_RADIUS_M
     assert params["radius_m"]["maximum"] == detail_client.MAX_RADIUS_M
     assert params["radius_m"]["exclusiveMinimum"] == 0
 

@@ -38,7 +38,13 @@ Handler = Callable[[httpx.Request], httpx.Response]
 
 def _default_handler(request: httpx.Request) -> httpx.Response:
     if request.url.path == _RESOLVE:
-        return httpx.Response(200, json=fx.resolve_body())
+        q = request.url.params
+        return httpx.Response(
+            200,
+            json=fx.resolve_body(
+                lat=float(q["lat"]), lon=float(q["lon"]), radius_m=float(q.get("radius_m", 20000))
+            ),
+        )
     return httpx.Response(200, json=fx.batch_body([fx.kma_bundle()], [fx.LOC_AIR]))
 
 

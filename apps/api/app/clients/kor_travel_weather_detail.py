@@ -59,6 +59,7 @@ MAX_BATCH_IDS: Final = 50
 MAX_DAILY_DAYS: Final = 14
 #: ``/resolve`` ``radius_m`` 상한(100 km).
 MAX_RADIUS_M: Final = 100_000.0
+DEFAULT_RADIUS_M: Final = 20_000.0
 #: ``/resolve`` 좌표 범위(weather 계약 — 밖이면 422다).
 LAT_RANGE: Final = (33.0, 43.0)
 LON_RANGE: Final = (124.0, 132.0)
@@ -163,7 +164,11 @@ def _parse_pick(raw: object, *, part: str) -> ResolvePick:
 def parse_resolved(data: Mapping[str, Any]) -> ResolvedSources:
     """resolve ``data``에서 위치 집합과 부분별 선택만 꺼낸다(계약이 어긋나면 ``UPSTREAM_CONTRACT``)."""
     raw_ids = data.get("source_location_ids")
-    if not isinstance(raw_ids, list) or not all(isinstance(i, str) and i for i in raw_ids):
+    if (
+        not isinstance(raw_ids, list)
+        or not raw_ids
+        or not all(isinstance(i, str) and i.strip() for i in raw_ids)
+    ):
         raise _contract("weather resolve 응답의 source_location_ids가 문자열 배열이 아닙니다.")
     forecasts = data.get("forecasts")
     if not isinstance(forecasts, Mapping):
@@ -177,6 +182,20 @@ def parse_resolved(data: Mapping[str, Any]) -> ResolvedSources:
     if any(p.location_id and p.location_id not in raw_ids for p in picks.values()):
         raise _contract("weather가 선택한 지점이 원천 목록에 없습니다.")
     return ResolvedSources(source_location_ids=tuple(dict.fromkeys(raw_ids)), picks=picks)
+
+
+def _checked_resolution(
+    data: Mapping[str, Any], lat: float, lon: float, radius_m: float
+) -> ResolvedSources:
+    """단건과 일괄 조회가 같은 캐시를 쓰므로 저장 전 요청 일치 여부를 함께 검사한다."""
+    requested = data.get("requested")
+    if not isinstance(requested, Mapping) or (
+        requested.get("latitude"),
+        requested.get("longitude"),
+        requested.get("radius_m"),
+    ) != (lat, lon, radius_m):
+        raise _contract("weather 좌표 또는 반경이 요청과 다릅니다.")
+    return parse_resolved(data)
 
 
 def _problem(resp: httpx.Response) -> tuple[str | None, str | None]:
@@ -440,7 +459,8 @@ class KorTravelWeatherDetailClient:
             raise ValueError("weather 좌표 범위를 벗어났습니다.")
         if radius_m is not None and not 0 < radius_m <= MAX_RADIUS_M:
             raise ValueError(f"radius_m은 0 초과 {MAX_RADIUS_M} 이하여야 합니다: {radius_m}")
-        key = (lat, lon, float(radius_m or 0.0))
+        effective_radius = DEFAULT_RADIUS_M if radius_m is None else radius_m
+        key = (lat, lon, effective_radius)
         hit = self._resolve_cache_get(key)
         if hit is not None:
             found, resolved = hit
@@ -457,7 +477,7 @@ class KorTravelWeatherDetailClient:
         except KorTravelWeatherDetailNotFound:
             self._resolve_cache_put(key, None)
             raise
-        resolved = parse_resolved(data)
+        resolved = _checked_resolution(data, lat, lon, effective_radius)
         if not resolved.degraded:
             self._resolve_cache_put(key, resolved)
         return resolved
@@ -495,22 +515,10 @@ class KorTravelWeatherDetailClient:
             ):
                 raise _contract("weather 좌표 일괄 응답의 길이나 형식이 다릅니다.")
             # 전부 검증하기 전에는 캐시를 갱신하지 않는다. 순서가 바뀐 응답은 다른 장소에 섞지 않는다.
-            for (y, x), item in zip(pending, items, strict=True):
-                if item is None:
-                    continue
-                requested = item.get("requested")
-                if (
-                    not isinstance(requested, dict)
-                    or (
-                        requested.get("latitude"),
-                        requested.get("longitude"),
-                        requested.get("radius_m"),
-                    )
-                    != (y, x, radius_m)
-                    or not item.get("source_location_ids")
-                ):
-                    raise _contract("weather 좌표 또는 반경이 요청과 다릅니다.")
-            parsed = [parse_resolved(item) if item is not None else None for item in items]
+            parsed = [
+                _checked_resolution(item, y, x, radius_m) if item is not None else None
+                for (y, x), item in zip(pending, items, strict=True)
+            ]
             for coord, result in zip(pending, parsed, strict=True):
                 found[coord] = result
                 if result is None or not result.degraded:

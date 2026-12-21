@@ -44,7 +44,14 @@ def _router(
 ) -> Callable[[httpx.Request], httpx.Response]:
     def handler(request: httpx.Request) -> httpx.Response:
         if request.url.path == _RESOLVE:
-            return httpx.Response(200, json=resolve or fx.resolve_body())
+            body = resolve or fx.resolve_body()
+            params = request.url.params
+            body["data"]["requested"] = {
+                "latitude": float(params["lat"]),
+                "longitude": float(params["lon"]),
+                "radius_m": float(params.get("radius_m", 20000)),
+            }
+            return httpx.Response(200, json=body)
         assert request.url.path == _BATCH
         ids = json.loads(request.content)["location_ids"]
         if batch is not None:

@@ -344,7 +344,12 @@ async def test_bulkhead_full_waits_then_rejects_without_calling() -> None:
 
 async def test_resolve_success_is_cached_by_coord_and_radius_until_ttl() -> None:
     clock = _Clock()
-    client, seen = _client(_ok(fx.resolve_body()), clock=clock)
+    client, seen = _client(
+        lambda r: httpx.Response(
+            200, json=fx.resolve_body(radius_m=float(r.url.params["radius_m"]))
+        ),
+        clock=clock,
+    )
     first = await client.resolve(lat=37.5665, lon=126.978, radius_m=20000.0)
     second = await client.resolve(lat=37.5665, lon=126.978, radius_m=20000.0)
     assert second == first
@@ -497,3 +502,42 @@ async def test_invalid_coordinate_stops_entire_batch_before_io(lat: float, lon: 
     with pytest.raises(ValueError):
         await client.resolve(lat=lat, lon=lon)
     assert not seen
+
+
+@pytest.mark.parametrize("problem", ["lat", "lon", "radius", "missing", "empty", "foreign"])
+@pytest.mark.parametrize("radius", [None, 20000.0])
+async def test_bad_single_resolution_cannot_poison_batch_cache(
+    problem: str, radius: float | None
+) -> None:
+    good = fx.resolve_body(["A"], lat=37, lon=127)["data"]
+    bad = fx.resolve_body(["B"], lat=37, lon=127)
+    data = bad["data"]
+    if problem == "lat":
+        data["requested"]["latitude"] = 36
+    elif problem == "lon":
+        data["requested"]["longitude"] = 128
+    elif problem == "radius":
+        data["requested"]["radius_m"] = 50000
+    elif problem == "missing":
+        del data["requested"]
+    elif problem == "empty":
+        data["source_location_ids"] = []
+    else:
+        data["source_location_ids"] = ["C"]
+
+    def serve(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200, json=bad if request.method == "GET" else {"data": {"items": [good]}}
+        )
+
+    client, seen = _client(serve)
+    try:
+        with pytest.raises(KorTravelWeatherDetailUnavailable) as exc:
+            await client.resolve(lat=37, lon=127, radius_m=radius)
+        assert exc.value.code == "UPSTREAM_CONTRACT"
+        result = await client.resolve_batch([(37, 127)], radius_m=20000)
+        assert result[0] and result[0].source_location_ids == ("A",)
+        assert await client.resolve(lat=37, lon=127) == result[0]
+        assert [r.method for r in seen] == ["GET", "POST"]
+    finally:
+        await client.aclose()

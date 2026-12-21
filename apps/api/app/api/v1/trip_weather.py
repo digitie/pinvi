@@ -17,7 +17,7 @@ from app.core.deps import CurrentUserId, DbSession
 from app.models.poi import TripDayPoi
 from app.schemas.envelope import Envelope
 from app.schemas.trip_weather import TripWeatherRefreshRequest, TripWeatherRefreshResponse
-from app.services.poi_weather import poi_coord, poi_weather_key
+from app.services.poi_weather import day_weather_keys, poi_coord
 from app.services.trip import TripNotFoundError, TripPermissionError, get_trip_access
 from app.services.weather_refresh import MAX_REFRESH_FEATURES, refresh_weather_locations
 
@@ -53,21 +53,21 @@ async def refresh_trip_day_weather_endpoint(
         TripDayPoi.day_index == day_index,
         TripDayPoi.deleted_at.is_(None),
     )
-    if poi_id is not None:
-        query = query.where(TripDayPoi.attachment_id == poi_id)
     pois = list(await db.scalars(query.order_by(TripDayPoi.sort_order)))
-    if poi_id is not None and not pois:
+    if poi_id is not None and not any(poi.attachment_id == poi_id for poi in pois):
         raise _http_error(status.HTTP_404_NOT_FOUND, "POI_NOT_FOUND", "장소를 찾을 수 없습니다.")
 
     # 날씨는 POI 자신의 feature_id + 저장 좌표만 쓴다(trip view와 같은 대상 판정 — trip_weather_batch).
     coords: dict[str, tuple[float, float]] = {}
     skipped = 0
-    for poi in pois:
+    for poi, _, key in day_weather_keys(pois):
+        if poi_id is not None and poi.attachment_id != poi_id:
+            continue
         coord = poi_coord(poi)
         if coord is None:
             skipped += 1
             continue
-        coords.setdefault(poi_weather_key(poi), coord)
+        coords.setdefault(key, coord)
     if len(coords) > MAX_REFRESH_FEATURES:
         coords = dict(list(coords.items())[:MAX_REFRESH_FEATURES])
 

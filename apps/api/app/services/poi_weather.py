@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterator, Sequence
+
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.clients.kor_travel_weather_detail import KorTravelWeatherDetailClient
@@ -20,6 +22,24 @@ def poi_coord(poi: TripDayPoi) -> tuple[float, float] | None:
     if poi.cache_target_lat is None or poi.cache_target_lon is None:
         return None
     return float(poi.cache_target_lat), float(poi.cache_target_lon)
+
+
+def day_weather_keys(pois: Sequence[TripDayPoi]) -> Iterator[tuple[TripDayPoi, str, str]]:
+    """일자별 표시 키와 새로고침 키. 같은 ID에 여러 좌표가 있으면 순서와 무관하게 분리한다."""
+    groups: dict[tuple[int, str], dict[tuple[float, float] | None, str]] = {}
+    for poi in pois:
+        group = groups.setdefault((poi.day_index, poi_weather_key(poi)), {})
+        coord = poi_coord(poi)
+        key = f"poi:{poi.attachment_id}"
+        # 충돌 그룹 내 같은 좌표는 가장 작은 POI 키로 갱신 간격을 공유한다.
+        group[coord] = min(group.get(coord, key), key)
+    for poi in pois:
+        key = poi_weather_key(poi)
+        group = groups[poi.day_index, key]
+        if len(group) == 1:
+            yield poi, key, key
+        else:
+            yield poi, f"poi:{poi.attachment_id}", group[poi_coord(poi)]
 
 
 async def build_poi_weather_card(
