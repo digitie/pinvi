@@ -113,6 +113,7 @@ export function useMobileTransport(camera: MapCamera | null) {
     enabled,
     zoom,
     results,
+    loadingMarkers: markersQuery.isFetching,
     receivedAt: markersQuery.dataUpdatedAt || null,
     markers,
     itemForMarker,
@@ -130,8 +131,10 @@ export function TransportChips({
   state,
   places,
   shelters,
+  onReset,
   onMobilitySearch,
 }: {
+  onReset?: () => void;
   onMobilitySearch?: () => void;
   shelters?: import('../lib/mobility').Shelters;
   state: ChipState;
@@ -146,6 +149,7 @@ export function TransportChips({
           accessibilityRole="button"
           aria-selected={all}
           onPress={() => {
+            onReset?.();
             if (shelters?.active) shelters.toggle();
             places?.setSelected([]);
             state.enabled.forEach((layer) => state.toggle(layer));

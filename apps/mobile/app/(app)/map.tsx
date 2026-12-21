@@ -1,3 +1,4 @@
+import { useMapSelection } from '../../components/useMapSelection';
 import { useShelters } from '../../lib/mobility';
 import { SearchResults, ShelterDetail } from '../../components/MobilitySearch';
 import { paletteHex as shelterColor } from '@pinvi/domain';
@@ -213,6 +214,7 @@ export default function MapScreen() {
             <TransportChips
               state={transport}
               shelters={shelters}
+              onReset={selection.reset}
               onMobilitySearch={selection.openSearch}
               places={{
                 ...places,
@@ -426,43 +428,6 @@ function exploreMarkers(
         ]
       : []),
   ];
-}
-
-function useMapSelection(
-  transport: ReturnType<typeof useMobileTransport>,
-  shelters: ReturnType<typeof useShelters>,
-  places: ReturnType<typeof useExplorePlaces>,
-) {
-  // 선택은 id로 들고 항목은 지금 결과에서 다시 찾는다 — 레이어를 끄거나 결과에서 빠지면 카드도 닫힌다.
-  const [selectedTransportId, setSelectedTransportId] = useState<string | null>(null);
-  const [searching, setSearching] = useState(false);
-  if (searching && !transport.visible) setSearching(false);
-  const selectedTransport: TransportItem | null =
-    selectedTransportId != null ? transport.itemForMarker(selectedTransportId) : null;
-
-  if (selectedTransportId && !selectedTransport) setSelectedTransportId(null);
-  function openSearch() {
-    places.closeFeature();
-    shelters.select(null);
-    setSelectedTransportId(null);
-    setSearching(true);
-  }
-  function press(id: unknown, map: VWorldMapHandle | null) {
-    if (typeof id !== 'string') return;
-    setSearching(false);
-    shelters.select(id.startsWith('shelters:') ? id : null);
-    places.press(id, map);
-    setSelectedTransportId(transport.itemForMarker(id) ? id : null);
-  }
-  return {
-    searching,
-    selectedTransport,
-    openSearch,
-    press,
-    closeSearch: () => setSearching(false),
-    closeTransport: () => setSelectedTransportId(null),
-    showLocation: !searching && !shelters.detail,
-  };
 }
 
 function MapSelection({
