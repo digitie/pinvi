@@ -322,16 +322,19 @@
     font-size: 1rem;
   }
 }
-[role='dialog']:has([data-layer='fuel_station'] .fuel-summary) > div:first-child {
+[role='dialog']:has(:is([data-layer='fuel_station'], [data-mobility-detail]) .fuel-summary)
+  > div:first-child {
   padding-block: 10px 0;
   border-bottom: 0;
   align-items: center;
   background: var(--brand-tint);
 }
-[role='dialog']:has([data-layer='fuel_station'] .fuel-summary) > div:first-child + div {
+[role='dialog']:has(:is([data-layer='fuel_station'], [data-mobility-detail]) .fuel-summary)
+  > div:first-child
+  + div {
   padding-top: 0;
 }
-[data-layer='fuel_station'] .fuel-summary {
+:is([data-layer='fuel_station'], [data-mobility-detail]) .fuel-summary {
   position: sticky;
   top: 0;
   z-index: 3;
@@ -339,10 +342,10 @@
   padding: 0 20px 10px;
   background: var(--brand-tint);
 }
-[data-layer='fuel_station']:has(.fuel-summary) > * {
+:is([data-layer='fuel_station'], [data-mobility-detail]):has(.fuel-summary) > * {
   margin-bottom: 6px;
 }
-[data-layer='fuel_station']:has(.fuel-summary) > section.py-2 {
+:is([data-layer='fuel_station'], [data-mobility-detail]):has(.fuel-summary) > section.py-2 {
   padding-block: 0;
 }
 .fuel-history-heading h3 {

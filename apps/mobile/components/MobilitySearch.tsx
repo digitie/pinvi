@@ -1,38 +1,129 @@
-import { useState } from 'react';
-import { Modal, FlatList, View, Text } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import { searches, useSearch, resultRows, stamp, type Search } from '../lib/mobility';
-import { ChipButton } from './ChipStrip';
-import { Button, Field, Body, Muted, Subheading } from './ui';
-export function MobilitySearch() {
-  const [open, setOpen] = useState(false);
-  return (
-    <>
-      <ChipButton
-        accessibilityRole="button"
-        className="min-h-11 justify-center rounded-full border border-hairline bg-canvas px-4"
-        onPress={() => setOpen(true)}
-      >
-        <Text className="text-sm text-body">주차·충전 검색</Text>
-      </ChipButton>
-      {open ? (
-        <Modal visible onRequestClose={() => setOpen(false)}>
-          <SafeAreaView className="flex-1 bg-canvas px-4">
-            <View className="flex-row items-center justify-between">
-              <Subheading>전국 주차·충전 검색</Subheading>
-              <Button label="닫기" variant="secondary" onPress={() => setOpen(false)} />
-            </View>
-            <SearchResults />
-          </SafeAreaView>
-        </Modal>
-      ) : null}
-    </>
+import { useCallback, useRef, useLayoutEffect, type ComponentRef } from 'react';
+import { useFocusEffect, useIsFocused, usePreventRemove } from 'expo-router';
+import {
+  AccessibilityInfo,
+  BackHandler,
+  Keyboard,
+  Platform,
+  Pressable,
+  type ScrollViewInstance,
+  View,
+} from 'react-native';
+import { detailLines, type MobilityDetail } from '@pinvi/hooks/mobility';
+import { searches, useSearch, stamp, type Search } from '../lib/mobility';
+import { TransportCard } from './TransportCard';
+import { Button, Field, type FieldHandle, Body, Muted, Subheading } from './ui';
+
+function useMapBack(back: () => void) {
+  const focused = useIsFocused();
+  usePreventRemove(focused && Platform.OS !== 'web', ({ data, repeat }) => {
+    // 헤더와 가장자리 뒤로 가기만 소비한다. 로그아웃 등의 경로 교체는 통과시킨다.
+    if (data.action.type === 'POP' || data.action.type === 'GO_BACK') back();
+    else repeat();
+  });
+  useFocusEffect(
+    useCallback(() => {
+      if (Platform.OS !== 'android') return;
+      const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
+        back();
+        return true;
+      });
+      return () => subscription.remove();
+    }, [back]),
   );
 }
-export function SearchResults() {
-  const { draft, edit, dataset, change, page, search, notice, offset, move, reload } = useSearch();
+
+export function MobilityCard({
+  item,
+  onClose,
+  onBack,
+}: {
+  item: MobilityDetail;
+  onClose: () => void;
+  onBack?: () => void;
+}) {
   return (
-    <>
+    <TransportCard title={item.name} category={item.category} coord={item.coord} onClose={onClose}>
+      {onBack ? <Button label="목록으로" variant="secondary" onPress={onBack} /> : null}
+      {item.address ? <Body>{item.address}</Body> : null}
+      <Muted>수집 {item.collected} · 수집 당시 기준</Muted>
+      {detailLines(item.facts).map(({ text: line, key }) => (
+        <Body key={key}>{line}</Body>
+      ))}
+    </TransportCard>
+  );
+}
+
+export function ShelterDetail({ item, onClose }: { item: MobilityDetail; onClose: () => void }) {
+  useMapBack(onClose);
+  return <MobilityCard item={item} onClose={onClose} />;
+}
+
+function useListReturn(selected: MobilityDetail | undefined) {
+  const list = useRef<ScrollViewInstance>(null);
+  const field = useRef<FieldHandle>(null);
+  const buttons = useRef(new Map<string, ComponentRef<typeof Pressable>>());
+  const scroll = useRef(0);
+  const previous = useRef<{ id: string; y: number } | null>(null);
+  useLayoutEffect(() => {
+    if (selected || !previous.current) return;
+    const saved = previous.current;
+    const frame = requestAnimationFrame(() => {
+      const row = buttons.current.get(saved.id);
+      list.current?.scrollTo({ y: row ? saved.y : 0, animated: false });
+      const target = row ?? field.current;
+      if (target) {
+        if (Platform.OS === 'web') target.focus();
+        else AccessibilityInfo.sendAccessibilityEvent(target, 'focus');
+      }
+      previous.current = null;
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [selected]);
+  return {
+    list,
+    field,
+    onScrollY: (y: number) => {
+      scroll.current = y;
+    },
+    remember: (id: string) => {
+      previous.current = { id, y: scroll.current };
+    },
+    register: (id: string, node: ComponentRef<typeof Pressable> | null) => {
+      if (node) buttons.current.set(id, node);
+      else buttons.current.delete(id);
+    },
+  };
+}
+
+export function SearchResults({ onClose }: { onClose: () => void }) {
+  const {
+    draft,
+    edit,
+    dataset,
+    change,
+    page,
+    search,
+    notice,
+    offset,
+    move,
+    reload,
+    results,
+    selected,
+    selectResult,
+  } = useSearch();
+  const restore = useListReturn(selected);
+  const back = () => selectResult(null);
+  useMapBack(selected ? back : onClose);
+  if (selected) return <MobilityCard item={selected} onClose={onClose} onBack={back} />;
+  return (
+    <TransportCard
+      scrollRef={restore.list}
+      onScrollY={restore.onScrollY}
+      key={dataset + offset}
+      title="전국 주차·충전 검색"
+      onClose={onClose}
+    >
       <View className="my-2 flex-row flex-wrap gap-1">
         {(Object.keys(searches) as Search[]).map((id) => (
           <Button
@@ -47,6 +138,7 @@ export function SearchResults() {
       <View className="mb-3 flex-row items-end gap-2">
         <View className="flex-1">
           <Field
+            ref={restore.field}
             label="이름 또는 주소"
             maxLength={100}
             value={draft}
@@ -57,46 +149,43 @@ export function SearchResults() {
         <Button label="검색" onPress={search} />
       </View>
       {notice ? (
-        <Text accessibilityLiveRegion="polite" className="text-body">
-          {notice}
-        </Text>
+        <View accessibilityLiveRegion="polite">
+          <Body>{notice}</Body>
+        </View>
       ) : null}
       {page === undefined ? (
         <Muted>불러오는 중…</Muted>
       ) : page === null ? (
         <Button label="정보를 불러오지 못했습니다. 다시 시도" onPress={reload} />
       ) : (
-        <FlatList
-          key={dataset + offset}
-          data={resultRows(page)}
-          keyExtractor={(row) => row.id}
-          ListHeaderComponent={
-            <Muted>
-              수집 {stamp(page.collected_at)} · {offset / 20 + 1}쪽
-            </Muted>
-          }
-          ListEmptyComponent={<Body>검색 결과가 없습니다.</Body>}
-          renderItem={renderResult}
-          ListFooterComponent={
-            <View className="flex-row justify-between">
-              {offset > 0 ? <Button label="이전" onPress={() => move(offset - 20)} /> : null}
-              {page.has_more ? <Button label="다음" onPress={() => move(offset + 20)} /> : null}
-            </View>
-          }
-        />
+        <>
+          <Muted>
+            수집 {stamp(page.collected_at)} · {offset / 20 + 1}쪽
+          </Muted>
+          {!results.length ? <Body>검색 결과가 없습니다.</Body> : null}
+          {results.map((row) => (
+            <Pressable
+              key={row.id}
+              accessibilityRole="button"
+              className="min-h-11 gap-1 border-b border-hairline py-3"
+              onPress={() => {
+                Keyboard.dismiss();
+                restore.remember(row.id);
+                selectResult(row.id);
+              }}
+              ref={(node) => restore.register(row.id, node)}
+            >
+              <Subheading>{row.name}</Subheading>
+              {row.address ? <Muted>{row.address}</Muted> : null}
+              {row.facts[0] ? <Body>{row.facts[0]}</Body> : null}
+            </Pressable>
+          ))}
+          <View className="flex-row justify-between">
+            {offset > 0 ? <Button label="이전" onPress={() => move(offset - 20)} /> : null}
+            {page.has_more ? <Button label="다음" onPress={() => move(offset + 20)} /> : null}
+          </View>
+        </>
       )}
-    </>
-  );
-}
-
-function renderResult({ item: row }: { item: ReturnType<typeof resultRows>[number] }) {
-  return (
-    <View className="gap-1 border-b border-hairline py-3">
-      <Subheading>{row.name}</Subheading>
-      {row.address ? <Muted>{row.address}</Muted> : null}
-      {[...new Set(row.facts)].map((line) => (
-        <Body key={line}>{line}</Body>
-      ))}
-    </View>
+    </TransportCard>
   );
 }

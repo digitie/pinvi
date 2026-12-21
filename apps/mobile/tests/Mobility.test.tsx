@@ -1,9 +1,9 @@
 import { Profiler } from 'react';
 import { act, fireEvent, renderHook, waitFor, render, screen } from '@testing-library/react';
 import { afterEach, it, expect, vi } from 'vitest';
-import { AppState } from 'react-native';
+import { AppState, BackHandler, Platform } from 'react-native';
 import { PlaceSources } from '../components/PlaceSources';
-import { SearchResults } from '../components/MobilitySearch';
+import { SearchResults, ShelterDetail } from '../components/MobilitySearch';
 import { useSearch, inBounds, parkingFacts, resultRows, type Place } from '../lib/mobility';
 import type { Parking, MobilityPage } from '@pinvi/schemas';
 
@@ -11,6 +11,26 @@ afterEach(() => {
   vi.restoreAllMocks();
   vi.useRealTimers();
 });
+const navigation = vi.hoisted(() => ({ guard: vi.fn(), focus: vi.fn() }));
+vi.mock('react-native', async (original) => {
+  const rn = await original<typeof import('react-native')>();
+  return {
+    ...rn,
+    Platform: {
+      ...rn.Platform,
+      get OS() {
+        return rn.Platform.OS;
+      },
+    },
+    AccessibilityInfo: { ...rn.AccessibilityInfo, sendAccessibilityEvent: navigation.focus },
+    BackHandler: { addEventListener: vi.fn(() => ({ remove: vi.fn() })) },
+  };
+});
+vi.mock('expo-router', async () => ({
+  useIsFocused: () => true,
+  usePreventRemove: navigation.guard,
+  useFocusEffect: (await import('react')).useEffect,
+}));
 const request = vi.hoisted(() => vi.fn());
 vi.mock('../lib/api', () => ({ apiClient: { request } }));
 const lot: Parking = {
@@ -187,7 +207,7 @@ it.each([null, 'invalid', '2026-01-01T15:12:00Z'])(
 
 it('주차·충전 검색에서 현재 고른 종류 하나만 선택 상태를 노출한다', () => {
   request.mockReset().mockReturnValue(new Promise(() => {}));
-  render(<SearchResults />);
+  render(<SearchResults onClose={vi.fn()} />);
   const selected = () =>
     screen
       .getAllByRole('button')
@@ -195,4 +215,169 @@ it('주차·충전 검색에서 현재 고른 종류 하나만 선택 상태를 
   expect(selected().map((button) => button.textContent)).toEqual(['주차장']);
   fireEvent.click(screen.getByRole('button', { name: '전기차 충전소' }));
   expect(selected().map((button) => button.textContent)).toEqual(['전기차 충전소']);
+});
+
+it('같은 하단 카드에서 상세와 검색 조건을 오가며 뒤로 가기를 한 번씩 처리한다', async () => {
+  const close = vi.fn();
+  vi.spyOn(Platform, 'OS', 'get').mockReturnValue('android');
+  const sub = vi.mocked(BackHandler.addEventListener);
+  const event = { type: 'hardwareBackPress', timeStamp: 1 };
+  const page = { collected_at: '2026-01-02T01:11:12Z', has_more: false };
+  request
+    .mockReset()
+    .mockResolvedValueOnce({ ...page, dataset: 'parking', items: [lot] })
+    .mockResolvedValueOnce({
+      ...page,
+      dataset: 'ev',
+      items: [
+        {
+          name: '솔빛',
+          provider_id: '1',
+          latitude: 37,
+          longitude: 127,
+          available: 0,
+          total: 1,
+          hours: '24시간',
+          chargers: [{ id: '01', kw: 100, status: '3' }],
+        },
+      ],
+    });
+  render(<SearchResults onClose={close} />);
+  fireEvent.click(await screen.findByText('서울'));
+  expect(screen.getByText(/여유 정보 없음/)).toBeTruthy();
+  expect(screen.queryAllByRole('link')).toHaveLength(0);
+  fireEvent.click(screen.getByText('목록으로'));
+  fireEvent.click(screen.getByText('전기차 충전소'));
+  await screen.findByText('솔빛');
+  fireEvent.change(screen.getByRole('textbox'), { target: { value: '솔' } });
+  fireEvent.click(screen.getByText('솔빛'));
+  expect(screen.getByText(/01번 · 100 kW · 상태 충전 중/)).toBeTruthy();
+  expect(screen.getByText('24시간')).toBeTruthy();
+  expect(screen.getAllByRole('link')).toHaveLength(3);
+  expect(screen.getAllByText('닫기')).toHaveLength(1);
+  act(() => {
+    expect(sub.mock.calls.at(-1)![1](event)).toBe(true);
+  });
+  expect(screen.getByDisplayValue('솔')).toBeTruthy();
+  expect(close).not.toHaveBeenCalled();
+  act(() => {
+    sub.mock.calls.at(-1)![1](event);
+  });
+  expect(close).toHaveBeenCalledOnce();
+  expect(request).toHaveBeenCalledTimes(2);
+});
+
+it('쉼터 상세는 검색 복귀 없이 닫히고 시설과 시각을 보여준다', () => {
+  const close = vi.fn();
+  render(
+    <ShelterDetail
+      item={{
+        id: 'shelters:1',
+        category: '졸음쉼터',
+        name: '숲길',
+        address: '서울',
+        coord: null,
+        collected: '2026-01-02 10:11 KST',
+        facts: ['주차 0면 · 화장실 없음'],
+      }}
+      onClose={close}
+    />,
+  );
+  expect(screen.getByText(/화장실 없음/)).toBeTruthy();
+  expect(screen.getByText(/10:11 KST/)).toBeTruthy();
+  expect(screen.queryByText('목록으로')).toBeNull();
+  fireEvent.click(screen.getByText('닫기'));
+  expect(close).toHaveBeenCalledOnce();
+});
+
+it('스택 뒤로 가기는 상세에서 읽던 행과 스크롤로 돌아가고 그다음 검색을 닫는다', async () => {
+  vi.spyOn(Platform, 'OS', 'get').mockReturnValue('ios');
+  const close = vi.fn();
+  const repeat = vi.fn();
+  const action = (type: string) =>
+    act(() => {
+      const [enabled, run] = navigation.guard.mock.calls.at(-1)!;
+      expect(enabled).toBe(true);
+      run({ data: { action: { type } }, repeat });
+    });
+  request.mockReset().mockResolvedValueOnce({
+    dataset: 'parking',
+    items: Array.from({ length: 20 }, (_, i) => ({
+      ...lot,
+      provider_id: String(i),
+      name: '공영 ' + i,
+    })),
+    collected_at: '2026-01-02T01:00:00Z',
+  });
+  render(<SearchResults onClose={close} />);
+  const row = await screen.findByText('공영 15');
+  const scroll = () =>
+    Array.from(document.querySelectorAll('div')).find(
+      (el) => 'scrollToEnd' in el && typeof el.scrollToEnd === 'function',
+    )!;
+  const scroller = scroll();
+  scroller.scrollTop = 900;
+  fireEvent.scroll(scroller);
+  fireEvent.click(row);
+  expect(screen.getByText('목록으로')).toBeTruthy();
+  action('POP');
+  await waitFor(() =>
+    expect(navigation.focus).toHaveBeenCalledWith(
+      screen.getByRole('button', { name: /공영 15/ }),
+      'focus',
+    ),
+  );
+  expect(scroll().scrollTop).toBe(900);
+  expect(close).not.toHaveBeenCalled();
+  action('GO_BACK');
+  expect(close).toHaveBeenCalledOnce();
+  expect(repeat).not.toHaveBeenCalled();
+  action('REPLACE');
+  expect(repeat).toHaveBeenCalledOnce();
+});
+
+it('주차 여유 목록에서 총량보다 만차·여유와 시각을 먼저 보이고 만료 시 숨긴다', async () => {
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date('2026-01-01T15:21:50Z'));
+  const collected_at = '2026-01-01T15:12:00Z';
+  request
+    .mockReset()
+    .mockResolvedValueOnce({ dataset: 'parking', items: [], collected_at })
+    .mockResolvedValueOnce({
+      dataset: 'parking-live',
+      items: [lot, { ...lot, provider_id: '2', available_spaces: 42 }],
+      collected_at,
+    });
+  const { unmount } = render(<SearchResults onClose={vi.fn()} />);
+  await act(async () => {
+    fireEvent.click(screen.getByText('주차 여유'));
+  });
+  expect(screen.getByText('만차 · 수집 2026-01-02 00:12 KST')).toBeTruthy();
+  expect(screen.getByText('여유 42면 · 수집 2026-01-02 00:12 KST')).toBeTruthy();
+  await act(async () => vi.advanceTimersByTimeAsync(10000));
+  expect(screen.queryByText(/만차|여유 42면/)).toBeNull();
+  expect(screen.getAllByText(/여유 정보 없음/)).toHaveLength(2);
+  unmount();
+});
+
+it('갱신으로 선택한 주차장이 사라지면 검색 필드로 접근성 초점을 돌린다', async () => {
+  vi.spyOn(Platform, 'OS', 'get').mockReturnValue('android');
+  vi.useFakeTimers();
+  const collected_at = '2026-01-01T15:12:00Z';
+  request
+    .mockReset()
+    .mockResolvedValueOnce({ dataset: 'parking', items: [], collected_at })
+    .mockResolvedValueOnce({ dataset: 'parking-live', items: [lot], collected_at })
+    .mockResolvedValueOnce({ dataset: 'parking-live', items: [], collected_at });
+  const { unmount } = render(<SearchResults onClose={vi.fn()} />);
+  await act(async () => {
+    fireEvent.click(screen.getByText('주차 여유'));
+  });
+  fireEvent.click(screen.getByText('서울'));
+  expect(screen.getByText('목록으로')).toBeTruthy();
+  await act(async () => vi.advanceTimersByTimeAsync(60000));
+  await act(async () => vi.advanceTimersByTimeAsync(32));
+  expect(screen.queryByText('목록으로')).toBeNull();
+  expect(navigation.focus).toHaveBeenLastCalledWith(screen.getByRole('textbox'), 'focus');
+  unmount();
 });

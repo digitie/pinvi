@@ -15,6 +15,8 @@ type InBoundsParams = {
 
 const h = vi.hoisted(() => ({
   map: null as unknown,
+  transport: false,
+  closeTransport: vi.fn(),
   onSearchSelect: null as ((result: unknown) => void) | null,
   requests: [] as InBoundsParams[],
   items: [] as unknown[],
@@ -79,11 +81,11 @@ vi.mock('@/components/map/FeatureDetailModalController', () => ({
 vi.mock('@/components/map/FeatureRequestDialog', () => ({ FeatureRequestDialog: () => null }));
 vi.mock('@/lib/useTransportLayers', () => ({
   useTransportLayers: () => ({
-    visible: false,
+    visible: h.transport,
     enabled: new Set(),
     onViewportChange: () => {},
     openDetail: () => {},
-    closeDetail: () => {},
+    closeDetail: h.closeTransport,
     points: [],
     selectedId: null,
     detail: null,
@@ -182,6 +184,8 @@ async function tap(element: HTMLElement): Promise<InBoundsParams[]> {
 
 beforeEach(() => {
   h.map = fakeMap();
+  h.transport = false;
+  h.closeTransport.mockClear();
   h.requests = [];
   h.items = [];
 });
@@ -354,6 +358,35 @@ describe('FeatureMapView 분류 칩 — popup 출처 규칙(§5.4)', () => {
     marker_color: 'P-01',
     marker_icon: 'restaurant',
   };
+
+  it('교통 검색이 기존 팝업을 대체하고 닫아도 지도 위치와 선택을 되돌리지 않는다', async () => {
+    h.transport = true;
+    h.items = [restaurant];
+    const { apiClient } = await import('@/lib/api');
+    const request = vi.spyOn(apiClient, 'request').mockResolvedValue({
+      dataset: 'parking',
+      collected_at: '2026-01-01T15:12:00Z',
+      items: [],
+      has_more: false,
+    });
+    try {
+      await renderSettled();
+      await tap(await screen.findByRole('button', { name: '마커 을지로 식당' }));
+      expect(screen.getByTestId('mock-popup')).toBeInTheDocument();
+      const fly = (h.map as ReturnType<typeof fakeMap>).flyTo;
+      fly.mockClear();
+      await tap(screen.getByRole('button', { name: '주차·충전 검색' }));
+      expect(await screen.findByText('검색 결과가 없습니다.')).toBeInTheDocument();
+      expect(h.closeTransport).toHaveBeenCalled();
+      expect(screen.queryByTestId('mock-popup')).toBeNull();
+      expect(screen.getAllByRole('dialog')).toHaveLength(1);
+      await tap(screen.getByRole('button', { name: '닫기' }));
+      expect(screen.queryByTestId('mock-popup')).toBeNull();
+      expect(fly).not.toHaveBeenCalled();
+    } finally {
+      request.mockRestore();
+    }
+  });
 
   it('좌표가 같은 곳을 누르면 목록에서 다른 장소도 고를 수 있다', async () => {
     h.items = [restaurant, { ...restaurant, feature_id: 'second', name: '서울 식당' }];
