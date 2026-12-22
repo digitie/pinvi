@@ -402,7 +402,7 @@ Spec files: 72.
 | CORE-016 | core | 타일 로드 — VWorld WMTS 200, 디코드/worker/WebGL 오류·tile-error 이벤트 없음(Firefox 데스크톱 포함) | P1 | desktop, mobile, firefox | scripted | `specs/core/core-map.live.spec.ts#CORE-016` |
 | CORE-017 | core | maplibre worker — /maplibre/maplibre-gl-worker.mjs JS 서빙 + module worker 실기동(#613) | P1 | desktop, mobile | scripted | `specs/core/core-map.live.spec.ts#CORE-017` |
 | CORE-018 | core | VWorld attribution '공간정보 오픈플랫폼 브이월드' 노출 | P2 | desktop, mobile | scripted | `specs/core/core-map.live.spec.ts#CORE-018` |
-| CORE-019 | core | 모바일 상세 바텀시트 — 본문 스크롤, 배경 스크롤 잠금, Escape/닫기/배경 탭 닫힘 | P1 | mobile, poi | scripted | `specs/core/core-mobile.live.spec.ts#CORE-019` |
+| CORE-019 | core | 모바일 상세 바텀시트 — 요약과 전체 높이, 본문 스크롤, Escape/닫기/뒤로 가기 | P1 | mobile, poi | scripted | `specs/core/core-mobile.live.spec.ts#CORE-019` |
 | CORE-020 | core | 모바일 일자 패널 — 열린 채 시작/닫기/다시 열기/일자 전환(스와이프 미구현 → 버튼 경로) | P2 | mobile, mutating | scripted | `specs/core/core-mobile.live.spec.ts#CORE-020` |
 | CORE-021 | core | 모바일 통계 칩 vs 남쪽 핀 겹침(#623 회귀 감시 — PR693 수정) | P2 | mobile, mutating, poi | scripted | `specs/core/core-mobile.live.spec.ts#CORE-021` |
 | CORE-022 | core | 오버레이 키보드 Tab 순서 — 검색창이 캔버스/마커보다 먼저 포커스 | P2 | mobile, a11y | scripted | `specs/core/core-mobile.live.spec.ts#CORE-022` |
