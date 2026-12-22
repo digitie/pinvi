@@ -1355,8 +1355,9 @@ test('일자 설정 오류는 그 다이얼로그 세션에서만 보인다', as
   await page.getByRole('button', { name: '저장' }).click();
   await expect(page.getByTestId('trip-day-settings-error')).toBeVisible();
 
-  // 닫았다 다시 열면 오류는 남아 있지 않다.
+  // 저장하지 못한 내용이 남아 있어 버릴지 묻는다. 닫았다 다시 열면 오류는 남아 있지 않다.
   await page.getByRole('button', { name: '취소' }).click();
+  await page.getByTestId('discard-confirm').getByRole('button', { name: '버리기' }).click();
   await expect(page.getByTestId('trip-day-title-dialog')).toHaveCount(0);
   await clickDayRename(page); // ⋯ day menu → 일자 편집
   await expect(page.getByTestId('trip-day-settings-error')).toHaveCount(0);

@@ -240,4 +240,5 @@ test('[TRIP-036] 제목만 비우면 저장 버튼이 비활성 — 빈 제목�
   await page.locator('#trip-edit-title').fill('   ');
   await expect(page.getByTestId('trip-edit-save')).toBeDisabled();
   await page.getByRole('button', { name: '취소', exact: true }).click();
+  await page.getByTestId('discard-confirm').getByRole('button', { name: '버리기' }).click();
 });

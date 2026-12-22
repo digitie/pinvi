@@ -174,6 +174,7 @@ test('[TRIP-025] 일자 날짜를 여행 기간 밖으로 — 모달 안 필드 
   await expect(page.locator('#trip-day-date-input')).toHaveAttribute('aria-invalid', 'true');
   await shot(page, 'TRIP-025', 'out-of-range-error');
   await page.getByRole('button', { name: '취소', exact: true }).click();
+  await page.getByTestId('discard-confirm').getByRole('button', { name: '버리기' }).click();
   await expect(page.getByTestId('trip-layer-list')).toContainText(koDayHeading(start));
 });
 
@@ -189,6 +190,7 @@ test('[TRIP-026] 일자 날짜 중복 — "이미 N일차에서 쓰는 날짜입
   await page.getByRole('button', { name: '저장', exact: true }).click();
   await expect(page.getByTestId('trip-day-title-dialog')).toContainText('이미 1일차에서 쓰는 날짜입니다.');
   await page.getByRole('button', { name: '취소', exact: true }).click();
+  await page.getByTestId('discard-confirm').getByRole('button', { name: '버리기' }).click();
 });
 
 test('[TRIP-027] 가운데 일자 삭제 — "2일차 추가"로 라벨이 가장 낮은 빈 번호를 가리킨다', async ({ page }, testInfo) => {
