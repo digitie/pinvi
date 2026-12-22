@@ -642,6 +642,8 @@ describe('지하철역 — 앞뒤 역', () => {
       railStationTimetable.mockResolvedValue(timetable());
       railStationDetail.mockReturnValue(late.promise);
       render(<FeatureDetailCardBody card={card()} />);
+      // 시간표가 온 때부터 센다.
+      await act(() => vi.advanceTimersByTimeAsync(0));
       await act(() => vi.advanceTimersByTimeAsync(499));
       expect(screen.getByTestId(`${ID}-station-loading`)).toBeInTheDocument();
       await act(() => vi.advanceTimersByTimeAsync(1));
