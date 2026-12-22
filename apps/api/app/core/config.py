@@ -720,6 +720,8 @@ class Settings(BaseSettings):
     pinvi_email_verification_resend_cooldown_seconds: int = 60
     pinvi_web_base_url: str = "http://localhost:12805"
     pinvi_dagster_base_url: str = "http://localhost:12802"
+    # 관리자 Grafana 화면의 상태 확인 주소(서버에서만 사용). 화면의 iframe 주소와 다를 수 있다.
+    pinvi_grafana_health_url: str = "http://localhost:12205"
     # Admin Dagster 조회(`app/services/admin_etl.py`)를 좁히는 PinVi code location 이름.
     # 공유 Dagster webserver는 여러 테넌트의 location을 함께 싣는다. 기본값의 정본은
     # `apps/etl/workspace.yaml`의 `location_name`(= code-server가 싣는 모듈

@@ -16,6 +16,9 @@ function grafanaOrigin() {
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   reactStrictMode: true,
+  // AGENTS.md는 저장소가 직접 관리한다. `next dev`가 규칙·업그레이드 블록을 써넣지 않게 한다.
+  agentRules: false,
+  experimental: { agentUpgrade: false },
   poweredByHeader: false,
   webpack(config) {
     // vendored VWorld CJS는 require('maplibre-gl')를 사용한다. MapLibre 6은

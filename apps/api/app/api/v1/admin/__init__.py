@@ -16,6 +16,7 @@ from app.api.v1.admin import (
     feature_requests,
     features,
     files,
+    grafana,
     incidents,
     integrity,
     mcp_tokens,
@@ -51,6 +52,7 @@ admin_router.include_router(dedup_review.router)
 admin_router.include_router(provider_sync.router)
 admin_router.include_router(integrity.router)
 admin_router.include_router(files.router)
+admin_router.include_router(grafana.router)
 admin_router.include_router(incidents.router)
 admin_router.include_router(dsr.router)
 admin_router.include_router(moderation.router)

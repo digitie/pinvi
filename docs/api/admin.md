@@ -611,24 +611,17 @@ Pinvi app schema에서 계산 가능한 운영 지표를 즉시 반환한다. �
 
 ### 3.3 `GET /admin/grafana/health`
 
-Admin Grafana iframe이 참조하는 Grafana origin의 `/api/health`를 Next route handler가 서버
-측에서 probe한다. 서버사이드 probe URL은 `PINVI_GRAFANA_HEALTH_URL`이 있으면 그 origin을,
-없으면 `NEXT_PUBLIC_GRAFANA_URL` origin을 사용한다. 응답은 `ok` 또는 `degraded`만 구분하며,
-credential이나 dashboard URL query secret은 반환하지 않는다.
+관리자 Grafana 화면의 상태 표시에 쓴다. API 서버가 `PINVI_GRAFANA_HEALTH_URL`의 `/api/health`를
+확인하고 `ok` 또는 `degraded`만 돌려준다. 내부 주소와 오류 원문은 싣지 않는다. 화면에 표시하는
+Grafana 주소는 `NEXT_PUBLIC_GRAFANA_URL`에서 얻는다.
 
-응답 200 또는 503:
+응답 200:
 
 ```jsonc
-{
-  "status": "ok",
-  "origin": "https://grafana.example.com",
-  "status_code": 200,
-  "message": "Grafana health 확인",
-}
+{ "data": { "status": "ok", "message": "Grafana health 확인" } }
 ```
 
-권한: Admin UI route 아래에 있으나 route handler 자체는 health 신호만 반환한다. 운영
-reverse proxy에서는 `/admin/*` 접근 정책을 동일하게 적용한다.
+권한: `admin`·`operator`. 로그인하지 않으면 401, 권한이 없으면 404다.
 
 ## 4. 통합 엔티티 CRUD (`/admin/entities/{entity}`)
 
