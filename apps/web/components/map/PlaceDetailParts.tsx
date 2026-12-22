@@ -45,7 +45,8 @@ export interface PlaceActionsProps {
 export function PlaceActions({ name, address, coord, phone, saved, extra }: PlaceActionsProps) {
   const [directions, setDirections] = useState(false);
   const regionId = useId();
-  if (!saved && !extra && !coord && !phone) return null;
+  const tel = phone ? telHref(phone) : null;
+  if (!saved && !extra && !coord && !tel) return null;
   return (
     <div className="space-y-3" data-testid="place-actions">
       <div className="flex flex-wrap gap-2">
@@ -64,8 +65,8 @@ export function PlaceActions({ name, address, coord, phone, saved, extra }: Plac
             길찾기
           </button>
         )}
-        {phone && (
-          <a href={telHref(phone)} className={DETAIL_ACTION_CLASS} data-testid="place-info-call">
+        {tel && (
+          <a href={tel} className={DETAIL_ACTION_CLASS} data-testid="place-info-call">
             <Phone className="size-4" aria-hidden="true" />
             전화<span className="sr-only"> {phone}</span>
           </a>

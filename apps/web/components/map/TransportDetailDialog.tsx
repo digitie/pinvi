@@ -3,6 +3,7 @@ import './fuel-detail.css';
 import { InfoPopoverButton } from '@/components/trips/TripInfoPopovers';
 
 import { stationShareLink } from '@/lib/fuelStationUrl';
+import { PhoneLink } from '@/components/map/DetailLinks';
 import { FuelStationActions, FuelContact } from '@/components/map/FuelStationActions';
 import { MapDetailPanel } from '@/components/map/DetailPanel';
 import { useDetailSteps } from '@/lib/useDetailSteps';
@@ -835,9 +836,9 @@ function TransportDetailDialogView1({ viewModel }: { viewModel: TransportDetailD
               {address && <Row label="주소">{address}</Row>}
               {phone && (
                 <Row label="전화">
-                  <a className="underline" href={`tel:${phone}`}>
+                  <PhoneLink phone={phone} className="underline">
                     {phone}
-                  </a>
+                  </PhoneLink>
                 </Row>
               )}
             </dl>

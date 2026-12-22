@@ -22,6 +22,7 @@ import type { ReactNode } from 'react';
 import { PlaceHours } from '@/components/map/PlaceHours';
 import { SourceIntroduction } from '@/components/map/SourceIntroduction';
 import { TemporarilyClosedBadge } from '@/components/map/TemporarilyClosedBadge';
+import { PhoneLink } from '@/components/map/DetailLinks';
 import { PlaceActions } from '@/components/map/PlaceDetailParts';
 import { StationTimetables } from '@/components/map/StationTimetables';
 import { stationLines, TransportPlaceInsights } from '@/components/map/TransportPlaceInsights';
@@ -32,7 +33,6 @@ import {
   cardTemporarilyClosed,
   cardVisitGuide,
   closureAsOfLabel,
-  telHref,
   cardWikipedia,
   visitGuideHasContent,
   wikipediaPlacement,
@@ -397,9 +397,9 @@ function PlaceFacts({
     <>
       {card.phone && (
         <Row icon={<Phone className="h-4 w-4" />} testId={`${testId}-phone`}>
-          <a className="focus-ring underline underline-offset-2" href={telHref(card.phone)}>
+          <PhoneLink phone={card.phone} className="focus-ring underline underline-offset-2">
             {card.phone}
-          </a>
+          </PhoneLink>
         </Row>
       )}
       {(hours || card.business_hours) && (

@@ -1,4 +1,5 @@
 'use client';
+import { PhoneLink } from '@/components/map/DetailLinks';
 import { InfoPopoverButton } from '@/components/trips/TripInfoPopovers';
 import { useState } from 'react';
 import { Copy, MapPin, Navigation, Phone, Share2, Store } from 'lucide-react';
@@ -155,9 +156,9 @@ export function FuelContact({ item, url }: { item: FuelStationItem; url: string 
               전화
             </dt>
             <dd>
-              <a className="focus-ring text-primary underline" href={'tel:' + item.phone}>
+              <PhoneLink phone={item.phone} className="focus-ring text-primary underline">
                 {item.phone}
-              </a>
+              </PhoneLink>
             </dd>
           </div>
         )}

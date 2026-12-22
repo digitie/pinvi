@@ -9,6 +9,6 @@
   `GET /features/in-bounds`에 `exclude_category_groups`·`unclustered_category_groups`를 더했다. Map의 `exclude` 선택자로 되어 Map 변경은 없다.
 - 휴게소만 센 묶음은 개수 거품 대신 휴게소 아이콘이고 접근 이름은 "휴게소 N곳 — 눌러 확대"다. 규칙 정본은
   [`architecture/explore-map-category-chips.md`](architecture/explore-map-category-chips.md) §2.
-- `PINVI_PROMETHEUS_PORT` 기본값을 12401에서 12102로 바꿨다. 12401은 kor-travel-forest가 쓴다. observability 프로필은 스크립트와
+- `PINVI_PROMETHEUS_PORT` 기본값을 12401에서 12806으로 바꿨다. 12401은 kor-travel-forest가, 12102는 Manager의 Prometheus가 쓴다. 12806은 PinVi 대역(12800-12899)의 빈 번호다. observability 프로필은 스크립트와
   runbook이 쓰고 있어 남겼다.
 - 다음: 역·공항 기준 확대는 화면 시안을 본 뒤 정한다. 모바일 앱의 역·공항과 휴게소 묶음은 앱 배포 PR에서 한다. live spec은 배포 뒤 돌린다.

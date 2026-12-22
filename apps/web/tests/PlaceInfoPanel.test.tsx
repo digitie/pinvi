@@ -130,11 +130,11 @@ function placeCard(introduction: unknown, visitGuide: unknown = null, supplement
   };
 }
 
-function renderPanel(onClose = vi.fn()) {
+function renderPanel(onClose = vi.fn(), item = poi) {
   render(
     <PlaceInfoPanel
       tripId="t1"
-      poi={poi}
+      poi={item}
       coord={{ lon: 128.5181, lat: 36.5397 }}
       onClose={onClose}
     />,
@@ -526,6 +526,20 @@ describe('PlaceInfoPanel', () => {
     expect(maps.getByTestId('place-info-map-google').getAttribute('href')).toContain(
       'query=36.5397,128.5181',
     );
+  });
+
+  it('http(s)가 아닌 주소와 번호가 없는 전화는 링크 없이 원문만 보인다', async () => {
+    api.placeDetails.mockResolvedValue(details({ website: 'www.hahoe.or.kr', phone: '현장 문의' }));
+    renderPanel(vi.fn(), { ...poi, user_url: 'javascript:alert(1)' });
+    const links = await screen.findByTestId('place-info-links');
+    await waitFor(() => expect(links).toHaveTextContent('www.hahoe.or.kr'));
+    expect(links).toHaveTextContent('javascript:alert(1)');
+    expect(within(links).queryByRole('link')).toBeNull();
+    fireEvent.click(screen.getByTestId('place-info-hours-toggle'));
+    const hours = await screen.findByTestId('place-info-hours');
+    expect(await within(hours).findByTestId('place-info-phone')).toHaveTextContent('현장 문의');
+    expect(within(hours).queryByRole('link')).toBeNull();
+    expect(screen.queryByTestId('place-info-call')).toBeNull();
   });
 
   it('영업 정보를 펼치면 원문 시간·휴무·전화·웹사이트와 출처를 보인다', async () => {

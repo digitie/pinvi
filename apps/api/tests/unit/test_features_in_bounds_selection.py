@@ -6,6 +6,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from typing import Any
 
 import pytest
@@ -14,6 +15,12 @@ from prometheus_client import REGISTRY
 from structlog.testing import capture_logs as structlog_capture
 
 from app.api.v1.features import features_in_bounds
+from app.clients.kor_travel_map import (
+    KorTravelMapBadRequest,
+    KorTravelMapFilterEchoMismatch,
+    KorTravelMapRateLimited,
+    KorTravelMapUnavailable,
+)
 
 FUEL = "06020000"
 
@@ -174,6 +181,69 @@ async def test_low_zoom_counts_leave_out_stations_and_airports() -> None:
     assert single["match"] == ["place:06050000"]
     assert [item.feature_id for item in result.data.items] == ["a1"]
     assert [cluster.feature_count for cluster in result.data.clusters] == [7]
+
+
+class _FailingSplitClient(_SplitClient):
+    """둘이 함께 떠 있어야 답한다. 하나씩 보내면 시간 초과로 실패한다."""
+
+    def __init__(
+        self, *, items: Exception | None = None, clusters: Exception | None = None
+    ) -> None:
+        super().__init__()
+        self._errors = {True: items, False: clusters}
+        self._both = asyncio.Event()
+
+    async def features_in_bounds(self, **kwargs: Any) -> dict[str, Any]:
+        body = await super().features_in_bounds(**kwargs)
+        if len(self.calls) == 2:
+            self._both.set()
+        await asyncio.wait_for(self._both.wait(), 1)
+        error = self._errors[kwargs["zoom"] >= 14]
+        if error is not None:
+            raise error
+        return body
+
+
+def _low_zoom(client: _FakeClient) -> Any:
+    return _call(client, zoom=10, unclustered_category_groups=["06050000"])
+
+
+async def test_cluster_and_item_requests_run_together() -> None:
+    result = await _low_zoom(_FailingSplitClient())
+    assert [item.feature_id for item in result.data.items] == ["a1"]
+    assert result.data.truncated is False
+
+
+@pytest.mark.parametrize(
+    "error",
+    [
+        KorTravelMapUnavailable("timeout"),
+        KorTravelMapRateLimited("busy"),
+        KorTravelMapFilterEchoMismatch("echo", sent_match=[], sent_exclude=[], received=None),
+    ],
+    ids=lambda error: type(error).__name__,
+)
+async def test_failed_item_request_keeps_the_clusters_as_truncated(error: Exception) -> None:
+    result = await _low_zoom(_FailingSplitClient(items=error))
+    assert [cluster.feature_count for cluster in result.data.clusters] == [7]
+    assert result.data.items == []
+    assert result.data.truncated is True
+
+
+@pytest.mark.parametrize(
+    ("client", "status_code"),
+    [
+        # 묶음이 실패하면 지도에 보일 것이 없다.
+        (_FailingSplitClient(clusters=KorTravelMapUnavailable("timeout")), 503),
+        # 잘못된 분류는 부른 쪽이 고칠 일이라 숨기지 않는다.
+        (_FailingSplitClient(items=KorTravelMapBadRequest("bad")), 422),
+    ],
+    ids=["clusters", "bad-request"],
+)
+async def test_other_failures_are_errors(client: _FailingSplitClient, status_code: int) -> None:
+    with pytest.raises(HTTPException) as raised:
+        await _low_zoom(client)
+    assert raised.value.status_code == status_code
 
 
 async def test_unclustered_only_selection_skips_the_cluster_request() -> None:

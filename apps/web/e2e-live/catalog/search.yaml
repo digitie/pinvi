@@ -468,9 +468,9 @@
   steps: ["/map → '안동하회마을' → 첫 '장소' 행 → '상세보기'"]
   expected:
     - feature-detail-modal-title = 장소명, 카드 본문 data-kind=place
-    - "-category 텍스트가 8자리 코드(^\\d{8}$)가 아니고 Map 카탈로그 잎 이름 사전(README §Labels)에 있음(soft)"
+    - "머리글 분류(feature-detail-modal-subtitle)가 8자리 코드(^\\d{8}$)가 아니고 Map 카탈로그 잎 이름 사전(README §Labels)에 있음(soft)"
     - "-address 텍스트에 시/도 토큰('경상북도'|'경북'|'안동') 포함"
-    - 모달 부제 = '카테고리 · 주소'
+    - 본문에는 같은 분류 줄(-category)이 없음
     - 상세보기 클릭→본문 표시 시간 기록, soft < 3000ms
   cleanup: [읽기 전용]
   automation: scripted

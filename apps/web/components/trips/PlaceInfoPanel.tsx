@@ -2,6 +2,7 @@
 
 import { DetailPanel, DetailPanelBody, DetailPanelHeader } from '@/components/map/DetailPanel';
 import { HoursHeadline, PlaceHours } from '@/components/map/PlaceHours';
+import { ExternalLink, PhoneLink } from '@/components/map/DetailLinks';
 import { PlaceActions } from '@/components/map/PlaceDetailParts';
 import { PlaceSources } from '@/components/map/PlaceSources';
 import { RecommendationEvidence } from '@/components/map/RecommendationEvidence';
@@ -39,7 +40,6 @@ import {
   omitShownHours,
   placeDetailsSourceLine,
   remainingPlaceDetails,
-  telHref,
   todayHoursLine,
   visitGuideHasContent,
   type CardHours,
@@ -97,28 +97,26 @@ function DetailsList({ details }: { details: PoiPlaceDetails }) {
       )}
       {details.phone && (
         <DetailRow label="전화">
-          <a
-            href={telHref(details.phone)}
+          <PhoneLink
+            phone={details.phone}
             className={`inline-flex items-center gap-1 ${LINK_CLASS}`}
-            data-testid="place-info-phone"
+            testId="place-info-phone"
           >
             <Phone className="h-3.5 w-3.5" aria-hidden="true" />
             {details.phone}
-          </a>
+          </PhoneLink>
         </DetailRow>
       )}
       {details.website && (
         <DetailRow label="웹사이트">
-          <a
-            href={details.website}
-            target="_blank"
-            rel="noopener noreferrer"
+          <ExternalLink
+            url={details.website}
             className={`inline-flex max-w-full items-center gap-1 ${LINK_CLASS}`}
-            data-testid="place-info-website"
+            testId="place-info-website"
           >
             <Globe className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
             {details.website}
-          </a>
+          </ExternalLink>
         </DetailRow>
       )}
     </dl>
@@ -162,14 +160,14 @@ function KakaoPhone({ tripId, poiId }: { tripId: string; poiId: string }) {
     <div className="mt-2 text-sm" data-testid="place-info-kakao-phone">
       <p className="text-xs font-semibold text-muted">전화 (카카오)</p>
       <p className="flex flex-wrap items-center gap-x-2 text-body">
-        <a
-          href={telHref(match.phone)}
+        <PhoneLink
+          phone={match.phone}
           className={`inline-flex items-center gap-1 ${LINK_CLASS}`}
-          data-testid="place-info-kakao-phone-number"
+          testId="place-info-kakao-phone-number"
         >
           <Phone className="h-3.5 w-3.5" aria-hidden="true" />
           {match.phone}
-        </a>
+        </PhoneLink>
         {match.provider_url && (
           <a
             href={match.provider_url}
@@ -476,9 +474,9 @@ function PlaceFacts({
       )}
       {phone && (
         <InfoRow icon={<Phone className="size-5" />}>
-          <a href={telHref(phone)} className={LINK_CLASS}>
+          <PhoneLink phone={phone} className={LINK_CLASS}>
             {phone}
-          </a>
+          </PhoneLink>
         </InfoRow>
       )}
     </>
@@ -490,15 +488,9 @@ function PlaceLinks({ urls }: { urls: string[] }) {
   return (
     <InfoRow icon={<Link2 className="size-5" />} testId="place-info-links">
       {urls.map((url) => (
-        <a
-          key={url}
-          href={url}
-          target="_blank"
-          rel="noopener noreferrer"
-          className={`block py-0.5 ${LINK_CLASS}`}
-        >
+        <ExternalLink key={url} url={url} className={`block py-0.5 ${LINK_CLASS}`}>
           {url}
-        </a>
+        </ExternalLink>
       ))}
     </InfoRow>
   );
