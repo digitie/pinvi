@@ -861,7 +861,7 @@ export async function searchAndAddPlace(
   await expect(input).toBeVisible();
   await input.fill('');
   // 통합 검색은 upstream(Map·geo·Kakao·Naver)이 실패해도 200으로 답하고 그 소스를 `degraded_sources`에 적는다.
-  // 화면은 그때도 '검색 결과가 없습니다.'라서, 결과가 없으면 "장소가 없다"와 "소스가 비었다"를 오류에서 가른다.
+  // 화면은 장소·주소가 비었을 때만 다르게 안내한다. 어느 소스가 비었는지는 오류에 적는다.
   const degraded = page
     .waitForResponse(
       (r) => {
