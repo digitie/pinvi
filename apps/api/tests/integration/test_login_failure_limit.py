@@ -8,7 +8,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import pytest
-from sqlalchemy import select, update
+from sqlalchemy import select
 from sqlalchemy.exc import OperationalError
 
 from app.api import login_attempts
@@ -172,6 +172,4 @@ async def test_bucket_keeps_no_address(client: Any, session_factory: Any, _limit
         row = (await db.scalars(query)).one()
         assert row.count == 1
         assert email not in row.bucket_hash and len(row.bucket_hash) == 64
-        assert row.expires_at - row.window_start == timedelta(seconds=600)
-        await db.execute(update(RateLimitBucket).values(count=0))
-        await db.commit()
+        assert row.window_start.timestamp() % 600 == 0
