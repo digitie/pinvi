@@ -315,7 +315,7 @@ function useTripMapViewModel({
   const [featureClusters, setFeatureClusters] = useState<FeatureCluster[]>([]);
   // 지금 묶음이 휴게소만 센 것인가(묶음 응답에는 종류가 없다).
   const [restAreaClusters, setRestAreaClusters] = useState(false);
-  // 마지막으로 조회한 확대 — 역·공항 칩 안내에 쓴다.
+  // 지금 확대 — 역·공항 칩 안내에 쓴다.
   const [mapZoom, setMapZoom] = useState<number | null>(null);
   const { selectedFeature, setSelectedFeature } = useTripFeatureSelection({
     selectedPoiId,
@@ -384,7 +384,6 @@ function useTripMapViewModel({
       const query = filterQueryRef.current;
       if (query.empty) return;
       const zoom = clampZoom(map.getZoom());
-      setMapZoom(zoom);
       const bbox = boundsToBbox(map.getBounds(), zoom);
       const key = `${zoom}:${bbox}:${exploreFilterQueryKey(query)}`;
       if (!force && key === lastFeatureKeyRef.current) return;
@@ -454,6 +453,8 @@ function useTripMapViewModel({
   const includeFeatures = showFeatures && !isExploreFilterEmpty(filters);
   const scheduleFeatureFetch = useCallback(
     (map: MapLibreMap) => {
+      // 칩을 모두 꺼 조회하지 않는 동안에도 안내는 지금 확대를 본다.
+      setMapZoom(clampZoom(map.getZoom()));
       if (!includeFeatures) return;
       if (featureDebounceRef.current) clearTimeout(featureDebounceRef.current);
       featureDebounceRef.current = setTimeout(

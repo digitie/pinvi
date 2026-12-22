@@ -431,6 +431,15 @@ describe('TripMapView 칩 줄 — 배치', () => {
     );
     expect(screen.queryByTestId('trip-map-features-loading')).toBeNull();
   });
+
+  it('칩을 모두 꺼 둔 동안 확대한 지도에서는 역을 켜도 확대하라고 하지 않는다', async () => {
+    await renderSettled();
+    await tap(kind('all'));
+    h.map = { ...fakeMap(), getZoom: () => 16 };
+    act(() => h.onMoveEnd?.({ target: h.map, originalEvent: new MouseEvent('mouseup') }));
+    await tap(group('06030300'));
+    expect(screen.queryByText(/확대하면 역이 보입니다/)).toBeNull();
+  });
 });
 
 describe('TripMapView 칩 줄 — 지도 feature 조회', () => {
