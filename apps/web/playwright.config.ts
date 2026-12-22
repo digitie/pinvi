@@ -28,7 +28,7 @@ export default defineConfig({
   ],
   // 모든 e2e 는 page.route 로 API 를 mock 하므로 백엔드 없이 Next 앱만 띄우면 된다.
   webServer: {
-    command: `npm run build && npx next start -H ${webHost} -p ${webPort}`,
+    command: `npm run build && node scripts/start-standalone.mjs ${webHost} ${webPort}`,
     env: MOCKED_SERVICE_ENV,
     url: baseURL,
     // NTFS worktree의 production build는 compile 뒤 static optimization까지 180초를 넘길 수 있다.
