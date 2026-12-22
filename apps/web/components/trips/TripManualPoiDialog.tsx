@@ -8,7 +8,7 @@ import { apiClient } from '@/lib/api';
 import { type GeoCandidate, geoCandidateAddressLabel } from '@/lib/geoCandidateAddressLabel';
 import { ApiError, geoApi } from '@pinvi/api-client';
 import { Loader2 } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { type RefObject, useEffect, useRef, useState } from 'react';
 
 const DIALOG_LABEL = 'block text-sm font-semibold text-ink';
 
@@ -154,42 +154,15 @@ export function TripManualPoiDialog({
           </p>
         </div>
 
-        <div className="space-y-1">
-          <p className={DIALOG_LABEL}>주소</p>
-          <p
-            className="min-h-11 rounded-sm border border-hairline bg-canvas px-3 py-2 text-sm text-body"
-            data-testid="manual-poi-address"
-            aria-busy={geoLoading || undefined}
-            aria-live="polite"
-          >
-            {geoLoading
-              ? '주소 확인 중…'
-              : (addressLabel ?? (geoError ? '주소를 확인하지 못했습니다' : '주소 결과 없음'))}
-          </p>
-          {(geoError !== null || (retry > 0 && geoLoading)) && (
-            <div className="flex items-center justify-between gap-2">
-              {geoError && (
-                <p role="alert" className="text-xs text-error-text">
-                  {geoError}
-                </p>
-              )}
-              {/* `loading`은 버튼을 disabled로 만들어 초점을 잃는다. 조회 중에는 모양과 상태만 바꾼다. */}
-              <Button
-                ref={retryRef}
-                variant="secondary"
-                size="sm"
-                className="ml-auto shrink-0"
-                disabled={saving}
-                aria-busy={geoLoading || undefined}
-                aria-disabled={geoLoading || saving || undefined}
-                leadingIcon={geoLoading ? <Loader2 className="animate-spin" /> : undefined}
-                onClick={retryAddress}
-              >
-                다시 조회
-              </Button>
-            </div>
-          )}
-        </div>
+        <PickedAddress
+          label={addressLabel}
+          error={geoError}
+          loading={geoLoading}
+          retrying={retry > 0 && geoLoading}
+          retryDisabled={saving}
+          retryRef={retryRef}
+          onRetry={retryAddress}
+        />
 
         <FormField
           ref={titleRef}
@@ -212,5 +185,65 @@ export function TripManualPoiDialog({
         )}
       </div>
     </Dialog>
+  );
+}
+
+interface PickedAddressProps {
+  label: string | null;
+  error: string | null;
+  loading: boolean;
+  /** 실패한 뒤 다시 조회하는 중. */
+  retrying: boolean;
+  retryDisabled: boolean;
+  retryRef: RefObject<HTMLButtonElement | null>;
+  onRetry: () => void;
+}
+
+/** 고른 지점의 주소. 조회가 실패했으면 "결과 없음"과 다르게 말하고 다시 조회하게 한다. */
+function PickedAddress({
+  label,
+  error,
+  loading,
+  retrying,
+  retryDisabled,
+  retryRef,
+  onRetry,
+}: PickedAddressProps) {
+  const settled = label ?? (error ? '주소를 확인하지 못했습니다' : '주소 결과 없음');
+  return (
+    <div className="space-y-1">
+      <p className={DIALOG_LABEL}>주소</p>
+      <p
+        className="min-h-11 rounded-sm border border-hairline bg-canvas px-3 py-2 text-sm text-body"
+        data-testid="manual-poi-address"
+        aria-busy={loading || undefined}
+        aria-live="polite"
+      >
+        {loading ? '주소 확인 중…' : settled}
+      </p>
+      {(error || retrying) && (
+        <div className="flex items-center justify-between gap-2">
+          {error && (
+            <p role="alert" className="text-xs text-error-text">
+              {error}
+            </p>
+          )}
+          {/* `loading`은 버튼을 disabled로 만들어 초점을 잃는다. 조회 중에는 모양과 상태만 바꾼다. */}
+          <Button
+            ref={retryRef}
+            variant="secondary"
+            size="sm"
+            className="ml-auto shrink-0"
+            disabled={retryDisabled}
+            aria-busy={retrying || undefined}
+            aria-disabled={retrying || retryDisabled || undefined}
+            leadingIcon={retrying ? <Loader2 className="animate-spin" /> : undefined}
+            onClick={onRetry}
+          >
+            다시 조회
+          </Button>
+        </div>
+      )}
+    </div>
   );
 }
