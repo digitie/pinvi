@@ -882,30 +882,31 @@ test.describe('컴팩트 팝업·날씨 — 뒤로 가기', () => {
     await expect(page).toHaveURL(/\/trips$/);
   });
 
-  test('날씨 위치에서는 닫기 단추와 Escape도 요약으로 먼저 돌아간다', async ({ page }) => {
-    await page.setViewportSize({ width: 1440, height: 700 });
-    await enterTrip(page);
-    const row = page.getByRole('button', { name: /벨라스테이춘천/ }).first();
-    const panel = page.getByTestId('place-info-panel');
-    const title = panel.getByTestId('place-info-title');
-    for (const leave of [
-      () => panel.getByTestId('place-info-close').click(),
-      () => page.keyboard.press('Escape'),
-      () => page.goBack(),
-    ]) {
-      await row.click();
+  for (const [name, leave] of [
+    ['닫기 단추', (page: Page) => page.getByTestId('place-info-close').click()],
+    ['Escape', (page: Page) => page.keyboard.press('Escape')],
+    ['뒤로 가기', (page: Page) => page.goBack()],
+  ] as const) {
+    test(`날씨 위치에서는 요약으로 먼저 돌아간다 (${name})`, async ({ page }) => {
+      await page.setViewportSize({ width: 1440, height: 700 });
+      await enterTrip(page);
+      const panel = page.getByTestId('place-info-panel');
+      await page
+        .getByRole('button', { name: /벨라스테이춘천/ })
+        .first()
+        .click();
       await expect(panel).toHaveAttribute('data-docked', 'true');
       await panel.getByTestId('weather-badge').click();
       await expect(panel.getByRole('region', { name: '날씨·예보' })).toBeFocused();
-      await leave();
+      await leave(page);
       await expect(panel.getByTestId('weather-badge')).toBeFocused();
-      await expect(title).toBeInViewport({ ratio: 1 });
-      await leave();
+      await expect(panel.getByTestId('place-info-title')).toBeInViewport({ ratio: 1 });
+      await leave(page);
       await expect(panel).toHaveCount(0);
-    }
-    await page.goBack();
-    await expect(page).toHaveURL(/\/trips$/);
-  });
+      await page.goBack();
+      await expect(page).toHaveURL(/\/trips$/);
+    });
+  }
 
   test('전화를 눌러도 장소 상세는 열려 있다', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
@@ -993,6 +994,22 @@ test.describe('컴팩트 팝업·날씨 — 뒤로 가기', () => {
     await expect(page).toHaveURL(new RegExp(`/trips/${tripId}$`));
     await page.goBack();
     await expect(page).toHaveURL(/\/trips$/);
+  });
+
+  test('상세를 연 채 휴대전화 폭으로 줄이면 상세만 남는다', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await enterTrip(page);
+    await page
+      .getByRole('button', { name: /벨라스테이춘천/ })
+      .first()
+      .click();
+    await expect(page.getByTestId('place-info-panel')).toHaveAttribute('data-docked', 'true');
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(page.getByTestId('trip-detail-panel')).toBeHidden();
+    await expect(page.getByTestId('place-info-panel')).toBeVisible();
+    await page.goBack();
+    await expect(page.getByTestId('place-info-panel')).toHaveCount(0);
+    await expect(page).toHaveURL(new RegExp(`/trips/${tripId}$`));
   });
 
   for (const { name, viewport, hide, show } of [

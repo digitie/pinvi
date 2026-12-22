@@ -49,10 +49,7 @@ export function FeatureDetailModalController({
 
   const category = featureCategory(card);
   const title = card?.name || fallbackTitle || '장소';
-  const weather = useDetailWeather(
-    weatherForAnyKind || card?.kind === 'place' ? featureId : null,
-    card,
-  );
+  const weather = useDetailWeather(featureId, card, weatherForAnyKind);
   const steps = useDetailSteps(featureId);
   const { weatherRef, weatherButtonRef, openWeather, closeWeather } = steps;
   if (featureId == null) return null;
@@ -102,6 +99,7 @@ export function FeatureDetailModalController({
 function useDetailWeather(
   featureId: string | null,
   card: ReturnType<typeof useFeatureDetailCard>['card'],
+  anyKind: boolean,
 ) {
-  return useFeatureWeather(featureId, card?.coord);
+  return useFeatureWeather(anyKind || card?.kind === 'place' ? featureId : null, card?.coord);
 }

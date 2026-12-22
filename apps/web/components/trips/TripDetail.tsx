@@ -564,6 +564,17 @@ function desktopPanelClassName(collapsed: boolean): string {
   }`;
 }
 
+/**
+ * 창을 휴대전화 폭으로 줄이면 나란히 있던 일정과 여행 장소 상세가 겹친다. 그 순간 한쪽을 `leaveOne`으로 닫는다. 편집 중이면
+ * 일정을, 아니면 보던 상세를 남긴다. 지도 장소와 교통의 상세는 일정이 열려 있으면 지도가 닫는다.
+ */
+function useSinglePanelWhenNarrowed(mobile: boolean, detailOpen: boolean, leaveOne: () => void) {
+  const [wasMobile, setWasMobile] = useState(mobile);
+  if (wasMobile === mobile) return;
+  setWasMobile(mobile);
+  if (mobile && detailOpen) leaveOne();
+}
+
 function useTripDetailModel({ tripId }: TripDetailProps) {
   const mobileWebLayout = useMobileWebLayout();
   // 서버 조회 결과와 그 조회의 출발 순번. 화면의 `view`는 그 결과에, 이 조회가 출발한 뒤 POST로 만들어진
@@ -614,6 +625,10 @@ function useTripDetailModel({ tripId }: TripDetailProps) {
   const [addNotice, setAddNotice] = useState<string | null>(null);
   const [savingPoiId, setSavingPoiId] = useState<string | null>(null);
   const [editingPoiId, setEditingPoiId] = useState<string | null>(null);
+  useSinglePanelWhenNarrowed(mobileWebLayout, selectedPoiId != null, () => {
+    if (editingPoiId == null) setMobilePanelOpen(false);
+    else setSelectedPoiId(null);
+  });
   const [manualPoiCoord, setManualPoiCoord] = useState<{ lon: number; lat: number } | null>(null);
   const [tripEditOpen, setTripEditOpen] = useState(false);
   const [conflict, setConflict] = useState<ConflictState | null>(null);
