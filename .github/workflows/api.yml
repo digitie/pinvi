@@ -353,7 +353,7 @@ jobs:
           assert artifact.is_file()
           payload = json.loads(artifact.read_text(encoding="utf-8"))
           assert hashlib.sha256(artifact.read_bytes()).hexdigest() == (
-              "deaa8218226b46fe9a265a56a054595bce7c266d58db03f6c9e21a647f7df72f"
+              "72780038651c3db0ca8692118516824b9ed8d36ce6f21a2d291028dcecfdaaa0"
           )
           assert payload == {
               "capabilities": {
