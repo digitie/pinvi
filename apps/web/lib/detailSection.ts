@@ -44,6 +44,47 @@ export function revealSection(ref: RefObject<HTMLElement | null>): boolean {
   return scroller != null && scroller.scrollHeight - scroller.clientHeight > 1;
 }
 
+const HAND_MOVES = ['wheel', 'touchmove', 'pointerdown', 'keydown'] as const;
+
+/**
+ * 옮겨 온 자리를 지킨다. 상자나 내용의 크기가 바뀔 때마다 다시 맞추고, 사용자가 직접 움직이면 `movedRef`에 적고 그만둔다.
+ * 처음에는 스크롤할 것이 없다가 생기면 `onScrollable`로 알린다.
+ */
+export function followSection(
+  ref: RefObject<HTMLElement | null>,
+  movedRef: RefObject<boolean>,
+  onScrollable: () => void,
+): (() => void) | undefined {
+  const section = ref.current;
+  const scroller = section && scrollerOf(section);
+  if (!section || !scroller || typeof ResizeObserver === 'undefined') return undefined;
+  const onMove = () => {
+    movedRef.current = true;
+  };
+  for (const type of HAND_MOVES) scroller.addEventListener(type, onMove, { passive: true });
+  const size = () => `${scroller.clientHeight}/${scroller.scrollHeight}`;
+  let last = size();
+  const observer = new ResizeObserver(() => {
+    // 관찰을 시작할 때의 첫 알림은 부드러운 이동을 끊지 않게 넘긴다.
+    if (movedRef.current || size() === last) return;
+    last = size();
+    if (scroller.scrollHeight - scroller.clientHeight > 1) onScrollable();
+    scroller.scrollTo({
+      top:
+        scroller.scrollTop +
+        section.getBoundingClientRect().top -
+        scroller.getBoundingClientRect().top,
+      behavior: 'instant',
+    });
+  });
+  observer.observe(scroller);
+  for (const child of scroller.children) observer.observe(child);
+  return () => {
+    observer.disconnect();
+    for (const type of HAND_MOVES) scroller.removeEventListener(type, onMove);
+  };
+}
+
 /** 날씨 닫기 — 상세는 그대로 두고 맨 위 요약으로 돌아가며, 초점은 날씨로 보낸 버튼에 돌려준다. */
 export function leaveSection(
   ref: RefObject<HTMLElement | null>,

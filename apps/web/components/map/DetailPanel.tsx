@@ -137,7 +137,7 @@ export function DetailPanelHeader({
 /** 상세의 내용. 이 안에서만 스크롤한다. */
 export function DetailPanelBody({
   steps,
-  className = '',
+  className,
   testId,
   children,
 }: {
@@ -149,10 +149,11 @@ export function DetailPanelBody({
   return (
     <DetailSheetBody
       onScroll={(event) => steps.onBodyScroll(event.currentTarget.scrollTop)}
-      className={`px-4 pb-4 ${className}`}
+      className="px-4 pb-4"
       data-testid={testId}
     >
-      {children}
+      {/* 내용의 높이가 바뀌는 것을 한곳에서 본다(`followSection`). */}
+      <div className={className}>{children}</div>
     </DetailSheetBody>
   );
 }
