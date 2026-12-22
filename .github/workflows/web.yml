@@ -1,34 +1,8 @@
 name: web
 
 on:
-  pull_request:
-    paths:
-      - 'apps/web/**'
-      - 'packages/**'
-      # 법무 문서 정본(처리방침·이용약관·데이터 출처 고지·문서 목록 README) ↔ 웹 게시본 동기 시험(tests/legalDocsSync.test.ts)
-      - 'docs/legal/**'
-      - 'scripts/m05_activation_attestation.py'
-      - 'scripts/n150-playwright-runner.sh'
-      - 'scripts/verify-v100-live-gate.sh'
-      - 'infra/docker-compose.app.yml'
-      - 'infra/.env.prod.example'
-      - '.env.example'
-      - 'package.json'
-      - 'package-lock.json'
-      - 'tsconfig.base.json'
-      - '.github/workflows/web.yml'
-      - '.github/workflows/common-frontend-policy.yml'
-      - '.npmrc'
-      - '.nvmrc'
-      - '.github/workflows/aggregate-ci.yml'
-      # deps 스테이지가 모든 workspace manifest와 공유 vendor로 설치한다.
-      # 모바일 manifest도 감시한다. 공유 vendor는 위 apps/web/**가 포함한다.
-      - 'apps/mobile/package.json'
-      - '.dockerignore'
-      - 'scripts/validate-image-provenance.sh'
-      - 'scripts/check_web_image_provenance.py'
-      - 'scripts/check-lockfile-integrity.mjs'
-      - 'scripts/tests/test_web_image_provenance.py'
+  # PR에서는 aggregate-ci.yml이 부른다. 아래 push paths가 PR 조건도 겸한다(scripts/ci_scope.py가 읽는다).
+  workflow_call:
   push:
     branches: [main]
     paths:
@@ -50,6 +24,7 @@ on:
       - '.npmrc'
       - '.nvmrc'
       - '.github/workflows/aggregate-ci.yml'
+      - 'scripts/ci_scope.py'
       # deps 스테이지가 모든 workspace manifest와 공유 vendor로 설치한다.
       # 모바일 manifest도 감시한다. 공유 vendor는 위 apps/web/**가 포함한다.
       - 'apps/mobile/package.json'
@@ -244,9 +219,7 @@ jobs:
           docker rm -f web-ci >/dev/null
           exit 1
 
-  # T-323: aggregate-ci.yml이 Web 변경에서 아래 두 shard check(`e2e (mocked)`·`e2e (canvas)`)를 정확히
-  # 그 이름으로 기다린다. shard 이름을 바꾸면 aggregate-ci.yml과
-  # apps/api/tests/unit/test_ci_shard_checks.py도 같이 바꾼다.
+  # aggregate-ci.yml이 이 workflow 전체의 결과를 기다리므로 job이나 shard 이름을 바꿔도 된다.
   #
   # CI 속도(2026-12-17 실측, 성공 41회 중앙값): 한 job에서 세 suite를 순차로 돌면 8.1분이었다
   # (mocked 234초 + canvas 150초 + restore 35초, 설치·chromium 약 45초). 두 shard로 나눠 병렬로 돌리고,

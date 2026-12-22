@@ -7,9 +7,9 @@
 | Workflow                                       | 트리거                                                | 목적                                                                                         | Sprint |
 | ---------------------------------------------- | ----------------------------------------------------- | -------------------------------------------------------------------------------------------- | ------ |
 | [api.yml](./api.yml)                           | `apps/api/**` PR / push                               | ruff + ruff format check + mypy --strict + pytest (unit) + alembic upgrade (PostGIS service) | 4+     |
-| [web.yml](./web.yml)                           | `apps/web/**` / `packages/**` PR / push               | lint (next + ESLint) + tsc --noEmit + next build + Playwright E2E                            | 4+     |
+| [web.yml](./web.yml)                           | aggregate-ci가 호출 / `apps/web/**`·`packages/**` push | lint (next + ESLint) + tsc --noEmit + next build + Playwright E2E                            | 4+     |
 | [etl.yml](./etl.yml)                           | `apps/etl/**` PR / push                               | ruff check + Dagster definitions load test (placeholder, Sprint 5 본격)                      | 5+     |
-| [aggregate-ci.yml](./aggregate-ci.yml)         | 모든 PR                                               | 변경 파일 기준 필요한 path-filtered check를 기다리는 required gate                           | 4+     |
+| [aggregate-ci.yml](./aggregate-ci.yml)         | 모든 PR                                               | 변경 파일에 따라 web·mobile을 부르고 나머지 path-filtered check를 기다리는 required gate      | 4+     |
 | [doc-fragments.yml](./doc-fragments.yml)       | 모든 PR                                               | journal·CHANGELOG 조각 규칙·형식 — common `fragments-check.yml` 재사용 (`docs/tasks-rule.md` §11) | -      |
 | [docker-images.yml](./docker-images.yml)       | tag `v*` push / 수동 실행                             | API/Web `linux/amd64,linux/arm64` image를 GHCR에 push (T-108)                                | 6+     |
 | [codex-pr-review.yml](./codex-pr-review.yml)   | PR opened / ready_for_review / reopened / synchronize | 외부 API key 없이 MCP 기반 review 필요 알림 + head SHA 마커 댓글                             | 4+     |
@@ -58,7 +58,8 @@ T-065 이후 required status check는 **`Aggregate CI gate` 하나만** 활성�
 
 - 모든 PR: `doc-fragments` (path filter 없음 — journal·CHANGELOG 조각 규칙)
 - API 변경: `lint-typecheck-test`
-- Web/packages 변경: `lint-typecheck-build` + `e2e`
+- Web·모바일 변경: `web.yml`·`mobile.yml`의 모든 job. `aggregate-ci.yml`이 직접 부르므로 이름으로 기다리지
+  않는다. 돌릴지는 `scripts/ci_scope.py`가 각 workflow의 `on.push.paths`로 정한다.
 - ETL 변경: `sanity`
 - docs-only / 설정-only 변경: `Aggregate CI gate` 자체만 통과
 

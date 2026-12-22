@@ -64,10 +64,9 @@ def test_integration_split_uses_committed_durations() -> None:
         assert isinstance(seconds, int | float) and seconds >= 0, node_id
 
 
-def test_web_e2e_shards_match_gate() -> None:
+def test_every_web_playwright_step_belongs_to_one_shard() -> None:
     suites = _jobs("web.yml")["e2e"]["strategy"]["matrix"]["suite"]
 
-    assert _gate_checks("e2e") == {f"e2e ({suite})" for suite in suites}
     steps = _jobs("web.yml")["e2e"]["steps"]
     # 모든 Playwright 실행 step은 정확히 한 shard에 속해야 한다(빠지거나 두 번 돌지 않게).
     runners = [

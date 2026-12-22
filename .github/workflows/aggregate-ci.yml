@@ -1,8 +1,8 @@
 name: Aggregate CI
 
 on:
+  # draft에서도 끝까지 판정한다. ready로 바꿀 때 다시 돌 필요가 없어 ready_for_review는 받지 않는다.
   pull_request:
-    types: [opened, synchronize, reopened, ready_for_review]
 
 permissions:
   checks: read
@@ -14,9 +14,36 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      web: ${{ steps.scope.outputs.web }}
+      mobile: ${{ steps.scope.outputs.mobile }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # merge commit과 그 부모(base)가 있어야 PR이 바꾼 파일을 안다.
+          fetch-depth: 2
+          persist-credentials: false
+      - id: scope
+        run: python3 scripts/ci_scope.py web mobile
+
+  web:
+    needs: changes
+    if: needs.changes.outputs.web == 'true'
+    uses: ./.github/workflows/web.yml
+
+  mobile:
+    needs: changes
+    if: needs.changes.outputs.mobile == 'true'
+    uses: ./.github/workflows/mobile.yml
+
   aggregate:
     name: Aggregate CI gate
-    if: github.event.pull_request.draft == false
+    needs: [changes, web, mobile]
+    # 앞의 job이 실패·취소돼도 판정한다. 건너뛰면 필수 검사가 통과로 보인다.
+    if: always()
     runs-on: ubuntu-latest
     # T-348: 이 게이트는 required check가 끝나길 기다리기만 하므로, 아래 script의 내부
     # deadline(폴링 루프 자체가 포기하는 시점)과 이 job-level timeout-minutes(GitHub
@@ -28,6 +55,19 @@ jobs:
     timeout-minutes: 45
 
     steps:
+      # 성공만 통과시킨다. 건너뜀은 changes가 필요 없다고 했을 때만 인정한다.
+      - name: Require web and mobile
+        env:
+          CHANGES: ${{ needs.changes.result }}
+          WEB: ${{ needs.changes.outputs.web }}/${{ needs.web.result }}
+          MOBILE: ${{ needs.changes.outputs.mobile }}/${{ needs.mobile.result }}
+        run: |
+          echo "changes=$CHANGES web=$WEB mobile=$MOBILE"
+          test "$CHANGES" = success
+          for result in "$WEB" "$MOBILE"; do
+            case "$result" in true/success | false/skipped) ;; *) exit 1 ;; esac
+          done
+
       - name: Wait for required path checks
         uses: actions/github-script@v7
         with:
@@ -118,69 +158,6 @@ jobs:
               requiredChecks.push("integration-test (2)");
               requiredChecks.push("integration-test (3)");
               requiredChecks.push("integration-test (4)");
-            }
-            if (hasAny([
-              startsWith("apps/web/"),
-              startsWith("packages/"),
-              // 법무 문서 정본 ↔ 웹 게시본 동기 시험(web.yml `docs/legal/**`와 같은 집합)
-              startsWith("docs/legal/"),
-              equals("scripts/m05_activation_attestation.py"),
-              equals("scripts/n150-playwright-runner.sh"),
-              equals("scripts/verify-v100-live-gate.sh"),
-              equals("scripts/check_web_image_provenance.py"),
-              equals("scripts/validate-image-provenance.sh"),
-              equals("scripts/tests/test_web_image_provenance.py"),
-              equals("infra/docker-compose.app.yml"),
-              equals("infra/.env.prod.example"),
-              equals(".env.example"),
-              equals("package.json"),
-              equals("package-lock.json"),
-              equals("scripts/check-lockfile-integrity.mjs"),
-              equals(".npmrc"),
-              equals(".nvmrc"),
-              equals(".github/workflows/common-frontend-policy.yml"),
-              equals("tsconfig.base.json"),
-              equals(".github/workflows/web.yml"),
-              // 이미지 deps 스테이지의 입력. web.yml의 paths와 같은 집합이어야
-              // 한다 — 갈라지면 이미지 입력이 바뀌어도 게이트가 서지 않는다.
-              equals("apps/mobile/package.json"),
-              equals(".dockerignore"),
-              equals(".github/workflows/aggregate-ci.yml"),
-            ])) {
-              requiredChecks.push("frontend-static");
-              requiredChecks.push("lint-typecheck-build");
-              // `lint-typecheck-build`는 전체 체크아웃 트리를 검증하고 이미지는
-              // 다른 트리를 만든다. 이걸 기다리지 않으면 이미지가 서지 않는 main이
-              // merge되고, 그 사실이 1~2시간짜리 pinned rebuild에서야 드러난다.
-              requiredChecks.push("docker-image");
-              // Web Playwright는 lint/build와 별개 job이다. Aggregate gate가 유일한
-              // required check이므로 여기서 기다리지 않으면 E2E 실패가 merge를 막지 못한다(T-323).
-              // web.yml `e2e` matrix(`suite: [mocked, canvas]`)가 만드는 두 check 이름이다 —
-              // shard를 바꾸면 여기도 같이 바꾼다(apps/api/tests/unit/test_ci_shard_checks.py가 묶는다).
-              requiredChecks.push("e2e (mocked)");
-              requiredChecks.push("e2e (canvas)");
-            }
-            if (hasAny([
-              startsWith("apps/mobile/"),
-              startsWith("apps/web/vendor/"),
-              equals("scripts/check-mobile-styling.mjs"),
-              equals("scripts/mobile-web-smoke.mjs"),
-              equals("scripts/serve-mobile-export.py"),
-              startsWith("packages/"),
-              equals("package.json"),
-              equals("package-lock.json"),
-              equals("scripts/check-lockfile-integrity.mjs"),
-              equals(".npmrc"),
-              equals(".nvmrc"),
-              equals(".github/workflows/common-frontend-policy.yml"),
-              equals("tsconfig.base.json"),
-              equals(".github/workflows/mobile.yml"),
-            ])) {
-              requiredChecks.push("mobile-typecheck");
-              requiredChecks.push("mobile-lint");
-              requiredChecks.push("mobile-export");
-              requiredChecks.push("mobile-wasm-macos");
-              requiredChecks.push("mobile-doctor");
             }
             if (hasAny([
               // etl.yml의 `on.pull_request.paths`를 전부 덮어야 한다 — 덮지 않은 경로만

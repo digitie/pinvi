@@ -7,7 +7,8 @@
   CI가 아니라 **71분짜리 pinned rebuild**에서야 드러났다 — CI는 전체 체크아웃 트리를
   검증하고 이미지는 다른 트리를 만들기 때문이다.
 - 그걸 고치면서 세 목록(`web.yml` PR paths · `web.yml` push paths ·
-  `aggregate-ci.yml` 조건)이 또 하나의 손 유지 목록이 됐다.
+  `aggregate-ci.yml` 조건)이 또 하나의 손 유지 목록이 됐다. web·mobile은 2026-12-23에 push paths
+  하나로 합쳤다(`scripts/ci_scope.py`, 시험은 `test_ci_scope.py`).
 
 이 파일은 그 두 형태를 각각 막는다.
 
@@ -178,7 +179,8 @@ def test_image_build_inputs_are_covered_by_a_ci_trigger() -> None:
         assert len(inputs) >= 2, (
             f"{dockerfile}에서 COPY 입력을 {len(inputs)}개만 찾았다 — 파서가 깨졌다"
         )
-        triggers = _triggers(workflow)["pull_request"]
+        # web은 push paths가 PR 조건도 겸한다(scripts/ci_scope.py).
+        triggers = _triggers(workflow)["push"]
         for source in sorted(inputs):
             if any(_covers(pattern, source) for pattern in triggers):
                 continue
