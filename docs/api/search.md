@@ -67,7 +67,7 @@ GET /search?q=<검색어>&limit=<n>&lat=<위도>&lon=<경도>
   `/v2/search`)는 **1회·3초**만 기다린다 — 짧은 검색어에서 geo가 504(DB statement timeout)를 내면
   재시도해도 같으므로 `addresses`를 degrade로 둔다(2026-11-02 prod e2e: "하회"가 5초×3회로 16초).
   geo가 429(동시 조회 제한)로 거절해도 degrade다. 결과가 하나도 없고 `degraded_sources`에 `features`나 `addresses`가 있으면 웹은 "검색 결과가 없습니다" 대신
-  "잠시 뒤 다시"를 안내한다.
+  결과를 확인하지 못했다고 안내한다. geo 키가 없을 때도 실리므로 다시 하면 된다고 하지는 않는다.
 - **address 후보 매핑**: geo v2 후보 `{match_kind, address: {full}, point: {lon, lat}}`에서
   `name`=`address.full`, `match_kind=road`면 `road_address`, 그 밖이면 `address`, 좌표는 `point`.
   `address.full`이 없는 후보(`sppn` 등)는 버린다.

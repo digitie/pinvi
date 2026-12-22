@@ -42,6 +42,7 @@ export function TripManualPoiDialog({
   const [addressLabel, setAddressLabel] = useState<string | null>(null);
   const [geoLoading, setGeoLoading] = useState(true);
   const [geoError, setGeoError] = useState<string | null>(null);
+  const [retry, setRetry] = useState(0);
   const [titleError, setTitleError] = useState<string | null>(null);
 
   // 렌더 중 prop 변화에 맞춰 state 조정 패턴 — 좌표가 바뀔 때만 이전 조회 결과를 리셋한다.
@@ -53,7 +54,16 @@ export function TripManualPoiDialog({
     setAddressLabel(null);
     setGeoError(null);
     setGeoLoading(true);
+    setRetry(0);
   }
+
+  const retryAddress = () => {
+    setGeoError(null);
+    setGeoLoading(true);
+    setRetry((count) => count + 1);
+    // 다시 조회 버튼이 사라지므로 초점을 이름 칸으로 옮긴다.
+    titleRef.current?.focus();
+  };
 
   useEffect(() => {
     const controller = new AbortController();
@@ -85,7 +95,7 @@ export function TripManualPoiDialog({
       active = false;
       controller.abort();
     };
-  }, [coord.lat, coord.lon]);
+  }, [coord.lat, coord.lon, retry]);
 
   const submit = async () => {
     const trimmed = title.trim();
@@ -146,9 +156,20 @@ export function TripManualPoiDialog({
             data-testid="manual-poi-address"
             aria-busy={geoLoading || undefined}
           >
-            {geoLoading ? '주소 확인 중…' : (addressLabel ?? '주소 결과 없음')}
+            {geoLoading
+              ? '주소 확인 중…'
+              : (addressLabel ?? (geoError ? '주소를 확인하지 못했습니다' : '주소 결과 없음'))}
           </p>
-          {geoError && <p className="text-xs text-error-text">{geoError}</p>}
+          {geoError && (
+            <div className="flex items-center justify-between gap-2">
+              <p role="alert" className="text-xs text-error-text">
+                {geoError}
+              </p>
+              <Button variant="secondary" size="sm" className="shrink-0" onClick={retryAddress}>
+                다시 조회
+              </Button>
+            </div>
+          )}
         </div>
 
         <FormField

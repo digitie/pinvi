@@ -61,8 +61,8 @@ describe('MapSearchBox', () => {
     [[], '검색 결과가 없습니다.'],
     // 키가 없는 kakao·naver는 늘 실린다.
     [['kakao', 'naver'], '검색 결과가 없습니다.'],
-    [['addresses'], '지금 검색이 원활하지 않습니다. 잠시 뒤 다시 시도해 주세요.'],
-    [['features', 'kakao'], '지금 검색이 원활하지 않습니다. 잠시 뒤 다시 시도해 주세요.'],
+    [['addresses'], '일부 검색이 응답하지 않아 결과를 확인하지 못했습니다.'],
+    [['features', 'kakao'], '일부 검색이 응답하지 않아 결과를 확인하지 못했습니다.'],
   ])('결과가 없을 때 답하지 못한 출처 %j에 맞게 안내한다', async (degraded_sources, message) => {
     searchPlaces.mockResolvedValue({ results: [], degraded_sources });
     render(<MapSearchBox onSelect={vi.fn()} />);

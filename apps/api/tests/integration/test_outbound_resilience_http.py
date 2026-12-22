@@ -179,6 +179,45 @@ async def test_public_unavailable_contract_hides_internal_resilience_code(
     assert response.headers["x-request-id"]
     assert "fixture-private" not in response.text
     assert upstream_code not in response.text
-    if upstream_code == "UPSTREAM_BUSY":
+    if provider == "geo" and upstream_code != "CIRCUIT_OPEN":
         assert response.headers["retry-after"] == "1"
         assert "잠시 뒤 다시" in payload["error"]["message"]
+
+
+@pytest.mark.parametrize(
+    ("retry_after", "sent", "public_retry_after"), [(None, 2, "1"), ("30", 1, "30")]
+)
+async def test_geo_429_becomes_a_public_503_with_retry_after(
+    client, verified_user, auth_cookies, retry_after, sent, public_retry_after
+) -> None:
+    """geo의 429 응답부터 공개 응답까지 실제 client로 잇는다."""
+    from app.clients.kor_travel_geo import get_kor_travel_geo_client
+    from app.main import app
+
+    requests: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        requests.append(request.url.path)
+        headers = {} if retry_after is None else {"Retry-After": retry_after}
+        return httpx.Response(429, headers=headers, json={"error": {"code": "E0200"}})
+
+    geo = KorTravelGeoClient(
+        httpx.AsyncClient(base_url="http://geo.test", transport=httpx.MockTransport(handler)),
+        api_key="fixture-private",
+        backoff_base_seconds=0.0,
+    )
+    app.dependency_overrides[get_kor_travel_geo_client] = lambda: geo
+    try:
+        response = await client.get(
+            "/geo/geocode?query=fixture", cookies=auth_cookies(verified_user[0])
+        )
+    finally:
+        app.dependency_overrides.pop(get_kor_travel_geo_client, None)
+        await geo.aclose()
+    assert requests == ["/v2/geocode"] * sent
+    assert response.status_code == 503
+    assert response.headers["retry-after"] == public_retry_after
+    error = response.json()["error"]
+    assert error["code"] == "GEOCODING_SERVICE_UNAVAILABLE"
+    assert "잠시 뒤 다시" in error["message"]
+    assert "E0200" not in response.text

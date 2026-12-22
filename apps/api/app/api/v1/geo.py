@@ -6,6 +6,7 @@
 
 from __future__ import annotations
 
+import math
 import uuid
 from decimal import Decimal
 from typing import Annotated, Any, NoReturn
@@ -51,14 +52,15 @@ def _candidate_list(payload: dict[str, Any]) -> GeoCandidateList:
 
 def _raise_geo_http(exc: KorTravelGeoUnavailable | KorTravelGeoBadRequest) -> NoReturn:
     if isinstance(exc, KorTravelGeoUnavailable):
-        if exc.code == GEO_BUSY_CODE:
+        # geo가 붐비거나(429) PinVi의 동시 호출 자리가 찼다. 둘 다 잠시 뒤면 풀린다.
+        if exc.code in {GEO_BUSY_CODE, "BULKHEAD_FULL"}:
             raise HTTPException(
                 status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
                 detail={
                     "code": "GEOCODING_SERVICE_UNAVAILABLE",
                     "message": "주소 조회가 몰리고 있습니다. 잠시 뒤 다시 시도해 주세요.",
                 },
-                headers={"Retry-After": "1"},
+                headers={"Retry-After": str(max(1, math.ceil(exc.retry_after_seconds or 0)))},
             ) from exc
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,

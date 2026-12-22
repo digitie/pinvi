@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
+import asyncio
 import json as _json
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 
 import httpx
 import pytest
@@ -152,43 +153,112 @@ def _busy(retry_after: str | None = "1") -> httpx.Response:
     return httpx.Response(429, headers=headers, json={"error": {"code": "E0200"}})
 
 
-async def test_429_is_retried_after_a_short_wait(slept: list[float]) -> None:
-    answers = [_busy(), httpx.Response(200, json={"status": "OK", "candidates": []})]
-    client = _client(lambda _request: answers.pop(0))
+@pytest.mark.parametrize(
+    ("retry_after", "waited"),
+    # 없거나 0이거나 읽을 수 없으면 기본 간격만큼 기다린다. 바로 다시 보내지 않는다.
+    [("1", 1.0), ("0", 0.2), (None, 0.2), ("soon", 0.2)],
+)
+async def test_429_is_retried_once_after_a_short_wait(
+    slept: list[float], retry_after: str | None, waited: float
+) -> None:
+    answers = [_busy(retry_after), httpx.Response(200, json={"status": "OK", "candidates": []})]
+    client = _client(lambda _request: answers.pop(0), backoff_base_seconds=0.2)
     assert (await client.geocode(query="서울시청"))["status"] == "OK"
-    assert slept == [1.0]
+    assert slept == [waited]
     await client.aclose()
 
 
-@pytest.mark.parametrize(
-    ("retry_after", "waited"),
-    [("1", 1.0), ("30", 1.0), ("0", 0.0), (None, 0.0), ("Wed, 23 Dec 2026 00:00:00 GMT", 0.0)],
-)
-async def test_429_ends_as_busy_not_bad_request(
-    slept: list[float], retry_after: str | None, waited: float
-) -> None:
+async def test_429_twice_ends_as_busy_within_a_second(slept: list[float]) -> None:
     sent = {"n": 0}
 
     def handler(_request: httpx.Request) -> httpx.Response:
         sent["n"] += 1
-        return _busy(retry_after)
+        return _busy()
 
-    client = _client(handler)
+    # 운영 기본값(3회)이어도 429는 한 번만 다시 보낸다.
+    client = _client(handler, max_attempts=3, backoff_base_seconds=0.2)
     with pytest.raises(KorTravelGeoUnavailable) as exc:
         await client.geocode(query="서울시청")
     assert exc.value.code == GEO_BUSY_CODE
+    assert exc.value.retry_after_seconds == 1.0
     assert sent["n"] == 2
-    assert slept == [waited]
+    assert sum(slept) <= 1.0
 
     # 자동완성처럼 한 번만 보내는 호출은 기다리지 않는다.
+    slept.clear()
     with pytest.raises(KorTravelGeoUnavailable):
         await client.search(query="서울", max_attempts=1)
     assert sent["n"] == 3
-    assert slept == [waited]
+    assert slept == []
     await client.aclose()
 
 
-async def test_429_does_not_open_the_circuit(slept: list[float]) -> None:
+@pytest.mark.parametrize(
+    ("retry_after", "answered_in"),
+    [("30", 0.0), ("1", 3.0)],
+    ids=["geo가 오래 기다리라고 함", "429가 늦게 옴"],
+)
+async def test_429_is_not_retried_when_it_would_take_too_long(
+    slept: list[float], retry_after: str, answered_in: float
+) -> None:
+    now = [0.0]
+    sent = {"n": 0}
+
+    def handler(_request: httpx.Request) -> httpx.Response:
+        sent["n"] += 1
+        now[0] += answered_in
+        return _busy(retry_after)
+
+    client = _client(handler, max_attempts=3, clock=lambda: now[0])
+    with pytest.raises(KorTravelGeoUnavailable) as exc:
+        await client.geocode(query="서울시청")
+    assert exc.value.code == GEO_BUSY_CODE
+    assert exc.value.retry_after_seconds == float(retry_after)
+    assert sent["n"] == 1
+    assert slept == []
+    await client.aclose()
+
+
+async def test_429_uses_only_the_attempts_that_are_left(slept: list[float]) -> None:
+    answers = [httpx.Response(503), _busy()]
+    client = _client(lambda _request: answers.pop(0), max_attempts=2)
+    with pytest.raises(KorTravelGeoUnavailable) as exc:
+        await client.geocode(query="서울시청")
+    assert exc.value.code == GEO_BUSY_CODE
+    assert answers == []
+    assert slept == [0.0]  # 503 뒤의 기존 재시도만 기다렸다.
+    await client.aclose()
+
+
+async def test_waiting_after_429_does_not_hold_a_slot(monkeypatch: pytest.MonkeyPatch) -> None:
+    """8명이 429 뒤에 기다리는 동안 다른 사람의 조회는 그대로 된다."""
+    waiting = 0
+    all_waiting = asyncio.Event()
+    resume = asyncio.Event()
+
+    async def sleep(_seconds: float) -> None:
+        nonlocal waiting
+        waiting += 1
+        if waiting == 8:
+            all_waiting.set()
+        await resume.wait()
+
+    monkeypatch.setattr("app.clients.kor_travel_geo.asyncio.sleep", sleep)
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        busy = request.url.path == "/v2/geocode" and not resume.is_set()
+        return _busy() if busy else httpx.Response(200, json={"status": "OK"})
+
+    client = _client(handler, max_concurrent_requests=8)
+    calls = [asyncio.create_task(client.geocode(query=f"주소 {n}")) for n in range(8)]
+    await asyncio.wait_for(all_waiting.wait(), 5)
+    assert (await client.reverse(lon=127.0, lat=37.5))["status"] == "OK"
+    resume.set()
+    assert [answer["status"] for answer in await asyncio.gather(*calls)] == ["OK"] * 8
+    await client.aclose()
+
+
+async def test_429_does_not_open_the_circuit() -> None:
     busy = {"on": True}
 
     def handler(_request: httpx.Request) -> httpx.Response:
@@ -200,6 +270,47 @@ async def test_429_does_not_open_the_circuit(slept: list[float]) -> None:
             await client.geocode(query="서울시청")
         assert exc.value.code == GEO_BUSY_CODE
     busy["on"] = False
+    assert (await client.reverse(lon=127.0, lat=37.5))["status"] == "OK"
+    await client.aclose()
+
+
+async def _open_circuit(call: Callable[[], Awaitable[object]]) -> None:
+    for _ in range(20):
+        with pytest.raises(KorTravelGeoUnavailable) as exc:
+            await call()
+        if exc.value.code == "CIRCUIT_OPEN":
+            return
+    raise AssertionError("회로가 열리지 않았다")
+
+
+async def test_429_on_the_trial_call_closes_the_circuit() -> None:
+    now = [0.0]
+    answer = {"response": httpx.Response(503)}
+    client = _client(lambda _request: answer["response"], max_attempts=1, clock=lambda: now[0])
+    await _open_circuit(lambda: client.geocode(query="서울시청"))
+
+    now[0] += 3600
+    answer["response"] = _busy()
+    with pytest.raises(KorTravelGeoUnavailable) as exc:
+        await client.geocode(query="서울시청")
+    assert exc.value.code == GEO_BUSY_CODE
+    # geo가 답했으므로 회로가 닫혀, 다음 조회를 바로 보낸다.
+    answer["response"] = httpx.Response(200, json={"status": "OK"})
+    assert (await client.geocode(query="서울시청"))["status"] == "OK"
+    await client.aclose()
+
+
+async def test_background_timeouts_do_not_block_screen_lookups() -> None:
+    timing_out = {"on": True}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if timing_out["on"]:
+            raise httpx.ReadTimeout("slow", request=request)
+        return httpx.Response(200, json={"status": "OK"})
+
+    client = _client(handler, max_attempts=1)
+    await _open_circuit(lambda: client.reverse(lon=127.0, lat=37.5, background=True))
+    timing_out["on"] = False
     assert (await client.reverse(lon=127.0, lat=37.5))["status"] == "OK"
     await client.aclose()
 

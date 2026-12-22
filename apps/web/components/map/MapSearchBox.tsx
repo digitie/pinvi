@@ -145,11 +145,11 @@ export function MapSearchBox({
       if (controller.signal.aborted || searchAbort.current !== controller) return;
       setResults(res.results);
       if (res.results.length === 0) {
-        // 장소나 주소 조회가 답하지 못했으면 "없음"이라고 말할 수 없다. kakao·naver는 키가 없을 때도
-        // 여기에 실리므로 보지 않는다.
+        // 장소나 주소 조회가 답하지 못했으면 "없음"이라고 말할 수 없다. 붐빌 때만이 아니라 조회 설정이
+        // 없을 때도 실리므로 다시 하면 된다고 하지 않는다. kakao·naver는 키가 없으면 늘 실려 보지 않는다.
         setError(
           res.degraded_sources.some((source) => source === 'features' || source === 'addresses')
-            ? '지금 검색이 원활하지 않습니다. 잠시 뒤 다시 시도해 주세요.'
+            ? '일부 검색이 응답하지 않아 결과를 확인하지 못했습니다.'
             : '검색 결과가 없습니다.',
         );
       }
