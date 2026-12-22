@@ -516,9 +516,7 @@ class KorTravelTransportClient:
         )
         routes = body.get("routes")
         stored = isinstance(routes, Mapping) and routes.get("status") == "stored"
-        self._cache.put(
-            key, body, ttl_seconds=STATION_DETAIL_CACHE_TTL_SECONDS if stored else None
-        )
+        self._cache.put(key, body, ttl_seconds=STATION_DETAIL_CACHE_TTL_SECONDS if stored else None)
         return body
 
 
