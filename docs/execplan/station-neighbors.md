@@ -39,17 +39,18 @@ transport가 적은 확인된 구간은 약 977개다. 운영 DB의 활성 역 �
 - `교대(법원.검찰청)`처럼 괄호가 있으면 띠에는 `교대`만, 화면 낭독기에는 전체 이름을 준다.
 - 한 역에 `routes`가 둘 이상이면 이웃을 아는 것마다 한 줄씩 그리고 `route_name`을 붙인다.
 - `stale`(14일 초과)이어도 그대로 보인다. 역 순서는 거의 바뀌지 않는다.
-- 불러오는 동안 한 줄 높이를 비워 두지 않는다. 방향 카드와 같은 때에 그려 카드가 밀리지 않게 한다. 띠가 늦으면 카드를 먼저 그리고 띠는
-  시간표를 다음에 새로 고칠 때(1분) 넣는다.
+- 불러오는 동안 한 줄 높이를 비워 두지 않는다. 방향 카드와 같은 때에 그려 카드가 밀리지 않게 한다. 시간표가 먼저 오면 0.5초까지
+  기다린다. 그보다 늦으면 카드를 먼저 그리고 띠는 시간표를 다음에 새로 고칠 때(1분) 넣는다.
 
 ## 서버와 client
 
 - `GET /transport/rail-stations/detail?identity_key=`를 더한다. 키 검사와 일반철도 거르기는 `/rail-stations/timetable`의 것을 함께 쓴다.
 - 시간표와 합치지 않는다. 시간표는 1분마다 다시 부르고 역 순서는 일주일에 한 번 바뀐다. 한쪽 실패가 다른 쪽을 지우지도 않는다.
-- 응답은 화면이 쓰는 것만 낸다: `identity_key`, `status`, `stale`, `collected_at`, `source_name`,
+- 응답은 화면이 쓰는 것만 낸다: `identity_key`, `station_name`, `status`, `stale`, `collected_at`, `source_name`,
   `routes[]`(`route_code`, `route_name`, `previous`, `next`). 이웃은 `status`, `station_name`, `identity_key`다.
 - 404는 `RAIL_STATION_DETAIL_UNAVAILABLE`, reason은 `station_not_found`·`detail_unsupported`. 503은 시간표와 같다.
-- client는 `rail` lane을 함께 쓰고 성공 응답을 1시간 캐시한다. 단, `status`가 `stored`가 아니면 5분만 둔다. 첫 수집 뒤 바로 보이게 하려는 것이다.
+- client는 시간표와 다른 lane(`rail_detail`)을 쓴다. 역 상세가 느리거나 실패해도 시간표의 자리와 회로에 영향이 없다. 성공 응답은
+  1시간 캐시한다. 단, `status`가 `stored`가 아니면 5분만 둔다. 첫 수집 뒤 바로 보이게 하려는 것이다.
 - 웹은 상세를 열 때 노선마다 한 번만 부른다.
 - 새 설정은 없다. 카드의 `station_timetable_available`과 노선의 `timetable_supported`를 그대로 쓴다.
 - code 없는 404는 인증 실패 경보로 이어진다. PinVi 배포 전에 운영 transport에 이 경로가 있는지 확인한다.

@@ -300,6 +300,23 @@ client는 키의 `.`도 `%2E`로 인코딩한다. 일반철도·KTX 키는 trans
 `status`는 `stored`·`not_collected`·`unlinked`·`day_unresolved`(시간표가 없어도 200). 시각은 `HH:MM`(서버가 원문 `HHMMSS`를 맞춘다).
 오류: 404 `RAIL_STATION_TIMETABLE_UNAVAILABLE`(`station_not_found`·`timetable_unsupported`), 503(`query_timeout`·`busy`·…).
 
+### `GET /transport/rail-stations/detail?identity_key=`
+
+노선 하나의 앞뒤 역. 키 규칙은 시간표와 같다.
+
+```jsonc
+{ "data": { "identity_key": "서울교통공사|2호선|222|강남", "station_name": "강남", "status": "stored", "stale": false,
+  "collected_at": "…", "source_name": "KRIC",
+  "routes": [ { "route_code": "2", "route_name": "2호선",
+                "previous": { "status": "known", "station_name": "교대(법원.검찰청)", "identity_key": "…" },
+                "next": { "status": "unverified", "station_name": null, "identity_key": null } } ] } }
+```
+
+`previous`·`next`는 노선 자료의 순번이 하나 작은 역과 큰 역이다. 상행·하행을 뜻하지 않는다. 이웃 `status`는 `known`·`list_end`·
+`branched`·`sequence_gap`·`unverified`이고 `known`만 이름이 있다. `list_end`는 순환선의 이음매일 수도 있어 종점으로 쓰지 않는다.
+응답 `status`는 `stored`·`not_collected`·`no_data`·`not_listed`·`unlinked`(`stored`가 아니면 `routes`가 비고 200).
+오류: 404 `RAIL_STATION_DETAIL_UNAVAILABLE`(`station_not_found`·`detail_unsupported`), 503은 시간표와 같다.
+
 ## 주차장·전기차 충전소·졸음쉼터 검색
 
 로그인한 사용자가 `GET /transport/mobility/{dataset}` 또는 `transportApi(client).mobility(dataset, {q, limit, offset}, {signal})`로 조회한다. 서버가 교통 서비스의 같은 이름의 export를 읽는다. 설정이 없으면 404 `TRANSPORT_EXPORT_DISABLED`, 수집본이 없거나 계약이 어긋나면 503 `TRANSPORT_EXPORT_UNAVAILABLE`이다.

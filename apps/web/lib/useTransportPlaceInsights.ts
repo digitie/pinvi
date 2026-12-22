@@ -7,6 +7,7 @@ import { transportApi } from '@pinvi/api-client';
 import type {
   AirportFlightsResponse,
   AirportParkingResponse,
+  RailStationDetailResponse,
   RailStationTimetableResponse,
   TransportDetailResponse,
 } from '@pinvi/schemas';
@@ -113,4 +114,41 @@ export function useStationTimetable(identityKey: string | null, epoch: number) {
     epoch,
     (signal) => api.railStationTimetable(identityKey ?? '', { signal }),
   );
+}
+
+/** 시간표가 먼저 왔을 때 앞뒤 역을 기다리는 시간. 둘을 함께 그려 방향 카드가 밀리지 않게 한다. */
+export const NEIGHBORS_WAIT_MS = 500;
+
+/**
+ * 지하철역 노선 하나의 시간표와 앞뒤 역. 앞뒤 역은 노선을 고를 때 한 번만 부르고, 실패하면 조용히 비운다(시간표는
+ * 그대로다). 시간표보다 `NEIGHBORS_WAIT_MS` 넘게 늦으면 카드를 먼저 보이고, 앞뒤 역은 시간표를 다음에 새로 고칠 때 넣는다.
+ */
+export function useStationLine(identityKey: string | null, epoch: number) {
+  const api = transportApi(apiClient);
+  const timetable = useStationTimetable(identityKey, epoch);
+  const [detail] = useRemote<RailStationDetailResponse>(
+    identityKey === null ? null : `station-detail:${identityKey}`,
+    (signal) => api.railStationDetail(identityKey ?? '', { signal }),
+  );
+  /** 앞뒤 역 없이 먼저 그린 시간표. */
+  const [shownFirst, setShownFirst] = useState<{ key: string; fetchedAt: number }>();
+  const { fetchedAt } = timetable;
+  const gaveUp = shownFirst !== undefined && shownFirst.key === identityKey;
+  const waiting = fetchedAt !== null && detail === undefined && !gaveUp;
+  useEffect(() => {
+    if (!waiting || identityKey === null || fetchedAt === null) return;
+    const timer = setTimeout(
+      () => setShownFirst({ key: identityKey, fetchedAt }),
+      NEIGHBORS_WAIT_MS,
+    );
+    return () => clearTimeout(timer);
+  }, [waiting, identityKey, fetchedAt]);
+  const late = gaveUp && shownFirst.fetchedAt === fetchedAt;
+  return {
+    ...timetable,
+    state: waiting ? undefined : timetable.state,
+    neighbors: detail?.state === 'ok' && !late ? detail.data : null,
+    /** 노선을 바꿀 때 부른다 — 같은 노선으로 돌아와도 다시 함께 그린다. */
+    resetWait: () => setShownFirst(undefined),
+  };
 }

@@ -8,8 +8,8 @@
   `TRANSPORT_UNAVAILABLE`/`TRANSPORT_DISABLED`를 그대로 낸다.
 - `PINVI_KOR_TRAVEL_MAP_TRANSPORT_ENABLED`가 꺼져 있으면(기본) Transport를 부르지 않는다.
 - 예외(ADR-086): 주유소 상세의 가격 등급·지역 비교·30일 이력(`/fuel-stations/opinet/{station_id}/…`), 공항 상세의
-  오늘 출도착·주차(`/airports/iata/{iata}/…`), 지하철역 시간표(`/rail-stations/timetable`)는 kor-travel-transport
-  service export를 서버가 직접 부른다. 설정이 없으면 404 `TRANSPORT_EXPORT_DISABLED`.
+  오늘 출도착·주차(`/airports/iata/{iata}/…`), 지하철역 시간표와 앞뒤 역(`/rail-stations/timetable`·`/detail`)은
+  kor-travel-transport service export를 서버가 직접 부른다. 설정이 없으면 404 `TRANSPORT_EXPORT_DISABLED`.
 """
 
 from __future__ import annotations
@@ -58,6 +58,9 @@ from app.schemas.transport import (
     FuelStationPriceTrendResponse,
     FuelStationSummary,
     RailDestinationGroup,
+    RailStationDetailResponse,
+    RailStationNeighbor,
+    RailStationRoute,
     RailStationTimetableResponse,
     TransportDetailResponse,
     TransportLayer,
@@ -591,6 +594,9 @@ _AIRPORT_DISABLED_MESSAGE = "공항 상세 정보 기능이 꺼져 있습니다.
 _AIRPORT_UNAVAILABLE_MESSAGE = "공항 정보를 일시적으로 불러올 수 없습니다."
 _TIMETABLE_DISABLED_MESSAGE = "역 시간표 기능이 꺼져 있습니다."
 _TIMETABLE_UNAVAILABLE_MESSAGE = "역 시간표를 일시적으로 불러올 수 없습니다."
+_STATION_DETAIL_DISABLED_MESSAGE = "역 상세 기능이 꺼져 있습니다."
+_STATION_DETAIL_NOT_FOUND_MESSAGE = "이 노선은 앞뒤 역을 제공하지 않습니다."
+_STATION_DETAIL_UNAVAILABLE_MESSAGE = "앞뒤 역을 일시적으로 불러올 수 없습니다."
 
 #: transport 공항 경로 패턴과 같다(영문 3자, 대소문자 무관). 경로 주입은 여기서 막는다. 카드의 `transport_ref.iata_code`
 #: (Map 계약 `[A-Z0-9]{3}`)는 더 넓다 — 숫자가 든 코드는 카드 플래그가 false라 이 경로를 부르지 않는다.
@@ -611,6 +617,10 @@ _PARKING_NOT_FOUND_REASONS: dict[str, str] = {
 _TIMETABLE_NOT_FOUND_REASONS: dict[str, str] = {
     "RAIL_STATION_NOT_FOUND": "station_not_found",
     "RAIL_STATION_TIMETABLE_UNSUPPORTED": "timetable_unsupported",
+}
+_STATION_DETAIL_NOT_FOUND_REASONS: dict[str, str] = {
+    "RAIL_STATION_NOT_FOUND": "station_not_found",
+    "RAIL_STATION_DETAIL_UNSUPPORTED": "detail_unsupported",
 }
 
 
@@ -789,30 +799,19 @@ def _timetable_group(raw: object) -> RailDestinationGroup:
     return group
 
 
-@router.get(
-    "/rail-stations/timetable",
-    response_model=Envelope[RailStationTimetableResponse],
-)
-async def rail_station_timetable(
-    _current_user: CurrentUserId,
-    client: OptionalKorTravelTransportClientDep,
-    identity_key: Annotated[
-        str,
-        Query(
-            min_length=1,
-            max_length=IDENTITY_KEY_MAX_LENGTH,
-            pattern=_IDENTITY_KEY_PATTERN,
-            description="장소 상세 `transport_ref.lines[].identity_key`(transport 형식, `|` 유지)",
-        ),
-    ],
-) -> Envelope[RailStationTimetableResponse]:
-    """도시철도 역 노선 하나의 오늘 예정 시간표 — 행선지별 다음 열차 3개·첫차·막차·전체.
+IdentityKeyQuery = Annotated[
+    str,
+    Query(
+        min_length=1,
+        max_length=IDENTITY_KEY_MAX_LENGTH,
+        pattern=_IDENTITY_KEY_PATTERN,
+        description="장소 상세 `transport_ref.lines[].identity_key`(transport 형식, `|` 유지)",
+    ),
+]
 
-    일반철도·KTX 키(``kric_general_portal:``)는 transport를 부르지 않고 404다. 404 ``TRANSPORT_EXPORT_DISABLED`` ·
-    404 ``RAIL_STATION_TIMETABLE_UNAVAILABLE``(``details.reason`` = station_not_found | timetable_unsupported) ·
-    503 ``TRANSPORT_EXPORT_UNAVAILABLE``(query_timeout · busy …, `Retry-After`).
-    """
-    resolved = _require_export_client(client, _TIMETABLE_DISABLED_MESSAGE)
+
+def _check_station_key(identity_key: str, *, code: str, message: str, reason: str) -> None:
+    """transport를 부르기 전에 거르는 키 — 점으로만 된 키(422)와 일반철도·KTX 키(404)."""
     if set(identity_key) == {"."}:
         # `.`·`..`는 URL dot segment라 경로가 접혀 다른 export를 부르게 된다(그러면 code 없는 404 → 거짓 인증 경보).
         raise HTTPException(
@@ -823,11 +822,31 @@ async def rail_station_timetable(
             },
         )
     if is_general_rail_key(identity_key):
-        raise _detail_not_found(
-            "RAIL_STATION_TIMETABLE_UNAVAILABLE",
-            "이 노선은 역 시간표를 제공하지 않습니다.",
-            "timetable_unsupported",
-        )
+        raise _detail_not_found(code, message, reason)
+
+
+@router.get(
+    "/rail-stations/timetable",
+    response_model=Envelope[RailStationTimetableResponse],
+)
+async def rail_station_timetable(
+    _current_user: CurrentUserId,
+    client: OptionalKorTravelTransportClientDep,
+    identity_key: IdentityKeyQuery,
+) -> Envelope[RailStationTimetableResponse]:
+    """도시철도 역 노선 하나의 오늘 예정 시간표 — 행선지별 다음 열차 3개·첫차·막차·전체.
+
+    일반철도·KTX 키(``kric_general_portal:``)는 transport를 부르지 않고 404다. 404 ``TRANSPORT_EXPORT_DISABLED`` ·
+    404 ``RAIL_STATION_TIMETABLE_UNAVAILABLE``(``details.reason`` = station_not_found | timetable_unsupported) ·
+    503 ``TRANSPORT_EXPORT_UNAVAILABLE``(query_timeout · busy …, `Retry-After`).
+    """
+    resolved = _require_export_client(client, _TIMETABLE_DISABLED_MESSAGE)
+    _check_station_key(
+        identity_key,
+        code="RAIL_STATION_TIMETABLE_UNAVAILABLE",
+        message="이 노선은 역 시간표를 제공하지 않습니다.",
+        reason="timetable_unsupported",
+    )
     try:
         body = await resolved.rail_station_timetable(identity_key, today=kst_now().date())
     except KorTravelTransportError as exc:
@@ -861,6 +880,87 @@ async def rail_station_timetable(
         logger.warning("transport.rail_timetable_contract", extra={"error": type(exc).__name__})
         raise _export_unavailable(
             "UPSTREAM_CONTRACT", message=_TIMETABLE_UNAVAILABLE_MESSAGE
+        ) from exc
+    return Envelope.of(result)
+
+
+def _neighbor(raw: object) -> RailStationNeighbor:
+    """transport 이웃 → 화면용. ``known``인데 역 이름이 없으면 계약 어긋남이다."""
+    if not isinstance(raw, dict):
+        raise ValueError("neighbor")
+    if raw.get("status") != "known":
+        return RailStationNeighbor(status=raw.get("status"))  # type: ignore[arg-type]
+    stop = raw.get("stop")
+    if not isinstance(stop, dict) or not stop.get("station_name"):
+        raise ValueError("neighbor.stop")
+    return RailStationNeighbor(
+        status="known",
+        station_name=stop["station_name"],
+        identity_key=stop.get("identity_key"),
+    )
+
+
+def _station_route(raw: object) -> RailStationRoute:
+    if not isinstance(raw, dict):
+        raise ValueError("route")
+    return RailStationRoute(
+        route_code=raw.get("route_code"),  # type: ignore[arg-type]
+        route_name=raw.get("route_name"),
+        previous=_neighbor(raw.get("previous")),
+        next=_neighbor(raw.get("next")),
+    )
+
+
+@router.get(
+    "/rail-stations/detail",
+    response_model=Envelope[RailStationDetailResponse],
+)
+async def rail_station_detail(
+    _current_user: CurrentUserId,
+    client: OptionalKorTravelTransportClientDep,
+    identity_key: IdentityKeyQuery,
+) -> Envelope[RailStationDetailResponse]:
+    """도시철도 역 노선 하나의 앞뒤 역. 이웃으로 확인된 쪽(``known``)만 이름이 있다.
+
+    시간표와 따로 부른다 — 시간표는 1분마다, 역 순서는 일주일에 한 번 바뀐다. 404 ``TRANSPORT_EXPORT_DISABLED`` ·
+    404 ``RAIL_STATION_DETAIL_UNAVAILABLE``(``details.reason`` = station_not_found | detail_unsupported) ·
+    503 ``TRANSPORT_EXPORT_UNAVAILABLE``.
+    """
+    resolved = _require_export_client(client, _STATION_DETAIL_DISABLED_MESSAGE)
+    _check_station_key(
+        identity_key,
+        code="RAIL_STATION_DETAIL_UNAVAILABLE",
+        message=_STATION_DETAIL_NOT_FOUND_MESSAGE,
+        reason="detail_unsupported",
+    )
+    try:
+        body = await resolved.rail_station_detail(identity_key)
+    except KorTravelTransportError as exc:
+        _raise_coded_export(
+            exc,
+            reasons=_STATION_DETAIL_NOT_FOUND_REASONS,
+            not_found_code="RAIL_STATION_DETAIL_UNAVAILABLE",
+            not_found_message=_STATION_DETAIL_NOT_FOUND_MESSAGE,
+            unavailable_message=_STATION_DETAIL_UNAVAILABLE_MESSAGE,
+            log_event="transport.rail_detail_hidden_404",
+        )
+    routes = body.get("routes")
+    try:
+        if not isinstance(routes, dict) or not isinstance(routes.get("routes"), list):
+            raise ValueError("routes")
+        result = RailStationDetailResponse(
+            identity_key=identity_key,
+            station_name=body.get("station_name"),  # type: ignore[arg-type]
+            status=routes.get("status"),  # type: ignore[arg-type]
+            stale=routes.get("stale") is True or _source_stale(body),
+            collected_at=_collected_at(body),
+            source_name=routes.get("source_name"),
+            routes=[_station_route(route) for route in routes["routes"]],
+        )
+    except (ValidationError, ValueError) as exc:
+        logger.warning("transport.rail_detail_contract", extra={"error": type(exc).__name__})
+        raise _export_unavailable(
+            "UPSTREAM_CONTRACT", message=_STATION_DETAIL_UNAVAILABLE_MESSAGE
         ) from exc
     return Envelope.of(result)
 

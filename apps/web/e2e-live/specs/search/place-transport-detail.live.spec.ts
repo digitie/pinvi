@@ -22,6 +22,10 @@ interface TransportCard {
   station_timetable_available?: boolean;
 }
 
+interface NeighborsBody {
+  data?: { routes?: { previous: { status: string }; next: { status: string } }[] };
+}
+
 const isPath = (re: RegExp) => (res: Response) => re.test(new URL(res.url()).pathname);
 
 /** 상세 시트를 연 뒤 공항·역 요청 경로를 모은다(시트를 열기 전에 듣기 시작한다). */
@@ -126,6 +130,9 @@ test.describe('SRCH 교통 장소 상세', () => {
     page,
   }, ti) => {
     const seen = recordTransportCalls(page);
+    const detailPromise = page
+      .waitForResponse(isPath(/\/transport\/rail-stations\/detail$/), { timeout: 45_000 })
+      .catch(() => null);
     const { card } = await searchPickOpenDetail(
       page,
       '서울역',
@@ -164,6 +171,15 @@ test.describe('SRCH 교통 장소 상세', () => {
     if (await group.isVisible()) {
       await expect(station.getByTestId(`${ID}-station-meta`)).toContainText('실시간 아님');
     }
+    // 앞뒤 역 — 응답이 확인한 이웃만 보이고, 하나도 없으면 줄이 없다.
+    const detail = (await (await detailPromise)?.json().catch(() => null)) as NeighborsBody | null;
+    const known = (detail?.data?.routes ?? [])
+      .flatMap((route) => [route.previous, route.next])
+      .filter((side) => side.status === 'known').length;
+    ti.annotations.push({ type: 'data', description: `neighbors known=${known}` });
+    await expect(station.getByTestId(`${ID}-station-neighbors`)).toHaveCount(known > 0 ? 1 : 0, {
+      timeout: 70_000,
+    });
     const lineButtons = station.getByRole('group', { name: '노선' }).getByRole('button');
     if (supported.length > 1) {
       await expect(lineButtons).toHaveCount(supported.length);

@@ -747,7 +747,7 @@
   preconditions: [account: test@test.com (user), "env: transport 배선(SRCH-057과 같음)", "data: Map 역 place에 transport_ref(주 1회 적재 뒤)"]
   data_sources: [map:station, transport:rail-timetable]
   steps: ["/map → '서울역' → 상세보기 → 시간표 요청 관찰"]
-  expected: ["처음에는 timetable 요청 1건(고른 노선), 다른 노선을 누르면 1건 더, kric_general_portal 키 요청 0건", "노선 버튼 수 = timetable_supported 노선 수(≤8)", "방향별 다음 열차(최대 2편) 또는 상태 안내(not_collected·unlinked) 또는 다시 시도", "시간표를 보이면 '시간표 기준 예정 시각 · 실시간 아님' 안내"]
+  expected: ["처음에는 timetable 요청 1건(고른 노선), 다른 노선을 누르면 1건 더, kric_general_portal 키 요청 0건", "노선 버튼 수 = timetable_supported 노선 수(≤8)", "방향별 다음 열차(최대 2편) 또는 상태 안내(not_collected·unlinked) 또는 다시 시도", "시간표를 보이면 '시간표 기준 예정 시각 · 실시간 아님' 안내", "고른 노선의 역 상세 요청 1건. 확인된 이웃이 있으면 앞뒤 역 이름, 없으면 줄이 없다"]
   cleanup: [읽기 전용]
   automation: scripted
   spec: specs/search/place-transport-detail.live.spec.ts#SRCH-058

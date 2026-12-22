@@ -599,3 +599,32 @@ export const RailStationTimetableResponseSchema = z.object({
   groups: z.array(RailDestinationGroupSchema),
 });
 export type RailStationTimetableResponse = z.infer<typeof RailStationTimetableResponseSchema>;
+
+/** 노선 순번으로 바로 옆인 역. `known`일 때만 이름이 있고, 나머지는 이웃을 확인하지 못한 것이다. */
+export const RailStationNeighborSchema = z.object({
+  status: z.enum(['known', 'list_end', 'branched', 'sequence_gap', 'unverified']),
+  station_name: optionalText,
+  identity_key: optionalText,
+});
+export type RailStationNeighbor = z.infer<typeof RailStationNeighborSchema>;
+
+export const RailStationRouteSchema = z.object({
+  route_code: z.string(),
+  route_name: optionalText,
+  /** 원천 순번의 앞뒤다. 상행·하행이나 열차가 가는 쪽을 뜻하지 않는다. */
+  previous: RailStationNeighborSchema,
+  next: RailStationNeighborSchema,
+});
+export type RailStationRoute = z.infer<typeof RailStationRouteSchema>;
+
+/** `GET /transport/rail-stations/detail?identity_key=` — 노선 하나의 앞뒤 역. */
+export const RailStationDetailResponseSchema = z.object({
+  identity_key: z.string(),
+  station_name: z.string(),
+  status: z.enum(['stored', 'not_collected', 'no_data', 'not_listed', 'unlinked']),
+  stale: z.boolean(),
+  collected_at: Iso8601Schema.nullable().optional(),
+  source_name: optionalText,
+  routes: z.array(RailStationRouteSchema),
+});
+export type RailStationDetailResponse = z.infer<typeof RailStationDetailResponseSchema>;

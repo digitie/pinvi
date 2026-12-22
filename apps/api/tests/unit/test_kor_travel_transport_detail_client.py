@@ -136,12 +136,66 @@ async def test_timetable_cache_is_60s_per_key_and_date() -> None:
     await client.aclose()
 
 
+async def test_station_detail_encodes_the_key_and_caches_for_an_hour() -> None:
+    clock = _Clock()
+    client, seen = _client(lambda _r: httpx.Response(200, json=fx.rail_detail_body()), clock=clock)
+    await client.rail_station_detail("운영|1.5호선|1/2|역 이름")
+    raw = seen[0].url.raw_path.decode()
+    segment = raw.removeprefix("/v1/service/exports/rail-stations/").removesuffix("/detail")
+    assert raw.endswith("/detail")
+    assert not set(segment) & set("/. |")
+    clock.now += 3599
+    await client.rail_station_detail("운영|1.5호선|1/2|역 이름")
+    assert len(seen) == 1
+    clock.now += 2
+    await client.rail_station_detail("운영|1.5호선|1/2|역 이름")
+    assert len(seen) == 2
+    await client.aclose()
+
+
+async def test_station_detail_without_routes_is_cached_for_five_minutes() -> None:
+    clock = _Clock()
+    body = fx.rail_detail_body(status="not_collected")
+    client, seen = _client(lambda _r: httpx.Response(200, json=body), clock=clock)
+    await client.rail_station_detail(fx.RAIL_KEY)
+    clock.now += 299
+    await client.rail_station_detail(fx.RAIL_KEY)
+    assert len(seen) == 1
+    clock.now += 2
+    await client.rail_station_detail(fx.RAIL_KEY)
+    assert len(seen) == 2
+    await client.aclose()
+
+
+async def test_station_detail_failures_do_not_stop_timetables() -> None:
+    """역 상세가 이어서 실패해 회로가 열려도 시간표는 그대로 부른다."""
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("/detail"):
+            raise httpx.ConnectError("down", request=request)
+        return httpx.Response(200, json=fx.timetable_body())
+
+    client, _seen = _client(handler)
+    codes = []
+    for _ in range(12):
+        with pytest.raises(KorTravelTransportUnavailable) as caught:
+            await client.rail_station_detail(fx.RAIL_KEY)
+        codes.append(caught.value.code)
+    assert codes[-1] == "CIRCUIT_OPEN"
+    body = await client.rail_station_timetable(fx.RAIL_KEY, today=_TODAY)
+    assert body["station_name"] == "강남"
+    await client.aclose()
+
+
 async def test_general_rail_key_is_never_sent() -> None:
     client, seen = _client(lambda _r: httpx.Response(200, json=fx.timetable_body()))
     with pytest.raises(ValueError):
         await client.rail_station_timetable(fx.GENERAL_RAIL_KEY, today=_TODAY)
     with pytest.raises(ValueError):
         await client.rail_station_timetable("x" * 401, today=_TODAY)
+    for key in (fx.GENERAL_RAIL_KEY, "x" * 401, ".."):
+        with pytest.raises(ValueError):
+            await client.rail_station_detail(key)
     assert seen == []
     await client.aclose()
 

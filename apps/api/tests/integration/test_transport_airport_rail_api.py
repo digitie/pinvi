@@ -34,6 +34,10 @@ def _timetable_url(key: str) -> str:
     return f"/transport/rail-stations/timetable?identity_key={quote(key, safe='')}"
 
 
+def _detail_url(key: str) -> str:
+    return f"/transport/rail-stations/detail?identity_key={quote(key, safe='')}"
+
+
 class _Transport:
     def __init__(self, handler: Handler) -> None:
         self.requests: list[httpx.Request] = []
@@ -72,7 +76,7 @@ async def _get(client: Any, auth_cookies: Any, user: tuple[str, str], url: str) 
 
 async def test_requires_login(client: Any) -> None:
     _install(lambda _r: httpx.Response(200, json=fx.parking_body()))
-    for url in (_FLIGHTS, _PARKING, _timetable_url(fx.RAIL_KEY)):
+    for url in (_FLIGHTS, _PARKING, _timetable_url(fx.RAIL_KEY), _detail_url(fx.RAIL_KEY)):
         resp = await client.get(url)
         assert resp.status_code == 401
 
@@ -81,7 +85,7 @@ async def test_feature_off_is_404_disabled(
     client: Any, verified_user: tuple[str, str], auth_cookies: Any
 ) -> None:
     _install(None)
-    for url in (_FLIGHTS, _PARKING, _timetable_url(fx.RAIL_KEY)):
+    for url in (_FLIGHTS, _PARKING, _timetable_url(fx.RAIL_KEY), _detail_url(fx.RAIL_KEY)):
         resp = await _get(client, auth_cookies, verified_user, url)
         assert resp.status_code == 404
         assert resp.json()["error"]["code"] == "TRANSPORT_EXPORT_DISABLED"
@@ -174,7 +178,7 @@ async def test_codeless_404_is_auth_not_missing_airport(
     client: Any, verified_user: tuple[str, str], auth_cookies: Any
 ) -> None:
     _install(lambda _r: httpx.Response(404, json=fx.problem_body(404)))
-    for url in (_FLIGHTS, _PARKING, _timetable_url(fx.RAIL_KEY)):
+    for url in (_FLIGHTS, _PARKING, _timetable_url(fx.RAIL_KEY), _detail_url(fx.RAIL_KEY)):
         resp = await _get(client, auth_cookies, verified_user, url)
         assert resp.status_code == 503, url
         assert resp.json()["error"]["details"] == {"reason": "upstream_auth"}
@@ -358,6 +362,114 @@ async def test_all_dot_identity_key_is_422_without_calling(
     assert fake is not None
     resp = await _get(client, auth_cookies, verified_user, _timetable_url(key))
     assert resp.status_code == 422
+    assert fake.requests == []
+
+
+async def test_station_detail_projects_only_the_neighbors(
+    client: Any, verified_user: tuple[str, str], auth_cookies: Any
+) -> None:
+    fake = _install(lambda _r: httpx.Response(200, json=fx.rail_detail_body()))
+    assert fake is not None
+    resp = await _get(client, auth_cookies, verified_user, _detail_url(fx.RAIL_KEY))
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["data"] == {
+        "identity_key": fx.RAIL_KEY,
+        "station_name": "강남",
+        "status": "stored",
+        "stale": False,
+        "collected_at": "2026-12-22T20:50:00Z",
+        "source_name": "KRIC",
+        "routes": [
+            {
+                "route_code": "2",
+                "route_name": "2호선",
+                "previous": {
+                    "status": "known",
+                    "station_name": "교대(법원.검찰청)",
+                    "identity_key": "서울교통공사|2호선|223|교대(법원.검찰청)",
+                },
+                "next": {
+                    "status": "known",
+                    "station_name": "역삼",
+                    "identity_key": "서울교통공사|2호선|223|역삼",
+                },
+            }
+        ],
+    }
+    assert fake.requests[0].url.raw_path.decode() == (
+        "/v1/service/exports/rail-stations/" + quote(fx.RAIL_KEY, safe="") + "/detail"
+    )
+
+
+@pytest.mark.parametrize("status", ["list_end", "branched", "sequence_gap", "unverified"])
+async def test_station_detail_never_names_an_unconfirmed_neighbor(
+    client: Any, verified_user: tuple[str, str], auth_cookies: Any, status: str
+) -> None:
+    # 확인하지 못한 쪽에 역이 실려 와도 이름을 내지 않는다.
+    unconfirmed = {**fx.rail_neighbor("새절"), "status": status}
+    body = fx.rail_detail_body(previous=unconfirmed)
+    _install(lambda _r: httpx.Response(200, json=body))
+    resp = await _get(client, auth_cookies, verified_user, _detail_url(fx.RAIL_KEY))
+    assert resp.status_code == 200
+    route = resp.json()["data"]["routes"][0]
+    assert route["previous"] == {"status": status, "station_name": None, "identity_key": None}
+    assert route["next"]["station_name"] == "역삼"
+
+
+@pytest.mark.parametrize("status", ["not_collected", "no_data", "not_listed", "unlinked"])
+async def test_station_detail_without_routes_is_200(
+    client: Any, verified_user: tuple[str, str], auth_cookies: Any, status: str
+) -> None:
+    _install(lambda _r: httpx.Response(200, json=fx.rail_detail_body(status=status)))
+    resp = await _get(client, auth_cookies, verified_user, _detail_url(fx.RAIL_KEY))
+    assert resp.status_code == 200
+    data = resp.json()["data"]
+    assert (data["status"], data["routes"]) == (status, [])
+
+
+async def test_station_detail_known_neighbor_without_name_is_contract_error(
+    client: Any, verified_user: tuple[str, str], auth_cookies: Any
+) -> None:
+    body = fx.rail_detail_body(next_={"status": "known", "stop": None})
+    _install(lambda _r: httpx.Response(200, json=body))
+    resp = await _get(client, auth_cookies, verified_user, _detail_url(fx.RAIL_KEY))
+    assert resp.status_code == 503
+    assert resp.json()["error"]["details"] == {"reason": "upstream_contract"}
+
+
+@pytest.mark.parametrize(
+    ("code", "status", "reason"),
+    [
+        ("RAIL_STATION_NOT_FOUND", 404, "station_not_found"),
+        ("RAIL_STATION_DETAIL_UNSUPPORTED", 404, "detail_unsupported"),
+        (None, 503, "upstream_auth"),
+    ],
+)
+async def test_station_detail_404_codes(
+    client: Any,
+    verified_user: tuple[str, str],
+    auth_cookies: Any,
+    code: str | None,
+    status: int,
+    reason: str,
+) -> None:
+    body = fx.problem_body(404, code) if code else {"detail": "Not Found"}
+    _install(lambda _r: httpx.Response(404, json=body))
+    resp = await _get(client, auth_cookies, verified_user, _detail_url(fx.RAIL_KEY))
+    assert resp.status_code == status
+    assert resp.json()["error"]["details"] == {"reason": reason}
+
+
+@pytest.mark.parametrize(
+    ("key", "status"), [(fx.GENERAL_RAIL_KEY, 404), ("..", 422), ("x" * 401, 422)]
+)
+async def test_station_detail_rejects_keys_before_transport(
+    client: Any, verified_user: tuple[str, str], auth_cookies: Any, key: str, status: int
+) -> None:
+    fake = _install(lambda _r: httpx.Response(200, json=fx.rail_detail_body()))
+    assert fake is not None
+    resp = await _get(client, auth_cookies, verified_user, _detail_url(key))
+    assert resp.status_code == status
     assert fake.requests == []
 
 

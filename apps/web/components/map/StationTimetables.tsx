@@ -2,6 +2,7 @@
 
 import { InsightRetry } from '@/components/map/FuelStationGrades';
 import { DETAIL_ACTION_CLASS } from '@/components/map/PlaceDetailParts';
+import { StationNeighbors } from '@/components/map/StationNeighbors';
 import { kstClock } from '@/lib/airportInsights';
 import { withOccurrenceKeys } from '@/lib/occurrenceKeys';
 import {
@@ -13,7 +14,7 @@ import {
   waitLabel,
 } from '@/lib/stationTimetable';
 import { useNowTick } from '@/lib/useNowTick';
-import { useStationTimetable } from '@/lib/useTransportPlaceInsights';
+import { useStationLine } from '@/lib/useTransportPlaceInsights';
 import { VirtualTable } from '@kor-travel/ui/virtual-table';
 import type {
   RailDeparture,
@@ -281,7 +282,7 @@ function LineTimetable({
   onRetry,
   headingRef,
 }: {
-  state: ReturnType<typeof useStationTimetable>['state'];
+  state: ReturnType<typeof useStationLine>['state'];
   fetchedAt: number | null;
   nowMs: number;
   testId: string;
@@ -332,7 +333,7 @@ export interface StationTimetablesProps {
 }
 
 /**
- * 지하철역 장소 상세(ADR-086) — 고른 노선 하나의 행선지별 카드(다음 열차·첫차·막차)와 전체 시간표. 고른 노선만
+ * 지하철역 장소 상세(ADR-086) — 고른 노선 하나의 앞뒤 역, 행선지별 카드(다음 열차·첫차·막차)와 전체 시간표. 고른 노선만
  * 부르고, 열린 동안 1분마다(탭이 다시 보일 때도) 다시 부른다(앞 응답은 새 응답이 올 때까지 남는다).
  */
 export function StationTimetables({
@@ -347,7 +348,7 @@ export function StationTimetables({
   const headingRef = useRef<HTMLHeadingElement>(null);
   const nowMs = useNowTick(TIMETABLE_REFRESH_MS);
   const line = lines.find((item) => item.identity_key === selected) ?? lines[0] ?? null;
-  const { state, fetchedAt, retry } = useStationTimetable(
+  const { state, fetchedAt, retry, neighbors, resetWait } = useStationLine(
     line?.identity_key ?? null,
     Math.floor(nowMs / TIMETABLE_REFRESH_MS),
   );
@@ -383,7 +384,15 @@ export function StationTimetables({
         <h3 ref={headingRef} tabIndex={-1} className="sr-only">
           {lineTitle(line)} 시간표
         </h3>
-        <LineSwitcher lines={lines} current={line.identity_key} onSelect={setSelected} />
+        <LineSwitcher
+          lines={lines}
+          current={line.identity_key}
+          onSelect={(identityKey) => {
+            resetWait();
+            setSelected(identityKey);
+          }}
+        />
+        {neighbors && <StationNeighbors detail={neighbors} testId={`${testId}-neighbors`} />}
         <LineTimetable
           state={state}
           fetchedAt={fetchedAt}

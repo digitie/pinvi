@@ -207,10 +207,34 @@ function timetableBody(identityKey: string) {
   };
 }
 
+function neighborsBody(identityKey: string) {
+  const known = (name: string) => ({ status: 'known', station_name: name, identity_key: null });
+  const second = identityKey === LINE_B.identity_key;
+  return {
+    identity_key: identityKey,
+    station_name: second ? '시청' : '서울역',
+    status: 'stored',
+    stale: false,
+    collected_at: iso(-60),
+    source_name: 'KRIC',
+    routes: [
+      {
+        route_code: second ? '2' : '1',
+        route_name: second ? '2호선' : '1호선',
+        previous: known(second ? '충정로(경기대입구)' : '시청'),
+        next: second
+          ? { status: 'list_end', station_name: null, identity_key: null }
+          : known('남영'),
+      },
+    ],
+  };
+}
+
 interface TransportCalls {
   flights: string[];
   parking: string[];
   timetableKeys: string[];
+  detailKeys: string[];
 }
 
 /** 경로별 응답 바꾸기 — 상태 코드·오류 code·Retry-After, 또는 응답을 붙잡아 두는 문(deferred). */
@@ -270,7 +294,7 @@ async function json(page: Page, re: RegExp, data: (url: URL) => unknown) {
 }
 
 async function mockRoutes(page: Page, options: MockOptions): Promise<TransportCalls> {
-  const calls: TransportCalls = { flights: [], parking: [], timetableKeys: [] };
+  const calls: TransportCalls = { flights: [], parking: [], timetableKeys: [], detailKeys: [] };
   const overrides = options.overrides ?? {};
   const features = options.features ?? [EXPLORE_FEATURE];
   await json(page, /.*\/auth\/refresh$/, () => ({ user_id: userId }));
@@ -326,6 +350,12 @@ async function mockRoutes(page: Page, options: MockOptions): Promise<TransportCa
     const key = new URL(request.url()).searchParams.get('identity_key') ?? '';
     calls.timetableKeys.push(key);
     await fulfill(route, overrides[`timetable:${key}`], () => timetableBody(key));
+  });
+  await page.route(/.*\/transport\/rail-stations\/detail\?.*$/, async (route, request) => {
+    if (!isFetch(request.resourceType())) return route.fallback();
+    const key = new URL(request.url()).searchParams.get('identity_key') ?? '';
+    calls.detailKeys.push(key);
+    await fulfill(route, overrides[`detail:${key}`], () => neighborsBody(key));
   });
   return calls;
 }
@@ -395,7 +425,7 @@ test.describe('교통 장소 상세 시트 — 공항·지하철역(ADR-086)', (
       })
       .toBe(0);
     await page.waitForTimeout(1_000);
-    expect(calls).toEqual({ flights: [], parking: [], timetableKeys: [] });
+    expect(calls).toEqual({ flights: [], parking: [], timetableKeys: [], detailKeys: [] });
     await expect(sheet.getByTestId(`${ID}-airport-flights`)).toHaveCount(0);
     await expect(sheet.getByTestId(`${ID}-airport-parking`)).toHaveCount(0);
   });
@@ -513,12 +543,18 @@ test.describe('교통 장소 상세 시트 — 공항·지하철역(ADR-086)', (
       /^10:11/,
     ]);
     await expect(line).toContainText('첫차 05:20 · 막차 23:51');
+    await expect(line.getByRole('list', { name: '앞뒤 역' }).getByRole('listitem')).toHaveText([
+      '시청',
+      '서울역',
+      '남영',
+    ]);
     await expect(line).toContainText('시간표 기준 예정 시각 · 실시간 아님');
     await expect(sheet.getByRole('table')).toHaveCount(0);
     await sheet.getByRole('button', { name: '전체 시간표' }).click();
     await expect(sheet.getByRole('heading', { name: '인천행 3회' })).toBeVisible();
     await expect(sheet.getByRole('table', { name: '인천행 오늘 전체 시간표' })).toBeVisible();
     expect(calls.timetableKeys).toEqual(['서울교통공사|1호선|133|서울역']);
+    expect(calls.detailKeys).toEqual(['서울교통공사|1호선|133|서울역']);
   });
 
   test('교통 장소 상세 시트 — 역 A → B: 늦게 오는 B 시간표 동안 A의 시간표가 보이지 않는다', async ({
@@ -548,6 +584,9 @@ test.describe('교통 장소 상세 시트 — 공항·지하철역(ADR-086)', (
     await expect(sheet.getByRole('region', { name: '서울교통공사 1호선 시간표' })).toHaveCount(0);
     bGate.open();
     await expect(lineB.getByRole('heading', { level: 4, name: '인천행' })).toBeVisible();
+    // 앞 역만 확인된 노선 — 다른 쪽은 비우고 1호선의 이웃도 남지 않는다.
+    await expect(lineB.getByRole('list', { name: '앞뒤 역' }).getByRole('listitem')).toHaveCount(2);
+    await expect(lineB).not.toContainText('남영');
     await expect(sheet.getByRole('region', { name: '서울교통공사 1호선 시간표' })).toHaveCount(0);
   });
 });
@@ -575,6 +614,7 @@ test.describe('교통 장소 상세 시트 — 390px', () => {
     const sheet = await openExploreDetailSheet(page, STATION_A);
     const line = sheet.getByRole('region', { name: '서울교통공사 1호선 시간표' });
     await expect(line.getByRole('list', { name: '다음 열차' })).toBeVisible();
+    await expect(line.getByRole('list', { name: '앞뒤 역' })).toBeVisible();
     await sheet.getByRole('button', { name: '전체 시간표' }).click();
     await expect(sheet.getByRole('table')).toBeVisible();
     expect(await horizontalOverflow(page)).toBeLessThanOrEqual(0);

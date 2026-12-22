@@ -5,6 +5,7 @@ import {
   FuelPriceHistoryResponseSchema,
   FuelStationPriceDistributionResponseSchema,
   FuelStationPriceTrendResponseSchema,
+  RailStationDetailResponseSchema,
   RailStationTimetableResponseSchema,
   TransportDetailResponseSchema,
   TransportMarkersInBoundsResponseSchema,
@@ -176,6 +177,13 @@ export const transportApi = (client: ApiClient) => ({
     client.request(
       `/transport/rail-stations/timetable?${new URLSearchParams({ identity_key: identityKey }).toString()}`,
       { method: 'GET', schema: RailStationTimetableResponseSchema, signal: opts?.signal },
+    ),
+
+  /** 지하철역 노선 하나의 앞뒤 역. 키는 `railStationTimetable`과 같다. 404 `RAIL_STATION_DETAIL_UNAVAILABLE`. */
+  railStationDetail: (identityKey: string, opts?: { signal?: AbortSignal }) =>
+    client.request(
+      `/transport/rail-stations/detail?${new URLSearchParams({ identity_key: identityKey }).toString()}`,
+      { method: 'GET', schema: RailStationDetailResponseSchema, signal: opts?.signal },
     ),
 
   /** 최근 30일 모든 유종 가격(최신순, 가격 null 포함). 오류 의미는 `fuelPriceDistribution`과 같다. */

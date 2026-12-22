@@ -32,8 +32,8 @@ PinVi **서버**가 kor-travel-transport의 token 보호 service export(`/v1/ser
 - `KorTravelTransportClient(http, service_token=…)` — httpx client 1개, lifespan이 만든다(`kor_travel_transport_client_lifespan`).
   설정이 없으면 client를 만들지 않고 dependency(`get_optional_kor_travel_transport_client`)가 `None`이다.
 - 공통 전송 `_get_export(path, params=, read_timeout=, lane=)`: 재시도 0회, connect 2초, read는 export마다(가격 분포 30초 —
-  transport 권장, 가격 이력 10초, 공항 출도착·주차 30초 — transport handler 상한 25초보다 길게, 역 시간표 10초).
-- **동시 상한·회로는 lane마다 따로**다(worker당 주유소 4 · 출도착 2 · 주차 2 · 역 시간표 2). 제공기관을 최대 20초 기다리는 출도착이
+  transport 권장, 가격 이력 10초, 공항 출도착·주차 30초 — transport handler 상한 25초보다 길게, 역 시간표·역 상세 10초).
+- **동시 상한·회로는 lane마다 따로**다(worker당 주유소 4 · 출도착 2 · 주차 2 · 역 시간표 2 · 역 상세 2). 제공기관을 최대 20초 기다리는 출도착이
   주유소·주차·시간표의 자리를 잡거나 그 회로를 열지 않게 한다. 꽉 차면 1.5초까지 자리를 기다리고 그래도 없으면 `BULKHEAD_FULL`
   (지표 `pinvi_api_outbound_bulkhead_rejections_total{provider="kor_travel_transport", scope=<lane>}`). 연결 실패·timeout·code 없는 5xx가
   이어지면 그 lane의 회로를 연다(`_resilience.TransportCircuit`). code 있는 503은 연결 장애가 아니라 회로를 열지 않는다. 운영 gateway는
@@ -47,6 +47,7 @@ PinVi **서버**가 kor-travel-transport의 token 보호 service export(`/v1/ser
   | 공항 출도착 | IATA + 한국 날짜(transport가 답한 `local_date`가 PinVi 오늘과 같을 때만 넣는다 — 자정 무렵 어긋나면 캐시하지 않는다) | 60초 | transport가 제공기관 응답을 이미 5분 캐시·single-flight로 공개 화면과 나눠 쓴다 — PinVi는 같은 worker의 연달은 열기만 흡수하고 그 위에 지연을 거의 더하지 않는다 |
   | 공항 주차 | IATA | 120초 | 공항 주차 수집 주기가 5분 — 그보다 짧게 둬 새 관측이 화면에 늦게 닿는 시간을 줄인다 |
   | 역 시간표 | identity_key + 한국 날짜 | 60초 | 응답의 "다음 열차 3개"는 열차가 지나가면 바뀐다(transport ETag도 그때 바뀐다). 도시철도 배차가 수 분이라 길게 두면 떠난 열차를 "다음 열차"로 보인다 |
+  | 역 상세(앞뒤 역) | identity_key | 1시간(`stored`가 아니면 5분) | 노선의 역 순서는 일주일에 한 번 받는다. 아직 받지 않은 노선은 수집된 뒤 곧 보이게 짧게 둔다 |
 
 - 출도착은 worker 안에서 **같은 공항·날짜 요청을 하나로 합친다**(진행 중인 조회 하나를 함께 기다린다, 대기자마다 사본, 대기자가 끊겨도
   조회는 끝까지 돈다, 실패는 남기지 않는다). 여러 사용자가 같은 공항 시트를 동시에 열어도 출도착 lane 2자리를 같은 요청으로 다 쓰지 않는다.
@@ -124,7 +125,7 @@ PinVi **서버**가 kor-travel-transport의 token 보호 service export(`/v1/ser
 id·`status_level`을 버리고 `typical`은 `sample_days`·`occupancy_ratio`만 남긴다. `weekday_hour_available`은 transport 값이 true이고
 `weekday_hour`가 있을 때만 true다(사전집계가 없으면 패턴 칸만 숨긴다). `meta.source_status=stale`은 `stale: true`.
 
-## 3.3 PinVi 표면 — 지하철역 시간표
+## 3.3 PinVi 표면 — 지하철역 시간표와 앞뒤 역
 
 키는 카드 `transport_ref.lines[].identity_key`(transport 형식 `운영기관|노선|역번호|역명`, `|` 유지 — Map 자연키 `::` 형식이 아니다)다.
 서버는 노선마다 `timetable_supported`를 더한다 — `source == "kric_general_portal"`이거나 키가 `kric_general_portal:`로 시작하면(일반철도·
@@ -134,6 +135,7 @@ true다. 계약 정본: transport main 158e9ad3 `docs/service-rail-station-detai
 | PinVi | transport |
 | --- | --- |
 | `GET /transport/rail-stations/timetable?identity_key=` | `GET /v1/service/exports/rail-stations/{identity_key 전체 인코딩}/timetable`(날짜·방향 생략 = 오늘, 전체) |
+| `GET /transport/rail-stations/detail?identity_key=` | `GET /v1/service/exports/rail-stations/{identity_key 전체 인코딩}/detail` |
 
 - 키는 **query**로 받는다 — 한글·공백·괄호·`/`가 든 원문이라 경로로 받으면 프록시가 `%2F`를 풀어 경로가 깨질 수 있다. 검증은 길이
   1~400(transport 열 상한)과 제어 문자 금지(422). client가 `quote(key, safe="")`로 transport 경로 한 마디로 만든다.
@@ -143,6 +145,9 @@ true다. 계약 정본: transport main 158e9ad3 `docs/service-rail-station-detai
 - 시간표가 없는 상태(`not_collected`·`unlinked`·`day_unresolved`)는 200이다. 시각(`first_time`·`last_time`·`departure_time`·
   `arrival_time`)은 원문 `HHMMSS`·`HHMM`·`HH:MM[:SS]`을 `HH:MM`으로 맞춘다(모르는 형식은 원문). `stale`은 transport `stale` 또는
   `meta.source_status=stale`.
+- 역 상세는 키 검사와 일반철도 거르기를 시간표와 함께 쓰고, transport 응답 가운데 앞뒤 역만 낸다. 이웃은 `status=known`일 때만 이름이
+  있다. 노선 전체 순서(`stops`)는 지선이 섞여 있어 내지 않는다. 노선 순서가 없는 상태(`not_collected`·`no_data`·`not_listed`·
+  `unlinked`)는 200이다. 404는 `RAIL_STATION_DETAIL_UNAVAILABLE`, reason `station_not_found`·`detail_unsupported`다.
 
 ## 4. 웹 — 주유소 상세 시트
 
@@ -196,7 +201,8 @@ true다. 계약 정본: transport main 158e9ad3 `docs/service-rail-station-detai
   `not_collected`·`unlinked`·`day_unresolved`·심야·`no_data`는 상태 안내 한 줄. `next_departures_available=false`면 "전체 시간표를
   확인해 주세요.", true인데 남은 열차가 없으면 "오늘 운행이 끝났어요.". "시간표 기준 예정 시각 · 실시간 아님"은 시간표를 보일 때만
   붙는다. 404면 다른 노선은 고를 수 있게 두고 "이 노선은 시간표가 없어요."를 보이며, 하나뿐인 노선이면 칸을 숨긴다. 노선 고유 색은
-  자료에 없어 중립색 표시를 쓴다. 일반철도·KTX 노선은 그리지도 부르지도 않는다. 400·422는 칸 숨김(끝없는 "다시 시도"를 만들지 않는다).
+  자료에 없어 중립색 표시를 쓴다. 노선 버튼 아래에 앞뒤 역 이름을 한 줄로 보인다(`StationNeighbors.tsx`). 확인된 쪽만 보이고 누를 수
+  없으며, 모르거나 실패하면 줄이 없다. 시간표보다 0.5초 넘게 늦으면 카드를 먼저 그리고 다음에 시간표를 새로 고칠 때 넣는다. 일반철도·KTX 노선은 그리지도 부르지도 않는다. 400·422는 칸 숨김(끝없는 "다시 시도"를 만들지 않는다).
 - 색은 토큰만, 컨트롤 44px(`min-h-11`), 390px에서 행은 `grid`·`truncate`로 감싼다. 계산은 `lib/airportInsights.ts`·`lib/stationTimetable.ts`.
 
 ## 5. 교통 레이어 전환
