@@ -185,7 +185,8 @@ async def test_public_unavailable_contract_hides_internal_resilience_code(
 
 
 @pytest.mark.parametrize(
-    ("retry_after", "sent", "public_retry_after"), [(None, 2, "1"), ("30", 1, "30")]
+    ("retry_after", "sent", "public_retry_after"),
+    [(None, 2, "1"), ("30", 1, "30"), ("86400", 1, "60")],
 )
 async def test_geo_429_becomes_a_public_503_with_retry_after(
     client, verified_user, auth_cookies, retry_after, sent, public_retry_after

@@ -7,6 +7,7 @@ import { isAbortError } from '@/lib/abort';
 import { apiClient } from '@/lib/api';
 import { type GeoCandidate, geoCandidateAddressLabel } from '@/lib/geoCandidateAddressLabel';
 import { ApiError, geoApi } from '@pinvi/api-client';
+import { Loader2 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 
 const DIALOG_LABEL = 'block text-sm font-semibold text-ink';
@@ -36,6 +37,7 @@ export function TripManualPoiDialog({
   onCreate,
 }: TripManualPoiDialogProps) {
   const titleRef = useRef<HTMLInputElement>(null);
+  const retryRef = useRef<HTMLButtonElement>(null);
   const titleTouchedRef = useRef(false);
   const [title, setTitle] = useState('');
   const [candidate, setCandidate] = useState<GeoCandidate | null>(null);
@@ -58,11 +60,10 @@ export function TripManualPoiDialog({
   }
 
   const retryAddress = () => {
+    if (geoLoading) return;
     setGeoError(null);
     setGeoLoading(true);
     setRetry((count) => count + 1);
-    // 다시 조회 버튼이 사라지므로 초점을 이름 칸으로 옮긴다.
-    titleRef.current?.focus();
   };
 
   useEffect(() => {
@@ -77,6 +78,10 @@ export function TripManualPoiDialog({
           { signal: controller.signal },
         );
         if (!active) return;
+        // 다시 조회 버튼이 사라지므로, 초점이 거기 있으면 이름 칸으로 옮긴다.
+        if (retryRef.current && retryRef.current === document.activeElement) {
+          titleRef.current?.focus();
+        }
         const first = res.candidates[0] ?? null;
         const label = geoCandidateAddressLabel(first);
         setCandidate(first);
@@ -155,17 +160,31 @@ export function TripManualPoiDialog({
             className="min-h-11 rounded-sm border border-hairline bg-canvas px-3 py-2 text-sm text-body"
             data-testid="manual-poi-address"
             aria-busy={geoLoading || undefined}
+            aria-live="polite"
           >
             {geoLoading
               ? '주소 확인 중…'
               : (addressLabel ?? (geoError ? '주소를 확인하지 못했습니다' : '주소 결과 없음'))}
           </p>
-          {geoError && (
+          {(geoError !== null || (retry > 0 && geoLoading)) && (
             <div className="flex items-center justify-between gap-2">
-              <p role="alert" className="text-xs text-error-text">
-                {geoError}
-              </p>
-              <Button variant="secondary" size="sm" className="shrink-0" onClick={retryAddress}>
+              {geoError && (
+                <p role="alert" className="text-xs text-error-text">
+                  {geoError}
+                </p>
+              )}
+              {/* `loading`은 버튼을 disabled로 만들어 초점을 잃는다. 조회 중에는 모양과 상태만 바꾼다. */}
+              <Button
+                ref={retryRef}
+                variant="secondary"
+                size="sm"
+                className="ml-auto shrink-0"
+                disabled={saving}
+                aria-busy={geoLoading || undefined}
+                aria-disabled={geoLoading || saving || undefined}
+                leadingIcon={geoLoading ? <Loader2 className="animate-spin" /> : undefined}
+                onClick={retryAddress}
+              >
                 다시 조회
               </Button>
             </div>

@@ -276,7 +276,7 @@ pinvi_kor_travel_geo_api_key: SecretStr | None = None
 | 상황                                     | Pinvi 응답                                                    |
 | ---------------------------------------- | ------------------------------------------------------------- |
 | kor-travel-geo 5xx / 네트워크 / 타임아웃 | `503 GEOCODING_SERVICE_UNAVAILABLE` (degrade — 지도/검색은 빈 결과로) |
-| kor-travel-geo 429(동시 조회 제한)      | 최대 1초 기다려 한 번만 다시 보내고, 또 거절되면 `503 GEOCODING_SERVICE_UNAVAILABLE` + `Retry-After`와 "잠시 뒤 다시" 안내. 회로 실패로 세지 않는다 |
+| kor-travel-geo 429(동시 조회 제한)      | 짧게 기다려 한 번만 다시 보내고, 또 거절되면 `503 GEOCODING_SERVICE_UNAVAILABLE` + `Retry-After`와 "잠시 뒤 다시" 안내. 회로 실패로 세지 않는다 |
 | PinVi의 geo 동시 호출 자리가 참          | 보내지 않고 바로 위와 같은 503 + `Retry-After: 1` |
 | 정상 HTTP 응답의 candidates 빈          | `200` 응답의 빈 candidates (기존 응답 변환)                |
 | 잘못된 좌표/파라미터(한국 범위 밖 등)    | `422 VALIDATION_ERROR` (Pinvi가 먼저 검증)                    |
@@ -285,14 +285,12 @@ pinvi_kor_travel_geo_api_key: SecretStr | None = None
 429 재시도(`clients/kor_travel_geo.py`):
 
 - 기다리는 동안 동시 호출 자리를 놓고, 다시 보낼 때 새로 얻는다.
-- geo가 1초보다 오래 기다리라고 했거나 첫 응답까지 2.5초가 넘었으면 다시 보내지 않는다. `Retry-After`는 사용자에게 그대로 준다.
+- geo가 오래 기다리라고 했거나 429가 늦게 왔으면 다시 보내지 않는다. 사용자에게는 `Retry-After`를 60초까지만 전한다.
 - 429로 난 503도 `PinviApi5xxRatio` 경보의 오류율에 들어간다. 경보가 울리면 로그 `kor_travel_geo.unavailable`의 `code`가
   `UPSTREAM_BUSY`인지 먼저 본다.
 
-geo의 동시 조회 제한을 켤 때는 geo의 대기 상한이 PinVi의 가장 짧은 제한 시간인 **3초보다 확실히 짧은지** 먼저 확인한다
-(1.5~2초 후보, 켤 때 측정해 정한다). 3초는 통합 검색의 주소 조회와 장소 시도 배경 조회(`services/poi_region`)가 쓴다. geo가 더 오래
-기다리게 하면 429가 오기 전에 시간 초과가 나고, 시간 초과는 회로 실패로 센다. 배경 조회는 화면 조회와 회로를 따로 써서 그
-실패가 화면의 주소 조회를 막지 않는다.
+geo의 대기 상한은 PinVi의 가장 짧은 제한 시간보다 짧게 둔다. geo가 더 오래 기다리게 하면 429가 오기 전에 시간 초과가 나고, 시간
+초과는 회로 실패로 센다. 배경 조회(`services/poi_region`)는 화면 조회와 회로를 따로 써서 그 실패가 화면의 주소 조회를 막지 않는다.
 
 geocoding 실패가 지도/여행 핵심 흐름을 막지 않도록 **graceful degrade**가 기본
 (검색창은 "검색 일시 불가" 안내, 지도 클릭 label은 좌표만 표시).

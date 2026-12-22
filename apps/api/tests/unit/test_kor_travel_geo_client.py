@@ -193,6 +193,17 @@ async def test_429_twice_ends_as_busy_within_a_second(slept: list[float]) -> Non
     await client.aclose()
 
 
+async def test_resend_after_429_is_a_single_attempt(slept: list[float]) -> None:
+    answers = [_busy(), httpx.Response(503), httpx.Response(200, json={"status": "OK"})]
+    client = _client(lambda _request: answers.pop(0), max_attempts=3)
+    with pytest.raises(KorTravelGeoUnavailable) as exc:
+        await client.geocode(query="서울시청")
+    assert exc.value.code != GEO_BUSY_CODE
+    assert len(answers) == 1  # 두 번만 보냈다.
+    assert slept == [1.0]
+    await client.aclose()
+
+
 @pytest.mark.parametrize(
     ("retry_after", "answered_in"),
     [("30", 0.0), ("1", 3.0)],
@@ -231,7 +242,7 @@ async def test_429_uses_only_the_attempts_that_are_left(slept: list[float]) -> N
 
 
 async def test_waiting_after_429_does_not_hold_a_slot(monkeypatch: pytest.MonkeyPatch) -> None:
-    """8명이 429 뒤에 기다리는 동안 다른 사람의 조회는 그대로 된다."""
+    """여러 명이 429 뒤에 기다리는 동안 다른 사람의 조회는 그대로 된다."""
     waiting = 0
     all_waiting = asyncio.Event()
     resume = asyncio.Event()
@@ -296,6 +307,22 @@ async def test_429_on_the_trial_call_closes_the_circuit() -> None:
     assert exc.value.code == GEO_BUSY_CODE
     # geo가 답했으므로 회로가 닫혀, 다음 조회를 바로 보낸다.
     answer["response"] = httpx.Response(200, json={"status": "OK"})
+    assert (await client.geocode(query="서울시청"))["status"] == "OK"
+    await client.aclose()
+
+
+async def test_one_failure_after_a_busy_trial_does_not_reopen_the_circuit() -> None:
+    now = [0.0]
+    answers = [httpx.Response(503)] * 20
+    client = _client(lambda _request: answers.pop(0), max_attempts=1, clock=lambda: now[0])
+    await _open_circuit(lambda: client.geocode(query="서울시청"))
+
+    now[0] += 3600
+    answers[:] = [_busy(), httpx.Response(503), httpx.Response(200, json={"status": "OK"})]
+    for _ in range(2):
+        with pytest.raises(KorTravelGeoUnavailable):
+            await client.geocode(query="서울시청")
+    # 429로 회로가 닫혔으므로 그 뒤의 실패 한 번으로 다시 열리지 않는다.
     assert (await client.geocode(query="서울시청"))["status"] == "OK"
     await client.aclose()
 
