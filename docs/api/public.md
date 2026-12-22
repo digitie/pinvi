@@ -83,11 +83,11 @@ GET /public/beaches?sido_code=26&sigungu_code=26110&q=광안리&page_size=50&cur
 
 kor-travel-map 호출: `GET /v1/public/beaches`.
 
-이 목록은 자기 회로와 동시 호출 자리를 쓴다. Map 조회에 실패하면 503 `FEATURE_SERVICE_UNAVAILABLE`과
+이 목록과 지도 표시(§2.2·§2.5)는 자기 회로와 동시 호출 자리를 함께 쓴다. Map 조회에 실패하면 503 `FEATURE_SERVICE_UNAVAILABLE`과
 `Retry-After`(초, 5 이상)를 준다. `/public/*`의 다른 Map 조회 실패도 같다.
 
-웹과 모바일에는 아직 이 목록을 쓰는 화면이 없다. 화면을 만들 때는 동시 호출 자리
-(`LISTS_MAX_CONCURRENT_REQUESTS`)를 화면의 호출 수에 맞춰 다시 정한다.
+웹과 모바일에는 아직 이 셋을 쓰는 화면이 없다(로그인 화면은 §2.4만 부르고, §2.4는 회로와 자리가 따로다).
+화면을 만들 때 동시 호출 자리를 다시 정한다.
 
 ### 2.2 `GET /public/beaches/map-markers`
 
@@ -214,7 +214,7 @@ GET /public/festivals/map-markers?max_items=500
 
 ## 3. 캐싱
 
-- kor-travel-map HTTP 응답은 process LRU (5분)
+- 월별 축제 목록만 process 캐시(5분)를 쓴다
 - CDN 캐싱 가능 — `Cache-Control: public, max-age=300`
 - viewport 의존 X — 단순 ID 기반 조회
 

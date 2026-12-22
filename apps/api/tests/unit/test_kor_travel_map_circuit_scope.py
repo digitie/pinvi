@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 
 import httpx
 import pytest
@@ -253,45 +253,41 @@ async def test_viewport_5xx_still_retries_within_attempts() -> None:
     await client.aclose()
 
 
-async def test_public_marker_layers_use_the_viewport_circuit() -> None:
-    def handler(request: httpx.Request) -> httpx.Response:
-        if request.url.path.endswith("/map-markers"):
-            raise httpx.ReadTimeout("slow nationwide markers", request=request)
-        return httpx.Response(200, json={"data": {"items": []}, "meta": _ECHO_META})
-
-    client = _client(handler)
-    for _ in range(3):
-        with pytest.raises(KorTravelMapUnavailable):
-            await client.public_festival_markers(
-                min_lon=124.8, min_lat=33.0, max_lon=130.2, max_lat=38.6
-            )
-    with pytest.raises(KorTravelMapUnavailable) as info:
-        await _in_bounds(client)
-    assert info.value.code == "CIRCUIT_OPEN"
-    assert (await client.search_features(q="축제"))["items"] == []
-    await client.aclose()
-
-
 def _slow_list_handler(request: httpx.Request) -> httpx.Response:
-    if request.url.path == "/v1/public/beaches":
+    slow = ("/v1/public/beaches", "/v1/public/festivals/map-markers")
+    counting = request.url.params.get("include_counts") == "true"
+    if request.url.path.startswith(slow) or counting:
         return httpx.Response(503, json={"code": "READ_TIMEOUT"})
     if request.url.path == "/v1/features/f_x":
         return httpx.Response(200, json={"data": {"feature_id": "f_x"}})
     return httpx.Response(200, json={"data": {"items": [], "clusters": []}, "meta": _ECHO_META})
 
 
-async def test_slow_public_list_does_not_cut_search_detail_or_viewport() -> None:
+@pytest.mark.parametrize(
+    "read",
+    [
+        lambda client: client.public_beaches(),
+        lambda client: client.public_beach_markers(),
+        lambda client: client.public_festival_markers(),
+        lambda client: client.categories(include_counts=True),
+    ],
+    ids=["beaches", "beach_markers", "festival_markers", "category_counts"],
+)
+async def test_slow_list_does_not_cut_search_detail_or_viewport(
+    read: Callable[[KorTravelMapClient], Awaitable[object]],
+) -> None:
     client = _client(_slow_list_handler)
     for _ in range(3):
         with pytest.raises(KorTravelMapUnavailable) as info:
-            await client.public_beaches()
+            await read(client)
         assert info.value.code == "READ_TIMEOUT"
     with pytest.raises(KorTravelMapUnavailable) as opened:
-        await client.public_beaches()
+        await read(client)
     assert opened.value.code == "CIRCUIT_OPEN"
     assert (await client.search_features(q="경포"))["items"] == []
     assert await client.get_feature("f_x") == {"feature_id": "f_x"}
     assert (await _in_bounds(client))["items"] == []
+    assert (await client.categories())["items"] == []
     await client.aclose()
 
 
@@ -347,7 +343,7 @@ async def test_public_list_uses_its_own_concurrency_slots() -> None:
 
 
 async def test_dead_map_still_opens_the_feature_circuit() -> None:
-    """Map이 정말 죽으면 검색·상세 회로는 종전대로 연속 3번 뒤 바로 끊는다."""
+    """Map이 정말 죽으면 검색·상세 회로는 종전대로 빠르게 끊는다."""
     sent = 0
 
     def handler(request: httpx.Request) -> httpx.Response:
