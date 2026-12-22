@@ -1,5 +1,6 @@
 'use client';
 
+import { useBackDismiss } from '@kor-travel/ui/back-dismiss';
 import { MapSearchBox } from '@/components/map/MapSearchBox';
 import { ConflictDialog, type ConflictField } from '@/components/trips/ConflictDialog';
 import { PlaceInfoPanel } from '@/components/trips/PlaceInfoPanel';
@@ -595,6 +596,12 @@ function useTripDetailModel({ tripId }: TripDetailProps) {
   // 첫 화면은 지도가 아니라 일정 목록이다(2026-12-12 소유자 요청) — 시트를 연 채, 헤더 아래까지 펼쳐 시작한다.
   // 줄이기(⌄)를 누르면 화면 절반 남짓으로 내려가 지도가 위에 보인다.
   const [mobilePanelOpen, setMobilePanelOpen] = useState(true);
+  // 사용자가 직접 연 일정 패널만 뒤로 가기로 접는다. 처음부터 열린 패널에서는 바로 이전 화면으로 간다.
+  const [mobilePanelByUser, setMobilePanelByUser] = useState(false);
+  useBackDismiss({
+    open: mobileWebLayout && mobilePanelOpen && mobilePanelByUser,
+    onDismiss: () => setMobilePanelOpen(false),
+  });
   const [mobilePanelExpanded, setMobilePanelExpanded] = useState(true);
   const [desktopPanelCollapsed, setDesktopPanelCollapsed] = useTripPanelCollapsed();
   const [mutationError, setMutationError] = useState<string | null>(null);
@@ -1603,7 +1610,8 @@ function useTripDetailModel({ tripId }: TripDetailProps) {
     setManualPoiError,
     toggleMobilePanel: () => {
       if (previewPoiId != null) handleSelectPoi(null);
-      setMobilePanelOpen((open) => !open);
+      setMobilePanelByUser(!mobilePanelOpen);
+      setMobilePanelOpen(!mobilePanelOpen);
     },
     closeMobilePanel: () => {
       setMobilePanelOpen(false);

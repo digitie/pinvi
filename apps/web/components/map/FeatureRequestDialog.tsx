@@ -106,6 +106,7 @@ export function FeatureRequestDialog({
       size="sm"
       busy={submitting}
       onCancelBusy={cancelSubmitAndClose}
+      unsaved={!done && [form.title, form.categories, form.note].some((text) => text.trim() !== '')}
       initialFocusRef={titleRef}
       testId="feature-request-dialog"
       footer={

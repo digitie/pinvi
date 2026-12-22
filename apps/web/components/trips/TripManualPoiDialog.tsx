@@ -111,6 +111,8 @@ export function TripManualPoiDialog({
       title="POI 생성"
       size="sm"
       busy={saving}
+      // 주소에서 저절로 채운 이름은 쓴 내용이 아니다.
+      unsaved={title.trim() !== '' && title !== addressLabel}
       initialFocusRef={titleRef}
       testId="manual-poi-dialog"
       footer={

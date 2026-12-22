@@ -7,6 +7,8 @@ import { MARKER_PALETTE, type MarkerColorKey } from '@pinvi/design-tokens';
 import { buildPoiDetailPatch, isoToDatetimeLocal, type PoiDetailForm } from '@pinvi/domain';
 import { FormField } from '@/components/forms/FormField';
 import { FormTextArea } from '@/components/forms/FormTextArea';
+import { useDiscardGuard } from '@/components/ui/useDiscardGuard';
+import { useBackDismiss } from '@kor-travel/ui/back-dismiss';
 import { MakiIcon } from '@/components/map/MakiIcon';
 import { MARKER_ICON_OPTIONS, type MarkerIconOption } from '@pinvi/domain';
 
@@ -106,7 +108,7 @@ export function PoiEditor({
   onCancel,
 }: PoiEditorProps) {
   const [dayIndex, setDayIndex] = useState(currentDayIndex);
-  const [form, setForm] = useState<PoiDetailForm>({
+  const [initial] = useState<PoiDetailForm>({
     color: colorKeyOf(poi.marker_color),
     icon: poi.marker_icon ?? 'marker',
     arrival: isoToDatetimeLocal(poi.planned_arrival_at),
@@ -116,6 +118,13 @@ export function PoiEditor({
     note: poi.user_note ?? '',
     url: poi.user_url ?? '',
   });
+  const [form, setForm] = useState(initial);
+  const unsaved =
+    dayIndex !== currentDayIndex ||
+    (Object.keys(initial) as (keyof PoiDetailForm)[]).some((key) => form[key] !== initial[key]);
+  const { requestClose, confirm } = useDiscardGuard(unsaved, onCancel);
+  // 저장 중에는 닫지 않는다.
+  useBackDismiss({ open: true, onDismiss: () => !saving && requestClose() });
 
   const update = (patch: Partial<PoiDetailForm>) => setForm((prev) => ({ ...prev, ...patch }));
   const [iconOptions] = useState(() => iconOptionsFor(form.icon));
@@ -126,6 +135,7 @@ export function PoiEditor({
       className="mt-2 space-y-3 rounded-sm border border-hairline bg-canvas p-3"
       data-testid="poi-editor"
     >
+      {confirm}
       {dayOptions && dayOptions.length > 1 && (
         <label className={POI_LABEL}>
           일자 이동

@@ -3,6 +3,7 @@ import { useLayoutEffect, useRef, type ReactNode } from 'react';
 import { ArrowLeft, ChevronRight } from 'lucide-react';
 import { detailLines, type MobilityDetail } from '@pinvi/hooks/mobility';
 import { searches, useSearch, stamp, type Search } from '@/lib/mobility';
+import { useBackDismiss } from '@kor-travel/ui/back-dismiss';
 import { FeatureDetailModal } from './FeatureDetailModal';
 import { FuelStationActions } from './FuelStationActions';
 import './fuel-detail.css';
@@ -24,6 +25,8 @@ export function MobilitySheet({
   onBack?: () => void;
   children?: ReactNode;
 }) {
+  // 검색에서 연 상세는 뒤로 가기로 결과 목록에 돌아간다.
+  useBackDismiss({ open: item != null && onBack != null, onDismiss: () => onBack?.() });
   return (
     <FeatureDetailModal
       open

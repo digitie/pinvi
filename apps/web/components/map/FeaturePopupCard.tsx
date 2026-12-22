@@ -3,6 +3,7 @@
 import { featureCategory } from '@/lib/mobility';
 import { PlaceSources } from '@/components/map/PlaceSources';
 import { Dialog } from '@/components/ui/Dialog';
+import { useBackDismiss } from '@kor-travel/ui/back-dismiss';
 import { useCardHours } from '@/lib/useCardHours';
 
 import { ImageCredit } from '@/components/map/ImageCredit';
@@ -494,6 +495,7 @@ export function FeaturePopupCard({
   now,
 }: FeaturePopupCardProps) {
   const [infoOpen, setInfoOpen] = useState(false);
+  useBackDismiss({ open: true, onDismiss: onClose });
   const clock = useMinuteNow();
   const at = now ?? clock;
   const [failedImages, setFailedImages] = useState<ReadonlySet<string>>(NO_FAILED);

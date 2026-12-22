@@ -183,6 +183,12 @@ function NoticePlanCopyDialogSection0_0({
       onClose={onClose}
       busy={copying}
       onCancelBusy={cancelCopyAndClose}
+      unsaved={
+        !result &&
+        (form.title !== plan.title ||
+          form.startDate !== (plan.starts_on ?? '') ||
+          form.endDate !== (plan.ends_on ?? ''))
+      }
       size="sm"
       title="추천 여행 가져오기"
       description={plan.title}

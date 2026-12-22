@@ -8,6 +8,7 @@ import {
 } from '@kor-travel/ui/dialog';
 import { useId, type MouseEvent, type ReactNode, type RefObject } from 'react';
 import { X } from 'lucide-react';
+import { useDiscardGuard } from '@/components/ui/useDiscardGuard';
 import { useBusyDialogFocus, useDialogFocus } from '@/lib/dialogFocus';
 
 export type DialogSize = 'sm' | 'md' | 'lg';
@@ -57,6 +58,8 @@ export interface DialogProps {
   /** 닫힐 때 포커스를 돌려줄 트리거. 직전 포커스가 disabled/제거됐을 때의 폴백. */
   returnFocusRef?: RefObject<HTMLElement | null>;
   /** 하단 액션 행(버튼들). */
+  /** 저장하지 않은 내용이 있는지. 닫기 버튼·Escape·바깥 누르기·뒤로 가기에서 버릴지 먼저 묻는다. */
+  unsaved?: boolean;
   footer?: ReactNode;
   children?: ReactNode;
   /** e2e용 testid 접두어. `<testId>-backdrop|-title|-close`가 함께 붙는다. */
@@ -78,6 +81,7 @@ export function Dialog({
   showClose = true,
   initialFocusRef,
   returnFocusRef,
+  unsaved = false,
   footer,
   children,
   testId = 'dialog',
@@ -90,11 +94,13 @@ export function Dialog({
   useBusyDialogFocus(contentRef, open, busy);
   const closeWhileBusy = busy ? onCancelBusy : undefined;
   const sheet = variant === 'sheet';
+  const { requestClose, confirm } = useDiscardGuard(unsaved, onClose);
   return (
     <CommonDialog
       open={open}
+      backDismiss
       onOpenChange={(next) => {
-        if (!next && !busy) onClose();
+        if (!next && !busy) requestClose();
       }}
     >
       <DialogContent
@@ -121,7 +127,7 @@ export function Dialog({
             if (busy) event.preventDefault();
           },
           onClick: (event: MouseEvent<HTMLDivElement>) => {
-            if (!busy && event.target === event.currentTarget) onClose();
+            if (!busy && event.target === event.currentTarget) requestClose();
           },
         }}
         className={`fixed left-1/2 z-modal flex max-h-[88dvh] min-w-0 -translate-x-1/2 flex-col overflow-hidden border border-hairline bg-canvas shadow-overlay outline-hidden ${
@@ -149,7 +155,7 @@ export function Dialog({
           {showClose ? (
             <button
               type="button"
-              onClick={closeWhileBusy ?? onClose}
+              onClick={closeWhileBusy ?? requestClose}
               disabled={busy && !closeWhileBusy}
               aria-label={closeWhileBusy ? '취소하고 닫기' : '닫기'}
               data-testid={testId + '-close'}
@@ -165,6 +171,7 @@ export function Dialog({
             {footer}
           </div>
         ) : null}
+        {confirm}
       </DialogContent>
     </CommonDialog>
   );

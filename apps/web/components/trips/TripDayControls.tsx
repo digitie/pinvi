@@ -375,6 +375,7 @@ function DaySettingsDialog({
       size="sm"
       busy={busy}
       onCancelBusy={onCancelBusy}
+      unsaved={!unchanged}
       initialFocusRef={inputRef}
       testId="trip-day-title-dialog"
       footer={
