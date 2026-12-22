@@ -140,6 +140,8 @@ def test_surface_concurrency_rejects_unknown_scope_and_non_positive_limit() -> N
     # 축제 자리는 바깥 공유 조회 상한(4)과 같아야 안쪽이 공유 task 안에서 거부하지 않는다.
     with pytest.raises(ValueError):
         KorTravelMapClient(http, surface_concurrency={"festivals": 2})
+    with pytest.raises(ValueError):
+        KorTravelMapClient(http, surface_concurrency={"lists": 3})
 
 
 async def test_factories_take_caps_from_settings() -> None:
@@ -163,6 +165,7 @@ async def test_factories_take_caps_from_settings() -> None:
             "features": 11,
             "viewport": 7,
             "festivals": 4,
+            "lists": 2,
             # 선택 정보(containing-areas)는 상세와 같은 크기의 별도 자리.
             "areas": 11,
         }
@@ -175,7 +178,10 @@ async def test_factories_take_caps_from_settings() -> None:
 
 
 def test_default_caps_keep_db_surfaces_near_the_old_shared_sixteen() -> None:
-    from app.clients.kor_travel_map import FESTIVALS_MAX_CONCURRENT_REQUESTS
+    from app.clients.kor_travel_map import (
+        FESTIVALS_MAX_CONCURRENT_REQUESTS,
+        LISTS_MAX_CONCURRENT_REQUESTS,
+    )
     from app.core.config import Settings
 
     defaults = Settings()
@@ -186,6 +192,7 @@ def test_default_caps_keep_db_surfaces_near_the_old_shared_sixteen() -> None:
         defaults.pinvi_kor_travel_map_features_max_concurrency
         + defaults.pinvi_kor_travel_map_viewport_max_concurrency
         + FESTIVALS_MAX_CONCURRENT_REQUESTS
+        + LISTS_MAX_CONCURRENT_REQUESTS
     )
     # 표면을 나눠도 worker당 Map DB 동시 부하가 예전 공용 16의 1.5배를 넘지 않는다.
     assert db_total <= 24
