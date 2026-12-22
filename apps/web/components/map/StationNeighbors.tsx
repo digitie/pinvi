@@ -20,11 +20,11 @@ export function StationNeighbors({
   detail,
   testId,
 }: {
-  detail: RailStationDetailResponse;
+  detail: RailStationDetailResponse | null;
   testId: string;
 }) {
-  const rows = neighborRows(detail);
-  if (rows.length === 0) return null;
+  const rows = detail ? neighborRows(detail) : [];
+  if (!detail || rows.length === 0) return null;
   return (
     <div className="space-y-2" data-testid={testId}>
       {rows.map((row) => (

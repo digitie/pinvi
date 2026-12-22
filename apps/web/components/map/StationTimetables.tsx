@@ -322,6 +322,11 @@ function LineTimetable({
   );
 }
 
+/** 카드와 전체 시간표에 보일 묶음. 안내만 보일 때는 비어 있다. */
+function shownGroups(state: ReturnType<typeof useStationLine>['state']): RailDestinationGroup[] {
+  return state?.state === 'ok' && timetableNotice(state.data) === null ? state.data.groups : [];
+}
+
 export interface StationTimetablesProps {
   /** 시간표가 있는 노선(`timetableLines`). */
   lines: readonly RailStationLineRef[];
@@ -356,8 +361,7 @@ export function StationTimetables({
   const hidden =
     !line || state?.state === 'disabled' || (state?.state === 'unavailable' && lines.length < 2);
   if (hidden) return actions(null);
-  const groups =
-    state?.state === 'ok' && timetableNotice(state.data) === null ? state.data.groups : [];
+  const groups = shownGroups(state);
   const button = groups.length > 0 && (
     <button
       type="button"
@@ -392,7 +396,7 @@ export function StationTimetables({
             setSelected(identityKey);
           }}
         />
-        {neighbors && <StationNeighbors detail={neighbors} testId={`${testId}-neighbors`} />}
+        <StationNeighbors detail={neighbors} testId={`${testId}-neighbors`} />
         <LineTimetable
           state={state}
           fetchedAt={fetchedAt}

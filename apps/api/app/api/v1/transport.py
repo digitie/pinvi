@@ -889,7 +889,7 @@ def _neighbor(raw: object) -> RailStationNeighbor:
     if not isinstance(raw, dict):
         raise ValueError("neighbor")
     if raw.get("status") != "known":
-        return RailStationNeighbor(status=raw.get("status"))  # type: ignore[arg-type]
+        return RailStationNeighbor(status=raw.get("status"))
     stop = raw.get("stop")
     if not isinstance(stop, dict) or not stop.get("station_name"):
         raise ValueError("neighbor.stop")
@@ -904,7 +904,7 @@ def _station_route(raw: object) -> RailStationRoute:
     if not isinstance(raw, dict):
         raise ValueError("route")
     return RailStationRoute(
-        route_code=raw.get("route_code"),  # type: ignore[arg-type]
+        route_code=raw.get("route_code"),
         route_name=raw.get("route_name"),
         previous=_neighbor(raw.get("previous")),
         next=_neighbor(raw.get("next")),
@@ -950,8 +950,8 @@ async def rail_station_detail(
             raise ValueError("routes")
         result = RailStationDetailResponse(
             identity_key=identity_key,
-            station_name=body.get("station_name"),  # type: ignore[arg-type]
-            status=routes.get("status"),  # type: ignore[arg-type]
+            station_name=body.get("station_name"),
+            status=routes.get("status"),
             stale=routes.get("stale") is True or _source_stale(body),
             collected_at=_collected_at(body),
             source_name=routes.get("source_name"),
