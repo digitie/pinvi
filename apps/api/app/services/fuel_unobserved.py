@@ -23,7 +23,7 @@ from typing import Annotated, Any, Final, Literal, Protocol
 from fastapi import Depends, FastAPI, Request
 from pydantic import BaseModel, Field, ValidationError
 
-from app.clients.kor_travel_map import KorTravelMapError
+from app.clients.kor_travel_map import FUEL_REFS_MAX_CONCURRENT_REQUESTS, KorTravelMapError
 from app.clients.kor_travel_transport import KorTravelTransportClient, KorTravelTransportError
 from app.clients.kor_travel_transport_state import StateContractError, TransportStateClient
 from app.core.config import settings
@@ -38,11 +38,13 @@ REFRESH_SECONDS: Final = 6 * 3600.0
 RETRY_SECONDS: Final = 600.0
 #: 판정 불가가 이어질 때 직전 목록을 쓰는 상한(마지막 성공부터).
 MAX_AGE_SECONDS: Final = 24 * 3600.0
-#: 장소 하나가 목록의 주유소인지 확인하는 Map 상세 조회 — 한 요청의 개수·동시 수·전체 시간 상한.
+#: 장소 하나가 목록의 주유소인지 확인하는 Map 상세 조회 — 한 번에 묻는 개수와 전체 시간 상한.
 CONFIRM_MAX_LOOKUPS: Final = 20
-_CONFIRM_CONCURRENCY: Final = 5
 CONFIRM_BUDGET_SECONDS: Final = 2.0
-_CONFIRM_CACHE_MAX: Final = 4096
+#: 배경에서 확인을 기다리는 장소 수 상한. 넘치면 다음 조회에 맡긴다.
+_BACKGROUND_MAX: Final = 200
+#: 기억하는 장소 수. 전국 주유소(1만여 곳)보다 크다. 넘치면 오래된 것부터 버린다.
+_CONFIRM_CACHE_MAX: Final = 20_000
 
 
 class _Evaluation(BaseModel):
@@ -118,12 +120,17 @@ def parse_unobserved(data: dict[str, Any]) -> UnobservedStations:
 
 
 class _MapDetailClient(Protocol):
-    async def get_feature(self, feature_id: str) -> dict[str, Any] | None: ...
+    async def get_feature(
+        self, feature_id: str, *, circuit: Literal["fuel_refs"]
+    ) -> dict[str, Any] | None: ...
 
 
 @dataclass(frozen=True, slots=True)
 class PlaceCandidate:
-    """검색 결과나 저장한 장소. Map 장소 ID는 transport 키와 다른 이름공간이다."""
+    """검색 결과나 저장한 장소. Map 장소 ID는 transport 키와 다른 이름공간이다.
+
+    ``category``가 Map 분류 코드가 아니면(None, 옛 snapshot의 글자 분류) 모르는 것으로 보고 이름이 목록에 있을 때만 확인한다.
+    """
 
     feature_id: str | None
     name: str | None
@@ -137,11 +144,13 @@ class UnobservedFuelStations:
         self._clock = clock
         self._stations = NOTHING_UNOBSERVED
         self._read_at: float | None = None
-        #: Map 장소 ID → 오피넷 주유소 ID(주유소가 아니거나 키가 없으면 None). 목록을 새로 읽으면 None은 다시 묻는다.
+        #: Map 장소 ID → 오피넷 주유소 ID. 이름이 바뀌거나 목록을 새로 읽어도 남긴다. None(키 없음)만 다시 묻는다.
         self._keys: dict[str, str | None] = {}
         #: 배경에서 확인 중인 장소와 그 작업.
         self._asking: set[str] = set()
         self._tasks: set[asyncio.Task[None]] = set()
+        #: 요청 여럿이 겹쳐도 Map의 자리 수를 넘지 않게 함께 쓴다.
+        self._slots = asyncio.Semaphore(FUEL_REFS_MAX_CONCURRENT_REQUESTS)
 
     def current(self) -> UnobservedStations:
         if self._read_at is None or self._clock() - self._read_at >= MAX_AGE_SECONDS:
@@ -164,7 +173,7 @@ class UnobservedFuelStations:
             return False
         self._stations = stations
         self._read_at = self._clock()
-        # 찾은 키는 바뀌지 않는다. 비우면 6시간마다 저장한 주유소의 표시가 한 번씩 빠진다.
+        # 찾은 키를 비우면 6시간마다 표시가 빠지고, 이름이 바뀐 주유소를 놓친다.
         self._keys = {ref: key for ref, key in self._keys.items() if key is not None}
         logger.info(
             "fuel_unobserved.refreshed",
@@ -192,18 +201,51 @@ class UnobservedFuelStations:
     ) -> frozenset[str]:
         """후보 가운데 목록에 있는 주유소의 Map 장소 ID.
 
-        Map 목록 응답에는 주유소 키가 없다. 주유소이면서 이름이 목록에 있는 것만 Map 상세의 ``transport_ref``로 확인한다.
-        이름만 같은 다른 주유소와 확인하지 못한 장소는 넣지 않는다.
+        Map 목록 응답에는 주유소 키가 없어 Map 상세의 ``transport_ref``로 확인한다. 이름이 목록에 있는 곳은 기다려 확인하고,
+        나머지 주유소(이름이 바뀌었을 수 있다)는 배경에서 확인해 다음 조회부터 쓴다. 이름만 같은 다른 주유소와 확인하지
+        못한 장소는 넣지 않는다.
         """
-        stations = self.current()
-        wanted = self._named(stations, candidates)
-        await self._confirm(client, [ref for ref in sorted(wanted) if ref not in self._keys])
-        return self._listed(stations, wanted)
+        candidates = list(candidates)
+        named, others = self._unasked(candidates)
+        await self._confirm(client, named[:CONFIRM_MAX_LOOKUPS])
+        self._ask_later(client, others)
+        return self.known(candidates)
 
     def ask_later(self, client: _MapDetailClient, candidates: Iterable[PlaceCandidate]) -> None:
         """모르는 장소를 배경에서 확인한다. 여행 조회처럼 기다리면 안 되는 곳이 쓰고, 답은 ``known``으로 읽는다."""
-        wanted = self._named(self.current(), candidates)
-        refs = sorted(wanted - self._keys.keys() - self._asking)[:CONFIRM_MAX_LOOKUPS]
+        named, others = self._unasked(candidates)
+        self._ask_later(client, [*named, *others])
+
+    def known(self, candidates: Iterable[PlaceCandidate]) -> frozenset[str]:
+        """후보 가운데 지금까지 확인한 것만으로 목록에 있는 장소. 이름은 보지 않고, 조회하지 않는다."""
+        gone = self.current().natural_keys
+        return frozenset(
+            item.feature_id
+            for item in candidates
+            if item.feature_id and self._keys.get(item.feature_id) in gone
+        )
+
+    def _unasked(self, candidates: Iterable[PlaceCandidate]) -> tuple[list[str], list[str]]:
+        """아직 모르는 후보를 이름이 목록에 있는 곳과 그 밖의 주유소로 나눈다. 순서는 받은 대로다."""
+        stations = self.current()
+        named: dict[str, None] = {}
+        others: dict[str, None] = {}
+        if not stations:
+            return [], []
+        for item in candidates:
+            if not item.feature_id or item.feature_id in self._keys:
+                continue
+            fuel = is_fuel_station_category(item.category)
+            unknown = not (item.category or "").isdigit()
+            if (fuel or unknown) and _name_key(item.name or "") in stations.names:
+                named[item.feature_id] = None
+            elif fuel:
+                others[item.feature_id] = None
+        return list(named), list(others)
+
+    def _ask_later(self, client: _MapDetailClient, wanted: list[str]) -> None:
+        room = min(CONFIRM_MAX_LOOKUPS, _BACKGROUND_MAX - len(self._asking))
+        refs = [ref for ref in wanted if ref not in self._asking][: max(0, room)]
         if not refs:
             return
         self._asking.update(refs)
@@ -220,54 +262,33 @@ class UnobservedFuelStations:
 
         task.add_done_callback(done)
 
-    def known(self, candidates: Iterable[PlaceCandidate]) -> frozenset[str]:
-        """후보 가운데 지금까지 확인한 것만으로 목록에 있는 장소. 조회하지 않는다."""
-        stations = self.current()
-        return self._listed(stations, self._named(stations, candidates))
-
     async def aclose(self) -> None:
         tasks = list(self._tasks)
         for task in tasks:
             task.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)
 
-    @staticmethod
-    def _named(stations: UnobservedStations, candidates: Iterable[PlaceCandidate]) -> set[str]:
-        if not stations:
-            return set()
-        return {
-            item.feature_id
-            for item in candidates
-            if item.feature_id
-            and item.name
-            and _name_key(item.name) in stations.names
-            and (item.category is None or is_fuel_station_category(item.category))
-        }
-
-    def _listed(self, stations: UnobservedStations, refs: set[str]) -> frozenset[str]:
-        return frozenset(ref for ref in refs if self._keys.get(ref) in stations.natural_keys)
-
     async def _confirm(self, client: _MapDetailClient, refs: list[str]) -> None:
         if not refs:
             return
-        keys = self._keys
-        slots = asyncio.Semaphore(_CONFIRM_CONCURRENCY)
 
         async def one(ref: str) -> None:
-            async with slots:
+            async with self._slots:
                 try:
-                    dto = await client.get_feature(ref)
+                    dto = await client.get_feature(ref, circuit="fuel_refs")
                 except KorTravelMapError:
                     return
             found = transport_ref_of(dto) if dto is not None else None
-            if len(keys) < _CONFIRM_CACHE_MAX:
-                keys[ref] = (
-                    found.natural_key if isinstance(found, FuelStationTransportRef) else None
-                )
+            self._keys.pop(ref, None)
+            self._keys[ref] = (
+                found.natural_key if isinstance(found, FuelStationTransportRef) else None
+            )
+            while len(self._keys) > _CONFIRM_CACHE_MAX:
+                del self._keys[next(iter(self._keys))]
 
         with suppress(TimeoutError):
             async with asyncio.timeout(CONFIRM_BUDGET_SECONDS):
-                await asyncio.gather(*(one(ref) for ref in refs[:CONFIRM_MAX_LOOKUPS]))
+                await asyncio.gather(*(one(ref) for ref in refs))
 
 
 @asynccontextmanager

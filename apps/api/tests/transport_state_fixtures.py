@@ -358,6 +358,7 @@ def unobserved_body(
     status: str = "ok",
     undetermined: list[dict[str, Any]] | None = None,
     item_count: int | None = None,
+    undetermined_count: int | None = None,
 ) -> dict[str, Any]:
     items = [UNOBSERVED_STATION] if items is None else items
     undetermined = undetermined or []
@@ -370,7 +371,9 @@ def unobserved_body(
                 "last_full_collection_at": "2026-12-22T18:00:00Z",
                 "evaluated_at": "2026-12-23T00:00:00Z",
                 "item_count": len(items) if item_count is None else item_count,
-                "undetermined_count": len(undetermined),
+                "undetermined_count": (
+                    len(undetermined) if undetermined_count is None else undetermined_count
+                ),
             },
             "items": items,
             "undetermined": undetermined,

@@ -1,8 +1,4 @@
-import {
-  OPERATION_UNCONFIRMED_LABEL,
-  tripDaysToMapPoints,
-  type TripMapPoint,
-} from '@pinvi/domain';
+import { OPERATION_UNCONFIRMED_LABEL, tripDaysToMapPoints, type TripMapPoint } from '@pinvi/domain';
 import type { TripView } from '@pinvi/schemas';
 
 const displayFormatter1 = new Intl.DateTimeFormat('ko-KR', {

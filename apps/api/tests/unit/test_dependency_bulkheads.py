@@ -165,6 +165,8 @@ async def test_factories_take_caps_from_settings() -> None:
             "festivals": 4,
             # 선택 정보(containing-areas)는 상세와 같은 크기의 별도 자리.
             "areas": 11,
+            # 주유소 확인은 상수 3 — 부르는 쪽이 같은 수로 줄을 세운다.
+            "fuel_refs": 3,
         }
         assert geo._slots._value == 5
         assert weather._slots._value == 6

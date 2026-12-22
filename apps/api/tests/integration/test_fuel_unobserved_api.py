@@ -37,15 +37,17 @@ REF = {
     "state_feature_id": STATION["feature_id"],
 }
 OTHER_REF = {**REF, "natural_key": "A0000001", "state_feature_id": "f_global_p_other"}
+NEAR = "/transport/markers-near?points=127.0,37.5&layers=fuel_station"
 MARKERS = "/transport/markers-in-bounds?bbox=126.9,37.4,127.1,37.6&zoom=14&layers=fuel_station"
 
 
 class _Map:
     """같은 이름의 주유소 두 곳 — 목록에 있는 것은 첫째뿐이다."""
 
-    async def search_features(self, **_kwargs: Any) -> dict[str, Any]:
+    async def search_features(self, page_size: int = 10, **_kwargs: Any) -> dict[str, Any]:
         row = {"name": STATION["name"], "category": "06020000", "lon": 127.0, "lat": 37.5}
-        return {"items": [{**row, "feature_id": PLACE_ID}, {**row, "feature_id": "other"}]}
+        rows = [{**row, "feature_id": PLACE_ID}, {**row, "feature_id": "other"}]
+        return {"items": rows[:page_size]}
 
     async def features_nearby(self, **_kwargs: Any) -> dict[str, Any]:
         found = await self.search_features()
@@ -57,7 +59,7 @@ class _Map:
     async def get_features(self, feature_ids: list[str], **_kwargs: Any) -> dict[str, Any]:
         raise KorTravelMapUnavailable("저장한 이름으로 보인다")
 
-    async def get_feature(self, feature_id: str) -> dict[str, Any]:
+    async def get_feature(self, feature_id: str, **_kwargs: Any) -> dict[str, Any]:
         return {
             "feature_id": feature_id,
             "kind": "place",
@@ -122,15 +124,41 @@ async def test_marker_is_hidden_and_direct_detail_is_marked(
     cookies = auth_cookies(verified_user[0])
     detail = f"/transport/fuel-stations/{STATION['feature_id']}"
 
+    async def near() -> int:
+        layer = (await client.get(NEAR, cookies=cookies)).json()["data"]["layers"][0]
+        assert layer["status"] == "ok"
+        return len(layer["items"])
+
     async def read() -> tuple[int, bool]:
         layer = (await client.get(MARKERS, cookies=cookies)).json()["data"]["layers"][0]
         assert layer["status"] == "ok"
         data = (await client.get(detail, cookies=cookies)).json()["data"]
         return len(layer["items"]), data["operation_unconfirmed"]
 
-    assert await read() == (1, False)
+    assert (await read(), await near()) == ((1, False), 1)
     await _load(holder)
-    assert await read() == (0, True)
+    assert (await read(), await near()) == ((0, True), 0)
+
+
+async def test_nearby_hides_the_station_when_fuel_is_asked(
+    client: Any,
+    verified_user: tuple[str, str],
+    auth_cookies: Any,
+    grant_location_consent: Any,
+    holder: UnobservedFuelStations,
+) -> None:
+    await grant_location_consent(verified_user[0])
+    cookies = auth_cookies(verified_user[0])
+
+    async def nearby() -> list[str]:
+        url = "/features/nearby?lon=127.0&lat=37.5&radius_m=500&category=06020000"
+        resp = await client.get(url, cookies=cookies)
+        assert resp.status_code == 200, resp.text
+        return [row["feature_id"] for row in resp.json()["data"]]
+
+    assert await nearby() == [PLACE_ID, "other"]
+    await _load(holder)
+    assert await nearby() == ["other"]
 
 
 async def test_detail_card_is_marked(
@@ -191,6 +219,11 @@ async def test_search_hides_the_place_but_keeps_the_saved_one(
     assert await search() == [*before, ("my_poi", PLACE_ID, False)]
     await _load(holder)
     assert await search() == [("feature", "other", False), ("my_poi", PLACE_ID, True)]
+    # 하나만 달라고 해도 숨긴 자리를 다음 결과로 채운다.
+    one = await client.get(f"/search?q={STATION['name']}&limit=1", cookies=cookies)
+    assert [r["feature_id"] for r in one.json()["data"]["results"] if r["source"] == "feature"] == [
+        "other"
+    ]
 
 
 async def test_saved_station_is_marked_in_the_trip_and_the_shared_trip(

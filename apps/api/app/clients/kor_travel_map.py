@@ -52,10 +52,11 @@ KEEPALIVE_EXPIRY_SECONDS: float = 3.0
 #: batch까지 120초 503으로 만들었다).
 #: ``festivals``: 공개 월별 축제 목록 — 첫 조회 월의 느린 응답이 검색·상세를 끊지 않게(#714).
 #: `areas`는 상세 카드의 선택 정보(containing-areas) — 실패가 핵심 상세(`features`) 회로를 열지 않게 따로 둔다.
-CircuitScope = Literal["features", "viewport", "festivals", "areas"]
+#: ``fuel_refs``: 주유소가 숨김 대상인지 확인하는 상세 조회 — 보조 확인이라 검색·상세와 따로 둔다.
+CircuitScope = Literal["features", "viewport", "festivals", "areas", "fuel_refs"]
 #: 동시 호출 상한(bulkhead) 범위(#621). 회로 범위와 같다.
 #: 한 표면이 느려져 자리를 다 써도 다른 표면은 자기 자리로 Map에 닿는다.
-BulkheadScope = Literal["features", "viewport", "festivals", "areas"]
+BulkheadScope = Literal["features", "viewport", "festivals", "areas", "fuel_refs"]
 
 #: 공개 월별 축제 목록의 read 예산(초). Map이 처음 조회하는 월은 기본 5초를 넘었다(#714 운영 2026-11-08:
 #: 1·2월 5.9~6.2초 뒤 ReadTimeout, 직후 같은 월은 0.02~0.33초). 연결 예산은 기본값 그대로다.
@@ -66,6 +67,11 @@ _FESTIVALS_MONTHLY_CACHE_MAX = 128
 #: 축제 월별 목록이 동시에 쓰는 Map 호출 자리 상한 — 자기 bulkhead만 쓰고, 넘치면 바로 503(대기열 없음).
 #: 연·월 없이 부르면 Map이 이번 달을 고르므로 월이 바뀐 직후 최대 TTL만큼 지난달 목록이 나올 수 있다(허용).
 FESTIVALS_MAX_CONCURRENT_REQUESTS = 4
+#: Map `/v1/features/search`의 `page_size` 상한.
+MAP_SEARCH_MAX_PAGE_SIZE = 200
+#: 주유소 확인(``fuel_refs``)이 동시에 쓰는 Map 호출 자리. 부르는 쪽(`services/fuel_unobserved.py`)이 같은 수로
+#: 줄을 세우므로 자리가 없어 거부되지 않는다. Map의 DB 연결 풀은 다른 표면과 함께 쓰므로 적게 둔다.
+FUEL_REFS_MAX_CONCURRENT_REQUESTS = 3
 
 #: 백오프로 다시 보내는 오류 — 연결 자체가 맺어지지 않아 요청이 Map 처리에 닿지 않았다. ``ReadTimeout``·
 #: ``ReadError``는 Map이 요청을 받아 처리 중이었거나 처리 도중 끊겼다는 뜻이라 다시 보내면 같은 무거운 질의를
@@ -461,9 +467,10 @@ class KorTravelMapClient:
             "features": max_concurrent_requests,
             "viewport": max_concurrent_requests,
             "festivals": FESTIVALS_MAX_CONCURRENT_REQUESTS,
+            "fuel_refs": FUEL_REFS_MAX_CONCURRENT_REQUESTS,
         }
         for scope, limit in (surface_concurrency or {}).items():
-            if scope not in limits or scope == "festivals":
+            if scope not in limits or scope in ("festivals", "fuel_refs"):
                 raise ValueError(f"덮어쓸 수 없는 bulkhead 범위: {scope}")
             if limit < 1:
                 raise ValueError("surface_concurrency는 양수여야 합니다.")
@@ -479,6 +486,7 @@ class KorTravelMapClient:
             "viewport": TransportCircuit(clock=clock),
             "festivals": TransportCircuit(clock=clock),
             "areas": TransportCircuit(clock=clock),
+            "fuel_refs": TransportCircuit(clock=clock),
         }
         self._clock = clock
         self._festivals_monthly_cache: dict[
@@ -795,14 +803,18 @@ class KorTravelMapClient:
             data["cluster_unit"] = cluster.get("cluster_unit")
         return data
 
-    async def get_feature(self, feature_id: str) -> dict[str, Any] | None:
-        """단건 상세. 404 → None."""
+    async def get_feature(
+        self, feature_id: str, *, circuit: Literal["features", "fuel_refs"] = "features"
+    ) -> dict[str, Any] | None:
+        """단건 상세. 404 → None. 사용자가 연 상세가 아닌 주유소 확인은 ``circuit="fuel_refs"``로 부른다."""
         segment = _path_segment(feature_id)
         if segment is None:
             return None
         # 계약 경로 표(test_kor_travel_map_contract)가 f-string 자리 이름으로 경로를 대조한다.
         feature_id = segment
-        resp = await self._send("GET", f"/v1/features/{feature_id}", allow_public_api_key=True)
+        resp = await self._send(
+            "GET", f"/v1/features/{feature_id}", allow_public_api_key=True, circuit=circuit
+        )
         if resp.status_code == status.HTTP_404_NOT_FOUND:
             return None
         return self._data(resp)

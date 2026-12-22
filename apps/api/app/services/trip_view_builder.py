@@ -266,14 +266,10 @@ async def build_trip_view(
                     if stale_feature is not None:
                         resolved_features[feature_id] = stale_feature.trip_card
 
-    # 저장 snapshot의 분류는 코드가 아닐 수 있어 이름만 넘긴다. 키로 다시 확인하므로 이름만으로 표시하지 않는다.
     fuel_candidates = [
-        PlaceCandidate(
-            poi.feature_id,
-            _poi_title(_poi_feature_view(poi, resolved_features)),
-            None,
-        )
+        PlaceCandidate(poi.feature_id, _poi_title(view), _poi_category(view))
         for poi in pois
+        for view in (_poi_feature_view(poi, resolved_features),)
     ]
     if unobserved_fuel is not None and kor_travel_map_client is not None:
         unobserved_fuel.ask_later(kor_travel_map_client, fuel_candidates)
@@ -411,6 +407,11 @@ def _poi_title(feature_view: dict[str, Any]) -> str | None:
     if not isinstance(feature_view, dict):
         return None
     return feature_view.get("name") or feature_view.get("title")
+
+
+def _poi_category(feature_view: dict[str, Any]) -> str | None:
+    category = feature_view.get("category") if isinstance(feature_view, dict) else None
+    return category if isinstance(category, str) else None
 
 
 def _trip_to_dict(trip: Trip) -> dict[str, Any]:

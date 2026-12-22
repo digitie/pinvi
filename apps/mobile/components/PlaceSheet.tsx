@@ -71,7 +71,8 @@ export function PlaceSheet({ tripId, poi, coord, canEdit, onClose }: PlaceSheetP
   const card = 'card' in weather ? weather.card : null;
   const { query, refresh } = usePlaceDetails(tripId, poi.poi_id);
   const info = useFeatureSourceInfo(poi.feature_id);
-  const { address, introduction, visitGuide, wikipedia, closure, hours, operationUnconfirmed } = info;
+  const { address, introduction, visitGuide, wikipedia, closure, hours, operationUnconfirmed } =
+    info;
   const details = remainingPlaceDetails(query.data ?? null, hours);
   const mapLinks = useMemo(
     () => (coord ? buildMapLinks({ name, ...coord }, { appName: MAP_APP_NAME }) : []),
