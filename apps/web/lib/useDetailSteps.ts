@@ -1,12 +1,12 @@
 'use client';
 
 import { useEffect, useId, useRef, useState, type MouseEvent } from 'react';
-import { followSection, leaveSection, revealSection } from '@/lib/detailSection';
+import { followSection, isAtTop, leaveSection, revealSection } from '@/lib/detailSection';
 import { DESKTOP_LAYOUT_QUERY } from '@/lib/useMobileWebLayout';
 
 /**
  * 상세의 높이와 "날씨 위치" 단계. 날씨 버튼은 모바일에서 상세를 전체 높이로 올리고 날씨 자리로 옮기며, 뒤로 가기·닫기
- * 버튼·Escape·날씨 닫기는 모두 버튼을 누르기 전으로 한 번에 되돌린다.
+ * 버튼·Escape·날씨 닫기는 모두 버튼을 누르기 전으로 한 번에 되돌린다. 되돌릴 것이 없으면 바로 상세를 닫는다.
  */
 export function useDetailSteps(contentKey: string | null) {
   const [expanded, setExpanded] = useState(false);
@@ -38,24 +38,34 @@ export function useDetailSteps(contentKey: string | null) {
     setWeather(null);
   };
 
+  /** 닫기 한 번이 요약으로 돌아가는 데 쓰이는가. 높이를 키우지 않았고 이미 맨 위면 화면이 그대로라 쓰지 않는다. */
+  const returns = () => weather != null && (weather.grew || !isAtTop(weatherRef));
+  const changeExpanded = (next: boolean) => {
+    setExpanded(next);
+    if (!next && weather) closeWeather();
+  };
+
   // 상세가 커지는 동안과 위 내용이 늦게 와 밀려날 때도 날씨를 보인다. 사용자가 직접 움직이면 그만둔다.
-  useEffect(() => (atWeather ? followSection(weatherRef, movedRef) : undefined), [atWeather]);
+  useEffect(() => (weather ? followSection(weatherRef, movedRef) : undefined), [weather]);
 
   return {
     /** 부제가 상세의 설명으로 읽힌다. */
     subtitleId: useId(),
     contentKey: contentKey ?? undefined,
     expanded,
-    onExpandedChange: (next: boolean) => {
-      setExpanded(next);
-      if (!next && weather) closeWeather();
-    },
+    onExpandedChange: changeExpanded,
     atWeather,
     openWeather,
     closeWeather,
+    /** 날씨 위치에서 뒤로 가기·Escape를 눌렀을 때. */
+    dismissWeather: (closeDetail: () => void) => {
+      if (returns()) closeWeather();
+      else if (expanded && !window.matchMedia(DESKTOP_LAYOUT_QUERY).matches) changeExpanded(false);
+      else closeDetail();
+    },
     /** 날씨 위치에서는 닫기 버튼도 먼저 요약으로 돌아간다. */
     onCloseClick: (event: MouseEvent) => {
-      if (!weather) return;
+      if (!returns()) return;
       event.preventDefault();
       closeWeather();
     },

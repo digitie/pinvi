@@ -59,15 +59,15 @@ export function DetailPanel({
       // 올라오는 움직임은 뺀다. 지도가 상세 위로 보이는 자리를 여는 순간에 재기 때문이다.
       className="z-panel rounded-t-md border-hairline bg-canvas text-ink shadow-overlay starting:translate-none data-[docked=true]:inset-y-3 data-[docked=true]:z-20 data-[docked=true]:rounded-md data-[docked=true]:border"
     >
-      <WeatherStep steps={steps} />
+      <WeatherStep steps={steps} onClose={onClose} />
       {children}
     </DetailSheet>
   );
 }
 
 /** 상세 안에서 열려야 뒤로 가기가 상세보다 이 단계를 먼저 닫는다. */
-function WeatherStep({ steps }: { steps: DetailSteps }) {
-  useBackDismiss({ open: steps.atWeather, onDismiss: steps.closeWeather });
+function WeatherStep({ steps, onClose }: { steps: DetailSteps; onClose: () => void }) {
+  useBackDismiss({ open: steps.atWeather, onDismiss: () => steps.dismissWeather(onClose) });
   return null;
 }
 
