@@ -19,6 +19,7 @@ import { useMemo, useState, type FormEvent } from 'react';
 const POLICY_IDENTITY = {
   public: 'ip',
   auth_low: 'ip_email',
+  login_ip: 'ip',
   oauth: 'ip',
   storage_upload_urls: 'user',
   feature_search: 'user',
