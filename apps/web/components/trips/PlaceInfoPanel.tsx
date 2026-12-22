@@ -574,7 +574,7 @@ export function PlaceInfoPanel({
   );
   return (
     <aside
-      className={`space-y-3 rounded-md border border-hairline bg-canvas p-4 shadow-overlay ${className}`}
+      className={`relative space-y-3 rounded-md border border-hairline bg-canvas p-4 shadow-overlay ${className}`}
       aria-label={`${name} 장소 정보`}
       data-testid="place-info-panel"
     >

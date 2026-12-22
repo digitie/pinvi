@@ -464,6 +464,40 @@ test.describe('컴팩트 팝업·날씨 — 일정', () => {
     }
     expect(requests).toHaveLength(1);
   });
+
+  for (const viewport of [
+    { width: 1280, height: 720 },
+    { width: 390, height: 844 },
+  ]) {
+    // 상세 안의 sr-only 글자가 스크롤 상자를 벗어나 화면 틀을 넘치게 하면, 버튼을 누를 때 화면 전체가 위로 밀린다.
+    test(`긴 장소 정보가 상세 밖의 화면 틀을 넘치게 하지 않는다 (${viewport.width})`, async ({
+      page,
+    }) => {
+      await page.setViewportSize(viewport);
+      await mockRoutes(page);
+      await page.goto(`/trips/${tripId}`);
+      await page
+        .getByRole('button', { name: /벨라스테이춘천/ })
+        .first()
+        .click();
+      const panel = page.getByTestId('place-info-panel');
+      await expect(panel.getByRole('button', { name: '날씨 닫기' })).toBeAttached();
+      await panel.getByTestId('place-info-introduction-image').scrollIntoViewIfNeeded();
+      const outside = await panel.evaluate((el) => {
+        const overflowing: string[] = [];
+        for (let node = el.parentElement; node; node = node.parentElement) {
+          const hidden = node.scrollHeight - node.clientHeight;
+          if (hidden > 1 || node.scrollTop > 0) {
+            overflowing.push(`${node.tagName} ${node.className} +${hidden} @${node.scrollTop}`);
+          }
+        }
+        return { inner: el.scrollHeight - el.clientHeight, overflowing };
+      });
+      // 전제: 상세 내용이 실제로 상세보다 길다.
+      expect(outside.inner).toBeGreaterThan(100);
+      expect(outside.overflowing).toEqual([]);
+    });
+  }
 });
 
 test.describe('컴팩트 팝업·날씨 — 지도 팝업', () => {

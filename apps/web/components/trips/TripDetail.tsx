@@ -547,7 +547,8 @@ function desktopMapAreaClassName(collapsed: boolean, detailShown: boolean): stri
   const inset = detailShown
     ? '[--trip-map-inset:calc(var(--trip-panel-end)+392px)]'
     : '[--trip-map-inset:calc(var(--trip-panel-end)+24px)]';
-  return `relative flex min-h-0 flex-1 flex-col overflow-hidden ${panelEnd} ${inset}`;
+  // 접힌 패널을 자르되 스크롤 상자가 되지는 않게 `clip`을 쓴다.
+  return `relative flex min-h-0 flex-1 flex-col overflow-clip ${panelEnd} ${inset}`;
 }
 
 /** 데스크톱 여행 패널 — 접으면 왼쪽으로 사라지고 초점과 낭독 순서에서도 빠진다(`inert`는 호출부). */
