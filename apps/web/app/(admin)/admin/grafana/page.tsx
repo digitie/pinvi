@@ -8,17 +8,16 @@ import {
   getGrafanaOrigin,
   grafanaEmbedSandbox,
 } from '@/lib/admin/grafana';
+import { ApiClient, adminApi } from '@pinvi/api-client';
+import type { AdminGrafanaHealth } from '@pinvi/schemas';
 import { ExternalLink, RefreshCw } from 'lucide-react';
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 
 type GrafanaHealthStatus = 'checking' | 'ok' | 'degraded';
 
-type GrafanaHealthPayload = {
-  status: 'ok' | 'degraded';
-  origin: string;
-  status_code: number | null;
-  message: string;
-};
+const apiClient = new ApiClient({
+  baseUrl: process.env.NEXT_PUBLIC_PINVI_API_URL ?? 'http://localhost:12801',
+});
 
 const healthTone: Record<GrafanaHealthStatus, string> = {
   checking: 'border-amber-200 bg-amber-50 text-amber-800',
@@ -58,33 +57,25 @@ export default function AdminGrafanaPage() {
   const embeddingOrigin = useSyncExternalStore(subscribeOrigin, browserOrigin, serverOrigin);
   const sameOrigin = embeddingOrigin === grafanaOrigin;
   const [frameKey, setFrameKey] = useState(0);
-  const [health, setHealth] = useState<GrafanaHealthPayload | null>(null);
+  const [health, setHealth] = useState<AdminGrafanaHealth | null>(null);
   const [healthStatus, setHealthStatus] = useState<GrafanaHealthStatus>('checking');
 
   useEffect(() => {
-    let cancelled = false;
-    fetch('/admin/grafana/health', { cache: 'no-store' })
-      .then(async (response) => {
-        if (!response.ok) throw new Error('Grafana health HTTP failure');
-        const payload = (await response.json()) as GrafanaHealthPayload;
-        if (cancelled) return;
+    const controller = new AbortController();
+    adminApi(apiClient)
+      .getGrafanaHealth({ signal: controller.signal })
+      .then((payload) => {
+        if (controller.signal.aborted) return;
         setHealth(payload);
         setHealthStatus(payload.status);
       })
       .catch(() => {
-        if (cancelled) return;
-        setHealth({
-          status: 'degraded',
-          origin: grafanaOrigin,
-          status_code: null,
-          message: 'Grafana health 확인 필요',
-        });
+        if (controller.signal.aborted) return;
+        setHealth({ status: 'degraded', message: 'Grafana health 확인 필요' });
         setHealthStatus('degraded');
       });
-    return () => {
-      cancelled = true;
-    };
-  }, [frameKey, grafanaOrigin]);
+    return () => controller.abort();
+  }, [frameKey]);
 
   const refresh = () => {
     setHealthStatus('checking');
@@ -126,7 +117,7 @@ export default function AdminGrafanaPage() {
             {healthLabel[healthStatus]}
           </div>
           <div className="min-w-0 text-muted" data-testid="admin-grafana-health-message">
-            {health?.message ?? 'Grafana health 확인 중'} · {health?.origin ?? grafanaOrigin}
+            {health?.message ?? 'Grafana health 확인 중'} · {grafanaOrigin}
           </div>
         </div>
       </Section>

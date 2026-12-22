@@ -81,10 +81,10 @@ NEXT_PUBLIC_GRAFANA_DASHBOARD_PATH=/d/pinvi/overview?orgId=1&kiosk=tv
 
 `/admin/grafana`는 위 기본 path를 iframe으로 띄우고, 화면의 dashboard selector로
 API/DB pool/WebSocket/ETL·Backup 대시보드 path를 전환한다. `GET /admin/grafana/health`는
-Next route handler가 서버 측에서 `PINVI_GRAFANA_HEALTH_URL`(없으면 `NEXT_PUBLIC_GRAFANA_URL`
-origin)의 `/api/health`를 2.5초 timeout으로 probe한 뒤 `ok` 또는 `degraded`를 반환한다.
+PinVi API가 관리자 로그인을 확인한 뒤 서버 측에서 `PINVI_GRAFANA_HEALTH_URL`(기본값
+`http://localhost:12205`)의 `/api/health`를 probe한 뒤 `ok` 또는 `degraded`를 반환한다.
 app compose 기본값은 컨테이너 내부 접근용 `http://grafana:3000`이다. 이 endpoint는
-origin/status/message만 반환하고 credential, dashboard URL query secret을 노출하지 않는다.
+status/message만 반환하고 내부 주소, credential, dashboard URL query secret을 노출하지 않는다.
 
 ## 3. CSP
 

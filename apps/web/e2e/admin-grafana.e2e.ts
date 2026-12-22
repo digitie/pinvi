@@ -25,12 +25,7 @@ test('Admin Grafana embed shell이 admin guard 뒤에서 iframe을 렌더링한�
   await page.route(/.*\/admin\/grafana\/health$/, async (route) => {
     await route.fulfill({
       contentType: 'application/json',
-      body: JSON.stringify({
-        status: 'ok',
-        origin: 'http://pinvi-grafana.e2e.invalid:12205',
-        status_code: 200,
-        message: 'Grafana health 확인',
-      }),
+      body: JSON.stringify({ data: { status: 'ok', message: 'Grafana health 확인' } }),
     });
   });
   await page.route('http://pinvi-grafana.e2e.invalid:12205/**', async (route) => {
@@ -86,14 +81,8 @@ test('Admin Grafana embed health가 실패하면 degraded 상태를 표시한다
   });
   await page.route(/.*\/admin\/grafana\/health$/, async (route) => {
     await route.fulfill({
-      status: 503,
       contentType: 'application/json',
-      body: JSON.stringify({
-        status: 'degraded',
-        origin: 'http://pinvi-grafana.e2e.invalid:12205',
-        status_code: null,
-        message: 'Grafana health 확인 필요',
-      }),
+      body: JSON.stringify({ data: { status: 'degraded', message: 'Grafana health 확인 필요' } }),
     });
   });
 
