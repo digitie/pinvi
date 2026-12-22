@@ -35,6 +35,7 @@ import { useKakaoPhone, usePlaceDetails } from '../lib/placeDetails';
 import { usePoiWeather } from '../lib/poiWeather';
 
 import { WeatherBadge } from './PoiWeatherBadge';
+import { OperationUnconfirmedBadge } from './OperationUnconfirmedBadge';
 import { PlacePhotoPreview, SourceIntroduction } from './SourceIntroduction';
 import { TemporarilyClosedBadge } from './TemporarilyClosedBadge';
 import { VisitGuide } from './VisitGuide';
@@ -237,6 +238,7 @@ function SheetSummary({
   details,
   hours,
   closure,
+  operationUnconfirmed,
   onClose,
 }: {
   name: string;
@@ -246,6 +248,7 @@ function SheetSummary({
   hours: CardHours | null;
   /** 원천(고캠핑)이 밝힌 휴장(ADR-085) — 기준일과 함께. 휴장이 아니면 null. */
   closure: { asOf: string | null } | null;
+  operationUnconfirmed: boolean;
   onClose: () => void;
 }) {
   const now = useMinuteNow();
@@ -265,6 +268,9 @@ function SheetSummary({
         <View className="flex-row flex-wrap items-center gap-x-3 gap-y-1">
           {closure ? (
             <TemporarilyClosedBadge asOf={closure.asOf} testID="place-sheet-closed" />
+          ) : null}
+          {operationUnconfirmed ? (
+            <OperationUnconfirmedBadge testID="place-sheet-unconfirmed" />
           ) : null}
           <WeatherBadge card={card} />
           {todayHours && hours ? (

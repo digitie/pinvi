@@ -1,7 +1,9 @@
 'use client';
 
+import { OperationUnconfirmedBadge } from '@/components/map/OperationUnconfirmedBadge';
 import { useVisitCard } from '@/lib/useVisitCard';
 import {
+  cardOperationUnconfirmed,
   cardTemporarilyClosed,
   cardVisitGuide,
   closureAsOfLabel,
@@ -119,6 +121,9 @@ export function TripVisitInfo({
       className="ml-8 space-y-1.5 text-sm leading-5 [&:not(:empty)]:mt-1.5"
       data-testid="trip-visit-info"
     >
+      {cardOperationUnconfirmed(card) && (
+        <OperationUnconfirmedBadge testId="trip-visit-unconfirmed" />
+      )}
       {(hours || href) && (
         <div className="flex items-center gap-1.5">
           {hours && (

@@ -376,6 +376,13 @@ export function closureAsOfLabel(card: FeatureDetailCard | null | undefined): st
   return asOf ? `${asOf} 기준` : null;
 }
 
+/** 90일 넘게 유가 자료에 나오지 않은 주유소의 표시(웹·모바일 공용). 폐업으로 확인된 것은 아니다. */
+export const OPERATION_UNCONFIRMED_LABEL = '운영 여부 확인 필요';
+
+export function cardOperationUnconfirmed(card: FeatureDetailCard | null | undefined): boolean {
+  return card?.kind === 'place' && card.operation_unconfirmed === true;
+}
+
 // ── 보조 소개(위키백과, Map ADR-131 · PinVi ADR-082) ─────────────────────────
 
 const WIKIPEDIA_HOST = 'ko.wikipedia.org';

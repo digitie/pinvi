@@ -36,6 +36,7 @@ from app.schemas.feature import BBox
 from app.schemas.search import PlaceSearchResponse, PlaceSearchResult
 from app.services.admin_pois import extract_feature_coord
 from app.services.category_labels import get_category_labels
+from app.services.fuel_unobserved import PlaceCandidate, UnobservedFuelStationsDep
 from app.services.place_search import (
     address_candidate_to_result,
     feature_item_to_result,
@@ -149,6 +150,7 @@ async def unified_search(
     kor_travel_geo: KorTravelGeoClientDep,
     kakao_local: KakaoLocalClientDep,
     naver_local: NaverLocalClientDep,
+    unobserved: UnobservedFuelStationsDep,
     q: Annotated[str, Query(min_length=2, max_length=120)],
     limit: Annotated[int, Query(ge=1, le=50)] = 10,
     lat: Annotated[float | None, Query(ge=-90, le=90)] = None,
@@ -210,7 +212,12 @@ async def unified_search(
         except KorTravelMapError:
             return None
         items = [item for item in feature_data.get("items") or [] if isinstance(item, dict)][:limit]
-        return [r for item in items if (r := feature_item_to_result(item, labels)) is not None]
+        found = [r for item in items if (r := feature_item_to_result(item, labels)) is not None]
+        # 90일 넘게 유가 자료에 없는 주유소는 뺀다(지도 레이어와 같은 목록).
+        hidden = await unobserved.places(
+            kor_travel_map, [PlaceCandidate(r.feature_id, r.name, r.category) for r in found]
+        )
+        return [r for r in found if r.feature_id not in hidden]
 
     async def _address_results() -> list[PlaceSearchResult] | None:
         try:
@@ -242,9 +249,15 @@ async def unified_search(
         results.extend(address_results)
 
     my_pois = [my_poi_to_result(poi) for poi in await _search_my_pois(db, user_id=user_id, q=q)]
-    results.extend(my_pois)
-    # 내 POI 조회의 읽기 트랜잭션을 Kakao·Naver 호출 전에 닫는다(#621).
+    # 내 POI 조회의 읽기 트랜잭션을 Map·Kakao·Naver 호출 전에 닫는다(#621).
     await db_session.release_read_connection(db)
+    # 저장한 주유소는 빼지 않고 표시만 한다. 옛 snapshot의 분류는 코드가 아닐 수 있어 넘기지 않는다.
+    unconfirmed = await unobserved.places(
+        kor_travel_map, [PlaceCandidate(r.feature_id, r.name, None) for r in my_pois]
+    )
+    for result in my_pois:
+        result.operation_unconfirmed = result.feature_id in unconfirmed
+    results.extend(my_pois)
 
     # ── internal-first short-circuit: 내부 **장소** 결과 ≥ K면 provider 미호출(§10) ──
     # 주소 후보는 세지 않는다 — "하회…길"처럼 도로명만 여러 개 맞는 검색어가 장소 0건인데도

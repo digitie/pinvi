@@ -5,7 +5,7 @@ import { apiClient } from '@/lib/api';
 import { searchResultCategory } from '@/lib/searchResultCategory';
 import { useImeSearch } from '@kor-travel/ui/use-ime-search';
 import { ApiError, geoApi } from '@pinvi/api-client';
-import { routeSummaryLine } from '@pinvi/domain';
+import { OPERATION_UNCONFIRMED_LABEL, routeSummaryLine } from '@pinvi/domain';
 import type { PlaceSearchResult } from '@pinvi/schemas';
 import { Bookmark, ExternalLink, Loader2, MapPin, Search, X } from 'lucide-react';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
@@ -291,6 +291,11 @@ export function MapSearchBox({
                         data-testid="map-search-result-route-summary"
                       >
                         {routeLine}
+                      </span>
+                    )}
+                    {result.operation_unconfirmed && (
+                      <span className="block text-xs font-semibold text-ink">
+                        {OPERATION_UNCONFIRMED_LABEL}
                       </span>
                     )}
                     {secondary && (

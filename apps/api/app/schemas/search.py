@@ -52,6 +52,9 @@ class PlaceSearchResult(BaseModel):
     # POI가 생기고 요약은 feature_snapshot에 함께 남는다.
     kind: FeatureKind | None = None
     route: RouteSummary | None = None
+    # source=my_poi의 주유소 — 90일 넘게 유가 자료에 나오지 않았다("운영 여부 확인 필요"). 같은 상태인 source=feature는
+    # 결과에서 뺀다.
+    operation_unconfirmed: bool = False
 
 
 class PlaceSearchResponse(BaseModel):

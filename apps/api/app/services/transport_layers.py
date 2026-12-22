@@ -32,6 +32,7 @@ from app.clients.kor_travel_transport_state import (
 from app.schemas.transport import (
     PRICE_HISTORY_REASONS,
     TRANSPORT_LAYERS,
+    FuelStationItem,
     FuelPrice,
     FuelPriceHistoryPoint,
     FuelPriceHistoryResponse,
@@ -45,6 +46,7 @@ from app.schemas.transport import (
     TransportLayerStatus,
     TransportUnavailableReason,
 )
+from app.services.fuel_unobserved import NOTHING_UNOBSERVED, UnobservedStations
 
 logger = logging.getLogger(__name__)
 
@@ -169,6 +171,13 @@ def _items(layer: TransportLayer, raw_items: list[object]) -> list[TransportItem
     return items
 
 
+def is_unobserved(item: TransportItem, unobserved: UnobservedStations) -> bool:
+    """90일 넘게 유가 자료에 나오지 않은 주유소인가(`services/fuel_unobserved.py`)."""
+    return isinstance(item, FuelStationItem) and unobserved.contains(
+        feature_id=item.feature_id, natural_key=item.natural_key
+    )
+
+
 def _log_layer_unavailable(
     layer: TransportLayer, reason: TransportUnavailableReason, exc: BaseException
 ) -> None:
@@ -194,6 +203,7 @@ async def _layer_in_bounds(
     layer: TransportLayer,
     bbox: tuple[float, float, float, float] | None,
     limit: int,
+    unobserved: UnobservedStations,
 ) -> TransportLayerResult:
     if bbox is None:
         return TransportLayerResult(layer=layer, status="ok")
@@ -216,7 +226,9 @@ async def _layer_in_bounds(
                 else None
             ),
             truncated=truncated,
-            items=_items(layer, raw_items),
+            items=[
+                item for item in _items(layer, raw_items) if not is_unobserved(item, unobserved)
+            ],
         )
     except (KorTravelTransportError, TimeoutError) as exc:
         reason = unavailable_reason(exc)
@@ -230,11 +242,12 @@ async def markers_in_bounds(
     bbox: tuple[float, float, float, float],
     layers: Sequence[TransportLayer],
     limit: int,
+    unobserved: UnobservedStations = NOTHING_UNOBSERVED,
 ) -> list[TransportLayerResult]:
     """레이어별 viewport 결과. 레이어는 병렬로 부르고 각각 독립으로 강등한다."""
     clipped = clip_to_korea(bbox)
     return list(
-        await asyncio.gather(*(_layer_in_bounds(client, layer, clipped, limit) for layer in layers))
+        await asyncio.gather(*(_layer_in_bounds(client, layer, clipped, limit, unobserved) for layer in layers))
     )
 
 
@@ -331,6 +344,7 @@ async def _layer_near_points(
     layer: TransportLayer,
     points: Sequence[tuple[float, float]],
     limit: int,
+    unobserved: UnobservedStations,
 ) -> TransportLayerResult:
     radius = NEAR_RADIUS_M[layer]
     try:
@@ -358,7 +372,7 @@ async def _layer_near_points(
             skipped_total += page_skipped
             raw_total += len(raw_items)
             for item in page_items:
-                if item.coord is None:
+                if item.coord is None or is_unobserved(item, unobserved):
                     continue
                 # 넓힌 반경(묶은 중심·여유)이 아니라 실제 기준 장소들까지의 PinVi 거리로 다시 거른다.
                 distance = min(
@@ -396,6 +410,7 @@ async def markers_near_points(
     points: Sequence[tuple[float, float]],
     layers: Sequence[TransportLayer],
     limit: int,
+    unobserved: UnobservedStations = NOTHING_UNOBSERVED,
 ) -> list[TransportLayerResult]:
     """기준 장소들(여행 장소)에서 레이어별 반경(`NEAR_RADIUS_M`) 안의 항목. 가까운 순, 레이어별 강등.
 
@@ -407,7 +422,7 @@ async def markers_near_points(
         return [TransportLayerResult(layer=layer, status="ok") for layer in layers]
     return list(
         await asyncio.gather(
-            *(_layer_near_points(client, layer, points, limit) for layer in layers)
+            *(_layer_near_points(client, layer, points, limit, unobserved) for layer in layers)
         )
     )
 

@@ -3,6 +3,7 @@ import './fuel-detail.css';
 import { InfoPopoverButton } from '@/components/trips/TripInfoPopovers';
 
 import { stationShareLink } from '@/lib/fuelStationUrl';
+import { OperationUnconfirmedBadge } from '@/components/map/OperationUnconfirmedBadge';
 import { PhoneLink } from '@/components/map/DetailLinks';
 import { FuelStationActions, FuelContact } from '@/components/map/FuelStationActions';
 import { MapDetailPanel } from '@/components/map/DetailPanel';
@@ -824,6 +825,9 @@ function TransportDetailDialogView1({ viewModel }: { viewModel: TransportDetailD
     >
       {item && (
         <div className="space-y-3" data-layer={item.layer}>
+          {loaded?.data.operation_unconfirmed && (
+            <OperationUnconfirmedBadge testId="transport-detail-unconfirmed" />
+          )}
           <ItemBody
             item={item}
             nowMs={loaded?.receivedAt ?? 0}

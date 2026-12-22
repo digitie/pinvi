@@ -22,6 +22,7 @@ from app.models.trip_day import TripDay
 from app.models.user import User
 from app.schemas.mcp import McpToolDescriptor
 from app.services.admin_users import mask_email
+from app.services.fuel_unobserved import PlaceCandidate, get_unobserved_fuel_stations
 from app.services.trip import (
     TripBucket,
     TripListCursor,
@@ -309,7 +310,7 @@ async def _search_features(*, request: Request, args: SearchFeaturesArgs) -> dic
         )
     kinds = [args.kind] if args.kind else None
     bbox = _parse_bounds_csv(args.bounds)
-    return await client.search_features(
+    data = await client.search_features(
         q=args.q,
         kinds=kinds,
         page_size=args.limit,
@@ -318,6 +319,17 @@ async def _search_features(*, request: Request, args: SearchFeaturesArgs) -> dic
         max_lon=bbox.get("max_lon"),
         max_lat=bbox.get("max_lat"),
     )
+    items = [item for item in data.get("items") or [] if isinstance(item, dict)]
+    hidden = await get_unobserved_fuel_stations(request).places(
+        client,
+        [
+            PlaceCandidate(item.get("feature_id"), item.get("name"), item.get("category"))
+            for item in items
+        ],
+    )
+    if hidden:
+        data = {**data, "items": [item for item in items if item.get("feature_id") not in hidden]}
+    return data
 
 
 async def _get_user_profile(*, db: AsyncSession, user_id: uuid.UUID) -> dict[str, Any]:

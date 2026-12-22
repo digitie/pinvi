@@ -3,7 +3,8 @@
 교통 상태는 Transport `/v1/service/transport/*`로만 읽는다. 엔드포인트 계약은 `docs/api/transport.md`.
 
 - `/transport/status`·`/transport/markers-in-bounds`는 **5xx를 내지 않는다** — Transport 장애·적재 전은 레이어별
-  상태로 강등한다(지도·여행 화면 보호).
+  상태로 강등한다(지도·여행 화면 보호). 90일 넘게 유가 자료에 없는 주유소는 마커에서 빼고, 상세에는
+  `operation_unconfirmed`를 단다(`services/fuel_unobserved.py`).
 - 상세·가격 추이는 사용자가 연 대화상자의 요청이라 404 `TRANSPORT_FEATURE_NOT_FOUND`·503
   `TRANSPORT_UNAVAILABLE`/`TRANSPORT_DISABLED`를 그대로 낸다.
 - `PINVI_KOR_TRAVEL_MAP_TRANSPORT_ENABLED`가 꺼져 있으면(기본) Transport를 부르지 않는다.
@@ -68,6 +69,7 @@ from app.schemas.transport import (
     TransportStatusResponse,
 )
 from app.services import transport_layers
+from app.services.fuel_unobserved import UnobservedFuelStationsDep
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/transport", tags=["transport"])
@@ -196,6 +198,7 @@ async def transport_status(
 async def transport_markers_in_bounds(
     _current_user: CurrentUserId,
     client: OptionalKorTravelTransportClientDep,
+    unobserved: UnobservedFuelStationsDep,
     bbox: Annotated[str, Query(description="lng_min,lat_min,lng_max,lat_max")],
     zoom: Annotated[int, Query(ge=MIN_ZOOM, le=MAX_ZOOM)],
     layers: Annotated[list[str] | None, Query(max_length=8)] = None,
@@ -217,6 +220,7 @@ async def transport_markers_in_bounds(
             bbox=bbox_obj.as_tuple(),
             layers=wanted,
             limit=limit,
+            unobserved=unobserved.current(),
         )
     return Envelope.of(TransportMarkersInBoundsResponse(bbox=bbox_obj, zoom=zoom, layers=results))
 
@@ -279,6 +283,7 @@ def _parse_near_layers(raw: list[str] | None) -> list[TransportLayer]:
 async def transport_markers_near(
     _current_user: CurrentUserId,
     client: OptionalKorTravelTransportClientDep,
+    unobserved: UnobservedFuelStationsDep,
     points: Annotated[
         str,
         Query(
@@ -305,6 +310,7 @@ async def transport_markers_near(
             points=parsed_points,
             layers=wanted,
             limit=limit,
+            unobserved=unobserved.current(),
         )
     return Envelope.of(
         TransportMarkersNearResponse(
@@ -328,6 +334,7 @@ async def _detail(
 async def fuel_station_detail(
     _current_user: CurrentUserId,
     client: OptionalKorTravelTransportClientDep,
+    unobserved: UnobservedFuelStationsDep,
     feature_id: FeatureIdPath,
 ) -> Envelope[TransportDetailResponse]:
     envelope = await _detail(client, "fuel_station", feature_id)
@@ -336,6 +343,7 @@ async def fuel_station_detail(
     envelope.data.fuel_insights_available = isinstance(item, FuelStationItem) and bool(
         item.natural_key and item.natural_key.strip()
     )
+    envelope.data.operation_unconfirmed = transport_layers.is_unobserved(item, unobserved.current())
     return envelope
 
 

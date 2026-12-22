@@ -3,6 +3,7 @@
 import { DetailPanel, DetailPanelBody, DetailPanelHeader } from '@/components/map/DetailPanel';
 import { HoursHeadline, PlaceHours } from '@/components/map/PlaceHours';
 import { ExternalLink, PhoneLink } from '@/components/map/DetailLinks';
+import { OperationUnconfirmedBadge } from '@/components/map/OperationUnconfirmedBadge';
 import { PlaceActions } from '@/components/map/PlaceDetailParts';
 import { PlaceSources } from '@/components/map/PlaceSources';
 import { RecommendationEvidence } from '@/components/map/RecommendationEvidence';
@@ -30,6 +31,7 @@ import { useOpenedPoiWeather } from '@/lib/usePoiWeatherDetail';
 import {
   activeAlerts,
   cardIntroduction,
+  cardOperationUnconfirmed,
   cardTemporarilyClosed,
   cardVisitGuide,
   cardWikipedia,
@@ -347,6 +349,9 @@ function PanelHeader({
         {/* 원천(고캠핑)이 밝힌 휴장(ADR-085). */}
         {cardTemporarilyClosed(card) && (
           <TemporarilyClosedBadge testId="place-info-closed" asOf={closureAsOfLabel(card)} />
+        )}
+        {cardOperationUnconfirmed(card) && (
+          <OperationUnconfirmedBadge testId="place-info-unconfirmed" />
         )}
         {notice && (
           <p className="text-error-text" data-testid="place-info-resolution">

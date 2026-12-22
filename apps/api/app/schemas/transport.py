@@ -368,6 +368,8 @@ class TransportDetailResponse(BaseModel):
     #: 주유소만 — 가격 비교·30일 이력(ADR-086, transport export 직접)을 쓸 수 있다(서버 설정 + `natural_key`).
     #: false면 웹은 예전 시트를 그리고 `/fuel-stations/opinet/…`을 부르지 않는다.
     fuel_insights_available: bool = False
+    #: 주유소만 — 90일 넘게 유가 자료에 나오지 않았다. 화면은 "운영 여부 확인 필요"를 붙인다.
+    operation_unconfirmed: bool = False
 
 
 #: Transport `PriceHistoryBlock.reason` enum. 모르는 값은 `upstream_contract`로 접는다(원문 비노출).
