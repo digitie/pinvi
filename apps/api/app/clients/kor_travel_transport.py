@@ -23,7 +23,7 @@ PinVi 서버가 transport의 token 보호 service export(`/v1/service/exports/*`
   - 역 시간표 60초(키 + 한국 날짜) — 응답의 "다음 열차 3개"는 열차가 지나가면 바뀐다(transport ETag도 그때 바뀐다).
     도시철도 배차가 수 분이라 길게 두면 이미 떠난 열차를 "다음 열차"로 보인다.
   - 역 상세(앞뒤 역) 1시간(키) — 노선의 역 순서는 일주일에 한 번 받는다. 아직 저장되지 않은 노선(`stored`가 아님)은
-    5분만 둔다(수집된 뒤 곧 보이게).
+    5분만 둔다(수집된 뒤 곧 보이게). 앞뒤 역만 뽑아 확인한 결과를 둔다 — 계약이 어긋난 본문은 두지 않는다.
 - 출도착·역 시간표는 **날짜를 보내지 않는다** — transport가 자기 한국 날짜(오늘)로 답한다. PinVi 시계로 날짜를 정해
   보내면 자정 무렵 두 시계가 어긋날 때 422가 될 수 있다. 오늘이 아닌 날짜·다른 공항을 미리 데우지 않는다.
 
@@ -48,10 +48,16 @@ import httpx
 from fastapi import Depends, FastAPI, Request, status
 from kortravelcommon.backoff import retry_after_integer
 from kortravelcommon.circuit import TransportCircuit
+from pydantic import ValidationError
 
 from app.clients._resilience import BULKHEAD_REJECTIONS
 from app.core.config import Settings, settings
 from app.middleware.api_call_logging import ApiCallLoggingClient, api_call_event_hooks
+from app.schemas.transport import (
+    RailStationDetailResponse,
+    RailStationNeighbor,
+    RailStationRoute,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -501,23 +507,87 @@ class KorTravelTransportClient:
         self._cache.put(key, body, ttl_seconds=TIMETABLE_CACHE_TTL_SECONDS)
         return body
 
-    async def rail_station_detail(self, identity_key: str) -> dict[str, Any]:
-        """도시철도 역(노선 하나)의 노선 순서와 앞뒤 역. 본문 = ``{meta, identity_key, station_name, line_name,
-        routes: {status, collection_status, stale, source_name, routes[]}, facilities[]}``."""
+    async def rail_station_detail(self, identity_key: str) -> RailStationDetailResponse:
+        """도시철도 역(노선 하나)의 앞뒤 역. transport 본문에서 화면이 쓰는 것만 뽑아 확인한 뒤 보관한다.
+
+        계약이 어긋난 본문은 ``UPSTREAM_CONTRACT``이고 보관하지 않는다 — transport를 고치면 다음 호출에서 바로 회복한다.
+        """
         segment = _checked_identity_key(identity_key)
         key = ("rail-detail", identity_key)
         cached = self._cache.get(key)
         if cached is not None:
-            return cached
+            return RailStationDetailResponse.model_validate(cached)
         body = await self._get_export(
             _RAIL_DETAIL_PATH.format(identity_key=segment),
             read_timeout=TIMETABLE_READ_TIMEOUT_SECONDS,
             lane="rail_detail",
         )
-        routes = body.get("routes")
-        stored = isinstance(routes, Mapping) and routes.get("status") == "stored"
-        self._cache.put(key, body, ttl_seconds=STATION_DETAIL_CACHE_TTL_SECONDS if stored else None)
-        return body
+        try:
+            detail = _station_detail(identity_key, body)
+        except (ValidationError, ValueError) as exc:
+            logger.warning("transport.rail_detail_contract", extra={"error": type(exc).__name__})
+            raise KorTravelTransportUnavailable(
+                "kor-travel-transport 역 상세 계약이 다릅니다.", code="UPSTREAM_CONTRACT"
+            ) from exc
+        self._cache.put(
+            key,
+            detail.model_dump(),
+            ttl_seconds=STATION_DETAIL_CACHE_TTL_SECONDS if detail.status == "stored" else None,
+        )
+        return detail
+
+
+def _neighbor(raw: object) -> RailStationNeighbor:
+    """transport 이웃 → 화면용. ``known``인데 역 이름이 없으면 계약 어긋남이다."""
+    if not isinstance(raw, dict):
+        raise ValueError("neighbor")
+    if raw.get("status") != "known":
+        return RailStationNeighbor.model_validate({"status": raw.get("status")})
+    stop = raw.get("stop")
+    if not isinstance(stop, dict) or not stop.get("station_name"):
+        raise ValueError("neighbor.stop")
+    return RailStationNeighbor(
+        status="known",
+        station_name=stop["station_name"],
+        identity_key=stop.get("identity_key"),
+    )
+
+
+def _station_route(raw: object) -> RailStationRoute:
+    if not isinstance(raw, dict):
+        raise ValueError("route")
+    return RailStationRoute.model_validate(
+        {
+            "route_code": raw.get("route_code"),
+            "route_name": raw.get("route_name"),
+            "previous": _neighbor(raw.get("previous")),
+            "next": _neighbor(raw.get("next")),
+        }
+    )
+
+
+def _station_detail(identity_key: str, body: Mapping[str, Any]) -> RailStationDetailResponse:
+    """transport 역 상세 본문 → 앞뒤 역. 요청한 역의 것이 아니거나 모양이 다르면 ``ValueError``다."""
+    routes, meta = body.get("routes"), body.get("meta")
+    if body.get("identity_key") != identity_key:
+        raise ValueError("identity_key")
+    if not isinstance(routes, dict) or not isinstance(routes.get("routes"), list):
+        raise ValueError("routes")
+    meta = meta if isinstance(meta, dict) else {}
+    return RailStationDetailResponse.model_validate(
+        {
+            "identity_key": identity_key,
+            "station_name": body.get("station_name"),
+            "status": routes.get("status"),
+            "stale": routes.get("stale") is True or meta.get("source_status") == "stale",
+            "collected_at": meta.get("source_collected_at"),
+            "source_name": routes.get("source_name"),
+            # 저장된 순서가 아니면 노선이 실려 와도 역 이름을 내지 않는다.
+            "routes": [_station_route(route) for route in routes["routes"]]
+            if routes.get("status") == "stored"
+            else [],
+        }
+    )
 
 
 #: transport 철도역 키 길이 상한(`rail_station_references.identity_key`, OpenAPI maxLength 400).

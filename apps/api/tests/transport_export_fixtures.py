@@ -386,6 +386,7 @@ def rail_detail_body(
     previous: dict[str, Any] | None = None,
     next_: dict[str, Any] | None = None,
     status: str = "stored",
+    identity_key: str = RAIL_KEY,
 ) -> dict[str, Any]:
     stored = status == "stored"
     return {
@@ -395,7 +396,7 @@ def rail_detail_body(
             "source_status": "ok",
             "item_count": 1,
         },
-        "identity_key": RAIL_KEY,
+        "identity_key": identity_key,
         "station_name": "강남",
         "line_name": "2호선",
         "routes": {

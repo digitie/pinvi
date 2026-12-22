@@ -10,6 +10,7 @@ import asyncio
 from collections.abc import Callable
 from datetime import date
 from typing import Any
+from urllib.parse import quote
 
 import httpx
 import pytest
@@ -18,6 +19,7 @@ from app.clients.kor_travel_transport import (
     AIRPORT_READ_TIMEOUT_SECONDS,
     TIMETABLE_READ_TIMEOUT_SECONDS,
     KorTravelTransportClient,
+    KorTravelTransportError,
     KorTravelTransportNotFound,
     KorTravelTransportUnavailable,
     is_general_rail_key,
@@ -138,7 +140,8 @@ async def test_timetable_cache_is_60s_per_key_and_date() -> None:
 
 async def test_station_detail_encodes_the_key_and_caches_for_an_hour() -> None:
     clock = _Clock()
-    client, seen = _client(lambda _r: httpx.Response(200, json=fx.rail_detail_body()), clock=clock)
+    body = fx.rail_detail_body(identity_key="운영|1.5호선|1/2|역 이름")
+    client, seen = _client(lambda _r: httpx.Response(200, json=body), clock=clock)
     await client.rail_station_detail("운영|1.5호선|1/2|역 이름")
     raw = seen[0].url.raw_path.decode()
     segment = raw.removeprefix("/v1/service/exports/rail-stations/").removesuffix("/detail")
@@ -150,6 +153,86 @@ async def test_station_detail_encodes_the_key_and_caches_for_an_hour() -> None:
     clock.now += 2
     await client.rail_station_detail("운영|1.5호선|1/2|역 이름")
     assert len(seen) == 2
+    await client.aclose()
+
+
+async def test_station_detail_cache_keeps_stations_apart_and_the_same_answer() -> None:
+    other = "서울교통공사|2호선|201|시청"
+    bodies = {
+        fx.RAIL_KEY: fx.rail_detail_body(),
+        other: fx.rail_detail_body(next_=fx.rail_neighbor("을지로입구"), identity_key=other),
+    }
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        key = next(key for key in bodies if quote(key, safe="") in request.url.raw_path.decode())
+        return httpx.Response(200, json=bodies[key])
+
+    client, seen = _client(handler)
+    first = [await client.rail_station_detail(key) for key in bodies]
+    assert [detail.identity_key for detail in first] == [fx.RAIL_KEY, other]
+    assert [detail.routes[0].next.station_name for detail in first] == ["역삼", "을지로입구"]
+    # 보관한 답은 처음 답과 같다.
+    assert [await client.rail_station_detail(key) for key in bodies] == first
+    assert len(seen) == 2
+    await client.aclose()
+
+
+@pytest.mark.parametrize(
+    ("bad", "error"),
+    [
+        (httpx.Response(404, json=fx.problem_body(404, "RAIL_STATION_NOT_FOUND")), None),
+        (httpx.Response(404, json={"detail": "Not Found"}), None),
+        (httpx.Response(503, json=fx.problem_body(503, "TRANSIENT_DB")), "TRANSIENT_DB"),
+        (
+            httpx.Response(200, json=fx.rail_detail_body(next_={"status": "known", "stop": None})),
+            "UPSTREAM_CONTRACT",
+        ),
+        (
+            httpx.Response(200, json=fx.rail_detail_body(identity_key="다른|노선|1|역")),
+            "UPSTREAM_CONTRACT",
+        ),
+        (
+            httpx.Response(200, json={**fx.rail_detail_body(), "routes": {"status": "stored"}}),
+            "UPSTREAM_CONTRACT",
+        ),
+    ],
+    ids=["404", "404-no-code", "503", "known-without-stop", "other-station", "no-route-list"],
+)
+async def test_station_detail_failure_is_not_kept(bad: httpx.Response, error: str | None) -> None:
+    """실패와 계약이 어긋난 200은 보관하지 않는다. transport가 고쳐지면 바로 다음 호출이 성공한다."""
+    responses = [bad, httpx.Response(200, json=fx.rail_detail_body())]
+    client, seen = _client(lambda _r: responses.pop(0))
+    with pytest.raises(KorTravelTransportError) as caught:
+        await client.rail_station_detail(fx.RAIL_KEY)
+    if error is None:
+        assert isinstance(caught.value, KorTravelTransportNotFound)
+    else:
+        assert isinstance(caught.value, KorTravelTransportUnavailable)
+        assert caught.value.code == error
+    detail = await client.rail_station_detail(fx.RAIL_KEY)
+    assert detail.routes[0].previous.station_name == "교대(법원.검찰청)"
+    assert len(seen) == 2
+    await client.aclose()
+
+
+@pytest.mark.parametrize("where", ["routes", "meta"])
+async def test_station_detail_stale_comes_from_either_mark(where: str) -> None:
+    body = fx.rail_detail_body()
+    if where == "routes":
+        body["routes"]["stale"] = True
+    else:
+        body["meta"]["source_status"] = "stale"
+    client, _seen = _client(lambda _r: httpx.Response(200, json=body))
+    assert (await client.rail_station_detail(fx.RAIL_KEY)).stale is True
+    await client.aclose()
+
+
+async def test_station_detail_ignores_routes_that_are_not_stored() -> None:
+    body = fx.rail_detail_body()
+    body["routes"]["status"] = "not_listed"
+    client, _seen = _client(lambda _r: httpx.Response(200, json=body))
+    detail = await client.rail_station_detail(fx.RAIL_KEY)
+    assert (detail.status, detail.routes) == ("not_listed", [])
     await client.aclose()
 
 

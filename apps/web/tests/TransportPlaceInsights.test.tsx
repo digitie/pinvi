@@ -569,6 +569,19 @@ describe('지하철역 — 앞뒤 역', () => {
     expect(band).not.toHaveTextContent('종점');
   });
 
+  it('확인되지 않은 쪽에 역 이름이 실려 와도 보이지 않는다', async () => {
+    railStationTimetable.mockResolvedValue(timetable());
+    const guess: Neighbor = { status: 'branched', station_name: '도림천', identity_key: null };
+    railStationDetail.mockResolvedValue(
+      neighbors(null, null, {
+        routes: [{ route_code: '2', route_name: '2호선', previous: neighbor('시청'), next: guess }],
+      }),
+    );
+    render(<FeatureDetailCardBody card={card()} />);
+    await screen.findByTestId(BAND);
+    expect(names()).toEqual(['시청', '서울역']);
+  });
+
   it.each([
     ['양쪽 모두 모름', () => Promise.resolve(neighbors(null, null))],
     [

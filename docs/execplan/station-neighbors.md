@@ -50,8 +50,10 @@ transport가 적은 확인된 구간은 약 977개다. 운영 DB의 활성 역 �
 - 응답은 화면이 쓰는 것만 낸다: `identity_key`, `station_name`, `status`, `stale`, `collected_at`, `source_name`,
   `routes[]`(`route_code`, `route_name`, `previous`, `next`). 이웃은 `status`, `station_name`, `identity_key`다.
 - 404는 `RAIL_STATION_DETAIL_UNAVAILABLE`, reason은 `station_not_found`·`detail_unsupported`. 503은 시간표와 같다.
-- client는 시간표와 다른 lane(`rail_detail`)을 쓴다. 역 상세가 느리거나 실패해도 시간표의 자리와 회로에 영향이 없다. 성공 응답은
-  1시간 캐시한다. 단, `status`가 `stored`가 아니면 5분만 둔다. 첫 수집 뒤 바로 보이게 하려는 것이다.
+- client는 시간표와 다른 lane(`rail_detail`)을 쓴다. PinVi worker 안에서는 역 상세가 느리거나 실패해도 시간표의 자리와
+  회로를 쓰지 않는다. transport gateway의 상세 경로 동시 상한은 두 요청이 함께 쓴다.
+- client가 앞뒤 역만 뽑아 확인한 뒤 1시간 보관한다. `status`가 `stored`가 아니면 첫 수집 뒤 곧 보이게 5분만 둔다. 404·503과 계약이
+  어긋난 응답(요청한 역과 `identity_key`가 다른 것 포함)은 보관하지 않는다. 다음 호출에서 바로 회복한다.
 - 웹은 상세를 열 때 노선마다 한 번만 부른다.
 - 새 설정은 없다. 카드의 `station_timetable_available`과 노선의 `timetable_supported`를 그대로 쓴다.
 - code 없는 404는 인증 실패 경보로 이어진다. PinVi 배포 전에 운영 transport에 이 경로가 있는지 확인한다.

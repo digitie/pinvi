@@ -59,8 +59,6 @@ from app.schemas.transport import (
     FuelStationSummary,
     RailDestinationGroup,
     RailStationDetailResponse,
-    RailStationNeighbor,
-    RailStationRoute,
     RailStationTimetableResponse,
     TransportDetailResponse,
     TransportLayer,
@@ -884,33 +882,6 @@ async def rail_station_timetable(
     return Envelope.of(result)
 
 
-def _neighbor(raw: object) -> RailStationNeighbor:
-    """transport 이웃 → 화면용. ``known``인데 역 이름이 없으면 계약 어긋남이다."""
-    if not isinstance(raw, dict):
-        raise ValueError("neighbor")
-    if raw.get("status") != "known":
-        return RailStationNeighbor(status=raw.get("status"))
-    stop = raw.get("stop")
-    if not isinstance(stop, dict) or not stop.get("station_name"):
-        raise ValueError("neighbor.stop")
-    return RailStationNeighbor(
-        status="known",
-        station_name=stop["station_name"],
-        identity_key=stop.get("identity_key"),
-    )
-
-
-def _station_route(raw: object) -> RailStationRoute:
-    if not isinstance(raw, dict):
-        raise ValueError("route")
-    return RailStationRoute(
-        route_code=raw.get("route_code"),
-        route_name=raw.get("route_name"),
-        previous=_neighbor(raw.get("previous")),
-        next=_neighbor(raw.get("next")),
-    )
-
-
 @router.get(
     "/rail-stations/detail",
     response_model=Envelope[RailStationDetailResponse],
@@ -934,7 +905,7 @@ async def rail_station_detail(
         reason="detail_unsupported",
     )
     try:
-        body = await resolved.rail_station_detail(identity_key)
+        detail = await resolved.rail_station_detail(identity_key)
     except KorTravelTransportError as exc:
         _raise_coded_export(
             exc,
@@ -944,25 +915,7 @@ async def rail_station_detail(
             unavailable_message=_STATION_DETAIL_UNAVAILABLE_MESSAGE,
             log_event="transport.rail_detail_hidden_404",
         )
-    routes = body.get("routes")
-    try:
-        if not isinstance(routes, dict) or not isinstance(routes.get("routes"), list):
-            raise ValueError("routes")
-        result = RailStationDetailResponse(
-            identity_key=identity_key,
-            station_name=body.get("station_name"),
-            status=routes.get("status"),
-            stale=routes.get("stale") is True or _source_stale(body),
-            collected_at=_collected_at(body),
-            source_name=routes.get("source_name"),
-            routes=[_station_route(route) for route in routes["routes"]],
-        )
-    except (ValidationError, ValueError) as exc:
-        logger.warning("transport.rail_detail_contract", extra={"error": type(exc).__name__})
-        raise _export_unavailable(
-            "UPSTREAM_CONTRACT", message=_STATION_DETAIL_UNAVAILABLE_MESSAGE
-        ) from exc
-    return Envelope.of(result)
+    return Envelope.of(detail)
 
 
 @router.get("/mobility/{dataset}", response_model=Envelope[MobilityPage])
