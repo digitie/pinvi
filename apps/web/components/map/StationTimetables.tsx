@@ -1,9 +1,17 @@
 'use client';
 
-import { InsightSection } from '@/components/map/TransportInsightSection';
+import { InsightRetry } from '@/components/map/FuelStationGrades';
+import { DETAIL_ACTION_CLASS } from '@/components/map/PlaceDetailParts';
 import { kstClock } from '@/lib/airportInsights';
 import { withOccurrenceKeys } from '@/lib/occurrenceKeys';
-import { groupTitle, lineTitle, timetableLines, timetableNotice } from '@/lib/stationTimetable';
+import {
+  groupTitle,
+  hasDeparted,
+  lineTitle,
+  minutesUntil,
+  timetableNotice,
+  waitLabel,
+} from '@/lib/stationTimetable';
 import { useNowTick } from '@/lib/useNowTick';
 import { useStationTimetable } from '@/lib/useTransportPlaceInsights';
 import { VirtualTable } from '@kor-travel/ui/virtual-table';
@@ -13,13 +21,16 @@ import type {
   RailStationLineRef,
   RailStationTimetableResponse,
 } from '@pinvi/schemas';
-import { useState } from 'react';
+import { CalendarClock } from 'lucide-react';
+import { useId, useRef, useState, type ReactNode, type RefObject } from 'react';
 
 /**
- * 열린 동안 시간표를 다시 부르는 간격 — "다음 열차 3개"는 서버가 부른 때 계산한다. 도시철도 배차가 수 분이라 1분이면
+ * 열린 동안 시간표를 다시 부르는 간격 — 다음 열차는 서버가 부른 때 계산한다. 도시철도 배차가 수 분이라 1분이면
  * 떠난 열차가 오래 남지 않는다(서버 캐시도 60초다). 탭이 숨어 있으면 부르지 않는다(`useNowTick`).
  */
 const TIMETABLE_REFRESH_MS = 60_000;
+/** 방향 카드에 보이는 다음 열차 수. 나머지는 전체 시간표에 있다. */
+const CARD_DEPARTURES = 2;
 
 /** 표의 시각 칸 — 도착 전용 묶음은 "도착", 그 밖은 "출발"이고 서로 대신 채우지 않는다(없으면 "—"). */
 function DepartureTable({
@@ -63,78 +74,57 @@ function DepartureTable({
   );
 }
 
-/** 접어 둔 전체 시간표 — 연 뒤에만 표를 그린다(하루 수백 행). */
-function FullTimetable({ group, testId }: { group: RailDestinationGroup; testId: string }) {
-  const [open, setOpen] = useState(false);
-  const title = groupTitle(group);
-  return (
-    <details data-testid={`${testId}-full`} onToggle={(event) => setOpen(event.currentTarget.open)}>
-      <summary className="focus-ring min-h-11 cursor-pointer py-2 text-sm font-semibold text-ink">
-        전체 시간표 {group.departures.length}회
-      </summary>
-      {open && (
-        <DepartureTable
-          rows={group.departures}
-          label={`${title} 오늘 전체 시간표`}
-          arrivalOnly={group.arrival_only}
-        />
-      )}
-    </details>
-  );
-}
-
 function NextDepartures({
   group,
   available,
-  asOf,
+  fetchedAt,
+  nowMs,
 }: {
   group: RailDestinationGroup;
   available: boolean;
-  asOf: string | null;
+  fetchedAt: number;
+  nowMs: number;
 }) {
-  if (!available) {
-    return (
-      <p className="text-sm text-muted">
-        다음 열차를 계산하지 못했습니다 — 전체 시간표를 참고해 주세요.
-      </p>
-    );
-  }
-  const times = group.next_departures
+  const answered = group.next_departures
     .map((row) => row.departure_time)
     .filter((time): time is string => Boolean(time));
-  if (times.length === 0) {
-    return <p className="text-sm text-muted">오늘 운행이 끝났습니다.</p>;
-  }
+  const times = answered
+    .filter((time) => !hasDeparted(time, fetchedAt, nowMs))
+    .slice(0, CARD_DEPARTURES);
+  // 받은 열차가 모두 떠났는데 다시 부르지 못한 동안에는 운행이 끝났는지 알 수 없다.
+  if (!available || (answered.length > 0 && times.length === 0))
+    return <p className="text-sm text-muted">전체 시간표를 확인해 주세요.</p>;
+  if (times.length === 0) return <p className="text-sm text-muted">오늘 운행이 끝났어요.</p>;
   return (
-    <div className="flex flex-wrap items-center gap-1.5">
-      <ul className="flex flex-wrap gap-1.5" aria-label="다음 열차">
-        {withOccurrenceKeys(times, (time) => time).map(({ item: time, key }, index) => (
+    <ul aria-label="다음 열차" className="tabular-nums">
+      {withOccurrenceKeys(times, (time) => time).map(({ item: time, key }, index) => {
+        const wait = waitLabel(minutesUntil(time, nowMs));
+        return (
           <li
             key={key}
-            className={
-              index === 0
-                ? 'rounded-sm border border-ink px-2 py-1 text-sm font-semibold tabular-nums text-ink'
-                : 'rounded-sm border border-hairline px-2 py-1 text-sm tabular-nums text-body'
-            }
+            className="flex flex-wrap items-baseline justify-between gap-x-2 text-sm text-muted"
           >
-            {time}
+            <span className={index === 0 ? 'text-xl font-bold text-ink' : undefined}>{time}</span>
+            {wait && <span>{wait}</span>}
           </li>
-        ))}
-      </ul>
-      {asOf && <span className="text-xs text-muted">{asOf} 기준</span>}
-    </div>
+        );
+      })}
+    </ul>
   );
 }
 
-function DestinationGroup({
+/** 행선지 하나의 카드 — 다음 열차 두 편과 첫차·막차. 이 역이 종착인 묶음은 다음 열차가 없다. */
+function DirectionCard({
   group,
   nextAvailable,
-  asOf,
+  fetchedAt,
+  nowMs,
   testId,
 }: {
   group: RailDestinationGroup;
   nextAvailable: boolean;
-  asOf: string | null;
+  fetchedAt: number;
+  nowMs: number;
   testId: string;
 }) {
   const bounds = [
@@ -142,30 +132,44 @@ function DestinationGroup({
     group.last_time ? `막차 ${group.last_time}` : null,
   ].filter(Boolean);
   return (
-    <li className="space-y-1.5 py-2" data-testid={`${testId}-group`}>
+    <li
+      className="min-w-0 space-y-1 bg-canvas p-3 last:odd:col-span-2"
+      data-testid={`${testId}-group`}
+    >
       <h4 className="text-sm font-semibold text-ink">{groupTitle(group)}</h4>
       {!group.arrival_only && (
-        <NextDepartures group={group} available={nextAvailable} asOf={asOf} />
+        <NextDepartures
+          group={group}
+          available={nextAvailable}
+          fetchedAt={fetchedAt}
+          nowMs={nowMs}
+        />
       )}
-      {bounds.length > 0 && <p className="text-xs text-muted">{bounds.join(' · ')}</p>}
-      <FullTimetable group={group} testId={testId} />
+      {bounds.length > 0 && <p className="text-xs text-muted tabular-nums">{bounds.join(' · ')}</p>}
     </li>
   );
 }
 
-function TimetableBody({
+function directionKeys(groups: readonly RailDestinationGroup[]) {
+  return withOccurrenceKeys(groups, (group) =>
+    [group.destination_name ?? '', String(group.arrival_only)].join('|'),
+  );
+}
+
+function DirectionCards({
   data,
   fetchedAt,
+  nowMs,
   testId,
 }: {
   data: RailStationTimetableResponse;
-  fetchedAt: number | null;
+  fetchedAt: number;
+  nowMs: number;
   testId: string;
 }) {
   const notice = timetableNotice(data);
-  const asOf = fetchedAt === null ? null : kstClock(new Date(fetchedAt).toISOString());
   return (
-    <div className="space-y-1">
+    <div className="space-y-2">
       {notice ? (
         <p
           className="text-sm text-muted"
@@ -175,78 +179,222 @@ function TimetableBody({
           {notice}
         </p>
       ) : (
-        <ul className="divide-y divide-hairline" aria-label="행선지별 열차">
-          {withOccurrenceKeys(data.groups, (group) =>
-            [group.destination_name ?? '', String(group.arrival_only)].join('|'),
-          ).map(({ item: group, key }) => (
-            <DestinationGroup
+        <ul
+          className="grid grid-cols-2 gap-px overflow-hidden rounded-md border border-hairline bg-hairline"
+          aria-label="행선지별 열차"
+        >
+          {directionKeys(data.groups).map(({ item: group, key }) => (
+            <DirectionCard
               key={key}
               group={group}
               nextAvailable={data.next_departures_available}
-              asOf={asOf}
+              fetchedAt={fetchedAt}
+              nowMs={nowMs}
               testId={testId}
             />
           ))}
         </ul>
       )}
       <p className="text-xs text-muted" data-testid={`${testId}-meta`}>
-        {notice ? '' : '예정 시간표이며 실시간 도착 정보가 아닙니다. '}
-        {data.stale ? '24시간 넘게 지난 시간표 · ' : ''}
-        {data.collected_at ? `${kstClock(data.collected_at)} 수집 · ` : ''}
-        출처: {data.source_name ?? '한국철도기술연구원'}
+        {[
+          notice ? null : '시간표 기준 예정 시각 · 실시간 아님',
+          data.stale ? '24시간 넘게 지난 시간표' : null,
+          data.collected_at ? `${kstClock(data.collected_at)} 수집` : null,
+          `출처: ${data.source_name ?? '한국철도기술연구원'}`,
+        ]
+          .filter(Boolean)
+          .join(' · ')}
       </p>
     </div>
   );
 }
 
-function LineTimetable({
-  line,
-  epoch,
-  testId,
-}: {
-  line: RailStationLineRef;
-  epoch: number;
-  testId: string;
-}) {
-  const { state, fetchedAt, retry } = useStationTimetable(line.identity_key, epoch);
+/** "전체 시간표" 버튼을 누른 뒤에만 그린다(하루 수백 행). 행선지마다 표 하나다. */
+function FullTimetable({ groups, id }: { groups: RailDestinationGroup[]; id: string }) {
   return (
-    <InsightSection
-      title={lineTitle(line)}
-      state={state}
-      loadingText="시간표 불러오는 중…"
-      errorText="시간표를 잠시 불러올 수 없습니다."
-      onRetry={retry}
-      testId={testId}
-    >
-      {(data) => <TimetableBody data={data} fetchedAt={fetchedAt} testId={testId} />}
-    </InsightSection>
+    <section id={id} aria-label="전체 시간표" className="space-y-4" data-testid="station-timetable">
+      {directionKeys(groups).map(({ item: group, key }) => (
+        <div key={key} className="space-y-1">
+          <h4 className="text-sm font-semibold text-ink">
+            {groupTitle(group)} {group.departures.length}회
+          </h4>
+          <DepartureTable
+            rows={group.departures}
+            label={`${groupTitle(group)} 오늘 전체 시간표`}
+            arrivalOnly={group.arrival_only}
+          />
+        </div>
+      ))}
+    </section>
   );
 }
 
 /**
- * 지하철역 장소 상세(ADR-086) — 노선마다 행선지별 다음 열차 3개("HH:MM 기준")·첫차·막차, 접은 전체 시간표. 열린 동안
- * 1분마다(탭이 다시 보일 때도) 다시 불러 다음 열차를 새로 받는다(앞 응답은 새 응답이 올 때까지 남는다). 일반철도·KTX
- * 노선은 transport에 역 하나의 시간표 원천이 없어 그리지도 부르지도 않는다(서버가 `timetable_supported=false`로 준다).
- * "예정 시간표 — 실시간 아님" 안내는 시간표를 보인 노선 칸 안에만 붙는다.
+ * 노선 이름 표시. 노선이 하나면 역 이름 옆에, 여럿이면 노선 전환 버튼에 쓴다. 노선 고유 색은 받은 자료에 없어
+ * PinVi 기본 색으로 그린다.
+ */
+export function StationLineMark({ lines }: { lines: readonly RailStationLineRef[] }) {
+  if (lines.length !== 1) return null;
+  return (
+    <span
+      className="shrink-0 rounded-full bg-ink px-2 py-0.5 text-xs font-semibold text-canvas"
+      data-testid="station-line-mark"
+    >
+      {lines[0]!.line_name?.trim() || lineTitle(lines[0]!)}
+    </span>
+  );
+}
+
+function LineSwitcher({
+  lines,
+  current,
+  onSelect,
+}: {
+  lines: readonly RailStationLineRef[];
+  current: string;
+  onSelect: (identityKey: string) => void;
+}) {
+  if (lines.length < 2) return null;
+  return (
+    <div role="group" aria-label="노선" className="flex flex-wrap gap-2">
+      {lines.map((line) => (
+        <button
+          key={line.identity_key}
+          type="button"
+          aria-pressed={line.identity_key === current}
+          onClick={() => onSelect(line.identity_key)}
+          className="focus-ring min-h-11 rounded-full border border-border-strong bg-canvas px-3 text-sm font-semibold text-ink aria-pressed:border-ink aria-pressed:bg-ink aria-pressed:text-canvas"
+        >
+          {lineTitle(line)}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** 고른 노선의 조회 상태 한 가지 — 불러오는 중, 시간표 없음, 실패, 방향 카드. */
+function LineTimetable({
+  state,
+  fetchedAt,
+  nowMs,
+  testId,
+  onRetry,
+  headingRef,
+}: {
+  state: ReturnType<typeof useStationTimetable>['state'];
+  fetchedAt: number | null;
+  nowMs: number;
+  testId: string;
+  onRetry: () => void;
+  headingRef: RefObject<HTMLHeadingElement | null>;
+}) {
+  if (state === undefined)
+    return (
+      <p className="text-sm text-muted" role="status" data-testid={`${testId}-loading`}>
+        시간표 불러오는 중…
+      </p>
+    );
+  if (state.state === 'unavailable')
+    return (
+      <p className="text-sm text-muted" data-testid={`${testId}-notice`}>
+        이 노선은 시간표가 없어요.
+      </p>
+    );
+  if (state.state === 'error')
+    return (
+      <InsightRetry
+        message="시간표를 잠시 불러올 수 없습니다."
+        retryAfter={state.retryAfter}
+        onRetry={onRetry}
+        testId={`${testId}-error`}
+        focusAfterRetry={headingRef}
+      />
+    );
+  if (state.state !== 'ok') return null;
+  return (
+    <DirectionCards
+      data={state.data}
+      fetchedAt={fetchedAt ?? nowMs}
+      nowMs={nowMs}
+      testId={testId}
+    />
+  );
+}
+
+export interface StationTimetablesProps {
+  /** 시간표가 있는 노선(`timetableLines`). */
+  lines: readonly RailStationLineRef[];
+  /** 처음 고를 노선 — 마커가 가리키는 역. 없으면 첫 노선. */
+  initialLineKey?: string;
+  testId: string;
+  /** 방향 카드 아래의 동작 줄. 시간표가 있으면 "전체 시간표" 버튼을 넘긴다. */
+  actions: (timetableButton: ReactNode) => ReactNode;
+}
+
+/**
+ * 지하철역 장소 상세(ADR-086) — 고른 노선 하나의 행선지별 카드(다음 열차·첫차·막차)와 전체 시간표. 고른 노선만
+ * 부르고, 열린 동안 1분마다(탭이 다시 보일 때도) 다시 부른다(앞 응답은 새 응답이 올 때까지 남는다).
  */
 export function StationTimetables({
   lines,
+  initialLineKey,
   testId,
-}: {
-  lines: readonly RailStationLineRef[];
-  testId: string;
-}) {
+  actions,
+}: StationTimetablesProps) {
+  const [selected, setSelected] = useState(initialLineKey);
+  const [full, setFull] = useState(false);
+  const regionId = useId();
+  const headingRef = useRef<HTMLHeadingElement>(null);
   const nowMs = useNowTick(TIMETABLE_REFRESH_MS);
-  const epoch = Math.floor(nowMs / TIMETABLE_REFRESH_MS);
-  const shown = timetableLines(lines);
-  if (shown.length === 0) return null;
+  const line = lines.find((item) => item.identity_key === selected) ?? lines[0] ?? null;
+  const { state, fetchedAt, retry } = useStationTimetable(
+    line?.identity_key ?? null,
+    Math.floor(nowMs / TIMETABLE_REFRESH_MS),
+  );
+  // 기능이 꺼졌거나 하나뿐인 노선에 시간표가 없으면 칸을 두지 않는다. 노선이 여럿이면 다른 노선을 고를 수 있게 남긴다.
+  const hidden =
+    !line || state?.state === 'disabled' || (state?.state === 'unavailable' && lines.length < 2);
+  if (hidden) return actions(null);
+  const groups =
+    state?.state === 'ok' && timetableNotice(state.data) === null ? state.data.groups : [];
+  const button = groups.length > 0 && (
+    <button
+      type="button"
+      className={DETAIL_ACTION_CLASS}
+      aria-expanded={full}
+      aria-controls={regionId}
+      onClick={() => setFull(!full)}
+      data-testid="station-timetable-toggle"
+    >
+      <CalendarClock className="size-4" aria-hidden="true" />
+      전체 시간표
+    </button>
+  );
   return (
-    <div data-testid={testId}>
-      {shown.map((line, index) => (
-        <div key={line.identity_key} data-identity-key={line.identity_key}>
-          <LineTimetable line={line} epoch={epoch} testId={`${testId}-line-${index}`} />
-        </div>
-      ))}
+    <div className="space-y-3">
+      <section
+        className="space-y-3"
+        aria-label={`${lineTitle(line)} 시간표`}
+        aria-busy={state === undefined || undefined}
+        data-testid={testId}
+        data-identity-key={line.identity_key}
+        data-state={state?.state ?? 'loading'}
+      >
+        <h3 ref={headingRef} tabIndex={-1} className="sr-only">
+          {lineTitle(line)} 시간표
+        </h3>
+        <LineSwitcher lines={lines} current={line.identity_key} onSelect={setSelected} />
+        <LineTimetable
+          state={state}
+          fetchedAt={fetchedAt}
+          nowMs={nowMs}
+          testId={testId}
+          onRetry={retry}
+          headingRef={headingRef}
+        />
+      </section>
+      {actions(button)}
+      {full && groups.length > 0 && <FullTimetable groups={groups} id={regionId} />}
     </div>
   );
 }

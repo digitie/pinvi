@@ -141,7 +141,7 @@ PinVi는 transport 데이터를 Map `/v1/service/transport/*`로만 읽는다(Ma
 ### D6. 표시
 
 - 레이어별 최소 줌(웹·모바일 공용 `@pinvi/domain`): 공항 5, 고속도로 돌발 7, 휴게소 8, 주유소 11. 그 아래에서는
-  요청하지 않고 컨트롤에 "확대하면 보여요"를 띄운다(주유소 1.2만 곳이 전국 viewport에 500건 잘려 보이는 것을
+  요청하지 않고 칩을 켤 때 "지도를 확대하면 주유소가 보입니다"를 잠깐 띄운다(주유소 1.2만 곳이 전국 viewport에 500건 잘려 보이는 것을
   피한다).
 - 마커: Map `marker_icon`·`marker_color` → `resolveMarkerStyle`(upstream tier). 웹은 `MakiMarker`, 모바일은
   `vworld-map-rn` `markers`(팔레트 hex).
@@ -150,8 +150,8 @@ PinVi는 transport 데이터를 Map `/v1/service/transport/*`로만 읽는다(Ma
 - 상세 대화상자(웹 `TransportDetailDialog`, 공용 `useModalDialog`): 이름·주소·전화·편의시설, 유종별 현재가
   (판매 안 함은 "판매 안 함"), 휴게소는 휴게소 유가, 돌발은 유형·처리 상태·노선·방향·발생 시각, 공항은 IATA·ICAO.
   주유소는 "가격 추이"를 열면 추이를 부르고, `unavailable`이면 이유와 함께 "아직 제공되지 않음".
-- 레이어 상태가 `unavailable`이면 그 토글에 "일시적으로 불러올 수 없음"(Map 장애·적재 전 구분 없이 사용자 문구는
-  하나 — 운영 사유는 `data-reason`과 API 로그로).
+- 레이어 상태 줄은 실제 조회 결과를 처음 읽은 상태보다 먼저 보인다. 불러오지 못했으면 이유별 문구와 "다시 시도"를 보인다
+  (`transportLayerStatusText`, 2026-12-22 — 연결 끊김·요청 초과·준비 전·서버 무응답을 구분한다. 코드는 `data-reason`).
 - 고속도로 돌발은 현재 화면 안의 목록(발생 시각 내림차순)도 컨트롤 패널에 보여 준다 — 지도 없이도(VWorld 키 없는
   CI 포함) 상세를 열 수 있는 경로다.
 - 탐색 지도·여행 지도는 같은 훅(`useTransportLayers`)과 컴포넌트를 쓴다. 레이어 on/off는 화면 상태로만 둔다

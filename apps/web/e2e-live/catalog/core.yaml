@@ -220,7 +220,7 @@
     - /map → 첫 feature 마커 클릭/탭 → 닫기
   expected:
     - 데스크톱: .maplibregl-popup 제목, legend data-marker-selected=true 1개, 마커 data-selected=true → 닫기 후 0
-    - 모바일: 미리보기 팝업 → 상세보기 → feature-detail-modal(aria-modal) → close 후 사라짐
+    - 모바일: 미리보기 팝업 → 상세보기 → feature-detail-modal(지도를 막지 않는 요약 높이 시트) → close 후 사라짐
   cleanup: [없음]
   automation: scripted
   spec: specs/core/core-map.live.spec.ts#CORE-013
@@ -312,7 +312,7 @@
   notes: 문구 출처 vworld-map-core vworldStyle.js VWORLD_ATTRIBUTION.
 
 - id: CORE-019
-  title: 모바일 상세 바텀시트 — 본문 스크롤, 배경 스크롤 잠금, Escape/닫기/배경 탭 닫힘
+  title: 모바일 상세 바텀시트 — 요약과 전체 높이, 본문 스크롤, Escape/닫기/뒤로 가기
   priority: P1
   tags: [mobile, poi]
   preconditions:
@@ -321,12 +321,12 @@
   steps:
     - /map(390x844) → 마커 탭 → 팝업 상세보기 → 시트 검사 → 3가지 닫기
   expected:
-    - role=dialog, body[data-scroll-locked] + 계산된 overflow-y hidden, 시트가 뷰포트 안, 본문 스크롤 가능하면 scrollTop>0
-    - 닫힌 뒤 data-scroll-locked 해제·overflow-y hidden 아님
+    - role=dialog, 요약 높이로 열리고 배경 스크롤을 잠그지 않음, 시트가 뷰포트 안, 본문 스크롤 가능하면 scrollTop>0
+    - 전체 높이에서 뒤로 가기 1회는 요약, 2회는 닫힘이고 주소는 /map 그대로
   cleanup: [없음]
   automation: scripted
   spec: specs/core/core-mobile.live.spec.ts#CORE-019
-  notes: Dialog variant=sheet + 공통 Radix Dialog(#732, react-remove-scroll; useModalDialog 제거).
+  notes: 공용 DetailSheet(@kor-travel/ui 1.8.0, components/map/DetailPanel.tsx).
 
 - id: CORE-020
   title: 모바일 일자 패널 — 열린 채 시작/닫기/다시 열기/일자 전환(스와이프 미구현 → 버튼 경로)

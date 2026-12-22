@@ -117,3 +117,10 @@ soft-delete / ADR-054 외부 소스 스냅샷 POI)은 참조할 feature가 없�
 - **영향**: 팝업 비키기(`usePopupClearOfOverlays`)는 두 지도 모두 적용한다 — 그 자동 `panBy`는 drag가 아니라 팝업을
   닫지 않고 내 위치 따라가기(#816)도 끄지 않는다. 좌표 없는 검색 결과 feature는 계속 시트로 바로 간다. live 카탈로그의
   "모바일 직행" 단계(CORE-013·CORE-019·SRCH-045)는 "팝업 → 상세보기 → 시트"로 바꿨다.
+
+### 개정 — 2026-12-22: 상세는 창이 아니라 지도를 막지 않는 패널
+
+- **결정**: 장소와 교통 상세는 common의 `DetailSheet`(`components/map/DetailPanel.tsx`)로 연다. 모바일은 요약 높이로 열리는 아래
+  시트, 데스크톱은 지도 왼쪽 360px 패널이다. 상세를 연 채 지도를 움직이고 다른 장소를 고를 수 있으며 상세는 한 번에 하나다.
+  `FeatureDetailModal`(창)은 필터 상세, 겹친 장소 고르기, 주차장·충전소 검색에만 남는다.
+- 뒤로 가기 규칙은 `docs/execplan/back-button.md`, 배치는 `docs/execplan/mobile-map-detail-polish.md` 4번이다.

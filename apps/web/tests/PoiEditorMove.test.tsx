@@ -24,6 +24,15 @@ describe('POI 일자 이동', () => {
       day_index: 2, user_note: '보존 메모', budget_amount: 12000,
     }));
   });
+  it('쓰던 내용이 있으면 취소도 버릴지 먼저 묻는다', () => {
+    const onCancel = vi.fn();
+    render(<PoiEditor poi={poi} onSave={vi.fn()} onCancel={onCancel} />);
+    fireEvent.change(screen.getByLabelText('메모'), { target: { value: '새 메모' } });
+    fireEvent.click(screen.getByRole('button', { name: '취소' }));
+    expect(onCancel).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: '버리기' }));
+    expect(onCancel).toHaveBeenCalledOnce();
+  });
   it('일자를 바꾸지 않으면 이동 필드를 보내지 않는다', () => {
     const onSave = vi.fn();
     render(<PoiEditor poi={poi} currentDayIndex={1} onSave={onSave} onCancel={vi.fn()} />);

@@ -8,7 +8,8 @@ import {
 import type { PoiWeatherDetailTarget } from '@/lib/usePoiWeatherDetail';
 import { kstToday } from '@/lib/forecastHorizon';
 import { dayForecastFor } from '@/lib/weatherDay';
-import { Popover, PopoverContent, PopoverTrigger } from '@kor-travel/ui/popover';
+import { BackPopover } from '@/components/ui/BackPopover';
+import { PopoverContent, PopoverTrigger } from '@kor-travel/ui/popover';
 import type { TripWeatherCard, TripWeatherResolution } from '@pinvi/schemas';
 import { Info } from 'lucide-react';
 import { type ReactNode, useMemo } from 'react';
@@ -34,7 +35,7 @@ export function InfoPopoverButton({
   contentTestId,
 }: InfoPopoverButtonProps) {
   return (
-    <Popover>
+    <BackPopover>
       <PopoverTrigger asChild>
         <button
           type="button"
@@ -62,7 +63,7 @@ export function InfoPopoverButton({
       >
         {children}
       </PopoverContent>
-    </Popover>
+    </BackPopover>
   );
 }
 

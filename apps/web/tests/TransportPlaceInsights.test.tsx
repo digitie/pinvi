@@ -411,7 +411,7 @@ describe('지하철역 — 노선별 시간표', () => {
   const card = () =>
     placeCard({ name: '서울역', transport_ref: STATION_REF, station_timetable_available: true });
 
-  it('일반철도·KTX 노선은 부르지도 그리지도 않고, 도시철도 노선마다 다음 열차 3개·첫차·막차', async () => {
+  it('고른 도시철도 노선만 부르고 방향마다 다음 열차 두 편·첫차·막차를 보인다', async () => {
     railStationTimetable.mockImplementation((key: string) =>
       key.includes('4호선')
         ? Promise.resolve(
@@ -426,67 +426,75 @@ describe('지하철역 — 노선별 시간표', () => {
     );
     render(<FeatureDetailCardBody card={card()} />);
     const station = screen.getByTestId(`${ID}-station`);
-    expect(railStationTimetable).toHaveBeenCalledTimes(2);
-    const keys = railStationTimetable.mock.calls.map((call) => call[0]);
-    expect(keys).toEqual(['서울교통공사|1호선|133|서울역', '서울교통공사|4호선|426|서울역']);
-    expect(station.querySelector('[data-identity-key^="kric_general_portal"]')).toBeNull();
-    const group = await screen.findByTestId(`${ID}-station-line-0-group`);
-    expect(within(group).getByRole('heading', { name: '인천 방면' })).toBeInTheDocument();
-    const next = within(group).getByRole('list', { name: '다음 열차' });
+    // 일반철도·KTX 노선은 전환 버튼에도 없고, 고르지 않은 노선은 부르지 않는다.
+    const lines = within(within(station).getByRole('group', { name: '노선' }));
+    expect(lines.getAllByRole('button').map((button) => button.textContent)).toEqual([
+      '서울교통공사 1호선',
+      '서울교통공사 4호선',
+    ]);
+    expect(railStationTimetable.mock.calls.map((call) => call[0])).toEqual([
+      '서울교통공사|1호선|133|서울역',
+    ]);
+    const group = await screen.findByTestId(`${ID}-station-group`);
+    expect(within(group).getByRole('heading', { name: '인천행' })).toBeInTheDocument();
     expect(
-      within(next)
+      within(within(group).getByRole('list', { name: '다음 열차' }))
         .getAllByRole('listitem')
         .map((li) => li.textContent),
-    ).toEqual(['10:03', '10:11', '10:19']);
+    ).toEqual(['10:033분 뒤', '10:1111분 뒤']);
     expect(group).toHaveTextContent('첫차 05:20 · 막차 23:51');
-    expect(
-      within(station).getByRole('heading', { name: '서울교통공사 1호선' }),
-    ).toBeInTheDocument();
-    const notice = await screen.findByTestId(`${ID}-station-line-1-notice`);
+    expect(screen.getByTestId(`${ID}-station-meta`)).toHaveTextContent(
+      '시간표 기준 예정 시각 · 실시간 아님',
+    );
+
+    fireEvent.click(lines.getByRole('button', { name: '서울교통공사 4호선' }));
+    const notice = await screen.findByTestId(`${ID}-station-notice`);
     expect(notice).toHaveAttribute('data-status', 'not_collected');
     expect(notice).toHaveTextContent('아직 이 노선의 시간표를 수집하지 않았습니다');
-    // "실시간 아님" 안내는 시간표를 보인 노선 칸에만 있다(수집 전 노선에는 없다).
-    expect(screen.getByTestId(`${ID}-station-line-0-meta`)).toHaveTextContent(
-      '실시간 도착 정보가 아닙니다',
-    );
-    expect(screen.getByTestId(`${ID}-station-line-1-meta`)).not.toHaveTextContent('실시간');
-    expect(within(group).getByText(/기준$/)).toHaveTextContent('10:00 기준');
+    // "실시간 아님" 안내와 "전체 시간표"는 시간표를 보인 노선에만 있다.
+    expect(screen.getByTestId(`${ID}-station-meta`)).not.toHaveTextContent('실시간');
+    expect(screen.queryByTestId('station-timetable-toggle')).toBeNull();
+    expect(railStationTimetable).toHaveBeenCalledTimes(2);
   });
 
-  it('전체 시간표는 펼친 뒤에만 공통 표로 그린다', async () => {
+  it('전체 시간표는 동작 줄의 버튼을 누른 뒤에만 공통 표로 그린다', async () => {
     railStationTimetable.mockResolvedValue(timetable());
+    render(<FeatureDetailCardBody card={{ ...card(), coord: { lon: 126.97, lat: 37.55 } }} />);
+    const toggle = await screen.findByTestId('station-timetable-toggle');
+    expect(within(screen.getByTestId('place-actions')).getAllByRole('button')).toEqual([
+      toggle,
+      screen.getByTestId('place-info-maps-toggle'),
+    ]);
+    expect(screen.queryByRole('table')).toBeNull();
+    fireEvent.click(toggle);
+    const full = within(screen.getByTestId('station-timetable'));
+    expect(full.getByRole('heading', { name: '인천행 3회' })).toBeInTheDocument();
+    const table = await full.findByRole('table', { name: '인천행 오늘 전체 시간표' });
+    expect(within(table).getAllByRole('row').length).toBeGreaterThanOrEqual(4);
+  });
+
+  it('404(노선 시간표 없음)면 다른 노선은 고를 수 있게 남기고, 하나뿐인 노선이면 칸을 없앤다', async () => {
+    railStationTimetable.mockRejectedValue(
+      new ApiError('RAIL_STATION_TIMETABLE_UNAVAILABLE', 'x', 404, { reason: 'station_not_found' }),
+    );
+    const { unmount } = render(<FeatureDetailCardBody card={card()} />);
+    expect(await screen.findByTestId(`${ID}-station-notice`)).toHaveTextContent(
+      '이 노선은 시간표가 없어요.',
+    );
+    expect(screen.getByRole('button', { name: '서울교통공사 4호선' })).toBeVisible();
+    unmount();
     render(
       <FeatureDetailCardBody
         card={placeCard({
           transport_ref: { ...STATION_REF, lines: [STATION_REF.lines[1]] },
           station_timetable_available: true,
+          phone: '02-000-0000',
+          coord: { lon: 126.97, lat: 37.55 },
         })}
       />,
     );
-    const full = await screen.findByTestId(`${ID}-station-line-0-full`);
-    expect(full).toHaveTextContent('전체 시간표 3회');
-    expect(within(full).queryByRole('table')).toBeNull();
-    (full as HTMLDetailsElement).open = true;
-    fireEvent(full, new Event('toggle'));
-    const table = await within(full).findByRole('table', { name: '인천 방면 오늘 전체 시간표' });
-    expect(within(table).getAllByRole('row').length).toBeGreaterThanOrEqual(4);
-  });
-
-  it('404(노선 시간표 없음)면 그 노선만 사라진다', async () => {
-    railStationTimetable.mockImplementation((key: string) =>
-      key.includes('4호선')
-        ? Promise.reject(
-            new ApiError('RAIL_STATION_TIMETABLE_UNAVAILABLE', 'x', 404, {
-              reason: 'station_not_found',
-            }),
-          )
-        : Promise.resolve(timetable()),
-    );
-    render(<FeatureDetailCardBody card={card()} />);
-    await screen.findByTestId(`${ID}-station-line-0-group`);
-    await waitFor(() => expect(screen.queryByTestId(`${ID}-station-line-1`)).toBeNull());
-    expect(screen.getByTestId(`${ID}-station-line-0`)).toBeInTheDocument();
-    expect(screen.queryByRole('heading', { name: '서울교통공사 4호선' })).toBeNull();
+    await waitFor(() => expect(screen.queryByTestId(`${ID}-station`)).toBeNull());
+    expect(screen.getByTestId('place-info-maps-toggle')).toBeVisible();
   });
 });
 
@@ -499,7 +507,7 @@ function deferred<T>() {
 }
 
 describe('시간·전환·강등 — 리뷰 반영', () => {
-  it('다음 열차를 계산했는데 남은 열차가 없으면 "오늘 운행이 끝났습니다"', async () => {
+  it('다음 열차를 계산했는데 남은 열차가 없으면 "오늘 운행이 끝났어요"', async () => {
     const base = timetable();
     railStationTimetable.mockResolvedValue(
       timetable({ groups: [{ ...base.groups[0]!, next_departures: [] }] }),
@@ -512,9 +520,9 @@ describe('시간·전환·강등 — 리뷰 반영', () => {
         })}
       />,
     );
-    const group = await screen.findByTestId(`${ID}-station-line-0-group`);
-    expect(group).toHaveTextContent('오늘 운행이 끝났습니다');
-    expect(group).not.toHaveTextContent('계산하지 못했습니다');
+    const group = await screen.findByTestId(`${ID}-station-group`);
+    expect(group).toHaveTextContent('오늘 운행이 끝났어요');
+    expect(group).not.toHaveTextContent('전체 시간표를 확인해');
   });
 
   it('역 A → B: A의 늦은 응답이 B 칸에 새지 않는다', async () => {
@@ -534,13 +542,13 @@ describe('시간·전환·강등 — 리뷰 반영', () => {
       <FeatureDetailCardBody card={cardFor(STATION_REF.lines[1]!, '서울역')} />,
     );
     rerender(<FeatureDetailCardBody card={cardFor(STATION_REF.lines[2]!, '시청역')} />);
-    await screen.findByTestId(`${ID}-station-line-0-group`);
+    await screen.findByTestId(`${ID}-station-group`);
     lateA.resolve(
       timetable({ groups: [{ ...timetable().groups[0]!, destination_name: '서울에서온값' }] }),
     );
     await new Promise((r) => setTimeout(r, 0));
     expect(screen.getByTestId(`${ID}-station`)).not.toHaveTextContent('서울에서온값');
-    expect(screen.getByRole('heading', { name: '서울교통공사 4호선' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: '서울교통공사 4호선 시간표' })).toBeInTheDocument();
   });
 
   it('공항 A → B: A의 늦은 출도착이 B 칸에 새지 않는다', async () => {
@@ -682,7 +690,7 @@ describe('시계 — 분 단위 갱신·자정', () => {
         })}
       />,
     );
-    await screen.findByTestId(`${ID}-station-line-0-group`);
+    await screen.findByTestId(`${ID}-station-group`);
     expect(railStationTimetable).toHaveBeenCalledTimes(1);
     const next = deferred<RailStationTimetableResponse>();
     railStationTimetable.mockReturnValue(next.promise);
@@ -691,7 +699,7 @@ describe('시계 — 분 단위 갱신·자정', () => {
     });
     expect(railStationTimetable).toHaveBeenCalledTimes(2);
     // 다시 부르는 동안에도 앞 시간표가 남는다(깜빡이지 않는다).
-    expect(screen.getByTestId(`${ID}-station-line-0-group`)).toHaveTextContent('10:03');
+    expect(screen.getByTestId(`${ID}-station-group`)).toHaveTextContent('10:03');
     const base = timetable();
     await act(async () => {
       next.resolve(
@@ -700,14 +708,41 @@ describe('시계 — 분 단위 갱신·자정', () => {
         }),
       );
     });
-    const list = within(screen.getByTestId(`${ID}-station-line-0-group`)).getByRole('list', {
+    const list = within(screen.getByTestId(`${ID}-station-group`)).getByRole('list', {
       name: '다음 열차',
     });
     expect(
       within(list)
         .getAllByRole('listitem')
         .map((li) => li.textContent),
-    ).toEqual(['10:19']);
-    expect(screen.getByTestId(`${ID}-station-line-0-group`)).toHaveTextContent('10:01 기준');
+    ).toEqual(['10:1918분 뒤']);
+  });
+
+  it('다시 부르기가 실패하는 동안 떠난 열차를 다음 열차로 보이지 않는다', async () => {
+    vi.setSystemTime(NOW);
+    railStationTimetable.mockResolvedValueOnce(timetable());
+    railStationTimetable.mockRejectedValue(new ApiError('UPSTREAM', 'x', 503));
+    render(
+      <FeatureDetailCardBody
+        card={placeCard({
+          transport_ref: { ...STATION_REF, lines: [STATION_REF.lines[1]] },
+          station_timetable_available: true,
+        })}
+      />,
+    );
+    const group = await screen.findByTestId(`${ID}-station-group`);
+    const pass = (minutes: number) =>
+      act(async () => {
+        vi.advanceTimersByTime(minutes * 60_000);
+      });
+    await pass(5);
+    expect(
+      within(group)
+        .getAllByRole('listitem')
+        .map((li) => li.textContent),
+    ).toEqual(['10:116분 뒤', '10:1914분 뒤']);
+    // 받은 열차가 모두 떠나면 운행이 끝났다고 하지 않는다.
+    await pass(15);
+    expect(group).toHaveTextContent('전체 시간표를 확인해 주세요.');
   });
 });

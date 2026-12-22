@@ -32,9 +32,8 @@ test.describe('SRCH detail card', () => {
     await expect(modal.title(page)).toContainText(card.name);
     await expect(modal.body(page)).toHaveAttribute('data-kind', 'place');
 
-    const category = modal.field(page, 'category');
-    expect(await category.count(), 'category label row rendered').toBeGreaterThan(0);
-    const label = (await category.innerText()).trim();
+    // 분류는 머리글에만 있고 본문에서 되풀이하지 않는다.
+    const label = (await modal.subtitle(page).innerText()).trim();
     expect(label).not.toMatch(CATEGORY_CODE_RE);
     expect.soft(KNOWN_CATEGORY_LABELS.has(label), `label '${label}' is a Map catalog leaf name`).toBe(true);
 
@@ -43,9 +42,7 @@ test.describe('SRCH detail card', () => {
     await expect(address).toContainText(/경상북도|경북|안동/);
     expect(card.address_line).toBeTruthy();
 
-    // subtitle = 'category · address'
-    const dialog = modal.root(page);
-    await expect(dialog).toContainText(`${label} · `);
+    await expect(modal.field(page, 'category')).toHaveCount(0);
     await shot(page, 'SRCH-035', 'detail');
   });
 

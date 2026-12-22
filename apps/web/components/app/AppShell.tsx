@@ -1,6 +1,7 @@
 'use client';
 
-import { Popover, PopoverContent, PopoverTrigger } from '@kor-travel/ui/popover';
+import { BackPopover } from '@/components/ui/BackPopover';
+import { PopoverContent, PopoverTrigger } from '@kor-travel/ui/popover';
 import { SkipToContentLink } from '@/components/app/SkipToContentLink';
 import { Wordmark } from '@/components/app/Wordmark';
 import { useMobileWebLayout } from '@/lib/useMobileWebLayout';
@@ -257,7 +258,7 @@ function AppShellView0({ viewModel }: { viewModel: AppShellView0Model }) {
               );
             })}
             <li className="relative" data-testid="app-nav-more">
-              <Popover open={moreOpen && mobileWebLayout} onOpenChange={setMoreOpen}>
+              <BackPopover open={moreOpen && mobileWebLayout} onOpenChange={setMoreOpen}>
                 <PopoverTrigger asChild>
                   {/* details/summary는 display:flex를 주면 Blink가 disclosure 시맨틱을 잃는다 —
                   button + aria-expanded/aria-controls로 상태를 직접 노출한다(T-314 리뷰 P2). */}
@@ -318,7 +319,7 @@ function AppShellView0({ viewModel }: { viewModel: AppShellView0Model }) {
                     })}
                   </ul>
                 </PopoverContent>
-              </Popover>
+              </BackPopover>
             </li>
           </ul>
         </nav>

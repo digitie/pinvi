@@ -4,6 +4,7 @@
 import { ApiError } from '@pinvi/api-client';
 import { cardTemporarilyClosed } from './sourceIntroduction';
 import type { FeatureDetailCard, PoiPlaceDetails } from '@pinvi/schemas';
+import { contactSegments } from './visitGuide';
 import { kstDateKey } from './weatherNow';
 
 const SOURCE_LABELS: Record<string, string> = {
@@ -112,9 +113,18 @@ export function placeDetailsSourceLine(details: PoiPlaceDetails | null): string 
     .join(' · ');
 }
 
-/** `tel:` 주소(숫자·+만). */
-export function telHref(phone: string): string {
-  return `tel:${phone.replace(/[^0-9+]/g, '')}`;
+/**
+ * `tel:` 주소(숫자·+만). 원문에 번호가 여럿이면("033-640-4531, 4532") 첫 번호만 쓴다. 걸 번호가 없으면 null이고
+ * 화면은 원문을 글자로만 보인다.
+ */
+export function telHref(phone: string): string | null {
+  for (const segment of contactSegments(phone)) if (segment.kind === 'tel') return segment.href;
+  // 국내 전화 꼴이 아닌 값(국번 괄호, +82, 120 같은 짧은 번호)은 구분자 앞 조각의 숫자를 모은다.
+  for (const part of phone.split(/[,/;~\n]|또는|내선/)) {
+    const number = part.replace(/[^0-9+]/g, '');
+    if (/^\+?[0-9]{3,}$/.test(number)) return `tel:${number}`;
+  }
+  return null;
 }
 
 /** "다시 읽어오기" 실패 문구 — 429는 기다릴 시간, 403은 편집 권한 안내. */

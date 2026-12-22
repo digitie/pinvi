@@ -468,9 +468,9 @@
   steps: ["/map → '안동하회마을' → 첫 '장소' 행 → '상세보기'"]
   expected:
     - feature-detail-modal-title = 장소명, 카드 본문 data-kind=place
-    - "-category 텍스트가 8자리 코드(^\\d{8}$)가 아니고 Map 카탈로그 잎 이름 사전(README §Labels)에 있음(soft)"
+    - "머리글 분류(feature-detail-modal-subtitle)가 8자리 코드(^\\d{8}$)가 아니고 Map 카탈로그 잎 이름 사전(README §Labels)에 있음(soft)"
     - "-address 텍스트에 시/도 토큰('경상북도'|'경북'|'안동') 포함"
-    - 모달 부제 = '카테고리 · 주소'
+    - 본문에는 같은 분류 줄(-category)이 없음
     - 상세보기 클릭→본문 표시 시간 기록, soft < 3000ms
   cleanup: [읽기 전용]
   automation: scripted
@@ -720,12 +720,12 @@
   tags: [desktop, mobile, nearby]
   preconditions: [account: test@test.com (user), env: VWorld key set]
   data_sources: [map:in-bounds, map:station, map:airport]
-  steps: ["/map(서울시청 zoom 12) → '역' 칩 → in-bounds 응답 → '공항' 칩 → in-bounds 응답"]
+  steps: ["/map(서울시청) → 확대 13 → '역' 칩 → in-bounds 응답 → '공항' 칩 → in-bounds 응답"]
   expected: ["역: category_groups=[06030300, 06030200], 200, items는 모두 place이고 category가 060303/060302로 시작, 항목+묶음 ≥1(soft)", "공항까지: category_groups=[06030300, 06030200, 06050000], 200, items category가 060303/060302/0605로 시작, feature-map-error 없음"]
   cleanup: [읽기 전용]
   automation: scripted
   spec: specs/search/explore-map.live.spec.ts#SRCH-056
-  notes: 2026-12-02 역·공항 칩. Map이 자식 분류 코드를 match 선택자로 받는지(Map ADR-134)를 운영에서 확인한다 — 부모 06030000은 버스 정류장·택시 승강장까지 끌어와 쓰지 않는다.
+  notes: 2026-12-02 역·공항 칩. 역은 확대 13부터 조회한다(2026-12-22). Map이 자식 분류 코드를 match 선택자로 받는지(Map ADR-134)를 운영에서 확인한다 — 부모 06030000은 버스 정류장·택시 승강장까지 끌어와 쓰지 않는다.
 
 - id: SRCH-057
   title: 공항 장소 상세(ADR-086) — 김포국제공항 오늘 운항(출발·도착 전환, 10편 + 더 보기)·주차장 현황(여유/전체 면)·평소 대비·요일·시간대 패턴
@@ -747,7 +747,7 @@
   preconditions: [account: test@test.com (user), "env: transport 배선(SRCH-057과 같음)", "data: Map 역 place에 transport_ref(주 1회 적재 뒤)"]
   data_sources: [map:station, transport:rail-timetable]
   steps: ["/map → '서울역' → 상세보기 → 시간표 요청 관찰"]
-  expected: ["timetable 요청 수 = timetable_supported 노선 수(≤8), kric_general_portal 키 요청 0건", "노선 칸마다 행선지 묶음 또는 상태 안내(not_collected·unlinked) 또는 다시 시도", "'실시간 도착 정보가 아닙니다' 안내"]
+  expected: ["처음에는 timetable 요청 1건(고른 노선), 다른 노선을 누르면 1건 더, kric_general_portal 키 요청 0건", "노선 버튼 수 = timetable_supported 노선 수(≤8)", "방향별 다음 열차(최대 2편) 또는 상태 안내(not_collected·unlinked) 또는 다시 시도", "시간표를 보이면 '시간표 기준 예정 시각 · 실시간 아님' 안내"]
   cleanup: [읽기 전용]
   automation: scripted
   spec: specs/search/place-transport-detail.live.spec.ts#SRCH-058

@@ -26,10 +26,13 @@ export function ExploreFeatureMarker({
   selected,
   onSelect,
   label,
+  hideLabel = false,
 }: {
   point: ExploreMapPoint;
   selected: boolean;
   label?: string;
+  /** 이름표만 숨긴다(겹칠 때). 접근 이름은 남는다. */
+  hideLabel?: boolean;
   onSelect: (point: ExploreMapPoint) => void;
 }) {
   return (
@@ -38,7 +41,7 @@ export function ExploreFeatureMarker({
       icon={<MakiIcon icon={point.icon} size={EXPLORE_ICON_SIZE} />}
       color={point.color}
       size={EXPLORE_MARKER_SIZE}
-      label={label ?? point.title}
+      label={hideLabel ? undefined : (label ?? point.title)}
       className={EXPLORE_MARKER_CLASS}
       selected={selected}
       zIndex={markerZIndex(selected)}

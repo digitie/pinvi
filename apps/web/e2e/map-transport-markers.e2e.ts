@@ -457,7 +457,55 @@ for (const viewport of [
   });
 }
 
-test('주유소 단독 선택은 일반 장소를 가리고 전체로 돌아가면 복원한다', async ({ page }) => {
+test('주유소 마커는 transport식 — 처음 상태가 준비 전이어도 조회가 되면 보이고, 실패하면 다시 시도한다', async ({
+  page,
+}) => {
+  test.skip(process.env.PINVI_E2E_EXPECT_VWORLD_CANVAS !== '1', 'VWorld canvas 검증 환경에서 실행');
+  await mockRoutes(page, SPARSE);
+  await page.route(/.*\/transport\/status$/, (route) =>
+    route.fulfill({
+      json: {
+        data: {
+          enabled: true,
+          layers: [
+            { layer: 'fuel_station', available: false, reason: 'NOT_LOADED', freshness: null },
+          ],
+        },
+      },
+    }),
+  );
+  // 누르기 전에는 늘 실패한다 — 지도가 자리 잡으며 다시 조회해도 버튼이 먼저 사라지지 않는다.
+  await page.addInitScript(() =>
+    document.addEventListener(
+      'click',
+      (event) => {
+        if ((event.target as Element).closest('[data-testid="transport-layer-retry-fuel_station"]'))
+          document.documentElement.dataset.retried = '';
+      },
+      true,
+    ),
+  );
+  await page.route(/.*\/transport\/markers-in-bounds(\?.*)?$/, async (route) =>
+    (await page.locator('html[data-retried]').count()) === 0
+      ? route.fulfill({
+          status: 429,
+          json: { error: { code: 'RATE_LIMITED', message: '요청이 많습니다.' } },
+        })
+      : route.fallback(),
+  );
+  await page.goto('/map');
+  await pressChip(page, 'transport-layer-toggle-fuel_station');
+  const line = page.getByTestId('transport-layer-state-fuel_station');
+  await expect(line).toContainText('요청이 많아요. 잠시 후 다시 시도해 주세요.');
+  await page.getByRole('button', { name: '주유소 다시 시도' }).click();
+  await expect(line).toContainText('3곳');
+  await expect(line).not.toContainText('준비하고 있어요');
+  await expect(page.getByTestId('fuel-station-marker')).toHaveCount(3);
+});
+
+test('탐색 지도 분류 칩은 주유소만 켜면 일반 장소를 가리고 전체로 돌아가면 복원한다', async ({
+  page,
+}) => {
   test.skip(process.env.PINVI_E2E_EXPECT_VWORLD_CANVAS !== '1', 'VWorld canvas 검증 환경에서 실행');
   await mockRoutes(page, SPARSE);
   await page.route(/.*\/features\/in-bounds(\?.*)?$/, (route) =>

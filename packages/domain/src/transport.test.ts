@@ -1,14 +1,17 @@
 import { describe, expect, it } from 'vitest';
+import { ApiError } from '@pinvi/api-client';
 import type { HighwayIncidentItem, TransportLayer, TransportLayerResult } from '@pinvi/schemas';
 import {
   dedupeTransportNearPoints,
   parseTransportMarkerId,
   requestableTransportLayers,
   sortIncidentsByRecency,
+  transportFailureReason,
   transportFreshnessAgeSeconds,
   transportFreshnessLabel,
   transportMarkerId,
   transportLayerStatusText,
+  transportZoomInText,
   transportNearPointsKey,
   transportRadiusLabel,
   TRANSPORT_LAYER_META,
@@ -189,20 +192,77 @@ describe('transportLayerStatusText', () => {
     );
   });
 
-  it('화면 범위 모드는 최소 줌 아래에서 확대 안내, 반경 문구 없음', () => {
-    expect(transportLayerStatusText({ ...base, nearMode: false })).toBe('확대하면 보여요');
+  it('화면 범위 모드는 최소 줌 아래에서 상태 문구를 두지 않고 반경 문구도 없다', () => {
+    expect(transportLayerStatusText({ ...base, nearMode: false })).toBeNull();
+    // 안내는 칩을 켤 때만 잠깐 띄운다.
+    expect(transportZoomInText('fuel_station', 10)).toBe('지도를 확대하면 주유소가 보입니다');
+    expect(transportZoomInText('highway_incident', 6)).toBe(
+      '지도를 확대하면 교통 돌발이 보입니다',
+    );
+    expect(transportZoomInText('fuel_station', 11)).toBeNull();
     expect(transportLayerStatusText({ ...base, nearMode: false, zoom: 12, result })).toBe(
       '0곳 · 3분 전 갱신',
     );
   });
 
-  it('상태가 불가이거나 결과가 ok가 아니면 불러올 수 없음, 조회 전이면 null', () => {
-    expect(transportLayerStatusText({ ...base, layerStatus: { available: false } })).toBe(
-      '일시적으로 불러올 수 없음',
+  const down = { available: false, reason: 'UPSTREAM_UNAVAILABLE' } as const;
+
+  it('처음 읽은 상태가 불가여도 조회 결과가 먼저다', () => {
+    expect(transportLayerStatusText({ ...base, layerStatus: down, result })).toBe(
+      '0곳 · 여행 장소 10km 이내 · 3분 전 갱신',
+    );
+    // 조회 중이거나 축소해서 조회하지 않을 때도 지난 상태를 오류로 보이지 않는다.
+    expect(transportLayerStatusText({ ...base, layerStatus: down })).toBe(
+      TRANSPORT_STATUS_LOADING_TEXT,
     );
     expect(
-      transportLayerStatusText({ ...base, result: { ...result, status: 'unavailable' } }),
-    ).toBe('일시적으로 불러올 수 없음');
+      transportLayerStatusText({ ...base, nearMode: false, layerStatus: down }),
+    ).toBeNull();
+  });
+
+  it('오래된 결과는 오류가 아니라 개수와 함께 알린다', () => {
+    expect(
+      transportLayerStatusText({
+        ...base,
+        layerStatus: down,
+        result: { ...result, freshness: { ...result.freshness!, stale: true } },
+      }),
+    ).toBe('0곳 · 여행 장소 10km 이내 · 3분 전 갱신 · 오래된 정보');
+  });
+
+  it('조회가 나가지 않는 화면에서만 처음 읽은 상태의 이유를 쓴다', () => {
+    expect(transportLayerStatusText({ ...base, loading: false, layerStatus: down })).toBe(
+      '서버가 응답하지 않아요.',
+    );
     expect(transportLayerStatusText({ ...base, loading: false })).toBeNull();
+  });
+
+  it.each([
+    ['NOT_LOADED', '정보를 준비하고 있어요. 잠시 후 다시 시도해 주세요.'],
+    ['UPSTREAM_UNAVAILABLE', '서버가 응답하지 않아요.'],
+    ['STORE_UNAVAILABLE', '저장된 정보를 읽지 못했어요.'],
+    ['CONNECTION_LOST', '인터넷 연결을 확인해 주세요.'],
+    ['RATE_LIMITED', '요청이 많아요. 잠시 후 다시 시도해 주세요.'],
+    [null, '정보를 불러오지 못했어요.'],
+  ] as const)('실패 이유 %s를 구체적으로 알린다', (reason, text) => {
+    expect(
+      transportLayerStatusText({ ...base, result: { ...result, status: 'unavailable', reason } }),
+    ).toBe(text);
+  });
+});
+
+describe('transportFailureReason', () => {
+  it('연결 끊김·요청 초과·서버 무응답을 나눈다', () => {
+    expect(transportFailureReason(new TypeError('Failed to fetch'))).toBe('CONNECTION_LOST');
+    expect(transportFailureReason(new ApiError('RATE_LIMITED', '많아요', 429))).toBe(
+      'RATE_LIMITED',
+    );
+    expect(transportFailureReason(new ApiError('REQUEST_TIMEOUT', '시간 초과', 0))).toBe(
+      'UPSTREAM_UNAVAILABLE',
+    );
+    expect(transportFailureReason(new ApiError('X', '서버', 503))).toBe('UPSTREAM_UNAVAILABLE');
+    expect(withUnavailableTransportLayers([], ['fuel_station'], 'CONNECTION_LOST')).toEqual([
+      expect.objectContaining({ layer: 'fuel_station', reason: 'CONNECTION_LOST' }),
+    ]);
   });
 });

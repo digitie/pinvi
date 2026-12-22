@@ -152,20 +152,26 @@ test.describe('SRCH 교통 장소 상세', () => {
       .poll(() => seen.filter((p) => p.includes('/rail-stations/timetable')).length, {
         timeout: 20_000,
       })
-      .toBe(supported.length);
-    // 일반철도·KTX 키는 부르지 않는다.
+      .toBe(1);
+    // 고른 노선 하나만 읽는다. 일반철도·KTX 키는 부르지 않는다.
     expect(seen.some((p) => decodeURIComponent(p).includes('kric_general_portal:'))).toBe(false);
     const station = modal.body(page).getByTestId(`${ID}-station`);
-    await expect(station).toContainText('실시간 도착 정보가 아닙니다');
-    // 노선 칸 testid는 순번이 붙는다(StationTimetables `${testId}-line-${index}`) — 첫 노선만 본다.
-    const firstLine = station.getByTestId(`${ID}-station-line-0`);
-    await expect(firstLine).toBeVisible({ timeout: 20_000 });
-    const groupOrNotice = firstLine
-      .getByTestId(`${ID}-station-line-0-group`)
-      .first()
-      .or(firstLine.getByTestId(`${ID}-station-line-0-notice`))
-      .or(firstLine.getByTestId(`${ID}-station-line-0-error`));
+    const group = station.getByTestId(`${ID}-station-group`).first();
+    const groupOrNotice = group
+      .or(station.getByTestId(`${ID}-station-notice`))
+      .or(station.getByTestId(`${ID}-station-error`));
     await expect(groupOrNotice).toBeVisible({ timeout: 20_000 });
+    if (await group.isVisible()) {
+      await expect(station.getByTestId(`${ID}-station-meta`)).toContainText('실시간 아님');
+    }
+    const lineButtons = station.getByRole('group', { name: '노선' }).getByRole('button');
+    if (supported.length > 1) {
+      await expect(lineButtons).toHaveCount(supported.length);
+      await lineButtons.nth(1).click();
+      await expect
+        .poll(() => seen.filter((p) => p.includes('/rail-stations/timetable')).length)
+        .toBe(2);
+    }
     await shot(page, 'SRCH-058', 'station-detail');
   });
 });

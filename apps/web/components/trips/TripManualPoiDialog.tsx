@@ -111,11 +111,13 @@ export function TripManualPoiDialog({
       title="POI 생성"
       size="sm"
       busy={saving}
+      // 주소에서 저절로 채운 이름은 쓴 내용이 아니다.
+      unsaved={title.trim() !== '' && title !== addressLabel}
       initialFocusRef={titleRef}
       testId="manual-poi-dialog"
-      footer={
+      footer={(requestClose) => (
         <>
-          <Button variant="secondary" onClick={onClose} disabled={saving}>
+          <Button variant="secondary" onClick={requestClose} disabled={saving}>
             취소
           </Button>
           <Button
@@ -127,7 +129,7 @@ export function TripManualPoiDialog({
             생성
           </Button>
         </>
-      }
+      )}
     >
       <div className="space-y-4">
         <div className="rounded-sm bg-surface-soft px-3 py-2 text-xs text-muted">

@@ -1,4 +1,4 @@
-import { expect, test, type Page } from './fixtures';
+import { expect, test, type Locator, type Page } from './fixtures';
 import {
   clickDayRename,
   closeMobileTripPanel,
@@ -407,8 +407,12 @@ async function expectMyMapsDetailLayout(page: Page) {
   const mapBox = await map.boundingBox();
   expect(panelBox).not.toBeNull();
   expect(mapBox).not.toBeNull();
-  expect(panelBox?.x ?? 0).toBeLessThan(mapBox?.x ?? 0);
-  expect(mapBox?.width ?? 0).toBeGreaterThan(panelBox?.width ?? 0);
+  // 지도는 창 너비를 다 쓰고 여행 패널은 그 위 왼쪽에 뜬다(소유자 2026-12-22).
+  expect(mapBox!.x).toBe(0);
+  expect(mapBox!.width).toBe(page.viewportSize()!.width);
+  expect(panelBox!.x).toBeGreaterThan(mapBox!.x);
+  expect(panelBox!.y).toBeGreaterThan(mapBox!.y);
+  expect(panelBox!.y + panelBox!.height).toBeLessThan(mapBox!.y + mapBox!.height);
   expect(mapBox?.height ?? 0).toBeGreaterThan(500);
 }
 
@@ -954,6 +958,13 @@ test('여행 지도 분류 칩은 지도 feature만 고른 kind로 다시 불러
   await page.getByTestId('map-kind-chip-all').click();
   await expect(feature(placeFeature.feature_id)).toHaveCount(1);
   await expect(feature(eventFeature.feature_id)).toHaveCount(1);
+
+  // 눌린 '전체'를 다시 누르면 지도 장소만 비운다.
+  await page.getByTestId('map-kind-chip-all').click();
+  await expect(page.getByTestId('map-kind-chip-all')).toHaveAttribute('aria-pressed', 'false');
+  await expect(feature(placeFeature.feature_id)).toHaveCount(0);
+  await expect(feature(eventFeature.feature_id)).toHaveCount(0);
+  await expect(tripMarkers).toHaveCount(tripMarkerCount);
 });
 
 // #733: 장소 추가 뒤 목록 행은 POST 응답으로 곧바로 보여야 한다. 그 뒤의 `GET /trips/{id}` 재조회는
@@ -1344,8 +1355,9 @@ test('일자 설정 오류는 그 다이얼로그 세션에서만 보인다', as
   await page.getByRole('button', { name: '저장' }).click();
   await expect(page.getByTestId('trip-day-settings-error')).toBeVisible();
 
-  // 닫았다 다시 열면 오류는 남아 있지 않다.
+  // 저장하지 못한 내용이 남아 있어 버릴지 묻는다. 닫았다 다시 열면 오류는 남아 있지 않다.
   await page.getByRole('button', { name: '취소' }).click();
+  await page.getByTestId('discard-confirm').getByRole('button', { name: '버리기' }).click();
   await expect(page.getByTestId('trip-day-title-dialog')).toHaveCount(0);
   await clickDayRename(page); // ⋯ day menu → 일자 편집
   await expect(page.getByTestId('trip-day-settings-error')).toHaveCount(0);
@@ -1761,8 +1773,9 @@ const LONG_PANEL_POIS = Array.from({ length: 30 }, (_, index) => ({
   feature_id: `feat-long-${index}`,
   sort_order: String(100 + index).padStart(4, '0'),
   title: `긴 목록 장소 ${index + 1}`,
-  // 남북으로 넓게 — 맞춤이 지도 높이 전체를 쓰게 해 아래쪽 핀이 fold 근처에 오게 한다.
-  feature: { coord: { lon: 126.5 + (index % 6) * 0.5, lat: 33.5 + index * 0.15 } },
+  // 남북으로 넓게 — 맞춤이 지도 높이를 다 쓰고 최소 확대에도 걸리게 한다. 가장 낮은 창(지도 491px)에서도 최소
+  // 확대로 다 들어가는 만큼만 넓힌다.
+  feature: { coord: { lon: 126.5 + (index % 6) * 0.5, lat: 33.5 + index * 0.13 } },
 }));
 const TRANSPARENT_PNG = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==',
@@ -1796,35 +1809,31 @@ const LONG_TITLE_VIEW = {
   },
 };
 
-for (const { label, viewport, view, minMapHeight, minFitSpanPath } of [
+for (const { label, viewport, view, minFitSpanPath } of [
   {
     label: '',
     viewport: { width: 1440, height: 900 },
     view: LONG_PANEL_VIEW,
-    minMapHeight: 900 * 0.55,
   },
   {
     label: '',
     viewport: { width: 1280, height: 720 },
     view: LONG_PANEL_VIEW,
-    minMapHeight: 720 * 0.5,
   },
-  // 짧은 노트북 창 — 헤더·상단 패널을 빼면 지도 열이 지도 최소 높이(420px)보다 작아진다.
+  // 짧은 노트북 창.
   {
     label: '',
     viewport: { width: 1280, height: 600 },
     view: LONG_PANEL_VIEW,
-    minMapHeight: 600 * 0.45,
   },
-  // 셸 바닥(560px) — 지도 열이 fallback·로딩 상자의 고정 최소 높이(360px)보다 낮다.
-  { label: '', viewport: { width: 1280, height: 560 }, view: LONG_PANEL_VIEW, minMapHeight: 200 },
-  // 가장 좁은 데스크톱 + 긴 제목: 상단 패널이 높아도 문서는 스크롤하지 않고 지도는 줄어든 채 남는다.
+  // 셸 바닥(560px).
+  { label: '', viewport: { width: 1280, height: 560 }, view: LONG_PANEL_VIEW },
+  // 가장 좁은 데스크톱 + 긴 제목: 제목은 한 줄로 줄이고 문서는 스크롤하지 않는다.
   // 맞춤 폭이 MIN_FIT_SPAN보다 좁아 낮은 지도 여백 경로를 탄다.
   {
     label: ' 긴 제목',
     viewport: { width: 1024, height: 560 },
     view: LONG_TITLE_VIEW,
-    minMapHeight: 160,
     minFitSpanPath: true,
   },
 ]) {
@@ -1846,8 +1855,8 @@ for (const { label, viewport, view, minMapHeight, minFitSpanPath } of [
       expect(mapBox).not.toBeNull();
       expect(mapBox!.y).toBeGreaterThanOrEqual(0);
       expect(mapBox!.y + mapBox!.height).toBeLessThanOrEqual(viewport.height + 1);
-      // 지도가 0으로 접히지 않는다 — 헤더·상단 패널을 뺀 높이를 거의 다 쓴다.
-      expect(mapBox!.height).toBeGreaterThan(minMapHeight);
+      // 제목과 탭은 지도 위 패널에 있어 지도가 전체 메뉴(약 68px)만 빼고 다 쓴다(소유자 2026-12-22).
+      expect(mapBox!.height).toBeGreaterThan(viewport.height - 80);
       // 지도 표면(maplibre 컨테이너)도 열 안에 있다 — 고정 최소 높이로 열 밖에 넘치지 않는다.
       const surface = page.getByTestId('trip-map-surface');
       await expect(surface).toBeVisible();
@@ -1865,10 +1874,6 @@ for (const { label, viewport, view, minMapHeight, minFitSpanPath } of [
         surfaceBox.y + surfaceBox.height + 1,
       );
       expect(bodyBox!.height).toBeLessThanOrEqual(surfaceBox.height + 1);
-      if (viewport.height <= 560) {
-        // 이 창에서는 표면이 fallback 기본 최소 높이(360px)보다 낮아야 min-h-0 해제를 실제로 검사한다.
-        expect(surfaceBox.height).toBeLessThan(360);
-      }
 
       // 문서는 스크롤되지 않고, 길어진 패널 안쪽 영역이 스크롤된다.
       const scroll = await page.evaluate(() => {
@@ -1978,15 +1983,16 @@ for (const { label, viewport, view, minMapHeight, minFitSpanPath } of [
             const visibleBottom = Math.min(mapBox!.y + mapBox!.height, viewport.height);
             return boxes.filter(
               (box) =>
-                box.left + box.width / 2 < mapBox!.x ||
+                // 왼쪽에 떠 있는 여행 패널 밑으로도 들어가지 않는다.
+                box.left < panelBox!.x + panelBox!.width ||
                 box.left + box.width / 2 > mapBox!.x + mapBox!.width ||
                 box.bottom < mapBox!.y ||
                 box.bottom > visibleBottom,
-            ).length;
+            );
           },
           { timeout: 15_000 },
         )
-        .toBe(0);
+        .toEqual([]);
     });
   });
 }
@@ -2139,10 +2145,6 @@ test.describe('모바일 여행 지도 교통 결과(#712)', () => {
     markersRequests.length = 0;
 
     await page.getByTestId('transport-layer-toggle-highway_incident').click();
-    // 전제: 맞춘 zoom에서 교통 돌발을 조회할 수 있다(아니면 '확대하면 보여요'로 이 검사가 무의미해진다).
-    await expect(page.getByTestId('transport-layer-state-highway_incident')).not.toContainText(
-      '확대하면 보여요',
-    );
     await expect(page.getByTestId('transport-layer-state-highway_incident')).toContainText('5곳', {
       timeout: 10_000,
     });
@@ -2345,9 +2347,10 @@ test.describe('모바일 지도 비율·목록 탭 가운데·내 위치(2026-11
     await expect.poll(async () => (await offCentre()).dx, { timeout: 10_000 }).toBeLessThan(4);
     expect((await offCentre()).dy).toBeLessThan(844 / 4);
     // 지도를 끌어 옮긴 뒤 같은 장소를 목록에서 다시 누르면 다시 가운데로 온다.
-    await page.mouse.move(200, 500);
+    // 장소 상세가 지도 아래쪽을 덮는다 — 그 위로 보이는 지도에서 끈다.
+    await page.mouse.move(120, 290);
     await page.mouse.down();
-    await page.mouse.move(60, 300, { steps: 10 });
+    await page.mouse.move(260, 200, { steps: 10 });
     await page.mouse.up();
     await expect.poll(async () => (await offCentre()).dx).toBeGreaterThan(40);
     await page.getByRole('button', { name: '패널 열기' }).click();
@@ -2525,7 +2528,6 @@ test.describe('장소 정보 패널 소개 갤러리·이용 안내 — 360px(AD
     const panel = page.getByTestId('place-info-panel');
     await expect(panel).toBeVisible();
 
-    await panel.getByTestId('place-info-about-toggle').click();
     const gallery = panel.getByTestId('place-info-introduction-gallery');
     await expect(gallery).toBeVisible();
     const figures = gallery.getByTestId('place-info-introduction-figure');
@@ -2555,7 +2557,6 @@ test.describe('장소 정보 패널 소개 갤러리·이용 안내 — 360px(AD
     );
     expect(overflow).toBeLessThanOrEqual(0);
 
-    await panel.getByTestId('place-info-guide-toggle').click();
     const badge = panel.getByTestId('place-info-visit-guide-accessibility-toggle');
     await expect(badge).toHaveAttribute('aria-expanded', 'false');
     await badge.click();
@@ -2895,3 +2896,174 @@ test('모바일 날짜 선택은 펼친 일정 위에 번호가 있는 핀을 �
     })
     .toBe(true);
 });
+
+// 소유자 2026-12-22: 데스크톱 여행 패널(제목·탭·내용)은 지도 위 왼쪽에 뜨고 옆으로 접는다. 지도 크기와 보던 위치는 그대로다.
+const FLOATING_PANEL_VIEW = {
+  ...TRIP_VIEW,
+  days: [
+    {
+      ...BASE_MARKER_DAY,
+      pois: [
+        { lon: 128.6, lat: 35.87 },
+        { lon: 128.73, lat: 36.57 },
+        { lon: 129.21, lat: 35.84 },
+      ].map((coord, index) => ({ ...LONG_PANEL_POIS[index]!, feature: { coord } })),
+    },
+  ],
+};
+
+async function boxOf(locator: Locator) {
+  const box = await locator.boundingBox();
+  expect(box).not.toBeNull();
+  return box!;
+}
+
+for (const viewport of [
+  { width: 1440, height: 900 },
+  { width: 1024, height: 768 },
+]) {
+  test.describe(`여행 패널은 지도 위에 뜬다 ${viewport.width}`, () => {
+    test.use({ viewport });
+
+    test('제목과 탭은 패널 안에 고정하고, 접은 상태는 다시 열어도 이어진다', async ({ page }) => {
+      await mockTripDetailRoutes(page, FLOATING_PANEL_VIEW);
+      await stubTilesInCanvasMode(page);
+      await page.goto(`/trips/${tripId}`);
+      const panel = page.getByTestId('trip-detail-panel');
+      const map = page.getByTestId('trip-detail-map');
+      await expect(page.getByTestId('trip-poi-list')).toContainText('긴 목록 장소 3');
+      const nav = await boxOf(page.getByRole('banner'));
+      const before = await boxOf(map);
+      // 지도는 전체 메뉴 바로 아래에서 창 아래까지다.
+      expect(before.y).toBeLessThanOrEqual(nav.y + nav.height + 1);
+      expect(before.y + before.height).toBeGreaterThanOrEqual(viewport.height - 1);
+      const header = panel.getByTestId('trip-top-panel');
+      await expect(header.getByRole('heading', { level: 1 })).toBeVisible();
+      await expect(header.getByRole('link', { name: '여행 목록' })).toBeVisible();
+      const tabs = header.getByRole('tablist', { name: '여행 작업 탭' });
+      for (const name of ['파일', '공유', '동행', '댓글']) {
+        await tabs.getByRole('tab', { name }).click();
+        await expect(tabs.getByRole('tab', { name })).toHaveAttribute('aria-selected', 'true');
+        // 어느 탭도 패널 폭을 넘지 않는다.
+        const scroll = page.getByTestId('trip-detail-panel-scroll');
+        expect(
+          await scroll.evaluate((el) => el.scrollWidth - el.clientWidth),
+          `${name} 탭 가로 넘침`,
+        ).toBeLessThanOrEqual(0);
+      }
+
+      // 같은 일을 하는 버튼은 손잡이 하나다. 키보드로도 접고 편다.
+      const handle = page.locator('button[aria-controls="trip-detail-panel"]');
+      await expect(handle).toHaveCount(1);
+      await expect(handle).toHaveAccessibleName('패널 접기');
+      await handle.focus();
+      await page.keyboard.press('Enter');
+      await expect(panel).toBeHidden();
+      await expect(handle).toHaveAccessibleName('패널 열기');
+      await expect(handle).toHaveAttribute('aria-expanded', 'false');
+      await expect(handle).toBeFocused();
+      await expect(handle).toBeInViewport({ ratio: 1 });
+      await expect(map.getByRole('link', { name: '여행 목록' })).toBeVisible();
+      expect(await boxOf(map)).toEqual(before);
+
+      await page.reload();
+      await expect(handle).toHaveAccessibleName('패널 열기');
+      await expect(panel).toBeHidden();
+      await handle.click();
+      await expect(panel).toBeVisible();
+      await expect(header.getByRole('heading', { level: 1 })).toBeVisible();
+      await expect(map.getByRole('link', { name: '여행 목록' })).toHaveCount(0);
+    });
+
+    test('마커가 패널에 가려지지 않고, 접고 펴도 지도가 움직이지 않는다', async ({ page }) => {
+      test.skip(
+        process.env.PINVI_E2E_EXPECT_VWORLD_CANVAS !== '1',
+        'VWorld canvas 검증 환경에서 실행',
+      );
+      await mockTripDetailRoutes(page, FLOATING_PANEL_VIEW);
+      await stubTilesInCanvasMode(page);
+      await page.goto(`/trips/${tripId}`);
+      const panel = page.getByTestId('trip-detail-panel');
+      const handle = page.getByTestId('trip-panel-handle');
+      const dots = page.getByTestId('circle-place-marker-dot');
+      const lefts = () =>
+        dots.evaluateAll((els) => els.map((el) => Math.round(el.getBoundingClientRect().left)));
+      const settled = async () => {
+        let last: number[] = [];
+        await expect
+          .poll(async () => {
+            const now = await lefts();
+            const same = now.length > 0 && now.every((value, index) => value === last[index]);
+            last = now;
+            return same;
+          })
+          .toBe(true);
+        return last;
+      };
+      await expect(dots).toHaveCount(3, { timeout: 20_000 });
+      const fitted = await settled();
+      const panelBox = await boxOf(panel);
+      for (const left of fitted) expect(left).toBeGreaterThan(panelBox.x + panelBox.width);
+
+      await handle.click();
+      await expect(panel).toBeHidden();
+      await page.waitForTimeout(500);
+      expect(await lefts()).toEqual(fitted);
+      await handle.click();
+      await expect(panel).toBeVisible();
+      await page.waitForTimeout(500);
+      expect(await lefts()).toEqual(fitted);
+
+      // 장소를 고르면 상세가 일정 바로 오른쪽에 열리고, 마커는 남은 지도 안에 온다.
+      await page.getByTestId('trip-poi-list').getByText('긴 목록 장소 2').click();
+      const detail = page.getByTestId('place-info-panel');
+      await expect(detail).toBeVisible();
+      await settled();
+      const info = await boxOf(detail);
+      expect(info.width).toBe(360);
+      expect(info.x).toBeGreaterThan(panelBox.x + panelBox.width);
+      const selected = page.locator('.maplibregl-marker', { hasText: '긴 목록 장소 2' });
+      const dot = await boxOf(selected.getByTestId('circle-place-marker-dot'));
+      expect(dot.x).toBeGreaterThan(info.x + info.width);
+      expect(dot.x + dot.width).toBeLessThan(viewport.width);
+
+      // 검색창·칩·확대 버튼·통계·출처 표시·손잡이는 서로, 그리고 패널과 겹치지 않는다.
+      const free = {
+        search: page.getByTestId('trip-map-place-search').locator('form'),
+        chips: page.getByTestId('map-filter-chips'),
+        zoom: page.locator('.maplibregl-ctrl-top-right .maplibregl-ctrl-group'),
+        stats: page.getByTestId('trip-map-stats'),
+        attribution: page.locator('.maplibregl-ctrl-attrib'),
+      };
+      const expectClear = async (leftEdge: number) => {
+        const boxes = [];
+        for (const [name, locator] of Object.entries(free)) {
+          await expect(locator).toBeVisible();
+          const box = await boxOf(locator);
+          expect(box.x, `${name} 왼쪽`).toBeGreaterThanOrEqual(leftEdge - 9);
+          expect(box.x + box.width, `${name} 오른쪽`).toBeLessThanOrEqual(viewport.width);
+          boxes.push({ name, ...box });
+        }
+        for (const [index, a] of boxes.entries()) {
+          for (const b of boxes.slice(index + 1)) {
+            const overlap =
+              Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x) > 1 &&
+              Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y) > 1;
+            expect(overlap, `${a.name}와 ${b.name}`).toBe(false);
+          }
+        }
+      };
+      await expect(handle).toBeInViewport({ ratio: 1 });
+      await expectClear(info.x + info.width + 8);
+      const at = await lefts();
+      await handle.click();
+      await expect(panel).toBeHidden();
+      await page.waitForTimeout(500);
+      const moved = await boxOf(detail);
+      expect(moved.x).toBeLessThan(40);
+      expect(moved.width).toBe(360);
+      await expectClear(moved.x + moved.width + 8);
+      expect(await lefts()).toEqual(at);
+    });
+  });
+}

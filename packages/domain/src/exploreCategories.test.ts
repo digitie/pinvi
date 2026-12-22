@@ -1,5 +1,13 @@
-import { expect, it } from 'vitest';
-import { exploreCategoryCodes } from './exploreCategories';
+import { describe, expect, it } from 'vitest';
+import {
+  AIRPORT_MIN_ZOOM,
+  STATION_MIN_ZOOM,
+  exploreCategoryCodes,
+  exploreSelectionAtZoom,
+  exploreZoomInText,
+  isRestAreaCategory,
+  isUnclusteredCategory,
+} from './exploreCategories';
 
 it('탐색 분류는 선택 순서와 무관하게 역 두 종류와 고속도로 휴게소를 포함한다', () => {
   expect(exploreCategoryCodes(false, () => true)).toEqual([
@@ -16,4 +24,77 @@ it('탐색 분류는 선택 순서와 무관하게 역 두 종류와 고속도�
   const selected = ({ label }: { label: string }) => labels.has(label);
   expect(exploreCategoryCodes(true, selected)).toEqual([]);
   expect(exploreCategoryCodes(false, selected)).toEqual(['06030300', '06030200', '06040100']);
+});
+
+const STATIONS = ['06030300', '06030200'];
+const AIRPORT = '06050000';
+const REST_AREA = '06040100';
+const ALL = { kinds: [], categoryGroups: [] };
+
+describe('exploreSelectionAtZoom', () => {
+  it('전체·장소 조회는 기준보다 낮은 확대에서 역·공항을 뺀다', () => {
+    for (const selection of [ALL, { kinds: ['place'], categoryGroups: [] }]) {
+      expect(exploreSelectionAtZoom(selection, AIRPORT_MIN_ZOOM - 1)).toMatchObject({
+        excludeCategoryGroups: [...STATIONS, AIRPORT],
+        unclusteredCategoryGroups: [],
+      });
+      expect(exploreSelectionAtZoom(selection, AIRPORT_MIN_ZOOM)).toMatchObject({
+        excludeCategoryGroups: STATIONS,
+        unclusteredCategoryGroups: [AIRPORT],
+      });
+      expect(exploreSelectionAtZoom(selection, STATION_MIN_ZOOM)).toMatchObject({
+        excludeCategoryGroups: [],
+        unclusteredCategoryGroups: [...STATIONS, AIRPORT],
+      });
+    }
+  });
+
+  it('역만 골랐는데 낮은 확대이면 조회하지 않는다 — 빈 선택은 서버에서 전체가 된다', () => {
+    const stations = { kinds: [], categoryGroups: STATIONS };
+    expect(exploreSelectionAtZoom(stations, STATION_MIN_ZOOM - 1)).toBeNull();
+    expect(exploreSelectionAtZoom(stations, STATION_MIN_ZOOM)).toMatchObject({
+      categoryGroups: STATIONS,
+      excludeCategoryGroups: [],
+    });
+  });
+
+  it('다른 선택과 함께 골랐으면 역만 빼고 조회한다', () => {
+    expect(exploreSelectionAtZoom({ kinds: ['event'], categoryGroups: STATIONS }, 8)).toMatchObject(
+      { categoryGroups: [], excludeCategoryGroups: [] },
+    );
+    expect(
+      exploreSelectionAtZoom({ kinds: [], categoryGroups: ['02010000', ...STATIONS] }, 8),
+    ).toMatchObject({ categoryGroups: ['02010000'], excludeCategoryGroups: [] });
+  });
+
+  it('휴게소만 묶이는 조회를 가려낸다', () => {
+    const at = (kinds: string[], categoryGroups: string[]) =>
+      exploreSelectionAtZoom({ kinds, categoryGroups }, 9)?.restAreaClusters;
+    expect(at([], [REST_AREA])).toBe(true);
+    // 역은 숨고 공항은 하나씩 오므로 묶음에는 휴게소뿐이다.
+    expect(at([], [...STATIONS, AIRPORT, REST_AREA])).toBe(true);
+    expect(at([], ['02010000', REST_AREA])).toBe(false);
+    expect(at(['event'], [REST_AREA])).toBe(false);
+    expect(at([], [AIRPORT])).toBe(false);
+    expect(at([], [])).toBe(false);
+  });
+});
+
+it('켠 칩이 보이지 않는 확대에서만 그 분류를 안내한다', () => {
+  expect(exploreZoomInText('06030300', 12)).toBe('지도를 확대하면 역이 보입니다');
+  expect(exploreZoomInText('06030300', 13)).toBeNull();
+  expect(exploreZoomInText(AIRPORT, 8)).toBe('지도를 확대하면 공항이 보입니다');
+  expect(exploreZoomInText(AIRPORT, 9)).toBeNull();
+  expect(exploreZoomInText('06040100', 5)).toBeNull();
+});
+
+it('분류 코드로 역·공항과 휴게소를 가려낸다', () => {
+  expect(['06030300', '06030201', '06050100'].map(isUnclusteredCategory)).toEqual([
+    true,
+    true,
+    true,
+  ]);
+  // 버스 정류장은 역이 아니다.
+  expect(['06030100', '06040101', null].map(isUnclusteredCategory)).toEqual([false, false, false]);
+  expect(['06040101', '06040200', undefined].map(isRestAreaCategory)).toEqual([true, false, false]);
 });

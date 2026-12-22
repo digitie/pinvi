@@ -8,6 +8,7 @@
  * (`ServerClusterBubbleLayer.test.tsx`)이 본다.
  *
  * UI reference: apps/web/components/map/ServerClusterBubble.tsx(aria-label "N곳 묶음 — 눌러 확대", 늘 보이는 라벨 "N곳").
+ * 휴게소만 센 묶음은 개수 대신 휴게소 아이콘이고 aria-label이 "휴게소 N곳 — 눌러 확대"다.
  */
 import { expect, type Locator } from '@playwright/test';
 import type { InBoundsClusterPoint } from './search';
@@ -28,12 +29,9 @@ async function drawnBubbles(scope: Locator): Promise<{ n: number; sum: number }>
   const names = await serverClusterBubbles(scope).evaluateAll((els) =>
     els.map((el) => el.getAttribute('aria-label') ?? ''),
   );
-  const sum = names.reduce((acc, t) => acc + Number(/^(\d+)곳 묶음/.exec(t)?.[1] ?? Number.NaN), 0);
+  const sum = names.reduce((acc, t) => acc + Number(/^(?:휴게소 )?(\d+)곳(?: 묶음)? — 눌러 확대$/.exec(t)?.[1] ?? Number.NaN), 0);
   return { n: names.length, sum };
 }
-
-/** 원 안에 늘 보이는 개수 글자("79곳"·"9999곳"·"1.2만곳"·"23만곳"). */
-export const BUBBLE_TEXT_RE = /^\d+(\.\d)?만?곳$/;
 
 /** 실제로 보이는 표식만 독립적으로 세어 확대 뒤 안내와 비교한다. */
 export async function expectZoomAnnouncement(scope: Locator) {

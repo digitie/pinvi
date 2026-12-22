@@ -7,7 +7,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Text } from 'react-native';
 import { useQuery } from '@tanstack/react-query';
 import { transportApi } from '@pinvi/api-client';
-import type { TransportItem, TransportLayer, TransportLayerResult } from '@pinvi/schemas';
+import type { TransportItem, TransportLayer } from '@pinvi/schemas';
 import {
   TRANSPORT_LAYER_META,
   paletteHex,
@@ -18,6 +18,7 @@ import {
   transportItemTitle,
   transportLayerLabel,
   transportMarkerId,
+  type TransportLayerOutcome,
 } from '@pinvi/domain';
 import { apiClient } from '../lib/api';
 import { FuelInfo, TransportMenus } from './RecommendedMenus';
@@ -61,7 +62,7 @@ export function useMobileTransport(camera: MapCamera | null) {
     staleTime: 60_000,
   });
 
-  const results: TransportLayerResult[] = useMemo(
+  const results: TransportLayerOutcome[] = useMemo(
     () =>
       layers.length === 0
         ? []
@@ -141,7 +142,8 @@ export function TransportChips({
   places?: ExploreState;
 }) {
   if (!state.visible && !places) return null;
-  const all = !shelters?.active && state.enabled.size === 0 && !places?.selected.length;
+  // 장소 칩이 없는 화면에서는 켠 교통 레이어가 없는 것이 '전체'다.
+  const all = places ? places.all : !shelters?.active && state.enabled.size === 0;
   return (
     <>
       <ChipStrip>
@@ -150,8 +152,12 @@ export function TransportChips({
           aria-selected={all}
           onPress={() => {
             onReset?.();
+            if (places?.all) {
+              places.setSelected([]);
+              return;
+            }
             if (shelters?.active) shelters.toggle();
-            places?.setSelected([]);
+            places?.selectAll();
             state.enabled.forEach((layer) => state.toggle(layer));
           }}
           className={`min-h-11 justify-center rounded-full border px-4 ${all ? 'border-primary bg-primary' : 'border-hairline bg-canvas'}`}
@@ -171,7 +177,7 @@ export function TransportChips({
         ) : null}
         {state.visible &&
           TRANSPORT_LAYER_META.map((meta) => (
-            <TransportChip key={meta.layer} meta={meta} state={state} />
+            <TransportChip key={meta.layer} meta={meta} state={state} places={places} />
           ))}
       </ChipStrip>
       {places?.failed ? (
@@ -201,7 +207,7 @@ export function TransportItemCard({
   onClose,
 }: {
   item: TransportItem;
-  state: { results: readonly TransportLayerResult[]; receivedAt: number | null };
+  state: { results: readonly TransportLayerOutcome[]; receivedAt: number | null };
   onClose: () => void;
 }) {
   const result = state.results.find((r) => r.layer === item.layer);
@@ -234,7 +240,15 @@ export function TransportItemCard({
   );
 }
 
-function TransportChip({ meta, state }: { meta: LayerMeta; state: ChipState }) {
+function TransportChip({
+  meta,
+  state,
+  places,
+}: {
+  meta: LayerMeta;
+  state: ChipState;
+  places: ExploreState | undefined;
+}) {
   const on = state.enabled.has(meta.layer);
   const result = state.results.find((r) => r.layer === meta.layer);
   const hint =
@@ -247,7 +261,10 @@ function TransportChip({ meta, state }: { meta: LayerMeta; state: ChipState }) {
     <ChipButton
       accessibilityRole="button"
       aria-selected={on}
-      onPress={() => state.toggle(meta.layer)}
+      onPress={() => {
+        if (places?.all) places.setSelected([]);
+        state.toggle(meta.layer);
+      }}
       className={`min-h-11 justify-center rounded-full border px-4 ${on ? 'border-primary bg-primary' : 'border-hairline bg-canvas'}`}
     >
       <Text className={`text-sm font-medium ${on ? 'text-white' : 'text-body'}`}>

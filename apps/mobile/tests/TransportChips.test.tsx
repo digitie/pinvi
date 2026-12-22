@@ -71,7 +71,7 @@ const CAMERA: MapCamera = {
 
 function Harness({ camera }: { camera: MapCamera | null }) {
   const state = useMobileTransport(camera);
-  const places = useExplorePlaces(state.bbox, state.zoom, state.enabled.size > 0);
+  const places = useExplorePlaces(state.bbox, state.zoom, true);
   const shelters = useShelters(state.visible, state.bbox);
   const selection = useMapSelection(state, shelters, places);
   return (
@@ -167,6 +167,27 @@ it('전체와 주유소 해제 후 캐시가 돌아와도 상세는 닫히고 �
   fireEvent.click(fuel);
   await screen.findByText('주유소 마커');
   expect(screen.queryByText('솔빛 주유소')).toBeNull();
+});
+
+it("마지막 칩을 끄거나 눌린 '전체'를 다시 누르면 장소를 비우고, 비운 동안 조회하지 않는다", async () => {
+  renderHarness(CAMERA);
+  const all = screen.getByRole('button', { name: '전체' });
+  const food = screen.getByRole('button', { name: '음식점' });
+  const count = () => requests.paths.filter((p) => p.startsWith('/features/in-bounds')).length;
+  await screen.findByText('경복궁,12곳');
+  expect(all.getAttribute('aria-pressed')).toBe('true');
+  fireEvent.click(all);
+  expect(all.getAttribute('aria-pressed')).toBe('false');
+  expect(screen.queryByText('경복궁,12곳')).toBeNull();
+  expect(count()).toBe(1);
+
+  fireEvent.click(food);
+  await screen.findByText('경복궁,12곳');
+  expect(count()).toBe(2);
+  fireEvent.click(food);
+  expect(screen.queryByText('경복궁,12곳')).toBeNull();
+  expect(all.getAttribute('aria-pressed')).toBe('false');
+  expect(count()).toBe(2);
 });
 
 it('선택 레이어를 유지한 채 다른 레이어를 불러오면 새 응답에서 같은 ID를 다시 찾는다', async () => {

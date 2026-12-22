@@ -156,6 +156,8 @@ test.describe('SHR 동행 (desktop)', () => {
       // 숨기므로(aria-hidden) 다이얼로그를 닫은 뒤 제목이 바뀌지 않았는지 본다.
       const editDialog = user2.page.getByTestId('trip-edit-dialog');
       await editDialog.getByRole('button', { name: '취소' }).click();
+      // 저장하지 못한 제목이 남아 있어 버릴지 묻는다.
+      await user2.page.getByTestId('discard-confirm').getByRole('button', { name: '버리기' }).click();
       await expect(editDialog).toHaveCount(0);
       await expect(user2.page.getByRole('heading', { name: title, exact: true }).first()).toBeVisible();
       await expect(user2.page.getByRole('heading', { name: `${title} viewer-edit` })).toHaveCount(0);

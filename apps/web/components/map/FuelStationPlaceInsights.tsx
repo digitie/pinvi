@@ -41,6 +41,7 @@ export function FuelStationPlaceInsights({
               item={data.item}
               nowMs={nowMs}
               insightsAvailable={data.fuel_insights_available === true}
+              directions={false}
             />
             {/* 고속도로 주유소면 이어진 휴게소 먹거리 요약 — 시트와 같다. 이 칸의 제목(h3) 아래라 h4. */}
             <RestAreaFoodSection food={data.food} paired headingLevel="h4" />

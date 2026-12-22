@@ -348,7 +348,7 @@ describe('ClientClusterBubble — 장소·날씨·일정 핀 묶음', () => {
           geometry: { type: 'Point', coordinates: [127.1, 37.2] },
         }}
         count={6}
-        index={{ getClusterExpansionZoom: () => 14 }}
+        index={{ getClusterExpansionZoom: () => 14, getLeaves: () => [{ properties: {} }] }}
         onZoomInto={onZoomInto}
       />,
     );
@@ -357,5 +357,30 @@ describe('ClientClusterBubble — 장소·날씨·일정 핀 묶음', () => {
     expect(MARKER_Z_CLIENT_CLUSTER).toBeGreaterThan(serverClusterZIndex(1_000_000));
     fireEvent.click(bubble);
     expect(onZoomInto).toHaveBeenCalledWith([127.1, 37.2], 14);
+  });
+
+  it.each([
+    [['06040101', '06040101'], '휴게소 2곳 — 눌러 확대'],
+    [['06040101', '02010100'], '2곳 묶음 — 눌러 확대'],
+  ])('휴게소만 모였을 때만 휴게소 아이콘이다(%s)', (categories, name) => {
+    render(
+      <ClientClusterBubble
+        cluster={{
+          type: 'Feature',
+          properties: { cluster: true, cluster_id: 4, point_count: 2 },
+          geometry: { type: 'Point', coordinates: [127.1, 37.2] },
+        }}
+        count={2}
+        index={{
+          getClusterExpansionZoom: () => 14,
+          getLeaves: () => categories.map((category) => ({ properties: { category } })),
+        }}
+        onZoomInto={vi.fn()}
+      />,
+    );
+    expect(screen.getByRole('button', { name })).toBeInTheDocument();
+    expect(screen.queryAllByTestId('rest-area-cluster')).toHaveLength(
+      name.startsWith('휴게소') ? 1 : 0,
+    );
   });
 });

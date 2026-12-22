@@ -1,6 +1,6 @@
 import { renderedMap, waitForCamera } from '../e2e-live/helpers/mapCamera';
 import { expect, test, type Page } from './fixtures';
-import { closeMobileTripPanel } from './tripUi';
+import { closeMobileTripPanel, openDayMenu, openMobileTripPanel, openTripMenu } from './tripUi';
 
 /*
  * 2026-11-29 소유자 요청 — 화면 개선 4건의 브라우저 회귀(PR "날씨·팝업 컴팩트").
@@ -158,6 +158,7 @@ function detailCard(featureId: string) {
     kind: 'place',
     feature_id: featureId,
     name: '늘푸른약국',
+    coord: (featureId === EXPLORE_FEATURE.feature_id ? EXPLORE_FEATURE : MAP_FEATURE).coord,
     category_label: '약국',
     address_line: '강원 춘천시 중앙로 12',
     phone: '033-123-4567',
@@ -379,10 +380,18 @@ test.describe('컴팩트 팝업·날씨 — 일정', () => {
     await expect(info).toBeFocused();
   });
 
-  test('컴팩트 팝업·날씨 — 장소 정보 항목 버튼은 아이콘만, 이름·툴팁·펼침 상태를 유지한다', async ({
+  test('컴팩트 팝업·날씨 — 장소 정보는 접지 않고 보이고, 길찾기만 눌러서 펼친다', async ({
     page,
   }) => {
     await mockRoutes(page);
+    await json(page, /.*\/trips\/[0-9a-f-]{36}$/, () => ({
+      ...TRIP_VIEW,
+      days: TRIP_VIEW.days.map((day) => ({
+        ...day,
+        pois: day.pois.map((poi) => ({ ...poi, user_note: '입구에서 만나기' })),
+      })),
+    }));
+    await json(page, /.*\/pois\/[0-9a-f-]{36}\/weather$/, () => featureWeather('feat-bella'));
     await page.goto(`/trips/${tripId}`);
     await page
       .getByRole('button', { name: /벨라스테이춘천/ })
@@ -390,33 +399,199 @@ test.describe('컴팩트 팝업·날씨 — 일정', () => {
       .click();
     const panel = page.getByTestId('place-info-panel');
     await expect(panel).toBeVisible();
-    const toggles = panel.getByTestId('place-info-sections').getByRole('button');
-    const names = ['날씨·예보', '영업 정보', '메모', '링크'];
-    for (const [index, name] of names.entries()) {
-      const toggle = toggles.nth(index);
-      await expect(toggle).toHaveAccessibleName(name);
-      await expect(toggle).toHaveAttribute('title', name);
-      await expect(toggle).toHaveText(''); // 글자 없이 아이콘만
-      const size = (await toggle.boundingBox())!;
+    await expect(panel.getByTestId('place-info-memo')).toContainText('입구에서 만나기');
+    // 저장은 상태 표시라 누르는 버튼이 아니다.
+    await expect(panel.getByTestId('saved-mark')).toContainText('일정에 저장됨');
+    await expect(panel.getByRole('button', { name: /저장/ })).toHaveCount(0);
+    const maps = panel.getByTestId('place-info-maps-toggle');
+    for (const target of [maps, panel.getByTestId('weather-badge')]) {
+      const size = (await target.boundingBox())!;
       expect(size.width).toBeGreaterThanOrEqual(44);
       expect(size.height).toBeGreaterThanOrEqual(44);
     }
-    const memo = panel.getByTestId('place-info-memo-toggle');
-    const idleBg = await memo.evaluate((el) => getComputedStyle(el).backgroundColor);
-    await memo.click();
-    await expect(memo).toHaveAttribute('aria-expanded', 'true');
-    await expect(panel.getByTestId('place-info-memo')).toBeVisible();
-    // 펼친 항목은 색으로도 구분된다.
-    expect(await memo.evaluate((el) => getComputedStyle(el).backgroundColor)).not.toBe(idleBg);
+    await expect(maps).toHaveAttribute('aria-expanded', 'false');
+    await maps.click();
+    await expect(maps).toHaveAttribute('aria-expanded', 'true');
+    await expect(panel.getByTestId('place-info-maps')).toBeVisible();
     // 키보드 포커스 표시(focus-visible outline).
     await page.keyboard.press('Tab');
     await page.keyboard.press('Shift+Tab');
-    await expect(memo).toBeFocused();
-    expect(await memo.evaluate((el) => getComputedStyle(el).outlineStyle)).toBe('solid');
+    await expect(maps).toBeFocused();
+    expect(await maps.evaluate((el) => getComputedStyle(el).outlineStyle)).toBe('solid');
   });
+
+  test('장소를 여닫고 날씨 버튼을 눌러도 상세 예보는 한 번만 읽고 특보는 남는다', async ({
+    page,
+  }) => {
+    await mockRoutes(page);
+    await json(page, /.*\/trips\/[0-9a-f-]{36}$/, () => ({
+      ...TRIP_VIEW,
+      weather_detail_available: true,
+    }));
+    const requests: string[] = [];
+    const alert = {
+      metric_key: 'ALERT',
+      forecast_style: 'advisory',
+      provider: 'python-kma-api',
+      value_text: '건조주의보',
+    };
+    await json(page, /.*\/pois\/[0-9a-f-]{36}\/weather(\/detail)?$/, (url) => {
+      if (url.pathname.endsWith('/detail')) requests.push(url.pathname);
+      const card = featureWeather('feat-bella');
+      return { ...card, metrics: [...card.metrics, alert] };
+    });
+    await page.goto(`/trips/${tripId}`);
+    const row = page.getByRole('button', { name: /벨라스테이춘천/ }).first();
+    const panel = page.getByTestId('place-info-panel');
+    for (let round = 0; round < 2; round += 1) {
+      await row.click();
+      await expect(panel.getByTestId('place-info-alert')).toContainText('건조주의보');
+      await panel.getByTestId('weather-badge').click();
+      const weather = panel.getByRole('region', { name: '날씨·예보' });
+      await expect(weather).toBeFocused();
+      await expect(weather.getByTestId('weather-alerts')).toBeInViewport();
+      await expect.poll(() => requests.length).toBe(1);
+      await expect(page.getByTestId('weather-forecast-popup')).toHaveCount(0);
+      // 날씨 닫기 — 상세는 남고 맨 위 요약으로 돌아가며 초점은 날씨 버튼에 있다.
+      const close = weather.getByRole('button', { name: '날씨 닫기' });
+      await expect(close).toBeInViewport({ ratio: 1 });
+      const size = (await close.boundingBox())!;
+      expect(Math.min(size.width, size.height)).toBeGreaterThanOrEqual(44);
+      await close.click();
+      await expect(panel.getByTestId('weather-badge')).toBeFocused();
+      await expect(panel.getByTestId('place-info-title')).toBeInViewport({ ratio: 1 });
+      await panel.getByTestId('place-info-close').click();
+      await expect(panel).toHaveCount(0);
+    }
+    expect(requests).toHaveLength(1);
+  });
+
+  for (const viewport of [
+    { width: 1280, height: 720 },
+    { width: 390, height: 844 },
+  ]) {
+    // 상세 안의 sr-only 글자가 스크롤 상자를 벗어나 화면 틀을 넘치게 하면, 버튼을 누를 때 화면 전체가 위로 밀린다.
+    test(`긴 장소 정보가 상세 밖의 화면 틀을 넘치게 하지 않는다 (${viewport.width})`, async ({
+      page,
+    }) => {
+      await page.setViewportSize(viewport);
+      await mockRoutes(page);
+      await page.goto(`/trips/${tripId}`);
+      await page
+        .getByRole('button', { name: /벨라스테이춘천/ })
+        .first()
+        .click();
+      const panel = page.getByTestId('place-info-panel');
+      await expect(panel.getByRole('button', { name: '날씨 닫기' })).toBeAttached();
+      await panel.getByTestId('place-info-introduction-image').scrollIntoViewIfNeeded();
+      const outside = await page.getByTestId('place-info-scroll').evaluate((el) => {
+        const overflowing: string[] = [];
+        for (let node = el.parentElement; node; node = node.parentElement) {
+          const hidden = node.scrollHeight - node.clientHeight;
+          if (hidden > 1 || node.scrollTop > 0) {
+            overflowing.push(`${node.tagName} ${node.className} +${hidden} @${node.scrollTop}`);
+          }
+        }
+        return { inner: el.scrollHeight - el.clientHeight, overflowing };
+      });
+      // 전제: 상세 내용이 실제로 상세보다 길다.
+      expect(outside.inner).toBeGreaterThan(100);
+      expect(outside.overflowing).toEqual([]);
+    });
+  }
 });
 
 test.describe('컴팩트 팝업·날씨 — 지도 팝업', () => {
+  test('컴팩트 팝업·날씨 — 브라우저가 화면을 강제로 어둡게 해도 마커 숫자와 이름이 읽힌다', async ({
+    page,
+  }) => {
+    canvasOnly();
+    const session = await page.context().newCDPSession(page);
+    await session.send('Emulation.setAutoDarkModeOverride', { enabled: true });
+    await mockRoutes(page);
+    await page.goto(`/trips/${tripId}`);
+    const marker = page.locator('.maplibregl-marker.trip-map-marker').first();
+    await expect(marker).toBeVisible();
+    // 계산된 색은 강제 전환 전 값이라 그린 화면의 점을 읽는다. 어두운 글자·흰 테두리가 함께 있어야 한다.
+    for (const part of [
+      marker.getByTestId('trip-stop-number'),
+      marker.getByText('벨라스테이춘천', { exact: true }),
+    ]) {
+      const png = (await part.screenshot()).toString('base64');
+      const [darkest, lightest] = await page.evaluate(async (source) => {
+        const image = new Image();
+        image.src = `data:image/png;base64,${source}`;
+        await image.decode();
+        const canvas = document.createElement('canvas');
+        canvas.width = image.width;
+        canvas.height = image.height;
+        const context = canvas.getContext('2d')!;
+        context.drawImage(image, 0, 0);
+        const { data } = context.getImageData(0, 0, canvas.width, canvas.height);
+        const light = Array.from({ length: data.length / 4 }, (_, i) =>
+          Math.round((data[i * 4]! + data[i * 4 + 1]! + data[i * 4 + 2]!) / 3),
+        );
+        return [Math.min(...light), Math.max(...light)];
+      }, png);
+      expect(darkest).toBeLessThan(80);
+      expect(lightest).toBeGreaterThan(220);
+    }
+  });
+
+  test('컴팩트 팝업·날씨 — 휴대전화에서 장소 상세를 열어도 그 위의 지도가 비지 않는다', async ({
+    page,
+  }) => {
+    canvasOnly();
+    await page.setViewportSize({ width: 390, height: 844 });
+    await mockRoutes(page);
+    // 지도와 흰 바탕을 가르도록 타일을 초록 한 색으로 준다.
+    await page.route(/api\.vworld\.kr\/req\/wmts/, (route) =>
+      route.fulfill({
+        contentType: 'image/png',
+        body: Buffer.from(
+          'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGOwWRAFAAJSATfQrk7zAAAAAElFTkSuQmCC',
+          'base64',
+        ),
+      }),
+    );
+    await page.goto(`/trips/${tripId}`);
+    await page
+      .getByRole('button', { name: /벨라스테이춘천/ })
+      .first()
+      .click();
+    const panel = page.getByTestId('place-info-panel');
+    await expect(panel.getByRole('button', { name: '날씨 닫기' })).toBeAttached();
+    const chips = (await page.getByTestId('map-filter-chips').boundingBox())!;
+    const top = Math.ceil(chips.y + chips.height);
+    const bottom = Math.floor((await panel.boundingBox())!.y);
+    expect(bottom - top).toBeGreaterThan(40);
+    // 잘라 찍으면 화면을 다시 그려 빈 곳이 사라지므로 화면 전체를 찍은 뒤 그 띠만 읽는다.
+    const mapShare = async () => {
+      const png = (await page.screenshot({ scale: 'css' })).toString('base64');
+      return page.evaluate(
+        async ([source, y, height]) => {
+          const image = new Image();
+          image.src = `data:image/png;base64,${source}`;
+          await image.decode();
+          const canvas = document.createElement('canvas');
+          canvas.width = image.width;
+          canvas.height = image.height;
+          const context = canvas.getContext('2d')!;
+          context.drawImage(image, 0, 0);
+          const { data } = context.getImageData(0, y, canvas.width, height);
+          let green = 0;
+          for (let i = 0; i < data.length; i += 4) {
+            if (data[i + 1]! - data[i]! > 60) green += 1;
+          }
+          return green / (data.length / 4);
+        },
+        [png, top, bottom - top] as const,
+      );
+    };
+    // 마커와 버튼이 조금 가린다.
+    await expect.poll(mapShare).toBeGreaterThan(0.6);
+  });
+
   test('컴팩트 팝업·날씨 — 탐색 지도 팝업은 작은 상세 미리보기, 상세보기는 전체 상세 시트를 연다', async ({
     page,
   }) => {
@@ -601,6 +776,439 @@ test.describe('컴팩트 팝업·날씨 — 지도 팝업', () => {
     await page.keyboard.press('Escape');
     await expect(page.getByTestId('feature-detail-modal')).toHaveCount(0);
     await expect(card).toHaveCount(0);
+  });
+});
+
+/** 방문 기록에 남은 창이 없는지까지 본다. 앞 화면은 여행 목록이다. */
+async function enterTrip(page: Page) {
+  await json(page, /.*\/trips(\?.*)?$/, () => []);
+  await page.goto('/trips');
+  await page.goto(`/trips/${tripId}`);
+  await expect(page.getByRole('button', { name: /벨라스테이춘천/ }).first()).toBeVisible();
+}
+
+test.describe('컴팩트 팝업·날씨 — 뒤로 가기', () => {
+  const detailCardWithPhone = { ...detailCard('feat-bella'), name: '벨라스테이춘천' };
+  test.beforeEach(async ({ page }) => {
+    await mockRoutes(page);
+    // 다른 날의 같은 장소가 마커를 덮지 않게 하루만 둔다.
+    await json(page, /.*\/trips\/[0-9a-f-]{36}$/, () => ({
+      ...TRIP_VIEW,
+      days: TRIP_VIEW.days.slice(0, 1),
+    }));
+    await json(page, /.*\/pois\/[0-9a-f-]{36}\/place-details$/, () => ({
+      poi_id: poiId,
+      status: 'ready',
+      opening_hours: [],
+      closed_days: null,
+      phone: '033-123-4567',
+      website: null,
+      sources: { phone: 'tourapi' },
+      fetched_at: `${DATE}T05:00:00+09:00`,
+      refresh_available_at: null,
+    }));
+    await json(page, /.*\/features\/feat-bella\/detail-card(\?.*)?$/, () => detailCardWithPhone);
+    await json(page, /.*\/pois\/[0-9a-f-]{36}\/weather(\/detail)?$/, () =>
+      featureWeather('feat-bella'),
+    );
+  });
+
+  test('컴팩트 팝업·날씨 — 휴대전화의 뒤로 가기는 날씨, 상세, 일정 순서로 하나씩 닫는다', async ({
+    page,
+  }) => {
+    canvasOnly();
+    await page.setViewportSize({ width: 390, height: 844 });
+    await enterTrip(page);
+    await closeMobileTripPanel(page);
+    await page.locator('.maplibregl-marker.trip-map-marker').first().click();
+    const card = page.getByTestId('trip-map-popup-card');
+    await card.getByTestId('trip-map-detail-open').click();
+    const panel = page.getByTestId('place-info-panel');
+    await expect(panel).toHaveAttribute('data-expanded', 'false');
+    const peek = (await panel.boundingBox())!;
+    const map = await renderedMap(page);
+    const camera = async () => {
+      await waitForCamera(map);
+      return map.evaluate((m) => ({ zoom: m.getZoom(), ...m.getCenter() }));
+    };
+    const before = await camera();
+    // 고른 장소는 상세 위로 보이는 지도에 있다.
+    const pin = (await page.locator('.maplibregl-marker.trip-map-marker').first().boundingBox())!;
+    expect(pin.y + pin.height).toBeLessThan(peek.y);
+
+    await panel.getByTestId('weather-badge').click();
+    await expect(panel).toHaveAttribute('data-expanded', 'true');
+    await expect(panel.getByRole('region', { name: '날씨·예보' })).toBeFocused();
+    await expect(panel.getByRole('button', { name: '날씨 닫기' })).toBeInViewport({ ratio: 1 });
+
+    await page.goBack();
+    await expect(panel).toHaveAttribute('data-expanded', 'false');
+    await expect(panel.getByTestId('weather-badge')).toBeFocused();
+    await expect(panel.getByTestId('place-info-title')).toBeInViewport({ ratio: 1 });
+    await expect
+      .poll(async () => Math.abs((await panel.boundingBox())!.height - peek.height))
+      .toBeLessThanOrEqual(1);
+
+    await page.goBack();
+    await expect(panel).toHaveCount(0);
+    await expect(page).toHaveURL(new RegExp(`/trips/${tripId}$`));
+    const after = await camera();
+    expect(after.zoom).toBeCloseTo(before.zoom, 3);
+    expect(after.lng).toBeCloseTo(before.lng, 4);
+    expect(after.lat).toBeCloseTo(before.lat, 4);
+
+    await page.goBack();
+    await expect(page).toHaveURL(/\/trips$/);
+  });
+
+  test('컴팩트 팝업·날씨 — 휴대전화 상세는 요약에서 전체로 펴지고 되돌아온다', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await enterTrip(page);
+    await page
+      .getByRole('button', { name: /벨라스테이춘천/ })
+      .first()
+      .click();
+    const panel = page.getByTestId('place-info-panel');
+    await expect(panel).toHaveAttribute('data-expanded', 'false');
+    // 손잡이는 얇게 보이지만 누르는 자리는 44px이다.
+    const handle = panel.locator('[data-slot="detail-sheet-handle"]');
+    const box = (await handle.boundingBox())!;
+    await page.mouse.click(box.x + box.width / 2, box.y + 40);
+    await expect(panel).toHaveAttribute('data-expanded', 'true');
+    // 전체 높이의 닫기 단추는 상세를 바로 닫고 방문 기록을 남기지 않는다.
+    await panel.getByTestId('place-info-close').click();
+    await expect(panel).toHaveCount(0);
+    await page.goBack();
+    await expect(page).toHaveURL(/\/trips$/);
+  });
+
+  for (const [name, leave] of [
+    ['닫기 단추', (page: Page) => page.getByTestId('place-info-close').click()],
+    ['Escape', (page: Page) => page.keyboard.press('Escape')],
+    ['뒤로 가기', (page: Page) => page.goBack()],
+  ] as const) {
+    test(`날씨 위치에서는 요약으로 먼저 돌아간다 (${name})`, async ({ page }) => {
+      await page.setViewportSize({ width: 1440, height: 700 });
+      await enterTrip(page);
+      const panel = page.getByTestId('place-info-panel');
+      await page
+        .getByRole('button', { name: /벨라스테이춘천/ })
+        .first()
+        .click();
+      await expect(panel).toHaveAttribute('data-docked', 'true');
+      await panel.getByTestId('weather-badge').click();
+      await expect(panel.getByRole('region', { name: '날씨·예보' })).toBeFocused();
+      await leave(page);
+      await expect(panel.getByTestId('weather-badge')).toBeFocused();
+      await expect(panel.getByTestId('place-info-title')).toBeInViewport({ ratio: 1 });
+      await leave(page);
+      await expect(panel).toHaveCount(0);
+      await page.goBack();
+      await expect(page).toHaveURL(/\/trips$/);
+    });
+  }
+
+  test('전화를 눌러도 장소 상세는 열려 있다', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await enterTrip(page);
+    await page
+      .getByRole('button', { name: /벨라스테이춘천/ })
+      .first()
+      .click();
+    const panel = page.getByTestId('place-info-panel');
+    const phone = panel.locator('a[href^="tel:"]').first();
+    await expect(phone).toBeVisible();
+    // 시험 컴퓨터의 전화 앱은 열지 않는다. 앱의 처리는 그대로 지난다.
+    await page.evaluate(() =>
+      window.addEventListener('click', (event) => {
+        if ((event.target as Element).closest('a[href^="tel:"]')) event.preventDefault();
+      }),
+    );
+    await phone.click();
+    await expect(panel).toBeVisible();
+    await page.goBack();
+    await expect(panel).toHaveCount(0);
+    await expect(page).toHaveURL(new RegExp(`/trips/${tripId}$`));
+  });
+
+  test('쓰던 내용이 있는 창은 어떻게 닫아도 버릴지 먼저 묻는다', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await enterTrip(page);
+    const open = async () => {
+      await (await openTripMenu(page)).getByTestId('trip-edit').click();
+      const form = page.getByTestId('trip-edit-dialog');
+      await expect(form).toBeVisible();
+      // 닫히는 중인 메뉴를 다음에 열린 것으로 보지 않게 한다.
+      await expect(page.getByTestId('trip-actions')).toHaveCount(0);
+      return form;
+    };
+    const ask = page.getByTestId('discard-confirm');
+    const form = await open();
+    const title = form.getByLabel('제목');
+
+    // 바꾼 것이 없으면 묻지 않는다.
+    await page.goBack();
+    await expect(form).toHaveCount(0);
+
+    await open();
+    await title.fill('바꾼 제목');
+    for (const leave of [
+      () => page.goBack(),
+      () => page.keyboard.press('Escape'),
+      () => form.getByRole('button', { name: '닫기' }).click(),
+    ]) {
+      await leave();
+      await expect(ask).toBeVisible();
+      await ask.getByRole('button', { name: '계속 쓰기' }).click();
+      await expect(ask).toHaveCount(0);
+      await expect(title).toHaveValue('바꾼 제목');
+    }
+    await page.goBack();
+    await expect(ask).toBeVisible();
+    // 확인 창에서 뒤로 가면 계속 쓴다.
+    await page.goBack();
+    await expect(ask).toHaveCount(0);
+    await expect(title).toHaveValue('바꾼 제목');
+    await page.goBack();
+    await ask.getByRole('button', { name: '버리기' }).click();
+    await expect(form).toHaveCount(0);
+    await expect(page).toHaveURL(new RegExp(`/trips/${tripId}$`));
+    await page.goBack();
+    await expect(page).toHaveURL(/\/trips$/);
+  });
+
+  test('휴대전화에서 일정을 열면 상세가 닫히고 뒤로 가기가 헛돌지 않는다', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await enterTrip(page);
+    await page
+      .getByRole('button', { name: /벨라스테이춘천/ })
+      .first()
+      .click();
+    const detail = page.getByTestId('place-info-panel');
+    await expect(detail).toBeVisible();
+    await openMobileTripPanel(page);
+    await expect(detail).toHaveCount(0);
+    await expect(page.getByTestId('trip-panel-sheet-header')).toBeInViewport({ ratio: 1 });
+    await page.goBack();
+    await expect(page.getByTestId('trip-detail-panel')).toBeHidden();
+    await expect(page).toHaveURL(new RegExp(`/trips/${tripId}$`));
+    await page.goBack();
+    await expect(page).toHaveURL(/\/trips$/);
+  });
+
+  test('상세를 연 채 휴대전화 폭으로 줄이면 상세만 남는다', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await enterTrip(page);
+    await page
+      .getByRole('button', { name: /벨라스테이춘천/ })
+      .first()
+      .click();
+    await expect(page.getByTestId('place-info-panel')).toHaveAttribute('data-docked', 'true');
+    const canvas = process.env.PINVI_E2E_EXPECT_VWORLD_CANVAS === '1';
+    // 고른 곳으로 가는 이동이 끝난 뒤에 줄인다. 이동 중이면 그 이동이 알아서 가운데로 데려간다.
+    if (canvas) await waitForCamera(await renderedMap(page));
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(page.getByTestId('trip-detail-panel')).toBeHidden();
+    await expect(page.getByTestId('place-info-panel')).toBeVisible();
+    // 고른 장소는 시트 위 지도에 남는다.
+    const marker = page.locator('.maplibregl-marker.trip-map-marker').first();
+    if (canvas) {
+      await expect
+        .poll(async () => {
+          const at = await marker.boundingBox();
+          const sheet = await page.getByTestId('place-info-panel').boundingBox();
+          return (
+            at != null && sheet != null && at.x > 0 && at.x < 390 && at.y + at.height < sheet.y
+          );
+        })
+        .toBe(true);
+    }
+    await page.goBack();
+    await expect(page.getByTestId('place-info-panel')).toHaveCount(0);
+    await expect(page).toHaveURL(new RegExp(`/trips/${tripId}$`));
+  });
+
+  for (const { name, viewport, hide, show } of [
+    {
+      name: '휴대전화',
+      viewport: { width: 390, height: 844 },
+      hide: '패널 닫기',
+      show: '패널 열기',
+    },
+    {
+      name: 'PC',
+      viewport: { width: 1440, height: 900 },
+      hide: '패널 접기',
+      show: '패널 열기',
+    },
+  ]) {
+    test(`일정 패널을 닫으면 장소 편집도 닫고, 쓰던 내용이 있으면 먼저 묻는다 (${name})`, async ({
+      page,
+    }) => {
+      await page.setViewportSize(viewport);
+      await enterTrip(page);
+      const editor = page.getByTestId('poi-editor');
+      const ask = page.getByTestId('discard-confirm');
+      const edit = async () => {
+        await page.getByRole('button', { name: '마커 편집' }).first().click();
+        await expect(editor).toBeVisible();
+      };
+      const button = (label: string) => page.getByRole('button', { name: label, exact: true });
+
+      // 바꾼 것이 없으면 함께 닫힌다.
+      await edit();
+      await button(hide).click();
+      await button(show).click();
+      await expect(editor).toHaveCount(0);
+
+      await edit();
+      await editor.getByLabel('메모').fill('쓰던 메모');
+      for (const leave of [
+        () => button(hide).click(),
+        () => page.getByRole('link', { name: '여행 목록' }).first().click(),
+        () => page.getByRole('tab', { name: /댓글/ }).click(),
+        () => editor.getByRole('button', { name: '취소' }).click(),
+        () => page.goBack(),
+      ]) {
+        await leave();
+        await expect(ask).toBeVisible();
+        await ask.getByRole('button', { name: '계속 쓰기' }).click();
+        await expect(ask).toHaveCount(0);
+        await expect(editor.getByLabel('메모')).toHaveValue('쓰던 메모');
+      }
+      await button(hide).click();
+      await ask.getByRole('button', { name: '버리기' }).click();
+      await expect(button(show)).toBeVisible();
+      await expect(editor).toHaveCount(0);
+      // 숨은 편집기가 뒤로 가기를 한 번 가져가지 않는다.
+      await page.goBack();
+      await expect(page).toHaveURL(/\/trips$/);
+    });
+  }
+
+  test('편집 중에 여행 목록으로 가면 버린다고 한 뒤에만 옮긴다', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await enterTrip(page);
+    await page.getByRole('button', { name: '마커 편집' }).first().click();
+    await page.getByTestId('poi-editor').getByLabel('메모').fill('쓰던 메모');
+    await page.getByRole('link', { name: '여행 목록' }).first().click();
+    await page.getByTestId('discard-confirm').getByRole('button', { name: '버리기' }).click();
+    await expect(page).toHaveURL(/\/trips$/);
+    // 방문 기록에 남은 자리가 없다.
+    await page.goBack();
+    await expect(page).toHaveURL(new RegExp(`/trips/${tripId}$`));
+    await expect(page.getByTestId('poi-editor')).toHaveCount(0);
+  });
+
+  for (const viewport of [
+    { width: 390, height: 844 },
+    { width: 1440, height: 700 },
+  ]) {
+    test(`상세 내용이 늦게 와도 누른 날씨가 보이고, 두 번 눌러도 한 번에 돌아온다 (${viewport.width})`, async ({
+      page,
+    }) => {
+      await page.setViewportSize(viewport);
+      let release = () => {};
+      const held = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      await page.route(/.*\/features\/feat-bella\/detail-card(\?.*)?$/, async (route) => {
+        await held;
+        await route.fallback();
+      });
+      await enterTrip(page);
+      await page
+        .getByRole('button', { name: /벨라스테이춘천/ })
+        .first()
+        .click();
+      const panel = page.getByTestId('place-info-panel');
+      const badge = panel.getByTestId('weather-badge');
+      await badge.click();
+      await badge.click();
+      const close = panel.getByRole('button', { name: '날씨 닫기' });
+      await expect(close).toBeInViewport({ ratio: 1 });
+      release();
+      await expect(panel.getByTestId('place-info-introduction-image')).toBeAttached();
+      await expect(close).toBeInViewport({ ratio: 1 });
+      // 내용이 넘치는 높이에서는 날씨가 이름 바로 아래까지 올라온다.
+      const scroll = panel.getByTestId('place-info-scroll');
+      await expect
+        .poll(() =>
+          scroll.evaluate((el) => el.scrollTop > 0 || el.scrollHeight - el.clientHeight <= 1),
+        )
+        .toBe(true);
+      await page.goBack();
+      await expect(badge).toBeFocused();
+      if (viewport.width === 390) await expect(panel).toHaveAttribute('data-expanded', 'false');
+      await expect(panel.getByTestId('place-info-title')).toBeInViewport({ ratio: 1 });
+      await page.goBack();
+      await expect(panel).toHaveCount(0);
+      await expect(page).toHaveURL(new RegExp(`/trips/${tripId}$`));
+    });
+  }
+
+  test('휴대전화의 메뉴와 직접 연 일정은 뒤로 가기로 닫는다', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await enterTrip(page);
+    const menu = await openDayMenu(page);
+    await page.goBack();
+    await expect(menu).toHaveCount(0);
+    await closeMobileTripPanel(page);
+    await openMobileTripPanel(page);
+    await page.goBack();
+    await expect(page.getByTestId('trip-detail-panel')).toBeHidden();
+    await expect(page).toHaveURL(new RegExp(`/trips/${tripId}$`));
+    await page.goBack();
+    await expect(page).toHaveURL(/\/trips$/);
+  });
+
+  test('컴팩트 팝업·날씨 — 탐색 지도 상세는 한 번에 하나만 열리고 고른 장소가 가려지지 않는다', async ({
+    page,
+  }) => {
+    canvasOnly();
+    await page.setViewportSize({ width: 1440, height: 900 });
+    let weatherReads = 0;
+    page.on('request', (request) => {
+      if (/\/features\/[^/]+\/weather/.test(request.url())) weatherReads += 1;
+    });
+    await page.goto('/map');
+    const marker = page.locator(
+      `.maplibregl-marker.explore-map-marker[data-interaction-id="feature:${EXPLORE_FEATURE.feature_id}"]`,
+    );
+    await expect(marker).toBeVisible({ timeout: 20_000 });
+    await marker.click();
+    await page.getByTestId('feature-map-detail-open').click();
+    const sheet = page.getByTestId('feature-detail-modal');
+    await expect(sheet).toHaveAttribute('data-docked', 'true');
+    // 화면을 새로 연 뒤 처음 연 상세다.
+    await page.goBack();
+    await expect(sheet).toHaveCount(0);
+    await page.getByTestId('feature-map-detail-open').click();
+    const box = (await sheet.boundingBox())!;
+    await expect
+      .poll(async () => (await marker.boundingBox())!.x)
+      .toBeGreaterThan(box.x + box.width);
+    const search = (await page.getByTestId('feature-map-overlay-stack').boundingBox())!;
+    expect(search.x).toBeGreaterThanOrEqual(box.x + box.width);
+    // 칩은 지도에 보일 것만 바꾼다. 연 상세와 그 날씨는 남고 다시 읽지 않는다.
+    const weather = sheet.getByTestId('feature-detail-weather');
+    await expect(weather).toBeAttached();
+    const read = weatherReads;
+    await page.getByTestId('map-kind-chip-event').click();
+    await expect(page.getByTestId('map-kind-chip-event')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByTestId('feature-map-popup')).toHaveCount(0);
+    await expect(weather).toBeAttached();
+    await expect(sheet.getByTestId('weather-badge')).toBeVisible();
+    expect(weatherReads).toBe(read);
+    expect(read).toBe(1);
+    await page.getByTestId('map-kind-chip-all').click();
+    // 상세를 연 채 지도의 다른 곳을 고르면 앞의 상세가 닫힌다.
+    await marker.click();
+    await expect(sheet).toHaveCount(0);
+    await expect(page.getByTestId('feature-map-popup')).toBeVisible();
+    await page.goBack();
+    await expect(page.getByTestId('feature-map-popup')).toHaveCount(0);
+    await expect(page).toHaveURL(/\/map$/);
   });
 });
 

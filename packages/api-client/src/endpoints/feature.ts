@@ -28,6 +28,10 @@ export const featureApi = (client: ApiClient) => ({
        * `category_groups=a&category_groups=b`로 보낸다. 옛 단일 `category`는 서버가 422 `PARAMETER_REMOVED`로 막는다.
        */
       categoryGroups?: readonly string[];
+      /** 결과와 묶음 개수에서 뺄 장소 분류(`exclude_category_groups`). */
+      excludeCategoryGroups?: readonly string[];
+      /** 묶음으로 세지 않고 `items`로 하나씩 받을 장소 분류(`unclustered_category_groups`). */
+      unclusteredCategoryGroups?: readonly string[];
       recommendations?: readonly string[];
       clusterUnit?: string;
       limit?: number;
@@ -45,6 +49,9 @@ export const featureApi = (client: ApiClient) => ({
     for (const id of params.recommendations ?? []) qs.append('recommendations', id);
     if (params.categoryGroups)
       for (const g of params.categoryGroups) qs.append('category_groups', g);
+    for (const g of params.excludeCategoryGroups ?? []) qs.append('exclude_category_groups', g);
+    for (const g of params.unclusteredCategoryGroups ?? [])
+      qs.append('unclustered_category_groups', g);
     if (params.clusterUnit) qs.set('cluster_unit', params.clusterUnit);
     if (params.limit) qs.set('limit', String(params.limit));
     return client.request(`/features/in-bounds?${qs.toString()}`, {

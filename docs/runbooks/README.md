@@ -72,7 +72,7 @@ N150 x86_64 Docker runner에서만 실행하며, runner 또는 host browser가 �
 | 12101 | RustFS S3 endpoint                              |
 | 12105 | RustFS console                                  |
 | 5432  | PostgreSQL host/container port                  |
-| 12401 | Prometheus (옵션, observability profile)        |
+| 12806 | Prometheus (옵션, observability profile)        |
 | 12301 | cAdvisor Exporter (옵션, observability profile) |
 | 12205 | Grafana (옵션, observability profile)           |
 

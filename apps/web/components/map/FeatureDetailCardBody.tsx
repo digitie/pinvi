@@ -22,7 +22,10 @@ import type { ReactNode } from 'react';
 import { PlaceHours } from '@/components/map/PlaceHours';
 import { SourceIntroduction } from '@/components/map/SourceIntroduction';
 import { TemporarilyClosedBadge } from '@/components/map/TemporarilyClosedBadge';
-import { TransportPlaceInsights } from '@/components/map/TransportPlaceInsights';
+import { PhoneLink } from '@/components/map/DetailLinks';
+import { PlaceActions } from '@/components/map/PlaceDetailParts';
+import { StationTimetables } from '@/components/map/StationTimetables';
+import { stationLines, TransportPlaceInsights } from '@/components/map/TransportPlaceInsights';
 import { VisitGuide } from '@/components/map/VisitGuide';
 import { WikipediaIntroduction } from '@/components/map/WikipediaIntroduction';
 import {
@@ -228,6 +231,7 @@ function FeatureDetailCardBodyView0Part0({
         </p>
       )}
       <CategoryLine headerCategory={viewModel.headerCategory} card={card} testId={testId} />
+      <CardActions card={card} testId={testId} />
       <RecommendationEvidence card={card} />
       {/* 출처 소개(원본 이미지·소개문·출처/공공누리 표시) — place·축제(event)만, 값이 없으면 블록이 없다. */}
       {introduction && (
@@ -249,7 +253,7 @@ function FeatureDetailCardBodyView0Part0({
           <PlaceSources card={card} category={featureCategory(card)} />
         </>
       )}
-      {/* 공항 운항·주차, 지하철역 시간표(ADR-086), 고속도로 휴게소 방향별 유가·먹거리(Transport — 휴게소 칩, 2026-12-02)
+      {/* 공항 운항·주차(ADR-086), 고속도로 휴게소 방향별 유가·먹거리(Transport — 휴게소 칩, 2026-12-02)
           — 서버 플래그가 false면 칸도 요청도 없다. */}
       <TransportPlaceInsights card={card} testId={testId} />
 
@@ -358,6 +362,29 @@ function FeatureDetailCardBodyView0Part0Part1({
   );
 }
 
+/** 동작 줄 — 역은 방향별 열차 카드가 먼저이고 그 아래 "전체 시간표"를 함께 둔다. */
+function CardActions({ card, testId }: { card: FeatureDetailCard; testId: string }) {
+  const station = stationLines(card);
+  const actions = (timetable: ReactNode) => (
+    <PlaceActions
+      name={card.name}
+      address={card.address_line}
+      coord={card.coord ?? null}
+      phone={card.kind === 'place' && !station ? card.phone : null}
+      extra={timetable}
+    />
+  );
+  if (!station) return actions(null);
+  return (
+    <StationTimetables
+      key={station.initialLineKey}
+      {...station}
+      testId={`${testId}-station`}
+      actions={actions}
+    />
+  );
+}
+
 function PlaceFacts({
   card,
   testId,
@@ -370,7 +397,9 @@ function PlaceFacts({
     <>
       {card.phone && (
         <Row icon={<Phone className="h-4 w-4" />} testId={`${testId}-phone`}>
-          {card.phone}
+          <PhoneLink phone={card.phone} className="focus-ring underline underline-offset-2">
+            {card.phone}
+          </PhoneLink>
         </Row>
       )}
       {(hours || card.business_hours) && (

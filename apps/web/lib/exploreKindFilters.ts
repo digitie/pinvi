@@ -209,18 +209,24 @@ export function recommendationIds(values: readonly unknown[]): Recommendation[] 
 }
 
 export interface ExploreFilterState {
+  /** '전체' — 다른 선택과 함께 켜지지 않는다. 없고 고른 것도 없으면 장소를 조회하지 않는다. */
+  readonly all?: true;
   readonly recommendations?: readonly Recommendation[];
   readonly kinds: ReadonlySet<ExploreKindFilter>;
   readonly groups: ReadonlySet<ExploreCategoryGroup>;
 }
 
+/** 아무것도 고르지 않음. */
 export const EMPTY_EXPLORE_FILTER: ExploreFilterState = { kinds: new Set(), groups: new Set() };
+/** 처음 상태. */
+export const ALL_EXPLORE_FILTER: ExploreFilterState = { ...EMPTY_EXPLORE_FILTER, all: true };
 
 /**
- * in-bounds 쿼리(실효 선택, 칩 순서로 고정). 둘 다 비면 서버 기본(= 전체). `categoryGroups`는 칩 키가 아니라 고른 칩들의
+ * in-bounds 쿼리(실효 선택, 칩 순서로 고정). `empty`면 조회하지 않는다. 아니면서 둘 다 비면 서버 기본(= 전체)이다. `categoryGroups`는 칩 키가 아니라 고른 칩들의
  * 분류 코드를 칩 순서·칩 안 순서로 펼친 것이다(API `category_groups` — '역' 하나가 코드 둘).
  */
 export interface ExploreFilterQuery {
+  readonly empty?: true;
   readonly recommendations?: readonly Recommendation[];
   readonly kinds: readonly ExploreKindFilter[];
   readonly categoryGroups: readonly ExploreCategoryCode[];
@@ -236,9 +242,14 @@ export const MAX_EXPLORE_QUERY_SELECTORS =
   1 +
   EXPLORE_CATEGORY_GROUPS.reduce((total, g) => total + g.categories.length, 0);
 
-/** '전체' — 아무 kind·분류도 고르지 않은 상태. '전체' 칩은 이때만 눌린다. */
+/** 아무것도 고르지 않은 상태('전체'도 아니다) — 장소를 조회하지도 그리지도 않는다. */
 export function isExploreFilterEmpty(state: ExploreFilterState): boolean {
-  return state.kinds.size === 0 && state.groups.size === 0 && !state.recommendations?.length;
+  return (
+    !state.all &&
+    state.kinds.size === 0 &&
+    state.groups.size === 0 &&
+    !state.recommendations?.length
+  );
 }
 
 /** 장소가 켜져 있으면 분류 칩은 "장소에 포함" 상태다(토글할 수 없다, 고른 분류는 눌린 채 남는다). */
@@ -247,10 +258,11 @@ export function isCategoryGroupIncluded(state: ExploreFilterState): boolean {
 }
 
 /**
- * 상태 → 실효 쿼리. 장소가 켜져 있으면 분류는 보내지 않고(장소가 모든 분류를 포함한다), kind 4개가 모두 켜져 있으면 kind를
+ * 상태 → 실효 쿼리. 고른 것이 없으면 `empty`다. 장소가 켜져 있으면 분류는 보내지 않고(장소가 모든 분류를 포함한다), kind 4개가 모두 켜져 있으면 kind를
  * 생략한다(= 서버 기본). 그 경우 장소도 켜져 있으므로 분류도 없다 — 쿼리가 '전체'와 같다.
  */
 export function exploreFilterQuery(state: ExploreFilterState): ExploreFilterQuery {
+  if (isExploreFilterEmpty(state)) return { empty: true, kinds: [], categoryGroups: [] };
   const kinds = EXPLORE_KIND_FILTERS.map((f) => f.kind).filter((kind) => state.kinds.has(kind));
   const categoryGroups = exploreCategoryCodes(isCategoryGroupIncluded(state), ({ codes }) =>
     state.groups.has(codes[0]),
@@ -264,11 +276,12 @@ export function exploreFilterQuery(state: ExploreFilterState): ExploreFilterQuer
 
 /** 쿼리 비교·캐시 키 조각. kind와 분류를 구분해 같은 값이 다른 뜻으로 겹치지 않게 한다. */
 export function exploreFilterQueryKey(query: ExploreFilterQuery): string {
+  if (query.empty) return 'none';
   const sources = query.recommendations?.length ? '|r=' + query.recommendations.join(',') : '';
   return `k=${query.kinds.join(',')}|g=${query.categoryGroups.join(',')}${sources}`;
 }
 
-/** kind 칩 하나를 누름 — K에서 그 kind만 토글한다. G는 그대로다(장소 칩도 마찬가지). */
+/** kind 칩 하나를 누름 — '전체'를 풀고 K에서 그 kind만 토글한다. G는 그대로다(장소 칩도 마찬가지). */
 export function toggleExploreKind(
   state: ExploreFilterState,
   kind: ExploreKindFilter,
@@ -280,7 +293,7 @@ export function toggleExploreKind(
 }
 
 /**
- * 분류 칩 하나를 누름 — 장소가 꺼져 있으면 G에서 토글한다. 장소가 켜져 있으면 **같은 상태 객체**를 돌려준다(죽은 탭 —
+ * 분류 칩 하나를 누름 — 장소가 꺼져 있으면 '전체'를 풀고 G에서 토글한다. 장소가 켜져 있으면 **같은 상태 객체**를 돌려준다(죽은 탭 —
  * 호출자가 보이는 안내를 낸다).
  */
 export function toggleExploreGroup(
@@ -291,7 +304,7 @@ export function toggleExploreGroup(
   const groups = new Set(state.groups);
   if (groups.has(group)) groups.delete(group);
   else groups.add(group);
-  return { ...state, groups };
+  return { kinds: state.kinds, groups, recommendations: state.recommendations };
 }
 
 /** 두 상태가 같은 칩 모양인지. */
@@ -299,6 +312,7 @@ export function sameExploreFilter(a: ExploreFilterState, b: ExploreFilterState):
   const same = <T>(x: ReadonlySet<T>, y: ReadonlySet<T>) =>
     x.size === y.size && [...x].every((v) => y.has(v));
   return (
+    a.all === b.all &&
     same(a.kinds, b.kinds) &&
     same(a.groups, b.groups) &&
     (a.recommendations ?? []).join() === (b.recommendations ?? []).join()
@@ -325,7 +339,7 @@ export function explorePointMatchesQuery(
   point: { featureKind?: string | null; category?: string | null },
   query: ExploreFilterQuery,
 ): boolean {
-  if (query.recommendations?.length) return false;
+  if (query.empty || query.recommendations?.length) return false;
   if (query.kinds.length === 0 && query.categoryGroups.length === 0) return true;
   const kind = point.featureKind ?? null;
   if (kind != null && (query.kinds as readonly string[]).includes(kind)) return true;

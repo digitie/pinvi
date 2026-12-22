@@ -77,11 +77,7 @@ export default function MapScreen() {
   const [camera, setCamera] = useState<MapCamera | null>(null);
   const transport = useMobileTransport(camera);
   const shelters = useShelters(transport.visible, transport.bbox);
-  const places = useExplorePlaces(
-    transport.bbox,
-    transport.zoom,
-    shelters.active || (transport.visible && transport.enabled.size > 0),
-  );
+  const places = useExplorePlaces(transport.bbox, transport.zoom, true);
   const selection = useMapSelection(transport, shelters, places);
   const { selectedTransport } = selection;
 

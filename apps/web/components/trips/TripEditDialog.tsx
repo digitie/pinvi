@@ -39,7 +39,7 @@ export function TripEditDialog({
   onCancelBusy,
 }: TripEditDialogProps) {
   const titleRef = useRef<HTMLInputElement>(null);
-  const [form, setForm] = useState<TripEditForm>({
+  const [initial] = useState<TripEditForm>({
     title: trip.title,
     regionHint: trip.region_hint ?? '',
     startDate: trip.start_date ?? '',
@@ -47,6 +47,10 @@ export function TripEditDialog({
     visibility: trip.visibility,
     status: trip.status,
   });
+  const [form, setForm] = useState(initial);
+  const unsaved = (Object.keys(initial) as (keyof TripEditForm)[]).some(
+    (key) => form[key] !== initial[key],
+  );
 
   const [dateError, setDateError] = useState<TripDateRangeError | null>(null);
   const update = (patch: Partial<TripEditForm>) => {
@@ -59,7 +63,10 @@ export function TripEditDialog({
     const rangeError =
       validateTripDateRange(form.startDate, form.endDate) ??
       (trip.start_date && !form.startDate.trim() && !form.endDate.trim()
-        ? { field: 'startDate' as const, message: '이미 정한 여행 기간은 비울 수 없습니다. 다른 날짜로 바꿔 주세요.' }
+        ? {
+            field: 'startDate' as const,
+            message: '이미 정한 여행 기간은 비울 수 없습니다. 다른 날짜로 바꿔 주세요.',
+          }
         : null);
     if (rangeError) {
       setDateError(rangeError);
@@ -76,13 +83,14 @@ export function TripEditDialog({
       size="sm"
       busy={saving}
       onCancelBusy={onCancelBusy}
+      unsaved={unsaved}
       initialFocusRef={titleRef}
       testId="trip-edit-dialog"
-      footer={
+      footer={(requestClose) => (
         <>
           <Button
             variant="secondary"
-            onClick={onCancelBusy && saving ? onCancelBusy : onClose}
+            onClick={onCancelBusy && saving ? onCancelBusy : requestClose}
             disabled={saving && !onCancelBusy}
           >
             취소
@@ -96,7 +104,7 @@ export function TripEditDialog({
             저장
           </Button>
         </>
-      }
+      )}
     >
       <div className="space-y-2">
         <FormField

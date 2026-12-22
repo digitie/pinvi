@@ -42,6 +42,22 @@ describe('featureApi.inBounds 쿼리', () => {
     expect(params.has('category')).toBe(false);
   });
 
+  it('제외할 분류와 묶지 않을 분류를 따로 보낸다', async () => {
+    const { client, urls } = recordingClient();
+    await ignoreSchema(() =>
+      featureApi(client).inBounds({
+        bbox: '1,2,3,4',
+        zoom: 10,
+        excludeCategoryGroups: ['06030300', '06030200'],
+        unclusteredCategoryGroups: ['06050000'],
+      }),
+    );
+    const params = new URL(urls[0]!).searchParams;
+    expect(params.getAll('exclude_category_groups')).toEqual(['06030300', '06030200']);
+    expect(params.getAll('unclustered_category_groups')).toEqual(['06050000']);
+    expect(params.has('category_groups')).toBe(false);
+  });
+
   it('비어 있으면 둘 다 생략한다(= 서버 기본)', async () => {
     const { client, urls } = recordingClient();
     await ignoreSchema(() =>
