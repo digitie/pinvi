@@ -88,6 +88,7 @@ async def test_lookup_region_outcomes() -> None:
         "sig_cd": "51150",
     }
     assert found.calls[0]["include_region"] is True and found.calls[0]["max_attempts"] == 1
+    assert found.calls[0]["background"] is True  # 화면 조회와 다른 회로
     # 행정구역 밖(바다 등)은 '못 찾음'으로 남겨 다시 묻지 않는다.
     assert await lookup_region(FakeGeo({"candidates": []}), Coord(128.9, 37.8)) == {
         "status": "not_found"
