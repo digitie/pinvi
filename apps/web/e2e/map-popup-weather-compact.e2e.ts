@@ -936,6 +936,8 @@ test.describe('컴팩트 팝업·날씨 — 뒤로 가기', () => {
       await (await openTripMenu(page)).getByTestId('trip-edit').click();
       const form = page.getByTestId('trip-edit-dialog');
       await expect(form).toBeVisible();
+      // 닫히는 중인 메뉴를 다음에 열린 것으로 보지 않게 한다.
+      await expect(page.getByTestId('trip-actions')).toHaveCount(0);
       return form;
     };
     const ask = page.getByTestId('discard-confirm');

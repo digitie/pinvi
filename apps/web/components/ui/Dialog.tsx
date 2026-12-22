@@ -57,9 +57,9 @@ export interface DialogProps {
   initialFocusRef?: RefObject<HTMLElement | null>;
   /** 닫힐 때 포커스를 돌려줄 트리거. 직전 포커스가 disabled/제거됐을 때의 폴백. */
   returnFocusRef?: RefObject<HTMLElement | null>;
-  /** 하단 액션 행(버튼들). */
   /** 저장하지 않은 내용이 있는지. 닫기 버튼·Escape·바깥 누르기·뒤로 가기에서 버릴지 먼저 묻는다. */
   unsaved?: boolean;
+  /** 하단 액션 행(버튼들). */
   footer?: ReactNode;
   children?: ReactNode;
   /** e2e용 testid 접두어. `<testId>-backdrop|-title|-close`가 함께 붙는다. */
