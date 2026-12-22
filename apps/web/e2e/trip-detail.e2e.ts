@@ -954,6 +954,13 @@ test('여행 지도 분류 칩은 지도 feature만 고른 kind로 다시 불러
   await page.getByTestId('map-kind-chip-all').click();
   await expect(feature(placeFeature.feature_id)).toHaveCount(1);
   await expect(feature(eventFeature.feature_id)).toHaveCount(1);
+
+  // 눌린 '전체'를 다시 누르면 지도 장소만 비운다.
+  await page.getByTestId('map-kind-chip-all').click();
+  await expect(page.getByTestId('map-kind-chip-all')).toHaveAttribute('aria-pressed', 'false');
+  await expect(feature(placeFeature.feature_id)).toHaveCount(0);
+  await expect(feature(eventFeature.feature_id)).toHaveCount(0);
+  await expect(tripMarkers).toHaveCount(tripMarkerCount);
 });
 
 // #733: 장소 추가 뒤 목록 행은 POST 응답으로 곧바로 보여야 한다. 그 뒤의 `GET /trips/{id}` 재조회는

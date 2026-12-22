@@ -8,6 +8,8 @@
 - 주유소 계층(`06020000`)은 **실효 kind마다** `exclude=<kind>:06020000`으로 뺀다. 어떤 kind가 `0602`를 쓰는지에
   대한 데이터 가정에 기대지 않는다. kind가 일곱 가지뿐이라 exclude는 최대 7개로 Map 상한(16) 안이다.
   `category_groups=06020000`을 보내도 예외 규칙 없이 빈 결과다 — 주유소는 transport 레이어로만 본다.
+- `exclude_category_groups`는 화면이 지금 보이지 않는 장소 분류(낮은 확대의 역·공항)다. 주유소처럼 `exclude=place:<코드>`로
+  빼므로 묶음 개수에서도 빠진다. `unclustered_category_groups`는 묶음으로 세지 않고 하나씩 받을 분류다(`split_unclustered`).
 - 형식(8자리 숫자)과 개수(kinds + groups 중복 제거 뒤 16 이하)만 여기서 먼저 본다. 카탈로그 존재·깊이 0은 Map이
   422로 판정하고 PinVi가 그 `details`를 그대로 전달한다.
 """
@@ -32,6 +34,9 @@ FUEL_STATION_CATEGORY: Final[str] = PlaceCategoryCode.TRANSPORT_FUEL.value
 CATEGORY_GROUP_KIND: Final[str] = "place"
 #: Map `match`/`exclude` 각각의 상한(중복 제거 뒤). PinVi는 kinds + groups에 같은 상한을 먼저 건다.
 MAX_SELECTORS: Final[int] = 16
+#: 화면이 뺄 수 있는 분류(`exclude_category_groups` + `unclustered_category_groups`) 상한 — Map `exclude` 상한에서 주유소
+#: 제외가 쓰는 자리(kind 일곱)를 뺀 값이다.
+MAX_EXCLUDED_GROUPS: Final[int] = MAX_SELECTORS - 7
 
 _CATEGORY_GROUP_PATTERN = re.compile(r"[0-9]{8}")
 
@@ -61,17 +66,69 @@ def _unique(values: Any) -> tuple[str, ...]:
     return tuple(dict.fromkeys(values))
 
 
-def build_in_bounds_selection(
-    kinds: Sequence[str] | None, category_groups: Sequence[str] | None
-) -> FeatureSelection:
-    """`kinds`·`category_groups` → (`match`, `exclude`). 형식·개수 위반은 `FeatureSelectionError`."""
-    groups = _unique(category_groups or ())
+def _category_groups(parameter: str, values: Sequence[str] | None) -> tuple[str, ...]:
+    """중복을 없앤 분류 코드. 8자리 숫자가 아니면 `FeatureSelectionError`."""
+    groups = _unique(values or ())
     invalid = [group for group in groups if not _CATEGORY_GROUP_PATTERN.fullmatch(group)]
     if invalid:
         raise FeatureSelectionError(
-            "category_groups는 8자리 분류 코드입니다.",
-            {"parameter": "category_groups", "invalid_values": invalid},
+            f"{parameter}는 8자리 분류 코드입니다.",
+            {"parameter": parameter, "invalid_values": invalid},
         )
+    return groups
+
+
+def unclustered_groups(
+    unclustered_category_groups: Sequence[str] | None,
+    exclude_category_groups: Sequence[str] | None,
+) -> tuple[str, ...]:
+    """하나씩 받을 분류. 형식과 제외 분류를 합친 개수를 검사한다."""
+    groups = _category_groups("unclustered_category_groups", unclustered_category_groups)
+    received = len(_unique((*groups, *(exclude_category_groups or ()))))
+    if received > MAX_EXCLUDED_GROUPS:
+        raise FeatureSelectionError(
+            "exclude_category_groups와 unclustered_category_groups는 합쳐 "
+            f"{MAX_EXCLUDED_GROUPS}개까지 보낼 수 있습니다.",
+            {"max_items": MAX_EXCLUDED_GROUPS, "received": received},
+        )
+    return groups
+
+
+def split_unclustered(
+    selection: FeatureSelection, groups: Sequence[str]
+) -> tuple[FeatureSelection | None, FeatureSelection | None]:
+    """묶음 응답에서 `groups`를 떼어 (묶어도 되는 선택, 하나씩 받을 선택)으로 나눈다.
+
+    고른 분류만 뗀다 — 장소 전체를 골랐거나 같은 코드를 골랐을 때다. 남는 것이 없는 쪽은 `None`이다.
+    """
+    single = tuple(
+        selector
+        for selector in (f"{CATEGORY_GROUP_KIND}:{group}" for group in groups)
+        if (CATEGORY_GROUP_KIND in selection.match or selector in selection.match)
+        and selector not in selection.exclude
+    )
+    if not single:
+        return selection, None
+    rest = tuple(selector for selector in selection.match if selector not in single)
+    clustered = (
+        FeatureSelection(match=rest, exclude=_unique((*selection.exclude, *single)))
+        if rest
+        else None
+    )
+    place_exclude = tuple(
+        selector for selector in selection.exclude if selector.startswith(f"{CATEGORY_GROUP_KIND}:")
+    )
+    return clustered, FeatureSelection(match=single, exclude=place_exclude)
+
+
+def build_in_bounds_selection(
+    kinds: Sequence[str] | None,
+    category_groups: Sequence[str] | None,
+    exclude_category_groups: Sequence[str] | None = None,
+) -> FeatureSelection:
+    """`kinds`·`category_groups` → (`match`, `exclude`). 형식·개수 위반은 `FeatureSelectionError`."""
+    groups = _category_groups("category_groups", category_groups)
+    excluded = _category_groups("exclude_category_groups", exclude_category_groups)
     unique_kinds = _unique(kinds or ())
     received = len(unique_kinds) + len(groups)
     if received > MAX_SELECTORS:
@@ -85,4 +142,6 @@ def build_in_bounds_selection(
         match = unique_kinds + tuple(f"{CATEGORY_GROUP_KIND}:{group}" for group in groups)
     selection = FeatureSelection(match=match, exclude=())
     exclude = tuple(f"{kind}:{FUEL_STATION_CATEGORY}" for kind in selection.effective_kinds)
+    if CATEGORY_GROUP_KIND in selection.effective_kinds:
+        exclude = _unique((*exclude, *(f"{CATEGORY_GROUP_KIND}:{group}" for group in excluded)))
     return FeatureSelection(match=match, exclude=exclude)

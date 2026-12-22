@@ -25,8 +25,22 @@ async function mockMapReads(page: Page) {
   );
   await page.route(/\/transport\/markers-in-bounds\?/, (route) =>
     route.fulfill({
-      status: 503,
-      json: { error: { code: 'upstream_unavailable', message: '잠시 후 다시' } },
+      json: {
+        data: {
+          bbox: { lng_min: 126.9, lat_min: 37.4, lng_max: 127.1, lat_max: 37.6 },
+          zoom: 12,
+          layers: [
+            {
+              layer: 'fuel_station',
+              status: 'unavailable',
+              reason: 'NOT_LOADED',
+              freshness: null,
+              truncated: false,
+              items: [],
+            },
+          ],
+        },
+      },
     }),
   );
   await page.route(/.*\/features\/in-bounds(\?.*)?$/, async (route, request) => {
@@ -90,9 +104,9 @@ test('교통 정보가 켜져 있으면 레이어 토글이 보이고 적재 전
   await fuel.click();
   await expect(fuel).toHaveAttribute('aria-pressed', 'true');
   await expect(page.getByTestId('map-layer-status')).toBeVisible();
-  // 상태 응답에서 주유소는 NOT_LOADED — 켜면 "일시적으로 불러올 수 없음"이다.
+  // 상태 응답에서 주유소는 NOT_LOADED — 켜면 준비 중이라고 알린다.
   await expect(page.getByTestId('transport-layer-state-fuel_station')).toContainText(
-    '일시적으로 불러올 수 없음',
+    '정보를 준비하고 있어요. 잠시 후 다시 시도해 주세요.',
   );
 });
 

@@ -14,6 +14,7 @@ import {
   fuelMarkerPriceSpeech,
   fuelStationPriceRows,
   requestableTransportLayers,
+  transportFailureReason,
   TRANSPORT_LAYER_META,
   TRANSPORT_NEAR_MAX_POINTS,
   resolveMarkerStyle,
@@ -22,7 +23,7 @@ import {
   transportNearPointsKey,
   withUnavailableTransportLayers,
 } from '@pinvi/domain';
-import type { FuelBrand } from '@pinvi/domain';
+import type { FuelBrand, TransportLayerOutcome } from '@pinvi/domain';
 import type { MapLibreMap } from '@/components/map/vworldPrimitives';
 import { apiClient } from '@/lib/api';
 import { isAbortError } from '@/lib/abort';
@@ -59,7 +60,7 @@ export type TransportDetailTarget = {
 };
 
 type Fetched = {
-  results: TransportLayerResult[];
+  results: TransportLayerOutcome[];
   /** 응답을 받은 시각 — 신선도는 Transport `age_seconds` + 이후 경과로 센다(ADR-076). */
   receivedAt: number;
 };
@@ -74,7 +75,7 @@ function fuelMarkerExtras(item: Extract<TransportItem, { layer: 'fuel_station' }
   };
 }
 
-function toPoints(results: readonly TransportLayerResult[]): TransportMapPoint[] {
+function toPoints(results: readonly TransportLayerOutcome[]): TransportMapPoint[] {
   return results.flatMap((result) =>
     result.status !== 'ok'
       ? []
@@ -239,8 +240,11 @@ export function useTransportLayers({
       } catch (err) {
         if (isAbortError(err) || requestId !== latestRef.current) return;
         // 요청 자체가 실패했다(응답 해석 실패 포함) — 요청한 레이어를 "불러올 수 없음"으로 보인다.
-        // 다음 지도 이동이 곧 재시도다.
-        setFetched({ results: withUnavailableTransportLayers([], layers), receivedAt: Date.now() });
+        // 지도를 옮기거나 "다시 시도"를 누르면 다시 조회한다.
+        setFetched({
+          results: withUnavailableTransportLayers([], layers, transportFailureReason(err)),
+          receivedAt: Date.now(),
+        });
       }
     },
     [],
@@ -304,6 +308,17 @@ export function useTransportLayers({
     [fetchNow],
   );
 
+  /** 불러오지 못한 레이어를 다시 조회한다. 그동안 상태 줄은 "불러오는 중"이다. */
+  const retry = useCallback(() => {
+    if (debounceRef.current) clearTimeout(debounceRef.current);
+    cacheRef.current.clear();
+    setFetched(
+      (prev) =>
+        prev && { ...prev, results: prev.results.filter((result) => result.status === 'ok') },
+    );
+    void fetchNow(mapRef.current, enabledRef.current);
+  }, [fetchNow]);
+
   useEffect(() => {
     return () => {
       if (debounceRef.current) clearTimeout(debounceRef.current);
@@ -320,7 +335,7 @@ export function useTransportLayers({
   }, [visible, nearKey, fetchNow]);
 
   const results = useMemo(() => {
-    if (!fetched) return [] as TransportLayerResult[];
+    if (!fetched) return [] as TransportLayerOutcome[];
     // 꺼 둔 레이어의 지난 결과는 감춘다(토글 직후 응답 전 깜빡임 방지).
     return fetched.results.filter((result) => enabled.has(result.layer));
   }, [fetched, enabled]);
@@ -344,6 +359,7 @@ export function useTransportLayers({
     points,
     selectedId,
     toggle,
+    retry,
     onViewportChange,
     detail,
     openDetail: setDetail,

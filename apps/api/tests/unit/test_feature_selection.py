@@ -10,9 +10,13 @@ import pytest
 
 from app.services.feature_selection import (
     DEFAULT_IN_BOUNDS_KINDS,
+    MAX_EXCLUDED_GROUPS,
     MAX_SELECTORS,
+    FeatureSelection,
     FeatureSelectionError,
     build_in_bounds_selection,
+    split_unclustered,
+    unclustered_groups,
 )
 
 FUEL = "06020000"
@@ -166,3 +170,77 @@ def test_recommendation_category_matches_map_subtree(
     from app.services.map_recommendations import _matches
 
     assert _matches(category, build_in_bounds_selection([], [group])) is expected
+
+
+STATIONS = ["06030300", "06030200"]
+AIRPORT = "06050000"
+
+
+def test_hidden_groups_join_the_place_exclude_only() -> None:
+    """낮은 확대의 '전체' — 역은 주유소처럼 Map 술어에서 빠져 묶음 개수에도 없다."""
+    selection = build_in_bounds_selection(None, None, STATIONS)
+    assert selection.match == DEFAULT_IN_BOUNDS_KINDS
+    assert selection.exclude == (
+        *(f"{kind}:{FUEL}" for kind in DEFAULT_IN_BOUNDS_KINDS),
+        "place:06030300",
+        "place:06030200",
+    )
+    # 장소가 없는 선택에는 장소 분류 제외를 보내지 않는다.
+    assert build_in_bounds_selection(["event"], None, STATIONS).exclude == (f"event:{FUEL}",)
+
+
+def test_unclustered_groups_leave_the_cluster_query() -> None:
+    selection = build_in_bounds_selection(None, None, STATIONS)
+    clustered, single = split_unclustered(selection, [AIRPORT])
+    assert clustered == FeatureSelection(
+        match=selection.match, exclude=(*selection.exclude, f"place:{AIRPORT}")
+    )
+    assert single is not None
+    assert single.match == (f"place:{AIRPORT}",)
+    assert single.exclude == (f"place:{FUEL}", "place:06030300", "place:06030200")
+
+
+def test_unclustered_split_follows_what_was_selected() -> None:
+    # 고르지 않은 분류는 더하지 않는다.
+    food = build_in_bounds_selection(None, ["02010000"])
+    assert split_unclustered(food, [AIRPORT]) == (food, None)
+    # 공항만 골랐으면 묶을 것이 없다.
+    clustered, single = split_unclustered(build_in_bounds_selection(None, [AIRPORT]), [AIRPORT])
+    assert clustered is None
+    assert single is not None and single.match == (f"place:{AIRPORT}",)
+    # 숨긴 분류는 하나씩도 받지 않는다.
+    hidden = build_in_bounds_selection(None, None, [AIRPORT])
+    assert split_unclustered(hidden, [AIRPORT]) == (hidden, None)
+
+
+def test_hidden_and_unclustered_groups_are_validated() -> None:
+    with pytest.raises(FeatureSelectionError) as raised:
+        build_in_bounds_selection(None, None, ["0605"])
+    assert raised.value.details == {
+        "parameter": "exclude_category_groups",
+        "invalid_values": ["0605"],
+    }
+    with pytest.raises(FeatureSelectionError) as raised:
+        unclustered_groups(["x"], None)
+    assert raised.value.details["parameter"] == "unclustered_category_groups"
+
+    kinds = ["place", "event", "notice", "price", "weather", "route", "area"]
+    groups = [f"0{i}000000" for i in range(1, 10)]
+    assert len(groups) == MAX_EXCLUDED_GROUPS
+    assert unclustered_groups(groups[:4], groups[4:]) == tuple(groups[:4])
+    # 상한을 꽉 채워도 Map `exclude` 상한 안이다.
+    assert len(build_in_bounds_selection(kinds, None, groups).exclude) <= MAX_SELECTORS
+    with pytest.raises(FeatureSelectionError) as raised:
+        unclustered_groups(["01010000"], groups)
+    assert raised.value.details == {
+        "max_items": MAX_EXCLUDED_GROUPS,
+        "received": MAX_EXCLUDED_GROUPS + 1,
+    }
+
+
+def test_official_recommendations_respect_hidden_groups() -> None:
+    from app.services.map_recommendations import _matches
+
+    selection = build_in_bounds_selection(["place"], None, [AIRPORT])
+    assert _matches("01070100", selection)
+    assert not _matches("06050100", selection)

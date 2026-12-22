@@ -61,6 +61,7 @@ function makeState(over: Partial<TransportLayersState>): TransportLayersState {
     points: [],
     selectedId: null,
     toggle: vi.fn(),
+    retry: vi.fn(),
     onViewportChange: vi.fn(),
     detail: null,
     openDetail: vi.fn(),
@@ -166,9 +167,9 @@ describe('TransportLayerControls', () => {
     const line = screen.getByTestId('transport-layer-state-highway_incident');
     expect(line).toHaveTextContent('불러오는 중');
     expect(line).toHaveAttribute('data-status', 'loading');
-    // 두 줄 높이 고정 — 결과 문구 길이로 줄 수가 바뀌지 않게, 그러나 경고 문구는 자르지 않게.
-    expect(line.className).toContain('line-clamp-2');
-    expect(line.className).toContain('min-h-[2lh]');
+    // "다시 시도" 버튼 높이 고정 — 결과 문구 길이로 줄 수가 바뀌지 않게, 그러나 경고 문구는 자르지 않게.
+    expect(line.firstElementChild).toHaveClass('line-clamp-2');
+    expect(line).toHaveClass('min-h-11');
   });
 
   it('지도가 없으면(fallback) "불러오는 중"을 띄우지 않는다', () => {
@@ -186,6 +187,7 @@ describe('TransportLayerControls', () => {
   });
 
   it('줌 안내·강등·신선도·잘림을 레이어별로 보인다', () => {
+    const retryLayers = vi.fn();
     const results: TransportLayerResult[] = [
       { layer: 'highway_incident', status: 'ok', truncated: true, freshness: FRESHNESS, items: [] },
     ];
@@ -222,13 +224,19 @@ describe('TransportLayerControls', () => {
               items: [],
             },
           ],
+          retry: retryLayers,
         })}
         onOpenDetail={vi.fn()}
       />,
     );
     const fuel = screen.getByTestId('transport-layer-state-fuel_station');
-    expect(fuel).toHaveTextContent('일시적으로 불러올 수 없음');
+    expect(fuel).toHaveTextContent('정보를 준비하고 있어요. 잠시 후 다시 시도해 주세요.');
     expect(fuel).toHaveAttribute('data-reason', 'NOT_LOADED');
+    // 결과에 따라 높이가 바뀌지 않는다.
+    expect(fuel).toHaveClass('min-h-11');
+    const retry = screen.getByRole('button', { name: '주유소 다시 시도' });
+    fireEvent.click(retry);
+    expect(retryLayers).toHaveBeenCalledTimes(1);
   });
 
   it('돌발 목록은 최근 순이고 누르면 상세를 연다', () => {

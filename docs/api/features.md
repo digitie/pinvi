@@ -99,6 +99,11 @@ Cookie: pinvi_access=...
   서버는 칩을 모른다 — 웹 칩 하나가 코드 여럿일 수 있다('역' 칩 = `06030300` 기차역 + `06030200` 지하철역, 부모
   `06030000`은 버스 정류장·택시 승강장까지 포함해 쓰지 않는다. '공항' = `06050000`. '휴게소' = 고속도로 휴게소 `06040100`
   — Map이 적재하는 `06040101`이 그 하위, 2026-12-02).
+- `exclude_category_groups`: 결과에서 뺄 장소 분류 반복 파라미터(8자리 코드, 하위 분류 전체). 고른 것보다 우선하고
+  묶음 개수에도 들지 않는다. 웹은 낮은 확대에서 역·공항을 뺄 때 쓴다.
+- `unclustered_category_groups`: 묶음에 넣지 않고 하나씩 받을 장소 분류 반복 파라미터. 묶음으로 답할 때만 효과가 있다 — 그 분류를 묶음에서
+  빼고 개별 항목으로 한 번 더 조회해 `items`에 합친다. 웹은 공항에 쓴다. 두 파라미터는 중복 제거 뒤 합쳐 9개 이하다(넘으면 422
+  `details={"max_items":9,"received":n}`).
 - 의미: `kinds`와 `category_groups`가 둘 다 비면 기본 3 kind(`place·event·notice`). 아니면 `kinds ∪ (place 중 각 그룹)`.
   `price`는 2026-12-02에 기본에서 뺐다 — Map migration 419가 PG 유가 price feature를 모두 퇴역시켰다(휴게소 유가는 휴게소 장소
   상세, `docs/api/transport.md`). `kinds=price`를 직접 보내면 그대로 전달한다(빈 결과).
@@ -148,7 +153,7 @@ Cookie: pinvi_access=...
 
 kor-travel-map 호출: `GET /v1/features/in-bounds` (평면 `lon`/`lat`, `cluster_key`, `max_items`) — 필터는 선택자
 `match`(OR)·`exclude`(제외 우선)로만 보낸다(옛 `kind`·`category`는 보내지 않는다). `match = kinds + ["place:" + g]`(둘 다
-비면 기본 4 kind), `exclude = [<실효 kind>:06020000 …]`.
+비면 기본 4 kind), `exclude = [<실효 kind>:06020000 …] + ["place:" + 제외 분류 …]`.
 
 **주유소 제외(2026-12-01, Map ADR-134)**: 주유소 계층(`06020000` = Map `TRANSPORT_FUEL` 하위 전체)은 **실효 kind마다** Map
 `exclude`로 Map 술어 안에서 뺀다 — 그래서 묶음(`clusters[]`) 개수와 `items`가 같은 술어에서 나온다(예전에는 PinVi가 응답에서

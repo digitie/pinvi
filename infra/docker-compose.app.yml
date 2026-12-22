@@ -586,7 +586,7 @@ services:
       - --web.console.templates=/usr/share/prometheus/consoles
       - --web.enable-lifecycle
     ports:
-      - "127.0.0.1:${PINVI_PROMETHEUS_PORT:-12401}:9090"
+      - "127.0.0.1:${PINVI_PROMETHEUS_PORT:-12102}:9090"
     volumes:
       - ./prometheus/prometheus.app.yml:/etc/prometheus/prometheus.yml:ro
       - app-prometheus:/prometheus

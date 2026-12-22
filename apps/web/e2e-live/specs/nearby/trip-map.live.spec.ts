@@ -39,7 +39,7 @@ import {
   PANEL_LABELS,
   REMOVED_LAYERS,
   TransportRecorder,
-  UNAVAILABLE_TEXT,
+  UNAVAILABLE_RE,
   ZOOM_IN_TEXT,
   boxesOverlap,
   chip,
@@ -213,7 +213,7 @@ test.describe('NEAR trip map — four-place trip', () => {
       // 반경 모드에는 줌 안내가 없다.
       await expect(line).not.toContainText(ZOOM_IN_TEXT);
     } else {
-      await expect(line).toContainText(UNAVAILABLE_TEXT);
+      await expect(line).toContainText(UNAVAILABLE_RE);
     }
     // 뷰포트 조회는 하지 않는다.
     expect(rec.markers(), 'no markers-in-bounds on the trip map').toHaveLength(0);
@@ -238,7 +238,7 @@ test.describe('NEAR trip map — four-place trip', () => {
       const line = stateLine(page, layer);
       await expect(line).not.toContainText(LOADING_TEXT, { timeout: 30_000 });
       if (result.status !== 'ok') {
-        await expect(line).toContainText(UNAVAILABLE_TEXT);
+        await expect(line).toContainText(UNAVAILABLE_RE);
         continue;
       }
       await expect(line).toContainText(`여행 장소 ${radius / 1000}km 이내`);
@@ -283,7 +283,7 @@ test.describe('NEAR trip map — four-place trip', () => {
       expect(result, `${layer} answered`).toBeDefined();
       expect(result!.status, `${layer} is ok (reason=${result!.reason ?? '-'})`).toBe('ok');
       await expect(stateLine(page, layer)).toContainText(`여행 장소 ${NEAR_RADIUS_M[layer] / 1000}km 이내`, { timeout: 30_000 });
-      await expect(stateLine(page, layer)).not.toContainText(UNAVAILABLE_TEXT);
+      await expect(stateLine(page, layer)).not.toContainText(UNAVAILABLE_RE);
     }
     await shot(page, 'NEAR-044', 'trip-radius-both-layers-ok');
   });

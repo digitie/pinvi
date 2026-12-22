@@ -1,3 +1,10 @@
+/**
+ * 역·공항을 지도에 보이기 시작하는 확대. 이보다 낮으면 조회하지 않고(묶음 개수에서도 뺀다), 이상이면 묶지 않고 하나씩
+ * 그린다. 기준을 바꿀 때는 이 두 값만 고친다.
+ */
+export const STATION_MIN_ZOOM = 13;
+export const AIRPORT_MIN_ZOOM = 9;
+
 /** 탐색 지도에 표시하는 순서가 두 플랫폼의 category_groups 요청 순서다. */
 export const EXPLORE_CATEGORIES = [
   { label: '관광지', codes: ['01000000'] },
@@ -5,18 +12,87 @@ export const EXPLORE_CATEGORIES = [
   { label: '카페', codes: ['02020000'] },
   { label: '숙박', codes: ['03000000'] },
   // 버스·택시를 포함하는 상위 정류장 코드는 쓰지 않는다.
-  { label: '역', codes: ['06030300', '06030200'] },
-  { label: '공항', codes: ['06050000'] },
+  { label: '역', codes: ['06030300', '06030200'], minZoom: STATION_MIN_ZOOM },
+  { label: '공항', codes: ['06050000'], minZoom: AIRPORT_MIN_ZOOM },
   { label: '휴게소', codes: ['06040100'] },
 ] as const;
 
 type ExploreCategory = (typeof EXPLORE_CATEGORIES)[number];
+type ExploreCategoryCode = ExploreCategory['codes'][number];
 
 /** 웹은 대표 코드, 모바일은 라벨로 선택을 보관한다. 장소 전체를 켜도 선택은 유지한다. */
 export function exploreCategoryCodes(
   includesPlaces: boolean,
   selected: (group: ExploreCategory) => boolean,
-): ExploreCategory['codes'][number][] {
+): ExploreCategoryCode[] {
   if (includesPlaces) return [];
   return EXPLORE_CATEGORIES.filter(selected).flatMap(({ codes }) => [...codes]);
+}
+
+const ZOOM_GATED = EXPLORE_CATEGORIES.flatMap((category) =>
+  'minZoom' in category ? [category] : [],
+);
+
+/** 분류 코드가 그 묶음(8자리 코드의 하위 전체)에 드는가. */
+function inCategoryGroup(category: string | null | undefined, group: string): boolean {
+  return category != null && category.startsWith(group.replace(/(?:00)+$/, ''));
+}
+
+/** 묶지 않고 하나씩 그리는 장소(역·공항)인가. */
+export function isUnclusteredCategory(category: string | null | undefined): boolean {
+  return ZOOM_GATED.some(({ codes }) => codes.some((code) => inCategoryGroup(category, code)));
+}
+
+const REST_AREA_CODE = '06040100';
+
+/** 고속도로 휴게소인가. */
+export function isRestAreaCategory(category: string | null | undefined): boolean {
+  return inCategoryGroup(category, REST_AREA_CODE);
+}
+
+export interface ExploreZoomSelection {
+  categoryGroups: string[];
+  /** 지금 확대에서 숨기는 분류 — 장소 전체를 조회할 때 결과와 묶음 개수에서 뺀다. */
+  excludeCategoryGroups: string[];
+  /** 서버가 묶음으로 세지 않고 하나씩 줄 분류. */
+  unclusteredCategoryGroups: string[];
+  /** 서버 묶음에 휴게소만 들어 있는가. 묶음 응답에는 종류가 없어 요청으로 판단한다. */
+  restAreaClusters: boolean;
+}
+
+/** 고른 kind·분류를 지금 확대의 조회 조건으로 바꾼다. 고른 분류가 모두 숨는 확대이면 조회할 것이 없어 `null`이다. */
+export function exploreSelectionAtZoom(
+  selection: { kinds: readonly string[]; categoryGroups: readonly string[] },
+  zoom: number,
+): ExploreZoomSelection | null {
+  const { kinds } = selection;
+  const hidden: readonly string[] = ZOOM_GATED.filter(({ minZoom }) => zoom < minZoom).flatMap(
+    ({ codes }) => [...codes],
+  );
+  const categoryGroups = selection.categoryGroups.filter((code) => !hidden.includes(code));
+  // 둘 다 비면 서버는 전체로 읽는다 — 숨긴 분류만 골랐다면 보내지 않는다.
+  if (selection.categoryGroups.length > 0 && kinds.length + categoryGroups.length === 0)
+    return null;
+  const includesPlaces =
+    kinds.includes('place') || (kinds.length === 0 && categoryGroups.length === 0);
+  const unclusteredCategoryGroups = ZOOM_GATED.filter(({ minZoom }) => zoom >= minZoom)
+    .flatMap(({ codes }): string[] => [...codes])
+    .filter((code) => includesPlaces || categoryGroups.includes(code));
+  const clustered = categoryGroups.filter((code) => !unclusteredCategoryGroups.includes(code));
+  return {
+    categoryGroups,
+    excludeCategoryGroups: includesPlaces ? [...hidden] : [],
+    unclusteredCategoryGroups,
+    restAreaClusters:
+      kinds.length === 0 && clustered.length > 0 && clustered.every(isRestAreaCategory),
+  };
+}
+
+/** 역·공항을 골랐지만 지금 확대에서 보이지 않을 때의 안내. 보이거나 고르지 않았으면 `null`이다. */
+export function exploreZoomInText(categoryGroups: readonly string[], zoom: number): string | null {
+  const labels = ZOOM_GATED.filter(
+    ({ codes, minZoom }) => zoom < minZoom && codes.some((code) => categoryGroups.includes(code)),
+  ).map(({ label }) => label);
+  // '역'과 '공항' 모두 받침이 있어 조사는 늘 '이'다.
+  return labels.length > 0 ? `지도를 확대하면 ${labels.join('·')}이 보입니다` : null;
 }

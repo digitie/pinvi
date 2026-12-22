@@ -60,7 +60,9 @@ export const TREND_RE = /\/transport\/fuel-stations\/opinet\/[^/]+\/price-histor
 export const FEATURES_IN_BOUNDS_RE = /\/features\/in-bounds\?/;
 /** transportFreshnessLabel(): "방금 갱신" | "n분 전 갱신" | "n시간 전 갱신" | "n일 전 갱신". */
 export const FRESHNESS_RE = /(방금 갱신|\d+(분|시간|일) 전 갱신)/;
-export const UNAVAILABLE_TEXT = '일시적으로 불러올 수 없음';
+/** 불러오지 못한 레이어의 문구 — `transportLayerStatusText`(packages/domain/src/transport.ts)가 이유마다 다르게 낸다. */
+export const UNAVAILABLE_RE =
+  /준비하고 있어요|응답하지 않아요|읽지 못했어요|연결하지 못했어요|처리하지 못했어요|인터넷 연결을 확인|요청이 많아요|제공하지 않아요|불러오지 못했어요/;
 export const ZOOM_IN_TEXT = '확대하면 보여요';
 export const LOADING_TEXT = '불러오는 중';
 export const TRUNCATED_TEXT = '일부만 표시 — 확대하세요';
@@ -503,7 +505,7 @@ export async function expectLayerLineShape(page: Page, layer: Layer): Promise<vo
   // 켠 직후에는 "불러오는 중"이 줄을 미리 차지한다(#712) — 결과 문구로 바뀔 때까지 기다린다.
   await expect(line).not.toContainText(LOADING_TEXT, { timeout: 30_000 });
   const text = (await line.textContent()) ?? '';
-  const ok = /\d+곳/.test(text) || text.includes(UNAVAILABLE_TEXT) || text.includes(ZOOM_IN_TEXT);
+  const ok = /\d+곳/.test(text) || UNAVAILABLE_RE.test(text) || text.includes(ZOOM_IN_TEXT);
   expect(ok, `state line for ${layer} has a known shape: "${text}"`).toBe(true);
   if (/\d+곳/.test(text)) {
     expect(text).toContain(LAYER_LABEL[layer]);
