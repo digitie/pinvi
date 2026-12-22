@@ -240,6 +240,22 @@ export function fitBoundsClear(
   });
 }
 
+/** 고른 곳이 왼쪽 상세나 아래 상세에 가렸으면 보이는 지도의 가운데로 옮긴다. 이미 보이면 그대로 둔다. */
+export function revealFromDetail(
+  map: Pick<FitBoundsMap, 'easeTo' | 'project'> & { getContainer(): HTMLElement },
+  lngLat: [number, number],
+) {
+  const container = map.getContainer();
+  const surface = container.getBoundingClientRect();
+  const left = fitLeftInset(container);
+  const bottom = fitBottomRect(container);
+  // 데스크톱의 아래 표시는 작은 칩이라 지도를 가리지 않는다.
+  const covered = left > 0 || !bottom ? 0 : Math.max(0, surface.bottom - bottom.top);
+  const point = map.project(lngLat);
+  if (point.x >= left + MARKER_EDGE && point.y <= surface.height - covered - MARKER_EDGE) return;
+  map.easeTo({ center: lngLat, offset: [left / 2, -covered / 2] });
+}
+
 /** 가려지지 않은 영역의 가운데로 옮길 카메라 `offset`. 가려진 곳이 없으면 넣지 않는다. */
 export function insetOffset(container: Element): { offset?: [number, number] } {
   const inset = fitLeftInset(container);

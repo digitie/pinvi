@@ -29,16 +29,19 @@ function scrollBehavior(): ScrollBehavior {
   return window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth';
 }
 
-/** 머리글의 날씨 버튼이 부르는 이동 — 같은 상세 안에 펼쳐 둔 날씨로 옮기고 초점도 준다. */
-export function revealSection(ref: RefObject<HTMLElement | null>) {
+/**
+ * 머리글의 날씨 버튼이 부르는 이동 — 같은 상세 안에 펼쳐 둔 날씨로 옮기고 초점도 준다. 스크롤할 것이 없으면 `false`.
+ */
+export function revealSection(ref: RefObject<HTMLElement | null>): boolean {
   const section = ref.current;
-  if (!section) return;
+  if (!section) return false;
   section.focus({ preventScroll: true });
   const scroller = scrollerOf(section);
   scroller?.scrollBy?.({
     top: section.getBoundingClientRect().top - scroller.getBoundingClientRect().top,
     behavior: scrollBehavior(),
   });
+  return scroller != null && scroller.scrollHeight - scroller.clientHeight > 1;
 }
 
 /** 날씨 닫기 — 상세는 그대로 두고 맨 위 요약으로 돌아가며, 초점은 날씨로 보낸 버튼에 돌려준다. */

@@ -8,6 +8,10 @@ import { useEffect, useState } from 'react';
  * UA 정규식은 태블릿/데스크톱 터치 기기를 오분류하고 SSR과 클라이언트 판정이 갈라져 제거했다.
  */
 const MOBILE_LAYOUT_QUERY = '(max-width: 1023px), (pointer: coarse) and (hover: none)';
+/** 위 조건의 반대. 상세 틀이 데스크톱 패널로 붙는 조건으로 쓴다. */
+export const DESKTOP_LAYOUT_QUERY = ['(hover: hover)', '(pointer: fine)', '(pointer: none)']
+  .map((input) => `(min-width: 1023.02px) and ${input}`)
+  .join(', ');
 
 export function useMobileWebLayout() {
   // SSR/최초 페인트는 데스크톱 레이아웃(false)에서 시작해 hydration 직후 보정한다.

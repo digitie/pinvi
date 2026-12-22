@@ -15,6 +15,7 @@
 @import '@kor-travel/ui/map-presentation.css';
 @import '@kor-travel/ui/ops-log-console.css';
 @import '@kor-travel/ui/ops-call-explorer.css';
+@import '@kor-travel/ui/detail-sheet.css';
 @source '../node_modules/@kor-travel/ui/dist';
 @source '../../../node_modules/@kor-travel/ui/dist';
 

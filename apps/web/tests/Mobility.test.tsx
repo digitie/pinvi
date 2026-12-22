@@ -1,4 +1,4 @@
-import { MobilitySearch, MobilitySheet } from '../components/map/MobilitySearch';
+import { MobilitySearch, MobilityPanel } from '../components/map/MobilitySearch';
 import { Profiler } from 'react';
 import { fireEvent, act, renderHook, waitFor, render, screen } from '@testing-library/react';
 import { afterEach, it, expect, vi } from 'vitest';
@@ -262,7 +262,7 @@ it('한 시트에서 충전소 상세와 결과를 오가며 입력·초점·쪽
 it('졸음쉼터의 지도 이동과 닫기를 주유소 상세와 같은 영역에 제공한다', () => {
   const close = vi.fn();
   render(
-    <MobilitySheet
+    <MobilityPanel
       item={{
         id: 'shelters:1',
         name: '솔빛',

@@ -76,6 +76,7 @@ import { MARKER_Z_BASE, markerZIndex } from '@/lib/markerStacking';
 import { usePlaceWeather } from '@/components/map/PlaceWeatherGlyph';
 import { viewportSearchBias } from '@/lib/searchBias';
 import { useMobileWebLayout } from '@/lib/useMobileWebLayout';
+import { useRevealFromDetail } from '@/lib/useRevealFromDetail';
 import { useTransportLayers, type TransportDetailTarget } from '@/lib/useTransportLayers';
 import {
   dedupeTransportNearPoints,
@@ -285,7 +286,7 @@ function useTripMapViewModel({
     mobilePanelOpen,
     hiddenFeatureIds,
   });
-  // F5: feature 상세 풀스크린 모달(weather 제외).
+  // 지도 장소의 상세(weather 제외).
   const [detailFeatureId, setDetailFeatureId] = useState<string | null>(null);
   const mobileLayout = useMobileWebLayout();
   const getMap = useCallback(() => mapRef.current, []);
@@ -300,6 +301,21 @@ function useTripMapViewModel({
     nearPoints: transportNearPoints,
   });
   const transportVisible = transport.visible;
+  // 상세는 지도를 막지 않으므로 연 채로 다른 것을 고를 수 있다. 여행 장소를 고르거나 모바일 일정을 열면 다른 상세를 닫는다.
+  const [detailPoiId, setDetailPoiId] = useState(selectedPoiId);
+  const poiPicked = detailPoiId !== selectedPoiId && selectedPoiId != null;
+  if (detailPoiId !== selectedPoiId) setDetailPoiId(selectedPoiId);
+  if ((poiPicked || mobilePanelOpen) && (detailFeatureId != null || transport.detail != null)) {
+    setDetailFeatureId(null);
+    transport.closeDetail();
+  }
+  useRevealFromDetail(
+    getMap,
+    detailFeatureId ?? transport.selectedId,
+    detailFeatureId != null
+      ? selectedFeature?.coord && [selectedFeature.coord.lon, selectedFeature.coord.lat]
+      : transport.points.find((point) => point.id === transport.selectedId)?.lngLat,
+  );
   // fitToPoints가 읽는 값들 — 맞춤 함수가 바뀌어(=다시 맞춤) 사용자의 시점을 빼앗지 않게 ref로 둔다.
   const transportVisibleRef = useRef(transportVisible);
   const userMovedRef = useRef(false);
@@ -908,10 +924,11 @@ function useTripMapViewModel({
   const openTransportDetail = useCallback(
     (target: TransportDetailTarget) => {
       setSelectedFeature(null);
-      if (poiPreview) onSelectPoi?.(null);
+      setDetailFeatureId(null);
+      onSelectPoi?.(null);
       openTransportDetailRaw(target);
     },
-    [openTransportDetailRaw, onSelectPoi, poiPreview, setSelectedFeature],
+    [openTransportDetailRaw, onSelectPoi, setSelectedFeature],
   );
 
   return {
@@ -1032,6 +1049,8 @@ function TripMapViewView0({ viewModel }: { viewModel: TripMapViewView0Model }) {
     (p) => p.feature.name,
     (p) => {
       onSelectPoi?.(null);
+      setDetailFeatureId(null);
+      transport.closeDetail();
       onPreviewFeature?.();
       myLocation.notifyUserMove();
       userMovedRef.current = true;
@@ -1576,7 +1595,8 @@ function TripMapPopups({
     selectedResolutionNotice,
     showSelectedPoiPopup,
   } = viewModel;
-  if (mobileLayout && detailFeatureId != null) return null;
+  // 상세가 열려 있으면 같은 장소를 팝업으로 한 번 더 그리지 않는다.
+  if (detailFeatureId != null) return null;
   const showPoiPopup =
     showSelectedPoiPopup && selected != null && (!mobileLayout || selectedResolutionNotice != null);
   return (

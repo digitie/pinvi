@@ -1,5 +1,6 @@
 'use client';
 
+import { DetailPanel, DetailPanelBody, DetailPanelHeader } from '@/components/map/DetailPanel';
 import { HoursHeadline, PlaceHours } from '@/components/map/PlaceHours';
 import { PlaceActions } from '@/components/map/PlaceDetailParts';
 import { PlaceSources } from '@/components/map/PlaceSources';
@@ -12,7 +13,8 @@ import { VisitGuide } from '@/components/map/VisitGuide';
 import { WikipediaIntroduction } from '@/components/map/WikipediaIntroduction';
 import { WeatherBadge } from '@/components/weather/WeatherBadge';
 import { WeatherForecastBody } from '@/components/weather/WeatherForecastPopup';
-import { leaveSection, revealSection, useSeen } from '@/lib/detailSection';
+import { useSeen } from '@/lib/detailSection';
+import { useDetailSteps, type DetailSteps } from '@/lib/useDetailSteps';
 import { featureCategory } from '@/lib/mobility';
 import { useCardHours } from '@/lib/useCardHours';
 import { useFeatureDetailCard } from '@/lib/useFeatureDetailCard';
@@ -55,9 +57,8 @@ import {
   NotebookPen,
   Phone,
   RefreshCw,
-  X,
 } from 'lucide-react';
-import { useId, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { useId, useMemo, useState, type ReactNode, type RefObject } from 'react';
 
 const LINK_CLASS = 'break-all text-primary underline-offset-2 hover:underline';
 /** 상세의 칸 하나 — 칸 사이는 얇은 선으로 나눈다. */
@@ -316,9 +317,7 @@ function PanelHeader({
   weather,
   alerts,
   notice,
-  onWeather,
-  weatherButtonRef,
-  onClose,
+  steps,
 }: {
   name: string;
   subtitle: string;
@@ -326,43 +325,26 @@ function PanelHeader({
   weather: ReturnType<typeof usePoiWeather>;
   alerts: WeatherAlert[];
   notice: string | null;
-  onWeather: () => void;
-  weatherButtonRef: RefObject<HTMLButtonElement | null>;
-  onClose: () => void;
+  steps: DetailSteps;
 }) {
   return (
-    <header>
-      <div className="flex items-start gap-2">
-        <div className="min-w-0 flex-1">
-          <div className="flex min-w-0 items-center gap-2">
-            <h2 className="truncate text-lg font-bold text-ink" data-testid="place-info-title">
-              {name}
-            </h2>
-            <StationLineMark lines={stationLines(card)?.lines ?? []} />
-          </div>
-          {subtitle && (
-            <p className="truncate text-sm text-muted" data-testid="place-info-subtitle">
-              {subtitle}
-            </p>
-          )}
-        </div>
+    <DetailPanelHeader
+      steps={steps}
+      title={name}
+      titleMark={<StationLineMark lines={stationLines(card)?.lines ?? []} />}
+      subtitle={subtitle}
+      closeLabel="장소 정보 닫기"
+      testId="place-info"
+      action={
         <WeatherBadge
           card={'card' in weather ? weather.card : null}
           loading={weather.status === 'loading' || weather.status === 'idle'}
           variant="pill"
-          buttonRef={weatherButtonRef}
-          onOpen={onWeather}
+          buttonRef={steps.weatherButtonRef}
+          onOpen={steps.openWeather}
         />
-        <button
-          type="button"
-          onClick={onClose}
-          className="focus-ring -mr-2 inline-flex size-11 shrink-0 items-center justify-center rounded-sm text-ink hover:bg-surface-soft"
-          aria-label="장소 정보 닫기"
-          data-testid="place-info-close"
-        >
-          <X className="size-5" aria-hidden="true" />
-        </button>
-      </div>
+      }
+    >
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs [&:not(:empty)]:mt-2">
         {/* 원천(고캠핑)이 밝힌 휴장(ADR-085). */}
         {cardTemporarilyClosed(card) && (
@@ -383,7 +365,7 @@ function PanelHeader({
           </p>
         )}
       </div>
-    </header>
+    </DetailPanelHeader>
   );
 }
 
@@ -529,28 +511,38 @@ export interface PlaceInfoPanelProps {
   /** 일정에서의 자리 — "2일차 3번째". */
   visit?: { day: number; stop: number } | null;
   onClose: () => void;
-  className?: string;
 }
 
 /**
  * 여행에 담은 장소의 상세. 머리글(이름·날씨 버튼·닫기)과 동작 줄(저장·길찾기·전화) 아래로 추천 근거, 메모, 주소·영업,
  * 소개, 날씨를 접지 않고 이어서 보인다. 역은 방향별 열차 카드가 동작 줄보다 먼저다.
  */
-export function PlaceInfoPanel({
+export function PlaceInfoPanel({ onClose, ...props }: PlaceInfoPanelProps) {
+  const steps = useDetailSteps(props.poi.poi_id);
+  return (
+    <DetailPanel
+      steps={steps}
+      onClose={onClose}
+      label={`${props.poi.title ?? '장소'} 장소 정보`}
+      testId="place-info-panel"
+    >
+      <PlaceInfoContent key={props.poi.poi_id} {...props} steps={steps} />
+    </DetailPanel>
+  );
+}
+
+function PlaceInfoContent({
   tripId,
   poi,
   coord,
   visit,
-  onClose,
-  className = '',
-}: PlaceInfoPanelProps) {
+  steps,
+}: Omit<PlaceInfoPanelProps, 'onClose'> & { steps: DetailSteps }) {
   const name = poi.title ?? '장소';
   const now = useMinuteNow();
   const weather = usePoiWeather(tripId, poi.poi_id);
   const weatherCard = 'card' in weather ? weather.card : null;
   const alerts = useMemo(() => activeAlerts(weatherCard, now), [weatherCard, now]);
-  const weatherRef = useRef<HTMLElement>(null);
-  const weatherButtonRef = useRef<HTMLButtonElement>(null);
   const { state, refreshState, refresh } = usePlaceDetails(tripId, poi.poi_id);
   const details = state.data;
   // 출처 소개(소개문·원본 이미지)·이용 안내는 지도 상세 카드와 같은 서버 투영을 읽는다 — 저장하지 않는다.
@@ -573,30 +565,19 @@ export function PlaceInfoPanel({
     />
   );
   return (
-    // 배경은 바깥, 스크롤은 안쪽이 맡는다. 한 요소가 둘 다 하면 그래픽 가속이 없는 Chromium이 뒤의 지도를
-    // 실제보다 넓게 가려졌다고 보고 그리지 않는다(패널 위로 흰 빈 곳).
-    <aside
-      className={`flex flex-col overflow-clip rounded-md border border-hairline bg-canvas shadow-overlay ${className}`}
-      aria-label={`${name} 장소 정보`}
-      data-testid="place-info-panel"
-    >
-      <div
-        className="relative min-h-0 flex-1 space-y-3 overflow-y-auto p-4"
-        data-testid="place-info-scroll"
-      >
-        <PanelHeader
-          name={name}
-          subtitle={[category, visit && `${visit.day}일차 ${visit.stop}번째`]
-            .filter(Boolean)
-            .join(' · ')}
-          card={card}
-          weather={weather}
-          alerts={alerts}
-          notice={featureResolutionNotice(poi.feature_resolution_state)}
-          onWeather={() => revealSection(weatherRef)}
-          weatherButtonRef={weatherButtonRef}
-          onClose={onClose}
-        />
+    <>
+      <PanelHeader
+        name={name}
+        subtitle={[category, visit && `${visit.day}일차 ${visit.stop}번째`]
+          .filter(Boolean)
+          .join(' · ')}
+        card={card}
+        weather={weather}
+        alerts={alerts}
+        notice={featureResolutionNotice(poi.feature_resolution_state)}
+        steps={steps}
+      />
+      <DetailPanelBody steps={steps} className="space-y-3" testId="place-info-scroll">
         {station ? (
           <StationTimetables
             key={station.initialLineKey}
@@ -641,10 +622,10 @@ export function PlaceInfoPanel({
           target={{ tripId, poiId: poi.poi_id }}
           weather={weather}
           ready={!loading}
-          sectionRef={weatherRef}
-          onClose={() => leaveSection(weatherRef, weatherButtonRef)}
+          sectionRef={steps.weatherRef}
+          onClose={steps.closeWeather}
         />
-      </div>
-    </aside>
+      </DetailPanelBody>
+    </>
   );
 }

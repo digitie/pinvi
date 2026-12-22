@@ -4,18 +4,18 @@ import { featureCategory } from '@/lib/mobility';
 import { useFeatureWeather } from '@/lib/useFeatureWeather';
 import { WeatherBadge } from '@/components/weather/WeatherBadge';
 import { WeatherForecastBody } from '@/components/weather/WeatherForecastPopup';
-import { leaveSection, revealSection } from '@/lib/detailSection';
+import { useDetailSteps } from '@/lib/useDetailSteps';
 import { StationLineMark } from '@/components/map/StationTimetables';
 import { stationLines } from '@/components/map/TransportPlaceInsights';
 import type { FeatureWeatherCard } from '@pinvi/schemas';
-import { useRef, useState } from 'react';
-import { FeatureDetailModal } from '@/components/map/FeatureDetailModal';
+import { useState } from 'react';
+import { MapDetailPanel } from '@/components/map/DetailPanel';
 import { FeatureDetailCardBody } from '@/components/map/FeatureDetailCardBody';
 import { useFeatureDetailCard, type EnrichmentProvider } from '@/lib/useFeatureDetailCard';
 
 /**
- * Feature 상세 모달 컨테이너(TDR, ADR-056, F5). 마커 팝업의 "상세보기"가 열고, `useFeatureDetailCard`로
- * detail-card를 로드해 `FeatureDetailModal` + `FeatureDetailCardBody`를 조립한다. 옵트인 enrichment
+ * Feature 상세 컨테이너(TDR, ADR-056, F5). 마커 팝업의 "상세보기"가 열고, `useFeatureDetailCard`로
+ * detail-card를 로드해 `MapDetailPanel` + `FeatureDetailCardBody`를 조립한다. 옵트인 enrichment
  * 요청 상태를 여기서 관리한다. 양 지도(FeatureMapView/TripMapView)가 공용으로 소비한다.
  */
 export interface FeatureDetailModalControllerProps {
@@ -50,11 +50,12 @@ export function FeatureDetailModalController({
   const category = featureCategory(card);
   const title = card?.name || fallbackTitle || '장소';
   const weather = useDetailWeather(featureId, card, previewWeather);
-  const weatherRef = useRef<HTMLElement>(null);
-  const weatherButtonRef = useRef<HTMLButtonElement>(null);
+  const steps = useDetailSteps(featureId);
+  const { weatherRef, weatherButtonRef, openWeather, closeWeather } = steps;
+  if (featureId == null) return null;
   return (
-    <FeatureDetailModal
-      open={featureId != null}
+    <MapDetailPanel
+      steps={steps}
       title={title}
       titleMark={<StationLineMark lines={stationLines(card)?.lines ?? []} />}
       subtitle={category || undefined}
@@ -63,7 +64,7 @@ export function FeatureDetailModalController({
           card={weather ?? null}
           variant="pill"
           buttonRef={weatherButtonRef}
-          onOpen={() => revealSection(weatherRef)}
+          onOpen={openWeather}
         />
       }
       loading={loading && card == null}
@@ -87,13 +88,10 @@ export function FeatureDetailModalController({
           className="mt-3 border-t border-hairline pt-3 outline-hidden"
           data-testid="feature-detail-weather"
         >
-          <WeatherForecastBody
-            card={weather}
-            onClose={() => leaveSection(weatherRef, weatherButtonRef)}
-          />
+          <WeatherForecastBody card={weather} onClose={closeWeather} />
         </section>
       )}
-    </FeatureDetailModal>
+    </MapDetailPanel>
   );
 }
 

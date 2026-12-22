@@ -539,17 +539,21 @@ function mobileSheetClassName(open: boolean, expanded: boolean): string {
  *
  * - `--trip-panel-end`: 여행 패널의 오른쪽 끝(왼쪽 여백 12px + 폭). 접으면 0이다.
  * - 장소 상세는 그 오른쪽 24px(손잡이 자리)에서 시작하고 폭은 360px이다.
+ * - 상세가 붙었는지는 상세 틀의 `data-docked`로 안다. 여행 장소, 다른 장소, 교통 상세가 같은 자리를 쓴다.
  * - `--trip-map-inset`: 왼쪽에서 가려진 폭. 검색창·칩·통계·출처 표시와 지도 맞춤이 이 값만큼 비켜 선다.
  */
-function desktopMapAreaClassName(collapsed: boolean, detailShown: boolean): string {
+function desktopMapAreaClassName(collapsed: boolean): string {
   const panelEnd = collapsed
     ? '[--trip-panel-end:0px]'
     : '[--trip-panel-end:432px] xl:[--trip-panel-end:472px]';
-  const inset = detailShown
-    ? '[--trip-map-inset:calc(var(--trip-panel-end)+392px)]'
-    : '[--trip-map-inset:calc(var(--trip-panel-end)+24px)]';
+  const inset =
+    '[--map-detail-left:calc(var(--trip-panel-end)+24px)] [--trip-map-inset:calc(var(--trip-panel-end)+24px)] has-data-[docked=true]:[--trip-map-inset:calc(var(--trip-panel-end)+392px)]';
+  // 여행 패널과 상세가 함께 열린 좁은 창에서는 검색 줄이 남은 폭을 다 쓰고 확대 버튼이 그 아래로 내려간다.
+  const chrome = collapsed
+    ? ''
+    : 'max-xl:has-data-[docked=true]:[--trip-chrome-gap:0.75rem] max-xl:has-data-[docked=true]:[--trip-controls-top:7rem]';
   // 접힌 패널을 자르되 스크롤 상자가 되지는 않게 `clip`을 쓴다.
-  return `relative flex min-h-0 flex-1 flex-col overflow-clip ${panelEnd} ${inset}`;
+  return `relative flex min-h-0 flex-1 flex-col overflow-clip ${panelEnd} ${inset} ${chrome}`;
 }
 
 /** 데스크톱 여행 패널 — 접으면 왼쪽으로 사라지고 초점과 낭독 순서에서도 빠진다(`inert`는 호출부). */
@@ -1528,7 +1532,7 @@ function useTripDetailModel({ tripId }: TripDetailProps) {
     });
   const detailGridClassName = mobileWebLayout
     ? 'relative flex min-h-0 flex-1 flex-col'
-    : desktopMapAreaClassName(desktopPanelCollapsed, selectedPoi != null);
+    : desktopMapAreaClassName(desktopPanelCollapsed);
   const detailPanelClassName = mobileWebLayout
     ? mobileSheetClassName(mobilePanelOpen, mobilePanelExpanded)
     : desktopPanelClassName(desktopPanelCollapsed);
@@ -1770,22 +1774,16 @@ function TripMapPlaceSearch({
  * 좁은 데스크톱(<1280)에서 여행 패널과 상세를 함께 열면 남는 폭이 약 200px이다(`narrow`). 그때는 확대/축소 버튼을 칩 줄 아래로 내리고
  * (`tripMapSectionClassName`) 검색창이 남은 폭을 다 쓴다.
  */
-function tripMapOverlayStackClassName(mobile: boolean, narrow: boolean): string {
+function tripMapOverlayStackClassName(mobile: boolean): string {
   if (mobile)
     return 'pointer-events-none absolute left-2 right-2 top-16 z-10 max-h-[calc(100%-5rem)]';
-  return `pointer-events-none absolute left-(--trip-map-inset) top-3 z-10 max-h-[calc(100%-1.5rem)] w-[46rem] ${
-    narrow
-      ? 'max-w-[calc(100%-var(--trip-map-inset)-0.75rem)] xl:max-w-[calc(100%-var(--trip-map-inset)-3.75rem)]'
-      : 'max-w-[calc(100%-var(--trip-map-inset)-3.75rem)]'
-  }`;
+  return 'pointer-events-none absolute left-(--trip-map-inset) top-3 z-10 max-h-[calc(100%-1.5rem)] w-[46rem] max-w-[calc(100%-var(--trip-map-inset)-var(--trip-chrome-gap,3.75rem))]';
 }
 
-function tripMapSectionClassName(mobile: boolean, narrow: boolean): string {
+function tripMapSectionClassName(mobile: boolean): string {
   if (mobile) return 'relative min-h-0 flex-1 bg-canvas';
   // 출처 표시는 왼쪽 패널 밑으로 들어가지 않게 남은 폭 안에서 줄을 바꾼다. 지도를 띄우지 못한 안내도 그 폭의 가운데에 둔다.
-  return `relative min-h-[calc(100svh-10rem)] flex-1 bg-canvas lg:min-h-0 [&_.maplibregl-ctrl-bottom-right]:max-w-[calc(100%-var(--trip-map-inset))] [&_[data-testid=vworld-map-fallback]]:pl-(--trip-map-inset) [&_[data-testid=vworld-map-loading]]:pl-(--trip-map-inset) ${
-    narrow ? 'max-xl:[&_.maplibregl-ctrl-top-right]:top-28!' : ''
-  }`;
+  return 'relative min-h-[calc(100svh-10rem)] flex-1 bg-canvas lg:min-h-0 [&_.maplibregl-ctrl-bottom-right]:max-w-[calc(100%-var(--trip-map-inset))] [&_[data-testid=vworld-map-fallback]]:pl-(--trip-map-inset) [&_[data-testid=vworld-map-loading]]:pl-(--trip-map-inset) [&_.maplibregl-ctrl-top-right]:top-(--trip-controls-top,0px)!';
 }
 
 function TripDetailSection2_0({ viewModel }: { viewModel: TripDetailView2Model }) {
@@ -1816,11 +1814,10 @@ function TripDetailSection2_0({ viewModel }: { viewModel: TripDetailView2Model }
   } = viewModel;
   const preview = selectedPoi && previewPoiId === selectedPoi.poi_id ? selectedPoi : null;
   const panelHidden = !mobileWebLayout && desktopPanelCollapsed;
-  const bothPanels = !desktopPanelCollapsed && selectedPoi != null;
   return (
     <section
       id="trip-map-canvas"
-      className={tripMapSectionClassName(mobileWebLayout, bothPanels)}
+      className={tripMapSectionClassName(mobileWebLayout)}
       aria-label="여행 지도"
       data-testid="trip-detail-map"
     >
@@ -1846,7 +1843,7 @@ function TripDetailSection2_0({ viewModel }: { viewModel: TripDetailView2Model }
             {panelHidden && <CollapsedPanelNotices viewModel={viewModel} />}
           </>
         }
-        overlayTopLeftClassName={tripMapOverlayStackClassName(mobileWebLayout, bothPanels)}
+        overlayTopLeftClassName={tripMapOverlayStackClassName(mobileWebLayout)}
         apiKey={VWORLD_API_KEY}
         points={mapPoints}
         weatherCardsByPoiId={weatherCardsByPoiId}
@@ -1931,39 +1928,21 @@ function TripMapStats({
 }
 
 function TripMapPlaceInfo({ viewModel }: { viewModel: TripDetailView2Model }) {
-  const { selectedPoi, mapPoints, mobileWebLayout, tripId, handleSelectPoi } = viewModel;
+  const { selectedPoi, mapPoints, tripId, handleSelectPoi } = viewModel;
   if (!selectedPoi) return null;
   const selectedPoint = mapPoints.find((point) => point.poiId === selectedPoi.poi_id);
   return (
-    // 상세보기 또는 목록 행을 고르면 장소 정보 패널 — 데스크톱은 여행 패널 바로 오른쪽(접혀 있으면 지도 왼쪽), 모바일은
-    // 지도 아래쪽.
-    // 모바일 패널은 지도 맞춤의 아래 영역(`data-map-fit-bottom`)이다 — 목록에서 고른 장소를 가운데로 옮길 때
-    // 패널 위로 보이는 지도의 가운데에 둔다(패널 밑에 숨지 않게).
-    <div
-      className={
-        mobileWebLayout
-          ? 'absolute inset-x-2 bottom-16 z-10 flex max-h-[55%] flex-col'
-          : // 여행 패널과의 24px 틈은 접기 손잡이 자리다. 아래 상세가 이 폭과 높이를 다 쓴다.
-            'absolute inset-y-3 left-[calc(var(--trip-panel-end)+24px)] z-10 flex w-[360px] flex-col'
+    <PlaceInfoPanel
+      tripId={tripId}
+      poi={selectedPoi}
+      coord={
+        selectedPoint
+          ? { lon: selectedPoint.lon, lat: selectedPoint.lat }
+          : extractCoord(selectedPoi.feature)
       }
-      data-map-fit-bottom={mobileWebLayout ? '' : undefined}
-      // 모바일: "내 위치" 버튼이 이 패널 위로 올라간다(가려지지 않게, `useLiftAboveObstacle`).
-      data-map-location-avoid={mobileWebLayout ? '' : undefined}
-    >
-      <PlaceInfoPanel
-        key={selectedPoi.poi_id}
-        tripId={tripId}
-        poi={selectedPoi}
-        coord={
-          selectedPoint
-            ? { lon: selectedPoint.lon, lat: selectedPoint.lat }
-            : extractCoord(selectedPoi.feature)
-        }
-        visit={selectedPoint && { day: selectedPoint.dayIndex, stop: selectedPoint.stopNumber }}
-        onClose={() => handleSelectPoi(null)}
-        className={mobileWebLayout ? 'min-h-0' : 'min-h-0 flex-1'}
-      />
-    </div>
+      visit={selectedPoint && { day: selectedPoint.dayIndex, stop: selectedPoint.stopNumber }}
+      onClose={() => handleSelectPoi(null)}
+    />
   );
 }
 
