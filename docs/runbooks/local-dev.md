@@ -90,7 +90,7 @@ prod는 이 경로가 아니라 `ktdctl` + 공식 도메인(`infra/.env.prod`)�
 | FastAPI (`apps/api`)         | 12801     | `http://127.0.0.1:12801` |
 | Next.js (`apps/web`)         | 12805     | `http://127.0.0.1:12805` |
 | Dagster (`apps/etl`)         | 12802     | `http://127.0.0.1:12802` |
-| Prometheus                   | 12401     | `http://127.0.0.1:12401` |
+| Prometheus                   | 12102     | `http://127.0.0.1:12102` |
 | cAdvisor Exporter            | 12301     | `http://127.0.0.1:12301` |
 | Blackbox Exporter            | 내부 전용 | Prometheus probe target  |
 | Grafana                      | 12205     | `http://127.0.0.1:12205` |

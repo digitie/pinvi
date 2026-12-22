@@ -55,7 +55,7 @@ ktdctl logs storage --follow
 - 공용 인프라 없이 Pinvi app 컨테이너만 빠르게 smoke 해야 할 때
   (`scripts/docker-app.sh`가 자체 Postgres+RustFS를 `docker-compose.app.yml`로 함께 올린다)
 
-폴백 시에도 포트 정책(ADR-042: `5432`/`12101`/`12105`/`12205`/`12301`/`12401`/
+폴백 시에도 포트 정책(ADR-042: `5432`/`12101`/`12102`/`12105`/`12205`/`12301`/
 `12501`/`12505`/`12601`/`12602`/`12605`/`12701`/`12801`/`12802`/`12805`)은
 동일하게 유지한다.
 
@@ -76,7 +76,7 @@ ktdctl logs storage --follow
 | `PINVI_API_PORT`             | `12801`                                                                                                                   |
 | `PINVI_RUSTFS_PORT`          | `12101`                                                                                                                   |
 | `PINVI_RUSTFS_CONSOLE_PORT`  | `12105`                                                                                                                   |
-| `PINVI_PROMETHEUS_PORT`      | `12401`                                                                                                                   |
+| `PINVI_PROMETHEUS_PORT`      | `12102`                                                                                                                   |
 | `PINVI_CADVISOR_PORT`        | `12301`                                                                                                                   |
 | `PINVI_GRAFANA_PORT`         | `12205`                                                                                                                   |
 | `NEXT_PUBLIC_PINVI_API_URL`  | `http://127.0.0.1:12801`                                                                                                  |
@@ -204,7 +204,7 @@ PINVI_SOURCE_REVISION="$(git rev-parse --verify HEAD^{commit})" scripts/docker-a
 | Web            | `http://127.0.0.1:12805` |
 | RustFS API     | `http://127.0.0.1:12101` |
 | RustFS console | `http://127.0.0.1:12105` |
-| Prometheus     | `http://127.0.0.1:12401` |
+| Prometheus     | `http://127.0.0.1:12102` |
 | Blackbox       | compose 내부 전용        |
 | Grafana        | `http://127.0.0.1:12205` |
 

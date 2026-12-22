@@ -201,7 +201,7 @@ services:
     extra_hosts:
       - "host.docker.internal:host-gateway"
     ports:
-      - "${PINVI_PROMETHEUS_PORT:-12401}:9090"
+      - "${PINVI_PROMETHEUS_PORT:-12102}:9090"
     volumes:
       - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
       - pinvi-prometheus:/prometheus
