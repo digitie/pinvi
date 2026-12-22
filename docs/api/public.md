@@ -83,6 +83,9 @@ GET /public/beaches?sido_code=26&sigungu_code=26110&q=광안리&page_size=50&cur
 
 kor-travel-map 호출: `GET /v1/public/beaches`.
 
+이 목록은 자기 회로와 동시 호출 자리를 쓴다. Map 조회에 실패하면 503 `FEATURE_SERVICE_UNAVAILABLE`과
+`Retry-After`(초, 5 이상)를 준다. `/public/*`의 다른 Map 조회 실패도 같다.
+
 ### 2.2 `GET /public/beaches/map-markers`
 
 지도 layer용 경량 응답.
