@@ -14,7 +14,14 @@ import {
   pointsText,
   typicalNowSummary,
 } from '@/lib/airportInsights';
-import { groupTitle, lineTitle, timetableLines, timetableNotice } from '@/lib/stationTimetable';
+import {
+  groupTitle,
+  lineTitle,
+  timetableLines,
+  timetableNotice,
+  minutesUntil,
+  waitLabel,
+} from '@/lib/stationTimetable';
 
 const NOW = Date.parse('2026-12-02T01:00:00Z'); // 10:00 KST 수요일
 
@@ -182,8 +189,26 @@ describe('역 시간표 계산', () => {
       next_departures: [],
       departures: [],
     };
-    expect(groupTitle(group)).toBe('시청 방면');
+    expect(groupTitle(group)).toBe('시청행');
+    expect(groupTitle({ ...group, destination_name: '내선순환' })).toBe('내선순환');
     expect(groupTitle({ ...group, arrival_only: true })).toBe('이 역 종착(도착)');
+  });
+
+  it('예정 시각까지 남은 시간 — 자정을 넘긴 시각과 24시 이후 표기를 같은 날로 센다', () => {
+    const at = (clock: string) => Date.parse(`2026-12-02T${clock}:00+09:00`);
+    expect(minutesUntil('10:03', at('10:00'))).toBe(3);
+    expect(minutesUntil('00:07', at('23:58'))).toBe(9);
+    expect(minutesUntil('24:07', at('23:58'))).toBe(9);
+    expect(minutesUntil('24:31', at('00:05'))).toBe(26);
+    expect(minutesUntil('09:59', at('10:00'))).toBeNull();
+    expect(minutesUntil('미정', at('10:00'))).toBeNull();
+    expect([0, 4, 60, 65, null].map(waitLabel)).toEqual([
+      '지금',
+      '4분 뒤',
+      '1시간 뒤',
+      '1시간 5분 뒤',
+      null,
+    ]);
   });
 
   it('시간표 없는 상태 안내', () => {

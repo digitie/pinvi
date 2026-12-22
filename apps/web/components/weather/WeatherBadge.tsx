@@ -12,7 +12,7 @@ import {
   todayRange,
 } from '@pinvi/domain';
 import type { FeatureWeatherCard } from '@pinvi/schemas';
-import { AlertTriangle } from 'lucide-react';
+import { AlertTriangle, ChevronRight } from 'lucide-react';
 import { useMemo, useState } from 'react';
 
 export interface WeatherBadgeProps {
@@ -20,6 +20,8 @@ export interface WeatherBadgeProps {
   loading?: boolean;
   /** 생략하면 버튼이 아니라 표시만 한다. */
   onOpen?: () => void;
+  /** `pill`은 상세 머리글의 날씨 버튼 — 테두리와 화살표를 두고, 새 창 대신 같은 상세 안의 예보로 옮긴다. */
+  variant?: 'inline' | 'pill';
   /** 테스트·스토리용 기준 시각. */
   now?: number;
   className?: string;
@@ -30,9 +32,11 @@ export function WeatherBadge({
   card,
   loading = false,
   onOpen,
+  variant = 'inline',
   now,
   className = '',
 }: WeatherBadgeProps) {
+  const pill = variant === 'pill';
   const clock = useMinuteNow();
   const at = now ?? clock;
   const current = useMemo(() => currentWeather(card, at), [card, at]);
@@ -59,11 +63,15 @@ export function WeatherBadge({
     .join(', ');
   const body = (
     <>
-      <WeatherIcon condition={current.condition} night={current.night} className="h-4 w-4" />
+      <WeatherIcon
+        condition={current.condition}
+        night={current.night}
+        className={pill ? 'size-5' : 'size-4'}
+      />
       <span className="font-semibold text-ink" data-testid="weather-badge-temp">
         {formatTemp(current.temp)}
       </span>
-      {range && (
+      {range && !pill && (
         <span className="text-muted" data-testid="weather-badge-range">
           {formatTemp(range.max)}/{formatTemp(range.min)}
         </span>
@@ -71,9 +79,14 @@ export function WeatherBadge({
       {alertCount > 0 && (
         <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-error-text" aria-hidden="true" />
       )}
+      {pill && <ChevronRight className="size-4 shrink-0 text-muted" aria-hidden="true" />}
     </>
   );
-  const base = `inline-flex shrink-0 items-center gap-1 rounded-sm px-1 py-0.5 text-xs tabular-nums ${className}`;
+  const base = `inline-flex shrink-0 items-center tabular-nums ${
+    pill
+      ? 'min-h-11 gap-1.5 rounded-full border border-border-strong bg-canvas px-3 text-sm'
+      : 'gap-1 rounded-sm px-1 py-0.5 text-xs'
+  } ${className}`;
   if (!onOpen) {
     return (
       <span className={base} aria-label={label} role="img" data-testid="weather-badge">
@@ -88,9 +101,9 @@ export function WeatherBadge({
         event.stopPropagation();
         onOpen();
       }}
-      className={`${base} hover:bg-surface-soft focus-visible:outline-2 focus-visible:outline-primary`}
-      aria-label={`${label} — 날씨 예보 열기`}
-      aria-haspopup="dialog"
+      className={`${base} focus-ring hover:bg-surface-soft`}
+      aria-label={`${label} — 날씨 예보 ${pill ? '보기' : '열기'}`}
+      aria-haspopup={pill ? undefined : 'dialog'}
       data-testid="weather-badge"
     >
       {body}

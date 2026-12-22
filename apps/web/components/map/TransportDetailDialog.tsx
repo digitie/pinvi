@@ -194,12 +194,20 @@ function FuelHistory({ featureId }: { featureId: string }) {
 }
 
 /** 예전 주유소 본문 — 가격 비교 기능이 꺼졌거나(설정 없음) uni_id가 없을 때. Map 경유 "가격 추이 보기"를 쓴다. */
-function LegacyFuelStationBody({ item, rows }: { item: FuelStationItem; rows: FuelPriceRow[] }) {
+function LegacyFuelStationBody({
+  item,
+  rows,
+  directions,
+}: {
+  item: FuelStationItem;
+  rows: FuelPriceRow[];
+  directions?: boolean;
+}) {
   const [showHistory, setShowHistory] = useState(false);
   return (
     <>
       <FuelBrandLine brand={fuelBrand(item.brand_code, item.brand_name)} />
-      <FuelStationActions item={item} />
+      <FuelStationActions item={item} directions={directions} />
       <FuelPriceList rows={rows} />
       <FuelContact item={item} url={null} />
       <div>
@@ -452,14 +460,18 @@ export function FuelStationBody({
   item,
   nowMs,
   insightsAvailable,
+  directions,
 }: {
   item: FuelStationItem;
   nowMs: number;
   insightsAvailable: boolean;
+  /** 이 본문을 담은 상세가 길찾기를 이미 두었으면 false. */
+  directions?: boolean;
 }) {
   const rows = fuelStationPriceRows(item.prices, nowMs);
   const stationId = insightsAvailable ? item.natural_key?.trim() || null : null;
-  if (stationId === null) return <LegacyFuelStationBody item={item} rows={rows} />;
+  if (stationId === null)
+    return <LegacyFuelStationBody item={item} rows={rows} directions={directions} />;
   return (
     <FuelStationInsightsBody
       key={stationId}
@@ -467,6 +479,7 @@ export function FuelStationBody({
       rows={rows}
       stationId={stationId}
       nowMs={nowMs}
+      directions={directions}
     />
   );
 }
@@ -476,7 +489,9 @@ function FuelStationInsightsBody({
   rows,
   stationId,
   nowMs,
+  directions,
 }: {
+  directions?: boolean;
   item: FuelStationItem;
   rows: FuelPriceRow[];
   stationId: string;
@@ -497,7 +512,7 @@ function FuelStationInsightsBody({
 
   const src = stationShareLink(item, lastOk);
   if (distribution?.state === 'disabled' && trend?.state === 'disabled') {
-    return <LegacyFuelStationBody item={item} rows={rows} />;
+    return <LegacyFuelStationBody item={item} rows={rows} directions={directions} />;
   }
   const grades = new Map(
     (lastOk?.distribution.station?.product_grades ?? [])
@@ -541,7 +556,7 @@ function FuelStationInsightsBody({
           </div>
         )}
       </div>
-      <FuelStationActions item={item} />
+      <FuelStationActions item={item} directions={directions} />
       {lastOk && (
         <FuelCertificationBadges
           isElectronic={lastOk.station.is_electronic}

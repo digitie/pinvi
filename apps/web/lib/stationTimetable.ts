@@ -8,6 +8,7 @@ import type {
 
 /** 한 역에서 시간표를 그리는 노선 상한 — 큰 환승역도 이 안이다(요청 폭주 방지). */
 export const MAX_TIMETABLE_LINES = 8;
+const DAY_MINUTES = 24 * 60;
 
 /** 시간표를 부를 노선 — 서버가 `timetable_supported`로 일반철도·KTX를 이미 걸렀다. */
 export function timetableLines(lines: readonly RailStationLineRef[]): RailStationLineRef[] {
@@ -23,10 +24,33 @@ export function lineTitle(line: RailStationLineRef): string {
   return `${operator} ${name}`;
 }
 
-/** 행선지 묶음 제목 — "시청 방면", 도착 전용이면 "종착(도착)". */
+/** 행선지 묶음 제목 — "신사행", 도착 전용이면 "이 역 종착(도착)". 이름은 열차의 종착역이다. */
 export function groupTitle(group: RailDestinationGroup): string {
   if (group.arrival_only) return '이 역 종착(도착)';
-  return group.destination_name ? `${group.destination_name} 방면` : '행선지 미상';
+  const name = group.destination_name;
+  if (!name) return '행선지 미상';
+  return /(행|순환)$/.test(name) ? name : `${name}행`;
+}
+
+/**
+ * 예정 시각까지 남은 분. 운행일 시각은 자정 뒤가 "24:31"이거나 "00:31"일 수 있어 하루 안의 거리로 센다. 이미 지난
+ * 시각이나 읽을 수 없는 값은 null이다.
+ */
+export function minutesUntil(time: string, nowMs: number): number | null {
+  const match = /^(\d{1,2}):([0-5]\d)/.exec(time);
+  if (!match) return null;
+  const now = Math.floor(nowMs / 60_000 + 9 * 60) % DAY_MINUTES;
+  const left = (Number(match[1]) * 60 + Number(match[2]) - now + 2 * DAY_MINUTES) % DAY_MINUTES;
+  return left < DAY_MINUTES / 2 ? left : null;
+}
+
+/** "4분 뒤", 한 시간이 넘으면 "1시간 5분 뒤". */
+export function waitLabel(minutes: number | null): string | null {
+  if (minutes === null) return null;
+  if (minutes === 0) return '지금';
+  if (minutes < 60) return `${minutes}분 뒤`;
+  const rest = minutes % 60;
+  return `${Math.floor(minutes / 60)}시간${rest ? ` ${rest}분` : ''} 뒤`;
 }
 
 /** 시간표가 없는 상태의 안내 문구. 시간표가 있으면 null. */

@@ -31,6 +31,8 @@ export interface DialogProps {
   ariaLabel?: string;
   /** 제목 아래 보조 설명. */
   description?: ReactNode;
+  /** 제목과 닫기 버튼 사이의 동작(상세의 날씨 버튼). */
+  headerAction?: ReactNode;
   size?: DialogSize;
   variant?: DialogVariant;
   /**
@@ -68,6 +70,7 @@ export function Dialog({
   title,
   ariaLabel,
   description,
+  headerAction,
   size = 'md',
   variant = 'center',
   busy = false,
@@ -128,7 +131,7 @@ export function Dialog({
         } ${SIZE[size]}`}
       >
         <div className="flex min-w-0 items-start justify-between gap-3 border-b border-hairline px-5 py-4">
-          <div className="min-w-0">
+          <div className="min-w-0 flex-1">
             <DialogTitle
               id={titleId}
               className="text-base font-bold text-ink [overflow-wrap:anywhere]"
@@ -142,6 +145,7 @@ export function Dialog({
               </DialogDescription>
             ) : null}
           </div>
+          {headerAction}
           {showClose ? (
             <button
               type="button"

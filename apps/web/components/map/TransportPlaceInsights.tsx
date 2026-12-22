@@ -3,7 +3,7 @@
 import { AirportInsights } from '@/components/map/AirportInsights';
 import { FuelStationPlaceInsights } from '@/components/map/FuelStationPlaceInsights';
 import { RestAreaPlaceInsights } from '@/components/map/RestAreaPlaceInsights';
-import { StationTimetables } from '@/components/map/StationTimetables';
+import { timetableLines } from '@/lib/stationTimetable';
 import type { FeatureDetailCard } from '@pinvi/schemas';
 
 /**
@@ -14,8 +14,9 @@ import type { FeatureDetailCard } from '@pinvi/schemas';
 const CALLABLE_IATA = /^[A-Za-z]{3}$/;
 
 /**
- * 장소 상세 카드의 원천 직결 칸(ADR-086) — 공항이면 운항·주차, 지하철역이면 노선별 시간표, 고속도로 휴게소면 방향별
+ * 장소 상세 카드의 원천 직결 칸(ADR-086) — 공항이면 운항·주차, 고속도로 휴게소면 방향별
  * 유가·먹거리·편의시설(Transport 직결, 소유자 결정 2026-12-02), 주유소면 교통 레이어 시트와 같은 유가 칸(Map #1639).
+ * 지하철역 시간표는 동작 줄과 섞이므로 `stationLines`로 따로 그린다.
  * 카드의 서버 계산 플래그(`airport_insights_available`·`station_timetable_available`·`rest_area_insights_available`·
  * `fuel_station_insights_available`)가 false면 아무것도 그리지도 요청하지도 않는다 — transport
  * 설정이 없는 배포·옛 서버의 첫 화면은 예전 카드 그대로다.
@@ -77,17 +78,17 @@ export function transportInsight(card: FeatureDetailCard, testId: string) {
       ),
     };
   }
-  if (ref.kind === 'rail_station' && card.station_timetable_available === true) {
-    return {
-      title: '열차 시간표',
-      content: (
-        <StationTimetables
-          key={ref.anchor_identity_key}
-          lines={ref.lines}
-          testId={`${testId}-station`}
-        />
-      ),
-    };
-  }
   return null;
+}
+
+/**
+ * 시간표를 보일 수 있는 역 — 머리글의 노선 표시와 방향 카드(`StationTimetables`)가 함께 쓴다. 일반철도·KTX 노선은 역
+ * 하나의 시간표 원천이 없어 서버가 `timetable_supported=false`로 주고, 여기서 빠진다.
+ */
+export function stationLines(card: FeatureDetailCard | null | undefined) {
+  if (card?.kind !== 'place' || card.station_timetable_available !== true) return null;
+  const ref = card.transport_ref;
+  if (ref?.kind !== 'rail_station') return null;
+  const lines = timetableLines(ref.lines);
+  return lines.length > 0 ? { anchorKey: ref.anchor_identity_key, lines } : null;
 }

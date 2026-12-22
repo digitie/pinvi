@@ -1,12 +1,14 @@
 'use client';
 
 import { featureCategory } from '@/lib/mobility';
-import { MapLinkButton } from './MapLinkButton';
-import { buildMapLinks } from '@/lib/mapLinks';
 import { useFeatureWeather } from '@/lib/useFeatureWeather';
+import { WeatherBadge } from '@/components/weather/WeatherBadge';
 import { WeatherForecastBody } from '@/components/weather/WeatherForecastPopup';
+import { revealSection } from '@/components/map/PlaceDetailParts';
+import { StationLineMark } from '@/components/map/StationTimetables';
+import { stationLines } from '@/components/map/TransportPlaceInsights';
 import type { FeatureWeatherCard } from '@pinvi/schemas';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { FeatureDetailModal } from '@/components/map/FeatureDetailModal';
 import { FeatureDetailCardBody } from '@/components/map/FeatureDetailCardBody';
 import { useFeatureDetailCard, type EnrichmentProvider } from '@/lib/useFeatureDetailCard';
@@ -48,12 +50,20 @@ export function FeatureDetailModalController({
   const category = featureCategory(card);
   const title = card?.name || fallbackTitle || '장소';
   const weather = useDetailWeather(featureId, card, previewWeather);
-  const links = card?.coord ? buildMapLinks({ name: title, ...card.coord }) : [];
+  const weatherRef = useRef<HTMLElement>(null);
   return (
     <FeatureDetailModal
       open={featureId != null}
       title={title}
+      titleMark={<StationLineMark lines={stationLines(card)?.lines ?? []} />}
       subtitle={category || undefined}
+      headerAction={
+        <WeatherBadge
+          card={weather ?? null}
+          variant="pill"
+          onOpen={() => revealSection(weatherRef)}
+        />
+      }
       loading={loading && card == null}
       error={error && card == null ? error : undefined}
       onClose={onClose}
@@ -68,18 +78,14 @@ export function FeatureDetailModalController({
         />
       )}
       {weather && (
-        <details className="mt-3 border-t border-hairline">
-          <summary className="focus-ring cursor-pointer py-3 text-sm font-semibold text-ink">
-            날씨·예보
-          </summary>
+        <section
+          ref={weatherRef}
+          tabIndex={-1}
+          aria-label="날씨·예보"
+          className="mt-3 border-t border-hairline pt-3 outline-hidden"
+          data-testid="feature-detail-weather"
+        >
           <WeatherForecastBody card={weather} />
-        </details>
-      )}
-      {links.length > 0 && (
-        <section aria-label="지도 앱" className="mt-3 flex gap-2">
-          {links.map((link) => (
-            <MapLinkButton key={link.provider} link={link} />
-          ))}
         </section>
       )}
     </FeatureDetailModal>

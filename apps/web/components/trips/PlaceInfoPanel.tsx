@@ -1,19 +1,20 @@
 'use client';
 
+import { HoursHeadline, PlaceHours } from '@/components/map/PlaceHours';
+import { PlaceActions, revealSection, useSeen } from '@/components/map/PlaceDetailParts';
 import { PlaceSources } from '@/components/map/PlaceSources';
-import { useCardHours } from '@/lib/useCardHours';
-
+import { RecommendationEvidence } from '@/components/map/RecommendationEvidence';
 import { SourceIntroduction } from '@/components/map/SourceIntroduction';
+import { StationLineMark, StationTimetables } from '@/components/map/StationTimetables';
 import { TemporarilyClosedBadge } from '@/components/map/TemporarilyClosedBadge';
+import { stationLines, transportInsight } from '@/components/map/TransportPlaceInsights';
 import { VisitGuide } from '@/components/map/VisitGuide';
 import { WikipediaIntroduction } from '@/components/map/WikipediaIntroduction';
-import { PoiWeatherBadge } from '@/components/weather/WeatherBadge';
+import { WeatherBadge } from '@/components/weather/WeatherBadge';
 import { WeatherForecastBody } from '@/components/weather/WeatherForecastPopup';
-import { HoursHeadline, PlaceHours } from '@/components/map/PlaceHours';
+import { featureCategory } from '@/lib/mobility';
+import { useCardHours } from '@/lib/useCardHours';
 import { useFeatureDetailCard } from '@/lib/useFeatureDetailCard';
-import { MapLinkButton } from '@/components/map/MapLinkButton';
-import { transportInsight } from '@/components/map/TransportPlaceInsights';
-import { buildMapLinks } from '@/lib/mapLinks';
 import {
   useKakaoPhone,
   usePlaceDetails,
@@ -27,105 +28,39 @@ import {
   cardIntroduction,
   cardTemporarilyClosed,
   cardVisitGuide,
-  closureAsOfLabel,
   cardWikipedia,
-  introductionLayout,
-  type IntroductionLayout,
-  omitShownHours,
-  visitGuideHasContent,
+  closureAsOfLabel,
+  featureResolutionNotice,
   hasAnyPlaceDetail,
+  introductionLayout,
+  omitShownHours,
   placeDetailsSourceLine,
-  telHref,
-  type CardHours,
   remainingPlaceDetails,
+  telHref,
   todayHoursLine,
+  visitGuideHasContent,
+  type CardHours,
   type WeatherAlert,
 } from '@pinvi/domain';
-import { featureResolutionNotice } from '@pinvi/domain';
-import type {
-  PoiPlaceDetails,
-  SourceIntroduction as SourceIntroductionData,
-  TripViewPoi,
-} from '@pinvi/schemas';
+import type { FeatureDetailCard, PoiPlaceDetails, TripViewPoi } from '@pinvi/schemas';
 import {
   AlertTriangle,
-  BookOpen,
+  ChevronDown,
   Clock,
-  ClipboardList,
-  CloudSun,
   Globe,
-  Info,
   Link2,
   Loader2,
-  Map as MapIcon,
+  MapPin,
   NotebookPen,
   Phone,
   RefreshCw,
   X,
 } from 'lucide-react';
-import { useId, useMemo, useState, type ReactNode } from 'react';
+import { useId, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 
 const LINK_CLASS = 'break-all text-primary underline-offset-2 hover:underline';
-
-type SectionKey =
-  'transport' | 'about' | 'wikipedia' | 'guide' | 'weather' | 'hours' | 'memo' | 'links' | 'maps';
-
-interface SectionDef {
-  key: SectionKey;
-  title: string;
-  icon: ReactNode;
-  /** 아이콘 모서리의 작은 표지(예: 특보). 장식이며 뜻은 `badgeLabel`로 이름에 붙는다. */
-  badge?: ReactNode;
-  badgeLabel?: string;
-  content: ReactNode;
-}
-
-/**
- * `소개`·`위키백과` 항목(보여 줄 것이 있을 때만 — 빈 항목 없음). 응답이 늦게 와도 앞 항목 버튼이 밀리지 않게
- * 고정 항목 뒤(지도 앱 앞)에 붙는다. 이미지가 깨져 내용이 사라지면 항목도 사라진다(펼침도 풀린다).
- * 위키백과(ADR-082)는 원천 소개문이 없으면 `소개` 안(원천 이미지 아래), 있으면 섞지 않는 별도 항목이다.
- */
-function introductionSections(
-  introduction: SourceIntroductionData | null,
-  layout: IntroductionLayout,
-  failedImageUrls: ReadonlySet<string>,
-  onImageError: (url: string) => void,
-): SectionDef[] {
-  const sections: SectionDef[] = [];
-  if (layout.about) {
-    sections.push({
-      key: 'about',
-      title: '소개',
-      icon: <Info className="h-5 w-5" />,
-      content: (
-        <div className="space-y-3">
-          {layout.sourceInAbout && introduction && (
-            <SourceIntroduction
-              introduction={introduction}
-              testId="place-info-introduction"
-              failedImageUrls={failedImageUrls}
-              onImageError={onImageError}
-            />
-          )}
-          {layout.wikipediaInAbout && (
-            <WikipediaIntroduction wikipedia={layout.wikipediaInAbout} testId="place-info-wiki" />
-          )}
-        </div>
-      ),
-    });
-  }
-  if (layout.wikipediaSeparate) {
-    sections.push({
-      key: 'wikipedia',
-      title: '위키백과',
-      icon: <BookOpen className="h-5 w-5" />,
-      content: (
-        <WikipediaIntroduction wikipedia={layout.wikipediaSeparate} testId="place-info-wiki" />
-      ),
-    });
-  }
-  return sections;
-}
+/** 상세의 칸 하나 — 칸 사이는 얇은 선으로 나눈다. */
+const SECTION_CLASS = 'border-t border-hairline pt-3';
 
 function DetailRow({ label, children }: { label: string; children: ReactNode }) {
   return (
@@ -315,147 +250,234 @@ function HoursContent({
   );
 }
 
-function LinksContent({ userUrl, website }: { userUrl: string | null; website: string | null }) {
-  const links = [userUrl, website && website !== userUrl ? website : null].filter(
-    (value): value is string => Boolean(value),
-  );
-  if (links.length === 0) return <p className="text-sm text-muted">링크가 없습니다.</p>;
+/** 아이콘 + 값 한 줄. */
+function InfoRow({
+  icon,
+  testId,
+  children,
+}: {
+  icon: ReactNode;
+  testId?: string;
+  children: ReactNode;
+}) {
   return (
-    <ul className="space-y-1 text-sm">
-      {links.map((url) => (
-        <li key={url}>
-          <a
-            href={url}
-            target="_blank"
-            rel="noopener noreferrer"
-            className={LINK_CLASS}
-            data-testid={url === userUrl ? 'place-info-user-url' : undefined}
-          >
-            {url}
-          </a>
-        </li>
-      ))}
-    </ul>
+    <div className="flex items-start gap-3 text-sm text-ink" data-testid={testId}>
+      <span className="mt-0.5 shrink-0 text-muted" aria-hidden="true">
+        {icon}
+      </span>
+      <div className="min-w-0 flex-1 break-words">{children}</div>
+    </div>
   );
 }
 
-function PanelSummary({
-  tripId,
-  poi,
-  name,
-  details,
-  now,
-  hours,
-  alerts,
-  closure,
-}: {
-  tripId: string;
-  poi: TripViewPoi;
-  name: string;
-  details: PoiPlaceDetails | null;
-  now: number;
-  hours: CardHours | null;
-  alerts: WeatherAlert[];
-  /** 원천(고캠핑)이 밝힌 휴장(ADR-085) — 요약에 "현재 휴장" 배지(+ 기준일). 휴장이 아니면 null. */
-  closure: { asOf: string | null } | null;
-}) {
-  const todayHours = hours
-    ? hours.headline
-    : details && !closure
-      ? todayHoursLine(details.opening_hours, now)
-      : null;
-  const resolutionNotice = featureResolutionNotice(poi.feature_resolution_state);
+/** 영업 정보 — 오늘 영업시간 한 줄을 늘 보이고, 누르면 주간 시간·전화 등을 펼친다(카카오 전화는 펼친 뒤에만 조회). */
+function HoursDisclosure({ headline, children }: { headline: ReactNode; children: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  const regionId = useId();
   return (
-    <div className="min-w-0 flex-1">
-      <h2 className="truncate text-base font-bold text-ink" data-testid="place-info-title">
-        {name}
-      </h2>
-      <div
-        className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-body"
-        data-testid="place-info-summary"
+    <div>
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-controls={regionId}
+        onClick={() => setOpen(!open)}
+        className="focus-ring flex min-h-11 w-full items-center gap-3 rounded-sm text-left text-sm text-ink"
+        data-testid="place-info-hours-toggle"
       >
-        {closure && <TemporarilyClosedBadge testId="place-info-closed" asOf={closure.asOf} />}
-        <PoiWeatherBadge tripId={tripId} poiId={poi.poi_id} placeName={name} />
-        {todayHours && (
-          <span className="inline-flex items-center gap-1" data-testid="place-info-today-hours">
-            <Clock className="h-3.5 w-3.5 text-muted" aria-hidden="true" />
-            {hours ? <HoursHeadline hours={hours} /> : todayHours}
-          </span>
+        <Clock className="size-5 shrink-0 text-muted" aria-hidden="true" />
+        <span className="min-w-0 flex-1">
+          <span className={headline ? 'sr-only' : undefined}>영업 정보 </span>
+          {headline && <span data-testid="place-info-today-hours">{headline}</span>}
+        </span>
+        <ChevronDown
+          className={`size-5 shrink-0 text-muted ${open ? 'rotate-180' : ''}`}
+          aria-hidden="true"
+        />
+      </button>
+      {open && (
+        <section
+          id={regionId}
+          aria-label="영업 정보"
+          className="pb-2 pl-8"
+          data-testid="place-info-hours"
+        >
+          {children}
+        </section>
+      )}
+    </div>
+  );
+}
+
+function PanelHeader({
+  name,
+  subtitle,
+  card,
+  weather,
+  alerts,
+  notice,
+  onWeather,
+  onClose,
+}: {
+  name: string;
+  subtitle: string;
+  card: FeatureDetailCard | null;
+  weather: ReturnType<typeof usePoiWeather>;
+  alerts: WeatherAlert[];
+  notice: string | null;
+  onWeather: () => void;
+  onClose: () => void;
+}) {
+  return (
+    <header>
+      <div className="flex items-start gap-2">
+        <div className="min-w-0 flex-1">
+          <div className="flex min-w-0 items-center gap-2">
+            <h2 className="truncate text-lg font-bold text-ink" data-testid="place-info-title">
+              {name}
+            </h2>
+            <StationLineMark lines={stationLines(card)?.lines ?? []} />
+          </div>
+          {subtitle && (
+            <p className="truncate text-sm text-muted" data-testid="place-info-subtitle">
+              {subtitle}
+            </p>
+          )}
+        </div>
+        <WeatherBadge
+          card={'card' in weather ? weather.card : null}
+          loading={weather.status === 'loading' || weather.status === 'idle'}
+          variant="pill"
+          onOpen={onWeather}
+        />
+        <button
+          type="button"
+          onClick={onClose}
+          className="focus-ring -mr-2 inline-flex size-11 shrink-0 items-center justify-center rounded-sm text-ink hover:bg-surface-soft"
+          aria-label="장소 정보 닫기"
+          data-testid="place-info-close"
+        >
+          <X className="size-5" aria-hidden="true" />
+        </button>
+      </div>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs [&:not(:empty)]:mt-2">
+        {/* 원천(고캠핑)이 밝힌 휴장(ADR-085). */}
+        {cardTemporarilyClosed(card) && (
+          <TemporarilyClosedBadge testId="place-info-closed" asOf={closureAsOfLabel(card)} />
+        )}
+        {notice && (
+          <p className="text-error-text" data-testid="place-info-resolution">
+            {notice}
+          </p>
+        )}
+        {alerts.length > 0 && (
+          <p
+            className="flex items-center gap-1 font-semibold text-error-text"
+            data-testid="place-info-alert"
+          >
+            <AlertTriangle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            {alerts.map((alert) => alert.title).join(', ')}
+          </p>
         )}
       </div>
-      {resolutionNotice && (
-        <p className="mt-1 text-xs text-error-text" data-testid="place-info-resolution">
-          {resolutionNotice}
-        </p>
-      )}
-      {alerts.length > 0 && (
-        <p
-          className="mt-1 flex items-center gap-1 text-xs font-semibold text-error-text"
-          data-testid="place-info-alert"
-        >
-          <AlertTriangle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-          {alerts.map((alert) => alert.title).join(', ')}
-        </p>
-      )}
-    </div>
+    </header>
   );
 }
 
-function SectionToggles({
-  sections,
-  openSection,
-  panelId,
-  onToggle,
+/** 소개·위키백과·이용 안내 — 값이 있을 때만 칸이 생긴다. */
+function IntroductionSections({
+  card,
+  details,
 }: {
-  sections: SectionDef[];
-  openSection: SectionKey | null;
-  panelId: string;
-  onToggle: (key: SectionKey | null) => void;
+  card: FeatureDetailCard | null;
+  details: PoiPlaceDetails | null;
 }) {
-  // 항목 버튼은 아이콘만(소유자 요청 2026-11-29) — 이름은 aria-label·title(툴팁)로 남기고, 펼친 항목은
-  // 반전 색(ink 바탕)과 아래 표지 막대로 구분한다(색만으로 전하지 않는다). 44px 터치 표적은 그대로다.
+  const [failedImageUrls, setFailedImageUrls] = useState<ReadonlySet<string>>(() => new Set());
+  const introduction = cardIntroduction(card);
+  const layout = introductionLayout(introduction, cardWikipedia(card), failedImageUrls);
+  const visitGuide = cardVisitGuide(card);
+  // 영업 정보가 이미 보이는 이용시간·휴무는 이용 안내에서 뺀다(같은 원문이 두 번 보이지 않게).
+  const omit = omitShownHours(details, visitGuide?.provider);
   return (
-    <div
-      className="mt-2 flex gap-1 overflow-x-auto border-t border-hairline pt-2"
-      role="group"
-      aria-label="장소 정보 항목"
-      data-testid="place-info-sections"
-    >
-      {sections.map((section) => {
-        const expanded = section.key === openSection;
-        const name = section.badgeLabel
-          ? `${section.title} (${section.badgeLabel})`
-          : section.title;
-        return (
-          <button
-            key={section.key}
-            type="button"
-            aria-expanded={expanded}
-            aria-controls={`${panelId}-${section.key}`}
-            aria-label={name}
-            title={name}
-            onClick={() => onToggle(expanded ? null : section.key)}
-            className={`focus-ring relative inline-flex size-11 shrink-0 items-center justify-center rounded-sm ${
-              expanded ? 'bg-ink text-canvas' : 'bg-surface-soft text-ink hover:bg-hairline'
-            }`}
-            data-testid={`place-info-${section.key}-toggle`}
-          >
-            <span aria-hidden="true">{section.icon}</span>
-            {section.badge && (
-              <span className="absolute right-1 top-1" aria-hidden="true">
-                {section.badge}
-              </span>
+    <>
+      {layout.about && (
+        <section aria-label="소개" className={SECTION_CLASS} data-testid="place-info-about">
+          <div className="space-y-3">
+            {layout.sourceInAbout && introduction && (
+              <SourceIntroduction
+                introduction={introduction}
+                testId="place-info-introduction"
+                failedImageUrls={failedImageUrls}
+                onImageError={(url) => setFailedImageUrls((prev) => new Set(prev).add(url))}
+              />
             )}
-            <span
-              aria-hidden="true"
-              className={`absolute inset-x-3 bottom-1 h-0.5 rounded-full ${
-                expanded ? 'bg-canvas' : 'bg-transparent'
-              }`}
-            />
-          </button>
-        );
-      })}
-    </div>
+            {layout.wikipediaInAbout && (
+              <WikipediaIntroduction wikipedia={layout.wikipediaInAbout} testId="place-info-wiki" />
+            )}
+          </div>
+        </section>
+      )}
+      {visitGuideHasContent(visitGuide, { omit }) && (
+        <section aria-label="이용 안내" className={SECTION_CLASS} data-testid="place-info-guide">
+          <h3 className="mb-1.5 text-sm font-semibold text-ink">이용 안내</h3>
+          <VisitGuide guide={visitGuide} testId="place-info-visit-guide" omit={omit} />
+        </section>
+      )}
+      {layout.wikipediaSeparate && (
+        <section aria-label="위키백과" className={SECTION_CLASS} data-testid="place-info-wikipedia">
+          <WikipediaIntroduction wikipedia={layout.wikipediaSeparate} testId="place-info-wiki" />
+        </section>
+      )}
+    </>
+  );
+}
+
+/** 펼쳐 둔 날씨 — 기본 카드를 먼저 그리고, 화면에 들어온 뒤에만 날씨 상세(ADR-086)를 읽는다. */
+function WeatherSection({
+  target,
+  weather,
+  ready,
+  sectionRef,
+}: {
+  target: { tripId: string; poiId: string };
+  weather: ReturnType<typeof usePoiWeather>;
+  ready: boolean;
+  sectionRef: RefObject<HTMLElement | null>;
+}) {
+  const opened = useOpenedPoiWeather(weather, target, useSeen(sectionRef, ready));
+  return (
+    <section
+      ref={sectionRef}
+      tabIndex={-1}
+      aria-label="날씨·예보"
+      className={`${SECTION_CLASS} outline-hidden`}
+      data-testid="place-info-weather"
+    >
+      <WeatherForecastBody
+        card={opened.card}
+        loading={opened.loading}
+        failed={opened.failed}
+        onRefresh={opened.refresh}
+      />
+    </section>
+  );
+}
+
+function PlaceLinks({ urls }: { urls: string[] }) {
+  if (urls.length === 0) return null;
+  return (
+    <InfoRow icon={<Link2 className="size-5" />} testId="place-info-links">
+      {urls.map((url) => (
+        <a
+          key={url}
+          href={url}
+          target="_blank"
+          rel="noopener noreferrer"
+          className={`block py-0.5 ${LINK_CLASS}`}
+        >
+          {url}
+        </a>
+      ))}
+    </InfoRow>
   );
 }
 
@@ -463,225 +485,127 @@ export interface PlaceInfoPanelProps {
   tripId: string;
   poi: TripViewPoi;
   coord: { lon: number; lat: number } | null;
+  /** 일정에서의 자리 — "2일차 3번째". */
+  visit?: { day: number; stop: number } | null;
   onClose: () => void;
   className?: string;
 }
 
 /**
- * 마커를 눌렀을 때 보이는 장소 정보 — 이름·현재 날씨(아이콘·기온·오늘 최고/최저)·오늘 영업시간·특보를
- * 요약으로 늘 보이고, 날씨 예보·영업 정보·메모·링크·지도 앱 열기는 기본으로 접힌 항목 버튼 한 줄로 둔다
- * (지도를 가리는 면적을 줄인다). 항목은 한 번에 하나만 펼친다.
+ * 여행에 담은 장소의 상세. 머리글(이름·날씨 버튼·닫기)과 동작 줄(저장·길찾기·전화) 아래로 추천 근거, 메모, 주소·영업,
+ * 소개, 날씨를 접지 않고 이어서 보인다. 역은 방향별 열차 카드가 동작 줄보다 먼저다.
  */
 export function PlaceInfoPanel({
   tripId,
   poi,
   coord,
+  visit,
   onClose,
   className = '',
 }: PlaceInfoPanelProps) {
   const name = poi.title ?? '장소';
-  const panelId = useId();
-  const [openSection, setOpenSection] = useState<SectionKey | null>(null);
-  const weather = usePoiWeather(tripId, poi.poi_id);
-  const card = 'card' in weather ? weather.card : null;
-  // "날씨·예보" 항목을 펼친 뒤에만 weather 직접 상세를 읽는다(ADR-086). 요약 줄·특보 표시는 기본 카드 그대로다.
-  const openedWeather = useOpenedPoiWeather(
-    weather,
-    { tripId, poiId: poi.poi_id },
-    openSection === 'weather',
-  );
   const now = useMinuteNow();
-  const alerts = useMemo(() => activeAlerts(card, now), [card, now]);
+  const weather = usePoiWeather(tripId, poi.poi_id);
+  const weatherCard = 'card' in weather ? weather.card : null;
+  const alerts = useMemo(() => activeAlerts(weatherCard, now), [weatherCard, now]);
+  const weatherRef = useRef<HTMLElement>(null);
   const { state, refreshState, refresh } = usePlaceDetails(tripId, poi.poi_id);
   const details = state.data;
-  const mapLinks = useMemo(
-    () => (coord ? buildMapLinks({ name, lat: coord.lat, lon: coord.lon }) : []),
-    [coord, name],
-  );
   // 출처 소개(소개문·원본 이미지)·이용 안내는 지도 상세 카드와 같은 서버 투영을 읽는다 — 저장하지 않는다.
-  const { card: featureCard } = useFeatureDetailCard(poi.feature_id);
-  const hours = useCardHours(featureCard);
-  const introduction = cardIntroduction(featureCard);
-  const visitGuide = cardVisitGuide(featureCard);
-  // 깨진 이미지는 패널이 기억한다 — 항목을 접었다 펴도 다시 받지 않고, 항목 존재와 내용이 같은 기준을 쓴다.
-  const [failedImageUrls, setFailedImageUrls] = useState<ReadonlySet<string>>(() => new Set());
-
+  const { card, loading } = useFeatureDetailCard(poi.feature_id);
+  const hours = useCardHours(card);
+  const todayHours =
+    details && !cardTemporarilyClosed(card) ? todayHoursLine(details.opening_hours, now) : null;
+  const station = stationLines(card);
+  const insight = card && transportInsight(card, 'place-info');
   const note = poi.user_note?.trim();
-  const sections: SectionDef[] = [
-    {
-      key: 'weather',
-      title: '날씨·예보',
-      icon: <CloudSun className="h-5 w-5" />,
-      badge: alerts.length > 0 ? <AlertTriangle className="h-3 w-3 text-error-text" /> : undefined,
-      badgeLabel: alerts.length > 0 ? '특보 있음' : undefined,
-      content: (
-        <WeatherForecastBody
-          card={openedWeather.card}
-          loading={openedWeather.loading}
-          failed={openedWeather.failed}
-          onRefresh={openedWeather.refresh}
-        />
-      ),
-    },
-    {
-      key: 'hours',
-      title: '영업 정보',
-      icon: <Clock className="h-5 w-5" />,
-      content: (
-        <HoursContent
-          hours={hours}
-          tripId={tripId}
-          poiId={poi.poi_id}
-          state={state}
-          refreshState={refreshState}
-          onRefresh={refresh}
-        />
-      ),
-    },
-    memoSection(note),
-    {
-      key: 'links',
-      title: '링크',
-      icon: <Link2 className="h-5 w-5" />,
-      content: <LinksContent userUrl={poi.user_url} website={details?.website ?? null} />,
-    },
-  ];
-  sections.push(
-    ...introductionSections(
-      introduction,
-      introductionLayout(introduction, cardWikipedia(featureCard), failedImageUrls),
-      failedImageUrls,
-      (url) => setFailedImageUrls((prev) => new Set(prev).add(url)),
-    ),
-  );
-  // 영업 정보 항목이 이미 보이는 이용시간·휴무는 이용 안내에서 뺀다(같은 원문이 두 번 보이지 않게).
-  const guideOmit = omitShownHours(details, visitGuide?.provider);
-  if (visitGuideHasContent(visitGuide, { omit: guideOmit })) {
-    // 이용 안내(이용시간·휴무·요금·주차·무장애·반려동물)도 값이 있을 때만, 소개 뒤·지도 앱 앞에 붙는다.
-    sections.push({
-      key: 'guide',
-      title: '이용 안내',
-      icon: <ClipboardList className="h-5 w-5" />,
-      // 패널 제목은 h2(장소 이름)이고 펼친 항목에는 제목이 없다 — 안의 제목은 h3(리뷰 D1).
-      content: (
-        <VisitGuide
-          guide={visitGuide}
-          testId="place-info-visit-guide"
-          omit={guideOmit}
-          headingLevel={3}
-        />
-      ),
-    });
-  }
-  const insight = featureCard && transportInsight(featureCard, 'place-info');
-  if (insight)
-    sections.push({
-      key: 'transport',
-      title: insight.title,
-      icon: <ClipboardList className="size-5" />,
-      content: insight.content,
-    });
-  if (mapLinks.length > 0) {
-    sections.push({
-      key: 'maps',
-      title: '지도 앱',
-      icon: <MapIcon className="h-5 w-5" />,
-      content: (
-        <div className="flex gap-2">
-          {mapLinks.map((link) => (
-            <MapLinkButton key={link.provider} link={link} />
-          ))}
-        </div>
-      ),
-    });
-  }
-  // 펼친 항목이 사라지면(소개 이미지가 깨진 경우) 펼침도 푼다 — 상태 값은 렌더 때 정규화한다.
-  const current = sections.find((section) => section.key === openSection) ?? null;
-  const shownSection = current?.key ?? null;
+  const category = featureCategory(card);
 
+  const actions = (timetable: ReactNode) => (
+    <PlaceActions
+      saved
+      name={name}
+      address={card?.address_line}
+      coord={coord}
+      phone={station ? null : details?.phone}
+      extra={timetable}
+    />
+  );
   return (
     <aside
-      className={`rounded-sm border border-hairline bg-canvas p-3 shadow-overlay ${className}`}
+      className={`space-y-3 rounded-md border border-hairline bg-canvas p-4 shadow-overlay ${className}`}
       aria-label={`${name} 장소 정보`}
       data-testid="place-info-panel"
     >
-      <header className="flex items-start gap-2">
-        <PanelSummary
-          tripId={tripId}
-          poi={poi}
-          name={name}
-          details={details}
-          now={now}
-          hours={hours}
-          alerts={alerts}
-          closure={
-            cardTemporarilyClosed(featureCard) ? { asOf: closureAsOfLabel(featureCard) } : null
-          }
-        />
-        <button
-          type="button"
-          onClick={onClose}
-          className="inline-flex size-11 shrink-0 items-center justify-center rounded-sm text-muted hover:bg-surface-soft hover:text-ink"
-          aria-label="장소 정보 닫기"
-          data-testid="place-info-close"
-        >
-          <X className="h-5 w-5" aria-hidden="true" />
-        </button>
-      </header>
-      <SavedPlaceDetails featureCard={featureCard} />
-      <SectionToggles
-        sections={sections}
-        openSection={shownSection}
-        panelId={panelId}
-        onToggle={setOpenSection}
+      <PanelHeader
+        name={name}
+        subtitle={[category, visit && `${visit.day}일차 ${visit.stop}번째`]
+          .filter(Boolean)
+          .join(' · ')}
+        card={card}
+        weather={weather}
+        alerts={alerts}
+        notice={featureResolutionNotice(poi.feature_resolution_state)}
+        onWeather={() => revealSection(weatherRef)}
+        onClose={onClose}
       />
-      {current && (
-        <section
-          id={`${panelId}-${current.key}`}
-          aria-label={current.title}
-          className="mt-2"
-          data-testid={`place-info-${current.key}`}
-        >
-          {current.content}
+      {station ? (
+        <StationTimetables
+          key={station.anchorKey}
+          {...station}
+          testId="place-info-station"
+          actions={actions}
+        />
+      ) : (
+        actions(null)
+      )}
+      {insight && (
+        <section aria-label={insight.title} data-testid="place-info-transport">
+          {insight.content}
         </section>
       )}
+      {card && <RecommendationEvidence card={card} />}
+      <div className={`space-y-2 ${SECTION_CLASS}`}>
+        {note && (
+          <InfoRow icon={<NotebookPen className="size-5" />} testId="place-info-memo">
+            <span className="sr-only">메모 </span>
+            <span className="whitespace-pre-wrap text-body">{note}</span>
+          </InfoRow>
+        )}
+        {card?.address_line && (
+          <InfoRow icon={<MapPin className="size-5" />} testId="place-info-address">
+            {card.address_line}
+          </InfoRow>
+        )}
+        {station && details?.phone && (
+          <InfoRow icon={<Phone className="size-5" />}>
+            <a href={telHref(details.phone)} className={LINK_CLASS}>
+              {details.phone}
+            </a>
+          </InfoRow>
+        )}
+        <HoursDisclosure headline={hours?.headline ? <HoursHeadline hours={hours} /> : todayHours}>
+          <HoursContent
+            hours={hours}
+            tripId={tripId}
+            poiId={poi.poi_id}
+            state={state}
+            refreshState={refreshState}
+            onRefresh={refresh}
+          />
+        </HoursDisclosure>
+        <PlaceLinks
+          urls={[...new Set([poi.user_url, details?.website])].filter((url) => url != null)}
+        />
+        {card?.kind === 'place' && <PlaceSources card={card} category={category} />}
+      </div>
+      <IntroductionSections card={card} details={details} />
+      <WeatherSection
+        target={{ tripId, poiId: poi.poi_id }}
+        weather={weather}
+        ready={!loading}
+        sectionRef={weatherRef}
+      />
     </aside>
   );
-}
-
-function SavedPlaceDetails({
-  featureCard,
-}: {
-  featureCard: ReturnType<typeof useFeatureDetailCard>['card'];
-}) {
-  return (
-    <>
-      {featureCard?.kind === 'place' && <PlaceSources card={featureCard} />}
-      <div className="mt-1 flex items-start gap-2 text-xs text-muted">
-        <span className="shrink-0 rounded-full bg-surface-soft px-2 py-1 font-semibold text-ink">
-          일정에 저장됨
-        </span>
-        {featureCard?.address_line && (
-          <span className="py-1 break-words">{featureCard.address_line}</span>
-        )}
-      </div>
-    </>
-  );
-}
-
-function memoSection(note: string | undefined | null): SectionDef {
-  return {
-    key: 'memo',
-    title: '메모',
-    icon: <NotebookPen className="h-5 w-5" />,
-    badge: note ? (
-      <span className="block size-2 rounded-full bg-primary ring-1 ring-canvas" />
-    ) : undefined,
-    badgeLabel: note ? '작성됨' : undefined,
-    content: note ? (
-      <p className="whitespace-pre-wrap break-words text-sm text-body">{note}</p>
-    ) : (
-      <p className="text-sm text-muted">메모가 없습니다.</p>
-    ),
-  };
 }

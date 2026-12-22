@@ -454,6 +454,12 @@ body {
   isolation: isolate;
 }
 
+/* 브라우저의 강제 어두운 모드가 글자색만 뒤집고 흰 글자 그림자는 남겨, 마커 이름이 흰색 위 흰색이 된다(Chrome에서
+   확인). 순번·이름·묶음·가격 표시는 원래 색을 지킨다. SVG 배지는 바탕까지 밝게 바뀌어 더 나빠졌다. */
+.maplibregl-marker {
+  color-scheme: only light;
+}
+
 /* 축척 막대는 보기 전용이다 — 원형 마커의 이름 라벨이 그 밑으로 지나가도 탭을 가로채지 않게 한다
    (구글 지도처럼 라벨·마커를 축척 위에서도 누를 수 있다). */
 .maplibregl-ctrl.maplibregl-ctrl-scale {

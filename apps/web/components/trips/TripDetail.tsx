@@ -1888,6 +1888,7 @@ function TripMapPlaceInfo({ viewModel }: { viewModel: TripDetailView2Model }) {
             ? { lon: selectedPoint.lon, lat: selectedPoint.lat }
             : extractCoord(selectedPoi.feature)
         }
+        visit={selectedPoint && { day: selectedPoint.dayIndex, stop: selectedPoint.stopNumber }}
         onClose={() => handleSelectPoi(null)}
         className="min-h-0 overflow-y-auto"
       />

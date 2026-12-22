@@ -10,7 +10,7 @@ const action =
 
 type Destination = Pick<FuelStationItem, 'name' | 'address' | 'coord'>;
 
-function Directions({ item, category }: { item: Destination; category: string }) {
+export function Directions({ item, category }: { item: Destination; category: string }) {
   if (!item.coord) return null;
   const { lat, lon } = item.coord;
   const name = encodeURIComponent(item.name);
@@ -59,12 +59,14 @@ function Directions({ item, category }: { item: Destination; category: string })
 export function FuelStationActions({
   item,
   category = '주유소',
+  directions = true,
 }: {
   item: Destination;
   category?: string;
+  directions?: boolean;
 }) {
   const [notice, setNotice] = useState('');
-  const [directions, show] = useState(false);
+  const [open, show] = useState(false);
   const address = item.address.road ?? item.address.jibun ?? '';
   async function send(share: boolean) {
     if (share && navigator.share) {
@@ -98,19 +100,14 @@ export function FuelStationActions({
             </button>
           </>
         )}
-        {item.coord && (
-          <button
-            type="button"
-            className={action}
-            aria-expanded={directions}
-            onClick={() => show(!directions)}
-          >
+        {directions && item.coord && (
+          <button type="button" className={action} aria-expanded={open} onClick={() => show(!open)}>
             <Navigation size={15} aria-hidden />
             길찾기
           </button>
         )}
       </div>
-      {directions && <Directions item={item} category={category} />}
+      {open && <Directions item={item} category={category} />}
       <p role="status" className="text-xs text-muted empty:hidden">
         {notice}
       </p>

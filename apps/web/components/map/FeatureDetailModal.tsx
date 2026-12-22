@@ -19,6 +19,10 @@ export interface FeatureDetailModalProps {
   title: string;
   /** 제목 아래 보조 텍스트(카테고리/주소 등). */
   subtitle?: ReactNode;
+  /** 제목 옆 표시(역의 노선 이름). */
+  titleMark?: ReactNode;
+  /** 제목과 닫기 버튼 사이의 동작(날씨 버튼). */
+  headerAction?: ReactNode;
   /** true면 본문 대신 로딩 표시. */
   loading?: boolean;
   /** 있으면 본문 대신 에러 표시. */
@@ -36,6 +40,8 @@ export function FeatureDetailModal({
   open,
   title,
   subtitle,
+  titleMark,
+  headerAction,
   loading = false,
   error,
   onClose,
@@ -48,7 +54,13 @@ export function FeatureDetailModal({
       open={open}
       onClose={onClose}
       // 이관 전 헤더와 동일하게 한 줄 유지 — 긴 POI명/주소가 본문 영역을 밀어내지 않는다.
-      title={<span className="block truncate">{title}</span>}
+      title={
+        <span className="flex min-w-0 items-center gap-2">
+          <span className="truncate">{title}</span>
+          {titleMark}
+        </span>
+      }
+      headerAction={headerAction}
       description={
         subtitle != null ? <span className="block truncate">{subtitle}</span> : undefined
       }

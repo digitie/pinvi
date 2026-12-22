@@ -52,14 +52,20 @@ function alertRange(alert: WeatherAlert): string | null {
   return `${formatKstMoment(alert.from)} ~ ${formatKstMoment(alert.until)}`.trim();
 }
 
-function currentDetails(current: CurrentWeather): string {
+function currentDetails(
+  current: CurrentWeather,
+  range: { max: number; min: number } | null,
+): string {
   return [
+    range ? `최고 ${formatTemp(range.max)}` : null,
+    range ? `최저 ${formatTemp(range.min)}` : null,
     current.feelsLike != null ? `체감 ${formatTemp(current.feelsLike)}` : null,
+    current.pop != null ? `강수 ${Math.round(current.pop)}%` : null,
     current.humidity != null ? `습도 ${Math.round(current.humidity)}%` : null,
     current.windSpeed != null ? `바람 ${current.windSpeed.toFixed(1)}m/s` : null,
-    current.pop != null ? `강수확률 ${Math.round(current.pop)}%` : null,
   ]
-    .filter(Boolean)
+    .filter((part) => part != null)
+    .map((part) => part.replace(' ', '\u00a0')) // 이름과 값이 줄 끝에서 갈라지지 않게
     .join(' · ');
 }
 
@@ -89,12 +95,9 @@ function CurrentSection({
             {conditionLabel(current.condition)}
           </span>
         </p>
-        {range && (
-          <p className="text-sm text-body tabular-nums" data-testid="weather-today-range">
-            최고 {formatTemp(range.max)} · 최저 {formatTemp(range.min)}
-          </p>
-        )}
-        <p className="text-xs text-muted tabular-nums">{currentDetails(current)}</p>
+        <p className="text-sm text-muted tabular-nums" data-testid="weather-current-details">
+          {currentDetails(current, range)}
+        </p>
       </div>
     </section>
   );
@@ -130,7 +133,6 @@ function AlertsSection({ alerts }: { alerts: WeatherAlert[] }) {
 function HourlySection({ hours, now }: { hours: HourlyWeather[]; now: number }) {
   return (
     <section aria-label="시간별 예보" data-testid="weather-hourly">
-      <h3 className="mb-1 text-xs font-semibold text-muted">시간별 예보</h3>
       <ol className="flex gap-1 overflow-x-auto pb-1">
         {hours.map((hour, index) => (
           <li
@@ -150,7 +152,7 @@ function HourlySection({ hours, now }: { hours: HourlyWeather[]; now: number }) 
             <span className="font-semibold text-ink tabular-nums">{formatTemp(hour.temp)}</span>
             <span
               className={`flex items-center gap-0.5 tabular-nums ${
-                hour.pop != null && hour.pop >= 50 ? 'text-primary' : 'text-muted'
+                hour.pop != null && hour.pop >= 50 ? 'font-semibold text-ink' : 'text-muted'
               }`}
             >
               <Droplet className="h-3 w-3" aria-hidden="true" />
@@ -166,15 +168,14 @@ function HourlySection({ hours, now }: { hours: HourlyWeather[]; now: number }) 
 function DailySection({ days, today }: { days: DailyWeather[]; today: string }) {
   return (
     <section aria-label="일별 예보" data-testid="weather-daily">
-      <h3 className="mb-1 text-xs font-semibold text-muted">일별 예보</h3>
-      <ol className="divide-y divide-hairline">
+      <ol className="divide-y divide-hairline border-t border-hairline">
         {days.map((day) => (
           <li
             key={day.date}
-            className="flex items-center gap-2 py-1.5 text-sm"
+            className="flex items-center gap-2 py-2.5 text-sm"
             data-testid="weather-day"
           >
-            <span className="w-16 shrink-0 font-semibold text-ink">
+            <span className="min-w-16 flex-1 font-semibold text-ink">
               {dayLabel(day.date, today)}
             </span>
             <WeatherIcon
@@ -182,7 +183,7 @@ function DailySection({ days, today }: { days: DailyWeather[]; today: string }) 
               className="h-5 w-5"
               label={conditionLabel(day.condition)}
             />
-            <span className="flex w-12 items-center gap-0.5 text-xs text-primary tabular-nums">
+            <span className="flex w-12 items-center gap-0.5 text-xs text-muted tabular-nums">
               {day.popMax != null && (
                 <>
                   <Droplet className="h-3 w-3" aria-hidden="true" />
@@ -190,10 +191,10 @@ function DailySection({ days, today }: { days: DailyWeather[]; today: string }) 
                 </>
               )}
             </span>
-            <span className="ml-auto tabular-nums">
-              <span className="text-primary">{formatTemp(day.min)}</span>
-              <span className="text-muted"> / </span>
-              <span className="text-error-text">{formatTemp(day.max)}</span>
+            <span className="min-w-20 text-right font-semibold text-ink tabular-nums">
+              <span className="sr-only">최저 </span>
+              {formatTemp(day.min)} / <span className="sr-only">최고 </span>
+              {formatTemp(day.max)}
             </span>
           </li>
         ))}
