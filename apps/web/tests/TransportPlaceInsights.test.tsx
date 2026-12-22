@@ -470,8 +470,8 @@ describe('지하철역 — 노선별 시간표', () => {
     // 일반철도·KTX 노선은 전환 버튼에도 없고, 고르지 않은 노선은 부르지 않는다.
     const lines = within(within(station).getByRole('group', { name: '노선' }));
     expect(lines.getAllByRole('button').map((button) => button.textContent)).toEqual([
-      '서울교통공사 1호선',
-      '서울교통공사 4호선',
+      '1호선',
+      '4호선',
     ]);
     expect(railStationTimetable.mock.calls.map((call) => call[0])).toEqual([
       '서울교통공사|1호선|133|서울역',
@@ -488,7 +488,7 @@ describe('지하철역 — 노선별 시간표', () => {
       '시간표 기준 예정 시각 · 실시간 아님',
     );
 
-    fireEvent.click(lines.getByRole('button', { name: '서울교통공사 4호선' }));
+    fireEvent.click(lines.getByRole('button', { name: '4호선' }));
     const notice = await screen.findByTestId(`${ID}-station-notice`);
     expect(notice).toHaveAttribute('data-status', 'not_collected');
     expect(notice).toHaveTextContent('아직 이 노선의 시간표를 수집하지 않았습니다');
@@ -522,7 +522,7 @@ describe('지하철역 — 노선별 시간표', () => {
     expect(await screen.findByTestId(`${ID}-station-notice`)).toHaveTextContent(
       '이 노선은 시간표가 없어요.',
     );
-    expect(screen.getByRole('button', { name: '서울교통공사 4호선' })).toBeVisible();
+    expect(screen.getByRole('button', { name: '4호선' })).toBeVisible();
     unmount();
     render(
       <FeatureDetailCardBody
@@ -580,7 +580,7 @@ describe('지하철역 — 앞뒤 역', () => {
     );
     render(<FeatureDetailCardBody card={card()} />);
     const band = () => screen.getByRole('list', { name: '앞뒤 역' });
-    const button = (line: string) => screen.getByRole('button', { name: `서울교통공사 ${line}` });
+    const button = (line: string) => screen.getByRole('button', { name: line });
     await screen.findByTestId(BAND);
     expect(band()).toHaveStyle({ backgroundColor: '#004A85', color: '#FFFFFF' });
     const here = band().querySelector<HTMLElement>('[aria-current="location"]')!;
@@ -685,7 +685,7 @@ describe('지하철역 — 앞뒤 역', () => {
     );
     render(<FeatureDetailCardBody card={card()} />);
     await screen.findByTestId(BAND);
-    fireEvent.click(screen.getByRole('button', { name: '서울교통공사 4호선' }));
+    fireEvent.click(screen.getByRole('button', { name: '4호선' }));
     expect(screen.queryByTestId(BAND)).toBeNull();
     await screen.findByTestId(BAND);
     expect(names()).toEqual(['회현', '서울역', '숙대입구']);
@@ -718,11 +718,11 @@ describe('지하철역 — 앞뒤 역', () => {
         fireEvent.click(screen.getByRole('button', { name }));
         await act(() => vi.advanceTimersByTimeAsync(0));
       };
-      await pick('서울교통공사 1호선');
+      await pick('1호선');
       expect(screen.queryByTestId(BAND)).toBeNull();
       expect(railStationDetail).toHaveBeenCalledTimes(1);
-      await pick('서울교통공사 4호선');
-      await pick('서울교통공사 1호선');
+      await pick('4호선');
+      await pick('1호선');
       expect(names()).toEqual(['시청', '서울역', '남영']);
     } finally {
       vi.useRealTimers();

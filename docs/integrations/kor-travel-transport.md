@@ -195,7 +195,7 @@ true다. 계약 정본: transport main 158e9ad3 `docs/service-rail-station-detai
   - "주차 통계"(`ParkingPattern.tsx`, `weekday_hour_available=false`면 없음): 요일 버튼(기본 오늘, 한국 시각) + 24칸 회색 농도 띠(공항 전체
     최소~최대 안 상대값, 진할수록 붐빔, 오늘이면 지금 시각 칸 테두리, `aria-hidden`) + 접은 "시간대별 숫자 보기" 공통 `VirtualTable`. 값은
     주차장 관측 하나당 평균 여유 면(공항 합계 아님)이라 문구에 그렇게 적는다.
-- **지하철역**(`StationTimetables.tsx`): `timetable_supported` 노선만(최대 8) 다루고, 둘 이상이면 노선 버튼으로 고른다. **고른 노선만**
+- **지하철역**(`StationTimetables.tsx`): `timetable_supported` 노선만(최대 8) 다루고, 둘 이상이면 노선 버튼으로 고른다(이름이 겹칠 때만 운영기관을 붙인다). **고른 노선만**
   읽는다. 방향마다 카드 하나 — "○○행"(h4) · 다음 열차 2편("HH:MM", "N분 뒤") · "첫차 · 막차". 전체 시간표는 동작 줄의 "전체 시간표"를
   누른 뒤에만 방향마다 공통 `VirtualTable`로 그린다(시각 칸은 "출발", 도착 전용 묶음만 "도착", 서로 대신 채우지 않는다).
   `not_collected`·`unlinked`·`day_unresolved`·심야·`no_data`는 상태 안내 한 줄. `next_departures_available=false`면 "전체 시간표를
