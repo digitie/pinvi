@@ -13,7 +13,7 @@ import {
 } from '@pinvi/domain';
 import type { FeatureWeatherCard } from '@pinvi/schemas';
 import { AlertTriangle, ChevronRight } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type Ref } from 'react';
 
 export interface WeatherBadgeProps {
   card: FeatureWeatherCard | null;
@@ -22,6 +22,8 @@ export interface WeatherBadgeProps {
   onOpen?: () => void;
   /** `pill`은 상세 머리글의 날씨 버튼 — 테두리와 화살표를 두고, 새 창 대신 같은 상세 안의 예보로 옮긴다. */
   variant?: 'inline' | 'pill';
+  /** 버튼 요소 — 상세의 날씨를 닫을 때 초점을 돌려준다. */
+  buttonRef?: Ref<HTMLButtonElement>;
   /** 테스트·스토리용 기준 시각. */
   now?: number;
   className?: string;
@@ -48,6 +50,7 @@ export function WeatherBadge({
   loading = false,
   onOpen,
   variant = 'inline',
+  buttonRef,
   now,
   className = '',
 }: WeatherBadgeProps) {
@@ -104,6 +107,7 @@ export function WeatherBadge({
   }
   return (
     <button
+      ref={buttonRef}
       type="button"
       onClick={(event) => {
         event.stopPropagation();

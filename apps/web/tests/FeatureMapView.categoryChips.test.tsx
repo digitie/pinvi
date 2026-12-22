@@ -464,6 +464,31 @@ describe('FeatureMapView — 확대에 따른 역·공항과 휴게소 묶음', 
     }
   });
 
+  it('낮은 확대에서 주유소 칩을 켤 때도 잠깐만 알리고, 끌 때는 알리지 않는다', async () => {
+    h.transport = true;
+    h.zoom = 10;
+    await renderSettled();
+    vi.useFakeTimers();
+    try {
+      await tap(screen.getByTestId('transport-layer-toggle-fuel_station'));
+      expect(h.toggleTransport).toHaveBeenLastCalledWith('fuel_station');
+      expect(hint()).toHaveTextContent('지도를 확대하면 주유소가 보입니다');
+      act(() => void vi.advanceTimersByTime(CHIP_HINT_VISIBLE_MS));
+      expect(hint()).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('주유소가 보이는 확대에서는 칩을 켜도 확대 안내가 없다', async () => {
+    h.transport = true;
+    h.zoom = 11;
+    await renderSettled();
+    await tap(screen.getByTestId('transport-layer-toggle-fuel_station'));
+    expect(h.toggleTransport).toHaveBeenLastCalledWith('fuel_station');
+    expect(hint()).toBeNull();
+  });
+
   it('보이던 역이 축소로 숨거나 숨은 채 지도를 움직여도 확대 안내를 띄우지 않는다', async () => {
     h.zoom = 13;
     await renderSettled();

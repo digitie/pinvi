@@ -63,7 +63,8 @@ export const FRESHNESS_RE = /(방금 갱신|\d+(분|시간|일) 전 갱신)/;
 /** 불러오지 못한 레이어의 문구 — `transportLayerStatusText`(packages/domain/src/transport.ts)가 이유마다 다르게 낸다. */
 export const UNAVAILABLE_RE =
   /준비하고 있어요|응답하지 않아요|읽지 못했어요|연결하지 못했어요|처리하지 못했어요|인터넷 연결을 확인|요청이 많아요|제공하지 않아요|불러오지 못했어요/;
-export const ZOOM_IN_TEXT = '확대하면 보여요';
+/** 낮은 확대에서 칩을 켤 때만 칩 줄 아래에 잠깐(4.5초) 뜬다 — 상태 줄에는 남지 않는다(2026-12-22). */
+export const ZOOM_IN_TEXT = '지도를 확대하면 주유소가 보입니다';
 export const LOADING_TEXT = '불러오는 중';
 export const TRUNCATED_TEXT = '일부만 표시 — 확대하세요';
 export const STALE_TEXT = '오래된 정보';
@@ -97,7 +98,8 @@ export const stateLine = (page: Page, layer: Layer): Locator =>
   page.getByTestId(`transport-layer-state-${layer}`);
 export const incidentList = (page: Page): Locator => page.getByTestId('transport-incident-list');
 /** 여행 지도의 돌발 목록 접기/펴기 상태 줄(#731 `collapseIncidents`) — 목록은 기본 접혀 있다. */
-export const incidentToggle = (page: Page): Locator => page.getByTestId('transport-incident-toggle');
+export const incidentToggle = (page: Page): Locator =>
+  page.getByTestId('transport-incident-toggle');
 export const legendMarkers = (page: Page, layer?: Layer): Locator =>
   layer
     ? page.locator(`[data-testid="transport-marker"][data-layer="${layer}"]`)
@@ -245,7 +247,10 @@ export async function toggleExpectingNear(
 }
 
 /** 두 좌표 사이 대원 거리(m) — 서버 `haversine_m`과 같은 식. */
-export function haversineM(a: { lon: number; lat: number }, b: { lon: number; lat: number }): number {
+export function haversineM(
+  a: { lon: number; lat: number },
+  b: { lon: number; lat: number },
+): number {
   const rad = (d: number) => (d * Math.PI) / 180;
   const dphi = rad(b.lat - a.lat);
   const dlmb = rad(b.lon - a.lon);
@@ -505,7 +510,7 @@ export async function expectLayerLineShape(page: Page, layer: Layer): Promise<vo
   // 켠 직후에는 "불러오는 중"이 줄을 미리 차지한다(#712) — 결과 문구로 바뀔 때까지 기다린다.
   await expect(line).not.toContainText(LOADING_TEXT, { timeout: 30_000 });
   const text = (await line.textContent()) ?? '';
-  const ok = /\d+곳/.test(text) || UNAVAILABLE_RE.test(text) || text.includes(ZOOM_IN_TEXT);
+  const ok = /\d+곳/.test(text) || UNAVAILABLE_RE.test(text);
   expect(ok, `state line for ${layer} has a known shape: "${text}"`).toBe(true);
   if (/\d+곳/.test(text)) {
     expect(text).toContain(LAYER_LABEL[layer]);

@@ -12,7 +12,7 @@ import { VisitGuide } from '@/components/map/VisitGuide';
 import { WikipediaIntroduction } from '@/components/map/WikipediaIntroduction';
 import { WeatherBadge } from '@/components/weather/WeatherBadge';
 import { WeatherForecastBody } from '@/components/weather/WeatherForecastPopup';
-import { revealSection, useSeen } from '@/lib/detailSection';
+import { leaveSection, revealSection, useSeen } from '@/lib/detailSection';
 import { featureCategory } from '@/lib/mobility';
 import { useCardHours } from '@/lib/useCardHours';
 import { useFeatureDetailCard } from '@/lib/useFeatureDetailCard';
@@ -317,6 +317,7 @@ function PanelHeader({
   alerts,
   notice,
   onWeather,
+  weatherButtonRef,
   onClose,
 }: {
   name: string;
@@ -326,6 +327,7 @@ function PanelHeader({
   alerts: WeatherAlert[];
   notice: string | null;
   onWeather: () => void;
+  weatherButtonRef: RefObject<HTMLButtonElement | null>;
   onClose: () => void;
 }) {
   return (
@@ -348,6 +350,7 @@ function PanelHeader({
           card={'card' in weather ? weather.card : null}
           loading={weather.status === 'loading' || weather.status === 'idle'}
           variant="pill"
+          buttonRef={weatherButtonRef}
           onOpen={onWeather}
         />
         <button
@@ -438,11 +441,13 @@ function WeatherSection({
   weather,
   ready,
   sectionRef,
+  onClose,
 }: {
   target: { tripId: string; poiId: string };
   weather: ReturnType<typeof usePoiWeather>;
   ready: boolean;
   sectionRef: RefObject<HTMLElement | null>;
+  onClose: () => void;
 }) {
   const opened = useOpenedPoiWeather(weather, target, useSeen(sectionRef, ready));
   return (
@@ -458,6 +463,7 @@ function WeatherSection({
         loading={opened.loading}
         failed={opened.failed}
         onRefresh={opened.refresh}
+        onClose={onClose}
       />
     </section>
   );
@@ -544,6 +550,7 @@ export function PlaceInfoPanel({
   const weatherCard = 'card' in weather ? weather.card : null;
   const alerts = useMemo(() => activeAlerts(weatherCard, now), [weatherCard, now]);
   const weatherRef = useRef<HTMLElement>(null);
+  const weatherButtonRef = useRef<HTMLButtonElement>(null);
   const { state, refreshState, refresh } = usePlaceDetails(tripId, poi.poi_id);
   const details = state.data;
   // 출처 소개(소개문·원본 이미지)·이용 안내는 지도 상세 카드와 같은 서버 투영을 읽는다 — 저장하지 않는다.
@@ -581,6 +588,7 @@ export function PlaceInfoPanel({
         alerts={alerts}
         notice={featureResolutionNotice(poi.feature_resolution_state)}
         onWeather={() => revealSection(weatherRef)}
+        weatherButtonRef={weatherButtonRef}
         onClose={onClose}
       />
       {station ? (
@@ -626,6 +634,7 @@ export function PlaceInfoPanel({
         weather={weather}
         ready={!loading}
         sectionRef={weatherRef}
+        onClose={() => leaveSection(weatherRef, weatherButtonRef)}
       />
     </aside>
   );

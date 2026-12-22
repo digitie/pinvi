@@ -89,7 +89,12 @@ describe('TransportLayerControls', () => {
     render(
       <TransportLayerControls
         state={makeState({
-          enabled: new Set<TransportLayer>(['fuel_station', 'highway_incident', 'airport', 'rest_area']),
+          enabled: new Set<TransportLayer>([
+            'fuel_station',
+            'highway_incident',
+            'airport',
+            'rest_area',
+          ]),
         })}
         onOpenDetail={vi.fn()}
       />,
@@ -136,7 +141,13 @@ describe('TransportLayerControls', () => {
           zoom: 6,
           enabled: new Set<TransportLayer>(['fuel_station', 'highway_incident']),
           results: [
-            { layer: 'fuel_station', status: 'ok', truncated: true, freshness: FRESHNESS, items: [] },
+            {
+              layer: 'fuel_station',
+              status: 'ok',
+              truncated: true,
+              freshness: FRESHNESS,
+              items: [],
+            },
             { layer: 'highway_incident', status: 'ok', truncated: false, items: [] },
           ],
         })}
@@ -144,7 +155,6 @@ describe('TransportLayerControls', () => {
       />,
     );
     const fuel = screen.getByTestId('transport-layer-state-fuel_station');
-    expect(fuel).not.toHaveTextContent('확대하면 보여요');
     expect(fuel).toHaveTextContent('0곳 · 여행 장소 10km 이내 · 가까운 곳만 표시');
     expect(screen.getByTestId('transport-layer-state-highway_incident')).toHaveTextContent(
       '여행 장소 20km 이내',
@@ -186,7 +196,7 @@ describe('TransportLayerControls', () => {
     expect(screen.queryByTestId('transport-layer-state-highway_incident')).toBeNull();
   });
 
-  it('줌 안내·강등·신선도·잘림을 레이어별로 보인다', () => {
+  it('강등·신선도·잘림을 레이어별로 보이고, 낮은 확대라 조회하지 않는 레이어는 줄을 두지 않는다', () => {
     const retryLayers = vi.fn();
     const results: TransportLayerResult[] = [
       { layer: 'highway_incident', status: 'ok', truncated: true, freshness: FRESHNESS, items: [] },
@@ -203,9 +213,7 @@ describe('TransportLayerControls', () => {
         onOpenDetail={vi.fn()}
       />,
     );
-    expect(screen.getByTestId('transport-layer-state-fuel_station')).toHaveTextContent(
-      '확대하면 보여요',
-    );
+    expect(screen.queryByTestId('transport-layer-state-fuel_station')).toBeNull();
     const incidentLine = screen.getByTestId('transport-layer-state-highway_incident');
     expect(incidentLine).toHaveTextContent('일부만 표시 — 확대하세요');
     // Map age 600초 + 받은 뒤 60초.

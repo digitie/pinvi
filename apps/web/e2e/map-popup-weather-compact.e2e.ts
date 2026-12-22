@@ -451,6 +451,14 @@ test.describe('컴팩트 팝업·날씨 — 일정', () => {
       await expect(weather.getByTestId('weather-alerts')).toBeInViewport();
       await expect.poll(() => requests.length).toBe(1);
       await expect(page.getByTestId('weather-forecast-popup')).toHaveCount(0);
+      // 날씨 닫기 — 상세는 남고 맨 위 요약으로 돌아가며 초점은 날씨 버튼에 있다.
+      const close = weather.getByRole('button', { name: '날씨 닫기' });
+      await expect(close).toBeInViewport({ ratio: 1 });
+      const size = (await close.boundingBox())!;
+      expect(Math.min(size.width, size.height)).toBeGreaterThanOrEqual(44);
+      await close.click();
+      await expect(panel.getByTestId('weather-badge')).toBeFocused();
+      await expect(panel.getByTestId('place-info-title')).toBeInViewport({ ratio: 1 });
       await panel.getByTestId('place-info-close').click();
       await expect(panel).toHaveCount(0);
     }

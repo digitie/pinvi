@@ -31,7 +31,10 @@ test.describe('SHR 실시간·복사', () => {
     }
   });
 
-  test('SHR-023 실시간 표시기 "실시간 연결됨 · 접속 N명" (desktop+mobile)', async ({ page, browser }) => {
+  test('SHR-023 실시간 표시기 "실시간 연결됨 · 접속 N명" (desktop+mobile)', async ({
+    page,
+    browser,
+  }) => {
     const title = uniqueTitle('023');
     const { id } = await createTrip(page, { title, start: '2026-11-20', end: '2026-11-20' });
     created.push(id);
@@ -83,7 +86,7 @@ test.describe('SHR 실시간·복사', () => {
     const copyTitle = `${title} copy`;
     await expect(page.getByRole('heading', { name: copyTitle }).first()).toBeVisible();
     await expect(page.getByTestId('trip-top-panel')).toContainText('초안');
-    await expect(page.getByTestId('trip-top-panel')).toContainText('2일 · 1개 장소');
+    await expect(page.getByTestId('trip-top-panel')).toContainText(' · 1곳');
     await expect(page.getByTestId('trip-layer-list')).toContainText(placeName);
     // 복사본에는 공유 링크·동행이 따라오지 않는다.
     await openTripTab(page, '공유');
@@ -94,6 +97,6 @@ test.describe('SHR 실시간·복사', () => {
 
     // 원본은 그대로.
     await gotoTrip(page, id, title);
-    await expect(page.getByTestId('trip-top-panel')).toContainText('2일 · 1개 장소');
+    await expect(page.getByTestId('trip-top-panel')).toContainText(' · 1곳');
   });
 });

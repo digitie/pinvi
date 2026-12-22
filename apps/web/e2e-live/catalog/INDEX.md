@@ -9,7 +9,7 @@ Runbook: `docs/runbooks/live-e2e-catalog.md`. Config: `apps/web/playwright.live-
 |---|---:|---:|---:|---:|
 | trip | 63 | 59 | 2 | 2 |
 | search | 58 | 47 | 6 | 5 |
-| nearby | 51 | 44 | 2 | 5 |
+| nearby | 52 | 45 | 2 | 5 |
 | weather | 33 | 28 | 2 | 3 |
 | share | 35 | 31 | 1 | 3 |
 | poi | 40 | 32 | 6 | 2 |
@@ -18,7 +18,7 @@ Runbook: `docs/runbooks/live-e2e-catalog.md`. Config: `apps/web/playwright.live-
 | core | 49 | 48 | 1 | 0 |
 | recommend | 3 | 3 | 0 | 0 |
 | trs | 190 | 190 | 0 | 0 |
-| **all** | **599** | **543** | **29** | **27** |
+| **all** | **600** | **544** | **29** | **27** |
 
 Spec files: 72.
 
@@ -149,7 +149,7 @@ Spec files: 72.
 | SRCH-055 | search | 2글자 검색 성능 스윕('설악','부산','제주') < 8s, 상세 카드 < 3s(기록·soft) | P2 | desktop, search, perf | scripted | `specs/search/search-perf.live.spec.ts#SRCH-055` |
 | NEAR-001 | nearby | 탐색 지도 레이어 칩 — 토글 칩 2개(주유소·교통 돌발) 순서·경로·영역 없음·교통 초기 꺼짐·요청 없음 | P1 | desktop, mobile, nearby | scripted | `specs/nearby/explore-panel.live.spec.ts#NEAR-001` |
 | NEAR-002 | nearby | 공항·휴게소 제거 — 체크박스·라벨 없음, 두 레이어를 다 켜도 rest_area·airport 요청·마커·상태 줄 없음 | P1 | desktop, nearby | scripted | `specs/nearby/explore-panel.live.spec.ts#NEAR-002` |
-| NEAR-003 | nearby | 주유소 줌 문턱 — zoom 10에서 '확대하면 보여요'·요청 없음, zoom 12에서 요청·마커 | P1 | desktop, nearby | scripted | `specs/nearby/explore-panel.live.spec.ts#NEAR-003` |
+| NEAR-003 | nearby | 주유소 줌 문턱 — zoom 10에서 칩을 켤 때만 확대 안내가 잠깐·요청 없음, zoom 12에서 요청·마커 | P1 | desktop, nearby | scripted | `specs/nearby/explore-panel.live.spec.ts#NEAR-003` |
 | NEAR-004 | nearby | 주유소 마커 → 상세 대화상자(유종별 가격·상표·편의·신선도·출처) | P1 | desktop, nearby | scripted | `specs/nearby/transport-detail.live.spec.ts#NEAR-004` |
 | NEAR-005 | nearby | 주유소 상세 '최근 30일 유가' 그래프(ADR-086) — 꺼진 배포는 예전 '가격 추이 보기' 표 또는 비오류 unavailable 안내 | P2 | desktop, nearby | scripted | `specs/nearby/transport-detail.live.spec.ts#NEAR-005` |
 | NEAR-006 | nearby | 휴게소 상세 — 노선·방향, 편의(주유소/LPG 충전/전기차 충전 있음·없음), 휴게소 유가 블록·'유가' 신선도 | P1 | desktop, nearby | blocked |  |
@@ -189,6 +189,7 @@ Spec files: 72.
 | NEAR-040 | nearby | legend 마커 수 = 응답 items 중 coord 있는 수(레이어별), 마커 속성 형식(feature_id·icon·color) | P2 | desktop, nearby | scripted | `specs/nearby/explore-panel.live.spec.ts#NEAR-040` |
 | NEAR-041 | nearby | 여행 지도 반경 — 모든 항목이 여행 장소에서 주유소 10 km·교통 돌발 20 km 안, distance_m=가장 가까운 장소까지, 가까운 순, 상태 줄 반경 문구 | P2 | desktop, mobile, mutating, nearby | scripted | `specs/nearby/trip-map.live.spec.ts#NEAR-041` |
 | NEAR-042 | nearby | desktop 여행 지도는 창 안에 있고 맞춤 뒤 모든 핀이 화면에 보인다(#704) | P1 | desktop, mutating, nearby | scripted | `specs/nearby/trip-map.live.spec.ts#NEAR-042` |
+| NEAR-052 | nearby | desktop 여행 패널은 지도 위에 뜨고, 접고 펴도 지도 크기와 위치가 그대로다 | P1 | desktop, mutating, nearby | scripted | `specs/nearby/trip-map.live.spec.ts#NEAR-052` |
 | NEAR-043 | nearby | 낮은 desktop 창(1280x600)에서도 여행 지도 핀이 fold 위에 있고 문서가 스크롤되지 않는다(#704, NEAR-042b) | P1 | desktop, mutating, nearby | scripted | `specs/nearby/trip-map.live.spec.ts#NEAR-043` |
 | NEAR-044 | nearby | 서로 2 km 넘게 떨어진 네 장소의 여행 지도에서 주유소·교통 돌발 두 레이어가 모두 ok — 한 요청의 팬아웃이 자기 상한에 막히지 않는다 | P1 | desktop, mobile, mutating, nearby | scripted | `specs/nearby/trip-map.live.spec.ts#NEAR-044` |
 | NEAR-045 | nearby | 주유소 가격 비교(ADR-086) — 유종별 등급 배지, 가격·시군구·시도·전국 링 넷, 시군구 가격 분포 대화상자 | P1 | desktop, nearby | scripted | `specs/nearby/transport-detail.live.spec.ts#NEAR-045` |

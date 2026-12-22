@@ -55,7 +55,9 @@ test.describe('NEAR explore map panel', () => {
     await loginAsUser(page);
   });
 
-  test('NEAR-001 layer chips: 주유소·교통 돌발 toggle chips in order (no 경로·영역), transport off, no markers request', async ({ page }) => {
+  test('NEAR-001 layer chips: 주유소·교통 돌발 toggle chips in order (no 경로·영역), transport off, no markers request', async ({
+    page,
+  }) => {
     const rec = new TransportRecorder(page);
     const status = waitForRequest(page, STATUS_RE);
     await page.goto('/map');
@@ -77,7 +79,9 @@ test.describe('NEAR explore map panel', () => {
     await shot(page, 'NEAR-001', 'panel-idle');
   });
 
-  test('NEAR-002 공항·휴게소 are gone: no checkbox, never requested, no markers even with every layer on', async ({ page }) => {
+  test('NEAR-002 공항·휴게소 are gone: no checkbox, never requested, no markers even with every layer on', async ({
+    page,
+  }) => {
     const rec = new TransportRecorder(page);
     await page.goto('/map');
     await waitForControls(page);
@@ -101,25 +105,32 @@ test.describe('NEAR explore map panel', () => {
     await shot(page, 'NEAR-002', 'no-airport-rest-area');
   });
 
-  test('NEAR-003 주유소 below zoom 11 says 확대하면 보여요 and is not requested; at zoom ≥11 it is', async ({ page }) => {
+  test('NEAR-003 주유소 below zoom 11 briefly says to zoom in and is not requested; at zoom ≥11 it is', async ({
+    page,
+  }) => {
     const rec = new TransportRecorder(page);
     await page.goto('/map');
     await waitForControls(page);
     await zoomBy(page, -(DEFAULT_EXPLORE_ZOOM - 10)); // 12 → 10
     const mark = Date.now();
     await setLayer(page, 'fuel_station', true);
-    await expect(stateLine(page, 'fuel_station')).toContainText(ZOOM_IN_TEXT);
+    const hint = page.getByTestId('map-chip-status-text');
+    await expect(hint).toContainText(ZOOM_IN_TEXT);
+    await expect(stateLine(page, 'fuel_station')).toHaveCount(0);
     // requestableTransportLayers() drops fuel_station below 11 → with only that layer on, no request at all.
     await page.waitForTimeout(1_000);
     expect(rec.layersRequested(mark).has('fuel_station')).toBe(false);
     await shot(page, 'NEAR-003', 'fuel-below-min-zoom');
+    await expect(hint).toHaveCount(0, { timeout: 10_000 }); // 저절로 사라진다
 
-    const pending = nextMarkersResponse(page, (q) => q.layers.includes('fuel_station') && q.zoom >= 11);
+    const pending = nextMarkersResponse(
+      page,
+      (q) => q.layers.includes('fuel_station') && q.zoom >= 11,
+    );
     await zoomBy(page, 2); // 10 → 12
     const res = await pending;
     const fuel = (await markersBody(res)).layers.find((l) => l.layer === 'fuel_station')!;
     const line = stateLine(page, 'fuel_station');
-    await expect(line).not.toContainText(ZOOM_IN_TEXT);
     if (fuel.status === 'ok') {
       // the line follows the latest viewport response (may be a later bbox than `res`) — shape + non-zero
       await expect(line).toContainText(/[1-9]d*곳/);
@@ -130,11 +141,17 @@ test.describe('NEAR explore map panel', () => {
     await shot(page, 'NEAR-003', 'fuel-at-zoom-12');
   });
 
-  test('NEAR-007 교통 돌발 at zoom 7 (country scale) → list header count equals legend count, ≤5 rows', async ({ page }) => {
+  test('NEAR-007 교통 돌발 at zoom 7 (country scale) → list header count equals legend count, ≤5 rows', async ({
+    page,
+  }) => {
     await page.goto('/map');
     await waitForControls(page);
     await zoomBy(page, -(DEFAULT_EXPLORE_ZOOM - 7));
-    const res = await toggleExpectingRequest(page, 'highway_incident', (q) => q.layers.includes('highway_incident') && q.zoom <= 8);
+    const res = await toggleExpectingRequest(
+      page,
+      'highway_incident',
+      (q) => q.layers.includes('highway_incident') && q.zoom <= 8,
+    );
     const inc = (await markersBody(res)).layers.find((l) => l.layer === 'highway_incident')!;
     await expectLayerLineShape(page, 'highway_incident');
     if (inc.status !== 'ok') {
@@ -161,7 +178,9 @@ test.describe('NEAR explore map panel', () => {
     await shot(page, 'NEAR-007', 'incidents-zoom-7');
   });
 
-  test('NEAR-010 toggling a layer off removes its markers and state line without a new request', async ({ page }) => {
+  test('NEAR-010 toggling a layer off removes its markers and state line without a new request', async ({
+    page,
+  }) => {
     const rec = new TransportRecorder(page);
     await page.goto('/map');
     await waitForControls(page);
@@ -169,8 +188,14 @@ test.describe('NEAR explore map panel', () => {
     const res = await toggleExpectingRequest(page, 'fuel_station');
     const fuel = (await markersBody(res)).layers.find((l) => l.layer === 'fuel_station')!;
     // upstream(교통 서비스)이 내려가 있으면 지울 마커가 없다 — 같은 전제의 NEAR-004·005와 같이 skip한다.
-    test.skip(fuel.status !== 'ok', `fuel layer ${fuel.status}/${fuel.reason ?? ''} — 지울 마커가 없다`);
-    expect(fuel.items.filter((i) => i.coord).length, 'central Seoul has fuel stations at zoom 12').toBeGreaterThan(0);
+    test.skip(
+      fuel.status !== 'ok',
+      `fuel layer ${fuel.status}/${fuel.reason ?? ''} — 지울 마커가 없다`,
+    );
+    expect(
+      fuel.items.filter((i) => i.coord).length,
+      'central Seoul has fuel stations at zoom 12',
+    ).toBeGreaterThan(0);
     // 응답이 막 도착한 시점에는 상태 줄이 아직 "불러오는 중"이고 마커도 그려지기 전이다(2026-11-17: 그때 센
     // 마커 수 0으로 실패) — 결과 문구로 바뀌고 마커가 그려질 때까지 기다린다.
     await expectLayerLineShape(page, 'fuel_station');
@@ -183,12 +208,18 @@ test.describe('NEAR explore map panel', () => {
     expect(rec.markers(mark), 'no request when the last layer is switched off').toHaveLength(0);
   });
 
-  test('NEAR-011 two layers on → one request with layers in display order and two state lines', async ({ page }) => {
+  test('NEAR-011 two layers on → one request with layers in display order and two state lines', async ({
+    page,
+  }) => {
     await page.goto('/map');
     await waitForControls(page);
     await zoomBy(page, -1); // 12 → 11: 주유소 최소 zoom
     await toggleExpectingRequest(page, 'highway_incident');
-    const res = await toggleExpectingRequest(page, 'fuel_station', (q) => q.layers.includes('fuel_station') && q.layers.includes('highway_incident'));
+    const res = await toggleExpectingRequest(
+      page,
+      'fuel_station',
+      (q) => q.layers.includes('fuel_station') && q.layers.includes('highway_incident'),
+    );
     expect(markersQuery(res).layers).toEqual(['fuel_station', 'highway_incident']);
     const body = await markersBody(res);
     expect(body.layers.map((l) => l.layer).sort()).toEqual(['fuel_station', 'highway_incident']);
@@ -197,12 +228,17 @@ test.describe('NEAR explore map panel', () => {
     await shot(page, 'NEAR-011', 'two-layers');
   });
 
-  test('NEAR-012 panning the map re-queries with a different bbox at the same zoom', async ({ page }) => {
+  test('NEAR-012 panning the map re-queries with a different bbox at the same zoom', async ({
+    page,
+  }) => {
     await page.goto('/map');
     await waitForControls(page);
     await zoomBy(page, -(DEFAULT_EXPLORE_ZOOM - 9));
     const first = markersQuery(await toggleExpectingRequest(page, 'highway_incident'));
-    const pending = nextMarkersResponse(page, (q) => q.layers.includes('highway_incident') && q.bbox.join(',') !== first.bbox.join(','));
+    const pending = nextMarkersResponse(
+      page,
+      (q) => q.layers.includes('highway_incident') && q.bbox.join(',') !== first.bbox.join(','),
+    );
     await panBy(page, 'ArrowRight', 4);
     const second = markersQuery(await pending);
     expect(second.zoom).toBe(first.zoom);
@@ -210,11 +246,17 @@ test.describe('NEAR explore map panel', () => {
     await expectLayerLineShape(page, 'highway_incident');
   });
 
-  test('NEAR-013 truncated flag ↔ "일부만 표시" line (dense fuel layer at zoom 11)', async ({ page }) => {
+  test('NEAR-013 truncated flag ↔ "일부만 표시" line (dense fuel layer at zoom 11)', async ({
+    page,
+  }) => {
     await page.goto('/map');
     await waitForControls(page);
     await zoomBy(page, -1); // 12 → 11, widest viewport that still requests fuel_station
-    const res = await toggleExpectingRequest(page, 'fuel_station', (q) => q.layers.includes('fuel_station') && q.zoom === 11);
+    const res = await toggleExpectingRequest(
+      page,
+      'fuel_station',
+      (q) => q.layers.includes('fuel_station') && q.zoom === 11,
+    );
     const fuel = (await markersBody(res)).layers.find((l) => l.layer === 'fuel_station')!;
     const line = stateLine(page, 'fuel_station');
     if (fuel.status !== 'ok') {
@@ -231,7 +273,9 @@ test.describe('NEAR explore map panel', () => {
     await shot(page, 'NEAR-013', 'fuel-zoom-11');
   });
 
-  test('NEAR-014 freshness label and stale badge mirror the response freshness for every ok layer', async ({ page }) => {
+  test('NEAR-014 freshness label and stale badge mirror the response freshness for every ok layer', async ({
+    page,
+  }) => {
     await page.goto('/map');
     await waitForControls(page);
     // zoom 11: the lowest level at which both layers are requestable (주유소 min zoom 11)
@@ -255,10 +299,19 @@ test.describe('NEAR explore map panel', () => {
     await shot(page, 'NEAR-014', 'freshness-lines');
   });
 
-  test('NEAR-015 layers reported unavailable by /transport/status still have a chip and degrade with a reason', async ({ page }) => {
+  test('NEAR-015 layers reported unavailable by /transport/status still have a chip and degrade with a reason', async ({
+    page,
+  }) => {
     const status = waitForRequest(page, STATUS_RE);
     await page.goto('/map');
-    const data = ((await (await status).json()) as { data: { enabled: boolean; layers: Array<{ layer: string; available: boolean; reason: string | null }> } }).data;
+    const data = (
+      (await (await status).json()) as {
+        data: {
+          enabled: boolean;
+          layers: Array<{ layer: string; available: boolean; reason: string | null }>;
+        };
+      }
+    ).data;
     expect(data.enabled, 'transport is enabled on prod').toBe(true);
     await waitForControls(page);
     for (const layer of LAYERS) await expect(chip(page, layer)).toBeVisible();
@@ -276,7 +329,9 @@ test.describe('NEAR explore map panel', () => {
     await expect(page.getByTestId('feature-map')).toBeVisible();
   });
 
-  test('NEAR-016 transport never breaks the base map: feature markers and search keep working', async ({ page }) => {
+  test('NEAR-016 transport never breaks the base map: feature markers and search keep working', async ({
+    page,
+  }) => {
     const inBounds = waitForRequest(page, FEATURES_IN_BOUNDS_RE);
     await page.goto('/map');
     expect((await inBounds).ok()).toBe(true);
@@ -286,18 +341,24 @@ test.describe('NEAR explore map panel', () => {
     await nextMarkersResponse(page).catch(() => null);
     for (const layer of LAYERS) await expectLayerLineShape(page, layer);
     await expect(page.getByTestId('feature-map-error')).toHaveCount(0);
-    await expect(page.locator('[data-testid="feature-map-marker-style"]').first()).toBeAttached({ timeout: 20_000 });
+    await expect(page.locator('[data-testid="feature-map-marker-style"]').first()).toBeAttached({
+      timeout: 20_000,
+    });
     await searchAndFly(page, '서울역');
     await expect(page.getByTestId('map-search').getByRole('textbox')).toHaveValue('');
     await shot(page, 'NEAR-016', 'all-layers-plus-search');
   });
 
-  test('NEAR-038 layer chips are keyboard operable toggle buttons, named, grouped, 44px tall', async ({ page }) => {
+  test('NEAR-038 layer chips are keyboard operable toggle buttons, named, grouped, 44px tall', async ({
+    page,
+  }) => {
     await page.goto('/map');
     await waitForControls(page);
     await expect(layerGroup(page)).toBeVisible();
     for (const layer of LAYERS) {
-      await expect(layerGroup(page).getByRole('button', { name: LAYER_LABEL[layer] })).toHaveAttribute('aria-pressed', 'false');
+      await expect(
+        layerGroup(page).getByRole('button', { name: LAYER_LABEL[layer] }),
+      ).toHaveAttribute('aria-pressed', 'false');
     }
     const incident = chip(page, 'highway_incident');
     await incident.focus();
@@ -310,17 +371,25 @@ test.describe('NEAR explore map panel', () => {
     await expect(incident).toHaveAttribute('aria-pressed', 'false');
     for (const button of await layerGroup(page).getByRole('button').all()) {
       const box = await button.boundingBox();
-      expect(box?.height ?? 0, `${await button.textContent()} chip is ≥44px`).toBeGreaterThanOrEqual(44);
+      expect(
+        box?.height ?? 0,
+        `${await button.textContent()} chip is ≥44px`,
+      ).toBeGreaterThanOrEqual(44);
     }
   });
 
-  test('NEAR-039 "여기서 주변 보기" context action flies to zoom 15 and re-queries enabled layers', async ({ page }) => {
+  test('NEAR-039 "여기서 주변 보기" context action flies to zoom 15 and re-queries enabled layers', async ({
+    page,
+  }) => {
     await page.goto('/map');
     await waitForControls(page);
     await toggleExpectingRequest(page, 'fuel_station');
     const canvas = page.locator('.maplibregl-canvas').first();
     const box = (await canvas.boundingBox())!;
-    const pending = nextMarkersResponse(page, (q) => q.zoom === 15 && q.layers.includes('fuel_station'));
+    const pending = nextMarkersResponse(
+      page,
+      (q) => q.zoom === 15 && q.layers.includes('fuel_station'),
+    );
     await canvas.click({ button: 'right', position: { x: box.width / 2, y: box.height / 2 } });
     await page.getByRole('button', { name: '여기서 주변 보기' }).click();
     const q = markersQuery(await pending);
@@ -328,12 +397,18 @@ test.describe('NEAR explore map panel', () => {
     await expectLayerLineShape(page, 'fuel_station');
   });
 
-  test('NEAR-040 legend marker count per layer equals items with coordinates in the response', async ({ page }) => {
+  test('NEAR-040 legend marker count per layer equals items with coordinates in the response', async ({
+    page,
+  }) => {
     await page.goto('/map');
     await waitForControls(page);
     await zoomBy(page, -1); // zoom 11
     await toggleExpectingRequest(page, 'fuel_station');
-    const res = await toggleExpectingRequest(page, 'highway_incident', (q) => q.layers.length === 2);
+    const res = await toggleExpectingRequest(
+      page,
+      'highway_incident',
+      (q) => q.layers.length === 2,
+    );
     const body = await markersBody(res);
     for (const result of body.layers) {
       const expected = result.status === 'ok' ? result.items.filter((i) => i.coord).length : 0;
@@ -348,7 +423,9 @@ test.describe('NEAR explore map panel', () => {
 });
 
 test.describe('NEAR explore map — auth gate', () => {
-  test('NEAR-019 unauthenticated visit to /map ends on /login and never shows the panel', async ({ page }) => {
+  test('NEAR-019 unauthenticated visit to /map ends on /login and never shows the panel', async ({
+    page,
+  }) => {
     const rec = new TransportRecorder(page);
     await page.context().clearCookies();
     await page.goto('/map');
@@ -367,7 +444,9 @@ test.describe('NEAR explore map — mobile layout', () => {
     await loginAsUser(page);
   });
 
-  test('NEAR-020 on 390px the panel sits under the search box, does not cover it, chips are tappable', async ({ page }) => {
+  test('NEAR-020 on 390px the panel sits under the search box, does not cover it, chips are tappable', async ({
+    page,
+  }) => {
     await page.goto('/map');
     await waitForControls(page);
     const search = page.getByTestId('map-search').first();
@@ -379,7 +458,9 @@ test.describe('NEAR explore map — mobile layout', () => {
     expect(Math.round(panelBox.x + panelBox.width)).toBe(390);
     const zoomCtrl = page.locator('.maplibregl-ctrl-top-right .maplibregl-ctrl-group').first();
     if ((await zoomCtrl.count()) > 0) {
-      expect((await zoomCtrl.boundingBox())!.y).toBeGreaterThanOrEqual(panelBox.y + panelBox.height);
+      expect((await zoomCtrl.boundingBox())!.y).toBeGreaterThanOrEqual(
+        panelBox.y + panelBox.height,
+      );
     }
     const input = search.getByRole('textbox', { name: '장소·주소 검색' });
     await input.click({ position: { x: 12, y: 12 } });
@@ -392,13 +473,18 @@ test.describe('NEAR explore map — mobile layout', () => {
     await shot(page, 'NEAR-020', 'mobile-panel');
   });
 
-  test('NEAR-021 mobile incident row opens the full-screen detail sheet and Escape/닫기 closes it', async ({ page }) => {
+  test('NEAR-021 mobile incident row opens the full-screen detail sheet and Escape/닫기 closes it', async ({
+    page,
+  }) => {
     await page.goto('/map');
     await waitForControls(page);
     await zoomBy(page, -(DEFAULT_EXPLORE_ZOOM - 7));
     const res = await toggleExpectingRequest(page, 'highway_incident');
     const inc = (await markersBody(res)).layers.find((l) => l.layer === 'highway_incident')!;
-    test.skip(inc.status !== 'ok' || inc.items.length === 0, 'no active highway incidents right now');
+    test.skip(
+      inc.status !== 'ok' || inc.items.length === 0,
+      'no active highway incidents right now',
+    );
     await incidentToggle(page).click();
     await incidentList(page).getByRole('button').first().click();
     await expect(detailDialog(page)).toBeVisible();

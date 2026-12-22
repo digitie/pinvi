@@ -17,6 +17,7 @@ import {
   type ManualPoiCreateInput,
 } from '@/components/trips/TripManualPoiDialog';
 import { TripMapView } from '@/components/trips/TripMapView';
+import { TripPanelHandle } from '@/components/trips/TripPanelHandle';
 import { TripPoiList } from '@/components/trips/TripPoiList';
 import { TripShareLinks } from '@/components/trips/TripShareLinks';
 import { TripTelegramTargets } from '@/components/trips/TripTelegramTargets';
@@ -37,6 +38,7 @@ import { formatTripDate, holidaysByDate, tripWeekday } from '@/lib/tripDateLabel
 import { tripDayHeadingText } from '@/lib/tripDayHeading';
 import { type PendingCreatedPoi, withCreatedPois } from '@/lib/tripViewCreatedPoi';
 import { useMobileWebLayout } from '@/lib/useMobileWebLayout';
+import { useTripPanelCollapsed } from '@/lib/useTripPanelCollapsed';
 import { rowInsertIndex, usePoiDrag, type PoiDrag, type PoiDragSource } from '@/lib/usePoiDrag';
 import {
   MAX_TRIP_DAYS,
@@ -531,6 +533,30 @@ function mobileSheetClassName(open: boolean, expanded: boolean): string {
   return `${visibility} absolute inset-x-0 bottom-0 z-30 ${height} min-h-0 flex-col rounded-t-md border-t border-hairline bg-canvas shadow-overlay`;
 }
 
+/**
+ * 데스크톱 지도 위 자리 규칙. 지도는 늘 전체 너비이고 그 위 왼쪽에 여행 패널, 장소 상세 순서로 놓인다.
+ *
+ * - `--trip-panel-end`: 여행 패널의 오른쪽 끝(왼쪽 여백 12px + 폭). 접으면 0이다.
+ * - 장소 상세는 그 오른쪽 24px(손잡이 자리)에서 시작하고 폭은 360px이다.
+ * - `--trip-map-inset`: 왼쪽에서 가려진 폭. 검색창·칩·통계·출처 표시와 지도 맞춤이 이 값만큼 비켜 선다.
+ */
+function desktopMapAreaClassName(collapsed: boolean, detailShown: boolean): string {
+  const panelEnd = collapsed
+    ? '[--trip-panel-end:0px]'
+    : '[--trip-panel-end:432px] xl:[--trip-panel-end:472px]';
+  const inset = detailShown
+    ? '[--trip-map-inset:calc(var(--trip-panel-end)+392px)]'
+    : '[--trip-map-inset:calc(var(--trip-panel-end)+24px)]';
+  return `relative flex min-h-0 flex-1 flex-col overflow-hidden ${panelEnd} ${inset}`;
+}
+
+/** 데스크톱 여행 패널 — 접으면 왼쪽으로 사라지고 초점과 낭독 순서에서도 빠진다(`inert`는 호출부). */
+function desktopPanelClassName(collapsed: boolean): string {
+  return `absolute inset-y-3 left-3 z-30 flex w-[420px] flex-col overflow-hidden rounded-md border border-hairline bg-canvas shadow-overlay transition-[translate,visibility] duration-normal ease-pinvi xl:w-[460px] ${
+    collapsed ? 'invisible -translate-x-[calc(100%+1rem)]' : ''
+  }`;
+}
+
 function useTripDetailModel({ tripId }: TripDetailProps) {
   const mobileWebLayout = useMobileWebLayout();
   // 서버 조회 결과와 그 조회의 출발 순번. 화면의 `view`는 그 결과에, 이 조회가 출발한 뒤 POST로 만들어진
@@ -569,7 +595,7 @@ function useTripDetailModel({ tripId }: TripDetailProps) {
   // 줄이기(⌄)를 누르면 화면 절반 남짓으로 내려가 지도가 위에 보인다.
   const [mobilePanelOpen, setMobilePanelOpen] = useState(true);
   const [mobilePanelExpanded, setMobilePanelExpanded] = useState(true);
-  const [desktopPanelCollapsed, setDesktopPanelCollapsed] = useState(false);
+  const [desktopPanelCollapsed, setDesktopPanelCollapsed] = useTripPanelCollapsed();
   const [mutationError, setMutationError] = useState<string | null>(null);
   // 외부(kakao/naver) pick 추가 후 best-effort auto-request 안내(F4). 다음 변경 시 자동 소거.
   const [addNotice, setAddNotice] = useState<string | null>(null);
@@ -1494,16 +1520,10 @@ function useTripDetailModel({ tripId }: TripDetailProps) {
     });
   const detailGridClassName = mobileWebLayout
     ? 'relative flex min-h-0 flex-1 flex-col'
-    : desktopPanelCollapsed
-      ? 'relative flex min-h-0 flex-1 flex-col lg:grid lg:grid-cols-[minmax(0,1fr)] lg:grid-rows-[minmax(0,1fr)]'
-      : 'relative flex min-h-0 flex-1 flex-col lg:grid lg:grid-cols-[420px_minmax(0,1fr)] lg:grid-rows-[minmax(0,1fr)] xl:grid-cols-[460px_minmax(0,1fr)]';
+    : desktopMapAreaClassName(desktopPanelCollapsed, selectedPoi != null);
   const detailPanelClassName = mobileWebLayout
     ? mobileSheetClassName(mobilePanelOpen, mobilePanelExpanded)
-    : `${
-        mobilePanelOpen ? 'flex' : 'hidden'
-      } absolute inset-y-0 left-0 z-30 w-[min(82vw,360px)] max-w-[calc(100%-3rem)] min-h-0 flex-col border-r border-hairline bg-canvas shadow-card lg:static lg:h-full lg:w-auto lg:max-w-none lg:shadow-none ${
-        desktopPanelCollapsed ? 'lg:hidden' : 'lg:flex'
-      }`;
+    : desktopPanelClassName(desktopPanelCollapsed);
 
   return {
     renderBranch: 'render2' as const,
@@ -1648,10 +1668,12 @@ type TripDetailView2Model = Extract<
 function TripDetailView2({ viewModel }: { viewModel: TripDetailView2Model }) {
   const {
     conflict,
+    desktopPanelCollapsed,
     detailGridClassName,
     manualPoiCoord,
     mobileWebLayout,
     selectedDay,
+    setDesktopPanelCollapsed,
     tripEditOpen,
   } = viewModel;
   return (
@@ -1659,21 +1681,23 @@ function TripDetailView2({ viewModel }: { viewModel: TripDetailView2Model }) {
       className={
         mobileWebLayout
           ? 'relative flex h-[100svh] min-h-[100svh] flex-col overflow-hidden bg-canvas'
-          : // lg에서는 창 높이에 고정된 AppShell의 남은 높이를 채운다(#704) — 지도 열이 패널 내용으로 자라지 않는다.
+          : // lg에서는 창 높이에 고정된 AppShell의 남은 높이를 채운다(#704) — 지도가 패널 내용으로 자라지 않는다.
             // min-h-[calc(100svh-4rem)]는 lg 미만(SSR 첫 페인트)에만 의미가 있다.
             '-mx-4 -my-6 flex min-h-[calc(100svh-4rem)] flex-col bg-surface-soft md:-mx-6 md:-my-8 lg:min-h-0 lg:flex-1'
       }
       data-map-popup-boundary=""
       data-testid="trip-detail-shell"
     >
-      {mobileWebLayout ? (
-        <TripDetailView2Part0 viewModel={viewModel} />
-      ) : (
-        <TripDesktopHeader viewModel={viewModel} />
-      )}
+      {mobileWebLayout && <TripDetailView2Part0 viewModel={viewModel} />}
 
       <div className={detailGridClassName} data-map-fit-boundary="">
         <TripSidePanel viewModel={viewModel} />
+        {!mobileWebLayout && (
+          <TripPanelHandle
+            collapsed={desktopPanelCollapsed}
+            onToggle={() => setDesktopPanelCollapsed(!desktopPanelCollapsed)}
+          />
+        )}
 
         <TripDetailSection2_0 viewModel={viewModel} />
       </div>
@@ -1705,7 +1729,7 @@ function TripMapPlaceSearch({
   getBias: () => string | null;
 }) {
   return (
-    <div className="flex min-h-0 flex-col" data-testid="trip-map-place-search">
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col" data-testid="trip-map-place-search">
       {enabled ? (
         <MapSearchBox
           variant="floating"
@@ -1730,28 +1754,35 @@ function TripMapPlaceSearch({
 
 /**
  * 여행 지도 오버레이 스택 위치·폭·높이. 모바일은 위 작업 헤더(top-2 + h-12 = 56px) 바로 아래(옛 top-20은 16px을 비워
- * 두었다) — 칩 줄은 스택 여백(8px)만큼 바깥으로 나가 화면 끝까지 닿는다(스택에 overflow 없음). 데스크톱은 탐색 지도와 같은 왼쪽
- * 위 열(검색 33rem, 칩 줄은 46rem까지 한 줄 가로 스크롤, 오른쪽 확대/축소 버튼 자리는 비운다). 둘 다 높이를 지도 안으로 묶는다
- * — 짧은 지도(가로 휴대폰)에서 검색 결과·상태 카드가 줄어들어 지도 밖으로 잘리지 않는다.
+ * 두었다) — 칩 줄은 스택 여백(8px)만큼 바깥으로 나가 화면 끝까지 닿는다(스택에 overflow 없음). 데스크톱은 왼쪽 패널들
+ * 오른쪽(`--trip-map-inset`)에서 시작하고 오른쪽 확대/축소 버튼 자리는 비운다. 둘 다 높이를 지도 안으로 묶는다 — 짧은
+ * 지도(가로 휴대폰)에서 검색 결과·상태 카드가 줄어들어 지도 밖으로 잘리지 않는다.
+ *
+ * 좁은 데스크톱(<1280)에서 여행 패널과 상세를 함께 열면 남는 폭이 약 200px이다(`narrow`). 그때는 확대/축소 버튼을 칩 줄 아래로 내리고
+ * (`tripMapSectionClassName`) 검색창이 남은 폭을 다 쓴다.
  */
-function tripMapOverlayStackClassName(mobile: boolean): string {
-  return mobile
-    ? 'pointer-events-none absolute left-2 right-2 top-16 z-10 max-h-[calc(100%-5rem)]'
-    : 'pointer-events-none absolute left-3 top-3 z-10 max-h-[calc(100%-1.5rem)] w-[46rem] max-w-[calc(100%-4.5rem)]';
+function tripMapOverlayStackClassName(mobile: boolean, narrow: boolean): string {
+  if (mobile)
+    return 'pointer-events-none absolute left-2 right-2 top-16 z-10 max-h-[calc(100%-5rem)]';
+  return `pointer-events-none absolute left-(--trip-map-inset) top-3 z-10 max-h-[calc(100%-1.5rem)] w-[46rem] ${
+    narrow
+      ? 'max-w-[calc(100%-var(--trip-map-inset)-0.75rem)] xl:max-w-[calc(100%-var(--trip-map-inset)-3.75rem)]'
+      : 'max-w-[calc(100%-var(--trip-map-inset)-3.75rem)]'
+  }`;
 }
 
-/**
- * 데스크톱 장소 정보 패널(오른쪽, 360px + 여백)이 떠 있으면 교통 상태 카드가 그 열까지 오지 않게 폭을 묶는다 — 좁은 데스크톱
- * (lg 1024, 지도 ~600px)에서 둘이 겹쳤다. 패널은 지도 오른쪽 23.5rem(md:right-4 + 360px)을 쓰고 스택 폭은 지도 − 4.5rem이므로,
- * 카드 폭 ≤ 스택 폭 − 21rem이면 카드 왼쪽 여백(0.75rem)을 더해도 1rem 넘게 떨어진다.
- */
-function tripMapStatusCardMaxWidthClassName(mobile: boolean, infoPanelShown: boolean): string {
-  return !mobile && infoPanelShown ? 'max-w-[calc(100%-21rem)]' : 'max-w-full';
+function tripMapSectionClassName(mobile: boolean, narrow: boolean): string {
+  if (mobile) return 'relative min-h-0 flex-1 bg-canvas';
+  // 출처 표시는 왼쪽 패널 밑으로 들어가지 않게 남은 폭 안에서 줄을 바꾼다. 지도를 띄우지 못한 안내도 그 폭의 가운데에 둔다.
+  return `relative min-h-[calc(100svh-10rem)] flex-1 bg-canvas lg:min-h-0 [&_.maplibregl-ctrl-bottom-right]:max-w-[calc(100%-var(--trip-map-inset))] [&_[data-testid=vworld-map-fallback]]:pl-(--trip-map-inset) [&_[data-testid=vworld-map-loading]]:pl-(--trip-map-inset) ${
+    narrow ? 'max-xl:[&_.maplibregl-ctrl-top-right]:top-28!' : ''
+  }`;
 }
 
 function TripDetailSection2_0({ viewModel }: { viewModel: TripDetailView2Model }) {
   const {
     busy,
+    desktopPanelCollapsed,
     getSearchBias,
     handleAddFeature,
     handleAddPlace,
@@ -1767,6 +1798,7 @@ function TripDetailSection2_0({ viewModel }: { viewModel: TripDetailView2Model }
     selectedDay,
     selectedPoi,
     selectedPoiId,
+    trip,
     tripId,
     visibleLayerCount,
     weatherCardsByPoiId,
@@ -1774,16 +1806,12 @@ function TripDetailSection2_0({ viewModel }: { viewModel: TripDetailView2Model }
     previewPoiId,
   } = viewModel;
   const preview = selectedPoi && previewPoiId === selectedPoi.poi_id ? selectedPoi : null;
+  const panelHidden = !mobileWebLayout && desktopPanelCollapsed;
+  const bothPanels = !desktopPanelCollapsed && selectedPoi != null;
   return (
     <section
       id="trip-map-canvas"
-      className={
-        mobileWebLayout
-          ? 'relative min-h-0 flex-1 bg-canvas'
-          : // lg는 남은 높이를 그대로 쓴다 — 바닥을 두면 상단 패널이 높은 창(1024x560 긴 제목)에서 문서가
-            // 다시 스크롤된다. 낮은 지도는 맞춤 여백(mapFitPadding의 낮은 지도 경로)이 처리한다.
-            'relative min-h-[calc(100svh-10rem)] flex-1 bg-canvas lg:h-full lg:min-h-0'
-      }
+      className={tripMapSectionClassName(mobileWebLayout, bothPanels)}
       aria-label="여행 지도"
       data-testid="trip-detail-map"
     >
@@ -1791,17 +1819,25 @@ function TripDetailSection2_0({ viewModel }: { viewModel: TripDetailView2Model }
         // 장소 검색과 분류·교통 칩 줄을 한 세로 스택에 둔다 — 탐색 지도와 같은 둥근 검색창 + 칩 줄(소유자 요청
         // 2026-12-01). 따로 띄우면 교통 패널이 검색창을 덮는다(2026-11-02 prod e2e).
         overlayTopLeft={
-          <TripMapPlaceSearch
-            enabled={selectedDay != null}
-            onSelect={handleAddPlace}
-            getBias={getSearchBias}
-          />
+          <>
+            <div className="flex min-h-0 gap-2">
+              {panelHidden && (
+                <>
+                  <h1 className="sr-only">{trip.title}</h1>
+                  <TripListLink className="size-12 self-start rounded-full shadow-card" />
+                </>
+              )}
+              <TripMapPlaceSearch
+                enabled={selectedDay != null}
+                onSelect={handleAddPlace}
+                getBias={getSearchBias}
+              />
+            </div>
+            {/* 접힌 동안의 오류와 결과 안내는 지도 위에 보인다 — 펼치면 패널 안 제자리로 돌아간다. */}
+            {panelHidden && <CollapsedPanelNotices viewModel={viewModel} />}
+          </>
         }
-        overlayTopLeftClassName={tripMapOverlayStackClassName(mobileWebLayout)}
-        overlayStatusCardMaxWidthClassName={tripMapStatusCardMaxWidthClassName(
-          mobileWebLayout,
-          selectedPoi != null,
-        )}
+        overlayTopLeftClassName={tripMapOverlayStackClassName(mobileWebLayout, bothPanels)}
         apiKey={VWORLD_API_KEY}
         points={mapPoints}
         weatherCardsByPoiId={weatherCardsByPoiId}
@@ -1828,34 +1864,60 @@ function TripDetailSection2_0({ viewModel }: { viewModel: TripDetailView2Model }
         chrome="flush"
       />
       {!preview && <TripMapPlaceInfo viewModel={viewModel} />}
+      <TripMapStats
+        mobile={mobileWebLayout}
+        hidden={mobileWebLayout && selectedPoi != null && !preview}
+        placeCount={mapPoints.length}
+        dayCount={visibleLayerCount}
+      />
+    </section>
+  );
+}
+
+/** 지도 왼쪽 아래 통계 칩. */
+function TripMapStats({
+  mobile,
+  hidden,
+  placeCount,
+  dayCount,
+}: {
+  mobile: boolean;
+  hidden: boolean;
+  placeCount: number;
+  dayCount: number;
+}) {
+  if (mobile)
+    return (
       <div
         data-testid="trip-map-stats"
-        style={mobileWebLayout && selectedPoi && !preview ? { display: 'none' } : undefined}
+        style={hidden ? { display: 'none' } : undefined}
         data-map-fit-bottom=""
-        className={
-          mobileWebLayout
-            ? // 축척 막대·출처 표기(아래 ~40px) 위 — 맞춤의 아래 기준이라 더 내리면 아래쪽 핀이 축척 막대에 가린다.
-              'pointer-events-none absolute bottom-16 left-3 z-10 flex flex-wrap gap-2'
-            : 'pointer-events-none absolute bottom-3 left-3 z-10 flex flex-wrap gap-2 md:bottom-4 md:left-4'
-        }
+        // 축척 막대·출처 표기(아래 ~40px) 위 — 맞춤의 아래 기준이라 더 내리면 아래쪽 핀이 축척 막대에 가린다.
+        className="pointer-events-none absolute bottom-16 left-3 z-10 flex flex-wrap gap-2"
       >
-        {mobileWebLayout ? (
-          // 모바일은 칩 하나로 줄인다 — 지도 아래쪽을 덜 가린다(소유자 2026-11-16 지도 비율).
-          <span className="rounded-sm bg-canvas/95 px-2 py-1 text-xs font-semibold text-ink shadow-card">
-            장소 {mapPoints.length}곳 · {visibleLayerCount}일 표시
-          </span>
-        ) : (
-          <>
-            <span className="rounded-sm bg-canvas/95 px-3 py-2 text-xs font-semibold text-ink shadow-card">
-              {visibleLayerCount}일 표시
-            </span>
-            <span className="rounded-sm bg-canvas/95 px-3 py-2 text-xs font-semibold text-ink shadow-card">
-              장소 {mapPoints.length}곳
-            </span>
-          </>
-        )}
+        {/* 모바일은 칩 하나로 줄인다 — 지도 아래쪽을 덜 가린다(소유자 2026-11-16 지도 비율). */}
+        <span className="rounded-sm bg-canvas/95 px-2 py-1 text-xs font-semibold text-ink shadow-card">
+          장소 {placeCount}곳 · {dayCount}일 표시
+        </span>
       </div>
-    </section>
+    );
+  const chip = 'rounded-sm bg-canvas/95 px-3 py-2 text-xs font-semibold text-ink shadow-card';
+  return (
+    // 왼쪽 패널들에 가려지지 않은 지도 영역. 지도 맞춤도 이 상자의 왼쪽 끝을 읽는다(`fitLeftInset`).
+    <div
+      className="pointer-events-none absolute inset-y-0 left-(--trip-map-inset) right-0 z-10 @container"
+      data-map-fit-area=""
+    >
+      <div
+        data-testid="trip-map-stats"
+        data-map-fit-bottom=""
+        // 남은 폭이 좁으면 축척 막대·출처 표시 위로 올리고 세로로 쌓는다.
+        className="absolute bottom-4 left-0 flex gap-2 @max-md:bottom-24 @max-md:flex-col @max-md:items-start"
+      >
+        <span className={chip}>{dayCount}일 표시</span>
+        <span className={chip}>장소 {placeCount}곳</span>
+      </div>
+    </div>
   );
 }
 
@@ -1864,16 +1926,16 @@ function TripMapPlaceInfo({ viewModel }: { viewModel: TripDetailView2Model }) {
   if (!selectedPoi) return null;
   const selectedPoint = mapPoints.find((point) => point.poiId === selectedPoi.poi_id);
   return (
-    // 상세보기 또는 목록 행을 고르면 장소 정보 패널 — 데스크톱은 지도 오른쪽 위, 모바일은 지도 아래쪽.
+    // 상세보기 또는 목록 행을 고르면 장소 정보 패널 — 데스크톱은 여행 패널 바로 오른쪽(접혀 있으면 지도 왼쪽), 모바일은
+    // 지도 아래쪽.
     // 모바일 패널은 지도 맞춤의 아래 영역(`data-map-fit-bottom`)이다 — 목록에서 고른 장소를 가운데로 옮길 때
     // 패널 위로 보이는 지도의 가운데에 둔다(패널 밑에 숨지 않게).
     <div
       className={
         mobileWebLayout
           ? 'absolute inset-x-2 bottom-16 z-10 flex max-h-[55%] flex-col'
-          : // 오른쪽 위 확대/축소 컨트롤 아래에 둔다(컨트롤을 가리지 않게). 왼쪽 위 칩 줄(아래 끝 112px)이 좁은 창에서
-            // 이 열까지 닿아도 맞닿지 않게 그보다 16px 아래에서 시작한다.
-            'absolute right-3 top-32 z-10 flex max-h-[calc(100%-9rem)] w-[min(360px,calc(100%-1.5rem))] flex-col md:right-4'
+          : // 여행 패널과의 24px 틈은 접기 손잡이 자리다. 아래 상세가 이 폭과 높이를 다 쓴다.
+            'absolute inset-y-3 left-[calc(var(--trip-panel-end)+24px)] z-10 flex w-[360px] flex-col'
       }
       data-map-fit-bottom={mobileWebLayout ? '' : undefined}
       // 모바일: "내 위치" 버튼이 이 패널 위로 올라간다(가려지지 않게, `useLiftAboveObstacle`).
@@ -1890,7 +1952,7 @@ function TripMapPlaceInfo({ viewModel }: { viewModel: TripDetailView2Model }) {
         }
         visit={selectedPoint && { day: selectedPoint.dayIndex, stop: selectedPoint.stopNumber }}
         onClose={() => handleSelectPoi(null)}
-        className="min-h-0 overflow-y-auto"
+        className={`min-h-0 overflow-y-auto ${mobileWebLayout ? '' : 'flex-1'}`}
       />
     </div>
   );
@@ -1986,84 +2048,154 @@ function TripDetailView2Part0({ viewModel }: { viewModel: TripDetailView2Model }
   );
 }
 
-function TripDetailView2Part1({ viewModel }: { viewModel: TripDetailView2Model }) {
-  const {
-    trip,
-    view,
-    totalPoiCount,
-    setDesktopPanelCollapsed,
-    desktopPanelCollapsed,
-    openTripEdit,
-    tripId,
-    realtimeStatus,
-  } = viewModel;
+/** 여행 목록으로 — 데스크톱 패널의 제목 줄, 패널을 접었을 때는 지도 검색창 앞에 둔다. */
+function TripListLink({ className = '' }: { className?: string }) {
   return (
-    <div className="flex flex-col gap-3 px-4 py-3 md:flex-row md:items-center md:justify-between md:px-5">
-      <div className="flex min-w-0 items-start gap-3">
-        <Link
-          href="/trips"
-          className="mt-1 inline-flex size-11 shrink-0 items-center justify-center rounded-sm border border-hairline text-muted hover:bg-surface-soft hover:text-ink"
-          aria-label="여행 목록"
+    <Link
+      href="/trips"
+      className={`focus-ring inline-flex shrink-0 items-center justify-center border border-hairline bg-canvas text-ink hover:bg-surface-soft ${className}`}
+      aria-label="여행 목록"
+      title="여행 목록"
+    >
+      <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+    </Link>
+  );
+}
+
+function BrokenFeatureNotice({ count, className }: { count: number; className: string }) {
+  if (count === 0) return null;
+  return (
+    <p
+      className={`inline-flex items-center gap-1.5 rounded-sm bg-error-bg px-2 py-1 text-xs text-error-text ${className}`}
+    >
+      <AlertTriangle className="h-3.5 w-3.5" aria-hidden="true" />
+      정보 사용 불가 {count}곳
+    </p>
+  );
+}
+
+/** 실시간 연결의 권한 상실·재시도 안내(데스크톱 — 모바일은 작업 헤더가 따로 띄운다). */
+function RealtimeNotices({
+  viewModel,
+  className,
+}: {
+  viewModel: TripDetailView2Model;
+  className: string;
+}) {
+  const { realtimeStatus, showRealtimeBackoffNotice } = viewModel;
+  return (
+    <>
+      {realtimeStatus === 'permission-denied' && (
+        <p
+          role="alert"
+          className={`flex flex-wrap items-center gap-2 rounded-sm bg-error-bg px-3 py-2 text-xs text-error-text ${className}`}
+          data-testid="trip-realtime-permission-lost"
         >
-          <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-        </Link>
-        <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-2">
-            <h1 className="truncate text-lg font-bold text-ink md:text-xl">{trip.title}</h1>
-            <span className="shrink-0 rounded-sm bg-surface-soft px-2 py-1 text-xs font-semibold text-muted">
+          여행 접근 권한이 사라져 실시간 연결을 종료했습니다.
+          <Link href="/trips" className="font-semibold underline">
+            여행 목록으로 이동
+          </Link>
+        </p>
+      )}
+      {showRealtimeBackoffNotice && (
+        <p
+          role="status"
+          className={`rounded-sm bg-surface-soft px-3 py-2 text-xs text-muted ${className}`}
+          data-testid="trip-realtime-backoff-notice"
+        >
+          실시간 연결을 잠시 늦춰 다시 시도합니다. 화면 데이터는 저장된 변경 기준으로 계속
+          불러옵니다.
+        </p>
+      )}
+    </>
+  );
+}
+
+/** 장소 저장 오류와 추가 결과 안내. 일정 목록과, 패널을 접었을 때의 지도 위가 같이 쓴다. */
+function MutationNotice({
+  viewModel,
+  className = '',
+}: {
+  viewModel: TripDetailView2Model;
+  className?: string;
+}) {
+  const { mutationError, addNotice } = viewModel;
+  if (mutationError)
+    return (
+      <p
+        role="alert"
+        className={`rounded-sm bg-error-bg px-3 py-2 text-xs text-error-text ${className}`}
+        data-testid="poi-mutation-error"
+      >
+        {mutationError}
+      </p>
+    );
+  if (!addNotice) return null;
+  return (
+    <p
+      role="status"
+      className={`rounded-sm bg-surface-soft px-3 py-2 text-sm text-ink ${className}`}
+      data-testid="poi-add-notice"
+    >
+      {addNotice}
+    </p>
+  );
+}
+
+function CollapsedPanelNotices({ viewModel }: { viewModel: TripDetailView2Model }) {
+  return (
+    <>
+      <RealtimeNotices viewModel={viewModel} className="mt-2 shadow-card" />
+      <MutationNotice viewModel={viewModel} className="mt-2 shadow-card" />
+    </>
+  );
+}
+
+/** 데스크톱 패널의 고정 머리 — 제목 줄과 탭 줄. 아래 내용만 스크롤한다. */
+function TripDesktopHeader({ viewModel }: { viewModel: TripDetailView2Model }) {
+  const { trip, view, totalPoiCount, openTripEdit, renderPanelTabs, tripId, realtimeStatus } =
+    viewModel;
+  return (
+    <header
+      className="shrink-0 border-b border-hairline"
+      aria-label="여행 작업 패널"
+      data-testid="trip-top-panel"
+    >
+      <div className="flex items-center gap-2 px-3 pt-3">
+        <TripListLink className="size-11 rounded-sm" />
+        <div className="min-w-0 flex-1">
+          <div className="flex min-w-0 items-center gap-2">
+            <h1 className="truncate text-lg font-bold text-ink" title={trip.title}>
+              {trip.title}
+            </h1>
+            <span className="shrink-0 rounded-sm bg-surface-soft px-2 py-0.5 text-xs font-semibold text-muted">
               {STATUS_LABEL[trip.status]}
             </span>
           </div>
           {/* 모바일과 같은 한 줄 — 지역·일수·업데이트는 여행 ⓘ에 있다(2026-12-12 후속). */}
-          <p className="mt-1 truncate text-sm text-muted" data-testid="trip-header-summary">
+          <p className="truncate text-sm text-muted" data-testid="trip-header-summary">
             {shortTripDateRange(trip.start_date, trip.end_date)} · {totalPoiCount}곳
           </p>
         </div>
-      </div>
-
-      <div className="flex max-w-full flex-nowrap items-center gap-2 overflow-x-auto pb-1 md:flex-wrap md:overflow-visible md:pb-0 [&>*]:shrink-0">
-        <button
-          type="button"
-          onClick={() => setDesktopPanelCollapsed((collapsed) => !collapsed)}
-          aria-controls="trip-detail-panel"
-          aria-expanded={!desktopPanelCollapsed}
-          className="hidden min-h-11 items-center gap-1.5 rounded-sm border border-hairline bg-canvas px-3 text-sm font-semibold text-ink hover:bg-surface-soft lg:inline-flex"
-        >
-          {desktopPanelCollapsed ? (
-            <PanelLeftOpen className="h-4 w-4" aria-hidden="true" />
-          ) : (
-            <PanelLeftClose className="h-4 w-4" aria-hidden="true" />
-          )}
-          {desktopPanelCollapsed ? '패널 열기' : '패널 접기'}
-        </button>
         {view.trip.trip_id === tripId && realtimeStatus !== 'permission-denied' && (
           <TripExportButton key={tripId} view={view} />
         )}
-        {/* 일자 추가는 일자 목록 끝 줄, 편집·복사·삭제는 ⋯ 메뉴(2026-12-12 소유자 요청). */}
+      </div>
+      {/* 자주 쓰지 않는 편집·복사·삭제는 ⋯, 연결·지역 등은 ⓘ 안에 있다(모바일 시트와 같은 줄). */}
+      <div className="mt-1 flex items-center pl-1.5 pr-1">
+        <div
+          className="flex min-w-0 flex-1 overflow-x-auto"
+          role="tablist"
+          aria-label="여행 작업 탭"
+        >
+          {renderPanelTabs()}
+        </div>
+        <TripInfoButton viewModel={viewModel} />
         <TripActions key={tripId} tripId={tripId} menuOnEdit={openTripEdit} />
       </div>
-    </div>
-  );
-}
-
-function TripDetailView2Part2({ viewModel }: { viewModel: TripDetailView2Model }) {
-  const { renderPanelTabs, view } = viewModel;
-  return (
-    <div className="flex flex-col gap-2 border-t border-hairline px-4 py-2 md:flex-row md:items-center md:justify-between md:px-5">
-      <div className="flex gap-1 overflow-x-auto" role="tablist" aria-label="여행 작업 탭">
-        {renderPanelTabs()}
-      </div>
-
-      <div className="flex flex-wrap items-center gap-2">
-        {view.broken_feature_count > 0 && (
-          <p className="inline-flex items-center gap-1.5 rounded-sm bg-error-bg px-2 py-1 text-xs text-error-text">
-            <AlertTriangle className="h-3.5 w-3.5" aria-hidden="true" />
-            정보 사용 불가 {view.broken_feature_count}곳
-          </p>
-        )}
-        <TripInfoButton viewModel={viewModel} />
-      </div>
-    </div>
+      <BrokenFeatureNotice count={view.broken_feature_count} className="mx-3 my-2" />
+      <RealtimeNotices viewModel={viewModel} className="mx-3 my-2" />
+    </header>
   );
 }
 
@@ -2111,12 +2243,7 @@ function TripDetailView2Part3({ viewModel }: { viewModel: TripDetailView2Model }
           )}
         </button>
       </div>
-      {view.broken_feature_count > 0 && (
-        <p className="mb-2 inline-flex items-center gap-1.5 rounded-sm bg-error-bg px-2 py-1 text-xs text-error-text">
-          <AlertTriangle className="h-3.5 w-3.5" aria-hidden="true" />
-          정보 사용 불가 {view.broken_feature_count}곳
-        </p>
-      )}
+      <BrokenFeatureNotice count={view.broken_feature_count} className="mb-2" />
     </div>
   );
 }
@@ -2268,45 +2395,6 @@ function TripDetailView2Part4({ viewModel }: { viewModel: TripDetailView2Model }
       )}
       <TripAttachments tripId={tripId} />
     </div>
-  );
-}
-
-function TripDesktopHeader({ viewModel }: { viewModel: TripDetailView2Model }) {
-  const { realtimeStatus, showRealtimeBackoffNotice } = viewModel;
-  return (
-    <header
-      className="z-20 border-b border-hairline bg-canvas"
-      aria-label="여행 작업 패널"
-      data-map-popup-header=""
-      data-testid="trip-top-panel"
-    >
-      <TripDetailView2Part1 viewModel={viewModel} />
-
-      <TripDetailView2Part2 viewModel={viewModel} />
-
-      {realtimeStatus === 'permission-denied' && (
-        <p
-          role="alert"
-          className="mx-4 mb-2 inline-flex flex-wrap items-center gap-2 rounded-sm bg-error-bg px-3 py-2 text-xs text-error-text md:mx-5"
-          data-testid="trip-realtime-permission-lost"
-        >
-          여행 접근 권한이 사라져 실시간 연결을 종료했습니다.
-          <Link href="/trips" className="font-semibold underline">
-            여행 목록으로 이동
-          </Link>
-        </p>
-      )}
-      {showRealtimeBackoffNotice && (
-        <p
-          role="status"
-          className="mx-4 mb-2 inline-flex items-center gap-1.5 rounded-sm bg-surface-soft px-3 py-2 text-xs text-muted md:mx-5"
-          data-testid="trip-realtime-backoff-notice"
-        >
-          실시간 연결을 잠시 늦춰 다시 시도합니다. 화면 데이터는 저장된 변경 기준으로 계속
-          불러옵니다.
-        </p>
-      )}
-    </header>
   );
 }
 
@@ -2486,7 +2574,6 @@ function CollapsedDayPreview({
 
 function TripPlanPanel({ viewModel }: { viewModel: TripDetailView2Model }) {
   const {
-    addNotice,
     busy,
     cancelDayUpdate,
     dayListRef,
@@ -2500,7 +2587,6 @@ function TripPlanPanel({ viewModel }: { viewModel: TripDetailView2Model }) {
     handleSelectPoi,
     handleUpdateDay,
     mobileWebLayout,
-    mutationError,
     reload,
     savingPoiId,
     selectedDayIndex,
@@ -2715,24 +2801,7 @@ function TripPlanPanel({ viewModel }: { viewModel: TripDetailView2Model }) {
                         poiCount={day.pois.length}
                         onApplied={reload}
                       />
-                      {mutationError && (
-                        <p
-                          role="alert"
-                          className="rounded-sm bg-error-bg px-3 py-2 text-xs text-error-text"
-                          data-testid="poi-mutation-error"
-                        >
-                          {mutationError}
-                        </p>
-                      )}
-                      {addNotice && !mutationError && (
-                        <p
-                          role="status"
-                          className="rounded-sm bg-surface-soft px-3 py-2 text-sm text-ink"
-                          data-testid="poi-add-notice"
-                        >
-                          {addNotice}
-                        </p>
-                      )}
+                      <MutationNotice viewModel={viewModel} />
                       <TripPoiList
                         pois={day.pois}
                         dayIndex={day.day_index}
@@ -2904,10 +2973,15 @@ function TripSidePanel({ viewModel }: { viewModel: TripDetailView2Model }) {
           : undefined
       }
       className={detailPanelClassName}
+      inert={!mobileWebLayout && viewModel.desktopPanelCollapsed}
       aria-label="여행 상세"
       data-testid="trip-detail-panel"
     >
-      {mobileWebLayout && <TripDetailView2Part3 viewModel={viewModel} />}
+      {mobileWebLayout ? (
+        <TripDetailView2Part3 viewModel={viewModel} />
+      ) : (
+        <TripDesktopHeader viewModel={viewModel} />
+      )}
       {/* 데스크톱은 이 영역의 containing block이 되어야 한다 — 아니면 목록 안 absolute(sr-only 등)
               요소가 스크롤 상자의 잘라내기를 벗어나 창 높이로 고정한 문서를 다시 늘린다(#704). */}
       <div

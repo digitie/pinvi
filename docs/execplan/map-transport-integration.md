@@ -141,7 +141,7 @@ PinVi는 transport 데이터를 Map `/v1/service/transport/*`로만 읽는다(Ma
 ### D6. 표시
 
 - 레이어별 최소 줌(웹·모바일 공용 `@pinvi/domain`): 공항 5, 고속도로 돌발 7, 휴게소 8, 주유소 11. 그 아래에서는
-  요청하지 않고 컨트롤에 "확대하면 보여요"를 띄운다(주유소 1.2만 곳이 전국 viewport에 500건 잘려 보이는 것을
+  요청하지 않고 칩을 켤 때 "지도를 확대하면 주유소가 보입니다"를 잠깐 띄운다(주유소 1.2만 곳이 전국 viewport에 500건 잘려 보이는 것을
   피한다).
 - 마커: Map `marker_icon`·`marker_color` → `resolveMarkerStyle`(upstream tier). 웹은 `MakiMarker`, 모바일은
   `vworld-map-rn` `markers`(팔레트 hex).

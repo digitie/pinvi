@@ -490,7 +490,7 @@ describe('PlaceInfoPanel', () => {
     expect(panel.getByTestId('place-info-alert')).toHaveTextContent('건조주의보');
     // 저장은 누르는 버튼이 아니라 상태다 — 화면에는 "저장", 낭독기에는 "일정에 저장됨".
     const saved = panel.getByTestId('saved-mark');
-    expect(saved).toHaveClass('border-ink');
+    expect(saved).not.toHaveClass('border');
     expect(within(saved).getByText('저장')).toHaveAttribute('aria-hidden', 'true');
     expect(within(saved).getByText('일정에 저장됨')).toHaveClass('sr-only');
     expect(panel.queryByRole('button', { name: /저장/ })).toBeNull();
@@ -556,6 +556,21 @@ describe('PlaceInfoPanel', () => {
     fireEvent.click(await screen.findByTestId('weather-badge'));
     expect(weather).toHaveFocus();
     expect(screen.queryByTestId('weather-forecast-popup')).toBeNull();
+  });
+
+  it('날씨 닫기는 상세를 닫지 않고 맨 위로 돌아가며 초점을 날씨 버튼에 돌려준다', async () => {
+    api.placeDetails.mockResolvedValue(details());
+    renderPanel();
+    const scroller = screen.getByTestId('place-info-panel');
+    scroller.style.overflowY = 'auto';
+    const scrollTo = vi.fn();
+    scroller.scrollTo = scrollTo;
+    const badge = await screen.findByTestId('weather-badge');
+    fireEvent.click(badge);
+    fireEvent.click(await screen.findByRole('button', { name: '날씨 닫기' }));
+    expect(scrollTo).toHaveBeenCalledWith(expect.objectContaining({ top: 0 }));
+    expect(badge).toHaveFocus();
+    expect(screen.getByTestId('place-info-panel')).toBeInTheDocument();
   });
 
   it('날씨 상세는 장소 카드가 온 뒤 날씨 칸이 화면에 들어왔을 때 한 번만 읽는다', async () => {

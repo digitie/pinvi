@@ -66,6 +66,9 @@ import {
   fitPaddingForOverlay,
   fitPanelRect,
   pinBoxIntersects,
+  fitLeftInset,
+  insetOffset,
+  withLeftInset,
 } from '@/lib/mapFitPadding';
 import { makiIconName } from '@pinvi/domain';
 import { MARKER_Z_BASE, markerZIndex } from '@/lib/markerStacking';
@@ -165,11 +168,6 @@ export interface TripMapViewProps {
    * 받는다. 모바일 칩 줄은 스택 여백(8px)만큼 바깥으로 나가 화면 끝까지 닿으므로 스택에 overflow를 두지 않는다.
    */
   overlayTopLeftClassName?: string;
-  /**
-   * 켠 교통 레이어 상태 카드의 폭 상한 class(기본 `max-w-full`) — 호출부가 지도 위 다른 패널(예: 데스크톱 장소 정보
-   * 패널)을 피하게 묶는다.
-   */
-  overlayStatusCardMaxWidthClassName?: string;
   /** 지도 화면이 바뀔 때마다(로드·이동·줌) 그 bbox를 알린다 — 장소 검색 지역 편향의 화면 fallback. */
   onViewportBboxChange?: (bbox: string) => void;
   /**
@@ -250,7 +248,6 @@ function useTripMapViewModel({
   transportLayers = false,
   overlayTopLeft,
   overlayTopLeftClassName = 'pointer-events-none absolute left-2 right-2 top-2 z-10',
-  overlayStatusCardMaxWidthClassName = 'max-w-full',
   onViewportBboxChange,
   showSelectedPoiPopup = true,
   weatherCardsByPoiId,
@@ -477,7 +474,13 @@ function useTripMapViewModel({
       // 지도 컨테이너다.
       const container = map.getContainer().getBoundingClientRect();
       const stack = overlayStackRef.current;
-      const padding = fitPaddingForOverlay(container, fitOverlayRect(stack), TRIP_MAP_PIN_HEIGHT);
+      // 데스크톱은 왼쪽에 떠 있는 여행 패널·장소 상세만큼 왼쪽 여백을 더한다.
+      const inset = fitLeftInset(map.getContainer());
+      const padding = withLeftInset(
+        fitPaddingForOverlay(container, fitOverlayRect(stack), TRIP_MAP_PIN_HEIGHT),
+        container.width,
+        inset,
+      );
       const panel = fitPanelRect(stack);
       lastFitWithPanelRef.current = panel != null;
       const bottom = fitBottomRect(map.getContainer());
@@ -485,7 +488,7 @@ function useTripMapViewModel({
       if (points.length === 1 && only) {
         // 핀 하나는 가운데에 두되, 위·아래 여백 차이의 절반만큼 내려 검색 줄과 겹치지 않게. 교통
         // 패널이 가운데 열까지 덮으면(모바일) 패널 아래를 기준으로 한다.
-        const centerX = container.left + container.width / 2;
+        const centerX = container.left + (inset + container.width) / 2;
         const half = TRIP_MAP_MARKER_SIZE / 2;
         const panelCoversCenter =
           panel != null && panel.left < centerX + half && panel.right > centerX - half;
@@ -498,7 +501,7 @@ function useTripMapViewModel({
         map.flyTo({
           center: [only.lon, only.lat],
           zoom: 13,
-          offset: [0, (singlePadding.top - singlePadding.bottom) / 2],
+          offset: [inset / 2, (singlePadding.top - singlePadding.bottom) / 2],
         });
         return;
       }
@@ -535,7 +538,11 @@ function useTripMapViewModel({
         }
         if (!changed) break;
         map.fitBounds(lngLatBounds, {
-          padding: fitPaddingForOverlay(container, topOverlay, TRIP_MAP_PIN_HEIGHT, bottomOverlay),
+          padding: withLeftInset(
+            fitPaddingForOverlay(container, topOverlay, TRIP_MAP_PIN_HEIGHT, bottomOverlay),
+            container.width,
+            inset,
+          ),
           maxZoom: 15,
           animate: false,
         });
@@ -766,7 +773,7 @@ function useTripMapViewModel({
       setSelectedFeature(null);
       const zoom = clusterFlyZoom(map.getZoom(), expansionZoom);
       beginClusterZoom(map, lngLat, zoom, !includeFeatures);
-      map.flyTo({ center: lngLat, zoom });
+      map.flyTo({ center: lngLat, zoom, ...insetOffset(map.getContainer()) });
     },
     [beginClusterZoom, notifyUserMove, includeFeatures, setSelectedFeature],
   );
@@ -803,7 +810,9 @@ function useTripMapViewModel({
       const map = mapRef.current;
       const container = map.getContainer().getBoundingClientRect();
       const stack = overlayStackRef.current;
-      const centerX = container.left + container.width / 2;
+      // 왼쪽 패널들에 가려지지 않은 지도의 가운데로 옮긴다.
+      const inset = fitLeftInset(map.getContainer());
+      const centerX = container.left + (inset + container.width) / 2;
       const half = TRIP_MAP_MARKER_SIZE / 2;
       const panel = fitPanelRect(stack);
       const bottom = fitBottomRect(map.getContainer());
@@ -817,7 +826,7 @@ function useTripMapViewModel({
       );
       map.flyTo({
         center: [selected.lon, selected.lat],
-        offset: [0, (padding.top - padding.bottom) / 2],
+        offset: [inset / 2, (padding.top - padding.bottom) / 2],
       });
     }
   }, [selected, focusRequest, notifyUserMove, isFollowing, previewing]);
@@ -961,7 +970,6 @@ function useTripMapViewModel({
     featuresLoading,
     featuresError,
     retryFeatures,
-    overlayStatusCardMaxWidthClassName,
     userMovedRef,
     weatherCardsByPoiId,
     tripId,
@@ -1304,7 +1312,6 @@ function TripMapViewView0Part0({ viewModel }: { viewModel: TripMapViewView0Model
     featuresLoading,
     featuresError,
     retryFeatures,
-    overlayStatusCardMaxWidthClassName,
   } = viewModel;
   const showChips = showFeatures || transport.visible;
   const filtered = showFeatures && !filters.all && !isExploreFilterEmpty(filters);
@@ -1350,7 +1357,7 @@ function TripMapViewView0Part0({ viewModel }: { viewModel: TripMapViewView0Model
         transport={transport}
         onOpenTransportDetail={openTransportDetail}
         fitPanel
-        className={`min-h-0 w-80 shrink self-start ${overlayStatusCardMaxWidthClassName}`}
+        className="min-h-0 w-80 max-w-full shrink self-start"
       />
       <TripRecommendationCount viewModel={viewModel} />
       <MapChipStatusLine status={chipStatus} />

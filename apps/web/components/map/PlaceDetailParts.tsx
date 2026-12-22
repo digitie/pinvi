@@ -11,16 +11,20 @@ import { useId, useState, type ReactNode } from 'react';
 export const DETAIL_ACTION_CLASS =
   'focus-ring inline-flex min-h-11 shrink-0 items-center justify-center gap-1.5 rounded-sm border border-hairline bg-canvas px-3 text-sm font-semibold text-ink hover:bg-surface-soft aria-expanded:bg-surface-soft';
 
-/** 이미 일정에 담은 장소라는 표시. 누르는 버튼이 아니라서 화면 낭독기에는 "일정에 저장됨"으로 읽는다. */
+/** 이미 일정에 담은 장소라는 표시. 누르는 버튼이 아니라서 테두리 없이 채운 아이콘과 글자로 두고, 화면 낭독기에는 "일정에 저장됨"으로 읽는다. */
 export function SavedMark({ compact = false }: { compact?: boolean }) {
   return (
     <span
-      className={`inline-flex shrink-0 items-center justify-center rounded-sm border border-ink font-semibold text-ink ring-1 ring-inset ring-ink ${
-        compact ? 'gap-1 px-2 py-1 text-xs' : 'min-h-11 gap-1.5 px-3 text-sm'
+      className={`inline-flex shrink-0 cursor-default items-center font-semibold text-ink ${
+        compact ? 'gap-1 py-1 text-xs' : 'min-h-11 gap-1.5 pr-1 text-sm'
       }`}
       data-testid="saved-mark"
     >
-      <Bookmark className={compact ? 'size-3.5' : 'size-4'} aria-hidden="true" />
+      <Bookmark
+        className={compact ? 'size-3.5' : 'size-4'}
+        fill="currentColor"
+        aria-hidden="true"
+      />
       <span aria-hidden="true">저장</span>
       <span className="sr-only">일정에 저장됨</span>
     </span>

@@ -20,7 +20,7 @@ import {
   type WeatherAlert,
 } from '@pinvi/domain';
 import type { FeatureWeatherCard } from '@pinvi/schemas';
-import { AlertTriangle, Droplet, Loader2, RefreshCw } from 'lucide-react';
+import { AlertTriangle, Droplet, Loader2, RefreshCw, X } from 'lucide-react';
 import { useMemo } from 'react';
 
 const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토'];
@@ -262,6 +262,8 @@ export interface WeatherForecastBodyProps {
   loading?: boolean;
   failed?: boolean;
   onRefresh?: () => void;
+  /** 주면 오른쪽 위에 닫기 버튼을 둔다. 상세 안에 펼친 날씨에서 장소 요약으로 돌아간다. */
+  onClose?: () => void;
   /** 테스트용 기준 시각. */
   now?: number;
 }
@@ -275,6 +277,7 @@ export function WeatherForecastBody({
   loading = false,
   failed = false,
   onRefresh,
+  onClose,
   now,
 }: WeatherForecastBodyProps) {
   const clock = useMinuteNow();
@@ -293,7 +296,25 @@ export function WeatherForecastBody({
   const empty = !current && hours.length === 0 && days.length === 0 && alerts.length === 0;
   return (
     <div className="space-y-4">
-      {current && <CurrentSection current={current} range={range} />}
+      {(current || onClose) && (
+        <div className="flex items-start gap-1">
+          <div className="min-w-0 flex-1">
+            {current && <CurrentSection current={current} range={range} />}
+          </div>
+          {onClose && (
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="날씨 닫기"
+              title="날씨 닫기"
+              className="focus-ring -mr-2 inline-flex size-11 shrink-0 items-center justify-center rounded-sm text-ink hover:bg-surface-soft"
+              data-testid="weather-close"
+            >
+              <X className="size-5" aria-hidden="true" />
+            </button>
+          )}
+        </div>
+      )}
       {alerts.length > 0 && <AlertsSection alerts={alerts} />}
       {hours.length > 0 && <HourlySection hours={hours} now={at} />}
       {days.length > 0 && <DailySection days={days} today={kstDateKey(at)} />}
@@ -307,7 +328,7 @@ export function WeatherForecastBody({
   );
 }
 
-export interface WeatherForecastPopupProps extends WeatherForecastBodyProps {
+export interface WeatherForecastPopupProps extends Omit<WeatherForecastBodyProps, 'onClose'> {
   open: boolean;
   onClose: () => void;
   placeName: string;

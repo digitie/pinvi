@@ -51,7 +51,7 @@
   notes: '2026-11-16 소유자 결정: 공항·휴게소를 지도에서 빼고, 교통 레이어를 경로·영역과 같은 패널의 체크박스로 합쳤다(여행 지도는 여행 장소 반경). 예전 NEAR-002는 휴게소 칩 켜기였다.'
 
 - id: NEAR-003
-  title: 주유소 줌 문턱 — zoom 10에서 '확대하면 보여요'·요청 없음, zoom 12에서 요청·마커
+  title: 주유소 줌 문턱 — zoom 10에서 칩을 켤 때만 확대 안내가 잠깐·요청 없음, zoom 12에서 요청·마커
   priority: P1
   tags: [desktop, nearby]
   preconditions:
@@ -62,8 +62,8 @@
     - /map → zoom 10 → '주유소' 클릭
     - zoom 12로 확대
   expected:
-    - "zoom 10: 칩 aria-pressed=true, 상태 줄 '확대하면 보여요', fuel_station 포함 요청 없음(1초 관찰)"
-    - "zoom 12: layers에 fuel_station 포함된 요청, 상태 줄에서 안내 사라지고 'N곳'(서울 도심 N>0) 또는 unavailable 문구"
+    - "zoom 10: 칩 aria-pressed=true, 칩 줄 아래 '지도를 확대하면 주유소가 보입니다'가 잠깐 떴다 사라짐, 주유소 상태 줄 없음, fuel_station 포함 요청 없음(1초 관찰)"
+    - "zoom 12: layers에 fuel_station 포함된 요청, 상태 줄 'N곳'(서울 도심 N>0) 또는 unavailable 문구"
   cleanup: []
   automation: scripted
   spec: specs/nearby/explore-panel.live.spec.ts#NEAR-003
@@ -424,7 +424,7 @@
     - /trips/{id} → 네 핀이 그려지고 지도가 멈출 때까지 대기 → '교통 돌발'
   expected:
     - markers-near 요청 layers=[highway_incident], points가 실제 생성한 4개 POI 좌표(1e-4° 안), bbox 파라미터 없음
-    - radius_m.highway_incident=20000, ok면 상태 줄 'N곳 · 여행 장소 20km 이내', '확대하면 보여요' 없음
+    - radius_m.highway_incident=20000, ok면 상태 줄 'N곳 · 여행 장소 20km 이내'
     - markers-in-bounds 요청 0건
     - 결과 뒤에도 핀이 상태 카드(map-layer-status) 상시 부분과 겹치지 않음(#619)
   cleanup:
@@ -463,7 +463,7 @@
     - 새 여행 생성 → /trips/{id} → '주유소'
   expected:
     - markers-near points 0개, 응답 fuel_station ok·items 0
-    - 상태 줄 '0곳 · 여행 장소 10km 이내', '확대하면 보여요' 없음, markers-in-bounds 0건
+    - 상태 줄 '0곳 · 여행 장소 10km 이내', markers-in-bounds 0건
   cleanup:
     - 생성한 여행 삭제
   automation: scripted
@@ -737,12 +737,32 @@
   expected:
     - trip-detail-map 하단 ≤ 창 높이, 높이 > 창 높이 55%, 문서 스크롤 없음(scrollHeight − innerHeight ≤ 1)
     - trip-detail-panel 하단 ≤ 창 높이(패널은 안쪽에서 스크롤)
-    - 각 .trip-map-marker의 머리·앵커가 지도 상자 안이고 앵커 y ≤ min(지도 하단, 창 높이)
+    - 각 .trip-map-marker의 머리·앵커가 지도 상자 안이고 왼쪽 여행 패널에 가려지지 않으며 앵커 y ≤ min(지도 하단, 창 높이)
   cleanup:
     - afterAll 여행 삭제
   automation: scripted
   spec: specs/nearby/trip-map.live.spec.ts#NEAR-042
   notes: '#704 — 운영 desktop 900px 창에서 지도 컨테이너가 일정 패널과 함께 ~1590px로 자라 핀이 fold 아래에 그려졌다. 데스크톱 여행 상세를 창 높이에 고정하고 왼쪽 패널만 스크롤한다. mobile 레이아웃은 바뀌지 않았다.'
+
+- id: NEAR-052
+  title: desktop 여행 패널은 지도 위에 뜨고, 접고 펴도 지도 크기와 위치가 그대로다
+  priority: P1
+  tags: [desktop, mutating, nearby]
+  preconditions:
+    - account: test@test.com (user)
+    - data: NEAR-022와 같은 여행
+  data_sources: [map:cave, map:heritage]
+  steps:
+    - desktop 1440x900에서 /trips/{id} 진입 → 핀 4개·타일 idle 대기
+    - 패널 오른쪽 가장자리 손잡이 '패널 접기' → 새로고침 → '패널 열기'
+  expected:
+    - 패널 안에 제목·탭이 있고, 접으면 패널이 사라지고 지도 위에 '여행 목록' 링크가 남는다
+    - 접기 전후 trip-detail-map 상자와 모든 마커 위치가 같고 출처 표시가 화면 안에 다 보인다
+    - 새로고침해도 접힌 채이고 손잡이로 다시 펼친다
+  cleanup:
+    - afterAll 여행 삭제
+  automation: scripted
+  spec: specs/nearby/trip-map.live.spec.ts#NEAR-052
 
 - id: NEAR-043
   title: 낮은 desktop 창(1280x600)에서도 여행 지도 핀이 fold 위에 있고 문서가 스크롤되지 않는다(#704, NEAR-042b)

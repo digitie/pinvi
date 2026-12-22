@@ -128,6 +128,8 @@ export interface MapFilterChipsProps {
   onRecommendations?: (ids: readonly Recommendation[]) => void;
   /** 교통 레이어(주유소·교통 돌발). 기능이 꺼져 있으면(`visible=false`) 그 칩을 그리지 않는다. */
   transport: TransportLayersState | null;
+  /** 교통 칩을 눌렀을 때. 생략하면 `transport.toggle`만 부른다. */
+  onToggleLayer?: (layer: TransportLayer) => void;
   /**
    * '전체'·kind·분류 칩을 그린다(기본). 장소 레이어를 그리지 않는 지도(여행 지도 `showFeatures=false`)는 끄고 교통
    * 칩만 둔다 — 거를 마커가 없는 칩은 눌러도 아무 일이 없다.
@@ -166,6 +168,7 @@ export function MapFilterChips({
   savedRecommendations,
   onRecommendations,
   transport,
+  onToggleLayer = transport?.toggle,
   categories = true,
   className = '',
 }: MapFilterChipsProps) {
@@ -299,7 +302,7 @@ export function MapFilterChips({
                 pressed={transport.enabled.has(meta.layer)}
                 onToggle={() => {
                   if (filters.all) onSelectNone();
-                  transport.toggle(meta.layer);
+                  onToggleLayer?.(meta.layer);
                 }}
                 testId={`transport-layer-toggle-${meta.layer}`}
               />

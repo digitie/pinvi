@@ -16,19 +16,38 @@ export function useSeen(ref: RefObject<HTMLElement | null>, ready: boolean): boo
   return seen && ready;
 }
 
+/** 요소를 담은 스크롤 상자. `scrollIntoView`는 지도 화면 전체까지 밀어 올려서 상세 안만 움직인다. */
+function scrollerOf(section: HTMLElement): HTMLElement | null {
+  let scroller = section.parentElement;
+  while (scroller && !/auto|scroll/.test(getComputedStyle(scroller).overflowY)) {
+    scroller = scroller.parentElement;
+  }
+  return scroller;
+}
+
+function scrollBehavior(): ScrollBehavior {
+  return window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth';
+}
+
 /** 머리글의 날씨 버튼이 부르는 이동 — 같은 상세 안에 펼쳐 둔 날씨로 옮기고 초점도 준다. */
 export function revealSection(ref: RefObject<HTMLElement | null>) {
   const section = ref.current;
   if (!section) return;
   section.focus({ preventScroll: true });
-  // `scrollIntoView`는 지도 화면 전체까지 밀어 올린다. 상세 안의 스크롤만 움직인다.
-  let scroller = section.parentElement;
-  while (scroller && !/auto|scroll/.test(getComputedStyle(scroller).overflowY)) {
-    scroller = scroller.parentElement;
-  }
-  const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  const scroller = scrollerOf(section);
   scroller?.scrollBy?.({
     top: section.getBoundingClientRect().top - scroller.getBoundingClientRect().top,
-    behavior: reduced ? 'auto' : 'smooth',
+    behavior: scrollBehavior(),
   });
+}
+
+/** 날씨 닫기 — 상세는 그대로 두고 맨 위 요약으로 돌아가며, 초점은 날씨로 보낸 버튼에 돌려준다. */
+export function leaveSection(
+  ref: RefObject<HTMLElement | null>,
+  triggerRef: RefObject<HTMLElement | null>,
+) {
+  const section = ref.current;
+  if (!section) return;
+  triggerRef.current?.focus({ preventScroll: true });
+  scrollerOf(section)?.scrollTo?.({ top: 0, behavior: scrollBehavior() });
 }

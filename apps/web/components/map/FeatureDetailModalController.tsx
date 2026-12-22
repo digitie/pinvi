@@ -4,7 +4,7 @@ import { featureCategory } from '@/lib/mobility';
 import { useFeatureWeather } from '@/lib/useFeatureWeather';
 import { WeatherBadge } from '@/components/weather/WeatherBadge';
 import { WeatherForecastBody } from '@/components/weather/WeatherForecastPopup';
-import { revealSection } from '@/lib/detailSection';
+import { leaveSection, revealSection } from '@/lib/detailSection';
 import { StationLineMark } from '@/components/map/StationTimetables';
 import { stationLines } from '@/components/map/TransportPlaceInsights';
 import type { FeatureWeatherCard } from '@pinvi/schemas';
@@ -51,6 +51,7 @@ export function FeatureDetailModalController({
   const title = card?.name || fallbackTitle || '장소';
   const weather = useDetailWeather(featureId, card, previewWeather);
   const weatherRef = useRef<HTMLElement>(null);
+  const weatherButtonRef = useRef<HTMLButtonElement>(null);
   return (
     <FeatureDetailModal
       open={featureId != null}
@@ -61,6 +62,7 @@ export function FeatureDetailModalController({
         <WeatherBadge
           card={weather ?? null}
           variant="pill"
+          buttonRef={weatherButtonRef}
           onOpen={() => revealSection(weatherRef)}
         />
       }
@@ -85,7 +87,10 @@ export function FeatureDetailModalController({
           className="mt-3 border-t border-hairline pt-3 outline-hidden"
           data-testid="feature-detail-weather"
         >
-          <WeatherForecastBody card={weather} />
+          <WeatherForecastBody
+            card={weather}
+            onClose={() => leaveSection(weatherRef, weatherButtonRef)}
+          />
         </section>
       )}
     </FeatureDetailModal>

@@ -18,6 +18,7 @@
  * - 화면을 떠나면 측위를 멈춘다. 좌표는 화면 상태로만 들고 저장하거나 보내지 않는다.
  */
 
+import { insetOffset } from '@/lib/mapFitPadding';
 import type { LocationErrorCode } from '@pinvi/hooks';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { MapLibreMap } from '@/components/map/vworldPrimitives';
@@ -120,13 +121,19 @@ export function useLocationFollow({
   }, [changeMode]);
 
   const moveCamera = useCallback(
-    (map: MapLibreMap | null, kind: 'fly' | 'ease', center: [number, number], duration?: number) => {
+    (
+      map: MapLibreMap | null,
+      kind: 'fly' | 'ease',
+      center: [number, number],
+      duration?: number,
+    ) => {
       if (!map) return;
       setCameraMoving(true);
       if (kind === 'fly') {
-        map.flyTo({ center, zoom: Math.max(map.getZoom(), FOLLOW_INITIAL_ZOOM) });
+        const zoom = Math.max(map.getZoom(), FOLLOW_INITIAL_ZOOM);
+        map.flyTo({ center, zoom, ...insetOffset(map.getContainer()) });
       } else {
-        map.easeTo({ center, duration });
+        map.easeTo({ center, duration, ...insetOffset(map.getContainer()) });
       }
       // maplibre-gl 6.17은 제자리 이동에도 moveend를 낸다. 이 다음 프레임 확인은 moveend를 놓쳐도(다른 moveend
       // 리스너의 예외 등) `ready`가 묶이지 않게 하는 무해한 중복 안전장치다.

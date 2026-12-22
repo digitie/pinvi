@@ -11,6 +11,7 @@ import {
   transportFreshnessLabel,
   transportMarkerId,
   transportLayerStatusText,
+  transportZoomInText,
   transportNearPointsKey,
   transportRadiusLabel,
   TRANSPORT_LAYER_META,
@@ -191,8 +192,14 @@ describe('transportLayerStatusText', () => {
     );
   });
 
-  it('화면 범위 모드는 최소 줌 아래에서 확대 안내, 반경 문구 없음', () => {
-    expect(transportLayerStatusText({ ...base, nearMode: false })).toBe('확대하면 보여요');
+  it('화면 범위 모드는 최소 줌 아래에서 상태 문구를 두지 않고 반경 문구도 없다', () => {
+    expect(transportLayerStatusText({ ...base, nearMode: false })).toBeNull();
+    // 안내는 칩을 켤 때만 잠깐 띄운다.
+    expect(transportZoomInText('fuel_station', 10)).toBe('지도를 확대하면 주유소가 보입니다');
+    expect(transportZoomInText('highway_incident', 6)).toBe(
+      '지도를 확대하면 교통 돌발이 보입니다',
+    );
+    expect(transportZoomInText('fuel_station', 11)).toBeNull();
     expect(transportLayerStatusText({ ...base, nearMode: false, zoom: 12, result })).toBe(
       '0곳 · 3분 전 갱신',
     );
@@ -208,9 +215,9 @@ describe('transportLayerStatusText', () => {
     expect(transportLayerStatusText({ ...base, layerStatus: down })).toBe(
       TRANSPORT_STATUS_LOADING_TEXT,
     );
-    expect(transportLayerStatusText({ ...base, nearMode: false, layerStatus: down })).toBe(
-      '확대하면 보여요',
-    );
+    expect(
+      transportLayerStatusText({ ...base, nearMode: false, layerStatus: down }),
+    ).toBeNull();
   });
 
   it('오래된 결과는 오류가 아니라 개수와 함께 알린다', () => {

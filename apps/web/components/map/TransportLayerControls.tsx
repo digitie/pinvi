@@ -76,7 +76,9 @@ export function TransportLayerStatus({
     if (!hasIncidents) setExpanded(false);
   }
   if (!state.visible) return null;
-  const enabledMeta = TRANSPORT_LAYER_META.filter((meta) => state.enabled.has(meta.layer));
+  const enabledMeta = TRANSPORT_LAYER_META.filter(
+    (meta) => state.enabled.has(meta.layer) && layerLine(meta.layer, meta.minZoom, state),
+  );
   if (enabledMeta.length === 0) return null;
   const showList = incidents.length > 0 && (!collapseIncidents || expanded);
   return (
@@ -93,7 +95,8 @@ export function TransportLayerStatus({
           );
           const attrs = {
             'data-testid': `transport-layer-state-${meta.layer}`,
-            'data-status': result?.status ?? (line === TRANSPORT_STATUS_LOADING_TEXT ? 'loading' : ''),
+            'data-status':
+              result?.status ?? (line === TRANSPORT_STATUS_LOADING_TEXT ? 'loading' : ''),
             'data-reason': result?.reason ?? '',
           };
           const retry = result?.status === 'unavailable' && (

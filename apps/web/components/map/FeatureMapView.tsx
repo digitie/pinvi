@@ -5,6 +5,7 @@ import { ApiError, featureApi, weatherApi } from '@pinvi/api-client';
 import type {
   FeaturesInBoundsResponse,
   PlaceSearchResult,
+  TransportLayer,
   WeatherMarkersInBoundsResponse,
 } from '@pinvi/schemas';
 import { useShelters } from '@/lib/mobility';
@@ -81,6 +82,7 @@ import {
   exploreSelectionAtZoom,
   resolveMapCenter,
   shouldAutoLocate,
+  transportZoomInText,
   type AutoCenterSkipReason,
   type LocationConsentState,
   type LocationPermissionState,
@@ -532,6 +534,17 @@ function useFeatureMapViewModel({
     (kind: ExploreKindFilter) => handleFilterQueryChange(toggleKind(kind)),
     [handleFilterQueryChange, toggleKind],
   );
+  // 낮은 확대라 보이지 않는 교통 칩을 켤 때만 확대하라고 잠깐 알린다(역·공항 칩과 같은 규칙).
+  const { enabled: enabledLayers, toggle: toggleTransport } = transport;
+  const toggleLayer = useCallback(
+    (layer: TransportLayer) => {
+      const zoomIn =
+        !enabledLayers.has(layer) && mapZoom != null ? transportZoomInText(layer, mapZoom) : null;
+      toggleTransport(layer);
+      if (zoomIn) showHint(zoomIn);
+    },
+    [enabledLayers, mapZoom, showHint, toggleTransport],
+  );
   const toggleGroupFilter = useCallback(
     (group: ExploreCategoryGroup) => handleFilterQueryChange(toggleGroup(group)),
     [handleFilterQueryChange, toggleGroup],
@@ -824,6 +837,7 @@ function useFeatureMapViewModel({
     weatherPoints,
     mobileLayout,
     filters,
+    toggleLayer,
     toggleKindFilter,
     toggleGroupFilter,
     selectAllPlaces,
@@ -1200,6 +1214,7 @@ function FeatureMapViewView0Part0({ viewModel }: { viewModel: FeatureMapViewView
           savedRecommendations={savedRecommendations}
           onRecommendations={(ids) => handleFilterQueryChange(selectRecommendations(ids))}
           transport={transport}
+          onToggleLayer={viewModel.toggleLayer}
           className="mt-2"
         />
         {viewModel.shelters.status && (

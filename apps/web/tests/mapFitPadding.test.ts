@@ -8,6 +8,9 @@ import {
   fitPaddingForOverlay,
   fitPanelRect,
   pinBoxIntersects,
+  fitLeftInset,
+  insetOffset,
+  withLeftInset,
 } from '@/lib/mapFitPadding';
 
 // 2026-11-02 prod e2e — 여행 지도의 fitBounds가 사방 64px만 띄워, 가장 북쪽 장소(영월 고씨굴) 핀이
@@ -88,7 +91,12 @@ describe('fitPaddingForOverlay', () => {
     });
 
     it('아래 칩 clearance보다 위 오버레이 clearance를 먼저 지킨다', () => {
-      const padding = fitPaddingForOverlay(rect(300, 220), rect(312, 90), PIN_HEIGHT, rect(470, 36));
+      const padding = fitPaddingForOverlay(
+        rect(300, 220),
+        rect(312, 90),
+        PIN_HEIGHT,
+        rect(470, 36),
+      );
       // clearance 174 → 60% 상한 132. 아래 칩 clearance 74는 8까지 줄어든다.
       expect(padding.top).toBe(132);
       expect(padding.bottom).toBe(MIN_EDGE_PADDING);
@@ -102,7 +110,9 @@ describe('fitPaddingForOverlay', () => {
       }
       // 핀 높이보다도 낮은 지도도 fitBounds 폭은 남긴다.
       for (const height of [60, 40, 20]) {
-        expect(span(height, fitPaddingForOverlay(rect(0, height), null, PIN_HEIGHT))).toBeGreaterThan(0);
+        expect(
+          span(height, fitPaddingForOverlay(rect(0, height), null, PIN_HEIGHT)),
+        ).toBeGreaterThan(0);
       }
       const tiny = fitPaddingForOverlay(rect(0, 200), rect(0, 150), PIN_HEIGHT);
       expect(tiny.top).toBeGreaterThanOrEqual(PIN_HEIGHT);
@@ -201,6 +211,33 @@ describe('fitPaddingForOverlay', () => {
   it('지도 크기를 아직 모르면 기본 여백', () => {
     expect(fitPaddingForOverlay(null, rect(0, 100), PIN_HEIGHT).top).toBe(MAP_FIT_PADDING);
     expect(fitPaddingForOverlay(rect(0, 0), rect(0, 100), PIN_HEIGHT).top).toBe(MAP_FIT_PADDING);
+  });
+});
+
+describe('왼쪽에 떠 있는 패널만큼 비켜 맞춘다', () => {
+  const base = { top: 120, right: 64, bottom: 64, left: 64 };
+
+  it('가려진 폭을 왼쪽 여백에 더하고, 남은 폭이 좁으면 양옆 여백을 줄인다', () => {
+    expect(withLeftInset(base, 1440, 0)).toBe(base);
+    expect(withLeftInset(base, 1440, 496)).toEqual({ ...base, left: 560, right: 64 });
+    // 1024px에서 여행 패널과 상세를 함께 연 때 — 남은 200px의 절반은 맞춤에 쓴다.
+    expect(withLeftInset(base, 1024, 824)).toEqual({ ...base, left: 874, right: 50 });
+  });
+
+  it('가려진 폭은 가려지지 않은 영역 상자의 왼쪽 끝까지다. 상자가 없으면 옮기지 않는다', () => {
+    const boundary = document.createElement('div');
+    boundary.setAttribute('data-map-fit-boundary', '');
+    const container = document.createElement('div');
+    container.getBoundingClientRect = () => ({ left: 10 }) as DOMRect;
+    boundary.append(container);
+    expect(fitLeftInset(container)).toBe(0);
+    expect(insetOffset(container)).toEqual({});
+    const area = document.createElement('div');
+    area.setAttribute('data-map-fit-area', '');
+    area.getBoundingClientRect = () => ({ left: 506 }) as DOMRect;
+    boundary.append(area);
+    expect(fitLeftInset(container)).toBe(496);
+    expect(insetOffset(container)).toEqual({ offset: [248, 0] });
   });
 });
 

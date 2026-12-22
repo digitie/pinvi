@@ -37,6 +37,13 @@ export const TRANSPORT_LAYER_META: readonly TransportLayerMeta[] = [
   { layer: 'highway_incident', label: '교통 돌발', minZoom: 7 },
 ];
 
+/** 켠 레이어가 지금 확대에서 보이지 않을 때의 안내(`exploreZoomInText`와 같은 문구). 보이면 `null`이다. */
+export function transportZoomInText(layer: TransportLayer, zoom: number): string | null {
+  const meta = TRANSPORT_LAYER_META.find((item) => item.layer === layer);
+  if (!meta || zoom >= meta.minZoom) return null;
+  return `지도를 확대하면 ${meta.label}${layer === 'fuel_station' ? '가' : '이'} 보입니다`;
+}
+
 /** 여행 지도 반경 문구 — 서버가 알려 준 반경(m)을 "여행 장소 10km 이내"로. */
 export function transportRadiusLabel(radiusM: number): string {
   const km = radiusM / 1000;
@@ -156,8 +163,9 @@ function transportFailureText(reason: TransportFailureReason | null | undefined)
  */
 export function transportLayerStatusText(input: TransportLayerStatusInput): string | null {
   const { meta, layerStatus, result } = input;
-  // 여행 장소 반경 모드는 줌과 무관하게 조회한다.
-  if (!input.nearMode && input.zoom != null && input.zoom < meta.minZoom) return '확대하면 보여요';
+  // 낮은 확대에서는 조회하지 않는다 — 안내는 칩을 켤 때 한 번만 띄운다(`transportZoomInText`). 여행 장소 반경 모드는
+  // 줌과 무관하게 조회한다.
+  if (!input.nearMode && input.zoom != null && input.zoom < meta.minZoom) return null;
   if (!result) {
     if (input.loading) return TRANSPORT_STATUS_LOADING_TEXT;
     return layerStatus && !layerStatus.available ? transportFailureText(layerStatus.reason) : null;
