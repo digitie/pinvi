@@ -322,11 +322,11 @@ export function TripTransportStatus({ transport }: { transport: TripTransportSta
 
 function useTripPlaces(tripId: string | null) {
   const [viewport, setViewport] = useState<MapCamera | null>(null);
-  // 여행은 분류를 직접 고른 경우에만 주변 장소를 겹친다.
+  // 여행은 '전체'나 분류를 직접 고른 경우에만 주변 장소를 겹친다.
   const places = useExplorePlaces(
     viewport ? cameraBbox(viewport) : null,
     viewport ? Math.round(clamp(viewport.zoom, 5, 19)) : null,
-    true,
+    false,
   );
   const cameraTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(

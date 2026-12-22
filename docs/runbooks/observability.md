@@ -7,7 +7,7 @@ Prometheus + cAdvisor + Grafana 기반 성능 측정/모니터링 절차. 포트
 
 | 서비스            | Host 포트 | Container 포트 | URL                      |
 | ----------------- | --------: | -------------: | ------------------------ |
-| Prometheus        |   `12401` |         `9090` | `http://127.0.0.1:12401` |
+| Prometheus        |   `12806` |         `9090` | `http://127.0.0.1:12806` |
 | cAdvisor Exporter |   `12301` |         `8080` | `http://127.0.0.1:12301` |
 | Blackbox Exporter |         - |         `9115` | compose 내부 전용        |
 | Grafana           |   `12205` |         `3000` | `http://127.0.0.1:12205` |
@@ -98,7 +98,7 @@ Admin 콘솔 `/admin/grafana` 기본 embed URL은
 ```bash
 curl -fsS http://127.0.0.1:12801/metrics | grep pinvi_api_http_requests_total
 curl -fsS http://127.0.0.1:12801/metrics | grep pinvi_api_db_pool_connections
-curl -fsS http://127.0.0.1:12401/-/ready
+curl -fsS http://127.0.0.1:12806/-/ready
 curl -fsS http://127.0.0.1:12205/api/health
 ```
 

@@ -8,6 +8,7 @@ from typing import Any
 
 import httpx
 import pytest
+from freezegun import freeze_time
 
 from app.clients.kor_travel_weather_detail import SERVICE_TOKEN_HEADER, KorTravelWeatherDetailClient
 from app.services.trip_weather_batch import build_trip_weather_via_kor_travel_weather
@@ -24,7 +25,15 @@ def poi(n: int, day: int = 1) -> Any:
     )
 
 
-async def test_parallel_views_use_two_concurrent_chunks_for_51_distinct_points() -> None:
+@pytest.mark.parametrize("clock", ["00:10", "12:00", "23:50"])
+async def test_parallel_views_use_two_concurrent_chunks_for_51_distinct_points(clock: str) -> None:
+    """어제 카드에는 요약만 있다. 날짜가 바뀌는 때에도 같은지 세 시각에서 본다."""
+    at = datetime.fromisoformat(f"2026-12-23T{clock}:00+09:00")
+    with freeze_time(at, tick=True, real_asyncio=True):
+        await _assert_parallel_views()
+
+
+async def _assert_parallel_views() -> None:
     requests: list[str] = []
     both = asyncio.Event()
 

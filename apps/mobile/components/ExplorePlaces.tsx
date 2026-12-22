@@ -25,13 +25,19 @@ const chips = [
   { label: '공지', kind: 'notice' },
 ] as const;
 
-export function useExplorePlaces(
-  bbox: string | null,
-  zoom: number | null,
-  hideUnfiltered: boolean,
-) {
+/** `startWithAll`이 거짓이면 아무것도 고르지 않은 상태로 시작한다 — 고른 칩이 없으면 장소를 조회하지 않는다. */
+export function useExplorePlaces(bbox: string | null, zoom: number | null, startWithAll: boolean) {
   const [featureId, setFeatureId] = useState<string | null>(null);
-  const [selected, setSelected] = useState<string[]>([]);
+  const [all, setAll] = useState(startWithAll);
+  const [selected, setLabels] = useState<string[]>([]);
+  const setSelected: typeof setLabels = (next) => {
+    setAll(false);
+    setLabels(next);
+  };
+  const selectAll = () => {
+    setAll(true);
+    setLabels([]);
+  };
   const selectedSet = new Set(selected);
   const active = chips.filter((c) => selectedSet.has(c.label));
   const kinds = active.flatMap((c) => ('kind' in c ? [c.kind] : []));
@@ -39,7 +45,7 @@ export function useExplorePlaces(
   const categoryGroups = exploreCategoryCodes(includesPlaces, ({ label }) =>
     selectedSet.has(label),
   );
-  const show = !hideUnfiltered || active.length > 0;
+  const show = all || active.length > 0;
   const query = useQuery({
     queryKey: ['features', 'bounds', bbox, zoom, kinds, categoryGroups],
     queryFn: ({ signal }) =>
@@ -93,6 +99,8 @@ export function useExplorePlaces(
     selected,
     selectedSet,
     setSelected,
+    all,
+    selectAll,
     includesPlaces,
     failed: show && query.isError,
     retry: query.refetch,

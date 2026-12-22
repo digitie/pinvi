@@ -14,7 +14,7 @@ from __future__ import annotations
 import asyncio
 import time
 import uuid
-from collections.abc import Iterator
+from collections.abc import Coroutine, Iterator
 from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
@@ -89,7 +89,13 @@ from app.services.feature_detail import (
     build_detail_card,
 )
 from app.services.feature_request import find_active_suggestion_by_external_ref
-from app.services.feature_selection import FeatureSelectionError, build_in_bounds_selection
+from app.services.feature_selection import (
+    FeatureSelection,
+    FeatureSelectionError,
+    build_in_bounds_selection,
+    split_unclustered,
+    unclustered_groups,
+)
 from app.services.map_recommendations import PROVIDERS, official_places
 from app.services.transport_place_overlap import (
     overfetch_limit,
@@ -125,6 +131,8 @@ DECIMAL_6 = Decimal("0.000001")
 # Map은 도형을 bbox로 자르지 않으므로 범위와 건수를 서버에서 직접 묶는다.
 GEOMETRY_MAX_SPAN_DEG = 1.0
 GEOMETRY_MAX_ITEMS = 200
+# Map이 묶음 대신 개별 항목을 주기 시작하는 줌.
+_ITEMS_ZOOM = 14
 
 # Map `/v1/features/nearby` page_size 상한(vendored user OpenAPI). in-bounds는 응답을 거르지 않아
 # 여유분을 더 청하지 않는다 — `limit`(≤2000 = Map `max_items` 상한)을 그대로 보낸다.
@@ -457,6 +465,29 @@ async def _enforce_feature_suggestion_rate_limit(
         )
 
 
+async def _clusters_with_items(
+    clusters: Coroutine[Any, Any, dict[str, Any]], items: Coroutine[Any, Any, dict[str, Any]]
+) -> dict[str, Any]:
+    """묶음 조회와 하나씩 받을 조회를 함께 보내 합친다.
+
+    뒤쪽만 실패하면 묶음은 그대로 보이고 `truncated`로 빠진 것이 있다고 알린다. 잘못된 분류(422)는 숨기지 않는다.
+    """
+    results = await asyncio.gather(clusters, items, return_exceptions=True)
+    grouped, singles = results[0], results[1]
+    if isinstance(grouped, BaseException):
+        raise grouped
+    if isinstance(singles, KorTravelMapError) and not isinstance(singles, KorTravelMapBadRequest):
+        log.warning("features_in_bounds.unclustered_failed", error=type(singles).__name__)
+        return {**grouped, "truncated": True}
+    if isinstance(singles, BaseException):
+        raise singles
+    return {
+        **grouped,
+        "items": [*grouped.get("items", []), *singles.get("items", [])],
+        "truncated": bool(grouped.get("truncated") or singles.get("truncated")),
+    }
+
+
 @router.get("/in-bounds", response_model=Envelope[FeaturesInBoundsResponse])
 async def features_in_bounds(
     _current_user: CurrentUserId,
@@ -470,6 +501,24 @@ async def features_in_bounds(
             description=(
                 "장소(place) 분류 그룹 반복 파라미터(8자리 분류 코드 — 그 하위 분류 전체). "
                 "`kinds`와 OR로 합친다. kinds + category_groups는 중복 제거 뒤 16개까지."
+            )
+        ),
+    ] = None,
+    exclude_category_groups: Annotated[
+        list[str] | None,
+        Query(
+            description=(
+                "결과와 묶음 개수에서 뺄 장소 분류(8자리 코드, 반복). 화면이 낮은 확대에서 숨기는 "
+                "역·공항에 쓴다. unclustered_category_groups와 합쳐 9개까지."
+            )
+        ),
+    ] = None,
+    unclustered_category_groups: Annotated[
+        list[str] | None,
+        Query(
+            description=(
+                "고른 장소 분류 가운데 묶음으로 세지 않고 하나씩 `items`로 받을 분류"
+                "(8자리 코드, 반복)."
             )
         ),
     ] = None,
@@ -493,6 +542,7 @@ async def features_in_bounds(
     필터는 kinds와 (place 중 category_groups 분류)의 합집합(OR)이고 둘 다 비면 기본 4 kind다. 주유소 계층은 실효 kind마다
     Map `exclude`로 서버에서 뺀다 — 묶음 개수와 항목 목록이 같은 Map 술어에서 나온다
     (`services/feature_selection.py`, `docs/architecture/explore-map-category-chips.md`).
+    `unclustered_category_groups`는 묶음 응답일 때만 따로 조회해 `items`에 더한다.
     """
     if category is not None:
         reject_removed_parameter(
@@ -504,7 +554,9 @@ async def features_in_bounds(
         selection = build_in_bounds_selection(
             ["place"] if recommendations and not kinds and not category_groups else kinds,
             category_groups,
+            exclude_category_groups,
         )
+        single_groups = unclustered_groups(unclustered_category_groups, exclude_category_groups)
     except FeatureSelectionError as exc:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
@@ -547,23 +599,43 @@ async def features_in_bounds(
         official, more_official = await official_places(
             client, bbox_obj, recommendations, selection
         )
-        # 공식 목록만 고른 경우 빈 provider로 전체 지도를 요청하면 안 된다.
-        data: dict[str, Any] = {}
-        if providers or not recommendations:
-            data = await client.features_in_bounds(
+        # 줌 12부터 개별 항목을 받아 화면에서만 가까운 점을 묶는다.
+        as_items = official or (12 <= zoom < _ITEMS_ZOOM and cluster_unit is None)
+        map_zoom = _ITEMS_ZOOM if as_items else zoom
+
+        async def fetch(
+            part: FeatureSelection, *, part_zoom: int, unit: str | None
+        ) -> dict[str, Any]:
+            return await client.features_in_bounds(
                 min_lon=bbox_obj.lng_min,
                 min_lat=bbox_obj.lat_min,
                 max_lon=bbox_obj.lng_max,
                 max_lat=bbox_obj.lat_max,
-                match=list(selection.match),
-                exclude=list(selection.exclude),
+                match=list(part.match),
+                exclude=list(part.exclude),
                 providers=providers,
-                # 줌 12부터 개별 항목을 받아 화면에서만 가까운 점을 묶는다.
-                zoom=14 if official or (12 <= zoom < 14 and cluster_unit is None) else zoom,
-                cluster_unit=cluster_unit,
+                zoom=part_zoom,
+                cluster_unit=unit,
                 max_items=max_items,
                 include_geometry=include_geometry,
             )
+
+        # 공식 목록만 고른 경우 빈 provider로 전체 지도를 요청하면 안 된다.
+        data: dict[str, Any] = {}
+        single: FeatureSelection | None = None
+        if providers or not recommendations:
+            clustered: FeatureSelection | None = selection
+            if cluster_unit is not None or map_zoom < _ITEMS_ZOOM:
+                clustered, single = split_unclustered(selection, single_groups)
+            if single is None:
+                data = await fetch(selection, part_zoom=map_zoom, unit=cluster_unit)
+            elif clustered is None:
+                data = await fetch(single, part_zoom=_ITEMS_ZOOM, unit=None)
+            else:
+                data = await _clusters_with_items(
+                    fetch(clustered, part_zoom=map_zoom, unit=cluster_unit),
+                    fetch(single, part_zoom=_ITEMS_ZOOM, unit=None),
+                )
         if official:
             # 공개 목록과 원천 양쪽에 속한 장소도 한 번만 센다. 기존 마커 스타일은 보존한다.
             merged = {item["feature_id"]: item for item in official}
@@ -591,7 +663,7 @@ async def features_in_bounds(
         else:
             clusters.append(_cluster_from_kor_travel_map(cluster))
     trimmed = len(items) > max_items
-    if trimmed and not official:
+    if trimmed and not official and single is None:
         # Map은 `max_items`를 넘겨 주지 않는다 — 넘겼다면 계약 위반이라 남기고 자른다(거르기가 아니라 상한 방어).
         log.warning(
             "features_in_bounds.trimmed_over_max_items",

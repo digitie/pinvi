@@ -8,6 +8,7 @@ import {
 } from '@kor-travel/ui/dialog';
 import { useId, type MouseEvent, type ReactNode, type RefObject } from 'react';
 import { X } from 'lucide-react';
+import { useDiscardGuard } from '@/components/ui/useDiscardGuard';
 import { useBusyDialogFocus, useDialogFocus } from '@/lib/dialogFocus';
 
 export type DialogSize = 'sm' | 'md' | 'lg';
@@ -31,6 +32,8 @@ export interface DialogProps {
   ariaLabel?: string;
   /** 제목 아래 보조 설명. */
   description?: ReactNode;
+  /** 제목과 닫기 버튼 사이의 동작(상세의 날씨 버튼). */
+  headerAction?: ReactNode;
   size?: DialogSize;
   variant?: DialogVariant;
   /**
@@ -54,8 +57,10 @@ export interface DialogProps {
   initialFocusRef?: RefObject<HTMLElement | null>;
   /** 닫힐 때 포커스를 돌려줄 트리거. 직전 포커스가 disabled/제거됐을 때의 폴백. */
   returnFocusRef?: RefObject<HTMLElement | null>;
-  /** 하단 액션 행(버튼들). */
-  footer?: ReactNode;
+  /** 저장하지 않은 내용이 있는지. 닫기 버튼·Escape·바깥 누르기·뒤로 가기에서 버릴지 먼저 묻는다. */
+  unsaved?: boolean;
+  /** 하단 액션 행(버튼들). 취소 버튼은 함수로 받은 닫기를 써야 쓰던 내용을 버릴지 묻는다. */
+  footer?: ReactNode | ((requestClose: () => void) => ReactNode);
   children?: ReactNode;
   /** e2e용 testid 접두어. `<testId>-backdrop|-title|-close`가 함께 붙는다. */
   testId?: string;
@@ -68,6 +73,7 @@ export function Dialog({
   title,
   ariaLabel,
   description,
+  headerAction,
   size = 'md',
   variant = 'center',
   busy = false,
@@ -75,6 +81,7 @@ export function Dialog({
   showClose = true,
   initialFocusRef,
   returnFocusRef,
+  unsaved = false,
   footer,
   children,
   testId = 'dialog',
@@ -87,11 +94,13 @@ export function Dialog({
   useBusyDialogFocus(contentRef, open, busy);
   const closeWhileBusy = busy ? onCancelBusy : undefined;
   const sheet = variant === 'sheet';
+  const { requestClose, confirm } = useDiscardGuard(unsaved, onClose);
   return (
     <CommonDialog
       open={open}
+      backDismiss
       onOpenChange={(next) => {
-        if (!next && !busy) onClose();
+        if (!next && !busy) requestClose();
       }}
     >
       <DialogContent
@@ -118,7 +127,7 @@ export function Dialog({
             if (busy) event.preventDefault();
           },
           onClick: (event: MouseEvent<HTMLDivElement>) => {
-            if (!busy && event.target === event.currentTarget) onClose();
+            if (!busy && event.target === event.currentTarget) requestClose();
           },
         }}
         className={`fixed left-1/2 z-modal flex max-h-[88dvh] min-w-0 -translate-x-1/2 flex-col overflow-hidden border border-hairline bg-canvas shadow-overlay outline-hidden ${
@@ -128,7 +137,7 @@ export function Dialog({
         } ${SIZE[size]}`}
       >
         <div className="flex min-w-0 items-start justify-between gap-3 border-b border-hairline px-5 py-4">
-          <div className="min-w-0">
+          <div className="min-w-0 flex-1">
             <DialogTitle
               id={titleId}
               className="text-base font-bold text-ink [overflow-wrap:anywhere]"
@@ -142,10 +151,11 @@ export function Dialog({
               </DialogDescription>
             ) : null}
           </div>
+          {headerAction}
           {showClose ? (
             <button
               type="button"
-              onClick={closeWhileBusy ?? onClose}
+              onClick={closeWhileBusy ?? requestClose}
               disabled={busy && !closeWhileBusy}
               aria-label={closeWhileBusy ? '취소하고 닫기' : '닫기'}
               data-testid={testId + '-close'}
@@ -158,9 +168,10 @@ export function Dialog({
         <div className="min-h-0 min-w-0 flex-1 overflow-auto px-5 py-4">{children}</div>
         {footer != null ? (
           <div className="flex min-w-0 flex-wrap justify-end gap-2 border-t border-hairline px-5 py-4">
-            {footer}
+            {typeof footer === 'function' ? footer(requestClose) : footer}
           </div>
         ) : null}
+        {confirm}
       </DialogContent>
     </CommonDialog>
   );

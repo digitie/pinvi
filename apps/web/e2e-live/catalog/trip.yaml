@@ -620,7 +620,7 @@
   steps:
     - 당일 생성 → ⋯ '여행 메뉴' → '여행 편집' → 제목·지역 변경 → 저장 → 목록
   expected:
-    - 상세 h1·지역 갱신, 목록 카드 제목·지역 갱신
+    - 상세 h1과 여행 ⓘ(trip-info)의 지역 갱신, 목록 카드 제목·지역 갱신
   cleanup:
     - afterEach deleteTrip(id)
   automation: scripted

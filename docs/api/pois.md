@@ -289,7 +289,7 @@ viewer는 POI 생성·수정·삭제·정렬을 할 수 없다.
 
 ## 장소 날씨 상세 (`GET /trips/{trip_id}/pois/{poi_id}/weather/detail`, ADR-086)
 
-사용자가 **연** 날씨 상세(배지를 눌러 여는 예보 팝업, 장소 정보 패널의 "날씨·예보" 항목, 날짜 칩 팝업, 날짜 날씨의 "+N" 펼침과
+사용자가 **연** 날씨 상세(배지를 눌러 여는 예보 팝업, 장소 정보 패널의 날씨 칸이 화면에 들어왔을 때, 날짜 칩 팝업, 날짜 날씨의 "+N" 펼침과
 지난 날 시간대별)가 쓴다. PinVi 서버가 kor-travel-weather service 표면에서 직접 읽는다(설계
 [`integrations/kor-travel-weather.md`](../integrations/kor-travel-weather.md) §10). 늘 보이는 배지·요약 줄은 위 기본 카드다.
 
@@ -539,10 +539,10 @@ fail-closed: Map 값의 `source != "wikipedia"`, `language != "ko"`, `license.ki
 `cardWikipedia`·`wikipediaPlacement`):
 
 - 원천 소개문(`introduction.overview`)이 있으면 그것이 소개다. 위키백과는 섞지 않는 별도 칸 — 지도 상세 카드는 이용 안내
-  뒤 `위키백과` 구역, 여행 장소 정보 패널·장소 시트는 `소개` 뒤 `위키백과` 항목(패널 항목 버튼은 다른 항목과 같은 아이콘
-  전용 규칙 — 아이콘 `h-5 w-5`, 이름은 aria-label·title).
+  뒤 `위키백과` 구역, 여행 장소 정보 패널은 `소개`와 `이용 안내` 뒤에
+  접지 않고, 모바일 앱 장소 시트는 `소개` 뒤 `위키백과` 항목.
 - 원천 소개문이 없으면 위키백과를 소개 자리에 둔다 — 지도 상세 카드는 주소 위(원천 이미지가 있으면 그 아래), 패널·시트는
-  `소개` 항목 안. 어느 쪽이든 제목 `위키백과 · 도입부 발췌`(`WIKIPEDIA_EXCERPT_LABEL`, 웹 `h3`·모바일
+  `소개` 안. 어느 쪽이든 제목 `위키백과 · 도입부 발췌`(`WIKIPEDIA_EXCERPT_LABEL`, 웹 `h3`·모바일
   `accessibilityRole="header"`)를 붙여 원천 소개와 구분하고 발췌임을 보이며, 두 글을 한 문단으로 합치지 않는다.
 - CC BY-SA 4.0 의무로 본문과 함께 `출처: {attribution}`(**보여 준 판** `revision_url` 링크)·`CC BY-SA 4.0 라이선스`(라이선스
   링크)를 늘 보인다. 공공누리가 아니므로 공공누리 표시를 붙이지 않는다. 본문은 텍스트로만 그리고 4줄·140자를 넘으면 접는다.

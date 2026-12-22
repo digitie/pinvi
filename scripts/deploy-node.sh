@@ -51,7 +51,7 @@ RUSTFS_PORT="$(compose_env_value PINVI_RUSTFS_PORT 12101)"
 RUSTFS_CONSOLE_PORT="$(compose_env_value PINVI_RUSTFS_CONSOLE_PORT 12105)"
 DAGSTER_PORT="$(compose_env_value PINVI_DAGSTER_DEV_PORT 12802)"
 CADVISOR_PORT="$(compose_env_value PINVI_CADVISOR_PORT 12301)"
-PROMETHEUS_PORT="$(compose_env_value PINVI_PROMETHEUS_PORT 12401)"
+PROMETHEUS_PORT="$(compose_env_value PINVI_PROMETHEUS_PORT 12806)"
 GRAFANA_PORT="$(compose_env_value PINVI_GRAFANA_PORT 12205)"
 # Dagster webserver(profile etl)를 같이 띄울지. 운영에서 pinvi-dagster.<domain>을 쓰면 1.
 ENABLE_DAGSTER="$(compose_env_value PINVI_ENABLE_DAGSTER 0)"

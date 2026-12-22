@@ -7,6 +7,7 @@
  * - 마커 id: `transport:<layer>:<feature_id>` — feature 마커 id와 섞이지 않게 접두로 가른다(ADR-076 D7).
  */
 
+import { ApiError } from '@pinvi/api-client';
 import { TransportLayerSchema } from '@pinvi/schemas';
 import type {
   HighwayIncidentItem,
@@ -15,6 +16,7 @@ import type {
   TransportLayer,
   TransportLayerResult,
   TransportLayerStatus,
+  TransportUnavailableReason,
 } from '@pinvi/schemas';
 
 export interface TransportLayerMeta {
@@ -34,6 +36,13 @@ export const TRANSPORT_LAYER_META: readonly TransportLayerMeta[] = [
   { layer: 'fuel_station', label: '주유소', minZoom: 11 },
   { layer: 'highway_incident', label: '교통 돌발', minZoom: 7 },
 ];
+
+/** 켠 레이어가 지금 확대에서 보이지 않을 때의 안내(`exploreZoomInText`와 같은 문구). 보이면 `null`이다. */
+export function transportZoomInText(layer: TransportLayer, zoom: number): string | null {
+  const meta = TRANSPORT_LAYER_META.find((item) => item.layer === layer);
+  if (!meta || zoom >= meta.minZoom) return null;
+  return `지도를 확대하면 ${meta.label}${layer === 'fuel_station' ? '가' : '이'} 보입니다`;
+}
 
 /** 여행 지도 반경 문구 — 서버가 알려 준 반경(m)을 "여행 장소 10km 이내"로. */
 export function transportRadiusLabel(radiusM: number): string {
@@ -62,33 +71,61 @@ export function dedupeTransportNearPoints(
   });
 }
 
+/** 서버가 준 이유에, 요청이 서버 답을 받지 못했거나 거절된 이유를 더한 것. */
+export type TransportFailureReason =
+  | TransportUnavailableReason
+  /** 기기가 서버에 닿지 못했다. */
+  | 'CONNECTION_LOST'
+  /** 요청이 너무 많다(429). */
+  | 'RATE_LIMITED';
+
+/** 화면이 들고 있는 레이어 결과 — 서버 응답이거나, 실패한 요청을 대신한 결과다. */
+export type TransportLayerOutcome = Omit<TransportLayerResult, 'reason'> & {
+  reason?: TransportFailureReason | null;
+};
+
+/** 레이어 조회가 실패한 이유. 시간 초과는 서버가 답하지 않은 것으로 본다. */
+export function transportFailureReason(error: unknown): TransportFailureReason {
+  if (error instanceof ApiError) {
+    return error.status === 429 ? 'RATE_LIMITED' : 'UPSTREAM_UNAVAILABLE';
+  }
+  // fetch는 응답을 받지 못하면 TypeError로 끝난다.
+  return error instanceof TypeError ? 'CONNECTION_LOST' : 'UPSTREAM_UNAVAILABLE';
+}
+
 /** 요청한 레이어 하나의 "불러올 수 없음" 결과(응답에 빠졌거나 요청 자체가 실패). */
-export function unavailableTransportLayerResult(layer: TransportLayer): TransportLayerResult {
-  return { layer, status: 'unavailable', reason: 'UPSTREAM_UNAVAILABLE', truncated: false, items: [] };
+export function unavailableTransportLayerResult(
+  layer: TransportLayer,
+  reason: TransportFailureReason = 'UPSTREAM_UNAVAILABLE',
+): TransportLayerOutcome {
+  return { layer, status: 'unavailable', reason, truncated: false, items: [] };
 }
 
 /**
  * 응답 결과 + 요청했는데 응답에 없는 레이어를 "불러올 수 없음"으로 채운다 — 화면이 "불러오는 중"에 머물지 않게.
- * 요청 자체가 실패했으면 `results`를 빈 배열로 넘긴다.
+ * 요청 자체가 실패했으면 `results`를 빈 배열로, `reason`을 `transportFailureReason`으로 넘긴다.
  */
 export function withUnavailableTransportLayers(
   results: readonly TransportLayerResult[],
   requested: readonly TransportLayer[],
-): TransportLayerResult[] {
+  reason?: TransportFailureReason,
+): TransportLayerOutcome[] {
   const returned = new Set(results.map((result) => result.layer));
   return [
     ...results,
-    ...requested.filter((layer) => !returned.has(layer)).map(unavailableTransportLayerResult),
+    ...requested
+      .filter((layer) => !returned.has(layer))
+      .map((layer) => unavailableTransportLayerResult(layer, reason)),
   ];
 }
 
 /** 켠 레이어의 상태 줄 입력(웹 레이어 패널·모바일 여행 지도 공용). */
 export interface TransportLayerStatusInput {
   meta: Pick<TransportLayerMeta, 'layer' | 'minZoom'>;
-  /** `/transport/status`의 이 레이어 항목(없으면 모름). */
-  layerStatus: Pick<TransportLayerStatus, 'available'> | null | undefined;
+  /** `/transport/status`의 이 레이어 항목(없으면 모름). 화면을 열 때 한 번 읽은 값이라 조회 결과가 먼저다. */
+  layerStatus: Pick<TransportLayerStatus, 'available' | 'reason'> | null | undefined;
   /** 이 레이어의 지금 결과(아직 없으면 undefined). */
-  result: TransportLayerResult | undefined;
+  result: TransportLayerOutcome | undefined;
   /** 여행 장소 반경 모드 — 줌 안내 없음, 반경 문구. */
   nearMode: boolean;
   zoom: number | null;
@@ -103,14 +140,38 @@ export interface TransportLayerStatusInput {
 /** 켠 레이어의 결과가 아직 없을 때의 상태 줄. */
 export const TRANSPORT_STATUS_LOADING_TEXT = '불러오는 중';
 
-/** "N곳 · 여행 장소 10km 이내 · 5분 전 갱신" 같은 상태 줄. 보일 것이 없으면 null. */
+/** 상태 줄은 레이어 이름 뒤에 붙는다 — "주유소 서버가 응답하지 않아요." */
+const FAILURE_TEXT: Record<TransportFailureReason, string> = {
+  NOT_LOADED: '정보를 준비하고 있어요. 잠시 후 다시 시도해 주세요.',
+  STORE_UNAVAILABLE: '저장된 정보를 읽지 못했어요.',
+  UPSTREAM_UNAVAILABLE: '서버가 응답하지 않아요.',
+  UPSTREAM_AUTH: '서버에 연결하지 못했어요.',
+  UPSTREAM_REJECTED: '서버가 요청을 처리하지 못했어요.',
+  UPSTREAM_CONTRACT: '서버의 응답을 읽지 못했어요.',
+  CONNECTION_LOST: '인터넷 연결을 확인해 주세요.',
+  RATE_LIMITED: '요청이 많아요. 잠시 후 다시 시도해 주세요.',
+};
+
+function transportFailureText(reason: TransportFailureReason | null | undefined): string {
+  return reason ? FAILURE_TEXT[reason] : '정보를 불러오지 못했어요.';
+}
+
+/**
+ * "N곳 · 여행 장소 10km 이내 · 5분 전 갱신" 같은 상태 줄. 보일 것이 없으면 null.
+ *
+ * 처음 읽은 상태(`layerStatus`)는 조회가 나가지 않는 화면(지도를 띄우지 못함)에서만 쓴다. 조회가 나가면 그 결과가 답이다.
+ */
 export function transportLayerStatusText(input: TransportLayerStatusInput): string | null {
   const { meta, layerStatus, result } = input;
-  if (layerStatus && !layerStatus.available) return '일시적으로 불러올 수 없음';
-  // 여행 장소 반경 모드는 줌과 무관하게 조회한다.
-  if (!input.nearMode && input.zoom != null && input.zoom < meta.minZoom) return '확대하면 보여요';
-  if (!result) return input.loading ? TRANSPORT_STATUS_LOADING_TEXT : null;
-  if (result.status !== 'ok') return '일시적으로 불러올 수 없음';
+  // 낮은 확대에서는 조회하지 않는다 — 안내는 칩을 켤 때 한 번만 띄운다(`transportZoomInText`). 여행 장소 반경 모드는
+  // 줌과 무관하게 조회한다.
+  if (!input.nearMode && input.zoom != null && input.zoom < meta.minZoom) return null;
+  if (!result) {
+    if (input.loading) return TRANSPORT_STATUS_LOADING_TEXT;
+    return layerStatus && !layerStatus.available ? transportFailureText(layerStatus.reason) : null;
+  }
+  if (result.status === 'disabled') return '정보를 지금 제공하지 않아요.';
+  if (result.status !== 'ok') return transportFailureText(result.reason);
   const parts: string[] = [`${result.items.length}곳`];
   const radius = input.nearMode ? input.radiusM?.[meta.layer] : undefined;
   if (radius != null) parts.push(transportRadiusLabel(radius));

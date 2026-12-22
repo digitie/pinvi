@@ -8,6 +8,9 @@ import type {
 
 /** 한 역에서 시간표를 그리는 노선 상한 — 큰 환승역도 이 안이다(요청 폭주 방지). */
 export const MAX_TIMETABLE_LINES = 8;
+const DAY_MINUTES = 24 * 60;
+/** 서버가 다음 열차를 고른 때와 응답을 받은 때의 차이(서버 캐시 60초와 전송 시간)를 넉넉히 덮는다. */
+const ANSWER_AGE_MINUTES = 5;
 
 /** 시간표를 부를 노선 — 서버가 `timetable_supported`로 일반철도·KTX를 이미 걸렀다. */
 export function timetableLines(lines: readonly RailStationLineRef[]): RailStationLineRef[] {
@@ -23,10 +26,56 @@ export function lineTitle(line: RailStationLineRef): string {
   return `${operator} ${name}`;
 }
 
-/** 행선지 묶음 제목 — "시청 방면", 도착 전용이면 "종착(도착)". */
+/** 행선지 묶음 제목 — "신사행", 도착 전용이면 "이 역 종착(도착)". 이름은 열차의 종착역이다. */
 export function groupTitle(group: RailDestinationGroup): string {
   if (group.arrival_only) return '이 역 종착(도착)';
-  return group.destination_name ? `${group.destination_name} 방면` : '행선지 미상';
+  const name = group.destination_name;
+  if (!name) return '행선지 미상';
+  return /(행|순환)$/.test(name) ? name : `${name}행`;
+}
+
+/** "24:31"도 받는다. 읽을 수 없으면 null. */
+function clockMinutes(time: string): number | null {
+  const match = /^(\d{1,2}):([0-5]\d)/.exec(time);
+  return match ? Number(match[1]) * 60 + Number(match[2]) : null;
+}
+
+/** 1970년부터 센 KST 분. */
+const kstMinutes = (ms: number) => Math.floor(ms / 60_000) + 9 * 60;
+
+/** `from`부터 다음에 그 시각이 될 때까지의 분(하루 안). */
+const minutesAhead = (clock: number, from: number) =>
+  (clock - (from % DAY_MINUTES) + 2 * DAY_MINUTES) % DAY_MINUTES;
+
+/**
+ * 응답을 받은 뒤 떠난 열차인가. 다시 부르기가 실패하면 앞 응답이 남아 지난 열차가 "다음 열차"로 보인다. 자정을 넘는
+ * 막차를 지난 것으로 보지 않게, 시각끼리 비교하지 않고 응답을 받은 때부터 잰다.
+ */
+export function hasDeparted(time: string, fetchedAt: number, nowMs: number): boolean {
+  const clock = clockMinutes(time);
+  if (clock === null) return false;
+  const answered = kstMinutes(fetchedAt) - ANSWER_AGE_MINUTES;
+  return minutesAhead(clock, answered) < kstMinutes(nowMs) - answered;
+}
+
+/**
+ * 예정 시각까지 남은 분. 운행일 시각은 자정 뒤가 "24:31"이거나 "00:31"일 수 있어 하루 안의 거리로 센다. 이미 지난
+ * 시각이나 읽을 수 없는 값은 null이다.
+ */
+export function minutesUntil(time: string, nowMs: number): number | null {
+  const clock = clockMinutes(time);
+  if (clock === null) return null;
+  const left = minutesAhead(clock, kstMinutes(nowMs));
+  return left < DAY_MINUTES / 2 ? left : null;
+}
+
+/** "4분 뒤", 한 시간이 넘으면 "1시간 5분 뒤". */
+export function waitLabel(minutes: number | null): string | null {
+  if (minutes === null) return null;
+  if (minutes === 0) return '지금';
+  if (minutes < 60) return `${minutes}분 뒤`;
+  const rest = minutes % 60;
+  return `${Math.floor(minutes / 60)}시간${rest ? ` ${rest}분` : ''} 뒤`;
 }
 
 /** 시간표가 없는 상태의 안내 문구. 시간표가 있으면 null. */

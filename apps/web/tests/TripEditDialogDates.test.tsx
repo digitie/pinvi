@@ -52,3 +52,13 @@ describe('여행 편집 다이얼로그 날짜 검증 (#624)', () => {
     expect(screen.getByLabelText('시작일')).toHaveAttribute('aria-invalid', 'true');
   });
 });
+
+it('쓰던 내용이 있으면 취소도 버릴지 먼저 묻는다', () => {
+  const onClose = vi.fn();
+  render(<TripEditDialog trip={trip} onSave={vi.fn()} onClose={onClose} />);
+  fireEvent.change(screen.getByLabelText('제목'), { target: { value: '새 제목' } });
+  fireEvent.click(screen.getByRole('button', { name: '취소' }));
+  expect(onClose).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', { name: '버리기' }));
+  expect(onClose).toHaveBeenCalledOnce();
+});

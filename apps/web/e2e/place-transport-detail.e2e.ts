@@ -496,7 +496,7 @@ test.describe('교통 장소 상세 시트 — 공항·지하철역(ADR-086)', (
     await expect(sheet.locator('[data-flight-number^="KE"]')).toHaveCount(0);
   });
 
-  test('교통 장소 상세 시트 — 지하철역: 일반철도 노선은 부르지 않고 노선별 다음 열차·첫차·막차', async ({
+  test('교통 장소 상세 시트 — 지하철역: 일반철도 노선은 부르지 않고 방향별 다음 열차 두 편·첫차·막차', async ({
     page,
   }) => {
     const calls = await mockRoutes(page, {
@@ -506,17 +506,18 @@ test.describe('교통 장소 상세 시트 — 공항·지하철역(ADR-086)', (
       },
     });
     const sheet = await openExploreDetailSheet(page, STATION_A);
-    const line = sheet.getByRole('region', { name: '서울교통공사 1호선' });
-    await expect(line.getByRole('heading', { level: 4, name: '인천 방면' })).toBeVisible();
+    const line = sheet.getByRole('region', { name: '서울교통공사 1호선 시간표' });
+    await expect(line.getByRole('heading', { level: 4, name: '인천행' })).toBeVisible();
     await expect(line.getByRole('list', { name: '다음 열차' }).getByRole('listitem')).toHaveText([
-      '10:03',
-      '10:11',
-      '10:19',
+      /^10:03/,
+      /^10:11/,
     ]);
     await expect(line).toContainText('첫차 05:20 · 막차 23:51');
-    await expect(line).toContainText('실시간 도착 정보가 아닙니다');
-    await line.getByText('전체 시간표 3회').click();
-    await expect(line.getByRole('table', { name: '인천 방면 오늘 전체 시간표' })).toBeVisible();
+    await expect(line).toContainText('시간표 기준 예정 시각 · 실시간 아님');
+    await expect(sheet.getByRole('table')).toHaveCount(0);
+    await sheet.getByRole('button', { name: '전체 시간표' }).click();
+    await expect(sheet.getByRole('heading', { name: '인천행 3회' })).toBeVisible();
+    await expect(sheet.getByRole('table', { name: '인천행 오늘 전체 시간표' })).toBeVisible();
     expect(calls.timetableKeys).toEqual(['서울교통공사|1호선|133|서울역']);
   });
 
@@ -539,15 +540,15 @@ test.describe('교통 장소 상세 시트 — 공항·지하철역(ADR-086)', (
       overrides: { [`timetable:${LINE_B.identity_key}`]: { gate: bGate.promise } },
     });
     let sheet = await openExploreDetailSheet(page, STATION_A);
-    await expect(sheet.getByRole('region', { name: '서울교통공사 1호선' })).toBeVisible();
+    await expect(sheet.getByRole('region', { name: '서울교통공사 1호선 시간표' })).toBeVisible();
     await closeSheet(page);
     sheet = await openExploreDetailSheet(page, STATION_B, { navigate: false });
-    const lineB = sheet.getByRole('region', { name: '서울교통공사 2호선' });
-    await expect(lineB.getByTestId(`${ID}-station-line-0-loading`)).toBeVisible();
-    await expect(sheet.getByRole('region', { name: '서울교통공사 1호선' })).toHaveCount(0);
+    const lineB = sheet.getByRole('region', { name: '서울교통공사 2호선 시간표' });
+    await expect(lineB.getByTestId(`${ID}-station-loading`)).toBeVisible();
+    await expect(sheet.getByRole('region', { name: '서울교통공사 1호선 시간표' })).toHaveCount(0);
     bGate.open();
-    await expect(lineB.getByRole('heading', { level: 4, name: '인천 방면' })).toBeVisible();
-    await expect(sheet.getByRole('region', { name: '서울교통공사 1호선' })).toHaveCount(0);
+    await expect(lineB.getByRole('heading', { level: 4, name: '인천행' })).toBeVisible();
+    await expect(sheet.getByRole('region', { name: '서울교통공사 1호선 시간표' })).toHaveCount(0);
   });
 });
 
@@ -572,10 +573,10 @@ test.describe('교통 장소 상세 시트 — 390px', () => {
       },
     });
     const sheet = await openExploreDetailSheet(page, STATION_A);
-    const line = sheet.getByRole('region', { name: '서울교통공사 1호선' });
+    const line = sheet.getByRole('region', { name: '서울교통공사 1호선 시간표' });
     await expect(line.getByRole('list', { name: '다음 열차' })).toBeVisible();
-    await line.getByText('전체 시간표 3회').click();
-    await expect(line.getByRole('table')).toBeVisible();
+    await sheet.getByRole('button', { name: '전체 시간표' }).click();
+    await expect(sheet.getByRole('table')).toBeVisible();
     expect(await horizontalOverflow(page)).toBeLessThanOrEqual(0);
   });
 });

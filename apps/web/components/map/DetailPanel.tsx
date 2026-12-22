@@ -1,0 +1,212 @@
+'use client';
+
+import { useBackDismiss } from '@kor-travel/ui/back-dismiss';
+import {
+  DetailSheet,
+  DetailSheetBody,
+  DetailSheetClose,
+  DetailSheetHandle,
+  DetailSheetHeader,
+  DetailSheetTitle,
+} from '@kor-travel/ui/detail-sheet';
+import { X } from 'lucide-react';
+import type { CSSProperties, ReactNode } from 'react';
+import { FeatureDetailBody } from '@/components/map/FeatureDetailModal';
+import { DESKTOP_LAYOUT_QUERY, useMobileWebLayout } from '@/lib/useMobileWebLayout';
+import type { DetailSteps } from '@/lib/useDetailSteps';
+
+/** 지도 영역이 `--map-detail-left`로 왼쪽 패널 자리를 알린다. 없으면 지도 왼쪽 12px에 붙는다. */
+const PLACEMENT = {
+  '--kt-detail-left': 'var(--map-detail-left, 12px)',
+  '--kt-detail-full': 'calc(100dvh - 4rem)',
+} as CSSProperties;
+
+/**
+ * 지도 상세의 자리와 모양. 모바일은 아래에서 요약 높이로 열리고, 데스크톱은 지도 왼쪽 360px 패널이다. 지도를 막지 않는다.
+ * 높이 단계·끌기·뒤로 가기·초점은 공용 `DetailSheet`가 맡는다.
+ */
+export function DetailPanel({
+  steps,
+  onClose,
+  label,
+  testId,
+  children,
+}: {
+  steps: DetailSteps;
+  onClose: () => void;
+  /** 제목과 다른 낭독 이름. */
+  label?: string;
+  testId: string;
+  children: ReactNode;
+}) {
+  const mobile = useMobileWebLayout();
+  // 요약 높이일 때만 지도가 피한다. 전체 높이에서는 지도가 거의 보이지 않는다.
+  const avoid = mobile && !steps.expanded ? '' : undefined;
+  return (
+    <DetailSheet
+      open
+      contentKey={steps.contentKey}
+      onClose={onClose}
+      expanded={steps.expanded}
+      onExpandedChange={steps.onExpandedChange}
+      dockedQuery={DESKTOP_LAYOUT_QUERY}
+      aria-label={label}
+      aria-describedby={steps.subtitleId}
+      data-testid={testId}
+      data-map-fit-bottom={avoid}
+      data-map-location-avoid={avoid}
+      style={PLACEMENT}
+      // 올라오는 움직임은 뺀다. 지도가 상세 위로 보이는 자리를 여는 순간에 재기 때문이다.
+      className="z-panel rounded-t-md border-hairline bg-canvas text-ink shadow-overlay starting:translate-none data-[docked=true]:inset-y-3 data-[docked=true]:z-20 data-[docked=true]:rounded-md data-[docked=true]:border"
+    >
+      <WeatherStep steps={steps} />
+      {children}
+    </DetailSheet>
+  );
+}
+
+/** 상세 안에서 열려야 뒤로 가기가 상세보다 이 단계를 먼저 닫는다. */
+function WeatherStep({ steps }: { steps: DetailSteps }) {
+  useBackDismiss({ open: steps.atWeather, onDismiss: steps.closeWeather });
+  return null;
+}
+
+/** 이름, 날씨, 닫기 줄. `children`은 그 아래의 안내(특보·휴장 등)다. */
+export function DetailPanelHeader({
+  steps,
+  title,
+  titleMark,
+  subtitle,
+  action,
+  closeLabel = '닫기',
+  testId,
+  children,
+}: {
+  steps: DetailSteps;
+  title: ReactNode;
+  titleMark?: ReactNode;
+  subtitle?: ReactNode;
+  action?: ReactNode;
+  closeLabel?: string;
+  testId: string;
+  children?: ReactNode;
+}) {
+  return (
+    <>
+      <DetailSheetHandle className="relative -mb-1 h-5 min-h-0 shrink-0 after:absolute after:top-0 after:left-1/2 after:h-11 after:w-24 after:-translate-x-1/2">
+        <span aria-hidden="true" className="h-1 w-9 rounded-full bg-border-strong" />
+      </DetailSheetHandle>
+      <DetailSheetHeader className="block px-4 pt-0 pb-3 in-data-[docked=true]:pt-4">
+        <div className="flex items-start gap-2">
+          <div className="min-w-0 flex-1">
+            <div className="flex min-w-0 items-center gap-2">
+              <DetailSheetTitle
+                className="flex-initial text-lg font-bold text-ink"
+                data-testid={`${testId}-title`}
+              >
+                {title}
+              </DetailSheetTitle>
+              {titleMark}
+            </div>
+            {subtitle ? (
+              <p
+                id={steps.subtitleId}
+                className="truncate text-sm text-muted"
+                data-testid={`${testId}-subtitle`}
+              >
+                {subtitle}
+              </p>
+            ) : null}
+          </div>
+          {action}
+          <DetailSheetClose
+            onClick={steps.onCloseClick}
+            className="focus-ring -mr-2 rounded-sm text-ink hover:bg-surface-soft"
+            aria-label={closeLabel}
+            data-testid={`${testId}-close`}
+          >
+            <X aria-hidden="true" />
+          </DetailSheetClose>
+        </div>
+        {children}
+      </DetailSheetHeader>
+    </>
+  );
+}
+
+/** 상세의 내용. 이 안에서만 스크롤한다. */
+export function DetailPanelBody({
+  steps,
+  className,
+  testId,
+  children,
+}: {
+  steps: DetailSteps;
+  className?: string;
+  testId: string;
+  children: ReactNode;
+}) {
+  return (
+    <DetailSheetBody
+      onScroll={(event) => steps.onBodyScroll(event.currentTarget.scrollTop)}
+      className="px-4 pb-4"
+      data-testid={testId}
+    >
+      {/* 내용의 높이가 바뀌는 것을 한곳에서 본다(`followSection`). */}
+      <div className={className}>{children}</div>
+    </DetailSheetBody>
+  );
+}
+
+/** 저장하지 않은 장소와 교통 항목의 상세. */
+export function MapDetailPanel({
+  steps,
+  title,
+  titleMark,
+  subtitle,
+  headerAction,
+  loading,
+  error,
+  onClose,
+  footer,
+  testId = 'feature-detail-modal',
+  children,
+}: {
+  steps: DetailSteps;
+  title: string;
+  titleMark?: ReactNode;
+  subtitle?: ReactNode;
+  headerAction?: ReactNode;
+  loading?: boolean;
+  error?: ReactNode;
+  onClose: () => void;
+  footer?: ReactNode;
+  testId?: string;
+  children?: ReactNode;
+}) {
+  return (
+    <DetailPanel steps={steps} onClose={onClose} testId={testId}>
+      <DetailPanelHeader
+        steps={steps}
+        title={title}
+        titleMark={titleMark}
+        subtitle={subtitle}
+        action={headerAction}
+        testId={testId}
+      />
+      <DetailPanelBody steps={steps} testId={`${testId}-scroll`}>
+        <FeatureDetailBody testId={testId} loading={loading} error={error}>
+          {children}
+        </FeatureDetailBody>
+        {footer != null && (
+          <div
+            className="mt-4 border-t border-hairline pt-3 text-xs text-muted"
+            data-testid={`${testId}-footer`}
+          >
+            {footer}
+          </div>
+        )}
+      </DetailPanelBody>
+    </DetailPanel>
+  );
+}

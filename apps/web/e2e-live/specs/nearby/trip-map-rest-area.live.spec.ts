@@ -9,8 +9,8 @@
  * 장소 없는 여행을 쓴다 — 맞춤이 없어 기본 시점(전국 z7)에 남으므로 지도를 그 화면으로 옮긴 뒤 칩을 누른다.
  *
  * UI reference: apps/web/components/trips/TripMapView.tsx(`trip-map-feature-cluster` 숨은 범례,
- * `trip-map-features-empty`), apps/web/components/map/ServerClusterBubble.tsx(aria-label "N곳 묶음 — 눌러 확대", 늘 보이는
- * 라벨 "N곳", `ServerClusterBubbleLayer` — 탐색 지도와 같은 층). 그 층은 겹치는 서버 묶음끼리 장소 수 합으로 합치고 화면 밖은
+ * `trip-map-features-empty`), apps/web/components/map/ServerClusterBubble.tsx(휴게소만 센 묶음 = 휴게소 아이콘,
+ * aria-label "휴게소 N곳 — 눌러 확대", `ServerClusterBubbleLayer` — 탐색 지도와 같은 층). 그 층은 겹치는 서버 묶음끼리 장소 수 합으로 합치고 화면 밖은
  * 그리지 않으므로, 그린 거품 라벨 합이 화면 ∓2×반경 px 안 응답 묶음 `feature_count` 합 범위 안인지 본다(`helpers/serverClusters.ts`, #859). 묶음
  * 개수에는 이미 여행에 넣은 장소도 들 수 있다(빈 여행이라 여기서는 상관없다).
  *
@@ -22,7 +22,6 @@ import { createTrip, deleteAllE2eTrips, deleteTrip, e2ePrefix, loginAsUser, shot
 import { waitForControls } from '../../helpers/nearby';
 import { isInBoundsResponse, readInBounds } from '../../helpers/search';
 import {
-  BUBBLE_TEXT_RE,
   clickableServerBubble,
   expectServerBubblesMatch,
   expectZoomAnnouncement,
@@ -114,8 +113,8 @@ test.describe('NEAR trip map — zoomed-out rest-area chip', () => {
         description: `labels=${drawn.drawnSum} range=${drawn.innerSum}..${drawn.outerSum} bubbles=${drawn.drawn}`,
       });
       if (drawn.drawn > 0) {
-        // 개수 라벨이 hover 없이 보인다(휴대폰).
-        await expect(clusterBubbles(page).first()).toHaveText(BUBBLE_TEXT_RE);
+        // 휴게소만 센 묶음은 개수 대신 휴게소 아이콘이다.
+        await expect(clusterBubbles(page).first().getByTestId('rest-area-cluster')).toBeVisible();
       }
       await expect(page.getByTestId('trip-map-features-empty')).toHaveCount(0);
       await shot(page, 'NEAR-048', 'trip-rest-area-zoomed-out');

@@ -14,7 +14,7 @@ export default defineConfig({
     timeout: 10_000,
   },
   fullyParallel: true,
-  reporter: [['list']],
+  reporter: [['list'], ['./e2e/canvasCoverageReporter.ts']],
   use: {
     baseURL,
     trace: 'retain-on-failure',

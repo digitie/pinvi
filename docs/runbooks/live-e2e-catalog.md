@@ -184,7 +184,7 @@ SPEC 계약 그대로: `baseURL`, `e2ePrefix`, `loginAsUser`, `loginAsAdmin`, `c
 
 - **패널**: `/trips/{id}` 는 trip view 가 올 때까지 아무것도 렌더하지 않는다. `openPanel` 은
   `trip-detail-shell` 을 기다린 뒤 `button[aria-controls="trip-detail-panel"][aria-expanded="false"]`
-  로 연다 — 데스크톱은 기본 열림(토글 문구 '패널 접기'), 모바일은 닫힘(aria-label '패널 열기').
+  로 연다 — 데스크톱은 기본 열림(가장자리 손잡이 '패널 접기', 접은 상태는 브라우저에 저장), 모바일은 닫힘(aria-label '패널 열기').
 - **rate limit**: auth 5회/분, authenticated 60회/분(`apps/api/app/core/config.py`). helper 는
   worker 메모리에 신원별 세션 쿠키를 두고 재사용하며(디스크·리포트에 남기지 않음), 폼 로그인·
   `createTrip`·trip/telegram API 의 429 는 `Retry-After`(기본 61초)만큼 기다려 최대 3회 재시도하고

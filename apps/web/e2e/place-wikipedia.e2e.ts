@@ -203,16 +203,24 @@ async function mockRoutes(page: Page, card: CardOverrides): Promise<Mocks> {
 
 async function openPlacePanel(page: Page): Promise<Locator> {
   await page.goto(`/trips/${tripId}`);
-  await page.getByRole('button', { name: /숭례문/ }).first().click();
+  await page
+    .getByRole('button', { name: /숭례문/ })
+    .first()
+    .click();
   const panel = page.getByTestId('place-info-panel');
   await expect(panel).toBeVisible();
   return panel;
 }
 
-/** 패널 항목 버튼의 data-testid 순서. */
-async function toggleOrder(panel: Locator): Promise<(string | null)[]> {
-  const toggles = panel.getByTestId('place-info-sections').getByRole('button');
-  return toggles.evaluateAll((nodes) => nodes.map((node) => node.getAttribute('data-testid')));
+/** 패널에 펼쳐 둔 내용의 순서. */
+async function contentOrder(panel: Locator): Promise<(string | null)[]> {
+  return panel
+    .locator(
+      ['place-info-about', 'place-info-guide', 'place-info-wikipedia', 'place-info-weather']
+        .map((id) => `[data-testid="${id}"]`)
+        .join(','),
+    )
+    .evaluateAll((nodes) => nodes.map((node) => node.getAttribute('data-testid')));
 }
 
 /** 새 창 외부 링크(target=_blank, rel=noopener noreferrer)인지. */
@@ -237,7 +245,7 @@ async function expectAttribution(block: Locator, testId: string) {
 test.describe('위키백과 소개 — 여행 장소 정보 패널(ADR-082)', () => {
   test.use({ viewport: { width: 1440, height: 900 } });
 
-  test('원천 소개문이 있으면 소개와 합치지 않는 별도 아이콘 항목 — 펼침·접기, 출처(보여 준 판)·라이선스·전체 읽기', async ({
+  test('원천 소개문이 있으면 소개와 합치지 않는 별도 칸 — 출처(보여 준 판)·라이선스·전체 읽기', async ({
     page,
   }) => {
     await mockRoutes(page, {
@@ -245,44 +253,21 @@ test.describe('위키백과 소개 — 여행 장소 정보 패널(ADR-082)', ()
       introduction_supplements: [wiki({ description: LONG_TEXT, truncated: true })],
     });
     const panel = await openPlacePanel(page);
-    const toggle = panel.getByTestId('place-info-wikipedia-toggle');
-    await expect(toggle).toBeVisible();
-
-    // 순서: 고정 항목 뒤 소개 → 위키백과 → 지도 앱.
-    expect(await toggleOrder(panel)).toEqual([
-      'place-info-weather-toggle',
-      'place-info-hours-toggle',
-      'place-info-memo-toggle',
-      'place-info-links-toggle',
-      'place-info-about-toggle',
-      'place-info-wikipedia-toggle',
-      'place-info-maps-toggle',
+    const section = panel.getByRole('region', { name: '위키백과' });
+    await expect(section).toBeVisible();
+    // 누르지 않아도 보인다. 원천 소개가 먼저고 위키백과가 뒤다.
+    expect(await contentOrder(panel)).toEqual([
+      'place-info-about',
+      'place-info-wikipedia',
+      'place-info-weather',
     ]);
-    // 다른 항목과 같은 아이콘 전용 규칙(#820) — 이름은 aria-label·title, 글자 없음, 44px 표적.
-    await expect(toggle).toHaveAccessibleName('위키백과');
-    await expect(toggle).toHaveAttribute('title', '위키백과');
-    await expect(toggle).toHaveText('');
-    await expect(toggle).toHaveAttribute('aria-expanded', 'false');
-    const box = (await toggle.boundingBox())!;
-    expect(box.width).toBeGreaterThanOrEqual(44);
-    expect(box.height).toBeGreaterThanOrEqual(44);
 
-    // 소개 항목은 원천 소개 그대로 — 위키백과 글이 섞이지 않는다.
-    await panel.getByTestId('place-info-about-toggle').click();
+    // 소개는 원천 소개 그대로 — 위키백과 글이 섞이지 않는다.
     const about = panel.getByRole('region', { name: '소개' });
     await expect(about.getByTestId('place-info-introduction-overview')).toHaveText(SOURCE_OVERVIEW);
     await expect(about).not.toContainText('남대문');
     await expect(about.getByRole('heading', { name: EXCERPT_LABEL })).toHaveCount(0);
 
-    // 위키백과 항목을 펼친다(소개는 접힌다 — 한 번에 하나).
-    await toggle.click();
-    await expect(toggle).toHaveAttribute('aria-expanded', 'true');
-    await expect(panel.getByTestId('place-info-about-toggle')).toHaveAttribute(
-      'aria-expanded',
-      'false',
-    );
-    const section = panel.getByRole('region', { name: '위키백과' });
-    await expect(section).toBeVisible();
     await expect(section.getByRole('heading', { level: 3, name: EXCERPT_LABEL })).toBeVisible();
     await expect(section).not.toContainText(SOURCE_OVERVIEW);
 
@@ -311,14 +296,9 @@ test.describe('위키백과 소개 — 여행 장소 정보 패널(ADR-082)', ()
     const readMore = section.getByTestId('place-info-wiki-read-more');
     await expectNewTabLink(readMore, ARTICLE);
     await expect(readMore).toContainText('위키백과에서 전체 읽기');
-
-    // 위키백과 항목 버튼을 다시 누르면 닫힌다.
-    await toggle.click();
-    await expect(toggle).toHaveAttribute('aria-expanded', 'false');
-    await expect(section).toHaveCount(0);
   });
 
-  test('원천 소개문이 없으면 위키백과가 소개 항목 안(소개 자리)에 — 별도 위키백과 항목은 없다', async ({
+  test('원천 소개문이 없으면 위키백과가 소개 자리에 — 별도 위키백과 칸은 없다', async ({
     page,
   }) => {
     await mockRoutes(page, {
@@ -326,19 +306,9 @@ test.describe('위키백과 소개 — 여행 장소 정보 패널(ADR-082)', ()
       introduction_supplements: [wiki()],
     });
     const panel = await openPlacePanel(page);
-    const about = panel.getByTestId('place-info-about-toggle');
-    await expect(about).toBeVisible();
-    await expect(panel.getByTestId('place-info-wikipedia-toggle')).toHaveCount(0);
-    expect(await toggleOrder(panel)).toEqual([
-      'place-info-weather-toggle',
-      'place-info-hours-toggle',
-      'place-info-memo-toggle',
-      'place-info-links-toggle',
-      'place-info-about-toggle',
-      'place-info-maps-toggle',
-    ]);
+    await expect(panel.getByTestId('place-info-about')).toBeVisible();
+    expect(await contentOrder(panel)).toEqual(['place-info-about', 'place-info-weather']);
 
-    await about.click();
     const region = panel.getByRole('region', { name: '소개' });
     await expect(region.getByRole('heading', { level: 3, name: EXCERPT_LABEL })).toBeVisible();
     await expect(region.getByTestId('place-info-wiki-text')).toHaveText(SHORT_TEXT);
@@ -350,7 +320,7 @@ test.describe('위키백과 소개 — 여행 장소 정보 패널(ADR-082)', ()
     await expect(region.getByTestId('place-info-introduction')).toHaveCount(0);
   });
 
-  test('꺼진 상태(PINVI_WIKIPEDIA_ENABLED=false → 서버가 목록을 비움)·옛 서버(필드 없음)·판 링크가 어긋난 값이면 위키백과 항목·칸이 없다', async ({
+  test('꺼진 상태(PINVI_WIKIPEDIA_ENABLED=false → 서버가 목록을 비움)·옛 서버(필드 없음)·판 링크가 어긋난 값이면 위키백과 칸이 없다', async ({
     page,
   }) => {
     const mocks = await mockRoutes(page, {
@@ -386,15 +356,14 @@ test.describe('위키백과 소개 — 여행 장소 정보 패널(ADR-082)', ()
         await expect.poll(() => mocks.detailCardResponses).toBeGreaterThan(before);
         await expect(panel.getByTestId('place-info-maps-toggle')).toBeVisible();
         if (item.aboutItem) {
-          await expect(panel.getByTestId('place-info-about-toggle')).toBeVisible();
-          await panel.getByTestId('place-info-about-toggle').click();
+          await expect(panel.getByTestId('place-info-about')).toBeVisible();
           await expect(panel.getByTestId('place-info-introduction-overview')).toHaveText(
             SOURCE_OVERVIEW,
           );
         } else {
-          await expect(panel.getByTestId('place-info-about-toggle')).toHaveCount(0);
+          await expect(panel.getByTestId('place-info-about')).toHaveCount(0);
         }
-        await expect(panel.getByTestId('place-info-wikipedia-toggle')).toHaveCount(0);
+        await expect(panel.getByTestId('place-info-wikipedia')).toHaveCount(0);
         await expect(panel.getByTestId('place-info-wiki')).toHaveCount(0);
         await expect(panel.getByRole('heading', { name: EXCERPT_LABEL })).toHaveCount(0);
         await expect(panel).not.toContainText('위키백과');

@@ -3,8 +3,10 @@ import './fuel-detail.css';
 import { InfoPopoverButton } from '@/components/trips/TripInfoPopovers';
 
 import { stationShareLink } from '@/lib/fuelStationUrl';
+import { PhoneLink } from '@/components/map/DetailLinks';
 import { FuelStationActions, FuelContact } from '@/components/map/FuelStationActions';
-import { FeatureDetailModal } from '@/components/map/FeatureDetailModal';
+import { MapDetailPanel } from '@/components/map/DetailPanel';
+import { useDetailSteps } from '@/lib/useDetailSteps';
 import { FuelDistributionDialog } from '@/components/map/FuelDistributionDialog';
 import { FuelPriceTrendChart } from '@/components/map/FuelPriceTrendChart';
 import {
@@ -194,12 +196,20 @@ function FuelHistory({ featureId }: { featureId: string }) {
 }
 
 /** 예전 주유소 본문 — 가격 비교 기능이 꺼졌거나(설정 없음) uni_id가 없을 때. Map 경유 "가격 추이 보기"를 쓴다. */
-function LegacyFuelStationBody({ item, rows }: { item: FuelStationItem; rows: FuelPriceRow[] }) {
+function LegacyFuelStationBody({
+  item,
+  rows,
+  directions,
+}: {
+  item: FuelStationItem;
+  rows: FuelPriceRow[];
+  directions?: boolean;
+}) {
   const [showHistory, setShowHistory] = useState(false);
   return (
     <>
       <FuelBrandLine brand={fuelBrand(item.brand_code, item.brand_name)} />
-      <FuelStationActions item={item} />
+      <FuelStationActions item={item} directions={directions} />
       <FuelPriceList rows={rows} />
       <FuelContact item={item} url={null} />
       <div>
@@ -452,14 +462,18 @@ export function FuelStationBody({
   item,
   nowMs,
   insightsAvailable,
+  directions,
 }: {
   item: FuelStationItem;
   nowMs: number;
   insightsAvailable: boolean;
+  /** 이 본문을 담은 상세가 길찾기를 이미 두었으면 false. */
+  directions?: boolean;
 }) {
   const rows = fuelStationPriceRows(item.prices, nowMs);
   const stationId = insightsAvailable ? item.natural_key?.trim() || null : null;
-  if (stationId === null) return <LegacyFuelStationBody item={item} rows={rows} />;
+  if (stationId === null)
+    return <LegacyFuelStationBody item={item} rows={rows} directions={directions} />;
   return (
     <FuelStationInsightsBody
       key={stationId}
@@ -467,6 +481,7 @@ export function FuelStationBody({
       rows={rows}
       stationId={stationId}
       nowMs={nowMs}
+      directions={directions}
     />
   );
 }
@@ -476,7 +491,9 @@ function FuelStationInsightsBody({
   rows,
   stationId,
   nowMs,
+  directions,
 }: {
+  directions?: boolean;
   item: FuelStationItem;
   rows: FuelPriceRow[];
   stationId: string;
@@ -497,7 +514,7 @@ function FuelStationInsightsBody({
 
   const src = stationShareLink(item, lastOk);
   if (distribution?.state === 'disabled' && trend?.state === 'disabled') {
-    return <LegacyFuelStationBody item={item} rows={rows} />;
+    return <LegacyFuelStationBody item={item} rows={rows} directions={directions} />;
   }
   const grades = new Map(
     (lastOk?.distribution.station?.product_grades ?? [])
@@ -541,7 +558,7 @@ function FuelStationInsightsBody({
           </div>
         )}
       </div>
-      <FuelStationActions item={item} />
+      <FuelStationActions item={item} directions={directions} />
       {lastOk && (
         <FuelCertificationBadges
           isElectronic={lastOk.station.is_electronic}
@@ -723,7 +740,7 @@ export interface TransportDetailDialogProps {
   onClose: () => void;
 }
 
-/** transport 항목 상세(ADR-076 D6). feature 상세 셸(`FeatureDetailModal`)을 그대로 쓴다. */
+/** transport 항목 상세(ADR-076 D6). feature 상세와 같은 틀(`MapDetailPanel`)을 쓴다. */
 export function TransportDetailDialog(...args: Parameters<typeof useTransportDetailDialogModel>) {
   const viewModel = useTransportDetailDialogModel(...args);
   if (viewModel.renderBranch === 'render0') return <TransportDetailDialogView0 />;
@@ -793,9 +810,10 @@ function TransportDetailDialogView1({ viewModel }: { viewModel: TransportDetailD
   const { address, error, item, loaded, onClose, phone, target } = viewModel;
   const source = loaded && <TransportSource loaded={loaded} />;
   const station = item?.layer === 'fuel_station';
+  const steps = useDetailSteps(`${target.layer}:${target.featureId}`);
   return (
-    <FeatureDetailModal
-      open
+    <MapDetailPanel
+      steps={steps}
       title={item ? transportItemTitle(item) : target.title}
       subtitle={station ? null : transportLayerLabel(target.layer)}
       loading={!loaded && !error}
@@ -818,15 +836,15 @@ function TransportDetailDialogView1({ viewModel }: { viewModel: TransportDetailD
               {address && <Row label="주소">{address}</Row>}
               {phone && (
                 <Row label="전화">
-                  <a className="underline" href={`tel:${phone}`}>
+                  <PhoneLink phone={phone} className="underline">
                     {phone}
-                  </a>
+                  </PhoneLink>
                 </Row>
               )}
             </dl>
           )}
         </div>
       )}
-    </FeatureDetailModal>
+    </MapDetailPanel>
   );
 }

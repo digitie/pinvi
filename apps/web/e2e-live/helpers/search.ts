@@ -267,6 +267,8 @@ export interface DetailCard {
 export const modal = {
   root: (page: Page) => page.getByTestId('feature-detail-modal'),
   title: (page: Page) => page.getByTestId('feature-detail-modal-title'),
+  /** 머리글의 분류 이름. 본문에는 같은 분류를 되풀이하지 않는다. */
+  subtitle: (page: Page) => page.getByTestId('feature-detail-modal-subtitle'),
   close: (page: Page) => page.getByTestId('feature-detail-modal-close'),
   body: (page: Page) => page.getByTestId('feature-detail-card-body'),
   field: (page: Page, name: 'category' | 'address' | 'phone' | 'hours' | 'homepage' | 'period' | 'venue' | 'notice-body' | 'price' | 'load-enrichment' | 'enrichment-degraded') =>

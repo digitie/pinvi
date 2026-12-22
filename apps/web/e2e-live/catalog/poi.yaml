@@ -188,7 +188,7 @@
   steps:
     - 여행 생성 → 1일차 → 우클릭 생성 '[e2e] 팝업' → 목록 행 클릭(선택)
   expected:
-    - 지도 위 제목 Popup 대신 place-info-panel(제목), 'trip-map-detail-open'(상세보기) 없음, 접힌 상태에서 링크 없음
+    - 지도 위 제목 Popup 대신 place-info-panel(제목), 'trip-map-detail-open'(상세보기) 없음
     - 영업 정보 항목을 펼쳐도 웹사이트 없음(my-POI 는 저장 출처가 없다)
     - 목록 행에 전화/홈페이지 링크 없음(my-POI 는 feature 카드가 없다)
   cleanup:
@@ -626,7 +626,7 @@
   notes: 2026-11-16 소유자 요청 12. 배포 뒤에만 통과한다.
 
 - id: POI-045
-  title: 장소 정보 패널 — 요약(제목·날씨 배지) + 접힌 항목(날씨·영업 정보·메모·링크·지도 앱), 지도 앱 링크
+  title: 장소 정보 패널 — 머리글(제목·날씨 버튼)·동작 줄(저장·길찾기), 영업 정보·지도 앱 펼침
   priority: P1
   tags: [desktop, mutating, poi, search]
   preconditions:
@@ -638,8 +638,9 @@
     - 여행 생성 → 1일차 '안동하회마을' 추가 → 패널 닫기 → 목록 행으로 다시 선택
     - 영업 정보 항목 펼치기 → 지도 앱 항목 펼치기 → 닫기
   expected:
-    - GET place-details 200, place-info-panel 제목 일치, 날씨 배지 [soft]
-    - 다섯 항목 버튼 모두 aria-expanded=false, 내용 미렌더(기본 접힘), 한 번에 한 항목만 펼침
+    - GET place-details 200, place-info-panel 제목 일치, 머리글 날씨 버튼 [soft]
+    - 동작 줄에 '저장'(일정에 저장됨 상태)과 '길찾기', 날씨는 접지 않고 표시
+    - 영업 정보와 지도 앱만 기본 접힘(aria-expanded=false, 내용 미렌더)
     - 영업 정보는 본문(출처 '공공데이터') 또는 '확인된 영업 정보가 없습니다.'
     - 네이버(map.naver.com/p/search …?c=lon,lat,15)·카카오(map.kakao.com/link/map/이름,lat,lon)·구글(maps/search/?api=1&query=lat,lon) 링크
     - 지도 위 제목 Popup 없음, 닫기로 패널 사라짐

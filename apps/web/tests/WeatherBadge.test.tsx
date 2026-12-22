@@ -100,6 +100,14 @@ describe('WeatherBadge', () => {
     expect(onOpen).toHaveBeenCalledOnce();
   });
 
+  it('상세 머리글의 날씨 버튼은 테두리·화살표를 두고 최고·최저를 뺀다', () => {
+    render(<WeatherBadge card={CARD} now={NOW} variant="pill" onOpen={() => {}} />);
+    const pill = screen.getByRole('button', { name: /기상 특보 1건 — 날씨 예보 보기$/ });
+    expect(pill).toHaveClass('min-h-11', 'border', 'rounded-full');
+    expect(pill).not.toHaveAttribute('aria-haspopup');
+    expect(within(pill).queryByTestId('weather-badge-range')).toBeNull();
+  });
+
   it('renders nothing when there is no usable weather (quiet failure)', () => {
     const { container } = render(
       <WeatherBadge card={{ ...CARD, metrics: [] }} now={NOW} onOpen={() => {}} />,
@@ -122,7 +130,11 @@ describe('WeatherForecastPopup', () => {
     );
     expect(screen.getByText('하회마을 날씨')).toBeInTheDocument();
     expect(screen.getByTestId('weather-current-temp')).toHaveTextContent('11°');
-    expect(screen.getByTestId('weather-today-range')).toHaveTextContent('최고 13° · 최저 4°');
+    expect(screen.getByTestId('weather-current-details')).toHaveTextContent('최고 13° · 최저 4°');
+    // 머리글 글자 없이 칸 이름만 남긴다.
+    expect(screen.queryByText('시간별 예보')).toBeNull();
+    expect(screen.getByRole('region', { name: '시간별 예보' })).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: '일별 예보' })).toBeInTheDocument();
     expect(screen.getByTestId('weather-alerts')).toHaveTextContent('강풍주의보');
     const hours = screen.getAllByTestId('weather-hour');
     expect(hours[0]).toHaveTextContent('14시');

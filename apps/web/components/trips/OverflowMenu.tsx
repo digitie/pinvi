@@ -1,6 +1,7 @@
 'use client';
 
-import { Popover, PopoverContent, PopoverTrigger } from '@kor-travel/ui/popover';
+import { BackPopover } from '@/components/ui/BackPopover';
+import { PopoverContent, PopoverTrigger } from '@kor-travel/ui/popover';
 import { MoreHorizontal } from 'lucide-react';
 import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 
@@ -64,7 +65,7 @@ export function OverflowMenu({
     [changeOpen],
   );
   return (
-    <Popover open={open} onOpenChange={changeOpen}>
+    <BackPopover open={open} onOpenChange={changeOpen}>
       <PopoverTrigger asChild>
         <button
           ref={triggerRef}
@@ -89,6 +90,6 @@ export function OverflowMenu({
       >
         {children({ close, closeThen })}
       </PopoverContent>
-    </Popover>
+    </BackPopover>
   );
 }

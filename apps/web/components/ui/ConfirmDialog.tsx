@@ -63,6 +63,7 @@ export function ConfirmDialog({
     <ControlledConfirm
       open={open}
       busy={busy}
+      backDismiss
       onCancel={onCancel}
       unstyled
       ref={contentRef}

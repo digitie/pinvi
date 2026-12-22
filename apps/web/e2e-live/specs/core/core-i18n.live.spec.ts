@@ -17,7 +17,7 @@ import {
   searchAndAddPlace,
   shot,
 } from '../../helpers/live';
-import { annotate, isMobileViewport, PLACES } from '../../helpers/core';
+import { annotate, PLACES } from '../../helpers/core';
 
 // 고정 날짜는 지나면 여행 목록 기본 보기(다가오는 여행)에서 빠져 카드가 사라진다(2026-11-10 실측).
 // 그래서 오늘 기준 미래 날짜로 만들고 같은 날짜의 한국어 표기를 기대값으로 쓴다.
@@ -51,26 +51,29 @@ test.describe('CORE i18n/format', () => {
 
   test('CORE-031 한국어 날짜·24h 시각·km 거리 포맷', async ({ page }, testInfo) => {
     await loginAsUser(page);
-    const { id } = await createTrip(page, { title: `${e2ePrefix} CORE-031 ${Date.now()}`, start: START, end: END });
+    const { id } = await createTrip(page, {
+      title: `${e2ePrefix} CORE-031 ${Date.now()}`,
+      start: START,
+      end: END,
+    });
     tripId = id;
     // trips list card shows the range
     await page.goto('/trips');
-    const card = page.getByTestId('trip-list').getByRole('link').filter({ hasText: `${e2ePrefix} CORE-031` }).first();
+    const card = page
+      .getByTestId('trip-list')
+      .getByRole('link')
+      .filter({ hasText: `${e2ePrefix} CORE-031` })
+      .first();
     await expect(card).toContainText(KO_RANGE);
 
     await page.goto(`/trips/${id}`);
     await searchAndAddPlace(page, 1, PLACES.sosu);
     await searchAndAddPlace(page, 1, PLACES.dosan);
-    if (isMobileViewport(page)) {
-      // the mobile sheet no longer prints the long range — the header summary and the trip ⓘ popover
-      // (기간) use the short `MM.DD (요일) – MM.DD (요일)` form
-      await expect(page.getByTestId('trip-header-summary')).toContainText(SHORT_RANGE);
-      await expect(await openTripInfo(page)).toContainText(SHORT_RANGE);
-      await page.keyboard.press('Escape');
-    } else {
-      await expect(page.getByTestId('trip-top-panel')).toContainText(KO_RANGE);
-      await expect(page.getByTestId('trip-top-panel')).toContainText(/업데이트 \d{4}년 \d{1,2}월 \d{1,2}일/);
-    }
+    // the header summary and the trip ⓘ popover (기간) use the short `MM.DD (요일) – MM.DD (요일)` form
+    // on both layouts (desktop since 2026-12-12)
+    await expect(page.getByTestId('trip-header-summary')).toContainText(SHORT_RANGE);
+    await expect(await openTripInfo(page)).toContainText(SHORT_RANGE);
+    await page.keyboard.press('Escape');
     // day tab date (effective_date) — heading '<M월 D일> (요일)', no year
     const day1 = page.getByRole('tab', { name: '1일차' });
     await expect(day1).toContainText(KO_DATE);
@@ -89,7 +92,9 @@ test.describe('CORE i18n/format', () => {
       expect(txt).not.toMatch(/오전|오후|AM|PM/);
       annotate(testInfo, 'metric', `rise-set: ${txt.trim()}`);
     } else {
-      await expect(pending).toHaveText(/일출·일몰 준비 중|좌표가 있는 장소를 추가하면|날짜를 정하면/);
+      await expect(pending).toHaveText(
+        /일출·일몰 준비 중|좌표가 있는 장소를 추가하면|날짜를 정하면/,
+      );
       annotate(testInfo, 'soft', 'rise/set still pending at test time (ETL 20분 주기)');
     }
 
@@ -106,7 +111,11 @@ test.describe('CORE i18n/format', () => {
       // only a preview — do not apply the reorder
       await page.keyboard.press('Escape');
     } else {
-      annotate(testInfo, 'soft', 'TripDayOptimize trigger not found — km format unverified (selector unverified against origin/main)');
+      annotate(
+        testInfo,
+        'soft',
+        'TripDayOptimize trigger not found — km format unverified (selector unverified against origin/main)',
+      );
     }
     // any planned arrival time rendered by TripPoiList must be 24h (none is set here; assert no AM/PM leak)
     await expect(page.getByTestId('trip-poi-list')).not.toContainText(/오전|오후/);

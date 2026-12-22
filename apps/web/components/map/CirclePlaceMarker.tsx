@@ -24,6 +24,29 @@ export interface CirclePlaceMarkerProps
   weather?: PlaceWeatherSource | null;
 }
 
+/** 장소 마커의 흰 테두리 원. 휴게소 묶음도 같은 그림을 쓴다. */
+export function PlaceMarkerDot({
+  color,
+  size,
+  icon,
+}: Pick<CirclePlaceMarkerProps, 'color' | 'size' | 'icon'>) {
+  return (
+    <span
+      className="flex shrink-0 items-center justify-center rounded-full"
+      style={{
+        width: size,
+        height: size,
+        backgroundColor: color,
+        border: `${Math.max(1.5, Math.round(size / 11))}px solid #fff`,
+        boxShadow: '0 1px 3px rgba(0,0,0,0.35)',
+      }}
+      data-testid="circle-place-marker-dot"
+    >
+      {icon}
+    </span>
+  );
+}
+
 /**
  * 구글 지도식 장소 마커 — 흰 테두리 원 + 오른쪽에 상자 없는 이름 + 날씨 아이콘.
  *
@@ -39,7 +62,6 @@ export function CirclePlaceMarker({
   weather,
   ...markerProps
 }: CirclePlaceMarkerProps) {
-  const border = Math.max(1.5, Math.round(size / 11));
   return (
     <Marker {...markerProps} anchor="left" offset={[-size / 2, 0]}>
       <div
@@ -47,19 +69,7 @@ export function CirclePlaceMarker({
         style={{ height: size, gap: 4 }}
         data-testid="circle-place-marker"
       >
-        <span
-          className="flex shrink-0 items-center justify-center rounded-full"
-          style={{
-            width: size,
-            height: size,
-            backgroundColor: color,
-            border: `${border}px solid #fff`,
-            boxShadow: '0 1px 3px rgba(0,0,0,0.35)',
-          }}
-          data-testid="circle-place-marker-dot"
-        >
-          {icon}
-        </span>
+        <PlaceMarkerDot color={color} size={size} icon={icon} />
         {(label || weather) && (
           <span
             className="flex max-w-[10.5rem] items-center gap-0.5"

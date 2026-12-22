@@ -54,7 +54,7 @@ test.describe('POI place info (desktop)', () => {
   test.skip(({ isMobile }) => isMobile, 'desktop-only cases');
   test.setTimeout(180_000);
 
-  test('POI-045 장소 정보 패널 — 요약 + 접힌 항목(날씨·영업 정보·메모·링크·지도 앱), 지도 앱 링크', async ({ page }) => {
+  test('POI-045 장소 정보 패널 — 머리글(날씨 버튼)·동작 줄(저장·길찾기), 영업 정보·지도 앱 펼침', async ({ page }) => {
     const { title } = await tripWithPlace(page, '장소 정보');
     // 새 장소는 추가 직후 선택된다 — 패널을 닫았다가 행으로 다시 연다.
     if (await panel(page).isVisible()) await panel(page).getByTestId('place-info-close').click();
@@ -63,8 +63,11 @@ test.describe('POI place info (desktop)', () => {
     expect(response.status()).toBe(200);
     const p = panel(page);
     await expect(p.getByTestId('place-info-title')).toHaveText(title);
-    await expect.soft(p.getByTestId('weather-badge'), '요약 날씨 배지').toBeVisible({ timeout: 45_000 });
-    for (const key of ['weather', 'hours', 'memo', 'links', 'maps']) {
+    await expect.soft(p.getByTestId('weather-badge'), '머리글 날씨 버튼').toBeVisible({ timeout: 45_000 });
+    await expect(p.getByTestId('saved-mark')).toContainText('일정에 저장됨');
+    // 날씨는 접지 않는다 — 제목 없이 이름만 있는 영역.
+    await expect(p.getByRole('region', { name: '날씨·예보' })).toBeAttached();
+    for (const key of ['hours', 'maps']) {
       await expect(p.getByTestId(`place-info-${key}-toggle`)).toHaveAttribute('aria-expanded', 'false');
       await expect(p.getByTestId(`place-info-${key}`)).toHaveCount(0);
     }
@@ -75,7 +78,6 @@ test.describe('POI place info (desktop)', () => {
       await expect(hours.getByTestId('place-info-hours-source')).toContainText('출처: 공공데이터');
     }
     await p.getByTestId('place-info-maps-toggle').click();
-    await expect(p.getByTestId('place-info-hours')).toHaveCount(0);
     await expect(p.getByTestId('place-info-map-naver')).toHaveAttribute('href', /^https:\/\/map\.naver\.com\/p\/search\/.+\?c=12\d\.\d+,3\d\.\d+,15/);
     await expect(p.getByTestId('place-info-map-kakao')).toHaveAttribute('href', /^https:\/\/map\.kakao\.com\/link\/map\/.+,3\d\.\d+,12\d\.\d+$/);
     await expect(p.getByTestId('place-info-map-google')).toHaveAttribute('href', /^https:\/\/www\.google\.com\/maps\/search\/\?api=1&query=3\d\.\d+,12\d\.\d+$/);

@@ -2,6 +2,7 @@
 
 import { useEffect } from 'react';
 import type { MapLibreMap } from '@/components/map/vworldPrimitives';
+import { fitLeftInset } from '@/lib/mapFitPadding';
 
 /**
  * 지도 선택 popup이 지도 위 오버레이(검색·레이어 패널·내 위치 버튼)를 덮지 않게 지도를 살짝 민다 —
@@ -141,6 +142,12 @@ function measureOverlays(elements: Element[]) {
 
 export function overlayRects(root: ParentNode, popup: Element): Rect[] {
   return measureOverlays(overlayElements(root, popup));
+}
+
+/** 왼쪽에 떠 있는 패널에 가려지지 않은 지도 영역. */
+function visibleSurface(container: Element): Rect {
+  const rect = toRect(container.getBoundingClientRect());
+  return { ...rect, left: rect.left + fitLeftInset(container) };
 }
 
 /** popup 하나에 허용하는 자동 이동 횟수 — 오버레이가 pan에 따라 커지는 이상한 경우에도 되풀이하지 않는다. */
@@ -417,7 +424,7 @@ export function usePopupClearOfOverlays(
       const shift = popupClearanceShift(
         toRect(popupEl.getBoundingClientRect()),
         overlayRects(root, popupEl),
-        toRect(container.getBoundingClientRect()),
+        visibleSurface(container),
       );
       if (Math.abs(shift.dx) < MIN_SHIFT_PX && Math.abs(shift.dy) < MIN_SHIFT_PX) return;
       pans += 1;

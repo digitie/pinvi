@@ -11,6 +11,7 @@ import {
 import { MapLayerStatusCard } from '@/components/map/MapLayerStatusCard';
 import {
   CATEGORY_GROUP_INCLUDED_DESCRIPTION,
+  ALL_EXPLORE_FILTER,
   EMPTY_EXPLORE_FILTER,
   EXPLORE_CATEGORY_GROUPS,
   EXPLORE_KIND_FILTERS,
@@ -46,6 +47,7 @@ function transport(over: Partial<TransportLayersState> = {}): TransportLayersSta
     points: [],
     selectedId: null,
     toggle: vi.fn(),
+    retry: vi.fn(),
     onViewportChange: vi.fn(),
     detail: null,
     openDetail: vi.fn(),
@@ -63,10 +65,11 @@ function filters(
 
 function renderChips(over: Partial<MapFilterChipsProps> = {}) {
   const props: MapFilterChipsProps = {
-    filters: EMPTY_EXPLORE_FILTER,
+    filters: ALL_EXPLORE_FILTER,
     onToggleKind: vi.fn(),
     onToggleGroup: vi.fn(),
-    onClear: vi.fn(),
+    onSelectAll: vi.fn(),
+    onSelectNone: vi.fn(),
     transport: transport(),
     ...over,
   };
@@ -371,7 +374,10 @@ describe('상태 → 실효 쿼리(exploreFilterQuery)', () => {
       kinds: [],
       categoryGroups: ['02010000', '03000000'],
     });
-    expect(exploreFilterQuery(EMPTY_EXPLORE_FILTER)).toEqual({ kinds: [], categoryGroups: [] });
+    expect(exploreFilterQuery(ALL_EXPLORE_FILTER)).toEqual({ kinds: [], categoryGroups: [] });
+    // 아무것도 고르지 않음은 '전체'와 다른 쿼리다.
+    expect(exploreFilterQuery(EMPTY_EXPLORE_FILTER).empty).toBe(true);
+    expect(exploreFilterQueryKey(exploreFilterQuery(EMPTY_EXPLORE_FILTER))).toBe('none');
   });
 
   it('코드 여럿인 칩(역)은 칩 순서 자리에서 코드를 모두 펼쳐 보낸다', () => {
@@ -402,7 +408,7 @@ describe('상태 → 실효 쿼리(exploreFilterQuery)', () => {
     // 1차의 "전부 고르면 '전체'로 접는다" 규칙은 없앴다 — 세 칩은 눌린 채 남는다.
     expect([...state.kinds]).toEqual(['place', 'event', 'notice']);
     expect(exploreFilterQueryKey(exploreFilterQuery(state))).toBe(
-      exploreFilterQueryKey(exploreFilterQuery(EMPTY_EXPLORE_FILTER)),
+      exploreFilterQueryKey(exploreFilterQuery(ALL_EXPLORE_FILTER)),
     );
   });
 
@@ -415,6 +421,13 @@ describe('상태 → 실효 쿼리(exploreFilterQuery)', () => {
 });
 
 describe('칩 상태 전이(§2.2)', () => {
+  it("'전체'에서 칩을 누르면 그 칩만 고르고, 마지막 칩을 끄면 아무것도 고르지 않은 상태다", () => {
+    expect(toggleExploreKind(ALL_EXPLORE_FILTER, 'event')).toEqual(filters(['event']));
+    const food = toggleExploreGroup(ALL_EXPLORE_FILTER, '02010000');
+    expect(food).toEqual(filters([], ['02010000']));
+    expect(toggleExploreGroup(food, '02010000')).toEqual(EMPTY_EXPLORE_FILTER);
+  });
+
   it('장소 칩·다른 kind 칩은 K만 토글하고 G는 그대로다', () => {
     const start = filters([], ['02010000']);
     expect(toggleExploreKind(start, 'place')).toEqual(filters(['place'], ['02010000']));
@@ -469,17 +482,27 @@ describe('popup 출처 규칙(explorePointMatchesQuery)', () => {
   });
 
   it("'전체'(기본 쿼리)는 닫는 근거가 아니다", () => {
-    const query = exploreFilterQuery(EMPTY_EXPLORE_FILTER);
+    const query = exploreFilterQuery(ALL_EXPLORE_FILTER);
     expect(explorePointMatchesQuery({ featureKind: 'route', category: null }, query)).toBe(true);
+    // 아무것도 고르지 않으면 지도에서 고른 장소도 닫는다.
+    const none = exploreFilterQuery(EMPTY_EXPLORE_FILTER);
+    expect(explorePointMatchesQuery(place('02010100'), none)).toBe(false);
   });
 });
 
 describe("'전체' 칩", () => {
-  it('kind도 분류도 고르지 않았을 때만 눌려 있고, 누르면 둘 다 푼다', async () => {
+  it('전체일 때만 눌려 있고, 누르면 다른 선택을 풀고, 다시 누르면 비운다', async () => {
     const user = userEvent.setup();
-    const onClear = vi.fn();
-    const base = { onToggleKind: vi.fn(), onToggleGroup: vi.fn(), onClear, transport: null };
-    const { rerender } = render(<MapFilterChips filters={EMPTY_EXPLORE_FILTER} {...base} />);
+    const onSelectAll = vi.fn();
+    const onSelectNone = vi.fn();
+    const base = {
+      onToggleKind: vi.fn(),
+      onToggleGroup: vi.fn(),
+      onSelectAll,
+      onSelectNone,
+      transport: null,
+    };
+    const { rerender } = render(<MapFilterChips filters={ALL_EXPLORE_FILTER} {...base} />);
     const all = screen.getByTestId('map-kind-chip-all');
     expect(all).toHaveAccessibleName('전체');
     expect(all).toHaveAttribute('aria-pressed', 'true');
@@ -489,12 +512,37 @@ describe("'전체' 칩", () => {
     rerender(<MapFilterChips filters={filters([], ['02020000'])} {...base} />);
     expect(all).toHaveAttribute('aria-pressed', 'false');
     await user.click(all);
-    expect(onClear).toHaveBeenCalledTimes(1);
+    expect(onSelectAll).toHaveBeenCalledTimes(1);
+    expect(onSelectNone).not.toHaveBeenCalled();
     const layers = transport();
     rerender(<MapFilterChips filters={EMPTY_EXPLORE_FILTER} {...base} transport={layers} />);
     expect(all).toHaveAttribute('aria-pressed', 'false');
     await user.click(all);
     expect(layers.toggle).toHaveBeenCalledWith('fuel_station');
+    expect(onSelectAll).toHaveBeenCalledTimes(2);
+    rerender(<MapFilterChips filters={ALL_EXPLORE_FILTER} {...base} />);
+    await user.click(all);
+    expect(onSelectNone).toHaveBeenCalledTimes(1);
+  });
+
+  it("'전체'에서 교통 칩이나 졸음쉼터를 켜면 장소 선택을 비운다", async () => {
+    const user = userEvent.setup();
+    const { props, rerender } = renderChips({ transport: transport({ enabled: new Set() }) });
+    await user.click(screen.getByTestId('transport-layer-toggle-highway_incident'));
+    expect(props.onSelectNone).toHaveBeenCalledTimes(1);
+    expect(props.transport!.toggle).toHaveBeenCalledWith('highway_incident');
+    // 다른 칩을 고른 상태면 그 선택은 그대로 둔다.
+    rerender(<MapFilterChips {...props} filters={filters(['event'])} />);
+    await user.click(screen.getByTestId('transport-layer-toggle-highway_incident'));
+    expect(props.onSelectNone).toHaveBeenCalledTimes(1);
+
+    const shelters = { active: false, toggle: vi.fn() } as unknown as NonNullable<
+      MapFilterChipsProps['shelters']
+    >;
+    rerender(<MapFilterChips {...props} shelters={shelters} />);
+    await user.click(screen.getByTestId('shelter-layer'));
+    expect(props.onSelectNone).toHaveBeenCalledTimes(2);
+    expect(shelters.toggle).toHaveBeenCalledTimes(1);
   });
 });
 

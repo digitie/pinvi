@@ -16,6 +16,7 @@ import {
   hasAnyPlaceDetail,
   placeDetailsRefreshErrorMessage,
   placeDetailsSourceLine,
+  safeExternalUrl,
   telHref,
   type CardHours,
   remainingPlaceDetails,
@@ -112,7 +113,12 @@ export function PlaceSheet({ tripId, poi, coord, canEdit, onClose }: PlaceSheetP
   };
 
   return (
-    <Modal visible transparent animationType={reducedMotion ? 'none' : 'slide'} onRequestClose={onClose}>
+    <Modal
+      visible
+      transparent
+      animationType={reducedMotion ? 'none' : 'slide'}
+      onRequestClose={onClose}
+    >
       <View className="flex-1 justify-end">
         <Pressable
           accessibilityRole="button"
@@ -416,7 +422,14 @@ function DetailRow({ label, children }: { label: string; children: ReactNode }) 
   );
 }
 
-function LinkText({ url, label, testID }: { url: string; label?: string; testID?: string }) {
+/** 열 수 없는 주소(`url`이 null)는 글자로만 보인다. */
+function LinkText({ url, label, testID }: { url: string | null; label: string; testID?: string }) {
+  if (!url)
+    return (
+      <Text className="text-sm text-body" testID={testID}>
+        {label}
+      </Text>
+    );
   return (
     <Text
       accessibilityRole="link"
@@ -424,7 +437,7 @@ function LinkText({ url, label, testID }: { url: string; label?: string; testID?
       className="text-sm text-primary"
       testID={testID}
     >
-      {label ?? url}
+      {label}
     </Text>
   );
 }
@@ -453,7 +466,7 @@ function DetailsList({ details }: { details: PoiPlaceDetails }) {
       ) : null}
       {details.website ? (
         <DetailRow label="웹사이트">
-          <LinkText url={details.website} />
+          <LinkText url={safeExternalUrl(details.website)} label={details.website} />
         </DetailRow>
       ) : null}
     </View>
@@ -573,7 +586,7 @@ function LinksContent({ userUrl, website }: { userUrl: string | null; website: s
   return (
     <View className="gap-1">
       {links.map((url) => (
-        <LinkText key={url} url={url} />
+        <LinkText key={url} url={safeExternalUrl(url)} label={url} />
       ))}
     </View>
   );

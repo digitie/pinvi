@@ -3,9 +3,11 @@
 import { featureCategory } from '@/lib/mobility';
 import { PlaceSources } from '@/components/map/PlaceSources';
 import { Dialog } from '@/components/ui/Dialog';
+import { useBackDismiss } from '@kor-travel/ui/back-dismiss';
 import { useCardHours } from '@/lib/useCardHours';
 
 import { ImageCredit } from '@/components/map/ImageCredit';
+import { SavedMark } from '@/components/map/PlaceDetailParts';
 import { TemporarilyClosedBadge } from '@/components/map/TemporarilyClosedBadge';
 import { WeatherIcon } from '@/components/weather/WeatherIcon';
 import { WeatherSourceInfo } from '@/components/weather/WeatherSourceInfo';
@@ -493,6 +495,7 @@ export function FeaturePopupCard({
   now,
 }: FeaturePopupCardProps) {
   const [infoOpen, setInfoOpen] = useState(false);
+  useBackDismiss({ open: true, onDismiss: onClose });
   const clock = useMinuteNow();
   const at = now ?? clock;
   const [failedImages, setFailedImages] = useState<ReadonlySet<string>>(NO_FAILED);
@@ -591,9 +594,7 @@ export function FeaturePopupCard({
 function SavedNote({ note }: { note: string | null | undefined }) {
   return (
     <div className="mb-1.5 flex items-start gap-2 text-xs">
-      <span className="shrink-0 rounded-full bg-surface-soft px-2 py-1 font-semibold text-ink">
-        일정에 저장됨
-      </span>
+      <SavedMark compact />
       {note?.trim() && <p className="line-clamp-2 break-words py-1">메모 · {note.trim()}</p>}
     </div>
   );
