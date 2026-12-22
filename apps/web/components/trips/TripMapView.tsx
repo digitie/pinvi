@@ -42,11 +42,18 @@ import { usePopupClearOfOverlays } from '@/lib/popupClearance';
 import { MakiIcon } from '@/components/map/MakiIcon';
 import { MyLocationControl, useMyLocationControl } from '@/components/map/MyLocationControl';
 import { TransportDetailDialog } from '@/components/map/TransportDetailDialog';
-import { MapLimitNotice, MapChipStatusLine, MapFilterChips } from '@/components/map/MapFilterChips';
+import {
+  MapLimitNotice,
+  MapChipStatusLine,
+  MapFilterChips,
+  MapZoomInNotice,
+} from '@/components/map/MapFilterChips';
 import { MapLayerStatusCard } from '@/components/map/MapLayerStatusCard';
 import { TransportMarkerLegend, TransportMarkers } from '@/components/map/TransportMarkers';
 import { isAbortError } from '@/lib/abort';
+import { splitUnclustered } from '@/lib/exploreMapPoints';
 import {
+  exploreFilterQuery,
   exploreFilterQueryKey,
   explorePointMatchesQuery,
   isExploreFilterEmpty,
@@ -74,6 +81,8 @@ import { useMobileWebLayout } from '@/lib/useMobileWebLayout';
 import { useTransportLayers, type TransportDetailTarget } from '@/lib/useTransportLayers';
 import {
   dedupeTransportNearPoints,
+  exploreSelectionAtZoom,
+  exploreZoomInText,
   featureResolutionNotice,
   pointsBounds,
   resolveMarkerStyle,
@@ -276,6 +285,10 @@ function useTripMapViewModel({
   const longPressCreatedAtRef = useRef(0);
   const [features, setFeatures] = useState<FeatureSummary[]>([]);
   const [featureClusters, setFeatureClusters] = useState<FeatureCluster[]>([]);
+  // 지금 묶음이 휴게소만 센 것인가(묶음 응답에는 종류가 없다).
+  const [restAreaClusters, setRestAreaClusters] = useState(false);
+  // 마지막으로 조회한 확대 — 역·공항 안내에 쓴다.
+  const [mapZoom, setMapZoom] = useState<number | null>(null);
   const { selectedFeature, setSelectedFeature } = useTripFeatureSelection({
     selectedPoiId,
     mobilePanelOpen,
@@ -315,7 +328,8 @@ function useTripMapViewModel({
     toggleKind,
     toggleGroup,
     selectRecommendations,
-    clear: clearChips,
+    selectAll,
+    selectNone,
   } = useExploreFilterChips();
   // 새 선택의 조회가 끝난 뒤에만 추천 건수를 표시한다.
   const [featuresSettled, setFeaturesSettled] = useState(false);
@@ -335,7 +349,9 @@ function useTripMapViewModel({
   const fetchFeaturesInBounds = useCallback(
     async (map: MapLibreMap, force = false) => {
       const query = filterQueryRef.current;
+      if (query.empty) return;
       const zoom = clampZoom(map.getZoom());
+      setMapZoom(zoom);
       const bbox = boundsToBbox(map.getBounds(), zoom);
       const key = `${zoom}:${bbox}:${exploreFilterQueryKey(query)}`;
       if (!force && key === lastFeatureKeyRef.current) return;
@@ -345,6 +361,18 @@ function useTripMapViewModel({
       // 묶음 확대 알림 세대 — 누르기 전에 떠난 조회는 확대 뒤 화면을 알리지 않는다.
       const zoomToken = clusterZoomToken(map);
       featureAbortRef.current?.abort();
+
+      const selection = exploreSelectionAtZoom(query, zoom);
+      if (!selection) {
+        // 고른 역·공항이 이 확대에서 모두 숨는다 — 조회하지 않고 비운다.
+        setFeatures([]);
+        setFeatureClusters([]);
+        setFeaturesLoading(false);
+        setFeaturesError(null);
+        if (zoomToken) settleClusterZoom(zoomToken);
+        return;
+      }
+      const { restAreaClusters: onlyRestAreas, ...categories } = selection;
 
       const controller = new AbortController();
       featureAbortRef.current = controller;
@@ -357,13 +385,14 @@ function useTripMapViewModel({
             limit: query.recommendations?.length || zoom === 12 || zoom === 13 ? 2000 : 300,
             ...(query.kinds.length > 0 ? { kinds: [...query.kinds] } : {}),
             ...(query.recommendations?.length ? { recommendations: query.recommendations } : {}),
-            ...(query.categoryGroups.length > 0 ? { categoryGroups: query.categoryGroups } : {}),
+            ...categories,
           },
           { signal: controller.signal },
         );
         if (requestId !== latestFeatureRequestRef.current) return;
         setFeatures(data.items);
         setFeatureClusters(data.clusters);
+        setRestAreaClusters(onlyRestAreas);
         if (zoomToken) settleClusterZoom(zoomToken);
         setFeaturesSettled(true);
         setFeaturesError(null);
@@ -389,9 +418,7 @@ function useTripMapViewModel({
     [cancelClusterZoom, clusterZoomToken, filterQueryRef, settleClusterZoom],
   );
 
-  const includeFeatures =
-    showFeatures &&
-    !(transport.visible && transport.enabled.size > 0 && isExploreFilterEmpty(filters));
+  const includeFeatures = showFeatures && !isExploreFilterEmpty(filters);
   const scheduleFeatureFetch = useCallback(
     (map: MapLibreMap) => {
       if (!includeFeatures) return;
@@ -426,7 +453,7 @@ function useTripMapViewModel({
       featureAbortRef.current?.abort();
       lastFeatureKeyRef.current = null;
     } else if (mapRef.current) {
-      // 교통 단독 선택을 풀어도 카메라는 그대로라 moveend를 기다릴 수 없다.
+      // 빈 상태에서 칩을 켜도 카메라는 그대로라 moveend를 기다릴 수 없다.
       scheduleFeatureFetch(mapRef.current);
     }
   }, [includeFeatures, scheduleFeatureFetch]);
@@ -642,11 +669,11 @@ function useTripMapViewModel({
       // 디바운스 없이 바로 다시 조회한다 — 칩은 한 번 누르는 동작이다. 대기 중인 화면 이동 조회는 같은 값을 다시
       // 부르므로 거둔다.
       const map = mapRef.current;
-      if (!map || !includeFeatures) return;
+      if (!map || !showFeatures || query.empty) return;
       if (featureDebounceRef.current) clearTimeout(featureDebounceRef.current);
       void fetchFeaturesInBounds(map);
     },
-    [clearClusterZoom, fetchFeaturesInBounds, includeFeatures, setSelectedFeature],
+    [clearClusterZoom, fetchFeaturesInBounds, setSelectedFeature, showFeatures],
   );
   /** 오류 줄의 "다시 불러오기" — 같은 범위라도 다시 부른다. */
   const retryFeatures = useCallback(() => {
@@ -662,9 +689,13 @@ function useTripMapViewModel({
     (group: ExploreCategoryGroup) => handleFilterQueryChange(toggleGroup(group)),
     [handleFilterQueryChange, toggleGroup],
   );
-  const clearFilters = useCallback(
-    () => handleFilterQueryChange(clearChips()),
-    [handleFilterQueryChange, clearChips],
+  const selectAllPlaces = useCallback(
+    () => handleFilterQueryChange(selectAll()),
+    [handleFilterQueryChange, selectAll],
+  );
+  const selectNoPlaces = useCallback(
+    () => handleFilterQueryChange(selectNone()),
+    [handleFilterQueryChange, selectNone],
   );
 
   // POI 목록이 바뀌면 경계 재조정. 교통 패널은 상태 조회 뒤에 나타나므로 보이게 되면 한 번 더
@@ -712,7 +743,7 @@ function useTripMapViewModel({
 
   // 묶음은 칩으로 분류를 고른 때만 그린다 — 사용자가 그 분류를 보겠다고 한 것이다. '전체'의 지도 장소는 여행 장소 곁의
   // 보조 정보라 낮은 줌에서 묶음 거품으로 여행 지도를 덮지 않는다(지금까지와 같다).
-  const chipFiltered = !isExploreFilterEmpty(filters);
+  const chipFiltered = !filters.all;
   const shownFeatureClusters = useMemo(
     () => (chipFiltered ? featureClusters : []),
     [chipFiltered, featureClusters],
@@ -723,8 +754,9 @@ function useTripMapViewModel({
         id: `cluster:${cluster.cluster_key}`,
         lngLat: [cluster.coord.lon, cluster.coord.lat],
         count: cluster.feature_count,
+        restArea: restAreaClusters,
       })),
-    [shownFeatureClusters],
+    [restAreaClusters, shownFeatureClusters],
   );
 
   /**
@@ -926,7 +958,9 @@ function useTripMapViewModel({
     filters,
     toggleKindFilter,
     toggleGroupFilter,
-    clearFilters,
+    mapZoom,
+    selectAllPlaces,
+    selectNoPlaces,
     selectRecommendations,
     handleFilterQueryChange,
     savedRecommendations,
@@ -1001,6 +1035,25 @@ function TripMapViewView0({ viewModel }: { viewModel: TripMapViewView0Model }) {
       userMovedRef.current = true;
       setSelectedFeature(p.feature);
     },
+  );
+  const { clustered: clusteredFeaturePoints, single: singleFeaturePoints } = useMemo(
+    () => splitUnclustered(featurePoints),
+    [featurePoints],
+  );
+  const renderFeature = (marker: FeaturePoint) => (
+    <CirclePlaceMarker
+      key={marker.feature.feature_id}
+      lngLat={marker.lngLat}
+      icon={<MakiIcon icon={marker.icon} size={FEATURE_ICON_SIZE} />}
+      color={marker.color}
+      size={FEATURE_MARKER_SIZE}
+      className="trip-map-feature-marker"
+      zIndex={markerZIndex(selectedFeature?.feature_id === marker.feature.feature_id)}
+      title={picker.label(marker)}
+      ariaLabel={picker.label(marker)}
+      onClick={() => picker.choose(marker)}
+      onContextMenu={(event) => event.preventDefault()}
+    />
   );
   // 선택 popup이 비킬 오버레이(검색·교통 패널 등 `data-map-overlay`)를 찾는 지도 화면 상자.
   const [surfaceEl, setSurfaceEl] = useState<HTMLDivElement | null>(null);
@@ -1141,7 +1194,7 @@ function TripMapViewView0({ viewModel }: { viewModel: TripMapViewView0Model }) {
           />
           {showFeatures && (
             <ClusterLayer
-              points={featurePoints}
+              points={clusteredFeaturePoints}
               radius={36}
               maxZoom={12}
               renderCluster={(cluster, count, index) => (
@@ -1152,26 +1205,11 @@ function TripMapViewView0({ viewModel }: { viewModel: TripMapViewView0Model }) {
                   onZoomInto={zoomIntoCluster}
                 />
               )}
-              renderMarker={(clusterPoint) => {
-                const marker = clusterPoint as FeaturePoint;
-                return (
-                  <CirclePlaceMarker
-                    key={marker.feature.feature_id}
-                    lngLat={marker.lngLat}
-                    icon={<MakiIcon icon={marker.icon} size={FEATURE_ICON_SIZE} />}
-                    color={marker.color}
-                    size={FEATURE_MARKER_SIZE}
-                    className="trip-map-feature-marker"
-                    zIndex={markerZIndex(selectedFeature?.feature_id === marker.feature.feature_id)}
-                    title={picker.label(marker)}
-                    ariaLabel={picker.label(marker)}
-                    onClick={() => picker.choose(marker)}
-                    onContextMenu={(event) => event.preventDefault()}
-                  />
-                );
-              }}
+              renderMarker={(clusterPoint) => renderFeature(clusterPoint as FeaturePoint)}
             />
           )}
+          {/* 역·공항은 묶지 않고 하나씩 그린다. */}
+          {showFeatures && singleFeaturePoints.map(renderFeature)}
           {/* 서버 묶음 — 탐색 지도와 같은 층(장소 마커와 섞지 않고, 겹치는 묶음끼리는 장소 수 합으로 합친다). */}
           {showFeatures && (
             <ServerClusterBubbleLayer
@@ -1265,7 +1303,9 @@ function TripMapViewView0Part0({ viewModel }: { viewModel: TripMapViewView0Model
     filters,
     toggleKindFilter,
     toggleGroupFilter,
-    clearFilters,
+    mapZoom,
+    selectAllPlaces,
+    selectNoPlaces,
     selectRecommendations,
     handleFilterQueryChange,
     savedRecommendations,
@@ -1276,7 +1316,7 @@ function TripMapViewView0Part0({ viewModel }: { viewModel: TripMapViewView0Model
     overlayStatusCardMaxWidthClassName,
   } = viewModel;
   const showChips = showFeatures || transport.visible;
-  const filtered = showFeatures && !isExploreFilterEmpty(filters);
+  const filtered = showFeatures && !filters.all && !isExploreFilterEmpty(filters);
   const lineClass =
     'pointer-events-auto mt-2 shrink-0 self-start rounded-sm px-2 py-1 text-xs shadow-card';
   return (
@@ -1302,7 +1342,8 @@ function TripMapViewView0Part0({ viewModel }: { viewModel: TripMapViewView0Model
             filters={filters}
             onToggleKind={toggleKindFilter}
             onToggleGroup={toggleGroupFilter}
-            onClear={clearFilters}
+            onSelectAll={selectAllPlaces}
+            onSelectNone={selectNoPlaces}
             savedRecommendations={savedRecommendations}
             onRecommendations={(ids) => handleFilterQueryChange(selectRecommendations(ids))}
             transport={transport}
@@ -1322,6 +1363,13 @@ function TripMapViewView0Part0({ viewModel }: { viewModel: TripMapViewView0Model
       />
       <TripRecommendationCount viewModel={viewModel} />
       <MapChipStatusLine status={chipStatus} />
+      <MapZoomInNotice
+        text={
+          showFeatures && mapZoom != null
+            ? exploreZoomInText(exploreFilterQuery(filters).categoryGroups, mapZoom)
+            : null
+        }
+      />
       {filtered && featuresError ? (
         <p
           role="alert"

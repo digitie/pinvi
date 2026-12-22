@@ -8,6 +8,8 @@ import type { PlaceSearchResult } from '@pinvi/schemas';
 // 지도는 대역이고, 화면 범위를 조회마다 조금씩 옮겨 viewport 캐시가 요청을 가리지 않게 한다.
 
 type InBoundsParams = {
+  excludeCategoryGroups?: readonly string[];
+  unclusteredCategoryGroups?: readonly string[];
   recommendations?: readonly string[];
   kinds?: string[];
   categoryGroups?: readonly string[];
@@ -19,11 +21,28 @@ const h = vi.hoisted(() => ({
   closeTransport: vi.fn(),
   onSearchSelect: null as ((result: unknown) => void) | null,
   requests: [] as InBoundsParams[],
+  /** 확대에 따라 붙는 제외·묶지 않음 조건까지 담은 마지막 요청. */
+  lastParams: null as InBoundsParams | null,
+  zoom: 14,
   items: [] as unknown[],
+  clusters: [] as unknown[],
+  toggleTransport: vi.fn(),
+  onMoveEnd: null as ((event: unknown) => void) | null,
 }));
 
 vi.mock('@/components/map/vworldPrimitives', () => ({
-  VWorldMap: ({ onLoad, children }: { onLoad?: (map: unknown) => void; children?: ReactNode }) => {
+  VWorldMap: ({
+    onLoad,
+    onMoveEnd,
+    children,
+  }: {
+    onLoad?: (map: unknown) => void;
+    onMoveEnd?: (event: unknown) => void;
+    children?: ReactNode;
+  }) => {
+    useEffect(() => {
+      h.onMoveEnd = onMoveEnd ?? null;
+    }, [onMoveEnd]);
     useEffect(() => {
       onLoad?.(h.map);
       // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -37,11 +56,16 @@ vi.mock('@/components/map/vworldPrimitives', () => ({
     points: { id: string }[];
     renderMarker: (point: unknown) => ReactNode;
   }) => (
-    <>
+    <div data-testid="cluster-layer">
       {points.map((point) => (
         <Fragment key={point.id}>{renderMarker(point)}</Fragment>
       ))}
-    </>
+    </div>
+  ),
+  Marker: ({ ariaLabel, children }: { ariaLabel?: string; children?: ReactNode }) => (
+    <button type="button" aria-label={ariaLabel}>
+      {children}
+    </button>
   ),
   MakiMarker: () => null,
   MapContextMenu: () => null,
@@ -65,10 +89,19 @@ vi.mock('@/components/map/ExploreFeatureMarker', () => ({
   ExploreFeatureMarker: ({
     point,
     onSelect,
+    hideLabel,
   }: {
     point: { title: string };
+    hideLabel?: boolean;
     onSelect: (point: unknown) => void;
-  }) => <button type="button" aria-label={`마커 ${point.title}`} onClick={() => onSelect(point)} />,
+  }) => (
+    <button
+      type="button"
+      aria-label={`마커 ${point.title}`}
+      data-label-hidden={hideLabel ? 'true' : 'false'}
+      onClick={() => onSelect(point)}
+    />
+  ),
 }));
 vi.mock('@/components/map/TransportMarkers', () => ({
   TransportMarkers: () => null,
@@ -83,6 +116,7 @@ vi.mock('@/lib/useTransportLayers', () => ({
   useTransportLayers: () => ({
     visible: h.transport,
     enabled: new Set(),
+    toggle: h.toggleTransport,
     onViewportChange: () => {},
     openDetail: () => {},
     closeDetail: h.closeTransport,
@@ -107,14 +141,15 @@ vi.mock('@pinvi/api-client', async (importOriginal) => {
     ...actual,
     featureApi: () => ({
       inBounds: async (params: InBoundsParams) => {
+        h.lastParams = params;
         h.requests.push({
           ...(params.recommendations ? { recommendations: params.recommendations } : {}),
           ...(params.kinds ? { kinds: [...params.kinds] } : {}),
-          ...(params.categoryGroups ? { categoryGroups: [...params.categoryGroups] } : {}),
+          ...(params.categoryGroups?.length ? { categoryGroups: [...params.categoryGroups] } : {}),
         });
         return {
           items: h.items,
-          clusters: [],
+          clusters: h.clusters,
           cluster_unit: 'individual',
           zoom: 14,
           bbox: { lng_min: 126.9, lat_min: 37.4, lng_max: 127.1, lat_max: 37.6 },
@@ -137,7 +172,7 @@ import { FeatureMapView } from '@/components/map/FeatureMapView';
 function fakeMap() {
   let shift = 0;
   return {
-    getZoom: () => 14,
+    getZoom: () => h.zoom,
     // 조회마다 범위를 조금 옮긴다 — 같은 쿼리를 다시 보내도 viewport 캐시가 요청을 가리지 않는다.
     getBounds: () => {
       shift += 0.001;
@@ -187,7 +222,11 @@ beforeEach(() => {
   h.transport = false;
   h.closeTransport.mockClear();
   h.requests = [];
+  h.lastParams = null;
+  h.zoom = 14;
   h.items = [];
+  h.clusters = [];
+  h.toggleTransport.mockClear();
 });
 
 afterEach(() => {
@@ -259,7 +298,7 @@ describe('FeatureMapView 분류 칩 — 고정 시퀀스(§2.2)', () => {
     ]);
   });
 
-  it("④ 장소 + 음식점에서 전체 → 장소 → 장소: 마지막에 '전체'가 눌리고 음식점은 돌아오지 않는다", async () => {
+  it('④ 장소 + 음식점에서 전체 → 장소 → 장소: 마지막 칩을 끄면 빈 상태이고 음식점은 돌아오지 않는다', async () => {
     await renderSettled();
     await tap(group(RESTAURANT));
     await tap(kind('place'));
@@ -267,8 +306,8 @@ describe('FeatureMapView 분류 칩 — 고정 시퀀스(§2.2)', () => {
     expect(await tap(kind('all'))).toEqual([DEFAULT]);
     expect(group(RESTAURANT)).toHaveAttribute('aria-pressed', 'false');
     expect(await tap(kind('place'))).toEqual([{ kinds: ['place'] }]);
-    expect(await tap(kind('place'))).toEqual([DEFAULT]);
-    expect(kind('all')).toHaveAttribute('aria-pressed', 'true');
+    expect(await tap(kind('place'))).toEqual([]);
+    expect(kind('all')).toHaveAttribute('aria-pressed', 'false');
     expect(group(RESTAURANT)).toHaveAttribute('aria-pressed', 'false');
   });
 
@@ -284,6 +323,148 @@ describe('FeatureMapView 분류 칩 — 고정 시퀀스(§2.2)', () => {
       expect(kind(k)).toHaveAttribute('aria-pressed', 'false');
     }
     expect(kind('all')).toHaveAttribute('aria-pressed', 'true');
+  });
+});
+
+describe('FeatureMapView 분류 칩 — 아무것도 고르지 않음', () => {
+  const restaurant = {
+    feature_id: 'f-1',
+    kind: 'place',
+    name: '을지로 식당',
+    coord: { lon: 126.99, lat: 37.56 },
+    category: '02010100',
+    category_label: '한식',
+    marker_color: 'P-01',
+    marker_icon: 'restaurant',
+  };
+  const marker = () => screen.queryByRole('button', { name: '마커 을지로 식당' });
+
+  it("마지막 칩을 끄거나 눌린 '전체'를 다시 누르면 조회 없이 비우고, 지도를 움직여도 비어 있다", async () => {
+    h.items = [restaurant];
+    await renderSettled();
+    await waitFor(() => expect(marker()).not.toBeNull());
+
+    expect(await tap(kind('all'))).toEqual([]);
+    expect(kind('all')).toHaveAttribute('aria-pressed', 'false');
+    expect(marker()).toBeNull();
+    const before = h.requests.length;
+    act(() => h.onMoveEnd?.({ target: h.map }));
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    expect(h.requests).toHaveLength(before);
+
+    expect(await tap(group(RESTAURANT))).toEqual([{ categoryGroups: [RESTAURANT] }]);
+    await waitFor(() => expect(marker()).not.toBeNull());
+    expect(await tap(group(RESTAURANT))).toEqual([]);
+    expect(marker()).toBeNull();
+    expect(await tap(kind('all'))).toEqual([DEFAULT]);
+    await waitFor(() => expect(marker()).not.toBeNull());
+  });
+
+  it("'전체'에서 교통 칩을 켜면 교통만 남고, 늦게 온 추천 복원이 덮지 않는다", async () => {
+    h.transport = true;
+    h.items = [restaurant];
+    let restore: (value: unknown) => void = () => {};
+    prefs.readRecommendations.mockReturnValueOnce(new Promise((resolve) => (restore = resolve)));
+    await renderSettled();
+    await waitFor(() => expect(marker()).not.toBeNull());
+    expect(await tap(chip('transport-layer-toggle-fuel_station'))).toEqual([]);
+    expect(h.toggleTransport).toHaveBeenCalledWith('fuel_station');
+    expect(kind('all')).toHaveAttribute('aria-pressed', 'false');
+    expect(marker()).toBeNull();
+
+    await act(async () => {
+      restore({ selected: ['heritage'], active: true, account_id: 'user-a' });
+    });
+    expect(h.requests).toHaveLength(1);
+    expect(marker()).toBeNull();
+  });
+
+  it('적용한 추천을 모두 풀면 비우고, 적용한 적이 없으면 보던 지도를 그대로 둔다', async () => {
+    await renderSettled();
+    const apply = async (name: string) => {
+      await tap(chip('map-recommendations'));
+      await tap(screen.getByRole('button', { name: '초기화' }));
+      return tap(screen.getByRole('button', { name }));
+    };
+    expect(await apply('선택 지우기')).toEqual([]);
+    expect(kind('all')).toHaveAttribute('aria-pressed', 'true');
+
+    await tap(chip('map-recommendations'));
+    await tap(screen.getByRole('checkbox', { name: /숲 여행/ }));
+    expect(await tap(screen.getByRole('button', { name: '지도에 적용' }))).toEqual([
+      { recommendations: ['forest'] },
+    ]);
+    expect(await apply('선택 지우기')).toEqual([]);
+    expect(kind('all')).toHaveAttribute('aria-pressed', 'false');
+    expect(chip('map-recommendations')).toHaveAttribute('aria-pressed', 'false');
+  });
+});
+
+describe('FeatureMapView — 확대에 따른 역·공항과 휴게소 묶음', () => {
+  const station = (id: string, name: string, lon: number) => ({
+    feature_id: id,
+    kind: 'place',
+    name,
+    coord: { lon, lat: 37.55 },
+    category: '06030200',
+    category_label: '지하철역',
+    marker_color: 'P-10',
+    marker_icon: 'rail-metro',
+  });
+
+  it("낮은 확대의 '전체'는 역을 빼고 공항은 묶지 않고 받는다", async () => {
+    h.zoom = 10;
+    await renderSettled();
+    expect(h.lastParams).toMatchObject({
+      excludeCategoryGroups: ['06030300', '06030200'],
+      unclusteredCategoryGroups: ['06050000'],
+    });
+  });
+
+  it('역만 골랐는데 기준보다 낮은 확대이면 조회하지 않고 확대하라고 알린다', async () => {
+    h.zoom = 12;
+    await renderSettled();
+    expect(await tap(group(STATION))).toEqual([]);
+    expect(screen.getByTestId('map-zoom-in-notice')).toHaveTextContent(
+      '지도를 확대하면 역이 보입니다',
+    );
+    h.zoom = 13;
+    act(() => h.onMoveEnd?.({ target: h.map }));
+    await waitFor(() =>
+      expect(h.requests.at(-1)).toEqual({ categoryGroups: ['06030300', '06030200'] }),
+    );
+    expect(screen.getByTestId('map-zoom-in-notice')).toBeEmptyDOMElement();
+  });
+
+  it('역은 묶음 층 밖에서 하나씩 그리고, 겹치는 이름만 숨긴다', async () => {
+    h.items = [
+      station('s1', '시청역', 126.977),
+      // 줌 14에서 약 12px 옆 — 원이 앞 역의 이름과 겹친다.
+      station('s2', '을지로입구역', 126.978),
+      station('s3', '서울역', 126.95),
+    ];
+    await renderSettled();
+    const first = await screen.findByRole('button', { name: '마커 시청역' });
+    expect(first.closest('[data-testid="cluster-layer"]')).toBeNull();
+    expect(first).toHaveAttribute('data-label-hidden', 'true');
+    expect(screen.getByRole('button', { name: '마커 서울역' })).toHaveAttribute(
+      'data-label-hidden',
+      'false',
+    );
+  });
+
+  it('휴게소만 고른 묶음은 개수 대신 아이콘이고, 다른 분류를 더하면 개수 거품이다', async () => {
+    h.zoom = 9;
+    await renderSettled();
+    h.clusters = [{ cluster_key: '41463', coord: { lon: 127.11, lat: 37.27 }, feature_count: 2 }];
+    await tap(group('06040100'));
+    const icon = await screen.findByRole('button', { name: '휴게소 2곳 — 눌러 확대' });
+    expect(icon).not.toHaveTextContent('2곳');
+    expect(screen.getByTestId('rest-area-cluster')).toBeInTheDocument();
+    await tap(group(RESTAURANT));
+    expect(await screen.findByRole('button', { name: '2곳 묶음 — 눌러 확대' })).toHaveTextContent(
+      '2곳',
+    );
   });
 });
 

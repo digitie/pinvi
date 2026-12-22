@@ -2,7 +2,7 @@ import { sumClusterCounts } from '@kor-travel/ui/map-presentation';
 import { clusterCountLabel } from '@kor-travel/ui/map-markers';
 import type { ClusterPoint } from '@/components/map/vworldPrimitives';
 import type { FeaturesInBoundsResponse, PlaceSearchResult } from '@pinvi/schemas';
-import { resolveMarkerStyle } from '@pinvi/domain';
+import { isUnclusteredCategory, resolveMarkerStyle } from '@pinvi/domain';
 
 /**
  * 탐색 지도(`/map`) 마커 point. 장소 마커는 여행 지도와 같은 원형 마커(`CirclePlaceMarker`)로 그린다.
@@ -34,6 +34,8 @@ export type ExploreMapPoint = ClusterPoint & {
   source?: 'layer' | 'search';
   featureId?: string;
   count?: number;
+  /** 휴게소만 모인 서버 묶음. */
+  restArea?: boolean;
 };
 
 export const CLUSTER_COLOR = '#37404a';
@@ -54,8 +56,14 @@ export function sumServerClusterLeaves(leaves: readonly { properties?: unknown }
   return sumClusterCounts(counts, (count) => count) ?? 0;
 }
 
-/** in-bounds 응답 → 지도 point. point geometry(평면 lon/lat)가 없는 feature는 마커에서 뺀다. */
-export function toExplorePoints(data: FeaturesInBoundsResponse): ExploreMapPoint[] {
+/**
+ * in-bounds 응답 → 지도 point. point geometry(평면 lon/lat)가 없는 feature는 마커에서 뺀다. 묶음 응답에는 종류가 없어
+ * 휴게소만 조회했는지(`restAreaClusters`)는 요청한 쪽이 알려 준다.
+ */
+export function toExplorePoints(
+  data: FeaturesInBoundsResponse,
+  restAreaClusters = false,
+): ExploreMapPoint[] {
   const features: ExploreMapPoint[] = data.items.flatMap((f) => {
     if (!f.coord) return [];
     const style = resolveMarkerStyle({
@@ -95,12 +103,13 @@ export function toExplorePoints(data: FeaturesInBoundsResponse): ExploreMapPoint
     lon: c.coord.lon,
     lat: c.coord.lat,
     count: c.feature_count,
+    ...(restAreaClusters ? { restArea: true } : {}),
   }));
   return [...features, ...clusters];
 }
 
 /**
- * 탐색 지도 point → 장소 point(`features`, 장소 `ClusterLayer`)와 서버 묶음(`clusters`, `ServerClusterBubbleLayer`).
+ * 탐색 지도 point → 장소 point(`features`)와 서버 묶음(`clusters`, `ServerClusterBubbleLayer`).
  *
  * 둘을 한 `ClusterLayer`에 섞지 않는다. 섞으면 라이브러리 기본 거품이 장소와 서버 묶음을 "점 개수"로 세어 장소 수가 아닌
  * 숫자를 달고, 누르면 라이브러리가 직접 확대해 공용 확대(`clusterFlyZoom`·따라가기 해제)를 건너뛴다(#857 후속). 서버 묶음끼리의
@@ -114,6 +123,17 @@ export function splitServerClusters(points: readonly ExploreMapPoint[]): {
   const clusters: ExploreMapPoint[] = [];
   for (const point of points) (point.kind === 'cluster' ? clusters : features).push(point);
   return { features, clusters };
+}
+
+/** 장소 point → 묶어도 되는 것(`ClusterLayer`)과 하나씩 그릴 역·공항. 두 지도가 같이 쓴다. */
+export function splitUnclustered<T extends { category?: string | null }>(
+  points: readonly T[],
+): { clustered: T[]; single: T[] } {
+  const clustered: T[] = [];
+  const single: T[] = [];
+  for (const point of points)
+    (isUnclusteredCategory(point.category) ? single : clustered).push(point);
+  return { clustered, single };
 }
 
 /** 검색 결과(feature)로 고른 장소 → 선택 point. feature가 아니거나 좌표가 없으면 null. */

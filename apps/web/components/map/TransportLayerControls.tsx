@@ -1,12 +1,13 @@
 'use client';
 
 import { useId, useState } from 'react';
-import type { HighwayIncidentItem, TransportLayer, TransportLayerResult } from '@pinvi/schemas';
+import type { HighwayIncidentItem, TransportLayer } from '@pinvi/schemas';
 import {
   TRANSPORT_LAYER_META,
   TRANSPORT_STATUS_LOADING_TEXT,
   sortIncidentsByRecency,
   transportLayerStatusText,
+  type TransportLayerOutcome,
 } from '@pinvi/domain';
 import type { TransportDetailTarget, TransportLayersState } from '@/lib/useTransportLayers';
 
@@ -36,7 +37,7 @@ function layerLine(
   });
 }
 
-function incidentsOf(results: readonly TransportLayerResult[]): HighwayIncidentItem[] {
+function incidentsOf(results: readonly TransportLayerOutcome[]): HighwayIncidentItem[] {
   const result = results.find((r) => r.layer === 'highway_incident' && r.status === 'ok');
   if (!result) return [];
   return sortIncidentsByRecency(
@@ -95,6 +96,17 @@ export function TransportLayerStatus({
             'data-status': result?.status ?? (line === TRANSPORT_STATUS_LOADING_TEXT ? 'loading' : ''),
             'data-reason': result?.reason ?? '',
           };
+          const retry = result?.status === 'unavailable' && (
+            <button
+              type="button"
+              onClick={state.retry}
+              aria-label={`${meta.label} 다시 시도`}
+              data-testid={`transport-layer-retry-${meta.layer}`}
+              className="focus-ring -mt-1 min-h-11 shrink-0 rounded-sm px-2 font-semibold text-body hover:bg-surface-soft"
+            >
+              다시 시도
+            </button>
+          );
           if (collapseIncidents && meta.layer === 'highway_incident') {
             // 접기 버튼 높이(44px)를 켠 순간부터 차지한다 — 결과가 와서 버튼이 돼도 상시 높이가 그대로다.
             return (
@@ -119,7 +131,10 @@ export function TransportLayerStatus({
                     </span>
                   </button>
                 ) : (
-                  <span className="line-clamp-2">{text}</span>
+                  <>
+                    <span className="line-clamp-2 flex-1">{text}</span>
+                    {retry}
+                  </>
                 )}
               </li>
             );
@@ -127,12 +142,13 @@ export function TransportLayerStatus({
           return (
             <li
               key={meta.layer}
-              // 두 줄 높이 고정 — 결과 문구 길이로 줄 수가 바뀌면 상시 높이가 바뀌어 다시 맞춘다(#712).
-              // 한 줄로 자르면 모바일 폭에서 '오래된 정보'·'일부만 표시'가 잘린다.
-              className="line-clamp-2 min-h-[2lh] text-muted"
+              // "다시 시도" 버튼 높이로 고정 — 결과에 따라 상시 높이가 바뀌면 지도를 다시 맞춘다(#712).
+              // 두 줄까지 보인다. 한 줄로 자르면 모바일 폭에서 '오래된 정보'·'일부만 표시'가 잘린다.
+              className="flex min-h-11 items-start text-muted"
               {...attrs}
             >
-              {text}
+              <span className="line-clamp-2 flex-1">{text}</span>
+              {retry}
             </li>
           );
         })}

@@ -1,17 +1,19 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { transportApi } from '@pinvi/api-client';
-import type { TransportItem, TransportLayer, TransportLayerResult } from '@pinvi/schemas';
+import type { TransportItem, TransportLayer } from '@pinvi/schemas';
 import {
   TRANSPORT_LAYER_META,
   TRANSPORT_NEAR_MAX_POINTS,
   dedupeTransportNearPoints,
   parseTransportMarkerId,
   resolveMarkerStyle,
+  transportFailureReason,
   transportItemTitle,
   transportMarkerId,
   transportNearPointsKey,
   withUnavailableTransportLayers,
+  type TransportLayerOutcome,
 } from '@pinvi/domain';
 import { apiClient } from './api';
 
@@ -31,7 +33,7 @@ export type TripTransportMarker = {
 };
 
 type NearFetched = {
-  results: TransportLayerResult[];
+  results: TransportLayerOutcome[];
   radiusM: Partial<Record<TransportLayer, number>> | null;
   receivedAt: number;
 };
@@ -118,13 +120,24 @@ export function useTripTransport({
     // 요청 자체가 실패했다(응답 해석 실패 포함) — 요청한 레이어를 "불러올 수 없음"으로 보인다.
     if (nearQuery.isError) {
       return {
-        results: withUnavailableTransportLayers([], layers),
+        results: withUnavailableTransportLayers(
+          [],
+          layers,
+          transportFailureReason(nearQuery.error),
+        ),
         radiusM: null,
         receivedAt: nearQuery.errorUpdatedAt,
       };
     }
     return nearQuery.data ?? null;
-  }, [nearQuery.isError, nearQuery.errorUpdatedAt, nearQuery.data, layers, nearPoints.length]);
+  }, [
+    nearQuery.isError,
+    nearQuery.error,
+    nearQuery.errorUpdatedAt,
+    nearQuery.data,
+    layers,
+    nearPoints.length,
+  ]);
 
   // 꺼 둔 레이어의 지난 결과는 감춘다(토글 직후 응답 전 깜빡임 방지).
   const results = useMemo(

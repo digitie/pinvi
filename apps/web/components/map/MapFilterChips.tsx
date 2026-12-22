@@ -10,7 +10,6 @@ import {
   EXPLORE_KIND_FILTERS,
   TRANSPORT_CHIP_COLOR,
   isCategoryGroupIncluded,
-  isExploreFilterEmpty,
   markerTextClass,
   type ExploreCategoryGroup,
   type ExploreFilterState,
@@ -116,13 +115,15 @@ function edgeMask(start: boolean, end: boolean): CSSProperties | undefined {
 export interface MapFilterChipsProps {
   onMobilitySearch?: () => void;
   shelters?: import('@/lib/mobility').Shelters;
-  /** 고른 kind·분류. 추천·교통까지 모두 비어 있으면 '전체' 칩이 눌린다. */
+  /** 고른 kind·분류·추천, 또는 '전체'(`all`). */
   filters: ExploreFilterState;
   onToggleKind: (kind: ExploreKindFilter) => void;
   /** 분류 칩. 장소가 켜져 있으면 상태를 바꾸지 않고 부모가 안내를 낸다(죽은 탭). */
   onToggleGroup: (group: ExploreCategoryGroup) => void;
-  /** '전체' 칩 — 종류·분류·추천·교통 선택을 모두 푼다. */
-  onClear: () => void;
+  /** '전체'를 켬 — 종류·분류·추천 선택을 푼다. */
+  onSelectAll: () => void;
+  /** 장소 선택을 모두 품 — 눌린 '전체'를 다시 누르거나, 졸음쉼터·교통만 볼 때. */
+  onSelectNone: () => void;
   savedRecommendations?: readonly Recommendation[];
   onRecommendations?: (ids: readonly Recommendation[]) => void;
   /** 교통 레이어(주유소·교통 돌발). 기능이 꺼져 있으면(`visible=false`) 그 칩을 그리지 않는다. */
@@ -144,10 +145,11 @@ export interface MapFilterChipsProps {
  * 순서: [전체][장소] ⎸ [관광지][음식점][카페][숙박][역][공항][휴게소] ⎸ [축제·행사][공지] ⎸ [주유소][교통 돌발] — 13개.
  * 고른 칩 중 하나라도 맞으면 보인다(OR, `docs/architecture/explore-map-category-chips.md`).
  *
- * - '전체' 칩: kind도 분류도 고르지 않은 상태(= 전체)를 눈과 낭독기에 드러낸다(aria-pressed). 누르면 둘 다 푼다.
+ * - '전체' 칩: 처음 눌려 있다. 다른 칩을 켜면 풀리고, 누르면 나머지 선택을 모두 푼다. 눌린 채 다시 누르거나 마지막 칩을 끄면
+ *   아무것도 고르지 않은 상태가 되어 장소를 그리지 않는다.
  * - kind 칩: 고른 kind를 보인다. in-bounds `kinds`를 바꾼다 — 묶음(서버 클러스터)까지 같은 술어로 다시 센다.
  * - 분류 칩(장소 세부 분류, 중첩 `role="group"`): 장소 중 그 분류를 보인다. 장소가 켜져 있으면 "장소에 포함" 상태다.
- * - 레이어 칩: 기존 교통 레이어 토글(`TransportLayersState.toggle`)을 그대로 부른다.
+ * - 레이어 칩: 교통 레이어 토글(`TransportLayersState.toggle`)을 부른다. '전체'에서 켜면 교통만 보인다.
  *
  * 칩 상태는 URL에 싣지 않는다(의도) — 탐색 지도는 화면 범위도 URL에 없고, 새로 열면 늘 '전체'에서 시작한다.
  *
@@ -159,7 +161,8 @@ export function MapFilterChips({
   filters,
   onToggleKind: toggleKind,
   onToggleGroup: toggleGroup,
-  onClear,
+  onSelectAll,
+  onSelectNone,
   savedRecommendations,
   onRecommendations,
   transport,
@@ -213,15 +216,15 @@ export function MapFilterChips({
                 icon={LayoutGrid}
                 color={undefined}
                 label="전체"
-                pressed={
-                  !shelters?.active &&
-                  isExploreFilterEmpty(filters) &&
-                  !(showTransport && transport.enabled.size)
-                }
+                pressed={filters.all === true}
                 onToggle={() => {
+                  if (filters.all) {
+                    onSelectNone();
+                    return;
+                  }
                   if (shelters?.active) shelters.toggle();
                   if (showTransport) transport.enabled.forEach((layer) => transport.toggle(layer));
-                  onClear();
+                  onSelectAll();
                 }}
                 testId="map-kind-chip-all"
               />
@@ -272,7 +275,7 @@ export function MapFilterChips({
                 label="졸음쉼터"
                 pressed={shelters.active}
                 onToggle={() => {
-                  if (!shelters.active) onClear();
+                  if (!shelters.active) onSelectNone();
                   shelters.toggle();
                 }}
                 testId="shelter-layer"
@@ -294,7 +297,10 @@ export function MapFilterChips({
                 color={TRANSPORT_CHIP_COLOR[meta.layer]}
                 label={meta.label}
                 pressed={transport.enabled.has(meta.layer)}
-                onToggle={() => transport.toggle(meta.layer)}
+                onToggle={() => {
+                  if (filters.all) onSelectNone();
+                  transport.toggle(meta.layer);
+                }}
                 testId={`transport-layer-toggle-${meta.layer}`}
               />
             ))}
@@ -347,6 +353,28 @@ export function MapChipStatusLine({
           data-seq={status.seq}
         >
           {status.text}
+        </p>
+      )}
+    </div>
+  );
+}
+
+/** 고른 역·공항이 지금 확대에서 보이지 않을 때의 안내(`exploreZoomInText`). 영역은 늘 두어 바뀐 문구가 낭독된다. */
+export function MapZoomInNotice({
+  text,
+  className = '',
+}: {
+  text: string | null;
+  className?: string;
+}) {
+  return (
+    <div role="status" className="flex flex-col" data-testid="map-zoom-in-notice">
+      {text && (
+        <p
+          data-map-overlay=""
+          className={`pointer-events-auto mt-2 self-start rounded-sm bg-surface-soft px-2 py-1 text-xs text-body shadow-card ${className}`}
+        >
+          {text}
         </p>
       )}
     </div>
@@ -419,7 +447,6 @@ function RecommendationPicker({
   onRecommendations,
   shelters,
 }: {
-  /** 고른 kind·분류. 추천·교통까지 모두 비어 있으면 '전체' 칩이 눌린다. */
   filters: ExploreFilterState;
   savedRecommendations: MapFilterChipsProps['savedRecommendations'];
   onRecommendations: NonNullable<MapFilterChipsProps['onRecommendations']>;

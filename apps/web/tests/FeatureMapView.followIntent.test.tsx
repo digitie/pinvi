@@ -60,7 +60,8 @@ vi.mock('@/components/map/vworldPrimitives', () => ({
         properties: { cluster: true, cluster_id: 9, point_count: points.length },
         geometry: { type: 'Point', coordinates: [127.05, 37.3] },
       };
-      return <>{renderCluster(placeCluster, points.length, { getClusterExpansionZoom: () => 13 })}</>;
+      const index = { getClusterExpansionZoom: () => 13, getLeaves: () => [] };
+      return <>{renderCluster(placeCluster, points.length, index)}</>;
     }
     if (radius === 44 && h.mergeServer && renderCluster && points.length > 1) {
       const index = {

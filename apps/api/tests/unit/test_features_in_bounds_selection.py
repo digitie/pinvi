@@ -146,6 +146,57 @@ async def test_no_overfetch_no_post_filter_and_truncated_is_maps() -> None:
     assert truncated.calls[0]["max_items"] == 1
 
 
+class _SplitClient(_FakeClient):
+    """묶음 요청과 항목 요청에 다르게 답한다."""
+
+    async def features_in_bounds(self, **kwargs: Any) -> dict[str, Any]:
+        self.calls.append(kwargs)
+        if kwargs["zoom"] < 14:
+            cluster = {"cluster_key": "11", "feature_count": 7, "lon": 129.1, "lat": 35.1}
+            return {"items": [], "clusters": [cluster], "cluster_unit": "sido"}
+        airport = {"feature_id": "a1", "kind": "place", "name": "공항", "category": "06050000"}
+        return {"items": [airport], "clusters": [], "truncated": False}
+
+
+async def test_low_zoom_counts_leave_out_stations_and_airports() -> None:
+    """낮은 확대의 전체: 역은 아예 빠지고, 공항은 묶음에서 빠져 하나씩 온다."""
+    client = _SplitClient()
+    result = await _call(
+        client,
+        zoom=10,
+        exclude_category_groups=["06030300", "06030200"],
+        unclustered_category_groups=["06050000"],
+    )
+    clustered, single = client.calls
+    assert clustered["zoom"] == 10
+    assert {"place:06030300", "place:06030200", "place:06050000"} <= set(clustered["exclude"])
+    assert single["zoom"] == 14
+    assert single["match"] == ["place:06050000"]
+    assert [item.feature_id for item in result.data.items] == ["a1"]
+    assert [cluster.feature_count for cluster in result.data.clusters] == [7]
+
+
+async def test_unclustered_only_selection_skips_the_cluster_request() -> None:
+    client = _SplitClient()
+    result = await _call(
+        client,
+        zoom=10,
+        category_groups=["06050000"],
+        unclustered_category_groups=["06050000"],
+    )
+    assert [call["match"] for call in client.calls] == [["place:06050000"]]
+    assert result.data.clusters == []
+
+
+async def test_item_responses_are_not_split() -> None:
+    """줌 12부터는 서버가 묶지 않으므로 한 번만 조회한다."""
+    for zoom in (12, 15):
+        client = _FakeClient()
+        await _call(client, zoom=zoom, unclustered_category_groups=["06050000"])
+        assert len(client.calls) == 1
+        assert "place:06050000" not in client.calls[0]["exclude"]
+
+
 async def test_items_over_max_items_are_trimmed_with_a_warning(
     caplog: pytest.LogCaptureFixture,
 ) -> None:

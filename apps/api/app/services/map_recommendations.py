@@ -55,23 +55,28 @@ def official_collections(items: object) -> dict[str, list[str]]:
     return result
 
 
+def _in_place_category(category: str, selector: str) -> bool:
+    if not selector.startswith("place:"):
+        return False
+    code = selector[6:]
+    try:
+        code = category_subtree_prefix(code)
+    except ValueError:
+        # Map이 먼저 배포한 신규 분류는 기존 두 자리 단위 규칙으로 호환한다.
+        while code.endswith("00"):
+            code = code[:-2]
+    return bool(code) and category.startswith(code)
+
+
 def _matches(category: str, selection: FeatureSelection) -> bool:
     if is_fuel_station_category(category):
         return False
-    for selector in selection.match:
-        if selector == "place":
-            return True
-        if selector.startswith("place:"):
-            code = selector[6:]
-            try:
-                code = category_subtree_prefix(code)
-            except ValueError:
-                # Map이 먼저 배포한 신규 분류는 기존 두 자리 단위 규칙으로 호환한다.
-                while code.endswith("00"):
-                    code = code[:-2]
-            if code and category.startswith(code):
-                return True
-    return False
+    if any(_in_place_category(category, selector) for selector in selection.exclude):
+        return False
+    return any(
+        selector == "place" or _in_place_category(category, selector)
+        for selector in selection.match
+    )
 
 
 async def official_places(

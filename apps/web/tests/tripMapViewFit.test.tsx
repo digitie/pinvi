@@ -66,6 +66,7 @@ vi.mock('@/components/map/MapFilterChips', () => ({
   MapFilterChips: () => null,
   MapChipStatusLine: () => null,
   MapLimitNotice: () => null,
+  MapZoomInNotice: () => null,
 }));
 vi.mock('@/components/map/TransportMarkers', () => ({
   TransportMarkers: () => null,

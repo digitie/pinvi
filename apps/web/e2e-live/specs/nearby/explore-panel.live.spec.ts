@@ -22,7 +22,7 @@ import {
   STATUS_RE,
   TRUNCATED_TEXT,
   TransportRecorder,
-  UNAVAILABLE_TEXT,
+  UNAVAILABLE_RE,
   ZOOM_IN_TEXT,
   boxesOverlap,
   chip,
@@ -125,7 +125,7 @@ test.describe('NEAR explore map panel', () => {
       await expect(line).toContainText(/[1-9]d*곳/);
       expect(fuel.items.length, 'central Seoul has fuel stations at zoom 12').toBeGreaterThan(0);
     } else {
-      await expect(line).toContainText(UNAVAILABLE_TEXT);
+      await expect(line).toContainText(UNAVAILABLE_RE);
     }
     await shot(page, 'NEAR-003', 'fuel-at-zoom-12');
   });
@@ -218,7 +218,7 @@ test.describe('NEAR explore map panel', () => {
     const fuel = (await markersBody(res)).layers.find((l) => l.layer === 'fuel_station')!;
     const line = stateLine(page, 'fuel_station');
     if (fuel.status !== 'ok') {
-      await expect(line).toContainText(UNAVAILABLE_TEXT);
+      await expect(line).toContainText(UNAVAILABLE_RE);
       return;
     }
     await expect(line).not.toContainText(LOADING_TEXT);
@@ -268,8 +268,8 @@ test.describe('NEAR explore map panel', () => {
     test.info().annotations.push({ type: 'status', description: JSON.stringify(data.layers) });
     for (const l of down) {
       await setLayer(page, l.layer as (typeof LAYERS)[number], true);
-      const line = stateLine(page, l.layer as (typeof LAYERS)[number]);
-      await expect(line).toContainText(UNAVAILABLE_TEXT);
+      // 처음 읽은 상태보다 실제 조회 결과가 먼저다 — 조회가 되면 곳 수, 안 되면 이유를 보인다.
+      await expectLayerLineShape(page, l.layer as (typeof LAYERS)[number]);
     }
     // No error banner and no crash either way.
     await expect(page.getByTestId('feature-map-error')).toHaveCount(0);
