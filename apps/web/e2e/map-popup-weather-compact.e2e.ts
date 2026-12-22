@@ -499,6 +499,86 @@ test.describe('컴팩트 팝업·날씨 — 일정', () => {
       expect(outside.overflowing).toEqual([]);
     });
   }
+
+  for (const viewport of [
+    { width: 390, height: 844 },
+    { width: 1024, height: 768 },
+  ]) {
+    test(`글자를 200%로 키워도 상세의 이름과 노선, 날씨가 가려지지 않는다 (${viewport.width})`, async ({
+      page,
+    }) => {
+      await page.setViewportSize(viewport);
+      await mockRoutes(page);
+      const name = '동대문역사문화공원역';
+      const key = '서울교통공사|2호선|205|동대문역사문화공원';
+      await json(page, /.*\/features\/[^/]+\/detail-card(\?.*)?$/, (url) => ({
+        ...detailCard(featureIdOf(url)),
+        name,
+        category_label: '지하철역',
+        transport_ref: {
+          kind: 'rail_station',
+          anchor_identity_key: key,
+          lines: [
+            {
+              identity_key: key,
+              source: 'kric_public_file',
+              operator_name: '서울교통공사',
+              line_name: '2호선',
+              timetable_supported: false,
+            },
+          ],
+        },
+      }));
+      await page.goto(`/trips/${tripId}`);
+      await page
+        .getByRole('button', { name: /벨라스테이춘천/ })
+        .first()
+        .click();
+      const panel = page.getByTestId('place-info-panel');
+      const title = panel.getByTestId('place-info-title');
+      const parts = [
+        title,
+        panel.getByTestId('station-line-mark'),
+        panel.getByTestId('weather-badge'),
+        panel.getByTestId('place-info-close'),
+      ];
+      for (const part of parts) await expect(part).toBeVisible();
+      await page.addStyleTag({ content: 'html { font-size: 200% !important; }' });
+      const frame = (await panel.boundingBox())!;
+      const boxes = [];
+      for (const part of parts) {
+        const hidden = await part.evaluate((el) => el.scrollWidth - el.clientWidth);
+        expect(hidden).toBeLessThanOrEqual(1);
+        const box = (await part.boundingBox())!;
+        expect(box.x).toBeGreaterThanOrEqual(frame.x);
+        expect(box.x + box.width).toBeLessThanOrEqual(frame.x + frame.width);
+        boxes.push(box);
+      }
+      for (const [i, a] of boxes.entries())
+        for (const b of boxes.slice(i + 1)) {
+          const apart =
+            a.x + a.width <= b.x + 1 ||
+            b.x + b.width <= a.x + 1 ||
+            a.y + a.height <= b.y + 1 ||
+            b.y + b.height <= a.y + 1;
+          expect(apart).toBe(true);
+        }
+    });
+  }
+
+  test('휴대전화에서 글자를 200%로 키워도 위쪽 여행 제목을 읽을 수 있다', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await mockRoutes(page);
+    await page.goto(`/trips/${tripId}`);
+    const title = page.getByTestId('trip-top-panel').getByRole('heading', { level: 1 });
+    await expect(title).toHaveText('춘천 1박 2일');
+    await page.addStyleTag({ content: 'html { font-size: 200% !important; }' });
+    // 다섯 글자 너비보다 넓다.
+    const room = await title.evaluate(
+      (el) => el.clientWidth / parseFloat(getComputedStyle(el).fontSize),
+    );
+    expect(room).toBeGreaterThanOrEqual(5);
+  });
 });
 
 test.describe('컴팩트 팝업·날씨 — 지도 팝업', () => {

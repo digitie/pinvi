@@ -2019,19 +2019,20 @@ function TripDetailView2Part0({ viewModel }: { viewModel: TripDetailView2Model }
       data-map-popup-header=""
       data-testid="trip-top-panel"
     >
-      <div className="pointer-events-auto flex h-12 items-center gap-1.5 rounded-sm border border-hairline bg-canvas/95 p-1.5 shadow-card backdrop-blur">
+      {/* 버튼과 여백은 px로 두어, 글자를 키워도 제목이 버튼에 밀려 사라지지 않는다. */}
+      <div className="@container pointer-events-auto flex h-12 items-center gap-[6px] rounded-sm border border-hairline bg-canvas/95 p-[6px] shadow-card backdrop-blur">
         <Link
           href="/trips"
-          className="inline-flex size-11 shrink-0 items-center justify-center rounded-sm text-muted hover:bg-surface-soft hover:text-ink"
+          className="inline-flex size-[44px] shrink-0 items-center justify-center rounded-sm text-muted hover:bg-surface-soft hover:text-ink"
           aria-label="여행 목록"
           title="여행 목록"
         >
           <ArrowLeft className="h-4 w-4" aria-hidden="true" />
         </Link>
-        <div className="min-w-0 flex-1 px-1">
+        <div className="min-w-0 flex-1 px-[4px]">
           <div className="flex min-w-0 items-center gap-1.5 overflow-hidden">
             <h1 className="truncate text-sm font-bold text-ink">{trip.title}</h1>
-            <span className="hidden shrink-0 rounded-sm bg-surface-soft px-1.5 py-0.5 text-xs font-semibold text-muted min-[390px]:inline">
+            <span className="hidden shrink-0 rounded-sm bg-surface-soft px-1.5 py-0.5 text-xs font-semibold text-muted @min-[22.5rem]:inline">
               {STATUS_LABEL[trip.status]}
             </span>
           </div>
@@ -2050,7 +2051,7 @@ function TripDetailView2Part0({ viewModel }: { viewModel: TripDetailView2Model }
           aria-expanded={mobilePanelOpen}
           aria-label={mobilePanelOpen ? '패널 닫기' : '패널 열기'}
           title={mobilePanelOpen ? '패널 닫기' : '패널 열기'}
-          className="inline-flex size-11 shrink-0 items-center justify-center rounded-sm text-ink hover:bg-surface-soft"
+          className="inline-flex size-[44px] shrink-0 items-center justify-center rounded-sm text-ink hover:bg-surface-soft"
         >
           {mobilePanelOpen ? (
             <PanelLeftClose className="h-4 w-4" aria-hidden="true" />

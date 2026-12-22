@@ -73,7 +73,7 @@ export function TripExportButton({
         title="여행 내보내기"
         leadingIcon={compact ? undefined : <Download className="h-4 w-4" aria-hidden="true" />}
         data-testid="trip-export-open"
-        className={compact ? 'min-h-11 w-11 shrink-0 px-0' : undefined}
+        className={compact ? 'min-h-[44px] w-[44px] shrink-0 px-0' : undefined}
         onClick={() => {
           setModel(buildTripExport(view));
           setError(null);

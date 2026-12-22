@@ -71,7 +71,10 @@ function WeatherStep({ steps, onClose }: { steps: DetailSteps; onClose: () => vo
   return null;
 }
 
-/** 이름, 날씨, 닫기 줄. `children`은 그 아래의 안내(특보·휴장 등)다. */
+/**
+ * 이름, 날씨, 닫기 줄. `children`은 그 아래의 안내(특보·휴장 등)다. 글자를 키워 한 줄에 다 못 넣으면(머리글이 글자 크기의
+ * 15배보다 좁으면) 이름을 자르지 않고 줄을 바꾸며, 노선 이름표와 날씨 버튼은 아래 줄로 내려간다.
+ */
 export function DetailPanelHeader({
   steps,
   title,
@@ -96,29 +99,31 @@ export function DetailPanelHeader({
       <DetailSheetHandle className="relative -mb-1 h-5 min-h-0 shrink-0 after:absolute after:top-0 after:left-1/2 after:h-11 after:w-24 after:-translate-x-1/2">
         <span aria-hidden="true" className="h-1 w-9 rounded-full bg-border-strong" />
       </DetailSheetHandle>
-      <DetailSheetHeader className="block px-4 pt-0 pb-3 in-data-[docked=true]:pt-4">
+      <DetailSheetHeader className="@container block px-4 pt-0 pb-3 in-data-[docked=true]:pt-4">
         <div className="flex items-start gap-2">
-          <div className="min-w-0 flex-1">
-            <div className="flex min-w-0 items-center gap-2">
-              <DetailSheetTitle
-                className="flex-initial text-lg font-bold text-ink"
-                data-testid={`${testId}-title`}
-              >
-                {title}
-              </DetailSheetTitle>
-              {titleMark}
+          <div className="flex min-w-0 flex-1 items-start gap-2 @max-[15rem]:flex-wrap">
+            <div className="min-w-0 flex-1 @max-[15rem]:basis-full">
+              <div className="flex min-w-0 items-center gap-2 @max-[15rem]:flex-wrap">
+                <DetailSheetTitle
+                  className="flex-initial text-lg font-bold text-ink @max-[15rem]:whitespace-normal"
+                  data-testid={`${testId}-title`}
+                >
+                  {title}
+                </DetailSheetTitle>
+                {titleMark}
+              </div>
+              {subtitle ? (
+                <p
+                  id={steps.subtitleId}
+                  className="truncate text-sm text-muted @max-[15rem]:whitespace-normal"
+                  data-testid={`${testId}-subtitle`}
+                >
+                  {subtitle}
+                </p>
+              ) : null}
             </div>
-            {subtitle ? (
-              <p
-                id={steps.subtitleId}
-                className="truncate text-sm text-muted"
-                data-testid={`${testId}-subtitle`}
-              >
-                {subtitle}
-              </p>
-            ) : null}
+            {action}
           </div>
-          {action}
           <DetailSheetClose
             onClick={steps.onCloseClick}
             className="focus-ring -mr-2 rounded-sm text-ink hover:bg-surface-soft"
