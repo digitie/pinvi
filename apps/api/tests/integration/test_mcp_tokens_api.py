@@ -10,6 +10,7 @@ import pytest
 from sqlalchemy import select
 
 from app.clients.kor_travel_map import KorTravelMapClient
+from app.core.config import settings
 from app.main import app
 from app.models.audit import AdminAuditLog
 from app.models.mcp_token import McpToken
@@ -252,3 +253,32 @@ async def test_mcp_read_only_tool_scenario(
     assert revoked.status_code == 204
     denied = await client.post("/mcp/tools/list_trips", headers=auth, json={"arguments": {}})
     assert denied.status_code == 401
+
+
+async def test_mcp_token_is_not_an_access_token(
+    client: Any,
+    verified_user: tuple[str, str],
+    auth_cookies: Any,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """접속 토큰과 MCP 토큰은 서명과 별개로 종류로도 구분한다."""
+    monkeypatch.setattr(settings, "pinvi_mcp_jwt_secret", settings.pinvi_jwt_secret_key)
+    user_id, _ = verified_user
+    cookies = auth_cookies(user_id)
+    issued = await client.post("/users/me/mcp-tokens", json={"name": "종류 확인"}, cookies=cookies)
+    assert issued.status_code == 201, issued.text
+    raw = issued.json()["data"]["token"]
+    client.cookies.clear()
+
+    as_mcp = await client.get("/mcp/sse", headers={"Authorization": f"Bearer {raw}"})
+    assert as_mcp.status_code == 200, as_mcp.text
+
+    token = raw.removeprefix("mcp_")
+    for sent in (
+        {"cookies": {"pinvi_access": token}},
+        {"headers": {"Authorization": f"Bearer {token}"}},
+    ):
+        response = await client.get("/auth/me", **sent)
+        assert response.status_code == 401, response.text
+        assert response.json()["error"]["code"] == "TOKEN_INVALID"
+        client.cookies.clear()

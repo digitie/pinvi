@@ -96,6 +96,24 @@ def test_clock_difference_does_not_reject_new_token() -> None:
     assert decode_access_token(_token(claims, settings.pinvi_jwt_secret_key)) == claims
 
 
+async def test_clock_difference_does_not_reject_new_mcp_token() -> None:
+    raw = "mcp_" + _token(_mcp(iat=int(time.time()) + 30), settings.pinvi_mcp_jwt_secret)
+    assert (await _authenticate(raw)).token_id == TOKEN
+
+
+@pytest.mark.parametrize("kind", [None, "mcp", "refresh"])
+def test_access_token_requires_access_type(kind: str | None) -> None:
+    with pytest.raises(InvalidTokenError):
+        decode_access_token(_token(_access(typ=kind), settings.pinvi_jwt_secret_key))
+
+
+@pytest.mark.parametrize("kind", [None, "access"])
+async def test_mcp_token_requires_mcp_type(kind: str | None) -> None:
+    """식별자와 scope를 모두 갖춰도 종류가 다르면 받지 않는다."""
+    with pytest.raises(McpTokenError, match="typ"):
+        await _authenticate("mcp_" + _token(_mcp(typ=kind), settings.pinvi_mcp_jwt_secret))
+
+
 def _rejected(claims: dict[str, Any], secret: str) -> dict[str, str]:
     valid = _token(claims, secret)
     header, _, signature = valid.split(".")

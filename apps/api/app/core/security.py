@@ -58,8 +58,9 @@ def create_access_token(
 
 
 def decode_access_token(token: str) -> dict[str, Any]:
+    """접속 토큰의 서명·만료·종류(`typ`)를 확인한다. 접속 토큰을 읽는 곳은 모두 이 함수를 쓴다."""
     try:
-        return jwt.decode(
+        payload = jwt.decode(
             token,
             settings.pinvi_jwt_secret_key,
             algorithms=[_ALGORITHM],
@@ -67,6 +68,9 @@ def decode_access_token(token: str) -> dict[str, Any]:
         )
     except jwt.InvalidTokenError as exc:
         raise InvalidTokenError(str(exc)) from exc
+    if payload.get("typ") != "access":
+        raise InvalidTokenError("토큰 typ 클레임이 잘못되었습니다.")
+    return payload
 
 
 class InvalidTokenError(Exception):
