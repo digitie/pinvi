@@ -85,6 +85,12 @@ def test_new_tokens_keep_wire_format() -> None:
         assert type(claims["exp"]) is int and type(claims["iat"]) is int
 
 
+def test_issuer_claim_is_carried_without_check() -> None:
+    """접속 토큰은 발급자를 쓰지 않는다. 있으면 그대로 돌려주고 거절하지 않는다."""
+    claims = _access(iss="any-issuer")
+    assert decode_access_token(_token(claims, settings.pinvi_jwt_secret_key)) == claims
+
+
 def test_clock_difference_does_not_reject_new_token() -> None:
     claims = _access(iat=int(time.time()) + 30)
     assert decode_access_token(_token(claims, settings.pinvi_jwt_secret_key)) == claims
@@ -104,6 +110,8 @@ def _rejected(claims: dict[str, Any], secret: str) -> dict[str, str]:
         "no-signature": f"{header}.{valid.split('.')[1]}.",
         "malformed": "not-a-token",
         "non-string-subject": _token({**claims, "sub": 7}, secret),
+        "not-yet-valid": _token({**claims, "nbf": int(time.time()) + 600}, secret),
+        "other-audience": _token({**claims, "aud": "other-service"}, secret),
     }
 
 
