@@ -1,25 +1,89 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 
-/** 저장하지 않은 내용이 있으면 닫기 전에 묻는다. `confirm`을 화면에 그리고 닫기 대신 `requestClose`를 부른다. */
+type AskFirst = (proceed: () => void) => void;
+
+/** 저장하지 않은 내용이 있는 입력. 나중에 연 것이 뒤에 있다. */
+const unsavedInputs: AskFirst[] = [];
+
+/** 쓰던 내용이 사라지는 동작을 감싼다. 저장하지 않은 내용이 있으면 버릴지 묻고, 버릴 때만 `proceed`를 실행한다. */
+export function leaveUnsaved(proceed: () => void) {
+  const ask = unsavedInputs.at(-1);
+  if (ask) ask(proceed);
+  else proceed();
+}
+
+function forget(entry: AskFirst | null) {
+  const index = entry ? unsavedInputs.indexOf(entry) : -1;
+  if (index >= 0) unsavedInputs.splice(index, 1);
+}
+
+/** 지금 화면을 떠나는 보통 클릭이면 그 링크. 새 탭, 내려받기, 전화, 같은 화면 안의 이동은 아니다. */
+function leavingLink(event: MouseEvent): HTMLAnchorElement | null {
+  if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+    return null;
+  }
+  const link = event.target instanceof Element ? event.target.closest('a') : null;
+  if (!link?.href || !/^https?:$/.test(link.protocol) || link.hasAttribute('download')) return null;
+  if (link.target && link.target !== '_self') return null;
+  const here = window.location;
+  const samePage =
+    link.origin === here.origin && link.pathname === here.pathname && link.search === here.search;
+  return samePage ? null : link;
+}
+
+/**
+ * 저장하지 않은 내용이 있으면 닫거나 떠나기 전에 묻는다. `confirm`을 화면에 그리고 닫기 대신 `requestClose`를 부른다.
+ * 링크로 다른 화면에 갈 때와 새로 고치거나 탭을 닫을 때도 묻는다.
+ */
 export function useDiscardGuard(unsaved: boolean, close: () => void) {
-  const [asking, setAsking] = useState(false);
+  const [proceed, setProceed] = useState<(() => void) | null>(null);
+  const registered = useRef<AskFirst | null>(null);
+
+  useEffect(() => {
+    if (!unsaved) return;
+    const entry: AskFirst = (next) => setProceed(() => next);
+    unsavedInputs.push(entry);
+    registered.current = entry;
+    const onBeforeUnload = (event: BeforeUnloadEvent) => {
+      if (unsavedInputs.at(-1) === entry) event.preventDefault();
+    };
+    // 화면의 링크보다 먼저 받아야 이동을 멈출 수 있다.
+    const onClick = (event: MouseEvent) => {
+      const link = unsavedInputs.at(-1) === entry ? leavingLink(event) : null;
+      if (!link) return;
+      event.preventDefault();
+      event.stopPropagation();
+      entry(() => link.click());
+    };
+    window.addEventListener('beforeunload', onBeforeUnload);
+    window.addEventListener('click', onClick, true);
+    return () => {
+      window.removeEventListener('beforeunload', onBeforeUnload);
+      window.removeEventListener('click', onClick, true);
+      forget(entry);
+    };
+  }, [unsaved]);
+
   return {
-    requestClose: () => (unsaved ? setAsking(true) : close()),
+    requestClose: () => (unsaved ? setProceed(() => () => {}) : close()),
     confirm: (
       <ConfirmDialog
-        open={asking}
+        open={proceed != null}
         title="저장하지 않은 내용이 있어요"
         description="닫으면 입력한 내용이 사라집니다."
         cancelLabel="계속 쓰기"
         confirmLabel="버리기"
         tone="danger"
-        onCancel={() => setAsking(false)}
+        onCancel={() => setProceed(null)}
         onConfirm={() => {
-          setAsking(false);
+          setProceed(null);
+          // 버리기로 했으므로 이어지는 이동을 다시 막지 않는다.
+          forget(registered.current);
           close();
+          proceed?.();
         }}
         testId="discard-confirm"
       />

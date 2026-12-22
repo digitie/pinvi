@@ -119,10 +119,10 @@ export function PoiEditor({
     url: poi.user_url ?? '',
   });
   const [form, setForm] = useState(initial);
-  const unsaved =
+  const changed =
     dayIndex !== currentDayIndex ||
     (Object.keys(initial) as (keyof PoiDetailForm)[]).some((key) => form[key] !== initial[key]);
-  const { requestClose, confirm } = useDiscardGuard(unsaved, onCancel);
+  const { requestClose, confirm } = useDiscardGuard(changed && !saving, onCancel);
   // 저장 중에는 닫지 않는다.
   useBackDismiss({ open: true, onDismiss: () => !saving && requestClose() });
 
@@ -300,8 +300,9 @@ export function PoiEditor({
       <div className="flex justify-end gap-2">
         <button
           type="button"
-          onClick={onCancel}
-          className="min-h-11 rounded-sm border border-hairline px-3 text-sm font-semibold text-ink hover:bg-surface-soft"
+          onClick={requestClose}
+          disabled={saving}
+          className="min-h-11 rounded-sm border border-hairline px-3 text-sm font-semibold text-ink hover:bg-surface-soft disabled:opacity-50"
         >
           취소
         </button>

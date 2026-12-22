@@ -378,11 +378,11 @@ function DaySettingsDialog({
       unsaved={!unchanged}
       initialFocusRef={inputRef}
       testId="trip-day-title-dialog"
-      footer={
+      footer={(requestClose) => (
         <>
           <Button
             variant="secondary"
-            onClick={onCancelBusy && busy ? onCancelBusy : onClose}
+            onClick={onCancelBusy && busy ? onCancelBusy : requestClose}
             disabled={busy && !onCancelBusy}
           >
             취소
@@ -391,7 +391,7 @@ function DaySettingsDialog({
             저장
           </Button>
         </>
-      }
+      )}
     >
       <form
         id={FORM_ID}

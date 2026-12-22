@@ -109,14 +109,14 @@ export function FeatureRequestDialog({
       unsaved={!done && [form.title, form.categories, form.note].some((text) => text.trim() !== '')}
       initialFocusRef={titleRef}
       testId="feature-request-dialog"
-      footer={
+      footer={(requestClose) =>
         done ? (
           <Button ref={closeRef} onClick={onClose}>
             닫기
           </Button>
         ) : (
           <>
-            <Button variant="secondary" onClick={onClose} disabled={submitting}>
+            <Button variant="secondary" onClick={requestClose} disabled={submitting}>
               취소
             </Button>
             <Button

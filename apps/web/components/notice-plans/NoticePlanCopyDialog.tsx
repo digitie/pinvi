@@ -110,28 +110,29 @@ function useNoticePlanCopyDialogModel({
     if (wasInFlight) onCopyUncertain?.();
   };
 
-  const footer = result ? (
-    <>
-      <Button ref={successCloseRef} variant="secondary" onClick={onClose}>
-        닫기
-      </Button>
-      <ButtonLink href={`/trips/${result.trip_id}`}>여행 열기</ButtonLink>
-    </>
-  ) : (
-    <>
-      <Button variant="secondary" onClick={onClose} disabled={copying}>
-        취소
-      </Button>
-      <Button
-        onClick={() => void copy()}
-        disabled={!canCopy(form)}
-        loading={copying}
-        data-testid="notice-copy-confirm"
-      >
-        복사
-      </Button>
-    </>
-  );
+  const footer = (requestClose: () => void) =>
+    result ? (
+      <>
+        <Button ref={successCloseRef} variant="secondary" onClick={onClose}>
+          닫기
+        </Button>
+        <ButtonLink href={`/trips/${result.trip_id}`}>여행 열기</ButtonLink>
+      </>
+    ) : (
+      <>
+        <Button variant="secondary" onClick={requestClose} disabled={copying}>
+          취소
+        </Button>
+        <Button
+          onClick={() => void copy()}
+          disabled={!canCopy(form)}
+          loading={copying}
+          data-testid="notice-copy-confirm"
+        >
+          복사
+        </Button>
+      </>
+    );
 
   return {
     renderBranch: 'render0' as const,

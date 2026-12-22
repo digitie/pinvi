@@ -59,8 +59,8 @@ export interface DialogProps {
   returnFocusRef?: RefObject<HTMLElement | null>;
   /** 저장하지 않은 내용이 있는지. 닫기 버튼·Escape·바깥 누르기·뒤로 가기에서 버릴지 먼저 묻는다. */
   unsaved?: boolean;
-  /** 하단 액션 행(버튼들). */
-  footer?: ReactNode;
+  /** 하단 액션 행(버튼들). 취소 버튼은 함수로 받은 닫기를 써야 쓰던 내용을 버릴지 묻는다. */
+  footer?: ReactNode | ((requestClose: () => void) => ReactNode);
   children?: ReactNode;
   /** e2e용 testid 접두어. `<testId>-backdrop|-title|-close`가 함께 붙는다. */
   testId?: string;
@@ -168,7 +168,7 @@ export function Dialog({
         <div className="min-h-0 min-w-0 flex-1 overflow-auto px-5 py-4">{children}</div>
         {footer != null ? (
           <div className="flex min-w-0 flex-wrap justify-end gap-2 border-t border-hairline px-5 py-4">
-            {footer}
+            {typeof footer === 'function' ? footer(requestClose) : footer}
           </div>
         ) : null}
         {confirm}

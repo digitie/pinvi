@@ -86,11 +86,11 @@ export function TripEditDialog({
       unsaved={unsaved}
       initialFocusRef={titleRef}
       testId="trip-edit-dialog"
-      footer={
+      footer={(requestClose) => (
         <>
           <Button
             variant="secondary"
-            onClick={onCancelBusy && saving ? onCancelBusy : onClose}
+            onClick={onCancelBusy && saving ? onCancelBusy : requestClose}
             disabled={saving && !onCancelBusy}
           >
             취소
@@ -104,7 +104,7 @@ export function TripEditDialog({
             저장
           </Button>
         </>
-      }
+      )}
     >
       <div className="space-y-2">
         <FormField

@@ -6,6 +6,7 @@ import { Copy, Loader2, Pencil, Trash2 } from 'lucide-react';
 import { ApiError, tripApi } from '@pinvi/api-client';
 import { OverflowMenu } from '@/components/trips/OverflowMenu';
 import { overflowMenuItemClass } from '@/components/trips/overflowMenuItemClass';
+import { leaveUnsaved } from '@/components/ui/useDiscardGuard';
 import { apiClient } from '@/lib/api';
 
 export interface TripActionsProps {
@@ -74,7 +75,7 @@ export function TripActions({ tripId, menuOnEdit }: TripActionsProps) {
             </button>
             <button
               type="button"
-              onClick={() => void copy()}
+              onClick={() => leaveUnsaved(() => void copy())}
               disabled={busy !== null}
               className={overflowMenuItemClass()}
             >
@@ -143,7 +144,7 @@ export function TripActions({ tripId, menuOnEdit }: TripActionsProps) {
       <div className="flex items-center gap-2">
         <button
           type="button"
-          onClick={() => void copy()}
+          onClick={() => leaveUnsaved(() => void copy())}
           disabled={busy !== null}
           className="inline-flex min-h-11 items-center gap-1 rounded-sm border border-hairline bg-canvas px-2.5 text-sm font-semibold text-ink hover:bg-surface-soft disabled:opacity-50"
         >

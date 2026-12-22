@@ -115,9 +115,9 @@ export function TripManualPoiDialog({
       unsaved={title.trim() !== '' && title !== addressLabel}
       initialFocusRef={titleRef}
       testId="manual-poi-dialog"
-      footer={
+      footer={(requestClose) => (
         <>
-          <Button variant="secondary" onClick={onClose} disabled={saving}>
+          <Button variant="secondary" onClick={requestClose} disabled={saving}>
             취소
           </Button>
           <Button
@@ -129,7 +129,7 @@ export function TripManualPoiDialog({
             생성
           </Button>
         </>
-      }
+      )}
     >
       <div className="space-y-4">
         <div className="rounded-sm bg-surface-soft px-3 py-2 text-xs text-muted">
