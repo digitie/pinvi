@@ -276,6 +276,7 @@ pinvi_kor_travel_geo_api_key: SecretStr | None = None
 | 상황                                     | Pinvi 응답                                                    |
 | ---------------------------------------- | ------------------------------------------------------------- |
 | kor-travel-geo 5xx / 네트워크 / 타임아웃 | `503 GEOCODING_SERVICE_UNAVAILABLE` (degrade — 지도/검색은 빈 결과로) |
+| kor-travel-geo 429(동시 조회 제한)      | 최대 1초 기다려 다시 보내고, 계속 거절되면 `503 GEOCODING_SERVICE_UNAVAILABLE` + `Retry-After: 1`과 "잠시 뒤 다시" 안내. 회로 실패로 세지 않는다 |
 | 정상 HTTP 응답의 candidates 빈          | `200` 응답의 빈 candidates (기존 응답 변환)                |
 | 잘못된 좌표/파라미터(한국 범위 밖 등)    | `422 VALIDATION_ERROR` (Pinvi가 먼저 검증)                    |
 | 전용 Geo 키 미설정 또는 빈 문자열     | `503 GEOCODING_SERVICE_UNAVAILABLE`                                   |

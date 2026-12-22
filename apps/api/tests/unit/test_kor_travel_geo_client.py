@@ -9,6 +9,7 @@ import httpx
 import pytest
 
 from app.clients.kor_travel_geo import (
+    GEO_BUSY_CODE,
     KorTravelGeoBadRequest,
     KorTravelGeoClient,
     KorTravelGeoUnavailable,
@@ -131,6 +132,75 @@ async def test_5xx_retries_then_unavailable() -> None:
     with pytest.raises(KorTravelGeoUnavailable):
         await client.geocode(query="서울시청")
     assert attempts["n"] == 3
+    await client.aclose()
+
+
+@pytest.fixture
+def slept(monkeypatch: pytest.MonkeyPatch) -> list[float]:
+    delays: list[float] = []
+
+    async def sleep(seconds: float) -> None:
+        delays.append(seconds)
+
+    monkeypatch.setattr("app.clients.kor_travel_geo.asyncio.sleep", sleep)
+    return delays
+
+
+def _busy(retry_after: str | None = "1") -> httpx.Response:
+    """geo가 동시 조회 제한으로 거절한 응답 모양."""
+    headers = {} if retry_after is None else {"Retry-After": retry_after}
+    return httpx.Response(429, headers=headers, json={"error": {"code": "E0200"}})
+
+
+async def test_429_is_retried_after_a_short_wait(slept: list[float]) -> None:
+    answers = [_busy(), httpx.Response(200, json={"status": "OK", "candidates": []})]
+    client = _client(lambda _request: answers.pop(0))
+    assert (await client.geocode(query="서울시청"))["status"] == "OK"
+    assert slept == [1.0]
+    await client.aclose()
+
+
+@pytest.mark.parametrize(
+    ("retry_after", "waited"),
+    [("1", 1.0), ("30", 1.0), ("0", 0.0), (None, 0.0), ("Wed, 23 Dec 2026 00:00:00 GMT", 0.0)],
+)
+async def test_429_ends_as_busy_not_bad_request(
+    slept: list[float], retry_after: str | None, waited: float
+) -> None:
+    sent = {"n": 0}
+
+    def handler(_request: httpx.Request) -> httpx.Response:
+        sent["n"] += 1
+        return _busy(retry_after)
+
+    client = _client(handler)
+    with pytest.raises(KorTravelGeoUnavailable) as exc:
+        await client.geocode(query="서울시청")
+    assert exc.value.code == GEO_BUSY_CODE
+    assert sent["n"] == 2
+    assert slept == [waited]
+
+    # 자동완성처럼 한 번만 보내는 호출은 기다리지 않는다.
+    with pytest.raises(KorTravelGeoUnavailable):
+        await client.search(query="서울", max_attempts=1)
+    assert sent["n"] == 3
+    assert slept == [waited]
+    await client.aclose()
+
+
+async def test_429_does_not_open_the_circuit(slept: list[float]) -> None:
+    busy = {"on": True}
+
+    def handler(_request: httpx.Request) -> httpx.Response:
+        return _busy() if busy["on"] else httpx.Response(200, json={"status": "OK"})
+
+    client = _client(handler, max_attempts=1)
+    for _ in range(20):
+        with pytest.raises(KorTravelGeoUnavailable) as exc:
+            await client.geocode(query="서울시청")
+        assert exc.value.code == GEO_BUSY_CODE
+    busy["on"] = False
+    assert (await client.reverse(lon=127.0, lat=37.5))["status"] == "OK"
     await client.aclose()
 
 

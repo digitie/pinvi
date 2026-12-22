@@ -144,7 +144,15 @@ export function MapSearchBox({
       );
       if (controller.signal.aborted || searchAbort.current !== controller) return;
       setResults(res.results);
-      if (res.results.length === 0) setError('검색 결과가 없습니다.');
+      if (res.results.length === 0) {
+        // 장소나 주소 조회가 답하지 못했으면 "없음"이라고 말할 수 없다. kakao·naver는 키가 없을 때도
+        // 여기에 실리므로 보지 않는다.
+        setError(
+          res.degraded_sources.some((source) => source === 'features' || source === 'addresses')
+            ? '지금 검색이 원활하지 않습니다. 잠시 뒤 다시 시도해 주세요.'
+            : '검색 결과가 없습니다.',
+        );
+      }
     } catch (err) {
       if (isAbortError(err) || searchAbort.current !== controller) return;
       setError(err instanceof ApiError ? err.message : '검색에 실패했습니다.');

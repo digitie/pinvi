@@ -142,6 +142,7 @@ async def test_real_http_saturation_timeout_trial_and_log_batch(session_factory,
         ),
         ("geo", "BULKHEAD_FULL", "GEOCODING_SERVICE_UNAVAILABLE", "/geo/search?query=fixture"),
         ("geo", "CIRCUIT_OPEN", "GEOCODING_SERVICE_UNAVAILABLE", "/geo/search?query=fixture"),
+        ("geo", "UPSTREAM_BUSY", "GEOCODING_SERVICE_UNAVAILABLE", "/geo/search?query=fixture"),
     ],
 )
 async def test_public_unavailable_contract_hides_internal_resilience_code(
@@ -178,3 +179,6 @@ async def test_public_unavailable_contract_hides_internal_resilience_code(
     assert response.headers["x-request-id"]
     assert "fixture-private" not in response.text
     assert upstream_code not in response.text
+    if upstream_code == "UPSTREAM_BUSY":
+        assert response.headers["retry-after"] == "1"
+        assert "잠시 뒤 다시" in payload["error"]["message"]

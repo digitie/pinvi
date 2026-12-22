@@ -14,6 +14,7 @@ from fastapi import APIRouter, HTTPException, Query, Request, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.clients.kor_travel_geo import (
+    GEO_BUSY_CODE,
     KorTravelGeoBadRequest,
     KorTravelGeoClientDep,
     KorTravelGeoUnavailable,
@@ -50,6 +51,15 @@ def _candidate_list(payload: dict[str, Any]) -> GeoCandidateList:
 
 def _raise_geo_http(exc: KorTravelGeoUnavailable | KorTravelGeoBadRequest) -> NoReturn:
     if isinstance(exc, KorTravelGeoUnavailable):
+        if exc.code == GEO_BUSY_CODE:
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail={
+                    "code": "GEOCODING_SERVICE_UNAVAILABLE",
+                    "message": "주소 조회가 몰리고 있습니다. 잠시 뒤 다시 시도해 주세요.",
+                },
+                headers={"Retry-After": "1"},
+            ) from exc
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail={

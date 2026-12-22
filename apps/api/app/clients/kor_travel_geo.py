@@ -28,13 +28,18 @@ from app.middleware.api_call_logging import ApiCallLoggingClient, api_call_event
 
 logger = logging.getLogger(__name__)
 
+#: geo가 동시 조회 제한으로 거절했을 때(429)의 내부 code. 공개 응답에는 싣지 않는다.
+GEO_BUSY_CODE = "UPSTREAM_BUSY"
+#: 429 뒤 다시 보내기 전에 기다리는 상한(초). 사용자가 기다리는 요청이라 짧게 둔다.
+_BUSY_RETRY_MAX_SECONDS = 1.0
+
 
 class KorTravelGeoError(Exception):
     """kor-travel-geo 호출 실패의 베이스."""
 
 
 class KorTravelGeoUnavailable(KorTravelGeoError):
-    """타임아웃 / 연결 실패 / 5xx (재시도 소진)."""
+    """타임아웃 / 연결 실패 / 5xx / 429 (재시도 소진)."""
 
     def __init__(self, message: str, *, code: str | None = None) -> None:
         self.code = code
@@ -103,6 +108,9 @@ class KorTravelGeoClient:
             except KorTravelGeoUnavailable as exc:
                 if exc.code in {"POOL_TIMEOUT", "AUTH_NOT_CONFIGURED"}:
                     self._transport_circuit.release(token)
+                elif exc.code == GEO_BUSY_CODE:
+                    # geo가 답했으므로 전송 실패로 세지 않는다. 회로가 열리면 다른 조회까지 막힌다.
+                    self._transport_circuit.success(token)
                 else:
                     self._transport_circuit.failure(token)
                 raise
@@ -123,7 +131,7 @@ class KorTravelGeoClient:
         max_attempts: int | None = None,
         attempt_timeout_seconds: float | None = None,
     ) -> dict[str, Any]:
-        """transient(타임아웃/연결/5xx) 시 지수 백오프 재시도 후 최상위 dict 반환.
+        """transient(타임아웃/연결/5xx/429) 시 지수 백오프 재시도 후 최상위 dict 반환.
 
         `max_attempts`/`attempt_timeout_seconds`는 호출 단위 덮어쓰기다(기본은 client 설정).
         """
@@ -134,6 +142,7 @@ class KorTravelGeoClient:
             httpx.USE_CLIENT_DEFAULT if attempt_timeout_seconds is None else attempt_timeout_seconds
         )
         for attempt in range(attempts):
+            delay = exponential_delay(self._backoff_base_seconds, attempt)
             try:
                 resp = await self._http.post(
                     path, params=self._auth_params(), json=body, timeout=request_timeout
@@ -147,10 +156,15 @@ class KorTravelGeoClient:
             else:
                 if resp.status_code >= status.HTTP_500_INTERNAL_SERVER_ERROR:
                     last = KorTravelGeoUnavailable(f"kor-travel-geo {resp.status_code} ({path})")
+                elif resp.status_code == status.HTTP_429_TOO_MANY_REQUESTS:
+                    last = KorTravelGeoUnavailable(
+                        f"kor-travel-geo 동시 조회 제한({path})", code=GEO_BUSY_CODE
+                    )
+                    delay = max(delay, _busy_retry_seconds(resp))
                 else:
                     return self._unwrap(resp)
             if attempt + 1 < attempts:
-                await asyncio.sleep(exponential_delay(self._backoff_base_seconds, attempt))
+                await asyncio.sleep(delay)
         logger.warning("kor_travel_geo.unavailable", extra={"path": path})
         raise last or KorTravelGeoUnavailable(f"kor-travel-geo 요청 실패({path})")
 
@@ -272,6 +286,12 @@ class KorTravelGeoClient:
             resp = await self._http.get("/v1/healthz")
             body = resp.json()
             return body if isinstance(body, dict) else {"status": "unknown"}
+
+
+def _busy_retry_seconds(resp: httpx.Response) -> float:
+    """429의 ``Retry-After``(초). 없거나 초가 아니면 0, 길면 상한까지만 기다린다."""
+    value = resp.headers.get("Retry-After", "").strip()
+    return min(float(value), _BUSY_RETRY_MAX_SECONDS) if value.isdecimal() else 0.0
 
 
 def _error_code(resp: httpx.Response) -> str | None:
