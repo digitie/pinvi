@@ -49,5 +49,6 @@ export function leaveSection(
   const section = ref.current;
   if (!section) return;
   triggerRef.current?.focus({ preventScroll: true });
-  scrollerOf(section)?.scrollTo?.({ top: 0, behavior: scrollBehavior() });
+  // 부드럽게 옮기지 않는다 — 옮기는 동안 예보가 도착해 높이가 바뀌면 이동이 중간에 멈춰 날씨에 남는다.
+  scrollerOf(section)?.scrollTo?.({ top: 0, behavior: 'instant' });
 }
