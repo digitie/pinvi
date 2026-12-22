@@ -5,11 +5,12 @@ from __future__ import annotations
 import asyncio
 import uuid
 from datetime import UTC, datetime, timedelta
+from typing import Any
 
 import pytest
 from sqlalchemy import select
 
-from app.core.security import hash_password
+from app.core.security import create_access_token, hash_password
 from app.models.session import UserSession
 from app.models.user import User
 from app.services.auth_session import (
@@ -252,3 +253,21 @@ async def test_logout_keeps_other_refresh_sessions_usable(client, session_factor
     client.cookies.clear()
     me = await client.get("/auth/me", cookies={"pinvi_access": new_access})
     assert me.status_code == 200
+
+
+@pytest.mark.parametrize("sent_as", ["cookie", "bearer"])
+async def test_only_access_type_token_is_accepted(
+    client: Any, verified_user: tuple[str, str], sent_as: str
+) -> None:
+    """종류(`typ`)가 access가 아닌 토큰은 접속 토큰으로 받지 않는다."""
+    user_id, _ = verified_user
+    for extra, expected in (({}, 200), ({"typ": "other"}, 401)):
+        client.cookies.clear()
+        token = create_access_token(subject=user_id, extra=extra)
+        sent: dict[str, Any] = (
+            {"cookies": {"pinvi_access": token}}
+            if sent_as == "cookie"
+            else {"headers": {"Authorization": f"Bearer {token}"}}
+        )
+        response = await client.get("/auth/me", **sent)
+        assert response.status_code == expected, response.text
