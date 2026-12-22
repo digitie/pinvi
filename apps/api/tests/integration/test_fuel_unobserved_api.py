@@ -37,7 +37,8 @@ REF = {
     "state_feature_id": STATION["feature_id"],
 }
 OTHER_REF = {**REF, "natural_key": "A0000001", "state_feature_id": "f_global_p_other"}
-NEAR = "/transport/markers-near?points=127.0,37.5&layers=fuel_station"
+_AT = f"{STATION['coord']['lon']},{STATION['coord']['lat']}"
+NEAR = f"/transport/markers-near?points={_AT}&layers=fuel_station"
 MARKERS = "/transport/markers-in-bounds?bbox=126.9,37.4,127.1,37.6&zoom=14&layers=fuel_station"
 
 
@@ -82,7 +83,7 @@ def _transport(request: httpx.Request) -> httpx.Response:
             **{k: STATION[k] for k in ("feature_id", "natural_key", "name")},
         }
         return httpx.Response(200, json=fx.unobserved_body([gone]))
-    if path.endswith("/fuel-stations"):
+    if path.endswith(("/fuel-stations", "/fuel-stations/near-batch")):
         return httpx.Response(200, json=fx.list_body("fuel-stations"))
     return httpx.Response(200, json=fx.detail_body("fuel-stations"))
 
