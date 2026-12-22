@@ -81,10 +81,10 @@ NEXT_PUBLIC_GRAFANA_DASHBOARD_PATH=/d/pinvi/overview?orgId=1&kiosk=tv
 
 `/admin/grafana`는 위 기본 path를 iframe으로 띄우고, 화면의 dashboard selector로
 API/DB pool/WebSocket/ETL·Backup 대시보드 path를 전환한다. `GET /admin/grafana/health`는
-Next route handler가 서버 측에서 `PINVI_GRAFANA_HEALTH_URL`(없으면 `NEXT_PUBLIC_GRAFANA_URL`
-origin)의 `/api/health`를 2.5초 timeout으로 probe한 뒤 `ok` 또는 `degraded`를 반환한다.
+PinVi API가 관리자 로그인을 확인한 뒤 서버 측에서 `PINVI_GRAFANA_HEALTH_URL`(기본값
+`http://localhost:12205`)의 `/api/health`를 probe한 뒤 `ok` 또는 `degraded`를 반환한다.
 app compose 기본값은 컨테이너 내부 접근용 `http://grafana:3000`이다. 이 endpoint는
-origin/status/message만 반환하고 credential, dashboard URL query secret을 노출하지 않는다.
+status/message만 반환하고 내부 주소, credential, dashboard URL query secret을 노출하지 않는다.
 
 ## 3. CSP
 
@@ -120,6 +120,7 @@ admin 로그인 (별 계정 — `/admin/grafana/login` 별 라우트, infra 운�
 | iframe 빈 화면                        | `frame-ancestors` CSP 누락 | grafana.ini + nginx 헤더 모두 점검                                |
 | iframe 안에서 "embedding not allowed" | `allow_embedding=false`    | grafana.ini 갱신 + 재시작                                         |
 | 401 / 로그인 폼                       | anonymous 비활성           | `[auth.anonymous] enabled=true`                                   |
+| Admin health 상태 `볼 권한이 없습니다` | `cpo` 계정으로 봄          | 정상 동작. 상태는 `admin`·`operator`만 조회한다                   |
 | 데이터 없음                           | datasource 미연결          | Loki / Prometheus URL 확인                                        |
 | Admin health 상태 `강등`              | Grafana `/api/health` 실패 | Grafana container, reverse proxy, `PINVI_GRAFANA_HEALTH_URL` 확인 |
 

@@ -57,7 +57,7 @@ function label(url: URL, method: string): string {
   return method + ' /' + path;
 }
 
-/** 동일 앱이어도 서버의 다른 origin 조회를 유발하는 proxy는 명시 mock 없이는 허용하지 않는다. */
+/** 동일 앱이어도 서버가 이미지를 가져오게 하는 경로는 명시 mock 없이는 허용하지 않는다. */
 function allowedAppRequest(target: URL, appOrigin: string): boolean {
   let path: string;
   try {
@@ -65,7 +65,7 @@ function allowedAppRequest(target: URL, appOrigin: string): boolean {
   } catch {
     return false;
   }
-  return target.origin === appOrigin && path !== '/admin/grafana/health' && path !== '/_next/image';
+  return target.origin === appOrigin && path !== '/_next/image';
 }
 
 export interface MockedNetworkFence {

@@ -155,3 +155,4 @@ run-m05-isolated-e2e-once → activation attestation`이 재실행된 기록이 
       범위·수용 기준·되돌리기는 Common 저장소 `docs/tasks/`의 두 상세 파일과 `docs/plan/commonization-plan-2026-11-17.md`이 정본이며 여기 복제하지 않는다.
       Common `T-025`(ui·tokens patch 릴리스) 전에 `T-424`가 병합되지 않으면 그날 ui·tokens를 재vendor해야 한다. Common은 `T-424` 병합을 그 릴리스의 외부 선행으로 뒀다.
       관리자 부품 묶음은 선택형 패키지(`@kor-travel/admin-kit`)로 나오므로 그 묶음 때문에 PinVi가 할 일은 없다. Manager compose의 pinvi-api healthcheck 교체(Common `T-486a`)는 Manager 저장소 작업이다.
+- [ ] T-384 — API 설정 검사 추가.

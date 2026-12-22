@@ -8,29 +8,37 @@ import {
   getGrafanaOrigin,
   grafanaEmbedSandbox,
 } from '@/lib/admin/grafana';
+import { ApiClient, ApiError, adminApi } from '@pinvi/api-client';
 import { ExternalLink, RefreshCw } from 'lucide-react';
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 
-type GrafanaHealthStatus = 'checking' | 'ok' | 'degraded';
+type GrafanaHealthStatus = 'checking' | 'ok' | 'degraded' | 'denied';
 
-type GrafanaHealthPayload = {
-  status: 'ok' | 'degraded';
-  origin: string;
-  status_code: number | null;
-  message: string;
-};
+const apiClient = new ApiClient({
+  baseUrl: process.env.NEXT_PUBLIC_PINVI_API_URL ?? 'http://localhost:12801',
+});
 
 const healthTone: Record<GrafanaHealthStatus, string> = {
   checking: 'border-amber-200 bg-amber-50 text-amber-800',
   ok: 'border-emerald-200 bg-emerald-50 text-emerald-800',
   degraded: 'border-rose-200 bg-rose-50 text-rose-800',
+  denied: 'border-hairline bg-surface-soft text-muted',
 };
 
 const healthLabel: Record<GrafanaHealthStatus, string> = {
   checking: '확인 중',
   ok: '정상',
   degraded: '강등',
+  denied: '볼 권한이 없습니다',
 };
+
+/** 상태 API는 권한이 없는 역할에 404 `RESOURCE_NOT_FOUND`를 준다(`require_role`). Grafana 장애와 구분한다. */
+function isHealthDenied(error: unknown) {
+  return (
+    error instanceof ApiError &&
+    (error.status === 403 || (error.status === 404 && error.code === 'RESOURCE_NOT_FOUND'))
+  );
+}
 
 function subscribeOrigin() {
   return () => undefined;
@@ -58,33 +66,30 @@ export default function AdminGrafanaPage() {
   const embeddingOrigin = useSyncExternalStore(subscribeOrigin, browserOrigin, serverOrigin);
   const sameOrigin = embeddingOrigin === grafanaOrigin;
   const [frameKey, setFrameKey] = useState(0);
-  const [health, setHealth] = useState<GrafanaHealthPayload | null>(null);
+  const [healthMessage, setHealthMessage] = useState('Grafana health 확인 중');
   const [healthStatus, setHealthStatus] = useState<GrafanaHealthStatus>('checking');
 
   useEffect(() => {
-    let cancelled = false;
-    fetch('/admin/grafana/health', { cache: 'no-store' })
-      .then(async (response) => {
-        if (!response.ok) throw new Error('Grafana health HTTP failure');
-        const payload = (await response.json()) as GrafanaHealthPayload;
-        if (cancelled) return;
-        setHealth(payload);
+    const controller = new AbortController();
+    adminApi(apiClient)
+      .getGrafanaHealth({ signal: controller.signal })
+      .then((payload) => {
+        if (controller.signal.aborted) return;
+        setHealthMessage(payload.message);
         setHealthStatus(payload.status);
       })
-      .catch(() => {
-        if (cancelled) return;
-        setHealth({
-          status: 'degraded',
-          origin: grafanaOrigin,
-          status_code: null,
-          message: 'Grafana health 확인 필요',
-        });
+      .catch((error: unknown) => {
+        if (controller.signal.aborted) return;
+        if (isHealthDenied(error)) {
+          setHealthMessage('Grafana 상태는 admin·operator 계정만 볼 수 있습니다.');
+          setHealthStatus('denied');
+          return;
+        }
+        setHealthMessage('Grafana health 확인 필요');
         setHealthStatus('degraded');
       });
-    return () => {
-      cancelled = true;
-    };
-  }, [frameKey, grafanaOrigin]);
+    return () => controller.abort();
+  }, [frameKey]);
 
   const refresh = () => {
     setHealthStatus('checking');
@@ -126,7 +131,7 @@ export default function AdminGrafanaPage() {
             {healthLabel[healthStatus]}
           </div>
           <div className="min-w-0 text-muted" data-testid="admin-grafana-health-message">
-            {health?.message ?? 'Grafana health 확인 중'} · {health?.origin ?? grafanaOrigin}
+            {healthMessage} · {grafanaOrigin}
           </div>
         </div>
       </Section>

@@ -107,6 +107,7 @@ import {
   AdminProviderImportJobsResponseSchema,
   AdminProviderSyncResponseSchema,
   AdminIntegrityIssuesResponseSchema,
+  AdminGrafanaHealthSchema,
   AdminPermissionMatrixResponseSchema,
   AdminStatsOverviewSchema,
   AdminTripCopyRequestSchema,
@@ -1104,6 +1105,14 @@ export const adminApi = (client: ApiClient) => ({
     client.request(`/admin/users/${userId}`, {
       method: 'GET',
       schema: AdminUserDetailSchema,
+    }),
+
+  getGrafanaHealth: (options: { signal?: AbortSignal } = {}) =>
+    client.request('/admin/grafana/health', {
+      method: 'GET',
+      cache: 'no-store',
+      signal: options.signal,
+      schema: AdminGrafanaHealthSchema,
     }),
 
   getRbacPermissionMatrix: () =>

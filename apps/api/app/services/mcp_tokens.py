@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from jose import JWTError, jwt
+import jwt
 from sqlalchemy import String, and_, cast, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -63,7 +63,7 @@ def create_mcp_jwt(
     if expires_at is not None:
         payload["exp"] = expires_at
     encoded = jwt.encode(payload, settings.pinvi_mcp_jwt_secret, algorithm=_ALGORITHM)
-    return _TOKEN_PREFIX + str(encoded)
+    return _TOKEN_PREFIX + encoded
 
 
 def mask_mcp_token(row: McpToken) -> str:
@@ -186,8 +186,10 @@ async def authenticate_mcp_token(db: AsyncSession, *, raw_token: str) -> McpPrin
             raw_token.removeprefix(_TOKEN_PREFIX),
             settings.pinvi_mcp_jwt_secret,
             algorithms=[_ALGORITHM],
+            # 발급 시각은 기록용이다. 만료와 회수 여부는 아래에서 DB와 함께 확인한다.
+            options={"verify_iat": False},
         )
-    except JWTError as exc:
+    except jwt.InvalidTokenError as exc:
         raise McpTokenError(str(exc)) from exc
     if payload.get("typ") != "mcp":
         raise McpTokenError("MCP 토큰 typ 클레임이 잘못되었습니다.")

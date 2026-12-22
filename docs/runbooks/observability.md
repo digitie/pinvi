@@ -90,7 +90,7 @@ Admin 콘솔 `/admin/grafana` 기본 embed URL은
 `http://localhost:12205/d/pinvi/overview?orgId=1&kiosk=tv`다. 운영에서는
 `infra/.env.prod`의 `NEXT_PUBLIC_GRAFANA_URL=https://grafana.example.com` 및
 `NEXT_PUBLIC_GRAFANA_DASHBOARD_PATH` placeholder를 실제 값으로 바꾼 뒤 Web 이미지를
-다시 빌드한다. `GET /admin/grafana/health`는 서버사이드 probe이므로 app compose에서는
+다시 빌드한다. `GET /admin/grafana/health`는 관리자 로그인이 필요한 PinVi API의 서버사이드 probe이므로 app compose의 API 컨테이너에
 `PINVI_GRAFANA_HEALTH_URL=http://grafana:3000`을 사용한다.
 
 ## 5. 검증
