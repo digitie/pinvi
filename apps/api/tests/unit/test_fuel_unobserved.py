@@ -23,6 +23,7 @@ from app.services.fuel_unobserved import (
 )
 from tests import transport_state_fixtures as fx
 
+
 class _Clock:
     now = 1000.0
 
@@ -59,7 +60,11 @@ def _hides(holder: UnobservedFuelStations, key: str = "A0009999") -> bool:
 
 async def test_hides_items_by_either_key_but_not_undetermined() -> None:
     upstream, holder = _Upstream(), UnobservedFuelStations()
-    undecided = {**fx.UNOBSERVED_STATION, "feature_id": "f_global_p_maybe", "natural_key": "A0008888"}
+    undecided = {
+        **fx.UNOBSERVED_STATION,
+        "feature_id": "f_global_p_maybe",
+        "natural_key": "A0008888",
+    }
     upstream.answer = lambda _r: httpx.Response(
         200, json=fx.unobserved_body(undetermined=[{**undecided, "reason": "mass_disappearance"}])
     )
@@ -148,7 +153,10 @@ async def test_reads_every_six_hours_and_retries_failures_sooner(
 async def test_map_layers_drop_unobserved_stations() -> None:
     upstream = _Upstream()
     station = fx.item("fuel-stations")
-    gone = {**station, **{k: fx.UNOBSERVED_STATION[k] for k in ("feature_id", "natural_key", "name")}}
+    gone = {
+        **station,
+        **{k: fx.UNOBSERVED_STATION[k] for k in ("feature_id", "natural_key", "name")},
+    }
 
     def answer(request: httpx.Request) -> httpx.Response:
         if request.url.path.endswith("/unobserved"):

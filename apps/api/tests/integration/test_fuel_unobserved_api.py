@@ -67,7 +67,10 @@ class _Geo:
 def _transport(request: httpx.Request) -> httpx.Response:
     path = request.url.path
     if path.endswith("/unobserved"):
-        gone = {**fx.UNOBSERVED_STATION, **{k: STATION[k] for k in ("feature_id", "natural_key", "name")}}
+        gone = {
+            **fx.UNOBSERVED_STATION,
+            **{k: STATION[k] for k in ("feature_id", "natural_key", "name")},
+        }
         return httpx.Response(200, json=fx.unobserved_body([gone]))
     if path.endswith("/fuel-stations"):
         return httpx.Response(200, json=fx.list_body("fuel-stations"))
