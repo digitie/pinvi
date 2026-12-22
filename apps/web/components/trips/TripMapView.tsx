@@ -23,6 +23,7 @@ import {
   type MouseEvent as ReactMouseEvent,
   type ReactNode,
   type TouchEvent,
+  type RefObject,
 } from 'react';
 
 import { CirclePlaceMarker } from '@/components/map/CirclePlaceMarker';
@@ -229,6 +230,41 @@ function useTripFeatureSelection({
   return { selectedFeature, setSelectedFeature };
 }
 
+/**
+ * 지도 장소(weather 제외)와 교통의 상세. 지도를 막지 않으므로 연 채로 다른 것을 고를 수 있다. 여행 장소를 고르거나 모바일
+ * 일정을 열면 닫는다.
+ */
+function useTripMapDetail({
+  mapRef,
+  transport,
+  selectedFeature,
+  selectedPoiId,
+  mobilePanelOpen,
+}: Pick<TripMapViewProps, 'selectedPoiId' | 'mobilePanelOpen'> & {
+  mapRef: RefObject<MapLibreMap | null>;
+  transport: ReturnType<typeof useTransportLayers>;
+  selectedFeature: FeatureSummary | null;
+}) {
+  const [detailFeatureId, setDetailFeatureId] = useState<string | null>(null);
+  const [shownPoiId, setShownPoiId] = useState(selectedPoiId);
+  const poiPicked = shownPoiId !== selectedPoiId && selectedPoiId != null;
+  if (shownPoiId !== selectedPoiId) setShownPoiId(selectedPoiId);
+  if ((poiPicked || mobilePanelOpen) && (detailFeatureId != null || transport.detail != null)) {
+    setDetailFeatureId(null);
+    transport.closeDetail();
+  }
+  const { selectedId, points } = transport;
+  const coord = selectedFeature?.coord;
+  useRevealFromDetail(
+    mapRef,
+    detailFeatureId ?? selectedId,
+    detailFeatureId != null
+      ? coord && [coord.lon, coord.lat]
+      : points.find((point) => point.id === selectedId)?.lngLat,
+  );
+  return { detailFeatureId, setDetailFeatureId };
+}
+
 function useTripMapViewModel({
   apiKey = '',
   points,
@@ -286,8 +322,6 @@ function useTripMapViewModel({
     mobilePanelOpen,
     hiddenFeatureIds,
   });
-  // 지도 장소의 상세(weather 제외).
-  const [detailFeatureId, setDetailFeatureId] = useState<string | null>(null);
   const mobileLayout = useMobileWebLayout();
   const getMap = useCallback(() => mapRef.current, []);
   const myLocation = useMyLocationControl(getMap);
@@ -301,21 +335,13 @@ function useTripMapViewModel({
     nearPoints: transportNearPoints,
   });
   const transportVisible = transport.visible;
-  // 상세는 지도를 막지 않으므로 연 채로 다른 것을 고를 수 있다. 여행 장소를 고르거나 모바일 일정을 열면 다른 상세를 닫는다.
-  const [detailPoiId, setDetailPoiId] = useState(selectedPoiId);
-  const poiPicked = detailPoiId !== selectedPoiId && selectedPoiId != null;
-  if (detailPoiId !== selectedPoiId) setDetailPoiId(selectedPoiId);
-  if ((poiPicked || mobilePanelOpen) && (detailFeatureId != null || transport.detail != null)) {
-    setDetailFeatureId(null);
-    transport.closeDetail();
-  }
-  useRevealFromDetail(
-    getMap,
-    detailFeatureId ?? transport.selectedId,
-    detailFeatureId != null
-      ? selectedFeature?.coord && [selectedFeature.coord.lon, selectedFeature.coord.lat]
-      : transport.points.find((point) => point.id === transport.selectedId)?.lngLat,
-  );
+  const { detailFeatureId, setDetailFeatureId } = useTripMapDetail({
+    mapRef,
+    transport,
+    selectedFeature,
+    selectedPoiId,
+    mobilePanelOpen,
+  });
   // fitToPoints가 읽는 값들 — 맞춤 함수가 바뀌어(=다시 맞춤) 사용자의 시점을 빼앗지 않게 ref로 둔다.
   const transportVisibleRef = useRef(transportVisible);
   const userMovedRef = useRef(false);
@@ -928,7 +954,7 @@ function useTripMapViewModel({
       onSelectPoi?.(null);
       openTransportDetailRaw(target);
     },
-    [openTransportDetailRaw, onSelectPoi, setSelectedFeature],
+    [openTransportDetailRaw, onSelectPoi, setDetailFeatureId, setSelectedFeature],
   );
 
   return {

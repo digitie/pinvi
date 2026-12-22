@@ -1,6 +1,6 @@
 'use client';
 
-import { useRef, useState, type MouseEvent } from 'react';
+import { useId, useRef, useState, type MouseEvent } from 'react';
 import { leaveSection, revealSection } from '@/lib/detailSection';
 import { DESKTOP_LAYOUT_QUERY } from '@/lib/useMobileWebLayout';
 
@@ -32,6 +32,8 @@ export function useDetailSteps(contentKey: string | null) {
     setWeather(null);
   };
   return {
+    /** 부제가 상세의 설명으로 읽힌다. */
+    subtitleId: useId(),
     contentKey: contentKey ?? undefined,
     expanded,
     onExpandedChange: (next: boolean) => {

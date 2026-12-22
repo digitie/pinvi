@@ -799,6 +799,7 @@ function useFeatureMapViewModel({
   return {
     renderBranch: 'render0' as const,
     closeDetails,
+    setDetailFeatureId,
     apiKey,
     autoCenter,
     camera,
@@ -837,7 +838,6 @@ function useFeatureMapViewModel({
     selected,
     selectedWeatherMarker,
     setContextMenu,
-    setDetailFeatureId,
     showHint,
     setRequestCoord,
     setSelected,
@@ -888,7 +888,6 @@ function FeatureMapViewView0({ viewModel }: { viewModel: FeatureMapViewView0Mode
     selected,
     selectedWeatherMarker,
     setContextMenu,
-    setDetailFeatureId,
     showHint,
     setRequestCoord,
     setSelected,
@@ -898,21 +897,11 @@ function FeatureMapViewView0({ viewModel }: { viewModel: FeatureMapViewView0Mode
     myLocation,
     notifyUserMove,
     weatherPoints,
-    mobileLayout,
   } = viewModel;
   // 따라가기 중이면 그 위치, 아니면 자동 센터링이 잡은 위치.
   const shownLocation = myLocation.position ?? userLocation;
-  // 모바일 상세 시트가 열려 있으면 지도 위 팝업은 같은 장소의 중복 표시다.
+  // 상세가 열려 있으면 지도 위 팝업은 같은 장소의 중복 표시다.
   const detailOpen = detailFeatureId != null;
-  const shelter = viewModel.shelters.detail;
-  useRevealFromDetail(
-    viewModel.getMap,
-    detailFeatureId ?? transport.selectedId ?? shelter?.id ?? null,
-    detailOpen
-      ? selected?.lngLat
-      : (transport.points.find((point) => point.id === transport.selectedId)?.lngLat ??
-          (shelter?.coord && [shelter.coord.lon, shelter.coord.lat])),
-  );
   // 지도 화면 상자 — 선택 popup이 피할 오버레이(`[data-map-overlay]`)를 이 안에서 찾는다.
   const [frameEl, setFrameEl] = useState<HTMLDivElement | null>(null);
   // 장소와 서버 묶음은 다른 층이다 — 장소는 장소끼리, 서버 묶음은 `ServerClusterBubbleLayer`가 장소 수 합으로 합친다.
@@ -1108,28 +1097,7 @@ function FeatureMapViewView0({ viewModel }: { viewModel: FeatureMapViewView0Mode
 
           <TransportMarkerLegend points={transport.points} />
 
-          {/* 상세를 뺀 지도 자리. 고른 장소를 이 자리에 보이게 옮긴다. */}
-          <div
-            className="pointer-events-none absolute inset-y-0 right-0 left-[calc(var(--map-inset)-12px)]"
-            data-map-fit-area=""
-          />
-          <FeatureDetailModalController
-            featureId={detailFeatureId}
-            fallbackTitle={selected?.title}
-            weather={viewModel.weather}
-            onClose={() => {
-              setDetailFeatureId(null);
-              // 모바일은 시트를 열 때 팝업을 내렸다 — 시트를 닫으면 팝업을 다시 띄우지(다시 읽지) 않고 선택을 끝낸다.
-              if (mobileLayout) setSelected(null);
-            }}
-          />
-          {viewModel.shelters.detail && !viewModel.searchingMobility && (
-            <MobilityPanel
-              item={viewModel.shelters.detail}
-              onClose={() => viewModel.shelters.select(null)}
-            />
-          )}
-          <TransportDetailDialog target={transport.detail} onClose={transport.closeDetail} />
+          <ExploreMapDetails viewModel={viewModel} />
 
           {contextMenu && (
             <MapContextMenu
@@ -1186,6 +1154,44 @@ function FeatureMapViewView0({ viewModel }: { viewModel: FeatureMapViewView0Mode
         <MobilitySearch onClose={() => viewModel.setSearchingMobility(false)} />
       )}
     </div>
+  );
+}
+
+/** 지도 왼쪽(모바일은 아래)에 여는 상세. 한 번에 하나만 열린다. */
+function ExploreMapDetails({ viewModel }: { viewModel: FeatureMapViewView0Model }) {
+  const { detailFeatureId, selected, transport, searchingMobility } = viewModel;
+  const { detail: shelter, select: selectShelter } = viewModel.shelters;
+  const { selectedId } = transport;
+  const selectedTransport = transport.points.find((point) => point.id === selectedId);
+  useRevealFromDetail(
+    viewModel.mapRef,
+    detailFeatureId ?? selectedId ?? shelter?.id ?? null,
+    detailFeatureId != null
+      ? selected?.lngLat
+      : (selectedTransport?.lngLat ?? (shelter?.coord && [shelter.coord.lon, shelter.coord.lat])),
+  );
+  return (
+    <>
+      {/* 상세를 뺀 지도 자리. 고른 장소를 이 자리에 보이게 옮긴다. */}
+      <div
+        className="pointer-events-none absolute inset-y-0 right-0 left-[calc(var(--map-inset)-12px)]"
+        data-map-fit-area=""
+      />
+      <FeatureDetailModalController
+        featureId={detailFeatureId}
+        fallbackTitle={selected?.title}
+        weather={viewModel.weather}
+        onClose={() => {
+          viewModel.setDetailFeatureId(null);
+          // 모바일은 상세를 닫으면 팝업을 다시 띄우지(다시 읽지) 않고 선택을 끝낸다.
+          if (viewModel.mobileLayout) viewModel.setSelected(null);
+        }}
+      />
+      {shelter && !searchingMobility && (
+        <MobilityPanel item={shelter} onClose={() => selectShelter(null)} />
+      )}
+      <TransportDetailDialog target={transport.detail} onClose={transport.closeDetail} />
+    </>
   );
 }
 

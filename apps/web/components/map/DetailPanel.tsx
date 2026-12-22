@@ -51,6 +51,7 @@ export function DetailPanel({
       onExpandedChange={steps.onExpandedChange}
       dockedQuery={DESKTOP_LAYOUT_QUERY}
       aria-label={label}
+      aria-describedby={steps.subtitleId}
       data-testid={testId}
       data-map-fit-bottom={avoid}
       data-map-location-avoid={avoid}
@@ -108,7 +109,11 @@ export function DetailPanelHeader({
               {titleMark}
             </div>
             {subtitle ? (
-              <p className="truncate text-sm text-muted" data-testid={`${testId}-subtitle`}>
+              <p
+                id={steps.subtitleId}
+                className="truncate text-sm text-muted"
+                data-testid={`${testId}-subtitle`}
+              >
                 {subtitle}
               </p>
             ) : null}

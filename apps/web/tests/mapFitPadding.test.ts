@@ -11,6 +11,7 @@ import {
   fitBoundsClear,
   fitLeftInset,
   insetOffset,
+  revealFromDetail,
   withLeftInset,
 } from '@/lib/mapFitPadding';
 
@@ -308,4 +309,37 @@ it('검색 아래 오버레이 컨트롤과 교통 패널 사이의 숨은 핀�
   expect(panel.bottom).toBe(366);
   // 실제 2핀 mobile 회귀: 꼬리207은 교통 패널214 위지만 머리는 경로/영역 카드에 가렸다.
   expect(pinBoxIntersects(198, 207, 27, PIN_HEIGHT, panel)).toBe(true);
+});
+
+describe('revealFromDetail', () => {
+  const box = (rect: Partial<DOMRect>) => () => rect as DOMRect;
+  function mapWith(at: { x: number; y: number }, detail: 'left' | 'bottom') {
+    const boundary = document.createElement('div');
+    boundary.setAttribute('data-map-fit-boundary', '');
+    boundary.innerHTML =
+      detail === 'left' ? '<i data-map-fit-area></i>' : '<i data-map-fit-bottom></i>';
+    const container = document.createElement('div');
+    boundary.append(container);
+    container.getBoundingClientRect = box({ left: 0, bottom: 800, width: 1000, height: 800 });
+    boundary.querySelector('i')!.getBoundingClientRect =
+      detail === 'left'
+        ? box({ left: 372 })
+        : box({ top: 420, bottom: 800, width: 390, height: 380 });
+    return { getContainer: () => container, project: () => at, easeTo: vi.fn() };
+  }
+
+  it('왼쪽이나 아래 상세에 가린 곳만 보이는 지도의 가운데로 옮긴다', () => {
+    const left = mapWith({ x: 200, y: 300 }, 'left');
+    revealFromDetail(left, [127, 37]);
+    expect(left.easeTo).toHaveBeenCalledWith({ center: [127, 37], offset: [186, -0] });
+    const bottom = mapWith({ x: 200, y: 600 }, 'bottom');
+    revealFromDetail(bottom, [127, 37]);
+    expect(bottom.easeTo).toHaveBeenCalledWith({ center: [127, 37], offset: [0, -190] });
+  });
+
+  it('이미 보이는 곳은 옮기지 않는다', () => {
+    const map = mapWith({ x: 600, y: 300 }, 'left');
+    revealFromDetail(map, [127, 37]);
+    expect(map.easeTo).not.toHaveBeenCalled();
+  });
 });

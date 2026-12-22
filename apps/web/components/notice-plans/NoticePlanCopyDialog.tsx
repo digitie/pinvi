@@ -158,6 +158,17 @@ function NoticePlanCopyDialogView0({ viewModel }: { viewModel: NoticePlanCopyDia
   return <NoticePlanCopyDialogSection0_0 viewModel={viewModel} />;
 }
 
+function copyFormChanged(
+  form: NoticePlanCopyDialogView0Model['form'],
+  plan: NoticePlanCopyDialogView0Model['plan'],
+) {
+  return (
+    form.title !== plan.title ||
+    form.startDate !== (plan.starts_on ?? '') ||
+    form.endDate !== (plan.ends_on ?? '')
+  );
+}
+
 function NoticePlanCopyDialogSection0_0({
   viewModel,
 }: {
@@ -183,12 +194,7 @@ function NoticePlanCopyDialogSection0_0({
       onClose={onClose}
       busy={copying}
       onCancelBusy={cancelCopyAndClose}
-      unsaved={
-        !result &&
-        (form.title !== plan.title ||
-          form.startDate !== (plan.starts_on ?? '') ||
-          form.endDate !== (plan.ends_on ?? ''))
-      }
+      unsaved={!result && copyFormChanged(form, plan)}
       size="sm"
       title="추천 여행 가져오기"
       description={plan.title}

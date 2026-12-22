@@ -618,7 +618,9 @@ test('공용 실시간 보기는 시스템 원천 하나만 열고 권한 거부
   await expect(page.locator('[data-slot="ops-log-explorer"]')).toHaveCount(0);
 });
 
-test('모바일 로그 검색 후 Enter로 상세를 열고 Escape로 같은 행에 돌아온다', async ({ page }) => {
+test('모바일 로그 검색 후 Enter로 상세를 열고 뒤로 가기와 Escape로 같은 행에 돌아온다', async ({
+  page,
+}) => {
   await page.setViewportSize({ width: 390, height: 844 });
   const entry = {
     ...systemLog,
@@ -649,6 +651,13 @@ test('모바일 로그 검색 후 Enter로 상세를 열고 Escape로 같은 행
   await rows.press('Enter');
   const detail = await expectMobileLogDetail(page);
   await expect(detail.getByText('kor_travel_map API call')).toBeVisible();
+  // 화면을 새로 연 뒤 처음 연 상세부터 뒤로 가기로 닫힌다.
+  await page.goBack();
+  await expect(detail).toBeHidden();
+  await expect(rows).toBeFocused();
+  await expect(page).toHaveURL(/\/admin\/debug\/logs/);
+  await rows.press('Enter');
+  await expect(detail).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(detail).toBeHidden();
   await expect(rows).toBeFocused();

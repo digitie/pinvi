@@ -18,8 +18,7 @@ export function useLiftAboveObstacle(element: HTMLElement | null): number | null
   const [lift, setLift] = useState<number | null>(null);
   useEffect(() => {
     if (!element || typeof ResizeObserver === 'undefined') return undefined;
-    const boundary =
-      element.closest('[data-map-fit-boundary]') ?? element.parentElement ?? element;
+    const boundary = element.closest('[data-map-fit-boundary]') ?? element.parentElement ?? element;
     let watched: Element | null = null;
     const update = () => {
       const obstacle = boundary.querySelector(`[${LIFT_OBSTACLE_ATTR}]`);
@@ -39,9 +38,14 @@ export function useLiftAboveObstacle(element: HTMLElement | null): number | null
     };
     const resize = new ResizeObserver(update);
     resize.observe(boundary);
-    // 패널은 선택에 따라 붙었다 떨어진다 — 경계 안 자식 변화를 본다(첫 측정은 ResizeObserver 첫 콜백).
+    // 패널은 선택에 따라 붙었다 떨어지고, 전체 높이로 펴면 표시를 뗀다 — 자식과 표시의 변화를 본다(첫 측정은
+    // ResizeObserver 첫 콜백).
     const mutations = new MutationObserver(update);
-    mutations.observe(boundary, { childList: true, subtree: true });
+    mutations.observe(boundary, {
+      childList: true,
+      subtree: true,
+      attributeFilter: [LIFT_OBSTACLE_ATTR],
+    });
     return () => {
       resize.disconnect();
       mutations.disconnect();
