@@ -57,6 +57,19 @@ describe('MapSearchBox', () => {
     expect(searchPlaces.mock.calls[1]![0]).toEqual({ q: '도산서원', limit: 8, bbox: null });
   });
 
+  it.each([
+    [[], '검색 결과가 없습니다.'],
+    // 키가 없는 kakao·naver는 늘 실린다.
+    [['kakao', 'naver'], '검색 결과가 없습니다.'],
+    [['addresses'], '일부 검색이 응답하지 않아 결과를 확인하지 못했습니다.'],
+    [['features', 'kakao'], '일부 검색이 응답하지 않아 결과를 확인하지 못했습니다.'],
+  ])('결과가 없을 때 답하지 못한 출처 %j에 맞게 안내한다', async (degraded_sources, message) => {
+    searchPlaces.mockResolvedValue({ results: [], degraded_sources });
+    render(<MapSearchBox onSelect={vi.fn()} />);
+    fireEvent.change(screen.getByLabelText('장소·주소 검색'), { target: { value: '세종대로 110' } });
+    expect(await screen.findByRole('alert')).toHaveTextContent(message);
+  });
+
   it('feature 결과의 둘째 줄은 카테고리 코드가 아니라 이름이다(2026-11-02 prod e2e)', async () => {
     searchPlaces.mockResolvedValue({
       results: [
