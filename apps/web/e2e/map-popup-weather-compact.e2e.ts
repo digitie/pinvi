@@ -1007,6 +1007,19 @@ test.describe('컴팩트 팝업·날씨 — 뒤로 가기', () => {
     await page.setViewportSize({ width: 390, height: 844 });
     await expect(page.getByTestId('trip-detail-panel')).toBeHidden();
     await expect(page.getByTestId('place-info-panel')).toBeVisible();
+    // 고른 장소는 시트 위 지도에 남는다.
+    const marker = page.locator('.maplibregl-marker.trip-map-marker').first();
+    if (process.env.PINVI_E2E_EXPECT_VWORLD_CANVAS === '1') {
+      await expect
+        .poll(async () => {
+          const at = await marker.boundingBox();
+          const sheet = await page.getByTestId('place-info-panel').boundingBox();
+          return (
+            at != null && sheet != null && at.x > 0 && at.x < 390 && at.y + at.height < sheet.y
+          );
+        })
+        .toBe(true);
+    }
     await page.goBack();
     await expect(page.getByTestId('place-info-panel')).toHaveCount(0);
     await expect(page).toHaveURL(new RegExp(`/trips/${tripId}$`));
