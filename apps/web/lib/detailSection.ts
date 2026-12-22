@@ -30,30 +30,27 @@ function scrollBehavior(): ScrollBehavior {
 }
 
 /**
- * 머리글의 날씨 버튼이 부르는 이동 — 같은 상세 안에 펼쳐 둔 날씨로 옮기고 초점도 준다. 스크롤할 것이 없으면 `false`.
+ * 머리글의 날씨 버튼이 부르는 이동 — 같은 상세 안에 펼쳐 둔 날씨로 옮기고 초점도 준다.
  */
-export function revealSection(ref: RefObject<HTMLElement | null>): boolean {
+export function revealSection(ref: RefObject<HTMLElement | null>) {
   const section = ref.current;
-  if (!section) return false;
+  if (!section) return;
   section.focus({ preventScroll: true });
   const scroller = scrollerOf(section);
   scroller?.scrollBy?.({
     top: section.getBoundingClientRect().top - scroller.getBoundingClientRect().top,
     behavior: scrollBehavior(),
   });
-  return scroller != null && scroller.scrollHeight - scroller.clientHeight > 1;
 }
 
 const HAND_MOVES = ['wheel', 'touchmove', 'pointerdown', 'keydown'] as const;
 
 /**
  * 옮겨 온 자리를 지킨다. 상자나 내용의 크기가 바뀔 때마다 다시 맞추고, 사용자가 직접 움직이면 `movedRef`에 적고 그만둔다.
- * 처음에는 스크롤할 것이 없다가 생기면 `onScrollable`로 알린다.
  */
 export function followSection(
   ref: RefObject<HTMLElement | null>,
   movedRef: RefObject<boolean>,
-  onScrollable: () => void,
 ): (() => void) | undefined {
   const section = ref.current;
   const scroller = section && scrollerOf(section);
@@ -68,7 +65,6 @@ export function followSection(
     // 관찰을 시작할 때의 첫 알림은 부드러운 이동을 끊지 않게 넘긴다.
     if (movedRef.current || size() === last) return;
     last = size();
-    if (scroller.scrollHeight - scroller.clientHeight > 1) onScrollable();
     scroller.scrollTo({
       top:
         scroller.scrollTop +

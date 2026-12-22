@@ -432,13 +432,21 @@ describe('TripMapView 칩 줄 — 배치', () => {
     expect(screen.queryByTestId('trip-map-features-loading')).toBeNull();
   });
 
-  it('칩을 모두 꺼 둔 동안 확대한 지도에서는 역을 켜도 확대하라고 하지 않는다', async () => {
+  it('칩을 모두 꺼 둔 동안 바뀐 확대로 안내한다', async () => {
     await renderSettled();
     await tap(kind('all'));
-    h.map = { ...fakeMap(), getZoom: () => 16 };
-    act(() => h.onMoveEnd?.({ target: h.map, originalEvent: new MouseEvent('mouseup') }));
+    const zoomTo = (zoom: number) => {
+      h.map = { ...fakeMap(), getZoom: () => zoom };
+      act(() => h.onMoveEnd?.({ target: h.map, originalEvent: new MouseEvent('mouseup') }));
+    };
+    const hint = () => screen.queryByText(/확대하면 역이 보입니다/);
+    zoomTo(15);
     await tap(group('06030300'));
-    expect(screen.queryByText(/확대하면 역이 보입니다/)).toBeNull();
+    expect(hint()).toBeNull();
+    await tap(group('06030300'));
+    zoomTo(8);
+    await tap(group('06030300'));
+    expect(hint()).not.toBeNull();
   });
 });
 
