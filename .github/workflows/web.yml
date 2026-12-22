@@ -238,7 +238,7 @@ jobs:
             test -f server.js
             found="$(find /app -type d \( -path "*/node_modules/typescript" -o -path "*/node_modules/eslint" \
               -o -path "*/node_modules/vite" -o -path "*/node_modules/vitest" -o -path "*/node_modules/@playwright" \
-              -o -path "*/node_modules/playwright-core" -o -path "*/node_modules/react-doctor" -o -path "*/node_modules/@img" \))"
+              -o -path "*/node_modules/playwright-core" -o -path "*/node_modules/react-doctor" -o -path "*/node_modules/sharp" -o -path "*/node_modules/@img" \))"
             if [ -n "$found" ]; then echo "$found"; exit 1; fi
           '
           docker run -d --name web-ci -p 3000:3000 "pinvi-web-ci:${PINVI_CI_SOURCE_REVISION}"

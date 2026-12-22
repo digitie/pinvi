@@ -29,7 +29,7 @@ const nextConfig = {
   // next/image를 쓰지 않는다. 최적화 주소와 CPU별 sharp를 함께 뺀다.
   images: { unoptimized: true },
   outputFileTracingExcludes: {
-    '*': ['../../node_modules/sharp/**/*', '../../node_modules/@img/**/*'],
+    '*': ['**/node_modules/sharp/**/*', '**/node_modules/@img/**/*'],
   },
   webpack(config) {
     // vendored VWorld CJS는 require('maplibre-gl')를 사용한다. MapLibre 6은
