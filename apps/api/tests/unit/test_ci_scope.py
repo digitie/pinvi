@@ -185,7 +185,7 @@ def test_gate_calls_and_needs_every_workflow() -> None:
     gate = jobs["aggregate"]
     assert gate["name"] == "Aggregate CI gate"
     assert gate["needs"] == ["changes", *_CALLED]
-    assert gate["if"] == "always()"
+    assert gate["if"] == "${{ !cancelled() }}"
 
 
 def _gate(needs: dict[str, dict[str, object]]) -> bool:
