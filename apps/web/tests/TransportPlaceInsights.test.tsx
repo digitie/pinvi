@@ -717,4 +717,32 @@ describe('시계 — 분 단위 갱신·자정', () => {
         .map((li) => li.textContent),
     ).toEqual(['10:1918분 뒤']);
   });
+
+  it('다시 부르기가 실패하는 동안 떠난 열차를 다음 열차로 보이지 않는다', async () => {
+    vi.setSystemTime(NOW);
+    railStationTimetable.mockResolvedValueOnce(timetable());
+    railStationTimetable.mockRejectedValue(new ApiError('UPSTREAM', 'x', 503));
+    render(
+      <FeatureDetailCardBody
+        card={placeCard({
+          transport_ref: { ...STATION_REF, lines: [STATION_REF.lines[1]] },
+          station_timetable_available: true,
+        })}
+      />,
+    );
+    const group = await screen.findByTestId(`${ID}-station-group`);
+    const pass = (minutes: number) =>
+      act(async () => {
+        vi.advanceTimersByTime(minutes * 60_000);
+      });
+    await pass(5);
+    expect(
+      within(group)
+        .getAllByRole('listitem')
+        .map((li) => li.textContent),
+    ).toEqual(['10:116분 뒤', '10:1914분 뒤']);
+    // 받은 열차가 모두 떠나면 운행이 끝났다고 하지 않는다.
+    await pass(15);
+    expect(group).toHaveTextContent('전체 시간표를 확인해 주세요.');
+  });
 });

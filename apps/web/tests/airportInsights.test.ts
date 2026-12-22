@@ -19,11 +19,13 @@ import {
   lineTitle,
   timetableLines,
   timetableNotice,
+  hasDeparted,
   minutesUntil,
   waitLabel,
 } from '@/lib/stationTimetable';
 
 const NOW = Date.parse('2026-12-02T01:00:00Z'); // 10:00 KST 수요일
+const DAY_MS = 86_400_000;
 
 function f(direction: string, scheduled: string, estimated: string | null = null): AirportFlight {
   return {
@@ -197,6 +199,18 @@ describe('역 시간표 계산', () => {
   it('예정 시각까지 남은 시간 — 자정을 넘긴 시각과 24시 이후 표기를 같은 날로 센다', () => {
     const at = (clock: string) => Date.parse(`2026-12-02T${clock}:00+09:00`);
     expect(minutesUntil('10:03', at('10:00'))).toBe(3);
+    // 응답을 받은 뒤 떠난 것만 지난 열차다. 서버 캐시만큼 이른 것도 거른다.
+    expect(hasDeparted('10:03', at('10:00'), at('10:03'))).toBe(false);
+    expect(hasDeparted('10:03', at('10:00'), at('10:04'))).toBe(true);
+    expect(hasDeparted('09:59', at('10:00'), at('10:00'))).toBe(true);
+    // 자정을 넘는 막차는 어느 표기든 떠날 때까지 남는다.
+    for (const last of ['24:31', '00:31']) {
+      expect(hasDeparted(last, at('23:50'), at('23:59'))).toBe(false);
+      expect(hasDeparted(last, at('23:50'), at('00:31') + DAY_MS)).toBe(false);
+      expect(hasDeparted(last, at('23:50'), at('00:32') + DAY_MS)).toBe(true);
+    }
+    expect(hasDeparted('23:55', at('23:50'), at('00:10') + DAY_MS)).toBe(true);
+    expect(hasDeparted('미정', at('10:00'), at('10:00'))).toBe(false);
     expect(minutesUntil('00:07', at('23:58'))).toBe(9);
     expect(minutesUntil('24:07', at('23:58'))).toBe(9);
     expect(minutesUntil('24:31', at('00:05'))).toBe(26);

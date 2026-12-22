@@ -6,6 +6,7 @@ import { kstClock } from '@/lib/airportInsights';
 import { withOccurrenceKeys } from '@/lib/occurrenceKeys';
 import {
   groupTitle,
+  hasDeparted,
   lineTitle,
   minutesUntil,
   timetableNotice,
@@ -76,17 +77,23 @@ function DepartureTable({
 function NextDepartures({
   group,
   available,
+  fetchedAt,
   nowMs,
 }: {
   group: RailDestinationGroup;
   available: boolean;
+  fetchedAt: number;
   nowMs: number;
 }) {
-  if (!available) return <p className="text-sm text-muted">전체 시간표를 확인해 주세요.</p>;
-  const times = group.next_departures
+  const answered = group.next_departures
     .map((row) => row.departure_time)
-    .filter((time): time is string => Boolean(time))
+    .filter((time): time is string => Boolean(time));
+  const times = answered
+    .filter((time) => !hasDeparted(time, fetchedAt, nowMs))
     .slice(0, CARD_DEPARTURES);
+  // 받은 열차가 모두 떠났는데 다시 부르지 못한 동안에는 운행이 끝났는지 알 수 없다.
+  if (!available || (answered.length > 0 && times.length === 0))
+    return <p className="text-sm text-muted">전체 시간표를 확인해 주세요.</p>;
   if (times.length === 0) return <p className="text-sm text-muted">오늘 운행이 끝났어요.</p>;
   return (
     <ul aria-label="다음 열차" className="tabular-nums">
@@ -110,11 +117,13 @@ function NextDepartures({
 function DirectionCard({
   group,
   nextAvailable,
+  fetchedAt,
   nowMs,
   testId,
 }: {
   group: RailDestinationGroup;
   nextAvailable: boolean;
+  fetchedAt: number;
   nowMs: number;
   testId: string;
 }) {
@@ -129,7 +138,12 @@ function DirectionCard({
     >
       <h4 className="text-sm font-semibold text-ink">{groupTitle(group)}</h4>
       {!group.arrival_only && (
-        <NextDepartures group={group} available={nextAvailable} nowMs={nowMs} />
+        <NextDepartures
+          group={group}
+          available={nextAvailable}
+          fetchedAt={fetchedAt}
+          nowMs={nowMs}
+        />
       )}
       {bounds.length > 0 && <p className="text-xs text-muted tabular-nums">{bounds.join(' · ')}</p>}
     </li>
@@ -144,10 +158,12 @@ function directionKeys(groups: readonly RailDestinationGroup[]) {
 
 function DirectionCards({
   data,
+  fetchedAt,
   nowMs,
   testId,
 }: {
   data: RailStationTimetableResponse;
+  fetchedAt: number;
   nowMs: number;
   testId: string;
 }) {
@@ -172,6 +188,7 @@ function DirectionCards({
               key={key}
               group={group}
               nextAvailable={data.next_departures_available}
+              fetchedAt={fetchedAt}
               nowMs={nowMs}
               testId={testId}
             />
@@ -258,12 +275,14 @@ function LineSwitcher({
 /** 고른 노선의 조회 상태 한 가지 — 불러오는 중, 시간표 없음, 실패, 방향 카드. */
 function LineTimetable({
   state,
+  fetchedAt,
   nowMs,
   testId,
   onRetry,
   headingRef,
 }: {
   state: ReturnType<typeof useStationTimetable>['state'];
+  fetchedAt: number | null;
   nowMs: number;
   testId: string;
   onRetry: () => void;
@@ -292,7 +311,14 @@ function LineTimetable({
       />
     );
   if (state.state !== 'ok') return null;
-  return <DirectionCards data={state.data} nowMs={nowMs} testId={testId} />;
+  return (
+    <DirectionCards
+      data={state.data}
+      fetchedAt={fetchedAt ?? nowMs}
+      nowMs={nowMs}
+      testId={testId}
+    />
+  );
 }
 
 export interface StationTimetablesProps {
@@ -321,7 +347,7 @@ export function StationTimetables({
   const headingRef = useRef<HTMLHeadingElement>(null);
   const nowMs = useNowTick(TIMETABLE_REFRESH_MS);
   const line = lines.find((item) => item.identity_key === selected) ?? lines[0] ?? null;
-  const { state, retry } = useStationTimetable(
+  const { state, fetchedAt, retry } = useStationTimetable(
     line?.identity_key ?? null,
     Math.floor(nowMs / TIMETABLE_REFRESH_MS),
   );
@@ -360,6 +386,7 @@ export function StationTimetables({
         <LineSwitcher lines={lines} current={line.identity_key} onSelect={setSelected} />
         <LineTimetable
           state={state}
+          fetchedAt={fetchedAt}
           nowMs={nowMs}
           testId={testId}
           onRetry={retry}

@@ -9,6 +9,8 @@ import type {
 /** 한 역에서 시간표를 그리는 노선 상한 — 큰 환승역도 이 안이다(요청 폭주 방지). */
 export const MAX_TIMETABLE_LINES = 8;
 const DAY_MINUTES = 24 * 60;
+/** 서버가 다음 열차를 고른 때와 응답을 받은 때의 차이(서버 캐시 60초와 전송 시간)를 넉넉히 덮는다. */
+const ANSWER_AGE_MINUTES = 5;
 
 /** 시간표를 부를 노선 — 서버가 `timetable_supported`로 일반철도·KTX를 이미 걸렀다. */
 export function timetableLines(lines: readonly RailStationLineRef[]): RailStationLineRef[] {
@@ -32,15 +34,38 @@ export function groupTitle(group: RailDestinationGroup): string {
   return /(행|순환)$/.test(name) ? name : `${name}행`;
 }
 
+/** "24:31"도 받는다. 읽을 수 없으면 null. */
+function clockMinutes(time: string): number | null {
+  const match = /^(\d{1,2}):([0-5]\d)/.exec(time);
+  return match ? Number(match[1]) * 60 + Number(match[2]) : null;
+}
+
+/** 1970년부터 센 KST 분. */
+const kstMinutes = (ms: number) => Math.floor(ms / 60_000) + 9 * 60;
+
+/** `from`부터 다음에 그 시각이 될 때까지의 분(하루 안). */
+const minutesAhead = (clock: number, from: number) =>
+  (clock - (from % DAY_MINUTES) + 2 * DAY_MINUTES) % DAY_MINUTES;
+
+/**
+ * 응답을 받은 뒤 떠난 열차인가. 다시 부르기가 실패하면 앞 응답이 남아 지난 열차가 "다음 열차"로 보인다. 자정을 넘는
+ * 막차를 지난 것으로 보지 않게, 시각끼리 비교하지 않고 응답을 받은 때부터 잰다.
+ */
+export function hasDeparted(time: string, fetchedAt: number, nowMs: number): boolean {
+  const clock = clockMinutes(time);
+  if (clock === null) return false;
+  const answered = kstMinutes(fetchedAt) - ANSWER_AGE_MINUTES;
+  return minutesAhead(clock, answered) < kstMinutes(nowMs) - answered;
+}
+
 /**
  * 예정 시각까지 남은 분. 운행일 시각은 자정 뒤가 "24:31"이거나 "00:31"일 수 있어 하루 안의 거리로 센다. 이미 지난
  * 시각이나 읽을 수 없는 값은 null이다.
  */
 export function minutesUntil(time: string, nowMs: number): number | null {
-  const match = /^(\d{1,2}):([0-5]\d)/.exec(time);
-  if (!match) return null;
-  const now = Math.floor(nowMs / 60_000 + 9 * 60) % DAY_MINUTES;
-  const left = (Number(match[1]) * 60 + Number(match[2]) - now + 2 * DAY_MINUTES) % DAY_MINUTES;
+  const clock = clockMinutes(time);
+  if (clock === null) return null;
+  const left = minutesAhead(clock, kstMinutes(nowMs));
   return left < DAY_MINUTES / 2 ? left : null;
 }
 
