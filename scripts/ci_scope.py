@@ -54,11 +54,17 @@ def matches(pattern: str, path: str) -> bool:
 
 
 def changed_files() -> list[str] | None:
-    """PR merge commit이 바꾼 파일. merge commit이 아니면 None(모두 돌린다)."""
+    """PR merge commit이 바꾼 파일. 모두 돌려야 하면 None이다.
+
+    base가 main이 아닌 PR은 모두 돌린다. base를 바꿔도 CI가 다시 돌지 않아, 다른 branch와 비교해 건너뛴 결과가
+    main으로 옮긴 뒤에도 성공으로 남기 때문이다. merge commit이 아닐 때도 비교할 수 없으므로 모두 돌린다.
+    """
 
     def git(*args: str) -> str:
         return subprocess.run(["git", *args], check=True, capture_output=True, text=True).stdout
 
+    if os.environ.get("GITHUB_BASE_REF") != "main":
+        return None
     if len(git("rev-list", "--parents", "-n", "1", "HEAD").split()) != 3:
         return None
     # 이름을 바꾼 파일은 옛 경로와 새 경로를 모두 본다.

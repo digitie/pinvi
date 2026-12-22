@@ -147,6 +147,7 @@ def test_changed_files_reads_the_merge_commit(
     git("add", "old.txt")
     git("commit", "-m", "base")
     monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("GITHUB_BASE_REF", "main")
     assert ci_scope.changed_files() is None
 
     git("switch", "-c", "pr")
@@ -158,6 +159,10 @@ def test_changed_files_reads_the_merge_commit(
     git("commit", "-m", "main")
     git("merge", "--no-ff", "-m", "merge", "pr")
     assert ci_scope.changed_files() == ["new.txt", "old.txt"]
+    # 다른 branch에 쌓은 PR은 줄이지 않는다.
+    for base in ("claude/other", ""):
+        monkeypatch.setenv("GITHUB_BASE_REF", base)
+        assert ci_scope.changed_files() is None
 
 
 def test_gate_calls_and_needs_every_workflow() -> None:
