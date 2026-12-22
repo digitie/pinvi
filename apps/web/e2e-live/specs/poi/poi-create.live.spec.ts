@@ -26,6 +26,7 @@ import {
 
 const START = '2026-11-05';
 const END = '2026-11-06';
+const GEO_FAILED = 'geo 주소 조회가 실패했다(후보가 없는 것이 아니다)';
 
 let tripId: string | null = null;
 
@@ -61,6 +62,7 @@ test.describe('POI create (desktop)', () => {
     await expect(manualDialog(page)).toBeVisible();
     await expect(manualDialog(page).getByRole('heading', { name: 'POI 생성' })).toBeVisible();
     const address = await waitForDialogAddress(page);
+    expect(address, GEO_FAILED).not.toBe('주소를 확인하지 못했습니다');
     expect(address.length).toBeGreaterThan(0);
     await snap(page, 'POI-001', 'dialog');
 
@@ -90,6 +92,7 @@ test.describe('POI create (desktop)', () => {
     await rightClickMap(page);
     await expect(manualDialog(page)).toBeVisible();
     const address = await waitForDialogAddress(page);
+    expect(address, GEO_FAILED).not.toBe('주소를 확인하지 못했습니다');
     test.skip(address === '주소 결과 없음', '이 지점에는 geo 후보가 없어 이름이 필수 — POI-004 수동 케이스 영역');
     const { title } = await submitManualDialog(page, id, null);
     expect(title).toBe(address);

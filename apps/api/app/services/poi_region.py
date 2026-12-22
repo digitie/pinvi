@@ -52,6 +52,7 @@ class ReverseGeocoder(Protocol):
         include_zipcode: bool = True,
         max_attempts: int | None = None,
         attempt_timeout_seconds: float | None = None,
+        background: bool = False,
     ) -> dict[str, Any]: ...
 
 
@@ -127,6 +128,7 @@ async def lookup_region(
             include_zipcode=False,
             max_attempts=max_attempts,
             attempt_timeout_seconds=attempt_timeout_seconds,
+            background=True,
         )
     except KorTravelGeoError as exc:
         logger.info("poi_region.lookup_unavailable", extra={"error": type(exc).__name__})

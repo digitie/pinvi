@@ -6,6 +6,7 @@
 
 from __future__ import annotations
 
+import math
 import uuid
 from decimal import Decimal
 from typing import Annotated, Any, NoReturn
@@ -14,6 +15,7 @@ from fastapi import APIRouter, HTTPException, Query, Request, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.clients.kor_travel_geo import (
+    GEO_BUSY_CODE,
     KorTravelGeoBadRequest,
     KorTravelGeoClientDep,
     KorTravelGeoUnavailable,
@@ -36,6 +38,9 @@ from app.schemas.geo import (
 geo_router = APIRouter(prefix="/geo", tags=["geo"])
 regions_router = APIRouter(prefix="/regions", tags=["regions"])
 
+#: 붐빌 때 사용자에게 전하는 ``Retry-After``의 상한(초).
+_RETRY_AFTER_MAX_SECONDS = 60.0
+
 LON = Query(ge=COORD_LON_MIN, le=COORD_LON_MAX, description="경도(좌표 입력 유효 범위)")
 LAT = Query(ge=COORD_LAT_MIN, le=COORD_LAT_MAX, description="위도(좌표 입력 유효 범위)")
 
@@ -48,8 +53,23 @@ def _candidate_list(payload: dict[str, Any]) -> GeoCandidateList:
     )
 
 
+def _public_retry_after(seconds: float | None) -> int:
+    """사용자에게 줄 ``Retry-After``(초). geo가 먼 미래를 적어도 상한까지만 전한다."""
+    return max(1, math.ceil(min(seconds or 0.0, _RETRY_AFTER_MAX_SECONDS)))
+
+
 def _raise_geo_http(exc: KorTravelGeoUnavailable | KorTravelGeoBadRequest) -> NoReturn:
     if isinstance(exc, KorTravelGeoUnavailable):
+        # geo가 붐비거나(429) PinVi의 동시 호출 자리가 찼다. 둘 다 잠시 뒤면 풀린다.
+        if exc.code in {GEO_BUSY_CODE, "BULKHEAD_FULL"}:
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail={
+                    "code": "GEOCODING_SERVICE_UNAVAILABLE",
+                    "message": "주소 조회가 몰리고 있습니다. 잠시 뒤 다시 시도해 주세요.",
+                },
+                headers={"Retry-After": str(_public_retry_after(exc.retry_after_seconds))},
+            ) from exc
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail={
