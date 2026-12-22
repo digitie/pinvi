@@ -66,6 +66,7 @@ import {
   fitPaddingForOverlay,
   fitPanelRect,
   pinBoxIntersects,
+  fitBoundsClear,
   fitLeftInset,
   insetOffset,
   withLeftInset,
@@ -509,7 +510,7 @@ function useTripMapViewModel({
         [bounds.west, bounds.south],
         [bounds.east, bounds.north],
       ];
-      map.fitBounds(lngLatBounds, { padding, maxZoom: 15, animate: false });
+      fitBoundsClear(map, lngLatBounds, padding, container.height);
       // 교통 정보 패널(왼쪽 열) 밑에 핀이 들어가면 패널 아래까지 한 번 더 맞춘다. animate:false라
       // fitBounds가 바로 적용돼 project가 맞춘 뒤 위치를 준다.
       let topOverlay = fitOverlayRect(stack);
@@ -537,15 +538,16 @@ function useTripMapViewModel({
           changed = true;
         }
         if (!changed) break;
-        map.fitBounds(lngLatBounds, {
-          padding: withLeftInset(
+        fitBoundsClear(
+          map,
+          lngLatBounds,
+          withLeftInset(
             fitPaddingForOverlay(container, topOverlay, TRIP_MAP_PIN_HEIGHT, bottomOverlay),
             container.width,
             inset,
           ),
-          maxZoom: 15,
-          animate: false,
-        });
+          container.height,
+        );
       }
     },
     [points, isFollowing],

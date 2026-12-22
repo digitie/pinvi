@@ -1772,8 +1772,9 @@ const LONG_PANEL_POIS = Array.from({ length: 30 }, (_, index) => ({
   feature_id: `feat-long-${index}`,
   sort_order: String(100 + index).padStart(4, '0'),
   title: `긴 목록 장소 ${index + 1}`,
-  // 남북으로 넓게 — 맞춤이 지도 높이 전체를 쓰게 해 아래쪽 핀이 fold 근처에 오게 한다.
-  feature: { coord: { lon: 126.5 + (index % 6) * 0.5, lat: 33.5 + index * 0.15 } },
+  // 남북으로 넓게 — 맞춤이 지도 높이를 다 쓰고 최소 확대에도 걸리게 한다. 가장 낮은 창(지도 491px)에서도 최소
+  // 확대로 다 들어가는 만큼만 넓힌다.
+  feature: { coord: { lon: 126.5 + (index % 6) * 0.5, lat: 33.5 + index * 0.13 } },
 }));
 const TRANSPARENT_PNG = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==',
@@ -1807,35 +1808,31 @@ const LONG_TITLE_VIEW = {
   },
 };
 
-for (const { label, viewport, view, minMapHeight, minFitSpanPath } of [
+for (const { label, viewport, view, minFitSpanPath } of [
   {
     label: '',
     viewport: { width: 1440, height: 900 },
     view: LONG_PANEL_VIEW,
-    minMapHeight: 900 * 0.55,
   },
   {
     label: '',
     viewport: { width: 1280, height: 720 },
     view: LONG_PANEL_VIEW,
-    minMapHeight: 720 * 0.5,
   },
-  // 짧은 노트북 창 — 헤더·상단 패널을 빼면 지도 열이 지도 최소 높이(420px)보다 작아진다.
+  // 짧은 노트북 창.
   {
     label: '',
     viewport: { width: 1280, height: 600 },
     view: LONG_PANEL_VIEW,
-    minMapHeight: 600 * 0.45,
   },
-  // 셸 바닥(560px) — 지도 열이 fallback·로딩 상자의 고정 최소 높이(360px)보다 낮다.
-  { label: '', viewport: { width: 1280, height: 560 }, view: LONG_PANEL_VIEW, minMapHeight: 200 },
-  // 가장 좁은 데스크톱 + 긴 제목: 상단 패널이 높아도 문서는 스크롤하지 않고 지도는 줄어든 채 남는다.
+  // 셸 바닥(560px).
+  { label: '', viewport: { width: 1280, height: 560 }, view: LONG_PANEL_VIEW },
+  // 가장 좁은 데스크톱 + 긴 제목: 제목은 한 줄로 줄이고 문서는 스크롤하지 않는다.
   // 맞춤 폭이 MIN_FIT_SPAN보다 좁아 낮은 지도 여백 경로를 탄다.
   {
     label: ' 긴 제목',
     viewport: { width: 1024, height: 560 },
     view: LONG_TITLE_VIEW,
-    minMapHeight: 160,
     minFitSpanPath: true,
   },
 ]) {
@@ -1857,8 +1854,8 @@ for (const { label, viewport, view, minMapHeight, minFitSpanPath } of [
       expect(mapBox).not.toBeNull();
       expect(mapBox!.y).toBeGreaterThanOrEqual(0);
       expect(mapBox!.y + mapBox!.height).toBeLessThanOrEqual(viewport.height + 1);
-      // 지도가 0으로 접히지 않는다 — 헤더·상단 패널을 뺀 높이를 거의 다 쓴다.
-      expect(mapBox!.height).toBeGreaterThan(minMapHeight);
+      // 제목과 탭은 지도 위 패널에 있어 지도가 전체 메뉴(약 68px)만 빼고 다 쓴다(소유자 2026-12-22).
+      expect(mapBox!.height).toBeGreaterThan(viewport.height - 80);
       // 지도 표면(maplibre 컨테이너)도 열 안에 있다 — 고정 최소 높이로 열 밖에 넘치지 않는다.
       const surface = page.getByTestId('trip-map-surface');
       await expect(surface).toBeVisible();
@@ -1876,10 +1873,6 @@ for (const { label, viewport, view, minMapHeight, minFitSpanPath } of [
         surfaceBox.y + surfaceBox.height + 1,
       );
       expect(bodyBox!.height).toBeLessThanOrEqual(surfaceBox.height + 1);
-      if (viewport.height <= 560) {
-        // 이 창에서는 표면이 fallback 기본 최소 높이(360px)보다 낮아야 min-h-0 해제를 실제로 검사한다.
-        expect(surfaceBox.height).toBeLessThan(360);
-      }
 
       // 문서는 스크롤되지 않고, 길어진 패널 안쪽 영역이 스크롤된다.
       const scroll = await page.evaluate(() => {
@@ -1994,11 +1987,11 @@ for (const { label, viewport, view, minMapHeight, minFitSpanPath } of [
                 box.left + box.width / 2 > mapBox!.x + mapBox!.width ||
                 box.bottom < mapBox!.y ||
                 box.bottom > visibleBottom,
-            ).length;
+            );
           },
           { timeout: 15_000 },
         )
-        .toBe(0);
+        .toEqual([]);
     });
   });
 }
@@ -2999,13 +2992,14 @@ for (const viewport of [
         await expect
           .poll(async () => {
             const now = await lefts();
-            const same = now.length === 3 && now.every((value, index) => value === last[index]);
+            const same = now.length > 0 && now.every((value, index) => value === last[index]);
             last = now;
             return same;
           })
           .toBe(true);
         return last;
       };
+      await expect(dots).toHaveCount(3, { timeout: 20_000 });
       const fitted = await settled();
       const panelBox = await boxOf(panel);
       for (const left of fitted) expect(left).toBeGreaterThan(panelBox.x + panelBox.width);
@@ -3021,7 +3015,7 @@ for (const viewport of [
 
       // 장소를 고르면 상세가 일정 바로 오른쪽에 열리고, 마커는 남은 지도 안에 온다.
       await page.getByTestId('trip-poi-list').getByText('긴 목록 장소 2').click();
-      const detail = page.getByTestId('trip-map-place-info');
+      const detail = page.getByTestId('place-info-panel');
       await expect(detail).toBeVisible();
       await settled();
       const info = await boxOf(detail);

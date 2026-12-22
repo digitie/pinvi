@@ -195,6 +195,51 @@ export function withLeftInset(padding: FitPadding, width: number, inset: number)
   return { ...padding, left: inset + side, right: side };
 }
 
+/** 가장자리 마커의 원(반지름 17px)이 잘리지 않을 거리. */
+const MARKER_EDGE = 24;
+
+type LngLatBox = [[number, number], [number, number]];
+
+/** `fitBoundsClear`가 쓰는 지도 기능. */
+export interface FitBoundsMap {
+  fitBounds(bounds: LngLatBox, options: object): unknown;
+  easeTo(options: object): unknown;
+  cameraForBounds(
+    bounds: LngLatBox,
+    options: { padding: number },
+  ): { center?: unknown } | undefined;
+  getZoom(): number;
+  getMinZoom(): number;
+  project(lngLat: [number, number]): { x: number; y: number };
+}
+
+/**
+ * 여백을 두고 바로 맞춘다. 전국에 걸친 여행은 최소 확대에 걸리는데, MapLibre는 그때도 여백을 걸리기 전 배율로
+ * 계산해 왼쪽 여백이 큰 만큼 마커를 오른쪽 밖으로 민다. 그 경우에는 최소 확대에서 가운데를 다시 잡는다.
+ * 세로로 다 들어가면 검색 줄을 피하는 것보다 지도 안에 남기는 것을 먼저 지킨다.
+ */
+export function fitBoundsClear(
+  map: FitBoundsMap,
+  bounds: LngLatBox,
+  padding: FitPadding,
+  height: number,
+) {
+  map.fitBounds(bounds, { padding, maxZoom: 15, animate: false });
+  if (map.getZoom() > map.getMinZoom()) return;
+  const center = map.cameraForBounds(bounds, { padding: 0 })?.center;
+  if (!center) return;
+  const [southWest, northEast] = bounds;
+  const span = Math.abs(map.project(southWest).y - map.project(northEast).y);
+  const room = Math.max(0, (height - span) / 2 - MARKER_EDGE);
+  const down = (padding.top - padding.bottom) / 2;
+  map.easeTo({
+    center,
+    zoom: map.getMinZoom(),
+    offset: [(padding.left - padding.right) / 2, Math.max(-room, Math.min(room, down))],
+    animate: false,
+  });
+}
+
 /** 가려지지 않은 영역의 가운데로 옮길 카메라 `offset`. 가려진 곳이 없으면 넣지 않는다. */
 export function insetOffset(container: Element): { offset?: [number, number] } {
   const inset = fitLeftInset(container);

@@ -145,6 +145,7 @@ function fakeMap(northAnchor: { x: number; y: number }) {
       getNorth: () => 38,
     }),
     getZoom: () => 9,
+    getMinZoom: () => 6,
     on: vi.fn(),
     off: vi.fn(),
   };

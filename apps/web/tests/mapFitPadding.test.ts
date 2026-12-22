@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   MAP_FIT_PADDING,
   MIN_EDGE_PADDING,
@@ -8,6 +8,7 @@ import {
   fitPaddingForOverlay,
   fitPanelRect,
   pinBoxIntersects,
+  fitBoundsClear,
   fitLeftInset,
   insetOffset,
   withLeftInset,
@@ -238,6 +239,43 @@ describe('왼쪽에 떠 있는 패널만큼 비켜 맞춘다', () => {
     boundary.append(area);
     expect(fitLeftInset(container)).toBe(496);
     expect(insetOffset(container)).toEqual({ offset: [248, 0] });
+  });
+});
+
+describe('fitBoundsClear', () => {
+  const bounds: [[number, number], [number, number]] = [
+    [126.5, 33.5],
+    [129, 38],
+  ];
+  const padding = { top: 164, right: 64, bottom: 64, left: 560 };
+  const fake = (zoom: number, span: number) => ({
+    fitBounds: vi.fn(),
+    easeTo: vi.fn(),
+    cameraForBounds: vi.fn(() => ({ center: [127.7, 35.8] })),
+    getZoom: () => zoom,
+    getMinZoom: () => 6,
+    project: ([, lat]: [number, number]) => ({ x: 0, y: lat > 35 ? 0 : span }),
+  });
+
+  it('최소 확대에 걸리지 않으면 라이브러리 맞춤을 그대로 쓴다', () => {
+    const map = fake(8, 300);
+    fitBoundsClear(map, bounds, padding, 831);
+    expect(map.fitBounds).toHaveBeenCalledTimes(1);
+    expect(map.easeTo).not.toHaveBeenCalled();
+  });
+
+  it('최소 확대에 걸리면 가려지지 않은 영역 가운데로 다시 옮긴다', () => {
+    const map = fake(6, 300);
+    fitBoundsClear(map, bounds, padding, 831);
+    expect(map.easeTo).toHaveBeenCalledWith(
+      expect.objectContaining({ center: [127.7, 35.8], zoom: 6, offset: [248, 50] }),
+    );
+  });
+
+  it('지도가 낮아 다 내리면 아래로 잘릴 때는 지도 안에 남긴다', () => {
+    const map = fake(6, 496);
+    fitBoundsClear(map, bounds, padding, 531);
+    expect(map.easeTo.mock.calls[0]?.[0].offset[1]).toBeLessThan(10);
   });
 });
 
