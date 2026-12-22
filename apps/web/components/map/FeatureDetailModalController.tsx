@@ -7,7 +7,6 @@ import { WeatherForecastBody } from '@/components/weather/WeatherForecastPopup';
 import { useDetailSteps } from '@/lib/useDetailSteps';
 import { StationLineMark } from '@/components/map/StationTimetables';
 import { stationLines } from '@/components/map/TransportPlaceInsights';
-import type { FeatureWeatherCard } from '@pinvi/schemas';
 import { useState } from 'react';
 import { MapDetailPanel } from '@/components/map/DetailPanel';
 import { FeatureDetailCardBody } from '@/components/map/FeatureDetailCardBody';
@@ -23,7 +22,8 @@ export interface FeatureDetailModalControllerProps {
   featureId: string | null;
   /** detail-card 로드 전/이름 부재 시 표시할 제목(마커 title). */
   fallbackTitle?: string;
-  weather?: FeatureWeatherCard | null;
+  /** 장소(place)가 아닌 종류도 날씨를 보인다. */
+  weatherForAnyKind?: boolean;
   onClose: () => void;
 }
 
@@ -32,7 +32,7 @@ const ENRICH_PROVIDERS: EnrichmentProvider[] = ['kakao', 'naver'];
 export function FeatureDetailModalController({
   featureId,
   fallbackTitle,
-  weather: previewWeather,
+  weatherForAnyKind = false,
   onClose,
 }: FeatureDetailModalControllerProps) {
   const [providers, setProviders] = useState<EnrichmentProvider[]>([]);
@@ -49,7 +49,10 @@ export function FeatureDetailModalController({
 
   const category = featureCategory(card);
   const title = card?.name || fallbackTitle || '장소';
-  const weather = useDetailWeather(featureId, card, previewWeather);
+  const weather = useDetailWeather(
+    weatherForAnyKind || card?.kind === 'place' ? featureId : null,
+    card,
+  );
   const steps = useDetailSteps(featureId);
   const { weatherRef, weatherButtonRef, openWeather, closeWeather } = steps;
   if (featureId == null) return null;
@@ -61,7 +64,7 @@ export function FeatureDetailModalController({
       subtitle={category || undefined}
       headerAction={
         <WeatherBadge
-          card={weather ?? null}
+          card={weather}
           variant="pill"
           buttonRef={weatherButtonRef}
           onOpen={openWeather}
@@ -95,14 +98,10 @@ export function FeatureDetailModalController({
   );
 }
 
+/** 미리보기의 선택이 풀려도 남게 상세가 직접 읽는다. 5분 캐시라 미리보기가 읽은 것을 그대로 쓴다. */
 function useDetailWeather(
   featureId: string | null,
   card: ReturnType<typeof useFeatureDetailCard>['card'],
-  previewWeather: FeatureWeatherCard | null | undefined,
 ) {
-  const loadedWeather = useFeatureWeather(
-    previewWeather === undefined && card?.kind === 'place' ? featureId : null,
-    card?.coord,
-  );
-  return previewWeather === undefined ? loadedWeather : previewWeather;
+  return useFeatureWeather(featureId, card?.coord);
 }

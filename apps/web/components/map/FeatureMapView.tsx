@@ -589,7 +589,7 @@ function useFeatureMapViewModel({
     error: detailError,
   } = useFeatureDetailCard(detailFeatureId ? null : selectedFeatureId);
   const weather = useFeatureWeather(
-    selectedFeatureId,
+    detailFeatureId ? null : selectedFeatureId,
     selected ? { lon: selected.lngLat[0], lat: selected.lngLat[1] } : null,
   );
 
@@ -1180,7 +1180,7 @@ function ExploreMapDetails({ viewModel }: { viewModel: FeatureMapViewView0Model 
       <FeatureDetailModalController
         featureId={detailFeatureId}
         fallbackTitle={selected?.title}
-        weather={viewModel.weather}
+        weatherForAnyKind
         onClose={() => {
           viewModel.setDetailFeatureId(null);
           // 모바일은 상세를 닫으면 팝업을 다시 띄우지(다시 읽지) 않고 선택을 끝낸다.
