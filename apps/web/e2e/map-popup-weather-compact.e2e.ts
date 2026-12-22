@@ -1004,12 +1004,15 @@ test.describe('컴팩트 팝업·날씨 — 뒤로 가기', () => {
       .first()
       .click();
     await expect(page.getByTestId('place-info-panel')).toHaveAttribute('data-docked', 'true');
+    const canvas = process.env.PINVI_E2E_EXPECT_VWORLD_CANVAS === '1';
+    // 고른 곳으로 가는 이동이 끝난 뒤에 줄인다. 이동 중이면 그 이동이 알아서 가운데로 데려간다.
+    if (canvas) await waitForCamera(await renderedMap(page));
     await page.setViewportSize({ width: 390, height: 844 });
     await expect(page.getByTestId('trip-detail-panel')).toBeHidden();
     await expect(page.getByTestId('place-info-panel')).toBeVisible();
     // 고른 장소는 시트 위 지도에 남는다.
     const marker = page.locator('.maplibregl-marker.trip-map-marker').first();
-    if (process.env.PINVI_E2E_EXPECT_VWORLD_CANVAS === '1') {
+    if (canvas) {
       await expect
         .poll(async () => {
           const at = await marker.boundingBox();

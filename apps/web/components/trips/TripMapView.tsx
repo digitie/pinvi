@@ -77,7 +77,7 @@ import { MARKER_Z_BASE, markerZIndex } from '@/lib/markerStacking';
 import { usePlaceWeather } from '@/components/map/PlaceWeatherGlyph';
 import { viewportSearchBias } from '@/lib/searchBias';
 import { useMobileWebLayout } from '@/lib/useMobileWebLayout';
-import { useCenterOnRelayout, useRevealFromDetail } from '@/lib/useRevealFromDetail';
+import { useRevealFromDetail } from '@/lib/useRevealFromDetail';
 import { useTransportLayers, type TransportDetailTarget } from '@/lib/useTransportLayers';
 import {
   dedupeTransportNearPoints,
@@ -875,7 +875,6 @@ function useTripMapViewModel({
       });
     }
   }, [selected, focusRequest, notifyUserMove, isFollowing, previewing]);
-  useCenterOnRelayout(mapRef, selected && !previewing ? [selected.lon, selected.lat] : null);
 
   const coordFromClientPoint = useCallback((clientX: number, clientY: number) => {
     const map = mapRef.current;
