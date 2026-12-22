@@ -7,9 +7,10 @@ from __future__ import annotations
 
 import secrets
 from datetime import UTC, datetime, timedelta
-from typing import Any, cast
+from typing import Any
 
-from jose import JWTError, jwt
+import jwt
+from jwt.types import Options
 from passlib.context import CryptContext
 
 from app.core.config import settings
@@ -31,6 +32,8 @@ def verify_password(plain: str, hashed: str) -> bool:
 
 # JWT
 _ALGORITHM = "HS256"
+# 발급 시각은 기록용이다. 서버 시계 차이로 방금 발급한 토큰을 거절하지 않게 만료만 검사한다.
+_DECODE_OPTIONS: Options = {"verify_iat": False}
 
 
 def create_access_token(
@@ -51,15 +54,19 @@ def create_access_token(
     }
     if extra:
         payload.update(extra)
-    return cast(str, jwt.encode(payload, settings.pinvi_jwt_secret_key, algorithm=_ALGORITHM))
+    return jwt.encode(payload, settings.pinvi_jwt_secret_key, algorithm=_ALGORITHM)
 
 
 def decode_access_token(token: str) -> dict[str, Any]:
     try:
-        payload = jwt.decode(token, settings.pinvi_jwt_secret_key, algorithms=[_ALGORITHM])
-    except JWTError as exc:
+        return jwt.decode(
+            token,
+            settings.pinvi_jwt_secret_key,
+            algorithms=[_ALGORITHM],
+            options=_DECODE_OPTIONS,
+        )
+    except jwt.InvalidTokenError as exc:
         raise InvalidTokenError(str(exc)) from exc
-    return cast(dict[str, Any], payload)
 
 
 class InvalidTokenError(Exception):
