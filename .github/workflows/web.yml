@@ -241,18 +241,29 @@ jobs:
               -o -path "*/node_modules/playwright-core" -o -path "*/node_modules/react-doctor" -o -path "*/node_modules/sharp" -o -path "*/node_modules/@img" \))"
             if [ -n "$found" ]; then echo "$found"; exit 1; fi
           '
+          # 첫 화면은 API 없이도 뜬다. 이미지 HEALTHCHECK와 같이 2xx를 요구한다.
+          answers() {
+            for _ in $(seq 1 60); do
+              curl -sS --fail -o /dev/null "http://127.0.0.1:$1/" && break
+              sleep 2
+            done
+            for path in / /maplibre/maplibre-gl-worker.mjs /favicon.ico /site.webmanifest; do
+              curl -sS --fail -o /dev/null "http://127.0.0.1:$1${path}" || { docker logs web-ci; return 1; }
+            done
+          }
           docker run -d --name web-ci -p 3000:3000 "pinvi-web-ci:${PINVI_CI_SOURCE_REVISION}"
-          ready=
-          for _ in $(seq 1 60); do
-            # 이미지 HEALTHCHECK와 같이 2xx를 요구한다. 첫 화면은 API 없이도 뜬다.
-            if curl -sS --fail -o /dev/null http://127.0.0.1:3000/; then ready=1; break; fi
+          answers 3000
+          for _ in $(seq 1 45); do
+            health="$(docker inspect --format '{{.State.Health.Status}}' web-ci)"
+            if [ "$health" != starting ]; then break; fi
             sleep 2
           done
-          failed=
-          for path in /maplibre/maplibre-gl-worker.mjs /favicon.ico /site.webmanifest; do
-            curl -sS --fail -o /dev/null "http://127.0.0.1:3000${path}" || failed=1
-          done
-          if [ -z "$ready" ] || [ -n "$failed" ]; then docker logs web-ci; docker rm -f web-ci >/dev/null; exit 1; fi
+          if [ "$health" != healthy ]; then docker inspect --format '{{json .State.Health}}' web-ci; exit 1; fi
+          docker rm -f web-ci >/dev/null
+          # 운영 Manager compose의 pinvi-web과 같은 시작 명령과 포트다.
+          docker run -d --init --name web-ci -p 12805:12805 "pinvi-web-ci:${PINVI_CI_SOURCE_REVISION}" sh -ec \
+            'if [ -f server.js ]; then export HOSTNAME=0.0.0.0 PORT=12805; exec node server.js; fi; exec npx next start -p 12805 -H 0.0.0.0'
+          answers 12805
           docker rm -f web-ci >/dev/null
 
   # T-323: aggregate-ci.yml이 Web 변경에서 아래 두 shard check(`e2e (mocked)`·`e2e (canvas)`)를 정확히

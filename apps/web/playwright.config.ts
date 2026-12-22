@@ -36,5 +36,7 @@ export default defineConfig({
     timeout: 600_000,
     // 다른 worktree의 12805 server를 재사용하면 route/mock 검증이 다른 artifact에 수행된다.
     reuseExistingServer: false,
+    // 그냥 끝내면 start-standalone.mjs가 만든 임시 폴더가 남는다.
+    gracefulShutdown: { signal: 'SIGTERM', timeout: 10_000 },
   },
 });
