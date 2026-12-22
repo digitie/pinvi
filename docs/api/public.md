@@ -86,6 +86,9 @@ kor-travel-map 호출: `GET /v1/public/beaches`.
 이 목록은 자기 회로와 동시 호출 자리를 쓴다. Map 조회에 실패하면 503 `FEATURE_SERVICE_UNAVAILABLE`과
 `Retry-After`(초, 5 이상)를 준다. `/public/*`의 다른 Map 조회 실패도 같다.
 
+웹과 모바일에는 아직 이 목록을 쓰는 화면이 없다. 화면을 만들 때는 동시 호출 자리
+(`LISTS_MAX_CONCURRENT_REQUESTS`)를 화면의 호출 수에 맞춰 다시 정한다.
+
 ### 2.2 `GET /public/beaches/map-markers`
 
 지도 layer용 경량 응답.
