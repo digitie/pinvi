@@ -174,7 +174,7 @@ async def _load_upstream_items(
     projection(`public_features`) 기준이다. `active_only`는 "정적 카탈로그에서 비활성 항목을
     빼고 본다"는 의미만 갖는다(Map이 항목마다 주는 required `is_active`).
     """
-    with map_ops_errors(message_subject="kor_travel_map categories"):
+    with map_ops_errors(message_subject="분류 목록"):
         data = await client.categories(include_counts=include_counts)
     items = [
         _category_from_kor_travel_map(item)

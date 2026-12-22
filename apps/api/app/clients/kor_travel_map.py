@@ -52,11 +52,13 @@ KEEPALIVE_EXPIRY_SECONDS: float = 3.0
 #: batch까지 120초 503으로 만들었다).
 #: ``festivals``: 공개 월별 축제 목록 — 첫 조회 월의 느린 응답이 검색·상세를 끊지 않게(#714).
 #: `areas`는 상세 카드의 선택 정보(containing-areas) — 실패가 핵심 상세(`features`) 회로를 열지 않게 따로 둔다.
+#: ``lists``: 공개 해수욕장 목록, 해수욕장·축제 지도 표시, 분류의 개수 집계 — 검색·상세·trip batch·지도
+#: 화면과 따로 둔다.
 #: ``fuel_refs``: 주유소가 숨김 대상인지 확인하는 상세 조회 — 보조 확인이라 검색·상세와 따로 둔다.
-CircuitScope = Literal["features", "viewport", "festivals", "areas", "fuel_refs"]
+CircuitScope = Literal["features", "viewport", "festivals", "areas", "lists", "fuel_refs"]
 #: 동시 호출 상한(bulkhead) 범위(#621). 회로 범위와 같다.
 #: 한 표면이 느려져 자리를 다 써도 다른 표면은 자기 자리로 Map에 닿는다.
-BulkheadScope = Literal["features", "viewport", "festivals", "areas", "fuel_refs"]
+BulkheadScope = Literal["features", "viewport", "festivals", "areas", "lists", "fuel_refs"]
 
 #: 공개 월별 축제 목록의 read 예산(초). Map이 처음 조회하는 월은 기본 5초를 넘었다(#714 운영 2026-11-08:
 #: 1·2월 5.9~6.2초 뒤 ReadTimeout, 직후 같은 월은 0.02~0.33초). 연결 예산은 기본값 그대로다.
@@ -72,6 +74,10 @@ MAP_SEARCH_MAX_PAGE_SIZE = 200
 #: 주유소 확인(``fuel_refs``)이 동시에 쓰는 Map 호출 자리. 부르는 쪽(`services/fuel_unobserved.py`)이 같은 수로
 #: 줄을 세우므로 자리가 없어 거부되지 않는다. Map의 DB 연결 풀은 다른 표면과 함께 쓰므로 적게 둔다.
 FUEL_REFS_MAX_CONCURRENT_REQUESTS = 3
+#: 공개 목록(``lists``)이 동시에 쓰는 Map 호출 자리. Map의 DB 연결 풀은 다른 표면과 함께 쓰므로 적게 둔다.
+LISTS_MAX_CONCURRENT_REQUESTS = 2
+#: 공개 목록 회로가 열린 뒤 다시 시험하기까지의 시간(초). 목록만 막으므로 기본보다 짧게 둔다.
+LISTS_CIRCUIT_OPEN_SECONDS = 30.0
 
 #: 백오프로 다시 보내는 오류 — 연결 자체가 맺어지지 않아 요청이 Map 처리에 닿지 않았다. ``ReadTimeout``·
 #: ``ReadError``는 Map이 요청을 받아 처리 중이었거나 처리 도중 끊겼다는 뜻이라 다시 보내면 같은 무거운 질의를
@@ -467,10 +473,11 @@ class KorTravelMapClient:
             "features": max_concurrent_requests,
             "viewport": max_concurrent_requests,
             "festivals": FESTIVALS_MAX_CONCURRENT_REQUESTS,
+            "lists": LISTS_MAX_CONCURRENT_REQUESTS,
             "fuel_refs": FUEL_REFS_MAX_CONCURRENT_REQUESTS,
         }
         for scope, limit in (surface_concurrency or {}).items():
-            if scope not in limits or scope in ("festivals", "fuel_refs"):
+            if scope not in limits or scope in ("festivals", "lists", "fuel_refs"):
                 raise ValueError(f"덮어쓸 수 없는 bulkhead 범위: {scope}")
             if limit < 1:
                 raise ValueError("surface_concurrency는 양수여야 합니다.")
@@ -486,6 +493,7 @@ class KorTravelMapClient:
             "viewport": TransportCircuit(clock=clock),
             "festivals": TransportCircuit(clock=clock),
             "areas": TransportCircuit(clock=clock),
+            "lists": TransportCircuit(clock=clock, open_seconds=LISTS_CIRCUIT_OPEN_SECONDS),
             "fuel_refs": TransportCircuit(clock=clock),
         }
         self._clock = clock
@@ -552,8 +560,11 @@ class KorTravelMapClient:
             breaker = self._circuits[circuit] if circuit is not None else None
             token = breaker.acquire() if breaker is not None else CircuitToken(False, 0)
             if token is None:
+                wait = breaker.remaining_open_seconds() if breaker is not None else 0.0
                 raise KorTravelMapUnavailable(
-                    "kor-travel-map 회로 열림 — 호출하지 않음", code="CIRCUIT_OPEN"
+                    "kor-travel-map 회로 열림 — 호출하지 않음",
+                    code="CIRCUIT_OPEN",
+                    retry_after_seconds=max(1, math.ceil(wait)),
                 )
             try:
                 response = await self._send_with_retries(
@@ -1021,6 +1032,8 @@ class KorTravelMapClient:
                 "/v1/categories",
                 params={"include_counts": include_counts},
                 allow_public_api_key=True,
+                # 개수 집계는 DB를 읽는다. 개수 없는 정적 카탈로그는 기본 범위에 둔다.
+                circuit="lists" if include_counts else "features",
             )
         )
 
@@ -1046,7 +1059,13 @@ class KorTravelMapClient:
         if cursor is not None:
             params["cursor"] = cursor
         data, meta = self._payload(
-            await self._send("GET", "/v1/public/beaches", params=params, allow_public_api_key=True)
+            await self._send(
+                "GET",
+                "/v1/public/beaches",
+                params=params,
+                allow_public_api_key=True,
+                circuit="lists",
+            )
         )
         return self._thread_page(data, meta)
 
@@ -1080,7 +1099,7 @@ class KorTravelMapClient:
                 "/v1/public/beaches/map-markers",
                 params=params,
                 allow_public_api_key=True,
-                circuit="viewport",
+                circuit="lists",
             )
         )
 
@@ -1251,7 +1270,7 @@ class KorTravelMapClient:
                 "/v1/public/festivals/map-markers",
                 params=params,
                 allow_public_api_key=True,
-                circuit="viewport",
+                circuit="lists",
             )
         )
 

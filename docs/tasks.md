@@ -157,3 +157,5 @@ run-m05-isolated-e2e-once → activation attestation`이 재실행된 기록이 
       Common `T-025`(ui·tokens patch 릴리스) 전에 `T-424`가 병합되지 않으면 그날 ui·tokens를 재vendor해야 한다. Common은 `T-424` 병합을 그 릴리스의 외부 선행으로 뒀다.
       관리자 부품 묶음은 선택형 패키지(`@kor-travel/admin-kit`)로 나오므로 그 묶음 때문에 PinVi가 할 일은 없다. Manager compose의 pinvi-api healthcheck 교체(Common `T-486a`)는 Manager 저장소 작업이다.
 - [ ] T-384 — API 설정 검사 추가.
+- [ ] T-MAP-CALL-ISOLATION — Map 호출의 차단 범위 정리: 표면별로 나눌 범위와 응답 처리를 다시 본다.
+- [ ] T-CIRCUIT-REJECT-METRIC — 회로가 열려 호출하지 않고 거절한 수를 지표로 센다(동시 호출 자리의 거절 지표와 같은 모양, 외부 호출 client 공통).

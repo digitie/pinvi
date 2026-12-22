@@ -32,10 +32,14 @@ from app.schemas.public import (
 router = APIRouter(prefix="/public", tags=["public"])
 
 _CACHE_CONTROL = "public, max-age=300"
+#: Map 조회 실패(503)에 주는 다시 시도 간격의 하한(초). 간격을 모를 때도 이 값을 준다.
+_UNAVAILABLE_RETRY_AFTER_SECONDS = 5
 
 
 @contextmanager
-def _map_kor_travel_map_errors() -> Iterator[None]:
+def _map_kor_travel_map_errors(
+    *, unavailable_message: str = "지도 feature 서비스가 일시적으로 사용 불가합니다."
+) -> Iterator[None]:
     """kor-travel-map 도메인 예외 → Pinvi HTTP 오류 envelope."""
     try:
         yield
@@ -68,7 +72,12 @@ def _map_kor_travel_map_errors() -> Iterator[None]:
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail={
                 "code": "FEATURE_SERVICE_UNAVAILABLE",
-                "message": "지도 feature 서비스가 일시적으로 사용 불가합니다.",
+                "message": unavailable_message,
+            },
+            headers={
+                "Retry-After": str(
+                    max(exc.retry_after_seconds or 0, _UNAVAILABLE_RETRY_AFTER_SECONDS)
+                )
             },
         ) from exc
 
@@ -127,7 +136,9 @@ async def list_public_beaches(
     cursor: Annotated[str | None, Query()] = None,
 ) -> EnvelopeWithMeta[PublicBeachList]:
     """공개 해수욕장 목록."""
-    with _map_kor_travel_map_errors():
+    with _map_kor_travel_map_errors(
+        unavailable_message="해수욕장 목록을 불러오지 못했습니다. 잠시 뒤 다시 시도해 주세요."
+    ):
         data = await client.public_beaches(
             sido_code=sido_code,
             sigungu_code=sigungu_code,
