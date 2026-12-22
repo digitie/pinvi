@@ -313,7 +313,7 @@ GitHub repository ruleset `main-pr-only`:
 - Block deletions
 - Bypass 없음
 
-required status check는 `Aggregate CI gate` 하나다. `aggregate-ci.yml`이 바꾼 파일에 필요한 workflow를
+required status check는 `gate` 하나다(설정을 옮기기 전까지는 `Aggregate CI gate`). `aggregate-ci.yml`이 바꾼 파일에 필요한 workflow를
 부르고 결과를 모은다([workflow 안내](../.github/workflows/README.md#branch-protection)).
 
 ### 8.7 핸드오프

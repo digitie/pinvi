@@ -1,6 +1,6 @@
 """`aggregate-ci.yml`이 부르는 workflow와 `scripts/ci_scope.py`의 판정을 묶는다.
 
-`Aggregate CI gate`는 유일한 필수 검사다. 부른 workflow가 빠지거나, 필요 없다는 판정 없이 건너뛴
+`gate`는 유일한 필수 검사다(옮기는 동안은 `Aggregate CI gate`). 부른 workflow가 빠지거나, 필요 없다는 판정 없이 건너뛴
 것이 통과하면 실패한 검사를 달고 병합된다.
 """
 
@@ -9,6 +9,7 @@ from __future__ import annotations
 import importlib.util
 import json
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -171,7 +172,7 @@ def test_gate_calls_and_needs_every_workflow() -> None:
     assert document["on"] == {"pull_request": None}
     assert document["permissions"] == {"contents": "read"}
     jobs = document["jobs"]
-    assert set(jobs) == {"changes", *_CALLED, "aggregate"}
+    assert set(jobs) == {"changes", *_CALLED, "aggregate", "gate"}
     for name in _SCOPED:
         assert jobs[name] == {
             "needs": "changes",
@@ -187,10 +188,24 @@ def test_gate_calls_and_needs_every_workflow() -> None:
         name: f"${{{{ steps.scope.outputs.{name} }}}}" for name in _SCOPED
     }
     assert jobs["changes"]["steps"][-1]["run"] == f"python3 scripts/ci_scope.py {' '.join(_SCOPED)}"
-    gate = jobs["aggregate"]
-    assert gate["name"] == "Aggregate CI gate"
-    assert gate["needs"] == ["changes", *_CALLED]
+    old = jobs["aggregate"]
+    assert old["name"] == "Aggregate CI gate"
+    assert old["needs"] == ["changes", *_CALLED]
+    assert old["if"] == "${{ !cancelled() }}"
+    gate = jobs["gate"]
+    # 이름이 바뀌면 필수 검사가 결과를 받지 못한다.
+    assert "name" not in gate
+    assert gate["needs"] == ["changes", *_CALLED, "aggregate"]
     assert gate["if"] == "${{ !cancelled() }}"
+    (step,) = gate["steps"]
+    assert set(step) == {"uses", "with"}
+    assert re.fullmatch(
+        r"digitie/kor-travel-common/\.github/actions/gate@[0-9a-f]{40}", step["uses"]
+    )
+    assert step["with"] == {
+        "needs": "${{ toJSON(needs) }}",
+        "skippable": "".join(f"{name}: {name}\n" for name in _SCOPED),
+    }
 
 
 def _gate(needs: dict[str, dict[str, object]]) -> bool:

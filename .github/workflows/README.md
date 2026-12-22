@@ -50,7 +50,14 @@ main에 다음 정책을 박는다 (GitHub Settings → Rulesets 또는 Branches
 - **Block deletions** — ON
 - **Do not allow bypassing the above settings** — ON (가능하면 admin 포함)
 
-required status check는 **`Aggregate CI gate` 하나만** 둔다. `aggregate-ci.yml`이 PR의 검사를 직접 부르고
+required status check는 **`gate` 하나만** 둔다. 옮기는 순서는 다음과 같다.
+
+1. `gate`를 더한 PR을 병합한다. 지금의 필수 검사 `Aggregate CI gate`도 함께 나온다.
+2. 곧바로 필수 검사에 `gate`(출처 GitHub Actions)를 넣고 `Aggregate CI gate`를 뺀다. 그때 열려 있던 PR은 새로 push해야
+   `gate`가 생긴다. 옛 방식의 draft에는 건너뛴 `Aggregate CI gate`가 통과로 남아 있어 이 순서로만 막힌다.
+3. 다음 PR에서 `aggregate-ci.yml`의 `aggregate` job을 지운다. 2보다 먼저 지우면 모든 PR이 막힌다.
+
+`aggregate-ci.yml`이 PR의 검사를 직접 부르고
 (`workflow_call`) 결과를 `needs`로 받는다. 건너뛴 required check는 GitHub이 통과로 보므로 gate는 항상 돈다.
 
 - 모든 PR: `common-adoption.yml`, `doc-fragments.yml`
