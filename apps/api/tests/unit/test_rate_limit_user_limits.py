@@ -5,10 +5,10 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
+import jwt
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-from jose import jwt
 from pydantic import ValidationError
 
 from app.core.config import Settings, settings
@@ -151,7 +151,7 @@ def test_cookie_bearer_and_new_token_share_one_user_counter(
     configured(monkeypatch, 4)
     http = client()
     first = create_access_token(subject=USER)
-    claims = jwt.get_unverified_claims(first)
+    claims = jwt.decode(first, options={"verify_signature": False})
     claims["jti"] = "fixture-second-token"
     second = jwt.encode(claims, settings.pinvi_jwt_secret_key, algorithm="HS256")
     http.cookies.set("pinvi_access", first)
@@ -172,7 +172,7 @@ def test_unverified_identity_never_receives_configured_cap(
     if kind == "forged":
         token = token.rsplit(".", 1)[0] + ".invalid"
     elif kind == "expired":
-        claims = jwt.get_unverified_claims(token)
+        claims = jwt.decode(token, options={"verify_signature": False})
         claims["exp"] = 1
         token = jwt.encode(claims, settings.pinvi_jwt_secret_key, algorithm="HS256")
     elif kind == "bad-subject":
