@@ -7,7 +7,7 @@ describe('mocked application environment', () => {
     expect(new URL(MOCKED_SERVICE_ENV.NEXT_PUBLIC_PINVI_API_URL).hostname).toBe(
       'pinvi-api.e2e.invalid',
     );
-    expect(new URL(MOCKED_SERVICE_ENV.PINVI_GRAFANA_HEALTH_URL).hostname).toBe(
+    expect(new URL(MOCKED_SERVICE_ENV.NEXT_PUBLIC_GRAFANA_URL).hostname).toBe(
       'pinvi-grafana.e2e.invalid',
     );
     expect(MOCKED_SERVICE_ENV.NEXT_PUBLIC_VWORLD_API_KEY).toBe('');

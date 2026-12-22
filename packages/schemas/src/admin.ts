@@ -1596,6 +1596,12 @@ export const AdminUserSessionsResponseSchema = z.object({
 });
 export type AdminUserSessionsResponse = z.infer<typeof AdminUserSessionsResponseSchema>;
 
+export const AdminGrafanaHealthSchema = z.object({
+  status: z.enum(['ok', 'degraded']),
+  message: z.string(),
+});
+export type AdminGrafanaHealth = z.infer<typeof AdminGrafanaHealthSchema>;
+
 export const AdminPermissionMatrixEntrySchema = z.object({
   resource: z.string(),
   action: z.string(),

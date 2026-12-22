@@ -1,6 +1,5 @@
 export const DEFAULT_GRAFANA_URL = 'http://localhost:12205';
 export const DEFAULT_GRAFANA_DASHBOARD_PATH = '/d/pinvi/overview?orgId=1&kiosk=tv';
-export const DEFAULT_GRAFANA_HEALTH_PATH = '/api/health';
 export const GRAFANA_DASHBOARDS = [
   {
     key: 'overview',
@@ -50,38 +49,11 @@ export function buildGrafanaEmbedUrl(input: GrafanaEmbedInput = {}): string {
   }
 }
 
-export function buildGrafanaEmbedUrlFromEnv(): string {
-  return buildGrafanaEmbedUrl({
-    baseUrl: process.env.NEXT_PUBLIC_GRAFANA_URL,
-    dashboardPath: process.env.NEXT_PUBLIC_GRAFANA_DASHBOARD_PATH,
-  });
-}
-
 export function getGrafanaOrigin(url: string): string {
   try {
     return new URL(url).origin;
   } catch {
     return DEFAULT_GRAFANA_URL;
-  }
-}
-
-export function buildGrafanaHealthUrl(url: string): string {
-  try {
-    return new URL(DEFAULT_GRAFANA_HEALTH_PATH, getGrafanaOrigin(url)).toString();
-  } catch {
-    return new URL(DEFAULT_GRAFANA_HEALTH_PATH, DEFAULT_GRAFANA_URL).toString();
-  }
-}
-
-export function buildGrafanaHealthUrlFromEnv(publicGrafanaUrl: string): string {
-  const healthOrigin = process.env.PINVI_GRAFANA_HEALTH_URL?.trim();
-  if (!healthOrigin) {
-    return buildGrafanaHealthUrl(publicGrafanaUrl);
-  }
-  try {
-    return new URL(DEFAULT_GRAFANA_HEALTH_PATH, healthOrigin).toString();
-  } catch {
-    return buildGrafanaHealthUrl(publicGrafanaUrl);
   }
 }
 
