@@ -9,7 +9,7 @@ Runbook: `docs/runbooks/live-e2e-catalog.md`. Config: `apps/web/playwright.live-
 |---|---:|---:|---:|---:|
 | trip | 63 | 59 | 2 | 2 |
 | search | 58 | 47 | 6 | 5 |
-| nearby | 52 | 45 | 2 | 5 |
+| nearby | 53 | 45 | 3 | 5 |
 | weather | 33 | 28 | 2 | 3 |
 | share | 35 | 31 | 1 | 3 |
 | poi | 40 | 32 | 6 | 2 |
@@ -18,7 +18,7 @@ Runbook: `docs/runbooks/live-e2e-catalog.md`. Config: `apps/web/playwright.live-
 | core | 49 | 48 | 1 | 0 |
 | recommend | 3 | 3 | 0 | 0 |
 | trs | 190 | 190 | 0 | 0 |
-| **all** | **600** | **544** | **29** | **27** |
+| **all** | **601** | **544** | **30** | **27** |
 
 Spec files: 72.
 
@@ -199,6 +199,7 @@ Spec files: 72.
 | NEAR-049 | nearby | 줄인 탐색 지도(z8, 수도권~충청) '전체' → 서버 묶음 거품 라벨 합이 화면 안팎 응답 묶음 장소 수 합 범위 안(장소와 섞어 묶지 않음) | P1 | desktop, mobile, nearby | scripted | `specs/nearby/explore-map-server-clusters.live.spec.ts#NEAR-049` |
 | NEAR-050 | nearby | 줄인 탐색 지도(z8) '휴게소' 칩 → 거품 라벨 합이 장소 수 합 범위 안·빈 문구 없음, 가운데 거품 → 세 단계 이상 확대해 다시 조회 | P1 | desktop, mobile, nearby | scripted | `specs/nearby/explore-map-server-clusters.live.spec.ts#NEAR-050` |
 | NEAR-051 | nearby | 탐색 지도 '지도 표식 건너뛰기' — 포커스를 받으면 보이고, Enter로 표식 층 뒤 도착점으로 가며 다음 Tab은 표식이 아니다 | P2 | desktop, nearby | scripted | `specs/nearby/explore-map-server-clusters.live.spec.ts#NEAR-051` |
+| NEAR-053 | nearby | 90일 넘게 유가 자료에 없는 주유소 — 지도·검색에서 빠지고 상세에는 '운영 여부 확인 필요' | P2 | desktop, nearby | manual |  |
 | WX-001 | weather | 오늘~모레 여행 1일차 '날짜 날씨'에 현재·예보(초단기/단기) 그룹 표시 | P1 | desktop, mutating, weather | scripted | `specs/weather/weather-trip-days.live.spec.ts#WX-001` |
 | WX-002 | weather | 3~10일 뒤 여행 일자에 중기(mid) 예보 그룹 표시 | P1 | desktop, mutating, weather | scripted | `specs/weather/weather-trip-days.live.spec.ts#WX-002` |
 | WX-003 | weather | 10일 넘게 남은 일자는 '예보는 N일 앞(M월 D일)까지만 제공됩니다.'(no_data + forecast_until), unavailable 아님 | P1 | desktop, mutating, weather | scripted | `specs/weather/weather-trip-days.live.spec.ts#WX-003` |
