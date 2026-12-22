@@ -19,7 +19,7 @@ import {
   Trees,
 } from 'lucide-react';
 import type { ReactNode } from 'react';
-import { OperationUnconfirmedBadge } from '@/components/map/OperationUnconfirmedBadge';
+import { OperationUnconfirmedNotice } from '@/components/map/OperationUnconfirmedBadge';
 import { PlaceHours } from '@/components/map/PlaceHours';
 import { SourceIntroduction } from '@/components/map/SourceIntroduction';
 import { TemporarilyClosedBadge } from '@/components/map/TemporarilyClosedBadge';
@@ -96,7 +96,12 @@ function CategoryLine({
       {closed && (
         <TemporarilyClosedBadge testId={`${testId}-closed`} asOf={closureAsOfLabel(card)} />
       )}
-      {unconfirmed && <OperationUnconfirmedBadge testId={`${testId}-unconfirmed`} />}
+      {unconfirmed && (
+        <OperationUnconfirmedNotice
+          testId={`${testId}-unconfirmed`}
+          phone={card.kind === 'place' ? card.phone : null}
+        />
+      )}
     </div>
   );
 }

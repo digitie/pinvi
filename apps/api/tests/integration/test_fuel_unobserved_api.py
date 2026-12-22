@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import uuid
 from collections.abc import AsyncIterator
 from typing import Any
@@ -11,7 +12,11 @@ import pytest
 import pytest_asyncio
 
 from app.clients.kor_travel_geo import get_kor_travel_geo_client
-from app.clients.kor_travel_map import get_kor_travel_map_client
+from app.clients.kor_travel_map import (
+    KorTravelMapUnavailable,
+    get_kor_travel_map_client,
+    get_optional_kor_travel_map_client,
+)
 from app.clients.kor_travel_transport import (
     KorTravelTransportClient,
     get_optional_kor_travel_transport_client,
@@ -48,6 +53,9 @@ class _Map:
 
     async def categories(self, *, include_counts: bool = False) -> dict[str, Any]:
         return {"items": []}
+
+    async def get_features(self, feature_ids: list[str], **_kwargs: Any) -> dict[str, Any]:
+        raise KorTravelMapUnavailable("저장한 이름으로 보인다")
 
     async def get_feature(self, feature_id: str) -> dict[str, Any]:
         return {
@@ -90,6 +98,7 @@ async def holder(monkeypatch: pytest.MonkeyPatch) -> AsyncIterator[UnobservedFue
     overrides = {
         get_optional_kor_travel_transport_client: lambda: transport,
         get_kor_travel_map_client: _Map,
+        get_optional_kor_travel_map_client: _Map,
         get_kor_travel_geo_client: _Geo,
         get_unobserved_fuel_stations: lambda: stations,
     }
@@ -140,28 +149,35 @@ async def test_detail_card_is_marked(
     assert await marked("other") is False
 
 
-async def test_search_hides_the_place_but_keeps_the_saved_one(
-    client: Any, verified_user: tuple[str, str], auth_cookies: Any, holder: UnobservedFuelStations
-) -> None:
-    cookies = auth_cookies(verified_user[0])
+async def _save(client: Any, cookies: Any, *places: str) -> str:
+    """같은 이름의 주유소를 담은 여행을 만들고 ID를 준다."""
     trip = await client.post(
         "/trips",
         json={"title": "주유소 여행", "start_date": "2027-02-01", "end_date": "2027-02-01"},
         cookies=cookies,
     )
     assert trip.status_code == 201, trip.text
-    trip_id = trip.json()["data"]["trip_id"]
-    saved = await client.post(
-        f"/trips/{trip_id}/pois",
-        json={
-            "day_index": 1,
-            "sort_order": "a0",
-            "feature_id": PLACE_ID,
-            "feature_snapshot": {"name": STATION["name"], "coord": {"lon": 127.0, "lat": 37.5}},
-        },
-        cookies=cookies,
-    )
-    assert saved.status_code == 201, saved.text
+    trip_id = str(trip.json()["data"]["trip_id"])
+    for index, place in enumerate(places):
+        saved = await client.post(
+            f"/trips/{trip_id}/pois",
+            json={
+                "day_index": 1,
+                "sort_order": f"a{index}",
+                "feature_id": place,
+                "feature_snapshot": {"name": STATION["name"], "coord": {"lon": 127.0, "lat": 37.5}},
+            },
+            cookies=cookies,
+        )
+        assert saved.status_code == 201, saved.text
+    return trip_id
+
+
+async def test_search_hides_the_place_but_keeps_the_saved_one(
+    client: Any, verified_user: tuple[str, str], auth_cookies: Any, holder: UnobservedFuelStations
+) -> None:
+    cookies = auth_cookies(verified_user[0])
+    await _save(client, cookies, PLACE_ID)
 
     async def search() -> list[tuple[str, str, bool]]:
         resp = await client.get(f"/search?q={STATION['name']}", cookies=cookies)
@@ -175,3 +191,32 @@ async def test_search_hides_the_place_but_keeps_the_saved_one(
     assert await search() == [*before, ("my_poi", PLACE_ID, False)]
     await _load(holder)
     assert await search() == [("feature", "other", False), ("my_poi", PLACE_ID, True)]
+
+
+async def test_saved_station_is_marked_in_the_trip_and_the_shared_trip(
+    client: Any, verified_user: tuple[str, str], auth_cookies: Any, holder: UnobservedFuelStations
+) -> None:
+    cookies = auth_cookies(verified_user[0])
+    other = str(uuid.UUID(int=0xF002))
+    trip_id = await _save(client, cookies, PLACE_ID, other)
+    share = await client.post(f"/trips/{trip_id}/share-tokens", json={}, cookies=cookies)
+    assert share.status_code == 201, share.text
+    token = share.json()["data"]["url"].rsplit("/", 1)[-1]
+
+    async def marks(path: str, **kwargs: Any) -> dict[str, bool]:
+        resp = await client.get(path, **kwargs)
+        assert resp.status_code == 200, resp.text
+        pois = resp.json()["data"]["days"][0]["pois"]
+        return {poi["feature_id"]: poi["operation_unconfirmed"] for poi in pois}
+
+    shared = f"/trips/{trip_id}/shared/{token}"
+    unmarked = {PLACE_ID: False, other: False}
+    assert await marks(f"/trips/{trip_id}", cookies=cookies) == unmarked
+    await _load(holder)
+    # 처음 연 조회는 확인을 기다리지 않는다. 배경에서 확인이 끝나면 다음 조회에 나온다.
+    await marks(shared)
+    await asyncio.gather(*holder._tasks)
+    # 이름이 같은 다른 주유소에는 붙지 않는다. 공유 화면은 로그인 없이도 같은 값을 받는다.
+    marked = {PLACE_ID: True, other: False}
+    assert await marks(shared) == marked
+    assert await marks(f"/trips/{trip_id}", cookies=cookies) == marked

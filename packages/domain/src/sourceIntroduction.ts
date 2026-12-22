@@ -379,6 +379,11 @@ export function closureAsOfLabel(card: FeatureDetailCard | null | undefined): st
 /** 90일 넘게 유가 자료에 나오지 않은 주유소의 표시(웹·모바일 공용). 폐업으로 확인된 것은 아니다. */
 export const OPERATION_UNCONFIRMED_LABEL = '운영 여부 확인 필요';
 
+/** 상세에 한 줄로 붙이는 이유. 목록과 인쇄에는 짧은 표시만 둔다. */
+export function operationUnconfirmedReason(phone: string | null | undefined): string {
+  return `90일 넘게 유가 정보가 없습니다. 가기 전에 ${phone ? '전화로 ' : ''}확인하세요.`;
+}
+
 export function cardOperationUnconfirmed(card: FeatureDetailCard | null | undefined): boolean {
   return card?.kind === 'place' && card.operation_unconfirmed === true;
 }

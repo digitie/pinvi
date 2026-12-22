@@ -220,12 +220,18 @@ describe('PlaceInfoPanel', () => {
     expect(badge).toHaveTextContent('2026-11-21 기준');
   });
 
-  it('유가 자료에 오래 없는 주유소는 운영 여부 확인 필요를 보인다', async () => {
-    api.placeDetails.mockResolvedValue(details());
+  it.each([
+    ['054-853-0109', '90일 넘게 유가 정보가 없습니다. 가기 전에 전화로 확인하세요.'],
+    [null, '90일 넘게 유가 정보가 없습니다. 가기 전에 확인하세요.'],
+  ])('유가 자료에 오래 없는 주유소는 표시와 이유를 보인다(전화 %s)', async (phone, reason) => {
+    api.placeDetails.mockResolvedValue(details({ phone }));
     features.detailCard.mockResolvedValue({ ...placeCard(null), operation_unconfirmed: true });
     renderPanel();
     expect(await screen.findByTestId('place-info-unconfirmed')).toHaveTextContent(
       '운영 여부 확인 필요',
+    );
+    await waitFor(() =>
+      expect(screen.getByTestId('place-info-unconfirmed-reason')).toHaveTextContent(reason),
     );
   });
 

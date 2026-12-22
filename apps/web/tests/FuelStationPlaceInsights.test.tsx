@@ -135,6 +135,7 @@ describe('유가 자료에 오래 없는 주유소', () => {
       />,
     );
     expect(screen.queryAllByText('운영 여부 확인 필요')).toHaveLength(count);
+    expect(screen.queryAllByText(/^90일 넘게 유가 정보가 없습니다/)).toHaveLength(count);
   });
 });
 

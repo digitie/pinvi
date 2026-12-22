@@ -74,6 +74,10 @@ describe('여행 일정 방문 정보', () => {
     load.mockReturnValue({ card: base });
     rerender(<TripVisitInfo poi={poi} date="2026-12-21" />);
     expect(screen.queryByText('운영 여부 확인 필요')).toBeNull();
+    // 상세 카드를 읽지 못하는 공유 화면에서도 여행 조회가 준 값으로 보인다.
+    load.mockReturnValue({ card: null });
+    rerender(<TripVisitInfo poi={{ ...poi, operation_unconfirmed: true }} date={null} />);
+    expect(screen.getByText('운영 여부 확인 필요')).toBeInTheDocument();
   });
   it('일반 시간표가 없으면 확인된 이용 안내 원문만 쓴다', () => {
     load.mockReturnValue({

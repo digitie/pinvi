@@ -264,3 +264,103 @@ async def test_no_list_means_no_lookup() -> None:
     candidate = [PlaceCandidate("gone", "문닫은 주유소", "06020000")]
     assert await UnobservedFuelStations().places(places, candidate) == frozenset()
     assert places.calls == []
+
+
+# ── 여행 조회(기다리지 않는다) ───────────────────────────────────────────────
+
+
+async def test_known_places_never_wait_and_are_filled_in_the_background() -> None:
+    holder = await _loaded()
+    release = asyncio.Event()
+
+    class _Waiting(_Map):
+        async def get_feature(self, feature_id: str) -> dict[str, Any] | None:
+            await release.wait()
+            return await super().get_feature(feature_id)
+
+    places = _Waiting({"gone": "A0009999", "same-name": "A0000001"})
+    candidates = [
+        PlaceCandidate("gone", "문닫은 주유소", None),
+        PlaceCandidate("same-name", "문닫은 주유소", None),
+        PlaceCandidate("cafe", "PinVi 카페", None),
+        PlaceCandidate(None, "문닫은 주유소", None),
+    ]
+    holder.ask_later(places, candidates)
+    # 확인하는 동안 다시 불려도 같은 장소를 두 번 묻지 않는다.
+    holder.ask_later(places, candidates)
+    assert holder.known(candidates) == frozenset()
+    release.set()
+    await asyncio.gather(*holder._tasks)
+    assert sorted(places.calls) == ["gone", "same-name"]
+    assert holder.known(candidates) == {"gone"}
+    holder.ask_later(places, candidates)
+    assert not holder._tasks
+
+
+async def test_background_failure_is_asked_again_and_close_stops_the_rest() -> None:
+    holder = await _loaded()
+    places = _Map({"gone": "A0009999"})
+    places.fail = True
+    candidate = [PlaceCandidate("gone", "문닫은 주유소", None)]
+    holder.ask_later(places, candidate)
+    await asyncio.gather(*holder._tasks)
+    assert holder.known(candidate) == frozenset()
+    places.fail = False
+    await asyncio.sleep(0)
+    holder.ask_later(places, candidate)
+    await asyncio.gather(*holder._tasks)
+    assert holder.known(candidate) == {"gone"}
+
+    class _Stuck:
+        async def get_feature(self, feature_id: str) -> dict[str, Any] | None:
+            await asyncio.Event().wait()
+            return None
+
+    holder.ask_later(_Stuck(), [PlaceCandidate("later", "문닫은 주유소", None)])
+    stuck = list(holder._tasks)
+    await asyncio.wait_for(holder.aclose(), timeout=1)
+    assert [task.cancelled() for task in stuck] == [True]
+
+
+async def test_confirmed_places_survive_the_next_refresh() -> None:
+    upstream, holder = _Upstream(), UnobservedFuelStations()
+    await holder.refresh(upstream.client)
+    places = _Map({"gone": "A0009999", "no-key": None})
+    candidates = [
+        PlaceCandidate("gone", "문닫은 주유소", None),
+        PlaceCandidate("no-key", "문닫은 주유소", None),
+    ]
+    assert await holder.places(places, candidates) == {"gone"}
+    await holder.refresh(upstream.client)
+    assert holder.known(candidates) == {"gone"}
+    # 키가 없던 장소만 다시 묻는다.
+    await holder.places(places, candidates)
+    assert sorted(places.calls) == ["gone", "no-key", "no-key"]
+    # 다시 관측되면 바로 사라진다.
+    upstream.answer = lambda _r: httpx.Response(200, json=fx.unobserved_body([]))
+    await holder.refresh(upstream.client)
+    assert holder.known(candidates) == frozenset()
+
+
+async def test_refresh_log_tells_why_nothing_is_hidden(monkeypatch: pytest.MonkeyPatch) -> None:
+    logged: list[dict[str, Any]] = []
+
+    def info(event: str, *, extra: dict[str, Any]) -> None:
+        assert event == "fuel_unobserved.refreshed"
+        logged.append(extra)
+
+    monkeypatch.setattr(fuel_unobserved.logger, "info", info)
+    upstream, holder = _Upstream(), UnobservedFuelStations()
+    undecided = {**fx.UNOBSERVED_STATION, "reason": "mass_disappearance"}
+    upstream.answer = lambda _r: httpx.Response(
+        200, json=fx.unobserved_body(undetermined=[undecided])
+    )
+    await holder.refresh(upstream.client)
+    upstream.answer = lambda _r: httpx.Response(200, json=fx.unobserved_body([], status="unknown"))
+    await holder.refresh(upstream.client)
+    assert [(row["status"], row["count"], row["undetermined_count"]) for row in logged] == [
+        ("ok", 1, 1),
+        ("unknown", 0, 0),
+    ]
+    assert logged[0]["reason"] is None
+    assert logged[1]["reason"]

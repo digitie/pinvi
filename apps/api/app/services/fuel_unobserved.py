@@ -71,11 +71,14 @@ def _name_key(name: str) -> str:
 
 @dataclass(frozen=True, slots=True)
 class UnobservedStations:
-    """숨김 대상 한 벌. 빈 값이면 아무것도 숨기지 않는다."""
+    """숨김 대상 한 벌. 빈 값이면 아무것도 숨기지 않는다. 뒤의 셋은 로그용이다."""
 
     feature_ids: frozenset[str] = frozenset()
     natural_keys: frozenset[str] = frozenset()
     names: frozenset[str] = frozenset()
+    status: str = "ok"
+    reason: str | None = None
+    undetermined_count: int = 0
 
     def __bool__(self) -> bool:
         return bool(self.natural_keys)
@@ -98,12 +101,19 @@ def parse_unobserved(data: dict[str, Any]) -> UnobservedStations:
         len(body.undetermined) != body.evaluation.undetermined_count
     ):
         raise StateContractError("미관측 주유소 항목 수 불일치")
-    if body.evaluation.status != "ok":
-        return NOTHING_UNOBSERVED
+    verdict = body.evaluation
+    if verdict.status != "ok":
+        return UnobservedStations(
+            status=verdict.status,
+            reason=verdict.reason,
+            undetermined_count=verdict.undetermined_count,
+        )
     return UnobservedStations(
         feature_ids=frozenset(item.feature_id for item in body.items),
         natural_keys=frozenset(item.natural_key for item in body.items),
         names=frozenset(_name_key(item.name) for item in body.items),
+        reason=verdict.reason,
+        undetermined_count=verdict.undetermined_count,
     )
 
 
@@ -127,8 +137,11 @@ class UnobservedFuelStations:
         self._clock = clock
         self._stations = NOTHING_UNOBSERVED
         self._read_at: float | None = None
-        #: Map 장소 ID → 오피넷 주유소 ID(주유소가 아니거나 키가 없으면 None). 목록과 함께 비운다.
+        #: Map 장소 ID → 오피넷 주유소 ID(주유소가 아니거나 키가 없으면 None). 목록을 새로 읽으면 None은 다시 묻는다.
         self._keys: dict[str, str | None] = {}
+        #: 배경에서 확인 중인 장소와 그 작업.
+        self._asking: set[str] = set()
+        self._tasks: set[asyncio.Task[None]] = set()
 
     def current(self) -> UnobservedStations:
         if self._read_at is None or self._clock() - self._read_at >= MAX_AGE_SECONDS:
@@ -151,8 +164,17 @@ class UnobservedFuelStations:
             return False
         self._stations = stations
         self._read_at = self._clock()
-        self._keys = {}
-        logger.info("fuel_unobserved.refreshed", extra={"count": len(stations.natural_keys)})
+        # 찾은 키는 바뀌지 않는다. 비우면 6시간마다 저장한 주유소의 표시가 한 번씩 빠진다.
+        self._keys = {ref: key for ref, key in self._keys.items() if key is not None}
+        logger.info(
+            "fuel_unobserved.refreshed",
+            extra={
+                "status": stations.status,
+                "reason": stations.reason,
+                "count": len(stations.natural_keys),
+                "undetermined_count": stations.undetermined_count,
+            },
+        )
         return True
 
     async def run(self, client: TransportStateClient) -> None:
@@ -174,10 +196,46 @@ class UnobservedFuelStations:
         이름만 같은 다른 주유소와 확인하지 못한 장소는 넣지 않는다.
         """
         stations = self.current()
+        wanted = self._named(stations, candidates)
+        await self._confirm(client, [ref for ref in sorted(wanted) if ref not in self._keys])
+        return self._listed(stations, wanted)
+
+    def ask_later(self, client: _MapDetailClient, candidates: Iterable[PlaceCandidate]) -> None:
+        """모르는 장소를 배경에서 확인한다. 여행 조회처럼 기다리면 안 되는 곳이 쓰고, 답은 ``known``으로 읽는다."""
+        wanted = self._named(self.current(), candidates)
+        refs = sorted(wanted - self._keys.keys() - self._asking)[:CONFIRM_MAX_LOOKUPS]
+        if not refs:
+            return
+        self._asking.update(refs)
+        task = asyncio.create_task(self._confirm(client, refs))
+        self._tasks.add(task)
+
+        def done(finished: asyncio.Task[None]) -> None:
+            self._tasks.discard(finished)
+            self._asking.difference_update(refs)
+            if not finished.cancelled() and (error := finished.exception()) is not None:
+                logger.warning(
+                    "fuel_unobserved.confirm_failed", extra={"error": type(error).__name__}
+                )
+
+        task.add_done_callback(done)
+
+    def known(self, candidates: Iterable[PlaceCandidate]) -> frozenset[str]:
+        """후보 가운데 지금까지 확인한 것만으로 목록에 있는 장소. 조회하지 않는다."""
+        stations = self.current()
+        return self._listed(stations, self._named(stations, candidates))
+
+    async def aclose(self) -> None:
+        tasks = list(self._tasks)
+        for task in tasks:
+            task.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
+
+    @staticmethod
+    def _named(stations: UnobservedStations, candidates: Iterable[PlaceCandidate]) -> set[str]:
         if not stations:
-            return frozenset()
-        keys = self._keys
-        wanted = {
+            return set()
+        return {
             item.feature_id
             for item in candidates
             if item.feature_id
@@ -185,14 +243,14 @@ class UnobservedFuelStations:
             and _name_key(item.name) in stations.names
             and (item.category is None or is_fuel_station_category(item.category))
         }
-        await self._confirm(client, [ref for ref in sorted(wanted) if ref not in keys], keys)
-        return frozenset(ref for ref in wanted if keys.get(ref) in stations.natural_keys)
 
-    async def _confirm(
-        self, client: _MapDetailClient, refs: list[str], keys: dict[str, str | None]
-    ) -> None:
+    def _listed(self, stations: UnobservedStations, refs: set[str]) -> frozenset[str]:
+        return frozenset(ref for ref in refs if self._keys.get(ref) in stations.natural_keys)
+
+    async def _confirm(self, client: _MapDetailClient, refs: list[str]) -> None:
         if not refs:
             return
+        keys = self._keys
         slots = asyncio.Semaphore(_CONFIRM_CONCURRENCY)
 
         async def one(ref: str) -> None:
@@ -230,6 +288,7 @@ async def fuel_unobserved_lifespan(app: FastAPI) -> AsyncIterator[None]:
             task.cancel()
             with suppress(asyncio.CancelledError):
                 await task
+        await holder.aclose()
         app.state.fuel_unobserved = None
 
 

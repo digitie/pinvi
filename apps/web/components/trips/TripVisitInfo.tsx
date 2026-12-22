@@ -121,7 +121,7 @@ export function TripVisitInfo({
       className="ml-8 space-y-1.5 text-sm leading-5 [&:not(:empty)]:mt-1.5"
       data-testid="trip-visit-info"
     >
-      {cardOperationUnconfirmed(card) && (
+      {(poi.operation_unconfirmed || cardOperationUnconfirmed(card)) && (
         <OperationUnconfirmedBadge testId="trip-visit-unconfirmed" />
       )}
       {(hours || href) && (

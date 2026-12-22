@@ -590,6 +590,10 @@ describe('모바일 여행 상세 지도', () => {
     const sheet = await screen.findByTestId('place-sheet');
     const badge = await within(sheet).findByTestId('place-sheet-unconfirmed');
     expect(badge.textContent).toBe('운영 여부 확인 필요');
+    // 안목해변은 저장된 전화가 없다.
+    expect(within(sheet).getByTestId('place-sheet-unconfirmed-reason').textContent).toBe(
+      '90일 넘게 유가 정보가 없습니다. 가기 전에 확인하세요.',
+    );
     fireEvent.click(within(sheet).getByRole('button', { name: '닫기' }));
     await waitFor(() => expect(screen.queryByTestId('place-sheet')).toBeNull());
     fireEvent.click(screen.getByRole('button', { name: 'marker 경포대' }));

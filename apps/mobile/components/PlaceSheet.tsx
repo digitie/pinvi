@@ -35,7 +35,7 @@ import { useKakaoPhone, usePlaceDetails } from '../lib/placeDetails';
 import { usePoiWeather } from '../lib/poiWeather';
 
 import { WeatherBadge } from './PoiWeatherBadge';
-import { OperationUnconfirmedBadge } from './OperationUnconfirmedBadge';
+import { OperationUnconfirmedNotice } from './OperationUnconfirmedBadge';
 import { PlacePhotoPreview, SourceIntroduction } from './SourceIntroduction';
 import { TemporarilyClosedBadge } from './TemporarilyClosedBadge';
 import { VisitGuide } from './VisitGuide';
@@ -271,7 +271,7 @@ function SheetSummary({
             <TemporarilyClosedBadge asOf={closure.asOf} testID="place-sheet-closed" />
           ) : null}
           {operationUnconfirmed ? (
-            <OperationUnconfirmedBadge testID="place-sheet-unconfirmed" />
+            <OperationUnconfirmedNotice testID="place-sheet-unconfirmed" phone={details?.phone} />
           ) : null}
           <WeatherBadge card={card} />
           {todayHours && hours ? (

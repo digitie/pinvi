@@ -146,6 +146,9 @@ describe('TransportDetailDialog', () => {
       />,
     );
     expect(await screen.findByText('운영 여부 확인 필요')).toBeInTheDocument();
+    expect(screen.getByTestId('transport-detail-unconfirmed-reason')).toHaveTextContent(
+      '가기 전에 전화로 확인하세요.',
+    );
   });
 
   it('짝지은 휴게소의 먹거리를 주유소 상세에 보인다', async () => {

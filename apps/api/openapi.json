@@ -35014,6 +35014,11 @@
             ],
             "title": "Marker Icon"
           },
+          "operation_unconfirmed": {
+            "default": false,
+            "title": "Operation Unconfirmed",
+            "type": "boolean"
+          },
           "planned_arrival_at": {
             "anyOf": [
               {

@@ -3,7 +3,7 @@
 import { DetailPanel, DetailPanelBody, DetailPanelHeader } from '@/components/map/DetailPanel';
 import { HoursHeadline, PlaceHours } from '@/components/map/PlaceHours';
 import { ExternalLink, PhoneLink } from '@/components/map/DetailLinks';
-import { OperationUnconfirmedBadge } from '@/components/map/OperationUnconfirmedBadge';
+import { OperationUnconfirmedNotice } from '@/components/map/OperationUnconfirmedBadge';
 import { PlaceActions } from '@/components/map/PlaceDetailParts';
 import { PlaceSources } from '@/components/map/PlaceSources';
 import { RecommendationEvidence } from '@/components/map/RecommendationEvidence';
@@ -317,10 +317,12 @@ function PanelHeader({
   weather,
   alerts,
   notice,
+  phone,
   steps,
 }: {
   name: string;
   subtitle: string;
+  phone: string | null | undefined;
   card: FeatureDetailCard | null;
   weather: ReturnType<typeof usePoiWeather>;
   alerts: WeatherAlert[];
@@ -351,7 +353,7 @@ function PanelHeader({
           <TemporarilyClosedBadge testId="place-info-closed" asOf={closureAsOfLabel(card)} />
         )}
         {cardOperationUnconfirmed(card) && (
-          <OperationUnconfirmedBadge testId="place-info-unconfirmed" />
+          <OperationUnconfirmedNotice testId="place-info-unconfirmed" phone={phone} />
         )}
         {notice && (
           <p className="text-error-text" data-testid="place-info-resolution">
@@ -572,6 +574,7 @@ function PlaceInfoContent({
         weather={weather}
         alerts={alerts}
         notice={featureResolutionNotice(poi.feature_resolution_state)}
+        phone={details?.phone ?? (card?.kind === 'place' ? card.phone : null)}
         steps={steps}
       />
       <DetailPanelBody steps={steps} className="space-y-3" testId="place-info-scroll">
