@@ -353,7 +353,7 @@ export function StationTimetables({
   const headingRef = useRef<HTMLHeadingElement>(null);
   const nowMs = useNowTick(TIMETABLE_REFRESH_MS);
   const line = lines.find((item) => item.identity_key === selected) ?? lines[0] ?? null;
-  const { state, fetchedAt, retry, neighbors, resetWait } = useStationLine(
+  const { state, fetchedAt, retry, neighbors } = useStationLine(
     line?.identity_key ?? null,
     Math.floor(nowMs / TIMETABLE_REFRESH_MS),
   );
@@ -388,14 +388,7 @@ export function StationTimetables({
         <h3 ref={headingRef} tabIndex={-1} className="sr-only">
           {lineTitle(line)} 시간표
         </h3>
-        <LineSwitcher
-          lines={lines}
-          current={line.identity_key}
-          onSelect={(identityKey) => {
-            resetWait();
-            setSelected(identityKey);
-          }}
-        />
+        <LineSwitcher lines={lines} current={line.identity_key} onSelect={setSelected} />
         <StationNeighbors detail={neighbors} testId={`${testId}-neighbors`} />
         <LineTimetable
           state={state}

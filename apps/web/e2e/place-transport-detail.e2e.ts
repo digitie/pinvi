@@ -244,6 +244,7 @@ interface Override {
   reason?: string;
   retryAfter?: string;
   gate?: Promise<void>;
+  body?: unknown;
 }
 
 interface MockOptions {
@@ -280,7 +281,10 @@ async function fulfill(
     });
     return;
   }
-  await route.fulfill({ contentType: 'application/json', body: JSON.stringify({ data: body() }) });
+  await route.fulfill({
+    contentType: 'application/json',
+    body: JSON.stringify({ data: override?.body ?? body() }),
+  });
 }
 
 async function json(page: Page, re: RegExp, data: (url: URL) => unknown) {
@@ -619,4 +623,58 @@ test.describe('교통 장소 상세 시트 — 390px', () => {
     await expect(sheet.getByRole('table')).toBeVisible();
     expect(await horizontalOverflow(page)).toBeLessThanOrEqual(0);
   });
+
+  for (const [width, percent] of [
+    [320, 100],
+    [320, 200],
+    [390, 200],
+  ] as const) {
+    test(`교통 장소 상세 시트 — 긴 앞뒤 역 이름이 잘리지 않는다 (${width}px, 글자 ${percent}%)`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 844 });
+      const key = LINE_A.identity_key;
+      const body = neighborsBody(key);
+      const side = (name: string) => ({ status: 'known', station_name: name, identity_key: null });
+      await mockRoutes(page, {
+        features: [STATION_A],
+        cards: {
+          [STATION_A.feature_id]: { transport_ref: STATION_REF, station_timetable_available: true },
+        },
+        overrides: {
+          [`detail:${key}`]: {
+            body: {
+              ...body,
+              station_name: '동대문역사문화공원',
+              routes: [
+                { ...body.routes[0]!, previous: side('을지로4가'), next: side('디지털미디어시티') },
+              ],
+            },
+          },
+        },
+      });
+      const sheet = await openExploreDetailSheet(page, STATION_A);
+      const band = sheet.getByRole('list', { name: '앞뒤 역' });
+      await expect(band).toBeVisible();
+      await page.addStyleTag({ content: `html { font-size: ${percent}% !important; }` });
+      const names = band.getByRole('listitem');
+      await expect(names).toHaveText(['을지로4가', '동대문역사문화공원', '디지털미디어시티']);
+      for (const item of [band, ...(await names.all())]) {
+        const box = await item.evaluate((el) => {
+          const style = getComputedStyle(el);
+          return {
+            over: el.scrollWidth - el.clientWidth,
+            tall: el.scrollHeight - el.clientHeight,
+            // 글자가 들어갈 너비. 0이면 이름이 통째로 사라진다.
+            room: el.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight),
+            font: parseFloat(style.fontSize),
+          };
+        });
+        expect(box.over).toBeLessThanOrEqual(0);
+        expect(box.tall).toBeLessThanOrEqual(0);
+        expect(box.room).toBeGreaterThanOrEqual(box.font);
+        expect(box.font).toBe((14 * percent) / 100);
+      }
+    });
+  }
 });

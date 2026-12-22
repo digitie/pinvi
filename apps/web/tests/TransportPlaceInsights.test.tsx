@@ -556,6 +556,8 @@ describe('지하철역 — 앞뒤 역', () => {
     expect(names()).toEqual(['시청', '서울역', '남영']);
     expect(within(band).queryByRole('button')).toBeNull();
     expect(within(band).queryByRole('link')).toBeNull();
+    // 지금 역은 가운데 하나다.
+    expect(band.querySelector('[aria-current="location"]')).toHaveTextContent('서울역');
     // 띠가 보일 때 방향 카드도 함께 있다.
     expect(screen.getByTestId(`${ID}-station-group`)).toBeInTheDocument();
   });
@@ -567,6 +569,15 @@ describe('지하철역 — 앞뒤 역', () => {
     const band = await screen.findByTestId(BAND);
     expect(names()).toEqual(['시청', '서울역']);
     expect(band).not.toHaveTextContent('종점');
+  });
+
+  it('뒤 역만 확인되면 오른쪽에 보인다', async () => {
+    railStationTimetable.mockResolvedValue(timetable());
+    railStationDetail.mockResolvedValue(neighbors(null, '남영'));
+    render(<FeatureDetailCardBody card={card()} />);
+    await screen.findByTestId(BAND);
+    expect(names()).toEqual(['서울역', '남영']);
+    expect(screen.getByText('남영')).toHaveClass('col-start-3');
   });
 
   it('확인되지 않은 쪽에 역 이름이 실려 와도 보이지 않는다', async () => {
@@ -588,10 +599,7 @@ describe('지하철역 — 앞뒤 역', () => {
       '아직 받지 않은 노선',
       () => Promise.resolve(neighbors(null, null, { status: 'not_collected', routes: [] })),
     ],
-    [
-      '404',
-      () => Promise.reject(new ApiError('RAIL_STATION_DETAIL_UNAVAILABLE', 'x', 404, {})),
-    ],
+    ['404', () => Promise.reject(new ApiError('RAIL_STATION_DETAIL_UNAVAILABLE', 'x', 404, {}))],
     ['503', () => Promise.reject(new ApiError('TRANSPORT_EXPORT_UNAVAILABLE', 'x', 503, {}))],
   ])('%s — 띠도 다시 시도도 없고 시간표는 그대로다', async (_name, answer) => {
     railStationTimetable.mockResolvedValue(timetable());
@@ -648,7 +656,7 @@ describe('지하철역 — 앞뒤 역', () => {
     expect(railStationDetail).toHaveBeenCalledTimes(2);
   });
 
-  it('앞뒤 역이 늦으면 카드를 먼저 그리고, 시간표를 다시 부른 뒤에 넣는다', async () => {
+  it('앞뒤 역이 늦으면 그 노선을 보는 동안은 넣지 않고, 노선을 바꿨다가 돌아오면 넣는다', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] });
     try {
       const late = deferred<RailStationDetailResponse>();
@@ -668,8 +676,18 @@ describe('지하철역 — 앞뒤 역', () => {
       vi.mocked(Date.now).mockReturnValue(NOW + 60_000);
       await act(() => vi.advanceTimersByTimeAsync(60_000));
       expect(railStationTimetable).toHaveBeenCalledTimes(2);
-      expect(names()).toEqual(['시청', '서울역', '남영']);
+      expect(screen.queryByTestId(BAND)).toBeNull();
+      // 이미 고른 노선을 다시 눌러도 그대로다.
+      const pick = async (name: string) => {
+        fireEvent.click(screen.getByRole('button', { name }));
+        await act(() => vi.advanceTimersByTimeAsync(0));
+      };
+      await pick('서울교통공사 1호선');
+      expect(screen.queryByTestId(BAND)).toBeNull();
       expect(railStationDetail).toHaveBeenCalledTimes(1);
+      await pick('서울교통공사 4호선');
+      await pick('서울교통공사 1호선');
+      expect(names()).toEqual(['시청', '서울역', '남영']);
     } finally {
       vi.useRealTimers();
     }

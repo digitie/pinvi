@@ -947,7 +947,95 @@ test.describe('컴팩트 팝업·날씨 — 뒤로 가기', () => {
     });
   }
 
-  test('내용이 오기 전에 휠과 키를 써도 늦게 온 내용이 날씨를 밀어내지 않는다', async ({ page }) => {
+  test('휴대전화에서 누른 날씨는 PC 폭으로 넓혀도 옮겨 간 것이 없으면 Escape 한 번에 닫힌다', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await json(page, /.*\/features\/feat-bella\/detail-card(\?.*)?$/, () => ({
+      ...detailCardWithPhone,
+      introduction: null,
+      visit_guide: null,
+    }));
+    await enterTrip(page);
+    await page
+      .getByRole('button', { name: /벨라스테이춘천/ })
+      .first()
+      .click();
+    const panel = page.getByTestId('place-info-panel');
+    await panel.getByTestId('weather-badge').click();
+    await expect(panel).toHaveAttribute('data-expanded', 'true');
+    await page.setViewportSize({ width: 1440, height: 1080 });
+    await expect(panel).toHaveAttribute('data-docked', 'true');
+    const scroll = panel.getByTestId('place-info-scroll');
+    await expect
+      .poll(() => scroll.evaluate((el) => el.scrollHeight - el.clientHeight))
+      .toBeLessThanOrEqual(1);
+    await page.keyboard.press('Escape');
+    await expect(panel).toHaveCount(0);
+  });
+
+  test('손으로 한 번에 맨 위까지 올리면 날씨 위치가 끝나 닫기 단추가 바로 닫는다', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 600 });
+    await enterTrip(page);
+    await page
+      .getByRole('button', { name: /벨라스테이춘천/ })
+      .first()
+      .click();
+    const panel = page.getByTestId('place-info-panel');
+    const scroll = panel.getByTestId('place-info-scroll');
+    await panel.getByTestId('weather-badge').click();
+    await expect(panel.getByRole('button', { name: '날씨 닫기' })).toBeInViewport({ ratio: 1 });
+    await expect.poll(() => scroll.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+    // scroll 이벤트가 한 번만 나는 이동(Home 키, 큰 휠).
+    await scroll.evaluate((el) => {
+      el.dispatchEvent(new WheelEvent('wheel', { bubbles: true }));
+      el.scrollTo({ top: 0, behavior: 'instant' });
+    });
+    await expect.poll(() => scroll.evaluate((el) => el.scrollTop)).toBe(0);
+    await panel.getByTestId('place-info-close').click();
+    await expect(panel).toHaveCount(0);
+  });
+
+  test('손으로 옮긴 뒤 날씨를 다시 누르면 그 뒤에 밀려나도 날씨를 보인다', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 700 });
+    await enterTrip(page);
+    await page
+      .getByRole('button', { name: /벨라스테이춘천/ })
+      .first()
+      .click();
+    const panel = page.getByTestId('place-info-panel');
+    const scroll = panel.getByTestId('place-info-scroll');
+    const badge = panel.getByTestId('weather-badge');
+    await badge.click();
+    await expect(panel.getByRole('button', { name: '날씨 닫기' })).toBeInViewport({ ratio: 1 });
+    await expect.poll(() => scroll.evaluate((el) => el.scrollTop)).toBeGreaterThan(40);
+    await scroll.hover();
+    const before = await scroll.evaluate((el) => el.scrollTop);
+    await page.mouse.wheel(0, -40);
+    await expect.poll(() => scroll.evaluate((el) => el.scrollTop)).toBeLessThan(before);
+    await badge.click();
+    // 날씨가 이름 바로 아래이거나, 더 내려갈 곳이 없다.
+    const atWeather = () =>
+      scroll.evaluate((el) => {
+        const section = el.querySelector('[aria-label="날씨·예보"]')!;
+        const gap = section.getBoundingClientRect().top - el.getBoundingClientRect().top;
+        return Math.abs(gap) <= 1 || el.scrollHeight - el.clientHeight - el.scrollTop <= 1;
+      });
+    await expect.poll(atWeather).toBe(true);
+    await scroll.evaluate((el) => {
+      el.style.overflowAnchor = 'none';
+      const late = document.createElement('div');
+      late.style.height = '300px';
+      el.firstElementChild!.prepend(late);
+    });
+    await expect.poll(atWeather).toBe(true);
+  });
+
+  test('내용이 오기 전에 휠과 키를 써도 늦게 온 내용이 날씨를 밀어내지 않는다', async ({
+    page,
+  }) => {
     await page.setViewportSize({ width: 1440, height: 700 });
     let release = () => {};
     const held = new Promise<void>((resolve) => {
@@ -1015,10 +1103,24 @@ test.describe('컴팩트 팝업·날씨 — 뒤로 가기', () => {
       return form;
     };
     const ask = page.getByTestId('discard-confirm');
+    // 브라우저가 스스로 묻는 창이 뜨면 실패 원인을 알 수 있게 남긴다.
+    const dialogs: string[] = [];
+    page.on('dialog', (dialog) => {
+      dialogs.push(`${dialog.type()}: ${dialog.message()}`);
+      void dialog.accept();
+    });
+    // 앱이 방문 기록을 되돌리는 이동이 끝날 때까지 기다린다. goBack이 그 이동과 겹치면 브라우저가 하나를 버린다.
+    // 공용 UI의 알려진 한계이며 공용 시험도 이렇게 기다린다.
+    const above = () =>
+      page.evaluate(
+        () => (history.state as { ktBack?: { above: number } } | null)?.ktBack?.above ?? 0,
+      );
+    const settled = (open: number) => expect.poll(above).toBe(open);
     const form = await open();
     const title = form.getByLabel('제목');
 
     // 바꾼 것이 없으면 묻지 않는다.
+    await settled(1);
     await page.goBack();
     await expect(form).toHaveCount(0);
 
@@ -1029,24 +1131,30 @@ test.describe('컴팩트 팝업·날씨 — 뒤로 가기', () => {
       () => page.keyboard.press('Escape'),
       () => form.getByRole('button', { name: '닫기' }).click(),
     ]) {
+      await settled(1);
       await leave();
       await expect(ask).toBeVisible();
       await ask.getByRole('button', { name: '계속 쓰기' }).click();
       await expect(ask).toHaveCount(0);
       await expect(title).toHaveValue('바꾼 제목');
     }
+    await settled(1);
     await page.goBack();
     await expect(ask).toBeVisible();
-    // 확인 창에서 뒤로 가면 계속 쓴다.
+    // 확인 창에서 뒤로 가면 계속 쓴다. 입력 창의 기록이 돌아온 뒤에 누른다.
+    await settled(1);
     await page.goBack();
     await expect(ask).toHaveCount(0);
     await expect(title).toHaveValue('바꾼 제목');
+    await settled(1);
     await page.goBack();
     await ask.getByRole('button', { name: '버리기' }).click();
     await expect(form).toHaveCount(0);
     await expect(page).toHaveURL(new RegExp(`/trips/${tripId}$`));
+    await settled(0);
     await page.goBack();
     await expect(page).toHaveURL(/\/trips$/);
+    expect(dialogs).toEqual([]);
   });
 
   test('휴대전화에서 일정을 열면 상세가 닫히고 뒤로 가기가 헛돌지 않는다', async ({ page }) => {

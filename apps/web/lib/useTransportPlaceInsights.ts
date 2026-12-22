@@ -121,7 +121,8 @@ export const NEIGHBORS_WAIT_MS = 500;
 
 /**
  * 지하철역 노선 하나의 시간표와 앞뒤 역. 앞뒤 역은 노선을 고를 때 한 번만 부르고, 실패하면 조용히 비운다(시간표는
- * 그대로다). 시간표보다 `NEIGHBORS_WAIT_MS` 넘게 늦으면 카드를 먼저 보이고, 앞뒤 역은 시간표를 다음에 새로 고칠 때 넣는다.
+ * 그대로다). 시간표보다 `NEIGHBORS_WAIT_MS` 넘게 늦으면 카드만 보이고, 그 노선을 보는 동안에는 넣지 않는다(읽는 중인
+ * 카드가 밀린다). 노선을 바꾸거나 상세를 다시 열면 다시 함께 그린다.
  */
 export function useStationLine(identityKey: string | null, epoch: number) {
   const api = transportApi(apiClient);
@@ -130,25 +131,19 @@ export function useStationLine(identityKey: string | null, epoch: number) {
     identityKey === null ? null : `station-detail:${identityKey}`,
     (signal) => api.railStationDetail(identityKey ?? '', { signal }),
   );
-  /** 앞뒤 역 없이 먼저 그린 시간표. */
-  const [shownFirst, setShownFirst] = useState<{ key: string; fetchedAt: number }>();
-  const { fetchedAt } = timetable;
-  const gaveUp = shownFirst !== undefined && shownFirst.key === identityKey;
-  const waiting = fetchedAt !== null && detail === undefined && !gaveUp;
+  /** 앞뒤 역 없이 카드를 그린 노선. */
+  const [late, setLate] = useState<string | null>(null);
+  if (late !== null && late !== identityKey) setLate(null);
+  const isLate = late !== null && late === identityKey;
+  const waiting = timetable.fetchedAt !== null && detail === undefined && !isLate;
   useEffect(() => {
-    if (!waiting || identityKey === null || fetchedAt === null) return;
-    const timer = setTimeout(
-      () => setShownFirst({ key: identityKey, fetchedAt }),
-      NEIGHBORS_WAIT_MS,
-    );
+    if (!waiting) return;
+    const timer = setTimeout(() => setLate(identityKey), NEIGHBORS_WAIT_MS);
     return () => clearTimeout(timer);
-  }, [waiting, identityKey, fetchedAt]);
-  const late = gaveUp && shownFirst.fetchedAt === fetchedAt;
+  }, [waiting, identityKey]);
   return {
     ...timetable,
     state: waiting ? undefined : timetable.state,
-    neighbors: detail?.state === 'ok' && !late ? detail.data : null,
-    /** 노선을 바꿀 때 부른다 — 같은 노선으로 돌아와도 다시 함께 그린다. */
-    resetWait: () => setShownFirst(undefined),
+    neighbors: detail?.state === 'ok' && !isLate ? detail.data : null,
   };
 }
