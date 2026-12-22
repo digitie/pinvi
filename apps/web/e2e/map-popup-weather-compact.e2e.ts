@@ -898,6 +898,9 @@ test.describe('컴팩트 팝업·날씨 — 뒤로 가기', () => {
       await expect(panel).toHaveAttribute('data-docked', 'true');
       await panel.getByTestId('weather-badge').click();
       await expect(panel.getByRole('region', { name: '날씨·예보' })).toBeFocused();
+      // 날씨로 옮겨 간 뒤에 닫는다.
+      const scroll = panel.getByTestId('place-info-scroll');
+      await expect.poll(() => scroll.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
       await leave(page);
       await expect(panel.getByTestId('weather-badge')).toBeFocused();
       await expect(panel.getByTestId('place-info-title')).toBeInViewport({ ratio: 1 });
@@ -1203,7 +1206,10 @@ test.describe('컴팩트 팝업·날씨 — 뒤로 가기', () => {
       const scroll = panel.getByTestId('place-info-scroll');
       await expect
         .poll(() =>
-          scroll.evaluate((el) => el.scrollTop > 0 || el.scrollHeight - el.clientHeight <= 1),
+          scroll.evaluate(
+            (el, mobile) => el.scrollTop > 0 || (mobile && el.scrollHeight - el.clientHeight <= 1),
+            viewport.width === 390,
+          ),
         )
         .toBe(true);
       await page.goBack();
