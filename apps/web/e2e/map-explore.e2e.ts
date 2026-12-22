@@ -888,14 +888,23 @@ test.describe('탐색 지도 분류 칩은 장소 세부 분류를 OR로 고른�
     await expect(station).toHaveText('역');
     await station.click();
     await expect(station).toHaveAttribute('aria-pressed', 'true');
-    // 기본 확대(12)에서는 조회하지 않고 확대하라고 알린다.
-    const notice = page.getByTestId('map-zoom-in-notice');
+    // 기본 확대(12)에서는 조회하지 않고 확대하라고 잠깐 알린다. 칩·검색창과 겹치지 않는다.
+    const notice = page.getByTestId('map-chip-status-text');
     await expect(notice).toHaveText('지도를 확대하면 역이 보입니다');
+    const noticeBox = (await notice.boundingBox())!;
+    const chipsBox = (await page.getByTestId('map-filter-chips').boundingBox())!;
+    expect(noticeBox.y).toBeGreaterThanOrEqual(chipsBox.y + chipsBox.height);
+    await expect(notice).toHaveCount(0);
     await expect.poll(shownNames).toEqual([]);
     expect(distinct()).toEqual([q()]);
     await page.locator('.maplibregl-ctrl-zoom-in').click();
     await expect.poll(shownNames).toEqual(names('e2e-cat-train', 'e2e-cat-subway'));
-    await expect(notice).toHaveText('');
+    // 다시 축소해 숨어도 알리지 않는다.
+    await page.locator('.maplibregl-ctrl-zoom-out').click();
+    await expect.poll(shownNames).toEqual([]);
+    await expect(notice).toHaveCount(0);
+    await page.locator('.maplibregl-ctrl-zoom-in').click();
+    await expect.poll(shownNames).toEqual(names('e2e-cat-train', 'e2e-cat-subway'));
     await chipOf(page, 'map-group-chip-06050000').click();
     await expect
       .poll(shownNames)

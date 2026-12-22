@@ -42,18 +42,12 @@ import { usePopupClearOfOverlays } from '@/lib/popupClearance';
 import { MakiIcon } from '@/components/map/MakiIcon';
 import { MyLocationControl, useMyLocationControl } from '@/components/map/MyLocationControl';
 import { TransportDetailDialog } from '@/components/map/TransportDetailDialog';
-import {
-  MapLimitNotice,
-  MapChipStatusLine,
-  MapFilterChips,
-  MapZoomInNotice,
-} from '@/components/map/MapFilterChips';
+import { MapLimitNotice, MapChipStatusLine, MapFilterChips } from '@/components/map/MapFilterChips';
 import { MapLayerStatusCard } from '@/components/map/MapLayerStatusCard';
 import { TransportMarkerLegend, TransportMarkers } from '@/components/map/TransportMarkers';
 import { isAbortError } from '@/lib/abort';
 import { splitUnclustered } from '@/lib/exploreMapPoints';
 import {
-  exploreFilterQuery,
   exploreFilterQueryKey,
   explorePointMatchesQuery,
   isExploreFilterEmpty,
@@ -82,7 +76,6 @@ import { useTransportLayers, type TransportDetailTarget } from '@/lib/useTranspo
 import {
   dedupeTransportNearPoints,
   exploreSelectionAtZoom,
-  exploreZoomInText,
   featureResolutionNotice,
   pointsBounds,
   resolveMarkerStyle,
@@ -287,7 +280,7 @@ function useTripMapViewModel({
   const [featureClusters, setFeatureClusters] = useState<FeatureCluster[]>([]);
   // 지금 묶음이 휴게소만 센 것인가(묶음 응답에는 종류가 없다).
   const [restAreaClusters, setRestAreaClusters] = useState(false);
-  // 마지막으로 조회한 확대 — 역·공항 안내에 쓴다.
+  // 마지막으로 조회한 확대 — 역·공항 칩 안내에 쓴다.
   const [mapZoom, setMapZoom] = useState<number | null>(null);
   const { selectedFeature, setSelectedFeature } = useTripFeatureSelection({
     selectedPoiId,
@@ -330,7 +323,7 @@ function useTripMapViewModel({
     selectRecommendations,
     selectAll,
     selectNone,
-  } = useExploreFilterChips();
+  } = useExploreFilterChips(mapZoom);
   // 새 선택의 조회가 끝난 뒤에만 추천 건수를 표시한다.
   const [featuresSettled, setFeaturesSettled] = useState(false);
   // 지도 feature 조회 상태(칩 줄 아래 한 줄) — 탐색 지도의 불러오는 중·오류 줄과 같은 모양.
@@ -958,7 +951,6 @@ function useTripMapViewModel({
     filters,
     toggleKindFilter,
     toggleGroupFilter,
-    mapZoom,
     selectAllPlaces,
     selectNoPlaces,
     selectRecommendations,
@@ -1303,7 +1295,6 @@ function TripMapViewView0Part0({ viewModel }: { viewModel: TripMapViewView0Model
     filters,
     toggleKindFilter,
     toggleGroupFilter,
-    mapZoom,
     selectAllPlaces,
     selectNoPlaces,
     selectRecommendations,
@@ -1363,13 +1354,6 @@ function TripMapViewView0Part0({ viewModel }: { viewModel: TripMapViewView0Model
       />
       <TripRecommendationCount viewModel={viewModel} />
       <MapChipStatusLine status={chipStatus} />
-      <MapZoomInNotice
-        text={
-          showFeatures && mapZoom != null
-            ? exploreZoomInText(exploreFilterQuery(filters).categoryGroups, mapZoom)
-            : null
-        }
-      />
       {filtered && featuresError ? (
         <p
           role="alert"

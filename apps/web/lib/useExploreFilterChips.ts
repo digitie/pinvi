@@ -2,6 +2,8 @@
 
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
 
+import { exploreZoomInText } from '@pinvi/domain';
+
 import { readRecommendations, saveRecommendations } from '@/lib/mapRecommendations';
 import {
   ALL_EXPLORE_FILTER,
@@ -20,13 +22,12 @@ import {
   type ExploreKindFilter,
 } from '@/lib/exploreKindFilters';
 
-/** 죽은 탭 안내가 보이는 시간. 지도를 움직이거나 칩을 바꾸면 더 일찍 내린다. */
-
+/** 보이는 안내가 떠 있는 시간. 지도를 움직이거나 칩을 바꾸면 더 일찍 내린다. */
 export const CHIP_HINT_VISIBLE_MS = 4_500;
 /** '전체'의 실효 쿼리 — 서버 기본. */
 export const ALL_EXPLORE_QUERY = exploreFilterQuery(ALL_EXPLORE_FILTER);
 
-/** 칩 줄 아래 상태 줄 — 죽은 탭 안내(보인다)와 장소 칩 토글 알림(낭독기만). */
+/** 칩 줄 아래 상태 줄 — 잠깐 뜨는 안내(보인다)와 장소 칩 토글 알림(낭독기만). */
 export interface ChipStatus {
   text: string;
   /** 문구 노드를 다시 붙여 같은 문구도 다시 낭독되게 한다. */
@@ -42,16 +43,17 @@ export interface ChipStatus {
  * 변화 감지는 상태로, 요청은 쿼리로 한다 — 칩 모양만 바뀌고 쿼리가 같으면(예: kind 4개 → '전체') `null`을 돌려준다.
  *
  * 상태 줄(`chipStatus`): 칩이 바뀌면 모두 내리고, 장소 칩을 켜고 끌 때 고른 분류가 있으면 그 변화를 낭독기에 알린다.
- * 장소가 켜진 채 분류 칩을 누르면(죽은 탭) 보이는 안내를 내고, 그 안내는 잠시 뒤 스스로 내려간다.
+ * 장소가 켜진 채 분류 칩을 누르면(죽은 탭) 보이는 안내를 내고, 그 안내는 잠시 뒤 스스로 내려간다. 역·공항 칩을 켰는데 지금
+ * 확대(`mapZoom`)에서 보이지 않을 때와 지도 화면의 한 번짜리 안내(`showHint`)도 같은 방식이다.
  */
-export function useExploreFilterChips() {
+export function useExploreFilterChips(mapZoom: number | null = null) {
   const [filters, setFilters] = useState<ExploreFilterState>(ALL_EXPLORE_FILTER);
   // ref가 정본이다 — 다시 그리기 전에 칩을 연달아 눌러도 앞의 선택을 잃지 않는다.
   const filtersRef = useRef<ExploreFilterState>(ALL_EXPLORE_FILTER);
   const queryRef = useRef<ExploreFilterQuery>(ALL_EXPLORE_QUERY);
   const [chipStatus, setChipStatus] = useState<ChipStatus | null>(null);
 
-  // 보이는 죽은 탭 안내는 잠시 뒤 스스로 내린다. 같은 칩을 다시 누르면 `seq`가 바뀌어 다시 뜨고 시계도 다시 잰다.
+  // 보이는 안내는 잠시 뒤 스스로 내린다. 같은 칩을 다시 누르면 `seq`가 바뀌어 다시 뜨고 시계도 다시 잰다.
   const visibleChipSeq = chipStatus?.visible ? chipStatus.seq : null;
   useEffect(() => {
     if (visibleChipSeq == null) return;
@@ -66,7 +68,9 @@ export function useExploreFilterChips() {
     setChipStatus((current) => ({ text, visible, seq: (current?.seq ?? 0) + 1 }));
   }, []);
 
-  /** 지도를 움직이면 보이는 죽은 탭 안내를 내린다(낭독기 전용 알림은 남긴다). */
+  const showHint = useCallback((text: string) => announce(text, true), [announce]);
+
+  /** 지도를 움직이면 보이는 안내를 내린다(낭독기 전용 알림은 남긴다). */
   const dismissChipHint = useCallback(() => {
     setChipStatus((current) => (current?.visible ? null : current));
   }, []);
@@ -167,9 +171,14 @@ export function useExploreFilterChips() {
         return null;
       }
       touched.current = true;
-      return apply(next);
+      const query = apply(next);
+      // 켠 칩만 알린다. 끄거나 지도를 움직일 때는 알리지 않는다.
+      const zoomIn =
+        next.groups.has(group) && mapZoom != null ? exploreZoomInText(group, mapZoom) : null;
+      if (zoomIn) showHint(zoomIn);
+      return query;
     },
-    [announce, apply],
+    [announce, apply, mapZoom, showHint],
   );
   const selectAll = useCallback(() => switchKind(ALL_EXPLORE_FILTER), [switchKind]);
   const selectNone = useCallback(() => switchKind(EMPTY_EXPLORE_FILTER), [switchKind]);
@@ -180,6 +189,8 @@ export function useExploreFilterChips() {
     queryRef,
     chipStatus,
     dismissChipHint,
+    /** 잠깐 떴다가 스스로 내려가는 안내. */
+    showHint,
     /** 각 토글은 실효 쿼리가 바뀌었으면 그 쿼리를, 아니면 `null`을 돌려준다(호출자가 다시 조회·popup 정리). */
     toggleKind,
     toggleGroup,

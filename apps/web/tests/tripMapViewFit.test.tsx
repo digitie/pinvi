@@ -66,7 +66,6 @@ vi.mock('@/components/map/MapFilterChips', () => ({
   MapFilterChips: () => null,
   MapChipStatusLine: () => null,
   MapLimitNotice: () => null,
-  MapZoomInNotice: () => null,
 }));
 vi.mock('@/components/map/TransportMarkers', () => ({
   TransportMarkers: () => null,
@@ -181,10 +180,7 @@ describe('TripMapView 맞춤 배선', () => {
       // 1차는 검색 줄 아래(132)+원형 마커 28+간격 24, 패널 재맞춤은 패널 아래(288)+52가 60% 상한(180)에
       // 묶인다. 두 번 모두 아래 여백이 먼저 줄어든다.
       expect(map.fitBounds).toHaveBeenCalledTimes(2);
-      expect(map.fitBounds.mock.calls.map((call) => call[1].padding.top)).toEqual([
-        180,
-        180,
-      ]);
+      expect(map.fitBounds.mock.calls.map((call) => call[1].padding.top)).toEqual([180, 180]);
       for (const call of map.fitBounds.mock.calls) {
         expect(call[1].padding.bottom).toBeLessThan(64);
         expect(300 - call[1].padding.top - call[1].padding.bottom).toBeGreaterThan(0);
@@ -329,21 +325,30 @@ it('외부 POI 선택은 가운데 열의 검색·교통 패널 아래로 offset
   view.rerender(
     <TripMapView points={POINTS} selectedPoiId="north" transportLayers overlayTopLeft={overlay} />,
   );
-  expect(map.flyTo).toHaveBeenCalledWith(expect.objectContaining({
-    center: [128.53, 37.13],
-    offset: [0, (288 + 28 + 24 - 64) / 2],
-  }));
+  expect(map.flyTo).toHaveBeenCalledWith(
+    expect.objectContaining({
+      center: [128.53, 37.13],
+      offset: [0, (288 + 28 + 24 - 64) / 2],
+    }),
+  );
 });
 
 function ownedResizeObserver() {
   let callback: ResizeObserverCallback | undefined;
-  const observe = vi.fn(), unobserve = vi.fn(), disconnect = vi.fn();
-  vi.stubGlobal('ResizeObserver', class {
-    constructor(next: ResizeObserverCallback) { callback = next; }
-    observe = observe;
-    unobserve = unobserve;
-    disconnect = disconnect;
-  });
+  const observe = vi.fn(),
+    unobserve = vi.fn(),
+    disconnect = vi.fn();
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      constructor(next: ResizeObserverCallback) {
+        callback = next;
+      }
+      observe = observe;
+      unobserve = unobserve;
+      disconnect = disconnect;
+    },
+  );
   return { observe, disconnect, notify: () => callback?.([], {} as ResizeObserver) };
 }
 
@@ -353,7 +358,7 @@ it('사용자 제스처 시작부터 늦은 패널 크기 변경이 시점을 �
   const map = fakeMap({ x: 72, y: 207 });
   h.map = map;
   const view = render(<TripMapView points={POINTS} transportLayers overlayTopLeft={overlay} />);
-  const start = map.on.mock.calls.find(call => call[0] === 'movestart')?.[1];
+  const start = map.on.mock.calls.find((call) => call[0] === 'movestart')?.[1];
   expect(start).toEqual(expect.any(Function));
   const fitted = map.fitBounds.mock.calls.length;
   act(() => {
@@ -426,9 +431,7 @@ describe('TripMapView와 내 위치 따라가기(2026-11-28 "dmz 자생" 보고 
 
     h.following = true;
     // TripDetail의 mapPoints는 여행을 다시 받으면 새 참조가 된다(같은 장소여도).
-    view.rerender(
-      <TripMapView points={[...POINTS]} transportLayers overlayTopLeft={overlay} />,
-    );
+    view.rerender(<TripMapView points={[...POINTS]} transportLayers overlayTopLeft={overlay} />);
     act(() => resize.notify());
     expect(map.fitBounds).toHaveBeenCalledTimes(fitted);
     expect(map.flyTo).not.toHaveBeenCalled();
@@ -436,7 +439,9 @@ describe('TripMapView와 내 위치 따라가기(2026-11-28 "dmz 자생" 보고 
 
     // 따라가기를 끄면 다음 맞춤 계기(장소 목록 변경)부터 다시 맞춘다.
     h.following = false;
-    view.rerender(<TripMapView points={[POINTS[1]!, POINTS[0]!]} transportLayers overlayTopLeft={overlay} />);
+    view.rerender(
+      <TripMapView points={[POINTS[1]!, POINTS[0]!]} transportLayers overlayTopLeft={overlay} />,
+    );
     expect(map.fitBounds.mock.calls.length).toBeGreaterThan(fitted);
   });
 
@@ -475,7 +480,12 @@ describe('TripMapView와 내 위치 따라가기(2026-11-28 "dmz 자생" 보고 
 
     // 같은 장소라도 다시 누르면(focusRequest) 고른 이동이다.
     view.rerender(
-      <TripMapView points={POINTS} selectedPoiId="north" focusRequest={1} overlayTopLeft={overlay} />,
+      <TripMapView
+        points={POINTS}
+        selectedPoiId="north"
+        focusRequest={1}
+        overlayTopLeft={overlay}
+      />,
     );
     expect(h.notifyUserMove).toHaveBeenCalledTimes(2);
     expect(map.flyTo).toHaveBeenCalledTimes(2);
@@ -483,7 +493,12 @@ describe('TripMapView와 내 위치 따라가기(2026-11-28 "dmz 자생" 보고 
     // 선택을 풀었다가 같은 장소를 다시 고르는 것도 고른 이동이다.
     view.rerender(<TripMapView points={POINTS} focusRequest={1} overlayTopLeft={overlay} />);
     view.rerender(
-      <TripMapView points={POINTS} selectedPoiId="north" focusRequest={1} overlayTopLeft={overlay} />,
+      <TripMapView
+        points={POINTS}
+        selectedPoiId="north"
+        focusRequest={1}
+        overlayTopLeft={overlay}
+      />,
     );
     expect(h.notifyUserMove).toHaveBeenCalledTimes(3);
     expect(map.flyTo).toHaveBeenCalledTimes(3);

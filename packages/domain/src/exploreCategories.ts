@@ -88,11 +88,11 @@ export function exploreSelectionAtZoom(
   };
 }
 
-/** 역·공항을 골랐지만 지금 확대에서 보이지 않을 때의 안내. 보이거나 고르지 않았으면 `null`이다. */
-export function exploreZoomInText(categoryGroups: readonly string[], zoom: number): string | null {
-  const labels = ZOOM_GATED.filter(
-    ({ codes, minZoom }) => zoom < minZoom && codes.some((code) => categoryGroups.includes(code)),
-  ).map(({ label }) => label);
+/** 켠 분류가 지금 확대에서 보이지 않을 때의 안내. 보이는 분류면 `null`이다. */
+export function exploreZoomInText(categoryGroup: string, zoom: number): string | null {
+  const hidden = ZOOM_GATED.find(
+    ({ codes, minZoom }) => zoom < minZoom && codes.some((code) => code === categoryGroup),
+  );
   // '역'과 '공항' 모두 받침이 있어 조사는 늘 '이'다.
-  return labels.length > 0 ? `지도를 확대하면 ${labels.join('·')}이 보입니다` : null;
+  return hidden ? `지도를 확대하면 ${hidden.label}이 보입니다` : null;
 }

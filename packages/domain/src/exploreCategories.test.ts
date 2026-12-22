@@ -80,13 +80,12 @@ describe('exploreSelectionAtZoom', () => {
   });
 });
 
-it('고른 역·공항이 보이지 않는 확대에서만 안내한다', () => {
-  expect(exploreZoomInText(STATIONS, 12)).toBe('지도를 확대하면 역이 보입니다');
-  expect(exploreZoomInText([AIRPORT], 8)).toBe('지도를 확대하면 공항이 보입니다');
-  expect(exploreZoomInText([...STATIONS, AIRPORT], 8)).toBe('지도를 확대하면 역·공항이 보입니다');
-  expect(exploreZoomInText([...STATIONS, AIRPORT], 9)).toBe('지도를 확대하면 역이 보입니다');
-  expect(exploreZoomInText(STATIONS, 13)).toBeNull();
-  expect(exploreZoomInText([], 5)).toBeNull();
+it('켠 칩이 보이지 않는 확대에서만 그 분류를 안내한다', () => {
+  expect(exploreZoomInText('06030300', 12)).toBe('지도를 확대하면 역이 보입니다');
+  expect(exploreZoomInText('06030300', 13)).toBeNull();
+  expect(exploreZoomInText(AIRPORT, 8)).toBe('지도를 확대하면 공항이 보입니다');
+  expect(exploreZoomInText(AIRPORT, 9)).toBeNull();
+  expect(exploreZoomInText('06040100', 5)).toBeNull();
 });
 
 it('분류 코드로 역·공항과 휴게소를 가려낸다', () => {

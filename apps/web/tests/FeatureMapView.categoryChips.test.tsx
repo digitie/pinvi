@@ -168,6 +168,7 @@ vi.mock('@pinvi/api-client', async (importOriginal) => {
 });
 
 import { FeatureMapView } from '@/components/map/FeatureMapView';
+import { CHIP_HINT_VISIBLE_MS } from '@/lib/useExploreFilterChips';
 
 function fakeMap() {
   let shift = 0;
@@ -421,19 +422,68 @@ describe('FeatureMapView — 확대에 따른 역·공항과 휴게소 묶음', 
     });
   });
 
-  it('역만 골랐는데 기준보다 낮은 확대이면 조회하지 않고 확대하라고 알린다', async () => {
+  it('역만 골랐는데 기준보다 낮은 확대이면 조회하지 않고 확대하면 조회한다', async () => {
     h.zoom = 12;
     await renderSettled();
     expect(await tap(group(STATION))).toEqual([]);
-    expect(screen.getByTestId('map-zoom-in-notice')).toHaveTextContent(
-      '지도를 확대하면 역이 보입니다',
-    );
     h.zoom = 13;
     act(() => h.onMoveEnd?.({ target: h.map }));
     await waitFor(() =>
       expect(h.requests.at(-1)).toEqual({ categoryGroups: ['06030300', '06030200'] }),
     );
-    expect(screen.getByTestId('map-zoom-in-notice')).toBeEmptyDOMElement();
+  });
+
+  const hint = () => screen.queryByTestId('map-chip-status-text');
+
+  it('확대 안내는 낮은 확대에서 역·공항 칩을 켤 때만, 누른 칩만 잠깐 알린다', async () => {
+    h.zoom = 8;
+    await renderSettled();
+    // 화면을 처음 열 때는 뜨지 않는다.
+    expect(hint()).toBeNull();
+    vi.useFakeTimers();
+    try {
+      await tap(group(STATION));
+      expect(hint()).toHaveTextContent('지도를 확대하면 역이 보입니다');
+      expect(screen.getByTestId('map-chip-status')).toHaveAttribute('role', 'status');
+      // 저절로 사라지고 다시 뜨지 않는다.
+      act(() => void vi.advanceTimersByTime(CHIP_HINT_VISIBLE_MS));
+      expect(hint()).toBeNull();
+      // 역이 켜져 있어도 공항을 누르면 공항만 알린다.
+      await tap(group(AIRPORT));
+      expect(hint()).toHaveTextContent('지도를 확대하면 공항이 보입니다');
+      // 끌 때는 알리지 않고, 다시 켜면 다시 알린다.
+      await tap(group(AIRPORT));
+      expect(hint()).toBeNull();
+      await tap(group(AIRPORT));
+      expect(hint()).toHaveTextContent('지도를 확대하면 공항이 보입니다');
+      // 숨지 않는 분류는 알리지 않는다.
+      await tap(group('06040100'));
+      expect(hint()).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('보이던 역이 축소로 숨거나 숨은 채 지도를 움직여도 확대 안내를 띄우지 않는다', async () => {
+    h.zoom = 13;
+    await renderSettled();
+    await tap(group(STATION));
+    expect(hint()).toBeNull();
+    for (const zoom of [12, 12, 10, 8]) {
+      h.zoom = zoom;
+      act(() => h.onMoveEnd?.({ target: h.map }));
+      await act(() => new Promise((resolve) => setTimeout(resolve, 300)));
+      expect(hint()).toBeNull();
+    }
+  });
+
+  it("장소가 켜져 있으면 역 칩을 눌러도 '장소에 포함' 안내만 뜬다", async () => {
+    h.zoom = 8;
+    await renderSettled();
+    await tap(kind('place'));
+    await tap(group(STATION));
+    expect(screen.getAllByTestId('map-chip-status-text')).toHaveLength(1);
+    expect(hint()).toHaveTextContent('장소에 포함된 분류입니다');
   });
 
   it('역은 묶음 층 밖에서 하나씩 그리고, 겹치는 이름만 숨긴다', async () => {

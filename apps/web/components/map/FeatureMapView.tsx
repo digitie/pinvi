@@ -19,12 +19,7 @@ import { ExploreFeatureMarker } from '@/components/map/ExploreFeatureMarker';
 import { MyLocationControl, useMyLocationControl } from '@/components/map/MyLocationControl';
 import { MapSearchBox } from '@/components/map/MapSearchBox';
 import { TransportDetailDialog } from '@/components/map/TransportDetailDialog';
-import {
-  MapLimitNotice,
-  MapChipStatusLine,
-  MapFilterChips,
-  MapZoomInNotice,
-} from '@/components/map/MapFilterChips';
+import { MapLimitNotice, MapChipStatusLine, MapFilterChips } from '@/components/map/MapFilterChips';
 import { MapLayerStatusCard } from '@/components/map/MapLayerStatusCard';
 import { TransportMarkerLegend, TransportMarkers } from '@/components/map/TransportMarkers';
 import {
@@ -57,7 +52,6 @@ import {
   type ExploreMapPoint,
 } from '@/lib/exploreMapPoints';
 import {
-  exploreFilterQuery,
   exploreFilterQueryKey,
   explorePointMatchesQuery,
   type ExploreCategoryGroup,
@@ -85,7 +79,6 @@ import {
   DEFAULT_MAP_CENTER,
   DEFAULT_MAP_ZOOM,
   exploreSelectionAtZoom,
-  exploreZoomInText,
   resolveMapCenter,
   shouldAutoLocate,
   type AutoCenterSkipReason,
@@ -227,7 +220,7 @@ function useFeatureMapViewModel({
   >(new Map());
 
   const [points, setPoints] = useState<MapPoint[]>([]);
-  // 마지막으로 조회한 확대 — 역·공항 안내와 이름 겹침에 쓴다.
+  // 마지막으로 조회한 확대 — 역·공항 칩 안내와 이름 겹침에 쓴다.
   const [mapZoom, setMapZoom] = useState<number | null>(null);
   const [weatherPoints, setWeatherPoints] = useState<WeatherMapPoint[]>([]);
   const [selectedWeatherMarker, setSelectedWeatherMarker] = useState<WeatherMapPoint | null>(null);
@@ -289,12 +282,13 @@ function useFeatureMapViewModel({
     restoreRecommendations,
     chipStatus,
     dismissChipHint,
+    showHint,
     toggleKind,
     toggleGroup,
     selectRecommendations,
     selectAll,
     selectNone,
-  } = useExploreFilterChips();
+  } = useExploreFilterChips(mapZoom);
 
   const { shelters, setShelterBounds, searchingMobility, setSearchingMobility } =
     useMobilitySelection(transport.visible, [
@@ -508,7 +502,7 @@ function useFeatureMapViewModel({
 
   const handleViewportChange = useCallback(
     (event: MapLibreEvent) => {
-      // 지도를 움직이면 보이는 죽은 탭 안내를 내린다(낭독기 전용 알림은 남긴다).
+      // 지도를 움직이면 보이는 안내를 내린다(낭독기 전용 알림은 남긴다).
       dismissChipHint();
       scheduleFetch(event.target as MapLibreMap);
     },
@@ -743,7 +737,7 @@ function useFeatureMapViewModel({
           return;
         }
         // 국내 범위 밖이면 센터링도 마커도 하지 않고 이유만 알린다(ADR-018).
-        setNotice('현재 위치가 국내 서비스 범위 밖이라 기본 위치(서울)를 표시합니다.');
+        showHint('현재 위치가 국내 서비스 범위 밖이라 기본 위치(서울)를 표시합니다.');
         finish({ reason: 'out-of-area', permission, consent });
       } catch {
         if (!alive) return;
@@ -760,18 +754,23 @@ function useFeatureMapViewModel({
       alive = false;
       clearTimeout(timeout);
     };
-    // 마운트 1회만 — 의존성을 늘리면 재측위가 반복된다.
-  }, []);
+    // 마운트 1회만 — `showHint`는 바뀌지 않는다. 의존성을 늘리면 재측위가 반복된다.
+  }, [showHint]);
 
-  const copyCoord = useCallback(async (lat: number, lon: number) => {
-    const text = `${lat.toFixed(6)}, ${lon.toFixed(6)}`;
-    try {
-      await navigator.clipboard?.writeText(text);
-      setNotice(`좌표 복사됨: ${text}`);
-    } catch {
-      setNotice(`좌표: ${text}`);
-    }
-  }, []);
+  const copyCoord = useCallback(
+    async (lat: number, lon: number) => {
+      const text = `${lat.toFixed(6)}, ${lon.toFixed(6)}`;
+      try {
+        await navigator.clipboard?.writeText(text);
+        setNotice(null);
+        showHint(`좌표 복사됨: ${text}`);
+      } catch {
+        // 복사하지 못하면 직접 옮겨 적을 수 있게 남겨 둔다.
+        setNotice(`좌표: ${text}`);
+      }
+    },
+    [showHint],
+  );
 
   return {
     renderBranch: 'render0' as const,
@@ -814,7 +813,7 @@ function useFeatureMapViewModel({
     selectedWeatherMarker,
     setContextMenu,
     setDetailFeatureId,
-    setNotice,
+    showHint,
     setRequestCoord,
     setSelected,
     setSelectedWeatherMarker,
@@ -863,7 +862,7 @@ function FeatureMapViewView0({ viewModel }: { viewModel: FeatureMapViewView0Mode
     selectedWeatherMarker,
     setContextMenu,
     setDetailFeatureId,
-    setNotice,
+    showHint,
     setRequestCoord,
     setSelected,
     setSelectedWeatherMarker,
@@ -1114,7 +1113,7 @@ function FeatureMapViewView0({ viewModel }: { viewModel: FeatureMapViewView0Mode
         <FeatureRequestDialog
           coord={requestCoord}
           onClose={() => setRequestCoord(null)}
-          onSubmitted={() => setNotice('장소 제안이 접수됐습니다.')}
+          onSubmitted={() => showHint('장소 제안이 접수됐습니다.')}
         />
       )}
       {picker.dialog}
@@ -1166,7 +1165,6 @@ function FeatureMapViewView0Part0({ viewModel }: { viewModel: FeatureMapViewView
     handleFilterQueryChange,
     savedRecommendations,
     chipStatus,
-    mapZoom,
   } = viewModel;
   // 칩 줄 아래 상태·교통 카드는 모바일에서 오른쪽 확대/축소 버튼 열(칩 줄 아래로 내려온다)을 비운다.
   const belowChips = 'max-sm:mr-[3.25rem]';
@@ -1226,14 +1224,6 @@ function FeatureMapViewView0Part0({ viewModel }: { viewModel: FeatureMapViewView
           />
         )}
         <MapChipStatusLine status={chipStatus} className={belowChips} />
-        <MapZoomInNotice
-          text={
-            mapZoom == null
-              ? null
-              : exploreZoomInText(exploreFilterQuery(filters).categoryGroups, mapZoom)
-          }
-          className={belowChips}
-        />
         {/* 상태는 상시 표가 아니라 **일이 생겼을 때만** 뜬다(DESIGN.md 상태 UI). */}
         {error ? (
           <p

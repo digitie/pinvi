@@ -328,7 +328,7 @@ export function MapFilterChips({
 
 /**
  * 칩 상태 줄(`docs/architecture/explore-map-category-chips.md` §2.2) — 영역은 늘 두고 문구 노드만 `seq`로 다시 붙여 같은
- * 문구도 다시 낭독되게 한다. 죽은 탭 안내는 보이고, 장소 칩 토글 알림은 낭독기만 읽는다.
+ * 문구도 다시 낭독되게 한다. 잠깐 뜨는 안내는 보이고, 장소 칩 토글 알림은 낭독기만 읽는다.
  */
 export function MapChipStatusLine({
   status,
@@ -353,28 +353,6 @@ export function MapChipStatusLine({
           data-seq={status.seq}
         >
           {status.text}
-        </p>
-      )}
-    </div>
-  );
-}
-
-/** 고른 역·공항이 지금 확대에서 보이지 않을 때의 안내(`exploreZoomInText`). 영역은 늘 두어 바뀐 문구가 낭독된다. */
-export function MapZoomInNotice({
-  text,
-  className = '',
-}: {
-  text: string | null;
-  className?: string;
-}) {
-  return (
-    <div role="status" className="flex flex-col" data-testid="map-zoom-in-notice">
-      {text && (
-        <p
-          data-map-overlay=""
-          className={`pointer-events-auto mt-2 self-start rounded-sm bg-surface-soft px-2 py-1 text-xs text-body shadow-card ${className}`}
-        >
-          {text}
         </p>
       )}
     </div>

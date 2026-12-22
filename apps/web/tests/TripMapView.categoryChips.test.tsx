@@ -426,7 +426,7 @@ describe('TripMapView 칩 줄 — 배치', () => {
   it('줌 12에서 역만 고르면 조회하지 않고 확대하라고 알린다', async () => {
     await renderSettled();
     expect(await tap(group('06030300'))).toEqual([]);
-    expect(screen.getByTestId('map-zoom-in-notice')).toHaveTextContent(
+    expect(screen.getByTestId('map-chip-status-text')).toHaveTextContent(
       '지도를 확대하면 역이 보입니다',
     );
     expect(screen.queryByTestId('trip-map-features-loading')).toBeNull();
