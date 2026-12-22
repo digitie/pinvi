@@ -193,6 +193,10 @@ archive/delete는 매일 예약 실행(ADR-083, `retention_scheduler`)과 `/admi
 `set_config('app.retention_location_delete_allowed', 'on', true)`를 설정한 경우에만
 `app.location_access_log` 삭제 trigger가 허용한다.
 
+요청 경로가 먼저 적는 `app.location_audit_outbox`의 처리 끝난 행도 같은 6개월 기한을 따른다. 위치 파기가 커밋된 뒤 나눠
+지우고, 도중에 실패하면 지운 수와 오류 종류를 실행 기록에 남기고 다음 실행이 이어 한다. 처리하지 못한 행은 남기며, 그 수와
+가장 오래된 시각을 `/admin/retention`에서 본다.
+
 직접 `DELETE FROM app.location_access_log ...`를 실행하면 이후 row의 `prev_hash` 검증이 깨질 수
 있으므로 금지한다. archive/delete 전에 cutoff 이전 pending outbox와 chain bridge mismatch가 없어야
 하며, 모든 실행은 `app.retention_runs`와 `admin_audit_log`에 evidence를 남긴다.

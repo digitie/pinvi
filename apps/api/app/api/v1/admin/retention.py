@@ -35,6 +35,7 @@ from app.services.admin_retention import (
     create_retention_dry_run,
     execute_retention,
     finalize_avatar_purge,
+    finalize_location_outbox_purge,
     list_retention_runs,
     record_retention_run_failure,
     revoke_scheduled_approval,
@@ -302,6 +303,7 @@ async def execute_retention_endpoint(
     # 파괴 트랜잭션은 위 커밋으로 이미 확정됐다 — avatar RustFS 삭제는 이제부터 열린 DB
     # 트랜잭션 없이 진행한다(T-346 수정, idle-in-transaction 중 PII 롤백 위험 제거).
     run = await finalize_avatar_purge(db, run=run, storage_keys=avatar_storage_keys)
+    run = await finalize_location_outbox_purge(db, run=run)
 
     return Envelope.of(run)
 

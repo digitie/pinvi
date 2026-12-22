@@ -885,6 +885,10 @@ SPEC V8 O-6 / M-14에 따라 컬럼 추가:
 `log_id`·`content_hash`만 담아 hash chain 앵커로 쓴다(개인정보 없음). 보존기간: `email_queue` 종결 + 30일,
 `user_consent_events` 다음 이벤트 + 3년(탈퇴자는 탈퇴 + 3년), `dsr_requests` 종결 + 3년, 위치 확인자료 6개월.
 
+`app.location_audit_outbox`에서 처리가 끝난 행(`processed_at`이 있음)은 `location_access_log`에 옮긴 사본이라 원본과 같은 기한에
+지운다. 원본 파기가 커밋된 뒤 PK 순서로 나눠 지우고, 지운 수를 그 run의 `result.location.outbox_rows_deleted`에 남긴다. 처리하지
+못한 행은 유일한 원본이라 나이와 상관없이 남긴다. 대기열은 hash chain 밖에 있어 검증값이 바뀌지 않는다.
+
 ## 9. 향후 확장 후보 (ADR 후보)
 
 - ADR-NNN: 사용자 직접 입력 POI (feature가 없는 자유 메모) 모델

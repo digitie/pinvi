@@ -241,6 +241,22 @@ _BEHAVIOR_CHANGES = (
         "async def finalize_avatar_purge(",
         "async def finalize_avatar_purge2(",
     ),
+    # 처리 끝난 위치 대기열 사본 — 대상 조건, 묶음 크기, 후속 단계
+    (
+        "app.services.record_retention",
+        "        AND processed_at IS NOT NULL\n",
+        "",
+    ),
+    (
+        "app.services.record_retention",
+        "LOCATION_OUTBOX_PURGE_BATCH_SIZE = 5_000",
+        "LOCATION_OUTBOX_PURGE_BATCH_SIZE = 50_000",
+    ),
+    (
+        "app.services.admin_retention",
+        'if run.scope == "pii" or run.started_at is None:',
+        "if run.started_at is None:",
+    ),
     # 파기 기준 시각 — 유예일 0, 기준 시각 계산, 후보 수집, 예약 범위 순서(운영 재리뷰 R1)
     (
         "app.services.admin_etl",
