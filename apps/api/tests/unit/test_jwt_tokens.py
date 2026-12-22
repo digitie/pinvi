@@ -64,8 +64,10 @@ def test_existing_access_token_stays_valid() -> None:
     assert decode_access_token(_token(claims, settings.pinvi_jwt_secret_key)) == claims
 
 
-@pytest.mark.parametrize("expires", [None, int(time.time()) + 600])
-async def test_existing_mcp_token_stays_valid(expires: int | None) -> None:
+@pytest.mark.parametrize("lifetime", [None, 600])
+async def test_existing_mcp_token_stays_valid(lifetime: int | None) -> None:
+    # 수집할 때 정하면 앞 시험이 오래 걸릴 때 먼저 만료된다.
+    expires = None if lifetime is None else int(time.time()) + lifetime
     raw = "mcp_" + _token(_mcp(exp=expires), settings.pinvi_mcp_jwt_secret)
     principal = await _authenticate(raw)
     assert (principal.user_id, principal.token_id) == (USER, TOKEN)

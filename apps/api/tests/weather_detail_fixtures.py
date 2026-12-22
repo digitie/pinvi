@@ -95,7 +95,8 @@ def observation(
     forecast_style: str = "observed",
     target_at: str | None = None,
 ) -> dict[str, Any]:
-    at = target_at or hours_from_now(-1)
+    # 이번 정각. 한 시간 전으로 하면 자정 뒤 한 시간 동안 어제 관측이 되어 어제 카드에 섞인다.
+    at = target_at or hours_from_now(0)
     return {
         "provider": provider,
         "metric_key": metric_key,
