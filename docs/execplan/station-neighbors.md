@@ -21,7 +21,7 @@ transport `GET /v1/service/exports/rail-stations/{identity_key}/detail`(transpor
 | `routes[].previous`·`next` | 쓴다 | 시간표로 실제 이웃임을 확인한 구간만 `known`이다 |
 | `routes[].stops`(노선 전체 역) | 쓰지 않는다 | 지선이 한 목록에 섞여 그대로 보이면 순서가 틀려 보인다 |
 | `facilities` 5개(환승, 유실물, 안전발판, 스크린도어, 연결) | 쓰지 않는다 | 지금도 받을 수 있지만 화장실·승강기와 함께 탭 하나로 연다 |
-| 노선 색 | 없음 | 띠는 노선 이름표와 같은 검은색으로 그린다 |
+| 노선 색 | 응답에 없음 | PinVi의 고정 목록으로 그린다(`packages/domain/src/railLineColor.ts`). 목록에 없으면 검은색이다 |
 
 ## 표시 규칙
 
@@ -82,4 +82,4 @@ Feature를 찾는 방법이 없다.
 ## 뒤로 미루는 것
 
 - 시설과 교통약자 탭: KRIC 편의정보 이용 승인과 transport 수집 뒤
-- 이웃 역으로 이동(위 B), 노선 색, 모바일 앱
+- 이웃 역으로 이동(위 B), 모바일 앱

@@ -19,6 +19,7 @@ export * from './poiDetail';
 export * from './placeDetails';
 export * from './placeWeather';
 export * from './poiRank';
+export * from './railLineColor';
 export * from './routeSummary';
 export * from './shareLink';
 export * from './shareUrl';

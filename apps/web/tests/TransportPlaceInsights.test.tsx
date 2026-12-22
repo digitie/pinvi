@@ -571,6 +571,42 @@ describe('지하철역 — 앞뒤 역', () => {
     expect(band).not.toHaveTextContent('종점');
   });
 
+  it('고른 노선의 색으로 그리고, 지금 역 칸은 테두리만 칠한다', async () => {
+    railStationTimetable.mockImplementation((key: string) =>
+      Promise.resolve(timetable({ identity_key: key })),
+    );
+    railStationDetail.mockImplementation((key: string) =>
+      Promise.resolve(neighbors('시청', '남영', { identity_key: key })),
+    );
+    render(<FeatureDetailCardBody card={card()} />);
+    const band = () => screen.getByRole('list', { name: '앞뒤 역' });
+    const button = (line: string) => screen.getByRole('button', { name: `서울교통공사 ${line}` });
+    await screen.findByTestId(BAND);
+    expect(band()).toHaveStyle({ backgroundColor: '#004A85', color: '#FFFFFF' });
+    const here = band().querySelector<HTMLElement>('[aria-current="location"]')!;
+    expect(here).toHaveStyle({ borderColor: '#004A85' });
+    expect(here.style.backgroundColor).toBe('');
+    expect(button('1호선')).toHaveStyle({ backgroundColor: '#004A85' });
+    expect(button('4호선').getAttribute('style')).toBeFalsy();
+    fireEvent.click(button('4호선'));
+    await screen.findByTestId(BAND);
+    expect(band()).toHaveStyle({ backgroundColor: '#009BCE', color: '#000000' });
+    expect(button('4호선')).toHaveStyle({ backgroundColor: '#009BCE' });
+    expect(button('1호선').getAttribute('style')).toBeFalsy();
+  });
+
+  it('색을 모르는 노선은 원래의 검은색이다', async () => {
+    railStationTimetable.mockResolvedValue(timetable());
+    railStationDetail.mockResolvedValue(
+      neighbors('시청', '남영', { identity_key: '새운영기관|새노선|1|서울역' }),
+    );
+    render(<FeatureDetailCardBody card={card()} />);
+    await screen.findByTestId(BAND);
+    const band = screen.getByRole('list', { name: '앞뒤 역' });
+    expect(band.getAttribute('style')).toBeFalsy();
+    expect(band).toHaveClass('bg-ink', 'text-canvas');
+  });
+
   it('뒤 역만 확인되면 오른쪽에 보인다', async () => {
     railStationTimetable.mockResolvedValue(timetable());
     railStationDetail.mockResolvedValue(neighbors(null, '남영'));

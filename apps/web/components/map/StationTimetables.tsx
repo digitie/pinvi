@@ -5,6 +5,7 @@ import { DETAIL_ACTION_CLASS } from '@/components/map/PlaceDetailParts';
 import { StationNeighbors } from '@/components/map/StationNeighbors';
 import { kstClock } from '@/lib/airportInsights';
 import { withOccurrenceKeys } from '@/lib/occurrenceKeys';
+import { railLineStyle } from '@/lib/railLineStyle';
 import {
   groupTitle,
   hasDeparted,
@@ -231,14 +232,14 @@ function FullTimetable({ groups, id }: { groups: RailDestinationGroup[]; id: str
 }
 
 /**
- * 노선 이름 표시. 노선이 하나면 역 이름 옆에, 여럿이면 노선 전환 버튼에 쓴다. 노선 고유 색은 받은 자료에 없어
- * PinVi 기본 색으로 그린다.
+ * 노선 이름 표시. 노선이 하나면 역 이름 옆에, 여럿이면 노선 전환 버튼에 쓴다. 바탕은 노선 색이고 모르면 검은색이다.
  */
 export function StationLineMark({ lines }: { lines: readonly RailStationLineRef[] }) {
   if (lines.length !== 1) return null;
   return (
     <span
       className="shrink-0 rounded-full bg-ink px-2 py-0.5 text-xs font-semibold text-canvas"
+      style={railLineStyle(lines[0]!.identity_key).fill}
       data-testid="station-line-mark"
     >
       {lines[0]!.line_name?.trim() || lineTitle(lines[0]!)}
@@ -258,17 +259,22 @@ function LineSwitcher({
   if (lines.length < 2) return null;
   return (
     <div role="group" aria-label="노선" className="flex flex-wrap gap-2">
-      {lines.map((line) => (
+      {lines.map((line) => {
+        const pressed = line.identity_key === current;
+        const style = pressed ? railLineStyle(line.identity_key) : {};
+        return (
         <button
           key={line.identity_key}
           type="button"
-          aria-pressed={line.identity_key === current}
+          aria-pressed={pressed}
+          style={{ ...style.fill, ...style.border }}
           onClick={() => onSelect(line.identity_key)}
           className="focus-ring min-h-11 rounded-full border border-border-strong bg-canvas px-3 text-sm font-semibold text-ink aria-pressed:border-ink aria-pressed:bg-ink aria-pressed:text-canvas"
         >
           {lineTitle(line)}
         </button>
-      ))}
+        );
+      })}
     </div>
   );
 }

@@ -593,6 +593,38 @@ test.describe('교통 장소 상세 시트 — 공항·지하철역(ADR-086)', (
     await expect(lineB).not.toContainText('남영');
     await expect(sheet.getByRole('region', { name: '서울교통공사 1호선 시간표' })).toHaveCount(0);
   });
+
+  test('교통 장소 상세 시트 — 늦게 온 앞뒤 역은 넣지 않고, 상세를 다시 열면 함께 보인다', async ({ page }) => {
+    const late = gate();
+    const overrides: Record<string, Override> = {
+      [`detail:${LINE_A.identity_key}`]: { gate: late.promise },
+    };
+    await mockRoutes(page, {
+      features: [STATION_A],
+      cards: {
+        [STATION_A.feature_id]: { transport_ref: STATION_REF, station_timetable_available: true },
+      },
+      overrides,
+    });
+    let sheet = await openExploreDetailSheet(page, STATION_A);
+    const cards = sheet.getByRole('list', { name: '행선지별 열차' });
+    await expect(cards).toBeVisible();
+    const top = (await cards.boundingBox())!.y;
+    const answered = page.waitForResponse(/\/transport\/rail-stations\/detail\?/);
+    late.open();
+    await (await answered).finished();
+    await page.waitForTimeout(500);
+    await expect(sheet.getByRole('list', { name: '앞뒤 역' })).toHaveCount(0);
+    expect((await cards.boundingBox())!.y).toBe(top);
+    delete overrides[`detail:${LINE_A.identity_key}`];
+    await closeSheet(page);
+    sheet = await openExploreDetailSheet(page, STATION_A, { navigate: false });
+    await expect(sheet.getByRole('list', { name: '앞뒤 역' }).getByRole('listitem')).toHaveText([
+      '시청',
+      '서울역',
+      '남영',
+    ]);
+  });
 });
 
 test.describe('교통 장소 상세 시트 — 390px', () => {
