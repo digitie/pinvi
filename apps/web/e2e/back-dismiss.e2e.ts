@@ -19,22 +19,24 @@ for (const path of ['/login', '/signup', '/shared/abc', '/map', '/trips', '/admi
         : route.fallback(),
     );
     await page.goto('/legal/terms');
-    await page.goto(path);
-    const url = page.url();
-    // 창을 연 채 새로 고친 상태를 만든다. 앱이 감싼 함수를 거치지 않게 원래 함수를 쓴다.
-    await page.evaluate(() => {
+    // 창을 연 채 새로 고친 문서와 같은 상태로 시작한다. 이미 연결된 화면에 기록을 심으면 앱이 그 자리에서 치우며
+    // 새로 고침을 취소할 수 있어, 앱 코드보다 먼저 심는다.
+    await page.addInitScript((target) => {
+      if (location.pathname !== target || sessionStorage.getItem('planted')) return;
+      sessionStorage.setItem('planted', '1');
       const id = Date.now();
-      const { pushState, replaceState } = History.prototype;
-      replaceState.call(history, { ...history.state, ktBack: { id, above: 0 } }, '');
-      pushState.call(history, { ...history.state, ktBack: { id, above: 1 } }, '');
-    });
-    await page.reload();
+      history.replaceState({ ktBack: { id, above: 0 } }, '');
+      history.pushState({ ktBack: { id, above: 1 } }, '');
+    }, path);
+    await page.goto(path, { waitUntil: 'commit' });
+    await expect(page.locator('main, h1').first()).toBeVisible();
+    expect(await page.evaluate(() => sessionStorage.getItem('planted'))).toBe('1');
     const above = () =>
       page.evaluate(
         () => (history.state as { ktBack?: { above: number } } | null)?.ktBack?.above ?? 0,
       );
     await expect.poll(above).toBe(0);
-    expect(page.url()).toBe(url);
+    expect(new URL(page.url()).pathname).toBe(path);
     await page.goBack();
     await expect(page).toHaveURL(/\/legal\/terms$/);
   });
