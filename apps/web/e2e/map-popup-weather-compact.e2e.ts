@@ -1083,7 +1083,8 @@ test.describe('컴팩트 팝업·날씨 — 뒤로 가기', () => {
         () => page.getByRole('link', { name: '여행 목록' }).first().click(),
         () => page.getByRole('tab', { name: /댓글/ }).click(),
         () => editor.getByRole('button', { name: '취소' }).click(),
-        () => backAfterClose(page, 1),
+        // 휴대전화에서는 다시 연 일정 패널도 뒤로 가기로 닫히는 창이다.
+        () => backAfterClose(page, name === '휴대전화' ? 2 : 1),
       ]) {
         await leave();
         await expect(ask).toBeVisible();
