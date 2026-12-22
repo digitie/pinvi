@@ -2525,7 +2525,6 @@ test.describe('장소 정보 패널 소개 갤러리·이용 안내 — 360px(AD
     const panel = page.getByTestId('place-info-panel');
     await expect(panel).toBeVisible();
 
-    await panel.getByTestId('place-info-about-toggle').click();
     const gallery = panel.getByTestId('place-info-introduction-gallery');
     await expect(gallery).toBeVisible();
     const figures = gallery.getByTestId('place-info-introduction-figure');
@@ -2555,7 +2554,6 @@ test.describe('장소 정보 패널 소개 갤러리·이용 안내 — 360px(AD
     );
     expect(overflow).toBeLessThanOrEqual(0);
 
-    await panel.getByTestId('place-info-guide-toggle').click();
     const badge = panel.getByTestId('place-info-visit-guide-accessibility-toggle');
     await expect(badge).toHaveAttribute('aria-expanded', 'false');
     await badge.click();

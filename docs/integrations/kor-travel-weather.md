@@ -1142,7 +1142,7 @@ Map client는 재시도 0회다(503 `WEATHER_STATE_NOT_LOADED`는 결정적). �
 | 날짜 옆 날씨 칩(얼굴)·날짜 날씨 요약의 보이는 줄(지난 날 제외) | **기본(그대로)** | trip view `weather_cards` |
 | 지도 팝업 한 줄 날씨·지도 weather 마커 | **기본(그대로)** | `GET /features/{id}/weather`·`/weather/markers-in-bounds` |
 | 배지를 눌러 여는 예보 팝업 | **weather 직접** | `GET /trips/{t}/pois/{p}/weather/detail` |
-| 장소 정보 패널 "날씨·예보" 항목(펼쳤을 때) | **weather 직접** | 같음 |
+| 장소 정보 패널 날씨 칸(접지 않음, 장소 카드가 온 뒤 화면에 들어왔을 때 한 번) | **weather 직접** — 그 전과 실패 때는 기본 카드 | 같음 |
 | 날짜 칩을 눌러 여는 그 날짜 예보 팝업 | **weather 직접** | 같음 + `?date=` |
 | 날짜 날씨의 "+N" 펼침(누른 뒤) | **weather 직접** | 같음 + `?date=` |
 | 지난 날의 아침/점심/저녁(시간대별) | **weather 직접 — 지난 날을 고르면 바로 읽는다** | 같음 + `?date=`(지난 날) |

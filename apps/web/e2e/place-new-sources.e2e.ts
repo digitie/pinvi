@@ -338,7 +338,6 @@ test.describe('2차 원천 표시 — 여행 장소 정보 패널(ADR-085)', () 
   }) => {
     const mocks = await mockRoutes(page, { introduction: { ...GALLERY_INTRO, images_omitted: 3 } });
     const panel = await openPlacePanel(page);
-    await panel.getByTestId('place-info-about-toggle').click();
     const about = panel.getByRole('region', { name: '소개' });
     const gallery = about.getByTestId('place-info-introduction-gallery');
     await expect(gallery).toHaveAccessibleName('사진 2장');
@@ -394,7 +393,6 @@ test.describe('2차 원천 표시 — 여행 장소 정보 패널(ADR-085)', () 
       },
     });
     const panel = await openPlacePanel(page);
-    await panel.getByTestId('place-info-about-toggle').click();
     const about = panel.getByRole('region', { name: '소개' });
     const figure = about.getByTestId('place-info-introduction-figure');
     await expect(figure).toHaveCount(1);
@@ -426,22 +424,20 @@ test.describe('2차 원천 표시 — 여행 장소 정보 패널(ADR-085)', () 
       },
     });
     const panel = await openPlacePanel(page);
-    await panel.getByTestId('place-info-about-toggle').click();
     const figure = panel.getByTestId('place-info-introduction-figure');
     await expectCredit(figure, 'place-info-introduction', null, TOUR_SITE);
   });
 
-  test('고캠핑 휴장 — 요약에 "현재 휴장" 배지와 기준일, 이용 안내 휴무 줄은 원문·출처는 한국관광공사 고캠핑', async ({
+  test('고캠핑 휴장 — 머리글에 "현재 휴장" 배지와 기준일, 이용 안내 휴무 줄은 원문·출처는 한국관광공사 고캠핑', async ({
     page,
   }) => {
     await mockRoutes(page, CAMPING_CARD);
     const panel = await openPlacePanel(page);
-    const badge = panel.getByTestId('place-info-summary').getByTestId('place-info-closed');
+    const badge = panel.getByTestId('place-info-closed');
     await expect(badge).toContainText('현재 휴장');
     await expect(badge.getByTestId('place-info-closed-as-of')).toHaveText('· 2026-11-21 기준');
     await expect(badge).toBeVisible();
 
-    await panel.getByTestId('place-info-guide-toggle').click();
     const section = panel.getByRole('region', { name: '이용 안내' });
     await expect(section.getByTestId('place-info-visit-guide-rest_days')).toContainText(
       '현재 휴장 · 휴장기간 2026-12-01 ~ 2027-02-28',
@@ -449,7 +445,6 @@ test.describe('2차 원천 표시 — 여행 장소 정보 패널(ADR-085)', () 
     await expect(section.getByTestId('place-info-visit-guide-attribution')).toHaveText(
       '출처: 한국관광공사 고캠핑 · 기준일 2026-11-20',
     );
-    await panel.getByTestId('place-info-about-toggle').click();
     await expect(panel.getByTestId('place-info-introduction-attribution')).toHaveText(
       '출처: 한국관광공사 고캠핑 · 기준일 2026-11-20',
     );
@@ -463,9 +458,8 @@ test.describe('2차 원천 표시 — 여행 장소 정보 패널(ADR-085)', () 
       visit_guide: guide({ provider: 'mof_beach', attribution: '해양수산부', beach: BEACH }),
     });
     const panel = await openPlacePanel(page);
-    // 소개문·사진이 없는 해수욕장은 소개 항목이 없고 이용 안내 항목만 있다.
-    await expect(panel.getByTestId('place-info-about-toggle')).toHaveCount(0);
-    await panel.getByTestId('place-info-guide-toggle').click();
+    // 소개문·사진이 없는 해수욕장은 소개가 없고 이용 안내만 있다.
+    await expect(panel.getByTestId('place-info-about')).toHaveCount(0);
     const section = panel.getByRole('region', { name: '이용 안내' });
     // 패널 제목(h2 장소 이름) 바로 아래 단계 — h4로 건너뛰지 않는다(리뷰 D1). 같은 이름의 영역도 따로 없다.
     await expect(section.getByRole('heading', { level: 3, name: '해수욕장 안내' })).toBeVisible();
@@ -512,7 +506,6 @@ test.describe('2차 원천 표시 — 여행 장소 정보 패널(ADR-085)', () 
       }),
     });
     const panel = await openPlacePanel(page);
-    await panel.getByTestId('place-info-guide-toggle').click();
     const beach = panel.getByTestId('place-info-visit-guide-beach');
     await expect(beach.getByTestId('place-info-visit-guide-beach-length')).toContainText('1,100m');
     await expect(beach.getByTestId('place-info-visit-guide-beach-width')).toHaveCount(0);
@@ -571,8 +564,8 @@ test.describe('2차 원천 표시 — 여행 장소 정보 패널(ADR-085)', () 
         const reopened = await openPlacePanel(page);
         await expect.poll(() => mocks.detailCardResponses).toBeGreaterThan(before);
         await expect(reopened.getByTestId('place-info-maps-toggle')).toBeVisible();
-        await expect(reopened.getByTestId('place-info-about-toggle')).toHaveCount(0);
-        await expect(reopened.getByTestId('place-info-guide-toggle')).toHaveCount(0);
+        await expect(reopened.getByTestId('place-info-about')).toHaveCount(0);
+        await expect(reopened.getByTestId('place-info-guide')).toHaveCount(0);
         await expect(reopened).not.toContainText('두루누비');
         await expect(reopened).not.toContainText('해수욕장 안내');
       });
@@ -612,11 +605,9 @@ test.describe('2차 원천 표시 — 모바일 웹 너비(ADR-085)', () => {
         });
         const panel = await openPlacePanel(page, { mobile: true });
         await expect(panel.getByTestId('place-info-closed')).toBeVisible();
-        await panel.getByTestId('place-info-about-toggle').click();
         await expect(panel.getByTestId('place-info-introduction-image-work')).toBeVisible();
         await expect(panel.getByTestId('place-info-introduction-image-source-site')).toBeVisible();
         expect(await noHorizontalOverflow(page)).toBeLessThanOrEqual(0);
-        await panel.getByTestId('place-info-guide-toggle').click();
         const site = panel.getByTestId('place-info-visit-guide-beach-related-site-link');
         // 이름이 없으면 호스트를 링크 글자로(호스트 표시는 따로 붙이지 않는다).
         await expect(site).toContainText('www.gn.go.kr');

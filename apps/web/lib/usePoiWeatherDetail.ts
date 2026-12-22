@@ -9,9 +9,9 @@ import type { FeatureWeatherCard } from '@pinvi/schemas';
 import { createContext, useContext, useEffect, useState } from 'react';
 
 /**
- * 사용자가 **연** 장소 날씨 상세(ADR-086) — `GET /trips/{trip}/pois/{poi}/weather/detail`.
+ * 사용자가 **보고 있는** 장소 날씨 상세(ADR-086) — `GET /trips/{trip}/pois/{poi}/weather/detail`.
  *
- * 예보 팝업·장소 정보 패널 "날씨·예보"·날짜 날씨의 "+N" 펼침과 지난 날 시간대별이 쓴다. 늘 보이는 기본 화면(배지·날짜
+ * 예보 팝업·장소 정보 패널의 날씨 칸(화면에 들어온 뒤)·날짜 날씨의 "+N" 펼침과 지난 날 시간대별이 쓴다. 늘 보이는 기본 화면(배지·날짜
  * 칩·지도 마커)은 이 훅을 쓰지 않는다 — 계속 기본 카드(`usePoiWeather`·trip view)를 읽는다.
  *
  * **기능 유무는 trip view의 `weather_detail_available`로 안다** — 그 값을 `WeatherDetailAvailableContext`로 내려 주는

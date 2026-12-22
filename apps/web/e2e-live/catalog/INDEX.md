@@ -201,7 +201,7 @@ Spec files: 72.
 | WX-001 | weather | 오늘~모레 여행 1일차 '날짜 날씨'에 현재·예보(초단기/단기) 그룹 표시 | P1 | desktop, mutating, weather | scripted | `specs/weather/weather-trip-days.live.spec.ts#WX-001` |
 | WX-002 | weather | 3~10일 뒤 여행 일자에 중기(mid) 예보 그룹 표시 | P1 | desktop, mutating, weather | scripted | `specs/weather/weather-trip-days.live.spec.ts#WX-002` |
 | WX-003 | weather | 10일 넘게 남은 일자는 '예보는 N일 앞(M월 D일)까지만 제공됩니다.'(no_data + forecast_until), unavailable 아님 | P1 | desktop, mutating, weather | scripted | `specs/weather/weather-trip-days.live.spec.ts#WX-003` |
-| WX-004 | weather | 지난 날짜 여행은 Map 세 구간 요약('시간대별')으로 표시 | P2 | desktop, mutating, weather | scripted | `specs/weather/weather-trip-days.live.spec.ts#WX-004` |
+| WX-004 | weather | 지난 날짜 여행은 Weather 세 구간 요약('시간대별')으로 표시 | P2 | desktop, mutating, weather | scripted | `specs/weather/weather-trip-days.live.spec.ts#WX-004` |
 | WX-005 | weather | 같은 일자 서울역+성산일출봉 — 장소별 카드가 서로 다르고(API) '날짜 날씨'는 첫 장소와 일치 | P2 | desktop, mutating, weather | scripted | `specs/weather/weather-trip-days.live.spec.ts#WX-005` |
 | WX-006 | weather | 바다 지역(제주 성산일출봉) 기온·습도·강수확률 값 범위 타당성 | P2 | desktop, mutating, weather | scripted | `specs/weather/weather-trip-days.live.spec.ts#WX-006` |
 | WX-007 | weather | 산악(설악산) 장소 날씨 — found/no_data 만 허용, 기온 범위 타당 | P2 | desktop, mutating, weather | scripted | `specs/weather/weather-trip-days.live.spec.ts#WX-007` |
@@ -220,8 +220,8 @@ Spec files: 72.
 | WX-020 | weather | 4일·4장소 여행 상세 로드(날씨 포함) < 6초 (soft) | P2 | desktop, perf, mutating, weather | scripted | `specs/weather/weather-resilience.live.spec.ts#WX-020` |
 | WX-021 | weather | 신선도(stale) — Map이 stale로 표시해도 PinVi는 렌더하고 unavailable이 아니다 | P2 | desktop, mutating, weather | scripted | `specs/weather/weather-resilience.live.spec.ts#WX-021` |
 | WX-022 | weather | 강등 관찰 — unavailable 이 있으면 문구만 바뀌고 페이지는 깨지지 않는다 | P2 | desktop, mutating, weather | scripted | `specs/weather/weather-resilience.live.spec.ts#WX-022` |
-| WX-023 | weather | Map 데이터셋 not_loaded 유도 시 trip 날씨는 unavailable 문구, 500 없음 | P3 | desktop, weather | blocked |  |
-| WX-024 | weather | Map freshness.stale=true 인 위치도 PinVi 카드가 그대로 렌더 | P3 | desktop, weather | blocked |  |
+| WX-023 | weather | Weather 데이터셋 not_loaded 유도 시 trip 날씨는 unavailable 문구, 500 없음 | P3 | desktop, weather | blocked |  |
+| WX-024 | weather | Weather freshness.stale=true 인 위치도 PinVi 카드가 그대로 렌더 | P3 | desktop, weather | blocked |  |
 | WX-025 | weather | 특보(advisory)가 있으면 날짜 날씨에 등급/이름이 보인다 (조건부) | P3 | desktop, mutating, weather | scripted | `specs/weather/weather-resilience.live.spec.ts#WX-025` |
 | WX-026 | weather | 일자 날짜 override 변경 후 날씨·일출이 새 날짜 기준으로 재계산 | P3 | desktop, mutating, weather | manual |  |
 | WX-027 | weather | 장소 전부 삭제 시 '날짜 날씨' 섹션이 사라지고 일출·일몰이 pending_coord 로 돌아간다 | P3 | desktop, mutating, weather | scripted | `specs/weather/weather-trip-days.live.spec.ts#WX-027` |
@@ -300,7 +300,7 @@ Spec files: 72.
 | POI-032 | poi | 기존 POI 마커 우클릭은 생성이 아니라 편집기를 연다 | P3 | desktop, mutating, poi | scripted | `specs/poi/poi-create.live.spec.ts#POI-032` |
 | POI-040 | poi | 장소 편집기 — 마커 색·아이콘·도착·출발·예산 항목 기본 접힘, 예산은 링크 아래 | P2 | desktop, mutating, poi | scripted | `specs/trip/trip-list-panel.live.spec.ts#POI-040` |
 | POI-041 | poi | 장소 파일 버튼은 '마커 편집' 옆, 업로드하면 개수 표시 | P2 | desktop, mutating, poi | scripted | `specs/trip/trip-list-panel.live.spec.ts#POI-041` |
-| POI-045 | poi | 장소 정보 패널 — 요약(제목·날씨 배지) + 접힌 항목(날씨·영업 정보·메모·링크·지도 앱), 지도 앱 링크 | P1 | desktop, mutating, poi, search | scripted | `specs/poi/poi-place-info.live.spec.ts#POI-045` |
+| POI-045 | poi | 장소 정보 패널 — 머리글(제목·날씨 버튼)·동작 줄(저장·길찾기), 영업 정보·지도 앱 펼침 | P1 | desktop, mutating, poi, search | scripted | `specs/poi/poi-place-info.live.spec.ts#POI-045` |
 | POI-046 | poi | 장소 정보 '다시 읽어오기' — 성공 시 덮어쓰기 안내, 60초 안 재요청은 429 안내 | P1 | desktop, mutating, poi, search | scripted | `specs/poi/poi-place-info.live.spec.ts#POI-046` |
 | POI-047 | poi | 장소 삭제 후 다시 추가하면 영업 정보를 새로 받는다(장소별 저장, 삭제 시 함께 삭제) | P2 | desktop, mutating, poi, search | scripted | `specs/poi/poi-place-info.live.spec.ts#POI-047` |
 | POI-048 | poi | 모바일 — 마커 탭 → 지도 아래쪽 장소 정보 패널, 지도 앱 링크(앱 딥링크는 웹 href로 표시) | P2 | mobile, mutating, poi, search | scripted | `specs/poi/poi-place-info.live.spec.ts#POI-048` |

@@ -190,12 +190,13 @@ true다. 계약 정본: transport main 158e9ad3 `docs/service-rail-station-detai
   - "주차 통계"(`ParkingPattern.tsx`, `weekday_hour_available=false`면 없음): 요일 버튼(기본 오늘, 한국 시각) + 24칸 회색 농도 띠(공항 전체
     최소~최대 안 상대값, 진할수록 붐빔, 오늘이면 지금 시각 칸 테두리, `aria-hidden`) + 접은 "시간대별 숫자 보기" 공통 `VirtualTable`. 값은
     주차장 관측 하나당 평균 여유 면(공항 합계 아님)이라 문구에 그렇게 적는다.
-- **지하철역**(`StationTimetables.tsx`): `timetable_supported` 노선만(최대 8) 노선마다 칸 하나("서울교통공사 1호선"), 행선지 묶음마다
-  "○○ 방면"(h4) · 다음 열차 3개(첫 칸 강조, "HH:MM 기준") · "첫차 · 막차" · 접은 "전체 시간표 n회"(펼친 뒤에만 공통 `VirtualTable` —
-  하루 수백 행; 시각 칸은 "출발"이고 도착 전용 묶음만 "도착", 서로 대신 채우지 않는다). `not_collected`·`unlinked`·`day_unresolved`·
-  심야·`no_data`는 상태 안내 한 줄. `next_departures_available=false`면 "전체 시간표를 참고", true인데 남은 열차가 없으면 "오늘 운행이
-  끝났습니다". "예정 시간표이며 실시간 도착 정보가 아닙니다."는 시간표를 보인 노선 칸 안에만 붙는다. 노선 칸 test id는
-  `…-station-line-<순번>`. 일반철도·KTX 노선은 그리지도 부르지도 않는다. 400·422는 칸 숨김(끝없는 "다시 시도"를 만들지 않는다).
+- **지하철역**(`StationTimetables.tsx`): `timetable_supported` 노선만(최대 8) 다루고, 둘 이상이면 노선 버튼으로 고른다. **고른 노선만**
+  읽는다. 방향마다 카드 하나 — "○○행"(h4) · 다음 열차 2편("HH:MM", "N분 뒤") · "첫차 · 막차". 전체 시간표는 동작 줄의 "전체 시간표"를
+  누른 뒤에만 방향마다 공통 `VirtualTable`로 그린다(시각 칸은 "출발", 도착 전용 묶음만 "도착", 서로 대신 채우지 않는다).
+  `not_collected`·`unlinked`·`day_unresolved`·심야·`no_data`는 상태 안내 한 줄. `next_departures_available=false`면 "전체 시간표를
+  확인해 주세요.", true인데 남은 열차가 없으면 "오늘 운행이 끝났어요.". "시간표 기준 예정 시각 · 실시간 아님"은 시간표를 보일 때만
+  붙는다. 404면 다른 노선은 고를 수 있게 두고 "이 노선은 시간표가 없어요."를 보이며, 하나뿐인 노선이면 칸을 숨긴다. 노선 고유 색은
+  자료에 없어 중립색 표시를 쓴다. 일반철도·KTX 노선은 그리지도 부르지도 않는다. 400·422는 칸 숨김(끝없는 "다시 시도"를 만들지 않는다).
 - 색은 토큰만, 컨트롤 44px(`min-h-11`), 390px에서 행은 `grid`·`truncate`로 감싼다. 계산은 `lib/airportInsights.ts`·`lib/stationTimetable.ts`.
 
 ## 5. 교통 레이어 전환

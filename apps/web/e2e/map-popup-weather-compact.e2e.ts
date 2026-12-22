@@ -379,7 +379,7 @@ test.describe('컴팩트 팝업·날씨 — 일정', () => {
     await expect(info).toBeFocused();
   });
 
-  test('컴팩트 팝업·날씨 — 장소 정보 항목 버튼은 아이콘만, 이름·툴팁·펼침 상태를 유지한다', async ({
+  test('컴팩트 팝업·날씨 — 장소 정보는 접지 않고 보이고, 길찾기만 눌러서 펼친다', async ({
     page,
   }) => {
     await mockRoutes(page);
@@ -390,33 +390,103 @@ test.describe('컴팩트 팝업·날씨 — 일정', () => {
       .click();
     const panel = page.getByTestId('place-info-panel');
     await expect(panel).toBeVisible();
-    const toggles = panel.getByTestId('place-info-sections').getByRole('button');
-    const names = ['날씨·예보', '영업 정보', '메모', '링크'];
-    for (const [index, name] of names.entries()) {
-      const toggle = toggles.nth(index);
-      await expect(toggle).toHaveAccessibleName(name);
-      await expect(toggle).toHaveAttribute('title', name);
-      await expect(toggle).toHaveText(''); // 글자 없이 아이콘만
-      const size = (await toggle.boundingBox())!;
+    await expect(panel.getByTestId('place-info-memo')).toBeVisible();
+    // 저장은 상태 표시라 누르는 버튼이 아니다.
+    await expect(panel.getByTestId('saved-mark')).toContainText('일정에 저장됨');
+    await expect(panel.getByRole('button', { name: /저장/ })).toHaveCount(0);
+    const maps = panel.getByTestId('place-info-maps-toggle');
+    for (const target of [maps, panel.getByTestId('weather-badge')]) {
+      const size = (await target.boundingBox())!;
       expect(size.width).toBeGreaterThanOrEqual(44);
       expect(size.height).toBeGreaterThanOrEqual(44);
     }
-    const memo = panel.getByTestId('place-info-memo-toggle');
-    const idleBg = await memo.evaluate((el) => getComputedStyle(el).backgroundColor);
-    await memo.click();
-    await expect(memo).toHaveAttribute('aria-expanded', 'true');
-    await expect(panel.getByTestId('place-info-memo')).toBeVisible();
-    // 펼친 항목은 색으로도 구분된다.
-    expect(await memo.evaluate((el) => getComputedStyle(el).backgroundColor)).not.toBe(idleBg);
+    await expect(maps).toHaveAttribute('aria-expanded', 'false');
+    await maps.click();
+    await expect(maps).toHaveAttribute('aria-expanded', 'true');
+    await expect(panel.getByTestId('place-info-maps')).toBeVisible();
     // 키보드 포커스 표시(focus-visible outline).
     await page.keyboard.press('Tab');
     await page.keyboard.press('Shift+Tab');
-    await expect(memo).toBeFocused();
-    expect(await memo.evaluate((el) => getComputedStyle(el).outlineStyle)).toBe('solid');
+    await expect(maps).toBeFocused();
+    expect(await maps.evaluate((el) => getComputedStyle(el).outlineStyle)).toBe('solid');
+  });
+
+  test('장소를 여닫고 날씨 버튼을 눌러도 상세 예보는 한 번만 읽고 특보는 남는다', async ({
+    page,
+  }) => {
+    await mockRoutes(page);
+    await json(page, /.*\/trips\/[0-9a-f-]{36}$/, () => ({
+      ...TRIP_VIEW,
+      weather_detail_available: true,
+    }));
+    const requests: string[] = [];
+    const alert = {
+      metric_key: 'ALERT',
+      forecast_style: 'alert',
+      provider: 'python-kma-api',
+      value_text: '건조주의보',
+    };
+    await json(page, /.*\/pois\/[0-9a-f-]{36}\/weather(\/detail)?$/, (url) => {
+      if (url.pathname.endsWith('/detail')) requests.push(url.pathname);
+      const card = featureWeather('feat-bella');
+      return { ...card, metrics: [...card.metrics, alert] };
+    });
+    await page.goto(`/trips/${tripId}`);
+    const row = page.getByRole('button', { name: /벨라스테이춘천/ }).first();
+    const panel = page.getByTestId('place-info-panel');
+    for (let round = 0; round < 2; round += 1) {
+      await row.click();
+      await expect(panel.getByTestId('place-info-alert')).toContainText('건조주의보');
+      await panel.getByTestId('weather-badge').click();
+      const weather = panel.getByRole('region', { name: '날씨·예보' });
+      await expect(weather).toBeFocused();
+      await expect(weather.getByTestId('weather-alerts')).toBeInViewport();
+      await expect.poll(() => requests.length).toBe(1);
+      await expect(page.getByTestId('weather-forecast-popup')).toHaveCount(0);
+      await panel.getByTestId('place-info-close').click();
+      await expect(panel).toHaveCount(0);
+    }
+    expect(requests).toHaveLength(1);
   });
 });
 
 test.describe('컴팩트 팝업·날씨 — 지도 팝업', () => {
+  test('컴팩트 팝업·날씨 — 브라우저가 화면을 강제로 어둡게 해도 마커 숫자와 이름이 읽힌다', async ({
+    page,
+  }) => {
+    canvasOnly();
+    const session = await page.context().newCDPSession(page);
+    await session.send('Emulation.setAutoDarkModeOverride', { enabled: true });
+    await mockRoutes(page);
+    await page.goto(`/trips/${tripId}`);
+    const marker = page.locator('.maplibregl-marker.trip-map-marker').first();
+    await expect(marker).toBeVisible();
+    // 계산된 색은 강제 전환 전 값이라 그린 화면의 점을 읽는다. 어두운 글자·흰 테두리가 함께 있어야 한다.
+    for (const part of [
+      marker.getByTestId('trip-stop-number'),
+      marker.getByText('벨라스테이춘천', { exact: true }),
+    ]) {
+      const png = (await part.screenshot()).toString('base64');
+      const [darkest, lightest] = await page.evaluate(async (source) => {
+        const image = new Image();
+        image.src = `data:image/png;base64,${source}`;
+        await image.decode();
+        const canvas = document.createElement('canvas');
+        canvas.width = image.width;
+        canvas.height = image.height;
+        const context = canvas.getContext('2d')!;
+        context.drawImage(image, 0, 0);
+        const { data } = context.getImageData(0, 0, canvas.width, canvas.height);
+        const light = Array.from({ length: data.length / 4 }, (_, i) =>
+          Math.round((data[i * 4]! + data[i * 4 + 1]! + data[i * 4 + 2]!) / 3),
+        );
+        return [Math.min(...light), Math.max(...light)];
+      }, png);
+      expect(darkest).toBeLessThan(80);
+      expect(lightest).toBeGreaterThan(220);
+    }
+  });
+
   test('컴팩트 팝업·날씨 — 탐색 지도 팝업은 작은 상세 미리보기, 상세보기는 전체 상세 시트를 연다', async ({
     page,
   }) => {
