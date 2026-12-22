@@ -82,8 +82,8 @@ python3 scripts/generate_m05_pair_contract.py --write
 > service 스냅샷의 `GET /v1/service/transport/rest-areas`·`/{feature_id}`만 쓴다). Map 사실(origin/main 확인): 고속도로 휴게소 분류는
 > `06040101`(`TRANSPORT_REST_AREA_HIGHWAY_EX`, 부모 `06040100` 고속도로 휴게소 · `06040000` 휴게소)이고 PG place와 Valkey 상태는 같은
 > 자연키(`name::::`)로 `make_feature_id`를 부르지만 **id는 같지 않다** — PG는 역지오코딩 `bjd_code`를 해시에 넣고(그리고 rev 309 이후
-> PinVi가 보는 id는 PG UUID), 상태는 `bjd_code=None`(`f_global_p_…`)로 고정한다(Map `weather-transport-valkey-state.md` "PinVi는 이
-> 표면의 id를 별도 네임스페이스로 다룬다"). Map 공개 상세에 휴게소용 `transport_ref`도 없다. 그래서 PinVi `GET
+> PinVi가 보는 id는 PG UUID), 상태는 `bjd_code=None`(`f_global_p_…`)로 고정한다. 그래서 PinVi는 두 id를
+> 다른 이름공간으로 다룬다(PinVi ADR-076 D7). Map 공개 상세에 휴게소용 `transport_ref`도 없다. 그래서 PinVi `GET
 > /transport/rest-areas/by-place`가 장소 이름·좌표로 근처(500 m) transport 휴게소를 찾아 이름이 같은 곳의 상세를 읽는다(두 값 모두
 > Map `krex.rest_area_display_name`·같은 export 좌표에서 나온다). Map #1604(ADR-136, open)는 서비스 `fuel_prices`를 목록으로 바꾼다 —
 > 그 해석은 #848(`RestAreaItem.fuel_prices` 정규화)이 소유하고 이 경로는 `/rest-areas/{id}`와 같은 응답을 낸다. 휴게소 이름이 정체라(ADR-136 — 같은 이름 둘이면 Map 적재 실패) 이름 매칭이 안정적이다.

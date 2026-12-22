@@ -338,8 +338,7 @@ live NEAR-002)는 그대로다 — 교통 레이어 체크박스·`rest_area` �
   계약을 좁히지 않는다. 칩 개수는 13개 그대로다(하나 빼고 하나 더함).
 - **ADR-086 분류**: 휴게소 상세 칸의 현재 유가·편의시설·먹거리 요약은 **"기본 화면 값"**이라 Map transport 상태 표면에서 읽는다
   (원천 직결 아님). 조인은 Map 키(`transport_ref.state_feature_id`)로만 한다 — 이름 + 위치 매칭 임시 예외는 T-REST-AREA-REF ②로 걷었다(`docs/decisions.md` ADR-086 결과 2026-12-02 분류).
-- **상세 시트 — 찾는 길**: 장소 id(Map PG UUID)와 transport 상태 id(`f_global_…`)는 **다른 이름공간**이다(ADR-076 D7, Map
-  `weather-transport-valkey-state.md`).
+- **상세 시트 — 찾는 길**: 장소 id(Map PG UUID)와 transport 상태 id(`f_global_…`)는 **다른 이름공간**이다(ADR-076 D7).
   - Map 공개 상세 `transport_ref.kind="rest_area"`(Map #1604 — `natural_key`·`state_feature_id`·`std_rest_code`)가 있으면 웹이
     `GET /transport/rest-areas/{state_feature_id}`를 바로 부른다. **키가 없으면 칸이 없다**(기본 카드). 2026-12-02~03에 두었던 임시
     폴백(`/transport/rest-areas/by-place` — 근처 500 m + NFKC 이름 일치, 로그 `transport.rest_area_name_fallback`,
