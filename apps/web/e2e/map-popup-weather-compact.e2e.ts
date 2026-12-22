@@ -483,7 +483,7 @@ test.describe('컴팩트 팝업·날씨 — 일정', () => {
       const panel = page.getByTestId('place-info-panel');
       await expect(panel.getByRole('button', { name: '날씨 닫기' })).toBeAttached();
       await panel.getByTestId('place-info-introduction-image').scrollIntoViewIfNeeded();
-      const outside = await panel.evaluate((el) => {
+      const outside = await page.getByTestId('place-info-scroll').evaluate((el) => {
         const overflowing: string[] = [];
         for (let node = el.parentElement; node; node = node.parentElement) {
           const hidden = node.scrollHeight - node.clientHeight;
@@ -535,6 +535,60 @@ test.describe('컴팩트 팝업·날씨 — 지도 팝업', () => {
       expect(darkest).toBeLessThan(80);
       expect(lightest).toBeGreaterThan(220);
     }
+  });
+
+  test('컴팩트 팝업·날씨 — 휴대전화에서 장소 상세를 열어도 그 위의 지도가 비지 않는다', async ({
+    page,
+  }) => {
+    canvasOnly();
+    await page.setViewportSize({ width: 390, height: 844 });
+    await mockRoutes(page);
+    // 지도와 흰 바탕을 가르도록 타일을 초록 한 색으로 준다.
+    await page.route(/api\.vworld\.kr\/req\/wmts/, (route) =>
+      route.fulfill({
+        contentType: 'image/png',
+        body: Buffer.from(
+          'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGOwWRAFAAJSATfQrk7zAAAAAElFTkSuQmCC',
+          'base64',
+        ),
+      }),
+    );
+    await page.goto(`/trips/${tripId}`);
+    await page
+      .getByRole('button', { name: /벨라스테이춘천/ })
+      .first()
+      .click();
+    const panel = page.getByTestId('place-info-panel');
+    await expect(panel.getByRole('button', { name: '날씨 닫기' })).toBeAttached();
+    const chips = (await page.getByTestId('map-filter-chips').boundingBox())!;
+    const top = Math.ceil(chips.y + chips.height);
+    const bottom = Math.floor((await panel.boundingBox())!.y);
+    expect(bottom - top).toBeGreaterThan(40);
+    // 잘라 찍으면 화면을 다시 그려 빈 곳이 사라지므로 화면 전체를 찍은 뒤 그 띠만 읽는다.
+    const mapShare = async () => {
+      const png = (await page.screenshot({ scale: 'css' })).toString('base64');
+      return page.evaluate(
+        async ([source, y, height]) => {
+          const image = new Image();
+          image.src = `data:image/png;base64,${source}`;
+          await image.decode();
+          const canvas = document.createElement('canvas');
+          canvas.width = image.width;
+          canvas.height = image.height;
+          const context = canvas.getContext('2d')!;
+          context.drawImage(image, 0, 0);
+          const { data } = context.getImageData(0, y, canvas.width, height);
+          let green = 0;
+          for (let i = 0; i < data.length; i += 4) {
+            if (data[i + 1]! - data[i]! > 60) green += 1;
+          }
+          return green / (data.length / 4);
+        },
+        [png, top, bottom - top] as const,
+      );
+    };
+    // 마커와 버튼이 조금 가린다.
+    await expect.poll(mapShare).toBeGreaterThan(0.6);
   });
 
   test('컴팩트 팝업·날씨 — 탐색 지도 팝업은 작은 상세 미리보기, 상세보기는 전체 상세 시트를 연다', async ({

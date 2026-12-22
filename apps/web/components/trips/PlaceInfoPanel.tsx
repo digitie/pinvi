@@ -573,69 +573,78 @@ export function PlaceInfoPanel({
     />
   );
   return (
+    // 배경은 바깥, 스크롤은 안쪽이 맡는다. 한 요소가 둘 다 하면 그래픽 가속이 없는 Chromium이 뒤의 지도를
+    // 실제보다 넓게 가려졌다고 보고 그리지 않는다(패널 위로 흰 빈 곳).
     <aside
-      className={`relative space-y-3 rounded-md border border-hairline bg-canvas p-4 shadow-overlay ${className}`}
+      className={`flex flex-col overflow-clip rounded-md border border-hairline bg-canvas shadow-overlay ${className}`}
       aria-label={`${name} 장소 정보`}
       data-testid="place-info-panel"
     >
-      <PanelHeader
-        name={name}
-        subtitle={[category, visit && `${visit.day}일차 ${visit.stop}번째`]
-          .filter(Boolean)
-          .join(' · ')}
-        card={card}
-        weather={weather}
-        alerts={alerts}
-        notice={featureResolutionNotice(poi.feature_resolution_state)}
-        onWeather={() => revealSection(weatherRef)}
-        weatherButtonRef={weatherButtonRef}
-        onClose={onClose}
-      />
-      {station ? (
-        <StationTimetables
-          key={station.initialLineKey}
-          {...station}
-          testId="place-info-station"
-          actions={actions}
+      <div
+        className="relative min-h-0 flex-1 space-y-3 overflow-y-auto p-4"
+        data-testid="place-info-scroll"
+      >
+        <PanelHeader
+          name={name}
+          subtitle={[category, visit && `${visit.day}일차 ${visit.stop}번째`]
+            .filter(Boolean)
+            .join(' · ')}
+          card={card}
+          weather={weather}
+          alerts={alerts}
+          notice={featureResolutionNotice(poi.feature_resolution_state)}
+          onWeather={() => revealSection(weatherRef)}
+          weatherButtonRef={weatherButtonRef}
+          onClose={onClose}
         />
-      ) : (
-        actions(null)
-      )}
-      {insight && (
-        <section aria-label={insight.title} data-testid="place-info-transport">
-          {insight.content}
-        </section>
-      )}
-      {card && <RecommendationEvidence card={card} />}
-      <div className={`space-y-2 ${SECTION_CLASS}`}>
-        <PlaceFacts
-          note={poi.user_note?.trim()}
-          address={card?.address_line}
-          phone={station ? details?.phone : null}
-        />
-        <HoursDisclosure headline={hours?.headline ? <HoursHeadline hours={hours} /> : todayHours}>
-          <HoursContent
-            hours={hours}
-            tripId={tripId}
-            poiId={poi.poi_id}
-            state={state}
-            refreshState={refreshState}
-            onRefresh={refresh}
+        {station ? (
+          <StationTimetables
+            key={station.initialLineKey}
+            {...station}
+            testId="place-info-station"
+            actions={actions}
           />
-        </HoursDisclosure>
-        <PlaceLinks
-          urls={[...new Set([poi.user_url, details?.website])].filter((url) => url != null)}
+        ) : (
+          actions(null)
+        )}
+        {insight && (
+          <section aria-label={insight.title} data-testid="place-info-transport">
+            {insight.content}
+          </section>
+        )}
+        {card && <RecommendationEvidence card={card} />}
+        <div className={`space-y-2 ${SECTION_CLASS}`}>
+          <PlaceFacts
+            note={poi.user_note?.trim()}
+            address={card?.address_line}
+            phone={station ? details?.phone : null}
+          />
+          <HoursDisclosure
+            headline={hours?.headline ? <HoursHeadline hours={hours} /> : todayHours}
+          >
+            <HoursContent
+              hours={hours}
+              tripId={tripId}
+              poiId={poi.poi_id}
+              state={state}
+              refreshState={refreshState}
+              onRefresh={refresh}
+            />
+          </HoursDisclosure>
+          <PlaceLinks
+            urls={[...new Set([poi.user_url, details?.website])].filter((url) => url != null)}
+          />
+          {card?.kind === 'place' && <PlaceSources card={card} category={category} />}
+        </div>
+        <IntroductionSections card={card} details={details} />
+        <WeatherSection
+          target={{ tripId, poiId: poi.poi_id }}
+          weather={weather}
+          ready={!loading}
+          sectionRef={weatherRef}
+          onClose={() => leaveSection(weatherRef, weatherButtonRef)}
         />
-        {card?.kind === 'place' && <PlaceSources card={card} category={category} />}
       </div>
-      <IntroductionSections card={card} details={details} />
-      <WeatherSection
-        target={{ tripId, poiId: poi.poi_id }}
-        weather={weather}
-        ready={!loading}
-        sectionRef={weatherRef}
-        onClose={() => leaveSection(weatherRef, weatherButtonRef)}
-      />
     </aside>
   );
 }

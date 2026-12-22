@@ -1953,7 +1953,7 @@ function TripMapPlaceInfo({ viewModel }: { viewModel: TripDetailView2Model }) {
         }
         visit={selectedPoint && { day: selectedPoint.dayIndex, stop: selectedPoint.stopNumber }}
         onClose={() => handleSelectPoi(null)}
-        className={`min-h-0 overflow-y-auto ${mobileWebLayout ? '' : 'flex-1'}`}
+        className={mobileWebLayout ? 'min-h-0' : 'min-h-0 flex-1'}
       />
     </div>
   );

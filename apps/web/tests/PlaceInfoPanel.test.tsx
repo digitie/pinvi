@@ -561,7 +561,7 @@ describe('PlaceInfoPanel', () => {
   it('날씨 닫기는 상세를 닫지 않고 맨 위로 돌아가며 초점을 날씨 버튼에 돌려준다', async () => {
     api.placeDetails.mockResolvedValue(details());
     renderPanel();
-    const scroller = screen.getByTestId('place-info-panel');
+    const scroller = screen.getByTestId('place-info-scroll');
     scroller.style.overflowY = 'auto';
     const scrollTo = vi.fn();
     scroller.scrollTo = scrollTo;
