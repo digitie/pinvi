@@ -227,6 +227,14 @@ test.describe('주유소 장소 상세 시트 — 검색으로 연 주유소의 
     await expect(sheet.getByTestId(SECTION)).toHaveCount(0);
   });
 
+  test('주유소 장소 상세 시트 — 유가 자료에 오래 없는 주유소는 운영 여부 확인 필요를 보인다', async ({
+    page,
+  }) => {
+    await mockRoutes(page, { ...ON, operation_unconfirmed: true });
+    const sheet = await openFuelSheetFromSearch(page);
+    await expect(sheet.getByText('운영 여부 확인 필요')).toBeVisible();
+  });
+
   test('주유소 장소 상세 시트 — 상태 없음(404)은 칸 없이 기본 카드', async ({ page }) => {
     const calls = await mockRoutes(page, ON, 404);
     const sheet = await openFuelSheetFromSearch(page);

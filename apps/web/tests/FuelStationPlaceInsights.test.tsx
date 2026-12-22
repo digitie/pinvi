@@ -123,6 +123,21 @@ describe('주유소 장소 상세 칸 — 부를지(서버 플래그)', () => {
   });
 });
 
+describe('유가 자료에 오래 없는 주유소', () => {
+  it.each([
+    [true, 1],
+    [false, 0],
+    [undefined, 0],
+  ])('operation_unconfirmed=%s이면 표시가 %i개다', (operation_unconfirmed, count) => {
+    render(
+      <FeatureDetailCardBody
+        card={card({ operation_unconfirmed, fuel_station_insights_available: false })}
+      />,
+    );
+    expect(screen.queryAllByText('운영 여부 확인 필요')).toHaveLength(count);
+  });
+});
+
 describe('주유소 장소 상세 칸 — 교통 레이어 시트와 같은 유가 본문', () => {
   it('상태 id(PG UUID 아님)로 /fuel-stations/{id}를 한 번 부르고 상표·유종별 가격을 보인다', async () => {
     detail.mockResolvedValue(body());

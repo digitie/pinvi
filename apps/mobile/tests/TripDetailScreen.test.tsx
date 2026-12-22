@@ -80,6 +80,8 @@ const server = vi.hoisted(() => ({
   nightHours: false,
   snapshotMinute: undefined as number | undefined,
   closedFeature: null as string | null,
+  // 유가 자료에 오래 없는 주유소 — 같은 방식.
+  unconfirmedFeature: null as string | null,
   // 저장된 영업 정보 — 경포대만 전화가 있다.
   placeDetails: (path: string): unknown => ({
     opening_hours: ['매일 09:00~18:00'],
@@ -308,6 +310,9 @@ function detailCard(path: string) {
     ...(server.closedFeature && path.includes(server.closedFeature)
       ? { operating_status: 'temporarily_closed', operating_status_as_of: '2026-11-21' }
       : {}),
+    operation_unconfirmed: Boolean(
+      server.unconfirmedFeature && path.includes(server.unconfirmedFeature),
+    ),
   };
 }
 
@@ -373,6 +378,7 @@ beforeEach(() => {
   server.nightHours = false;
   server.snapshotMinute = undefined;
   server.closedFeature = null;
+  server.unconfirmedFeature = null;
   auth.userId = 'user-owner';
   poiWeatherStore.reset();
 });
@@ -575,6 +581,21 @@ describe('모바일 여행 상세 지도', () => {
     const other = await screen.findByTestId('place-sheet');
     await within(other).findByTestId('place-sheet-about-toggle');
     expect(within(other).queryByTestId('place-sheet-closed')).toBeNull();
+  });
+
+  it('유가 자료에 오래 없는 주유소는 시트 요약에 "운영 여부 확인 필요"를 보인다', async () => {
+    server.unconfirmedFeature = 'feature-poi-b';
+    renderScreen();
+    fireEvent.click(await screen.findByRole('button', { name: 'marker 안목해변' }));
+    const sheet = await screen.findByTestId('place-sheet');
+    const badge = await within(sheet).findByTestId('place-sheet-unconfirmed');
+    expect(badge.textContent).toBe('운영 여부 확인 필요');
+    fireEvent.click(within(sheet).getByRole('button', { name: '닫기' }));
+    await waitFor(() => expect(screen.queryByTestId('place-sheet')).toBeNull());
+    fireEvent.click(screen.getByRole('button', { name: 'marker 경포대' }));
+    const other = await screen.findByTestId('place-sheet');
+    await within(other).findByTestId('place-sheet-about-toggle');
+    expect(within(other).queryByTestId('place-sheet-unconfirmed')).toBeNull();
   });
 
   it('장소 시트에 전날 영업과 주간 휴무, 예외일과 출처를 구분한다', async () => {

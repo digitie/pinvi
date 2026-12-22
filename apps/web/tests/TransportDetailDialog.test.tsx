@@ -137,6 +137,17 @@ describe('TransportDetailDialog', () => {
     expect(detail).toHaveBeenCalledWith('fuel_station', 'f_fuel', expect.anything());
   });
 
+  it('유가 자료에 오래 없는 주유소는 운영 여부 확인 필요를 보인다', async () => {
+    detail.mockResolvedValue({ ...FUEL, operation_unconfirmed: true });
+    render(
+      <TransportDetailDialog
+        target={{ layer: 'fuel_station', featureId: 'f_fuel', title: '주유소' }}
+        onClose={vi.fn()}
+      />,
+    );
+    expect(await screen.findByText('운영 여부 확인 필요')).toBeInTheDocument();
+  });
+
   it('짝지은 휴게소의 먹거리를 주유소 상세에 보인다', async () => {
     detail.mockResolvedValue({
       ...FUEL,

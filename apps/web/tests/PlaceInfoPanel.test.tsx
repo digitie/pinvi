@@ -220,6 +220,15 @@ describe('PlaceInfoPanel', () => {
     expect(badge).toHaveTextContent('2026-11-21 기준');
   });
 
+  it('유가 자료에 오래 없는 주유소는 운영 여부 확인 필요를 보인다', async () => {
+    api.placeDetails.mockResolvedValue(details());
+    features.detailCard.mockResolvedValue({ ...placeCard(null), operation_unconfirmed: true });
+    renderPanel();
+    expect(await screen.findByTestId('place-info-unconfirmed')).toHaveTextContent(
+      '운영 여부 확인 필요',
+    );
+  });
+
   it('관광사진만 있는 장소는 소개 항목에 사진마다 촬영자 출처를 붙인다(ADR-085)', async () => {
     api.placeDetails.mockResolvedValue(details());
     features.detailCard.mockResolvedValue(

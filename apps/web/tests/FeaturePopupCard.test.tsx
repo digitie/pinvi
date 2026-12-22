@@ -459,6 +459,20 @@ describe('FeaturePopupCard — 지도 팝업 상세 미리보기', () => {
     }
   });
 
+  it('유가 자료에 오래 없는 주유소는 팝업에서도 운영 여부 확인 필요를 보인다', () => {
+    const popup = (card: FeatureDetailCard) => (
+      <FeaturePopupCard name="주유소" card={card} onClose={vi.fn()} testId="feature-map" now={NOW} />
+    );
+    const { rerender } = render(
+      popup({ ...CARD, operation_unconfirmed: true } as FeatureDetailCard),
+    );
+    expect(screen.getByTestId('feature-popup-unconfirmed')).toHaveTextContent(
+      '운영 여부 확인 필요',
+    );
+    rerender(popup(CARD));
+    expect(screen.queryByTestId('feature-popup-unconfirmed')).toBeNull();
+  });
+
   it('행사는 영업시간 대신 기간을 보인다', () => {
     const event = {
       ...CARD,

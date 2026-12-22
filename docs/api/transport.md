@@ -44,6 +44,7 @@
 ```
 
 - **5xx를 내지 않는다.** 레이어별 `status`: `ok` / `unavailable`(+`reason`) / `disabled`.
+- 90일 넘게 유가 자료에 나오지 않은 주유소는 싣지 않는다(아래 "오래 관측되지 않은 주유소").
 - 휴게소 `fuel_prices`는 **목록**이다(주유소 한 곳 = 한 행, 양방향 휴게소는 방향마다 한 행 — Map ADR-136). 없으면 빈 목록.
   Map 전환기(Map #1604 전)의 단일 객체·null도 서버가 목록으로 편다(웹 zod도 같은 관용). 서버는 정규화만 하고, 방향 이름은
   `packages/domain` `restAreaFuelStationLabel`이 만든다 — 이름의 마지막 괄호("서울만남(부산)주유소" → "부산 방향", "마장복합(상)주유소"
@@ -81,12 +82,14 @@
   거리다.
 - 묶음 조회가 405이면 같은 Transport의 단일 중심 조회를 쓴다 — 2 km 안의 기준 장소를 한 조회로 묶어(반경 +2 km) 중심마다
   근처 검색(`lon`·`lat`·`radius_m`)을 동시 6개로 보내고 같은 방식으로 합친다. 결과 집합은 같다.
+- 90일 넘게 유가 자료에 나오지 않은 주유소는 싣지 않는다.
 - 5xx를 내지 않는다(`markers-in-bounds`와 같은 레이어별 강등, 레이어 기한 5초). Transport 조회가 실패하면(405 제외) 그 레이어는 `unavailable`.
 - `truncated`: Transport 조회가 상한에 닿았거나 합친 결과가 `limit`을 넘었다.
 
 ## 상세 — `GET /transport/{fuel-stations|rest-areas|highway-incidents|airports}/{feature_id}`
 
-`feature_id`는 `^[A-Za-z0-9_-]{1,128}$`(아니면 422). 응답 `{item, freshness, fuel_price_freshness?, food?}`.
+`feature_id`는 `^[A-Za-z0-9_-]{1,128}$`(아니면 422). 응답 `{item, freshness, fuel_price_freshness?, food?, operation_unconfirmed}`.
+`operation_unconfirmed`는 주유소가 90일 넘게 유가 자료에 나오지 않았을 때만 `true`다. 상세는 막지 않는다.
 
 `food`(휴게소·고속도로 주유소, Map ADR-127): 한국도로공사 0502 휴게소 메뉴 요약 — `rest_area_name`·`std_rest_code`·
 `menu_count`·`price_min`/`price_median`/`price_max`·`featured[]`(대표 → 프리미엄 → 추천, `{name, price, tags[], season}`)·
@@ -219,6 +222,19 @@ PinVi 서버가 transport service export를 직접 부른다. 연결 세부는
 웹은 위 두 경로를 부르지 않고 예전 시트를 그린다.
 
 자연키가 없을 때에도 상태 ID 기반 `/transport/fuel-stations/{feature_id}/price-history`는 같은 Transport에서 조회한다.
+
+## 오래 관측되지 않은 주유소
+
+Transport `GET /v1/service/transport/fuel-stations/unobserved`가 90일 넘게 관측되지 않은 주유소를 준다. 판정은 Transport가 하고 PinVi는
+숨김과 표시만 한다. 서버가 6시간마다 읽어 메모리에 둔다. 사용자 요청은 이 조회를 기다리지 않는다.
+
+- 지도 레이어, 여행 장소 주변, `/features/nearby`, 통합 검색의 장소 결과와 MCP `search_features`에서 뺀다.
+- 여행에 저장한 장소, 통합 검색의 내 장소, 주유소 상세, 장소 상세 카드는 그대로 두고 `operation_unconfirmed: true`를 싣는다. 화면은 "운영 여부 확인 필요"를 보인다.
+- `evaluation.status`가 `unknown`이면 바로 아무것도 숨기지 않는다. `undetermined`에 든 주유소도 숨기지 않는다.
+- 404, 503, 시간 초과, 형식 오류는 판정 불가다. 직전 목록을 마지막 성공에서 24시간까지만 쓴다. 그 뒤에는 모두 보인다.
+- Map 장소에는 유가 자료의 키가 없다. 이름이 목록에 있는 주유소만 Map 상세의 `transport_ref.natural_key`로 확인하고, 확인하지 못하면 숨기지 않는다.
+
+설계는 [`docs/execplan/fuel-station-unobserved.md`](../execplan/fuel-station-unobserved.md)에 있다.
 
 ## 주유소 장소 상세 — `GET /transport/fuel-stations/{state_feature_id}` (2026-12-05)
 

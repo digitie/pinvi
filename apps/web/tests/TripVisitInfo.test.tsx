@@ -67,6 +67,14 @@ describe('여행 일정 방문 정보', () => {
     expect(screen.getByTestId('trip-visit-hours')).toHaveTextContent('현재 휴장 · 2026-12-10 기준');
     expect(screen.getByRole('link')).toHaveAttribute('href', 'https://example.org/booking');
   });
+  it('유가 자료에 오래 없는 주유소는 운영 여부 확인 필요를 보인다', () => {
+    load.mockReturnValue({ card: { ...base, operation_unconfirmed: true } });
+    const { rerender } = render(<TripVisitInfo poi={poi} date="2026-12-21" />);
+    expect(screen.getByText('운영 여부 확인 필요')).toBeInTheDocument();
+    load.mockReturnValue({ card: base });
+    rerender(<TripVisitInfo poi={poi} date="2026-12-21" />);
+    expect(screen.queryByText('운영 여부 확인 필요')).toBeNull();
+  });
   it('일반 시간표가 없으면 확인된 이용 안내 원문만 쓴다', () => {
     load.mockReturnValue({
       card: {

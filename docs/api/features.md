@@ -77,6 +77,8 @@ T-REST-AREA-REF ②로 걷었다). [`docs/api/transport.md`](transport.md) "휴�
 카드로 연 주유소에도 유가가 보인다. 키가 없으면(Map #1639 배포 전) 칸 없이 기본 카드다. [`docs/api/transport.md`](transport.md)
 "주유소 장소 상세".
 
+카드의 `operation_unconfirmed`는 90일 넘게 유가 자료에 나오지 않은 주유소에서만 `true`다. 화면은 "운영 여부 확인 필요"를 보인다.
+
 ## 2. Endpoint
 
 ### 2.1 `GET /features/in-bounds`
@@ -159,7 +161,7 @@ kor-travel-map 호출: `GET /v1/features/in-bounds` (평면 `lon`/`lat`, `cluste
 `exclude`로 Map 술어 안에서 뺀다 — 그래서 묶음(`clusters[]`) 개수와 `items`가 같은 술어에서 나온다(예전에는 PinVi가 응답에서
 걸러 묶음에만 주유소가 남았다). 주유소는 transport 레이어("주유소" 토글)만 그린다. 예외 규칙이 없어 `category_groups=06020000`도
 빈 결과다. PinVi는 응답을 거르지 않으므로 여유분을 더 청하지 않고, `truncated`는 Map 값 그대로다. 통합 검색(`GET /search`)과
-여행 장소(POI)는 사용자가 고른 것이라 거르지 않는다(nearby의 주유소 거르기는 후속 PR-4b까지 남는다).
+여행 장소(POI)는 사용자가 고른 것이라 이 규칙으로 거르지 않는다(nearby의 주유소 거르기는 후속 PR-4b까지 남는다).
 
 **필터 확인(fail closed)**: Map 응답 `meta.feature_match`(적용한 선택자 echo)가 보낸 선택자와 집합으로 다르거나 없으면 결과를
 쓰지 않고 **503 `FEATURE_FILTER_UNVERIFIED`**를 낸다 — Map 장애(`FEATURE_SERVICE_UNAVAILABLE`)와 구분된다. 옛 Map이 모르는

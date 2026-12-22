@@ -204,5 +204,6 @@ true다. 계약 정본: transport main 158e9ad3 `docs/service-rail-station-detai
 - 기존 배포 이름 `PINVI_KOR_TRAVEL_MAP_TRANSPORT_ENABLED`(기본 꺼짐)와 `PINVI_KOR_TRAVEL_MAP_TRANSPORT_MAX_CONCURRENCY`(기본 16)를 유지한다. 둘 다 Transport 상태 요청에만 적용한다. 기존 export와 인증을 공유하되 회로와 동시 상한은 분리한다. 프록시 환경 변수나 리다이렉트를 따라가지 않는다.
 - Transport gateway에서 Pinvi 서버에 상태 12경로와 기존 export를 허용한 뒤 상태 6종, 목록·단건·근처 묶음·가격 이력, 옛 휴게소 별칭과 저장 여행을 대조한다. 브라우저와 모바일은 서버 인증 정보를 받지 않는다.
 - 서버 설정이 빠지거나 상태가 미적재면 가용하지 않은 레이어로 표시한다. 404 중 `NOT_FOUND`만 실제 항목 없음이다. 405에 한해 같은 서버의 중심별 근처 조회를 허용한다.
+- 오래 관측되지 않은 주유소 목록(`/fuel-stations/unobserved`, Transport #465)은 `services/fuel_unobserved.py`가 6시간마다 읽는다. 실패하면 10분 뒤 다시 읽고, 마지막 성공에서 24시간이 지나면 버린다. gateway 허용 목록에 이 경로가 있어야 한다. 규칙은 [`docs/api/transport.md`](../api/transport.md) "오래 관측되지 않은 주유소".
 - 검증 후에만 기존 Map 경로와 수집을 종료한다. 실패하면 종료를 보류하고 이전 호환 버전 조합을 유지한다. Pinvi에는 Map 재시도 분기가 없다.
 - `apps/api/tests/contract/transport-state-v1.json`은 Transport #453의 `docs/openapi.json`에서 `/v1/service/transport/` 아래 경로와 참조하는 스키마를 추출한 소비자 시험 기준이다. 문서용 설명·예시·헤더는 제외하고 인증은 MockTransport에서 검증한다. 제공자 변경 시 실제 명세로 재대조한다.
