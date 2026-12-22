@@ -21,7 +21,6 @@ from app.core.config import settings
 from app.main import app
 from app.services.fuel_unobserved import UnobservedFuelStations, get_unobserved_fuel_stations
 from tests import transport_state_fixtures as fx
-from tests.unit.test_fuel_unobserved import body
 
 pytestmark = pytest.mark.asyncio
 
@@ -68,8 +67,8 @@ class _Geo:
 def _transport(request: httpx.Request) -> httpx.Response:
     path = request.url.path
     if path.endswith("/unobserved"):
-        gone = {key: STATION[key] for key in ("feature_id", "natural_key", "name")}
-        return httpx.Response(200, json=body([gone]))
+        gone = {**fx.UNOBSERVED_STATION, **{k: STATION[k] for k in ("feature_id", "natural_key", "name")}}
+        return httpx.Response(200, json=fx.unobserved_body([gone]))
     if path.endswith("/fuel-stations"):
         return httpx.Response(200, json=fx.list_body("fuel-stations"))
     return httpx.Response(200, json=fx.detail_body("fuel-stations"))

@@ -453,6 +453,30 @@
         }
       }
     },
+    "/v1/service/transport/fuel-stations/unobserved": {
+      "get": {
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnobservedFuelStationsResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/service/transport/fuel-stations/{feature_id}": {
       "get": {
         "parameters": [
@@ -3267,6 +3291,169 @@
         },
         "required": [
           "status"
+        ],
+        "type": "object"
+      },
+      "UnobservedFuelStationsResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/UnobservedFuelStationsData"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      },
+      "UnobservedFuelStationsData": {
+        "additionalProperties": false,
+        "properties": {
+          "evaluation": {
+            "$ref": "#/components/schemas/UnobservedFuelEvaluation"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/UnobservedFuelStation"
+            },
+            "type": "array"
+          },
+          "undetermined": {
+            "items": {
+              "$ref": "#/components/schemas/UndeterminedFuelStation"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "evaluation",
+          "items",
+          "undetermined"
+        ],
+        "type": "object"
+      },
+      "UndeterminedFuelStation": {
+        "additionalProperties": false,
+        "properties": {
+          "feature_id": {
+            "type": "string"
+          },
+          "last_seen_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "natural_key": {
+            "type": "string"
+          },
+          "reason": {
+            "enum": [
+              "region_not_collected",
+              "mass_disappearance"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "feature_id",
+          "natural_key",
+          "name",
+          "last_seen_at",
+          "reason"
+        ],
+        "type": "object"
+      },
+      "UnobservedFuelEvaluation": {
+        "additionalProperties": false,
+        "properties": {
+          "evaluated_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "item_count": {
+            "minimum": 0.0,
+            "type": "integer"
+          },
+          "last_full_collection_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "enum": [
+                  "no_collection",
+                  "collection_stale",
+                  "insufficient_history"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "status": {
+            "enum": [
+              "ok",
+              "unknown"
+            ],
+            "type": "string"
+          },
+          "threshold_days": {
+            "type": "integer"
+          },
+          "undetermined_count": {
+            "minimum": 0.0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "status",
+          "reason",
+          "threshold_days",
+          "last_full_collection_at",
+          "evaluated_at",
+          "item_count",
+          "undetermined_count"
+        ],
+        "type": "object"
+      },
+      "UnobservedFuelStation": {
+        "additionalProperties": false,
+        "properties": {
+          "feature_id": {
+            "type": "string"
+          },
+          "last_seen_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "natural_key": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "feature_id",
+          "natural_key",
+          "name",
+          "last_seen_at"
         ],
         "type": "object"
       }

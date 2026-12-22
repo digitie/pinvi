@@ -23,41 +23,6 @@ from app.services.fuel_unobserved import (
 )
 from tests import transport_state_fixtures as fx
 
-GONE = {
-    "feature_id": "f_global_p_gone",
-    "natural_key": "A0009999",
-    "name": "문닫은 주유소",
-    "last_seen_at": "2026-09-01T00:00:00Z",
-}
-
-
-def body(
-    items: list[dict[str, Any]] | None = None,
-    *,
-    status: str = "ok",
-    undetermined: list[dict[str, Any]] | None = None,
-    item_count: int | None = None,
-) -> dict[str, Any]:
-    items = [GONE] if items is None else items
-    undetermined = undetermined or []
-    return {
-        "data": {
-            "evaluation": {
-                "status": status,
-                "reason": None if status == "ok" else "collection_stale",
-                "threshold_days": 90,
-                "last_full_collection_at": "2026-12-22T18:00:00Z",
-                "evaluated_at": "2026-12-23T00:00:00Z",
-                "item_count": len(items) if item_count is None else item_count,
-                "undetermined_count": len(undetermined),
-            },
-            "items": items,
-            "undetermined": undetermined,
-        },
-        "meta": {"duration_ms": 1, "request_id": "r"},
-    }
-
-
 class _Clock:
     now = 1000.0
 
@@ -70,7 +35,7 @@ class _Upstream:
 
     def __init__(self) -> None:
         self.answer: Callable[[httpx.Request], httpx.Response] = lambda _r: httpx.Response(
-            200, json=body()
+            200, json=fx.unobserved_body()
         )
         self.paths: list[str] = []
 
@@ -94,9 +59,9 @@ def _hides(holder: UnobservedFuelStations, key: str = "A0009999") -> bool:
 
 async def test_hides_items_by_either_key_but_not_undetermined() -> None:
     upstream, holder = _Upstream(), UnobservedFuelStations()
-    undecided = {**GONE, "feature_id": "f_global_p_maybe", "natural_key": "A0008888"}
+    undecided = {**fx.UNOBSERVED_STATION, "feature_id": "f_global_p_maybe", "natural_key": "A0008888"}
     upstream.answer = lambda _r: httpx.Response(
-        200, json=body(undetermined=[{**undecided, "reason": "mass_disappearance"}])
+        200, json=fx.unobserved_body(undetermined=[{**undecided, "reason": "mass_disappearance"}])
     )
     assert not _hides(holder)
     assert await holder.refresh(upstream.client) is True
@@ -114,7 +79,7 @@ async def test_hides_items_by_either_key_but_not_undetermined() -> None:
         lambda _r: httpx.Response(404, json={"detail": "Not Found"}),
         lambda _r: httpx.Response(503, json=fx.problem_body(503, "TRANSIENT_DB")),
         _timeout,
-        lambda _r: httpx.Response(200, json=body(item_count=2)),
+        lambda _r: httpx.Response(200, json=fx.unobserved_body(item_count=2)),
         lambda _r: httpx.Response(200, json={"data": {"items": []}, "meta": {}}),
         lambda _r: httpx.Response(200, text="<html>"),
     ],
@@ -133,7 +98,7 @@ async def test_failure_keeps_the_last_list_for_24_hours_only(
     clock.now += 1
     assert not _hides(holder)
     # 다시 읽으면 바로 돌아온다.
-    upstream.answer = lambda _r: httpx.Response(200, json=body())
+    upstream.answer = lambda _r: httpx.Response(200, json=fx.unobserved_body())
     await holder.refresh(upstream.client)
     assert _hides(holder)
 
@@ -149,7 +114,7 @@ async def test_failure_before_the_first_success_hides_nothing() -> None:
 async def test_a_new_empty_answer_unhides_at_once(status: str) -> None:
     upstream, holder = _Upstream(), UnobservedFuelStations()
     await holder.refresh(upstream.client)
-    upstream.answer = lambda _r: httpx.Response(200, json=body([], status=status))
+    upstream.answer = lambda _r: httpx.Response(200, json=fx.unobserved_body([], status=status))
     assert await holder.refresh(upstream.client) is True
     assert not holder.current()
 
@@ -167,7 +132,7 @@ async def test_reads_every_six_hours_and_retries_failures_sooner(
         elif len(waits) == 2:
             # 예상 밖 오류에도 갱신이 멈추지 않는다.
             monkeypatch.setattr(fuel_unobserved, "parse_unobserved", lambda _d: 1 / 0)
-            upstream.answer = lambda _r: httpx.Response(200, json=body())
+            upstream.answer = lambda _r: httpx.Response(200, json=fx.unobserved_body())
         elif len(waits) == 3:
             raise asyncio.CancelledError
 
@@ -183,11 +148,11 @@ async def test_reads_every_six_hours_and_retries_failures_sooner(
 async def test_map_layers_drop_unobserved_stations() -> None:
     upstream = _Upstream()
     station = fx.item("fuel-stations")
-    gone = {**station, **{k: GONE[k] for k in ("feature_id", "natural_key", "name")}}
+    gone = {**station, **{k: fx.UNOBSERVED_STATION[k] for k in ("feature_id", "natural_key", "name")}}
 
     def answer(request: httpx.Request) -> httpx.Response:
         if request.url.path.endswith("/unobserved"):
-            return httpx.Response(200, json=body())
+            return httpx.Response(200, json=fx.unobserved_body())
         page = fx.list_body("fuel-stations")
         page["data"]["items"] = [gone, station]
         return httpx.Response(200, json=page)
