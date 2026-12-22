@@ -1,6 +1,7 @@
 'use client';
 
 import { useBackDismiss } from '@kor-travel/ui/back-dismiss';
+import { leaveUnsaved } from '@/components/ui/useDiscardGuard';
 import { MapSearchBox } from '@/components/map/MapSearchBox';
 import { ConflictDialog, type ConflictField } from '@/components/trips/ConflictDialog';
 import { PlaceInfoPanel } from '@/components/trips/PlaceInfoPanel';
@@ -854,7 +855,14 @@ function useTripDetailModel({ tripId }: TripDetailProps) {
     });
   };
 
-  const handleSelectPoi = (poiId: string | null, preview = false) => {
+  /** 장소 편집기를 닫아야 하는 동작. 쓰던 내용이 있으면 버릴지 먼저 묻는다. */
+  const leaveEditor = (proceed: () => void) =>
+    leaveUnsaved(() => {
+      setEditingPoiId(null);
+      proceed();
+    });
+
+  const selectPoi = (poiId: string | null, preview = false) => {
     setPreviewPoiId(preview ? poiId : null);
     if (poiId == null) {
       setSelectedPoiId(null);
@@ -880,7 +888,24 @@ function useTripDetailModel({ tripId }: TripDetailProps) {
     }
   };
 
-  const handleSelectDay = (dayIndex: number) => {
+  /** 모바일 일정 패널 뒤로 숨거나 다른 일자로 옮기면 열린 편집기가 사라진다. */
+  const handleSelectPoi = (poiId: string | null, preview = false) => {
+    const hidesEditor =
+      poiId != null &&
+      editingPoiId != null &&
+      (mobileWebLayout || poiDay.get(poiId) !== selectedDayIndex);
+    if (hidesEditor) leaveEditor(() => selectPoi(poiId, preview));
+    else selectPoi(poiId, preview);
+  };
+
+  /** 모바일 일정 패널을 연다. 상세가 패널을 덮지 않게 여행 장소를 놓는다. 지도 장소와 교통은 지도가 닫는다. */
+  const openMobilePanel = () => {
+    selectPoi(null);
+    setMobilePanelByUser(true);
+    setMobilePanelOpen(true);
+  };
+
+  const showDay = (dayIndex: number) => {
     setActivePanel('plan');
     setSelectedDayIndex(dayIndex);
     setVisibleDayIndexes((current) => {
@@ -891,14 +916,20 @@ function useTripDetailModel({ tripId }: TripDetailProps) {
     });
   };
 
-  const focusDays = (dayIndex: number | null) => {
-    handleSelectPoi(null);
+  /** 편집기가 화면에서 사라지는 동작이면 편집기부터 닫는다. */
+  const leaveDay = (staying: boolean, proceed: () => void) => {
+    if (staying || editingPoiId == null) proceed();
+    else leaveEditor(proceed);
+  };
+
+  const showDays = (dayIndex: number | null) => {
+    selectPoi(null);
     if (mobileWebLayout) setMobilePanelExpanded(false);
     if (dayIndex != null) setSelectedDayIndex(dayIndex);
     setVisibleDayIndexes(new Set(dayIndex == null ? [] : [dayIndex]));
   };
 
-  const toggleDayVisibility = (dayIndex: number) => {
+  const switchDayVisibility = (dayIndex: number) => {
     const allVisible = visibleDayIndexes.size === 0;
     const currentVisible = allVisible
       ? dayIndexes
@@ -909,7 +940,7 @@ function useTripDetailModel({ tripId }: TripDetailProps) {
     const next = new Set(currentVisible);
     if (isVisible) {
       next.delete(dayIndex);
-      if (selectedPoiId && poiDay.get(selectedPoiId) === dayIndex) handleSelectPoi(null);
+      if (selectedPoiId && poiDay.get(selectedPoiId) === dayIndex) selectPoi(null);
       if (selectedDayIndex === dayIndex) setSelectedDayIndex(next.values().next().value ?? null);
     } else {
       next.add(dayIndex);
@@ -919,8 +950,12 @@ function useTripDetailModel({ tripId }: TripDetailProps) {
 
   // 지도 마커 우클릭 → 해당 POI 선택 + 편집기 열기.
   const handleMarkerContextMenu = (poiId: string) => {
-    handleSelectPoi(poiId);
-    setEditingPoiId(poiId);
+    leaveDay(editingPoiId === poiId, () => {
+      selectPoi(poiId);
+      if (mobileWebLayout) openMobilePanel();
+      else setDesktopPanelCollapsed(false);
+      setEditingPoiId(poiId);
+    });
   };
 
   const runMutation = useCallback(
@@ -1028,7 +1063,7 @@ function useTripDetailModel({ tripId }: TripDetailProps) {
     if (selectedDay != null) return true;
     setActivePanel('plan');
     setMutationError('일자를 먼저 선택해주세요.');
-    if (mobileWebLayout) setMobilePanelOpen(true);
+    if (mobileWebLayout) openMobilePanel();
     return false;
   };
 
@@ -1097,7 +1132,7 @@ function useTripDetailModel({ tripId }: TripDetailProps) {
     if (selectedDay == null) {
       setActivePanel('plan');
       setMutationError('일자를 먼저 선택해주세요.');
-      if (mobileWebLayout) setMobilePanelOpen(true);
+      if (mobileWebLayout) openMobilePanel();
       return;
     }
     if (!isKoreaCoord(coord)) {
@@ -1174,7 +1209,7 @@ function useTripDetailModel({ tripId }: TripDetailProps) {
     return runMutation(
       async () => {
         await poiApi(apiClient).update(tripId, poi.poi_id, poi.version, patch);
-        if (patch.day_index != null) handleSelectDay(patch.day_index);
+        if (patch.day_index != null) showDay(patch.day_index);
       },
       { onConflict: (latest) => openPoiConflict(poi.poi_id, patch, latest) },
     )
@@ -1452,7 +1487,7 @@ function useTripDetailModel({ tripId }: TripDetailProps) {
           return;
         }
         await poiApi(apiClient).update(tripId, current.poiId, current.version, patch);
-        if (patch.day_index != null) handleSelectDay(patch.day_index);
+        if (patch.day_index != null) showDay(patch.day_index);
         clearConflict();
         setEditingPoiId(null);
         await reload();
@@ -1513,7 +1548,7 @@ function useTripDetailModel({ tripId }: TripDetailProps) {
           role="tab"
           aria-selected={active}
           aria-controls={`trip-panel-${tab.id}`}
-          onClick={() => setActivePanel(tab.id)}
+          onClick={() => leaveDay(tab.id === activePanel, () => setActivePanel(tab.id))}
           className={
             'inline-flex min-h-11 shrink-0 items-center gap-1 border-b-2 px-1.5 text-base ' +
             (active
@@ -1562,7 +1597,7 @@ function useTripDetailModel({ tripId }: TripDetailProps) {
     detailPanelClassName,
     editingPoiId,
     getSearchBias,
-    handleAddDay,
+    handleAddDay: () => leaveDay(false, handleAddDay),
     handleAddFeature,
     handleAddPlace,
     handleApplyConflict,
@@ -1575,7 +1610,8 @@ function useTripDetailModel({ tripId }: TripDetailProps) {
     handleKeepEditingConflict,
     handleMarkerContextMenu,
     handleMovePoi,
-    handleSelectDay,
+    handleSelectDay: (dayIndex: number) =>
+      leaveDay(dayIndex === selectedDayIndex, () => showDay(dayIndex)),
     handleSelectPoi,
     handleUpdateDay,
     handleUseServerConflict,
@@ -1608,24 +1644,27 @@ function useTripDetailModel({ tripId }: TripDetailProps) {
     selectedPoi,
     selectedPoiId,
     setDayDeleteConfirm,
-    setDesktopPanelCollapsed,
-    setEditingPoiId,
+    setDesktopPanelCollapsed: (collapsed: boolean) =>
+      leaveDay(!collapsed, () => setDesktopPanelCollapsed(collapsed)),
+    toggleEditor: (poiId: string | null) => leaveEditor(() => setEditingPoiId(poiId)),
     setManualPoiCoord,
     setManualPoiError,
     toggleMobilePanel: () => {
-      if (previewPoiId != null) handleSelectPoi(null);
-      setMobilePanelByUser(!mobilePanelOpen);
-      setMobilePanelOpen(!mobilePanelOpen);
+      if (!mobilePanelOpen) openMobilePanel();
+      else leaveEditor(() => setMobilePanelOpen(false));
     },
-    closeMobilePanel: () => {
-      setMobilePanelOpen(false);
-      setMobilePanelExpanded(false);
-    },
+    closeMobilePanel: () =>
+      leaveEditor(() => {
+        setMobilePanelOpen(false);
+        setMobilePanelExpanded(false);
+      }),
     setPanelScrollElement,
     setPanelScrollFocused,
     showRealtimeBackoffNotice,
-    focusDays,
-    toggleDayVisibility,
+    focusDays: (dayIndex: number | null) =>
+      leaveDay(dayIndex == null || dayIndex === selectedDayIndex, () => showDays(dayIndex)),
+    toggleDayVisibility: (dayIndex: number) =>
+      leaveDay(dayIndex !== selectedDayIndex, () => switchDayVisibility(dayIndex)),
     totalPoiCount,
     trip,
     tripEditError,
@@ -2579,7 +2618,7 @@ function TripPlanPanel({ viewModel }: { viewModel: TripDetailView2Model }) {
     savingPoiId,
     selectedDayIndex,
     selectedPoiId,
-    setEditingPoiId,
+    toggleEditor,
     focusDays,
     toggleDayVisibility,
     tripId,
@@ -2814,7 +2853,7 @@ function TripPlanPanel({ viewModel }: { viewModel: TripDetailView2Model }) {
                         onDelete={handleDelete}
                         savingPoiId={savingPoiId}
                         editingPoiId={editingPoiId}
-                        onEditToggle={setEditingPoiId}
+                        onEditToggle={toggleEditor}
                       />
                     </div>
                   ) : (
