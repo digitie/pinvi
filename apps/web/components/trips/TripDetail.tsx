@@ -1896,12 +1896,12 @@ function TripMapStats({
         className="pointer-events-none absolute bottom-16 left-3 z-10 flex flex-wrap gap-2"
       >
         {/* 모바일은 칩 하나로 줄인다 — 지도 아래쪽을 덜 가린다(소유자 2026-11-16 지도 비율). */}
-        <span className="rounded-sm bg-canvas/95 px-2 py-1 text-xs font-semibold text-ink shadow-card">
+        <span className="rounded-sm bg-canvas px-2 py-1 text-xs font-semibold text-ink shadow-card">
           장소 {placeCount}곳 · {dayCount}일 표시
         </span>
       </div>
     );
-  const chip = 'rounded-sm bg-canvas/95 px-3 py-2 text-xs font-semibold text-ink shadow-card';
+  const chip = 'rounded-sm bg-canvas px-3 py-2 text-xs font-semibold text-ink shadow-card';
   return (
     // 왼쪽 패널들에 가려지지 않은 지도 영역. 지도 맞춤도 이 상자의 왼쪽 끝을 읽는다(`fitLeftInset`).
     <div
