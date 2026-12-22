@@ -7,9 +7,10 @@
 from __future__ import annotations
 
 import importlib.util
-import itertools
+import json
 import os
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -22,7 +23,12 @@ assert _SPEC is not None and _SPEC.loader is not None
 ci_scope = importlib.util.module_from_spec(_SPEC)
 _SPEC.loader.exec_module(ci_scope)
 
-_CALLED = ("web", "mobile")
+# 바꾼 파일에 따라 도는 것과 모든 PR에서 도는 것.
+_SCOPED = ("api", "web", "mobile", "etl", "prometheus-rules")
+_ALWAYS = ("common-adoption", "doc-fragments")
+_CALLED = (*_SCOPED, *_ALWAYS)
+# PR에서 스스로 돌지만 gate가 보지 않는 것. 실패해도 병합을 막지 않으므로 늘리지 않는다.
+_ADVISORY = {"common-frontend-policy", "codex-pr-review"}
 
 
 def _load(name: str) -> dict:  # type: ignore[type-arg]
@@ -34,15 +40,35 @@ def _load(name: str) -> dict:  # type: ignore[type-arg]
     return document
 
 
-@pytest.mark.parametrize("name", _CALLED)
+@pytest.mark.parametrize("name", _SCOPED)
 def test_push_paths_are_the_only_list_and_are_read_exactly(name: str) -> None:
     on = _load(name)["on"]
-    assert set(on) == {"workflow_call", "push"}, "PR 조건은 push paths가 겸한다"
+    assert "workflow_call" in on
+    assert "pull_request" not in on, "PR 조건은 push paths가 겸한다"
     text = (_WORKFLOWS / f"{name}.yml").read_text(encoding="utf-8")
     assert ci_scope.push_paths(text) == on["push"]["paths"]
     # 판정과 배선을 바꾸면 불리는 쪽도 돌아야 한다.
     for path in ("scripts/ci_scope.py", ".github/workflows/aggregate-ci.yml"):
-        assert path in on["push"]["paths"]
+        assert any(ci_scope.matches(pattern, path) for pattern in on["push"]["paths"])
+
+
+def test_no_other_workflow_runs_on_pull_requests() -> None:
+    """gate 밖에서 도는 PR 검사는 실패해도 병합된다."""
+
+    found = {p.stem for p in _WORKFLOWS.glob("*.yml") if "pull_request" in _load(p.stem)["on"]}
+    assert found == {"aggregate-ci", *_ADVISORY}
+
+
+@pytest.mark.parametrize("name", _CALLED)
+def test_called_jobs_are_not_skipped_on_pull_requests(name: str) -> None:
+    """부른 workflow 안에서 건너뛴 job은 gate에 보이지 않는다. PR에서 안 도는 것은 이름을 적는다."""
+
+    skipped = {"contract-staleness"} if name == "api" else set()
+    for job_id, job in _load(name)["jobs"].items():
+        if job_id in skipped:
+            continue
+        assert job.get("if") in (None, "github.event_name != 'schedule'"), job_id
+        assert "continue-on-error" not in job, job_id
 
 
 @pytest.mark.parametrize(
@@ -69,26 +95,39 @@ def test_unknown_pattern_shapes_fail_instead_of_skipping(pattern: str) -> None:
 @pytest.mark.parametrize(
     ("files", "expected"),
     [
-        (["docs/a.md"], ["web=false", "mobile=false"]),
-        (["docs/a.md", "apps/web/src/a.ts"], ["web=true", "mobile=false"]),
-        (["packages/schemas/src/a.ts"], ["web=true", "mobile=true"]),
+        (["docs/a.md"], set()),
+        (["docs/a.md", "apps/web/src/a.ts"], {"web"}),
+        (["packages/schemas/src/a.ts"], {"web", "mobile"}),
         # 종전에는 mobile.yml만 돌고 집계 job은 기다리지 않던 경로다.
-        (["scripts/mobile-eas-pre-install.sh"], ["web=false", "mobile=true"]),
+        (["scripts/mobile-eas-pre-install.sh"], {"mobile"}),
+        (["apps/api/app/main.py"], {"api"}),
+        # ETL 시험이 운영 콘솔 조회와 등록부를 읽는다.
+        (["apps/api/app/services/ops_dagster.py"], {"api", "etl"}),
+        (["apps/api/app/services/ops_registry.py"], {"api", "etl"}),
+        (["scripts/m05_hotswap_topology.sql"], {"api"}),
+        (["infra/prometheus/alerts.yml"], {"api", "prometheus-rules"}),
+        (["tests/prometheus/alerts_test.yml"], {"prometheus-rules"}),
+        # 이 시험들이 workflow를 읽으므로 workflow만 바꿔도 API 시험이 돈다.
+        ([".github/workflows/doc-fragments.yml"], {"api"}),
+        ([".github/workflows/aggregate-ci.yml"], set(_SCOPED)),
+        (["scripts/ci_scope.py"], set(_SCOPED)),
         # 바뀐 파일을 알 수 없으면 건너뛰지 않는다.
-        ([], ["web=true", "mobile=true"]),
-        (None, ["web=true", "mobile=true"]),
+        ([], set(_SCOPED)),
+        (None, set(_SCOPED)),
     ],
 )
 def test_scope_output(
     files: list[str] | None,
-    expected: list[str],
+    expected: set[str],
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setattr(ci_scope, "changed_files", lambda: files)
     monkeypatch.setenv("GITHUB_OUTPUT", str(tmp_path / "out"))
-    assert ci_scope.main(list(_CALLED)) == 0
-    assert (tmp_path / "out").read_text(encoding="utf-8").splitlines() == expected
+    assert ci_scope.main(list(_SCOPED)) == 0
+    assert (tmp_path / "out").read_text(encoding="utf-8").splitlines() == [
+        f"{name}={'true' if name in expected else 'false'}" for name in _SCOPED
+    ]
 
 
 def test_changed_files_reads_the_merge_commit(
@@ -125,37 +164,65 @@ def test_gate_calls_and_needs_every_workflow() -> None:
     document = _load("aggregate-ci")
     # ready로 바꿀 때 전체가 다시 돌지 않도록 기본 이벤트만 받는다. draft도 판정한다.
     assert document["on"] == {"pull_request": None}
+    assert document["permissions"] == {"contents": "read"}
     jobs = document["jobs"]
-    for name in _CALLED:
+    assert set(jobs) == {"changes", *_CALLED, "aggregate"}
+    for name in _SCOPED:
         assert jobs[name] == {
             "needs": "changes",
             "if": f"needs.changes.outputs.{name} == 'true'",
             "uses": f"./.github/workflows/{name}.yml",
         }
-        assert jobs["changes"]["outputs"][name] == f"${{{{ steps.scope.outputs.{name} }}}}"
-    assert jobs["changes"]["steps"][-1]["run"] == f"python3 scripts/ci_scope.py {' '.join(_CALLED)}"
+    for name in _ALWAYS:
+        assert jobs[name] == {"uses": f"./.github/workflows/{name}.yml"}
+        on = _load(name)["on"]
+        assert "workflow_call" in on
+        assert "pull_request" not in on
+    assert jobs["changes"]["outputs"] == {
+        name: f"${{{{ steps.scope.outputs.{name} }}}}" for name in _SCOPED
+    }
+    assert jobs["changes"]["steps"][-1]["run"] == f"python3 scripts/ci_scope.py {' '.join(_SCOPED)}"
     gate = jobs["aggregate"]
     assert gate["name"] == "Aggregate CI gate"
     assert gate["needs"] == ["changes", *_CALLED]
     assert gate["if"] == "always()"
 
 
-_RESULTS = ("success", "failure", "cancelled", "skipped")
+def _gate(needs: dict[str, dict[str, object]]) -> bool:
+    (step,) = _load("aggregate-ci")["jobs"]["aggregate"]["steps"]
+    assert step["env"] == {"NEEDS": "${{ toJSON(needs) }}"}
+    assert step["shell"] == "python"
+    result = subprocess.run(  # noqa: S603
+        [sys.executable, "-c", step["run"]],
+        env={**os.environ, "NEEDS": json.dumps(needs), "PYTHONIOENCODING": "utf-8"},
+        capture_output=True,
+    )
+    assert b"Traceback" not in result.stderr, result.stderr
+    return result.returncode == 0
 
 
-@pytest.mark.parametrize("changes", _RESULTS)
-def test_gate_passes_only_success_or_a_justified_skip(changes: str) -> None:
-    step = _load("aggregate-ci")["jobs"]["aggregate"]["steps"][0]
-    assert set(step["env"]) == {"CHANGES", "WEB", "MOBILE"}
-    states = [f"{needed}/{result}" for needed in ("true", "false", "") for result in _RESULTS]
-    good = {"true/success", "false/skipped"}
-    for web, mobile in itertools.product(states, repeat=2):
-        if web not in good and mobile not in good and web != mobile:
-            continue  # 둘 다 나쁜 조합은 대표만 본다.
-        result = subprocess.run(  # noqa: S603
-            ["bash", "-e", "-c", step["run"]],  # noqa: S607
-            env={**os.environ, "CHANGES": changes, "WEB": web, "MOBILE": mobile},
-            capture_output=True,
-        )
-        expected = changes == "success" and web in good and mobile in good
-        assert (result.returncode == 0) is expected, (changes, web, mobile)
+def _needs(scope: str = "true") -> dict[str, dict[str, object]]:
+    needs: dict[str, dict[str, object]] = {
+        name: {"result": "success", "outputs": {}} for name in _CALLED
+    }
+    needs["changes"] = {"result": "success", "outputs": dict.fromkeys(_SCOPED, scope)}
+    return needs
+
+
+@pytest.mark.parametrize("name", ["changes", *_CALLED])
+@pytest.mark.parametrize("result", ["success", "failure", "cancelled", "skipped"])
+@pytest.mark.parametrize("scope", ["true", "false", ""])
+def test_gate_passes_only_success_or_a_justified_skip(name: str, result: str, scope: str) -> None:
+    needs = _needs(scope)
+    needs[name]["result"] = result
+    justified = result == "skipped" and scope == "false" and name in _SCOPED
+    assert _gate(needs) is (result == "success" or justified)
+
+
+def test_gate_passes_a_docs_only_pull_request_and_blocks_when_changes_dies() -> None:
+    needs = _needs("false")
+    for name in _SCOPED:
+        needs[name]["result"] = "skipped"
+    assert _gate(needs)
+    needs["changes"] = {"result": "failure", "outputs": {}}
+    assert not _gate(needs)

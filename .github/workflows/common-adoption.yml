@@ -1,7 +1,8 @@
 name: Common adoption
 
 on:
-  pull_request:
+  # 모든 PR에서 aggregate-ci.yml이 부른다.
+  workflow_call:
   push:
     branches: [main]
 

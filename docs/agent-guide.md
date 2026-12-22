@@ -313,9 +313,8 @@ GitHub repository ruleset `main-pr-only`:
 - Block deletions
 - Bypass 없음
 
-required status check는 T-065 이후 `Aggregate CI gate` 하나만 묶는다. `api` /
-`web` / `etl` workflow는 path-filtered 상태를 유지하고, aggregate gate가 변경 파일에
-따라 필요한 check(`lint-typecheck-test`, `lint-typecheck-build`, `sanity`)만 기다린다.
+required status check는 `Aggregate CI gate` 하나다. `aggregate-ci.yml`이 바꾼 파일에 필요한 workflow를
+부르고 결과를 모은다([workflow 안내](../.github/workflows/README.md#branch-protection)).
 
 ### 8.7 핸드오프
 

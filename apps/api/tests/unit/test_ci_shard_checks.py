@@ -1,12 +1,7 @@
-"""CI matrix shard와 Aggregate gate가 기다리는 check 이름이 갈라지지 않는지 본다.
+"""CI matrix shard가 시험을 빠뜨리지 않는지 본다.
 
-`Aggregate CI gate`가 유일한 required check다. gate는 shard check를 **이름 문자열**로 기다리므로
-
-- workflow에만 shard가 있으면: 그 shard가 red여도 gate가 기다리지 않아 머지된다.
-- gate에만 이름이 있으면: 오지 않을 check를 40분 폴링한 뒤 timeout으로 죽는다.
-- `--splits N`과 matrix group 수가 다르면: 일부 group의 시험이 아무 shard에서도 돌지 않는다.
-
-GitHub Actions matrix job의 check 이름은 `<job id> (<matrix 값>)`이다.
+`--splits N`과 matrix group 수가 다르면 일부 group의 시험이 아무 shard에서도 돌지 않는다.
+`Aggregate CI gate`는 `api.yml` 전체의 결과를 받으므로 shard 이름을 따로 적지 않는다.
 """
 
 from __future__ import annotations
@@ -28,12 +23,7 @@ def _jobs(name: str) -> dict[str, dict]:  # type: ignore[type-arg]
     return jobs
 
 
-def _gate_checks(prefix: str) -> set[str]:
-    source = (_WORKFLOWS / "aggregate-ci.yml").read_text(encoding="utf-8")
-    return set(re.findall(rf'requiredChecks\.push\("({re.escape(prefix)} \([^"]+\))"\)', source))
-
-
-def test_integration_shards_match_splits_and_gate() -> None:
+def test_integration_shards_match_splits() -> None:
     job = _jobs("api.yml")["integration-test"]
     groups = job["strategy"]["matrix"]["group"]
     run = next(step["run"] for step in job["steps"] if "--splits" in str(step.get("run", "")))
@@ -43,7 +33,6 @@ def test_integration_shards_match_splits_and_gate() -> None:
     assert groups == list(range(1, splits + 1)), (
         f"matrix group {groups}와 --splits {splits}가 다르다 — 빠진 group의 시험이 돌지 않는다"
     )
-    assert _gate_checks("integration-test") == {f"integration-test ({g})" for g in groups}
 
 
 def test_integration_split_uses_committed_durations() -> None:

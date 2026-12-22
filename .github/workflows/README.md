@@ -6,11 +6,11 @@
 
 | Workflow                                       | 트리거                                                | 목적                                                                                         | Sprint |
 | ---------------------------------------------- | ----------------------------------------------------- | -------------------------------------------------------------------------------------------- | ------ |
-| [api.yml](./api.yml)                           | `apps/api/**` PR / push                               | ruff + ruff format check + mypy --strict + pytest (unit) + alembic upgrade (PostGIS service) | 4+     |
+| [api.yml](./api.yml)                           | aggregate-ci가 호출 / `apps/api/**` 등 push·매일·수동 | ruff + ruff format check + mypy --strict + pytest (unit) + alembic upgrade (PostGIS service) | 4+     |
 | [web.yml](./web.yml)                           | aggregate-ci가 호출 / `apps/web/**`·`packages/**` push | lint (next + ESLint) + tsc --noEmit + next build + Playwright E2E                            | 4+     |
-| [etl.yml](./etl.yml)                           | `apps/etl/**` PR / push                               | ruff check + Dagster definitions load test (placeholder, Sprint 5 본격)                      | 5+     |
-| [aggregate-ci.yml](./aggregate-ci.yml)         | 모든 PR                                               | 변경 파일에 따라 web·mobile을 부르고 나머지 path-filtered check를 기다리는 required gate      | 4+     |
-| [doc-fragments.yml](./doc-fragments.yml)       | 모든 PR                                               | journal·CHANGELOG 조각 규칙·형식 — common `fragments-check.yml` 재사용 (`docs/tasks-rule.md` §11) | -      |
+| [etl.yml](./etl.yml)                           | aggregate-ci가 호출 / `apps/etl/**` push | ruff check + Dagster definitions load test (placeholder, Sprint 5 본격)                      | 5+     |
+| [aggregate-ci.yml](./aggregate-ci.yml)         | 모든 PR | PR 검사를 직접 부르고 결과를 모으는 required gate | 4+     |
+| [doc-fragments.yml](./doc-fragments.yml)       | aggregate-ci가 호출 | journal·CHANGELOG 조각 규칙·형식 — common `fragments-check.yml` 재사용 (`docs/tasks-rule.md` §11) | -      |
 | [docker-images.yml](./docker-images.yml)       | tag `v*` push / 수동 실행                             | API/Web `linux/amd64,linux/arm64` image를 GHCR에 push (T-108)                                | 6+     |
 | [codex-pr-review.yml](./codex-pr-review.yml)   | PR opened / ready_for_review / reopened / synchronize | 외부 API key 없이 MCP 기반 review 필요 알림 + head SHA 마커 댓글                             | 4+     |
 | [codex-pr-monitor.yml](./codex-pr-monitor.yml) | 5분 cron / 수동 실행                                  | 머지되지 않은 PR 중 최신 head SHA에 review reminder 마커가 없으면 MCP 기반 알림 댓글         | 4+     |
@@ -50,18 +50,17 @@ main에 다음 정책을 박는다 (GitHub Settings → Rulesets 또는 Branches
 - **Block deletions** — ON
 - **Do not allow bypassing the above settings** — ON (가능하면 admin 포함)
 
-T-065 이후 required status check는 **`Aggregate CI gate` 하나만** 활성화한다. 현재
-`api` / `web` / `etl`은 path-filtered workflow라서 docs-only PR에서는 check 자체가
-생성되지 않는다. 각 path workflow를 직접 required로 묶으면 PR이 `Expected` 상태에
-갇힐 수 있으므로, 항상 실행되는 aggregate gate가 변경 파일에 따라 필요한 check만
-기다린다.
+required status check는 **`Aggregate CI gate` 하나만** 둔다. `aggregate-ci.yml`이 PR의 검사를 직접 부르고
+(`workflow_call`) 결과를 `needs`로 받는다. 건너뛴 required check는 GitHub이 통과로 보므로 gate는 항상 돈다.
 
-- 모든 PR: `doc-fragments` (path filter 없음 — journal·CHANGELOG 조각 규칙)
-- API 변경: `lint-typecheck-test`
-- Web·모바일 변경: `web.yml`·`mobile.yml`의 모든 job. `aggregate-ci.yml`이 직접 부르므로 이름으로 기다리지
-  않는다. 돌릴지는 `scripts/ci_scope.py`가 각 workflow의 `on.push.paths`로 정한다.
-- ETL 변경: `sanity`
-- docs-only / 설정-only 변경: `Aggregate CI gate` 자체만 통과
+- 모든 PR: `common-adoption.yml`, `doc-fragments.yml`
+- 바꾼 파일에 따라: `api.yml`, `web.yml`, `mobile.yml`, `etl.yml`, `prometheus-rules.yml`의 모든 job.
+  `scripts/ci_scope.py`가 각 workflow의 `on.push.paths`로 정한다. PR용 경로를 따로 적지 않는다.
+- 실패, 취소, 이유 없는 건너뜀은 막는다. 건너뜀은 위 판정이 필요 없다고 했을 때만 인정한다.
+- `common-frontend-policy.yml`은 gate 밖의 권고 검사다.
+
+PR 검사를 새로 만들 때는 `workflow_call`로 만들고 `aggregate-ci.yml`에서 부른다. `pull_request`로 따로 돌리면
+실패해도 병합되므로 `test_ci_scope.py`가 막는다.
 
 필요 시 추가 정책:
 

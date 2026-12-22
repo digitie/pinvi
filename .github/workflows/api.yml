@@ -1,46 +1,8 @@
 name: api
 
 on:
-  pull_request:
-    paths:
-      - 'apps/api/**'
-      - 'contracts/**'
-      - 'scripts/api-image-provenance.sh'
-      - 'scripts/api_image_provenance.py'
-      - 'scripts/validate-image-provenance.sh'
-      - 'scripts/trusted-backup-entrypoint.py'
-      - '.dockerignore'
-      - 'scripts/alembic_rebaseline.py'
-      - 'scripts/backup-db.sh'
-      - 'scripts/deploy-node.sh'
-      - 'scripts/docker-app.sh'
-      - 'scripts/m05_*'
-      - 'scripts/migrator-lifecycle-lock.sh'
-      - 'scripts/trusted-hotswap-entrypoint.py'
-      - 'scripts/trusted-hotswap-root.sh'
-      - 'scripts/n150-playwright-runner.sh'
-      - 'scripts/verify-v100-live-gate.sh'
-      - 'scripts/restore-db.sh'
-      - 'scripts/restore-hotswap.sh'
-      - 'scripts/restore-staging-drill.sh'
-      - 'infra/docker-compose.app.yml'
-      - 'infra/postgres/bootstrap-pinvi-runtime-role.sh'
-      - 'infra/postgres/bootstrap-pinvi-dagster-db.sh'
-      # test_compose_dagster_storage.py의 입력 — Dagster storage 배선 계약.
-      - 'infra/docker-compose.yml'
-      - 'apps/etl/dagster.yaml'
-      - 'apps/etl/Dockerfile'
-      # test_http_healthcheck_probes.py의 입력 — Web 이미지 HEALTHCHECK·curl 설치 계약.
-      - 'apps/web/Dockerfile'
-      - 'apps/web/docker/install-healthcheck-curl.sh'
-      - 'docs/runbooks/docker-app.md'
-      - 'infra/.env.prod.example'
-      - '.env.example'
-      - '.github/workflows/api.yml'
-      - '.github/workflows/aggregate-ci.yml'
-      - '.github/workflows/uv-lock-refresh.yml'
-      # test_prometheus_alert_rules.py의 입력(경보 규칙 정본 ↔ API 지표 이름).
-      - 'infra/prometheus/alerts.yml'
+  # PR에서는 aggregate-ci.yml이 부른다. 아래 push paths가 PR 조건도 겸한다(scripts/ci_scope.py가 읽는다).
+  workflow_call:
   push:
     branches: [main]
     paths:
@@ -77,9 +39,9 @@ on:
       - 'docs/runbooks/docker-app.md'
       - 'infra/.env.prod.example'
       - '.env.example'
-      - '.github/workflows/api.yml'
-      - '.github/workflows/aggregate-ci.yml'
-      - '.github/workflows/uv-lock-refresh.yml'
+      # unit 시험이 workflow의 배선·경로·uv 버전을 읽는다.
+      - '.github/workflows/**'
+      - 'scripts/ci_scope.py'
       # test_prometheus_alert_rules.py의 입력(경보 규칙 정본 ↔ API 지표 이름).
       - 'infra/prometheus/alerts.yml'
   # T-VN-H07D: vendored 스냅샷이 kor-travel-map main보다 뒤처졌는지 매일 비차단으로 확인한다.
