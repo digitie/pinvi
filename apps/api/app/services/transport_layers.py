@@ -32,10 +32,10 @@ from app.clients.kor_travel_transport_state import (
 from app.schemas.transport import (
     PRICE_HISTORY_REASONS,
     TRANSPORT_LAYERS,
-    FuelStationItem,
     FuelPrice,
     FuelPriceHistoryPoint,
     FuelPriceHistoryResponse,
+    FuelStationItem,
     PriceHistoryUnavailableReason,
     RestAreaFood,
     TransportDetailResponse,
@@ -247,7 +247,9 @@ async def markers_in_bounds(
     """레이어별 viewport 결과. 레이어는 병렬로 부르고 각각 독립으로 강등한다."""
     clipped = clip_to_korea(bbox)
     return list(
-        await asyncio.gather(*(_layer_in_bounds(client, layer, clipped, limit, unobserved) for layer in layers))
+        await asyncio.gather(
+            *(_layer_in_bounds(client, layer, clipped, limit, unobserved) for layer in layers)
+        )
     )
 
 

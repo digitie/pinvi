@@ -28010,6 +28010,11 @@
             ],
             "title": "Operating Status As Of"
           },
+          "operation_unconfirmed": {
+            "default": false,
+            "title": "Operation Unconfirmed",
+            "type": "boolean"
+          },
           "parking_lot": {
             "anyOf": [
               {
@@ -28317,6 +28322,11 @@
           "name": {
             "title": "Name",
             "type": "string"
+          },
+          "operation_unconfirmed": {
+            "default": false,
+            "title": "Operation Unconfirmed",
+            "type": "boolean"
           },
           "phone": {
             "anyOf": [
@@ -32870,6 +32880,11 @@
               }
             ],
             "title": "Item"
+          },
+          "operation_unconfirmed": {
+            "default": false,
+            "title": "Operation Unconfirmed",
+            "type": "boolean"
           }
         },
         "required": [
