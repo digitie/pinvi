@@ -21,7 +21,7 @@ import type {
   RailStationTimetableResponse,
 } from '@pinvi/schemas';
 import { CalendarClock } from 'lucide-react';
-import { useId, useRef, useState, type ReactNode } from 'react';
+import { useId, useRef, useState, type ReactNode, type RefObject } from 'react';
 
 /**
  * 열린 동안 시간표를 다시 부르는 간격 — 다음 열차는 서버가 부른 때 계산한다. 도시철도 배차가 수 분이라 1분이면
@@ -255,11 +255,51 @@ function LineSwitcher({
   );
 }
 
+/** 고른 노선의 조회 상태 한 가지 — 불러오는 중, 시간표 없음, 실패, 방향 카드. */
+function LineTimetable({
+  state,
+  nowMs,
+  testId,
+  onRetry,
+  headingRef,
+}: {
+  state: ReturnType<typeof useStationTimetable>['state'];
+  nowMs: number;
+  testId: string;
+  onRetry: () => void;
+  headingRef: RefObject<HTMLHeadingElement | null>;
+}) {
+  if (state === undefined)
+    return (
+      <p className="text-sm text-muted" role="status" data-testid={`${testId}-loading`}>
+        시간표 불러오는 중…
+      </p>
+    );
+  if (state.state === 'unavailable')
+    return (
+      <p className="text-sm text-muted" data-testid={`${testId}-notice`}>
+        이 노선은 시간표가 없어요.
+      </p>
+    );
+  if (state.state === 'error')
+    return (
+      <InsightRetry
+        message="시간표를 잠시 불러올 수 없습니다."
+        retryAfter={state.retryAfter}
+        onRetry={onRetry}
+        testId={`${testId}-error`}
+        focusAfterRetry={headingRef}
+      />
+    );
+  if (state.state !== 'ok') return null;
+  return <DirectionCards data={state.data} nowMs={nowMs} testId={testId} />;
+}
+
 export interface StationTimetablesProps {
   /** 시간표가 있는 노선(`timetableLines`). */
   lines: readonly RailStationLineRef[];
   /** 처음 고를 노선 — 마커가 가리키는 역. 없으면 첫 노선. */
-  anchorKey?: string;
+  initialLineKey?: string;
   testId: string;
   /** 방향 카드 아래의 동작 줄. 시간표가 있으면 "전체 시간표" 버튼을 넘긴다. */
   actions: (timetableButton: ReactNode) => ReactNode;
@@ -269,8 +309,13 @@ export interface StationTimetablesProps {
  * 지하철역 장소 상세(ADR-086) — 고른 노선 하나의 행선지별 카드(다음 열차·첫차·막차)와 전체 시간표. 고른 노선만
  * 부르고, 열린 동안 1분마다(탭이 다시 보일 때도) 다시 부른다(앞 응답은 새 응답이 올 때까지 남는다).
  */
-export function StationTimetables({ lines, anchorKey, testId, actions }: StationTimetablesProps) {
-  const [selected, setSelected] = useState(anchorKey);
+export function StationTimetables({
+  lines,
+  initialLineKey,
+  testId,
+  actions,
+}: StationTimetablesProps) {
+  const [selected, setSelected] = useState(initialLineKey);
   const [full, setFull] = useState(false);
   const regionId = useId();
   const headingRef = useRef<HTMLHeadingElement>(null);
@@ -313,28 +358,13 @@ export function StationTimetables({ lines, anchorKey, testId, actions }: Station
           {lineTitle(line)} 시간표
         </h3>
         <LineSwitcher lines={lines} current={line.identity_key} onSelect={setSelected} />
-        {state === undefined && (
-          <p className="text-sm text-muted" role="status">
-            시간표 불러오는 중…
-          </p>
-        )}
-        {state?.state === 'unavailable' && (
-          <p className="text-sm text-muted" data-testid={`${testId}-notice`}>
-            이 노선은 시간표가 없어요.
-          </p>
-        )}
-        {state?.state === 'error' && (
-          <InsightRetry
-            message="시간표를 잠시 불러올 수 없습니다."
-            retryAfter={state.retryAfter}
-            onRetry={retry}
-            testId={`${testId}-error`}
-            focusAfterRetry={headingRef}
-          />
-        )}
-        {state?.state === 'ok' && (
-          <DirectionCards data={state.data} nowMs={nowMs} testId={testId} />
-        )}
+        <LineTimetable
+          state={state}
+          nowMs={nowMs}
+          testId={testId}
+          onRetry={retry}
+          headingRef={headingRef}
+        />
       </section>
       {actions(button)}
       {full && groups.length > 0 && <FullTimetable groups={groups} id={regionId} />}

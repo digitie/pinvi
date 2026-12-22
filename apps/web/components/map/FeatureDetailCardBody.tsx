@@ -377,7 +377,7 @@ function CardActions({ card, testId }: { card: FeatureDetailCard; testId: string
   if (!station) return actions(null);
   return (
     <StationTimetables
-      key={station.anchorKey}
+      key={station.initialLineKey}
       {...station}
       testId={`${testId}-station`}
       actions={actions}

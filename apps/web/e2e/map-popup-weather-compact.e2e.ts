@@ -383,6 +383,14 @@ test.describe('컴팩트 팝업·날씨 — 일정', () => {
     page,
   }) => {
     await mockRoutes(page);
+    await json(page, /.*\/trips\/[0-9a-f-]{36}$/, () => ({
+      ...TRIP_VIEW,
+      days: TRIP_VIEW.days.map((day) => ({
+        ...day,
+        pois: day.pois.map((poi) => ({ ...poi, user_note: '입구에서 만나기' })),
+      })),
+    }));
+    await json(page, /.*\/pois\/[0-9a-f-]{36}\/weather$/, () => featureWeather('feat-bella'));
     await page.goto(`/trips/${tripId}`);
     await page
       .getByRole('button', { name: /벨라스테이춘천/ })
@@ -390,7 +398,7 @@ test.describe('컴팩트 팝업·날씨 — 일정', () => {
       .click();
     const panel = page.getByTestId('place-info-panel');
     await expect(panel).toBeVisible();
-    await expect(panel.getByTestId('place-info-memo')).toBeVisible();
+    await expect(panel.getByTestId('place-info-memo')).toContainText('입구에서 만나기');
     // 저장은 상태 표시라 누르는 버튼이 아니다.
     await expect(panel.getByTestId('saved-mark')).toContainText('일정에 저장됨');
     await expect(panel.getByRole('button', { name: /저장/ })).toHaveCount(0);
@@ -422,7 +430,7 @@ test.describe('컴팩트 팝업·날씨 — 일정', () => {
     const requests: string[] = [];
     const alert = {
       metric_key: 'ALERT',
-      forecast_style: 'alert',
+      forecast_style: 'advisory',
       provider: 'python-kma-api',
       value_text: '건조주의보',
     };

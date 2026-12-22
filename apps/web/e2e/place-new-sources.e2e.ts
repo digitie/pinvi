@@ -450,7 +450,7 @@ test.describe('2차 원천 표시 — 여행 장소 정보 패널(ADR-085)', () 
     );
   });
 
-  test('해양수산부 해수욕장 — 폭·길이(m)·특징·관련 사이트(새 창·목적지 호스트)·비상연락처(tel), 제목은 h3', async ({
+  test('해양수산부 해수욕장 — 폭·길이(m)·특징·관련 사이트(새 창·목적지 호스트)·비상연락처(tel), 제목 단계', async ({
     page,
   }) => {
     await mockRoutes(page, {
@@ -461,9 +461,9 @@ test.describe('2차 원천 표시 — 여행 장소 정보 패널(ADR-085)', () 
     // 소개문·사진이 없는 해수욕장은 소개가 없고 이용 안내만 있다.
     await expect(panel.getByTestId('place-info-about')).toHaveCount(0);
     const section = panel.getByRole('region', { name: '이용 안내' });
-    // 패널 제목(h2 장소 이름) 바로 아래 단계 — h4로 건너뛰지 않는다(리뷰 D1). 같은 이름의 영역도 따로 없다.
-    await expect(section.getByRole('heading', { level: 3, name: '해수욕장 안내' })).toBeVisible();
-    await expect(panel.getByRole('heading', { level: 4 })).toHaveCount(0);
+    // 장소 이름 h2 → 이용 안내 h3 → 해수욕장 안내 h4로 건너뛰지 않는다. 같은 이름의 영역도 따로 없다.
+    await expect(section.getByRole('heading', { level: 3, name: '이용 안내' })).toBeVisible();
+    await expect(section.getByRole('heading', { level: 4, name: '해수욕장 안내' })).toBeVisible();
     await expect(panel.getByRole('region', { name: '해수욕장 안내' })).toHaveCount(0);
     const beach = section.getByTestId('place-info-visit-guide-beach');
     await expect(beach.getByTestId('place-info-visit-guide-beach-characteristics')).toContainText(

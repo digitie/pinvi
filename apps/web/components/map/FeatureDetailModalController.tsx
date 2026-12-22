@@ -4,7 +4,7 @@ import { featureCategory } from '@/lib/mobility';
 import { useFeatureWeather } from '@/lib/useFeatureWeather';
 import { WeatherBadge } from '@/components/weather/WeatherBadge';
 import { WeatherForecastBody } from '@/components/weather/WeatherForecastPopup';
-import { revealSection } from '@/components/map/PlaceDetailParts';
+import { revealSection } from '@/lib/detailSection';
 import { StationLineMark } from '@/components/map/StationTimetables';
 import { stationLines } from '@/components/map/TransportPlaceInsights';
 import type { FeatureWeatherCard } from '@pinvi/schemas';

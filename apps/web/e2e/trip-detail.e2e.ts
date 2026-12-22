@@ -2352,9 +2352,10 @@ test.describe('모바일 지도 비율·목록 탭 가운데·내 위치(2026-11
     await expect.poll(async () => (await offCentre()).dx, { timeout: 10_000 }).toBeLessThan(4);
     expect((await offCentre()).dy).toBeLessThan(844 / 4);
     // 지도를 끌어 옮긴 뒤 같은 장소를 목록에서 다시 누르면 다시 가운데로 온다.
-    await page.mouse.move(200, 500);
+    // 장소 상세가 지도 아래쪽을 덮는다 — 그 위로 보이는 지도에서 끈다.
+    await page.mouse.move(120, 290);
     await page.mouse.down();
-    await page.mouse.move(60, 300, { steps: 10 });
+    await page.mouse.move(260, 200, { steps: 10 });
     await page.mouse.up();
     await expect.poll(async () => (await offCentre()).dx).toBeGreaterThan(40);
     await page.getByRole('button', { name: '패널 열기' }).click();

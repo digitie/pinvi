@@ -474,9 +474,19 @@ test('주유소 마커는 transport식 — 처음 상태가 준비 전이어도 
       },
     }),
   );
-  let fail = true;
-  await page.route(/.*\/transport\/markers-in-bounds(\?.*)?$/, (route) =>
-    fail
+  // 누르기 전에는 늘 실패한다 — 지도가 자리 잡으며 다시 조회해도 버튼이 먼저 사라지지 않는다.
+  await page.addInitScript(() =>
+    document.addEventListener(
+      'click',
+      (event) => {
+        if ((event.target as Element).closest('[data-testid="transport-layer-retry-fuel_station"]'))
+          document.documentElement.dataset.retried = '';
+      },
+      true,
+    ),
+  );
+  await page.route(/.*\/transport\/markers-in-bounds(\?.*)?$/, async (route) =>
+    (await page.locator('html[data-retried]').count()) === 0
       ? route.fulfill({
           status: 429,
           json: { error: { code: 'RATE_LIMITED', message: '요청이 많습니다.' } },
@@ -487,7 +497,6 @@ test('주유소 마커는 transport식 — 처음 상태가 준비 전이어도 
   await pressChip(page, 'transport-layer-toggle-fuel_station');
   const line = page.getByTestId('transport-layer-state-fuel_station');
   await expect(line).toContainText('요청이 많아요. 잠시 후 다시 시도해 주세요.');
-  fail = false;
   await page.getByRole('button', { name: '주유소 다시 시도' }).click();
   await expect(line).toContainText('3곳');
   await expect(line).not.toContainText('준비하고 있어요');

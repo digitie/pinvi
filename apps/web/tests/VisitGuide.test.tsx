@@ -282,12 +282,6 @@ describe('VisitGuide — 해수욕장 안내(ADR-085)', () => {
     expect(screen.getByTestId(`${T}-attribution`)).toHaveTextContent('출처: 해양수산부');
   });
 
-  it('놓인 자리에 맞춰 제목 단계를 바꾼다 — 여행 장소 패널(h2 아래)은 h3', () => {
-    render(<VisitGuide guide={beach()} testId={T} headingLevel={3} />);
-    expect(screen.getByRole('heading', { level: 3, name: '해수욕장 안내' })).toBeVisible();
-    expect(screen.queryByRole('heading', { level: 4 })).toBeNull();
-  });
-
   it('자리표시·0·위험한 링크는 칸에서 빠지고, 남는 것이 없으면 블록이 없다', () => {
     const { container, rerender } = render(
       <VisitGuide

@@ -90,5 +90,5 @@ export function stationLines(card: FeatureDetailCard | null | undefined) {
   const ref = card.transport_ref;
   if (ref?.kind !== 'rail_station') return null;
   const lines = timetableLines(ref.lines);
-  return lines.length > 0 ? { anchorKey: ref.anchor_identity_key, lines } : null;
+  return lines.length > 0 ? { initialLineKey: ref.anchor_identity_key, lines } : null;
 }

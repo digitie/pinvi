@@ -27,6 +27,21 @@ export interface WeatherBadgeProps {
   className?: string;
 }
 
+function badgeLabel(
+  current: NonNullable<ReturnType<typeof currentWeather>>,
+  range: ReturnType<typeof todayRange>,
+  alertCount: number,
+): string {
+  return [
+    `현재 ${conditionLabel(current.condition)}`,
+    current.temp != null ? `${Math.round(current.temp)}도` : null,
+    range ? `최고 ${Math.round(range.max)}도 최저 ${Math.round(range.min)}도` : null,
+    alertCount > 0 ? `기상 특보 ${alertCount}건` : null,
+  ]
+    .filter(Boolean)
+    .join(', ');
+}
+
 /** 아이콘 + 현재 기온 + 오늘 최고/최저. 보일 값이 없으면 아무것도 그리지 않는다(조용한 실패). */
 export function WeatherBadge({
   card,
@@ -53,14 +68,7 @@ export function WeatherBadge({
       />
     );
   }
-  const label = [
-    `현재 ${conditionLabel(current.condition)}`,
-    current.temp != null ? `${Math.round(current.temp)}도` : null,
-    range ? `최고 ${Math.round(range.max)}도 최저 ${Math.round(range.min)}도` : null,
-    alertCount > 0 ? `기상 특보 ${alertCount}건` : null,
-  ]
-    .filter(Boolean)
-    .join(', ');
+  const label = badgeLabel(current, range, alertCount);
   const body = (
     <>
       <WeatherIcon

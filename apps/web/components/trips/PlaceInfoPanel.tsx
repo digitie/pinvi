@@ -1,7 +1,7 @@
 'use client';
 
 import { HoursHeadline, PlaceHours } from '@/components/map/PlaceHours';
-import { PlaceActions, revealSection, useSeen } from '@/components/map/PlaceDetailParts';
+import { PlaceActions } from '@/components/map/PlaceDetailParts';
 import { PlaceSources } from '@/components/map/PlaceSources';
 import { RecommendationEvidence } from '@/components/map/RecommendationEvidence';
 import { SourceIntroduction } from '@/components/map/SourceIntroduction';
@@ -12,6 +12,7 @@ import { VisitGuide } from '@/components/map/VisitGuide';
 import { WikipediaIntroduction } from '@/components/map/WikipediaIntroduction';
 import { WeatherBadge } from '@/components/weather/WeatherBadge';
 import { WeatherForecastBody } from '@/components/weather/WeatherForecastPopup';
+import { revealSection, useSeen } from '@/lib/detailSection';
 import { featureCategory } from '@/lib/mobility';
 import { useCardHours } from '@/lib/useCardHours';
 import { useFeatureDetailCard } from '@/lib/useFeatureDetailCard';
@@ -462,6 +463,40 @@ function WeatherSection({
   );
 }
 
+/** 메모·주소·전화 줄 — 있는 것만. 전화는 동작 줄에 두지 않는 역만 넘긴다. */
+function PlaceFacts({
+  note,
+  address,
+  phone,
+}: {
+  note?: string | null;
+  address?: string | null;
+  phone?: string | null;
+}) {
+  return (
+    <>
+      {note && (
+        <InfoRow icon={<NotebookPen className="size-5" />} testId="place-info-memo">
+          <span className="sr-only">메모 </span>
+          <span className="whitespace-pre-wrap text-body">{note}</span>
+        </InfoRow>
+      )}
+      {address && (
+        <InfoRow icon={<MapPin className="size-5" />} testId="place-info-address">
+          {address}
+        </InfoRow>
+      )}
+      {phone && (
+        <InfoRow icon={<Phone className="size-5" />}>
+          <a href={telHref(phone)} className={LINK_CLASS}>
+            {phone}
+          </a>
+        </InfoRow>
+      )}
+    </>
+  );
+}
+
 function PlaceLinks({ urls }: { urls: string[] }) {
   if (urls.length === 0) return null;
   return (
@@ -518,7 +553,6 @@ export function PlaceInfoPanel({
     details && !cardTemporarilyClosed(card) ? todayHoursLine(details.opening_hours, now) : null;
   const station = stationLines(card);
   const insight = card && transportInsight(card, 'place-info');
-  const note = poi.user_note?.trim();
   const category = featureCategory(card);
 
   const actions = (timetable: ReactNode) => (
@@ -551,7 +585,7 @@ export function PlaceInfoPanel({
       />
       {station ? (
         <StationTimetables
-          key={station.anchorKey}
+          key={station.initialLineKey}
           {...station}
           testId="place-info-station"
           actions={actions}
@@ -566,24 +600,11 @@ export function PlaceInfoPanel({
       )}
       {card && <RecommendationEvidence card={card} />}
       <div className={`space-y-2 ${SECTION_CLASS}`}>
-        {note && (
-          <InfoRow icon={<NotebookPen className="size-5" />} testId="place-info-memo">
-            <span className="sr-only">메모 </span>
-            <span className="whitespace-pre-wrap text-body">{note}</span>
-          </InfoRow>
-        )}
-        {card?.address_line && (
-          <InfoRow icon={<MapPin className="size-5" />} testId="place-info-address">
-            {card.address_line}
-          </InfoRow>
-        )}
-        {station && details?.phone && (
-          <InfoRow icon={<Phone className="size-5" />}>
-            <a href={telHref(details.phone)} className={LINK_CLASS}>
-              {details.phone}
-            </a>
-          </InfoRow>
-        )}
+        <PlaceFacts
+          note={poi.user_note?.trim()}
+          address={card?.address_line}
+          phone={station ? details?.phone : null}
+        />
         <HoursDisclosure headline={hours?.headline ? <HoursHeadline hours={hours} /> : todayHours}>
           <HoursContent
             hours={hours}
