@@ -14,8 +14,7 @@ from app.clients.kor_travel_map_admin import (
     pipeline_cancellation_outcome_uncertain,
 )
 from app.core.deps import DbSession
-from app.core.rbac import require_role
-from app.models.user import User
+from app.core.rbac import AdminActor, require_role
 from app.schemas.admin import (
     AdminProviderImportJobCancellationResult,
     AdminProviderImportJobCancelRequest,
@@ -67,7 +66,7 @@ def _cancel_error_audit_state(exc: KorTravelMapError) -> dict[str, Any]:
 
 @router.get("", response_model=Envelope[AdminProviderSyncResponse])
 async def list_provider_sync(
-    _admin: Annotated[User, Depends(require_role("admin", "operator"))],
+    _admin: Annotated[AdminActor, Depends(require_role("admin", "operator"))],
     admin_client: KorTravelMapAdminClientDep,
     key: Annotated[str | None, Query(description="provider 또는 dataset key 검색")] = None,
 ) -> Envelope[AdminProviderSyncResponse]:
@@ -96,7 +95,7 @@ async def list_provider_sync(
 
 @router.get("/import-jobs", response_model=Envelope[AdminProviderImportJobsResponse])
 async def list_provider_import_jobs(
-    _admin: Annotated[User, Depends(require_role("admin", "operator"))],
+    _admin: Annotated[AdminActor, Depends(require_role("admin", "operator"))],
     admin_client: KorTravelMapAdminClientDep,
     status_filter: Annotated[
         str | None,
@@ -164,7 +163,7 @@ async def list_provider_import_jobs(
 )
 async def get_provider_import_job(
     job_id: str,
-    _admin: Annotated[User, Depends(require_role("admin", "operator"))],
+    _admin: Annotated[AdminActor, Depends(require_role("admin", "operator"))],
     admin_client: KorTravelMapAdminClientDep,
 ) -> Envelope[AdminProviderImportJobRecord]:
     """취소 응답이 불확실할 때 canonical import-job 상태를 재조정한다."""
@@ -192,7 +191,7 @@ async def cancel_provider_import_job(
     job_id: str,
     body: AdminProviderImportJobCancelRequest,
     request: Request,
-    admin: Annotated[User, Depends(require_role("admin"))],
+    admin: Annotated[AdminActor, Depends(require_role("admin"))],
     db: DbSession,
     admin_client: KorTravelMapAdminClientDep,
     x_request_id: Annotated[str | None, Header(alias="X-Request-Id")] = None,
@@ -207,7 +206,7 @@ async def cancel_provider_import_job(
     async def write_audit(action: str, after_state: dict[str, Any]) -> None:
         await append_admin_audit(
             db,
-            actor_user_id=admin.user_id,
+            actor_user_id=admin.admin_id,
             action=action,
             resource_type="provider_import_job",
             resource_id=job_id,

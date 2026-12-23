@@ -34,6 +34,9 @@ class CuratedPlanAttachment(Base, TimestampMixin):
             name="fk_curated_plan_attachments_trip_day",
             ondelete="CASCADE",
         ),
+        CheckConstraint(
+            "num_nonnulls(uploaded_by_user_id, uploaded_by_admin_id) = 1", name="uploader"
+        ),
     )
 
     attachment_id: Mapped[uuid.UUID] = mapped_column(
@@ -72,10 +75,14 @@ class CuratedPlanAttachment(Base, TimestampMixin):
     role: Mapped[str] = mapped_column(String(40), nullable=False, server_default="attachment")
     description: Mapped[str | None] = mapped_column(Text())
     sort_order: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
-    uploaded_by_user_id: Mapped[uuid.UUID] = mapped_column(
+    #: 올린 사람은 사용자나 관리자 중 하나다. 관리자는 추천 여행의 첨부만 올린다.
+    uploaded_by_user_id: Mapped[uuid.UUID | None] = mapped_column(
         PgUUID(as_uuid=True),
         ForeignKey("app.users.user_id", ondelete="RESTRICT"),
-        nullable=False,
+    )
+    uploaded_by_admin_id: Mapped[uuid.UUID | None] = mapped_column(
+        PgUUID(as_uuid=True),
+        ForeignKey("app.admin_accounts.admin_id", ondelete="RESTRICT"),
     )
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 

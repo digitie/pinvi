@@ -1291,11 +1291,6 @@ class AdminUserDetail(AdminUserSummary):
     recent_audit: list[AdminAuditEntry] = Field(default_factory=list)
 
 
-class AdminUserRoleMutationRequest(BaseModel):
-    role: Literal["admin", "operator", "cpo"]
-    access_reason: str = Field(min_length=1, max_length=500)
-
-
 class AdminUserLifecycleRequest(BaseModel):
     access_reason: str = Field(min_length=1, max_length=500)
 

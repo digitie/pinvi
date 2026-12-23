@@ -7,8 +7,7 @@ from fastapi import APIRouter, Depends
 from pydantic import BaseModel
 
 from app.core.config import settings
-from app.core.rbac import require_role
-from app.models.user import User
+from app.core.rbac import AdminActor, require_role
 from app.schemas.envelope import Envelope
 from app.services import ops_system
 
@@ -22,7 +21,7 @@ class AdminGrafanaHealth(BaseModel):
 
 @router.get("/health")
 async def get_grafana_health(
-    _admin: Annotated[User, Depends(require_role("admin", "operator"))],
+    _admin: Annotated[AdminActor, Depends(require_role("admin", "operator"))],
 ) -> Envelope[AdminGrafanaHealth]:
     """Grafana `/api/health`를 서버에서 확인한다. 내부 주소와 예외 원문은 돌려주지 않는다."""
     async with httpx.AsyncClient(

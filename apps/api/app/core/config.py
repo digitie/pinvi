@@ -701,7 +701,9 @@ class Settings(BaseSettings):
     # 세션은 `pinvi_refresh_token_days` 미끄럼 만료가 먼저 걸리고, 어느 쪽도 이 상한을 넘지 못한다.
     # 0110의 `user_sessions.absolute_expires_at` 기본값(365일)이 이 상한의 최댓값이다.
     pinvi_remember_me_days: int = Field(default=365, ge=1, le=365)
-    pinvi_admin_session_ttl: int = 3600
+    # 관리 화면의 웹 서버가 관리 API를 부를 때 붙이는 내부 비밀. 비어 있으면 관리 API가 열리지 않는다. 웹의 세션 서명
+    # 키와 다른 값을 쓴다.
+    pinvi_admin_proxy_secret: SecretStr = SecretStr("")
     pinvi_mcp_jwt_secret: str = Field(default="pinvi-local-mcp-secret-change-me", min_length=32)
     pinvi_mcp_token_default_days: int = 30
     pinvi_mcp_rate_limit_per_minute: int = 60
@@ -1656,6 +1658,14 @@ class Settings(BaseSettings):
         if isinstance(raw, str) and raw == "":
             return None
         return value
+
+    @field_validator("pinvi_admin_proxy_secret")
+    @classmethod
+    def _admin_proxy_secret_is_long_enough(cls, value: SecretStr) -> SecretStr:
+        secret = value.get_secret_value().strip()
+        if secret and len(secret) < 32:
+            raise ValueError("PINVI_ADMIN_PROXY_SECRET은 32자 이상이어야 합니다.")
+        return SecretStr(secret)
 
     @field_validator("pinvi_resend_from_email", mode="before")
     @classmethod

@@ -68,7 +68,6 @@ from app.clients.kor_travel_map import KorTravelMapBadRequest, KorTravelMapError
 from app.clients.kor_travel_map_admin import KorTravelMapAdminClientDep
 from app.core.config import settings
 from app.db import session as db_session
-from app.models.user import User
 from app.schemas.ops_console import InboundListData, RunEventListData, RunListData
 from app.services import ops_console_actions as actions
 from app.services import ops_console_pipeline as pipe
@@ -80,7 +79,7 @@ router = APIRouter(prefix="/admin/ops", tags=["admin-ops"])
 router.include_router(live_router)
 
 OpsPrincipal = Annotated[Principal, Depends(ops_principal)]
-OpsUser = Annotated[User, Depends(ops_user)]
+OpsUser = Annotated[AdminActor, Depends(ops_user)]
 _PROBLEM = {"model": OpsProblem, "content": {"application/problem+json": {}}}
 _ERRORS: dict[int | str, dict[str, Any]] = {404: _PROBLEM, 422: _PROBLEM}
 _DAGSTER_ERRORS: dict[int | str, dict[str, Any]] = {404: _PROBLEM, 422: _PROBLEM, 503: _PROBLEM}
@@ -544,8 +543,8 @@ async def get_call(
 
 
 # 파이프라인(§4.4~§4.8a) ---------------------------------------------------------------
-def _access(principal: Principal, user: User) -> ActionAccess:
-    roles = frozenset(user.roles or ()) if str(user.user_id) == principal.sub else frozenset()
+def _access(principal: Principal, user: AdminActor) -> ActionAccess:
+    roles = user.roles if str(user.admin_id) == principal.sub else frozenset()
     return actions.access(principal.sub, principal.scopes, roles)
 
 

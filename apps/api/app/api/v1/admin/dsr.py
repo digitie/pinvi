@@ -10,9 +10,8 @@ from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, s
 
 from app.api.v1.admin.ops_proxy import parse_request_id
 from app.core.deps import DbSession
-from app.core.rbac import require_role
+from app.core.rbac import AdminActor, require_role
 from app.models.dsr import DsrRequest
-from app.models.user import User
 from app.schemas.dsr import (
     DsrCompleteRequest,
     DsrIdentityCheckRequest,
@@ -40,7 +39,7 @@ router = APIRouter(prefix="/admin/dsr", tags=["admin"])
 
 @router.get("", response_model=Envelope[DsrRequestListResponse])
 async def list_admin_dsr_requests(
-    _admin: Annotated[User, Depends(require_role("admin", "cpo"))],
+    _admin: Annotated[AdminActor, Depends(require_role("admin", "cpo"))],
     db: DbSession,
     status_filter: Annotated[
         str | None,
@@ -74,7 +73,7 @@ async def identity_check_request(
     request_id: uuid.UUID,
     body: DsrIdentityCheckRequest,
     request: Request,
-    cpo: Annotated[User, Depends(require_role("cpo"))],
+    cpo: Annotated[AdminActor, Depends(require_role("cpo"))],
     db: DbSession,
     x_request_id: Annotated[str | None, Header(alias="X-Request-Id")] = None,
 ) -> Envelope[DsrRequestRecord]:
@@ -91,7 +90,7 @@ async def identity_check_request(
             db,
             request_id=request_id,
             body=body,
-            cpo_user_id=cpo.user_id,
+            cpo_user_id=cpo.admin_id,
         ),
     )
 
@@ -104,7 +103,7 @@ async def process_request(
     request_id: uuid.UUID,
     body: DsrProcessRequest,
     request: Request,
-    cpo: Annotated[User, Depends(require_role("cpo"))],
+    cpo: Annotated[AdminActor, Depends(require_role("cpo"))],
     db: DbSession,
     x_request_id: Annotated[str | None, Header(alias="X-Request-Id")] = None,
 ) -> Envelope[DsrRequestRecord]:
@@ -121,7 +120,7 @@ async def process_request(
             db,
             request_id=request_id,
             body=body,
-            cpo_user_id=cpo.user_id,
+            cpo_user_id=cpo.admin_id,
         ),
     )
 
@@ -134,7 +133,7 @@ async def complete_request(
     request_id: uuid.UUID,
     body: DsrCompleteRequest,
     request: Request,
-    cpo: Annotated[User, Depends(require_role("cpo"))],
+    cpo: Annotated[AdminActor, Depends(require_role("cpo"))],
     db: DbSession,
     x_request_id: Annotated[str | None, Header(alias="X-Request-Id")] = None,
 ) -> Envelope[DsrRequestRecord]:
@@ -151,7 +150,7 @@ async def complete_request(
             db,
             request_id=request_id,
             body=body,
-            cpo_user_id=cpo.user_id,
+            cpo_user_id=cpo.admin_id,
         ),
     )
 
@@ -164,7 +163,7 @@ async def reject_request(
     request_id: uuid.UUID,
     body: DsrRejectRequest,
     request: Request,
-    cpo: Annotated[User, Depends(require_role("cpo"))],
+    cpo: Annotated[AdminActor, Depends(require_role("cpo"))],
     db: DbSession,
     x_request_id: Annotated[str | None, Header(alias="X-Request-Id")] = None,
 ) -> Envelope[DsrRequestRecord]:
@@ -181,7 +180,7 @@ async def reject_request(
             db,
             request_id=request_id,
             body=body,
-            cpo_user_id=cpo.user_id,
+            cpo_user_id=cpo.admin_id,
         ),
     )
 
@@ -190,7 +189,7 @@ async def _mutate_dsr_request(
     *,
     db: DbSession,
     request: Request,
-    actor: User,
+    actor: AdminActor,
     request_id: uuid.UUID,
     dsr_request_id: uuid.UUID,
     access_reason: str,
@@ -216,7 +215,7 @@ async def _mutate_dsr_request(
     after = to_dsr_request_record(row).model_dump(mode="json")
     await append_admin_audit(
         db,
-        actor_user_id=actor.user_id,
+        actor_user_id=actor.admin_id,
         action=action,
         resource_type="dsr_request",
         resource_id=str(row.request_id),

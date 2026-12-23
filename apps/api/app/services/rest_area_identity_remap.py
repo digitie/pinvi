@@ -41,7 +41,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.curated_plan import CuratedPlanPoi
 from app.models.feature_suggestion import FeatureSuggestion
 from app.models.poi import TripDayPoi
-from app.models.user import User
+from app.models.admin_account import AdminAccount
 from app.services.admin_audit import append_admin_audit
 
 PAIRS_FORMAT: Final = "kor-travel-map.rest-area-identity-pairs.v1"
@@ -303,9 +303,9 @@ class RestAreaRemapReport:
 
 
 async def _require_admin(db: AsyncSession, actor_user_id: uuid.UUID) -> None:
-    actor = await db.get(User, actor_user_id)
-    if actor is None or actor.status != "active" or "admin" not in (actor.roles or []):
-        raise RestAreaRemapActorError("감사 행위자는 활성 admin 사용자여야 합니다.")
+    actor = await db.get(AdminAccount, actor_user_id)
+    if actor is None or not actor.active or "admin" not in actor.roles:
+        raise RestAreaRemapActorError("감사 행위자는 켜져 있는 admin 계정이어야 합니다.")
 
 
 def _refs_filter_values(pairs: RestAreaPairs) -> tuple[list[uuid.UUID], list[str]]:

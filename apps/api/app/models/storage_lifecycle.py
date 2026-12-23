@@ -5,7 +5,7 @@ from __future__ import annotations
 import uuid
 from datetime import datetime
 
-from sqlalchemy import BigInteger, DateTime, ForeignKey, Integer, String, Text, text
+from sqlalchemy import BigInteger, CheckConstraint, DateTime, ForeignKey, Integer, String, Text, text
 from sqlalchemy.dialects.postgresql import UUID as PgUUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -14,11 +14,15 @@ from app.db.base import Base
 
 class AttachmentUploadIntent(Base):
     __tablename__ = "attachment_upload_intents"
+    __table_args__ = (CheckConstraint("num_nonnulls(user_id, admin_id) = 1", name="uploader"),)
 
     bucket: Mapped[str] = mapped_column(String(80), primary_key=True)
     storage_key: Mapped[str] = mapped_column(String(1024), primary_key=True)
-    user_id: Mapped[uuid.UUID] = mapped_column(
+    user_id: Mapped[uuid.UUID | None] = mapped_column(
         PgUUID(as_uuid=True), ForeignKey("app.users.user_id", ondelete="RESTRICT"), index=True
+    )
+    admin_id: Mapped[uuid.UUID | None] = mapped_column(
+        PgUUID(as_uuid=True), ForeignKey("app.admin_accounts.admin_id", ondelete="RESTRICT")
     )
     byte_size: Mapped[int] = mapped_column(BigInteger)
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)

@@ -75,11 +75,11 @@ async def upload_urls(
             detail={"code": "RESOURCE_NOT_FOUND", "message": "Not found."},
         )
     if body.purpose in _ADMIN_ONLY_PURPOSES:
-        if "admin" not in set(user.roles or []):
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail={"code": "RESOURCE_NOT_FOUND", "message": "Not found."},
-            )
+        # 관리자는 `/admin/storage/upload-urls`에서 받는다.
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={"code": "RESOURCE_NOT_FOUND", "message": "Not found."},
+        )
     max_upload_bytes: int | None = None
     if body.purpose in {"trip_attachment", "trip_day_attachment", "poi_attachment"}:
         settings_row = await get_storage_settings(db)

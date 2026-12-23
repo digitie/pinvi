@@ -57,7 +57,7 @@ class SecurityIncident(Base, TimestampMixin):
     )
     assigned_cpo_user_id: Mapped[uuid.UUID | None] = mapped_column(
         PgUUID(as_uuid=True),
-        ForeignKey("app.users.user_id", ondelete="SET NULL"),
+        ForeignKey("app.admin_accounts.admin_id", ondelete="RESTRICT"),
     )
     request_id: Mapped[uuid.UUID | None] = mapped_column(PgUUID(as_uuid=True))
     detected_at: Mapped[datetime] = mapped_column(

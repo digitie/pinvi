@@ -12,7 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.request_url import public_api_base_url
 from app.core.deps import DbSession
 from app.core.ip_hash import client_ip_hash
-from app.core.rbac import require_role
+from app.core.rbac import AdminActor, require_role
 from app.core.request_ids import audit_request_id
 from app.models.audit import AdminAuditLog
 from app.models.user import User
@@ -27,7 +27,6 @@ from app.schemas.admin import (
     AdminUserFileQuotaUpdateRequest,
     AdminUserLifecycleConfirmRequest,
     AdminUserLifecycleRequest,
-    AdminUserRoleMutationRequest,
     AdminUserSessionRecord,
     AdminUserSessionsResponse,
     AdminUserSummary,
@@ -57,12 +56,10 @@ from app.services.admin_users import (
     AdminUserRoleTransitionError,
     disable_user,
     force_verify,
-    grant_user_role,
     list_recent_user_audit,
     list_users,
     mask_email,
     normalize_roles,
-    revoke_user_role,
 )
 from app.services.avatar_storage import (
     apply_avatar,
@@ -224,7 +221,7 @@ async def _audit_lifecycle_result(
     *,
     db: AsyncSession,
     request: Request,
-    actor: User,
+    actor: AdminActor,
     result: AdminUserLifecycleResult,
     action: str,
     access_reason: str,
@@ -233,7 +230,7 @@ async def _audit_lifecycle_result(
 ) -> Envelope[AdminUserDetail]:
     await append_admin_audit(
         db,
-        actor_user_id=actor.user_id,
+        actor_user_id=actor.admin_id,
         action=action,
         resource_type="user",
         resource_id=str(result.user.user_id),
@@ -264,7 +261,7 @@ def _storage_error(exc: Exception) -> HTTPException:
 
 @router.get("", response_model=Envelope[AdminPagedResponse])
 async def list_users_endpoint(
-    _admin: Annotated[User, Depends(require_role("admin", "operator"))],
+    _admin: Annotated[AdminActor, Depends(require_role("admin", "operator"))],
     db: DbSession,
     page: int = 1,
     limit: int = 50,
@@ -293,7 +290,7 @@ async def list_users_endpoint(
 @router.get("/{user_id}", response_model=Envelope[AdminUserDetail])
 async def get_user_endpoint(
     user_id: uuid.UUID,
-    _admin: Annotated[User, Depends(require_role("admin", "operator"))],
+    _admin: Annotated[AdminActor, Depends(require_role("admin", "operator"))],
     db: DbSession,
     reveal: bool = False,
 ) -> Envelope[AdminUserDetail]:
@@ -315,7 +312,7 @@ async def create_user_avatar_upload_url(
     user_id: uuid.UUID,
     body: AvatarUploadUrlRequest,
     request: Request,
-    _admin: Annotated[User, Depends(require_role("admin", "operator"))],
+    _admin: Annotated[AdminActor, Depends(require_role("admin", "operator"))],
     db: DbSession,
 ) -> Envelope[UploadUrlResponse]:
     target = await _get_user_or_404(db, user_id)
@@ -341,7 +338,7 @@ async def update_user_avatar_endpoint(
     user_id: uuid.UUID,
     body: AdminAvatarApplyRequest,
     request: Request,
-    admin: Annotated[User, Depends(require_role("admin"))],
+    admin: Annotated[AdminActor, Depends(require_role("admin"))],
     db: DbSession,
     x_request_id: Annotated[str | None, Header(alias="X-Request-Id")] = None,
 ) -> Envelope[AdminUserDetail]:
@@ -360,7 +357,7 @@ async def update_user_avatar_endpoint(
     apply_avatar(target, body)
     await append_admin_audit(
         db,
-        actor_user_id=admin.user_id,
+        actor_user_id=admin.admin_id,
         action="user.avatar_replace",
         resource_type="user",
         resource_id=str(target.user_id),
@@ -381,7 +378,7 @@ async def update_user_avatar_endpoint(
 async def get_user_avatar_download_url(
     user_id: uuid.UUID,
     request: Request,
-    _admin: Annotated[User, Depends(require_role("admin", "operator"))],
+    _admin: Annotated[AdminActor, Depends(require_role("admin", "operator"))],
     db: DbSession,
 ) -> Envelope[DownloadUrlResponse]:
     target = await _get_user_or_404(db, user_id)
@@ -407,7 +404,7 @@ async def delete_user_avatar_endpoint(
     user_id: uuid.UUID,
     body: AdminAvatarDeleteRequest,
     request: Request,
-    admin: Annotated[User, Depends(require_role("admin"))],
+    admin: Annotated[AdminActor, Depends(require_role("admin"))],
     db: DbSession,
     x_request_id: Annotated[str | None, Header(alias="X-Request-Id")] = None,
 ) -> Envelope[AdminUserDetail]:
@@ -421,7 +418,7 @@ async def delete_user_avatar_endpoint(
     clear_avatar(target)
     await append_admin_audit(
         db,
-        actor_user_id=admin.user_id,
+        actor_user_id=admin.admin_id,
         action="user.avatar_delete",
         resource_type="user",
         resource_id=str(target.user_id),
@@ -443,7 +440,7 @@ async def update_user_file_quota_endpoint(
     user_id: uuid.UUID,
     body: AdminUserFileQuotaUpdateRequest,
     request: Request,
-    admin: Annotated[User, Depends(require_role("admin"))],
+    admin: Annotated[AdminActor, Depends(require_role("admin"))],
     db: DbSession,
     x_request_id: Annotated[str | None, Header(alias="X-Request-Id")] = None,
 ) -> Envelope[AdminUserDetail]:
@@ -455,7 +452,7 @@ async def update_user_file_quota_endpoint(
     after_state = user_quota_override_state(target)
     await append_admin_audit(
         db,
-        actor_user_id=admin.user_id,
+        actor_user_id=admin.admin_id,
         action="user.file_quota_update",
         resource_type="user",
         resource_id=str(target.user_id),
@@ -477,14 +474,14 @@ async def reveal_user_pii_endpoint(
     user_id: uuid.UUID,
     body: AdminActionRequest,
     request: Request,
-    admin: Annotated[User, Depends(require_role("admin", "operator"))],
+    admin: Annotated[AdminActor, Depends(require_role("admin", "operator"))],
     db: DbSession,
     x_request_id: Annotated[str | None, Header(alias="X-Request-Id")] = None,
 ) -> Envelope[AdminUserDetail]:
     u = await _get_user_or_404(db, user_id)
     await append_admin_audit(
         db,
-        actor_user_id=admin.user_id,
+        actor_user_id=admin.admin_id,
         action="user.reveal_pii",
         resource_type="user",
         resource_id=str(u.user_id),
@@ -505,12 +502,12 @@ async def force_verify_endpoint(
     user_id: uuid.UUID,
     body: AdminActionRequest,
     request: Request,
-    admin: Annotated[User, Depends(require_role("admin"))],
+    admin: Annotated[AdminActor, Depends(require_role("admin"))],
     db: DbSession,
     x_request_id: Annotated[str | None, Header(alias="X-Request-Id")] = None,
 ) -> Envelope[AdminUserDetail]:
     try:
-        target, before_state = await force_verify(db, user_id=user_id, actor_id=admin.user_id)
+        target, before_state = await force_verify(db, user_id=user_id, actor_id=admin.admin_id)
     except AdminUserNotFoundError as exc:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -519,7 +516,7 @@ async def force_verify_endpoint(
 
     await append_admin_audit(
         db,
-        actor_user_id=admin.user_id,
+        actor_user_id=admin.admin_id,
         action="user.force_verify",
         resource_type="user",
         resource_id=str(target.user_id),
@@ -544,7 +541,7 @@ async def force_verify_endpoint(
 @router.get("/{user_id}/sessions", response_model=Envelope[AdminUserSessionsResponse])
 async def list_user_sessions_endpoint(
     user_id: uuid.UUID,
-    _admin: Annotated[User, Depends(require_role("admin", "operator"))],
+    _admin: Annotated[AdminActor, Depends(require_role("admin", "operator"))],
     db: DbSession,
 ) -> Envelope[AdminUserSessionsResponse]:
     try:
@@ -565,7 +562,7 @@ async def revoke_user_session_endpoint(
     session_id: uuid.UUID,
     body: AdminUserLifecycleRequest,
     request: Request,
-    admin: Annotated[User, Depends(require_role("admin"))],
+    admin: Annotated[AdminActor, Depends(require_role("admin"))],
     db: DbSession,
     x_request_id: Annotated[str | None, Header(alias="X-Request-Id")] = None,
 ) -> Envelope[AdminUserDetail]:
@@ -590,7 +587,7 @@ async def revoke_all_user_sessions_endpoint(
     user_id: uuid.UUID,
     body: AdminUserLifecycleRequest,
     request: Request,
-    admin: Annotated[User, Depends(require_role("admin"))],
+    admin: Annotated[AdminActor, Depends(require_role("admin"))],
     db: DbSession,
     x_request_id: Annotated[str | None, Header(alias="X-Request-Id")] = None,
 ) -> Envelope[AdminUserDetail]:
@@ -618,7 +615,7 @@ async def resend_user_verification_endpoint(
     user_id: uuid.UUID,
     body: AdminUserLifecycleRequest,
     request: Request,
-    admin: Annotated[User, Depends(require_role("admin"))],
+    admin: Annotated[AdminActor, Depends(require_role("admin"))],
     db: DbSession,
     x_request_id: Annotated[str | None, Header(alias="X-Request-Id")] = None,
 ) -> Envelope[AdminUserDetail]:
@@ -646,7 +643,7 @@ async def force_password_reset_endpoint(
     user_id: uuid.UUID,
     body: AdminUserLifecycleRequest,
     request: Request,
-    admin: Annotated[User, Depends(require_role("admin"))],
+    admin: Annotated[AdminActor, Depends(require_role("admin"))],
     db: DbSession,
     x_request_id: Annotated[str | None, Header(alias="X-Request-Id")] = None,
 ) -> Envelope[AdminUserDetail]:
@@ -671,12 +668,12 @@ async def reactivate_user_endpoint(
     user_id: uuid.UUID,
     body: AdminUserLifecycleRequest,
     request: Request,
-    admin: Annotated[User, Depends(require_role("admin"))],
+    admin: Annotated[AdminActor, Depends(require_role("admin"))],
     db: DbSession,
     x_request_id: Annotated[str | None, Header(alias="X-Request-Id")] = None,
 ) -> Envelope[AdminUserDetail]:
     try:
-        result = await reactivate_user(db, user_id=user_id, actor_id=admin.user_id)
+        result = await reactivate_user(db, user_id=user_id, actor_id=admin.admin_id)
     except Exception as exc:
         raise _lifecycle_http_error(exc) from exc
     return await _audit_lifecycle_result(
@@ -695,7 +692,7 @@ async def schedule_user_delete_endpoint(
     user_id: uuid.UUID,
     body: AdminUserLifecycleConfirmRequest,
     request: Request,
-    admin: Annotated[User, Depends(require_role("admin"))],
+    admin: Annotated[AdminActor, Depends(require_role("admin"))],
     db: DbSession,
     x_request_id: Annotated[str | None, Header(alias="X-Request-Id")] = None,
 ) -> Envelope[AdminUserDetail]:
@@ -705,7 +702,7 @@ async def schedule_user_delete_endpoint(
             detail={"code": "VALIDATION_ERROR", "message": "confirm 값은 DELETE여야 합니다."},
         )
     try:
-        result = await schedule_user_delete(db, user_id=user_id, actor_id=admin.user_id)
+        result = await schedule_user_delete(db, user_id=user_id, actor_id=admin.admin_id)
     except Exception as exc:
         raise _lifecycle_http_error(exc) from exc
     return await _audit_lifecycle_result(
@@ -725,7 +722,7 @@ async def anonymize_user_endpoint(
     user_id: uuid.UUID,
     body: AdminUserLifecycleConfirmRequest,
     request: Request,
-    admin: Annotated[User, Depends(require_role("admin"))],
+    admin: Annotated[AdminActor, Depends(require_role("admin"))],
     db: DbSession,
     x_request_id: Annotated[str | None, Header(alias="X-Request-Id")] = None,
 ) -> Envelope[AdminUserDetail]:
@@ -735,7 +732,7 @@ async def anonymize_user_endpoint(
             detail={"code": "VALIDATION_ERROR", "message": "confirm 값은 ANONYMIZE여야 합니다."},
         )
     try:
-        result = await anonymize_user_now(db, user_id=user_id, actor_id=admin.user_id)
+        result = await anonymize_user_now(db, user_id=user_id, actor_id=admin.admin_id)
     except Exception as exc:
         raise _lifecycle_http_error(exc) from exc
     return await _audit_lifecycle_result(
@@ -750,119 +747,17 @@ async def anonymize_user_endpoint(
     )
 
 
-async def _mutate_user_role(
-    *,
-    db: DbSession,
-    request: Request,
-    actor: User,
-    user_id: uuid.UUID,
-    body: AdminUserRoleMutationRequest,
-    action: str,
-    x_request_id: str | None,
-) -> Envelope[AdminUserDetail]:
-    try:
-        if action == "grant":
-            target, before_state = await grant_user_role(
-                db,
-                user_id=user_id,
-                actor_id=actor.user_id,
-                role=body.role,
-            )
-            audit_action = "user.role_grant"
-        else:
-            target, before_state = await revoke_user_role(
-                db,
-                user_id=user_id,
-                actor_id=actor.user_id,
-                role=body.role,
-            )
-            audit_action = "user.role_revoke"
-    except AdminUserNotFoundError as exc:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail={"code": exc.code, "message": str(exc)},
-        ) from exc
-    except AdminUserPermissionError as exc:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail={"code": exc.code, "message": str(exc)},
-        ) from exc
-    except AdminUserRoleTransitionError as exc:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail={"code": exc.code, "message": str(exc)},
-        ) from exc
-
-    await append_admin_audit(
-        db,
-        actor_user_id=actor.user_id,
-        action=audit_action,
-        resource_type="user",
-        resource_id=str(target.user_id),
-        before_state=before_state,
-        after_state={"roles": normalize_roles(target.roles)},
-        access_reason=body.access_reason,
-        target_pii_fields=None,
-        ip_hash_input=request.client.host if request.client else "",
-        user_agent=request.headers.get("user-agent"),
-        request_id=_parse_request_id(x_request_id),
-    )
-    await db.commit()
-    await db.refresh(target)
-    return Envelope.of(await _detail_with_recent_audit(db, target))
-
-
-@router.post("/{user_id}/roles/grant", response_model=Envelope[AdminUserDetail])
-async def grant_user_role_endpoint(
-    user_id: uuid.UUID,
-    body: AdminUserRoleMutationRequest,
-    request: Request,
-    admin: Annotated[User, Depends(require_role("admin"))],
-    db: DbSession,
-    x_request_id: Annotated[str | None, Header(alias="X-Request-Id")] = None,
-) -> Envelope[AdminUserDetail]:
-    return await _mutate_user_role(
-        db=db,
-        request=request,
-        actor=admin,
-        user_id=user_id,
-        body=body,
-        action="grant",
-        x_request_id=x_request_id,
-    )
-
-
-@router.post("/{user_id}/roles/revoke", response_model=Envelope[AdminUserDetail])
-async def revoke_user_role_endpoint(
-    user_id: uuid.UUID,
-    body: AdminUserRoleMutationRequest,
-    request: Request,
-    admin: Annotated[User, Depends(require_role("admin"))],
-    db: DbSession,
-    x_request_id: Annotated[str | None, Header(alias="X-Request-Id")] = None,
-) -> Envelope[AdminUserDetail]:
-    return await _mutate_user_role(
-        db=db,
-        request=request,
-        actor=admin,
-        user_id=user_id,
-        body=body,
-        action="revoke",
-        x_request_id=x_request_id,
-    )
-
-
 @router.post("/{user_id}/disable", response_model=Envelope[AdminUserDetail])
 async def disable_user_endpoint(
     user_id: uuid.UUID,
     body: AdminActionRequest,
     request: Request,
-    admin: Annotated[User, Depends(require_role("admin"))],
+    admin: Annotated[AdminActor, Depends(require_role("admin"))],
     db: DbSession,
     x_request_id: Annotated[str | None, Header(alias="X-Request-Id")] = None,
 ) -> Envelope[AdminUserDetail]:
     try:
-        target, before_state = await disable_user(db, user_id=user_id, actor_id=admin.user_id)
+        target, before_state = await disable_user(db, user_id=user_id, actor_id=admin.admin_id)
     except AdminUserNotFoundError as exc:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -876,7 +771,7 @@ async def disable_user_endpoint(
 
     await append_admin_audit(
         db,
-        actor_user_id=admin.user_id,
+        actor_user_id=admin.admin_id,
         action="user.disable",
         resource_type="user",
         resource_id=str(target.user_id),

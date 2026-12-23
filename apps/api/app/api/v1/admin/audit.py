@@ -13,9 +13,8 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.deps import DbSession
-from app.core.rbac import require_role
+from app.core.rbac import AdminActor, require_role
 from app.models.audit import AdminAuditLog, LocationAccessLog
-from app.models.user import User
 from app.schemas.admin import AdminAuditEntry, AdminLocationAuditEntry
 from app.schemas.envelope import Envelope
 from app.services.location_audit import location_log_payload, previous_content_hash
@@ -25,7 +24,7 @@ router = APIRouter(prefix="/admin/audit", tags=["admin"])
 
 @router.get("", response_model=Envelope[list[AdminAuditEntry]])
 async def list_audit_log(
-    _admin: Annotated[User, Depends(require_role("admin", "cpo"))],
+    _admin: Annotated[AdminActor, Depends(require_role("admin", "cpo"))],
     db: DbSession,
     limit: int = 50,
 ) -> Envelope[list[AdminAuditEntry]]:
@@ -38,7 +37,7 @@ async def list_audit_log(
 
 @router.get("/verify-chain", response_model=Envelope[dict[str, Any]])
 async def verify_chain(
-    _admin: Annotated[User, Depends(require_role("cpo"))],
+    _admin: Annotated[AdminActor, Depends(require_role("cpo"))],
     db: DbSession,
 ) -> Envelope[dict[str, Any]]:
     """admin_audit_log chain 검증 — 깨진 row가 있으면 첫 위치 반환."""
@@ -80,7 +79,7 @@ def _admin_audit_payload(row: AdminAuditLog) -> dict[str, Any]:
 
 @router.get("/location", response_model=Envelope[list[AdminLocationAuditEntry]])
 async def list_location_audit_log(
-    _cpo: Annotated[User, Depends(require_role("cpo"))],
+    _cpo: Annotated[AdminActor, Depends(require_role("cpo"))],
     db: DbSession,
     response: Response,
     user_id: uuid.UUID | None = None,

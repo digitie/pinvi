@@ -1427,5 +1427,10 @@ SQL
     apply_runtime_acl_repair
     apply_ops_console_acl_repair
   fi
+  # 0118은 관리자 계정과 관리자 로그인 기록 표를 더하고 작업자 외래 키를 옮긴다.
+  if [ "${applied_revision}" = "20261223_0118" ]; then
+    apply_runtime_acl_repair
+    apply_ops_console_acl_repair
+  fi
 
 fi

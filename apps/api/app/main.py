@@ -34,6 +34,7 @@ from app.core.config import settings
 from app.core.errors import http_exception_handler, validation_exception_handler
 from app.core.logging import configure_logging, get_logger
 from app.core.ops_console import ops_telemetry_lifespan, request_client_key, request_sink
+from app.middleware.admin_proxy import AdminProxyMiddleware
 from app.middleware.geofence import GeofenceMiddleware, validate_geofence_configuration
 from app.middleware.location_audit import LocationAuditMiddleware
 from app.middleware.prometheus import PrometheusMetricsMiddleware, prometheus_metrics
@@ -160,6 +161,8 @@ app.add_middleware(
     expose_headers=["Retry-After"],
 )
 app.add_middleware(SecurityHeadersMiddleware)
+# 접속 주소와 관리자 표시를 정하므로 가장 바깥에 둔다.
+app.add_middleware(AdminProxyMiddleware)
 
 app.add_exception_handler(HTTPException, http_exception_handler)
 app.add_exception_handler(RequestValidationError, validation_exception_handler)

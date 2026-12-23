@@ -9,7 +9,7 @@ from fastapi import APIRouter, Depends, Header, HTTPException, Request, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.deps import DbSession
-from app.core.rbac import require_role
+from app.core.rbac import AdminActor, require_role
 from app.core.request_ids import audit_request_id
 from app.models.attachment import CuratedPlanAttachment
 from app.models.audit import AdminAuditLog
@@ -17,7 +17,6 @@ from app.models.companion import TripCompanion
 from app.models.share_link import TripShareLink
 from app.models.trip import Trip
 from app.models.trip_day import TripDay
-from app.models.user import User
 from app.schemas.admin import (
     AdminAuditEntry,
     AdminDayCopyRequest,
@@ -173,7 +172,7 @@ def _to_attachment_item(
     *,
     trip_title: str | None,
     poi_label: str | None,
-    uploaded_by_email: str,
+    uploaded_by_email: str | None,
 ) -> AttachmentLibraryItem:
     return AttachmentLibraryItem(
         attachment_id=attachment.attachment_id,
@@ -198,7 +197,8 @@ def _to_attachment_item(
         updated_at=attachment.updated_at,
         target_scope=attachment_scope(attachment),
         uploaded_by_user_id=attachment.uploaded_by_user_id,
-        uploaded_by_email_masked=mask_email(uploaded_by_email),
+        uploaded_by_admin_id=attachment.uploaded_by_admin_id,
+        uploaded_by_email_masked=mask_email(uploaded_by_email) if uploaded_by_email else None,
         trip_title=trip_title,
         poi_label=poi_label,
     )
@@ -304,7 +304,7 @@ async def _append_operation_audit(
     db: AsyncSession,
     *,
     request: Request,
-    admin: User,
+    admin: AdminActor,
     action: str,
     resource_type: str,
     resource_id: str,
@@ -315,7 +315,7 @@ async def _append_operation_audit(
 ) -> None:
     await append_admin_audit(
         db,
-        actor_user_id=admin.user_id,
+        actor_user_id=admin.admin_id,
         action=action,
         resource_type=resource_type,
         resource_id=resource_id,
@@ -331,7 +331,7 @@ async def _append_operation_audit(
 
 @router.get("", response_model=Envelope[AdminTripPagedResponse])
 async def list_trips_endpoint(
-    _admin: Annotated[User, Depends(require_role("admin", "operator"))],
+    _admin: Annotated[AdminActor, Depends(require_role("admin", "operator"))],
     db: DbSession,
     page: int = 1,
     limit: int = 50,
@@ -377,7 +377,7 @@ async def list_trips_endpoint(
 async def create_trip_endpoint(
     body: AdminTripCreateRequest,
     request: Request,
-    admin: Annotated[User, Depends(require_role("admin"))],
+    admin: Annotated[AdminActor, Depends(require_role("admin"))],
     db: DbSession,
     x_request_id: Annotated[str | None, Header(alias="X-Request-Id")] = None,
 ) -> Envelope[AdminTripDetail]:
@@ -402,7 +402,7 @@ async def create_trip_endpoint(
 
     await append_admin_audit(
         db,
-        actor_user_id=admin.user_id,
+        actor_user_id=admin.admin_id,
         action="trip.create",
         resource_type="trip",
         resource_id=str(trip.trip_id),
@@ -432,7 +432,7 @@ async def create_trip_endpoint(
 @router.get("/{trip_id}", response_model=Envelope[AdminTripDetail])
 async def get_trip_endpoint(
     trip_id: uuid.UUID,
-    _admin: Annotated[User, Depends(require_role("admin", "operator"))],
+    _admin: Annotated[AdminActor, Depends(require_role("admin", "operator"))],
     db: DbSession,
 ) -> Envelope[AdminTripDetail]:
     try:
@@ -450,7 +450,7 @@ async def update_trip_status_endpoint(
     trip_id: uuid.UUID,
     body: AdminTripStatusRequest,
     request: Request,
-    admin: Annotated[User, Depends(require_role("admin"))],
+    admin: Annotated[AdminActor, Depends(require_role("admin"))],
     db: DbSession,
     x_request_id: Annotated[str | None, Header(alias="X-Request-Id")] = None,
 ) -> Envelope[AdminTripDetail]:
@@ -468,7 +468,7 @@ async def update_trip_status_endpoint(
 
     await append_admin_audit(
         db,
-        actor_user_id=admin.user_id,
+        actor_user_id=admin.admin_id,
         action="trip.update_status",
         resource_type="trip",
         resource_id=str(trip.trip_id),
@@ -488,7 +488,7 @@ async def update_trip_status_endpoint(
 @router.get("/{trip_id}/operation-impact", response_model=Envelope[AdminOperationImpact])
 async def get_trip_operation_impact_endpoint(
     trip_id: uuid.UUID,
-    _admin: Annotated[User, Depends(require_role("admin", "operator"))],
+    _admin: Annotated[AdminActor, Depends(require_role("admin", "operator"))],
     db: DbSession,
 ) -> Envelope[AdminOperationImpact]:
     try:
@@ -503,7 +503,7 @@ async def copy_trip_admin_endpoint(
     trip_id: uuid.UUID,
     body: AdminTripCopyRequest,
     request: Request,
-    admin: Annotated[User, Depends(require_role("admin"))],
+    admin: Annotated[AdminActor, Depends(require_role("admin"))],
     db: DbSession,
     x_request_id: Annotated[str | None, Header(alias="X-Request-Id")] = None,
 ) -> Envelope[AdminOperationResult]:
@@ -511,7 +511,6 @@ async def copy_trip_admin_endpoint(
         state = await copy_admin_trip(
             db,
             source_trip_id=trip_id,
-            admin_user_id=admin.user_id,
             owner_user_id=body.owner_user_id,
             title=body.title,
             scope=body.scope,
@@ -544,7 +543,7 @@ async def move_trip_admin_endpoint(
     trip_id: uuid.UUID,
     body: AdminTripMoveRequest,
     request: Request,
-    admin: Annotated[User, Depends(require_role("admin"))],
+    admin: Annotated[AdminActor, Depends(require_role("admin"))],
     db: DbSession,
     x_request_id: Annotated[str | None, Header(alias="X-Request-Id")] = None,
 ) -> Envelope[AdminOperationResult]:
@@ -573,7 +572,7 @@ async def delete_trip_admin_endpoint(
     trip_id: uuid.UUID,
     body: AdminTripDeleteRequest,
     request: Request,
-    admin: Annotated[User, Depends(require_role("admin"))],
+    admin: Annotated[AdminActor, Depends(require_role("admin"))],
     db: DbSession,
     x_request_id: Annotated[str | None, Header(alias="X-Request-Id")] = None,
 ) -> Envelope[AdminOperationResult]:
@@ -604,7 +603,7 @@ async def delete_trip_admin_endpoint(
 async def get_day_operation_impact_endpoint(
     trip_id: uuid.UUID,
     day_index: int,
-    _admin: Annotated[User, Depends(require_role("admin", "operator"))],
+    _admin: Annotated[AdminActor, Depends(require_role("admin", "operator"))],
     db: DbSession,
 ) -> Envelope[AdminOperationImpact]:
     try:
@@ -623,7 +622,7 @@ async def copy_day_admin_endpoint(
     day_index: int,
     body: AdminDayCopyRequest,
     request: Request,
-    admin: Annotated[User, Depends(require_role("admin"))],
+    admin: Annotated[AdminActor, Depends(require_role("admin"))],
     db: DbSession,
     x_request_id: Annotated[str | None, Header(alias="X-Request-Id")] = None,
 ) -> Envelope[AdminOperationResult]:
@@ -634,7 +633,6 @@ async def copy_day_admin_endpoint(
             day_index=day_index,
             target_trip_id=body.target_trip_id,
             target_day_index=body.target_day_index,
-            admin_user_id=admin.user_id,
             include_pois=body.include_pois,
             include_attachments=body.include_attachments,
         )
@@ -665,7 +663,7 @@ async def move_day_admin_endpoint(
     day_index: int,
     body: AdminDayMoveRequest,
     request: Request,
-    admin: Annotated[User, Depends(require_role("admin"))],
+    admin: Annotated[AdminActor, Depends(require_role("admin"))],
     db: DbSession,
     x_request_id: Annotated[str | None, Header(alias="X-Request-Id")] = None,
 ) -> Envelope[AdminOperationResult]:
@@ -707,7 +705,7 @@ async def delete_day_admin_endpoint(
     day_index: int,
     body: AdminDayDeleteRequest,
     request: Request,
-    admin: Annotated[User, Depends(require_role("admin"))],
+    admin: Annotated[AdminActor, Depends(require_role("admin"))],
     db: DbSession,
     x_request_id: Annotated[str | None, Header(alias="X-Request-Id")] = None,
 ) -> Envelope[AdminOperationResult]:

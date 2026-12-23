@@ -8,8 +8,7 @@ from pydantic import BaseModel
 from sqlalchemy import text
 
 from app.core.deps import DbSession
-from app.core.rbac import require_role
-from app.models.user import User
+from app.core.rbac import AdminActor, require_role
 from app.schemas.envelope import Envelope
 
 router = APIRouter(prefix="/admin/api-checks", tags=["admin"])
@@ -24,7 +23,7 @@ class AdminCheckResult(BaseModel):
 @router.post("/{check_id}")
 async def run_admin_check(
     check_id: str,
-    _admin: Annotated[User, Depends(require_role("admin", "operator"))],
+    _admin: Annotated[AdminActor, Depends(require_role("admin", "operator"))],
     db: DbSession,
 ) -> Envelope[AdminCheckResult]:
     async def database() -> bool:
