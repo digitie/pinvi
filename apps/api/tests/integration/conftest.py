@@ -24,11 +24,13 @@ from pathlib import Path
 
 import pytest
 import pytest_asyncio
-from httpx import ASGITransport, AsyncClient
+from httpx import AsyncClient
+from pydantic import SecretStr
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.pool import NullPool
 
+from tests.integration._admin_web import ADMIN_PROXY_SECRET, AdminWebTransport
 from tests.integration._disposable_pg import make_nondurable
 
 API_DIR = Path(__file__).resolve().parents[2]
@@ -152,6 +154,7 @@ async def session_factory(_database_url: str):  # type: ignore[no-untyped-def]
     from app.core.config import settings
 
     settings.pinvi_database_url = _database_url
+    settings.pinvi_admin_proxy_secret = SecretStr(ADMIN_PROXY_SECRET)
 
     # NullPool: 연결을 풀에 재사용하지 않는다. 테스트에서 미들웨어 세션 + 라우트
     # 세션이 같은 풀 커넥션을 공유하다 "another operation is in progress" 가 나는
@@ -243,7 +246,7 @@ async def client(session_factory) -> AsyncIterator[AsyncClient]:  # type: ignore
     """session_factory 에 의존 → app 글로벌이 패치된 뒤 app import."""
     from app.main import app
 
-    transport = ASGITransport(app=app)
+    transport = AdminWebTransport(app=app)
     async with AsyncClient(transport=transport, base_url="http://test") as ac:
         yield ac
 
@@ -309,7 +312,7 @@ async def grant_location_consent(session_factory):  # type: ignore[no-untyped-de
 
 @pytest.fixture
 def auth_cookies():  # type: ignore[no-untyped-def]
-    """user_id → access cookie dict 생성 helper."""
+    """user_id → access cookie dict 생성 helper. `/admin/*`에서는 관리자 계정 ID로 쓰인다(`_admin_web`)."""
     from app.core.security import create_access_token
 
     def _make(user_id: str) -> dict[str, str]:

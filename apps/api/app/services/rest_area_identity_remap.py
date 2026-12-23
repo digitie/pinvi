@@ -38,10 +38,10 @@ from typing import Any, Final, Literal
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.models.admin_account import AdminAccount
 from app.models.curated_plan import CuratedPlanPoi
 from app.models.feature_suggestion import FeatureSuggestion
 from app.models.poi import TripDayPoi
-from app.models.admin_account import AdminAccount
 from app.services.admin_audit import append_admin_audit
 
 PAIRS_FORMAT: Final = "kor-travel-map.rest-area-identity-pairs.v1"

@@ -769,9 +769,7 @@ async def approval_invalid_reason(
     approver = (
         (
             await db.execute(
-                text(
-                    "SELECT roles, active FROM app.admin_accounts WHERE admin_id = :admin_id"
-                ),
+                text("SELECT roles, active FROM app.admin_accounts WHERE admin_id = :admin_id"),
                 {"admin_id": approval["approved_by_user_id"]},
             )
         )

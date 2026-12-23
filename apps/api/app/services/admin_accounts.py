@@ -83,7 +83,9 @@ async def record_admin_auth_event(db: AsyncSession, *, event: AdminAuthEventCrea
         # 저장소를 새로 만든 적이 있으면 이름이 같은 꺼진 줄이 있을 수 있다.
         admin_id = await db.scalar(
             select(AdminAccount.admin_id)
-            .where(AdminAccount.legacy.is_(False), AdminAccount.username == event.attempted_username)
+            .where(
+                AdminAccount.legacy.is_(False), AdminAccount.username == event.attempted_username
+            )
             .order_by(AdminAccount.active.desc(), AdminAccount.synced_at.desc())
             .limit(1)
         )

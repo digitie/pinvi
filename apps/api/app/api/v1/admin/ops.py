@@ -67,6 +67,7 @@ from pydantic import ValidationError
 from app.clients.kor_travel_map import KorTravelMapBadRequest, KorTravelMapError
 from app.clients.kor_travel_map_admin import KorTravelMapAdminClientDep
 from app.core.config import settings
+from app.core.rbac import AdminActor
 from app.db import session as db_session
 from app.schemas.ops_console import InboundListData, RunEventListData, RunListData
 from app.services import ops_console_actions as actions
