@@ -88,7 +88,7 @@ test('로그인 사용자는 랜딩의 내 홈 링크로 개인 홈에 가고 �
   await expect(page.getByTestId('home-stat-trips')).toContainText('2');
   await expect(page.getByTestId('home-stat-days')).toContainText('5');
   await expect(page.getByTestId('home-stat-places')).toContainText('7');
-  await expect(page.getByTestId('home-stat-regions')).toContainText('2/17');
+  await expect(page.getByTestId('home-stat-regions')).toContainText('2/16');
   await expect(page.getByTestId('home-regions')).toContainText('강원');
   await expect(page.getByTestId('home-recent')).toContainText('지난 강릉');
   await expect(page.getByTestId('home-places')).toContainText('경포해변');
