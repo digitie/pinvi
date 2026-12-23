@@ -753,6 +753,19 @@
   spec: specs/search/place-transport-detail.live.spec.ts#SRCH-058
   notes: 2026-12-02 추가 — 서울역은 KTX·일반철도(kric_general_portal)와 1·4호선·공항철도·경의중앙선이 한 역에 묶여 두 경로를 함께 본다.
 
+- id: SRCH-059
+  title: 여객선터미널 장소 상세(ADR-086) — 목적지별 다음 배와 전체 시간표(오늘부터 7일)
+  priority: P2
+  tags: [desktop, search]
+  preconditions: [account: test@test.com (user), "env: transport 배선(SRCH-057과 같음)", "data: transport 여객선 항구와 시간표 배포(transport #476)"]
+  data_sources: [transport:ferry-port, transport:ferry-timetable]
+  steps: ["/map → '여객선터미널' → 상세보기", 전체 시간표 → 마지막 날]
+  expected: ["처음에는 timetable 요청 1건, 다른 날을 고르면 1건 더", "다음 배 카드, 배 없음 안내, 받지 못함 안내 가운데 하나", "날짜 버튼 7개", "'운항 중'이나 '결항됨'이라고 적지 않음"]
+  cleanup: [읽기 전용]
+  automation: scripted
+  spec: specs/search/place-transport-detail.live.spec.ts#SRCH-059
+  notes: 2026-12-23 추가 — 배포 전에는 NOT_RUN. transport가 시간표를 주지 않으면 받지 못함 안내를 확인한다.
+
 # ───────────────────────── G. performance sweep ─────────────────────────
 - id: SRCH-055
   title: 2글자 검색 성능 스윕('설악','부산','제주') < 8s, 상세 카드 < 3s(기록·soft)

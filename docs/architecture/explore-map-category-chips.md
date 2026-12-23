@@ -1,7 +1,7 @@
 # 탐색 지도 분류 칩 — OR 조합 (T-MAP-CATEGORY-CHIPS, C안)
 
 - 상태: PinVi PR-2b(기능) 구현. 2026-12-01. 역·공항 칩 추가(칩 하나 = 코드 여럿) 2026-12-02.
-  빈 선택·역과 공항의 최소 확대·휴게소 묶음 아이콘 2026-12-22.
+  빈 선택·역과 공항의 최소 확대·휴게소 묶음 아이콘 2026-12-22. 여객선 칩 2026-12-23.
 - 결정: 소유자(2026-12-01) — 칩 조합은 **OR**다. 고른 칩 중 하나라도 맞으면 보인다. 칩을 더 고르면 결과는 늘거나 같을 뿐
   줄지 않는다. 적대 리뷰 2인(Map 계약·SQL / PinVi·UX·단순성)이 두 차례 검토했다.
 - Map 쪽 결정·계약: Map [ADR-134](https://github.com/digitie/kor-travel-map/blob/main/docs/adr/134-feature-match-selectors.md)와
@@ -14,8 +14,8 @@
 
 | 단계 | 위치 | 동작 |
 |---|---|---|
-| 칩 정의 | `apps/web/lib/exploreKindFilters.ts` | kind 칩 3개(`EXPLORE_KIND_FILTERS`) + 장소 세부 분류 칩 7개(`EXPLORE_CATEGORY_GROUPS`) |
-| 칩 UI | `apps/web/components/map/MapFilterChips.tsx` | [전체][장소] ⎸ [관광지][음식점][카페][숙박][역][공항][휴게소] ⎸ [축제·행사][공지] ⎸ [주유소][교통 돌발] — 13개(2026-12-02 '휴게소' 더함·'휴게소 유가' 뺌, §9) |
+| 칩 정의 | `apps/web/lib/exploreKindFilters.ts` | kind 칩 3개(`EXPLORE_KIND_FILTERS`) + 장소 세부 분류 칩 8개(`EXPLORE_CATEGORY_GROUPS`) |
+| 칩 UI | `apps/web/components/map/MapFilterChips.tsx` | [전체][장소] ⎸ [관광지][음식점][카페][숙박][역][공항][여객선][휴게소] ⎸ [축제·행사][공지] ⎸ [주유소][교통 돌발] — 14개(2026-12-02 '휴게소' 더함·'휴게소 유가' 뺌, §9) |
 | 칩 상태·상태 줄 | `apps/web/lib/useExploreFilterChips.ts` | 상태 {K, G}·실효 쿼리 ref·죽은 탭/장소 토글 알림 — 탐색·여행 지도 공용 훅 |
 | 조회 | `apps/web/components/map/FeatureMapView.tsx` | `featureApi.inBounds({bbox, zoom, kinds, categoryGroups})` |
 | 여행 지도 | `apps/web/components/trips/TripMapView.tsx` | 같은 칩 줄·훅(2026-12-01). 지도 feature 레이어(`showFeatures`) 조회만 거르고(`limit: 300` + 같은 파라미터) 여행 장소 핀은 거르지 않는다. 교통 칩은 같은 `useTransportLayers` 토글, 켠 레이어 상태는 `MapLayerStatusCard`(옛 체크박스 패널 `MapLayerControls` 삭제) |
@@ -28,7 +28,7 @@
 ### 2.1 정의
 
 화면 상태는 셋이다: '전체' 여부 A, kind 칩 집합 K ⊆ {place, event, notice}, 분류 칩 집합 G ⊆ {관광지, 음식점, 카페, 숙박, 역,
-공항, 휴게소}. A이면 K = G = ∅이다. **A가 아니고 K = G = ∅이면 아무것도 고르지 않은 상태**다 — 장소를 비우고 조회하지 않는다
+공항, 여객선, 휴게소}. A이면 K = G = ∅이다. **A가 아니고 K = G = ∅이면 아무것도 고르지 않은 상태**다 — 장소를 비우고 조회하지 않는다
 (소유자 결정 2026-12-22).
 분류 칩 g는 분류 코드 집합 codes(g)를 가진다 — 대개 하나이고 '역'만 둘(기차역 `06030300`, 지하철역 `06030200`)이다.
 
@@ -119,7 +119,7 @@ x ⊑ c ⇔ x가 c의 하위 분류 접두(Map `category_subtree_prefix`)로 시
 | {장소}에 G가 남아 있음 | `kinds=place`(웹은 G를 보내지 않는다) | `place` | place | 장소 − 주유소 |
 | API에 `kinds=place&category_groups=02010000` 직접 | 그대로 전달 | `place`,`place:02010000` | place | 합집합 = 장소 − 주유소 |
 | API에 `category_groups=06020000` 직접 | 그대로 전달 | `place:06020000` | place | **빈 결과**(예외 규칙 없음) |
-| 전체, 확대 10 | `exclude_category_groups=06030300&…=06030200&unclustered_category_groups=06050000` | 기본 | 기본 + `place:06030300`,`place:06030200` | 전체 − 역. 공항은 묶지 않고 따로 준다(§2.4) |
+| 전체, 확대 10 | `exclude_category_groups=06030300&…=06030200&unclustered_category_groups=06050000&…=06060000` | 기본 | 기본 + `place:06030300`,`place:06030200` | 전체 − 역. 공항과 여객선터미널은 묶지 않고 따로 준다(§2.4) |
 | kind 3개 모두 | (없음)으로 정규화 | 기본 | 기본 | = 전체(칩은 눌린 채) |
 
 - 식음 Tier1에만 해당하는 `02000000`은 음식점·카페 어느 칩에도 들지 않는다. '장소'를 고르면 보인다.
@@ -132,14 +132,16 @@ x ⊑ c ⇔ x가 c의 하위 분류 접두(Map `category_subtree_prefix`)로 시
 |---|---|---|---|
 | 역(`06030300`·`06030200`) | `STATION_MIN_ZOOM` = 13 | 조회에서 뺀다 | 묶지 않고 하나씩 그린다 |
 | 공항(`06050000`) | `AIRPORT_MIN_ZOOM` = 9 | 조회에서 뺀다 | 묶지 않고 하나씩 그린다 |
+| 여객선(`06060000`) | `FERRY_MIN_ZOOM` = 9 | 조회에서 뺀다 | 하나씩 받아 가까운 것끼리 숫자로 묶어 그린다 |
 
 - 상수와 규칙의 정본은 `packages/domain/src/exploreCategories.ts`(`exploreSelectionAtZoom`)다. 확대는 조회에 보내는 정수 확대다.
 - **숨는 분류**는 고른 칩이면 쿼리에서 빼고, '전체'·'장소'·추천 조회면 `exclude_category_groups`로 보낸다. 그래서 낮은 확대의
   묶음 개수에도 들지 않는다. 고른 것이 모두 숨으면 조회하지 않는다.
 - **묶지 않는 분류**는 `unclustered_category_groups`로 보낸다. PinVi API는 그 분류를 묶음에서 빼고, 개별 항목으로 한 번 더 받아
-  `items`에 합친다(§3.1). 웹도 그 마커는 클라이언트 묶음 층 밖에 그린다.
+  `items`에 합친다(§3.1). 웹도 역과 공항 마커는 클라이언트 묶음 층 밖에 그린다. 여객선터미널은
+  섬마다 있어 붙어 보이므로 묶음 층에 넣는다(`groupsOnMap`). 누르면 확대하는 동작은 다른 묶음과 같다.
 - 이름이 다른 역·공항의 원이나 이름과 겹치면 이름만 숨긴다(`apps/web/lib/markerLabelOverlap.ts`). 원은 늘 남는다.
-- **확대 안내**: 숨는 확대에서 역·공항 칩을 **눌러 켤 때만** "지도를 확대하면 역이 보입니다"를 §2.2의 상태 줄(`map-chip-status`)에
+- **확대 안내**: 숨는 확대에서 역·공항·여객선 칩을 **눌러 켤 때만** "지도를 확대하면 역이 보입니다"를 §2.2의 상태 줄(`map-chip-status`)에
   잠깐 띄운다. 누른 칩만 알리고 4.5초 뒤 스스로 내려간다. 축소해서 숨을 때, 지도를 움직일 때, 칩을 끌 때, 화면을 처음 열 때는
   띄우지 않는다. 장소가 켜져 있으면 "장소에 포함" 안내만 뜬다(소유자 결정, 2026-12-22).
 - **휴게소만 센 묶음**은 개수 거품 대신 휴게소 마커와 같은 그림이고 접근 이름은 "휴게소 N곳 — 눌러 확대"다. 서버 묶음 응답에는
@@ -222,13 +224,14 @@ x ⊑ c ⇔ x가 c의 하위 분류 접두(Map `category_subtree_prefix`)로 시
   | 숙박 | `03000000` | `03` | BedDouble | `숙박` P-10 `#8E24AA` | 7.04:1 | 6.29:1 |
   | 역 | `06030300` + `06030200` | `060303`·`060302` | TrainFront | (없음) Map 마커 색 P-10 `#8E24AA` | 7.04:1 | 6.29:1 |
   | 공항 | `06050000` | `0605` | Plane | (없음) Map 마커 색 P-10 `#8E24AA` | 7.04:1 | 6.29:1 |
+  | 여객선 | `06060000` | `0606` | Ship | (없음) Map 마커 색 P-10 `#8E24AA` | 7.04:1 | 6.29:1 |
   | 휴게소 | `06040100` | `060401` | Hamburger | (없음) Map 마커 색 P-06 `#00897B` | 약 4.0:1 | 약 3.6:1 |
 
   - **칩 하나 = 분류 코드 여럿**(2026-12-02): '역'은 기차역과 지하철역 둘을 싣는다. 부모 `06030000`(교통 > 정류장)은 버스
     정류장 `06030100`·택시 승강장 `06030400`까지 끌어오므로 쓰지 않는다. 칩 키(`code`, 상태 G의 원소·`data-testid`
     `map-group-chip-{code}`)는 늘 대표 코드 `categories[0].code`다 — 코드 하나짜리 칩은 키가 곧 그 코드라 이전 칩과 상태·test
     id가 같다. 쿼리는 고른 칩의 코드를 칩 순서·칩 안 순서로 펼쳐 보낸다(`06030300`, `06030200`). **PinVi API·Map은 칩을 모른다**
-    — 8자리 코드 목록만 받으므로 API 변경이 없다. 펼친 뒤 최대 개수는 장소를 끈 kind 2개 + 코드 8개 = 10이라 서버 상한 16 안이다
+    — 8자리 코드 목록만 받으므로 API 변경이 없다. 펼친 뒤 최대 개수는 장소를 끈 kind 2개 + 코드 9개 = 11이라 서버 상한 16 안이다
     (`MAX_EXPLORE_QUERY_SELECTORS`, vitest 고정).
   - 역·공항·휴게소 색·아이콘: `CATEGORY_MARKER`에 항목이 없어 Map이 그 마커에 실제로 주는 값을 따른다(휴게소는 `krex.REST_AREA_MARKER_COLOR`
     = P-06. Map은 휴게소에 maki `fast-food`를 주지만 패스트푸드·분식 음식점 `02010600`·`02010900`도 같은 이름이라, `resolveMarkerStyle`이
@@ -236,8 +239,8 @@ x ⊑ c ⇔ x가 c의 하위 분류 접두(Map `category_subtree_prefix`)로 시
     Map `transport_reference_places._RAIL_MARKER_COLOR`·`krairport.AIRPORT_MARKER_COLOR` = P-10, maki `rail`·`airport`(앱 그림
     TrainFront·Plane, `MARKER_ICON_GLYPHS`). 지하철역 마커의 maki `rail-metro`도 `MARKER_ICON_GLYPHS`에서 TrainFront로 묶어(고르기
     목록 밖의 유일한 키) 기차역·지하철역 마커와 '역' 칩이 같은 그림이다.
-  - **숙박·역·공항은 같은 P-10**이다. 세 칩은 색이 아니라 **아이콘(BedDouble·TrainFront·Plane)과 라벨**로 구분한다 — 색만으로
-    구분하는 칩은 없다(WCAG 1.4.1). 지도 마커도 같다(Map이 셋 모두에 P-10을 준다).
+  - **숙박·역·공항·여객선은 같은 P-10**이다. 네 칩은 색이 아니라 **아이콘(BedDouble·TrainFront·Plane·Ship)과 라벨**로 구분한다 — 색만으로
+    구분하는 칩은 없다(WCAG 1.4.1). 지도 마커도 같다(Map이 넷 모두에 P-10을 준다).
   - '역' 칩의 접근 이름은 "역(기차·지하철)"(`ariaLabel`)이고 보이는 라벨은 "역"이다 — 보이는 라벨이 이름 앞에 그대로 있어
     음성 명령도 맞는다(WCAG 2.5.3).
 
@@ -266,16 +269,16 @@ x ⊑ c ⇔ x가 c의 하위 분류 접두(Map `category_subtree_prefix`)로 시
 | API unit | `tests/unit/test_kor_travel_map_feature_match_echo.py` | 실제 client 해석 경로(`httpx.MockTransport`)로 echo 없음·null·타입 오류·집합 불일치 → 예외 + ERROR 로그 + 503 `FEATURE_FILTER_UNVERIFIED`, 순서만 다른 echo 통과, 반복 불일치에도 회로 닫힘, Map 422 `details` 전달 |
 | API integration | `tests/integration/test_features_api.py` | "주유소는 어떤 요청에도 in-bounds에 없다"(Map 의미를 흉내 낸 fake), `max_items == limit`, `PARAMETER_REMOVED`, Map 422 `details`, 실제 client로 echo 불일치 → 503 |
 | 계약 | `tests/unit/test_kor_travel_map_contract.py` | `FeatureMatchMeta.{match, exclude}`, Meta 결합, client 전송 query — PR-2a(#833) 재vendor 스냅샷 위에서 green |
-| vitest | `tests/MapFilterChips.test.tsx` | 13개 칩·중첩 group, 역·공항(코드 펼치기·칩 키 = 대표 코드·선택 값 상한 10 ≤ 16·역 popup 판정은 버스 정류장 제외·아이콘 = 마커 그림), 포함 상태(`aria-disabled`·설명·`aria-pressed` 유지·포함 채움), 대비(흰 칩·포함 채움), prefix 상수, 쿼리 정규화(접지 않음), 상태 전이, popup 출처 규칙 |
+| vitest | `tests/MapFilterChips.test.tsx` | 14개 칩·중첩 group, 역·공항(코드 펼치기·칩 키 = 대표 코드·선택 값 상한 11 ≤ 16·역 popup 판정은 버스 정류장 제외·아이콘 = 마커 그림), 포함 상태(`aria-disabled`·설명·`aria-pressed` 유지·포함 채움), 대비(흰 칩·포함 채움), prefix 상수, 쿼리 정규화(접지 않음), 상태 전이, popup 출처 규칙 |
 | vitest | `tests/FeatureMapView.categoryChips.test.tsx` | 시퀀스 ①~⑥의 정확한 요청 순서, 빈 상태(교통만·늦은 추천 복원·추천 모두 풀기 포함), 낮은 확대의 역·공항, 휴게소 묶음(조회마다 화면 범위를 옮겨 캐시를 비켜 간다), 역·공항 코드 펼침 순서, 죽은 탭 재알림, popup 출처, 빈 결과 안내 미표시 |
 | vitest | `tests/apiClientInBoundsQuery.test.ts` | `category_groups` 반복 파라미터, 캐시(query) 키가 kinds와 groups를 구분 |
-| e2e(mocked) | `e2e/map-explore.e2e.ts` | 데스크톱·390px에서 13개 칩 모두 도달·단서(키보드 Tab 포함) |
-| e2e(canvas) | `e2e/map-explore.e2e.ts` `탐색 지도 분류 칩은 …` | 시퀀스 ①~⑥(같은 화면의 같은 쿼리는 viewport 캐시가 그리므로 "처음 보는 쿼리의 순서" + '0건'), '관광지'가 `category_groups=01000000`만 보내고 축제 마커가 섞이지 않음(목 응답 기준), 역은 확대한 뒤 두 코드를 보내고 버스 정류장을 섞지 않음, 휴게소 묶음 아이콘, 검색 출처 popup 유지 |
+| e2e(mocked) | `e2e/map-explore.e2e.ts` | 데스크톱·390px에서 14개 칩 모두 도달·단서(키보드 Tab 포함) |
+| e2e(canvas) | `e2e/map-explore.e2e.ts` `탐색 지도 분류 칩은 …` | 시퀀스 ①~⑥(같은 화면의 같은 쿼리는 viewport 캐시가 그리므로 "처음 보는 쿼리의 순서" + '0건'), '관광지'가 `category_groups=01000000`만 보내고 축제 마커가 섞이지 않음(목 응답 기준), 역은 확대한 뒤 두 코드를 보내고 버스 정류장을 섞지 않음, 휴게소 묶음 아이콘, 여객선터미널의 숫자 묶음, 검색 출처 popup 유지 |
 | live | `e2e-live/specs/search/explore-map.live.spec.ts` SRCH-056 | 운영 Map이 역·공항 코드를 200으로 받고 그 분류 장소만 준다(읽기 전용) |
 
 - canvas e2e 제목은 모두 `test:e2e:map-canvas`의 `--grep` 목록에 이미 있는 '탐색 지도 분류 칩은'으로 시작한다 — 목록에 없는
   canvas 시험은 어느 CI 단계에서도 돌지 않는다.
-- 다시 쓴 1차 고정 시험: "전부 고름 = 미선택" 접힘 단언(vitest·e2e), 칩 개수 `7` → `11`(2026-12-02 역·공항으로 `13`), "데스크톱 가로 스크롤 없음" → "모든 칩
+- 다시 쓴 1차 고정 시험: "전부 고름 = 미선택" 접힘 단언(vitest·e2e), 칩 개수 `7` → `11`(2026-12-02 역·공항으로 `13`, 2026-12-23 여객선으로 `14`), "데스크톱 가로 스크롤 없음" → "모든 칩
   도달 + 단서".
 
 ## 7. 배포·롤백
