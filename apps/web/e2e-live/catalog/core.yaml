@@ -326,7 +326,7 @@
   cleanup: [없음]
   automation: scripted
   spec: specs/core/core-mobile.live.spec.ts#CORE-019
-  notes: 공용 DetailSheet(@kor-travel/ui 1.8.0, components/map/DetailPanel.tsx).
+  notes: 공용 DetailSheet(@kor-travel/ui 1.8.1, components/map/DetailPanel.tsx).
 
 - id: CORE-020
   title: 모바일 일자 패널 — 열린 채 시작/닫기/다시 열기/일자 전환(스와이프 미구현 → 버튼 경로)

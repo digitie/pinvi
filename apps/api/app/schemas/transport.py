@@ -703,3 +703,39 @@ class RailStationTimetableResponse(BaseModel):
     source_name: str | None = None
     next_departures_available: bool
     groups: list[RailDestinationGroup] = Field(default_factory=list)
+
+
+RailRouteStatus = Literal["stored", "not_collected", "no_data", "not_listed", "unlinked"]
+RailNeighborStatus = Literal["known", "list_end", "branched", "sequence_gap", "unverified"]
+
+
+class RailStationNeighbor(BaseModel):
+    """노선 순번으로 바로 옆인 역. ``known``일 때만 이름이 있다. 나머지는 이웃을 확인하지 못한 것이다."""
+
+    status: RailNeighborStatus
+    station_name: str | None = None
+    #: transport 철도역 키. 철도역 목록에 없는 역이면 null이다.
+    identity_key: str | None = None
+
+
+class RailStationRoute(BaseModel):
+    route_code: str
+    route_name: str | None = None
+    #: 원천 순번이 하나 작은 역. 상행·하행이나 열차가 가는 쪽을 뜻하지 않는다.
+    previous: RailStationNeighbor
+    #: 원천 순번이 하나 큰 역.
+    next: RailStationNeighbor
+
+
+class RailStationDetailResponse(BaseModel):
+    """`GET /transport/rail-stations/detail?identity_key=` — 도시철도 역(노선 하나)의 앞뒤 역."""
+
+    identity_key: str
+    station_name: str
+    #: ``stored``가 아니면 노선 순서가 없다(``routes=[]``). 이것도 200이다.
+    status: RailRouteStatus
+    #: 저장본이 14일을 넘었다.
+    stale: bool
+    collected_at: AwareDatetime | None = None
+    source_name: str | None = None
+    routes: list[RailStationRoute] = Field(default_factory=list)

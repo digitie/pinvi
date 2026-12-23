@@ -207,10 +207,34 @@ function timetableBody(identityKey: string) {
   };
 }
 
+function neighborsBody(identityKey: string) {
+  const known = (name: string) => ({ status: 'known', station_name: name, identity_key: null });
+  const second = identityKey === LINE_B.identity_key;
+  return {
+    identity_key: identityKey,
+    station_name: second ? '시청' : '서울역',
+    status: 'stored',
+    stale: false,
+    collected_at: iso(-60),
+    source_name: 'KRIC',
+    routes: [
+      {
+        route_code: second ? '2' : '1',
+        route_name: second ? '2호선' : '1호선',
+        previous: known(second ? '충정로(경기대입구)' : '시청'),
+        next: second
+          ? { status: 'list_end', station_name: null, identity_key: null }
+          : known('남영'),
+      },
+    ],
+  };
+}
+
 interface TransportCalls {
   flights: string[];
   parking: string[];
   timetableKeys: string[];
+  detailKeys: string[];
 }
 
 /** 경로별 응답 바꾸기 — 상태 코드·오류 code·Retry-After, 또는 응답을 붙잡아 두는 문(deferred). */
@@ -220,6 +244,7 @@ interface Override {
   reason?: string;
   retryAfter?: string;
   gate?: Promise<void>;
+  body?: unknown;
 }
 
 interface MockOptions {
@@ -256,7 +281,10 @@ async function fulfill(
     });
     return;
   }
-  await route.fulfill({ contentType: 'application/json', body: JSON.stringify({ data: body() }) });
+  await route.fulfill({
+    contentType: 'application/json',
+    body: JSON.stringify({ data: override?.body ?? body() }),
+  });
 }
 
 async function json(page: Page, re: RegExp, data: (url: URL) => unknown) {
@@ -270,7 +298,7 @@ async function json(page: Page, re: RegExp, data: (url: URL) => unknown) {
 }
 
 async function mockRoutes(page: Page, options: MockOptions): Promise<TransportCalls> {
-  const calls: TransportCalls = { flights: [], parking: [], timetableKeys: [] };
+  const calls: TransportCalls = { flights: [], parking: [], timetableKeys: [], detailKeys: [] };
   const overrides = options.overrides ?? {};
   const features = options.features ?? [EXPLORE_FEATURE];
   await json(page, /.*\/auth\/refresh$/, () => ({ user_id: userId }));
@@ -326,6 +354,12 @@ async function mockRoutes(page: Page, options: MockOptions): Promise<TransportCa
     const key = new URL(request.url()).searchParams.get('identity_key') ?? '';
     calls.timetableKeys.push(key);
     await fulfill(route, overrides[`timetable:${key}`], () => timetableBody(key));
+  });
+  await page.route(/.*\/transport\/rail-stations\/detail\?.*$/, async (route, request) => {
+    if (!isFetch(request.resourceType())) return route.fallback();
+    const key = new URL(request.url()).searchParams.get('identity_key') ?? '';
+    calls.detailKeys.push(key);
+    await fulfill(route, overrides[`detail:${key}`], () => neighborsBody(key));
   });
   return calls;
 }
@@ -395,7 +429,7 @@ test.describe('교통 장소 상세 시트 — 공항·지하철역(ADR-086)', (
       })
       .toBe(0);
     await page.waitForTimeout(1_000);
-    expect(calls).toEqual({ flights: [], parking: [], timetableKeys: [] });
+    expect(calls).toEqual({ flights: [], parking: [], timetableKeys: [], detailKeys: [] });
     await expect(sheet.getByTestId(`${ID}-airport-flights`)).toHaveCount(0);
     await expect(sheet.getByTestId(`${ID}-airport-parking`)).toHaveCount(0);
   });
@@ -513,12 +547,18 @@ test.describe('교통 장소 상세 시트 — 공항·지하철역(ADR-086)', (
       /^10:11/,
     ]);
     await expect(line).toContainText('첫차 05:20 · 막차 23:51');
+    await expect(line.getByRole('list', { name: '앞뒤 역' }).getByRole('listitem')).toHaveText([
+      '시청',
+      '서울역',
+      '남영',
+    ]);
     await expect(line).toContainText('시간표 기준 예정 시각 · 실시간 아님');
     await expect(sheet.getByRole('table')).toHaveCount(0);
     await sheet.getByRole('button', { name: '전체 시간표' }).click();
     await expect(sheet.getByRole('heading', { name: '인천행 3회' })).toBeVisible();
     await expect(sheet.getByRole('table', { name: '인천행 오늘 전체 시간표' })).toBeVisible();
     expect(calls.timetableKeys).toEqual(['서울교통공사|1호선|133|서울역']);
+    expect(calls.detailKeys).toEqual(['서울교통공사|1호선|133|서울역']);
   });
 
   test('교통 장소 상세 시트 — 역 A → B: 늦게 오는 B 시간표 동안 A의 시간표가 보이지 않는다', async ({
@@ -548,7 +588,42 @@ test.describe('교통 장소 상세 시트 — 공항·지하철역(ADR-086)', (
     await expect(sheet.getByRole('region', { name: '서울교통공사 1호선 시간표' })).toHaveCount(0);
     bGate.open();
     await expect(lineB.getByRole('heading', { level: 4, name: '인천행' })).toBeVisible();
+    // 앞 역만 확인된 노선 — 다른 쪽은 비우고 1호선의 이웃도 남지 않는다.
+    await expect(lineB.getByRole('list', { name: '앞뒤 역' }).getByRole('listitem')).toHaveCount(2);
+    await expect(lineB).not.toContainText('남영');
     await expect(sheet.getByRole('region', { name: '서울교통공사 1호선 시간표' })).toHaveCount(0);
+  });
+
+  test('교통 장소 상세 시트 — 늦게 온 앞뒤 역은 넣지 않고, 상세를 다시 열면 함께 보인다', async ({ page }) => {
+    const late = gate();
+    const overrides: Record<string, Override> = {
+      [`detail:${LINE_A.identity_key}`]: { gate: late.promise },
+    };
+    await mockRoutes(page, {
+      features: [STATION_A],
+      cards: {
+        [STATION_A.feature_id]: { transport_ref: STATION_REF, station_timetable_available: true },
+      },
+      overrides,
+    });
+    let sheet = await openExploreDetailSheet(page, STATION_A);
+    const cards = sheet.getByRole('list', { name: '행선지별 열차' });
+    await expect(cards).toBeVisible();
+    const top = (await cards.boundingBox())!.y;
+    const answered = page.waitForResponse(/\/transport\/rail-stations\/detail\?/);
+    late.open();
+    await (await answered).finished();
+    await page.waitForTimeout(500);
+    await expect(sheet.getByRole('list', { name: '앞뒤 역' })).toHaveCount(0);
+    expect((await cards.boundingBox())!.y).toBe(top);
+    delete overrides[`detail:${LINE_A.identity_key}`];
+    await closeSheet(page);
+    sheet = await openExploreDetailSheet(page, STATION_A, { navigate: false });
+    await expect(sheet.getByRole('list', { name: '앞뒤 역' }).getByRole('listitem')).toHaveText([
+      '시청',
+      '서울역',
+      '남영',
+    ]);
   });
 });
 
@@ -575,8 +650,63 @@ test.describe('교통 장소 상세 시트 — 390px', () => {
     const sheet = await openExploreDetailSheet(page, STATION_A);
     const line = sheet.getByRole('region', { name: '서울교통공사 1호선 시간표' });
     await expect(line.getByRole('list', { name: '다음 열차' })).toBeVisible();
+    await expect(line.getByRole('list', { name: '앞뒤 역' })).toBeVisible();
     await sheet.getByRole('button', { name: '전체 시간표' }).click();
     await expect(sheet.getByRole('table')).toBeVisible();
     expect(await horizontalOverflow(page)).toBeLessThanOrEqual(0);
   });
+
+  for (const [width, percent] of [
+    [320, 100],
+    [320, 200],
+    [390, 200],
+  ] as const) {
+    test(`교통 장소 상세 시트 — 긴 앞뒤 역 이름이 잘리지 않는다 (${width}px, 글자 ${percent}%)`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 844 });
+      const key = LINE_A.identity_key;
+      const body = neighborsBody(key);
+      const side = (name: string) => ({ status: 'known', station_name: name, identity_key: null });
+      await mockRoutes(page, {
+        features: [STATION_A],
+        cards: {
+          [STATION_A.feature_id]: { transport_ref: STATION_REF, station_timetable_available: true },
+        },
+        overrides: {
+          [`detail:${key}`]: {
+            body: {
+              ...body,
+              station_name: '동대문역사문화공원',
+              routes: [
+                { ...body.routes[0]!, previous: side('을지로4가'), next: side('디지털미디어시티') },
+              ],
+            },
+          },
+        },
+      });
+      const sheet = await openExploreDetailSheet(page, STATION_A);
+      const band = sheet.getByRole('list', { name: '앞뒤 역' });
+      await expect(band).toBeVisible();
+      await page.addStyleTag({ content: `html { font-size: ${percent}% !important; }` });
+      const names = band.getByRole('listitem');
+      await expect(names).toHaveText(['을지로4가', '동대문역사문화공원', '디지털미디어시티']);
+      for (const item of [band, ...(await names.all())]) {
+        const box = await item.evaluate((el) => {
+          const style = getComputedStyle(el);
+          return {
+            over: el.scrollWidth - el.clientWidth,
+            tall: el.scrollHeight - el.clientHeight,
+            // 글자가 들어갈 너비. 0이면 이름이 통째로 사라진다.
+            room: el.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight),
+            font: parseFloat(style.fontSize),
+          };
+        });
+        expect(box.over).toBeLessThanOrEqual(0);
+        expect(box.tall).toBeLessThanOrEqual(0);
+        expect(box.room).toBeGreaterThanOrEqual(box.font);
+        expect(box.font).toBe((14 * percent) / 100);
+      }
+    });
+  }
 });

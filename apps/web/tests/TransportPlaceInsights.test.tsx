@@ -4,18 +4,25 @@ import type {
   AirportFlightsResponse,
   AirportParkingResponse,
   FeatureDetailCard,
+  RailStationDetailResponse,
   RailStationTimetableResponse,
 } from '@pinvi/schemas';
 
 const airportFlights = vi.fn();
 const airportParking = vi.fn();
 const railStationTimetable = vi.fn();
+const railStationDetail = vi.fn();
 vi.mock('@/lib/api', () => ({ apiClient: {} }));
 vi.mock('@pinvi/api-client', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@pinvi/api-client')>();
   return {
     ...actual,
-    transportApi: () => ({ airportFlights, airportParking, railStationTimetable }),
+    transportApi: () => ({
+      airportFlights,
+      airportParking,
+      railStationTimetable,
+      railStationDetail,
+    }),
   };
 });
 
@@ -176,6 +183,38 @@ function parking(extra: Partial<AirportParkingResponse> = {}): AirportParkingRes
   } as AirportParkingResponse;
 }
 
+type Neighbor = RailStationDetailResponse['routes'][number]['previous'];
+
+function neighbor(name: string | null, status: Neighbor['status'] = 'list_end'): Neighbor {
+  return name === null
+    ? { status, station_name: null, identity_key: null }
+    : { status: 'known', station_name: name, identity_key: null };
+}
+
+function neighbors(
+  previous: string | null,
+  next: string | null,
+  extra: Partial<RailStationDetailResponse> = {},
+): RailStationDetailResponse {
+  return {
+    identity_key: '서울교통공사|1호선|133|서울역',
+    station_name: '서울역',
+    status: 'stored',
+    stale: false,
+    collected_at: '2026-12-22T20:50:00Z',
+    source_name: 'KRIC',
+    routes: [
+      {
+        route_code: '1',
+        route_name: '1호선',
+        previous: neighbor(previous),
+        next: neighbor(next),
+      },
+    ],
+    ...extra,
+  };
+}
+
 function timetable(
   extra: Partial<RailStationTimetableResponse> = {},
 ): RailStationTimetableResponse {
@@ -224,6 +263,8 @@ beforeEach(() => {
   airportFlights.mockReset();
   airportParking.mockReset();
   railStationTimetable.mockReset();
+  railStationDetail.mockReset();
+  railStationDetail.mockResolvedValue(neighbors(null, null));
   vi.spyOn(Date, 'now').mockReturnValue(NOW);
 });
 
@@ -429,8 +470,8 @@ describe('지하철역 — 노선별 시간표', () => {
     // 일반철도·KTX 노선은 전환 버튼에도 없고, 고르지 않은 노선은 부르지 않는다.
     const lines = within(within(station).getByRole('group', { name: '노선' }));
     expect(lines.getAllByRole('button').map((button) => button.textContent)).toEqual([
-      '서울교통공사 1호선',
-      '서울교통공사 4호선',
+      '1호선',
+      '4호선',
     ]);
     expect(railStationTimetable.mock.calls.map((call) => call[0])).toEqual([
       '서울교통공사|1호선|133|서울역',
@@ -447,7 +488,7 @@ describe('지하철역 — 노선별 시간표', () => {
       '시간표 기준 예정 시각 · 실시간 아님',
     );
 
-    fireEvent.click(lines.getByRole('button', { name: '서울교통공사 4호선' }));
+    fireEvent.click(lines.getByRole('button', { name: '4호선' }));
     const notice = await screen.findByTestId(`${ID}-station-notice`);
     expect(notice).toHaveAttribute('data-status', 'not_collected');
     expect(notice).toHaveTextContent('아직 이 노선의 시간표를 수집하지 않았습니다');
@@ -481,7 +522,7 @@ describe('지하철역 — 노선별 시간표', () => {
     expect(await screen.findByTestId(`${ID}-station-notice`)).toHaveTextContent(
       '이 노선은 시간표가 없어요.',
     );
-    expect(screen.getByRole('button', { name: '서울교통공사 4호선' })).toBeVisible();
+    expect(screen.getByRole('button', { name: '4호선' })).toBeVisible();
     unmount();
     render(
       <FeatureDetailCardBody
@@ -495,6 +536,197 @@ describe('지하철역 — 노선별 시간표', () => {
     );
     await waitFor(() => expect(screen.queryByTestId(`${ID}-station`)).toBeNull());
     expect(screen.getByTestId('place-info-maps-toggle')).toBeVisible();
+  });
+});
+
+describe('지하철역 — 앞뒤 역', () => {
+  const BAND = `${ID}-station-neighbors`;
+  const card = () =>
+    placeCard({ name: '서울역', transport_ref: STATION_REF, station_timetable_available: true });
+  const names = () =>
+    within(screen.getByRole('list', { name: '앞뒤 역' }))
+      .getAllByRole('listitem')
+      .map((item) => item.textContent);
+
+  it('확인된 양쪽 이름을 보이고, 누를 수 있는 것은 없다', async () => {
+    railStationTimetable.mockResolvedValue(timetable());
+    railStationDetail.mockResolvedValue(neighbors('시청', '남영'));
+    render(<FeatureDetailCardBody card={card()} />);
+    const band = await screen.findByTestId(BAND);
+    expect(names()).toEqual(['시청', '서울역', '남영']);
+    expect(within(band).queryByRole('button')).toBeNull();
+    expect(within(band).queryByRole('link')).toBeNull();
+    // 지금 역은 가운데 하나다.
+    expect(band.querySelector('[aria-current="location"]')).toHaveTextContent('서울역');
+    // 띠가 보일 때 방향 카드도 함께 있다.
+    expect(screen.getByTestId(`${ID}-station-group`)).toBeInTheDocument();
+  });
+
+  it('한쪽만 확인되면 그쪽만 보이고 까닭을 적지 않는다', async () => {
+    railStationTimetable.mockResolvedValue(timetable());
+    railStationDetail.mockResolvedValue(neighbors('시청', null));
+    render(<FeatureDetailCardBody card={card()} />);
+    const band = await screen.findByTestId(BAND);
+    expect(names()).toEqual(['시청', '서울역']);
+    expect(band).not.toHaveTextContent('종점');
+  });
+
+  it('고른 노선의 색으로 그리고, 지금 역 칸은 테두리만 칠한다', async () => {
+    railStationTimetable.mockImplementation((key: string) =>
+      Promise.resolve(timetable({ identity_key: key })),
+    );
+    railStationDetail.mockImplementation((key: string) =>
+      Promise.resolve(neighbors('시청', '남영', { identity_key: key })),
+    );
+    render(<FeatureDetailCardBody card={card()} />);
+    const band = () => screen.getByRole('list', { name: '앞뒤 역' });
+    const button = (line: string) => screen.getByRole('button', { name: line });
+    await screen.findByTestId(BAND);
+    expect(band()).toHaveStyle({ backgroundColor: '#004A85', color: '#FFFFFF' });
+    const here = band().querySelector<HTMLElement>('[aria-current="location"]')!;
+    expect(here).toHaveStyle({ borderColor: '#004A85' });
+    expect(here.style.backgroundColor).toBe('');
+    expect(button('1호선')).toHaveStyle({ backgroundColor: '#004A85' });
+    expect(button('4호선').getAttribute('style')).toBeFalsy();
+    fireEvent.click(button('4호선'));
+    await screen.findByTestId(BAND);
+    expect(band()).toHaveStyle({ backgroundColor: '#009BCE', color: '#000000' });
+    expect(button('4호선')).toHaveStyle({ backgroundColor: '#009BCE' });
+    expect(button('1호선').getAttribute('style')).toBeFalsy();
+  });
+
+  it('색을 모르는 노선은 원래의 검은색이다', async () => {
+    railStationTimetable.mockResolvedValue(timetable());
+    railStationDetail.mockResolvedValue(
+      neighbors('시청', '남영', { identity_key: '새운영기관|새노선|1|서울역' }),
+    );
+    render(<FeatureDetailCardBody card={card()} />);
+    await screen.findByTestId(BAND);
+    const band = screen.getByRole('list', { name: '앞뒤 역' });
+    expect(band.getAttribute('style')).toBeFalsy();
+    expect(band).toHaveClass('bg-ink', 'text-canvas');
+  });
+
+  it('뒤 역만 확인되면 오른쪽에 보인다', async () => {
+    railStationTimetable.mockResolvedValue(timetable());
+    railStationDetail.mockResolvedValue(neighbors(null, '남영'));
+    render(<FeatureDetailCardBody card={card()} />);
+    await screen.findByTestId(BAND);
+    expect(names()).toEqual(['서울역', '남영']);
+    expect(screen.getByText('남영')).toHaveClass('col-start-3');
+  });
+
+  it('확인되지 않은 쪽에 역 이름이 실려 와도 보이지 않는다', async () => {
+    railStationTimetable.mockResolvedValue(timetable());
+    const guess: Neighbor = { status: 'branched', station_name: '도림천', identity_key: null };
+    railStationDetail.mockResolvedValue(
+      neighbors(null, null, {
+        routes: [{ route_code: '2', route_name: '2호선', previous: neighbor('시청'), next: guess }],
+      }),
+    );
+    render(<FeatureDetailCardBody card={card()} />);
+    await screen.findByTestId(BAND);
+    expect(names()).toEqual(['시청', '서울역']);
+  });
+
+  it.each([
+    ['양쪽 모두 모름', () => Promise.resolve(neighbors(null, null))],
+    [
+      '아직 받지 않은 노선',
+      () => Promise.resolve(neighbors(null, null, { status: 'not_collected', routes: [] })),
+    ],
+    ['404', () => Promise.reject(new ApiError('RAIL_STATION_DETAIL_UNAVAILABLE', 'x', 404, {}))],
+    ['503', () => Promise.reject(new ApiError('TRANSPORT_EXPORT_UNAVAILABLE', 'x', 503, {}))],
+  ])('%s — 띠도 다시 시도도 없고 시간표는 그대로다', async (_name, answer) => {
+    railStationTimetable.mockResolvedValue(timetable());
+    railStationDetail.mockImplementation(answer);
+    render(<FeatureDetailCardBody card={card()} />);
+    expect(await screen.findByTestId(`${ID}-station-group`)).toHaveTextContent('인천행');
+    expect(screen.queryByTestId(BAND)).toBeNull();
+    expect(screen.queryByRole('button', { name: /다시 시도/ })).toBeNull();
+    expect(railStationDetail).toHaveBeenCalledTimes(1);
+  });
+
+  it('괄호가 붙은 이름은 짧게 보이고 화면 낭독기에는 전체를 준다', async () => {
+    railStationTimetable.mockResolvedValue(timetable());
+    railStationDetail.mockResolvedValue(neighbors('교대(법원.검찰청)', null));
+    render(<FeatureDetailCardBody card={card()} />);
+    const band = await screen.findByTestId(BAND);
+    expect(within(band).getByText('교대')).toHaveAttribute('aria-hidden', 'true');
+    expect(within(band).getByText('교대(법원.검찰청)')).toHaveClass('sr-only');
+  });
+
+  it('노선 자료가 둘이면 이웃을 아는 것마다 노선 이름을 붙여 한 줄씩 보인다', async () => {
+    railStationTimetable.mockResolvedValue(timetable());
+    railStationDetail.mockResolvedValue(
+      neighbors(null, null, {
+        routes: [
+          { route_code: 'a', route_name: '본선', previous: neighbor('가'), next: neighbor('나') },
+          { route_code: 'b', route_name: '지선', previous: neighbor('다'), next: neighbor(null) },
+          { route_code: 'c', route_name: '모름', previous: neighbor(null), next: neighbor(null) },
+        ],
+      }),
+    );
+    render(<FeatureDetailCardBody card={card()} />);
+    await screen.findByTestId(BAND);
+    expect(screen.getByRole('list', { name: '본선 앞뒤 역' })).toHaveTextContent('가서울역나');
+    expect(screen.getByRole('list', { name: '지선 앞뒤 역' })).toHaveTextContent('다서울역');
+    expect(screen.queryByText('모름')).toBeNull();
+  });
+
+  it('노선을 바꾸면 그 노선의 이웃만 보인다', async () => {
+    railStationTimetable.mockImplementation((key: string) =>
+      Promise.resolve(timetable({ identity_key: key })),
+    );
+    railStationDetail.mockImplementation((key: string) =>
+      Promise.resolve(
+        key.includes('4호선') ? neighbors('회현', '숙대입구') : neighbors('시청', '남영'),
+      ),
+    );
+    render(<FeatureDetailCardBody card={card()} />);
+    await screen.findByTestId(BAND);
+    fireEvent.click(screen.getByRole('button', { name: '4호선' }));
+    expect(screen.queryByTestId(BAND)).toBeNull();
+    await screen.findByTestId(BAND);
+    expect(names()).toEqual(['회현', '서울역', '숙대입구']);
+    expect(railStationDetail).toHaveBeenCalledTimes(2);
+  });
+
+  it('앞뒤 역이 늦으면 그 노선을 보는 동안은 넣지 않고, 노선을 바꿨다가 돌아오면 넣는다', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] });
+    try {
+      const late = deferred<RailStationDetailResponse>();
+      railStationTimetable.mockResolvedValue(timetable());
+      railStationDetail.mockReturnValue(late.promise);
+      render(<FeatureDetailCardBody card={card()} />);
+      // 시간표가 온 때부터 센다.
+      await act(() => vi.advanceTimersByTimeAsync(0));
+      await act(() => vi.advanceTimersByTimeAsync(499));
+      expect(screen.getByTestId(`${ID}-station-loading`)).toBeInTheDocument();
+      await act(() => vi.advanceTimersByTimeAsync(1));
+      expect(screen.getByTestId(`${ID}-station-group`)).toBeInTheDocument();
+      late.resolve(neighbors('시청', '남영'));
+      await act(() => vi.advanceTimersByTimeAsync(0));
+      // 이미 보이는 카드를 밀지 않는다.
+      expect(screen.queryByTestId(BAND)).toBeNull();
+      vi.mocked(Date.now).mockReturnValue(NOW + 60_000);
+      await act(() => vi.advanceTimersByTimeAsync(60_000));
+      expect(railStationTimetable).toHaveBeenCalledTimes(2);
+      expect(screen.queryByTestId(BAND)).toBeNull();
+      // 이미 고른 노선을 다시 눌러도 그대로다.
+      const pick = async (name: string) => {
+        fireEvent.click(screen.getByRole('button', { name }));
+        await act(() => vi.advanceTimersByTimeAsync(0));
+      };
+      await pick('1호선');
+      expect(screen.queryByTestId(BAND)).toBeNull();
+      expect(railStationDetail).toHaveBeenCalledTimes(1);
+      await pick('4호선');
+      await pick('1호선');
+      expect(names()).toEqual(['시청', '서울역', '남영']);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

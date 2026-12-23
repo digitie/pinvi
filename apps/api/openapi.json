@@ -15547,6 +15547,18 @@
         "title": "Envelope[PublicMapMarkerLayer]",
         "type": "object"
       },
+      "Envelope_RailStationDetailResponse_": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/RailStationDetailResponse"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "title": "Envelope[RailStationDetailResponse]",
+        "type": "object"
+      },
       "Envelope_RailStationTimetableResponse_": {
         "properties": {
           "data": {
@@ -30323,6 +30335,72 @@
         "title": "RailDestinationGroup",
         "type": "object"
       },
+      "RailStationDetailResponse": {
+        "description": "`GET /transport/rail-stations/detail?identity_key=` — 도시철도 역(노선 하나)의 앞뒤 역.",
+        "properties": {
+          "collected_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Collected At"
+          },
+          "identity_key": {
+            "title": "Identity Key",
+            "type": "string"
+          },
+          "routes": {
+            "items": {
+              "$ref": "#/components/schemas/RailStationRoute"
+            },
+            "title": "Routes",
+            "type": "array"
+          },
+          "source_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Name"
+          },
+          "stale": {
+            "title": "Stale",
+            "type": "boolean"
+          },
+          "station_name": {
+            "title": "Station Name",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "stored",
+              "not_collected",
+              "no_data",
+              "not_listed",
+              "unlinked"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "identity_key",
+          "station_name",
+          "status",
+          "stale"
+        ],
+        "title": "RailStationDetailResponse",
+        "type": "object"
+      },
       "RailStationLineRef": {
         "description": "역 묶음의 노선 1개(transport 철도역 export 한 행).",
         "properties": {
@@ -30427,6 +30505,81 @@
           "source"
         ],
         "title": "RailStationLineRef",
+        "type": "object"
+      },
+      "RailStationNeighbor": {
+        "description": "노선 순번으로 바로 옆인 역. ``known``일 때만 이름이 있다. 나머지는 이웃을 확인하지 못한 것이다.",
+        "properties": {
+          "identity_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Identity Key"
+          },
+          "station_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Station Name"
+          },
+          "status": {
+            "enum": [
+              "known",
+              "list_end",
+              "branched",
+              "sequence_gap",
+              "unverified"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status"
+        ],
+        "title": "RailStationNeighbor",
+        "type": "object"
+      },
+      "RailStationRoute": {
+        "properties": {
+          "next": {
+            "$ref": "#/components/schemas/RailStationNeighbor"
+          },
+          "previous": {
+            "$ref": "#/components/schemas/RailStationNeighbor"
+          },
+          "route_code": {
+            "title": "Route Code",
+            "type": "string"
+          },
+          "route_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Route Name"
+          }
+        },
+        "required": [
+          "route_code",
+          "previous",
+          "next"
+        ],
+        "title": "RailStationRoute",
         "type": "object"
       },
       "RailStationTimetableResponse": {
@@ -59213,6 +59366,86 @@
           }
         },
         "summary": "Mobility",
+        "tags": [
+          "transport"
+        ]
+      }
+    },
+    "/transport/rail-stations/detail": {
+      "get": {
+        "description": "도시철도 역 노선 하나의 앞뒤 역. 이웃으로 확인된 쪽(``known``)만 이름이 있다.\n\n시간표와 따로 부른다 — 시간표는 1분마다, 역 순서는 일주일에 한 번 바뀐다. 404 ``TRANSPORT_EXPORT_DISABLED`` ·\n404 ``RAIL_STATION_DETAIL_UNAVAILABLE``(``details.reason`` = station_not_found | detail_unsupported) ·\n503 ``TRANSPORT_EXPORT_UNAVAILABLE``.",
+        "operationId": "rail_station_detail_transport_rail_stations_detail_get",
+        "parameters": [
+          {
+            "description": "장소 상세 `transport_ref.lines[].identity_key`(transport 형식, `|` 유지)",
+            "in": "query",
+            "name": "identity_key",
+            "required": true,
+            "schema": {
+              "description": "장소 상세 `transport_ref.lines[].identity_key`(transport 형식, `|` 유지)",
+              "maxLength": 400,
+              "minLength": 1,
+              "pattern": "^[^\\x00-\\x1f\\x7f]+$",
+              "title": "Identity Key",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "pinvi_access",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Pinvi Access"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_RailStationDetailResponse_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Rail Station Detail",
         "tags": [
           "transport"
         ]

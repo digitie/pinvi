@@ -28,10 +28,10 @@ concurrency:
 
 jobs:
   rules:
-    uses: digitie/kor-travel-common/.github/workflows/prometheus-rules-check.yml@6604e3148d28987c6712d1e9cb601577635c1d5d
+    uses: digitie/kor-travel-common/.github/workflows/prometheus-rules-check.yml@124cf2b68d60969329fafa3fa20aacffb6b4f0f7
     with:
       name: pinvi-alerts
-      common-ref: 6604e3148d28987c6712d1e9cb601577635c1d5d
+      common-ref: 124cf2b68d60969329fafa3fa20aacffb6b4f0f7
       config: infra/prometheus/lint.toml
 
   # aggregate-ci는 기존 체크 이름을 정확히 비교한다. 실패·취소도 건너뛰지 않는다.
