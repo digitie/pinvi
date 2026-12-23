@@ -137,6 +137,8 @@ sudo -n backend/.venv/bin/ktdctl pinvi-pair rollback-pinvi --confirm
   API와 ETL이 그대로 도는 것을 시험한 이전 커밋이다. Manager는 배포할 때 돌던 세 이미지가 그 커밋이면 이미지를 기록해 두고, 기록한
   이미지로만 되돌린다. 라벨이 없거나 커밋이 다르면 배포는 되지만 되돌리지 못한다.
 - 되돌린 동안 forest 명단까지 읽어 만든 추천 여행의 새로고침은 409로 거절된다. 저장된 내용은 바뀌지 않고, 새 이미지로 돌아오면 다시 된다.
+- 되돌린 동안 이전 커밋의 `scripts/deploy-node.sh`와 cache-target 마감 명령을 쓰지 않는다. 모르는 DB revision이면 거절한다. 이전 이미지의
+  hot-swap 복원도 새 외래 키를 몰라 거절한다. 복원은 새 이미지로 한다.
 - 되돌리지 못하면 고친 커밋을 새로 배포한다. 데이터를 되돌려야 하면 [backup-restore.md](backup-restore.md)를 따른다.
 
 ### 3.1 DB를 바꾸는 PR이 지킬 것
@@ -152,6 +154,8 @@ sudo -n backend/.venv/bin/ktdctl pinvi-pair rollback-pinvi --confirm
    scripts/check-previous-image-schema.sh          # 되돌린 상황과 ETL의 SQL
    scripts/check-previous-image-schema.sh --all    # 이전 커밋의 통합 시험 전체
    ```
+
+   구조가 달라져서 실패하는 것이 맞는 시험만 스크립트의 목록에 이유와 함께 더한다. 이전 코드가 실행 중에 부르는 일이면 더하지 않고 migration을 고친다.
 
 4. 통과하지 못하면 migration을 고친다. 되돌릴 수 없는 릴리스로 내보내려면 라벨을 빼고 배포를 총괄하는 사람에게 먼저 알린다.
 

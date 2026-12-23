@@ -526,7 +526,7 @@ test('Admin notice plan 생성, 편집, POI 추가, 첨부 업로드를 수행�
   );
 
   await page.route(
-    (url) => adminPath(url) === '/storage/upload-urls',
+    (url) => adminPath(url) === '/admin/storage/upload-urls',
     async (route) => {
       await route.fulfill({
         contentType: 'application/json',

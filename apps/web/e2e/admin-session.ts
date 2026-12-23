@@ -17,10 +17,12 @@ const COOKIE_ENV = 'PINVI_MOCKED_ADMIN_COOKIE';
  * worker마다 로그인하면 로그인 횟수 제한에 걸린다.
  */
 export default async function loginOnce({ projects }: FullConfig) {
-  const { origin } = new URL(projects[0]!.use.baseURL!);
+  const { baseURL, userAgent } = projects[0]!.use;
+  const { origin } = new URL(baseURL!);
   const response = await fetch(origin + '/api/auth/login', {
     method: 'POST',
-    headers: { 'content-type': 'application/json', origin },
+    // 세션은 로그인한 브라우저에 묶인다. 화면을 여는 브라우저와 같은 이름으로 로그인한다.
+    headers: { 'content-type': 'application/json', origin, 'user-agent': userAgent! },
     body: JSON.stringify(MOCKED_ADMIN),
   });
   const value = /^pinvi_admin_session=([^;]+)/.exec(response.headers.get('set-cookie') ?? '')?.[1];
