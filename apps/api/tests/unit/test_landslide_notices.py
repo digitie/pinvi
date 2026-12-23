@@ -196,6 +196,9 @@ class _World:
             ids = request.url.params.get_list("id")
             items = [{"requested_id": key, "place": self.places.get(key)} for key in ids]
             return httpx.Response(200, json={"items": items})
+        if path.endswith("/places"):
+            body = {"items": list(self.places.values()), "truncated": False}
+            return httpx.Response(200, json=body)
         return httpx.Response(200, json=self.places[path.rsplit("/", 1)[1]])
 
     def _geo(self, request: httpx.Request) -> httpx.Response:
@@ -448,6 +451,19 @@ async def test_failed_reading_never_says_clear(failure: httpx.Response) -> None:
     assert (await world.ask()).status == "unknown"
     # 이 조회가 막혀도 다른 숲·산 장소는 계속 읽는다.
     assert (await world.forest_places.lookup([PLACE])).places
+
+
+async def test_dead_landslide_reading_leaves_places_and_map_open() -> None:
+    world = _World(places=(_place(),))
+    world.page = httpx.Response(500, text="down")
+    for _ in range(8):
+        assert not await world.notices.refresh()
+    calls = len(world.forest_calls)
+    assert not await world.notices.refresh()
+    assert len(world.forest_calls) == calls  # 산사태 쪽 차단 장치가 열렸다
+    assert (await world.forest_places.lookup([PLACE])).places
+    assert await world.forest_places.in_bounds((127.0, 37.0, 128.0, 38.0))
+    assert len(world.forest_calls) == calls + 2
 
 
 async def test_stale_reading_keeps_what_was_in_effect() -> None:
