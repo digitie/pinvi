@@ -124,6 +124,7 @@ function RecommendedVideos({ videos }: { videos: readonly Video[] }) {
 /** 추천 근거 — 같은 추천의 여러 회차와 둘째 영상부터는 접는다. 접은 내용은 모두 한 번 눌러 본다. */
 export function RecommendationEvidence({ card }: { card: FeatureDetailCard }) {
   const tours = recommendationGroups(card.official_collections ?? []);
+  const sources = card.collection_sources ?? [];
   const videos = card.kind === 'place' ? (card.videos ?? []) : [];
   const record = card.kind === 'place' && card.heritage_record;
   if (!tours.length && !videos.length && !record) return null;
@@ -132,6 +133,30 @@ export function RecommendationEvidence({ card }: { card: FeatureDetailCard }) {
       {tours.map((group) => (
         <Recommendation key={group.name} {...group} />
       ))}
+      {tours.length > 0 && sources.length > 0 && (
+        <ul
+          aria-label="추천 명단의 출처"
+          className="flex flex-wrap items-center gap-x-3 pl-8 text-muted"
+        >
+          {sources.map(({ name, url }) => (
+            <li key={name}>
+              {url ? (
+                <a
+                  className="focus-ring inline-flex min-h-11 items-center rounded-sm underline"
+                  href={url}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  출처: {name}
+                  <span className="sr-only">(새 창)</span>
+                </a>
+              ) : (
+                <>출처: {name}</>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
       {record && (
         <div className="flex min-h-11 items-center gap-3 py-1">
           <Landmark className={ICON_CLASS} aria-hidden="true" />

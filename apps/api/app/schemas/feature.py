@@ -225,6 +225,13 @@ class ExternalEnrichment(BaseModel):
     external_id: str | None = None
 
 
+class CollectionSource(BaseModel):
+    """추천 명단을 만든 곳."""
+
+    name: str
+    url: str | None = None
+
+
 class ContainingArea(BaseModel):
     """feature 대표점을 덮는 Map 공개 area 1건(국립공원·보호지역·위험지역 …).
 
@@ -259,6 +266,7 @@ class DetailCardBase(BaseModel):
     marker_icon: str = Field(default="marker", max_length=64)
     homepage_url: str | None = None
     official_collections: list[str] = Field(default_factory=list)
+    collection_sources: list[CollectionSource] = Field(default_factory=list)
     # 옵트인 enrichment 결과. degraded_providers는 외부 provider와 category_labels 저하를 표시한다.
     enrichment: list[ExternalEnrichment] = Field(default_factory=list)
     degraded_providers: list[str] = Field(default_factory=list)

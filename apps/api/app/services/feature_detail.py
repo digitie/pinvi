@@ -40,7 +40,7 @@ from app.schemas.feature import (
 from app.schemas.mobility import ShelterInfo
 from app.services.category_labels import EMPTY_CATEGORY_LABELS, CategoryLabels
 from app.services.feature_selection import FUEL_STATION_CATEGORY
-from app.services.map_recommendations import official_collections
+from app.services.map_recommendations import collection_sources, official_collections
 from app.services.opening_hours import hours_summary, opening_hours_text
 from app.services.place_search import kakao_document_to_result, naver_item_to_result
 from app.services.source_introduction import (
@@ -337,6 +337,7 @@ def build_detail_card(
             for titles in official_collections(dto.get("curations")).values()
             for title in titles
         ],
+        "collection_sources": collection_sources(dto.get("curations")),
     }
 
     if kind == "place":

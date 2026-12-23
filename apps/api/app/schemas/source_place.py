@@ -17,6 +17,8 @@ class SourceList(BaseModel):
     key: str
     title: str
     provider: str
+    source_name: str
+    source_url: str
 
 
 class SourcePhoto(BaseModel):

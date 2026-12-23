@@ -13006,6 +13006,31 @@
         "title": "Charger",
         "type": "object"
       },
+      "CollectionSource": {
+        "description": "추천 명단을 만든 곳.",
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Url"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "CollectionSource",
+        "type": "object"
+      },
       "ConsentItem": {
         "properties": {
           "consent_type": {
@@ -16347,6 +16372,13 @@
             ],
             "title": "Closed On"
           },
+          "collection_sources": {
+            "items": {
+              "$ref": "#/components/schemas/CollectionSource"
+            },
+            "title": "Collection Sources",
+            "type": "array"
+          },
           "containing_areas": {
             "items": {
               "$ref": "#/components/schemas/ContainingArea"
@@ -18632,6 +18664,13 @@
             ],
             "title": "Closed On"
           },
+          "collection_sources": {
+            "items": {
+              "$ref": "#/components/schemas/CollectionSource"
+            },
+            "title": "Collection Sources",
+            "type": "array"
+          },
           "containing_areas": {
             "items": {
               "$ref": "#/components/schemas/ContainingArea"
@@ -20210,6 +20249,13 @@
               }
             ],
             "title": "Closed On"
+          },
+          "collection_sources": {
+            "items": {
+              "$ref": "#/components/schemas/CollectionSource"
+            },
+            "title": "Collection Sources",
+            "type": "array"
           },
           "containing_areas": {
             "items": {
@@ -28047,6 +28093,13 @@
             ],
             "title": "Closed On"
           },
+          "collection_sources": {
+            "items": {
+              "$ref": "#/components/schemas/CollectionSource"
+            },
+            "title": "Collection Sources",
+            "type": "array"
+          },
           "containing_areas": {
             "items": {
               "$ref": "#/components/schemas/ContainingArea"
@@ -29576,6 +29629,13 @@
               }
             ],
             "title": "Closed On"
+          },
+          "collection_sources": {
+            "items": {
+              "$ref": "#/components/schemas/CollectionSource"
+            },
+            "title": "Collection Sources",
+            "type": "array"
           },
           "containing_areas": {
             "items": {

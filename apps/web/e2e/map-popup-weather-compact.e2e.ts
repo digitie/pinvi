@@ -482,7 +482,7 @@ test.describe('컴팩트 팝업·날씨 — 일정', () => {
         .first()
         .click();
       const panel = page.getByTestId('place-info-panel');
-      await expect(panel.getByRole('button', { name: '날씨 닫기' })).toBeAttached();
+      await expect(panel.getByTestId('weather-empty')).toBeAttached();
       await panel.getByTestId('place-info-introduction-image').scrollIntoViewIfNeeded();
       const outside = await page.getByTestId('place-info-scroll').evaluate((el) => {
         const overflowing: string[] = [];
@@ -772,7 +772,7 @@ test.describe('컴팩트 팝업·날씨 — 지도 팝업', () => {
       .first()
       .click();
     const panel = page.getByTestId('place-info-panel');
-    await expect(panel.getByRole('button', { name: '날씨 닫기' })).toBeAttached();
+    await expect(panel.getByTestId('weather-empty')).toBeAttached();
     const chips = (await page.getByTestId('map-filter-chips').boundingBox())!;
     const top = Math.ceil(chips.y + chips.height);
     const bottom = Math.floor((await panel.boundingBox())!.y);

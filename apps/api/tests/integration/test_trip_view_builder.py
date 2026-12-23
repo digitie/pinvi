@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import asyncio
 import uuid
 from collections.abc import Mapping
 from datetime import UTC, date, datetime
+from typing import Any
 from zoneinfo import ZoneInfo
 
 import httpx
@@ -983,12 +985,14 @@ class _RecordingFeatureClient:
         }
 
 
-@pytest.mark.parametrize("forest_up", [True, False])
+@pytest.mark.parametrize("outage", [None, "연결 거부", "답 없음", "5xx", "틀린 모양"])
 async def test_saved_forest_places_open_by_their_old_number(
     session_factory,  # type: ignore[no-untyped-def]
-    forest_up: bool,
+    monkeypatch: pytest.MonkeyPatch,
+    outage: str | None,
 ) -> None:
     """숲·산 장소는 forest에서 읽고, forest가 멈춰도 다른 장소는 그대로다(ADR-088)."""
+    from app.clients import kor_travel_forest
     from app.clients.kor_travel_forest import KorTravelForestClient
     from app.models.poi import TripDayPoi
     from app.models.trip import Trip
@@ -1002,9 +1006,18 @@ async def test_saved_forest_places_open_by_their_old_number(
         f"01a161cc-0000-7000-8000-00000000000{n}" for n in (1, 2, 9, 8)
     )
 
-    def answer(request: httpx.Request) -> httpx.Response:
-        if not forest_up:
+    monkeypatch.setattr(kor_travel_forest, "TIMEOUT_SECONDS", 0.05)
+    down = outage
+
+    async def answer(request: httpx.Request) -> httpx.Response:
+        if down == "연결 거부":
+            raise httpx.ConnectError("refused", request=request)
+        if down == "답 없음":
+            await asyncio.sleep(30)
+        if down == "5xx":
             return httpx.Response(502, text="down")
+        if down == "틀린 모양":
+            return httpx.Response(200, json={"items": [{"name": 3}]})
         place = {
             "dataset": "krforest_recreation_forests",
             "kind": "place",
@@ -1060,25 +1073,42 @@ async def test_saved_forest_places_open_by_their_old_number(
         )
         await db.commit()
         await db.refresh(trip)
-        view = await build_trip_view(
-            db,
-            trip=trip,
-            kor_travel_map_client=client,  # type: ignore[arg-type]
-            forest=forest,
-        )
+
+        async def view() -> dict[str, Any]:
+            return await build_trip_view(
+                db,
+                trip=trip,
+                kor_travel_map_client=client,  # type: ignore[arg-type]
+                forest=forest,
+            )
+
+        first = await view()
+        requested = set(client.requested)
+        down = None
+        # 못 읽은 결과가 캐시에 남지 않아 forest가 돌아오면 바로 보인다.
+        second = await view()
     feature_cache.clear()
 
-    pois = {poi["feature_id"]: poi for poi in view["days"][0]["pois"]}
+    pois = {poi["feature_id"]: poi for poi in first["days"][0]["pois"]}
     states = {key: poi["feature_resolution_state"] for key, poi in pois.items()}
     assert states[restaurant] == "found"
     assert pois[restaurant]["title"] == "식당"
-    if forest_up:
+    recovered = {
+        poi["feature_id"]: poi["feature_resolution_state"] for poi in second["days"][0]["pois"]
+    }
+    assert (recovered[camp], recovered[ended], recovered[restaurant], recovered[unknown]) == (
+        "found",
+        "retired",
+        "found",
+        "missing",
+    )
+    if outage is None:
         assert (states[camp], states[ended], states[unknown]) == ("found", "retired", "missing")
         assert pois[camp]["title"] == "산음자연휴양림"
         assert pois[ended]["title"] == "옛 휴양림"
-        assert set(client.requested) == {restaurant, unknown}
+        assert requested == {restaurant, unknown}
     else:
         # Map이 없다고 해도 forest에 물어보지 못했으면 없는 장소라고 하지 않는다.
         assert {states[camp], states[ended], states[unknown]} == {"unverified"}
         assert pois[camp]["title"] == "저장본"
-        assert set(client.requested) == {camp, ended, restaurant, unknown}
+        assert requested == {camp, ended, restaurant, unknown}

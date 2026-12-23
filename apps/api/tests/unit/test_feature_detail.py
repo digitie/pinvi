@@ -644,10 +644,23 @@ def test_venue_versus_record_and_video_time_links() -> None:
                     "title": "왕가의 길",
                     "collection_key": "heritage-visit-campaign:royal-family-route:current",
                     "provider": "korea-heritage-agency",
-                }
+                    "source_name": "국가유산진흥원",
+                    "source_url": "javascript:alert(1)",
+                },
+                {
+                    "status": "included",
+                    "title": "우리끼리 명단",
+                    "collection_key": "private:1",
+                    "provider": "someone",
+                    "source_name": "개인",
+                    "source_url": "https://example.test/",
+                },
             ],
         }
     )
     assert card.kind == "place" and card.heritage_record
     assert card.official_collections == ["왕가의 길"]
+    assert [(source.name, source.url) for source in card.collection_sources] == [
+        ("국가유산진흥원", None)
+    ]
     assert [video.starts for video in card.videos] == [[0, 70]]
