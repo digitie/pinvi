@@ -19,8 +19,7 @@ read -rs PASSWORD && printf '%s' "$PASSWORD" | node scripts/admin-login-init.mjs
 
 1. PinVi 항목이 있는 Manager를 설치한다.
 2. 첫 계정을 준비한다. 값은 화면과 로그에 남지 않는다.
-3. 세션 서명 키, 내부 비밀, 공개 주소를 넣고, `PINVI_ADMIN_UI_TRUSTED_PROXY_HOPS`를 웹 앞에 있는 프록시의 수로 정한다. 내부 비밀은 웹과 API가
-   같은 값을 쓴다.
+3. 세션 서명 키, 내부 비밀, 공개 주소를 넣는다. 내부 비밀은 웹과 API가 같은 값을 쓴다. `PINVI_ADMIN_UI_TRUSTED_PROXY_HOPS`는 비워 둔다.
 4. Manager에서 PinVi의 저장소를 준비하고 켠다. 켜기 전에는 Manager가 새 웹 이미지의 배포를 거절한다.
 5. Manager의 재구축 명령으로 배포한다([deploy.md](deploy.md) §2). migration을 적용하고 API, 웹, ETL 이미지를 함께 바꾼다.
 6. API 컨테이너에서 `pinvi-deploy-check`를 부른다. Map 조회가 되면 0으로 끝나고 `admin_login`이 `null`이다. 비밀번호를 쓰지 않는다.
@@ -29,7 +28,12 @@ read -rs PASSWORD && printf '%s' "$PASSWORD" | node scripts/admin-login-init.mjs
    - `/admin`이 관리자 로그인으로 가고, 첫 계정으로 로그인된다. 로그인한 뒤 바로 설정에서 비밀번호를 바꾼다.
    - 사용자, 추천 여행, 운영 개요, 감사가 열린다. 감사의 "관리자 로그인"에 방금 로그인이 있다.
    - 설정의 계정 목록이 보이고 바꿀 수 있다.
-8. 방금 한 로그인의 기록에 접속 주소의 해시가 있는지 읽기 전용으로 확인한다. `f`이면 3의 프록시 수를 고친다.
+
+첫 배포에서는 로그인 기록에 접속 주소의 해시가 없는 것이 정상이다. 배포를 확인한 뒤 따로 켠다. 배포하면서 함께 바꾸지 않는다.
+
+1. 웹에 앞단 프록시로만 접속되는지 확인한다. 확인하지 못했으면 비워 둔다.
+2. `PINVI_ADMIN_UI_TRUSTED_PROXY_HOPS`에 웹 앞에 있는 프록시의 수를 넣고 Manager로 웹을 다시 만든다.
+3. 다시 로그인하고, 그 기록에 접속 주소의 해시가 있는지 읽기 전용으로 확인한다. `f`이면 2의 수를 고친다.
 
    ```sql
    SELECT ip_hash IS NOT NULL FROM app.admin_auth_events ORDER BY event_id DESC LIMIT 1;
