@@ -158,6 +158,29 @@ async def test_not_found_is_recorded_once(  # type: ignore[no-untyped-def]
     assert geo.calls == calls
 
 
+async def test_backfill_can_ask_again_what_was_not_found(  # type: ignore[no-untyped-def]
+    client, verified_user, auth_cookies, session_factory, geo_state
+) -> None:
+    geo_state(FakeGeo({"candidates": []}))
+    user_id, _ = verified_user
+    cookies = auth_cookies(user_id)
+    trip_id = await _past_trip(client, cookies)
+    poi = await _add(client, cookies, trip_id, {"lon": 127.74, "lat": 34.74})
+
+    geo = FakeGeo(_found("12770", "전남광주통합특별시"))
+    await backfill_poi_regions(session_factory, geo, dry_run=False, rate_per_second=0)
+    region = (await _snapshot(session_factory, poi["attachment_id"]))["geo_region"]
+    assert region["status"] == "not_found"
+
+    await backfill_poi_regions(
+        session_factory, geo, dry_run=False, rate_per_second=0, retry_not_found=True
+    )
+    region = (await _snapshot(session_factory, poi["attachment_id"]))["geo_region"]
+    assert (region["status"], region["sido_code"]) == ("found", "12")
+    home = (await client.get("/users/me/home", cookies=cookies)).json()["data"]
+    assert [r["name"] for r in home["regions"]] == ["전남광주"]
+
+
 async def test_moving_a_place_drops_the_old_sido_and_looks_up_again(  # type: ignore[no-untyped-def]
     client, verified_user, auth_cookies, session_factory, geo_state
 ) -> None:
