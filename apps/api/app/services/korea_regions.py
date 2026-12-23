@@ -116,6 +116,11 @@ def sido_name(code: str) -> str:
     return SIDO_NAMES[code]
 
 
+def sido_from_name(name: str) -> str | None:
+    """시도 이름 하나(약칭, 옛 이름 포함) → 코드. `광주시`는 경기도에도 있어 받지 않는다."""
+    return _ALIAS_TO_CODE.get(name)
+
+
 def sido_from_code(value: object) -> str | None:
     """행정·법정동 코드(2~10자리)의 앞 2자리를 정본 시도 코드로. 알 수 없는 코드는 None."""
     if not isinstance(value, str) or not _CODE_RE.fullmatch(value):

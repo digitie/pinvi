@@ -276,6 +276,8 @@ class DetailCardBase(BaseModel):
     containing_areas: list[ContainingArea] = Field(default_factory=list)
     # 원천에서 사라진 것을 확인한 날(KST). 숲·산 장소만 있다(ADR-088). 나머지 값은 마지막으로 받은 내용이다.
     closed_on: Date | None = Field(default=None, exclude_if=lambda value: value is None)
+    # 산사태 예보를 물어볼 장소인가. 웹은 true일 때만 `/features/{id}/landslide-notice`를 부른다.
+    landslide_notice_available: bool = Field(default=False, exclude_if=lambda value: not value)
 
 
 KoglType = Literal[0, 1, 2, 3, 4]

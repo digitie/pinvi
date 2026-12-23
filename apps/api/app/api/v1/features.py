@@ -80,6 +80,7 @@ from app.schemas.feature import (
     PlaceDetailCard,
     RouteSummary,
 )
+from app.schemas.landslide import LandslideNoticeResponse
 from app.schemas.map_recommendations import Recommendation
 from app.services.category_labels import (
     EMPTY_CATEGORY_LABELS,
@@ -114,8 +115,10 @@ from app.services.forest_places import (
     read_feature_with_same_places,
 )
 from app.services.fuel_unobserved import PlaceCandidate, UnobservedFuelStationsDep
+from app.services.landslide_notices import OptionalLandslideNoticesDep, is_target
 from app.services.map_recommendations import PROVIDERS, forest_picks, official_places
 from app.services.notice_plan_highlights import haversine_m
+from app.services.place_sigungu import Place
 from app.services.same_places import attach_same_places
 from app.services.transport_place_overlap import (
     overfetch_limit,
@@ -1117,6 +1120,7 @@ async def get_feature_detail_card(
     transport_exports: OptionalKorTravelTransportClientDep,
     forest: OptionalForestPlacesDep,
     unobserved: UnobservedFuelStationsDep,
+    landslides: OptionalLandslideNoticesDep,
     providers: Annotated[str | None, Query()] = None,
 ) -> Envelope[FeatureDetailCard]:
     """단일 대기 예산으로 정본 상세를 읽고 늦은 선택 정보는 부분 카드로 표시한다.
@@ -1189,6 +1193,7 @@ async def get_feature_detail_card(
                     )
                     card.degraded_providers.extend(p for p in requested if p not in completed)
         assert card is not None
+        card.landslide_notice_available = landslides is not None and is_target(dto)
         if isinstance(card, PlaceDetailCard):
             attach_reference(card, getattr(request.app.state, "enckc", None))
             ref = card.transport_ref
@@ -1216,6 +1221,71 @@ async def get_feature_detail_card(
             total_ms=round((time.perf_counter() - started) * 1000, 3),
             stage_ms=durations,
         )
+
+
+@router.get(
+    "/{feature_id}/landslide-notice",
+    response_model=Envelope[LandslideNoticeResponse],
+    responses={404: {"description": "기능이 꺼져 있거나 없는 장소"}},
+)
+async def get_landslide_notice(
+    feature_id: Annotated[str, Path(min_length=1, max_length=200)],
+    _current_user: CurrentUserId,
+    client: KorTravelMapHttpClientDep,
+    forest: OptionalForestPlacesDep,
+    landslides: OptionalLandslideNoticesDep,
+) -> Envelope[LandslideNoticeResponse]:
+    """장소의 시군구에 발효 중인 산사태 예보. 상세 카드의 `landslide_notice_available`이 true일 때만 부른다.
+
+    예보는 서버가 따로 읽어 둔 것이다. 발효 중인 것이 전국에 하나도 없으면 장소도 지역도 묻지 않는다.
+    장소의 시군구를 정하지 못하면 오류가 아니라 `unknown`이다.
+    """
+    if landslides is None or forest is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={
+                "code": "LANDSLIDE_NOTICE_DISABLED",
+                "message": "산사태 안내가 꺼져 있습니다.",
+            },
+        )
+    if (answer := landslides.nothing_in_effect()) is not None:
+        return Envelope.of(answer)
+    found = await forest.lookup([feature_id])
+    if (place := found.places.get(feature_id)) is not None:
+        return Envelope.of(
+            await landslides.near(
+                Place(
+                    key=f"{place.place_id}:{place.revision}",
+                    point=_point(place.longitude, place.latitude),
+                    is_route=place.kind == "route",
+                    forest=place,
+                )
+            )
+        )
+    dto, unsure = None, feature_id in found.unsure
+    try:
+        dto = await client.get_feature(feature_id)
+    except KorTravelMapFeatureNotFound:
+        pass
+    except KorTravelMapError:
+        unsure = True
+    if dto is None and unsure:
+        return Envelope.of(await landslides.near(Place(key=feature_id, point=None)))
+    if dto is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={"code": "RESOURCE_NOT_FOUND", "message": "Feature not found."},
+        )
+    point = _point(dto.get("lon"), dto.get("lat"))
+    return Envelope.of(
+        await landslides.near(
+            Place(key=f"{feature_id}:{point}", point=point, is_route=dto.get("kind") == "route")
+        )
+    )
+
+
+def _point(lon: float | None, lat: float | None) -> tuple[float, float] | None:
+    return (lon, lat) if lon is not None and lat is not None else None
 
 
 @router.get("/{feature_id}/weather", response_model=Envelope[FeatureWeatherCard])

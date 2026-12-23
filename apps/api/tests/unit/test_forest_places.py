@@ -791,6 +791,7 @@ async def _card(client: _Map, forest: _Forest, feature_id: str = FOREST) -> Any:
             None,
             ForestPlaces(_client(forest)),
             UnobservedFuelStations(),
+            None,
         )
     return response.data
 
@@ -1140,7 +1141,7 @@ async def _surfaces(forest: ForestPlaces | None, monkeypatch: pytest.MonkeyPatch
     ):
         answers = {
             "상세": await features_api.get_feature_detail_card(
-                request, OTHER, "user-1", client, None, None, None, forest, unobserved
+                request, OTHER, "user-1", client, None, None, None, forest, unobserved, None
             ),
             "지도": await view(None),
             "추천": await view(["tourism100", "forest"]),
@@ -1236,7 +1237,9 @@ async def test_requests_stay_within_the_contract() -> None:
     await places.in_bounds((127.0, 37.0, 128.0, 43.0), listed=True)
     await places.areas_containing(latitude=37.6, longitude=127.0)
 
-    assert {r.url.path for r in forest.requests} == set(SPEC["paths"])
+    # 장소 하나의 선과 산사태 예보는 `test_landslide_notices.py`가 본다.
+    others = {f"{_PATHS}/{{place_id}}", "/v1/service/exports/source-features/{dataset}"}
+    assert {r.url.path for r in forest.requests} == set(SPEC["paths"]) - others
     for request in forest.requests:
         assert set(request.url.params) <= set(_parameters(request.url.path))
     assert _parameters(f"{_PATHS}/batch")["id"]["maxItems"] == MAX_BATCH_IDS
