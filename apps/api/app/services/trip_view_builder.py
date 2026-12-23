@@ -39,8 +39,9 @@ from app.models.poi import TripDayPoi
 from app.models.share_link import TripShareLink
 from app.models.trip import Trip
 from app.models.trip_day import TripDay
+from app.services.direct_places import DirectPlaces
 from app.services.feature_cache import CachedFeature, cache_generation_observer, feature_cache
-from app.services.forest_places import NOTHING, ForestPlaces, trip_card
+from app.services.forest_places import NOTHING, trip_card
 from app.services.fuel_unobserved import PlaceCandidate, UnobservedFuelStations
 from app.services.kasi import extract_feature_coordinates
 from app.services.sun_times import DayReference, resolve_day_reference, sun_rise_set_dict
@@ -62,7 +63,7 @@ async def build_trip_view(
     weather_detail_client: KorTravelWeatherDetailClient | None = None,
     include_management: bool = True,
     unobserved_fuel: UnobservedFuelStations | None = None,
-    forest: ForestPlaces | None = None,
+    forest: DirectPlaces | None = None,
 ) -> dict[str, Any]:
     """Trip + 모든 Day + 모든 POI + (feature snapshot 또는 라이브러리 fresh fetch).
 

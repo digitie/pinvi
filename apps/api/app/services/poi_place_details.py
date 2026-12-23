@@ -30,9 +30,10 @@ from app.clients.kor_travel_map import KorTravelMapClient, KorTravelMapError
 from app.core.time import KST
 from app.models.poi import TripDayPoi
 from app.models.poi_place_detail import TripPoiPlaceDetail
+from app.services.direct_places import DirectPlaces
 from app.services.feature_detail import _clean, _homepage, _phone, _pick
 from app.services.feature_selection import FUEL_STATION_CATEGORY
-from app.services.forest_places import ForestPlaces, read_feature
+from app.services.forest_places import read_feature
 from app.services.opening_hours import DISPLAY_ORDER as _DISPLAY_ORDER
 from app.services.opening_hours import WEEKDAYS as _WEEKDAYS
 from app.services.opening_hours import hours_from_structured as _hours_from_structured
@@ -195,7 +196,7 @@ def extract_place_details(dto: dict[str, Any], *, today: date) -> ExtractedPlace
 async def _fetch(
     poi: TripDayPoi,
     map_client: KorTravelMapClient | None,
-    forest: ForestPlaces | None,
+    forest: DirectPlaces | None,
     *,
     now: datetime,
 ) -> ExtractedPlaceDetails:
@@ -230,7 +231,7 @@ async def get_or_fetch_place_details(
     *,
     poi: TripDayPoi,
     map_client: KorTravelMapClient | None,
-    forest: ForestPlaces | None = None,
+    forest: DirectPlaces | None = None,
     now: datetime | None = None,
 ) -> TripPoiPlaceDetail:
     """저장된 영업 정보, 없으면 한 번 받아 저장한 것. 출처 장애면 `PlaceDetailsUnavailable`."""
@@ -256,7 +257,7 @@ async def refresh_place_details(
     *,
     poi: TripDayPoi,
     map_client: KorTravelMapClient | None,
-    forest: ForestPlaces | None = None,
+    forest: DirectPlaces | None = None,
     now: datetime | None = None,
 ) -> TripPoiPlaceDetail:
     """출처에서 다시 받아 저장값을 덮어쓴다. 너무 잦으면 `PlaceDetailsRefreshTooSoon`."""
