@@ -196,7 +196,7 @@ it('관리자가 자기 계정에 개인정보 보호책임자를 줄 수 있고
   expect(
     events.map((event: Record<string, unknown>) => [event.roles_before, event.roles_after]),
   ).toEqual([
-    [['admin'], ['admin']],
+    [['admin', 'operator', 'cpo'], ['admin']],
     [['admin'], ['admin', 'cpo']],
     [[], ['cpo']],
   ]);

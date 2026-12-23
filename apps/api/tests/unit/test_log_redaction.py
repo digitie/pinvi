@@ -16,7 +16,7 @@ def _record(msg: object, args: tuple[object, ...] | None = None) -> logging.LogR
 
 
 def test_redact_secrets_rules() -> None:
-    assert redact_secrets("GET /x?key=abc&lon=1") == "GET /x?key=[REDACTED]&lon=1"
+    assert redact_secrets("GET /x?key=abc&zoom=1") == "GET /x?key=[REDACTED]&zoom=1"
     assert (
         redact_secrets("a?apiKey=abc b&ACCESS_TOKEN=xyz")
         == "a?apiKey=[REDACTED] b&ACCESS_TOKEN=[REDACTED]"
@@ -230,8 +230,8 @@ def test_redact_secrets_path_tokens() -> None:
     assert redact_secrets(f"/api/v1/trips/{trip.replace('-', '')}/shared/tok_abc") == (
         f"/api/v1/trips/{trip.replace('-', '')}/shared/[REDACTED]"
     )
-    assert redact_secrets("PUT /api/v1/storage/uploads/up.tok?x=1") == (
-        "PUT /api/v1/storage/uploads/[REDACTED]?x=1"
+    assert redact_secrets("PUT /api/v1/storage/uploads/up.tok?part=1") == (
+        "PUT /api/v1/storage/uploads/[REDACTED]?part=1"
     )
     # 다른 path의 같은 이름은 건드리지 않는다
     assert redact_secrets("/api/v1/trips/shared/list") == "/api/v1/trips/shared/list"
@@ -354,7 +354,7 @@ def test_sanitize_url_covers_what_parse_qsl_misses() -> None:
 def test_sanitize_url_leaves_clean_url_byte_identical() -> None:
     """리뷰 #620: 가릴 것이 없으면 다시 인코딩하지 않는다(MCP 기록의 `,`·공백·`?flag` 보존)."""
 
-    raw = "/mcp/v1/features?ids=a,b&q=하회 마을&flag"
+    raw = "/mcp/v1/features?ids=a,b&name=하회 마을&flag"
     assert sanitize_url(raw) == raw
 
 

@@ -61,8 +61,15 @@ _SEG = r"[^/?%&;\s\"'<>#\\]+"
 # API 공유·저장소 token은 percent-escape를 담을 수 있다 — `%`에서 멈추면 꼬리가 샌다.
 _TOKEN = r"[^/?&;\s\"'<>#\\]+"  # noqa: S105 - 정규식(비밀 아님)
 
+# 위치와 검색어. 검색 중심은 사용자가 있는 곳일 수 있다. URL의 매개변수일 때만 가린다(`x`·`y`는 Kakao의 좌표 이름).
+LOCATION_AND_SEARCH_PARAMS = (
+    *("lat", "lon", "lng", "latitude", "longitude", "x", "y"),
+    *("min_lat", "max_lat", "min_lon", "max_lon", "min_lng", "max_lng", "bbox", "points"),
+    *("q", "query", "keyword", "address"),
+)
+
 PINVI_REDACTOR = Redactor(
-    extra_query_params=("sig",),
+    extra_query_params=("sig", *LOCATION_AND_SEARCH_PARAMS),
     extra_value_patterns=(
         (rf"({_SLASH}trips{_SLASH}{_SEG}{_SLASH}shared{_SLASH}){_TOKEN}", "{1}[REDACTED]"),
         (rf"({_SLASH}storage{_SLASH}(?:uploads|downloads){_SLASH}){_TOKEN}", "{1}[REDACTED]"),
