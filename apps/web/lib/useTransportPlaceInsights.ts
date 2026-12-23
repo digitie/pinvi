@@ -7,6 +7,7 @@ import { transportApi } from '@pinvi/api-client';
 import type {
   AirportFlightsResponse,
   AirportParkingResponse,
+  FerryTimetableResponse,
   RailStationDetailResponse,
   RailStationTimetableResponse,
   TransportDetailResponse,
@@ -113,6 +114,15 @@ export function useStationTimetable(identityKey: string | null, epoch: number) {
     identityKey === null ? null : `timetable:${identityKey}`,
     epoch,
     (signal) => api.railStationTimetable(identityKey ?? '', { signal }),
+  );
+}
+
+/** 여객선 항구 하나의 하루 시간표. 계획 시간표라 날이 바뀔 때만 다시 부른다. */
+export function useFerryTimetable(portKey: string | null, date: string) {
+  const api = transportApi(apiClient);
+  return useRemote<FerryTimetableResponse>(
+    portKey === null ? null : `ferry:${portKey}:${date}`,
+    (signal) => api.ferryTimetable(portKey ?? '', date, { signal }),
   );
 }
 

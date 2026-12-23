@@ -21,17 +21,18 @@ from collections.abc import AsyncIterator, Callable, Mapping, Sequence
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Any, Final, Literal
+from typing import Any, Final
 from uuid import UUID
 
 import httpx
 from fastapi import FastAPI, status
 from kortravelcommon.circuit import TransportCircuit
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import BaseModel, ValidationError
 
 from app.clients._resilience import BULKHEAD_REJECTIONS
 from app.core.config import Settings, settings
 from app.middleware.api_call_logging import ApiCallLoggingClient, api_call_event_hooks
+from app.schemas.source_place import SourcePlace
 
 logger = logging.getLogger(__name__)
 
@@ -56,51 +57,11 @@ class KorTravelForestUnavailable(Exception):
         self.code = code
 
 
-class ForestList(BaseModel):
-    """이 장소가 든 추천 명단. `key`와 `provider`는 Map 큐레이션의 값과 같다."""
+class ForestPlace(SourcePlace):
+    """forest `ExportPlace`에서 PinVi가 쓰는 칸."""
 
-    model_config = ConfigDict(extra="ignore", frozen=True)
-
-    key: str
-    title: str
-    provider: str
-    source_name: str
-    source_url: str
-
-
-class ForestPhoto(BaseModel):
-    model_config = ConfigDict(extra="ignore", frozen=True)
-
-    url: str
-    title: str | None = None
-    attribution: str
-    license: str
-
-
-class ForestPlace(BaseModel):
-    """forest `ExportPlace`에서 PinVi가 쓰는 칸. 모르는 칸은 무시한다."""
-
-    model_config = ConfigDict(extra="ignore", frozen=True)
-
-    place_id: UUID
-    dataset: str
-    kind: Literal["place", "route", "area", "notice"]
-    category: str
-    name: str = Field(min_length=1)
-    latitude: float | None = Field(default=None, ge=-90, le=90, allow_inf_nan=False)
-    longitude: float | None = Field(default=None, ge=-180, le=180, allow_inf_nan=False)
-    region_name: str | None = None
-    address: str | None = None
-    phone_number: str | None = None
-    homepage_url: str | None = None
-    operating_status: str | None = None
     attributes: dict[str, Any]
     changed_at: datetime
-    retired_at: datetime | None = None
-    lists: tuple[ForestList, ...] = ()
-    photos: tuple[ForestPhoto, ...] = ()
-    #: 같은 곳을 가리키는 Map의 다른 자료(관광공사, 고캠핑 등). forest가 확인한 것만 준다.
-    map_place_ids: tuple[UUID, ...] = ()
 
 
 class _PlaceList(BaseModel):

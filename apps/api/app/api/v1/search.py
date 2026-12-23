@@ -40,7 +40,8 @@ from app.schemas.feature import BBox
 from app.schemas.search import PlaceSearchResponse, PlaceSearchResult
 from app.services.admin_pois import extract_feature_coord
 from app.services.category_labels import get_category_labels
-from app.services.forest_places import OptionalForestPlacesDep, merge_search
+from app.services.direct_places import OptionalDirectPlacesDep
+from app.services.forest_places import merge_search
 from app.services.fuel_unobserved import PlaceCandidate, UnobservedFuelStationsDep
 from app.services.place_search import (
     address_candidate_to_result,
@@ -153,7 +154,7 @@ async def unified_search(
     current_user_id: CurrentUserId,
     db: DbSession,
     kor_travel_map: KorTravelMapHttpClientDep,
-    forest: OptionalForestPlacesDep,
+    forest: OptionalDirectPlacesDep,
     kor_travel_geo: KorTravelGeoClientDep,
     kakao_local: KakaoLocalClientDep,
     naver_local: NaverLocalClientDep,
@@ -223,18 +224,18 @@ async def unified_search(
                 return None
             return [item for item in data.get("items") or [] if isinstance(item, dict)]
 
-        async def _from_forest() -> list[dict[str, Any]] | None:
-            return await forest.search(q, limit=limit) if forest is not None else []
+        async def _from_sources() -> tuple[list[dict[str, Any]], bool]:
+            return await forest.search(q, limit=limit) if forest is not None else ([], True)
 
-        map_items, forest_items, labels = await asyncio.gather(
-            _from_map(), _from_forest(), get_category_labels(kor_travel_map)
+        map_items, (direct_items, all_answered), labels = await asyncio.gather(
+            _from_map(), _from_sources(), get_category_labels(kor_travel_map)
         )
         # 한쪽이 멈추면 다른 쪽만 보여 준다. 빠진 것이 있다고 알린다.
-        if map_items is None or forest_items is None:
+        if map_items is None or not all_answered:
             degraded.append("features")
-        if map_items is None and not forest_items:
+        if map_items is None and not direct_items:
             return None
-        items = merge_search(q, map_items or [], forest_items or [])
+        items = merge_search(q, map_items or [], direct_items)
         found = [r for item in items if (r := feature_item_to_result(item, labels)) is not None]
         # 90일 넘게 유가 자료에 없는 주유소는 뺀다(지도 레이어와 같은 목록).
         hidden = await unobserved.places(

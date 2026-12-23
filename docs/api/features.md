@@ -60,7 +60,7 @@ place·event 카드에만 붙는다 — Map은 대표점 한 점으로 판정하
 ## 상세 카드의 transport 조회 키 (2026-12-02, ADR-086)
 
 place 카드에 Map 공개 상세 최상위 `transport_ref`(공항·기차역·지하철역·여객선터미널만, Map #1602)를 typed로 싣고, 서버가 정한
-`airport_insights_available`·`station_timetable_available`(transport 설정 + 쓸 키)을 더한다. 역 노선마다 `timetable_supported`
+`airport_insights_available`·`station_timetable_available`·`ferry_timetable_available`(transport 설정 + 쓸 키)을 더한다. 역 노선마다 `timetable_supported`
 (일반철도·KTX `kric_general_portal`이면 false)도 서버가 더한다. 카드 경로는 transport를 부르지 않는다 — 웹이 그 칸을 열 때
 `/transport/airports/iata/{iata}/…`·`/transport/rail-stations/timetable`·`/transport/rail-stations/detail`을 부른다. 모양·오류는 [`docs/api/transport.md`](transport.md)
 "공항·지하철역 상세".
@@ -102,9 +102,9 @@ Cookie: pinvi_access=...
   `06030000`은 버스 정류장·택시 승강장까지 포함해 쓰지 않는다. '공항' = `06050000`. '휴게소' = 고속도로 휴게소 `06040100`
   — Map이 적재하는 `06040101`이 그 하위, 2026-12-02).
 - `exclude_category_groups`: 결과에서 뺄 장소 분류 반복 파라미터(8자리 코드, 하위 분류 전체). 고른 것보다 우선하고
-  묶음 개수에도 들지 않는다. 웹은 낮은 확대에서 역·공항을 뺄 때 쓴다.
+  묶음 개수에도 들지 않는다. 웹은 낮은 확대에서 역·공항·여객선터미널을 뺄 때 쓴다.
 - `unclustered_category_groups`: 묶음에 넣지 않고 하나씩 받을 장소 분류 반복 파라미터. 묶음으로 답할 때만 효과가 있다 — 그 분류를 묶음에서
-  빼고 개별 항목으로 한 번 더 조회해 `items`에 합친다. 웹은 공항에 쓴다. 두 파라미터는 중복 제거 뒤 합쳐 9개 이하다(넘으면 422
+  빼고 개별 항목으로 한 번 더 조회해 `items`에 합친다. 웹은 공항과 여객선터미널에 쓴다. 두 파라미터는 중복 제거 뒤 합쳐 9개 이하다(넘으면 422
   `details={"max_items":9,"received":n}`).
 - 의미: `kinds`와 `category_groups`가 둘 다 비면 기본 3 kind(`place·event·notice`). 아니면 `kinds ∪ (place 중 각 그룹)`.
   `price`는 2026-12-02에 기본에서 뺐다 — Map migration 419가 PG 유가 price feature를 모두 퇴역시켰다(휴게소 유가는 휴게소 장소
@@ -118,7 +118,7 @@ Cookie: pinvi_access=...
 - include_geometry(기본 false): zoom14 이상에서 route/area GeoJSON을 요청한다. 낮은 zoom에서는 422다. 탐색·여행 지도는 실제 줌을 먼저 확인하고 point 조회와 별도로 호출한다. 도형 요청은 bbox 가로·세로 1.0° 이하만 받고(초과 422, zoom은 호출자가 고르는 값이라 범위를 따로 묶는다) `limit`은 200으로 잘린다. 계약을 어긴 도형 하나는 웹이 그 항목의 geometry만 비운다.
 - items[].geometry는 LineString/MultiLineString/Polygon/MultiPolygon 또는 null이다. 내부 구멍을 보존하며 geometry가 있어도 nullable coord를 임의 중심점으로 채우지 않는다.
 - truncated는 Map과 숲 정보 서버(forest)의 잘림 여부를 보존한다. true면 일부 결과이므로 지도 범위를 좁혀 다시 조회할 수 있도록 안내한다.
-- degraded_sources는 답하지 못해 빠진 출처다(통합 검색과 같은 이름). forest가 답하지 않으면 `["features"]`이고, 이때 숲·산 장소가 빠졌을 수 있다. 화면은 이 응답을 기억하지 않는다.
+- degraded_sources는 답하지 못해 빠진 출처다(통합 검색과 같은 이름). forest가 답하지 않으면 `["features"]`이고, 이때 숲·산 장소가 빠졌을 수 있다. 항구 목록(transport)은 서버가 미리 읽어 두므로 여기에 들지 않는다. 화면은 이 응답을 기억하지 않는다.
 - `recommendations`는 `concierge`, `heritage`, `forest` 중 최대 세 값을 반복해서 보낸다. Map의 대표 원천 필터로 합집합을 구하고, 별도 분류 조건이 없으면 장소만 조회한다. 국가유산투어는 국가유산청 등록 장소를 가리킨다.
 - 단위를 지정하지 않으면 줌 12·13에서도 개별 항목을 조회하며 응답은 원래 줌을 유지한다. 지도는 줌 12까지만 인접한 항목을 다시 묶는다. 더 낮은 줌의 지역 집계도 `singleton`이 있으면 직접 선택할 수 있는 마커로 반환한다. 단위는 `cluster_unit`에 담긴다.
 

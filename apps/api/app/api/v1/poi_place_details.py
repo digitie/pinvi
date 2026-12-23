@@ -22,7 +22,7 @@ from app.models.poi_place_detail import TripPoiPlaceDetail
 from app.schemas.envelope import Envelope
 from app.schemas.feature import ExternalEnrichment
 from app.schemas.poi import PoiPlaceDetails
-from app.services.forest_places import OptionalForestPlacesDep
+from app.services.direct_places import OptionalDirectPlacesDep
 from app.services.poi import PoiNotFoundError, get_poi
 from app.services.poi_kakao_phone import kakao_phone_for_poi
 from app.services.poi_place_details import (
@@ -84,7 +84,7 @@ async def get_poi_place_details(
     current_user_id: CurrentUserId,
     db: DbSession,
     map_client: OptionalKorTravelMapHttpClientDep,
-    forest: OptionalForestPlacesDep,
+    forest: OptionalDirectPlacesDep,
 ) -> Envelope[PoiPlaceDetails]:
     poi = await _load_poi(db, trip_id, poi_id, current_user_id, write=False)
     try:
@@ -101,7 +101,7 @@ async def refresh_poi_place_details(
     current_user_id: CurrentUserId,
     db: DbSession,
     map_client: OptionalKorTravelMapHttpClientDep,
-    forest: OptionalForestPlacesDep,
+    forest: OptionalDirectPlacesDep,
 ) -> Envelope[PoiPlaceDetails]:
     poi = await _load_poi(db, trip_id, poi_id, current_user_id, write=True)
     try:

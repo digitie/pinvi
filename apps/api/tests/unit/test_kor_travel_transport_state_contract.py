@@ -1,11 +1,12 @@
-"""Transport 상태 13경로 호환 기준. Transport docs/openapi.json에서 추출한 스냅샷과 대조한다."""
+"""Transport 상태 13경로와 여객선 항구 두 경로의 호환 기준. Transport docs/openapi.json에서 추출한 스냅샷과 대조한다."""
 
 from __future__ import annotations
 
 import inspect
 import json
 import re
-from datetime import datetime
+from contextlib import suppress
+from datetime import date, datetime
 from pathlib import Path
 from typing import Any
 
@@ -14,13 +15,17 @@ import pytest
 from pydantic import BaseModel
 
 from app.api.v1.transport import _MAX_LIMIT
-from app.clients import kor_travel_transport_state
-from app.clients.kor_travel_transport import KorTravelTransportClient
+from app.clients import kor_travel_transport_ferry, kor_travel_transport_state
+from app.clients.kor_travel_transport import KorTravelTransportClient, KorTravelTransportError
+from app.clients.kor_travel_transport_ferry import FerryPort
 from app.clients.kor_travel_transport_state import TransportStateClient
 from app.core.time import KST
 from app.schemas.transport import (
     PRICE_HISTORY_REASONS,
     AirportItem,
+    FerryDeparture,
+    FerryDestination,
+    FerryTimetableResponse,
     FuelPrice,
     FuelPriceHistoryPoint,
     FuelStationItem,
@@ -79,6 +84,8 @@ _EXPECTED_QUERY: dict[str, set[str]] = {
     },
     "/v1/service/transport/status": set(),
     "/v1/service/transport/fuel-stations/unobserved": set(),
+    "/v1/service/transport/ferry-ports": _LIST_QUERY,
+    "/v1/service/transport/ferry-ports/{port_key}/timetable": {"date"},
     # Transport T-READ-04 묶음 근처 조회 — POST 본문만, query 없음.
     **{f"/v1/service/transport/{d}/near-batch": set() for d in NEAR_BATCH_DATASET_PATH.values()},
 }
@@ -105,14 +112,16 @@ async def _sent_requests() -> tuple[dict[str, set[str]], dict[str, Any]]:
             bodies[request.url.path] = json.loads(request.content)
         return httpx.Response(200, json={"data": {}, "meta": {"duration_ms": 0}})
 
-    client = TransportStateClient(
-        KorTravelTransportClient(
-            httpx.AsyncClient(
-                base_url="http://transport.test", transport=httpx.MockTransport(handler)
-            ),
-            service_token="t",
-        )
+    transport = KorTravelTransportClient(
+        httpx.AsyncClient(base_url="http://transport.test", transport=httpx.MockTransport(handler)),
+        service_token="t",
     )
+    client = TransportStateClient(transport)
+    # 빈 응답이라 읽기는 실패한다. 나간 요청만 본다.
+    with suppress(KorTravelTransportError):
+        await kor_travel_transport_ferry.read_ferry_ports(transport)
+    with suppress(KorTravelTransportError):
+        await kor_travel_transport_ferry.read_ferry_timetable(transport, "p1", date(2026, 12, 23))
     await client.status()
     await client.unobserved_fuel_stations()
     for dataset in LAYER_DATASET_PATH.values():
@@ -147,16 +156,19 @@ def _query_names(spec: dict[str, Any], path: str) -> set[str]:
     return {p["name"] for p in op.get("parameters", []) if p["in"] == "query"}
 
 
+def _template(path: str) -> str:
+    return path.replace("/f1", "/{feature_id}").replace("/p1/", "/{port_key}/")
+
+
 async def test_transport_query_parameters_are_pinned(spec: dict[str, Any]) -> None:
     transport_paths = {p for p in spec["paths"] if p.startswith("/v1/service/transport")}
     assert transport_paths == set(_EXPECTED_QUERY), "Transport 경로 집합이 바뀌었다"
     for path, expected in _EXPECTED_QUERY.items():
         assert _query_names(spec, path) == expected, path
     sent = await _sent_queries()
-    assert {path.replace("/f1", "/{feature_id}") for path in sent} == transport_paths
+    assert {_template(path) for path in sent} == transport_paths
     for path, keys in sent.items():
-        template = path.replace("/f1", "/{feature_id}")
-        assert keys <= _query_names(spec, template), (path, keys)
+        assert keys <= _query_names(spec, _template(path)), (path, keys)
 
 
 def test_product_code_mapping_matches_vendored_spec(spec: dict[str, Any]) -> None:
@@ -176,8 +188,9 @@ def test_product_code_mapping_matches_vendored_spec(spec: dict[str, Any]) -> Non
 
 def test_client_module_requests_exactly_the_transport_paths(spec: dict[str, Any]) -> None:
     """client 소스의 경로 리터럴 = vendored transport 경로 전체(빠진 경로 = 검사 구멍, 남은 것 = 죽은 핀)."""
-    source = Path(inspect.getsourcefile(kor_travel_transport_state) or "").read_text(
-        encoding="utf-8"
+    source = "".join(
+        Path(inspect.getsourcefile(module) or "").read_text(encoding="utf-8")
+        for module in (kor_travel_transport_state, kor_travel_transport_ferry)
     )
     requested = set(re.findall(r'"(/v1/[^"]*)"', source))
     transport_paths = {p for p in spec["paths"] if p.startswith("/v1/service/transport")}
@@ -256,6 +269,10 @@ _MODEL_SCHEMAS: list[tuple[type[BaseModel], str, set[str]]] = [
     (RestAreaMenuItem, "RestAreaMenuItemState", set()),
     (MenuRecommendation, "RestAreaMenuRecommendationState", set()),
     (FuelPriceHistoryPoint, "PriceHistoryPoint", set()),
+    (FerryPort, "FerryPortOut", set()),
+    (FerryTimetableResponse, "FerryTimetableData", set()),
+    (FerryDeparture, "FerryDeparture", set()),
+    (FerryDestination, "FerryDestination", set()),
 ]
 
 
@@ -276,6 +293,12 @@ def test_consumed_fields_exist_and_required_matches(
         ours = _json_types(model.model_json_schema(), model.model_json_schema()["properties"][name])
         theirs = _json_types(spec, properties_schema(schema, name))
         assert theirs <= ours, f"{schema_name}.{name}: Transport {theirs} ⊄ PinVi {ours}"
+
+
+def test_ferry_timetable_states_are_all_known(spec: dict[str, Any]) -> None:
+    theirs = spec["components"]["schemas"]["FerryTimetableData"]["properties"]["status"]["enum"]
+    ours = FerryTimetableResponse.model_json_schema()["properties"]["status"]["enum"]
+    assert set(ours) == set(theirs)
 
 
 def properties_schema(schema: dict[str, Any], name: str) -> dict[str, Any]:

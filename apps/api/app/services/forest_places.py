@@ -14,10 +14,9 @@ import time
 from collections import OrderedDict
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
-from typing import Annotated, Any, Final
+from typing import Any, Final, Protocol
 from uuid import UUID
 
-from fastapi import Depends, Request
 from kortravelcommon.feature.category import mapbox_maki_icon_or_none
 
 from app.clients.kor_travel_forest import (
@@ -34,6 +33,7 @@ from app.clients.kor_travel_map import (
     KorTravelMapUnavailable,
 )
 from app.core.time import KST
+from app.schemas.source_place import SourcePlace
 
 logger = logging.getLogger(__name__)
 
@@ -60,6 +60,7 @@ _MARKER_COLORS: Final = {
     "krforest_arboretums": "P-05",
     "krforest_welfare": "P-05",
     "knps_restrooms": "P-13",
+    "transport_ferry_ports": "P-10",
 }
 _FREE_FEES: Final = frozenset({"0", "0원", "무료", "없음", "무"})
 _STAYS: Final = {"Y": True, "N": False}
@@ -80,12 +81,18 @@ LOOKUP_SECONDS: Final = 2.0
 
 @dataclass(frozen=True, slots=True)
 class Lookup:
-    places: Mapping[str, ForestPlace]
-    #: forest가 답하지 않아 숲·산 장소인지 알 수 없는 번호.
+    places: Mapping[str, SourcePlace]
+    #: 원천이 답하지 않아 그 원천의 장소인지 알 수 없는 번호.
     unsure: frozenset[str] = frozenset()
 
 
 NOTHING: Final = Lookup({})
+
+
+class PlaceLookup(Protocol):
+    async def lookup(
+        self, feature_ids: Iterable[str], saved: Mapping[str, UUID | None] | None = None
+    ) -> Lookup: ...
 
 
 @dataclass(frozen=True, slots=True)
@@ -93,8 +100,10 @@ class Found:
     """범위 안의 장소(Map 항목 모양)."""
 
     items: list[dict[str, Any]] = field(default_factory=list)
-    #: forest가 상한까지만 줬다. 더 있다.
+    #: 원천이 상한까지만 줬다. 더 있다.
     truncated: bool = False
+    #: 답하지 않은 원천이 있다. 답한 원천의 장소만 들었다.
+    missed: bool = False
 
 
 class ForestPlaces:
@@ -115,7 +124,9 @@ class ForestPlaces:
         남은 것만 묻는다.
         """
         saved = saved or {}
-        numbers = {key: number for key in feature_ids if (number := _number(key) or saved.get(key))}
+        numbers = {
+            key: number for key in feature_ids if (number := place_number(key) or saved.get(key))
+        }
         now = self._clock()
         wanted = [
             number for number in set(numbers.values()) if self._cache.get(number, (0.0,))[0] <= now
@@ -200,7 +211,7 @@ class ForestPlaces:
         ]
 
 
-def _number(feature_id: str) -> UUID | None:
+def place_number(feature_id: str) -> UUID | None:
     """소문자 표준 표기만 받는다. 다른 표기는 Map에서도 다른 문자열이다."""
     try:
         number = UUID(feature_id)
@@ -223,7 +234,7 @@ def _text(value: object) -> str | None:
     return text or None
 
 
-def _curations(place: ForestPlace) -> list[dict[str, Any]]:
+def _curations(place: SourcePlace) -> list[dict[str, Any]]:
     """든 추천 명단(Map `curations` 모양)."""
     return [
         {
@@ -240,7 +251,7 @@ def _curations(place: ForestPlace) -> list[dict[str, Any]]:
     ]
 
 
-def _photos(place: ForestPlace) -> dict[str, Any]:
+def _photos(place: SourcePlace) -> dict[str, Any]:
     """관광사진(Map `visitor_info.images` 모양). 이용 조건을 아는 것만 싣는다."""
     images = [
         {
@@ -259,7 +270,7 @@ def _photos(place: ForestPlace) -> dict[str, Any]:
     return {"images": images} if images else {}
 
 
-def _visitor_info(place: ForestPlace) -> dict[str, Any] | None:
+def _visitor_info(place: SourcePlace) -> dict[str, Any] | None:
     """휴양림 표준데이터의 이용 안내와 관광사진. Map `visitor_info`와 같은 값이다."""
     photos = _photos(place)
     if place.dataset != "krforest_recreation_forests":
@@ -279,7 +290,7 @@ def _visitor_info(place: ForestPlace) -> dict[str, Any] | None:
     }
 
 
-def _route(place: ForestPlace) -> dict[str, Any] | None:
+def _route(place: SourcePlace) -> dict[str, Any] | None:
     if place.kind != "route":
         return None
     values = place.attributes
@@ -296,7 +307,7 @@ def _route(place: ForestPlace) -> dict[str, Any] | None:
     }
 
 
-def to_feature(place: ForestPlace, feature_id: str | None = None) -> dict[str, Any]:
+def to_feature(place: SourcePlace, feature_id: str | None = None) -> dict[str, Any]:
     """forest 장소 → Map 장소 응답 모양. `feature_id`를 주면 물어본 번호를 그대로 둔다."""
     phone, status = _text(place.phone_number), _text(place.operating_status)
     return {
@@ -317,7 +328,8 @@ def to_feature(place: ForestPlace, feature_id: str | None = None) -> dict[str, A
         "visitor_info": _visitor_info(place),
         "route": _route(place),
         "curations": _curations(place),
-        "updated_at": place.changed_at.isoformat(),
+        "transport_ref": place.transport_ref,
+        "updated_at": place.changed_at.isoformat() if place.changed_at else None,
         "closed_on": (
             place.retired_at.astimezone(KST).date().isoformat() if place.retired_at else None
         ),
@@ -328,7 +340,7 @@ def to_feature(place: ForestPlace, feature_id: str | None = None) -> dict[str, A
 TWINS: Final = "same_place_ids"
 
 
-def to_summary(place: ForestPlace) -> dict[str, Any]:
+def to_summary(place: SourcePlace) -> dict[str, Any]:
     """목록과 검색에 쓰는 짧은 모양(Map `FeatureSummary`). 주소는 한 줄 글자다."""
     feature = to_feature(place)
     keys = ("feature_id", "kind", "name", "lon", "lat", "category", "marker_icon", "marker_color")
@@ -341,12 +353,12 @@ def to_summary(place: ForestPlace) -> dict[str, Any]:
     }
 
 
-def _address(place: ForestPlace) -> dict[str, Any]:
+def _address(place: SourcePlace) -> dict[str, Any]:
     address, region = _text(place.address), _text(place.region_name)
     return {"road": address} if address else {"sido_name": region} if region else {}
 
 
-def overlay(map_feature: Mapping[str, Any], place: ForestPlace, feature_id: str) -> dict[str, Any]:
+def overlay(map_feature: Mapping[str, Any], place: SourcePlace, feature_id: str) -> dict[str, Any]:
     """Map 상세에 forest 값을 덮는다.
 
     이름, 위치, 연락처, 이용 안내는 forest가 정본이다. Map이 다른 자료에서 붙인 것(위키백과 소개, 자세한 주소)은 forest에 없으므로 Map 값을
@@ -382,7 +394,7 @@ def overlay(map_feature: Mapping[str, Any], place: ForestPlace, feature_id: str)
     return merged
 
 
-def trip_card(place: ForestPlace, feature_id: str) -> dict[str, Any]:
+def trip_card(place: SourcePlace, feature_id: str) -> dict[str, Any]:
     """여행 항목에 넣을 장소 정보. Map batch의 `trip_card`와 같은 모양이다."""
     feature = to_feature(place, feature_id)
     return FeatureTripCard(
@@ -413,7 +425,7 @@ async def _within[T](task: asyncio.Task[T], seconds: float) -> T | None:
         return await task
 
 
-async def _same_places(client: KorTravelMapClient, place: ForestPlace) -> SamePlaces:
+async def _same_places(client: KorTravelMapClient, place: SourcePlace) -> SamePlaces:
     """정한 시간 안에 온 것만 준다. forest가 준 순서를 지킨다."""
     if not place.map_place_ids:
         return SamePlaces()
@@ -442,7 +454,7 @@ async def _same_places(client: KorTravelMapClient, place: ForestPlace) -> SamePl
 
 async def read_feature(
     client: KorTravelMapClient,
-    forest: ForestPlaces | None,
+    forest: PlaceLookup | None,
     feature_id: str,
     number: UUID | None = None,
 ) -> dict[str, Any] | None:
@@ -458,7 +470,7 @@ async def read_feature(
 
 async def read_feature_with_same_places(
     client: KorTravelMapClient,
-    forest: ForestPlaces | None,
+    forest: PlaceLookup | None,
     feature_id: str,
     number: UUID | None = None,
     *,
@@ -478,7 +490,7 @@ async def read_feature_with_same_places(
         if place is None:
             feature = await reading
             if feature is None and feature_id in found.unsure:
-                raise KorTravelMapUnavailable("숲·산 장소인지 확인하지 못했습니다.")
+                raise KorTravelMapUnavailable("다른 원천의 장소인지 확인하지 못했습니다.")
             return feature, SamePlaces()
         others = asyncio.create_task(_same_places(client, place)) if same else None
         try:
@@ -555,10 +567,10 @@ def merge_search(
     이름이 같은 것, 검색어로 시작하는 것, 검색어가 든 것, 나머지 순서다. 같은 정도면 Map 결과가 앞이다.
     """
     kept, added = merge_items(map_items, forest_items)
-    word = _key(query)
+    word = name_key(query)
 
     def rank(item: Mapping[str, Any]) -> int:
-        name = _key(str(item.get("name") or ""))
+        name = name_key(str(item.get("name") or ""))
         return 0 if name == word else 1 if name.startswith(word) else 2 if word in name else 3
 
     for item in added:
@@ -568,16 +580,5 @@ def merge_search(
     return kept
 
 
-def _key(name: str) -> str:
+def name_key(name: str) -> str:
     return "".join(name.split()).casefold()
-
-
-# ── 의존성 ────────────────────────────────────────────────────────────────────
-
-
-def get_optional_forest_places(request: Request) -> ForestPlaces | None:
-    value = getattr(request.app.state, "forest_places", None)
-    return value if isinstance(value, ForestPlaces) else None
-
-
-OptionalForestPlacesDep = Annotated[ForestPlaces | None, Depends(get_optional_forest_places)]

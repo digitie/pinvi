@@ -50,6 +50,7 @@ from app.services.encyclopedia import load_index
 from app.services.feature_reference_reconciliation_worker import (
     feature_reference_reconciliation_worker_lifespan,
 )
+from app.services.ferry_ports import ferry_ports_lifespan
 from app.services.fuel_unobserved import fuel_unobserved_lifespan
 from app.services.location_audit import location_audit_outbox_worker_lifespan
 from app.services.m05_activation_anchor import verify_m05_activation_database_anchor
@@ -69,6 +70,7 @@ async def _background_workers(app: FastAPI) -> AsyncIterator[None]:
         poi_research_lifespan(app),
         # 90일 넘게 유가 자료에 없는 주유소 목록(6시간마다).
         fuel_unobserved_lifespan(app),
+        ferry_ports_lifespan(app),
         cache_target_sync_worker_lifespan(app),
         feature_reference_reconciliation_worker_lifespan(app),
         # ADR-083 — 보존기한 파기 예약 실행(기본 꺼짐, 켜도 관리자 승인 24시간 뒤부터 실제 파기).

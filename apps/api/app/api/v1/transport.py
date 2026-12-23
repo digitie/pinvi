@@ -11,6 +11,7 @@
 - 예외(ADR-086): 주유소 상세의 가격 등급·지역 비교·30일 이력(`/fuel-stations/opinet/{station_id}/…`), 공항 상세의
   오늘 출도착·주차(`/airports/iata/{iata}/…`), 지하철역 시간표와 앞뒤 역(`/rail-stations/timetable`·`/detail`)은
   kor-travel-transport service export를 서버가 직접 부른다. 설정이 없으면 404 `TRANSPORT_EXPORT_DISABLED`.
+- 여객선 항구의 하루 시간표(`/ferry-ports/timetable`)도 같은 방식이다.
 """
 
 from __future__ import annotations
@@ -18,6 +19,7 @@ from __future__ import annotations
 import logging
 import math
 import re
+from datetime import date, timedelta
 from typing import Annotated, Any, NoReturn
 
 from fastapi import APIRouter, HTTPException, Path, Query, status
@@ -38,6 +40,7 @@ from app.clients.kor_travel_transport import (
     OptionalKorTravelTransportClientDep,
     is_general_rail_key,
 )
+from app.clients.kor_travel_transport_ferry import read_ferry_timetable
 from app.clients.kor_travel_transport_state import TransportStateClient
 from app.core.bbox import MAX_ZOOM, MIN_ZOOM
 from app.core.config import settings
@@ -55,6 +58,7 @@ from app.schemas.transport import (
     AirportParkingTotals,
     AirportParkingTypicalNow,
     AirportParkingWeekdayHour,
+    FerryTimetableResponse,
     FuelPriceDistribution,
     FuelPriceHistoryResponse,
     FuelProductCode,
@@ -968,6 +972,64 @@ async def _attach_station_places(
                 logger.warning(
                     "transport.rail_neighbor_places", extra={"error": type(exc).__name__}
                 )
+
+
+#: 시간표를 볼 수 있는 날(오늘 포함). transport가 저장하는 날과 같다.
+FERRY_TIMETABLE_DAYS = 7
+_FERRY_UNAVAILABLE_MESSAGE = "배 시간표를 일시적으로 불러올 수 없습니다."
+
+
+@router.get("/ferry-ports/timetable", response_model=Envelope[FerryTimetableResponse])
+async def ferry_timetable(
+    _current_user: CurrentUserId,
+    client: OptionalKorTravelTransportClientDep,
+    port_key: Annotated[
+        str,
+        Query(
+            min_length=3,
+            max_length=161,
+            pattern=r"^[a-z0-9_]+:[A-Za-z0-9_-]+$",
+            description="장소 상세 `transport_ref.port_key`",
+        ),
+    ],
+    day: Annotated[
+        date | None, Query(alias="date", description="운항일(한국 날짜). 비우면 오늘이다.")
+    ] = None,
+) -> Envelope[FerryTimetableResponse]:
+    """여객선 항구 하나의 하루 계획 출발편. 실제 운항이나 결항이 아니다.
+
+    오늘부터 7일까지다(그 밖은 422). 404 ``TRANSPORT_EXPORT_DISABLED`` · 404 ``FERRY_TIMETABLE_UNAVAILABLE``(항구가 없거나
+    transport가 아직 시간표를 주지 않음) · 503 ``TRANSPORT_EXPORT_UNAVAILABLE``.
+    """
+    resolved = _require_export_client(
+        client if settings.pinvi_kor_travel_map_transport_enabled else None,
+        "배 시간표 기능이 꺼져 있습니다.",
+    )
+    today = kst_now().date()
+    day = day or today
+    if not today <= day < today + timedelta(days=FERRY_TIMETABLE_DAYS):
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail={
+                "code": "VALIDATION_ERROR",
+                "message": f"오늘부터 {FERRY_TIMETABLE_DAYS}일 안의 날짜만 볼 수 있습니다.",
+            },
+        )
+    try:
+        return Envelope.of(await read_ferry_timetable(resolved, port_key, day))
+    except KorTravelTransportError as exc:
+        logger.warning("transport.ferry_timetable", extra={"error": type(exc).__name__})
+        _raise_export(
+            exc,
+            not_found=HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail={
+                    "code": "FERRY_TIMETABLE_UNAVAILABLE",
+                    "message": "이 항구의 시간표를 받지 못했습니다.",
+                },
+            ),
+            message=_FERRY_UNAVAILABLE_MESSAGE,
+        )
 
 
 @router.get("/mobility/{dataset}", response_model=Envelope[MobilityPage])

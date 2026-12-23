@@ -602,6 +602,33 @@ export const RailStationTimetableResponseSchema = z.object({
 });
 export type RailStationTimetableResponse = z.infer<typeof RailStationTimetableResponseSchema>;
 
+export const FerryDepartureSchema = z.object({
+  departure_time: Iso8601Schema,
+  vessel_name: optionalText,
+  /** 이름순이다. 들르는 순서가 아니다. */
+  destinations: z.array(
+    z.object({
+      port_name: z.string(),
+      /** 자료에 요금이 없으면 null(0원이 아니다). */
+      fare_krw: z.number().int().nullable(),
+    }),
+  ),
+});
+export type FerryDeparture = z.infer<typeof FerryDepartureSchema>;
+
+/** `GET /transport/ferry-ports/timetable?port_key=&date=` — 하루의 계획 출발편. 실제 운항이나 결항은 알 수 없다. */
+export const FerryTimetableResponseSchema = z.object({
+  port_key: z.string(),
+  service_date: z.string(),
+  /** `no_departures`는 그날 등록된 배가 없음, `not_collected`는 시간표를 아직 받지 못함. */
+  status: z.enum(['available', 'no_departures', 'not_collected']),
+  collected_at: Iso8601Schema.nullable(),
+  stale: z.boolean(),
+  source_name: z.string(),
+  departures: z.array(FerryDepartureSchema),
+});
+export type FerryTimetableResponse = z.infer<typeof FerryTimetableResponseSchema>;
+
 export const RailStationStopSchema = z.object({
   station_name: z.string(),
   identity_key: optionalText,

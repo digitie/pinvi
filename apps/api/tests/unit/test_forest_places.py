@@ -40,6 +40,7 @@ from app.schemas.feature import PlaceDetailCard
 from app.services import forest_places
 from app.services import notice_plan_highlights as highlights
 from app.services.category_labels import CategoryLabels
+from app.services.direct_places import DirectPlaces
 from app.services.feature_detail import build_detail_card
 from app.services.feature_selection import FeatureSelection, selects
 from app.services.forest_places import (
@@ -507,7 +508,7 @@ async def _bounds(map_items: list[dict[str, Any]], forest: _Forest, **over: Any)
     response = await features_api.features_in_bounds(
         "user-1",
         client,  # type: ignore[arg-type]
-        forest=ForestPlaces(_client(forest)),
+        forest=DirectPlaces(ForestPlaces(_client(forest))),
         bbox="127.5,37.5,127.7,37.7",
         **params,
     )
@@ -577,7 +578,7 @@ async def _search(map_answer: Any, forest: _Forest, monkeypatch: pytest.MonkeyPa
         FOREST,
         SimpleNamespace(in_transaction=lambda: False),  # type: ignore[arg-type]
         _Map(search=map_answer),  # type: ignore[arg-type]
-        ForestPlaces(_client(forest)),
+        DirectPlaces(ForestPlaces(_client(forest))),
         SimpleNamespace(search=AsyncMock(return_value={"candidates": []})),  # type: ignore[arg-type]
         None,
         None,
@@ -642,7 +643,7 @@ async def _recommended(
     response = await features_api.features_in_bounds(
         "user-1",
         client,  # type: ignore[arg-type]
-        forest=ForestPlaces(_client(forest)),
+        forest=DirectPlaces(ForestPlaces(_client(forest))),
         bbox="125.0,33.0,131.0,39.0",
         zoom=zoom,
         kinds=None,
@@ -789,7 +790,7 @@ async def _card(client: _Map, forest: _Forest, feature_id: str = FOREST) -> Any:
             None,
             None,
             None,
-            ForestPlaces(_client(forest)),
+            DirectPlaces(ForestPlaces(_client(forest))),
             UnobservedFuelStations(),
         )
     return response.data
@@ -1030,7 +1031,7 @@ async def test_nearby_sorts_forest_places_by_distance() -> None:
         UnobservedFuelStations(),
         None,
         _Map(nearby={"items": [near, tour, far]}),  # type: ignore[arg-type]
-        ForestPlaces(_client(forest)),
+        DirectPlaces(ForestPlaces(_client(forest))),
         SimpleNamespace(state=SimpleNamespace()),  # type: ignore[arg-type]
         lon=127.57,
         lat=37.601,
@@ -1067,7 +1068,7 @@ async def test_areas_come_from_whichever_side_answers(
         card,
         _Map(areas=answer),  # type: ignore[arg-type]
         OTHER,
-        forest=ForestPlaces(_client(_Forest(area, status=status))),
+        forest=DirectPlaces(ForestPlaces(_client(_Forest(area, status=status)))),
     )
     assert len(card.containing_areas) == names
     assert card.degraded_providers == degraded
@@ -1118,12 +1119,13 @@ async def _surfaces(forest: ForestPlaces | None, monkeypatch: pytest.MonkeyPatch
         app=SimpleNamespace(state=SimpleNamespace()), state=SimpleNamespace()
     )
     unobserved = UnobservedFuelStations()
+    direct = None if forest is None else DirectPlaces(forest)
 
     async def view(recommendations: list[Any] | None) -> Any:
         return await features_api.features_in_bounds(
             "user-1",
             client,
-            forest=forest,
+            forest=direct,
             bbox="127.4,37.4,127.7,37.7",
             zoom=14,
             kinds=None,
@@ -1140,7 +1142,7 @@ async def _surfaces(forest: ForestPlaces | None, monkeypatch: pytest.MonkeyPatch
     ):
         answers = {
             "상세": await features_api.get_feature_detail_card(
-                request, OTHER, "user-1", client, None, None, None, forest, unobserved
+                request, OTHER, "user-1", client, None, None, None, direct, unobserved
             ),
             "지도": await view(None),
             "추천": await view(["tourism100", "forest"]),
@@ -1149,7 +1151,7 @@ async def _surfaces(forest: ForestPlaces | None, monkeypatch: pytest.MonkeyPatch
                 unobserved,
                 None,
                 client,
-                forest,
+                direct,
                 request,
                 lon=127.5,
                 lat=37.5,
@@ -1164,7 +1166,7 @@ async def _surfaces(forest: ForestPlaces | None, monkeypatch: pytest.MonkeyPatch
         FOREST,
         SimpleNamespace(in_transaction=lambda: False),  # type: ignore[arg-type]
         client,
-        forest,
+        direct,
         SimpleNamespace(search=AsyncMock(return_value={"candidates": []})),  # type: ignore[arg-type]
         None,
         None,
@@ -1219,6 +1221,8 @@ def _parameters(path: str) -> dict[str, Any]:
 def test_every_field_read_from_forest_is_in_its_contract() -> None:
     schema = SPEC["components"]["schemas"]["ExportPlace"]
     for name, field in ForestPlace.model_fields.items():
+        if name == "transport_ref":  # transport가 준 장소에만 있는 칸
+            continue
         assert name in schema["properties"], name
         nullable = "null" in json_types(SPEC, schema["properties"][name])
         if field.is_required():
