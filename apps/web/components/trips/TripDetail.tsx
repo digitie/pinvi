@@ -2762,7 +2762,8 @@ function TripPlanPanel({ viewModel }: { viewModel: TripDetailView2Model }) {
                           className="mt-3.5 h-5 w-5 shrink-0 rounded border-hairline text-primary focus:ring-primary"
                         />
                         <div className="min-w-0 flex-1">
-                          <div className="flex items-center">
+                          {/* 글자를 키워 날짜 옆에 자리가 없으면 버튼들이 아랫줄로 내려간다. */}
+                          <div className="flex flex-wrap items-center">
                             {/* 날짜(요일)를 크게, 그 아래 n일차 — 장소 수·표시 상태 글자는 뺐다
                                 (2026-12-12 소유자 요청 1·2: 공휴일·주말 날짜는 빨강). */}
                             <button
@@ -2777,7 +2778,7 @@ function TripPlanPanel({ viewModel }: { viewModel: TripDetailView2Model }) {
                                 .join(' ')}
                               aria-selected={active}
                               onClick={() => focusDays(day.day_index)}
-                              className="min-w-0 flex-1 py-1 text-left"
+                              className="min-w-0 flex-auto py-1 text-left"
                             >
                               {/* 한 줄: 큰 날짜(요일) 옆에 n일차. 특일 이름은 일자 ⓘ 팝업에(2026-12-12 소유자 요청). */}
                               {(day.effective_date ?? day.date) ? (
@@ -2790,10 +2791,13 @@ function TripPlanPanel({ viewModel }: { viewModel: TripDetailView2Model }) {
                                       heading
                                     />
                                   </span>
-                                  <span className="truncate text-base text-muted">{dayLabel}</span>
+                                  {/* 폭 0에서 늘려, 긴 제목이 버튼들을 아랫줄로 밀지 않게 한다. */}
+                                  <span className="w-0 flex-1 truncate text-base text-muted">
+                                    {dayLabel}
+                                  </span>
                                 </span>
                               ) : (
-                                <span className="block truncate text-lg font-bold leading-snug text-ink">
+                                <span className="block w-0 min-w-full truncate text-lg font-bold leading-snug text-ink">
                                   {dayLabel}
                                 </span>
                               )}
@@ -2809,27 +2813,29 @@ function TripPlanPanel({ viewModel }: { viewModel: TripDetailView2Model }) {
                               )}
                             </button>
                             {/* 날짜 예보·일출일몰은 ⓘ 팝업으로 — 예보가 없으면 주황(소유자 요청 6). */}
-                            <TripDayInfoButton
-                              dayLabel={dayLabel}
-                              holidayNames={dayHolidayNames}
-                              day={day}
-                              weather={dayWeather}
-                              weatherCards={day.weather_cards}
-                              date={day.effective_date}
-                              onRefresh={refreshDayWeather}
-                              detailTarget={dayWeatherDetailTarget}
-                            />
-                            <TripDayControls
-                              selectedDay={day}
-                              onAdd={handleAddDay}
-                              onUpdate={handleUpdateDay}
-                              onDelete={handleDeleteDay}
-                              showAdd={false}
-                              busy={busy}
-                              onCancelBusy={cancelDayUpdate}
-                              leading={dayFilesTrigger}
-                              menu
-                            />
+                            <div className="ml-auto flex items-center">
+                              <TripDayInfoButton
+                                dayLabel={dayLabel}
+                                holidayNames={dayHolidayNames}
+                                day={day}
+                                weather={dayWeather}
+                                weatherCards={day.weather_cards}
+                                date={day.effective_date}
+                                onRefresh={refreshDayWeather}
+                                detailTarget={dayWeatherDetailTarget}
+                              />
+                              <TripDayControls
+                                selectedDay={day}
+                                onAdd={handleAddDay}
+                                onUpdate={handleUpdateDay}
+                                onDelete={handleDeleteDay}
+                                showAdd={false}
+                                busy={busy}
+                                onCancelBusy={cancelDayUpdate}
+                                leading={dayFilesTrigger}
+                                menu
+                              />
+                            </div>
                           </div>
                           {/* 일자 파일은 날짜 편집 아이콘 옆 버튼으로 열고, 날짜 바로 아래에 펼친다(소유자 요청 12). */}
                           {dayFilesPanel && (
