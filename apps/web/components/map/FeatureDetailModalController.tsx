@@ -50,7 +50,7 @@ export function FeatureDetailModalController({
         fallbackTitle={trail.current?.name ?? fallbackTitle}
         weatherForAnyKind={weatherForAnyKind}
         steps={steps}
-        onStation={trail.open}
+        trail={trail}
       />
     </DetailPanel>
   );
@@ -62,11 +62,11 @@ export function FeatureDetailContent({
   fallbackTitle,
   weatherForAnyKind = false,
   steps,
-  onStation,
+  trail,
 }: Pick<FeatureDetailModalControllerProps, 'fallbackTitle' | 'weatherForAnyKind'> & {
   featureId: string;
   steps: DetailSteps;
-  onStation: StationTrail['open'];
+  trail: StationTrail;
 }) {
   const [providers, setProviders] = useState<EnrichmentProvider[]>([]);
   const { card, loading, error } = useFeatureDetailCard(featureId, providers);
@@ -100,7 +100,8 @@ export function FeatureDetailContent({
           enrichmentRequested={enrichmentRequested}
           enriching={loading && enrichmentRequested}
           onLoadEnrichment={() => setProviders(ENRICH_PROVIDERS)}
-          onStation={onStation}
+          onStation={trail.open}
+          moved={trail.current !== null}
         />
       )}
       {weather && (

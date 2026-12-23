@@ -127,6 +127,8 @@ export interface FeatureDetailCardBodyProps {
   onLoadEnrichment?: () => void;
   /** 역 상세에서 옆 역을 눌렀을 때. 없으면 역 이름만 보인다. */
   onStation?: (stop: RailStationStop) => void;
+  /** 옆 역에서 옮겨 온 역. 앞뒤 역이 늦어도 띠를 먼저 그린다. */
+  moved?: boolean;
   testId?: string;
 }
 
@@ -200,6 +202,7 @@ function useFeatureDetailCardBodyModel({
   enriching = false,
   onLoadEnrichment,
   onStation,
+  moved,
   testId = 'feature-detail-card-body',
 }: FeatureDetailCardBodyProps) {
   return {
@@ -210,6 +213,7 @@ function useFeatureDetailCardBodyModel({
     enrichmentRequested,
     onLoadEnrichment,
     onStation,
+    moved,
     testId,
   };
 }
@@ -249,7 +253,7 @@ function FeatureDetailCardBodyView0Part0({
         </p>
       )}
       <CategoryLine headerCategory={viewModel.headerCategory} card={card} testId={testId} />
-      <CardActions card={card} testId={testId} onStation={viewModel.onStation} />
+      <CardActions card={card} testId={testId} onStation={viewModel.onStation} moved={viewModel.moved} />
       <RecommendationEvidence card={card} />
       {/* 출처 소개(원본 이미지·소개문·출처/공공누리 표시) — place·축제(event)만, 값이 없으면 블록이 없다. */}
       {introduction && (
@@ -385,10 +389,12 @@ function CardActions({
   card,
   testId,
   onStation,
+  moved,
 }: {
   card: FeatureDetailCard;
   testId: string;
   onStation?: (stop: RailStationStop) => void;
+  moved?: boolean;
 }) {
   const station = stationLines(card);
   const actions = (timetable: ReactNode) => (
@@ -408,6 +414,7 @@ function CardActions({
       testId={`${testId}-station`}
       actions={actions}
       onStation={onStation}
+      moved={moved}
     />
   );
 }

@@ -619,6 +619,25 @@ describe('지하철역 — 앞뒤 역', () => {
     expect(screen.getByText('남영').closest('li')).toHaveClass('col-start-3');
   });
 
+  it('옮겨 온 역은 앞뒤 역이 늦어도 띠를 먼저 그리고, 오면 이름만 채운다', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] });
+    try {
+      const late = deferred<RailStationDetailResponse>();
+      railStationTimetable.mockResolvedValue(timetable());
+      railStationDetail.mockReturnValue(late.promise);
+      render(<FeatureDetailCardBody card={card()} moved />);
+      await act(() => vi.advanceTimersByTimeAsync(0));
+      expect(screen.queryByTestId(BAND)).toBeNull();
+      await act(() => vi.advanceTimersByTimeAsync(500));
+      expect(names()).toEqual(['서울역']);
+      late.resolve(neighbors('시청', '남영'));
+      await act(() => vi.advanceTimersByTimeAsync(0));
+      expect(names()).toEqual(['시청', '서울역', '남영']);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('장소가 있는 역만 눌러 옮기고, 갈라지는 쪽은 두 역을 모두 보인다', async () => {
     railStationTimetable.mockResolvedValue(timetable());
     const stop = (name: string, id: string | null): RailStationStop => ({

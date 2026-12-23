@@ -537,7 +537,7 @@ export function PlaceInfoPanel({ onClose, trail, ...props }: PlaceInfoPanelProps
           featureId={station.featureId}
           fallbackTitle={station.name}
           steps={steps}
-          onStation={trail.open}
+          trail={trail}
         />
       ) : (
         <PlaceInfoContent key={props.poi.poi_id} {...props} steps={steps} onStation={trail.open} />

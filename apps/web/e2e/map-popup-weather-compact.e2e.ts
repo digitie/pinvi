@@ -1017,19 +1017,20 @@ test.describe('컴팩트 팝업·날씨 — 뒤로 가기', () => {
           lines: [line(featureIdOf(url))],
         },
       }));
-      await page.route(/.*\/transport\/rail-stations\/timetable\?.*$/, (route) =>
-        route.fulfill({
-          status: 404,
-          contentType: 'application/json',
-          body: JSON.stringify({
-            error: {
-              code: 'RAIL_STATION_TIMETABLE_UNAVAILABLE',
-              message: 'x',
-              details: { reason: 'station_not_found' },
-            },
-          }),
-        }),
-      );
+      await json(page, /.*\/transport\/rail-stations\/timetable\?.*$/, (url) => ({
+        identity_key: url.searchParams.get('identity_key'),
+        station_name: '벨라',
+        line_name: '1호선',
+        service_date: DATE,
+        basis: 'calendar',
+        status: 'not_collected',
+        collection_status: 'not_collected',
+        stale: false,
+        collected_at: null,
+        source_name: 'KRIC',
+        next_departures_available: false,
+        groups: [],
+      }));
       await json(page, /.*\/transport\/rail-stations\/detail\?.*$/, (url) => ({
         identity_key: url.searchParams.get('identity_key'),
         station_name: '벨라',

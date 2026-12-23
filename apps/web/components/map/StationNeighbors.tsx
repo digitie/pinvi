@@ -18,10 +18,13 @@ function StationName({ name }: { name: string }) {
 function Side({
   stops,
   next = false,
+  divider,
   onStation,
 }: {
   stops: readonly RailStationStop[];
   next?: boolean;
+  /** 갈라지는 두 역 사이의 선 색. */
+  divider: string;
   onStation?: (stop: RailStationStop) => void;
 }) {
   const rows = 'flex min-h-11 w-full items-center gap-0.5 py-1.5';
@@ -29,8 +32,8 @@ function Side({
   return stops.map((stop, index) => (
     <li
       key={`${stop.identity_key}:${stop.station_name}`}
-      className={`${next ? 'col-start-3' : 'col-start-1'} ${index > 0 ? 'border-t border-current/40' : ''}`}
-      style={stops.length > 1 ? { gridRow: index + 1 } : { gridRow: '1 / -1' }}
+      className={`${next ? 'col-start-3' : 'col-start-1'} ${index > 0 ? 'border-t' : ''}`}
+      style={{ gridRow: stops.length > 1 ? index + 1 : '1 / -1', borderTopColor: divider }}
     >
       {stop.place && onStation ? (
         <button
@@ -58,17 +61,29 @@ function Side({
  * 글자를 따라 커지지 않게 px로 둔다.
  */
 export function StationNeighbors({
+  identityKey,
   detail,
+  reserved = false,
   onStation,
   testId,
 }: {
+  identityKey: string;
   detail: RailStationDetailResponse | null;
+  /** 이웃을 아직 모르거나 끝내 모를 때도 이 역만 있는 띠를 그린다. */
+  reserved?: boolean;
   onStation?: (stop: RailStationStop) => void;
   testId: string;
 }) {
-  const rows = detail ? neighborRows(detail) : [];
-  if (!detail || rows.length === 0) return null;
-  const style = railLineStyle(detail.identity_key);
+  const known = detail ? neighborRows(detail) : [];
+  const rows =
+    known.length === 0 && reserved
+      ? [{ key: 'reserved', routeName: null, previous: [], next: [] }]
+      : known;
+  if (rows.length === 0) return null;
+  const name = detail?.station_name ?? identityKey.split('|').at(-1) ?? '';
+  const style = railLineStyle(identityKey);
+  // 띠 색과 글자색을 섞은 불투명한 색이라 밝은 노선과 어두운 노선에서 모두 보인다.
+  const divider = `color-mix(in srgb, currentColor 40%, ${style.fill?.backgroundColor ?? 'var(--color-ink)'})`;
   return (
     <div className="space-y-2" data-testid={testId}>
       {rows.map((row) => (
@@ -79,18 +94,18 @@ export function StationNeighbors({
             className="grid grid-cols-[minmax(0,1fr)_fit-content(48%)_minmax(0,1fr)] items-center rounded-lg bg-ink text-sm font-semibold break-normal text-balance text-canvas"
             style={{
               ...style.fill,
-              gridTemplateRows: `repeat(${Math.max(row.previous.length, row.next.length)}, auto)`,
+              gridTemplateRows: `repeat(${Math.max(1, row.previous.length, row.next.length)}, auto)`,
             }}
           >
-            <Side stops={row.previous} onStation={onStation} />
+            <Side stops={row.previous} divider={divider} onStation={onStation} />
             <li
               aria-current="location"
               className="col-start-2 flex min-h-11 items-center rounded-lg border-2 border-ink bg-canvas px-[16px] py-1.5 text-center text-ink"
               style={{ ...style.border, gridRow: '1 / -1' }}
             >
-              <StationName name={detail.station_name} />
+              <StationName name={name} />
             </li>
-            <Side stops={row.next} next onStation={onStation} />
+            <Side stops={row.next} next divider={divider} onStation={onStation} />
           </ol>
         </div>
       ))}

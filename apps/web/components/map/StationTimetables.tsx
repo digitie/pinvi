@@ -346,6 +346,8 @@ export interface StationTimetablesProps {
   actions: (timetableButton: ReactNode) => ReactNode;
   /** 옆 역의 상세로 옮긴다. 없으면 역 이름만 보인다. */
   onStation?: (stop: RailStationStop) => void;
+  /** 옆 역에서 옮겨 온 역. 앞뒤 역이 있을 것이므로, 늦으면 띠를 먼저 그리고 온 뒤에 이름을 채운다. */
+  moved?: boolean;
 }
 
 /**
@@ -358,6 +360,7 @@ export function StationTimetables({
   testId,
   actions,
   onStation,
+  moved = false,
 }: StationTimetablesProps) {
   const [selected, setSelected] = useState(initialLineKey);
   const [full, setFull] = useState(false);
@@ -365,10 +368,11 @@ export function StationTimetables({
   const headingRef = useRef<HTMLHeadingElement>(null);
   const nowMs = useNowTick(TIMETABLE_REFRESH_MS);
   const line = lines.find((item) => item.identity_key === selected) ?? lines[0] ?? null;
-  const { state, fetchedAt, retry, neighbors, amenities } = useStationLine(
+  const { state, fetchedAt, retry, neighbors, late, amenities } = useStationLine(
     line?.identity_key ?? null,
     Math.floor(nowMs / TIMETABLE_REFRESH_MS),
   );
+  const lateBand = late && moved;
   // 기능이 꺼졌거나 하나뿐인 노선에 시간표가 없으면 칸을 두지 않는다. 노선이 여럿이면 다른 노선을 고를 수 있게 남긴다.
   const hidden =
     !line || state?.state === 'disabled' || (state?.state === 'unavailable' && lines.length < 2);
@@ -408,7 +412,13 @@ export function StationTimetables({
           {lineTitle(line)} 시간표
         </h3>
         <LineSwitcher lines={lines} current={line.identity_key} onSelect={setSelected} />
-        <StationNeighbors detail={neighbors} onStation={onStation} testId={`${testId}-neighbors`} />
+        <StationNeighbors
+          identityKey={line.identity_key}
+          detail={late && !moved ? null : neighbors}
+          reserved={lateBand}
+          onStation={onStation}
+          testId={`${testId}-neighbors`}
+        />
         <LineTimetable
           state={state}
           fetchedAt={fetchedAt}

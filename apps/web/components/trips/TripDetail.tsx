@@ -2035,7 +2035,7 @@ function TripDetailView2Part0({ viewModel }: { viewModel: TripDetailView2Model }
       data-testid="trip-top-panel"
     >
       {/* 버튼과 여백은 px로 두어, 글자를 키워도 제목이 버튼에 밀려 사라지지 않는다. */}
-      <div className="@container pointer-events-auto flex h-12 items-center gap-[6px] rounded-sm border border-hairline bg-canvas/95 p-[6px] shadow-card backdrop-blur">
+      <div className="@container pointer-events-auto flex h-12 items-center gap-[6px] rounded-sm border border-hairline bg-canvas p-[6px] shadow-card">
         <Link
           href="/trips"
           className="inline-flex size-[44px] shrink-0 items-center justify-center rounded-sm text-muted hover:bg-surface-soft hover:text-ink"
