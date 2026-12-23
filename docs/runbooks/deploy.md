@@ -154,6 +154,8 @@ sudo -n backend/.venv/bin/ktdctl pinvi-pair rollback-pinvi --confirm
    scripts/check-previous-image-schema.sh --all    # 이전 커밋의 통합 시험 전체
    ```
 
+   구조가 달라져서 실패하는 것이 맞는 시험만 스크립트의 목록에 이유와 함께 더한다. 이전 코드가 실행 중에 부르는 일이면 더하지 않고 migration을 고친다.
+
 4. 통과하지 못하면 migration을 고친다. 되돌릴 수 없는 릴리스로 내보내려면 라벨을 빼고 배포를 총괄하는 사람에게 먼저 알린다.
 
 ## 4. 운영 체크

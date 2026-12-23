@@ -13,7 +13,7 @@ from http.cookies import SimpleCookie
 from typing import Any
 
 from httpx import ASGITransport, Request, Response
-from sqlalchemy import event
+from sqlalchemy import event, or_
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -49,17 +49,25 @@ class AdminWebTransport(ASGITransport):
 
 
 def _upsert(admin_id: uuid.UUID, roles: list[str]) -> Any:
-    return (
-        insert(AdminAccount)
-        .values(
-            admin_id=admin_id,
-            username=admin_id.hex,
-            roles=roles,
-            active=True,
-            legacy=False,
-            synced_at=datetime.now(UTC),
-        )
-        .on_conflict_do_update(index_elements=["admin_id"], set_={"roles": roles})
+    statement = insert(AdminAccount).values(
+        admin_id=admin_id,
+        username=admin_id.hex,
+        roles=roles,
+        active=True,
+        legacy=False,
+        synced_at=datetime.now(UTC),
+    )
+    new = statement.excluded
+    return statement.on_conflict_do_update(
+        index_elements=["admin_id"],
+        set_={
+            "username": new.username,
+            "roles": new.roles,
+            # 역할을 준 사용자는 DB가 먼저 분리 전의 관리자로 적는다. 시험이 끈 계정은 다시 켜지 않는다.
+            "active": or_(AdminAccount.legacy, AdminAccount.active),
+            "legacy": False,
+            "synced_at": new.synced_at,
+        },
     )
 
 

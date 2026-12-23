@@ -104,6 +104,8 @@ test('공통 Admin 셸: rail 메뉴·PinVi 색상·접힘 저장·로그아웃(�
     (url) => url.pathname === '/api/auth/logout',
     async (route) => {
       logoutAttempts += 1;
+      // 실제 서버는 성공하면 쿠키를 지운다. 남아 있으면 로그인 화면이 관리 화면으로 돌려보낸다.
+      if (logoutAttempts > 1) await page.context().clearCookies({ name: 'pinvi_admin_session' });
       await route.fulfill(
         logoutAttempts === 1
           ? {
