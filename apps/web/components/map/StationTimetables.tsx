@@ -10,6 +10,7 @@ import { railLineStyle } from '@/lib/railLineStyle';
 import {
   groupTitle,
   hasDeparted,
+  lineOption,
   lineTitle,
   minutesUntil,
   timetableNotice,
@@ -273,7 +274,7 @@ function LineSwitcher({
           onClick={() => onSelect(line.identity_key)}
           className="focus-ring min-h-11 rounded-full border border-border-strong bg-canvas px-3 text-sm font-semibold text-ink aria-pressed:border-ink aria-pressed:bg-ink aria-pressed:text-canvas"
         >
-          {lineTitle(line)}
+          {lineOption(line, lines)}
         </button>
         );
       })}
