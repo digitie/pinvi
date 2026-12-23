@@ -237,11 +237,11 @@ function NextTrip({ trip }: { trip: HomeTripCard }) {
         className="focus-ring block rounded-sm border border-hairline bg-canvas p-5 hover:shadow-card"
       >
         <p className="m-0 flex items-center gap-2 text-sm font-semibold text-muted">
-          <CalendarDays className="size-4" aria-hidden="true" />
+          <CalendarDays className="size-4 shrink-0" aria-hidden="true" />
           {trip.phase === 'ongoing' ? '지금 여행 중' : '다음 여행'}
           {badge ? (
             <span
-              className="ml-auto rounded-full bg-primary px-2.5 py-0.5 text-sm font-semibold text-on-primary tabular-nums"
+              className="ml-auto shrink-0 whitespace-nowrap rounded-full bg-primary px-2.5 py-0.5 text-sm font-semibold text-on-primary tabular-nums"
               data-testid="home-next-trip-badge"
             >
               {badge}

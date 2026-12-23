@@ -125,10 +125,24 @@ for (const [width, large] of [
     await page.setViewportSize({ width, height: 844 });
     await signedIn(page, {
       ...home,
-      recent_trips: [{ ...home.recent_trips[0]!, region_name: '전남광주' }],
+      recent_trips: [
+        {
+          ...home.recent_trips[0]!,
+          start_date: '2026-10-03',
+          end_date: '2026-10-05',
+          region_name: '전남광주',
+        },
+      ],
     });
     await page.goto('/home');
     if (large) await page.addStyleTag({ content: 'html{font-size:200%!important}' });
+    const badge = page.getByTestId('home-next-trip-badge');
+    const lines = await badge.evaluate((el) => {
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      return new Set([...range.getClientRects()].map((rect) => rect.top)).size;
+    });
+    expect(lines).toBe(1);
     const row = page.getByTestId('home-recent').getByRole('link');
     const meta = row.getByText(/전남광주 · 장소 \d+곳$/);
     await expect(meta).toBeVisible();
