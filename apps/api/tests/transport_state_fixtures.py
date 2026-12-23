@@ -195,6 +195,7 @@ RESPONSE_SCHEMAS: dict[str, str] = {
     "history:available": "ServiceStationPriceHistoryResponse",
     "history:unavailable": "ServiceStationPriceHistoryResponse",
     "status": "TransportStatusResponse",
+    "unobserved": "UnobservedFuelStationsResponse",
     "problem:not_loaded": "ProblemDetails",
 }
 
@@ -343,6 +344,44 @@ def status_body(*, fuel_loaded: bool = False) -> dict[str, Any]:
     return {"data": {"store": "ok", "datasets": datasets}, "meta": meta(page=False)}
 
 
+UNOBSERVED_STATION = {
+    "feature_id": "f_global_p_gone",
+    "natural_key": "A0009999",
+    "name": "문닫은 주유소",
+    "last_seen_at": "2026-09-01T00:00:00Z",
+}
+
+
+def unobserved_body(
+    items: list[dict[str, Any]] | None = None,
+    *,
+    status: str = "ok",
+    undetermined: list[dict[str, Any]] | None = None,
+    item_count: int | None = None,
+    undetermined_count: int | None = None,
+) -> dict[str, Any]:
+    items = [UNOBSERVED_STATION] if items is None else items
+    undetermined = undetermined or []
+    return {
+        "data": {
+            "evaluation": {
+                "status": status,
+                "reason": None if status == "ok" else "collection_stale",
+                "threshold_days": 90,
+                "last_full_collection_at": "2026-12-22T18:00:00Z",
+                "evaluated_at": "2026-12-23T00:00:00Z",
+                "item_count": len(items) if item_count is None else item_count,
+                "undetermined_count": (
+                    len(undetermined) if undetermined_count is None else undetermined_count
+                ),
+            },
+            "items": items,
+            "undetermined": undetermined,
+        },
+        "meta": meta(page=False),
+    }
+
+
 def problem_body(status: int, code: str) -> dict[str, Any]:
     return {
         "type": "about:blank",
@@ -363,5 +402,8 @@ def all_fixtures() -> dict[str, dict[str, Any]]:
     out["history:available"] = history_body(available=True)
     out["history:unavailable"] = history_body(available=False)
     out["status"] = status_body()
+    out["unobserved"] = unobserved_body(
+        undetermined=[{**UNOBSERVED_STATION, "reason": "mass_disappearance"}]
+    )
     out["problem:not_loaded"] = problem_body(503, "TRANSPORT_STATE_NOT_LOADED")
     return out

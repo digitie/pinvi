@@ -1113,6 +1113,9 @@ class Settings(BaseSettings):
         return value
 
     pinvi_rate_limit_auth_per_minute: int = 5
+    # 비밀번호 로그인(웹·앱) — IP별 시도 수와, 이메일별로 10분 동안 틀린 횟수. 계정은 잠그지 않는다.
+    pinvi_rate_limit_login_ip_per_minute: int = Field(default=30, ge=1)
+    pinvi_rate_limit_login_email_failures: int = Field(default=60, ge=1)
     pinvi_rate_limit_oauth_per_minute: int = 10
     pinvi_rate_limit_storage_upload_per_minute: int = 30
     pinvi_rate_limit_feature_search_per_minute: int = 60

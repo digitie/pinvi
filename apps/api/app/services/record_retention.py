@@ -26,6 +26,7 @@
 from __future__ import annotations
 
 import uuid
+from collections.abc import AsyncIterator
 from datetime import datetime, timedelta
 from typing import Any
 
@@ -240,7 +241,11 @@ _SUMMARY_SQL = text(
           SELECT count(*) FROM app.location_access_log_archive
           WHERE occurred_at <= :location_purge_cutoff
         )
-      )::int AS expired_location_archive
+      )::int AS expired_location_archive,
+      (
+        SELECT count(*) FROM app.location_audit_outbox
+        WHERE processed_at IS NOT NULL AND occurred_at <= :location_purge_cutoff
+      )::int AS expired_location_outbox
     """  # noqa: S608 - 고정 SQL 조각만 끼운다(사용자 입력 없음).
 )
 
@@ -265,6 +270,7 @@ _COUNT_KEYS = (
     "expired_user_consents",
     "expired_dsr_requests",
     "expired_location_archive",
+    "expired_location_outbox",
 )
 #: 보존되는 것(지우지 않는 것)의 건수 — 승인 판단 근거로 보이되 파기 후보 합계에는 넣지 않는다.
 _INFORMATIONAL_KEYS = frozenset(
@@ -514,6 +520,36 @@ _LOCATION_ARCHIVE_PURGE_SQL = text(
 )
 
 
+#: 처리 끝난 위치 감사 대기열 행(`location_access_log`에 옮긴 사본)의 파기 묶음 크기와 한 실행의 묶음 상한. 남은 것은
+#: 다음 실행이 이어 지운다.
+LOCATION_OUTBOX_PURGE_BATCH_SIZE = 5_000
+LOCATION_OUTBOX_PURGE_MAX_BATCHES = 200
+
+#: 아직 처리하지 못한 행(`processed_at IS NULL`)은 확인자료의 유일한 원본이라 나이와 상관없이 남긴다. 대기열은 hash chain
+#: 밖에 있어 지워도 검증값이 바뀌지 않는다. PK 순서로 훑고 지난 묶음 뒤부터 이어 본다.
+_LOCATION_OUTBOX_PURGE_SQL = text(
+    """
+    WITH doomed AS (
+      SELECT outbox_id
+      FROM app.location_audit_outbox
+      WHERE outbox_id > :after
+        AND processed_at IS NOT NULL
+        AND occurred_at <= :location_purge_cutoff
+      ORDER BY outbox_id
+      LIMIT :batch_size
+      FOR UPDATE SKIP LOCKED
+    ),
+    purged AS (
+      DELETE FROM app.location_audit_outbox queue
+      USING doomed
+      WHERE queue.outbox_id = doomed.outbox_id
+      RETURNING queue.outbox_id
+    )
+    SELECT count(*)::int AS deleted, max(outbox_id) AS last_id FROM purged
+    """
+)
+
+
 def _ints(row: RowMapping) -> dict[str, int]:
     return {key: int(value or 0) for key, value in row.items()}
 
@@ -624,3 +660,28 @@ async def execute_location_archive_purge(
         text("SELECT set_config('app.retention_location_archive_purge_allowed', 'off', true)")
     )
     return _ints(row)
+
+
+async def purge_processed_location_outbox(db: AsyncSession, *, now: datetime) -> AsyncIterator[int]:
+    """처리 끝난 대기열 사본을 원본과 같은 기한(`location_purge_cutoff`)으로 나눠 지우고, 묶음마다 지운 수를 낸다.
+
+    **호출자가 받을 때마다 commit한다** — 지운 수의 기록을 삭제와 같은 트랜잭션에 넣기 위해서다. 원본 파기 트랜잭션이 확정된
+    뒤에 부른다. 도중에 멈춰도 commit한 묶음은 남고 다음 실행이 이어 한다.
+    """
+    cutoff = _subtract_months(now, settings.pinvi_location_log_purge_months)
+    after = 0
+    for _ in range(LOCATION_OUTBOX_PURGE_MAX_BATCHES):
+        row = (
+            await db.execute(
+                _LOCATION_OUTBOX_PURGE_SQL,
+                {
+                    "after": after,
+                    "location_purge_cutoff": cutoff,
+                    "batch_size": LOCATION_OUTBOX_PURGE_BATCH_SIZE,
+                },
+            )
+        ).one()
+        if not row.deleted:
+            return
+        after = row.last_id
+        yield row.deleted

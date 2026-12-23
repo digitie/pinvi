@@ -1,4 +1,4 @@
-import { tripDaysToMapPoints, type TripMapPoint } from '@pinvi/domain';
+import { OPERATION_UNCONFIRMED_LABEL, tripDaysToMapPoints, type TripMapPoint } from '@pinvi/domain';
 import type { TripView } from '@pinvi/schemas';
 
 const displayFormatter1 = new Intl.DateTimeFormat('ko-KR', {
@@ -19,6 +19,8 @@ export interface ExportPoi {
   arrival: string | null;
   departure: string | null;
   address: string | null;
+  /** 90일 넘게 유가 자료에 없는 주유소. */
+  operationUnconfirmed: boolean;
 }
 export interface ExportDay {
   index: number;
@@ -84,6 +86,7 @@ export function buildTripExport(source: TripExportSource): TripExportModel {
             arrival: poi.planned_arrival_at,
             departure: poi.planned_departure_at,
             address: addressLabel(poi.feature),
+            operationUnconfirmed: poi.operation_unconfirmed === true,
           })),
       })),
     // 새로 지역/좌표를 추측하지 않고 기존 화면의 검증된 포인트 변환을 사용한다.
@@ -199,6 +202,7 @@ export function buildTripCalendar(
       const description = [
         day.title,
         day.note,
+        poi?.operationUnconfirmed ? OPERATION_UNCONFIRMED_LABEL : null,
         poi?.note,
         arrival ? '도착: ' + formatExportTime(arrival) : null,
         departure ? '출발: ' + formatExportTime(departure) : null,

@@ -17,7 +17,8 @@ vi.mock('@pinvi/api-client', async (importOriginal) => {
 });
 
 import { ApiError } from '@pinvi/api-client';
-import { PlaceInfoPanel } from '@/components/trips/PlaceInfoPanel';
+import { PlaceInfoPanel, type PlaceInfoPanelProps } from '@/components/trips/PlaceInfoPanel';
+import { useStationTrail } from '@/lib/useStationTrail';
 import { __clearKakaoPhoneCacheForTest } from '@/lib/usePlaceDetails';
 import { __resetPoiWeatherForTest } from '@/lib/usePoiWeather';
 import {
@@ -130,14 +131,13 @@ function placeCard(introduction: unknown, visitGuide: unknown = null, supplement
   };
 }
 
+function Panel(props: Omit<PlaceInfoPanelProps, 'trail'>) {
+  return <PlaceInfoPanel {...props} trail={useStationTrail(props.poi.poi_id)} />;
+}
+
 function renderPanel(onClose = vi.fn(), item = poi) {
   render(
-    <PlaceInfoPanel
-      tripId="t1"
-      poi={item}
-      coord={{ lon: 128.5181, lat: 36.5397 }}
-      onClose={onClose}
-    />,
+    <Panel tripId="t1" poi={item} coord={{ lon: 128.5181, lat: 36.5397 }} onClose={onClose} />,
   );
   return onClose;
 }
@@ -218,6 +218,21 @@ describe('PlaceInfoPanel', () => {
     const badge = await screen.findByTestId('place-info-closed');
     expect(badge).toHaveTextContent('현재 휴장');
     expect(badge).toHaveTextContent('2026-11-21 기준');
+  });
+
+  it.each([
+    ['054-853-0109', '90일 넘게 유가 정보가 없습니다. 가기 전에 전화로 확인하세요.'],
+    [null, '90일 넘게 유가 정보가 없습니다. 가기 전에 확인하세요.'],
+  ])('유가 자료에 오래 없는 주유소는 표시와 이유를 보인다(전화 %s)', async (phone, reason) => {
+    api.placeDetails.mockResolvedValue(details({ phone }));
+    features.detailCard.mockResolvedValue({ ...placeCard(null), operation_unconfirmed: true });
+    renderPanel();
+    expect(await screen.findByTestId('place-info-unconfirmed')).toHaveTextContent(
+      '운영 여부 확인 필요',
+    );
+    await waitFor(() =>
+      expect(screen.getByTestId('place-info-unconfirmed-reason')).toHaveTextContent(reason),
+    );
   });
 
   it('관광사진만 있는 장소는 소개 항목에 사진마다 촬영자 출처를 붙인다(ADR-085)', async () => {
@@ -471,7 +486,7 @@ describe('PlaceInfoPanel', () => {
     features.detailCard.mockResolvedValue({ ...placeCard(null), category_label: '관광' });
     const onClose = vi.fn();
     render(
-      <PlaceInfoPanel
+      <Panel
         tripId="t1"
         poi={poi}
         coord={{ lon: 128.5181, lat: 36.5397 }}
@@ -613,7 +628,7 @@ describe('PlaceInfoPanel', () => {
     try {
       render(
         <WeatherDetailAvailableContext.Provider value>
-          <PlaceInfoPanel tripId="t1" poi={poi} coord={null} onClose={() => {}} />
+          <Panel tripId="t1" poi={poi} coord={null} onClose={() => {}} />
         </WeatherDetailAvailableContext.Provider>,
       );
       expect(await screen.findByTestId('weather-alerts')).toBeInTheDocument();

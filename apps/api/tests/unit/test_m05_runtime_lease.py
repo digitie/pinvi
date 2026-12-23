@@ -127,6 +127,29 @@ def test_valid_lease_can_be_rechecked_and_atomically_renewed(tmp_path: Path) -> 
     verifier.validate()
 
 
+def test_signature_made_by_an_older_library_is_still_accepted(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """cryptography 50.0.2로 만든 서명과 공개 키를 글자 그대로 둔다. 같은 버전끼리만 맞는 변화를 잡는다."""
+    issued_at = 1_800_000_000
+    directory = _directory(tmp_path)
+    trust = json.loads((directory / "trust.json").read_bytes())
+    assert trust["public_key"] == "A6EHv_POEL4dcN0Y50vAmWfk1jCbpQ1fHdyGZBJVMbg"
+    payload = {**_payload(expires_at=issued_at + 60), "issued_at": issued_at}
+    signature = (
+        "CoSSVIy5WbReg0sWIqMYeOKUiQmSGO0BkTvmui7oAc8oTO97TcwIHJpIfOw-0bXD7rz_AJ1bwPrecb7UF4G3Dg"
+    )
+    _write_json(directory / "current.json", {"payload": payload, "signature": signature})
+    monkeypatch.setattr(time, "time", lambda: issued_at + 1)
+
+    _verifier(directory).validate()
+
+    changed = {**payload, "sequence": 2}
+    _write_json(directory / "current.json", {"payload": changed, "signature": signature})
+    with pytest.raises(M05RuntimeLeaseError, match="signature"):
+        _verifier(directory).validate()
+
+
 @pytest.mark.parametrize(
     ("mutate", "match"),
     [

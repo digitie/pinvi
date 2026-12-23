@@ -3,6 +3,7 @@
 import { featureCategory } from '@/lib/mobility';
 import { PlaceSources } from '@/components/map/PlaceSources';
 import { useCardHours } from '@/lib/useCardHours';
+import type { StationTrail } from '@/lib/useStationTrail';
 
 import { withOccurrenceKeys } from '@/lib/occurrenceKeys';
 import { EXTERNAL_PROVIDER_LABEL } from '@/lib/sourceAttributionLabels';
@@ -19,6 +20,7 @@ import {
   Trees,
 } from 'lucide-react';
 import type { ReactNode } from 'react';
+import { OperationUnconfirmedNotice } from '@/components/map/OperationUnconfirmedBadge';
 import { PlaceHours } from '@/components/map/PlaceHours';
 import { SourceIntroduction } from '@/components/map/SourceIntroduction';
 import { TemporarilyClosedBadge } from '@/components/map/TemporarilyClosedBadge';
@@ -30,6 +32,7 @@ import { VisitGuide } from '@/components/map/VisitGuide';
 import { WikipediaIntroduction } from '@/components/map/WikipediaIntroduction';
 import {
   cardIntroduction,
+  cardOperationUnconfirmed,
   cardTemporarilyClosed,
   cardVisitGuide,
   closureAsOfLabel,
@@ -80,9 +83,10 @@ function CategoryLine({
   headerCategory?: string | null;
 }) {
   const closed = cardTemporarilyClosed(card);
+  const unconfirmed = cardOperationUnconfirmed(card);
   const category = featureCategory(card);
   const label = headerCategory === category ? null : category;
-  if (!label && !closed) return null;
+  if (!label && !closed && !unconfirmed) return null;
   return (
     <div className="flex flex-wrap items-center gap-2">
       {label && (
@@ -92,6 +96,12 @@ function CategoryLine({
       )}
       {closed && (
         <TemporarilyClosedBadge testId={`${testId}-closed`} asOf={closureAsOfLabel(card)} />
+      )}
+      {unconfirmed && (
+        <OperationUnconfirmedNotice
+          testId={`${testId}-unconfirmed`}
+          phone={card.kind === 'place' ? card.phone : null}
+        />
       )}
     </div>
   );
@@ -111,6 +121,8 @@ export interface FeatureDetailCardBodyProps {
   enriching?: boolean;
   /** "더 보기"를 눌렀을 때(place kind에서만 노출). */
   onLoadEnrichment?: () => void;
+  /** 역 상세에서 옆 역으로 옮겨 간 길. 없으면 역 이름만 보인다. */
+  trail?: StationTrail;
   testId?: string;
 }
 
@@ -183,6 +195,7 @@ function useFeatureDetailCardBodyModel({
   enrichmentRequested = false,
   enriching = false,
   onLoadEnrichment,
+  trail,
   testId = 'feature-detail-card-body',
 }: FeatureDetailCardBodyProps) {
   return {
@@ -192,6 +205,7 @@ function useFeatureDetailCardBodyModel({
     enriching,
     enrichmentRequested,
     onLoadEnrichment,
+    trail,
     testId,
   };
 }
@@ -231,7 +245,7 @@ function FeatureDetailCardBodyView0Part0({
         </p>
       )}
       <CategoryLine headerCategory={viewModel.headerCategory} card={card} testId={testId} />
-      <CardActions card={card} testId={testId} />
+      <CardActions card={card} testId={testId} trail={viewModel.trail} />
       <RecommendationEvidence card={card} />
       {/* 출처 소개(원본 이미지·소개문·출처/공공누리 표시) — place·축제(event)만, 값이 없으면 블록이 없다. */}
       {introduction && (
@@ -363,7 +377,15 @@ function FeatureDetailCardBodyView0Part0Part1({
 }
 
 /** 동작 줄 — 역은 방향별 열차 카드가 먼저이고 그 아래 "전체 시간표"를 함께 둔다. */
-function CardActions({ card, testId }: { card: FeatureDetailCard; testId: string }) {
+function CardActions({
+  card,
+  testId,
+  trail,
+}: {
+  card: FeatureDetailCard;
+  testId: string;
+  trail?: StationTrail;
+}) {
   const station = stationLines(card);
   const actions = (timetable: ReactNode) => (
     <PlaceActions
@@ -381,6 +403,7 @@ function CardActions({ card, testId }: { card: FeatureDetailCard; testId: string
       {...station}
       testId={`${testId}-station`}
       actions={actions}
+      trail={trail}
     />
   );
 }

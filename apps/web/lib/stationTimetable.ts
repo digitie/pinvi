@@ -26,6 +26,13 @@ export function lineTitle(line: RailStationLineRef): string {
   return `${operator} ${name}`;
 }
 
+/** 노선 고르기 단추 — "4호선". 이름이 같은 노선이 또 있을 때만 운영기관을 붙인다. */
+export function lineOption(line: RailStationLineRef, lines: readonly RailStationLineRef[]): string {
+  const name = line.line_name?.trim();
+  const same = lines.filter((other) => other.line_name?.trim() === name);
+  return name && same.length === 1 ? name : lineTitle(line);
+}
+
 /** 행선지 묶음 제목 — "신사행", 도착 전용이면 "이 역 종착(도착)". 이름은 열차의 종착역이다. */
 export function groupTitle(group: RailDestinationGroup): string {
   if (group.arrival_only) return '이 역 종착(도착)';

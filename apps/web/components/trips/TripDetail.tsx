@@ -40,6 +40,7 @@ import { formatTripDate, holidaysByDate, tripWeekday } from '@/lib/tripDateLabel
 import { tripDayHeadingText } from '@/lib/tripDayHeading';
 import { type PendingCreatedPoi, withCreatedPois } from '@/lib/tripViewCreatedPoi';
 import { useMobileWebLayout } from '@/lib/useMobileWebLayout';
+import { useStationTrail } from '@/lib/useStationTrail';
 import { useTripPanelCollapsed } from '@/lib/useTripPanelCollapsed';
 import { rowInsertIndex, usePoiDrag, type PoiDrag, type PoiDragSource } from '@/lib/usePoiDrag';
 import {
@@ -601,6 +602,15 @@ function useTripDetailModel({ tripId }: TripDetailProps) {
   const [selectedPoiId, setSelectedPoiId] = useState<string | null>(null);
   // 장소를 고를 때마다 늘린다 — 같은 장소를 다시 골라도 지도가 그 장소를 다시 가운데로 가져온다.
   const [poiFocusRequest, setPoiFocusRequest] = useState(0);
+  const trail = useStationTrail(selectedPoiId);
+  const stationTrail = {
+    ...trail,
+    back: () => {
+      trail.back();
+      // 여행 장소로 돌아오면 지도도 그 자리로 돌아온다.
+      if (trail.stations.length === 1) setPoiFocusRequest((value) => value + 1);
+    },
+  };
   // ADR-055 F2: POI가 있는 일자 삭제는 확인 다이얼로그를 거친다(409 DAY_HAS_POIS → force 재요청).
   const [dayDeleteConfirm, setDayDeleteConfirm] = useState<{
     dayIndex: number;
@@ -885,6 +895,7 @@ function useTripDetailModel({ tripId }: TripDetailProps) {
     }
     setActivePanel('plan');
     setSelectedPoiId(poiId);
+    trail.reset();
     setPoiFocusRequest((value) => value + 1);
     const dayIndex = poiDay.get(poiId);
     if (dayIndex != null) {
@@ -1640,6 +1651,7 @@ function useTripDetailModel({ tripId }: TripDetailProps) {
     mutationError,
     weatherCardsByPoiId,
     poiFocusRequest,
+    stationTrail,
     previewPoiId,
     mobilePanelExpanded,
     setMobilePanelExpanded,
@@ -1864,6 +1876,7 @@ function TripDetailSection2_0({ viewModel }: { viewModel: TripDetailView2Model }
     visibleLayerCount,
     weatherCardsByPoiId,
     poiFocusRequest,
+    stationTrail,
     previewPoiId,
   } = viewModel;
   const preview = selectedPoi && previewPoiId === selectedPoi.poi_id ? selectedPoi : null;
@@ -1904,6 +1917,7 @@ function TripDetailSection2_0({ viewModel }: { viewModel: TripDetailView2Model }
         tripId={tripId}
         selectedPoiId={selectedPoiId}
         focusRequest={poiFocusRequest}
+        visitedStation={stationTrail.current}
         showMyLocation
         showFeatures
         hiddenFeatureIds={plannedFeatureIds}
@@ -1982,7 +1996,7 @@ function TripMapStats({
 }
 
 function TripMapPlaceInfo({ viewModel }: { viewModel: TripDetailView2Model }) {
-  const { selectedPoi, mapPoints, tripId, handleSelectPoi } = viewModel;
+  const { selectedPoi, mapPoints, tripId, handleSelectPoi, stationTrail } = viewModel;
   if (!selectedPoi) return null;
   const selectedPoint = mapPoints.find((point) => point.poiId === selectedPoi.poi_id);
   return (
@@ -1995,6 +2009,7 @@ function TripMapPlaceInfo({ viewModel }: { viewModel: TripDetailView2Model }) {
           : extractCoord(selectedPoi.feature)
       }
       visit={selectedPoint && { day: selectedPoint.dayIndex, stop: selectedPoint.stopNumber }}
+      trail={stationTrail}
       onClose={() => handleSelectPoi(null)}
     />
   );
@@ -2019,19 +2034,20 @@ function TripDetailView2Part0({ viewModel }: { viewModel: TripDetailView2Model }
       data-map-popup-header=""
       data-testid="trip-top-panel"
     >
-      <div className="pointer-events-auto flex h-12 items-center gap-1.5 rounded-sm border border-hairline bg-canvas/95 p-1.5 shadow-card backdrop-blur">
+      {/* 버튼과 여백은 px로 두어, 글자를 키워도 제목이 버튼에 밀려 사라지지 않는다. */}
+      <div className="@container pointer-events-auto flex h-12 items-center gap-[6px] rounded-sm border border-hairline bg-canvas p-[6px] shadow-card">
         <Link
           href="/trips"
-          className="inline-flex size-11 shrink-0 items-center justify-center rounded-sm text-muted hover:bg-surface-soft hover:text-ink"
+          className="inline-flex size-[44px] shrink-0 items-center justify-center rounded-sm text-muted hover:bg-surface-soft hover:text-ink"
           aria-label="여행 목록"
           title="여행 목록"
         >
           <ArrowLeft className="h-4 w-4" aria-hidden="true" />
         </Link>
-        <div className="min-w-0 flex-1 px-1">
+        <div className="min-w-0 flex-1 px-[4px]">
           <div className="flex min-w-0 items-center gap-1.5 overflow-hidden">
             <h1 className="truncate text-sm font-bold text-ink">{trip.title}</h1>
-            <span className="hidden shrink-0 rounded-sm bg-surface-soft px-1.5 py-0.5 text-xs font-semibold text-muted min-[390px]:inline">
+            <span className="hidden shrink-0 rounded-sm bg-surface-soft px-1.5 py-0.5 text-xs font-semibold text-muted @min-[22.5rem]:inline">
               {STATUS_LABEL[trip.status]}
             </span>
           </div>
@@ -2050,7 +2066,7 @@ function TripDetailView2Part0({ viewModel }: { viewModel: TripDetailView2Model }
           aria-expanded={mobilePanelOpen}
           aria-label={mobilePanelOpen ? '패널 닫기' : '패널 열기'}
           title={mobilePanelOpen ? '패널 닫기' : '패널 열기'}
-          className="inline-flex size-11 shrink-0 items-center justify-center rounded-sm text-ink hover:bg-surface-soft"
+          className="inline-flex size-[44px] shrink-0 items-center justify-center rounded-sm text-ink hover:bg-surface-soft"
         >
           {mobilePanelOpen ? (
             <PanelLeftClose className="h-4 w-4" aria-hidden="true" />
@@ -2203,9 +2219,10 @@ function TripDesktopHeader({ viewModel }: { viewModel: TripDetailView2Model }) {
       aria-label="여행 작업 패널"
       data-testid="trip-top-panel"
     >
-      <div className="flex items-center gap-2 px-3 pt-3">
+      {/* 글자를 키우면 내보내기가 다음 줄로 내려가 제목 자리를 남긴다. */}
+      <div className="flex flex-wrap items-center gap-2 px-3 pt-3">
         <TripListLink className="size-11 rounded-sm" />
-        <div className="min-w-0 flex-1">
+        <div className="min-w-0 flex-[1_1_7rem]">
           <div className="flex min-w-0 items-center gap-2">
             <h1 className="truncate text-lg font-bold text-ink" title={trip.title}>
               {trip.title}

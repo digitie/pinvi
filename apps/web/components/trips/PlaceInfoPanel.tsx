@@ -1,8 +1,10 @@
 'use client';
 
 import { DetailPanel, DetailPanelBody, DetailPanelHeader } from '@/components/map/DetailPanel';
+import { FeatureDetailContent } from '@/components/map/FeatureDetailModalController';
 import { HoursHeadline, PlaceHours } from '@/components/map/PlaceHours';
 import { ExternalLink, PhoneLink } from '@/components/map/DetailLinks';
+import { OperationUnconfirmedNotice } from '@/components/map/OperationUnconfirmedBadge';
 import { PlaceActions } from '@/components/map/PlaceDetailParts';
 import { PlaceSources } from '@/components/map/PlaceSources';
 import { RecommendationEvidence } from '@/components/map/RecommendationEvidence';
@@ -16,6 +18,7 @@ import { WeatherBadge } from '@/components/weather/WeatherBadge';
 import { WeatherForecastBody } from '@/components/weather/WeatherForecastPopup';
 import { useSeen } from '@/lib/detailSection';
 import { useDetailSteps, type DetailSteps } from '@/lib/useDetailSteps';
+import type { StationTrail } from '@/lib/useStationTrail';
 import { featureCategory } from '@/lib/mobility';
 import { useCardHours } from '@/lib/useCardHours';
 import { useFeatureDetailCard } from '@/lib/useFeatureDetailCard';
@@ -30,6 +33,7 @@ import { useOpenedPoiWeather } from '@/lib/usePoiWeatherDetail';
 import {
   activeAlerts,
   cardIntroduction,
+  cardOperationUnconfirmed,
   cardTemporarilyClosed,
   cardVisitGuide,
   cardWikipedia,
@@ -315,10 +319,12 @@ function PanelHeader({
   weather,
   alerts,
   notice,
+  phone,
   steps,
 }: {
   name: string;
   subtitle: string;
+  phone: string | null | undefined;
   card: FeatureDetailCard | null;
   weather: ReturnType<typeof usePoiWeather>;
   alerts: WeatherAlert[];
@@ -347,6 +353,9 @@ function PanelHeader({
         {/* 원천(고캠핑)이 밝힌 휴장(ADR-085). */}
         {cardTemporarilyClosed(card) && (
           <TemporarilyClosedBadge testId="place-info-closed" asOf={closureAsOfLabel(card)} />
+        )}
+        {cardOperationUnconfirmed(card) && (
+          <OperationUnconfirmedNotice testId="place-info-unconfirmed" phone={phone} />
         )}
         {notice && (
           <p className="text-error-text" data-testid="place-info-resolution">
@@ -502,6 +511,8 @@ export interface PlaceInfoPanelProps {
   coord: { lon: number; lat: number } | null;
   /** 일정에서의 자리 — "2일차 3번째". */
   visit?: { day: number; stop: number } | null;
+  /** 옆 역으로 옮겨 간 길(`useStationTrail(poi_id)`). */
+  trail: StationTrail;
   onClose: () => void;
 }
 
@@ -509,16 +520,28 @@ export interface PlaceInfoPanelProps {
  * 여행에 담은 장소의 상세. 머리글(이름·날씨 버튼·닫기)과 동작 줄(저장·길찾기·전화) 아래로 추천 근거, 메모, 주소·영업,
  * 소개, 날씨를 접지 않고 이어서 보인다. 역은 방향별 열차 카드가 동작 줄보다 먼저다.
  */
-export function PlaceInfoPanel({ onClose, ...props }: PlaceInfoPanelProps) {
-  const steps = useDetailSteps(props.poi.poi_id);
+export function PlaceInfoPanel({ onClose, trail, ...props }: PlaceInfoPanelProps) {
+  const station = trail.current;
+  const steps = useDetailSteps(station?.featureId ?? props.poi.poi_id);
   return (
     <DetailPanel
       steps={steps}
+      trail={trail}
       onClose={onClose}
-      label={`${props.poi.title ?? '장소'} 장소 정보`}
+      label={`${station?.name ?? props.poi.title ?? '장소'} 장소 정보`}
       testId="place-info-panel"
     >
-      <PlaceInfoContent key={props.poi.poi_id} {...props} steps={steps} />
+      {station ? (
+        <FeatureDetailContent
+          key={station.featureId}
+          featureId={station.featureId}
+          fallbackTitle={station.name}
+          steps={steps}
+          trail={trail}
+        />
+      ) : (
+        <PlaceInfoContent key={props.poi.poi_id} {...props} steps={steps} trail={trail} />
+      )}
     </DetailPanel>
   );
 }
@@ -529,7 +552,10 @@ function PlaceInfoContent({
   coord,
   visit,
   steps,
-}: Omit<PlaceInfoPanelProps, 'onClose'> & { steps: DetailSteps }) {
+  trail,
+}: Omit<PlaceInfoPanelProps, 'onClose'> & {
+  steps: DetailSteps;
+}) {
   const name = poi.title ?? '장소';
   const now = useMinuteNow();
   const weather = usePoiWeather(tripId, poi.poi_id);
@@ -567,6 +593,7 @@ function PlaceInfoContent({
         weather={weather}
         alerts={alerts}
         notice={featureResolutionNotice(poi.feature_resolution_state)}
+        phone={details?.phone ?? (card?.kind === 'place' ? card.phone : null)}
         steps={steps}
       />
       <DetailPanelBody steps={steps} className="space-y-3" testId="place-info-scroll">
@@ -576,6 +603,7 @@ function PlaceInfoContent({
             {...station}
             testId="place-info-station"
             actions={actions}
+            trail={trail}
           />
         ) : (
           actions(null)

@@ -1,6 +1,7 @@
 import type { TripExportModel, ExportDay } from '@/lib/tripExport';
 import { formatExportTime } from '@/lib/tripExport';
 import { formatTripDate, formatTripDateRange } from '@/lib/tripDateLabels';
+import { OPERATION_UNCONFIRMED_LABEL } from '@pinvi/domain';
 
 export const TRIP_PRINT_CSS = `
 .trip-print{color:#202020;background:#fff;font-size:12px;line-height:1.65;overflow-wrap:anywhere}
@@ -173,6 +174,11 @@ export function TripExportDocument({ model }: { model: TripExportModel }) {
                   도착 {formatExportTime(poi.arrival)} / 출발 {formatExportTime(poi.departure)}
                 </p>
                 {poi.address && <p className="trip-print-muted">{poi.address}</p>}
+                {poi.operationUnconfirmed && (
+                  <p>
+                    <strong>{OPERATION_UNCONFIRMED_LABEL}</strong>
+                  </p>
+                )}
               </div>
               {poi.note && <p>{poi.note}</p>}
             </article>

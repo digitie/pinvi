@@ -1,17 +1,8 @@
 name: etl
 
 on:
-  pull_request:
-    paths:
-      - "apps/etl/**"
-      # ETL 테스트가 운영 콘솔 Dagster 조회(ops_dagster)를 dagster_graphql 스키마로,
-      # 정적 등록부(ops_registry)를 code location 정의로 검증한다.
-      - "apps/api/app/services/ops_dagster.py"
-      - "apps/api/app/services/ops_registry.py"
-      - "scripts/validate-image-provenance.sh"
-      - ".dockerignore"
-      - ".github/workflows/aggregate-ci.yml"
-      - ".github/workflows/etl.yml"
+  # PR에서는 aggregate-ci.yml이 부른다. 아래 push paths가 PR 조건도 겸한다(scripts/ci_scope.py가 읽는다).
+  workflow_call:
   push:
     branches: [main]
     paths:
@@ -23,6 +14,7 @@ on:
       - "scripts/validate-image-provenance.sh"
       - ".dockerignore"
       - ".github/workflows/aggregate-ci.yml"
+      - "scripts/ci_scope.py"
       - ".github/workflows/etl.yml"
 
 concurrency:
@@ -76,7 +68,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: digitie/kor-travel-common
-          ref: 6604e3148d28987c6712d1e9cb601577635c1d5d
+          ref: 8fe9b7a8deae208837d77c91ab538046423ae2a6
           path: common-python-policy
           persist-credentials: false
 

@@ -950,3 +950,23 @@
   automation: scripted
   spec: specs/nearby/explore-map-server-clusters.live.spec.ts#NEAR-051
   notes: "#859 후속 — 줄인 화면의 지도 표식(거품·마커)은 각각 키보드 버튼이라 Tab을 수십 번 눌러야 지도를 지났다. 여행 지도의 같은 링크·도착점은 Vitest(TripMapView.categoryChips)가 본다. 묶음 확대 뒤 포커스(지도 캔버스)·알림은 NEAR-048·050."
+
+- id: NEAR-053
+  title: 90일 넘게 유가 자료에 없는 주유소 — 지도·검색에서 빠지고 저장한 곳과 상세에는 '운영 여부 확인 필요'
+  priority: P2
+  tags: [desktop, nearby]
+  preconditions:
+    - account: test@test.com (user)
+    - "transport #465 배포와 PinVi 배포 뒤. 서버에서 읽은 목록(/fuel-stations/unobserved)의 주유소 하나(없으면 숨길 것이 없음만 확인)"
+  data_sources: [transport:gas, map:search]
+  steps:
+    - 목록 주유소 위치 zoom 14에서 '주유소' 켜기 → 이름으로 검색 → 상태 id로 /transport/fuel-stations/{id} 열기
+    - 그 주유소를 담은 여행(소유자가 이미 저장한 것이 있을 때만, 새로 만들지 않음)을 두 번 열어 일정·장소 상세 확인 → 검색의 내 장소 → 공유 링크를 로그인 없이 열기
+  expected:
+    - 지도 레이어와 검색의 장소 결과에 없음, 이름이 같은 다른 주유소는 남음
+    - 상세 응답 operation_unconfirmed=true, 상세에 이유 한 줄
+    - 저장한 장소는 일정, 장소 상세, 내 장소, 공유 화면에 남고 모두 '운영 여부 확인 필요'가 보임(여행을 처음 연 조회에는 빠질 수 있음)
+    - Kakao·Naver로 저장한 주유소에는 붙지 않음
+  cleanup: []
+  automation: manual
+  notes: 목록은 service token이 있는 서버에서만 읽을 수 있어 브라우저 시험으로 고를 수 없다. 문구가 보이는 자리는 Vitest와 가짜 응답 e2e가 본다.

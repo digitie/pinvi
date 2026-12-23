@@ -50,7 +50,8 @@ PINVI_RETENTION_EXECUTE_CONFIRM_PHRASE="EXECUTE RETENTION"
 2. KST 04:45 전에 켰으면 그날 04:45 뒤, 04:45 뒤에 켰으면 기동 약 10분 뒤(worker 첫 점검)에 `/admin/retention`의 "예약 파기
    승인"에 그날 dry-run 영수증이 보인다. 건수를 확인한다 —
    `withdrawn_users`(과거 탈퇴자 포함 이번에 처리할 인원), 이전·휴지통 여행 수, 휴지통에 들어갈 첨부, 다른 회원 여행에 남는
-   탈퇴자 장소·첨부, 폐기할 공유 링크, 메일·동의·DSR·위치 파기 건수. 처음 켤 때는 과거 데이터가 한꺼번에 처리된다.
+   탈퇴자 장소·첨부, 폐기할 공유 링크, 메일·동의·DSR·위치 파기 건수, 처리 끝난 위치 대기열(`expired_location_outbox`)과
+   처리 못 한 대기열. 처음 켤 때는 과거 데이터가 한꺼번에 처리된다.
 3. 사유를 적고 승인한다(admin·cpo, 감사 `retention.schedule_approve`). 가장 최근 예약 dry-run만 승인할 수 있다.
 4. 승인 24시간 뒤 첫 예약 실행부터 실제로 지운다. 그 실행의 감사 행위자는 승인자다.
 
@@ -247,6 +248,8 @@ WHERE run_id = '<run_id>' AND status = 'executing';
 ## 6. 중지 기준
 
 - `RETENTION_PRECHECK_FAILED`: cutoff 이전 pending outbox 또는 chain bridge mismatch를 먼저 해결한다.
+- `result.location.outbox_error`: 위치 원본 파기는 끝났고 처리 끝난 대기열 사본의 정리만 멈춘 것이다. 지운 만큼은 그대로이고
+  다음 실행이 이어 지운다. 이틀 이상 이어지면 API 로그에서 오류 종류를 본다. 한 실행은 최대 100만 행까지 지운다.
 - `RETENTION_KILL_SWITCH_DISABLED`: 환경변수와 재기동 상태를 확인한다.
 - `RETENTION_CONFIRM_PHRASE_INVALID`: 요청 body의 confirm phrase를 확인한다.
 - execute 중 DB 오류가 발생하면 추가 실행을 멈추고 `retention_runs`, API 로그, DB 트랜잭션 상태를

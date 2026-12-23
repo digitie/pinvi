@@ -20,6 +20,12 @@ python3 scripts/generate_m05_pair_contract.py --write
 바이트가 같으면 M05 생성물은 변하지 않는다. 커밋 후 실제 양쪽 커밋으로 짝 검사를 다시 실행한다.
 이 검사는 기존 T-VN 인수 기록이나 승인 상태를 바꾸지 않는다.
 
+> 2026-12-23에 Map #1720(`004130b3a46538dc21464ba6a9be32707d89c3a6`)의 전체(admin/full)·서비스·사용자 명세와 출처 지문을 동기화했다.
+> 사용자 명세에 역 키로 공개 역 장소를 찾는 `GET /v1/features/rail-stations`(Map #1725)가, 관리 명세에
+> 외부 서비스 키 설정을 읽고 바꾸는 `GET`·`PATCH /v1/admin/settings`가 늘었다. PinVi는 관리 설정 경로를 부르지 않는다. 나머지는 의존성 갱신에 따른
+> 표기 변화다. 캐시 대상 좌표와 반경의 문자열 형식에서 정규식이 빠졌고 파일 업로드에 `format: binary`가 붙었다. PinVi가 보내는
+> 고정 소수점 문자열은 그대로 유효하다.
+
 > 2026-12-23에 Map #1723(`9e8d216d4b51244c144f641d3dcd93cab0c5f1ec`)의 전체(admin/full) 명세와 M05 출처 지문을 동기화했다.
 > 오프라인 업로드 검증 응답에 `meta.geo_discarded`(주소로 행정코드를 정하지 못한 이유별 건수, null 허용)가 늘었다. PinVi는
 > 이 경로를 부르지 않는다. 사용자·서비스 명세는 #1707과 바이트가 같다.
@@ -509,6 +515,14 @@ detail(object), updated_at }` (`status` 삭제 — Map `1f2bdc3a`).
 - **200 `FeatureSearchResponse`**: `data:{ items:[FeatureSummary] }, meta:{..., page:{page_size, next_cursor, total|null}}`.
 - **소비처**: 통합 검색(`GET /search`)의 **feature 파트만**. 주소 후보는 Pinvi가
   **kor-travel-geo v2 직접**(ADR-025), 내 POI는 Pinvi 로컬 — 합쳐서 응답.
+
+### 2.5a `GET /v1/features/rail-stations` — 역 식별자로 장소 찾기
+
+- **params**: `identity_key`(1~20번 반복, 각 400자까지). transport의 역 식별자다.
+- **200**: `data:{ items:[{ identity_key, feature_id, name, lon, lat }] }`. 찾지 못한 키는 빠진다.
+- **소비처**: 지하철역 상세의 앞뒤 역. 한 역의 이웃을 모두 모아 한 번 부르고 worker 안에 1시간 보관한다. 이 경로가 없는 옛 Map의 404는 5분만
+  보관해, Map을 나중에 배포해도 곧 다시 묻는다. 다시 보내지 않고 0.4초 안에 끝내며, 회로는 이 조회만 따로 쓴다. 그 밖의 실패는 보관하지 않고
+  역 이름만 보인다.
 
 > **§2.6 / §2.6a / §2.6b는 이관 예정이다 (ADR-068)**. Pinvi의 날씨 소스를 형제 저장소
 > `kor-travel-weather`의 공개 REST로 옮긴다. 아래 세 절은 **전환 완료 전까지 현행

@@ -258,7 +258,7 @@ async def location_audit(request: Request, call_next):
         "lat": lat,
         "lng": lng,
         "request_id": request.state.request_id,
-        "ip_hash": sha256_hex(request.client.host),
+        "ip_hash": client_ip_hash(request.client.host),
     })
     return response
 ```

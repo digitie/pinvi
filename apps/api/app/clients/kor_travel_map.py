@@ -24,7 +24,7 @@ import time
 from collections.abc import AsyncIterator, Callable, Mapping, Sequence
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any, Final, Literal
 from urllib.parse import quote
 
 import httpx
@@ -54,20 +54,37 @@ KEEPALIVE_EXPIRY_SECONDS: float = 3.0
 #: `areas`는 상세 카드의 선택 정보(containing-areas) — 실패가 핵심 상세(`features`) 회로를 열지 않게 따로 둔다.
 #: ``lists``: 공개 해수욕장 목록, 해수욕장·축제 지도 표시, 분류의 개수 집계 — 검색·상세·trip batch·지도
 #: 화면과 따로 둔다.
-CircuitScope = Literal["features", "viewport", "festivals", "areas", "lists"]
+#: ``fuel_refs``: 주유소가 숨김 대상인지 확인하는 상세 조회 — 보조 확인이라 검색·상세와 따로 둔다.
+#: ``rail_stations``: 역 상세의 앞뒤 역을 장소로 잇는 조회 — 실패해도 이름은 보이므로 따로 둔다.
+CircuitScope = Literal[
+    "features", "viewport", "festivals", "areas", "lists", "fuel_refs", "rail_stations"
+]
 #: 동시 호출 상한(bulkhead) 범위(#621). 회로 범위와 같다.
 #: 한 표면이 느려져 자리를 다 써도 다른 표면은 자기 자리로 Map에 닿는다.
-BulkheadScope = Literal["features", "viewport", "festivals", "areas", "lists"]
+BulkheadScope = CircuitScope
 
 #: 공개 월별 축제 목록의 read 예산(초). Map이 처음 조회하는 월은 기본 5초를 넘었다(#714 운영 2026-11-08:
 #: 1·2월 5.9~6.2초 뒤 ReadTimeout, 직후 같은 월은 0.02~0.33초). 연결 예산은 기본값 그대로다.
 FESTIVALS_MONTHLY_READ_TIMEOUT_SECONDS: float = 15.0
 #: 성공한 월별 목록을 이 시간(초) 동안 재사용한다 — 공개 화면의 같은 질의가 Map을 다시 깨우지 않게.
 FESTIVALS_MONTHLY_CACHE_TTL_SECONDS: float = 300.0
+#: Map `GET /v1/features/rail-stations`의 한 번 상한과 보관 시간. 역 장소는 일주일에 한 번 적재된다.
+RAIL_STATIONS_MAX_KEYS: Final = 20
+RAIL_STATIONS_CACHE_TTL_SECONDS: float = 3600.0
+#: 이 조회가 없는 옛 Map의 404를 보관하는 시간. Map이 나중에 배포되면 곧 다시 묻도록 짧게 둔다.
+RAIL_STATIONS_MISSING_TTL_SECONDS: float = 300.0
+#: 앞뒤 역의 장소를 기다리는 시간 — 보내고 받는 단계마다, 그리고 전체. 화면은 시간표가 온 뒤 0.5초만 앞뒤 역을 기다린다.
+RAIL_STATIONS_TIMEOUT_SECONDS: float = 0.3
+RAIL_STATIONS_TOTAL_TIMEOUT_SECONDS: float = 0.4
 _FESTIVALS_MONTHLY_CACHE_MAX = 128
 #: 축제 월별 목록이 동시에 쓰는 Map 호출 자리 상한 — 자기 bulkhead만 쓰고, 넘치면 바로 503(대기열 없음).
 #: 연·월 없이 부르면 Map이 이번 달을 고르므로 월이 바뀐 직후 최대 TTL만큼 지난달 목록이 나올 수 있다(허용).
 FESTIVALS_MAX_CONCURRENT_REQUESTS = 4
+#: Map `/v1/features/search`의 `page_size` 상한.
+MAP_SEARCH_MAX_PAGE_SIZE = 200
+#: 주유소 확인(``fuel_refs``)이 동시에 쓰는 Map 호출 자리. 부르는 쪽(`services/fuel_unobserved.py`)이 같은 수로
+#: 줄을 세우므로 자리가 없어 거부되지 않는다. Map의 DB 연결 풀은 다른 표면과 함께 쓰므로 적게 둔다.
+FUEL_REFS_MAX_CONCURRENT_REQUESTS = 3
 #: 공개 목록(``lists``)이 동시에 쓰는 Map 호출 자리. Map의 DB 연결 풀은 다른 표면과 함께 쓰므로 적게 둔다.
 LISTS_MAX_CONCURRENT_REQUESTS = 2
 #: 공개 목록 회로가 열린 뒤 다시 시험하기까지의 시간(초). 목록만 막으므로 기본보다 짧게 둔다.
@@ -468,15 +485,17 @@ class KorTravelMapClient:
             "viewport": max_concurrent_requests,
             "festivals": FESTIVALS_MAX_CONCURRENT_REQUESTS,
             "lists": LISTS_MAX_CONCURRENT_REQUESTS,
+            "fuel_refs": FUEL_REFS_MAX_CONCURRENT_REQUESTS,
         }
         for scope, limit in (surface_concurrency or {}).items():
-            if scope not in limits or scope in ("festivals", "lists"):
+            if scope not in limits or scope in ("festivals", "lists", "fuel_refs"):
                 raise ValueError(f"덮어쓸 수 없는 bulkhead 범위: {scope}")
             if limit < 1:
                 raise ValueError("surface_concurrency는 양수여야 합니다.")
             limits[scope] = limit
         # 상세 카드의 선택 정보(containing-areas)는 상세(`features`)와 같은 크기의 **별도** 자리를 쓴다.
         limits.setdefault("areas", limits["features"])
+        limits.setdefault("rail_stations", limits["features"])
         self._bulkhead_limits = limits
         self._bulkheads: dict[BulkheadScope, asyncio.Semaphore] = {
             scope: asyncio.Semaphore(limit) for scope, limit in limits.items()
@@ -487,6 +506,8 @@ class KorTravelMapClient:
             "festivals": TransportCircuit(clock=clock),
             "areas": TransportCircuit(clock=clock),
             "lists": TransportCircuit(clock=clock, open_seconds=LISTS_CIRCUIT_OPEN_SECONDS),
+            "fuel_refs": TransportCircuit(clock=clock),
+            "rail_stations": TransportCircuit(clock=clock),
         }
         self._clock = clock
         self._festivals_monthly_cache: dict[
@@ -495,6 +516,7 @@ class KorTravelMapClient:
         self._festivals_monthly_inflight: dict[
             tuple[tuple[str, Any], ...], asyncio.Task[dict[str, Any]]
         ] = {}
+        self._rail_station_cache: dict[str, tuple[float, dict[str, Any] | None]] = {}
         self._festivals_slots = asyncio.Semaphore(FESTIVALS_MAX_CONCURRENT_REQUESTS)
 
     async def aclose(self) -> None:
@@ -806,14 +828,18 @@ class KorTravelMapClient:
             data["cluster_unit"] = cluster.get("cluster_unit")
         return data
 
-    async def get_feature(self, feature_id: str) -> dict[str, Any] | None:
-        """단건 상세. 404 → None."""
+    async def get_feature(
+        self, feature_id: str, *, circuit: Literal["features", "fuel_refs"] = "features"
+    ) -> dict[str, Any] | None:
+        """단건 상세. 404 → None. 사용자가 연 상세가 아닌 주유소 확인은 ``circuit="fuel_refs"``로 부른다."""
         segment = _path_segment(feature_id)
         if segment is None:
             return None
         # 계약 경로 표(test_kor_travel_map_contract)가 f-string 자리 이름으로 경로를 대조한다.
         feature_id = segment
-        resp = await self._send("GET", f"/v1/features/{feature_id}", allow_public_api_key=True)
+        resp = await self._send(
+            "GET", f"/v1/features/{feature_id}", allow_public_api_key=True, circuit=circuit
+        )
         if resp.status_code == status.HTTP_404_NOT_FOUND:
             return None
         return self._data(resp)
@@ -849,6 +875,51 @@ class KorTravelMapClient:
         # 대표 좌표가 없는 feature는 Map이 200 + 빈 items를 준다.
         items = self._data(resp).get("items")
         return [item for item in items if isinstance(item, dict)] if isinstance(items, list) else []
+
+    async def rail_station_places(self, identity_keys: Sequence[str]) -> dict[str, dict[str, Any]]:
+        """transport 역 키 → 그 역의 Map 장소(``feature_id``·``lon``·``lat``). 장소가 없는 키는 빠진다.
+
+        Map `GET /v1/features/rail-stations`(한 번에 20개). 찾은 것과 없는 것을 모두 보관해 같은 역을 다시 열 때 부르지
+        않는다. 역 키는 transport가 준 것뿐이라 보관하는 수는 역 수(약 1,300)를 넘지 않는다. 선택 정보라 다시 보내지
+        않고 `RAIL_STATIONS_TOTAL_TIMEOUT_SECONDS` 안에 끝내며, 넘으면 ``KorTravelMapUnavailable``이다.
+        """
+        try:
+            async with asyncio.timeout(RAIL_STATIONS_TOTAL_TIMEOUT_SECONDS):
+                return await self._rail_station_places(identity_keys)
+        except TimeoutError as exc:
+            raise KorTravelMapUnavailable(
+                "kor-travel-map 역 장소 조회 시간 초과", error_class="TimeoutError"
+            ) from exc
+
+    async def _rail_station_places(self, identity_keys: Sequence[str]) -> dict[str, dict[str, Any]]:
+        now, cache = self._clock(), self._rail_station_cache
+        keys = list(dict.fromkeys(identity_keys))
+        wanted = [key for key in keys if key not in cache or cache[key][0] <= now]
+        for start in range(0, len(wanted), RAIL_STATIONS_MAX_KEYS):
+            chunk = wanted[start : start + RAIL_STATIONS_MAX_KEYS]
+            resp = await self._send(
+                "GET",
+                "/v1/features/rail-stations",
+                params={"identity_key": chunk},
+                allow_public_api_key=True,
+                retry=False,
+                request_timeout=httpx.Timeout(RAIL_STATIONS_TIMEOUT_SECONDS),
+                circuit="rail_stations",
+            )
+            # 이 조회가 없는 옛 Map은 `rail-stations`를 장소 id로 읽어 404를 준다. 매번 다시 묻지 않게 잠시 없는 것으로 보관한다.
+            missing = resp.status_code == status.HTTP_404_NOT_FOUND
+            items = [] if missing else self._data(resp).get("items")
+            if not isinstance(items, list):
+                raise KorTravelMapContractError("역 장소 응답에 items가 없습니다.")
+            found = {
+                item["identity_key"]: item
+                for item in items
+                if isinstance(item, dict) and isinstance(item.get("identity_key"), str)
+            }
+            ttl = RAIL_STATIONS_MISSING_TTL_SECONDS if missing else RAIL_STATIONS_CACHE_TTL_SECONDS
+            for key in chunk:
+                cache[key] = (now + ttl, found.get(key))
+        return {key: value for key in keys if (value := cache[key][1]) is not None}
 
     async def get_features(
         self,

@@ -45,3 +45,18 @@ it('공유 token 변경 직후 이전 일정·내보내기를 닫고 거절된 �
   expect(document.body.textContent).not.toContain('private-token-a');
   expect(document.body.textContent).not.toContain('private-token-b');
 });
+
+it('공유받은 여행의 인쇄 문서에도 운영 여부 확인 필요를 보인다', async () => {
+  const source = exportSource();
+  source.days[0]!.pois[0]!.operation_unconfirmed = true;
+  mocks.getShared.mockResolvedValueOnce({
+    ...source,
+    visibility: 'view_only',
+    broken_feature_count: 0,
+  });
+  render(<SharedTripView tripId={source.trip.trip_id} token="private-token-c" />);
+  await userEvent.click(await screen.findByRole('button', { name: '여행 내보내기' }));
+  expect(await screen.findByTestId('trip-export-document')).toHaveTextContent(
+    '운영 여부 확인 필요',
+  );
+});

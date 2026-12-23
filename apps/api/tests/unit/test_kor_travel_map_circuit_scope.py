@@ -18,6 +18,8 @@ from app.clients.kor_travel_map import (
     KEEPALIVE_EXPIRY_SECONDS,
     LISTS_CIRCUIT_OPEN_SECONDS,
     LISTS_MAX_CONCURRENT_REQUESTS,
+    RAIL_STATIONS_CACHE_TTL_SECONDS,
+    RAIL_STATIONS_MISSING_TTL_SECONDS,
     KorTravelMapClient,
     KorTravelMapUnavailable,
     create_kor_travel_map_client,
@@ -88,6 +90,49 @@ async def test_connection_failures_still_retry_with_backoff() -> None:
         await client.get_feature("f_x")
     assert sent == 3
     assert info.value.error_class == "ConnectError"
+    await client.aclose()
+
+
+async def test_rail_station_places_fail_once_and_alone() -> None:
+    sent = 0
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        nonlocal sent
+        if request.url.path == "/v1/features/rail-stations":
+            sent += 1
+            raise httpx.ConnectError("refused", request=request)
+        return httpx.Response(200, json={"data": {"items": []}, "meta": _ECHO_META})
+
+    client = _client(handler)
+    for _ in range(3):
+        with pytest.raises(KorTravelMapUnavailable):
+            await client.rail_station_places(["k"])
+    with pytest.raises(KorTravelMapUnavailable) as info:
+        await client.rail_station_places(["k"])
+    # 다시 보내지 않아 세 번 불러 세 번만 나갔고, 자기 회로만 열렸다.
+    assert (sent, info.value.code) == (3, "CIRCUIT_OPEN")
+    assert await client.get_feature_containing_areas("f_x") == []
+    await client.aclose()
+
+
+async def test_missing_rail_station_route_is_asked_again_soon() -> None:
+    now, status = 0.0, 404
+
+    def handler(_request: httpx.Request) -> httpx.Response:
+        item = {"identity_key": "k", "feature_id": "f_x"}
+        return httpx.Response(status, json={"data": {"items": [item]}, "meta": {}})
+
+    client = _client(handler, clock=lambda: now)
+    assert await client.rail_station_places(["k"]) == {}
+    # 옛 Map이 새 Map으로 바뀌었다.
+    now, status = RAIL_STATIONS_MISSING_TTL_SECONDS - 1, 200
+    assert await client.rail_station_places(["k"]) == {}
+    now += 1
+    assert (await client.rail_station_places(["k"]))["k"]["feature_id"] == "f_x"
+    # 찾은 것은 오래 보관한다.
+    status = 500
+    now += RAIL_STATIONS_CACHE_TTL_SECONDS - 1
+    assert "k" in await client.rail_station_places(["k"])
     await client.aclose()
 
 

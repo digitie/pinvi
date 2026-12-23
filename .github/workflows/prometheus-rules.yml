@@ -2,15 +2,9 @@ name: prometheus-rules
 
 # 경보 규칙 정본(`infra/prometheus/alerts.yml`)을 운영 중앙 Prometheus와 같은 이미지(Manager compose `PROMETHEUS_IMAGE`
 # 기본값 v2.53.1)의 promtool로 본다 — 구문 검사(`check rules`)와 동작 시험(`test rules`, `tests/prometheus/alerts_test.yml`).
-# paths는 aggregate-ci.yml의 prometheus-rules 블록과 같은 집합이어야 한다(갈라지면 게이트가 오지 않을 체크를 기다리거나
-# 실패한 체크를 놓친다).
 on:
-  pull_request:
-    paths:
-      - "infra/prometheus/**"
-      - "tests/prometheus/**"
-      - ".github/workflows/prometheus-rules.yml"
-      - ".github/workflows/aggregate-ci.yml"
+  # PR에서는 aggregate-ci.yml이 부른다. 아래 push paths가 PR 조건도 겸한다(scripts/ci_scope.py가 읽는다).
+  workflow_call:
   push:
     branches: [main]
     paths:
@@ -18,6 +12,7 @@ on:
       - "tests/prometheus/**"
       - ".github/workflows/prometheus-rules.yml"
       - ".github/workflows/aggregate-ci.yml"
+      - "scripts/ci_scope.py"
 
 permissions:
   contents: read
@@ -28,17 +23,8 @@ concurrency:
 
 jobs:
   rules:
-    uses: digitie/kor-travel-common/.github/workflows/prometheus-rules-check.yml@6604e3148d28987c6712d1e9cb601577635c1d5d
+    uses: digitie/kor-travel-common/.github/workflows/prometheus-rules-check.yml@8fe9b7a8deae208837d77c91ab538046423ae2a6
     with:
       name: pinvi-alerts
-      common-ref: 6604e3148d28987c6712d1e9cb601577635c1d5d
+      common-ref: 8fe9b7a8deae208837d77c91ab538046423ae2a6
       config: infra/prometheus/lint.toml
-
-  # aggregate-ci는 기존 체크 이름을 정확히 비교한다. 실패·취소도 건너뛰지 않는다.
-  prometheus-rules:
-    needs: rules
-    if: always()
-    runs-on: ubuntu-latest
-    timeout-minutes: 2
-    steps:
-      - run: test "${{ needs.rules.result }}" = success

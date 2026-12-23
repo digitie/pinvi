@@ -1,3 +1,5 @@
+import path from 'node:path';
+
 const DEFAULT_GRAFANA_URL = 'http://localhost:12205';
 
 function envValue(name, fallback) {
@@ -20,6 +22,15 @@ const nextConfig = {
   agentRules: false,
   experimental: { agentUpgrade: false },
   poweredByHeader: false,
+  // 웹 이미지에는 실행에 필요한 파일만 담는다(common container-base-images §6.4).
+  output: 'standalone',
+  // npm workspaces라 node_modules가 저장소 루트에도 있다. server.js는 standalone/apps/web 아래에 생긴다.
+  outputFileTracingRoot: path.join(import.meta.dirname, '../..'),
+  // next/image를 쓰지 않는다. 최적화 주소와 CPU별 sharp를 함께 뺀다.
+  images: { unoptimized: true },
+  outputFileTracingExcludes: {
+    '*': ['**/node_modules/sharp/**/*', '**/node_modules/@img/**/*'],
+  },
   webpack(config) {
     // vendored VWorld CJS는 require('maplibre-gl')를 사용한다. MapLibre 6은
     // root require export가 없으므로 공개 ESM subpath를 bundler에서 사용한다.
