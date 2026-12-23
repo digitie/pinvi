@@ -162,9 +162,7 @@ _IMPORT_TABLES = (
 )
 
 
-async def _refreshed_by_new_image(
-    session_factory: Any, key: uuid.UUID, forest_items: int
-) -> None:
+async def _refreshed_by_new_image(session_factory: Any, key: uuid.UUID, forest_items: int) -> None:
     """새 이미지가 forest 명단을 읽고 새로고침한 추천 여행(0119). 세 곳 가운데 `forest_items`곳이 forest에서 왔다."""
     from app.services.curation_collection_import import curation_collection_request_fingerprint
 
@@ -194,11 +192,11 @@ async def _refreshed_by_new_image(
             "source_curation_collection_etag = :etag, source_curation_item_count = :map_items, "
             "source_curation_item_set_hash = repeat('d', 64), "
             "source_forest_items_hash = repeat('f', 64), source_forest_item_count = :forest_items",
-            "INSERT INTO app.ktm_curation_import_receipts "
+            "INSERT INTO app.ktm_curation_import_receipts "  # noqa: S608 - 고정된 열 이름
             f"(receipt_id, actor_admin_id, idempotency_key, request_fingerprint, mode, {source}) "
             f"SELECT :receipt, updated_by_admin_id, :key, :fingerprint, 'refresh', {source} "
             "FROM app.curated_trip_plans",
-            f"INSERT INTO app.ktm_curation_import_receipt_items (receipt_id, {item}) "
+            f"INSERT INTO app.ktm_curation_import_receipt_items (receipt_id, {item}) "  # noqa: S608 - 고정된 열 이름
             f"SELECT :receipt, {item} FROM app.curated_plan_pois",
             "UPDATE app.ktm_curation_import_receipts AS receipt SET status = 'completed', "
             "result_plan_id = first.result_plan_id, response_status = 200, completed_at = now(), "
