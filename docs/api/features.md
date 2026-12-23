@@ -118,7 +118,7 @@ Cookie: pinvi_access=...
 - include_geometry(기본 false): zoom14 이상에서 route/area GeoJSON을 요청한다. 낮은 zoom에서는 422다. 탐색·여행 지도는 실제 줌을 먼저 확인하고 point 조회와 별도로 호출한다. 도형 요청은 bbox 가로·세로 1.0° 이하만 받고(초과 422, zoom은 호출자가 고르는 값이라 범위를 따로 묶는다) `limit`은 200으로 잘린다. 계약을 어긴 도형 하나는 웹이 그 항목의 geometry만 비운다.
 - items[].geometry는 LineString/MultiLineString/Polygon/MultiPolygon 또는 null이다. 내부 구멍을 보존하며 geometry가 있어도 nullable coord를 임의 중심점으로 채우지 않는다.
 - truncated는 Map과 숲 정보 서버(forest)의 잘림 여부를 보존한다. true면 일부 결과이므로 지도 범위를 좁혀 다시 조회할 수 있도록 안내한다.
-- degraded_sources는 답하지 못해 빠진 출처다(통합 검색과 같은 이름). forest가 답하지 않으면 `["features"]`이고, 이때 숲·산 장소가 빠졌을 수 있다. 화면은 이 응답을 기억하지 않는다.
+- degraded_sources는 답하지 못해 빠진 출처다(통합 검색과 같은 이름). forest가 답하지 않으면 `["features"]`이고, 이때 숲·산 장소가 빠졌을 수 있다. 화면은 받은 장소를 보이고 "일부 장소를 불러오지 못했습니다."와 "다시 시도"를 띄우며, 이 응답을 기억하지 않는다. `truncated`만 참이면 알리지 않는다.
 - `recommendations`는 `concierge`, `heritage`, `forest` 중 최대 세 값을 반복해서 보낸다. Map의 대표 원천 필터로 합집합을 구하고, 별도 분류 조건이 없으면 장소만 조회한다. 국가유산투어는 국가유산청 등록 장소를 가리킨다.
 - 단위를 지정하지 않으면 줌 12·13에서도 개별 항목을 조회하며 응답은 원래 줌을 유지한다. 지도는 줌 12까지만 인접한 항목을 다시 묶는다. 더 낮은 줌의 지역 집계도 `singleton`이 있으면 직접 선택할 수 있는 마커로 반환한다. 단위는 `cluster_unit`에 담긴다.
 
