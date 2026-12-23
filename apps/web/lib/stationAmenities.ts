@@ -18,13 +18,28 @@ function gateLabel(gate?: string | null): string | null {
   return gate || null;
 }
 
+/** 운행하지 않는다는 뜻의 원문. 처음 보는 값은 뜻을 짐작하지 않고 표시하지 않는다. */
+const STOPPED = ['미운행', '비운행', '미운행/철거', '휴지중(철거예정)'];
+const isStopped = ({ operation_status: status }: RailStationAmenityItem) =>
+  status != null && STOPPED.includes(status);
+
+/** 원본 파일을 만든 때의 상태라 지금 멈췄다고 쓰지 않는다. */
+export const STOPPED_LABEL = '자료 기준 미운행';
+
 export interface AmenityPlace {
   title: string;
   detail: string;
+  stopped: boolean;
 }
 
+/** 수량의 단위. 환승주차장은 주차면, 자전거 보관소는 보관할 수 있는 대수다. */
+const QUANTITY_UNIT: Partial<Record<string, string>> = {
+  transfer_parking: '면',
+  bicycle_rack: '대',
+};
+
 /** 시설 하나를 위치 한 줄과 설명 한 줄로 바꾼다. 원문에 없는 것은 쓰지 않는다. */
-export function amenityPlace(item: RailStationAmenityItem): AmenityPlace {
+export function amenityPlace(item: RailStationAmenityItem, code: string): AmenityPlace {
   const exit = item.exit_number === '-' ? null : item.exit_number;
   const [title = '위치 자료 없음', ...rest] = [
     item.facility_name,
@@ -43,19 +58,19 @@ export function amenityPlace(item: RailStationAmenityItem): AmenityPlace {
     item.direction,
     item.kind,
     item.capacity && (NUMBER.test(item.capacity) ? `${item.capacity}인승` : item.capacity),
-    item.quantity && (NUMBER.test(item.quantity) ? `${item.quantity}개` : item.quantity),
+    item.quantity && (NUMBER.test(item.quantity) ? `${item.quantity}${QUANTITY_UNIT[code] ?? '개'}` : item.quantity),
     item.operating_hours,
     item.fee && `요금 ${item.fee}`,
     item.phone_number,
   ]);
-  return { title, detail };
+  return { title, detail, stopped: isStopped(item) };
 }
 
 /** 시설마다의 위치. 같은 설명이 여럿이면 몇 번째인지를 key에 붙인다. */
-export function amenityPlaces(items: readonly RailStationAmenityItem[]) {
+export function amenityPlaces({ code, items }: RailStationAmenity) {
   const seen = new Map<string, number>();
   return items.map((item) => {
-    const place = amenityPlace(item);
+    const place = amenityPlace(item, code);
     const text = `${place.title}|${place.detail}`;
     const nth = (seen.get(text) ?? 0) + 1;
     seen.set(text, nth);
@@ -63,8 +78,17 @@ export function amenityPlaces(items: readonly RailStationAmenityItem[]) {
   });
 }
 
-/** 접힌 줄의 한마디 — 화장실은 개찰구 안팎, 한 곳뿐이면 층, 그 밖은 곳 수. */
+/** 접힌 줄의 한마디. 운행하지 않는 곳이 있으면 펼치지 않아도 알 수 있게 덧붙인다. */
 export function amenitySummary({ items }: RailStationAmenity): string {
+  const stopped = items.filter(isStopped).length;
+  return joined([
+    placesSummary(items),
+    stopped > 0 && (items.length > 1 ? `${stopped}곳은 ${STOPPED_LABEL}` : STOPPED_LABEL),
+  ]);
+}
+
+/** 화장실은 개찰구 안팎, 한 곳뿐이면 층, 그 밖은 곳 수. */
+function placesSummary(items: readonly RailStationAmenityItem[]): string {
   if (items.length === 0) return '자료 없음';
   const inside = items.filter((item) => item.gate === '내부').length;
   const outside = items.filter((item) => item.gate === '외부').length;

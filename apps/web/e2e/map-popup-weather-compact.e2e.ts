@@ -537,6 +537,7 @@ test.describe('컴팩트 팝업·날씨 — 일정', () => {
           body: JSON.stringify({ error: { code: 'x', message: 'x', details: {} } }),
         }),
       );
+      await json(page, /.*\/pois\/[0-9a-f-]{36}\/weather$/, () => featureWeather('feat-bella'));
       await page.goto(`/trips/${tripId}`);
       await page
         .getByRole('button', { name: /벨라스테이춘천/ })
@@ -581,11 +582,13 @@ test.describe('컴팩트 팝업·날씨 — 일정', () => {
     const title = page.getByTestId('trip-top-panel').getByRole('heading', { level: 1 });
     await expect(title).toHaveText('춘천 1박 2일');
     await page.addStyleTag({ content: 'html { font-size: 200% !important; }' });
-    // 다섯 글자 너비보다 넓다.
-    const room = await title.evaluate(
-      (el) => el.clientWidth / parseFloat(getComputedStyle(el).fontSize),
-    );
+    // 제목이 잘리지 않고, 제목 자리는 다섯 글자 너비보다 넓다(제목 요소의 너비는 글자 길이만큼이라 자리를 잰다).
+    const { room, hidden } = await title.evaluate((el) => ({
+      room: el.parentElement!.clientWidth / parseFloat(getComputedStyle(el).fontSize),
+      hidden: el.scrollWidth - el.clientWidth,
+    }));
     expect(room).toBeGreaterThanOrEqual(5);
+    expect(hidden).toBeLessThanOrEqual(0);
     // 아이콘이 버튼 가운데에 있다.
     const button = page.getByTestId('trip-export-open');
     const [outer, icon] = [

@@ -540,7 +540,7 @@ export function PlaceInfoPanel({ onClose, trail, ...props }: PlaceInfoPanelProps
           trail={trail}
         />
       ) : (
-        <PlaceInfoContent key={props.poi.poi_id} {...props} steps={steps} onStation={trail.open} />
+        <PlaceInfoContent key={props.poi.poi_id} {...props} steps={steps} trail={trail} />
       )}
     </DetailPanel>
   );
@@ -552,10 +552,9 @@ function PlaceInfoContent({
   coord,
   visit,
   steps,
-  onStation,
-}: Omit<PlaceInfoPanelProps, 'onClose' | 'trail'> & {
+  trail,
+}: Omit<PlaceInfoPanelProps, 'onClose'> & {
   steps: DetailSteps;
-  onStation: StationTrail['open'];
 }) {
   const name = poi.title ?? '장소';
   const now = useMinuteNow();
@@ -604,7 +603,7 @@ function PlaceInfoContent({
             {...station}
             testId="place-info-station"
             actions={actions}
-            onStation={onStation}
+            trail={trail}
           />
         ) : (
           actions(null)

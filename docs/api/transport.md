@@ -338,8 +338,9 @@ client는 키의 `.`도 `%2E`로 인코딩한다. 일반철도·KTX 키는 trans
 
 `previous`·`next`는 노선 자료의 순번이 하나 작은 역과 큰 역이다. 상행·하행을 뜻하지 않는다. 이웃 `status`는 `known`·`list_end`·
 `branched`·`sequence_gap`·`unverified`다. `stops`는 `known`이면 한 역, `branched`면 두 역 이상이고 나머지는 비어 있다. `place`는 Map에서
-찾은 그 역의 장소이고, 없으면 null이다. Map을 읽지 못해도 200이며 모든 `place`가 null이다. `list_end`는 순환선의 이음매일 수도 있어 종점으로 쓰지 않는다.
-`amenities`의 `status`는 `listed`·`no_data`·`not_collected`이고, 시설의 값은 원문 문자열이다. 옛 transport면 빈 배열이다. 자료가 없다는 것이
+찾은 그 역의 장소이고, 없으면 null이다. Map이 0.4초 안에 답하지 않거나 읽지 못해도 200이며 모든 `place`가 null이다. `list_end`는 순환선의 이음매일 수도 있어 종점으로 쓰지 않는다.
+`amenities`의 `status`는 `listed`·`no_data`·`not_collected`이고, 시설의 값은 원문 문자열이다. 옛 transport면 빈 배열이고, 형식이 다른 시설 종류는 빠진다.
+`operation_status`는 승강기류의 운행 상태 원문이며 파일을 만든 때의 상태다. 자료가 없다는 것이
 시설이 없다는 뜻은 아니다.
 응답 `status`는 `stored`·`not_collected`·`no_data`·`not_listed`·`unlinked`(`stored`가 아니면 `routes`가 비고 200).
 오류: 404 `RAIL_STATION_DETAIL_UNAVAILABLE`(`station_not_found`·`detail_unsupported`), 503은 시간표와 같다.

@@ -3,6 +3,7 @@ import {
   amenitySummary,
   referenceDateLabel,
   shownAmenities,
+  STOPPED_LABEL,
 } from '@/lib/stationAmenities';
 import type { RailStationAmenity } from '@pinvi/schemas';
 import {
@@ -88,9 +89,10 @@ function Amenity({ amenity, testId }: { amenity: RailStationAmenity; testId: str
       )}
       {open && (
         <ul id={regionId} aria-label={`${amenity.name} 위치`} className="pb-2 pl-8 text-sm">
-          {amenityPlaces(amenity.items).map(({ key, title, detail }) => (
+          {amenityPlaces(amenity).map(({ key, title, detail, stopped }) => (
             <li key={key} className="border-t border-hairline py-2 [overflow-wrap:anywhere]">
               <p className="text-ink">{title}</p>
+              {stopped && <p className="text-xs font-semibold text-error-text">{STOPPED_LABEL}</p>}
               {detail && <p className="text-xs text-muted">{detail}</p>}
             </li>
           ))}

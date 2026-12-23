@@ -55,10 +55,13 @@ KEEPALIVE_EXPIRY_SECONDS: float = 3.0
 #: ``lists``: 공개 해수욕장 목록, 해수욕장·축제 지도 표시, 분류의 개수 집계 — 검색·상세·trip batch·지도
 #: 화면과 따로 둔다.
 #: ``fuel_refs``: 주유소가 숨김 대상인지 확인하는 상세 조회 — 보조 확인이라 검색·상세와 따로 둔다.
-CircuitScope = Literal["features", "viewport", "festivals", "areas", "lists", "fuel_refs"]
+#: ``rail_stations``: 역 상세의 앞뒤 역을 장소로 잇는 조회 — 실패해도 이름은 보이므로 따로 둔다.
+CircuitScope = Literal[
+    "features", "viewport", "festivals", "areas", "lists", "fuel_refs", "rail_stations"
+]
 #: 동시 호출 상한(bulkhead) 범위(#621). 회로 범위와 같다.
 #: 한 표면이 느려져 자리를 다 써도 다른 표면은 자기 자리로 Map에 닿는다.
-BulkheadScope = Literal["features", "viewport", "festivals", "areas", "lists", "fuel_refs"]
+BulkheadScope = CircuitScope
 
 #: 공개 월별 축제 목록의 read 예산(초). Map이 처음 조회하는 월은 기본 5초를 넘었다(#714 운영 2026-11-08:
 #: 1·2월 5.9~6.2초 뒤 ReadTimeout, 직후 같은 월은 0.02~0.33초). 연결 예산은 기본값 그대로다.
@@ -68,6 +71,11 @@ FESTIVALS_MONTHLY_CACHE_TTL_SECONDS: float = 300.0
 #: Map `GET /v1/features/rail-stations`의 한 번 상한과 보관 시간. 역 장소는 일주일에 한 번 적재된다.
 RAIL_STATIONS_MAX_KEYS: Final = 20
 RAIL_STATIONS_CACHE_TTL_SECONDS: float = 3600.0
+#: 이 조회가 없는 옛 Map의 404를 보관하는 시간. Map이 나중에 배포되면 곧 다시 묻도록 짧게 둔다.
+RAIL_STATIONS_MISSING_TTL_SECONDS: float = 300.0
+#: 앞뒤 역의 장소를 기다리는 시간 — 보내고 받는 단계마다, 그리고 전체. 화면은 시간표가 온 뒤 0.5초만 앞뒤 역을 기다린다.
+RAIL_STATIONS_TIMEOUT_SECONDS: float = 0.3
+RAIL_STATIONS_TOTAL_TIMEOUT_SECONDS: float = 0.4
 _FESTIVALS_MONTHLY_CACHE_MAX = 128
 #: 축제 월별 목록이 동시에 쓰는 Map 호출 자리 상한 — 자기 bulkhead만 쓰고, 넘치면 바로 503(대기열 없음).
 #: 연·월 없이 부르면 Map이 이번 달을 고르므로 월이 바뀐 직후 최대 TTL만큼 지난달 목록이 나올 수 있다(허용).
@@ -487,6 +495,7 @@ class KorTravelMapClient:
             limits[scope] = limit
         # 상세 카드의 선택 정보(containing-areas)는 상세(`features`)와 같은 크기의 **별도** 자리를 쓴다.
         limits.setdefault("areas", limits["features"])
+        limits.setdefault("rail_stations", limits["features"])
         self._bulkhead_limits = limits
         self._bulkheads: dict[BulkheadScope, asyncio.Semaphore] = {
             scope: asyncio.Semaphore(limit) for scope, limit in limits.items()
@@ -498,6 +507,7 @@ class KorTravelMapClient:
             "areas": TransportCircuit(clock=clock),
             "lists": TransportCircuit(clock=clock, open_seconds=LISTS_CIRCUIT_OPEN_SECONDS),
             "fuel_refs": TransportCircuit(clock=clock),
+            "rail_stations": TransportCircuit(clock=clock),
         }
         self._clock = clock
         self._festivals_monthly_cache: dict[
@@ -870,9 +880,18 @@ class KorTravelMapClient:
         """transport 역 키 → 그 역의 Map 장소(``feature_id``·``lon``·``lat``). 장소가 없는 키는 빠진다.
 
         Map `GET /v1/features/rail-stations`(한 번에 20개). 찾은 것과 없는 것을 모두 보관해 같은 역을 다시 열 때 부르지
-        않는다. 역 키는 transport가 준 것뿐이라 보관하는 수는 역 수(약 1,300)를 넘지 않는다. 선택 정보라 `areas`와 같은
-        회로·자리를 쓴다.
+        않는다. 역 키는 transport가 준 것뿐이라 보관하는 수는 역 수(약 1,300)를 넘지 않는다. 선택 정보라 다시 보내지
+        않고 `RAIL_STATIONS_TOTAL_TIMEOUT_SECONDS` 안에 끝내며, 넘으면 ``KorTravelMapUnavailable``이다.
         """
+        try:
+            async with asyncio.timeout(RAIL_STATIONS_TOTAL_TIMEOUT_SECONDS):
+                return await self._rail_station_places(identity_keys)
+        except TimeoutError as exc:
+            raise KorTravelMapUnavailable(
+                "kor-travel-map 역 장소 조회 시간 초과", error_class="TimeoutError"
+            ) from exc
+
+    async def _rail_station_places(self, identity_keys: Sequence[str]) -> dict[str, dict[str, Any]]:
         now, cache = self._clock(), self._rail_station_cache
         keys = list(dict.fromkeys(identity_keys))
         wanted = [key for key in keys if key not in cache or cache[key][0] <= now]
@@ -883,16 +902,23 @@ class KorTravelMapClient:
                 "/v1/features/rail-stations",
                 params={"identity_key": chunk},
                 allow_public_api_key=True,
-                circuit="areas",
+                retry=False,
+                request_timeout=httpx.Timeout(RAIL_STATIONS_TIMEOUT_SECONDS),
+                circuit="rail_stations",
             )
-            # 이 조회가 없는 옛 Map은 `rail-stations`를 장소 id로 읽어 404를 준다. 매번 다시 묻지 않게 없는 것으로 보관한다.
+            # 이 조회가 없는 옛 Map은 `rail-stations`를 장소 id로 읽어 404를 준다. 매번 다시 묻지 않게 잠시 없는 것으로 보관한다.
             missing = resp.status_code == status.HTTP_404_NOT_FOUND
             items = [] if missing else self._data(resp).get("items")
             if not isinstance(items, list):
                 raise KorTravelMapContractError("역 장소 응답에 items가 없습니다.")
-            found = {item["identity_key"]: item for item in items if isinstance(item, dict)}
+            found = {
+                item["identity_key"]: item
+                for item in items
+                if isinstance(item, dict) and isinstance(item.get("identity_key"), str)
+            }
+            ttl = RAIL_STATIONS_MISSING_TTL_SECONDS if missing else RAIL_STATIONS_CACHE_TTL_SECONDS
             for key in chunk:
-                cache[key] = (now + RAIL_STATIONS_CACHE_TTL_SECONDS, found.get(key))
+                cache[key] = (now + ttl, found.get(key))
         return {key: value for key in keys if (value := cache[key][1]) is not None}
 
     async def get_features(

@@ -11,7 +11,6 @@ import type {
   ContainingArea,
   ExternalEnrichment,
   FeatureDetailCard,
-  RailStationStop,
 } from '@pinvi/schemas';
 import {
   AlertTriangle,
@@ -125,10 +124,8 @@ export interface FeatureDetailCardBodyProps {
   enriching?: boolean;
   /** "더 보기"를 눌렀을 때(place kind에서만 노출). */
   onLoadEnrichment?: () => void;
-  /** 역 상세에서 옆 역을 눌렀을 때. 없으면 역 이름만 보인다. */
-  onStation?: (stop: RailStationStop) => void;
-  /** 옆 역에서 옮겨 온 역. 앞뒤 역이 늦어도 띠를 먼저 그린다. */
-  moved?: boolean;
+  /** 역 상세에서 옆 역으로 옮겨 간 길. 없으면 역 이름만 보인다. */
+  trail?: StationTrail;
   testId?: string;
 }
 
@@ -201,8 +198,7 @@ function useFeatureDetailCardBodyModel({
   enrichmentRequested = false,
   enriching = false,
   onLoadEnrichment,
-  onStation,
-  moved,
+  trail,
   testId = 'feature-detail-card-body',
 }: FeatureDetailCardBodyProps) {
   return {
@@ -212,8 +208,7 @@ function useFeatureDetailCardBodyModel({
     enriching,
     enrichmentRequested,
     onLoadEnrichment,
-    onStation,
-    moved,
+    trail,
     testId,
   };
 }
@@ -253,7 +248,7 @@ function FeatureDetailCardBodyView0Part0({
         </p>
       )}
       <CategoryLine headerCategory={viewModel.headerCategory} card={card} testId={testId} />
-      <CardActions card={card} testId={testId} onStation={viewModel.onStation} moved={viewModel.moved} />
+      <CardActions card={card} testId={testId} trail={viewModel.trail} />
       <RecommendationEvidence card={card} />
       {/* 출처 소개(원본 이미지·소개문·출처/공공누리 표시) — place·축제(event)만, 값이 없으면 블록이 없다. */}
       {introduction && (
@@ -388,13 +383,11 @@ function FeatureDetailCardBodyView0Part0Part1({
 function CardActions({
   card,
   testId,
-  onStation,
-  moved,
+  trail,
 }: {
   card: FeatureDetailCard;
   testId: string;
-  onStation?: (stop: RailStationStop) => void;
-  moved?: boolean;
+  trail?: StationTrail;
 }) {
   const station = stationLines(card);
   const actions = (timetable: ReactNode) => (
@@ -413,8 +406,7 @@ function CardActions({
       {...station}
       testId={`${testId}-station`}
       actions={actions}
-      onStation={onStation}
-      moved={moved}
+      trail={trail}
     />
   );
 }

@@ -17,13 +17,14 @@ import {
   waitLabel,
 } from '@/lib/stationTimetable';
 import { useNowTick } from '@/lib/useNowTick';
+import type { StationTrail } from '@/lib/useStationTrail';
 import { useStationLine } from '@/lib/useTransportPlaceInsights';
 import { VirtualTable } from '@kor-travel/ui/virtual-table';
 import type {
   RailDeparture,
   RailDestinationGroup,
+  RailStationDetailResponse,
   RailStationLineRef,
-  RailStationStop,
   RailStationTimetableResponse,
 } from '@pinvi/schemas';
 import { CalendarClock } from 'lucide-react';
@@ -339,15 +340,60 @@ function shownGroups(state: ReturnType<typeof useStationLine>['state']): RailDes
 export interface StationTimetablesProps {
   /** 시간표가 있는 노선(`timetableLines`). */
   lines: readonly RailStationLineRef[];
-  /** 처음 고를 노선 — 마커가 가리키는 역. 없으면 첫 노선. */
+  /** 대표 노선 — 마커가 가리키는 역. 없으면 첫 노선. */
   initialLineKey?: string;
   testId: string;
   /** 방향 카드 아래의 동작 줄. 시간표가 있으면 "전체 시간표" 버튼을 넘긴다. */
   actions: (timetableButton: ReactNode) => ReactNode;
-  /** 옆 역의 상세로 옮긴다. 없으면 역 이름만 보인다. */
-  onStation?: (stop: RailStationStop) => void;
-  /** 옆 역에서 옮겨 온 역. 앞뒤 역이 있을 것이므로, 늦으면 띠를 먼저 그리고 온 뒤에 이름을 채운다. */
-  moved?: boolean;
+  /** 옆 역으로 옮겨 간 길. 따라온 노선이 이 역에 있으면 그 노선을 연다. 없으면 역 이름만 보인다. */
+  trail?: StationTrail;
+}
+
+/** 고른 노선. 처음에는 따라온 노선이고, 이 역에 없으면 대표 노선이다. */
+function useSelectedLine(
+  lines: readonly RailStationLineRef[],
+  initialLineKey: string | undefined,
+  trail: StationTrail | undefined,
+) {
+  const [selected, setSelected] = useState(() =>
+    lines.some((item) => item.identity_key === trail?.lineKey) ? trail?.lineKey : initialLineKey,
+  );
+  return {
+    line: lines.find((item) => item.identity_key === selected) ?? lines[0] ?? null,
+    selectLine: (identityKey: string) => {
+      setSelected(identityKey);
+      trail?.chooseLine(identityKey);
+    },
+  };
+}
+
+/**
+ * 앞뒤 역 띠. 늦게 온 띠는 이미 보이는 카드를 밀므로 넣지 않는다. 옮겨 온 역은 앞뒤 역이 있을 것이므로, 늦으면 이 역만 있는
+ * 띠를 먼저 그리고 온 뒤에 이름을 채운다.
+ */
+function LineNeighbors({
+  identityKey,
+  detail,
+  late,
+  trail,
+  testId,
+}: {
+  identityKey: string;
+  detail: RailStationDetailResponse | null;
+  late: boolean;
+  trail?: StationTrail;
+  testId: string;
+}) {
+  if (late && !trail?.current) return null;
+  return (
+    <StationNeighbors
+      identityKey={identityKey}
+      detail={detail}
+      reserved={late}
+      onStation={trail?.open}
+      testId={testId}
+    />
+  );
 }
 
 /**
@@ -359,20 +405,17 @@ export function StationTimetables({
   initialLineKey,
   testId,
   actions,
-  onStation,
-  moved = false,
+  trail,
 }: StationTimetablesProps) {
-  const [selected, setSelected] = useState(initialLineKey);
+  const { line, selectLine } = useSelectedLine(lines, initialLineKey, trail);
   const [full, setFull] = useState(false);
   const regionId = useId();
   const headingRef = useRef<HTMLHeadingElement>(null);
   const nowMs = useNowTick(TIMETABLE_REFRESH_MS);
-  const line = lines.find((item) => item.identity_key === selected) ?? lines[0] ?? null;
   const { state, fetchedAt, retry, neighbors, late, amenities } = useStationLine(
     line?.identity_key ?? null,
     Math.floor(nowMs / TIMETABLE_REFRESH_MS),
   );
-  const lateBand = late && moved;
   // 기능이 꺼졌거나 하나뿐인 노선에 시간표가 없으면 칸을 두지 않는다. 노선이 여럿이면 다른 노선을 고를 수 있게 남긴다.
   const hidden =
     !line || state?.state === 'disabled' || (state?.state === 'unavailable' && lines.length < 2);
@@ -411,12 +454,12 @@ export function StationTimetables({
         <h3 ref={headingRef} tabIndex={-1} className="sr-only">
           {lineTitle(line)} 시간표
         </h3>
-        <LineSwitcher lines={lines} current={line.identity_key} onSelect={setSelected} />
-        <StationNeighbors
+        <LineSwitcher lines={lines} current={line.identity_key} onSelect={selectLine} />
+        <LineNeighbors
           identityKey={line.identity_key}
-          detail={late && !moved ? null : neighbors}
-          reserved={lateBand}
-          onStation={onStation}
+          detail={neighbors}
+          late={late}
+          trail={trail}
           testId={`${testId}-neighbors`}
         />
         <LineTimetable

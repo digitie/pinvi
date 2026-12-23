@@ -644,6 +644,8 @@ export const RailStationAmenityItemSchema = z.object({
   operating_hours: optionalText,
   fee: optionalText,
   phone_number: optionalText,
+  /** 기준일의 운행 상태 원문. */
+  operation_status: optionalText,
 });
 export type RailStationAmenityItem = z.infer<typeof RailStationAmenityItemSchema>;
 

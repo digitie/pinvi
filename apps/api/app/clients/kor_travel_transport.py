@@ -57,6 +57,7 @@ from app.schemas.transport import (
     RailStationDetailResponse,
     RailStationNeighbor,
     RailStationRoute,
+    RailStationAmenity,
     RailStationStop,
 )
 
@@ -545,7 +546,10 @@ class KorTravelTransportClient:
 def _stop(raw: object) -> RailStationStop:
     if not isinstance(raw, dict) or not raw.get("station_name"):
         raise ValueError("neighbor.stop")
-    return RailStationStop(station_name=raw["station_name"], identity_key=raw.get("identity_key"))
+    key = raw.get("identity_key")
+    return RailStationStop(
+        station_name=raw["station_name"], identity_key=key if isinstance(key, str) else None
+    )
 
 
 def _neighbor(raw: object) -> RailStationNeighbor:
@@ -580,6 +584,17 @@ def _station_route(raw: object) -> RailStationRoute:
     )
 
 
+def _amenities(raw: object) -> list[RailStationAmenity]:
+    """편의시설. 앞뒤 역까지 막지 않게, 모양이 다른 시설 종류만 뺀다."""
+    amenities: list[RailStationAmenity] = []
+    for item in raw if isinstance(raw, list) else []:
+        try:
+            amenities.append(RailStationAmenity.model_validate(item))
+        except ValidationError as exc:
+            logger.warning("transport.rail_amenity_contract", extra={"error": type(exc).__name__})
+    return amenities
+
+
 def _station_detail(identity_key: str, body: Mapping[str, Any]) -> RailStationDetailResponse:
     """transport 역 상세 본문 → 앞뒤 역. 요청한 역의 것이 아니거나 모양이 다르면 ``ValueError``다."""
     routes, meta = body.get("routes"), body.get("meta")
@@ -600,7 +615,7 @@ def _station_detail(identity_key: str, body: Mapping[str, Any]) -> RailStationDe
             "routes": [_station_route(route) for route in routes["routes"]]
             if routes.get("status") == "stored"
             else [],
-            "amenities": body.get("amenities") or [],
+            "amenities": _amenities(body.get("amenities")),
         }
     )
 

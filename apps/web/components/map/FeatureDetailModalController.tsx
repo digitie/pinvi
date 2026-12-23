@@ -100,8 +100,7 @@ export function FeatureDetailContent({
           enrichmentRequested={enrichmentRequested}
           enriching={loading && enrichmentRequested}
           onLoadEnrichment={() => setProviders(ENRICH_PROVIDERS)}
-          onStation={trail.open}
-          moved={trail.current !== null}
+          trail={trail}
         />
       )}
       {weather && (

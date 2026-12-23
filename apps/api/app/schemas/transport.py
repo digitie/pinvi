@@ -762,6 +762,8 @@ class RailStationAmenityItem(BaseModel):
     operating_hours: str | None = None
     fee: str | None = None
     phone_number: str | None = None
+    #: 기준일의 운행 상태 원문.
+    operation_status: str | None = None
 
 
 class RailStationAmenity(BaseModel):

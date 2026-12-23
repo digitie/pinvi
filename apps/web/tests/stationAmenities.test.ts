@@ -32,13 +32,41 @@ describe('시설 하나의 위치', () => {
     [{ location: '4번 승강장', quantity: '3' }, '4번 승강장', '3개'],
     [{ phone_number: '02-000-0000' }, '위치 자료 없음', '02-000-0000'],
   ])('%j', (item, title, detail) => {
-    expect(amenityPlace(item)).toEqual({ title, detail });
+    expect(amenityPlace(item, 'elevator')).toEqual({ title, detail, stopped: false });
   });
 });
 
+it.each([
+  ['transfer_parking', '120면'],
+  ['bicycle_rack', '120대'],
+  ['locker', '120개'],
+])('%s의 수량은 %s로 보인다', (code, detail) => {
+  expect(amenityPlace({ location: '1번 출구 앞', quantity: '120' }, code).detail).toBe(detail);
+});
+
 it('같은 설명의 시설도 key가 다르다', () => {
-  const keys = amenityPlaces([{ floor: '1' }, { floor: '1' }, { floor: '2' }]).map((p) => p.key);
+  const keys = amenityPlaces(amenity([{ floor: '1' }, { floor: '1' }, { floor: '2' }])).map((p) => p.key);
   expect(new Set(keys).size).toBe(3);
+});
+
+it.each([
+  ['미운행', true],
+  ['비운행', true],
+  ['미운행/철거', true],
+  ['휴지중(철거예정)', true],
+  ['운행', false],
+  ['해당없음', false],
+  ['점검 예정', false],
+  [null, false],
+])('운행 상태 %s', (operation_status, stopped) => {
+  const item = { ground: '지하', floor: '1', operation_status };
+  expect(amenityPlace(item, 'elevator').stopped).toBe(stopped);
+  expect(amenitySummary(amenity([item]))).toBe(
+    stopped ? '지하 1층 · 자료 기준 미운행' : '지하 1층',
+  );
+  expect(amenitySummary(amenity([item, {}]))).toBe(
+    stopped ? '2곳 · 1곳은 자료 기준 미운행' : '2곳',
+  );
 });
 
 describe('접힌 줄', () => {

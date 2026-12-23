@@ -66,6 +66,7 @@ const LINE_B = {
   line_name: '2호선',
   timetable_supported: true,
 };
+const LINE_A_CITY_HALL = { ...LINE_A, identity_key: '서울교통공사|1호선||시청' };
 const stationRef = (line: typeof LINE_A) => ({
   kind: 'rail_station',
   anchor_identity_key: line.identity_key,
@@ -651,7 +652,8 @@ function movingRoutes(page: Page) {
     cards: {
       [STATION_A.feature_id]: { transport_ref: STATION_REF, station_timetable_available: true },
       [STATION_B.feature_id]: {
-        transport_ref: stationRef(LINE_B),
+        // 대표 노선은 2호선이고 1호선도 지난다.
+        transport_ref: { ...stationRef(LINE_B), lines: [LINE_B, LINE_A_CITY_HALL] },
         station_timetable_available: true,
       },
     },
@@ -695,6 +697,11 @@ for (const viewport of [
       await expect(sheet.getByRole('list', { name: '앞뒤 역' }).getByRole('button')).toHaveCount(1);
       await next.click();
       await expect(title).toHaveText('시청역');
+      // 대표 노선(2호선)이 아니라 따라온 1호선이 이어진다.
+      await expect(sheet.getByRole('region', { name: '서울교통공사 1호선 시간표' })).toBeVisible();
+      const line = (name: string) => sheet.getByRole('button', { name, exact: true });
+      await expect(line('1호선')).toHaveAttribute('aria-pressed', 'true');
+      await line('2호선').click();
       await expect(sheet.getByRole('region', { name: '서울교통공사 2호선 시간표' })).toBeVisible();
       await expect(
         page.locator(`.maplibregl-marker[data-interaction-id="feature:${STATION_B.feature_id}"]`),
@@ -705,13 +712,19 @@ for (const viewport of [
       await expect(title).toHaveText('서울역');
       await next.click();
       await expect(title).toHaveText('시청역');
+      await expect(line('1호선')).toHaveAttribute('aria-pressed', 'true');
+      await expect(sheet.getByRole('list', { name: '앞뒤 역' })).toBeVisible();
       await sheet.getByRole('button', { name: '닫기', exact: true }).click();
       await expect(sheet).toBeHidden();
       await expect(page).toHaveURL(/\/map/);
-      // 옮겨 갈 때 옆 역만 새로 부르고, 돌아온 역은 다시 부르지 않는다.
-      expect(new Set(calls.detailKeys)).toEqual(
-        new Set([LINE_A.identity_key, LINE_B.identity_key]),
-      );
+      // 역을 열거나 노선을 바꿀 때마다 그 역의 고른 노선만 한 번 부른다. 돌아온 역도 다시 부른다.
+      expect(calls.detailKeys).toEqual([
+        LINE_A.identity_key,
+        LINE_A_CITY_HALL.identity_key,
+        LINE_B.identity_key,
+        LINE_A.identity_key,
+        LINE_A_CITY_HALL.identity_key,
+      ]);
     });
 
     test('교통 장소 상세 시트 — 편의시설은 이어 보이고 위치와 나머지는 펼쳐 본다', async ({
