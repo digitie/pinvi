@@ -205,7 +205,9 @@ GET /features/f_2611000000_p_abc123...
     "coord": { "lon": 129.0, "lat": 35.0 }, // null 가능
     "category": "01070100",
     "category_label": "사적·기념물", // in-bounds·nearby·상세·detail-card 공통(모르면 null)
-    "address": {/* 구조화 주소 객체 (kor_travel_map 원본) */},
+    "address": {
+      /* 구조화 주소 객체 (kor_travel_map 원본) */
+    },
     "legal_dong_code": "1168010100",
     "sido_code": "11",
     "sigungu_code": "11680",
@@ -446,10 +448,18 @@ Cookie: pinvi_access=...
 ```jsonc
 {
   "data": {
-    "trips": [/* app.trips 검색 결과 */],
-    "my_pois": [/* 접근 가능한 trip_day_pois 검색 결과 */],
-    "features": [/* /features/search 결과 */],
-    "addresses": [/* kor-travel-geo v2 REST search 결과 */],
+    "trips": [
+      /* app.trips 검색 결과 */
+    ],
+    "my_pois": [
+      /* 접근 가능한 trip_day_pois 검색 결과 */
+    ],
+    "features": [
+      /* /features/search 결과 */
+    ],
+    "addresses": [
+      /* kor-travel-geo v2 REST search 결과 */
+    ],
   },
 }
 ```
