@@ -29,6 +29,8 @@ const h = vi.hoisted(() => ({
   gate: null as Promise<void> | null,
   /** 있으면 in-bounds가 이 오류로 실패한다. */
   fail: null as Error | null,
+  /** 응답에 더할 값(`degraded_sources`·`truncated`). */
+  extra: {} as Record<string, unknown>,
   transport: {
     visible: true,
     enabled: new Set<string>(),
@@ -234,6 +236,7 @@ vi.mock('@pinvi/api-client', async (importOriginal) => {
           cluster_unit: 'individual',
           zoom: 12,
           bbox: { lng_min: 126.9, lat_min: 37.4, lng_max: 127.1, lat_max: 37.6 },
+          ...h.extra,
         };
       },
     }),
@@ -354,6 +357,7 @@ beforeEach(() => {
   h.serverLayer = [];
   h.gate = null;
   h.fail = null;
+  h.extra = {};
   h.transport.visible = true;
   h.transport.enabled = new Set();
   h.transport.toggle = vi.fn();
@@ -545,6 +549,35 @@ describe('TripMapView 칩 줄 — 지도 feature 조회', () => {
     });
     expect(h.requests.slice(before)).toEqual([{ limit: 2000, kinds: ['event'] }]);
     await waitFor(() => expect(screen.queryByTestId('trip-map-features-error')).toBeNull());
+  });
+
+  it('한 출처만 답하지 않으면 받은 장소를 남기고 알리며, 다시 시도하면 같은 범위도 다시 부른다', async () => {
+    h.items = [EVENT_FEATURE];
+    await renderSettled();
+    h.extra = { degraded_sources: ['features'] };
+    await tap(kind('event'));
+    await waitFor(() =>
+      expect(screen.getByTestId('trip-map-features-error')).toHaveTextContent(
+        '일부 장소를 불러오지 못했습니다.',
+      ),
+    );
+    expect(legendIds()).toEqual(['f-event']);
+    h.extra = { truncated: true, degraded_sources: [] };
+    expect(await tap(screen.getByRole('button', { name: '다시 시도' }))).toHaveLength(1);
+    // 개수만 줄인 응답은 알리지 않는다.
+    await waitFor(() => expect(screen.queryByTestId('trip-map-features-error')).toBeNull());
+    expect(legendIds()).toEqual(['f-event']);
+  });
+
+  it('한 출처가 빠진 응답은 기억하지 않아 같은 범위라도 다음 이동에서 다시 묻는다', async () => {
+    h.extra = { degraded_sources: ['features'] };
+    await renderSettled();
+    h.extra = {};
+    act(() => h.onMoveEnd?.({ target: h.map }));
+    await waitFor(() => expect(h.requests).toHaveLength(2));
+    act(() => h.onMoveEnd?.({ target: h.map }));
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    expect(h.requests).toHaveLength(2);
   });
 
   it('일정에 넣어 숨긴 장소만 와도 빈 결과 안내를 띄우지 않는다', async () => {

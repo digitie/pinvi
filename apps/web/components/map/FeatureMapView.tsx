@@ -20,6 +20,7 @@ import { ExploreFeatureMarker } from '@/components/map/ExploreFeatureMarker';
 import { MyLocationControl, useMyLocationControl } from '@/components/map/MyLocationControl';
 import { MapSearchBox } from '@/components/map/MapSearchBox';
 import { TransportDetailDialog } from '@/components/map/TransportDetailDialog';
+import { MapFeaturesError, partialFeaturesMessage } from '@/components/map/MapFeaturesError';
 import { MapLimitNotice, MapChipStatusLine, MapFilterChips } from '@/components/map/MapFilterChips';
 import { MapLayerStatusCard } from '@/components/map/MapLayerStatusCard';
 import { TransportMarkerLegend, TransportMarkers } from '@/components/map/TransportMarkers';
@@ -388,7 +389,7 @@ function useFeatureMapViewModel({
         const nextPoints = toExplorePoints(data, restAreaClusters);
         setPoints(nextPoints);
         if (zoomToken) settleClusterZoom(zoomToken);
-        setError(null);
+        setError(partialFeaturesMessage(data));
         setViewportSource('network');
       } catch (err) {
         if (isAbortError(err) || requestId !== latestRequest.current) return;
@@ -1344,24 +1345,15 @@ function FeatureMapViewView0Part0({ viewModel }: { viewModel: FeatureMapViewView
         <MapChipStatusLine status={chipStatus} className={belowChips} />
         {/* 상태는 상시 표가 아니라 **일이 생겼을 때만** 뜬다(DESIGN.md 상태 UI). */}
         {error ? (
-          <p
-            role="alert"
-            className={`pointer-events-auto mt-2 flex flex-wrap items-center gap-2 self-start rounded-sm bg-error-bg px-2 py-1.5 text-xs text-error-text shadow-card ${belowChips}`}
-            data-map-overlay=""
-            data-testid="feature-map-error"
-          >
-            <span className="min-w-0">{error}</span>
-            <button
-              type="button"
-              onClick={() => {
-                const map = mapRef.current;
-                if (map) void fetchInBounds(map);
-              }}
-              className="focus-ring shrink-0 rounded-sm border border-error-text px-2 py-0.5 font-semibold"
-            >
-              다시 불러오기
-            </button>
-          </p>
+          <MapFeaturesError
+            message={error}
+            onRetry={() => {
+              const map = mapRef.current;
+              if (map) void fetchInBounds(map);
+            }}
+            className={`pointer-events-auto mt-2 self-start rounded-sm px-2 py-1.5 text-xs shadow-card ${belowChips}`}
+            testId="feature-map-error"
+          />
         ) : loading ? (
           <p
             className={`pointer-events-auto mt-2 self-start rounded-sm bg-surface-soft px-2 py-1 text-xs text-body shadow-card ${belowChips}`}
