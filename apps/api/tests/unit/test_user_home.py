@@ -7,7 +7,12 @@ from datetime import UTC, date, datetime
 
 import pytest
 
-from app.services.korea_regions import SIDO_NAMES, sido_from_code, sido_from_snapshot, sido_from_text
+from app.services.korea_regions import (
+    SIDO_NAMES,
+    sido_from_code,
+    sido_from_snapshot,
+    sido_from_text,
+)
 from app.services.user_home import HomePoiRow, HomeTripRow, summarize_home, trip_phase
 
 TODAY = date(2026, 11, 16)
