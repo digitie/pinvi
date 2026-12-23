@@ -578,6 +578,14 @@ test.describe('컴팩트 팝업·날씨 — 일정', () => {
       (el) => el.clientWidth / parseFloat(getComputedStyle(el).fontSize),
     );
     expect(room).toBeGreaterThanOrEqual(5);
+    // 아이콘이 버튼 가운데에 있다.
+    const button = page.getByTestId('trip-export-open');
+    const [outer, icon] = [
+      (await button.boundingBox())!,
+      (await button.locator('svg').boundingBox())!,
+    ];
+    expect(outer.width).toBe(44);
+    expect(Math.abs(icon.x + icon.width / 2 - (outer.x + outer.width / 2))).toBeLessThan(1);
   });
 });
 
