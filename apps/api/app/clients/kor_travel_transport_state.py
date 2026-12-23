@@ -15,6 +15,7 @@ from app.clients.kor_travel_transport import (
     KorTravelTransportError,
     KorTravelTransportNotFound,
     KorTravelTransportUnavailable,
+    Lane,
     _problem_code,
 )
 
@@ -120,10 +121,10 @@ class TransportStateClient:
         self._client = client
 
     async def _get(
-        self, path: str, params: Mapping[str, Any] | None = None
+        self, path: str, params: Mapping[str, Any] | None = None, *, lane: Lane = "state"
     ) -> tuple[dict[str, Any], dict[str, Any]]:
         return _envelope(
-            await self._client._send("GET", path, params=params, read_timeout=10.0, lane="state")
+            await self._client._send("GET", path, params=params, read_timeout=10.0, lane=lane)
         )
 
     async def list_items(
@@ -227,7 +228,7 @@ class TransportStateClient:
 
     async def unobserved_fuel_stations(self) -> dict[str, Any]:
         """90일 넘게 유가 자료에 없는 주유소 판정. data = ``{evaluation, items, undetermined}``. 옛 서버는 404다."""
-        data, _meta = await self._get(_FUEL_UNOBSERVED_PATH)
+        data, _meta = await self._get(_FUEL_UNOBSERVED_PATH, lane="fuel_unobserved")
         return data
 
     async def status(self) -> dict[str, Any]:

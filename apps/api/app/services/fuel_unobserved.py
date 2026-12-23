@@ -16,7 +16,7 @@ import logging
 import time
 import unicodedata
 from collections.abc import AsyncIterator, Callable, Iterable
-from contextlib import asynccontextmanager, suppress
+from contextlib import asynccontextmanager, nullcontext, suppress
 from dataclasses import dataclass
 from typing import Annotated, Any, Final, Literal, Protocol
 
@@ -151,6 +151,8 @@ class UnobservedFuelStations:
         self._tasks: set[asyncio.Task[None]] = set()
         #: 요청 여럿이 겹쳐도 Map의 자리 수를 넘지 않게 함께 쓴다.
         self._slots = asyncio.Semaphore(FUEL_REFS_MAX_CONCURRENT_REQUESTS)
+        #: 배경 확인이 쓸 수 있는 자리. 사용자가 기다리는 확인에 한 자리를 남긴다.
+        self._background_slots = asyncio.Semaphore(max(1, FUEL_REFS_MAX_CONCURRENT_REQUESTS - 1))
 
     def current(self) -> UnobservedStations:
         if self._read_at is None or self._clock() - self._read_at >= MAX_AGE_SECONDS:
@@ -249,7 +251,7 @@ class UnobservedFuelStations:
         if not refs:
             return
         self._asking.update(refs)
-        task = asyncio.create_task(self._confirm(client, refs))
+        task = asyncio.create_task(self._confirm(client, refs, background=True))
         self._tasks.add(task)
 
         def done(finished: asyncio.Task[None]) -> None:
@@ -268,12 +270,14 @@ class UnobservedFuelStations:
             task.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)
 
-    async def _confirm(self, client: _MapDetailClient, refs: list[str]) -> None:
+    async def _confirm(
+        self, client: _MapDetailClient, refs: list[str], *, background: bool = False
+    ) -> None:
         if not refs:
             return
 
         async def one(ref: str) -> None:
-            async with self._slots:
+            async with self._background_slots if background else nullcontext(), self._slots:
                 try:
                     dto = await client.get_feature(ref, circuit="fuel_refs")
                 except KorTravelMapError:

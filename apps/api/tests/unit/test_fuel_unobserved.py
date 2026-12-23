@@ -453,6 +453,47 @@ def _map_client(handler: Callable[[httpx.Request], httpx.Response]) -> KorTravel
     )
 
 
+async def test_background_checks_leave_a_slot_for_the_waiting_search() -> None:
+    release = asyncio.Event()
+
+    class _Slow(_Map):
+        async def get_feature(self, feature_id: str, *, circuit: str) -> dict[str, Any] | None:
+            if feature_id.startswith("later"):
+                await release.wait()
+            return await super().get_feature(feature_id, circuit=circuit)
+
+    holder = await _loaded()
+    places = _Slow({"gone": "A0009999"})
+    holder.ask_later(
+        places, [PlaceCandidate(f"later{n}", "다른 주유소", "06020000") for n in range(20)]
+    )
+    await asyncio.sleep(0)
+    found = asyncio.create_task(
+        holder.places(places, [PlaceCandidate("gone", "문닫은 주유소", "06020000")])
+    )
+    done, _ = await asyncio.wait({found}, timeout=1)
+    release.set()
+    assert done and found.result() == {"gone"}
+    await holder.aclose()
+
+
+async def test_failing_list_does_not_open_the_map_state_circuit() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        if "unobserved" in request.url.path:
+            raise httpx.ReadTimeout("slow", request=request)
+        return httpx.Response(200, json={"data": {"store": {}, "datasets": []}, "meta": {}})
+
+    http = httpx.AsyncClient(
+        base_url="http://transport.test", transport=httpx.MockTransport(handler)
+    )
+    client = TransportStateClient(KorTravelTransportClient(http, service_token="t"))
+    holder = UnobservedFuelStations()
+    for _ in range(4):
+        assert await holder.refresh(client) is False
+    assert await client.status() == {"store": {}, "datasets": []}
+    await http.aclose()
+
+
 async def test_confirmation_does_not_share_the_detail_circuit_or_slots() -> None:
     down = True
 

@@ -22,7 +22,11 @@ from app.models.trip_day import TripDay
 from app.models.user import User
 from app.schemas.mcp import McpToolDescriptor
 from app.services.admin_users import mask_email
-from app.services.fuel_unobserved import PlaceCandidate, get_unobserved_fuel_stations
+from app.services.fuel_unobserved import (
+    PlaceCandidate,
+    UnobservedFuelStations,
+    get_unobserved_fuel_stations,
+)
 from app.services.transport_place_overlap import overfetch_limit
 from app.services.trip import (
     TripBucket,
@@ -157,7 +161,10 @@ async def call_tool(
             )
         if name == "get_trip":
             return await _get_trip(
-                db=db, user_id=user_id, args=TripIdArgs.model_validate(arguments)
+                db=db,
+                user_id=user_id,
+                args=TripIdArgs.model_validate(arguments),
+                unobserved_fuel=get_unobserved_fuel_stations(request),
             )
         if name == "list_pois":
             return await _list_pois(
@@ -230,12 +237,21 @@ async def _list_trips(
     }
 
 
-async def _get_trip(*, db: AsyncSession, user_id: uuid.UUID, args: TripIdArgs) -> dict[str, Any]:
+async def _get_trip(
+    *,
+    db: AsyncSession,
+    user_id: uuid.UUID,
+    args: TripIdArgs,
+    unobserved_fuel: UnobservedFuelStations,
+) -> dict[str, Any]:
     try:
         trip = await get_trip_for_user(db, trip_id=args.trip_id, user_id=user_id)
     except (TripNotFoundError, TripPermissionError) as exc:
         raise _trip_http(exc) from exc
-    return await build_trip_view(db, trip=trip, kor_travel_map_client=None)
+    # Map을 부르지 않으므로 이미 확인한 주유소만 표시한다.
+    return await build_trip_view(
+        db, trip=trip, kor_travel_map_client=None, unobserved_fuel=unobserved_fuel
+    )
 
 
 async def _list_pois(

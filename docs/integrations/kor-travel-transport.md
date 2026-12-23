@@ -33,7 +33,7 @@ PinVi **서버**가 kor-travel-transport의 token 보호 service export(`/v1/ser
   설정이 없으면 client를 만들지 않고 dependency(`get_optional_kor_travel_transport_client`)가 `None`이다.
 - 공통 전송 `_get_export(path, params=, read_timeout=, lane=)`: 재시도 0회, connect 2초, read는 export마다(가격 분포 30초 —
   transport 권장, 가격 이력 10초, 공항 출도착·주차 30초 — transport handler 상한 25초보다 길게, 역 시간표·역 상세 10초).
-- **동시 상한·회로는 lane마다 따로**다(worker당 주유소 4 · 출도착 2 · 주차 2 · 역 시간표 2 · 역 상세 2). 제공기관을 최대 20초 기다리는 출도착이
+- **동시 상한·회로는 lane마다 따로**다(worker당 주유소 4 · 출도착 2 · 주차 2 · 역 시간표 2 · 역 상세 2 · 미관측 주유소 목록 1). 제공기관을 최대 20초 기다리는 출도착이
   주유소·주차·시간표의 자리를 잡거나 그 회로를 열지 않게 한다. 꽉 차면 1.5초까지 자리를 기다리고 그래도 없으면 `BULKHEAD_FULL`
   (지표 `pinvi_api_outbound_bulkhead_rejections_total{provider="kor_travel_transport", scope=<lane>}`). 연결 실패·timeout·code 없는 5xx가
   이어지면 그 lane의 회로를 연다(`_resilience.TransportCircuit`). code 있는 503은 연결 장애가 아니라 회로를 열지 않는다. 운영 gateway는
