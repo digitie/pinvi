@@ -1,5 +1,5 @@
 import {
-  amenityPlace,
+  amenityPlaces,
   amenitySummary,
   referenceDateLabel,
   shownAmenities,
@@ -88,16 +88,12 @@ function Amenity({ amenity, testId }: { amenity: RailStationAmenity; testId: str
       )}
       {open && (
         <ul id={regionId} aria-label={`${amenity.name} 위치`} className="pb-2 pl-8 text-sm">
-          {amenity.items.map((item, index) => {
-            const { title, detail } = amenityPlace(item);
-            return (
-              // 같은 설명의 시설이 여럿일 수 있어 자리로 구분한다. 순서는 바뀌지 않는다.
-              <li key={index} className="border-t border-hairline py-2 [overflow-wrap:anywhere]">
-                <p className="text-ink">{title}</p>
-                {detail && <p className="text-xs text-muted">{detail}</p>}
-              </li>
-            );
-          })}
+          {amenityPlaces(amenity.items).map(({ key, title, detail }) => (
+            <li key={key} className="border-t border-hairline py-2 [overflow-wrap:anywhere]">
+              <p className="text-ink">{title}</p>
+              {detail && <p className="text-xs text-muted">{detail}</p>}
+            </li>
+          ))}
         </ul>
       )}
     </li>

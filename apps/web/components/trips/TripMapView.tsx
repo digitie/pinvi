@@ -1046,9 +1046,7 @@ function TripMapViewView0({ viewModel }: { viewModel: TripMapViewView0Model }) {
     apiKey,
     className,
     clearLongPress,
-    detailFeatureId,
     station,
-    stationTrail,
     featurePoints,
     featureClusterPoints,
     shownFeatureClusters,
@@ -1062,7 +1060,6 @@ function TripMapViewView0({ viewModel }: { viewModel: TripMapViewView0Model }) {
     longPressCreatedAtRef,
     mapMinHeightClassName,
     markerPoints,
-    mobileLayout,
     onCreatePoiAtCoordinate,
     onMarkerContextMenu,
     onSelectPoi,
@@ -1332,18 +1329,32 @@ function TripMapViewView0({ viewModel }: { viewModel: TripMapViewView0Model }) {
         </div>
       </div>
       {picker.dialog}
-      <FeatureDetailModalController
-        featureId={detailFeatureId}
-        fallbackTitle={selectedFeature?.name}
-        trail={stationTrail}
-        onClose={() => {
-          setDetailFeatureId(null);
-          // 모바일은 시트를 열 때 팝업을 내렸다 — 시트를 닫으면 팝업을 다시 띄우지(다시 읽지) 않고 선택을 끝낸다.
-          if (mobileLayout) setSelectedFeature(null);
-        }}
-      />
+      <TripMapFeatureDetail viewModel={viewModel} />
       <TransportDetailDialog target={transport.detail} onClose={transport.closeDetail} />
     </div>
+  );
+}
+
+function TripMapFeatureDetail({ viewModel }: { viewModel: TripMapViewView0Model }) {
+  const {
+    detailFeatureId,
+    mobileLayout,
+    selectedFeature,
+    setDetailFeatureId,
+    setSelectedFeature,
+    stationTrail,
+  } = viewModel;
+  return (
+    <FeatureDetailModalController
+      featureId={detailFeatureId}
+      fallbackTitle={selectedFeature?.name}
+      trail={stationTrail}
+      onClose={() => {
+        setDetailFeatureId(null);
+        // 모바일은 시트를 열 때 팝업을 내렸다 — 시트를 닫으면 팝업을 다시 띄우지(다시 읽지) 않고 선택을 끝낸다.
+        if (mobileLayout) setSelectedFeature(null);
+      }}
+    />
   );
 }
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { amenityPlace, amenitySummary, shownAmenities } from '@/lib/stationAmenities';
+import { amenityPlace, amenityPlaces, amenitySummary, shownAmenities } from '@/lib/stationAmenities';
 import type { RailStationAmenity, RailStationAmenityItem } from '@pinvi/schemas';
 
 const amenity = (
@@ -34,6 +34,11 @@ describe('시설 하나의 위치', () => {
   ])('%j', (item, title, detail) => {
     expect(amenityPlace(item)).toEqual({ title, detail });
   });
+});
+
+it('같은 설명의 시설도 key가 다르다', () => {
+  const keys = amenityPlaces([{ floor: '1' }, { floor: '1' }, { floor: '2' }]).map((p) => p.key);
+  expect(new Set(keys).size).toBe(3);
 });
 
 describe('접힌 줄', () => {

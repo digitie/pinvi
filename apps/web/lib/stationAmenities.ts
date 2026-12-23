@@ -51,6 +51,18 @@ export function amenityPlace(item: RailStationAmenityItem): AmenityPlace {
   return { title, detail };
 }
 
+/** 시설마다의 위치. 같은 설명이 여럿이면 몇 번째인지를 key에 붙인다. */
+export function amenityPlaces(items: readonly RailStationAmenityItem[]) {
+  const seen = new Map<string, number>();
+  return items.map((item) => {
+    const place = amenityPlace(item);
+    const text = `${place.title}|${place.detail}`;
+    const nth = (seen.get(text) ?? 0) + 1;
+    seen.set(text, nth);
+    return { ...place, key: `${text}|${nth}` };
+  });
+}
+
 /** 접힌 줄의 한마디 — 화장실은 개찰구 안팎, 한 곳뿐이면 층, 그 밖은 곳 수. */
 export function amenitySummary({ items }: RailStationAmenity): string {
   if (items.length === 0) return '자료 없음';
