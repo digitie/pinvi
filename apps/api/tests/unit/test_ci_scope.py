@@ -33,7 +33,8 @@ _ADVISORY = {"common-frontend-policy", "codex-pr-review"}
 
 _STEP_CONDITIONS = {
     None,
-    # 나눈 화면 시험이 자기 몫만 돈다. 모두 도는지는 test_web_playwright_shards가 본다.
+    # 나눈 화면 시험이 자기 몫만 돈다. 모두 도는지는 아래 이름의 시험이 본다.
+    # test_ci_shard_checks.py::test_every_web_playwright_step_belongs_to_one_shard
     "matrix.suite == 'mocked'",
     "matrix.suite == 'canvas'",
     # 검사가 아니라 자료를 올린다.
@@ -260,19 +261,25 @@ def test_gate_calls_and_needs_every_workflow() -> None:
     assert re.fullmatch(r"actions/checkout@[0-9a-f]{40}", checkout.pop("uses"))
     assert checkout == {"with": {"fetch-depth": 2, "persist-credentials": False}}
     assert scope == {"id": "scope", "run": f"python3 scripts/ci_scope.py {' '.join(_SCOPED)}"}
+    # 키를 모두 비교한다. continue-on-error가 붙으면 막지 못해도 통과로 보인다.
+    common = {"needs", "if", "runs-on", "timeout-minutes", "steps"}
     base = jobs["base-branch"]
+    assert set(base) == common
     assert base["needs"] == "changes"
     assert base["if"] == "needs.changes.outputs.base-branch == 'true'"
     (step,) = base["steps"]
     assert set(step) == {"run"}
-    assert step["run"].splitlines()[-1] == "exit 1"
+    message, last = step["run"].splitlines()
+    assert re.fullmatch(r'echo "::error::[^"$`]+"', message)
+    assert last == "exit 1"
     old = jobs["aggregate"]
+    assert set(old) == {"name", *common}
     assert old["name"] == "Aggregate CI gate"
     assert old["needs"] == ["changes", "base-branch", *_CALLED]
     assert old["if"] == "${{ !cancelled() }}"
     gate = jobs["gate"]
     # 이름이 바뀌면 필수 검사가 결과를 받지 못한다.
-    assert "name" not in gate
+    assert set(gate) == common
     assert gate["needs"] == ["changes", "base-branch", *_CALLED, "aggregate"]
     assert gate["if"] == "${{ !cancelled() }}"
     (step,) = gate["steps"]
