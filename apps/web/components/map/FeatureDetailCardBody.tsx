@@ -26,13 +26,8 @@ import { SourceIntroduction } from '@/components/map/SourceIntroduction';
 import { TemporarilyClosedBadge } from '@/components/map/TemporarilyClosedBadge';
 import { PhoneLink } from '@/components/map/DetailLinks';
 import { PlaceActions } from '@/components/map/PlaceDetailParts';
-import { FerryTimetables } from '@/components/map/FerryTimetables';
-import { StationTimetables } from '@/components/map/StationTimetables';
-import {
-  ferryPortKey,
-  stationLines,
-  TransportPlaceInsights,
-} from '@/components/map/TransportPlaceInsights';
+import { PlaceTimetables } from '@/components/map/PlaceTimetables';
+import { stationLines, TransportPlaceInsights } from '@/components/map/TransportPlaceInsights';
 import { VisitGuide } from '@/components/map/VisitGuide';
 import { WikipediaIntroduction } from '@/components/map/WikipediaIntroduction';
 import {
@@ -400,7 +395,7 @@ function FeatureDetailCardBodyView0Part0Part1({
   );
 }
 
-/** 동작 줄 — 역과 여객선 항구는 다음 열차·배 카드가 먼저이고 그 아래 "전체 시간표"를 함께 둔다. */
+/** 시간표가 있으면 그 카드, 그리고 동작 줄. */
 function CardActions({
   card,
   testId,
@@ -410,34 +405,20 @@ function CardActions({
   testId: string;
   trail?: StationTrail;
 }) {
-  const station = stationLines(card);
-  const actions = (timetable: ReactNode) => (
-    <PlaceActions
-      name={card.name}
-      address={card.address_line}
-      coord={card.coord ?? null}
-      phone={card.kind === 'place' && !station ? card.phone : null}
-      extra={timetable}
-    />
-  );
-  const portKey = ferryPortKey(card);
-  if (portKey)
-    return (
-      <FerryTimetables
-        key={portKey}
-        portKey={portKey}
-        testId={`${testId}-ferry`}
-        actions={actions}
-      />
-    );
-  if (!station) return actions(null);
   return (
-    <StationTimetables
-      key={station.initialLineKey}
-      {...station}
-      testId={`${testId}-station`}
-      actions={actions}
+    <PlaceTimetables
+      card={card}
+      testId={testId}
       trail={trail}
+      actions={(timetable) => (
+        <PlaceActions
+          name={card.name}
+          address={card.address_line}
+          coord={card.coord ?? null}
+          phone={card.kind === 'place' && !stationLines(card) ? card.phone : null}
+          extra={timetable}
+        />
+      )}
     />
   );
 }

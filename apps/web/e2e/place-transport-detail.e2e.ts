@@ -491,7 +491,13 @@ test.describe('교통 장소 상세 시트 — 공항·지하철역(ADR-086)', (
       })
       .toBe(0);
     await page.waitForTimeout(1_000);
-    expect(calls).toEqual({ flights: [], parking: [], timetableKeys: [], detailKeys: [] });
+    expect(calls).toEqual({
+      flights: [],
+      parking: [],
+      timetableKeys: [],
+      detailKeys: [],
+      ferryDays: [],
+    });
     await expect(sheet.getByTestId(`${ID}-airport-flights`)).toHaveCount(0);
     await expect(sheet.getByTestId(`${ID}-airport-parking`)).toHaveCount(0);
   });
@@ -891,7 +897,7 @@ for (const [size, viewport] of [
       const sheet = await openExploreDetailSheet(page, PORT);
       await expect(sheet).toContainText('시간표를 받지 못했어요.');
       await expect(sheet.getByRole('button', { name: '전체 시간표' })).toHaveCount(0);
-      await expect(sheet.getByRole('button', { name: '길찾기' })).toBeVisible();
+      await expect(sheet.getByTestId(`${ID}-address`)).toBeVisible();
     });
   });
 }

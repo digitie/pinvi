@@ -962,10 +962,10 @@ test.describe('탐색 지도 분류 칩은 장소 세부 분류를 OR로 고른�
     await chip.click();
     const cluster = page.getByRole('button', { name: '3곳 묶음 — 눌러 확대' });
     await expect(cluster).toBeVisible();
-    await expect(page.getByText('항구3 여객선터미널')).toBeVisible();
+    await expect(page.getByRole('button', { name: '항구3 여객선터미널' })).toBeVisible();
     expect(asked[0]).toEqual(['06060000']);
     await cluster.click();
-    await expect(page.getByText('항구0 여객선터미널')).toBeVisible();
+    await expect(page.getByRole('button', { name: '항구0 여객선터미널' })).toBeVisible();
     await expect(cluster).toHaveCount(0);
   });
 

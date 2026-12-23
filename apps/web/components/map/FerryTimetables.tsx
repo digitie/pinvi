@@ -250,7 +250,7 @@ function FullTimetable({
       id={id}
       aria-label="전체 시간표"
       aria-busy={state === undefined || undefined}
-      className="space-y-3"
+      className="space-y-2"
       data-testid={`${testId}-full`}
     >
       <h4 ref={headingRef} tabIndex={-1} className="text-sm font-semibold text-ink">
@@ -259,7 +259,7 @@ function FullTimetable({
       <div
         role="group"
         aria-label="날짜"
-        className="-mx-1 -my-1 flex gap-2 overflow-x-auto px-1 py-1 [scrollbar-width:none]"
+        className="-mx-1 flex gap-2 overflow-x-auto px-1 py-1 [scrollbar-width:none]"
       >
         {days.map(({ date, label }) => (
           <button

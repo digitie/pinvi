@@ -43,6 +43,11 @@ function inCategoryGroup(category: string | null | undefined, group: string): bo
   return category != null && category.startsWith(group.replace(/(?:00)+$/, ''));
 }
 
+/** 어느 확대부터 하나씩 받는 장소(역·공항·여객선터미널)인가. */
+export function isZoomGatedCategory(category: string | null | undefined): boolean {
+  return ZOOM_GATED.some(({ codes }) => codes.some((code) => inCategoryGroup(category, code)));
+}
+
 /** 화면에서도 묶지 않고 하나씩 그리는 장소(역·공항)인가. */
 export function isUnclusteredCategory(category: string | null | undefined): boolean {
   return ZOOM_GATED.some(

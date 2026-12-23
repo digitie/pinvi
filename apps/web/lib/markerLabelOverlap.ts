@@ -20,7 +20,7 @@ function labelWidth(text: string): number {
 }
 
 /**
- * 묶지 않고 그리는 마커(역·공항) 가운데 이름을 숨길 것의 id. 이름이 다른 마커의 원이나 먼저 놓은 이름과 겹치면 숨긴다 —
+ * 하나씩 받는 마커(역·공항·여객선터미널) 가운데 이름을 숨길 것의 id. 이름이 다른 마커의 원이나 먼저 놓은 이름과 겹치면 숨긴다 —
  * 원(아이콘)은 늘 남는다.
  */
 export function overlappingLabelIds(

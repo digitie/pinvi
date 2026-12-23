@@ -91,6 +91,7 @@ import {
   type AutoCenterSkipReason,
   type LocationConsentState,
   type LocationPermissionState,
+  isZoomGatedCategory,
 } from '@pinvi/domain';
 
 const DEFAULT_CENTER: [number, number] = [...DEFAULT_MAP_CENTER] as [number, number];
@@ -887,6 +888,18 @@ function highlightedFeatureId({
   return (stationTrail.current ?? detailPlace ?? selected)?.featureId;
 }
 
+/** 이름을 숨길 표식. 여객선터미널은 묶음 층에 있지만 넓은 지도에 긴 이름이 놓여 역·공항과 함께 본다. */
+function useHiddenLabels(single: MapPoint[], clustered: MapPoint[], zoom: number) {
+  return useMemo(
+    () =>
+      overlappingLabelIds(
+        [...single, ...clustered.filter((point) => isZoomGatedCategory(point.category))],
+        zoom,
+      ),
+    [single, clustered, zoom],
+  );
+}
+
 /** 보고 있는 역. 역 칩이 꺼졌거나 표식 목록에 없어도 그리고, 그 표식을 눌러 팝업만 열려 있는 동안에도 남긴다. */
 function useViewedStation({
   points,
@@ -967,10 +980,7 @@ function FeatureMapViewView0({ viewModel }: { viewModel: FeatureMapViewView0Mode
       })),
     };
   }, [points, viewedStation]);
-  const hiddenLabels = useMemo(
-    () => overlappingLabelIds(singlePoints, viewModel.mapZoom ?? 0),
-    [singlePoints, viewModel.mapZoom],
-  );
+  const hiddenLabels = useHiddenLabels(singlePoints, clusteredPoints, viewModel.mapZoom ?? 0);
   const picker = usePlacePicker(featurePoints, (p) => p.title, handlePointClick);
   // 여행 지도 장소 마커와 같은 컴포넌트·모양(원 + 상자 없는 이름 라벨) — 소유자 요청 2026-11-17 "탐색지도의 마커도
   // 여행과 동일하게".

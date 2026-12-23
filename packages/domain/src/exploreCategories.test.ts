@@ -9,6 +9,7 @@ import {
   isRestAreaCategory,
   isStationCategory,
   isUnclusteredCategory,
+  isZoomGatedCategory,
 } from './exploreCategories';
 
 it('탐색 분류는 선택 순서와 무관하게 역 두 종류와 고속도로 휴게소를 포함한다', () => {
@@ -107,6 +108,7 @@ it('분류 코드로 역·공항과 휴게소를 가려낸다', () => {
   ]);
   // 여객선터미널은 하나씩 받지만 화면에서는 가까운 것끼리 묶는다.
   expect(isUnclusteredCategory(FERRY)).toBe(false);
+  expect([FERRY, AIRPORT, '06040100'].map(isZoomGatedCategory)).toEqual([true, true, false]);
   // 버스 정류장은 역이 아니다.
   expect(['06030100', '06040101', null].map(isUnclusteredCategory)).toEqual([false, false, false]);
   expect(['06040101', '06040200', undefined].map(isRestAreaCategory)).toEqual([true, false, false]);
