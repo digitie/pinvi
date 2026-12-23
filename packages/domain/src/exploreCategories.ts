@@ -1,9 +1,10 @@
 /**
- * 역·공항을 지도에 보이기 시작하는 확대. 이보다 낮으면 조회하지 않고(묶음 개수에서도 뺀다), 이상이면 묶지 않고 하나씩
- * 그린다. 기준을 바꿀 때는 이 두 값만 고친다.
+ * 역·공항·여객선터미널을 지도에 보이기 시작하는 확대. 이보다 낮으면 조회하지 않고(묶음 개수에서도 뺀다), 이상이면 서버가
+ * 하나씩 준다. 기준을 바꿀 때는 이 값만 고친다.
  */
 export const STATION_MIN_ZOOM = 13;
 export const AIRPORT_MIN_ZOOM = 9;
+export const FERRY_MIN_ZOOM = 9;
 
 const STATION_CODES = ['06030300', '06030200'] as const;
 
@@ -16,6 +17,8 @@ export const EXPLORE_CATEGORIES = [
   // 버스·택시를 포함하는 상위 정류장 코드는 쓰지 않는다.
   { label: '역', codes: STATION_CODES, minZoom: STATION_MIN_ZOOM },
   { label: '공항', codes: ['06050000'], minZoom: AIRPORT_MIN_ZOOM },
+  // 섬마다 항구가 있어 붙어 보인다 — 화면에서 가까운 것끼리 숫자로 묶는다.
+  { label: '여객선', codes: ['06060000'], minZoom: FERRY_MIN_ZOOM, groupsOnMap: true },
   { label: '휴게소', codes: ['06040100'] },
 ] as const;
 
@@ -40,9 +43,12 @@ function inCategoryGroup(category: string | null | undefined, group: string): bo
   return category != null && category.startsWith(group.replace(/(?:00)+$/, ''));
 }
 
-/** 묶지 않고 하나씩 그리는 장소(역·공항)인가. */
+/** 화면에서도 묶지 않고 하나씩 그리는 장소(역·공항)인가. */
 export function isUnclusteredCategory(category: string | null | undefined): boolean {
-  return ZOOM_GATED.some(({ codes }) => codes.some((code) => inCategoryGroup(category, code)));
+  return ZOOM_GATED.some(
+    (group) =>
+      !('groupsOnMap' in group) && group.codes.some((code) => inCategoryGroup(category, code)),
+  );
 }
 
 /** 기차역·지하철역인가. */
@@ -100,6 +106,6 @@ export function exploreZoomInText(categoryGroup: string, zoom: number): string |
   const hidden = ZOOM_GATED.find(
     ({ codes, minZoom }) => zoom < minZoom && codes.some((code) => code === categoryGroup),
   );
-  // '역'과 '공항' 모두 받침이 있어 조사는 늘 '이'다.
+  // '역', '공항', '여객선' 모두 받침이 있어 조사는 늘 '이'다.
   return hidden ? `지도를 확대하면 ${hidden.label}이 보입니다` : null;
 }

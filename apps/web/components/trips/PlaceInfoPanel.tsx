@@ -9,9 +9,14 @@ import { PlaceActions } from '@/components/map/PlaceDetailParts';
 import { PlaceSources } from '@/components/map/PlaceSources';
 import { RecommendationEvidence } from '@/components/map/RecommendationEvidence';
 import { SourceIntroduction } from '@/components/map/SourceIntroduction';
+import { FerryTimetables } from '@/components/map/FerryTimetables';
 import { StationLineMark, StationTimetables } from '@/components/map/StationTimetables';
 import { TemporarilyClosedBadge } from '@/components/map/TemporarilyClosedBadge';
-import { stationLines, transportInsight } from '@/components/map/TransportPlaceInsights';
+import {
+  ferryPortKey,
+  stationLines,
+  transportInsight,
+} from '@/components/map/TransportPlaceInsights';
 import { VisitGuide } from '@/components/map/VisitGuide';
 import { WikipediaIntroduction } from '@/components/map/WikipediaIntroduction';
 import { WeatherBadge } from '@/components/weather/WeatherBadge';
@@ -579,6 +584,7 @@ function PlaceInfoContent({
   const todayHours =
     details && !cardTemporarilyClosed(card) ? todayHoursLine(details.opening_hours, now) : null;
   const station = stationLines(card);
+  const portKey = ferryPortKey(card);
   const insight = card && transportInsight(card, 'place-info');
   const category = featureCategory(card);
 
@@ -607,7 +613,14 @@ function PlaceInfoContent({
         steps={steps}
       />
       <DetailPanelBody steps={steps} className="space-y-3" testId="place-info-scroll">
-        {station ? (
+        {portKey ? (
+          <FerryTimetables
+            key={portKey}
+            portKey={portKey}
+            testId="place-info-ferry"
+            actions={actions}
+          />
+        ) : station ? (
           <StationTimetables
             key={station.initialLineKey}
             {...station}

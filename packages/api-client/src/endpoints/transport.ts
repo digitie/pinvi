@@ -2,6 +2,7 @@ import {
   MobilityPageSchema,
   AirportFlightsResponseSchema,
   AirportParkingResponseSchema,
+  FerryTimetableResponseSchema,
   FuelPriceHistoryResponseSchema,
   FuelStationPriceDistributionResponseSchema,
   FuelStationPriceTrendResponseSchema,
@@ -177,6 +178,13 @@ export const transportApi = (client: ApiClient) => ({
     client.request(
       `/transport/rail-stations/timetable?${new URLSearchParams({ identity_key: identityKey }).toString()}`,
       { method: 'GET', schema: RailStationTimetableResponseSchema, signal: opts?.signal },
+    ),
+
+  /** 여객선 항구 하나의 하루 계획 시간표. `date`는 오늘(한국)부터 7일. 404 `FERRY_TIMETABLE_UNAVAILABLE`. */
+  ferryTimetable: (portKey: string, date: string, opts?: { signal?: AbortSignal }) =>
+    client.request(
+      `/transport/ferry-ports/timetable?${new URLSearchParams({ port_key: portKey, date }).toString()}`,
+      { method: 'GET', schema: FerryTimetableResponseSchema, signal: opts?.signal },
     ),
 
   /** 지하철역 노선 하나의 앞뒤 역. 키는 `railStationTimetable`과 같다. 404 `RAIL_STATION_DETAIL_UNAVAILABLE`. */

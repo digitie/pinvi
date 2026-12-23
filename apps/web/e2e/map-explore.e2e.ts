@@ -129,6 +129,7 @@ const afterPlace = [
   '숙박',
   '역',
   '공항',
+  '여객선',
   '휴게소',
   '축제·행사',
   '공지',
@@ -929,6 +930,43 @@ test.describe('탐색 지도 분류 칩은 장소 세부 분류를 OR로 고른�
     await expect.poll(shownNames).toEqual(names('e2e-cat-rest'));
     expect(distinct()).toEqual([q(), q([], ['06040100'])]);
     await expect(page.getByTestId('feature-map-empty')).toHaveCount(0);
+  });
+
+  test('탐색 지도 분류 칩은 여객선터미널을 하나씩 받아 가까운 곳끼리 숫자로 묶는다', async ({
+    page,
+  }) => {
+    await openCategoryMap(page);
+    const asked: string[][] = [];
+    // 앞의 세 항구는 기본 확대에서 붙어 있고 마지막 항구는 떨어져 있다.
+    const ports = [0, 0.002, 0.004, 0.05].map((shift, i) => ({
+      feature_id: `e2e-port-${i}`,
+      kind: 'place',
+      name: `항구${i} 여객선터미널`,
+      coord: { lon: 126.978 + shift, lat: 37.5665 },
+      category: '06060000',
+      category_label: '여객선터미널',
+      marker_color: 'P-10',
+      marker_icon: 'ferry',
+    }));
+    await page.route(/.*\/features\/in-bounds(\?.*)?$/, (route, request) => {
+      asked.push(new URL(request.url()).searchParams.getAll('unclustered_category_groups'));
+      return route.fulfill({
+        json: {
+          data: { items: ports, clusters: [], cluster_unit: 'sigungu', zoom: 12, bbox: BBOX },
+        },
+      });
+    });
+    const chip = chipOf(page, 'map-group-chip-06060000');
+    await expect(chip).toHaveText('여객선');
+    await expect(chip).toHaveAccessibleName('여객선(여객선터미널)');
+    await chip.click();
+    const cluster = page.getByRole('button', { name: '3곳 묶음 — 눌러 확대' });
+    await expect(cluster).toBeVisible();
+    await expect(page.getByText('항구3 여객선터미널')).toBeVisible();
+    expect(asked[0]).toEqual(['06060000']);
+    await cluster.click();
+    await expect(page.getByText('항구0 여객선터미널')).toBeVisible();
+    await expect(cluster).toHaveCount(0);
   });
 
   test('탐색 지도 분류 칩은 휴게소만 고르면 묶음을 개수 대신 휴게소 아이콘으로 그린다', async ({

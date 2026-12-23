@@ -26,8 +26,13 @@ import { SourceIntroduction } from '@/components/map/SourceIntroduction';
 import { TemporarilyClosedBadge } from '@/components/map/TemporarilyClosedBadge';
 import { PhoneLink } from '@/components/map/DetailLinks';
 import { PlaceActions } from '@/components/map/PlaceDetailParts';
+import { FerryTimetables } from '@/components/map/FerryTimetables';
 import { StationTimetables } from '@/components/map/StationTimetables';
-import { stationLines, TransportPlaceInsights } from '@/components/map/TransportPlaceInsights';
+import {
+  ferryPortKey,
+  stationLines,
+  TransportPlaceInsights,
+} from '@/components/map/TransportPlaceInsights';
 import { VisitGuide } from '@/components/map/VisitGuide';
 import { WikipediaIntroduction } from '@/components/map/WikipediaIntroduction';
 import {
@@ -395,7 +400,7 @@ function FeatureDetailCardBodyView0Part0Part1({
   );
 }
 
-/** 동작 줄 — 역은 방향별 열차 카드가 먼저이고 그 아래 "전체 시간표"를 함께 둔다. */
+/** 동작 줄 — 역과 여객선 항구는 다음 열차·배 카드가 먼저이고 그 아래 "전체 시간표"를 함께 둔다. */
 function CardActions({
   card,
   testId,
@@ -415,6 +420,16 @@ function CardActions({
       extra={timetable}
     />
   );
+  const portKey = ferryPortKey(card);
+  if (portKey)
+    return (
+      <FerryTimetables
+        key={portKey}
+        portKey={portKey}
+        testId={`${testId}-ferry`}
+        actions={actions}
+      />
+    );
   if (!station) return actions(null);
   return (
     <StationTimetables

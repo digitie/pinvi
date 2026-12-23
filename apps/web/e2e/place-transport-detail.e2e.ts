@@ -9,6 +9,7 @@ import { expect, test, type Locator, type Page } from './fixtures';
  * - 공항: 오늘 출발·도착 전환(요청 1건), 앞으로의 편 10개 + "더 보기", 주차장별 여유/전체 면, "지금 평소보다 붐빔",
  *   요일·시간대 패턴(숫자 표는 공통 VirtualTable). 390px에서 가로로 넘치지 않는다.
  * - 역: 일반철도·KTX 노선(`timetable_supported=false`)은 부르지 않고, 도시철도 노선마다 다음 열차·첫차·막차.
+ * - 여객선 항구: 목적지별 다음 배와 전체 시간표(오늘부터 7일). 계획 시간표라 운항이나 결항을 말하지 않는다.
  * - 시트는 실지도 canvas가 있어야 마커를 누를 수 있어 `test:e2e:map-canvas`(이름 접두어 "교통 장소 상세 시트")에서만 돈다.
  *
  * PinVi API는 `page.route`로 대신한다(서버 투영·오류 의미는 api `test_transport_airport_rail_api.py`가 고정한다).
@@ -67,6 +68,22 @@ const LINE_B = {
   timetable_supported: true,
 };
 const LINE_A_CITY_HALL = { ...LINE_A, identity_key: '서울교통공사|1호선||시청' };
+const PORT = {
+  ...EXPLORE_FEATURE,
+  name: '인천 여객선터미널',
+  category: '06060000',
+  category_label: '여객선터미널',
+};
+const PORT_KEY = 'data_go_kr_maritime:SEA1';
+const PORT_ON = {
+  transport_ref: {
+    kind: 'ferry_port',
+    port_key: PORT_KEY,
+    source: 'data_go_kr_maritime',
+    port_id: 'SEA1',
+  },
+  ferry_timetable_available: true,
+};
 const stationRef = (line: typeof LINE_A) => ({
   kind: 'rail_station',
   anchor_identity_key: line.identity_key,
@@ -208,6 +225,28 @@ function timetableBody(identityKey: string) {
   };
 }
 
+/** 지난 배 하나와 앞으로의 배 둘. 두 번째 배는 목적지가 많다. */
+function ferryBody(portKey: string, day: string) {
+  const boat = (minutes: number, vessel: string, names: string[]) => ({
+    departure_time: iso(minutes),
+    vessel_name: vessel,
+    destinations: names.map((port_name, i) => ({ port_name, fare_krw: i === 0 ? null : 23000 })),
+  });
+  return {
+    port_key: portKey,
+    service_date: day,
+    status: 'available',
+    collected_at: iso(-60),
+    stale: false,
+    source_name: '국내선박운항정보',
+    departures: [
+      boat(-30, '가나호', ['연평도']),
+      boat(40, '다라호', ['덕적도', '자월도', '이작도', '승봉도', '소야도', '울도', '백아도']),
+      boat(100, '마바호', ['덕적도']),
+    ],
+  };
+}
+
 /** 옆 역 하나. Map에서 찾은 장소가 있어야 누를 수 있다. */
 const stop = (name: string, place: typeof EXPLORE_FEATURE | null = null) => ({
   station_name: name,
@@ -242,6 +281,7 @@ interface TransportCalls {
   parking: string[];
   timetableKeys: string[];
   detailKeys: string[];
+  ferryDays: string[];
 }
 
 /** 경로별 응답 바꾸기 — 상태 코드·오류 code·Retry-After, 또는 응답을 붙잡아 두는 문(deferred). */
@@ -305,7 +345,13 @@ async function json(page: Page, re: RegExp, data: (url: URL) => unknown) {
 }
 
 async function mockRoutes(page: Page, options: MockOptions): Promise<TransportCalls> {
-  const calls: TransportCalls = { flights: [], parking: [], timetableKeys: [], detailKeys: [] };
+  const calls: TransportCalls = {
+    flights: [],
+    parking: [],
+    timetableKeys: [],
+    detailKeys: [],
+    ferryDays: [],
+  };
   const overrides = options.overrides ?? {};
   const features = options.features ?? [EXPLORE_FEATURE];
   await json(page, /.*\/auth\/refresh$/, () => ({ user_id: userId }));
@@ -367,6 +413,15 @@ async function mockRoutes(page: Page, options: MockOptions): Promise<TransportCa
     const key = new URL(request.url()).searchParams.get('identity_key') ?? '';
     calls.detailKeys.push(key);
     await fulfill(route, overrides[`detail:${key}`], () => neighborsBody(key));
+  });
+  await page.route(/.*\/transport\/ferry-ports\/timetable\?.*$/, async (route, request) => {
+    if (!isFetch(request.resourceType())) return route.fallback();
+    const params = new URL(request.url()).searchParams;
+    const day = params.get('date') ?? '';
+    calls.ferryDays.push(day);
+    await fulfill(route, overrides[`ferry:${calls.ferryDays.length}`] ?? overrides.ferry, () =>
+      ferryBody(params.get('port_key') ?? '', day),
+    );
   });
   return calls;
 }
@@ -772,6 +827,71 @@ for (const viewport of [
       await section.getByRole('button', { name: '나머지 시설 1가지 보기' }).click();
       await expect(section.getByRole('button', { name: /^에스컬레이터/ })).toBeVisible();
       expect(await horizontalOverflow(page)).toBeLessThanOrEqual(0);
+    });
+  });
+}
+
+for (const [size, viewport] of [
+  ['390px', { width: 390, height: 844 }],
+  ['1440px', { width: 1440, height: 900 }],
+] as const) {
+  test.describe(`교통 장소 상세 시트 — 여객선 항구 ${size}`, () => {
+    test.use({ viewport });
+
+    test('교통 장소 상세 시트 — 여객선 항구: 다음 배를 먼저 보이고 전체 시간표에서 날을 고른다', async ({
+      page,
+    }) => {
+      const overrides: Record<string, Override> = {};
+      const calls = await mockRoutes(page, {
+        features: [PORT],
+        cards: { [PORT.feature_id]: PORT_ON },
+        overrides,
+      });
+      const sheet = await openExploreDetailSheet(page, PORT);
+      const cards = sheet.getByRole('list', { name: '목적지별 다음 배' }).getByRole('listitem');
+      await expect(cards).toHaveCount(6);
+      await expect(cards.first()).toContainText(
+        /^덕적도\d\d:\d\d (40|39)분 뒤이후 \d\d:\d\d요금 정보 없음$/,
+      );
+      await expect(sheet).toContainText('결항은 출발 전에 선사에 확인해 주세요.');
+      await expect(sheet).toContainText('예정 시각 · 실시간 아님');
+      await sheet.getByRole('button', { name: '목적지 2곳 더 보기' }).click();
+      await expect(cards).toHaveCount(8);
+
+      await sheet.getByRole('button', { name: '전체 시간표' }).click();
+      const full = sheet.getByRole('region', { name: '전체 시간표' });
+      const days = full.getByRole('group', { name: '날짜' }).getByRole('button');
+      await expect(days).toHaveCount(7);
+      await expect(days.first()).toHaveAttribute('aria-pressed', 'true');
+      await expect(full.getByRole('list', { name: '목적지와 요금' })).toHaveCount(3);
+      expect((await days.first().boundingBox())!.height).toBeGreaterThanOrEqual(44);
+      expect(calls.ferryDays).toHaveLength(1);
+
+      // 마지막 날은 키보드로도 고를 수 있고, 배가 없는 날과 받지 못한 날을 다르게 적는다.
+      overrides['ferry:2'] = {
+        body: { ...ferryBody(PORT_KEY, ''), status: 'no_departures', departures: [] },
+      };
+      await days.last().focus();
+      await expect(days.last()).toBeInViewport({ ratio: 0.9 });
+      await page.keyboard.press('Enter');
+      await expect(full).toContainText('이날은 등록된 배편이 없어요.');
+      expect(calls.ferryDays).toHaveLength(2);
+      expect(calls.ferryDays[1]! > calls.ferryDays[0]!).toBe(true);
+      expect(await horizontalOverflow(page)).toBeLessThanOrEqual(0);
+    });
+
+    test('교통 장소 상세 시트 — 여객선 항구: transport가 시간표를 주지 않으면 받지 못했다고 적는다', async ({
+      page,
+    }) => {
+      await mockRoutes(page, {
+        features: [PORT],
+        cards: { [PORT.feature_id]: PORT_ON },
+        overrides: { ferry: { status: 404, code: 'FERRY_TIMETABLE_UNAVAILABLE' } },
+      });
+      const sheet = await openExploreDetailSheet(page, PORT);
+      await expect(sheet).toContainText('시간표를 받지 못했어요.');
+      await expect(sheet.getByRole('button', { name: '전체 시간표' })).toHaveCount(0);
+      await expect(sheet.getByRole('button', { name: '길찾기' })).toBeVisible();
     });
   });
 }

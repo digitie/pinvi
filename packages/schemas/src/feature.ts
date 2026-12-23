@@ -611,6 +611,7 @@ export const PlaceDetailCardSchema = z.object({
    */
   airport_insights_available: z.boolean().optional().catch(undefined),
   station_timetable_available: z.boolean().optional().catch(undefined),
+  ferry_timetable_available: z.boolean().optional().catch(undefined),
   /**
    * 고속도로 휴게소(Map `06040101`) — 서버가 Transport를 부를 수 있고(플래그 + service token) `transport_ref.kind="rest_area"`가
    * 있으면 true. 웹은 그때만 `/transport/rest-areas/{state_feature_id}`로 칸을 그린다. 키가 없으면 칸 없이 기본 카드다
