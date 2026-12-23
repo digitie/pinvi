@@ -136,6 +136,8 @@ sudo -n backend/.venv/bin/ktdctl pinvi-pair rollback-pinvi --confirm
 - 되돌릴 수 있는 릴리스인지는 새 API 이미지의 라벨 `io.kor-travel-pinvi.rollback-revision`이 정한다. 값은 새 migration을 모두 적용한 DB에서
   API와 ETL이 그대로 도는 것을 시험한 이전 커밋이다. Manager는 배포할 때 돌던 세 이미지가 그 커밋이면 이미지를 기록해 두고, 기록한
   이미지로만 되돌린다. 라벨이 없거나 커밋이 다르면 배포는 되지만 되돌리지 못한다.
+- 되돌린 동안 이전 커밋의 `scripts/deploy-node.sh`와 cache-target 마감 명령을 쓰지 않는다. 모르는 DB revision이면 거절한다. 이전 이미지의
+  hot-swap 복원도 새 외래 키를 몰라 거절한다. 복원은 새 이미지로 한다.
 - 되돌리지 못하면 고친 커밋을 새로 배포한다. 데이터를 되돌려야 하면 [backup-restore.md](backup-restore.md)를 따른다.
 
 ### 3.1 DB를 바꾸는 PR이 지킬 것
