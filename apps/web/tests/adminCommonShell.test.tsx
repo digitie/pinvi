@@ -38,7 +38,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   localStorage.clear();
   mocks.pathname = '/admin/users/detail';
-  mocks.me.mockResolvedValue({ username: 'admin', roles: ['user', 'admin'] });
+  mocks.me.mockResolvedValue({ username: 'admin', roles: ['admin'] });
   mocks.logout.mockResolvedValue(undefined);
   stubAdminSession(mocks);
 });
@@ -83,7 +83,6 @@ describe('PinVi 공통 관리자 셸', () => {
     expect(identity).toHaveAttribute('data-slot', 'admin-identity');
     expect(identity).toHaveTextContent('admin');
     expect(identity).toHaveTextContent('관리자');
-    expect(identity).not.toHaveTextContent('user');
     expect(rail).toHaveAttribute('data-tone', 'brand');
     expect(rail).not.toHaveAttribute('data-collapsed');
     await userEvent.click(screen.getByRole('button', { name: 'Admin 메뉴 접기' }));
@@ -233,11 +232,12 @@ describe('PinVi 공통 관리자 셸', () => {
       .getAllByRole('link')
       .map((link) => link.getAttribute('aria-label') ?? link.textContent);
     expect(labels.slice(0, 3)).toEqual(['대시보드', '사용자', '역할']);
-    expect(labels.slice(-10)).toEqual([
+    expect(labels.slice(-11)).toEqual([
       '시스템 상태',
       '파일 관리',
       '백업',
       '보존 정책',
+      '설정',
       '이메일 큐',
       'Grafana',
       '시드 (개발용)',
@@ -258,7 +258,7 @@ describe('PinVi 공통 관리자 셸', () => {
       expect(within(nav).queryByRole('link', { name: old })).not.toBeInTheDocument();
   });
   it('rail 하단에 역할 키 대신 한국어 권한 라벨을 보인다', async () => {
-    mocks.me.mockResolvedValue({ username: 'privacy', roles: ['user', 'cpo', 'operator'] });
+    mocks.me.mockResolvedValue({ username: 'privacy', roles: ['cpo', 'operator'] });
     await open();
     const identity = screen.getByTestId('admin-me');
     expect(identity).toHaveTextContent('privacy');
@@ -317,7 +317,7 @@ describe('PinVi 공통 관리자 셸', () => {
     expect(screen.queryByRole('link', { name: /운영 개요/ })).not.toBeInTheDocument();
   });
   it('관리자 역할이 없는 사용자의 메뉴 노출을 차단한다', async () => {
-    mocks.me.mockResolvedValue({ username: 'user', roles: ['user'] });
+    mocks.me.mockResolvedValue({ username: 'user', roles: [] });
     render(<AdminLayout>보호된 본문</AdminLayout>);
     expect(await screen.findByRole('alert')).toHaveTextContent('관리 화면을 볼 권한이 없습니다');
     // 세션이 살아 있어 로그인 화면으로 보내면 다시 돌아온다. 이 화면에서 로그아웃하게 한다.
@@ -410,7 +410,7 @@ it('일반 관리자 화면도 다른 탭에서 로그아웃하면 캐시 만료
     window.dispatchEvent(new StorageEvent('storage', { key: 'pinvi.admin.logout' }));
   });
   await waitFor(() => expect(screen.queryByRole('heading', { name: '사용자 관리' })).toBeNull());
-  finish({ roles: ['user'] });
+  finish({ roles: [] });
   expect(await screen.findByRole('alert')).toHaveTextContent('관리 화면을 볼 권한이 없습니다');
   expect(mocks.logout).not.toHaveBeenCalled();
   expect(localStorage.getItem('pinvi.admin.logout')).toBeNull();

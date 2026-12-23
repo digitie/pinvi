@@ -140,7 +140,7 @@ it.each([
 
 it('역할 순서와 다른 조회의 변경은 캐시를 유지하고 계정 교체는 인증 응답만 넘긴다', async () => {
   vi.clearAllMocks();
-  const first = { user_id: 'a', username: 'admin-a', roles: ['admin', 'user'] };
+  const first = { user_id: 'a', username: 'admin-a', roles: ['admin', 'cpo'] };
   const second = { ...first, user_id: 'b', username: 'admin-b' };
   mocks.me.mockResolvedValue(first);
   const clients = new Set<ReturnType<typeof useQueryClient>>();
@@ -151,7 +151,7 @@ it('역할 순서와 다른 조회의 변경은 캐시를 유지하고 계정 �
         onClick={() => {
           clients.add(client);
           client.setQueryData(['admin', 'other'], second);
-          client.setQueryData(queryKeys.admin.me(), { ...first, roles: ['user', 'admin'] });
+          client.setQueryData(queryKeys.admin.me(), { ...first, roles: ['cpo', 'admin'] });
         }}
       >
         역할 순서 변경

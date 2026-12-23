@@ -1,4 +1,5 @@
 // @vitest-environment node
+import { randomBytes } from 'node:crypto';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -8,7 +9,7 @@ import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 
 const ORIGIN = 'https://pinvi.example.test';
 const PASSWORD = 'example-pass-123';
-const SECRET = 'p'.repeat(32);
+const SECRET = randomBytes(32).toString('hex');
 let hash = '';
 let directory = '';
 /** API가 받은 요청. `status`는 계정 목록을 보낼 때의 응답이다. */
@@ -45,7 +46,7 @@ beforeEach(() => {
     PINVI_ADMIN_UI_USERNAME: 'root',
     PINVI_ADMIN_UI_PASSWORD_HASH: hash,
     PINVI_ADMIN_UI_PASSWORD_DB: path,
-    PINVI_ADMIN_UI_SESSION_SECRET: 's'.repeat(32),
+    PINVI_ADMIN_UI_SESSION_SECRET: randomBytes(32).toString('hex'),
     PINVI_ADMIN_UI_PUBLIC_ORIGINS: ORIGIN,
     PINVI_ADMIN_UI_TRUSTED_PROXY_HOPS: '',
     PINVI_ADMIN_PROXY_SECRET: SECRET,
@@ -63,7 +64,10 @@ function configure(values: Record<string, string>) {
 const server = () => import('@/lib/server/admin-auth');
 type Server = Awaited<ReturnType<typeof server>>;
 
-function request(path: string, { body, cookie, ...init }: RequestInit & { body?: string; cookie?: string } = {}) {
+function request(
+  path: string,
+  { body, cookie, ...init }: RequestInit & { body?: string; cookie?: string } = {},
+) {
   return new Request(ORIGIN + path, {
     ...init,
     body,
@@ -87,6 +91,11 @@ async function signIn(auth: Server) {
   expect(response.status).toBe(200);
   return response.headers.get('set-cookie')!.split(';')[0]!;
 }
+/** route가 catch-all 경로를 나눠 넘기는 것과 같게 부른다. */
+function proxyRequest(auth: Server, request: Request) {
+  const path = new URL(request.url).pathname.split('/').slice(3).map(decodeURIComponent);
+  return auth.handleAdminProxy(request, path);
+}
 const users = (cookie?: string) => request('/api/admin-proxy/admin/users?limit=5', { cookie });
 
 it('로그인한 관리자의 요청에만 내부 비밀과 계정 ID를 붙이고 쿠키는 넘기지 않는다', async () => {
@@ -102,7 +111,7 @@ it('로그인한 관리자의 요청에만 내부 비밀과 계정 ID를 붙이�
     username: 'root',
     roles: ['admin', 'operator', 'cpo'],
   });
-  expect((await auth.handleAdminProxy(users(cookie))).status).toBe(200);
+  expect((await proxyRequest(auth, users(cookie))).status).toBe(200);
   const [call] = api.filter(({ path }) => path === '/admin/users?limit=5');
   expect(call!.headers.get('x-pinvi-admin-proxy-secret')).toBe(SECRET);
   expect(call!.headers.get('x-pinvi-admin-id')).toBe(session.user_id);
@@ -112,7 +121,7 @@ it('로그인한 관리자의 요청에만 내부 비밀과 계정 ID를 붙이�
 it('일반 사용자의 쿠키로는 관리 API와 관리 화면을 열지 못한다', async () => {
   const auth = await server();
   const cookie = 'pinvi_access=user-token; pinvi_refresh=user-token';
-  expect((await auth.handleAdminProxy(users(cookie))).status).toBe(401);
+  expect((await proxyRequest(auth, users(cookie))).status).toBe(401);
   expect((await auth.handleSession(request('/api/auth/session', { cookie }))).status).toBe(401);
   const page = await auth.adminPageGate(request('/admin/users', { cookie }));
   expect(page?.headers.get('location')).toContain('/admin/login');
@@ -123,8 +132,13 @@ it('관리 API가 아닌 경로는 넘기지 않는다', async () => {
   const auth = await server();
   const cookie = await signIn(auth);
   api = [];
-  for (const path of ['/users/me', '/admin/../users/me', '/admin/%2e%2e/users/me', '/admin/internal/../../trips']) {
-    const response = await auth.handleAdminProxy(request('/api/admin-proxy' + path, { cookie }));
+  for (const path of [
+    '/users/me',
+    '/admin/../users/me',
+    '/admin/%2e%2e/users/me',
+    '/admin/internal/../../trips',
+  ]) {
+    const response = await proxyRequest(auth, request('/api/admin-proxy' + path, { cookie }));
     expect(response.status, path).toBeGreaterThanOrEqual(400);
   }
   expect(api.filter(({ path }) => !path.startsWith('/admin/'))).toEqual([]);
@@ -139,12 +153,12 @@ it('API가 계정 목록을 받지 못하면 관리 요청을 넘기지 않고, 
   const restarted = await server();
   status = 503;
   api = [];
-  expect((await restarted.handleAdminProxy(users(cookie))).status).toBe(503);
+  expect((await proxyRequest(restarted, users(cookie))).status).toBe(503);
   expect(api.map(({ path }) => path)).toEqual(['/admin/internal/accounts']);
   status = 204;
   api = [];
-  expect((await restarted.handleAdminProxy(users(cookie))).status).toBe(200);
-  expect((await restarted.handleAdminProxy(users(cookie))).status).toBe(200);
+  expect((await proxyRequest(restarted, users(cookie))).status).toBe(200);
+  expect((await proxyRequest(restarted, users(cookie))).status).toBe(200);
   expect(api.map(({ path }) => path)).toEqual([
     '/admin/internal/accounts',
     '/admin/users?limit=5',
@@ -180,7 +194,7 @@ it.each([
   const response = await login(auth);
   expect(response.status).toBeGreaterThanOrEqual(400);
   expect(response.headers.get('set-cookie')).toBeNull();
-  expect((await auth.handleAdminProxy(users())).status).toBeGreaterThanOrEqual(400);
+  expect((await proxyRequest(auth, users())).status).toBeGreaterThanOrEqual(400);
   expect((await auth.adminPageGate(request('/admin/login')))?.status ?? 200).toBeLessThan(500);
   expect(api.filter(({ path }) => path.startsWith('/admin/users'))).toEqual([]);
 });

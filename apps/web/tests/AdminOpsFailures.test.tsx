@@ -324,7 +324,7 @@ test('웹소켓 연결 실패가 누적되면 실패함의 원장 위치로 폴�
     });
   }
   const poll = fetcher.mock.calls.find(([url]) => String(url).includes('/live/events?'));
-  const subs = new URL(String(poll?.[0])).searchParams.get('subs')!;
+  const subs = new URL(String(poll?.[0]), 'http://localhost').searchParams.get('subs')!;
   expect(JSON.parse(Buffer.from(subs, 'base64url').toString())).toMatchObject([
     { topic: 'failure.signature', since: '10' },
   ]);

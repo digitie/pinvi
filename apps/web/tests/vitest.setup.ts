@@ -4,13 +4,16 @@ import '@testing-library/jest-dom/vitest';
 import { afterAll, vi } from 'vitest';
 
 // jsdom에는 matchMedia가 없다. 시험이 따로 정하지 않으면 데스크톱 폭으로 본다.
-window.matchMedia ??= (query: string) =>
-  ({
-    matches: false,
-    media: query,
-    addEventListener: () => {},
-    removeEventListener: () => {},
-  }) as unknown as MediaQueryList;
+// 서버 코드 시험(`@vitest-environment node`)에는 window가 없다.
+if (typeof window !== 'undefined') {
+  window.matchMedia ??= (query: string) =>
+    ({
+      matches: false,
+      media: query,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }) as unknown as MediaQueryList;
+}
 
 // 뒤로 가기 부품은 창이 닫히고 20ms 뒤에 방문 기록을 정리한다. 그 전에 jsdom이 사라지면 오류가 난다.
 afterAll(async () => {
