@@ -19,9 +19,11 @@ from app.clients.kor_travel_map import (
     LISTS_CIRCUIT_OPEN_SECONDS,
     LISTS_MAX_CONCURRENT_REQUESTS,
     RAIL_STATIONS_CACHE_TTL_SECONDS,
+    RAIL_STATIONS_CIRCUIT_OPEN_SECONDS,
     RAIL_STATIONS_MISSING_TTL_SECONDS,
     KorTravelMapClient,
     KorTravelMapContractError,
+    KorTravelMapError,
     KorTravelMapUnavailable,
     create_kor_travel_map_client,
 )
@@ -113,6 +115,31 @@ async def test_rail_station_places_fail_once_and_alone() -> None:
     # 다시 보내지 않아 세 번 불러 세 번만 나갔고, 자기 회로만 열렸다.
     assert (sent, info.value.code) == (3, "CIRCUIT_OPEN")
     assert await client.get_feature_containing_areas("f_x") == []
+    await client.aclose()
+
+
+@pytest.mark.parametrize("slow", [False, True])
+async def test_rail_station_circuit_counts_server_errors_and_total_timeout(slow: bool) -> None:
+    now, sent, broken = 0.0, 0, True
+
+    async def handler(_request: httpx.Request) -> httpx.Response:
+        nonlocal sent
+        sent += 1
+        if broken and slow:
+            await asyncio.sleep(5)
+        item = {"identity_key": "k", "feature_id": "f_x"}
+        status = 503 if broken else 200
+        return httpx.Response(status, json={"data": {"items": [item]}, "meta": {}})
+
+    client = _client(handler, clock=lambda: now)
+    for _ in range(4):
+        with pytest.raises(KorTravelMapError):
+            await client.rail_station_places(["k"])
+    assert sent == 3
+    # 회로가 열린 시간은 짧고, 그 뒤 한 번 성공하면 닫힌다.
+    now, broken = RAIL_STATIONS_CIRCUIT_OPEN_SECONDS, False
+    assert "k" in await client.rail_station_places(["k"])
+    assert sent == 4
     await client.aclose()
 
 

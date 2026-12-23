@@ -3,6 +3,7 @@ import type {
   RailStationLineRef,
   RailStationTimetableResponse,
 } from '@pinvi/schemas';
+import { kstClock, kstDate } from '@/lib/airportInsights';
 
 /** 지하철역 시간표 칸(ADR-086)의 화면 계산. */
 
@@ -83,6 +84,16 @@ export function waitLabel(minutes: number | null): string | null {
   if (minutes < 60) return `${minutes}분 뒤`;
   const rest = minutes % 60;
   return `${Math.floor(minutes / 60)}시간${rest ? ` ${rest}분` : ''} 뒤`;
+}
+
+/** 언제 받은 자료인가(한국 시간). 오늘이면 "오늘 12:38 수집", 아니면 "12월 20일 수집". 모르면 null. */
+export function collectedLabel(iso: string | null | undefined, nowMs: number): string | null {
+  const time = iso ? Date.parse(iso) : NaN;
+  if (!iso || Number.isNaN(time)) return null;
+  const day = kstDate(time);
+  if (day === kstDate(nowMs)) return `오늘 ${kstClock(iso)} 수집`;
+  const [, month, date] = day.split('-').map(Number);
+  return `${month}월 ${date}일 수집`;
 }
 
 /** 시간표가 없는 상태의 안내 문구. 시간표가 있으면 null. */

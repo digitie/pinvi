@@ -4,10 +4,10 @@ import { InsightRetry } from '@/components/map/FuelStationGrades';
 import { DETAIL_ACTION_CLASS } from '@/components/map/PlaceDetailParts';
 import { StationAmenities } from '@/components/map/StationAmenities';
 import { StationNeighbors } from '@/components/map/StationNeighbors';
-import { kstClock } from '@/lib/airportInsights';
 import { withOccurrenceKeys } from '@/lib/occurrenceKeys';
 import { railLineStyle } from '@/lib/railLineStyle';
 import {
+  collectedLabel,
   groupTitle,
   hasDeparted,
   lineOption,
@@ -204,8 +204,8 @@ function DirectionCards({
       <p className="text-xs text-muted" data-testid={`${testId}-meta`}>
         {[
           notice ? null : '시간표 기준 예정 시각 · 실시간 아님',
-          data.stale ? '24시간 넘게 지난 시간표' : null,
-          data.collected_at ? `${kstClock(data.collected_at)} 수집` : null,
+          data.stale ? '오래된 시간표' : null,
+          collectedLabel(data.collected_at, nowMs),
           `출처: ${data.source_name ?? '한국철도기술연구원'}`,
         ]
           .filter(Boolean)

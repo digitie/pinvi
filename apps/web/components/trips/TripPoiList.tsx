@@ -262,13 +262,15 @@ export function TripPoiList({
                 <div
                   // 카드 안 카드 금지 — row는 표면 없이 padding + 선택 시 ink rule만 쓴다(T-316).
                   className={
+                    '@container ' +
                     (compact ? 'p-2 ' : 'p-3 ') +
                     (selected
                       ? 'border-l-2 border-ink bg-surface-soft'
                       : 'border-l-2 border-transparent')
                   }
                 >
-                  <div className="flex items-start gap-2">
+                  {/* 글자를 키워 이름 자리가 없으면 날씨와 버튼들이 아랫줄로 내려간다. */}
+                  <div className="flex items-start gap-2 @max-[17rem]:flex-wrap @max-[17rem]:justify-end">
                     {dndEnabled && (
                       <span
                         className="mt-0.5 shrink-0 cursor-grab text-muted"
@@ -293,7 +295,7 @@ export function TripPoiList({
                             gripHintId,
                           ])
                         : {})}
-                      className="flex min-w-0 flex-1 items-start gap-3 text-left"
+                      className="flex min-w-0 flex-1 items-start gap-3 text-left @max-[17rem]:basis-2/3"
                     >
                       <span
                         className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-sm font-bold"

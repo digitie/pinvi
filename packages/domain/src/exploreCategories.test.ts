@@ -6,6 +6,7 @@ import {
   exploreSelectionAtZoom,
   exploreZoomInText,
   isRestAreaCategory,
+  isStationCategory,
   isUnclusteredCategory,
 } from './exploreCategories';
 
@@ -24,6 +25,11 @@ it('탐색 분류는 선택 순서와 무관하게 역 두 종류와 고속도�
   const selected = ({ label }: { label: string }) => labels.has(label);
   expect(exploreCategoryCodes(true, selected)).toEqual([]);
   expect(exploreCategoryCodes(false, selected)).toEqual(['06030300', '06030200', '06040100']);
+});
+
+it('기차역과 지하철역만 역이다', () => {
+  expect(['06030300', '06030200', '06030201'].map(isStationCategory)).toEqual([true, true, true]);
+  expect(['06030100', '06050000', null, undefined].map(isStationCategory)).not.toContain(true);
 });
 
 const STATIONS = ['06030300', '06030200'];
