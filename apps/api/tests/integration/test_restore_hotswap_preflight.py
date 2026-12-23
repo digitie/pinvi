@@ -2015,6 +2015,9 @@ exit "${requested_status}"
                 stderr=output,
                 text=True,
                 env=env,
+                # `nohup … &`로 띄운 시험은 SIGINT 무시를 물려받는데, bash의 trap은
+                # 물려받은 무시를 되돌리지 못한다.
+                preexec_fn=lambda: signal.signal(signal.SIGINT, signal.SIG_DFL),
             )
             deadline = time.monotonic() + 10
             while "PROBE_READY" not in (tmp_path / "output").read_text():
