@@ -73,6 +73,7 @@ from app.schemas.feature import (
     FeaturesInBoundsResponse,
     FeatureSummary,
     FeatureWeatherCard,
+    FuelStationTransportRef,
     PlaceDetailCard,
     RouteSummary,
 )
@@ -96,6 +97,7 @@ from app.services.feature_selection import (
     split_unclustered,
     unclustered_groups,
 )
+from app.services.fuel_unobserved import PlaceCandidate, UnobservedFuelStationsDep
 from app.services.map_recommendations import PROVIDERS, official_places
 from app.services.transport_place_overlap import (
     overfetch_limit,
@@ -686,6 +688,7 @@ async def features_in_bounds(
 @router.get("/nearby", response_model=Envelope[list[FeatureSummary]])
 async def features_nearby(
     _current_user: CurrentUserId,
+    unobserved: UnobservedFuelStationsDep,
     # 사용자 자신의 위치를 필수로 받는 경로다 — 동의 없이 좌표를 받지 않는다(T-327).
     _location_consent: Annotated[None, Depends(require_location_consent())],
     client: KorTravelMapHttpClientDep,
@@ -713,16 +716,19 @@ async def features_nearby(
             page_size=overfetch_limit(limit, ceiling=MAP_NEARBY_MAX_PAGE_SIZE),
         )
     labels = await get_category_labels(client)
-    return Envelope.of(
-        without_transport_layer_features(
-            [
-                _summary_from_kor_travel_map(x, labels)
-                for x in data.get("items", [])
-                if isinstance(x, dict)
-            ],
-            requested_category=category,
-        )[:limit]
+    items = without_transport_layer_features(
+        [
+            _summary_from_kor_travel_map(x, labels)
+            for x in data.get("items", [])
+            if isinstance(x, dict)
+        ],
+        requested_category=category,
     )
+    # 주유소 분류를 골라 물은 때만 주유소가 남는다 — 지도 레이어와 같은 곳을 뺀다.
+    hidden = await unobserved.places(
+        client, [PlaceCandidate(item.feature_id, item.name, item.category) for item in items]
+    )
+    return Envelope.of([item for item in items if item.feature_id not in hidden][:limit])
 
 
 # NOTE: `/features/search`(feature-only)는 통합 `GET /search`(source-tagged, ADR-054)로 대체됐다.
@@ -939,6 +945,7 @@ async def get_feature_detail_card(
     kakao_local: KakaoLocalClientDep,
     naver_local: NaverLocalClientDep,
     transport_exports: OptionalKorTravelTransportClientDep,
+    unobserved: UnobservedFuelStationsDep,
     providers: Annotated[str | None, Query()] = None,
 ) -> Envelope[FeatureDetailCard]:
     """단일 대기 예산으로 정본 상세를 읽고 늦은 선택 정보는 부분 카드로 표시한다.
@@ -1009,6 +1016,12 @@ async def get_feature_detail_card(
         assert card is not None
         if isinstance(card, PlaceDetailCard):
             attach_reference(card, getattr(request.app.state, "enckc", None))
+            ref = card.transport_ref
+            card.operation_unconfirmed = isinstance(
+                ref, FuelStationTransportRef
+            ) and unobserved.current().contains(
+                feature_id=ref.state_feature_id, natural_key=ref.natural_key
+            )
         apply_transport_availability(
             card,
             exports_enabled=transport_exports is not None,

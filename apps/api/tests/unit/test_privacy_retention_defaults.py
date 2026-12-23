@@ -171,7 +171,7 @@ def test_privacy_policy_periods_match_settings_on_both_copies() -> None:
         "consent": [f"철회·변경으로 끝난 뒤 {consent}", f"처리 완료(거절·철회 포함) 후 {dsr}"],
         "location": [f"기록 후 {location_months}개월이 지나면 파기", "보존 기간 문구가 없다"],
         "log": ["a***@example.com", "크기 기준 순환", "[공개 전 확정: 90일 시간 기준 자동 삭제]"],
-        "backup": ["최근 7개", "[공개 전 확정: 외부 보관 사본의 30일 정리]"],
+        "backup": ["하루 1회", "최근 7개"],
         "trip": [
             "활성 계정에서 먼저",
             "메일을 받을 수 있는 경우에만",
@@ -240,6 +240,22 @@ _BEHAVIOR_CHANGES = (
         "app.services.admin_retention",
         "async def finalize_avatar_purge(",
         "async def finalize_avatar_purge2(",
+    ),
+    # 처리 끝난 위치 대기열 사본 — 대상 조건, 묶음 크기, 후속 단계
+    (
+        "app.services.record_retention",
+        "        AND processed_at IS NOT NULL\n",
+        "",
+    ),
+    (
+        "app.services.record_retention",
+        "LOCATION_OUTBOX_PURGE_BATCH_SIZE = 5_000",
+        "LOCATION_OUTBOX_PURGE_BATCH_SIZE = 50_000",
+    ),
+    (
+        "app.services.admin_retention",
+        'if run.scope == "pii" or run.started_at is None:',
+        "if run.started_at is None:",
     ),
     # 파기 기준 시각 — 유예일 0, 기준 시각 계산, 후보 수집, 예약 범위 순서(운영 재리뷰 R1)
     (

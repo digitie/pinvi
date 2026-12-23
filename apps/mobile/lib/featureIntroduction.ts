@@ -5,6 +5,7 @@ import {
   cardHours,
   type CardHours,
   cardIntroduction,
+  cardOperationUnconfirmed,
   cardTemporarilyClosed,
   cardVisitGuide,
   closureAsOfLabel,
@@ -33,6 +34,8 @@ export interface FeatureSourceInfo {
   wikipedia: IntroductionSupplement | null;
   /** 원천(고캠핑)이 밝힌 휴장(ADR-085) — 시트 요약에 "현재 휴장" 배지(+ 기준일). 휴장이 아니면 null. */
   closure: { asOf: string | null } | null;
+  /** 90일 넘게 유가 자료에 나오지 않은 주유소. */
+  operationUnconfirmed: boolean;
 }
 
 /**
@@ -72,5 +75,6 @@ export function useFeatureSourceInfo(featureId: string | null): FeatureSourceInf
     visitGuide: cardVisitGuide(card),
     wikipedia: cardWikipedia(card),
     closure: cardTemporarilyClosed(card) ? { asOf: closureAsOfLabel(card) } : null,
+    operationUnconfirmed: cardOperationUnconfirmed(card),
   };
 }

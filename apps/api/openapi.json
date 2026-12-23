@@ -7918,6 +7918,11 @@
             "title": "Expired Location Archive",
             "type": "integer"
           },
+          "expired_location_outbox": {
+            "default": 0,
+            "title": "Expired Location Outbox",
+            "type": "integer"
+          },
           "expired_user_consents": {
             "default": 0,
             "title": "Expired User Consents",
@@ -28022,6 +28027,11 @@
             ],
             "title": "Operating Status As Of"
           },
+          "operation_unconfirmed": {
+            "default": false,
+            "title": "Operation Unconfirmed",
+            "type": "boolean"
+          },
           "parking_lot": {
             "anyOf": [
               {
@@ -28329,6 +28339,11 @@
           "name": {
             "title": "Name",
             "type": "string"
+          },
+          "operation_unconfirmed": {
+            "default": false,
+            "title": "Operation Unconfirmed",
+            "type": "boolean"
           },
           "phone": {
             "anyOf": [
@@ -33302,6 +33317,11 @@
               }
             ],
             "title": "Item"
+          },
+          "operation_unconfirmed": {
+            "default": false,
+            "title": "Operation Unconfirmed",
+            "type": "boolean"
           }
         },
         "required": [
@@ -35430,6 +35450,11 @@
               }
             ],
             "title": "Marker Icon"
+          },
+          "operation_unconfirmed": {
+            "default": false,
+            "title": "Operation Unconfirmed",
+            "type": "boolean"
           },
           "planned_arrival_at": {
             "anyOf": [

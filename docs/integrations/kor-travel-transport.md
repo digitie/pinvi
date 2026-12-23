@@ -33,7 +33,7 @@ PinVi **서버**가 kor-travel-transport의 token 보호 service export(`/v1/ser
   설정이 없으면 client를 만들지 않고 dependency(`get_optional_kor_travel_transport_client`)가 `None`이다.
 - 공통 전송 `_get_export(path, params=, read_timeout=, lane=)`: 재시도 0회, connect 2초, read는 export마다(가격 분포 30초 —
   transport 권장, 가격 이력 10초, 공항 출도착·주차 30초 — transport handler 상한 25초보다 길게, 역 시간표·역 상세 10초).
-- **동시 상한·회로는 lane마다 따로**다(worker당 주유소 4 · 출도착 2 · 주차 2 · 역 시간표 2 · 역 상세 2). 제공기관을 최대 20초 기다리는 출도착이
+- **동시 상한·회로는 lane마다 따로**다(worker당 주유소 4 · 출도착 2 · 주차 2 · 역 시간표 2 · 역 상세 2 · 미관측 주유소 목록 1). 제공기관을 최대 20초 기다리는 출도착이
   주유소·주차·시간표의 자리를 잡거나 그 회로를 열지 않게 한다. 꽉 차면 1.5초까지 자리를 기다리고 그래도 없으면 `BULKHEAD_FULL`
   (지표 `pinvi_api_outbound_bulkhead_rejections_total{provider="kor_travel_transport", scope=<lane>}`). 연결 실패·timeout·code 없는 5xx가
   이어지면 그 lane의 회로를 연다(`_resilience.TransportCircuit`). code 있는 503은 연결 장애가 아니라 회로를 열지 않는다. 운영 gateway는
@@ -225,7 +225,8 @@ true다. 계약 정본: transport main 158e9ad3 `docs/service-rail-station-detai
 ## 5. 교통 레이어 전환
 
 - 기존 배포 이름 `PINVI_KOR_TRAVEL_MAP_TRANSPORT_ENABLED`(기본 꺼짐)와 `PINVI_KOR_TRAVEL_MAP_TRANSPORT_MAX_CONCURRENCY`(기본 16)를 유지한다. 둘 다 Transport 상태 요청에만 적용한다. 기존 export와 인증을 공유하되 회로와 동시 상한은 분리한다. 프록시 환경 변수나 리다이렉트를 따라가지 않는다.
-- Transport gateway에서 Pinvi 서버에 상태 12경로와 기존 export를 허용한 뒤 상태 6종, 목록·단건·근처 묶음·가격 이력, 옛 휴게소 별칭과 저장 여행을 대조한다. 브라우저와 모바일은 서버 인증 정보를 받지 않는다.
+- Transport gateway에서 Pinvi 서버에 상태 13경로와 기존 export를 허용한 뒤 상태 6종, 목록·단건·근처 묶음·가격 이력, 옛 휴게소 별칭과 저장 여행을 대조한다. 브라우저와 모바일은 서버 인증 정보를 받지 않는다.
 - 서버 설정이 빠지거나 상태가 미적재면 가용하지 않은 레이어로 표시한다. 404 중 `NOT_FOUND`만 실제 항목 없음이다. 405에 한해 같은 서버의 중심별 근처 조회를 허용한다.
+- 오래 관측되지 않은 주유소 목록(`/fuel-stations/unobserved`, Transport #465)은 `services/fuel_unobserved.py`가 6시간마다 읽는다. 실패하면 10분 뒤 다시 읽고, 마지막 성공에서 24시간이 지나면 버린다. Transport 저장소의 gateway 설정은 `/v1/service/transport/` 아래 경로를 이미 모두 허용하므로 따로 추가할 것은 없다. 운영에 적용됐는지는 배포할 때 확인한다. 규칙은 [`docs/api/transport.md`](../api/transport.md) "오래 관측되지 않은 주유소".
 - 검증 후에만 기존 Map 경로와 수집을 종료한다. 실패하면 종료를 보류하고 이전 호환 버전 조합을 유지한다. Pinvi에는 Map 재시도 분기가 없다.
-- `apps/api/tests/contract/transport-state-v1.json`은 Transport #453의 `docs/openapi.json`에서 `/v1/service/transport/` 아래 경로와 참조하는 스키마를 추출한 소비자 시험 기준이다. 문서용 설명·예시·헤더는 제외하고 인증은 MockTransport에서 검증한다. 제공자 변경 시 실제 명세로 재대조한다.
+- `apps/api/tests/contract/transport-state-v1.json`은 Transport #453(오래 관측되지 않은 주유소는 #465 병합본 `7abf4b42`)의 `docs/openapi.json`에서 `/v1/service/transport/` 아래 경로와 참조하는 스키마를 추출한 소비자 시험 기준이다. 문서용 설명·예시·헤더는 제외하고 인증은 MockTransport에서 검증한다. 제공자 변경 시 실제 명세로 재대조한다.

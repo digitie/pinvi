@@ -9,6 +9,7 @@ from fastapi import APIRouter, Cookie, HTTPException, Request, Response, status
 from fastapi.responses import JSONResponse
 from sqlalchemy import select
 
+from app.api.login_attempts import authenticate_login
 from app.core.deps import CurrentUserId, DbSession
 from app.core.errors import build_error
 from app.core.session_cookies import clear_session_cookies, set_session_cookies
@@ -42,7 +43,6 @@ from app.services.user_registration import (
     EmailNotVerifiedError,
     InvalidCredentialsError,
     VerificationTokenInvalidError,
-    authenticate,
     register_user,
     request_password_reset,
     resend_verification_email,
@@ -267,7 +267,7 @@ async def login(
     db: DbSession,
 ) -> Envelope[AuthUser]:
     try:
-        user = await authenticate(db, email=str(body.email), password=body.password)
+        user = await authenticate_login(db, email=body.email, password=body.password)
     except EmailNotVerifiedError as exc:
         # 비밀번호 검증을 통과한 미인증 계정 — 재인증(가입 인증) 링크를 재발송한다.
         # 올바른 비밀번호로 소유가 증명됐으므로 dispatched 결과 노출은 enumeration 위험이 없다.

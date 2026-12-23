@@ -49,6 +49,7 @@ _PII_KEYS: tuple[tuple[str, str], ...] = (
 _LOCATION_KEYS: tuple[tuple[str, str], ...] = (
     ("location_log_archive", "total_candidates"),
     ("record_retention", "expired_location_archive"),
+    ("record_retention", "expired_location_outbox"),
 )
 
 GrowthScope = Literal["all", "pii", "location"]
@@ -71,6 +72,7 @@ RETENTION_CATEGORIES: tuple[str, ...] = (
     "dsr_requests",
     "location_archive",
     "location_purge",
+    "location_outbox",
     "trash_purge",
 )
 
@@ -96,6 +98,7 @@ RETENTION_LOGIC_SOURCES: tuple[tuple[str, tuple[str, ...] | None], ...] = (
             "_execute_pii_retention",
             "_delete_avatar_objects",
             "finalize_avatar_purge",
+            "finalize_location_outbox_purge",
             "_execute_location_archive",
             "_assert_location_precheck",
             "_EXECUTE_PII_SQL",

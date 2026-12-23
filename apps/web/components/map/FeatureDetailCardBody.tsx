@@ -24,6 +24,7 @@ import {
   Trees,
 } from 'lucide-react';
 import type { ReactNode } from 'react';
+import { OperationUnconfirmedNotice } from '@/components/map/OperationUnconfirmedBadge';
 import { PlaceHours } from '@/components/map/PlaceHours';
 import { SourceIntroduction } from '@/components/map/SourceIntroduction';
 import { TemporarilyClosedBadge } from '@/components/map/TemporarilyClosedBadge';
@@ -35,6 +36,7 @@ import { VisitGuide } from '@/components/map/VisitGuide';
 import { WikipediaIntroduction } from '@/components/map/WikipediaIntroduction';
 import {
   cardIntroduction,
+  cardOperationUnconfirmed,
   cardTemporarilyClosed,
   cardVisitGuide,
   closureAsOfLabel,
@@ -85,9 +87,10 @@ function CategoryLine({
   headerCategory?: string | null;
 }) {
   const closed = cardTemporarilyClosed(card);
+  const unconfirmed = cardOperationUnconfirmed(card);
   const category = featureCategory(card);
   const label = headerCategory === category ? null : category;
-  if (!label && !closed) return null;
+  if (!label && !closed && !unconfirmed) return null;
   return (
     <div className="flex flex-wrap items-center gap-2">
       {label && (
@@ -97,6 +100,12 @@ function CategoryLine({
       )}
       {closed && (
         <TemporarilyClosedBadge testId={`${testId}-closed`} asOf={closureAsOfLabel(card)} />
+      )}
+      {unconfirmed && (
+        <OperationUnconfirmedNotice
+          testId={`${testId}-unconfirmed`}
+          phone={card.kind === 'place' ? card.phone : null}
+        />
       )}
     </div>
   );

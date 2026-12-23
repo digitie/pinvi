@@ -15,6 +15,7 @@ from typing import Annotated, Any, Literal, cast
 from fastapi import APIRouter, Header, HTTPException, Request, status
 from sqlalchemy import select
 
+from app.api.login_attempts import authenticate_login
 from app.core.config import settings
 from app.core.deps import CurrentUserId, DbSession
 from app.core.logging import get_logger
@@ -47,7 +48,6 @@ from app.services.user_registration import (
     EmailNotVerifiedError,
     InvalidCredentialsError,
     VerificationTokenInvalidError,
-    authenticate,
     verify_email,
 )
 
@@ -171,7 +171,7 @@ async def mobile_login(
 ) -> Envelope[MobileAuthResponse]:
     """모바일 로그인 — access/refresh 토큰을 본문으로 반환(SecureStore 보관용)."""
     try:
-        user = await authenticate(db, email=str(body.email), password=body.password)
+        user = await authenticate_login(db, email=body.email, password=body.password)
     except EmailNotVerifiedError as exc:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,

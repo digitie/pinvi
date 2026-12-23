@@ -105,6 +105,13 @@ describe('여행 내보내기와 RFC5545 경계', () => {
     expect(raw).not.toContain('secret');
     expect(raw).not.toContain(source.trip.owner_user_id);
   });
+  it('유가 자료에 오래 없는 주유소는 캘린더 설명에 짧은 표시를 넣는다', () => {
+    const source = exportSource();
+    const text = () => unfold(buildTripCalendar(buildTripExport(source), generated).content);
+    expect(text()).not.toContain('운영 여부 확인 필요');
+    source.days[0]!.pois[0]!.operation_unconfirmed = true;
+    expect(text()).toContain('운영 여부 확인 필요\\n장소 메모');
+  });
   it('파일명에 경로·제어 문자·공유 token을 섞을 전달 경로가 없다', () => {
     expect(exportFilename('../부산/여행\n', 'ics')).not.toMatch(/[\/\n\r]/);
     expect(exportFilename('', 'ics')).toBe('여행-일정.ics');

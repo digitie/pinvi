@@ -247,6 +247,8 @@ class TripViewPoi(BaseModel):
         "missing",
         "unverified",
     ]
+    # 90일 넘게 유가 자료에 나오지 않은 주유소. 확인하지 못한 장소도 false다(다음 조회에 바뀔 수 있다).
+    operation_unconfirmed: bool = False
     user_note: str | None
     planned_arrival_at: datetime | None
     planned_departure_at: datetime | None

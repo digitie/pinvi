@@ -242,6 +242,8 @@ export const TripViewPoiSchema = z.object({
     'missing',
     'unverified',
   ]),
+  // 90일 넘게 유가 자료에 나오지 않은 주유소("운영 여부 확인 필요").
+  operation_unconfirmed: z.boolean().optional(),
   user_note: z.string().nullable(),
   planned_arrival_at: Iso8601Schema.nullable(),
   planned_departure_at: Iso8601Schema.nullable(),

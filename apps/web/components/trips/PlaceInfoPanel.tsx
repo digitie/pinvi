@@ -4,6 +4,7 @@ import { DetailPanel, DetailPanelBody, DetailPanelHeader } from '@/components/ma
 import { FeatureDetailContent } from '@/components/map/FeatureDetailModalController';
 import { HoursHeadline, PlaceHours } from '@/components/map/PlaceHours';
 import { ExternalLink, PhoneLink } from '@/components/map/DetailLinks';
+import { OperationUnconfirmedNotice } from '@/components/map/OperationUnconfirmedBadge';
 import { PlaceActions } from '@/components/map/PlaceDetailParts';
 import { PlaceSources } from '@/components/map/PlaceSources';
 import { RecommendationEvidence } from '@/components/map/RecommendationEvidence';
@@ -32,6 +33,7 @@ import { useOpenedPoiWeather } from '@/lib/usePoiWeatherDetail';
 import {
   activeAlerts,
   cardIntroduction,
+  cardOperationUnconfirmed,
   cardTemporarilyClosed,
   cardVisitGuide,
   cardWikipedia,
@@ -317,10 +319,12 @@ function PanelHeader({
   weather,
   alerts,
   notice,
+  phone,
   steps,
 }: {
   name: string;
   subtitle: string;
+  phone: string | null | undefined;
   card: FeatureDetailCard | null;
   weather: ReturnType<typeof usePoiWeather>;
   alerts: WeatherAlert[];
@@ -349,6 +353,9 @@ function PanelHeader({
         {/* 원천(고캠핑)이 밝힌 휴장(ADR-085). */}
         {cardTemporarilyClosed(card) && (
           <TemporarilyClosedBadge testId="place-info-closed" asOf={closureAsOfLabel(card)} />
+        )}
+        {cardOperationUnconfirmed(card) && (
+          <OperationUnconfirmedNotice testId="place-info-unconfirmed" phone={phone} />
         )}
         {notice && (
           <p className="text-error-text" data-testid="place-info-resolution">
@@ -587,6 +594,7 @@ function PlaceInfoContent({
         weather={weather}
         alerts={alerts}
         notice={featureResolutionNotice(poi.feature_resolution_state)}
+        phone={details?.phone ?? (card?.kind === 'place' ? card.phone : null)}
         steps={steps}
       />
       <DetailPanelBody steps={steps} className="space-y-3" testId="place-info-scroll">

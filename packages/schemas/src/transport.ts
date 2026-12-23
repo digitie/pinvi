@@ -319,6 +319,8 @@ export const TransportDetailResponseSchema = z.object({
    * 가격 비교 요청을 보내지 않는다.
    */
   fuel_insights_available: z.boolean().optional(),
+  /** 주유소만 — 90일 넘게 유가 자료에 나오지 않았다("운영 여부 확인 필요"). */
+  operation_unconfirmed: z.boolean().optional(),
 });
 export type TransportDetailResponse = z.infer<typeof TransportDetailResponseSchema>;
 

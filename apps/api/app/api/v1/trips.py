@@ -50,6 +50,7 @@ from app.schemas.trip import (
     TripUpdate,
     TripView,
 )
+from app.services.fuel_unobserved import UnobservedFuelStationsDep
 from app.services.poi import PoiNotFoundError, get_poi
 from app.services.realtime_broker import realtime_broker
 from app.services.rustfs_storage import make_download_url
@@ -435,6 +436,7 @@ async def get_trip_endpoint(
     db: DbSession,
     kor_travel_map_client: OptionalKorTravelMapHttpClientDep,
     weather_detail_client: OptionalKorTravelWeatherDetailClientDep,
+    unobserved_fuel: UnobservedFuelStationsDep,
 ) -> Envelope[TripView]:
     try:
         trip, role = await get_trip_access(db, trip_id=trip_id, user_id=uuid.UUID(current_user_id))
@@ -447,6 +449,7 @@ async def get_trip_endpoint(
             kor_travel_map_client=kor_travel_map_client,
             weather_detail_client=weather_detail_client,
             include_management=can_manage_trip(role),
+            unobserved_fuel=unobserved_fuel,
         )
     )
     # ADR-086 — 웹이 실패하는 요청 없이 상세 기능 유무를 안다(꺼진 배포는 상세 요청 0건).
@@ -809,6 +812,7 @@ async def get_shared_trip_endpoint(
     db: DbSession,
     kor_travel_map_client: OptionalKorTravelMapHttpClientDep,
     weather_detail_client: OptionalKorTravelWeatherDetailClientDep,
+    unobserved_fuel: UnobservedFuelStationsDep,
 ) -> Envelope[TripSharedView]:
     try:
         trip, share = await get_trip_for_share_token(db, trip_id=trip_id, token=token)
@@ -825,6 +829,7 @@ async def get_shared_trip_endpoint(
             # 공유 화면도 기본 카드의 지난 일자 요약은 서버가 weather에서 읽는다(상세 라우트는 여전히 멤버 전용).
             weather_detail_client=weather_detail_client,
             include_management=False,
+            unobserved_fuel=unobserved_fuel,
         )
     )
     return Envelope.of(

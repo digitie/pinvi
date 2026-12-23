@@ -144,8 +144,8 @@ KST 04:45 뒤 하루 한 번 돈다. kill-switch `pinvi_retention_execute_enable
 - 방법:
   - 전자 파일: `UPDATE ... SET email = NULL` (PII) + `DELETE FROM` (id row)
   - RustFS object: `DELETE` (강제 삭제)
-  - 백업: Manager `run-standalone-backup.sh pinvi 7`(하루 1회, 최근 7개) 순환 — 결정 상한 30일. off-box rsync는 `--delete`가
-    없어 원격 사본이 누적된다(Manager 후속)
+  - 백업: Manager `run-standalone-backup.sh pinvi 7`(하루 1회, 최근 7개) 순환 — 결정 상한 30일. 서버 밖 사본을 두게 되면
+    30일 정리를 함께 정하고 처리방침에 적는다
 
 ### 4.6 정보주체 권리
 
@@ -269,7 +269,7 @@ ADR 필요 — Sprint 6 또는 v2.
 3. ~~`email_queue` 파기 없음~~ → 30일, 토큰 링크는 발송 직후 제거(재발송 409)
 4. ~~`location_access_log_archive` 파기 없음~~ → 6개월 뒤 파기 + 체인 앵커. **남은 것**: 현행 위치정보법 제16조 제2항
    (2025-10-01 시행본)에 보존 기간 문구가 없다 — 6개월 근거는 변호사 검토
-5. 백업: Manager가 소유(하루 1회 7개 순환 — 30일 이내). **남은 것**: n150 crontab 실측 확인, off-box 사본 30일 정리(Manager)
+5. 백업: Manager가 소유(하루 1회 7개 순환 — 30일 이내). 예약은 2026-12-23에 확인했다. 서버 밖 사본을 두게 되면 30일 정리를 함께 정한다
 6. ~~로그의 이메일·IP 원문~~ → 이메일 `a***@domain`, 접근 기록 IP `/24`·`/48`. 컨테이너 로그는 Manager `x-logging`
    (json-file 50 MB x 5, 2026-11-03부터 — 종전 "회전 없음" 기록은 낡은 정보)으로 크기 순환. **남은 것**: 90일 시간 기준 보장
 7. ~~동의·철회 이력, DSR 기록 보관 기간 미정~~ → 각 3년

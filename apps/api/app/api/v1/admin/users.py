@@ -7,11 +7,11 @@ from datetime import UTC, datetime
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request, status
-from kortravelcommon.hash_chain import sha256_hex
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.request_url import public_api_base_url
 from app.core.deps import DbSession
+from app.core.ip_hash import client_ip_hash
 from app.core.rbac import require_role
 from app.core.request_ids import audit_request_id
 from app.models.audit import AdminAuditLog
@@ -191,7 +191,7 @@ def _to_session_record(row) -> AdminUserSessionRecord:  # type: ignore[no-untype
         expires_at=row.expires_at,
         revoked_at=row.revoked_at,
         user_agent=row.user_agent,
-        ip_hash=sha256_hex(str(row.ip_address)) if row.ip_address else None,
+        ip_hash=client_ip_hash(str(row.ip_address)) if row.ip_address else None,
         is_active=row.revoked_at is None and row.expires_at > datetime.now(UTC),
         remember_me=row.remember_me,
         absolute_expires_at=row.absolute_expires_at,

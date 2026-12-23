@@ -228,6 +228,8 @@ GET /admin/users?q=email:gmail.com+-status:disabled&sort=-created_at&page=1
 | 카테고리                                      | 한도      | 키                                            |
 | --------------------------------------------- | --------- | --------------------------------------------- |
 | 로그인 / 가입 / 재설정 / verify               | 분당 5회  | IP + 이메일(JSON body에 이메일이 있으면 포함) |
+| 비밀번호 로그인 시도                          | 분당 30회 | IP                                            |
+| 비밀번호 로그인 실패                          | 10분 60회 | 이메일(또는 로그인 ID)                        |
 | OAuth start / callback                        | 분당 10회 | IP                                            |
 | `/storage/upload-urls`                        | 분당 30회 | user_id                                       |
 | `/public/*`                                   | 분당 60회 | IP                                            |
@@ -236,6 +238,15 @@ GET /admin/users?q=email:gmail.com+-status:disabled&sort=-created_at&page=1
 | `/trips/{id}/exports/*`                       | 분당 20회 | user_id                                       |
 | 그 외 인증 사용자 경로                        | 분당 60회 | user_id 또는 token                            |
 | 공유 토큰 접근 (`/trips/{id}/shared/{token}`) | 분당 60회 | token                                         |
+
+로그인·이메일 확인은 웹(`/auth/*`)과 앱(`/mobile/auth/*`)이 같은 한도를 함께 쓴다. 로그인 실패 한도는 틀린
+비밀번호만 세고(`app/api/login_attempts.py`), 없는 계정도 똑같이 센다. 계정은 잠그지 않는다 — 창이 끝나면 다시
+로그인할 수 있고 이미 로그인한 세션은 그대로다. 로그인 한도 값은 `PINVI_RATE_LIMIT_LOGIN_IP_PER_MINUTE`·
+`PINVI_RATE_LIMIT_LOGIN_EMAIL_FAILURES`다.
+
+접속 주소가 공인 주소가 아니면(사설·loopback) 앞단의 주소일 수 있으므로 IP별 로그인 한도를 쓰지 않고, 이메일 확인은 일반
+한도로 센다. 주소와 이메일을 함께 세는 한도와 이메일별 실패 한도는 그대로 쓴다. 운영에서 uvicorn의 `FORWARDED_ALLOW_IPS`에
+앞단 주소가 없으면 시작할 때 `pinvi.rate_limit.config_warning`을 남긴다.
 
 초과 시 `429 RATE_LIMITED` + `Retry-After` 헤더. Admin `/admin/abuse`에서 생성한 active
 `blocked` override는 `429 RATE_LIMIT_BLOCKED`, active `allowed` override는 TTL 동안 counter hit
@@ -366,8 +377,8 @@ exact 검사는 별도 보안 경계이므로 그대로 유지한다.
 회로와 같은 표면 단위로 자리를 나눈다(#621): features(검색·상세·batch·공개 상세)
 `PINVI_KOR_TRAVEL_MAP_FEATURES_MAX_CONCURRENCY` 기본10, viewport `..._VIEWPORT_...` 기본4,
 transport `..._TRANSPORT_...` 기본16, Map weather `..._WEATHER_...` 기본16, 축제 월별 4(상수),
-lists(공개 해수욕장 목록, 해수욕장·축제 지도 표시, 분류 개수 집계 — 상수). PostgreSQL을 읽는 features·viewport·축제·lists의 합 20은 예전 공용 16과
-비슷하다. transport·weather는 Map에서
+lists(공개 해수욕장 목록, 해수욕장·축제 지도 표시, 분류 개수 집계 — 상수), 주유소 확인 3(상수). PostgreSQL을 읽는 features·viewport·축제·lists의 합 20은 예전 공용 16과
+비슷하다. 주유소 확인(`fuel_refs`)은 검색·상세와 자리와 회로를 나누며 단건 상세만 읽는다. transport·weather는 Map에서
 Valkey 읽기라 자리를 오래 쥐지 않고, 한 요청의 내부 팬아웃(교통 최대 6×2=12, 날씨 4+4=8)보다 커야 대기열 없는
 상한에 바로 거부되지 않는다(T-READ-PIN-01, 예전 기본 2). 16은 worker당 무거운 교통 요청 하나 분량이라
 같은 worker에서 둘이 겹치면 여전히 거부될 수 있다 — 근본 수정은 `near-batch`(T-READ-PIN-01 ③)다.

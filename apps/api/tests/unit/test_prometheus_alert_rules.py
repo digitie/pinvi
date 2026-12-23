@@ -40,23 +40,3 @@ def test_roles_issue_alert_selects_exported_counter_on_pinvi_api_job() -> None:
     }
     assert set(_METRIC_RE.findall(expr)) <= exported
     assert "pinvi_web_admin_roles_issues_total" in expr
-
-
-def test_rules_workflow_and_aggregate_gate_agree() -> None:
-    """`prometheus-rules.yml` 트리거와 aggregate 게이트 블록이 같은 경로 집합이어야 한다.
-
-    게이트가 더 넓으면 오지 않을 체크를 40분 기다리고, 더 좁으면 promtool이 빨개도 머지된다.
-    """
-
-    workflows = _ROOT / ".github/workflows"
-    document = yaml.safe_load((workflows / "prometheus-rules.yml").read_text(encoding="utf-8"))
-    on = document[True] if True in document else document["on"]
-    pull = {p[:-2] if p.endswith("/**") else p for p in on["pull_request"]["paths"]}
-    push = {p[:-2] if p.endswith("/**") else p for p in on["push"]["paths"]}
-    assert pull == push
-
-    source = (workflows / "aggregate-ci.yml").read_text(encoding="utf-8")
-    end = source.index('requiredChecks.push("prometheus-rules")')
-    start = source.rindex("if (hasAny([", 0, end)
-    gate = set(re.findall(r'(?:equals|startsWith)\("([^"]+)"\)', source[start:end]))
-    assert gate == pull

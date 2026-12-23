@@ -171,7 +171,7 @@ journal의 복제가 됐고, 충돌의 상당수가 여기서 났다. 조각을 
 
 ### 11.5 이행과 게이트
 
-- CI `doc-fragments`(`.github/workflows/doc-fragments.yml`, path filter 없음 — `Aggregate CI gate`가 늘 기다린다)의
+- CI `doc-fragments`(`.github/workflows/doc-fragments.yml`, `aggregate-ci.yml`이 모든 PR에서 부른다)의
   common `tools/fragments.py policy --base <PR base>`(설정 `docs/fragments.toml`)가 PR diff(`merge-base..HEAD`)에서
   거절하는 것:
   `docs/journal.md`에 **항목 제목 줄(`## `)을 더한 것**, `CHANGELOG.md`의 **최상위 불릿(`- `) 순증가**,

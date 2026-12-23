@@ -34,6 +34,7 @@ from app.services.record_retention import (
     execute_location_archive_purge,
     execute_record_retention,
     execute_withdrawn_content,
+    purge_processed_location_outbox,
 )
 from app.services.retention_guard import app_fingerprint, retention_params, scope_growth
 
@@ -619,6 +620,39 @@ async def finalize_avatar_purge(
     return _run_from_row(row)
 
 
+async def finalize_location_outbox_purge(
+    db: AsyncSession, *, run: AdminRetentionRun
+) -> AdminRetentionRun:
+    """위치 기록 파기가 커밋된 뒤, 같은 기한의 처리 끝난 대기열 사본을 나눠 지우고 결과를 영수증에 더한다.
+
+    기준 시각은 그 실행의 `started_at`이다 — 원본과 사본의 기한이 어긋나지 않는다. 지운 수는 묶음마다 삭제와 한
+    트랜잭션으로 적어, 도중에 종료돼도 실제로 지운 수와 같다. 실패해도 원본 파기는 그대로이고 오류 종류를 남긴다. 남은 행은
+    다음 실행이 지운다.
+    """
+    if run.scope == "pii" or run.started_at is None:
+        return run
+    base = {**_dict(run.result.get("location")), "outbox_rows_deleted": 0}
+
+    def _updates(**location: Any) -> dict[str, Any]:
+        merged = {**run.result, "location": {**base, **location}}
+        return {"location": merged["location"], "destroyed_total": destroyed_total(merged)}
+
+    recorded: dict[str, Any] = {}
+    try:
+        total = 0
+        async for deleted in purge_processed_location_outbox(db, now=run.started_at):
+            total += deleted
+            result = _json({**run.result, **_updates(outbox_rows_deleted=total)})
+            await db.execute(_PATCH_RUN_RESULT_SQL, {"run_id": run.run_id, "result": result})
+            await db.commit()
+            recorded["outbox_rows_deleted"] = total
+    except Exception as exc:
+        await db.rollback()
+        recorded["outbox_error"] = type(exc).__name__
+        logger.error("retention run %s: 대기열 사본 정리 실패 (%s)", run.run_id, type(exc).__name__)
+    return await patch_retention_run_result(db, run=run, updates=_updates(**recorded))
+
+
 class RetentionApprovalError(RetentionExecutionError):
     code = "RETENTION_APPROVAL_INVALID"
 
@@ -976,6 +1010,7 @@ _DESTROYED_KEYS = frozenset(
         "archived_rows",
         "deleted_active_rows",
         "archive_rows_purged",
+        "outbox_rows_deleted",
         "trips_deleted",
         "objects_deleted",
     }

@@ -14,8 +14,10 @@ to process-local memory to keep unit tests and local shells lightweight.
 from __future__ import annotations
 
 import asyncio
+import ipaddress
 import json
 import logging
+import os
 import re
 import uuid
 from contextlib import suppress
@@ -25,6 +27,7 @@ from math import ceil
 from typing import Final, Literal, Protocol, cast
 
 from kortravelcommon.web import rate_limit as _common
+from pydantic import validate_email
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 from starlette.requests import Request
@@ -71,13 +74,17 @@ def configured_user_bucket_limits() -> dict[tuple[str, str], int]:
     }
 
 
+LOGIN_PATHS: Final[set[str]] = {"/auth/login", "/mobile/auth/login"}
+VERIFY_EMAIL_PATHS: Final[set[str]] = {"/auth/verify-email", "/mobile/auth/verify-email"}
 AUTH_LOW_PATHS: Final[set[str]] = {
-    "/auth/login",
+    *LOGIN_PATHS,
+    *VERIFY_EMAIL_PATHS,
     "/auth/register",
-    "/auth/verify-email",
     "/auth/password/reset-request",
     "/auth/password/reset",
 }
+#: 틀린 비밀번호를 이메일별로 세는 bucket 이름. 경로 정책이 아니라 `api/login_attempts.py`가 쓴다.
+LOGIN_FAILURE_LIMIT_NAME: Final = "login_failure"
 OAUTH_LIMIT_PATH_RE: Final[re.Pattern[str]] = re.compile(
     r"^/auth/oauth/(providers|[^/]+/(start|callback))$"
 )
@@ -119,7 +126,15 @@ class RateLimitBackend(Protocol):
         """Increment a bucket and return the new count."""
 
 
-MemoryRateLimitBackend = _common.MemoryRateLimitBackend
+class MemoryRateLimitBackend(_common.MemoryRateLimitBackend):
+    """common 메모리 저장소에 되돌리기만 더한다."""
+
+    async def release(self, *, bucket_hash: str, window_start: datetime) -> None:
+        async with self._lock:
+            entry = self._counts.get((bucket_hash, window_start))
+            if entry is not None:
+                count, expires_at = entry
+                self._counts[bucket_hash, window_start] = (max(0, count - 1), expires_at)
 
 
 class PostgresRateLimitBackend:
@@ -218,6 +233,22 @@ class PostgresRateLimitBackend:
             expires_at=expires_at,
         )
 
+    _RELEASE_SQL: Final = text(
+        """
+        UPDATE app.rate_limit_buckets
+        SET count = GREATEST(count - 1, 0), updated_at = now()
+        FROM (SELECT set_config('synchronous_commit', 'off', true)) AS one_row(value)
+        WHERE bucket_hash = :bucket_hash AND window_start = :window_start
+        """
+    )
+
+    async def release(self, *, bucket_hash: str, window_start: datetime) -> None:
+        async with db_session.async_session_factory() as session:
+            await session.execute(
+                self._RELEASE_SQL, {"bucket_hash": bucket_hash, "window_start": window_start}
+            )
+            await session.commit()
+
 
 def _common_postgres_backend() -> _common.PostgresRateLimitBackend:
     # 엔진은 매번 `app.db.session.engine`에서 읽는다(시험이 엔진을 바꿔 끼운다).
@@ -226,6 +257,36 @@ def _common_postgres_backend() -> _common.PostgresRateLimitBackend:
 
 _MEMORY_BACKEND = MemoryRateLimitBackend()
 _POSTGRES_BACKEND = PostgresRateLimitBackend()
+
+
+@dataclass(frozen=True)
+class ReservedHit:
+    """먼저 세어 둔 한 번. `release_hit`로 되돌린다."""
+
+    count: int
+    retry_after: int
+    bucket_hash: str
+    window_start: datetime
+
+
+async def reserve_hit(
+    *, limit_name: str, raw_key: str, window_seconds: int, now: datetime
+) -> ReservedHit:
+    window = _common.fixed_window(now, window_seconds)
+    bucket_hash = _bucket_hash(limit_name, raw_key)
+    count = await _settings_backend().hit(
+        bucket_hash=bucket_hash,
+        limit_name=limit_name,
+        window_start=window.start,
+        expires_at=window.expires_at,
+    )
+    return ReservedHit(count, window.retry_after(now), bucket_hash, window.start)
+
+
+async def release_hit(reserved: ReservedHit) -> None:
+    await _settings_backend().release(
+        bucket_hash=reserved.bucket_hash, window_start=reserved.window_start
+    )
 
 
 class RateLimitMiddleware:
@@ -245,15 +306,34 @@ class RateLimitMiddleware:
             await self.app(scope, receive, send)
             return
 
-        policy = _policy_for_request(path)
+        policies = _policies_for_request(path, visitor_known=_visitor_address_known(request))
         body_messages: list[Message] | None = None
         email: str | None = None
-        if policy.identity_kind == "ip_email" and _can_peek_body(request):
+        if policies[-1].identity_kind == "ip_email" and _can_peek_body(request):
             body_messages = await _collect_body(receive)
             receive = _replay_receive(body_messages)
             email = _email_from_body(request, _body_bytes(body_messages))
 
         now = datetime.now(UTC)
+        for policy in policies:
+            response = await self._rejection(
+                request, path=path, policy=policy, email=email, now=now
+            )
+            if response is not None:
+                await response(scope, receive, send)
+                return
+        await self.app(scope, receive, send)
+
+    async def _rejection(
+        self,
+        request: Request,
+        *,
+        path: str,
+        policy: RateLimitPolicy,
+        email: str | None,
+        now: datetime,
+    ) -> JSONResponse | None:
+        """이 정책으로 한 번 세고, 거절해야 하면 그 응답을 돌려준다."""
         window_seconds = max(1, settings.pinvi_rate_limit_window_seconds)
         window = _common.fixed_window(now, window_seconds)
         window_start, expires_at = window.start, window.expires_at
@@ -295,22 +375,20 @@ class RateLimitMiddleware:
             )
 
         if store_unavailable and not settings.pinvi_rate_limit_fail_open:
-            response = JSONResponse(
+            return JSONResponse(
                 status_code=503,
                 content=build_error(
                     "SERVICE_UNAVAILABLE",
                     "요청 한도 확인 저장소를 사용할 수 없습니다.",
                 ),
             )
-            await response(scope, receive, send)
-            return
 
         if override_decision is not None and override_decision.action == "blocked":
             retry_after = max(
                 1,
                 min(3600, ceil((override_decision.expires_at - now).total_seconds())),
             )
-            response = JSONResponse(
+            return JSONResponse(
                 status_code=429,
                 content=build_error(
                     "RATE_LIMIT_BLOCKED",
@@ -323,12 +401,10 @@ class RateLimitMiddleware:
                 ),
                 headers={"Retry-After": str(retry_after)},
             )
-            await response(scope, receive, send)
-            return
 
         if count > effective_limit:
             retry_after = window.retry_after(now)
-            response = JSONResponse(
+            return JSONResponse(
                 status_code=429,
                 content=build_error(
                     "RATE_LIMITED",
@@ -337,10 +413,7 @@ class RateLimitMiddleware:
                 ),
                 headers={"Retry-After": str(retry_after)},
             )
-            await response(scope, receive, send)
-            return
-
-        await self.app(scope, receive, send)
+        return None
 
     def _uses_postgres_store(self) -> bool:
         return self._backend is None and _effective_backend_name() == "postgres"
@@ -348,10 +421,11 @@ class RateLimitMiddleware:
     def _backend_for_settings(self) -> RateLimitBackend:
         if self._backend is not None:
             return self._backend
-        backend = _effective_backend_name()
-        if backend == "postgres":
-            return _POSTGRES_BACKEND
-        return _MEMORY_BACKEND
+        return _settings_backend()
+
+
+def _settings_backend() -> PostgresRateLimitBackend | MemoryRateLimitBackend:
+    return _POSTGRES_BACKEND if _effective_backend_name() == "postgres" else _MEMORY_BACKEND
 
 
 def _effective_backend_name() -> BackendName:
@@ -379,6 +453,12 @@ def rate_limit_policy_for_name(name: str) -> RateLimitPolicy:
             "auth_low",
             settings.pinvi_rate_limit_auth_per_minute,
             "ip_email",
+        )
+    if name == "login_ip":
+        return RateLimitPolicy(
+            "login_ip",
+            settings.pinvi_rate_limit_login_ip_per_minute,
+            "ip",
         )
     if name == "oauth":
         return RateLimitPolicy(
@@ -425,6 +505,7 @@ def rate_limit_policies() -> list[RateLimitPolicy]:
         for name in [
             "public",
             "auth_low",
+            "login_ip",
             "oauth",
             "storage_upload_urls",
             "feature_search",
@@ -455,6 +536,56 @@ def _policy_for_request(path: str) -> RateLimitPolicy:
     if SHARED_TRIP_PATH_RE.match(normalized_path):
         return rate_limit_policy_for_name("shared_trip")
     return rate_limit_policy_for_name("authenticated_default")
+
+
+def _policies_for_request(path: str, *, visitor_known: bool) -> tuple[RateLimitPolicy, ...]:
+    """이 요청을 세는 정책 전부. 경로의 기본 정책이 마지막이다.
+
+    접속 주소가 방문자의 것인지 모르면 주소만으로 세는 낮은 한도를 쓰지 않는다. 이메일 확인은 본문에 이메일이 없어 일반
+    한도로 센다.
+    """
+    normalized = _normalize_path(path)
+    if not visitor_known and normalized in VERIFY_EMAIL_PATHS:
+        return (rate_limit_policy_for_name("authenticated_default"),)
+    policy = _policy_for_request(path)
+    if visitor_known and normalized in LOGIN_PATHS:
+        return rate_limit_policy_for_name("login_ip"), policy
+    return (policy,)
+
+
+def _visitor_address_known(request: Request) -> bool:
+    """접속 주소가 공인 주소인가. 사설·loopback이면 앞단의 주소일 수 있어 방문자의 것으로 보지 않는다."""
+    try:
+        address = ipaddress.ip_address(_client_ip(request))
+    except ValueError:
+        return False
+    return (getattr(address, "ipv4_mapped", None) or address).is_global
+
+
+def _front_address_configured() -> bool:
+    """uvicorn이 믿을 앞단 주소(`FORWARDED_ALLOW_IPS`)를 받았는가. 기본값인 loopback만 있으면 받지 않은 것이다."""
+    for raw in os.environ.get("FORWARDED_ALLOW_IPS", "").split(","):
+        value = raw.strip()
+        if value == "*":
+            return True
+        with suppress(ValueError):
+            if not ipaddress.ip_network(value, strict=False).is_loopback:
+                return True
+    return False
+
+
+def rate_limit_config_warnings() -> list[str]:
+    """시작할 때 남길 경고."""
+    if (
+        not settings.pinvi_rate_limit_enabled
+        or settings.pinvi_environment not in {"production", "staging"}
+        or settings.pinvi_rate_limit_client_ip_header.strip()
+        or _front_address_configured()
+    ):
+        return []
+    return [
+        "FORWARDED_ALLOW_IPS에 앞단 주소가 없습니다. 접속 주소가 공인 주소가 아니면 로그인의 IP별 한도를 쓰지 않습니다."
+    ]
 
 
 def _normalize_path(path: str) -> str:
@@ -677,4 +808,7 @@ def _email_from_body(request: Request, body: bytes) -> str | None:
     if not isinstance(email, str):
         return None
     normalized = email.strip().lower()
+    with suppress(ValueError):
+        # 로그인·재설정 schema와 같은 정규화. `이름 <주소>` 꼴도 같은 주소로 센다.
+        normalized = validate_email(normalized)[1].lower()
     return normalized or None

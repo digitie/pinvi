@@ -169,6 +169,7 @@ function useAdminRetentionPageModel() {
   const pii = summary?.pii_retention ?? null;
   const audit = summary?.audit_retention ?? null;
   const location = summary?.location_log_archive ?? null;
+  const record = summary?.record_retention ?? null;
   const runs = runsQuery.data?.items ?? summary?.latest_runs ?? [];
   const { manualDryRunId, expectedConfirmPhrase, confirmPrefix } = manualExecuteGate(
     runs,
@@ -343,6 +344,7 @@ function useAdminRetentionPageModel() {
     location,
     notice,
     pii,
+    record,
     refresh,
     runs,
     runsQuery,
@@ -382,7 +384,9 @@ function scheduledDryRunSummary(run: AdminRetentionRun): string {
     'withdrawn_trips_to_transfer',
   )} · 휴지통 ${count('withdrawn_trips_to_trash')} · 보류 ${count(
     'withdrawn_trips_held',
-  )} · 남는 공유 콘텐츠 ${formatMetric(kept)}`;
+  )} · 남는 공유 콘텐츠 ${formatMetric(kept)} · 처리 끝난 위치 대기열 ${count(
+    'expired_location_outbox',
+  )}`;
 }
 
 function RetentionReasonAction({
@@ -555,7 +559,7 @@ function AdminRetentionPageView0({ viewModel }: { viewModel: AdminRetentionPageV
 }
 
 function AdminRetentionPageSection0_0({ viewModel }: { viewModel: AdminRetentionPageView0Model }) {
-  const { audit, location, pii } = viewModel;
+  const { audit, location, pii, record } = viewModel;
   return (
     <SettingsSection title="대상 요약">
       <div className="grid gap-4 xl:grid-cols-3">
@@ -623,6 +627,15 @@ function AdminRetentionPageSection0_0({ viewModel }: { viewModel: AdminRetention
           </div>
           <div className="mt-3 grid gap-2 text-xs text-muted sm:grid-cols-2">
             <div>cutoff {formatDateTime(location?.archive_cutoff)}</div>
+            <div data-testid="admin-retention-outbox-processed">
+              처리 끝난 대기열(파기 대상) {formatMetric(record?.expired_location_outbox)}
+            </div>
+            <div data-testid="admin-retention-outbox-pending">
+              처리 못 한 대기열(남김) {formatMetric(location?.pending_outbox_total)}
+              {location?.oldest_pending_outbox_at
+                ? ` · 가장 오래된 것 ${formatDateTime(location.oldest_pending_outbox_at)}`
+                : ''}
+            </div>
             <div>blocked {location?.archive_blocked_by_pending_outbox ? 'yes' : 'no'}</div>
             <div>tail {location?.archive_tail_log_id ?? '-'}</div>
             <div>

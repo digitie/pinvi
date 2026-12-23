@@ -3,6 +3,7 @@ import './fuel-detail.css';
 import { InfoPopoverButton } from '@/components/trips/TripInfoPopovers';
 
 import { stationShareLink } from '@/lib/fuelStationUrl';
+import { OperationUnconfirmedNotice } from '@/components/map/OperationUnconfirmedBadge';
 import { PhoneLink } from '@/components/map/DetailLinks';
 import { FuelStationActions, FuelContact } from '@/components/map/FuelStationActions';
 import { MapDetailPanel } from '@/components/map/DetailPanel';
@@ -806,6 +807,24 @@ function TransportSource({ loaded }: { loaded: Loaded }) {
     </div>
   );
 }
+function Contact({
+  address,
+  phone,
+}: Pick<TransportDetailDialogView1Model, 'address' | 'phone'>) {
+  if (!address && !phone) return null;
+  return (
+    <dl>
+      {address && <Row label="주소">{address}</Row>}
+      {phone && (
+        <Row label="전화">
+          <PhoneLink phone={phone} className="underline">
+            {phone}
+          </PhoneLink>
+        </Row>
+      )}
+    </dl>
+  );
+}
 function TransportDetailDialogView1({ viewModel }: { viewModel: TransportDetailDialogView1Model }) {
   const { address, error, item, loaded, onClose, phone, target } = viewModel;
   const source = loaded && <TransportSource loaded={loaded} />;
@@ -824,6 +843,9 @@ function TransportDetailDialogView1({ viewModel }: { viewModel: TransportDetailD
     >
       {item && (
         <div className="space-y-3" data-layer={item.layer}>
+          {loaded?.data.operation_unconfirmed && (
+            <OperationUnconfirmedNotice testId="transport-detail-unconfirmed" phone={phone} />
+          )}
           <ItemBody
             item={item}
             nowMs={loaded?.receivedAt ?? 0}
@@ -831,18 +853,7 @@ function TransportDetailDialogView1({ viewModel }: { viewModel: TransportDetailD
           />
           {station && <div className="text-xs text-muted">{source}</div>}
           <RestAreaFoodSection food={loaded?.data.food} paired={station} />
-          {!station && (address || phone) && (
-            <dl>
-              {address && <Row label="주소">{address}</Row>}
-              {phone && (
-                <Row label="전화">
-                  <PhoneLink phone={phone} className="underline">
-                    {phone}
-                  </PhoneLink>
-                </Row>
-              )}
-            </dl>
-          )}
+          {!station && <Contact address={address} phone={phone} />}
         </div>
       )}
     </MapDetailPanel>

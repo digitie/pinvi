@@ -49,8 +49,7 @@ ENV NEXT_PUBLIC_GRAFANA_URL=${NEXT_PUBLIC_GRAFANA_URL}
 ENV NEXT_PUBLIC_GRAFANA_DASHBOARD_PATH=${NEXT_PUBLIC_GRAFANA_DASHBOARD_PATH}
 ENV NEXT_PUBLIC_PINVI_RESTORE_HOTSWAP_UI_ENABLED=${NEXT_PUBLIC_PINVI_RESTORE_HOTSWAP_UI_ENABLED}
 ENV NEXT_PUBLIC_VWORLD_API_KEY=${NEXT_PUBLIC_VWORLD_API_KEY}
-RUN npx --yes npm@12.0.1 --workspace apps/web run build \
-    && mkdir -p /repo/apps/web/node_modules
+RUN npx --yes npm@12.0.1 --workspace apps/web run build
 
 # ─────────────────────────────────────────────
 FROM node:26.13.1-trixie-slim@sha256:abe7e5a82b61a8ef67b315b85497c9e65173387ccf2f4a029248184b8e020be5 AS runtime
@@ -60,7 +59,7 @@ FROM node:26.13.1-trixie-slim@sha256:abe7e5a82b61a8ef67b315b85497c9e65173387ccf2
 # 직접 쓰지 않고 정적 script로 부르는 이유는 공통 프론트엔드 guard다(script 머리말 참고).
 COPY apps/web/docker/install-healthcheck-curl.sh /tmp/install-healthcheck-curl.sh
 RUN sh /tmp/install-healthcheck-curl.sh && rm /tmp/install-healthcheck-curl.sh
-RUN npm install --global npm@12.0.1
+# standalone의 server.js가 생기는 폴더다. 운영 Manager compose도 여기서 server.js를 찾는다.
 WORKDIR /app/apps/web
 
 ARG PINVI_BUILD_ENVIRONMENT=development
@@ -76,6 +75,8 @@ RUN /bin/sh /tmp/validate-image-provenance.sh "$PINVI_BUILD_ENVIRONMENT" "$PINVI
 LABEL org.opencontainers.image.revision="${PINVI_SOURCE_REVISION}" \
       io.pinvi.build.environment="${PINVI_BUILD_ENVIRONMENT}"
 ENV NODE_ENV=production
+# Docker가 HOSTNAME에 컨테이너 ID를 넣으므로 주소를 지정한다.
+ENV HOSTNAME=0.0.0.0
 ENV PORT=3000
 ENV PINVI_SOURCE_REVISION=${PINVI_SOURCE_REVISION}
 ENV NEXT_PUBLIC_PINVI_API_URL=${NEXT_PUBLIC_PINVI_API_URL}
@@ -84,21 +85,16 @@ ENV NEXT_PUBLIC_GRAFANA_DASHBOARD_PATH=${NEXT_PUBLIC_GRAFANA_DASHBOARD_PATH}
 ENV NEXT_PUBLIC_PINVI_RESTORE_HOTSWAP_UI_ENABLED=${NEXT_PUBLIC_PINVI_RESTORE_HOTSWAP_UI_ENABLED}
 ENV NEXT_PUBLIC_VWORLD_API_KEY=${NEXT_PUBLIC_VWORLD_API_KEY}
 
-COPY --from=build /repo/apps/web/.next ./.next
+# 실행에 쓰는 파일만 담는다. standalone은 저장소 구조(node_modules, apps/web)를 그대로 갖는다.
+COPY --from=build /repo/apps/web/.next/standalone /app
+# standalone에는 public과 정적 파일이 없다. public에는 prebuild가 복사한 MapLibre worker가 있다.
 COPY --from=build /repo/apps/web/public ./public
-COPY --from=build /repo/apps/web/package.json ./package.json
-COPY --from=build /repo/apps/web/next.config.mjs ./next.config.mjs
-# Preserve Node's root/workspace lookup hierarchy without merging package versions.
-# An empty workspace node_modules is created above for fully hoisted installs.
-COPY --from=build /repo/node_modules /app/node_modules
-COPY --from=build /repo/packages /app/packages
-COPY --from=build /repo/apps/web/node_modules ./node_modules
+COPY --from=build /repo/apps/web/.next/static ./.next/static
 
-# Next의 이미지/fetch·응답 캐시와 npx 캐시만 runtime 사용자에게 쓰기를 허용한다.
-# 앱 루트·정적 파일·전체 node_modules는 기존 root 소유/읽기 권한을 유지한다.
-ENV NPM_CONFIG_CACHE=/home/node/.npm
-RUN mkdir -p .next/cache .next/server/app .next/server/pages .next/server/route-cache "$NPM_CONFIG_CACHE" \
-    && chown -R node:node .next/cache .next/server/app .next/server/pages .next/server/route-cache "$NPM_CONFIG_CACHE"
+# Next의 fetch·응답 캐시만 runtime 사용자에게 쓰기를 허용한다.
+# 앱 루트·정적 파일·node_modules는 기존 root 소유/읽기 권한을 유지한다.
+RUN mkdir -p .next/cache .next/server/app .next/server/pages .next/server/route-cache \
+    && chown -R node:node .next/cache .next/server/app .next/server/pages .next/server/route-cache
 USER node
 
 EXPOSE 3000
@@ -108,13 +104,12 @@ EXPOSE 3000
 # 통과시킨다), 본문 1 MiB 상한, 전체 4초, 프록시 env 무시, 출력 없음.
 # (1 MiB 상한은 curl ≥ 8.4이거나 응답에 Content-Length가 있을 때만 걸린다 — Debian bookworm curl 7.88은 chunked 본문에 --max-filesize를 적용하지 않아 그때 상한은 --max-time뿐이다(H1 리뷰).)
 #
-# exec 형식은 env를 펼치지 않으므로 포트는 이 이미지의 기본 CMD(`next start -p 3000`)인 3000
-# 하나다. 다른 포트로 띄우는 배포(운영 Manager compose는 `-p ${PINVI_WEB_PORT:-12805}`)는
+# exec 형식은 env를 펼치지 않으므로 포트는 이 이미지의 기본 PORT인 3000
+# 하나다. 다른 포트로 띄우는 배포(운영 Manager compose는 `PORT=${PINVI_WEB_PORT:-12805}`)는
 # compose `healthcheck.test`로 같은 argv의 URL만 바꿔 덮어써야 한다.
-# 배포 순서(H1 리뷰 P1): n150은 지금 compose healthcheck 없이 `-p 12805`로 띄운다 — 이 이미지만 먼저 올리면
-# 이 HEALTHCHECK(3000)이 실패해 unhealthy다. 그래서 Manager #685(pinvi-web 전환형 healthcheck — curl 있으면 curl,
-# 없으면 Node fetch, 둘 다 12805)를 **먼저** 적용한 뒤 이 이미지를 올린다. #685는 옛 이미지(curl 없음)에서도 healthy다.
+# 배포 순서: Manager digitie/kor-travel-docker-manager#760 이상을 먼저 설치한다. 그 전 Manager는 이 이미지에 없는
+# `npx next start`로 띄운다. Manager를 그 전으로 내리려면 PinVi 이미지를 먼저 되돌린다.
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
     CMD ["curl", "-q", "--silent", "--fail", "--location", "--max-redirs", "0", "--max-time", "4", "--max-filesize", "1048576", "--noproxy", "*", "--output", "/dev/null", "http://127.0.0.1:3000/"]
 
-CMD ["npx", "next", "start", "-p", "3000"]
+CMD ["node", "server.js"]

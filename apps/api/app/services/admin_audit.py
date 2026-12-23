@@ -8,10 +8,11 @@ import uuid
 from datetime import UTC, datetime
 from typing import Any
 
-from kortravelcommon.hash_chain import GENESIS_HASH, compute_content_hash, sha256_hex
+from kortravelcommon.hash_chain import GENESIS_HASH, compute_content_hash
 from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.ip_hash import client_ip_hash
 from app.models.audit import AdminAuditLog
 
 _ADMIN_AUDIT_CHAIN_LOCK_NAMESPACE = 0x54524D54  # "TRMT"
@@ -48,7 +49,7 @@ async def append_admin_audit(
     last = await db.scalar(select(AdminAuditLog).order_by(AdminAuditLog.log_id.desc()).limit(1))
     prev_hash = last.content_hash if last else GENESIS_HASH
     now = datetime.now(UTC)
-    ip_hash = sha256_hex(ip_hash_input or "")
+    ip_hash = client_ip_hash(ip_hash_input)
     payload = {
         "actor_user_id": str(actor_user_id),
         "action": action,
@@ -127,7 +128,7 @@ async def append_admin_audit_to_schema(
     last_hash = await db.scalar(text(last_hash_sql))
     prev_hash = str(last_hash) if last_hash else GENESIS_HASH
     now = datetime.now(UTC)
-    ip_hash = sha256_hex(ip_hash_input or "")
+    ip_hash = client_ip_hash(ip_hash_input)
     payload = {
         "actor_user_id": str(actor_user_id),
         "action": action,

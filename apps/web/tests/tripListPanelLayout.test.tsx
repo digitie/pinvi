@@ -112,6 +112,24 @@ describe('장소 행 (요청 11·12)', () => {
     },
   );
 
+  it.each([true, false])(
+    '유가 자료에 오래 없는 주유소는 공유 화면의 행에도 표시한다 (방문 정보 %s)',
+    (showVisitInfo) => {
+      render(
+        <TripPoiList
+          pois={[
+            { ...poi, operation_unconfirmed: true },
+            { ...poi, poi_id: 'poi-open', operation_unconfirmed: false },
+          ]}
+          showVisitInfo={showVisitInfo}
+        />,
+      );
+      const rows = within(screen.getByTestId('trip-poi-list')).getAllByRole('listitem');
+      expect(rows[0]).toHaveTextContent('운영 여부 확인 필요');
+      expect(rows[1]).not.toHaveTextContent('운영 여부 확인 필요');
+    },
+  );
+
   it('장소 파일 버튼은 마커 편집 버튼 바로 앞에 있고, 누르면 행 아래에 목록이 펼쳐진다', async () => {
     mocks.listPoiAttachments.mockResolvedValue([ATTACHMENT]);
     render(<TripPoiList pois={[poi]} tripId="trip-1" showInlineAttachments editable />);

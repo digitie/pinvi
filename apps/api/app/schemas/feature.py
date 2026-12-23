@@ -601,6 +601,8 @@ class PlaceDetailCard(DetailCardBase):
     # 주유소 상세 응답의 `fuel_insights_available`(transport 직결 가격 비교·추이 가능)과는 다른 단계다 — 이 플래그는 "유가
     # 칸을 열 수 있나", 그 응답 플래그는 "그 칸 안에서 비교·추이를 부를 수 있나"다.
     fuel_station_insights_available: bool = False
+    # 주유소 — 90일 넘게 유가 자료에 나오지 않았다. 화면은 "운영 여부 확인 필요"를 붙인다. 폐업으로 확인된 것은 아니다.
+    operation_unconfirmed: bool = False
 
 
 class EventDetailCard(DetailCardBase):
