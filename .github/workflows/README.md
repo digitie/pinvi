@@ -54,18 +54,12 @@ main에 다음 정책을 박는다 (GitHub Settings → Rulesets 또는 Branches
 - **Block deletions** — ON
 - **Do not allow bypassing the above settings** — ON (가능하면 admin 포함)
 
-required status check는 **`gate` 하나만** 둔다. 옮기는 순서는 다음과 같다.
+required status check는 **`gate` 하나만**(출처 GitHub Actions) 둔다. 2026-12-23에 옛 이름 `Aggregate CI gate`에서 옮겼다.
 
-1. `gate`를 더한 PR에 main을 반영하고, 그 head에서 `gate`와 `Aggregate CI gate`가 모두 성공하는지 본다.
-2. 필수 검사에 `gate`(출처 GitHub Actions)를 추가한다. 이때부터 다른 PR은 막히므로 급한 PR을 먼저 병합해 둔다.
-3. 그 PR을 병합한다.
-4. 필수 검사에서 `Aggregate CI gate`를 뺀다. 열린 PR은 새로 push해야 `gate`가 생긴다.
-5. 다음 PR에서 `aggregate-ci.yml`의 `aggregate` job을 지운다. 4보다 먼저 지우면 모든 PR이 막힌다.
+이 구성을 되돌릴 때는 이 순서로 한다. 다른 이유로 이 변경이 든 PR 전체를 되돌릴 때도 `gate`가 사라지므로 1과 2를 먼저 한다.
 
-되돌릴 때는 이 순서로 한다. 다른 이유로 이 변경이 든 PR 전체를 되돌릴 때도 `gate`가 사라지므로 1과 2를 먼저 한다.
-
-1. 옛 job을 이미 지웠으면 `gate`를 둔 채 `aggregate` job을 되살리는 PR을 먼저 병합한다.
-2. 필수 검사를 `Aggregate CI gate`로 되돌리고 `gate`를 뺀다.
+1. `gate`를 둔 채 되돌린 뒤에 쓸 이름의 검사를 더하는 PR을 먼저 병합한다.
+2. 필수 검사를 그 이름으로 바꾸고 `gate`를 뺀다. 먼저 빼거나 지우면 모든 PR이 막힌다.
 3. CI 파일만 이전 내용으로 되돌리는 PR을 만들어 병합한다. 여러 기능이 한 PR에 함께 들어갔으면 `git revert`가 그 기능까지
    되돌린다. PR에는 `docs/journal.d/` 조각을 남긴다. 없으면 `doc-fragments`가 막는다.
 4. 열린 PR은 새로 push한다.
