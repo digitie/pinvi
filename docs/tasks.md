@@ -5,7 +5,7 @@
 
 - [ ] T-FOREST-SAME-PLACE-FEE — 관광공사나 고캠핑 번호로 연 상세에도 같은 곳인 휴양림의 이용료를 보인다. 지금은 숲·산 번호로 열 때만 양쪽 정보가 함께 보인다.
 
-- [ ] T-FOREST-MAP-NOTICE — forest가 답하지 않은 지도 응답(`degraded_sources`)에 "일부 장소를 불러오지 못했습니다."와 "다시 시도"를 기존 오류 자리에 보인다. 전부
+- [x] T-FOREST-MAP-NOTICE — forest가 답하지 않은 지도 응답(`degraded_sources`)에 "일부 장소를 불러오지 못했습니다."와 "다시 시도"를 기존 오류 자리에 보인다. 전부
   실패했을 때의 문구는 그대로 두고, `truncated`만 참일 때는 쓰지 않는다. 화면 캡처를 남긴다.
 
 - [ ] T-FOREST-CURATION-IMPORT — 추천 여행 가져오기와 새로고침이 forest의 추천 명단도 읽게 한다. 지금은 Map만 읽는다.

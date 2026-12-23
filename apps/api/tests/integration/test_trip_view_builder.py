@@ -1027,6 +1027,7 @@ async def test_saved_forest_places_open_by_their_old_number(
             "latitude": 37.6,
             "longitude": 127.57,
             "attributes": {},
+            "revision": 1,
             "changed_at": "2026-12-23T00:00:00Z",
         }
         known = {
