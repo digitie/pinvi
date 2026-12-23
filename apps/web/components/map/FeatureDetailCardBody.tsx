@@ -3,15 +3,12 @@
 import { featureCategory } from '@/lib/mobility';
 import { PlaceSources } from '@/components/map/PlaceSources';
 import { useCardHours } from '@/lib/useCardHours';
+import type { StationTrail } from '@/lib/useStationTrail';
 
 import { withOccurrenceKeys } from '@/lib/occurrenceKeys';
 import { EXTERNAL_PROVIDER_LABEL } from '@/lib/sourceAttributionLabels';
 import { RecommendationEvidence } from './RecommendationEvidence';
-import type {
-  ContainingArea,
-  ExternalEnrichment,
-  FeatureDetailCard,
-} from '@pinvi/schemas';
+import type { ContainingArea, ExternalEnrichment, FeatureDetailCard } from '@pinvi/schemas';
 import {
   AlertTriangle,
   Clock,

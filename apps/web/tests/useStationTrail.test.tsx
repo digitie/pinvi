@@ -1,6 +1,6 @@
 import { DetailPanel, DetailPanelHeader } from '@/components/map/DetailPanel';
 import { useDetailSteps } from '@/lib/useDetailSteps';
-import { act, fireEvent, render, renderHook, screen } from '@testing-library/react';
+import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
 import { useState } from 'react';
 import { expect, it } from 'vitest';
 import { useStationTrail } from '@/lib/useStationTrail';
@@ -76,31 +76,39 @@ function Detail() {
 
 it.each<[string, () => void]>([
   ['X', () => fireEvent.click(screen.getByRole('button', { name: '닫기' }))],
-  ['Escape', () => fireEvent.keyDown(document.activeElement!, { key: 'Escape' })],
-])('옆 역에 갔다가 돌아와 다시 옮긴 뒤 %s로 닫아도 처음 연 버튼에 초점이 돌아간다', async (_name, close) => {
-  render(<Detail />);
-  const opener = screen.getByRole('button', { name: '처음 연 버튼' });
-  const move = () => {
-    const next = screen.getByRole('button', { name: '다음 역' });
-    next.focus();
-    fireEvent.click(next);
-  };
-  opener.focus();
-  fireEvent.click(opener);
-  const panel = screen.getByTestId('panel');
-  move();
-  expect(screen.getByRole('heading')).toHaveTextContent('ab');
-  expect(panel).toHaveFocus();
-  // 본문에 초점이 있을 때 뒤로 가기를 눌러도 같다.
-  screen.getByRole('button', { name: '다음 역' }).focus();
-  await act(async () => {
-    window.history.back();
-    await new Promise((resolve) => setTimeout(resolve, 50));
-  });
-  expect(screen.getByRole('heading')).toHaveTextContent(/^a$/);
-  expect(panel).toHaveFocus();
-  move();
-  close();
-  expect(screen.queryByTestId('panel')).toBeNull();
-  expect(opener).toHaveFocus();
-});
+  [
+    'Escape',
+    () => {
+      // 뒤로 가기처럼 앞에 보던 역으로 먼저 돌아간다.
+      fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
+      expect(screen.getByRole('heading')).toHaveTextContent(/^a$/);
+      fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
+    },
+  ],
+])(
+  '옆 역에 갔다가 돌아와 다시 옮긴 뒤 %s로 닫아도 처음 연 버튼에 초점이 돌아간다',
+  async (_name, close) => {
+    render(<Detail />);
+    const opener = screen.getByRole('button', { name: '처음 연 버튼' });
+    const move = () => {
+      const next = screen.getByRole('button', { name: '다음 역' });
+      next.focus();
+      fireEvent.click(next);
+    };
+    opener.focus();
+    fireEvent.click(opener);
+    const panel = screen.getByTestId('panel');
+    move();
+    expect(screen.getByRole('heading')).toHaveTextContent('ab');
+    expect(panel).toHaveFocus();
+    // 본문에 초점이 있을 때 앞 역으로 돌아가도 같다(브라우저의 뒤로 가기는 e2e가 본다).
+    screen.getByRole('button', { name: '다음 역' }).focus();
+    fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
+    expect(screen.getByRole('heading')).toHaveTextContent(/^a$/);
+    expect(panel).toHaveFocus();
+    move();
+    close();
+    expect(screen.queryByTestId('panel')).toBeNull();
+    await waitFor(() => expect(opener).toHaveFocus());
+  },
+);

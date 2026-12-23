@@ -54,10 +54,10 @@ from app.clients._resilience import BULKHEAD_REJECTIONS
 from app.core.config import Settings, settings
 from app.middleware.api_call_logging import ApiCallLoggingClient, api_call_event_hooks
 from app.schemas.transport import (
+    RailStationAmenity,
     RailStationDetailResponse,
     RailStationNeighbor,
     RailStationRoute,
-    RailStationAmenity,
     RailStationStop,
 )
 

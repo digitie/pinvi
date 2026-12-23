@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { amenityPlace, amenityPlaces, amenitySummary, shownAmenities } from '@/lib/stationAmenities';
+import {
+  amenityPlace,
+  amenityPlaces,
+  amenitySummary,
+  shownAmenities,
+} from '@/lib/stationAmenities';
 import type { RailStationAmenity, RailStationAmenityItem } from '@pinvi/schemas';
 
 const amenity = (
@@ -45,7 +50,9 @@ it.each([
 });
 
 it('같은 설명의 시설도 key가 다르다', () => {
-  const keys = amenityPlaces(amenity([{ floor: '1' }, { floor: '1' }, { floor: '2' }])).map((p) => p.key);
+  const keys = amenityPlaces(amenity([{ floor: '1' }, { floor: '1' }, { floor: '2' }])).map(
+    (p) => p.key,
+  );
   expect(new Set(keys).size).toBe(3);
 });
 

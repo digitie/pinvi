@@ -767,6 +767,11 @@ describe('지하철역 — 앞뒤 역', () => {
     }
     render(<Station />);
     const press = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
+    // jsdom의 접근성 이름은 숨긴 글자 앞의 빈칸을 뺀다.
+    const move = async (name: string) =>
+      fireEvent.click(
+        await screen.findByRole('button', { name: new RegExp(`^${name} ?상세 보기$`) }),
+      );
     const shown = async (name: string, line: string) => {
       await waitFor(() =>
         expect(screen.getByTestId(BAND).querySelector('[aria-current]')).toHaveTextContent(name),
@@ -777,15 +782,12 @@ describe('지하철역 — 앞뒤 역', () => {
     };
     await shown('강남', '4호선');
     press('2호선');
-    await waitFor(() => expect(screen.getByRole('button', { name: '교대 상세 보기' })).toBeVisible());
-    press('교대 상세 보기');
+    await move('교대');
     await shown('교대', '2호선');
     press('3호선');
-    await waitFor(() => expect(screen.getByRole('button', { name: '양재 상세 보기' })).toBeVisible());
-    press('양재 상세 보기');
+    await move('양재');
     await shown('양재', '3호선');
-    await waitFor(() => expect(screen.getByRole('button', { name: '매봉 상세 보기' })).toBeVisible());
-    press('매봉 상세 보기');
+    await move('매봉');
     // 없는 노선이면 대표 노선으로 연다.
     await shown('매봉', '5호선');
     press('뒤로');

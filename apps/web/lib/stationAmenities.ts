@@ -58,7 +58,10 @@ export function amenityPlace(item: RailStationAmenityItem, code: string): Amenit
     item.direction,
     item.kind,
     item.capacity && (NUMBER.test(item.capacity) ? `${item.capacity}인승` : item.capacity),
-    item.quantity && (NUMBER.test(item.quantity) ? `${item.quantity}${QUANTITY_UNIT[code] ?? '개'}` : item.quantity),
+    item.quantity &&
+      (NUMBER.test(item.quantity)
+        ? `${item.quantity}${QUANTITY_UNIT[code] ?? '개'}`
+        : item.quantity),
     item.operating_hours,
     item.fee && `요금 ${item.fee}`,
     item.phone_number,

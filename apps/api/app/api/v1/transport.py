@@ -67,7 +67,6 @@ from app.schemas.transport import (
     RailStationDetailResponse,
     RailStationPlace,
     RailStationTimetableResponse,
-    TransportCoord,
     TransportDetailResponse,
     TransportLayer,
     TransportLayerResult,

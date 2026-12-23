@@ -708,8 +708,11 @@ for (const viewport of [
       ).toBeInViewport({ ratio: 1 });
       await expect(page.getByTestId('feature-detail-modal')).toHaveCount(1);
 
+      // 본문의 버튼에 초점이 있어도 돌아온 역의 상세로 초점이 옮겨진다.
+      await line('2호선').focus();
       await page.goBack();
       await expect(title).toHaveText('서울역');
+      await expect(sheet).toBeFocused();
       await next.click();
       await expect(title).toHaveText('시청역');
       await expect(line('1호선')).toHaveAttribute('aria-pressed', 'true');
