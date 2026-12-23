@@ -540,6 +540,12 @@ jobs:
             echo "::warning::service 스냅샷이 kor-travel-map main과 다르다 — 재-vendor 필요"
             status=1
           fi
+          # 관리 명세가 다르면 Map과 PinVi를 함께 배포할 때 짝 검사가 거절한다. 배포 전에 알 수 있게 함께 본다.
+          if ! diff -q apps/api/tests/contract/kor-travel-map-openapi-admin.json \
+                       .ktm-main/packages/kor-travel-map-api/openapi.json; then
+            echo "::warning::admin 스냅샷이 kor-travel-map main과 다르다 — 재-vendor 필요"
+            status=1
+          fi
           # T-VN-32C: shared golden 2종도 같은 드리프트 감시에 넣는다 — Map이 벡터를
           # 개정(예: 0083 nonderived_v1 추가)했는데 PinVi가 옛 사본으로 검증하는 맹점 방지.
           if ! diff -q apps/api/tests/contract/feature-alias-map-v1-golden.json \
