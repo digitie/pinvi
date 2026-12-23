@@ -30,6 +30,7 @@ differs=(
   "$it/test_m05_activation_anchor_migration.py::test_0101_installs_m05_final_contract_with_minimal_public_surface"
   "$it/test_m05_activation_anchor_migration.py::test_online_alembic_serializes_concurrent_fresh_upgrades"
   "$it/test_m05_migrator_login_lifecycle.py::test_migrator_login_is_opened_only_for_migration_and_sealed_with_sessions"
+  # 영수증 표의 열 목록과 외래 키. 0118이 외래 키를 바꾸고 0119가 열을 더한다.
   "$it/test_tvn40_curation_import_receipts.py::test_tvn40_curation_receipt_catalog_is_exact_and_detects_semantic_drift"
   # cache-target 마감 명령은 아는 번호에서만 돈다. 되돌린 동안 쓰지 않는다(runbook).
   "$it/test_cache_target_causal_canary.py::test_final_boundary_appends_exact_audit_and_replays_only_exact_evidence"

@@ -5,8 +5,8 @@
 forest는 지도와 여행의 한 부분일 뿐이다. 느리거나 멈춰도 다른 장소가 함께 멈추면 안 되므로 Map과 섞이지 않는 자리와 회로를 쓰고, 짧게
 기다리고, 다시 보내지 않는다.
 
-- 번호 조회, 지도·검색, 산사태 안내는 자리와 회로를 나눈다. 지도나 산사태 조회가 느려도 상세와 여행은 열린다.
-- 번호로 찾을 때는 늘 `/batch`를 쓴다. 모르는 번호도 200과 `place: null`로 온다. 그래서 404는 언제나 "조회가 꺼졌거나 토큰이 맞지 않음"이다.
+- 번호 조회, 지도·검색, 산사태 안내(와 관리자가 쓰는 추천 명단)는 자리와 회로를 나눈다. 지도나 산사태 조회가 느려도 상세와 여행은 열린다.
+- 번호로 찾을 때는 늘 `/batch`를 쓴다. 모르는 번호도 200과 `place: null`로 온다. 그래서 `code` 없는 404는 "조회가 꺼졌거나 토큰이 맞지 않음"이다.
   이때와 403은 `LATCH_SECONDS` 동안 다시 부르지 않는다.
 - 전송 실패와 code 없는 5xx가 이어지면 회로를 연다. code가 있는 503은 forest가 살아 있다는 뜻이라 세지 않는다.
 """
@@ -76,6 +76,23 @@ class _PlaceList(BaseModel):
 class _BatchItem(BaseModel):
     requested_id: UUID
     place: ForestPlace | None = None
+
+
+class ForestListedPlace(BaseModel):
+    """추천 명단의 항목. `item_id`와 `position`은 Map 명단의 항목 번호와 순서다."""
+
+    item_id: UUID
+    position: int
+    name: str
+    place: ForestPlace
+
+
+class ForestPlaceList(BaseModel):
+    """추천 명단 가운데 숲·산 장소만."""
+
+    list_id: UUID
+    item_summary: str
+    items: list[ForestListedPlace]
 
 
 class _Batch(BaseModel):
@@ -207,6 +224,24 @@ class KorTravelForestClient:
         )
         return body.geometry
 
+    async def place_list(self, list_id: UUID) -> ForestPlaceList | None:
+        """추천 명단 하나의 숲·산 장소. 숲·산이 없는 명단이면 None. 명단을 아직 넣지 않았으면 실패다."""
+        try:
+            body = await self._get(
+                f"/v1/service/exports/places/lists/{list_id}",
+                {},
+                ForestPlaceList,
+                self._landslides,
+                latch=False,
+            )
+        except KorTravelForestUnavailable as exc:
+            if exc.code == "PLACE_LIST_NOT_FOUND":
+                return None
+            raise
+        if body.list_id != list_id:
+            raise _contract("요청한 명단과 응답이 다릅니다")
+        return body
+
     async def landslide_forecasts(self) -> SourcePage:
         """산사태 예보 전부(끝난 지 7일까지). 도중에 끊기면 일부만 주지 않고 실패로 본다."""
         path = "/v1/service/exports/source-features/krforest_landslide_forecast_issues"
@@ -248,6 +283,8 @@ class KorTravelForestClient:
             response = await self._send(path, params, lane.circuit)
         finally:
             lane.slots.release()
+        if response.status_code == status.HTTP_404_NOT_FOUND and (code := _problem_code(response)):
+            raise KorTravelForestUnavailable("forest가 모르는 대상", code=code)
         if response.status_code in (status.HTTP_404_NOT_FOUND, status.HTTP_403_FORBIDDEN):
             if latch:
                 self._disabled_until = self._clock() + LATCH_SECONDS

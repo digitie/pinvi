@@ -36,11 +36,12 @@
 | `/v1/service/exports/places/search`                                      | 통합 검색, MCP `search_features`                                                                             |
 | `/v1/service/exports/places`                                             | 지도에서 장소를 하나씩 보여 주는 확대(줌 14부터), 추천여행지 보기, `/features/nearby`, 추천 여행의 주변 추천 |
 | `/v1/service/exports/places/containing`                                  | 상세의 "국립공원 안" 표시                                                                                    |
+| `/v1/service/exports/places/lists/{list_id}`                             | 추천 여행 가져오기와 새로고침(관리자)                                                                        |
 | `/v1/service/exports/places/{place_id}`                                  | 산사태 예보가 있을 때 등산로의 선                                                                            |
 | `/v1/service/exports/source-features/krforest_landslide_forecast_issues` | 산사태 예보. 서버가 5분마다 읽는다                                                                           |
 
-`apps/api/tests/contract/kor-travel-forest-openapi.json`은 forest `docs/openapi.json`에서 이 여섯 경로와 모델만 옮긴 것이다. forest 계약이 바뀌면 다시 옮기고
-`tests/unit/test_forest_places.py`와 `tests/unit/test_landslide_notices.py`를 돌린다.
+`apps/api/tests/contract/kor-travel-forest-openapi.json`은 forest `docs/openapi.json`에서 이 일곱 경로와 모델만 옮긴 것이다. forest 계약이 바뀌면 다시 옮기고
+`tests/unit/test_forest_places.py`, `tests/unit/test_landslide_notices.py`, `tests/unit/test_curation_forest_items.py`를 돌린다.
 
 ## 3. 두 곳의 값을 합치는 규칙
 
@@ -70,6 +71,21 @@
 - 한쪽만 야영장이면(휴양림과 그 안의 야영장) 이용시간, 휴무, 휴장은 야영장만의 것이다. 안내에 `hours_apply=false`를 달아 상세에는 출처와 함께 보이고, 작은 카드와
   여행 목록에는 쓰지 않는다. 휴장 표시도 하지 않는다.
 - 짝은 상세 하나가 한 번에 둘씩 읽는다. 자리와 회로는 다른 상세와 따로다.
+
+### 추천 여행 가져오기
+
+한 추천 명단이 두 곳에 나뉘어 있다. 숲·산 장소는 forest에, 나머지는 Map에 있고 명단 번호, 항목 번호, 순서가 같다. 코드는 `services/curation_forest_items.py`다.
+
+- Map에 있는 항목은 Map 값을 쓰고, Map에 없는 항목만 forest에서 더한다. 항목 번호가 같아, Map에서 지운 뒤 새로고침해도 추천 여행의 같은 장소로 남는다.
+- 은퇴한 장소는 뺀다.
+- forest가 답하지 않거나, 명단 조회가 없는 옛 forest이거나, forest에 명단을 아직 넣지 않았으면 가져오기가 503(`CURATION_FOREST_LIST_UNAVAILABLE`)으로 멈추고 아무것도 바뀌지
+  않는다. forest를 읽어 만든 추천 여행은 forest 설정이 비어 있어도 같다. 숲·산을 뺀 채 고치지 않기 위해서다.
+- 더한 항목 수는 `source_forest_item_count`에, 읽은 명단의 해시는 `source_forest_items_hash`에 적는다. 명단이 바뀌면 Map이 그대로여도 다시 만든다.
+
+명단 조회가 있는 forest를 먼저 배포하고 명단을 넣은 뒤 PinVi를 배포한다. 순서가 바뀌면 그동안 가져오기만 503이다.
+
+forest 명단을 읽지 않던 이미지로 되돌려도 DB는 그대로 둔다. 이미 가져온 추천 여행은 숲·산까지 그대로 보이고 여행에 담을 수 있다. forest 명단을 읽어 만든 추천 여행의 새로고침은 409로 거절되어 숲·산 장소가 지워지지
+않는다. 그동안 처음 가져온 추천 여행에는 숲·산이 빠진다. 새 이미지로 돌아온 뒤 새로고침하면 채워진다.
 
 원천에서 사라진 장소는 forest가 마지막 내용과 확인한 날을 준다. 상세는 `closed_on`과 "종료된 장소입니다"를 보이고, 여행 항목은 `retired`다.
 
@@ -102,7 +118,9 @@
    추천 여행에 `feature_uuid`가 빈 행이 있으면 Map이 옛 번호를 풀 수 있는 동안 `python -m app.commands.feature_uuid_cutover`로 채운다(`--dry-run` 먼저). Map에서 지우면
    풀 곳이 없다.
 4. 산림청 등산로와 둘레길의 Map 번호를 forest가 이어받는다. 그 전에 지우면 저장된 여행의 등산로가 없는 장소가 된다.
-5. 운영 forest에 추천 명단, 관광사진, 같은 곳 번호를 넣고 화면에서 확인한다. Map의 것은 장소와 함께 사라진다. 위키백과 소개가 붙은 숲·산 장소는 없다.
+5. forest 명단을 읽는 가져오기(3절)가 아직 배포되지 않았으면, `curated_trip_plans`, `curated_plan_pois`, `ktm_curation_import_receipts`가 모두 0건이다. 지우기 직전에 다시 세고, 있으면
+   멈추고 그 배포를 먼저 한다. 지운 뒤 그 배포까지는 추천 여행을 가져오지 않는다. 숲·산이 빠진 채로 들어온다.
+6. 운영 forest에 추천 명단, 관광사진, 같은 곳 번호를 넣고 화면에서 확인한다. Map의 것은 장소와 함께 사라진다. 위키백과 소개가 붙은 숲·산 장소는 없다.
 
 아래는 고치지 않고 지운다.
 
@@ -112,8 +130,6 @@
 
 아래는 지운 뒤에도 Map만 읽는다.
 
-- 추천 여행 가져오기와 새로고침: Map 추천 목록의 항목을 그대로 옮기므로, 지운 뒤 새로고침하면 숲·산이 추천 여행에서 빠진다. 지우기 직전에
-  `curated_trip_plans`와 `ktm_curation_import_receipts`가 0건인지 다시 세고, 있으면 멈춘다. forest 명단도 읽게 하는 일은 T-FOREST-CURATION-IMPORT다.
 - 관리 화면의 장소 목록과 상세: 숲·산은 forest 관리 화면에서 본다.
 - 장소 수정·폐쇄 제안: 접수는 되지만 Map으로 보내면 "대상 feature를 찾을 수 없습니다"가 된다. 거절로 처리하고 forest에서 고친다.
 - AI 조사 요청: 숲·산은 실패로 끝난다. 장소를 여행에 담는 것은 그대로 된다.

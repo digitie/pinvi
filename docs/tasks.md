@@ -8,7 +8,7 @@
 - [x] T-FOREST-MAP-NOTICE — forest가 답하지 않은 지도 응답(`degraded_sources`)에 "일부 장소를 불러오지 못했습니다."와 "다시 시도"를 기존 오류 자리에 보인다. 전부
   실패했을 때의 문구는 그대로 두고, `truncated`만 참일 때는 쓰지 않는다. 화면 캡처를 남긴다.
 
-- [ ] T-FOREST-CURATION-IMPORT — 추천 여행 가져오기와 새로고침이 forest의 추천 명단도 읽게 한다. 지금은 Map만 읽는다.
+- [x] T-FOREST-CURATION-IMPORT — 추천 여행 가져오기와 새로고침이 forest의 추천 명단도 읽는다. 명단 조회가 있는 forest를 먼저 배포한다.
 
 - [x] #946 — Pinvi 좌표로 Weather에 직접 연결하고 Map 날씨 경유와 전용 작업을 종료했다(ADR-087).
 

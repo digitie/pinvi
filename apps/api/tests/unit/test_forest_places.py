@@ -1241,8 +1241,12 @@ async def test_requests_stay_within_the_contract() -> None:
     await places.in_bounds((127.0, 37.0, 128.0, 43.0), listed=True)
     await places.areas_containing(latitude=37.6, longitude=127.0)
 
-    # 장소 하나의 선과 산사태 예보는 `test_landslide_notices.py`가 본다.
-    others = {f"{_PATHS}/{{place_id}}", "/v1/service/exports/source-features/{dataset}"}
+    # 장소 하나의 선과 산사태 예보는 `test_landslide_notices.py`, 추천 명단은 `test_curation_forest_items.py`가 본다.
+    others = {
+        f"{_PATHS}/{{place_id}}",
+        f"{_PATHS}/lists/{{list_id}}",
+        "/v1/service/exports/source-features/{dataset}",
+    }
     assert {r.url.path for r in forest.requests} == set(SPEC["paths"]) - others
     for request in forest.requests:
         assert set(request.url.params) <= set(_parameters(request.url.path))

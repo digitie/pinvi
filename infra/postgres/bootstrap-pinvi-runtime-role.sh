@@ -1432,5 +1432,10 @@ SQL
     apply_runtime_acl_repair
     apply_ops_console_acl_repair
   fi
+  # 0119는 추천 여행과 그 영수증에 forest 명단 열을 더하고 영수증 보호 함수를 바꾼다.
+  if [ "${applied_revision}" = "20261223_0119" ]; then
+    apply_runtime_acl_repair
+    apply_ops_console_acl_repair
+  fi
 
 fi

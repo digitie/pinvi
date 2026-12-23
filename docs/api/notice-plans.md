@@ -284,10 +284,14 @@ PinVi는 Map admin `curated_features` snapshot을 더 이상 읽거나 새로 im
 plan 하나에, item UUID는 POI 하나에 대응하고, source-derived POI만 authoritative set으로
 갱신·삭제한다. 수동 POI는 유지한다.
 
-- 일반 import: `POST /admin/notice-plans/curation-collections/imports`
+- 일반 import: `POST /admin/notice-plans/imports/kor-travel-map-curation-collections`
 - legacy plan 변환: sealed mapping receipt를 전제로
   `POST /admin/notice-plans/curation-cutover/backfills`
 - 변환 전 검사: `GET /admin/notice-plans/curation-cutover/legacy-preflight`
+
+일반 import는 kor-travel-forest의 같은 명단도 읽어, Map에 없는 숲·산 항목을 더한다. 더한 수는 응답의
+`source_forest_item_count`다. 명단을 읽지 못하면 503(`CURATION_FOREST_LIST_UNAVAILABLE`)이고 아무것도 바꾸지 않는다
+([연동 문서](../integrations/kor-travel-forest.md)).
 
 모든 command는 UUID `Idempotency-Key`와 canonical ETag/item-set receipt를 사용한다. `304`는
 local mutation 및 audit이 없는 terminal no-op이고, `409`·`413`은 operator가 새 사전 점검 또는

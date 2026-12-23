@@ -16,6 +16,7 @@ from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError, IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.clients.kor_travel_forest import KorTravelForestUnavailable
 from app.clients.kor_travel_map_curation import (
     CurationCutoverMappingContractError,
     CurationCutoverMappingServiceClientDep,
@@ -82,6 +83,7 @@ from app.services.curation_cutover_mapping_receipt import (
     CurationCutoverMappingReceiptResult,
     seal_curation_cutover_mapping_receipt,
 )
+from app.services.curation_forest_items import OptionalForestClientDep, read_forest_items
 from app.services.notice_plan import (
     NoticePlanConflictError,
     NoticePlanNotFoundError,
@@ -629,7 +631,7 @@ async def backfill_kor_travel_map_curation_cutover_plan_route(
         409: {"description": "idempotency/source/local state conflict"},
         413: {"description": "collection item 상한 초과"},
         502: {"description": "Map snapshot service contract violation"},
-        503: {"description": "Map snapshot service unavailable"},
+        503: {"description": "Map snapshot service 또는 forest 추천 명단 unavailable"},
     },
 )
 async def import_kor_travel_map_curation_collection_route(
@@ -637,6 +639,7 @@ async def import_kor_travel_map_curation_collection_route(
     admin: AdminDep,
     db: DbSession,
     kor_travel_map_client: CurationSnapshotServiceClientDep,
+    forest_client: OptionalForestClientDep,
     request: Request,
     response: Response,
     idempotency_key: Annotated[uuid.UUID, Header(alias="Idempotency-Key")],
@@ -648,7 +651,7 @@ async def import_kor_travel_map_curation_collection_route(
     user_agent = request.headers.get("user-agent")
 
     try:
-        replay, conditional_etag = await inspect_curation_collection_import(
+        inspection = await inspect_curation_collection_import(
             db,
             actor_admin_id=actor_admin_id,
             idempotency_key=idempotency_key,
@@ -669,14 +672,28 @@ async def import_kor_travel_map_curation_collection_route(
             detail={"code": exc.code, "message": str(exc)},
         ) from exc
     await db.rollback()
-    if replay is not None:
+    if (replay := inspection.replay) is not None:
         response.status_code = replay.status_code
         return Envelope.of(replay.response)
+
+    # forest를 먼저 읽는다. 명단이 바뀌었으면 Map에 조건부로 묻지 않아야 한다.
+    try:
+        if forest_client is None and inspection.forest_items_hash is not None:
+            raise KorTravelForestUnavailable("forest 설정이 비어 있음", code="NOT_CONFIGURED")
+        forest = await read_forest_items(forest_client, body.collection_id)
+    except KorTravelForestUnavailable as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail={
+                "code": "CURATION_FOREST_LIST_UNAVAILABLE",
+                "message": f"숲·산 추천 명단을 읽지 못해 가져오지 않았습니다({exc.code}).",
+            },
+        ) from exc
 
     try:
         fetched = await kor_travel_map_client.get_collection_snapshot(
             body.collection_id,
-            if_none_match=conditional_etag,
+            if_none_match=inspection.etag_for(forest),
         )
     except CurationSnapshotNotFound as exc:
         raise HTTPException(
@@ -712,6 +729,7 @@ async def import_kor_travel_map_curation_collection_route(
                 mode=body.mode,
                 is_published=body.is_published,
                 fetched=fetched,
+                forest=forest,
             )
             if result.mutated:
                 await append_admin_audit(
