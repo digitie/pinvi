@@ -10,5 +10,7 @@
 - 알림 계획 작업의 키도 공용 서버 사이 키로 읽는다. 키를 바꾸는 동안에는 `PINVI_TELEGRAM_PLANNER_KEY_NEXT`를 함께 받는다.
 - common 릴리스 후보로 맞췄다. 라이브 시험은 관리자 아이디(`PINVI_E2E_ADMIN_USERNAME`, `PINVI_ADMIN_LIVE_USERNAME`,
   `PINVI_BACKUP_LIVE_USERNAME`)로 로그인한다. 전환 증명 도구(`scripts/m05_activation_attestation.py`)와 그 시험은 바꾸지 않았다.
+- 백업 복원 검사(`scripts/restore-hotswap.sh`, `scripts/m05_restore_drill.py`)는 작업 기록의 외래 키가 `admin_accounts`를 가리키는지 본다.
+  분리 전의 백업은 지금처럼 `users`로 본다.
 - 배포와 전환 순서: [admin-login.md](runbooks/admin-login.md).
 - 다음: 소유자가 새 로그인을 확인한 뒤 일반 계정의 관리자 권한을 뺀다. 그 뒤 관리 화면을 별도 주소로 옮긴다.
