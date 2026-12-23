@@ -1,5 +1,11 @@
 import type { TripViewPoi } from '@pinvi/schemas';
 
+/** 종료된 장소 안내. `closedOn`은 원천에서 사라진 것을 확인한 날(YYYY-MM-DD)이다. */
+export function closedPlaceNotice(closedOn: string | undefined): string | null {
+  if (!closedOn) return null;
+  return `종료된 장소입니다. ${closedOn.replaceAll('-', '.')} 확인. 아래는 마지막으로 받은 정보입니다.`;
+}
+
 export function featureResolutionNotice(
   state: TripViewPoi['feature_resolution_state'],
 ): string | null {

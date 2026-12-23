@@ -35,6 +35,7 @@ import {
   cardOperationUnconfirmed,
   cardTemporarilyClosed,
   cardVisitGuide,
+  closedPlaceNotice,
   closureAsOfLabel,
   cardWikipedia,
   visitGuideHasContent,
@@ -227,6 +228,7 @@ function FeatureDetailCardBodyView0Part0({
   const introduction = cardIntroduction(card);
   const guide = cardVisitGuide(card);
   const visitGuide = visitGuideHasContent(guide) ? guide : null;
+  const closed = closedPlaceNotice(card.closed_on);
   return (
     <div
       className="space-y-3"
@@ -234,6 +236,16 @@ function FeatureDetailCardBodyView0Part0({
       data-kind={card.kind}
       data-feature-id={card.feature_id}
     >
+      {closed && (
+        <p
+          className="flex items-start gap-1 text-sm text-ink"
+          role="status"
+          data-testid={`${testId}-ended`}
+        >
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-muted" aria-hidden="true" />
+          {closed}
+        </p>
+      )}
       {card.degraded_providers.length > 0 && (
         <p
           className="flex items-center gap-1 text-xs text-muted"

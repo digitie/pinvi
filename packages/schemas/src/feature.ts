@@ -188,6 +188,8 @@ const detailCardBase = {
   enrichment: z.array(ExternalEnrichmentSchema).default([]),
   degraded_providers: z.array(z.string()).default([]),
   containing_areas: z.array(ContainingAreaSchema).default([]),
+  /** 원천에서 사라진 것을 확인한 날(YYYY-MM-DD). 숲·산 장소만 있다. 나머지 값은 마지막으로 받은 내용이다. */
+  closed_on: z.string().optional(),
 };
 
 /**

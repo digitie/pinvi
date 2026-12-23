@@ -40,6 +40,7 @@ from app.schemas.feature import BBox
 from app.schemas.search import PlaceSearchResponse, PlaceSearchResult
 from app.services.admin_pois import extract_feature_coord
 from app.services.category_labels import get_category_labels
+from app.services.forest_places import OptionalForestPlacesDep, merge_search
 from app.services.fuel_unobserved import PlaceCandidate, UnobservedFuelStationsDep
 from app.services.place_search import (
     address_candidate_to_result,
@@ -152,6 +153,7 @@ async def unified_search(
     current_user_id: CurrentUserId,
     db: DbSession,
     kor_travel_map: KorTravelMapHttpClientDep,
+    forest: OptionalForestPlacesDep,
     kor_travel_geo: KorTravelGeoClientDep,
     kakao_local: KakaoLocalClientDep,
     naver_local: NaverLocalClientDep,
@@ -202,9 +204,9 @@ async def unified_search(
         # `test_bbox_never_lifts_a_similarity_only_row_over_a_name_match`). 예전에는 bbox 없이 전국 40건을
         # 받아 화면 안 행을 클라이언트에서 앞으로 당겼는데, 일치 단계를 몰라 서울 화면의 "안동하회마을"
         # 검색에서 서울 식당 "안동장"(유사도만)이 안동하회마을(이름 일치)보다 먼저 나왔다(live e2e SRCH-002).
-        try:
-            feature_data, labels = await asyncio.gather(
-                kor_travel_map.search_features(
+        async def _from_map() -> list[dict[str, Any]] | None:
+            try:
+                data = await kor_travel_map.search_features(
                     q=q,
                     # 숨길 주유소가 있을 때만 뺄 몫을 더 받는다.
                     page_size=(
@@ -216,12 +218,23 @@ async def unified_search(
                     min_lat=bias.lat_min if bias is not None else None,
                     max_lon=bias.lng_max if bias is not None else None,
                     max_lat=bias.lat_max if bias is not None else None,
-                ),
-                get_category_labels(kor_travel_map),
-            )
-        except KorTravelMapError:
+                )
+            except KorTravelMapError:
+                return None
+            return [item for item in data.get("items") or [] if isinstance(item, dict)]
+
+        async def _from_forest() -> list[dict[str, Any]] | None:
+            return await forest.search(q, limit=limit) if forest is not None else []
+
+        map_items, forest_items, labels = await asyncio.gather(
+            _from_map(), _from_forest(), get_category_labels(kor_travel_map)
+        )
+        # 한쪽이 멈추면 다른 쪽만 보여 준다. 빠진 것이 있다고 알린다.
+        if map_items is None or forest_items is None:
+            degraded.append("features")
+        if map_items is None and not forest_items:
             return None
-        items = [item for item in feature_data.get("items") or [] if isinstance(item, dict)]
+        items = merge_search(q, map_items or [], forest_items or [])
         found = [r for item in items if (r := feature_item_to_result(item, labels)) is not None]
         # 90일 넘게 유가 자료에 없는 주유소는 뺀다(지도 레이어와 같은 목록).
         hidden = await unobserved.places(
@@ -249,9 +262,7 @@ async def unified_search(
         ]
 
     feature_results, address_results = await asyncio.gather(_feature_results(), _address_results())
-    if feature_results is None:
-        degraded.append("features")
-    else:
+    if feature_results is not None:
         results.extend(feature_results)
     if address_results is None:
         degraded.append("addresses")

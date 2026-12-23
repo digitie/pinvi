@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import uuid
 from base64 import urlsafe_b64decode, urlsafe_b64encode
 from binascii import Error as BinasciiError
@@ -22,6 +23,7 @@ from app.models.trip_day import TripDay
 from app.models.user import User
 from app.schemas.mcp import McpToolDescriptor
 from app.services.admin_users import mask_email
+from app.services.forest_places import get_optional_forest_places, merge_search
 from app.services.fuel_unobserved import (
     PlaceCandidate,
     UnobservedFuelStations,
@@ -328,7 +330,16 @@ async def _search_features(*, request: Request, args: SearchFeaturesArgs) -> dic
     kinds = [args.kind] if args.kind else None
     bbox = _parse_bounds_csv(args.bounds)
     unobserved = get_unobserved_fuel_stations(request)
-    data = await client.search_features(
+    forest = get_optional_forest_places(request)
+
+    async def from_forest() -> list[dict[str, Any]]:
+        # 지역을 좁힌 검색은 범위로 거르는 Map 결과만 쓴다.
+        if forest is None or not args.q or bbox:
+            return []
+        found = await forest.search(args.q, limit=args.limit) or []
+        return [item for item in found if args.kind in (None, item["kind"])]
+
+    reading = client.search_features(
         q=args.q,
         kinds=kinds,
         # 숨길 주유소가 있을 때만 뺄 몫을 더 받는다.
@@ -342,7 +353,9 @@ async def _search_features(*, request: Request, args: SearchFeaturesArgs) -> dic
         max_lon=bbox.get("max_lon"),
         max_lat=bbox.get("max_lat"),
     )
+    data, ours = await asyncio.gather(reading, from_forest())
     items = [item for item in data.get("items") or [] if isinstance(item, dict)]
+    items = merge_search(args.q or "", items, ours)
     hidden = await unobserved.places(
         client,
         [

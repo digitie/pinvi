@@ -26,6 +26,18 @@ function placeCard(over: Partial<Extract<FeatureDetailCard, { kind: 'place' }>> 
   } as Extract<FeatureDetailCard, { kind: 'place' }>;
 }
 
+describe('FeatureDetailCardBody 종료된 장소', () => {
+  it('종료된 곳이면 알리고 마지막 정보를 그대로 보여 준다', () => {
+    const { rerender } = render(
+      <FeatureDetailCardBody card={placeCard({ closed_on: '2026-12-20' })} />,
+    );
+    expect(screen.getByTestId('feature-detail-card-body-ended')).toHaveTextContent('2026.12.20');
+    expect(screen.getByText('부산 광안로 1')).toBeInTheDocument();
+    rerender(<FeatureDetailCardBody card={placeCard()} />);
+    expect(screen.queryByTestId('feature-detail-card-body-ended')).toBeNull();
+  });
+});
+
 describe('FeatureDetailCardBody containing areas', () => {
   const area = (
     over: Partial<ContainingArea> & Pick<ContainingArea, 'name' | 'area_kind'>,

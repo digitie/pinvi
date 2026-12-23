@@ -40,6 +40,7 @@ from app.models.share_link import TripShareLink
 from app.models.trip import Trip
 from app.models.trip_day import TripDay
 from app.services.feature_cache import CachedFeature, cache_generation_observer, feature_cache
+from app.services.forest_places import NOTHING, ForestPlaces, trip_card
 from app.services.fuel_unobserved import PlaceCandidate, UnobservedFuelStations
 from app.services.kasi import extract_feature_coordinates
 from app.services.sun_times import DayReference, resolve_day_reference, sun_rise_set_dict
@@ -61,6 +62,7 @@ async def build_trip_view(
     weather_detail_client: KorTravelWeatherDetailClient | None = None,
     include_management: bool = True,
     unobserved_fuel: UnobservedFuelStations | None = None,
+    forest: ForestPlaces | None = None,
 ) -> dict[str, Any]:
     """Trip + 모든 Day + 모든 POI + (feature snapshot 또는 라이브러리 fresh fetch).
 
@@ -71,6 +73,9 @@ async def build_trip_view(
     4. `kor-travel-weather`의 location 축 batch(`trip_weather_batch.py`)로 POI별 weather
        조회 — feature batch(3번)와 완전히 독립이다(ADR-068, T-363/T-365)
     5. POI에 feature 정보 merge — upstream 5-state를 소비자 상태로 exhaustively 투영
+
+    `forest`가 있으면 숲·산 장소를 먼저 forest에서 찾고 나머지만 Map에 묻는다(ADR-088). forest가 답하지
+    않으면 모두 Map에 묻고, 그때 Map이 없다고 한 장소는 `unverified`로 둔다.
 
     transport 실패나 불완전 응답은 feature 부재의 근거가 아니다. 이 경우 저장 snapshot을
     유지하고 `feature_resolution_state=unverified`로 둔다.
@@ -190,6 +195,15 @@ async def build_trip_view(
     # set-based batch로 합치며 upstream 상태를 추측하지 않는다.
     resolved_features: dict[str, dict[str, Any]] = {}
     resolution_states: dict[str, str] = {}
+    in_forest = NOTHING
+    if forest is not None and feature_ids:
+        await release_read_connection(db)
+        in_forest = await forest.lookup(feature_ids)
+        for feature_id, place in in_forest.places.items():
+            # 원천에서 사라진 곳도 forest가 마지막 이름과 위치를 준다.
+            resolved_features[feature_id] = trip_card(place, feature_id)
+            resolution_states[feature_id] = "retired" if place.retired_at else "found"
+        feature_ids = [key for key in feature_ids if key not in in_forest.places]
     if kor_travel_map_client is not None and feature_ids:
         use_cache = settings.pinvi_feature_cache_enabled
         if use_cache:
@@ -265,6 +279,9 @@ async def build_trip_view(
                     stale_feature = stale_cache.get(feature_id)
                     if stale_feature is not None:
                         resolved_features[feature_id] = stale_feature.trip_card
+    for feature_id in in_forest.unsure:
+        if resolution_states.get(feature_id) in {"missing", "retired"}:
+            resolution_states[feature_id] = "unverified"
 
     fuel_candidates = [
         PlaceCandidate(poi.feature_id, _poi_title(view), _poi_category(view))

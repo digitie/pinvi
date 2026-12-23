@@ -32,6 +32,7 @@ from app.models.poi import TripDayPoi
 from app.models.poi_place_detail import TripPoiPlaceDetail
 from app.services.feature_detail import _clean, _homepage, _phone, _pick
 from app.services.feature_selection import FUEL_STATION_CATEGORY
+from app.services.forest_places import ForestPlaces, read_feature
 from app.services.opening_hours import DISPLAY_ORDER as _DISPLAY_ORDER
 from app.services.opening_hours import WEEKDAYS as _WEEKDAYS
 from app.services.opening_hours import hours_from_structured as _hours_from_structured
@@ -192,7 +193,11 @@ def extract_place_details(dto: dict[str, Any], *, today: date) -> ExtractedPlace
 
 
 async def _fetch(
-    poi: TripDayPoi, map_client: KorTravelMapClient | None, *, now: datetime
+    poi: TripDayPoi,
+    map_client: KorTravelMapClient | None,
+    forest: ForestPlaces | None,
+    *,
+    now: datetime,
 ) -> ExtractedPlaceDetails:
     if not poi.feature_id:
         # 지도 feature가 없는 직접 추가 장소 — 저장 가능한 공식 출처가 없다.
@@ -200,7 +205,7 @@ async def _fetch(
     if map_client is None:
         raise PlaceDetailsUnavailable("kor-travel-map client가 없습니다.")
     try:
-        dto = await map_client.get_feature(poi.feature_id)
+        dto = await read_feature(map_client, forest, poi.feature_id)
     except KorTravelMapError as exc:
         raise PlaceDetailsUnavailable(str(exc)) from exc
     if dto is None:
@@ -225,6 +230,7 @@ async def get_or_fetch_place_details(
     *,
     poi: TripDayPoi,
     map_client: KorTravelMapClient | None,
+    forest: ForestPlaces | None = None,
     now: datetime | None = None,
 ) -> TripPoiPlaceDetail:
     """저장된 영업 정보, 없으면 한 번 받아 저장한 것. 출처 장애면 `PlaceDetailsUnavailable`."""
@@ -232,7 +238,7 @@ async def get_or_fetch_place_details(
     if row is not None:
         return row
     moment = now or datetime.now(UTC)
-    extracted = await _fetch(poi, map_client, now=moment)
+    extracted = await _fetch(poi, map_client, forest, now=moment)
     # 같은 장소를 동시에 처음 열어도 한 행만 남는다(먼저 쓴 값이 이긴다).
     await db.execute(
         pg_insert(TripPoiPlaceDetail)
@@ -250,6 +256,7 @@ async def refresh_place_details(
     *,
     poi: TripDayPoi,
     map_client: KorTravelMapClient | None,
+    forest: ForestPlaces | None = None,
     now: datetime | None = None,
 ) -> TripPoiPlaceDetail:
     """출처에서 다시 받아 저장값을 덮어쓴다. 너무 잦으면 `PlaceDetailsRefreshTooSoon`."""
@@ -261,7 +268,7 @@ async def refresh_place_details(
             raise PlaceDetailsRefreshTooSoon(
                 max(1, int((REFRESH_INTERVAL - elapsed).total_seconds() + 0.999))
             )
-    extracted = await _fetch(poi, map_client, now=moment)
+    extracted = await _fetch(poi, map_client, forest, now=moment)
     values = _values(extracted, moment)
     await db.execute(
         pg_insert(TripPoiPlaceDetail)

@@ -17,6 +17,7 @@ from kortravelcommon.ops.request_log import RequestLogMiddleware
 from app import __version__
 from app.api.v1 import api_router
 from app.clients.kakao_local import kakao_local_client_lifespan
+from app.clients.kor_travel_forest import kor_travel_forest_client_lifespan
 from app.clients.kor_travel_geo import kor_travel_geo_client_lifespan
 from app.clients.kor_travel_map import kor_travel_map_client_lifespan
 from app.clients.kor_travel_map_admin import kor_travel_map_admin_client_lifespan
@@ -116,6 +117,8 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         kor_travel_weather_detail_client_lifespan(app),
         # ADR-086 — 주유소 상세 가격 비교·이력. 설정이 없으면 client 없이(기능 꺼짐) 기동한다.
         kor_travel_transport_client_lifespan(app),
+        # ADR-088 — 숲·산 장소. 설정이 없으면 client 없이 기동하고 Map만 쓴다.
+        kor_travel_forest_client_lifespan(app),
         kakao_local_client_lifespan(app),
         naver_local_client_lifespan(app),
         _background_workers(app),

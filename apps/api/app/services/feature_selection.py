@@ -62,6 +62,21 @@ class FeatureSelection:
         return _unique(selector.split(":", 1)[0] for selector in self.match)
 
 
+def selects(selection: FeatureSelection, kind: str, category: str | None) -> bool:
+    """Map 밖에서 온 장소에 같은 선택을 적용한다. 분류 코드는 그 아래 분류를 모두 고른다."""
+
+    def hit(selector: str) -> bool:
+        wanted, _, code = selector.partition(":")
+        if wanted != kind:
+            return False
+        prefix = code
+        while prefix.endswith("00"):
+            prefix = prefix[:-2]
+        return (category or "").startswith(prefix)
+
+    return any(map(hit, selection.match)) and not any(map(hit, selection.exclude))
+
+
 def _unique(values: Any) -> tuple[str, ...]:
     return tuple(dict.fromkeys(values))
 

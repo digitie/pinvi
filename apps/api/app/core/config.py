@@ -971,6 +971,11 @@ class Settings(BaseSettings):
     pinvi_kor_travel_transport_base_url: str = ""
     pinvi_kor_travel_transport_service_token: SecretStr | None = None
 
+    # kor-travel-forest 장소 조회(ADR-088). 숲·산 장소(휴양림, 수목원, 국립공원 시설과 탐방로, 등산로)를 서버가 직접 읽는다.
+    # 둘 중 하나라도 비면 꺼지고 지금까지처럼 Map만 쓴다. 토큰은 서버에만 둔다.
+    pinvi_kor_travel_forest_base_url: str = ""
+    pinvi_kor_travel_forest_service_token: SecretStr | None = None
+
     # kor-travel-weather 공개 REST (날씨, ADR-068) —
     # `docs/integrations/kor-travel-weather.md`. 공개 read는 인증 헤더가 없다.
     # T-362/T-363/T-364의 flag는 T-365(2026-09-18)에서 기본값 on 검증 후 구
@@ -1313,6 +1318,41 @@ class Settings(BaseSettings):
         return self
 
     @model_validator(mode="after")
+    def _validate_kor_travel_forest_service_token(self) -> Self:
+        """forest 장소 조회 설정 검증(ADR-088). transport token과 같은 규칙이다."""
+        base_url = self.pinvi_kor_travel_forest_base_url.strip()
+        if base_url and not base_url.lower().startswith(("http://", "https://")):
+            raise ValueError("PINVI_KOR_TRAVEL_FOREST_BASE_URL must start with http:// or https://")
+        if self.pinvi_kor_travel_forest_service_token is None:
+            return self
+        token = self.pinvi_kor_travel_forest_service_token.get_secret_value().strip()
+        if not token:
+            return self
+        if not re.fullmatch(r"[!-~]{32,512}", token):
+            raise ValueError(
+                "PINVI_KOR_TRAVEL_FOREST_SERVICE_TOKEN must be 32-512 printable characters"
+            )
+        others = {
+            self.pinvi_kor_travel_map_service_token.strip(),
+            self.pinvi_kor_travel_map_admin_service_token.strip(),
+            self.pinvi_vworld_api_key.strip(),
+            *(
+                secret.get_secret_value().strip()
+                for secret in (
+                    self.pinvi_kor_travel_geo_api_key,
+                    self.pinvi_kor_travel_transport_service_token,
+                    self.pinvi_kor_travel_weather_service_token,
+                )
+                if secret is not None
+            ),
+        }
+        if token in others:
+            raise ValueError(
+                "PINVI_KOR_TRAVEL_FOREST_SERVICE_TOKEN must differ from other service credentials"
+            )
+        return self
+
+    @model_validator(mode="after")
     def validate_restore_executor_boundary(self) -> Self:
         """운영 API에는 schema-swap 실행 권한을 주지 않는다."""
 
@@ -1391,6 +1431,7 @@ class Settings(BaseSettings):
                 for service in (
                     self.pinvi_kor_travel_transport_service_token,
                     self.pinvi_kor_travel_weather_service_token,
+                    self.pinvi_kor_travel_forest_service_token,
                 )
                 if service is not None
             )

@@ -328,6 +328,7 @@ def build_detail_card(
         "marker_color": dto.get("marker_color") or "P-13",
         "marker_icon": dto.get("marker_icon") or "marker",
         "homepage_url": _homepage(urls, detail),
+        "closed_on": dto.get("closed_on"),
         "official_collections": [
             title
             for titles in official_collections(dto.get("curations")).values()

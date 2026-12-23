@@ -46,6 +46,7 @@ async def _call(client: _FakeClient, **kwargs: Any) -> Any:
         "cluster_unit": None,
         "limit": 500,
         "include_geometry": False,
+        "forest": None,
     }
     params.update(kwargs)
     return await features_in_bounds(

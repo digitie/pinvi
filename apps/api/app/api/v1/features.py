@@ -94,8 +94,16 @@ from app.services.feature_selection import (
     FeatureSelection,
     FeatureSelectionError,
     build_in_bounds_selection,
+    selects,
     split_unclustered,
     unclustered_groups,
+)
+from app.services.forest_places import (
+    ForestPlaces,
+    OptionalForestPlacesDep,
+    merge_areas,
+    merge_items,
+    read_feature,
 )
 from app.services.fuel_unobserved import PlaceCandidate, UnobservedFuelStationsDep
 from app.services.map_recommendations import PROVIDERS, official_places
@@ -494,6 +502,7 @@ async def _clusters_with_items(
 async def features_in_bounds(
     _current_user: CurrentUserId,
     client: KorTravelMapHttpClientDep,
+    forest: OptionalForestPlacesDep,
     bbox: Annotated[str, Query(description="lng_min,lat_min,lng_max,lat_max")],
     zoom: Annotated[int, Query(ge=MIN_ZOOM, le=MAX_ZOOM)],
     kinds: Annotated[list[FeatureKind] | None, Query()] = None,
@@ -545,6 +554,9 @@ async def features_in_bounds(
     Map `exclude`로 서버에서 뺀다 — 묶음 개수와 항목 목록이 같은 Map 술어에서 나온다
     (`services/feature_selection.py`, `docs/architecture/explore-map-category-chips.md`).
     `unclustered_category_groups`는 묶음 응답일 때만 따로 조회해 `items`에 더한다.
+
+    장소를 하나씩 보여 주는 확대(줌 14부터)에서는 숲·산 장소를 forest 값으로 바꾸고, forest에만 있는 곳을 더한다(ADR-088).
+    forest가 답하지 않으면 Map 결과를 그대로 쓴다. 넓은 화면의 묶음 수는 Map이 센 것이다.
     """
     if category is not None:
         reject_removed_parameter(
@@ -622,15 +634,39 @@ async def features_in_bounds(
                 include_geometry=include_geometry,
             )
 
+        async def from_forest() -> list[dict[str, Any]]:
+            """화면 안의 숲·산 장소. 묶어서 보여 주는 화면과 추천 명단에는 더하지 않는다."""
+            if (
+                forest is None
+                or recommendations
+                or cluster_unit is not None
+                or map_zoom < _ITEMS_ZOOM
+                or "place" not in selection.effective_kinds
+            ):
+                return []
+            found = await forest.in_bounds(
+                west=bbox_obj.lng_min,
+                south=bbox_obj.lat_min,
+                east=bbox_obj.lng_max,
+                north=bbox_obj.lat_max,
+            )
+            return [item for item in found if selects(selection, item["kind"], item["category"])]
+
         # 공식 목록만 고른 경우 빈 provider로 전체 지도를 요청하면 안 된다.
         data: dict[str, Any] = {}
         single: FeatureSelection | None = None
+        ours: list[dict[str, Any]] = []
         if providers or not recommendations:
             clustered: FeatureSelection | None = selection
             if cluster_unit is not None or map_zoom < _ITEMS_ZOOM:
                 clustered, single = split_unclustered(selection, single_groups)
             if single is None:
-                data = await fetch(selection, part_zoom=map_zoom, unit=cluster_unit)
+                data, ours = await asyncio.gather(
+                    fetch(selection, part_zoom=map_zoom, unit=cluster_unit), from_forest()
+                )
+                if ours:
+                    theirs = [item for item in data.get("items", []) if isinstance(item, dict)]
+                    data["items"] = merge_items(theirs, ours)
             elif clustered is None:
                 data = await fetch(single, part_zoom=_ITEMS_ZOOM, unit=None)
             else:
@@ -665,7 +701,7 @@ async def features_in_bounds(
         else:
             clusters.append(_cluster_from_kor_travel_map(cluster))
     trimmed = len(items) > max_items
-    if trimmed and not official and single is None:
+    if trimmed and not official and not ours and single is None:
         # Map은 `max_items`를 넘겨 주지 않는다 — 넘겼다면 계약 위반이라 남기고 자른다(거르기가 아니라 상한 방어).
         log.warning(
             "features_in_bounds.trimmed_over_max_items",
@@ -797,10 +833,11 @@ async def get_feature(
     feature_id: Annotated[str, Path(min_length=1, max_length=200)],
     _current_user: CurrentUserId,
     client: KorTravelMapHttpClientDep,
+    forest: OptionalForestPlacesDep,
 ) -> Envelope[FeatureDetail]:
     """feature 1건 상세."""
     with _map_kor_travel_map_errors():
-        dto = await client.get_feature(feature_id)
+        dto = await read_feature(client, forest, feature_id)
     if dto is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -890,16 +927,55 @@ _CONTAINING_CARD_KINDS: frozenset[str] = frozenset({"place", "event"})
 _CONTAINING_AREAS_BUDGET_SECONDS = 0.8
 
 
+async def _containing_area_rows(
+    card: FeatureDetailCard,
+    client: KorTravelMapClient,
+    forest: ForestPlaces | None,
+    feature_id: str,
+) -> list[dict[str, Any]]:
+    async def from_map() -> list[dict[str, Any]] | KorTravelMapError:
+        try:
+            return await client.get_feature_containing_areas(
+                feature_id, area_kinds=_CONTAINING_AREA_KINDS
+            )
+        except KorTravelMapError as exc:
+            return exc
+
+    async def from_forest() -> list[dict[str, Any]] | None:
+        if forest is None or card.coord is None:
+            return None
+        try:
+            # forest가 느려도 Map이 준 구역은 보여야 한다.
+            async with asyncio.timeout(_CONTAINING_AREAS_BUDGET_SECONDS * 0.75):
+                return await forest.areas_containing(
+                    latitude=card.coord.lat, longitude=card.coord.lon
+                )
+        except TimeoutError:
+            return None
+
+    map_rows, forest_rows = await asyncio.gather(from_map(), from_forest())
+    if isinstance(map_rows, KorTravelMapError):
+        # Map이 모르는 장소는 forest의 답이 전부다. Map이 멈춘 것이면 forest가 찾은 구역만 보인다.
+        if forest_rows or (
+            forest_rows is not None and isinstance(map_rows, KorTravelMapFeatureNotFound)
+        ):
+            return forest_rows or []
+        raise map_rows
+    return merge_areas(map_rows, forest_rows or [])
+
+
 async def _attach_containing_areas(
     card: FeatureDetailCard,
     client: KorTravelMapClient,
     feature_id: str,
     labels: CategoryLabels = EMPTY_CATEGORY_LABELS,
+    forest: ForestPlaces | None = None,
 ) -> None:
     """카드에 "이 장소를 덮는 구역"을 붙인다. 선택 정보라 실패는 저하(`containing_areas`)로만 남긴다.
 
     플래그(`pinvi_map_containing_areas_enabled`)가 꺼져 있으면 Map을 부르지 않는다 — Map 국립공원
     경계 재적재 전에는 3 km 버퍼 면이 답이라 틀린 "○○국립공원 안"을 보여 주게 된다.
+    국립공원과 보호지역은 forest에도 좌표로 묻는다(ADR-088). 한쪽이 답하지 않아도 다른 쪽이 준 구역은 보인다.
     예산·호출자 취소(CancelledError/TimeoutError)는 그대로 전파해 상위 부분 카드 처리를 탄다.
     """
     if not settings.pinvi_map_containing_areas_enabled or card.kind not in _CONTAINING_CARD_KINDS:
@@ -907,9 +983,7 @@ async def _attach_containing_areas(
     try:
         # 이 timeout이 만료되면 여기서 TimeoutError — 바깥(카드 전체) 예산 만료는 취소로 와서 위로 전파된다.
         async with asyncio.timeout(_CONTAINING_AREAS_BUDGET_SECONDS):
-            rows = await client.get_feature_containing_areas(
-                feature_id, area_kinds=_CONTAINING_AREA_KINDS
-            )
+            rows = await _containing_area_rows(card, client, forest, feature_id)
         areas: list[ContainingArea] = []
         for row in rows:
             try:
@@ -945,6 +1019,7 @@ async def get_feature_detail_card(
     kakao_local: KakaoLocalClientDep,
     naver_local: NaverLocalClientDep,
     transport_exports: OptionalKorTravelTransportClientDep,
+    forest: OptionalForestPlacesDep,
     unobserved: UnobservedFuelStationsDep,
     providers: Annotated[str | None, Query()] = None,
 ) -> Envelope[FeatureDetailCard]:
@@ -966,7 +1041,7 @@ async def get_feature_detail_card(
             try:
                 async with asyncio.timeout(_DETAIL_CARD_BUDGET_SECONDS):
                     with _detail_card_stage(durations, stage):
-                        dto = await client.get_feature(feature_id)
+                        dto = await read_feature(client, forest, feature_id)
                     if dto is None:
                         raise HTTPException(
                             status_code=status.HTTP_404_NOT_FOUND,
@@ -983,7 +1058,7 @@ async def get_feature_detail_card(
                             card.degraded_providers.append("category_labels")
                     stage = "containing_areas"
                     with _detail_card_stage(durations, stage):
-                        await _attach_containing_areas(card, client, feature_id, labels)
+                        await _attach_containing_areas(card, client, feature_id, labels, forest)
                     stage = "enrichment"
                     with _detail_card_stage(durations, stage):
                         if requested and isinstance(card, PlaceDetailCard) and card.name:

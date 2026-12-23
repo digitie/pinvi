@@ -264,6 +264,8 @@ class DetailCardBase(BaseModel):
     degraded_providers: list[str] = Field(default_factory=list)
     # 이 장소를 덮는 국립공원·보호지역·위험지역(`pinvi_map_containing_areas_enabled` 켜졌을 때만).
     containing_areas: list[ContainingArea] = Field(default_factory=list)
+    # 원천에서 사라진 것을 확인한 날(KST). 숲·산 장소만 있다(ADR-088). 나머지 값은 마지막으로 받은 내용이다.
+    closed_on: Date | None = Field(default=None, exclude_if=lambda value: value is None)
 
 
 KoglType = Literal[0, 1, 2, 3, 4]
