@@ -7918,6 +7918,11 @@
             "title": "Expired Location Archive",
             "type": "integer"
           },
+          "expired_location_outbox": {
+            "default": 0,
+            "title": "Expired Location Outbox",
+            "type": "integer"
+          },
           "expired_user_consents": {
             "default": 0,
             "title": "Expired User Consents",

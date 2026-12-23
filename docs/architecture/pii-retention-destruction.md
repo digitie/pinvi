@@ -101,7 +101,7 @@
 
 - 변호사 검토에서 동의·DSR 3년, 확인자료 6개월의 근거가 달라지면 기본값을 바꾼다(설정값).
 - 컨테이너 로그를 시간 기준으로 잘라야 하면 Manager 쪽 수단(journald + `MaxRetentionSec` 등)을 따로 결정한다.
-- 비회원 초대 이메일(`trip_companions.invited_email`) 보존기한, off-box 백업 사본 30일 정리(Manager), `email_suppressions` 보존기한·
+- 비회원 초대 이메일(`trip_companions.invited_email`) 보존기한, 서버 밖 백업 사본을 두게 될 때의 30일 정리(Manager), `email_suppressions` 보존기한·
   처리방침 서술은 후속.
 - 탈퇴 회원 여행을 편집자·보기 동행이 넘겨받는 처리는 변호사 검토와 §15 30일 사전 고지 대상이다(처리방침 표시).
 

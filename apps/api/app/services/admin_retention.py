@@ -34,6 +34,7 @@ from app.services.record_retention import (
     execute_location_archive_purge,
     execute_record_retention,
     execute_withdrawn_content,
+    purge_processed_location_outbox,
 )
 from app.services.retention_guard import app_fingerprint, retention_params, scope_growth
 
@@ -619,6 +620,34 @@ async def finalize_avatar_purge(
     return _run_from_row(row)
 
 
+async def finalize_location_outbox_purge(
+    db: AsyncSession, *, run: AdminRetentionRun
+) -> AdminRetentionRun:
+    """위치 기록 파기가 커밋된 뒤, 같은 기한의 처리 끝난 대기열 사본을 나눠 지우고 결과를 영수증에 더한다.
+
+    기준 시각은 그 실행의 `started_at`이다 — 원본과 사본의 기한이 어긋나지 않는다. 실패해도 원본 파기는 그대로이고, 지운
+    만큼과 오류 종류를 영수증에 남긴다. 남은 행은 다음 실행이 지운다.
+    """
+    if run.scope == "pii" or run.started_at is None:
+        return run
+    location: dict[str, Any] = {**_dict(run.result.get("location")), "outbox_rows_deleted": 0}
+    try:
+        async for deleted in purge_processed_location_outbox(db, now=run.started_at):
+            location["outbox_rows_deleted"] += deleted
+    except Exception as exc:
+        await db.rollback()
+        location["outbox_error"] = type(exc).__name__
+        logger.error("retention run %s: 대기열 사본 정리 실패 (%s)", run.run_id, type(exc).__name__)
+    return await patch_retention_run_result(
+        db,
+        run=run,
+        updates={
+            "location": location,
+            "destroyed_total": destroyed_total({**run.result, "location": location}),
+        },
+    )
+
+
 class RetentionApprovalError(RetentionExecutionError):
     code = "RETENTION_APPROVAL_INVALID"
 
@@ -976,6 +1005,7 @@ _DESTROYED_KEYS = frozenset(
         "archived_rows",
         "deleted_active_rows",
         "archive_rows_purged",
+        "outbox_rows_deleted",
         "trips_deleted",
         "objects_deleted",
     }
