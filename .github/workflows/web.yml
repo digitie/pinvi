@@ -208,15 +208,14 @@ jobs:
             assert.equal(typeof (await import("@kor-travel/ui/admin-shell")).AdminShell, "function");
             console.log("shipped Common UI/tokens resolve from the web workspace");
           '
-          # 최종 이미지에는 개발 도구가 없어야 한다. 공용 검사기(@kor-travel/ui 1.9.0)를 채택하면 그것으로 바꾼다.
-          docker run --rm --network none --entrypoint sh "pinvi-web-ci:${PINVI_CI_SOURCE_REVISION}" -ec '
-            test "$(id -u)" != 0
-            test -f server.js
-            found="$(find /app -type d \( -path "*/node_modules/typescript" -o -path "*/node_modules/eslint" \
-              -o -path "*/node_modules/vite" -o -path "*/node_modules/vitest" -o -path "*/node_modules/@playwright" \
-              -o -path "*/node_modules/playwright-core" -o -path "*/node_modules/react-doctor" -o -path "*/node_modules/sharp" -o -path "*/node_modules/@img" \))"
-            if [ -n "$found" ]; then echo "$found"; exit 1; fi
-          '
+          # 최종 이미지에는 실행 파일만 있어야 한다. 공용 검사기를 build 단계에서 꺼내 이미지 안의 Node로 돌린다.
+          # 이미지 변환은 쓰지 않으므로 sharp도 막는다.
+          docker run --rm --entrypoint node --workdir /repo/apps/web pinvi-web-ci:build \
+            -p 'fs.readFileSync(require.resolve("@kor-travel/ui/check-web-image.cjs"), "utf8")' > "$RUNNER_TEMP/check-web-image.cjs"
+          docker run --rm -i --network none --workdir /app --entrypoint node "pinvi-web-ci:${PINVI_CI_SOURCE_REVISION}" - \
+            --public-web --server apps/web/server.js --require public/maplibre/maplibre-gl-worker.mjs \
+            --forbid sharp --forbid @img/sharp-linux-x64 --forbid @img/sharp-libvips-linux-x64 \
+            < "$RUNNER_TEMP/check-web-image.cjs"
           # 첫 화면은 API 없이도 뜬다. 이미지 HEALTHCHECK와 같이 2xx만 통과시킨다(3xx도 실패).
           answers() {
             for _ in $(seq 1 60); do
