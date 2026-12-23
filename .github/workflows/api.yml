@@ -1,46 +1,8 @@
 name: api
 
 on:
-  pull_request:
-    paths:
-      - 'apps/api/**'
-      - 'contracts/**'
-      - 'scripts/api-image-provenance.sh'
-      - 'scripts/api_image_provenance.py'
-      - 'scripts/validate-image-provenance.sh'
-      - 'scripts/trusted-backup-entrypoint.py'
-      - '.dockerignore'
-      - 'scripts/alembic_rebaseline.py'
-      - 'scripts/backup-db.sh'
-      - 'scripts/deploy-node.sh'
-      - 'scripts/docker-app.sh'
-      - 'scripts/m05_*'
-      - 'scripts/migrator-lifecycle-lock.sh'
-      - 'scripts/trusted-hotswap-entrypoint.py'
-      - 'scripts/trusted-hotswap-root.sh'
-      - 'scripts/n150-playwright-runner.sh'
-      - 'scripts/verify-v100-live-gate.sh'
-      - 'scripts/restore-db.sh'
-      - 'scripts/restore-hotswap.sh'
-      - 'scripts/restore-staging-drill.sh'
-      - 'infra/docker-compose.app.yml'
-      - 'infra/postgres/bootstrap-pinvi-runtime-role.sh'
-      - 'infra/postgres/bootstrap-pinvi-dagster-db.sh'
-      # test_compose_dagster_storage.py의 입력 — Dagster storage 배선 계약.
-      - 'infra/docker-compose.yml'
-      - 'apps/etl/dagster.yaml'
-      - 'apps/etl/Dockerfile'
-      # test_http_healthcheck_probes.py의 입력 — Web 이미지 HEALTHCHECK·curl 설치 계약.
-      - 'apps/web/Dockerfile'
-      - 'apps/web/docker/install-healthcheck-curl.sh'
-      - 'docs/runbooks/docker-app.md'
-      - 'infra/.env.prod.example'
-      - '.env.example'
-      - '.github/workflows/api.yml'
-      - '.github/workflows/aggregate-ci.yml'
-      - '.github/workflows/uv-lock-refresh.yml'
-      # test_prometheus_alert_rules.py의 입력(경보 규칙 정본 ↔ API 지표 이름).
-      - 'infra/prometheus/alerts.yml'
+  # PR에서는 aggregate-ci.yml이 부른다. 아래 push paths가 PR 조건도 겸한다(scripts/ci_scope.py가 읽는다).
+  workflow_call:
   push:
     branches: [main]
     paths:
@@ -70,16 +32,34 @@ on:
       # test_compose_dagster_storage.py의 입력 — Dagster storage 배선 계약.
       - 'infra/docker-compose.yml'
       - 'apps/etl/dagster.yaml'
+      # test_ops_dagster_location.py의 입력 — location 이름과 모듈의 정본.
+      - 'apps/etl/workspace.yaml'
+      - 'apps/etl/pyproject.toml'
       - 'apps/etl/Dockerfile'
       # test_http_healthcheck_probes.py의 입력 — Web 이미지 HEALTHCHECK·curl 설치 계약.
       - 'apps/web/Dockerfile'
       - 'apps/web/docker/install-healthcheck-curl.sh'
       - 'docs/runbooks/docker-app.md'
+      # test_m05_*.py와 test_rest_area_identity_remap.py가 읽는 화면 시험 설정과 안내서.
+      - 'apps/web/playwright.live-mutating.config.ts'
+      - 'apps/web/e2e/admin-feature-reference-reconciliations-live-mutating.live.ts'
+      - 'docs/runbooks/admin-live-e2e.md'
+      - 'docs/runbooks/v100-live-gate.md'
+      - 'docs/runbooks/rest-area-identity-remap.md'
+      - 'scripts/generate_m05_pair_contract.py'
+      # test_visitor_info_projection.py의 입력 — 웹과 함께 쓰는 상세 카드 정답.
+      - 'apps/web/tests/fixtures/detail-card-golden.json'
+      # test_privacy_retention_defaults.py의 입력 — 처리방침과 웹 게시본의 보관 기간.
+      - 'docs/legal/privacy-policy.md'
+      - 'apps/web/lib/legalDocs.ts'
+      # test_container_base_images.py의 입력(API·ETL·Web Dockerfile은 위에 있다).
+      - 'infra/nginx/Dockerfile'
+      - 'scripts/tests/test_container_base_images.py'
       - 'infra/.env.prod.example'
       - '.env.example'
-      - '.github/workflows/api.yml'
-      - '.github/workflows/aggregate-ci.yml'
-      - '.github/workflows/uv-lock-refresh.yml'
+      # unit 시험이 workflow의 배선·경로·uv 버전을 읽는다.
+      - '.github/workflows/**'
+      - 'scripts/ci_scope.py'
       # test_prometheus_alert_rules.py의 입력(경보 규칙 정본 ↔ API 지표 이름).
       - 'infra/prometheus/alerts.yml'
   # T-VN-H07D: vendored 스냅샷이 kor-travel-map main보다 뒤처졌는지 매일 비차단으로 확인한다.
@@ -175,6 +155,10 @@ jobs:
       - name: ruff check
         run: ruff check .
 
+      - name: Container base images
+        working-directory: .
+        run: python -B -m unittest discover -s scripts/tests -p test_container_base_images.py -v
+
       - name: M05 root runner lint와 shell syntax
         working-directory: .
         run: |
@@ -240,7 +224,7 @@ jobs:
 
           assert Path(config.__file__).is_relative_to("/tmp/pinvi-api-wheel-verify")
           assert config.KOR_TRAVEL_MAP_SERVICE_OPENAPI_SHA256 == (
-              "4b975ac9983e0f36ddb6bf720f2d5206542b51272a4c5a33a84bbed119187863"
+              "25ee217002164665dd16e8918b58663d6a3254420c2f7d20b29d641bb46c7f35"
           )
           assert config.KOR_TRAVEL_MAP_CACHE_TARGET_CAPABILITY_GENERATION == 7
           assert config.KOR_TRAVEL_MAP_C6C_CANCEL_PROBE_CAPABILITY_GENERATION == 2
@@ -353,7 +337,7 @@ jobs:
           assert artifact.is_file()
           payload = json.loads(artifact.read_text(encoding="utf-8"))
           assert hashlib.sha256(artifact.read_bytes()).hexdigest() == (
-              "72780038651c3db0ca8692118516824b9ed8d36ce6f21a2d291028dcecfdaaa0"
+              "4241b71648edb8c39cd69b700e17a353f2becd6836cd6b91ef4b40b872997e1f"
           )
           assert payload == {
               "capabilities": {

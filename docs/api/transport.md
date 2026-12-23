@@ -44,6 +44,7 @@
 ```
 
 - **5xx를 내지 않는다.** 레이어별 `status`: `ok` / `unavailable`(+`reason`) / `disabled`.
+- 90일 넘게 유가 자료에 나오지 않은 주유소는 싣지 않는다(아래 "오래 관측되지 않은 주유소").
 - 휴게소 `fuel_prices`는 **목록**이다(주유소 한 곳 = 한 행, 양방향 휴게소는 방향마다 한 행 — Map ADR-136). 없으면 빈 목록.
   Map 전환기(Map #1604 전)의 단일 객체·null도 서버가 목록으로 편다(웹 zod도 같은 관용). 서버는 정규화만 하고, 방향 이름은
   `packages/domain` `restAreaFuelStationLabel`이 만든다 — 이름의 마지막 괄호("서울만남(부산)주유소" → "부산 방향", "마장복합(상)주유소"
@@ -81,12 +82,14 @@
   거리다.
 - 묶음 조회가 405이면 같은 Transport의 단일 중심 조회를 쓴다 — 2 km 안의 기준 장소를 한 조회로 묶어(반경 +2 km) 중심마다
   근처 검색(`lon`·`lat`·`radius_m`)을 동시 6개로 보내고 같은 방식으로 합친다. 결과 집합은 같다.
+- 90일 넘게 유가 자료에 나오지 않은 주유소는 싣지 않는다.
 - 5xx를 내지 않는다(`markers-in-bounds`와 같은 레이어별 강등, 레이어 기한 5초). Transport 조회가 실패하면(405 제외) 그 레이어는 `unavailable`.
 - `truncated`: Transport 조회가 상한에 닿았거나 합친 결과가 `limit`을 넘었다.
 
 ## 상세 — `GET /transport/{fuel-stations|rest-areas|highway-incidents|airports}/{feature_id}`
 
-`feature_id`는 `^[A-Za-z0-9_-]{1,128}$`(아니면 422). 응답 `{item, freshness, fuel_price_freshness?, food?}`.
+`feature_id`는 `^[A-Za-z0-9_-]{1,128}$`(아니면 422). 응답 `{item, freshness, fuel_price_freshness?, food?, operation_unconfirmed}`.
+`operation_unconfirmed`는 주유소가 90일 넘게 유가 자료에 나오지 않았을 때만 `true`다. 상세는 막지 않는다.
 
 `food`(휴게소·고속도로 주유소, Map ADR-127): 한국도로공사 0502 휴게소 메뉴 요약 — `rest_area_name`·`std_rest_code`·
 `menu_count`·`price_min`/`price_median`/`price_max`·`featured[]`(대표 → 프리미엄 → 추천, `{name, price, tags[], season}`)·
@@ -220,6 +223,23 @@ PinVi 서버가 transport service export를 직접 부른다. 연결 세부는
 
 자연키가 없을 때에도 상태 ID 기반 `/transport/fuel-stations/{feature_id}/price-history`는 같은 Transport에서 조회한다.
 
+## 오래 관측되지 않은 주유소
+
+Transport `GET /v1/service/transport/fuel-stations/unobserved`가 90일 넘게 관측되지 않은 주유소를 준다. 판정은 Transport가 하고 PinVi는
+숨김과 표시만 한다. 서버가 6시간마다 읽어 메모리에 둔다. 사용자 요청은 이 조회를 기다리지 않는다.
+
+- 지도 레이어, 여행 장소 주변, `/features/nearby`, 통합 검색의 장소 결과와 MCP `search_features`에서 뺀다.
+- 여행 조회와 공유 조회의 장소, 통합 검색의 내 장소, 주유소 상세, 장소 상세 카드는 그대로 두고 `operation_unconfirmed: true`를 싣는다. 화면은 "운영 여부 확인 필요"를 보이고 상세에는 이유를 한 줄 붙인다.
+- 여행 조회와 공유 조회는 이미 확인한 것만 싣고 기다리지 않는다. 처음 보는 장소는 배경에서 확인해 다음 조회에 싣는다.
+- Kakao·Naver로 저장한 주유소는 유가 자료와 이을 키가 없어 표시가 붙지 않는다.
+- `evaluation.status`가 `unknown`이면 바로 아무것도 숨기지 않는다. `undetermined`에 든 주유소도 숨기지 않는다.
+- 404, 503, 시간 초과, 형식 오류는 판정 불가다. 직전 목록을 마지막 성공에서 24시간까지만 쓴다. 그 뒤에는 모두 보인다.
+- Map 장소에는 유가 자료의 키가 없어 Map 상세의 `transport_ref.natural_key`로 확인한다. 이름이 목록에 있는 곳은 기다려 확인하고, 분류가 주유소인 나머지는
+  배경에서 확인해 다음 조회부터 뺀다. 확인하지 못하면 숨기지 않는다. 한 번에 20곳까지 묻는다.
+- 통합 검색과 MCP 검색은 숨길 주유소가 있으면 Map에 여유분을 더 청해 `limit`을 채운다.
+
+설계는 [`docs/execplan/fuel-station-unobserved.md`](../execplan/fuel-station-unobserved.md)에 있다.
+
 ## 주유소 장소 상세 — `GET /transport/fuel-stations/{state_feature_id}` (2026-12-05)
 
 검색 결과·PG 장소 카드로 연 **주유소 장소**(Map PG place, 분류 `06020000`, UUID id)는 예전에는 유가가 없는 기본 카드였다 — 유가
@@ -299,6 +319,31 @@ client는 키의 `.`도 `%2E`로 인코딩한다. 일반철도·KTX 키는 trans
 
 `status`는 `stored`·`not_collected`·`unlinked`·`day_unresolved`(시간표가 없어도 200). 시각은 `HH:MM`(서버가 원문 `HHMMSS`를 맞춘다).
 오류: 404 `RAIL_STATION_TIMETABLE_UNAVAILABLE`(`station_not_found`·`timetable_unsupported`), 503(`query_timeout`·`busy`·…).
+
+### `GET /transport/rail-stations/detail?identity_key=`
+
+노선 하나의 앞뒤 역과 이 역의 편의시설. 키 규칙은 시간표와 같다.
+
+```jsonc
+{ "data": { "identity_key": "서울교통공사|2호선|222|강남", "station_name": "강남", "status": "stored", "stale": false,
+  "collected_at": "…", "source_name": "KRIC",
+  "routes": [ { "route_code": "2", "route_name": "2호선",
+                "previous": { "status": "known", "stops": [
+                  { "station_name": "교대(법원.검찰청)", "identity_key": "…",
+                    "place": { "feature_id": "…", "coord": { "lon": 127.01, "lat": 37.49 } } } ] },
+                "next": { "status": "unverified", "stops": [] } } ],
+  "amenities": [ { "code": "elevator", "name": "엘리베이터", "status": "listed", "reference_date": "2025-12-31",
+                   "items": [ { "ground": "지하", "floor": "1", "end_ground": "지상", "end_floor": "1", "exit_number": "1" } ] } ] } }
+```
+
+`previous`·`next`는 노선 자료의 순번이 하나 작은 역과 큰 역이다. 상행·하행을 뜻하지 않는다. 이웃 `status`는 `known`·`list_end`·
+`branched`·`sequence_gap`·`unverified`다. `stops`는 `known`이면 한 역, `branched`면 두 역 이상이고 나머지는 비어 있다. `place`는 Map에서
+찾은 그 역의 장소이고, 없으면 null이다. Map이 0.4초 안에 답하지 않거나 읽지 못해도 200이며 모든 `place`가 null이다. `list_end`는 순환선의 이음매일 수도 있어 종점으로 쓰지 않는다.
+`amenities`의 `status`는 `listed`·`no_data`·`not_collected`이고, 시설의 값은 원문 문자열이다. 옛 transport면 빈 배열이고, 형식이 다른 시설 종류는 빠진다.
+`operation_status`는 승강기류의 운행 상태 원문이며 파일을 만든 때의 상태다. 자료가 없다는 것이
+시설이 없다는 뜻은 아니다.
+응답 `status`는 `stored`·`not_collected`·`no_data`·`not_listed`·`unlinked`(`stored`가 아니면 `routes`가 비고 200).
+오류: 404 `RAIL_STATION_DETAIL_UNAVAILABLE`(`station_not_found`·`detail_unsupported`), 503은 시간표와 같다.
 
 ## 주차장·전기차 충전소·졸음쉼터 검색
 

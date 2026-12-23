@@ -319,6 +319,8 @@ export const TransportDetailResponseSchema = z.object({
    * 가격 비교 요청을 보내지 않는다.
    */
   fuel_insights_available: z.boolean().optional(),
+  /** 주유소만 — 90일 넘게 유가 자료에 나오지 않았다("운영 여부 확인 필요"). */
+  operation_unconfirmed: z.boolean().optional(),
 });
 export type TransportDetailResponse = z.infer<typeof TransportDetailResponseSchema>;
 
@@ -599,3 +601,73 @@ export const RailStationTimetableResponseSchema = z.object({
   groups: z.array(RailDestinationGroupSchema),
 });
 export type RailStationTimetableResponse = z.infer<typeof RailStationTimetableResponseSchema>;
+
+export const RailStationStopSchema = z.object({
+  station_name: z.string(),
+  identity_key: optionalText,
+  /** 이 역의 장소. 없으면 이름만 보인다. */
+  place: z.object({ feature_id: z.string(), coord: TransportCoordSchema.nullable() }).nullable(),
+});
+export type RailStationStop = z.infer<typeof RailStationStopSchema>;
+
+/** 노선 순번으로 바로 옆인 역들. 노선이 갈라지면 둘 이상이고, 확인하지 못했으면 비어 있다. */
+export const RailStationNeighborSchema = z.object({
+  status: z.enum(['known', 'list_end', 'branched', 'sequence_gap', 'unverified']),
+  stops: z.array(RailStationStopSchema),
+});
+export type RailStationNeighbor = z.infer<typeof RailStationNeighborSchema>;
+
+export const RailStationRouteSchema = z.object({
+  route_code: z.string(),
+  route_name: optionalText,
+  /** 원천 순번의 앞뒤다. 상행·하행이나 열차가 가는 쪽을 뜻하지 않는다. */
+  previous: RailStationNeighborSchema,
+  next: RailStationNeighborSchema,
+});
+export type RailStationRoute = z.infer<typeof RailStationRouteSchema>;
+
+/** 값은 원문 그대로다. */
+export const RailStationAmenityItemSchema = z.object({
+  facility_name: optionalText,
+  kind: optionalText,
+  ground: optionalText,
+  floor: optionalText,
+  exit_number: optionalText,
+  location: optionalText,
+  end_ground: optionalText,
+  end_floor: optionalText,
+  end_location: optionalText,
+  direction: optionalText,
+  gate: optionalText,
+  quantity: optionalText,
+  capacity: optionalText,
+  operating_hours: optionalText,
+  fee: optionalText,
+  phone_number: optionalText,
+  /** 기준일의 운행 상태 원문. */
+  operation_status: optionalText,
+});
+export type RailStationAmenityItem = z.infer<typeof RailStationAmenityItemSchema>;
+
+export const RailStationAmenitySchema = z.object({
+  code: z.string(),
+  name: z.string(),
+  /** `no_data`는 자료에서 이 역을 찾지 못한 것이다. 시설이 없다는 뜻이 아니다. */
+  status: z.enum(['listed', 'no_data', 'not_collected']),
+  items: z.array(RailStationAmenityItemSchema),
+  reference_date: optionalText,
+});
+export type RailStationAmenity = z.infer<typeof RailStationAmenitySchema>;
+
+/** `GET /transport/rail-stations/detail?identity_key=` — 노선 하나의 앞뒤 역과 역의 편의시설. */
+export const RailStationDetailResponseSchema = z.object({
+  identity_key: z.string(),
+  station_name: z.string(),
+  status: z.enum(['stored', 'not_collected', 'no_data', 'not_listed', 'unlinked']),
+  stale: z.boolean(),
+  collected_at: Iso8601Schema.nullable().optional(),
+  source_name: optionalText,
+  routes: z.array(RailStationRouteSchema),
+  amenities: z.array(RailStationAmenitySchema),
+});
+export type RailStationDetailResponse = z.infer<typeof RailStationDetailResponseSchema>;

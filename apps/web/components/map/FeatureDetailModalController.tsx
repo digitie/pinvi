@@ -4,17 +4,18 @@ import { featureCategory } from '@/lib/mobility';
 import { useFeatureWeather } from '@/lib/useFeatureWeather';
 import { WeatherBadge } from '@/components/weather/WeatherBadge';
 import { WeatherForecastBody } from '@/components/weather/WeatherForecastPopup';
-import { useDetailSteps } from '@/lib/useDetailSteps';
+import { useDetailSteps, type DetailSteps } from '@/lib/useDetailSteps';
+import type { StationTrail } from '@/lib/useStationTrail';
 import { StationLineMark } from '@/components/map/StationTimetables';
 import { stationLines } from '@/components/map/TransportPlaceInsights';
 import { useState } from 'react';
-import { MapDetailPanel } from '@/components/map/DetailPanel';
+import { DetailPanel, MapDetailContent } from '@/components/map/DetailPanel';
 import { FeatureDetailCardBody } from '@/components/map/FeatureDetailCardBody';
 import { useFeatureDetailCard, type EnrichmentProvider } from '@/lib/useFeatureDetailCard';
 
 /**
  * Feature 상세 컨테이너(TDR, ADR-056, F5). 마커 팝업의 "상세보기"가 열고, `useFeatureDetailCard`로
- * detail-card를 로드해 `MapDetailPanel` + `FeatureDetailCardBody`를 조립한다. 옵트인 enrichment
+ * detail-card를 로드해 `DetailPanel` + `FeatureDetailCardBody`를 조립한다. 옵트인 enrichment
  * 요청 상태를 여기서 관리한다. 양 지도(FeatureMapView/TripMapView)가 공용으로 소비한다.
  */
 export interface FeatureDetailModalControllerProps {
@@ -24,37 +25,59 @@ export interface FeatureDetailModalControllerProps {
   fallbackTitle?: string;
   /** 장소(place)가 아닌 종류도 날씨를 보인다. */
   weatherForAnyKind?: boolean;
+  /** 옆 역으로 옮겨 간 길(`useStationTrail(featureId)`). */
+  trail: StationTrail;
   onClose: () => void;
 }
 
 const ENRICH_PROVIDERS: EnrichmentProvider[] = ['kakao', 'naver'];
 
 export function FeatureDetailModalController({
+  featureId: rootId,
+  fallbackTitle,
+  weatherForAnyKind = false,
+  trail,
+  onClose,
+}: FeatureDetailModalControllerProps) {
+  const featureId = trail.current?.featureId ?? rootId;
+  const steps = useDetailSteps(featureId);
+  if (featureId == null) return null;
+  return (
+    <DetailPanel steps={steps} trail={trail} onClose={onClose} testId="feature-detail-modal">
+      <FeatureDetailContent
+        key={featureId}
+        featureId={featureId}
+        fallbackTitle={trail.current?.name ?? fallbackTitle}
+        weatherForAnyKind={weatherForAnyKind}
+        steps={steps}
+        trail={trail}
+      />
+    </DetailPanel>
+  );
+}
+
+/** `DetailPanel` 안에 그리는 장소 하나. 장소마다 새로 만들어 앞 장소의 상태가 남지 않게 한다(`key`). */
+export function FeatureDetailContent({
   featureId,
   fallbackTitle,
   weatherForAnyKind = false,
-  onClose,
-}: FeatureDetailModalControllerProps) {
+  steps,
+  trail,
+}: Pick<FeatureDetailModalControllerProps, 'fallbackTitle' | 'weatherForAnyKind'> & {
+  featureId: string;
+  steps: DetailSteps;
+  trail: StationTrail;
+}) {
   const [providers, setProviders] = useState<EnrichmentProvider[]>([]);
-  // feature가 바뀌면 enrichment 요청 상태를 초기화(새 장소는 내부 정보만으로 시작).
-  // effect 대신 렌더 중 조정(react-hooks/set-state-in-effect가 막는 effect 내부 동기 setState를 피한다).
-  const [prevFeatureId, setPrevFeatureId] = useState(featureId);
-  if (featureId !== prevFeatureId) {
-    setPrevFeatureId(featureId);
-    setProviders([]);
-  }
-
   const { card, loading, error } = useFeatureDetailCard(featureId, providers);
   const enrichmentRequested = providers.length > 0;
 
   const category = featureCategory(card);
   const title = card?.name || fallbackTitle || '장소';
   const weather = useDetailWeather(featureId, card, weatherForAnyKind);
-  const steps = useDetailSteps(featureId);
   const { weatherRef, weatherButtonRef, openWeather, closeWeather } = steps;
-  if (featureId == null) return null;
   return (
-    <MapDetailPanel
+    <MapDetailContent
       steps={steps}
       title={title}
       titleMark={<StationLineMark lines={stationLines(card)?.lines ?? []} />}
@@ -69,7 +92,6 @@ export function FeatureDetailModalController({
       }
       loading={loading && card == null}
       error={error && card == null ? error : undefined}
-      onClose={onClose}
     >
       {card && (
         <FeatureDetailCardBody
@@ -78,6 +100,7 @@ export function FeatureDetailModalController({
           enrichmentRequested={enrichmentRequested}
           enriching={loading && enrichmentRequested}
           onLoadEnrichment={() => setProviders(ENRICH_PROVIDERS)}
+          trail={trail}
         />
       )}
       {weather && (
@@ -91,13 +114,13 @@ export function FeatureDetailModalController({
           <WeatherForecastBody card={weather} onClose={closeWeather} />
         </section>
       )}
-    </MapDetailPanel>
+    </MapDetailContent>
   );
 }
 
 /** 미리보기의 선택이 풀려도 남게 상세가 직접 읽는다. 5분 캐시라 미리보기가 읽은 것을 그대로 쓴다. */
 function useDetailWeather(
-  featureId: string | null,
+  featureId: string,
   card: ReturnType<typeof useFeatureDetailCard>['card'],
   anyKind: boolean,
 ) {

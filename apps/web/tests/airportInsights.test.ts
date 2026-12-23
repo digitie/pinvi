@@ -16,6 +16,7 @@ import {
 } from '@/lib/airportInsights';
 import {
   groupTitle,
+  lineOption,
   lineTitle,
   timetableLines,
   timetableNotice,
@@ -185,6 +186,17 @@ describe('역 시간표 계산', () => {
       '공항철도',
     );
     expect(lineTitle(line('a', true))).toBe('노선');
+    // 고르기 단추는 이름이 겹칠 때만 운영기관을 붙인다.
+    const seoul1 = line('a', true, { operator_name: '서울교통공사', line_name: '1호선' });
+    const korail1 = line('b', true, { operator_name: '코레일', line_name: '1호선' });
+    const seoul4 = line('c', true, { operator_name: '서울교통공사', line_name: '4호선' });
+    const lines = [seoul1, korail1, seoul4];
+    expect(lines.map((item) => lineOption(item, lines))).toEqual([
+      '서울교통공사 1호선',
+      '코레일 1호선',
+      '4호선',
+    ]);
+    expect(lineOption(line('d', true), [line('d', true)])).toBe('노선');
     const group = {
       destination_name: '시청',
       arrival_only: false,

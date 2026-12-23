@@ -1346,7 +1346,7 @@ requires-dist = [
     { name = "astral", specifier = ">=3.2" },
     { name = "asyncpg", specifier = "==0.32.0" },
     { name = "boto3", specifier = ">=1.35" },
-    { name = "cryptography", specifier = ">=43.0" },
+    { name = "cryptography", specifier = ">=51.0.1" },
     { name = "email-validator", specifier = ">=2.2" },
     { name = "fastapi", specifier = "==0.168.4" },
     { name = "freezegun", marker = "extra == 'dev'", specifier = ">=1.5" },

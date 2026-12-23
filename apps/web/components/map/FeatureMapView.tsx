@@ -73,6 +73,7 @@ import { useExploreFilterChips, useRestoreRecommendations } from '@/lib/useExplo
 import { useFeatureDetailCard } from '@/lib/useFeatureDetailCard';
 import { useMobileWebLayout } from '@/lib/useMobileWebLayout';
 import { useRevealFromDetail } from '@/lib/useRevealFromDetail';
+import { useStationTrail } from '@/lib/useStationTrail';
 import { useTransportLayers, type TransportDetailTarget } from '@/lib/useTransportLayers';
 import { toWeatherPoints, type WeatherMapPoint } from '@/lib/weatherMapPoints';
 import { providerLabel } from '@/lib/weatherProviderLabels';
@@ -232,6 +233,7 @@ function useFeatureMapViewModel({
   const [selected, setSelected] = useState<MapPoint | null>(null);
   // F5: feature 상세 풀스크린 모달(weather 제외). null이면 닫힘.
   const [detailFeatureId, setDetailFeatureId] = useState<string | null>(null);
+  const stationTrail = useStationTrail(detailFeatureId);
   const mobileLayout = useMobileWebLayout();
 
   const [userLocation, setUserLocation] = useState<[number, number] | null>(null);
@@ -800,6 +802,7 @@ function useFeatureMapViewModel({
     renderBranch: 'render0' as const,
     closeDetails,
     setDetailFeatureId,
+    stationTrail,
     apiKey,
     autoCenter,
     camera,
@@ -928,8 +931,9 @@ function FeatureMapViewView0({ viewModel }: { viewModel: FeatureMapViewView0Mode
   const picker = usePlacePicker(featurePoints, (p) => p.title, handlePointClick);
   // 여행 지도 장소 마커와 같은 컴포넌트·모양(원 + 상자 없는 이름 라벨) — 소유자 요청 2026-11-17 "탐색지도의 마커도
   // 여행과 동일하게".
+  const highlightedId = viewModel.stationTrail.current?.featureId ?? selected?.featureId;
   const renderPlace = (point: MapPoint) => {
-    const isSelected = point.featureId != null && point.featureId === selected?.featureId;
+    const isSelected = point.featureId != null && point.featureId === highlightedId;
     return (
       <ExploreFeatureMarker
         key={point.id}
@@ -1159,15 +1163,18 @@ function FeatureMapViewView0({ viewModel }: { viewModel: FeatureMapViewView0Mode
 
 /** 지도 왼쪽(모바일은 아래)에 여는 상세. 한 번에 하나만 열린다. */
 function ExploreMapDetails({ viewModel }: { viewModel: FeatureMapViewView0Model }) {
-  const { detailFeatureId, selected, transport, searchingMobility } = viewModel;
+  const { detailFeatureId, stationTrail, selected, transport, searchingMobility } = viewModel;
   const { detail: shelter, select: selectShelter } = viewModel.shelters;
   const { selectedId } = transport;
   const selectedTransport = transport.points.find((point) => point.id === selectedId);
+  const station = stationTrail.current;
   useRevealFromDetail(
     viewModel.mapRef,
-    detailFeatureId ?? selectedId ?? shelter?.id ?? null,
+    station?.featureId ?? detailFeatureId ?? selectedId ?? shelter?.id ?? null,
     detailFeatureId != null
-      ? selected?.lngLat
+      ? station
+        ? station.lngLat
+        : selected?.lngLat
       : (selectedTransport?.lngLat ?? (shelter?.coord && [shelter.coord.lon, shelter.coord.lat])),
   );
   return (
@@ -1181,6 +1188,7 @@ function ExploreMapDetails({ viewModel }: { viewModel: FeatureMapViewView0Model 
         featureId={detailFeatureId}
         fallbackTitle={selected?.title}
         weatherForAnyKind
+        trail={stationTrail}
         onClose={() => {
           viewModel.setDetailFeatureId(null);
           // 모바일은 상세를 닫으면 팝업을 다시 띄우지(다시 읽지) 않고 선택을 끝낸다.
@@ -1449,7 +1457,8 @@ function FeatureMapViewView0Part2({ viewModel, overlayRoot }: PopupPartProps) {
 }
 
 function FeatureMapViewView0Part3({ viewModel }: { viewModel: FeatureMapViewView0Model }) {
-  const { points, selected } = viewModel;
+  const { points, selected, stationTrail } = viewModel;
+  const highlightedId = stationTrail.current?.featureId ?? selected?.featureId;
   return (
     <div className="sr-only" aria-hidden="true" data-testid="feature-map-marker-legend">
       {points.map((point) => (
@@ -1465,7 +1474,7 @@ function FeatureMapViewView0Part3({ viewModel }: { viewModel: FeatureMapViewView
           data-marker-size={point.kind === 'feature' ? EXPLORE_MARKER_SIZE : ''}
           data-marker-label={point.kind === 'feature' ? 'true' : 'false'}
           data-marker-selected={
-            point.kind === 'feature' && point.featureId === selected?.featureId ? 'true' : 'false'
+            point.kind === 'feature' && point.featureId === highlightedId ? 'true' : 'false'
           }
           data-marker-count={point.count ?? ''}
         >

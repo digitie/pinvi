@@ -2,22 +2,28 @@
 
 import { InsightRetry } from '@/components/map/FuelStationGrades';
 import { DETAIL_ACTION_CLASS } from '@/components/map/PlaceDetailParts';
+import { StationAmenities } from '@/components/map/StationAmenities';
+import { StationNeighbors } from '@/components/map/StationNeighbors';
 import { kstClock } from '@/lib/airportInsights';
 import { withOccurrenceKeys } from '@/lib/occurrenceKeys';
+import { railLineStyle } from '@/lib/railLineStyle';
 import {
   groupTitle,
   hasDeparted,
+  lineOption,
   lineTitle,
   minutesUntil,
   timetableNotice,
   waitLabel,
 } from '@/lib/stationTimetable';
 import { useNowTick } from '@/lib/useNowTick';
-import { useStationTimetable } from '@/lib/useTransportPlaceInsights';
+import type { StationTrail } from '@/lib/useStationTrail';
+import { useStationLine } from '@/lib/useTransportPlaceInsights';
 import { VirtualTable } from '@kor-travel/ui/virtual-table';
 import type {
   RailDeparture,
   RailDestinationGroup,
+  RailStationDetailResponse,
   RailStationLineRef,
   RailStationTimetableResponse,
 } from '@pinvi/schemas';
@@ -230,14 +236,14 @@ function FullTimetable({ groups, id }: { groups: RailDestinationGroup[]; id: str
 }
 
 /**
- * 노선 이름 표시. 노선이 하나면 역 이름 옆에, 여럿이면 노선 전환 버튼에 쓴다. 노선 고유 색은 받은 자료에 없어
- * PinVi 기본 색으로 그린다.
+ * 노선 이름 표시. 노선이 하나면 역 이름 옆에, 여럿이면 노선 전환 버튼에 쓴다. 바탕은 노선 색이고 모르면 검은색이다.
  */
 export function StationLineMark({ lines }: { lines: readonly RailStationLineRef[] }) {
   if (lines.length !== 1) return null;
   return (
     <span
       className="shrink-0 rounded-full bg-ink px-2 py-0.5 text-xs font-semibold text-canvas"
+      style={railLineStyle(lines[0]!.identity_key).fill}
       data-testid="station-line-mark"
     >
       {lines[0]!.line_name?.trim() || lineTitle(lines[0]!)}
@@ -257,17 +263,22 @@ function LineSwitcher({
   if (lines.length < 2) return null;
   return (
     <div role="group" aria-label="노선" className="flex flex-wrap gap-2">
-      {lines.map((line) => (
-        <button
-          key={line.identity_key}
-          type="button"
-          aria-pressed={line.identity_key === current}
-          onClick={() => onSelect(line.identity_key)}
-          className="focus-ring min-h-11 rounded-full border border-border-strong bg-canvas px-3 text-sm font-semibold text-ink aria-pressed:border-ink aria-pressed:bg-ink aria-pressed:text-canvas"
-        >
-          {lineTitle(line)}
-        </button>
-      ))}
+      {lines.map((line) => {
+        const pressed = line.identity_key === current;
+        const style = pressed ? railLineStyle(line.identity_key) : {};
+        return (
+          <button
+            key={line.identity_key}
+            type="button"
+            aria-pressed={pressed}
+            style={{ ...style.fill, ...style.border }}
+            onClick={() => onSelect(line.identity_key)}
+            className="focus-ring min-h-11 rounded-full border border-border-strong bg-canvas px-3 text-sm font-semibold text-ink aria-pressed:border-ink aria-pressed:bg-ink aria-pressed:text-canvas"
+          >
+            {lineOption(line, lines)}
+          </button>
+        );
+      })}
     </div>
   );
 }
@@ -281,7 +292,7 @@ function LineTimetable({
   onRetry,
   headingRef,
 }: {
-  state: ReturnType<typeof useStationTimetable>['state'];
+  state: ReturnType<typeof useStationLine>['state'];
   fetchedAt: number | null;
   nowMs: number;
   testId: string;
@@ -321,18 +332,72 @@ function LineTimetable({
   );
 }
 
+/** 카드와 전체 시간표에 보일 묶음. 안내만 보일 때는 비어 있다. */
+function shownGroups(state: ReturnType<typeof useStationLine>['state']): RailDestinationGroup[] {
+  return state?.state === 'ok' && timetableNotice(state.data) === null ? state.data.groups : [];
+}
+
 export interface StationTimetablesProps {
   /** 시간표가 있는 노선(`timetableLines`). */
   lines: readonly RailStationLineRef[];
-  /** 처음 고를 노선 — 마커가 가리키는 역. 없으면 첫 노선. */
+  /** 대표 노선 — 마커가 가리키는 역. 없으면 첫 노선. */
   initialLineKey?: string;
   testId: string;
   /** 방향 카드 아래의 동작 줄. 시간표가 있으면 "전체 시간표" 버튼을 넘긴다. */
   actions: (timetableButton: ReactNode) => ReactNode;
+  /** 옆 역으로 옮겨 간 길. 따라온 노선이 이 역에 있으면 그 노선을 연다. 없으면 역 이름만 보인다. */
+  trail?: StationTrail;
+}
+
+/** 고른 노선. 처음에는 따라온 노선이고, 이 역에 없으면 대표 노선이다. */
+function useSelectedLine(
+  lines: readonly RailStationLineRef[],
+  initialLineKey: string | undefined,
+  trail: StationTrail | undefined,
+) {
+  const [selected, setSelected] = useState(() =>
+    lines.some((item) => item.identity_key === trail?.lineKey) ? trail?.lineKey : initialLineKey,
+  );
+  return {
+    line: lines.find((item) => item.identity_key === selected) ?? lines[0] ?? null,
+    selectLine: (identityKey: string) => {
+      setSelected(identityKey);
+      trail?.chooseLine(identityKey);
+    },
+  };
 }
 
 /**
- * 지하철역 장소 상세(ADR-086) — 고른 노선 하나의 행선지별 카드(다음 열차·첫차·막차)와 전체 시간표. 고른 노선만
+ * 앞뒤 역 띠. 늦게 온 띠는 이미 보이는 카드를 밀므로 넣지 않는다. 옮겨 온 역은 앞뒤 역이 있을 것이므로, 늦으면 이 역만 있는
+ * 띠를 먼저 그리고 온 뒤에 이름을 채운다.
+ */
+function LineNeighbors({
+  identityKey,
+  detail,
+  late,
+  trail,
+  testId,
+}: {
+  identityKey: string;
+  detail: RailStationDetailResponse | null;
+  late: boolean;
+  trail?: StationTrail;
+  testId: string;
+}) {
+  if (late && !trail?.current) return null;
+  return (
+    <StationNeighbors
+      identityKey={identityKey}
+      detail={detail}
+      reserved={late}
+      onStation={trail?.open}
+      testId={testId}
+    />
+  );
+}
+
+/**
+ * 지하철역 장소 상세(ADR-086) — 고른 노선 하나의 앞뒤 역, 행선지별 카드(다음 열차·첫차·막차)와 전체 시간표. 고른 노선만
  * 부르고, 열린 동안 1분마다(탭이 다시 보일 때도) 다시 부른다(앞 응답은 새 응답이 올 때까지 남는다).
  */
 export function StationTimetables({
@@ -340,23 +405,29 @@ export function StationTimetables({
   initialLineKey,
   testId,
   actions,
+  trail,
 }: StationTimetablesProps) {
-  const [selected, setSelected] = useState(initialLineKey);
+  const { line, selectLine } = useSelectedLine(lines, initialLineKey, trail);
   const [full, setFull] = useState(false);
   const regionId = useId();
   const headingRef = useRef<HTMLHeadingElement>(null);
   const nowMs = useNowTick(TIMETABLE_REFRESH_MS);
-  const line = lines.find((item) => item.identity_key === selected) ?? lines[0] ?? null;
-  const { state, fetchedAt, retry } = useStationTimetable(
+  const { state, fetchedAt, retry, neighbors, late, amenities } = useStationLine(
     line?.identity_key ?? null,
     Math.floor(nowMs / TIMETABLE_REFRESH_MS),
   );
   // 기능이 꺼졌거나 하나뿐인 노선에 시간표가 없으면 칸을 두지 않는다. 노선이 여럿이면 다른 노선을 고를 수 있게 남긴다.
   const hidden =
     !line || state?.state === 'disabled' || (state?.state === 'unavailable' && lines.length < 2);
-  if (hidden) return actions(null);
-  const groups =
-    state?.state === 'ok' && timetableNotice(state.data) === null ? state.data.groups : [];
+  const facilities = <StationAmenities amenities={amenities} testId={`${testId}-amenities`} />;
+  if (hidden)
+    return (
+      <>
+        {actions(null)}
+        {facilities}
+      </>
+    );
+  const groups = shownGroups(state);
   const button = groups.length > 0 && (
     <button
       type="button"
@@ -383,7 +454,14 @@ export function StationTimetables({
         <h3 ref={headingRef} tabIndex={-1} className="sr-only">
           {lineTitle(line)} 시간표
         </h3>
-        <LineSwitcher lines={lines} current={line.identity_key} onSelect={setSelected} />
+        <LineSwitcher lines={lines} current={line.identity_key} onSelect={selectLine} />
+        <LineNeighbors
+          identityKey={line.identity_key}
+          detail={neighbors}
+          late={late}
+          trail={trail}
+          testId={`${testId}-neighbors`}
+        />
         <LineTimetable
           state={state}
           fetchedAt={fetchedAt}
@@ -395,6 +473,7 @@ export function StationTimetables({
       </section>
       {actions(button)}
       {full && groups.length > 0 && <FullTimetable groups={groups} id={regionId} />}
+      {facilities}
     </div>
   );
 }

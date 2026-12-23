@@ -32,8 +32,8 @@ PinVi **서버**가 kor-travel-transport의 token 보호 service export(`/v1/ser
 - `KorTravelTransportClient(http, service_token=…)` — httpx client 1개, lifespan이 만든다(`kor_travel_transport_client_lifespan`).
   설정이 없으면 client를 만들지 않고 dependency(`get_optional_kor_travel_transport_client`)가 `None`이다.
 - 공통 전송 `_get_export(path, params=, read_timeout=, lane=)`: 재시도 0회, connect 2초, read는 export마다(가격 분포 30초 —
-  transport 권장, 가격 이력 10초, 공항 출도착·주차 30초 — transport handler 상한 25초보다 길게, 역 시간표 10초).
-- **동시 상한·회로는 lane마다 따로**다(worker당 주유소 4 · 출도착 2 · 주차 2 · 역 시간표 2). 제공기관을 최대 20초 기다리는 출도착이
+  transport 권장, 가격 이력 10초, 공항 출도착·주차 30초 — transport handler 상한 25초보다 길게, 역 시간표·역 상세 10초).
+- **동시 상한·회로는 lane마다 따로**다(worker당 주유소 4 · 출도착 2 · 주차 2 · 역 시간표 2 · 역 상세 2 · 미관측 주유소 목록 1). 제공기관을 최대 20초 기다리는 출도착이
   주유소·주차·시간표의 자리를 잡거나 그 회로를 열지 않게 한다. 꽉 차면 1.5초까지 자리를 기다리고 그래도 없으면 `BULKHEAD_FULL`
   (지표 `pinvi_api_outbound_bulkhead_rejections_total{provider="kor_travel_transport", scope=<lane>}`). 연결 실패·timeout·code 없는 5xx가
   이어지면 그 lane의 회로를 연다(`_resilience.TransportCircuit`). code 있는 503은 연결 장애가 아니라 회로를 열지 않는다. 운영 gateway는
@@ -47,6 +47,7 @@ PinVi **서버**가 kor-travel-transport의 token 보호 service export(`/v1/ser
   | 공항 출도착 | IATA + 한국 날짜(transport가 답한 `local_date`가 PinVi 오늘과 같을 때만 넣는다 — 자정 무렵 어긋나면 캐시하지 않는다) | 60초 | transport가 제공기관 응답을 이미 5분 캐시·single-flight로 공개 화면과 나눠 쓴다 — PinVi는 같은 worker의 연달은 열기만 흡수하고 그 위에 지연을 거의 더하지 않는다 |
   | 공항 주차 | IATA | 120초 | 공항 주차 수집 주기가 5분 — 그보다 짧게 둬 새 관측이 화면에 늦게 닿는 시간을 줄인다 |
   | 역 시간표 | identity_key + 한국 날짜 | 60초 | 응답의 "다음 열차 3개"는 열차가 지나가면 바뀐다(transport ETag도 그때 바뀐다). 도시철도 배차가 수 분이라 길게 두면 떠난 열차를 "다음 열차"로 보인다 |
+  | 역 상세(앞뒤 역, 편의시설) | identity_key | 1시간(`stored`가 아니면 5분) | 노선의 역 순서는 일주일에 한 번 받는다. 아직 받지 않은 노선은 수집된 뒤 곧 보이게 짧게 둔다 |
 
 - 출도착은 worker 안에서 **같은 공항·날짜 요청을 하나로 합친다**(진행 중인 조회 하나를 함께 기다린다, 대기자마다 사본, 대기자가 끊겨도
   조회는 끝까지 돈다, 실패는 남기지 않는다). 여러 사용자가 같은 공항 시트를 동시에 열어도 출도착 lane 2자리를 같은 요청으로 다 쓰지 않는다.
@@ -124,7 +125,7 @@ PinVi **서버**가 kor-travel-transport의 token 보호 service export(`/v1/ser
 id·`status_level`을 버리고 `typical`은 `sample_days`·`occupancy_ratio`만 남긴다. `weekday_hour_available`은 transport 값이 true이고
 `weekday_hour`가 있을 때만 true다(사전집계가 없으면 패턴 칸만 숨긴다). `meta.source_status=stale`은 `stale: true`.
 
-## 3.3 PinVi 표면 — 지하철역 시간표
+## 3.3 PinVi 표면 — 지하철역 시간표, 앞뒤 역, 편의시설
 
 키는 카드 `transport_ref.lines[].identity_key`(transport 형식 `운영기관|노선|역번호|역명`, `|` 유지 — Map 자연키 `::` 형식이 아니다)다.
 서버는 노선마다 `timetable_supported`를 더한다 — `source == "kric_general_portal"`이거나 키가 `kric_general_portal:`로 시작하면(일반철도·
@@ -134,6 +135,7 @@ true다. 계약 정본: transport main 158e9ad3 `docs/service-rail-station-detai
 | PinVi | transport |
 | --- | --- |
 | `GET /transport/rail-stations/timetable?identity_key=` | `GET /v1/service/exports/rail-stations/{identity_key 전체 인코딩}/timetable`(날짜·방향 생략 = 오늘, 전체) |
+| `GET /transport/rail-stations/detail?identity_key=` | `GET /v1/service/exports/rail-stations/{identity_key 전체 인코딩}/detail` |
 
 - 키는 **query**로 받는다 — 한글·공백·괄호·`/`가 든 원문이라 경로로 받으면 프록시가 `%2F`를 풀어 경로가 깨질 수 있다. 검증은 길이
   1~400(transport 열 상한)과 제어 문자 금지(422). client가 `quote(key, safe="")`로 transport 경로 한 마디로 만든다.
@@ -143,6 +145,11 @@ true다. 계약 정본: transport main 158e9ad3 `docs/service-rail-station-detai
 - 시간표가 없는 상태(`not_collected`·`unlinked`·`day_unresolved`)는 200이다. 시각(`first_time`·`last_time`·`departure_time`·
   `arrival_time`)은 원문 `HHMMSS`·`HHMM`·`HH:MM[:SS]`을 `HH:MM`으로 맞춘다(모르는 형식은 원문). `stale`은 transport `stale` 또는
   `meta.source_status=stale`.
+- 역 상세는 키 검사와 일반철도 거르기를 시간표와 함께 쓰고, transport 응답 가운데 앞뒤 역과 편의시설(`amenities`)만 낸다. 이웃은 `status`가
+  `known`이거나 `branched`일 때만 이름이 있다. `amenities`가 없는 옛 transport면 빈 배열로 낸다. 노선 전체 순서(`stops`)는 지선이 섞여 있어 내지 않는다. 노선 순서가 없는 상태(`not_collected`·`no_data`·`not_listed`·
+  `unlinked`)는 200이다. 404는 `RAIL_STATION_DETAIL_UNAVAILABLE`, reason `station_not_found`·`detail_unsupported`다.
+- 이웃 역의 장소는 Map `GET /v1/features/rail-stations`에서 한 번에 찾아 1시간 보관한다(`kor-travel-map-rest-api.md` §2.5a). 찾지 못하거나
+  Map이 실패하거나 0.4초 안에 답하지 않으면 이름만 낸다. 형식이 다른 시설 종류는 그것만 빼고 앞뒤 역은 그대로 낸다.
 
 ## 4. 웹 — 주유소 상세 시트
 
@@ -190,19 +197,37 @@ true다. 계약 정본: transport main 158e9ad3 `docs/service-rail-station-detai
   - "주차 통계"(`ParkingPattern.tsx`, `weekday_hour_available=false`면 없음): 요일 버튼(기본 오늘, 한국 시각) + 24칸 회색 농도 띠(공항 전체
     최소~최대 안 상대값, 진할수록 붐빔, 오늘이면 지금 시각 칸 테두리, `aria-hidden`) + 접은 "시간대별 숫자 보기" 공통 `VirtualTable`. 값은
     주차장 관측 하나당 평균 여유 면(공항 합계 아님)이라 문구에 그렇게 적는다.
-- **지하철역**(`StationTimetables.tsx`): `timetable_supported` 노선만(최대 8) 다루고, 둘 이상이면 노선 버튼으로 고른다. **고른 노선만**
+- **지하철역**(`StationTimetables.tsx`): `timetable_supported` 노선만(최대 8) 다루고, 둘 이상이면 노선 버튼으로 고른다(이름이 겹칠 때만 운영기관을 붙인다). **고른 노선만**
   읽는다. 방향마다 카드 하나 — "○○행"(h4) · 다음 열차 2편("HH:MM", "N분 뒤") · "첫차 · 막차". 전체 시간표는 동작 줄의 "전체 시간표"를
   누른 뒤에만 방향마다 공통 `VirtualTable`로 그린다(시각 칸은 "출발", 도착 전용 묶음만 "도착", 서로 대신 채우지 않는다).
   `not_collected`·`unlinked`·`day_unresolved`·심야·`no_data`는 상태 안내 한 줄. `next_departures_available=false`면 "전체 시간표를
   확인해 주세요.", true인데 남은 열차가 없으면 "오늘 운행이 끝났어요.". "시간표 기준 예정 시각 · 실시간 아님"은 시간표를 보일 때만
-  붙는다. 404면 다른 노선은 고를 수 있게 두고 "이 노선은 시간표가 없어요."를 보이며, 하나뿐인 노선이면 칸을 숨긴다. 노선 고유 색은
-  자료에 없어 중립색 표시를 쓴다. 일반철도·KTX 노선은 그리지도 부르지도 않는다. 400·422는 칸 숨김(끝없는 "다시 시도"를 만들지 않는다).
-- 색은 토큰만, 컨트롤 44px(`min-h-11`), 390px에서 행은 `grid`·`truncate`로 감싼다. 계산은 `lib/airportInsights.ts`·`lib/stationTimetable.ts`.
+  붙는다. 404면 다른 노선은 고를 수 있게 두고 "이 노선은 시간표가 없어요."를 보이며, 하나뿐인 노선이면 칸을 숨긴다. 노선 이름표,
+  고른 노선 버튼, 앞뒤 역 띠는 노선 색으로 그린다(아래 표). 노선 버튼 아래에 앞뒤 역 이름을 한 줄로 보인다(`StationNeighbors.tsx`). 확인된 쪽만 보이고, 갈라지는
+  쪽은 두 역을 모두 보인다. 지도에 있는 역은 누르면 같은 상세 안에서 그 역으로 바뀐다. 뒤로 가기는 앞에 보던 역으로 돌아가고 X는 상세를
+  닫는다(`useStationTrail`). 보던 노선은 옮긴 역에서도 이어지고, 그 역에 없을 때만 대표 노선으로 연다. 뒤로 가면 그 역에서 마지막에
+  고른 노선이 나온다. 모르거나 실패하면 줄이 없다. 시간표보다 0.5초 넘게 늦으면 그 노선을 보는 동안은 넣지 않는다(노선을 바꾸거나 상세를 다시 열면 넣는다). 옮겨 온 역은 늦어도 이 역만 있는 띠를 먼저 그리고, 오면 옆 역을 채운다. 일반철도·KTX 노선은 그리지도 부르지도 않는다. 400·422는 칸 숨김(끝없는 "다시 시도"를 만들지 않는다).
+- 편의시설(`StationAmenities.tsx`)은 시간표 아래에 이어 보인다. 엘리베이터·화장실·수유실·고객센터·휠체어 충전기를 먼저 보이고 나머지는
+  접는다. 승강기류의 `operation_status`가 운행하지 않는다는 값이면 "자료 기준 미운행"을 붙이고, 처음 보는 값은 표시하지 않는다. 자료 기준일은 이 역에 자료가 있는 시설 가운데 가장 이른 날이다. 이 역의 자료가 하나도 없으면 칸이 없다.
+- 노선 색을 빼면 색은 토큰만, 컨트롤 44px(`min-h-11`), 390px에서 행은 `grid`·`truncate`로 감싼다. 계산은 `lib/airportInsights.ts`·`lib/stationTimetable.ts`.
+
+### 노선 색
+
+응답에 색이 없어 `packages/domain/src/railLineColor.ts`에 고정 목록을 둔다. 이름이 같은 다른 지역 노선(서울·부산·대구의 1호선)과 섞이지 않게
+역 `identity_key`의 앞 두 칸(`운영기관|노선`)으로 찾는다. 목록에 없으면 검은색이다. 색 위의 글자는 흰색과 검은색 가운데 대비가 큰 쪽을 쓰고(4.5:1 이상),
+흰 바탕과 구분이 약한 밝은 색은 테두리만 3:1까지 어둡게 한다. 확인한 날은 2026-12-23이다.
+
+| 노선 | 참고한 곳 |
+|---|---|
+| 서울 1~9호선(진접선 포함), 경의중앙, 수인분당(분당선·수인선 포함), 신분당, 인천 1·2, 공항철도, 우이신설, 신림, 의정부, 에버라인, 김포골드, 경춘, 경강, 서해 | [서울시 노선명 색상표](https://news.seoul.go.kr/culture/archives/522224)(2025-05) |
+| GTX-A, 자기부상, 부산 1~4호선, 대구 1~3호선, 광주 1호선, 대전 1호선 | 영어 위키백과의 노선 색 모듈([부산](https://en.wikipedia.org/wiki/Module:Adjacent_stations/Busan_Metro) 등)과 [IT위키의 노선 색 표](https://www.itwiki.kr/w/%ED%8B%80:%ED%95%9C%EA%B5%AD_%EC%B2%A0%EB%8F%84_%EB%85%B8%EC%84%A0%EC%83%89)가 같은 값이다. 공식 수치 아님 |
+| 부산김해경전철, 동해선, 대경선 | 두 곳의 값이 달라 운영기관의 노선도·대표색을 따른 IT위키의 값을 쓴다. 공식 수치 아님 |
 
 ## 5. 교통 레이어 전환
 
 - 기존 배포 이름 `PINVI_KOR_TRAVEL_MAP_TRANSPORT_ENABLED`(기본 꺼짐)와 `PINVI_KOR_TRAVEL_MAP_TRANSPORT_MAX_CONCURRENCY`(기본 16)를 유지한다. 둘 다 Transport 상태 요청에만 적용한다. 기존 export와 인증을 공유하되 회로와 동시 상한은 분리한다. 프록시 환경 변수나 리다이렉트를 따라가지 않는다.
-- Transport gateway에서 Pinvi 서버에 상태 12경로와 기존 export를 허용한 뒤 상태 6종, 목록·단건·근처 묶음·가격 이력, 옛 휴게소 별칭과 저장 여행을 대조한다. 브라우저와 모바일은 서버 인증 정보를 받지 않는다.
+- Transport gateway에서 Pinvi 서버에 상태 13경로와 기존 export를 허용한 뒤 상태 6종, 목록·단건·근처 묶음·가격 이력, 옛 휴게소 별칭과 저장 여행을 대조한다. 브라우저와 모바일은 서버 인증 정보를 받지 않는다.
 - 서버 설정이 빠지거나 상태가 미적재면 가용하지 않은 레이어로 표시한다. 404 중 `NOT_FOUND`만 실제 항목 없음이다. 405에 한해 같은 서버의 중심별 근처 조회를 허용한다.
+- 오래 관측되지 않은 주유소 목록(`/fuel-stations/unobserved`, Transport #465)은 `services/fuel_unobserved.py`가 6시간마다 읽는다. 실패하면 10분 뒤 다시 읽고, 마지막 성공에서 24시간이 지나면 버린다. Transport 저장소의 gateway 설정은 `/v1/service/transport/` 아래 경로를 이미 모두 허용하므로 따로 추가할 것은 없다. 운영에 적용됐는지는 배포할 때 확인한다. 규칙은 [`docs/api/transport.md`](../api/transport.md) "오래 관측되지 않은 주유소".
 - 검증 후에만 기존 Map 경로와 수집을 종료한다. 실패하면 종료를 보류하고 이전 호환 버전 조합을 유지한다. Pinvi에는 Map 재시도 분기가 없다.
-- `apps/api/tests/contract/transport-state-v1.json`은 Transport #453의 `docs/openapi.json`에서 `/v1/service/transport/` 아래 경로와 참조하는 스키마를 추출한 소비자 시험 기준이다. 문서용 설명·예시·헤더는 제외하고 인증은 MockTransport에서 검증한다. 제공자 변경 시 실제 명세로 재대조한다.
+- `apps/api/tests/contract/transport-state-v1.json`은 Transport #453(오래 관측되지 않은 주유소는 #465 병합본 `7abf4b42`)의 `docs/openapi.json`에서 `/v1/service/transport/` 아래 경로와 참조하는 스키마를 추출한 소비자 시험 기준이다. 문서용 설명·예시·헤더는 제외하고 인증은 MockTransport에서 검증한다. 제공자 변경 시 실제 명세로 재대조한다.

@@ -15,13 +15,19 @@ from pydantic import BaseModel, Field, ValidationError
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.clients.kor_travel_map import KorTravelMapClient
+from app.clients.kor_travel_map import MAP_SEARCH_MAX_PAGE_SIZE, KorTravelMapClient
 from app.models.poi import TripDayPoi
 from app.models.trip import Trip
 from app.models.trip_day import TripDay
 from app.models.user import User
 from app.schemas.mcp import McpToolDescriptor
 from app.services.admin_users import mask_email
+from app.services.fuel_unobserved import (
+    PlaceCandidate,
+    UnobservedFuelStations,
+    get_unobserved_fuel_stations,
+)
+from app.services.transport_place_overlap import overfetch_limit
 from app.services.trip import (
     TripBucket,
     TripListCursor,
@@ -155,7 +161,10 @@ async def call_tool(
             )
         if name == "get_trip":
             return await _get_trip(
-                db=db, user_id=user_id, args=TripIdArgs.model_validate(arguments)
+                db=db,
+                user_id=user_id,
+                args=TripIdArgs.model_validate(arguments),
+                unobserved_fuel=get_unobserved_fuel_stations(request),
             )
         if name == "list_pois":
             return await _list_pois(
@@ -228,12 +237,21 @@ async def _list_trips(
     }
 
 
-async def _get_trip(*, db: AsyncSession, user_id: uuid.UUID, args: TripIdArgs) -> dict[str, Any]:
+async def _get_trip(
+    *,
+    db: AsyncSession,
+    user_id: uuid.UUID,
+    args: TripIdArgs,
+    unobserved_fuel: UnobservedFuelStations,
+) -> dict[str, Any]:
     try:
         trip = await get_trip_for_user(db, trip_id=args.trip_id, user_id=user_id)
     except (TripNotFoundError, TripPermissionError) as exc:
         raise _trip_http(exc) from exc
-    return await build_trip_view(db, trip=trip, kor_travel_map_client=None)
+    # Map을 부르지 않으므로 이미 확인한 주유소만 표시한다.
+    return await build_trip_view(
+        db, trip=trip, kor_travel_map_client=None, unobserved_fuel=unobserved_fuel
+    )
 
 
 async def _list_pois(
@@ -309,15 +327,31 @@ async def _search_features(*, request: Request, args: SearchFeaturesArgs) -> dic
         )
     kinds = [args.kind] if args.kind else None
     bbox = _parse_bounds_csv(args.bounds)
-    return await client.search_features(
+    unobserved = get_unobserved_fuel_stations(request)
+    data = await client.search_features(
         q=args.q,
         kinds=kinds,
-        page_size=args.limit,
+        # 숨길 주유소가 있을 때만 뺄 몫을 더 받는다.
+        page_size=(
+            overfetch_limit(args.limit, ceiling=MAP_SEARCH_MAX_PAGE_SIZE)
+            if unobserved.current()
+            else args.limit
+        ),
         min_lon=bbox.get("min_lon"),
         min_lat=bbox.get("min_lat"),
         max_lon=bbox.get("max_lon"),
         max_lat=bbox.get("max_lat"),
     )
+    items = [item for item in data.get("items") or [] if isinstance(item, dict)]
+    hidden = await unobserved.places(
+        client,
+        [
+            PlaceCandidate(item.get("feature_id"), item.get("name"), item.get("category"))
+            for item in items
+        ],
+    )
+    shown = [item for item in items if item.get("feature_id") not in hidden]
+    return {**data, "items": shown[: args.limit]}
 
 
 async def _get_user_profile(*, db: AsyncSession, user_id: uuid.UUID) -> dict[str, Any]:

@@ -12,13 +12,13 @@ from collections.abc import Awaitable, Callable
 from decimal import Decimal
 
 import structlog
-from kortravelcommon.hash_chain import sha256_hex
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.requests import Request
 from starlette.responses import Response
 
 from app.core.coord_source import CoordSource
+from app.core.ip_hash import client_ip_hash
 from app.db.session import async_session_factory
 from app.services.location_audit import append_location_log, enqueue_location_audit_outbox
 
@@ -124,7 +124,7 @@ class LocationAuditMiddleware(BaseHTTPMiddleware):
                 substituted=str(request_id),
             )
 
-        ip_hash = sha256_hex(request.client.host) if request.client else sha256_hex("")
+        ip_hash = client_ip_hash(request.client.host if request.client else None)
 
         async with async_session_factory() as session:
             await enqueue_location_audit_outbox(

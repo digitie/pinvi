@@ -1,271 +1,121 @@
 name: Aggregate CI
 
 on:
+  # draft에서도 끝까지 판정한다. ready로 바꿀 때 다시 돌 필요가 없어 ready_for_review는 받지 않는다.
   pull_request:
-    types: [opened, synchronize, reopened, ready_for_review]
 
 permissions:
-  checks: read
   contents: read
-  pull-requests: read
 
 concurrency:
   group: aggregate-ci-${{ github.event.pull_request.number }}
   cancel-in-progress: true
 
 jobs:
-  aggregate:
-    name: Aggregate CI gate
-    if: github.event.pull_request.draft == false
+  changes:
     runs-on: ubuntu-latest
-    # T-348: 이 게이트는 required check가 끝나길 기다리기만 하므로, 아래 script의 내부
-    # deadline(폴링 루프 자체가 포기하는 시점)과 이 job-level timeout-minutes(GitHub
-    # Actions가 러너를 강제 종료하는 시점) 둘 다 대상 job들 중 가장 긴 것(현재 api.yml의
-    # lint-typecheck-test, 35분)보다 길어야 한다 — 둘 중 하나만 올리면 다른 쪽에서 여전히
-    # "job은 성공했는데 게이트만 포기"가 재현된다(PR #476, #480에서 실제 재현: 당시 job
-    # timeout 12분이 아니라 아래 deadline 10분에서 먼저 끊겼다). deadline을 40분으로, 이
-    # job-level timeout은 그 위에 5분 여유를 더해 45분으로 잡는다.
-    timeout-minutes: 45
-
+    timeout-minutes: 5
+    outputs:
+      api: ${{ steps.scope.outputs.api }}
+      web: ${{ steps.scope.outputs.web }}
+      mobile: ${{ steps.scope.outputs.mobile }}
+      etl: ${{ steps.scope.outputs.etl }}
+      prometheus-rules: ${{ steps.scope.outputs.prometheus-rules }}
+      base-branch: ${{ steps.scope.outputs.base-branch }}
     steps:
-      - name: Wait for required path checks
-        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          script: |
-            const owner = context.repo.owner;
-            const repo = context.repo.repo;
-            const pull_number = context.payload.pull_request.number;
-            const headSha = context.payload.pull_request.head.sha;
+          # merge commit과 그 부모(base)가 있어야 PR이 바꾼 파일을 안다.
+          fetch-depth: 2
+          persist-credentials: false
+      - id: scope
+        run: python3 scripts/ci_scope.py api web mobile etl prometheus-rules
 
-            const files = await github.paginate(github.rest.pulls.listFiles, {
-              owner,
-              repo,
-              pull_number,
-              per_page: 100,
-            });
+  base-branch:
+    # main이 아닌 branch에 쌓은 PR에서만 돌고 늘 실패한다. 시험은 그대로 다 돈다.
+    needs: changes
+    if: needs.changes.outputs.base-branch == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: |
+          echo "::error::base가 main이 아닙니다. base를 main으로 옮긴 뒤 PR을 닫았다가 다시 열어 주세요. 그래야 main과 비교해 다시 검사합니다."
+          exit 1
 
-            const changed = files.flatMap((file) =>
-              [file.filename, file.previous_filename].filter(Boolean),
-            );
-            const hasAny = (predicates) => changed.some((path) => predicates.some((predicate) => predicate(path)));
-            const startsWith = (prefix) => (path) => path.startsWith(prefix);
-            const equals = (target) => (path) => path === target;
+  api:
+    needs: changes
+    if: needs.changes.outputs.api == 'true'
+    uses: ./.github/workflows/api.yml
 
-            const requiredChecks = [];
-            // doc-fragments.yml은 path filter 없이 모든 PR에서 돈다(docs/tasks-rule.md §11) —
-            // 정본(journal·CHANGELOG·resume)에 항목을 더한 docs-only PR도 막아야 하므로 늘 기다린다.
-            // 재사용 workflow(common fragments-check.yml) job이라 check 이름은 "<호출 job> / <name>"이다.
-            requiredChecks.push("doc-fragments / doc-fragments");
-            // common-adoption.yml runs for every PR, including manifest-only changes.
-            requiredChecks.push("common-adoption-locks");
-            requiredChecks.push("docs / documentation-policy");
-            requiredChecks.push("migrations / migration-contract");
-            requiredChecks.push("ledger / task-history");
-            if (hasAny([
-              startsWith("apps/api/"),
-              startsWith("contracts/"),
-              equals("scripts/api-image-provenance.sh"),
-              equals("scripts/api_image_provenance.py"),
-              equals("scripts/validate-image-provenance.sh"),
-              equals("scripts/trusted-backup-entrypoint.py"),
-              equals(".dockerignore"),
-              equals("scripts/alembic_rebaseline.py"),
-              equals("scripts/backup-db.sh"),
-              equals("scripts/deploy-node.sh"),
-              equals("scripts/docker-app.sh"),
-              startsWith("scripts/m05_"),
-              equals("scripts/migrator-lifecycle-lock.sh"),
-              equals("scripts/trusted-hotswap-entrypoint.py"),
-              equals("scripts/trusted-hotswap-root.sh"),
-              equals("scripts/n150-playwright-runner.sh"),
-              equals("scripts/verify-v100-live-gate.sh"),
-              equals("scripts/restore-db.sh"),
-              equals("scripts/restore-hotswap.sh"),
-              equals("scripts/restore-staging-drill.sh"),
-              equals("infra/docker-compose.app.yml"),
-              equals("infra/postgres/bootstrap-pinvi-runtime-role.sh"),
-              equals("infra/postgres/bootstrap-pinvi-dagster-db.sh"),
-              // test_compose_dagster_storage.py의 입력 — api.yml paths와 같은 집합.
-              equals("infra/docker-compose.yml"),
-              equals("apps/etl/dagster.yaml"),
-              equals("apps/etl/Dockerfile"),
-              // test_http_healthcheck_probes.py의 입력 — api.yml paths와 같은 집합.
-              equals("apps/web/Dockerfile"),
-              equals("apps/web/docker/install-healthcheck-curl.sh"),
-              equals("docs/runbooks/docker-app.md"),
-              equals("infra/.env.prod.example"),
-              equals(".env.example"),
-              equals(".github/workflows/api.yml"),
-              equals(".github/workflows/aggregate-ci.yml"),
-              // test_api_dependency_lock.py가 이 workflow의 uv 버전을 읽는다.
-              equals(".github/workflows/uv-lock-refresh.yml"),
-              // test_prometheus_alert_rules.py의 입력 — api.yml paths와 같은 집합.
-              equals("infra/prometheus/alerts.yml"),
-            ])) {
-              requiredChecks.push("lint-typecheck-test");
-              requiredChecks.push("docker-provenance-image");
-              // kor-travel-map 계약 스냅샷의 핀↔vendored 정합 게이트.
-              // `Aggregate CI gate`가 유일한 required check이므로 여기에 넣지 않으면
-              // job이 red여도 머지가 막히지 않는다(= 과거 항상-skip 테스트와 같은 강도).
-              requiredChecks.push("contract-pin-consistency");
-              // T-351: api.yml의 `integration-test` matrix(`group: [1, 2, 3, 4]`)가 만드는
-              // 4개 check 이름이다 — GitHub Actions matrix job의 check 이름은
-              // "<job id> (<matrix 값>)" 형식이라 여기 문자열 그대로 정확히 맞아야 한다.
-              // api.yml의 group 개수를 바꾸면 이 배열도 같이 바꿔야 한다 — 안 바꾸면 늘어난/
-              // 줄어든 shard를 게이트가 기다리지 않아 위 contract-pin-consistency와 같은
-              // 항상-skip 맹점이 재발한다.
-              requiredChecks.push("integration-test (1)");
-              requiredChecks.push("integration-test (2)");
-              requiredChecks.push("integration-test (3)");
-              requiredChecks.push("integration-test (4)");
-            }
-            if (hasAny([
-              startsWith("apps/web/"),
-              startsWith("packages/"),
-              // 법무 문서 정본 ↔ 웹 게시본 동기 시험(web.yml `docs/legal/**`와 같은 집합)
-              startsWith("docs/legal/"),
-              equals("scripts/m05_activation_attestation.py"),
-              equals("scripts/n150-playwright-runner.sh"),
-              equals("scripts/verify-v100-live-gate.sh"),
-              equals("scripts/check_web_image_provenance.py"),
-              equals("scripts/validate-image-provenance.sh"),
-              equals("scripts/tests/test_web_image_provenance.py"),
-              equals("infra/docker-compose.app.yml"),
-              equals("infra/.env.prod.example"),
-              equals(".env.example"),
-              equals("package.json"),
-              equals("package-lock.json"),
-              equals("scripts/check-lockfile-integrity.mjs"),
-              equals(".npmrc"),
-              equals(".nvmrc"),
-              equals(".github/workflows/common-frontend-policy.yml"),
-              equals("tsconfig.base.json"),
-              equals(".github/workflows/web.yml"),
-              // 이미지 deps 스테이지의 입력. web.yml의 paths와 같은 집합이어야
-              // 한다 — 갈라지면 이미지 입력이 바뀌어도 게이트가 서지 않는다.
-              equals("apps/mobile/package.json"),
-              equals(".dockerignore"),
-              equals(".github/workflows/aggregate-ci.yml"),
-            ])) {
-              requiredChecks.push("frontend-static");
-              requiredChecks.push("lint-typecheck-build");
-              // `lint-typecheck-build`는 전체 체크아웃 트리를 검증하고 이미지는
-              // 다른 트리를 만든다. 이걸 기다리지 않으면 이미지가 서지 않는 main이
-              // merge되고, 그 사실이 1~2시간짜리 pinned rebuild에서야 드러난다.
-              requiredChecks.push("docker-image");
-              // Web Playwright는 lint/build와 별개 job이다. Aggregate gate가 유일한
-              // required check이므로 여기서 기다리지 않으면 E2E 실패가 merge를 막지 못한다(T-323).
-              // web.yml `e2e` matrix(`suite: [mocked, canvas]`)가 만드는 두 check 이름이다 —
-              // shard를 바꾸면 여기도 같이 바꾼다(apps/api/tests/unit/test_ci_shard_checks.py가 묶는다).
-              requiredChecks.push("e2e (mocked)");
-              requiredChecks.push("e2e (canvas)");
-            }
-            if (hasAny([
-              startsWith("apps/mobile/"),
-              startsWith("apps/web/vendor/"),
-              equals("scripts/check-mobile-styling.mjs"),
-              equals("scripts/mobile-web-smoke.mjs"),
-              equals("scripts/serve-mobile-export.py"),
-              startsWith("packages/"),
-              equals("package.json"),
-              equals("package-lock.json"),
-              equals("scripts/check-lockfile-integrity.mjs"),
-              equals(".npmrc"),
-              equals(".nvmrc"),
-              equals(".github/workflows/common-frontend-policy.yml"),
-              equals("tsconfig.base.json"),
-              equals(".github/workflows/mobile.yml"),
-            ])) {
-              requiredChecks.push("mobile-typecheck");
-              requiredChecks.push("mobile-lint");
-              requiredChecks.push("mobile-export");
-              requiredChecks.push("mobile-wasm-macos");
-              requiredChecks.push("mobile-doctor");
-            }
-            if (hasAny([
-              // etl.yml의 `on.pull_request.paths`를 전부 덮어야 한다 — 덮지 않은 경로만
-              // 바꾼 PR은 `sanity`가 빨개도 머지된다(`apps/etl/tests/
-              // test_ci_path_filters.py`가 둘을 묶는다).
-              startsWith("apps/etl/"),
-              // ETL 테스트가 운영 콘솔 Dagster 조회를 스키마로, 등록부를 정의로 검증한다.
-              equals("apps/api/app/services/ops_dagster.py"),
-              equals("apps/api/app/services/ops_registry.py"),
-              equals("scripts/validate-image-provenance.sh"),
-              equals(".dockerignore"),
-              equals(".github/workflows/aggregate-ci.yml"),
-              equals(".github/workflows/etl.yml"),
-            ])) {
-              requiredChecks.push("sanity");
-              // `sanity`는 전체 체크아웃 트리를 검증하고 이미지는 다른 트리를
-              // 만든다. 이걸 기다리지 않으면 이미지가 서지 않는 main이 머지되고,
-              // 그 사실이 1~2시간짜리 pinned rebuild에서야 드러난다.
-              requiredChecks.push("docker-image");
-            }
+  web:
+    needs: changes
+    if: needs.changes.outputs.web == 'true'
+    uses: ./.github/workflows/web.yml
 
-            if (hasAny([
-              // prometheus-rules.yml의 `on.pull_request.paths`와 같은 집합(경보 규칙 정본·promtool 시험).
-              startsWith("infra/prometheus/"),
-              startsWith("tests/prometheus/"),
-              equals(".github/workflows/prometheus-rules.yml"),
-              equals(".github/workflows/aggregate-ci.yml"),
-            ])) {
-              requiredChecks.push("prometheus-rules");
-            }
+  mobile:
+    needs: changes
+    if: needs.changes.outputs.mobile == 'true'
+    uses: ./.github/workflows/mobile.yml
 
-            core.info(`Changed files: ${changed.join(", ") || "(none)"}`);
-            core.info(`Required path checks: ${requiredChecks.join(", ") || "(none)"}`);
-            if (requiredChecks.length === 0) {
-              core.info("No path-filtered CI checks are required for this PR.");
-              return;
-            }
+  etl:
+    needs: changes
+    if: needs.changes.outputs.etl == 'true'
+    uses: ./.github/workflows/etl.yml
 
-            const deadline = Date.now() + 40 * 60 * 1000;
-            const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+  prometheus-rules:
+    needs: changes
+    if: needs.changes.outputs.prometheus-rules == 'true'
+    uses: ./.github/workflows/prometheus-rules.yml
 
-            while (true) {
-              const runs = await github.paginate(github.rest.checks.listForRef, {
-                owner,
-                repo,
-                ref: headSha,
-                per_page: 100,
-              });
-              const byName = new Map();
-              for (const run of runs) {
-                if (run.head_sha !== headSha || run.app?.slug !== "github-actions") {
-                  continue;
-                }
-                const previous = byName.get(run.name);
-                if (!previous || run.id > previous.id) {
-                  byName.set(run.name, run);
-                }
-              }
-              const pending = [];
+  # 아래 둘은 문서만 바꾼 PR도 막아야 하므로 조건 없이 돈다.
+  common-adoption:
+    uses: ./.github/workflows/common-adoption.yml
 
-              for (const name of requiredChecks) {
-                const run = byName.get(name);
-                if (!run) {
-                  pending.push(`${name}: missing`);
-                  continue;
-                }
-                if (run.status !== "completed") {
-                  pending.push(`${name}: ${run.status}`);
-                  continue;
-                }
-                if (run.conclusion !== "success") {
-                  core.setFailed(`${name} concluded with ${run.conclusion}`);
-                  return;
-                }
-              }
+  doc-fragments:
+    uses: ./.github/workflows/doc-fragments.yml
 
-              if (pending.length === 0) {
-                core.info("All required path-filtered checks passed.");
-                return;
-              }
-              if (Date.now() > deadline) {
-                core.setFailed(`Timed out waiting for checks: ${pending.join(", ")}`);
-                return;
-              }
+  aggregate:
+    # 임시: 저장소 설정의 필수 검사가 아래 `gate`로 바뀔 때까지 옛 이름을 같은 기준으로 낸다. 바뀌면 지운다.
+    name: Aggregate CI gate
+    needs: [changes, base-branch, api, web, mobile, etl, prometheus-rules, common-adoption, doc-fragments]
+    # 앞의 job이 실패하거나 하나만 취소돼도 판정한다. 새 push로 실행 전체가 취소되면 돌지 않고 cancelled로 남는다.
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      # 성공만 통과시킨다. 건너뜀은 changes가 필요 없다고 했을 때만 인정한다.
+      - name: Require every called workflow
+        shell: python
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          import json, os, sys
 
-              core.info(`Waiting for checks: ${pending.join(", ")}`);
-              await sleep(20 * 1000);
-            }
+          needs = json.loads(os.environ["NEEDS"])
+          scope = needs["changes"]["outputs"]
+          bad = [
+              f"{name}={job['result']}"
+              for name, job in needs.items()
+              if job["result"] != "success"
+              and not (job["result"] == "skipped" and scope.get(name) == "false")
+          ]
+          print("통과하지 못한 검사:", ", ".join(bad) or "없음")
+          sys.exit(bool(bad))
+
+  gate:
+    # 필수 검사는 이것 하나로 옮긴다. 이 workflow가 생기기 전에 연 PR은 새로 push해야 `gate`가 생긴다.
+    needs: [changes, base-branch, api, web, mobile, etl, prometheus-rules, common-adoption, doc-fragments, aggregate]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: digitie/kor-travel-common/.github/actions/gate@450f50ceafdf110adc4866e456c11ab979371869
+        with:
+          needs: ${{ toJSON(needs) }}
+          skippable: |
+            base-branch: base-branch
+            api: api
+            web: web
+            mobile: mobile
+            etl: etl
+            prometheus-rules: prometheus-rules

@@ -78,6 +78,7 @@ import { usePlaceWeather } from '@/components/map/PlaceWeatherGlyph';
 import { viewportSearchBias } from '@/lib/searchBias';
 import { useMobileWebLayout } from '@/lib/useMobileWebLayout';
 import { useRevealFromDetail } from '@/lib/useRevealFromDetail';
+import { useStationTrail, type TrailStation } from '@/lib/useStationTrail';
 import { useTransportLayers, type TransportDetailTarget } from '@/lib/useTransportLayers';
 import {
   dedupeTransportNearPoints,
@@ -193,6 +194,8 @@ export interface TripMapViewProps {
    * 옮겼어도) 그 장소를 다시 지도 가운데로 가져온다 — `selectedPoiId`만으로는 값이 그대로라 이동이 없었다.
    */
   focusRequest?: number;
+  /** 여행 장소의 상세에서 옮겨 간 옆 역. 지도도 이 역을 보인다. */
+  visitedStation?: TrailStation | null;
 }
 
 export function TripMapView(...args: Parameters<typeof useTripMapViewModel>) {
@@ -240,7 +243,8 @@ function useTripMapDetail({
   selectedFeature,
   selectedPoiId,
   mobilePanelOpen,
-}: Pick<TripMapViewProps, 'selectedPoiId' | 'mobilePanelOpen'> & {
+  visitedStation,
+}: Pick<TripMapViewProps, 'selectedPoiId' | 'mobilePanelOpen' | 'visitedStation'> & {
   mapRef: RefObject<MapLibreMap | null>;
   transport: ReturnType<typeof useTransportLayers>;
   selectedFeature: FeatureSummary | null;
@@ -254,15 +258,19 @@ function useTripMapDetail({
     transport.closeDetail();
   }
   const { selectedId, points } = transport;
+  const stationTrail = useStationTrail(detailFeatureId);
+  const station = stationTrail.current ?? visitedStation;
   const coord = selectedFeature?.coord;
-  useRevealFromDetail(
-    mapRef,
-    detailFeatureId ?? selectedId,
+  const placeLngLat: [number, number] | null | undefined =
     detailFeatureId != null
       ? coord && [coord.lon, coord.lat]
-      : points.find((point) => point.id === selectedId)?.lngLat,
+      : points.find((point) => point.id === selectedId)?.lngLat;
+  useRevealFromDetail(
+    mapRef,
+    station?.featureId ?? detailFeatureId ?? selectedId,
+    station ? station.lngLat : placeLngLat,
   );
-  return { detailFeatureId, setDetailFeatureId };
+  return { detailFeatureId, setDetailFeatureId, stationTrail, station };
 }
 
 function useTripMapViewModel({
@@ -292,6 +300,7 @@ function useTripMapViewModel({
   tripId,
   showMyLocation = false,
   focusRequest = 0,
+  visitedStation,
 }: TripMapViewProps) {
   const mapRef = useRef<MapLibreMap | null>(null);
   const overlayStackRef = useRef<HTMLDivElement | null>(null);
@@ -335,12 +344,13 @@ function useTripMapViewModel({
     nearPoints: transportNearPoints,
   });
   const transportVisible = transport.visible;
-  const { detailFeatureId, setDetailFeatureId } = useTripMapDetail({
+  const { detailFeatureId, setDetailFeatureId, stationTrail, station } = useTripMapDetail({
     mapRef,
     transport,
     selectedFeature,
     selectedPoiId,
     mobilePanelOpen,
+    visitedStation,
   });
   // fitToPoints가 읽는 값들 — 맞춤 함수가 바뀌어(=다시 맞춤) 사용자의 시점을 빼앗지 않게 ref로 둔다.
   const transportVisibleRef = useRef(transportVisible);
@@ -965,6 +975,8 @@ function useTripMapViewModel({
     className,
     clearLongPress,
     detailFeatureId,
+    station,
+    stationTrail,
     featurePoints,
     featureClusterPoints,
     shownFeatureClusters,
@@ -1034,7 +1046,7 @@ function TripMapViewView0({ viewModel }: { viewModel: TripMapViewView0Model }) {
     apiKey,
     className,
     clearLongPress,
-    detailFeatureId,
+    station,
     featurePoints,
     featureClusterPoints,
     shownFeatureClusters,
@@ -1048,7 +1060,6 @@ function TripMapViewView0({ viewModel }: { viewModel: TripMapViewView0Model }) {
     longPressCreatedAtRef,
     mapMinHeightClassName,
     markerPoints,
-    mobileLayout,
     onCreatePoiAtCoordinate,
     onMarkerContextMenu,
     onSelectPoi,
@@ -1088,6 +1099,8 @@ function TripMapViewView0({ viewModel }: { viewModel: TripMapViewView0Model }) {
     () => splitUnclustered(featurePoints),
     [featurePoints],
   );
+  // 옆 역을 보는 동안 처음 고른 여행 장소를 강조하지 않는다.
+  const highlightedPoiId = station ? null : selectedPoiId;
   const renderFeature = (marker: FeaturePoint) => (
     <CirclePlaceMarker
       key={marker.feature.feature_id}
@@ -1096,7 +1109,9 @@ function TripMapViewView0({ viewModel }: { viewModel: TripMapViewView0Model }) {
       color={marker.color}
       size={FEATURE_MARKER_SIZE}
       className="trip-map-feature-marker"
-      zIndex={markerZIndex(selectedFeature?.feature_id === marker.feature.feature_id)}
+      zIndex={markerZIndex(
+        (station?.featureId ?? selectedFeature?.feature_id) === marker.feature.feature_id,
+      )}
       title={picker.label(marker)}
       ariaLabel={picker.label(marker)}
       onClick={() => picker.choose(marker)}
@@ -1213,8 +1228,8 @@ function TripMapViewView0({ viewModel }: { viewModel: TripMapViewView0Model }) {
                   title={
                     resolutionNotice ? `${marker.point.title} (${resolutionNotice})` : undefined
                   }
-                  selected={marker.point.poiId === selectedPoiId}
-                  zIndex={markerZIndex(marker.point.poiId === selectedPoiId)}
+                  selected={marker.point.poiId === highlightedPoiId}
+                  zIndex={markerZIndex(marker.point.poiId === highlightedPoiId)}
                   highlighted={marker.point.featureResolutionState === 'missing'}
                   ariaLabel={
                     marker.point.stopNumber
@@ -1314,17 +1329,32 @@ function TripMapViewView0({ viewModel }: { viewModel: TripMapViewView0Model }) {
         </div>
       </div>
       {picker.dialog}
-      <FeatureDetailModalController
-        featureId={detailFeatureId}
-        fallbackTitle={selectedFeature?.name}
-        onClose={() => {
-          setDetailFeatureId(null);
-          // 모바일은 시트를 열 때 팝업을 내렸다 — 시트를 닫으면 팝업을 다시 띄우지(다시 읽지) 않고 선택을 끝낸다.
-          if (mobileLayout) setSelectedFeature(null);
-        }}
-      />
+      <TripMapFeatureDetail viewModel={viewModel} />
       <TransportDetailDialog target={transport.detail} onClose={transport.closeDetail} />
     </div>
+  );
+}
+
+function TripMapFeatureDetail({ viewModel }: { viewModel: TripMapViewView0Model }) {
+  const {
+    detailFeatureId,
+    mobileLayout,
+    selectedFeature,
+    setDetailFeatureId,
+    setSelectedFeature,
+    stationTrail,
+  } = viewModel;
+  return (
+    <FeatureDetailModalController
+      featureId={detailFeatureId}
+      fallbackTitle={selectedFeature?.name}
+      trail={stationTrail}
+      onClose={() => {
+        setDetailFeatureId(null);
+        // 모바일은 시트를 열 때 팝업을 내렸다 — 시트를 닫으면 팝업을 다시 띄우지(다시 읽지) 않고 선택을 끝낸다.
+        if (mobileLayout) setSelectedFeature(null);
+      }}
+    />
   );
 }
 
@@ -1550,14 +1580,14 @@ function TripMapFeaturePopup({
 }
 
 function TripMapViewView0Part3({ viewModel }: { viewModel: TripMapViewView0Model }) {
-  const { points, selectedPoiId, weatherCardsByPoiId, tripId } = viewModel;
+  const { points, selectedPoiId, station, weatherCardsByPoiId, tripId } = viewModel;
   return (
     <div className="sr-only" aria-hidden="true" data-testid="trip-map-marker-legend">
       {points.map((point) => (
         <TripMapMarkerLegendRow
           key={point.poiId}
           point={point}
-          selected={point.poiId === selectedPoiId}
+          selected={!station && point.poiId === selectedPoiId}
           tripId={tripId}
           dayCard={weatherCardsByPoiId?.[point.poiId] ?? null}
         />

@@ -40,6 +40,7 @@ from app.models.share_link import TripShareLink
 from app.models.trip import Trip
 from app.models.trip_day import TripDay
 from app.services.feature_cache import CachedFeature, cache_generation_observer, feature_cache
+from app.services.fuel_unobserved import PlaceCandidate, UnobservedFuelStations
 from app.services.kasi import extract_feature_coordinates
 from app.services.sun_times import DayReference, resolve_day_reference, sun_rise_set_dict
 from app.services.trip_weather_batch import (
@@ -59,6 +60,7 @@ async def build_trip_view(
     kor_travel_map_client: KorTravelMapClient | None,
     weather_detail_client: KorTravelWeatherDetailClient | None = None,
     include_management: bool = True,
+    unobserved_fuel: UnobservedFuelStations | None = None,
 ) -> dict[str, Any]:
     """Trip + 모든 Day + 모든 POI + (feature snapshot 또는 라이브러리 fresh fetch).
 
@@ -79,6 +81,10 @@ async def build_trip_view(
     `weather_detail_client`가 미주입(`None`)인 경우 — 같은 원칙으로 weather 조회를 시도하지
     않고 POI마다 균일하게 `unavailable`로 표시한다(feature 상태와 무관, MCP 도구처럼
     live 호출을 안 하는 소비자가 이 경로를 쓴다).
+
+    `unobserved_fuel`이 있으면 90일 넘게 유가 자료에 없는 주유소의 장소에 `operation_unconfirmed`를
+    켠다. 날씨를 읽는 동안 배경에서 확인하고 따로 기다리지 않는다. 그때까지 확인하지 못한 장소는
+    표시 없이 나가고 다음 조회에 나온다.
 
     Args:
         db: AsyncSession.
@@ -260,6 +266,14 @@ async def build_trip_view(
                     if stale_feature is not None:
                         resolved_features[feature_id] = stale_feature.trip_card
 
+    fuel_candidates = [
+        PlaceCandidate(poi.feature_id, _poi_title(view), _poi_category(view))
+        for poi in pois
+        for view in (_poi_feature_view(poi, resolved_features),)
+    ]
+    if unobserved_fuel is not None and kor_travel_map_client is not None:
+        unobserved_fuel.ask_later(kor_travel_map_client, fuel_candidates)
+
     (
         weather_by_day_index,
         weather_cards_by_day_index,
@@ -282,6 +296,10 @@ async def build_trip_view(
         for day in days
     }
 
+    unconfirmed_fuel: frozenset[str] = (
+        unobserved_fuel.known(fuel_candidates) if unobserved_fuel is not None else frozenset()
+    )
+
     # day_index → POI 리스트
     pois_by_day_index: dict[int, list[dict[str, Any]]] = {}
     broken_count = 0
@@ -294,14 +312,8 @@ async def build_trip_view(
         if resolution_state in {"missing", "retired"}:
             broken_count += 1
 
-        feature_view = (
-            (resolved_features.get(feature_id, {}) if feature_id is not None else {})
-            or poi.feature_snapshot
-            or {}
-        )
-        title = None
-        if isinstance(feature_view, dict):
-            title = feature_view.get("name") or feature_view.get("title")
+        feature_view = _poi_feature_view(poi, resolved_features)
+        title = _poi_title(feature_view)
 
         pois_by_day_index.setdefault(poi.day_index, []).append(
             {
@@ -321,6 +333,7 @@ async def build_trip_view(
                     poi.custom_marker_color,
                 ),
                 "feature_resolution_state": resolution_state,
+                "operation_unconfirmed": feature_id in unconfirmed_fuel,
                 "user_note": poi.user_note,
                 "planned_arrival_at": poi.planned_arrival_at,
                 "planned_departure_at": poi.planned_departure_at,
@@ -383,6 +396,22 @@ async def build_trip_view(
         "share_links": share_links_view,
         "broken_feature_count": broken_count,
     }
+
+
+def _poi_feature_view(poi: TripDayPoi, resolved: dict[str, dict[str, Any]]) -> dict[str, Any]:
+    """최신 feature, 없으면 저장 snapshot."""
+    return resolved.get(poi.feature_id or "") or poi.feature_snapshot or {}
+
+
+def _poi_title(feature_view: dict[str, Any]) -> str | None:
+    if not isinstance(feature_view, dict):
+        return None
+    return feature_view.get("name") or feature_view.get("title")
+
+
+def _poi_category(feature_view: dict[str, Any]) -> str | None:
+    category = feature_view.get("category") if isinstance(feature_view, dict) else None
+    return category if isinstance(category, str) else None
 
 
 def _trip_to_dict(trip: Trip) -> dict[str, Any]:

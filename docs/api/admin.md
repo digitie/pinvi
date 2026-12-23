@@ -502,7 +502,8 @@ Mutation body:
   verification/session/OAuth transient row를 삭제한다.
 - location scope는 6개월 초과 `location_access_log` row를 `app.location_access_log_archive`에
   복사한 뒤 active table에서 삭제한다. trigger는 retention transaction의
-  `app.retention_location_delete_allowed=on` 설정에서만 이 DELETE를 허용한다.
+  `app.retention_location_delete_allowed=on` 설정에서만 이 DELETE를 허용한다. 커밋 뒤 `location_audit_outbox`의 처리 끝난
+  행을 같은 기한으로 나눠 지운다(`result.location.outbox_rows_deleted`, 실패하면 `outbox_error`).
 - `admin_audit_log` PII 후보는 PII 삭제 후보가 아니라 별도 audit retention 정책으로 집계한다.
   append-only 감사 원장이므로 삭제하지 않고 `skipped_admin_audit_pii_over_retention` result로 기록한다.
 

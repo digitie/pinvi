@@ -295,6 +295,7 @@ class AdminRecordRetentionSummary(BaseModel):
     expired_user_consents: int = 0
     expired_dsr_requests: int = 0
     expired_location_archive: int = 0
+    expired_location_outbox: int = 0
 
 
 class AdminAuditRetentionSummary(BaseModel):

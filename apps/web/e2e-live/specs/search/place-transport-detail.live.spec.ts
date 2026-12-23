@@ -22,7 +22,18 @@ interface TransportCard {
   station_timetable_available?: boolean;
 }
 
+interface NeighborsBody {
+  data?: { routes?: { previous: { status: string }; next: { status: string } }[] };
+}
+
 const isPath = (re: RegExp) => (res: Response) => re.test(new URL(res.url()).pathname);
+
+/** 응답 본문을 다 받은 때(ms). */
+async function arrivedAt(res: Response): Promise<number> {
+  await res.finished();
+  const { startTime, responseEnd } = res.request().timing();
+  return startTime + responseEnd;
+}
 
 /** 상세 시트를 연 뒤 공항·역 요청 경로를 모은다(시트를 열기 전에 듣기 시작한다). */
 function recordTransportCalls(page: Page): string[] {
@@ -126,6 +137,15 @@ test.describe('SRCH 교통 장소 상세', () => {
     page,
   }, ti) => {
     const seen = recordTransportCalls(page);
+    const detailPromise = page
+      .waitForResponse(isPath(/\/transport\/rail-stations\/detail$/), { timeout: 45_000 })
+      .catch(() => null);
+    const timetablePromise = page
+      .waitForResponse(isPath(/\/transport\/rail-stations\/timetable$/), { timeout: 45_000 })
+      .catch(() => null);
+    /** 부른 노선 수. 시간표는 1분마다 같은 노선을 다시 부르므로 요청 수로 세지 않는다. */
+    const timetableLines = () =>
+      new Set(seen.filter((p) => p.includes('/rail-stations/timetable'))).size;
     const { card } = await searchPickOpenDetail(
       page,
       '서울역',
@@ -148,11 +168,7 @@ test.describe('SRCH 교통 장소 상세', () => {
       return;
     }
     const supported = lines.filter((l) => l.timetable_supported).slice(0, 8);
-    await expect
-      .poll(() => seen.filter((p) => p.includes('/rail-stations/timetable')).length, {
-        timeout: 20_000,
-      })
-      .toBe(1);
+    await expect.poll(timetableLines, { timeout: 20_000 }).toBe(1);
     // 고른 노선 하나만 읽는다. 일반철도·KTX 키는 부르지 않는다.
     expect(seen.some((p) => decodeURIComponent(p).includes('kric_general_portal:'))).toBe(false);
     const station = modal.body(page).getByTestId(`${ID}-station`);
@@ -164,13 +180,37 @@ test.describe('SRCH 교통 장소 상세', () => {
     if (await group.isVisible()) {
       await expect(station.getByTestId(`${ID}-station-meta`)).toContainText('실시간 아님');
     }
+    // 앞뒤 역 — 응답이 확인한 이웃만 보인다. 하나도 없거나 503·응답 없음이면 줄이 없고 시간표는 그대로다.
+    const detailResponse = await detailPromise;
+    const detail = detailResponse?.ok()
+      ? ((await detailResponse.json().catch(() => null)) as NeighborsBody | null)
+      : null;
+    const known = (detail?.data?.routes ?? [])
+      .flatMap((route) => [route.previous, route.next])
+      .filter((side) => side.status === 'known').length;
+    ti.annotations.push({
+      type: 'data',
+      description: `neighbors status=${detailResponse?.status() ?? '없음'} known=${known}`,
+    });
+    const band = station.getByTestId(`${ID}-station-neighbors`);
+    if (known === 0) {
+      await expect(band).toHaveCount(0);
+    } else {
+      // 시간표보다 0.5초 넘게 늦게 오면 카드를 밀지 않으려고 넣지 않는다(노선을 다시 골라야 보인다).
+      const lateBy =
+        (await arrivedAt(detailResponse!)) - (await arrivedAt((await timetablePromise)!));
+      ti.annotations.push({
+        type: 'data',
+        description: `neighbors late by ${Math.round(lateBy)}ms`,
+      });
+      if (lateBy <= 400) await expect(band).toHaveCount(1);
+    }
+    expect(seen.filter((p) => p.includes('/rail-stations/detail'))).toHaveLength(1);
     const lineButtons = station.getByRole('group', { name: '노선' }).getByRole('button');
     if (supported.length > 1) {
       await expect(lineButtons).toHaveCount(supported.length);
       await lineButtons.nth(1).click();
-      await expect
-        .poll(() => seen.filter((p) => p.includes('/rail-stations/timetable')).length)
-        .toBe(2);
+      await expect.poll(timetableLines).toBe(2);
     }
     await shot(page, 'SRCH-058', 'station-detail');
   });

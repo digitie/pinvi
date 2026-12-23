@@ -120,9 +120,9 @@ def test_web_image_probe_is_the_canonical_curl_argv() -> None:
     options, argv = _image_probe(WEB_DOCKERFILE)
     assert argv == [*CANONICAL_FLAGS, "http://127.0.0.1:3000/"]
     # 이미지 기본 CMD의 포트와 probe 포트가 같아야 한다(exec 형식은 env를 펼치지 않는다).
-    assert 'CMD ["npx", "next", "start", "-p", "3000"]' in WEB_DOCKERFILE.read_text(
-        encoding="utf-8"
-    )
+    source = WEB_DOCKERFILE.read_text(encoding="utf-8")
+    assert "\nENV PORT=3000\n" in source
+    assert '\nCMD ["node", "server.js"]\n' in source
     assert _seconds(options["interval"]) >= 30
     assert _seconds(options["timeout"]) > 4  # curl `--max-time 4`가 먼저 끝난다.
 
@@ -212,7 +212,7 @@ def test_no_compose_healthcheck_polls_faster_than_30_seconds(compose: Path) -> N
     ],
 )
 def test_forking_project_containers_run_under_docker_init(compose: Path, service: str) -> None:
-    """`npx next start`·uvicorn workers·dagster webserver는 자식 고아를 거두지 않는다(n150 좀비 실측)."""
+    """Next 서버·uvicorn workers·dagster webserver는 자식 고아를 거두지 않는다(n150 좀비 실측)."""
 
     assert _services(compose)[service].get("init") is True
 

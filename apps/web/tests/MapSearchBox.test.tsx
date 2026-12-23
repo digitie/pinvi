@@ -57,6 +57,21 @@ describe('MapSearchBox', () => {
     expect(searchPlaces.mock.calls[1]![0]).toEqual({ q: '도산서원', limit: 8, bbox: null });
   });
 
+  it('저장한 주유소가 유가 자료에 오래 없으면 결과에 운영 여부 확인 필요를 보인다', async () => {
+    searchPlaces.mockResolvedValue({
+      results: [
+        makeResult({ source: 'my_poi', name: '문닫은 주유소', operation_unconfirmed: true }),
+        makeResult({ source: 'my_poi', name: '영업 주유소', operation_unconfirmed: false }),
+      ],
+      degraded_sources: [],
+    });
+    render(<MapSearchBox onSelect={vi.fn()} />);
+    fireEvent.change(screen.getByLabelText('장소·주소 검색'), { target: { value: '주유소' } });
+    const rows = await screen.findAllByTestId('map-search-result-my_poi');
+    expect(rows[0]).toHaveTextContent('운영 여부 확인 필요');
+    expect(rows[1]).not.toHaveTextContent('운영 여부 확인 필요');
+  });
+
   it.each([
     [[], '검색 결과가 없습니다.'],
     // 키가 없는 kakao·naver는 늘 실린다.

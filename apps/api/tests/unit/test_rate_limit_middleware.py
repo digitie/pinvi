@@ -2,23 +2,34 @@
 
 from __future__ import annotations
 
+import json
+from collections.abc import Iterator
+
 import pytest
 from fastapi import FastAPI, Request
 from fastapi.testclient import TestClient
+from httpx import Response
+from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
 
 from app.core.config import settings
 from app.core.security import create_access_token
 from app.middleware.rate_limit import (
     MemoryRateLimitBackend,
     RateLimitMiddleware,
+    _email_from_body,
     _policy_for_request,
+    _visitor_address_known,
+    rate_limit_config_warnings,
 )
 
 USER_ID = "00000000-0000-0000-0000-000000000101"
+FRONT = "10.0.0.1"
+VISITOR = "1.1.1.1"
 
 
 @pytest.fixture(autouse=True)
 def _reset_rate_limit_settings(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("FORWARDED_ALLOW_IPS", FRONT)
     monkeypatch.setattr(settings, "pinvi_rate_limit_enabled", True)
     monkeypatch.setattr(settings, "pinvi_rate_limit_backend", "memory")
     monkeypatch.setattr(settings, "pinvi_rate_limit_fail_open", False)
@@ -26,6 +37,7 @@ def _reset_rate_limit_settings(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(settings, "pinvi_rate_limit_public_per_minute", 60)
     monkeypatch.setattr(settings, "pinvi_rate_limit_authenticated_per_minute", 60)
     monkeypatch.setattr(settings, "pinvi_rate_limit_auth_per_minute", 5)
+    monkeypatch.setattr(settings, "pinvi_rate_limit_login_ip_per_minute", 30)
     monkeypatch.setattr(settings, "pinvi_rate_limit_oauth_per_minute", 10)
     monkeypatch.setattr(settings, "pinvi_rate_limit_storage_upload_per_minute", 30)
     monkeypatch.setattr(settings, "pinvi_rate_limit_feature_search_per_minute", 60)
@@ -36,7 +48,7 @@ def _reset_rate_limit_settings(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(settings, "pinvi_rate_limit_bypass_paths", ["/health", "/metrics"])
 
 
-def _client(backend: MemoryRateLimitBackend | None = None) -> TestClient:
+def _app(backend: MemoryRateLimitBackend | None = None) -> FastAPI:
     app = FastAPI()
     app.add_middleware(RateLimitMiddleware, backend=backend or MemoryRateLimitBackend())
 
@@ -44,6 +56,10 @@ def _client(backend: MemoryRateLimitBackend | None = None) -> TestClient:
     async def public_ping() -> dict[str, bool]:
         return {"ok": True}
 
+    @app.post("/auth/password/reset")
+    @app.post("/auth/verify-email")
+    @app.post("/mobile/auth/verify-email")
+    @app.post("/mobile/auth/login")
     @app.post("/auth/login")
     async def login(request: Request) -> dict[str, object]:
         body = await request.json()
@@ -57,7 +73,11 @@ def _client(backend: MemoryRateLimitBackend | None = None) -> TestClient:
     async def health() -> dict[str, bool]:
         return {"ok": True}
 
-    return TestClient(app)
+    return app
+
+
+def _client(backend: MemoryRateLimitBackend | None = None) -> TestClient:
+    return TestClient(_app(backend), client=(VISITOR, 40000))
 
 
 def test_weather_markers_in_bounds_shares_feature_search_bucket() -> None:
@@ -99,6 +119,176 @@ def test_auth_low_policy_uses_email_dimension_and_replays_body(
     assert second.status_code == 429
     assert other_email.status_code == 200
     assert other_email.json()["email"] == "b@example.com"
+
+
+@pytest.mark.parametrize("path", ["login", "verify-email"])
+def test_web_and_mobile_share_one_auth_limit(monkeypatch: pytest.MonkeyPatch, path: str) -> None:
+    monkeypatch.setattr(settings, "pinvi_rate_limit_auth_per_minute", 2)
+    client = _client()
+    body = {"email": "a@example.com", "password": "x"}
+
+    assert client.post(f"/auth/{path}", json=body).status_code == 200
+    assert client.post(f"/mobile/auth/{path}", json=body).status_code == 200
+    for prefix in ("/auth", "/mobile/auth", "/v1/mobile/auth"):
+        response = client.post(f"{prefix}/{path}", json=body)
+        assert response.status_code == 429, prefix
+        assert int(response.headers["Retry-After"]) >= 1
+
+
+def test_auth_limit_counts_one_address_however_it_is_written(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(settings, "pinvi_rate_limit_auth_per_minute", 1)
+    client = _client()
+
+    assert client.post("/auth/login", json={"email": "a@example.com"}).status_code == 200
+    for written in (" A@Example.com ", "Name <a@example.com>"):
+        assert client.post("/auth/login", json={"email": written}).status_code == 429, written
+
+
+def test_auth_limit_reads_the_email_as_the_handler_does(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(settings, "pinvi_rate_limit_auth_per_minute", 1)
+    text = json.dumps({"email": "a@example.com"})
+    plain = {"content-type": "application/json"}
+    requests: list[tuple[bytes | Iterator[bytes], dict[str, str]]] = [
+        (iter([text[:9].encode(), text[9:].encode()]), plain),
+        (text.encode(), {"content-type": "application/x+json"}),
+        (text.encode(), {"content-type": "Application/JSON; charset=utf-8"}),
+        (text.encode("utf-16"), plain),
+    ]
+    for content, headers in requests:
+        client = _client()
+        first = client.post("/auth/login", content=content, headers=headers)
+        assert first.status_code == 200
+        # 본문은 핸들러에 그대로 닿는다.
+        assert first.json() == {"email": "a@example.com"}
+        assert client.post("/auth/login", json={"email": "a@example.com"}).status_code == 429
+
+
+@pytest.mark.parametrize(
+    "body", [b"", b"{", b"[]", b'{"email":1}', b"[" * 60_000, b'{"email":"\\ud800"}']
+)
+def test_unreadable_email_is_treated_as_missing(body: bytes) -> None:
+    assert _email_from_body(body) is None
+
+
+@pytest.mark.parametrize("streamed", [False, True])
+def test_auth_body_over_the_cap_is_rejected(
+    monkeypatch: pytest.MonkeyPatch, streamed: bool
+) -> None:
+    monkeypatch.setattr(settings, "pinvi_rate_limit_body_peek_max_bytes", 40)
+    client = _client()
+    headers = {"content-type": "application/json"}
+
+    def _send(size: int) -> Response:
+        body = json.dumps({"email": "a@example.com"}).ljust(size).encode()
+        content = iter([body[:20], body[20:]]) if streamed else body
+        return client.post("/auth/login", content=content, headers=headers)
+
+    assert _send(40).status_code == 200
+    rejected = _send(41)
+    assert rejected.status_code == 413
+    assert rejected.json()["error"]["code"] == "PAYLOAD_TOO_LARGE"
+
+
+def test_login_ip_limit_is_shared_by_web_and_mobile_across_emails(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(settings, "pinvi_rate_limit_login_ip_per_minute", 3)
+    client = _client()
+
+    codes = [
+        client.post(path, json={"email": f"u{index}@example.com"}).status_code
+        for index, path in enumerate(
+            ("/auth/login", "/mobile/auth/login", "/auth/login", "/mobile/auth/login")
+        )
+    ]
+
+    assert codes == [200, 200, 200, 429]
+    # 로그인이 아닌 경로는 이 한도를 쓰지 않는다.
+    assert client.post("/auth/verify-email", json={"token": "x"}).status_code == 200
+    assert client.get("/public/ping").status_code == 200
+
+
+def _through_front(trusted: str) -> TestClient:
+    """uvicorn이 앱을 감싸는 것과 같게, 앞단에서 온 접속으로 부른다."""
+    app = ProxyHeadersMiddleware(_app(), trusted_hosts=trusted)  # type: ignore[arg-type]
+    return TestClient(app, client=(FRONT, 40000))  # type: ignore[arg-type]
+
+
+def _attempt(client: TestClient, path: str, email: str | None, forwarded: str) -> int:
+    headers = {"X-Forwarded-For": forwarded}
+    body = {"token": "x"} if email is None else {"email": email}
+    return client.post(path, json=body, headers=headers).status_code
+
+
+@pytest.mark.parametrize("suffix", ["", ":51000"])
+def test_visitors_behind_the_front_are_counted_apart(
+    monkeypatch: pytest.MonkeyPatch, suffix: str
+) -> None:
+    monkeypatch.setattr(settings, "pinvi_rate_limit_login_ip_per_minute", 2)
+    monkeypatch.setattr(settings, "pinvi_rate_limit_auth_per_minute", 1)
+    client = _through_front(FRONT)
+    first = f"{VISITOR}{suffix}"
+
+    codes = [_attempt(client, "/auth/login", f"u{i}@example.com", first) for i in range(3)]
+    assert codes == [200, 200, 429]
+    # 방문자가 앞에 다른 주소를 적어 보내도 앞단이 끝에 붙인 주소로 센다.
+    assert _attempt(client, "/auth/login", "u9@example.com", f"9.9.9.9, {first}") == 429
+    assert _attempt(client, "/auth/login", "u9@example.com", "8.8.8.8") == 200
+
+    codes = [_attempt(client, "/mobile/auth/verify-email", None, first) for _ in range(2)]
+    assert codes == [200, 429]
+    assert _attempt(client, "/auth/verify-email", None, "8.8.8.8") == 200
+
+    assert _attempt(client, "/auth/password/reset", None, "9.9.9.9") == 200
+    assert _attempt(client, "/auth/password/reset", None, "9.9.9.9") == 429
+
+
+@pytest.mark.parametrize("trusted", ["", "127.0.0.1,::1", "10.0.0.2"])
+def test_front_address_is_not_counted_as_one_visitor(
+    monkeypatch: pytest.MonkeyPatch, trusted: str
+) -> None:
+    monkeypatch.setattr(settings, "pinvi_rate_limit_login_ip_per_minute", 1)
+    monkeypatch.setattr(settings, "pinvi_rate_limit_auth_per_minute", 2)
+    client = _through_front(trusted)
+
+    for path in ("/auth/login", "/mobile/auth/login"):
+        for index in range(4):
+            assert _attempt(client, path, f"{path}{index}@example.com", VISITOR) == 200
+    # 주소와 이메일을 함께 세는 한도는 남는다.
+    codes = [_attempt(client, "/auth/login", "a@example.com", VISITOR) for _ in range(3)]
+    assert codes == [200, 200, 429]
+    for path in ("/auth/verify-email", "/mobile/auth/verify-email", "/auth/password/reset"):
+        assert [_attempt(client, path, None, VISITOR) for _ in range(4)] == [200] * 4
+
+
+@pytest.mark.parametrize(
+    ("address", "known"),
+    [
+        (VISITOR, True),
+        ("2606:4700:4700::1111", True),
+        (f"::ffff:{VISITOR}", True),
+        ("10.0.0.1", False),
+        ("::ffff:10.0.0.1", False),
+        ("127.0.0.1", False),
+        ("::1", False),
+        ("fd00::1", False),
+        ("unknown", False),
+    ],
+)
+def test_only_a_public_address_is_a_visitor(address: str, known: bool) -> None:
+    scope = {"type": "http", "headers": [], "client": (address, 1)}
+    assert _visitor_address_known(Request(scope)) is known
+
+
+def test_missing_front_address_is_warned_in_production(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(settings, "pinvi_environment", "production")
+    assert rate_limit_config_warnings() == []
+    monkeypatch.setenv("FORWARDED_ALLOW_IPS", "127.0.0.1,::1")
+    assert len(rate_limit_config_warnings()) == 1
+    monkeypatch.setattr(settings, "pinvi_environment", "development")
+    assert rate_limit_config_warnings() == []
 
 
 def test_authenticated_paths_use_access_token_subject(

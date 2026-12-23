@@ -1,6 +1,7 @@
 import { Pressable, Text, View, type HostInstance } from 'react-native';
 import type { TripViewPoi } from '@pinvi/schemas';
 import { featureResolutionNotice, paletteHex, type TripMapPoint } from '@pinvi/domain';
+import { OperationUnconfirmedBadge } from './OperationUnconfirmedBadge';
 import { PoiWeatherBadge } from './PoiWeatherBadge';
 import { Body, Muted } from './ui';
 
@@ -30,6 +31,7 @@ export function TripPoiRow({
     | 'feature_resolution_state'
     | 'display_marker_color'
     | 'marker_color'
+    | 'operation_unconfirmed'
     | 'user_note'
   >;
   point: TripMapPoint | undefined;
@@ -70,6 +72,11 @@ export function TripPoiRow({
             {title}
             {resolutionNotice ? ` · (${resolutionNotice})` : ''}
           </Body>
+          {poi.operation_unconfirmed ? (
+            <View className="my-0.5 flex-row">
+              <OperationUnconfirmedBadge testID={`trip-poi-unconfirmed-${poi.poi_id}`} />
+            </View>
+          ) : null}
           {point && weatherTripId ? (
             // 좌표를 아는 장소만 현재 날씨를 묻는다(공유 캐시·동시 2건, 모르면 아무것도 그리지 않는다).
             <PoiWeatherBadge tripId={weatherTripId} poiId={poi.poi_id} />

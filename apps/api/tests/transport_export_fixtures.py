@@ -365,6 +365,65 @@ def parking_body(**overrides: Any) -> dict[str, Any]:
     return body
 
 
+def rail_stop(name: str) -> dict[str, Any]:
+    return {
+        "sequence": 22,
+        "operator_code": "S1",
+        "station_code": "223",
+        "station_name": name,
+        "identity_key": f"서울교통공사|2호선|223|{name}",
+    }
+
+
+def rail_neighbor(name: str | None, status: str = "known") -> dict[str, Any]:
+    """transport 역 상세의 `previous`·`next`. ``name``이 없으면 확인하지 못한 이웃이다."""
+    if name is None:
+        return {"status": status, "stop": None, "stops": []}
+    return {"status": "known", "stop": rail_stop(name), "stops": [rail_stop(name)]}
+
+
+def rail_detail_body(
+    *,
+    previous: dict[str, Any] | None = None,
+    next_: dict[str, Any] | None = None,
+    status: str = "stored",
+    identity_key: str = RAIL_KEY,
+) -> dict[str, Any]:
+    stored = status == "stored"
+    return {
+        "meta": {
+            "generated_at": "2026-12-23T00:00:00Z",
+            "source_collected_at": "2026-12-22T20:50:00Z" if stored else None,
+            "source_status": "ok",
+            "item_count": 1,
+        },
+        "identity_key": identity_key,
+        "station_name": "강남",
+        "line_name": "2호선",
+        "routes": {
+            "status": status,
+            "collection_status": "stored" if stored else None,
+            "stale": False,
+            "source_name": "KRIC",
+            "routes": [
+                {
+                    "route_code": "2",
+                    "route_name": "2호선",
+                    "station_sequence": 23,
+                    "has_branches": True,
+                    "previous": previous or rail_neighbor("교대(법원.검찰청)"),
+                    "next": next_ or rail_neighbor("역삼"),
+                    "stops": [],
+                }
+            ]
+            if stored
+            else [],
+        },
+        "facilities": [],
+        "facilities_collected_at": None,
+    }
+
+
 def timetable_body(**overrides: Any) -> dict[str, Any]:
     body = copy.deepcopy(_TIMETABLE)
     body.update(overrides)

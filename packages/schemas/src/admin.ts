@@ -326,6 +326,7 @@ export const AdminRecordRetentionSummarySchema = z.object({
   expired_user_consents: z.number().int().default(0),
   expired_dsr_requests: z.number().int().default(0),
   expired_location_archive: z.number().int().default(0),
+  expired_location_outbox: z.number().int().default(0),
 });
 export type AdminRecordRetentionSummary = z.infer<typeof AdminRecordRetentionSummarySchema>;
 
