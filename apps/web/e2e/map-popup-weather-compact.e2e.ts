@@ -647,6 +647,54 @@ test.describe('컴팩트 팝업·날씨 — 일정', () => {
     });
   }
 
+  for (const viewport of [
+    { width: 390, height: 844 },
+    { width: 1024, height: 768 },
+  ]) {
+    test(`글자를 200%로 키워도 일정의 장소 번호와 이름, 날씨, 버튼이 겹치지 않는다 (${viewport.width})`, async ({
+      page,
+    }) => {
+      await page.setViewportSize(viewport);
+      await mockRoutes(page);
+      await json(page, /.*\/pois\/[0-9a-f-]{36}\/weather$/, () => featureWeather('feat-bella'));
+      await page.goto(`/trips/${tripId}`);
+      const row = page.getByTestId('trip-poi-list').first().getByRole('listitem').first();
+      const name = row.locator('button[aria-current]');
+      const parts = [
+        name.locator('[aria-hidden="true"]').first(),
+        name.getByText('벨라스테이춘천'),
+        row.getByTestId('weather-badge'),
+        row.getByTestId('trip-attachment-toggle'),
+        row.getByRole('button', { name: '마커 편집' }),
+        row.getByRole('button', { name: '장소 삭제' }),
+      ];
+      for (const part of parts) await expect(part).toBeVisible();
+      const layout = async () => {
+        const frame = (await row.boundingBox())!;
+        const boxes = [];
+        for (const part of parts) boxes.push((await part.boundingBox())!);
+        for (const [i, a] of boxes.entries()) {
+          expect(a.width).toBeGreaterThan(10);
+          expect(a.x + a.width).toBeLessThanOrEqual(frame.x + frame.width);
+          for (const b of boxes.slice(i + 1))
+            expect(
+              a.x + a.width <= b.x + 1 ||
+                b.x + b.width <= a.x + 1 ||
+                a.y + a.height <= b.y + 1 ||
+                b.y + b.height <= a.y + 1,
+            ).toBe(true);
+        }
+        return { nameBottom: boxes[1]!.y + boxes[1]!.height, weatherTop: boxes[2]!.y };
+      };
+      // 100%에서는 한 줄이다.
+      const before = await layout();
+      expect(before.weatherTop).toBeLessThan(before.nameBottom);
+      await page.addStyleTag({ content: 'html { font-size: 200% !important; }' });
+      const after = await layout();
+      expect(after.weatherTop).toBeGreaterThanOrEqual(after.nameBottom - 1);
+    });
+  }
+
   test('PC에서도 글자를 200%로 키우면 내보내기가 내려가 여행 제목이 보인다', async ({ page }) => {
     await page.setViewportSize({ width: 1024, height: 768 });
     await mockRoutes(page);

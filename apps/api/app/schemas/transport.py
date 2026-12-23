@@ -697,10 +697,11 @@ class RailStationTimetableResponse(BaseModel):
     status: RailTimetableStatus
     #: 최근 수집 결과 ``stored``·``no_data``·``error``·``pending``. ``no_data``는 "제공기관이 시간표를 주지 않음".
     collection_status: str | None = None
-    #: 저장본이 24시간을 넘었다.
+    #: 저장본이 오래됐다. 기준은 transport가 정하고 PinVi는 이 값만 따른다.
     stale: bool
     collected_at: AwareDatetime | None = None
     source_name: str | None = None
+    #: 다음 열차를 계산했다. 최근 수집이 실패했어도 저장본이 쓸 만하면 true다.
     next_departures_available: bool
     groups: list[RailDestinationGroup] = Field(default_factory=list)
 

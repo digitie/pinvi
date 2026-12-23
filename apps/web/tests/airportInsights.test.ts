@@ -23,6 +23,7 @@ import {
   hasDeparted,
   minutesUntil,
   waitLabel,
+  collectedLabel,
 } from '@/lib/stationTimetable';
 
 const NOW = Date.parse('2026-12-02T01:00:00Z'); // 10:00 KST 수요일
@@ -253,5 +254,19 @@ describe('역 시간표 계산', () => {
     expect(timetableNotice({ ...base, basis: 'overnight_unresolved' })).toContain('심야');
     expect(timetableNotice({ ...base, collection_status: 'no_data' })).toContain('주지 않습니다');
     expect(timetableNotice(base)).toBe('오늘 시간표가 없습니다.');
+  });
+});
+
+describe('collectedLabel', () => {
+  // 한국 시각 12월 23일 00:10. UTC로는 아직 22일이다.
+  const now = Date.parse('2026-12-22T15:10:00Z');
+  it('한국 날짜가 오늘이면 시각을, 아니면 날짜를 보인다', () => {
+    expect(collectedLabel('2026-12-22T15:05:00Z', now)).toBe('오늘 00:05 수집');
+    expect(collectedLabel('2026-12-22T14:55:00Z', now)).toBe('12월 22일 수집');
+    expect(collectedLabel('2026-12-05T03:00:00Z', now)).toBe('12월 5일 수집');
+  });
+  it('모르는 때는 적지 않는다', () => {
+    expect(collectedLabel(null, now)).toBeNull();
+    expect(collectedLabel('x', now)).toBeNull();
   });
 });
