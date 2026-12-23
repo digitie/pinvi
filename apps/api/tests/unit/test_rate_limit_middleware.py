@@ -2,9 +2,13 @@
 
 from __future__ import annotations
 
+import json
+from collections.abc import Iterator
+
 import pytest
 from fastapi import FastAPI, Request
 from fastapi.testclient import TestClient
+from httpx import Response
 from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
 
 from app.core.config import settings
@@ -139,6 +143,44 @@ def test_auth_limit_counts_one_address_however_it_is_written(
     assert client.post("/auth/login", json={"email": "a@example.com"}).status_code == 200
     for written in (" A@Example.com ", "Name <a@example.com>"):
         assert client.post("/auth/login", json={"email": written}).status_code == 429, written
+
+
+def test_auth_limit_reads_the_email_as_the_handler_does(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(settings, "pinvi_rate_limit_auth_per_minute", 1)
+    text = json.dumps({"email": "a@example.com"})
+    plain = {"content-type": "application/json"}
+    requests: list[tuple[bytes | Iterator[bytes], dict[str, str]]] = [
+        (iter([text[:9].encode(), text[9:].encode()]), plain),
+        (text.encode(), {"content-type": "application/x+json"}),
+        (text.encode(), {"content-type": "Application/JSON; charset=utf-8"}),
+        (text.encode("utf-16"), plain),
+    ]
+    for content, headers in requests:
+        client = _client()
+        first = client.post("/auth/login", content=content, headers=headers)
+        assert first.status_code == 200
+        # 본문은 핸들러에 그대로 닿는다.
+        assert first.json() == {"email": "a@example.com"}
+        assert client.post("/auth/login", json={"email": "a@example.com"}).status_code == 429
+
+
+@pytest.mark.parametrize("streamed", [False, True])
+def test_auth_body_over_the_cap_is_rejected(
+    monkeypatch: pytest.MonkeyPatch, streamed: bool
+) -> None:
+    monkeypatch.setattr(settings, "pinvi_rate_limit_body_peek_max_bytes", 40)
+    client = _client()
+    headers = {"content-type": "application/json"}
+
+    def _send(size: int) -> Response:
+        body = json.dumps({"email": "a@example.com"}).ljust(size).encode()
+        content = iter([body[:20], body[20:]]) if streamed else body
+        return client.post("/auth/login", content=content, headers=headers)
+
+    assert _send(40).status_code == 200
+    rejected = _send(41)
+    assert rejected.status_code == 413
+    assert rejected.json()["error"]["code"] == "PAYLOAD_TOO_LARGE"
 
 
 def test_login_ip_limit_is_shared_by_web_and_mobile_across_emails(

@@ -23,6 +23,7 @@ import uuid
 from contextlib import suppress
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from email.message import Message as HeaderMessage
 from math import ceil
 from typing import Final, Literal, Protocol, cast
 
@@ -313,10 +314,17 @@ class RateLimitMiddleware:
         policies = _policies_for_request(path, visitor_known=_visitor_address_known(request))
         body_messages: list[Message] | None = None
         email: str | None = None
-        if policies[-1].identity_kind == "ip_email" and _can_peek_body(request):
+        if policies[-1].identity_kind == "ip_email" and _is_json(request):
             body_messages = await _collect_body(receive)
+            if body_messages is None:
+                too_large = JSONResponse(
+                    status_code=413,
+                    content=build_error("PAYLOAD_TOO_LARGE", "요청 본문이 너무 큽니다."),
+                )
+                await too_large(scope, receive, send)
+                return
             receive = _replay_receive(body_messages)
-            email = _email_from_body(request, _body_bytes(body_messages))
+            email = _email_from_body(_body_bytes(body_messages))
 
         now = datetime.now(UTC)
         for policy in policies:
@@ -660,18 +668,14 @@ def _client_ip(request: Request) -> str:
     return request.client.host
 
 
-def _can_peek_body(request: Request) -> bool:
-    content_type = request.headers.get("content-type", "")
-    if "application/json" not in content_type.lower():
-        return False
-    content_length = request.headers.get("content-length")
-    if content_length is None:
-        return False
-    try:
-        length = int(content_length)
-    except ValueError:
-        return False
-    return 0 <= length <= settings.pinvi_rate_limit_body_peek_max_bytes
+def _is_json(request: Request) -> bool:
+    """FastAPI가 본문을 JSON으로 읽는 조건과 같다."""
+    message = HeaderMessage()
+    message["content-type"] = request.headers.get("content-type", "")
+    subtype = message.get_content_subtype()
+    return message.get_content_maintype() == "application" and (
+        subtype == "json" or subtype.endswith("+json")
+    )
 
 
 def _access_token_subject(request: Request) -> str | None:
@@ -764,11 +768,16 @@ class RateLimitBucketCleanup:
                 )
 
 
-async def _collect_body(receive: Receive) -> list[Message]:
+async def _collect_body(receive: Receive) -> list[Message] | None:
+    """본문을 모두 모은다. 상한을 넘으면 그만 읽고 None을 준다."""
     messages: list[Message] = []
+    size = 0
     while True:
         message = await receive()
         messages.append(message)
+        size += len(message.get("body", b""))
+        if size > settings.pinvi_rate_limit_body_peek_max_bytes:
+            return None
         if message["type"] != "http.request" or not message.get("more_body", False):
             break
     return messages
@@ -796,15 +805,10 @@ def _body_bytes(messages: list[Message]) -> bytes:
     return body
 
 
-def _email_from_body(request: Request, body: bytes) -> str | None:
-    if len(body) > settings.pinvi_rate_limit_body_peek_max_bytes:
-        return None
-    content_type = request.headers.get("content-type", "")
-    if "application/json" not in content_type.lower():
-        return None
+def _email_from_body(body: bytes) -> str | None:
     try:
-        payload = json.loads(body.decode("utf-8"))
-    except (UnicodeDecodeError, json.JSONDecodeError):
+        payload = json.loads(body)
+    except ValueError:
         return None
     if not isinstance(payload, dict):
         return None

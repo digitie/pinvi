@@ -237,6 +237,34 @@ async def test_deleted_count_is_recorded_when_the_process_stops(
     assert result["destroyed_total"] == run.result["destroyed_total"] + 2
 
 
+async def test_deleted_count_survives_a_failed_final_record(
+    session_factory: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _switches(monkeypatch, auto=False)
+    admin = await _user(session_factory, roles=["user", "admin"])
+    member = await _user(session_factory)
+    await _queue(session_factory, member, 300, 290)
+    assert await _drain(session_factory) == 2
+    run = await _manual_execute(
+        session_factory, admin, await _dry_run(session_factory, admin, "location"), "location"
+    )
+
+    async def _unrecorded(_db: Any, *, run: Any, updates: Any) -> Any:
+        return run
+
+    async with session_factory() as db:
+        with monkeypatch.context() as patch:
+            patch.setattr(admin_retention, "patch_retention_run_result", _unrecorded)
+            finalized = await finalize_location_outbox_purge(db, run=run)
+        # 예약 실행은 이어서 다른 결과를 더한다
+        patched = await admin_retention.patch_retention_run_result(
+            db, run=finalized, updates={"approval_run_id": "x"}
+        )
+    assert patched.result["approval_run_id"] == "x"
+    assert patched.result["location"]["outbox_rows_deleted"] == 2
+    assert patched.result["destroyed_total"] == run.result["destroyed_total"] + 2
+
+
 async def test_nothing_is_deleted_before_approval_and_the_wait(
     client: Any,
     verified_user: Any,

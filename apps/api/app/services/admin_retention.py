@@ -643,9 +643,14 @@ async def finalize_location_outbox_purge(
         async for deleted in purge_processed_location_outbox(db, now=run.started_at):
             total += deleted
             result = _json({**run.result, **_updates(outbox_rows_deleted=total)})
-            await db.execute(_PATCH_RUN_RESULT_SQL, {"run_id": run.run_id, "result": result})
+            patched = await db.execute(
+                _PATCH_RUN_RESULT_SQL, {"run_id": run.run_id, "result": result}
+            )
+            row = patched.mappings().one()
             await db.commit()
             recorded["outbox_rows_deleted"] = total
+            # 뒤의 기록이 실패해도 호출자가 이 수를 옛 값으로 덮어쓰지 않는다.
+            run = _run_from_row(row)
     except Exception as exc:
         await db.rollback()
         recorded["outbox_error"] = type(exc).__name__
