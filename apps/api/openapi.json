@@ -19507,6 +19507,14 @@
             "title": "Source Curation Item Set Hash Version",
             "type": "string"
           },
+          "source_forest_item_count": {
+            "default": 0,
+            "description": "Map 명단에 없어 forest 명단에서 더한 항목 수",
+            "maximum": 2000.0,
+            "minimum": 0.0,
+            "title": "Source Forest Item Count",
+            "type": "integer"
+          },
           "source_system": {
             "const": "kor-travel-map",
             "title": "Source System",
@@ -43976,7 +43984,7 @@
             "description": "Map snapshot service contract violation"
           },
           "503": {
-            "description": "Map snapshot service unavailable"
+            "description": "Map snapshot service 또는 forest 추천 명단 unavailable"
           }
         },
         "summary": "Import Kor Travel Map Curation Collection Route",
