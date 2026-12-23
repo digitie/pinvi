@@ -9,7 +9,7 @@ import {
   MapPin,
   Star,
 } from 'lucide-react';
-import { useState } from 'react';
+import { type CSSProperties, useState } from 'react';
 import { ButtonLink } from '@/components/ui/Button';
 import { DISCOVERY_PHOTOS } from '@/lib/discoveryPhotos';
 import type { LandingPhoto } from '@/lib/landing/spots';
@@ -38,6 +38,8 @@ const COPY = {
     source: '지도: Natural Earth',
   },
 };
+/** 지도 위 자리(도). 화면 길이는 CSS의 배율 `--s`가 정한다. */
+const at = (x: number, y: number) => ({ '--x': x, '--y': y }) as CSSProperties;
 const iconButton =
   'focus-ring grid size-11 place-items-center rounded-full text-ink hover:bg-surface-soft';
 
@@ -57,7 +59,8 @@ export function LandingHero({
 
   return (
     <section className={styles.hero} aria-labelledby="landing-title" data-testid="home-hero">
-      <div className="relative z-10 mx-auto w-full max-w-6xl px-6 pt-10 lg:pt-16">
+      {/* 64rem부터는 지도 위에 겹친다. 빈 자리가 지도 점을 가로막지 않게 링크만 누름을 받는다. */}
+      <div className="relative z-10 mx-auto w-full max-w-6xl px-6 pt-10 lg:pointer-events-none lg:pt-16">
         <h1
           id="landing-title"
           className="text-4xl font-bold leading-[1.18] tracking-tight text-balance md:text-5xl md:leading-[1.14] lg:text-4xl xl:text-5xl"
@@ -69,7 +72,7 @@ export function LandingHero({
         <p className="mt-4 max-w-[26rem] text-lg leading-relaxed text-body lg:max-w-[15.5rem] lg:text-base xl:max-w-[20rem] xl:text-lg">
           {copy.lead}
         </p>
-        <div className="mt-6 flex flex-wrap items-center gap-x-5 gap-y-2 lg:flex-col lg:items-start">
+        <div className="mt-6 flex flex-wrap items-center gap-x-5 gap-y-2 *:pointer-events-auto lg:flex-col lg:items-start">
           <ButtonLink href="/signup" size="lg">
             무료로 시작하기
           </ButtonLink>
@@ -100,7 +103,7 @@ export function LandingHero({
           <span
             key={name}
             className={`${styles.province} text-xs text-muted`}
-            style={{ '--x': x, '--y': y }}
+            style={at(x, y)}
             aria-hidden="true"
           >
             {name}
@@ -116,7 +119,7 @@ export function LandingHero({
               flip ? styles.flip : '',
               ...hideLabel.map((tier) => styles[`hide-${tier}`]),
             ].join(' ')}
-            style={{ '--x': x, '--y': y }}
+            style={at(x, y)}
             aria-pressed={i === index}
             aria-label={`${item.name}, ${item.city}`}
             onClick={() => setIndex(i)}
@@ -235,7 +238,7 @@ export function LandingHero({
         </article>
       ) : null}
       <p
-        className={`${styles.source} relative z-10 mx-auto w-full max-w-6xl px-6 pb-4 text-xs text-muted md:pt-3 lg:absolute`}
+        className={`${styles.source} relative z-10 mx-auto w-full max-w-6xl pointer-events-none px-6 pb-4 text-xs text-muted md:pt-3 lg:absolute`}
       >
         {copy.source}
       </p>

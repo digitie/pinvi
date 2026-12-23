@@ -15,7 +15,7 @@ afterEach(() => {
 
 describe('createFestivalFeed', () => {
   it('기다리지 않고, 동시에 여러 명이 와도 한 번만 부른다', async () => {
-    let finish = (_: PublicFestivalView[]) => {};
+    let finish: (items: PublicFestivalView[]) => void = () => {};
     const load = vi.fn(() => new Promise<PublicFestivalView[]>((resolve) => (finish = resolve)));
     const feed = createFestivalFeed(load);
     expect(feed.read(NOW)).toBeNull();

@@ -7,8 +7,7 @@ import {
 } from '@/components/landing/LandingSections';
 import { LandingSessionActions } from '@/components/app/LandingSessionActions';
 import { PublicColophon, PublicMasthead } from '@/components/app/PublicChrome';
-import { festivalFeed, kstDate } from '@/lib/landing/feed';
-import { landingView } from '@/lib/landing/view';
+import { currentLandingView } from '@/lib/landing/view';
 
 /* Hallmark · genre: modern-minimal · macrostructure: Map / Diagram(지도가 첫 화면) · design-system: DESIGN.md · designed-as-app
  * cta: 채운 primary는 hero 1개(masthead·하단 마무리는 secondary/ghost) · nav: N1 · footer: Ft2
@@ -19,8 +18,7 @@ import { landingView } from '@/lib/landing/view';
 export const dynamic = 'force-dynamic';
 
 export default function HomePage() {
-  const now = Date.now();
-  const view = landingView(festivalFeed.read(now), kstDate(now));
+  const view = currentLandingView();
   return (
     <div className="flex min-h-dvh flex-col bg-canvas text-ink">
       {/* 로그인 사용자에게는 로그인·시작하기 대신 '내 홈'(/home)을 보인다. */}

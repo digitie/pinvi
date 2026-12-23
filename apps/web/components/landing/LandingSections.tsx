@@ -248,7 +248,7 @@ export function LandingWays() {
         {WAYS.map((way) => (
           <div
             key={way.name}
-            className="grid gap-2 border-b border-hairline py-6 md:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] md:items-center md:gap-16"
+            className="grid grid-cols-1 gap-2 border-b border-hairline py-6 md:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] md:items-center md:gap-16"
           >
             <dt className="flex items-center gap-5 text-2xl font-bold tracking-tight md:gap-7 md:text-3xl">
               <svg

@@ -1,4 +1,5 @@
 import type { PublicFestivalView } from '@pinvi/schemas';
+import { festivalFeed, kstDate } from './feed';
 import { placeSpots, visibleProvinces } from './mapLayout';
 import { RECOMMENDED_SPOTS } from './places';
 import { festivalSpots, koreanDate, regionColumns } from './spots';
@@ -29,3 +30,9 @@ export function landingView(events: readonly PublicFestivalView[] | null, today:
   };
 }
 export type LandingView = ReturnType<typeof landingView>;
+
+/** 서버가 요청을 받은 때의 첫 화면. */
+export function currentLandingView(): LandingView {
+  const now = Date.now();
+  return landingView(festivalFeed.read(now), kstDate(now));
+}
