@@ -97,7 +97,10 @@ describe('WeatherBadge', () => {
     const badge = screen.getByTestId('weather-badge');
     expect(within(badge).getByTestId('weather-badge-temp')).toHaveTextContent('11°');
     expect(within(badge).getByTestId('weather-badge-range')).toHaveTextContent('13°/4°');
-    expect(badge).toHaveAccessibleName(/현재 맑음.*기상 특보 1건/);
+    // 칸 사이의 빈칸은 실제 브라우저가 넣는다.
+    expect(badge).toHaveAccessibleName(
+      /^현재 맑음,\s*11°\s*, 최고\/최저\s*13°\/4°\s*, 기상 특보 1건\s*— 날씨 예보 열기$/,
+    );
     expect(badge.querySelector('[data-weather-condition="clear"]')).not.toBeNull();
     fireEvent.click(badge);
     expect(onOpen).toHaveBeenCalledOnce();
@@ -105,7 +108,10 @@ describe('WeatherBadge', () => {
 
   it('상세 머리글의 날씨 버튼은 테두리·화살표를 두고 최고·최저를 뺀다', () => {
     render(<WeatherBadge card={CARD} now={NOW} variant="pill" onOpen={() => {}} />);
-    const pill = screen.getByRole('button', { name: /기상 특보 1건 — 날씨 예보 보기$/ });
+    const pill = screen.getByRole('button', { name: /날씨 예보 보기$/ });
+    expect(pill).toHaveAccessibleName(
+      /^현재 맑음,\s*11°\s*, 최고 13° 최저 4°\s*, 기상 특보 1건\s*— 날씨 예보 보기$/,
+    );
     expect(pill).toHaveClass('min-h-11', 'border', 'rounded-full');
     expect(pill).not.toHaveAttribute('aria-haspopup');
     expect(within(pill).queryByTestId('weather-badge-range')).toBeNull();
