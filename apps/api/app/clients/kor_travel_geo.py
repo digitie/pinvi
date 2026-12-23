@@ -329,11 +329,15 @@ class KorTravelGeoClient:
         lat: float,
         radius_km: float,
         levels: Sequence[str] | None = None,
+        max_attempts: int | None = None,
+        attempt_timeout_seconds: float | None = None,
+        background: bool = False,
     ) -> dict[str, Any]:
         """좌표 반경 내 행정구역(level별 그룹).
 
         v2 계약: `radius_km`(≤500) + `levels`(sido|sigungu|emd, 비어있지 않음).
         data = {status, center, radius_km, sido[], sigungu[], emd[]} (구 candidate[] 폐지).
+        `background=True`면 화면 조회와 다른 회로를 쓴다(`reverse`와 같다).
         """
         return await self._post(
             "/v2/regions/within-radius",
@@ -343,6 +347,9 @@ class KorTravelGeoClient:
                 "radius_km": radius_km,
                 "levels": list(levels) if levels else None,
             },
+            max_attempts=max_attempts,
+            attempt_timeout_seconds=attempt_timeout_seconds,
+            background=background,
         )
 
     async def healthz(self) -> dict[str, Any]:
