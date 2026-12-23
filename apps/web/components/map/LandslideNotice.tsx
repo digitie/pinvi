@@ -101,7 +101,7 @@ function NoticeBox({
         )}
       </div>
       {rest.length > 0 && (
-        <div id={listId} hidden={!open} className="mt-2 border-t border-current/25 pt-2">
+        <div id={listId} hidden={!open} className="mt-2 border-t border-hairline pt-2">
           <ul className="space-y-2">
             {rest.map((notice) => (
               <li key={`${notice.issuer}|${notice.kind}`} className="flex items-start gap-1.5">

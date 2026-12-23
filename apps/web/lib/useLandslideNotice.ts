@@ -24,37 +24,51 @@ function afterFailure(last: LandslideNoticeResponse | null): LandslideNoticeResp
  */
 export function useLandslideNotice(featureId: string | null): LandslideNoticeResponse | null {
   const [result, setResult] = useState<{ id: string; data: LandslideNoticeResponse | null }>();
+  const [turn, setTurn] = useState(0);
+  const current = result?.id === featureId ? result : undefined;
+
   useEffect(() => {
     if (featureId === null) return;
     const controller = new AbortController();
-    const { signal } = controller;
-    let timer: ReturnType<typeof setTimeout>;
-    let last: LandslideNoticeResponse | null = null;
+    featureApi(apiClient)
+      .landslideNotice(featureId, { signal: controller.signal })
+      .then((data) => {
+        if (!controller.signal.aborted) setResult({ id: featureId, data });
+      })
+      .catch((err: unknown) => {
+        if (isAbortError(err) || controller.signal.aborted) return;
+        const off = err instanceof ApiError && err.status === 404;
+        setResult((last) => ({
+          id: featureId,
+          data: off ? null : afterFailure(last?.id === featureId ? last.data : null),
+        }));
+      });
+    return () => controller.abort();
+  }, [featureId, turn]);
 
-    const ask = async () => {
-      try {
-        last = await featureApi(apiClient).landslideNotice(featureId, { signal });
-      } catch (err) {
-        if (isAbortError(err) || signal.aborted) return;
-        if (err instanceof ApiError && err.status === 404) {
-          setResult({ id: featureId, data: null });
-          return;
-        }
-        last = afterFailure(last);
-      }
-      if (signal.aborted) return;
-      setResult({ id: featureId, data: last });
-      timer = setTimeout(askWhenSeen, last.status === 'ok' ? REFRESH_MS : RETRY_MS);
-    };
+  // 답을 받을 때마다 다음에 물을 때를 정한다. 꺼진 기능은 다시 묻지 않는다.
+  const answer = current?.data ?? null;
+  useEffect(() => {
+    if (answer === null) return;
+    let due = false;
     const askWhenSeen = () => {
-      if (!document.hidden) return void ask();
-      document.addEventListener('visibilitychange', askWhenSeen, { once: true, signal });
+      if (!due || document.hidden) return;
+      due = false;
+      setTurn((value) => value + 1);
     };
-    void ask();
+    const timer = setTimeout(
+      () => {
+        due = true;
+        askWhenSeen();
+      },
+      answer.status === 'ok' ? REFRESH_MS : RETRY_MS,
+    );
+    document.addEventListener('visibilitychange', askWhenSeen);
     return () => {
-      controller.abort();
       clearTimeout(timer);
+      document.removeEventListener('visibilitychange', askWhenSeen);
     };
-  }, [featureId]);
-  return result && result.id === featureId ? result.data : null;
+  }, [answer]);
+
+  return answer;
 }
