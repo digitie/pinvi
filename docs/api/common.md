@@ -244,9 +244,7 @@ GET /admin/users?q=email:gmail.com+-status:disabled&sort=-created_at&page=1
 로그인할 수 있고 이미 로그인한 세션은 그대로다. 로그인 한도 값은 `PINVI_RATE_LIMIT_LOGIN_IP_PER_MINUTE`·
 `PINVI_RATE_LIMIT_LOGIN_EMAIL_FAILURES`다.
 
-접속 주소가 공인 주소가 아니면(사설·loopback) 앞단의 주소일 수 있으므로 IP별 로그인 한도를 쓰지 않고, 이메일 확인은 일반
-한도로 센다. 주소와 이메일을 함께 세는 한도와 이메일별 실패 한도는 그대로 쓴다. 운영에서 uvicorn의 `FORWARDED_ALLOW_IPS`에
-앞단 주소가 없으면 시작할 때 `pinvi.rate_limit.config_warning`을 남긴다.
+운영에서 uvicorn의 `FORWARDED_ALLOW_IPS`에 앞단 주소가 빠지면 시작할 때 `pinvi.rate_limit.config_warning`을 남긴다.
 
 초과 시 `429 RATE_LIMITED` + `Retry-After` 헤더. Admin `/admin/abuse`에서 생성한 active
 `blocked` override는 `429 RATE_LIMIT_BLOCKED`, active `allowed` override는 TTL 동안 counter hit
