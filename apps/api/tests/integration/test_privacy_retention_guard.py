@@ -377,7 +377,10 @@ async def test_switch_off_restart_and_receipt_gap_and_role_loss_revoke_the_appro
     second = await _approved_schedule(session_factory, admin)
     async with session_factory() as db:
         await db.execute(
-            text("UPDATE app.users SET roles = ARRAY['user']::varchar[] WHERE user_id = :u"),
+            text(
+                "UPDATE app.admin_accounts SET roles = ARRAY['operator']::varchar[] "
+                "WHERE admin_id = :u"
+            ),
             {"u": admin},
         )
         await db.commit()
@@ -392,7 +395,7 @@ async def test_switch_off_restart_and_receipt_gap_and_role_loss_revoke_the_appro
     async with session_factory() as db:
         await db.execute(
             text(
-                "UPDATE app.users SET roles = ARRAY['user','admin']::varchar[] WHERE user_id = :u"
+                "UPDATE app.admin_accounts SET roles = ARRAY['admin']::varchar[] WHERE admin_id = :u"
             ),
             {"u": admin},
         )

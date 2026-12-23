@@ -21,8 +21,8 @@ async def retention_execute(
     async with db_session.async_session_factory() as db:
         actor = await db.scalar(
             text(
-                "SELECT user_id FROM app.users WHERE roles && ARRAY['admin', 'cpo']::varchar[] "
-                "ORDER BY created_at DESC LIMIT 1"
+                "SELECT admin_id FROM app.admin_accounts WHERE active "
+                "AND roles && ARRAY['admin', 'cpo'] ORDER BY synced_at DESC LIMIT 1"
             )
         )
         run = await create_retention_dry_run(

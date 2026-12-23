@@ -13,6 +13,7 @@ from sqlalchemy import event, select
 from app.core.config import settings
 from app.middleware.rate_limit import RateLimitMiddleware
 from app.models.rate_limit import RateLimitBucket
+from tests.integration._admin_web import add_admin_account
 
 pytestmark = pytest.mark.asyncio
 
@@ -246,24 +247,13 @@ async def test_postgres_check_cancellation_does_not_increment_waiting_bucket(
 async def test_expired_and_revoked_overrides_cannot_bypass_or_block_counting(
     session_factory: Any,
 ) -> None:
-    import uuid
-
     from app.middleware.rate_limit import PostgresRateLimitBackend
     from app.models.rate_limit import RateLimitOverride
-    from app.models.user import User
 
     now = datetime.now(UTC)
     key = "d" * 64
     async with session_factory() as db:
-        user = User(
-            user_id=uuid.uuid4(),
-            email="limiter-fixture@example.invalid",
-            nickname="한도 fixture",
-            password_hash=None,
-            status="active",
-        )
-        db.add(user)
-        await db.flush()
+        admin_id = await add_admin_account(db)
         for action, expired, revoked in (
             ("blocked", True, False),
             ("allowed", True, False),
@@ -279,7 +269,7 @@ async def test_expired_and_revoked_overrides_cannot_bypass_or_block_counting(
                     identity_label="fixture",
                     action=action,
                     reason="fixture",
-                    created_by_user_id=user.user_id,
+                    created_by_user_id=admin_id,
                     expires_at=now + timedelta(minutes=-1 if expired else 1),
                     revoked_at=now if revoked else None,
                 )

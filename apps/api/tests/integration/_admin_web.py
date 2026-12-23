@@ -7,11 +7,15 @@
 
 from __future__ import annotations
 
+import uuid
+from datetime import UTC, datetime
 from http.cookies import SimpleCookie
 from typing import Any
 
 from httpx import ASGITransport, Request, Response
-from sqlalchemy import event, insert
+from sqlalchemy import event
+from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.security import InvalidTokenError, decode_access_token
 from app.middleware.admin_proxy import ACCOUNT_HEADER, CLIENT_IP_HEADER, SECRET_HEADER
@@ -44,18 +48,34 @@ class AdminWebTransport(ASGITransport):
         return await super().handle_async_request(request)
 
 
+def _upsert(admin_id: uuid.UUID, roles: list[str]) -> Any:
+    return (
+        insert(AdminAccount)
+        .values(
+            admin_id=admin_id,
+            username=admin_id.hex,
+            roles=roles,
+            active=True,
+            legacy=False,
+            synced_at=datetime.now(UTC),
+        )
+        .on_conflict_do_update(index_elements=["admin_id"], set_={"roles": roles})
+    )
+
+
+async def add_admin_account(
+    db: AsyncSession, admin_id: uuid.UUID | None = None, *, roles: tuple[str, ...] = ("admin",)
+) -> uuid.UUID:
+    """일반 사용자와 관계없는 관리자 계정을 만든다."""
+    admin_id = admin_id or uuid.uuid4()
+    await db.execute(_upsert(admin_id, list(roles)))
+    return admin_id
+
+
 @event.listens_for(User, "after_insert")
+@event.listens_for(User, "after_update")
 def _admin_account_for_user(_mapper: Any, connection: Any, user: User) -> None:
     """시험이 역할을 준 사용자와 같은 ID의 관리자 계정을 만든다."""
     roles = [role for role in _ROLES if role in (user.roles or [])]
     if roles:
-        connection.execute(
-            insert(AdminAccount).values(
-                admin_id=user.user_id,
-                username=user.user_id.hex,
-                roles=roles,
-                active=True,
-                legacy=False,
-                synced_at=user.created_at,
-            )
-        )
+        connection.execute(_upsert(user.user_id, roles))

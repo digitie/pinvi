@@ -1,6 +1,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { expect, test as base, type Browser, type Page } from '@playwright/test';
+import { adminPath } from './admin-session';
 
 interface AdminRoute {
   path: string;
@@ -34,7 +35,7 @@ const webBaseUrl =
   process.env.PINVI_ADMIN_LIVE_WEB_URL ??
   process.env.PLAYWRIGHT_BASE_URL ??
   'http://127.0.0.1:12805';
-const adminEmail = process.env.PINVI_ADMIN_LIVE_EMAIL;
+const adminEmail = process.env.PINVI_ADMIN_LIVE_USERNAME;
 const adminPassword = process.env.PINVI_ADMIN_LIVE_PASSWORD;
 const adminStorageState = process.env.PINVI_ADMIN_LIVE_STORAGE_STATE;
 const hasAdminCredentials = Boolean(adminEmail && adminPassword);
@@ -224,7 +225,7 @@ async function throttle() {
 
 async function loginViaUi(page: Page) {
   if (!adminEmail || !adminPassword) {
-    throw new Error('PINVI_ADMIN_LIVE_EMAIL/PINVI_ADMIN_LIVE_PASSWORD가 필요합니다.');
+    throw new Error('PINVI_ADMIN_LIVE_USERNAME/PINVI_ADMIN_LIVE_PASSWORD가 필요합니다.');
   }
 
   for (let attempt = 1; attempt <= loginAttempts; attempt += 1) {
@@ -261,7 +262,7 @@ async function reloginIfNeeded(page: Page, returnPath: string) {
   if (!loginVisible) return;
   if (!hasAdminCredentials) {
     throw new Error(
-      'PINVI_ADMIN_LIVE_STORAGE_STATE 세션이 만료됐습니다. PINVI_ADMIN_LIVE_EMAIL/PINVI_ADMIN_LIVE_PASSWORD로 갱신 가능한 인증을 제공하세요.',
+      'PINVI_ADMIN_LIVE_STORAGE_STATE 세션이 만료됐습니다. PINVI_ADMIN_LIVE_USERNAME/PINVI_ADMIN_LIVE_PASSWORD로 갱신 가능한 인증을 제공하세요.',
     );
   }
   await loginViaUi(page);
@@ -347,7 +348,7 @@ async function navLink(page: Page, pathname: string) {
 
 function pathnameOf(value: string) {
   try {
-    return new URL(value).pathname;
+    return adminPath(new URL(value));
   } catch {
     return '';
   }
@@ -1057,7 +1058,7 @@ function pushOpsPagingCases(cases: AdminUiCase[]) {
         await openTableRoute(page, screen.route, screen.heading);
         const first = page.waitForResponse((response) => {
           const url = new URL(response.url());
-          return url.pathname === screen.endpoint && url.searchParams.get('page_size') === '20';
+          return adminPath(url) === screen.endpoint && url.searchParams.get('page_size') === '20';
         });
         await page.getByLabel('쪽 크기').selectOption('20');
         const response = await first;
@@ -1073,7 +1074,7 @@ function pushOpsPagingCases(cases: AdminUiCase[]) {
           const second = page.waitForResponse((response) => {
             const url = new URL(response.url());
             return (
-              url.pathname === screen.endpoint &&
+              adminPath(url) === screen.endpoint &&
               url.searchParams.get('cursor') === meta.page.next_cursor
             );
           });
@@ -1280,7 +1281,7 @@ base.describe('admin live UI login', () => {
   base('UI login can authenticate against live Admin', async ({ page }) => {
     base.skip(
       !adminEmail || !adminPassword,
-      'PINVI_ADMIN_LIVE_EMAIL/PINVI_ADMIN_LIVE_PASSWORD가 필요합니다.',
+      'PINVI_ADMIN_LIVE_USERNAME/PINVI_ADMIN_LIVE_PASSWORD가 필요합니다.',
     );
     await loginViaUi(page);
     await expect(page.getByRole('heading', { name: '대시보드' })).toBeVisible();
@@ -1291,7 +1292,7 @@ liveUiTest.describe('admin live UI matrix', () => {
   liveUiTest.skip(!liveEnabled, 'PINVI_ADMIN_LIVE_E2E=1 일 때만 N150/live 대상에 실행합니다.');
   liveUiTest.skip(
     !hasAdminLiveAuth,
-    'PINVI_ADMIN_LIVE_EMAIL/PINVI_ADMIN_LIVE_PASSWORD 또는 PINVI_ADMIN_LIVE_STORAGE_STATE가 필요합니다.',
+    'PINVI_ADMIN_LIVE_USERNAME/PINVI_ADMIN_LIVE_PASSWORD 또는 PINVI_ADMIN_LIVE_STORAGE_STATE가 필요합니다.',
   );
 
   for (const { liveCase, caseNumber } of selectedLiveUiCases) {

@@ -32,17 +32,15 @@ export async function mockAdminSession(
 ) {
   const { origin } = new URL(test.info().project.use.baseURL!);
   cookie ??= login(origin);
-  await page
-    .context()
-    .addCookies([
-      {
-        name: 'pinvi_admin_session',
-        value: await cookie,
-        url: origin,
-        httpOnly: true,
-        sameSite: 'Lax',
-      },
-    ]);
+  await page.context().addCookies([
+    {
+      name: 'pinvi_admin_session',
+      value: await cookie,
+      url: origin,
+      httpOnly: true,
+      sameSite: 'Lax',
+    },
+  ]);
   await page.route(
     (url) => url.origin === origin && url.pathname === '/api/auth/session',
     (route) =>

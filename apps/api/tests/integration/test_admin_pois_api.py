@@ -265,8 +265,9 @@ async def test_admin_poi_create_writes_audit(
     assert poi["trip_id"] == str(trip_id)
     assert poi["day_index"] == 2
     assert poi["feature_label"] == "강릉 커피거리"
-    assert poi["added_by_user_id"] == str(admin_id)
-    assert poi["added_by_email_masked"] == "a***@example.com"
+    # 관리자는 일반 사용자가 아니므로 장소는 여행 주인의 것이 된다. 누가 했는지는 작업 기록에 남는다.
+    assert poi["added_by_user_id"] == str(owner_id)
+    assert poi["added_by_email_masked"] == "o***@example.com"
     assert poi["recent_audit"][0]["action"] == "poi.create"
     assert poi["recent_audit"][0]["access_reason"] == "고객센터 요청 대행"
 
@@ -279,11 +280,12 @@ async def test_admin_poi_create_writes_audit(
         trip = await db.scalar(select(Trip).where(Trip.trip_id == trip_id))
 
     assert stored_poi is not None
-    assert stored_poi.added_by_user_id == admin_id
+    assert stored_poi.added_by_user_id == owner_id
     assert stored_day is not None
     # ADR-055: auto-생성 day의 date는 NULL(override-only). 해·달 출몰은 응답 때 파생 effective_date로 계산한다.
     assert stored_day.date is None
     assert audit is not None
+    assert audit.actor_user_id == admin_id
     assert audit.action == "poi.create"
     assert audit.resource_id == str(poi_id)
     assert audit.after_state["feature_label"] == "강릉 커피거리"

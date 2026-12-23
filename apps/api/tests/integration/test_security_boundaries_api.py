@@ -156,8 +156,21 @@ async def test_admin_only_storage_upload_purpose_rejects_user_and_mcp_credential
         email_prefix="storage-admin",
         roles=["user", "admin"],
     )
+    assert (
+        await client.post("/admin/storage/upload-urls", json=body, cookies=cookies)
+    ).status_code == 404
+    mcp_on_admin = await client.post(
+        "/admin/storage/upload-urls",
+        json=body,
+        headers={"Authorization": f"Bearer {mcp_token}"},
+    )
+    assert mcp_on_admin.status_code == 404
+    admin_on_user_path = await client.post(
+        "/storage/upload-urls", json=body, cookies=auth_cookies(str(admin_id))
+    )
+    assert admin_on_user_path.status_code == 404
     allowed = await client.post(
-        "/storage/upload-urls",
+        "/admin/storage/upload-urls",
         json=body,
         cookies=auth_cookies(str(admin_id)),
     )
