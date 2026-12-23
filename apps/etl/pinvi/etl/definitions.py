@@ -17,6 +17,7 @@ from pinvi.etl.assets import (
     pinvi_telegram_system_outbox,
     pinvi_weather_retention_horizon_guard,
 )
+from pinvi.etl.collection_loads import start as start_collection_loads
 from pinvi.etl.resources import (
     KasiResource,
     KorTravelWeatherResource,
@@ -101,6 +102,9 @@ _retry_sensor = infrastructure_retry_sensor_for_jobs(
     },
 ).with_updated_jobs([job for job in _base_defs.jobs if job.name in INFRA_RETRY_JOBS])
 defs = Definitions.merge(_base_defs, Definitions(sensors=[_retry_sensor]))
+
+# code server에서만 측정 스레드를 띄운다. 실행 프로세스와 시험에서는 아무 일도 하지 않는다.
+start_collection_loads()
 
 # gRPC module autodiscovery는 이름이 private여도 모든 Definitions 객체를 센다.
 # 조립용 임시 정의를 모듈에 남기면 code location 자체가 로드되지 않는다.

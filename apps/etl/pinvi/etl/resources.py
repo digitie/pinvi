@@ -7,6 +7,7 @@ from typing import Any, cast
 
 import httpx
 from dagster import ConfigurableResource, InitResourceContext
+from kortravelcommon.collection_sampler import mark_current_run
 from pydantic import PrivateAttr
 from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
 
@@ -18,6 +19,12 @@ from pinvi.etl.ops_calllog import (
 )
 
 
+def mark_run(context: InitResourceContext) -> None:
+    """수집 화면의 부하 측정에 이 실행을 알린다. 측정할 수 없는 곳에서는 아무 일도 하지 않는다."""
+    if context.run_id and context.dagster_run is not None:
+        mark_current_run(context.run_id, context.dagster_run.job_name)
+
+
 class PinviDatabaseResource(ConfigurableResource[Any]):
     """Pinvi `app` schema에 접근하는 async DB resource."""
 
@@ -27,6 +34,7 @@ class PinviDatabaseResource(ConfigurableResource[Any]):
 
     def setup_for_execution(self, context: InitResourceContext) -> None:
         self._run_id = context.run_id
+        mark_run(context)
 
     def create_engine(self) -> AsyncEngine:
         server_settings = {"statement_timeout": "60000", "lock_timeout": "5000"}
@@ -115,6 +123,9 @@ class KorTravelWeatherResource(ConfigurableResource[Any]):
     # 2026-11 n150 실측: 가장 오래된 행부터 여는 forecast 2.4~6.8초. 10초는 여유가 없었다.
     timeout: float = 30.0
 
+    def setup_for_execution(self, context: InitResourceContext) -> None:
+        mark_run(context)
+
     def create_client(self) -> httpx.AsyncClient:
         return httpx.AsyncClient(
             base_url=self.base_url,
@@ -128,6 +139,9 @@ class PinviNotificationPlannerResource(ConfigurableResource[Any]):
 
     base_url: str = "http://app-api:8000"
     planner_key: str = ""
+
+    def setup_for_execution(self, context: InitResourceContext) -> None:
+        mark_run(context)
 
     def create_client(self) -> httpx.AsyncClient:
         # API의 tick당 예산(기본 240초, 상한 280초)보다 길게 둔다 — planner tick은 5분마다다.

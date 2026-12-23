@@ -1334,6 +1334,27 @@ GRANT UPDATE (status, attempts, error_code, scheduled_at, lease_id, sent_at, fin
 GRANT EXECUTE ON FUNCTION ops_console.purge_outbox_expired(integer) TO :"app_role";
 COMMIT;
 SQL
+  # 0120 수집 화면 표(저장한 주기, 실행별 부하, 실시간 보기 표시)와 보존 함수 — 표가 있을 때만.
+  # 문장은 migration 0120 `runtime_grant_sql`의 사본이다(같은 시험이 대조한다).
+  ops_console_collections_exists="$(
+    PGPASSWORD="${POSTGRES_PASSWORD}" psql --no-psqlrc --no-password --tuples-only --no-align \
+      --host="${PINVI_DB_HOST}" --port="${PINVI_DB_PORT}" --username="${POSTGRES_USER}" --dbname="${POSTGRES_DB}" \
+      --command="SELECT (to_regclass('ops_console.collection_run_load') IS NOT NULL)::text;"
+  )"
+  if [ "${ops_console_collections_exists}" != "true" ]; then
+    return 0
+  fi
+  PGPASSWORD="${POSTGRES_PASSWORD}" psql --no-psqlrc --no-password --set=ON_ERROR_STOP=1 \
+    --host="${PINVI_DB_HOST}" --port="${PINVI_DB_PORT}" --username="${POSTGRES_USER}" --dbname="${POSTGRES_DB}" \
+    --set="app_role=${PINVI_APP_DB_USER}" \
+    >/dev/null <<'SQL'
+BEGIN;
+GRANT SELECT ON TABLE ops_console.dagster_schedule_settings TO :"app_role";
+GRANT SELECT, INSERT, UPDATE ON TABLE ops_console.collection_run_load, ops_console.collection_run_load_watch
+  TO :"app_role";
+GRANT EXECUTE ON FUNCTION ops_console.purge_collection_loads(integer) TO :"app_role";
+COMMIT;
+SQL
 }
 
 if [ "${PINVI_M05_LEGACY_REBASELINE}" = "0" ]; then
@@ -1434,6 +1455,11 @@ SQL
   fi
   # 0119는 추천 여행과 그 영수증에 forest 명단 열을 더하고 영수증 보호 함수를 바꾼다.
   if [ "${applied_revision}" = "20261223_0119" ]; then
+    apply_runtime_acl_repair
+    apply_ops_console_acl_repair
+  fi
+  # 0120은 `ops_console`에 수집 화면의 표 셋을 더한다.
+  if [ "${applied_revision}" = "20261223_0120" ]; then
     apply_runtime_acl_repair
     apply_ops_console_acl_repair
   fi
