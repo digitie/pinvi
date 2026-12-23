@@ -194,6 +194,12 @@ for (const { width, fontSize } of [
     await expect(link).toBeInViewport({ ratio: 1 });
     expect((await link.boundingBox())!.height).toBeGreaterThanOrEqual(44);
 
+    // 제목이 한 글자씩 꺾이지 않는다.
+    const lines = await box
+      .locator('strong')
+      .evaluateAll((titles) => titles.map((title) => title.getClientRects().length));
+    expect(lines).toEqual([1, 1, 1]);
+
     const overflow = await box.evaluate((node) => {
       const edge = node.getBoundingClientRect();
       const outside = [...node.querySelectorAll('*')].filter((child) => {
