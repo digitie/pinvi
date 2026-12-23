@@ -114,6 +114,10 @@ class ForestPlaces:
         self._clock = clock
         self._cache: OrderedDict[UUID, tuple[float, ForestPlace | None]] = OrderedDict()
 
+    @property
+    def client(self) -> KorTravelForestClient:
+        return self._client
+
     async def lookup(
         self, feature_ids: Iterable[str], saved: Mapping[str, UUID | None] | None = None
     ) -> Lookup:

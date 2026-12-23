@@ -2,6 +2,7 @@
 
 import { DetailPanel, DetailPanelBody, DetailPanelHeader } from '@/components/map/DetailPanel';
 import { FeatureDetailContent } from '@/components/map/FeatureDetailModalController';
+import { LandslideNotice } from '@/components/map/LandslideNotice';
 import { HoursHeadline, PlaceHours } from '@/components/map/PlaceHours';
 import { ExternalLink, PhoneLink } from '@/components/map/DetailLinks';
 import { OperationUnconfirmedNotice } from '@/components/map/OperationUnconfirmedBadge';
@@ -608,6 +609,7 @@ function PlaceInfoContent({
         steps={steps}
       />
       <DetailPanelBody steps={steps} className="space-y-3" testId="place-info-scroll">
+        <LandslideNotice card={card} />
         <PlaceTimetables card={card} testId="place-info" actions={actions} trail={trail} />
         {insight && (
           <section aria-label={insight.title} data-testid="place-info-transport">

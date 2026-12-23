@@ -52,6 +52,7 @@ from app.services.feature_reference_reconciliation_worker import (
 )
 from app.services.ferry_ports import ferry_ports_lifespan
 from app.services.fuel_unobserved import fuel_unobserved_lifespan
+from app.services.landslide_notices import landslide_notices_lifespan
 from app.services.location_audit import location_audit_outbox_worker_lifespan
 from app.services.m05_activation_anchor import verify_m05_activation_database_anchor
 from app.services.ops_console_bridge import ops_dagster_lifespan
@@ -121,6 +122,8 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         kor_travel_transport_client_lifespan(app),
         # ADR-088 — 숲·산 장소. 설정이 없으면 client 없이 기동하고 Map만 쓴다.
         kor_travel_forest_client_lifespan(app),
+        # forest와 geo client가 열린 뒤에 둔다. 기본은 꺼져 있다.
+        landslide_notices_lifespan(app),
         kakao_local_client_lifespan(app),
         naver_local_client_lifespan(app),
         _background_workers(app),

@@ -15349,6 +15349,18 @@
         "title": "Envelope[KorTravelMapCurationCutoverMappingReceiptResponse]",
         "type": "object"
       },
+      "Envelope_LandslideNoticeResponse_": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/LandslideNoticeResponse"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "title": "Envelope[LandslideNoticeResponse]",
+        "type": "object"
+      },
       "Envelope_MapRecommendations_": {
         "properties": {
           "data": {
@@ -16453,6 +16465,11 @@
             "default": "event",
             "title": "Kind",
             "type": "string"
+          },
+          "landslide_notice_available": {
+            "default": false,
+            "title": "Landslide Notice Available",
+            "type": "boolean"
           },
           "marker_color": {
             "default": "P-13",
@@ -18735,6 +18752,11 @@
             "title": "Kind",
             "type": "string"
           },
+          "landslide_notice_available": {
+            "default": false,
+            "title": "Landslide Notice Available",
+            "type": "boolean"
+          },
           "marker_color": {
             "default": "P-13",
             "pattern": "^P-\\d{2}$",
@@ -19733,6 +19755,85 @@
         "title": "KorTravelMapCurationCutoverMappingReceiptResponse",
         "type": "object"
       },
+      "LandslideNotice": {
+        "properties": {
+          "issued_at": {
+            "format": "date-time",
+            "title": "Issued At",
+            "type": "string"
+          },
+          "issuer": {
+            "description": "원본의 발령 기관 이름",
+            "title": "Issuer",
+            "type": "string"
+          },
+          "kind": {
+            "description": "원본의 종류 이름(경보, 주의보 등)",
+            "title": "Kind",
+            "type": "string"
+          },
+          "level": {
+            "description": "경보, 주의보, 그 밖의 종류",
+            "enum": [
+              "warning",
+              "advisory",
+              "other"
+            ],
+            "title": "Level",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "level",
+          "issuer",
+          "issued_at"
+        ],
+        "title": "LandslideNotice",
+        "type": "object"
+      },
+      "LandslideNoticeResponse": {
+        "description": "이 장소의 시군구에 발효 중인 산사태 예보.\n\n`ok`일 때만 빈 목록이 \"발효 중인 것 없음\"이다. 화면은 나머지 상태를 없는 것처럼 보이면 안 된다.",
+        "properties": {
+          "as_of": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "kor-travel-forest가 산림청 자료를 마지막으로 받은 시각",
+            "title": "As Of"
+          },
+          "notices": {
+            "description": "높은 것부터",
+            "items": {
+              "$ref": "#/components/schemas/LandslideNotice"
+            },
+            "title": "Notices",
+            "type": "array"
+          },
+          "status": {
+            "description": "`ok` 모두 읽음. `partial` 읽지 못한 예보가 있음. `stale` 새 자료를 받지 못해 앞서 받은 발효 중 예보를 줌. `unknown` 발효 중인 것이 있는지 알 수 없음",
+            "enum": [
+              "ok",
+              "partial",
+              "stale",
+              "unknown"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status"
+        ],
+        "title": "LandslideNoticeResponse",
+        "type": "object"
+      },
       "LoginRequest": {
         "properties": {
           "email": {
@@ -20328,6 +20429,11 @@
             "default": "notice",
             "title": "Kind",
             "type": "string"
+          },
+          "landslide_notice_available": {
+            "default": false,
+            "title": "Landslide Notice Available",
+            "type": "boolean"
           },
           "marker_color": {
             "default": "P-13",
@@ -28229,6 +28335,11 @@
             "title": "Kind",
             "type": "string"
           },
+          "landslide_notice_available": {
+            "default": false,
+            "title": "Landslide Notice Available",
+            "type": "boolean"
+          },
           "marker_color": {
             "default": "P-13",
             "pattern": "^P-\\d{2}$",
@@ -29704,6 +29815,11 @@
             "default": "price",
             "title": "Kind",
             "type": "string"
+          },
+          "landslide_notice_available": {
+            "default": false,
+            "title": "Landslide Notice Available",
+            "type": "boolean"
           },
           "marker_color": {
             "default": "P-13",
@@ -56226,6 +56342,86 @@
           }
         },
         "summary": "Get Feature Detail Card",
+        "tags": [
+          "features"
+        ]
+      }
+    },
+    "/features/{feature_id}/landslide-notice": {
+      "get": {
+        "description": "장소의 시군구에 발효 중인 산사태 예보. 상세 카드의 `landslide_notice_available`이 true일 때만 부른다.\n\n예보는 서버가 따로 읽어 둔 것이다. 발효 중인 것이 전국에 하나도 없으면 장소도 지역도 묻지 않는다.\n장소의 시군구를 정하지 못하면 오류가 아니라 `unknown`이다.",
+        "operationId": "get_landslide_notice_features__feature_id__landslide_notice_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "feature_id",
+            "required": true,
+            "schema": {
+              "maxLength": 200,
+              "minLength": 1,
+              "title": "Feature Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "pinvi_access",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Pinvi Access"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_LandslideNoticeResponse_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "기능이 꺼져 있거나 없는 장소"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Landslide Notice",
         "tags": [
           "features"
         ]

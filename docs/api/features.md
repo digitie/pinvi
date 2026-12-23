@@ -57,6 +57,21 @@ place·event 카드에만 붙는다 — Map은 대표점 한 점으로 판정하
 `PINVI_MAP_CONTAINING_AREAS_ENABLED`(기본 false)가 꺼져 있으면 Map을 부르지 않고 빈 목록이다 — Map 국립공원 경계
 재적재 배포 뒤에 켠다. 화면은 `hazard_zone`만 경고 스타일이다.
 
+## 산사태 예보 (2026-12-23)
+
+`GET /features/{feature_id}/landslide-notice`는 장소의 시군구에 발효 중인 산사태 예보를 준다. 카드의 `landslide_notice_available`이 `true`일 때만 부른다.
+카드는 예보를 읽지 않으므로 이 조회가 느려도 상세는 늦지 않는다. 규칙은 [설계](../design/landslide-notice.md)에 있다.
+
+| `status`  | 뜻                                                                       |
+| --------- | ------------------------------------------------------------------------ |
+| `ok`      | 모두 읽었다. `notices`가 비면 발효 중인 것이 없다                        |
+| `partial` | 읽지 못한 예보가 있다. `notices`가 비어도 없다는 뜻이 아니다             |
+| `stale`   | 새 자료를 받지 못했다. `notices`는 앞서 받은 것 가운데 아직 발효 중인 것 |
+| `unknown` | 발효 중인 것이 있는지 알 수 없다                                         |
+
+`notices[]`는 높은 것부터이고 `kind`와 `issuer`는 원본 이름 그대로다. `as_of`는 산림청 자료를 마지막으로 받은 시각이다. `PINVI_LANDSLIDE_NOTICE_ENABLED`가
+꺼져 있으면 카드에 `landslide_notice_available`이 없고 이 경로는 404 `LANDSLIDE_NOTICE_DISABLED`다.
+
 ## 상세 카드의 transport 조회 키 (2026-12-02, ADR-086)
 
 place 카드에 Map 공개 상세 최상위 `transport_ref`(공항·기차역·지하철역·여객선터미널만, Map #1602)를 typed로 싣고, 서버가 정한

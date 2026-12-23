@@ -196,6 +196,8 @@ const detailCardBase = {
   containing_areas: z.array(ContainingAreaSchema).default([]),
   /** 원천에서 사라진 것을 확인한 날(YYYY-MM-DD). 숲·산 장소만 있다. 나머지 값은 마지막으로 받은 내용이다. */
   closed_on: z.string().optional(),
+  /** 산사태 예보를 물어볼 장소인가. 없으면(꺼진 서버, 대상이 아닌 장소) 부르지 않는다. */
+  landslide_notice_available: z.boolean().optional().catch(undefined),
 };
 
 /**
