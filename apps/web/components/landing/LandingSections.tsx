@@ -160,7 +160,7 @@ export function LandingPlan() {
                 {day.stops.map((stop, i) => (
                   <li
                     key={stop.name}
-                    className="relative grid grid-cols-[1.75rem_minmax(0,1fr)_auto] items-start gap-3 pb-6 before:absolute before:bottom-1 before:left-[calc(0.875rem-1px)] before:top-8 before:w-0.5 before:bg-hairline last:pb-0 last:before:hidden"
+                    className="relative grid grid-cols-[1.75rem_minmax(0,1fr)] items-start gap-3 pb-6 before:absolute before:bottom-1 before:left-[calc(0.875rem-1px)] before:top-8 before:w-0.5 before:bg-hairline last:pb-0 last:before:hidden"
                   >
                     <span
                       className={`grid size-7 place-items-center rounded-full text-sm font-bold text-on-primary ${day.color}`}
@@ -168,19 +168,21 @@ export function LandingPlan() {
                     >
                       {i + 1}
                     </span>
-                    <div>
-                      <p className="font-semibold">{stop.name}</p>
-                      <p className="text-sm tabular-nums text-muted">{stop.time} 도착</p>
-                      {stop.memo ? <p className="mt-1 text-sm text-body">{stop.memo}</p> : null}
-                      {stop.budget ? <p className="text-sm text-muted">{stop.budget}</p> : null}
+                    <div className="flex flex-wrap justify-between gap-x-3 gap-y-1">
+                      <div className="min-w-0 flex-1 basis-28">
+                        <p className="font-semibold">{stop.name}</p>
+                        <p className="text-sm tabular-nums text-muted">{stop.time} 도착</p>
+                        {stop.memo ? <p className="mt-1 text-sm text-body">{stop.memo}</p> : null}
+                        {stop.budget ? <p className="text-sm text-muted">{stop.budget}</p> : null}
+                      </div>
+                      <span className="flex items-center gap-1 self-start whitespace-nowrap text-sm tabular-nums">
+                        <stop.icon
+                          className={`size-4 ${stop.icon === Sun ? 'text-warning-text' : 'text-muted'}`}
+                          aria-hidden="true"
+                        />
+                        <span className="font-bold">{stop.temperature}°</span>
+                      </span>
                     </div>
-                    <span className="flex items-center gap-1 whitespace-nowrap text-sm tabular-nums">
-                      <stop.icon
-                        className={`size-4 ${stop.icon === Sun ? 'text-warning-text' : 'text-muted'}`}
-                        aria-hidden="true"
-                      />
-                      <span className="font-bold">{stop.temperature}°</span>
-                    </span>
                   </li>
                 ))}
               </ol>
