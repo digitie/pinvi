@@ -1,6 +1,6 @@
 # 역 상세: 앞뒤 역 표시
 
-`mobile-map-detail-polish.md` 9번의 2단계 가운데 앞뒤 역만 만든다. 이름만 보이고 누를 수 없다(아래 A).
+`mobile-map-detail-polish.md` 9번의 2단계다. 앞뒤 역을 보이고, 눌러 그 역으로 옮겨 가며, 편의시설을 이어 보인다.
 라이브 확인은 transport가 노선 순서를 처음 수집한 뒤에 한다.
 
 ## 만들 것
@@ -20,7 +20,8 @@ transport `GET /v1/service/exports/rail-stations/{identity_key}/detail`(transpor
 |---|---|---|
 | `routes[].previous`·`next` | 쓴다 | 시간표로 실제 이웃임을 확인한 구간만 `known`이다 |
 | `routes[].stops`(노선 전체 역) | 쓰지 않는다 | 지선이 한 목록에 섞여 그대로 보이면 순서가 틀려 보인다 |
-| `facilities` 5개(환승, 유실물, 안전발판, 스크린도어, 연결) | 쓰지 않는다 | 지금도 받을 수 있지만 화장실·승강기와 함께 탭 하나로 연다 |
+| `amenities`(편의시설 16가지) | 쓴다 | 화장실, 승강기 등. 6개월마다 새로 받는다 |
+| `facilities` 5개(환승, 유실물, 안전발판, 스크린도어, 연결) | 쓰지 않는다 | 필요한 것은 `amenities`에 있다 |
 | 노선 색 | 응답에 없음 | PinVi의 고정 목록으로 그린다(`packages/domain/src/railLineColor.ts`). 목록에 없으면 검은색이다 |
 
 ## 표시 규칙
@@ -36,7 +37,8 @@ transport `GET /v1/service/exports/rail-stations/{identity_key}/detail`(transpor
 - `previous`·`next`는 원천 순번의 앞뒤일 뿐 상행·하행이 아니다. 방향 카드에 "○○ 방면"을 붙이는 데 쓰지 않는다.
 - `교대(법원.검찰청)`처럼 괄호가 있으면 띠에는 `교대`만, 화면 낭독기에는 전체 이름을 준다.
 - 한 역에 `routes`가 둘 이상이면 이웃을 아는 것마다 한 줄씩 그리고 `route_name`을 붙인다.
-- 지선이 갈라지는 자리(신도림, 성수, 구로, 강동, 가좌 부근)는 `routes`가 나뉘지 않고 `branched`로 온다. 그쪽은 비우고, 양쪽 다 그러면 띠를 그리지 않는다.
+- 지선이 갈라지는 자리(신도림, 성수, 구로, 강동, 가좌 부근)는 `routes`가 나뉘지 않고 `branched`로 온다. transport가 확인된 두 역을 `stops`로 주면 위아래로
+  모두 보인다. 주지 않는 옛 transport면 그쪽은 비운다.
 - `stale`(14일 초과)이어도 그대로 보인다. 역 순서는 거의 바뀌지 않는다.
 - 불러오는 동안 한 줄 높이를 비워 두지 않는다. 방향 카드와 같은 때에 그려 카드가 밀리지 않게 한다. 시간표가 먼저 오면 0.5초까지
   기다린다. 그보다 늦으면 카드만 그리고, 그 노선을 보는 동안은 띠를 넣지 않는다. 노선을 바꾸거나 상세를 다시 열면 다시 함께 그린다.
@@ -47,7 +49,7 @@ transport `GET /v1/service/exports/rail-stations/{identity_key}/detail`(transpor
 - `GET /transport/rail-stations/detail?identity_key=`를 더한다. 키 검사와 일반철도 거르기는 `/rail-stations/timetable`의 것을 함께 쓴다.
 - 시간표와 합치지 않는다. 시간표는 1분마다 다시 부르고 역 순서는 일주일에 한 번 바뀐다. 한쪽 실패가 다른 쪽을 지우지도 않는다.
 - 응답은 화면이 쓰는 것만 낸다: `identity_key`, `station_name`, `status`, `stale`, `collected_at`, `source_name`,
-  `routes[]`(`route_code`, `route_name`, `previous`, `next`). 이웃은 `status`, `station_name`, `identity_key`다.
+  `routes[]`(`route_code`, `route_name`, `previous`, `next`). 이웃은 `status`와 `stops[]`(`station_name`, `identity_key`, `place`)다. 편의시설은 `amenities[]`다.
 - 404는 `RAIL_STATION_DETAIL_UNAVAILABLE`, reason은 `station_not_found`·`detail_unsupported`. 503은 시간표와 같다.
 - client는 시간표와 다른 lane(`rail_detail`)을 쓴다. PinVi worker 안에서는 역 상세가 느리거나 실패해도 시간표의 자리와
   회로를 쓰지 않는다. transport gateway의 상세 경로 동시 상한은 두 요청이 함께 쓴다.
@@ -59,16 +61,20 @@ transport `GET /v1/service/exports/rail-stations/{identity_key}/detail`(transpor
 
 ## 이웃 역으로 이동
 
-시안의 화살표는 이웃 역 상세로 옮겨 가는 모습이다. 지금은 만들 수 없다. transport는 이웃 역의 `identity_key`를 주지만, Map 공개 API에는 이 키로
-Feature를 찾는 방법이 없다.
+Map에 역 식별자로 장소를 찾는 조회(`GET /v1/features/rail-stations`)를 더해, 지도에 있는 역만 누를 수 있게 한다. 찾지 못한 역은 이름만 보인다.
+PinVi가 이름으로 검색하는 방법은 요청이 여러 번이고 이름이 다르면 놓쳐서 쓰지 않는다.
 
-| 방법 | 장단점 |
-|---|---|
-| A. 이름만 보인다 | Map 변경이 없다. 화살표를 그리지 않아 누를 수 있어 보이지 않게 한다 |
-| B. Map에 철도역 키로 Feature를 찾는 조회를 더한다 | 정확하고 한 번에 찾는다. Map PR과 색인, 계약 갱신이 필요하다 |
-| C. PinVi가 이름으로 검색하고 상세의 키로 확인한다 | Map 변경은 없지만 요청이 여러 번이고, 이름이 다르면 놓친다 |
+- 상세 창은 그대로 두고 안의 역만 바꾼다. 지도도 그 역으로 움직인다.
+- 뒤로 가기는 앞에 보던 역으로 하나씩 돌아가고, X는 바로 상세를 닫는다(소유자 결정).
+- 여행 장소에서 옮겨 간 역은 여행에 없는 역이므로 일반 상세로 보인다. 돌아오면 여행 장소의 상세다.
+- 서버가 한 역의 이웃을 모아 Map을 한 번만 부르고 1시간 보관한다. 화면의 요청 수는 늘지 않는다.
 
-**이번에는 A로 한다.** B는 소유자 승인 뒤 다음 PR로 한다. B를 할 때 뒤로 가기가 이전 역으로 갈지 상세를 닫을지도 함께 정한다.
+## 편의시설
+
+- 시간표 아래에 이어 보인다. 엘리베이터, 화장실, 수유실, 고객센터, 휠체어 충전기를 먼저 보이고 나머지는 접는다(소유자 결정).
+- 누르면 곳마다의 위치를 펼친다. 층과 출구는 원문이 숫자일 때만 "층", "번 출구"를 붙인다.
+- 자료 기준일을 보인다. "자료 없음"은 시설이 없다는 뜻이 아니라고 적는다.
+- 이 역의 자료가 하나도 없거나 옛 transport면 칸을 숨긴다.
 
 ## 순서와 확인
 
@@ -81,5 +87,4 @@ Feature를 찾는 방법이 없다.
 
 ## 뒤로 미루는 것
 
-- 시설과 교통약자 탭: KRIC 편의정보 이용 승인과 transport 수집 뒤
-- 이웃 역으로 이동(위 B), 모바일 앱
+- 모바일 앱

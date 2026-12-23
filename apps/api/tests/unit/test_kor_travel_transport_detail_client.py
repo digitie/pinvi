@@ -170,7 +170,10 @@ async def test_station_detail_cache_keeps_stations_apart_and_the_same_answer() -
     client, seen = _client(handler)
     first = [await client.rail_station_detail(key) for key in bodies]
     assert [detail.identity_key for detail in first] == [fx.RAIL_KEY, other]
-    assert [detail.routes[0].next.station_name for detail in first] == ["역삼", "을지로입구"]
+    assert [detail.routes[0].next.stops[0].station_name for detail in first] == [
+        "역삼",
+        "을지로입구",
+    ]
     # 보관한 답은 처음 답과 같다.
     assert [await client.rail_station_detail(key) for key in bodies] == first
     assert len(seen) == 2
@@ -210,7 +213,7 @@ async def test_station_detail_failure_is_not_kept(bad: httpx.Response, error: st
         assert isinstance(caught.value, KorTravelTransportUnavailable)
         assert caught.value.code == error
     detail = await client.rail_station_detail(fx.RAIL_KEY)
-    assert detail.routes[0].previous.station_name == "교대(법원.검찰청)"
+    assert detail.routes[0].previous.stops[0].station_name == "교대(법원.검찰청)"
     assert len(seen) == 2
     await client.aclose()
 

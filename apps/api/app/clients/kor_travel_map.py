@@ -24,7 +24,7 @@ import time
 from collections.abc import AsyncIterator, Callable, Mapping, Sequence
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any, Final, Literal
 from urllib.parse import quote
 
 import httpx
@@ -65,6 +65,9 @@ BulkheadScope = Literal["features", "viewport", "festivals", "areas", "lists", "
 FESTIVALS_MONTHLY_READ_TIMEOUT_SECONDS: float = 15.0
 #: 성공한 월별 목록을 이 시간(초) 동안 재사용한다 — 공개 화면의 같은 질의가 Map을 다시 깨우지 않게.
 FESTIVALS_MONTHLY_CACHE_TTL_SECONDS: float = 300.0
+#: Map `GET /v1/features/rail-stations`의 한 번 상한과 보관 시간. 역 장소는 일주일에 한 번 적재된다.
+RAIL_STATIONS_MAX_KEYS: Final = 20
+RAIL_STATIONS_CACHE_TTL_SECONDS: float = 3600.0
 _FESTIVALS_MONTHLY_CACHE_MAX = 128
 #: 축제 월별 목록이 동시에 쓰는 Map 호출 자리 상한 — 자기 bulkhead만 쓰고, 넘치면 바로 503(대기열 없음).
 #: 연·월 없이 부르면 Map이 이번 달을 고르므로 월이 바뀐 직후 최대 TTL만큼 지난달 목록이 나올 수 있다(허용).
@@ -503,6 +506,7 @@ class KorTravelMapClient:
         self._festivals_monthly_inflight: dict[
             tuple[tuple[str, Any], ...], asyncio.Task[dict[str, Any]]
         ] = {}
+        self._rail_station_cache: dict[str, tuple[float, dict[str, Any] | None]] = {}
         self._festivals_slots = asyncio.Semaphore(FESTIVALS_MAX_CONCURRENT_REQUESTS)
 
     async def aclose(self) -> None:
@@ -861,6 +865,35 @@ class KorTravelMapClient:
         # 대표 좌표가 없는 feature는 Map이 200 + 빈 items를 준다.
         items = self._data(resp).get("items")
         return [item for item in items if isinstance(item, dict)] if isinstance(items, list) else []
+
+    async def rail_station_places(self, identity_keys: Sequence[str]) -> dict[str, dict[str, Any]]:
+        """transport 역 키 → 그 역의 Map 장소(``feature_id``·``lon``·``lat``). 장소가 없는 키는 빠진다.
+
+        Map `GET /v1/features/rail-stations`(한 번에 20개). 찾은 것과 없는 것을 모두 보관해 같은 역을 다시 열 때 부르지
+        않는다. 역 키는 transport가 준 것뿐이라 보관하는 수는 역 수(약 1,300)를 넘지 않는다. 선택 정보라 `areas`와 같은
+        회로·자리를 쓴다.
+        """
+        now, cache = self._clock(), self._rail_station_cache
+        keys = list(dict.fromkeys(identity_keys))
+        wanted = [key for key in keys if key not in cache or cache[key][0] <= now]
+        for start in range(0, len(wanted), RAIL_STATIONS_MAX_KEYS):
+            chunk = wanted[start : start + RAIL_STATIONS_MAX_KEYS]
+            resp = await self._send(
+                "GET",
+                "/v1/features/rail-stations",
+                params={"identity_key": chunk},
+                allow_public_api_key=True,
+                circuit="areas",
+            )
+            # 이 조회가 없는 옛 Map은 `rail-stations`를 장소 id로 읽어 404를 준다. 매번 다시 묻지 않게 없는 것으로 보관한다.
+            missing = resp.status_code == status.HTTP_404_NOT_FOUND
+            items = [] if missing else self._data(resp).get("items")
+            if not isinstance(items, list):
+                raise KorTravelMapContractError("역 장소 응답에 items가 없습니다.")
+            found = {item["identity_key"]: item for item in items if isinstance(item, dict)}
+            for key in chunk:
+                cache[key] = (now + RAIL_STATIONS_CACHE_TTL_SECONDS, found.get(key))
+        return {key: value for key in keys if (value := cache[key][1]) is not None}
 
     async def get_features(
         self,

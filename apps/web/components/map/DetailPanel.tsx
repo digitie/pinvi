@@ -14,6 +14,7 @@ import type { CSSProperties, ReactNode } from 'react';
 import { FeatureDetailBody } from '@/components/map/FeatureDetailModal';
 import { DESKTOP_LAYOUT_QUERY, useMobileWebLayout } from '@/lib/useMobileWebLayout';
 import type { DetailSteps } from '@/lib/useDetailSteps';
+import type { StationTrail } from '@/lib/useStationTrail';
 
 /** 지도 영역이 `--map-detail-left`로 왼쪽 패널 자리를 알린다. 없으면 지도 왼쪽 12px에 붙는다. */
 const PLACEMENT = {
@@ -27,12 +28,15 @@ const PLACEMENT = {
  */
 export function DetailPanel({
   steps,
+  trail,
   onClose,
   label,
   testId,
   children,
 }: {
   steps: DetailSteps;
+  /** 옆 역으로 옮겨 간 길. 뒤로 가기가 앞에 보던 역으로 돌아간다. */
+  trail?: StationTrail;
   onClose: () => void;
   /** 제목과 다른 낭독 이름. */
   label?: string;
@@ -59,10 +63,20 @@ export function DetailPanel({
       // 올라오는 움직임은 뺀다. 지도가 상세 위로 보이는 자리를 여는 순간에 재기 때문이다.
       className="z-panel rounded-t-md border-hairline bg-canvas text-ink shadow-overlay starting:translate-none data-[docked=true]:inset-y-3 data-[docked=true]:z-20 data-[docked=true]:rounded-md data-[docked=true]:border"
     >
-      <WeatherStep steps={steps} onClose={onClose} />
+      {trail?.stations.map((station, index) => (
+        // 같은 역을 두 번 지날 수 있어 자리로 구분한다.
+        <TrailStep key={index} onBack={trail.back} />
+      ))}
+      <WeatherStep steps={steps} onClose={trail?.current ? trail.back : onClose} />
       {children}
     </DetailSheet>
   );
+}
+
+/** 옆 역으로 한 번 옮긴 것이 뒤로 가기 한 번이다. */
+function TrailStep({ onBack }: { onBack: () => void }) {
+  useBackDismiss({ open: true, onDismiss: onBack });
+  return null;
 }
 
 /** 상세 안에서 열려야 뒤로 가기가 상세보다 이 단계를 먼저 닫는다. */
@@ -71,7 +85,10 @@ function WeatherStep({ steps, onClose }: { steps: DetailSteps; onClose: () => vo
   return null;
 }
 
-/** 이름, 날씨, 닫기 줄. `children`은 그 아래의 안내(특보·휴장 등)다. */
+/**
+ * 이름, 날씨, 닫기 줄. `children`은 그 아래의 안내(특보·휴장 등)다. 글자를 키워 한 줄에 다 못 넣으면(머리글이 글자 크기의
+ * 15배보다 좁으면) 이름을 자르지 않고 줄을 바꾸며, 노선 이름표와 날씨 버튼은 아래 줄로 내려간다.
+ */
 export function DetailPanelHeader({
   steps,
   title,
@@ -96,29 +113,31 @@ export function DetailPanelHeader({
       <DetailSheetHandle className="relative -mb-1 h-5 min-h-0 shrink-0 after:absolute after:top-0 after:left-1/2 after:h-11 after:w-24 after:-translate-x-1/2">
         <span aria-hidden="true" className="h-1 w-9 rounded-full bg-border-strong" />
       </DetailSheetHandle>
-      <DetailSheetHeader className="block px-4 pt-0 pb-3 in-data-[docked=true]:pt-4">
+      <DetailSheetHeader className="@container block px-4 pt-0 pb-3 in-data-[docked=true]:pt-4">
         <div className="flex items-start gap-2">
-          <div className="min-w-0 flex-1">
-            <div className="flex min-w-0 items-center gap-2">
-              <DetailSheetTitle
-                className="flex-initial text-lg font-bold text-ink"
-                data-testid={`${testId}-title`}
-              >
-                {title}
-              </DetailSheetTitle>
-              {titleMark}
+          <div className="flex min-w-0 flex-1 items-start gap-2 @max-[15rem]:flex-wrap">
+            <div className="min-w-0 flex-1 @max-[15rem]:basis-full">
+              <div className="flex min-w-0 items-center gap-2 @max-[15rem]:flex-wrap">
+                <DetailSheetTitle
+                  className="flex-initial text-lg font-bold text-ink @max-[15rem]:whitespace-normal"
+                  data-testid={`${testId}-title`}
+                >
+                  {title}
+                </DetailSheetTitle>
+                {titleMark}
+              </div>
+              {subtitle ? (
+                <p
+                  id={steps.subtitleId}
+                  className="truncate text-sm text-muted @max-[15rem]:whitespace-normal"
+                  data-testid={`${testId}-subtitle`}
+                >
+                  {subtitle}
+                </p>
+              ) : null}
             </div>
-            {subtitle ? (
-              <p
-                id={steps.subtitleId}
-                className="truncate text-sm text-muted"
-                data-testid={`${testId}-subtitle`}
-              >
-                {subtitle}
-              </p>
-            ) : null}
+            {action}
           </div>
-          {action}
           <DetailSheetClose
             onClick={steps.onCloseClick}
             className="focus-ring -mr-2 rounded-sm text-ink hover:bg-surface-soft"
@@ -158,20 +177,7 @@ export function DetailPanelBody({
   );
 }
 
-/** 저장하지 않은 장소와 교통 항목의 상세. */
-export function MapDetailPanel({
-  steps,
-  title,
-  titleMark,
-  subtitle,
-  headerAction,
-  loading,
-  error,
-  onClose,
-  footer,
-  testId = 'feature-detail-modal',
-  children,
-}: {
+interface MapDetailContentProps {
   steps: DetailSteps;
   title: string;
   titleMark?: ReactNode;
@@ -179,13 +185,42 @@ export function MapDetailPanel({
   headerAction?: ReactNode;
   loading?: boolean;
   error?: ReactNode;
-  onClose: () => void;
   footer?: ReactNode;
   testId?: string;
   children?: ReactNode;
-}) {
+}
+
+/** 저장하지 않은 장소와 교통 항목의 상세. */
+export function MapDetailPanel({
+  onClose,
+  ...props
+}: MapDetailContentProps & { onClose: () => void }) {
   return (
-    <DetailPanel steps={steps} onClose={onClose} testId={testId}>
+    <DetailPanel
+      steps={props.steps}
+      onClose={onClose}
+      testId={props.testId ?? 'feature-detail-modal'}
+    >
+      <MapDetailContent {...props} />
+    </DetailPanel>
+  );
+}
+
+/** `DetailPanel` 안의 머리글과 내용. */
+export function MapDetailContent({
+  steps,
+  title,
+  titleMark,
+  subtitle,
+  headerAction,
+  loading,
+  error,
+  footer,
+  testId = 'feature-detail-modal',
+  children,
+}: MapDetailContentProps) {
+  return (
+    <>
       <DetailPanelHeader
         steps={steps}
         title={title}
@@ -207,6 +242,6 @@ export function MapDetailPanel({
           </div>
         )}
       </DetailPanelBody>
-    </DetailPanel>
+    </>
   );
 }

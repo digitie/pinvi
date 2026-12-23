@@ -602,11 +602,18 @@ export const RailStationTimetableResponseSchema = z.object({
 });
 export type RailStationTimetableResponse = z.infer<typeof RailStationTimetableResponseSchema>;
 
-/** 노선 순번으로 바로 옆인 역. `known`일 때만 이름이 있고, 나머지는 이웃을 확인하지 못한 것이다. */
+export const RailStationStopSchema = z.object({
+  station_name: z.string(),
+  identity_key: optionalText,
+  /** 이 역의 장소. 없으면 이름만 보인다. */
+  place: z.object({ feature_id: z.string(), coord: TransportCoordSchema.nullable() }).nullable(),
+});
+export type RailStationStop = z.infer<typeof RailStationStopSchema>;
+
+/** 노선 순번으로 바로 옆인 역들. 노선이 갈라지면 둘 이상이고, 확인하지 못했으면 비어 있다. */
 export const RailStationNeighborSchema = z.object({
   status: z.enum(['known', 'list_end', 'branched', 'sequence_gap', 'unverified']),
-  station_name: optionalText,
-  identity_key: optionalText,
+  stops: z.array(RailStationStopSchema),
 });
 export type RailStationNeighbor = z.infer<typeof RailStationNeighborSchema>;
 
@@ -619,7 +626,38 @@ export const RailStationRouteSchema = z.object({
 });
 export type RailStationRoute = z.infer<typeof RailStationRouteSchema>;
 
-/** `GET /transport/rail-stations/detail?identity_key=` — 노선 하나의 앞뒤 역. */
+/** 값은 원문 그대로다. */
+export const RailStationAmenityItemSchema = z.object({
+  facility_name: optionalText,
+  kind: optionalText,
+  ground: optionalText,
+  floor: optionalText,
+  exit_number: optionalText,
+  location: optionalText,
+  end_ground: optionalText,
+  end_floor: optionalText,
+  end_location: optionalText,
+  direction: optionalText,
+  gate: optionalText,
+  quantity: optionalText,
+  capacity: optionalText,
+  operating_hours: optionalText,
+  fee: optionalText,
+  phone_number: optionalText,
+});
+export type RailStationAmenityItem = z.infer<typeof RailStationAmenityItemSchema>;
+
+export const RailStationAmenitySchema = z.object({
+  code: z.string(),
+  name: z.string(),
+  /** `no_data`는 자료에서 이 역을 찾지 못한 것이다. 시설이 없다는 뜻이 아니다. */
+  status: z.enum(['listed', 'no_data', 'not_collected']),
+  items: z.array(RailStationAmenityItemSchema),
+  reference_date: optionalText,
+});
+export type RailStationAmenity = z.infer<typeof RailStationAmenitySchema>;
+
+/** `GET /transport/rail-stations/detail?identity_key=` — 노선 하나의 앞뒤 역과 역의 편의시설. */
 export const RailStationDetailResponseSchema = z.object({
   identity_key: z.string(),
   station_name: z.string(),
@@ -628,5 +666,6 @@ export const RailStationDetailResponseSchema = z.object({
   collected_at: Iso8601Schema.nullable().optional(),
   source_name: optionalText,
   routes: z.array(RailStationRouteSchema),
+  amenities: z.array(RailStationAmenitySchema),
 });
 export type RailStationDetailResponse = z.infer<typeof RailStationDetailResponseSchema>;

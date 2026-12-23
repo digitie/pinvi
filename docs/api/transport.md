@@ -322,18 +322,25 @@ client는 키의 `.`도 `%2E`로 인코딩한다. 일반철도·KTX 키는 trans
 
 ### `GET /transport/rail-stations/detail?identity_key=`
 
-노선 하나의 앞뒤 역. 키 규칙은 시간표와 같다.
+노선 하나의 앞뒤 역과 이 역의 편의시설. 키 규칙은 시간표와 같다.
 
 ```jsonc
 { "data": { "identity_key": "서울교통공사|2호선|222|강남", "station_name": "강남", "status": "stored", "stale": false,
   "collected_at": "…", "source_name": "KRIC",
   "routes": [ { "route_code": "2", "route_name": "2호선",
-                "previous": { "status": "known", "station_name": "교대(법원.검찰청)", "identity_key": "…" },
-                "next": { "status": "unverified", "station_name": null, "identity_key": null } } ] } }
+                "previous": { "status": "known", "stops": [
+                  { "station_name": "교대(법원.검찰청)", "identity_key": "…",
+                    "place": { "feature_id": "…", "coord": { "lon": 127.01, "lat": 37.49 } } } ] },
+                "next": { "status": "unverified", "stops": [] } } ],
+  "amenities": [ { "code": "elevator", "name": "엘리베이터", "status": "listed", "reference_date": "2025-12-31",
+                   "items": [ { "ground": "지하", "floor": "1", "end_ground": "지상", "end_floor": "1", "exit_number": "1" } ] } ] } }
 ```
 
 `previous`·`next`는 노선 자료의 순번이 하나 작은 역과 큰 역이다. 상행·하행을 뜻하지 않는다. 이웃 `status`는 `known`·`list_end`·
-`branched`·`sequence_gap`·`unverified`이고 `known`만 이름이 있다. `list_end`는 순환선의 이음매일 수도 있어 종점으로 쓰지 않는다.
+`branched`·`sequence_gap`·`unverified`다. `stops`는 `known`이면 한 역, `branched`면 두 역 이상이고 나머지는 비어 있다. `place`는 Map에서
+찾은 그 역의 장소이고, 없으면 null이다. Map을 읽지 못해도 200이며 모든 `place`가 null이다. `list_end`는 순환선의 이음매일 수도 있어 종점으로 쓰지 않는다.
+`amenities`의 `status`는 `listed`·`no_data`·`not_collected`이고, 시설의 값은 원문 문자열이다. 옛 transport면 빈 배열이다. 자료가 없다는 것이
+시설이 없다는 뜻은 아니다.
 응답 `status`는 `stored`·`not_collected`·`no_data`·`not_listed`·`unlinked`(`stored`가 아니면 `routes`가 비고 200).
 오류: 404 `RAIL_STATION_DETAIL_UNAVAILABLE`(`station_not_found`·`detail_unsupported`), 503은 시간표와 같다.
 

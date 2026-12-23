@@ -365,20 +365,21 @@ def parking_body(**overrides: Any) -> dict[str, Any]:
     return body
 
 
+def rail_stop(name: str) -> dict[str, Any]:
+    return {
+        "sequence": 22,
+        "operator_code": "S1",
+        "station_code": "223",
+        "station_name": name,
+        "identity_key": f"서울교통공사|2호선|223|{name}",
+    }
+
+
 def rail_neighbor(name: str | None, status: str = "known") -> dict[str, Any]:
     """transport 역 상세의 `previous`·`next`. ``name``이 없으면 확인하지 못한 이웃이다."""
     if name is None:
-        return {"status": status, "stop": None}
-    return {
-        "status": "known",
-        "stop": {
-            "sequence": 22,
-            "operator_code": "S1",
-            "station_code": "223",
-            "station_name": name,
-            "identity_key": f"서울교통공사|2호선|223|{name}",
-        },
-    }
+        return {"status": status, "stop": None, "stops": []}
+    return {"status": "known", "stop": rail_stop(name), "stops": [rail_stop(name)]}
 
 
 def rail_detail_body(

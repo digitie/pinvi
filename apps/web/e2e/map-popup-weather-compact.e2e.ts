@@ -499,6 +499,119 @@ test.describe('컴팩트 팝업·날씨 — 일정', () => {
       expect(outside.overflowing).toEqual([]);
     });
   }
+
+  for (const viewport of [
+    { width: 390, height: 844 },
+    { width: 1024, height: 768 },
+  ]) {
+    test(`글자를 200%로 키워도 상세의 이름과 노선, 날씨가 가려지지 않는다 (${viewport.width})`, async ({
+      page,
+    }) => {
+      await page.setViewportSize(viewport);
+      await mockRoutes(page);
+      const name = '동대문역사문화공원역';
+      const key = '서울교통공사|2호선|205|동대문역사문화공원';
+      await json(page, /.*\/features\/[^/]+\/detail-card(\?.*)?$/, (url) => ({
+        ...detailCard(featureIdOf(url)),
+        name,
+        category_label: '지하철역',
+        station_timetable_available: true,
+        transport_ref: {
+          kind: 'rail_station',
+          anchor_identity_key: key,
+          lines: [
+            {
+              identity_key: key,
+              source: 'kric_public_file',
+              operator_name: '서울교통공사',
+              line_name: '2호선',
+              timetable_supported: true,
+            },
+          ],
+        },
+      }));
+      await page.route(/.*\/transport\/rail-stations\/.*/, (route) =>
+        route.fulfill({
+          status: 404,
+          contentType: 'application/json',
+          body: JSON.stringify({ error: { code: 'x', message: 'x', details: {} } }),
+        }),
+      );
+      await page.goto(`/trips/${tripId}`);
+      await page
+        .getByRole('button', { name: /벨라스테이춘천/ })
+        .first()
+        .click();
+      const panel = page.getByTestId('place-info-panel');
+      const title = panel.getByTestId('place-info-title');
+      const parts = [
+        title,
+        panel.getByTestId('station-line-mark'),
+        panel.getByTestId('weather-badge'),
+        panel.getByTestId('place-info-close'),
+      ];
+      for (const part of parts) await expect(part).toBeVisible();
+      await page.addStyleTag({ content: 'html { font-size: 200% !important; }' });
+      const frame = (await panel.boundingBox())!;
+      const boxes = [];
+      for (const part of parts) {
+        const hidden = await part.evaluate((el) => el.scrollWidth - el.clientWidth);
+        expect(hidden).toBeLessThanOrEqual(1);
+        const box = (await part.boundingBox())!;
+        expect(box.x).toBeGreaterThanOrEqual(frame.x);
+        expect(box.x + box.width).toBeLessThanOrEqual(frame.x + frame.width);
+        boxes.push(box);
+      }
+      for (const [i, a] of boxes.entries())
+        for (const b of boxes.slice(i + 1)) {
+          const apart =
+            a.x + a.width <= b.x + 1 ||
+            b.x + b.width <= a.x + 1 ||
+            a.y + a.height <= b.y + 1 ||
+            b.y + b.height <= a.y + 1;
+          expect(apart).toBe(true);
+        }
+    });
+  }
+
+  test('휴대전화에서 글자를 200%로 키워도 위쪽 여행 제목을 읽을 수 있다', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await mockRoutes(page);
+    await page.goto(`/trips/${tripId}`);
+    const title = page.getByTestId('trip-top-panel').getByRole('heading', { level: 1 });
+    await expect(title).toHaveText('춘천 1박 2일');
+    await page.addStyleTag({ content: 'html { font-size: 200% !important; }' });
+    // 다섯 글자 너비보다 넓다.
+    const room = await title.evaluate(
+      (el) => el.clientWidth / parseFloat(getComputedStyle(el).fontSize),
+    );
+    expect(room).toBeGreaterThanOrEqual(5);
+    // 아이콘이 버튼 가운데에 있다.
+    const button = page.getByTestId('trip-export-open');
+    const [outer, icon] = [
+      (await button.boundingBox())!,
+      (await button.locator('svg').boundingBox())!,
+    ];
+    expect(outer.width).toBe(44);
+    expect(Math.abs(icon.x + icon.width / 2 - (outer.x + outer.width / 2))).toBeLessThan(1);
+  });
+
+  test('PC에서도 글자를 200%로 키우면 내보내기가 내려가 여행 제목이 보인다', async ({ page }) => {
+    await page.setViewportSize({ width: 1024, height: 768 });
+    await mockRoutes(page);
+    await page.goto(`/trips/${tripId}`);
+    const title = page.getByTestId('trip-top-panel').getByRole('heading', { level: 1 });
+    const button = page.getByTestId('trip-export-open');
+    const top = async () => (await button.boundingBox())!.y - (await title.boundingBox())!.y;
+    // 100%에서는 한 줄이다.
+    expect(await top()).toBeLessThan(10);
+    await page.addStyleTag({ content: 'html { font-size: 200% !important; }' });
+    const room = await title.evaluate(
+      (el) => el.clientWidth / parseFloat(getComputedStyle(el).fontSize),
+    );
+    expect(room).toBeGreaterThanOrEqual(3);
+    expect(await top()).toBeGreaterThan(40);
+  });
 });
 
 test.describe('컴팩트 팝업·날씨 — 지도 팝업', () => {
@@ -880,6 +993,87 @@ test.describe('컴팩트 팝업·날씨 — 뒤로 가기', () => {
     await page.goBack();
     await expect(page).toHaveURL(/\/trips$/);
   });
+
+  for (const width of [390, 1440]) {
+    test(`컴팩트 팝업·날씨 — 여행의 역에서 옆 역으로 갔다가 돌아온다 (${width}px)`, async ({
+      page,
+    }) => {
+      canvasOnly();
+      await page.setViewportSize({ width, height: 844 });
+      const line = (id: string) => ({
+        identity_key: `서울교통공사|1호선||${id}`,
+        source: 'kric_public_file',
+        operator_name: '서울교통공사',
+        line_name: '1호선',
+        timetable_supported: true,
+      });
+      await json(page, /.*\/features\/[^/]+\/detail-card(\?.*)?$/, (url) => ({
+        ...detailCard(featureIdOf(url)),
+        name: featureIdOf(url) === 'feat-bella' ? '벨라스테이춘천' : '옆역',
+        station_timetable_available: true,
+        transport_ref: {
+          kind: 'rail_station',
+          anchor_identity_key: line(featureIdOf(url)).identity_key,
+          lines: [line(featureIdOf(url))],
+        },
+      }));
+      await page.route(/.*\/transport\/rail-stations\/timetable\?.*$/, (route) =>
+        route.fulfill({
+          status: 404,
+          contentType: 'application/json',
+          body: JSON.stringify({
+            error: {
+              code: 'RAIL_STATION_TIMETABLE_UNAVAILABLE',
+              message: 'x',
+              details: { reason: 'station_not_found' },
+            },
+          }),
+        }),
+      );
+      await json(page, /.*\/transport\/rail-stations\/detail\?.*$/, (url) => ({
+        identity_key: url.searchParams.get('identity_key'),
+        station_name: '벨라',
+        status: 'stored',
+        stale: false,
+        collected_at: `${DATE}T05:00:00+09:00`,
+        source_name: 'KRIC',
+        routes: [
+          {
+            route_code: '1',
+            route_name: '1호선',
+            previous: { status: 'list_end', stops: [] },
+            next: {
+              status: 'known',
+              stops: [
+                {
+                  station_name: '옆역',
+                  identity_key: '서울교통공사|1호선||옆역',
+                  place: { feature_id: 'feat-next', coord: MAP_FEATURE.coord },
+                },
+              ],
+            },
+          },
+        ],
+        amenities: [],
+      }));
+      await enterTrip(page);
+      if (width === 390) await closeMobileTripPanel(page);
+      const marker = page.locator('.maplibregl-marker.trip-map-marker').first();
+      await marker.click();
+      await page.getByTestId('trip-map-detail-open').click();
+      const panel = page.getByTestId('place-info-panel');
+      await panel.getByRole('button', { name: '옆역 상세 보기' }).click();
+      await expect(panel.getByRole('heading', { level: 2 })).toHaveText('옆역');
+      // 여행에 없는 역이라 저장 표시가 없다.
+      await expect(panel.getByText('저장', { exact: true })).toHaveCount(0);
+      await page.goBack();
+      await expect(panel.getByTestId('place-info-title')).toHaveText('벨라스테이춘천');
+      await expect(marker).toBeInViewport({ ratio: 1 });
+      await page.goBack();
+      await expect(panel).toHaveCount(0);
+      await expect(page).toHaveURL(new RegExp(`/trips/${tripId}$`));
+    });
+  }
 
   test('컴팩트 팝업·날씨 — 휴대전화 상세는 요약에서 전체로 펴지고 되돌아온다', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
