@@ -1,4 +1,5 @@
 import { expect, test } from './fixtures';
+import { adminPath, mockAdminSession } from './admin-session';
 import type {
   AdminFeatureOverridesResponse,
   AdminFeatureSourcesResponse,
@@ -125,15 +126,7 @@ const weatherValuesResponse: AdminFeatureWeatherValuesResponse = {
 };
 
 test.beforeEach(async ({ page }) => {
-  await page.route(
-    (url) => url.port === '12801' && url.pathname === '/auth/me',
-    async (route) => {
-      await route.fulfill({
-        contentType: 'application/json',
-        body: JSON.stringify({ data: adminUser }),
-      });
-    },
-  );
+  await mockAdminSession(page, adminUser);
 });
 
 test('Admin feature detail subpage가 deep link와 tab 상태를 처리한다', async ({ page }) => {
@@ -141,9 +134,9 @@ test('Admin feature detail subpage가 deep link와 tab 상태를 처리한다', 
   const requests: string[] = [];
 
   await page.route(
-    (url) => url.port === '12801' && url.pathname.startsWith('/admin/features/'),
+    (url) => adminPath(url).startsWith('/admin/features/'),
     async (route) => {
-      const { pathname } = new URL(route.request().url());
+      const pathname = adminPath(new URL(route.request().url()));
       requests.push(route.request().url());
 
       if (pathname === '/admin/features/f_place_1/sources') {

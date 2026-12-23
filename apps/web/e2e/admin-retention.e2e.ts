@@ -1,4 +1,5 @@
 import { expect, test, type Page, type Route } from './fixtures';
+import { adminPath, mockAdminSession } from './admin-session';
 
 const cpoUser = {
   user_id: '99999999-9999-4999-8999-999999999999',
@@ -94,12 +95,7 @@ function retentionSummary(rows: ReturnType<typeof retentionRun>[]) {
 }
 
 async function mockCpoAuth(page: Page) {
-  await page.route(/.*\/auth\/me$/, async (route) => {
-    await route.fulfill({
-      contentType: 'application/json',
-      body: JSON.stringify({ data: cpoUser }),
-    });
-  });
+  await mockAdminSession(page, cpoUser);
 }
 
 async function fulfillJson(route: Route, body: unknown, status = 200) {
@@ -112,7 +108,7 @@ async function fulfillJson(route: Route, body: unknown, status = 200) {
 
 async function continueIfWebRequest(route: Route) {
   const url = new URL(route.request().url());
-  if (url.port !== '12801') {
+  if (!adminPath(url)) {
     await route.fallback();
     return true;
   }
@@ -125,11 +121,18 @@ test('Admin retention page가 summary, dry-run, kill-switch guard를 렌더링�
   await mockCpoAuth(page);
   await page.route(/\/admin\/storage-retention$/, async (route) => {
     if (route.request().method() !== 'GET') return route.fallback();
-    await fulfillJson(route, { data: {
-      retention_days: 30, expired_trips: 0, eligible_attachments: 0,
-      expired_uploads: 0, pending_objects: 0, in_progress_objects: 0,
-      errors: [], can_execute: false,
-    } });
+    await fulfillJson(route, {
+      data: {
+        retention_days: 30,
+        expired_trips: 0,
+        eligible_attachments: 0,
+        expired_uploads: 0,
+        pending_objects: 0,
+        in_progress_objects: 0,
+        errors: [],
+        can_execute: false,
+      },
+    });
   });
   let rows = [retentionRun()];
   let dryRunBody: Record<string, unknown> | null = null;
@@ -162,7 +165,9 @@ test('Admin retention page가 summary, dry-run, kill-switch guard를 렌더링�
 
   await page.goto('/admin/retention');
 
-  await expect(page.getByRole('heading', { level: 1, name: '시스템 - 보존 정책', exact: true })).toBeVisible();
+  await expect(
+    page.getByRole('heading', { level: 1, name: '시스템 - 보존 정책', exact: true }),
+  ).toBeVisible();
   await expect(page.getByTestId('admin-nav--admin-retention')).toBeVisible();
   await expect(page.getByTestId('admin-retention-pii-total')).toContainText('8');
   await expect(page.getByTestId('admin-retention-audit-total')).toContainText('1');

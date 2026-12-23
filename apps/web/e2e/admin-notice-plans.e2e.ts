@@ -1,4 +1,5 @@
 import { expect, test } from './fixtures';
+import { adminPath, mockAdminSession } from './admin-session';
 
 const adminUser = {
   user_id: '77777777-7777-4777-8777-777777777777',
@@ -92,19 +93,9 @@ function cutoverBackfillResult(overrides: Record<string, unknown> = {}) {
 }
 
 test.beforeEach(async ({ page }) => {
+  await mockAdminSession(page, adminUser);
   await page.route(
-    (url) => url.port === '12801' && url.pathname === '/auth/me',
-    async (route) => {
-      await route.fulfill({
-        contentType: 'application/json',
-        body: JSON.stringify({ data: adminUser }),
-      });
-    },
-  );
-  await page.route(
-    (url) =>
-      url.port === '12801' &&
-      url.pathname === '/admin/notice-plans/curation-cutover/legacy-preflight',
+    (url) => adminPath(url) === '/admin/notice-plans/curation-cutover/legacy-preflight',
     async (route) => {
       await route.fulfill({
         contentType: 'application/json',
@@ -130,7 +121,7 @@ test.beforeEach(async ({ page }) => {
 test('Admin notice plan 목록이 필터와 편집 링크를 제공한다', async ({ page }) => {
   const seenUrls: string[] = [];
   await page.route(
-    (url) => url.port === '12801' && url.pathname === '/admin/notice-plans',
+    (url) => adminPath(url) === '/admin/notice-plans',
     async (route) => {
       seenUrls.push(route.request().url());
       await route.fulfill({
@@ -141,7 +132,9 @@ test('Admin notice plan 목록이 필터와 편집 링크를 제공한다', asyn
   );
 
   await page.goto('/admin/notice-plans');
-  await expect(page.getByRole('heading', { level: 1, name: '여행·콘텐츠 - 추천 여행', exact: true })).toBeVisible();
+  await expect(
+    page.getByRole('heading', { level: 1, name: '여행·콘텐츠 - 추천 여행', exact: true }),
+  ).toBeVisible();
   await expect(page.getByTestId(`admin-notice-row-${planId}`)).toContainText('서울 카페 산책');
 
   await page.getByTestId('admin-notice-search').fill('서울');
@@ -163,12 +156,11 @@ test('Admin이 canonical collection import의 idempotency와 오류 복구를 �
   let importAttempt = 0;
   await page.route(
     (url) =>
-      url.port === '12801' &&
-      (url.pathname === '/admin/notice-plans' ||
-        url.pathname === '/admin/notice-plans/imports/kor-travel-map-curation-collections'),
+      adminPath(url) === '/admin/notice-plans' ||
+      adminPath(url) === '/admin/notice-plans/imports/kor-travel-map-curation-collections',
     async (route) => {
       const request = route.request();
-      const path = new URL(request.url()).pathname;
+      const path = adminPath(new URL(request.url()));
       if (path === '/admin/notice-plans' && request.method() === 'GET') {
         await route.fulfill({
           contentType: 'application/json',
@@ -279,12 +271,11 @@ test('Admin이 sealed cutover backfill을 별도 command key와 사전 점검으
     [];
   await page.route(
     (url) =>
-      url.port === '12801' &&
-      (url.pathname === '/admin/notice-plans' ||
-        url.pathname === '/admin/notice-plans/curation-cutover/backfills'),
+      adminPath(url) === '/admin/notice-plans' ||
+      adminPath(url) === '/admin/notice-plans/curation-cutover/backfills',
     async (route) => {
       const request = route.request();
-      const path = new URL(request.url()).pathname;
+      const path = adminPath(new URL(request.url()));
       if (path === '/admin/notice-plans' && request.method() === 'GET') {
         await route.fulfill({
           contentType: 'application/json',
@@ -363,10 +354,10 @@ test('Admin UI는 Map canonical plan과 POI의 source-derived 작업을 노출�
   let patchBody: Record<string, unknown> | null = null;
 
   await page.route(
-    (url) => url.port === '12801' && url.pathname.startsWith('/admin/notice-plans'),
+    (url) => adminPath(url).startsWith('/admin/notice-plans'),
     async (route) => {
       const request = route.request();
-      const path = new URL(request.url()).pathname;
+      const path = adminPath(new URL(request.url()));
       if (path === `/admin/notice-plans/${planId}` && request.method() === 'GET') {
         await route.fulfill({
           contentType: 'application/json',
@@ -420,11 +411,11 @@ test('Admin notice plan 생성, 편집, POI 추가, 첨부 업로드를 수행�
   let uploaded = false;
 
   await page.route(
-    (url) => url.port === '12801' && url.pathname.startsWith('/admin/notice-plans'),
+    (url) => adminPath(url).startsWith('/admin/notice-plans'),
     async (route) => {
       const request = route.request();
       const url = new URL(request.url());
-      const path = url.pathname;
+      const path = adminPath(url);
       const method = request.method();
 
       if (path === '/admin/notice-plans' && method === 'GET') {
@@ -535,7 +526,7 @@ test('Admin notice plan 생성, 편집, POI 추가, 첨부 업로드를 수행�
   );
 
   await page.route(
-    (url) => url.port === '12801' && url.pathname === '/storage/upload-urls',
+    (url) => adminPath(url) === '/storage/upload-urls',
     async (route) => {
       await route.fulfill({
         contentType: 'application/json',

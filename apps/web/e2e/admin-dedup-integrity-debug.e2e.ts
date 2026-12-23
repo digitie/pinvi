@@ -5,6 +5,7 @@ import {
   expectMobileLogDetail,
 } from '@kor-travel/ui/ops-browser-test';
 import { expect, test, type Page } from './fixtures';
+import { adminPath, mockAdminSession } from './admin-session';
 
 const adminUser = {
   user_id: '77777777-7777-4777-8777-777777777777',
@@ -138,22 +139,14 @@ const requestTimeline = {
 const opsMeta = { request_id: 'fixture', duration_ms: 1 };
 
 test.beforeEach(async ({ page }) => {
-  await page.route(
-    (url) => url.port === '12801' && url.pathname === '/auth/me',
-    async (route) => {
-      await route.fulfill({
-        contentType: 'application/json',
-        body: JSON.stringify({ data: adminUser }),
-      });
-    },
-  );
+  await mockAdminSession(page, adminUser);
 });
 
 test('Dedup review 페이지가 후보 행과 필터 query를 표시한다', async ({ page }) => {
   const seenUrls: string[] = [];
   let decisionBody: Record<string, unknown> | null = null;
   await page.route(
-    (url) => url.port === '12801' && url.pathname === '/admin/dedup-review',
+    (url) => adminPath(url) === '/admin/dedup-review',
     async (route) => {
       seenUrls.push(route.request().url());
       await route.fulfill({
@@ -169,7 +162,7 @@ test('Dedup review 페이지가 후보 행과 필터 query를 표시한다', asy
     },
   );
   await page.route(
-    (url) => url.port === '12801' && url.pathname === '/admin/dedup-review/review-1/verdict',
+    (url) => adminPath(url) === '/admin/dedup-review/review-1/verdict',
     async (route) => {
       decisionBody = route.request().postDataJSON() as Record<string, unknown>;
       await route.fulfill({
@@ -219,7 +212,9 @@ test('Dedup review 페이지가 후보 행과 필터 query를 표시한다', asy
 
   const allResponse = page.waitForResponse((response) => {
     const url = new URL(response.url());
-    return url.pathname === '/admin/dedup-review' && url.searchParams.getAll('status').length === 5;
+    return (
+      adminPath(url) === '/admin/dedup-review' && url.searchParams.getAll('status').length === 5
+    );
   });
   await page.getByTestId('admin-dedup-status').selectOption('all');
   const allUrl = new URL((await allResponse).url());
@@ -243,7 +238,7 @@ test('정합성 페이지가 issue/report와 각각의 필터 query를 표시한
     source_record_key: 'visitkorea:2',
   };
   await page.route(
-    (url) => url.port === '12801' && url.pathname === '/admin/integrity/issues',
+    (url) => adminPath(url) === '/admin/integrity/issues',
     async (route) => {
       seenIssueUrls.push(route.request().url());
       const requestUrl = new URL(route.request().url());
@@ -270,7 +265,7 @@ test('정합성 페이지가 issue/report와 각각의 필터 query를 표시한
     },
   );
   await page.route(
-    (url) => url.port === '12801' && url.pathname === '/admin/integrity/reports',
+    (url) => adminPath(url) === '/admin/integrity/reports',
     async (route) => {
       seenReportUrls.push(route.request().url());
       await route.fulfill({
@@ -286,7 +281,7 @@ test('정합성 페이지가 issue/report와 각각의 필터 query를 표시한
     },
   );
   await page.route(
-    (url) => url.port === '12801' && url.pathname === '/admin/integrity/issues/issue-1/action',
+    (url) => adminPath(url) === '/admin/integrity/issues/issue-1/action',
     async (route) => {
       actionBody = route.request().postDataJSON() as Record<string, unknown>;
       await route.fulfill({
@@ -374,11 +369,11 @@ test('정합성 페이지가 issue/report와 각각의 필터 query를 표시한
 async function mockMapRequests(page: Page) {
   const seenApiUrls: string[] = [];
   await page.route(
-    (url) => url.port === '12801' && url.pathname === '/admin/ops/logs',
+    (url) => adminPath(url) === '/admin/ops/logs',
     (route) => route.fulfill({ json: { data: { items: [] }, meta: opsMeta } }),
   );
   await page.route(
-    (url) => url.port === '12801' && url.pathname === '/admin/ops/map/logs',
+    (url) => adminPath(url) === '/admin/ops/map/logs',
     (route) =>
       route.fulfill({
         json: {
@@ -388,7 +383,7 @@ async function mockMapRequests(page: Page) {
       }),
   );
   await page.route(
-    (url) => url.port === '12801' && url.pathname === '/admin/ops/map/calls/inbound',
+    (url) => adminPath(url) === '/admin/ops/map/calls/inbound',
     (route) => {
       seenApiUrls.push(route.request().url());
       return route.fulfill({
@@ -400,7 +395,7 @@ async function mockMapRequests(page: Page) {
     },
   );
   await page.route(
-    (url) => url.port === '12801' && url.pathname === `/admin/ops/timeline/${timelineRequestId}`,
+    (url) => adminPath(url) === `/admin/ops/timeline/${timelineRequestId}`,
     (route) => {
       expect(new URL(route.request().url()).searchParams.get('include_map')).toBe('true');
       return route.fulfill({ json: { data: requestTimeline, meta: opsMeta } });
@@ -438,7 +433,7 @@ test('디버그 로그에서 Map 요청을 필터링하고 요청 타임라인�
   const combined = page.waitForResponse((response) => {
     const url = new URL(response.url());
     return (
-      url.pathname === '/admin/ops/map/logs' &&
+      adminPath(url) === '/admin/ops/map/logs' &&
       url.searchParams.get('q') === 'provider' &&
       url.searchParams.get('min_level') === 'WARNING' &&
       !url.searchParams.has('source')
@@ -466,7 +461,7 @@ test('디버그 로그에서 Map 요청을 필터링하고 요청 타임라인�
 test('Dedup 조회 오류를 빈 큐와 구분하고 재시도로 복구한다', async ({ page }) => {
   let unavailable = true;
   await page.route(
-    (url) => url.port === '12801' && url.pathname === '/admin/dedup-review',
+    (url) => adminPath(url) === '/admin/dedup-review',
     async (route) => {
       if (unavailable) {
         await route.fulfill({
@@ -507,7 +502,7 @@ test('Dedup 조회 오류를 빈 큐와 구분하고 재시도로 복구한다',
 test('Dedup 재조회가 실패하면 이전 후보의 판정 UI를 숨긴다', async ({ page }) => {
   let unavailable = false;
   await page.route(
-    (url) => url.port === '12801' && url.pathname === '/admin/dedup-review',
+    (url) => adminPath(url) === '/admin/dedup-review',
     async (route) => {
       await route.fulfill({
         status: unavailable ? 503 : 200,
@@ -543,14 +538,14 @@ test('Dedup 필터 요청 중 이전 후보를 판정할 수 없다', async ({ p
   });
   let verdictCalls = 0;
   await page.route(
-    (url) => url.port === '12801' && url.pathname === '/admin/dedup-review/review-1/verdict',
+    (url) => adminPath(url) === '/admin/dedup-review/review-1/verdict',
     async (route) => {
       verdictCalls++;
       await route.abort();
     },
   );
   await page.route(
-    (url) => url.port === '12801' && url.pathname === '/admin/dedup-review',
+    (url) => adminPath(url) === '/admin/dedup-review',
     async (route) => {
       const rejected = new URL(route.request().url()).searchParams.get('status') === 'rejected';
       if (rejected) await delayed;
@@ -586,7 +581,7 @@ test('Dedup 필터 요청 중 이전 후보를 판정할 수 없다', async ({ p
 test('공용 실시간 보기는 시스템 원천 하나만 열고 권한 거부 시 닫는다', async ({ page }) => {
   const sources: string[] = [];
   await page.route(
-    (url) => url.port === '12801' && url.pathname === '/admin/ops/logs',
+    (url) => adminPath(url) === '/admin/ops/logs',
     (route) => {
       const source = new URL(route.request().url()).searchParams.get('source')!;
       sources.push(source);
@@ -629,7 +624,7 @@ test('모바일 로그 검색 후 Enter로 상세를 열고 뒤로 가기와 Esc
     request_id: timelineRequestId,
   };
   await page.route(
-    (url) => url.port === '12801' && url.pathname === '/admin/ops/logs',
+    (url) => adminPath(url) === '/admin/ops/logs',
     (route) => {
       const source = new URL(route.request().url()).searchParams.get('source');
       const items =
@@ -638,7 +633,7 @@ test('모바일 로그 검색 후 Enter로 상세를 열고 뒤로 가기와 Esc
     },
   );
   await page.route(
-    (url) => url.port === '12801' && url.pathname === '/admin/ops/timeline/' + timelineRequestId,
+    (url) => adminPath(url) === '/admin/ops/timeline/' + timelineRequestId,
     (route) => route.fulfill({ json: { data: requestTimeline, meta: opsMeta } }),
   );
   await page.goto('/admin/debug/logs');

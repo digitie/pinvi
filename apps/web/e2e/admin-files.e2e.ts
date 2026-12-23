@@ -1,4 +1,5 @@
 import { expect, test } from './fixtures';
+import { adminPath, mockAdminSession } from './admin-session';
 import type { AdminFileStorageSettings, AttachmentLibraryItem } from '@pinvi/schemas';
 
 const adminUser = {
@@ -70,18 +71,10 @@ test('Admin 파일 화면에서 정책 저장, 검색, 다운로드, 삭제를 �
     });
   });
 
-  await page.route(
-    (url) => url.port === '12801' && url.pathname === '/auth/me',
-    async (route) => {
-      await route.fulfill({
-        contentType: 'application/json',
-        body: JSON.stringify({ data: adminUser }),
-      });
-    },
-  );
+  await mockAdminSession(page, adminUser);
 
   await page.route(
-    (url) => url.port === '12801' && url.pathname === '/admin/settings/files',
+    (url) => adminPath(url) === '/admin/settings/files',
     async (route) => {
       if (route.request().method() === 'PUT') {
         settingsBody = route.request().postDataJSON() as Record<string, unknown>;
@@ -99,11 +92,11 @@ test('Admin 파일 화면에서 정책 저장, 검색, 다운로드, 삭제를 �
   );
 
   await page.route(
-    (url) => url.port === '12801' && url.pathname.startsWith('/admin/files'),
+    (url) => adminPath(url).startsWith('/admin/files'),
     async (route) => {
       const request = route.request();
       const url = new URL(request.url());
-      if (url.pathname === `/admin/files/${attachmentId}/download-url`) {
+      if (adminPath(url) === `/admin/files/${attachmentId}/download-url`) {
         await route.fulfill({
           contentType: 'application/json',
           body: JSON.stringify({
@@ -119,7 +112,7 @@ test('Admin 파일 화면에서 정책 저장, 검색, 다운로드, 삭제를 �
         });
         return;
       }
-      if (url.pathname === `/admin/files/${attachmentId}` && request.method() === 'DELETE') {
+      if (adminPath(url) === `/admin/files/${attachmentId}` && request.method() === 'DELETE') {
         deleteBody = request.postDataJSON() as Record<string, unknown>;
         items = [];
         await route.fulfill({ status: 204, body: '' });
@@ -144,7 +137,9 @@ test('Admin 파일 화면에서 정책 저장, 검색, 다운로드, 삭제를 �
   await expect(
     page.getByRole('heading', { name: '시스템 - 파일 관리', level: 1, exact: true }),
   ).toBeVisible();
-  await expect(page.getByRole('heading', { name: '첨부 파일', level: 2, exact: true })).toBeVisible();
+  await expect(
+    page.getByRole('heading', { name: '첨부 파일', level: 2, exact: true }),
+  ).toBeVisible();
   await expect(page.getByText('receipt.jpg')).toBeVisible();
   await expect(page.getByText('u***@example.com')).toBeVisible();
 
