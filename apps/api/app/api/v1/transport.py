@@ -23,6 +23,11 @@ from fastapi import APIRouter, HTTPException, Path, Query, status
 from kortravelcommon.feature import GeoPoint
 from pydantic import ValidationError
 
+from app.clients.kor_travel_map import (
+    KorTravelMapClient,
+    KorTravelMapError,
+    OptionalKorTravelMapHttpClientDep,
+)
 from app.clients.kor_travel_transport import (
     IDENTITY_KEY_MAX_LENGTH,
     KorTravelTransportClient,
@@ -59,7 +64,9 @@ from app.schemas.transport import (
     FuelStationSummary,
     RailDestinationGroup,
     RailStationDetailResponse,
+    RailStationPlace,
     RailStationTimetableResponse,
+    TransportCoord,
     TransportDetailResponse,
     TransportLayer,
     TransportLayerResult,
@@ -889,9 +896,10 @@ async def rail_station_timetable(
 async def rail_station_detail(
     _current_user: CurrentUserId,
     client: OptionalKorTravelTransportClientDep,
+    map_client: OptionalKorTravelMapHttpClientDep,
     identity_key: IdentityKeyQuery,
 ) -> Envelope[RailStationDetailResponse]:
-    """도시철도 역 노선 하나의 앞뒤 역. 이웃으로 확인된 쪽(``known``)만 이름이 있다.
+    """도시철도 역 노선 하나의 앞뒤 역. 확인된 이웃만 이름이 있고, Map에 장소가 있으면 그것도 준다. 편의시설은 KRIC 자료다.
 
     시간표와 따로 부른다 — 시간표는 1분마다, 역 순서는 일주일에 한 번 바뀐다. 404 ``TRANSPORT_EXPORT_DISABLED`` ·
     404 ``RAIL_STATION_DETAIL_UNAVAILABLE``(``details.reason`` = station_not_found | detail_unsupported) ·
@@ -915,7 +923,36 @@ async def rail_station_detail(
             unavailable_message=_STATION_DETAIL_UNAVAILABLE_MESSAGE,
             log_event="transport.rail_detail_hidden_404",
         )
+    await _attach_station_places(detail, map_client)
     return Envelope.of(detail)
+
+
+async def _attach_station_places(
+    detail: RailStationDetailResponse, map_client: KorTravelMapClient | None
+) -> None:
+    """앞뒤 역에 Map 장소를 붙인다. 찾지 못하면(조회가 없는 옛 Map 포함) 이름만 남는다."""
+    stops = [
+        stop
+        for route in detail.routes
+        for side in (route.previous, route.next)
+        for stop in side.stops
+        if stop.identity_key
+    ]
+    if map_client is None or not stops:
+        return
+    try:
+        places = await map_client.rail_station_places(
+            [stop.identity_key for stop in stops if stop.identity_key]
+        )
+        for stop in stops:
+            if place := places.get(stop.identity_key or ""):
+                lon, lat = place["lon"], place["lat"]
+                stop.place = RailStationPlace(
+                    feature_id=place["feature_id"],
+                    coord=None if lon is None or lat is None else TransportCoord(lon=lon, lat=lat),
+                )
+    except (KorTravelMapError, LookupError, ValueError) as exc:
+        logger.warning("transport.rail_neighbor_places", extra={"error": type(exc).__name__})
 
 
 @router.get("/mobility/{dataset}", response_model=Envelope[MobilityPage])

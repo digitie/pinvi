@@ -14,6 +14,7 @@ import type { CSSProperties, ReactNode } from 'react';
 import { FeatureDetailBody } from '@/components/map/FeatureDetailModal';
 import { DESKTOP_LAYOUT_QUERY, useMobileWebLayout } from '@/lib/useMobileWebLayout';
 import type { DetailSteps } from '@/lib/useDetailSteps';
+import type { StationTrail } from '@/lib/useStationTrail';
 
 /** 지도 영역이 `--map-detail-left`로 왼쪽 패널 자리를 알린다. 없으면 지도 왼쪽 12px에 붙는다. */
 const PLACEMENT = {
@@ -27,12 +28,15 @@ const PLACEMENT = {
  */
 export function DetailPanel({
   steps,
+  trail,
   onClose,
   label,
   testId,
   children,
 }: {
   steps: DetailSteps;
+  /** 옆 역으로 옮겨 간 길. 뒤로 가기가 앞에 보던 역으로 돌아간다. */
+  trail?: StationTrail;
   onClose: () => void;
   /** 제목과 다른 낭독 이름. */
   label?: string;
@@ -59,10 +63,20 @@ export function DetailPanel({
       // 올라오는 움직임은 뺀다. 지도가 상세 위로 보이는 자리를 여는 순간에 재기 때문이다.
       className="z-panel rounded-t-md border-hairline bg-canvas text-ink shadow-overlay starting:translate-none data-[docked=true]:inset-y-3 data-[docked=true]:z-20 data-[docked=true]:rounded-md data-[docked=true]:border"
     >
-      <WeatherStep steps={steps} onClose={onClose} />
+      {trail?.stations.map((station, index) => (
+        // 같은 역을 두 번 지날 수 있어 자리로 구분한다.
+        <TrailStep key={index} onBack={trail.back} />
+      ))}
+      <WeatherStep steps={steps} onClose={trail?.current ? trail.back : onClose} />
       {children}
     </DetailSheet>
   );
+}
+
+/** 옆 역으로 한 번 옮긴 것이 뒤로 가기 한 번이다. */
+function TrailStep({ onBack }: { onBack: () => void }) {
+  useBackDismiss({ open: true, onDismiss: onBack });
+  return null;
 }
 
 /** 상세 안에서 열려야 뒤로 가기가 상세보다 이 단계를 먼저 닫는다. */
@@ -163,20 +177,7 @@ export function DetailPanelBody({
   );
 }
 
-/** 저장하지 않은 장소와 교통 항목의 상세. */
-export function MapDetailPanel({
-  steps,
-  title,
-  titleMark,
-  subtitle,
-  headerAction,
-  loading,
-  error,
-  onClose,
-  footer,
-  testId = 'feature-detail-modal',
-  children,
-}: {
+interface MapDetailContentProps {
   steps: DetailSteps;
   title: string;
   titleMark?: ReactNode;
@@ -184,13 +185,42 @@ export function MapDetailPanel({
   headerAction?: ReactNode;
   loading?: boolean;
   error?: ReactNode;
-  onClose: () => void;
   footer?: ReactNode;
   testId?: string;
   children?: ReactNode;
-}) {
+}
+
+/** 저장하지 않은 장소와 교통 항목의 상세. */
+export function MapDetailPanel({
+  onClose,
+  ...props
+}: MapDetailContentProps & { onClose: () => void }) {
   return (
-    <DetailPanel steps={steps} onClose={onClose} testId={testId}>
+    <DetailPanel
+      steps={props.steps}
+      onClose={onClose}
+      testId={props.testId ?? 'feature-detail-modal'}
+    >
+      <MapDetailContent {...props} />
+    </DetailPanel>
+  );
+}
+
+/** `DetailPanel` 안의 머리글과 내용. */
+export function MapDetailContent({
+  steps,
+  title,
+  titleMark,
+  subtitle,
+  headerAction,
+  loading,
+  error,
+  footer,
+  testId = 'feature-detail-modal',
+  children,
+}: MapDetailContentProps) {
+  return (
+    <>
       <DetailPanelHeader
         steps={steps}
         title={title}
@@ -212,6 +242,6 @@ export function MapDetailPanel({
           </div>
         )}
       </DetailPanelBody>
-    </DetailPanel>
+    </>
   );
 }

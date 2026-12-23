@@ -2,6 +2,7 @@
 
 import { InsightRetry } from '@/components/map/FuelStationGrades';
 import { DETAIL_ACTION_CLASS } from '@/components/map/PlaceDetailParts';
+import { StationAmenities } from '@/components/map/StationAmenities';
 import { StationNeighbors } from '@/components/map/StationNeighbors';
 import { kstClock } from '@/lib/airportInsights';
 import { withOccurrenceKeys } from '@/lib/occurrenceKeys';
@@ -21,6 +22,7 @@ import type {
   RailDeparture,
   RailDestinationGroup,
   RailStationLineRef,
+  RailStationStop,
   RailStationTimetableResponse,
 } from '@pinvi/schemas';
 import { CalendarClock } from 'lucide-react';
@@ -341,6 +343,8 @@ export interface StationTimetablesProps {
   testId: string;
   /** 방향 카드 아래의 동작 줄. 시간표가 있으면 "전체 시간표" 버튼을 넘긴다. */
   actions: (timetableButton: ReactNode) => ReactNode;
+  /** 옆 역의 상세로 옮긴다. 없으면 역 이름만 보인다. */
+  onStation?: (stop: RailStationStop) => void;
 }
 
 /**
@@ -352,6 +356,7 @@ export function StationTimetables({
   initialLineKey,
   testId,
   actions,
+  onStation,
 }: StationTimetablesProps) {
   const [selected, setSelected] = useState(initialLineKey);
   const [full, setFull] = useState(false);
@@ -359,14 +364,21 @@ export function StationTimetables({
   const headingRef = useRef<HTMLHeadingElement>(null);
   const nowMs = useNowTick(TIMETABLE_REFRESH_MS);
   const line = lines.find((item) => item.identity_key === selected) ?? lines[0] ?? null;
-  const { state, fetchedAt, retry, neighbors } = useStationLine(
+  const { state, fetchedAt, retry, neighbors, amenities } = useStationLine(
     line?.identity_key ?? null,
     Math.floor(nowMs / TIMETABLE_REFRESH_MS),
   );
   // 기능이 꺼졌거나 하나뿐인 노선에 시간표가 없으면 칸을 두지 않는다. 노선이 여럿이면 다른 노선을 고를 수 있게 남긴다.
   const hidden =
     !line || state?.state === 'disabled' || (state?.state === 'unavailable' && lines.length < 2);
-  if (hidden) return actions(null);
+  const facilities = <StationAmenities amenities={amenities} testId={`${testId}-amenities`} />;
+  if (hidden)
+    return (
+      <>
+        {actions(null)}
+        {facilities}
+      </>
+    );
   const groups = shownGroups(state);
   const button = groups.length > 0 && (
     <button
@@ -395,7 +407,11 @@ export function StationTimetables({
           {lineTitle(line)} 시간표
         </h3>
         <LineSwitcher lines={lines} current={line.identity_key} onSelect={setSelected} />
-        <StationNeighbors detail={neighbors} testId={`${testId}-neighbors`} />
+        <StationNeighbors
+          detail={neighbors}
+          onStation={onStation}
+          testId={`${testId}-neighbors`}
+        />
         <LineTimetable
           state={state}
           fetchedAt={fetchedAt}
@@ -407,6 +423,7 @@ export function StationTimetables({
       </section>
       {actions(button)}
       {full && groups.length > 0 && <FullTimetable groups={groups} id={regionId} />}
+      {facilities}
     </div>
   );
 }

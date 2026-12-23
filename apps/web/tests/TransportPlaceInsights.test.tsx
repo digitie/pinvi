@@ -4,7 +4,9 @@ import type {
   AirportFlightsResponse,
   AirportParkingResponse,
   FeatureDetailCard,
+  RailStationAmenity,
   RailStationDetailResponse,
+  RailStationStop,
   RailStationTimetableResponse,
 } from '@pinvi/schemas';
 
@@ -187,8 +189,8 @@ type Neighbor = RailStationDetailResponse['routes'][number]['previous'];
 
 function neighbor(name: string | null, status: Neighbor['status'] = 'list_end'): Neighbor {
   return name === null
-    ? { status, station_name: null, identity_key: null }
-    : { status: 'known', station_name: name, identity_key: null };
+    ? { status, stops: [] }
+    : { status: 'known', stops: [{ station_name: name, identity_key: null, place: null }] };
 }
 
 function neighbors(
@@ -203,6 +205,7 @@ function neighbors(
     stale: false,
     collected_at: '2026-12-22T20:50:00Z',
     source_name: 'KRIC',
+    amenities: [],
     routes: [
       {
         route_code: '1',
@@ -548,10 +551,10 @@ describe('지하철역 — 앞뒤 역', () => {
       .getAllByRole('listitem')
       .map((item) => item.textContent);
 
-  it('확인된 양쪽 이름을 보이고, 누를 수 있는 것은 없다', async () => {
+  it('확인된 양쪽 이름을 보이고, 장소를 모르는 역은 누를 수 없다', async () => {
     railStationTimetable.mockResolvedValue(timetable());
     railStationDetail.mockResolvedValue(neighbors('시청', '남영'));
-    render(<FeatureDetailCardBody card={card()} />);
+    render(<FeatureDetailCardBody card={card()} onStation={vi.fn()} />);
     const band = await screen.findByTestId(BAND);
     expect(names()).toEqual(['시청', '서울역', '남영']);
     expect(within(band).queryByRole('button')).toBeNull();
@@ -603,7 +606,7 @@ describe('지하철역 — 앞뒤 역', () => {
     render(<FeatureDetailCardBody card={card()} />);
     await screen.findByTestId(BAND);
     const band = screen.getByRole('list', { name: '앞뒤 역' });
-    expect(band.getAttribute('style')).toBeFalsy();
+    expect(band.style.backgroundColor).toBe('');
     expect(band).toHaveClass('bg-ink', 'text-canvas');
   });
 
@@ -613,20 +616,41 @@ describe('지하철역 — 앞뒤 역', () => {
     render(<FeatureDetailCardBody card={card()} />);
     await screen.findByTestId(BAND);
     expect(names()).toEqual(['서울역', '남영']);
-    expect(screen.getByText('남영')).toHaveClass('col-start-3');
+    expect(screen.getByText('남영').closest('li')).toHaveClass('col-start-3');
   });
 
-  it('확인되지 않은 쪽에 역 이름이 실려 와도 보이지 않는다', async () => {
+  it('장소가 있는 역만 눌러 옮기고, 갈라지는 쪽은 두 역을 모두 보인다', async () => {
     railStationTimetable.mockResolvedValue(timetable());
-    const guess: Neighbor = { status: 'branched', station_name: '도림천', identity_key: null };
+    const stop = (name: string, id: string | null): RailStationStop => ({
+      station_name: name,
+      identity_key: name,
+      place: id === null ? null : { feature_id: id, coord: { lon: 126.88, lat: 37.5 } },
+    });
+    const branches = [stop('구일', 'f-guil'), stop('가산디지털단지(마리오)', 'f-gasan')];
     railStationDetail.mockResolvedValue(
       neighbors(null, null, {
-        routes: [{ route_code: '2', route_name: '2호선', previous: neighbor('시청'), next: guess }],
+        routes: [
+          {
+            route_code: '1',
+            route_name: '1호선',
+            previous: { status: 'known', stops: [stop('신도림', null)] },
+            next: { status: 'branched', stops: branches },
+          },
+        ],
       }),
     );
-    render(<FeatureDetailCardBody card={card()} />);
-    await screen.findByTestId(BAND);
-    expect(names()).toEqual(['시청', '서울역']);
+    const onStation = vi.fn();
+    render(<FeatureDetailCardBody card={card()} onStation={onStation} />);
+    const band = within(await screen.findByTestId(BAND));
+    expect(band.getAllByRole('listitem')).toHaveLength(4);
+    expect(band.getByText('신도림')).toBeVisible();
+    const buttons = band.getAllByRole('button');
+    expect(buttons.map((button) => button.textContent)).toEqual([
+      '구일 상세 보기',
+      '가산디지털단지가산디지털단지(마리오) 상세 보기',
+    ]);
+    fireEvent.click(buttons[1]!);
+    expect(onStation.mock.calls).toEqual([[branches[1]]]);
   });
 
   it.each([
@@ -727,6 +751,66 @@ describe('지하철역 — 앞뒤 역', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe('지하철역 — 편의시설', () => {
+  const SECTION = `${ID}-station-amenities`;
+  const card = () =>
+    placeCard({ name: '서울역', transport_ref: STATION_REF, station_timetable_available: true });
+  const amenity = (
+    code: string,
+    name: string,
+    items: RailStationAmenity['items'] = [],
+  ): RailStationAmenity => ({
+    code,
+    name,
+    status: items.length > 0 ? 'listed' : 'no_data',
+    items,
+    reference_date: items.length > 0 ? '2025-12-31' : null,
+  });
+  const show = async (amenities: RailStationAmenity[]) => {
+    railStationTimetable.mockResolvedValue(timetable());
+    railStationDetail.mockResolvedValue(neighbors(null, null, { amenities }));
+    render(<FeatureDetailCardBody card={card()} />);
+    await screen.findByTestId(`${ID}-station-group`);
+  };
+
+  it('자주 찾는 시설을 먼저 보이고, 누르면 위치를 펼친다', async () => {
+    await show([
+      amenity('escalator', '에스컬레이터', [{ ground: '지하', floor: '1' }]),
+      amenity('toilet', '화장실', [
+        { gate: '내부', ground: '지하', floor: '2', kind: '남녀' },
+        { gate: '외부', ground: '지하', floor: '1', exit_number: '2' },
+      ]),
+      amenity('elevator', '엘리베이터', [{ ground: '지하', floor: '1', end_ground: '지상' }]),
+      amenity('nursing_room', '수유실'),
+    ]);
+    const section = within(screen.getByTestId(SECTION));
+    const rows = () => section.getAllByTestId(`${SECTION}-item`).map((row) => row.dataset.code);
+    expect(rows()).toEqual(['elevator', 'toilet', 'nursing_room']);
+    expect(section.getByText('KRIC 공개 자료 · 기준일 2025년 12월 31일')).toBeVisible();
+    // 자료가 없는 시설은 펼칠 것이 없다.
+    expect(section.queryByRole('button', { name: /수유실/ })).toBeNull();
+    const toilet = section.getByRole('button', { name: '화장실개찰구 안 1곳, 밖 1곳' });
+    expect(section.queryByRole('list', { name: '화장실 위치' })).toBeNull();
+    fireEvent.click(toilet);
+    expect(toilet).toHaveAttribute('aria-expanded', 'true');
+    expect(
+      within(section.getByRole('list', { name: '화장실 위치' }))
+        .getAllByRole('listitem')
+        .map((item) => item.textContent),
+    ).toEqual(['개찰구 안 · 지하 2층남녀', '개찰구 밖 · 지하 1층2번 출구']);
+    fireEvent.click(section.getByRole('button', { name: '나머지 시설 1가지 보기' }));
+    expect(rows()).toEqual(['elevator', 'toilet', 'nursing_room', 'escalator']);
+  });
+
+  it.each([
+    ['옛 transport', []],
+    ['이 역의 자료가 하나도 없음', [amenity('toilet', '화장실')]],
+  ])('%s — 칸이 없다', async (_name, amenities) => {
+    await show(amenities);
+    expect(screen.queryByTestId(SECTION)).toBeNull();
   });
 });
 

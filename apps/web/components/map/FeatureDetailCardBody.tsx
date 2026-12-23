@@ -7,7 +7,12 @@ import { useCardHours } from '@/lib/useCardHours';
 import { withOccurrenceKeys } from '@/lib/occurrenceKeys';
 import { EXTERNAL_PROVIDER_LABEL } from '@/lib/sourceAttributionLabels';
 import { RecommendationEvidence } from './RecommendationEvidence';
-import type { ContainingArea, ExternalEnrichment, FeatureDetailCard } from '@pinvi/schemas';
+import type {
+  ContainingArea,
+  ExternalEnrichment,
+  FeatureDetailCard,
+  RailStationStop,
+} from '@pinvi/schemas';
 import {
   AlertTriangle,
   Clock,
@@ -111,6 +116,8 @@ export interface FeatureDetailCardBodyProps {
   enriching?: boolean;
   /** "더 보기"를 눌렀을 때(place kind에서만 노출). */
   onLoadEnrichment?: () => void;
+  /** 역 상세에서 옆 역을 눌렀을 때. 없으면 역 이름만 보인다. */
+  onStation?: (stop: RailStationStop) => void;
   testId?: string;
 }
 
@@ -183,6 +190,7 @@ function useFeatureDetailCardBodyModel({
   enrichmentRequested = false,
   enriching = false,
   onLoadEnrichment,
+  onStation,
   testId = 'feature-detail-card-body',
 }: FeatureDetailCardBodyProps) {
   return {
@@ -192,6 +200,7 @@ function useFeatureDetailCardBodyModel({
     enriching,
     enrichmentRequested,
     onLoadEnrichment,
+    onStation,
     testId,
   };
 }
@@ -231,7 +240,7 @@ function FeatureDetailCardBodyView0Part0({
         </p>
       )}
       <CategoryLine headerCategory={viewModel.headerCategory} card={card} testId={testId} />
-      <CardActions card={card} testId={testId} />
+      <CardActions card={card} testId={testId} onStation={viewModel.onStation} />
       <RecommendationEvidence card={card} />
       {/* 출처 소개(원본 이미지·소개문·출처/공공누리 표시) — place·축제(event)만, 값이 없으면 블록이 없다. */}
       {introduction && (
@@ -363,7 +372,15 @@ function FeatureDetailCardBodyView0Part0Part1({
 }
 
 /** 동작 줄 — 역은 방향별 열차 카드가 먼저이고 그 아래 "전체 시간표"를 함께 둔다. */
-function CardActions({ card, testId }: { card: FeatureDetailCard; testId: string }) {
+function CardActions({
+  card,
+  testId,
+  onStation,
+}: {
+  card: FeatureDetailCard;
+  testId: string;
+  onStation?: (stop: RailStationStop) => void;
+}) {
   const station = stationLines(card);
   const actions = (timetable: ReactNode) => (
     <PlaceActions
@@ -381,6 +398,7 @@ function CardActions({ card, testId }: { card: FeatureDetailCard; testId: string
       {...station}
       testId={`${testId}-station`}
       actions={actions}
+      onStation={onStation}
     />
   );
 }

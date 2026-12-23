@@ -40,6 +40,7 @@ import { formatTripDate, holidaysByDate, tripWeekday } from '@/lib/tripDateLabel
 import { tripDayHeadingText } from '@/lib/tripDayHeading';
 import { type PendingCreatedPoi, withCreatedPois } from '@/lib/tripViewCreatedPoi';
 import { useMobileWebLayout } from '@/lib/useMobileWebLayout';
+import { useStationTrail } from '@/lib/useStationTrail';
 import { useTripPanelCollapsed } from '@/lib/useTripPanelCollapsed';
 import { rowInsertIndex, usePoiDrag, type PoiDrag, type PoiDragSource } from '@/lib/usePoiDrag';
 import {
@@ -601,6 +602,15 @@ function useTripDetailModel({ tripId }: TripDetailProps) {
   const [selectedPoiId, setSelectedPoiId] = useState<string | null>(null);
   // 장소를 고를 때마다 늘린다 — 같은 장소를 다시 골라도 지도가 그 장소를 다시 가운데로 가져온다.
   const [poiFocusRequest, setPoiFocusRequest] = useState(0);
+  const trail = useStationTrail(selectedPoiId);
+  const stationTrail = {
+    ...trail,
+    back: () => {
+      trail.back();
+      // 여행 장소로 돌아오면 지도도 그 자리로 돌아온다.
+      if (trail.stations.length === 1) setPoiFocusRequest((value) => value + 1);
+    },
+  };
   // ADR-055 F2: POI가 있는 일자 삭제는 확인 다이얼로그를 거친다(409 DAY_HAS_POIS → force 재요청).
   const [dayDeleteConfirm, setDayDeleteConfirm] = useState<{
     dayIndex: number;
@@ -885,6 +895,7 @@ function useTripDetailModel({ tripId }: TripDetailProps) {
     }
     setActivePanel('plan');
     setSelectedPoiId(poiId);
+    trail.reset();
     setPoiFocusRequest((value) => value + 1);
     const dayIndex = poiDay.get(poiId);
     if (dayIndex != null) {
@@ -1640,6 +1651,7 @@ function useTripDetailModel({ tripId }: TripDetailProps) {
     mutationError,
     weatherCardsByPoiId,
     poiFocusRequest,
+    stationTrail,
     previewPoiId,
     mobilePanelExpanded,
     setMobilePanelExpanded,
@@ -1864,6 +1876,7 @@ function TripDetailSection2_0({ viewModel }: { viewModel: TripDetailView2Model }
     visibleLayerCount,
     weatherCardsByPoiId,
     poiFocusRequest,
+    stationTrail,
     previewPoiId,
   } = viewModel;
   const preview = selectedPoi && previewPoiId === selectedPoi.poi_id ? selectedPoi : null;
@@ -1904,6 +1917,7 @@ function TripDetailSection2_0({ viewModel }: { viewModel: TripDetailView2Model }
         tripId={tripId}
         selectedPoiId={selectedPoiId}
         focusRequest={poiFocusRequest}
+        visitedStation={stationTrail.current}
         showMyLocation
         showFeatures
         hiddenFeatureIds={plannedFeatureIds}
@@ -1982,7 +1996,7 @@ function TripMapStats({
 }
 
 function TripMapPlaceInfo({ viewModel }: { viewModel: TripDetailView2Model }) {
-  const { selectedPoi, mapPoints, tripId, handleSelectPoi } = viewModel;
+  const { selectedPoi, mapPoints, tripId, handleSelectPoi, stationTrail } = viewModel;
   if (!selectedPoi) return null;
   const selectedPoint = mapPoints.find((point) => point.poiId === selectedPoi.poi_id);
   return (
@@ -1995,6 +2009,7 @@ function TripMapPlaceInfo({ viewModel }: { viewModel: TripDetailView2Model }) {
           : extractCoord(selectedPoi.feature)
       }
       visit={selectedPoint && { day: selectedPoint.dayIndex, stop: selectedPoint.stopNumber }}
+      trail={stationTrail}
       onClose={() => handleSelectPoi(null)}
     />
   );

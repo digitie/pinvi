@@ -707,13 +707,26 @@ RailRouteStatus = Literal["stored", "not_collected", "no_data", "not_listed", "u
 RailNeighborStatus = Literal["known", "list_end", "branched", "sequence_gap", "unverified"]
 
 
-class RailStationNeighbor(BaseModel):
-    """노선 순번으로 바로 옆인 역. ``known``일 때만 이름이 있다. 나머지는 이웃을 확인하지 못한 것이다."""
+class RailStationPlace(BaseModel):
+    feature_id: str
+    #: 지도를 이 역으로 옮길 자리. 좌표가 없는 장소면 null이다.
+    coord: TransportCoord | None = None
 
-    status: RailNeighborStatus
-    station_name: str | None = None
+
+class RailStationStop(BaseModel):
+    station_name: str
     #: transport 철도역 키. 철도역 목록에 없는 역이면 null이다.
     identity_key: str | None = None
+    #: 이 역의 Map 장소. 없거나 찾지 못했으면 null이고 화면은 이름만 보인다.
+    place: RailStationPlace | None = None
+
+
+class RailStationNeighbor(BaseModel):
+    """노선 순번으로 바로 옆인 역. 확인된 이웃만 담는다 — ``known``은 한 곳, 노선이 실제로 갈라지는 ``branched``는 두 곳
+    이상이고 나머지는 비어 있다."""
+
+    status: RailNeighborStatus
+    stops: list[RailStationStop] = Field(default_factory=list)
 
 
 class RailStationRoute(BaseModel):
@@ -723,6 +736,40 @@ class RailStationRoute(BaseModel):
     previous: RailStationNeighbor
     #: 원천 순번이 하나 큰 역.
     next: RailStationNeighbor
+
+
+class RailStationAmenityItem(BaseModel):
+    """시설 하나. 값은 원문 그대로이고 없으면 null이다."""
+
+    #: 금융기관명·환승주차장명.
+    facility_name: str | None = None
+    kind: str | None = None
+    #: 지상·지하와 층. 승강기류는 시작 쪽이고 ``end_*``가 끝 쪽이다.
+    ground: str | None = None
+    floor: str | None = None
+    exit_number: str | None = None
+    location: str | None = None
+    end_ground: str | None = None
+    end_floor: str | None = None
+    end_location: str | None = None
+    direction: str | None = None
+    #: 화장실이 개찰구 안(``내부``)인지 밖(``외부``)인지.
+    gate: str | None = None
+    quantity: str | None = None
+    capacity: str | None = None
+    operating_hours: str | None = None
+    fee: str | None = None
+    phone_number: str | None = None
+
+
+class RailStationAmenity(BaseModel):
+    code: str
+    name: str
+    #: ``no_data``는 자료에서 이 역을 찾지 못한 것이다. 시설이 없다는 뜻이 아니다.
+    status: Literal["listed", "no_data", "not_collected"]
+    items: list[RailStationAmenityItem] = Field(default_factory=list)
+    #: 이 역 자료의 기준일 가운데 가장 이른 날.
+    reference_date: date | None = None
 
 
 class RailStationDetailResponse(BaseModel):
@@ -737,3 +784,5 @@ class RailStationDetailResponse(BaseModel):
     collected_at: AwareDatetime | None = None
     source_name: str | None = None
     routes: list[RailStationRoute] = Field(default_factory=list)
+    #: KRIC 편의시설 공개 파일의 시설 종류들. 아직 주지 않는 transport면 비어 있다.
+    amenities: list[RailStationAmenity] = Field(default_factory=list)

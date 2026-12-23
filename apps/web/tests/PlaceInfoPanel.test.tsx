@@ -17,7 +17,8 @@ vi.mock('@pinvi/api-client', async (importOriginal) => {
 });
 
 import { ApiError } from '@pinvi/api-client';
-import { PlaceInfoPanel } from '@/components/trips/PlaceInfoPanel';
+import { PlaceInfoPanel, type PlaceInfoPanelProps } from '@/components/trips/PlaceInfoPanel';
+import { useStationTrail } from '@/lib/useStationTrail';
 import { __clearKakaoPhoneCacheForTest } from '@/lib/usePlaceDetails';
 import { __resetPoiWeatherForTest } from '@/lib/usePoiWeather';
 import {
@@ -130,9 +131,13 @@ function placeCard(introduction: unknown, visitGuide: unknown = null, supplement
   };
 }
 
+function Panel(props: Omit<PlaceInfoPanelProps, 'trail'>) {
+  return <PlaceInfoPanel {...props} trail={useStationTrail(props.poi.poi_id)} />;
+}
+
 function renderPanel(onClose = vi.fn(), item = poi) {
   render(
-    <PlaceInfoPanel
+    <Panel
       tripId="t1"
       poi={item}
       coord={{ lon: 128.5181, lat: 36.5397 }}
@@ -471,7 +476,7 @@ describe('PlaceInfoPanel', () => {
     features.detailCard.mockResolvedValue({ ...placeCard(null), category_label: '관광' });
     const onClose = vi.fn();
     render(
-      <PlaceInfoPanel
+      <Panel
         tripId="t1"
         poi={poi}
         coord={{ lon: 128.5181, lat: 36.5397 }}
@@ -613,7 +618,7 @@ describe('PlaceInfoPanel', () => {
     try {
       render(
         <WeatherDetailAvailableContext.Provider value>
-          <PlaceInfoPanel tripId="t1" poi={poi} coord={null} onClose={() => {}} />
+          <Panel tripId="t1" poi={poi} coord={null} onClose={() => {}} />
         </WeatherDetailAvailableContext.Provider>,
       );
       expect(await screen.findByTestId('weather-alerts')).toBeInTheDocument();

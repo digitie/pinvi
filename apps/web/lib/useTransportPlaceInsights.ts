@@ -145,5 +145,7 @@ export function useStationLine(identityKey: string | null, epoch: number) {
     ...timetable,
     state: waiting ? undefined : timetable.state,
     neighbors: detail?.state === 'ok' && !isLate ? detail.data : null,
+    /** 카드 아래에 이어지므로 늦게 와도 보인다. */
+    amenities: detail?.state === 'ok' ? detail.data.amenities : undefined,
   };
 }

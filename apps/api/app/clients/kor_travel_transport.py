@@ -57,6 +57,7 @@ from app.schemas.transport import (
     RailStationDetailResponse,
     RailStationNeighbor,
     RailStationRoute,
+    RailStationStop,
 )
 
 logger = logging.getLogger(__name__)
@@ -537,19 +538,28 @@ class KorTravelTransportClient:
         return detail
 
 
+def _stop(raw: object) -> RailStationStop:
+    if not isinstance(raw, dict) or not raw.get("station_name"):
+        raise ValueError("neighbor.stop")
+    return RailStationStop(station_name=raw["station_name"], identity_key=raw.get("identity_key"))
+
+
 def _neighbor(raw: object) -> RailStationNeighbor:
-    """transport 이웃 → 화면용. ``known``인데 역 이름이 없으면 계약 어긋남이다."""
+    """transport 이웃 → 화면용. 확인된 이웃인데 역 이름이 없으면 계약 어긋남이다.
+
+    ``branched``는 두 곳 이상일 때만 옮긴다. 한 곳이면 확인하지 못한 역이 더 있을 수 있다. ``stops``가 없는 옛
+    transport에서는 비어 있다.
+    """
     if not isinstance(raw, dict):
         raise ValueError("neighbor")
-    if raw.get("status") != "known":
-        return RailStationNeighbor.model_validate({"status": raw.get("status")})
-    stop = raw.get("stop")
-    if not isinstance(stop, dict) or not stop.get("station_name"):
-        raise ValueError("neighbor.stop")
-    return RailStationNeighbor(
-        status="known",
-        station_name=stop["station_name"],
-        identity_key=stop.get("identity_key"),
+    status = raw.get("status")
+    stops: list[object] = []
+    if status == "known":
+        stops = [raw.get("stop")]
+    elif status == "branched" and isinstance(raw.get("stops"), list) and len(raw["stops"]) > 1:
+        stops = raw["stops"]
+    return RailStationNeighbor.model_validate(
+        {"status": status, "stops": [_stop(stop) for stop in stops]}
     )
 
 
@@ -586,6 +596,7 @@ def _station_detail(identity_key: str, body: Mapping[str, Any]) -> RailStationDe
             "routes": [_station_route(route) for route in routes["routes"]]
             if routes.get("status") == "stored"
             else [],
+            "amenities": body.get("amenities") or [],
         }
     )
 
