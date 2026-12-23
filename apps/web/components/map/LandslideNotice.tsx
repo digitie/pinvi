@@ -78,11 +78,14 @@ function NoticeBox({
       className={`rounded-sm px-3 py-2 text-sm ${tone} ${className}`}
       data-testid="landslide-notice"
     >
-      <div className="flex items-start gap-1.5">
-        <NoticeIcon level={first.level} />
-        <div className="min-w-0 flex-1">
-          <NoticeText notice={first} extra={source} />
-          {note && <p className="mt-1 text-xs">{note}</p>}
+      {/* 글자가 커서 자리가 모자라면 버튼이 아래로 내려간다. */}
+      <div className="flex flex-wrap items-start justify-end gap-x-1.5">
+        <div className="flex min-w-0 flex-1 basis-44 items-start gap-1.5">
+          <NoticeIcon level={first.level} />
+          <div className="min-w-0 flex-1">
+            <NoticeText notice={first} extra={source} />
+            {note && <p className="mt-1 text-xs">{note}</p>}
+          </div>
         </div>
         {rest.length > 0 && (
           <button
@@ -144,7 +147,7 @@ function SiteLink() {
   return (
     <ExternalLink
       url={SITE_URL}
-      className="focus-ring -my-2.5 inline-flex min-h-11 items-center gap-1 rounded-sm text-xs underline underline-offset-3"
+      className="focus-ring -my-2.5 inline-flex min-h-11 items-center gap-1 rounded-sm text-xs [overflow-wrap:anywhere] underline underline-offset-3"
     >
       산사태정보시스템에서 보기
       <ExternalLinkIcon className="h-3 w-3 shrink-0" aria-hidden="true" />
