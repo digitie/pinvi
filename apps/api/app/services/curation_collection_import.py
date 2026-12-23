@@ -25,6 +25,7 @@ from app.models.curated_plan import (
     KtmCurationImportReceiptItem,
 )
 from app.schemas.notice import KorTravelMapCurationCollectionImportResponse
+from app.services.curation_forest_items import NO_FOREST_ITEMS, ForestItems
 
 _SOURCE_SYSTEM = "kor-travel-map"
 _IMPORT_LOCK_NAMESPACE = "KTMC"
@@ -40,6 +41,20 @@ class CurationCollectionImportConflict(CurationCollectionImportError):
 
 class CurationCollectionImportNotFound(CurationCollectionImportError):
     code = "CURATION_COLLECTION_IMPORT_NOT_FOUND"
+
+
+@dataclass(frozen=True, slots=True)
+class CurationCollectionImportInspection:
+    """원격 호출 전에 본 상태."""
+
+    replay: CurationCollectionImportResult | None = None
+    conditional_etag: str | None = None
+    #: 지난번에 읽은 forest 명단의 해시. 새로 읽은 것과 다르면 조건부로 묻지 않는다.
+    forest_items_hash: str | None = None
+
+    def etag_for(self, forest: ForestItems) -> str | None:
+        """Map에 보낼 조건부 ETag. forest 명단이 바뀌었으면 Map이 그대로여도 다시 만들어야 하므로 보내지 않는다."""
+        return self.conditional_etag if forest.items_hash == self.forest_items_hash else None
 
 
 @dataclass(frozen=True, slots=True)
@@ -122,6 +137,7 @@ def _completed_result(
         != receipt.source_curation_item_set_hash_version
         or response.source_curation_item_set_hash != receipt.source_curation_item_set_hash
         or response.source_curation_item_count != receipt.source_curation_item_count
+        or response.source_forest_item_count != receipt.source_forest_item_count
     ):
         raise CurationCollectionImportConflict(
             "terminal canonical collection import response가 receipt source tuple과 다릅니다."
@@ -142,7 +158,7 @@ async def inspect_curation_collection_import(
     collection_id: uuid.UUID,
     mode: str,
     is_published: bool | None,
-) -> tuple[CurationCollectionImportResult | None, str | None]:
+) -> CurationCollectionImportInspection:
     """원격 호출 전에 terminal replay와 create/refresh 정책을 판정한다."""
 
     fingerprint = curation_collection_request_fingerprint(
@@ -164,7 +180,7 @@ async def inspect_curation_collection_import(
             is_published=is_published,
             fingerprint=fingerprint,
         )
-        return _completed_result(receipt, replayed=True), None
+        return CurationCollectionImportInspection(_completed_result(receipt, replayed=True))
 
     plan = await db.scalar(
         select(CuratedTripPlan).where(
@@ -180,7 +196,10 @@ async def inspect_curation_collection_import(
     conditional_etag = None
     if plan is not None and (is_published is None or plan.is_published is is_published):
         conditional_etag = plan.source_curation_collection_etag
-    return None, conditional_etag
+    return CurationCollectionImportInspection(
+        conditional_etag=conditional_etag,
+        forest_items_hash=plan.source_forest_items_hash if plan is not None else None,
+    )
 
 
 async def _lock_command_scope(
@@ -244,6 +263,7 @@ def _response(
         ),
         source_curation_item_set_hash=plan.source_curation_item_set_hash,
         source_curation_item_count=plan.source_curation_item_count,
+        source_forest_item_count=plan.source_forest_item_count,
         copied_poi_count=copied_poi_count,
         removed_poi_count=removed_poi_count,
     )
@@ -275,6 +295,8 @@ def _receipt(
         source_curation_item_set_hash_version=plan.source_curation_item_set_hash_version,
         source_curation_item_set_hash=plan.source_curation_item_set_hash,
         source_curation_item_count=plan.source_curation_item_count,
+        source_forest_items_hash=plan.source_forest_items_hash,
+        source_forest_item_count=plan.source_forest_item_count,
         mode=mode,
         requested_is_published=is_published,
         status="pending",
@@ -310,6 +332,7 @@ async def _apply_snapshot(
     receipt: KtmCurationImportReceipt,
     plan: CuratedTripPlan,
     snapshot: CurationCollectionSnapshotSet,
+    forest_items: tuple[CurationItemDetailSnapshot, ...],
     created_plan: bool,
     is_published: bool | None,
 ) -> tuple[int, int]:
@@ -334,7 +357,7 @@ async def _apply_snapshot(
     await db.flush()
 
     ordered_items = sorted(
-        snapshot.items,
+        (*snapshot.items, *forest_items),
         key=lambda item: (item.item.sort_order, str(item.curation_item_id)),
     )
     for item in ordered_items:
@@ -429,7 +452,12 @@ def _validate_snapshot_forward(
         raise CurationCollectionImportConflict(
             "local canonical collection revision이 원격 snapshot보다 새롭습니다."
         )
-    if current_revision == snapshot.row_revision and current_etag != snapshot.source_etag:
+    # 명단의 장소만 바뀌면 Map은 revision을 올리지 않고 항목 해시와 ETag만 바꾼다. 그것은 새 스냅샷이다.
+    if (
+        current_revision == snapshot.row_revision
+        and plan.source_curation_item_set_hash == snapshot.item_set_hash
+        and current_etag != snapshot.source_etag
+    ):
         raise CurationCollectionImportConflict(
             "같은 canonical collection revision의 ETag가 다릅니다."
         )
@@ -467,6 +495,10 @@ async def _apply_not_modified(
             KtmCurationImportReceipt.source_curation_item_set_hash
             == plan.source_curation_item_set_hash,
             KtmCurationImportReceipt.source_curation_item_count == plan.source_curation_item_count,
+            KtmCurationImportReceipt.source_forest_items_hash.is_not_distinct_from(
+                plan.source_forest_items_hash
+            ),
+            KtmCurationImportReceipt.source_forest_item_count == plan.source_forest_item_count,
         )
         .order_by(
             KtmCurationImportReceipt.completed_at.desc(),
@@ -475,6 +507,7 @@ async def _apply_not_modified(
         .limit(1)
         .with_for_update()
     )
+    imported_count = (plan.source_curation_item_count or 0) + plan.source_forest_item_count
     if prior_receipt is None:
         raise CurationCollectionImportConflict(
             "conditional snapshot에 대응하는 immutable import proof가 없습니다."
@@ -486,7 +519,7 @@ async def _apply_not_modified(
             .order_by(KtmCurationImportReceiptItem.source_curation_item_id)
         )
     ).all()
-    if len(prior_items) != plan.source_curation_item_count:
+    if len(prior_items) != imported_count:
         raise CurationCollectionImportConflict(
             "immutable import proof의 item count가 local plan과 다릅니다."
         )
@@ -506,7 +539,7 @@ async def _apply_not_modified(
         .scalars()
         .all()
     )
-    if len(pois) != plan.source_curation_item_count:
+    if len(pois) != imported_count:
         raise CurationCollectionImportConflict(
             "local canonical POI set이 conditional snapshot receipt와 다릅니다."
         )
@@ -566,6 +599,7 @@ async def apply_curation_collection_import(
     mode: str,
     is_published: bool | None,
     fetched: CurationCollectionFetchResult,
+    forest: ForestItems = NO_FOREST_ITEMS,
 ) -> CurationCollectionImportResult:
     """SERIALIZABLE transaction 안에서 plan·POI·receipt를 함께 봉인한다."""
 
@@ -609,6 +643,10 @@ async def apply_curation_collection_import(
         if plan is None:
             raise CurationCollectionImportConflict(
                 "local plan 없이 conditional 304를 적용할 수 없습니다."
+            )
+        if plan.source_forest_items_hash != forest.items_hash:
+            raise CurationCollectionImportConflict(
+                "conditional snapshot 이후 forest 명단이 바뀌었습니다."
             )
     else:
         if fetched.snapshot is None or fetched.snapshot.collection_id != collection_id:
@@ -673,6 +711,9 @@ async def apply_curation_collection_import(
         plan.source_curation_item_set_hash_version = snapshot.item_set_hash_version
         plan.source_curation_item_set_hash = snapshot.item_set_hash
         plan.source_curation_item_count = snapshot.item_count
+        forest_items = forest.missing_from(snapshot)
+        plan.source_forest_items_hash = forest.items_hash
+        plan.source_forest_item_count = len(forest_items)
         await db.flush()
         receipt = _receipt(
             actor_admin_id=actor_admin_id,
@@ -690,6 +731,7 @@ async def apply_curation_collection_import(
             receipt=receipt,
             plan=plan,
             snapshot=snapshot,
+            forest_items=forest_items,
             created_plan=created_plan,
             is_published=is_published,
         )

@@ -141,6 +141,7 @@ export const KorTravelMapCurationCollectionImportResponseSchema = z.object({
   source_curation_item_set_hash_version: z.literal('ktm-db-item-set-v1'),
   source_curation_item_set_hash: z.string().regex(/^[0-9a-f]{64}$/),
   source_curation_item_count: z.number().int().min(0).max(2_000),
+  source_forest_item_count: z.number().int().min(0).max(2_000).default(0),
   copied_poi_count: z.number().int().min(0).max(2_000),
   removed_poi_count: z.number().int().min(0).max(2_000),
 });
