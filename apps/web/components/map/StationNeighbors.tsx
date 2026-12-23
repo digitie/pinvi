@@ -35,7 +35,7 @@ export function StationNeighbors({
           {row.routeName && <p className="text-xs text-muted">{row.routeName}</p>}
           <ol
             aria-label={row.routeName ? `${row.routeName} 앞뒤 역` : '앞뒤 역'}
-            className="grid grid-cols-[minmax(0,1fr)_fit-content(48%)_minmax(0,1fr)] items-center rounded-[18px] bg-ink text-sm font-semibold break-normal text-balance text-canvas"
+            className="grid grid-cols-[minmax(0,1fr)_fit-content(48%)_minmax(0,1fr)] items-center rounded-lg bg-ink text-sm font-semibold break-normal text-balance text-canvas"
             style={style.fill}
           >
             {row.previous !== null && (
@@ -45,7 +45,7 @@ export function StationNeighbors({
             )}
             <li
               aria-current="location"
-              className="col-start-2 rounded-[18px] border-2 border-ink bg-canvas px-[16px] py-1.5 text-center text-ink"
+              className="col-start-2 rounded-lg border-2 border-ink bg-canvas px-[16px] py-1.5 text-center text-ink"
               style={style.border}
             >
               <StationName name={detail.station_name} />
