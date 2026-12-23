@@ -807,7 +807,8 @@ Admin mutation은 `admin_audit_log`에 `category_mapping.update` /
 ### 6.0 `app.admin_accounts`, `app.admin_auth_events`
 
 관리자 계정의 사본과 로그인 기록이다(revision `20261223_0118`, ADR-089). 정본은 관리 화면 웹의 계정 저장소이고 비밀번호와 해시는
-여기에 없다. `legacy`는 분리 전의 관리자다. 기록이 가리키는 ID를 남기려고 두며, 이 줄로는 로그인할 수 없다.
+여기에 없다. `legacy`는 분리 전의 관리자다. 기록이 가리키는 ID를 남기려고 두며, 이 줄로는 로그인할 수 없다. 이전 이미지로 되돌린 동안
+일반 계정에 준 관리자 역할도 `app.users`의 트리거 `trg_users_legacy_admin`이 `legacy` 줄로 남긴다.
 
 ```sql
 CREATE TABLE app.admin_accounts (

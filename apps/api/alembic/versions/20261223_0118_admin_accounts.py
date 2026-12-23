@@ -5,7 +5,8 @@
 - `app.admin_accounts`: 관리자 계정의 사본. 계정과 비밀번호의 정본은 관리 화면 웹의 저장소이고 여기에는 ID·이름·권한·켜짐만
   둔다. 분리 전의 관리자는 **같은 ID로** `legacy` 줄을 만든다. 기록의 ID를 그대로 두므로 작업 기록의 해시 사슬이 바뀌지 않는다.
 - 관리자만 쓰는 열은 외래 키가 가리키는 표만 바꾼다. 값과 열 이름은 그대로다. 이전 이미지는 옛 관리자 ID로 기록하고 그 ID가
-  `legacy` 줄로 있으므로 이 구조에서 그대로 돈다.
+  `legacy` 줄로 있으므로 이 구조에서 그대로 돈다. 이전 이미지가 이 뒤에 준 관리자 역할도 `trg_users_legacy_admin`이 `legacy` 줄로
+  남긴다. 일반 계정의 관리자 역할은 여기서 빼지 않는다. 이전 이미지로 돌아갈 일이 없어지면 다음 migration에서 트리거를 지운다.
 - 사용자와 관리자가 함께 쓰는 세 표는 관리자 열을 따로 더한다. 이미 있는 줄은 옮기지 않는다.
 - `app.admin_auth_events`: 관리자 로그인·로그아웃 기록. 작업 기록(`admin_audit_log`)은 작업자 ID가 있어야 하므로 따로 둔다.
 """
@@ -168,6 +169,20 @@ def upgrade() -> None:
     for table in sorted({table for table, *_ in ADMIN_COLUMNS}):
         op.execute(f"LOCK TABLE app.{table} IN SHARE ROW EXCLUSIVE MODE")
     op.execute(_legacy_accounts_sql())
+    op.execute(
+        """CREATE FUNCTION app.remember_legacy_admin() RETURNS trigger LANGUAGE plpgsql
+SET search_path = pg_catalog AS $$
+BEGIN
+  INSERT INTO app.admin_accounts (admin_id, legacy, active) VALUES (NEW.user_id, true, false)
+  ON CONFLICT (admin_id) DO NOTHING;
+  RETURN NULL;
+END $$"""
+    )
+    op.execute(
+        "CREATE TRIGGER trg_users_legacy_admin AFTER INSERT OR UPDATE OF roles ON app.users "
+        "FOR EACH ROW WHEN (NEW.roles && ARRAY['admin', 'operator', 'cpo']::varchar[]) "
+        "EXECUTE FUNCTION app.remember_legacy_admin()"
+    )
     for table, column, name, _action in ADMIN_COLUMNS:
         op.execute(f"ALTER TABLE app.{table} DROP CONSTRAINT {name}")
         op.execute(
@@ -230,4 +245,6 @@ def downgrade() -> None:
             f"ALTER TABLE app.{table} ADD CONSTRAINT {name} FOREIGN KEY ({column}) "
             f"REFERENCES app.users (user_id) ON DELETE {action}"
         )
+    op.execute("DROP TRIGGER trg_users_legacy_admin ON app.users")
+    op.execute("DROP FUNCTION app.remember_legacy_admin()")
     op.execute("DROP TABLE app.admin_accounts")

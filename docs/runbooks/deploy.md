@@ -125,18 +125,34 @@ RustFS API(`s3-api`) `:12101`, RustFS 콘솔(`s3`) `:12105`.
 
 ## 3. Rollback
 
-이미지는 로컬 빌드이므로 이전 커밋으로 되돌려 재빌드한다.
+바로 앞 배포의 이미지로만 되돌린다. API, 웹, ETL을 함께 바꾼다. 하나만 되돌리면 화면과 API가 어긋난다.
 
 ```bash
-cd ~/pinvi && git checkout <이전-commit-또는-tag>
-cd ~/kor-travel-docker-manager && sudo -n backend/.venv/bin/ktdctl pinvi-pair rebuild-pinned --confirm
+cd ~/kor-travel-docker-manager
+sudo -n backend/.venv/bin/ktdctl pinvi-pair rollback-pinvi --confirm
 ```
 
-직전 빌드 이미지를 보존해 두면(`docker tag pinvi-api:latest-main pinvi-api:rollback-<sha>`)
-재빌드 없이 `.env`의 `PINVI_API_IMAGE`를 그 rollback 태그로 바꿔 `ktdctl pinvi`로 즉시 되돌릴 수 있다.
+- **DB는 그대로 둔다.** migration을 되돌리지도 돌리지도 않는다. 이전 이미지에는 새 revision 파일이 없어 `alembic upgrade head`가 실패한다.
+- 되돌릴 수 있는 릴리스인지는 새 API 이미지의 라벨 `io.kor-travel-pinvi.rollback-revision`이 정한다. 값은 새 migration을 모두 적용한 DB에서
+  API와 ETL이 그대로 도는 것을 시험한 이전 커밋이다. Manager는 배포할 때 돌던 세 이미지가 그 커밋이면 이미지를 기록해 두고, 기록한
+  이미지로만 되돌린다. 라벨이 없거나 커밋이 다르면 배포는 되지만 되돌리지 못한다.
+- 되돌리지 못하면 고친 커밋을 새로 배포한다. 데이터를 되돌려야 하면 [backup-restore.md](backup-restore.md)를 따른다.
 
-DB migration rollback은 자동으로 하지 않는다. schema 변경이 포함된 release는
-`docs/runbooks/backup-restore.md`의 snapshot/restore 절차를 우선한다.
+### 3.1 DB를 바꾸는 PR이 지킬 것
+
+운영에 나간 커밋이 새 구조에서 그대로 돌아야 한다. 표와 열은 더하기만 하고, 이전 코드가 쓰는 열과 값은 지우거나 좁히지 않는다. 지우는 일은 되돌릴
+일이 없어진 다음 릴리스에서 한다.
+
+1. `apps/api/Dockerfile`의 라벨을 지금 운영 중인 커밋의 40자로 적는다. 빌드 인자를 쓰지 않는다.
+2. 새 코드가 만들 줄을 `apps/api/tests/previous_image/scenarios.py`에 더하고, 이전 코드가 그 줄을 읽는 화면을 부른다.
+3. Docker와 uv가 있는 Linux에서 돌린다. 이전 커밋의 코드가 지금 migration 위에서 돈다.
+
+   ```bash
+   scripts/check-previous-image-schema.sh          # 되돌린 상황과 ETL의 SQL
+   scripts/check-previous-image-schema.sh --all    # 이전 커밋의 통합 시험 전체
+   ```
+
+4. 통과하지 못하면 migration을 고친다. 되돌릴 수 없는 릴리스로 내보내려면 라벨을 빼고 배포를 총괄하는 사람에게 먼저 알린다.
 
 ## 4. 운영 체크
 

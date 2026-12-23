@@ -14,3 +14,6 @@
   분리 전의 백업은 지금처럼 `users`로 본다.
 - 배포와 전환 순서: [admin-login.md](runbooks/admin-login.md).
 - 다음: 소유자가 새 로그인을 확인한 뒤 일반 계정의 관리자 권한을 뺀다. 그 뒤 관리 화면을 별도 주소로 옮긴다.
+- 배포 전 이미지로 되돌릴 수 있게 했다. API 이미지의 `io.kor-travel-pinvi.rollback-revision` 라벨이 되돌릴 커밋을 적고, `scripts/check-previous-image-schema.sh`가
+  그 커밋의 API와 ETL을 지금 migration 위에서 돌린다. 되돌린 동안 일반 계정에 준 관리자 역할도 기록할 수 있게 migration에 트리거를 더했다.
+  절차: [deploy.md](runbooks/deploy.md) §3.
