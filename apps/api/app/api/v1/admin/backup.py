@@ -12,9 +12,8 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, status
 
 from app.core.deps import DbSession
-from app.core.rbac import require_role
+from app.core.rbac import AdminActor, require_role
 from app.core.request_ids import audit_request_id
-from app.models.user import User
 from app.schemas.admin import (
     AdminBackupRecord,
     AdminBackupRestorePlan,
@@ -85,7 +84,7 @@ def _request_uuid(value: str | None) -> uuid.UUID:
 
 @router.get("/snapshots", response_model=Envelope[list[AdminBackupSnapshot]])
 async def list_backup_snapshots_endpoint(
-    _admin: Annotated[User, Depends(require_role("admin", "operator", "cpo"))],
+    _admin: Annotated[AdminActor, Depends(require_role("admin", "operator", "cpo"))],
     limit: Annotated[int, Query(ge=1, le=200)] = 50,
 ) -> Envelope[list[AdminBackupSnapshot]]:
     snapshots = list_backup_snapshots(limit=limit)
@@ -94,7 +93,7 @@ async def list_backup_snapshots_endpoint(
 
 @router.get("/records", response_model=Envelope[list[AdminBackupRecord]])
 async def list_backup_records_endpoint(
-    _admin: Annotated[User, Depends(require_role("admin", "operator", "cpo"))],
+    _admin: Annotated[AdminActor, Depends(require_role("admin", "operator", "cpo"))],
     limit: Annotated[int, Query(ge=1, le=200)] = 50,
 ) -> Envelope[list[AdminBackupRecord]]:
     """common `BackupRecord` 형식 이력(최신순). 경로는 담지 않는다(파일 이름은 `labels.filename`)."""
@@ -107,7 +106,7 @@ async def list_backup_records_endpoint(
 
 @router.get("/restore-hotswap/plan", response_model=Envelope[AdminBackupRestorePlan])
 async def restore_backup_hotswap_plan_endpoint(
-    _admin: Annotated[User, Depends(require_role("admin"))],
+    _admin: Annotated[AdminActor, Depends(require_role("admin"))],
     snapshot_id: Annotated[str, Query(min_length=1, max_length=200)],
 ) -> Envelope[AdminBackupRestorePlan]:
     """쓰기 없는 복원 계획. 실행 요청은 이 계획의 `run_id`·`plan_digest`·`confirm_phrase`를 보낸다."""
@@ -135,7 +134,7 @@ async def restore_backup_hotswap_plan_endpoint(
 async def create_backup_snapshot_endpoint(
     body: AdminBackupSnapshotRequest,
     request: Request,
-    admin: Annotated[User, Depends(require_role("admin"))],
+    admin: Annotated[AdminActor, Depends(require_role("admin"))],
     db: DbSession,
     x_request_id: Annotated[str | None, Header(alias="X-Request-Id")] = None,
 ) -> Envelope[AdminBackupSnapshot]:
@@ -146,7 +145,7 @@ async def create_backup_snapshot_endpoint(
         message = sanitize_backup_message(str(exc))
         await append_admin_audit(
             db,
-            actor_user_id=admin.user_id,
+            actor_user_id=admin.admin_id,
             action="backup.snapshot_failed",
             resource_type="backup_snapshot",
             resource_id=None,
@@ -167,7 +166,7 @@ async def create_backup_snapshot_endpoint(
     response = _to_snapshot(snapshot)
     await append_admin_audit(
         db,
-        actor_user_id=admin.user_id,
+        actor_user_id=admin.admin_id,
         action="backup.snapshot",
         resource_type="backup_snapshot",
         resource_id=snapshot.snapshot_id,
@@ -187,7 +186,7 @@ async def create_backup_snapshot_endpoint(
 async def restore_backup_hotswap_endpoint(
     body: AdminBackupRestoreRequest,
     request: Request,
-    admin: Annotated[User, Depends(require_role("admin"))],
+    admin: Annotated[AdminActor, Depends(require_role("admin"))],
     db: DbSession,
     x_request_id: Annotated[str | None, Header(alias="X-Request-Id")] = None,
 ) -> Envelope[AdminBackupRestoreRun]:
@@ -217,7 +216,7 @@ async def restore_backup_hotswap_endpoint(
         message = sanitize_backup_message(str(exc))
         await append_admin_audit(
             db,
-            actor_user_id=admin.user_id,
+            actor_user_id=admin.admin_id,
             action="backup.restore_hotswap_rejected",
             resource_type="backup_snapshot",
             resource_id=body.snapshot_id,
@@ -244,7 +243,7 @@ async def restore_backup_hotswap_endpoint(
 
     await append_admin_audit(
         db,
-        actor_user_id=admin.user_id,
+        actor_user_id=admin.admin_id,
         action="backup.restore_hotswap_started",
         resource_type="backup_snapshot",
         resource_id=body.snapshot_id,
@@ -273,7 +272,7 @@ async def restore_backup_hotswap_endpoint(
         message = sanitize_backup_message(str(exc))
         await append_admin_audit(
             db,
-            actor_user_id=admin.user_id,
+            actor_user_id=admin.admin_id,
             action="backup.restore_hotswap_failed",
             resource_type="backup_snapshot",
             resource_id=body.snapshot_id,
@@ -294,7 +293,7 @@ async def restore_backup_hotswap_endpoint(
         message = sanitize_backup_message(str(exc))
         await append_admin_audit(
             db,
-            actor_user_id=admin.user_id,
+            actor_user_id=admin.admin_id,
             action="backup.restore_hotswap_failed",
             resource_type="backup_snapshot",
             resource_id=body.snapshot_id,
@@ -316,7 +315,7 @@ async def restore_backup_hotswap_endpoint(
     await append_admin_audit_to_schema(
         db,
         schema=run.previous_schema,
-        actor_user_id=admin.user_id,
+        actor_user_id=admin.admin_id,
         action="backup.restore_hotswap",
         resource_type="backup_snapshot",
         resource_id=run.snapshot_id,

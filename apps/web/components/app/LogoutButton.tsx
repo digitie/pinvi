@@ -11,7 +11,7 @@ export function LogoutButton() {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   return <div className="space-y-2">
-    <button type="button" disabled={pending} className="focus-ring min-h-11 rounded-sm border border-hairline px-4 text-sm font-semibold"
+    <button type="button" disabled={pending} className="focus-ring min-h-11 rounded-sm border border-(--input-border,var(--color-hairline)) bg-canvas px-4 text-sm font-semibold"
       onClick={async () => {
         if (pending) return;
         setPending(true); setError(null);

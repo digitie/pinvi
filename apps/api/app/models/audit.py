@@ -61,7 +61,7 @@ class AdminAuditLog(Base):
     log_id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
     actor_user_id: Mapped[uuid.UUID] = mapped_column(
         PgUUID(as_uuid=True),
-        ForeignKey("app.users.user_id", ondelete="RESTRICT"),
+        ForeignKey("app.admin_accounts.admin_id", ondelete="RESTRICT"),
         nullable=False,
     )
     action: Mapped[str] = mapped_column(String(64), nullable=False)

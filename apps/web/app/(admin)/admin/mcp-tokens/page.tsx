@@ -9,7 +9,8 @@ import { NativeSelect } from '@/components/admin/ui/native-select';
 import { NativeSelectOption } from '@/components/admin/ui/native-select-option';
 import { FormField } from '@/components/forms/FormField';
 import { FormSelect } from '@/components/forms/FormSelect';
-import { ApiClient, ApiError, adminApi, queryKeys } from '@pinvi/api-client';
+import { ApiError, adminApi, queryKeys } from '@pinvi/api-client';
+import { apiClient } from '@/lib/admin-api';
 import type { McpToken } from '@pinvi/schemas';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -23,10 +24,6 @@ import { KeyRound, Trash2 } from 'lucide-react';
 import { useCallback, useMemo, useRef, useState, type FormEvent } from 'react';
 
 type IssueFieldErrors = { userId?: string; reason?: string };
-
-const apiClient = new ApiClient({
-  baseUrl: process.env.NEXT_PUBLIC_PINVI_API_URL ?? 'http://localhost:12801',
-});
 
 export default function AdminMcpTokensPage(...args: Parameters<typeof useAdminMcpTokensPageModel>) {
   const viewModel = useAdminMcpTokensPageModel(...args);

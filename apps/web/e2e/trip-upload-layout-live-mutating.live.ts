@@ -9,15 +9,15 @@ const webBaseUrl =
   process.env.PLAYWRIGHT_BASE_URL ??
   'http://127.0.0.1:12805';
 const initialApiBaseUrl = process.env.PINVI_LIVE_API_URL ?? null;
-const liveEmail = process.env.PINVI_LIVE_EMAIL ?? process.env.PINVI_ADMIN_LIVE_EMAIL;
-const livePassword = process.env.PINVI_LIVE_PASSWORD ?? process.env.PINVI_ADMIN_LIVE_PASSWORD;
+const liveEmail = process.env.PINVI_LIVE_EMAIL;
+const livePassword = process.env.PINVI_LIVE_PASSWORD;
 const testPrefix = process.env.PINVI_LIVE_TRIP_PREFIX ?? '[codex-live-upload]';
 
 function assertLiveEnv() {
   const missing = [
     ['PINVI_LIVE_WEB_URL 또는 PINVI_ADMIN_LIVE_WEB_URL', webBaseUrl],
-    ['PINVI_LIVE_EMAIL 또는 PINVI_ADMIN_LIVE_EMAIL', liveEmail],
-    ['PINVI_LIVE_PASSWORD 또는 PINVI_ADMIN_LIVE_PASSWORD', livePassword],
+    ['PINVI_LIVE_EMAIL', liveEmail],
+    ['PINVI_LIVE_PASSWORD', livePassword],
   ].filter(([, value]) => !value);
   if (missing.length > 0) {
     throw new Error(`${missing.map(([name]) => name).join(', ')} 환경변수가 필요합니다.`);

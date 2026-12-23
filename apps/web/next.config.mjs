@@ -28,6 +28,12 @@ const nextConfig = {
   outputFileTracingRoot: path.join(import.meta.dirname, '../..'),
   // next/image를 쓰지 않는다. 최적화 주소와 CPU별 sharp를 함께 뺀다.
   images: { unoptimized: true },
+  // Manager가 이 이미지에서 관리자 비밀번호 저장소를 만들고 해시를 확인한다. 화면은 쓰지 않는 파일이라 따로 넣는다.
+  outputFileTracingIncludes: {
+    '/*': ['package.json', 'dist/admin-password.js', 'dist/admin-password-rotation.js'].map(
+      (file) => `../../node_modules/@kor-travel/ui/${file}`,
+    ),
+  },
   outputFileTracingExcludes: {
     '*': ['**/node_modules/sharp/**/*', '**/node_modules/@img/**/*'],
   },

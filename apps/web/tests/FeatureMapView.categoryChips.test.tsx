@@ -26,6 +26,8 @@ const h = vi.hoisted(() => ({
   zoom: 14,
   items: [] as unknown[],
   clusters: [] as unknown[],
+  /** 응답에 더할 값(`degraded_sources`·`truncated`). */
+  extra: {} as Record<string, unknown>,
   toggleTransport: vi.fn(),
   onMoveEnd: null as ((event: unknown) => void) | null,
 }));
@@ -153,6 +155,7 @@ vi.mock('@pinvi/api-client', async (importOriginal) => {
           cluster_unit: 'individual',
           zoom: 14,
           bbox: { lng_min: 126.9, lat_min: 37.4, lng_max: 127.1, lat_max: 37.6 },
+          ...h.extra,
         };
       },
       weather: async () => null,
@@ -227,6 +230,7 @@ beforeEach(() => {
   h.zoom = 14;
   h.items = [];
   h.clusters = [];
+  h.extra = {};
   h.toggleTransport.mockClear();
 });
 
@@ -413,12 +417,12 @@ describe('FeatureMapView — 확대에 따른 역·공항과 휴게소 묶음', 
     marker_icon: 'rail-metro',
   });
 
-  it("낮은 확대의 '전체'는 역을 빼고 공항은 묶지 않고 받는다", async () => {
+  it("낮은 확대의 '전체'는 역을 빼고 공항과 여객선터미널은 하나씩 받는다", async () => {
     h.zoom = 10;
     await renderSettled();
     expect(h.lastParams).toMatchObject({
       excludeCategoryGroups: ['06030300', '06030200'],
-      unclusteredCategoryGroups: ['06050000'],
+      unclusteredCategoryGroups: ['06050000', '06060000'],
     });
   });
 
@@ -707,6 +711,53 @@ describe('FeatureMapView 분류 칩 — 빈 결과 문구', () => {
       screen.queryByText(/장소가 없습니다|지도를 움직여|0건 표시|일부 장소만 표시/),
     ).toBeNull();
     expect(screen.queryByTestId('map-result-summary')).toBeNull();
+  });
+});
+
+describe('FeatureMapView — 한 출처만 답하지 않은 응답', () => {
+  const restaurant = {
+    feature_id: 'restaurant',
+    name: '서울 식당',
+    kind: 'place',
+    category: '02010100',
+    coord: { lon: 127, lat: 37.5 },
+    marker_color: 'P-11',
+    marker_icon: 'restaurant',
+  };
+  const still = () => ({
+    getWest: () => 126.9,
+    getSouth: () => 37.4,
+    getEast: () => 127.1,
+    getNorth: () => 37.6,
+  });
+
+  it('받은 장소를 보이면서 알리고, 기억하지 않아 다시 시도하면 새로 묻는다', async () => {
+    h.map = { ...(h.map as object), getBounds: still };
+    h.items = [restaurant];
+    h.extra = { degraded_sources: ['features'] };
+    await renderSettled();
+    expect(await screen.findByTestId('feature-map-error')).toHaveTextContent(
+      '일부 장소를 불러오지 못했습니다.',
+    );
+    expect(screen.getByRole('button', { name: '마커 서울 식당' })).toBeVisible();
+    h.extra = {};
+    expect(await tap(screen.getByRole('button', { name: '다시 시도' }))).toHaveLength(1);
+    await waitFor(() => expect(screen.queryByTestId('feature-map-error')).toBeNull());
+    // 다 받은 응답은 기억한다 — 같은 범위를 다시 봐도 묻지 않는다.
+    const before = h.requests.length;
+    act(() => h.onMoveEnd?.({ target: h.map }));
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    expect(h.requests).toHaveLength(before);
+  });
+
+  it('개수만 줄인 응답(truncated)은 알리지 않는다', async () => {
+    h.items = [restaurant];
+    h.extra = { truncated: true, degraded_sources: [] };
+    await renderSettled();
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: '마커 서울 식당' })).toBeVisible(),
+    );
+    expect(screen.queryByTestId('feature-map-error')).toBeNull();
   });
 });
 

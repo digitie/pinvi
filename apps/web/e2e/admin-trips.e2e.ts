@@ -1,5 +1,6 @@
 import { expectDialogBodyFits } from './dialog-body-geometry';
 import { expect, test } from './fixtures';
+import { adminPath, mockAdminSession } from './admin-session';
 import type {
   AdminOperationImpact,
   AdminOperationResult,
@@ -58,15 +59,7 @@ const ownerSummary: AdminUserSummary = {
 };
 
 test.beforeEach(async ({ page }) => {
-  await page.route(
-    (url) => url.port === '12801' && url.pathname === '/auth/me',
-    async (route) => {
-      await route.fulfill({
-        contentType: 'application/json',
-        body: JSON.stringify({ data: adminUser }),
-      });
-    },
-  );
+  await mockAdminSession(page, adminUser);
 });
 
 test('Admin 여행 목록이 검색어와 필터를 API에 전달한다', async ({ page }) => {
@@ -74,7 +67,7 @@ test('Admin 여행 목록이 검색어와 필터를 API에 전달한다', async 
   page.on('request', (request) => requests.push(request.url()));
 
   await page.route(
-    (url) => url.port === '12801' && url.pathname === '/admin/trips',
+    (url) => adminPath(url) === '/admin/trips',
     async (route) => {
       requests.push(route.request().url());
       await route.fulfill({
@@ -151,7 +144,7 @@ test('Admin 여행 목록에서 여행계획을 직접 생성한다', async ({ p
   };
 
   await page.route(
-    (url) => url.port === '12801' && url.pathname === '/admin/users',
+    (url) => adminPath(url) === '/admin/users',
     async (route) => {
       await route.fulfill({
         contentType: 'application/json',
@@ -168,7 +161,7 @@ test('Admin 여행 목록에서 여행계획을 직접 생성한다', async ({ p
   );
 
   await page.route(
-    (url) => url.port === '12801' && url.pathname === '/admin/trips',
+    (url) => adminPath(url) === '/admin/trips',
     async (route) => {
       if (route.request().method() === 'POST') {
         createBody = route.request().postDataJSON() as Record<string, unknown>;
@@ -194,7 +187,7 @@ test('Admin 여행 목록에서 여행계획을 직접 생성한다', async ({ p
   );
 
   await page.route(
-    (url) => url.port === '12801' && url.pathname === `/admin/trips/${createdTripId}`,
+    (url) => adminPath(url) === `/admin/trips/${createdTripId}`,
     async (route) => {
       await route.fulfill({
         contentType: 'application/json',
@@ -337,7 +330,7 @@ test('Admin 여행 상세가 상태 변경 audit을 표시한다', async ({ page
   page.on('request', (request) => requests.push(request.url()));
 
   await page.route(
-    (url) => url.port === '12801' && url.pathname === `/admin/trips/${tripId}`,
+    (url) => adminPath(url) === `/admin/trips/${tripId}`,
     async (route) => {
       await route.fulfill({
         contentType: 'application/json',
@@ -347,7 +340,7 @@ test('Admin 여행 상세가 상태 변경 audit을 표시한다', async ({ page
   );
 
   await page.route(
-    (url) => url.port === '12801' && url.pathname === `/admin/trips/${tripId}/status`,
+    (url) => adminPath(url) === `/admin/trips/${tripId}/status`,
     async (route) => {
       const body = route.request().postDataJSON() as {
         status: 'archived';
@@ -506,7 +499,7 @@ test('Admin 여행 상세에서 날짜 이동 운영 작업을 실행한다', as
   };
 
   await page.route(
-    (url) => url.port === '12801' && url.pathname === `/admin/trips/${tripId}`,
+    (url) => adminPath(url) === `/admin/trips/${tripId}`,
     async (route) => {
       await route.fulfill({
         contentType: 'application/json',
@@ -516,7 +509,7 @@ test('Admin 여행 상세에서 날짜 이동 운영 작업을 실행한다', as
   );
 
   await page.route(
-    (url) => url.port === '12801' && url.pathname === '/admin/trips',
+    (url) => adminPath(url) === '/admin/trips',
     async (route) => {
       await route.fulfill({
         contentType: 'application/json',
@@ -528,8 +521,7 @@ test('Admin 여행 상세에서 날짜 이동 운영 작업을 실행한다', as
   );
 
   await page.route(
-    (url) =>
-      url.port === '12801' && url.pathname === `/admin/trips/${tripId}/days/1/operation-impact`,
+    (url) => adminPath(url) === `/admin/trips/${tripId}/days/1/operation-impact`,
     async (route) => {
       await route.fulfill({
         contentType: 'application/json',
@@ -539,7 +531,7 @@ test('Admin 여행 상세에서 날짜 이동 운영 작업을 실행한다', as
   );
 
   await page.route(
-    (url) => url.port === '12801' && url.pathname === `/admin/trips/${tripId}/days/1/move`,
+    (url) => adminPath(url) === `/admin/trips/${tripId}/days/1/move`,
     async (route) => {
       moveBody = route.request().postDataJSON() as Record<string, unknown>;
       currentTrip = {
@@ -610,7 +602,7 @@ for (const viewport of [
   }) => {
     await page.setViewportSize({ width: viewport.width, height: viewport.height });
     await page.route(
-      (url) => url.port === '12801' && url.pathname === '/admin/users',
+      (url) => adminPath(url) === '/admin/users',
       async (route) => {
         await route.fulfill({
           contentType: 'application/json',
@@ -621,7 +613,7 @@ for (const viewport of [
       },
     );
     await page.route(
-      (url) => url.port === '12801' && url.pathname === '/admin/trips',
+      (url) => adminPath(url) === '/admin/trips',
       async (route) => {
         await route.fulfill({
           contentType: 'application/json',

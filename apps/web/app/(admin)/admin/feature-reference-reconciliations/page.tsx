@@ -23,7 +23,8 @@
 import { AdminPage } from '@/components/admin/AdminPage';
 import { AdminTable, type AdminTableColumn } from '@/components/admin/AdminTable';
 import { FilterBar, FilterField } from '@/components/admin/filter-bar';
-import { ApiClient, ApiError, adminApi, queryKeys } from '@pinvi/api-client';
+import { ApiError, adminApi, queryKeys } from '@pinvi/api-client';
+import { apiClient } from '@/lib/admin-api';
 import type {
   AdminFeatureReferenceReconciliationDetail,
   AdminFeatureReferenceReconciliationSummary,
@@ -57,10 +58,6 @@ import { Button } from '@/components/ui/Button';
 import { StatusBadge as AdminStatusBadge } from '@/components/admin/status-badge';
 import { statusLabel as sharedStatusLabel } from '@/lib/admin/status-label';
 import { isRestorableFocusTarget } from '@/lib/focusTarget';
-
-const apiClient = new ApiClient({
-  baseUrl: process.env.NEXT_PUBLIC_PINVI_API_URL ?? 'http://localhost:12801',
-});
 
 const STATUS_FILTERS = [
   { value: 'all', label: '전체' },

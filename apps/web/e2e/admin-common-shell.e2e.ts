@@ -6,6 +6,7 @@ import {
   expectAdminShellWidth,
 } from '@kor-travel/ui/ops-browser-test';
 import { test, expect } from './fixtures';
+import { adminPath, mockAdminSession } from './admin-session';
 import AxeBuilder from '@axe-core/playwright';
 import type { Locator, Page } from '@playwright/test';
 import { join } from 'node:path';
@@ -20,25 +21,14 @@ const DESCRIPTION = '[data-slot="admin-shell-description"]';
 
 const user = {
   user_id: '77777777-7777-4777-8777-777777777777',
-  email: 'admin@example.com',
-  nickname: '관리자',
-  avatar_url: null,
-  status: 'active',
-  roles: ['user', 'admin'],
-  email_verified_at: '2026-06-01T09:00:00+09:00',
-  has_password: true,
-  oauth_identities: [],
+  roles: ['admin'],
 };
 
 async function mockAdmin(page: Page) {
-  await page.route(
-    (url) => url.port === '12801' && url.pathname === '/auth/me',
-    (route) =>
-      route.fulfill({ contentType: 'application/json', body: JSON.stringify({ data: user }) }),
-  );
+  await mockAdminSession(page, user);
   for (const path of ['/admin/trips', '/admin/users'])
     await page.route(
-      (url) => url.port === '12801' && url.pathname === path,
+      (url) => adminPath(url) === path,
       (route) =>
         route.fulfill({
           contentType: 'application/json',
@@ -48,7 +38,11 @@ async function mockAdmin(page: Page) {
 }
 
 async function expectTripsMenu(nav: Locator) {
-  await expect(nav.getByRole('link')).toHaveCount(35);
+  await expect(nav.getByRole('link')).toHaveCount(37);
+  await expect(nav.getByRole('link', { name: '설정', exact: true })).toHaveAttribute(
+    'href',
+    '/admin/settings',
+  );
   await expect(nav.getByRole('link', { name: '자원·실시간 지표', exact: true })).toHaveAttribute(
     'href',
     '/admin/ops/resources',
@@ -74,7 +68,7 @@ test('공통 Admin 셸: rail 메뉴·PinVi 색상·접힘 저장·로그아웃(�
     'rgb(255, 228, 230)',
   );
   await expect(nav.locator('[aria-current="page"]')).toHaveCSS('color', 'rgb(136, 19, 55)');
-  await expect(rail.getByTestId('admin-me')).toContainText('admin@example.com');
+  await expect(rail.getByTestId('admin-me')).toContainText('admin');
   await expect(rail.getByTestId('admin-me')).toContainText('관리자');
   await nav.getByRole('link', { name: '사용자', exact: true }).focus();
   await expect(nav.getByRole('link', { name: '사용자', exact: true })).toBeFocused();
@@ -107,9 +101,11 @@ test('공통 Admin 셸: rail 메뉴·PinVi 색상·접힘 저장·로그아웃(�
   await expect(rail).toHaveCSS('width', '256px');
   let logoutAttempts = 0;
   await page.route(
-    (url) => url.port === '12801' && url.pathname === '/auth/logout',
+    (url) => url.pathname === '/api/auth/logout',
     async (route) => {
       logoutAttempts += 1;
+      // 실제 서버는 성공하면 쿠키를 지운다. 남아 있으면 로그인 화면이 관리 화면으로 돌려보낸다.
+      if (logoutAttempts > 1) await page.context().clearCookies({ name: 'pinvi_admin_session' });
       await route.fulfill(
         logoutAttempts === 1
           ? {
@@ -175,7 +171,7 @@ test('공통 Admin 셸: 모바일 메뉴는 좌측 drawer로 접힌다', async (
     'min-height',
     '44px',
   );
-  await expect(drawer.getByTestId('admin-me')).toContainText('admin@example.com');
+  await expect(drawer.getByTestId('admin-me')).toContainText('admin');
   if (output) await page.screenshot({ path: join(output, 'pinvi-admin-mobile-drawer.png') });
 
   await page.keyboard.press('Escape');

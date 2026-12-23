@@ -33,7 +33,7 @@ import { Input } from '@/components/admin/ui/input';
 import { NativeSelect } from '@/components/admin/ui/native-select';
 import { NativeSelectOption } from '@/components/admin/ui/native-select-option';
 import { FormTextArea } from '@/components/forms/FormTextArea';
-import { apiClient } from '@/lib/api';
+import { apiClient } from '@/lib/admin-api';
 
 function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;

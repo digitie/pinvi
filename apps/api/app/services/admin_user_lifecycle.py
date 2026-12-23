@@ -91,7 +91,9 @@ def _assert_not_self(*, user_id: uuid.UUID, actor_id: uuid.UUID) -> None:
 
 def _assert_not_privileged(user: User) -> None:
     if PRIVILEGED_ROLES.intersection(normalize_roles(user.roles)):
-        raise AdminUserPermissionError("권한 계정은 role 회수 후 lifecycle 액션을 수행해야 합니다.")
+        raise AdminUserPermissionError(
+            "관리자 권한이 남아 있는 일반 계정입니다. 서버에서 pinvi-admin-roles revoke-legacy로 권한을 뺀 뒤 다시 하세요."
+        )
 
 
 async def list_user_sessions(db: AsyncSession, *, user_id: uuid.UUID) -> list[UserSession]:

@@ -1,10 +1,9 @@
-// ADM-001..006 — admin auth: login, role gate (404 not 403 — owner-confirmed, #632 closed), redirects, session refresh.
-// Selectors re-verified against origin/main b1cef056:
-//   apps/web/app/(admin)/admin/login/page.tsx  -> LoginForm from @kor-travel/ui: data-slot login-username/password/submit/error,
+// ADM-001..006 — 관리자 로그인: 전용 계정, 일반 사용자 차단, 로그인 이동, 세션 분리.
+//   apps/web/app/(admin)/admin/login/page.tsx  -> @kor-travel/ui 로그인 화면: data-slot login-username/password/submit/error,
 //                                                 wrapper data-testid="admin-login", brand text 'Pinvi Admin'
-//   apps/web/app/(admin)/admin/layout.tsx      -> admin-shell (common AdminShell), admin-me (common AdminIdentity: email + role labels), admin-nav-*
-// Contract: apps/api/app/core/rbac.py (non-admin => 404 RESOURCE_NOT_FOUND), apps/api/app/api/v1/auth.py (/auth/refresh)
-// Ordinary-user identity: PINVI_E2E_USER2_* (test2@test.com) when provisioned, else PINVI_E2E_USER_*.
+//   apps/web/app/(admin)/admin/layout.tsx      -> admin-shell, admin-me(아이디 + 권한 이름), admin-nav-*
+// 계약: docs/architecture/admin-login.md
+// 일반 사용자: PINVI_E2E_USER2_*가 있으면 그것, 없으면 PINVI_E2E_USER_*.
 import { expect, test } from '@playwright/test';
 import { shot, isMobileProject } from '../../helpers/live';
 import {
@@ -22,83 +21,88 @@ import {
 test.describe('ADM auth', () => {
   test('ADM-001 admin login lands on /admin with sidebar identity', async ({ page }) => {
     test.skip(isMobileProject(), 'desktop only');
-    const email = requireEnv('PINVI_E2E_ADMIN_EMAIL');
+    const username = requireEnv('PINVI_E2E_ADMIN_USERNAME');
     const password = requireEnv('PINVI_E2E_ADMIN_PASSWORD');
 
     await page.goto('/admin/login');
     await expect(page.locator(ADMIN_LOGIN.root)).toBeVisible();
     await expect(page.getByText('Pinvi Admin', { exact: true })).toBeVisible();
-    await page.locator(ADMIN_LOGIN.username).fill(email);
+    await page.locator(ADMIN_LOGIN.username).fill(username);
     await page.locator(ADMIN_LOGIN.password).fill(password);
     await page.locator(ADMIN_LOGIN.submit).click();
 
     await expect(page).toHaveURL(/\/admin(?:[?#].*)?$/, { timeout: 30_000 });
     await expect(page.getByTestId('admin-shell')).toBeVisible();
-    for (const href of ['/admin/feature-requests', '/admin/features', '/admin/dedup-review', '/admin/integrity', '/admin/audit']) {
+    for (const href of [
+      '/admin/feature-requests',
+      '/admin/features',
+      '/admin/dedup-review',
+      '/admin/integrity',
+      '/admin/audit',
+    ]) {
       await expect(await adminNavLink(page, href)).toBeVisible();
     }
     // Value compared only; never logged. On mobile the rail footer is rendered inside the open drawer.
     const me = isMobileProject()
       ? page.getByRole('dialog').getByTestId('admin-me')
       : page.locator(ADMIN_SHELL.rail).getByTestId('admin-me');
-    await expect(me).toContainText(email);
+    await expect(me).toContainText(username);
     await expect(me).toContainText('관리자');
     await closeAdminDrawer(page);
     await shot(page, 'ADM-001', 'dashboard');
   });
 
-  test('ADM-002 ordinary-user credentials on /admin/login are refused and the session is dropped', async ({ page }) => {
+  test('ADM-002 ordinary-user credentials on /admin/login are refused and leave no session', async ({
+    page,
+  }) => {
     test.skip(isMobileProject(), 'desktop only');
     const creds = ordinaryUserCreds();
     test.info().annotations.push({ type: 'identity', description: creds.label });
-    // The login page never calls /auth/me, so capture the API origin from the login/logout calls themselves.
-    let origin: string | null = process.env.PINVI_E2E_API_URL ?? null;
-    page.on('request', (req) => {
-      if (!origin && /\/auth\/(login|logout)$/.test(req.url())) origin = new URL(req.url()).origin;
-    });
-
-    // Wait for the logout *response* (its Set-Cookie deletion), not just the request (#672 — the request-only wait
-    // raced the 204; the server now also invalidates the access JWT itself, so either order must end in 401).
-    const logoutSeen = page.waitForResponse((res) => res.request().method() === 'POST' && /\/auth\/logout$/.test(res.url()), { timeout: 30_000 });
     await page.goto('/admin/login');
     await page.locator(ADMIN_LOGIN.username).fill(creds.email);
     await page.locator(ADMIN_LOGIN.password).fill(creds.password);
+    const answered = page.waitForResponse(
+      (res) =>
+        res.request().method() === 'POST' && new URL(res.url()).pathname === '/api/auth/login',
+    );
     await page.locator(ADMIN_LOGIN.submit).click();
-
+    // 일반 계정은 관리자 저장소에 없다. 틀린 비밀번호와 같은 답이 온다.
+    expect((await answered).status()).toBe(401);
     const err = page.locator(ADMIN_LOGIN.error);
-    await expect(err).toHaveText('관리자 권한이 없는 계정입니다.');
+    await expect(err).toContainText('비밀번호');
     await expect(err).toHaveAttribute('role', 'alert');
     await expect(page).toHaveURL(/\/admin\/login(?:[?#].*)?$/);
-    expect((await logoutSeen).status(), 'refused admin login must log the session out').toBe(204);
-    expect(origin, 'API origin should have been observed from /auth/login').not.toBeNull();
-    const me = await page.request.get(`${origin}/auth/me`);
-    expect(me.status(), 'session must be gone after refused admin login').toBe(401);
+    expect(await page.context().cookies()).toEqual([]);
     await shot(page, 'ADM-002', 'refused');
   });
 
-  test('ADM-003 ordinary-user session is redirected away from /admin with reason=forbidden', async ({ page }) => {
+  test('ADM-003 ordinary-user session is sent from /admin to the admin login', async ({ page }) => {
     await loginAsOrdinaryUser(page);
     for (const route of ['/admin', '/admin/users', '/admin/feature-requests']) {
       await page.goto(route);
-      await expect(page).toHaveURL(/\/admin\/login\?reason=forbidden$/, { timeout: 30_000 });
-      const err = page.locator(ADMIN_LOGIN.error);
-      await expect(err).toHaveText('관리자 권한이 필요합니다.');
-      await expect(err).toHaveAttribute('role', 'alert');
-      await expect(page.locator('[data-testid^="admin-users-row-"], [data-testid^="admin-fr-row-"]')).toHaveCount(0);
+      await expect(page.locator(ADMIN_LOGIN.root)).toBeVisible({ timeout: 30_000 });
+      expect(new URL(page.url()).pathname).toBe('/admin/login');
+      await expect(
+        page.locator('[data-testid^="admin-users-row-"], [data-testid^="admin-fr-row-"]'),
+      ).toHaveCount(0);
     }
-    await shot(page, 'ADM-003', 'forbidden');
+    await shot(page, 'ADM-003', 'login');
   });
 
-  test('ADM-004 ordinary-user session calling admin API gets 404 RESOURCE_NOT_FOUND (not 403)', async ({ page }) => {
+  test('ADM-004 ordinary-user session opens no admin API (web 401, API 404)', async ({ page }) => {
     test.skip(isMobileProject(), 'desktop only');
-    // Owner decision 2026-11-03 (#632 closed, no change): admin routes hide their existence from
-    // non-admin sessions — 404 RESOURCE_NOT_FOUND is the contract (rbac.py SPEC V8 M-4).
+    // API는 관리 경로가 있다는 것을 알리지 않는다(404 RESOURCE_NOT_FOUND, rbac.py SPEC V8 M-4).
     const apiOrigin = captureApiOrigin(page);
     await loginAsOrdinaryUser(page);
-    // Any app page triggers /auth/me, which reveals the API origin.
     await page.goto('/trips');
     const origin = await apiOrigin();
-    for (const path of ['/admin/users?page=1&limit=1', '/admin/feature-requests?status=pending&page=1&limit=1', '/admin/audit?limit=1']) {
+    for (const path of [
+      '/admin/users?page=1&limit=1',
+      '/admin/feature-requests?status=pending&page=1&limit=1',
+      '/admin/audit?limit=1',
+    ]) {
+      const proxied = await page.request.get(`/api/admin-proxy${path}`);
+      expect(proxied.status(), `${path} through the web server`).toBe(401);
       const res = await page.request.get(`${origin}${path}`);
       expect(res.status(), `${path} must hide existence`).toBe(404);
       const body = (await res.json()) as { error?: { code?: string } };
@@ -111,8 +115,8 @@ test.describe('ADM auth', () => {
     const page = await context.newPage();
     try {
       await page.goto('/admin');
-      await expect(page).toHaveURL(/\/admin\/login$/, { timeout: 30_000 });
-      await expect(page.locator(ADMIN_LOGIN.root)).toBeVisible();
+      await expect(page.locator(ADMIN_LOGIN.root)).toBeVisible({ timeout: 30_000 });
+      expect(new URL(page.url()).pathname).toBe('/admin/login');
       // LoginForm always renders the error slot as an empty role=alert live region.
       await expect(page.locator(ADMIN_LOGIN.error)).toHaveText('');
     } finally {
@@ -120,20 +124,28 @@ test.describe('ADM auth', () => {
     }
   });
 
-  test('ADM-006 admin session refresh keeps admin pages working', async ({ browser }) => {
+  test('ADM-006 admin session does not open the user API and survives a reload', async ({
+    browser,
+  }) => {
     test.skip(isMobileProject(), 'desktop only');
     const admin = await newAdminActor(browser);
     try {
+      const { page } = admin;
+      const session = await page.request.get('/api/auth/session');
+      expect(session.status()).toBe(200);
+      const body = (await session.json()) as { roles: string[] };
+      expect(body.roles).toContain('admin');
       const origin = await admin.apiOrigin();
-      const res = await admin.page.request.post(`${origin}/auth/refresh`);
-      expect(res.status()).toBe(200);
-      const body = (await res.json()) as { data: { roles: string[] } };
-      expect(body.data.roles.some((r) => ['admin', 'operator', 'cpo'].includes(r))).toBe(true);
+      const me = await page.request.get(`${origin}/auth/me`);
+      expect(me.status(), 'admin session is not a user session').toBe(401);
 
-      await admin.page.goto('/admin/users');
-      await expect(admin.page).toHaveURL(/\/admin\/users$/);
-      await expect(admin.page.locator('[data-testid^="admin-users-row-"]').first()).toBeVisible({ timeout: 30_000 });
-      await shot(admin.page, 'ADM-006', 'after-refresh');
+      await page.goto('/admin/users');
+      await page.reload();
+      await expect(page).toHaveURL(/\/admin\/users$/);
+      await expect(page.locator('[data-testid^="admin-users-row-"]').first()).toBeVisible({
+        timeout: 30_000,
+      });
+      await shot(page, 'ADM-006', 'after-reload');
     } finally {
       await admin.context.close();
     }

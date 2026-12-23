@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
+import { adminPath } from './admin-session';
 
 const enabled = process.env.PINVI_M05_LIVE_E2E === '1';
 const adminEmail = process.env.PINVI_M05_LIVE_EMAIL;
@@ -88,15 +89,21 @@ test.describe('M05 isolated Feature reference reconciliation live e2e', () => {
     const apiOrigin = new URL(apiBaseUrl).origin;
     const detailPath = `/admin/feature-reference-reconciliations/${eventId}`;
     let observedApiRequests = 0;
+    const directApiRequests: string[] = [];
     const unexpectedApiMutations: string[] = [];
     let foreignDocumentOrigin: string | null = null;
     page.on('request', (request) => {
       const requestUrl = new URL(request.url());
-      if (requestUrl.origin !== apiOrigin) return;
-      observedApiRequests += 1;
       const method = request.method();
+      // 관리 화면은 같은 출처의 웹 서버만 부른다. API를 직접 부르면 실패다.
+      if (requestUrl.origin === apiOrigin) {
+        directApiRequests.push(`${method} ${requestUrl.pathname}`);
+        return;
+      }
+      if (requestUrl.origin !== webOrigin || !requestUrl.pathname.startsWith('/api/')) return;
+      if (adminPath(requestUrl)) observedApiRequests += 1;
       const isAuthenticationRequest =
-        requestUrl.pathname === '/auth/login' && (method === 'POST' || method === 'OPTIONS');
+        requestUrl.pathname === '/api/auth/login' && method === 'POST';
       const isReadOnlyRequest = method === 'GET' || method === 'HEAD' || method === 'OPTIONS';
       if (!isReadOnlyRequest && !isAuthenticationRequest) {
         unexpectedApiMutations.push(`${method} ${requestUrl.pathname}`);
@@ -119,13 +126,13 @@ test.describe('M05 isolated Feature reference reconciliation live e2e', () => {
       const responseUrl = new URL(response.url());
       return (
         response.request().method() === 'GET' &&
-        responseUrl.pathname === detailPath
+        responseUrl.origin === webOrigin &&
+        adminPath(responseUrl) === detailPath
       );
     });
     await page.getByTestId(`admin-frr-detail-${eventId}`).click();
     const detailResponse = await detailResponsePromise;
     expect(detailResponse.status()).toBe(200);
-    expect(new URL(detailResponse.url()).origin).toBe(apiOrigin);
     expect(detailResponse.request().redirectedFrom()).toBeNull();
     const detailResponseBody = (await detailResponse.json()) as { data?: unknown };
     if (
@@ -204,6 +211,7 @@ test.describe('M05 isolated Feature reference reconciliation live e2e', () => {
     expect(foreignDocumentOrigin).toBeNull();
     await expect(detail).not.toContainText('승인');
     await expect(detail).not.toContainText('거절');
+    expect(directApiRequests).toEqual([]);
     expect(unexpectedApiMutations).toEqual([]);
     await expect.poll(() => observedApiRequests).toBeGreaterThan(0);
 

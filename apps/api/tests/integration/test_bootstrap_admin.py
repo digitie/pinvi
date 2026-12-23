@@ -54,106 +54,42 @@ async def _current_head(session_factory) -> str:  # type: ignore[no-untyped-def]
 
 
 @pytest.mark.asyncio
-async def test_admin_bootstrap_creates_active_admin_after_head_check(
-    session_factory,
-    tmp_path: Path,
-) -> None:
+async def test_admin_bootstrap_does_not_create_admin(session_factory, tmp_path: Path) -> None:
     credential_file = _write_credential_file(tmp_path)
     expected_head = await _current_head(session_factory)
 
     result = await run_admin_bootstrap_transaction(
-        expected_head=expected_head,
-        credential_file=credential_file,
+        expected_head=expected_head, credential_file=credential_file
     )
 
-    assert result.action == "created"
+    assert result.action == "unchanged"
     assert result.pinvi_head == expected_head
     assert result.admin_email_sha256 == _email_sha256()
     async with session_factory() as db:
-        user = await db.scalar(select(User).where(User.email == _EMAIL))
-        assert user is not None
-        assert user.status == "active"
-        assert user.email_verified_at is not None
-        assert user.is_active is True
-        assert {"user", "admin"}.issubset(set(user.roles))
-        assert user.password_hash is not None
-        assert verify_password(_PASSWORD, user.password_hash)
+        assert await db.scalar(select(User).where(User.email == _EMAIL)) is None
 
 
 @pytest.mark.asyncio
-async def test_admin_bootstrap_is_idempotent(
-    session_factory,
-    tmp_path: Path,
+async def test_admin_bootstrap_leaves_existing_account_alone(
+    session_factory, tmp_path: Path
 ) -> None:
-    credential_file = _write_credential_file(tmp_path)
-    expected_head = await _current_head(session_factory)
-
-    first = await run_admin_bootstrap_transaction(
-        expected_head=expected_head,
-        credential_file=credential_file,
-    )
-    second = await run_admin_bootstrap_transaction(
-        expected_head=expected_head,
-        credential_file=credential_file,
-    )
-
-    assert first.action == "created"
-    assert second.action == "unchanged"
+    """권한을 뺀 계정에 배포가 권한을 다시 주지 않는다."""
+    old_hash = hash_password("old-password")
     async with session_factory() as db:
-        users = (await db.execute(select(User).where(User.email == _EMAIL))).scalars().all()
-        assert len(users) == 1
-
-
-@pytest.mark.asyncio
-async def test_admin_bootstrap_repairs_existing_admin_and_revokes_sessions(
-    session_factory,
-    tmp_path: Path,
-) -> None:
-    credential_file = _write_credential_file(tmp_path)
-    expected_head = await _current_head(session_factory)
-    async with session_factory() as db:
-        user = User(
-            email=_EMAIL,
-            password_hash=hash_password("old-password"),
-            nickname=None,
-            status="disabled",
-            roles=["user"],
-            email_verified_at=None,
-            is_active=False,
-            deleted_at=datetime.now(UTC),
-        )
-        db.add(user)
-        await db.flush()
-        db.add(
-            UserSession(
-                user_id=user.user_id,
-                session_token_hash="old-session",
-                expires_at=datetime.now(UTC) + timedelta(days=1),
-            )
-        )
+        db.add(User(email=_EMAIL, password_hash=old_hash, status="active", roles=["user"]))
         await db.commit()
 
     result = await run_admin_bootstrap_transaction(
-        expected_head=expected_head,
-        credential_file=credential_file,
+        expected_head=await _current_head(session_factory),
+        credential_file=_write_credential_file(tmp_path),
     )
 
-    assert result.action == "updated"
+    assert result.action == "unchanged"
     async with session_factory() as db:
         user = await db.scalar(select(User).where(User.email == _EMAIL))
         assert user is not None
-        assert user.status == "active"
-        assert user.email_verified_at is not None
-        assert user.is_active is True
-        assert user.deleted_at is None
-        assert {"user", "admin"}.issubset(set(user.roles))
-        assert user.password_hash is not None
-        assert verify_password(_PASSWORD, user.password_hash)
-        session = await db.scalar(
-            select(UserSession).where(UserSession.session_token_hash == "old-session")
-        )
-        assert session is not None
-        assert session.revoked_at is not None
+        assert user.roles == ["user"]
+        assert user.password_hash == old_hash
 
 
 @pytest.mark.asyncio
@@ -313,70 +249,30 @@ async def _bootstrap_with_fixed(  # type: ignore[no-untyped-def]
 
 
 @pytest.mark.asyncio
-async def test_fixed_accounts_are_created_and_can_log_in(
-    client,
-    session_factory,
-    tmp_path: Path,
+async def test_fixed_test_user_is_created_and_can_log_in(
+    client, session_factory, tmp_path: Path
 ) -> None:
     result = await _bootstrap_with_fixed(session_factory, tmp_path)
 
-    assert (result.fixed_admin_action, result.fixed_test_user_action) == ("created", "created")
+    assert (result.fixed_admin_action, result.fixed_test_user_action) == ("unchanged", "created")
     async with session_factory() as db:
-        admin = await db.scalar(select(User).where(User.email == _FIXED_LOGIN))
-        tester = await db.scalar(select(User).where(User.email == _FIXED_TEST_EMAIL))
-        assert admin is not None and tester is not None
-        assert {"user", "admin"}.issubset(set(admin.roles))
-        assert tester.roles == ["user"]
-        for user in (admin, tester):
-            assert user.status == "active"
-            assert user.email_verified_at is not None
-            assert user.is_active is True
-
-    admin_login = await client.post(
-        "/auth/login", json={"email": _FIXED_LOGIN, "password": _FIXED_ADMIN_PASSWORD}
-    )
-    assert admin_login.status_code == 200, admin_login.text
-    assert "admin" in admin_login.json()["data"]["roles"]
-    client.cookies.clear()
-    test_login = await client.post(
+        assert await db.scalar(select(User).where(User.email == _FIXED_LOGIN)) is None
+    login = await client.post(
         "/auth/login", json={"email": _FIXED_TEST_EMAIL, "password": _FIXED_TEST_PASSWORD}
     )
-    assert test_login.status_code == 200, test_login.text
-    assert test_login.json()["data"]["roles"] == ["user"]
+    assert login.status_code == 200, login.text
+    assert login.json()["data"]["roles"] == ["user"]
+
+    again = await _bootstrap_with_fixed(session_factory, tmp_path)
+    assert (again.fixed_admin_action, again.fixed_test_user_action) == ("unchanged", "unchanged")
 
 
 @pytest.mark.asyncio
-async def test_fixed_accounts_rerun_is_unchanged(session_factory, tmp_path: Path) -> None:
-    await _bootstrap_with_fixed(session_factory, tmp_path)
-    second = await _bootstrap_with_fixed(session_factory, tmp_path)
-
-    assert second.action == "unchanged"
-    assert (second.fixed_admin_action, second.fixed_test_user_action) == (
-        "unchanged",
-        "unchanged",
-    )
-    async with session_factory() as db:
-        rows = (
-            (
-                await db.execute(
-                    select(User).where(User.email.in_([_FIXED_LOGIN, _FIXED_TEST_EMAIL]))
-                )
-            )
-            .scalars()
-            .all()
-        )
-        assert len(rows) == 2
-
-
-@pytest.mark.asyncio
-async def test_fixed_accounts_are_reasserted_after_drift(session_factory, tmp_path: Path) -> None:
+async def test_fixed_test_user_is_reasserted_after_drift(session_factory, tmp_path: Path) -> None:
     await _bootstrap_with_fixed(session_factory, tmp_path)
     async with session_factory() as db:
-        admin = await db.scalar(select(User).where(User.email == _FIXED_LOGIN))
         tester = await db.scalar(select(User).where(User.email == _FIXED_TEST_EMAIL))
-        assert admin is not None and tester is not None
-        admin.password_hash = hash_password("changed-in-console")
-        admin.status = "disabled"
+        assert tester is not None
         tester.password_hash = hash_password("changed-by-user")
         tester.roles = ["user", "admin"]
         tester.deleted_at = datetime.now(UTC)
@@ -392,14 +288,10 @@ async def test_fixed_accounts_are_reasserted_after_drift(session_factory, tmp_pa
 
     result = await _bootstrap_with_fixed(session_factory, tmp_path)
 
-    assert (result.fixed_admin_action, result.fixed_test_user_action) == ("updated", "updated")
+    assert result.fixed_test_user_action == "updated"
     async with session_factory() as db:
-        admin = await db.scalar(select(User).where(User.email == _FIXED_LOGIN))
         tester = await db.scalar(select(User).where(User.email == _FIXED_TEST_EMAIL))
-        assert admin is not None and tester is not None
-        assert admin.status == "active"
-        assert admin.password_hash is not None
-        assert verify_password(_FIXED_ADMIN_PASSWORD, admin.password_hash)
+        assert tester is not None
         assert tester.roles == ["user"]
         assert tester.deleted_at is None
         assert tester.email_verified_at is not None

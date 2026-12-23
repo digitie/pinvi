@@ -16,6 +16,7 @@ from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError, IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.clients.kor_travel_forest import KorTravelForestUnavailable
 from app.clients.kor_travel_map_curation import (
     CurationCutoverMappingContractError,
     CurationCutoverMappingServiceClientDep,
@@ -29,9 +30,8 @@ from app.clients.kor_travel_map_curation import (
     CurationSnapshotUnavailable,
 )
 from app.core.deps import DbSession
-from app.core.rbac import require_role
+from app.core.rbac import AdminActor, require_role
 from app.core.request_ids import audit_request_id
-from app.models.user import User
 from app.schemas.envelope import Envelope
 from app.schemas.notice import (
     KorTravelMapCurationCollectionImportRequest,
@@ -83,6 +83,7 @@ from app.services.curation_cutover_mapping_receipt import (
     CurationCutoverMappingReceiptResult,
     seal_curation_cutover_mapping_receipt,
 )
+from app.services.curation_forest_items import OptionalForestClientDep, read_forest_items
 from app.services.notice_plan import (
     NoticePlanConflictError,
     NoticePlanNotFoundError,
@@ -103,9 +104,9 @@ from app.services.notice_plan import (
 
 router = APIRouter(prefix="/admin/notice-plans", tags=["admin"])
 
-AdminDep = Annotated[User, Depends(require_role("admin"))]
+AdminDep = Annotated[AdminActor, Depends(require_role("admin"))]
 # 읽기(GET list/detail/attachments)는 operator도 허용 — 쓰기는 admin 전용 유지(#334).
-AdminReadDep = Annotated[User, Depends(require_role("admin", "operator"))]
+AdminReadDep = Annotated[AdminActor, Depends(require_role("admin", "operator"))]
 
 
 def _to_response(attachment) -> AttachmentResponse:  # type: ignore[no-untyped-def]
@@ -317,7 +318,7 @@ def _raise_storage_ref(exc: CuratedAttachmentStorageRefError) -> NoReturn:
 
 async def _audit(
     db: AsyncSession,
-    admin: User,
+    admin: AdminActor,
     request: Request,
     x_request_id: str | None,
     *,
@@ -329,7 +330,7 @@ async def _audit(
 ) -> None:
     await append_admin_audit(
         db,
-        actor_user_id=admin.user_id,
+        actor_user_id=admin.admin_id,
         action=action,
         resource_type=resource_type,
         resource_id=resource_id,
@@ -378,7 +379,7 @@ async def capture_kor_travel_map_curation_cutover_mapping_receipt_route(
 ) -> Envelope[KorTravelMapCurationCutoverMappingReceiptResponse]:
     """Map mapping root를 local immutable receipt로 봉인하는 maintenance-only admin command."""
 
-    actor_admin_id = admin.user_id
+    actor_admin_id = admin.admin_id
     try:
         mapping_set = await kor_travel_map_mapping_client.get_identity_mappings()
     except (CurationCutoverMappingUnavailable, CurationCutoverMappingServiceProblem) as exc:
@@ -492,7 +493,7 @@ async def backfill_kor_travel_map_curation_cutover_plan_route(
 ) -> Envelope[KorTravelMapCurationCutoverBackfillResponse]:
     """sealed Map mapping이 가리키는 legacy plan 하나를 canonical collection으로 전환한다."""
 
-    actor_admin_id = admin.user_id
+    actor_admin_id = admin.admin_id
     request_id = _parse_request_id(x_request_id)
     ip_hash_input = request.client.host if request.client else ""
     user_agent = request.headers.get("user-agent")
@@ -630,7 +631,7 @@ async def backfill_kor_travel_map_curation_cutover_plan_route(
         409: {"description": "idempotency/source/local state conflict"},
         413: {"description": "collection item 상한 초과"},
         502: {"description": "Map snapshot service contract violation"},
-        503: {"description": "Map snapshot service unavailable"},
+        503: {"description": "Map snapshot service 또는 forest 추천 명단 unavailable"},
     },
 )
 async def import_kor_travel_map_curation_collection_route(
@@ -638,18 +639,19 @@ async def import_kor_travel_map_curation_collection_route(
     admin: AdminDep,
     db: DbSession,
     kor_travel_map_client: CurationSnapshotServiceClientDep,
+    forest_client: OptionalForestClientDep,
     request: Request,
     response: Response,
     idempotency_key: Annotated[uuid.UUID, Header(alias="Idempotency-Key")],
     x_request_id: Annotated[str | None, Header(alias="X-Request-Id")] = None,
 ) -> Envelope[KorTravelMapCurationCollectionImportResponse]:
-    actor_admin_id = admin.user_id
+    actor_admin_id = admin.admin_id
     request_id = _parse_request_id(x_request_id)
     ip_hash_input = request.client.host if request.client else ""
     user_agent = request.headers.get("user-agent")
 
     try:
-        replay, conditional_etag = await inspect_curation_collection_import(
+        inspection = await inspect_curation_collection_import(
             db,
             actor_admin_id=actor_admin_id,
             idempotency_key=idempotency_key,
@@ -670,14 +672,32 @@ async def import_kor_travel_map_curation_collection_route(
             detail={"code": exc.code, "message": str(exc)},
         ) from exc
     await db.rollback()
-    if replay is not None:
+    if (replay := inspection.replay) is not None:
         response.status_code = replay.status_code
         return Envelope.of(replay.response)
+
+    # forest를 먼저 읽는다. 명단이 바뀌었으면 Map에 조건부로 묻지 않아야 한다.
+    try:
+        forest = await read_forest_items(forest_client, body.collection_id)
+        # 전에 읽은 명단이 사라졌다. 그대로 고치면 저장된 숲·산 장소가 지워진다.
+        if forest.items_hash is None and inspection.forest_items_hash is not None:
+            raise KorTravelForestUnavailable(
+                "전에 읽은 forest 명단이 없음",
+                code="NOT_CONFIGURED" if forest_client is None else "PLACE_LIST_NOT_FOUND",
+            )
+    except KorTravelForestUnavailable as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail={
+                "code": "CURATION_FOREST_LIST_UNAVAILABLE",
+                "message": f"숲·산 추천 명단을 읽지 못해 가져오지 않았습니다({exc.code}).",
+            },
+        ) from exc
 
     try:
         fetched = await kor_travel_map_client.get_collection_snapshot(
             body.collection_id,
-            if_none_match=conditional_etag,
+            if_none_match=inspection.etag_for(forest),
         )
     except CurationSnapshotNotFound as exc:
         raise HTTPException(
@@ -713,6 +733,7 @@ async def import_kor_travel_map_curation_collection_route(
                 mode=body.mode,
                 is_published=body.is_published,
                 fetched=fetched,
+                forest=forest,
             )
             if result.mutated:
                 await append_admin_audit(
@@ -801,7 +822,7 @@ async def create_notice_plan(
     try:
         plan = await create_admin_plan(
             db,
-            admin_id=admin.user_id,
+            admin_id=admin.admin_id,
             values=body.model_dump(exclude_unset=True),
         )
     except NoticePlanPolicyError as exc:
@@ -851,7 +872,7 @@ async def update_notice_plan(
         plan = await update_admin_plan(
             db,
             plan=plan,
-            admin_id=admin.user_id,
+            admin_id=admin.admin_id,
             values=body.model_dump(exclude_unset=True),
             expected_version=_parse_if_match(if_match),
         )
@@ -894,7 +915,7 @@ async def delete_notice_plan(
         await soft_delete_admin_plan(
             db,
             plan=plan,
-            admin_id=admin.user_id,
+            admin_id=admin.admin_id,
             expected_version=_parse_if_match(if_match),
         )
     except NoticePlanNotFoundError as exc:
@@ -935,7 +956,7 @@ async def create_notice_poi(
         poi = await create_admin_poi(
             db,
             plan=plan,
-            admin_id=admin.user_id,
+            admin_id=admin.admin_id,
             values=body.model_dump(exclude_unset=True),
         )
     except NoticePlanNotFoundError as exc:
@@ -972,7 +993,7 @@ async def reorder_notice_pois(
         rows = await reorder_admin_pois(
             db,
             plan=plan,
-            admin_id=admin.user_id,
+            admin_id=admin.admin_id,
             items=[item.model_dump() for item in body.items],
         )
     except NoticePlanNotFoundError as exc:
@@ -1015,7 +1036,7 @@ async def update_notice_poi(
             db,
             plan=plan,
             poi=poi,
-            admin_id=admin.user_id,
+            admin_id=admin.admin_id,
             values=body.model_dump(exclude_unset=True),
             expected_version=_parse_if_match(if_match),
         )
@@ -1060,7 +1081,7 @@ async def delete_notice_poi(
             db,
             plan=plan,
             poi=poi,
-            admin_id=admin.user_id,
+            admin_id=admin.admin_id,
             expected_version=_parse_if_match(if_match),
         )
     except NoticePlanNotFoundError as exc:
@@ -1115,7 +1136,7 @@ async def create_plan_attachment(
         await ensure_plan(db, curated_plan_id=plan_id)
         attachment = await create_curated_attachment(
             db,
-            uploaded_by_user_id=admin.user_id,
+            admin_id=admin.admin_id,
             curated_plan_id=plan_id,
             payload=body.model_dump(),
         )
@@ -1203,7 +1224,7 @@ async def create_poi_attachment(
         await ensure_poi(db, curated_plan_id=plan_id, curated_poi_id=poi_id)
         attachment = await create_curated_attachment(
             db,
-            uploaded_by_user_id=admin.user_id,
+            admin_id=admin.admin_id,
             curated_poi_id=poi_id,
             payload=body.model_dump(),
         )

@@ -17,7 +17,7 @@ from app.api.v1.admin import ops
 def _app() -> FastAPI:
     app = FastAPI()
     app.include_router(ops.router)
-    user = SimpleNamespace(user_id="opaque", roles=["operator"])
+    user = SimpleNamespace(admin_id="opaque", roles=frozenset({"operator"}))
     app.dependency_overrides[ops.ops_user] = lambda: user
     return app
 

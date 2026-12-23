@@ -1,4 +1,6 @@
 import {
+  AdminAuthEventSchema,
+  AdminUploadUrlRequestSchema,
   AdminActionRequestSchema,
   AdminAvatarApplyRequestSchema,
   AdminAvatarDeleteRequestSchema,
@@ -28,7 +30,6 @@ import {
   AdminUserFileQuotaUpdateRequestSchema,
   AdminUserLifecycleConfirmRequestSchema,
   AdminUserLifecycleRequestSchema,
-  AdminUserRoleMutationRequestSchema,
   AdminUserSessionsResponseSchema,
   AdminFeatureSortOrderSchema,
   AdminFeatureLifecycleStateSchema,
@@ -1206,20 +1207,6 @@ export const adminApi = (client: ApiClient) => ({
       // 새로고침 말고는 화면을 풀 수 없다(T-316 리뷰 P2). 서버는 요청 스코프 안에서 끝낸다.
     }),
 
-  grantUserRole: (userId: string, body: z.infer<typeof AdminUserRoleMutationRequestSchema>) =>
-    client.request(`/admin/users/${userId}/roles/grant`, {
-      method: 'POST',
-      body: JSON.stringify(AdminUserRoleMutationRequestSchema.parse(body)),
-      schema: AdminUserDetailSchema,
-    }),
-
-  revokeUserRole: (userId: string, body: z.infer<typeof AdminUserRoleMutationRequestSchema>) =>
-    client.request(`/admin/users/${userId}/roles/revoke`, {
-      method: 'POST',
-      body: JSON.stringify(AdminUserRoleMutationRequestSchema.parse(body)),
-      schema: AdminUserDetailSchema,
-    }),
-
   createUserAvatarUploadUrl: (userId: string, body: z.infer<typeof AvatarUploadUrlRequestSchema>) =>
     client.request(`/admin/users/${userId}/avatar/upload-url`, {
       method: 'POST',
@@ -1436,6 +1423,19 @@ export const adminApi = (client: ApiClient) => ({
       method: 'DELETE',
       body: JSON.stringify(AdminPoiDeleteRequestSchema.parse(body)),
       schema: AdminOperationResultSchema,
+    }),
+
+  listAuthEvents: (limit = 50) =>
+    client.request(`/admin/auth-events?limit=${limit}`, {
+      method: 'GET',
+      schema: z.array(AdminAuthEventSchema),
+    }),
+
+  createUploadUrl: (body: z.infer<typeof AdminUploadUrlRequestSchema>) =>
+    client.request('/admin/storage/upload-urls', {
+      method: 'POST',
+      body: JSON.stringify(AdminUploadUrlRequestSchema.parse(body)),
+      schema: UploadUrlResponseSchema,
     }),
 
   listAudit: (limit = 50) =>

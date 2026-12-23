@@ -3,7 +3,7 @@ export function inputClassName({ error, className }: { error?: boolean; classNam
     'focus-ring w-full min-h-11 rounded-sm border bg-canvas px-3 py-2 text-base text-ink placeholder:text-muted',
     'transition-colors duration-normal ease-pinvi',
     'hover:border-border-strong disabled:cursor-not-allowed disabled:bg-surface-soft disabled:text-muted',
-    error ? 'border-error-text' : 'border-hairline',
+    error ? 'border-error-text' : 'border-(--input-border,var(--color-hairline))',
     className ?? '',
   ]
     .filter(Boolean)

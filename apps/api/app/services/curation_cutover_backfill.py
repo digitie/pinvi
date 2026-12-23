@@ -410,6 +410,7 @@ async def apply_curation_cutover_backfill(
         receipt=import_receipt,
         plan=plan,
         snapshot=snapshot,
+        forest_items=(),
         created_plan=False,
         # legacy plan의 publish state는 backfill command input이 아니다.
         is_published=None,

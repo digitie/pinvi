@@ -35,6 +35,13 @@ from sqlalchemy.schema import conv
 from app.db.base import Base
 from app.models.mixins import TimestampMixin
 
+#: migration `0119`의 CHECK와 같다.
+FOREST_ITEMS_CHECK = (
+    "source_forest_item_count BETWEEN 0 AND 2000 AND "
+    "(source_forest_items_hash IS NULL OR source_forest_items_hash ~ '^[0-9a-f]{64}$') AND "
+    "(source_forest_item_count = 0 OR source_forest_items_hash IS NOT NULL)"
+)
+
 
 class CuratedTripPlan(Base, TimestampMixin):
     __tablename__ = "curated_trip_plans"
@@ -55,6 +62,10 @@ class CuratedTripPlan(Base, TimestampMixin):
             "source_curation_item_set_hash ~ '^[0-9a-f]{64}$' AND "
             "source_curation_item_count BETWEEN 0 AND 2000)",
             name=conv("ck_curated_trip_plans_curation_source"),
+        ),
+        CheckConstraint(
+            FOREST_ITEMS_CHECK,
+            name=conv("ck_curated_trip_plans_forest_items"),
         ),
         Index(
             "uq_curated_trip_plans_curation_collection_active",
@@ -96,18 +107,23 @@ class CuratedTripPlan(Base, TimestampMixin):
     source_curation_item_set_hash_version: Mapped[str | None] = mapped_column(String(64))
     source_curation_item_set_hash: Mapped[str | None] = mapped_column(String(64))
     source_curation_item_count: Mapped[int | None] = mapped_column(BigInteger)
+    #: 가져올 때 읽은 forest 명단의 해시와, 그 가운데 Map에 없어 더한 항목 수. Map이 준 위 값은 그대로 둔다.
+    source_forest_items_hash: Mapped[str | None] = mapped_column(String(64))
+    source_forest_item_count: Mapped[int] = mapped_column(
+        BigInteger, nullable=False, server_default="0"
+    )
     source_imported_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     is_published: Mapped[bool] = mapped_column(
         Boolean, nullable=False, server_default=text("false")
     )
     created_by_admin_id: Mapped[uuid.UUID] = mapped_column(
         PgUUID(as_uuid=True),
-        ForeignKey("app.users.user_id", ondelete="RESTRICT"),
+        ForeignKey("app.admin_accounts.admin_id", ondelete="RESTRICT"),
         nullable=False,
     )
     updated_by_admin_id: Mapped[uuid.UUID] = mapped_column(
         PgUUID(as_uuid=True),
-        ForeignKey("app.users.user_id", ondelete="RESTRICT"),
+        ForeignKey("app.admin_accounts.admin_id", ondelete="RESTRICT"),
         nullable=False,
     )
     version: Mapped[int] = mapped_column(Integer, nullable=False, server_default="1")
@@ -275,6 +291,10 @@ class KtmCurationImportReceipt(Base, TimestampMixin):
             name=conv("ck_ktm_curation_import_receipts_source"),
         ),
         CheckConstraint(
+            FOREST_ITEMS_CHECK,
+            name=conv("ck_ktm_curation_import_receipts_forest_items"),
+        ),
+        CheckConstraint(
             "(status = 'pending' AND result_plan_id IS NULL AND response_status IS NULL "
             "AND response_body IS NULL AND completed_at IS NULL) OR "
             "(status = 'completed' AND result_plan_id IS NOT NULL "
@@ -300,7 +320,7 @@ class KtmCurationImportReceipt(Base, TimestampMixin):
     actor_admin_id: Mapped[uuid.UUID] = mapped_column(
         PgUUID(as_uuid=True),
         ForeignKey(
-            "app.users.user_id",
+            "app.admin_accounts.admin_id",
             name="fk_ktm_curation_import_receipts_actor",
             ondelete="RESTRICT",
         ),
@@ -319,6 +339,11 @@ class KtmCurationImportReceipt(Base, TimestampMixin):
     source_curation_item_set_hash_version: Mapped[str] = mapped_column(String(64), nullable=False)
     source_curation_item_set_hash: Mapped[str] = mapped_column(String(64), nullable=False)
     source_curation_item_count: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    #: 가져올 때 읽은 forest 명단의 해시와, 그 가운데 Map에 없어 더한 항목 수. Map이 준 위 값은 그대로 둔다.
+    source_forest_items_hash: Mapped[str | None] = mapped_column(String(64))
+    source_forest_item_count: Mapped[int] = mapped_column(
+        BigInteger, nullable=False, server_default="0"
+    )
     mode: Mapped[str] = mapped_column(String(16), nullable=False)
     requested_is_published: Mapped[bool | None] = mapped_column(Boolean)
     status: Mapped[str] = mapped_column(String(16), nullable=False, server_default="pending")
@@ -420,7 +445,7 @@ class KtmCurationCutoverMappingReceipt(Base, TimestampMixin):
     actor_admin_id: Mapped[uuid.UUID] = mapped_column(
         PgUUID(as_uuid=True),
         ForeignKey(
-            "app.users.user_id",
+            "app.admin_accounts.admin_id",
             name="fk_ktm_curation_cutover_mapping_receipts_actor",
             ondelete="RESTRICT",
         ),
@@ -492,7 +517,7 @@ class KtmCurationCutoverBackfillReceipt(Base, TimestampMixin):
         ),
         ForeignKeyConstraint(
             ["actor_admin_id"],
-            ["app.users.user_id"],
+            ["app.admin_accounts.admin_id"],
             name="fk_ktm_curation_cutover_backfill_receipts_actor",
             ondelete="RESTRICT",
         ),

@@ -29,22 +29,10 @@ export interface WeatherBadgeProps {
   className?: string;
 }
 
-function badgeLabel(
-  current: NonNullable<ReturnType<typeof currentWeather>>,
-  range: ReturnType<typeof todayRange>,
-  alertCount: number,
-): string {
-  return [
-    `현재 ${conditionLabel(current.condition)}`,
-    current.temp != null ? `${Math.round(current.temp)}도` : null,
-    range ? `최고 ${Math.round(range.max)}도 최저 ${Math.round(range.min)}도` : null,
-    alertCount > 0 ? `기상 특보 ${alertCount}건` : null,
-  ]
-    .filter(Boolean)
-    .join(', ');
-}
-
-/** 아이콘 + 현재 기온 + 오늘 최고/최저. 보일 값이 없으면 아무것도 그리지 않는다(조용한 실패). */
+/**
+ * 아이콘 + 현재 기온 + 오늘 최고/최저. 보일 값이 없으면 아무것도 그리지 않는다(조용한 실패).
+ * 읽는 이름은 보이는 글자에 `sr-only` 설명을 끼워 만든다. 음성으로 보이는 글자를 불러도 눌린다.
+ */
 export function WeatherBadge({
   card,
   loading = false,
@@ -71,7 +59,6 @@ export function WeatherBadge({
       />
     );
   }
-  const label = badgeLabel(current, range, alertCount);
   const body = (
     <>
       <WeatherIcon
@@ -79,28 +66,41 @@ export function WeatherBadge({
         night={current.night}
         className={pill ? 'size-5' : 'size-4'}
       />
+      <span className="sr-only">{`현재 ${conditionLabel(current.condition)}`}</span>
       <span className="font-semibold text-ink" data-testid="weather-badge-temp">
         {formatTemp(current.temp)}
       </span>
-      {range && !pill && (
-        <span className="text-muted" data-testid="weather-badge-range">
-          {formatTemp(range.max)}/{formatTemp(range.min)}
-        </span>
+      {range && (
+        <>
+          <span className="sr-only">
+            {pill
+              ? `최고 ${formatTemp(range.max)} 최저 ${formatTemp(range.min)}`
+              : '최고/최저'}
+          </span>
+          {!pill && (
+            <span className="text-muted" data-testid="weather-badge-range">
+              {formatTemp(range.max)}/{formatTemp(range.min)}
+            </span>
+          )}
+        </>
       )}
       {alertCount > 0 && (
-        <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-error-text" aria-hidden="true" />
+        <>
+          <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-error-text" aria-hidden="true" />
+          <span className="sr-only">{`기상 특보 ${alertCount}건`}</span>
+        </>
       )}
       {pill && <ChevronRight className="size-4 shrink-0 text-muted" aria-hidden="true" />}
     </>
   );
-  const base = `inline-flex shrink-0 items-center tabular-nums ${
+  const base = `relative inline-flex shrink-0 items-center tabular-nums ${
     pill
       ? 'min-h-11 gap-1.5 rounded-full border border-border-strong bg-canvas px-3 text-sm'
       : 'gap-1 rounded-sm px-1 py-0.5 text-xs'
   } ${className}`;
   if (!onOpen) {
     return (
-      <span className={base} aria-label={label} role="img" data-testid="weather-badge">
+      <span className={base} data-testid="weather-badge">
         {body}
       </span>
     );
@@ -114,11 +114,11 @@ export function WeatherBadge({
         onOpen();
       }}
       className={`${base} focus-ring hover:bg-surface-soft`}
-      aria-label={`${label} — 날씨 예보 ${pill ? '보기' : '열기'}`}
       aria-haspopup={pill ? undefined : 'dialog'}
       data-testid="weather-badge"
     >
       {body}
+      <span className="sr-only">{`— 날씨 예보 ${pill ? '보기' : '열기'}`}</span>
     </button>
   );
 }

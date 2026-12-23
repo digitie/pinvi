@@ -304,6 +304,13 @@ async def purge_once(
             more = more or int(deleted) >= batch
         if not more:
             break
+    while loop.time() < deadline:
+        async with engine.begin() as conn:
+            load_sql = text(f"SELECT {SCHEMA}.purge_collection_loads(:b)")
+            deleted = int((await conn.execute(load_sql, {"b": batch})).scalar_one())
+        totals["collection_run_load"] = totals.get("collection_run_load", 0) + deleted
+        if deleted < batch:
+            break
     async with engine.begin() as conn:
         await conn.execute(text(f"SELECT {SCHEMA}.advance_ledger_watermark()"))
     while loop.time() < deadline:

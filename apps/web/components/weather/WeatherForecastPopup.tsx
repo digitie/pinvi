@@ -132,8 +132,14 @@ function AlertsSection({ alerts }: { alerts: WeatherAlert[] }) {
 
 function HourlySection({ hours, now }: { hours: HourlyWeather[]; now: number }) {
   return (
-    <section aria-label="시간별 예보" data-testid="weather-hourly">
-      <ol className="flex gap-1 overflow-x-auto pb-1">
+    // 옆으로 넘치는 줄이라 키보드 초점을 받아 화살표로 넘긴다.
+    <section
+      aria-label="시간별 예보"
+      tabIndex={0}
+      className="focus-ring overflow-x-auto rounded-sm pb-1"
+      data-testid="weather-hourly"
+    >
+      <ol className="flex gap-1">
         {hours.map((hour, index) => (
           <li
             key={hour.at}

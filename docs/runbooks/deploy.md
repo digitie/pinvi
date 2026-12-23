@@ -25,6 +25,16 @@ ADR-067 기준 운영 배포 절차다. N150 16GB/NVMe 1TB가 유일한 실행·
 > **실제 도메인은 공개 repo에 커밋하지 않는다(ADR-047).** 운영 도메인/시크릿은 gitignore된
 > `~/kor-travel-docker-manager/.env`에 둔다.
 
+재구축하기 전에 확인한다.
+
+- **DB 백업과 겹치지 않게 한다.** PinVi DB 백업이 돌고 있으면 끝날 때까지 기다리고, 재구축이 끝나기 전에 다음 백업이 시작하지 않는 때를 고른다.
+- **알림 계획 키의 길이.** `PINVI_TELEGRAM_PLANNER_KEY`를 쓰면 32자 이상이어야 한다. 값과 길이를 출력하지 않고 충분한지만 본다. 부족하면 배포하기 전에
+  새 키로 바꾼다([telegram.md](../integrations/telegram.md) §3).
+
+  ```bash
+  sudo -n awk -F= '$1 == "PINVI_TELEGRAM_PLANNER_KEY" { v = substr($0, index($0, "=") + 1); gsub(/^["\047]|["\047]$/, "", v); r = v == "" ? "비어 있음" : length(v) >= 32 ? "충분" : "부족" } END { print r == "" ? "없음" : r }' ~/kor-travel-docker-manager/.env
+  ```
+
 ```bash
 ssh <user>@<n150>            # n150 LAN 호스트 — 실제 사용자/IP는 docs/deploy-runbook.local.md(gitignore)
 # 1) 빌드 소스를 배포 대상 커밋으로 동기
@@ -125,18 +135,40 @@ RustFS API(`s3-api`) `:12101`, RustFS 콘솔(`s3`) `:12105`.
 
 ## 3. Rollback
 
-이미지는 로컬 빌드이므로 이전 커밋으로 되돌려 재빌드한다.
+바로 앞 배포의 이미지로만 되돌린다. API, 웹, ETL을 함께 바꾼다. 하나만 되돌리면 화면과 API가 어긋난다.
 
 ```bash
-cd ~/pinvi && git checkout <이전-commit-또는-tag>
-cd ~/kor-travel-docker-manager && sudo -n backend/.venv/bin/ktdctl pinvi-pair rebuild-pinned --confirm
+cd ~/kor-travel-docker-manager
+sudo -n backend/.venv/bin/ktdctl pinvi-pair rollback-pinvi --confirm
 ```
 
-직전 빌드 이미지를 보존해 두면(`docker tag pinvi-api:latest-main pinvi-api:rollback-<sha>`)
-재빌드 없이 `.env`의 `PINVI_API_IMAGE`를 그 rollback 태그로 바꿔 `ktdctl pinvi`로 즉시 되돌릴 수 있다.
+- **DB는 그대로 둔다.** migration을 되돌리지도 돌리지도 않는다. 이전 이미지에는 새 revision 파일이 없어 `alembic upgrade head`가 실패한다.
+- 되돌릴 수 있는 릴리스인지는 새 API 이미지의 라벨 `io.kor-travel-pinvi.rollback-revision`이 정한다. 값은 새 migration을 모두 적용한 DB에서
+  API와 ETL이 그대로 도는 것을 시험한 이전 커밋이다. Manager는 배포할 때 돌던 세 이미지가 그 커밋이면 이미지를 기록해 두고, 기록한
+  이미지로만 되돌린다. 라벨이 없거나 커밋이 다르면 배포는 되지만 되돌리지 못한다.
+- 되돌린 동안 forest 명단까지 읽어 만든 추천 여행의 새로고침은 409로 거절된다. 저장된 내용은 바뀌지 않고, 새 이미지로 돌아오면 다시 된다.
+- 되돌린 동안 "전남광주"로 저장된 지역은 이전 이미지의 "다녀온 지역"에서 빠진다. 저장된 값은 그대로이고, 새 이미지로 돌아오면 다시 보인다.
+- 되돌린 동안 이전 커밋의 `scripts/deploy-node.sh`와 cache-target 마감 명령을 쓰지 않는다. 모르는 DB revision이면 거절한다. 이전 이미지의
+  hot-swap 복원도 새 외래 키를 몰라 거절한다. 복원은 새 이미지로 한다.
+- 되돌리지 못하면 고친 커밋을 새로 배포한다. 데이터를 되돌려야 하면 [backup-restore.md](backup-restore.md)를 따른다.
 
-DB migration rollback은 자동으로 하지 않는다. schema 변경이 포함된 release는
-`docs/runbooks/backup-restore.md`의 snapshot/restore 절차를 우선한다.
+### 3.1 DB를 바꾸는 PR이 지킬 것
+
+운영에 나간 커밋이 새 구조에서 그대로 돌아야 한다. 표와 열은 더하기만 하고, 이전 코드가 쓰는 열과 값은 지우거나 좁히지 않는다. 지우는 일은 되돌릴
+일이 없어진 다음 릴리스에서 한다.
+
+1. `apps/api/Dockerfile`의 라벨을 지금 운영 중인 커밋의 40자로 적는다. 빌드 인자를 쓰지 않는다.
+2. 새 코드가 만들 줄을 `apps/api/tests/previous_image/scenarios.py`에 더하고, 이전 코드가 그 줄을 읽는 화면을 부른다.
+3. Docker와 uv가 있는 Linux에서 돌린다. 이전 커밋의 코드가 지금 migration 위에서 돈다.
+
+   ```bash
+   scripts/check-previous-image-schema.sh          # 되돌린 상황과 ETL의 SQL
+   scripts/check-previous-image-schema.sh --all    # 이전 커밋의 통합 시험 전체
+   ```
+
+   구조가 달라져서 실패하는 것이 맞는 시험만 스크립트의 목록에 이유와 함께 더한다. 이전 코드가 실행 중에 부르는 일이면 더하지 않고 migration을 고친다.
+
+4. 통과하지 못하면 migration을 고친다. 되돌릴 수 없는 릴리스로 내보내려면 라벨을 빼고 배포를 총괄하는 사람에게 먼저 알린다.
 
 ## 4. 운영 체크
 
@@ -146,6 +178,16 @@ DB migration rollback은 자동으로 하지 않는다. schema 변경이 포함�
   `org.opencontainers.image.revision` label까지 exact `HEAD`와 대조한다.
 - Cloudflare/reverse proxy가 origin 직접 접근을 막을 때만
   `PINVI_RATE_LIMIT_CLIENT_IP_HEADER=CF-Connecting-IP` 사용.
+
+### 4.1 배포 뒤 한 번만 할 일
+
+**방문 지역 다시 찾기(2026-12, #968).** 전남광주통합특별시의 새 시도 코드(12)를 몰라 지역을 "찾지 못함"으로 저장한 장소가 있다. 다시 묻지 않으므로 배포만으로는
+홈의 "다녀온 지역"에 돌아오지 않는다. API 컨테이너에서 실행한다.
+
+1. `python -m app.commands.poi_region_backfill --retry-not-found --dry-run`을 실행하고 `candidates` 수를 배포를 총괄하는 사람에게 알린다. geo를 부르지 않고 아무것도 쓰지 않는다.
+2. **그 사람이 결과를 확인한 뒤에만** `--dry-run`을 빼고 한 번 실행한다. geo를 초당 5번까지 부르고, 찾은 지역을 여행 장소에 적는다.
+
+바다처럼 행정구역이 없는 곳은 다시 물어도 그대로 남는다. 실행한 뒤 이 항목을 지운다.
 
 ## 5. 관련 문서
 

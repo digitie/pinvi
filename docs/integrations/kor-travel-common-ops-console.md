@@ -72,11 +72,27 @@ P1-3에서 열린 것:
   `claim_alerts`·`finish_alert`는 `next_attempt_at`·`job_key` 열을 전제한다. leader sweeper가 실패·미전송을 5·15·35·75분… 간격으로
   5회까지 다시 보낸다(하루 지나면 포기, at-least-once).
 
+### 수집 일정 화면(보기만)
+
+`/admin/ops/collections`(일정, 부하, 상세). common `CollectionConsole`과 `OpsCollectionsScreen`을 쓴다. 붙이는 법의 정본은 common
+`docs/runbooks/dagster-adoption.md` §23이다.
+
+- **보기만 한다**: 일정 여섯 개가 모두 잠겨 있고 이유가 함께 보인다. 주기 바꾸기와 지금 실행은 없다. `applier`를 주지 않아 동작이 나오지 않고
+  `collection_preview` 경로도 열지 않는다. 주기는 `apps/etl/pinvi/etl/schedules.py`에서만 바꾼다.
+- **백업은 여기에 없다**: 백업은 PinVi의 Dagster 일정이 아니라 Manager가 돌린다. 관리자 백업 화면에서 본다.
+- **설명**: `apps/api/app/services/ops_collections_catalog.py`. 일정을 더하면 여기, `ops_registry.py`, ETL의 `label`을 함께 고친다(시험이 견준다).
+- **표**: migration `20261223_0120`이 `ops_console`에 셋을 만든다. API와 ETL이 같은 runtime 역할로 접속하므로 권한은 한 번 준다. 저장한 주기 표는
+  읽기만, 부하 기록은 지우지 못한다. 오래된 기록은 API의 보존 삭제가 `purge_collection_loads`로 지운다(90일, job마다 최근 2,000회).
+- **측정**: ETL code server가 실행마다 CPU, 메모리, 디스크, DB를 잰다(`apps/etl/pinvi/etl/collection_loads.py`). 실행의 자원(`db`,
+  `notification_planner`, `kor_travel_weather`)이 시작할 때 자기 실행을 알린다. 새 job은 이 셋 중 하나를 써야 부하가 남는다.
+- **다른 앱의 일정**: 겹치는 시각을 보이려고 공유 Dagster의 모든 코드 위치를 읽는다. 읽기 질의만 보내는 별도 통로
+  (`PinviDagsterGraphQL.read_shared`)를 쓴다. 다른 앱의 이름과 시각만 보이고 바꿀 수 없다.
+
 ### PinVi 고유 편차(이유)
 
 - **스키마 `ops_console`**: `ops`는 M05 봉인 객체 자리라 섞지 않는다. `app` 밖이라 M05 catalog fingerprint·`--schema=app` 백업 범위 밖.
 - **정비 역할 대신 보존 기간 고정 함수**: PinVi에는 별도 정비 login이 없다. 기간을 본문에 고정한 `SECURITY DEFINER` 함수
-  (`purge_expired`·`advance_ledger_watermark`·`purge_pipeline_expired`)만 runtime에 열어 감사·관측 행을 기간 전에 지울 수 없게 한다.
+  (`purge_expired`·`advance_ledger_watermark`·`purge_pipeline_expired`·`purge_collection_loads`)만 runtime에 열어 감사·관측 행을 기간 전에 지울 수 없게 한다.
   그래서 직접 DELETE하는 common `ops.purge.purge_older_than`은 쓰지 않고, 주기 실행만 common `wait_and_purge`로 돈다(기동 직후 한 번 더).
 - **파이프라인 표는 PinVi DDL**(0113): common dev10 생성기에도 `ops_run_summary`·`ops_failure_*`·`ops_alert_delivery`가 없어 설계 §8 열 그대로
   만들었다. common이 생성기를 내면 그 문장으로 바꾼다. 전달 상태에 `disabled`를 더했다(§2.3 `delivery` domain).
@@ -84,7 +100,7 @@ P1-3에서 열린 것:
   `RunEventListData`)뿐이다.
 - **`/calls/outbound/list` 확장**: 호출 표 화면용 PinVi 확장(common `CallRecord` 항목).
 - **Dagster 인스턴스**: PinVi location을 읽는다. 자체 instance든 공유 webserver든 레지스트리 scope 주입(`dagster/code_location` tag·repository
-  selector 덮어쓰기)과 응답 `repositoryOrigin` 필터로 다른 앱 run은 보이지도 바뀌지도 않는다. 문서는 `app/services/ops_dagster.py`의
+  selector 덮어쓰기)과 응답 `repositoryOrigin` 필터로 다른 앱 run은 보이지도 바뀌지도 않는다(수집 일정 화면의 읽기만 예외). 문서는 `app/services/ops_dagster.py`의
   `OPS_DAGSTER_DOCUMENTS`이고 ETL 시험(`apps/etl/tests/test_ops_dagster_operations_schema.py`)이 잠긴 dagster 스키마로 검증한다.
 - **재실행 멱등**: native Dagster webserver에는 `launchIdempotentRun`(common `dagster_webserver` 확장)이 없다. 그래서 `launchRunReexecution`을
   원본 run 단위 PinVi advisory 잠금 안에서 "대체 run(`kortravel/operator-source-run` tag)이 이미 있나" 확인 뒤 보낸다 — 원본 run당 1회

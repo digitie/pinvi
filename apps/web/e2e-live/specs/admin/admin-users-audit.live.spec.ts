@@ -10,7 +10,9 @@ test.describe('ADM users / audit (read-only)', () => {
     await loginAsAdmin(page);
   });
 
-  test('ADM-009 + ADM-010 fixed user is listed masked and its detail page is read-only', async ({ page }) => {
+  test('ADM-009 + ADM-010 fixed user is listed masked and its detail page is read-only', async ({
+    page,
+  }) => {
     const email = requireEnv('PINVI_E2E_USER_EMAIL');
     const masked = maskedEmail(email);
 
@@ -20,7 +22,10 @@ test.describe('ADM users / audit (read-only)', () => {
     await page.getByTestId('admin-users-search-submit').click();
     await listed;
 
-    const row = page.locator('[data-testid^="admin-users-row-"]').filter({ hasText: masked }).first();
+    const row = page
+      .locator('[data-testid^="admin-users-row-"]')
+      .filter({ hasText: masked })
+      .first();
     await expect(row).toBeVisible({ timeout: 30_000 });
     await expect(row).toContainText('user');
     // Raw email must never be rendered by the admin list.
@@ -33,7 +38,6 @@ test.describe('ADM users / audit (read-only)', () => {
     await page.goto(href!);
     await expect(page.getByTestId('admin-user-info')).toBeVisible({ timeout: 30_000 });
     await expect(page.getByTestId('admin-user-email')).toContainText(masked);
-    await expect(page.getByTestId('admin-user-role-manager')).toBeVisible();
     await expect(page.getByTestId('admin-user-lifecycle-section')).toBeVisible();
     await expect(page.getByTestId('admin-user-sessions')).toBeVisible();
     await expect(page.getByTestId('admin-user-audit-list')).toBeVisible();
@@ -51,7 +55,10 @@ test.describe('ADM users / audit (read-only)', () => {
       // The list keeps the previous page on screen until the filtered one renders
       // (keepPreviousData), so counting rows right after the response reads the stale list. Wait
       // until the table shows exactly what the API answered (prod may have 0 disabled users).
-      const body = (await (await res).json()) as { data?: { items?: unknown[] }; items?: unknown[] };
+      const body = (await (await res).json()) as {
+        data?: { items?: unknown[] };
+        items?: unknown[];
+      };
       const expected = (body.data?.items ?? body.items ?? []).length;
       const rows = page.locator('[data-testid^="admin-users-row-"]');
       await expect(rows).toHaveCount(expected, { timeout: 15_000 });
@@ -64,7 +71,8 @@ test.describe('ADM users / audit (read-only)', () => {
     await expect(page.getByRole('heading', { level: 1, name: '사용자·권한 - 역할' })).toBeVisible();
     const roles = page.getByTestId('admin-rbac-roles');
     await expect(roles).toBeVisible({ timeout: 30_000 });
-    for (const role of ['admin', 'operator', 'cpo', 'user']) await expect(roles).toContainText(role);
+    for (const role of ['admin', 'operator', 'cpo', 'user'])
+      await expect(roles).toContainText(role);
     await expect(page.getByRole('heading', { name: '권한 매트릭스' })).toBeVisible();
   });
 
@@ -82,9 +90,15 @@ test.describe('ADM users / audit (read-only)', () => {
     await expect(result.or(error)).toBeVisible({ timeout: 120_000 });
     if (await result.count()) {
       await expect(result).toContainText(/OK — \d+건 검증 완료|BROKEN — log_id/);
-      test.info().annotations.push({ type: 'chain', description: ((await result.textContent()) ?? '').match(/^(OK|BROKEN)[^,]{0,40}/)?.[0] ?? 'result' });
+      test.info().annotations.push({
+        type: 'chain',
+        description:
+          ((await result.textContent()) ?? '').match(/^(OK|BROKEN)[^,]{0,40}/)?.[0] ?? 'result',
+      });
     } else {
-      test.info().annotations.push({ type: 'chain', description: 'verify refused (needs cpo role)' });
+      test
+        .info()
+        .annotations.push({ type: 'chain', description: 'verify refused (needs cpo role)' });
     }
     await shot(page, 'ADM-013', 'audit');
   });
@@ -99,6 +113,8 @@ test.describe('ADM users / audit (read-only)', () => {
     await page.getByTestId('admin-location-to').fill(iso(today));
     await page.getByTestId('admin-location-submit').click();
     await expect(appAlerts(page)).toHaveCount(0);
-    await expect(page.locator('main table, main [role="table"]').first()).toBeVisible({ timeout: 30_000 });
+    await expect(page.locator('main table, main [role="table"]').first()).toBeVisible({
+      timeout: 30_000,
+    });
   });
 });

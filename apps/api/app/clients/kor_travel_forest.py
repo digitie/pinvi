@@ -5,8 +5,8 @@
 forest는 지도와 여행의 한 부분일 뿐이다. 느리거나 멈춰도 다른 장소가 함께 멈추면 안 되므로 Map과 섞이지 않는 자리와 회로를 쓰고, 짧게
 기다리고, 다시 보내지 않는다.
 
-- 번호 조회와 지도·검색은 자리와 회로를 나눈다. 지도 조회가 느려도 상세와 여행은 열린다.
-- 번호로 찾을 때는 늘 `/batch`를 쓴다. 모르는 번호도 200과 `place: null`로 온다. 그래서 404는 언제나 "조회가 꺼졌거나 토큰이 맞지 않음"이다.
+- 번호 조회, 지도·검색, 산사태 안내(와 관리자가 쓰는 추천 명단)는 자리와 회로를 나눈다. 지도나 산사태 조회가 느려도 상세와 여행은 열린다.
+- 번호로 찾을 때는 늘 `/batch`를 쓴다. 모르는 번호도 200과 `place: null`로 온다. 그래서 `code` 없는 404는 "조회가 꺼졌거나 토큰이 맞지 않음"이다.
   이때와 403은 `LATCH_SECONDS` 동안 다시 부르지 않는다.
 - 전송 실패와 code 없는 5xx가 이어지면 회로를 연다. code가 있는 503은 forest가 살아 있다는 뜻이라 세지 않는다.
 """
@@ -21,17 +21,18 @@ from collections.abc import AsyncIterator, Callable, Mapping, Sequence
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Any, Final, Literal
+from typing import Any, Final
 from uuid import UUID
 
 import httpx
 from fastapi import FastAPI, status
 from kortravelcommon.circuit import TransportCircuit
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import AwareDatetime, BaseModel, ValidationError
 
 from app.clients._resilience import BULKHEAD_REJECTIONS
 from app.core.config import Settings, settings
 from app.middleware.api_call_logging import ApiCallLoggingClient, api_call_event_hooks
+from app.schemas.source_place import SourcePlace
 
 logger = logging.getLogger(__name__)
 
@@ -40,10 +41,13 @@ MAX_BATCH_IDS: Final = 100
 MAX_IN_BOUNDS: Final = 500
 MAX_SEARCH: Final = 50
 MAX_QUERY_LENGTH: Final = 80
+MAX_SOURCE_ROWS: Final = 1000
+#: 산사태 예보를 나눠 받는 횟수의 상한. 최근 7일치라 보통 한 번이면 끝난다.
+_MAX_SOURCE_PAGES: Final = 5
 #: 요청 하나의 상한(초). 상세 카드 전체 예산(2.5초)을 forest가 다 쓰지 않게 한다.
 TIMEOUT_SECONDS: Final = 1.5
 LATCH_SECONDS: Final = 60.0
-#: 번호 조회와 지도·검색이 저마다 쓰는 자리.
+#: 번호 조회, 지도·검색, 산사태 안내가 저마다 쓰는 자리.
 _MAX_CONCURRENCY: Final = 4
 _SLOT_WAIT_SECONDS: Final = 0.3
 
@@ -56,51 +60,12 @@ class KorTravelForestUnavailable(Exception):
         self.code = code
 
 
-class ForestList(BaseModel):
-    """이 장소가 든 추천 명단. `key`와 `provider`는 Map 큐레이션의 값과 같다."""
+class ForestPlace(SourcePlace):
+    """forest `ExportPlace`에서 PinVi가 쓰는 칸."""
 
-    model_config = ConfigDict(extra="ignore", frozen=True)
-
-    key: str
-    title: str
-    provider: str
-    source_name: str
-    source_url: str
-
-
-class ForestPhoto(BaseModel):
-    model_config = ConfigDict(extra="ignore", frozen=True)
-
-    url: str
-    title: str | None = None
-    attribution: str
-    license: str
-
-
-class ForestPlace(BaseModel):
-    """forest `ExportPlace`에서 PinVi가 쓰는 칸. 모르는 칸은 무시한다."""
-
-    model_config = ConfigDict(extra="ignore", frozen=True)
-
-    place_id: UUID
-    dataset: str
-    kind: Literal["place", "route", "area", "notice"]
-    category: str
-    name: str = Field(min_length=1)
-    latitude: float | None = Field(default=None, ge=-90, le=90, allow_inf_nan=False)
-    longitude: float | None = Field(default=None, ge=-180, le=180, allow_inf_nan=False)
-    region_name: str | None = None
-    address: str | None = None
-    phone_number: str | None = None
-    homepage_url: str | None = None
-    operating_status: str | None = None
     attributes: dict[str, Any]
+    revision: int
     changed_at: datetime
-    retired_at: datetime | None = None
-    lists: tuple[ForestList, ...] = ()
-    photos: tuple[ForestPhoto, ...] = ()
-    #: 같은 곳을 가리키는 Map의 다른 자료(관광공사, 고캠핑 등). forest가 확인한 것만 준다.
-    map_place_ids: tuple[UUID, ...] = ()
 
 
 class _PlaceList(BaseModel):
@@ -113,6 +78,23 @@ class _BatchItem(BaseModel):
     place: ForestPlace | None = None
 
 
+class ForestListedPlace(BaseModel):
+    """추천 명단의 항목. `item_id`와 `position`은 Map 명단의 항목 번호와 순서다."""
+
+    item_id: UUID
+    position: int
+    name: str
+    place: ForestPlace
+
+
+class ForestPlaceList(BaseModel):
+    """추천 명단 가운데 숲·산 장소만."""
+
+    list_id: UUID
+    item_summary: str
+    items: list[ForestListedPlace]
+
+
 class _Batch(BaseModel):
     items: list[_BatchItem]
 
@@ -122,6 +104,29 @@ class _Lane:
     name: str
     slots: asyncio.Semaphore
     circuit: TransportCircuit
+
+
+class _Geometry(BaseModel):
+    geometry: dict[str, Any] | None = None
+
+
+class CollectionState(BaseModel):
+    """forest가 원천을 언제, 어떻게 받았는지."""
+
+    last_applied_at: AwareDatetime | None = None
+    last_attempt_failed: bool
+    partially_unread: bool = False
+
+
+class SourceRow(BaseModel):
+    attributes: dict[str, Any]
+
+
+class SourcePage(BaseModel):
+    collection: CollectionState
+    items: list[SourceRow]
+    has_more: bool
+    next_cursor: str | None = None
 
 
 class KorTravelForestClient:
@@ -140,9 +145,9 @@ class KorTravelForestClient:
             raise ValueError("kor-travel-forest service token 형식이 올바르지 않습니다.")
         self._http = http
         self._headers = {SERVICE_TOKEN_HEADER: token}
-        self._numbers, self._places = (
+        self._numbers, self._places, self._landslides = (
             _Lane(name, asyncio.Semaphore(max_concurrent_requests), TransportCircuit(clock=clock))
-            for name in ("numbers", "places")
+            for name in ("numbers", "places", "landslides")
         )
         self._clock = clock
         self._disabled_until = 0.0
@@ -208,13 +213,64 @@ class KorTravelForestClient:
         )
         return body.items
 
+    async def geometry(self, place_id: UUID) -> dict[str, Any] | None:
+        """등산로의 선(GeoJSON). 도형이 없는 장소면 None."""
+        body = await self._get(
+            f"/v1/service/exports/places/{place_id}",
+            {"geometry": "true"},
+            _Geometry,
+            self._landslides,
+            latch=False,
+        )
+        return body.geometry
+
+    async def place_list(self, list_id: UUID) -> ForestPlaceList | None:
+        """추천 명단 하나의 숲·산 장소. 숲·산이 없는 명단이면 None. 명단을 아직 넣지 않았으면 실패다."""
+        try:
+            body = await self._get(
+                f"/v1/service/exports/places/lists/{list_id}",
+                {},
+                ForestPlaceList,
+                self._landslides,
+                latch=False,
+            )
+        except KorTravelForestUnavailable as exc:
+            if exc.code == "PLACE_LIST_NOT_FOUND":
+                return None
+            raise
+        if body.list_id != list_id:
+            raise _contract("요청한 명단과 응답이 다릅니다")
+        return body
+
+    async def landslide_forecasts(self) -> SourcePage:
+        """산사태 예보 전부(끝난 지 7일까지). 도중에 끊기면 일부만 주지 않고 실패로 본다."""
+        path = "/v1/service/exports/source-features/krforest_landslide_forecast_issues"
+        params: dict[str, str | int | float | list[str]] = {"limit": MAX_SOURCE_ROWS}
+        page = await self._get(path, params, SourcePage, self._landslides, latch=False)
+        items, pages = page.items, 1
+        while page.has_more:
+            if page.next_cursor is None or pages >= _MAX_SOURCE_PAGES:
+                raise _contract("산사태 예보가 끝나지 않습니다")
+            page = await self._get(
+                path,
+                {**params, "cursor": page.next_cursor},
+                SourcePage,
+                self._landslides,
+                latch=False,
+            )
+            items, pages = [*items, *page.items], pages + 1
+        return page.model_copy(update={"items": items})
+
     async def _get[T: BaseModel](
         self,
         path: str,
         params: Mapping[str, str | int | float | list[str]],
         shape: type[T],
         lane: _Lane | None = None,
+        *,
+        latch: bool = True,
     ) -> T:
+        """`latch=False`면 이 조회의 404로 다른 장소 조회까지 멈추지 않는다."""
         lane = lane or self._places
         if self._clock() < self._disabled_until:
             raise KorTravelForestUnavailable("forest 조회가 꺼져 있음", code="UPSTREAM_DISABLED")
@@ -227,8 +283,11 @@ class KorTravelForestClient:
             response = await self._send(path, params, lane.circuit)
         finally:
             lane.slots.release()
+        if response.status_code == status.HTTP_404_NOT_FOUND and (code := _problem_code(response)):
+            raise KorTravelForestUnavailable("forest가 모르는 대상", code=code)
         if response.status_code in (status.HTTP_404_NOT_FOUND, status.HTTP_403_FORBIDDEN):
-            self._disabled_until = self._clock() + LATCH_SECONDS
+            if latch:
+                self._disabled_until = self._clock() + LATCH_SECONDS
             logger.warning(
                 "kor_travel_forest.access_refused", extra={"status": response.status_code}
             )

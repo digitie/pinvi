@@ -1,4 +1,5 @@
 import { expect, test } from './fixtures';
+import { adminPath, mockAdminSession } from './admin-session';
 import type { AdminCategoryMappingsResponse } from '@pinvi/schemas';
 
 const adminUser = {
@@ -98,15 +99,7 @@ const baseCategoryMappings: AdminCategoryMappingsResponse = {
 };
 
 test.beforeEach(async ({ page }) => {
-  await page.route(
-    (url) => url.port === '12801' && url.pathname === '/auth/me',
-    async (route) => {
-      await route.fulfill({
-        contentType: 'application/json',
-        body: JSON.stringify({ data: adminUser }),
-      });
-    },
-  );
+  await mockAdminSession(page, adminUser);
 });
 
 test('Category mapping 페이지가 upstream catalog와 Pinvi marker preview를 표시한다', async ({
@@ -115,7 +108,7 @@ test('Category mapping 페이지가 upstream catalog와 Pinvi marker preview를 
   const seenUrls: string[] = [];
   const categoryMappings = structuredClone(baseCategoryMappings);
   await page.route(
-    (url) => url.port === '12801' && url.pathname === '/admin/category-mappings',
+    (url) => adminPath(url) === '/admin/category-mappings',
     async (route) => {
       seenUrls.push(route.request().url());
       await route.fulfill({
@@ -155,7 +148,7 @@ test('Category mapping override 저장과 rollback 요청을 보낸다', async (
   let deleteBody: { access_reason: string } | null = null;
 
   await page.route(
-    (url) => url.port === '12801' && url.pathname === '/admin/category-mappings',
+    (url) => adminPath(url) === '/admin/category-mappings',
     async (route) => {
       await route.fulfill({
         contentType: 'application/json',
@@ -164,7 +157,7 @@ test('Category mapping override 저장과 rollback 요청을 보낸다', async (
     },
   );
   await page.route(
-    (url) => url.port === '12801' && url.pathname === '/admin/category-mappings/01070100',
+    (url) => adminPath(url) === '/admin/category-mappings/01070100',
     async (route) => {
       const request = route.request();
       if (request.method() === 'PATCH') {

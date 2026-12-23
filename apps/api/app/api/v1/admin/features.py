@@ -23,8 +23,7 @@ from app.clients.kor_travel_map import (
 from app.clients.kor_travel_map_admin import KorTravelMapAdminClientDep
 from app.clients.kor_travel_weather_detail import OptionalKorTravelWeatherDetailClientDep
 from app.core.deps import DbSession
-from app.core.rbac import require_role
-from app.models.user import User
+from app.core.rbac import AdminActor, require_role
 from app.schemas.admin import (
     AdminFeatureDetail,
     AdminFeatureLifecycleState,
@@ -145,7 +144,7 @@ def _validate_feature_detail(data: dict[str, Any]) -> AdminFeatureDetail:
 
 @router.get("", response_model=Envelope[AdminFeaturePagedResponse])
 async def list_features_endpoint(
-    _admin: Annotated[User, Depends(require_role("admin", "operator"))],
+    _admin: Annotated[AdminActor, Depends(require_role("admin", "operator"))],
     admin_client: KorTravelMapAdminClientDep,
     q: Annotated[str | None, Query(description="name/address/feature/source 검색")] = None,
     kind: Annotated[list[str] | None, Query(description="feature kind 반복 필터")] = None,
@@ -251,7 +250,7 @@ async def list_features_endpoint(
 )
 async def get_feature_sources_endpoint(
     feature_id: str,
-    _admin: Annotated[User, Depends(require_role("admin", "operator"))],
+    _admin: Annotated[AdminActor, Depends(require_role("admin", "operator"))],
     admin_client: KorTravelMapAdminClientDep,
 ) -> Envelope[AdminFeatureSourcesResponse]:
     """kor-travel-map admin 상세의 source links만 read-only tab 응답으로 투영."""
@@ -269,7 +268,7 @@ async def get_feature_sources_endpoint(
 )
 async def get_feature_overrides_endpoint(
     feature_id: str,
-    _admin: Annotated[User, Depends(require_role("admin", "operator"))],
+    _admin: Annotated[AdminActor, Depends(require_role("admin", "operator"))],
     admin_client: KorTravelMapAdminClientDep,
 ) -> Envelope[AdminFeatureOverridesResponse]:
     """kor-travel-map admin 상세의 override history만 read-only tab 응답으로 투영."""
@@ -287,7 +286,7 @@ async def get_feature_overrides_endpoint(
 )
 async def get_feature_weather_values_endpoint(
     feature_id: str,
-    _admin: Annotated[User, Depends(require_role("admin", "operator"))],
+    _admin: Annotated[AdminActor, Depends(require_role("admin", "operator"))],
     db: DbSession,
     detail_client: OptionalKorTravelWeatherDetailClientDep,
     lat: Annotated[float | None, Query(ge=-90, le=90)] = None,
@@ -321,7 +320,7 @@ async def get_feature_weather_values_endpoint(
 @router.get("/{feature_id}", response_model=Envelope[AdminFeatureDetail])
 async def get_feature_endpoint(
     feature_id: str,
-    _admin: Annotated[User, Depends(require_role("admin", "operator"))],
+    _admin: Annotated[AdminActor, Depends(require_role("admin", "operator"))],
     admin_client: KorTravelMapAdminClientDep,
 ) -> Envelope[AdminFeatureDetail]:
     """kor-travel-map `/v1/admin/features/{feature_id}` 상세 proxy."""

@@ -2,7 +2,7 @@
 
 capability: `overview`·`dagster`(카탈로그·job·실행·정체·스케줄)·`failures`(실패 서명)·`logs`(로그·요청 타임라인)·
 `calls`(아웃바운드 집계·호출 목록·인바운드 요청)·`live`·`resources`(자원 + Docker 메타데이터)·`panels`(앱 상태 패널)·
-`dependencies`(의존 서비스), 동작은 `POST {ops}/actions`(§4.9). 권한 없는 주체에는 404(존재 숨김 — PinVi RBAC).
+`dependencies`(의존 서비스)·`collections`(수집 일정, 보기만), 동작은 `POST {ops}/actions`(§4.9). 권한 없는 주체에는 404(존재 숨김 — PinVi RBAC).
 `panels`·`dependencies`는 common `build_ops_read_router`(parity §3.5, `denied_status=404`)가 경로·envelope를 맞춘다.
 성공은 common envelope `{data, meta}`, 입력 오류는 problem+json(M3).
 """
@@ -10,7 +10,8 @@ capability: `overview`·`dagster`(카탈로그·job·실행·정체·스케줄)�
 from __future__ import annotations
 
 import time
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 from typing import Annotated, Any, Literal
 
@@ -20,6 +21,7 @@ from kortravelcommon.ops.action_handler import ActionAccess
 from kortravelcommon.ops.action_store import REPLAY_HEADERS, ActionRecord
 from kortravelcommon.ops.actions import MIN_REASON_CHARS, parse_idempotency_key
 from kortravelcommon.ops.capabilities import build_ops_capabilities
+from kortravelcommon.ops.collection_console import CollectionConsole
 from kortravelcommon.ops.cursor import CursorTampered, query_fingerprint
 from kortravelcommon.ops.live import DEFAULT_TOPICS, Principal, can_read_audit
 from kortravelcommon.ops.models import (
@@ -67,20 +69,20 @@ from pydantic import ValidationError
 from app.clients.kor_travel_map import KorTravelMapBadRequest, KorTravelMapError
 from app.clients.kor_travel_map_admin import KorTravelMapAdminClientDep
 from app.core.config import settings
+from app.core.rbac import AdminActor
 from app.db import session as db_session
-from app.models.user import User
 from app.schemas.ops_console import InboundListData, RunEventListData, RunListData
+from app.services import ops_collections, ops_panels, ops_system
 from app.services import ops_console_actions as actions
 from app.services import ops_console_pipeline as pipe
 from app.services import ops_console_read as reads
-from app.services import ops_panels, ops_system
 from app.services.ops_console_live import live_router, ops_principal, ops_user
 
 router = APIRouter(prefix="/admin/ops", tags=["admin-ops"])
 router.include_router(live_router)
 
 OpsPrincipal = Annotated[Principal, Depends(ops_principal)]
-OpsUser = Annotated[User, Depends(ops_user)]
+OpsUser = Annotated[AdminActor, Depends(ops_user)]
 _PROBLEM = {"model": OpsProblem, "content": {"application/problem+json": {}}}
 _ERRORS: dict[int | str, dict[str, Any]] = {404: _PROBLEM, 422: _PROBLEM}
 _DAGSTER_ERRORS: dict[int | str, dict[str, Any]] = {404: _PROBLEM, 422: _PROBLEM, 503: _PROBLEM}
@@ -100,6 +102,7 @@ CAPABILITIES = [
     "resources",
     "panels",
     "dependencies",
+    "collections",
 ]
 
 
@@ -167,6 +170,49 @@ router.include_router(
     build_ops_read_router(
         OpsReaders(panels=_read_panels, dependencies=_read_dependencies),
         authenticate=ops_principal,
+        request_id=_rid,
+        denied_status=404,
+    )
+)
+
+
+@dataclass(frozen=True)
+class _CollectionCaller:
+    principal: Principal
+    console: CollectionConsole
+
+
+def _collection_caller(request: Request, principal: OpsPrincipal) -> _CollectionCaller:
+    # 콘솔은 읽은 값을 잠시 담아 두므로 앱마다 하나만 만든다(자원 reader와 같다).
+    console = getattr(request.app.state, "ops_collection_console", None)
+    if not isinstance(console, CollectionConsole):
+        console = ops_collections.build_console(_resource_reader(request))
+        request.app.state.ops_collection_console = console
+    return _CollectionCaller(principal, console)
+
+
+def _collection_reader(name: str) -> Callable[[OpsReadQuery], Awaitable[OpsReadResult]]:
+    async def read(query: OpsReadQuery) -> OpsReadResult:
+        caller = query.principal
+        if not isinstance(caller, _CollectionCaller):
+            raise OpsReadError(404, "NOT_FOUND")
+        query = replace(query, principal=caller.principal)
+        _read_scope(query)
+        return await caller.console.readers()[name](query)
+
+    return read
+
+
+# 보기만 하므로 주기를 바꿔 보는 `collection_preview`는 열지 않는다.
+router.include_router(
+    build_ops_read_router(
+        OpsReaders(
+            collections=_collection_reader("collections"),
+            collection=_collection_reader("collection"),
+            collection_timeline=_collection_reader("collection_timeline"),
+            collection_live=_collection_reader("collection_live"),
+        ),
+        authenticate=_collection_caller,
         request_id=_rid,
         denied_status=404,
     )
@@ -544,8 +590,8 @@ async def get_call(
 
 
 # 파이프라인(§4.4~§4.8a) ---------------------------------------------------------------
-def _access(principal: Principal, user: User) -> ActionAccess:
-    roles = frozenset(user.roles or ()) if str(user.user_id) == principal.sub else frozenset()
+def _access(principal: Principal, user: AdminActor) -> ActionAccess:
+    roles = user.roles if str(user.admin_id) == principal.sub else frozenset()
     return actions.access(principal.sub, principal.scopes, roles)
 
 

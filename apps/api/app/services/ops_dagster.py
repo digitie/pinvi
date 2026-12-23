@@ -6,6 +6,9 @@
 - **scope 주입**: operation마다 주입기가 PinVi `(code_location, repository)`를 변수에 **덮어쓴다**(호출자가 준 selector·
   tag는 무시된다). 응답의 run은 `repositoryOrigin`이 PinVi 위치가 아니면 호출자가 버린다(`run_in_scope`).
   PinVi가 자체 instance를 쓰든 공유 webserver에 실리든 같은 결과다.
+- **예외 하나 — 수집 화면**(`PinviDagsterGraphQL.read_shared`): common `CollectionConsole`이 만든 읽기 질의를 그대로 보낸다. 다른 앱과
+  겹치는 시각을 보이려고 공유 Dagster의 모든 코드 위치를 읽으므로 PinVi 위치로 좁히지 않는다. `query`로 시작하는 문서만 받고
+  mutation은 거절한다. 브라우저가 문서나 변수를 정할 수 없는 것은 같다.
 - common 브리지의 세 operation(`KtOpsRunsUpdatedSince`·`KtOpsBridgeRunScope`·`KtOpsRunEvents`)도 같은 레지스트리로 보낸다.
 - 전송: common `bounded_request`(응답 4 MiB·전체 10초·redirect 금지), 연결은 lifespan 수명의 `httpx.AsyncClient` 하나.
   REST·동작 경로의 호출은 운영 호출 로그(`ops_call_log`)에 남기고, 2~5초 주기 브리지 polling은 남기지 않는다(부피).
@@ -15,6 +18,7 @@
 
 from __future__ import annotations
 
+import re
 import time
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
@@ -65,6 +69,8 @@ CODE_LOCATION_TAG = "dagster/code_location"
 SOURCE_RUN_TAG = "kortravel/operator-source-run"
 RESPONSE_LIMIT = 4 * 1024 * 1024
 TOTAL_TIMEOUT_SECONDS = 10.0
+# 수집 화면은 공유 Dagster의 모든 앱 일정과 사흘 치 실행을 읽는다. PinVi만 읽는 조회보다 오래 걸린다.
+SHARED_READ_TIMEOUT_SECONDS = 30.0
 
 # 문서는 리터럴 상수다(ETL 시험이 AST로 읽는다 — f-string·연결 금지).
 OPS_DAGSTER_DOCUMENTS: dict[str, str] = {
@@ -406,30 +412,50 @@ class PinviDagsterGraphQL:
 
     async def execute(self, operation: str, variables: Mapping[str, Any]) -> dict[str, Any]:
         document, scoped = prepare(operation, variables)
+        body = await self._send(
+            {"query": document, "variables": scoped, "operationName": operation},
+            total_timeout_seconds=self._timeout,
+            sink=self._sink,
+            call_target="pinvi_dagster" if self._sink else None,
+            call_operation=operation if self._sink else None,
+        )
+        data = body.get("data") if isinstance(body, dict) else None
+        if not isinstance(data, dict) or body.get("errors"):
+            raise DagsterUnavailable("GRAPHQL_ERROR")
+        return data
+
+    async def read_shared(self, query: str, variables: Mapping[str, object]) -> dict[str, Any]:
+        """공유 Dagster 전체를 읽는 common 질의. 일부만 실패한 응답을 common이 가려내게 본문 전체를 돌려준다."""
+        if re.match(r"\s*query\b", query) is None or re.search(r"\bmutation\b", query):
+            raise ValueError("읽기 질의만 보낼 수 있다.")
+        body = await self._send(
+            {"query": query, "variables": dict(variables)},
+            total_timeout_seconds=SHARED_READ_TIMEOUT_SECONDS,
+            # client의 기본 읽기 제한(5초)이 먼저 끊지 않게 한다.
+            timeout=httpx.Timeout(SHARED_READ_TIMEOUT_SECONDS, connect=2.0),
+        )
+        if not isinstance(body, dict):
+            raise DagsterUnavailable("BAD_JSON")
+        return body
+
+    async def _send(self, payload: dict[str, Any], **options: Any) -> Any:
         try:
             response = await bounded_request(
                 self._client,
                 "POST",
                 self._url,
-                json={"query": document, "variables": scoped, "operationName": operation},
+                json=payload,
                 max_response_bytes=RESPONSE_LIMIT,
-                total_timeout_seconds=self._timeout,
-                sink=self._sink,
-                call_target="pinvi_dagster" if self._sink else None,
-                call_operation=operation if self._sink else None,
+                **options,
             )
         except httpx.HTTPError as exc:
             raise DagsterUnavailable(_code(type(exc).__name__)) from exc
         if response.status_code != 200:
             raise DagsterUnavailable(f"HTTP_{response.status_code}")
         try:
-            body = response.json()
+            return response.json()
         except ValueError as exc:
             raise DagsterUnavailable("BAD_JSON") from exc
-        data = body.get("data") if isinstance(body, dict) else None
-        if not isinstance(data, dict) or body.get("errors"):
-            raise DagsterUnavailable("GRAPHQL_ERROR")
-        return data
 
 
 def _code(name: str) -> str:

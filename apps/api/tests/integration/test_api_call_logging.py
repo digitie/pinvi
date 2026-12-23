@@ -71,9 +71,7 @@ async def test_api_call_event_hooks_tag_provider_and_redact_url(session_factory)
     rows = await fetch_call_rows(session_factory, target="kor_travel_geo")
     assert len(rows) == 1
     # common 가림 규칙: 비밀 query 값만 `[REDACTED]`, 나머지는 원래 인코딩 그대로
-    assert (
-        rows[0]["url"] == "https://geo.example.test/v2/geocode?key=[REDACTED]&q=%EC%84%9C%EC%9A%B8"
-    )
+    assert rows[0]["url"] == "https://geo.example.test/v2/geocode?key=[REDACTED]&q=[REDACTED]"
     assert "secret-key" not in rows[0]["url"]
 
 

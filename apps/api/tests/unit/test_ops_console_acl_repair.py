@@ -3,6 +3,7 @@
 - 0112: 동결한 common DDL(`_FROZEN_DDL`, py 1.6.0 생성기 출력)의 runtime 권한 + PinVi 보존 함수.
 - 0113: migration `runtime_grant_sql`(파이프라인 표·`purge_pipeline_expired`) — 표가 있을 때만 준다.
 - 0116: common py 1.7.0 `store_patch_sql`의 운영자 확정 열 UPDATE — 열이 있을 때만 준다.
+- 0120: migration `runtime_grant_sql`(수집 화면 표·`purge_collection_loads`) — 표가 있을 때만 준다.
 - 0117: common `outbox_upgrade_sql` runtime 권한 + migration `runtime_grant_sql`(`purge_outbox_expired`) — 표가 있을 때만.
 """
 
@@ -29,6 +30,7 @@ _MIGRATION_0113 = (
 )
 _MIGRATION_0116 = _MIGRATION_0113.with_name("20261218_0116_ops_operator_resolve.py")
 _MIGRATION_0117 = _MIGRATION_0113.with_name("20261218_0117_common_ops_outbox.py")
+_MIGRATION_0120 = _MIGRATION_0113.with_name("20261223_0120_ops_collections.py")
 # 0113이 동결한 common dev10 `store_patch_sql` 문장 — 적용된 migration은 고치지 않는다(새 patch는 0116).
 _FROZEN_0113_SHA256 = "8d1a12d23f6bd3264d6011fb54e958f9868783029c30ce9f4edcf6d8c3caf651"
 _PURGE = {
@@ -160,7 +162,7 @@ def test_migration_0116_downgrade_restores_0113_guard() -> None:
 
 def test_repair_grants_match_migration_0113_runtime_grants() -> None:
     blocks = _blocks()
-    assert len(blocks) == 3
+    assert len(blocks) == 4
     expected = {_norm(s) for s in _migration_0113().runtime_grant_sql("app_role")}
     assert blocks[1] == expected
 
@@ -180,6 +182,17 @@ def test_repair_grants_match_migration_0117_outbox_grants() -> None:
     assert outbox_check < body.index("return 0", outbox_check) < third_begin
 
 
+def test_repair_grants_match_migration_0120_collection_grants() -> None:
+    granted = {_norm(s) for s in _load("m0120", _MIGRATION_0120).runtime_grant_sql("app_role")}
+    assert _blocks()[3] == granted
+    # 저장한 주기는 읽기만, 기록은 지우지 못한다.
+    assert not any("DELETE" in statement for statement in granted)
+    assert f"GRANT SELECT ON TABLE {SCHEMA}.dagster_schedule_settings TO app_role" in granted
+    body = _body()
+    check = body.index("to_regclass('ops_console.collection_run_load') IS NOT NULL")
+    assert check < body.index("return 0", check) < body.index("BEGIN;", check)
+
+
 def test_repair_skips_when_schema_or_pipeline_tables_absent() -> None:
     body = _body()
     assert "to_regnamespace('ops_console') IS NOT NULL" in body
@@ -191,7 +204,15 @@ def test_repair_skips_when_schema_or_pipeline_tables_absent() -> None:
 
 def test_repair_runs_for_ops_console_heads() -> None:
     text = _SCRIPT.read_text()
-    for revision in ("20261212_0112", "20261212_0113", "20261218_0116", "20261218_0117"):
+    for revision in (
+        "20261212_0112",
+        "20261212_0113",
+        "20261218_0116",
+        "20261218_0117",
+        "20261223_0118",
+        "20261223_0119",
+        "20261223_0120",
+    ):
         block = text.split(f'if [ "${{applied_revision}}" = "{revision}" ]; then', 1)[1]
         block = block.split("  fi\n", 1)[0]
         assert "apply_ops_console_acl_repair" in block, revision

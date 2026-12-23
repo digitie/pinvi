@@ -196,6 +196,8 @@ const detailCardBase = {
   containing_areas: z.array(ContainingAreaSchema).default([]),
   /** 원천에서 사라진 것을 확인한 날(YYYY-MM-DD). 숲·산 장소만 있다. 나머지 값은 마지막으로 받은 내용이다. */
   closed_on: z.string().optional(),
+  /** 산사태 예보를 물어볼 장소인가. 없으면(꺼진 서버, 대상이 아닌 장소) 부르지 않는다. */
+  landslide_notice_available: z.boolean().optional().catch(undefined),
 };
 
 /**
@@ -619,6 +621,7 @@ export const PlaceDetailCardSchema = z.object({
    */
   airport_insights_available: z.boolean().optional().catch(undefined),
   station_timetable_available: z.boolean().optional().catch(undefined),
+  ferry_timetable_available: z.boolean().optional().catch(undefined),
   /**
    * 고속도로 휴게소(Map `06040101`) — 서버가 Transport를 부를 수 있고(플래그 + service token) `transport_ref.kind="rest_area"`가
    * 있으면 true. 웹은 그때만 `/transport/rest-areas/{state_feature_id}`로 칸을 그린다. 키가 없으면 칸 없이 기본 카드다

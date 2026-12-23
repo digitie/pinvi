@@ -11,10 +11,9 @@ from sqlalchemy import select
 
 from app.api.request_url import public_api_base_url
 from app.core.deps import DbSession
-from app.core.rbac import require_role
+from app.core.rbac import AdminActor, require_role
 from app.core.request_ids import audit_request_id
 from app.models.attachment import CuratedPlanAttachment
-from app.models.user import User
 from app.schemas.admin import AdminActionRequest
 from app.schemas.envelope import Envelope
 from app.schemas.storage import (
@@ -46,7 +45,7 @@ def _to_library_item(
     *,
     trip_title: str | None,
     poi_label: str | None,
-    uploaded_by_email: str,
+    uploaded_by_email: str | None,
 ) -> AttachmentLibraryItem:
     return AttachmentLibraryItem(
         attachment_id=attachment.attachment_id,
@@ -71,7 +70,8 @@ def _to_library_item(
         updated_at=attachment.updated_at,
         target_scope=attachment_scope(attachment),
         uploaded_by_user_id=attachment.uploaded_by_user_id,
-        uploaded_by_email_masked=mask_email(uploaded_by_email),
+        uploaded_by_admin_id=attachment.uploaded_by_admin_id,
+        uploaded_by_email_masked=mask_email(uploaded_by_email) if uploaded_by_email else None,
         trip_title=trip_title,
         poi_label=poi_label,
     )
@@ -95,7 +95,7 @@ async def _get_attachment(db: DbSession, attachment_id: uuid.UUID) -> CuratedPla
 
 @router.get("", response_model=Envelope[AttachmentLibraryPage])
 async def list_files_endpoint(
-    _admin: Annotated[User, Depends(require_role("admin", "operator"))],
+    _admin: Annotated[AdminActor, Depends(require_role("admin", "operator"))],
     db: DbSession,
     page: int = 1,
     limit: int = 50,
@@ -137,7 +137,7 @@ async def list_files_endpoint(
 async def get_file_download_url_endpoint(
     attachment_id: uuid.UUID,
     request: Request,
-    _admin: Annotated[User, Depends(require_role("admin", "operator"))],
+    _admin: Annotated[AdminActor, Depends(require_role("admin", "operator"))],
     db: DbSession,
 ) -> Envelope[DownloadUrlResponse]:
     attachment = await _get_attachment(db, attachment_id)
@@ -156,7 +156,7 @@ async def delete_file_endpoint(
     attachment_id: uuid.UUID,
     body: AdminActionRequest,
     request: Request,
-    admin: Annotated[User, Depends(require_role("admin"))],
+    admin: Annotated[AdminActor, Depends(require_role("admin"))],
     db: DbSession,
     x_request_id: Annotated[str | None, Header(alias="X-Request-Id")] = None,
 ) -> None:
@@ -165,7 +165,7 @@ async def delete_file_endpoint(
     attachment.deleted_at = datetime.now(UTC)
     await append_admin_audit(
         db,
-        actor_user_id=admin.user_id,
+        actor_user_id=admin.admin_id,
         action="attachment.delete",
         resource_type="attachment",
         resource_id=str(attachment.attachment_id),

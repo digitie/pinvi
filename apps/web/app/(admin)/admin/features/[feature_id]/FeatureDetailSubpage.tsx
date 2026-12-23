@@ -2,7 +2,8 @@
 
 import { AdminPage, Section } from '@/components/admin/AdminPage';
 import { AdminTable, type AdminTableColumn } from '@/components/admin/AdminTable';
-import { ApiClient, ApiError, adminApi, queryKeys } from '@pinvi/api-client';
+import { ApiError, adminApi, queryKeys } from '@pinvi/api-client';
+import { apiClient } from '@/lib/admin-api';
 import type {
   AdminFeatureDetailOverride,
   AdminFeatureDetailSource,
@@ -12,10 +13,6 @@ import { useQuery } from '@tanstack/react-query';
 import { ArrowLeft, CloudSun, Database, History, RefreshCw } from 'lucide-react';
 import Link from 'next/link';
 import { useParams, useSearchParams } from 'next/navigation';
-
-const apiClient = new ApiClient({
-  baseUrl: process.env.NEXT_PUBLIC_PINVI_API_URL ?? 'http://localhost:12801',
-});
 
 type FeatureDetailTab = 'sources' | 'overrides' | 'weather-values';
 

@@ -2,7 +2,8 @@
 
 import { useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ApiClient, ApiError, adminApi, queryKeys, storageApi } from '@pinvi/api-client';
+import { ApiError, adminApi, queryKeys } from '@pinvi/api-client';
+import { apiClient } from '@/lib/admin-api';
 import {
   allowedUploadMessage,
   buildAttachmentCreate,
@@ -14,10 +15,6 @@ import type { AttachmentResponse } from '@pinvi/schemas';
 import { ExternalLink, Loader2, Paperclip, Trash2, Upload } from 'lucide-react';
 
 const ATTACHMENT_ACCEPT = 'image/jpeg,image/png,image/webp,image/gif,video/mp4,application/pdf';
-
-const apiClient = new ApiClient({
-  baseUrl: process.env.NEXT_PUBLIC_PINVI_API_URL ?? 'http://localhost:12801',
-});
 
 function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
@@ -60,7 +57,7 @@ export function NoticeAttachmentPanel({
       if (file.size === 0) throw new Error('빈 파일은 업로드할 수 없습니다.');
       if (!isAllowedUploadFile(file)) throw new Error(allowedUploadMessage());
       const contentType = contentTypeFromFile(file);
-      const upload = await storageApi(apiClient).createUploadUrl({
+      const upload = await adminApi(apiClient).createUploadUrl({
         filename: file.name,
         content_type: contentType,
         content_length: file.size,

@@ -5,7 +5,6 @@ import { AdminTable, type AdminTableColumn } from '@/components/admin/AdminTable
 import { FilterBar, FilterField } from '@/components/admin/filter-bar';
 import { Button } from '@/components/admin/ui/button';
 import {
-  ApiClient,
   ApiError,
   adminApi,
   queryKeys,
@@ -13,6 +12,7 @@ import {
   type AdminIntegrityIssueActionBody,
   type AdminIntegrityIssueListParams,
 } from '@pinvi/api-client';
+import { apiClient } from '@/lib/admin-api';
 import type { AdminConsistencyReportRecord, AdminIntegrityIssueRecord } from '@pinvi/schemas';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Ban, CheckCircle2, ChevronRight, RefreshCw, RotateCcw, X } from 'lucide-react';
@@ -29,10 +29,6 @@ import {
 import { Input } from '@/components/admin/ui/input';
 import { NativeSelect } from '@/components/admin/ui/native-select';
 import { NativeSelectOption } from '@/components/admin/ui/native-select-option';
-
-const apiClient = new ApiClient({
-  baseUrl: process.env.NEXT_PUBLIC_PINVI_API_URL ?? 'http://localhost:12801',
-});
 
 const ISSUE_STATUS_OPTIONS = [
   { value: 'open', label: '열림' },

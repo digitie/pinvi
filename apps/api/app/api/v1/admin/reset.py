@@ -14,8 +14,7 @@ from app.api.v1.admin.dev_safety import (
 from app.api.v1.admin.ops_proxy import parse_request_id
 from app.core.config import settings
 from app.core.deps import DbSession
-from app.core.rbac import require_role
-from app.models.user import User
+from app.core.rbac import AdminActor, require_role
 from app.schemas.admin import (
     AdminDevSafetyActionResult,
     AdminResetRunRequest,
@@ -36,7 +35,7 @@ _RESET_STEPS = [
 
 @router.get("/status", response_model=Envelope[AdminResetStatusResponse])
 async def get_reset_status(
-    _admin: Annotated[User, Depends(require_role("admin"))],
+    _admin: Annotated[AdminActor, Depends(require_role("admin"))],
 ) -> Envelope[AdminResetStatusResponse]:
     ensure_dev_safety_route_enabled()
     return Envelope.of(
@@ -55,7 +54,7 @@ async def get_reset_status(
 async def run_reset_dry_run(
     body: AdminResetRunRequest,
     request: Request,
-    admin: Annotated[User, Depends(require_role("admin"))],
+    admin: Annotated[AdminActor, Depends(require_role("admin"))],
     db: DbSession,
     x_request_id: Annotated[str | None, Header(alias="X-Request-Id")] = None,
 ) -> Envelope[AdminDevSafetyActionResult]:
@@ -71,7 +70,7 @@ async def run_reset_dry_run(
 
     audit = await append_admin_audit(
         db,
-        actor_user_id=admin.user_id,
+        actor_user_id=admin.admin_id,
         action="dev_reset.dry_run",
         resource_type="reset",
         resource_id="app",

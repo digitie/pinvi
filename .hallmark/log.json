@@ -1,5 +1,16 @@
 [
   {
+    "date": "2026-12-23",
+    "scope": "app/page (비로그인 첫 화면)",
+    "genre": "modern-minimal",
+    "macrostructure": "Map / Diagram — 전국 축제 지도 → 권역별 목록 → 예시 일정 → 가는 길 → 추천 여행·공유",
+    "theme": "pinvi-locked (DESIGN.md Hallmark 잠금 시스템)",
+    "nav": "N1 (PublicMasthead)",
+    "footer": "Ft2 (PublicColophon)",
+    "enrichment": "Tier-B SVG 전국 지도(Natural Earth)와 길 모양 + 이용 조건을 확인한 사진 1장",
+    "brief": "실제 내용이 없던 첫 화면을 가입 없이도 쓸모 있는 축제 지도로 교체 — 소유자가 두 시안 가운데 '가'를 선택"
+  },
+  {
     "date": "2026-08-21",
     "scope": "app/admin",
     "genre": "modern-minimal · Workbench",

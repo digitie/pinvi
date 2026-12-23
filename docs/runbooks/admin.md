@@ -7,47 +7,16 @@ Admin 콘솔 운영 — 권한 부여 / seed / 위험 액션 / audit log 검증.
 
 | 역할       | 권한                                  |
 | ---------- | ------------------------------------- |
-| `user`     | 일반 사용자                           |
 | `admin`    | 전체 운영 mutation과 위험 action      |
 | `operator` | 운영 조회와 데이터 운영 일부 mutation |
 | `cpo`      | 개인정보/위치 감사/침해사고/DSR 처리  |
 
-권한 정본은 `app.users.roles` 배열이다. `/admin/rbac`는 role별 permission matrix를 표시하고,
-사용자 상세 `/admin/users/{user_id}`의 "역할 관리" 섹션에서 `admin` / `operator` / `cpo`를
-부여하거나 회수한다. `user` role은 기본 role이므로 회수하지 않는다.
+관리자 계정과 권한은 관리 화면의 설정에서 바꾼다. 일반 사용자 계정에는 관리자 권한이 없다. 설정, 전환, 잊은 비밀번호는
+[admin-login.md](admin-login.md)를 따른다.
 
-API:
+## 2. migration과 시험용 계정
 
-```http
-POST /admin/users/<user_id>/roles/grant
-POST /admin/users/<user_id>/roles/revoke
-Content-Type: application/json
-
-{
-  "role": "operator",
-  "access_reason": "운영 담당자 지정"
-}
-```
-
-- 실행 권한은 `admin` 전용이다. `operator`와 `cpo`는 matrix 조회는 가능하지만 role mutation은
-  할 수 없다.
-- 중복 부여 또는 미보유 role 회수는 `409 INVALID_STATE`.
-- 자기 자신의 `admin` role 회수와 마지막 `admin` role 회수는 `403 PERMISSION_DENIED`.
-- 모든 role mutation은 `admin_audit_log`에 `user.role_grant` / `user.role_revoke`로 기록한다.
-
-DB 직접 수정은 운영 UI/API가 불가능한 break-glass 상황에만 사용한다. 실행 전 backup snapshot과
-CPO 승인, 실행 후 audit 보강 기록을 남긴다.
-
-```sql
--- break-glass 전용: 운영 UI/API 사용 불가 시에만
-UPDATE app.users
-SET roles = ARRAY['user', 'admin']::varchar[]
-WHERE email = 'admin@example.com' AND deleted_at IS NULL;
-```
-
-## 2. 초기 admin 계정
-
-API startup은 admin 계정을 생성/복구하지 않는다. PinVi DB migration과 fresh admin 생성은
+관리자 계정은 여기서 만들지 않는다([admin-login.md](admin-login.md)). DB migration과 배포 시험용 일반 계정 생성은
 `pinvi-admin-bootstrap` one-shot CLI만 수행한다. ordinary API/Web/Dagster runtime에는
 bootstrap credential file이나 password 환경변수를 주입하지 않는다.
 
@@ -167,19 +136,6 @@ PY
 
 ### 3.1 사용자 강제 verify
 
-```bash
-# Admin 로그인 (curl)
-COOKIE=$(curl -fsS -c - -X POST http://localhost:12801/auth/login \
-  -H "Content-Type: application/json" \
-  -d '{"email":"admin@example.com","password":"..."}' | grep pinvi_access | awk '{print $7}')
-
-# force-verify
-curl -fsS -X POST "http://localhost:12801/admin/users/<user_id>/force-verify" \
-  -H "Cookie: pinvi_access=$COOKIE" \
-  -H "X-Access-Reason: 고객 문의 TICKET-1234" \
-  -d '{}'
-```
-
 UI: `/admin/users` → 사용자 행 클릭 → [강제 인증] 버튼 → 사유 다이얼로그.
 
 인증 메일 재발송은 실제 메일 토큰을 다시 발급하는 운영 액션이다.
@@ -221,7 +177,7 @@ POST /admin/users/<user_id>/lifecycle/anonymize
   즉시 무효화한다.
 - `lifecycle/delete` body는 `{ "access_reason": "...", "confirm": "DELETE" }`.
 - `lifecycle/anonymize` body는 `{ "access_reason": "...", "confirm": "ANONYMIZE" }`.
-- 권한 계정(`admin`/`operator`/`cpo`) 삭제/익명화는 role 회수 후 수행한다.
+- 관리자 권한이 남아 있는 일반 계정은 [`pinvi-admin-roles revoke-legacy`](admin-login.md#3-일반-계정의-관리자-권한-빼기)로 권한을 뺀 뒤 삭제하거나 익명화한다.
 
 ### 3.4 Dagster ETL 수동 trigger
 

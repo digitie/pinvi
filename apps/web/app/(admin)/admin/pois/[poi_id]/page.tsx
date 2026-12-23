@@ -25,7 +25,8 @@
 import { AdminPage, Section } from '@/components/admin/AdminPage';
 import { AdminTable, type AdminTableColumn } from '@/components/admin/AdminTable';
 import { Button } from '@/components/admin/ui/button';
-import { ApiClient, ApiError, adminApi } from '@pinvi/api-client';
+import { ApiError, adminApi } from '@pinvi/api-client';
+import { apiClient } from '@/lib/admin-api';
 import type {
   AdminAuditEntry,
   AdminOperationImpact,
@@ -49,10 +50,6 @@ import {
   DialogTitle,
 } from '@/components/admin/ui/dialog';
 import { FormTextArea } from '@/components/forms/FormTextArea';
-
-const apiClient = new ApiClient({
-  baseUrl: process.env.NEXT_PUBLIC_PINVI_API_URL ?? 'http://localhost:12801',
-});
 
 const formatDateTime = (value: string | null) =>
   value ? new Date(value).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' }) : '—';

@@ -13,8 +13,7 @@ from pydantic import ValidationError
 from app.api.v1.admin.ops_proxy import map_ops_errors, next_cursor, parse_request_id
 from app.clients.kor_travel_map_admin import KorTravelMapAdminClientDep
 from app.core.deps import DbSession
-from app.core.rbac import require_role
-from app.models.user import User
+from app.core.rbac import AdminActor, require_role
 from app.schemas.admin import (
     AdminConsistencyReportRecord,
     AdminConsistencyReportsResponse,
@@ -38,7 +37,7 @@ IntegrityIssueSource = Annotated[
 
 @router.get("/issues", response_model=Envelope[AdminIntegrityIssuesResponse])
 async def list_integrity_issues(
-    _admin: Annotated[User, Depends(require_role("admin", "operator"))],
+    _admin: Annotated[AdminActor, Depends(require_role("admin", "operator"))],
     admin_client: KorTravelMapAdminClientDep,
     db: DbSession,
     source: IntegrityIssueSource = "all",
@@ -154,7 +153,7 @@ async def action_integrity_issue(
     issue_id: str,
     body: AdminIntegrityIssueActionRequest,
     request: Request,
-    admin: Annotated[User, Depends(require_role("admin"))],
+    admin: Annotated[AdminActor, Depends(require_role("admin"))],
     db: DbSession,
     admin_client: KorTravelMapAdminClientDep,
     x_request_id: Annotated[str | None, Header(alias="X-Request-Id")] = None,
@@ -185,7 +184,7 @@ async def action_integrity_issue(
 
     await append_admin_audit(
         db,
-        actor_user_id=admin.user_id,
+        actor_user_id=admin.admin_id,
         action="integrity_issue.action",
         resource_type="integrity_issue",
         resource_id=issue_id,
@@ -210,7 +209,7 @@ async def action_integrity_issue(
 
 @router.get("/reports", response_model=Envelope[AdminConsistencyReportsResponse])
 async def list_consistency_reports(
-    _admin: Annotated[User, Depends(require_role("admin", "operator"))],
+    _admin: Annotated[AdminActor, Depends(require_role("admin", "operator"))],
     admin_client: KorTravelMapAdminClientDep,
     severity_max: Annotated[str | None, Query(pattern="^(OK|WARN|ERROR)$")] = None,
     page_size: Annotated[int, Query(ge=1, le=200)] = 50,

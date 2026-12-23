@@ -1,4 +1,5 @@
 import { expect, test, type Page, type Route } from './fixtures';
+import { adminPath, mockAdminSession } from './admin-session';
 
 const adminUser = {
   user_id: '99999999-9999-4999-8999-999999999999',
@@ -87,9 +88,7 @@ function summary(overrides: Record<string, unknown> = {}) {
 }
 
 async function mockAdminAuth(page: Page) {
-  await page.route(/.*\/auth\/me$/, async (route) => {
-    await fulfillJson(route, { data: adminUser });
-  });
+  await mockAdminSession(page, adminUser);
 }
 
 async function fulfillJson(route: Route, body: unknown, status = 200) {
@@ -102,7 +101,7 @@ async function fulfillJson(route: Route, body: unknown, status = 200) {
 
 async function continueIfWebRequest(route: Route) {
   const url = new URL(route.request().url());
-  if (url.port !== '12801') {
+  if (!adminPath(url)) {
     await route.fallback();
     return true;
   }

@@ -5,7 +5,8 @@ import { VirtualTable } from '@kor-travel/ui/virtual-table';
 /* eslint-disable @next/next/no-img-element */
 
 import { AdminPage, Section } from '@/components/admin/AdminPage';
-import { ApiClient, ApiError, adminApi } from '@pinvi/api-client';
+import { ApiError, adminApi } from '@pinvi/api-client';
+import { apiClient } from '@/lib/admin-api';
 import {
   IMAGE_UPLOAD_CONTENT_TYPES,
   allowedUploadMessage,
@@ -18,7 +19,6 @@ import type {
   AdminAvatarSettings,
   AdminUserDetail,
   AdminUserSessionRecord,
-  MutableAdminRole,
 } from '@pinvi/schemas';
 import {
   Eraser,
@@ -28,7 +28,6 @@ import {
   LogOut,
   Mail,
   RotateCcw,
-  ShieldCheck,
   Trash2,
   Upload,
   UserX,
@@ -59,19 +58,9 @@ import {
 } from '@/components/admin/ui/dialog';
 import { FormTextArea } from '@/components/forms/FormTextArea';
 
-const apiClient = new ApiClient({
-  baseUrl: process.env.NEXT_PUBLIC_PINVI_API_URL ?? 'http://localhost:12801',
-});
-
 type ActionKind = 'force-verify' | 'disable' | 'reveal-email';
 type LifecycleActionKind =
   'resend-verify' | 'force-password-reset' | 'revoke-all' | 'reactivate' | 'delete' | 'anonymize';
-
-const ROLE_OPTIONS: { value: MutableAdminRole; label: string }[] = [
-  { value: 'admin', label: 'admin' },
-  { value: 'operator', label: 'operator' },
-  { value: 'cpo', label: 'cpo' },
-];
 
 function formatBytes(value: number | null | undefined) {
   if (!value) {
@@ -146,9 +135,6 @@ function useAdminUserDetailPageModel() {
   });
   const [quotaReason, setQuotaReason] = useState('');
   const [quotaBusy, setQuotaBusy] = useState(false);
-  const [roleDraft, setRoleDraft] = useState<MutableAdminRole>('operator');
-  const [roleReason, setRoleReason] = useState('');
-  const [roleBusy, setRoleBusy] = useState<'grant' | 'revoke' | null>(null);
   const [sessions, setSessions] = useState<AdminUserSessionRecord[]>([]);
   const [lifecycleReason, setLifecycleReason] = useState('');
   const [lifecycleBusy, setLifecycleBusy] = useState<LifecycleActionKind | null>(null);
@@ -402,31 +388,6 @@ function useAdminUserDetailPageModel() {
     }
   };
 
-  const onRoleMutation = async (kind: 'grant' | 'revoke') => {
-    const accessReason = roleReason.trim();
-    if (accessReason.length < 1) {
-      setError('역할 변경 사유가 필요합니다.');
-      return;
-    }
-    setRoleBusy(kind);
-    setError(null);
-    setMessage(null);
-    try {
-      const api = adminApi(apiClient);
-      const updated =
-        kind === 'grant'
-          ? await api.grantUserRole(userId, { role: roleDraft, access_reason: accessReason })
-          : await api.revokeUserRole(userId, { role: roleDraft, access_reason: accessReason });
-      setUser(updated);
-      setRoleReason('');
-      setMessage(kind === 'grant' ? '역할을 부여했습니다.' : '역할을 회수했습니다.');
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : '역할을 변경하지 못했습니다.');
-    } finally {
-      setRoleBusy(null);
-    }
-  };
-
   const refreshSessions = async () => {
     const nextSessions = await adminApi(apiClient).listUserSessions(userId);
     setSessions(nextSessions.items);
@@ -548,7 +509,6 @@ function useAdminUserDetailPageModel() {
     onDeleteAvatar,
     onLifecycleAction,
     onRevokeSession,
-    onRoleMutation,
     onSaveAvatarSettings,
     onSaveQuota,
     pendingDestructive,
@@ -558,9 +518,6 @@ function useAdminUserDetailPageModel() {
     reason,
     requestDeleteAvatar,
     requestLifecycleAction,
-    roleBusy,
-    roleDraft,
-    roleReason,
     sessionBusy,
     sessions,
     setActionDialog,
@@ -571,8 +528,6 @@ function useAdminUserDetailPageModel() {
     setQuotaDraft,
     setQuotaReason,
     setReason,
-    setRoleDraft,
-    setRoleReason,
     setSettingsReason,
     settingsReason,
     user,
@@ -628,8 +583,6 @@ function AdminUserDetailPageView2({ viewModel }: { viewModel: AdminUserDetailPag
       )}
 
       <AdminUserDetailPageSection2_0 viewModel={viewModel} />
-
-      <AdminUserDetailPageSection2_1 viewModel={viewModel} />
 
       <AdminUserDetailPageSection2_2 viewModel={viewModel} />
 
@@ -729,80 +682,6 @@ function AdminUserDetailPageSection2_0({
           <dd>{user.email_verified_at ?? '미인증'}</dd>
         </div>
       </dl>
-    </Section>
-  );
-}
-
-function AdminUserDetailPageSection2_1({
-  viewModel,
-}: {
-  viewModel: AdminUserDetailPageView2Model;
-}) {
-  const { onRoleMutation, roleBusy, roleDraft, roleReason, setRoleDraft, setRoleReason, user } =
-    viewModel;
-  return (
-    <Section title="역할 관리">
-      <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,220px)_auto] lg:items-end">
-        <div className="space-y-2" data-testid="admin-user-role-manager">
-          <div className="flex flex-wrap gap-2">
-            {user.roles.map((role) => (
-              <span
-                key={role}
-                className="inline-flex items-center gap-1 rounded-sm border border-hairline bg-canvas px-2 py-1 text-xs font-semibold text-ink"
-              >
-                <ShieldCheck className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
-                {role}
-              </span>
-            ))}
-          </div>
-          <FormTextArea
-            id="admin-user-role-reason"
-            label="역할 변경 사유"
-            value={roleReason}
-            onChange={(e) => setRoleReason(e.target.value)}
-            rows={2}
-            maxLength={500}
-            data-testid="admin-user-role-reason"
-          />
-        </div>
-        <label className="text-sm">
-          <span className="mb-1 block text-xs font-semibold text-muted">역할</span>
-          <select
-            value={roleDraft}
-            onChange={(e) => setRoleDraft(e.target.value as MutableAdminRole)}
-            className="h-10 w-full rounded-sm border border-hairline px-3"
-            data-testid="admin-user-role-select"
-          >
-            {ROLE_OPTIONS.map((role) => (
-              <option key={role.value} value={role.value}>
-                {role.label}
-              </option>
-            ))}
-          </select>
-        </label>
-        <div className="flex flex-wrap gap-2">
-          <button
-            type="button"
-            disabled={roleBusy !== null || user.roles.includes(roleDraft)}
-            onClick={() => void onRoleMutation('grant')}
-            className="inline-flex h-10 items-center justify-center gap-2 rounded-sm bg-cta hover:bg-cta-hover px-3 text-sm font-semibold text-on-primary disabled:opacity-50"
-            data-testid="admin-user-role-grant"
-          >
-            {roleBusy === 'grant' && <Loader2 className="h-4 w-4 animate-spin" />}
-            부여
-          </button>
-          <button
-            type="button"
-            disabled={roleBusy !== null || !user.roles.includes(roleDraft)}
-            onClick={() => void onRoleMutation('revoke')}
-            className="inline-flex h-10 items-center justify-center gap-2 rounded-sm border border-error-text px-3 text-sm font-semibold text-error-text disabled:opacity-50"
-            data-testid="admin-user-role-revoke"
-          >
-            {roleBusy === 'revoke' && <Loader2 className="h-4 w-4 animate-spin" />}
-            회수
-          </button>
-        </div>
-      </div>
     </Section>
   );
 }

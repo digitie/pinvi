@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
+import { adminPath } from './admin-session';
 
 const enabled = process.env.PINVI_M04_LIVE_E2E === '1';
 const adminEmail = process.env.PINVI_M04_LIVE_EMAIL;
@@ -81,8 +82,9 @@ test.describe('M04 isolated Map feature-request queue live e2e', () => {
       throw new Error('M04 live fixture endpoint가 준비되지 않았습니다.');
     }
     const webOrigin = new URL(webBaseUrl).origin;
-    const apiOrigin = new URL(apiBaseUrl).origin;
     const approvePath = `/admin/feature-requests/${featureRequestId}/approve`;
+    const isProxiedApproval = (url: URL) =>
+      url.origin === webOrigin && adminPath(url) === approvePath;
     let foreignDocumentOrigin: string | null = null;
     page.on('framenavigated', (frame) => {
       if (frame === page.mainFrame() && frame.url() !== 'about:blank') {
@@ -101,14 +103,13 @@ test.describe('M04 isolated Map feature-request queue live e2e', () => {
     await expect(page.getByTestId('admin-fr-queue-payload-notice')).toBeVisible();
     await page.getByTestId('admin-fr-reason').fill(reason);
 
-    // M04 attestation은 승인 mutation이 이 격리 API로만 전달된 경우에만 유효하다.
-    // Web 이미지의 baked endpoint가 바뀐 경우 외부/공유 API로의 요청은 전송 전에 막는다.
+    // M04 attestation은 승인 mutation이 이 격리 웹의 관리 프록시로만 전달된 경우에만 유효하다.
+    // API를 직접 부르거나 다른 곳으로 가는 승인 요청은 전송 전에 막는다.
     await page.route(
-      (url) => url.pathname === approvePath,
+      (url) => url.pathname.endsWith(approvePath),
       async (route) => {
         const request = route.request();
-        const requestUrl = new URL(request.url());
-        if (request.method() === 'POST' && requestUrl.origin !== apiOrigin) {
+        if (request.method() === 'POST' && !isProxiedApproval(new URL(request.url()))) {
           await route.abort('blockedbyclient');
           return;
         }
@@ -117,19 +118,15 @@ test.describe('M04 isolated Map feature-request queue live e2e', () => {
     );
     const approvalRequestPromise = page.waitForRequest((request) => {
       const requestUrl = new URL(request.url());
-      return request.method() === 'POST' && requestUrl.pathname === approvePath;
+      return request.method() === 'POST' && requestUrl.pathname.endsWith(approvePath);
     });
-    const responsePromise = page.waitForResponse((response) => {
-      const responseUrl = new URL(response.url());
-      return (
-        response.request().method() === 'POST' &&
-        responseUrl.origin === apiOrigin &&
-        responseUrl.pathname === approvePath
-      );
-    });
+    const responsePromise = page.waitForResponse(
+      (response) =>
+        response.request().method() === 'POST' && isProxiedApproval(new URL(response.url())),
+    );
     await page.getByTestId('admin-fr-approve').click();
     const approvalRequest = await approvalRequestPromise;
-    expect(new URL(approvalRequest.url()).origin).toBe(apiOrigin);
+    expect(isProxiedApproval(new URL(approvalRequest.url()))).toBe(true);
     const response = await responsePromise;
     expect(response.status()).toBe(200);
     expect(response.request().redirectedFrom()).toBeNull();

@@ -7,17 +7,20 @@ stdout에 kor-travel-geo 공개 API key를 그대로 찍었다(`api_call_log` �
 
 from __future__ import annotations
 
+import asyncio
 import io
 import logging
 import sys
 from collections.abc import Iterator
+from typing import Any
 
 import httpx
 import pytest
 import structlog
 
 from app.clients.kor_travel_geo import KorTravelGeoClient
-from app.core.logging import configure_logging, get_logger
+from app.core.logging import configure_logging, get_logger, install_secret_redaction
+from app.middleware.api_call_logging import _redacted_url
 
 SECRET = "SECRET-GEO-KEY-1234"
 _TOUCHED_LOGGERS = ("httpx", "httpcore", "uvicorn", "uvicorn.access", "uvicorn.error")
@@ -173,6 +176,67 @@ def test_uvicorn_access_line_keeps_args_shape_and_hides_inbound_token() -> None:
     assert f"GET /api/v1/trips/{trip_id}/shared/[REDACTED] HTTP/1.1" in lines
     assert "GET /api/v1/storage/downloads/[REDACTED] HTTP/1.1" in lines
     assert SECRET not in lines
+
+
+async def test_real_uvicorn_access_line_hides_location_and_search(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """uvicorn 서버가 실제로 남긴 줄로 본다. 새 버전이 경로를 다르게 적어도 가려져야 한다."""
+
+    from uvicorn import Config, Server
+    from uvicorn.logging import AccessFormatter
+
+    async def app(_scope: object, _receive: object, send: Any) -> None:
+        await send({"type": "http.response.start", "status": 200, "headers": []})
+        await send({"type": "http.response.body", "body": b""})
+
+    stream = io.StringIO()
+    handler = logging.StreamHandler(stream)
+    handler.setFormatter(AccessFormatter('%(client_addr)s - "%(request_line)s" %(status_code)s'))
+    server = Server(Config(app, host="127.0.0.1", port=0, lifespan="off", log_config=None))
+    access = logging.getLogger("uvicorn.access")
+    monkeypatch.setattr(access, "handlers", [handler])
+    monkeypatch.setattr(access, "filters", [])
+    monkeypatch.setattr(access, "propagate", False)
+    access.setLevel(logging.INFO)
+    install_secret_redaction()
+
+    serving = asyncio.create_task(server.serve())
+    try:
+        while not server.started:
+            assert not serving.done()
+            await asyncio.sleep(0.01)
+        port = server.servers[0].sockets[0].getsockname()[1]
+        async with httpx.AsyncClient(base_url=f"http://127.0.0.1:{port}") as client:
+            for target in (
+                "/features/nearby?lat=37.566512&lon=126.978045&radius_m=500",
+                "/search?q=%EC%84%9C%EC%9A%B8&bbox=126.978045,37.566512,127.1,37.6",
+                "/transport/markers-near?points=126.978045,37.566512",
+                "/public/festivals/map-markers?min_lat=37.566512&max_lon=126.978045&month=5",
+                "/geo/geocode?query=%EC%84%9C%EC%9A%B8",
+            ):
+                assert (await client.get(target)).status_code == 200
+    finally:
+        server.should_exit = True
+        await serving
+
+    lines = stream.getvalue()
+    assert len(lines.splitlines()) == 5
+    assert "/features/nearby?lat=[REDACTED]&lon=[REDACTED]&radius_m=500" in lines
+    assert "&month=5" in lines
+    for value in ("37.566512", "126.978045", "%EC%84%9C%EC%9A%B8", "37.6"):
+        assert value not in lines
+
+
+def test_outbound_call_url_hides_location_and_search() -> None:
+    for url in (
+        "https://dapi.kakao.com/v2/local/search/keyword.json?query=%EC%84%9C%EC%9A%B8&x=126.97&y=37.56",
+        "http://geo.test/v1/reverse?lon=126.97&lat=37.56",
+        "http://forest.test/v1/places?latitude=37.56&longitude=126.97&dataset=trail",
+    ):
+        text = _redacted_url(httpx.URL(url))
+        assert text.startswith(url.partition("?")[0])
+        assert not any(value in text for value in ("37.56", "126.97", "%EC%84%9C"))
 
 
 def test_access_log_keeps_client_band_through_installed_filters() -> None:

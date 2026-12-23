@@ -28,7 +28,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: digitie/kor-travel-common
-          ref: f3b9e53da14be41145b34eaf7c8bf2f93b0ea8e1
+          ref: a2cb7f65fe8bec251cd8af3b0dd67daa044c970c
           path: common
           persist-credentials: false
       - name: Check Common adoption
@@ -47,23 +47,23 @@ jobs:
           --ux apps/mobile
 
   migrations:
-    uses: digitie/kor-travel-common/.github/workflows/alembic-check.yml@f3b9e53da14be41145b34eaf7c8bf2f93b0ea8e1
+    uses: digitie/kor-travel-common/.github/workflows/alembic-check.yml@a2cb7f65fe8bec251cd8af3b0dd67daa044c970c
     with:
       name: migration-contract
-      common-ref: f3b9e53da14be41145b34eaf7c8bf2f93b0ea8e1
+      common-ref: a2cb7f65fe8bec251cd8af3b0dd67daa044c970c
 
   ledger:
-    uses: digitie/kor-travel-common/.github/workflows/task-ledger-check.yml@f3b9e53da14be41145b34eaf7c8bf2f93b0ea8e1
+    uses: digitie/kor-travel-common/.github/workflows/task-ledger-check.yml@a2cb7f65fe8bec251cd8af3b0dd67daa044c970c
     with:
       name: task-history
-      common-ref: f3b9e53da14be41145b34eaf7c8bf2f93b0ea8e1
+      common-ref: a2cb7f65fe8bec251cd8af3b0dd67daa044c970c
       config: .github/task-ledger.toml
 
   docs:
-    uses: digitie/kor-travel-common/.github/workflows/docs-check.yml@f3b9e53da14be41145b34eaf7c8bf2f93b0ea8e1
+    uses: digitie/kor-travel-common/.github/workflows/docs-check.yml@a2cb7f65fe8bec251cd8af3b0dd67daa044c970c
     with:
       name: documentation-policy
-      common-ref: f3b9e53da14be41145b34eaf7c8bf2f93b0ea8e1
+      common-ref: a2cb7f65fe8bec251cd8af3b0dd67daa044c970c
       # The step above runs Common's link validator with the journal fold location.
       link-check: false
       redaction-scope: docs

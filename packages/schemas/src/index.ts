@@ -20,7 +20,6 @@ export {
   LoginRequestSchema,
   AuthUserOAuthIdentitySchema,
   AuthUserSchema,
-  AdminIdentityBodySchema,
   OAuthProviderNameSchema,
   OAuthProviderSchema,
   OAuthProvidersResponseSchema,
@@ -34,7 +33,6 @@ export type {
   VerifyEmailResendResponse,
   AuthUserOAuthIdentity,
   AuthUser,
-  AdminIdentityBody,
   OAuthProvider,
   OAuthProvidersResponse,
   OAuthStartRequest,
@@ -258,6 +256,7 @@ export {
   AvatarApplyRequestSchema,
   AvatarInfoSchema,
   AvatarUploadUrlRequestSchema,
+  AdminUploadUrlRequestSchema,
   UploadUrlRequestSchema,
   UploadUrlResponseSchema,
   DownloadUrlResponseSchema,
@@ -273,6 +272,7 @@ export type {
   AvatarApplyRequest,
   AvatarInfo,
   AvatarUploadUrlRequest,
+  AdminUploadUrlRequest,
   UploadUrlRequest,
   UploadUrlResponse,
   DownloadUrlResponse,
@@ -286,9 +286,8 @@ export type {
 export {
   AdminUserSummarySchema,
   AdminRoleSchema,
-  MutableAdminRoleSchema,
+  AdminAuthEventSchema,
   AdminUserDetailSchema,
-  AdminUserRoleMutationRequestSchema,
   AdminUserLifecycleRequestSchema,
   AdminUserLifecycleConfirmRequestSchema,
   AdminUserSessionRecordSchema,
@@ -462,9 +461,8 @@ export {
 export type {
   AdminUserSummary,
   AdminRole,
-  MutableAdminRole,
+  AdminAuthEvent,
   AdminUserDetail,
-  AdminUserRoleMutationRequest,
   AdminUserLifecycleRequest,
   AdminUserLifecycleConfirmRequest,
   AdminUserSessionRecord,
@@ -847,6 +845,7 @@ export {
   RailStationDetailResponseSchema,
   RailStationNeighborSchema,
   RailStationRouteSchema,
+  FerryTimetableResponseSchema,
   RailStationTimetableResponseSchema,
   FuelPriceComparisonSchema,
   FuelPriceDistributionSchema,
@@ -895,6 +894,8 @@ export type {
   RailStationNeighbor,
   RailStationRoute,
   RailStationStop,
+  FerryDeparture,
+  FerryTimetableResponse,
   RailStationTimetableResponse,
   FuelPrice,
   FuelPriceComparison,
@@ -953,3 +954,6 @@ export type {
   UserHome,
 } from './home';
 export * from './mobility';
+
+export { LandslideNoticeSchema, LandslideNoticeResponseSchema } from './landslide';
+export type { LandslideNotice, LandslideNoticeResponse } from './landslide';

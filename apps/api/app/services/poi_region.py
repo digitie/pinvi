@@ -8,8 +8,8 @@ snapshot의 `geo_region`에 남긴다.
 - 기존 snapshot 키는 건드리지 않는다. 결과는 별도 키 `geo_region`에만 쓴다:
   - 찾음: `{"status": "found", "sido_code", "sig_cd", "sido", "sigungu", "source", "resolved_at"}`
   - 행정구역 밖(바다 등): `{"status": "not_found", "source", "resolved_at"}` — 다시 묻지 않는다.
-- geo 장애·4xx면 아무것도 쓰지 않는다. 다음 백필(`app.commands.poi_region_backfill`)이 다시 시도한다.
-- 쓰기는 조회한 좌표가 그대로이고 `geo_region`이 아직 없을 때만 한다(그 사이 장소가 옮겨졌거나 다른 쓰기가
+- geo 장애·4xx이거나 모르는 시도 코드면 아무것도 쓰지 않는다. 다음 백필(`app.commands.poi_region_backfill`)이 다시 시도한다.
+- 쓰기는 조회한 좌표가 그대로이고 찾아 둔 지역이 아직 없을 때만 한다(그 사이 장소가 옮겨졌거나 다른 쓰기가
   먼저 끝났으면 버린다). 버전은 올리지 않는다 — 사용자의 편집(If-Match)과 다투지 않는 파생 값이다.
 """
 
@@ -79,10 +79,18 @@ def snapshot_coord(snapshot: object) -> Coord | None:
     return Coord(lon=float(lon), lat=float(lat))
 
 
-def needs_region_lookup(snapshot: object) -> bool:
-    """좌표가 있고, 시도를 아직 정할 수 없고, 조회한 적도 없는 snapshot."""
-    if not isinstance(snapshot, Mapping) or GEO_REGION_KEY in snapshot:
+def needs_region_lookup(snapshot: object, *, retry_not_found: bool = False) -> bool:
+    """좌표가 있고, 시도를 아직 정할 수 없고, 조회한 적도 없는 snapshot.
+
+    `retry_not_found`면 예전에 찾지 못한 것도 다시 묻는다.
+    """
+    if not isinstance(snapshot, Mapping):
         return False
+    if GEO_REGION_KEY in snapshot:
+        asked = snapshot[GEO_REGION_KEY]
+        missed = isinstance(asked, Mapping) and asked.get("status") == "not_found"
+        if not (retry_not_found and missed):
+            return False
     return snapshot_coord(snapshot) is not None and sido_from_snapshot(snapshot) is None
 
 
@@ -112,6 +120,17 @@ def region_from_reverse(payload: Mapping[str, Any]) -> dict[str, str] | None:
     return None
 
 
+def _has_unknown_code(payload: Mapping[str, Any]) -> bool:
+    """geo는 행정구역을 줬는데 우리가 모르는 시도 코드다. 행정구역 밖과 섞으면 다시 묻지 않게 된다."""
+    candidates = payload.get("candidates")
+    regions = (
+        candidate.get("region")
+        for candidate in (candidates if isinstance(candidates, list) else [])
+        if isinstance(candidate, Mapping)
+    )
+    return any(isinstance(r, Mapping) and (r.get("sig_cd") or r.get("bjd_cd")) for r in regions)
+
+
 async def lookup_region(
     client: ReverseGeocoder,
     coord: Coord,
@@ -119,7 +138,7 @@ async def lookup_region(
     max_attempts: int | None = None,
     attempt_timeout_seconds: float | None = None,
 ) -> dict[str, str] | None:
-    """좌표 → `geo_region` 값. 장애·4xx면 None(아무것도 쓰지 않는다)."""
+    """좌표 → `geo_region` 값. 장애·4xx이거나 모르는 시도 코드면 None(아무것도 쓰지 않는다)."""
     try:
         payload = await client.reverse(
             lon=coord.lon,
@@ -134,13 +153,16 @@ async def lookup_region(
         logger.info("poi_region.lookup_unavailable", extra={"error": type(exc).__name__})
         return None
     found = region_from_reverse(payload)
+    if found is None and _has_unknown_code(payload):
+        logger.warning("poi_region.unknown_sido")
+        return None
     return found if found is not None else {"status": "not_found"}
 
 
 async def store_region(
     db: AsyncSession, *, poi_id: uuid.UUID, coord: Coord, region: Mapping[str, str]
 ) -> bool:
-    """조회한 좌표가 그대로이고 `geo_region`이 없을 때만 snapshot에 합친다. 썼으면 True."""
+    """조회한 좌표가 그대로이고 찾아 둔 지역이 없을 때만 snapshot에 합친다. 썼으면 True."""
     value = {
         **region,
         "source": GEO_REGION_SOURCE,
@@ -154,7 +176,8 @@ async def store_region(
                    || jsonb_build_object(:key, CAST(:value AS jsonb))
              WHERE attachment_id = :poi_id
                AND deleted_at IS NULL
-               AND NOT (feature_snapshot ? :key)
+               AND (NOT (feature_snapshot ? :key)
+                    OR feature_snapshot -> :key ->> 'status' = 'not_found')
                AND (feature_snapshot #>> '{coord,lon}')::double precision = :lon
                AND (feature_snapshot #>> '{coord,lat}')::double precision = :lat
             """
@@ -177,10 +200,15 @@ async def resolve_poi_region(
     *,
     max_attempts: int | None = None,
     attempt_timeout_seconds: float | None = None,
+    retry_not_found: bool = False,
 ) -> RegionOutcome:
     """한 장소의 시도를 정한다(필요할 때만 geo 호출). 호출부가 commit한다."""
     poi = await db.get(TripDayPoi, poi_id)
-    if poi is None or poi.deleted_at is not None or not needs_region_lookup(poi.feature_snapshot):
+    if (
+        poi is None
+        or poi.deleted_at is not None
+        or not needs_region_lookup(poi.feature_snapshot, retry_not_found=retry_not_found)
+    ):
         return "skipped"
     coord = snapshot_coord(poi.feature_snapshot)
     assert coord is not None  # needs_region_lookup가 확인했다

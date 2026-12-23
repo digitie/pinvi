@@ -4,6 +4,7 @@ from fastapi import APIRouter
 
 from app.api.v1.admin import (
     abuse,
+    accounts,
     api_checks,
     audit,
     backup,
@@ -33,12 +34,14 @@ from app.api.v1.admin import (
     settings,
     stats,
     storage_retention,
+    storage_uploads,
     trips,
     users,
 )
 from app.api.v1.admin.dev_safety import is_dev_safety_route_enabled
 
 admin_router = APIRouter()
+admin_router.include_router(accounts.router)
 admin_router.include_router(abuse.router)
 admin_router.include_router(api_checks.router)
 admin_router.include_router(users.router)
@@ -68,6 +71,7 @@ admin_router.include_router(etl.router)
 admin_router.include_router(ops.router)
 admin_router.include_router(retention.router)
 admin_router.include_router(storage_retention.router)
+admin_router.include_router(storage_uploads.router)
 admin_router.include_router(settings.router)
 
 if is_dev_safety_route_enabled():

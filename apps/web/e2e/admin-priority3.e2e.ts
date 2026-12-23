@@ -1,4 +1,5 @@
 import { expect, test } from './fixtures';
+import { adminPath, mockAdminSession } from './admin-session';
 import type {
   AdminApiCallEntry,
   AdminFeatureDetail,
@@ -117,7 +118,7 @@ const resources: OpsResources = {
 
 async function routeDependencies(page: import('@playwright/test').Page) {
   await page.route(
-    (url) => url.port === '12801' && url.pathname === '/admin/ops/dependencies',
+    (url) => adminPath(url) === '/admin/ops/dependencies',
     (route) => route.fulfill({ json: { data: { items: dependencies }, meta: opsMeta } }),
   );
 }
@@ -280,22 +281,14 @@ const featureDetail: AdminFeatureDetail = {
 };
 
 test.beforeEach(async ({ page }) => {
-  await page.route(
-    (url) => url.port === '12801' && url.pathname === '/auth/me',
-    async (route) => {
-      await route.fulfill({
-        contentType: 'application/json',
-        body: JSON.stringify({ data: adminUser }),
-      });
-    },
-  );
+  await mockAdminSession(page, adminUser);
 });
 
 test('Admin Features가 Pinvi proxy로 목록 필터와 상세를 조회한다', async ({ page }) => {
   const requests: string[] = [];
 
   await page.route(
-    (url) => url.port === '12801' && url.pathname === '/admin/features',
+    (url) => adminPath(url) === '/admin/features',
     async (route) => {
       requests.push(route.request().url());
       await route.fulfill({
@@ -305,7 +298,7 @@ test('Admin Features가 Pinvi proxy로 목록 필터와 상세를 조회한다',
     },
   );
   await page.route(
-    (url) => url.port === '12801' && url.pathname === '/admin/features/f_place_1',
+    (url) => adminPath(url) === '/admin/features/f_place_1',
     async (route) => {
       requests.push(route.request().url());
       await route.fulfill({
@@ -361,7 +354,7 @@ test('Admin Features가 Pinvi proxy로 목록 필터와 상세를 조회한다',
 
 test('Admin 대시보드가 앱 소유 통계를 표시한다', async ({ page }) => {
   await page.route(
-    (url) => url.port === '12801' && url.pathname === '/admin/stats/overview',
+    (url) => adminPath(url) === '/admin/stats/overview',
     async (route) => {
       await route.fulfill({
         contentType: 'application/json',
@@ -438,7 +431,7 @@ test('Admin 대시보드가 앱 소유 통계를 표시한다', async ({ page })
 test('Admin 시스템 화면이 의존 API와 Docker 상태를 표시한다', async ({ page }) => {
   await routeDependencies(page);
   await page.route(
-    (url) => url.port === '12801' && url.pathname === '/admin/ops/resources',
+    (url) => adminPath(url) === '/admin/ops/resources',
     (route) =>
       route.fulfill({
         json: {
@@ -480,7 +473,7 @@ test('Admin API 호출 로그가 필터를 API에 전달한다', async ({ page }
   const requests: string[] = [];
 
   await page.route(
-    (url) => url.port === '12801' && url.pathname === '/admin/ops/calls/outbound/list',
+    (url) => adminPath(url) === '/admin/ops/calls/outbound/list',
     async (route) => {
       requests.push(route.request().url());
       await route.fulfill({
@@ -527,7 +520,7 @@ test('CPO 위치 감사 로그가 마스킹 좌표와 날짜 필터를 표시한
   const requests: string[] = [];
 
   await page.route(
-    (url) => url.port === '12801' && url.pathname === '/admin/audit/location',
+    (url) => adminPath(url) === '/admin/audit/location',
     async (route) => {
       requests.push(route.request().url());
       await route.fulfill({
@@ -564,7 +557,7 @@ test('CPO 위치 감사 로그가 마스킹 좌표와 날짜 필터를 표시한
 test('Feature 직접 링크는 종료된 대상도 검색하고 상세를 바로 연다', async ({ page }) => {
   let listUrl: string | null = null;
   await page.route(
-    (url) => url.port === '12801' && url.pathname === '/admin/features',
+    (url) => adminPath(url) === '/admin/features',
     async (route) => {
       listUrl = route.request().url();
       await route.fulfill({
@@ -581,7 +574,7 @@ test('Feature 직접 링크는 종료된 대상도 검색하고 상세를 바로
     },
   );
   await page.route(
-    (url) => url.port === '12801' && url.pathname === '/admin/features/f_place_1',
+    (url) => adminPath(url) === '/admin/features/f_place_1',
     async (route) => {
       await route.fulfill({
         contentType: 'application/json',

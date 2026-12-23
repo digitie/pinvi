@@ -1,28 +1,11 @@
 import { PINVI_BACKUP_STATE_LABELS } from '../lib/admin/backupStateLabels';
 import { expect, test, type Page } from './fixtures';
+import { mockAdminSession } from './admin-session';
 
-const adminUserId = '55555555-5555-4555-8555-555555555555';
 const restoreUiEnabled = process.env.NEXT_PUBLIC_PINVI_RESTORE_HOTSWAP_UI_ENABLED === '1';
 
 async function mockAdminAuth(page: Page) {
-  await page.route(/.*\/auth\/me$/, async (route) => {
-    await route.fulfill({
-      contentType: 'application/json',
-      body: JSON.stringify({
-        data: {
-          user_id: adminUserId,
-          email: 'admin@example.com',
-          nickname: '관리자',
-          avatar_url: null,
-          status: 'active',
-          roles: ['user', 'admin'],
-          email_verified_at: '2026-06-01T09:00:00+09:00',
-          has_password: true,
-          oauth_identities: [],
-        },
-      }),
-    });
-  });
+  await mockAdminSession(page, { roles: ['admin'] });
 }
 
 type MockRecord = {
@@ -373,7 +356,10 @@ test('Admin backup 복원 대화가 restore POST 5xx를 실패로 표시하고 �
 
   // 끝난 실행은 닫을 수 있고, 다시 열면 계획을 새로 조회해 재시도할 수 있다. 잠김이 풀리면 머리글 X(닫기)도
   // 다시 보이므로 하단 동작 줄의 닫기를 누른다.
-  await dialog(page).locator('[data-slot="dialog-footer"]').getByRole('button', { name: '닫기' }).click();
+  await dialog(page)
+    .locator('[data-slot="dialog-footer"]')
+    .getByRole('button', { name: '닫기' })
+    .click();
   await expect(dialog(page)).toHaveCount(0);
   await page.getByTestId('admin-backup-restore').first().click();
   await expect(dialog(page)).toHaveAttribute('data-step', 'confirm');

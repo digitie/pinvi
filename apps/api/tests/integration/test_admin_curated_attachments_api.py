@@ -175,7 +175,13 @@ async def test_curated_upload_url_requires_admin(
     assert hidden.status_code == 404
 
     admin_id = await _admin(session_factory)
-    allowed = await client.post("/storage/upload-urls", json=body, cookies=auth_cookies(admin_id))
+    # 일반 사용자는 관리 경로로도, 관리자는 일반 경로로도 받지 못한다.
+    for path, who in (("/admin/storage/upload-urls", user_id), ("/storage/upload-urls", admin_id)):
+        response = await client.post(path, json=body, cookies=auth_cookies(who))
+        assert response.status_code == 404
+    allowed = await client.post(
+        "/admin/storage/upload-urls", json=body, cookies=auth_cookies(admin_id)
+    )
     assert allowed.status_code == 200, allowed.text
     data = allowed.json()["data"]
     assert data["bucket"] == "pinvi-media"

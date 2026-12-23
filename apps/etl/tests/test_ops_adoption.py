@@ -20,7 +20,7 @@ def test_run_id_only_goes_to_its_own_engine(monkeypatch):
     db.create_engine()
     original = create.call_args.kwargs["connect_args"]["server_settings"]
     assert original == base
-    context = SimpleNamespace(run_id=None)
+    context = SimpleNamespace(run_id=None, dagster_run=None)
     for value, expected in [
         ("01234567-1234-4234-a234-0123456789ab", "dagster-run:01234567"),
         ("not-a-run", None),

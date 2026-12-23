@@ -1150,7 +1150,8 @@ def test_live_ui_gates_pin_the_exact_checkout_revision() -> None:
         ROOT / "apps/web/e2e/admin-feature-reference-reconciliations-live-mutating.live.ts"
     ).read_text(encoding="utf-8")
     assert "unexpectedApiMutations" in live_e2e
-    assert "requestUrl.pathname === '/auth/login'" in live_e2e
+    assert "requestUrl.pathname === '/api/auth/login'" in live_e2e
+    assert "expect(directApiRequests).toEqual([])" in live_e2e
     assert "isReadOnlyRequest" in live_e2e
     assert "method === 'OPTIONS'" in live_e2e
 

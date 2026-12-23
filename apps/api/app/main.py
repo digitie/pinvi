@@ -13,9 +13,11 @@ from fastapi import FastAPI, HTTPException
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from kortravelcommon.ops.request_log import RequestLogMiddleware
+from kortravelcommon.service_tokens import service_key_problems
 
 from app import __version__
 from app.api.v1 import api_router
+from app.api.v1.telegram_planner import planner_keys
 from app.clients.kakao_local import kakao_local_client_lifespan
 from app.clients.kor_travel_forest import kor_travel_forest_client_lifespan
 from app.clients.kor_travel_geo import kor_travel_geo_client_lifespan
@@ -34,6 +36,7 @@ from app.core.config import settings
 from app.core.errors import http_exception_handler, validation_exception_handler
 from app.core.logging import configure_logging, get_logger
 from app.core.ops_console import ops_telemetry_lifespan, request_client_key, request_sink
+from app.middleware.admin_proxy import AdminProxyMiddleware
 from app.middleware.geofence import GeofenceMiddleware, validate_geofence_configuration
 from app.middleware.location_audit import LocationAuditMiddleware
 from app.middleware.prometheus import PrometheusMetricsMiddleware, prometheus_metrics
@@ -50,7 +53,9 @@ from app.services.encyclopedia import load_index
 from app.services.feature_reference_reconciliation_worker import (
     feature_reference_reconciliation_worker_lifespan,
 )
+from app.services.ferry_ports import ferry_ports_lifespan
 from app.services.fuel_unobserved import fuel_unobserved_lifespan
+from app.services.landslide_notices import landslide_notices_lifespan
 from app.services.location_audit import location_audit_outbox_worker_lifespan
 from app.services.m05_activation_anchor import verify_m05_activation_database_anchor
 from app.services.ops_console_bridge import ops_dagster_lifespan
@@ -69,6 +74,7 @@ async def _background_workers(app: FastAPI) -> AsyncIterator[None]:
         poi_research_lifespan(app),
         # 90일 넘게 유가 자료에 없는 주유소 목록(6시간마다).
         fuel_unobserved_lifespan(app),
+        ferry_ports_lifespan(app),
         cache_target_sync_worker_lifespan(app),
         feature_reference_reconciliation_worker_lifespan(app),
         # ADR-083 — 보존기한 파기 예약 실행(기본 꺼짐, 켜도 관리자 승인 24시간 뒤부터 실제 파기).
@@ -87,6 +93,10 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         version=__version__,
         environment=settings.pinvi_environment,
     )
+    if problem := settings.admin_proxy_problem():
+        log.error("pinvi.admin_login.unavailable", reason=problem)
+    if key_problems := service_key_problems(planner_keys()):
+        log.error("pinvi.telegram_planner.key_unusable", reasons=key_problems)
     for warning in validate_geofence_configuration():
         log.warning("pinvi.geofence.config_warning", warning=warning)
     for warning in email_config_warnings():
@@ -119,6 +129,8 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         kor_travel_transport_client_lifespan(app),
         # ADR-088 — 숲·산 장소. 설정이 없으면 client 없이 기동하고 Map만 쓴다.
         kor_travel_forest_client_lifespan(app),
+        # forest와 geo client가 열린 뒤에 둔다. 기본은 꺼져 있다.
+        landslide_notices_lifespan(app),
         kakao_local_client_lifespan(app),
         naver_local_client_lifespan(app),
         _background_workers(app),
@@ -160,6 +172,8 @@ app.add_middleware(
     expose_headers=["Retry-After"],
 )
 app.add_middleware(SecurityHeadersMiddleware)
+# 접속 주소와 관리자 표시를 정하므로 가장 바깥에 둔다.
+app.add_middleware(AdminProxyMiddleware)
 
 app.add_exception_handler(HTTPException, http_exception_handler)
 app.add_exception_handler(RequestValidationError, validation_exception_handler)

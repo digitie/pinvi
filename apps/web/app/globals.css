@@ -1,7 +1,7 @@
 /* Hallmark · genre: modern-minimal · design-system: DESIGN.md("Hallmark 잠금 시스템") + docs/design/styleseed-rules.md · designed-as-app
  * theme: pinvi-locked (paper oklch(100% 0 0) · ink oklch(25.2% 0 0) · accent Rausch oklch(65.8% 0.231 17) · cta oklch(57.7% 0.228 18.5))
- * type: "Pretendard Variable" display 700 / body 400 · macrostructure: Narrative Workflow(/) · Workbench(app) · Long Document(legal·shared)
- * nav: N1(공개 masthead) · footer: Ft2(colophon 1줄) · enrichment: Tier-B 손그림 SVG(랜딩 한정) · motion: fade ≤200ms, reduced-motion 전역
+ * type: "Pretendard Variable" display 700 / body 400 · macrostructure: Map / Diagram(/) · Workbench(app) · Long Document(legal·shared)
+ * nav: N1(공개 masthead) · footer: Ft2(colophon 1줄) · enrichment: Tier-B SVG 전국 지도 + 출처를 적은 사진(랜딩 한정) · motion: fade ≤200ms, reduced-motion 전역
  * pre-emit critique: P4 H4 E4 S4 R5 V4 */
 
 /* Pretendard Variable — npm `pretendard` dynamic subset(한글 서브셋 분할, font-display: swap). 외부 CDN·render-blocking @import 없음. */
@@ -345,9 +345,11 @@ body {
 }
 
 /* 공통 로그인·메뉴·관리자 셸의 색상 역할을 PinVi 팔레트에 매핑한다. 사용자 표면에는 전파하지 않는다.
-   메뉴의 밝기와 위험 색은 공용 서비스 프로필이 담당한다. */
+   메뉴의 밝기와 위험 색은 공용 서비스 프로필이 담당한다.
+   공용 화면이 스스로 여는 창(`.bg-popover`)은 body 아래에 그려지므로 따로 적는다. 사용자 화면의 창은 이 class가 없다. */
 [data-pv-surface='admin'],
-[data-slot='admin-shell-drawer'] {
+[data-slot='admin-shell-drawer'],
+:is([data-slot='dialog-content'], [data-slot='alert-dialog-content']).bg-popover {
   --kt-font-sans: var(--font-sans);
   --kt-brand: var(--color-cta);
   --kt-brand-hover: var(--color-cta-hover);
@@ -358,7 +360,8 @@ body {
      관리자 범위에서 다시 묶는다. utility `--color-primary`는 PinVi theme이 이미 정하므로 영향이 없다. */
   --primary: var(--color-primary);
 }
-[data-pv-surface='admin'] {
+[data-pv-surface='admin'],
+:is([data-slot='dialog-content'], [data-slot='alert-dialog-content']).bg-popover {
   --kt-brand-tint: var(--color-admin-brand-tint);
   --kt-focus: var(--color-cta);
   --kt-text-primary: var(--color-ink);
@@ -493,13 +496,25 @@ body {
   --color-surface-subtle: var(--color-admin-subtle);
 }
 [data-pv-surface='admin'] .bg-muted,
-[data-slot='admin-shell-drawer'] .bg-muted {
+[data-slot='admin-shell-drawer'] .bg-muted,
+:is([data-slot='dialog-footer'], [data-slot='alert-dialog-footer']) {
+  background-color: var(--color-admin-subtle);
+}
+/* 공통 버튼의 hover·펼침 바탕도 위와 같은 색이다. PinVi의 `muted`는 글자색이라 그대로 두면 글자가 묻힌다. */
+:is(
+    [data-pv-surface='admin'],
+    [data-slot='admin-shell-drawer'],
+    [data-slot='dialog-content'],
+    [data-slot='alert-dialog-content']
+  )
+  .hover\:bg-muted:is(:hover, [aria-expanded='true']):not([aria-pressed='true']) {
   background-color: var(--color-admin-subtle);
 }
 
 /* 관리자만 공통 부품의 radius를 밀도 프로필에 맞춘다. */
 [data-pv-surface='admin'],
-[data-slot='admin-shell-drawer'] {
+[data-slot='admin-shell-drawer'],
+:is([data-slot='dialog-content'], [data-slot='alert-dialog-content']).bg-popover {
   --radius-sm: var(--radius-control);
   --radius-md: var(--radius-control);
   --radius-lg: var(--radius-panel);

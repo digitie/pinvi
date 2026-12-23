@@ -6,9 +6,10 @@ RBAC 상세는 [`docs/architecture/admin-rbac.md`](../architecture/admin-rbac.md
 
 ## 1. 인증 / 권한
 
-- 사용자와 동일한 cookie 인증 (`pinvi_access`, `pinvi_refresh`)
-- 권한 검사는 `app.users.roles` 배열에 `admin` / `operator` / `cpo` 포함 여부
-- 미권한 사용자 → **`404 Not Found`** (존재 자체 숨김 — `403` 대신)
+- 관리 화면의 웹 서버만 부른다. 웹 서버가 관리자 세션(`pinvi_admin_session`)을 확인하고 내부 비밀과 계정 ID를 붙인다
+  ([admin-login.md](../architecture/admin-login.md) §2). 일반 사용자의 cookie와 Bearer로는 열리지 않는다
+- 권한 검사는 `app.admin_accounts`에서 계정이 켜져 있는지와 `roles`의 `admin` / `operator` / `cpo` 포함 여부
+- 미권한 요청 → **`404 Not Found`** (존재 자체 숨김 — `403` 대신)
 - 모든 mutating 액션은 `app.admin_audit_log`에 자동 기록 (`prev_hash` unique +
   advisory lock 기반 chain)
 - 위험 액션은 `access_reason` 입력 강제 (request body 또는 별도 헤더)
@@ -22,7 +23,9 @@ RBAC 상세는 [`docs/architecture/admin-rbac.md`](../architecture/admin-rbac.md
 | `GET /admin/stats/overview`                                       | 대시보드 운영 통계/그래프 지표                       | 3      |
 | `GET /admin/ops/dependencies` / `resources`                       | 의존 API·Docker 수집 / 자원·container(공용 `{ops}`) | 4      |
 | `GET /admin/users` / `{user_id}` / `PATCH`                        | 사용자 목록 / 상세 / 편집                            | 3      |
-| `POST /admin/users/{id}/roles/grant\|revoke`                      | 사용자 role 부여 / 회수 + 감사                       | 6      |
+| `GET /admin/auth-events`                                          | 관리자 로그인·로그아웃 기록(`admin`·`cpo`)           | 6      |
+| `POST /admin/roles-issues`                                        | 관리 화면의 역할 형식 오류 보고                      | 6      |
+| `POST /admin/storage/upload-urls`                                 | 추천 여행 첨부의 업로드 URL(`admin`)                 | 6      |
 | `POST /admin/users/{id}/force-verify`                             | 강제 verify (디버그)                                 | 3      |
 | `GET /admin/users/{id}/sessions`                                  | 사용자 세션 목록(IP hash만 노출)                     | 6      |
 | `POST /admin/users/{id}/sessions/*`                               | 세션 단건/전체 강제 로그아웃                         | 6      |
@@ -106,12 +109,12 @@ GET /admin/rbac/permission-matrix
     "entries": [
       {
         "resource": "admin.users",
-        "action": "role_grant_revoke",
-        "route": "/admin/users/{user_id}/roles/{grant|revoke}",
+        "action": "force_verify_disable",
+        "route": "/admin/users/{user_id}/{force-verify|disable}",
         "roles": ["admin"],
         "access_reason_required": true,
         "audit_required": true,
-        "notes": "user role 회수, 자기 admin 회수, 마지막 admin 회수를 차단한다.",
+        "notes": "자기 자신 disable은 차단한다.",
       },
     ],
   },
@@ -796,37 +799,28 @@ POST /admin/users/<user_id>/lifecycle/anonymize
   값으로 되돌린다. 자기 자신 대상은 `404`.
 - `delete`는 body에 `{ "access_reason": "...", "confirm": "DELETE" }`를 요구한다.
   `status='pending_delete'`, `is_active=false`, `deleted_at=now()`, session revoke,
-  `access_token_version` 증가를 수행한다. 권한 계정(`admin`/`operator`/`cpo`)은 role 회수 후
-  실행해야 하며 아니면 `403`.
+  `access_token_version` 증가를 수행한다. 관리자 권한이 남아 있는 일반 계정은 서버에서
+  `pinvi-admin-roles revoke-legacy`로 권한을 뺀 뒤 실행해야 하며 아니면 `403`.
 - `anonymize`는 body에 `{ "access_reason": "...", "confirm": "ANONYMIZE" }`를 요구한다.
   OAuth identity를 삭제하고 이메일을 `deleted+<user_id>@deleted.pinvi.local`로 바꾸며 profile,
   password, avatar, demographic PII를 비운 뒤 `status='deleted'`로 고정한다.
 
-### 6.5 `POST /admin/users/{user_id}/roles/grant|revoke`
+### 6.5 관리자 권한
 
-Admin은 사용자 상세 화면에서 `admin` / `operator` / `cpo` role을 부여하거나 회수할 수 있다.
-`user` role은 기본 role이므로 mutation 대상이 아니다.
+일반 사용자에게 관리자 권한을 주는 API는 없다. 관리자 계정과 권한은 관리 화면의 설정에서 관리한다
+([admin-login.md](../architecture/admin-login.md)). 웹 서버는 계정이 바뀌면 전체 목록을 `PUT /admin/internal/accounts`로,
+로그인·로그아웃은 `POST /admin/internal/auth-events`로 보낸다. 두 내부 API는 계정 ID가 붙은 요청을 404로 거절한다.
 
-```http
-POST /admin/users/<user_id>/roles/grant
-POST /admin/users/<user_id>/roles/revoke
-Content-Type: application/json
+`GET /admin/auth-events?limit=50`은 최근 기록을 돌려준다: `event_id`, `occurred_at`, `event_type`(`login`·`logout`),
+`outcome`(`succeeded`·`failed`·`denied`), `reason`, `username`, `admin_id`, `user_agent`. 접속 주소는 싣지 않는다.
 
-{
-  "role": "operator",
-  "access_reason": "운영 담당자 지정"
-}
-```
+`POST /admin/roles-issues`는 관리 화면이 로그인한 계정의 `roles`를 읽다가 만난 형식 오류의 **종류만** 받는다.
 
-- 권한: `admin`
-- 성공 응답: 갱신된 `AdminUserDetail` + 최근 audit
-- 감사: `user.role_grant` / `user.role_revoke`, `before_state.roles`, `after_state.roles`,
-  `access_reason`, `request_id`
-- role 배열은 `user`, `admin`, `operator`, `cpo` 순서로 정규화한다.
-- role 변경은 active session을 revoke하고 `users.access_token_version`을 증가시킨다.
-- 중복 부여 또는 미보유 role 회수는 `409 INVALID_STATE`.
-- 자기 자신의 `admin` role 회수와 마지막 `admin` role 회수는 `403 PERMISSION_DENIED`.
-- 권한 없는 사용자는 ADR-033 정책에 따라 `404 RESOURCE_NOT_FOUND`.
+- 본문 `{"issues": ["unknown-role"]}`: 512바이트 이하, `missing`·`not-array`·`invalid-entry`·`unknown-role`·`too-many` 중 1~5개.
+  어긋나면 400 `VALIDATION_ERROR`. `text/plain` 본문도 받는다(beacon).
+- 응답은 204다. 계정과 worker마다 상한이 있고, 넘친 보고는 dropped counter로만 센다.
+- 지표: `pinvi_web_admin_roles_issues_total{issue}`, `pinvi_web_admin_roles_issue_reports_dropped_total`. 경보는
+  [observability.md](../runbooks/observability.md) §7.
 
 ### 6.6 PII 마스킹
 
@@ -1864,13 +1858,13 @@ DELETE /admin/notice-plans/{plan_id}/pois/{poi_id}/attachments/{attachment_id}
 
 업로드 순서:
 
-1. `POST /storage/upload-urls`에 `purpose=curated_plan_attachment` 또는 `curated_poi_attachment`
+1. `POST /admin/storage/upload-urls`에 `purpose=curated_plan_attachment` 또는 `curated_poi_attachment`
    로 presigned PUT URL을 발급받는다.
 2. RustFS에 PUT 업로드한다.
 3. 위 Admin attachment POST에 `bucket`, `storage_key`, 파일 metadata를 등록한다.
 
 `bucket`은 `PINVI_RUSTFS_BUCKET`(`pinvi-media`)과 같아야 하고, `storage_key` prefix는 발급받은
-purpose/관리자 사용자 id와 일치해야 한다. 불일치 시 `422 INVALID_ATTACHMENT_STORAGE_REF`를 반환한다.
+purpose와 관리자 계정 ID에 맞아야 한다. 불일치 시 `422 INVALID_ATTACHMENT_STORAGE_REF`를 반환한다.
 
 ## 13. ETL / Record Linkage / 데이터 일관성
 

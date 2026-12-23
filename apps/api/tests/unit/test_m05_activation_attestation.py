@@ -7,8 +7,11 @@ import hashlib
 import importlib.util
 import json
 from collections.abc import Iterator
+from contextlib import contextmanager
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from threading import Thread
 
 import pytest
 from cryptography.hazmat.primitives import serialization
@@ -624,9 +627,79 @@ def test_m04_server_side_chain_rejects_provenance_identity_mismatch(
         )
 
 
-def test_m04_approval_snapshot_recomputes_the_persisted_receipt(
-    monkeypatch: pytest.MonkeyPatch,
+@contextmanager
+def _pinvi_admin_web(
+    admin_data: object, *, roles: tuple[str, ...] = ("admin",)
+) -> Iterator[tuple[str, list[tuple[str, str, object]]]]:
+    """PinVi 웹의 로그인, 세션, 관리 프록시처럼 답하는 loopback 서버."""
+
+    seen: list[tuple[str, str, object]] = []
+
+    class Handler(BaseHTTPRequestHandler):
+        def _answer(self, body: object) -> None:
+            seen.append((self.command, self.path, body))
+            origin = f"http://{self.headers['Host']}"
+            cookie = None
+            if self.path == "/api/auth/login":
+                valid = isinstance(body, dict) and body.get("password") == "test-password"
+                status = 200 if valid and self.headers["Origin"] == origin else 401
+                value: object = {"redirectTo": "/admin"}
+                cookie = "pinvi_admin_session=session-secret; Path=/; HttpOnly"
+            elif self.headers["Cookie"] != "pinvi_admin_session=session-secret":
+                status, value = 401, {}
+            elif self.path == "/api/auth/session":
+                status, value = 200, {"username": "admin@example.com", "roles": roles}
+            else:
+                status, value = 200, admin_data
+            raw = json.dumps(value).encode()
+            self.send_response(status)
+            if cookie and status == 200:
+                self.send_header("Set-Cookie", cookie)
+            self.send_header("Content-Length", str(len(raw)))
+            self.end_headers()
+            self.wfile.write(raw)
+
+        def do_GET(self) -> None:
+            self._answer(None)
+
+        def do_POST(self) -> None:
+            self._answer(json.loads(self.rfile.read(int(self.headers["Content-Length"]))))
+
+        def log_message(self, *_args: object) -> None:
+            pass
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    thread = Thread(target=server.serve_forever)
+    thread.start()
+    try:
+        yield f"http://127.0.0.1:{server.server_port}", seen
+    finally:
+        server.shutdown()
+        thread.join()
+        server.server_close()
+
+
+@pytest.mark.parametrize(
+    ("roles", "password", "error"),
+    [((), "test-password", "not an admin role"), (("admin",), "wrong-secret", "401")],
+)
+def test_pinvi_admin_login_failure_hides_the_credentials(
+    capfd: pytest.CaptureFixture[str], roles: tuple[str, ...], password: str, error: str
 ) -> None:
+    module = _attestation_module()
+    with (
+        _pinvi_admin_web({}, roles=roles) as (web_url, _seen),
+        pytest.raises(module.AttestationError, match=error) as caught,
+    ):
+        module._pinvi_admin_opener(
+            pinvi_web_url=web_url, email="admin@example.com", password=password
+        )
+    output = "".join((str(caught.value), *capfd.readouterr()))
+    for hidden in ("test-password", "wrong-secret", "session-secret", "admin@example.com"):
+        assert hidden not in output
+
+
+def test_m04_approval_snapshot_recomputes_the_persisted_receipt() -> None:
     module = _attestation_module()
     request_id = "33333333-3333-4333-8333-333333333333"
     map_receipt = {
@@ -642,21 +715,20 @@ def test_m04_approval_snapshot_recomputes_the_persisted_receipt(
         "reviewed_by_admin_id": "44444444-4444-4444-8444-444444444444",
         "status": "approved",
     }
-    responses = iter(
-        (
-            ({"data": {"roles": ["admin"]}}, b"{}"),
-            ({"data": {"items": [item]}}, b"{}"),
+    with _pinvi_admin_web({"data": {"items": [item]}}) as (web_url, seen):
+        snapshot = module._pinvi_m04_approval_snapshot(
+            pinvi_web_url=web_url,
+            request_id=request_id,
+            email="admin@example.com",
+            password="test-password",
         )
-    )
-    monkeypatch.setattr(module, "_http_json", lambda *args, **kwargs: next(responses))
 
-    snapshot = module._pinvi_m04_approval_snapshot(
-        pinvi_api_url="http://127.0.0.1:12801",
-        request_id=request_id,
-        email="admin@example.com",
-        password="test-password",
-    )
-
+    # 로그인만 비밀번호를 싣고, 관리 API는 웹을 거쳐 세션으로 읽는다.
+    assert seen == [
+        ("POST", "/api/auth/login", {"username": "admin@example.com", "password": "test-password"}),
+        ("GET", "/api/auth/session", None),
+        ("GET", "/api/admin-proxy/admin/feature-requests?status=approved&limit=100", None),
+    ]
     assert snapshot == {
         "map_pending_receipt_sha256": hashlib.sha256(
             module._canonical_json(map_receipt)

@@ -1,27 +1,11 @@
 import { expect, test } from './fixtures';
+import { mockAdminSession } from './admin-session';
 
 test('Admin Grafana embed shell이 admin guard 뒤에서 iframe을 렌더링한다', async ({ page }) => {
   const requests: string[] = [];
   page.on('request', (request) => requests.push(request.url()));
 
-  await page.route(/.*\/auth\/me$/, async (route) => {
-    await route.fulfill({
-      contentType: 'application/json',
-      body: JSON.stringify({
-        data: {
-          user_id: '44444444-4444-4444-8444-444444444444',
-          email: 'admin@example.com',
-          nickname: '관리자',
-          avatar_url: null,
-          status: 'active',
-          roles: ['user', 'admin'],
-          email_verified_at: '2026-06-01T09:00:00+09:00',
-          has_password: true,
-          oauth_identities: [],
-        },
-      }),
-    });
-  });
+  await mockAdminSession(page, { roles: ['admin'] });
   await page.route(/.*\/admin\/grafana\/health$/, async (route) => {
     await route.fulfill({
       contentType: 'application/json',
@@ -40,7 +24,9 @@ test('Admin Grafana embed shell이 admin guard 뒤에서 iframe을 렌더링한�
   await expect(page.getByRole('heading', { name: 'Grafana' })).toBeVisible();
   await expect(page.getByTestId('admin-grafana-health-status')).toContainText('정상');
   await expect(page.getByTestId('admin-grafana-frame')).toBeVisible();
-  await expect(page.getByTestId('admin-grafana-origin')).toContainText('http://pinvi-grafana.e2e.invalid:12205');
+  await expect(page.getByTestId('admin-grafana-origin')).toContainText(
+    'http://pinvi-grafana.e2e.invalid:12205',
+  );
   await expect(page.getByTestId('admin-grafana-dashboard-list')).toContainText('DB pool');
   await expect(page.getByTestId('admin-nav--admin-grafana')).toBeVisible();
 
@@ -58,27 +44,13 @@ test('Admin Grafana embed shell이 admin guard 뒤에서 iframe을 렌더링한�
 
 test('Admin Grafana embed health가 실패하면 degraded 상태를 표시한다', async ({ page }) => {
   await page.route('http://pinvi-grafana.e2e.invalid:12205/**', (route) =>
-    route.fulfill({ contentType: 'text/html', body: '<!doctype html><title>Offline Grafana</title>' }),
+    route.fulfill({
+      contentType: 'text/html',
+      body: '<!doctype html><title>Offline Grafana</title>',
+    }),
   );
 
-  await page.route(/.*\/auth\/me$/, async (route) => {
-    await route.fulfill({
-      contentType: 'application/json',
-      body: JSON.stringify({
-        data: {
-          user_id: '44444444-4444-4444-8444-444444444444',
-          email: 'admin@example.com',
-          nickname: '관리자',
-          avatar_url: null,
-          status: 'active',
-          roles: ['user', 'admin'],
-          email_verified_at: '2026-06-01T09:00:00+09:00',
-          has_password: true,
-          oauth_identities: [],
-        },
-      }),
-    });
-  });
+  await mockAdminSession(page, { roles: ['admin'] });
   await page.route(/.*\/admin\/grafana\/health$/, async (route) => {
     await route.fulfill({
       contentType: 'application/json',
@@ -99,24 +71,7 @@ test('상태를 볼 권한이 없는 cpo 계정에는 강등 대신 권한 안�
   await page.route('http://pinvi-grafana.e2e.invalid:12205/**', (route) =>
     route.fulfill({ contentType: 'text/html', body: '<!doctype html><title>Grafana</title>' }),
   );
-  await page.route(/.*\/auth\/me$/, async (route) => {
-    await route.fulfill({
-      contentType: 'application/json',
-      body: JSON.stringify({
-        data: {
-          user_id: '44444444-4444-4444-8444-444444444444',
-          email: 'cpo@example.com',
-          nickname: '개인정보 보호책임자',
-          avatar_url: null,
-          status: 'active',
-          roles: ['user', 'cpo'],
-          email_verified_at: '2026-06-01T09:00:00+09:00',
-          has_password: true,
-          oauth_identities: [],
-        },
-      }),
-    });
-  });
+  await mockAdminSession(page, { roles: ['cpo'] });
   await page.route(/.*\/admin\/grafana\/health$/, async (route) => {
     await route.fulfill({
       status: 404,

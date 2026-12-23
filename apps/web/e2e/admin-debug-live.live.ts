@@ -1,7 +1,8 @@
 import { expect, test, type Page } from '@playwright/test';
+import { adminPath } from './admin-session';
 
 const liveEnabled = process.env.PINVI_ADMIN_LIVE_E2E === '1';
-const adminEmail = process.env.PINVI_ADMIN_LIVE_EMAIL;
+const adminEmail = process.env.PINVI_ADMIN_LIVE_USERNAME;
 const adminPassword = process.env.PINVI_ADMIN_LIVE_PASSWORD;
 const adminStorageState = process.env.PINVI_ADMIN_LIVE_STORAGE_STATE;
 const throttleMs = Number(process.env.PINVI_ADMIN_LIVE_THROTTLE_MS ?? '2100');
@@ -29,7 +30,7 @@ async function throttle() {
 
 async function loginViaUi(page: Page) {
   if (!adminEmail || !adminPassword) {
-    throw new Error('PINVI_ADMIN_LIVE_EMAIL/PINVI_ADMIN_LIVE_PASSWORD가 필요합니다.');
+    throw new Error('PINVI_ADMIN_LIVE_USERNAME/PINVI_ADMIN_LIVE_PASSWORD가 필요합니다.');
   }
   await page.goto('/admin/login');
   await page.locator('[data-slot="login-username"]').fill(adminEmail);
@@ -51,7 +52,7 @@ async function ensureAdminAuth(page: Page) {
 
 function pathnameOf(value: string) {
   try {
-    return new URL(value).pathname;
+    return adminPath(new URL(value));
   } catch {
     return '';
   }
@@ -121,7 +122,7 @@ test.describe('admin debug live UI e2e', () => {
   test.skip(!liveEnabled, 'PINVI_ADMIN_LIVE_E2E=1 일 때만 N150/live 대상에 실행합니다.');
   test.skip(
     !adminStorageState && (!adminEmail || !adminPassword),
-    'PINVI_ADMIN_LIVE_EMAIL/PINVI_ADMIN_LIVE_PASSWORD 또는 PINVI_ADMIN_LIVE_STORAGE_STATE가 필요합니다.',
+    'PINVI_ADMIN_LIVE_USERNAME/PINVI_ADMIN_LIVE_PASSWORD 또는 PINVI_ADMIN_LIVE_STORAGE_STATE가 필요합니다.',
   );
   if (adminStorageState) {
     test.use({ storageState: adminStorageState });
@@ -145,14 +146,14 @@ test.describe('admin debug live UI e2e', () => {
     await page.getByRole('button', { name: '실시간 로그 보기' }).click();
     await waitForDebugUrl(
       captured,
-      (url) => url.pathname === '/admin/ops/logs' && url.searchParams.get('source') === 'system',
+      (url) => adminPath(url) === '/admin/ops/logs' && url.searchParams.get('source') === 'system',
     );
     await page.getByLabel('최소 수준').selectOption('WARNING');
     await page.getByLabel('검색', { exact: true }).fill('request');
     await waitForDebugUrl(
       captured,
       (url) =>
-        url.pathname === '/admin/ops/logs' &&
+        adminPath(url) === '/admin/ops/logs' &&
         url.searchParams.get('min_level') === 'WARNING' &&
         url.searchParams.get('q') === 'request',
     );
@@ -163,7 +164,7 @@ test.describe('admin debug live UI e2e', () => {
     await waitForDebugUrl(
       captured,
       (url) =>
-        url.pathname === '/admin/ops/map/calls/inbound' &&
+        adminPath(url) === '/admin/ops/map/calls/inbound' &&
         url.searchParams.get('method') === 'GET' &&
         url.searchParams.get('route') === '/v1',
     );

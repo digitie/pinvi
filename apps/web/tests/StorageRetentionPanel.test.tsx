@@ -9,7 +9,7 @@ vi.mock('@pinvi/api-client', async (load) => ({
   ...(await load<typeof import('@pinvi/api-client')>()),
   adminApi: () => api,
 }));
-vi.mock('@/lib/api', () => ({ apiClient: {} }));
+vi.mock('@/lib/admin-api', () => ({ apiClient: {} }));
 const status = {
   retention_days: 30,
   expired_trips: 1,

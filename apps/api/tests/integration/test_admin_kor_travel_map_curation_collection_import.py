@@ -4,10 +4,15 @@ from __future__ import annotations
 
 import asyncio
 import uuid
+from dataclasses import replace
 from datetime import UTC, datetime
+from typing import Any
 
+import httpx
 import pytest
 from sqlalchemy import func, select
+
+from tests.unit.test_forest_places import _client as _forest_client
 
 pytestmark = pytest.mark.asyncio
 
@@ -463,3 +468,191 @@ async def test_concurrent_same_key_import_commits_one_effect_and_replays(
             assert await db.scalar(select(func.count(AdminAuditLog.log_id))) == 1
     finally:
         app.dependency_overrides.pop(get_curation_snapshot_service_client, None)
+
+
+IMPORT = "/admin/notice-plans/imports/kor-travel-map-curation-collections"
+
+
+class _FakeForest:
+    """명단 하나를 주는 가짜 forest. `items`가 None이면 답하지 않는다."""
+
+    def __init__(self, items: list[dict[str, Any]] | None) -> None:
+        self.items = items
+
+    async def place_list(self, list_id: uuid.UUID):  # type: ignore[no-untyped-def]
+        from app.clients.kor_travel_forest import ForestPlaceList, KorTravelForestUnavailable
+
+        if self.items is None:
+            raise KorTravelForestUnavailable("down", code="UPSTREAM_UNAVAILABLE")
+        return ForestPlaceList.model_validate(
+            {"list_id": list_id, "item_summary": "메모", "items": self.items}
+        )
+
+
+def _wood(number: int, *, name: str = "휴양림") -> dict[str, Any]:
+    """Map의 `_item(number)`과 항목 번호, 장소 번호, 순서가 같은 forest 항목."""
+    return {
+        "item_id": f"20000000-0000-0000-0000-{number:012d}",
+        "position": number,
+        "name": name,
+        "place": {
+            "place_id": f"30000000-0000-0000-0000-{number:012d}",
+            "dataset": "krforest_recreation_forests",
+            "kind": "place",
+            "category": "03060100",
+            "name": name,
+            "attributes": {},
+            "revision": 4,
+            "changed_at": "2026-12-23T00:00:00Z",
+        },
+    }
+
+
+async def test_forest_items_survive_their_removal_from_map(
+    client, session_factory, auth_cookies
+) -> None:  # type: ignore[no-untyped-def]
+    """2번 항목이 Map에서 지워지고 forest에만 남는다. 여행의 장소는 그대로 남아야 한다."""
+    from app.clients.kor_travel_map_curation import (
+        CurationCollectionFetchResult,
+        get_curation_snapshot_service_client,
+    )
+    from app.main import app
+    from app.models.curated_plan import CuratedPlanPoi, CuratedTripPlan, KtmCurationImportReceipt
+    from app.services.curation_forest_items import get_optional_forest_client
+
+    admin_id = await _admin(session_factory)
+
+    def full(etag: str, numbers: tuple[int, ...], item_set: str) -> CurationCollectionFetchResult:
+        # Map은 장소만 빠질 때 명단의 revision을 올리지 않는다.
+        snapshot = replace(
+            _snapshot(revision=1, etag=etag, item_numbers=numbers), item_set_hash=item_set * 64
+        )
+        return CurationCollectionFetchResult(
+            not_modified=False, source_etag=etag, snapshot=snapshot
+        )
+
+    same = CurationCollectionFetchResult(not_modified=True, source_etag=ETAG_2, snapshot=None)
+    fake = _FakeSnapshotClient(
+        [
+            full(ETAG_1, (1, 2, 3), "c"),
+            full(ETAG_2, (1, 3), "d"),
+            same,
+            full(ETAG_2, (1, 3), "d"),
+        ]
+    )
+    forest = _FakeForest([_wood(2)])
+    app.dependency_overrides[get_curation_snapshot_service_client] = lambda: fake
+    app.dependency_overrides[get_optional_forest_client] = lambda: forest
+
+    async def run(mode: str = "refresh"):  # type: ignore[no-untyped-def]
+        return await client.post(
+            IMPORT,
+            json={"collection_id": str(COLLECTION_ID), "mode": mode},
+            headers={"Idempotency-Key": str(uuid.uuid4())},
+            cookies=auth_cookies(admin_id),
+        )
+
+    async def pois() -> list[CuratedPlanPoi]:
+        async with session_factory() as db:
+            rows = await db.scalars(
+                select(CuratedPlanPoi)
+                .where(CuratedPlanPoi.deleted_at.is_(None))
+                .order_by(CuratedPlanPoi.sort_order)
+            )
+            return list(rows)
+
+    try:
+        # 지우기 전: 세 곳 모두 Map에 있어 forest에서 더하는 것이 없다.
+        created = await run("create")
+        assert created.status_code == 201, created.text
+        assert created.json()["data"]["source_forest_item_count"] == 0
+        before = await pois()
+
+        # 지운 뒤: Map은 둘만 준다. 같은 항목이 forest 값으로 이어지고 순서도 그대로다.
+        refreshed = await run()
+        assert refreshed.status_code == 200, refreshed.text
+        data = refreshed.json()["data"]
+        assert (data["source_curation_item_count"], data["source_forest_item_count"]) == (2, 1)
+        assert (data["copied_poi_count"], data["removed_poi_count"]) == (3, 0)
+        after = await pois()
+        assert [poi.curated_poi_id for poi in after] == [poi.curated_poi_id for poi in before]
+        assert [poi.feature_snapshot["name"] for poi in after] == ["카페 1", "휴양림", "카페 3"]
+
+        # 두 곳 모두 그대로면 Map에 조건부로 묻고 고치지 않는다.
+        unchanged = await run()
+        assert unchanged.status_code == 200, unchanged.text
+        assert unchanged.json()["data"]["not_modified"] is True
+        assert fake.calls[-1] == (COLLECTION_ID, ETAG_2)
+
+        # forest 값만 바뀌면 Map이 그대로여도 다시 만든다.
+        forest.items = [_wood(2, name="국립휴양림")]
+        renamed = await run()
+        assert renamed.status_code == 200, renamed.text
+        assert fake.calls[-1] == (COLLECTION_ID, None)
+        assert (await pois())[1].feature_snapshot["name"] == "국립휴양림"
+
+        # forest가 답하지 않거나 설정이 빠지면 숲·산을 뺀 채 고치지 않는다. Map도 부르지 않는다.
+        calls = len(fake.calls)
+        forest.items = None
+        down = await run()
+        app.dependency_overrides[get_optional_forest_client] = lambda: None
+        unset = await run()
+        # 명단 조회가 없는 옛 forest는 `code` 없는 404를 준다. "명단이 없다"로 읽지 않는다.
+        app.dependency_overrides[get_optional_forest_client] = lambda: _forest_client(
+            lambda _request: httpx.Response(404, json={"title": "Not Found", "status": 404})
+        )
+        too_old = await run()
+        # 전에 읽은 명단을 forest가 모른다고 하면 저장된 숲·산 장소를 지우게 되므로 역시 거절한다.
+        app.dependency_overrides[get_optional_forest_client] = lambda: _forest_client(
+            lambda _request: httpx.Response(404, json={"code": "PLACE_LIST_NOT_FOUND"})
+        )
+        list_gone = await run()
+        assert "PLACE_LIST_NOT_FOUND" in list_gone.text
+        for refused in (down, unset, too_old, list_gone):
+            assert refused.status_code == 503, refused.text
+            assert "CURATION_FOREST_LIST_UNAVAILABLE" in refused.text
+        assert len(fake.calls) == calls and len(await pois()) == 3
+        async with session_factory() as db:
+            plan = await db.scalar(select(CuratedTripPlan))
+            assert plan is not None and plan.source_forest_item_count == 1
+            assert await db.scalar(select(func.count(KtmCurationImportReceipt.receipt_id))) == 4
+    finally:
+        app.dependency_overrides.pop(get_curation_snapshot_service_client, None)
+        app.dependency_overrides.pop(get_optional_forest_client, None)
+
+
+async def test_receipt_must_count_forest_items(session_factory) -> None:  # type: ignore[no-untyped-def]
+    """DB가 더한 항목 수를 확인한다. 하나라도 덜 적으면 영수증을 닫을 수 없다."""
+    from sqlalchemy.exc import DBAPIError
+
+    from app.clients.kor_travel_map_curation import CurationCollectionFetchResult
+    from app.services import curation_collection_import as service
+    from app.services.curation_forest_items import read_forest_items
+
+    admin_id = await _admin(session_factory)
+    snapshot = _snapshot(revision=1, etag=ETAG_1, item_numbers=(1,))
+    fetched = CurationCollectionFetchResult(
+        not_modified=False, source_etag=ETAG_1, snapshot=snapshot
+    )
+    forest = await read_forest_items(_FakeForest([_wood(2)]), COLLECTION_ID)  # type: ignore[arg-type]
+    real = service._receipt
+
+    def short(*, plan, **values):  # type: ignore[no-untyped-def]
+        plan.source_forest_item_count = 0
+        return real(plan=plan, **values)
+
+    async with session_factory() as db:
+        with pytest.MonkeyPatch.context() as patch:
+            patch.setattr(service, "_receipt", short)
+            with pytest.raises(DBAPIError, match="item set is incomplete"):
+                await service.apply_curation_collection_import(
+                    db,
+                    actor_admin_id=uuid.UUID(admin_id),
+                    idempotency_key=uuid.uuid4(),
+                    collection_id=COLLECTION_ID,
+                    mode="create",
+                    is_published=None,
+                    fetched=fetched,
+                    forest=forest,
+                )
+        await db.rollback()

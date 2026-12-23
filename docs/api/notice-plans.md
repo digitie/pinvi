@@ -167,6 +167,9 @@ Cookie: pinvi_access=...
   (`sido_code` → `sigungu_code`/`bjd_code` 앞 2자리) 1~2개면 그 시도(`region_scope=sido`),
   없거나 3개 이상이면 전국(`nationwide`). `ended`와 기간 밖 행사는 버리고 최대 10건.
   축제 자리(4) 공유 때문에 조회는 순차다.
+  전남광주통합특별시(12·29·46), 강원(42·51), 전북(45·52), 대구(군위군 47720)는 옛 코드와 새 코드로 저장된 축제가 섞여 있다.
+  Map은 시도 코드를 하나만 받으므로 plan에 이 시도가 있고 좌표가 있으면 `sido_code` 없이 bbox로 달마다 한 번 묻고 PinVi가
+  시도를 고른다. 호출은 늘지 않는다. 옛 전남과 광주는 한 시도로 센다. 좌표가 없는 plan은 저장된 코드로만 묻는다.
   POI 좌표가 있으면 그 bbox ±0.3°(약 30km)를 Map `min_lon`/`min_lat`/`max_lon`/`max_lat`로 함께
   보내고(시도와 AND) `next_cursor`를 (월, 시도)마다 최대 3페이지(150건) 따라간다 — 바쁜 달에도 근처
   축제가 첫 50건 밖으로 밀리지 않는다(2026-11-17, Map bbox 추가). bbox를 모르는 옛 Map은 query를
@@ -281,10 +284,14 @@ PinVi는 Map admin `curated_features` snapshot을 더 이상 읽거나 새로 im
 plan 하나에, item UUID는 POI 하나에 대응하고, source-derived POI만 authoritative set으로
 갱신·삭제한다. 수동 POI는 유지한다.
 
-- 일반 import: `POST /admin/notice-plans/curation-collections/imports`
+- 일반 import: `POST /admin/notice-plans/imports/kor-travel-map-curation-collections`
 - legacy plan 변환: sealed mapping receipt를 전제로
   `POST /admin/notice-plans/curation-cutover/backfills`
 - 변환 전 검사: `GET /admin/notice-plans/curation-cutover/legacy-preflight`
+
+일반 import는 kor-travel-forest의 같은 명단도 읽어, Map에 없는 숲·산 항목을 더한다. 더한 수는 응답의
+`source_forest_item_count`다. 명단을 읽지 못하면 503(`CURATION_FOREST_LIST_UNAVAILABLE`)이고 아무것도 바꾸지 않는다
+([연동 문서](../integrations/kor-travel-forest.md)).
 
 모든 command는 UUID `Idempotency-Key`와 canonical ETag/item-set receipt를 사용한다. `304`는
 local mutation 및 audit이 없는 terminal no-op이고, `409`·`413`은 operator가 새 사전 점검 또는

@@ -82,7 +82,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: digitie/kor-travel-common/.github/actions/gate@450f50ceafdf110adc4866e456c11ab979371869
+      - uses: digitie/kor-travel-common/.github/actions/gate@a2cb7f65fe8bec251cd8af3b0dd67daa044c970c
         with:
           needs: ${{ toJSON(needs) }}
           skippable: |

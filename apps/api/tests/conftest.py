@@ -8,11 +8,14 @@ from __future__ import annotations
 from collections.abc import Iterator
 
 import pytest
+from pydantic import SecretStr
+
+from tests.integration._admin_web import ADMIN_PROXY_SECRET
 
 
 @pytest.fixture(scope="session", autouse=True)
 def _ops_console_test_settings() -> Iterator[None]:
-    """운영 콘솔 관측 설정을 시험용으로 고정한다(T-OPS-CONSOLE).
+    """운영 콘솔 관측과 관리 API의 내부 비밀을 시험용으로 고정한다(T-OPS-CONSOLE).
 
     - 수신 `X-Request-ID`를 믿는다: 시험이 보낸 UUID가 감사·타임라인 행의 request id로 결정적으로
       남게. 운영 기본값(False)의 동작은 `tests/unit/test_request_id_trust.py`가 따로 본다.
@@ -23,6 +26,7 @@ def _ops_console_test_settings() -> Iterator[None]:
     saved_trust = settings.pinvi_ops_trust_incoming_request_id
     saved_interval = settings.pinvi_ops_purge_interval_seconds
     settings.pinvi_ops_trust_incoming_request_id = True
+    settings.pinvi_admin_proxy_secret = SecretStr(ADMIN_PROXY_SECRET)
     settings.pinvi_ops_purge_interval_seconds = 0
     yield
     settings.pinvi_ops_trust_incoming_request_id = saved_trust

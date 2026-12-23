@@ -35,7 +35,7 @@ class EmailSuppression(Base, TimestampMixin):
     released_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     released_by_user_id: Mapped[uuid.UUID | None] = mapped_column(
         PgUUID(as_uuid=True),
-        ForeignKey("app.users.user_id", ondelete="SET NULL"),
+        ForeignKey("app.admin_accounts.admin_id", ondelete="RESTRICT"),
     )
     release_reason: Mapped[str | None] = mapped_column(Text())
 
