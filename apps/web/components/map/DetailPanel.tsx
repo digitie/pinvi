@@ -110,7 +110,8 @@ export function DetailPanelHeader({
 }) {
   return (
     <>
-      <DetailSheetHandle className="relative -mb-1 h-5 min-h-0 shrink-0 after:absolute after:top-0 after:left-1/2 after:h-11 after:w-24 after:-translate-x-1/2">
+      {/* 보이는 띠는 16px이고 누르는 자리는 가운데 44px이다. 머리글과 겹치지 않아 닫기·날씨 단추도 44px을 그대로 쓴다. */}
+      <DetailSheetHandle className="relative h-4 min-h-0 shrink-0 items-end pb-1 after:absolute after:top-0 after:left-1/2 after:h-11 after:w-24 after:-translate-x-1/2">
         <span aria-hidden="true" className="h-1 w-9 rounded-full bg-border-strong" />
       </DetailSheetHandle>
       <DetailSheetHeader className="@container block px-4 pt-0 pb-3 in-data-[docked=true]:pt-4">
