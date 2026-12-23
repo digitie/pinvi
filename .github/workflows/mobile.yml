@@ -1,23 +1,8 @@
 name: mobile
 
 on:
-  pull_request:
-    paths:
-      - 'apps/mobile/**'
-      - 'apps/web/vendor/**'
-      - 'packages/**'
-      - 'package.json'
-      - 'package-lock.json'
-      - 'tsconfig.base.json'
-      - '.github/workflows/mobile.yml'
-      - '.github/workflows/common-frontend-policy.yml'
-      - '.npmrc'
-      - '.nvmrc'
-      - 'scripts/check-mobile-styling.mjs'
-      - 'scripts/check-lockfile-integrity.mjs'
-      - 'scripts/mobile-web-smoke.mjs'
-      - 'scripts/serve-mobile-export.py'
-      - 'scripts/mobile-eas-pre-install.sh'
+  # PR에서는 aggregate-ci.yml이 부른다. 아래 push paths가 PR 조건도 겸한다(scripts/ci_scope.py가 읽는다).
+  workflow_call:
   push:
     branches: [main]
     paths:
@@ -28,6 +13,8 @@ on:
       - 'package-lock.json'
       - 'tsconfig.base.json'
       - '.github/workflows/mobile.yml'
+      - '.github/workflows/aggregate-ci.yml'
+      - 'scripts/ci_scope.py'
       - '.github/workflows/common-frontend-policy.yml'
       - '.npmrc'
       - '.nvmrc'

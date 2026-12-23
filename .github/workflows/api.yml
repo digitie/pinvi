@@ -1,46 +1,8 @@
 name: api
 
 on:
-  pull_request:
-    paths:
-      - 'apps/api/**'
-      - 'contracts/**'
-      - 'scripts/api-image-provenance.sh'
-      - 'scripts/api_image_provenance.py'
-      - 'scripts/validate-image-provenance.sh'
-      - 'scripts/trusted-backup-entrypoint.py'
-      - '.dockerignore'
-      - 'scripts/alembic_rebaseline.py'
-      - 'scripts/backup-db.sh'
-      - 'scripts/deploy-node.sh'
-      - 'scripts/docker-app.sh'
-      - 'scripts/m05_*'
-      - 'scripts/migrator-lifecycle-lock.sh'
-      - 'scripts/trusted-hotswap-entrypoint.py'
-      - 'scripts/trusted-hotswap-root.sh'
-      - 'scripts/n150-playwright-runner.sh'
-      - 'scripts/verify-v100-live-gate.sh'
-      - 'scripts/restore-db.sh'
-      - 'scripts/restore-hotswap.sh'
-      - 'scripts/restore-staging-drill.sh'
-      - 'infra/docker-compose.app.yml'
-      - 'infra/postgres/bootstrap-pinvi-runtime-role.sh'
-      - 'infra/postgres/bootstrap-pinvi-dagster-db.sh'
-      # test_compose_dagster_storage.py의 입력 — Dagster storage 배선 계약.
-      - 'infra/docker-compose.yml'
-      - 'apps/etl/dagster.yaml'
-      - 'apps/etl/Dockerfile'
-      # test_http_healthcheck_probes.py의 입력 — Web 이미지 HEALTHCHECK·curl 설치 계약.
-      - 'apps/web/Dockerfile'
-      - 'apps/web/docker/install-healthcheck-curl.sh'
-      - 'docs/runbooks/docker-app.md'
-      - 'infra/.env.prod.example'
-      - '.env.example'
-      - '.github/workflows/api.yml'
-      - '.github/workflows/aggregate-ci.yml'
-      - '.github/workflows/uv-lock-refresh.yml'
-      # test_prometheus_alert_rules.py의 입력(경보 규칙 정본 ↔ API 지표 이름).
-      - 'infra/prometheus/alerts.yml'
+  # PR에서는 aggregate-ci.yml이 부른다. 아래 push paths가 PR 조건도 겸한다(scripts/ci_scope.py가 읽는다).
+  workflow_call:
   push:
     branches: [main]
     paths:
@@ -70,16 +32,34 @@ on:
       # test_compose_dagster_storage.py의 입력 — Dagster storage 배선 계약.
       - 'infra/docker-compose.yml'
       - 'apps/etl/dagster.yaml'
+      # test_ops_dagster_location.py의 입력 — location 이름과 모듈의 정본.
+      - 'apps/etl/workspace.yaml'
+      - 'apps/etl/pyproject.toml'
       - 'apps/etl/Dockerfile'
       # test_http_healthcheck_probes.py의 입력 — Web 이미지 HEALTHCHECK·curl 설치 계약.
       - 'apps/web/Dockerfile'
       - 'apps/web/docker/install-healthcheck-curl.sh'
       - 'docs/runbooks/docker-app.md'
+      # test_m05_*.py와 test_rest_area_identity_remap.py가 읽는 화면 시험 설정과 안내서.
+      - 'apps/web/playwright.live-mutating.config.ts'
+      - 'apps/web/e2e/admin-feature-reference-reconciliations-live-mutating.live.ts'
+      - 'docs/runbooks/admin-live-e2e.md'
+      - 'docs/runbooks/v100-live-gate.md'
+      - 'docs/runbooks/rest-area-identity-remap.md'
+      - 'scripts/generate_m05_pair_contract.py'
+      # test_visitor_info_projection.py의 입력 — 웹과 함께 쓰는 상세 카드 정답.
+      - 'apps/web/tests/fixtures/detail-card-golden.json'
+      # test_privacy_retention_defaults.py의 입력 — 처리방침과 웹 게시본의 보관 기간.
+      - 'docs/legal/privacy-policy.md'
+      - 'apps/web/lib/legalDocs.ts'
+      # test_container_base_images.py의 입력(API·ETL·Web Dockerfile은 위에 있다).
+      - 'infra/nginx/Dockerfile'
+      - 'scripts/tests/test_container_base_images.py'
       - 'infra/.env.prod.example'
       - '.env.example'
-      - '.github/workflows/api.yml'
-      - '.github/workflows/aggregate-ci.yml'
-      - '.github/workflows/uv-lock-refresh.yml'
+      # unit 시험이 workflow의 배선·경로·uv 버전을 읽는다.
+      - '.github/workflows/**'
+      - 'scripts/ci_scope.py'
       # test_prometheus_alert_rules.py의 입력(경보 규칙 정본 ↔ API 지표 이름).
       - 'infra/prometheus/alerts.yml'
   # T-VN-H07D: vendored 스냅샷이 kor-travel-map main보다 뒤처졌는지 매일 비차단으로 확인한다.
@@ -174,6 +154,10 @@ jobs:
         run: python scripts/export_openapi.py --check
       - name: ruff check
         run: ruff check .
+
+      - name: Container base images
+        working-directory: .
+        run: python -B -m unittest discover -s scripts/tests -p test_container_base_images.py -v
 
       - name: M05 root runner lint와 shell syntax
         working-directory: .
