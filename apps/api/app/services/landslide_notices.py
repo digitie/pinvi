@@ -24,7 +24,8 @@ from app.clients.kor_travel_geo import KorTravelGeoClient
 from app.core.config import settings
 from app.schemas.landslide import LandslideLevel, LandslideNotice, LandslideNoticeResponse
 from app.services.forest_places import ForestPlaces
-from app.services.place_sigungu import Place, PlaceSigungu, Sigungu, sido_key
+from app.services.korea_regions import sido_from_name
+from app.services.place_sigungu import Place, PlaceSigungu, Sigungu
 
 logger = logging.getLogger(__name__)
 
@@ -85,7 +86,7 @@ def area_of(institution: str) -> Sigungu | None:
     `경상남도 창원시`는 창원시 전체, `경기도`와 `경상북도 북부지소`는 그 도 전체다.
     """
     words = institution.split()
-    sido = sido_key(words[0]) if words else None
+    sido = sido_from_name(words[0]) if words else None
     if sido is None:
         return None
     name = words[1] if len(words) > 1 and words[1][-1] in "시군구" else None

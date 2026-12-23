@@ -2,9 +2,11 @@
 
 새로 담는 장소는 API가 응답 뒤에 한 번 조회한다(`services/poi_region`). 이 runner는 그 전에 담긴 장소와
 geo 장애로 비어 남은 장소를 채운다. 여러 번 돌려도 같다(이미 `geo_region`이 있으면 건너뛴다).
+찾지 못했다고 적힌 장소는 `--retry-not-found`일 때만 다시 묻는다. 새 시도 코드를 몰라 잘못 적힌 것을 고칠 때 한 번 쓴다.
 
     python -m app.commands.poi_region_backfill --dry-run          # 대상 수만 센다(geo 호출·쓰기 없음)
     python -m app.commands.poi_region_backfill --rate 5 --limit 500
+    python -m app.commands.poi_region_backfill --retry-not-found
 """
 
 from __future__ import annotations
@@ -17,7 +19,7 @@ from collections import Counter
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.clients.kor_travel_geo import create_kor_travel_geo_client
@@ -50,12 +52,16 @@ async def backfill_poi_regions(
     rate_per_second: float = 5.0,
     limit: int | None = None,
     after: uuid.UUID | None = None,
+    retry_not_found: bool = False,
     sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
 ) -> BackfillReport:
     """`attachment_id` 순으로 훑는다. dry-run은 대상만 센다. 장소마다 따로 commit한다."""
     report = BackfillReport(last_poi_id=after)
     interval = 1.0 / rate_per_second if rate_per_second > 0 else 0.0
     next_call = 0.0
+    region = TripDayPoi.feature_snapshot[GEO_REGION_KEY]
+    unasked = ~TripDayPoi.feature_snapshot.has_key(GEO_REGION_KEY)
+    wanted = or_(unasked, region["status"].astext == "not_found") if retry_not_found else unasked
     while True:
         async with session_factory() as db:
             stmt = (
@@ -63,7 +69,7 @@ async def backfill_poi_regions(
                 .where(
                     TripDayPoi.deleted_at.is_(None),
                     TripDayPoi.feature_snapshot.has_key("coord"),
-                    ~TripDayPoi.feature_snapshot.has_key(GEO_REGION_KEY),
+                    wanted,
                 )
                 .order_by(TripDayPoi.attachment_id)
                 .limit(batch_size)
@@ -76,7 +82,7 @@ async def backfill_poi_regions(
         for poi_id, snapshot in rows:
             report.scanned += 1
             report.last_poi_id = poi_id
-            if not needs_region_lookup(snapshot):
+            if not needs_region_lookup(snapshot, retry_not_found=retry_not_found):
                 continue
             report.candidates += 1
             if not dry_run and client is not None:
@@ -85,7 +91,9 @@ async def backfill_poi_regions(
                     await sleep(wait)
                 next_call = time.monotonic() + interval
                 async with session_factory() as db:
-                    outcome = await resolve_poi_region(db, client, poi_id)
+                    outcome = await resolve_poi_region(
+                        db, client, poi_id, retry_not_found=retry_not_found
+                    )
                     await db.commit()
                 report.outcomes[outcome] += 1
             if limit is not None and report.candidates >= limit:
@@ -103,6 +111,7 @@ async def _run(args: argparse.Namespace) -> None:
             rate_per_second=args.rate,
             limit=args.limit,
             after=args.after,
+            retry_not_found=args.retry_not_found,
         )
     finally:
         try:
@@ -145,6 +154,11 @@ def main() -> None:
         type=uuid.UUID,
         default=None,
         help="이 attachment_id 다음부터 이어서 훑는다(직전 실행의 last_poi_id).",
+    )
+    parser.add_argument(
+        "--retry-not-found",
+        action="store_true",
+        help="예전에 지역을 찾지 못했다고 적힌 장소도 다시 묻는다.",
     )
     asyncio.run(_run(parser.parse_args()))
 
