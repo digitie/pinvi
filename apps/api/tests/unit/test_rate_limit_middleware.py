@@ -16,6 +16,7 @@ from app.core.security import create_access_token
 from app.middleware.rate_limit import (
     MemoryRateLimitBackend,
     RateLimitMiddleware,
+    _email_from_body,
     _policy_for_request,
     _visitor_address_known,
     rate_limit_config_warnings,
@@ -162,6 +163,13 @@ def test_auth_limit_reads_the_email_as_the_handler_does(monkeypatch: pytest.Monk
         # 본문은 핸들러에 그대로 닿는다.
         assert first.json() == {"email": "a@example.com"}
         assert client.post("/auth/login", json={"email": "a@example.com"}).status_code == 429
+
+
+@pytest.mark.parametrize(
+    "body", [b"", b"{", b"[]", b'{"email":1}', b"[" * 60_000, b'{"email":"\\ud800"}']
+)
+def test_unreadable_email_is_treated_as_missing(body: bytes) -> None:
+    assert _email_from_body(body) is None
 
 
 @pytest.mark.parametrize("streamed", [False, True])

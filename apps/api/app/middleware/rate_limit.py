@@ -808,7 +808,7 @@ def _body_bytes(messages: list[Message]) -> bytes:
 def _email_from_body(body: bytes) -> str | None:
     try:
         payload = json.loads(body)
-    except ValueError:
+    except (ValueError, RecursionError):
         return None
     if not isinstance(payload, dict):
         return None
@@ -819,4 +819,8 @@ def _email_from_body(body: bytes) -> str | None:
     with suppress(ValueError):
         # 로그인·재설정 schema와 같은 정규화. `이름 <주소>` 꼴도 같은 주소로 센다.
         normalized = validate_email(normalized)[1].lower()
+    try:
+        normalized.encode()
+    except UnicodeEncodeError:
+        return None
     return normalized or None
