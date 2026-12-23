@@ -96,7 +96,7 @@ CREATE TABLE app.location_access_log (
   lat          NUMERIC(9,6),
   lng          NUMERIC(9,6),
   request_id   UUID NOT NULL,
-  ip_hash      CHAR(64) NOT NULL,   -- SHA-256(IP). 원본 IP 저장 X
+  ip_hash      CHAR(64) NOT NULL,   -- HMAC-SHA256(IP), `app/core/ip_hash.py`. 원본 IP 저장 X
   prev_hash    CHAR(64) NOT NULL,    -- 직전 row content_hash
   content_hash CHAR(64) NOT NULL     -- 본 row 표현 SHA-256
 );

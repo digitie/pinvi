@@ -571,7 +571,7 @@ RustFS 메타 테이블이다. curated → trip copy 시 새 row의 `source_atta
 | `before_state`, `after_state` | `jsonb`                       | nullable                                         |
 | `access_reason`               | `text`                        | 위험 액션 사유                                   |
 | `target_pii_fields`           | `varchar(64)[]`               | 접근한 PII 필드                                  |
-| `ip_hash`                     | `varchar(64)` NOT NULL        | SHA-256(IP)                                      |
+| `ip_hash`                     | `varchar(64)` NOT NULL        | HMAC-SHA256(IP), 키는 JWT 비밀에서 파생. 2026-12-23 전 기록은 SHA-256(IP) |
 | `user_agent`                  | `text`                        |                                                  |
 | `request_id`                  | `uuid` NOT NULL               |                                                  |
 | `prev_hash`                   | `varchar(64)` NOT NULL UNIQUE | chain fork 차단                                  |
@@ -725,7 +725,7 @@ SPEC V8 #4 M-6, M-14 + #0 O장에서 도입한 추가 테이블. 자세한 DDL�
 | `endpoint`, `purpose`       | 호출 컨텍스트                                           |
 | `lat`, `lng`                | 호출 시 사용자 좌표 (있을 때만)                         |
 | `request_id`                | X-Request-Id 매칭                                       |
-| `ip_hash`                   | SHA-256(IP) — 원본 IP 직접 저장 X                       |
+| `ip_hash`                   | HMAC-SHA256(IP), 키는 JWT 비밀에서 파생 — 원본 IP 직접 저장 X. 2026-12-23 전 기록은 SHA-256(IP) |
 | `prev_hash`, `content_hash` | 직전 row content_hash + 현재 row 표현 → SHA-256 → chain |
 
 - 6개월 retention (Dagster dry-run + `/admin/retention` kill-switch execute)

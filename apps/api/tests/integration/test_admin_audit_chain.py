@@ -7,12 +7,15 @@ import uuid
 from datetime import UTC, datetime
 
 import pytest
-from kortravelcommon.hash_chain import GENESIS_HASH
+from kortravelcommon.hash_chain import GENESIS_HASH, sha256_hex, verify_chain
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
+from app.api.v1.admin.audit import _admin_audit_payload
+from app.core.ip_hash import client_ip_hash
 from app.models.audit import AdminAuditLog
 from app.models.user import User
+from app.services import admin_audit
 from app.services.admin_audit import append_admin_audit
 
 pytestmark = pytest.mark.asyncio
@@ -135,3 +138,31 @@ async def test_admin_audit_prev_hash_unique_constraint_rejects_fork(session_fact
         )
         with pytest.raises(IntegrityError):
             await db.commit()
+
+
+async def test_chain_stays_valid_when_the_ip_hash_method_changes(
+    session_factory,  # type: ignore[no-untyped-def]
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """옛 방식(SHA-256)으로 남긴 행 뒤에 새 방식의 행이 이어져도 검증이 통과한다."""
+    actor_id = await _make_admin_user(session_factory)
+    with monkeypatch.context() as old:
+        old.setattr(admin_audit, "client_ip_hash", lambda ip: sha256_hex(ip or ""))
+        for action in ("user.old1", "user.old2"):
+            await _append_test_audit(session_factory, actor_user_id=actor_id, action=action)
+    for action in ("user.new1", "user.new2"):
+        await _append_test_audit(session_factory, actor_user_id=actor_id, action=action)
+
+    async with session_factory() as db:
+        rows = list((await db.scalars(select(AdminAuditLog).order_by(AdminAuditLog.log_id))).all())
+    result = verify_chain(
+        rows,
+        key=lambda row: row.log_id,
+        prev_hash=lambda row: row.prev_hash,
+        content_hash=lambda row: row.content_hash,
+        payload=_admin_audit_payload,
+    )
+
+    old_hash, new_hash = sha256_hex("127.0.0.1"), client_ip_hash("127.0.0.1")
+    assert [row.ip_hash for row in rows] == [old_hash, old_hash, new_hash, new_hash]
+    assert result.valid, result

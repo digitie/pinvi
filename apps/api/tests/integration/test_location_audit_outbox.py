@@ -7,9 +7,11 @@ from datetime import UTC, datetime
 from decimal import Decimal
 
 import pytest
-from kortravelcommon.hash_chain import GENESIS_HASH
+from kortravelcommon.hash_chain import GENESIS_HASH, sha256_hex
 from sqlalchemy import func, select
 
+from app.api.v1.admin.audit import _is_location_window_broken
+from app.core.ip_hash import client_ip_hash
 from app.models.audit import LocationAccessLog, LocationAuditOutbox
 from app.services.location_audit import (
     drain_location_audit_outbox,
@@ -164,3 +166,38 @@ async def test_one_bad_row_does_not_block_the_queue(session_factory) -> None:  #
         )
     assert logs == ["nearby_attractions"]
     assert pending == ["not_a_contracted_purpose"]
+
+
+async def test_chain_stays_valid_when_waiting_rows_have_the_old_ip_hash(session_factory) -> None:  # type: ignore[no-untyped-def]
+    """이미 적재한 행, 배포 때 대기하던 행, 새 행이 한 체인으로 이어져도 검증이 통과한다."""
+    user_id = await _make_user(session_factory)
+    old_hash, new_hash = sha256_hex("127.0.0.1"), client_ip_hash("127.0.0.1")
+
+    async def enqueue(ip_hash: str) -> None:
+        async with session_factory() as db:
+            await enqueue_location_audit_outbox(
+                db,
+                user_id=user_id,
+                endpoint="/features/nearby",
+                purpose="nearby_attractions",
+                lat=Decimal("37.5665"),
+                lng=Decimal("126.9780"),
+                request_id=uuid.uuid4(),
+                ip_hash=ip_hash,
+            )
+
+    await enqueue(old_hash)
+    async with session_factory() as db:
+        assert await drain_location_audit_outbox(db, batch_size=200) == 1
+    await enqueue(old_hash)
+    await enqueue(new_hash)
+    async with session_factory() as db:
+        assert await drain_location_audit_outbox(db, batch_size=200) == 2
+
+    async with session_factory() as db:
+        query = select(LocationAccessLog).order_by(LocationAccessLog.log_id)
+        rows = list((await db.scalars(query)).all())
+        assert not await _is_location_window_broken(db, rows)
+    assert [row.ip_hash for row in rows] == [old_hash, old_hash, new_hash]
+    assert rows[0].prev_hash == GENESIS_HASH
+    assert [row.prev_hash for row in rows[1:]] == [row.content_hash for row in rows[:-1]]

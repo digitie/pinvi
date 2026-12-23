@@ -26,6 +26,7 @@ def _reset_rate_limit_settings(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(settings, "pinvi_rate_limit_public_per_minute", 60)
     monkeypatch.setattr(settings, "pinvi_rate_limit_authenticated_per_minute", 60)
     monkeypatch.setattr(settings, "pinvi_rate_limit_auth_per_minute", 5)
+    monkeypatch.setattr(settings, "pinvi_rate_limit_login_ip_per_minute", 30)
     monkeypatch.setattr(settings, "pinvi_rate_limit_oauth_per_minute", 10)
     monkeypatch.setattr(settings, "pinvi_rate_limit_storage_upload_per_minute", 30)
     monkeypatch.setattr(settings, "pinvi_rate_limit_feature_search_per_minute", 60)
@@ -44,6 +45,9 @@ def _client(backend: MemoryRateLimitBackend | None = None) -> TestClient:
     async def public_ping() -> dict[str, bool]:
         return {"ok": True}
 
+    @app.post("/auth/verify-email")
+    @app.post("/mobile/auth/verify-email")
+    @app.post("/mobile/auth/login")
     @app.post("/auth/login")
     async def login(request: Request) -> dict[str, object]:
         body = await request.json()
@@ -99,6 +103,50 @@ def test_auth_low_policy_uses_email_dimension_and_replays_body(
     assert second.status_code == 429
     assert other_email.status_code == 200
     assert other_email.json()["email"] == "b@example.com"
+
+
+@pytest.mark.parametrize("path", ["login", "verify-email"])
+def test_web_and_mobile_share_one_auth_limit(monkeypatch: pytest.MonkeyPatch, path: str) -> None:
+    monkeypatch.setattr(settings, "pinvi_rate_limit_auth_per_minute", 2)
+    client = _client()
+    body = {"email": "a@example.com", "password": "x"}
+
+    assert client.post(f"/auth/{path}", json=body).status_code == 200
+    assert client.post(f"/mobile/auth/{path}", json=body).status_code == 200
+    for prefix in ("/auth", "/mobile/auth", "/v1/mobile/auth"):
+        response = client.post(f"{prefix}/{path}", json=body)
+        assert response.status_code == 429, prefix
+        assert int(response.headers["Retry-After"]) >= 1
+
+
+def test_auth_limit_counts_one_address_however_it_is_written(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(settings, "pinvi_rate_limit_auth_per_minute", 1)
+    client = _client()
+
+    assert client.post("/auth/login", json={"email": "a@example.com"}).status_code == 200
+    for written in (" A@Example.com ", "Name <a@example.com>"):
+        assert client.post("/auth/login", json={"email": written}).status_code == 429, written
+
+
+def test_login_ip_limit_is_shared_by_web_and_mobile_across_emails(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(settings, "pinvi_rate_limit_login_ip_per_minute", 3)
+    client = _client()
+
+    codes = [
+        client.post(path, json={"email": f"u{index}@example.com"}).status_code
+        for index, path in enumerate(
+            ("/auth/login", "/mobile/auth/login", "/auth/login", "/mobile/auth/login")
+        )
+    ]
+
+    assert codes == [200, 200, 200, 429]
+    # 로그인이 아닌 경로는 이 한도를 쓰지 않는다.
+    assert client.post("/auth/verify-email", json={"token": "x"}).status_code == 200
+    assert client.get("/public/ping").status_code == 200
 
 
 def test_authenticated_paths_use_access_token_subject(

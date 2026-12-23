@@ -13,7 +13,9 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
+from app.core.ip_hash import client_ip_hash
 from app.middleware.rate_limit import (
+    LOGIN_FAILURE_LIMIT_NAME,
     IdentityKind,
     configured_user_bucket_limits,
     effective_rate_limit_backend_name,
@@ -217,7 +219,11 @@ async def _list_bucket_records(
     limit_name: str | None,
     page_size: int,
 ) -> list[AdminRateLimitBucketRecord]:
-    conditions: list[Any] = [RateLimitBucket.expires_at >= now]
+    conditions: list[Any] = [
+        RateLimitBucket.expires_at >= now,
+        # 경로 정책이 아니라 상한·식별 종류를 보여 줄 수 없다.
+        RateLimitBucket.limit_name != LOGIN_FAILURE_LIMIT_NAME,
+    ]
     if limit_name:
         _policy_or_error(limit_name)
         conditions.append(RateLimitBucket.limit_name == limit_name)
@@ -432,7 +438,7 @@ class _Identity:
 def _normalized_identity(body: AdminRateLimitOverrideCreateRequest) -> _Identity:
     if body.identity_kind == "ip":
         ip = _normalize_ip(body.ip)
-        digest = sha256_hex(f"ip:{ip}")
+        digest = client_ip_hash(ip)
         return _Identity(
             raw_key_kwargs={"ip": ip},
             fingerprint=digest,
@@ -441,7 +447,7 @@ def _normalized_identity(body: AdminRateLimitOverrideCreateRequest) -> _Identity
     if body.identity_kind == "ip_email":
         ip = _normalize_ip(body.ip)
         email = _normalize_email(body.email)
-        digest = sha256_hex(f"ip_email:{ip}:{email}")
+        digest = rate_limit_bucket_hash("override_identity", f"ip_email:{ip}:{email}")
         return _Identity(
             raw_key_kwargs={"ip": ip, "email": email},
             fingerprint=digest,
