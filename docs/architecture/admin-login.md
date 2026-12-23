@@ -1,6 +1,6 @@
 # 관리자 로그인 분리
 
-- 상태: 설계 초안(2026-12-23). 결정은 [ADR-089](../decisions.md#adr-089-관리자-로그인을-일반-사용자-로그인과-나눈다)이다. 구현 전이다.
+- 상태: 1단계 구현(2026-12-23). 결정은 [ADR-089](../decisions.md#adr-089-관리자-로그인을-일반-사용자-로그인과-나눈다)이다. 배포와 전환 순서는 [runbook](../runbooks/admin-login.md)에 있다.
 - 계정 저장, 권한, 계정 관리 화면은 kor-travel-common `docs/architecture/admin-accounts.md`(T-523)를 따른다. 이 문서는 PinVi에만 있는 것을 적는다.
 
 ## 1. 한눈에 보기
@@ -21,7 +21,7 @@
 | **A. 웹 서버를 거쳐 부른다(추천)** | 다른 여섯 앱과 같다. 공용 로그인을 고치지 않고 쓴다. 쿠키가 관리 화면의 도메인 밖으로 나가지 않는다. 2단계에서 관리 API를 공개 API와 떼기 쉽다 | 관리 화면의 호출이 웹 서버를 한 번 더 거친다 |
 | B. API가 같은 쿠키를 검증한다 | 지금처럼 브라우저가 API를 바로 부른다 | 세션 검증, 폐기, 계정 상태를 Python으로 한 벌 더 만든다. 쿠키를 API 도메인까지 넓혀야 한다 |
 
-A로 한다.
+A로 했다.
 
 1. 브라우저는 관리 화면과 같은 출처의 `/api/admin-proxy/…`를 부른다. 관리 화면은 API 주소를 한 곳에서 받는다.
 2. 웹 서버가 공용 `admin-bff`로 세션과 Origin을 확인하고, 내부 비밀과 계정 ID를 붙여 PinVi API로 보낸다. 브라우저가 보낸 같은 이름의 헤더와 일반 사용자 쿠키는 버린다.
@@ -59,7 +59,18 @@ A로 한다.
 
 **설정**
 
-`PINVI_ADMIN_UI_USERNAME`, `PINVI_ADMIN_UI_PASSWORD_DB`, `PINVI_ADMIN_UI_SESSION_SECRET`, `PINVI_ADMIN_UI_PUBLIC_ORIGINS`, `PINVI_ADMIN_UI_TRUSTED_PROXY_HOPS`, `PINVI_ADMIN_PROXY_SECRET`을 더한다. `PINVI_ADMIN_SESSION_TTL`은 지우고, 세션 시간은 다른 앱과 같은 공용 기본값(8시간)을 쓴다. [pipa.md](../compliance/pipa.md) §6의 세션 시간도 함께 고친다.
+| 설정 | 쓰는 곳 | 뜻 |
+|---|---|---|
+| `PINVI_ADMIN_UI_USERNAME` | 웹 | 첫 계정의 아이디. 기본 `admin` |
+| `PINVI_ADMIN_UI_PASSWORD_HASH` | 웹 | 첫 계정의 처음 비밀번호 해시. 화면에서 바꾸기 전까지만 읽는다 |
+| `PINVI_ADMIN_UI_PASSWORD_DB` | 웹 | 계정 저장소 파일의 절대 경로 |
+| `PINVI_ADMIN_UI_SESSION_SECRET` | 웹 | 세션 서명 키 |
+| `PINVI_ADMIN_UI_PUBLIC_ORIGINS` | 웹 | 관리 화면을 여는 공개 주소. 쉼표로 나눈다 |
+| `PINVI_ADMIN_UI_TRUSTED_PROXY_HOPS` | 웹 | 접속 주소를 읽을 때 믿을 앞단의 수 |
+| `PINVI_API_INTERNAL_URL` | 웹 | 웹 서버가 부르는 API 주소 |
+| `PINVI_ADMIN_PROXY_SECRET` | 웹, API | 둘이 나누는 비밀. 32자 이상 |
+
+하나라도 비면 관리자 로그인이나 관리 API만 닫히고, 일반 사용자의 화면과 로그인은 그대로 열린다. 세션 시간은 다른 앱과 같은 공용 기본값(8시간)이다.
 
 ## 4. 작업 기록
 
@@ -113,7 +124,7 @@ app.admin_accounts(
 - 첫 계정은 `admin`, `operator`, `cpo`를 모두 가진다. 세션 서명 키는 PinVi에서 새로 만든다.
 - 복사는 한 번뿐이다. 그 뒤 한쪽에서 바꾼 비밀번호는 다른 쪽에 가지 않는다.
 
-**권한 빼기(5).** `pinvi-admin-roles revoke-legacy`는 바꿀 계정 수를 먼저 보이고 `--confirm`이 있어야 바꾼다. 새 관리자 계정으로 로그인한 기록이 없으면 거절한다. 되돌리는 명령은 `restore-legacy`다.
+**권한 빼기(5).** `pinvi-admin-roles revoke-legacy --by <관리자 아이디>`는 바꿀 계정 수를 먼저 보이고 `--confirm`이 있어야 바꾼다. `--by`의 계정으로 로그인한 기록이 없으면 거절한다. 되돌리는 명령은 `restore-legacy`다.
 
 지금의 배포용 계정 준비(`pinvi-admin-bootstrap`)는 관리자 권한을 다시 주므로, 새 버전에서는 migration과 시험용 일반 계정만 맡는다.
 

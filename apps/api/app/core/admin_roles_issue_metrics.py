@@ -1,7 +1,7 @@
 """관리자 셸의 세션 역할 형식 오류 보고 → Prometheus counter.
 
 관리자 web(`apps/web`)은 `GET /auth/me`의 `roles`를 공용 `useAdminRoles`(AC-17)로 읽는다. 형식이 틀리면
-화면은 "최소 권한 + 안내"로 처리하고, 셸(layout)이 `onIssue`로 오류 **종류**만 `POST /auth/me/roles-issues`에
+화면은 "최소 권한 + 안내"로 처리하고, 셸(layout)이 `onIssue`로 오류 **종류**만 `POST /admin/roles-issues`에
 보낸다. PinVi web(Next)에는 Prometheus scrape 경로가 없으므로 이미 중앙 Prometheus가 긁는 API `/metrics`
 (job `pinvi-api`)에 싣는다.
 

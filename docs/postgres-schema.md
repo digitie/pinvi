@@ -505,8 +505,8 @@ CREATE TABLE app.curated_trip_plans (
   starts_on           date,
   ends_on             date,
   is_published        boolean NOT NULL DEFAULT false,
-  created_by_admin_id uuid NOT NULL REFERENCES app.users(user_id) ON DELETE RESTRICT,
-  updated_by_admin_id uuid NOT NULL REFERENCES app.users(user_id) ON DELETE RESTRICT,
+  created_by_admin_id uuid NOT NULL REFERENCES app.admin_accounts(admin_id) ON DELETE RESTRICT,
+  updated_by_admin_id uuid NOT NULL REFERENCES app.admin_accounts(admin_id) ON DELETE RESTRICT,
   version             int NOT NULL DEFAULT 1,
   deleted_at          timestamptz,
   created_at          timestamptz NOT NULL DEFAULT now(),
@@ -589,7 +589,8 @@ CREATE TABLE app.curated_plan_attachments (
   role                 varchar(40) NOT NULL DEFAULT 'attachment',
   description          text,
   sort_order           int NOT NULL DEFAULT 0,
-  uploaded_by_user_id  uuid NOT NULL REFERENCES app.users(user_id) ON DELETE RESTRICT,
+  uploaded_by_user_id  uuid REFERENCES app.users(user_id) ON DELETE RESTRICT,
+  uploaded_by_admin_id uuid REFERENCES app.admin_accounts(admin_id) ON DELETE RESTRICT, -- 둘 중 하나만
   deleted_at           timestamptz,
   created_at           timestamptz NOT NULL DEFAULT now(),
   updated_at           timestamptz NOT NULL DEFAULT now(),
@@ -734,7 +735,7 @@ CREATE TABLE app.feature_suggestions (
   categories           varchar(80)[] NOT NULL DEFAULT ARRAY[]::varchar[],
   note                 text,
   status               varchar(16) NOT NULL DEFAULT 'pending',
-  reviewed_by_admin_id uuid REFERENCES app.users(user_id) ON DELETE SET NULL,
+  reviewed_by_admin_id uuid REFERENCES app.admin_accounts(admin_id) ON DELETE RESTRICT,
   kor_travel_map_ref           jsonb,
   resolved_at          timestamptz,
   created_at           timestamptz NOT NULL DEFAULT now(),
@@ -778,8 +779,8 @@ CREATE TABLE app.category_mappings (
   display_name_ko    text,
   marker_color       text,
   marker_icon        text,
-  created_by_user_id uuid REFERENCES app.users(user_id) ON DELETE SET NULL,
-  updated_by_user_id uuid REFERENCES app.users(user_id) ON DELETE SET NULL,
+  created_by_user_id uuid REFERENCES app.admin_accounts(admin_id) ON DELETE RESTRICT,
+  updated_by_user_id uuid REFERENCES app.admin_accounts(admin_id) ON DELETE RESTRICT,
   created_at         timestamptz NOT NULL DEFAULT now(),
   updated_at         timestamptz NOT NULL DEFAULT now(),
   CONSTRAINT ck_category_mappings_display_name
@@ -803,12 +804,43 @@ Admin mutation은 `admin_audit_log`에 `category_mapping.update` /
 
 ## 6. 운영 / 로그
 
+### 6.0 `app.admin_accounts`, `app.admin_auth_events`
+
+관리자 계정의 사본과 로그인 기록이다(revision `20261223_0118`, ADR-089). 정본은 관리 화면 웹의 계정 저장소이고 비밀번호와 해시는
+여기에 없다. `legacy`는 분리 전의 관리자다. 기록이 가리키는 ID를 남기려고 두며, 이 줄로는 로그인할 수 없다.
+
+```sql
+CREATE TABLE app.admin_accounts (
+  admin_id   uuid PRIMARY KEY,
+  username   text,                          -- legacy는 NULL. 유일하지 않다
+  roles      text[] NOT NULL DEFAULT '{}',  -- admin / operator / cpo
+  active     boolean NOT NULL,
+  legacy     boolean NOT NULL DEFAULT false,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  synced_at  timestamptz
+);
+
+CREATE TABLE app.admin_auth_events (
+  event_id    bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  occurred_at timestamptz NOT NULL DEFAULT now(),
+  event_type  text NOT NULL,                -- login / logout
+  outcome     text NOT NULL,                -- succeeded / failed / denied
+  reason      text,
+  username    text,
+  admin_id    uuid REFERENCES app.admin_accounts(admin_id) ON DELETE RESTRICT,
+  ip_hash     text,
+  user_agent  text
+);
+```
+
+관리자가 채우는 열의 외래 키는 이름이 `*_user_id`여도 `app.admin_accounts`를 가리킨다.
+
 ### 6.1 `app.admin_audit_log`
 
 ```sql
 CREATE TABLE app.admin_audit_log (
   log_id            bigserial PRIMARY KEY,
-  actor_user_id     uuid NOT NULL REFERENCES app.users(user_id) ON DELETE RESTRICT,
+  actor_user_id     uuid NOT NULL REFERENCES app.admin_accounts(admin_id) ON DELETE RESTRICT,
   action            varchar(64) NOT NULL,
   resource_type     varchar(64) NOT NULL,
   resource_id       varchar(128),
@@ -901,7 +933,7 @@ CREATE TABLE app.email_suppressions (
   first_seen_at       timestamptz NOT NULL DEFAULT now(),
   last_seen_at        timestamptz NOT NULL DEFAULT now(),
   released_at         timestamptz,
-  released_by_user_id uuid REFERENCES app.users(user_id) ON DELETE SET NULL,
+  released_by_user_id uuid REFERENCES app.admin_accounts(admin_id) ON DELETE RESTRICT,
   release_reason      text,
   created_at          timestamptz NOT NULL DEFAULT now(),
   updated_at          timestamptz NOT NULL DEFAULT now(),
@@ -1002,7 +1034,7 @@ CREATE TABLE app.security_incidents (
   details                jsonb NOT NULL DEFAULT '{}'::jsonb,
   affected_user_count    int NOT NULL DEFAULT 0,
   notification_required  boolean NOT NULL DEFAULT false,
-  assigned_cpo_user_id   uuid REFERENCES app.users(user_id) ON DELETE SET NULL,
+  assigned_cpo_user_id   uuid REFERENCES app.admin_accounts(admin_id) ON DELETE RESTRICT,
   request_id             uuid,
   detected_at            timestamptz NOT NULL DEFAULT now(),
   cpo_review_due_at      timestamptz NOT NULL DEFAULT now() + interval '30 minutes',
@@ -1057,7 +1089,7 @@ CREATE TABLE app.dsr_requests (
   identity_proof_metadata jsonb NOT NULL DEFAULT '{}'::jsonb,
   requester_email_hash    varchar(64) NOT NULL,
   requester_email_masked  varchar(320) NOT NULL,
-  assigned_cpo_user_id    uuid REFERENCES app.users(user_id) ON DELETE SET NULL,
+  assigned_cpo_user_id    uuid REFERENCES app.admin_accounts(admin_id) ON DELETE RESTRICT,
   result_notice_email_id  uuid REFERENCES app.email_queue(email_id) ON DELETE SET NULL,
   evidence_attachment_id  uuid,
   received_at             timestamptz NOT NULL DEFAULT now(),
@@ -1120,7 +1152,7 @@ CREATE TABLE app.content_reports (
   status               varchar(32) NOT NULL DEFAULT 'received',
   target_snapshot      jsonb NOT NULL DEFAULT '{}'::jsonb,
   evidence             jsonb NOT NULL DEFAULT '{}'::jsonb,
-  reviewer_user_id     uuid REFERENCES app.users(user_id) ON DELETE SET NULL,
+  reviewer_user_id     uuid REFERENCES app.admin_accounts(admin_id) ON DELETE RESTRICT,
   resolution_summary   text,
   appeal_summary       text,
   reviewed_at          timestamptz,
@@ -1165,6 +1197,7 @@ CREATE TABLE app.content_moderation_actions (
   action_id     uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   report_id     uuid NOT NULL REFERENCES app.content_reports(report_id) ON DELETE CASCADE,
   actor_user_id uuid REFERENCES app.users(user_id) ON DELETE SET NULL,
+  actor_admin_id uuid REFERENCES app.admin_accounts(admin_id) ON DELETE RESTRICT, -- 둘을 함께 채우지 않는다
   action        varchar(32) NOT NULL,
   action_reason text NOT NULL,
   before_state  jsonb NOT NULL DEFAULT '{}'::jsonb,
