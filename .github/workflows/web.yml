@@ -217,14 +217,14 @@ jobs:
               -o -path "*/node_modules/playwright-core" -o -path "*/node_modules/react-doctor" -o -path "*/node_modules/sharp" -o -path "*/node_modules/@img" \))"
             if [ -n "$found" ]; then echo "$found"; exit 1; fi
           '
-          # 첫 화면은 API 없이도 뜬다. 이미지 HEALTHCHECK와 같이 2xx를 요구한다.
+          # 첫 화면은 API 없이도 뜬다. 이미지 HEALTHCHECK와 같이 2xx만 통과시킨다(3xx도 실패).
           answers() {
             for _ in $(seq 1 60); do
-              curl -sS --fail -o /dev/null "http://127.0.0.1:$1/" && break
+              curl -sS --fail --location --max-redirs 0 -o /dev/null "http://127.0.0.1:$1/" && break
               sleep 2
             done
             for path in / /maplibre/maplibre-gl-worker.mjs /favicon.ico /site.webmanifest; do
-              curl -sS --fail -o /dev/null "http://127.0.0.1:$1${path}" || { docker logs web-ci; return 1; }
+              curl -sS --fail --location --max-redirs 0 -o /dev/null "http://127.0.0.1:$1${path}" || { docker logs web-ci; return 1; }
             done
           }
           docker run -d --name web-ci -p 3000:3000 "pinvi-web-ci:${PINVI_CI_SOURCE_REVISION}"
