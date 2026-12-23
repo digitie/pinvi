@@ -7,8 +7,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends
 
 from app.clients.kor_travel_map_admin import KorTravelMapAdminClientDep
-from app.core.rbac import require_role
-from app.models.user import User
+from app.core.rbac import AdminActor, require_role
 from app.schemas.admin import AdminEtlSummary
 from app.schemas.envelope import Envelope
 from app.services.admin_etl import build_admin_etl_summary
@@ -18,7 +17,7 @@ router = APIRouter(prefix="/admin/ops/pinvi", tags=["admin"])
 
 @router.get("/etl-summary", response_model=Envelope[AdminEtlSummary])
 async def get_admin_etl_summary(
-    _admin: Annotated[User, Depends(require_role("admin", "operator"))],
+    _admin: Annotated[AdminActor, Depends(require_role("admin", "operator"))],
     admin_client: KorTravelMapAdminClientDep,
 ) -> Envelope[AdminEtlSummary]:
     """Admin ETL 화면의 Map 요약.

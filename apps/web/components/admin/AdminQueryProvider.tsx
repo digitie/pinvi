@@ -1,9 +1,9 @@
 'use client';
 
 import { queryKeys } from '@pinvi/api-client';
-import type { AdminIdentityBody } from '@pinvi/schemas';
 import { type ReactNode, useState } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import type { AdminIdentityBody } from '@/lib/admin-identity';
 
 /**
  * Admin 전용 TanStack Query provider. 모바일 `_layout.tsx`와 같은 기본값을 쓴다.

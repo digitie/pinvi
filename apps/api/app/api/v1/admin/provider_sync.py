@@ -14,8 +14,7 @@ from app.clients.kor_travel_map_admin import (
     pipeline_cancellation_outcome_uncertain,
 )
 from app.core.deps import DbSession
-from app.core.rbac import require_role
-from app.models.user import User
+from app.core.rbac import AdminActor, require_role
 from app.schemas.admin import (
     AdminProviderImportJobCancellationResult,
     AdminProviderImportJobCancelRequest,
@@ -28,11 +27,11 @@ from app.services.admin_audit import append_admin_audit
 from app.services.kor_travel_map_ops_projection import (
     KorTravelMapOpsContractError,
     pipeline_executions_canonical_url,
-    project_dataset_grid_snapshot,
     project_pipeline_cancellation,
     project_pipeline_execution,
     project_pipeline_executions,
     project_pipeline_page_next_cursor,
+    project_provider_sync,
 )
 
 router = APIRouter(prefix="/admin/provider-sync", tags=["admin"])
@@ -67,7 +66,7 @@ def _cancel_error_audit_state(exc: KorTravelMapError) -> dict[str, Any]:
 
 @router.get("", response_model=Envelope[AdminProviderSyncResponse])
 async def list_provider_sync(
-    _admin: Annotated[User, Depends(require_role("admin", "operator"))],
+    _admin: Annotated[AdminActor, Depends(require_role("admin", "operator"))],
     admin_client: KorTravelMapAdminClientDep,
     key: Annotated[str | None, Query(description="provider 또는 dataset key 검색")] = None,
 ) -> Envelope[AdminProviderSyncResponse]:
@@ -75,7 +74,7 @@ async def list_provider_sync(
     with map_ops_errors(message_subject="kor_travel_map provider sync"):
         data = await admin_client.list_ops_datasets()
     try:
-        snapshot = project_dataset_grid_snapshot(data, key=key)
+        provider_sync = project_provider_sync(data, key=key)
     except KorTravelMapOpsContractError as exc:
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
@@ -84,19 +83,12 @@ async def list_provider_sync(
                 "message": "kor_travel_map dataset grid 형식이 올바르지 않습니다.",
             },
         ) from exc
-    return Envelope.of(
-        AdminProviderSyncResponse(
-            items=snapshot.items,
-            total=len(snapshot.items),
-            schedule_source_status=snapshot.schedule_source_status,
-            schedule_source_errors=snapshot.schedule_source_errors,
-        )
-    )
+    return Envelope.of(provider_sync)
 
 
 @router.get("/import-jobs", response_model=Envelope[AdminProviderImportJobsResponse])
 async def list_provider_import_jobs(
-    _admin: Annotated[User, Depends(require_role("admin", "operator"))],
+    _admin: Annotated[AdminActor, Depends(require_role("admin", "operator"))],
     admin_client: KorTravelMapAdminClientDep,
     status_filter: Annotated[
         str | None,
@@ -164,7 +156,7 @@ async def list_provider_import_jobs(
 )
 async def get_provider_import_job(
     job_id: str,
-    _admin: Annotated[User, Depends(require_role("admin", "operator"))],
+    _admin: Annotated[AdminActor, Depends(require_role("admin", "operator"))],
     admin_client: KorTravelMapAdminClientDep,
 ) -> Envelope[AdminProviderImportJobRecord]:
     """취소 응답이 불확실할 때 canonical import-job 상태를 재조정한다."""
@@ -192,7 +184,7 @@ async def cancel_provider_import_job(
     job_id: str,
     body: AdminProviderImportJobCancelRequest,
     request: Request,
-    admin: Annotated[User, Depends(require_role("admin"))],
+    admin: Annotated[AdminActor, Depends(require_role("admin"))],
     db: DbSession,
     admin_client: KorTravelMapAdminClientDep,
     x_request_id: Annotated[str | None, Header(alias="X-Request-Id")] = None,
@@ -207,7 +199,7 @@ async def cancel_provider_import_job(
     async def write_audit(action: str, after_state: dict[str, Any]) -> None:
         await append_admin_audit(
             db,
-            actor_user_id=admin.user_id,
+            actor_user_id=admin.admin_id,
             action=action,
             resource_type="provider_import_job",
             resource_id=job_id,

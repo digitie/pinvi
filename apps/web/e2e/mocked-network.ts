@@ -65,7 +65,8 @@ function allowedAppRequest(target: URL, appOrigin: string): boolean {
   } catch {
     return false;
   }
-  return target.origin === appOrigin && path !== '/_next/image';
+  // 웹 서버의 API(관리자 로그인과 관리 프록시)도 기능별 mock으로만 답한다.
+  return target.origin === appOrigin && path !== '/_next/image' && !path.startsWith('/api/');
 }
 
 export interface MockedNetworkFence {

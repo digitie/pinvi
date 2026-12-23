@@ -3,15 +3,13 @@
 import Link from 'next/link';
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { ApiClient, ApiError, adminApi, queryKeys } from '@pinvi/api-client';
+import { ApiError, adminApi, queryKeys } from '@pinvi/api-client';
+import { apiClient } from '@/lib/admin-api';
 import type { AdminAuditEntry, AdminChainVerify } from '@pinvi/schemas';
 import { SettingsSection } from '@kor-travel/ui/settings';
 import { AdminSettingsPage } from '@/components/admin/AdminSettingsPage';
+import { AdminAuthEvents } from '@/components/admin/AdminAuthEvents';
 import { AdminTable, type AdminTableColumn } from '@/components/admin/AdminTable';
-
-const apiClient = new ApiClient({
-  baseUrl: process.env.NEXT_PUBLIC_PINVI_API_URL ?? 'http://localhost:12801',
-});
 
 const columns: AdminTableColumn<AdminAuditEntry>[] = [
   {
@@ -136,6 +134,10 @@ export default function AdminAuditPage() {
           virtualized
           maxHeight="70dvh"
         />
+      </SettingsSection>
+
+      <SettingsSection title="관리자 로그인">
+        <AdminAuthEvents />
       </SettingsSection>
     </AdminSettingsPage>
   );

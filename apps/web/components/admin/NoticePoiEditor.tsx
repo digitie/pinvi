@@ -2,15 +2,12 @@
 
 import { AdminTable, type AdminTableColumn } from '@/components/admin/AdminTable';
 import { NoticeAttachmentPanel } from '@/components/admin/NoticeAttachmentPanel';
-import { ApiClient, ApiError, adminApi, queryKeys } from '@pinvi/api-client';
+import { ApiError, adminApi, queryKeys } from '@pinvi/api-client';
+import { apiClient } from '@/lib/admin-api';
 import type { NoticePlan, NoticePoi, NoticePoiCreate, NoticePoiUpdate } from '@pinvi/schemas';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Edit3, Plus, Save, Trash2, X } from 'lucide-react';
 import { useMemo, useState, type FormEvent } from 'react';
-
-const apiClient = new ApiClient({
-  baseUrl: process.env.NEXT_PUBLIC_PINVI_API_URL ?? 'http://localhost:12801',
-});
 
 const inputClass = 'mt-0.5 w-full rounded-sm border border-hairline px-2 py-1 text-sm';
 

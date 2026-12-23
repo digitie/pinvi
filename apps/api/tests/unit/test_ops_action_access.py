@@ -63,7 +63,7 @@ def console(monkeypatch: pytest.MonkeyPatch) -> SimpleNamespace:
     app = FastAPI()
     app.include_router(ops.router)
     store = create_autospec(ActionStore, instance=True)
-    user = SimpleNamespace(user_id="owner", roles=["admin"])
+    user = SimpleNamespace(admin_id="owner", roles=frozenset({"admin"}))
     ctx = SimpleNamespace(
         app=app,
         user=user,
@@ -94,7 +94,7 @@ def test_revoked_force_permission_blocks_replay_lookup_and_recovery(
         assert client.get(caps).json()["data"]["actions"] == sorted(actions.ACTIONS)
         replay = client.post(BASE, headers=headers, json=BODY)
         assert replay.headers["Idempotency-Replayed"] == "true"
-        console.user.roles = ["operator"]
+        console.user.roles = frozenset({"operator"})
         assert client.get(caps).json()["data"]["actions"] == sorted(
             set(actions.ACTIONS) - {"run.force_terminate"}
         )
@@ -185,7 +185,7 @@ async def test_revoked_permission_cannot_finalize_expired_lease(
 
 
 def test_operator_can_recover_only_after_authorized_observation(console: SimpleNamespace) -> None:
-    console.user.roles = ["operator"]
+    console.user.roles = frozenset({"operator"})
     console.record = replace(_record(), action="run.cancel", tier=2)
     console.probe.return_value = {"status": "STARTED"}
     console.store.resolve_unknown.return_value = None
@@ -235,7 +235,7 @@ def test_authorized_lookup_observes_without_resending(console: SimpleNamespace) 
 def test_failure_submission_preserves_signature_and_original_fingerprint_body(
     console: SimpleNamespace,
 ) -> None:
-    console.user.roles = ["operator"]
+    console.user.roles = frozenset({"operator"})
     console.store.begin.return_value = ActionBegin("new", None, "lease")
     console.execute.return_value = actions.Outcome("accepted", 200)
     console.store.complete.return_value = replace(
@@ -274,11 +274,11 @@ def test_capabilities_follow_current_subject_and_registration(console: SimpleNam
         ]
         assert data["topics"] == sorted(spec.name for spec in DEFAULT_TOPICS)
         assert data["actions"] == sorted(actions.ACTIONS)
-        console.user.user_id = "other"
+        console.user.admin_id = "other"
         assert client.get(url).json()["data"]["actions"] == []
         assert client.post(BASE, headers={"Idempotency-Key": KEY}, json=BODY).status_code == 403
-        console.user.user_id = "owner"
-        console.user.roles = ["user"]
+        console.user.admin_id = "owner"
+        console.user.roles = frozenset({"user"})
         assert client.get(url).json()["data"]["actions"] == []
     console.store.begin.assert_not_awaited()
     console.execute.assert_not_awaited()

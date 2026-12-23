@@ -4,7 +4,8 @@ import { useMapBasemap } from '@kor-travel/ui/map-engine';
 import { AdminPage, Section } from '@/components/admin/AdminPage';
 import { AdminTable, type AdminTableColumn } from '@/components/admin/AdminTable';
 import { Button } from '@/components/admin/ui/button';
-import { ApiClient, ApiError, adminApi } from '@pinvi/api-client';
+import { ApiError, adminApi } from '@pinvi/api-client';
+import { apiClient } from '@/lib/admin-api';
 import { resolveMarkerStyle } from '@pinvi/domain';
 import type {
   AdminAuditEntry,
@@ -39,10 +40,6 @@ import {
   Popup,
   VWorldMap,
 } from '@/components/map/vworldPrimitives';
-
-const apiClient = new ApiClient({
-  baseUrl: process.env.NEXT_PUBLIC_PINVI_API_URL ?? 'http://localhost:12801',
-});
 
 const STATUSES: { value: TripStatus; label: string }[] = [
   { value: 'draft', label: '초안' },

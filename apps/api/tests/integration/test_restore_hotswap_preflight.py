@@ -287,6 +287,7 @@ GRANT EXECUTE ON FUNCTION x_extension.digest(bytea, text)
         "trigger_noop",
         "trigger_truncate_noop",
         "audit_trigger_noop",
+        "audit_actor_fk",
         "audit_content_noop",
         "missing_audit",
     }:
@@ -322,12 +323,26 @@ END;"""
                 )
             )
         )
+        # `audit_trigger_noop`은 관리자 계정을 나누기 전(0118 전)의 백업 구조로 둔다. 작업자 외래 키 검사를 지나 다음
+        # 검사에서 멈추면 옛 백업도 받는다는 뜻이다.
+        split_accounts = kind != "audit_trigger_noop"
+        audit_actor = (
+            "admin_accounts(admin_id)"
+            if split_accounts and kind != "audit_actor_fk"
+            else "users(user_id)"
+        )
+        admin_account = (
+            "INSERT INTO app.admin_accounts (admin_id) "
+            "VALUES ('40000000-0000-4000-8000-000000000001');\n"
+            if split_accounts
+            else ""
+        )
         audit_table = (
             ""
             if kind == "missing_audit"
             else """CREATE TABLE app.admin_audit_log (
   log_id bigserial PRIMARY KEY,
-  actor_user_id uuid NOT NULL REFERENCES app.users(user_id) ON DELETE RESTRICT,
+  actor_user_id uuid NOT NULL REFERENCES app.__AUDIT_ACTOR__ ON DELETE RESTRICT,
   action varchar(64) NOT NULL,
   resource_type varchar(64) NOT NULL,
   resource_id varchar(128),
@@ -361,7 +376,7 @@ ALTER TABLE app.admin_audit_log
   ENABLE ALWAYS TRIGGER trg_admin_audit_log_truncate_append_only;
 INSERT INTO app.users (user_id)
 VALUES ('40000000-0000-4000-8000-000000000001');
-INSERT INTO app.admin_audit_log (
+__ADMIN_ACCOUNT__INSERT INTO app.admin_audit_log (
   actor_user_id, action, resource_type, resource_id, before_state, after_state,
   access_reason, target_pii_fields, ip_hash, user_agent, request_id, prev_hash,
   content_hash, occurred_at
@@ -372,6 +387,8 @@ INSERT INTO app.admin_audit_log (
   TIMESTAMPTZ '__AUDIT_OCCURRED_AT__'
 );
 """.replace("$audit_guard__BODY__$audit_guard$", f"$audit_guard${audit_guard_body}$audit_guard$")
+            .replace("__AUDIT_ACTOR__", audit_actor)
+            .replace("__ADMIN_ACCOUNT__", admin_account)
             .replace("__AUDIT_CONTENT_HASH__", audit_content_hash_sql)
             .replace("__AUDIT_OCCURRED_AT__", AUDIT_FIXTURE_OCCURRED_AT.replace("T", " "))
         )
@@ -427,6 +444,7 @@ INSERT INTO app.ktm_feature_reference_reconciliation_impacts (
         )
         reconciliation_schema = f"""
 CREATE TABLE app.users (user_id uuid PRIMARY KEY);
+{"CREATE TABLE app.admin_accounts (admin_id uuid PRIMARY KEY);" if split_accounts else ""}
 {audit_table}
 CREATE TABLE app.ktm_feature_reference_reconciliation_delivery_attempts (
   event_id uuid NOT NULL,
@@ -609,6 +627,7 @@ REVOKE INSERT, UPDATE, DELETE ON TABLE app.widgets FROM {_quoted(app_role)};
         "trigger_noop": "M05 append-only trigger unexpectedly allowed",
         "trigger_truncate_noop": "M05 append-only trigger unexpectedly allowed TRUNCATE on delivery attempts",
         "audit_trigger_noop": "restored admin audit log is missing a canonical ENABLE ALWAYS append-only guard",
+        "audit_actor_fk": "restored admin audit log is missing the actor foreign key",
         "audit_content_noop": "restored admin audit hash chain or content hash is invalid",
         "missing_audit": "schema-swap requires canonical single-runtime-role ACLs",
         "acl": "schema-swap requires canonical single-runtime-role ACLs",
@@ -870,6 +889,7 @@ def test_restore_hotswap_preflight_rejects_real_noncanonical_topologies_before_m
             "audit_trigger_noop",
             "restored admin audit log is missing a canonical ENABLE ALWAYS append-only guard",
         ),
+        ("audit_actor_fk", "restored admin audit log is missing the actor foreign key"),
     ],
 )
 def test_restore_hotswap_rejects_real_append_only_trigger_drift_before_schema_switch(

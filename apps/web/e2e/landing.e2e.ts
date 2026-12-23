@@ -2,8 +2,7 @@ import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures';
 
 /*
- * 비로그인 첫 화면. mocked suite에는 PINVI_API_INTERNAL_URL이 없고 공개 API 주소에도 닿지 않는다 — 값을 넣지 않은
- * 배포와 같다. 그때도 바로 열려 추천여행지를 보이는지 본다. 축제가 있는 화면은 단위 시험(landingView·LandingHero)이 본다.
+ * 비로그인 첫 화면. mocked suite에서 웹 서버가 부르는 API는 축제 목록에 404로 답한다. 그때도 바로 열려 추천여행지를 보이는지 본다. 축제가 있는 화면은 단위 시험(landingView·LandingHero)이 본다.
  */
 async function anonymous(page: Page) {
   await page.route(

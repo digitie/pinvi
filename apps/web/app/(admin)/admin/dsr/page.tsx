@@ -5,7 +5,7 @@ import { AdminTable, type AdminTableColumn } from '@/components/admin/AdminTable
 import { FilterBar, FilterField } from '@/components/admin/filter-bar';
 import { NativeSelect } from '@/components/admin/ui/native-select';
 import { NativeSelectOption } from '@/components/admin/ui/native-select-option';
-import { apiClient } from '@/lib/api';
+import { apiClient } from '@/lib/admin-api';
 import { ApiError, adminApi, queryKeys, type AdminDsrRequestListParams } from '@pinvi/api-client';
 import type { AdminDsrRequestRecord } from '@pinvi/schemas';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';

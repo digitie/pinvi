@@ -134,7 +134,6 @@ async def create_admin_poi(
     sort_order: str,
     feature_id: str | None,
     feature_snapshot: dict[str, Any],
-    added_by_user_id: uuid.UUID,
     custom_marker_color: str | None = None,
     custom_marker_icon: str | None = None,
     planned_arrival_at: datetime | None = None,
@@ -167,7 +166,8 @@ async def create_admin_poi(
         actual_amount=actual_amount,
         currency=currency,
         user_url=user_url,
-        added_by_user_id=added_by_user_id,
+        # 관리자는 사용자가 아니다. 대신 넣은 장소는 여행의 주인이 넣은 것으로 둔다(누가 넣었는지는 작업 기록에 있다).
+        added_by_user_id=trip.owner_user_id,
     )
     db.add(poi)
     await _fill_trip_primary_region_from_snapshot(

@@ -138,7 +138,6 @@ async def copy_admin_trip(
     db: AsyncSession,
     *,
     source_trip_id: uuid.UUID,
-    admin_user_id: uuid.UUID,
     owner_user_id: uuid.UUID | None,
     title: str | None,
     scope: Literal["all", "day", "range"],
@@ -252,7 +251,6 @@ async def copy_admin_day(
     day_index: int,
     target_trip_id: uuid.UUID,
     target_day_index: int,
-    admin_user_id: uuid.UUID,
     include_pois: bool,
     include_attachments: bool,
 ) -> OperationState:
@@ -282,7 +280,7 @@ async def copy_admin_day(
                 trip_id=target_trip_id,
                 day_index=target_day_index,
                 sort_order=last_sort,
-                added_by_user_id=admin_user_id,
+                added_by_user_id=target_trip.owner_user_id,
             )
             db.add(copied)
             await db.flush()
@@ -297,7 +295,7 @@ async def copy_admin_day(
             target_trip_id=target_trip_id,
             target_day_index=target_day_index,
             poi_id_map=poi_id_map,
-            uploaded_by_user_id=admin_user_id,
+            uploaded_by_user_id=target_trip.owner_user_id,
         )
     target_trip.version += 1
     result = AdminOperationResult(
@@ -472,7 +470,6 @@ async def copy_admin_poi(
     poi_id: uuid.UUID,
     target_trip_id: uuid.UUID,
     target_day_index: int,
-    admin_user_id: uuid.UUID,
     include_attachments: bool,
 ) -> OperationState:
     await db.execute(select(Trip).where(Trip.trip_id == target_trip_id).with_for_update())
@@ -487,7 +484,7 @@ async def copy_admin_poi(
         trip_id=target_trip_id,
         day_index=target_day_index,
         sort_order=sort_order,
-        added_by_user_id=admin_user_id,
+        added_by_user_id=target_trip.owner_user_id,
     )
     db.add(copied)
     await db.flush()
@@ -499,7 +496,7 @@ async def copy_admin_poi(
             source_poi_id=poi.attachment_id,
             target_poi_id=copied.attachment_id,
             target_trip_id=target_trip_id,
-            uploaded_by_user_id=admin_user_id,
+            uploaded_by_user_id=target_trip.owner_user_id,
         )
     target_trip.version += 1
     result = AdminOperationResult(

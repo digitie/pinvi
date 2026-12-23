@@ -69,7 +69,7 @@ class ContentReport(Base, TimestampMixin):
     )
     reviewer_user_id: Mapped[uuid.UUID | None] = mapped_column(
         PgUUID(as_uuid=True),
-        ForeignKey("app.users.user_id", ondelete="SET NULL"),
+        ForeignKey("app.admin_accounts.admin_id", ondelete="RESTRICT"),
     )
     resolution_summary: Mapped[str | None] = mapped_column(Text())
     appeal_summary: Mapped[str | None] = mapped_column(Text())
@@ -88,6 +88,7 @@ class ContentModerationAction(Base):
             "action IN ('review', 'hide', 'takedown', 'restore', 'reject', 'appeal')",
             name="action_allowed",
         ),
+        CheckConstraint("num_nonnulls(actor_user_id, actor_admin_id) <= 1", name="actor"),
     )
 
     action_id: Mapped[uuid.UUID] = mapped_column(
@@ -100,9 +101,14 @@ class ContentModerationAction(Base):
         ForeignKey("app.content_reports.report_id", ondelete="CASCADE"),
         nullable=False,
     )
+    #: 이의 제기는 사용자가, 나머지는 관리자가 한다. 분리 전의 관리자 조치는 사용자 열에 있다.
     actor_user_id: Mapped[uuid.UUID | None] = mapped_column(
         PgUUID(as_uuid=True),
         ForeignKey("app.users.user_id", ondelete="SET NULL"),
+    )
+    actor_admin_id: Mapped[uuid.UUID | None] = mapped_column(
+        PgUUID(as_uuid=True),
+        ForeignKey("app.admin_accounts.admin_id", ondelete="RESTRICT"),
     )
     action: Mapped[str] = mapped_column(String(32), nullable=False)
     action_reason: Mapped[str] = mapped_column(Text(), nullable=False)

@@ -81,6 +81,17 @@ def test_found_region_is_readable_by_home_aggregation() -> None:
 
 @pytest.mark.asyncio
 async def test_lookup_region_outcomes() -> None:
+    merged = {"sig_cd": "12770", "sido": "전남광주통합특별시"}
+    assert await lookup_region(
+        FakeGeo({"candidates": [{"region": merged}]}), Coord(127.7, 34.7)
+    ) == {
+        "status": "found",
+        "sido_code": "12",
+        **merged,
+    }
+    # 모르는 시도 코드는 행정구역 밖이 아니다. 적지 않고 다음에 다시 묻는다.
+    unknown = FakeGeo({"candidates": [{"region": {"sig_cd": "99110"}}]})
+    assert await lookup_region(unknown, Coord(127.7, 34.7)) is None
     found = FakeGeo({"candidates": [{"region": {"sig_cd": "51150"}}]})
     assert await lookup_region(found, Coord(128.9, 37.8), max_attempts=1) == {
         "status": "found",

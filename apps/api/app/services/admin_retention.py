@@ -759,7 +759,7 @@ async def approval_invalid_reason(
 ) -> str | None:
     """살아 있는 승인이 더는 유효하지 않은 이유. 유효하면 None.
 
-    - `approver_lost_role`: 승인자가 admin·cpo가 아니거나 비활성·탈퇴 중이다.
+    - `approver_lost_role`: 승인자가 admin·cpo가 아니거나 꺼진 관리자 계정이다.
     - `params_changed`: 기간 파라미터(`retention_params`)가 승인 때와 다르다.
     - `app_changed`: 승인 지문(`app_fingerprint` — 파기 코드 해시·수동 버전·schema head·파기 범주)이 승인 때와 다르다.
     - `receipt_gap`: 승인 뒤 예약 영수증이 하루 넘게 빠졌다(스위치를 내렸다 올렸거나 worker가 멈췄다). 첫 실행 대기
@@ -769,24 +769,15 @@ async def approval_invalid_reason(
     approver = (
         (
             await db.execute(
-                text(
-                    "SELECT roles, status, deleted_at, is_active FROM app.users "
-                    "WHERE user_id = :user_id"
-                ),
-                {"user_id": approval["approved_by_user_id"]},
+                text("SELECT roles, active FROM app.admin_accounts WHERE admin_id = :admin_id"),
+                {"admin_id": approval["approved_by_user_id"]},
             )
         )
         .mappings()
         .first()
     )
     roles = set(approver["roles"] or []) if approver is not None else set()
-    if (
-        approver is None
-        or not roles & {"admin", "cpo"}
-        or approver["status"] != "active"
-        or approver["deleted_at"] is not None
-        or not approver["is_active"]
-    ):
+    if approver is None or not approver["active"] or not roles & {"admin", "cpo"}:
         return "approver_lost_role"
     snapshot = _dict(approval["candidate_snapshot"])
     if snapshot.get("params") != retention_params(settings):

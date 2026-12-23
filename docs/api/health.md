@@ -35,14 +35,21 @@ GET /health/db
 - `SELECT 1` 1회 + 시간 측정
 - 실패 → `503 SERVICE_UNAVAILABLE` + `{"error": {"code": "DB_UNAVAILABLE", "details": {"reason": "..."}}}`
 
-### 1.3 `GET /health/cache-target-sync`
+### 1.3 `GET /health/admin-login`
+
+관리 API를 열 수 있는 설정인지만 답한다. 이유는 시작 로그(`pinvi.admin_login.unavailable`)와 `pinvi-deploy-check`가 알린다. 배포 이미지의 `healthcheck`에는 쓰지 않는다.
+
+- 정상 → `200` + `{"ready": true}`
+- 아니면 → `503` + `{"ready": false}`
+
+### 1.4 `GET /health/cache-target-sync`
 
 T-VN-41 paired worker의 durable 상태를 credential 없이 반환한다. `enabled`, `ready`,
 `disabled_reason`, current `restore_epoch`, local/remote ACK cursor, applied gap, pending/DLQ command,
 마지막 fixed snapshot ID/count/Merkle root와 reconcile status/error를 포함한다. token, host, problem
 detail은 노출하지 않는다. 기본 off는 `disabled_reason=network_disabled_by_default`로 구분한다.
 
-### 1.4 `GET /health/external`
+### 1.5 `GET /health/external`
 
 ```http
 GET /health/external

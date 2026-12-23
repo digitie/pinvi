@@ -3,17 +3,14 @@
 import { AdminPage } from '@/components/admin/AdminPage';
 import { NoticeAttachmentPanel } from '@/components/admin/NoticeAttachmentPanel';
 import { NoticePoiEditor } from '@/components/admin/NoticePoiEditor';
-import { ApiClient, ApiError, adminApi, queryKeys } from '@pinvi/api-client';
+import { ApiError, adminApi, queryKeys } from '@pinvi/api-client';
+import { apiClient } from '@/lib/admin-api';
 import type { NoticePlan, NoticePlanCreate, NoticePlanUpdate } from '@pinvi/schemas';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, Loader2, Save, Trash2 } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState, type FormEvent } from 'react';
-
-const apiClient = new ApiClient({
-  baseUrl: process.env.NEXT_PUBLIC_PINVI_API_URL ?? 'http://localhost:12801',
-});
 
 const inputClass = 'mt-0.5 w-full rounded-sm border border-hairline px-2 py-1 text-sm';
 

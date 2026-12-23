@@ -2,15 +2,12 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { queryKeys } from '@pinvi/api-client';
 import { AdminEtlSummarySchema } from '@pinvi/schemas';
-import { beforeEach, expect, onTestFinished, test, vi } from 'vitest';
+import { beforeEach, expect, test, vi } from 'vitest';
 import AdminEtlPage from '../app/(admin)/admin/etl/page';
-import AdminLoginPage from '../app/(admin)/admin/login/page';
 
 const mocks = vi.hoisted(() => ({
   summary: vi.fn(),
   ops: vi.fn(),
-  login: vi.fn(),
-  logout: vi.fn(),
   push: vi.fn(),
 }));
 vi.mock('next/navigation', () => ({
@@ -23,7 +20,6 @@ vi.mock('@pinvi/api-client', async (importOriginal) => ({
     getEtlSummary: mocks.summary,
     listProviderImportJobs: async () => ({ items: [] }),
   }),
-  authApi: () => ({ login: mocks.login, logout: mocks.logout }),
 }));
 function host(child: React.ReactNode) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -51,7 +47,6 @@ function snapshot() {
 }
 beforeEach(() => {
   vi.clearAllMocks();
-  mocks.logout.mockResolvedValue(undefined);
 });
 
 test('ETL reads Common pipeline screens and refreshes them with an abort signal', async () => {
@@ -85,49 +80,6 @@ test('ETL reads Common pipeline screens and refreshes them with an abort signal'
   fireEvent.click(screen.getByRole('button', { name: 'Dagster 갱신' }));
   await waitFor(() => expect(dagsterCalls()).toHaveLength(6));
 });
-
-test('shared login preserves PinVi validation/focus and clears submitted password', async () => {
-  const { container } = host(<AdminLoginPage />);
-  const email = container.querySelector<HTMLInputElement>('[name=username]')!;
-  const password = container.querySelector<HTMLInputElement>('[name=password]')!;
-  fireEvent.change(email, { target: { value: 'not-an-email' } });
-  fireEvent.change(password, { target: { value: 'invalid-password' } });
-  fireEvent.submit(screen.getByTestId('admin-login-form'));
-  await waitFor(() => expect(email).toHaveAttribute('aria-invalid', 'true'));
-  expect(email).toHaveFocus();
-  await waitFor(() => expect(password.value).toBe(''));
-  expect(mocks.login).not.toHaveBeenCalled();
-});
-
-test.each([false, true])(
-  '일반 계정은 로그아웃하고 캐시를 지운 뒤 관리자 이동을 차단한다 (로그아웃 실패 %s)',
-  async (fails) => {
-    onTestFinished(() => {
-      vi.unstubAllGlobals();
-    });
-    const replace = vi.fn();
-    vi.stubGlobal('location', { ...window.location, replace });
-    if (fails) mocks.logout.mockRejectedValueOnce(new Error('logout failed'));
-    mocks.login.mockResolvedValue({ roles: ['user'] });
-    const { container, client } = host(<AdminLoginPage />);
-    client.setQueryData(['admin', 'me'], { roles: ['admin'] });
-    fireEvent.change(container.querySelector('[name=username]')!, {
-      target: { value: 'user@example.com' },
-    });
-    fireEvent.change(container.querySelector('[name=password]')!, {
-      target: { value: 'valid-password' },
-    });
-    fireEvent.submit(screen.getByTestId('admin-login-form'));
-    await waitFor(() => expect(mocks.logout).toHaveBeenCalledOnce());
-    await waitFor(() => expect(client.getQueryData(['admin', 'me'])).toBeUndefined());
-    await waitFor(() =>
-      expect(screen.getByRole('alert')).toHaveTextContent('관리자 권한이 없는 계정입니다.'),
-    );
-    expect(client.getQueryCache().getAll()).toHaveLength(0);
-    expect(replace).not.toHaveBeenCalled();
-    expect(mocks.push).not.toHaveBeenCalled();
-  },
-);
 
 test.each(['ok', 'unavailable'])(
   '운영 개요의 Dagster %s와 미지원 지표를 구분한다',

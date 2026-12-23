@@ -19,6 +19,7 @@ from app.models.cache_target_sync import (
     KtmCacheTargetEventClaimItem,
 )
 from app.schemas.health import (
+    AdminLoginHealthResponse,
     CacheTargetSyncHealthResponse,
     FeatureReferenceReconciliationHealthResponse,
     HealthDbResponse,
@@ -48,6 +49,21 @@ async def health_db(
             },
         )
     return HealthDbResponse(latency_ms=int(probe.latency_ms))
+
+
+@router.get(
+    "/health/admin-login",
+    response_model=AdminLoginHealthResponse,
+    responses={503: {"model": AdminLoginHealthResponse}},
+)
+async def admin_login_health() -> AdminLoginHealthResponse | JSONResponse:
+    """관리 API를 열 수 있는 설정인지. 밖에서도 열리므로 이유는 시작 로그와 `pinvi-deploy-check`에만 남긴다."""
+    response = AdminLoginHealthResponse(ready=settings.admin_proxy_problem() is None)
+    if not response.ready:
+        return JSONResponse(
+            status_code=readiness_status_code(response.ready), content=response.model_dump()
+        )
+    return response
 
 
 @router.get("/health/cache-target-sync", response_model=CacheTargetSyncHealthResponse)

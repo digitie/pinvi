@@ -23,6 +23,7 @@ const api = vi.hoisted(() => ({
   getRetentionSummary: vi.fn().mockResolvedValue({ execute_enabled: false }),
   listRetentionRuns: vi.fn().mockResolvedValue({ items: [] }),
   listMcpTokens: vi.fn().mockResolvedValue([]),
+  listAuthEvents: vi.fn().mockResolvedValue([]),
   listAudit: vi.fn().mockResolvedValue([]),
   listLocationAudit: vi.fn().mockResolvedValue([]),
   verifyChain: vi.fn().mockResolvedValue({ valid: true, rows_checked: 2 }),
@@ -31,7 +32,7 @@ vi.mock('@pinvi/api-client', async (load) => ({
   ...(await load<typeof import('@pinvi/api-client')>()),
   adminApi: () => api,
 }));
-vi.mock('@/lib/api', () => ({ apiClient: {} }));
+vi.mock('@/lib/admin-api', () => ({ apiClient: {} }));
 
 function setup(page: ReactElement, key: string, title: string) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });

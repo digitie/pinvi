@@ -6,6 +6,7 @@ import {
   expectAdminShellWidth,
 } from '@kor-travel/ui/ops-browser-test';
 import { test, expect } from './fixtures';
+import { adminPath, mockAdminSession } from './admin-session';
 import AxeBuilder from '@axe-core/playwright';
 import type { Locator, Page } from '@playwright/test';
 import { join } from 'node:path';
@@ -31,14 +32,10 @@ const user = {
 };
 
 async function mockAdmin(page: Page) {
-  await page.route(
-    (url) => url.port === '12801' && url.pathname === '/auth/me',
-    (route) =>
-      route.fulfill({ contentType: 'application/json', body: JSON.stringify({ data: user }) }),
-  );
+  await mockAdminSession(page, user);
   for (const path of ['/admin/trips', '/admin/users'])
     await page.route(
-      (url) => url.port === '12801' && url.pathname === path,
+      (url) => adminPath(url) === path,
       (route) =>
         route.fulfill({
           contentType: 'application/json',
@@ -107,7 +104,7 @@ test('공통 Admin 셸: rail 메뉴·PinVi 색상·접힘 저장·로그아웃(�
   await expect(rail).toHaveCSS('width', '256px');
   let logoutAttempts = 0;
   await page.route(
-    (url) => url.port === '12801' && url.pathname === '/auth/logout',
+    (url) => adminPath(url) === '/auth/logout',
     async (route) => {
       logoutAttempts += 1;
       await route.fulfill(

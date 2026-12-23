@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from './fixtures';
+import { adminPath, mockAdminSession } from './admin-session';
 
 const adminUser = {
   user_id: '77777777-7777-4777-8777-777777777777',
@@ -81,17 +82,9 @@ async function expectTouchTarget(locator: Locator, label: string) {
 }
 
 test.beforeEach(async ({ page }) => {
+  await mockAdminSession(page, adminUser);
   await page.route(
-    (url) => url.port === '12801' && url.pathname === '/auth/me',
-    async (route) => {
-      await route.fulfill({
-        contentType: 'application/json',
-        body: JSON.stringify({ data: adminUser }),
-      });
-    },
-  );
-  await page.route(
-    (url) => url.port === '12801' && url.pathname === '/admin/feature-requests',
+    (url) => adminPath(url) === '/admin/feature-requests',
     async (route) => {
       await route.fulfill({
         contentType: 'application/json',
@@ -111,8 +104,7 @@ test.beforeEach(async ({ page }) => {
 test('Admin이 신규 장소를 승인하면 저장된 payload를 Map 요청 큐에 제출한다', async ({ page }) => {
   let approveBody: Record<string, unknown> | null = null;
   await page.route(
-    (url) =>
-      url.port === '12801' && url.pathname === `/admin/feature-requests/${requestId}/approve`,
+    (url) => adminPath(url) === `/admin/feature-requests/${requestId}/approve`,
     async (route) => {
       approveBody = route.request().postDataJSON() as Record<string, unknown>;
       await route.fulfill({
@@ -162,8 +154,7 @@ test('Admin이 신규 장소를 승인하면 저장된 payload를 Map 요청 큐
 
 test('신규 장소는 카테고리/마커 없이도 저장된 요청을 제출할 수 있다', async ({ page }) => {
   await page.route(
-    (url) =>
-      url.port === '12801' && url.pathname === `/admin/feature-requests/${requestId}/approve`,
+    (url) => adminPath(url) === `/admin/feature-requests/${requestId}/approve`,
     async (route) => {
       await route.fulfill({
         contentType: 'application/json',
@@ -190,9 +181,7 @@ test('신규 장소는 카테고리/마커 없이도 저장된 요청을 제출�
 test('Admin이 정보 수정 승인에 명시한 변경 필드를 전달한다', async ({ page }) => {
   let approveBody: Record<string, unknown> | null = null;
   await page.route(
-    (url) =>
-      url.port === '12801' &&
-      url.pathname === `/admin/feature-requests/${correctionRequestId}/approve`,
+    (url) => adminPath(url) === `/admin/feature-requests/${correctionRequestId}/approve`,
     async (route) => {
       approveBody = route.request().postDataJSON() as Record<string, unknown>;
       await route.fulfill({
@@ -229,7 +218,7 @@ test('Admin이 정보 수정 승인에 명시한 변경 필드를 전달한다',
 test('거절은 확인 단계를 거친 뒤 사유만 전달한다', async ({ page }) => {
   let rejectBody: Record<string, unknown> | null = null;
   await page.route(
-    (url) => url.port === '12801' && url.pathname === `/admin/feature-requests/${requestId}/reject`,
+    (url) => adminPath(url) === `/admin/feature-requests/${requestId}/reject`,
     async (route) => {
       rejectBody = route.request().postDataJSON() as Record<string, unknown>;
       await route.fulfill({
@@ -307,7 +296,7 @@ test('Map 전달 참조를 구조화해 보여준다', async ({ page }) => {
 test('목록 오류는 복구 버튼으로 다시 조회할 수 있다', async ({ page }) => {
   let failList = true;
   await page.route(
-    (url) => url.port === '12801' && url.pathname === '/admin/feature-requests',
+    (url) => adminPath(url) === '/admin/feature-requests',
     async (route) => {
       if (failList) {
         await route.fulfill({
@@ -394,8 +383,7 @@ for (const width of [320, 375, 414, 768]) {
 test('형식 검증은 제안을 승인하거나 모달을 닫지 않는다', async ({ page }) => {
   const calls: string[] = [];
   await page.route(
-    (url) =>
-      url.port === '12801' && url.pathname === `/admin/feature-requests/${requestId}/approve`,
+    (url) => adminPath(url) === `/admin/feature-requests/${requestId}/approve`,
     async (route) => {
       const url = new URL(route.request().url());
       calls.push(url.search);
@@ -422,7 +410,7 @@ test('완료 제안 삭제는 사유·확인과 실패 후 재시도를 제공�
   let removed = false;
   let attempts = 0;
   await page.route(
-    (url) => url.port === '12801' && url.pathname === '/admin/feature-requests',
+    (url) => adminPath(url) === '/admin/feature-requests',
     async (route) => {
       await route.fulfill({
         contentType: 'application/json',
@@ -438,7 +426,7 @@ test('완료 제안 삭제는 사유·확인과 실패 후 재시도를 제공�
     },
   );
   await page.route(
-    (url) => url.port === '12801' && url.pathname === `/admin/feature-requests/${requestId}`,
+    (url) => adminPath(url) === `/admin/feature-requests/${requestId}`,
     async (route) => {
       expect(route.request().method()).toBe('DELETE');
       expect(route.request().postDataJSON()).toEqual({ access_reason: '완료 이력 정리' });
@@ -481,7 +469,7 @@ test('결과 미확정 직접 명령은 원래 입력을 잠가 재생한다', a
     kor_travel_map_reason: '원천 확인',
   };
   await page.route(
-    (url) => url.port === '12801' && url.pathname === '/admin/feature-requests',
+    (url) => adminPath(url) === '/admin/feature-requests',
     async (route) => {
       await route.fulfill({
         contentType: 'application/json',
@@ -512,9 +500,7 @@ test('결과 미확정 직접 명령은 원래 입력을 잠가 재생한다', a
   );
   let submitted: unknown = null;
   await page.route(
-    (url) =>
-      url.port === '12801' &&
-      url.pathname === `/admin/feature-requests/${correctionRequestId}/approve`,
+    (url) => adminPath(url) === `/admin/feature-requests/${correctionRequestId}/approve`,
     async (route) => {
       submitted = route.request().postDataJSON();
       await route.fulfill({
@@ -541,14 +527,16 @@ test('결과 미확정 직접 명령은 원래 입력을 잠가 재생한다', a
   expect(submitted).toEqual({ ...input, expected_command_key: correctionRequestId });
 });
 
-test('Map 명령 409 충돌 뒤 저장된 입력으로 화면을 맞추고 그 입력으로만 재시도한다', async ({ page }) => {
+test('Map 명령 409 충돌 뒤 저장된 입력으로 화면을 맞추고 그 입력으로만 재시도한다', async ({
+  page,
+}) => {
   // 서버는 Map 409 충돌에서 저장된 명령을 지우지 않는다 — 화면에서 고친 값으로 재시도하면
   // MAP_COMMAND_PENDING 으로 영구히 막히므로, 재조회한 저장 입력으로 잠그고 그대로 보낸다.
   const stored = { access_reason: '저장된 검수 사유', name: '저장된 이름' };
   let dispatchStored = false;
   const submissions: unknown[] = [];
   await page.route(
-    (url) => url.port === '12801' && url.pathname === '/admin/feature-requests',
+    (url) => adminPath(url) === '/admin/feature-requests',
     async (route) => {
       await route.fulfill({
         contentType: 'application/json',
@@ -557,7 +545,15 @@ test('Map 명령 409 충돌 뒤 저장된 입력으로 화면을 맞추고 그 �
             items: [
               {
                 ...correctionSummary,
-                kor_travel_map_ref: dispatchStored ? { dispatch: { input: stored, actor: 'pinvi-admin', command_key: correctionRequestId } } : null,
+                kor_travel_map_ref: dispatchStored
+                  ? {
+                      dispatch: {
+                        input: stored,
+                        actor: 'pinvi-admin',
+                        command_key: correctionRequestId,
+                      },
+                    }
+                  : null,
               },
             ],
             total: 1,
@@ -569,9 +565,7 @@ test('Map 명령 409 충돌 뒤 저장된 입력으로 화면을 맞추고 그 �
     },
   );
   await page.route(
-    (url) =>
-      url.port === '12801' &&
-      url.pathname === `/admin/feature-requests/${correctionRequestId}/approve`,
+    (url) => adminPath(url) === `/admin/feature-requests/${correctionRequestId}/approve`,
     async (route) => {
       submissions.push(route.request().postDataJSON());
       if (submissions.length === 1) {
@@ -620,7 +614,7 @@ for (const failure of ['timeout', 'bad-response'] as const) {
     });
     const input = { access_reason: '원래 검수', name: '원래 수정 이름' };
     await page.route(
-      (url) => url.port === '12801' && url.pathname === '/admin/feature-requests',
+      (url) => adminPath(url) === '/admin/feature-requests',
       async (route) => {
         listRequests += 1;
         await route.fulfill({
@@ -642,9 +636,7 @@ for (const failure of ['timeout', 'bad-response'] as const) {
       },
     );
     await page.route(
-      (url) =>
-        url.port === '12801' &&
-        url.pathname === `/admin/feature-requests/${correctionRequestId}/approve`,
+      (url) => adminPath(url) === `/admin/feature-requests/${correctionRequestId}/approve`,
       async (route) => {
         uncertain = true;
         if (failure === 'timeout') await pending;
@@ -683,7 +675,7 @@ for (const failure of ['timeout', 'bad-response'] as const) {
 
 test('직접 처리 제안은 해당 Feature 상세 선택 링크를 제공한다', async ({ page }) => {
   await page.route(
-    (url) => url.port === '12801' && url.pathname === '/admin/feature-requests',
+    (url) => adminPath(url) === '/admin/feature-requests',
     async (route) => {
       await route.fulfill({
         contentType: 'application/json',
@@ -716,7 +708,7 @@ test('전송 전 잘못된 마커 입력은 편집 가능하게 남기고 수정
   let sent = 0;
   let lists = 0;
   await page.route(
-    (url) => url.port === '12801' && url.pathname === '/admin/feature-requests',
+    (url) => adminPath(url) === '/admin/feature-requests',
     async (route) => {
       lists += 1;
       await route.fulfill({
@@ -733,9 +725,7 @@ test('전송 전 잘못된 마커 입력은 편집 가능하게 남기고 수정
     },
   );
   await page.route(
-    (url) =>
-      url.port === '12801' &&
-      url.pathname === `/admin/feature-requests/${correctionRequestId}/approve`,
+    (url) => adminPath(url) === `/admin/feature-requests/${correctionRequestId}/approve`,
     async (route) => {
       sent += 1;
       await route.fulfill({

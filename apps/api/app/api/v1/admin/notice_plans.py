@@ -30,9 +30,8 @@ from app.clients.kor_travel_map_curation import (
     CurationSnapshotUnavailable,
 )
 from app.core.deps import DbSession
-from app.core.rbac import require_role
+from app.core.rbac import AdminActor, require_role
 from app.core.request_ids import audit_request_id
-from app.models.user import User
 from app.schemas.envelope import Envelope
 from app.schemas.notice import (
     KorTravelMapCurationCollectionImportRequest,
@@ -105,9 +104,9 @@ from app.services.notice_plan import (
 
 router = APIRouter(prefix="/admin/notice-plans", tags=["admin"])
 
-AdminDep = Annotated[User, Depends(require_role("admin"))]
+AdminDep = Annotated[AdminActor, Depends(require_role("admin"))]
 # 읽기(GET list/detail/attachments)는 operator도 허용 — 쓰기는 admin 전용 유지(#334).
-AdminReadDep = Annotated[User, Depends(require_role("admin", "operator"))]
+AdminReadDep = Annotated[AdminActor, Depends(require_role("admin", "operator"))]
 
 
 def _to_response(attachment) -> AttachmentResponse:  # type: ignore[no-untyped-def]
@@ -319,7 +318,7 @@ def _raise_storage_ref(exc: CuratedAttachmentStorageRefError) -> NoReturn:
 
 async def _audit(
     db: AsyncSession,
-    admin: User,
+    admin: AdminActor,
     request: Request,
     x_request_id: str | None,
     *,
@@ -331,7 +330,7 @@ async def _audit(
 ) -> None:
     await append_admin_audit(
         db,
-        actor_user_id=admin.user_id,
+        actor_user_id=admin.admin_id,
         action=action,
         resource_type=resource_type,
         resource_id=resource_id,
@@ -380,7 +379,7 @@ async def capture_kor_travel_map_curation_cutover_mapping_receipt_route(
 ) -> Envelope[KorTravelMapCurationCutoverMappingReceiptResponse]:
     """Map mapping root를 local immutable receipt로 봉인하는 maintenance-only admin command."""
 
-    actor_admin_id = admin.user_id
+    actor_admin_id = admin.admin_id
     try:
         mapping_set = await kor_travel_map_mapping_client.get_identity_mappings()
     except (CurationCutoverMappingUnavailable, CurationCutoverMappingServiceProblem) as exc:
@@ -494,7 +493,7 @@ async def backfill_kor_travel_map_curation_cutover_plan_route(
 ) -> Envelope[KorTravelMapCurationCutoverBackfillResponse]:
     """sealed Map mapping이 가리키는 legacy plan 하나를 canonical collection으로 전환한다."""
 
-    actor_admin_id = admin.user_id
+    actor_admin_id = admin.admin_id
     request_id = _parse_request_id(x_request_id)
     ip_hash_input = request.client.host if request.client else ""
     user_agent = request.headers.get("user-agent")
@@ -646,7 +645,7 @@ async def import_kor_travel_map_curation_collection_route(
     idempotency_key: Annotated[uuid.UUID, Header(alias="Idempotency-Key")],
     x_request_id: Annotated[str | None, Header(alias="X-Request-Id")] = None,
 ) -> Envelope[KorTravelMapCurationCollectionImportResponse]:
-    actor_admin_id = admin.user_id
+    actor_admin_id = admin.admin_id
     request_id = _parse_request_id(x_request_id)
     ip_hash_input = request.client.host if request.client else ""
     user_agent = request.headers.get("user-agent")
@@ -819,7 +818,7 @@ async def create_notice_plan(
     try:
         plan = await create_admin_plan(
             db,
-            admin_id=admin.user_id,
+            admin_id=admin.admin_id,
             values=body.model_dump(exclude_unset=True),
         )
     except NoticePlanPolicyError as exc:
@@ -869,7 +868,7 @@ async def update_notice_plan(
         plan = await update_admin_plan(
             db,
             plan=plan,
-            admin_id=admin.user_id,
+            admin_id=admin.admin_id,
             values=body.model_dump(exclude_unset=True),
             expected_version=_parse_if_match(if_match),
         )
@@ -912,7 +911,7 @@ async def delete_notice_plan(
         await soft_delete_admin_plan(
             db,
             plan=plan,
-            admin_id=admin.user_id,
+            admin_id=admin.admin_id,
             expected_version=_parse_if_match(if_match),
         )
     except NoticePlanNotFoundError as exc:
@@ -953,7 +952,7 @@ async def create_notice_poi(
         poi = await create_admin_poi(
             db,
             plan=plan,
-            admin_id=admin.user_id,
+            admin_id=admin.admin_id,
             values=body.model_dump(exclude_unset=True),
         )
     except NoticePlanNotFoundError as exc:
@@ -990,7 +989,7 @@ async def reorder_notice_pois(
         rows = await reorder_admin_pois(
             db,
             plan=plan,
-            admin_id=admin.user_id,
+            admin_id=admin.admin_id,
             items=[item.model_dump() for item in body.items],
         )
     except NoticePlanNotFoundError as exc:
@@ -1033,7 +1032,7 @@ async def update_notice_poi(
             db,
             plan=plan,
             poi=poi,
-            admin_id=admin.user_id,
+            admin_id=admin.admin_id,
             values=body.model_dump(exclude_unset=True),
             expected_version=_parse_if_match(if_match),
         )
@@ -1078,7 +1077,7 @@ async def delete_notice_poi(
             db,
             plan=plan,
             poi=poi,
-            admin_id=admin.user_id,
+            admin_id=admin.admin_id,
             expected_version=_parse_if_match(if_match),
         )
     except NoticePlanNotFoundError as exc:
@@ -1133,7 +1132,7 @@ async def create_plan_attachment(
         await ensure_plan(db, curated_plan_id=plan_id)
         attachment = await create_curated_attachment(
             db,
-            uploaded_by_user_id=admin.user_id,
+            admin_id=admin.admin_id,
             curated_plan_id=plan_id,
             payload=body.model_dump(),
         )
@@ -1221,7 +1220,7 @@ async def create_poi_attachment(
         await ensure_poi(db, curated_plan_id=plan_id, curated_poi_id=poi_id)
         attachment = await create_curated_attachment(
             db,
-            uploaded_by_user_id=admin.user_id,
+            admin_id=admin.admin_id,
             curated_poi_id=poi_id,
             payload=body.model_dump(),
         )

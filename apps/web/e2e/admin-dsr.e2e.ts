@@ -1,4 +1,5 @@
 import { expect, test, type Page, type Route } from './fixtures';
+import { adminPath, mockAdminSession } from './admin-session';
 
 const cpoUser = {
   user_id: '99999999-9999-4999-8999-999999999999',
@@ -15,12 +16,7 @@ const cpoUser = {
 const requestId = '11111111-1111-4111-8111-111111111111';
 
 type DsrStatus =
-  | 'received'
-  | 'identity_check'
-  | 'processing'
-  | 'completed'
-  | 'rejected'
-  | 'withdrawn';
+  'received' | 'identity_check' | 'processing' | 'completed' | 'rejected' | 'withdrawn';
 
 function dsrRecord(overrides: Record<string, unknown> = {}) {
   const status = (overrides.status as DsrStatus | undefined) ?? 'received';
@@ -57,12 +53,7 @@ function dsrRecord(overrides: Record<string, unknown> = {}) {
 }
 
 async function mockCpoAuth(page: Page) {
-  await page.route(/.*\/auth\/me$/, async (route) => {
-    await route.fulfill({
-      contentType: 'application/json',
-      body: JSON.stringify({ data: cpoUser }),
-    });
-  });
+  await mockAdminSession(page, cpoUser);
 }
 
 async function fulfillJson(route: Route, body: unknown, status = 200) {
@@ -75,7 +66,7 @@ async function fulfillJson(route: Route, body: unknown, status = 200) {
 
 async function continueIfWebRequest(route: Route) {
   const url = new URL(route.request().url());
-  if (url.port !== '12801') {
+  if (!adminPath(url)) {
     await route.fallback();
     return true;
   }

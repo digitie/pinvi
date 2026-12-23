@@ -118,12 +118,12 @@ class CuratedTripPlan(Base, TimestampMixin):
     )
     created_by_admin_id: Mapped[uuid.UUID] = mapped_column(
         PgUUID(as_uuid=True),
-        ForeignKey("app.users.user_id", ondelete="RESTRICT"),
+        ForeignKey("app.admin_accounts.admin_id", ondelete="RESTRICT"),
         nullable=False,
     )
     updated_by_admin_id: Mapped[uuid.UUID] = mapped_column(
         PgUUID(as_uuid=True),
-        ForeignKey("app.users.user_id", ondelete="RESTRICT"),
+        ForeignKey("app.admin_accounts.admin_id", ondelete="RESTRICT"),
         nullable=False,
     )
     version: Mapped[int] = mapped_column(Integer, nullable=False, server_default="1")
@@ -320,7 +320,7 @@ class KtmCurationImportReceipt(Base, TimestampMixin):
     actor_admin_id: Mapped[uuid.UUID] = mapped_column(
         PgUUID(as_uuid=True),
         ForeignKey(
-            "app.users.user_id",
+            "app.admin_accounts.admin_id",
             name="fk_ktm_curation_import_receipts_actor",
             ondelete="RESTRICT",
         ),
@@ -445,7 +445,7 @@ class KtmCurationCutoverMappingReceipt(Base, TimestampMixin):
     actor_admin_id: Mapped[uuid.UUID] = mapped_column(
         PgUUID(as_uuid=True),
         ForeignKey(
-            "app.users.user_id",
+            "app.admin_accounts.admin_id",
             name="fk_ktm_curation_cutover_mapping_receipts_actor",
             ondelete="RESTRICT",
         ),
@@ -517,7 +517,7 @@ class KtmCurationCutoverBackfillReceipt(Base, TimestampMixin):
         ),
         ForeignKeyConstraint(
             ["actor_admin_id"],
-            ["app.users.user_id"],
+            ["app.admin_accounts.admin_id"],
             name="fk_ktm_curation_cutover_backfill_receipts_actor",
             ondelete="RESTRICT",
         ),

@@ -7,21 +7,12 @@ import { Button } from '@/components/admin/ui/button';
 import { Input } from '@/components/admin/ui/input';
 import { NativeSelect } from '@/components/admin/ui/native-select';
 import { NativeSelectOption } from '@/components/admin/ui/native-select-option';
-import {
-  ApiClient,
-  ApiError,
-  adminApi,
-  queryKeys,
-  type AdminDedupReviewListParams,
-} from '@pinvi/api-client';
+import { ApiError, adminApi, queryKeys, type AdminDedupReviewListParams } from '@pinvi/api-client';
+import { apiClient } from '@/lib/admin-api';
 import type { AdminDedupDecision, AdminDedupReviewRecord } from '@pinvi/schemas';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check, GitMerge, RefreshCw, Search, X } from 'lucide-react';
 import { useMemo, useState, type FormEvent } from 'react';
-
-const apiClient = new ApiClient({
-  baseUrl: process.env.NEXT_PUBLIC_PINVI_API_URL ?? 'http://localhost:12801',
-});
 
 const STATUS_OPTIONS = [
   { value: 'pending', label: '대기' },

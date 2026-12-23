@@ -1,0 +1,212 @@
+// @vitest-environment node
+import { randomBytes } from 'node:crypto';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { hashAdminPassword } from '@kor-travel/ui/admin-password';
+import { initializePasswordStore } from '@kor-travel/ui/admin-password-rotation';
+import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
+
+const ORIGIN = 'https://pinvi.example.test';
+const PASSWORD = 'example-pass-123';
+const SECRET = randomBytes(32).toString('hex');
+let hash = '';
+let directory = '';
+/** API가 받은 요청. `status`는 계정 목록을 보낼 때의 응답이다. */
+let api: { path: string; method: string; headers: Headers; body: string }[] = [];
+let status = 204;
+
+beforeAll(async () => {
+  hash = await hashAdminPassword(PASSWORD, 100_000);
+});
+beforeEach(() => {
+  directory = mkdtempSync(join(tmpdir(), 'pinvi-admin-'));
+  api = [];
+  status = 204;
+  vi.resetModules();
+  // 새로 뜬 서버와 같게 한다.
+  delete (globalThis as { pinviAdminSync?: unknown }).pinviAdminSync;
+  vi.stubGlobal('fetch', async (input: URL | string, init: RequestInit = {}) => {
+    const url = new URL(String(input));
+    expect(url.origin).toBe('http://api.internal:8000');
+    api.push({
+      path: url.pathname + url.search,
+      method: init.method ?? 'GET',
+      headers: new Headers(init.headers),
+      body: typeof init.body === 'string' ? init.body : '',
+    });
+    if (url.pathname === '/admin/internal/accounts') return new Response(null, { status });
+    if (url.pathname === '/admin/internal/auth-events') return new Response(null, { status: 204 });
+    return Response.json({ data: 'ok' });
+  });
+  const path = join(directory, 'password.sqlite');
+  initializePasswordStore(path, 'root');
+  configure({
+    PINVI_API_INTERNAL_URL: 'http://api.internal:8000',
+    PINVI_ADMIN_UI_USERNAME: 'root',
+    PINVI_ADMIN_UI_PASSWORD_HASH: hash,
+    PINVI_ADMIN_UI_PASSWORD_DB: path,
+    PINVI_ADMIN_UI_SESSION_SECRET: randomBytes(32).toString('hex'),
+    PINVI_ADMIN_UI_PUBLIC_ORIGINS: ORIGIN,
+    PINVI_ADMIN_UI_TRUSTED_PROXY_HOPS: '',
+    PINVI_ADMIN_PROXY_SECRET: SECRET,
+  });
+});
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
+  rmSync(directory, { recursive: true, force: true });
+});
+
+function configure(values: Record<string, string>) {
+  for (const [name, value] of Object.entries(values)) vi.stubEnv(name, value);
+}
+const server = () => import('@/lib/server/admin-auth');
+type Server = Awaited<ReturnType<typeof server>>;
+
+function request(
+  path: string,
+  { body, cookie, ...init }: RequestInit & { body?: string; cookie?: string } = {},
+) {
+  return new Request(ORIGIN + path, {
+    ...init,
+    body,
+    headers: {
+      origin: ORIGIN,
+      ...(body ? { 'content-type': 'application/json' } : {}),
+      ...(cookie ? { cookie } : {}),
+    },
+  });
+}
+function login(auth: Server, password = PASSWORD) {
+  return auth.handleLogin(
+    request('/api/auth/login', {
+      method: 'POST',
+      body: JSON.stringify({ username: 'root', password, next: '/admin/users' }),
+    }),
+  );
+}
+async function signIn(auth: Server) {
+  const response = await login(auth);
+  expect(response.status).toBe(200);
+  return response.headers.get('set-cookie')!.split(';')[0]!;
+}
+/** route가 catch-all 경로를 나눠 넘기는 것과 같게 부른다. */
+function proxyRequest(auth: Server, request: Request) {
+  const path = new URL(request.url).pathname.split('/').slice(3).map(decodeURIComponent);
+  return auth.handleAdminProxy(request, path);
+}
+const users = (cookie?: string) => request('/api/admin-proxy/admin/users?limit=5', { cookie });
+
+it('로그인한 관리자의 요청에만 내부 비밀과 계정 ID를 붙이고 쿠키는 넘기지 않는다', async () => {
+  const auth = await server();
+  const response = await login(auth);
+  expect(response.headers.get('set-cookie')).toMatch(/^pinvi_admin_session=.*HttpOnly/i);
+  expect(response.headers.get('set-cookie')).toMatch(/;\s*Secure/i);
+  const cookie = response.headers.get('set-cookie')!.split(';')[0]!;
+
+  const session = await (await auth.handleSession(request('/api/auth/session', { cookie }))).json();
+  expect(session).toEqual({
+    user_id: expect.stringMatching(/^[0-9a-f-]{36}$/),
+    username: 'root',
+    roles: ['admin', 'operator', 'cpo'],
+  });
+  expect((await proxyRequest(auth, users(cookie))).status).toBe(200);
+  const [call] = api.filter(({ path }) => path === '/admin/users?limit=5');
+  expect(call!.headers.get('x-pinvi-admin-proxy-secret')).toBe(SECRET);
+  expect(call!.headers.get('x-pinvi-admin-id')).toBe(session.user_id);
+  expect(call!.headers.get('cookie')).toBeNull();
+});
+
+it('일반 사용자의 쿠키로는 관리 API와 관리 화면을 열지 못한다', async () => {
+  const auth = await server();
+  const cookie = 'pinvi_access=user-token; pinvi_refresh=user-token';
+  expect((await proxyRequest(auth, users(cookie))).status).toBe(401);
+  expect((await auth.handleSession(request('/api/auth/session', { cookie }))).status).toBe(401);
+  const page = await auth.adminPageGate(request('/admin/users', { cookie }));
+  expect(page?.headers.get('location')).toContain('/admin/login');
+  expect(api).toEqual([]);
+});
+
+it('관리 API가 아닌 경로는 넘기지 않는다', async () => {
+  const auth = await server();
+  const cookie = await signIn(auth);
+  api = [];
+  for (const path of [
+    '/users/me',
+    '/admin/../users/me',
+    '/admin/%2e%2e/users/me',
+    '/admin/internal/../../trips',
+  ]) {
+    const response = await proxyRequest(auth, request('/api/admin-proxy' + path, { cookie }));
+    expect(response.status, path).toBeGreaterThanOrEqual(400);
+  }
+  expect(api.filter(({ path }) => !path.startsWith('/admin/'))).toEqual([]);
+});
+
+it('API가 계정 목록을 받지 못하면 관리 요청을 넘기지 않고, 받은 뒤에는 다시 보내지 않는다', async () => {
+  const auth = await server();
+  const cookie = await signIn(auth);
+  // 다시 뜬 서버는 API가 어떤 목록을 갖고 있는지 모른다.
+  vi.resetModules();
+  delete (globalThis as { pinviAdminSync?: unknown }).pinviAdminSync;
+  const restarted = await server();
+  status = 503;
+  api = [];
+  expect((await proxyRequest(restarted, users(cookie))).status).toBe(503);
+  expect(api.map(({ path }) => path)).toEqual(['/admin/internal/accounts']);
+  status = 204;
+  api = [];
+  expect((await proxyRequest(restarted, users(cookie))).status).toBe(200);
+  expect((await proxyRequest(restarted, users(cookie))).status).toBe(200);
+  expect(api.map(({ path }) => path)).toEqual([
+    '/admin/internal/accounts',
+    '/admin/users?limit=5',
+    '/admin/users?limit=5',
+  ]);
+  expect(JSON.parse(api[0]!.body)).toMatchObject({
+    listed_at: expect.any(String),
+    accounts: [{ username: 'root', roles: ['admin', 'operator', 'cpo'], active: true }],
+  });
+});
+
+it('틀린 비밀번호와 다른 출처는 거절하고 기록을 API에 남긴다', async () => {
+  const auth = await server();
+  expect((await login(auth, 'wrong-pass-123')).status).toBe(401);
+  const other = request('/api/auth/login', {
+    method: 'POST',
+    body: JSON.stringify({ username: 'root', password: PASSWORD }),
+  });
+  other.headers.set('origin', 'https://other.example.test');
+  expect((await auth.handleLogin(other)).status).toBe(403);
+  const events = api.filter(({ path }) => path === '/admin/internal/auth-events');
+  expect(events.length).toBeGreaterThan(0);
+  for (const { body } of events) expect(body).not.toContain('wrong-pass-123');
+});
+
+it.each([
+  ['저장소 경로', 'PINVI_ADMIN_UI_PASSWORD_DB'],
+  ['서명 키', 'PINVI_ADMIN_UI_SESSION_SECRET'],
+  ['처음 비밀번호', 'PINVI_ADMIN_UI_PASSWORD_HASH'],
+])('%s가 비면 관리자 로그인만 막히고 서버는 답한다', async (_label, name) => {
+  configure({ [name]: '' });
+  const auth = await server();
+  const response = await login(auth);
+  expect(response.status).toBeGreaterThanOrEqual(400);
+  expect(response.headers.get('set-cookie')).toBeNull();
+  expect((await proxyRequest(auth, users())).status).toBeGreaterThanOrEqual(400);
+  expect((await auth.adminPageGate(request('/admin/login')))?.status ?? 200).toBeLessThan(500);
+  expect(api.filter(({ path }) => path.startsWith('/admin/users'))).toEqual([]);
+});
+
+it.each([
+  [null, '/admin'],
+  ['/admin/users?q=1', '/admin/users?q=1'],
+  ['/trips', '/admin'],
+  ['/administrator', '/admin'],
+  ['//other.example.test/admin', '/admin'],
+  ['/admin/login?next=/admin', '/admin'],
+])('로그인 뒤 %s 요청은 %s로 간다', async (next, expected) => {
+  const { sanitizeNext } = await server();
+  expect(sanitizeNext(next)).toBe(expected);
+});

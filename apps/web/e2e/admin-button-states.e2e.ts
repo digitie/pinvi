@@ -1,4 +1,5 @@
 import { test, expect } from './fixtures';
+import { adminPath, mockAdminSession } from './admin-session';
 import type { Page } from '@playwright/test';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
@@ -123,13 +124,9 @@ async function mountFixture(page: Page) {
 }
 
 async function setup(page: Page) {
+  await mockAdminSession(page, user);
   await page.route(
-    (url) => url.port === '12801' && url.pathname === '/auth/me',
-    (route) =>
-      route.fulfill({ contentType: 'application/json', body: JSON.stringify({ data: user }) }),
-  );
-  await page.route(
-    (url) => url.port === '12801' && url.pathname === '/admin/users',
+    (url) => adminPath(url) === '/admin/users',
     (route) =>
       route.fulfill({
         contentType: 'application/json',
@@ -211,9 +208,16 @@ for (const viewport of [
       const pressed = await probe(page, `#${id}`);
       expect(pressed.bw, `${id} active`).toBe(rest.get(id)?.bw);
       expect(pressed.focusVisible, `${id} active`).toBe(false);
-      expect(pressed.outlineStyle === 'none' || pressed.outlineWidth === '0px', `${id} active outline`).toBe(true);
-      expect(Math.abs(pressed.y - (rest.get(id)?.y ?? 0)), `${id} active 이동`).toBeLessThanOrEqual(1);
-      expect(Math.abs(pressed.x - (rest.get(id)?.x ?? 0)), `${id} active 이동`).toBeLessThanOrEqual(1);
+      expect(
+        pressed.outlineStyle === 'none' || pressed.outlineWidth === '0px',
+        `${id} active outline`,
+      ).toBe(true);
+      expect(Math.abs(pressed.y - (rest.get(id)?.y ?? 0)), `${id} active 이동`).toBeLessThanOrEqual(
+        1,
+      );
+      expect(Math.abs(pressed.x - (rest.get(id)?.x ?? 0)), `${id} active 이동`).toBeLessThanOrEqual(
+        1,
+      );
       if (id === 'btn-outline' || id === 'legacy-refresh') await shoot(`active-${id}`);
       await page.mouse.up();
     }
@@ -360,7 +364,9 @@ async function tabFocusOutline(page: Page, selector: string) {
         .map((animation) => animation.finished.catch(() => undefined)),
     );
     const s = getComputedStyle(el);
-    return [s.outlineStyle, s.outlineWidth, s.outlineOffset, s.outlineColor, s.boxShadow].join(' | ');
+    return [s.outlineStyle, s.outlineWidth, s.outlineOffset, s.outlineColor, s.boxShadow].join(
+      ' | ',
+    );
   });
 }
 

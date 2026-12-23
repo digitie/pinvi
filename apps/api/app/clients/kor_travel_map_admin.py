@@ -61,6 +61,8 @@ def _path_segment(value: str) -> str:
     return quote(value, safe="")
 
 
+#: Map이 401·403으로 답했다.
+MAP_ADMIN_AUTH_UNAVAILABLE = "MAP_ADMIN_AUTH_UNAVAILABLE"
 OpsScope = Literal["ops:read", "ops:cancel", "ops:logs"]
 
 _OPS_OBSERVABILITY_READ_PATHS = frozenset(
@@ -479,7 +481,7 @@ class KorTravelMapAdminClient:
             )
         if sc in {status.HTTP_401_UNAUTHORIZED, status.HTTP_403_FORBIDDEN}:
             raise KorTravelMapUnavailable(
-                "Map 관리자 인증을 확인할 수 없습니다.", code="MAP_ADMIN_AUTH_UNAVAILABLE"
+                "Map 관리자 인증을 확인할 수 없습니다.", code=MAP_ADMIN_AUTH_UNAVAILABLE
             )
         if sc == status.HTTP_412_PRECONDITION_FAILED:
             raise KorTravelMapPreconditionFailed(

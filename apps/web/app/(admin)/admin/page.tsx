@@ -29,7 +29,7 @@
 import { AdminPage, Section } from '@/components/admin/AdminPage';
 import { DependencyHealth } from '@/components/admin/OpsSystemPanels';
 import { StatStrip } from '@/components/admin/stat-strip';
-import { apiClient } from '@/lib/api';
+import { apiClient } from '@/lib/admin-api';
 import { ApiError, adminApi } from '@pinvi/api-client';
 import type { AdminStatsOverview } from '@pinvi/schemas';
 import { useEffect, useState } from 'react';

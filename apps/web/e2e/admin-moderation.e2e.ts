@@ -1,4 +1,5 @@
 import { expect, test, type Page, type Route } from './fixtures';
+import { adminPath, mockAdminSession } from './admin-session';
 
 const adminUser = {
   user_id: '99999999-9999-4999-8999-999999999999',
@@ -16,13 +17,7 @@ const reportId = '11111111-1111-4111-8111-111111111111';
 const targetId = '22222222-2222-4222-8222-222222222222';
 
 type ReportStatus =
-  | 'received'
-  | 'reviewing'
-  | 'hidden'
-  | 'taken_down'
-  | 'rejected'
-  | 'appealed'
-  | 'restored';
+  'received' | 'reviewing' | 'hidden' | 'taken_down' | 'rejected' | 'appealed' | 'restored';
 
 function nextActions(status: ReportStatus) {
   if (status === 'received') return ['review', 'hide', 'takedown', 'reject'];
@@ -62,12 +57,7 @@ function reportRecord(overrides: Record<string, unknown> = {}) {
 }
 
 async function mockAdminAuth(page: Page) {
-  await page.route(/.*\/auth\/me$/, async (route) => {
-    await route.fulfill({
-      contentType: 'application/json',
-      body: JSON.stringify({ data: adminUser }),
-    });
-  });
+  await mockAdminSession(page, adminUser);
 }
 
 async function fulfillJson(route: Route, body: unknown, status = 200) {
@@ -80,7 +70,7 @@ async function fulfillJson(route: Route, body: unknown, status = 200) {
 
 async function continueIfWebRequest(route: Route) {
   const url = new URL(route.request().url());
-  if (url.port !== '12801') {
+  if (!adminPath(url)) {
     await route.fallback();
     return true;
   }
@@ -138,7 +128,9 @@ test('Admin Moderation page가 신고 목록과 조치 흐름을 렌더링한다
 
   await page.goto('/admin/moderation');
 
-  await expect(page.getByRole('heading', { level: 1, name: '신뢰·안전 - 모더레이션' })).toBeVisible();
+  await expect(
+    page.getByRole('heading', { level: 1, name: '신뢰·안전 - 모더레이션' }),
+  ).toBeVisible();
   await expect(page.getByTestId('admin-nav--admin-moderation')).toBeVisible();
   await expect(page.getByTestId(`admin-moderation-row-${reportId}`)).toContainText(
     '댓글에 개인정보가 포함되어 있습니다.',

@@ -3,13 +3,8 @@
 import Link from 'next/link';
 import { useMemo, useState, type FormEvent } from 'react';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import {
-  ApiClient,
-  ApiError,
-  adminApi,
-  queryKeys,
-  type AdminNoticePlanListParams,
-} from '@pinvi/api-client';
+import { ApiError, adminApi, queryKeys, type AdminNoticePlanListParams } from '@pinvi/api-client';
+import { apiClient } from '@/lib/admin-api';
 import type { NoticePlan } from '@pinvi/schemas';
 import { Edit3, Plus, RefreshCw, Search } from 'lucide-react';
 import { AdminPage } from '@/components/admin/AdminPage';
@@ -21,10 +16,6 @@ import { Button } from '@/components/admin/ui/button';
 import { Input } from '@/components/admin/ui/input';
 import { NativeSelect } from '@/components/admin/ui/native-select';
 import { NativeSelectOption } from '@/components/admin/ui/native-select-option';
-
-const apiClient = new ApiClient({
-  baseUrl: process.env.NEXT_PUBLIC_PINVI_API_URL ?? 'http://localhost:12801',
-});
 
 function formatDate(value: string | null): string {
   return value ? new Date(value).toLocaleDateString('ko-KR') : '—';

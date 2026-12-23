@@ -1,48 +1,84 @@
-"""RBAC dependency — `app.users.roles` 배열 검사.
+"""관리 API의 권한 확인 — `docs/architecture/admin-login.md` §2.
 
-`docs/api/admin.md` §1 / SPEC V8 M-14.
-권한 없으면 `404 RESOURCE_NOT_FOUND` (존재 자체 숨김).
+관리 화면의 웹 서버가 세션을 확인하고 내부 비밀과 계정 ID를 붙여 부른다(`app.middleware.admin_proxy`). 여기서는
+`app.admin_accounts`에서 계정이 켜져 있는지와 권한을 읽는다. 일반 사용자의 쿠키와 토큰은 보지 않는다.
+내부 비밀의 설정이 잘못됐으면 `503 ADMIN_LOGIN_UNAVAILABLE`, 그 밖에 하나라도 맞지 않으면 `404 RESOURCE_NOT_FOUND`다(SPEC V8 M-14 — 존재를 숨긴다).
 """
 
 from __future__ import annotations
 
 import uuid
 from collections.abc import Awaitable, Callable
+from dataclasses import dataclass
 from typing import Literal
 
-from fastapi import HTTPException, status
+from fastapi import HTTPException, Request, status
+from kortravelcommon.ops.context import actor_var
 from sqlalchemy import select
 
-from app.core.deps import CurrentUserId, DbSession
+from app.core.config import settings
+from app.core.deps import DbSession
 from app.db import session as db_session
-from app.models.user import User
+from app.models.admin_account import AdminAccount
 
-Role = Literal["user", "admin", "operator", "cpo"]
+AdminRole = Literal["admin", "operator", "cpo"]
 
-# 운영 권한 역할. 이 역할을 가진 계정은 lifecycle 액션 대상에서 빠지고, "로그인 유지"도 받지 않는다.
-PRIVILEGED_ROLES: frozenset[str] = frozenset({"admin", "operator", "cpo"})
+ADMIN_ROLES: frozenset[str] = frozenset({"admin", "operator", "cpo"})
+#: 분리 전의 일반 계정에 남아 있을 수 있는 역할. 이 역할이 있는 계정은 탈퇴·정지 대상에서 빠지고 "로그인 유지"도 받지 않는다.
+PRIVILEGED_ROLES = ADMIN_ROLES
 
 
-def require_role(*allowed: Role) -> Callable[[CurrentUserId, DbSession], Awaitable[User]]:
+@dataclass(frozen=True, slots=True)
+class AdminActor:
+    """요청을 보낸 관리자."""
+
+    admin_id: uuid.UUID
+    username: str
+    roles: frozenset[str]
+
+
+def _not_found() -> HTTPException:
+    return HTTPException(
+        status_code=status.HTTP_404_NOT_FOUND,
+        detail={"code": "RESOURCE_NOT_FOUND", "message": "Not found."},
+    )
+
+
+def _from_admin_web(request: Request) -> bool:
+    if settings.admin_proxy_problem() is not None:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail={
+                "code": "ADMIN_LOGIN_UNAVAILABLE",
+                "message": "관리자 로그인 설정을 확인해야 합니다.",
+            },
+        )
+    return getattr(request.state, "admin_proxy", False) is True
+
+
+def require_admin_web(request: Request) -> None:
+    """관리 화면의 웹 서버가 계정 없이 스스로 보낸 요청(목록 맞추기, 로그인 기록)만 받는다."""
+    if not _from_admin_web(request) or request.state.admin_id is not None:
+        raise _not_found()
+
+
+def require_role(*allowed: AdminRole) -> Callable[[Request, DbSession], Awaitable[AdminActor]]:
     """`require_role("admin")` / `require_role("admin", "operator")` 등 사용."""
 
-    async def dependency(current_user_id: CurrentUserId, db: DbSession) -> User:
-        user = await db.scalar(select(User).where(User.user_id == uuid.UUID(current_user_id)))
-        if user is None:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail={"code": "RESOURCE_NOT_FOUND", "message": "Not found."},
-            )
-        roles = set(user.roles or [])
-        if not roles.intersection(allowed):
-            # SPEC V8 M-4: 권한 없으면 존재 자체 숨김 (404)
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail={"code": "RESOURCE_NOT_FOUND", "message": "Not found."},
-            )
-        # 역할 조회가 연 읽기 트랜잭션을 닫는다 — 관리자 proxy(Map admin·Dagster 등)가 외부 호출 동안
-        # 풀 커넥션을 쥐지 않게(#621, `get_current_user_id`와 같은 규칙). 다음 쿼리는 새 트랜잭션이다.
+    async def dependency(request: Request, db: DbSession) -> AdminActor:
+        admin_id: uuid.UUID | None = getattr(request.state, "admin_id", None)
+        if not _from_admin_web(request) or admin_id is None:
+            raise _not_found()
+        account = await db.scalar(select(AdminAccount).where(AdminAccount.admin_id == admin_id))
+        # 읽기 트랜잭션을 닫는다 — 외부 호출 동안 풀 커넥션을 쥐지 않게(#621, `get_current_user_id`와 같은 규칙).
         await db_session.release_read_connection(db)
-        return user
+        if account is None or not account.active or account.username is None:
+            raise _not_found()
+        roles = ADMIN_ROLES.intersection(account.roles)
+        if not roles.intersection(allowed):
+            raise _not_found()
+        request.state.actor = str(admin_id)
+        actor_var.set(str(admin_id))
+        return AdminActor(admin_id=admin_id, username=account.username, roles=roles)
 
     return dependency

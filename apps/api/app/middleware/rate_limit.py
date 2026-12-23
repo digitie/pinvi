@@ -307,7 +307,7 @@ class RateLimitMiddleware:
         request = Request(scope)
         path = request.url.path
         method = request.method.upper()
-        if method == "OPTIONS" or _is_bypass_path(path):
+        if method == "OPTIONS" or _is_bypass_path(path) or _is_internal_admin_request(request):
             await self.app(scope, receive, send)
             return
 
@@ -536,7 +536,7 @@ def _policy_for_request(path: str) -> RateLimitPolicy:
         return rate_limit_policy_for_name("auth_low")
     if OAUTH_LIMIT_PATH_RE.match(normalized_path):
         return rate_limit_policy_for_name("oauth")
-    if normalized_path == "/storage/upload-urls":
+    if normalized_path in {"/storage/upload-urls", "/admin/storage/upload-urls"}:
         return rate_limit_policy_for_name("storage_upload_urls")
     if normalized_path in {"/features/in-bounds", "/search", "/weather/markers-in-bounds"}:
         # T-368: weather marker는 /features/in-bounds와 같은 pan/zoom 이벤트로
@@ -613,6 +613,19 @@ def _is_bypass_path(path: str) -> bool:
     )
 
 
+def _admin_id(request: Request) -> str | None:
+    value = getattr(request.state, "admin_id", None)
+    return None if value is None else str(value)
+
+
+def _is_internal_admin_request(request: Request) -> bool:
+    """웹 서버가 계정 없이 부르는 요청(계정 목록 맞추기, 로그인 기록).
+
+    횟수는 웹이 제한한다. 여기서도 세면 로그인 실패 기록이 몰릴 때 계정 목록을 맞추지 못해 정상 로그인까지 막힌다.
+    """
+    return getattr(request.state, "admin_proxy", False) is True and _admin_id(request) is None
+
+
 def _identity_key(
     request: Request,
     *,
@@ -630,7 +643,7 @@ def _identity_key(
         token = match.group(1) if match is not None else "unknown"
         return f"shared:{token}"
 
-    subject = _access_token_subject(request)
+    subject = _admin_id(request) or _access_token_subject(request)
     if subject is not None:
         return f"user:{subject}"
     bearer_token = _bearer_token(request)

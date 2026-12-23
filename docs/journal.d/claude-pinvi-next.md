@@ -2,4 +2,4 @@
 
 - 첫 화면, 여객선 배 시간표, 산사태 안내를 합쳤다. 산사태 조회는 forest와 항구를 묶은 `DirectPlaces`를 받게 맞췄다. 숲·산이 아닌 장소는 좌표로만 시군구를 찾는다.
 - transport가 항구 목록을 아직 주지 않으면 Map의 항구를 그대로 쓰고, 상세의 배 시간표 칸은 받지 못했다고 적는다. 배 시간표를 보이려면 transport를 먼저 배포한다.
-- 추천 여행 가져오기(T-FOREST-CURATION-IMPORT)는 넣지 않았다. forest에 서비스용 명단 조회가 아직 없다.
+- 추천 여행 가져오기(T-FOREST-CURATION-IMPORT)는 관리자 로그인 뒤에 합친다. 새 forest를 먼저 배포해야 한다.

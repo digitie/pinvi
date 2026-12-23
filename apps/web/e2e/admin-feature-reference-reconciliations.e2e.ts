@@ -1,4 +1,5 @@
 import { expect, test, type Page } from './fixtures';
+import { adminPath, mockAdminSession } from './admin-session';
 
 const adminUser = {
   user_id: '77777777-7777-4777-8777-777777777777',
@@ -114,17 +115,9 @@ async function closeDetailDialog(page: Page) {
 }
 
 test.beforeEach(async ({ page }) => {
+  await mockAdminSession(page, adminUser);
   await page.route(
-    (url) => url.port === '12801' && url.pathname === '/auth/me',
-    async (route) => {
-      await route.fulfill({
-        contentType: 'application/json',
-        body: JSON.stringify({ data: adminUser }),
-      });
-    },
-  );
-  await page.route(
-    (url) => url.port === '12801' && url.pathname === '/admin/feature-reference-reconciliations',
+    (url) => adminPath(url) === '/admin/feature-reference-reconciliations',
     async (route) => {
       await route.fulfill({
         contentType: 'application/json',
@@ -159,9 +152,7 @@ test.beforeEach(async ({ page }) => {
     },
   );
   await page.route(
-    (url) =>
-      url.port === '12801' &&
-      url.pathname === `/admin/feature-reference-reconciliations/${appliedEventId}`,
+    (url) => adminPath(url) === `/admin/feature-reference-reconciliations/${appliedEventId}`,
     async (route) => {
       await route.fulfill({
         contentType: 'application/json',
@@ -225,12 +216,10 @@ test('Admin이 M05 receipt와 blocked evidence를 Dialog에서 읽기 전용으�
   const mutationRequests: string[] = [];
   page.on('request', (request) => {
     const url = new URL(request.url());
-    if (
-      url.port === '12801' &&
-      url.pathname.startsWith('/admin/feature-reference-reconciliations')
-    ) {
-      evidenceRequests.push(`${request.method()} ${url.pathname}`);
-      if (request.method() !== 'GET') mutationRequests.push(`${request.method()} ${url.pathname}`);
+    if (adminPath(url).startsWith('/admin/feature-reference-reconciliations')) {
+      evidenceRequests.push(`${request.method()} ${adminPath(url)}`);
+      if (request.method() !== 'GET')
+        mutationRequests.push(`${request.method()} ${adminPath(url)}`);
     }
   });
   await page.goto('/admin/feature-reference-reconciliations');

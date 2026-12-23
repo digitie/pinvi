@@ -51,12 +51,6 @@ class BootstrapAdminCredential:
         ).hexdigest()
 
 
-@dataclass(frozen=True)
-class BootstrapAdminResult:
-    action: BootstrapAdminAction
-    admin_email_sha256: str
-
-
 class _CredentialPayload(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -70,16 +64,6 @@ def _reject_duplicate_keys(pairs: list[tuple[str, object]]) -> dict[str, object]
         if key in result:
             raise ValueError("duplicate JSON key")
         result[key] = value
-    return result
-
-
-def _roles_with_admin(roles: list[str] | None) -> list[str]:
-    seen: set[str] = set()
-    result: list[str] = []
-    for role in [*(roles or []), "user", "admin"]:
-        if role not in seen:
-            seen.add(role)
-            result.append(role)
     return result
 
 
@@ -155,95 +139,12 @@ def read_bootstrap_admin_credential_file(path: str | Path) -> BootstrapAdminCred
     )
 
 
-async def ensure_bootstrap_admin(
-    db: AsyncSession,
-    *,
-    credential: BootstrapAdminCredential,
-) -> BootstrapAdminResult:
-    """Create or repair the bootstrap admin account inside the caller transaction.
-
-    The caller owns migration, schema-head verification, commit, rollback, and output
-    redaction. This function never reads process environment variables.
-    """
-
-    email = credential.email.strip()
-    if not email or not credential.password:
-        raise BootstrapAdminError("credential_file_json_invalid", "credential_file")
-    now = utc_now()
-
-    user = await db.scalar(select(User).where(User.email == email).with_for_update())
-    if user is None:
-        user = User(
-            email=email,
-            password_hash=hash_password(credential.password),
-            nickname="Pinvi Admin",
-            status="active",
-            roles=["user", "admin"],
-            email_verified_at=now,
-            email_status="active",
-            is_active=True,
-            deleted_at=None,
-        )
-        db.add(user)
-        return BootstrapAdminResult(
-            action="created",
-            admin_email_sha256=credential.email_sha256,
-        )
-
-    changed = False
-    password_changed = False
-
-    if not user.password_hash or not verify_password(credential.password, user.password_hash):
-        user.password_hash = hash_password(credential.password)
-        user.access_token_version = (user.access_token_version or 0) + 1
-        changed = True
-        password_changed = True
-
-    roles = _roles_with_admin(user.roles)
-    if roles != list(user.roles or []):
-        user.roles = roles
-        changed = True
-
-    if user.nickname is None:
-        user.nickname = "Pinvi Admin"
-        changed = True
-    if user.status != "active":
-        user.status = "active"
-        changed = True
-    if user.email_verified_at is None:
-        user.email_verified_at = now
-        changed = True
-    if user.email_status != "active":
-        user.email_status = "active"
-        changed = True
-    if not user.is_active:
-        user.is_active = True
-        changed = True
-    if user.deleted_at is not None:
-        user.deleted_at = None
-        changed = True
-
-    if password_changed:
-        await revoke_active_user_sessions(db, user_id=user.user_id, revoked_at=now)
-
-    if changed:
-        return BootstrapAdminResult(
-            action="updated",
-            admin_email_sha256=credential.email_sha256,
-        )
-
-    return BootstrapAdminResult(
-        action="unchanged",
-        admin_email_sha256=credential.email_sha256,
-    )
-
-
 # ---------------------------------------------------------------------------
 # 고정 계정(fixed accounts)
 #
-# 운영자가 호스트에 둔 별도 credential file로, 배포마다 같은 고정 관리자와 테스트 사용자를
-# 다시 맞춘다. 일반 가입·재설정 경로의 비밀번호 정책(8자 이상)은 이 파일로 만든 두 계정에만
-# 적용하지 않는다 — 운영자가 의도적으로 짧은 값을 고정할 수 있게 하기 위함이다.
+# 운영자가 호스트에 둔 별도 credential file로, 배포마다 같은 테스트 사용자를 다시 맞춘다. 일반 가입·재설정
+# 경로의 비밀번호 정책(8자 이상)은 이 계정에 적용하지 않는다 — 운영자가 의도적으로 짧은 값을 고정할 수 있게
+# 하기 위함이다. 파일의 `admin` 항목은 형식만 검사하고 쓰지 않는다. 관리자 계정은 관리 화면이 맡는다(ADR-089).
 # ---------------------------------------------------------------------------
 
 
@@ -406,12 +307,12 @@ async def ensure_fixed_accounts(
     *,
     credential: FixedAccountsCredential,
 ) -> FixedAccountsResult:
-    """Re-assert the fixed admin and test user inside the caller transaction."""
+    """고정 시험 사용자를 다시 맞춘다. 관리자 계정은 관리 화면이 맡으므로 여기서 만들거나 고치지 않는다."""
 
-    admin_action: BootstrapAdminAction | None = None
-    if credential.admin is not None:
-        admin_action = (await ensure_bootstrap_admin(db, credential=credential.admin)).action
     test_user_action: BootstrapAdminAction | None = None
     if credential.test_user is not None:
         test_user_action = await ensure_fixed_test_user(db, credential=credential.test_user)
-    return FixedAccountsResult(admin_action=admin_action, test_user_action=test_user_action)
+    return FixedAccountsResult(
+        admin_action="unchanged" if credential.admin is not None else None,
+        test_user_action=test_user_action,
+    )
