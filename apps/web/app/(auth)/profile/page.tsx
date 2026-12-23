@@ -397,7 +397,7 @@ function ProfilePageView1({ viewModel }: { viewModel: ProfilePageView1Model }) {
           >
             {/* 글자를 크게 키우면 버튼이 아래 줄로 내려간다. */}
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="min-w-0 flex-1 basis-40 wrap-anywhere">
+              <div className="min-w-0 flex-1 basis-36 wrap-anywhere">
                 <h2 className="text-sm font-semibold text-ink">{label}</h2>
                 <p className="mt-1 text-xs text-muted" data-testid={`${provider}-oauth-status`}>
                   {identity
