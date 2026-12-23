@@ -8,7 +8,9 @@ service export 직접 (ADR-086).
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterator
+import asyncio
+import time
+from collections.abc import Callable, Coroutine, Iterator
 from typing import Any
 from urllib.parse import quote
 
@@ -27,6 +29,7 @@ from tests import transport_export_fixtures as fx
 pytestmark = pytest.mark.asyncio
 
 Handler = Callable[[httpx.Request], httpx.Response]
+AsyncHandler = Callable[[httpx.Request], Coroutine[Any, Any, httpx.Response]]
 _FLIGHTS = f"/transport/airports/iata/{fx.AIRPORT_IATA}/flights"
 _PARKING = f"/transport/airports/iata/{fx.AIRPORT_IATA}/parking"
 
@@ -64,16 +67,15 @@ def _install(handler: Handler | None) -> _Transport | None:
     return fake
 
 
-def _install_map(handler: Handler) -> list[httpx.Request]:
+def _install_map(handler: Handler | AsyncHandler) -> list[httpx.Request]:
     requests: list[httpx.Request] = []
 
-    def record(request: httpx.Request) -> httpx.Response:
+    def record(request: httpx.Request) -> Any:
         requests.append(request)
         return handler(request)
 
     map_client = KorTravelMapClient(
-        httpx.AsyncClient(base_url="http://map.test", transport=httpx.MockTransport(record)),
-        max_attempts=1,
+        httpx.AsyncClient(base_url="http://map.test", transport=httpx.MockTransport(record))
     )
     app.dependency_overrides[get_optional_kor_travel_map_client] = lambda: map_client
     return requests
@@ -494,11 +496,11 @@ async def test_station_detail_links_neighbors_to_map_places_in_one_call(
     ]
 
 
-@pytest.mark.parametrize(("status", "sent"), [(404, 1), (422, 2), (503, 2)])
+@pytest.mark.parametrize(("status", "sent"), [(404, 1), (422, 2), (500, 2), (503, 2)])
 async def test_station_detail_keeps_names_when_map_cannot_find_places(
     client: Any, verified_user: tuple[str, str], auth_cookies: Any, status: int, sent: int
 ) -> None:
-    # 이 조회가 없는 옛 Map의 404만 보관한다. 다른 실패는 다음에 다시 묻는다.
+    # 이 조회가 없는 옛 Map의 404만 잠시 보관한다. 다른 실패는 다음에 다시 묻고, 한 번에 여러 번 보내지 않는다.
     _install(lambda _r: httpx.Response(200, json=fx.rail_detail_body()))
     calls = _install_map(lambda _r: httpx.Response(status, json={"code": "X"}))
     for _ in range(2):
@@ -507,6 +509,54 @@ async def test_station_detail_keeps_names_when_map_cannot_find_places(
         stop = resp.json()["data"]["routes"][0]["next"]["stops"][0]
         assert (stop["station_name"], stop["place"]) == ("역삼", None)
     assert len(calls) == sent
+
+
+async def test_station_detail_keeps_names_when_map_is_slow(
+    client: Any, verified_user: tuple[str, str], auth_cookies: Any
+) -> None:
+    _install(lambda _r: httpx.Response(200, json=fx.rail_detail_body()))
+
+    async def slow(_request: httpx.Request) -> httpx.Response:
+        await asyncio.sleep(5)
+        return httpx.Response(200, json={"data": {"items": []}, "meta": {}})
+
+    _install_map(slow)
+    started = time.monotonic()
+    resp = await _get(client, auth_cookies, verified_user, _detail_url(fx.RAIL_KEY))
+    # 화면은 앞뒤 역을 0.5초만 기다린다. 5초를 다 기다리지 않는 것만 넉넉하게 본다.
+    assert time.monotonic() - started < 3
+    stop = resp.json()["data"]["routes"][0]["next"]["stops"][0]
+    assert (stop["station_name"], stop["place"]) == ("역삼", None)
+
+
+async def test_station_detail_drops_only_malformed_parts(
+    client: Any, verified_user: tuple[str, str], auth_cookies: Any
+) -> None:
+    good = {"code": "atm", "name": "현금인출기", "status": "no_data", "items": []}
+    body = fx.rail_detail_body()
+    body["routes"]["routes"][0]["previous"]["stop"]["identity_key"] = 7
+    body["amenities"] = [
+        {**good, "code": "new", "status": "planned"},
+        {**good, "code": "floor", "items": [{"floor": 1}]},
+        {**good, "code": "null", "items": None},
+        "x",
+        good,
+    ]
+    _install(lambda _r: httpx.Response(200, json=body))
+    key = "서울교통공사|2호선|223|역삼"
+    items = [
+        {"identity_key": ["x"], "feature_id": "f"},
+        {"identity_key": key, "feature_id": None, "lon": 127.0, "lat": 37.5},
+    ]
+    _install_map(lambda _r: httpx.Response(200, json={"data": {"items": items}, "meta": {}}))
+    resp = await _get(client, auth_cookies, verified_user, _detail_url(fx.RAIL_KEY))
+    assert resp.status_code == 200
+    data = resp.json()["data"]
+    route = data["routes"][0]
+    previous, next_ = route["previous"]["stops"][0], route["next"]["stops"][0]
+    assert (previous["station_name"], previous["identity_key"]) == ("교대(법원.검찰청)", None)
+    assert (next_["station_name"], next_["place"]) == ("역삼", None)
+    assert [amenity["code"] for amenity in data["amenities"]] == ["atm"]
 
 
 async def test_station_detail_projects_amenities(
@@ -531,6 +581,7 @@ async def test_station_detail_projects_amenities(
         "ground": "지하",
         "floor": "1",
         "gate": "내부",
+        "operation_status": "운행",
     }
     assert (unknown["status"], unknown["items"]) == ("no_data", [])
 

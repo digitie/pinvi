@@ -67,7 +67,6 @@ from app.schemas.transport import (
     RailStationDetailResponse,
     RailStationPlace,
     RailStationTimetableResponse,
-    TransportCoord,
     TransportDetailResponse,
     TransportLayer,
     TransportLayerResult,
@@ -952,15 +951,23 @@ async def _attach_station_places(
         places = await map_client.rail_station_places(
             [stop.identity_key for stop in stops if stop.identity_key]
         )
-        for stop in stops:
-            if place := places.get(stop.identity_key or ""):
-                lon, lat = place["lon"], place["lat"]
-                stop.place = RailStationPlace(
-                    feature_id=place["feature_id"],
-                    coord=None if lon is None or lat is None else TransportCoord(lon=lon, lat=lat),
-                )
-    except (KorTravelMapError, LookupError, ValueError) as exc:
+    except KorTravelMapError as exc:
         logger.warning("transport.rail_neighbor_places", extra={"error": type(exc).__name__})
+        return
+    for stop in stops:
+        if place := places.get(stop.identity_key or ""):
+            lon, lat = place.get("lon"), place.get("lat")
+            try:
+                stop.place = RailStationPlace.model_validate(
+                    {
+                        "feature_id": place.get("feature_id"),
+                        "coord": None if lon is None or lat is None else {"lon": lon, "lat": lat},
+                    }
+                )
+            except ValueError as exc:
+                logger.warning(
+                    "transport.rail_neighbor_places", extra={"error": type(exc).__name__}
+                )
 
 
 @router.get("/mobility/{dataset}", response_model=Envelope[MobilityPage])

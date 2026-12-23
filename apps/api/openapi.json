@@ -30544,6 +30544,17 @@
             ],
             "title": "Operating Hours"
           },
+          "operation_status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Operation Status"
+          },
           "phone_number": {
             "anyOf": [
               {
