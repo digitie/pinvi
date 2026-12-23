@@ -314,6 +314,7 @@ class TestPublicStatusFieldRemoved:
             "degraded_providers",
             "containing_areas",
             "closed_on",
+            "landslide_notice_available",
         }
 
     @pytest.mark.parametrize("model", _DETAIL_CARD_ARMS)
