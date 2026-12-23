@@ -1,6 +1,8 @@
 import type { PublicFestivalView } from '@pinvi/schemas';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { API_BASE_URL } from '@/lib/api';
 import { createFestivalFeed, FEED_RETRY_MS, FEED_TTL_MS, kstDate } from '@/lib/landing/feed';
+import { landingView } from '@/lib/landing/view';
 
 const NOW = Date.parse('2026-12-23T03:00:00Z');
 const one = [{ feature_id: '1' }] as PublicFestivalView[];
@@ -102,4 +104,16 @@ it('서버 안 주소로 이번 달과 다음 달을 끝 쪽까지 받는다', a
 
 it('날짜는 한국 시간으로 센다', () => {
   expect(kstDate(Date.parse('2026-12-31T15:30:00Z'))).toBe('2027-01-01');
+});
+
+it('서버 안 주소가 없으면 공개 주소로 부르고, 답이 오지 않아도 기다리지 않는다', async () => {
+  vi.stubEnv('PINVI_API_INTERNAL_URL', '');
+  const fetch = vi.fn<(url: string) => Promise<Response>>(() => new Promise(() => {}));
+  vi.stubGlobal('fetch', fetch);
+  const feed = createFestivalFeed();
+  // read는 약속(Promise)이 아니라 값을 바로 준다. 화면은 null이면 추천여행지를 그린다.
+  expect(feed.read(NOW)).toBeNull();
+  expect(landingView(feed.read(NOW), kstDate(NOW)).kind).toBe('place');
+  await vi.waitFor(() => expect(fetch).toHaveBeenCalled());
+  expect(String(fetch.mock.calls[0]?.[0])).toContain(`${API_BASE_URL}/public/festivals/monthly?`);
 });
