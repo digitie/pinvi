@@ -2791,8 +2791,8 @@ function TripPlanPanel({ viewModel }: { viewModel: TripDetailView2Model }) {
                                       heading
                                     />
                                   </span>
-                                  {/* 폭 0에서 늘려, 긴 제목이 버튼들을 아랫줄로 밀지 않게 한다. */}
-                                  <span className="w-0 flex-1 truncate text-base text-muted">
+                                  {/* 'n일차'가 들어갈 폭에서 늘려, 긴 제목이 버튼들을 아랫줄로 밀지 않게 한다. */}
+                                  <span className="w-0 min-w-11 flex-1 truncate text-base text-muted">
                                     {dayLabel}
                                   </span>
                                 </span>

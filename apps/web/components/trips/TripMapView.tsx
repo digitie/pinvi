@@ -294,31 +294,36 @@ function toFeaturePoint(feature: FeatureSummary): FeaturePoint | null {
 }
 
 /**
- * 상세를 보고 있는 역. 옮겨 간 역이 여행 장소이면 그 표식(`viewedPoi`)을, 아니면 지도 장소의 표식(`viewedStation`)을
- * 강조한다. 역 칩이 꺼졌거나 표식 목록에 없어도 그린다. 처음 고른 여행 장소는 `selectedPoiId`가 강조한다.
+ * 보고 있는 역. 옮겨 간 역이 여행 장소이면 그 표식(`viewedPoi`)을, 아니면 지도 장소의 표식(`viewedStation`)을
+ * 강조한다. 역 칩이 꺼졌거나 표식 목록에 없어도 그리고, 그 표식을 눌러 팝업만 열려 있는 동안에도 남긴다. 처음 고른 여행 장소는 `selectedPoiId`가 강조한다.
  */
 function useViewedStation({
   station,
   detailFeature,
+  selectedFeature,
   markerPoints,
   featurePoints,
 }: {
   station: TrailStation | null | undefined;
   detailFeature: FeatureSummary | null;
+  selectedFeature: FeatureSummary | null;
   markerPoints: MarkerPoint[];
   featurePoints: FeaturePoint[];
 }): { viewedPoi: MarkerPoint | null; viewedStation: FeaturePoint | null } {
   return useMemo(() => {
     if (!station) {
-      const root = isStationCategory(detailFeature?.category) ? detailFeature : null;
-      return { viewedPoi: null, viewedStation: root && toFeaturePoint(root) };
+      const root = detailFeature ?? selectedFeature;
+      const shown =
+        isStationCategory(root?.category) &&
+        (detailFeature != null || !featurePoints.some(({ id }) => id === root?.feature_id));
+      return { viewedPoi: null, viewedStation: shown && root ? toFeaturePoint(root) : null };
     }
     const viewedPoi = markerPoints.find(({ point }) => point.featureId === station.featureId);
     if (viewedPoi) return { viewedPoi, viewedStation: null };
     const listed = featurePoints.find(({ id }) => id === station.featureId);
     const feature = listed ? null : stationFeature(station);
     return { viewedPoi: null, viewedStation: listed ?? (feature && toFeaturePoint(feature)) };
-  }, [detailFeature, featurePoints, markerPoints, station]);
+  }, [detailFeature, featurePoints, markerPoints, selectedFeature, station]);
 }
 
 function useTripMapViewModel({
@@ -829,6 +834,7 @@ function useTripMapViewModel({
   const { viewedPoi, viewedStation } = useViewedStation({
     station,
     detailFeature,
+    selectedFeature,
     markerPoints,
     featurePoints,
   });

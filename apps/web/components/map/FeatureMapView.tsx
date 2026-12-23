@@ -45,6 +45,7 @@ import { MapMarkerSkipLink, MapMarkerSkipTarget } from '@/components/map/MapMark
 import { useClusterZoomAnnouncement } from '@/lib/useClusterZoomAnnouncement';
 import { clusterFlyZoom } from '@kor-travel/ui/map-markers';
 import {
+  explorePointFromFeature,
   explorePointFromSearch,
   shownPlaceCount,
   splitServerClusters,
@@ -886,14 +887,18 @@ function highlightedFeatureId({
   return (stationTrail.current ?? detailPlace ?? selected)?.featureId;
 }
 
-/** 상세를 보고 있는 역. 역 칩이 꺼졌거나 표식 목록에 없어도 지도에 그린다. */
+/** 보고 있는 역. 역 칩이 꺼졌거나 표식 목록에 없어도 그리고, 그 표식을 눌러 팝업만 열려 있는 동안에도 남긴다. */
 function useViewedStation({
   points,
   stationTrail,
   detailPlace,
-}: Pick<FeatureMapViewView0Model, 'points' | 'stationTrail' | 'detailPlace'>): MapPoint | null {
+  selected,
+}: Pick<
+  FeatureMapViewView0Model,
+  'points' | 'stationTrail' | 'detailPlace' | 'selected'
+>): MapPoint | null {
   const station = stationTrail.current;
-  const root = detailPlace?.point ?? null;
+  const root = detailPlace ? detailPlace.point : selected;
   return useMemo(() => {
     if (!station) return isStationCategory(root?.category) ? root : null;
     const listed = points.find((point) => point.featureId === station.featureId);

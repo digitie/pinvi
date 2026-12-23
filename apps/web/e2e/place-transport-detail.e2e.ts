@@ -645,10 +645,10 @@ const amenity = (code: string, name: string, items: unknown[] = []) => ({
 });
 
 /** 서울역 다음이 두 역으로 갈라지고 그중 시청만 지도에 있다. */
-function movingRoutes(page: Page) {
+function movingRoutes(page: Page, features = [STATION_A, STATION_B]) {
   const body = neighborsBody(LINE_A.identity_key);
   return mockRoutes(page, {
-    features: [STATION_A, STATION_B],
+    features,
     cards: {
       [STATION_A.feature_id]: { transport_ref: STATION_REF, station_timetable_available: true },
       [STATION_B.feature_id]: {
@@ -728,6 +728,28 @@ for (const viewport of [
         LINE_A.identity_key,
         LINE_A_CITY_HALL.identity_key,
       ]);
+    });
+
+    test('교통 장소 상세 시트 — 옮겨 간 역은 표식 목록에 없고 칩을 꺼도 지도에서 강조한다', async ({
+      page,
+    }) => {
+      await movingRoutes(page, [STATION_A]);
+      const sheet = await openExploreDetailSheet(page, STATION_A);
+      const marker = (id: string) =>
+        page.locator(`.maplibregl-marker[data-interaction-id="feature:${id}"]`);
+      const width = async (id: string) => (await marker(id).boundingBox())!.width;
+      const selectedWidth = await width(STATION_A.feature_id);
+      await sheet.getByRole('button', { name: '시청 상세 보기' }).click();
+      await expect(marker(STATION_B.feature_id)).toBeInViewport({ ratio: 1 });
+      await expect(marker(STATION_B.feature_id)).toContainText('시청역');
+      // 처음 고른 장소와 같은 크기로 강조하고, 그 장소는 보통 크기로 돌아간다.
+      await expect.poll(() => width(STATION_B.feature_id)).toBeCloseTo(selectedWidth, 0);
+      await expect.poll(() => width(STATION_A.feature_id)).toBeLessThan(selectedWidth);
+      await page.getByTestId('map-kind-chip-all').click();
+      await expect(marker(STATION_A.feature_id)).toHaveCount(0);
+      await expect(marker(STATION_B.feature_id)).toBeVisible();
+      await sheet.getByRole('button', { name: '닫기', exact: true }).click();
+      await expect(marker(STATION_B.feature_id)).toHaveCount(0);
     });
 
     test('교통 장소 상세 시트 — 편의시설은 이어 보이고 위치와 나머지는 펼쳐 본다', async ({
