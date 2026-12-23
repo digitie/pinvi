@@ -613,6 +613,8 @@ export const PlaceDetailCardSchema = z.object({
    * `/transport/fuel-stations/{state_feature_id}`로 유가 칸을 그린다. false·없는 필드(옛 서버)면 칸도 요청도 없다.
    */
   fuel_station_insights_available: z.boolean().optional().catch(undefined),
+  /** 주유소 — 90일 넘게 유가 자료에 나오지 않았다. 폐업으로 확인된 것은 아니다. */
+  operation_unconfirmed: z.boolean().optional().catch(undefined),
 });
 export const EventDetailCardSchema = z.object({
   ...detailCardBase,

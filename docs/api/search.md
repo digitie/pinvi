@@ -51,11 +51,15 @@ GET /search?q=<검색어>&limit=<n>&lat=<위도>&lon=<경도>
 | `category_label`                | string\|null                             | feature                        | 사람이 읽는 이름(코드의 잎 단계, 예 `사적·기념물`). 화면은 이것만 |
 | `marker_color`·`marker_icon`    | string\|null                             | feature                        | 팔레트/maki                                                      |
 | `provider_url`                  | string\|null                             | kakao, naver                   | 카카오맵/네이버 지도 back-link(attribution 필수)                 |
+| `operation_unconfirmed`         | boolean                                  | feature-linked my_poi          | 90일 넘게 유가 자료에 없는 주유소. 화면은 "운영 여부 확인 필요" |
 | `phone`                         | string\|null                             | kakao, naver                   | **표시 전용, 절대 저장 금지**(ADR-054 §7)                        |
 
 ## 동작
 
 - **정렬**: internal(feature → address → my_poi) → **kakao** → **naver**. 부분 degrade에도 안정적.
+- **오래 관측되지 않은 주유소**: 90일 넘게 유가 자료에 나오지 않은 주유소는 feature 결과에서 뺀다. 내 POI는 빼지 않고
+  `operation_unconfirmed`를 싣는다. Kakao·Naver 결과는 이을 키가 없어 그대로다. [`docs/api/transport.md`](transport.md)
+  "오래 관측되지 않은 주유소".
 - **지역 편향(`bbox`)**: `bbox`가 오면 한국 범위로 좁혀 Map `/v1/features/search`에 `min_lon/min_lat/max_lon/max_lat`로
   그대로 넘기고(`page_size=limit`), **Map이 준 순서를 바꾸지 않는다**. Map은 bbox를 필터가 아니라 **일치 단계 안의
   가중**으로 쓴다 — 범위 밖 이름 일치는 범위 안의 trigram 유사도만 행보다 늘 앞이고, 같은 단계 안에서만 범위 안이

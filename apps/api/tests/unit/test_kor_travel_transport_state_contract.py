@@ -1,4 +1,4 @@
-"""Transport 상태 12경로 호환 기준. Transport docs/openapi.json에서 추출한 스냅샷과 대조한다."""
+"""Transport 상태 13경로 호환 기준. Transport docs/openapi.json에서 추출한 스냅샷과 대조한다."""
 
 from __future__ import annotations
 
@@ -78,6 +78,7 @@ _EXPECTED_QUERY: dict[str, set[str]] = {
         "cursor",  # Transport ADR-114 D6 T4 — PinVi는 보내지 않는다(첫 페이지만 읽는다)
     },
     "/v1/service/transport/status": set(),
+    "/v1/service/transport/fuel-stations/unobserved": set(),
     # Transport T-READ-04 묶음 근처 조회 — POST 본문만, query 없음.
     **{f"/v1/service/transport/{d}/near-batch": set() for d in NEAR_BATCH_DATASET_PATH.values()},
 }
@@ -113,6 +114,7 @@ async def _sent_requests() -> tuple[dict[str, set[str]], dict[str, Any]]:
         )
     )
     await client.status()
+    await client.unobserved_fuel_stations()
     for dataset in LAYER_DATASET_PATH.values():
         await client.detail(dataset, "f1")
         await client.list_items(dataset, bbox=(126.0, 37.0, 127.0, 38.0), limit=10)

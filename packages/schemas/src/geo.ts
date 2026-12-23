@@ -57,6 +57,8 @@ export const PlaceSearchResultSchema = z.object({
   // 선택 키다(외부·주소 행에는 없다). 요약이 계약을 어기면 요약만 비운다.
   kind: z.optional(FeatureKindSchema.nullable().catch(null)),
   route: z.optional(RouteSummarySchema.nullable().catch(null)),
+  // 저장한 주유소(source=my_poi) — 90일 넘게 유가 자료에 나오지 않았다("운영 여부 확인 필요").
+  operation_unconfirmed: z.boolean().optional(),
 });
 export type PlaceSearchResult = z.infer<typeof PlaceSearchResultSchema>;
 

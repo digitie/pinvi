@@ -35,6 +35,7 @@ import { useKakaoPhone, usePlaceDetails } from '../lib/placeDetails';
 import { usePoiWeather } from '../lib/poiWeather';
 
 import { WeatherBadge } from './PoiWeatherBadge';
+import { OperationUnconfirmedNotice } from './OperationUnconfirmedBadge';
 import { PlacePhotoPreview, SourceIntroduction } from './SourceIntroduction';
 import { TemporarilyClosedBadge } from './TemporarilyClosedBadge';
 import { VisitGuide } from './VisitGuide';
@@ -70,7 +71,8 @@ export function PlaceSheet({ tripId, poi, coord, canEdit, onClose }: PlaceSheetP
   const card = 'card' in weather ? weather.card : null;
   const { query, refresh } = usePlaceDetails(tripId, poi.poi_id);
   const info = useFeatureSourceInfo(poi.feature_id);
-  const { address, introduction, visitGuide, wikipedia, closure, hours } = info;
+  const { address, introduction, visitGuide, wikipedia, closure, hours, operationUnconfirmed } =
+    info;
   const details = remainingPlaceDetails(query.data ?? null, hours);
   const mapLinks = useMemo(
     () => (coord ? buildMapLinks({ name, ...coord }, { appName: MAP_APP_NAME }) : []),
@@ -138,6 +140,7 @@ export function PlaceSheet({ tripId, poi, coord, canEdit, onClose }: PlaceSheetP
             details={details}
             hours={hours}
             closure={closure}
+            operationUnconfirmed={operationUnconfirmed}
             onClose={onClose}
           />
           <ScrollView>
@@ -237,6 +240,7 @@ function SheetSummary({
   details,
   hours,
   closure,
+  operationUnconfirmed,
   onClose,
 }: {
   name: string;
@@ -246,6 +250,7 @@ function SheetSummary({
   hours: CardHours | null;
   /** 원천(고캠핑)이 밝힌 휴장(ADR-085) — 기준일과 함께. 휴장이 아니면 null. */
   closure: { asOf: string | null } | null;
+  operationUnconfirmed: boolean;
   onClose: () => void;
 }) {
   const now = useMinuteNow();
@@ -265,6 +270,9 @@ function SheetSummary({
         <View className="flex-row flex-wrap items-center gap-x-3 gap-y-1">
           {closure ? (
             <TemporarilyClosedBadge asOf={closure.asOf} testID="place-sheet-closed" />
+          ) : null}
+          {operationUnconfirmed ? (
+            <OperationUnconfirmedNotice testID="place-sheet-unconfirmed" phone={details?.phone} />
           ) : null}
           <WeatherBadge card={card} />
           {todayHours && hours ? (

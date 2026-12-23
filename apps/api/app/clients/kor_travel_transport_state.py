@@ -40,6 +40,7 @@ _NEAR_BATCH_PATHS: Final[dict[NearBatchDatasetPath, str]] = {
 }
 _PRICE_HISTORY_PATH: Final = "/v1/service/transport/fuel-stations/{feature_id}/price-history"
 _STATUS_PATH: Final = "/v1/service/transport/status"
+_FUEL_UNOBSERVED_PATH: Final = "/v1/service/transport/fuel-stations/unobserved"
 
 
 class StateContractError(KorTravelTransportError):
@@ -222,6 +223,11 @@ class TransportStateClient:
         data, _meta = await self._get(
             _PRICE_HISTORY_PATH.format(feature_id=_id(feature_id)), params
         )
+        return data
+
+    async def unobserved_fuel_stations(self) -> dict[str, Any]:
+        """90일 넘게 유가 자료에 없는 주유소 판정. data = ``{evaluation, items, undetermined}``. 옛 서버는 404다."""
+        data, _meta = await self._get(_FUEL_UNOBSERVED_PATH)
         return data
 
     async def status(self) -> dict[str, Any]:

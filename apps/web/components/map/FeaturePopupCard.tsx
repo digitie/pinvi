@@ -7,6 +7,7 @@ import { useBackDismiss } from '@kor-travel/ui/back-dismiss';
 import { useCardHours } from '@/lib/useCardHours';
 
 import { ImageCredit } from '@/components/map/ImageCredit';
+import { OperationUnconfirmedBadge } from '@/components/map/OperationUnconfirmedBadge';
 import { SavedMark } from '@/components/map/PlaceDetailParts';
 import { TemporarilyClosedBadge } from '@/components/map/TemporarilyClosedBadge';
 import { WeatherIcon } from '@/components/weather/WeatherIcon';
@@ -19,6 +20,7 @@ import {
 import { useMinuteNow } from '@/lib/usePoiWeather';
 import { providerLabel } from '@/lib/weatherProviderLabels';
 import {
+  cardOperationUnconfirmed,
   cardTemporarilyClosed,
   cardVisitGuide,
   formatFees,
@@ -317,8 +319,14 @@ function SourceCaption({
   );
 }
 
-/** 원천(고캠핑)이 밝힌 휴장(ADR-085) — 팝업에서도 "상세보기" 없이 바로 보인다(리뷰 C1). */
+/** 휴장(고캠핑, ADR-085)과 운영 여부를 모르는 주유소 — 팝업에서도 "상세보기" 없이 바로 보인다. */
 function ClosureLine({ card }: { card: FeatureDetailCard | null }) {
+  if (cardOperationUnconfirmed(card))
+    return (
+      <li className="mt-0.5">
+        <OperationUnconfirmedBadge testId="feature-popup-unconfirmed" />
+      </li>
+    );
   if (!cardTemporarilyClosed(card)) return null;
   return (
     <li className="mt-0.5">
