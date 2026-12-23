@@ -62,13 +62,13 @@ const home = {
   ],
 };
 
-async function signedIn(page: Page) {
+async function signedIn(page: Page, body: typeof home = home) {
   await page.route(apiPath('/auth/me'), (route) =>
     route.fulfill({ contentType: 'application/json', body: JSON.stringify({ data: {} }) }),
   );
   await page.route(apiPath('/users/me/home'), (route, request) =>
     isFetch(request.resourceType())
-      ? route.fulfill({ contentType: 'application/json', body: JSON.stringify({ data: home }) })
+      ? route.fulfill({ contentType: 'application/json', body: JSON.stringify({ data: body }) })
       : route.fallback(),
   );
 }
@@ -112,3 +112,40 @@ test('익명 방문자에게는 랜딩의 로그인·시작하기가 그대로 �
   await expect(page.getByTestId('landing-my-home')).toHaveCount(0);
   await expect(page.getByRole('banner').getByRole('link', { name: '로그인' })).toBeVisible();
 });
+
+for (const [width, large] of [
+  [390, false],
+  [320, false],
+  [390, true],
+  [320, true],
+] as const) {
+  test(`${width}px${large ? ' 글자 200%' : ''} — 여행 줄의 지역과 장소 수가 잘리지 않는다`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 844 });
+    await signedIn(page, {
+      ...home,
+      recent_trips: [{ ...home.recent_trips[0]!, region_name: '전남광주' }],
+    });
+    await page.goto('/home');
+    if (large) await page.addStyleTag({ content: 'html{font-size:200%!important}' });
+    const row = page.getByTestId('home-recent').getByRole('link');
+    const meta = row.getByText(/전남광주 · 장소 \d+곳$/);
+    await expect(meta).toBeVisible();
+    const cut = await row.evaluate((link) =>
+      [...link.querySelectorAll('span')]
+        .filter((span) => /전남광주/.test(span.textContent ?? ''))
+        .some((span) => span.scrollWidth > span.clientWidth + 1 && span.clientWidth > 0),
+    );
+    expect(cut).toBe(false);
+    const box = (await meta.boundingBox())!;
+    expect(box.x + box.width).toBeLessThanOrEqual(width);
+    if (width === 390 && !large) {
+      const dates = (await row.getByText(/^\d{4}년.*일$/).boundingBox())!;
+      expect(box.y).toBeGreaterThanOrEqual(dates.y + dates.height - 1); // 다음 줄로 내려간다
+    }
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+      width,
+    );
+  });
+}
