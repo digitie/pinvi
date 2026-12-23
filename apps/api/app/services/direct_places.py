@@ -6,8 +6,9 @@
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from typing import Annotated, Any, Final
+from uuid import UUID
 
 from fastapi import Depends, Request
 
@@ -16,6 +17,7 @@ from app.services.forest_places import (
     NOTHING,
     PLACE_DATASETS,
     ForestPlaces,
+    Found,
     Lookup,
     to_summary,
 )
@@ -29,7 +31,9 @@ class DirectPlaces:
         self._forest = forest
         self._ports = ports
 
-    async def lookup(self, feature_ids: Iterable[str]) -> Lookup:
+    async def lookup(
+        self, feature_ids: Iterable[str], saved: Mapping[str, UUID | None] | None = None
+    ) -> Lookup:
         """저장된 번호를 모든 원천에 함께 묻는다. 한 원천이라도 찾으면 그 번호는 확실하다."""
         ids = list(feature_ids)
 
@@ -37,8 +41,8 @@ class DirectPlaces:
             return NOTHING
 
         woods, ports = await asyncio.gather(
-            self._forest.lookup(ids) if self._forest else nothing(),
-            self._ports.lookup(ids) if self._ports else nothing(),
+            self._forest.lookup(ids, saved) if self._forest else nothing(),
+            self._ports.lookup(ids, saved) if self._ports else nothing(),
         )
         places = {**woods.places, **ports.places}
         return Lookup(places, (woods.unsure | ports.unsure) - places.keys())
@@ -55,18 +59,23 @@ class DirectPlaces:
         *,
         datasets: Sequence[str] = MAP_DATASETS,
         listed: bool = False,
-    ) -> list[dict[str, Any]] | None:
+    ) -> Found | None:
         """범위(서, 남, 동, 북) 안의 장소(Map 항목 모양). 고른 원천을 하나도 읽지 못했으면 None."""
-        answers: list[list[dict[str, Any]] | None] = []
+        answers: list[Found | None] = []
         woods = [name for name in datasets if name != FERRY_PORTS_DATASET]
         if woods and self._forest:
             answers.append(await self._forest.in_bounds(box, datasets=woods, listed=listed))
         # 추천 명단에 든 항구는 없다.
         if self._ports and FERRY_PORTS_DATASET in datasets and not listed:
-            answers.append([to_summary(place) for place in self._ports.in_bounds(box)])
-        if all(answer is None for answer in answers):
-            return None
-        return [item for answer in answers for item in answer or []]
+            answers.append(Found([to_summary(place) for place in self._ports.in_bounds(box)]))
+        found = [answer for answer in answers if answer is not None]
+        if not found:
+            return Found() if not answers else None
+        return Found(
+            [item for part in found for item in part.items],
+            truncated=any(part.truncated for part in found),
+            missed=len(found) < len(answers),
+        )
 
     async def areas_containing(
         self, *, latitude: float, longitude: float

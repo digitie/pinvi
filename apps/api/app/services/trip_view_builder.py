@@ -199,7 +199,14 @@ async def build_trip_view(
     in_forest = NOTHING
     if forest is not None and feature_ids:
         await release_read_connection(db)
-        in_forest = await forest.lookup(feature_ids)
+        in_forest = await forest.lookup(
+            feature_ids,
+            {
+                poi.feature_id: poi.feature_uuid
+                for poi in pois
+                if poi.feature_id and poi.feature_uuid
+            },
+        )
         for feature_id, place in in_forest.places.items():
             # 원천에서 사라진 곳도 forest가 마지막 이름과 위치를 준다.
             resolved_features[feature_id] = trip_card(place, feature_id)

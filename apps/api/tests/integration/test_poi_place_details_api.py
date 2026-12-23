@@ -206,6 +206,31 @@ async def test_refresh_rate_limit_overwrite_and_outage(
     assert after_outage.json()["data"]["phone"] == "054-111-2222"
 
 
+async def test_sources_are_read_without_holding_a_connection(
+    client: Any, verified_user: tuple[str, str], auth_cookies: Any, session_factory: Any
+) -> None:
+    from app.models.poi import TripDayPoi
+    from app.services.poi_place_details import get_or_fetch_place_details, refresh_place_details
+
+    cookies = auth_cookies(verified_user[0])
+    trip_id = await _make_trip(client, cookies)
+    added = await _add_poi(client, cookies, trip_id, feature_id="f_hahoe")
+    async with session_factory() as db:
+        held: list[bool] = []
+
+        class _Watching(_FakeMapClient):
+            async def get_feature(self, feature_id: str) -> dict[str, Any] | None:
+                held.append(db.in_transaction())
+                return await super().get_feature(feature_id)
+
+        poi = await db.get(TripDayPoi, uuid.UUID(added["attachment_id"]))
+        map_client: Any = _Watching(_dto())
+        first = await get_or_fetch_place_details(db, poi=poi, map_client=map_client)
+        later = first.fetched_at + timedelta(hours=1)
+        await refresh_place_details(db, poi=poi, map_client=map_client, now=later)
+    assert held == [False, False]
+
+
 async def test_refresh_without_stored_row_and_permissions(
     client: Any, verified_user: tuple[str, str], auth_cookies: Any, session_factory: Any
 ) -> None:

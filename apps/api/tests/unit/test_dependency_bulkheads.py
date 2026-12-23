@@ -175,6 +175,8 @@ async def test_factories_take_caps_from_settings() -> None:
             "rail_stations": 11,
             # 주유소 확인은 상수 3 — 부르는 쪽이 같은 수로 줄을 세운다.
             "fuel_refs": 3,
+            # 숲·산 상세에 붙이는 같은 곳의 다른 자료.
+            "same_places": 4,
         }
         assert geo._slots._value == 5
         assert weather._slots._value == 6

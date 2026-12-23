@@ -298,7 +298,8 @@ async def _forest_groups(forest: DirectPlaces | None, box: Bbox) -> list[dict[st
     """둘레의 추천 명단에 든 숲·산 장소. 읽지 못하면 Map의 명단만 보인다."""
     if forest is None:
         return []
-    return await forest.in_bounds(box, datasets=SEARCH_DATASETS, listed=True) or []
+    found = await forest.in_bounds(box, datasets=SEARCH_DATASETS, listed=True)
+    return found.items if found else []
 
 
 def with_forest_groups(groups: Sequence[object], listed: Sequence[dict[str, Any]]) -> list[object]:
@@ -469,12 +470,11 @@ async def build_plan_highlights(
                     _forest_groups(forest, (min_lon, min_lat, max_lon, max_lat)),
                 )
             raw = page.get("items")
+            # 이미 담은 곳이면 다른 번호로도 다시 추천하지 않는다.
+            planned = {item["feature_id"] for item in listed if not exclude.isdisjoint(item[TWINS])}
             return select_curated(
-                with_forest_groups(
-                    raw if isinstance(raw, list) else [],
-                    [item for item in listed if exclude.isdisjoint(item[TWINS])],
-                ),
-                exclude_feature_ids=exclude,
+                with_forest_groups(raw if isinstance(raw, list) else [], listed),
+                exclude_feature_ids=exclude | planned,
                 anchors=anchors,
             )
 

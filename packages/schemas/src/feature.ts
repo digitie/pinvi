@@ -125,6 +125,8 @@ export const FeaturesInBoundsResponseSchema = z.object({
   clusters: z.array(FeatureClusterSchema),
   cluster_unit: z.string().nullable().optional(),
   truncated: z.boolean().optional(),
+  /** 답하지 못해 빠진 출처. 이 필드가 없던 서버면 비어 있다. */
+  degraded_sources: z.array(z.string()).optional(),
   zoom: z.number().int().min(5).max(19),
   bbox: BBoxSchema,
 });
@@ -417,6 +419,8 @@ export const VisitGuideSchema = z.object({
   provider: z.string(),
   attribution: z.string().max(100),
   reference_date: z.string().nullable().default(null),
+  /** false면 이용시간과 휴무가 장소 일부(휴양림의 야영장)만의 것이다. 상세에만 보이고 작은 카드와 여행 목록은 쓰지 않는다. */
+  hours_apply: z.boolean().optional().catch(undefined),
   usage_hours: guideText,
   rest_days: guideText,
   parking: guideText,

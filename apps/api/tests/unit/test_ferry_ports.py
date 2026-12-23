@@ -6,6 +6,7 @@ from collections.abc import Callable
 from types import SimpleNamespace
 from typing import Any
 from unittest.mock import AsyncMock
+from uuid import UUID
 
 import httpx
 import pytest
@@ -278,10 +279,24 @@ async def test_unknown_is_not_absent_until_the_list_is_read() -> None:
     assert await read_feature(absent, DirectPlaces(ports=await _loaded()), OTHER) is None  # type: ignore[arg-type]
 
 
+async def test_an_old_number_opens_by_the_number_saved_with_it() -> None:
+    old = "f_1100000000_p_unknown"
+    ports = await _loaded()
+    assert (await ports.lookup([old])).places == {}
+    direct = DirectPlaces(ports=ports)
+    assert set((await direct.lookup([old], {old: UUID(NEW)})).places) == {old}
+    feature = await read_feature(_Map(feature=None), direct, old, UUID(NEW))  # type: ignore[arg-type]
+    assert feature is not None
+    assert (feature["feature_id"], feature["name"]) == (old, "목포 여객선터미널")
+    assert (await FerryPorts().lookup([old], {old: UUID(NEW)})).unsure == {old}
+
+
 # ── 지도와 검색 ───────────────────────────────────────────────────────────────
 
 
-async def _in_bounds(ports: FerryPorts, client: _Map, zoom: int, **over: Any) -> Any:
+async def _in_bounds(
+    ports: FerryPorts, client: _Map, zoom: int, *, forest: ForestPlaces | None = None, **over: Any
+) -> Any:
     query = {
         "kinds": None,
         "category_groups": None,
@@ -295,7 +310,7 @@ async def _in_bounds(ports: FerryPorts, client: _Map, zoom: int, **over: Any) ->
         **over,
     }
     answer = await features_api.features_in_bounds(
-        "user", client, DirectPlaces(ports=ports), bbox="125,33,130,38", zoom=zoom, **query
+        "user", client, DirectPlaces(forest, ports), bbox="125,33,130,38", zoom=zoom, **query
     )
     return answer.data
 
@@ -385,9 +400,23 @@ async def test_one_source_down_does_not_stop_the_other() -> None:
     assert ([item["feature_id"] for item in items], complete) == ([KEPT], False)
     around = await direct.in_bounds((125, 33, 130, 38))
     assert around is not None
-    assert [item["feature_id"] for item in around] == [KEPT]
+    assert [item["feature_id"] for item in around.items] == [KEPT]
+    assert around.missed
     # 숲만 고른 조회는 "없음"이 아니라 "읽지 못함"이다.
     assert await direct.in_bounds((125, 33, 130, 38), datasets=("krforest_welfare",)) is None
+
+
+async def test_the_map_says_when_one_of_the_sources_is_missing() -> None:
+    http = httpx.AsyncClient(
+        base_url="http://forest.test",
+        transport=httpx.MockTransport(lambda _: httpx.Response(502, text="down")),
+    )
+    woods = ForestPlaces(KorTravelForestClient(http, service_token="fixture-" * 5))
+    for source, missing in ((woods, ["features"]), (None, [])):
+        client = _Map(bounds={"items": [], "clusters": []})
+        data = await _in_bounds(await _loaded(), client, 14, forest=source)
+        assert [item.feature_id for item in data.items] == [KEPT]
+        assert data.degraded_sources == missing
 
 
 def test_nothing_is_added_when_no_source_is_connected() -> None:

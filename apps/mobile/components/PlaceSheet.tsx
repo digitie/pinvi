@@ -38,7 +38,7 @@ import { WeatherBadge } from './PoiWeatherBadge';
 import { OperationUnconfirmedNotice } from './OperationUnconfirmedBadge';
 import { PlacePhotoPreview, SourceIntroduction } from './SourceIntroduction';
 import { TemporarilyClosedBadge } from './TemporarilyClosedBadge';
-import { VisitGuide } from './VisitGuide';
+import { VisitGuides } from './VisitGuide';
 import { WikipediaIntroduction } from './WikipediaIntroduction';
 import { Button, Muted } from './ui';
 
@@ -100,13 +100,7 @@ export function PlaceSheet({ tripId, poi, coord, canEdit, onClose }: PlaceSheetP
   const shownGuides = visitGuides
     .map((guide) => ({ guide, omit: omitShownHours(details, guide.provider) }))
     .filter(({ guide, omit }) => visitGuideHasContent(guide, { omit }));
-  const guide = shownGuides.length ? (
-    <View className="gap-3">
-      {shownGuides.map((shown) => (
-        <VisitGuide key={shown.guide.provider} {...shown} />
-      ))}
-    </View>
-  ) : null;
+  const guide = shownGuides.length ? <VisitGuides guides={shownGuides} /> : null;
   const sectionKeys = sheetSectionKeys({
     about: Boolean(about),
     wikipedia: Boolean(wikipediaSection),

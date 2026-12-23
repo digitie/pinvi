@@ -610,6 +610,11 @@ describe('지도 마커 이용 안내', () => {
     expect(dialog).toHaveTextContent('이용 안내 출처 · 산림청');
     expect(dialog).toHaveTextContent('이용 안내 출처 · 한국관광공사');
   });
+  it('휴양림 안 야영장의 이용시간과 휴장은 휴양림의 것처럼 보이지 않는다', () => {
+    show({ hours_apply: false, usage_hours: '14:00~11:00', rest_days: '현재 휴장' });
+    expect(screen.queryByTestId('feature-popup-usage')).toBeNull();
+    expect(screen.queryByTestId('feature-popup-rest')).toBeNull();
+  });
   it('행사 기간, 시간, 요금 원문을 따로 보인다', () => {
     show({ usage_hours: '17:00~21:00', fee_text: '관람 무료 · 체험 별도' }, 'event');
     expect(screen.getByTestId('feature-popup-schedule')).toHaveTextContent(

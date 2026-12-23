@@ -383,7 +383,8 @@ function useFeatureMapViewModel({
           { signal: controller.signal },
         );
         if (requestId !== latestRequest.current) return;
-        rememberViewport(viewportCache.current, cacheKey, data);
+        // 빠진 출처가 있으면 기억하지 않아 다시 볼 때 새로 묻는다.
+        if (!data.degraded_sources?.length) rememberViewport(viewportCache.current, cacheKey, data);
         const nextPoints = toExplorePoints(data, restAreaClusters);
         setPoints(nextPoints);
         if (zoomToken) settleClusterZoom(zoomToken);

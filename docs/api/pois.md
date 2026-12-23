@@ -442,6 +442,9 @@ infant_family, `facility` 코드, `label` 시설 한글 이름, `text` 원문). 
 반려동물 동반 안내 묶음(`pet_policy`)은 없다 — Map이 TourAPI 반려동물 상세(`detailPetTour2`)를 받지 않는다(Map ADR-126
 개정 2026-11-30, 소유자 결정). 반려동물 동반 여부는 `pet_note` 원문 한 줄뿐이다.
 
+`hours_apply`가 `false`면 `usage_hours`와 `rest_days`가 장소 일부만의 것이다(휴양림 상세에 붙은 야영장 자료). 상세에는 보이고, 지도의 작은 카드와 여행
+목록은 쓰지 않는다. 없으면 `true`로 본다.
+
 `beach`(ADR-085, `provider == "mof_beach"`일 때만 — 해양수산부 해수욕장정보, Map ADR-129 `visitor_info.beach`)는
 `characteristics`(특징 원문)·`width_m`·`length_m`(미터, 0 초과 100,000 이하)·`related_site_name`·`related_site_url`(원천이 단 연결 —
 해수욕장 홈페이지가 아니다, http(s)만·https로 올리지 않음, 링크가 없으면 이름도 없음)·`emergency_contact`(보건지소 등 원문 — 대표

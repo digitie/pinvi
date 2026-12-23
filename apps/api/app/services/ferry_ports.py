@@ -9,9 +9,10 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from collections.abc import AsyncIterator, Iterable, Sequence
+from collections.abc import AsyncIterator, Iterable, Mapping, Sequence
 from contextlib import asynccontextmanager, suppress
 from typing import Final
+from uuid import UUID
 
 from fastapi import FastAPI
 
@@ -80,12 +81,19 @@ class FerryPorts:
         #: 읽은 적이 있거나, transport가 아직 주지 않는 것을 확인했다.
         self._settled = False
 
-    async def lookup(self, feature_ids: Iterable[str]) -> Lookup:
-        ids = list(feature_ids)
-        places = {key: self._places[key] for key in ids if key in self._places}
+    async def lookup(
+        self, feature_ids: Iterable[str], saved: Mapping[str, UUID | None] | None = None
+    ) -> Lookup:
+        """`saved`는 옛 글자 번호(`f_…`)와 함께 저장해 둔 UUID다."""
+        numbers = {key: (saved or {}).get(key) or place_number(key) for key in feature_ids}
+        places = {
+            key: place
+            for key, number in numbers.items()
+            if (place := self._places.get(key) or self._places.get(str(number)))
+        }
         if self._settled:
             return Lookup(places, frozenset())
-        return Lookup(places, frozenset(key for key in ids if place_number(key) is not None))
+        return Lookup(places, frozenset(key for key, number in numbers.items() if number))
 
     def in_bounds(self, box: tuple[float, float, float, float]) -> list[SourcePlace]:
         """범위(서, 남, 동, 북) 안의 항구."""

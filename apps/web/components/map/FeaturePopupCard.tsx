@@ -134,7 +134,10 @@ function ScheduleLine({ card, now }: { card: FeatureDetailCard | null; now: numb
 function VisitBasics({ card, now }: { card: FeatureDetailCard | null; now: number }) {
   const guides = cardVisitGuides(card);
   const first = (key: 'usage_hours' | 'rest_days') =>
-    guides.map((guide) => guide[key]?.trim()).find(Boolean);
+    guides
+      .filter((guide) => guide.hours_apply !== false)
+      .map((guide) => guide[key]?.trim())
+      .find(Boolean);
   const charged = guides.find((guide) => guide.fee_text?.trim() || guide.fees?.length);
   const parked = guides.find((guide) => guide.parking?.trim() || guide.parking_fee?.trim());
   const hasHours =

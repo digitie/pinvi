@@ -48,6 +48,7 @@ function visitHours(card: FeatureDetailCard | null, day: string | null, isHolida
   if (week.length || summary?.exceptions.length) return null;
   return (
     cardVisitGuides(card)
+      .filter((guide) => guide.hours_apply !== false)
       .map((guide) => guide.usage_hours?.trim())
       .find(Boolean) || null
   );
