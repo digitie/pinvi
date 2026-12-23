@@ -1086,6 +1086,79 @@ type TripMapViewView0Model = Extract<
   ReturnType<typeof useTripMapViewModel>,
   { renderBranch: 'render0' }
 >;
+/** 여행 장소 하나의 표식. */
+function TripPoiMarker({
+  marker,
+  highlighted,
+  viewModel,
+}: {
+  marker: MarkerPoint;
+  highlighted: boolean;
+  viewModel: TripMapViewView0Model;
+}) {
+  const {
+    onMarkerContextMenu,
+    onPreviewPoi,
+    onSelectPoi,
+    setSelectedFeature,
+    tripId,
+    weatherCardsByPoiId,
+  } = viewModel;
+  const resolutionNotice = featureResolutionNotice(marker.point.featureResolutionState);
+  return (
+    <CirclePlaceMarker
+      lngLat={marker.lngLat}
+      icon={
+        <span className="relative flex items-center justify-center">
+          <MakiIcon icon={marker.point.icon} size={TRIP_MAP_ICON_SIZE} />
+          {marker.point.stopNumber && (
+            <span
+              data-testid="trip-stop-number"
+              className="absolute -left-3 -top-3 flex h-5 min-w-5 items-center justify-center rounded-full border-2 border-canvas bg-ink px-0.5 text-xs font-bold tabular-nums text-canvas shadow-card"
+            >
+              {marker.point.stopNumber}
+            </span>
+          )}
+        </span>
+      }
+      color={marker.point.color}
+      size={TRIP_MAP_MARKER_SIZE}
+      label={marker.point.title}
+      weather={{
+        tripId,
+        poiId: marker.point.poiId,
+        dayCard: weatherCardsByPoiId?.[marker.point.poiId] ?? null,
+      }}
+      className="trip-map-marker"
+      // 이름은 라벨로 늘 보인다 — hover 상자는 확인 필요 안내가 있을 때만 띄운다.
+      title={resolutionNotice ? `${marker.point.title} (${resolutionNotice})` : undefined}
+      selected={highlighted}
+      zIndex={markerZIndex(highlighted)}
+      highlighted={marker.point.featureResolutionState === 'missing'}
+      ariaLabel={
+        marker.point.stopNumber
+          ? marker.point.title +
+            ', ' +
+            marker.point.dayIndex +
+            '일차 ' +
+            marker.point.stopNumber +
+            '번째'
+          : marker.point.title
+      }
+      interactionId={'poi:' + marker.point.poiId}
+      onClick={() => {
+        setSelectedFeature(null);
+        if (onPreviewPoi) onPreviewPoi(marker.point.poiId);
+        else onSelectPoi?.(marker.point.poiId);
+      }}
+      onContextMenu={(event) => {
+        event.preventDefault();
+        onMarkerContextMenu?.(marker.point.poiId);
+      }}
+    />
+  );
+}
+
 function TripMapViewView0({ viewModel }: { viewModel: TripMapViewView0Model }) {
   const {
     apiKey,
@@ -1108,9 +1181,7 @@ function TripMapViewView0({ viewModel }: { viewModel: TripMapViewView0Model }) {
     mapMinHeightClassName,
     markerPoints,
     onCreatePoiAtCoordinate,
-    onMarkerContextMenu,
     onSelectPoi,
-    onPreviewPoi,
     onPreviewFeature,
     openCoordinatePoiDialog,
     openTransportDetail,
@@ -1124,8 +1195,6 @@ function TripMapViewView0({ viewModel }: { viewModel: TripMapViewView0Model }) {
     surfaceClassName,
     transport,
     userMovedRef,
-    weatherCardsByPoiId,
-    tripId,
     myLocation,
     showMyLocation,
   } = viewModel;
@@ -1152,6 +1221,14 @@ function TripMapViewView0({ viewModel }: { viewModel: TripMapViewView0Model }) {
   );
   // 옆 역을 보는 동안 처음 고른 여행 장소를 강조하지 않는다.
   const highlightedPoiId = station ? viewedPoi?.point.poiId : selectedPoiId;
+  const renderPoi = (marker: MarkerPoint) => (
+    <TripPoiMarker
+      key={marker.point.poiId}
+      marker={marker}
+      highlighted={marker.point.poiId === highlightedPoiId}
+      viewModel={viewModel}
+    />
+  );
   const renderFeature = (marker: FeaturePoint) => (
     <CirclePlaceMarker
       key={marker.feature.feature_id}
@@ -1167,64 +1244,6 @@ function TripMapViewView0({ viewModel }: { viewModel: TripMapViewView0Model }) {
       onContextMenu={(event) => event.preventDefault()}
     />
   );
-  const renderPoi = (marker: MarkerPoint) => {
-    const resolutionNotice = featureResolutionNotice(marker.point.featureResolutionState);
-    return (
-      <CirclePlaceMarker
-        key={marker.point.poiId}
-        lngLat={marker.lngLat}
-        icon={
-          <span className="relative flex items-center justify-center">
-            <MakiIcon icon={marker.point.icon} size={TRIP_MAP_ICON_SIZE} />
-            {marker.point.stopNumber && (
-              <span
-                data-testid="trip-stop-number"
-                className="absolute -left-3 -top-3 flex h-5 min-w-5 items-center justify-center rounded-full border-2 border-canvas bg-ink px-0.5 text-xs font-bold tabular-nums text-canvas shadow-card"
-              >
-                {marker.point.stopNumber}
-              </span>
-            )}
-          </span>
-        }
-        color={marker.point.color}
-        size={TRIP_MAP_MARKER_SIZE}
-        label={marker.point.title}
-        weather={{
-          tripId,
-          poiId: marker.point.poiId,
-          dayCard: weatherCardsByPoiId?.[marker.point.poiId] ?? null,
-        }}
-        className="trip-map-marker"
-        // 이름은 라벨로 늘 보인다 — hover 상자는 확인 필요 안내가 있을 때만 띄운다.
-        title={
-          resolutionNotice ? `${marker.point.title} (${resolutionNotice})` : undefined
-        }
-        selected={marker.point.poiId === highlightedPoiId}
-        zIndex={markerZIndex(marker.point.poiId === highlightedPoiId)}
-        highlighted={marker.point.featureResolutionState === 'missing'}
-        ariaLabel={
-          marker.point.stopNumber
-            ? marker.point.title +
-              ', ' +
-              marker.point.dayIndex +
-              '일차 ' +
-              marker.point.stopNumber +
-              '번째'
-            : marker.point.title
-        }
-        interactionId={'poi:' + marker.point.poiId}
-        onClick={() => {
-          setSelectedFeature(null);
-          if (onPreviewPoi) onPreviewPoi(marker.point.poiId);
-          else onSelectPoi?.(marker.point.poiId);
-        }}
-        onContextMenu={(event) => {
-          event.preventDefault();
-          onMarkerContextMenu?.(marker.point.poiId);
-        }}
-      />
-    );
-  };
   // 선택 popup이 비킬 오버레이(검색·교통 패널 등 `data-map-overlay`)를 찾는 지도 화면 상자.
   const [surfaceEl, setSurfaceEl] = useState<HTMLDivElement | null>(null);
   // 한 화면에 여행 지도가 둘일 수 있다(공유 보기 등) — 도착점 id를 겹치지 않게.
@@ -1404,13 +1423,8 @@ function TripMapViewView0({ viewModel }: { viewModel: TripMapViewView0Model }) {
 }
 
 function TripMapFeatureDetail({ viewModel }: { viewModel: TripMapViewView0Model }) {
-  const {
-    detailFeature,
-    mobileLayout,
-    setDetailFeature,
-    setSelectedFeature,
-    stationTrail,
-  } = viewModel;
+  const { detailFeature, mobileLayout, setDetailFeature, setSelectedFeature, stationTrail } =
+    viewModel;
   return (
     <FeatureDetailModalController
       featureId={detailFeature?.feature_id ?? null}
