@@ -500,6 +500,16 @@ body {
 :is([data-slot='dialog-footer'], [data-slot='alert-dialog-footer']) {
   background-color: var(--color-admin-subtle);
 }
+/* 공통 버튼의 hover·펼침 바탕도 위와 같은 색이다. PinVi의 `muted`는 글자색이라 그대로 두면 글자가 묻힌다. */
+:is(
+    [data-pv-surface='admin'],
+    [data-slot='admin-shell-drawer'],
+    [data-slot='dialog-content'],
+    [data-slot='alert-dialog-content']
+  )
+  .hover\:bg-muted:is(:hover, [aria-expanded='true']):not([aria-pressed='true']) {
+  background-color: var(--color-admin-subtle);
+}
 /* 공통 창의 하단 줄은 색을 정하지 않은 테두리를 쓴다. */
 :is([data-slot='dialog-footer'], [data-slot='alert-dialog-footer']) {
   border-color: var(--color-admin-line);
