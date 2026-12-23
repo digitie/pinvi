@@ -157,14 +157,11 @@ async def get_active_email_suppression(
     *,
     email: str,
 ) -> EmailSuppression | None:
-    return cast(
-        EmailSuppression | None,
-        await db.scalar(
-            select(EmailSuppression).where(
-                EmailSuppression.email_hash == email_hash(email),
-                EmailSuppression.released_at.is_(None),
-            )
-        ),
+    return await db.scalar(
+        select(EmailSuppression).where(
+            EmailSuppression.email_hash == email_hash(email),
+            EmailSuppression.released_at.is_(None),
+        )
     )
 
 
