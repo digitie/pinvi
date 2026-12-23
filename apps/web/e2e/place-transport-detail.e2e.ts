@@ -737,7 +737,8 @@ for (const viewport of [
       const sheet = await openExploreDetailSheet(page, STATION_A);
       const marker = (id: string) =>
         page.locator(`.maplibregl-marker[data-interaction-id="feature:${id}"]`);
-      const width = async (id: string) => (await marker(id).boundingBox())!.width;
+      const width = async (id: string) =>
+        (await marker(id).getByTestId('circle-place-marker-dot').boundingBox())!.width;
       const selectedWidth = await width(STATION_A.feature_id);
       await sheet.getByRole('button', { name: '시청 상세 보기' }).click();
       await expect(marker(STATION_B.feature_id)).toBeInViewport({ ratio: 1 });

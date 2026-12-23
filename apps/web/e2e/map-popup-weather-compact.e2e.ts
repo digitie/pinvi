@@ -625,7 +625,11 @@ test.describe('컴팩트 팝업·날씨 — 일정', () => {
             };
           });
         const button = (await info.boundingBox())!;
-        return { beside: button.x - text.right, below: button.y - text.bottom };
+        return {
+          right: text.right,
+          beside: button.x - text.right,
+          below: button.y - text.bottom,
+        };
       };
       // 100%에서는 한 줄이다.
       const before = await gap();
@@ -634,8 +638,12 @@ test.describe('컴팩트 팝업·날씨 — 일정', () => {
       await page.addStyleTag({ content: 'html { font-size: 200% !important; }' });
       const after = await gap();
       expect(Math.max(after.beside, after.below)).toBeGreaterThanOrEqual(-1);
+      // 'n일차'와 메뉴 버튼이 일자 칸 밖으로 나가지 않는다.
+      const frame = (await row.boundingBox())!;
+      const right = frame.x + frame.width + 1;
+      expect(after.right).toBeLessThanOrEqual(right);
       const controls = (await row.getByTestId('trip-day-controls').boundingBox())!;
-      expect(controls.x + controls.width).toBeLessThanOrEqual(viewport.width);
+      expect(controls.x + controls.width).toBeLessThanOrEqual(right);
     });
   }
 

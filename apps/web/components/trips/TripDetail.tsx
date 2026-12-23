@@ -2782,7 +2782,7 @@ function TripPlanPanel({ viewModel }: { viewModel: TripDetailView2Model }) {
                             >
                               {/* 한 줄: 큰 날짜(요일) 옆에 n일차. 특일 이름은 일자 ⓘ 팝업에(2026-12-12 소유자 요청). */}
                               {(day.effective_date ?? day.date) ? (
-                                <span className="flex min-w-0 items-baseline gap-2">
+                                <span className="flex min-w-0 flex-wrap items-baseline gap-x-2">
                                   <span className="shrink-0 text-lg font-bold leading-snug text-ink">
                                     {/* ADR-055: date는 override-only → effective_date 표시. */}
                                     <TripDayDateLabel
@@ -2813,7 +2813,7 @@ function TripPlanPanel({ viewModel }: { viewModel: TripDetailView2Model }) {
                               )}
                             </button>
                             {/* 날짜 예보·일출일몰은 ⓘ 팝업으로 — 예보가 없으면 주황(소유자 요청 6). */}
-                            <div className="ml-auto flex items-center">
+                            <div className="ml-auto flex flex-wrap items-center">
                               <TripDayInfoButton
                                 dayLabel={dayLabel}
                                 holidayNames={dayHolidayNames}
