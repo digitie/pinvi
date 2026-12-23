@@ -2204,9 +2204,10 @@ function TripDesktopHeader({ viewModel }: { viewModel: TripDetailView2Model }) {
       aria-label="여행 작업 패널"
       data-testid="trip-top-panel"
     >
-      <div className="flex items-center gap-2 px-3 pt-3">
+      {/* 글자를 키우면 내보내기가 다음 줄로 내려가 제목 자리를 남긴다. */}
+      <div className="flex flex-wrap items-center gap-2 px-3 pt-3">
         <TripListLink className="size-11 rounded-sm" />
-        <div className="min-w-0 flex-1">
+        <div className="min-w-0 flex-[1_1_7rem]">
           <div className="flex min-w-0 items-center gap-2">
             <h1 className="truncate text-lg font-bold text-ink" title={trip.title}>
               {trip.title}
