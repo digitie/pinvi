@@ -73,14 +73,14 @@ jobs:
     timeout-minutes: 10
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           # Web 검사는 merge ref가 아니라 exact PR head를 검증한다.
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: '26.13.1'
+          node-version: '26.15.1'
           cache: npm
 
       # T-358 — lockfile을 node_modules가 있는 상태에서 재생성하면 npm이 디스크에서
@@ -90,12 +90,12 @@ jobs:
         run: node scripts/check-lockfile-integrity.mjs
 
       # T-358 — npm 10.9.7은 lockfile 없는 설치에서 arborist 버그(`edgesOut`)로 죽는다.
-      # `npx --yes npm@12.0.1 ci`만 쓰는 job도 로컬(npm 12)과 해석이 갈리지 않도록 같은 버전으로 맞춘다.
-      - name: Pin npm 12.0.1
-        run: npm install -g npm@12.0.1
+      # `npx --yes npm@12.2.3 ci`만 쓰는 job도 로컬(npm 12)과 해석이 갈리지 않도록 같은 버전으로 맞춘다.
+      - name: Pin npm 12.2.3
+        run: npm install -g npm@12.2.3
 
       - name: Install dependencies
-        run: npx --yes npm@12.0.1 ci --no-audit --no-fund --engine-strict
+        run: npx --yes npm@12.2.3 ci --no-audit --no-fund --engine-strict
 
       - name: Check common dependencies
         run: npm run check:dependencies --workspace @pinvi/web
@@ -115,23 +115,23 @@ jobs:
     timeout-minutes: 15
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           # Web 검사는 merge ref가 아니라 exact PR head를 검증한다.
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: '26.13.1'
+          node-version: '26.15.1'
           cache: npm
 
       # T-358 — npm 10.9.7은 lockfile 없는 설치에서 arborist 버그(`edgesOut`)로 죽는다.
-      # `npx --yes npm@12.0.1 ci`만 쓰는 job도 로컬(npm 12)과 해석이 갈리지 않도록 같은 버전으로 맞춘다.
-      - name: Pin npm 12.0.1
-        run: npm install -g npm@12.0.1
+      # `npx --yes npm@12.2.3 ci`만 쓰는 job도 로컬(npm 12)과 해석이 갈리지 않도록 같은 버전으로 맞춘다.
+      - name: Pin npm 12.2.3
+        run: npm install -g npm@12.2.3
 
       - name: Install dependencies
-        run: npx --yes npm@12.0.1 ci --no-audit --no-fund --engine-strict
+        run: npx --yes npm@12.2.3 ci --no-audit --no-fund --engine-strict
 
       # 루트 test는 `--workspaces --if-present`라 apps/web + apps/mobile + packages/{domain,schemas}를 모두 돈다.
       # 이전에는 @pinvi/web만 호출해 packages의 24파일 104테스트가 CI에서 한 번도 실행되지 않았다(T-321).
@@ -148,13 +148,13 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 25
 
-    # `lint-typecheck-build`는 **전체 체크아웃**에서 `npx --yes npm@12.0.1 ci`로 돈다. 이미지 빌드는
+    # `lint-typecheck-build`는 **전체 체크아웃**에서 `npx --yes npm@12.2.3 ci`로 돈다. 이미지 빌드는
     # 그 트리를 쓰지 않는다 — deps 스테이지가 manifest만 복사해 따로 install한다.
     # 그래서 두 트리가 갈라져도 CI는 초록이고, 깨진 main은 1~2시간짜리 pinned
     # rebuild에서야 드러났다(2026-09-02: `Can't resolve 'tailwindcss'`로 회전
     # 사이클 1회 소각). 이미지가 실제로 서는지는 이미지로만 증명된다.
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
 
@@ -261,23 +261,23 @@ jobs:
         suite: [mocked, canvas]
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           # live E2E도 lint/build와 동일한 exact PR head를 사용한다.
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: '26.13.1'
+          node-version: '26.15.1'
           cache: npm
 
       # T-358 — npm 10.9.7은 lockfile 없는 설치에서 arborist 버그(`edgesOut`)로 죽는다.
-      # `npx --yes npm@12.0.1 ci`만 쓰는 job도 로컬(npm 12)과 해석이 갈리지 않도록 같은 버전으로 맞춘다.
-      - name: Pin npm 12.0.1
-        run: npm install -g npm@12.0.1
+      # `npx --yes npm@12.2.3 ci`만 쓰는 job도 로컬(npm 12)과 해석이 갈리지 않도록 같은 버전으로 맞춘다.
+      - name: Pin npm 12.2.3
+        run: npm install -g npm@12.2.3
 
       - name: Install dependencies
-        run: npx --yes npm@12.0.1 ci --no-audit --no-fund --engine-strict
+        run: npx --yes npm@12.2.3 ci --no-audit --no-fund --engine-strict
 
       # 실제 mutation은 N150 격리 stack에서만 허용하지만, 두 pinned suite의 탐색 가능성은 PR CI에서 고정한다.
       - name: Verify M04/M05 live-mutating E2E catalog
@@ -327,7 +327,7 @@ jobs:
 
       - name: Upload e2e traces
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: playwright-traces-${{ matrix.suite }}
           path: apps/web/test-results

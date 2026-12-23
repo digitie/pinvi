@@ -36,14 +36,14 @@
     "@react-native/metro-config": "0.88.1",
     "@react-native/babel-preset": "0.88.1",
     "@react-native/metro-babel-transformer": "0.88.1",
-    "@types/react": "19.3.0",
+    "@types/react": "19.3.4",
     "decode-uri-component": "0.5.1",
     "postcss-selector-parser": "7.1.6",
     "@expo/cli": {
       "zod": "4.6.7"
     },
     "shell-quote": "1.12.0",
-    "postcss": "8.5.32",
+    "postcss": "8.5.35",
     "lightningcss": "$lightningcss",
     "@types/react-dom": "19.3.0",
     "vworld-map-core": "$vworld-map-core",
@@ -58,14 +58,14 @@
     "@radix-ui/react-focus-scope": "file:apps/web/vendor/radix-ui-react-focus-scope-1.3.1+kortravel.fix.2.tgz"
   },
   "devDependencies": {
-    "eslint": "10.14.0",
+    "eslint": "10.17.0",
     "lightningcss": "file:apps/web/vendor/lightningcss-1.33.0+nativecss.fix.4.tgz",
     "prettier": "3.9.10",
-    "typescript": "5.9.3"
+    "typescript": "6.0.3"
   },
   "engines": {
-    "node": "26.13.1",
-    "npm": "12.0.1"
+    "node": "26.15.1",
+    "npm": "12.2.3"
   },
-  "packageManager": "npm@12.0.1"
+  "packageManager": "npm@12.2.3"
 }

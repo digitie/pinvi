@@ -128,19 +128,19 @@ jobs:
         working-directory: apps/api
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           # 모든 PR 경로 검사는 merge ref가 아니라 동일한 PR head를 검증한다.
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: digitie/kor-travel-common
-          ref: 6604e3148d28987c6712d1e9cb601577635c1d5d
+          ref: f3b9e53da14be41145b34eaf7c8bf2f93b0ea8e1
           path: common-python-policy
           persist-credentials: false
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.12'
 
@@ -155,9 +155,9 @@ jobs:
       # (2026-10-27 pytest 9.1.1→9.2.0, #609). `--locked`는 pyproject와 lock이 어긋나면
       # 설치 전에 실패한다. uv 버전은 `pyproject.toml [tool.uv] required-version`·
       # Dockerfile의 uv 이미지 태그와 같다(`tests/unit/test_api_dependency_lock.py`가 묶는다).
-      - uses: astral-sh/setup-uv@v10.3.2
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
-          version: '0.11.21'
+          version: '0.14.0'
           enable-cache: true
           cache-dependency-glob: apps/api/uv.lock
 
@@ -280,18 +280,18 @@ jobs:
         working-directory: apps/api
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.12'
 
       # lint-typecheck-test와 같은 설치 — `uv.lock`에서만(`--locked`).
-      - uses: astral-sh/setup-uv@v10.3.2
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
-          version: '0.11.21'
+          version: '0.14.0'
           enable-cache: true
           cache-dependency-glob: apps/api/uv.lock
 
@@ -318,7 +318,7 @@ jobs:
 
       - name: Upload measured durations
         if: inputs.store_integration_durations
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: integration-durations-${{ matrix.group }}
           path: ${{ runner.temp }}/integration-durations.json
@@ -330,7 +330,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 12
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           # Docker provenance도 API unit job과 같은 exact PR head를 사용한다.
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
@@ -380,7 +380,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           # 계약 pin 검사는 merge ref가 아닌 exact PR head에 대해 실행한다.
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
@@ -462,34 +462,34 @@ jobs:
           PY
 
       - name: Checkout kor-travel-map at the user-surface pin
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: digitie/kor-travel-map
           ref: ${{ steps.pins.outputs.user_pin }}
           path: .ktm-user-pin
 
       - name: Checkout kor-travel-map at the service-surface pin
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: digitie/kor-travel-map
           ref: ${{ steps.pins.outputs.service_pin }}
           path: .ktm-service-pin
 
       - name: Checkout kor-travel-map at the cache-target source pin
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: digitie/kor-travel-map
           ref: ${{ steps.pins.outputs.source_pin }}
           path: .ktm-cache-target-source-pin
 
       - name: Checkout kor-travel-map at the feature-alias-map pin
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: digitie/kor-travel-map
           ref: ${{ steps.pins.outputs.alias_pin }}
           path: .ktm-feature-alias-pin
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.12'
 
@@ -529,17 +529,17 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: digitie/kor-travel-map
           ref: main
           path: .ktm-main
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.12'
 

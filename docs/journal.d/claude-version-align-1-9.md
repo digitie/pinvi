@@ -1,0 +1,7 @@
+## 2026-12-23 (claude) — 공용 UI 1.9.0·Python 1.11.0, Dagster 1.13.35, Node 26.15.1과 나머지 의존성 맞춤
+
+- 앱마다 버전을 한 PR로 맞추는 순서의 PinVi 몫이다. 공용 패키지, Dagster 1.13.35(dagster-postgres 0.29.35), Node 26.15.1·npm 12.2.3, uv 0.14.0, TypeScript 6.0.3, Playwright 1.66.1을 올렸다. 모바일(React Native, Expo)은 이 PR에서 올리지 않는다.
+- Dagster 1.13.35의 GraphQL은 tick을 `get_tick_summaries`로 읽는다. 조회 창 시험이 새 함수와 옛 함수를 모두 보게 했다. 기대값은 그대로다.
+- Dagster의 새 상태 `SUSPENDED`는 실행 목록의 GraphQL 조건에 넣지 않았다. host를 되돌리면 모르는 상태라며 조회 전체가 거절되기 때문이다.
+- n150의 공용 Dagster host가 1.13.35가 된 뒤에 배포한다. code-server가 host보다 새 버전이면 안 된다.
+- 다음: 웹 이미지 검사를 공용 `check-web-image.cjs`로 바꾼다(#960 병합 뒤).

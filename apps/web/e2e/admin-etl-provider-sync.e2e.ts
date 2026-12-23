@@ -198,7 +198,7 @@ test('ETL 페이지가 Pinvi 공용 카탈로그·운영 요약 패널과 upstre
                 error_code: null,
                 schedule_count: 4,
                 sensor_count: 0,
-                dagster_version: '1.13.24',
+                dagster_version: '1.13.35',
                 missing: [{ kind: 'job', name: 'pinvi_pii_retention_job' }],
                 jobs: [
                   {
@@ -345,7 +345,7 @@ test('ETL 페이지가 Pinvi 공용 카탈로그·운영 요약 패널과 upstre
   await expect(catalog).toContainText('pinvi.etl.definitions');
   await expect(catalog).toContainText('pinvi_outbox_watch_job');
   // 정적 등록부 대조(parity G9): 등록부 밖 live job 배지, 적재되지 않은 등록부 정의, Dagster 버전.
-  await expect(catalog.locator('[data-slot=dagster-catalog-version]')).toContainText('1.13.24');
+  await expect(catalog.locator('[data-slot=dagster-catalog-version]')).toContainText('1.13.35');
   await expect(catalog.locator('[data-slot=dagster-catalog-missing]')).toContainText(
     'pinvi_pii_retention_job',
   );

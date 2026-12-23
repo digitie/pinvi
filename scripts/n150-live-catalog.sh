@@ -164,7 +164,7 @@ if [[ "$use_head" == "1" ]]; then
   echo "note: PINVI_LIVE_EXPECTED_REVISION taken from HEAD (${PINVI_LIVE_EXPECTED_REVISION:0:12}) — not a release gate" >&2
 fi
 export PINVI_LIVE_EXPECTED_REVISION="${PINVI_LIVE_EXPECTED_REVISION:-}"
-export PINVI_PLAYWRIGHT_RUNNER_IMAGE="${PINVI_PLAYWRIGHT_RUNNER_IMAGE:-mcr.microsoft.com/playwright:v1.65.0-noble@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe}"
+export PINVI_PLAYWRIGHT_RUNNER_IMAGE="${PINVI_PLAYWRIGHT_RUNNER_IMAGE:-mcr.microsoft.com/playwright:v1.66.1-noble@sha256:6e51ecafc37cbc4a35e851b5610767561f89e7f0de7d2e91032b74a24f854199}"
 
 # ── playwright args ──
 pw_args=()

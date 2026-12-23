@@ -14,14 +14,14 @@ def bases(path: str) -> list[str]:
 class ContainerBaseTests(unittest.TestCase):
     def test_api_etl_same_python_and_uv(self) -> None:
         expected = [
-            "ghcr.io/astral-sh/uv:0.11.21@sha256:ff07b86af50d4d9391d9daf4ff89ce427bc544f9aae87057e69a1cc0aa369946",
+            "ghcr.io/astral-sh/uv:0.14.0@sha256:63f073253f2826c7776cfd6072c08003422c4ada0ed87c7edc734ad2358f2c7f",
             "python:3.12-slim-trixie@sha256:d348349087e79cfc52b4a3eda389c62ff9cee8f71f01cafb9e0f4e3e7eb70c14",
         ]
         for app in ("apps/api", "apps/etl"):
             self.assertEqual(bases(app), expected)
 
     def test_web_build_and_runtime_share_node(self) -> None:
-        node = "node:26.13.1-trixie-slim@sha256:abe7e5a82b61a8ef67b315b85497c9e65173387ccf2f4a029248184b8e020be5"
+        node = "node:26.15.1-trixie-slim@sha256:a74d637856659a6f5bb7e8e815a0c9c0be1901711ae0d0279c1e8a53e8d0c27e"
         self.assertEqual(bases("apps/web"), [node] * 3)
         first = (ROOT / "apps/web/Dockerfile").read_text().splitlines()[0]
         self.assertEqual(

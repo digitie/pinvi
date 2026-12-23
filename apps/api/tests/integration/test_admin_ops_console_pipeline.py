@@ -248,7 +248,7 @@ class FakeDagster:
         }
         jobs = sorted(mine | {"pinvi_outbox_watch_job"})
         return {
-            "version": "1.13.24",
+            "version": "1.13.35",
             "workspaceLocationEntryOrError": {
                 "__typename": "WorkspaceLocationEntry",
                 "name": LOCATION,
@@ -683,7 +683,7 @@ async def test_catalog_runs_detail_and_schedules(
     # 정적 등록부(`ops_registry`) 대조(parity G9): 등록부 밖 live job, 등록부에 있는데 적재되지 않은 정의.
     assert jobs["pinvi_outbox_watch_job"]["registered"] is True
     assert jobs[job]["registered"] is False
-    assert location["dagster_version"] == "1.13.24"
+    assert location["dagster_version"] == "1.13.35"
     missing = {(m["kind"], m["name"]) for m in location["missing"]}
     assert ("job", "kasi_special_days_job") in missing
     assert ("job", "pinvi_outbox_watch_job") not in missing
