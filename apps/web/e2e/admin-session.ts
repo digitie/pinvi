@@ -1,3 +1,4 @@
+import type { FullConfig } from '@playwright/test';
 import { test, type Page } from './fixtures';
 
 /** `mocked-server.mjs`가 만든 시험용 관리자. 이 서버 밖에서는 쓰이지 않는다. */
@@ -9,9 +10,14 @@ export function adminPath(url: URL): string {
   return url.pathname.startsWith(PROXY + '/') ? url.pathname.slice(PROXY.length) : '';
 }
 
-let cookie: Promise<string> | undefined;
+const COOKIE_ENV = 'PINVI_MOCKED_ADMIN_COOKIE';
 
-async function login(origin: string): Promise<string> {
+/**
+ * 시험 전체에서 한 번만 로그인하고 worker가 그 쿠키를 물려받는다(`playwright.config.ts`의 `globalSetup`).
+ * worker마다 로그인하면 로그인 횟수 제한에 걸린다.
+ */
+export default async function loginOnce({ projects }: FullConfig) {
+  const { origin } = new URL(projects[0]!.use.baseURL!);
   const response = await fetch(origin + '/api/auth/login', {
     method: 'POST',
     headers: { 'content-type': 'application/json', origin },
@@ -19,7 +25,7 @@ async function login(origin: string): Promise<string> {
   });
   const value = /^pinvi_admin_session=([^;]+)/.exec(response.headers.get('set-cookie') ?? '')?.[1];
   if (!response.ok || !value) throw new Error(`시험용 관리자 로그인 실패(HTTP ${response.status})`);
-  return value;
+  process.env[COOKIE_ENV] = value;
 }
 
 /**
@@ -31,11 +37,10 @@ export async function mockAdminSession(
   { user_id = '44444444-4444-4444-8444-444444444444', roles = ['admin'] as string[] } = {},
 ) {
   const { origin } = new URL(test.info().project.use.baseURL!);
-  cookie ??= login(origin);
   await page.context().addCookies([
     {
       name: 'pinvi_admin_session',
-      value: await cookie,
+      value: process.env[COOKIE_ENV]!,
       url: origin,
       httpOnly: true,
       sameSite: 'Lax',

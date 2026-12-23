@@ -9,6 +9,7 @@ const webHost = appURL.hostname.replace(/^\[|\]$/g, '');
 export default defineConfig({
   testDir: './e2e',
   testMatch: '**/*.e2e.ts',
+  globalSetup: './e2e/admin-session.ts',
   timeout: 30_000,
   expect: {
     timeout: 10_000,
