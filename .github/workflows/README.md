@@ -62,11 +62,12 @@ required status check는 **`gate` 하나만** 둔다. 옮기는 순서는 다음
 4. 필수 검사에서 `Aggregate CI gate`를 뺀다. 열린 PR은 새로 push해야 `gate`가 생긴다.
 5. 다음 PR에서 `aggregate-ci.yml`의 `aggregate` job을 지운다. 4보다 먼저 지우면 모든 PR이 막힌다.
 
-되돌릴 때는 이 순서로 한다.
+되돌릴 때는 이 순서로 한다. 다른 이유로 이 변경이 든 PR 전체를 되돌릴 때도 `gate`가 사라지므로 1과 2를 먼저 한다.
 
 1. 옛 job을 이미 지웠으면 `gate`를 둔 채 `aggregate` job을 되살리는 PR을 먼저 병합한다.
 2. 필수 검사를 `Aggregate CI gate`로 되돌리고 `gate`를 뺀다.
-3. 되돌리는(revert) PR에 `docs/journal.d/` 조각을 남겨 병합한다. 조각이 없으면 `doc-fragments`가 막는다.
+3. CI 파일만 이전 내용으로 되돌리는 PR을 만들어 병합한다. 여러 기능이 한 PR에 함께 들어갔으면 `git revert`가 그 기능까지
+   되돌린다. PR에는 `docs/journal.d/` 조각을 남긴다. 없으면 `doc-fragments`가 막는다.
 4. 열린 PR은 새로 push한다.
 
 `aggregate-ci.yml`이 PR의 검사를 직접 부르고
@@ -83,7 +84,6 @@ required status check는 **`gate` 하나만** 둔다. 옮기는 순서는 다음
 
   ```bash
   gh run rerun <실행 번호> --failed
-  gh run rerun --job <macOS job 번호>   # 그 job과 그것을 기다리는 job만
   ```
 - `common-frontend-policy.yml`은 gate 밖의 권고 검사다.
 
