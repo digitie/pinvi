@@ -9,13 +9,13 @@ import { NativeSelect } from '@/components/admin/ui/native-select';
 import { NativeSelectOption } from '@/components/admin/ui/native-select-option';
 import { isAdmin, useAdminIdentity } from '@/lib/admin-identity';
 import {
-  ApiClient,
   ApiError,
   adminApi,
   queryKeys,
   type AdminProviderImportJobListParams,
   type AdminProviderSyncListParams,
 } from '@pinvi/api-client';
+import { apiClient } from '@/lib/admin-api';
 import type { AdminProviderDatasetSummary, AdminProviderImportJobRecord } from '@pinvi/schemas';
 import {
   keepPreviousData,
@@ -27,10 +27,6 @@ import {
 } from '@tanstack/react-query';
 import { Ban, RefreshCw, Search, X } from 'lucide-react';
 import { useMemo, useState, type FormEvent } from 'react';
-
-const apiClient = new ApiClient({
-  baseUrl: process.env.NEXT_PUBLIC_PINVI_API_URL ?? 'http://localhost:12801',
-});
 
 const IMPORT_JOB_STATUS_OPTIONS = [
   { value: 'all', label: 'job 전체' },
@@ -182,7 +178,7 @@ function useAdminProviderSyncPageModel() {
   >({});
   const [reconciliationJobIds, setReconciliationJobIds] = useState<string[]>([]);
 
-  const { roles } = useAdminIdentity(apiClient);
+  const { roles } = useAdminIdentity();
   const canCancel = isAdmin(roles);
 
   const providerParams = useMemo<AdminProviderSyncListParams>(

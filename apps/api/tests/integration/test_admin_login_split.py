@@ -11,10 +11,11 @@ from typing import Any
 import pytest
 import pytest_asyncio
 from fastapi.dependencies.models import Dependant
-from fastapi.routing import APIRoute
+from fastapi.routing import APIRoute, RouteContext, iter_route_contexts
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy import select
 
+from app.core.config import settings
 from app.core.deps import get_current_user_id
 from app.core.ip_hash import client_ip_hash
 from app.models.admin_account import AdminAccount, AdminAuthEvent
@@ -42,6 +43,11 @@ async def raw(session_factory) -> AsyncIterator[AsyncClient]:  # type: ignore[no
 
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
         yield client
+
+
+@pytest.fixture
+def unlimited(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(settings, "pinvi_rate_limit_enabled", False)
 
 
 async def _user(session_factory: Any, *, roles: list[str]) -> uuid.UUID:
@@ -83,19 +89,25 @@ def _callables(dependant: Dependant) -> Iterator[Any]:
         yield from _callables(child)
 
 
-def _routes() -> list[APIRoute]:
+def _routes() -> list[RouteContext]:
     from app.main import app
 
-    return [route for route in app.routes if isinstance(route, APIRoute)]
+    return [
+        route
+        for route in iter_route_contexts(app.routes)
+        if isinstance(route.original_route, APIRoute)
+    ]
 
 
-def _requests(route: APIRoute) -> Iterator[tuple[str, str]]:
+def _requests(route: RouteContext) -> Iterator[tuple[str, str]]:
     path = re.sub(r"\{[^}]+\}", str(uuid.uuid4()), route.path)
     for method in route.methods - {"HEAD", "OPTIONS"}:
         yield method, path
 
 
-async def test_user_session_opens_no_admin_api(raw, session_factory, auth_cookies) -> None:
+async def test_user_session_opens_no_admin_api(
+    raw, session_factory, auth_cookies, unlimited
+) -> None:
     """옛 관리자 권한이 남은 일반 계정으로도, 비밀 없이 계정 ID만 붙여도 열리지 않는다."""
     user_id = await _user(session_factory, roles=["user", "admin", "operator", "cpo"])
     raw.cookies.update(auth_cookies(str(user_id)))
@@ -118,7 +130,7 @@ async def test_user_session_opens_no_admin_api(raw, session_factory, auth_cookie
     assert opened == []
 
 
-async def test_admin_session_opens_no_user_api(raw, session_factory) -> None:
+async def test_admin_session_opens_no_user_api(raw, session_factory, unlimited) -> None:
     admin_id = await _user(session_factory, roles=["user", "admin", "operator", "cpo"])
     routes = [route for route in _routes() if not route.path.startswith("/admin")]
     checked, opened = 0, []

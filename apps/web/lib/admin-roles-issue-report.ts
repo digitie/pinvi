@@ -1,7 +1,7 @@
 import { createAdminRolesIssueReporter } from '@kor-travel/ui/admin-roles-issue-report';
-import { API_BASE_URL } from '@/lib/api';
+import { ADMIN_API_BASE } from '@/lib/admin-api';
 
-export const ADMIN_ROLES_ISSUE_PATH = '/auth/me/roles-issues';
+export const ADMIN_ROLES_ISSUE_PATH = '/admin/roles-issues';
 export const reportAdminRolesIssue = createAdminRolesIssueReporter({
-  endpoint: API_BASE_URL.replace(/\/+$/, '') + ADMIN_ROLES_ISSUE_PATH,
+  endpoint: ADMIN_API_BASE + ADMIN_ROLES_ISSUE_PATH,
 });

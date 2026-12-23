@@ -31,7 +31,8 @@ import { NativeSelectOption } from '@/components/admin/ui/native-select-option';
 import { FormField } from '@/components/forms/FormField';
 import { FormTextArea } from '@/components/forms/FormTextArea';
 import { Button, ButtonLink } from '@/components/ui/Button';
-import { ApiClient, ApiError, adminApi, queryKeys } from '@pinvi/api-client';
+import { ApiError, adminApi, queryKeys } from '@pinvi/api-client';
+import { apiClient } from '@/lib/admin-api';
 import {
   AdminFeatureRequestApproveSchema,
   AdminFeatureRequestReconcileSchema,
@@ -78,10 +79,6 @@ import {
   type StatusTone,
 } from '@/lib/admin/status-label';
 import { isRestorableFocusTarget } from '@/lib/focusTarget';
-
-const apiClient = new ApiClient({
-  baseUrl: process.env.NEXT_PUBLIC_PINVI_API_URL ?? 'http://localhost:12801',
-});
 
 const STATUS_FILTERS = [
   { value: 'pending', label: '대기' },

@@ -1,11 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import {
-  ADMIN_ROLES_ISSUE_PATH,
-  reportAdminRolesIssue,
-} from '@/lib/admin-roles-issue-report';
-import { API_BASE_URL } from '@/lib/api';
+import { reportAdminRolesIssue } from '@/lib/admin-roles-issue-report';
 
-const ENDPOINT = API_BASE_URL.replace(/\/+$/, '') + ADMIN_ROLES_ISSUE_PATH;
+const ENDPOINT = '/api/admin-proxy/admin/roles-issues';
 
 async function blobText(blob: unknown): Promise<string> {
   return (blob as Blob).text();
@@ -37,7 +33,11 @@ describe('reportAdminRolesIssue', () => {
   });
 
   it('같은 문서에서 같은 묶음은 한 번만 보낸다(순서·중복 무관)', () => {
-    reportAdminRolesIssue({ status: 'malformed', issues: ['too-many', 'unknown-role'], dropped: 0 });
+    reportAdminRolesIssue({
+      status: 'malformed',
+      issues: ['too-many', 'unknown-role'],
+      dropped: 0,
+    });
     reportAdminRolesIssue({
       status: 'malformed',
       issues: ['unknown-role', 'too-many', 'unknown-role'],

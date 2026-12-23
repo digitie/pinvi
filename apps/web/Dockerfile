@@ -95,6 +95,8 @@ COPY --from=build /repo/apps/web/.next/static ./.next/static
 # 앱 루트·정적 파일·node_modules는 기존 root 소유/읽기 권한을 유지한다.
 RUN mkdir -p .next/cache .next/server/app .next/server/pages .next/server/route-cache \
     && chown -R node:node .next/cache .next/server/app .next/server/pages .next/server/route-cache
+# 관리자 비밀번호 저장소의 볼륨 자리. 새 볼륨은 이 폴더의 소유자와 권한을 받는다.
+RUN install -d -o node -g node -m 0700 /var/lib/kor-travel/pinvi-ui
 USER node
 
 EXPOSE 3000

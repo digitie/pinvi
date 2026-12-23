@@ -11,7 +11,7 @@ import { AdminTable, type AdminTableColumn } from '@/components/admin/AdminTable
 import { FilterActions, FilterBar, FilterField } from '@/components/admin/filter-bar';
 import { Button } from '@/components/admin/ui/button';
 import { Input } from '@/components/admin/ui/input';
-import { apiClient } from '@/lib/api';
+import { apiClient } from '@/lib/admin-api';
 
 const formatDateTime = (value: string) => new Date(value).toLocaleString('ko-KR');
 

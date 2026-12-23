@@ -1,6 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { stubAdminSession } from './fixtures/adminSession';
 import { ApiError, queryKeys } from '@pinvi/api-client';
 import AdminLayout from '@/app/(admin)/admin/layout';
 import AdminUsersPage from '@/app/(admin)/admin/users/page';
@@ -13,9 +14,11 @@ vi.mock('next/navigation', () => ({
 }));
 vi.mock('@pinvi/api-client', async (original) => ({
   ...(await original<typeof import('@pinvi/api-client')>()),
-  authApi: () => ({ adminIdentity: mocks.me, logout: mocks.logout }),
   adminApi: () => ({ listUsers: mocks.list }),
 }));
+
+beforeEach(() => stubAdminSession(mocks));
+afterEach(() => vi.unstubAllGlobals());
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
@@ -54,9 +57,9 @@ it.each([
   '세션 변경 후 $role 계정에 이전 행을 넘기지 않는다 (로그아웃 대기 $pending, 재조회 $refetch)',
   async ({ role, pending, refetch }) => {
     vi.clearAllMocks();
-    const admin = { user_id: 'a', email: 'a@example.test', roles: ['admin'] };
+    const admin = { user_id: 'a', username: 'admin-a', roles: ['admin'] };
     const id = refetch ?? (role === 'admin' ? 'a' : 'b');
-    const next = { user_id: id, email: id + '@example.test', roles: [role] };
+    const next = { user_id: id, username: 'admin-' + id, roles: [role] };
     localStorage.removeItem('pinvi.admin.logout');
     const logout = deferred<void>();
     if (pending) mocks.logout.mockReturnValueOnce(logout.promise);
@@ -117,7 +120,7 @@ it.each([
       expect(localStorage.getItem('pinvi.admin.logout')).toBeNull();
     }
     await act(async () => identity.resolve(next));
-    await waitFor(() => expect(screen.getByTestId('admin-me')).toHaveTextContent(next.email));
+    await waitFor(() => expect(screen.getByTestId('admin-me')).toHaveTextContent(next.username));
     await screen.findByText('목록 재조회');
     expect(screen.queryAllByText('previous')).toHaveLength(0);
     expect(mocks.list).toHaveBeenCalledTimes(3);
@@ -137,8 +140,8 @@ it.each([
 
 it('역할 순서와 다른 조회의 변경은 캐시를 유지하고 계정 교체는 인증 응답만 넘긴다', async () => {
   vi.clearAllMocks();
-  const first = { user_id: 'a', email: 'a@example.test', roles: ['admin', 'user'] };
-  const second = { ...first, user_id: 'b', email: 'b@example.test' };
+  const first = { user_id: 'a', username: 'admin-a', roles: ['admin', 'user'] };
+  const second = { ...first, user_id: 'b', username: 'admin-b' };
   mocks.me.mockResolvedValue(first);
   const clients = new Set<ReturnType<typeof useQueryClient>>();
   function CacheActions() {
@@ -162,12 +165,12 @@ it('역할 순서와 다른 조회의 변경은 캐시를 유지하고 계정 �
   );
   fireEvent.click(await screen.findByText('역할 순서 변경'));
   const [original] = clients;
-  await waitFor(() => expect(screen.getByTestId('admin-me')).toHaveTextContent(first.email));
+  await waitFor(() => expect(screen.getByTestId('admin-me')).toHaveTextContent(first.username));
   expect(original!.getQueryData(['admin', 'other'])).toEqual(second);
   act(() => {
     original!.setQueryData(queryKeys.admin.me(), second);
   });
-  await waitFor(() => expect(screen.getByTestId('admin-me')).toHaveTextContent(second.email));
+  await waitFor(() => expect(screen.getByTestId('admin-me')).toHaveTextContent(second.username));
   expect(original!.getQueryCache().getAll()).toHaveLength(0);
   expect(mocks.me).toHaveBeenCalledOnce();
 });

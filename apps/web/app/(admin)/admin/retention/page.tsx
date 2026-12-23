@@ -4,7 +4,7 @@ import { SettingsSection } from '@kor-travel/ui/settings';
 import { AdminSettingsPage } from '@/components/admin/AdminSettingsPage';
 import { AdminTable, type AdminTableColumn } from '@/components/admin/AdminTable';
 import { StorageRetentionPanel } from '@/components/admin/StorageRetentionPanel';
-import { apiClient } from '@/lib/api';
+import { apiClient } from '@/lib/admin-api';
 import { ApiError, adminApi, queryKeys } from '@pinvi/api-client';
 import type { AdminRetentionRun, AdminRetentionSummary } from '@pinvi/schemas';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';

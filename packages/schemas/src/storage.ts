@@ -20,6 +20,12 @@ export const UploadUrlRequestSchema = z.object({
 });
 export type UploadUrlRequest = z.infer<typeof UploadUrlRequestSchema>;
 
+/** 추천 여행 첨부. 관리 API(`/admin/storage/upload-urls`)만 받는다. */
+export const AdminUploadUrlRequestSchema = UploadUrlRequestSchema.extend({
+  purpose: z.enum(['curated_plan_attachment', 'curated_poi_attachment']),
+});
+export type AdminUploadUrlRequest = z.infer<typeof AdminUploadUrlRequestSchema>;
+
 export const AvatarUploadUrlRequestSchema = UploadUrlRequestSchema.omit({
   purpose: true,
 });
@@ -171,7 +177,6 @@ export const AttachmentLibraryPageSchema = z.object({
 });
 export type AttachmentLibraryPage = z.infer<typeof AttachmentLibraryPageSchema>;
 
-
 export const StorageRetentionStatusSchema = z.object({
   retention_days: z.number().int().positive(),
   expired_trips: z.number().int().nonnegative(),
@@ -181,7 +186,13 @@ export const StorageRetentionStatusSchema = z.object({
   expired_uploads: z.number().int().nonnegative(),
   pending_objects: z.number().int().nonnegative(),
   in_progress_objects: z.number().int().nonnegative(),
-  errors: z.array(z.object({ code: z.string(), count: z.number().int().nonnegative(), phase: z.enum(['delete','verify']).default('delete') })),
+  errors: z.array(
+    z.object({
+      code: z.string(),
+      count: z.number().int().nonnegative(),
+      phase: z.enum(['delete', 'verify']).default('delete'),
+    }),
+  ),
   can_execute: z.boolean(),
 });
 export const StorageRetentionExecuteSchema = z.object({

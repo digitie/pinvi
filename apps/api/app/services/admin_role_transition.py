@@ -9,7 +9,7 @@ from __future__ import annotations
 import uuid
 from dataclasses import dataclass
 
-from sqlalchemy import select
+from sqlalchemy import any_, literal, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.rbac import PRIVILEGED_ROLES
@@ -64,7 +64,7 @@ async def _actor(db: AsyncSession, username: str) -> AdminAccount:
 async def plan_revoke(db: AsyncSession) -> list[RoleChange]:
     users = await db.scalars(
         select(User)
-        .where(User.roles.overlap(sorted(PRIVILEGED_ROLES)))
+        .where(or_(*(literal(role) == any_(User.roles) for role in sorted(PRIVILEGED_ROLES))))
         .order_by(User.user_id)
         .with_for_update()
     )

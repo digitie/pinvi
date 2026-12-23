@@ -21,7 +21,6 @@ import {
   type ReactNode,
 } from 'react';
 import { z } from 'zod';
-import { apiClient } from '@/lib/api';
 import {
   getOpsTicket,
   opsActions,
@@ -69,7 +68,7 @@ export function PipelineAccess({
   children: ReactNode;
 }) {
   // 셸(layout)이 받아 둔 identity를 읽는다(여기서 다시 받지 않는다). 역할은 공용 해석 결과로만 판단한다(AC-17).
-  const { identity: me, roles } = useAdminIdentity(apiClient, { enabled: false });
+  const { identity: me, roles } = useAdminIdentity({ enabled: false });
   const permitted = me?.user_id && canReadOps(roles);
   const identity = JSON.stringify([me?.user_id, roles.roles]);
   // 같은 계정도 세션 재확인으로 다시 마운트되면 이전 응답·초안을 재사용하지 않는다.
@@ -100,7 +99,7 @@ export function PipelineAccess({
     async function verified<T>(send: () => Promise<T>, action?: string) {
       const signal = active.current?.signal;
       if (!signal || signal.aborted) throw new Error('세션 만료');
-      const current = await adminIdentityQuery(apiClient)
+      const current = await adminIdentityQuery()
         .queryFn()
         .catch(() => null);
       signal.throwIfAborted();

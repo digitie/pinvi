@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { stubAdminSession } from './fixtures/adminSession';
 import OverviewPage from '../app/(admin)/admin/ops/page';
 import SchedulesPage from '../app/(admin)/admin/ops/schedules/page';
 import AdminLayout from '../app/(admin)/admin/layout';
@@ -17,14 +18,10 @@ vi.mock('next/navigation', () => ({
   useRouter: () => ({ replace: vi.fn() }),
   redirect: vi.fn(),
 }));
-vi.mock('@pinvi/api-client', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@pinvi/api-client')>()),
-  authApi: () => ({ me: route.me, adminIdentity: route.me }),
-}));
 
 const signature = 'v1:abc';
 const target = { kind: 'signature', id: signature };
-const operator = { user_id: 'alice', roles: ['operator'], email: 'a@example.com' };
+const operator = { user_id: 'alice', roles: ['operator'], username: 'alice' };
 const ack = { action: 'failure.ack', tier: 0 };
 const mute = { action: 'failure.mute', tier: 2 };
 const unmute = { action: 'failure.unmute', tier: 0 };
@@ -93,12 +90,16 @@ beforeEach(() => {
   Socket.sockets = [];
   vi.stubGlobal('WebSocket', Socket);
   vi.stubGlobal('fetch', fetcher);
+  stubAdminSession(route);
   snapshots
     .mockReset()
     .mockImplementation((detail: boolean) => response(detail ? item : { items: [item] }));
   command.mockReset().mockImplementation(() => response({ result: 'accepted' }));
   fetcher.mockReset().mockImplementation(async (url, init) => {
-    const { pathname, search } = new URL(String(url));
+    const { pathname, search } = new URL(
+      String(url).replace('/api/admin-proxy', ''),
+      'http://localhost',
+    );
     switch (pathname) {
       case '/admin/ops/capabilities':
         return response(grants);
@@ -148,7 +149,10 @@ test('실패 목록은 50건씩 이동하고 취소 필터를 바꾸면 첫 쪽�
   const previous = fetcher.getMockImplementation()!;
   const searches: string[] = [];
   fetcher.mockImplementation(async (url, init) => {
-    const { pathname, search } = new URL(String(url));
+    const { pathname, search } = new URL(
+      String(url).replace('/api/admin-proxy', ''),
+      'http://localhost',
+    );
     if (pathname !== '/admin/ops/failures') return previous(url, init);
     searches.push(search);
     const body = await response({ items: [item] }).json();

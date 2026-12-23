@@ -161,6 +161,8 @@ services:
       PINVI_M05_RUNTIME_LIVE_CHECK: ${PINVI_M05_RUNTIME_LIVE_CHECK:-false}
       PINVI_JWT_SECRET_KEY: ${PINVI_JWT_SECRET_KEY:-pinvi-smoke-jwt-secret-32-bytes-minimum}
       PINVI_MCP_JWT_SECRET: ${PINVI_MCP_JWT_SECRET:-pinvi-smoke-jwt-secret-32-bytes-minimum}
+      # app-web과 나누는 내부 비밀. 비우면 관리 API만 닫힌다(docs/architecture/admin-login.md).
+      PINVI_ADMIN_PROXY_SECRET: ${PINVI_ADMIN_PROXY_SECRET:-}
       PINVI_TELEGRAM_PLANNER_KEY: ${PINVI_TELEGRAM_PLANNER_KEY:-}
       # 보존기한 파기(ADR-083). 되돌릴 수 없는 삭제라 기본 off — 운영자가 dry-run 영수증을 승인한 뒤 켠다.
       PINVI_RETENTION_EXECUTE_ENABLED: ${PINVI_RETENTION_EXECUTE_ENABLED:-false}
@@ -451,7 +453,19 @@ services:
     image: ${PINVI_WEB_IMAGE:-pinvi-web:local}
     environment:
       PINVI_ENVIRONMENT: ${PINVI_ENVIRONMENT:-smoke}
+      # 웹 서버가 부르는 API 주소. 관리 API는 이 주소로만 부른다.
+      PINVI_API_INTERNAL_URL: http://app-api:8000
       NEXT_PUBLIC_VWORLD_API_KEY: ${NEXT_PUBLIC_VWORLD_API_KEY:-}
+      # 관리자 로그인(docs/architecture/admin-login.md). 비우면 관리자 로그인만 막힌다.
+      PINVI_ADMIN_UI_USERNAME: ${PINVI_ADMIN_UI_USERNAME:-admin}
+      PINVI_ADMIN_UI_PASSWORD_HASH: ${PINVI_ADMIN_UI_PASSWORD_HASH:-}
+      PINVI_ADMIN_UI_PASSWORD_DB: ${PINVI_ADMIN_UI_PASSWORD_DB:-}
+      PINVI_ADMIN_UI_SESSION_SECRET: ${PINVI_ADMIN_UI_SESSION_SECRET:-}
+      PINVI_ADMIN_UI_PUBLIC_ORIGINS: ${PINVI_ADMIN_UI_PUBLIC_ORIGINS:-}
+      PINVI_ADMIN_UI_TRUSTED_PROXY_HOPS: ${PINVI_ADMIN_UI_TRUSTED_PROXY_HOPS:-}
+      PINVI_ADMIN_PROXY_SECRET: ${PINVI_ADMIN_PROXY_SECRET:-}
+    volumes:
+      - app-web-admin:/var/lib/kor-travel/pinvi-ui
     depends_on:
       - app-api
     ports:
@@ -632,6 +646,7 @@ services:
         condition: service_started
 
 volumes:
+  app-web-admin:
   app-postgres:
   app-rustfs:
   app-prometheus:

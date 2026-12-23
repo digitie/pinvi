@@ -35,8 +35,18 @@ export type AdminUserSummary = z.infer<typeof AdminUserSummarySchema>;
 export const AdminRoleSchema = z.enum(['user', 'admin', 'operator', 'cpo']);
 export type AdminRole = z.infer<typeof AdminRoleSchema>;
 
-export const MutableAdminRoleSchema = z.enum(['admin', 'operator', 'cpo']);
-export type MutableAdminRole = z.infer<typeof MutableAdminRoleSchema>;
+/** 관리자 로그인·로그아웃 기록. 접속 주소는 싣지 않는다. */
+export const AdminAuthEventSchema = z.object({
+  event_id: z.number().int(),
+  occurred_at: Iso8601Schema,
+  event_type: z.enum(['login', 'logout']),
+  outcome: z.enum(['succeeded', 'failed', 'denied']),
+  reason: z.string().nullable(),
+  username: z.string().nullable(),
+  admin_id: z.string().uuid().nullable(),
+  user_agent: z.string().nullable(),
+});
+export type AdminAuthEvent = z.infer<typeof AdminAuthEventSchema>;
 
 /** admin_audit_log 항목 — chain hash + occurred_at. */
 export const AdminAuditEntrySchema = z.object({
@@ -1557,12 +1567,6 @@ export const AdminUserDetailSchema = AdminUserSummarySchema.extend({
   recent_audit: z.array(AdminAuditEntrySchema).default([]),
 });
 export type AdminUserDetail = z.infer<typeof AdminUserDetailSchema>;
-
-export const AdminUserRoleMutationRequestSchema = z.object({
-  role: MutableAdminRoleSchema,
-  access_reason: z.string().min(1).max(500),
-});
-export type AdminUserRoleMutationRequest = z.infer<typeof AdminUserRoleMutationRequestSchema>;
 
 export const AdminUserLifecycleRequestSchema = z.object({
   access_reason: z.string().min(1).max(500),
