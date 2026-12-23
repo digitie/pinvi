@@ -515,6 +515,7 @@ test.describe('컴팩트 팝업·날씨 — 일정', () => {
         ...detailCard(featureIdOf(url)),
         name,
         category_label: '지하철역',
+        station_timetable_available: true,
         transport_ref: {
           kind: 'rail_station',
           anchor_identity_key: key,
@@ -524,11 +525,18 @@ test.describe('컴팩트 팝업·날씨 — 일정', () => {
               source: 'kric_public_file',
               operator_name: '서울교통공사',
               line_name: '2호선',
-              timetable_supported: false,
+              timetable_supported: true,
             },
           ],
         },
       }));
+      await page.route(/.*\/transport\/rail-stations\/.*/, (route) =>
+        route.fulfill({
+          status: 404,
+          contentType: 'application/json',
+          body: JSON.stringify({ error: { code: 'x', message: 'x', details: {} } }),
+        }),
+      );
       await page.goto(`/trips/${tripId}`);
       await page
         .getByRole('button', { name: /벨라스테이춘천/ })
