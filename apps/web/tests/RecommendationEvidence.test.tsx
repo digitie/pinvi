@@ -38,6 +38,22 @@ describe('RecommendationEvidence', () => {
     expect(screen.getByText('왕가의 길')).toBeVisible();
   });
 
+  it('명단의 출처를 적고 주소가 있으면 연다', () => {
+    show({
+      official_collections: ['2025~2026 한국관광 100선', '왕가의 길'],
+      collection_sources: [
+        { name: '한국관광공사', url: 'https://example.test/100' },
+        { name: '국가유산진흥원', url: null },
+      ],
+    });
+    const list = within(screen.getByRole('list', { name: '추천 명단의 출처' }));
+    expect(list.getByRole('link', { name: /출처: 한국관광공사/ })).toHaveAttribute(
+      'href',
+      'https://example.test/100',
+    );
+    expect(list.getByText('출처: 국가유산진흥원')).toBeVisible();
+  });
+
   it('한 번만 뽑힌 추천은 원래 제목 그대로 보인다', () => {
     show({ official_collections: ['2025~2026 한국관광 100선'] });
     expect(screen.getByText('2025~2026 한국관광 100선')).toBeVisible();

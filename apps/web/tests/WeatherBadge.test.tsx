@@ -3,7 +3,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { FeatureWeatherCard, TripViewPoi } from '@pinvi/schemas';
 import { PoiWeatherBadge, WeatherBadge } from '@/components/weather/WeatherBadge';
-import { WeatherForecastPopup } from '@/components/weather/WeatherForecastPopup';
+import {
+  WeatherForecastBody,
+  WeatherForecastPopup,
+} from '@/components/weather/WeatherForecastPopup';
 import { TripPoiList } from '@/components/trips/TripPoiList';
 import { __resetPoiWeatherForTest, refreshPoiWeather } from '@/lib/usePoiWeather';
 import { __resetPoiWeatherDetailForTest } from '@/lib/usePoiWeatherDetail';
@@ -152,6 +155,19 @@ describe('WeatherForecastPopup', () => {
       <WeatherForecastPopup open onClose={() => {}} placeName="x" card={null} failed now={NOW} />,
     );
     expect(screen.getByTestId('weather-empty')).toHaveTextContent('날씨를 불러오지 못했습니다.');
+  });
+});
+
+describe('WeatherForecastBody in a place detail', () => {
+  it('shows one line without a close button when the place has no weather', () => {
+    const empty = { ...CARD, metrics: [], latest_at: null };
+    const { rerender } = render(<WeatherForecastBody card={empty} onClose={() => {}} now={NOW} />);
+    expect(screen.getByTestId('weather-empty')).toHaveTextContent(
+      '이 장소의 날씨 정보가 없습니다.',
+    );
+    expect(screen.queryByTestId('weather-close')).toBeNull();
+    rerender(<WeatherForecastBody card={CARD} onClose={() => {}} now={NOW} />);
+    expect(screen.getByTestId('weather-close')).toBeInTheDocument();
   });
 });
 

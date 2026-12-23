@@ -61,6 +61,8 @@ class ForestList(BaseModel):
     key: str
     title: str
     provider: str
+    source_name: str
+    source_url: str
 
 
 class ForestPhoto(BaseModel):

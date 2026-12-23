@@ -169,6 +169,11 @@ _KOGL_BY_VALUE: Final[dict[str, KoglType]] = {
     "공공누리 제3유형(출처표시·변경금지)": 3,
 }
 _BR_RE: Final = re.compile(r"<br\s*/?>", re.IGNORECASE)
+_GLUED_LIST_RE: Final = re.compile(r"^- |\]- ")
+#: 앞 글자에 붙은 `[`와 `- ` 앞. `09:00- 18:00`과 `월- 금`은 범위라서 나누지 않는다.
+_GLUED_ITEM_RE: Final = re.compile(
+    r"(?<=\S)(?=\[)|(?<=\S)(?!(?<=\d:\d\d)- \d{1,2}:\d\d)(?!(?<=[월화수목금토일])- [월화수목금토일])(?=- )"
+)
 _BLOCK_RE: Final = re.compile(
     r"<(script|style)\b[^>]*>.*?</\1\s*>", re.IGNORECASE | re.DOTALL | re.ASCII
 )
@@ -259,7 +264,15 @@ def plain_overview(value: Any) -> str | None:
 
 def guide_text(value: Any) -> str | None:
     """이용 안내 문장 1개 → 화면용 평문(2,000자 넘으면 None). 원천 문장 그대로(줄바꿈 보존)."""
-    return _plain(value, _GUIDE_TEXT_MAX)
+    text = _plain(value, _GUIDE_TEXT_MAX)
+    return _split_glued_list(text) if text else None
+
+
+def _split_glued_list(text: str) -> str:
+    """`[하절기]- 09:00~18:00[동절기]- …`처럼 원천이 줄바꿈 없이 붙여 보낸 목록을 줄로 나눈다. 글자는 바꾸지 않는다."""
+    if "\n" in text or not _GLUED_LIST_RE.search(text):
+        return text
+    return _GLUED_ITEM_RE.sub("\n", text)
 
 
 def source_image_url(value: Any) -> str | None:

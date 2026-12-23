@@ -294,14 +294,16 @@ export function WeatherForecastBody({
   );
   const { current, range, hours, days, alerts } = view;
   const empty = !current && hours.length === 0 && days.length === 0 && alerts.length === 0;
+  // 보여 줄 날씨가 없으면 접을 것도 없다.
+  const closable = onClose && !empty;
   return (
     <div className="space-y-4">
-      {(current || onClose) && (
+      {(current || closable) && (
         <div className="flex items-start gap-1">
           <div className="min-w-0 flex-1">
             {current && <CurrentSection current={current} range={range} />}
           </div>
-          {onClose && (
+          {closable && (
             <button
               type="button"
               onClick={onClose}

@@ -195,6 +195,12 @@ def _number(feature_id: str) -> UUID | None:
 # ── Map 모양으로 바꾸기 ───────────────────────────────────────────────────────
 
 
+def _people(value: object) -> str | None:
+    """원천은 수만 준다."""
+    text = _text(value)
+    return f"{int(text):,}명" if text and text.isdecimal() else text
+
+
 def _text(value: object) -> str | None:
     text = value.strip() if isinstance(value, str) else ""
     return text or None
@@ -208,6 +214,8 @@ def _curations(place: ForestPlace) -> list[dict[str, Any]]:
             "collection_key": item.key,
             "title": item.title,
             "provider": item.provider,
+            "source_name": item.source_name,
+            "source_url": item.source_url,
             "theme_name": item.title,
             "edition_key": "",  # 연도가 제목에 있다. 화면은 둘을 이어 보인다.
         }
@@ -246,7 +254,7 @@ def _visitor_info(place: ForestPlace) -> dict[str, Any] | None:
         "reference_date": values.get("reference_date"),
         "fee_text": "무료" if fee is not None and fee.replace(" ", "") in _FREE_FEES else fee,
         "facilities": _text(values.get("main_facilities")),
-        "capacity": _text(values.get("capacity")),
+        "capacity": _people(values.get("capacity")),
         "accommodation_available": _STAYS.get(
             (_text(values.get("accommodation_available")) or "").upper()
         ),
@@ -345,6 +353,13 @@ def overlay(map_feature: Mapping[str, Any], place: ForestPlace, feature_id: str)
     if mine is not None and isinstance(theirs, Mapping) and theirs.get("source") == mine["source"]:
         # 숙박 "불가"와 빈 값도 원천이 말한 값이다.
         merged["visitor_info"] = {**theirs, **mine}
+    elif (
+        mine is not None
+        and isinstance(theirs, Mapping)
+        and theirs.get("source") == "tourapi_photo_gallery"
+    ):
+        # Map이 사진만 갖고 있으면 forest의 이용 안내에 그 사진을 붙인다.
+        merged["visitor_info"] = {"images": theirs.get("images"), **mine}
     elif isinstance(theirs, Mapping):
         merged["visitor_info"] = dict(theirs)
     return merged

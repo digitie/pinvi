@@ -176,6 +176,10 @@ export type ContainingArea = z.infer<typeof ContainingAreaSchema>;
 // kind별 detail-card 공통 필드(일반 사용자 노출용). 원본 detail/urls dict는 노출하지 않는다.
 const detailCardBase = {
   official_collections: z.array(z.string()).optional(),
+  /** 추천 명단을 만든 곳. 상세의 "추천 출처"에 적는다. */
+  collection_sources: z
+    .array(z.object({ name: z.string(), url: z.string().nullable().default(null) }))
+    .optional(),
   feature_id: z.string().min(1).max(200),
   name: z.string(),
   coord: CoordSchema.nullable().default(null),
