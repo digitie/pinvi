@@ -52,7 +52,7 @@
   border: 2px solid var(--color-canvas);
   border-radius: 9999px;
   background: var(--color-marker-p-11);
-  box-shadow: 0 1px 3px rgb(0 0 0 / 0.35);
+  box-shadow: 0 1px 3px color-mix(in srgb, var(--color-ink) 35%, transparent);
   content: '';
 }
 .dot svg {
@@ -91,7 +91,7 @@
   height: 36px;
   box-shadow:
     0 0 0 2px var(--color-ink),
-    0 1px 3px rgb(0 0 0 / 0.35);
+    0 1px 3px color-mix(in srgb, var(--color-ink) 35%, transparent);
 }
 .spot[aria-pressed='true'] .dot svg {
   width: 18px;
