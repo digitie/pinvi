@@ -7,7 +7,12 @@ from datetime import UTC, date, datetime
 
 import pytest
 
-from app.services.korea_regions import sido_from_code, sido_from_snapshot, sido_from_text
+from app.services.korea_regions import (
+    SIDO_NAMES,
+    sido_from_code,
+    sido_from_snapshot,
+    sido_from_text,
+)
 from app.services.user_home import HomePoiRow, HomeTripRow, summarize_home, trip_phase
 
 TODAY = date(2026, 11, 16)
@@ -47,6 +52,11 @@ def _poi(trip: HomeTripRow, on: date, name: str, **kw: object) -> HomePoiRow:
         ("1100000000", "11"),
         ("4215010100", "51"),  # 옛 강원 코드 → 강원특별자치도
         ("45", "52"),  # 옛 전북 코드 → 전북특별자치도
+        ("1277010100", "12"),  # 전남광주통합특별시
+        ("46130", "12"),  # 옛 전남
+        ("29", "12"),  # 옛 광주
+        ("47720", "27"),  # 대구로 옮기기 전의 군위군
+        ("47", "47"),
         ("99", None),
         ("abc", None),
         (None, None),
@@ -64,6 +74,12 @@ def test_sido_from_code(value: object, expected: str | None) -> None:
         ("경주시 불국로", "47"),
         ("경기 광주시", "41"),
         ("광주시", None),  # 경기 광주시 — 광주광역시로 오판하지 않는다
+        ("전남광주통합특별시 여수시 돌산읍", "12"),
+        ("전라남도 여수시 돌산읍", "12"),
+        ("광주광역시 동구", "12"),
+        ("여수", "12"),
+        ("경상북도 군위군 부계면", "27"),
+        ("대구광역시 군위군 부계면", "27"),
         ("고성", None),  # 강원·경남 모두에 있다
         ("제주시 애월읍", "50"),
         ("부산광역시 해운대구", "26"),
@@ -77,10 +93,43 @@ def test_sido_from_text(value: str, expected: str | None) -> None:
 
 def test_sido_from_snapshot_prefers_codes_then_address_and_ignores_name() -> None:
     assert sido_from_snapshot({"region": {"sido_code": "26"}, "address": "서울 중구"}) == "26"
-    assert sido_from_snapshot({"address": {"label": "전라남도 여수시"}}) == "46"
+    assert sido_from_snapshot({"address": {"label": "전라남도 여수시"}}) == "12"
+    gunwi = {"sido_code": "47", "sigungu_code": "47720"}
+    assert sido_from_snapshot({"address": gunwi}) == "27"
+    assert sido_from_snapshot({"geo_region": {"sido_code": "47", "sig_cd": "47720"}}) == "27"
     assert sido_from_snapshot({"address_label": "충북 단양군 단양읍"}) == "43"
     # 이름 속 지명('서울숲')은 지역 근거가 아니다.
     assert sido_from_snapshot({"name": "서울숲 카페"}) is None
+
+
+def test_visits_before_and_after_a_merger_are_one_region() -> None:
+    """옛 코드·이름으로 저장된 방문과 새 것은 한 지역이다."""
+    codes = ("46130", "29110", "12770", "42150", "51150", "45110", "52110", "47720", "27720")
+    trip = _trip("여러 해", date(2026, 10, 1), date(2026, 10, 2), region_hint="전남")
+    old = _trip("장소 없는 광주", date(2026, 9, 1), date(2026, 9, 1), code="29")
+    home = summarize_home(
+        today=TODAY,
+        trips=[trip, old],
+        place_counts={},
+        visited=[
+            _poi(
+                trip,
+                date(2026, 10, 1),
+                code,
+                feature_id=code,
+                snapshot={"address": {"sido_code": code[:2], "sigungu_code": code}},
+            )
+            for code in codes
+        ],
+    )
+    assert sorted((r.code, r.name, r.place_count, r.trip_count) for r in home.regions) == [
+        ("12", "전남광주", 3, 2),
+        ("27", "대구", 2, 1),
+        ("51", "강원", 2, 1),
+        ("52", "전북", 2, 1),
+    ]
+    assert home.stats.region_count == 4
+    assert len(SIDO_NAMES) == 16  # 웹 `SIDO_TOTAL`과 같다
 
 
 def test_trip_phase_is_date_driven() -> None:
