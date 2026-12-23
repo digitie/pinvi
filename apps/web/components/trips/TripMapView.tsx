@@ -43,6 +43,8 @@ import { usePopupClearOfOverlays } from '@/lib/popupClearance';
 import { MakiIcon } from '@/components/map/MakiIcon';
 import { MyLocationControl, useMyLocationControl } from '@/components/map/MyLocationControl';
 import { TransportDetailDialog } from '@/components/map/TransportDetailDialog';
+import { MapFeaturesError } from '@/components/map/MapFeaturesError';
+import { partialFeaturesMessage } from '@/lib/partialFeatures';
 import { MapLimitNotice, MapChipStatusLine, MapFilterChips } from '@/components/map/MapFilterChips';
 import { MapLayerStatusCard } from '@/components/map/MapLayerStatusCard';
 import { TransportMarkerLegend, TransportMarkers } from '@/components/map/TransportMarkers';
@@ -491,7 +493,7 @@ function useTripMapViewModel({
         setRestAreaClusters(onlyRestAreas);
         if (zoomToken) settleClusterZoom(zoomToken);
         setFeaturesSettled(true);
-        setFeaturesError(null);
+        setFeaturesError(partialFeaturesMessage(data));
       } catch (err) {
         if (isAbortError(err) || requestId !== latestFeatureRequestRef.current) return;
         // 실패 — 기다리던 확대 알림을 지워 나중의 보통 이동이 "확대됨"을 알리지 않게 한다.
@@ -1523,21 +1525,12 @@ function TripMapViewView0Part0({ viewModel }: { viewModel: TripMapViewView0Model
       <TripRecommendationCount viewModel={viewModel} />
       <MapChipStatusLine status={chipStatus} />
       {filtered && featuresError ? (
-        <p
-          role="alert"
-          className={`${lineClass} flex flex-wrap items-center gap-2 bg-error-bg text-error-text`}
-          data-map-overlay=""
-          data-testid="trip-map-features-error"
-        >
-          <span className="min-w-0">{featuresError}</span>
-          <button
-            type="button"
-            onClick={retryFeatures}
-            className="focus-ring shrink-0 rounded-sm border border-error-text px-2 py-0.5 font-semibold"
-          >
-            다시 불러오기
-          </button>
-        </p>
+        <MapFeaturesError
+          message={featuresError}
+          onRetry={retryFeatures}
+          className={lineClass}
+          testId="trip-map-features-error"
+        />
       ) : filtered && featuresLoading ? (
         <p
           className={`${lineClass} bg-surface-soft text-body`}
