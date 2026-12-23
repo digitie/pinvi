@@ -787,6 +787,21 @@ async function enterTrip(page: Page) {
   await expect(page.getByRole('button', { name: /벨라스테이춘천/ }).first()).toBeVisible();
 }
 
+/**
+ * 창을 닫은 뒤의 뒤로 가기. 공용 back-dismiss는 닫힌 창의 방문 기록을 조금 뒤에 지운다. `goBack()`은 지금 자리를 읽고
+ * 옮기는 일을 나눠 하므로, 그 사이에 기록이 지워지면 제자리에 남거나 더 뒤로 간다. 열린 창 수만큼만 남은 뒤에 부른다.
+ */
+async function backAfterClose(page: Page, open: number) {
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () => (history.state as { ktBack?: { above: number } } | null)?.ktBack?.above ?? 0,
+      ),
+    )
+    .toBe(open);
+  await page.goBack();
+}
+
 test.describe('컴팩트 팝업·날씨 — 뒤로 가기', () => {
   const detailCardWithPhone = { ...detailCard('feat-bella'), name: '벨라스테이춘천' };
   test.beforeEach(async ({ page }) => {
@@ -878,7 +893,7 @@ test.describe('컴팩트 팝업·날씨 — 뒤로 가기', () => {
     // 전체 높이의 닫기 단추는 상세를 바로 닫고 방문 기록을 남기지 않는다.
     await panel.getByTestId('place-info-close').click();
     await expect(panel).toHaveCount(0);
-    await page.goBack();
+    await backAfterClose(page, 0);
     await expect(page).toHaveURL(/\/trips$/);
   });
 
@@ -903,7 +918,7 @@ test.describe('컴팩트 팝업·날씨 — 뒤로 가기', () => {
       await expect(panel.getByTestId('place-info-title')).toBeInViewport({ ratio: 1 });
       await leave(page);
       await expect(panel).toHaveCount(0);
-      await page.goBack();
+      await backAfterClose(page, 0);
       await expect(page).toHaveURL(/\/trips$/);
     });
   }
@@ -947,13 +962,13 @@ test.describe('컴팩트 팝업·날씨 — 뒤로 가기', () => {
     const title = form.getByLabel('제목');
 
     // 바꾼 것이 없으면 묻지 않는다.
-    await page.goBack();
+    await backAfterClose(page, 1);
     await expect(form).toHaveCount(0);
 
     await open();
     await title.fill('바꾼 제목');
     for (const leave of [
-      () => page.goBack(),
+      () => backAfterClose(page, 1),
       () => page.keyboard.press('Escape'),
       () => form.getByRole('button', { name: '닫기' }).click(),
     ]) {
@@ -963,17 +978,17 @@ test.describe('컴팩트 팝업·날씨 — 뒤로 가기', () => {
       await expect(ask).toHaveCount(0);
       await expect(title).toHaveValue('바꾼 제목');
     }
-    await page.goBack();
+    await backAfterClose(page, 1);
     await expect(ask).toBeVisible();
     // 확인 창에서 뒤로 가면 계속 쓴다.
-    await page.goBack();
+    await backAfterClose(page, 1);
     await expect(ask).toHaveCount(0);
     await expect(title).toHaveValue('바꾼 제목');
-    await page.goBack();
+    await backAfterClose(page, 1);
     await ask.getByRole('button', { name: '버리기' }).click();
     await expect(form).toHaveCount(0);
     await expect(page).toHaveURL(new RegExp(`/trips/${tripId}$`));
-    await page.goBack();
+    await backAfterClose(page, 0);
     await expect(page).toHaveURL(/\/trips$/);
   });
 
@@ -989,7 +1004,7 @@ test.describe('컴팩트 팝업·날씨 — 뒤로 가기', () => {
     await openMobileTripPanel(page);
     await expect(detail).toHaveCount(0);
     await expect(page.getByTestId('trip-panel-sheet-header')).toBeInViewport({ ratio: 1 });
-    await page.goBack();
+    await backAfterClose(page, 1);
     await expect(page.getByTestId('trip-detail-panel')).toBeHidden();
     await expect(page).toHaveURL(new RegExp(`/trips/${tripId}$`));
     await page.goBack();
@@ -1068,7 +1083,8 @@ test.describe('컴팩트 팝업·날씨 — 뒤로 가기', () => {
         () => page.getByRole('link', { name: '여행 목록' }).first().click(),
         () => page.getByRole('tab', { name: /댓글/ }).click(),
         () => editor.getByRole('button', { name: '취소' }).click(),
-        () => page.goBack(),
+        // 휴대전화에서는 다시 연 일정 패널도 뒤로 가기로 닫히는 창이다.
+        () => backAfterClose(page, name === '휴대전화' ? 2 : 1),
       ]) {
         await leave();
         await expect(ask).toBeVisible();
@@ -1081,7 +1097,7 @@ test.describe('컴팩트 팝업·날씨 — 뒤로 가기', () => {
       await expect(button(show)).toBeVisible();
       await expect(editor).toHaveCount(0);
       // 숨은 편집기가 뒤로 가기를 한 번 가져가지 않는다.
-      await page.goBack();
+      await backAfterClose(page, 0);
       await expect(page).toHaveURL(/\/trips$/);
     });
   }
@@ -1155,10 +1171,10 @@ test.describe('컴팩트 팝업·날씨 — 뒤로 가기', () => {
     await expect(menu).toHaveCount(0);
     await closeMobileTripPanel(page);
     await openMobileTripPanel(page);
-    await page.goBack();
+    await backAfterClose(page, 1);
     await expect(page.getByTestId('trip-detail-panel')).toBeHidden();
     await expect(page).toHaveURL(new RegExp(`/trips/${tripId}$`));
-    await page.goBack();
+    await backAfterClose(page, 0);
     await expect(page).toHaveURL(/\/trips$/);
   });
 
@@ -1206,7 +1222,7 @@ test.describe('컴팩트 팝업·날씨 — 뒤로 가기', () => {
     await marker.click();
     await expect(sheet).toHaveCount(0);
     await expect(page.getByTestId('feature-map-popup')).toBeVisible();
-    await page.goBack();
+    await backAfterClose(page, 1);
     await expect(page.getByTestId('feature-map-popup')).toHaveCount(0);
     await expect(page).toHaveURL(/\/map$/);
   });

@@ -425,7 +425,7 @@ services:
 
   app-web:
     logging: *default-logging
-    # PID 1을 docker-init(tini)로 둔다(H1). `npx next start`가 띄운 자식들을 npx가 거두지 않아
+    # PID 1을 docker-init(tini)로 둔다(H1). 예전 `npx next start`가 띄운 자식들을 npx가 거두지 않아
     # 운영에서 좀비가 쌓였다(n150 pinvi-web 4개 실측).
     init: true
     build:

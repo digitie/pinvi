@@ -213,10 +213,14 @@ jobs:
         env:
           PINVI_CI_SOURCE_REVISION: ${{ steps.source.outputs.revision }}
         run: |
-          # 이미지에 설치된 패키지를 checkout의 web 아티팩트 핀과 비교한다.
-          docker run --rm --entrypoint node \
+          # 빌드에 쓴 패키지를 checkout의 web 아티팩트 핀과 비교한다. 최종 이미지에는 실행 파일만 있어 build 단계에서 본다.
+          docker build --file apps/web/Dockerfile --target build \
+            --build-arg PINVI_BUILD_ENVIRONMENT=production \
+            --build-arg PINVI_SOURCE_REVISION="${PINVI_CI_SOURCE_REVISION}" \
+            --tag pinvi-web-ci:build .
+          docker run --rm --entrypoint node --workdir /repo/apps/web \
             --env "PINVI_COMMON_ARTIFACTS=$(cat apps/web/common-artifacts.json)" \
-            "pinvi-web-ci:${PINVI_CI_SOURCE_REVISION}" --input-type=module -e '
+            pinvi-web-ci:build --input-type=module -e '
             import assert from "node:assert/strict";
             import { createRequire } from "node:module";
             const require = createRequire(process.cwd() + "/package.json");
@@ -228,21 +232,39 @@ jobs:
             assert.equal(typeof (await import("@kor-travel/ui/admin-shell")).AdminShell, "function");
             console.log("shipped Common UI/tokens resolve from the web workspace");
           '
+          # 최종 이미지에는 개발 도구가 없어야 한다. 공용 검사기(@kor-travel/ui 1.9.0)를 채택하면 그것으로 바꾼다.
+          docker run --rm --network none --entrypoint sh "pinvi-web-ci:${PINVI_CI_SOURCE_REVISION}" -ec '
+            test "$(id -u)" != 0
+            test -f server.js
+            found="$(find /app -type d \( -path "*/node_modules/typescript" -o -path "*/node_modules/eslint" \
+              -o -path "*/node_modules/vite" -o -path "*/node_modules/vitest" -o -path "*/node_modules/@playwright" \
+              -o -path "*/node_modules/playwright-core" -o -path "*/node_modules/react-doctor" -o -path "*/node_modules/sharp" -o -path "*/node_modules/@img" \))"
+            if [ -n "$found" ]; then echo "$found"; exit 1; fi
+          '
+          # 첫 화면은 API 없이도 뜬다. 이미지 HEALTHCHECK와 같이 2xx를 요구한다.
+          answers() {
+            for _ in $(seq 1 60); do
+              curl -sS --fail -o /dev/null "http://127.0.0.1:$1/" && break
+              sleep 2
+            done
+            for path in / /maplibre/maplibre-gl-worker.mjs /favicon.ico /site.webmanifest; do
+              curl -sS --fail -o /dev/null "http://127.0.0.1:$1${path}" || { docker logs web-ci; return 1; }
+            done
+          }
           docker run -d --name web-ci -p 3000:3000 "pinvi-web-ci:${PINVI_CI_SOURCE_REVISION}"
-          for _ in $(seq 1 60); do
-            code="$(curl -sS -o /dev/null -w '%{http_code}' http://127.0.0.1:3000/ || true)"
-            # 백엔드 없이 도는 확인이라 2xx를 요구하지 않는다. HTTP 응답이 왔다는
-            # 것만으로 `next start`가 살아 있음이 증명된다.
-            if [ -n "${code}" ] && [ "${code}" != "000" ]; then
-              echo "web responded with HTTP ${code}"
-              docker rm -f web-ci >/dev/null
-              exit 0
-            fi
+          answers 3000
+          for _ in $(seq 1 45); do
+            health="$(docker inspect --format '{{.State.Health.Status}}' web-ci)"
+            if [ "$health" != starting ]; then break; fi
             sleep 2
           done
-          docker logs web-ci
+          if [ "$health" != healthy ]; then docker inspect --format '{{json .State.Health}}' web-ci; exit 1; fi
           docker rm -f web-ci >/dev/null
-          exit 1
+          # 운영 Manager compose의 pinvi-web과 같은 시작 명령과 포트다.
+          docker run -d --init --name web-ci -p 12805:12805 "pinvi-web-ci:${PINVI_CI_SOURCE_REVISION}" sh -ec \
+            'if [ -f server.js ]; then export HOSTNAME=0.0.0.0 PORT=12805; exec node server.js; fi; exec npx next start -p 12805 -H 0.0.0.0'
+          answers 12805
+          docker rm -f web-ci >/dev/null
 
   # T-323: aggregate-ci.yml이 Web 변경에서 아래 두 shard check(`e2e (mocked)`·`e2e (canvas)`)를 정확히
   # 그 이름으로 기다린다. shard 이름을 바꾸면 aggregate-ci.yml과
@@ -302,7 +324,7 @@ jobs:
         run: npx playwright install --with-deps chromium
 
       # 모든 e2e 는 page.route 로 API 를 mock — 백엔드 불필요.
-      # playwright webServer 가 `npm run build && npm run start`(:13805)로 앱을 띄운다.
+      # playwright webServer 가 build 뒤 배포 이미지와 같은 파일(standalone, :13805)로 앱을 띄운다.
       # mocked config가 API/Grafana를 reserved .invalid origin으로 고정한다. live env는 상속하지 않는다.
       - name: Run Playwright e2e
         if: matrix.suite == 'mocked'
