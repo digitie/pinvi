@@ -194,6 +194,8 @@ export function LandingPlan() {
   );
 }
 
+/** 기차역은 지도와 검색에 위치만 있다. 열차 시간표는 없다(역 하나의 일반철도·KTX 시간표를 주는 원천이 없다). */
+const TRAIN_DETAIL = 'KTX와 일반열차가 서는 기차역 위치';
 /** 배 시간표 화면이 아직 없어 터미널 위치만 적는다. 시간표가 같은 배포에 들어올 때 이 문구만 바꾼다. */
 const FERRY_DETAIL = '섬으로 떠나는 여객선터미널 위치';
 
@@ -211,7 +213,7 @@ const WAYS: { name: string; detail: string; line: ReactNode }[] = [
   },
   {
     name: '철도',
-    detail: '지하철역 첫차와 막차, 행선지별 시간표, 엘리베이터 같은 편의시설',
+    detail: TRAIN_DETAIL,
     line: (
       <>
         <path d="M0 20H160" strokeWidth={3} />
