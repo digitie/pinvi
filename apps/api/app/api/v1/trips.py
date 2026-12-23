@@ -50,7 +50,7 @@ from app.schemas.trip import (
     TripUpdate,
     TripView,
 )
-from app.services.forest_places import OptionalForestPlacesDep
+from app.services.direct_places import OptionalDirectPlacesDep
 from app.services.fuel_unobserved import UnobservedFuelStationsDep
 from app.services.poi import PoiNotFoundError, get_poi
 from app.services.realtime_broker import realtime_broker
@@ -436,7 +436,7 @@ async def get_trip_endpoint(
     current_user_id: CurrentUserId,
     db: DbSession,
     kor_travel_map_client: OptionalKorTravelMapHttpClientDep,
-    forest: OptionalForestPlacesDep,
+    forest: OptionalDirectPlacesDep,
     weather_detail_client: OptionalKorTravelWeatherDetailClientDep,
     unobserved_fuel: UnobservedFuelStationsDep,
 ) -> Envelope[TripView]:
@@ -814,7 +814,7 @@ async def get_shared_trip_endpoint(
     token: str,
     db: DbSession,
     kor_travel_map_client: OptionalKorTravelMapHttpClientDep,
-    forest: OptionalForestPlacesDep,
+    forest: OptionalDirectPlacesDep,
     weather_detail_client: OptionalKorTravelWeatherDetailClientDep,
     unobserved_fuel: UnobservedFuelStationsDep,
 ) -> Envelope[TripSharedView]:

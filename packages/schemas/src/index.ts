@@ -845,6 +845,7 @@ export {
   RailStationDetailResponseSchema,
   RailStationNeighborSchema,
   RailStationRouteSchema,
+  FerryTimetableResponseSchema,
   RailStationTimetableResponseSchema,
   FuelPriceComparisonSchema,
   FuelPriceDistributionSchema,
@@ -893,6 +894,8 @@ export type {
   RailStationNeighbor,
   RailStationRoute,
   RailStationStop,
+  FerryDeparture,
+  FerryTimetableResponse,
   RailStationTimetableResponse,
   FuelPrice,
   FuelPriceComparison,
@@ -951,3 +954,6 @@ export type {
   UserHome,
 } from './home';
 export * from './mobility';
+
+export { LandslideNoticeSchema, LandslideNoticeResponseSchema } from './landslide';
+export type { LandslideNotice, LandslideNoticeResponse } from './landslide';

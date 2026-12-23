@@ -120,6 +120,7 @@
     "transport_ref": null,
     "airport_insights_available": false,
     "station_timetable_available": false,
+    "ferry_timetable_available": false,
     "rest_area_insights_available": false,
     "fuel_station_insights_available": false,
     "operation_unconfirmed": false
@@ -231,6 +232,7 @@
     "transport_ref": null,
     "airport_insights_available": false,
     "station_timetable_available": false,
+    "ferry_timetable_available": false,
     "rest_area_insights_available": false,
     "fuel_station_insights_available": false,
     "operation_unconfirmed": false
@@ -289,6 +291,7 @@
     "transport_ref": null,
     "airport_insights_available": false,
     "station_timetable_available": false,
+    "ferry_timetable_available": false,
     "rest_area_insights_available": false,
     "fuel_station_insights_available": false,
     "operation_unconfirmed": false
@@ -345,6 +348,7 @@
     "transport_ref": null,
     "airport_insights_available": false,
     "station_timetable_available": false,
+    "ferry_timetable_available": false,
     "rest_area_insights_available": false,
     "fuel_station_insights_available": false,
     "operation_unconfirmed": false
@@ -408,6 +412,7 @@
     "transport_ref": null,
     "airport_insights_available": false,
     "station_timetable_available": false,
+    "ferry_timetable_available": false,
     "rest_area_insights_available": false,
     "fuel_station_insights_available": false,
     "operation_unconfirmed": false
@@ -447,6 +452,7 @@
     },
     "airport_insights_available": true,
     "station_timetable_available": false,
+    "ferry_timetable_available": false,
     "rest_area_insights_available": false,
     "fuel_station_insights_available": false,
     "operation_unconfirmed": false
@@ -509,6 +515,7 @@
     },
     "airport_insights_available": false,
     "station_timetable_available": true,
+    "ferry_timetable_available": false,
     "rest_area_insights_available": false,
     "fuel_station_insights_available": false,
     "operation_unconfirmed": false

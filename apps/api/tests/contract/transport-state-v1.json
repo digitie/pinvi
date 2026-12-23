@@ -228,6 +228,250 @@
         }
       }
     },
+    "/v1/service/transport/ferry-ports": {
+      "get": {
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 100,
+              "maximum": 500,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 256,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          {
+            "in": "query",
+            "name": "lon",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 180,
+                  "minimum": -180,
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          {
+            "in": "query",
+            "name": "lat",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 85.05112878,
+                  "minimum": -85.05112878,
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          {
+            "in": "query",
+            "name": "radius_m",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "exclusiveMinimum": 0,
+                  "maximum": 50000,
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          {
+            "in": "query",
+            "name": "min_lon",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 180,
+                  "minimum": -180,
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          {
+            "in": "query",
+            "name": "min_lat",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 85.05112878,
+                  "minimum": -85.05112878,
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          {
+            "in": "query",
+            "name": "max_lon",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 180,
+                  "minimum": -180,
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          {
+            "in": "query",
+            "name": "max_lat",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 85.05112878,
+                  "minimum": -85.05112878,
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FerryPortListResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/service/transport/ferry-ports/{port_key}/timetable": {
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "port_key",
+            "required": true,
+            "schema": {
+              "maxLength": 161,
+              "minLength": 3,
+              "pattern": "^[a-z0-9_]+:[A-Za-z0-9_-]+$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "date",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FerryTimetableResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/service/transport/fuel-stations": {
       "get": {
         "parameters": [
@@ -3454,6 +3698,285 @@
           "natural_key",
           "name",
           "last_seen_at"
+        ],
+        "type": "object"
+      },
+      "FerryPortListResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/FerryPortListData"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      },
+      "FerryTimetableResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/FerryTimetableData"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ],
+        "type": "object"
+      },
+      "FerryPortListData": {
+        "additionalProperties": false,
+        "properties": {
+          "freshness": {
+            "$ref": "#/components/schemas/TransportFreshness"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/FerryPortOut"
+            },
+            "type": "array"
+          },
+          "truncated": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "items",
+          "truncated",
+          "freshness"
+        ],
+        "type": "object"
+      },
+      "FerryTimetableData": {
+        "additionalProperties": false,
+        "properties": {
+          "collected_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "departures": {
+            "items": {
+              "$ref": "#/components/schemas/FerryDeparture"
+            },
+            "type": "array"
+          },
+          "feature_id": {
+            "type": "string"
+          },
+          "operation_status_basis": {
+            "const": "timetable_only",
+            "type": "string"
+          },
+          "port_key": {
+            "type": "string"
+          },
+          "port_name": {
+            "type": "string"
+          },
+          "previous_feature_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "service_date": {
+            "format": "date",
+            "type": "string"
+          },
+          "source_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "stale": {
+            "type": "boolean"
+          },
+          "status": {
+            "enum": [
+              "available",
+              "no_departures",
+              "not_collected"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "port_key",
+          "feature_id",
+          "previous_feature_ids",
+          "port_name",
+          "service_date",
+          "status",
+          "collected_at",
+          "stale",
+          "source_name",
+          "operation_status_basis",
+          "departures"
+        ],
+        "type": "object"
+      },
+      "FerryPortOut": {
+        "additionalProperties": false,
+        "properties": {
+          "address": {
+            "$ref": "#/components/schemas/StateAddress"
+          },
+          "category": {
+            "type": "string"
+          },
+          "coord": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StateCoordinate"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "coord_source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "distance_m": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "feature_id": {
+            "type": "string"
+          },
+          "has_departures": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "port_key": {
+            "type": "string"
+          },
+          "previous_feature_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "retired_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "port_key",
+          "feature_id",
+          "previous_feature_ids",
+          "name",
+          "category",
+          "coord",
+          "coord_source",
+          "address",
+          "has_departures",
+          "retired_at"
+        ],
+        "type": "object"
+      },
+      "FerryDeparture": {
+        "additionalProperties": false,
+        "properties": {
+          "departure_time": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "destinations": {
+            "items": {
+              "$ref": "#/components/schemas/FerryDestination"
+            },
+            "type": "array"
+          },
+          "vessel_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "departure_time",
+          "vessel_name",
+          "destinations"
+        ],
+        "type": "object"
+      },
+      "FerryDestination": {
+        "additionalProperties": false,
+        "properties": {
+          "fare_krw": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "port_name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "port_name",
+          "fare_krw"
         ],
         "type": "object"
       }

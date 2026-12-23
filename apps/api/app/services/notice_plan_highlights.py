@@ -39,7 +39,8 @@ from app.schemas.notice import (
 )
 from app.schemas.public import PublicFestivalView
 from app.services.admin_pois import extract_feature_coord
-from app.services.forest_places import SEARCH_DATASETS, TWINS, ForestPlaces
+from app.services.direct_places import DirectPlaces
+from app.services.forest_places import SEARCH_DATASETS, TWINS
 from app.services.notice_plan import get_published_plan, list_plan_pois
 
 logger = logging.getLogger(__name__)
@@ -293,7 +294,7 @@ def select_curated(
 Bbox = tuple[float, float, float, float]
 
 
-async def _forest_groups(forest: ForestPlaces | None, box: Bbox) -> list[dict[str, Any]]:
+async def _forest_groups(forest: DirectPlaces | None, box: Bbox) -> list[dict[str, Any]]:
     """둘레의 추천 명단에 든 숲·산 장소. 읽지 못하면 Map의 명단만 보인다."""
     if forest is None:
         return []
@@ -431,7 +432,7 @@ async def build_plan_highlights(
     *,
     notice_plan_id: uuid.UUID,
     client: KorTravelMapClient | None,
-    forest: ForestPlaces | None = None,
+    forest: DirectPlaces | None = None,
     today: date | None = None,
 ) -> NoticePlanHighlightsResponse:
     """추천 여행 1건의 주변 축제·큐레이션. plan이 없거나 비공개면 NoticePlanNotFoundError."""

@@ -15354,6 +15354,18 @@
         "title": "Envelope[FeaturesInBoundsResponse]",
         "type": "object"
       },
+      "Envelope_FerryTimetableResponse_": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/FerryTimetableResponse"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "title": "Envelope[FerryTimetableResponse]",
+        "type": "object"
+      },
       "Envelope_FuelPriceHistoryResponse_": {
         "properties": {
           "data": {
@@ -15448,6 +15460,18 @@
           "data"
         ],
         "title": "Envelope[KorTravelMapCurationCutoverMappingReceiptResponse]",
+        "type": "object"
+      },
+      "Envelope_LandslideNoticeResponse_": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/LandslideNoticeResponse"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "title": "Envelope[LandslideNoticeResponse]",
         "type": "object"
       },
       "Envelope_MapRecommendations_": {
@@ -16571,6 +16595,11 @@
             "title": "Kind",
             "type": "string"
           },
+          "landslide_notice_available": {
+            "default": false,
+            "title": "Landslide Notice Available",
+            "type": "boolean"
+          },
           "marker_color": {
             "default": "P-13",
             "pattern": "^P-\\d{2}$",
@@ -17537,6 +17566,65 @@
         "title": "FeaturesInBoundsResponse",
         "type": "object"
       },
+      "FerryDeparture": {
+        "properties": {
+          "departure_time": {
+            "format": "date-time",
+            "title": "Departure Time",
+            "type": "string"
+          },
+          "destinations": {
+            "items": {
+              "$ref": "#/components/schemas/FerryDestination"
+            },
+            "title": "Destinations",
+            "type": "array"
+          },
+          "vessel_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vessel Name"
+          }
+        },
+        "required": [
+          "departure_time",
+          "vessel_name",
+          "destinations"
+        ],
+        "title": "FerryDeparture",
+        "type": "object"
+      },
+      "FerryDestination": {
+        "properties": {
+          "fare_krw": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fare Krw"
+          },
+          "port_name": {
+            "title": "Port Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "port_name",
+          "fare_krw"
+        ],
+        "title": "FerryDestination",
+        "type": "object"
+      },
       "FerryPortTransportRef": {
         "properties": {
           "kind": {
@@ -17570,6 +17658,74 @@
           "port_id"
         ],
         "title": "FerryPortTransportRef",
+        "type": "object"
+      },
+      "FerryTimetableResponse": {
+        "description": "`GET /transport/ferry-ports/timetable?port_key=&date=` — 항구 하나의 하루 계획 출발편.\n\n운항이나 결항을 알려 주지 않는다. 출발편이 없는 날(``no_departures``)과 아직 받지 못한 날(``not_collected``)도 200이다.",
+        "properties": {
+          "collected_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Collected At"
+          },
+          "departures": {
+            "items": {
+              "$ref": "#/components/schemas/FerryDeparture"
+            },
+            "title": "Departures",
+            "type": "array"
+          },
+          "port_key": {
+            "title": "Port Key",
+            "type": "string"
+          },
+          "service_date": {
+            "format": "date",
+            "title": "Service Date",
+            "type": "string"
+          },
+          "source_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Name"
+          },
+          "stale": {
+            "title": "Stale",
+            "type": "boolean"
+          },
+          "status": {
+            "enum": [
+              "available",
+              "no_departures",
+              "not_collected"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "port_key",
+          "service_date",
+          "status",
+          "collected_at",
+          "stale",
+          "source_name",
+          "departures"
+        ],
+        "title": "FerryTimetableResponse",
         "type": "object"
       },
       "FuelGradeRule": {
@@ -18725,6 +18881,11 @@
             "title": "Kind",
             "type": "string"
           },
+          "landslide_notice_available": {
+            "default": false,
+            "title": "Landslide Notice Available",
+            "type": "boolean"
+          },
           "marker_color": {
             "default": "P-13",
             "pattern": "^P-\\d{2}$",
@@ -19723,6 +19884,85 @@
         "title": "KorTravelMapCurationCutoverMappingReceiptResponse",
         "type": "object"
       },
+      "LandslideNotice": {
+        "properties": {
+          "issued_at": {
+            "format": "date-time",
+            "title": "Issued At",
+            "type": "string"
+          },
+          "issuer": {
+            "description": "원본의 발령 기관 이름",
+            "title": "Issuer",
+            "type": "string"
+          },
+          "kind": {
+            "description": "원본의 종류 이름(경보, 주의보 등)",
+            "title": "Kind",
+            "type": "string"
+          },
+          "level": {
+            "description": "경보, 주의보, 그 밖의 종류",
+            "enum": [
+              "warning",
+              "advisory",
+              "other"
+            ],
+            "title": "Level",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "level",
+          "issuer",
+          "issued_at"
+        ],
+        "title": "LandslideNotice",
+        "type": "object"
+      },
+      "LandslideNoticeResponse": {
+        "description": "이 장소의 시군구에 발효 중인 산사태 예보.\n\n`ok`일 때만 빈 목록이 \"발효 중인 것 없음\"이다. 화면은 나머지 상태를 없는 것처럼 보이면 안 된다.",
+        "properties": {
+          "as_of": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "kor-travel-forest가 산림청 자료를 마지막으로 받은 시각",
+            "title": "As Of"
+          },
+          "notices": {
+            "description": "높은 것부터",
+            "items": {
+              "$ref": "#/components/schemas/LandslideNotice"
+            },
+            "title": "Notices",
+            "type": "array"
+          },
+          "status": {
+            "description": "`ok` 모두 읽음. `partial` 읽지 못한 예보가 있음. `stale` 새 자료를 받지 못해 앞서 받은 발효 중 예보를 줌. `unknown` 발효 중인 것이 있는지 알 수 없음",
+            "enum": [
+              "ok",
+              "partial",
+              "stale",
+              "unknown"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status"
+        ],
+        "title": "LandslideNoticeResponse",
+        "type": "object"
+      },
       "LoginRequest": {
         "properties": {
           "email": {
@@ -20318,6 +20558,11 @@
             "default": "notice",
             "title": "Kind",
             "type": "string"
+          },
+          "landslide_notice_available": {
+            "default": false,
+            "title": "Landslide Notice Available",
+            "type": "boolean"
           },
           "marker_color": {
             "default": "P-13",
@@ -28171,6 +28416,11 @@
             "title": "Feature Id",
             "type": "string"
           },
+          "ferry_timetable_available": {
+            "default": false,
+            "title": "Ferry Timetable Available",
+            "type": "boolean"
+          },
           "fuel_station_insights_available": {
             "default": false,
             "title": "Fuel Station Insights Available",
@@ -28225,6 +28475,11 @@
             "default": "place",
             "title": "Kind",
             "type": "string"
+          },
+          "landslide_notice_available": {
+            "default": false,
+            "title": "Landslide Notice Available",
+            "type": "boolean"
           },
           "marker_color": {
             "default": "P-13",
@@ -29701,6 +29956,11 @@
             "default": "price",
             "title": "Kind",
             "type": "string"
+          },
+          "landslide_notice_available": {
+            "default": false,
+            "title": "Landslide Notice Available",
+            "type": "boolean"
           },
           "marker_color": {
             "default": "P-13",
@@ -49653,7 +49913,7 @@
     },
     "/features/in-bounds": {
       "get": {
-        "description": "viewport 내 feature(`items`) + 서버 클러스터(`clusters`). 클러스터링은 kor_travel_map 책임.\n\n필터는 kinds와 (place 중 category_groups 분류)의 합집합(OR)이고 둘 다 비면 기본 4 kind다. 주유소 계층은 실효 kind마다\nMap `exclude`로 서버에서 뺀다 — 묶음 개수와 항목 목록이 같은 Map 술어에서 나온다\n(`services/feature_selection.py`, `docs/architecture/explore-map-category-chips.md`).\n`unclustered_category_groups`는 묶음 응답일 때만 따로 조회해 `items`에 더한다.\n\n장소를 하나씩 보여 주는 확대(줌 14부터)에서는 숲·산 장소를 forest 값으로 바꾸고, forest에만 있는 곳을 더한다(ADR-088).\nforest가 답하지 않으면 Map 결과를 그대로 쓰고 `degraded_sources`에 `features`를 넣는다. 넓은 화면의 묶음 수는 Map이 센 것이다.",
+        "description": "viewport 내 feature(`items`) + 서버 클러스터(`clusters`). 클러스터링은 kor_travel_map 책임.\n\n필터는 kinds와 (place 중 category_groups 분류)의 합집합(OR)이고 둘 다 비면 기본 4 kind다. 주유소 계층은 실효 kind마다\nMap `exclude`로 서버에서 뺀다 — 묶음 개수와 항목 목록이 같은 Map 술어에서 나온다\n(`services/feature_selection.py`, `docs/architecture/explore-map-category-chips.md`).\n`unclustered_category_groups`는 묶음 응답일 때만 따로 조회해 `items`에 더한다.\n\n장소를 하나씩 보여 주는 확대(줌 14부터)에서는 숲·산 장소를 forest 값으로 바꾸고, forest에만 있는 곳을 더한다(ADR-088).\n여객선 항구도 같은 방식으로 transport 값을 쓴다. `unclustered_category_groups`로 고르면 넓은 화면에서도 하나씩 나온다.\n원천이 답하지 않으면 Map 결과를 그대로 쓰고 `degraded_sources`에 `features`를 넣는다. 넓은 화면의 묶음 수는 Map이 센 것이다.",
         "operationId": "features_in_bounds_features_in_bounds_get",
         "parameters": [
           {
@@ -50392,6 +50652,86 @@
           }
         },
         "summary": "Get Feature Detail Card",
+        "tags": [
+          "features"
+        ]
+      }
+    },
+    "/features/{feature_id}/landslide-notice": {
+      "get": {
+        "description": "장소의 시군구에 발효 중인 산사태 예보. 상세 카드의 `landslide_notice_available`이 true일 때만 부른다.\n\n예보는 서버가 따로 읽어 둔 것이다. 발효 중인 것이 전국에 하나도 없으면 장소도 지역도 묻지 않는다.\n장소의 시군구를 정하지 못하면 오류가 아니라 `unknown`이다.",
+        "operationId": "get_landslide_notice_features__feature_id__landslide_notice_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "feature_id",
+            "required": true,
+            "schema": {
+              "maxLength": 200,
+              "minLength": 1,
+              "title": "Feature Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "pinvi_access",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Pinvi Access"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_LandslideNoticeResponse_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "기능이 꺼져 있거나 없는 장소"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Landslide Notice",
         "tags": [
           "features"
         ]
@@ -53323,6 +53663,105 @@
           }
         },
         "summary": "Airport Detail",
+        "tags": [
+          "transport"
+        ]
+      }
+    },
+    "/transport/ferry-ports/timetable": {
+      "get": {
+        "description": "여객선 항구 하나의 하루 계획 출발편. 실제 운항이나 결항이 아니다.\n\n오늘부터 7일까지다(그 밖은 422). 404 ``TRANSPORT_EXPORT_DISABLED`` · 404 ``FERRY_TIMETABLE_UNAVAILABLE``(항구가 없거나\ntransport가 아직 시간표를 주지 않음) · 503 ``TRANSPORT_EXPORT_UNAVAILABLE``.",
+        "operationId": "ferry_timetable_transport_ferry_ports_timetable_get",
+        "parameters": [
+          {
+            "description": "장소 상세 `transport_ref.port_key`",
+            "in": "query",
+            "name": "port_key",
+            "required": true,
+            "schema": {
+              "description": "장소 상세 `transport_ref.port_key`",
+              "maxLength": 161,
+              "minLength": 3,
+              "pattern": "^[a-z0-9_]+:[A-Za-z0-9_-]+$",
+              "title": "Port Key",
+              "type": "string"
+            }
+          },
+          {
+            "description": "운항일(한국 날짜). 비우면 오늘이다.",
+            "in": "query",
+            "name": "date",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "운항일(한국 날짜). 비우면 오늘이다.",
+              "title": "Date"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "pinvi_access",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Pinvi Access"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_FerryTimetableResponse_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Ferry Timetable",
         "tags": [
           "transport"
         ]

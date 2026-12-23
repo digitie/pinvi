@@ -1265,6 +1265,7 @@ head까지 올린다. DB를 지우는 길은 명시적 `rebuild-pinned --restart
 - 버린 방법: Map이 forest에서 받아 PinVi에 넘긴다(Map이 갖지 않는 값의 통로가 되고 계약이 세 겹이 된다). forest가 새 번호를 만들고 PinVi가 저장된
   번호를 한꺼번에 바꾼다(되돌리기 어렵고 얻는 것이 없다).
 - 감수하는 것: 바깥 의존이 하나 늘고, 여행을 처음 열 때 forest를 한 번 더 부른다(답은 기억한다). 넓게 줄인 지도의 묶음 수는 계속 Map이 센다.
+- 여객선 항구도 같은 방식으로 transport에서 읽는다(2026-12-23). Map에 있던 항구는 Map 번호를 물려받는다. 세부는 [integrations/kor-travel-transport.md](integrations/kor-travel-transport.md) 6절에 있다.
 - 주소나 토큰이 비면 꺼지고 Map만 쓴다. 세부는 [integrations/kor-travel-forest.md](integrations/kor-travel-forest.md)에 있다.
 
 ## ADR-089: 관리자 로그인을 일반 사용자 로그인과 나눈다

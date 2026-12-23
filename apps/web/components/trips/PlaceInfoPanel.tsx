@@ -2,6 +2,7 @@
 
 import { DetailPanel, DetailPanelBody, DetailPanelHeader } from '@/components/map/DetailPanel';
 import { FeatureDetailContent } from '@/components/map/FeatureDetailModalController';
+import { LandslideNotice } from '@/components/map/LandslideNotice';
 import { HoursHeadline, PlaceHours } from '@/components/map/PlaceHours';
 import { ExternalLink, PhoneLink } from '@/components/map/DetailLinks';
 import { OperationUnconfirmedNotice } from '@/components/map/OperationUnconfirmedBadge';
@@ -9,7 +10,8 @@ import { PlaceActions } from '@/components/map/PlaceDetailParts';
 import { PlaceSources } from '@/components/map/PlaceSources';
 import { RecommendationEvidence } from '@/components/map/RecommendationEvidence';
 import { SourceIntroduction } from '@/components/map/SourceIntroduction';
-import { StationLineMark, StationTimetables } from '@/components/map/StationTimetables';
+import { PlaceTimetables } from '@/components/map/PlaceTimetables';
+import { StationLineMark } from '@/components/map/StationTimetables';
 import { TemporarilyClosedBadge } from '@/components/map/TemporarilyClosedBadge';
 import { stationLines, transportInsight } from '@/components/map/TransportPlaceInsights';
 import { VisitGuide } from '@/components/map/VisitGuide';
@@ -607,17 +609,8 @@ function PlaceInfoContent({
         steps={steps}
       />
       <DetailPanelBody steps={steps} className="space-y-3" testId="place-info-scroll">
-        {station ? (
-          <StationTimetables
-            key={station.initialLineKey}
-            {...station}
-            testId="place-info-station"
-            actions={actions}
-            trail={trail}
-          />
-        ) : (
-          actions(null)
-        )}
+        <LandslideNotice card={card} />
+        <PlaceTimetables card={card} testId="place-info" actions={actions} trail={trail} />
         {insight && (
           <section aria-label={insight.title} data-testid="place-info-transport">
             {insight.content}

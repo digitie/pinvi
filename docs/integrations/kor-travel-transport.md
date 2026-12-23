@@ -232,3 +232,17 @@ true다. 계약 정본: transport main 158e9ad3 `docs/service-rail-station-detai
 - 오래 관측되지 않은 주유소 목록(`/fuel-stations/unobserved`, Transport #465)은 `services/fuel_unobserved.py`가 6시간마다 읽는다. 실패하면 10분 뒤 다시 읽고, 마지막 성공에서 24시간이 지나면 버린다. Transport 저장소의 gateway 설정은 `/v1/service/transport/` 아래 경로를 이미 모두 허용하므로 따로 추가할 것은 없다. 운영에 적용됐는지는 배포할 때 확인한다. 규칙은 [`docs/api/transport.md`](../api/transport.md) "오래 관측되지 않은 주유소".
 - 검증 후에만 기존 Map 경로와 수집을 종료한다. 실패하면 종료를 보류하고 이전 호환 버전 조합을 유지한다. Pinvi에는 Map 재시도 분기가 없다.
 - `apps/api/tests/contract/transport-state-v1.json`은 Transport #453(오래 관측되지 않은 주유소는 #465 병합본 `7abf4b42`)의 `docs/openapi.json`에서 `/v1/service/transport/` 아래 경로와 참조하는 스키마를 추출한 소비자 시험 기준이다. 문서용 설명·예시·헤더는 제외하고 인증은 MockTransport에서 검증한다. 제공자 변경 시 실제 명세로 재대조한다.
+
+## 6. 여객선 항구
+
+여객선 항구의 정본은 transport다. Map은 교통 장소를 더 받지 않는다. 코드는 `clients/kor_travel_transport_ferry.py`(목록과 시간표 읽기), `services/ferry_ports.py`(메모리에 두고 찾기), `services/direct_places.py`(forest와 묶기)다. Map 모양으로 바꾸고 합치는 함수는 숲·산 장소와 같은 것(`services/forest_places.py`)을 쓴다.
+
+- **목록**: `GET /v1/service/transport/ferry-ports`를 500곳씩 끝까지 읽어 worker 메모리에 둔다. 3시간마다 새로 읽고, 실패하면 5분 뒤 다시 읽는다. 개수가 맞지 않거나, 번호가 겹치거나, 있던 번호가 빠진 목록은 쓰지 않는다. 사용자 요청은 이 조회를 기다리지 않는다.
+- **번호**: `feature_id`는 바뀌지 않는다. Map에 있던 항구는 Map 번호를 물려받고, 옛 번호(`f_…` 모양도 있다)는 `previous_feature_ids`로 찾는다. 원천에서 사라진 항구(`retired_at`)도 목록에 남아 저장된 여행에서 마지막 이름과 위치로 열린다.
+- **지도**: 같은 번호는 transport 값(위치 포함)으로 바꾼다. 출발편이 없는 항구(`has_departures: false`)와 사라진 항구는 Map이 주더라도 지도에 보이지 않는다. 아직 받지 못한 곳(`null`)은 보인다. 넓은 지도에서는 `unclustered_category_groups=06060000`으로 고를 때만 하나씩 나온다.
+- **검색**: Map 결과는 그대로 두고, Map에 없는 항구를 이름으로 찾아 더한다. 출발편이 없는 항구도 나오지만 뒤에 둔다. 사라진 항구는 더하지 않는다.
+- **이름**: Map이 저장한 이름과 같은 규칙으로 만든다. "백령도"는 "백령도 여객선터미널"이고, 항·터미널·선착장·포구·부두·나루로 끝나면 그대로다. 밑줄은 띄어쓰기로 바꾼다.
+- **시간표**: 상세를 열 때 `GET /v1/service/transport/ferry-ports/{port_key}/timetable`을 읽고 5분 동안 둔다. 화면 규칙은 [`docs/api/transport.md`](../api/transport.md)에 있다.
+- **막혔을 때**: 마지막 목록을 계속 쓴다. 다시 뜬 뒤 한 번도 읽지 못했으면 Map에 묻고, Map도 모르는 번호는 "없음"이 아니라 "확인하지 못함"이다. transport가 이 경로(404)나 `feature_id`를 아직 주지 않으면 장애로 보지 않고 항구도 Map의 것을 그대로 쓴다.
+
+계약 사본(`transport-state-v1.json`)의 항구 두 경로는 transport #476의 `b9ff4265`에서 옮겼다. 병합된 뒤 최종 커밋과 다시 대조한다.

@@ -109,12 +109,12 @@ GET /admin/rbac/permission-matrix
     "entries": [
       {
         "resource": "admin.users",
-        "action": "role_grant_revoke",
-        "route": "/admin/users/{user_id}/roles/{grant|revoke}",
+        "action": "force_verify_disable",
+        "route": "/admin/users/{user_id}/{force-verify|disable}",
         "roles": ["admin"],
         "access_reason_required": true,
         "audit_required": true,
-        "notes": "user role 회수, 자기 admin 회수, 마지막 admin 회수를 차단한다.",
+        "notes": "자기 자신 disable은 차단한다.",
       },
     ],
   },

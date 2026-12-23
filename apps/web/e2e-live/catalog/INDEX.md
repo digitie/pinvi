@@ -8,7 +8,7 @@ Runbook: `docs/runbooks/live-e2e-catalog.md`. Config: `apps/web/playwright.live-
 | area | total | scripted | manual | blocked |
 |---|---:|---:|---:|---:|
 | trip | 63 | 59 | 2 | 2 |
-| search | 58 | 47 | 6 | 5 |
+| search | 59 | 48 | 6 | 5 |
 | nearby | 53 | 45 | 3 | 5 |
 | weather | 33 | 28 | 2 | 3 |
 | share | 35 | 31 | 1 | 3 |
@@ -18,7 +18,7 @@ Runbook: `docs/runbooks/live-e2e-catalog.md`. Config: `apps/web/playwright.live-
 | core | 49 | 48 | 1 | 0 |
 | recommend | 3 | 3 | 0 | 0 |
 | trs | 190 | 190 | 0 | 0 |
-| **all** | **601** | **544** | **30** | **27** |
+| **all** | **602** | **545** | **30** | **27** |
 
 Spec files: 72.
 
@@ -146,6 +146,7 @@ Spec files: 72.
 | SRCH-056 | search | 역·공항 분류 칩 — 역은 기차역(06030300)·지하철역(06030200) 두 코드, 공항은 06050000을 보내고 Map이 200으로 그 분류만 준다 | P2 | desktop, mobile, nearby | scripted | `specs/search/explore-map.live.spec.ts#SRCH-056` |
 | SRCH-057 | search | 공항 장소 상세(ADR-086) — 김포국제공항 오늘 운항(출발·도착 전환, 10편 + 더 보기)·주차장 현황(여유/전체 면)·평소 대비·요일·시간대 패턴 | P1 | desktop, search | scripted | `specs/search/place-transport-detail.live.spec.ts#SRCH-057` |
 | SRCH-058 | search | 지하철역 장소 상세(ADR-086) — 서울역 일반철도·KTX 노선은 부르지 않고 도시철도 노선별 다음 열차·첫차·막차 | P2 | desktop, search | scripted | `specs/search/place-transport-detail.live.spec.ts#SRCH-058` |
+| SRCH-059 | search | 여객선터미널 장소 상세(ADR-086) — 목적지별 다음 배와 전체 시간표(오늘부터 7일) | P2 | desktop, search | scripted | `specs/search/place-transport-detail.live.spec.ts#SRCH-059` |
 | SRCH-055 | search | 2글자 검색 성능 스윕('설악','부산','제주') < 8s, 상세 카드 < 3s(기록·soft) | P2 | desktop, search, perf | scripted | `specs/search/search-perf.live.spec.ts#SRCH-055` |
 | NEAR-001 | nearby | 탐색 지도 레이어 칩 — 토글 칩 2개(주유소·교통 돌발) 순서·경로·영역 없음·교통 초기 꺼짐·요청 없음 | P1 | desktop, mobile, nearby | scripted | `specs/nearby/explore-panel.live.spec.ts#NEAR-001` |
 | NEAR-002 | nearby | 공항·휴게소 제거 — 체크박스·라벨 없음, 두 레이어를 다 켜도 rest_area·airport 요청·마커·상태 줄 없음 | P1 | desktop, nearby | scripted | `specs/nearby/explore-panel.live.spec.ts#NEAR-002` |

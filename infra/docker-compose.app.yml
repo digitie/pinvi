@@ -299,6 +299,8 @@ services:
       # ADR-088 — 숲·산 장소(kor-travel-forest 직접). 비우면 꺼지고 Map만 쓴다.
       PINVI_KOR_TRAVEL_FOREST_BASE_URL: ${PINVI_KOR_TRAVEL_FOREST_BASE_URL:-}
       PINVI_KOR_TRAVEL_FOREST_SERVICE_TOKEN: ${PINVI_KOR_TRAVEL_FOREST_SERVICE_TOKEN:-}
+      # 산사태 예보 안내. forest의 산사태 첫 수집이 성공한 뒤 켠다.
+      PINVI_LANDSLIDE_NOTICE_ENABLED: ${PINVI_LANDSLIDE_NOTICE_ENABLED:-false}
       # 장소·여행·관리자·지도 날씨를 Weather에서 읽는다.
       PINVI_KOR_TRAVEL_WEATHER_BASE_URL: ${PINVI_KOR_TRAVEL_WEATHER_BASE_URL:-http://localhost:14101}
       PINVI_KOR_TRAVEL_WEATHER_MAP_MARKERS_ENABLED: ${PINVI_KOR_TRAVEL_WEATHER_MAP_MARKERS_ENABLED:-false}
@@ -453,7 +455,7 @@ services:
     image: ${PINVI_WEB_IMAGE:-pinvi-web:local}
     environment:
       PINVI_ENVIRONMENT: ${PINVI_ENVIRONMENT:-smoke}
-      # 웹 서버가 부르는 API 주소. 관리 API는 이 주소로만 부른다.
+      # 웹 서버가 부르는 API 주소. 첫 화면의 축제 목록과 관리 API에 쓴다. 비우면 축제 목록은 NEXT_PUBLIC_PINVI_API_URL을 쓴다.
       PINVI_API_INTERNAL_URL: http://app-api:8000
       NEXT_PUBLIC_VWORLD_API_KEY: ${NEXT_PUBLIC_VWORLD_API_KEY:-}
       # 관리자 로그인(docs/architecture/admin-login.md). 비우면 관리자 로그인만 막힌다.

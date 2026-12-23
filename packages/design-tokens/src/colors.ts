@@ -44,6 +44,11 @@ export const colors = {
   'warning-bg': '#fdf3e3',
   'legal-link': '#428bff',
 
+  // 첫 화면·로그인의 지도 색 — P-16을 흰색에 섞은 값(15%·45%), far는 sea와 surface-soft의 중간
+  'map-sea': '#d9f0fb',
+  'map-far': '#e7f3f9',
+  'map-water': '#8ed2f3',
+
   // 스크림
   scrim: '#000000',
 } as const;
