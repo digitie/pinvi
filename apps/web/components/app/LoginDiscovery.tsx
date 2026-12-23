@@ -5,30 +5,8 @@ import type { PublicFestivalView } from '@pinvi/schemas';
 import { ChevronLeft, ChevronRight, MapPin, Pause, Play } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { sharedApiClient } from '@/lib/api';
+import { DISCOVERY_PHOTOS as photos } from '@/lib/discoveryPhotos';
 
-const photos = {
-  guard: {
-    file: 'guard',
-    credit: 'Arthur Chapman',
-    source: 'Deoksugungchangingofguard1.jpg',
-    license: 'CC BY 2.0',
-    url: 'https://creativecommons.org/licenses/by/2.0/',
-  },
-  light: {
-    file: 'light',
-    credit: 'Seoul Lantern Festival',
-    source: '2023_서울빛초롱축제(광화문).jpg',
-    license: 'CC0',
-    url: 'https://creativecommons.org/publicdomain/zero/1.0/',
-  },
-  palace: {
-    file: 'palace',
-    credit: 'Blmtduddl',
-    source: 'Gyeongbokgung-GeunJeongJeon.jpg',
-    license: 'CC BY-SA 3.0',
-    url: 'https://creativecommons.org/licenses/by-sa/3.0/',
-  },
-};
 type Slide = { title: string; place: string; detail: string; photo?: typeof photos.palace };
 const destinations: Slide[] = [
   {
@@ -73,7 +51,7 @@ function todayKst() {
   return new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Seoul' });
 }
 const control =
-  'focus-ring grid size-11 place-items-center rounded-full border border-hairline text-ink hover:bg-surface-soft';
+  'focus-ring grid size-11 place-items-center rounded-full border border-muted bg-canvas text-ink hover:bg-surface-soft';
 function useFestivals() {
   const [day, setDay] = useState(todayKst);
   const [events, setEvents] = useState<PublicFestivalView[] | null>(null);
@@ -233,7 +211,7 @@ export function LoginDiscovery() {
       {count > 1 && (
         <div className="mt-3 flex items-center gap-2 text-sm tabular-nums">
           <span className="font-semibold">{String(current + 1).padStart(2, '0')}</span>
-          <div className="h-1 w-16 overflow-hidden rounded-full bg-hairline">
+          <div className="h-1 w-16 overflow-hidden rounded-full bg-canvas">
             <div
               className="h-full bg-primary"
               style={{ width: 100 / count + '%', transform: 'translateX(' + current * 100 + '%)' }}

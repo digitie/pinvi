@@ -365,7 +365,7 @@ function ProfilePageView1({ viewModel }: { viewModel: ProfilePageView1Model }) {
       <header className="space-y-2">
         <h1 className="text-2xl font-bold text-ink">프로필</h1>
         {me && (
-          <p className="text-sm text-muted">
+          <p className="text-sm text-muted wrap-anywhere">
             {me.email} · {me.nickname ?? '닉네임 없음'}
           </p>
         )}
@@ -395,8 +395,9 @@ function ProfilePageView1({ viewModel }: { viewModel: ProfilePageView1Model }) {
             key={provider}
             className="space-y-3 rounded-sm border border-hairline bg-canvas p-4"
           >
-            <div className="flex items-center justify-between gap-3">
-              <div>
+            {/* 글자를 크게 키우면 버튼이 아래 줄로 내려간다. */}
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="min-w-0 flex-1 basis-36 wrap-anywhere">
                 <h2 className="text-sm font-semibold text-ink">{label}</h2>
                 <p className="mt-1 text-xs text-muted" data-testid={`${provider}-oauth-status`}>
                   {identity
@@ -494,7 +495,7 @@ function ProfilePageSection1_0({ viewModel }: { viewModel: ProfilePageView1Model
         tabIndex={-1}
         className="flex flex-col gap-4 outline-hidden sm:flex-row sm:items-center sm:justify-between"
       >
-        <div className="flex items-center gap-3">
+        <div className="flex min-w-0 flex-wrap items-center gap-3">
           {avatarSrc ? (
             <img
               src={avatarSrc}
@@ -507,7 +508,7 @@ function ProfilePageSection1_0({ viewModel }: { viewModel: ProfilePageView1Model
               <ImageIcon className="h-6 w-6" aria-hidden="true" />
             </div>
           )}
-          <div>
+          <div className="min-w-0 flex-1 basis-16">
             <h2 className="text-sm font-semibold text-ink">아바타</h2>
             <p className="mt-1 text-xs text-muted" data-testid="profile-avatar-meta">
               {me?.has_avatar

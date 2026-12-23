@@ -48,6 +48,10 @@ module.exports = {
         'warning-bg': '#fdf3e3',
         'legal-link': '#428bff',
         scrim: '#000000',
+        // 첫 화면·로그인의 지도 색. 새 색이 아니라 marker p-16을 흰색에 섞은 값(15%·45%)이고, far는 sea와 surface-soft의 중간이다.
+        'map-sea': '#d9f0fb',
+        'map-far': '#e7f3f9',
+        'map-water': '#8ed2f3',
         // 16색 마커
         marker: {
           'p-01': '#E53935',

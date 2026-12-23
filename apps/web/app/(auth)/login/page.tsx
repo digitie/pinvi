@@ -317,7 +317,7 @@ export default function LoginPage() {
 
         {unverifiedEmail && (
           <div
-            className="space-y-2 rounded-sm bg-surface-soft p-3"
+            className="space-y-2 rounded-sm bg-canvas p-3"
             data-testid="resend-verification"
           >
             <Button
@@ -356,7 +356,7 @@ export default function LoginPage() {
         계정이 없으신가요?{' '}
         <Link
           href="/signup"
-          className="focus-ring rounded-sm font-medium text-ink underline decoration-hairline underline-offset-4 hover:decoration-ink"
+          className="focus-ring rounded-sm font-medium text-ink underline decoration-muted underline-offset-4 hover:decoration-ink"
         >
           회원가입
         </Link>
@@ -384,7 +384,7 @@ export default function LoginPage() {
             {oauthProvidersLoading ? (
               // 로딩 중 자리 고정 — 버튼 1개 높이(44px)만큼 skeleton, 도착 후 layout shift 없음.
               <div
-                className="min-h-11 animate-pulse rounded-sm bg-surface-soft"
+                className="min-h-11 animate-pulse rounded-sm bg-canvas"
                 aria-hidden="true"
               />
             ) : null}
