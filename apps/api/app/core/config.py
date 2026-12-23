@@ -1022,6 +1022,8 @@ class Settings(BaseSettings):
     # Telegram Bot 알림 (T-106) — `docs/integrations/telegram.md`.
     # bot token 원본은 DB 저장 X(§1), 로그는 mask_token으로만(§9).
     pinvi_telegram_planner_key: str = ""
+    # 키를 바꾸는 동안 함께 받을 다음 키. 순서는 docs/integrations/telegram.md에 있다.
+    pinvi_telegram_planner_key_next: str = ""
     # 한 planner 호출의 사용자 처리 시간 예산. Dagster 호출 timeout(300초)보다 충분히 짧게 둔다.
     # 예산을 넘기면 남은 사용자는 다음 tick으로 넘기고, 오래 기다린 사용자부터 다시 시작한다.
     # planner tick은 5분마다라(2026-12-12, 예전 매분 60초) 같은 순환 속도를 위해 240초다.

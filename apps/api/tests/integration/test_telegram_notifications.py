@@ -392,7 +392,9 @@ async def test_planner_principal_is_separate_from_user_login(
 ) -> None:
     from app.core.config import settings
 
-    monkeypatch.setattr(settings, "pinvi_telegram_planner_key", "owned-planner-test-key")
+    monkeypatch.setattr(
+        settings, "pinvi_telegram_planner_key", "owned-planner-key-0123456789abcdef"
+    )
     cookies = auth_cookies(verified_user[0])
     assert (await client.post("/internal/telegram/plan", cookies=cookies)).status_code == 404
     assert (
@@ -402,7 +404,7 @@ async def test_planner_principal_is_separate_from_user_login(
     ).status_code == 404
     good = await client.post(
         "/internal/telegram/plan",
-        headers={"X-Pinvi-Notification-Planner-Key": "owned-planner-test-key"},
+        headers={"X-Pinvi-Notification-Planner-Key": "owned-planner-key-0123456789abcdef"},
     )
     assert good.status_code == 200
     assert good.json()["data"]["enqueued"] == 0

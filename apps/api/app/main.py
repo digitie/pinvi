@@ -13,9 +13,11 @@ from fastapi import FastAPI, HTTPException
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from kortravelcommon.ops.request_log import RequestLogMiddleware
+from kortravelcommon.service_tokens import service_key_problems
 
 from app import __version__
 from app.api.v1 import api_router
+from app.api.v1.telegram_planner import planner_keys
 from app.clients.kakao_local import kakao_local_client_lifespan
 from app.clients.kor_travel_forest import kor_travel_forest_client_lifespan
 from app.clients.kor_travel_geo import kor_travel_geo_client_lifespan
@@ -93,6 +95,8 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     )
     if problem := settings.admin_proxy_problem():
         log.error("pinvi.admin_login.unavailable", reason=problem)
+    if key_problems := service_key_problems(planner_keys()):
+        log.error("pinvi.telegram_planner.key_unusable", reasons=key_problems)
     for warning in validate_geofence_configuration():
         log.warning("pinvi.geofence.config_warning", warning=warning)
     for warning in email_config_warnings():

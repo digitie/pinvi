@@ -37156,6 +37156,13 @@
         "title": "WeatherMetric",
         "type": "object"
       }
+    },
+    "securitySchemes": {
+      "TelegramPlannerKey": {
+        "in": "header",
+        "name": "X-Pinvi-Notification-Planner-Key",
+        "type": "apiKey"
+      }
     }
   },
   "info": {
@@ -51387,24 +51394,6 @@
     "/internal/telegram/plan": {
       "post": {
         "operationId": "plan_notifications_internal_telegram_plan_post",
-        "parameters": [
-          {
-            "in": "header",
-            "name": "X-Pinvi-Notification-Planner-Key",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-Pinvi-Notification-Planner-Key"
-            }
-          }
-        ],
         "responses": {
           "200": {
             "content": {
@@ -51415,18 +51404,13 @@
               }
             },
             "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "TelegramPlannerKey": []
+          }
+        ],
         "summary": "Plan Notifications",
         "tags": [
           "telegram"
@@ -51437,24 +51421,6 @@
       "get": {
         "description": "Dagster 예약이 이번 분에 planner run을 띄울지 정한다. 읽기 전용·외부 HTTP 없음.",
         "operationId": "pending_notifications_internal_telegram_plan_pending_get",
-        "parameters": [
-          {
-            "in": "header",
-            "name": "X-Pinvi-Notification-Planner-Key",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-Pinvi-Notification-Planner-Key"
-            }
-          }
-        ],
         "responses": {
           "200": {
             "content": {
@@ -51465,18 +51431,13 @@
               }
             },
             "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "TelegramPlannerKey": []
+          }
+        ],
         "summary": "Pending Notifications",
         "tags": [
           "telegram"

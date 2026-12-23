@@ -164,6 +164,7 @@ services:
       # app-web과 나누는 내부 비밀. 비우면 관리 API만 닫힌다(docs/architecture/admin-login.md).
       PINVI_ADMIN_PROXY_SECRET: ${PINVI_ADMIN_PROXY_SECRET:-}
       PINVI_TELEGRAM_PLANNER_KEY: ${PINVI_TELEGRAM_PLANNER_KEY:-}
+      PINVI_TELEGRAM_PLANNER_KEY_NEXT: ${PINVI_TELEGRAM_PLANNER_KEY_NEXT:-}
       # 보존기한 파기(ADR-083). 되돌릴 수 없는 삭제라 기본 off — 운영자가 dry-run 영수증을 승인한 뒤 켠다.
       PINVI_RETENTION_EXECUTE_ENABLED: ${PINVI_RETENTION_EXECUTE_ENABLED:-false}
       PINVI_RETENTION_AUTO_EXECUTE_ENABLED: ${PINVI_RETENTION_AUTO_EXECUTE_ENABLED:-false}

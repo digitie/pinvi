@@ -98,7 +98,7 @@ CREATE TABLE app.telegram_system_notification_outbox (
 
 사용자 봇 토큰은 vault 또는 사용자별 env 변수에 (`telegram_bot_token_ref`).
 
-예약 planner는 API와 Dagster에 같은 PINVI_TELEGRAM_PLANNER_KEY를 별도 주입하고 PINVI_NOTIFICATION_PLANNER_API_URL로 API를 찾는다. 키는 32바이트 이상의 무작위 값을 사용한다. 미설정은 no-op이며 사용자 JWT로 내부 planner를 호출할 수 없다. PINVI_TELEGRAM_API_BASE는 운영에서 Telegram을 사용하고 WSL 검증에서는 소유 HTTP fixture로 지정한다.
+예약 planner는 API와 Dagster에 같은 PINVI_TELEGRAM_PLANNER_KEY를 별도 주입하고 PINVI_NOTIFICATION_PLANNER_API_URL로 API를 찾는다. 키는 32자 이상의 무작위 값을 사용한다. API는 이 키를 공용 서버 사이 키([api-callers](https://github.com/digitie/kor-travel-common/blob/main/docs/runbooks/api-callers.md))로 확인한다. 없거나 쓸 수 없는 값이면 API는 뜨고 이 경로만 404이며, 이유는 시작 로그 `pinvi.telegram_planner.key_unusable`에 남는다. 키는 API에 `PINVI_TELEGRAM_PLANNER_KEY_NEXT`를 넣고 → Dagster의 `PINVI_TELEGRAM_PLANNER_KEY`를 바꾸고 → API의 `PINVI_TELEGRAM_PLANNER_KEY`를 새 값으로 바꾸며 `_NEXT`를 비우는 순서로 바꾼다. 미설정은 no-op이며 사용자 JWT로 내부 planner를 호출할 수 없다. PINVI_TELEGRAM_API_BASE는 운영에서 Telegram을 사용하고 WSL 검증에서는 소유 HTTP fixture로 지정한다.
 
 ## 4. Verification
 
