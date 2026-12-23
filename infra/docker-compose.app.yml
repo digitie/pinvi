@@ -446,6 +446,8 @@ services:
     image: ${PINVI_WEB_IMAGE:-pinvi-web:local}
     environment:
       PINVI_ENVIRONMENT: ${PINVI_ENVIRONMENT:-smoke}
+      # 첫 화면의 축제 목록을 웹 서버가 받는 주소. 비우면 브라우저와 같은 NEXT_PUBLIC_PINVI_API_URL을 쓴다.
+      PINVI_API_INTERNAL_URL: http://app-api:8000
       NEXT_PUBLIC_VWORLD_API_KEY: ${NEXT_PUBLIC_VWORLD_API_KEY:-}
     depends_on:
       - app-api
