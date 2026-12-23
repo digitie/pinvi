@@ -73,7 +73,7 @@ export function LandingHero({
           {copy.lead}
         </p>
         <div className="mt-6 flex flex-wrap items-center gap-x-5 gap-y-2 *:pointer-events-auto lg:flex-col lg:items-start">
-          <ButtonLink href="/signup" size="lg">
+          <ButtonLink href="/signup" size="lg" className="max-[20rem]:px-3">
             무료로 시작하기
           </ButtonLink>
           <a

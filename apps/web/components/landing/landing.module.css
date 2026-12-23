@@ -98,7 +98,7 @@
   height: 18px;
 }
 .spot[aria-pressed='true'] .label {
-  margin-inline: -3px;
+  margin-inline: 1px;
   font-weight: 700;
 }
 /* 고른 곳의 이름은 카드에도 있어, 자리가 없으면 이름표를 숨긴다. */
