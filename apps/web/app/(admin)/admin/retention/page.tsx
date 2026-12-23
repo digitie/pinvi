@@ -384,9 +384,9 @@ function scheduledDryRunSummary(run: AdminRetentionRun): string {
     'withdrawn_trips_to_transfer',
   )} · 휴지통 ${count('withdrawn_trips_to_trash')} · 보류 ${count(
     'withdrawn_trips_held',
-  )} · 남는 공유 콘텐츠 ${formatMetric(kept)} · 처리 끝난 위치 대기열 ${count(
-    'expired_location_outbox',
-  )}`;
+  )} · 남는 공유 콘텐츠 ${formatMetric(kept)} · 관리자 로그인 기록 ${count(
+    'expired_admin_auth_events',
+  )} · 처리 끝난 위치 대기열 ${count('expired_location_outbox')}`;
 }
 
 function RetentionReasonAction({

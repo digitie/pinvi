@@ -59,6 +59,7 @@ KST 04:45 뒤 하루 한 번 돈다. kill-switch `pinvi_retention_execute_enable
   `location_access_log_purge_anchor`에 남김)
 - `email_queue` 마지막 발송·전달 + 30일 → 삭제(DSR 결과 통지 메일은 그 DSR 동안 보존, 토큰 링크는 발송 직후 제거)
 - `user_consent_events` 다음 이벤트로 끝난 뒤 3년(탈퇴자는 탈퇴 신청 + 3년), `dsr_requests` 종결 + 3년 → 삭제
+- `admin_auth_events`(관리자 로그인·로그아웃) 기록 + 1년 → 삭제. 관리자 작업 기록(`admin_audit_log`)은 지우지 않는다
 - `user_sessions` `revoked_at` + 30일, 또는 폐기 없이 `expires_at` + 30일 → hard delete
 
 자세히는 `docs/data-model.md` §8 보존 정책.
@@ -189,7 +190,7 @@ ADR 필요 — Sprint 6 또는 v2.
 - 사유 입력 후에만 원본 reveal
 - Admin 로그인 2FA (v2 후보)
 - 관리자 세션 8시간(`pinvi_admin_session`). 일반 사용자 세션과 서로 열지 못한다
-- 관리자 로그인과 로그아웃은 `app.admin_auth_events`에 남긴다. 접속 주소는 hash로만 둔다
+- 관리자 로그인과 로그아웃은 `app.admin_auth_events`에 남긴다. 접속 주소는 hash로만 둔다. 1년 보관한다
 - "로그인 유지"(365일) 미적용 — `admin`/`operator`/`cpo` 역할 계정은 `remember_me`를 보내도 서버가
   일반(7일 미끄럼) 세션으로 발급한다(`docs/api/auth.md` §3.5)
 - IP 화이트리스트 옵션

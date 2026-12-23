@@ -4,8 +4,10 @@ from __future__ import annotations
 
 import logging
 import re
+from datetime import UTC, date, datetime
 from pathlib import Path
 from types import SimpleNamespace
+from zoneinfo import ZoneInfo
 
 import pytest
 from kortravelcommon.pii_masking import MASKED_IP, AccessLogIpMaskingFilter, mask_email, mask_ip
@@ -15,6 +17,7 @@ from app.services.email_service import (
     TOKEN_LINK_REMOVED_MARKER,
     minimized_token_payload,
 )
+from app.services.record_retention import record_retention_params
 
 
 def test_retention_defaults_follow_owner_decision() -> None:
@@ -26,9 +29,37 @@ def test_retention_defaults_follow_owner_decision() -> None:
     assert fields["pinvi_email_queue_retention_days"].default == 30
     assert fields["pinvi_consent_record_retention_months"].default == 36
     assert fields["pinvi_dsr_record_retention_months"].default == 36
+    assert fields["pinvi_admin_auth_event_retention_months"].default == 12
+    # 처리방침이 관리자 접근 기록을 "1년 이상" 둔다고 했다. 설정 실수로 더 짧아지지 않는다.
+    assert any(
+        getattr(rule, "ge", None) == 12
+        for rule in fields["pinvi_admin_auth_event_retention_months"].metadata
+    )
     assert fields["pinvi_location_log_purge_months"].default == 6
     assert fields["pinvi_naver_oauth_enabled"].default is False
     assert fields["pinvi_kakao_oauth_enabled"].default is False
+
+
+@pytest.mark.parametrize(
+    "now",
+    [
+        datetime(2028, 2, 28, 20, 0, tzinfo=UTC),  # 한국 2월 29일 05시
+        datetime(2028, 2, 29, 10, 0, tzinfo=UTC),  # 한국 2월 29일 19시
+        datetime(2028, 2, 29, 20, 0, tzinfo=UTC),  # 한국 3월 1일
+        datetime(2029, 2, 28, 20, 0, tzinfo=UTC),  # 윤년 다음 해 3월 1일
+        datetime(2027, 6, 1, 0, 0, tzinfo=UTC),
+    ],
+)
+def test_admin_auth_event_is_kept_a_full_korean_calendar_year(now: datetime) -> None:
+    kst = ZoneInfo("Asia/Seoul")
+    params = record_retention_params(now=now, user_pii_cutoff=now)
+    newest = params["admin_auth_event_cutoff"].astimezone(kst).date()
+    today = now.astimezone(kst).date()
+    try:
+        anniversary = newest.replace(year=newest.year + 1)
+    except ValueError:  # 2월 29일의 1년은 다음 해 2월 28일에 찬다
+        anniversary = date(newest.year + 1, 2, 28)
+    assert anniversary < today
 
 
 def test_mask_email_keeps_first_letter_and_domain() -> None:

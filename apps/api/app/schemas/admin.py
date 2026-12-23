@@ -267,10 +267,12 @@ class AdminRecordRetentionSummary(BaseModel):
     email_cutoff: datetime
     consent_cutoff: datetime
     dsr_cutoff: datetime
+    admin_auth_event_cutoff: datetime
     location_purge_cutoff: datetime
     email_retention_days: int
     consent_retention_months: int
     dsr_retention_months: int
+    admin_auth_event_retention_months: int
     location_purge_months: int
     total_candidates: int = 0
     # 승인 판단 근거(지우지 않는 것 포함): 처리할 탈퇴 회원 수, 비활성 상속자에게 가는 여행, 휴지통에 들어갈 첨부,
@@ -294,6 +296,7 @@ class AdminRecordRetentionSummary(BaseModel):
     expired_consent_events: int = 0
     expired_user_consents: int = 0
     expired_dsr_requests: int = 0
+    expired_admin_auth_events: int = 0
     expired_location_archive: int = 0
     expired_location_outbox: int = 0
 

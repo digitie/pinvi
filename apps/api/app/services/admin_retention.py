@@ -36,7 +36,12 @@ from app.services.record_retention import (
     execute_withdrawn_content,
     purge_processed_location_outbox,
 )
-from app.services.retention_guard import app_fingerprint, retention_params, scope_growth
+from app.services.retention_guard import (
+    age_guarded_growth,
+    app_fingerprint,
+    retention_params,
+    scope_growth,
+)
 
 RetentionScope = Literal["all", "pii", "location"]
 RetentionTrigger = Literal["admin", "schedule"]
@@ -238,6 +243,9 @@ async def execute_retention(
                 "retention candidates grew beyond the approved snapshot: " + ", ".join(grew),
                 grew=grew,
             )
+        noted = age_guarded_growth(baseline_snapshot, snapshot, scope=scope)
+        if noted:
+            logger.warning("retention.age_guarded_scope_grew items=%s", ", ".join(noted))
     await _assert_no_concurrent_execution(db)
     # 영수증 행은 **파괴적 작업과 같은 트랜잭션에 두지 않는다**(T-338). 같이 두면 실패 시 라우트의
     # `rollback()`이 작업과 함께 영수증까지 지워, "무엇을 시도했고 어디서 멈췄는가"가 남지 않는다.
@@ -1003,6 +1011,7 @@ _DESTROYED_KEYS = frozenset(
         "consent_events_deleted",
         "user_consents_deleted",
         "dsr_requests_deleted",
+        "admin_auth_events_deleted",
         "archived_rows",
         "deleted_active_rows",
         "archive_rows_purged",
