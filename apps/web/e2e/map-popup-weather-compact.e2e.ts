@@ -942,7 +942,9 @@ test.describe('컴팩트 팝업·날씨 — 뒤로 가기', () => {
   });
 
   for (const width of [390, 1440]) {
-    test(`컴팩트 팝업·날씨 — 여행의 역에서 옆 역으로 갔다가 돌아온다 (${width}px)`, async ({ page }) => {
+    test(`컴팩트 팝업·날씨 — 여행의 역에서 옆 역으로 갔다가 돌아온다 (${width}px)`, async ({
+      page,
+    }) => {
       canvasOnly();
       await page.setViewportSize({ width, height: 844 });
       const line = (id: string) => ({

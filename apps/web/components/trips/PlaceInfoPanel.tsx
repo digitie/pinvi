@@ -533,12 +533,7 @@ export function PlaceInfoPanel({ onClose, trail, ...props }: PlaceInfoPanelProps
           onStation={trail.open}
         />
       ) : (
-        <PlaceInfoContent
-          key={props.poi.poi_id}
-          {...props}
-          steps={steps}
-          onStation={trail.open}
-        />
+        <PlaceInfoContent key={props.poi.poi_id} {...props} steps={steps} onStation={trail.open} />
       )}
     </DetailPanel>
   );

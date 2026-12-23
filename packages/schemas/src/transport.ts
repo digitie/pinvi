@@ -604,9 +604,7 @@ export const RailStationStopSchema = z.object({
   station_name: z.string(),
   identity_key: optionalText,
   /** 이 역의 장소. 없으면 이름만 보인다. */
-  place: z
-    .object({ feature_id: z.string(), coord: TransportCoordSchema.nullable() })
-    .nullable(),
+  place: z.object({ feature_id: z.string(), coord: TransportCoordSchema.nullable() }).nullable(),
 });
 export type RailStationStop = z.infer<typeof RailStationStopSchema>;
 

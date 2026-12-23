@@ -137,12 +137,7 @@ function Panel(props: Omit<PlaceInfoPanelProps, 'trail'>) {
 
 function renderPanel(onClose = vi.fn(), item = poi) {
   render(
-    <Panel
-      tripId="t1"
-      poi={item}
-      coord={{ lon: 128.5181, lat: 36.5397 }}
-      onClose={onClose}
-    />,
+    <Panel tripId="t1" poi={item} coord={{ lon: 128.5181, lat: 36.5397 }} onClose={onClose} />,
   );
   return onClose;
 }

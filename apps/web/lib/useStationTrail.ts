@@ -24,7 +24,11 @@ export function useStationTrail(rootKey: string | null) {
     open: ({ station_name: name, place }: RailStationStop) => {
       if (!place) return;
       const { feature_id: featureId, coord } = place;
-      const station = { featureId, name, lngLat: coord && ([coord.lon, coord.lat] as [number, number]) };
+      const station = {
+        featureId,
+        name,
+        lngLat: coord && ([coord.lon, coord.lat] as [number, number]),
+      };
       setTrail((value) => ({ ...value, stations: [...value.stations, station] }));
     },
     back: () => setTrail((value) => ({ ...value, stations: value.stations.slice(0, -1) })),

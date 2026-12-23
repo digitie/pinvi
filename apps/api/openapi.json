@@ -30325,9 +30325,246 @@
         "title": "RailDestinationGroup",
         "type": "object"
       },
+      "RailStationAmenity": {
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/RailStationAmenityItem"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "reference_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reference Date"
+          },
+          "status": {
+            "enum": [
+              "listed",
+              "no_data",
+              "not_collected"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "name",
+          "status"
+        ],
+        "title": "RailStationAmenity",
+        "type": "object"
+      },
+      "RailStationAmenityItem": {
+        "description": "시설 하나. 값은 원문 그대로이고 없으면 null이다.",
+        "properties": {
+          "capacity": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Capacity"
+          },
+          "direction": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Direction"
+          },
+          "end_floor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End Floor"
+          },
+          "end_ground": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End Ground"
+          },
+          "end_location": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End Location"
+          },
+          "exit_number": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Exit Number"
+          },
+          "facility_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Facility Name"
+          },
+          "fee": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fee"
+          },
+          "floor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Floor"
+          },
+          "gate": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gate"
+          },
+          "ground": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ground"
+          },
+          "kind": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kind"
+          },
+          "location": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Location"
+          },
+          "operating_hours": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Operating Hours"
+          },
+          "phone_number": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phone Number"
+          },
+          "quantity": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quantity"
+          }
+        },
+        "title": "RailStationAmenityItem",
+        "type": "object"
+      },
       "RailStationDetailResponse": {
         "description": "`GET /transport/rail-stations/detail?identity_key=` — 도시철도 역(노선 하나)의 앞뒤 역.",
         "properties": {
+          "amenities": {
+            "items": {
+              "$ref": "#/components/schemas/RailStationAmenity"
+            },
+            "title": "Amenities",
+            "type": "array"
+          },
           "collected_at": {
             "anyOf": [
               {
@@ -30498,30 +30735,8 @@
         "type": "object"
       },
       "RailStationNeighbor": {
-        "description": "노선 순번으로 바로 옆인 역. ``known``일 때만 이름이 있다. 나머지는 이웃을 확인하지 못한 것이다.",
+        "description": "노선 순번으로 바로 옆인 역. 확인된 이웃만 담는다 — ``known``은 한 곳, 노선이 실제로 갈라지는 ``branched``는 두 곳\n이상이고 나머지는 비어 있다.",
         "properties": {
-          "identity_key": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Identity Key"
-          },
-          "station_name": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Station Name"
-          },
           "status": {
             "enum": [
               "known",
@@ -30532,12 +30747,42 @@
             ],
             "title": "Status",
             "type": "string"
+          },
+          "stops": {
+            "items": {
+              "$ref": "#/components/schemas/RailStationStop"
+            },
+            "title": "Stops",
+            "type": "array"
           }
         },
         "required": [
           "status"
         ],
         "title": "RailStationNeighbor",
+        "type": "object"
+      },
+      "RailStationPlace": {
+        "properties": {
+          "coord": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TransportCoord"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "feature_id": {
+            "title": "Feature Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "feature_id"
+        ],
+        "title": "RailStationPlace",
         "type": "object"
       },
       "RailStationRoute": {
@@ -30570,6 +30815,40 @@
           "next"
         ],
         "title": "RailStationRoute",
+        "type": "object"
+      },
+      "RailStationStop": {
+        "properties": {
+          "identity_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Identity Key"
+          },
+          "place": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RailStationPlace"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "station_name": {
+            "title": "Station Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "station_name"
+        ],
+        "title": "RailStationStop",
         "type": "object"
       },
       "RailStationTimetableResponse": {
@@ -59353,7 +59632,7 @@
     },
     "/transport/rail-stations/detail": {
       "get": {
-        "description": "도시철도 역 노선 하나의 앞뒤 역. 이웃으로 확인된 쪽(``known``)만 이름이 있다.\n\n시간표와 따로 부른다 — 시간표는 1분마다, 역 순서는 일주일에 한 번 바뀐다. 404 ``TRANSPORT_EXPORT_DISABLED`` ·\n404 ``RAIL_STATION_DETAIL_UNAVAILABLE``(``details.reason`` = station_not_found | detail_unsupported) ·\n503 ``TRANSPORT_EXPORT_UNAVAILABLE``.",
+        "description": "도시철도 역 노선 하나의 앞뒤 역. 확인된 이웃만 이름이 있고, Map에 장소가 있으면 그것도 준다. 편의시설은 KRIC 자료다.\n\n시간표와 따로 부른다 — 시간표는 1분마다, 역 순서는 일주일에 한 번 바뀐다. 404 ``TRANSPORT_EXPORT_DISABLED`` ·\n404 ``RAIL_STATION_DETAIL_UNAVAILABLE``(``details.reason`` = station_not_found | detail_unsupported) ·\n503 ``TRANSPORT_EXPORT_UNAVAILABLE``.",
         "operationId": "rail_station_detail_transport_rail_stations_detail_get",
         "parameters": [
           {

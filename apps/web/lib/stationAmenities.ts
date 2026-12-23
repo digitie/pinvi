@@ -59,7 +59,8 @@ export function amenitySummary({ items }: RailStationAmenity): string {
   if (inside + outside === items.length)
     return `개찰구 ${joined([inside > 0 && `안 ${inside}곳`, outside > 0 && `밖 ${outside}곳`], ', ')}`;
   const [only] = items;
-  const floor = items.length === 1 && only && !only.end_floor && floorLabel(only.ground, only.floor);
+  const floor =
+    items.length === 1 && only && !only.end_floor && floorLabel(only.ground, only.floor);
   return floor || `${items.length}곳`;
 }
 

@@ -170,7 +170,10 @@ async def test_station_detail_cache_keeps_stations_apart_and_the_same_answer() -
     client, seen = _client(handler)
     first = [await client.rail_station_detail(key) for key in bodies]
     assert [detail.identity_key for detail in first] == [fx.RAIL_KEY, other]
-    assert [detail.routes[0].next.stops[0].station_name for detail in first] == ["역삼", "을지로입구"]
+    assert [detail.routes[0].next.stops[0].station_name for detail in first] == [
+        "역삼",
+        "을지로입구",
+    ]
     # 보관한 답은 처음 답과 같다.
     assert [await client.rail_station_detail(key) for key in bodies] == first
     assert len(seen) == 2

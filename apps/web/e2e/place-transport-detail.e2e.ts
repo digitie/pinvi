@@ -229,9 +229,7 @@ function neighborsBody(identityKey: string) {
         route_code: second ? '2' : '1',
         route_name: second ? '2호선' : '1호선',
         previous: known(second ? '충정로(경기대입구)' : '시청'),
-        next: second
-          ? { status: 'list_end', stops: [] }
-          : known('남영'),
+        next: second ? { status: 'list_end', stops: [] } : known('남영'),
       },
     ],
     amenities: [] as unknown[],
@@ -602,7 +600,9 @@ test.describe('교통 장소 상세 시트 — 공항·지하철역(ADR-086)', (
     await expect(sheet.getByRole('region', { name: '서울교통공사 1호선 시간표' })).toHaveCount(0);
   });
 
-  test('교통 장소 상세 시트 — 늦게 온 앞뒤 역은 넣지 않고, 상세를 다시 열면 함께 보인다', async ({ page }) => {
+  test('교통 장소 상세 시트 — 늦게 온 앞뒤 역은 넣지 않고, 상세를 다시 열면 함께 보인다', async ({
+    page,
+  }) => {
     const late = gate();
     const overrides: Record<string, Override> = {
       [`detail:${LINE_A.identity_key}`]: { gate: late.promise },
@@ -709,10 +709,14 @@ for (const viewport of [
       await expect(sheet).toBeHidden();
       await expect(page).toHaveURL(/\/map/);
       // 옮겨 갈 때 옆 역만 새로 부르고, 돌아온 역은 다시 부르지 않는다.
-      expect(new Set(calls.detailKeys)).toEqual(new Set([LINE_A.identity_key, LINE_B.identity_key]));
+      expect(new Set(calls.detailKeys)).toEqual(
+        new Set([LINE_A.identity_key, LINE_B.identity_key]),
+      );
     });
 
-    test('교통 장소 상세 시트 — 편의시설은 이어 보이고 위치와 나머지는 펼쳐 본다', async ({ page }) => {
+    test('교통 장소 상세 시트 — 편의시설은 이어 보이고 위치와 나머지는 펼쳐 본다', async ({
+      page,
+    }) => {
       await movingRoutes(page);
       const sheet = await openExploreDetailSheet(page, STATION_A);
       const section = sheet.getByRole('region', { name: '편의시설' });
