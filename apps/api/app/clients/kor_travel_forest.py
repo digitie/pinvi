@@ -53,6 +53,25 @@ class KorTravelForestUnavailable(Exception):
         self.code = code
 
 
+class ForestList(BaseModel):
+    """이 장소가 든 추천 명단. `key`와 `provider`는 Map 큐레이션의 값과 같다."""
+
+    model_config = ConfigDict(extra="ignore", frozen=True)
+
+    key: str
+    title: str
+    provider: str
+
+
+class ForestPhoto(BaseModel):
+    model_config = ConfigDict(extra="ignore", frozen=True)
+
+    url: str
+    title: str | None = None
+    attribution: str
+    license: str
+
+
 class ForestPlace(BaseModel):
     """forest `ExportPlace`에서 PinVi가 쓰는 칸. 모르는 칸은 무시한다."""
 
@@ -73,6 +92,10 @@ class ForestPlace(BaseModel):
     attributes: dict[str, Any]
     changed_at: datetime
     retired_at: datetime | None = None
+    lists: tuple[ForestList, ...] = ()
+    photos: tuple[ForestPhoto, ...] = ()
+    #: 같은 곳을 가리키는 Map의 다른 자료(관광공사, 고캠핑 등). forest가 확인한 것만 준다.
+    map_place_ids: tuple[UUID, ...] = ()
 
 
 class _PlaceList(BaseModel):
@@ -136,15 +159,17 @@ class KorTravelForestClient:
         east: float,
         north: float,
         datasets: Sequence[str],
+        listed: bool = False,
         limit: int = MAX_IN_BOUNDS,
     ) -> tuple[list[ForestPlace], bool]:
-        """범위 안의 장소와, 더 있는데 잘렸는지."""
+        """범위 안의 장소와, 더 있는데 잘렸는지. `listed`면 추천 명단에 든 곳만."""
         body = await self._get(
             "/v1/service/exports/places",
             {
                 "bbox": f"{west},{south},{east},{north}",
                 "dataset": list(datasets),
                 "limit": min(limit, MAX_IN_BOUNDS),
+                **({"listed": "true"} if listed else {}),
             },
             _PlaceList,
         )

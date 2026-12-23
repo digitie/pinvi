@@ -582,6 +582,10 @@ class PlaceDetailCard(DetailCardBase):
     introduction: SourceIntroduction | None = None
     # 이용 안내(이용시간·휴무·주차·요금·무장애·반려동물 동반 여부 한 줄). 보여 줄 값이 없으면 null이다.
     visit_guide: VisitGuide | None = None
+    # 숲·산 장소와 같은 곳의 다른 자료가 준 이용 안내(ADR-088). `visit_guide`에 없는 항목만 있고 출처가 저마다 다르다.
+    more_visit_guides: list[VisitGuide] = Field(
+        default_factory=list, max_length=3, exclude_if=lambda value: not value
+    )
     # 보조 소개(위키백과, ADR-082). `pinvi_wikipedia_enabled`가 꺼졌거나 보일 것이 없으면 빈 목록이다.
     # 표시 규칙: `introduction.overview`(원천 소개문)가 있으면 그것이 소개이고 이것은 별도 "위키백과" 칸,
     # 없으면 이것을 소개 자리에 보인다.

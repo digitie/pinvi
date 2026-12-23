@@ -175,7 +175,9 @@ export function ExploreCard({ item, onClose }: { item: FeatureSummary; onClose: 
           />
         ) : null}
         {info.wikipedia ? <WikipediaIntroduction wikipedia={info.wikipedia} /> : null}
-        {info.visitGuide ? <VisitGuide guide={info.visitGuide} /> : null}
+        {info.visitGuides.map((guide) => (
+          <VisitGuide key={guide.provider} guide={guide} />
+        ))}
         {weather.data ? (
           <>
             <WeatherBadge card={weather.data} />

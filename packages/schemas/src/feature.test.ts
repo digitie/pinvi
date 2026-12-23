@@ -257,6 +257,14 @@ describe('2차 원천 표시(ADR-085) — 관용 파싱, 어긋난 항목만 버
     expect(parsePlace({ visit_guide: legacy }).visit_guide?.beach).toBeUndefined();
   });
 
+  it('같은 곳의 다른 안내는 어긋난 것만 버린다. 필드가 없는 서버도 받는다', () => {
+    const more = [guide({ inquiry: '043-1' }), { provider: 3 }];
+    const card = parsePlace({ more_visit_guides: more });
+    expect(card.more_visit_guides?.map((item) => item.inquiry)).toEqual(['043-1']);
+    expect(parsePlace({ more_visit_guides: '모름' }).more_visit_guides).toBeUndefined();
+    expect(parsePlace({}).more_visit_guides).toBeUndefined();
+  });
+
   it('요금·무장애 항목도 어긋난 항목만 버린다', () => {
     const card = parsePlace({
       visit_guide: guide({
@@ -291,9 +299,13 @@ describe('2차 원천 표시(ADR-085) — 관용 파싱, 어긋난 항목만 버
 
 it('백과사전 근거를 보존하고 다른 도메인은 버린다', () => {
   const enckc = {
-    eid: 'E0024933', headword: '불국사', field: '건축',
+    eid: 'E0024933',
+    headword: '불국사',
+    field: '건축',
     url: 'https://encykorea.aks.ac.kr/Article/E0024933',
-    keywords: ['경주'], media_title: '불국사', description: '사찰',
+    keywords: ['경주'],
+    media_title: '불국사',
+    description: '사찰',
   };
   const parse = (url: string) =>
     FeatureDetailCardSchema.parse({ ...placeCard(), enckc: { ...enckc, url } });

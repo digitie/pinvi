@@ -561,11 +561,14 @@ export type EncyclopediaReference = z.infer<typeof EncyclopediaReferenceSchema>;
 export const PlaceDetailCardSchema = z.object({
   enckc: EncyclopediaReferenceSchema.nullish().catch(null),
   facility_type: z.enum(['service_area', 'rest_area']).nullish().catch(null),
-  parking_lot: z.object({
-    capacity: z.number().int().nonnegative().nullable(),
-    classification: z.string().nullable(),
-    fee: z.string().nullable(),
-  }).nullish().catch(null),
+  parking_lot: z
+    .object({
+      capacity: z.number().int().nonnegative().nullable(),
+      classification: z.string().nullable(),
+      fee: z.string().nullable(),
+    })
+    .nullish()
+    .catch(null),
   shelter: ShelterInfoSchema.nullish().catch(null),
   heritage_record: z.boolean().optional(),
   videos: z
@@ -594,6 +597,10 @@ export const PlaceDetailCardSchema = z.object({
     .catch(null),
   introduction: SourceIntroductionSchema.nullable().default(null).catch(null),
   visit_guide: VisitGuideSchema.nullable().default(null).catch(null),
+  /** 숲·산 장소와 같은 곳의 다른 자료가 준 이용 안내(ADR-088). `visit_guide`에 없는 항목만 있고 출처가 저마다 다르다. */
+  more_visit_guides: z
+    .preprocess(dropInvalidItems(VisitGuideSchema), z.array(VisitGuideSchema).max(3).optional())
+    .catch(undefined),
   /** 보조 소개(위키백과, ADR-082). 어긋난 항목만 빠지고 카드·다른 항목은 그대로다. */
   introduction_supplements: IntroductionSupplementsSchema,
   /** transport 조회 키(공항·역·항구). 모르는 kind·어긋난 값·없는 필드는 null — 카드는 그대로다. */

@@ -585,6 +585,31 @@ describe('지도 마커 이용 안내', () => {
     );
     expect(screen.getByTestId('feature-popup-parking')).toHaveTextContent('주차 2,000원');
   });
+  it('숲·산 장소에 없는 이용시간은 같은 곳의 다른 자료에서 보이고 출처를 모두 적는다', () => {
+    const blank = { reference_date: null, usage_hours: null, fees: [], accessibility: [] };
+    const card = {
+      ...CARD,
+      business_hours: null,
+      visit_guide: {
+        ...blank,
+        provider: 'krforest_recreation_forest',
+        attribution: '산림청',
+        fee_text: '무료',
+      },
+      more_visit_guides: [
+        { ...blank, provider: 'tourapi', attribution: '한국관광공사', usage_hours: '09:00~18:00' },
+      ],
+    } as unknown as FeatureDetailCard;
+    render(
+      <FeaturePopupCard name="휴양림" card={card} onClose={vi.fn()} testId="trip-map" now={NOW} />,
+    );
+    expect(screen.getByTestId('feature-popup-usage')).toHaveTextContent('09:00~18:00');
+    expect(screen.getByTestId('feature-popup-fees')).toHaveTextContent('무료');
+    fireEvent.click(screen.getByTestId('feature-popup-info'));
+    const dialog = screen.getByTestId('feature-popup-info-dialog');
+    expect(dialog).toHaveTextContent('이용 안내 출처 · 산림청');
+    expect(dialog).toHaveTextContent('이용 안내 출처 · 한국관광공사');
+  });
   it('행사 기간, 시간, 요금 원문을 따로 보인다', () => {
     show({ usage_hours: '17:00~21:00', fee_text: '관람 무료 · 체험 별도' }, 'event');
     expect(screen.getByTestId('feature-popup-schedule')).toHaveTextContent(

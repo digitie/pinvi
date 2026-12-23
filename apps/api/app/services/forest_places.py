@@ -13,7 +13,7 @@ import logging
 import time
 from collections import OrderedDict
 from collections.abc import Callable, Iterable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Annotated, Any, Final
 from uuid import UUID
 
@@ -29,6 +29,7 @@ from app.clients.kor_travel_map import (
     FeatureTripCard,
     KorTravelMapClient,
     KorTravelMapError,
+    KorTravelMapFeatureNotFound,
     KorTravelMapUnavailable,
 )
 from app.core.time import KST
@@ -46,6 +47,8 @@ PLACE_DATASETS: Final = (
     "knps_restrooms",
     "knps_geosites",
 )
+#: 추천 "숲"이 보여 주는 자료(산림청).
+KRFOREST_DATASETS: Final = PLACE_DATASETS[:3]
 ROUTE_DATASETS: Final = ("knps_trails", "krforest_mountain_trails", "krforest_dulle_trails")
 AREA_DATASETS: Final = ("knps_protected_areas",)
 SEARCH_DATASETS: Final = PLACE_DATASETS + ROUTE_DATASETS + AREA_DATASETS
@@ -138,19 +141,24 @@ class ForestPlaces:
         return [to_summary(place) for place in places]
 
     async def in_bounds(
-        self, *, west: float, south: float, east: float, north: float
-    ) -> list[dict[str, Any]]:
-        """범위 안의 숲·산 장소(경로와 경계는 뺀다). 읽지 못하면 빈 목록이다."""
+        self,
+        box: tuple[float, float, float, float],
+        *,
+        datasets: Sequence[str] = PLACE_DATASETS,
+        listed: bool = False,
+    ) -> list[dict[str, Any]] | None:
+        """범위(서, 남, 동, 북) 안의 숲·산 장소(Map 항목 모양). 경로와 경계는 `datasets`에 적을 때만 나온다. 읽지 못하면 None."""
+        west, south, east, north = box
         north = min(north, FOREST_NORTH)
         if north <= south:
             return []
         try:
             places, _truncated = await self._client.places_in_bounds(
-                west=west, south=south, east=east, north=north, datasets=PLACE_DATASETS
+                west=west, south=south, east=east, north=north, datasets=datasets, listed=listed
             )
         except KorTravelForestUnavailable as exc:
             logger.warning("forest_places.in_bounds_failed", extra={"code": exc.code})
-            return []
+            return None
         return [to_summary(place) for place in places]
 
     async def areas_containing(
@@ -192,10 +200,45 @@ def _text(value: object) -> str | None:
     return text or None
 
 
+def _curations(place: ForestPlace) -> list[dict[str, Any]]:
+    """든 추천 명단(Map `curations` 모양)."""
+    return [
+        {
+            "status": "included",
+            "collection_key": item.key,
+            "title": item.title,
+            "provider": item.provider,
+            "theme_name": item.title,
+            "edition_key": "",  # 연도가 제목에 있다. 화면은 둘을 이어 보인다.
+        }
+        for item in place.lists
+    ]
+
+
+def _photos(place: ForestPlace) -> dict[str, Any]:
+    """관광사진(Map `visitor_info.images` 모양). 이용 조건을 아는 것만 싣는다."""
+    images = [
+        {
+            "url": photo.url,
+            "caption": photo.title,
+            "license": {
+                "kogl_type": 1,
+                "derivatives_allowed": True,
+                "commercial_allowed": True,
+                "attribution": photo.attribution,
+            },
+        }
+        for photo in place.photos
+        if photo.license == "공공누리 제1유형"
+    ]
+    return {"images": images} if images else {}
+
+
 def _visitor_info(place: ForestPlace) -> dict[str, Any] | None:
-    """휴양림 표준데이터의 이용 안내. Map `visitor_info`와 같은 값이다."""
+    """휴양림 표준데이터의 이용 안내와 관광사진. Map `visitor_info`와 같은 값이다."""
+    photos = _photos(place)
     if place.dataset != "krforest_recreation_forests":
-        return None
+        return {"source": "tourapi_photo_gallery", **photos} if photos else None
     values = place.attributes
     fee = _text(values.get("entrance_fee"))
     return {
@@ -207,6 +250,7 @@ def _visitor_info(place: ForestPlace) -> dict[str, Any] | None:
         "accommodation_available": _STAYS.get(
             (_text(values.get("accommodation_available")) or "").upper()
         ),
+        **photos,
     }
 
 
@@ -247,11 +291,16 @@ def to_feature(place: ForestPlace, feature_id: str | None = None) -> dict[str, A
         },
         "visitor_info": _visitor_info(place),
         "route": _route(place),
+        "curations": _curations(place),
         "updated_at": place.changed_at.isoformat(),
         "closed_on": (
             place.retired_at.astimezone(KST).date().isoformat() if place.retired_at else None
         ),
     }
+
+
+#: 짧은 모양에 싣는 같은 곳의 Map 번호. 합칠 때만 쓰고 응답에는 나가지 않는다.
+TWINS: Final = "same_place_ids"
 
 
 def to_summary(place: ForestPlace) -> dict[str, Any]:
@@ -262,6 +311,8 @@ def to_summary(place: ForestPlace) -> dict[str, Any]:
         **{key: feature[key] for key in keys},
         "address": _text(place.address) or _text(place.region_name),
         "route": feature["route"],
+        "curations": feature["curations"],
+        TWINS: [str(number) for number in place.map_place_ids],
     }
 
 
@@ -273,8 +324,8 @@ def _address(place: ForestPlace) -> dict[str, Any]:
 def overlay(map_feature: Mapping[str, Any], place: ForestPlace, feature_id: str) -> dict[str, Any]:
     """Map 상세에 forest 값을 덮는다.
 
-    이름, 위치, 연락처, 이용 안내는 forest가 정본이다. Map이 다른 자료에서 붙인 것(관광사진, 위키백과 소개, 추천 명단, 자세한 주소)은 forest에
-    없으므로 Map 값을 남긴다.
+    이름, 위치, 연락처, 이용 안내는 forest가 정본이다. Map이 다른 자료에서 붙인 것(위키백과 소개, 자세한 주소)은 forest에 없으므로 Map 값을
+    남긴다. 추천 명단은 둘을 합친다.
     """
     ours = to_feature(place, feature_id)
     merged = {**map_feature, **{key: value for key, value in ours.items() if value is not None}}
@@ -282,6 +333,12 @@ def overlay(map_feature: Mapping[str, Any], place: ForestPlace, feature_id: str)
         theirs, mine = map_feature.get(key), ours[key]
         if isinstance(theirs, Mapping):
             merged[key] = {**theirs, **{k: v for k, v in (mine or {}).items() if v}}
+    lists = [item for item in map_feature.get("curations") or [] if isinstance(item, Mapping)]
+    known = {item.get("collection_key") for item in lists if item.get("status") == "included"}
+    merged["curations"] = [
+        *lists,
+        *(item for item in ours["curations"] if item["collection_key"] not in known),
+    ]
     if isinstance(info := (map_feature.get("detail") or {}).get("facility_info"), Mapping):
         merged["detail"]["facility_info"] = {**info, **ours["detail"]["facility_info"]}
     theirs, mine = map_feature.get("visitor_info"), ours["visitor_info"]
@@ -310,16 +367,59 @@ def trip_card(place: ForestPlace, feature_id: str) -> dict[str, Any]:
     ).as_snapshot()
 
 
+@dataclass(frozen=True, slots=True)
+class SamePlaces:
+    """같은 곳을 가리키는 Map의 다른 자료."""
+
+    features: list[dict[str, Any]] = field(default_factory=list)
+    #: 제때 읽지 못한 것이 있다. Map이 "없음"이라고 답한 것은 세지 않는다.
+    missed: bool = False
+
+
+async def _within[T](task: asyncio.Task[T], seconds: float) -> T | None:
+    async with asyncio.timeout(seconds):
+        return await task
+
+
+async def _same_places(client: KorTravelMapClient, place: ForestPlace) -> SamePlaces:
+    """정한 시간 안에 온 것만 준다. forest가 준 순서를 지킨다."""
+    if not place.map_place_ids:
+        return SamePlaces()
+    tasks = [asyncio.create_task(client.get_feature(str(key))) for key in place.map_place_ids]
+    try:
+        await asyncio.wait(tasks, timeout=MAP_EXTRA_SECONDS)
+        found, missed = [], False
+        for task in tasks:
+            if not task.done():
+                missed = True
+            elif isinstance(exc := task.exception(), KorTravelMapError):
+                missed = missed or not isinstance(exc, KorTravelMapFeatureNotFound)
+            elif feature := task.result():
+                found.append(feature)
+        return SamePlaces(found, missed)
+    finally:
+        for task in tasks:
+            task.cancel()
+
+
 async def read_feature(
     client: KorTravelMapClient, forest: ForestPlaces | None, feature_id: str
 ) -> dict[str, Any] | None:
-    """장소 하나의 상세(Map 응답 모양). 숲·산 장소면 forest 값이 앞선다. 없는 장소면 None.
+    """장소 하나의 상세(Map 응답 모양). 숲·산 장소면 forest 값이 앞선다. 없는 장소면 None."""
+    feature, _same = await read_feature_with_same_places(client, forest, feature_id, same=False)
+    return feature
+
+
+async def read_feature_with_same_places(
+    client: KorTravelMapClient, forest: ForestPlaces | None, feature_id: str, *, same: bool = True
+) -> tuple[dict[str, Any] | None, SamePlaces]:
+    """`read_feature`에 같은 곳의 다른 자료를 더한다(숲·산 장소일 때만).
 
     - 숲·산 장소는 Map이 멈추거나 지웠어도 보인다.
     - forest가 답하지 않으면 Map 값을 그대로 쓴다. Map에도 없으면 "없음"이 아니라 `KorTravelMapUnavailable`이다.
     """
     if forest is None:
-        return await client.get_feature(feature_id)
+        return await client.get_feature(feature_id), SamePlaces()
     reading = asyncio.create_task(client.get_feature(feature_id))
     try:
         found = await forest.lookup([feature_id])
@@ -328,13 +428,20 @@ async def read_feature(
             feature = await reading
             if feature is None and feature_id in found.unsure:
                 raise KorTravelMapUnavailable("숲·산 장소인지 확인하지 못했습니다.")
-            return feature
+            return feature, SamePlaces()
+        others = asyncio.create_task(_same_places(client, place)) if same else None
         try:
-            async with asyncio.timeout(MAP_EXTRA_SECONDS):
-                feature = await reading
-        except (KorTravelMapError, TimeoutError):
-            feature = None
-        return overlay(feature, place, feature_id) if feature else to_feature(place, feature_id)
+            try:
+                feature = await _within(reading, MAP_EXTRA_SECONDS)
+            except (KorTravelMapError, TimeoutError):
+                feature = None
+            merged = (
+                overlay(feature, place, feature_id) if feature else to_feature(place, feature_id)
+            )
+            return merged, await others if others else SamePlaces()
+        finally:
+            if others:
+                others.cancel()
     finally:
         if not reading.done():
             reading.cancel()
@@ -347,20 +454,35 @@ async def read_feature(
 
 def merge_items(
     map_items: Sequence[dict[str, Any]], forest_items: Sequence[dict[str, Any]]
-) -> list[dict[str, Any]]:
-    """같은 번호는 forest 것으로 바꾸고 나머지는 뒤에 붙인다. Map의 순서와 거리는 남긴다."""
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """(Map의 순서를 지킨 목록, forest에만 있는 것).
+
+    숲·산 장소가 있으면 같은 번호와 같은 곳의 Map 장소를 그것 하나로 바꾼다. 자리는 그 가운데 가장 앞이다. 목록이 잘려도 둘 다 사라지지 않는다.
+    """
     ours = {item["feature_id"]: item for item in forest_items}
-    merged = [
-        {**item, **_filled(ours.pop(item["feature_id"]))}
-        if item.get("feature_id") in ours
-        else item
-        for item in map_items
+    owner = {key: number for number, item in ours.items() for key in item.get(TWINS, ())}
+    owner.update({number: number for number in ours})
+    theirs = {item.get("feature_id"): item for item in map_items}
+    kept, placed = [], set()
+    for item in map_items:
+        number = owner.get(item.get("feature_id", ""))
+        if number is None:
+            kept.append(item)
+        elif number not in placed:
+            placed.add(number)
+            kept.append({**theirs.get(number, {}), **_filled(ours[number])})
+    added = [
+        {key: value for key, value in item.items() if key != TWINS}
+        for number, item in ours.items()
+        if number not in placed
     ]
-    return [*merged, *ours.values()]
+    return kept, added
 
 
 def _filled(item: Mapping[str, Any]) -> dict[str, Any]:
-    return {key: value for key, value in item.items() if value not in (None, {}, [])}
+    return {
+        key: value for key, value in item.items() if key != TWINS and value not in (None, {}, [])
+    }
 
 
 def merge_areas(
@@ -381,8 +503,7 @@ def merge_search(
 
     이름이 같은 것, 검색어로 시작하는 것, 검색어가 든 것, 나머지 순서다. 같은 정도면 Map 결과가 앞이다.
     """
-    merged = merge_items(map_items, forest_items)
-    kept, added = merged[: len(map_items)], merged[len(map_items) :]
+    kept, added = merge_items(map_items, forest_items)
     word = _key(query)
 
     def rank(item: Mapping[str, Any]) -> int:

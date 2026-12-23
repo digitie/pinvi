@@ -55,6 +55,20 @@ def official_collections(items: object) -> dict[str, list[str]]:
     return result
 
 
+def forest_picks(
+    items: list[dict[str, Any]], choices: list[Recommendation], selection: FeatureSelection
+) -> list[dict[str, Any]]:
+    """추천 명단에 든 숲·산 장소 가운데 고른 명단과 분류에 맞는 것."""
+    wanted = set(choices) - PROVIDERS.keys()
+    return [
+        item
+        for item in items
+        if not wanted.isdisjoint(official_collections(item.get("curations")))
+        and item.get("lon") is not None
+        and _matches(item.get("category") or "", selection)
+    ]
+
+
 def _in_place_category(category: str, selector: str) -> bool:
     if not selector.startswith("place:"):
         return False

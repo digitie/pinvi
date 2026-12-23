@@ -76,6 +76,15 @@
             "description": "경로는 시작점, 경계는 면 안의 한 점이다",
             "title": "Latitude"
           },
+          "lists": {
+            "default": [],
+            "description": "이 장소가 든 추천 명단",
+            "items": {
+              "$ref": "#/components/schemas/ExportPlaceListEntry"
+            },
+            "title": "Lists",
+            "type": "array"
+          },
           "longitude": {
             "anyOf": [
               {
@@ -86,6 +95,16 @@
               }
             ],
             "title": "Longitude"
+          },
+          "map_place_ids": {
+            "default": [],
+            "description": "같은 곳을 가리키는 kor-travel-map의 다른 자료. 확인한 것만 있다",
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "Map Place Ids",
+            "type": "array"
           },
           "name": {
             "title": "Name",
@@ -112,6 +131,14 @@
               }
             ],
             "title": "Phone Number"
+          },
+          "photos": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/ExportPlacePhoto"
+            },
+            "title": "Photos",
+            "type": "array"
           },
           "place_id": {
             "description": "바뀌지 않는 장소 번호. kor-travel-map에서 온 장소는 Map의 `feature_id`와 같다",
@@ -253,6 +280,81 @@
         "title": "ExportPlaceList",
         "type": "object"
       },
+      "ExportPlaceListEntry": {
+        "properties": {
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "provider": {
+            "title": "Provider",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "title",
+          "provider"
+        ],
+        "title": "ExportPlaceListEntry",
+        "type": "object"
+      },
+      "ExportPlacePhoto": {
+        "properties": {
+          "attribution": {
+            "description": "사진마다 화면에 적을 출처",
+            "title": "Attribution",
+            "type": "string"
+          },
+          "license": {
+            "title": "License",
+            "type": "string"
+          },
+          "location": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Location"
+          },
+          "month": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "촬영한 달(`YYYYMM`)",
+            "title": "Month"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "url": {
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "url",
+          "title",
+          "attribution",
+          "license"
+        ],
+        "title": "ExportPlacePhoto",
+        "type": "object"
+      },
       "ProblemDetails": {
         "properties": {
           "code": {
@@ -344,6 +446,18 @@
               ],
               "description": "데이터셋 이름. 여러 번 쓸 수 있고, 없으면 전체다",
               "title": "Dataset"
+            }
+          },
+          {
+            "description": "추천 명단에 든 곳만",
+            "in": "query",
+            "name": "listed",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "추천 명단에 든 곳만",
+              "title": "Listed",
+              "type": "boolean"
             }
           },
           {

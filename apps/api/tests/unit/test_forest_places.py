@@ -8,7 +8,7 @@ from collections.abc import Callable
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, patch
 from uuid import UUID
 
 import httpx
@@ -28,17 +28,22 @@ from app.clients.kor_travel_forest import (
     KorTravelForestUnavailable,
     create_kor_travel_forest_client,
 )
-from app.clients.kor_travel_map import KorTravelMapFeatureNotFound, KorTravelMapUnavailable
+from app.clients.kor_travel_map import (
+    KorTravelMapClient,
+    KorTravelMapFeatureNotFound,
+    KorTravelMapUnavailable,
+)
 from app.core.config import Settings
+from app.mcp.tools import registry
 from app.schemas.feature import PlaceDetailCard
 from app.services import forest_places
+from app.services import notice_plan_highlights as highlights
 from app.services.category_labels import CategoryLabels
 from app.services.feature_detail import build_detail_card
 from app.services.feature_selection import FeatureSelection, selects
 from app.services.forest_places import (
     ForestPlaces,
     merge_areas,
-    merge_items,
     merge_search,
     overlay,
     read_feature,
@@ -87,6 +92,9 @@ def _raw(place_id: str = FOREST, **over: Any) -> dict[str, Any]:
         },
         "changed_at": "2026-12-23T01:00:00Z",
         "retired_at": None,
+        "lists": [],
+        "photos": [],
+        "map_place_ids": [],
         **over,
     }
 
@@ -133,7 +141,12 @@ class _Forest:
             ids = request.url.params.get_list("id")
             items = [{"requested_id": key, "place": self.places.get(key)} for key in ids]
             return httpx.Response(200, json={"items": items})
-        return httpx.Response(200, json={"items": list(self.places.values()), "truncated": False})
+        params, places = request.url.params, list(self.places.values())
+        if params.get_list("dataset"):
+            places = [p for p in places if p["dataset"] in params.get_list("dataset")]
+        if params.get("listed"):
+            places = [p for p in places if p["lists"]]
+        return httpx.Response(200, json={"items": places, "truncated": False})
 
 
 class _Map:
@@ -147,10 +160,18 @@ class _Map:
         return value
 
     async def get_feature(self, feature_id: str, **_: Any) -> Any:
-        return await self._answer(self.feature)
+        others = self.surfaces.get("features", {})
+        return await self._answer(others.get(feature_id, self.feature))
 
-    async def features_in_bounds(self, **_: Any) -> Any:
+    async def features_in_bounds(self, **query: Any) -> Any:
+        self.surfaces.setdefault("asked", []).append(query)
         return await self._answer(self.surfaces["bounds"])
+
+    async def features_nearby(self, **_: Any) -> Any:
+        return await self._answer(self.surfaces["nearby"])
+
+    async def public_curation_groups(self, **_: Any) -> Any:
+        return await self._answer(self.surfaces.get("groups", {"items": []}))
 
     async def search_features(self, **_: Any) -> Any:
         return await self._answer(self.surfaces["search"])
@@ -487,7 +508,6 @@ def test_same_area_is_shown_once() -> None:
     ours = [{"feature_id": "1", "name": "북한산국립공원"}]
     theirs = [{"feature_id": "2", "name": "북한산국립공원"}, {"feature_id": "3", "name": "낙석"}]
     assert [row["feature_id"] for row in merge_areas(theirs, ours)] == ["3", "1"]
-    assert merge_items([], [to_summary(_place())])[0]["address"] == _raw()["address"]
 
 
 async def _search(map_answer: Any, forest: _Forest, monkeypatch: pytest.MonkeyPatch) -> Any:
@@ -535,6 +555,304 @@ async def test_search_says_so_when_one_side_is_missing(
     found = await _search(map_answer, _Forest(_raw(), status=status), monkeypatch)
     assert [row.name for row in found.results] == names
     assert found.degraded_sources.count("features") == 1
+
+
+# ── 추천 명단, 관광사진 ───────────────────────────────────────────────────────
+
+HUNDRED = {
+    "key": "korean-tourism-100:2023-2024",
+    "title": "2023-2024 한국관광 100선",
+    "provider": "korea-tourism-organization",
+}
+PHOTO = {
+    "url": "https://tong.visitkorea.or.kr/cms2/website/29/1.jpg",
+    "title": "산음의 가을",
+    "attribution": "한국관광공사 (김영호)",
+    "license": "공공누리 제1유형",
+    "month": "202410",
+    "location": None,
+}
+
+
+async def _recommended(
+    choices: list[Any], forest: _Forest, *, zoom: int = 14, **surfaces: Any
+) -> tuple[Any, list[Any]]:
+    asked: list[Any] = []
+    answer = {"items": surfaces.pop("items", []), "clusters": [], "cluster_unit": None}
+    client = _Map(bounds=answer, asked=asked, **surfaces)
+    response = await features_api.features_in_bounds(
+        "user-1",
+        client,  # type: ignore[arg-type]
+        forest=ForestPlaces(_client(forest)),
+        bbox="125.0,33.0,131.0,39.0",
+        zoom=zoom,
+        kinds=None,
+        category_groups=None,
+        category=None,
+        cluster_unit=None,
+        recommendations=choices,
+        limit=500,
+        include_geometry=False,
+    )
+    return response.data, asked
+
+
+async def test_official_lists_show_forest_places_once() -> None:
+    curations = [
+        {"status": "included", "collection_key": HUNDRED["key"], **HUNDRED},
+    ]
+    in_both = {"feature": _map_feature(), "curations": curations}
+    elsewhere = {"feature": _map_feature(feature_id=OTHER, name="경복궁"), "curations": curations}
+    forest = _Forest(_raw(lists=[HUNDRED]), _raw(TRAIL, name="명단에 없는 숲"))
+    for zoom in (7, 14):
+        data, asked = await _recommended(
+            ["tourism100"], forest, zoom=zoom, groups={"items": [in_both, elsewhere]}
+        )
+        assert sorted(item.name for item in data.items) == ["경복궁", "산음자연휴양림"]
+        assert asked == []  # 명단만 골랐으면 전체 지도를 묻지 않는다.
+    other_list, _asked = await _recommended(["passport2"], forest)
+    assert other_list.items == []
+
+
+@pytest.mark.parametrize("zoom", [7, 14])
+async def test_forest_choice_reads_forest_and_falls_back_to_map(zoom: int) -> None:
+    forest = _Forest(_raw(), _raw(TRAIL, dataset="knps_restrooms", name="화장실"))
+    data, asked = await _recommended(["forest"], forest, zoom=zoom)
+    assert ([item.name for item in data.items], asked) == (["산음자연휴양림"], [])
+
+    _data, asked = await _recommended(["forest", "concierge"], forest, zoom=zoom)
+    assert asked[0]["providers"] == ["kor-travel-concierge-youtube"]
+
+    down, asked = await _recommended(
+        ["forest"], _Forest(status=502), zoom=zoom, items=[_map_feature()]
+    )
+    assert [item.name for item in down.items] == ["옛 이름"]
+    assert asked[0]["providers"] == ["python-krforest-api"]
+
+
+async def test_detail_shows_lists_of_both_sides_and_photos() -> None:
+    theirs = {
+        "status": "included",
+        "collection_key": "korean-tourism-100:2025-2026",
+        "title": "2025-2026 한국관광 100선",
+        "provider": "korea-tourism-organization",
+    }
+    place = _place(_raw(lists=[HUNDRED], photos=[PHOTO, {**PHOTO, "license": "모름", "url": "x"}]))
+    both = overlay(_map_feature(curations=[theirs]), place, FOREST)
+    for feature, count in ((both, 2), (to_feature(place), 1)):
+        card = build_detail_card(feature, CategoryLabels({}))
+        assert isinstance(card, PlaceDetailCard)
+        assert len(card.official_collections) == count
+        assert card.introduction is not None
+        [image] = card.introduction.images
+        assert (image.title, image.author, image.kogl_type) == ("산음의 가을", "김영호", 1)
+    # 휴양림 표준데이터가 아닌 장소도 사진이 나온다.
+    garden = _place(_raw(dataset="krforest_arboretums", photos=[PHOTO], attributes={}))
+    card = build_detail_card(to_feature(garden), CategoryLabels({}))
+    assert isinstance(card, PlaceDetailCard) and card.introduction is not None
+    assert card.visit_guide is None
+
+
+# ── 같은 곳의 다른 자료 ───────────────────────────────────────────────────────
+
+TOUR = "01a161cc-0000-7000-8000-0000000000a1"
+CAMP = "01a161cc-0000-7000-8000-0000000000a2"
+
+
+def _tour(**over: Any) -> dict[str, Any]:
+    license_ = {
+        "kogl_type": 1,
+        "derivatives_allowed": True,
+        "commercial_allowed": True,
+        "attribution": "한국관광공사",
+    }
+    images = [
+        {"url": url, "license": license_}
+        for url in (PHOTO["url"], "https://tong.visitkorea.or.kr/cms/resource/2.jpg")
+    ]
+    info = {
+        "source": "tourapi",
+        "description": "관광공사 소개",
+        "images": images,
+        "usage_hours": "09:00~18:00",
+        "fee_text": "어른 1,000원",
+        "accessibility": [
+            {"group": "physical", "facility": "parking", "label": "주차", "text": "2면"}
+        ],
+    }
+    return _map_feature(feature_id=TOUR, name="산음 휴양림", visitor_info=info, **over)
+
+
+def _camp() -> dict[str, Any]:
+    info = {
+        "source": "gocamping",
+        "description": "고캠핑 소개",
+        "usage_hours": "14:00~11:00",
+        "reservation": "온라인",
+    }
+    detail = {"facility_info": {"gocamping_content_id": "1", "manage_status": "휴장"}}
+    return _map_feature(feature_id=CAMP, name="산음 야영장", visitor_info=info, detail=detail)
+
+
+async def _card(client: _Map, forest: _Forest, feature_id: str = FOREST) -> Any:
+    labels = AsyncMock(return_value=CategoryLabels({"03060100": "야영장"}))
+    with patch.object(features_api, "get_category_labels", labels):
+        response = await features_api.get_feature_detail_card(
+            SimpleNamespace(app=SimpleNamespace(state=SimpleNamespace())),  # type: ignore[arg-type]
+            feature_id,
+            "user-1",
+            client,  # type: ignore[arg-type]
+            None,
+            None,
+            None,
+            ForestPlaces(_client(forest)),
+            UnobservedFuelStations(),
+        )
+    return response.data
+
+
+async def test_detail_adds_what_the_same_place_has_elsewhere() -> None:
+    raw = _raw(category="03030000", map_place_ids=[CAMP, TOUR], photos=[PHOTO])
+    card = await _card(_Map(features={TOUR: _tour(), CAMP: _camp()}), _Forest(raw))
+
+    assert card.name == "산음자연휴양림"
+    assert card.introduction.overview == "관광공사 소개"  # 관광공사가 고캠핑보다 앞이다
+    assert card.introduction.attribution == "한국관광공사"
+    assert [image.url.rsplit("/", 1)[1] for image in card.introduction.images] == [
+        "1.jpg",
+        "2.jpg",
+    ]
+    first, tour, camp = card.visit_guide, *card.more_visit_guides
+    assert (first.provider, first.fee_text, first.usage_hours) == (
+        "krforest_recreation_forest",
+        "무료",
+        None,
+    )
+    assert (tour.provider, tour.usage_hours, tour.fee_text) == ("tourapi", "09:00~18:00", None)
+    assert [item.facility for item in tour.accessibility] == ["parking"]
+    assert (camp.provider, camp.usage_hours, camp.reservation) == ("gocamping", None, "온라인")
+    assert card.operating_status is None  # 휴양림이 쉬는 것은 아니다
+    assert card.degraded_providers == []
+
+
+@pytest.mark.parametrize(
+    ("answer", "delay", "degraded"),
+    [
+        (KorTravelMapFeatureNotFound("없음"), 0.0, []),
+        (None, 0.0, []),
+        (KorTravelMapUnavailable("down"), 0.0, ["same_places"]),
+        (None, 5.0, ["same_places"]),
+    ],
+)
+async def test_detail_without_the_same_place(
+    monkeypatch: pytest.MonkeyPatch, answer: Any, delay: float, degraded: list[str]
+) -> None:
+    """지웠거나 숨긴 짝은 없는 것이고, 늦거나 멈춘 것은 못 받았다고 알린다. 어느 쪽이든 forest 정보는 보인다."""
+    monkeypatch.setattr(forest_places, "MAP_EXTRA_SECONDS", 0.05)
+    client = _Map(answer, delay=delay)
+    card = await asyncio.wait_for(_card(client, _Forest(_raw(map_place_ids=[TOUR]))), 1)
+    assert (card.name, card.more_visit_guides) == ("산음자연휴양림", [])
+    assert card.degraded_providers == degraded
+
+
+async def test_a_closed_campground_says_so() -> None:
+    raw = _raw(dataset="knps_campgrounds", category="03060100", attributes={}, map_place_ids=[CAMP])
+    card = await _card(_Map(features={CAMP: _camp()}), _Forest(raw))
+    assert card.operating_status == "temporarily_closed"
+    assert (card.visit_guide.provider, card.more_visit_guides) == ("gocamping", [])
+
+
+async def test_the_other_number_still_opens_its_own_place() -> None:
+    card = await _card(_Map(_tour()), _Forest(_raw(map_place_ids=[TOUR])), TOUR)
+    assert (card.name, card.visit_guide.fee_text) == ("산음 휴양림", "어른 1,000원")
+
+
+async def test_map_view_shows_one_marker_for_the_same_place() -> None:
+    restaurant = _map_feature(feature_id=OTHER, name="식당")
+    raw = _raw(map_place_ids=[CAMP, TOUR])
+    for items in ([_tour(), _map_feature(), _camp(), restaurant], [_tour(), _camp(), restaurant]):
+        data = await _bounds(items, _Forest(raw))
+        assert [item.name for item in data.items] == ["산음자연휴양림", "식당"]
+        assert data.items[0].feature_id == FOREST
+        down = await _bounds(items, _Forest(raw, status=502))
+        assert "산음 휴양림" in {item.name for item in down.items}
+    # 분류 조건으로 숲·산 장소가 빠지면 Map 장소가 나온다.
+    data = await _bounds([_tour(category="01000000")], _Forest(raw), category_groups=["01000000"])
+    assert [item.name for item in data.items] == ["산음 휴양림"]
+
+
+async def test_search_keeps_the_seat_of_the_same_place(monkeypatch: pytest.MonkeyPatch) -> None:
+    items = [_tour(), _map_feature(feature_id=OTHER, name="산음 식당"), _camp()]
+    found = await _search({"items": items}, _Forest(_raw(map_place_ids=[TOUR, CAMP])), monkeypatch)
+    assert [row.name for row in found.results] == ["산음자연휴양림", "산음 식당"]
+
+
+async def test_mcp_search_keeps_the_region_and_shows_the_same_place_once() -> None:
+    answer = httpx.MockTransport(
+        lambda _: httpx.Response(200, json={"data": {"items": [_tour()]}, "meta": {}})
+    )
+    client = KorTravelMapClient(
+        httpx.AsyncClient(base_url="https://map.test", transport=answer), public_api_key="k"
+    )
+    forest = _Forest(_raw(map_place_ids=[TOUR]), _raw(TRAIL, name="산음 밖", latitude=35.0))
+    state = SimpleNamespace(
+        kor_travel_map_client=client, forest_places=ForestPlaces(_client(forest))
+    )
+    try:
+        found = await registry._search_features(
+            request=SimpleNamespace(app=SimpleNamespace(state=state)),  # type: ignore[arg-type]
+            args=registry.SearchFeaturesArgs(q="산음", bounds="127,37,128,38"),
+        )
+    finally:
+        await client.aclose()
+    [item] = found["items"]
+    assert (item["feature_id"], item["name"]) == (FOREST, "산음자연휴양림")
+    assert forest_places.TWINS not in item
+
+
+def test_nearby_picks_of_a_notice_plan_show_one_place_with_every_list() -> None:
+    def group(number: str, title: str) -> dict[str, Any]:
+        curation = {
+            "theme_name": title,
+            "title": title,
+            "edition_key": "2025-2026",
+            "item_summary": "소개",
+            "source_url": "https://example.test",
+            "status": "included",
+        }
+        feature = _map_feature(feature_id=number, name=number)
+        return {"feature": feature, "curations": [curation]}
+
+    listed = [to_summary(_place(_raw(lists=[HUNDRED], map_place_ids=[TOUR])))]
+    groups = [group(OTHER, "다른 곳"), group(TOUR, HUNDRED["title"]), group(FOREST, "수목원")]
+    found = highlights.select_curated(
+        highlights.with_forest_groups(groups, listed), exclude_feature_ids=set(), anchors=[]
+    )
+    themes = {pick.feature_id: [theme.collection_title for theme in pick.themes] for pick in found}
+    assert set(themes) == {OTHER, FOREST}
+    assert sorted(themes[FOREST]) == sorted([HUNDRED["title"], "수목원"])
+
+
+async def test_nearby_sorts_forest_places_by_distance() -> None:
+    near = {**_map_feature(feature_id=OTHER, name="식당"), "distance_m": 10.0}
+    tour = {**_tour(), "distance_m": 20.0}
+    far = {**_map_feature(feature_id=CAMP, name="먼 식당"), "distance_m": 900.0}
+    forest = _Forest(_raw(map_place_ids=[TOUR]), _raw(TRAIL, name="범위 밖", latitude=37.9))
+    response = await features_api.features_nearby(
+        "user-1",
+        UnobservedFuelStations(),
+        None,
+        _Map(nearby={"items": [near, tour, far]}),  # type: ignore[arg-type]
+        ForestPlaces(_client(forest)),
+        SimpleNamespace(state=SimpleNamespace()),  # type: ignore[arg-type]
+        lon=127.57,
+        lat=37.601,
+        radius_m=1000,
+        kinds=None,
+        category=None,
+        limit=100,
+    )
+    assert [item.name for item in response.data] == ["식당", "산음자연휴양림", "먼 식당"]
 
 
 # ── 이 장소가 속한 구역 ───────────────────────────────────────────────────────
@@ -594,7 +912,7 @@ async def test_requests_stay_within_the_contract() -> None:
     places = ForestPlaces(_client(forest))
     await places.lookup([FOREST])
     await places.search("산음", limit=100)
-    await places.in_bounds(west=127.0, south=37.0, east=128.0, north=43.0)
+    await places.in_bounds((127.0, 37.0, 128.0, 43.0), listed=True)
     await places.areas_containing(latitude=37.6, longitude=127.0)
 
     assert {r.url.path for r in forest.requests} == set(SPEC["paths"])

@@ -35,7 +35,7 @@ import {
   cardIntroduction,
   cardOperationUnconfirmed,
   cardTemporarilyClosed,
-  cardVisitGuide,
+  cardVisitGuides,
   cardWikipedia,
   closureAsOfLabel,
   featureResolutionNotice,
@@ -387,9 +387,10 @@ function IntroductionSections({
   const [failedImageUrls, setFailedImageUrls] = useState<ReadonlySet<string>>(() => new Set());
   const introduction = cardIntroduction(card);
   const layout = introductionLayout(introduction, cardWikipedia(card), failedImageUrls);
-  const visitGuide = cardVisitGuide(card);
   // 영업 정보가 이미 보이는 이용시간·휴무는 이용 안내에서 뺀다(같은 원문이 두 번 보이지 않게).
-  const omit = omitShownHours(details, visitGuide?.provider);
+  const visitGuides = cardVisitGuides(card)
+    .map((guide) => ({ guide, omit: omitShownHours(details, guide.provider) }))
+    .filter(({ guide, omit }) => visitGuideHasContent(guide, { omit }));
   return (
     <>
       {layout.about && (
@@ -409,10 +410,19 @@ function IntroductionSections({
           </div>
         </section>
       )}
-      {visitGuideHasContent(visitGuide, { omit }) && (
+      {visitGuides.length > 0 && (
         <section aria-label="이용 안내" className={SECTION_CLASS} data-testid="place-info-guide">
           <h3 className="mb-1.5 text-sm font-semibold text-ink">이용 안내</h3>
-          <VisitGuide guide={visitGuide} testId="place-info-visit-guide" omit={omit} />
+          <div className="space-y-3">
+            {visitGuides.map(({ guide, omit }, index) => (
+              <VisitGuide
+                key={guide.provider}
+                guide={guide}
+                testId={`place-info-visit-guide${index ? `-${index + 1}` : ''}`}
+                omit={omit}
+              />
+            ))}
+          </div>
         </section>
       )}
       {layout.wikipediaSeparate && (

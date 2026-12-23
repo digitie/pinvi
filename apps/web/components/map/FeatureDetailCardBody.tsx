@@ -34,7 +34,7 @@ import {
   cardIntroduction,
   cardOperationUnconfirmed,
   cardTemporarilyClosed,
-  cardVisitGuide,
+  cardVisitGuides,
   closedPlaceNotice,
   closureAsOfLabel,
   cardWikipedia,
@@ -226,8 +226,7 @@ function FeatureDetailCardBodyView0Part0({
 }) {
   const { testId, card } = viewModel;
   const introduction = cardIntroduction(card);
-  const guide = cardVisitGuide(card);
-  const visitGuide = visitGuideHasContent(guide) ? guide : null;
+  const visitGuides = cardVisitGuides(card).filter((guide) => visitGuideHasContent(guide));
   const closed = closedPlaceNotice(card.closed_on);
   return (
     <div
@@ -288,14 +287,22 @@ function FeatureDetailCardBodyView0Part0({
       {card.kind === 'notice' && <NoticeFacts card={card} testId={testId} />}
 
       {/* 이용 안내(이용시간·휴무·요금·주차·무장애·반려동물) — 출처 문장 그대로, 값이 없으면 블록이 없다. */}
-      {visitGuide && (
+      {visitGuides.length > 0 && (
         <section
           aria-label="이용 안내"
           className="border-t border-hairline pt-3"
           data-testid={`${testId}-visit-guide-section`}
         >
           <h3 className="mb-1.5 text-xs font-semibold text-ink">이용 안내</h3>
-          <VisitGuide guide={visitGuide} testId={`${testId}-visit-guide`} />
+          <div className="space-y-3">
+            {visitGuides.map((guide, index) => (
+              <VisitGuide
+                key={guide.provider}
+                guide={guide}
+                testId={`${testId}-visit-guide${index ? `-${index + 1}` : ''}`}
+              />
+            ))}
+          </div>
         </section>
       )}
 

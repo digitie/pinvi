@@ -28037,6 +28037,14 @@
             "title": "Marker Icon",
             "type": "string"
           },
+          "more_visit_guides": {
+            "items": {
+              "$ref": "#/components/schemas/VisitGuide"
+            },
+            "maxItems": 3,
+            "title": "More Visit Guides",
+            "type": "array"
+          },
           "name": {
             "title": "Name",
             "type": "string"
