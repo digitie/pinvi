@@ -12,6 +12,10 @@ class HealthResponse(BaseModel):
     git_sha: str | None = None
 
 
+class AdminLoginHealthResponse(BaseModel):
+    ready: bool
+
+
 class HealthDbResponse(BaseModel):
     status: Literal["ok"] = "ok"
     database: Literal["ok"] = "ok"

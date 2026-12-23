@@ -91,6 +91,8 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         version=__version__,
         environment=settings.pinvi_environment,
     )
+    if problem := settings.admin_proxy_problem():
+        log.error("pinvi.admin_login.unavailable", reason=problem)
     for warning in validate_geofence_configuration():
         log.warning("pinvi.geofence.config_warning", warning=warning)
     for warning in email_config_warnings():

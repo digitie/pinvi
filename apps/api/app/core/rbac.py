@@ -2,7 +2,7 @@
 
 관리 화면의 웹 서버가 세션을 확인하고 내부 비밀과 계정 ID를 붙여 부른다(`app.middleware.admin_proxy`). 여기서는
 `app.admin_accounts`에서 계정이 켜져 있는지와 권한을 읽는다. 일반 사용자의 쿠키와 토큰은 보지 않는다.
-하나라도 맞지 않으면 `404 RESOURCE_NOT_FOUND`다(SPEC V8 M-14 — 존재를 숨긴다).
+내부 비밀의 설정이 잘못됐으면 `503 ADMIN_LOGIN_UNAVAILABLE`, 그 밖에 하나라도 맞지 않으면 `404 RESOURCE_NOT_FOUND`다(SPEC V8 M-14 — 존재를 숨긴다).
 """
 
 from __future__ import annotations
@@ -16,6 +16,7 @@ from fastapi import HTTPException, Request, status
 from kortravelcommon.ops.context import actor_var
 from sqlalchemy import select
 
+from app.core.config import settings
 from app.core.deps import DbSession
 from app.db import session as db_session
 from app.models.admin_account import AdminAccount
@@ -44,6 +45,14 @@ def _not_found() -> HTTPException:
 
 
 def _from_admin_web(request: Request) -> bool:
+    if settings.admin_proxy_problem() is not None:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail={
+                "code": "ADMIN_LOGIN_UNAVAILABLE",
+                "message": "관리자 로그인 설정을 확인해야 합니다.",
+            },
+        )
     return getattr(request.state, "admin_proxy", False) is True
 
 

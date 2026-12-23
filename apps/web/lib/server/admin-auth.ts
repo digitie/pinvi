@@ -148,7 +148,8 @@ export async function handleSession(request: Request): Promise<Response> {
 
 /** 업로드와 내려받기 주소는 API가 공개 주소로 만든다. */
 function publicApi(): Record<string, string> {
-  const url = new URL(process.env.NEXT_PUBLIC_PINVI_API_URL ?? 'http://localhost:12801');
+  const url = URL.parse(process.env.NEXT_PUBLIC_PINVI_API_URL ?? 'http://localhost:12801');
+  if (!url) return {};
   return { 'x-forwarded-proto': url.protocol.slice(0, -1), 'x-forwarded-host': url.host };
 }
 

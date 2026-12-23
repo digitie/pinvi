@@ -70,7 +70,7 @@ A로 했다.
 | `PINVI_API_INTERNAL_URL` | 웹 | 웹 서버가 부르는 API 주소 |
 | `PINVI_ADMIN_PROXY_SECRET` | 웹, API | 둘이 나누는 비밀. 32자 이상 |
 
-하나라도 비면 관리자 로그인이나 관리 API만 닫히고, 일반 사용자의 화면과 로그인은 그대로 열린다. 세션 시간은 다른 앱과 같은 공용 기본값(8시간)이다.
+하나라도 비거나 `PINVI_ADMIN_PROXY_SECRET`이 잘못되면(32~512자의 공백 없는 ASCII가 아니거나 API의 다른 설정값과 같음) 관리자 로그인이나 관리 API만 닫히고, 일반 사용자의 화면과 로그인은 그대로 열린다. API는 이때 시작 로그(`pinvi.admin_login.unavailable`)에 이유(`missing`, `invalid`, `reused`)를 남기고, 관리 API와 [`GET /health/admin-login`](../api/health.md)은 `503`으로 답한다. 세션 시간은 다른 앱과 같은 공용 기본값(8시간)이다.
 
 ## 4. 작업 기록
 

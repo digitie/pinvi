@@ -25,12 +25,11 @@ from pathlib import Path
 import pytest
 import pytest_asyncio
 from httpx import AsyncClient
-from pydantic import SecretStr
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.pool import NullPool
 
-from tests.integration._admin_web import ADMIN_PROXY_SECRET, AdminWebTransport
+from tests.integration._admin_web import AdminWebTransport
 from tests.integration._disposable_pg import make_nondurable
 
 API_DIR = Path(__file__).resolve().parents[2]
@@ -154,7 +153,6 @@ async def session_factory(_database_url: str):  # type: ignore[no-untyped-def]
     from app.core.config import settings
 
     settings.pinvi_database_url = _database_url
-    settings.pinvi_admin_proxy_secret = SecretStr(ADMIN_PROXY_SECRET)
 
     # NullPool: 연결을 풀에 재사용하지 않는다. 테스트에서 미들웨어 세션 + 라우트
     # 세션이 같은 풀 커넥션을 공유하다 "another operation is in progress" 가 나는

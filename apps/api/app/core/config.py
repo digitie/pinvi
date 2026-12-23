@@ -41,6 +41,7 @@ from app.core.m05_runtime_lease import (
     M05RuntimeLeaseVerifier,
 )
 
+AdminProxyProblem = Literal["missing", "invalid", "reused"]
 PinviEnvironment = Literal["development", "test", "smoke", "isolated", "staging", "production"]
 _STRICT_RESTORE_EXECUTOR_ENVIRONMENTS = frozenset({"staging", "production"})
 # 개발용 자리표시자 — `.local`은 Resend가 검증할 수 없어 실제 발송은 403이다(#720).
@@ -701,8 +702,8 @@ class Settings(BaseSettings):
     # 세션은 `pinvi_refresh_token_days` 미끄럼 만료가 먼저 걸리고, 어느 쪽도 이 상한을 넘지 못한다.
     # 0110의 `user_sessions.absolute_expires_at` 기본값(365일)이 이 상한의 최댓값이다.
     pinvi_remember_me_days: int = Field(default=365, ge=1, le=365)
-    # 관리 화면의 웹 서버가 관리 API를 부를 때 붙이는 내부 비밀. 비어 있으면 관리 API가 열리지 않는다. 웹의 세션 서명
-    # 키와 다른 값을 쓴다.
+    # 관리 화면의 웹 서버가 관리 API를 부를 때 붙이는 내부 비밀. 없거나 잘못되면 API는 뜨고
+    # 관리 API만 503으로 닫힌다(`admin_proxy_problem`). 웹의 세션 서명 키와 다른 값을 쓴다.
     pinvi_admin_proxy_secret: SecretStr = SecretStr("")
     pinvi_mcp_jwt_secret: str = Field(default="pinvi-local-mcp-secret-change-me", min_length=32)
     pinvi_mcp_token_default_days: int = 30
@@ -1662,13 +1663,22 @@ class Settings(BaseSettings):
             return None
         return value
 
-    @field_validator("pinvi_admin_proxy_secret")
-    @classmethod
-    def _admin_proxy_secret_is_long_enough(cls, value: SecretStr) -> SecretStr:
-        secret = value.get_secret_value().strip()
-        if secret and len(secret) < 32:
-            raise ValueError("PINVI_ADMIN_PROXY_SECRET은 32자 이상이어야 합니다.")
-        return SecretStr(secret)
+    def admin_proxy_problem(self) -> AdminProxyProblem | None:
+        """관리 API를 열 수 없는 이유. 값은 담지 않는다. 관리자 설정 때문에 일반 사용자까지 막지 않게 시작은 막지 않는다."""
+        secret = self.pinvi_admin_proxy_secret.get_secret_value()
+        if not secret.strip():
+            return "missing"
+        if not re.fullmatch(r"[!-~]{32,512}", secret):
+            return "invalid"
+        for name in type(self).model_fields:
+            if name == "pinvi_admin_proxy_secret":
+                continue
+            value = getattr(self, name)
+            if isinstance(value, SecretStr):
+                value = value.get_secret_value()
+            if isinstance(value, str) and value.strip() == secret:
+                return "reused"
+        return None
 
     @field_validator("pinvi_resend_from_email", mode="before")
     @classmethod

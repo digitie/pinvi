@@ -13,9 +13,10 @@ import pytest_asyncio
 from fastapi.dependencies.models import Dependant
 from fastapi.routing import APIRoute, RouteContext, iter_route_contexts
 from httpx import ASGITransport, AsyncClient
+from pydantic import SecretStr
 from sqlalchemy import select
 
-from app.core.config import settings
+from app.core.config import Settings, settings
 from app.core.deps import get_current_user_id
 from app.core.ip_hash import client_ip_hash
 from app.models.admin_account import AdminAccount, AdminAuthEvent
@@ -31,7 +32,12 @@ from app.services.admin_role_transition import (
     plan_restore,
     plan_revoke,
 )
-from tests.integration._admin_web import ADMIN_PROXY_SECRET, SECRET_HEADER, admin_headers
+from tests.integration._admin_web import (
+    ACCOUNT_HEADER,
+    ADMIN_PROXY_SECRET,
+    SECRET_HEADER,
+    admin_headers,
+)
 
 WEB = {SECRET_HEADER: ADMIN_PROXY_SECRET}
 
@@ -128,6 +134,66 @@ async def test_user_session_opens_no_admin_api(
                 if response.status_code != 404:
                     opened.append((method, route.path, response.status_code))
     assert opened == []
+
+
+@pytest.mark.parametrize(
+    ("secret", "fault"),
+    [
+        ("", "missing"),
+        (" " * 40, "missing"),
+        ("short-secret", "invalid"),
+        ("한" * 40, "invalid"),
+        ("with space " * 4, "invalid"),
+        ("shared-service-token-0123456789abcdef", "reused"),
+    ],
+)
+async def test_broken_secret_closes_only_the_admin_api(
+    raw, session_factory, auth_cookies, unlimited, monkeypatch, secret: str, fault: str
+) -> None:
+    """비밀이 없거나 짧거나 다른 토큰과 같으면, 그 값을 그대로 보내도 관리 API는 열리지 않고 나머지는 답한다."""
+    admin = _account()
+    await _sync(raw, admin)
+    monkeypatch.setattr(settings, "pinvi_admin_proxy_secret", SecretStr(secret))
+    monkeypatch.setattr(
+        settings,
+        "pinvi_kor_travel_transport_service_token",
+        SecretStr("shared-service-token-0123456789abcdef"),
+    )
+    sent = [(SECRET_HEADER.encode(), secret.encode())]
+    account = [sent[0], (ACCOUNT_HEADER.encode(), admin["id"].encode())]
+    opened = [
+        (method, route.path, response.status_code)
+        for route in _routes()
+        if route.path.startswith("/admin")
+        for method, path in _requests(route)
+        for headers in ([], sent, account)
+        if (response := await raw.request(method, path, headers=headers)).status_code != 503
+    ]
+    assert opened == []
+
+    assert (await raw.get("/health")).status_code == 200
+    health = await raw.get("/health/admin-login")
+    assert (health.status_code, health.json()) == (503, {"ready": False})
+    assert settings.admin_proxy_problem() == fault
+    user_id = await _user(session_factory, roles=["user"])
+    raw.cookies.update(auth_cookies(str(user_id)))
+    assert (await raw.get("/auth/me")).status_code == 200
+
+
+async def test_empty_sync_tells_whether_the_secret_matches(raw, session_factory) -> None:
+    """배포 확인이 쓰는 구분이다. 빈 목록 요청은 비밀이 맞으면 422, 틀리면 404이고 계정을 바꾸지 않는다."""
+    await _sync(raw, _account())
+    for headers, expected in ((WEB, 422), ({SECRET_HEADER: "x" * 40}, 404), ({}, 404)):
+        response = await raw.put("/admin/internal/accounts", json={}, headers=headers)
+        assert response.status_code == expected
+    async with session_factory() as db:
+        assert [row.active for row in await db.scalars(select(AdminAccount))] == [True]
+
+
+def test_broken_secret_does_not_stop_the_api() -> None:
+    settings_ = Settings(pinvi_admin_proxy_secret=SecretStr("short-secret"))
+    assert settings_.admin_proxy_problem() == "invalid"
+    assert "short-secret" not in repr(settings_)
 
 
 async def test_admin_session_opens_no_user_api(raw, session_factory, unlimited) -> None:

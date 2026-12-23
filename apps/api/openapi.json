@@ -5726,6 +5726,19 @@
         "title": "AdminLocationLogArchiveSummary",
         "type": "object"
       },
+      "AdminLoginHealthResponse": {
+        "properties": {
+          "ready": {
+            "title": "Ready",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "ready"
+        ],
+        "title": "AdminLoginHealthResponse",
+        "type": "object"
+      },
       "AdminMcpTokenIssueRequest": {
         "properties": {
           "access_reason": {
@@ -51259,6 +51272,38 @@
           }
         },
         "summary": "Health",
+        "tags": [
+          "health"
+        ]
+      }
+    },
+    "/health/admin-login": {
+      "get": {
+        "description": "관리 API를 열 수 있는 설정인지. 밖에서도 열리므로 이유는 시작 로그와 `pinvi-deploy-check`에만 남긴다.",
+        "operationId": "admin_login_health_health_admin_login_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminLoginHealthResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminLoginHealthResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Admin Login Health",
         "tags": [
           "health"
         ]

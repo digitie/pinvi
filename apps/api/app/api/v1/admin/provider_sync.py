@@ -27,11 +27,11 @@ from app.services.admin_audit import append_admin_audit
 from app.services.kor_travel_map_ops_projection import (
     KorTravelMapOpsContractError,
     pipeline_executions_canonical_url,
-    project_dataset_grid_snapshot,
     project_pipeline_cancellation,
     project_pipeline_execution,
     project_pipeline_executions,
     project_pipeline_page_next_cursor,
+    project_provider_sync,
 )
 
 router = APIRouter(prefix="/admin/provider-sync", tags=["admin"])
@@ -74,7 +74,7 @@ async def list_provider_sync(
     with map_ops_errors(message_subject="kor_travel_map provider sync"):
         data = await admin_client.list_ops_datasets()
     try:
-        snapshot = project_dataset_grid_snapshot(data, key=key)
+        provider_sync = project_provider_sync(data, key=key)
     except KorTravelMapOpsContractError as exc:
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
@@ -83,14 +83,7 @@ async def list_provider_sync(
                 "message": "kor_travel_map dataset grid 형식이 올바르지 않습니다.",
             },
         ) from exc
-    return Envelope.of(
-        AdminProviderSyncResponse(
-            items=snapshot.items,
-            total=len(snapshot.items),
-            schedule_source_status=snapshot.schedule_source_status,
-            schedule_source_errors=snapshot.schedule_source_errors,
-        )
-    )
+    return Envelope.of(provider_sync)
 
 
 @router.get("/import-jobs", response_model=Envelope[AdminProviderImportJobsResponse])

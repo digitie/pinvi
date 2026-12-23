@@ -22,7 +22,8 @@ read -rs PASSWORD && printf '%s' "$PASSWORD" | node scripts/admin-login-init.mjs
 3. 세션 서명 키, 내부 비밀, 공개 주소를 넣는다. 내부 비밀은 웹과 API가 같은 값을 쓴다.
 4. Manager에서 PinVi의 저장소를 준비하고 켠다. 켜기 전에는 Manager가 새 웹 이미지의 배포를 거절한다.
 5. API 이미지(migration 포함)를 바꾸고, 바로 이어서 웹 이미지를 바꾼다. 그 사이에는 관리 화면만 닫힌다.
-6. 확인한다.
+6. API 컨테이너에서 `pinvi-deploy-check`를 부른다. Map 조회가 되면 0으로 끝나고 `admin_login`이 `null`이다. 비밀번호를 쓰지 않는다.
+7. 화면에서 확인한다.
    - 첫 화면이 열리고 일반 사용자로 로그인된다.
    - `/admin`이 관리자 로그인으로 가고, 새 계정으로 로그인된다.
    - 사용자, 추천 여행, 운영 개요, 감사가 열린다. 감사의 "관리자 로그인"에 방금 로그인이 있다.
@@ -30,7 +31,7 @@ read -rs PASSWORD && printf '%s' "$PASSWORD" | node scripts/admin-login-init.mjs
 
 ## 3. 일반 계정의 관리자 권한 빼기
 
-소유자가 2의 6을 확인한 뒤에만 한다. 이전 이미지로 돌아갈 길을 닫는 일이다.
+소유자가 2의 7을 확인한 뒤에만 한다. 이전 이미지로 돌아갈 길을 닫는 일이다.
 
 ```bash
 pinvi-admin-roles revoke-legacy --by <관리자 아이디>            # 바꿀 계정 수만 보인다

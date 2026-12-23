@@ -6,7 +6,7 @@
 - `X-Pinvi-Admin-Id`: 로그인한 계정의 ID. 계정이 없는 내부 요청에는 없다
 - `X-Pinvi-Admin-Client-Ip`: 웹 서버가 본 접속 주소. 작업 기록의 주소가 웹 서버 주소로 남지 않게 한다
 
-비밀이 맞으면 `request.state.admin_proxy`를 참으로 두고, 일반 사용자의 쿠키와 `Authorization`은 버린다. 맞지 않으면 아무 표시도
+비밀이 없거나 잘못 설정됐으면 어떤 요청도 인정하지 않는다(권한 확인이 503으로 답한다). 비밀이 맞으면 `request.state.admin_proxy`를 참으로 두고, 일반 사용자의 쿠키와 `Authorization`은 버린다. 맞지 않으면 아무 표시도
 하지 않는다(권한 확인이 404로 답한다). 세 헤더는 어느 경우에도 안쪽으로 넘기지 않는다. 가장 바깥에 둔다.
 """
 
@@ -64,7 +64,7 @@ class AdminProxyMiddleware:
         verified = (
             scope["type"] == "http"
             and scope["path"].startswith("/admin/")
-            and bool(expected)
+            and settings.admin_proxy_problem() is None
             and constant_time_equal(sent.get(SECRET_HEADER.lower().encode(), ""), expected)
         )
         dropped = _OWN | _USER_CREDENTIALS if verified else _OWN
