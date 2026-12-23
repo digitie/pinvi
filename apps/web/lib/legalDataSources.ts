@@ -9,7 +9,7 @@ export const DATA_SOURCES: LegalDoc = {
   slug: 'data-sources',
   title: 'Pinvi 데이터 출처·라이선스 고지',
   draft: true,
-  version: 'draft-0.1',
+  version: 'draft-0.2',
   effectiveDate: null,
   summary:
     'Pinvi 화면에 보이는 장소 소개·사진·날씨·교통·지도 정보 가운데 운영자가 만들지 않은 정보의 출처와 이용 조건(라이선스)을 한곳에 모았습니다. 현재 내부 테스트 단계이며, 확인이 끝나지 않은 이용 조건은 [공개 전 확정]으로 표시했습니다.',
@@ -67,7 +67,7 @@ export const DATA_SOURCES: LegalDoc = {
           status: '보여 주는 중',
           provider: '한국관광공사',
           usage:
-            '관광지·문화시설·레포츠 장소와 축제·행사의 이름·위치·기간, 소개문과 사진, 이용 안내(이용시간·쉬는 날·주차·요금·무장애 정보). 장소 상세, 지도 말풍선, 여행 장소 정보에 보입니다.',
+            '관광지·문화시설·레포츠 장소와 축제·행사의 이름·위치·기간, 소개문과 사진, 이용 안내(이용시간·쉬는 날·주차·요금·무장애 정보). 장소 상세, 지도 말풍선, 여행 장소 정보에 보입니다. 로그인하지 않은 첫 화면과 로그인 화면에는 축제·행사의 이름·기간·장소·누리집이 보입니다.',
           license:
             '공공데이터포털 이용허락범위 "제한 없음". 사진은 사진마다 붙은 공공누리 유형(제0~4유형)을 따르고 기업 CI·BI로 쓸 수 없습니다. 공공누리 유형을 알 수 없는 사진은 보여 주지 않습니다.',
           attribution:
@@ -311,7 +311,7 @@ export const DATA_SOURCES: LegalDoc = {
           status:
             '보여 주는 중 — 교통 데이터 시스템을 거쳐 지도와 장소 검색의 여객선터미널로 보입니다.',
           provider: '공공데이터포털 국내선박운항정보 제공기관 [공개 전 확정: 기관명 확인]',
-          usage: '여객선 항구(여객선터미널)의 이름·위치.',
+          usage: '여객선 항구(여객선터미널)의 이름·위치, 배 출발 시각·배 이름·목적지·요금.',
           license: '[공개 전 확정: 국내선박운항정보 데이터셋의 이용허락범위 확인]',
           attribution: '장소마다 따로 표시하지 않고 이 고지로 출처를 밝힙니다.',
           links: [
@@ -577,6 +577,44 @@ export const DATA_SOURCES: LegalDoc = {
           ],
         },
         {
+          name: 'Natural Earth 지도',
+          status: '보여 주는 중',
+          provider: 'Natural Earth(공개 지도 자료 모음)',
+          usage: '첫 화면의 전국 지도 그림(해안선과 시·도 경계).',
+          license: '퍼블릭 도메인 — 조건 없이 이용할 수 있습니다.',
+          attribution: '첫 화면 지도 아래에 "지도: Natural Earth".',
+          links: [
+            {
+              label: 'Natural Earth 이용 조건',
+              href: 'https://www.naturalearthdata.com/about/terms-of-use/',
+            },
+          ],
+        },
+        {
+          name: '위키미디어 공용 사진',
+          status: '보여 주는 중',
+          provider: '위키미디어 공용에 사진을 올린 사람',
+          usage:
+            '첫 화면과 로그인 화면의 사진 세 장(경복궁 근정전, 덕수궁 수문장 교대식, 2023년 서울빛초롱축제).',
+          license:
+            '사진마다 다릅니다. 경복궁은 CC BY-SA 3.0, 덕수궁은 CC BY 2.0, 서울빛초롱축제는 CC0 1.0입니다. 크기를 줄이고 일부 영역만 보여 줍니다.',
+          attribution: '사진 아래에 올린 사람(원본 링크)과 라이선스(안내 링크)를 적습니다.',
+          links: [
+            {
+              label: '경복궁 근정전',
+              href: 'https://commons.wikimedia.org/wiki/File:Gyeongbokgung-GeunJeongJeon.jpg',
+            },
+            {
+              label: '덕수궁 수문장 교대식',
+              href: 'https://commons.wikimedia.org/wiki/File:Deoksugungchangingofguard1.jpg',
+            },
+            {
+              label: '서울빛초롱축제',
+              href: 'https://commons.wikimedia.org/wiki/File:2023_서울빛초롱축제%28광화문%29.jpg',
+            },
+          ],
+        },
+        {
           name: 'Maki 지도 아이콘',
           status: '보여 주는 중',
           provider: 'Mapbox(오픈소스 아이콘 모음 Maki)',
@@ -615,7 +653,7 @@ export const DATA_SOURCES: LegalDoc = {
       heading: '6. 고지의 변경',
       paragraphs: [
         '출처를 더하거나 빼거나 이용 조건이 확인되면 이 고지를 고치고 버전을 올립니다.',
-        '시행일: (미정). 첫 판: draft-0.1(2026-12-01).',
+        '시행일: (미정). 이전 버전: draft-0.1(2026-12-01).',
       ],
     },
   ],

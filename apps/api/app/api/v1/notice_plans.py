@@ -19,7 +19,7 @@ from app.schemas.notice import (
     NoticePlanResponse,
     NoticePoiResponse,
 )
-from app.services.forest_places import OptionalForestPlacesDep
+from app.services.direct_places import OptionalDirectPlacesDep
 from app.services.notice_plan import (
     NoticePlanCopyError,
     NoticePlanNotFoundError,
@@ -104,7 +104,7 @@ async def get_plan_highlights(
     notice_plan_id: uuid.UUID,
     db: DbSession,
     kor_travel_map: OptionalKorTravelMapHttpClientDep,
-    forest: OptionalForestPlacesDep,
+    forest: OptionalDirectPlacesDep,
 ) -> Envelope[NoticePlanHighlightsResponse]:
     """추천 여행 주변 정보 — 기간 중 축제·행사 + 주변 큐레이션 장소(kor-travel-map 공개 표면).
 

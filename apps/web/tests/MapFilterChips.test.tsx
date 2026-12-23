@@ -78,7 +78,7 @@ function renderChips(over: Partial<MapFilterChipsProps> = {}) {
 
 /** 탐색 지도 검색창 아래 분류 칩 줄(2026-11-29 kind, 2026-12-01 장소 세부 분류 — OR). */
 describe('MapFilterChips', () => {
-  it('[전체][장소] ⎸ [관광지][음식점][카페][숙박][역][공항][휴게소] ⎸ [축제·행사][공지] + 교통 2개 = 13개', () => {
+  it('[전체][장소] ⎸ [관광지][음식점][카페][숙박][역][공항][여객선][휴게소] ⎸ [축제·행사][공지] + 교통 2개 = 14개', () => {
     renderChips({ filters: filters(['event']) });
     const kinds = screen.getByRole('group', { name: '장소 분류' });
     expect(
@@ -94,19 +94,20 @@ describe('MapFilterChips', () => {
       '숙박',
       '역',
       '공항',
+      '여객선',
       '휴게소',
       '축제·행사',
       '공지',
     ]);
-    // 분류 7개는 장소 칩 바로 뒤의 중첩 group이다. '휴게소 유가' kind 칩은 없다(2026-12-02 — Map PG 유가 feature 퇴역).
+    // 분류 8개는 장소 칩 바로 뒤의 중첩 group이다. '휴게소 유가' kind 칩은 없다(2026-12-02 — Map PG 유가 feature 퇴역).
     expect(screen.queryByTestId('map-kind-chip-price')).toBeNull();
     const nested = within(kinds).getByRole('group', { name: '장소 세부 분류' });
     expect(
       within(nested)
         .getAllByRole('button')
         .map((b) => b.textContent),
-    ).toEqual(['관광지', '음식점', '카페', '숙박', '역', '공항', '휴게소']);
-    expect(screen.getByTestId('map-filter-chips').querySelectorAll('button')).toHaveLength(13);
+    ).toEqual(['관광지', '음식점', '카페', '숙박', '역', '공항', '여객선', '휴게소']);
+    expect(screen.getByTestId('map-filter-chips').querySelectorAll('button')).toHaveLength(14);
     // 고른 것이 있으면 '전체'는 눌리지 않는다.
     expect(within(kinds).getByRole('button', { name: '전체' })).toHaveAttribute(
       'aria-pressed',
@@ -273,6 +274,7 @@ describe('칩 아이콘 분류별 색', () => {
       ['숙박', '숙박', 'P-10'],
       ['역', null, 'P-10'],
       ['공항', null, 'P-10'],
+      ['여객선', null, 'P-10'],
       // Map `krex.REST_AREA_MARKER_COLOR`.
       ['휴게소', null, 'P-06'],
     ]);
@@ -282,12 +284,13 @@ describe('칩 아이콘 분류별 색', () => {
     }
   });
 
-  it('역·공항 칩 아이콘은 Map이 주는 마커 아이콘(maki rail·airport)을 앱이 그리는 그림과 같다', () => {
+  it('역·공항·여객선 칩 아이콘은 Map이 주는 마커 아이콘(maki rail·airport·ferry)을 앱이 그리는 그림과 같다', () => {
     const iconOf = (label: string) => EXPLORE_CATEGORY_GROUPS.find((g) => g.label === label)!.icon;
     expect(iconOf('역')).toBe(bundledMarkerIcon('rail'));
     // 지하철역 마커(maki rail-metro)도 같은 묶인 그림이다 — maki SVG를 받지 않는다.
     expect(iconOf('역')).toBe(bundledMarkerIcon('rail-metro'));
     expect(iconOf('공항')).toBe(bundledMarkerIcon('airport'));
+    expect(iconOf('여객선')).toBe(bundledMarkerIcon('ferry'));
     // 고속도로 휴게소 마커(Map maki fast-food → PinVi 전용 키 rest-area)와 '휴게소' 칩은 같은 묶인 그림이다.
     expect(iconOf('휴게소')).toBe(bundledMarkerIcon('rest-area'));
     // 패스트푸드 음식점의 maki fast-food는 묶지 않는다(maki SVG 그대로).
@@ -344,6 +347,7 @@ describe('EXPLORE_CATEGORY_GROUPS', () => {
       // 역 = 기차역 + 지하철역. 부모 06030000은 버스 정류장(06030100)·택시 승강장(06030400)까지 끌어와 쓰지 않는다.
       ['06030300', '06030200'],
       ['06050000'],
+      ['06060000'],
       // 휴게소 = 고속도로 휴게소(하위 06040101 한국도로공사 포함). 부모 06040000이 아니다.
       ['06040100'],
     ]);
@@ -352,8 +356,8 @@ describe('EXPLORE_CATEGORY_GROUPS', () => {
     expect(new Set(codes).size).toBe(codes.length);
   });
 
-  it('보낼 수 있는 선택 값은 서버 상한(16) 안이다 — 장소를 끈 kind 2개 + 펼친 분류 코드 8개', () => {
-    expect(MAX_EXPLORE_QUERY_SELECTORS).toBe(10);
+  it('보낼 수 있는 선택 값은 서버 상한(16) 안이다 — 장소를 끈 kind 2개 + 펼친 분류 코드 9개', () => {
+    expect(MAX_EXPLORE_QUERY_SELECTORS).toBe(11);
     expect(MAX_EXPLORE_QUERY_SELECTORS).toBeLessThanOrEqual(16);
     const everything = filters(
       ['event', 'notice'],

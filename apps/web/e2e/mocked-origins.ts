@@ -6,6 +6,8 @@ export const MOCK_VWORLD_API_KEY = 'pinvi-e2e-not-a-live-key';
 
 export const MOCKED_SERVICE_ENV = {
   NEXT_PUBLIC_PINVI_API_URL: MOCK_API_ORIGIN,
+  // 비운다 — 첫 화면의 서버 조회도 위 주소로 가고, 닿지 않아 추천여행지가 나온다.
+  PINVI_API_INTERNAL_URL: '',
   NEXT_PUBLIC_GRAFANA_URL: MOCK_GRAFANA_ORIGIN,
   NEXT_PUBLIC_GRAFANA_DASHBOARD_PATH: '/d/pinvi/overview?orgId=1&kiosk=tv',
   NEXT_PUBLIC_VWORLD_API_KEY:

@@ -975,6 +975,9 @@ class Settings(BaseSettings):
     # 둘 중 하나라도 비면 꺼지고 지금까지처럼 Map만 쓴다. 토큰은 서버에만 둔다.
     pinvi_kor_travel_forest_base_url: str = ""
     pinvi_kor_travel_forest_service_token: SecretStr | None = None
+    # 등산로·휴양림·야영장·대피소·수목원 상세의 산사태 예보. 끄면 forest와 geo를 부르지 않고 화면에도 나오지 않는다.
+    # forest의 산사태 첫 수집이 성공한 뒤 켠다(`docs/integrations/kor-travel-forest.md` 6절).
+    pinvi_landslide_notice_enabled: bool = False
 
     # kor-travel-weather 공개 REST (날씨, ADR-068) —
     # `docs/integrations/kor-travel-weather.md`. 공개 read는 인증 헤더가 없다.

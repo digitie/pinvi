@@ -193,7 +193,16 @@ class _TtlCache:
 
 #: 동시 상한·회로를 따로 두는 상세 종류. 값은 bulkhead 거절 지표의 ``scope`` label이다.
 Lane = Literal[
-    "fuel", "flights", "parking", "rail", "rail_detail", "mobility", "state", "fuel_unobserved"
+    "fuel",
+    "flights",
+    "parking",
+    "rail",
+    "rail_detail",
+    "mobility",
+    "state",
+    "fuel_unobserved",
+    "ferry_ports",
+    "ferry_timetable",
 ]
 
 
@@ -241,6 +250,8 @@ class KorTravelTransportClient:
             "state": _LaneGuard(state_concurrency, clock),
             # 몇 시간마다 읽는 큰 목록 하나 — 이것이 실패해도 지도 상태 조회의 회로는 열리지 않는다.
             "fuel_unobserved": _LaneGuard(1, clock),
+            "ferry_ports": _LaneGuard(1, clock),
+            "ferry_timetable": _LaneGuard(detail_lane_concurrency, clock),
             "rail": _LaneGuard(detail_lane_concurrency, clock),
             "rail_detail": _LaneGuard(detail_lane_concurrency, clock),
         }

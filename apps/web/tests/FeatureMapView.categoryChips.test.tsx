@@ -417,12 +417,12 @@ describe('FeatureMapView — 확대에 따른 역·공항과 휴게소 묶음', 
     marker_icon: 'rail-metro',
   });
 
-  it("낮은 확대의 '전체'는 역을 빼고 공항은 묶지 않고 받는다", async () => {
+  it("낮은 확대의 '전체'는 역을 빼고 공항과 여객선터미널은 하나씩 받는다", async () => {
     h.zoom = 10;
     await renderSettled();
     expect(h.lastParams).toMatchObject({
       excludeCategoryGroups: ['06030300', '06030200'],
-      unclusteredCategoryGroups: ['06050000'],
+      unclusteredCategoryGroups: ['06050000', '06060000'],
     });
   });
 

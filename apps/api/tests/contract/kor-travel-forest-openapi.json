@@ -1,6 +1,67 @@
 {
   "components": {
     "schemas": {
+      "ExportCollectionState": {
+        "description": "이 export가 근거로 삼는 forest 수집의 상태. 오류 문구는 노출하지 않는다.\n\n`failed`·`stale`은 \"이 집합을 낼 수 없다\"는 503 사유라 200 본문에서는 언제나 false다.\n`last_attempt_failed`는 마지막 수집 시도가 실패했는지의 사실이다 — 참조 데이터는 마지막 성공이 stale\n기준 안이면 그 뒤 시도가 실패해도 마지막 성공 수집의 집합을 200으로 내고 이 값을 true로 둔다(ADR-013).\n`partially_unread`면 원천을 끝까지 받았지만 일부 행을 읽지 못한 집합이다. 읽은 행은 새것이고, 원천에서 사라졌을 수\n있는 항목이 남아 있다. 기한은 `last_applied_at`으로 본다.",
+        "properties": {
+          "failed": {
+            "title": "Failed",
+            "type": "boolean"
+          },
+          "last_applied_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "이 집합을 원천과 마지막으로 맞춘 시각. 일부를 읽지 못한 수집도 넣는다",
+            "title": "Last Applied At"
+          },
+          "last_attempt_failed": {
+            "title": "Last Attempt Failed",
+            "type": "boolean"
+          },
+          "last_success_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "빠짐없이 읽은 마지막 수집의 시각",
+            "title": "Last Success At"
+          },
+          "partially_unread": {
+            "default": false,
+            "description": "일부 행을 읽지 못한 수집의 집합인지",
+            "title": "Partially Unread",
+            "type": "boolean"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          },
+          "stale": {
+            "title": "Stale",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "source",
+          "failed",
+          "stale",
+          "last_attempt_failed"
+        ],
+        "title": "ExportCollectionState",
+        "type": "object"
+      },
       "ExportPlace": {
         "description": "장소 하나. 데이터셋이 달라도 같은 모양이다.",
         "properties": {
@@ -258,6 +319,242 @@
         "title": "ExportPlaceBatchItem",
         "type": "object"
       },
+      "ExportPlaceDetail": {
+        "properties": {
+          "address": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Address"
+          },
+          "aliases": {
+            "description": "같은 장소를 가리키는 다른 번호",
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "Aliases",
+            "type": "array"
+          },
+          "attributes": {
+            "additionalProperties": true,
+            "title": "Attributes",
+            "type": "object"
+          },
+          "attribution": {
+            "description": "화면에 적을 출처",
+            "title": "Attribution",
+            "type": "string"
+          },
+          "category": {
+            "description": "kor-travel-map 분류 코드",
+            "title": "Category",
+            "type": "string"
+          },
+          "changed_at": {
+            "format": "date-time",
+            "title": "Changed At",
+            "type": "string"
+          },
+          "dataset": {
+            "title": "Dataset",
+            "type": "string"
+          },
+          "geometry": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ExportSourceGeometry"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "has_geometry": {
+            "title": "Has Geometry",
+            "type": "boolean"
+          },
+          "homepage_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Homepage Url"
+          },
+          "kind": {
+            "enum": [
+              "place",
+              "route",
+              "area",
+              "notice"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "latitude": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "경로는 시작점, 경계는 면 안의 한 점이다",
+            "title": "Latitude"
+          },
+          "lists": {
+            "default": [],
+            "description": "이 장소가 든 추천 명단",
+            "items": {
+              "$ref": "#/components/schemas/ExportPlaceListEntry"
+            },
+            "title": "Lists",
+            "type": "array"
+          },
+          "longitude": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Longitude"
+          },
+          "map_place_ids": {
+            "default": [],
+            "description": "같은 곳을 가리키는 kor-travel-map의 다른 자료. 확인한 것만 있다",
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "Map Place Ids",
+            "type": "array"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "operating_status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Operating Status"
+          },
+          "phone_number": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phone Number"
+          },
+          "photos": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/ExportPlacePhoto"
+            },
+            "title": "Photos",
+            "type": "array"
+          },
+          "place_id": {
+            "description": "바뀌지 않는 장소 번호. kor-travel-map에서 온 장소는 Map의 `feature_id`와 같다",
+            "format": "uuid",
+            "title": "Place Id",
+            "type": "string"
+          },
+          "reference_date": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "자료가 말하는 날. 화면에 출처와 함께 적는다. 항목마다 다르거나 계속 바뀌는 자료는 비어 있다",
+            "title": "Reference Date"
+          },
+          "region_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Region Name"
+          },
+          "retired_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "원천에서 사라진 것을 확인한 시각. 나머지 값은 마지막으로 받은 내용이다",
+            "title": "Retired At"
+          },
+          "revision": {
+            "title": "Revision",
+            "type": "integer"
+          },
+          "source_url": {
+            "title": "Source Url",
+            "type": "string"
+          },
+          "subset": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subset"
+          }
+        },
+        "required": [
+          "place_id",
+          "dataset",
+          "kind",
+          "category",
+          "name",
+          "attributes",
+          "attribution",
+          "source_url",
+          "has_geometry",
+          "revision",
+          "changed_at",
+          "aliases"
+        ],
+        "title": "ExportPlaceDetail",
+        "type": "object"
+      },
       "ExportPlaceList": {
         "properties": {
           "items": {
@@ -367,6 +664,272 @@
         "title": "ExportPlacePhoto",
         "type": "object"
       },
+      "ExportSourceDataset": {
+        "description": "원천 데이터셋의 고정 정보. `provider`·`dataset`·`entity_type`은 kor-travel-map이 쓰는 값과 같다.",
+        "properties": {
+          "attribution": {
+            "title": "Attribution",
+            "type": "string"
+          },
+          "category": {
+            "description": "kor-travel-map 분류 코드",
+            "title": "Category",
+            "type": "string"
+          },
+          "dataset": {
+            "title": "Dataset",
+            "type": "string"
+          },
+          "entity_type": {
+            "title": "Entity Type",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "place",
+              "route",
+              "area",
+              "notice"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "provider": {
+            "title": "Provider",
+            "type": "string"
+          },
+          "reference_date": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "자료가 말하는 날. 화면에 출처와 함께 적는다. 항목마다 다르거나 계속 바뀌는 자료는 비어 있다",
+            "title": "Reference Date"
+          },
+          "source_url": {
+            "title": "Source Url",
+            "type": "string"
+          },
+          "subsets": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "자료 번호와 이름. 자료가 하나뿐이면 비어 있다",
+            "title": "Subsets",
+            "type": "object"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "dataset",
+          "title",
+          "provider",
+          "entity_type",
+          "kind",
+          "category",
+          "attribution",
+          "source_url",
+          "subsets"
+        ],
+        "title": "ExportSourceDataset",
+        "type": "object"
+      },
+      "ExportSourceFeature": {
+        "properties": {
+          "address": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Address"
+          },
+          "attributes": {
+            "additionalProperties": true,
+            "description": "데이터셋별 추가 값. 값이 없으면 null이다",
+            "title": "Attributes",
+            "type": "object"
+          },
+          "changed_at": {
+            "format": "date-time",
+            "title": "Changed At",
+            "type": "string"
+          },
+          "first_seen_at": {
+            "format": "date-time",
+            "title": "First Seen At",
+            "type": "string"
+          },
+          "geometry": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ExportSourceGeometry"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "homepage_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Homepage Url"
+          },
+          "last_seen_at": {
+            "format": "date-time",
+            "title": "Last Seen At",
+            "type": "string"
+          },
+          "latitude": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latitude"
+          },
+          "longitude": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Longitude"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "operating_status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "원천이 이름 뒤에 적은 운영 상태(예: `휴장`)",
+            "title": "Operating Status"
+          },
+          "phone_number": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phone Number"
+          },
+          "raw": {
+            "additionalProperties": true,
+            "description": "kor-travel-map이 직접 수집할 때 저장하던 원본 dict와 같은 모양",
+            "title": "Raw",
+            "type": "object"
+          },
+          "raw_payload_hash": {
+            "description": "`raw`의 해시. kor-travel-map의 `raw_payload_hash`와 같은 규칙이다",
+            "title": "Raw Payload Hash",
+            "type": "string"
+          },
+          "region_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Region Name"
+          },
+          "revision": {
+            "description": "내용이 바뀌거나 사라졌다 돌아올 때 1씩 오른다",
+            "title": "Revision",
+            "type": "integer"
+          },
+          "source_entity_id": {
+            "description": "원천 식별자. 안정 자연키이며 kor-travel-map의 `source_entity_id`와 같다",
+            "title": "Source Entity Id",
+            "type": "string"
+          },
+          "subset": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "자료 번호",
+            "title": "Subset"
+          }
+        },
+        "required": [
+          "source_entity_id",
+          "name",
+          "attributes",
+          "revision",
+          "changed_at",
+          "first_seen_at",
+          "last_seen_at",
+          "raw",
+          "raw_payload_hash"
+        ],
+        "title": "ExportSourceFeature",
+        "type": "object"
+      },
+      "ExportSourceGeometry": {
+        "description": "GeoJSON 도형(WGS84 경도, 위도). 경로는 선, 경계는 면이다. 떨어진 구간 사이는 이어지지 않는다.",
+        "properties": {
+          "coordinates": {
+            "items": {},
+            "title": "Coordinates",
+            "type": "array"
+          },
+          "type": {
+            "enum": [
+              "LineString",
+              "MultiLineString",
+              "Polygon",
+              "MultiPolygon"
+            ],
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "coordinates"
+        ],
+        "title": "ExportSourceGeometry",
+        "type": "object"
+      },
       "ProblemDetails": {
         "properties": {
           "code": {
@@ -411,6 +974,52 @@
           "detail",
           "instance"
         ],
+        "type": "object"
+      },
+      "SourceFeatureExportPage": {
+        "properties": {
+          "collection": {
+            "$ref": "#/components/schemas/ExportCollectionState"
+          },
+          "dataset": {
+            "$ref": "#/components/schemas/ExportSourceDataset"
+          },
+          "generated_at": {
+            "format": "date-time",
+            "title": "Generated At",
+            "type": "string"
+          },
+          "has_more": {
+            "title": "Has More",
+            "type": "boolean"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ExportSourceFeature"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor"
+          }
+        },
+        "required": [
+          "generated_at",
+          "collection",
+          "dataset",
+          "items",
+          "has_more"
+        ],
+        "title": "SourceFeatureExportPage",
         "type": "object"
       }
     }
@@ -852,6 +1461,212 @@
         "summary": "Search Places",
         "tags": [
           "service-places"
+        ]
+      }
+    },
+    "/v1/service/exports/places/{place_id}": {
+      "get": {
+        "description": "장소 하나. 은퇴한 장소도 마지막 내용을 준다.",
+        "operationId": "place_detail_v1_service_exports_places__place_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "place_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Place Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "경로 도형을 함께 받는다",
+            "in": "query",
+            "name": "geometry",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "경로 도형을 함께 받는다",
+              "title": "Geometry",
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExportPlaceDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "애플리케이션 오류"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "요청 검증 오류"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "애플리케이션 오류"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "현재 집합을 낼 수 없거나 잠시 준비할 수 없음. 선택 확장 code와 Retry-After를 본다",
+            "headers": {
+              "Retry-After": {
+                "description": "다시 요청하기 전 기다릴 초. 본문 code가 있을 때 함께 준다.",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Place Detail",
+        "tags": [
+          "service-places"
+        ]
+      }
+    },
+    "/v1/service/exports/source-features/{dataset}": {
+      "get": {
+        "description": "숲·산 원천 항목의 현재 집합(자연휴양림 등). 마지막 성공 수집에 있던 항목만 낸다.",
+        "operationId": "export_source_features_v1_service_exports_source_features__dataset__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "dataset",
+            "required": true,
+            "schema": {
+              "title": "Dataset",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 20,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 500,
+              "maximum": 1000,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SourceFeatureExportPage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "애플리케이션 오류"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "요청 검증 오류"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "애플리케이션 오류"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "현재 집합을 낼 수 없거나 잠시 준비할 수 없음. 선택 확장 code와 Retry-After를 본다",
+            "headers": {
+              "Retry-After": {
+                "description": "다시 요청하기 전 기다릴 초. 본문 code가 있을 때 함께 준다.",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Export Source Features",
+        "tags": [
+          "service-exports"
         ]
       }
     }

@@ -1,7 +1,7 @@
 /**
- * SRCH-057..058 — 공항·지하철역 장소 상세(ADR-086). PinVi 서버가 kor-travel-transport service export를 직접 읽는다.
+ * SRCH-057..059 — 공항·지하철역·여객선터미널 장소 상세(ADR-086). PinVi 서버가 kor-travel-transport service export를 직접 읽는다.
  * Read-only on prod. UI: components/map/TransportPlaceInsights.tsx → AirportInsights(AirportFlights·AirportParking·
- * ParkingPattern) / StationTimetables. testid 접두어 `feature-detail-card-body-airport-*`·`-station-*`.
+ * ParkingPattern) / StationTimetables / FerryTimetables. testid 접두어 `feature-detail-card-body-airport-*`·`-station-*`.
  *
  * transport 설정(Manager 배선 PINVI_KOR_TRAVEL_TRANSPORT_BASE_URL·_SERVICE_TOKEN)이 없거나 Map 상세에 transport_ref가 아직
  * 없으면(주간·월간 적재 전) 카드 플래그가 false다 — 그때는 "칸도 요청도 없음"만 확인하고 나머지는 skip한다.
@@ -20,6 +20,7 @@ interface TransportCard {
   } | null;
   airport_insights_available?: boolean;
   station_timetable_available?: boolean;
+  ferry_timetable_available?: boolean;
 }
 
 interface NeighborsBody {
@@ -40,7 +41,7 @@ function recordTransportCalls(page: Page): string[] {
   const seen: string[] = [];
   page.on('request', (req) => {
     const url = new URL(req.url());
-    if (/\/transport\/(airports\/iata|rail-stations)\//.test(url.pathname))
+    if (/\/transport\/(airports\/iata|rail-stations|ferry-ports)\//.test(url.pathname))
       seen.push(url.pathname + url.search);
   });
   return seen;
@@ -213,5 +214,49 @@ test.describe('SRCH 교통 장소 상세', () => {
       await expect.poll(timetableLines).toBe(2);
     }
     await shot(page, 'SRCH-058', 'station-detail');
+  });
+
+  test('SRCH-059 여객선터미널 — 다음 배와 전체 시간표의 다른 날', async ({ page }, ti) => {
+    const seen = recordTransportCalls(page);
+    const { card } = await searchPickOpenDetail(
+      page,
+      '여객선터미널',
+      (r) => r.source === 'feature' && r.name.includes('여객선'),
+    );
+    const transport = card as unknown as TransportCard;
+    ti.annotations.push({
+      type: 'data',
+      description: `ref=${transport.transport_ref?.kind ?? '없음'} available=${String(transport.ferry_timetable_available)}`,
+    });
+    if (transport.ferry_timetable_available !== true) {
+      await page.waitForTimeout(1_500);
+      expect(seen).toEqual([]);
+      test.skip(true, 'ferry_timetable_available=false — transport 배선 뒤 의미가 있다');
+      return;
+    }
+    const ferry = modal.body(page).getByTestId(`${ID}-ferry`);
+    await expect(ferry).toHaveAttribute('data-state', /^(ok|unavailable|error)$/, {
+      timeout: 20_000,
+    });
+    expect(seen).toHaveLength(1);
+    // 계획 시간표라 실제 운항이나 결항을 말하지 않는다.
+    await expect(ferry).not.toContainText(/운항 중|결항됨/);
+    if ((await ferry.getAttribute('data-state')) !== 'ok') {
+      await expect(ferry).toContainText('시간표를 받지 못했어요.');
+      return;
+    }
+    await modal.body(page).getByTestId(`${ID}-ferry-toggle`).click();
+    const full = modal.body(page).getByTestId(`${ID}-ferry-full`);
+    const days = full.getByRole('group', { name: '날짜' }).getByRole('button');
+    await expect(days).toHaveCount(7);
+    await days.last().click();
+    await expect.poll(() => seen.length, { timeout: 20_000 }).toBe(2);
+    await expect(full).not.toHaveAttribute('aria-busy', 'true', { timeout: 20_000 });
+    await expect(
+      full
+        .getByRole('list', { name: '배 시간표' })
+        .or(full.getByText(/^이날|시간표를 받지 못했어요/)),
+    ).toBeVisible();
+    await shot(page, 'SRCH-059', 'ferry-detail');
   });
 });

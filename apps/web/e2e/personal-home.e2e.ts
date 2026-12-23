@@ -78,7 +78,7 @@ test('로그인 사용자는 랜딩의 내 홈 링크로 개인 홈에 가고 �
   await page.goto('/');
   const myHome = page.getByTestId('landing-my-home');
   await expect(myHome).toHaveAttribute('href', '/home');
-  await expect(page.getByRole('link', { name: '로그인', exact: true })).toHaveCount(1); // hero CTA만 남는다
+  await expect(page.getByRole('link', { name: '로그인', exact: true })).toHaveCount(0);
   await myHome.click();
   await expect(page).toHaveURL(/\/home$/);
   const root = page.getByTestId('personal-home');

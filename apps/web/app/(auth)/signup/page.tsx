@@ -101,7 +101,7 @@ function ConsentRow({
           href={`/legal/${item.legalSlug}`}
           target="_blank"
           rel="noopener"
-          className="focus-ring inline-flex min-h-11 shrink-0 items-center rounded-sm px-1 text-sm text-ink underline decoration-hairline underline-offset-4 hover:decoration-ink"
+          className="focus-ring inline-flex min-h-11 shrink-0 items-center rounded-sm px-1 text-sm text-ink underline decoration-muted underline-offset-4 hover:decoration-ink"
           aria-label={`${item.label} 전문 보기(새 창)`}
         >
           전문
@@ -310,7 +310,7 @@ export default function SignupPage() {
         이미 계정이 있으신가요?{' '}
         <Link
           href="/login"
-          className="focus-ring rounded-sm font-medium text-ink underline decoration-hairline underline-offset-4 hover:decoration-ink"
+          className="focus-ring rounded-sm font-medium text-ink underline decoration-muted underline-offset-4 hover:decoration-ink"
         >
           로그인
         </Link>

@@ -253,7 +253,7 @@ There are no progressive elevation tiers — the system either has the one shado
 
 ### Macrostructure family
 
-- **마케팅(`/`)**: Narrative Workflow(1.0 계획 → 2.0 기록 → 3.0 공유) — 비대칭 hero(H2 diptych) + F4 step sequence + 하단 단일 CTA. 3장 동일 카드·뷰포트 중앙 hero 금지.
+- **마케팅(`/`)**: Map / Diagram(2026-12-23 소유자 결정, 종전 Narrative Workflow 대체) — 첫 화면이 전국 지도이고, 지금 열리거나 곧 열리는 축제를 눌러 본다. 아래로 권역별 목록 → 예시 일정 → 가는 길(도로·철도·배·공항) → 추천 여행·공유 → 마무리 CTA. 가입하지 않아도 쓸모 있는 실제 내용을 먼저 보인다. 직접 만든 일정에는 "예시 일정"을 적는다. 축제가 모자라거나 자료를 받지 못하면 같은 화면을 추천여행지로 채운다. 3장 동일 카드·뷰포트 중앙 hero·소개 문구만 있는 단계 나열 금지.
 - **앱(`/trips`, `/trips/[id]`, `/map`, 설정, 파일)**: Workbench — 콘텐츠 우선, hero 없음. 컨테인먼트 1층 규칙(카드 안 카드 금지, 리스트는 hairline row divider, 패널은 `surface-soft` 1층). 상단은 요약, 아래로 갈수록 밀도↑.
 - **콘텐츠(법무, 공유 뷰, 404/오류)**: Long Document — 좌정렬 문단, `max-w-[65ch]`, hairline/ink top rule, 카드·그림자 없음.
 - 공개 chrome: nav **N1**(워드마크 + 최대 2 액션, `components/app/PublicChrome.tsx`), footer **Ft2**(1줄 colophon + 법무 링크). 앱 셸은 `AppShell`(활성 탭 = ink 2px 밑줄, Rausch pill 아님).
@@ -271,8 +271,9 @@ There are no progressive elevation tiers — the system either has the one shado
 | focus             | `focus`                                        | #ff385c                               | oklch(65.8% 0.231 17)                                                   |
 | error / success   | `error-text` / `success-text`                  | #c13515 / #1b873f                     | oklch(53.9% 0.182 33.7) / —                                             |
 | warning           | `warning-text` / `warning-bg`                  | #8a5300 / #fdf3e3                     | — (bg 위 5.76:1, 흰 배경 6.33:1 — "오래됨" 등 주의 배지)               |
+| 지도 바탕         | `map-sea` / `map-far` / `map-water`            | #d9f0fb / #e7f3f9 / #8ed2f3           | — (marker P-16을 흰색에 15%·45% 섞은 값, far는 sea와 paper-2의 중간)    |
 
-**대비 결정(C5)**: white 라벨을 Rausch `#ff385c` 위에 올리면 3.5:1(AA 미달)이라 **본문 크기 채운 CTA는 `cta`(#e00b41, 4.9:1)**를 쓴다. Rausch는 아이콘·워드마크·포커스 링·≥24px 텍스트 전용. 인라인 링크는 `text-ink underline`(hairline decoration → hover ink); `muted-soft`는 disabled 텍스트 전용(본문 3.1:1 미달). accent는 뷰포트당 1~2 moment(페이지당 채운 primary CTA 1개 — 마케팅은 hero, 폼은 submit; masthead·마무리 CTA·보조 액션은 secondary/ghost).
+**대비 결정(C5)**: white 라벨을 Rausch `#ff385c` 위에 올리면 3.5:1(AA 미달)이라 **본문 크기 채운 CTA는 `cta`(#e00b41, 4.9:1)**를 쓴다. Rausch는 아이콘·워드마크·포커스 링·≥24px 텍스트 전용. 인라인 링크는 `text-ink underline`(hairline decoration → hover ink); `muted-soft`는 disabled 텍스트 전용(본문 3.1:1 미달). **지도 바탕색**(`map-*`)은 공개 표면의 첫 화면 지도와 인증 화면(로그인·가입·인증·프로필, `app/(auth)/layout.tsx`)의 본문 바탕에 쓴다. 머리말·꼬리말은 흰색이다. 바다색 위에서는 포커스 링과 링크 밑줄을 `ink`/`muted`로 둔다(Rausch·hairline은 대비가 모자라다). accent는 뷰포트당 1~2 moment(페이지당 채운 primary CTA 1개 — 마케팅은 hero, 폼은 submit; masthead·마무리 CTA·보조 액션은 secondary/ghost).
 
 ### Typography
 
@@ -310,10 +311,10 @@ There are no progressive elevation tiers — the system either has the one shado
 
 ### Per-page allowances
 
-- 마케팅 페이지: 타이포 우선. enrichment는 Tier-A CSS art / Tier-B 손그림 SVG(토큰 색만)까지. 스톡 사진·Lottie·가짜 브라우저 chrome 금지.
+- 마케팅 페이지: 실제 내용(지도·축제·일정) 우선. enrichment는 Tier-B SVG(토큰 색만)와, 이용 조건을 확인하고 출처를 곁에 적은 실제 장소·행사 사진까지. 분위기용 스톡 사진·Lottie·가짜 브라우저/휴대전화 틀 금지.
 - 앱 페이지: enrichment 없음 — 기능이 페이지를 만든다. eyebrow(uppercase 소형 라벨) 금지, 맥락은 h1 아래 muted 1줄.
 - 콘텐츠 페이지: 타이포만.
-- Narrative Workflow의 단계 번호(1.0/2.0/3.0)는 순서 콘텐츠라 허용, 태그는 항상 제목 위 세로 스택.
+- 단계 번호 장식(1.0/2.0/3.0)은 쓰지 않는다. 일정의 방문 순서 번호는 순서가 내용이라 허용. 태그는 항상 제목 위 세로 스택.
 
 ### 페이지가 반드시 공유하는 것 / 달라도 되는 것
 

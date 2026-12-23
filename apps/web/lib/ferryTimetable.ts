@@ -1,0 +1,71 @@
+import { kstClock, kstDate } from '@/lib/airportInsights';
+import { collectedLabel } from '@/lib/stationTimetable';
+import type { FerryDeparture, FerryTimetableResponse } from '@pinvi/schemas';
+
+/** 여객선 항구 시간표 칸(ADR-086)의 화면 계산. 시각과 날짜는 모두 한국 시간이다. */
+
+/** 고를 수 있는 날 수(오늘 포함). 서버도 이 범위만 받는다. */
+const TIMETABLE_DAYS = 7;
+const DAY_MS = 86_400_000;
+const WEEKDAYS = '일월화수목금토';
+
+/** 목적지 하나의 오늘 배. */
+export interface FerryIsland {
+  name: string;
+  /** 아직 떠나지 않은 배(이른 순). 비어 있으면 오늘 남은 배가 없다. */
+  left: { time: string; at: number }[];
+  /** 다음 배의 요금. 모르면 null. */
+  fare: number | null;
+}
+
+/** 목적지별 오늘 배 — 다음 배가 이른 순이고, 남은 배가 없는 곳은 끝이다. */
+export function ferryIslands(departures: readonly FerryDeparture[], nowMs: number): FerryIsland[] {
+  const islands = new Map<string, FerryIsland>();
+  for (const departure of departures) {
+    const at = Date.parse(departure.departure_time);
+    for (const { port_name: name, fare_krw: fare } of departure.destinations) {
+      const island = islands.get(name) ?? { name, left: [], fare: null };
+      islands.set(name, island);
+      if (at <= nowMs) continue;
+      if (island.left.length === 0) island.fare = fare;
+      island.left.push({ time: kstClock(departure.departure_time), at });
+    }
+  }
+  const next = ({ left }: FerryIsland) => left[0]?.at ?? Number.MAX_SAFE_INTEGER;
+  return [...islands.values()].sort((a, b) => next(a) - next(b));
+}
+
+/** "46,000원". 자료에 요금이 없으면 "요금 정보 없음"(0원이 아니다). */
+export function fareLabel(fare: number | null): string {
+  return fare === null ? '요금 정보 없음' : `${fare.toLocaleString('ko-KR')}원`;
+}
+
+/** 다음 배 뒤의 배 — "이후 14:30 · 17:00". 없으면 "오늘 마지막 배". */
+export function laterLabel(later: readonly { time: string }[]): string {
+  if (later.length === 0) return '오늘 마지막 배';
+  const shown = later.slice(0, 3).map(({ time }) => time);
+  const rest = later.length - shown.length;
+  return `이후 ${shown.join(' · ')}${rest > 0 ? ` 외 ${rest}편` : ''}`;
+}
+
+/** 전체 시간표에서 고를 날 — "오늘 23일(수)", "내일 24일(목)", "25일(금)". */
+export function ferryDays(nowMs: number): { date: string; label: string }[] {
+  return Array.from({ length: TIMETABLE_DAYS }, (_, index) => {
+    const date = kstDate(nowMs + index * DAY_MS);
+    const day = new Date(`${date}T00:00:00Z`);
+    const prefix = ['오늘 ', '내일 '][index] ?? '';
+    return { date, label: `${prefix}${day.getUTCDate()}일(${WEEKDAYS[day.getUTCDay()]})` };
+  });
+}
+
+/** 언제 받은 시간표인가. 오래됐으면 "3일 전에 받은 시간표(12월 20일)", 아니면 "오늘 06:10 수집". */
+export function ferryCollectedLabel(
+  { collected_at: collectedAt, stale }: FerryTimetableResponse,
+  nowMs: number,
+): string | null {
+  const label = collectedLabel(collectedAt, nowMs);
+  if (!label || !stale || !collectedAt) return label;
+  const day = kstDate(Date.parse(collectedAt));
+  const ago = Math.round((Date.parse(kstDate(nowMs)) - Date.parse(day)) / DAY_MS);
+  return ago > 0 ? `${ago}일 전에 받은 시간표(${label.replace(' 수집', '')})` : label;
+}

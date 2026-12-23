@@ -24,7 +24,8 @@ from app.models.trip_day import TripDay
 from app.models.user import User
 from app.schemas.mcp import McpToolDescriptor
 from app.services.admin_users import mask_email
-from app.services.forest_places import get_optional_forest_places, merge_search
+from app.services.direct_places import get_optional_direct_places
+from app.services.forest_places import merge_search
 from app.services.fuel_unobserved import (
     PlaceCandidate,
     UnobservedFuelStations,
@@ -341,13 +342,13 @@ async def _search_features(*, request: Request, args: SearchFeaturesArgs) -> dic
     kinds = [args.kind] if args.kind else None
     bbox = _parse_bounds_csv(args.bounds)
     unobserved = get_unobserved_fuel_stations(request)
-    forest = get_optional_forest_places(request)
+    forest = get_optional_direct_places(request)
 
-    async def from_forest() -> list[dict[str, Any]]:
+    async def from_sources() -> list[dict[str, Any]]:
         if forest is None:
             return []
-        # forest의 검색은 지역을 받지 않는다. 넉넉히 받아 여기서 거른다.
-        found = await forest.search(args.q, limit=MAX_SEARCH if bbox else args.limit) or []
+        # 원천의 검색은 지역을 받지 않는다. 넉넉히 받아 여기서 거른다.
+        found, _ = await forest.search(args.q, limit=MAX_SEARCH if bbox else args.limit)
         return [
             item
             for item in found
@@ -368,7 +369,7 @@ async def _search_features(*, request: Request, args: SearchFeaturesArgs) -> dic
         max_lon=bbox.get("max_lon"),
         max_lat=bbox.get("max_lat"),
     )
-    data, ours = await asyncio.gather(reading, from_forest())
+    data, ours = await asyncio.gather(reading, from_sources())
     items = [item for item in data.get("items") or [] if isinstance(item, dict)]
     items = merge_search(args.q, items, ours)
     hidden = await unobserved.places(

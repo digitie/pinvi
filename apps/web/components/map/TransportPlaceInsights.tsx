@@ -81,6 +81,12 @@ export function transportInsight(card: FeatureDetailCard, testId: string) {
   return null;
 }
 
+/** 배 시간표를 물을 수 있는 여객선 항구의 키. 아니면 null. */
+export function ferryPortKey(card: FeatureDetailCard | null | undefined) {
+  if (card?.kind !== 'place' || card.ferry_timetable_available !== true) return null;
+  return card.transport_ref?.kind === 'ferry_port' ? card.transport_ref.port_key : null;
+}
+
 /**
  * 시간표를 보일 수 있는 역 — 머리글의 노선 표시와 방향 카드(`StationTimetables`)가 함께 쓴다. 일반철도·KTX 노선은 역
  * 하나의 시간표 원천이 없어 서버가 `timetable_supported=false`로 주고, 여기서 빠진다.

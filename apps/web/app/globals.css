@@ -1,7 +1,7 @@
 /* Hallmark · genre: modern-minimal · design-system: DESIGN.md("Hallmark 잠금 시스템") + docs/design/styleseed-rules.md · designed-as-app
  * theme: pinvi-locked (paper oklch(100% 0 0) · ink oklch(25.2% 0 0) · accent Rausch oklch(65.8% 0.231 17) · cta oklch(57.7% 0.228 18.5))
- * type: "Pretendard Variable" display 700 / body 400 · macrostructure: Narrative Workflow(/) · Workbench(app) · Long Document(legal·shared)
- * nav: N1(공개 masthead) · footer: Ft2(colophon 1줄) · enrichment: Tier-B 손그림 SVG(랜딩 한정) · motion: fade ≤200ms, reduced-motion 전역
+ * type: "Pretendard Variable" display 700 / body 400 · macrostructure: Map / Diagram(/) · Workbench(app) · Long Document(legal·shared)
+ * nav: N1(공개 masthead) · footer: Ft2(colophon 1줄) · enrichment: Tier-B SVG 전국 지도 + 출처를 적은 사진(랜딩 한정) · motion: fade ≤200ms, reduced-motion 전역
  * pre-emit critique: P4 H4 E4 S4 R5 V4 */
 
 /* Pretendard Variable — npm `pretendard` dynamic subset(한글 서브셋 분할, font-display: swap). 외부 CDN·render-blocking @import 없음. */
