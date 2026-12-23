@@ -263,7 +263,8 @@ async def test_build_queries_sido_months_and_bbox(monkeypatch: pytest.MonkeyPatc
 
     festival_calls = [r for r in seen if r.url.path == "/v1/public/festivals/monthly"]
     assert sorted(r.url.params["month"] for r in festival_calls) == ["11", "12"]
-    assert {r.url.params["sido_code"] for r in festival_calls} == {"51"}
+    # 강원은 옛 코드(42)의 축제도 있어 시도로 좁히지 않는다.
+    assert all("sido_code" not in r.url.params for r in festival_calls)
     # 축제도 plan 장소 bbox(±0.3°)로 좁혀 보낸다.
     for call in festival_calls:
         assert float(call.url.params["min_lon"]) == pytest.approx(128.6)
@@ -410,3 +411,100 @@ async def test_build_filters_festivals_outside_bbox_when_map_ignores_it(
         await client.aclose()
 
     assert [e.feature_id for e in result.events] == ["near"]
+
+
+@pytest.mark.parametrize(
+    ("planned", "stored", "found"),
+    [
+        (["46110"], ["12770", "29110", "46130"], True),  # 전남 → 전남광주통합특별시
+        (["12770"], ["12790", "29110", "46130"], True),
+        (["46110", "29110"], ["12770", "46130"], True),  # 옛 두 시도는 한 지역이다
+        (["46110", "29110", "48240"], ["12770", "48310"], True),
+        (["42150"], ["42150", "51150"], True),
+        (["52110"], ["45110", "52110"], True),
+        (["47720"], ["47720", "27720", "27110"], True),  # 대구로 옮긴 군위군
+        (["27110"], ["47720", "27720"], True),
+        (["46110"], ["48240", "52180", "50110"], False),  # 가까워도 다른 시도는 빼 왔다
+        (["27110"], ["47190"], False),
+        (["48240"], ["48240"], True),
+    ],
+)
+async def test_festivals_are_found_by_old_and_new_codes(
+    monkeypatch: pytest.MonkeyPatch, planned: list[str], stored: list[str], found: bool
+) -> None:
+    plan_id = _patch_plan(
+        monkeypatch,
+        starts_on=date(2026, 11, 28),
+        ends_on=date(2026, 12, 2),
+        pois=[
+            _poi(
+                code,
+                {
+                    "lon": 128.9,
+                    "lat": 37.75,
+                    "address": {"sido_code": code[:2], "sigungu_code": code},
+                },
+            )
+            for code in planned
+        ],
+    )
+    festivals = [
+        _festival(code, start="2026-12-01", end="2026-12-03", sido_code=code[:2], sigungu_code=code)
+        for code in stored
+    ]
+    calls: list[httpx.QueryParams] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        items: list[dict[str, Any]] = []
+        if request.url.path == "/v1/public/festivals/monthly":
+            calls.append(request.url.params)
+            wanted = request.url.params.get("sido_code")
+            items = [f for f in festivals if wanted in (None, f["sido_code"])]
+        return httpx.Response(200, json={"data": {"months": [], "items": items}, "meta": {}})
+
+    client = _client(handler)
+    try:
+        result = await hl.build_plan_highlights(
+            object(),  # type: ignore[arg-type]
+            notice_plan_id=plan_id,
+            client=client,
+            today=TODAY,
+        )
+    finally:
+        await client.aclose()
+
+    assert result.region_scope == "sido"
+    assert {event.feature_id for event in result.events} == (set(stored) if found else set())
+    assert len(calls) == 2  # 달마다 한 번. 코드 수만큼 늘지 않는다
+    assert all("min_lon" in params for params in calls)
+    # 코드가 바뀌지 않은 시도는 그대로 Map이 고른다.
+    assert {params.get("sido_code") for params in calls} == {"48" if planned == ["48240"] else None}
+
+
+async def test_festivals_without_plan_coordinates_ask_by_the_saved_code(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """좌표가 없으면 범위를 좁힐 수 없다. 전국을 받아 고르면 뒤쪽이 잘리므로 저장된 코드로만 묻는다."""
+    plan_id = _patch_plan(
+        monkeypatch,
+        starts_on=date(2026, 12, 1),
+        ends_on=date(2026, 12, 2),
+        pois=[_poi("a", {"address": {"sido_code": "46"}})],
+    )
+    asked: list[str | None] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        asked.append(request.url.params.get("sido_code"))
+        return httpx.Response(200, json={"data": {"months": [], "items": []}, "meta": {}})
+
+    client = _client(handler)
+    try:
+        await hl.build_plan_highlights(
+            object(),  # type: ignore[arg-type]
+            notice_plan_id=plan_id,
+            client=client,
+            today=TODAY,
+        )
+    finally:
+        await client.aclose()
+    assert asked == ["46"]

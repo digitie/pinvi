@@ -40,6 +40,8 @@ SIDO_NAMES: dict[str, str] = {
 _LEGACY_SIDO_CODES = {"42": "51", "45": "52", "29": "12", "46": "12"}
 #: 경북이던 군위군의 시군구 코드.
 _OLD_GUNWI = "47720"
+#: 옛 코드로 저장된 것이 섞여 있어 시도 코드 하나로는 다 찾을 수 없는 시도.
+MIXED_CODE_SIDOS = frozenset({*_LEGACY_SIDO_CODES.values(), "27"})
 
 _SIDO_ALIASES: dict[str, tuple[str, ...]] = {
     "11": ("서울", "서울시", "서울특별시"),
@@ -181,7 +183,16 @@ def sido_from_snapshot(snapshot: object) -> str | None:
     if not isinstance(snapshot, Mapping):
         return None
     code = _sido_from_codes(
-        snapshot, ("sido_code", "legal_dong_code", "bjd_code", "bjd_cd", "region_code", "sig_cd")
+        snapshot,
+        (
+            "sido_code",
+            "legal_dong_code",
+            "bjd_code",
+            "bjd_cd",
+            "region_code",
+            "sigungu_code",
+            "sig_cd",
+        ),
     )
     if code is not None:
         return code
