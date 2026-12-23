@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import uuid
 from collections.abc import AsyncIterator
 from datetime import UTC, datetime, timedelta
@@ -186,7 +187,7 @@ async def test_deletion_is_batched_and_resumes_after_a_failure(
     assert broken.result["location"]["outbox_rows_deleted"] == 2
     assert broken.result["location"]["outbox_error"] == "RuntimeError"
     assert broken.result["location"]["archive_rows_purged"] == 5
-    assert broken.result["destroyed_total"] == run.result["location"]["archive_rows_purged"] + 2
+    assert broken.result["destroyed_total"] == run.result["destroyed_total"] + 2
     assert [age for age, _ in await _queue_ages(session_factory)] == [5, 280, 270, 260]
 
     # 한 실행의 묶음 상한에 닿으면 멈추고, 다음 실행이 남은 것을 지운다
@@ -199,6 +200,39 @@ async def test_deletion_is_batched_and_resumes_after_a_failure(
     assert last.result["location"]["outbox_rows_deleted"] == 1
     assert "outbox_error" not in last.result["location"]
     assert await _queue_ages(session_factory) == [(5, True)]
+
+
+async def test_deleted_count_is_recorded_when_the_process_stops(
+    session_factory: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _switches(monkeypatch, auto=False)
+    monkeypatch.setattr(record_retention, "LOCATION_OUTBOX_PURGE_BATCH_SIZE", 2)
+    admin = await _user(session_factory, roles=["user", "admin"])
+    member = await _user(session_factory)
+    await _queue(session_factory, member, 300, 290, 280, 270)
+    assert await _drain(session_factory) == 4
+    run = await _manual_execute(
+        session_factory, admin, await _dry_run(session_factory, admin, "location"), "location"
+    )
+    real = record_retention.purge_processed_location_outbox
+
+    async def _stopped(db: Any, *, now: datetime) -> AsyncIterator[int]:
+        async for deleted in real(db, now=now):
+            yield deleted
+            raise asyncio.CancelledError
+
+    monkeypatch.setattr(admin_retention, "purge_processed_location_outbox", _stopped)
+    async with session_factory() as db:
+        with pytest.raises(asyncio.CancelledError):
+            await finalize_location_outbox_purge(db, run=run)
+    assert len(await _queue_ages(session_factory)) == 2
+    async with session_factory() as db:
+        result = await db.scalar(
+            text("SELECT result FROM app.retention_runs WHERE run_id = :run_id"),
+            {"run_id": run.run_id},
+        )
+    assert result["location"]["outbox_rows_deleted"] == 2
+    assert result["destroyed_total"] == run.result["destroyed_total"] + 2
 
 
 async def test_nothing_is_deleted_before_approval_and_the_wait(

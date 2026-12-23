@@ -156,7 +156,7 @@ const PRIVACY: LegalDoc = {
   slug: 'privacy-policy',
   title: 'Pinvi 개인정보 처리방침',
   draft: true,
-  version: 'draft-0.3',
+  version: 'draft-0.4',
   effectiveDate: null,
   summary:
     'Pinvi(개인이 비상업적으로 운영하는 여행 계획·기록 서비스)가 처리하는 개인정보의 항목·목적·보유 기간, 위탁·국외 이전, 외부 서버 직접 요청, 이용자 권리를 안내합니다. 현재 내부 테스트 단계이며 개인정보 보호책임자와 시행일은 정식 공개 전에 확정합니다.',
@@ -294,7 +294,7 @@ const PRIVACY: LegalDoc = {
       heading: '15. 개인정보 처리방침의 변경',
       paragraphs: [
         '이 방침을 바꾸면 시행 7일 전(이용자에게 불리하거나 중요한 변경은 30일 전)부터 서비스 화면에 알립니다.',
-        '시행일: (미정). 이전 버전: draft-0.2(2026-11-29), draft-0.1(2026-06-29).',
+        '시행일: (미정). 이전 버전: draft-0.3(2026-11-30), draft-0.2(2026-11-29), draft-0.1(2026-06-29).',
       ],
     },
   ],

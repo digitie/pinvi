@@ -7,7 +7,7 @@
 
 - 상태: accepted (2026-11-30 소유자 결정 — "권장대로 진행". 네이버·카카오 로그인은 "지금은 쓰지 않는다". #720 실패
   초대 메일 7통은 재발송하지 않는다). 같은 날 적대 리뷰 2인 반영(안전장치 강화).
-- 근거 문서: `docs/compliance/pipa.md` §9.2, 처리방침 draft-0.3, `docs/runbooks/retention-execution.md`
+- 근거 문서: `docs/compliance/pipa.md` §9.2, 처리방침 draft-0.4, `docs/runbooks/retention-execution.md`
 
 ### 배경
 
@@ -110,4 +110,4 @@
 - 0111: `retention_runs.trigger`·`schedule_date`·`approved_by_user_id`·`approved_at`·`approval_revoked_*`(status `revoked`,
   CHECK·`(schedule_date, scope)` 부분 unique), `location_access_log_purge_anchor`(log_id PK, append-only),
   `audit_log_append_only()` 아카이브 파기 예외(GUC + 6개월 하한).
-- 처리방침 draft-0.3.
+- 처리방침 draft-0.3(백업 문구는 draft-0.4).

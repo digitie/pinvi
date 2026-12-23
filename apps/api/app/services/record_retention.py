@@ -665,7 +665,8 @@ async def execute_location_archive_purge(
 async def purge_processed_location_outbox(db: AsyncSession, *, now: datetime) -> AsyncIterator[int]:
     """처리 끝난 대기열 사본을 원본과 같은 기한(`location_purge_cutoff`)으로 나눠 지우고, 묶음마다 지운 수를 낸다.
 
-    **묶음마다 commit한다.** 원본 파기 트랜잭션이 확정된 뒤에 부른다 — 도중에 멈춰도 지운 만큼은 남고 다음 실행이 이어 한다.
+    **호출자가 받을 때마다 commit한다** — 지운 수의 기록을 삭제와 같은 트랜잭션에 넣기 위해서다. 원본 파기 트랜잭션이 확정된
+    뒤에 부른다. 도중에 멈춰도 commit한 묶음은 남고 다음 실행이 이어 한다.
     """
     cutoff = _subtract_months(now, settings.pinvi_location_log_purge_months)
     after = 0
@@ -680,7 +681,6 @@ async def purge_processed_location_outbox(db: AsyncSession, *, now: datetime) ->
                 },
             )
         ).one()
-        await db.commit()
         if not row.deleted:
             return
         after = row.last_id
