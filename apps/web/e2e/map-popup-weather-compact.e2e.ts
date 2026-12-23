@@ -787,8 +787,11 @@ async function enterTrip(page: Page) {
   await expect(page.getByRole('button', { name: /벨라스테이춘천/ }).first()).toBeVisible();
 }
 
-/** 앱이 방문 기록을 되돌리는 이동이 끝나, 기록이 열린 창 수만큼만 남을 때까지 기다린다. */
-async function historySettled(page: Page, open: number) {
+/**
+ * 방문 기록에 열린 창 수만큼만 남을 때까지 기다린다. 공용 back-dismiss는 닫힌 창의 방문 기록을 조금 뒤에 지운다.
+ * `goBack()`은 지금 자리를 읽고 옮기는 일을 나눠 하므로, 그 사이에 기록이 지워지면 제자리에 남거나 더 뒤로 간다.
+ */
+async function settled(page: Page, open: number) {
   await expect
     .poll(() =>
       page.evaluate(
@@ -798,12 +801,9 @@ async function historySettled(page: Page, open: number) {
     .toBe(open);
 }
 
-/**
- * 창을 닫은 뒤의 뒤로 가기. 공용 back-dismiss는 닫힌 창의 방문 기록을 조금 뒤에 지운다. `goBack()`은 지금 자리를 읽고
- * 옮기는 일을 나눠 하므로, 그 사이에 기록이 지워지면 제자리에 남거나 더 뒤로 간다. 열린 창 수만큼만 남은 뒤에 부른다.
- */
+/** 창을 닫은 뒤의 뒤로 가기. 남은 창이 `open`개가 된 뒤에 부른다. */
 async function backAfterClose(page: Page, open: number) {
-  await historySettled(page, open);
+  await settled(page, open);
   await page.goBack();
 }
 
@@ -962,7 +962,7 @@ test.describe('컴팩트 팝업·날씨 — 뒤로 가기', () => {
       await leave(page);
       await expect(panel).toHaveCount(0);
       await expect(page).toHaveURL(new RegExp(`/trips/${tripId}$`));
-      await page.goBack();
+      await backAfterClose(page, 0);
       await expect(page).toHaveURL(/\/trips$/);
     });
   }
@@ -1143,7 +1143,7 @@ test.describe('컴팩트 팝업·날씨 — 뒤로 가기', () => {
       () => page.keyboard.press('Escape'),
       () => form.getByRole('button', { name: '닫기' }).click(),
     ]) {
-      await historySettled(page, 1);
+      await settled(page, 1);
       await leave();
       await expect(ask).toBeVisible();
       await ask.getByRole('button', { name: '계속 쓰기' }).click();
