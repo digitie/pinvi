@@ -21,6 +21,7 @@ from fastapi import Depends, Request
 from kortravelcommon.feature.category import mapbox_maki_icon_or_none
 
 from app.clients.kor_travel_forest import (
+    MAX_BATCH_IDS,
     ForestPlace,
     KorTravelForestClient,
     KorTravelForestUnavailable,
@@ -71,6 +72,8 @@ _CACHE_MAX_ENTRIES: Final = 20_000
 FOREST_NORTH: Final = 39.5
 #: 숲·산 장소를 이미 찾았을 때 Map이 덧붙일 것(사진, 추천 명단)을 기다리는 시간. 넘으면 forest 값만 보인다.
 MAP_EXTRA_SECONDS: Final = 1.0
+#: 상세 하나가 동시에 읽는 같은 곳의 자료 수. 전용 자리(`SAME_PLACES_MAX_CONCURRENT_REQUESTS`)를 혼자 다 쓰지 않는다.
+SAME_PLACES_AT_ONCE: Final = 2
 #: 여행 하나의 번호를 모두 묻는 시간. 번호가 많아 여러 번 나눠 물어도 이 안에 끝낸다.
 LOOKUP_SECONDS: Final = 2.0
 
@@ -85,6 +88,15 @@ class Lookup:
 NOTHING: Final = Lookup({})
 
 
+@dataclass(frozen=True, slots=True)
+class Found:
+    """범위 안의 장소(Map 항목 모양)."""
+
+    items: list[dict[str, Any]] = field(default_factory=list)
+    #: forest가 상한까지만 줬다. 더 있다.
+    truncated: bool = False
+
+
 class ForestPlaces:
     def __init__(
         self, client: KorTravelForestClient, *, clock: Callable[[], float] = time.monotonic
@@ -93,12 +105,17 @@ class ForestPlaces:
         self._clock = clock
         self._cache: OrderedDict[UUID, tuple[float, ForestPlace | None]] = OrderedDict()
 
-    async def lookup(self, feature_ids: Iterable[str]) -> Lookup:
+    async def lookup(
+        self, feature_ids: Iterable[str], saved: Mapping[str, UUID | None] | None = None
+    ) -> Lookup:
         """저장된 번호 가운데 숲·산 장소를 찾는다. 실패해도 예외를 내지 않는다.
 
-        보관한 지 오래된 값은 다시 묻고, 묻지 못하면 그 값을 그대로 쓴다.
+        `saved`는 옛 글자 번호(`f_…`)와 함께 저장해 둔 UUID다. forest는 UUID만 안다.
+        보관한 지 오래된 값은 다시 묻고, 묻지 못하면 그 값을 그대로 쓴다. 답은 묶음마다 바로 기억해, 번호가 많은 여행도 다시 열 때는
+        남은 것만 묻는다.
         """
-        numbers = {key: number for key in feature_ids if (number := _number(key)) is not None}
+        saved = saved or {}
+        numbers = {key: number for key in feature_ids if (number := _number(key) or saved.get(key))}
         now = self._clock()
         wanted = [
             number for number in set(numbers.values()) if self._cache.get(number, (0.0,))[0] <= now
@@ -107,14 +124,14 @@ class ForestPlaces:
         if wanted:
             try:
                 async with asyncio.timeout(LOOKUP_SECONDS):
-                    answers = await self._client.places_by_id(wanted)
+                    for at in range(0, len(wanted), MAX_BATCH_IDS):
+                        part = await self._client.places_by_id(wanted[at : at + MAX_BATCH_IDS])
+                        for number, place in part.items():
+                            self._remember(number, place, now)
             except (KorTravelForestUnavailable, TimeoutError) as exc:
                 failed = True
                 code = getattr(exc, "code", "UPSTREAM_TIMEOUT")
                 logger.warning("forest_places.lookup_failed", extra={"code": code})
-            else:
-                for number, place in answers.items():
-                    self._remember(number, place, now)
         places, unsure = {}, set()
         for key, number in numbers.items():
             entry = self._cache.get(number)
@@ -146,20 +163,20 @@ class ForestPlaces:
         *,
         datasets: Sequence[str] = PLACE_DATASETS,
         listed: bool = False,
-    ) -> list[dict[str, Any]] | None:
-        """범위(서, 남, 동, 북) 안의 숲·산 장소(Map 항목 모양). 경로와 경계는 `datasets`에 적을 때만 나온다. 읽지 못하면 None."""
+    ) -> Found | None:
+        """범위(서, 남, 동, 북) 안의 숲·산 장소. 경로와 경계는 `datasets`에 적을 때만 나온다. 읽지 못하면 None."""
         west, south, east, north = box
         north = min(north, FOREST_NORTH)
         if north <= south:
-            return []
+            return Found()
         try:
-            places, _truncated = await self._client.places_in_bounds(
+            places, truncated = await self._client.places_in_bounds(
                 west=west, south=south, east=east, north=north, datasets=datasets, listed=listed
             )
         except KorTravelForestUnavailable as exc:
             logger.warning("forest_places.in_bounds_failed", extra={"code": exc.code})
             return None
-        return [to_summary(place) for place in places]
+        return Found([to_summary(place) for place in places], truncated)
 
     async def areas_containing(
         self, *, latitude: float, longitude: float
@@ -400,7 +417,13 @@ async def _same_places(client: KorTravelMapClient, place: ForestPlace) -> SamePl
     """정한 시간 안에 온 것만 준다. forest가 준 순서를 지킨다."""
     if not place.map_place_ids:
         return SamePlaces()
-    tasks = [asyncio.create_task(client.get_feature(str(key))) for key in place.map_place_ids]
+    slots = asyncio.Semaphore(SAME_PLACES_AT_ONCE)
+
+    async def read(number: UUID) -> dict[str, Any] | None:
+        async with slots:
+            return await client.get_feature(str(number), circuit="same_places")
+
+    tasks = [asyncio.create_task(read(number)) for number in place.map_place_ids]
     try:
         await asyncio.wait(tasks, timeout=MAP_EXTRA_SECONDS)
         found, missed = [], False
@@ -418,15 +441,28 @@ async def _same_places(client: KorTravelMapClient, place: ForestPlace) -> SamePl
 
 
 async def read_feature(
-    client: KorTravelMapClient, forest: ForestPlaces | None, feature_id: str
+    client: KorTravelMapClient,
+    forest: ForestPlaces | None,
+    feature_id: str,
+    number: UUID | None = None,
 ) -> dict[str, Any] | None:
-    """장소 하나의 상세(Map 응답 모양). 숲·산 장소면 forest 값이 앞선다. 없는 장소면 None."""
-    feature, _same = await read_feature_with_same_places(client, forest, feature_id, same=False)
+    """장소 하나의 상세(Map 응답 모양). 숲·산 장소면 forest 값이 앞선다. 없는 장소면 None.
+
+    `number`는 옛 글자 번호와 함께 저장해 둔 UUID다.
+    """
+    feature, _same = await read_feature_with_same_places(
+        client, forest, feature_id, number, same=False
+    )
     return feature
 
 
 async def read_feature_with_same_places(
-    client: KorTravelMapClient, forest: ForestPlaces | None, feature_id: str, *, same: bool = True
+    client: KorTravelMapClient,
+    forest: ForestPlaces | None,
+    feature_id: str,
+    number: UUID | None = None,
+    *,
+    same: bool = True,
 ) -> tuple[dict[str, Any] | None, SamePlaces]:
     """`read_feature`에 같은 곳의 다른 자료를 더한다(숲·산 장소일 때만).
 
@@ -437,7 +473,7 @@ async def read_feature_with_same_places(
         return await client.get_feature(feature_id), SamePlaces()
     reading = asyncio.create_task(client.get_feature(feature_id))
     try:
-        found = await forest.lookup([feature_id])
+        found = await forest.lookup([feature_id], {feature_id: number})
         place = found.places.get(feature_id)
         if place is None:
             feature = await reading

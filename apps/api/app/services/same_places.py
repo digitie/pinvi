@@ -47,12 +47,22 @@ def attach_same_places(
     ]
     others.sort(key=_rank)
     card.introduction = _introduction([card.introduction, *(o.introduction for o in others)])
-    guides = _guides([card.visit_guide, *(o.visit_guide for o in others)])
+    # 장소 전체의 안내를 앞에 둔다. 겹치는 항목은 앞의 것만 남는다.
+    others.sort(key=lambda other: not _hours_apply(card, other))
+    guides = _guides(
+        [
+            card.visit_guide,
+            *(
+                other.visit_guide
+                and other.visit_guide.model_copy(update={"hours_apply": _hours_apply(card, other)})
+                for other in others
+            ),
+        ]
+    )
     card.visit_guide = guides[0] if guides else None
     card.more_visit_guides = guides[1 : _MORE_GUIDES_MAX + 1]
     for other in others:
-        # 휴양림 안 야영장이 쉰다고 휴양림이 쉬는 것은 아니다. 같은 갈래(야영장끼리)일 때만 운영 상태를 쓴다.
-        if card.operating_status is None and _group(card) == _group(other):
+        if card.operating_status is None and _hours_apply(card, other):
             card.operating_status = other.operating_status
             card.operating_status_as_of = other.operating_status_as_of
         card.introduction_supplements = (
@@ -60,8 +70,13 @@ def attach_same_places(
         )
 
 
-def _group(card: PlaceDetailCard) -> str:
-    return (card.category or "")[:4]
+def _hours_apply(card: PlaceDetailCard, other: PlaceDetailCard) -> bool:
+    """휴양림 안 야영장이 쉰다고 휴양림이 쉬는 것은 아니다. 한쪽만 야영장이면 이용시간, 휴무, 운영 상태가 서로 다른 것이다."""
+    return _is_campground(card) == _is_campground(other)
+
+
+def _is_campground(card: PlaceDetailCard) -> bool:
+    return (card.category or "").startswith("0306")
 
 
 def _rank(card: PlaceDetailCard) -> int:

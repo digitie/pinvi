@@ -28,6 +28,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.clients.kor_travel_map import KorTravelMapClient, KorTravelMapError
 from app.core.time import KST
+from app.db.session import release_read_connection
 from app.models.poi import TripDayPoi
 from app.models.poi_place_detail import TripPoiPlaceDetail
 from app.services.feature_detail import _clean, _homepage, _phone, _pick
@@ -205,7 +206,7 @@ async def _fetch(
     if map_client is None:
         raise PlaceDetailsUnavailable("kor-travel-map client가 없습니다.")
     try:
-        dto = await read_feature(map_client, forest, poi.feature_id)
+        dto = await read_feature(map_client, forest, poi.feature_id, poi.feature_uuid)
     except KorTravelMapError as exc:
         raise PlaceDetailsUnavailable(str(exc)) from exc
     if dto is None:
@@ -238,6 +239,7 @@ async def get_or_fetch_place_details(
     if row is not None:
         return row
     moment = now or datetime.now(UTC)
+    await release_read_connection(db)
     extracted = await _fetch(poi, map_client, forest, now=moment)
     # 같은 장소를 동시에 처음 열어도 한 행만 남는다(먼저 쓴 값이 이긴다).
     await db.execute(
@@ -268,6 +270,7 @@ async def refresh_place_details(
             raise PlaceDetailsRefreshTooSoon(
                 max(1, int((REFRESH_INTERVAL - elapsed).total_seconds() + 0.999))
             )
+    await release_read_connection(db)
     extracted = await _fetch(poi, map_client, forest, now=moment)
     values = _values(extracted, moment)
     await db.execute(

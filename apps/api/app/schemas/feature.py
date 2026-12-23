@@ -183,7 +183,9 @@ class FeaturesInBoundsResponse(BaseModel):
     items: list[FeatureSummary] = Field(default_factory=list)
     clusters: list[FeatureCluster] = Field(default_factory=list)
     cluster_unit: str | None = None  # sido | sigungu | eupmyeondong | individual
-    truncated: bool = False  # Map max_items에서 잘린 결과임을 보존한다.
+    truncated: bool = False  # Map이나 forest의 상한에서 잘린 결과임을 보존한다.
+    # 답하지 못해 빠진 출처(통합 검색과 같은 이름). forest가 답하지 않으면 `features`다.
+    degraded_sources: list[str] = Field(default_factory=list)
     zoom: int
     bbox: BBox
 
@@ -437,6 +439,8 @@ class VisitGuide(BaseModel):
     provider: IntroductionProvider
     attribution: str = Field(max_length=100)
     reference_date: Date | None = None
+    # 이용시간과 휴무가 이 장소 전체의 것인가. 휴양림에 붙은 야영장 자료처럼 일부만의 것이면 False이고, 작은 카드와 여행 목록은 쓰지 않는다.
+    hours_apply: bool = True
     usage_hours: str | None = Field(default=None, max_length=2000)
     rest_days: str | None = Field(default=None, max_length=2000)
     parking: str | None = Field(default=None, max_length=2000)

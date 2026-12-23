@@ -68,6 +68,7 @@ CircuitScope = Literal[
     "lists",
     "fuel_refs",
     "rail_stations",
+    "same_places",
 ]
 #: 동시 호출 상한(bulkhead) 범위(#621). 회로 범위와 같다.
 #: 한 표면이 느려져 자리를 다 써도 다른 표면은 자기 자리로 Map에 닿는다.
@@ -97,6 +98,8 @@ MAP_SEARCH_MAX_PAGE_SIZE = 200
 #: 주유소 확인(``fuel_refs``)이 동시에 쓰는 Map 호출 자리. 부르는 쪽(`services/fuel_unobserved.py`)이 같은 수로
 #: 줄을 세우므로 자리가 없어 거부되지 않는다. Map의 DB 연결 풀은 다른 표면과 함께 쓰므로 적게 둔다.
 FUEL_REFS_MAX_CONCURRENT_REQUESTS = 3
+#: 숲·산 상세에 이어 붙일 같은 곳의 다른 자료(``same_places``)가 동시에 쓰는 Map 호출 자리. 없어도 상세는 보인다.
+SAME_PLACES_MAX_CONCURRENT_REQUESTS = 4
 #: 공개 목록(``lists``)이 동시에 쓰는 Map 호출 자리. Map의 DB 연결 풀은 다른 표면과 함께 쓰므로 적게 둔다.
 LISTS_MAX_CONCURRENT_REQUESTS = 2
 #: 공개 목록 회로가 열린 뒤 다시 시험하기까지의 시간(초). 목록만 막으므로 기본보다 짧게 둔다.
@@ -500,9 +503,15 @@ class KorTravelMapClient:
             "festivals": FESTIVALS_MAX_CONCURRENT_REQUESTS,
             "lists": LISTS_MAX_CONCURRENT_REQUESTS,
             "fuel_refs": FUEL_REFS_MAX_CONCURRENT_REQUESTS,
+            "same_places": SAME_PLACES_MAX_CONCURRENT_REQUESTS,
         }
         for scope, limit in (surface_concurrency or {}).items():
-            if scope not in limits or scope in ("festivals", "lists", "fuel_refs"):
+            if scope not in limits or scope in (
+                "festivals",
+                "lists",
+                "fuel_refs",
+                "same_places",
+            ):
                 raise ValueError(f"덮어쓸 수 없는 bulkhead 범위: {scope}")
             if limit < 1:
                 raise ValueError("surface_concurrency는 양수여야 합니다.")
@@ -523,6 +532,7 @@ class KorTravelMapClient:
             "areas": TransportCircuit(clock=clock),
             "lists": TransportCircuit(clock=clock, open_seconds=LISTS_CIRCUIT_OPEN_SECONDS),
             "fuel_refs": TransportCircuit(clock=clock),
+            "same_places": TransportCircuit(clock=clock),
             "rail_stations": TransportCircuit(
                 clock=clock, open_seconds=RAIL_STATIONS_CIRCUIT_OPEN_SECONDS
             ),
@@ -863,9 +873,12 @@ class KorTravelMapClient:
         return data
 
     async def get_feature(
-        self, feature_id: str, *, circuit: Literal["features", "fuel_refs"] = "features"
+        self,
+        feature_id: str,
+        *,
+        circuit: Literal["features", "fuel_refs", "same_places"] = "features",
     ) -> dict[str, Any] | None:
-        """단건 상세. 404 → None. 사용자가 연 상세가 아닌 주유소 확인은 ``circuit="fuel_refs"``로 부른다."""
+        """단건 상세. 404 → None. 사용자가 연 상세가 아닌 조회(주유소 확인, 같은 곳의 다른 자료)는 자기 회로로 부른다."""
         segment = _path_segment(feature_id)
         if segment is None:
             return None

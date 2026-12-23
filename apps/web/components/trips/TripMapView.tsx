@@ -484,6 +484,8 @@ function useTripMapViewModel({
           { signal: controller.signal },
         );
         if (requestId !== latestFeatureRequestRef.current) return;
+        // 빠진 출처가 있으면 다음 이동에서 다시 부른다.
+        if (data.degraded_sources?.length) lastFeatureKeyRef.current = null;
         setFeatures(data.items);
         setFeatureClusters(data.clusters);
         setRestAreaClusters(onlyRestAreas);

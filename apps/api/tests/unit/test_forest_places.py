@@ -129,7 +129,8 @@ def _client(handler: Handler, **kwargs: Any) -> KorTravelForestClient:
 class _Forest:
     """요청을 기록하고 정한 장소를 돌려주는 가짜 forest."""
 
-    def __init__(self, *places: dict[str, Any], status: int = 200) -> None:
+    def __init__(self, *places: dict[str, Any], status: int = 200, truncated: bool = False) -> None:
+        self.truncated = truncated
         self.places = {place["place_id"]: place for place in places}
         self.status = status
         self.requests: list[httpx.Request] = []
@@ -147,7 +148,7 @@ class _Forest:
             places = [p for p in places if p["dataset"] in params.get_list("dataset")]
         if params.get("listed"):
             places = [p for p in places if p["lists"]]
-        return httpx.Response(200, json={"items": places, "truncated": False})
+        return httpx.Response(200, json={"items": places, "truncated": self.truncated})
 
 
 class _Map:
@@ -206,15 +207,10 @@ def _map_feature(**over: Any) -> dict[str, Any]:
 # ── client ────────────────────────────────────────────────────────────────────
 
 
-async def test_batch_splits_ids_and_sends_the_token() -> None:
+async def test_batch_sends_the_token_and_tells_unknown_ids() -> None:
     forest = _Forest(_raw())
-    ids = [UUID(FOREST), *(UUID(int=n) for n in range(1, MAX_BATCH_IDS + 1))]
-
-    found = await _client(forest).places_by_id(ids)
-
-    assert [len(r.url.params.get_list("id")) for r in forest.requests] == [MAX_BATCH_IDS, 1]
-    assert {r.headers[SERVICE_TOKEN_HEADER] for r in forest.requests} == {TOKEN}
-    assert len(found) == len(ids)
+    found = await _client(forest).places_by_id([UUID(FOREST), UUID(int=1)])
+    assert [r.headers[SERVICE_TOKEN_HEADER] for r in forest.requests] == [TOKEN]
     assert found[UUID(FOREST)] is not None
     assert found[UUID(int=1)] is None
 
@@ -276,6 +272,30 @@ async def test_a_full_bulkhead_rejects_without_sending() -> None:
     assert sent == 1
 
 
+async def test_slow_map_views_leave_details_and_trips_alone(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """지도 조회가 자리를 다 쓰고 회로까지 열어도 번호 조회는 그대로다."""
+    monkeypatch.setattr(forest_client, "TIMEOUT_SECONDS", 0.2)
+    forest = _Forest(_raw())
+
+    async def handler(request: httpx.Request) -> httpx.Response:
+        if not request.url.path.endswith("/batch"):
+            await asyncio.sleep(30)
+        return forest(request)
+
+    client = _client(handler)
+    places = ForestPlaces(client)
+    views = [asyncio.create_task(places.in_bounds((127.0, 37.0, 128.0, 38.0))) for _ in range(6)]
+    await asyncio.sleep(0.05)
+    assert set((await places.lookup([FOREST])).places) == {FOREST}
+    assert await asyncio.gather(*views) == [None] * 6
+    with pytest.raises(KorTravelForestUnavailable) as info:
+        await client.areas_containing(latitude=37.6, longitude=127.0)
+    assert info.value.code == "CIRCUIT_OPEN"
+    assert set((await ForestPlaces(client).lookup([FOREST])).places) == {FOREST}
+
+
 @pytest.mark.parametrize("query", ["산", " 산 ", "가" * (MAX_QUERY_LENGTH + 1)])
 async def test_queries_forest_would_refuse_are_not_sent(query: str) -> None:
     forest = _Forest(_raw())
@@ -290,10 +310,17 @@ def _settings(**over: Any) -> Settings:
     return Settings(_env_file=None, **over)  # type: ignore[call-arg]
 
 
-def test_forest_is_off_until_both_settings_are_given() -> None:
+def test_forest_is_off_until_both_settings_are_given(caplog: pytest.LogCaptureFixture) -> None:
     assert create_kor_travel_forest_client(_settings()) is None
-    only_url = _settings(pinvi_kor_travel_forest_base_url="http://forest.test")
-    assert create_kor_travel_forest_client(only_url) is None
+    assert caplog.records == []
+    for half in (
+        _settings(pinvi_kor_travel_forest_base_url="http://forest.test"),
+        _settings(pinvi_kor_travel_forest_service_token=SecretStr(TOKEN)),
+    ):
+        caplog.clear()
+        assert create_kor_travel_forest_client(half) is None
+        assert "half_configured" in caplog.text
+        assert TOKEN not in caplog.text
     both = _settings(
         pinvi_kor_travel_forest_base_url="http://forest.test",
         pinvi_kor_travel_forest_service_token=SecretStr(TOKEN),
@@ -349,6 +376,34 @@ async def test_slow_lookup_ends_in_time(monkeypatch: pytest.MonkeyPatch) -> None
 
     found = await asyncio.wait_for(ForestPlaces(_client(handler)).lookup([FOREST]), 1)
     assert found.unsure == {FOREST}
+
+
+async def test_a_long_trip_asks_only_for_what_is_left(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(forest_places, "LOOKUP_SECONDS", 0.2)
+    forest, slow = _Forest(), True
+
+    async def handler(request: httpx.Request) -> httpx.Response:
+        if slow and forest.requests:
+            await asyncio.sleep(5)
+        return forest(request)
+
+    places = ForestPlaces(_client(handler))
+    ids = [str(UUID(int=n)) for n in range(1, MAX_BATCH_IDS + 51)]
+    assert len((await places.lookup(ids)).unsure) == 50
+    slow = False
+    assert (await places.lookup(ids)).unsure == frozenset()
+    assert [len(r.url.params.get_list("id")) for r in forest.requests] == [MAX_BATCH_IDS, 50]
+
+
+async def test_an_old_text_number_is_asked_by_the_uuid_saved_with_it() -> None:
+    """Map에서 지워 옛 번호를 풀 곳이 없어도 forest에서 열린다."""
+    places = ForestPlaces(_client(_Forest(_raw())))
+    old = "f_4183033000_p_0123456789abcdef"
+    found = await places.lookup([old, "f_other"], {old: UUID(FOREST), "f_other": None})
+    assert set(found.places) == {old}
+    feature = await read_feature(_Map(None), places, old, UUID(FOREST))  # type: ignore[arg-type]
+    assert feature is not None
+    assert (feature["feature_id"], feature["name"]) == (old, "산음자연휴양림")
 
 
 # ── 모양 바꾸기 ───────────────────────────────────────────────────────────────
@@ -627,10 +682,15 @@ async def test_forest_choice_reads_forest_and_falls_back_to_map(zoom: int) -> No
     _data, asked = await _recommended(["forest", "concierge"], forest, zoom=zoom)
     assert asked[0]["providers"] == ["kor-travel-concierge-youtube"]
 
+    assert (data.truncated, data.degraded_sources) == (False, [])
+    cut, _asked = await _recommended(["forest"], _Forest(_raw(), truncated=True), zoom=zoom)
+    assert cut.truncated is True
+
     down, asked = await _recommended(
         ["forest"], _Forest(status=502), zoom=zoom, items=[_map_feature()]
     )
     assert [item.name for item in down.items] == ["옛 이름"]
+    assert down.degraded_sources == ["features"]
     assert asked[0]["providers"] == ["python-krforest-api"]
 
 
@@ -680,7 +740,7 @@ TOUR = "01a161cc-0000-7000-8000-0000000000a1"
 CAMP = "01a161cc-0000-7000-8000-0000000000a2"
 
 
-def _tour(**over: Any) -> dict[str, Any]:
+def _tour(category: str = "03030000", **over: Any) -> dict[str, Any]:
     license_ = {
         "kogl_type": 1,
         "derivatives_allowed": True,
@@ -701,7 +761,9 @@ def _tour(**over: Any) -> dict[str, Any]:
             {"group": "physical", "facility": "parking", "label": "주차", "text": "2면"}
         ],
     }
-    return _map_feature(feature_id=TOUR, name="산음 휴양림", visitor_info=info, **over)
+    return _map_feature(
+        feature_id=TOUR, name="산음 휴양림", category=category, visitor_info=info, **over
+    )
 
 
 def _camp() -> dict[str, Any]:
@@ -709,6 +771,7 @@ def _camp() -> dict[str, Any]:
         "source": "gocamping",
         "description": "고캠핑 소개",
         "usage_hours": "14:00~11:00",
+        "rest_days": "현재 휴장",
         "reservation": "온라인",
     }
     detail = {"facility_info": {"gocamping_content_id": "1", "manage_status": "휴장"}}
@@ -752,7 +815,10 @@ async def test_detail_adds_what_the_same_place_has_elsewhere() -> None:
     assert (tour.provider, tour.usage_hours, tour.fee_text) == ("tourapi", "09:00~18:00", None)
     assert [item.facility for item in tour.accessibility] == ["parking"]
     assert (camp.provider, camp.usage_hours, camp.reservation) == ("gocamping", None, "온라인")
-    assert card.operating_status is None  # 휴양림이 쉬는 것은 아니다
+    # 휴양림이 쉬는 것은 아니다.
+    assert card.operating_status is None
+    assert (camp.rest_days, camp.hours_apply) == ("현재 휴장", False)
+    assert first.hours_apply and tour.hours_apply
     assert card.degraded_providers == []
 
 
@@ -781,6 +847,75 @@ async def test_a_closed_campground_says_so() -> None:
     card = await _card(_Map(features={CAMP: _camp()}), _Forest(raw))
     assert card.operating_status == "temporarily_closed"
     assert (card.visit_guide.provider, card.more_visit_guides) == ("gocamping", [])
+    assert (card.visit_guide.rest_days, card.visit_guide.hours_apply) == ("현재 휴장", True)
+
+
+async def test_hours_of_the_whole_place_come_before_those_of_a_part() -> None:
+    """야영장 이용시간이 먼저 와도 휴양림의 것을 가리지 않는다."""
+    tour_camp = _camp()
+    tour_camp["visitor_info"] = {**tour_camp["visitor_info"], "source": "tourapi"}
+    whole = _tour()
+    whole["visitor_info"] = {**whole["visitor_info"], "source": "gocamping"}
+    raw = _raw(category="03030000", map_place_ids=[CAMP, TOUR])
+    card = await _card(_Map(features={TOUR: whole, CAMP: tour_camp}), _Forest(raw))
+    hours = [(g.usage_hours, g.hours_apply) for g in card.more_visit_guides]
+    assert hours == [("09:00~18:00", True), (None, False)]
+
+
+async def _real_map_card(
+    handler: Handler, pairs: int
+) -> tuple[KorTravelMapClient, asyncio.Task[Any]]:
+    """상세 자리가 둘뿐인 실제 Map client로 짝이 여럿인 숲·산 상세를 연다."""
+    http = httpx.AsyncClient(base_url="https://map.test", transport=httpx.MockTransport(handler))
+    client = KorTravelMapClient(
+        http, public_api_key="k", backoff_base_seconds=0, surface_concurrency={"features": 2}
+    )
+    numbers = [f"01a161cc-0000-7000-8000-0000000000b{n}" for n in range(pairs)]
+    raw = _raw(map_place_ids=numbers)
+    card: Any = asyncio.create_task(_card(client, _Forest(raw)))  # type: ignore[arg-type]
+    return client, card
+
+
+async def test_one_forest_detail_with_five_pairs_leaves_other_details_alone() -> None:
+    release, busy, most = asyncio.Event(), 0, 0
+
+    async def handler(request: httpx.Request) -> httpx.Response:
+        nonlocal busy, most
+        number = request.url.path.rsplit("/", 1)[1]
+        if number[-2] == "b":
+            busy += 1
+            most = max(most, busy)
+            await release.wait()
+            busy -= 1
+        return httpx.Response(200, json={"data": _map_feature(feature_id=number), "meta": {}})
+
+    client, card = await _real_map_card(handler, 5)
+    try:
+        await asyncio.sleep(0.05)
+        others = await asyncio.gather(*(client.get_feature(OTHER) for _ in range(2)))
+        assert [other["feature_id"] for other in others if other] == [OTHER, OTHER]
+        release.set()
+        assert (await card).degraded_providers == []
+        assert most == 2
+    finally:
+        await client.aclose()
+
+
+async def test_failing_pairs_do_not_close_other_details() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        number = request.url.path.rsplit("/", 1)[1]
+        if number[-2] == "b":
+            return httpx.Response(502, text="down")
+        return httpx.Response(200, json={"data": _map_feature(feature_id=number), "meta": {}})
+
+    client, card = await _real_map_card(handler, 3)
+    try:
+        assert (await card).degraded_providers == ["same_places"]
+        for _ in range(3):
+            other = await client.get_feature(OTHER)
+            assert other is not None and other["feature_id"] == OTHER
+    finally:
+        await client.aclose()
 
 
 async def test_the_other_number_still_opens_its_own_place() -> None:
@@ -795,8 +930,11 @@ async def test_map_view_shows_one_marker_for_the_same_place() -> None:
         data = await _bounds(items, _Forest(raw))
         assert [item.name for item in data.items] == ["산음자연휴양림", "식당"]
         assert data.items[0].feature_id == FOREST
+        assert (data.truncated, data.degraded_sources) == (False, [])
+        assert (await _bounds(items, _Forest(raw, truncated=True))).truncated is True
         down = await _bounds(items, _Forest(raw, status=502))
         assert "산음 휴양림" in {item.name for item in down.items}
+        assert down.degraded_sources == ["features"]
     # 분류 조건으로 숲·산 장소가 빠지면 Map 장소가 나온다.
     data = await _bounds([_tour(category="01000000")], _Forest(raw), category_groups=["01000000"])
     assert [item.name for item in data.items] == ["산음 휴양림"]
@@ -854,6 +992,32 @@ def test_nearby_picks_of_a_notice_plan_show_one_place_with_every_list() -> None:
     themes = {pick.feature_id: [theme.collection_title for theme in pick.themes] for pick in found}
     assert set(themes) == {OTHER, FOREST}
     assert sorted(themes[FOREST]) == sorted([HUNDRED["title"], "수목원"])
+
+
+@pytest.mark.parametrize("planned", [TOUR, FOREST])
+async def test_a_place_already_in_the_plan_is_not_picked_again(
+    monkeypatch: pytest.MonkeyPatch, planned: str
+) -> None:
+    """어느 번호로 담았든 같은 곳은 주변 추천에 다시 나오지 않는다."""
+    snapshot = {"lon": 127.57, "lat": 37.6}
+    plan = SimpleNamespace(curated_plan_id=UUID(int=1), starts_on=None, ends_on=None)
+    pois = [SimpleNamespace(feature_id=planned, feature_snapshot=snapshot)]
+    monkeypatch.setattr(highlights, "get_published_plan", AsyncMock(return_value=plan))
+    monkeypatch.setattr(highlights, "list_plan_pois", AsyncMock(return_value=pois))
+    monkeypatch.setattr(highlights, "_fetch_festival_items", AsyncMock(return_value=[]))
+    curation = {"status": "included", "theme_name": "명단", "edition_key": "", **HUNDRED}
+    groups = [
+        {"feature": feature, "curations": [curation]}
+        for feature in (_map_feature(), _tour(), _map_feature(feature_id=OTHER, name="경복궁"))
+    ]
+    forest = _Forest(_raw(lists=[HUNDRED], map_place_ids=[TOUR]))
+    found = await highlights.build_plan_highlights(
+        object(),  # type: ignore[arg-type]
+        notice_plan_id=UUID(int=1),
+        client=_Map(groups={"items": groups}),  # type: ignore[arg-type]
+        forest=ForestPlaces(_client(forest)),
+    )
+    assert [pick.feature_id for pick in found.curated] == [OTHER]
 
 
 async def test_nearby_sorts_forest_places_by_distance() -> None:
@@ -1026,10 +1190,15 @@ async def test_other_places_are_the_same_while_forest_is_down(
         for _ in range(12):
             with pytest.raises(KorTravelForestUnavailable):
                 await client.areas_containing(latitude=37.6, longitude=127.0)
+            with pytest.raises(KorTravelForestUnavailable):
+                await client.places_by_id([UUID(FOREST)])
 
     started = asyncio.get_running_loop().time()
     broken = await _surfaces(ForestPlaces(client), monkeypatch)
     assert asyncio.get_running_loop().time() - started < 1
+    for name in ("지도", "추천"):
+        assert broken[name].degraded_sources == ["features"]
+        broken[name].degraded_sources = []
     assert broken == normal
 
     # 저장된 여행: 물어보지 못한 번호는 "없음"이 아니라 "모름"이고, 다음에 다시 묻는다.

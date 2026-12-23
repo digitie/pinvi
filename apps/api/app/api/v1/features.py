@@ -17,6 +17,7 @@ import time
 import uuid
 from collections.abc import Coroutine, Iterator
 from contextlib import contextmanager
+from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from typing import Annotated, Any, cast
@@ -105,6 +106,7 @@ from app.services.forest_places import (
     SEARCH_DATASETS,
     TWINS,
     ForestPlaces,
+    Found,
     OptionalForestPlacesDep,
     merge_areas,
     merge_items,
@@ -510,35 +512,46 @@ def _edges(box: BBox) -> tuple[float, float, float, float]:
     return box.lng_min, box.lat_min, box.lng_max, box.lat_max
 
 
+@dataclass(frozen=True, slots=True)
+class _ForestPicks:
+    #: 고른 추천 명단에 든 숲·산 장소.
+    listed: list[dict[str, Any]] = field(default_factory=list)
+    #: "숲"에서 고른 장소. None이면 "숲"을 고르지 않았거나 forest가 답하지 않은 것이다. 그때는 Map에 묻는다.
+    woods: list[dict[str, Any]] | None = None
+    truncated: bool = False
+    #: forest가 답하지 않은 것이 있다.
+    missed: bool = False
+
+
 async def _forest_recommendations(
     forest: ForestPlaces | None,
     box: BBox,
     choices: list[Recommendation] | None,
     selection: FeatureSelection,
-) -> tuple[list[dict[str, Any]], list[dict[str, Any]] | None]:
-    """(고른 추천 명단에 든 숲·산 장소, "숲"에서 고른 장소).
-
-    뒤쪽이 None이면 "숲"을 고르지 않았거나 forest가 답하지 않은 것이다. 그때는 Map에 묻는다.
-    """
+) -> _ForestPicks:
     if forest is None or not choices:
-        return [], None
+        return _ForestPicks()
 
-    async def listed() -> list[dict[str, Any]]:
-        if not set(choices) - PROVIDERS.keys():
-            return []
-        found = await forest.in_bounds(_edges(box), datasets=SEARCH_DATASETS, listed=True)
-        return forest_picks(found or [], choices, selection)
+    async def nothing() -> Found:
+        return Found()
 
-    async def woods() -> list[dict[str, Any]] | None:
-        if "forest" not in choices:
-            return None
-        found = await forest.in_bounds(_edges(box), datasets=KRFOREST_DATASETS)
-        if found is None:
-            return None
-        return [item for item in found if selects(selection, item["kind"], item["category"])]
-
-    lists, trees = await asyncio.gather(listed(), woods())
-    return lists, trees
+    with_lists, with_woods = bool(set(choices) - PROVIDERS.keys()), "forest" in choices
+    lists, trees = await asyncio.gather(
+        forest.in_bounds(_edges(box), datasets=SEARCH_DATASETS, listed=True)
+        if with_lists
+        else nothing(),
+        forest.in_bounds(_edges(box), datasets=KRFOREST_DATASETS) if with_woods else nothing(),
+    )
+    return _ForestPicks(
+        listed=forest_picks(lists.items if lists else [], choices, selection),
+        woods=(
+            [x for x in trees.items if selects(selection, x["kind"], x["category"])]
+            if with_woods and trees
+            else None
+        ),
+        truncated=any(found is not None and found.truncated for found in (lists, trees)),
+        missed=lists is None or trees is None,
+    )
 
 
 @router.get("/in-bounds", response_model=Envelope[FeaturesInBoundsResponse])
@@ -599,7 +612,7 @@ async def features_in_bounds(
     `unclustered_category_groups`는 묶음 응답일 때만 따로 조회해 `items`에 더한다.
 
     장소를 하나씩 보여 주는 확대(줌 14부터)에서는 숲·산 장소를 forest 값으로 바꾸고, forest에만 있는 곳을 더한다(ADR-088).
-    forest가 답하지 않으면 Map 결과를 그대로 쓴다. 넓은 화면의 묶음 수는 Map이 센 것이다.
+    forest가 답하지 않으면 Map 결과를 그대로 쓰고 `degraded_sources`에 `features`를 넣는다. 넓은 화면의 묶음 수는 Map이 센 것이다.
     """
     if category is not None:
         reject_removed_parameter(
@@ -653,14 +666,15 @@ async def features_in_bounds(
     max_items = min(limit, GEOMETRY_MAX_ITEMS) if include_geometry else limit
     with _map_kor_travel_map_errors(forward_details=True):
         providers = [PROVIDERS[k] for k in recommendations or () if k in PROVIDERS]
-        (official, more_official), (listed, woods) = await asyncio.gather(
+        (official, more_official), picks = await asyncio.gather(
             official_places(client, bbox_obj, recommendations, selection),
             _forest_recommendations(forest, bbox_obj, recommendations, selection),
         )
-        if listed:
-            kept, added = merge_items(official, listed)
+        around = Found()
+        if picks.listed:
+            kept, added = merge_items(official, picks.listed)
             official = [*added, *kept]
-        if woods is not None:
+        if picks.woods is not None:
             providers.remove(PROVIDERS["forest"])
         # 줌 12부터 개별 항목을 받아 화면에서만 가까운 점을 묶는다.
         as_items = official or (12 <= zoom < _ITEMS_ZOOM and cluster_unit is None)
@@ -683,7 +697,7 @@ async def features_in_bounds(
                 include_geometry=include_geometry,
             )
 
-        async def from_forest() -> list[dict[str, Any]]:
+        async def from_forest() -> Found | None:
             """화면 안의 숲·산 장소. 묶어서 보여 주는 화면에는 더하지 않는다. 추천은 따로 읽었다."""
             if (
                 forest is None
@@ -692,25 +706,25 @@ async def features_in_bounds(
                 or map_zoom < _ITEMS_ZOOM
                 or "place" not in selection.effective_kinds
             ):
-                return []
-            found = await forest.in_bounds(_edges(bbox_obj))
-            return [
-                item for item in found or [] if selects(selection, item["kind"], item["category"])
-            ]
+                return Found()
+            return await forest.in_bounds(_edges(bbox_obj))
 
         # 공식 목록만 고른 경우 빈 provider로 전체 지도를 요청하면 안 된다.
         data: dict[str, Any] = {}
         single: FeatureSelection | None = None
-        ours: list[dict[str, Any]] = woods or []
+        ours: list[dict[str, Any]] = picks.woods or []
+        missed = picks.missed
         if providers or not recommendations:
             clustered: FeatureSelection | None = selection
             if cluster_unit is not None or map_zoom < _ITEMS_ZOOM:
                 clustered, single = split_unclustered(selection, single_groups)
             if single is None:
-                data, around = await asyncio.gather(
+                data, found = await asyncio.gather(
                     fetch(selection, part_zoom=map_zoom, unit=cluster_unit), from_forest()
                 )
-                ours = [*ours, *around]
+                missed = missed or found is None
+                around = found or around
+                ours += [x for x in around.items if selects(selection, x["kind"], x["category"])]
             elif clustered is None:
                 data = await fetch(single, part_zoom=_ITEMS_ZOOM, unit=None)
             else:
@@ -729,7 +743,7 @@ async def features_in_bounds(
                 }
             )
             data["items"] = list(merged.values())
-        ours = [*listed, *ours]
+        ours = [*picks.listed, *ours]
         if ours:
             theirs = [item for item in data.get("items", []) if isinstance(item, dict)]
             kept, added = merge_items(theirs, ours)
@@ -766,7 +780,10 @@ async def features_in_bounds(
             items=items,
             clusters=clusters,
             cluster_unit=data.get("cluster_unit"),
-            truncated=bool(data.get("truncated", False)) or trimmed or more_official,
+            truncated=any(
+                (data.get("truncated"), trimmed, more_official, picks.truncated, around.truncated)
+            ),
+            degraded_sources=["features"] if missed else [],
             zoom=zoom,
             bbox=bbox_obj,
         )
@@ -789,7 +806,7 @@ async def _forest_nearby(
     found = await forest.in_bounds((lon - wide, lat - high, lon + wide, lat + high))
     near = [
         {**item, "distance_m": haversine_m(lon, lat, item["lon"], item["lat"])}
-        for item in found or []
+        for item in (found.items if found else [])
         if category is None or item["category"] == category
     ]
     return [item for item in near if item["distance_m"] <= radius_m]

@@ -1005,6 +1005,8 @@ async def test_saved_forest_places_open_by_their_old_number(
     camp, ended, restaurant, unknown = (
         f"01a161cc-0000-7000-8000-00000000000{n}" for n in (1, 2, 9, 8)
     )
+    # 옛 글자 번호로 저장된 장소. Map은 이 번호를 모르고, 함께 저장된 UUID로 forest에서 찾는다.
+    old = "f_4183033000_p_0123456789abcdef"
 
     monkeypatch.setattr(kor_travel_forest, "TIMEOUT_SECONDS", 0.05)
     down = outage
@@ -1065,11 +1067,12 @@ async def test_saved_forest_places_open_by_their_old_number(
                 day_index=1,
                 sort_order=f"a{index}",
                 feature_id=key,
+                feature_uuid=uuid.UUID(camp) if key == old else None,
                 feature_snapshot={"title": "저장본"},
                 added_by_user_id=user_id,
                 currency="KRW",
             )
-            for index, key in enumerate((camp, ended, restaurant, unknown))
+            for index, key in enumerate((camp, ended, restaurant, unknown, old))
         )
         await db.commit()
         await db.refresh(trip)
@@ -1102,13 +1105,15 @@ async def test_saved_forest_places_open_by_their_old_number(
         "found",
         "missing",
     )
+    assert recovered[old] == "found"
     if outage is None:
+        assert (states[old], pois[old]["title"]) == ("found", "산음자연휴양림")
         assert (states[camp], states[ended], states[unknown]) == ("found", "retired", "missing")
         assert pois[camp]["title"] == "산음자연휴양림"
         assert pois[ended]["title"] == "옛 휴양림"
         assert requested == {restaurant, unknown}
     else:
         # Map이 없다고 해도 forest에 물어보지 못했으면 없는 장소라고 하지 않는다.
-        assert {states[camp], states[ended], states[unknown]} == {"unverified"}
+        assert {states[key] for key in (camp, ended, unknown, old)} == {"unverified"}
         assert pois[camp]["title"] == "저장본"
-        assert requested == {camp, ended, restaurant, unknown}
+        assert requested == {camp, ended, restaurant, unknown, old}
