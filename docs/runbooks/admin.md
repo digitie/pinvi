@@ -177,7 +177,7 @@ POST /admin/users/<user_id>/lifecycle/anonymize
   즉시 무효화한다.
 - `lifecycle/delete` body는 `{ "access_reason": "...", "confirm": "DELETE" }`.
 - `lifecycle/anonymize` body는 `{ "access_reason": "...", "confirm": "ANONYMIZE" }`.
-- 권한 계정(`admin`/`operator`/`cpo`) 삭제/익명화는 role 회수 후 수행한다.
+- 관리자 권한이 남아 있는 일반 계정은 [`pinvi-admin-roles revoke-legacy`](admin-login.md#3-일반-계정의-관리자-권한-빼기)로 권한을 뺀 뒤 삭제하거나 익명화한다.
 
 ### 3.4 Dagster ETL 수동 trigger
 

@@ -137,6 +137,7 @@ export async function handleSession(request: Request): Promise<Response> {
     if (verified.status !== 'valid') return new Response(null, { status: 503, headers });
     const account = accounts.current(verified.subject);
     if (!account) return new Response(null, { status: 401, headers });
+    if (!account.id) return new Response(null, { status: 503, headers });
     return Response.json(
       { user_id: account.id, username: account.username, roles: account.roles },
       { headers },
@@ -168,6 +169,10 @@ export const handleAdminProxy = createBffHandler({
     }
     const account = verified.status === 'valid' ? accounts.current(verified.subject) : null;
     if (!account) return bffProblem(401, 'AUTH_REQUIRED', '로그인이 필요합니다.');
+    // 저장소에 계정 표가 없으면 ID가 비어 온다. 누가 했는지 남길 수 없으므로 막는다.
+    if (!account.id) {
+      return bffProblem(503, 'AUTH_UNAVAILABLE', '관리자 계정을 확인할 수 없습니다.');
+    }
     // 계정을 바꾼 뒤 API에 알리지 못했으면 먼저 알린다. 실패하면 503이다.
     if (!sync.synced) await syncAccounts(AbortSignal.timeout(5_000));
     return {

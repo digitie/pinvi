@@ -347,11 +347,17 @@ async def test_ports_are_single_on_a_wide_map_when_asked() -> None:
 
 @pytest.mark.parametrize("zoom", [9, 14])
 async def test_ports_of_map_stay_while_transport_gives_no_list(zoom: int) -> None:
+    """transport가 목록을 아직 주지 않으면 빠진 것이 없다. 한 번도 읽지 못했으면 빠진 것이 있다고 알린다."""
+    not_provided, unread = FerryPorts(), FerryPorts()
+    assert not await not_provided.refresh(_Transport(lambda _: httpx.Response(404, json={})).client)
+    assert not await unread.refresh(_Transport(lambda _: httpx.Response(502, text="down")).client)
     client = _Map(bounds={"items": [_map_port(KEPT, "목포")], "clusters": []})
     asked = {"category_groups": ["06060000"], "unclustered_category_groups": ["06060000"]}
-    data = await _in_bounds(FerryPorts(), client, zoom, **asked)
-    assert [item.feature_id for item in data.items] == [KEPT]
-    assert data.degraded_sources == []
+    for ports, missing in ((not_provided, []), (unread, ["features"])):
+        data = await _in_bounds(ports, client, zoom, **asked)
+        assert [item.feature_id for item in data.items] == [KEPT]
+        assert data.degraded_sources == missing
+        assert (await DirectPlaces(ports=ports).search("목포", limit=5)) == ([], not missing)
 
 
 async def test_other_choices_do_not_bring_ports() -> None:

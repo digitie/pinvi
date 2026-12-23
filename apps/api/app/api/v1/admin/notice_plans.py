@@ -678,9 +678,13 @@ async def import_kor_travel_map_curation_collection_route(
 
     # forest를 먼저 읽는다. 명단이 바뀌었으면 Map에 조건부로 묻지 않아야 한다.
     try:
-        if forest_client is None and inspection.forest_items_hash is not None:
-            raise KorTravelForestUnavailable("forest 설정이 비어 있음", code="NOT_CONFIGURED")
         forest = await read_forest_items(forest_client, body.collection_id)
+        # 전에 읽은 명단이 사라졌다. 그대로 고치면 저장된 숲·산 장소가 지워진다.
+        if forest.items_hash is None and inspection.forest_items_hash is not None:
+            raise KorTravelForestUnavailable(
+                "전에 읽은 forest 명단이 없음",
+                code="NOT_CONFIGURED" if forest_client is None else "PLACE_LIST_NOT_FOUND",
+            )
     except KorTravelForestUnavailable as exc:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,

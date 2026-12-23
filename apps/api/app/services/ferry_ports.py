@@ -1,7 +1,8 @@
 """여객선 항구. 정본은 kor-travel-transport다. 800곳이 안 되어 전체를 worker 메모리에 두고 번호, 범위, 이름으로 찾는다.
 
 - 사용자 요청은 목록을 읽는 것을 기다리지 않는다.
-- 읽지 못하면 마지막 목록을 계속 쓴다. 한 번도 읽지 못했으면 어떤 번호가 항구인지 모르므로 `Lookup.unsure`로 알린다.
+- 읽지 못하면 마지막 목록을 계속 쓴다. 한 번도 읽지 못했으면 어떤 번호가 항구인지 모르므로 `Lookup.unsure`로, 지도와
+  검색에는 `settled`로 알린다.
 - transport가 목록이나 장소 번호를 아직 주지 않으면 항구를 따로 읽지 않는 것과 같다. 그때는 Map의 항구를 그대로 쓴다.
 """
 
@@ -79,7 +80,7 @@ class FerryPorts:
         self._named: list[SourcePlace] = []
         self._hidden: frozenset[str] = frozenset()
         #: 읽은 적이 있거나, transport가 아직 주지 않는 것을 확인했다.
-        self._settled = False
+        self.settled = False
 
     async def lookup(
         self, feature_ids: Iterable[str], saved: Mapping[str, UUID | None] | None = None
@@ -91,7 +92,7 @@ class FerryPorts:
             for key, number in numbers.items()
             if (place := self._places.get(key) or self._places.get(str(number)))
         }
-        if self._settled:
+        if self.settled:
             return Lookup(places, frozenset())
         return Lookup(places, frozenset(key for key, number in numbers.items() if number))
 
@@ -125,7 +126,7 @@ class FerryPorts:
         try:
             self._replace(await read_ferry_ports(client))
         except FerryPortsNotProvided:
-            self._settled = True
+            self.settled = True
             logger.warning("ferry_ports.not_provided", extra={"kept": len(self._shown)})
             return False
         except (KorTravelTransportError, ValueError) as exc:
@@ -164,7 +165,7 @@ class FerryPorts:
             raise ValueError("있던 항구 번호가 목록에서 빠짐")
         self._places, self._shown, self._named = places, shown, named
         self._hidden = frozenset(hidden)
-        self._settled = True
+        self.settled = True
 
     async def run(self, client: KorTravelTransportClient) -> None:
         while True:

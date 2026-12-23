@@ -128,6 +128,17 @@ it('일반 사용자의 쿠키로는 관리 API와 관리 화면을 열지 못�
   expect(api).toEqual([]);
 });
 
+it('계정 ID가 비면 로그인한 관리자의 요청도 API로 넘기지 않는다', async () => {
+  const auth = await server();
+  const cookie = await signIn(auth);
+  const account = auth.accounts.current('root')!;
+  vi.spyOn(auth.accounts, 'current').mockReturnValue({ ...account, id: '' });
+  api = [];
+  expect((await proxyRequest(auth, users(cookie))).status).toBe(503);
+  expect((await auth.handleSession(request('/api/auth/session', { cookie }))).status).toBe(503);
+  expect(api).toEqual([]);
+});
+
 it('관리 API가 아닌 경로는 넘기지 않는다', async () => {
   const auth = await server();
   const cookie = await signIn(auth);

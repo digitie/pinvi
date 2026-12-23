@@ -468,6 +468,11 @@ sudo /usr/local/sbin/pinvi-trusted-hotswap recover \
 marker acknowledgement만 남긴다. 이 절차는 과거 DB/Alembic revision으로의 복구 계획을
 전제하지 않는다.
 
+### 4.4 복원한 뒤 웹 다시 띄우기
+
+API DB만 복원했으면 웹도 다시 띄운다. 관리자 계정은 웹의 저장소가 정본이고, API DB에는 복원 시점의 옛 계정 목록이 돌아온다. 웹은 새로 뜬 뒤
+첫 관리 요청에서 지금 목록을 API로 보낸다. 다시 띄운 뒤 관리 화면에 로그인해 확인한다.
+
 ## 5. 분기 훈련
 
 ### 5.1 staging (안전)

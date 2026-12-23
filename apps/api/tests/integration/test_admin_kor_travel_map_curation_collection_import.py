@@ -602,7 +602,13 @@ async def test_forest_items_survive_their_removal_from_map(
             lambda _request: httpx.Response(404, json={"title": "Not Found", "status": 404})
         )
         too_old = await run()
-        for refused in (down, unset, too_old):
+        # 전에 읽은 명단을 forest가 모른다고 하면 저장된 숲·산 장소를 지우게 되므로 역시 거절한다.
+        app.dependency_overrides[get_optional_forest_client] = lambda: _forest_client(
+            lambda _request: httpx.Response(404, json={"code": "PLACE_LIST_NOT_FOUND"})
+        )
+        list_gone = await run()
+        assert "PLACE_LIST_NOT_FOUND" in list_gone.text
+        for refused in (down, unset, too_old, list_gone):
             assert refused.status_code == 503, refused.text
             assert "CURATION_FOREST_LIST_UNAVAILABLE" in refused.text
         assert len(fake.calls) == calls and len(await pois()) == 3

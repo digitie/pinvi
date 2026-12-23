@@ -51,7 +51,8 @@ class DirectPlaces:
         """(이름으로 찾은 장소, 모든 원천이 답했는지)."""
         ports = self._ports.search(query, limit=limit) if self._ports else []
         woods = await self._forest.search(query, limit=limit) if self._forest else []
-        return [*(woods or []), *map(to_summary, ports)], woods is not None
+        complete = woods is not None and (self._ports is None or self._ports.settled)
+        return [*(woods or []), *map(to_summary, ports)], complete
 
     async def in_bounds(
         self,
@@ -67,7 +68,8 @@ class DirectPlaces:
             answers.append(await self._forest.in_bounds(box, datasets=woods, listed=listed))
         # 추천 명단에 든 항구는 없다.
         if self._ports and FERRY_PORTS_DATASET in datasets and not listed:
-            answers.append(Found([to_summary(place) for place in self._ports.in_bounds(box)]))
+            ports = [to_summary(place) for place in self._ports.in_bounds(box)]
+            answers.append(Found(ports) if self._ports.settled else None)
         found = [answer for answer in answers if answer is not None]
         if not found:
             return Found() if not answers else None

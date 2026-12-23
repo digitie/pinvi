@@ -714,14 +714,11 @@ async def features_in_bounds(
                 return Found()
             return await forest.in_bounds(_edges(bbox_obj))
 
-        async def ports_alone(part: FeatureSelection) -> list[dict[str, Any]]:
+        async def ports_alone() -> Found | None:
             """묶음 응답에서 하나씩 보여 주는 항구."""
             if forest is None or recommendations:
-                return []
-            found = await forest.in_bounds(_edges(bbox_obj), datasets=(FERRY_PORTS_DATASET,))
-            return (
-                [x for x in found.items if selects(part, x["kind"], x["category"])] if found else []
-            )
+                return Found()
+            return await forest.in_bounds(_edges(bbox_obj), datasets=(FERRY_PORTS_DATASET,))
 
         # 공식 목록만 고른 경우 빈 provider로 전체 지도를 요청하면 안 된다.
         data: dict[str, Any] = {}
@@ -739,15 +736,21 @@ async def features_in_bounds(
                 missed = missed or found is None or found.missed
                 around = found or around
                 ours += [x for x in around.items if selects(selection, x["kind"], x["category"])]
-            elif clustered is None:
-                data = await fetch(single, part_zoom=_ITEMS_ZOOM, unit=None)
-                ours = await ports_alone(single)
             else:
-                data = await _clusters_with_items(
-                    fetch(clustered, part_zoom=map_zoom, unit=cluster_unit),
-                    fetch(single, part_zoom=_ITEMS_ZOOM, unit=None),
-                )
-                ours = await ports_alone(single)
+                if clustered is None:
+                    data = await fetch(single, part_zoom=_ITEMS_ZOOM, unit=None)
+                else:
+                    data = await _clusters_with_items(
+                        fetch(clustered, part_zoom=map_zoom, unit=cluster_unit),
+                        fetch(single, part_zoom=_ITEMS_ZOOM, unit=None),
+                    )
+                found = await ports_alone()
+                missed = missed or found is None
+                ours = [
+                    x
+                    for x in (found.items if found else [])
+                    if selects(single, x["kind"], x["category"])
+                ]
         if official:
             # 공개 목록과 원천 양쪽에 속한 장소도 한 번만 센다. 기존 마커 스타일은 보존한다.
             merged = {item["feature_id"]: item for item in official}

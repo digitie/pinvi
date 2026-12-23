@@ -799,8 +799,8 @@ POST /admin/users/<user_id>/lifecycle/anonymize
   값으로 되돌린다. 자기 자신 대상은 `404`.
 - `delete`는 body에 `{ "access_reason": "...", "confirm": "DELETE" }`를 요구한다.
   `status='pending_delete'`, `is_active=false`, `deleted_at=now()`, session revoke,
-  `access_token_version` 증가를 수행한다. 권한 계정(`admin`/`operator`/`cpo`)은 role 회수 후
-  실행해야 하며 아니면 `403`.
+  `access_token_version` 증가를 수행한다. 관리자 권한이 남아 있는 일반 계정은 서버에서
+  `pinvi-admin-roles revoke-legacy`로 권한을 뺀 뒤 실행해야 하며 아니면 `403`.
 - `anonymize`는 body에 `{ "access_reason": "...", "confirm": "ANONYMIZE" }`를 요구한다.
   OAuth identity를 삭제하고 이메일을 `deleted+<user_id>@deleted.pinvi.local`로 바꾸며 profile,
   password, avatar, demographic PII를 비운 뒤 `status='deleted'`로 고정한다.

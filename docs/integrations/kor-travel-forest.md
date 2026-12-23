@@ -79,7 +79,7 @@
 - Map에 있는 항목은 Map 값을 쓰고, Map에 없는 항목만 forest에서 더한다. 항목 번호가 같아, Map에서 지운 뒤 새로고침해도 추천 여행의 같은 장소로 남는다.
 - 은퇴한 장소는 뺀다.
 - forest가 답하지 않거나, 명단 조회가 없는 옛 forest이거나, forest에 명단을 아직 넣지 않았으면 가져오기가 503(`CURATION_FOREST_LIST_UNAVAILABLE`)으로 멈추고 아무것도 바뀌지
-  않는다. forest를 읽어 만든 추천 여행은 forest 설정이 비어 있어도 같다. 숲·산을 뺀 채 고치지 않기 위해서다.
+  않는다. forest를 읽어 만든 추천 여행은 forest 설정이 비어 있거나 forest가 그 명단을 모른다고 해도 같다. 숲·산을 뺀 채 고치지 않기 위해서다.
 - 더한 항목 수는 `source_forest_item_count`에, 읽은 명단의 해시는 `source_forest_items_hash`에 적는다. 명단이 바뀌면 Map이 그대로여도 다시 만든다.
 
 명단 조회가 있는 forest를 먼저 배포하고 명단을 넣은 뒤 PinVi를 배포한다. 순서가 바뀌면 그동안 가져오기만 503이다.
