@@ -51,6 +51,7 @@ def _app(backend: MemoryRateLimitBackend | None = None) -> FastAPI:
     async def public_ping() -> dict[str, bool]:
         return {"ok": True}
 
+    @app.post("/auth/password/reset")
     @app.post("/auth/verify-email")
     @app.post("/mobile/auth/verify-email")
     @app.post("/mobile/auth/login")
@@ -190,6 +191,9 @@ def test_visitors_behind_the_front_are_counted_apart(
     assert codes == [200, 429]
     assert _attempt(client, "/auth/verify-email", None, "8.8.8.8") == 200
 
+    assert _attempt(client, "/auth/password/reset", None, "9.9.9.9") == 200
+    assert _attempt(client, "/auth/password/reset", None, "9.9.9.9") == 429
+
 
 @pytest.mark.parametrize("trusted", ["", "127.0.0.1,::1", "10.0.0.2"])
 def test_front_address_is_not_counted_as_one_visitor(
@@ -205,7 +209,7 @@ def test_front_address_is_not_counted_as_one_visitor(
     # 주소와 이메일을 함께 세는 한도는 남는다.
     codes = [_attempt(client, "/auth/login", "a@example.com", VISITOR) for _ in range(3)]
     assert codes == [200, 200, 429]
-    for path in ("/auth/verify-email", "/mobile/auth/verify-email"):
+    for path in ("/auth/verify-email", "/mobile/auth/verify-email", "/auth/password/reset"):
         assert [_attempt(client, path, None, VISITOR) for _ in range(4)] == [200] * 4
 
 

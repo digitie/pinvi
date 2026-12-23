@@ -75,13 +75,17 @@ def configured_user_bucket_limits() -> dict[tuple[str, str], int]:
 
 
 LOGIN_PATHS: Final[set[str]] = {"/auth/login", "/mobile/auth/login"}
-VERIFY_EMAIL_PATHS: Final[set[str]] = {"/auth/verify-email", "/mobile/auth/verify-email"}
+#: 본문에 이메일 없이 토큰만 오는 경로.
+TOKEN_ONLY_PATHS: Final[set[str]] = {
+    "/auth/verify-email",
+    "/mobile/auth/verify-email",
+    "/auth/password/reset",
+}
 AUTH_LOW_PATHS: Final[set[str]] = {
     *LOGIN_PATHS,
-    *VERIFY_EMAIL_PATHS,
+    *TOKEN_ONLY_PATHS,
     "/auth/register",
     "/auth/password/reset-request",
-    "/auth/password/reset",
 }
 #: 틀린 비밀번호를 이메일별로 세는 bucket 이름. 경로 정책이 아니라 `api/login_attempts.py`가 쓴다.
 LOGIN_FAILURE_LIMIT_NAME: Final = "login_failure"
@@ -541,11 +545,11 @@ def _policy_for_request(path: str) -> RateLimitPolicy:
 def _policies_for_request(path: str, *, visitor_known: bool) -> tuple[RateLimitPolicy, ...]:
     """이 요청을 세는 정책 전부. 경로의 기본 정책이 마지막이다.
 
-    접속 주소가 방문자의 것인지 모르면 주소만으로 세는 낮은 한도를 쓰지 않는다. 이메일 확인은 본문에 이메일이 없어 일반
+    접속 주소가 방문자의 것인지 모르면 주소만으로 세는 낮은 한도를 쓰지 않는다. 본문에 이메일이 없는 경로는 일반
     한도로 센다.
     """
     normalized = _normalize_path(path)
-    if not visitor_known and normalized in VERIFY_EMAIL_PATHS:
+    if not visitor_known and normalized in TOKEN_ONLY_PATHS:
         return (rate_limit_policy_for_name("authenticated_default"),)
     policy = _policy_for_request(path)
     if visitor_known and normalized in LOGIN_PATHS:
