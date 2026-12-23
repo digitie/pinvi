@@ -13,9 +13,11 @@ from fastapi import FastAPI, HTTPException
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from kortravelcommon.ops.request_log import RequestLogMiddleware
+from kortravelcommon.service_tokens import service_key_problems
 
 from app import __version__
 from app.api.v1 import api_router
+from app.api.v1.telegram_planner import planner_keys
 from app.clients.kakao_local import kakao_local_client_lifespan
 from app.clients.kor_travel_forest import kor_travel_forest_client_lifespan
 from app.clients.kor_travel_geo import kor_travel_geo_client_lifespan
@@ -34,6 +36,7 @@ from app.core.config import settings
 from app.core.errors import http_exception_handler, validation_exception_handler
 from app.core.logging import configure_logging, get_logger
 from app.core.ops_console import ops_telemetry_lifespan, request_client_key, request_sink
+from app.middleware.admin_proxy import AdminProxyMiddleware
 from app.middleware.geofence import GeofenceMiddleware, validate_geofence_configuration
 from app.middleware.location_audit import LocationAuditMiddleware
 from app.middleware.prometheus import PrometheusMetricsMiddleware, prometheus_metrics
@@ -90,6 +93,10 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         version=__version__,
         environment=settings.pinvi_environment,
     )
+    if problem := settings.admin_proxy_problem():
+        log.error("pinvi.admin_login.unavailable", reason=problem)
+    if key_problems := service_key_problems(planner_keys()):
+        log.error("pinvi.telegram_planner.key_unusable", reasons=key_problems)
     for warning in validate_geofence_configuration():
         log.warning("pinvi.geofence.config_warning", warning=warning)
     for warning in email_config_warnings():
@@ -165,6 +172,8 @@ app.add_middleware(
     expose_headers=["Retry-After"],
 )
 app.add_middleware(SecurityHeadersMiddleware)
+# 접속 주소와 관리자 표시를 정하므로 가장 바깥에 둔다.
+app.add_middleware(AdminProxyMiddleware)
 
 app.add_exception_handler(HTTPException, http_exception_handler)
 app.add_exception_handler(RequestValidationError, validation_exception_handler)

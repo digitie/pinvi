@@ -1,14 +1,11 @@
 'use client';
 
-import { ApiClient, ApiError, adminApi, isRequestTimeoutError, queryKeys } from '@pinvi/api-client';
+import { ApiError, adminApi, isRequestTimeoutError, queryKeys } from '@pinvi/api-client';
+import { apiClient } from '@/lib/admin-api';
 import type { KorTravelMapCurationCutoverBackfillResponse } from '@pinvi/schemas';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { RefreshCw, ShieldCheck } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
-
-const apiClient = new ApiClient({
-  baseUrl: process.env.NEXT_PUBLIC_PINVI_API_URL ?? 'http://localhost:12801',
-});
 
 const inputClass = 'rounded-sm border border-hairline px-2 py-1 text-sm';
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;

@@ -8,15 +8,12 @@ import {
   getGrafanaOrigin,
   grafanaEmbedSandbox,
 } from '@/lib/admin/grafana';
-import { ApiClient, ApiError, adminApi } from '@pinvi/api-client';
+import { ApiError, adminApi } from '@pinvi/api-client';
+import { apiClient } from '@/lib/admin-api';
 import { ExternalLink, RefreshCw } from 'lucide-react';
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 
 type GrafanaHealthStatus = 'checking' | 'ok' | 'degraded' | 'denied';
-
-const apiClient = new ApiClient({
-  baseUrl: process.env.NEXT_PUBLIC_PINVI_API_URL ?? 'http://localhost:12801',
-});
 
 const healthTone: Record<GrafanaHealthStatus, string> = {
   checking: 'border-amber-200 bg-amber-50 text-amber-800',

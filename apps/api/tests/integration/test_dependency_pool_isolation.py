@@ -16,6 +16,7 @@ from typing import Any
 
 import pytest
 import pytest_asyncio
+from fastapi import Request
 from sqlalchemy.ext.asyncio import (
     AsyncEngine,
     AsyncSession,
@@ -243,8 +244,8 @@ async def test_admin_role_dependency_ends_read_transaction(session_factory) -> N
         await db.commit()
 
     async with session_factory() as db:
-        user = await require_role("admin")(str(user_id), db)
-        assert user.user_id == user_id
+        request = Request({"type": "http", "state": {"admin_proxy": True, "admin_id": user_id}})
+        actor = await require_role("admin")(request, db)
+        assert actor.admin_id == user_id
         assert db.in_transaction() is False
-        # expire_on_commit=False — 이미 읽은 사용자 객체는 그대로 쓸 수 있다.
-        assert user.roles == ["admin"]
+        assert actor.roles == {"admin"}

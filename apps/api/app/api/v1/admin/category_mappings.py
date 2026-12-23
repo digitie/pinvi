@@ -16,9 +16,8 @@ from sqlalchemy import select
 from app.api.v1.admin.ops_proxy import map_ops_errors, parse_request_id
 from app.clients.kor_travel_map import KorTravelMapHttpClientDep
 from app.core.deps import DbSession
-from app.core.rbac import require_role
+from app.core.rbac import AdminActor, require_role
 from app.models.category_mapping import CategoryMappingOverride
-from app.models.user import User
 from app.schemas.admin import (
     AdminCategoryMappingItem,
     AdminCategoryMappingRollbackRequest,
@@ -188,7 +187,7 @@ async def _load_upstream_items(
 
 @router.get("", response_model=Envelope[AdminCategoryMappingsResponse])
 async def list_category_mappings(
-    _admin: Annotated[User, Depends(require_role("admin", "operator"))],
+    _admin: Annotated[AdminActor, Depends(require_role("admin", "operator"))],
     client: KorTravelMapHttpClientDep,
     db: DbSession,
     q: Annotated[str | None, Query(max_length=100)] = None,
@@ -230,7 +229,7 @@ async def update_category_mapping(
     category_key: str,
     body: AdminCategoryMappingUpdateRequest,
     request: Request,
-    admin: Annotated[User, Depends(require_role("admin"))],
+    admin: Annotated[AdminActor, Depends(require_role("admin"))],
     client: KorTravelMapHttpClientDep,
     db: DbSession,
     x_request_id: Annotated[str | None, Header(alias="X-Request-Id")] = None,
@@ -245,8 +244,8 @@ async def update_category_mapping(
     if row is None:
         row = CategoryMappingOverride(
             category_key=category_key,
-            created_by_user_id=admin.user_id,
-            updated_by_user_id=admin.user_id,
+            created_by_user_id=admin.admin_id,
+            updated_by_user_id=admin.admin_id,
         )
 
     if "display_name_ko" in body.model_fields_set:
@@ -278,7 +277,7 @@ async def update_category_mapping(
 
     if not existed:
         db.add(row)
-    row.updated_by_user_id = admin.user_id
+    row.updated_by_user_id = admin.admin_id
 
     await db.flush()
     item = _merge_override(upstream_item, row)
@@ -303,7 +302,7 @@ async def rollback_category_mapping(
     category_key: str,
     body: AdminCategoryMappingRollbackRequest,
     request: Request,
-    admin: Annotated[User, Depends(require_role("admin"))],
+    admin: Annotated[AdminActor, Depends(require_role("admin"))],
     client: KorTravelMapHttpClientDep,
     db: DbSession,
     x_request_id: Annotated[str | None, Header(alias="X-Request-Id")] = None,
@@ -338,7 +337,7 @@ async def _append_category_mapping_audit(
     *,
     db: DbSession,
     request: Request,
-    actor: User,
+    actor: AdminActor,
     action: str,
     resource_id: str,
     before_state: dict[str, Any] | None,
@@ -348,7 +347,7 @@ async def _append_category_mapping_audit(
 ) -> None:
     await append_admin_audit(
         db,
-        actor_user_id=actor.user_id,
+        actor_user_id=actor.admin_id,
         action=action,
         resource_type="category_mapping",
         resource_id=resource_id,

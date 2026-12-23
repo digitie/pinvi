@@ -8,9 +8,8 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Header, Request
 
 from app.core.deps import DbSession
-from app.core.rbac import require_role
+from app.core.rbac import AdminActor, require_role
 from app.core.request_ids import audit_request_id
-from app.models.user import User
 from app.schemas.admin import (
     AdminAvatarSettings,
     AdminAvatarSettingsUpdateRequest,
@@ -37,7 +36,7 @@ def _parse_request_id(value: str | None) -> uuid.UUID:
 
 @router.get("/avatar", response_model=Envelope[AdminAvatarSettings])
 async def get_avatar_settings(
-    _admin: Annotated[User, Depends(require_role("admin", "operator"))],
+    _admin: Annotated[AdminActor, Depends(require_role("admin", "operator"))],
     db: DbSession,
 ) -> Envelope[AdminAvatarSettings]:
     settings_row = await get_storage_settings(db)
@@ -50,7 +49,7 @@ async def get_avatar_settings(
 async def update_avatar_settings(
     body: AdminAvatarSettingsUpdateRequest,
     request: Request,
-    admin: Annotated[User, Depends(require_role("admin"))],
+    admin: Annotated[AdminActor, Depends(require_role("admin"))],
     db: DbSession,
     x_request_id: Annotated[str | None, Header(alias="X-Request-Id")] = None,
 ) -> Envelope[AdminAvatarSettings]:
@@ -61,7 +60,7 @@ async def update_avatar_settings(
     after_state = {"avatar_max_upload_bytes": settings_row.avatar_max_upload_bytes}
     await append_admin_audit(
         db,
-        actor_user_id=admin.user_id,
+        actor_user_id=admin.admin_id,
         action="settings.avatar_update",
         resource_type="storage_settings",
         resource_id="avatar",
@@ -82,7 +81,7 @@ async def update_avatar_settings(
 
 @router.get("/files", response_model=Envelope[AdminFileStorageSettings])
 async def get_file_settings(
-    _admin: Annotated[User, Depends(require_role("admin", "operator"))],
+    _admin: Annotated[AdminActor, Depends(require_role("admin", "operator"))],
     db: DbSession,
 ) -> Envelope[AdminFileStorageSettings]:
     settings_row = await get_storage_settings(db)
@@ -99,7 +98,7 @@ async def get_file_settings(
 async def update_file_settings(
     body: AdminFileStorageSettingsUpdateRequest,
     request: Request,
-    admin: Annotated[User, Depends(require_role("admin"))],
+    admin: Annotated[AdminActor, Depends(require_role("admin"))],
     db: DbSession,
     x_request_id: Annotated[str | None, Header(alias="X-Request-Id")] = None,
 ) -> Envelope[AdminFileStorageSettings]:
@@ -112,7 +111,7 @@ async def update_file_settings(
     after_state = storage_settings_state(settings_row)
     await append_admin_audit(
         db,
-        actor_user_id=admin.user_id,
+        actor_user_id=admin.admin_id,
         action="settings.files_update",
         resource_type="storage_settings",
         resource_id="files",

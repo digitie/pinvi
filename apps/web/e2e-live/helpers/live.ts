@@ -106,6 +106,8 @@ export function trackApiBase(page: Page): void {
     ) {
       return;
     }
+    // 관리 화면은 웹 서버를 거친다. 그 주소는 API 주소가 아니다.
+    if (/^\/api\/(auth|admin-proxy)\//.test(url.pathname)) return;
     const match = API_PATH_RE.exec(url.pathname);
     if (!match) return;
     knownApiBase = `${url.origin}${match[1] ?? ''}`;
@@ -468,28 +470,43 @@ export function user2Email(): string {
 /**
  * Admin console login — `/admin/login` renders `LoginForm` from `@kor-travel/ui`
  * (`[data-slot=login-username|login-password|login-submit]` inside `data-testid=admin-login`).
- * PINVI_E2E_ADMIN_EMAIL / PINVI_E2E_ADMIN_PASSWORD; the account must carry role `admin`.
+ * PINVI_E2E_ADMIN_USERNAME / PINVI_E2E_ADMIN_PASSWORD; the account must carry role `admin`.
+ * 관리자 세션은 일반 로그인과 따로다. 쿠키 하나(`pinvi_admin_session`)만 다시 쓴다.
  */
+const ADMIN_COOKIE = 'pinvi_admin_session';
+
 export async function loginAsAdmin(page: Page): Promise<void> {
-  const email = requireEnv('PINVI_E2E_ADMIN_EMAIL');
+  const username = requireEnv('PINVI_E2E_ADMIN_USERNAME');
   const password = requireEnv('PINVI_E2E_ADMIN_PASSWORD');
   trackApiBase(page);
-  const key = `admin:${email}`;
-  if (await reuseSession(page, key, '/admin', page.getByTestId('admin-shell'))) return;
+  const key = `admin:${username}`;
+  const cached = sessionCache.get(key);
+  if (cached) {
+    await page.context().addCookies(cached);
+    await page.goto('/admin');
+    const shell = page.getByTestId('admin-shell');
+    await expect(shell.or(page.getByTestId('admin-login'))).toBeVisible({ timeout: 20_000 });
+    if (await shell.isVisible()) return;
+    sessionCache.delete(key);
+  }
   await page.goto('/admin/login');
   const root = page.getByTestId('admin-login');
   await expect(root).toBeVisible({ timeout: 20_000 });
   const submit = root.locator('[data-slot=login-submit]');
   await expect(submit).toBeEnabled({ timeout: 20_000 });
-  await root.locator('[data-slot=login-username]').fill(email);
+  await root.locator('[data-slot=login-username]').fill(username);
   await root.locator('[data-slot=login-password]').fill(password);
   const res = await submitLogin(page, submit);
   if (res && res.status() >= 400) {
-    throw new Error(`관리자 로그인 실패: POST /auth/login → HTTP ${res.status()}`);
+    throw new Error(`관리자 로그인 실패: POST /api/auth/login → HTTP ${res.status()}`);
   }
   await page.waitForURL((url) => /\/admin(?!\/login)/.test(url.pathname), { timeout: 30_000 });
   await expect(root.locator('[data-slot=login-error]')).toHaveCount(0);
-  await rememberSession(page, key);
+  const cookies = await page.context().cookies();
+  sessionCache.set(
+    key,
+    cookies.filter((cookie) => cookie.name === ADMIN_COOKIE),
+  );
 }
 
 /** Logged-in second-user context (companion / isolation cases). Caller closes the context. */

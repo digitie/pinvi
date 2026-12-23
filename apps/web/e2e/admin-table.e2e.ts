@@ -1,4 +1,5 @@
 import { type Page, expect, test } from './fixtures';
+import { adminPath, mockAdminSession } from './admin-session';
 
 // AdminTable(@tanstack/react-table + react-virtual) 동작 세부 검증.
 // 관리자 사용자 표와 공용 API 호출 표의 정렬·로딩·페이지 이동을 확인한다.
@@ -49,7 +50,7 @@ async function mockUsers(
   opts: { delayMs?: number } = {},
 ) {
   await page.route(
-    (url) => url.port === '12801' && url.pathname === '/admin/users',
+    (url) => adminPath(url) === '/admin/users',
     async (route) => {
       if (opts.delayMs) {
         await new Promise((resolve) => setTimeout(resolve, opts.delayMs));
@@ -87,14 +88,15 @@ async function mockApiCalls(page: Page, count: number) {
     ended_at: '2026-06-01T00:00:01+09:00',
   }));
   await page.route(
-    (url) => url.port === '12801' && url.pathname === '/admin/ops/calls/outbound/list',
+    (url) => adminPath(url) === '/admin/ops/calls/outbound/list',
     async (route) => {
       const next = new URL(route.request().url()).searchParams.has('cursor');
       await route.fulfill({
         json: {
           data: next ? rows.slice(50) : rows.slice(0, 50),
           meta: {
-            request_id: 'fixture', duration_ms: 1,
+            request_id: 'fixture',
+            duration_ms: 1,
             page: { page_size: 50, next_cursor: rows.length > 50 && !next ? 'page-2' : null },
           },
         },
@@ -104,15 +106,7 @@ async function mockApiCalls(page: Page, count: number) {
 }
 
 test.beforeEach(async ({ page }) => {
-  await page.route(
-    (url) => url.port === '12801' && url.pathname === '/auth/me',
-    async (route) => {
-      await route.fulfill({
-        contentType: 'application/json',
-        body: JSON.stringify({ data: adminUser }),
-      });
-    },
-  );
+  await mockAdminSession(page, adminUser);
 });
 
 test('table/columnheader role과 정렬 가능 헤더(버튼)를 렌더한다', async ({ page }) => {

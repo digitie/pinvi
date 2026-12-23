@@ -273,34 +273,6 @@ Cookie: pinvi_access=...
   새 `family_id`)를 만들어 로그인 유지가 7일 세션으로 풀리고 재사용 감지가 끊긴다. 다시 전진하면 새 로그인부터
   정상이다.
 
-### 3.6 `POST /auth/me/roles-issues` — 관리자 셸 역할 형식 오류 보고
-
-관리자 web 셸(`apps/web/app/(admin)/admin/layout.tsx`)이 `/auth/me` 성공 응답의 `roles`를 공용 `useAdminRoles`(AC-17)로
-읽다가 형식 오류를 보면 **오류 종류만** 보낸다(페이지 적재당 같은 묶음 1회, `apps/web/lib/admin-roles-issue-report.ts`).
-요청 실패(401·403·5xx·연결 실패)는 보내지 않는다. 설계는 kor-travel-geo #707과 같다.
-
-```http
-POST /auth/me/roles-issues
-Cookie: pinvi_access=...
-Origin: https://<허용 web origin>
-Content-Type: text/plain;charset=UTF-8   (beacon) 또는 application/json (fetch)
-
-{"issues": ["unknown-role"]}
-```
-
-- 인증: 웹 로그인 cookie(`pinvi_access`)가 있는 사용자(`CurrentUserId`). 모바일 Bearer만 있으면 403. 역할 권한은 묻지 않지만
-  (역할 형식이 틀린 계정이 보내는 보고다) **세는 것은 서버 `users.roles`에 `user` 밖의 역할이 하나라도 있는 계정뿐**이다 —
-  공개 가입 일반 사용자가 Origin을 직접 써서 경보를 거짓으로 울리지 못하게, 그 보고는 204로 받고 세지 않는다.
-- `Origin` 필수, `PINVI_CORS_ALLOWED_ORIGINS` 중 하나 — 없거나 다르면(또는 웹 cookie가 없으면) 403 `ORIGIN_REQUIRED`. beacon이 CORS 사전 요청 없이
-  보낼 수 있게 `text/plain` 본문도 받으며, 그 경로의 위조는 이 Origin 검사가 막는다.
-- 본문: 512바이트 이하, `issues`는 `missing`·`not-array`·`invalid-entry`·`unknown-role`·`too-many` 중 1~5개(중복은 하나로).
-  다른 키는 무시한다. 어긋나면 400 `VALIDATION_ERROR`.
-- 응답: 204(`cache-control: no-store`). 상한에 걸려도 204다.
-- 상한: 60초 창마다 사용자당 5건, API worker당 30건(다중 worker면 worker마다). 넘친 보고는 dropped counter로만 센다.
-- 지표(API `/metrics`, 중앙 Prometheus job `pinvi-api`): `pinvi_web_admin_roles_issues_total{issue}`(다섯 값을 0부터 노출) ·
-  `pinvi_web_admin_roles_issue_reports_dropped_total`. 정상 운영에서는 0이다 — 경보 `PinviWebAdminRolesIssue`·짝
-  `PinviApiScrapeDown`(`infra/prometheus/alerts.yml`, 반영 절차 `docs/runbooks/observability.md` §7).
-
 ## 4. 프로필 완성
 
 ### 4.1 `POST /auth/profile/complete`

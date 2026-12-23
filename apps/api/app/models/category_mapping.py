@@ -36,9 +36,9 @@ class CategoryMappingOverride(Base, TimestampMixin):
     marker_icon: Mapped[str | None] = mapped_column(Text())
     created_by_user_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True),
-        ForeignKey("app.users.user_id", ondelete="SET NULL"),
+        ForeignKey("app.admin_accounts.admin_id", ondelete="RESTRICT"),
     )
     updated_by_user_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True),
-        ForeignKey("app.users.user_id", ondelete="SET NULL"),
+        ForeignKey("app.admin_accounts.admin_id", ondelete="RESTRICT"),
     )

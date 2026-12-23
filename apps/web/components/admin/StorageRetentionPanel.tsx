@@ -10,7 +10,7 @@ import {
   AlertDialogTitle,
 } from '@/components/admin/ui/alert-dialog';
 import { buttonClassName } from '@/components/ui/button-styles';
-import { apiClient } from '@/lib/api';
+import { apiClient } from '@/lib/admin-api';
 import { adminApi, ApiError } from '@pinvi/api-client';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRef, useState } from 'react';

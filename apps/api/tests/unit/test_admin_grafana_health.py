@@ -1,5 +1,4 @@
 import uuid
-from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock
 
 import httpx
@@ -8,7 +7,10 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from app.api.v1.admin import grafana
-from app.core.deps import get_current_user_id, get_db
+from app.core.deps import get_db
+from app.middleware.admin_proxy import AdminProxyMiddleware
+from app.models.admin_account import AdminAccount
+from tests.integration._admin_web import admin_headers
 
 _PATH = "/admin/grafana/health"
 
@@ -35,17 +37,23 @@ def _client(
     )
     app = FastAPI()
     app.include_router(grafana.router)
+    app.add_middleware(AdminProxyMiddleware)
+    admin_id = uuid.uuid4()
     db = Mock(in_transaction=lambda: False)
-    db.scalar = AsyncMock(return_value=SimpleNamespace(roles=[role]))
+    db.scalar = AsyncMock(
+        return_value=AdminAccount(
+            admin_id=admin_id, username="tester", roles=[role or "admin"], active=True
+        )
+    )
     app.dependency_overrides[get_db] = lambda: db
-    if role is not None:
-        app.dependency_overrides[get_current_user_id] = lambda: str(uuid.uuid4())
-    return TestClient(app), calls
+    # role이 없으면 관리 화면의 웹 서버를 거치지 않은 요청이다.
+    headers = admin_headers(admin_id) if role else {}
+    return TestClient(app, headers=headers), calls
 
 
-def test_requires_login(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_requires_admin_web(monkeypatch: pytest.MonkeyPatch) -> None:
     client, calls = _client(monkeypatch, None, 200)
-    assert client.get(_PATH).status_code == 401
+    assert client.get(_PATH).status_code == 404
     assert calls == []
 
 

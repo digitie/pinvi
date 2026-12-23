@@ -8,7 +8,7 @@ import { NativeSelectOption } from '@/components/admin/ui/native-select-option';
 import { DagsterConsole } from '@/components/admin/DagsterConsole';
 import { PinviStatusPanels } from '@/components/admin/OpsSystemPanels';
 import { opsFailure } from '@/lib/admin-ops';
-import { apiClient } from '@/lib/api';
+import { apiClient } from '@/lib/admin-api';
 import {
   ApiError,
   adminApi,

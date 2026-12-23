@@ -14,7 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
 from app.core.deps import DbSession
-from app.core.rbac import require_role
+from app.core.rbac import AdminActor, require_role
 from app.models.attachment import CuratedPlanAttachment
 from app.models.email_queue import EmailQueue
 from app.models.ops_console import ops_call_log
@@ -42,7 +42,7 @@ router = APIRouter(prefix="/admin/stats", tags=["admin"])
 
 @router.get("/overview", response_model=Envelope[AdminStatsOverview])
 async def get_admin_stats_overview(
-    _admin: Annotated[User, Depends(require_role("admin", "operator"))],
+    _admin: Annotated[AdminActor, Depends(require_role("admin", "operator"))],
     db: DbSession,
 ) -> Envelope[AdminStatsOverview]:
     generated_at = datetime.now(UTC)

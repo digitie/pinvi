@@ -342,15 +342,15 @@ Spec files: 72.
 | NTF-031 | notify | 다른 사용자 대기열이 많아도 내 특보·브리프가 첫 바퀴에 발송, 전송 중에도 여행 편집 가능 | P3 | telegram, mutating | manual |  |
 | NTF-032 | notify | 30일 지난 발송 내역 — 상태·진행률은 남고 본문은 정리됨 | P3 | telegram | manual |  |
 | ADM-001 | admin | 관리자 계정으로 /admin/login 로그인 후 대시보드 진입과 사이드바 사용자 표시 | P1 | desktop, admin, auth | scripted | `specs/admin/admin-auth.live.spec.ts#ADM-001` |
-| ADM-002 | admin | 일반 사용자 계정으로 /admin/login 시도 시 '관리자 권한이 없는 계정입니다' 와 세션 미생성 | P1 | desktop, admin, auth | scripted | `specs/admin/admin-auth.live.spec.ts#ADM-002` |
-| ADM-003 | admin | 사용자 세션으로 /admin 직접 진입 시 forbidden 사유로 로그인 페이지 리다이렉트 | P1 | desktop, mobile, admin, auth | scripted | `specs/admin/admin-auth.live.spec.ts#ADM-003` |
-| ADM-004 | admin | 사용자 세션으로 admin API 직접 호출 시 403 이 아니라 404 RESOURCE_NOT_FOUND | P1 | desktop, admin, auth | scripted | `specs/admin/admin-auth.live.spec.ts#ADM-004` |
+| ADM-002 | admin | 일반 사용자 계정으로 /admin/login 시도 시 거절되고 세션이 생기지 않음 | P1 | desktop, admin, auth | scripted | `specs/admin/admin-auth.live.spec.ts#ADM-002` |
+| ADM-003 | admin | 사용자 세션으로 /admin 직접 진입 시 관리자 로그인으로 이동 | P1 | desktop, mobile, admin, auth | scripted | `specs/admin/admin-auth.live.spec.ts#ADM-003` |
+| ADM-004 | admin | 사용자 세션으로 admin API 호출 시 웹 서버는 401, API 는 404 RESOURCE_NOT_FOUND | P1 | desktop, admin, auth | scripted | `specs/admin/admin-auth.live.spec.ts#ADM-004` |
 | ADM-005 | admin | 비로그인 상태로 /admin 진입 시 /admin/login 으로 이동 | P2 | desktop, mobile, admin, auth | scripted | `specs/admin/admin-auth.live.spec.ts#ADM-005` |
-| ADM-006 | admin | 관리자 세션 refresh(POST /auth/refresh) 후 관리자 화면이 계속 동작 | P2 | desktop, admin, auth | scripted | `specs/admin/admin-auth.live.spec.ts#ADM-006` |
+| ADM-006 | admin | 관리자 세션은 일반 API 를 열지 못하고 새로 고침 뒤에도 유지 | P2 | desktop, admin, auth | scripted | `specs/admin/admin-auth.live.spec.ts#ADM-006` |
 | ADM-007 | admin | 관리자 대시보드 통계 strip 9칸과 시스템 상태 보드 렌더 | P1 | desktop, mobile, admin | scripted | `specs/admin/admin-readonly-pages.live.spec.ts#ADM-007` |
 | ADM-008 | admin | 관리자 네비게이션 경로 일괄 렌더(19개 경로, 데스크톱+모바일) 오류 화면 없음 | P2 | desktop, mobile, admin, perf | scripted | `specs/admin/admin-readonly-pages.live.spec.ts#ADM-008` |
 | ADM-009 | admin | 사용자 목록에서 test@test.com 검색 → 마스킹 이메일·역할·상태 확인(읽기 전용) | P1 | desktop, admin | scripted | `specs/admin/admin-users-audit.live.spec.ts#ADM-009` |
-| ADM-010 | admin | 고정 사용자 상세 페이지 읽기 전용 확인(역할·생명주기·세션 액션 미사용) | P1 | desktop, admin | scripted | `specs/admin/admin-users-audit.live.spec.ts#ADM-010` |
+| ADM-010 | admin | 고정 사용자 상세 페이지 읽기 전용 확인(생명주기·세션 액션 미사용) | P1 | desktop, admin | scripted | `specs/admin/admin-users-audit.live.spec.ts#ADM-010` |
 | ADM-011 | admin | 사용자 목록 상태 필터(비활성/활성) 가 행 상태와 일치 | P2 | desktop, admin | scripted | `specs/admin/admin-users-audit.live.spec.ts#ADM-011` |
 | ADM-012 | admin | RBAC 페이지 역할 목록·권한 매트릭스 읽기 전용 렌더 | P2 | desktop, admin | scripted | `specs/admin/admin-users-audit.live.spec.ts#ADM-012` |
 | ADM-013 | admin | 감사 로그 목록 렌더와 chain 검증 버튼 동작(권한 없으면 오류 문구) | P2 | desktop, admin | scripted | `specs/admin/admin-users-audit.live.spec.ts#ADM-013` |

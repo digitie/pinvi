@@ -8,21 +8,17 @@ import { Input } from '@/components/admin/ui/input';
 import { NativeSelect } from '@/components/admin/ui/native-select';
 import { NativeSelectOption } from '@/components/admin/ui/native-select-option';
 import {
-  ApiClient,
   ApiError,
   adminApi,
   queryKeys,
   type AdminCategoryMappingListParams,
 } from '@pinvi/api-client';
+import { apiClient } from '@/lib/admin-api';
 import { CATEGORY_MARKER, markerStyleFor, paletteHex, paletteLabelColor } from '@pinvi/domain';
 import type { AdminCategoryMappingItem, AdminCategoryMappingUpdateRequest } from '@pinvi/schemas';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Download, Edit3, RefreshCw, RotateCcw, Save, Search, X } from 'lucide-react';
 import { useMemo, useState, type FormEvent } from 'react';
-
-const apiClient = new ApiClient({
-  baseUrl: process.env.NEXT_PUBLIC_PINVI_API_URL ?? 'http://localhost:12801',
-});
 
 const inputClass = 'rounded-sm border border-hairline px-2 py-1 text-sm';
 const MARKER_COLORS = Array.from(

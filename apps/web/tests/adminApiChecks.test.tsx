@@ -1,6 +1,6 @@
 import AdminSystemPage from '@/app/(admin)/admin/system/page';
 import { adminOpsSession } from '@/lib/admin-ops-session';
-import { apiClient } from '@/lib/api';
+import { apiClient } from '@/lib/admin-api';
 import { queryKeys } from '@pinvi/api-client';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, render, screen, waitFor } from '@testing-library/react';

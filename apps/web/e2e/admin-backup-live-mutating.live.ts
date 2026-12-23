@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { adminPath } from './admin-session';
 
 interface BackupSnapshotResponse {
   data?: {
@@ -15,7 +16,7 @@ interface BackupSnapshotResponse {
 
 const liveEnabled = process.env.PINVI_BACKUP_LIVE_MUTATING_E2E === '1';
 const stagingEnabled = process.env.PINVI_BACKUP_LIVE_STAGING === '1';
-const adminEmail = process.env.PINVI_BACKUP_LIVE_EMAIL ?? process.env.PINVI_ADMIN_LIVE_EMAIL;
+const adminEmail = process.env.PINVI_BACKUP_LIVE_USERNAME ?? process.env.PINVI_ADMIN_LIVE_USERNAME;
 const adminPassword =
   process.env.PINVI_BACKUP_LIVE_PASSWORD ?? process.env.PINVI_ADMIN_LIVE_PASSWORD;
 const adminStorageState =
@@ -47,7 +48,7 @@ async function throttle() {
 
 async function loginViaUi(page: Page) {
   if (!adminEmail || !adminPassword) {
-    throw new Error('PINVI_BACKUP_LIVE_EMAIL/PINVI_BACKUP_LIVE_PASSWORD가 필요합니다.');
+    throw new Error('PINVI_BACKUP_LIVE_USERNAME/PINVI_BACKUP_LIVE_PASSWORD가 필요합니다.');
   }
   await page.goto('/admin/login');
   await page.locator('[data-slot="login-username"]').fill(adminEmail);
@@ -69,7 +70,7 @@ async function ensureAdminAuth(page: Page) {
 
 function pathnameOf(value: string) {
   try {
-    return new URL(value).pathname;
+    return adminPath(new URL(value));
   } catch {
     return '';
   }
@@ -96,7 +97,7 @@ test.describe('admin backup staging live mutating e2e', () => {
   );
   test.skip(
     !adminStorageState && (!adminEmail || !adminPassword),
-    'PINVI_BACKUP_LIVE_EMAIL/PINVI_BACKUP_LIVE_PASSWORD 또는 PINVI_BACKUP_LIVE_STORAGE_STATE가 필요합니다.',
+    'PINVI_BACKUP_LIVE_USERNAME/PINVI_BACKUP_LIVE_PASSWORD 또는 PINVI_BACKUP_LIVE_STORAGE_STATE가 필요합니다.',
   );
   if (adminStorageState) {
     test.use({ storageState: adminStorageState });

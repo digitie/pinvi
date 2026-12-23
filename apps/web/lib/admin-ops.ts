@@ -14,7 +14,7 @@ import {
 } from '@kor-travel/ui/ops';
 import { ApiError } from '@pinvi/api-client';
 import { z } from 'zod';
-import { apiClient } from '@/lib/api';
+import { apiClient } from '@/lib/admin-api';
 import { adminOpsSession } from '@/lib/admin-ops-session';
 
 // RBAC는 관리자 권한 회수를 404로 숨긴다. 일반 리소스 누락과 구분한다.
@@ -159,9 +159,13 @@ type OpsApp = 'map';
 const appPrefix = (app?: OpsApp) => (app === 'map' ? '/map' : '');
 
 export const fetchLogRecords = async (filters: Filters, signal: AbortSignal, app?: OpsApp) => {
-  return readOps(appPrefix(app) + '/logs' + queryString(filters), z.object({ items: z.array(log) }), {
-    signal,
-  });
+  return readOps(
+    appPrefix(app) + '/logs' + queryString(filters),
+    z.object({ items: z.array(log) }),
+    {
+      signal,
+    },
+  );
 };
 
 export const fetchLogs = async (filters: Filters, signal: AbortSignal, app?: OpsApp) => {

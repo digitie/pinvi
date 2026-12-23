@@ -1,4 +1,5 @@
 import { expect, test } from './fixtures';
+import { adminPath, mockAdminSession } from './admin-session';
 
 const adminUser = {
   user_id: '77777777-7777-4777-8777-777777777777',
@@ -126,15 +127,7 @@ const etlSummary = {
 };
 
 test.beforeEach(async ({ page }) => {
-  await page.route(
-    (url) => url.port === '12801' && url.pathname === '/auth/me',
-    async (route) => {
-      await route.fulfill({
-        contentType: 'application/json',
-        body: JSON.stringify({ data: adminUser }),
-      });
-    },
-  );
+  await mockAdminSession(page, adminUser);
 });
 
 test('ETL 페이지가 Pinvi 공용 카탈로그·운영 요약 패널과 upstream import job을 표시한다', async ({
@@ -142,7 +135,7 @@ test('ETL 페이지가 Pinvi 공용 카탈로그·운영 요약 패널과 upstre
 }) => {
   const seenJobUrls: string[] = [];
   await page.route(
-    (url) => url.port === '12801' && url.pathname === '/admin/ops/pinvi/etl-summary',
+    (url) => adminPath(url) === '/admin/ops/pinvi/etl-summary',
     async (route) => {
       await route.fulfill({
         contentType: 'application/json',
@@ -151,7 +144,7 @@ test('ETL 페이지가 Pinvi 공용 카탈로그·운영 요약 패널과 upstre
     },
   );
   await page.route(
-    (url) => url.port === '12801' && url.pathname === '/admin/provider-sync/import-jobs',
+    (url) => adminPath(url) === '/admin/provider-sync/import-jobs',
     async (route) => {
       seenJobUrls.push(route.request().url());
       await route.fulfill({
@@ -169,7 +162,7 @@ test('ETL 페이지가 Pinvi 공용 카탈로그·운영 요약 패널과 upstre
 
   const meta = { request_id: 'fixture', duration_ms: 1, generated_at: etlSummary.generated_at };
   await page.route(
-    (url) => url.port === '12801' && url.pathname === '/admin/ops/capabilities',
+    (url) => adminPath(url) === '/admin/ops/capabilities',
     (route) =>
       route.fulfill({
         json: {
@@ -179,11 +172,11 @@ test('ETL 페이지가 Pinvi 공용 카탈로그·운영 요약 패널과 upstre
       }),
   );
   await page.route(
-    (url) => url.port === '12801' && url.pathname === '/admin/ops/overview',
+    (url) => adminPath(url) === '/admin/ops/overview',
     (route) => route.fulfill({ json: { data: { provided: [] }, meta } }),
   );
   await page.route(
-    (url) => url.port === '12801' && url.pathname === '/admin/ops/dagster/catalog',
+    (url) => adminPath(url) === '/admin/ops/dagster/catalog',
     (route) =>
       route.fulfill({
         json: {
@@ -230,7 +223,7 @@ test('ETL 페이지가 Pinvi 공용 카탈로그·운영 요약 패널과 upstre
       }),
   );
   await page.route(
-    (url) => url.port === '12801' && url.pathname === '/admin/ops/dagster/schedules',
+    (url) => adminPath(url) === '/admin/ops/dagster/schedules',
     (route) =>
       route.fulfill({
         json: {
@@ -268,7 +261,7 @@ test('ETL 페이지가 Pinvi 공용 카탈로그·운영 요약 패널과 upstre
     tone: tone ?? null,
   });
   await page.route(
-    (url) => url.port === '12801' && url.pathname === '/admin/ops/panels',
+    (url) => adminPath(url) === '/admin/ops/panels',
     (route) =>
       route.fulfill({
         json: {
@@ -391,7 +384,7 @@ test('Provider sync 페이지가 provider key와 job status 필터를 proxy quer
   const seenCancelBodies: unknown[] = [];
   let reconciliationCalls = 0;
   await page.route(
-    (url) => url.port === '12801' && url.pathname === '/admin/provider-sync',
+    (url) => adminPath(url) === '/admin/provider-sync',
     async (route) => {
       seenProviderUrls.push(route.request().url());
       await route.fulfill({
@@ -413,7 +406,7 @@ test('Provider sync 페이지가 provider key와 job status 필터를 proxy quer
     },
   );
   await page.route(
-    (url) => url.port === '12801' && url.pathname === '/admin/provider-sync/import-jobs',
+    (url) => adminPath(url) === '/admin/provider-sync/import-jobs',
     async (route) => {
       seenJobUrls.push(route.request().url());
       await route.fulfill({
@@ -429,8 +422,7 @@ test('Provider sync 페이지가 provider key와 job status 필터를 proxy quer
     },
   );
   await page.route(
-    (url) =>
-      url.port === '12801' && url.pathname === `/admin/provider-sync/import-jobs/${jobId}/cancel`,
+    (url) => adminPath(url) === `/admin/provider-sync/import-jobs/${jobId}/cancel`,
     async (route) => {
       seenCancelBodies.push(route.request().postDataJSON());
       await route.fulfill({
@@ -456,7 +448,7 @@ test('Provider sync 페이지가 provider key와 job status 필터를 proxy quer
     },
   );
   await page.route(
-    (url) => url.port === '12801' && url.pathname === `/admin/provider-sync/import-jobs/${jobId}`,
+    (url) => adminPath(url) === `/admin/provider-sync/import-jobs/${jobId}`,
     async (route) => {
       reconciliationCalls += 1;
       const status = reconciliationCalls === 1 ? 'in_progress' : 'retryable';
@@ -569,7 +561,7 @@ test('취소 422 거절은 polling과 행 잠금 없이 입력을 보존하고 �
   let cancelCalls = 0;
   let detailCalls = 0;
   await page.route(
-    (url) => url.port === '12801' && url.pathname === '/admin/provider-sync',
+    (url) => adminPath(url) === '/admin/provider-sync',
     async (route) => {
       await route.fulfill({
         contentType: 'application/json',
@@ -585,7 +577,7 @@ test('취소 422 거절은 polling과 행 잠금 없이 입력을 보존하고 �
     },
   );
   await page.route(
-    (url) => url.port === '12801' && url.pathname === '/admin/provider-sync/import-jobs',
+    (url) => adminPath(url) === '/admin/provider-sync/import-jobs',
     async (route) => {
       await route.fulfill({
         contentType: 'application/json',
@@ -594,8 +586,7 @@ test('취소 422 거절은 polling과 행 잠금 없이 입력을 보존하고 �
     },
   );
   await page.route(
-    (url) =>
-      url.port === '12801' && url.pathname === `/admin/provider-sync/import-jobs/${jobId}/cancel`,
+    (url) => adminPath(url) === `/admin/provider-sync/import-jobs/${jobId}/cancel`,
     async (route) => {
       cancelCalls += 1;
       if (cancelCalls === 1) {
@@ -632,7 +623,7 @@ test('취소 422 거절은 polling과 행 잠금 없이 입력을 보존하고 �
     },
   );
   await page.route(
-    (url) => url.port === '12801' && url.pathname === `/admin/provider-sync/import-jobs/${jobId}`,
+    (url) => adminPath(url) === `/admin/provider-sync/import-jobs/${jobId}`,
     async (route) => {
       detailCalls += 1;
       await route.fulfill({
@@ -690,7 +681,7 @@ test('정확한 execution-not-found 404는 polling 없이 입력을 보존하고
   let cancelCalls = 0;
   let detailCalls = 0;
   await page.route(
-    (url) => url.port === '12801' && url.pathname === '/admin/provider-sync',
+    (url) => adminPath(url) === '/admin/provider-sync',
     async (route) => {
       await route.fulfill({
         contentType: 'application/json',
@@ -706,7 +697,7 @@ test('정확한 execution-not-found 404는 polling 없이 입력을 보존하고
     },
   );
   await page.route(
-    (url) => url.port === '12801' && url.pathname === '/admin/provider-sync/import-jobs',
+    (url) => adminPath(url) === '/admin/provider-sync/import-jobs',
     async (route) => {
       await route.fulfill({
         contentType: 'application/json',
@@ -715,8 +706,7 @@ test('정확한 execution-not-found 404는 polling 없이 입력을 보존하고
     },
   );
   await page.route(
-    (url) =>
-      url.port === '12801' && url.pathname === `/admin/provider-sync/import-jobs/${jobId}/cancel`,
+    (url) => adminPath(url) === `/admin/provider-sync/import-jobs/${jobId}/cancel`,
     async (route) => {
       cancelCalls += 1;
       await route.fulfill({
@@ -732,7 +722,7 @@ test('정확한 execution-not-found 404는 polling 없이 입력을 보존하고
     },
   );
   await page.route(
-    (url) => url.port === '12801' && url.pathname === `/admin/provider-sync/import-jobs/${jobId}`,
+    (url) => adminPath(url) === `/admin/provider-sync/import-jobs/${jobId}`,
     async (route) => {
       detailCalls += 1;
       await route.fulfill({
@@ -769,7 +759,7 @@ test('code가 다른 일반 404는 결과 미확정으로 잠그고 reconciliati
   let cancelCalls = 0;
   let detailCalls = 0;
   await page.route(
-    (url) => url.port === '12801' && url.pathname === '/admin/provider-sync',
+    (url) => adminPath(url) === '/admin/provider-sync',
     async (route) => {
       await route.fulfill({
         contentType: 'application/json',
@@ -785,7 +775,7 @@ test('code가 다른 일반 404는 결과 미확정으로 잠그고 reconciliati
     },
   );
   await page.route(
-    (url) => url.port === '12801' && url.pathname === '/admin/provider-sync/import-jobs',
+    (url) => adminPath(url) === '/admin/provider-sync/import-jobs',
     async (route) => {
       await route.fulfill({
         contentType: 'application/json',
@@ -794,8 +784,7 @@ test('code가 다른 일반 404는 결과 미확정으로 잠그고 reconciliati
     },
   );
   await page.route(
-    (url) =>
-      url.port === '12801' && url.pathname === `/admin/provider-sync/import-jobs/${jobId}/cancel`,
+    (url) => adminPath(url) === `/admin/provider-sync/import-jobs/${jobId}/cancel`,
     async (route) => {
       cancelCalls += 1;
       await route.fulfill({
@@ -811,7 +800,7 @@ test('code가 다른 일반 404는 결과 미확정으로 잠그고 reconciliati
     },
   );
   await page.route(
-    (url) => url.port === '12801' && url.pathname === `/admin/provider-sync/import-jobs/${jobId}`,
+    (url) => adminPath(url) === `/admin/provider-sync/import-jobs/${jobId}`,
     async (route) => {
       detailCalls += 1;
       await route.fulfill({
@@ -854,19 +843,9 @@ test('code가 다른 일반 404는 결과 미확정으로 잠그고 reconciliati
 test('operator는 Provider 상태를 조회하지만 import job 취소 capability를 보지 못한다', async ({
   page,
 }) => {
+  await mockAdminSession(page, { roles: ['operator'] });
   await page.route(
-    (url) => url.port === '12801' && url.pathname === '/auth/me',
-    async (route) => {
-      await route.fulfill({
-        contentType: 'application/json',
-        body: JSON.stringify({
-          data: { ...adminUser, roles: ['user', 'operator'], email: 'operator@example.com' },
-        }),
-      });
-    },
-  );
-  await page.route(
-    (url) => url.port === '12801' && url.pathname === '/admin/provider-sync',
+    (url) => adminPath(url) === '/admin/provider-sync',
     async (route) => {
       await route.fulfill({
         contentType: 'application/json',
@@ -882,7 +861,7 @@ test('operator는 Provider 상태를 조회하지만 import job 취소 capabilit
     },
   );
   await page.route(
-    (url) => url.port === '12801' && url.pathname === '/admin/provider-sync/import-jobs',
+    (url) => adminPath(url) === '/admin/provider-sync/import-jobs',
     async (route) => {
       await route.fulfill({
         contentType: 'application/json',
@@ -905,7 +884,7 @@ test('취소 성공 뒤 stale 목록이 running이어도 fresh 상세 확인 전
   let detailCalls = 0;
   let cancelCalls = 0;
   await page.route(
-    (url) => url.port === '12801' && url.pathname === '/admin/provider-sync',
+    (url) => adminPath(url) === '/admin/provider-sync',
     async (route) => {
       providerCalls += 1;
       await route.fulfill({
@@ -922,7 +901,7 @@ test('취소 성공 뒤 stale 목록이 running이어도 fresh 상세 확인 전
     },
   );
   await page.route(
-    (url) => url.port === '12801' && url.pathname === '/admin/provider-sync/import-jobs',
+    (url) => adminPath(url) === '/admin/provider-sync/import-jobs',
     async (route) => {
       listCalls += 1;
       await route.fulfill({
@@ -932,8 +911,7 @@ test('취소 성공 뒤 stale 목록이 running이어도 fresh 상세 확인 전
     },
   );
   await page.route(
-    (url) =>
-      url.port === '12801' && url.pathname === `/admin/provider-sync/import-jobs/${jobId}/cancel`,
+    (url) => adminPath(url) === `/admin/provider-sync/import-jobs/${jobId}/cancel`,
     async (route) => {
       cancelCalls += 1;
       await route.fulfill({
@@ -957,7 +935,7 @@ test('취소 성공 뒤 stale 목록이 running이어도 fresh 상세 확인 전
     },
   );
   await page.route(
-    (url) => url.port === '12801' && url.pathname === `/admin/provider-sync/import-jobs/${jobId}`,
+    (url) => adminPath(url) === `/admin/provider-sync/import-jobs/${jobId}`,
     async (route) => {
       detailCalls += 1;
       const completed = detailCalls >= 2;
@@ -1009,7 +987,7 @@ test('브라우저 응답 유실은 blind retry 없이 detail/list/grid reconcil
   let detailCalls = 0;
   let cancelCalls = 0;
   await page.route(
-    (url) => url.port === '12801' && url.pathname === '/admin/provider-sync',
+    (url) => adminPath(url) === '/admin/provider-sync',
     async (route) => {
       providerCalls += 1;
       await route.fulfill({
@@ -1026,7 +1004,7 @@ test('브라우저 응답 유실은 blind retry 없이 detail/list/grid reconcil
     },
   );
   await page.route(
-    (url) => url.port === '12801' && url.pathname === '/admin/provider-sync/import-jobs',
+    (url) => adminPath(url) === '/admin/provider-sync/import-jobs',
     async (route) => {
       listCalls += 1;
       await route.fulfill({
@@ -1036,15 +1014,14 @@ test('브라우저 응답 유실은 blind retry 없이 detail/list/grid reconcil
     },
   );
   await page.route(
-    (url) =>
-      url.port === '12801' && url.pathname === `/admin/provider-sync/import-jobs/${jobId}/cancel`,
+    (url) => adminPath(url) === `/admin/provider-sync/import-jobs/${jobId}/cancel`,
     async (route) => {
       cancelCalls += 1;
       await route.abort('failed');
     },
   );
   await page.route(
-    (url) => url.port === '12801' && url.pathname === `/admin/provider-sync/import-jobs/${jobId}`,
+    (url) => adminPath(url) === `/admin/provider-sync/import-jobs/${jobId}`,
     async (route) => {
       detailCalls += 1;
       await route.fulfill({
@@ -1090,7 +1067,7 @@ test('Pinvi 감사 실패 500도 terminal로 오인하지 않고 reconciliation�
   let detailCalls = 0;
   let cancelCalls = 0;
   await page.route(
-    (url) => url.port === '12801' && url.pathname === '/admin/provider-sync',
+    (url) => adminPath(url) === '/admin/provider-sync',
     async (route) => {
       providerCalls += 1;
       await route.fulfill({
@@ -1107,7 +1084,7 @@ test('Pinvi 감사 실패 500도 terminal로 오인하지 않고 reconciliation�
     },
   );
   await page.route(
-    (url) => url.port === '12801' && url.pathname === '/admin/provider-sync/import-jobs',
+    (url) => adminPath(url) === '/admin/provider-sync/import-jobs',
     async (route) => {
       listCalls += 1;
       await route.fulfill({
@@ -1117,8 +1094,7 @@ test('Pinvi 감사 실패 500도 terminal로 오인하지 않고 reconciliation�
     },
   );
   await page.route(
-    (url) =>
-      url.port === '12801' && url.pathname === `/admin/provider-sync/import-jobs/${jobId}/cancel`,
+    (url) => adminPath(url) === `/admin/provider-sync/import-jobs/${jobId}/cancel`,
     async (route) => {
       cancelCalls += 1;
       await route.fulfill({
@@ -1134,7 +1110,7 @@ test('Pinvi 감사 실패 500도 terminal로 오인하지 않고 reconciliation�
     },
   );
   await page.route(
-    (url) => url.port === '12801' && url.pathname === `/admin/provider-sync/import-jobs/${jobId}`,
+    (url) => adminPath(url) === `/admin/provider-sync/import-jobs/${jobId}`,
     async (route) => {
       detailCalls += 1;
       await route.fulfill({
@@ -1183,7 +1159,7 @@ test('취소 reconciliation은 해당 job 행만 잠근다', async ({ page }) =>
     status_url: `/v1/ops/pipeline/executions/import_job/${otherJobId}`,
   };
   await page.route(
-    (url) => url.port === '12801' && url.pathname === '/admin/provider-sync',
+    (url) => adminPath(url) === '/admin/provider-sync',
     async (route) => {
       await route.fulfill({
         contentType: 'application/json',
@@ -1199,7 +1175,7 @@ test('취소 reconciliation은 해당 job 행만 잠근다', async ({ page }) =>
     },
   );
   await page.route(
-    (url) => url.port === '12801' && url.pathname === '/admin/provider-sync/import-jobs',
+    (url) => adminPath(url) === '/admin/provider-sync/import-jobs',
     async (route) => {
       await route.fulfill({
         contentType: 'application/json',
@@ -1210,8 +1186,7 @@ test('취소 reconciliation은 해당 job 행만 잠근다', async ({ page }) =>
     },
   );
   await page.route(
-    (url) =>
-      url.port === '12801' && url.pathname === `/admin/provider-sync/import-jobs/${jobId}/cancel`,
+    (url) => adminPath(url) === `/admin/provider-sync/import-jobs/${jobId}/cancel`,
     async (route) => {
       await route.fulfill({
         status: 503,
@@ -1226,7 +1201,7 @@ test('취소 reconciliation은 해당 job 행만 잠근다', async ({ page }) =>
     },
   );
   await page.route(
-    (url) => url.port === '12801' && url.pathname === `/admin/provider-sync/import-jobs/${jobId}`,
+    (url) => adminPath(url) === `/admin/provider-sync/import-jobs/${jobId}`,
     async (route) => {
       await route.fulfill({
         contentType: 'application/json',
@@ -1248,9 +1223,7 @@ test('취소 reconciliation은 해당 job 행만 잠근다', async ({ page }) =>
     },
   );
   await page.route(
-    (url) =>
-      url.port === '12801' &&
-      url.pathname === `/admin/provider-sync/import-jobs/${otherJobId}/cancel`,
+    (url) => adminPath(url) === `/admin/provider-sync/import-jobs/${otherJobId}/cancel`,
     async (route) => {
       await route.fulfill({
         status: 503,
@@ -1265,8 +1238,7 @@ test('취소 reconciliation은 해당 job 행만 잠근다', async ({ page }) =>
     },
   );
   await page.route(
-    (url) =>
-      url.port === '12801' && url.pathname === `/admin/provider-sync/import-jobs/${otherJobId}`,
+    (url) => adminPath(url) === `/admin/provider-sync/import-jobs/${otherJobId}`,
     async (route) => {
       await route.fulfill({
         contentType: 'application/json',
@@ -1324,7 +1296,7 @@ test('job status 전환 placeholder에서는 stale 행 취소를 잠근다', asy
     releaseFailedStatus = resolve;
   });
   await page.route(
-    (url) => url.port === '12801' && url.pathname === '/admin/provider-sync',
+    (url) => adminPath(url) === '/admin/provider-sync',
     async (route) => {
       await route.fulfill({
         contentType: 'application/json',
@@ -1340,7 +1312,7 @@ test('job status 전환 placeholder에서는 stale 행 취소를 잠근다', asy
     },
   );
   await page.route(
-    (url) => url.port === '12801' && url.pathname === '/admin/provider-sync/import-jobs',
+    (url) => adminPath(url) === '/admin/provider-sync/import-jobs',
     async (route) => {
       const status = new URL(route.request().url()).searchParams.get('status');
       if (status === 'failed') await failedStatusGate;
@@ -1392,7 +1364,7 @@ test('cursor 페이지네이션으로 50개 이후 job도 조회하고 취소한
   });
   let cancelCalls = 0;
   await page.route(
-    (url) => url.port === '12801' && url.pathname === '/admin/provider-sync',
+    (url) => adminPath(url) === '/admin/provider-sync',
     async (route) => {
       await route.fulfill({
         contentType: 'application/json',
@@ -1408,7 +1380,7 @@ test('cursor 페이지네이션으로 50개 이후 job도 조회하고 취소한
     },
   );
   await page.route(
-    (url) => url.port === '12801' && url.pathname === '/admin/provider-sync/import-jobs',
+    (url) => adminPath(url) === '/admin/provider-sync/import-jobs',
     async (route) => {
       const cursor = new URL(route.request().url()).searchParams.get('cursor');
       seenCursors.push(cursor);
@@ -1426,9 +1398,7 @@ test('cursor 페이지네이션으로 50개 이후 job도 조회하고 취소한
     },
   );
   await page.route(
-    (url) =>
-      url.port === '12801' &&
-      url.pathname === `/admin/provider-sync/import-jobs/${lateJobId}/cancel`,
+    (url) => adminPath(url) === `/admin/provider-sync/import-jobs/${lateJobId}/cancel`,
     async (route) => {
       cancelCalls += 1;
       await route.fulfill({
@@ -1452,8 +1422,7 @@ test('cursor 페이지네이션으로 50개 이후 job도 조회하고 취소한
     },
   );
   await page.route(
-    (url) =>
-      url.port === '12801' && url.pathname === `/admin/provider-sync/import-jobs/${lateJobId}`,
+    (url) => adminPath(url) === `/admin/provider-sync/import-jobs/${lateJobId}`,
     async (route) => {
       await route.fulfill({
         contentType: 'application/json',

@@ -53,13 +53,8 @@ import { Button } from '@/components/admin/ui/button';
 import { Input } from '@/components/admin/ui/input';
 import { NativeSelect } from '@/components/admin/ui/native-select';
 import { NativeSelectOption } from '@/components/admin/ui/native-select-option';
-import {
-  ApiClient,
-  ApiError,
-  adminApi,
-  queryKeys,
-  type AdminFeatureListParams,
-} from '@pinvi/api-client';
+import { ApiError, adminApi, queryKeys, type AdminFeatureListParams } from '@pinvi/api-client';
+import { apiClient } from '@/lib/admin-api';
 import type {
   AdminFeatureDetail,
   AdminFeatureLifecycleState,
@@ -73,10 +68,6 @@ import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { Eye, RefreshCw, Search } from 'lucide-react';
 import Link from 'next/link';
 import { useMemo, useState, type FormEvent } from 'react';
-
-const apiClient = new ApiClient({
-  baseUrl: process.env.NEXT_PUBLIC_PINVI_API_URL ?? 'http://localhost:12801',
-});
 
 const FEATURE_KINDS = ['place', 'event', 'notice', 'price', 'weather', 'route', 'area'] as const;
 /**

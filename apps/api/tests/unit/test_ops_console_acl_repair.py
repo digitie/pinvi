@@ -191,7 +191,13 @@ def test_repair_skips_when_schema_or_pipeline_tables_absent() -> None:
 
 def test_repair_runs_for_ops_console_heads() -> None:
     text = _SCRIPT.read_text()
-    for revision in ("20261212_0112", "20261212_0113", "20261218_0116", "20261218_0117"):
+    for revision in (
+        "20261212_0112",
+        "20261212_0113",
+        "20261218_0116",
+        "20261218_0117",
+        "20261223_0118",
+    ):
         block = text.split(f'if [ "${{applied_revision}}" = "{revision}" ]; then', 1)[1]
         block = block.split("  fi\n", 1)[0]
         assert "apply_ops_console_acl_repair" in block, revision

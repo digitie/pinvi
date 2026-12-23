@@ -303,7 +303,7 @@ async def test_concurrent_copies_share_actor_quota_capacity(
 
 @pytest.mark.parametrize("scope", ["day", "poi"])
 @pytest.mark.parametrize("capacity", ["trip", "user", "allowed"])
-async def test_admin_partial_copy_obeys_actual_uploader_capacity(
+async def test_admin_partial_copy_obeys_target_owner_capacity(
     client, verified_user, auth_cookies, session_factory, scope, capacity
 ):
     from sqlalchemy import func, select
@@ -320,17 +320,18 @@ async def test_admin_partial_copy_obeys_actual_uploader_capacity(
 
     owner_id, _ = verified_user
     owner = auth_cookies(owner_id)
-    admin_id = await _create_user(
-        session_factory, email="capacity-admin@example.com", roles=["user", "admin"]
+    # 관리자가 복사해도 파일은 받는 여행의 주인 것이 된다.
+    receiver_id = await _create_user(
+        session_factory, email="capacity-receiver@example.com", roles=["user"]
     )
-    admin = auth_cookies(str(admin_id))
+    receiver = auth_cookies(str(receiver_id))
     created = await client.post(
         "/trips",
         json={"title": "partial copy", "start_date": "2026-11-10", "end_date": "2026-11-10"},
         cookies=owner,
     )
     source = created.json()["data"]["trip_id"]
-    target = await _make_trip(client, owner)
+    target = await _make_trip(client, receiver)
     poi = None
     if scope == "poi":
         poi = await _add_poi(client, owner, source, sort_order="a0", feature_id=None)
@@ -343,21 +344,15 @@ async def test_admin_partial_copy_obeys_actual_uploader_capacity(
         path, json=_attachment_payload(owner_id, byte_size=60, purpose=purpose), cookies=owner
     )
     assert attached.status_code == 201, attached.text
-    if capacity == "user":
-        admin_trip = await _make_trip(client, admin)
-        path = f"/trips/{admin_trip}/attachments"
-        payload_user = str(admin_id)
-        current_cookies = admin
-    else:
-        path = f"/trips/{target}/attachments"
-        payload_user = owner_id
-        current_cookies = owner
+    filled = await _make_trip(client, receiver) if capacity == "user" else target
     attached = await client.post(
-        path, json=_attachment_payload(payload_user, byte_size=60), cookies=current_cookies
+        f"/trips/{filled}/attachments",
+        json=_attachment_payload(str(receiver_id), byte_size=60),
+        cookies=receiver,
     )
     assert attached.status_code == 201, attached.text
     async with session_factory() as db:
-        uploader = await db.get(User, admin_id)
+        uploader = await db.get(User, receiver_id)
         uploader.trip_attachment_quota_bytes_override = 100 if capacity == "trip" else 200
         uploader.user_attachment_quota_bytes_override = 100 if capacity == "user" else 200
         await db.commit()
@@ -371,7 +366,6 @@ async def test_admin_partial_copy_obeys_actual_uploader_capacity(
                     poi_id=uuid.UUID(poi["attachment_id"]),
                     target_trip_id=uuid.UUID(target),
                     target_day_index=2,
-                    admin_user_id=admin_id,
                     include_attachments=True,
                 )
             return await copy_admin_day(
@@ -380,7 +374,6 @@ async def test_admin_partial_copy_obeys_actual_uploader_capacity(
                 day_index=1,
                 target_trip_id=uuid.UUID(target),
                 target_day_index=2,
-                admin_user_id=admin_id,
                 include_pois=True,
                 include_attachments=True,
             )
@@ -396,7 +389,7 @@ async def test_admin_partial_copy_obeys_actual_uploader_capacity(
             await operation()
             await db.commit()
             assert await attachment_bytes_for_trip(db, trip_id=uuid.UUID(target)) == 120
-            assert await attachment_bytes_for_user(db, user_id=admin_id) == 60
+            assert await attachment_bytes_for_user(db, user_id=receiver_id) == 120
 
 
 @pytest.mark.parametrize("move_kind", ["day", "poi"])

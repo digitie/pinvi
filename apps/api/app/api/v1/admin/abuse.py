@@ -9,8 +9,7 @@ from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, s
 
 from app.api.v1.admin.ops_proxy import parse_request_id
 from app.core.deps import DbSession
-from app.core.rbac import require_role
-from app.models.user import User
+from app.core.rbac import AdminActor, require_role
 from app.schemas.admin import (
     AdminRateLimitAbuseSummary,
     AdminRateLimitOverrideCreateRequest,
@@ -34,7 +33,7 @@ router = APIRouter(prefix="/admin/abuse", tags=["admin"])
 
 @router.get("", response_model=Envelope[AdminRateLimitAbuseSummary])
 async def get_rate_limit_abuse_summary(
-    _admin: Annotated[User, Depends(require_role("admin", "operator", "cpo"))],
+    _admin: Annotated[AdminActor, Depends(require_role("admin", "operator", "cpo"))],
     db: DbSession,
     limit_name: Annotated[str | None, Query(min_length=1, max_length=80)] = None,
     page_size: Annotated[int, Query(ge=1, le=200)] = 100,
@@ -58,13 +57,13 @@ async def get_rate_limit_abuse_summary(
 async def create_override(
     body: AdminRateLimitOverrideCreateRequest,
     request: Request,
-    admin: Annotated[User, Depends(require_role("admin"))],
+    admin: Annotated[AdminActor, Depends(require_role("admin"))],
     db: DbSession,
     x_request_id: Annotated[str | None, Header(alias="X-Request-Id")] = None,
 ) -> Envelope[AdminRateLimitOverrideRecord]:
     request_id = parse_request_id(x_request_id)
     try:
-        row = await create_rate_limit_override(db, body=body, actor_user_id=admin.user_id)
+        row = await create_rate_limit_override(db, body=body, actor_user_id=admin.admin_id)
     except RateLimitOverrideValidationError as exc:
         raise _http_error(exc, status.HTTP_422_UNPROCESSABLE_ENTITY) from exc
     record = to_rate_limit_override_record(row)
@@ -92,7 +91,7 @@ async def rollback_override(
     override_id: uuid.UUID,
     body: AdminRateLimitOverrideRollbackRequest,
     request: Request,
-    admin: Annotated[User, Depends(require_role("admin"))],
+    admin: Annotated[AdminActor, Depends(require_role("admin"))],
     db: DbSession,
     x_request_id: Annotated[str | None, Header(alias="X-Request-Id")] = None,
 ) -> Envelope[AdminRateLimitOverrideRecord]:
@@ -111,7 +110,7 @@ async def rollback_override(
             db,
             override_id=override_id,
             body=body,
-            actor_user_id=admin.user_id,
+            actor_user_id=admin.admin_id,
         )
     except RateLimitOverrideNotFoundError as exc:
         raise _http_error(exc, status.HTTP_404_NOT_FOUND) from exc
@@ -137,7 +136,7 @@ async def _append_audit(
     *,
     db: DbSession,
     request: Request,
-    actor: User,
+    actor: AdminActor,
     action: str,
     resource_id: str,
     before_state: dict[str, object] | None,
@@ -147,7 +146,7 @@ async def _append_audit(
 ) -> None:
     await append_admin_audit(
         db,
-        actor_user_id=actor.user_id,
+        actor_user_id=actor.admin_id,
         action=action,
         resource_type="rate_limit_override",
         resource_id=resource_id,

@@ -2433,7 +2433,9 @@ BEGIN
     FROM pg_constraint constraint_row
     WHERE constraint_row.conrelid = '${RESTORE_SCHEMA}.admin_audit_log'::regclass
       AND constraint_row.contype = 'f'
-      AND constraint_row.confrelid = '${RESTORE_SCHEMA}.users'::regclass
+      -- 관리자 계정을 나눈 뒤(0118)에는 admin_accounts, 그 전 백업에서는 users를 가리킨다.
+      AND constraint_row.confrelid = COALESCE(
+        to_regclass('${RESTORE_SCHEMA}.admin_accounts'), '${RESTORE_SCHEMA}.users'::regclass)
       AND constraint_row.confdeltype = 'r'
       AND constraint_row.conkey = ARRAY[
         (SELECT attribute.attnum
@@ -2445,12 +2447,13 @@ BEGIN
       AND constraint_row.confkey = ARRAY[
         (SELECT attribute.attnum
          FROM pg_attribute attribute
-         WHERE attribute.attrelid = '${RESTORE_SCHEMA}.users'::regclass
-           AND attribute.attname = 'user_id'
+         WHERE attribute.attrelid = constraint_row.confrelid
+           AND attribute.attname = CASE
+             WHEN to_regclass('${RESTORE_SCHEMA}.admin_accounts') IS NULL THEN 'user_id' ELSE 'admin_id' END
            AND NOT attribute.attisdropped)
       ]::smallint[]
   ) THEN
-    RAISE EXCEPTION 'restored admin audit log is missing the actor user foreign key';
+    RAISE EXCEPTION 'restored admin audit log is missing the actor foreign key';
   END IF;
   IF (
     SELECT count(*)

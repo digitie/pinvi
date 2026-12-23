@@ -195,7 +195,9 @@ def _sync_alias_pair(
 
 class AttachmentLibraryItem(AttachmentResponse):
     target_scope: AttachmentScope
-    uploaded_by_user_id: uuid.UUID
+    uploaded_by_user_id: uuid.UUID | None = None
+    #: 관리자가 올린 추천 여행 첨부. 이때 `uploaded_by_user_id`는 비어 있다.
+    uploaded_by_admin_id: uuid.UUID | None = None
     uploaded_by_email_masked: str | None = None
     trip_title: str | None = None
     poi_label: str | None = None

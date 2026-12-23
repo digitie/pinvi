@@ -57,7 +57,7 @@ class DsrRequest(Base, TimestampMixin):
     requester_email_masked: Mapped[str] = mapped_column(String(320), nullable=False)
     assigned_cpo_user_id: Mapped[uuid.UUID | None] = mapped_column(
         PgUUID(as_uuid=True),
-        ForeignKey("app.users.user_id", ondelete="SET NULL"),
+        ForeignKey("app.admin_accounts.admin_id", ondelete="RESTRICT"),
     )
     result_notice_email_id: Mapped[uuid.UUID | None] = mapped_column(
         PgUUID(as_uuid=True),

@@ -1,4 +1,5 @@
 import { expect, test } from './fixtures';
+import { adminPath, mockAdminSession } from './admin-session';
 
 const adminUser = {
   user_id: '77777777-7777-4777-8777-777777777777',
@@ -13,18 +14,9 @@ const adminUser = {
 };
 
 test.beforeEach(async ({ page }) => {
+  await mockAdminSession(page, adminUser);
   await page.route(
-    (url) => url.port === '12801' && url.pathname === '/auth/me',
-    async (route) => {
-      await route.fulfill({
-        contentType: 'application/json',
-        body: JSON.stringify({ data: adminUser }),
-      });
-    },
-  );
-  // 포트 12801(API)로 한정 — 12805 페이지 내비게이션을 가로채지 않도록.
-  await page.route(
-    (url) => url.port === '12801' && url.pathname === '/admin/mcp-tokens',
+    (url) => adminPath(url) === '/admin/mcp-tokens',
     async (route, request) => {
       if (request.method() !== 'GET') return route.fallback();
       await route.fulfill({ contentType: 'application/json', body: JSON.stringify({ data: [] }) });

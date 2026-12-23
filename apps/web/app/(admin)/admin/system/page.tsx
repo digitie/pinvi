@@ -5,14 +5,14 @@ import { useEffect, useState } from 'react';
 import { adminOpsSession } from '@/lib/admin-ops-session';
 import { z } from 'zod';
 import { canReadOps, useAdminIdentity } from '@/lib/admin-identity';
-import { apiClient } from '@/lib/api';
+import { apiClient } from '@/lib/admin-api';
 import { AdminPage } from '@/components/admin/AdminPage';
 import { DependencyHealth, SystemResources } from '@/components/admin/OpsSystemPanels';
 
 // 공용 운영 콘솔 화면(common ops-console-parity §2.5): 의존 API·Docker 수집 상태는 `{ops}/dependencies` +
 // `DependencyHealthList`, 컨테이너 표는 `{ops}/resources`(Prometheus 표본 + Docker 메타데이터) + `ResourceBoard`.
 export default function AdminSystemPage() {
-  const { query, identity, roles } = useAdminIdentity(apiClient);
+  const { query, identity, roles } = useAdminIdentity();
   const [epoch, setEpoch] = useState(0);
   // 같은 계정으로 복귀해도 무효화 전 점검 결과와 요청은 이어받지 않는다.
   useEffect(() => adminOpsSession.subscribe(() => setEpoch((value) => value + 1)), []);

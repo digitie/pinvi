@@ -92,7 +92,7 @@ Backup staging mutating:
 export PINVI_BACKUP_LIVE_MUTATING_E2E=1
 export PINVI_BACKUP_LIVE_STAGING=1
 export PINVI_LIVE_WEB_URL="https://pinvi.example.com"
-export PINVI_BACKUP_LIVE_EMAIL="<staging admin email>"
+export PINVI_BACKUP_LIVE_USERNAME="<시험 서버 관리자 아이디>"
 export PINVI_BACKUP_LIVE_PASSWORD="<staging admin password>"
 ```
 
@@ -282,7 +282,7 @@ npm run test:e2e:live-mutating:list
 PINVI_BACKUP_LIVE_MUTATING_E2E=1 \
 PINVI_BACKUP_LIVE_STAGING=1 \
 PINVI_LIVE_WEB_URL=http://127.0.0.1:12805 \
-PINVI_BACKUP_LIVE_EMAIL="$PINVI_BACKUP_LIVE_EMAIL" \
+PINVI_BACKUP_LIVE_USERNAME="$PINVI_BACKUP_LIVE_USERNAME" \
 PINVI_BACKUP_LIVE_PASSWORD="$PINVI_BACKUP_LIVE_PASSWORD" \
 scripts/n150-playwright-runner.sh -- npm -w @pinvi/web run test:e2e:live-mutating -- admin-backup-live-mutating.live.ts --workers=1
 ```

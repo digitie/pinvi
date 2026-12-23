@@ -3,7 +3,6 @@
 from fastapi import APIRouter
 
 from app.api.v1 import (
-    admin_roles_issues,
     auth,
     features,
     geo,
@@ -35,7 +34,6 @@ from app.webhooks import resend as resend_webhook
 api_router = APIRouter()
 api_router.include_router(healthz.router)
 api_router.include_router(auth.router)
-api_router.include_router(admin_roles_issues.router)
 api_router.include_router(oauth.router)
 api_router.include_router(users.router)
 api_router.include_router(mobile.router)

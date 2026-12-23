@@ -2,7 +2,7 @@
 
 import { SettingsSection } from '@kor-travel/ui/settings';
 import { AdminSettingsPage } from '@/components/admin/AdminSettingsPage';
-import { apiClient } from '@/lib/api';
+import { apiClient } from '@/lib/admin-api';
 import {
   BACKUP_RECORD_ROLE,
   createSyncRestoreBridge,

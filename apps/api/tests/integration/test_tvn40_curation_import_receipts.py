@@ -291,7 +291,7 @@ async def _assert_0053_catalog_contract(db: AsyncSession) -> None:
         in constraints["ck_ktm_curation_import_receipts_terminal"]
     )
     assert constraints["fk_ktm_curation_import_receipts_actor"].startswith(
-        "FOREIGN KEY (actor_admin_id) REFERENCES app.users(user_id)"
+        "FOREIGN KEY (actor_admin_id) REFERENCES app.admin_accounts(admin_id)"
     )
     assert constraints["fk_ktm_curation_import_receipts_result_source"].startswith(
         "FOREIGN KEY (result_plan_id, source_curation_collection_id) "

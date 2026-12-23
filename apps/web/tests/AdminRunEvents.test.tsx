@@ -7,7 +7,7 @@ import type { ZodType } from 'zod';
 import AdminDagsterRunPage from '../app/(admin)/admin/etl/runs/[runId]/page';
 
 const request = vi.hoisted(() => vi.fn());
-vi.mock('@/lib/api', () => ({
+vi.mock('@/lib/admin-api', () => ({
   apiClient: {
     requestPayload: async (path: string, init: RequestInit, schema: ZodType) =>
       schema.parse(
