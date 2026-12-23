@@ -20,9 +20,12 @@ export const OPS_ROUTES = {
   logs: '/admin/debug/logs',
 } as const;
 
+export const COLLECTIONS_ROUTE = '/admin/ops/collections';
+
 export const OPS_GROUPS = opsMenuGroups({
   capabilities: ['overview', 'dagster', 'failures', 'resources', 'logs', 'calls'],
   routes: OPS_ROUTES,
+  collections: COLLECTIONS_ROUTE,
   icons: {
     overview: <LayoutDashboard className="size-4" aria-hidden="true" />,
     dagster: <Network className="size-4" aria-hidden="true" />,

@@ -38,7 +38,7 @@ async function mockAdmin(page: Page) {
 }
 
 async function expectTripsMenu(nav: Locator) {
-  await expect(nav.getByRole('link')).toHaveCount(36);
+  await expect(nav.getByRole('link')).toHaveCount(37);
   await expect(nav.getByRole('link', { name: '설정', exact: true })).toHaveAttribute(
     'href',
     '/admin/settings',

@@ -1,7 +1,7 @@
 """수집 화면에 보일 일정 설명. 공용 규칙은 common `docs/runbooks/dagster-adoption.md` §23.
 
 PinVi는 보기만 한다. 여섯 일정 모두 화면에서 주기를 바꿀 수 없고, 이유를 함께 적는다. 기본 cron은 `ops_registry`의 등록부에서
-읽는다. ETL의 일정 metadata가 이 설명과 같은지는 `apps/etl/tests/test_ops_collections_metadata.py`가 견준다.
+읽는다. ETL의 일정 metadata가 이 설명과 같은지는 `apps/etl/tests/test_ops_collections.py`가 견준다.
 """
 
 from __future__ import annotations

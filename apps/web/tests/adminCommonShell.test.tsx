@@ -55,7 +55,7 @@ describe('PinVi 공통 관리자 셸', () => {
   it('기존 메뉴와 공통 운영 메뉴와 document 링크를 보존하고 최장 경로 하나만 활성화한다', async () => {
     const nav = await open();
     const links = within(nav).getAllByRole('link');
-    expect(links).toHaveLength(36);
+    expect(links).toHaveLength(37);
     expect(links[0]).toHaveAttribute('href', '/admin');
     expect(links.at(-3)).toHaveAttribute('href', '/admin/reset');
     expect(links.at(-1)).toHaveAttribute('href', '/admin/mcp-tokens');
@@ -352,6 +352,9 @@ it.each([
   ['/admin/ops/failures', '실패 알림'],
   ['/admin/ops/failures/v1%3Aabc', '실패 알림'],
   ['/admin/ops/schedules', '스케줄·센서'],
+  ['/admin/ops/collections', '수집 일정'],
+  ['/admin/ops/collections/load', '수집 일정'],
+  ['/admin/ops/collections/kasi_special_days_job_schedule', '수집 일정'],
   ['/admin/ops/resources', '자원·실시간 지표'],
   ['/admin/api-calls', 'API 호출'],
   ['/admin/debug/request/abc', '로그·요청 타임라인'],
@@ -386,6 +389,7 @@ it.each([
   '/admin/ops/failures',
   '/admin/ops/failures/v1%3Aabc',
   '/admin/ops/schedules',
+  '/admin/ops/collections',
   '/admin/etl',
 ])('다른 탭에서 로그아웃하면 %s의 상세도 비운다', async (pathname) => {
   mocks.pathname = pathname;

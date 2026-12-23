@@ -64,7 +64,7 @@ export function PipelineAccess({
   capability,
   children,
 }: {
-  capability: 'overview' | 'dagster' | 'failures';
+  capability: 'overview' | 'dagster' | 'failures' | 'collections';
   children: ReactNode;
 }) {
   // 셸(layout)이 받아 둔 identity를 읽는다(여기서 다시 받지 않는다). 역할은 공용 해석 결과로만 판단한다(AC-17).
