@@ -15,6 +15,7 @@ from datetime import date
 from typing import Annotated, Any, Literal, get_args
 
 from pydantic import (
+    AfterValidator,
     AwareDatetime,
     BaseModel,
     BeforeValidator,
@@ -704,6 +705,36 @@ class RailStationTimetableResponse(BaseModel):
     #: 다음 열차를 계산했다. 최근 수집이 실패했어도 저장본이 쓸 만하면 true다.
     next_departures_available: bool
     groups: list[RailDestinationGroup] = Field(default_factory=list)
+
+
+class FerryDestination(_Upstream):
+    #: 원천 이름의 밑줄("하조_창유")은 띄어쓰기로 바꾼다.
+    port_name: Annotated[str, AfterValidator(lambda name: " ".join(name.replace("_", " ").split()))]
+    #: 원천이 주지 않으면 null이다. 무료라는 뜻이 아니다.
+    fare_krw: int | None
+
+
+class FerryDeparture(_Upstream):
+    departure_time: AwareDatetime
+    vessel_name: str | None
+    #: 이름순이다. 들르는 순서가 아니다.
+    destinations: list[FerryDestination]
+
+
+class FerryTimetableResponse(_Upstream):
+    """`GET /transport/ferry-ports/timetable?port_key=&date=` — 항구 하나의 하루 계획 출발편.
+
+    운항이나 결항을 알려 주지 않는다. 출발편이 없는 날(``no_departures``)과 아직 받지 못한 날(``not_collected``)도 200이다.
+    """
+
+    port_key: str
+    service_date: date
+    status: Literal["available", "no_departures", "not_collected"]
+    collected_at: AwareDatetime | None
+    #: 받은 지 오래됐다. 기준은 transport가 정한다.
+    stale: bool
+    source_name: str | None
+    departures: list[FerryDeparture]
 
 
 RailRouteStatus = Literal["stored", "not_collected", "no_data", "not_listed", "unlinked"]

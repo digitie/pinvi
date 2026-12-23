@@ -202,6 +202,7 @@ Lane = Literal[
     "state",
     "fuel_unobserved",
     "ferry_ports",
+    "ferry_timetable",
 ]
 
 
@@ -250,6 +251,7 @@ class KorTravelTransportClient:
             # 몇 시간마다 읽는 큰 목록 하나 — 이것이 실패해도 지도 상태 조회의 회로는 열리지 않는다.
             "fuel_unobserved": _LaneGuard(1, clock),
             "ferry_ports": _LaneGuard(1, clock),
+            "ferry_timetable": _LaneGuard(detail_lane_concurrency, clock),
             "rail": _LaneGuard(detail_lane_concurrency, clock),
             "rail_detail": _LaneGuard(detail_lane_concurrency, clock),
         }

@@ -72,16 +72,20 @@ class FerryPorts:
     def __init__(self) -> None:
         #: 번호(합쳐진 옛 번호 포함) → 장소.
         self._places: dict[str, SourcePlace] = {}
-        #: 지도와 검색에 보이는 곳.
+        #: 지도에 보이는 곳.
         self._shown: list[SourcePlace] = []
+        #: 이름으로 찾을 수 있는 곳. 배가 없는 항구도 든다.
+        self._named: list[SourcePlace] = []
         self._hidden: frozenset[str] = frozenset()
         #: 읽은 적이 있거나, transport가 아직 주지 않는 것을 확인했다.
         self._settled = False
 
     async def lookup(self, feature_ids: Iterable[str]) -> Lookup:
-        ids = [key for key in feature_ids if place_number(key) is not None]
+        ids = list(feature_ids)
         places = {key: self._places[key] for key in ids if key in self._places}
-        return Lookup(places, frozenset() if self._settled else frozenset(ids))
+        if self._settled:
+            return Lookup(places, frozenset())
+        return Lookup(places, frozenset(key for key in ids if place_number(key) is not None))
 
     def in_bounds(self, box: tuple[float, float, float, float]) -> list[SourcePlace]:
         """범위(서, 남, 동, 북) 안의 항구."""
@@ -96,12 +100,12 @@ class FerryPorts:
         ]
 
     def search(self, query: str, *, limit: int) -> list[SourcePlace]:
-        """이름에 검색어가 든 항구. 이름이 짧은 것부터다."""
+        """이름에 검색어가 든 항구. 배가 있는 곳부터, 이름이 짧은 순서다."""
         word = name_key(query)
         if len(word) < 2:
             return []
-        found = [place for place in self._shown if word in name_key(place.name)]
-        found.sort(key=lambda place: (len(place.name), place.name))
+        found = [place for place in self._named if word in name_key(place.name)]
+        found.sort(key=lambda place: (self.hides(str(place.place_id)), len(place.name), place.name))
         return found[:limit]
 
     def hides(self, feature_id: str | None) -> bool:
@@ -132,13 +136,16 @@ class FerryPorts:
     def _replace(self, ports: Sequence[FerryPort]) -> None:
         places: dict[str, SourcePlace] = {}
         shown: list[SourcePlace] = []
+        named: list[SourcePlace] = []
         hidden: set[str] = set()
         for port in ports:
             place = _place(port)
-            numbers = [str(port.feature_id), *map(str, port.previous_feature_ids)]
+            numbers = [str(port.feature_id), *port.previous_feature_ids]
             if not places.keys().isdisjoint(numbers):
                 raise ValueError("항구 번호 중복")
             places.update(dict.fromkeys(numbers, place))
+            if port.retired_at is None:
+                named.append(place)
             if port.retired_at is None and port.has_departures is not False:
                 shown.append(place)
                 hidden.update(numbers[1:])
@@ -147,7 +154,8 @@ class FerryPorts:
         # 사라진 항구도 목록에 남는다. 번호가 빠졌으면 저장한 여행이 끊기므로 새 목록을 쓰지 않는다.
         if not self._places.keys() <= places.keys():
             raise ValueError("있던 항구 번호가 목록에서 빠짐")
-        self._places, self._shown, self._hidden = places, shown, frozenset(hidden)
+        self._places, self._shown, self._named = places, shown, named
+        self._hidden = frozenset(hidden)
         self._settled = True
 
     async def run(self, client: KorTravelTransportClient) -> None:

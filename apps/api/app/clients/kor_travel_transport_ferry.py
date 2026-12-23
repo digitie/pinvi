@@ -1,18 +1,23 @@
-"""transport의 여객선 항구 목록(`GET /v1/service/transport/ferry-ports`)."""
+"""transport의 여객선 항구 목록과 하루 시간표(`/v1/service/transport/ferry-ports`)."""
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import date, datetime
 from typing import Any, Final, Literal
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-from app.clients.kor_travel_transport import KorTravelTransportClient, KorTravelTransportError
+from app.clients.kor_travel_transport import (
+    KorTravelTransportClient,
+    KorTravelTransportError,
+    KorTravelTransportNotFound,
+)
 from app.clients.kor_travel_transport_state import StateContractError, StateCursorExpired, _envelope
-from app.schemas.transport import TransportAddress, TransportCoord
+from app.schemas.transport import FerryTimetableResponse, TransportAddress, TransportCoord
 
 FERRY_PORTS_PATH: Final = "/v1/service/transport/ferry-ports"
+FERRY_TIMETABLE_PATH: Final = "/v1/service/transport/ferry-ports/{port_key}/timetable"
 PAGE_LIMIT: Final = 500
 #: 항구는 800곳이 안 된다. 끝나지 않는 쪽 번호에 묶이지 않게 한다.
 _MAX_PAGES: Final = 10
@@ -29,8 +34,8 @@ class FerryPort(BaseModel):
 
     #: 바뀌지 않는 장소 번호. Map에 있던 항구는 Map의 번호다.
     feature_id: UUID
-    #: Map이 다른 항구에 합친 옛 번호. 저장한 여행이 갖고 있을 수 있다.
-    previous_feature_ids: tuple[UUID, ...] = ()
+    #: 같은 항구를 가리키던 옛 번호. 저장한 여행이 갖고 있을 수 있다. UUID가 아닌 것(`f_…`)도 있다.
+    previous_feature_ids: tuple[str, ...] = ()
     port_key: str = Field(min_length=1)
     name: str = Field(min_length=1)
     category: Literal["06060000"]
@@ -92,3 +97,32 @@ async def _read_all(client: KorTravelTransportClient) -> list[FerryPort]:
         if not isinstance(cursor, str) or not cursor:
             raise StateContractError("항구 목록의 다음 쪽 표시 오류")
     raise StateContractError("항구 목록이 끝나지 않음")
+
+
+async def read_ferry_timetable(
+    client: KorTravelTransportClient, port_key: str, day: date
+) -> FerryTimetableResponse:
+    """하루치 계획 출발편. 항구가 없거나 이 경로가 아직 없는 서버면 `KorTravelTransportNotFound`다."""
+    key = ("ferry-timetable", port_key, day.isoformat())
+    data = client._cache.get(key)
+    fresh = data is None
+    if data is None:
+        response = await client._send(
+            "GET",
+            FERRY_TIMETABLE_PATH.format(port_key=port_key),
+            params={"date": day.isoformat()},
+            read_timeout=10.0,
+            lane="ferry_timetable",
+        )
+        if response.status_code == 404:
+            raise KorTravelTransportNotFound("항구 시간표 없음")
+        data, _ = _envelope(response)
+    try:
+        timetable = FerryTimetableResponse.model_validate(data)
+    except ValidationError as exc:
+        raise StateContractError(f"항구 시간표 칸 {exc.error_count()}개 오류") from None
+    if timetable.port_key != port_key or timetable.service_date != day:
+        raise StateContractError("다른 항구나 다른 날의 시간표")
+    if fresh:
+        client._cache.put(key, data)
+    return timetable

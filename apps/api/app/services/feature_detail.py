@@ -23,6 +23,7 @@ from app.schemas.feature import (
     ExternalEnrichment,
     ExternalRefProvider,
     FeatureDetailCard,
+    FerryPortTransportRef,
     FuelStationTransportRef,
     GenericDetailCard,
     NoticeDetailCard,
@@ -244,6 +245,7 @@ def apply_transport_availability(
     """원천 직결 상세(ADR-086)를 부를 수 있는지 카드에 적는다 — 웹은 false면 그 칸을 그리지도 부르지도 않는다.
 
     공항: transport 설정 + 영문 3자 IATA. 역: transport 설정 + 시간표를 부를 수 있는 노선(일반철도·KTX 아님)이 하나 이상.
+    여객선터미널: transport 상태 조회 설정 + 항구 키.
     휴게소와 주유소는 일반 장소에 연결된 기존 상태 식별자를 Transport에 그대로 전달한다.
     이름이나 좌표를 보고 다른 시설로 추정하지 않는다.
     """
@@ -272,6 +274,7 @@ def apply_transport_availability(
         and isinstance(ref, RailStationTransportRef)
         and any(line.timetable_supported for line in ref.lines)
     )
+    card.ferry_timetable_available = state_enabled and isinstance(ref, FerryPortTransportRef)
 
 
 def _videos(detail: dict[str, Any]) -> list[PlaceVideo]:

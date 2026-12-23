@@ -28,6 +28,7 @@ NEW = "01a161cc-0000-5000-8000-0000000000a2"  # Map에 없는 항구
 IDLE = "01a161cc-0000-7000-8000-0000000000a3"  # 배가 없는 항구
 GONE = "01a161cc-0000-7000-8000-0000000000a4"  # 원천에서 사라진 항구
 MERGED = "01a161cc-0000-7000-8000-0000000000a5"  # Map이 KEPT에 합친 옛 번호
+OLD = "f_1100000000_p_a1b2c3"  # KEPT의 옛 모양 번호. UUID가 아니다
 OTHER = "01a161cc-0000-7000-8000-0000000000ff"
 
 
@@ -40,6 +41,7 @@ def _port(feature_id: str, name: str, **over: Any) -> dict[str, Any]:
         "coord": {"lon": 126.4, "lat": 34.8},
         "coord_source": "manual",
         "address": {"road": "전남 목포시 해안로 1", "jibun": None},
+        "previous_feature_ids": [],
         "has_departures": True,
         "distance_m": None,
         "retired_at": None,
@@ -48,7 +50,7 @@ def _port(feature_id: str, name: str, **over: Any) -> dict[str, Any]:
 
 
 PORTS = [
-    _port(KEPT, "덕적도_진리", previous_feature_ids=[MERGED]),
+    _port(KEPT, "덕적도_진리", previous_feature_ids=[MERGED, OLD]),
     _port(NEW, "목포", coord=None),
     _port(IDLE, "빈배", has_departures=False),
     _port(GONE, "옛섬", retired_at="2026-12-01T00:00:00Z"),
@@ -253,7 +255,7 @@ async def test_a_retired_port_keeps_its_last_name_and_place() -> None:
 async def test_saved_numbers_open_without_map() -> None:
     direct = DirectPlaces(ports=await _loaded())
     down = _Map(feature=KorTravelMapUnavailable("down"))
-    for number in (KEPT, MERGED, NEW, IDLE):
+    for number in (KEPT, MERGED, OLD, NEW, IDLE):
         feature = await read_feature(down, direct, number)  # type: ignore[arg-type]
         assert feature is not None
         assert feature["feature_id"] == number
@@ -350,6 +352,23 @@ async def test_search_finds_a_port_that_map_does_not_have(monkeypatch: pytest.Mo
     )
     assert [item.feature_id for item in response.data.results] == [NEW]
     assert "features" not in response.data.degraded_sources
+
+
+async def test_search_lists_ports_without_boats_last_and_never_retired_ones() -> None:
+    ports = await _loaded(
+        _Transport(
+            lambda _: _page(
+                [
+                    _port(IDLE, "섬", has_departures=False),
+                    _port(KEPT, "덕적도_진리섬"),
+                    _port(GONE, "옛섬", retired_at="2026-12-01T00:00:00Z"),
+                ]
+            )
+        )
+    )
+    # "여객선터미널"은 모든 이름에 든다.
+    assert [str(place.place_id) for place in ports.search("여객선", limit=5)] == [KEPT, IDLE]
+    assert [str(place.place_id) for place in ports.in_bounds((125, 33, 130, 38))] == [KEPT]
 
 
 async def test_one_source_down_does_not_stop_the_other() -> None:

@@ -582,7 +582,7 @@ def test_transport_ref_digit_iata_is_kept_but_not_callable() -> None:
     assert card.airport_insights_available is False
 
 
-def test_transport_ref_ferry_port_is_passed_through_without_insights() -> None:
+def test_transport_ref_ferry_port_opens_only_its_timetable() -> None:
     from app.schemas.feature import FerryPortTransportRef, PlaceDetailCard
     from app.services.feature_detail import apply_transport_availability
 
@@ -590,7 +590,9 @@ def test_transport_ref_ferry_port_is_passed_through_without_insights() -> None:
     card = build_detail_card(_transport_dto(ref))
     assert isinstance(card, PlaceDetailCard)
     assert isinstance(card.transport_ref, FerryPortTransportRef)
-    apply_transport_availability(card, exports_enabled=True)
+    for state_enabled in (False, True):
+        apply_transport_availability(card, exports_enabled=True, state_enabled=state_enabled)
+        assert card.ferry_timetable_available is state_enabled
     assert card.airport_insights_available is False
     assert card.station_timetable_available is False
 

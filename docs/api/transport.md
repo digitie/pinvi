@@ -263,6 +263,7 @@ true일 때만(서버 계산: `PINVI_KOR_TRAVEL_MAP_TRANSPORT_ENABLED` + 인증�
 | `transport_ref` | `null` 또는 `kind` 판별 union — `{kind:"airport", iata_code, icao_code}` · `{kind:"rail_station", anchor_identity_key, lines:[{identity_key, source, operator_name, line_name, station_number, operator_code, line_code, station_code, timetable_supported}]}` · `{kind:"ferry_port", port_key, source, port_id}`. 모르는 kind·어긋난 값은 null |
 | `airport_insights_available` | 서버 설정 + 공항 키(영문 3자 IATA). false면 웹은 아래 공항 두 경로를 부르지 않는다 |
 | `station_timetable_available` | 서버 설정 + `timetable_supported` 노선 ≥1(일반철도·KTX `kric_general_portal`은 false) |
+| `ferry_timetable_available` | 서버 설정(상태 조회 포함) + 항구 키 |
 
 연결 세부·캐시·오류 매핑은 [`docs/integrations/kor-travel-transport.md`](../integrations/kor-travel-transport.md) §3.2·§3.3. 세 경로 모두
 로그인 필요, 설정이 없으면 404 `TRANSPORT_EXPORT_DISABLED`, 일시 장애는 503 `TRANSPORT_EXPORT_UNAVAILABLE`(`details.reason`, transport
@@ -300,6 +301,22 @@ true일 때만(서버 계산: `PINVI_KOR_TRAVEL_MAP_TRANSPORT_ENABLED` + 인증�
 
 `comparison`은 `busier`·`usual`·`quieter`·`insufficient`(비교할 주차장 없음 — `label` null). `weekday_hour` 칸 값은 **주차장 관측 하나당**
 평균 여유 면(공항 합계 아님). 오류: 404 `AIRPORT_PARKING_UNAVAILABLE`(`airport_not_found`·`no_parking_data`), 503(`query_timeout`·`busy`·…).
+
+### `GET /transport/ferry-ports/timetable?port_key=&date=`
+
+여객선 항구 하나의 하루 **계획** 출발편. 실제 운항이나 결항은 알 수 없다. `port_key`는 카드의 `transport_ref.port_key`이고, `date`는 오늘(한국)부터
+7일 안의 날짜다(비우면 오늘, 범위 밖은 422).
+
+```jsonc
+{ "data": { "port_key": "data_go_kr_maritime:SEA…", "service_date": "2026-12-23", "status": "available",
+  "collected_at": "2026-12-22T21:10:00Z", "stale": false, "source_name": "…",
+  "departures": [ { "departure_time": "2026-12-23T08:30:00+09:00", "vessel_name": "…",
+                    "destinations": [ { "port_name": "대청도", "fare_krw": 64500 } ] } ] } }
+```
+
+- `status`: `no_departures`는 그날 등록된 출발편이 없음, `not_collected`는 아직 받지 못함이다. 화면은 둘을 다르게 적는다.
+- `destinations`는 이름순이고 들르는 순서가 아니다. `fare_krw: null`은 요금을 모른다는 뜻이다.
+- 오류: 404 `FERRY_TIMETABLE_UNAVAILABLE`(항구가 없거나 transport가 아직 시간표를 주지 않음), 503 `TRANSPORT_EXPORT_UNAVAILABLE`.
 
 ### `GET /transport/rail-stations/timetable?identity_key=`
 

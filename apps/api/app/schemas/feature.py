@@ -598,6 +598,8 @@ class PlaceDetailCard(DetailCardBase):
     # 그리지도 요청하지도 않는다(꺼진 배포의 첫 화면은 예전 카드 그대로). 주유소 `fuel_insights_available`과 같은 뜻.
     airport_insights_available: bool = False
     station_timetable_available: bool = False
+    # 여객선터미널 — 위와 같은 조건에 `transport_ref.kind="ferry_port"`가 있으면 true.
+    ferry_timetable_available: bool = False
     # 고속도로 휴게소(Map `06040101`) — Transport 상태 표면(`PINVI_KOR_TRAVEL_MAP_TRANSPORT_ENABLED` + service token)을 부를
     # 수 있고 `transport_ref.kind="rest_area"`가 있으면 true. 웹은 그때만 `/transport/rest-areas/{state_feature_id}`로 방향별
     # 유가·먹거리·편의시설을 부른다(소유자 결정 2026-12-02). 키가 없으면 false — 기본 카드만 보인다.
