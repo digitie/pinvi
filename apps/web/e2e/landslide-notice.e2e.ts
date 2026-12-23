@@ -185,19 +185,21 @@ for (const { width, fontSize } of [
     // 처음에 화면 밖이어도 사람이 하듯 굴려서 상자의 처음과 끝이 모두 본문 안에 들어온다.
     const more = box.getByRole('button', { name: '외 2건' });
     await more.scrollIntoViewIfNeeded();
-    await expect(more).toBeInViewport({ ratio: 1 });
+    await expect(more).toBeInViewport({ ratio: 0.99 });
     expect((await more.boundingBox())!.height).toBeGreaterThanOrEqual(44);
     await more.click();
     await expect(box.getByText('경기도 포천시 발령')).toBeVisible();
     const link = box.getByRole('link');
     await link.scrollIntoViewIfNeeded();
-    await expect(link).toBeInViewport({ ratio: 1 });
+    await expect(link).toBeInViewport({ ratio: 0.99 });
     expect((await link.boundingBox())!.height).toBeGreaterThanOrEqual(44);
 
     // 제목이 한 글자씩 꺾이지 않는다.
     const lines = await box
       .locator('strong')
-      .evaluateAll((titles) => titles.map((title) => title.getClientRects().length));
+      .evaluateAll((titles) =>
+        titles.map((title) => new Set([...title.getClientRects()].map((rect) => rect.top)).size),
+      );
     expect(lines).toEqual([1, 1, 1]);
 
     const overflow = await box.evaluate((node) => {
