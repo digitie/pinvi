@@ -12,7 +12,7 @@ import { Body, Button, Card, Muted, Subheading } from './ui';
 import { Forecast, MapLinkButton } from './PlaceExtras';
 import { PlaceTransport } from './TransportInsights';
 
-import { VisitGuide } from './VisitGuide';
+import { VisitGuides } from './VisitGuide';
 import { SourceIntroduction } from './SourceIntroduction';
 import { WikipediaIntroduction } from './WikipediaIntroduction';
 import { WeatherBadge } from './PoiWeatherBadge';
@@ -175,7 +175,7 @@ export function ExploreCard({ item, onClose }: { item: FeatureSummary; onClose: 
           />
         ) : null}
         {info.wikipedia ? <WikipediaIntroduction wikipedia={info.wikipedia} /> : null}
-        {info.visitGuide ? <VisitGuide guide={info.visitGuide} /> : null}
+        <VisitGuides guides={info.visitGuides.map((guide) => ({ guide }))} />
         {weather.data ? (
           <>
             <WeatherBadge card={weather.data} />

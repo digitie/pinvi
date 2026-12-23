@@ -15,6 +15,7 @@ from app.schemas.feature import EventDetailCard, PlaceDetailCard
 from app.services.feature_detail import apply_transport_availability, build_detail_card
 from app.services.poi_place_details import extract_place_details
 from app.services.source_introduction import (
+    guide_text,
     image_license_type,
     source_image_url,
     visit_guide,
@@ -397,6 +398,27 @@ def test_nothing_to_show_is_none() -> None:
 
 
 # ── 이용 안내(visit_guide) ───────────────────────────────────────────────
+
+
+@pytest.mark.parametrize(
+    ("source", "shown"),
+    [
+        (
+            "[하절기]- 09:00~18:00 (입장 마감 17:00)[동절기]- 09:00~17:00",
+            "[하절기]\n- 09:00~18:00 (입장 마감 17:00)\n[동절기]\n- 09:00~17:00",
+        ),
+        ("[숙박시설]- 입실 15:00- 퇴실 11:00", "[숙박시설]\n- 입실 15:00\n- 퇴실 11:00"),
+        ("- 평일 09:00- 18:00- 주말 휴관", "- 평일 09:00- 18:00\n- 주말 휴관"),
+        ("[평일]- 월- 금 09:00", "[평일]\n- 월- 금 09:00"),
+        ("월- 금 09:00- 18:00", "월- 금 09:00- 18:00"),
+        ("주차[유료] 가능", "주차[유료] 가능"),
+        ("[하절기]- 09:00<br>[동절기]- 10:00", "[하절기]- 09:00\n[동절기]- 10:00"),
+    ],
+)
+def test_a_list_glued_by_the_source_is_split_into_lines(source: str, shown: str) -> None:
+    text = guide_text(source)
+    assert text == shown
+    assert text.replace("\n", "") == source.replace("<br>", "")
 
 
 def test_visit_guide_fields_badges_and_text_cleanup() -> None:

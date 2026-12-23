@@ -6,20 +6,20 @@ requires-python = ">=3.12"
 license = "GPL-3.0-or-later"
 
 dependencies = [
-  "kor-travel-common[http,ops,web] @ git+https://github.com/digitie/kor-travel-common.git@dae61aeb842829ba0107a42c097574122fa2cfeb#subdirectory=packages/py/kor-travel-common",
+  "kor-travel-common[http,ops,web] @ git+https://github.com/digitie/kor-travel-common.git@38e00854b93ba5364a1252a1c17eb8f506c4094c#subdirectory=packages/py/kor-travel-common",
   "python-enckc-api @ git+https://github.com/digitie/python-enckc-api.git@2fb889f0048ee1179babeb8cc8b12b463e0b042b",
-  "fastapi==0.165.0",
-  "uvicorn[standard]==0.54.0",
+  "fastapi==0.168.4",
+  "uvicorn[standard]==0.58.0",
   "pydantic==2.14.4",
-  "pydantic-settings==2.16.3",
+  "pydantic-settings==2.16.4",
   # 앱 연결은 명시적인 +asyncpg를 유지하고 선택 application patch를 고정한다.
-  "sqlalchemy[asyncio]==2.1.9",
+  "sqlalchemy[asyncio]==2.1.10",
   "asyncpg==0.32.0",
   "alembic==1.20.1",
   "argon2-cffi>=23.1",
   "passlib[argon2]>=1.7",
   "pyjwt==2.15.1",
-  "httpx==0.28.1",
+  "httpx==0.29.0",
   "tenacity>=9.0",
   "structlog>=24.4",
   "python-multipart>=0.0.12",
@@ -38,7 +38,9 @@ dev = [
   "pytest>=8.3",
   "pytest-asyncio>=0.24",
   "pytest-split>=0.10",
-  "httpx==0.28.1",
+  "httpx==0.29.0",
+  # Starlette의 TestClient가 쓴다.
+  "httpx2>=2.18,<3",
   "ruff>=0.7",
   "mypy>=1.13",
   "types-passlib",
@@ -75,7 +77,7 @@ packages = ["app"]
 # lock을 만들고 푸는 uv를 하나로 묶는다 — Dockerfile의 `ghcr.io/astral-sh/uv` 태그,
 # CI(`api.yml`·`uv-lock-refresh.yml`)의 `astral-sh/setup-uv` `version`과 같아야 한다
 # (`tests/unit/test_api_dependency_lock.py`가 묶는다). apps/etl과 같은 버전이다.
-required-version = "==0.11.21"
+required-version = "==0.14.0"
 
 [tool.ruff]
 line-length = 100

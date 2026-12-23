@@ -12,9 +12,11 @@ from typing import Any
 
 import pytest
 
+from app.services.forest_places import trip_card
 from tests.integration.test_pois_reorder import _make_trip
 from tests.integration.test_weather_detail_direct_api import _clear, _detail_client
 from tests.integration.test_weather_detail_direct_api import _install as _override
+from tests.unit.test_forest_places import FOREST, _place
 
 pytestmark = pytest.mark.asyncio
 
@@ -83,6 +85,33 @@ async def test_feature_poi_weather_keys_by_feature_id(
         _clear()
     assert resp.status_code == 200, resp.text
     assert resp.json()["data"]["feature_id"] == "f_poi_weather"
+
+
+async def test_forest_place_weather_uses_the_coord_forest_gave(
+    client: Any, verified_user: tuple[str, str], auth_cookies: Any
+) -> None:
+    """숲·산 장소를 forest에서 읽어도 상세와 여행의 날씨가 나온다. 날씨는 좌표로만 묻는다."""
+    cookies = auth_cookies(verified_user[0])
+    trip_id = await _make_trip(client, cookies)
+    place = _place()
+    poi = await _add_poi(
+        client, cookies, trip_id, feature_id=FOREST, feature_snapshot=trip_card(place, FOREST)
+    )
+    coord = {"lat": place.latitude, "lon": place.longitude}
+    weather_client, seen = _detail_client()
+    _override(weather_client)
+    try:
+        saved = await client.get(
+            f"/trips/{trip_id}/pois/{poi['attachment_id']}/weather", cookies=cookies
+        )
+        opened = await client.get(f"/features/{FOREST}/weather", params=coord, cookies=cookies)
+    finally:
+        _clear()
+    for resp in (saved, opened):
+        assert resp.status_code == 200, resp.text
+        assert resp.json()["data"]["feature_id"] == FOREST
+        assert resp.json()["data"]["metrics"]
+    assert {key: float(seen[0].url.params[key]) for key in coord} == coord
 
 
 async def test_poi_without_coord_returns_empty_card_without_lookup(

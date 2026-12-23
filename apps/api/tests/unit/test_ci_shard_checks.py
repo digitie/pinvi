@@ -1,7 +1,7 @@
 """CI matrix shard가 시험을 빠뜨리지 않는지 본다.
 
 `--splits N`과 matrix group 수가 다르면 일부 group의 시험이 아무 shard에서도 돌지 않는다.
-`Aggregate CI gate`는 `api.yml` 전체의 결과를 받으므로 shard 이름을 따로 적지 않는다.
+`gate`는 `api.yml` 전체의 결과를 받으므로 shard 이름을 따로 적지 않는다.
 """
 
 from __future__ import annotations

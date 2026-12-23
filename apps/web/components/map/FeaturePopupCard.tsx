@@ -22,7 +22,7 @@ import { providerLabel } from '@/lib/weatherProviderLabels';
 import {
   cardOperationUnconfirmed,
   cardTemporarilyClosed,
-  cardVisitGuide,
+  cardVisitGuides,
   formatFees,
   closureAsOfLabel,
   conditionLabel,
@@ -132,19 +132,26 @@ function ScheduleLine({ card, now }: { card: FeatureDetailCard | null; now: numb
 }
 
 function VisitBasics({ card, now }: { card: FeatureDetailCard | null; now: number }) {
-  const guide = cardVisitGuide(card);
+  const guides = cardVisitGuides(card);
+  const first = (key: 'usage_hours' | 'rest_days') =>
+    guides
+      .filter((guide) => guide.hours_apply !== false)
+      .map((guide) => guide[key]?.trim())
+      .find(Boolean);
+  const charged = guides.find((guide) => guide.fee_text?.trim() || guide.fees?.length);
+  const parked = guides.find((guide) => guide.parking?.trim() || guide.parking_fee?.trim());
   const hasHours =
     card?.kind === 'place' &&
     (card.hours_summary?.status === 'open' ||
       card.hours_summary?.status === 'closed' ||
       (!card.hours_summary && fallbackSchedule(card, now)));
-  const usage = !hasHours && !cardTemporarilyClosed(card) && guide?.usage_hours?.trim();
-  const feeText = guide?.fee_text?.trim();
-  const fee = guide && formatFees(guide.fees ?? [], { zeroAsFree: !feeText });
+  const usage = !hasHours && !cardTemporarilyClosed(card) && first('usage_hours');
+  const feeText = charged?.fee_text?.trim();
+  const fee = charged && formatFees(charged.fees ?? [], { zeroAsFree: !feeText });
   const price = Array.from(new Set([fee, feeText].filter(Boolean))).join(' · ');
-  const rest = !cardTemporarilyClosed(card) && guide?.rest_days?.trim();
+  const rest = !cardTemporarilyClosed(card) && first('rest_days');
   const parking = [
-    ...new Set([guide?.parking?.trim(), guide?.parking_fee?.trim()].filter(Boolean)),
+    ...new Set([parked?.parking?.trim(), parked?.parking_fee?.trim()].filter(Boolean)),
   ].join(' · ');
   return (
     <ul className="space-y-1 [&:not(:empty)]:mt-2 [&:not(:empty)]:border-t [&:not(:empty)]:border-hairline [&:not(:empty)]:pt-2">
@@ -420,15 +427,15 @@ function PopupInfo({
   imageFailed,
   infoOpen,
   setInfoOpen,
-  guide,
+  guides,
 }: ReturnType<typeof featurePopupMedia> & {
   title: string;
   imageFailed: () => void;
   infoOpen: boolean;
   setInfoOpen: (value: boolean) => void;
-  guide: ReturnType<typeof cardVisitGuide>;
+  guides: ReturnType<typeof cardVisitGuides>;
 }) {
-  if (!thumbnail && !overview && !attribution && !guide) return null;
+  if (!thumbnail && !overview && !attribution && !guides.length) return null;
   return (
     <>
       <button
@@ -472,12 +479,12 @@ function PopupInfo({
             attribution={attribution}
             testId={thumbnail ? 'feature-popup-overview-attribution' : 'feature-popup-attribution'}
           />
-          {guide && (
-            <p className="mt-2 break-words text-sm text-muted">
+          {guides.map((guide) => (
+            <p key={guide.provider} className="mt-2 break-words text-sm text-muted">
               이용 안내 출처 · {guide.attribution}
               {guide.reference_date && ' · ' + guide.reference_date + ' 기준'}
             </p>
-          )}
+          ))}
         </Dialog>
       )}
     </>
@@ -541,7 +548,7 @@ export function FeaturePopupCard({
             imageFailed={imageFailed}
             infoOpen={infoOpen}
             setInfoOpen={setInfoOpen}
-            guide={cardVisitGuide(card)}
+            guides={cardVisitGuides(card)}
           />
           <button
             type="button"

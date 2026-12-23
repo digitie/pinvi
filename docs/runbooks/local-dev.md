@@ -148,7 +148,7 @@ docker buildx ls
 
 ```bash
 cd /mnt/f/dev/pinvi-codex
-# uv.lock에서만 설치한다(uv 0.11.21, CI와 같은 명령) — docs/dev-environment.md "Python 의존성 — uv.lock"
+# uv.lock에서만 설치한다(uv 0.14.0, CI와 같은 명령) — docs/dev-environment.md "Python 의존성 — uv.lock"
 (cd apps/api && UV_PYTHON=3.12 uv sync --locked --extra dev)
 source apps/api/.venv/bin/activate
 
@@ -273,7 +273,7 @@ psql -h localhost -p 5432 -U pinvi -d pinvi
 
 ```bash
 cd /mnt/f/dev/pinvi-codex/apps/etl
-UV_PYTHON=3.12 uv sync --locked --extra dev   # uv.lock에서만(uv 0.11.21)
+UV_PYTHON=3.12 uv sync --locked --extra dev   # uv.lock에서만(uv 0.14.0)
 
 # Dagster dev (UI + daemon)
 uv run dagster dev --host 0.0.0.0 --port 12802   # http://localhost:12802

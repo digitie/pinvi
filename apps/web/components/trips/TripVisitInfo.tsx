@@ -5,7 +5,7 @@ import { useVisitCard } from '@/lib/useVisitCard';
 import {
   cardOperationUnconfirmed,
   cardTemporarilyClosed,
-  cardVisitGuide,
+  cardVisitGuides,
   closureAsOfLabel,
   safeExternalUrl,
   todayHoursLine,
@@ -46,7 +46,12 @@ function visitHours(card: FeatureDetailCard | null, day: string | null, isHolida
     return text === '정보 없음' ? null : text;
   }
   if (week.length || summary?.exceptions.length) return null;
-  return cardVisitGuide(card)?.usage_hours?.trim() || null;
+  return (
+    cardVisitGuides(card)
+      .filter((guide) => guide.hours_apply !== false)
+      .map((guide) => guide.usage_hours?.trim())
+      .find(Boolean) || null
+  );
 }
 
 function VisitNote({ note }: { note: string }) {

@@ -183,7 +183,9 @@ class FeaturesInBoundsResponse(BaseModel):
     items: list[FeatureSummary] = Field(default_factory=list)
     clusters: list[FeatureCluster] = Field(default_factory=list)
     cluster_unit: str | None = None  # sido | sigungu | eupmyeondong | individual
-    truncated: bool = False  # Map max_items에서 잘린 결과임을 보존한다.
+    truncated: bool = False  # Map이나 forest의 상한에서 잘린 결과임을 보존한다.
+    # 답하지 못해 빠진 출처(통합 검색과 같은 이름). forest가 답하지 않으면 `features`다.
+    degraded_sources: list[str] = Field(default_factory=list)
     zoom: int
     bbox: BBox
 
@@ -225,6 +227,13 @@ class ExternalEnrichment(BaseModel):
     external_id: str | None = None
 
 
+class CollectionSource(BaseModel):
+    """추천 명단을 만든 곳."""
+
+    name: str
+    url: str | None = None
+
+
 class ContainingArea(BaseModel):
     """feature 대표점을 덮는 Map 공개 area 1건(국립공원·보호지역·위험지역 …).
 
@@ -259,11 +268,14 @@ class DetailCardBase(BaseModel):
     marker_icon: str = Field(default="marker", max_length=64)
     homepage_url: str | None = None
     official_collections: list[str] = Field(default_factory=list)
+    collection_sources: list[CollectionSource] = Field(default_factory=list)
     # 옵트인 enrichment 결과. degraded_providers는 외부 provider와 category_labels 저하를 표시한다.
     enrichment: list[ExternalEnrichment] = Field(default_factory=list)
     degraded_providers: list[str] = Field(default_factory=list)
     # 이 장소를 덮는 국립공원·보호지역·위험지역(`pinvi_map_containing_areas_enabled` 켜졌을 때만).
     containing_areas: list[ContainingArea] = Field(default_factory=list)
+    # 원천에서 사라진 것을 확인한 날(KST). 숲·산 장소만 있다(ADR-088). 나머지 값은 마지막으로 받은 내용이다.
+    closed_on: Date | None = Field(default=None, exclude_if=lambda value: value is None)
 
 
 KoglType = Literal[0, 1, 2, 3, 4]
@@ -427,6 +439,8 @@ class VisitGuide(BaseModel):
     provider: IntroductionProvider
     attribution: str = Field(max_length=100)
     reference_date: Date | None = None
+    # 이용시간과 휴무가 이 장소 전체의 것인가. 휴양림에 붙은 야영장 자료처럼 일부만의 것이면 False이고, 작은 카드와 여행 목록은 쓰지 않는다.
+    hours_apply: bool = True
     usage_hours: str | None = Field(default=None, max_length=2000)
     rest_days: str | None = Field(default=None, max_length=2000)
     parking: str | None = Field(default=None, max_length=2000)
@@ -580,6 +594,10 @@ class PlaceDetailCard(DetailCardBase):
     introduction: SourceIntroduction | None = None
     # 이용 안내(이용시간·휴무·주차·요금·무장애·반려동물 동반 여부 한 줄). 보여 줄 값이 없으면 null이다.
     visit_guide: VisitGuide | None = None
+    # 숲·산 장소와 같은 곳의 다른 자료가 준 이용 안내(ADR-088). `visit_guide`에 없는 항목만 있고 출처가 저마다 다르다.
+    more_visit_guides: list[VisitGuide] = Field(
+        default_factory=list, max_length=3, exclude_if=lambda value: not value
+    )
     # 보조 소개(위키백과, ADR-082). `pinvi_wikipedia_enabled`가 꺼졌거나 보일 것이 없으면 빈 목록이다.
     # 표시 규칙: `introduction.overview`(원천 소개문)가 있으면 그것이 소개이고 이것은 별도 "위키백과" 칸,
     # 없으면 이것을 소개 자리에 보인다.

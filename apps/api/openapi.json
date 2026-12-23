@@ -13006,6 +13006,31 @@
         "title": "Charger",
         "type": "object"
       },
+      "CollectionSource": {
+        "description": "추천 명단을 만든 곳.",
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Url"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "CollectionSource",
+        "type": "object"
+      },
       "ConsentItem": {
         "properties": {
           "consent_type": {
@@ -16323,6 +16348,25 @@
             ],
             "title": "Category Label"
           },
+          "closed_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Closed On"
+          },
+          "collection_sources": {
+            "items": {
+              "$ref": "#/components/schemas/CollectionSource"
+            },
+            "title": "Collection Sources",
+            "type": "array"
+          },
           "containing_areas": {
             "items": {
               "$ref": "#/components/schemas/ContainingArea"
@@ -17331,6 +17375,13 @@
               "$ref": "#/components/schemas/FeatureCluster"
             },
             "title": "Clusters",
+            "type": "array"
+          },
+          "degraded_sources": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Degraded Sources",
             "type": "array"
           },
           "items": {
@@ -18468,6 +18519,25 @@
               }
             ],
             "title": "Category Label"
+          },
+          "closed_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Closed On"
+          },
+          "collection_sources": {
+            "items": {
+              "$ref": "#/components/schemas/CollectionSource"
+            },
+            "title": "Collection Sources",
+            "type": "array"
           },
           "containing_areas": {
             "items": {
@@ -20035,6 +20105,25 @@
               }
             ],
             "title": "Category Label"
+          },
+          "closed_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Closed On"
+          },
+          "collection_sources": {
+            "items": {
+              "$ref": "#/components/schemas/CollectionSource"
+            },
+            "title": "Collection Sources",
+            "type": "array"
           },
           "containing_areas": {
             "items": {
@@ -27860,6 +27949,25 @@
             ],
             "title": "Category Label"
           },
+          "closed_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Closed On"
+          },
+          "collection_sources": {
+            "items": {
+              "$ref": "#/components/schemas/CollectionSource"
+            },
+            "title": "Collection Sources",
+            "type": "array"
+          },
           "containing_areas": {
             "items": {
               "$ref": "#/components/schemas/ContainingArea"
@@ -27988,6 +28096,14 @@
             "maxLength": 64,
             "title": "Marker Icon",
             "type": "string"
+          },
+          "more_visit_guides": {
+            "items": {
+              "$ref": "#/components/schemas/VisitGuide"
+            },
+            "maxItems": 3,
+            "title": "More Visit Guides",
+            "type": "array"
           },
           "name": {
             "title": "Name",
@@ -29364,6 +29480,25 @@
               }
             ],
             "title": "Category Label"
+          },
+          "closed_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Closed On"
+          },
+          "collection_sources": {
+            "items": {
+              "$ref": "#/components/schemas/CollectionSource"
+            },
+            "title": "Collection Sources",
+            "type": "array"
           },
           "containing_areas": {
             "items": {
@@ -36216,6 +36351,11 @@
             "maxItems": 3,
             "title": "Fees",
             "type": "array"
+          },
+          "hours_apply": {
+            "default": true,
+            "title": "Hours Apply",
+            "type": "boolean"
           },
           "inquiry": {
             "anyOf": [
@@ -55203,7 +55343,7 @@
     },
     "/features/in-bounds": {
       "get": {
-        "description": "viewport 내 feature(`items`) + 서버 클러스터(`clusters`). 클러스터링은 kor_travel_map 책임.\n\n필터는 kinds와 (place 중 category_groups 분류)의 합집합(OR)이고 둘 다 비면 기본 4 kind다. 주유소 계층은 실효 kind마다\nMap `exclude`로 서버에서 뺀다 — 묶음 개수와 항목 목록이 같은 Map 술어에서 나온다\n(`services/feature_selection.py`, `docs/architecture/explore-map-category-chips.md`).\n`unclustered_category_groups`는 묶음 응답일 때만 따로 조회해 `items`에 더한다.",
+        "description": "viewport 내 feature(`items`) + 서버 클러스터(`clusters`). 클러스터링은 kor_travel_map 책임.\n\n필터는 kinds와 (place 중 category_groups 분류)의 합집합(OR)이고 둘 다 비면 기본 4 kind다. 주유소 계층은 실효 kind마다\nMap `exclude`로 서버에서 뺀다 — 묶음 개수와 항목 목록이 같은 Map 술어에서 나온다\n(`services/feature_selection.py`, `docs/architecture/explore-map-category-chips.md`).\n`unclustered_category_groups`는 묶음 응답일 때만 따로 조회해 `items`에 더한다.\n\n장소를 하나씩 보여 주는 확대(줌 14부터)에서는 숲·산 장소를 forest 값으로 바꾸고, forest에만 있는 곳을 더한다(ADR-088).\nforest가 답하지 않으면 Map 결과를 그대로 쓰고 `degraded_sources`에 `features`를 넣는다. 넓은 화면의 묶음 수는 Map이 센 것이다.",
         "operationId": "features_in_bounds_features_in_bounds_get",
         "parameters": [
           {

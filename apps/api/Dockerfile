@@ -3,7 +3,7 @@
 
 # `uv.lock`을 설치 목록으로 푸는 데만 쓴다(아래 의존성 단계). 런타임 이미지에는
 # 남기지 않는다 — 설치는 여전히 pip가 system python에 한다(apps/etl과 같은 형태).
-FROM ghcr.io/astral-sh/uv:0.11.21@sha256:ff07b86af50d4d9391d9daf4ff89ce427bc544f9aae87057e69a1cc0aa369946 AS uv
+FROM ghcr.io/astral-sh/uv:0.14.0@sha256:63f073253f2826c7776cfd6072c08003422c4ada0ed87c7edc734ad2358f2c7f AS uv
 
 FROM python:3.12-slim-trixie@sha256:d348349087e79cfc52b4a3eda389c62ff9cee8f71f01cafb9e0f4e3e7eb70c14 AS base
 
@@ -72,7 +72,7 @@ COPY apps/api/build-constraints.txt /tmp/build-constraints.txt
 RUN uv --no-cache export --locked --no-dev --no-emit-project --no-hashes \
         --format requirements-txt --output-file /tmp/requirements.lock.txt \
     && rm /usr/local/bin/uv \
-    && pip install pip==26.3 --constraint /tmp/build-constraints.txt \
+    && pip install pip==26.3.1 --constraint /tmp/build-constraints.txt \
     && pip install --no-deps --build-constraint /tmp/build-constraints.txt -r /tmp/requirements.lock.txt \
     && rm /tmp/requirements.lock.txt
 

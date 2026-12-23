@@ -37,11 +37,11 @@ jobs:
     timeout-minutes: 12
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: '26.13.1'
+          node-version: '26.15.1'
           cache: npm
 
       - name: Check lockfile integrity coverage
@@ -56,12 +56,12 @@ jobs:
         run: node scripts/check-mobile-styling.mjs
 
       # T-358 — npm 10.9.7은 lockfile 없는 설치에서 arborist 버그(`edgesOut`)로 죽는다.
-      # `npx --yes npm@12.0.1 ci`만 쓰는 job도 로컬(npm 12)과 해석이 갈리지 않도록 같은 버전으로 맞춘다.
-      - name: Pin npm 12.0.1
-        run: npm install -g npm@12.0.1
+      # `npx --yes npm@12.2.3 ci`만 쓰는 job도 로컬(npm 12)과 해석이 갈리지 않도록 같은 버전으로 맞춘다.
+      - name: Pin npm 12.2.3
+        run: npm install -g npm@12.2.3
 
       - name: Install dependencies
-        run: npx --yes npm@12.0.1 ci --no-audit --no-fund --engine-strict
+        run: npx --yes npm@12.2.3 ci --no-audit --no-fund --engine-strict
 
       - name: Check mobile common dependencies
         run: npm --workspace @pinvi/mobile run check:dependencies
@@ -83,15 +83,15 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: '26.13.1'
+          node-version: '26.15.1'
           cache: npm
-      - name: Pin npm 12.0.1
-        run: npm install -g npm@12.0.1
+      - name: Pin npm 12.2.3
+        run: npm install -g npm@12.2.3
       - name: Install dependencies
-        run: npx --yes npm@12.0.1 ci --no-audit --no-fund --engine-strict
+        run: npx --yes npm@12.2.3 ci --no-audit --no-fund --engine-strict
       - name: Export Expo Web
         run: npm --workspace @pinvi/mobile run export:web
       - name: Export Android bundle
@@ -120,15 +120,15 @@ jobs:
     runs-on: macos-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: '26.13.1'
+          node-version: '26.15.1'
           cache: npm
-      - name: Pin npm 12.0.1
-        run: npm install -g npm@12.0.1
+      - name: Pin npm 12.2.3
+        run: npm install -g npm@12.2.3
       - name: Install dependencies
-        run: npx --yes npm@12.0.1 ci --no-audit --no-fund --engine-strict
+        run: npx --yes npm@12.2.3 ci --no-audit --no-fund --engine-strict
       - name: Check mobile styling contract
         run: npm --workspace @pinvi/mobile run check:styling
       - name: Export iOS using bundled patched WASM
@@ -143,20 +143,20 @@ jobs:
     timeout-minutes: 12
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: '26.13.1'
+          node-version: '26.15.1'
           cache: npm
 
       # T-358 — npm 10.9.7은 lockfile 없는 설치에서 arborist 버그(`edgesOut`)로 죽는다.
-      # `npx --yes npm@12.0.1 ci`만 쓰는 job도 로컬(npm 12)과 해석이 갈리지 않도록 같은 버전으로 맞춘다.
-      - name: Pin npm 12.0.1
-        run: npm install -g npm@12.0.1
+      # `npx --yes npm@12.2.3 ci`만 쓰는 job도 로컬(npm 12)과 해석이 갈리지 않도록 같은 버전으로 맞춘다.
+      - name: Pin npm 12.2.3
+        run: npm install -g npm@12.2.3
 
       - name: Install dependencies
-        run: npx --yes npm@12.0.1 ci --no-audit --no-fund --engine-strict
+        run: npx --yes npm@12.2.3 ci --no-audit --no-fund --engine-strict
 
       - name: Lint (@pinvi/mobile)
         run: npm --workspace @pinvi/mobile run lint
@@ -169,20 +169,20 @@ jobs:
     timeout-minutes: 12
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: '26.13.1'
+          node-version: '26.15.1'
           cache: npm
 
       # T-358 — npm 10.9.7은 lockfile 없는 설치에서 arborist 버그(`edgesOut`)로 죽는다.
-      # `npx --yes npm@12.0.1 ci`만 쓰는 job도 로컬(npm 12)과 해석이 갈리지 않도록 같은 버전으로 맞춘다.
-      - name: Pin npm 12.0.1
-        run: npm install -g npm@12.0.1
+      # `npx --yes npm@12.2.3 ci`만 쓰는 job도 로컬(npm 12)과 해석이 갈리지 않도록 같은 버전으로 맞춘다.
+      - name: Pin npm 12.2.3
+        run: npm install -g npm@12.2.3
 
       - name: Install dependencies
-        run: npx --yes npm@12.0.1 ci --no-audit --no-fund --engine-strict
+        run: npx --yes npm@12.2.3 ci --no-audit --no-fund --engine-strict
 
       - name: expo-doctor (@pinvi/mobile)
         working-directory: apps/mobile

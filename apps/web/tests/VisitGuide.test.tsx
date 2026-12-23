@@ -195,6 +195,27 @@ describe('FeatureDetailCardBody — 이용 안내', () => {
     ).toHaveTextContent('02-0000-0000');
   });
 
+  it('같은 곳의 다른 자료가 준 안내는 출처를 나눠 이어 보인다(ADR-088)', () => {
+    const forest = guide({
+      provider: 'krforest_recreation_forest',
+      attribution: '산림청',
+      fee_text: '무료',
+    });
+    const tour = guide({ usage_hours: '09:00~18:00' });
+    const unknown = { ...guide({ inquiry: '모르는 원천' }), provider: 'new_source' } as never;
+    render(
+      <FeatureDetailCardBody card={{ ...placeCard(forest), more_visit_guides: [tour, unknown] }} />,
+    );
+    const section = screen.getByRole('region', { name: '이용 안내' });
+    const first = within(section).getByTestId('feature-detail-card-body-visit-guide');
+    const second = within(section).getByTestId('feature-detail-card-body-visit-guide-2');
+    expect(first).toHaveTextContent('무료');
+    expect(first).toHaveTextContent('출처: 산림청');
+    expect(second).toHaveTextContent('09:00~18:00');
+    expect(second).toHaveTextContent('출처: 한국관광공사');
+    expect(section).not.toHaveTextContent('모르는 원천');
+  });
+
   it('출처뿐인 안내는 블록을 만들지 않는다', () => {
     render(<FeatureDetailCardBody card={placeCard(guide())} />);
     expect(screen.queryByTestId('feature-detail-card-body-visit-guide-section')).toBeNull();

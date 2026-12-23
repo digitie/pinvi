@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterator
 from typing import Any
 
 from kortravelcommon.feature.category import category_subtree_prefix
@@ -21,8 +22,7 @@ PROVIDERS = {
 }
 
 
-def official_collections(items: object) -> dict[str, list[str]]:
-    result: dict[str, list[str]] = {}
+def _official_members(items: object) -> Iterator[tuple[str, str, dict[str, Any]]]:
     for member in items if isinstance(items, list) else []:
         if not isinstance(member, dict) or member.get("status") != "included":
             continue
@@ -49,10 +49,41 @@ def official_collections(items: object) -> dict[str, list[str]]:
             source = "tourism100"
         else:
             continue
+        yield source, title, member
+
+
+def official_collections(items: object) -> dict[str, list[str]]:
+    result: dict[str, list[str]] = {}
+    for source, title, _ in _official_members(items):
         titles = result.setdefault(source, [])
         if title not in titles:
             titles.append(title)
     return result
+
+
+def collection_sources(items: object) -> list[dict[str, str | None]]:
+    """화면에 적을 명단의 출처. 같은 곳이 만든 명단이 여럿이면 처음 것의 주소를 쓴다."""
+    result: dict[str, str | None] = {}
+    for _, _, member in _official_members(items):
+        name, url = member.get("source_name"), member.get("source_url")
+        if isinstance(name, str) and name.strip():
+            web = isinstance(url, str) and url.startswith(("https://", "http://"))
+            result.setdefault(name.strip(), url if web else None)
+    return [{"name": name, "url": url} for name, url in result.items()]
+
+
+def forest_picks(
+    items: list[dict[str, Any]], choices: list[Recommendation], selection: FeatureSelection
+) -> list[dict[str, Any]]:
+    """추천 명단에 든 숲·산 장소 가운데 고른 명단과 분류에 맞는 것."""
+    wanted = set(choices) - PROVIDERS.keys()
+    return [
+        item
+        for item in items
+        if not wanted.isdisjoint(official_collections(item.get("curations")))
+        and item.get("lon") is not None
+        and _matches(item.get("category") or "", selection)
+    ]
 
 
 def _in_place_category(category: str, selector: str) -> bool:

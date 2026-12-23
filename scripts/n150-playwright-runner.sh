@@ -282,15 +282,15 @@ if [[ -n "${PINVI_M05_UI_VERIFICATION_ID:-}" ]]; then
 fi
 
 # Node/npm toolchain — #738 root anchor(package.json engines·.nvmrc·.npmrc engine-strict).
-# 공식 Playwright 이미지(digest 고정, M04/M05 게이트가 검사)는 자체 Node(v1.65.0-noble = v26)를
+# 공식 Playwright 이미지(digest 고정, M04/M05 게이트가 검사)는 자체 Node(v1.66.1-noble = v26)를
 # 싣고 있어 `npm ci --engine-strict`가 EBADENGINE으로 죽는다(2026-11-16 live catalog). 이미지는
 # 그대로 두고, 컨테이너 안에서 nodejs.org 공식 tarball을 아래 SHA-256(SHASUMS256.txt 값)으로
 # 검증해 PATH 앞에 둔 뒤 npm ci와 테스트 명령을 그 Node로 돌린다. 버전은 .nvmrc·engines와
 # 같아야 한다(어긋나면 여기서 멈춘다).
-runner_node_version="26.13.1"
-runner_npm_version="12.0.1"
-runner_node_sha256_x64="518674de2b621728a5e4486f5fb3b7d2900bb3cc4aa97969edaa463db99f9778"
-runner_node_sha256_arm64="80a330b35415382878df18d41afbd106ea89bfb3be0087d6608e289a14c5cc7d"
+runner_node_version="26.15.1"
+runner_npm_version="12.2.3"
+runner_node_sha256_x64="1866b4e5a0116e006cdffd40c32980429760613406df18fa5e8900efd0a662cd"
+runner_node_sha256_arm64="445cbe20f8dd106dabd470c81bcb0f7758684dac81dc2b68dffcb8af6de927b5"
 if [[ -f "$repo_root/.nvmrc" ]] && [[ "$(tr -d '[:space:]' < "$repo_root/.nvmrc")" != "$runner_node_version" ]]; then
   echo "error: runner Node $runner_node_version does not match .nvmrc — update the pinned tarball and SHA-256" >&2
   exit 1

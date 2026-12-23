@@ -10,7 +10,7 @@ license = "GPL-3.0-or-later"
 # 올릴 때는 `uv lock --upgrade-package dagster==<ver> ...`로 lock을 갱신한다 —
 # 공유 Dagster plane에서 code-server는 host보다 새 dagster를 돌리면 안 된다.
 dependencies = [
-  "kor-travel-common[dagster,ops] @ git+https://github.com/digitie/kor-travel-common.git@dae61aeb842829ba0107a42c097574122fa2cfeb#subdirectory=packages/py/kor-travel-common",
+  "kor-travel-common[dagster,ops] @ git+https://github.com/digitie/kor-travel-common.git@38e00854b93ba5364a1252a1c17eb8f506c4094c#subdirectory=packages/py/kor-travel-common",
   "dagster>=1.9",
   "dagster-webserver>=1.9",
   # instance storage를 PostgreSQL로 둔다(`apps/etl/dagster.yaml`).
@@ -18,9 +18,9 @@ dependencies = [
   # DAGSTER_HOME에 볼륨이 없어 컨테이너 재생성마다 사라진다.
   "dagster-postgres>=0.25",
   # 앱은 +asyncpg, 독립 Dagster storage는 +psycopg2로 기존 driver를 명시한다.
-  "sqlalchemy[asyncio]==2.1.9",
+  "sqlalchemy[asyncio]==2.1.10",
   "asyncpg==0.32.0",
-  "httpx==0.28.1",
+  "httpx==0.29.0",
   "python-kasi-api @ git+https://github.com/digitie/python-kasi-api.git@132ff7c26a924d04bf762f2141c0e236b3c55b87",
   "structlog>=24.4",
 ]
@@ -48,7 +48,7 @@ packages = ["pinvi"]
 # lock을 만들고 푸는 uv를 하나로 묶는다 — Dockerfile의 `ghcr.io/astral-sh/uv` 태그,
 # CI(`.github/workflows/etl.yml` sanity job)의 `pip install ... uv==<ver>`와 같아야 한다
 # (`tests/test_dagster_version_lock.py`가 셋을 묶는다).
-required-version = "==0.11.21"
+required-version = "==0.14.0"
 
 [tool.ruff]
 line-length = 100

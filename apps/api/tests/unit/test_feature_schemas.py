@@ -309,9 +309,11 @@ class TestPublicStatusFieldRemoved:
             "marker_icon",
             "homepage_url",
             "official_collections",
+            "collection_sources",
             "enrichment",
             "degraded_providers",
             "containing_areas",
+            "closed_on",
         }
 
     @pytest.mark.parametrize("model", _DETAIL_CARD_ARMS)

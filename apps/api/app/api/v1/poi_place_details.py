@@ -22,6 +22,7 @@ from app.models.poi_place_detail import TripPoiPlaceDetail
 from app.schemas.envelope import Envelope
 from app.schemas.feature import ExternalEnrichment
 from app.schemas.poi import PoiPlaceDetails
+from app.services.forest_places import OptionalForestPlacesDep
 from app.services.poi import PoiNotFoundError, get_poi
 from app.services.poi_kakao_phone import kakao_phone_for_poi
 from app.services.poi_place_details import (
@@ -83,10 +84,11 @@ async def get_poi_place_details(
     current_user_id: CurrentUserId,
     db: DbSession,
     map_client: OptionalKorTravelMapHttpClientDep,
+    forest: OptionalForestPlacesDep,
 ) -> Envelope[PoiPlaceDetails]:
     poi = await _load_poi(db, trip_id, poi_id, current_user_id, write=False)
     try:
-        row = await get_or_fetch_place_details(db, poi=poi, map_client=map_client)
+        row = await get_or_fetch_place_details(db, poi=poi, map_client=map_client, forest=forest)
     except PlaceDetailsUnavailable:
         return Envelope.of(PoiPlaceDetails(poi_id=poi_id, status="unavailable"))
     return Envelope.of(_to_response(row))
@@ -99,10 +101,11 @@ async def refresh_poi_place_details(
     current_user_id: CurrentUserId,
     db: DbSession,
     map_client: OptionalKorTravelMapHttpClientDep,
+    forest: OptionalForestPlacesDep,
 ) -> Envelope[PoiPlaceDetails]:
     poi = await _load_poi(db, trip_id, poi_id, current_user_id, write=True)
     try:
-        row = await refresh_place_details(db, poi=poi, map_client=map_client)
+        row = await refresh_place_details(db, poi=poi, map_client=map_client, forest=forest)
     except PlaceDetailsRefreshTooSoon as exc:
         raise HTTPException(
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,

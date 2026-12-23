@@ -38,7 +38,7 @@ import { WeatherBadge } from './PoiWeatherBadge';
 import { OperationUnconfirmedNotice } from './OperationUnconfirmedBadge';
 import { PlacePhotoPreview, SourceIntroduction } from './SourceIntroduction';
 import { TemporarilyClosedBadge } from './TemporarilyClosedBadge';
-import { VisitGuide } from './VisitGuide';
+import { VisitGuides } from './VisitGuide';
 import { WikipediaIntroduction } from './WikipediaIntroduction';
 import { Button, Muted } from './ui';
 
@@ -71,7 +71,7 @@ export function PlaceSheet({ tripId, poi, coord, canEdit, onClose }: PlaceSheetP
   const card = 'card' in weather ? weather.card : null;
   const { query, refresh } = usePlaceDetails(tripId, poi.poi_id);
   const info = useFeatureSourceInfo(poi.feature_id);
-  const { address, introduction, visitGuide, wikipedia, closure, hours, operationUnconfirmed } =
+  const { address, introduction, visitGuides, wikipedia, closure, hours, operationUnconfirmed } =
     info;
   const details = remainingPlaceDetails(query.data ?? null, hours);
   const mapLinks = useMemo(
@@ -97,10 +97,10 @@ export function PlaceSheet({ tripId, poi, coord, canEdit, onClose }: PlaceSheetP
     <WikipediaIntroduction wikipedia={layout.wikipediaSeparate} />
   ) : null;
   // 영업 정보 항목이 이미 보이는 이용시간·휴무는 이용 안내에서 뺀다(같은 원문이 두 번 보이지 않게).
-  const guideOmit = omitShownHours(details, visitGuide?.provider);
-  const guide = visitGuideHasContent(visitGuide, { omit: guideOmit }) ? (
-    <VisitGuide guide={visitGuide} omit={guideOmit} />
-  ) : null;
+  const shownGuides = visitGuides
+    .map((guide) => ({ guide, omit: omitShownHours(details, guide.provider) }))
+    .filter(({ guide, omit }) => visitGuideHasContent(guide, { omit }));
+  const guide = shownGuides.length ? <VisitGuides guides={shownGuides} /> : null;
   const sectionKeys = sheetSectionKeys({
     about: Boolean(about),
     wikipedia: Boolean(wikipediaSection),

@@ -11,6 +11,7 @@ import { resolveMarkerStyle, type MarkerStyleSource } from './marker';
 
 export interface TripMapPoint {
   poiId: string;
+  featureId: string | null;
   dayIndex: number;
   title: string;
   lon: number;
@@ -51,6 +52,7 @@ export function tripPoiToMapPoint(poi: TripViewPoi, dayIndex: number): TripMapPo
   });
   return {
     poiId: poi.poi_id,
+    featureId: poi.feature_id,
     dayIndex,
     title: poi.title ?? poi.feature_id ?? '장소',
     lon: coord.lon,

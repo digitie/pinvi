@@ -161,7 +161,7 @@ UV_PYTHON=3.12 uv sync --locked --extra dev
 cd /mnt/f/dev/pinvi-codex
 nvm install
 nvm use
-npm install --global npm@12.0.1
+npm install --global npm@12.2.3
 npm ci --engine-strict
 ```
 
@@ -172,8 +172,8 @@ npm ci --engine-strict
 모두 lock에서만 설치하므로, upstream 릴리스가 코드 변경 없이 CI나 이미지를 바꾸지 않는다
 (2026-10-27 pytest 9.2.0이 CI를 깬 일 — #609 — 이 그 반대 경우였다).
 
-- **uv는 0.11.21 하나다.** 두 `pyproject.toml`의 `[tool.uv] required-version`이 다른 버전을
-  거부한다(`uv self update 0.11.21` 또는 `pip install uv==0.11.21`).
+- **uv는 0.14.0 하나다.** 두 `pyproject.toml`의 `[tool.uv] required-version`이 다른 버전을
+  거부한다(`uv self update 0.14.0` 또는 `pip install uv==0.14.0`).
 - **pyproject 의존성을 바꾸면 같은 커밋에 lock도 갱신한다** — `uv lock`(필요한 것만 움직인다).
   잊으면 `--locked`가 CI·이미지 빌드를 실패시킨다.
 - **하나만 올릴 때**: `uv lock --upgrade-package <pkg>[==<ver>]`.
@@ -189,7 +189,7 @@ npm ci --engine-strict
 
 ### Node/npm 선택 — root workspace anchor (T-358 후속)
 
-build/test 선택은 Node `26.13.1`·npm `12.0.1`이다. 저장소 root의 `.nvmrc`,
+build/test 선택은 Node `26.15.1`·npm `12.2.3`이다. 저장소 root의 `.nvmrc`,
 private `package.json`의 `packageManager`·`engines`와 `.npmrc`의
 `engine-strict=true`를 함께 사용한다. `apps/web`·`apps/mobile`·`packages/*`는
 이 workspace root anchor를 따른다. 공개 library manifest나 native 의존성 목록을
@@ -198,21 +198,21 @@ private `package.json`의 `packageManager`·`engines`와 `.npmrc`의
 ```bash
 nvm install
 nvm use
-node --version                           # v26.13.1
-npm install --global npm@12.0.1
-npm --version                            # 12.0.1
+node --version                           # v26.15.1
+npm install --global npm@12.2.3
+npm --version                            # 12.2.3
 npm ci --engine-strict
 ```
 
-CI의 Node job은 npm `12.0.1`을 명시 선택한다. Docker의 fresh build stage도
-같은 버전의 CLI로 build한다. `npx npm@12.0.1 ci`는 그 호출만 고정하므로 다른
+CI의 Node job은 npm `12.2.3`을 명시 선택한다. Docker의 fresh build stage도
+같은 버전의 CLI로 build한다. `npx npm@12.2.3 ci`는 그 호출만 고정하므로 다른
 bare `npm` 명령의 버전을 고정하는 것으로 간주하지 않는다. 기존 Node image의
 배포판·libc·digest는 유지한다.
 
 n150 Playwright runner(`scripts/n150-playwright-runner.sh`)의 공식 Playwright 이미지는
-digest를 유지하되 자체 Node(v1.65.0-noble = v26)를 쓰지 않는다. 컨테이너 안에서
-nodejs.org `node-v26.13.1` tarball을 runner에 고정한 SHA-256으로 검증해 PATH 앞에 두고
-npm `12.0.1`을 얹은 Node를 npm cache volume에 한 번 만들어 두고, lockfile 설치 키가 바뀐 실행만
+digest를 유지하되 자체 Node(v1.66.1-noble = v26)를 쓰지 않는다. 컨테이너 안에서
+nodejs.org `node-v26.15.1` tarball을 runner에 고정한 SHA-256으로 검증해 PATH 앞에 두고
+npm `12.2.3`을 얹은 Node를 npm cache volume에 한 번 만들어 두고, lockfile 설치 키가 바뀐 실행만
 `npm ci --engine-strict --prefer-offline`(nice/ionice)을 한 뒤 테스트 명령을 실행한다
 (재사용 조건은 [live catalog 런북](runbooks/live-e2e-catalog.md) §1). `.nvmrc`를
 올리면 runner의 Node 버전·SHA-256도 함께 올려야 한다(어긋나면 runner가 시작 전에 멈춘다).

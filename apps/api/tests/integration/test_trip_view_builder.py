@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import asyncio
 import uuid
 from collections.abc import Mapping
 from datetime import UTC, date, datetime
+from typing import Any
 from zoneinfo import ZoneInfo
 
 import httpx
@@ -958,3 +960,160 @@ async def test_real_client_contract_and_http_errors_return_typed_unverified_snap
     assert fresh == {}
     assert stale == {}
     assert misses == ["place:contract"]
+
+
+class _RecordingFeatureClient:
+    """요청한 번호를 기록하고, 식당은 찾고 나머지는 없다고 답한다."""
+
+    def __init__(self) -> None:
+        self.requested: list[str] = []
+
+    async def get_features(
+        self,
+        feature_ids: list[str],
+        *,
+        known_row_revisions: Mapping[str, int] | None = None,
+    ) -> dict[str, FeatureBatchItem]:
+        self.requested += feature_ids
+        return {
+            key: FoundFeatureBatchItem(
+                feature_id=key, row_revision=1, trip_card=_feature_card(key, "식당")
+            )
+            if key.endswith("0009")
+            else MissingFeatureBatchItem(feature_id=key)
+            for key in feature_ids
+        }
+
+
+@pytest.mark.parametrize("outage", [None, "연결 거부", "답 없음", "5xx", "틀린 모양"])
+async def test_saved_forest_places_open_by_their_old_number(
+    session_factory,  # type: ignore[no-untyped-def]
+    monkeypatch: pytest.MonkeyPatch,
+    outage: str | None,
+) -> None:
+    """숲·산 장소는 forest에서 읽고, forest가 멈춰도 다른 장소는 그대로다(ADR-088)."""
+    from app.clients import kor_travel_forest
+    from app.clients.kor_travel_forest import KorTravelForestClient
+    from app.models.poi import TripDayPoi
+    from app.models.trip import Trip
+    from app.models.trip_day import TripDay
+    from app.models.user import User
+    from app.services.feature_cache import feature_cache
+    from app.services.forest_places import ForestPlaces
+    from app.services.trip_view_builder import build_trip_view
+
+    camp, ended, restaurant, unknown = (
+        f"01a161cc-0000-7000-8000-00000000000{n}" for n in (1, 2, 9, 8)
+    )
+    # 옛 글자 번호로 저장된 장소. Map은 이 번호를 모르고, 함께 저장된 UUID로 forest에서 찾는다.
+    old = "f_4183033000_p_0123456789abcdef"
+
+    monkeypatch.setattr(kor_travel_forest, "TIMEOUT_SECONDS", 0.05)
+    down = outage
+
+    async def answer(request: httpx.Request) -> httpx.Response:
+        if down == "연결 거부":
+            raise httpx.ConnectError("refused", request=request)
+        if down == "답 없음":
+            await asyncio.sleep(30)
+        if down == "5xx":
+            return httpx.Response(502, text="down")
+        if down == "틀린 모양":
+            return httpx.Response(200, json={"items": [{"name": 3}]})
+        place = {
+            "dataset": "krforest_recreation_forests",
+            "kind": "place",
+            "category": "03060100",
+            "latitude": 37.6,
+            "longitude": 127.57,
+            "attributes": {},
+            "changed_at": "2026-12-23T00:00:00Z",
+        }
+        known = {
+            camp: {**place, "place_id": camp, "name": "산음자연휴양림"},
+            ended: {
+                **place,
+                "place_id": ended,
+                "name": "옛 휴양림",
+                "retired_at": "2026-12-01T00:00:00Z",
+            },
+        }
+        ids = request.url.params.get_list("id")
+        return httpx.Response(
+            200, json={"items": [{"requested_id": key, "place": known.get(key)} for key in ids]}
+        )
+
+    http = httpx.AsyncClient(base_url="http://forest.test", transport=httpx.MockTransport(answer))
+    forest = ForestPlaces(KorTravelForestClient(http, service_token="fixture"))
+    client = _RecordingFeatureClient()
+    feature_cache.clear()
+    user_id, trip_id = uuid.uuid4(), uuid.uuid4()
+    async with session_factory() as db:
+        db.add(
+            User(
+                user_id=user_id,
+                email=f"forest_{uuid.uuid4().hex[:8]}@pinvi.test",
+                status="active",
+                email_verified_at=datetime.now(UTC),
+            )
+        )
+        await db.flush()
+        trip = Trip(trip_id=trip_id, owner_user_id=user_id, title="숲 여행")
+        db.add_all([trip, TripDay(trip_id=trip_id, day_index=1, title="1일차")])
+        await db.flush()
+        db.add_all(
+            TripDayPoi(
+                trip_id=trip_id,
+                day_index=1,
+                sort_order=f"a{index}",
+                feature_id=key,
+                feature_uuid=uuid.UUID(camp) if key == old else None,
+                feature_snapshot={"title": "저장본"},
+                added_by_user_id=user_id,
+                currency="KRW",
+            )
+            for index, key in enumerate((camp, ended, restaurant, unknown, old))
+        )
+        await db.commit()
+        await db.refresh(trip)
+
+        async def view() -> dict[str, Any]:
+            return await build_trip_view(
+                db,
+                trip=trip,
+                kor_travel_map_client=client,  # type: ignore[arg-type]
+                forest=forest,
+            )
+
+        first = await view()
+        requested = set(client.requested)
+        down = None
+        # 못 읽은 결과가 캐시에 남지 않아 forest가 돌아오면 바로 보인다.
+        second = await view()
+    feature_cache.clear()
+
+    pois = {poi["feature_id"]: poi for poi in first["days"][0]["pois"]}
+    states = {key: poi["feature_resolution_state"] for key, poi in pois.items()}
+    assert states[restaurant] == "found"
+    assert pois[restaurant]["title"] == "식당"
+    recovered = {
+        poi["feature_id"]: poi["feature_resolution_state"] for poi in second["days"][0]["pois"]
+    }
+    assert (recovered[camp], recovered[ended], recovered[restaurant], recovered[unknown]) == (
+        "found",
+        "retired",
+        "found",
+        "missing",
+    )
+    assert recovered[old] == "found"
+    if outage is None:
+        assert (states[old], pois[old]["title"]) == ("found", "산음자연휴양림")
+        assert (states[camp], states[ended], states[unknown]) == ("found", "retired", "missing")
+        assert pois[camp]["title"] == "산음자연휴양림"
+        assert pois[ended]["title"] == "옛 휴양림"
+        assert requested == {restaurant, unknown}
+    else:
+        # Map이 없다고 해도 forest에 물어보지 못했으면 없는 장소라고 하지 않는다.
+        assert {states[key] for key in (camp, ended, unknown, old)} == {"unverified"}
+        assert pois[camp]["title"] == "저장본"
+        assert requested == {camp, ended, restaurant, unknown, old}

@@ -373,11 +373,12 @@ Map outer envelope는 필수 `data`/`meta`와 기존 타입·상태 의미를 �
 exact 검사는 별도 보안 경계이므로 그대로 유지한다.
 
 사용자 Map·geo·weather·Telegram client는 worker별 동시 호출 상한(bulkhead)을 가진다. Map은
-회로와 같은 표면 단위로 자리를 나눈다(#621): features(검색·상세·batch·공개 상세)
-`PINVI_KOR_TRAVEL_MAP_FEATURES_MAX_CONCURRENCY` 기본10, viewport `..._VIEWPORT_...` 기본4,
+회로와 같은 표면 단위로 자리를 나눈다(#621): features(장소·해수욕장·축제 상세)
+`PINVI_KOR_TRAVEL_MAP_FEATURES_MAX_CONCURRENCY` 기본6, 검색 `..._SEARCH_...` 기본4, 여행에 담은 장소 묶음
+`..._TRIPS_...` 기본4, viewport `..._VIEWPORT_...` 기본4,
 transport `..._TRANSPORT_...` 기본16, Map weather `..._WEATHER_...` 기본16, 축제 월별 4(상수),
-lists(공개 해수욕장 목록, 해수욕장·축제 지도 표시, 분류 개수 집계 — 상수), 주유소 확인 3(상수). PostgreSQL을 읽는 features·viewport·축제·lists의 합 20은 예전 공용 16과
-비슷하다. 주유소 확인(`fuel_refs`)은 검색·상세와 자리와 회로를 나누며 단건 상세만 읽는다. transport·weather는 Map에서
+lists(공개 해수욕장 목록, 해수욕장·축제 지도 표시, 분류 개수 집계 — 상수), 주유소 확인 3(상수), 숲·산 상세에 붙이는 같은 곳의 자료 4(상수). PostgreSQL을 읽는 상세·검색·여행 묶음·viewport·축제·lists의 합 24는 예전
+공용 16의 1.5배다. 상세, 검색, 여행 묶음은 회로도 따로라 하나가 느리거나 실패해도 나머지는 Map에 닿는다. 주유소 확인(`fuel_refs`)과 같은 곳의 자료(`same_places`)는 검색·상세와 자리와 회로를 나누며 단건 상세만 읽는다. transport·weather는 Map에서
 Valkey 읽기라 자리를 오래 쥐지 않고, 한 요청의 내부 팬아웃(교통 최대 6×2=12, 날씨 4+4=8)보다 커야 대기열 없는
 상한에 바로 거부되지 않는다(T-READ-PIN-01, 예전 기본 2). 16은 worker당 무거운 교통 요청 하나 분량이라
 같은 worker에서 둘이 겹치면 여전히 거부될 수 있다 — 근본 수정은 `near-batch`(T-READ-PIN-01 ③)다.

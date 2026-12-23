@@ -82,6 +82,7 @@ from app.services.ops_console_read import BadQuery, _ledger, cursor_codec
 from app.services.ops_dagster import PINVI_DAGSTER_REPOSITORY_NAME
 
 TERMINAL = TERMINAL_RUN_STATUSES
+# GraphQL 조회 조건이다. 1.13.35의 `SUSPENDED`는 옛 host가 모르는 값이라 넣지 않는다(조회 전체가 거절된다).
 ACTIVE_STATUSES = ("QUEUED", "NOT_STARTED", "STARTING", "STARTED", "CANCELING")
 DEFAULT_STALL_SECONDS = 600  # common `STALLED_RUN_THRESHOLD_SECONDS`
 ASSET_JOB_PREFIX = "__ASSET_JOB"

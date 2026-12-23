@@ -4,7 +4,7 @@
 # 죽는다. `--parents`를 쓰는 이상 이 frontend는 load-bearing이므로, base image가
 # 전부 digest로 고정된 저장소에서 여기만 떠 있는 태그로 두지 않는다 — 같은
 # revision의 pinned rebuild가 Docker가 태그를 다시 밀었다는 이유로 달라진다.
-FROM node:26.13.1-trixie-slim@sha256:abe7e5a82b61a8ef67b315b85497c9e65173387ccf2f4a029248184b8e020be5 AS deps
+FROM node:26.15.1-trixie-slim@sha256:a74d637856659a6f5bb7e8e815a0c9c0be1901711ae0d0279c1e8a53e8d0c27e AS deps
 WORKDIR /repo
 
 # workspace manifest 만 먼저 복사 — install 캐시 layer.
@@ -21,12 +21,12 @@ COPY --parents apps/*/package.json packages/*/package.json ./
 # (`.dockerignore`가 `*.tar.gz`를 제외한다) 여기서 끊긴다.
 COPY --parents apps/*/vendor/ ./
 
-# `npm install`이 아니라 `npx --yes npm@12.0.1 ci`다. manifest와 lockfile이 어긋나면 조용히
+# `npm install`이 아니라 `npx --yes npm@12.2.3 ci`다. manifest와 lockfile이 어긋나면 조용히
 # 다른 트리를 만드는 대신 **실패한다**. 위 누락이 바로 그렇게 숨었다.
-RUN npx --yes npm@12.0.1 ci --no-audit --no-fund --engine-strict
+RUN npx --yes npm@12.2.3 ci --no-audit --no-fund --engine-strict
 
 # ─────────────────────────────────────────────
-FROM node:26.13.1-trixie-slim@sha256:abe7e5a82b61a8ef67b315b85497c9e65173387ccf2f4a029248184b8e020be5 AS build
+FROM node:26.15.1-trixie-slim@sha256:a74d637856659a6f5bb7e8e815a0c9c0be1901711ae0d0279c1e8a53e8d0c27e AS build
 WORKDIR /repo
 # 루트 `node_modules`만이 아니라 deps 스테이지의 트리를 통째로 가져온다.
 # npm은 버전이 충돌하면 hoist 대신 **중첩**한다 — 과거에는 루트의
@@ -49,10 +49,10 @@ ENV NEXT_PUBLIC_GRAFANA_URL=${NEXT_PUBLIC_GRAFANA_URL}
 ENV NEXT_PUBLIC_GRAFANA_DASHBOARD_PATH=${NEXT_PUBLIC_GRAFANA_DASHBOARD_PATH}
 ENV NEXT_PUBLIC_PINVI_RESTORE_HOTSWAP_UI_ENABLED=${NEXT_PUBLIC_PINVI_RESTORE_HOTSWAP_UI_ENABLED}
 ENV NEXT_PUBLIC_VWORLD_API_KEY=${NEXT_PUBLIC_VWORLD_API_KEY}
-RUN npx --yes npm@12.0.1 --workspace apps/web run build
+RUN npx --yes npm@12.2.3 --workspace apps/web run build
 
 # ─────────────────────────────────────────────
-FROM node:26.13.1-trixie-slim@sha256:abe7e5a82b61a8ef67b315b85497c9e65173387ccf2f4a029248184b8e020be5 AS runtime
+FROM node:26.15.1-trixie-slim@sha256:a74d637856659a6f5bb7e8e815a0c9c0be1901711ae0d0279c1e8a53e8d0c27e AS runtime
 # HEALTHCHECK 전용 curl(H1). 종전 `node -e` probe는 점검마다 Node 인터프리터를 새로 띄워
 # (x86 실측 29.5 ms CPU/회, curl 5.9 ms) 부하가 걸린 운영 호스트에서 probe 자신이 timeout을
 # 내고 멀쩡한 컨테이너를 unhealthy로 만들었다. trixie-slim에는 curl이 없다. apt-get을 RUN에

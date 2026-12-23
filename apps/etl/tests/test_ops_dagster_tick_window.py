@@ -11,7 +11,7 @@
    cron 주기·sensor 최소 간격을 덮는가 — 창이 정의보다 짧으면 정상 instigator가 `last_tick=null`
    로 보인다.
 3. 창이 실제로 tick storage까지 닿는가 — 이 location을 in-process로 실은 Dagster에 문서를
-   실행해 storage `get_ticks`가 받는 `after`를 본다. 창이 없으면 webserver가 instigator마다 전체
+   실행해 storage의 tick 조회(`get_tick_summaries`, 1.13.24까지는 `get_ticks`)가 받는 `after`를 본다. 창이 없으면 webserver가 instigator마다 전체
    tick 이력을 읽어 공유 `job_ticks`에서 statement timeout에 걸린다(2026-10-13).
 
 query·상수는 import하지 않고 소스에서 읽는다(API 패키지는 이 환경에 없다).
@@ -164,14 +164,14 @@ def _live_variables(now: float) -> dict[str, Any]:
 def test_the_live_query_passes_the_window_down_to_tick_storage(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """문서를 실제 Dagster로 실행해 storage `get_ticks`가 `after`를 받는지 본다.
+    """문서를 실제 Dagster로 실행해 storage의 tick 조회가 `after`를 받는지 본다.
 
     query 문자열이 아니라 효과에 묶는다: `afterTimestamp`가 빠지거나 다른 인자로 바뀌어
     storage가 전체 이력을 읽게 되면 `after=None`으로 떨어진다. instigator 수 이상
     조회되는지도 세어 단언이 공허하지 않게 한다.
 
     아래 import와 이 파일의 `cron_string_iterator`·`DEFAULT_SENSOR_DAEMON_INTERVAL`은 dagster의
-    비공개 경로다(1.13.24에서 확인). `uv.lock`의 dagster를 올릴 때 이 파일을 함께 본다. 이 테스트는
+    비공개 경로다(1.13.35에서 확인). `uv.lock`의 dagster를 올릴 때 이 파일을 함께 본다. 이 테스트는
     in-process code location 적재로 약 20초가 걸린다.
     """
     from dagster._core.instance_for_test import instance_for_test
@@ -185,22 +185,31 @@ def test_the_live_query_passes_the_window_down_to_tick_storage(
     with instance_for_test() as instance:
         storage = instance.schedule_storage
         assert storage is not None
-        real_get_ticks: Callable[..., Any] = storage.get_ticks
 
-        def recording_get_ticks(
-            origin_id: str,
-            selector_id: str,
-            before: float | None = None,
-            after: float | None = None,
-            limit: int | None = None,
-            statuses: Any = None,
-        ) -> Any:
-            seen_after.append(after)
-            return real_get_ticks(
-                origin_id, selector_id, before=before, after=after, limit=limit, statuses=statuses
-            )
+        def recording(real: Callable[..., Any]) -> Callable[..., Any]:
+            def call(
+                origin_id: str,
+                selector_id: str,
+                before: float | None = None,
+                after: float | None = None,
+                limit: int | None = None,
+                statuses: Any = None,
+            ) -> Any:
+                seen_after.append(after)
+                return real(
+                    origin_id,
+                    selector_id,
+                    before=before,
+                    after=after,
+                    limit=limit,
+                    statuses=statuses,
+                )
 
-        monkeypatch.setattr(storage, "get_ticks", recording_get_ticks)
+            return call
+
+        # GraphQL은 1.13.35부터 `get_tick_summaries`로 읽는다. 둘 다 본다.
+        for name in ("get_ticks", "get_tick_summaries"):
+            monkeypatch.setattr(storage, name, recording(getattr(storage, name)))
         origin = InProcessCodeLocationOrigin(
             LoadableTargetOrigin(module_name=_LOCATION_NAME), location_name=_LOCATION_NAME
         )

@@ -35,7 +35,7 @@ jobs:
     # 정확히 그렇게 회전 사이클 1회를 태웠고, 그 직후 이 etl 이미지가 같은 자리에서
     # rebuild를 세웠다. 이미지가 서는지는 이미지로만 증명된다.
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
 
@@ -63,16 +63,16 @@ jobs:
         working-directory: apps/etl
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: digitie/kor-travel-common
-          ref: 8fe9b7a8deae208837d77c91ab538046423ae2a6
+          ref: f3b9e53da14be41145b34eaf7c8bf2f93b0ea8e1
           path: common-python-policy
           persist-credentials: false
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
           cache: pip
@@ -90,7 +90,7 @@ jobs:
       # `pyproject.toml [tool.uv] required-version`과 같다(테스트로 묶임).
       - name: Install dependencies (from uv.lock)
         run: |
-          python -m pip install pip==26.3 uv==0.11.21 --constraint build-constraints.txt
+          python -m pip install pip==26.3.1 uv==0.14.0 --constraint build-constraints.txt
           uv --no-cache export --locked --extra dev --no-emit-project --no-hashes \
             --format requirements-txt --output-file "$RUNNER_TEMP/requirements.lock.txt"
           pip install --no-deps --build-constraint build-constraints.txt -r "$RUNNER_TEMP/requirements.lock.txt"

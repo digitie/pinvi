@@ -1,5 +1,14 @@
 # tasks-done.md — 완료·아카이브
 
+## 2026-12-23 — T-STATION-MARKER · T-DAY-HEADER-LARGE-TEXT · T-RAIL-STATION-LOOKUP · T-MAP-CALL-ISOLATION (#967)
+
+- [x] T-STATION-MARKER — 역 상세에서 옆 역으로 옮기면 그 역의 표식을 지도에 이름과 함께 늘 보인다.
+- [x] T-DAY-HEADER-LARGE-TEXT — 글자를 200%로 키워도 일자 줄과 장소 줄이 겹치지 않는다. 폭이 좁으면 버튼과 날씨를 아랫줄로
+  내리고, 글자 100%의 모양은 그대로다.
+- [x] T-RAIL-STATION-LOOKUP — 운영에서 역 조회 시간을 쟀다(38번 모두 0.05초 안). Map의 5xx와 0.4초를 넘긴 호출도 회로의
+  실패로 세고, 회로는 30초 뒤에 다시 묻는다.
+- [x] T-MAP-CALL-ISOLATION — Map 장소 상세, 검색, 여행 묶음의 회로와 동시 호출 자리를 나눴다. 5xx도 회로의 실패로 센다.
+
 ## 2026-12-18 — T-ADMIN-ROLES-ISSUE-METRIC · T-BACKUP-STATE-LABELS (#915 후속)
 
 - [x] [#919](https://github.com/digitie/pinvi/pull/919): 관리자 셸 역할 형식 오류를 API 지표

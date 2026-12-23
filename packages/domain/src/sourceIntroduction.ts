@@ -352,6 +352,16 @@ export function cardVisitGuide(card: FeatureDetailCard | null | undefined): Visi
   return guide && isKnownIntroductionProvider(guide.provider) ? guide : null;
 }
 
+/** 이용 안내 전부 — 숲·산 장소는 같은 곳의 다른 자료(관광공사, 고캠핑 등)가 더한 안내가 뒤에 온다(ADR-088). */
+export function cardVisitGuides(card: FeatureDetailCard | null | undefined): VisitGuide[] {
+  const first = cardVisitGuide(card);
+  const more = (card?.kind === 'place' && card.more_visit_guides) || [];
+  return [
+    ...(first ? [first] : []),
+    ...more.filter((guide) => isKnownIntroductionProvider(guide.provider)),
+  ];
+}
+
 /** 휴장 배지 글자(웹·모바일 공용) — 원천(고캠핑) 운영 상태 "휴장"의 화면 표시(ADR-085). */
 export const TEMPORARILY_CLOSED_LABEL = '현재 휴장';
 
@@ -415,7 +425,9 @@ export function isWikipediaRevisionUrl(url: string | null | undefined): url is s
     url != null &&
     isHttpsOn(url, (u) => {
       const oldids = u.searchParams.getAll('oldid');
-      return u.hostname === WIKIPEDIA_HOST && !u.port && oldids.length === 1 && OLDID_RE.test(oldids[0]!);
+      return (
+        u.hostname === WIKIPEDIA_HOST && !u.port && oldids.length === 1 && OLDID_RE.test(oldids[0]!)
+      );
     })
   );
 }

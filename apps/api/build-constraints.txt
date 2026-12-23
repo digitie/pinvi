@@ -13,12 +13,12 @@
 # 의 "Installing build dependencies"와 "Getting requirements to build editable" 아래
 # `Successfully installed` 줄이 필요한 전체 집합이다.
 editables==0.6
-hatchling==1.32.4
-packaging==26.3
+hatchling==1.33.0
+packaging==26.4
 pathspec==1.1.1
-pip==26.3
+pip==26.3.1
 pluggy==1.7.0
 setuptools==84.2.1
-tomlkit==0.15.2
+tomlkit==0.15.3
 trove-classifiers==2026.9.21.13
 wheel==0.48.0

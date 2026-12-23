@@ -125,6 +125,8 @@ export const FeaturesInBoundsResponseSchema = z.object({
   clusters: z.array(FeatureClusterSchema),
   cluster_unit: z.string().nullable().optional(),
   truncated: z.boolean().optional(),
+  /** 답하지 못해 빠진 출처. 이 필드가 없던 서버면 비어 있다. */
+  degraded_sources: z.array(z.string()).optional(),
   zoom: z.number().int().min(5).max(19),
   bbox: BBoxSchema,
 });
@@ -176,6 +178,10 @@ export type ContainingArea = z.infer<typeof ContainingAreaSchema>;
 // kind별 detail-card 공통 필드(일반 사용자 노출용). 원본 detail/urls dict는 노출하지 않는다.
 const detailCardBase = {
   official_collections: z.array(z.string()).optional(),
+  /** 추천 명단을 만든 곳. 상세의 "추천 출처"에 적는다. */
+  collection_sources: z
+    .array(z.object({ name: z.string(), url: z.string().nullable().default(null) }))
+    .optional(),
   feature_id: z.string().min(1).max(200),
   name: z.string(),
   coord: CoordSchema.nullable().default(null),
@@ -188,6 +194,8 @@ const detailCardBase = {
   enrichment: z.array(ExternalEnrichmentSchema).default([]),
   degraded_providers: z.array(z.string()).default([]),
   containing_areas: z.array(ContainingAreaSchema).default([]),
+  /** 원천에서 사라진 것을 확인한 날(YYYY-MM-DD). 숲·산 장소만 있다. 나머지 값은 마지막으로 받은 내용이다. */
+  closed_on: z.string().optional(),
 };
 
 /**
@@ -411,6 +419,8 @@ export const VisitGuideSchema = z.object({
   provider: z.string(),
   attribution: z.string().max(100),
   reference_date: z.string().nullable().default(null),
+  /** false면 이용시간과 휴무가 장소 일부(휴양림의 야영장)만의 것이다. 상세에만 보이고 작은 카드와 여행 목록은 쓰지 않는다. */
+  hours_apply: z.boolean().optional().catch(undefined),
   usage_hours: guideText,
   rest_days: guideText,
   parking: guideText,
@@ -559,11 +569,14 @@ export type EncyclopediaReference = z.infer<typeof EncyclopediaReferenceSchema>;
 export const PlaceDetailCardSchema = z.object({
   enckc: EncyclopediaReferenceSchema.nullish().catch(null),
   facility_type: z.enum(['service_area', 'rest_area']).nullish().catch(null),
-  parking_lot: z.object({
-    capacity: z.number().int().nonnegative().nullable(),
-    classification: z.string().nullable(),
-    fee: z.string().nullable(),
-  }).nullish().catch(null),
+  parking_lot: z
+    .object({
+      capacity: z.number().int().nonnegative().nullable(),
+      classification: z.string().nullable(),
+      fee: z.string().nullable(),
+    })
+    .nullish()
+    .catch(null),
   shelter: ShelterInfoSchema.nullish().catch(null),
   heritage_record: z.boolean().optional(),
   videos: z
@@ -592,6 +605,10 @@ export const PlaceDetailCardSchema = z.object({
     .catch(null),
   introduction: SourceIntroductionSchema.nullable().default(null).catch(null),
   visit_guide: VisitGuideSchema.nullable().default(null).catch(null),
+  /** 숲·산 장소와 같은 곳의 다른 자료가 준 이용 안내(ADR-088). `visit_guide`에 없는 항목만 있고 출처가 저마다 다르다. */
+  more_visit_guides: z
+    .preprocess(dropInvalidItems(VisitGuideSchema), z.array(VisitGuideSchema).max(3).optional())
+    .catch(undefined),
   /** 보조 소개(위키백과, ADR-082). 어긋난 항목만 빠지고 카드·다른 항목은 그대로다. */
   introduction_supplements: IntroductionSupplementsSchema,
   /** transport 조회 키(공항·역·항구). 모르는 kind·어긋난 값·없는 필드는 null — 카드는 그대로다. */

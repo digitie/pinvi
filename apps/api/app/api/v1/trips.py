@@ -50,6 +50,7 @@ from app.schemas.trip import (
     TripUpdate,
     TripView,
 )
+from app.services.forest_places import OptionalForestPlacesDep
 from app.services.fuel_unobserved import UnobservedFuelStationsDep
 from app.services.poi import PoiNotFoundError, get_poi
 from app.services.realtime_broker import realtime_broker
@@ -435,6 +436,7 @@ async def get_trip_endpoint(
     current_user_id: CurrentUserId,
     db: DbSession,
     kor_travel_map_client: OptionalKorTravelMapHttpClientDep,
+    forest: OptionalForestPlacesDep,
     weather_detail_client: OptionalKorTravelWeatherDetailClientDep,
     unobserved_fuel: UnobservedFuelStationsDep,
 ) -> Envelope[TripView]:
@@ -447,6 +449,7 @@ async def get_trip_endpoint(
             db,
             trip=trip,
             kor_travel_map_client=kor_travel_map_client,
+            forest=forest,
             weather_detail_client=weather_detail_client,
             include_management=can_manage_trip(role),
             unobserved_fuel=unobserved_fuel,
@@ -811,6 +814,7 @@ async def get_shared_trip_endpoint(
     token: str,
     db: DbSession,
     kor_travel_map_client: OptionalKorTravelMapHttpClientDep,
+    forest: OptionalForestPlacesDep,
     weather_detail_client: OptionalKorTravelWeatherDetailClientDep,
     unobserved_fuel: UnobservedFuelStationsDep,
 ) -> Envelope[TripSharedView]:
@@ -826,6 +830,7 @@ async def get_shared_trip_endpoint(
             db,
             trip=trip,
             kor_travel_map_client=kor_travel_map_client,
+            forest=forest,
             # 공유 화면도 기본 카드의 지난 일자 요약은 서버가 weather에서 읽는다(상세 라우트는 여전히 멤버 전용).
             weather_detail_client=weather_detail_client,
             include_management=False,

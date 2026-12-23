@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import uuid
 from base64 import urlsafe_b64decode, urlsafe_b64encode
 from binascii import Error as BinasciiError
@@ -15,6 +16,7 @@ from pydantic import BaseModel, Field, ValidationError
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.clients.kor_travel_forest import MAX_SEARCH
 from app.clients.kor_travel_map import MAP_SEARCH_MAX_PAGE_SIZE, KorTravelMapClient
 from app.models.poi import TripDayPoi
 from app.models.trip import Trip
@@ -22,6 +24,7 @@ from app.models.trip_day import TripDay
 from app.models.user import User
 from app.schemas.mcp import McpToolDescriptor
 from app.services.admin_users import mask_email
+from app.services.forest_places import get_optional_forest_places, merge_search
 from app.services.fuel_unobserved import (
     PlaceCandidate,
     UnobservedFuelStations,
@@ -315,6 +318,16 @@ def _parse_bounds_csv(bounds: str | None) -> dict[str, float]:
     return {"min_lon": nums[0], "min_lat": nums[1], "max_lon": nums[2], "max_lat": nums[3]}
 
 
+def _inside(item: dict[str, Any], bbox: dict[str, float]) -> bool:
+    lon, lat = item["lon"], item["lat"]
+    return (
+        lon is not None
+        and lat is not None
+        and bbox["min_lon"] <= lon <= bbox["max_lon"]
+        and bbox["min_lat"] <= lat <= bbox["max_lat"]
+    )
+
+
 async def _search_features(*, request: Request, args: SearchFeaturesArgs) -> dict[str, Any]:
     client = getattr(request.app.state, "kor_travel_map_client", None)
     if not isinstance(client, KorTravelMapClient):
@@ -328,7 +341,20 @@ async def _search_features(*, request: Request, args: SearchFeaturesArgs) -> dic
     kinds = [args.kind] if args.kind else None
     bbox = _parse_bounds_csv(args.bounds)
     unobserved = get_unobserved_fuel_stations(request)
-    data = await client.search_features(
+    forest = get_optional_forest_places(request)
+
+    async def from_forest() -> list[dict[str, Any]]:
+        if forest is None:
+            return []
+        # forest의 검색은 지역을 받지 않는다. 넉넉히 받아 여기서 거른다.
+        found = await forest.search(args.q, limit=MAX_SEARCH if bbox else args.limit) or []
+        return [
+            item
+            for item in found
+            if args.kind in (None, item["kind"]) and (not bbox or _inside(item, bbox))
+        ]
+
+    reading = client.search_features(
         q=args.q,
         kinds=kinds,
         # 숨길 주유소가 있을 때만 뺄 몫을 더 받는다.
@@ -342,7 +368,9 @@ async def _search_features(*, request: Request, args: SearchFeaturesArgs) -> dic
         max_lon=bbox.get("max_lon"),
         max_lat=bbox.get("max_lat"),
     )
+    data, ours = await asyncio.gather(reading, from_forest())
     items = [item for item in data.get("items") or [] if isinstance(item, dict)]
+    items = merge_search(args.q, items, ours)
     hidden = await unobserved.places(
         client,
         [

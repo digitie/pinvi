@@ -19,8 +19,11 @@ from app.clients.kor_travel_map import (
     LISTS_CIRCUIT_OPEN_SECONDS,
     LISTS_MAX_CONCURRENT_REQUESTS,
     RAIL_STATIONS_CACHE_TTL_SECONDS,
+    RAIL_STATIONS_CIRCUIT_OPEN_SECONDS,
     RAIL_STATIONS_MISSING_TTL_SECONDS,
     KorTravelMapClient,
+    KorTravelMapContractError,
+    KorTravelMapError,
     KorTravelMapUnavailable,
     create_kor_travel_map_client,
 )
@@ -115,6 +118,31 @@ async def test_rail_station_places_fail_once_and_alone() -> None:
     await client.aclose()
 
 
+@pytest.mark.parametrize("slow", [False, True])
+async def test_rail_station_circuit_counts_server_errors_and_total_timeout(slow: bool) -> None:
+    now, sent, broken = 0.0, 0, True
+
+    async def handler(_request: httpx.Request) -> httpx.Response:
+        nonlocal sent
+        sent += 1
+        if broken and slow:
+            await asyncio.sleep(5)
+        item = {"identity_key": "k", "feature_id": "f_x"}
+        status = 503 if broken else 200
+        return httpx.Response(status, json={"data": {"items": [item]}, "meta": {}})
+
+    client = _client(handler, clock=lambda: now)
+    for _ in range(4):
+        with pytest.raises(KorTravelMapError):
+            await client.rail_station_places(["k"])
+    assert sent == 3
+    # 회로가 열린 시간은 짧고, 그 뒤 한 번 성공하면 닫힌다.
+    now, broken = RAIL_STATIONS_CIRCUIT_OPEN_SECONDS, False
+    assert "k" in await client.rail_station_places(["k"])
+    assert sent == 4
+    await client.aclose()
+
+
 async def test_missing_rail_station_route_is_asked_again_soon() -> None:
     now, status = 0.0, 404
 
@@ -155,6 +183,63 @@ async def test_viewport_timeouts_do_not_cut_search_detail_or_batch() -> None:
     assert (await client.search_features(q="안동하회마을"))["items"] == []
     assert await client.get_feature("f_x") == {"feature_id": "f_x"}
     await client.aclose()
+
+
+_SURFACES: dict[str, tuple[str, Callable[[KorTravelMapClient], Awaitable[object]]]] = {
+    "features": ("/v1/features/f_x", lambda client: client.get_feature("f_x")),
+    "search": ("/v1/features/search", lambda client: client.search_features(q="경포")),
+    "trips": ("/v1/features/batch", lambda client: client.get_features(["f_x"])),
+}
+
+
+@pytest.mark.parametrize("slow", _SURFACES)
+async def test_detail_search_and_trip_batch_do_not_block_each_other(slow: str) -> None:
+    """셋 중 하나가 자리를 다 쓰거나 회로를 열어도 나머지 둘은 Map에 닿는다."""
+    slow_path, call_slow = _SURFACES[slow]
+    release, failing = asyncio.Event(), False
+
+    async def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == slow_path:
+            if failing:
+                raise httpx.ReadTimeout("slow", request=request)
+            await release.wait()
+        if request.url.path == "/v1/features/batch":
+            item = {"feature_id": "f_x", "state": "unchanged", "row_revision": 1}
+            return httpx.Response(200, json={"data": {"items": [item]}, "meta": {}})
+        return httpx.Response(200, json={"data": {"items": []}, "meta": {}})
+
+    async def others_reach_map() -> None:
+        for name, (_path, call) in _SURFACES.items():
+            if name != slow:
+                try:
+                    await asyncio.wait_for(call(client), 1)
+                except KorTravelMapContractError:
+                    # batch의 대역 응답은 계약 검사에 걸린다. 여기서는 Map에 닿았는지만 본다.
+                    assert name == "trips"
+
+    http = httpx.AsyncClient(base_url="http://map.test", transport=httpx.MockTransport(handler))
+    client = KorTravelMapClient(http, service_token="t", max_concurrent_requests=1)
+    held = asyncio.create_task(call_slow(client))  # type: ignore[arg-type]
+    try:
+        await asyncio.sleep(0.01)
+        with pytest.raises(KorTravelMapUnavailable) as full:
+            await call_slow(client)
+        assert full.value.code == "BULKHEAD_FULL"
+        await others_reach_map()
+        release.set()
+        await asyncio.gather(held, return_exceptions=True)
+        failing = True
+        for _ in range(3):
+            with pytest.raises(KorTravelMapUnavailable):
+                await call_slow(client)
+        with pytest.raises(KorTravelMapUnavailable) as opened:
+            await call_slow(client)
+        assert opened.value.code == "CIRCUIT_OPEN"
+        await others_reach_map()
+    finally:
+        release.set()
+        await asyncio.gather(held, return_exceptions=True)
+        await client.aclose()
 
 
 async def test_feature_failures_do_not_cut_the_viewport() -> None:
@@ -388,7 +473,7 @@ async def test_public_list_uses_its_own_concurrency_slots() -> None:
 
 
 async def test_dead_map_still_opens_the_feature_circuit() -> None:
-    """Map이 정말 죽으면 검색·상세 회로는 종전대로 빠르게 끊는다."""
+    """Map이 정말 죽으면 상세 회로는 종전대로 빠르게 끊는다."""
     sent = 0
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -401,7 +486,7 @@ async def test_dead_map_still_opens_the_feature_circuit() -> None:
         with pytest.raises(KorTravelMapUnavailable):
             await client.get_feature("f_x")
     with pytest.raises(KorTravelMapUnavailable) as opened:
-        await client.search_features(q="경포")
+        await client.get_feature("f_x")
     assert opened.value.code == "CIRCUIT_OPEN"
     assert opened.value.retry_after_seconds == 120
     assert sent == 3

@@ -45,6 +45,7 @@ import { MapMarkerSkipLink, MapMarkerSkipTarget } from '@/components/map/MapMark
 import { useClusterZoomAnnouncement } from '@/lib/useClusterZoomAnnouncement';
 import { clusterFlyZoom } from '@kor-travel/ui/map-markers';
 import {
+  explorePointFromFeature,
   explorePointFromSearch,
   shownPlaceCount,
   splitServerClusters,
@@ -73,6 +74,7 @@ import { useExploreFilterChips, useRestoreRecommendations } from '@/lib/useExplo
 import { useFeatureDetailCard } from '@/lib/useFeatureDetailCard';
 import { useMobileWebLayout } from '@/lib/useMobileWebLayout';
 import { useRevealFromDetail } from '@/lib/useRevealFromDetail';
+import { stationFeature } from '@/lib/stationFeature';
 import { useStationTrail } from '@/lib/useStationTrail';
 import { useTransportLayers, type TransportDetailTarget } from '@/lib/useTransportLayers';
 import { toWeatherPoints, type WeatherMapPoint } from '@/lib/weatherMapPoints';
@@ -82,6 +84,7 @@ import {
   DEFAULT_MAP_CENTER,
   DEFAULT_MAP_ZOOM,
   exploreSelectionAtZoom,
+  isStationCategory,
   resolveMapCenter,
   shouldAutoLocate,
   transportZoomInText,
@@ -232,7 +235,12 @@ function useFeatureMapViewModel({
   const [error, setError] = useState<string | null>(null);
   const [selected, setSelected] = useState<MapPoint | null>(null);
   // F5: feature 상세 풀스크린 모달(weather 제외). null이면 닫힘.
-  const [detailFeatureId, setDetailFeatureId] = useState<string | null>(null);
+  // 칩을 바꿔 고른 장소가 지도에서 빠져도 상세가 열려 있는 동안은 표식을 남긴다.
+  const [detailPlace, setDetailPlace] = useState<{
+    featureId: string;
+    point: MapPoint | null;
+  } | null>(null);
+  const detailFeatureId = detailPlace?.featureId ?? null;
   const stationTrail = useStationTrail(detailFeatureId);
   const mobileLayout = useMobileWebLayout();
 
@@ -305,7 +313,7 @@ function useFeatureMapViewModel({
     ]);
   function openMobility(shelterId: string | null) {
     setSelected(null);
-    setDetailFeatureId(null);
+    setDetailPlace(null);
     setSelectedWeatherMarker(null);
     setContextMenu(null);
     transport.closeDetail();
@@ -316,7 +324,7 @@ function useFeatureMapViewModel({
   // 지도를 막지 않으므로 상세를 연 채 다른 것을 고를 수 있다. 상세는 한 번에 하나만 둔다.
   const { closeDetail: closeTransportDetail } = transport;
   const closeDetails = useCallback(() => {
-    setDetailFeatureId(null);
+    setDetailPlace(null);
     closeTransportDetail();
   }, [closeTransportDetail]);
 
@@ -374,7 +382,8 @@ function useFeatureMapViewModel({
           { signal: controller.signal },
         );
         if (requestId !== latestRequest.current) return;
-        rememberViewport(viewportCache.current, cacheKey, data);
+        // 빠진 출처가 있으면 기억하지 않아 다시 볼 때 새로 묻는다.
+        if (!data.degraded_sources?.length) rememberViewport(viewportCache.current, cacheKey, data);
         const nextPoints = toExplorePoints(data, restAreaClusters);
         setPoints(nextPoints);
         if (zoomToken) settleClusterZoom(zoomToken);
@@ -507,7 +516,7 @@ function useFeatureMapViewModel({
     (target: TransportDetailTarget) => {
       setSelected(null);
       setSelectedWeatherMarker(null);
-      setDetailFeatureId(null);
+      setDetailPlace(null);
       openTransportDetailRaw(target);
     },
     [openTransportDetailRaw],
@@ -649,7 +658,7 @@ function useFeatureMapViewModel({
         if (result.feature_id) {
           setSelected(null);
           setSelectedWeatherMarker(null);
-          setDetailFeatureId(result.feature_id);
+          setDetailPlace({ featureId: result.feature_id, point: null });
         }
         return;
       }
@@ -801,7 +810,8 @@ function useFeatureMapViewModel({
   return {
     renderBranch: 'render0' as const,
     closeDetails,
-    setDetailFeatureId,
+    detailPlace,
+    setDetailPlace,
     stationTrail,
     apiKey,
     autoCenter,
@@ -869,6 +879,36 @@ type FeatureMapViewView0Model = Extract<
   ReturnType<typeof useFeatureMapViewModel>,
   { renderBranch: 'render0' }
 >;
+/** 지도에서 강조할 장소. 상세를 열었으면 그 장소, 아니면 고른 장소다. */
+function highlightedFeatureId({
+  stationTrail,
+  detailPlace,
+  selected,
+}: Pick<FeatureMapViewView0Model, 'stationTrail' | 'detailPlace' | 'selected'>) {
+  return (stationTrail.current ?? detailPlace ?? selected)?.featureId;
+}
+
+/** 보고 있는 역. 역 칩이 꺼졌거나 표식 목록에 없어도 그리고, 그 표식을 눌러 팝업만 열려 있는 동안에도 남긴다. */
+function useViewedStation({
+  points,
+  stationTrail,
+  detailPlace,
+  selected,
+}: Pick<
+  FeatureMapViewView0Model,
+  'points' | 'stationTrail' | 'detailPlace' | 'selected'
+>): MapPoint | null {
+  const station = stationTrail.current;
+  const root = detailPlace ? detailPlace.point : selected;
+  return useMemo(() => {
+    if (!station) return isStationCategory(root?.category) ? root : null;
+    const listed = points.find((point) => point.featureId === station.featureId);
+    if (listed) return listed;
+    const feature = stationFeature(station);
+    return feature && explorePointFromFeature(feature);
+  }, [points, root, station]);
+}
+
 function FeatureMapViewView0({ viewModel }: { viewModel: FeatureMapViewView0Model }) {
   const {
     apiKey,
@@ -909,13 +949,17 @@ function FeatureMapViewView0({ viewModel }: { viewModel: FeatureMapViewView0Mode
   const [frameEl, setFrameEl] = useState<HTMLDivElement | null>(null);
   // 장소와 서버 묶음은 다른 층이다 — 장소는 장소끼리, 서버 묶음은 `ServerClusterBubbleLayer`가 장소 수 합으로 합친다.
   // 역·공항은 묶지 않으므로 장소 `ClusterLayer`에도 넣지 않는다.
+  const viewedStation = useViewedStation(viewModel);
   const { featurePoints, clusteredPoints, singlePoints, serverClusterPoints } = useMemo(() => {
     const split = splitServerClusters(points);
     const { clustered, single } = splitUnclustered(split.features);
     return {
       featurePoints: split.features,
       clusteredPoints: clustered,
-      singlePoints: single,
+      // 보고 있는 역을 맨 앞에 두어 그 이름과 겹치는 다른 역의 이름을 숨긴다.
+      singlePoints: viewedStation
+        ? [viewedStation, ...single.filter((point) => point.id !== viewedStation.id)]
+        : single,
       serverClusterPoints: split.clusters.map<ServerClusterBubblePoint>((point) => ({
         id: point.id as string,
         lngLat: point.lngLat,
@@ -923,7 +967,7 @@ function FeatureMapViewView0({ viewModel }: { viewModel: FeatureMapViewView0Mode
         restArea: point.restArea,
       })),
     };
-  }, [points]);
+  }, [points, viewedStation]);
   const hiddenLabels = useMemo(
     () => overlappingLabelIds(singlePoints, viewModel.mapZoom ?? 0),
     [singlePoints, viewModel.mapZoom],
@@ -931,7 +975,7 @@ function FeatureMapViewView0({ viewModel }: { viewModel: FeatureMapViewView0Mode
   const picker = usePlacePicker(featurePoints, (p) => p.title, handlePointClick);
   // 여행 지도 장소 마커와 같은 컴포넌트·모양(원 + 상자 없는 이름 라벨) — 소유자 요청 2026-11-17 "탐색지도의 마커도
   // 여행과 동일하게".
-  const highlightedId = viewModel.stationTrail.current?.featureId ?? selected?.featureId;
+  const highlightedId = highlightedFeatureId(viewModel);
   const renderPlace = (point: MapPoint) => {
     const isSelected = point.featureId != null && point.featureId === highlightedId;
     return (
@@ -1163,7 +1207,7 @@ function FeatureMapViewView0({ viewModel }: { viewModel: FeatureMapViewView0Mode
 
 /** 지도 왼쪽(모바일은 아래)에 여는 상세. 한 번에 하나만 열린다. */
 function ExploreMapDetails({ viewModel }: { viewModel: FeatureMapViewView0Model }) {
-  const { detailFeatureId, stationTrail, selected, transport, searchingMobility } = viewModel;
+  const { detailFeatureId, detailPlace, stationTrail, transport, searchingMobility } = viewModel;
   const { detail: shelter, select: selectShelter } = viewModel.shelters;
   const { selectedId } = transport;
   const selectedTransport = transport.points.find((point) => point.id === selectedId);
@@ -1174,7 +1218,7 @@ function ExploreMapDetails({ viewModel }: { viewModel: FeatureMapViewView0Model 
     detailFeatureId != null
       ? station
         ? station.lngLat
-        : selected?.lngLat
+        : detailPlace?.point?.lngLat
       : (selectedTransport?.lngLat ?? (shelter?.coord && [shelter.coord.lon, shelter.coord.lat])),
   );
   return (
@@ -1186,11 +1230,11 @@ function ExploreMapDetails({ viewModel }: { viewModel: FeatureMapViewView0Model 
       />
       <FeatureDetailModalController
         featureId={detailFeatureId}
-        fallbackTitle={selected?.title}
+        fallbackTitle={detailPlace?.point?.title}
         weatherForAnyKind
         trail={stationTrail}
         onClose={() => {
-          viewModel.setDetailFeatureId(null);
+          viewModel.setDetailPlace(null);
           // 모바일은 상세를 닫으면 팝업을 다시 띄우지(다시 읽지) 않고 선택을 끝낸다.
           if (viewModel.mobileLayout) viewModel.setSelected(null);
         }}
@@ -1372,7 +1416,7 @@ function FeatureMapViewView0Part1({ viewModel, overlayRoot }: PopupPartProps) {
     weather,
     detailLoading,
     detailError,
-    setDetailFeatureId,
+    setDetailPlace,
     getMap,
   } = viewModel;
   const [content, setContent] = useState<HTMLDivElement | null>(null);
@@ -1407,7 +1451,9 @@ function FeatureMapViewView0Part1({ viewModel, overlayRoot }: PopupPartProps) {
           error={detailError}
           weather={weather}
           onClose={() => setSelected(null)}
-          onOpenDetail={featureId ? () => setDetailFeatureId(featureId) : undefined}
+          onOpenDetail={
+            featureId ? () => setDetailPlace({ featureId, point: selected }) : undefined
+          }
         />
       </div>
     </Popup>
@@ -1457,8 +1503,8 @@ function FeatureMapViewView0Part2({ viewModel, overlayRoot }: PopupPartProps) {
 }
 
 function FeatureMapViewView0Part3({ viewModel }: { viewModel: FeatureMapViewView0Model }) {
-  const { points, selected, stationTrail } = viewModel;
-  const highlightedId = stationTrail.current?.featureId ?? selected?.featureId;
+  const { points } = viewModel;
+  const highlightedId = highlightedFeatureId(viewModel);
   return (
     <div className="sr-only" aria-hidden="true" data-testid="feature-map-marker-legend">
       {points.map((point) => (

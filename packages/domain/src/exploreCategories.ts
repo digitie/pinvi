@@ -5,6 +5,8 @@
 export const STATION_MIN_ZOOM = 13;
 export const AIRPORT_MIN_ZOOM = 9;
 
+const STATION_CODES = ['06030300', '06030200'] as const;
+
 /** 탐색 지도에 표시하는 순서가 두 플랫폼의 category_groups 요청 순서다. */
 export const EXPLORE_CATEGORIES = [
   { label: '관광지', codes: ['01000000'] },
@@ -12,7 +14,7 @@ export const EXPLORE_CATEGORIES = [
   { label: '카페', codes: ['02020000'] },
   { label: '숙박', codes: ['03000000'] },
   // 버스·택시를 포함하는 상위 정류장 코드는 쓰지 않는다.
-  { label: '역', codes: ['06030300', '06030200'], minZoom: STATION_MIN_ZOOM },
+  { label: '역', codes: STATION_CODES, minZoom: STATION_MIN_ZOOM },
   { label: '공항', codes: ['06050000'], minZoom: AIRPORT_MIN_ZOOM },
   { label: '휴게소', codes: ['06040100'] },
 ] as const;
@@ -41,6 +43,11 @@ function inCategoryGroup(category: string | null | undefined, group: string): bo
 /** 묶지 않고 하나씩 그리는 장소(역·공항)인가. */
 export function isUnclusteredCategory(category: string | null | undefined): boolean {
   return ZOOM_GATED.some(({ codes }) => codes.some((code) => inCategoryGroup(category, code)));
+}
+
+/** 기차역·지하철역인가. */
+export function isStationCategory(category: string | null | undefined): boolean {
+  return STATION_CODES.some((code) => inCategoryGroup(category, code));
 }
 
 const REST_AREA_CODE = '06040100';

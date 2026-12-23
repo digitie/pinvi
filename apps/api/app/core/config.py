@@ -844,11 +844,13 @@ class Settings(BaseSettings):
         le=200,
     )  # /v1/features/batch cap
     # Map 표면별 worker 내 동시 호출 상한(#621). 꽉 차면 기다리지 않고 `BULKHEAD_FULL`(공개 503)이다.
-    # 회로 범위(#702)와 같은 단위라 느린 viewport가 상세·검색·trip view의 자리를
-    # 가져가지 못한다. 축제 월별 조회(4)와 공개 목록(2)은 별도 상수를 쓴다. PostgreSQL을 읽는 표면(features·
-    # viewport·축제·목록)의 합은 10+4+4+2=20이다 — worker당 Map DB 부하가 크게 늘지 않게. 상세 카드의 선택
-    # 정보(areas)는 기본이 꺼짐이라 뺐다. 켜면 features와 같은 수(10)가 더해진다.
-    pinvi_kor_travel_map_features_max_concurrency: int = Field(default=10, ge=1, le=64)
+    # 회로 범위(#702)와 같은 단위라 상세(features)·검색(search)·여행 묶음(trips)·viewport가
+    # 서로의 자리를 가져가지 못한다. 축제 월별 조회(4)와 공개 목록(2)은 별도 상수를 쓴다. PostgreSQL을 읽는 표면(상세·검색·
+    # 여행 묶음·viewport·축제·목록)의 합은 6+4+4+4+4+2=24다 — worker당 Map DB 부하가 크게 늘지 않게. 상세 카드의 선택
+    # 정보(areas)는 기본이 꺼짐이라 뺐다. 켜면 features와 같은 수(6)가 더해진다.
+    pinvi_kor_travel_map_features_max_concurrency: int = Field(default=6, ge=1, le=64)
+    pinvi_kor_travel_map_search_max_concurrency: int = Field(default=4, ge=1, le=64)
+    pinvi_kor_travel_map_trips_max_concurrency: int = Field(default=4, ge=1, le=64)
     pinvi_kor_travel_map_viewport_max_concurrency: int = Field(default=4, ge=1, le=64)
     # 이전 환경 이름을 보존한다. Transport 전용 상태 조회 회로에만 적용한다.
     pinvi_kor_travel_map_transport_max_concurrency: int = Field(default=16, ge=1, le=64)
@@ -968,6 +970,11 @@ class Settings(BaseSettings):
     # (브라우저·앱에 싣지 않는다). 운영 transport gateway는 export 경로를 접속 주소 allowlist로도 막는다.
     pinvi_kor_travel_transport_base_url: str = ""
     pinvi_kor_travel_transport_service_token: SecretStr | None = None
+
+    # kor-travel-forest 장소 조회(ADR-088). 숲·산 장소(휴양림, 수목원, 국립공원 시설과 탐방로, 등산로)를 서버가 직접 읽는다.
+    # 둘 중 하나라도 비면 꺼지고 지금까지처럼 Map만 쓴다. 토큰은 서버에만 둔다.
+    pinvi_kor_travel_forest_base_url: str = ""
+    pinvi_kor_travel_forest_service_token: SecretStr | None = None
 
     # kor-travel-weather 공개 REST (날씨, ADR-068) —
     # `docs/integrations/kor-travel-weather.md`. 공개 read는 인증 헤더가 없다.
@@ -1311,6 +1318,41 @@ class Settings(BaseSettings):
         return self
 
     @model_validator(mode="after")
+    def _validate_kor_travel_forest_service_token(self) -> Self:
+        """forest 장소 조회 설정 검증(ADR-088). transport token과 같은 규칙이다."""
+        base_url = self.pinvi_kor_travel_forest_base_url.strip()
+        if base_url and not base_url.lower().startswith(("http://", "https://")):
+            raise ValueError("PINVI_KOR_TRAVEL_FOREST_BASE_URL must start with http:// or https://")
+        if self.pinvi_kor_travel_forest_service_token is None:
+            return self
+        token = self.pinvi_kor_travel_forest_service_token.get_secret_value().strip()
+        if not token:
+            return self
+        if not re.fullmatch(r"[!-~]{32,512}", token):
+            raise ValueError(
+                "PINVI_KOR_TRAVEL_FOREST_SERVICE_TOKEN must be 32-512 printable characters"
+            )
+        others = {
+            self.pinvi_kor_travel_map_service_token.strip(),
+            self.pinvi_kor_travel_map_admin_service_token.strip(),
+            self.pinvi_vworld_api_key.strip(),
+            *(
+                secret.get_secret_value().strip()
+                for secret in (
+                    self.pinvi_kor_travel_geo_api_key,
+                    self.pinvi_kor_travel_transport_service_token,
+                    self.pinvi_kor_travel_weather_service_token,
+                )
+                if secret is not None
+            ),
+        }
+        if token in others:
+            raise ValueError(
+                "PINVI_KOR_TRAVEL_FOREST_SERVICE_TOKEN must differ from other service credentials"
+            )
+        return self
+
+    @model_validator(mode="after")
     def validate_restore_executor_boundary(self) -> Self:
         """운영 API에는 schema-swap 실행 권한을 주지 않는다."""
 
@@ -1389,6 +1431,7 @@ class Settings(BaseSettings):
                 for service in (
                     self.pinvi_kor_travel_transport_service_token,
                     self.pinvi_kor_travel_weather_service_token,
+                    self.pinvi_kor_travel_forest_service_token,
                 )
                 if service is not None
             )

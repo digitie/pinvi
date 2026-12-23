@@ -91,6 +91,16 @@ describe('여행 일정 방문 정보', () => {
       /^체크인 15:00 · 체크아웃 11:00$/,
     );
   });
+  it('장소 일부(야영장)의 이용시간은 쓰지 않는다', () => {
+    load.mockReturnValue({
+      card: {
+        kind: 'place',
+        visit_guide: { provider: 'gocamping', usage_hours: '14:00~11:00', hours_apply: false },
+      },
+    });
+    render(<TripVisitInfo poi={poi} date={null} />);
+    expect(screen.queryByTestId('trip-visit-hours')).toBeNull();
+  });
   it('장소 연결이 끊기면 조회하지 않으며 위험 링크를 숨기고 메모는 보인다', () => {
     load.mockReturnValue({ card: null });
     const { rerender } = render(

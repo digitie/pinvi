@@ -20,8 +20,8 @@ const wanted = {
   tailwindcss: '4.3.5',
   '@tailwindcss/postcss': '4.3.5',
   lightningcss: '1.33.0+nativecss.fix.4',
-  eslint: '10.14.0',
-  'react-doctor': '0.9.22',
+  eslint: '10.17.0',
+  'react-doctor': '0.9.23',
 };
 const deps = { ...mobile.dependencies, ...mobile.devDependencies },
   errors = [];

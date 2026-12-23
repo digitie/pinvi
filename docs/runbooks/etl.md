@@ -362,7 +362,7 @@ KST 강제. import 시점 DB / 네트워크 접근 X.
 
 ```bash
 cd ~/pinvi-workspaces/pinvi-codex/apps/etl
-UV_PYTHON=3.12 uv sync --locked --extra dev   # uv.lock에서만(uv 0.11.21)
+UV_PYTHON=3.12 uv sync --locked --extra dev   # uv.lock에서만(uv 0.14.0)
 uv run dagster dev --host 0.0.0.0 --port 12802   # UI + daemon http://localhost:12802
 ```
 

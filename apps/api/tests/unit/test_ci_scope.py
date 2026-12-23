@@ -1,17 +1,14 @@
 """`aggregate-ci.yml`이 부르는 workflow와 `scripts/ci_scope.py`의 판정을 묶는다.
 
-`gate`는 유일한 필수 검사다(옮기는 동안은 `Aggregate CI gate`). 부른 workflow가 빠지거나, 필요 없다는 판정 없이 건너뛴
+`gate`는 유일한 필수 검사다. 부른 workflow가 빠지거나, 필요 없다는 판정 없이 건너뛴
 것이 통과하면 실패한 검사를 달고 병합된다.
 """
 
 from __future__ import annotations
 
 import importlib.util
-import json
-import os
 import re
 import subprocess
-import sys
 from pathlib import Path
 
 import pytest
@@ -82,9 +79,9 @@ def test_required_check_names_belong_to_one_job() -> None:
         (path.name, job_id)
         for path in _WORKFLOWS.glob("*.yml")
         for job_id, job in _load(path.stem)["jobs"].items()
-        if {job_id, job.get("name")} & {"gate", "Aggregate CI gate"}
+        if {job_id, job.get("name")} & {"gate"}
     ]
-    assert owners == [("aggregate-ci.yml", "aggregate"), ("aggregate-ci.yml", "gate")]
+    assert owners == [("aggregate-ci.yml", "gate")]
 
 
 @pytest.mark.parametrize("name", _CALLED)
@@ -240,7 +237,7 @@ def test_gate_calls_and_needs_every_workflow() -> None:
     # 최상위 env와 defaults는 gate의 판정까지 바꾼다.
     assert set(document) == {"name", "on", "permissions", "concurrency", "jobs"}
     jobs = document["jobs"]
-    assert set(jobs) == {"changes", "base-branch", *_CALLED, "aggregate", "gate"}
+    assert set(jobs) == {"changes", "base-branch", *_CALLED, "gate"}
     for name in _SCOPED:
         assert jobs[name] == {
             "needs": "changes",
@@ -272,15 +269,10 @@ def test_gate_calls_and_needs_every_workflow() -> None:
     message, last = step["run"].splitlines()
     assert re.fullmatch(r'echo "::error::[^"$`]+"', message)
     assert last == "exit 1"
-    old = jobs["aggregate"]
-    assert set(old) == {"name", *common}
-    assert old["name"] == "Aggregate CI gate"
-    assert old["needs"] == ["changes", "base-branch", *_CALLED]
-    assert old["if"] == "${{ !cancelled() }}"
     gate = jobs["gate"]
     # 이름이 바뀌면 필수 검사가 결과를 받지 못한다.
     assert set(gate) == common
-    assert gate["needs"] == ["changes", "base-branch", *_CALLED, "aggregate"]
+    assert gate["needs"] == ["changes", "base-branch", *_CALLED]
     assert gate["if"] == "${{ !cancelled() }}"
     (step,) = gate["steps"]
     assert set(step) == {"uses", "with"}
@@ -291,52 +283,3 @@ def test_gate_calls_and_needs_every_workflow() -> None:
         "needs": "${{ toJSON(needs) }}",
         "skippable": "".join(f"{name}: {name}\n" for name in ("base-branch", *_SCOPED)),
     }
-
-
-def _gate(needs: dict[str, dict[str, object]]) -> bool:
-    (step,) = _load("aggregate-ci")["jobs"]["aggregate"]["steps"]
-    assert step["env"] == {"NEEDS": "${{ toJSON(needs) }}"}
-    assert step["shell"] == "python"
-    result = subprocess.run(  # noqa: S603
-        [sys.executable, "-c", step["run"]],
-        env={**os.environ, "NEEDS": json.dumps(needs), "PYTHONIOENCODING": "utf-8"},
-        capture_output=True,
-    )
-    assert b"Traceback" not in result.stderr, result.stderr
-    return result.returncode == 0
-
-
-def _needs(scope: str = "true") -> dict[str, dict[str, object]]:
-    needs: dict[str, dict[str, object]] = {
-        name: {"result": "success", "outputs": {}} for name in _CALLED
-    }
-    outputs = {**dict.fromkeys(_SCOPED, scope), "base-branch": "false"}
-    needs["changes"] = {"result": "success", "outputs": outputs}
-    needs["base-branch"] = {"result": "skipped", "outputs": {}}
-    return needs
-
-
-@pytest.mark.parametrize("name", ["changes", *_CALLED])
-@pytest.mark.parametrize("result", ["success", "failure", "cancelled", "skipped"])
-@pytest.mark.parametrize("scope", ["true", "false", ""])
-def test_gate_passes_only_success_or_a_justified_skip(name: str, result: str, scope: str) -> None:
-    needs = _needs(scope)
-    needs[name]["result"] = result
-    justified = result == "skipped" and scope == "false" and name in _SCOPED
-    assert _gate(needs) is (result == "success" or justified)
-
-
-def test_gate_passes_a_docs_only_pull_request_and_blocks_when_changes_dies() -> None:
-    needs = _needs("false")
-    for name in _SCOPED:
-        needs[name]["result"] = "skipped"
-    assert _gate(needs)
-    needs["changes"] = {"result": "failure", "outputs": {}}
-    assert not _gate(needs)
-
-
-def test_gate_blocks_a_stacked_pull_request_even_when_every_check_passes() -> None:
-    needs = _needs()
-    needs["changes"]["outputs"]["base-branch"] = "true"  # type: ignore[index]
-    needs["base-branch"]["result"] = "failure"
-    assert not _gate(needs)

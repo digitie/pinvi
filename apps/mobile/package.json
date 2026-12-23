@@ -40,7 +40,7 @@
     "eas-build-pre-install": "bash ../../scripts/mobile-eas-pre-install.sh"
   },
   "dependencies": {
-    "@kor-travel/tokens": "file:../web/vendor/kor-travel-tokens-1.8.1.tgz",
+    "@kor-travel/tokens": "file:../web/vendor/kor-travel-tokens-1.9.0.tgz",
     "@maplibre/maplibre-react-native": "11.5.1",
     "@pinvi/api-client": "*",
     "@pinvi/design-tokens": "*",
@@ -50,7 +50,7 @@
     "@pinvi/schemas": "*",
     "@pinvi/state": "*",
     "@react-native-async-storage/async-storage": "3.1.1",
-    "@tanstack/react-query": "5.107.1",
+    "@tanstack/react-query": "5.108.9",
     "expo": "58.1.5",
     "expo-build-properties": "58.0.12",
     "expo-constants": "58.0.16",
@@ -62,12 +62,12 @@
     "expo-secure-store": "58.0.4",
     "expo-status-bar": "58.0.6",
     "expo-web-browser": "58.1.0",
-    "lucide-react-native": "1.72.0",
+    "lucide-react-native": "1.95.0",
     "nativewind": "5.0.0-rc.1",
     "pretendard": "1.3.9",
     "react": "19.3.1",
     "react-dom": "19.3.1",
-    "react-hook-form": "7.92.0",
+    "react-hook-form": "7.94.0",
     "react-native": "0.88.1",
     "react-native-css": "3.1.0-rc.1",
     "react-native-reanimated": "4.7.1",
@@ -80,22 +80,22 @@
     "vworld-map-rn": "file:../web/vendor/vworld-map-rn-1.2.0.tgz",
     "vworld-map-web": "file:../web/vendor/vworld-map-web-1.2.0.tgz",
     "zod": "4.6.7",
-    "zustand": "5.1.0"
+    "zustand": "5.1.1"
   },
   "devDependencies": {
     "@babel/core": "7.29.7",
     "@tailwindcss/postcss": "4.3.5",
     "@testing-library/react": "16.3.3",
-    "@types/react": "19.3.0",
-    "eslint": "10.14.0",
+    "@types/react": "19.3.4",
+    "eslint": "10.17.0",
     "eslint-plugin-react-hooks": "7.1.1",
-    "jsdom": "31.0.0",
+    "jsdom": "31.3.0",
     "lightningcss": "file:../web/vendor/lightningcss-1.33.0+nativecss.fix.4.tgz",
-    "postcss": "8.5.32",
-    "react-doctor": "0.9.22",
+    "postcss": "8.5.35",
+    "react-doctor": "0.9.23",
     "tailwindcss": "4.3.5",
-    "typescript": "5.9.3",
-    "typescript-eslint": "8.72.2",
-    "vitest": "5.1.0"
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.77.0",
+    "vitest": "5.1.2"
   }
 }

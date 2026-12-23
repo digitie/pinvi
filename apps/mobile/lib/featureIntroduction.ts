@@ -7,7 +7,7 @@ import {
   cardIntroduction,
   cardOperationUnconfirmed,
   cardTemporarilyClosed,
-  cardVisitGuide,
+  cardVisitGuides,
   closureAsOfLabel,
   cardWikipedia,
 } from '@pinvi/domain';
@@ -29,7 +29,8 @@ export interface FeatureSourceInfo {
   menuRef: RestAreaTransportRef | FuelStationTransportRef | null;
   hours: CardHours | null;
   introduction: SourceIntroduction | null;
-  visitGuide: VisitGuide | null;
+  /** 원천마다 하나씩(ADR-088). 없으면 빈 목록. */
+  visitGuides: VisitGuide[];
   /** 위키백과 보조 소개(ADR-082) — 표시 가능 판정(`cardWikipedia`)을 통과한 값만. */
   wikipedia: IntroductionSupplement | null;
   /** 원천(고캠핑)이 밝힌 휴장(ADR-085) — 시트 요약에 "현재 휴장" 배지(+ 기준일). 휴장이 아니면 null. */
@@ -72,7 +73,7 @@ export function useFeatureSourceInfo(featureId: string | null): FeatureSourceInf
     menuRef: place?.facility_type === 'rest_area' ? null : menuRef,
     hours: cardHours(card, fresh),
     introduction: cardIntroduction(card),
-    visitGuide: cardVisitGuide(card),
+    visitGuides: cardVisitGuides(card),
     wikipedia: cardWikipedia(card),
     closure: cardTemporarilyClosed(card) ? { asOf: closureAsOfLabel(card) } : null,
     operationUnconfirmed: cardOperationUnconfirmed(card),

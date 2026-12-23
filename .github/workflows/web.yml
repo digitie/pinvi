@@ -49,14 +49,14 @@ jobs:
     timeout-minutes: 10
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           # Web 검사는 merge ref가 아니라 exact PR head를 검증한다.
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: '26.13.1'
+          node-version: '26.15.1'
           cache: npm
 
       # T-358 — lockfile을 node_modules가 있는 상태에서 재생성하면 npm이 디스크에서
@@ -66,12 +66,12 @@ jobs:
         run: node scripts/check-lockfile-integrity.mjs
 
       # T-358 — npm 10.9.7은 lockfile 없는 설치에서 arborist 버그(`edgesOut`)로 죽는다.
-      # `npx --yes npm@12.0.1 ci`만 쓰는 job도 로컬(npm 12)과 해석이 갈리지 않도록 같은 버전으로 맞춘다.
-      - name: Pin npm 12.0.1
-        run: npm install -g npm@12.0.1
+      # `npx --yes npm@12.2.3 ci`만 쓰는 job도 로컬(npm 12)과 해석이 갈리지 않도록 같은 버전으로 맞춘다.
+      - name: Pin npm 12.2.3
+        run: npm install -g npm@12.2.3
 
       - name: Install dependencies
-        run: npx --yes npm@12.0.1 ci --no-audit --no-fund --engine-strict
+        run: npx --yes npm@12.2.3 ci --no-audit --no-fund --engine-strict
 
       - name: Check common dependencies
         run: npm run check:dependencies --workspace @pinvi/web
@@ -91,23 +91,23 @@ jobs:
     timeout-minutes: 15
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           # Web 검사는 merge ref가 아니라 exact PR head를 검증한다.
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: '26.13.1'
+          node-version: '26.15.1'
           cache: npm
 
       # T-358 — npm 10.9.7은 lockfile 없는 설치에서 arborist 버그(`edgesOut`)로 죽는다.
-      # `npx --yes npm@12.0.1 ci`만 쓰는 job도 로컬(npm 12)과 해석이 갈리지 않도록 같은 버전으로 맞춘다.
-      - name: Pin npm 12.0.1
-        run: npm install -g npm@12.0.1
+      # `npx --yes npm@12.2.3 ci`만 쓰는 job도 로컬(npm 12)과 해석이 갈리지 않도록 같은 버전으로 맞춘다.
+      - name: Pin npm 12.2.3
+        run: npm install -g npm@12.2.3
 
       - name: Install dependencies
-        run: npx --yes npm@12.0.1 ci --no-audit --no-fund --engine-strict
+        run: npx --yes npm@12.2.3 ci --no-audit --no-fund --engine-strict
 
       # 루트 test는 `--workspaces --if-present`라 apps/web + apps/mobile + packages/{domain,schemas}를 모두 돈다.
       # 이전에는 @pinvi/web만 호출해 packages의 24파일 104테스트가 CI에서 한 번도 실행되지 않았다(T-321).
@@ -124,13 +124,13 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 25
 
-    # `lint-typecheck-build`는 **전체 체크아웃**에서 `npx --yes npm@12.0.1 ci`로 돈다. 이미지 빌드는
+    # `lint-typecheck-build`는 **전체 체크아웃**에서 `npx --yes npm@12.2.3 ci`로 돈다. 이미지 빌드는
     # 그 트리를 쓰지 않는다 — deps 스테이지가 manifest만 복사해 따로 install한다.
     # 그래서 두 트리가 갈라져도 CI는 초록이고, 깨진 main은 1~2시간짜리 pinned
     # rebuild에서야 드러났다(2026-09-02: `Can't resolve 'tailwindcss'`로 회전
     # 사이클 1회 소각). 이미지가 실제로 서는지는 이미지로만 증명된다.
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
 
@@ -208,23 +208,22 @@ jobs:
             assert.equal(typeof (await import("@kor-travel/ui/admin-shell")).AdminShell, "function");
             console.log("shipped Common UI/tokens resolve from the web workspace");
           '
-          # 최종 이미지에는 개발 도구가 없어야 한다. 공용 검사기(@kor-travel/ui 1.9.0)를 채택하면 그것으로 바꾼다.
-          docker run --rm --network none --entrypoint sh "pinvi-web-ci:${PINVI_CI_SOURCE_REVISION}" -ec '
-            test "$(id -u)" != 0
-            test -f server.js
-            found="$(find /app -type d \( -path "*/node_modules/typescript" -o -path "*/node_modules/eslint" \
-              -o -path "*/node_modules/vite" -o -path "*/node_modules/vitest" -o -path "*/node_modules/@playwright" \
-              -o -path "*/node_modules/playwright-core" -o -path "*/node_modules/react-doctor" -o -path "*/node_modules/sharp" -o -path "*/node_modules/@img" \))"
-            if [ -n "$found" ]; then echo "$found"; exit 1; fi
-          '
-          # 첫 화면은 API 없이도 뜬다. 이미지 HEALTHCHECK와 같이 2xx를 요구한다.
+          # 최종 이미지에는 실행 파일만 있어야 한다. 공용 검사기를 build 단계에서 꺼내 이미지 안의 Node로 돌린다.
+          # 이미지 변환은 쓰지 않으므로 sharp도 막는다.
+          docker run --rm --entrypoint node --workdir /repo/apps/web pinvi-web-ci:build \
+            -p 'fs.readFileSync(require.resolve("@kor-travel/ui/check-web-image.cjs"), "utf8")' > "$RUNNER_TEMP/check-web-image.cjs"
+          docker run --rm -i --network none --workdir /app --entrypoint node "pinvi-web-ci:${PINVI_CI_SOURCE_REVISION}" - \
+            --public-web --server apps/web/server.js --require public/maplibre/maplibre-gl-worker.mjs \
+            --forbid sharp --forbid @img/sharp-linux-x64 --forbid @img/sharp-libvips-linux-x64 \
+            < "$RUNNER_TEMP/check-web-image.cjs"
+          # 첫 화면은 API 없이도 뜬다. 이미지 HEALTHCHECK와 같이 2xx만 통과시킨다(3xx도 실패).
           answers() {
             for _ in $(seq 1 60); do
-              curl -sS --fail -o /dev/null "http://127.0.0.1:$1/" && break
+              curl -sS --fail --location --max-redirs 0 -o /dev/null "http://127.0.0.1:$1/" && break
               sleep 2
             done
             for path in / /maplibre/maplibre-gl-worker.mjs /favicon.ico /site.webmanifest; do
-              curl -sS --fail -o /dev/null "http://127.0.0.1:$1${path}" || { docker logs web-ci; return 1; }
+              curl -sS --fail --location --max-redirs 0 -o /dev/null "http://127.0.0.1:$1${path}" || { docker logs web-ci; return 1; }
             done
           }
           docker run -d --name web-ci -p 3000:3000 "pinvi-web-ci:${PINVI_CI_SOURCE_REVISION}"
@@ -257,23 +256,23 @@ jobs:
         suite: [mocked, canvas]
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           # live E2E도 lint/build와 동일한 exact PR head를 사용한다.
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: '26.13.1'
+          node-version: '26.15.1'
           cache: npm
 
       # T-358 — npm 10.9.7은 lockfile 없는 설치에서 arborist 버그(`edgesOut`)로 죽는다.
-      # `npx --yes npm@12.0.1 ci`만 쓰는 job도 로컬(npm 12)과 해석이 갈리지 않도록 같은 버전으로 맞춘다.
-      - name: Pin npm 12.0.1
-        run: npm install -g npm@12.0.1
+      # `npx --yes npm@12.2.3 ci`만 쓰는 job도 로컬(npm 12)과 해석이 갈리지 않도록 같은 버전으로 맞춘다.
+      - name: Pin npm 12.2.3
+        run: npm install -g npm@12.2.3
 
       - name: Install dependencies
-        run: npx --yes npm@12.0.1 ci --no-audit --no-fund --engine-strict
+        run: npx --yes npm@12.2.3 ci --no-audit --no-fund --engine-strict
 
       # 실제 mutation은 N150 격리 stack에서만 허용하지만, 두 pinned suite의 탐색 가능성은 PR CI에서 고정한다.
       - name: Verify M04/M05 live-mutating E2E catalog
@@ -323,7 +322,7 @@ jobs:
 
       - name: Upload e2e traces
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: playwright-traces-${{ matrix.suite }}
           path: apps/web/test-results
