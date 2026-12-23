@@ -14,8 +14,10 @@ to process-local memory to keep unit tests and local shells lightweight.
 from __future__ import annotations
 
 import asyncio
+import ipaddress
 import json
 import logging
+import os
 import re
 import uuid
 from contextlib import suppress
@@ -73,11 +75,11 @@ def configured_user_bucket_limits() -> dict[tuple[str, str], int]:
 
 
 LOGIN_PATHS: Final[set[str]] = {"/auth/login", "/mobile/auth/login"}
+VERIFY_EMAIL_PATHS: Final[set[str]] = {"/auth/verify-email", "/mobile/auth/verify-email"}
 AUTH_LOW_PATHS: Final[set[str]] = {
     *LOGIN_PATHS,
+    *VERIFY_EMAIL_PATHS,
     "/auth/register",
-    "/auth/verify-email",
-    "/mobile/auth/verify-email",
     "/auth/password/reset-request",
     "/auth/password/reset",
 }
@@ -304,7 +306,7 @@ class RateLimitMiddleware:
             await self.app(scope, receive, send)
             return
 
-        policies = _policies_for_request(path)
+        policies = _policies_for_request(path, visitor_known=_visitor_address_known(request))
         body_messages: list[Message] | None = None
         email: str | None = None
         if policies[-1].identity_kind == "ip_email" and _can_peek_body(request):
@@ -536,12 +538,54 @@ def _policy_for_request(path: str) -> RateLimitPolicy:
     return rate_limit_policy_for_name("authenticated_default")
 
 
-def _policies_for_request(path: str) -> tuple[RateLimitPolicy, ...]:
-    """이 요청을 세는 정책 전부. 경로의 기본 정책이 마지막이다."""
+def _policies_for_request(path: str, *, visitor_known: bool) -> tuple[RateLimitPolicy, ...]:
+    """이 요청을 세는 정책 전부. 경로의 기본 정책이 마지막이다.
+
+    접속 주소가 방문자의 것인지 모르면 주소만으로 세는 낮은 한도를 쓰지 않는다. 이메일 확인은 본문에 이메일이 없어 일반
+    한도로 센다.
+    """
+    normalized = _normalize_path(path)
+    if not visitor_known and normalized in VERIFY_EMAIL_PATHS:
+        return (rate_limit_policy_for_name("authenticated_default"),)
     policy = _policy_for_request(path)
-    if _normalize_path(path) in LOGIN_PATHS:
+    if visitor_known and normalized in LOGIN_PATHS:
         return rate_limit_policy_for_name("login_ip"), policy
     return (policy,)
+
+
+def _visitor_address_known(request: Request) -> bool:
+    """접속 주소가 공인 주소인가. 사설·loopback이면 앞단의 주소일 수 있어 방문자의 것으로 보지 않는다."""
+    try:
+        address = ipaddress.ip_address(_client_ip(request))
+    except ValueError:
+        return False
+    return (getattr(address, "ipv4_mapped", None) or address).is_global
+
+
+def _front_address_configured() -> bool:
+    """uvicorn이 믿을 앞단 주소(`FORWARDED_ALLOW_IPS`)를 받았는가. 기본값인 loopback만 있으면 받지 않은 것이다."""
+    for raw in os.environ.get("FORWARDED_ALLOW_IPS", "").split(","):
+        value = raw.strip()
+        if value == "*":
+            return True
+        with suppress(ValueError):
+            if not ipaddress.ip_network(value, strict=False).is_loopback:
+                return True
+    return False
+
+
+def rate_limit_config_warnings() -> list[str]:
+    """시작할 때 남길 경고."""
+    if (
+        not settings.pinvi_rate_limit_enabled
+        or settings.pinvi_environment not in {"production", "staging"}
+        or settings.pinvi_rate_limit_client_ip_header.strip()
+        or _front_address_configured()
+    ):
+        return []
+    return [
+        "FORWARDED_ALLOW_IPS에 앞단 주소가 없습니다. 접속 주소가 공인 주소가 아니면 로그인의 IP별 한도를 쓰지 않습니다."
+    ]
 
 
 def _normalize_path(path: str) -> str:

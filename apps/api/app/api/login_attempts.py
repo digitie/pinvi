@@ -72,6 +72,8 @@ async def authenticate_login(db: AsyncSession, *, email: str, password: str) -> 
     limit = settings.pinvi_rate_limit_login_email_failures
     if reserved is not None and reserved.count > limit:
         log.warning("auth.login_failure_limited")
+        # 비밀번호를 보지 않았으므로 실패로 세지 않는다.
+        await _release(reserved)
         raise HTTPException(
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,
             detail={

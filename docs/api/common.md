@@ -229,7 +229,7 @@ GET /admin/users?q=email:gmail.com+-status:disabled&sort=-created_at&page=1
 | --------------------------------------------- | --------- | --------------------------------------------- |
 | 로그인 / 가입 / 재설정 / verify               | 분당 5회  | IP + 이메일(JSON body에 이메일이 있으면 포함) |
 | 비밀번호 로그인 시도                          | 분당 30회 | IP                                            |
-| 비밀번호 로그인 실패                          | 10분 30회 | 이메일(또는 로그인 ID)                        |
+| 비밀번호 로그인 실패                          | 10분 60회 | 이메일(또는 로그인 ID)                        |
 | OAuth start / callback                        | 분당 10회 | IP                                            |
 | `/storage/upload-urls`                        | 분당 30회 | user_id                                       |
 | `/public/*`                                   | 분당 60회 | IP                                            |
@@ -243,6 +243,10 @@ GET /admin/users?q=email:gmail.com+-status:disabled&sort=-created_at&page=1
 비밀번호만 세고(`app/api/login_attempts.py`), 없는 계정도 똑같이 센다. 계정은 잠그지 않는다 — 창이 끝나면 다시
 로그인할 수 있고 이미 로그인한 세션은 그대로다. 로그인 한도 값은 `PINVI_RATE_LIMIT_LOGIN_IP_PER_MINUTE`·
 `PINVI_RATE_LIMIT_LOGIN_EMAIL_FAILURES`다.
+
+접속 주소가 공인 주소가 아니면(사설·loopback) 앞단의 주소일 수 있으므로 IP별 로그인 한도를 쓰지 않고, 이메일 확인은 일반
+한도로 센다. 주소와 이메일을 함께 세는 한도와 이메일별 실패 한도는 그대로 쓴다. 운영에서 uvicorn의 `FORWARDED_ALLOW_IPS`에
+앞단 주소가 없으면 시작할 때 `pinvi.rate_limit.config_warning`을 남긴다.
 
 초과 시 `429 RATE_LIMITED` + `Retry-After` 헤더. Admin `/admin/abuse`에서 생성한 active
 `blocked` override는 `429 RATE_LIMIT_BLOCKED`, active `allowed` override는 TTL 동안 counter hit

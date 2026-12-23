@@ -36,7 +36,7 @@ from app.core.ops_console import ops_telemetry_lifespan, request_client_key, req
 from app.middleware.geofence import GeofenceMiddleware, validate_geofence_configuration
 from app.middleware.location_audit import LocationAuditMiddleware
 from app.middleware.prometheus import PrometheusMetricsMiddleware, prometheus_metrics
-from app.middleware.rate_limit import RateLimitMiddleware
+from app.middleware.rate_limit import RateLimitMiddleware, rate_limit_config_warnings
 from app.middleware.request_id import RequestIdMiddleware, StructlogRequestContextMiddleware
 from app.middleware.security_headers import (
     SecurityHeadersMiddleware,
@@ -90,6 +90,8 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         log.warning("pinvi.geofence.config_warning", warning=warning)
     for warning in email_config_warnings():
         log.warning("pinvi.email.config_warning", warning=warning)
+    for warning in rate_limit_config_warnings():
+        log.warning("pinvi.rate_limit.config_warning", warning=warning)
     # kor-travel-map OpenAPI HTTP client (ADR-026/027) — feature read/batch 경로.
     # 레거시 in-process Protocol stub(etl_bridge)은 T-175에서 제거됨.
     # admin client(T-180)는 사용자 제안 승인 시 `/v1/admin/features*` change API 호출.

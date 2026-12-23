@@ -132,6 +132,28 @@ async def test_parallel_attempts_do_not_pass_the_limit(
     assert checked == 3
 
 
+async def test_rejected_right_passwords_are_not_counted(
+    client: Any, session_factory: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(settings, "pinvi_rate_limit_login_email_failures", 1)
+    email = await _user(session_factory)
+    entered, proceed = asyncio.Event(), asyncio.Event()
+    original = login_attempts.authenticate
+
+    async def waiting(*args: Any, **kwargs: Any) -> User:
+        entered.set()
+        await proceed.wait()
+        return await original(*args, **kwargs)
+
+    monkeypatch.setattr(login_attempts, "authenticate", waiting)
+    first = asyncio.create_task(_login(client, PATHS[0], email, PASSWORD))
+    await asyncio.wait_for(entered.wait(), 10)
+    assert (await _login(client, PATHS[1], email, PASSWORD)).status_code == 429
+    proceed.set()
+    assert (await first).status_code == 200
+    assert (await _login(client, PATHS[1], email, PASSWORD)).status_code == 200
+
+
 async def test_store_failure_follows_the_existing_setting(
     client: Any, session_factory: Any, monkeypatch: pytest.MonkeyPatch
 ) -> None:
