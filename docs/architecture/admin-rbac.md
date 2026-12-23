@@ -1,5 +1,7 @@
 # Admin RBAC
 
+> 관리자 계정을 일반 사용자와 나누는 설계가 [admin-login.md](admin-login.md)에 있다. 구현되면 그 문서와 함께 고친다.
+
 Admin RBAC의 정본은 `app.users.roles` 배열이다. access token의 role claim은 과거 세션 표시나
 클라이언트 힌트로만 취급하고, Admin API는 요청마다 DB의 `users` row를 읽어 권한을 판정한다.
 
