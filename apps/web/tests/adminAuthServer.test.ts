@@ -170,6 +170,36 @@ it('API가 계정 목록을 받지 못하면 관리 요청을 넘기지 않고, 
   });
 });
 
+it('관리자가 자기 계정에 개인정보 보호책임자를 줄 수 있고, 누가 누구를 바꿨는지 남는다', async () => {
+  const auth = await server();
+  const cookie = await signIn(auth);
+  const accounts = (body?: object) =>
+    auth.handleAccounts(
+      request('/api/auth/accounts', {
+        method: body ? 'POST' : 'GET',
+        body: body && JSON.stringify({ ...body, current_password: PASSWORD }),
+        cookie,
+      }),
+    );
+  const changes = [
+    { action: 'set_roles', username: 'root', roles: ['admin'] },
+    { action: 'set_roles', username: 'root', roles: ['admin', 'cpo'] },
+    { action: 'create', username: 'minsu', roles: ['cpo'] },
+  ];
+  for (const change of changes) expect((await accounts(change)).status).toBe(200);
+
+  const { events } = await (await accounts()).json();
+  expect(events.reverse()).toMatchObject(
+    changes.map(({ action, username }) => ({ actor: 'root', target: username, action })),
+  );
+  // API도 바뀐 권한을 받는다.
+  const synced = api.filter(({ path }) => path === '/admin/internal/accounts');
+  expect(JSON.parse(synced.at(-1)!.body).accounts).toMatchObject([
+    { username: 'root', roles: ['admin', 'cpo'] },
+    { username: 'minsu', roles: ['cpo'] },
+  ]);
+});
+
 it('틀린 비밀번호와 다른 출처는 거절하고 기록을 API에 남긴다', async () => {
   const auth = await server();
   expect((await login(auth, 'wrong-pass-123')).status).toBe(401);
