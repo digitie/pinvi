@@ -75,7 +75,7 @@ forest 장소에는 시도와 좌표만 있고 시군구 코드가 없다. PinVi
 
 대상은 분류 코드로 고른다. 두루누비의 걷기·자전거 코스는 등산로로 보지 않는다. 코드는 `services/landslide_notices.py`와 `services/place_sigungu.py`다.
 
-설정과 켜는 순서는 [forest 연동](../integrations/kor-travel-forest.md) 5절에 있다.
+설정과 켜는 순서는 [forest 연동](../integrations/kor-travel-forest.md) 6절에 있다.
 
 ## 6. 남은 한계
 
