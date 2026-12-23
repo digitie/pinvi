@@ -374,6 +374,8 @@ jobs:
         run: |
           user_pin=$(grep -oP '_UPSTREAM_COMMIT = "\K[0-9a-f]{40}' \
             apps/api/tests/unit/test_kor_travel_map_contract.py)
+          admin_pin=$(grep -oP '^UPSTREAM_COMMIT = "\K[0-9a-f]{40}' \
+            apps/api/tests/unit/_kor_travel_map_snapshot_pin.py)
           service_pin=$(python -c 'import json; print(json.load(open("contracts/kor-travel-map-service-provenance-v1.json"))["map_release_revision"])')
           service_sha=$(python -c 'import json; print(json.load(open("contracts/kor-travel-map-service-provenance-v1.json"))["service_openapi_sha256"])')
           service_generation=$(python -c 'import json; print(json.load(open("contracts/kor-travel-map-service-provenance-v1.json"))["capabilities"]["cache_target"]["generation"])')
@@ -382,12 +384,13 @@ jobs:
           alias_pin=$(grep -oP '_UPSTREAM_MAP_COMMIT = "\K[0-9a-f]{40}' \
             apps/api/tests/unit/test_feature_alias_contract.py)
           echo "user_pin=$user_pin" >> "$GITHUB_OUTPUT"
+          echo "admin_pin=$admin_pin" >> "$GITHUB_OUTPUT"
           echo "service_pin=$service_pin" >> "$GITHUB_OUTPUT"
           echo "service_sha=$service_sha" >> "$GITHUB_OUTPUT"
           echo "service_generation=$service_generation" >> "$GITHUB_OUTPUT"
           echo "source_pin=$source_pin" >> "$GITHUB_OUTPUT"
           echo "alias_pin=$alias_pin" >> "$GITHUB_OUTPUT"
-          echo "user=$user_pin service=$service_pin source=$source_pin alias=$alias_pin"
+          echo "user=$user_pin admin=$admin_pin service=$service_pin source=$source_pin alias=$alias_pin"
 
       - name: service metadata and PinVi runtime contract are exact
         run: |
@@ -452,6 +455,13 @@ jobs:
           ref: ${{ steps.pins.outputs.user_pin }}
           path: .ktm-user-pin
 
+      - name: Checkout kor-travel-map at the admin-surface pin
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: digitie/kor-travel-map
+          ref: ${{ steps.pins.outputs.admin_pin }}
+          path: .ktm-admin-pin
+
       - name: Checkout kor-travel-map at the service-surface pin
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -483,6 +493,13 @@ jobs:
           diff -q \
             apps/api/tests/contract/kor-travel-map-openapi-user.json \
             .ktm-user-pin/packages/kor-travel-map-api/openapi.user.json
+
+      # 관리(전체) 표면: Map과 함께 배포할 때 짝 검사가 이 바이트를 본다.
+      - name: admin snapshot byte equality vs pinned commit
+        run: |
+          diff -q \
+            apps/api/tests/contract/kor-travel-map-openapi-admin.json \
+            .ktm-admin-pin/packages/kor-travel-map-api/openapi.json
 
       - name: service snapshot byte equality vs pinned commit
         run: |

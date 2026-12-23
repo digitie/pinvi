@@ -308,6 +308,30 @@ async def test_manual_execute_refuses_when_scope_grew_since_dry_run(
         assert await db.scalar(text("SELECT count(*) FROM app.email_queue")) == 101
 
 
+async def test_admin_auth_event_growth_does_not_stop_the_run(
+    session_factory: Any, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    """관리자 로그인 기록은 건수가 아니라 나이로 막는다. 늘어도 다른 범주의 파기는 그대로 한다."""
+    _switches(monkeypatch, auto=False)
+    admin = await _user(session_factory, roles=["user", "admin"])
+    await _seed_everything(session_factory)
+    dry = await _dry_run(session_factory, admin, "pii")
+    async with session_factory() as db:
+        await db.execute(
+            text(
+                "INSERT INTO app.admin_auth_events (event_type, outcome, occurred_at) "
+                "SELECT 'login', 'failed', now() - interval '400 days' FROM generate_series(1, 300)"
+            )
+        )
+        await db.commit()
+    run = await _manual_execute(session_factory, admin, dry, "pii")
+    assert run.result["records"]["admin_auth_events_deleted"] == 302
+    assert run.result["records"]["email_queue_deleted"] == 1
+    assert "record_retention.expired_admin_auth_events: 2→302" in caplog.text
+    async with session_factory() as db:
+        assert await db.scalar(text("SELECT count(*) FROM app.admin_auth_events")) == 1
+
+
 async def _approved_schedule(
     session_factory: Any, approver: uuid.UUID, *, hours_ago: int = 30
 ) -> Any:

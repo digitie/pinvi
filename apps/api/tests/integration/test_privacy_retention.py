@@ -17,6 +17,11 @@ from app.services import retention_scheduler
 from app.services.admin_retention import execute_retention
 from app.services.email_service import TOKEN_LINK_REMOVED_MARKER, process_pending_email_batch
 from app.services.location_audit import append_location_log, previous_content_hash
+from app.services.record_retention import (
+    build_record_retention_summary,
+    execute_record_retention,
+    record_retention_params,
+)
 
 pytestmark = pytest.mark.asyncio
 
@@ -329,7 +334,7 @@ async def test_record_retention_purges_after_periods_and_keeps_dsr_evidence_mail
                     "notice": notice,
                 },
             )
-        for name, age in (("old", timedelta(days=367)), ("kept", timedelta(days=364))):
+        for name, age in (("old", timedelta(days=370)), ("kept", timedelta(days=364))):
             await db.execute(
                 text(
                     "INSERT INTO app.admin_auth_events (event_type, outcome, username, occurred_at) "
@@ -363,6 +368,49 @@ async def test_record_retention_purges_after_periods_and_keeps_dsr_evidence_mail
     assert [(row.user_id, row.event) for row in events] == [(active, "withdrawn")]
     assert dsr_left == 1
     assert logins == ["kept"]
+
+
+async def test_admin_auth_event_cutoff_is_inclusive_and_never_shorter_than_a_year(
+    session_factory: Any,
+) -> None:
+    """기준 시각과 같은 기록까지 지우고 바로 뒤는 남긴다. 앱의 기준이 틀려도 1년이 안 된 기록은 남는다."""
+    now = datetime.now(UTC)
+    params = {"now": now, "user_pii_cutoff": now - timedelta(days=30)}
+    cutoff = record_retention_params(**params)["admin_auth_event_cutoff"]
+    async with session_factory() as db:
+        for name, at in (
+            ("at", cutoff),
+            ("after", cutoff + timedelta(microseconds=1)),
+            ("recent", now - timedelta(days=30)),
+        ):
+            await db.execute(
+                text(
+                    "INSERT INTO app.admin_auth_events (event_type, outcome, username, occurred_at) "
+                    "VALUES ('login', 'failed', :name, :at)"
+                ),
+                {"name": name, "at": at},
+            )
+        await db.commit()
+
+        async def left() -> list[str]:
+            names = await db.scalars(
+                text("SELECT username FROM app.admin_auth_events ORDER BY occurred_at")
+            )
+            return list(names)
+
+        summary = await build_record_retention_summary(db, **params)
+        assert summary.expired_admin_auth_events == 1
+        result = await execute_record_retention(db, **params)
+        assert result["admin_auth_events_deleted"] == 1
+        assert await left() == ["after", "recent"]
+
+        # 앱 시계가 두 해 앞서도 DB 시계로 1년이 안 된 기록은 세지도 지우지도 않는다.
+        # "after"는 하루를 더 두느라 남은 것이고 1년은 지났다.
+        ahead = {**params, "now": now + timedelta(days=730)}
+        summary = await build_record_retention_summary(db, **ahead)
+        result = await execute_record_retention(db, **ahead)
+        assert summary.expired_admin_auth_events == result["admin_auth_events_deleted"] == 1
+        assert await left() == ["recent"]
 
 
 async def test_location_purge_uses_occurred_at_and_keeps_chain_anchors(

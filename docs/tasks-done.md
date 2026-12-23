@@ -2,8 +2,8 @@
 
 ## 2026-12-24 — T-ADMIN-LOGIN-RETENTION
 
-- [x] T-ADMIN-LOGIN-RETENTION — 관리자 로그인 기록을 1년 보관한다. 1년이 지난 기록은 보존기한 파기(ADR-083)의 대상이 되고,
-  관리자가 승인한 뒤에만 지운다.
+- [x] T-ADMIN-LOGIN-RETENTION — 관리자 로그인 기록을 1년 보관한다. 1년이 지난 기록은 보존기한 파기(ADR-083)의 대상이 된다.
+  예약 파기는 관리자가 승인한 뒤에만 지운다. 수동 실행은 dry-run과 확인 문구를 거친다.
 
 ## 2026-12-23 — T-STATION-MARKER · T-DAY-HEADER-LARGE-TEXT · T-RAIL-STATION-LOOKUP · T-MAP-CALL-ISOLATION (#967)
 
