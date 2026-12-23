@@ -43,6 +43,7 @@ _PII_KEYS: tuple[tuple[str, str], ...] = (
     ("record_retention", "expired_consent_events"),
     ("record_retention", "expired_user_consents"),
     ("record_retention", "expired_dsr_requests"),
+    ("record_retention", "expired_admin_auth_events"),
     ("trash_purge", "expired_trips"),
     ("trash_purge", "eligible_attachments"),
 )
@@ -70,6 +71,7 @@ RETENTION_CATEGORIES: tuple[str, ...] = (
     "consent_events",
     "user_consents",
     "dsr_requests",
+    "admin_auth_events",
     "location_archive",
     "location_purge",
     "location_outbox",
@@ -300,6 +302,9 @@ def retention_params(settings: Settings | Any) -> dict[str, int]:
         ),
         "dsr_record_retention_months": int(
             getattr(settings, "pinvi_dsr_record_retention_months", 36)
+        ),
+        "admin_auth_event_retention_months": int(
+            getattr(settings, "pinvi_admin_auth_event_retention_months", 12)
         ),
         "trash_retention_days": TRASH_RETENTION_DAYS,
         # 신고된 첨부의 증거 보존 — 휴지통 영구 삭제가 이 기간이 지난 첨부만 지운다(운영 재리뷰).

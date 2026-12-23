@@ -1003,6 +1003,7 @@ _DESTROYED_KEYS = frozenset(
         "consent_events_deleted",
         "user_consents_deleted",
         "dsr_requests_deleted",
+        "admin_auth_events_deleted",
         "archived_rows",
         "deleted_active_rows",
         "archive_rows_purged",

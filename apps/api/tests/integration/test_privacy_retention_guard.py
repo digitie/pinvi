@@ -158,6 +158,13 @@ async def _seed_everything(session_factory: Any) -> None:
             ),
             {"h": uuid.uuid4().hex},
         )
+        await db.execute(
+            text(
+                "INSERT INTO app.admin_auth_events (event_type, outcome, occurred_at) "
+                "SELECT 'login', 'succeeded', now() - make_interval(days => d) "
+                "FROM unnest(ARRAY[500, 400, 5]) AS d"
+            )
+        )
         for days in (300, 250, 5):
             await append_location_log(
                 db,
@@ -186,6 +193,7 @@ _RECORD_TO_RESULT = {
     "expired_consent_events": ("records", "consent_events_deleted"),
     "expired_user_consents": ("records", "user_consents_deleted"),
     "expired_dsr_requests": ("records", "dsr_requests_deleted"),
+    "expired_admin_auth_events": ("records", "admin_auth_events_deleted"),
 }
 
 
@@ -201,6 +209,7 @@ async def test_dry_run_counts_equal_what_execution_destroys(
     record = snap["record_retention"]
     assert record["expired_location_archive"] == 2  # 원본 2건(아카이브 이동 전)도 센다
     assert record["email_token_payloads"] == 1  # 같은 실행에서 지울 행은 링크 제거에 세지 않는다
+    assert record["expired_admin_auth_events"] == 2
     assert snap["trash_purge"]["expired_trips"] == 1
 
     pii_dry = await _dry_run(session_factory, admin, "pii")

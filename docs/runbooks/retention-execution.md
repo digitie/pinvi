@@ -50,7 +50,7 @@ PINVI_RETENTION_EXECUTE_CONFIRM_PHRASE="EXECUTE RETENTION"
 2. KST 04:45 전에 켰으면 그날 04:45 뒤, 04:45 뒤에 켰으면 기동 약 10분 뒤(worker 첫 점검)에 `/admin/retention`의 "예약 파기
    승인"에 그날 dry-run 영수증이 보인다. 건수를 확인한다 —
    `withdrawn_users`(과거 탈퇴자 포함 이번에 처리할 인원), 이전·휴지통 여행 수, 휴지통에 들어갈 첨부, 다른 회원 여행에 남는
-   탈퇴자 장소·첨부, 폐기할 공유 링크, 메일·동의·DSR·위치 파기 건수, 처리 끝난 위치 대기열(`expired_location_outbox`)과
+   탈퇴자 장소·첨부, 폐기할 공유 링크, 메일·동의·DSR·관리자 로그인 기록(`expired_admin_auth_events`)·위치 파기 건수, 처리 끝난 위치 대기열(`expired_location_outbox`)과
    처리 못 한 대기열. 처음 켤 때는 과거 데이터가 한꺼번에 처리된다.
 3. 사유를 적고 승인한다(admin·cpo, 감사 `retention.schedule_approve`). 가장 최근 예약 dry-run만 승인할 수 있다.
 4. 승인 24시간 뒤 첫 예약 실행부터 실제로 지운다. 그 실행의 감사 행위자는 승인자다.

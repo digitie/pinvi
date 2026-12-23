@@ -26,6 +26,12 @@ def test_retention_defaults_follow_owner_decision() -> None:
     assert fields["pinvi_email_queue_retention_days"].default == 30
     assert fields["pinvi_consent_record_retention_months"].default == 36
     assert fields["pinvi_dsr_record_retention_months"].default == 36
+    assert fields["pinvi_admin_auth_event_retention_months"].default == 12
+    # 처리방침이 관리자 접근 기록을 "1년 이상" 둔다고 했다. 설정 실수로 더 짧아지지 않는다.
+    assert any(
+        getattr(rule, "ge", None) == 12
+        for rule in fields["pinvi_admin_auth_event_retention_months"].metadata
+    )
     assert fields["pinvi_location_log_purge_months"].default == 6
     assert fields["pinvi_naver_oauth_enabled"].default is False
     assert fields["pinvi_kakao_oauth_enabled"].default is False

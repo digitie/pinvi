@@ -563,6 +563,7 @@ RustFS 메타 테이블이다. curated → trip copy 시 새 row의 `source_atta
 #### `app.admin_accounts`, `app.admin_auth_events`
 
 관리자 계정의 사본(ID, 아이디, 권한, 사용 여부)과 관리자 로그인 기록이다. 비밀번호는 없다.
+로그인 기록은 1년 보관하고 보존기한 파기(ADR-083)가 지운다. 계정 사본은 지우지 않는다.
 [postgres-schema.md](postgres-schema.md) §6.0, [admin-login.md](architecture/admin-login.md).
 
 #### `app.admin_audit_log`
@@ -889,7 +890,7 @@ SPEC V8 O-6 / M-14에 따라 컬럼 추가:
 실행이 지운다(무효화되면 `revoked` + `approval_revoked_*`). 예약 행 unique는 `(schedule_date, scope)` — 실행은 `pii`·`location`
 두 행. `app.location_access_log_purge_anchor`(log_id PK, append-only)는 파기한 아카이브 행 가운데 남는 행의 직전 행과 마지막 행의
 `log_id`·`content_hash`만 담아 hash chain 앵커로 쓴다(개인정보 없음). 보존기간: `email_queue` 종결 + 30일,
-`user_consent_events` 다음 이벤트 + 3년(탈퇴자는 탈퇴 + 3년), `dsr_requests` 종결 + 3년, 위치 확인자료 6개월.
+`user_consent_events` 다음 이벤트 + 3년(탈퇴자는 탈퇴 + 3년), `dsr_requests` 종결 + 3년, `admin_auth_events` 1년, 위치 확인자료 6개월.
 
 `app.location_audit_outbox`에서 처리가 끝난 행(`processed_at`이 있음)은 `location_access_log`에 옮긴 사본이라 원본과 같은 기한에
 지운다. 원본 파기가 커밋된 뒤 PK 순서로 나눠 지우고, 지운 수를 그 run의 `result.location.outbox_rows_deleted`에 남긴다. 처리하지

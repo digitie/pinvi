@@ -1,4 +1,4 @@
-"""보존기한 파기의 추가 범주 — 탈퇴 회원 콘텐츠·메일 발송 기록·동의/권리 요청 기록·위치 아카이브(ADR-083).
+"""보존기한 파기의 추가 범주 — 탈퇴 회원 콘텐츠·메일 발송 기록·동의/권리 요청 기록·관리자 로그인 기록·위치 아카이브(ADR-083).
 
 `admin_retention`의 PII 익명화와 **같은 트랜잭션**에서 돈다. 후보 기준은 PII 익명화와 같다 — 탈퇴 신청
 (`users.status IN ('pending_delete', 'deleted')`) 뒤 유예 30일이 지난 일반 회원(운영 권한 역할 제외).
@@ -20,6 +20,7 @@
 
 기록 보존기간(소유자 결정 2026-11-30): 메일 발송 기록 마지막 발송·전달 이벤트 뒤 30일(DSR 결과 통지로 참조되는 메일은
 그 DSR이 남아 있는 동안 보존), 동의 이력 그 동의가 끝난 뒤 3년(탈퇴자는 탈퇴 신청 뒤 3년), DSR 종결 뒤 3년.
+관리자 로그인 기록(`admin_auth_events`)은 1년(소유자 결정 2026-12-24).
 메일 기준 시각은 `updated_at`이 아니라 발송·전달 시각이다 — 토큰 링크 제거 UPDATE가 `updated_at`을 밀어 파기를 늦추지 않게.
 """
 
@@ -117,6 +118,9 @@ def record_retention_params(*, now: datetime, user_pii_cutoff: datetime) -> dict
         "token_keys": token_keys,
         "consent_cutoff": _subtract_months(now, settings.pinvi_consent_record_retention_months),
         "dsr_cutoff": _subtract_months(now, settings.pinvi_dsr_record_retention_months),
+        "admin_auth_event_cutoff": _subtract_months(
+            now, settings.pinvi_admin_auth_event_retention_months
+        ),
         "location_purge_cutoff": _subtract_months(now, settings.pinvi_location_log_purge_months),
     }
 
@@ -235,6 +239,9 @@ _SUMMARY_SQL = text(
           AND COALESCE(completed_at, rejected_at, withdrawn_at, updated_at) <= :dsr_cutoff
       )::int AS expired_dsr_requests,
       (
+        SELECT count(*) FROM app.admin_auth_events WHERE occurred_at <= :admin_auth_event_cutoff
+      )::int AS expired_admin_auth_events,
+      (
         -- 같은 실행이 먼저 6개월 지난 원본을 아카이브로 옮긴 뒤 파기하므로, 원본과 아카이브를 함께 센다.
         (SELECT count(*) FROM app.location_access_log WHERE occurred_at <= :location_purge_cutoff)
         + (
@@ -269,6 +276,7 @@ _COUNT_KEYS = (
     "expired_consent_events",
     "expired_user_consents",
     "expired_dsr_requests",
+    "expired_admin_auth_events",
     "expired_location_archive",
     "expired_location_outbox",
 )
@@ -298,10 +306,12 @@ async def build_record_retention_summary(
         email_cutoff=params["email_cutoff"],
         consent_cutoff=params["consent_cutoff"],
         dsr_cutoff=params["dsr_cutoff"],
+        admin_auth_event_cutoff=params["admin_auth_event_cutoff"],
         location_purge_cutoff=params["location_purge_cutoff"],
         email_retention_days=settings.pinvi_email_queue_retention_days,
         consent_retention_months=settings.pinvi_consent_record_retention_months,
         dsr_retention_months=settings.pinvi_dsr_record_retention_months,
+        admin_auth_event_retention_months=settings.pinvi_admin_auth_event_retention_months,
         location_purge_months=settings.pinvi_location_log_purge_months,
         total_candidates=sum(v for k, v in counts.items() if k not in _INFORMATIONAL_KEYS),
         **counts,
@@ -464,13 +474,19 @@ _RECORDS_SQL = text(
       WHERE status IN ('completed', 'rejected', 'withdrawn')
         AND COALESCE(completed_at, rejected_at, withdrawn_at, updated_at) <= :dsr_cutoff
       RETURNING request_id
+    ),
+    admin_auth_events AS (
+      DELETE FROM app.admin_auth_events
+      WHERE occurred_at <= :admin_auth_event_cutoff
+      RETURNING event_id
     )
     SELECT
       (SELECT count(*) FROM minimized)::int AS email_token_links_removed,
       (SELECT count(*) FROM emails)::int AS email_queue_deleted,
       (SELECT count(*) FROM consent_events)::int AS consent_events_deleted,
       (SELECT count(*) FROM consents)::int AS user_consents_deleted,
-      (SELECT count(*) FROM dsr)::int AS dsr_requests_deleted
+      (SELECT count(*) FROM dsr)::int AS dsr_requests_deleted,
+      (SELECT count(*) FROM admin_auth_events)::int AS admin_auth_events_deleted
     """  # noqa: S608 - 고정 SQL 조각만 끼운다(사용자 입력 없음).
 )
 

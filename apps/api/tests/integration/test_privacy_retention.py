@@ -329,6 +329,14 @@ async def test_record_retention_purges_after_periods_and_keeps_dsr_evidence_mail
                     "notice": notice,
                 },
             )
+        for name, age in (("old", timedelta(days=367)), ("kept", timedelta(days=364))):
+            await db.execute(
+                text(
+                    "INSERT INTO app.admin_auth_events (event_type, outcome, username, occurred_at) "
+                    "VALUES ('login', 'succeeded', :name, :at)"
+                ),
+                {"name": name, "at": now - age},
+            )
         await db.commit()
 
     run = await _execute(session_factory, scope="pii", actor=None)
@@ -339,6 +347,7 @@ async def test_record_retention_purges_after_periods_and_keeps_dsr_evidence_mail
         "consent_events_deleted": 2,
         "user_consents_deleted": 1,
         "dsr_requests_deleted": 1,
+        "admin_auth_events_deleted": 1,
     }
     async with session_factory() as db:
         left = {row.to_email: row for row in (await db.scalars(select(EmailQueue))).all()}
@@ -346,12 +355,14 @@ async def test_record_retention_purges_after_periods_and_keeps_dsr_evidence_mail
             await db.execute(text("SELECT user_id, event FROM app.user_consent_events"))
         ).all()
         dsr_left = await db.scalar(text("SELECT count(*) FROM app.dsr_requests"))
+        logins = (await db.scalars(text("SELECT username FROM app.admin_auth_events"))).all()
     assert set(left) == {"fresh@pinvi.test", "pending@pinvi.test", "dsr@pinvi.test"}
     assert "reset_url" not in left["fresh@pinvi.test"].payload
     assert left["fresh@pinvi.test"].payload[TOKEN_LINK_REMOVED_MARKER] is True
     assert "verify_url" in left["pending@pinvi.test"].payload
     assert [(row.user_id, row.event) for row in events] == [(active, "withdrawn")]
     assert dsr_left == 1
+    assert logins == ["kept"]
 
 
 async def test_location_purge_uses_occurred_at_and_keeps_chain_anchors(

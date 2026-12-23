@@ -7957,6 +7957,15 @@
       "AdminRecordRetentionSummary": {
         "description": "ADR-083 — 탈퇴 회원 콘텐츠·메일 발송·동의/권리 요청 기록·위치 확인자료 아카이브의 파기 후보 수.",
         "properties": {
+          "admin_auth_event_cutoff": {
+            "format": "date-time",
+            "title": "Admin Auth Event Cutoff",
+            "type": "string"
+          },
+          "admin_auth_event_retention_months": {
+            "title": "Admin Auth Event Retention Months",
+            "type": "integer"
+          },
           "consent_cutoff": {
             "format": "date-time",
             "title": "Consent Cutoff",
@@ -7992,6 +8001,11 @@
           "email_token_payloads": {
             "default": 0,
             "title": "Email Token Payloads",
+            "type": "integer"
+          },
+          "expired_admin_auth_events": {
+            "default": 0,
+            "title": "Expired Admin Auth Events",
             "type": "integer"
           },
           "expired_consent_events": {
@@ -8119,10 +8133,12 @@
           "email_cutoff",
           "consent_cutoff",
           "dsr_cutoff",
+          "admin_auth_event_cutoff",
           "location_purge_cutoff",
           "email_retention_days",
           "consent_retention_months",
           "dsr_retention_months",
+          "admin_auth_event_retention_months",
           "location_purge_months"
         ],
         "title": "AdminRecordRetentionSummary",

@@ -1072,6 +1072,8 @@ class Settings(BaseSettings):
     # 동의·철회 기록과 정보주체 권리 요청(DSR) 기록은 3년(36개월).
     pinvi_consent_record_retention_months: int = Field(default=36, ge=1, le=240)
     pinvi_dsr_record_retention_months: int = Field(default=36, ge=1, le=240)
+    # 관리자 로그인 기록은 1년(소유자 결정 2026-12-24). 처리방침이 접근 기록을 "1년 이상" 둔다고 했으므로 12 미만은 거부한다.
+    pinvi_admin_auth_event_retention_months: int = Field(default=12, ge=12, le=240)
     # 위치정보 이용·제공사실 확인자료. 위치정보법 제16조 제2항이 "6개월 이상"을 요구하므로 6 미만은 거부한다.
     pinvi_location_log_purge_months: int = Field(default=6, ge=6, le=120)
 
