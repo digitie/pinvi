@@ -587,6 +587,23 @@ test.describe('컴팩트 팝업·날씨 — 일정', () => {
     expect(outer.width).toBe(44);
     expect(Math.abs(icon.x + icon.width / 2 - (outer.x + outer.width / 2))).toBeLessThan(1);
   });
+
+  test('PC에서도 글자를 200%로 키우면 내보내기가 내려가 여행 제목이 보인다', async ({ page }) => {
+    await page.setViewportSize({ width: 1024, height: 768 });
+    await mockRoutes(page);
+    await page.goto(`/trips/${tripId}`);
+    const title = page.getByTestId('trip-top-panel').getByRole('heading', { level: 1 });
+    const button = page.getByTestId('trip-export-open');
+    const top = async () => (await button.boundingBox())!.y - (await title.boundingBox())!.y;
+    // 100%에서는 한 줄이다.
+    expect(await top()).toBeLessThan(10);
+    await page.addStyleTag({ content: 'html { font-size: 200% !important; }' });
+    const room = await title.evaluate(
+      (el) => el.clientWidth / parseFloat(getComputedStyle(el).fontSize),
+    );
+    expect(room).toBeGreaterThanOrEqual(3);
+    expect(await top()).toBeGreaterThan(40);
+  });
 });
 
 test.describe('컴팩트 팝업·날씨 — 지도 팝업', () => {
