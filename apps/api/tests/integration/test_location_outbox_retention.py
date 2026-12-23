@@ -146,6 +146,8 @@ async def test_unprocessed_rows_are_kept_however_old(
                 db, now=datetime.now(UTC)
             )
         ]
+        # 확정은 호출자가 한다
+        await db.commit()
     assert deleted == [1]
     assert await _queue_ages(session_factory) == [(500, False)]
     # 기한이 지난 미처리 행이 있으면 위치 파기 전체가 멈추고 대기열도 그대로다
