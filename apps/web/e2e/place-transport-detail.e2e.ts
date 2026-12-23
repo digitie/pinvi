@@ -207,8 +207,15 @@ function timetableBody(identityKey: string) {
   };
 }
 
+/** 옆 역 하나. Map에서 찾은 장소가 있어야 누를 수 있다. */
+const stop = (name: string, place: typeof EXPLORE_FEATURE | null = null) => ({
+  station_name: name,
+  identity_key: `서울교통공사|1호선||${name}`,
+  place: place && { feature_id: place.feature_id, coord: place.coord },
+});
+
 function neighborsBody(identityKey: string) {
-  const known = (name: string) => ({ status: 'known', station_name: name, identity_key: null });
+  const known = (name: string) => ({ status: 'known', stops: [stop(name)] });
   const second = identityKey === LINE_B.identity_key;
   return {
     identity_key: identityKey,
@@ -223,10 +230,11 @@ function neighborsBody(identityKey: string) {
         route_name: second ? '2호선' : '1호선',
         previous: known(second ? '충정로(경기대입구)' : '시청'),
         next: second
-          ? { status: 'list_end', station_name: null, identity_key: null }
+          ? { status: 'list_end', stops: [] }
           : known('남영'),
       },
     ],
+    amenities: [] as unknown[],
   };
 }
 
@@ -627,6 +635,104 @@ test.describe('교통 장소 상세 시트 — 공항·지하철역(ADR-086)', (
   });
 });
 
+const amenity = (code: string, name: string, items: unknown[] = []) => ({
+  code,
+  name,
+  status: items.length > 0 ? 'listed' : 'no_data',
+  items,
+  reference_date: items.length > 0 ? '2025-12-31' : null,
+});
+
+/** 서울역 다음이 두 역으로 갈라지고 그중 시청만 지도에 있다. */
+function movingRoutes(page: Page) {
+  const body = neighborsBody(LINE_A.identity_key);
+  return mockRoutes(page, {
+    features: [STATION_A, STATION_B],
+    cards: {
+      [STATION_A.feature_id]: { transport_ref: STATION_REF, station_timetable_available: true },
+      [STATION_B.feature_id]: {
+        transport_ref: stationRef(LINE_B),
+        station_timetable_available: true,
+      },
+    },
+    overrides: {
+      [`detail:${LINE_A.identity_key}`]: {
+        body: {
+          ...body,
+          routes: [
+            {
+              ...body.routes[0]!,
+              next: { status: 'branched', stops: [stop('남영'), stop('시청', STATION_B)] },
+            },
+          ],
+          amenities: [
+            amenity('elevator', '엘리베이터', [
+              { ground: '지하', floor: '1', end_ground: '지상', end_floor: '1', exit_number: '1' },
+            ]),
+            amenity('toilet', '화장실', [{ gate: '내부', ground: '지하', floor: '2' }]),
+            amenity('nursing_room', '수유실'),
+            amenity('escalator', '에스컬레이터', [{ location: '4번 승강장' }]),
+          ],
+        },
+      },
+    },
+  });
+}
+
+for (const viewport of [
+  { width: 390, height: 844 },
+  { width: 1440, height: 900 },
+]) {
+  test.describe(`교통 장소 상세 시트 — 옆 역으로 이동 (${viewport.width}px)`, () => {
+    test.use({ viewport });
+
+    test('교통 장소 상세 시트 — 뒤로 가기는 앞에 보던 역, X는 상세 닫기', async ({ page }) => {
+      const calls = await movingRoutes(page);
+      const sheet = await openExploreDetailSheet(page, STATION_A);
+      const title = sheet.getByRole('heading', { level: 2 });
+      const next = sheet.getByRole('button', { name: '시청 상세 보기' });
+      // 지도에 없는 역은 이름만 있다.
+      await expect(sheet.getByRole('list', { name: '앞뒤 역' }).getByRole('button')).toHaveCount(1);
+      await next.click();
+      await expect(title).toHaveText('시청역');
+      await expect(sheet.getByRole('region', { name: '서울교통공사 2호선 시간표' })).toBeVisible();
+      await expect(
+        page.locator(`.maplibregl-marker[data-interaction-id="feature:${STATION_B.feature_id}"]`),
+      ).toBeInViewport({ ratio: 1 });
+      await expect(page.getByTestId('feature-detail-modal')).toHaveCount(1);
+
+      await page.goBack();
+      await expect(title).toHaveText('서울역');
+      await next.click();
+      await expect(title).toHaveText('시청역');
+      await sheet.getByRole('button', { name: '닫기', exact: true }).click();
+      await expect(sheet).toBeHidden();
+      await expect(page).toHaveURL(/\/map/);
+      // 옮겨 갈 때 옆 역만 새로 부르고, 돌아온 역은 다시 부르지 않는다.
+      expect(new Set(calls.detailKeys)).toEqual(new Set([LINE_A.identity_key, LINE_B.identity_key]));
+    });
+
+    test('교통 장소 상세 시트 — 편의시설은 이어 보이고 위치와 나머지는 펼쳐 본다', async ({ page }) => {
+      await movingRoutes(page);
+      const sheet = await openExploreDetailSheet(page, STATION_A);
+      const section = sheet.getByRole('region', { name: '편의시설' });
+      await expect(section.getByRole('button')).toHaveText([
+        /^엘리베이터/,
+        /^화장실/,
+        '나머지 시설 1가지 보기',
+      ]);
+      await expect(section).toContainText('기준일 2025년 12월 31일');
+      await section.getByRole('button', { name: /^엘리베이터/ }).click();
+      await expect(section.getByRole('list', { name: '엘리베이터 위치' })).toHaveText(
+        '지하 1층 ↔ 지상 1층1번 출구',
+      );
+      await section.getByRole('button', { name: '나머지 시설 1가지 보기' }).click();
+      await expect(section.getByRole('button', { name: /^에스컬레이터/ })).toBeVisible();
+      expect(await horizontalOverflow(page)).toBeLessThanOrEqual(0);
+    });
+  });
+}
+
 test.describe('교통 장소 상세 시트 — 390px', () => {
   test.use({ viewport: { width: 390, height: 844 } });
 
@@ -667,7 +773,7 @@ test.describe('교통 장소 상세 시트 — 390px', () => {
       await page.setViewportSize({ width, height: 844 });
       const key = LINE_A.identity_key;
       const body = neighborsBody(key);
-      const side = (name: string) => ({ status: 'known', station_name: name, identity_key: null });
+      const side = (name: string) => ({ status: 'known', stops: [stop(name)] });
       await mockRoutes(page, {
         features: [STATION_A],
         cards: {

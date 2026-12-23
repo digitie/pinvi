@@ -47,7 +47,7 @@ PinVi **서버**가 kor-travel-transport의 token 보호 service export(`/v1/ser
   | 공항 출도착 | IATA + 한국 날짜(transport가 답한 `local_date`가 PinVi 오늘과 같을 때만 넣는다 — 자정 무렵 어긋나면 캐시하지 않는다) | 60초 | transport가 제공기관 응답을 이미 5분 캐시·single-flight로 공개 화면과 나눠 쓴다 — PinVi는 같은 worker의 연달은 열기만 흡수하고 그 위에 지연을 거의 더하지 않는다 |
   | 공항 주차 | IATA | 120초 | 공항 주차 수집 주기가 5분 — 그보다 짧게 둬 새 관측이 화면에 늦게 닿는 시간을 줄인다 |
   | 역 시간표 | identity_key + 한국 날짜 | 60초 | 응답의 "다음 열차 3개"는 열차가 지나가면 바뀐다(transport ETag도 그때 바뀐다). 도시철도 배차가 수 분이라 길게 두면 떠난 열차를 "다음 열차"로 보인다 |
-  | 역 상세(앞뒤 역) | identity_key | 1시간(`stored`가 아니면 5분) | 노선의 역 순서는 일주일에 한 번 받는다. 아직 받지 않은 노선은 수집된 뒤 곧 보이게 짧게 둔다 |
+  | 역 상세(앞뒤 역, 편의시설) | identity_key | 1시간(`stored`가 아니면 5분) | 노선의 역 순서는 일주일에 한 번 받는다. 아직 받지 않은 노선은 수집된 뒤 곧 보이게 짧게 둔다 |
 
 - 출도착은 worker 안에서 **같은 공항·날짜 요청을 하나로 합친다**(진행 중인 조회 하나를 함께 기다린다, 대기자마다 사본, 대기자가 끊겨도
   조회는 끝까지 돈다, 실패는 남기지 않는다). 여러 사용자가 같은 공항 시트를 동시에 열어도 출도착 lane 2자리를 같은 요청으로 다 쓰지 않는다.
@@ -125,7 +125,7 @@ PinVi **서버**가 kor-travel-transport의 token 보호 service export(`/v1/ser
 id·`status_level`을 버리고 `typical`은 `sample_days`·`occupancy_ratio`만 남긴다. `weekday_hour_available`은 transport 값이 true이고
 `weekday_hour`가 있을 때만 true다(사전집계가 없으면 패턴 칸만 숨긴다). `meta.source_status=stale`은 `stale: true`.
 
-## 3.3 PinVi 표면 — 지하철역 시간표와 앞뒤 역
+## 3.3 PinVi 표면 — 지하철역 시간표, 앞뒤 역, 편의시설
 
 키는 카드 `transport_ref.lines[].identity_key`(transport 형식 `운영기관|노선|역번호|역명`, `|` 유지 — Map 자연키 `::` 형식이 아니다)다.
 서버는 노선마다 `timetable_supported`를 더한다 — `source == "kric_general_portal"`이거나 키가 `kric_general_portal:`로 시작하면(일반철도·
@@ -145,9 +145,11 @@ true다. 계약 정본: transport main 158e9ad3 `docs/service-rail-station-detai
 - 시간표가 없는 상태(`not_collected`·`unlinked`·`day_unresolved`)는 200이다. 시각(`first_time`·`last_time`·`departure_time`·
   `arrival_time`)은 원문 `HHMMSS`·`HHMM`·`HH:MM[:SS]`을 `HH:MM`으로 맞춘다(모르는 형식은 원문). `stale`은 transport `stale` 또는
   `meta.source_status=stale`.
-- 역 상세는 키 검사와 일반철도 거르기를 시간표와 함께 쓰고, transport 응답 가운데 앞뒤 역만 낸다. 이웃은 `status=known`일 때만 이름이
-  있다. 노선 전체 순서(`stops`)는 지선이 섞여 있어 내지 않는다. 노선 순서가 없는 상태(`not_collected`·`no_data`·`not_listed`·
+- 역 상세는 키 검사와 일반철도 거르기를 시간표와 함께 쓰고, transport 응답 가운데 앞뒤 역과 편의시설(`amenities`)만 낸다. 이웃은 `status`가
+  `known`이거나 `branched`일 때만 이름이 있다. `amenities`가 없는 옛 transport면 빈 배열로 낸다. 노선 전체 순서(`stops`)는 지선이 섞여 있어 내지 않는다. 노선 순서가 없는 상태(`not_collected`·`no_data`·`not_listed`·
   `unlinked`)는 200이다. 404는 `RAIL_STATION_DETAIL_UNAVAILABLE`, reason `station_not_found`·`detail_unsupported`다.
+- 이웃 역의 장소는 Map `GET /v1/features/rail-stations`에서 한 번에 찾아 1시간 보관한다(`kor-travel-map-rest-api.md` §2.5a). 찾지 못하거나
+  Map이 실패하면 이름만 낸다.
 
 ## 4. 웹 — 주유소 상세 시트
 
@@ -201,8 +203,11 @@ true다. 계약 정본: transport main 158e9ad3 `docs/service-rail-station-detai
   `not_collected`·`unlinked`·`day_unresolved`·심야·`no_data`는 상태 안내 한 줄. `next_departures_available=false`면 "전체 시간표를
   확인해 주세요.", true인데 남은 열차가 없으면 "오늘 운행이 끝났어요.". "시간표 기준 예정 시각 · 실시간 아님"은 시간표를 보일 때만
   붙는다. 404면 다른 노선은 고를 수 있게 두고 "이 노선은 시간표가 없어요."를 보이며, 하나뿐인 노선이면 칸을 숨긴다. 노선 이름표,
-  고른 노선 버튼, 앞뒤 역 띠는 노선 색으로 그린다(아래 표). 노선 버튼 아래에 앞뒤 역 이름을 한 줄로 보인다(`StationNeighbors.tsx`). 확인된 쪽만 보이고 누를 수
-  없으며, 모르거나 실패하면 줄이 없다. 시간표보다 0.5초 넘게 늦으면 그 노선을 보는 동안은 넣지 않는다(노선을 바꾸거나 상세를 다시 열면 넣는다). 일반철도·KTX 노선은 그리지도 부르지도 않는다. 400·422는 칸 숨김(끝없는 "다시 시도"를 만들지 않는다).
+  고른 노선 버튼, 앞뒤 역 띠는 노선 색으로 그린다(아래 표). 노선 버튼 아래에 앞뒤 역 이름을 한 줄로 보인다(`StationNeighbors.tsx`). 확인된 쪽만 보이고, 갈라지는
+  쪽은 두 역을 모두 보인다. 지도에 있는 역은 누르면 같은 상세 안에서 그 역으로 바뀐다. 뒤로 가기는 앞에 보던 역으로 돌아가고 X는 상세를
+  닫는다(`useStationTrail`). 모르거나 실패하면 줄이 없다. 시간표보다 0.5초 넘게 늦으면 그 노선을 보는 동안은 넣지 않는다(노선을 바꾸거나 상세를 다시 열면 넣는다). 일반철도·KTX 노선은 그리지도 부르지도 않는다. 400·422는 칸 숨김(끝없는 "다시 시도"를 만들지 않는다).
+- 편의시설(`StationAmenities.tsx`)은 시간표 아래에 이어 보인다. 엘리베이터·화장실·수유실·고객센터·휠체어 충전기를 먼저 보이고 나머지는
+  접는다. 자료 기준일은 이 역에 자료가 있는 시설 가운데 가장 이른 날이다. 이 역의 자료가 하나도 없으면 칸이 없다.
 - 노선 색을 빼면 색은 토큰만, 컨트롤 44px(`min-h-11`), 390px에서 행은 `grid`·`truncate`로 감싼다. 계산은 `lib/airportInsights.ts`·`lib/stationTimetable.ts`.
 
 ### 노선 색

@@ -941,6 +941,85 @@ test.describe('컴팩트 팝업·날씨 — 뒤로 가기', () => {
     await expect(page).toHaveURL(/\/trips$/);
   });
 
+  for (const width of [390, 1440]) {
+    test(`컴팩트 팝업·날씨 — 여행의 역에서 옆 역으로 갔다가 돌아온다 (${width}px)`, async ({ page }) => {
+      canvasOnly();
+      await page.setViewportSize({ width, height: 844 });
+      const line = (id: string) => ({
+        identity_key: `서울교통공사|1호선||${id}`,
+        source: 'kric_public_file',
+        operator_name: '서울교통공사',
+        line_name: '1호선',
+        timetable_supported: true,
+      });
+      await json(page, /.*\/features\/[^/]+\/detail-card(\?.*)?$/, (url) => ({
+        ...detailCard(featureIdOf(url)),
+        name: featureIdOf(url) === 'feat-bella' ? '벨라스테이춘천' : '옆역',
+        station_timetable_available: true,
+        transport_ref: {
+          kind: 'rail_station',
+          anchor_identity_key: line(featureIdOf(url)).identity_key,
+          lines: [line(featureIdOf(url))],
+        },
+      }));
+      await page.route(/.*\/transport\/rail-stations\/timetable\?.*$/, (route) =>
+        route.fulfill({
+          status: 404,
+          contentType: 'application/json',
+          body: JSON.stringify({
+            error: {
+              code: 'RAIL_STATION_TIMETABLE_UNAVAILABLE',
+              message: 'x',
+              details: { reason: 'station_not_found' },
+            },
+          }),
+        }),
+      );
+      await json(page, /.*\/transport\/rail-stations\/detail\?.*$/, (url) => ({
+        identity_key: url.searchParams.get('identity_key'),
+        station_name: '벨라',
+        status: 'stored',
+        stale: false,
+        collected_at: `${DATE}T05:00:00+09:00`,
+        source_name: 'KRIC',
+        routes: [
+          {
+            route_code: '1',
+            route_name: '1호선',
+            previous: { status: 'list_end', stops: [] },
+            next: {
+              status: 'known',
+              stops: [
+                {
+                  station_name: '옆역',
+                  identity_key: '서울교통공사|1호선||옆역',
+                  place: { feature_id: 'feat-next', coord: MAP_FEATURE.coord },
+                },
+              ],
+            },
+          },
+        ],
+        amenities: [],
+      }));
+      await enterTrip(page);
+      if (width === 390) await closeMobileTripPanel(page);
+      const marker = page.locator('.maplibregl-marker.trip-map-marker').first();
+      await marker.click();
+      await page.getByTestId('trip-map-detail-open').click();
+      const panel = page.getByTestId('place-info-panel');
+      await panel.getByRole('button', { name: '옆역 상세 보기' }).click();
+      await expect(panel.getByRole('heading', { level: 2 })).toHaveText('옆역');
+      // 여행에 없는 역이라 저장 표시가 없다.
+      await expect(panel.getByText('저장', { exact: true })).toHaveCount(0);
+      await page.goBack();
+      await expect(panel.getByTestId('place-info-title')).toHaveText('벨라스테이춘천');
+      await expect(marker).toBeInViewport({ ratio: 1 });
+      await page.goBack();
+      await expect(panel).toHaveCount(0);
+      await expect(page).toHaveURL(new RegExp(`/trips/${tripId}$`));
+    });
+  }
+
   test('컴팩트 팝업·날씨 — 휴대전화 상세는 요약에서 전체로 펴지고 되돌아온다', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await enterTrip(page);
