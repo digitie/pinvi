@@ -435,10 +435,18 @@ test.describe('컴팩트 팝업·날씨 — 일정', () => {
       provider: 'python-kma-api',
       value_text: '건조주의보',
     };
+    const hourly = Array.from({ length: 24 }, (_, hour) => ({
+      metric_key: 'TMP',
+      forecast_style: 'short',
+      provider: 'python-kma-api',
+      valid_at: new Date(Math.ceil(Date.now() / 3_600_000 + hour) * 3_600_000).toISOString(),
+      value_number: 6,
+      unit: 'deg_c',
+    }));
     await json(page, /.*\/pois\/[0-9a-f-]{36}\/weather(\/detail)?$/, (url) => {
       if (url.pathname.endsWith('/detail')) requests.push(url.pathname);
       const card = featureWeather('feat-bella');
-      return { ...card, metrics: [...card.metrics, alert] };
+      return { ...card, metrics: [...card.metrics, ...hourly, alert] };
     });
     await page.goto(`/trips/${tripId}`);
     const row = page.getByRole('button', { name: /벨라스테이춘천/ }).first();
@@ -448,17 +456,17 @@ test.describe('컴팩트 팝업·날씨 — 일정', () => {
       await expect(panel.getByTestId('place-info-alert')).toContainText('건조주의보');
       // 읽는 이름에 보이는 기온이 그대로 든다.
       await expect(panel.getByTestId('weather-badge')).toHaveAccessibleName(
-        /^현재 .+, -?\d+°, .*기상 특보 1건 — 날씨 예보 보기$/,
+        /^현재 \S+ -?\d+° (최고 -?\d+° 최저 -?\d+° )?기상 특보 1건 — 날씨 예보 보기$/,
       );
       await panel.getByTestId('weather-badge').click();
       const weather = panel.getByRole('region', { name: '날씨·예보' });
       await expect(weather).toBeFocused();
       await expect(weather.getByTestId('weather-alerts')).toBeInViewport();
       // 시간별 줄은 초점을 받아 화살표로 넘긴다.
-      const hourly = weather.getByRole('region', { name: '시간별 예보' });
-      await hourly.focus();
+      const strip = weather.getByRole('region', { name: '시간별 예보' });
+      await strip.focus();
       await page.keyboard.press('ArrowRight');
-      await expect.poll(() => hourly.evaluate((el) => el.scrollLeft)).toBeGreaterThan(0);
+      await expect.poll(() => strip.evaluate((el) => el.scrollLeft)).toBeGreaterThan(0);
       await expect.poll(() => requests.length).toBe(1);
       await expect(page.getByTestId('weather-forecast-popup')).toHaveCount(0);
       // 날씨 닫기 — 상세는 남고 맨 위 요약으로 돌아가며 초점은 날씨 버튼에 있다.

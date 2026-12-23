@@ -66,7 +66,7 @@ export function WeatherBadge({
         night={current.night}
         className={pill ? 'size-5' : 'size-4'}
       />
-      <span className="sr-only">{`현재 ${conditionLabel(current.condition)}, `}</span>
+      <span className="sr-only">{`현재 ${conditionLabel(current.condition)}`}</span>
       <span className="font-semibold text-ink" data-testid="weather-badge-temp">
         {formatTemp(current.temp)}
       </span>
@@ -74,8 +74,8 @@ export function WeatherBadge({
         <>
           <span className="sr-only">
             {pill
-              ? `, 최고 ${formatTemp(range.max)} 최저 ${formatTemp(range.min)}`
-              : ', 최고/최저 '}
+              ? `최고 ${formatTemp(range.max)} 최저 ${formatTemp(range.min)}`
+              : '최고/최저'}
           </span>
           {!pill && (
             <span className="text-muted" data-testid="weather-badge-range">
@@ -87,7 +87,7 @@ export function WeatherBadge({
       {alertCount > 0 && (
         <>
           <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-error-text" aria-hidden="true" />
-          <span className="sr-only">{`, 기상 특보 ${alertCount}건`}</span>
+          <span className="sr-only">{`기상 특보 ${alertCount}건`}</span>
         </>
       )}
       {pill && <ChevronRight className="size-4 shrink-0 text-muted" aria-hidden="true" />}
@@ -118,7 +118,7 @@ export function WeatherBadge({
       data-testid="weather-badge"
     >
       {body}
-      <span className="sr-only">{` — 날씨 예보 ${pill ? '보기' : '열기'}`}</span>
+      <span className="sr-only">{`— 날씨 예보 ${pill ? '보기' : '열기'}`}</span>
     </button>
   );
 }
