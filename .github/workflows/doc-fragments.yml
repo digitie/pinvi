@@ -17,8 +17,8 @@ permissions:
 
 jobs:
   doc-fragments:
-    uses: digitie/kor-travel-common/.github/workflows/fragments-check.yml@c0dde14d3c6079a15c26a2094fa5e942226dfbbe
+    uses: digitie/kor-travel-common/.github/workflows/fragments-check.yml@077057c7506e095b49091d49b3c1cdd9e2ba721b
     with:
       name: doc-fragments
-      common-ref: c0dde14d3c6079a15c26a2094fa5e942226dfbbe
+      common-ref: 077057c7506e095b49091d49b3c1cdd9e2ba721b
       config: docs/fragments.toml

@@ -116,7 +116,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: digitie/kor-travel-common
-          ref: c0dde14d3c6079a15c26a2094fa5e942226dfbbe
+          ref: 077057c7506e095b49091d49b3c1cdd9e2ba721b
           path: common-python-policy
           persist-credentials: false
 
