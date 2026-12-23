@@ -37,7 +37,7 @@ for (const width of [1440, 390]) {
     const main = page.getByRole('main');
     await expect(main.getByRole('link', { name: '공휴일과 절기' }).first()).toBeVisible();
     await expect(main.getByText('수집 6개')).toBeVisible();
-    await expect(main.getByText('운영 작업', { exact: true }).first()).toBeVisible();
+    await expect(main.getByText('운영 작업').filter({ visible: true }).first()).toBeVisible();
     await expect(page.getByRole('button', { name: /바꾸기/ })).toHaveCount(0);
     // 화면이 가로로 넘치지 않는다.
     expect(

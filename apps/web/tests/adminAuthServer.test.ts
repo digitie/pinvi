@@ -192,6 +192,14 @@ it('관리자가 자기 계정에 개인정보 보호책임자를 줄 수 있고
   expect(events.reverse()).toMatchObject(
     changes.map(({ action, username }) => ({ actor: 'root', target: username, action })),
   );
+  // 어떤 권한을 주었는지도 남는다.
+  expect(
+    events.map((event: Record<string, unknown>) => [event.roles_before, event.roles_after]),
+  ).toEqual([
+    [['admin'], ['admin']],
+    [['admin'], ['admin', 'cpo']],
+    [[], ['cpo']],
+  ]);
   // API도 바뀐 권한을 받는다.
   const synced = api.filter(({ path }) => path === '/admin/internal/accounts');
   expect(JSON.parse(synced.at(-1)!.body).accounts).toMatchObject([

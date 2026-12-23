@@ -54,7 +54,7 @@ CATALOG = CollectionCatalog(
                 cron=_CRONS["kasi_special_days_job_schedule"],
                 reason="새로 정해진 임시공휴일을 하루 안에 받습니다.",
             ),
-            edit=EditRule(locked_reason="PinVi는 주기를 코드에서만 바꿉니다"),
+            edit=EditRule(locked_reason="코드에서만 바꿈"),
         ),
         _internal(
             "pinvi_telegram_notification_planner_schedule",

@@ -510,10 +510,6 @@ body {
   .hover\:bg-muted:is(:hover, [aria-expanded='true']):not([aria-pressed='true']) {
   background-color: var(--color-admin-subtle);
 }
-/* 공통 창의 하단 줄은 색을 정하지 않은 테두리를 쓴다. */
-:is([data-slot='dialog-footer'], [data-slot='alert-dialog-footer']) {
-  border-color: var(--color-admin-line);
-}
 
 /* 관리자만 공통 부품의 radius를 밀도 프로필에 맞춘다. */
 [data-pv-surface='admin'],
