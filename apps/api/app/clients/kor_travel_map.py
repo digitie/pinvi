@@ -50,6 +50,8 @@ KEEPALIVE_EXPIRY_SECONDS: float = 3.0
 
 #: 회로 범위. 한 표면의 실패가 다른 표면을 끊지 않는다(#702 — 전국 viewport timeout이 검색·상세·trip
 #: batch까지 120초 503으로 만들었다).
+#: ``features``: 장소·해수욕장·축제 상세 하나. ``search``: 이름 검색. ``trips``: 여행에 담은 장소 묶음(batch) —
+#: 무거운 묶음이나 검색이 느려도 상세가 끊기지 않고, 그 반대도 마찬가지다.
 #: ``festivals``: 공개 월별 축제 목록 — 첫 조회 월의 느린 응답이 검색·상세를 끊지 않게(#714).
 #: `areas`는 상세 카드의 선택 정보(containing-areas) — 실패가 핵심 상세(`features`) 회로를 열지 않게 따로 둔다.
 #: ``lists``: 공개 해수욕장 목록, 해수욕장·축제 지도 표시, 분류의 개수 집계 — 검색·상세·trip batch·지도
@@ -57,7 +59,15 @@ KEEPALIVE_EXPIRY_SECONDS: float = 3.0
 #: ``fuel_refs``: 주유소가 숨김 대상인지 확인하는 상세 조회 — 보조 확인이라 검색·상세와 따로 둔다.
 #: ``rail_stations``: 역 상세의 앞뒤 역을 장소로 잇는 조회 — 실패해도 이름은 보이므로 따로 둔다.
 CircuitScope = Literal[
-    "features", "viewport", "festivals", "areas", "lists", "fuel_refs", "rail_stations"
+    "features",
+    "search",
+    "trips",
+    "viewport",
+    "festivals",
+    "areas",
+    "lists",
+    "fuel_refs",
+    "rail_stations",
 ]
 #: 동시 호출 상한(bulkhead) 범위(#621). 회로 범위와 같다.
 #: 한 표면이 느려져 자리를 다 써도 다른 표면은 자기 자리로 Map에 닿는다.
@@ -479,11 +489,13 @@ class KorTravelMapClient:
         if max_concurrent_requests < 1:
             raise ValueError("max_concurrent_requests는 양수여야 합니다.")
         # 논리 호출(재시도·backoff 포함)마다 자기 표면의 worker 내 한 자리를 쓴다. 대기열은 만들지 않는다.
-        # 표면을 하나로 묶으면 느린 viewport가 상세·trip view의 자리까지 가져간다(#621).
+        # 표면을 하나로 묶으면 느린 viewport나 여행 묶음이 상세의 자리까지 가져간다(#621).
         # 축제는 공유 조회 task 수를 `_festivals_slots`(4)가 바깥에서 묶고 task마다 `_send`가 한 번이라,
         # 안쪽 자리를 같은 값으로 두면 안쪽은 결코 거부하지 않는다(덮어쓰기 대상도 아니다).
         limits: dict[BulkheadScope, int] = {
             "features": max_concurrent_requests,
+            "search": max_concurrent_requests,
+            "trips": max_concurrent_requests,
             "viewport": max_concurrent_requests,
             "festivals": FESTIVALS_MAX_CONCURRENT_REQUESTS,
             "lists": LISTS_MAX_CONCURRENT_REQUESTS,
@@ -504,6 +516,8 @@ class KorTravelMapClient:
         }
         self._circuits: dict[CircuitScope, TransportCircuit] = {
             "features": TransportCircuit(clock=clock),
+            "search": TransportCircuit(clock=clock),
+            "trips": TransportCircuit(clock=clock),
             "viewport": TransportCircuit(clock=clock),
             "festivals": TransportCircuit(clock=clock),
             "areas": TransportCircuit(clock=clock),
@@ -969,6 +983,7 @@ class KorTravelMapClient:
                 "POST",
                 "/v1/features/batch",
                 json={"items": request_items, "projection": "trip_card"},
+                circuit="trips",
             )
             if response.status_code == status.HTTP_404_NOT_FOUND:
                 raise KorTravelMapContractError("feature batch endpoint가 404를 반환했습니다.")
@@ -1078,7 +1093,13 @@ class KorTravelMapClient:
         if include_total:
             params["include_total"] = True
         data, meta = self._payload(
-            await self._send("GET", "/v1/features/search", params=params, allow_public_api_key=True)
+            await self._send(
+                "GET",
+                "/v1/features/search",
+                params=params,
+                allow_public_api_key=True,
+                circuit="search",
+            )
         )
         return self._thread_page(data, meta)
 
@@ -1521,6 +1542,8 @@ def create_kor_travel_map_client(app_settings: Settings) -> KorTravelMapClient:
         batch_chunk_size=app_settings.pinvi_kor_travel_map_batch_chunk_size,
         surface_concurrency={
             "features": app_settings.pinvi_kor_travel_map_features_max_concurrency,
+            "search": app_settings.pinvi_kor_travel_map_search_max_concurrency,
+            "trips": app_settings.pinvi_kor_travel_map_trips_max_concurrency,
             "viewport": app_settings.pinvi_kor_travel_map_viewport_max_concurrency,
         },
     )

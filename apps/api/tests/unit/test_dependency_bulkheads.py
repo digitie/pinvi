@@ -152,6 +152,8 @@ async def test_factories_take_caps_from_settings() -> None:
 
     app_settings = Settings(
         pinvi_kor_travel_map_features_max_concurrency=11,
+        pinvi_kor_travel_map_search_max_concurrency=9,
+        pinvi_kor_travel_map_trips_max_concurrency=8,
         pinvi_kor_travel_map_viewport_max_concurrency=7,
         pinvi_kor_travel_map_transport_max_concurrency=3,
         pinvi_kor_travel_geo_max_concurrency=5,
@@ -163,6 +165,8 @@ async def test_factories_take_caps_from_settings() -> None:
     try:
         assert map_client._bulkhead_limits == {
             "features": 11,
+            "search": 9,
+            "trips": 8,
             "viewport": 7,
             "festivals": 4,
             "lists": 2,
@@ -193,15 +197,19 @@ def test_default_caps_keep_db_surfaces_near_the_old_shared_sixteen() -> None:
     # Map PostgreSQL을 읽는 표면만 합한다 — 교통과 날씨는 별도 서비스다.
     db_total = (
         defaults.pinvi_kor_travel_map_features_max_concurrency
+        + defaults.pinvi_kor_travel_map_search_max_concurrency
+        + defaults.pinvi_kor_travel_map_trips_max_concurrency
         + defaults.pinvi_kor_travel_map_viewport_max_concurrency
         + FESTIVALS_MAX_CONCURRENT_REQUESTS
         + LISTS_MAX_CONCURRENT_REQUESTS
     )
     # 표면을 나눠도 worker당 Map DB 동시 부하가 예전 공용 16의 1.5배를 넘지 않는다.
     assert db_total <= 24
-    # DB 표면 가운데 상세·trip view(features)가 가장 큰 몫이다.
+    # DB 표면 가운데 상세(features)가 가장 큰 몫이다.
     assert defaults.pinvi_kor_travel_map_features_max_concurrency == max(
         defaults.pinvi_kor_travel_map_features_max_concurrency,
+        defaults.pinvi_kor_travel_map_search_max_concurrency,
+        defaults.pinvi_kor_travel_map_trips_max_concurrency,
         defaults.pinvi_kor_travel_map_viewport_max_concurrency,
     )
 

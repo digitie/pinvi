@@ -205,17 +205,14 @@ async def _lock_command_scope(
 
 
 async def _locked_plan(db: AsyncSession, collection_id: uuid.UUID) -> CuratedTripPlan | None:
-    return cast(
-        CuratedTripPlan | None,
-        await db.scalar(
-            select(CuratedTripPlan)
-            .where(
-                CuratedTripPlan.source_system == _SOURCE_SYSTEM,
-                CuratedTripPlan.source_curation_collection_id == collection_id,
-                CuratedTripPlan.deleted_at.is_(None),
-            )
-            .with_for_update()
-        ),
+    return await db.scalar(
+        select(CuratedTripPlan)
+        .where(
+            CuratedTripPlan.source_system == _SOURCE_SYSTEM,
+            CuratedTripPlan.source_curation_collection_id == collection_id,
+            CuratedTripPlan.deleted_at.is_(None),
+        )
+        .with_for_update()
     )
 
 

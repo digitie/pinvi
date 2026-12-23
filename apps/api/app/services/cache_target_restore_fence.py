@@ -5,7 +5,6 @@ from __future__ import annotations
 import uuid
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from typing import cast
 
 from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
@@ -71,13 +70,10 @@ async def _locked_attempt(
 ) -> KtmCacheTargetRestoreFenceAttempt | None:
     async with session_factory() as db:
         async with db.begin():
-            return cast(
-                KtmCacheTargetRestoreFenceAttempt | None,
-                await db.scalar(
-                    select(KtmCacheTargetRestoreFenceAttempt)
-                    .where(KtmCacheTargetRestoreFenceAttempt.idempotency_key == idempotency_key)
-                    .with_for_update()
-                ),
+            return await db.scalar(
+                select(KtmCacheTargetRestoreFenceAttempt)
+                .where(KtmCacheTargetRestoreFenceAttempt.idempotency_key == idempotency_key)
+                .with_for_update()
             )
 
 

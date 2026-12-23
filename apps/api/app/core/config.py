@@ -844,11 +844,13 @@ class Settings(BaseSettings):
         le=200,
     )  # /v1/features/batch cap
     # Map 표면별 worker 내 동시 호출 상한(#621). 꽉 차면 기다리지 않고 `BULKHEAD_FULL`(공개 503)이다.
-    # 회로 범위(#702)와 같은 단위라 느린 viewport가 상세·검색·trip view의 자리를
-    # 가져가지 못한다. 축제 월별 조회(4)와 공개 목록(2)은 별도 상수를 쓴다. PostgreSQL을 읽는 표면(features·
-    # viewport·축제·목록)의 합은 10+4+4+2=20이다 — worker당 Map DB 부하가 크게 늘지 않게. 상세 카드의 선택
-    # 정보(areas)는 기본이 꺼짐이라 뺐다. 켜면 features와 같은 수(10)가 더해진다.
-    pinvi_kor_travel_map_features_max_concurrency: int = Field(default=10, ge=1, le=64)
+    # 회로 범위(#702)와 같은 단위라 상세(features)·검색(search)·여행 묶음(trips)·viewport가
+    # 서로의 자리를 가져가지 못한다. 축제 월별 조회(4)와 공개 목록(2)은 별도 상수를 쓴다. PostgreSQL을 읽는 표면(상세·검색·
+    # 여행 묶음·viewport·축제·목록)의 합은 6+4+4+4+4+2=24다 — worker당 Map DB 부하가 크게 늘지 않게. 상세 카드의 선택
+    # 정보(areas)는 기본이 꺼짐이라 뺐다. 켜면 features와 같은 수(6)가 더해진다.
+    pinvi_kor_travel_map_features_max_concurrency: int = Field(default=6, ge=1, le=64)
+    pinvi_kor_travel_map_search_max_concurrency: int = Field(default=4, ge=1, le=64)
+    pinvi_kor_travel_map_trips_max_concurrency: int = Field(default=4, ge=1, le=64)
     pinvi_kor_travel_map_viewport_max_concurrency: int = Field(default=4, ge=1, le=64)
     # 이전 환경 이름을 보존한다. Transport 전용 상태 조회 회로에만 적용한다.
     pinvi_kor_travel_map_transport_max_concurrency: int = Field(default=16, ge=1, le=64)

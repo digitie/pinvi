@@ -18,7 +18,9 @@ cpSync(path.join(web, '.next/static'), path.join(app, '.next/static'), { recursi
 
 const child = spawn(process.execPath, ['server.js'], {
   cwd: app,
-  env: { ...process.env, HOSTNAME: host, PORT: port },
+  // 시험의 route.fetch는 놀던 연결을 다시 쓴다. 기본값(5초)이면 서버가 닫는 순간과 겹쳐 ECONNRESET이 난다.
+  // 시험이 도는 동안 서버가 먼저 닫지 않게 한 시간으로 둔다.
+  env: { KEEP_ALIVE_TIMEOUT: '3600000', ...process.env, HOSTNAME: host, PORT: port },
   stdio: 'inherit',
 });
 for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => child.kill(signal));
