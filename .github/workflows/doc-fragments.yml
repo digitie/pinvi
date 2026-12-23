@@ -3,7 +3,7 @@ name: doc-fragments
 # journal·CHANGELOG 조각 규칙(docs/tasks-rule.md §11). PR은 정본(docs/journal.md·CHANGELOG.md·
 # docs/resume.md)에 항목을 더하지 않고 docs/journal.d/·changelog.d/ 조각을 더한다. 모든 PR에서 돈다
 # (docs-only PR이 정본을 고치는 것도 막아야 하므로 path filter가 없다). aggregate-ci.yml이 늘 부르고
-# Aggregate CI gate가 결과를 본다.
+# `gate`가 결과를 본다.
 #
 # 검사기는 common `tools/fragments.py`(재사용 workflow `fragments-check.yml`)다 — 설정은
 # `docs/fragments.toml`. 2026-12-17 공용화 2단계로 옛 `scripts/assemble_fragments.py`·

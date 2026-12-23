@@ -26,12 +26,13 @@ on:
       - '.github/workflows/aggregate-ci.yml'
       - 'scripts/ci_scope.py'
       # deps 스테이지가 모든 workspace manifest와 공유 vendor로 설치한다.
-      # 모바일 manifest도 감시한다. 공유 vendor는 위 apps/web/**가 포함한다.
-      - 'apps/mobile/package.json'
+      # 화면 시험은 모바일 소스도 읽는다. 공유 vendor는 위 apps/web/**가 포함한다.
+      - 'apps/mobile/**'
       - '.dockerignore'
       - 'scripts/validate-image-provenance.sh'
       - 'scripts/check_web_image_provenance.py'
       - 'scripts/check-lockfile-integrity.mjs'
+      - 'scripts/verify-node-modules-lock.mjs'
       - 'scripts/tests/test_web_image_provenance.py'
 
 concurrency:

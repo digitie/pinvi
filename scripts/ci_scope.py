@@ -53,17 +53,20 @@ def matches(pattern: str, path: str) -> bool:
     return path == pattern
 
 
+def on_main() -> bool:
+    return os.environ.get("GITHUB_BASE_REF") == "main"
+
+
 def changed_files() -> list[str] | None:
     """PR merge commit이 바꾼 파일. 모두 돌려야 하면 None이다.
 
-    base가 main이 아닌 PR은 모두 돌린다. base를 바꿔도 CI가 다시 돌지 않아, 다른 branch와 비교해 건너뛴 결과가
-    main으로 옮긴 뒤에도 성공으로 남기 때문이다. merge commit이 아닐 때도 비교할 수 없으므로 모두 돌린다.
+    base가 main이 아니거나 merge commit이 아니면 비교할 수 없으므로 모두 돌린다.
     """
 
     def git(*args: str) -> str:
         return subprocess.run(["git", *args], check=True, capture_output=True, text=True).stdout
 
-    if os.environ.get("GITHUB_BASE_REF") != "main":
+    if not on_main():
         return None
     if len(git("rev-list", "--parents", "-n", "1", "HEAD").split()) != 3:
         return None
@@ -82,6 +85,9 @@ def main(names: list[str]) -> int:
         needed = not files or bool(hit)
         lines.append(f"{name}={'true' if needed else 'false'}")
         print(lines[-1], (hit or [])[:10])
+    # base를 바꿔도 CI는 다시 돌지 않는다. main에 대고 검사한 결과만 gate를 통과시킨다.
+    lines.append(f"base-branch={'false' if on_main() else 'true'}")
+    print(lines[-1])
     if output := os.environ.get("GITHUB_OUTPUT"):
         with open(output, "a", encoding="utf-8") as handle:
             handle.write("".join(f"{line}\n" for line in lines))
