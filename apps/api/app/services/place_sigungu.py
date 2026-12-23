@@ -37,17 +37,6 @@ Point = tuple[float, float]
 Line = Sequence[Point]
 
 
-#: 시도 이름의 코드. 전남과 광주는 합쳐져 전남광주통합특별시가 됐다. 예전 이름으로 온 것도 같은 곳으로 본다.
-_MERGED: Final = {"29": "46"}
-
-
-def sido_key(name: str) -> str | None:
-    if name == "전남광주통합특별시":
-        return "46"
-    code = sido_from_name(name)
-    return _MERGED.get(code, code) if code else None
-
-
 class Sigungu(NamedTuple):
     sido: str
     #: 시·군·구 이름의 첫 낱말(`창원시 의창구` → `창원시`). 시도 전체면 None.
@@ -199,7 +188,7 @@ def parse_regions(body: dict[str, Any]) -> list[tuple[Sigungu, bool]]:
         sidos = {
             item["code"][:2]: sido
             for item in body["sido"]
-            if (sido := sido_key(item["name"])) is not None
+            if (sido := sido_from_name(item["name"])) is not None
         }
         return [
             (

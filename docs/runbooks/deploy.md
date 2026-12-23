@@ -147,6 +147,16 @@ DB migration rollback은 자동으로 하지 않는다. schema 변경이 포함�
 - Cloudflare/reverse proxy가 origin 직접 접근을 막을 때만
   `PINVI_RATE_LIMIT_CLIENT_IP_HEADER=CF-Connecting-IP` 사용.
 
+### 4.1 배포 뒤 한 번만 할 일
+
+**방문 지역 다시 찾기(2026-12, #968).** 전남광주통합특별시의 새 시도 코드(12)를 몰라 지역을 "찾지 못함"으로 저장한 장소가 있다. 다시 묻지 않으므로 배포만으로는
+홈의 "다녀온 지역"에 돌아오지 않는다. API 컨테이너에서 실행한다.
+
+1. `python -m app.commands.poi_region_backfill --retry-not-found --dry-run`을 실행하고 `candidates` 수를 배포를 총괄하는 사람에게 알린다. geo를 부르지 않고 아무것도 쓰지 않는다.
+2. **그 사람이 결과를 확인한 뒤에만** `--dry-run`을 빼고 한 번 실행한다. geo를 초당 5번까지 부르고, 찾은 지역을 여행 장소에 적는다.
+
+바다처럼 행정구역이 없는 곳은 다시 물어도 그대로 남는다. 실행한 뒤 이 항목을 지운다.
+
 ## 5. 관련 문서
 
 - [../../infra/n150/README.md](../../infra/n150/README.md)
