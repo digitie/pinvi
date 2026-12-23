@@ -144,8 +144,24 @@ vi.mock('@/components/map/vworldPrimitives', () => ({
   UserLocationMarker: () => null,
 }));
 vi.mock('@/components/map/CirclePlaceMarker', () => ({
-  CirclePlaceMarker: ({ ariaLabel, onClick }: { ariaLabel: string; onClick?: () => void }) => (
-    <button type="button" aria-label={`마커 ${ariaLabel}`} onClick={onClick} />
+  CirclePlaceMarker: ({
+    ariaLabel,
+    label,
+    selected,
+    onClick,
+  }: {
+    ariaLabel: string;
+    label?: string;
+    selected?: boolean;
+    onClick?: () => void;
+  }) => (
+    <button
+      type="button"
+      aria-label={`마커 ${ariaLabel}`}
+      data-label={label}
+      data-selected={selected}
+      onClick={onClick}
+    />
   ),
   PlaceMarkerDot: () => <span data-testid="mock-place-dot" />,
 }));
@@ -246,6 +262,7 @@ function fakeMap() {
     resize: vi.fn(),
     fitBounds: vi.fn(),
     flyTo: vi.fn(),
+    easeTo: vi.fn(),
     project: () => ({ x: 0, y: 0 }),
     on: vi.fn(),
     off: vi.fn(),
@@ -254,6 +271,7 @@ function fakeMap() {
 
 const POI = {
   poiId: 'poi-1',
+  featureId: 'f-poi',
   dayIndex: 1,
   title: '여행 장소',
   lon: 127,
@@ -673,6 +691,52 @@ describe('TripMapView 칩 줄 — 낮은 줌의 서버 묶음', () => {
     expect(
       screen.queryByText(/장소가 없습니다|지도를 움직여|0건 표시|일부 장소만 표시/),
     ).toBeNull();
+  });
+});
+
+describe('TripMapView — 상세에서 옮겨 간 역', () => {
+  const STATION = {
+    featureId: 'f-cityhall',
+    lineKey: null,
+    name: '시청',
+    lngLat: [127.01, 37.51] as [number, number],
+  };
+  const marker = (name: string) => screen.getAllByRole('button', { name: `마커 ${name}` });
+
+  it('칩을 모두 꺼도 이름과 함께 강조하고, 처음 고른 여행 장소의 강조는 푼다', async () => {
+    await renderSettled({ selectedPoiId: POI.poiId, visitedStation: STATION });
+    await tap(kind('all'));
+    const [station, ...rest] = marker('시청역');
+    expect(rest).toEqual([]);
+    expect(station).toHaveAttribute('data-label', '시청역');
+    expect(station).toHaveAttribute('data-selected', 'true');
+    expect(marker('여행 장소')[0]).toHaveAttribute('data-selected', 'false');
+  });
+
+  it('표식을 눌러 상세가 닫혀도 팝업이 열린 동안 표식이 남는다', async () => {
+    const view = await renderSettled({ visitedStation: STATION });
+    await tap(marker('시청역')[0]!);
+    view.rerender(
+      <TripMapView points={[POI]} showFeatures transportLayers overlayTopLeft={search} />,
+    );
+    expect(marker('시청역')).toHaveLength(1);
+  });
+
+  it('목록에 있는 역은 두 번 그리지 않는다', async () => {
+    h.items = [
+      { ...RESTAURANT_FEATURE, feature_id: 'f-cityhall', name: '시청역', category: '06030200' },
+    ];
+    await renderSettled({ visitedStation: STATION });
+    await waitFor(() => expect(legendIds()).toEqual(['f-cityhall']));
+    expect(marker('시청역')).toHaveLength(1);
+    expect(marker('시청역')[0]).toHaveAttribute('data-selected', 'true');
+  });
+
+  it('여행에 넣은 역이면 그 여행 장소를 강조한다', async () => {
+    await renderSettled({ visitedStation: { ...STATION, featureId: POI.featureId! } });
+    expect(screen.queryByRole('button', { name: '마커 시청역' })).toBeNull();
+    expect(marker('여행 장소')).toHaveLength(1);
+    expect(marker('여행 장소')[0]).toHaveAttribute('data-selected', 'true');
   });
 });
 

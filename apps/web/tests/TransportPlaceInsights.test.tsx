@@ -502,6 +502,21 @@ describe('지하철역 — 노선별 시간표', () => {
     expect(railStationTimetable).toHaveBeenCalledTimes(2);
   });
 
+  it('며칠 전에 받은 오래된 시간표도 받은 날짜와 다음 열차를 함께 보인다', async () => {
+    railStationTimetable.mockResolvedValue(
+      timetable({
+        stale: true,
+        collected_at: new Date(Date.now() - 5 * 86_400_000).toISOString(),
+        collection_status: 'error',
+      }),
+    );
+    render(<FeatureDetailCardBody card={card()} />);
+    const meta = await screen.findByTestId(`${ID}-station-meta`);
+    expect(meta).toHaveTextContent(/오래된 시간표 · \d+월 \d+일 수집/);
+    expect(meta).not.toHaveTextContent('24시간');
+    expect(screen.getByRole('list', { name: '다음 열차' })).toBeInTheDocument();
+  });
+
   it('전체 시간표는 동작 줄의 버튼을 누른 뒤에만 공통 표로 그린다', async () => {
     railStationTimetable.mockResolvedValue(timetable());
     render(<FeatureDetailCardBody card={{ ...card(), coord: { lon: 126.97, lat: 37.55 } }} />);

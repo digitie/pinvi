@@ -86,6 +86,8 @@ RAIL_STATIONS_MISSING_TTL_SECONDS: float = 300.0
 #: 앞뒤 역의 장소를 기다리는 시간 — 보내고 받는 단계마다, 그리고 전체. 화면은 시간표가 온 뒤 0.5초만 앞뒤 역을 기다린다.
 RAIL_STATIONS_TIMEOUT_SECONDS: float = 0.3
 RAIL_STATIONS_TOTAL_TIMEOUT_SECONDS: float = 0.4
+#: 역 장소 회로가 열린 뒤 다시 시험하기까지의 시간(초). 이 조회만 막으므로 기본보다 짧게 둔다.
+RAIL_STATIONS_CIRCUIT_OPEN_SECONDS = 30.0
 _FESTIVALS_MONTHLY_CACHE_MAX = 128
 #: 축제 월별 목록이 동시에 쓰는 Map 호출 자리 상한 — 자기 bulkhead만 쓰고, 넘치면 바로 503(대기열 없음).
 #: 연·월 없이 부르면 Map이 이번 달을 고르므로 월이 바뀐 직후 최대 TTL만큼 지난달 목록이 나올 수 있다(허용).
@@ -521,7 +523,9 @@ class KorTravelMapClient:
             "areas": TransportCircuit(clock=clock),
             "lists": TransportCircuit(clock=clock, open_seconds=LISTS_CIRCUIT_OPEN_SECONDS),
             "fuel_refs": TransportCircuit(clock=clock),
-            "rail_stations": TransportCircuit(clock=clock),
+            "rail_stations": TransportCircuit(
+                clock=clock, open_seconds=RAIL_STATIONS_CIRCUIT_OPEN_SECONDS
+            ),
         }
         self._clock = clock
         self._festivals_monthly_cache: dict[
@@ -568,11 +572,15 @@ class KorTravelMapClient:
         log_failure: bool = True,
         circuit: CircuitScope | None = "features",
         bulkhead: BulkheadScope | None = None,
+        total_timeout: float | None = None,
     ) -> httpx.Response:
         """``circuit``은 이 호출이 세고 보는 회로 범위다. ``None``이면 호출자가 자기 회로를 소유한다.
 
         ``bulkhead``는 이 호출이 쓰는 동시 호출 자리 범위다. 생략하면 회로 범위와 같다(회로가 없으면
         ``features``). 자체 회로를 가진 호출자(weather)는 자기 범위를 명시한다.
+
+        ``total_timeout``은 응답을 다 받을 때까지의 시간이다. 넘으면 ``KorTravelMapUnavailable``이고 회로도 실패로 센다.
+        ``retry=False``가 그대로 돌려주는 5xx도 회로에서는 실패다.
         """
         scope: BulkheadScope = (
             bulkhead if bulkhead is not None else (circuit if circuit is not None else "features")
@@ -594,35 +602,47 @@ class KorTravelMapClient:
                     code="CIRCUIT_OPEN",
                     retry_after_seconds=max(1, math.ceil(wait)),
                 )
+
+            def failed(error_class: str | None) -> None:
+                if breaker is not None and breaker.failure(token):
+                    logger.warning(
+                        "kor_travel_map.circuit_open scope=%s path=%s error=%s trial=%s",
+                        circuit,
+                        path,
+                        error_class,
+                        token[0],
+                    )
+
             try:
-                response = await self._send_with_retries(
-                    method,
-                    path,
-                    params=params,
-                    json=json,
-                    allow_public_api_key=allow_public_api_key,
-                    retry=retry,
-                    request_timeout=request_timeout,
-                    log_failure=log_failure,
-                )
+                async with asyncio.timeout(total_timeout):
+                    response = await self._send_with_retries(
+                        method,
+                        path,
+                        params=params,
+                        json=json,
+                        allow_public_api_key=allow_public_api_key,
+                        retry=retry,
+                        request_timeout=request_timeout,
+                        log_failure=log_failure,
+                    )
             except KorTravelMapUnavailable as exc:
-                if breaker is not None:
-                    if exc.code == "POOL_TIMEOUT":
-                        breaker.release(token)
-                    elif breaker.failure(token):
-                        logger.warning(
-                            "kor_travel_map.circuit_open scope=%s path=%s error=%s trial=%s",
-                            circuit,
-                            path,
-                            exc.error_class,
-                            token[0],
-                        )
+                if exc.code != "POOL_TIMEOUT":
+                    failed(exc.error_class)
+                elif breaker is not None:
+                    breaker.release(token)
                 raise
+            except TimeoutError as exc:
+                failed("TotalTimeout")
+                raise KorTravelMapUnavailable(
+                    f"kor-travel-map 전체 시간 초과({path})", error_class="TotalTimeout"
+                ) from exc
             except BaseException:
                 if breaker is not None:
                     breaker.release(token)
                 raise
-            if breaker is not None:
+            if response.status_code >= status.HTTP_500_INTERNAL_SERVER_ERROR:
+                failed(f"HTTP{response.status_code}")
+            elif breaker is not None:
                 breaker.success(token)
             return response
 
@@ -895,17 +915,8 @@ class KorTravelMapClient:
 
         Map `GET /v1/features/rail-stations`(한 번에 20개). 찾은 것과 없는 것을 모두 보관해 같은 역을 다시 열 때 부르지
         않는다. 역 키는 transport가 준 것뿐이라 보관하는 수는 역 수(약 1,300)를 넘지 않는다. 선택 정보라 다시 보내지
-        않고 `RAIL_STATIONS_TOTAL_TIMEOUT_SECONDS` 안에 끝내며, 넘으면 ``KorTravelMapUnavailable``이다.
+        않고 `RAIL_STATIONS_TOTAL_TIMEOUT_SECONDS` 안에 끝낸다. 한 역의 앞뒤 역은 20개를 넘지 않아 한 번만 보낸다.
         """
-        try:
-            async with asyncio.timeout(RAIL_STATIONS_TOTAL_TIMEOUT_SECONDS):
-                return await self._rail_station_places(identity_keys)
-        except TimeoutError as exc:
-            raise KorTravelMapUnavailable(
-                "kor-travel-map 역 장소 조회 시간 초과", error_class="TimeoutError"
-            ) from exc
-
-    async def _rail_station_places(self, identity_keys: Sequence[str]) -> dict[str, dict[str, Any]]:
         now, cache = self._clock(), self._rail_station_cache
         keys = list(dict.fromkeys(identity_keys))
         wanted = [key for key in keys if key not in cache or cache[key][0] <= now]
@@ -919,6 +930,7 @@ class KorTravelMapClient:
                 retry=False,
                 request_timeout=httpx.Timeout(RAIL_STATIONS_TIMEOUT_SECONDS),
                 circuit="rail_stations",
+                total_timeout=RAIL_STATIONS_TOTAL_TIMEOUT_SECONDS,
             )
             # 이 조회가 없는 옛 Map은 `rail-stations`를 장소 id로 읽어 404를 준다. 매번 다시 묻지 않게 잠시 없는 것으로 보관한다.
             missing = resp.status_code == status.HTTP_404_NOT_FOUND

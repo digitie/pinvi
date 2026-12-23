@@ -1,7 +1,7 @@
 import { sumClusterCounts } from '@kor-travel/ui/map-presentation';
 import { clusterCountLabel } from '@kor-travel/ui/map-markers';
 import type { ClusterPoint } from '@/components/map/vworldPrimitives';
-import type { FeaturesInBoundsResponse, PlaceSearchResult } from '@pinvi/schemas';
+import type { FeatureSummary, FeaturesInBoundsResponse, PlaceSearchResult } from '@pinvi/schemas';
 import { isUnclusteredCategory, resolveMarkerStyle } from '@pinvi/domain';
 
 /**
@@ -56,6 +56,33 @@ export function sumServerClusterLeaves(leaves: readonly { properties?: unknown }
   return sumClusterCounts(counts, (count) => count) ?? 0;
 }
 
+/** 장소 → 지도 point. 좌표가 없으면 null. */
+export function explorePointFromFeature(f: FeatureSummary): ExploreMapPoint | null {
+  if (!f.coord) return null;
+  const style = resolveMarkerStyle({
+    upstreamColor: f.marker_color,
+    upstreamIcon: f.marker_icon,
+    upstreamCategory: f.category,
+    upstreamKind: f.kind,
+  });
+  return {
+    id: f.feature_id,
+    lngLat: [f.coord.lon, f.coord.lat],
+    kind: 'feature',
+    color: style.hex,
+    markerColor: style.color,
+    markerSource: style.source,
+    icon: style.icon,
+    title: f.name,
+    lon: f.coord.lon,
+    lat: f.coord.lat,
+    category: style.category,
+    featureKind: f.kind,
+    source: 'layer',
+    featureId: f.feature_id,
+  };
+}
+
 /**
  * in-bounds 응답 → 지도 point. point geometry(평면 lon/lat)가 없는 feature는 마커에서 뺀다. 묶음 응답에는 종류가 없어
  * 휴게소만 조회했는지(`restAreaClusters`)는 요청한 쪽이 알려 준다.
@@ -64,33 +91,7 @@ export function toExplorePoints(
   data: FeaturesInBoundsResponse,
   restAreaClusters = false,
 ): ExploreMapPoint[] {
-  const features: ExploreMapPoint[] = data.items.flatMap((f) => {
-    if (!f.coord) return [];
-    const style = resolveMarkerStyle({
-      upstreamColor: f.marker_color,
-      upstreamIcon: f.marker_icon,
-      upstreamCategory: f.category,
-      upstreamKind: f.kind,
-    });
-    return [
-      {
-        id: f.feature_id,
-        lngLat: [f.coord.lon, f.coord.lat] as [number, number],
-        kind: 'feature' as const,
-        color: style.hex,
-        markerColor: style.color,
-        markerSource: style.source,
-        icon: style.icon,
-        title: f.name,
-        lon: f.coord.lon,
-        lat: f.coord.lat,
-        category: style.category,
-        featureKind: f.kind,
-        source: 'layer' as const,
-        featureId: f.feature_id,
-      },
-    ];
-  });
+  const features = data.items.flatMap((feature) => explorePointFromFeature(feature) ?? []);
   const clusters: ExploreMapPoint[] = data.clusters.map((c) => ({
     id: c.cluster_key,
     lngLat: [c.coord.lon, c.coord.lat],
