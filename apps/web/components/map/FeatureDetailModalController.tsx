@@ -11,6 +11,7 @@ import { stationLines } from '@/components/map/TransportPlaceInsights';
 import { useState } from 'react';
 import { DetailPanel, MapDetailContent } from '@/components/map/DetailPanel';
 import { FeatureDetailCardBody } from '@/components/map/FeatureDetailCardBody';
+import { LandslideNotice } from '@/components/map/LandslideNotice';
 import { useFeatureDetailCard, type EnrichmentProvider } from '@/lib/useFeatureDetailCard';
 
 /**
@@ -93,6 +94,7 @@ export function FeatureDetailContent({
       loading={loading && card == null}
       error={error && card == null ? error : undefined}
     >
+      <LandslideNotice card={card} className="mb-3" />
       {card && (
         <FeatureDetailCardBody
           card={card}

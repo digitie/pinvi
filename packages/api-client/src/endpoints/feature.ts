@@ -7,6 +7,7 @@ import {
   FeatureSummarySchema,
   FeatureWeatherCardSchema,
   FeaturesInBoundsResponseSchema,
+  LandslideNoticeResponseSchema,
 } from '@pinvi/schemas';
 import { z } from 'zod';
 import type { ApiClient } from '../client';
@@ -143,6 +144,14 @@ export const featureApi = (client: ApiClient) => ({
       signal: opts?.signal,
     });
   },
+
+  /** 이 장소의 시군구에 발효 중인 산사태 예보. 상세 카드의 `landslide_notice_available`이 true일 때만 부른다. */
+  landslideNotice: (featureId: string, opts?: { signal?: AbortSignal }) =>
+    client.request(`/features/${featureId}/landslide-notice`, {
+      method: 'GET',
+      schema: LandslideNoticeResponseSchema,
+      signal: opts?.signal,
+    }),
 
   /** 카테고리 카탈로그 (마커 범례 / 필터 칩). 저빈도 → 긴 staleTime 권장. */
   categories: (params: { activeOnly?: boolean } = {}) => {
