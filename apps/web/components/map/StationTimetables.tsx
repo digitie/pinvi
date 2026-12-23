@@ -264,16 +264,16 @@ function LineSwitcher({
         const pressed = line.identity_key === current;
         const style = pressed ? railLineStyle(line.identity_key) : {};
         return (
-        <button
-          key={line.identity_key}
-          type="button"
-          aria-pressed={pressed}
-          style={{ ...style.fill, ...style.border }}
-          onClick={() => onSelect(line.identity_key)}
-          className="focus-ring min-h-11 rounded-full border border-border-strong bg-canvas px-3 text-sm font-semibold text-ink aria-pressed:border-ink aria-pressed:bg-ink aria-pressed:text-canvas"
-        >
-          {lineOption(line, lines)}
-        </button>
+          <button
+            key={line.identity_key}
+            type="button"
+            aria-pressed={pressed}
+            style={{ ...style.fill, ...style.border }}
+            onClick={() => onSelect(line.identity_key)}
+            className="focus-ring min-h-11 rounded-full border border-border-strong bg-canvas px-3 text-sm font-semibold text-ink aria-pressed:border-ink aria-pressed:bg-ink aria-pressed:text-canvas"
+          >
+            {lineOption(line, lines)}
+          </button>
         );
       })}
     </div>

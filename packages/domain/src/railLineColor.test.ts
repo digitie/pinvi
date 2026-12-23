@@ -51,7 +51,8 @@ describe('노선 색', () => {
     expect(railLinePaintOf('#ECA300')?.edge).not.toBe('#ECA300');
   });
 
-  it.each(['red', '#fff', '#12345', '#1234567', 'url(#a)', ''])('%s — 색으로 쓰지 않는다', (value) =>
-    expect(railLinePaintOf(value)).toBeNull(),
+  it.each(['red', '#fff', '#12345', '#1234567', 'url(#a)', ''])(
+    '%s — 색으로 쓰지 않는다',
+    (value) => expect(railLinePaintOf(value)).toBeNull(),
   );
 });

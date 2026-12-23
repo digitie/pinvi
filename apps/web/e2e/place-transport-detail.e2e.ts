@@ -594,7 +594,9 @@ test.describe('교통 장소 상세 시트 — 공항·지하철역(ADR-086)', (
     await expect(sheet.getByRole('region', { name: '서울교통공사 1호선 시간표' })).toHaveCount(0);
   });
 
-  test('교통 장소 상세 시트 — 늦게 온 앞뒤 역은 넣지 않고, 상세를 다시 열면 함께 보인다', async ({ page }) => {
+  test('교통 장소 상세 시트 — 늦게 온 앞뒤 역은 넣지 않고, 상세를 다시 열면 함께 보인다', async ({
+    page,
+  }) => {
     const late = gate();
     const overrides: Record<string, Override> = {
       [`detail:${LINE_A.identity_key}`]: { gate: late.promise },
