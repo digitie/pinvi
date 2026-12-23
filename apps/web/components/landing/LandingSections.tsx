@@ -196,8 +196,6 @@ export function LandingPlan() {
 
 /** 기차역은 지도와 검색에 위치만 있다. 열차 시간표는 없다(역 하나의 일반철도·KTX 시간표를 주는 원천이 없다). */
 const TRAIN_DETAIL = 'KTX와 일반열차가 서는 기차역 위치';
-/** 배 시간표 화면이 아직 없어 터미널 위치만 적는다. 시간표가 같은 배포에 들어올 때 이 문구만 바꾼다. */
-const FERRY_DETAIL = '섬으로 떠나는 여객선터미널 위치';
 
 /** 지도 범례처럼 그린 길. 장식이고 뜻은 글자가 준다. */
 const WAYS: { name: string; detail: string; line: ReactNode }[] = [
@@ -223,7 +221,7 @@ const WAYS: { name: string; detail: string; line: ReactNode }[] = [
   },
   {
     name: '배',
-    detail: FERRY_DETAIL,
+    detail: '배편 시간표',
     line: <path d="M0 20q10-14 20 0t20 0 20 0 20 0 20 0 20 0 20 0 20 0" strokeWidth={3} />,
   },
   {

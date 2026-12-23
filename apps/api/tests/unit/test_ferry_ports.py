@@ -345,6 +345,15 @@ async def test_ports_are_single_on_a_wide_map_when_asked() -> None:
     assert (await _in_bounds(ports, wide(), 9)).items == []
 
 
+@pytest.mark.parametrize("zoom", [9, 14])
+async def test_ports_of_map_stay_while_transport_gives_no_list(zoom: int) -> None:
+    client = _Map(bounds={"items": [_map_port(KEPT, "목포")], "clusters": []})
+    asked = {"category_groups": ["06060000"], "unclustered_category_groups": ["06060000"]}
+    data = await _in_bounds(FerryPorts(), client, zoom, **asked)
+    assert [item.feature_id for item in data.items] == [KEPT]
+    assert data.degraded_sources == []
+
+
 async def test_other_choices_do_not_bring_ports() -> None:
     client = _Map(bounds={"items": [], "clusters": []})
     data = await _in_bounds(await _loaded(), client, 14, category_groups=["02010000"])

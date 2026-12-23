@@ -6,5 +6,5 @@
 - 지도는 Natural Earth 경계를 그린 정적 SVG다. 지도 키, 타일, 지도 라이브러리를 부르지 않는다. 자리 계산(`lib/landing/mapLayout.ts`)이 너비 단계마다 겹치는 이름표를 숨긴다. 배율은 rem이라 글자를 키우면 지도도 함께 커진다.
 - 인증 화면은 `app/(auth)/layout.tsx`에서 역할 토큰만 다시 묶어 바꿨다. 입력 칸 테두리는 `--input-border`로 열어 두었고 다른 화면은 그대로다.
 - 가는 길 구역은 소유자 결정으로 지하철역을 뺐다. 기차역은 위치만 적었다 — 일반철도·KTX는 역 하나의 시간표 원천이 없어 서버가 시간표를 막는다(`is_general_rail_key`).
-- 배는 여객선터미널 위치만 적었다. 배 시간표 화면이 같은 배포에 들어오면 `LandingSections.tsx`의 `FERRY_DETAIL`만 "배편 시간표"로 바꾼다.
+- 배는 "배편 시간표"로 적었다. 배 시간표 화면이 같은 배포에 들어간다.
 - 다음: Manager compose의 `pinvi-web`에 `PINVI_API_INTERNAL_URL=http://127.0.0.1:12801`을 넣는다. 없으면 공개 API 주소로 부른다.
