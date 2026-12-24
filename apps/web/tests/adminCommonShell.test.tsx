@@ -511,6 +511,12 @@ it.each([
   expect([...hrefs].sort()).toEqual([...COMMON_MENU, ...(ops ? OPS_MENU : [])].sort());
 });
 
+it('메뉴에 없는 주소에서는 홈을 선택하지 않는다', async () => {
+  mocks.pathname = '/admin/no-such-page';
+  const nav = await open();
+  expect(nav.querySelector('[aria-current="page"]')).toBeNull();
+});
+
 it('Grafana 화면은 시스템 상태 메뉴를 선택하고 그 영역 이름을 쓴다', async () => {
   mocks.pathname = '/admin/grafana';
   render(

@@ -41,6 +41,12 @@ test('관리자로 로그인해 계정을 보고 로그아웃한다', async ({ p
   await expect(page.getByTestId('admin-me')).toContainText('개인정보 보호책임자');
   expect(await background(page.locator('[data-slot=admin-shell-rail]'))).toBe(loginColor);
 
+  await page.goto('/admin/password');
+  const change = page.getByRole('button', { name: '비밀번호 변경' });
+  await expect(change).toBeVisible();
+  expect(await background(page.locator('[data-slot=admin-login-rail]'))).toBe(loginColor);
+  expect(await background(change)).toBe(loginColor);
+
   await page.getByRole('button', { name: '로그아웃' }).click();
   await page.waitForURL('**/admin/login');
 });
