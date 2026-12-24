@@ -44,11 +44,14 @@ from app.services.direct_places import DirectPlaces
 from app.services.feature_detail import build_detail_card
 from app.services.feature_selection import FeatureSelection, selects
 from app.services.forest_places import (
+    OTHER_NAMES,
+    TWINS,
     ForestPlaces,
     merge_areas,
     merge_search,
     overlay,
     read_feature,
+    same_numbers,
     to_feature,
     to_summary,
     trip_card,
@@ -560,6 +563,37 @@ def test_search_keeps_map_order_and_places_new_names_by_match() -> None:
         [item("d", "산음"), item("e", "산음자연휴양림"), item("c", "양평 산장")],
     )
     assert [row["feature_id"] for row in found] == ["d", "a", "b", "e", "c"]
+
+
+@pytest.mark.parametrize("listed", [[{"name": "축령산 수목원"}], None, "틀린 모양", [{}, 3]])
+def test_search_ranks_by_names_in_other_sources(listed: Any) -> None:
+    """수목원 자료의 이름으로 찾아도 대표가 앞에 온다. 그 이름은 응답에 나가지 않는다."""
+    ours = to_summary(ForestPlace.model_validate(_raw(name="축령산자연휴양림", attributes={"also_listed": listed})))
+    theirs = [{"feature_id": str(n), "name": f"경기 축령산 수목원 {n}"} for n in range(10)]
+    found = merge_search("축령산수목원", theirs, [ours])
+    known = isinstance(listed, list) and listed[0]
+    assert [row["feature_id"] for row in found].index(FOREST) == (0 if known else 10)
+    assert OTHER_NAMES not in found[0] and TWINS not in found[0]
+
+
+@pytest.mark.parametrize(
+    ("saved", "place", "same"),
+    [
+        # forest가 두 자료를 묶기 전에는 다른 번호가 없다.
+        (FOREST, {}, []),
+        (FOREST, {"map_place_ids": [TOUR, OTHER]}, [TOUR, OTHER]),
+        # 수목원 자료의 번호로 저장한 곳: 지도에는 대표만 나온다.
+        (OTHER, {"place_id": OTHER, "attributes": {"duplicate_of": {"place_id": FOREST}}}, [FOREST]),
+        # 관광공사 번호로 저장한 곳
+        (TOUR, {"map_place_ids": [TOUR, OTHER]}, [FOREST, OTHER]),
+        # 길은 짝의 번호 없이 이름만 온다.
+        (FOREST, {"attributes": {"duplicate_of": {"name": "다른 길"}}}, []),
+        (FOREST, {"attributes": {"duplicate_of": {"place_id": "틀린 번호"}}}, []),
+        (FOREST, {"attributes": {"duplicate_of": "틀린 모양"}}, []),
+    ],
+)
+def test_same_numbers(saved: str, place: dict[str, Any], same: list[str]) -> None:
+    assert same_numbers(ForestPlace.model_validate(_raw(**place)), saved) == same
 
 
 def test_same_area_is_shown_once() -> None:

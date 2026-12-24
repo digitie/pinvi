@@ -110,6 +110,11 @@ def _level_for_status(status: int) -> LogLevel:
     return "INFO"
 
 
+def _own(actor: str | None, audit_actor: str | None) -> str | None:
+    """계정 표시도 작업 기록과 같은 기준을 쓴다. `audit_actor`가 None이면 모두, 아니면 그 계정만 남긴다."""
+    return actor if audit_actor is None or actor == audit_actor else None
+
+
 async def list_logs(
     *,
     source: str,
@@ -138,9 +143,13 @@ async def list_logs(
         async with conn.begin():
             live, ledger_id = await _ledger(conn)
             if source == "system":
-                items = await _system_logs(conn, rank, q, request_id, page_size + 1, after)
+                items = await _system_logs(
+                    conn, rank, q, request_id, page_size + 1, after, audit_actor=audit_actor
+                )
             elif source == "request":
-                items = await _request_logs(conn, rank, q, request_id, page_size + 1, after)
+                items = await _request_logs(
+                    conn, rank, q, request_id, page_size + 1, after, audit_actor=audit_actor
+                )
             else:
                 items = await _audit_logs(
                     conn, rank, q, request_id, page_size + 1, after, audit_actor=audit_actor
@@ -160,6 +169,8 @@ async def _system_logs(
     request_id: str | None,
     n: int,
     after: tuple[datetime, str] | None,
+    *,
+    audit_actor: str | None = None,
 ) -> list[OpsLogRecord]:
     c = ops_log.c
     stmt = select(ops_log)
@@ -191,7 +202,7 @@ async def _system_logs(
             message=r["message"],
             request_id=r["request_id"],
             run_id=r["run_id"],
-            actor=r["actor"],
+            actor=_own(r["actor"], audit_actor),
             detail=r["detail"] or None,
         )
         for r in rows
@@ -205,6 +216,8 @@ async def _request_logs(
     request_id: str | None,
     n: int,
     after: tuple[datetime, str] | None,
+    *,
+    audit_actor: str | None = None,
 ) -> list[OpsLogRecord]:
     if rank > LOG_LEVELS.index("ERROR"):
         return []  # HTTP 상태가 합성하는 최대 수준은 ERROR다.
@@ -230,7 +243,7 @@ async def _request_logs(
             event="http.request",
             message=f"{r['method']} {r['route']} → {r['status']} ({r['duration_ms']}ms)",
             request_id=r["request_id"],
-            actor=r["actor"],
+            actor=_own(r["actor"], audit_actor),
             detail={
                 "method": r["method"],
                 "route": r["route"],
@@ -420,6 +433,7 @@ async def get_call(call_id: str) -> OpsCallRecord | None:
 
 async def list_inbound(
     *,
+    audit_actor: str | None,
     min_status: int | None,
     route: str | None,
     request_id: str | None,
@@ -451,7 +465,7 @@ async def list_inbound(
             route=r["route"],
             status=r["status"],
             duration_ms=r["duration_ms"],
-            actor=r["actor"],
+            actor=_own(r["actor"], audit_actor),
             client=r["client"],
             bytes_out=r["bytes_out"],
             error_code=r["error_code"],

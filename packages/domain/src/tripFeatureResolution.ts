@@ -27,3 +27,19 @@ export function featureResolutionNotice(
     }
   }
 }
+
+/**
+ * 일정에 담긴 장소의 번호. 저장된 번호와 같은 곳을 가리키는 다른 번호를 함께 담아, 지도가 같은 곳을
+ * 다른 번호로 보여 줘도 이미 담은 곳으로 안다.
+ */
+export function plannedFeatureIds(
+  days: readonly { pois: readonly Pick<TripViewPoi, 'feature_id' | 'same_feature_ids'>[] }[],
+): Set<string> {
+  return new Set(
+    days.flatMap((day) =>
+      day.pois.flatMap((poi) =>
+        poi.feature_id ? [poi.feature_id, ...(poi.same_feature_ids ?? [])] : [],
+      ),
+    ),
+  );
+}

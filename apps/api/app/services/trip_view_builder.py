@@ -43,7 +43,7 @@ from app.models.trip import Trip
 from app.models.trip_day import TripDay
 from app.services.direct_places import DirectPlaces
 from app.services.feature_cache import CachedFeature, cache_generation_observer, feature_cache
-from app.services.forest_places import NOTHING, trip_card
+from app.services.forest_places import NOTHING, same_numbers, trip_card
 from app.services.fuel_unobserved import PlaceCandidate, UnobservedFuelStations
 from app.services.kasi import extract_feature_coordinates
 from app.services.sun_times import DayReference, resolve_day_reference, sun_rise_set_dict
@@ -362,6 +362,11 @@ async def build_trip_view(
             {
                 "poi_id": str(poi.attachment_id),  # legacy 컬럼명
                 "feature_id": poi.feature_id,
+                "same_feature_ids": (
+                    same_numbers(place, feature_id)
+                    if feature_id and (place := in_forest.places.get(feature_id))
+                    else []
+                ),
                 "sort_order": poi.sort_order,
                 "title": title,
                 "feature": feature_view,

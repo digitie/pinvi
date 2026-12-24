@@ -436,6 +436,7 @@ async def get_outbound_list(
 async def get_inbound(
     request: Request,
     principal: OpsPrincipal,
+    user: OpsUser,
     min_status: Annotated[int | None, Query(ge=100, le=599)] = None,
     route: Annotated[str | None, Query(max_length=200)] = None,
     request_id: Annotated[str | None, Query(max_length=64)] = None,
@@ -447,6 +448,7 @@ async def get_inbound(
     async def run() -> OpsEnvelope[InboundListData]:
         _require(principal, "ops:logs")
         page = await reads.list_inbound(
+            audit_actor=_access(principal, user).audit_actor,
             min_status=min_status,
             route=route,
             request_id=request_id,

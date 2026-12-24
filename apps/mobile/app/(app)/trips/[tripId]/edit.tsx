@@ -3,7 +3,7 @@ import { useMemo, useRef, useState } from 'react';
 import { Alert, Platform, Pressable, View, type HostInstance, type ViewStyle } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { queryKeys } from '@pinvi/api-client';
+import { isVersionConflictError, queryKeys } from '@pinvi/api-client';
 import type { TripStatus, TripVisibility, TripViewPoi, TripViewDay } from '@pinvi/schemas';
 import {
   STATUS_LABEL,
@@ -20,7 +20,7 @@ import {
   type TripEditForm,
 } from '@pinvi/domain';
 import { api } from '../../../../lib/api';
-import { confirmDestructive } from '../../../../lib/confirm';
+import { confirmDestructive, confirmReload } from '../../../../lib/confirm';
 import {
   Body,
   Button,
@@ -64,7 +64,12 @@ export default function TripEditScreen() {
   });
 
   // 폼 = 사용자 편집본(있으면) ?? 서버 값에서 파생(렌더 중 파생 — effect로 seed하지 않는다).
-  const [formEdits, setFormEdits] = useState<TripEditForm | null>(null);
+  // 처음 고칠 때의 값(`base`)과 version을 함께 붙잡는다. 새 version으로 옛 값을 보내면 동행의 수정을 조용히 덮는다.
+  const [edit, setEdit] = useState<{
+    form: TripEditForm;
+    base: TripEditForm;
+    version: number;
+  } | null>(null);
   const serverTrip = tripQuery.data?.trip;
   const serverForm = useMemo<TripEditForm | null>(
     () =>
@@ -80,8 +85,13 @@ export default function TripEditScreen() {
         : null,
     [serverTrip],
   );
-  const form = formEdits ?? serverForm;
-  const setForm = setFormEdits;
+  const form = edit?.form ?? serverForm;
+  const base = edit?.base ?? serverForm;
+  const setForm = (next: TripEditForm) => {
+    if (!serverForm || !serverTrip) return;
+    const opened = edit ?? { base: serverForm, version: serverTrip.version };
+    setEdit({ ...opened, form: next });
+  };
   const [formError, setFormError] = useState<string | null>(null);
   const [dateError, setDateError] = useState<TripDateRangeError | null>(null);
   // 일자별 POI 순서 **낙관 override**(issue #215/#204). 표시 순서 = override ?? 서버 순서.
@@ -98,16 +108,23 @@ export default function TripEditScreen() {
   const clearOrders = (dayIndexes: number[]) => dayIndexes.forEach(clearOrder);
 
   const saveMutation = useMutation({
-    mutationFn: () => {
-      if (!form || !tripQuery.data) throw new Error('not ready');
-      return api.trips.update(tripId, tripQuery.data.trip.version, buildTripUpdate(form));
-    },
+    mutationFn: ({ version, form }: { version: number; form: TripEditForm }) =>
+      api.trips.update(tripId, version, buildTripUpdate(form)),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: queryKeys.trips.detail(tripId) });
       void queryClient.invalidateQueries({ queryKey: queryKeys.trips.all() });
       router.back();
     },
-    onError: (err) => setFormError(friendlyErrorText(err)),
+    onError: (err) => {
+      setFormError(friendlyErrorText(err));
+      if (!isVersionConflictError(err)) return;
+      void queryClient.invalidateQueries({ queryKey: queryKeys.trips.detail(tripId) });
+      confirmReload(() => {
+        setEdit(null);
+        setFormError(null);
+        setDateError(null);
+      });
+    },
   });
 
   const moveMutation = useMutation({
@@ -183,7 +200,7 @@ export default function TripEditScreen() {
       </Screen>
     );
   }
-  if (!tripQuery.data || !form || !serverForm) {
+  if (!tripQuery.data || !form || !base) {
     return (
       <Screen scroll={false}>
         <Loading />
@@ -280,7 +297,7 @@ export default function TripEditScreen() {
     // 경우에만. 서버는 한쪽 날짜만 있는 trip을 허용하고 PATCH null로는 날짜를 지우지 못하므로
     // (services/trip.py update_trip), 제목/상태만 바꾸는 저장까지 막으면 벗어날 길이 없다.
     const datesChanged =
-      form.startDate.trim() !== serverForm.startDate || form.endDate.trim() !== serverForm.endDate;
+      form.startDate.trim() !== base.startDate || form.endDate.trim() !== base.endDate;
     const nextDateError = datesChanged ? validateTripDateRange(form.startDate, form.endDate) : null;
     setDateError(nextDateError);
     if (nextDateError) {
@@ -288,7 +305,11 @@ export default function TripEditScreen() {
       return;
     }
     setFormError(null);
-    saveMutation.mutate();
+    // 이 화면에서 일자나 장소를 바꿔도 여행의 version이 오른다. 기본 정보가 고치기 시작할 때와 같으면 덮을 것이 없어
+    // 새 version을 쓰고, 다르면 그때의 version을 보내 서버가 막게 한다.
+    const latest = tripQuery.data.trip.version;
+    const untouched = JSON.stringify(serverForm) === JSON.stringify(base);
+    saveMutation.mutate({ version: untouched ? latest : (edit?.version ?? latest), form });
   };
 
   return (

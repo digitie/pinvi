@@ -1005,6 +1005,7 @@ async def test_saved_forest_places_open_by_their_old_number(
     camp, ended, restaurant, unknown = (
         f"01a161cc-0000-7000-8000-00000000000{n}" for n in (1, 2, 9, 8)
     )
+    shown, other_source = (f"01a161cc-0000-7000-8000-00000000000{n}" for n in (5, 6))
     # 옛 글자 번호로 저장된 장소. Map은 이 번호를 모르고, 함께 저장된 UUID로 forest에서 찾는다.
     old = "f_4183033000_p_0123456789abcdef"
 
@@ -1037,6 +1038,9 @@ async def test_saved_forest_places_open_by_their_old_number(
                 "place_id": ended,
                 "name": "옛 휴양림",
                 "retired_at": "2026-12-01T00:00:00Z",
+                # 지도와 검색에는 이 번호의 대표가 나온다.
+                "attributes": {"duplicate_of": {"place_id": shown, "name": "대표 휴양림"}},
+                "map_place_ids": [other_source],
             },
         }
         ids = request.url.params.get_list("id")
@@ -1107,6 +1111,17 @@ async def test_saved_forest_places_open_by_their_old_number(
         "missing",
     )
     assert recovered[old] == "found"
+    # 저장된 번호는 그대로이고, 같은 곳의 다른 번호를 함께 준다. 읽지 못했으면 비어 있다.
+    same = {poi["feature_id"]: poi["same_feature_ids"] for poi in second["days"][0]["pois"]}
+    assert same == {
+        camp: [],
+        ended: [shown, other_source],
+        restaurant: [],
+        unknown: [],
+        old: [camp],
+    }
+    if outage is not None:
+        assert not any(poi["same_feature_ids"] for poi in first["days"][0]["pois"])
     if outage is None:
         assert (states[old], pois[old]["title"]) == ("found", "산음자연휴양림")
         assert (states[camp], states[ended], states[unknown]) == ("found", "retired", "missing")

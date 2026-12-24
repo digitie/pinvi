@@ -969,6 +969,8 @@ async def run_detail(
                 ).scalar_one()
             )
     limit = max_runtime_seconds(tags)
+    # 누가 실행했는지는 로그를 볼 수 있고 그 계정의 작업 기록도 볼 수 있을 때만 준다.
+    show_actor = include_text and caller.can_audit(tags.get("kortravel/actor", ""))
     detail = OpsRunDetail(
         run=OpsRun(
             run_id=run_id,
@@ -986,7 +988,7 @@ async def run_detail(
             tags={
                 k: OPS_REDACTOR.redact_text(v)
                 for k, v in tags.items()
-                if include_text or k not in {"kortravel/actor", "kortravel/action_id"}
+                if show_actor or k not in {"kortravel/actor", "kortravel/action_id"}
             },
             process=None,
         ),
