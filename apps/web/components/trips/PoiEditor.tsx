@@ -22,8 +22,8 @@ export interface PoiEditorProps {
   currentDayIndex?: number;
   dayOptions?: { day_index: number; title: string | null }[];
   saving?: boolean;
-  /** `openedVersion`은 편집기를 연 때의 version이다. 그 뒤 들어온 동행의 수정은 409로 드러난다. */
-  onSave: (patch: PoiUpdate, openedVersion: number) => void;
+  /** 편집하는 값이 연 때와 같으면 새 version, 다르면 연 때의 version을 준다. 동행의 수정은 409로 드러난다. */
+  onSave: (patch: PoiUpdate, version: number) => void;
   onCancel: () => void;
 }
 
@@ -100,6 +100,19 @@ function EditorSection({
   );
 }
 
+function poiDetailForm(poi: PoiEditorProps['poi']): PoiDetailForm {
+  return {
+    color: colorKeyOf(poi.marker_color),
+    icon: poi.marker_icon ?? 'marker',
+    arrival: isoToDatetimeLocal(poi.planned_arrival_at),
+    departure: isoToDatetimeLocal(poi.planned_departure_at),
+    budget: poi.budget_amount ?? '',
+    actual: poi.actual_amount ?? '',
+    note: poi.user_note ?? '',
+    url: poi.user_url ?? '',
+  };
+}
+
 export function PoiEditor({
   poi,
   currentDayIndex,
@@ -109,18 +122,15 @@ export function PoiEditor({
   onCancel,
 }: PoiEditorProps) {
   const [dayIndex, setDayIndex] = useState(currentDayIndex);
-  const [initial] = useState<PoiDetailForm>({
-    color: colorKeyOf(poi.marker_color),
-    icon: poi.marker_icon ?? 'marker',
-    arrival: isoToDatetimeLocal(poi.planned_arrival_at),
-    departure: isoToDatetimeLocal(poi.planned_departure_at),
-    budget: poi.budget_amount ?? '',
-    actual: poi.actual_amount ?? '',
-    note: poi.user_note ?? '',
-    url: poi.user_url ?? '',
-  });
+  const [initial] = useState(() => poiDetailForm(poi));
+  const [openedDayIndex] = useState(currentDayIndex);
   // 값과 version을 함께 붙잡는다. 새 version으로 옛 값을 저장하면 동행의 수정을 조용히 덮는다.
   const [openedVersion] = useState(poi.version);
+  // 순서만 옮겨도 장소의 version이 오른다. 편집하는 값과 날짜가 연 때와 같으면 덮을 것이 없어 새 version을 쓴다.
+  const latest = poiDetailForm(poi);
+  const untouched =
+    openedDayIndex === currentDayIndex &&
+    (Object.keys(initial) as (keyof PoiDetailForm)[]).every((key) => latest[key] === initial[key]);
   const [form, setForm] = useState(initial);
   const changed =
     dayIndex !== currentDayIndex ||
@@ -319,7 +329,7 @@ export function PoiEditor({
                   ? { day_index: dayIndex }
                   : {}),
               },
-              openedVersion,
+              untouched ? poi.version : openedVersion,
             )
           }
           disabled={saving}

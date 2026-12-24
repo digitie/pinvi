@@ -29,6 +29,11 @@ function selectPoi(view: TripView, poiId: string): TripViewPoi | null {
   return null;
 }
 
+interface PoiForm {
+  note: string;
+  budget: string;
+}
+
 /**
  * POI 필드 편집 — 메모/비용. `poiApi.update`(If-Match version). 여행 편집 화면에서 진입.
  * 마커/시간 등 나머지 필드는 후속.
@@ -50,30 +55,30 @@ export default function PoiEditScreen() {
 
   // 입력값 = 사용자 편집본(있으면) ?? 서버 값(렌더 중 파생, effect seed 없음).
   // poi.budget_amount는 decimal string이라 그대로 초기값으로 쓴다.
-  // 처음 고칠 때의 값과 version을 함께 붙잡아 저장한다. 그 뒤 들어온 동행의 수정은 409로 드러난다.
-  const [edit, setEdit] = useState<{ note: string; budget: string; version: number } | null>(null);
-  const shown = edit ?? {
-    note: poi?.user_note ?? '',
-    budget: poi?.budget_amount ?? '',
-    version: poi?.version ?? 0,
+  // 처음 고칠 때의 값(`base`)과 version을 함께 붙잡는다. 그 뒤 들어온 동행의 수정은 409로 드러난다.
+  const [edit, setEdit] = useState<{ form: PoiForm; base: PoiForm; version: number } | null>(null);
+  const serverForm: PoiForm = { note: poi?.user_note ?? '', budget: poi?.budget_amount ?? '' };
+  const { note, budget } = edit?.form ?? serverForm;
+  const change = (part: Partial<PoiForm>) => {
+    if (!poi) return;
+    const opened = edit ?? { form: serverForm, base: serverForm, version: poi.version };
+    setEdit({ ...opened, form: { ...opened.form, ...part } });
   };
-  const { note, budget } = shown;
   const [error, setError] = useState<string | null>(null);
   const [budgetError, setBudgetError] = useState<string | null>(null);
 
   const saveMutation = useMutation({
-    mutationFn: (body: PoiUpdate) => {
-      if (!poi) throw new Error('not ready');
-      return api.pois.update(tripId, poi.poi_id, shown.version, body);
-    },
+    mutationFn: ({ version, body }: { version: number; body: PoiUpdate }) =>
+      api.pois.update(tripId, poiId, version, body),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: queryKeys.trips.detail(tripId) });
       router.back();
     },
-    onError: (err) => {
+    onError: async (err) => {
       setError(friendlyErrorText(err));
       if (!isVersionConflictError(err)) return;
-      void queryClient.invalidateQueries({ queryKey: queryKeys.trips.detail(tripId) });
+      // 새 값을 다 받은 뒤에 묻는다. 그동안 저장 단추는 기다리는 모양이라 다시 누르지 못한다.
+      await queryClient.invalidateQueries({ queryKey: queryKeys.trips.detail(tripId) });
       confirmReload(() => {
         setEdit(null);
         setError(null);
@@ -113,7 +118,13 @@ export default function PoiEditScreen() {
     }
     setBudgetError(null);
     setError(null);
-    saveMutation.mutate({ user_note: note.trim() || null, budget_amount: amount.value });
+    // 순서나 날짜만 옮겨도 장소의 version이 오른다. 메모와 예산이 고치기 시작할 때와 같으면 덮을 것이 없어 새 version을 쓴다.
+    const untouched =
+      !edit || (edit.base.note === serverForm.note && edit.base.budget === serverForm.budget);
+    saveMutation.mutate({
+      version: untouched ? poi.version : edit.version,
+      body: { user_note: note.trim() || null, budget_amount: amount.value },
+    });
   };
 
   return (
@@ -129,7 +140,7 @@ export default function PoiEditScreen() {
           <Field
             label="메모"
             value={note}
-            onChangeText={(v) => setEdit({ ...shown, note: v })}
+            onChangeText={(v) => change({ note: v })}
             multiline
             numberOfLines={4}
             className="min-h-24"
@@ -139,7 +150,7 @@ export default function PoiEditScreen() {
             label={`예산 (${poi.currency})`}
             value={budget}
             onChangeText={(v) => {
-              setEdit({ ...shown, budget: v });
+              change({ budget: v });
               setBudgetError(null);
             }}
             error={budgetError ?? undefined}

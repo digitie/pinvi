@@ -110,7 +110,7 @@ revision이 같은 캐시를 재사용한 성공 상태이므로 소비자 응�
 `missing`은 기준 row가 없는 장소다. `unverified`는 transport/인증/계약 실패로 최신 상태를
 확인하지 못해 저장 snapshot을 썼다는 뜻이다. `broken_feature_count`는 사용자가 고쳐야 하는
 `retired|missing`만 집계하며 `suppressed|unverified`는 포함하지 않는다. `same_feature_ids`는 저장된
-`feature_id`와 같은 곳을 가리키는 다른 번호다. 지도와 검색이 그 번호로 보여 주는 곳도 이미 담은 곳이다. 없으면 빈 목록이다.
+`feature_id`와 같은 곳을 가리키는 다른 번호다. 지도가 그 번호로 보여 주는 곳도 이미 담은 곳이다. 없으면 빈 목록이다.
 
 일자 날씨는 `weather_by_feature_id`의 상태와 `weather_cards`의 정규화된 카드로 나뉜다.
 found 상태의 card_key로 같은 일자의 카드를 참조한다. feature_id가 없는 POI나 같은 ID에 다른 좌표가 겹치는 경우 poi:<attachment_id> 키도 확인한다. 저장 좌표를 Weather에서 직접 해석하고 원천 지점별 관측·예보·지난 일자 요약을 묶는다. 서비스가 없으면 unavailable이다(ADR-087).

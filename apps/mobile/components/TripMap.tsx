@@ -197,6 +197,8 @@ function TripMapCanvas({
     selectedTransportId != null && transport ? transport.itemForMarker(selectedTransportId) : null;
 
   const weatherByPoi = usePinWeather(points, tripId, dayWeatherCards);
+  // 고른 표시가 담은 곳이 되어 지도에서 빠지면 카드도 닫는다.
+  if (places.feature && isPlannedFeature(savedFeatures, places.feature)) places.closeFeature();
   const savedMarkers = useMemo(
     () =>
       new Set(

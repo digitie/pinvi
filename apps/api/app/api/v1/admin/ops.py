@@ -518,6 +518,7 @@ async def _map_guard(request: Request, fn: Callable[[], Any]) -> Any:
 async def get_map_logs(
     request: Request,
     principal: OpsPrincipal,
+    user: OpsUser,
     map_client: KorTravelMapAdminClientDep,
     min_level: Annotated[LogLevel | None, Query()] = None,
     q: Annotated[str | None, Query(max_length=200)] = None,
@@ -534,6 +535,9 @@ async def get_map_logs(
             min_level=min_level, q=q, request_id=request_id, page_size=page_size, cursor=cursor
         )
         items, after = _map_items(payload, OpsLogRecord)
+        # Map도 가리지만 그것에만 기대지 않는다.
+        viewer = _access(principal, user).audit_actor
+        items = [reads.own_accounts(item, viewer) for item in items]
         return OpsEnvelope(
             data=OpsLogListData(items=items),
             meta=_meta(request, started, page=OpsPageMeta(page_size=page_size, next_cursor=after)),
@@ -550,6 +554,7 @@ async def get_map_logs(
 async def get_map_inbound(
     request: Request,
     principal: OpsPrincipal,
+    user: OpsUser,
     map_client: KorTravelMapAdminClientDep,
     method: Annotated[str | None, Query(pattern=r"^[A-Za-z]{1,10}$")] = None,
     route: Annotated[str | None, Query(max_length=200)] = None,
@@ -572,6 +577,9 @@ async def get_map_inbound(
             cursor=cursor,
         )
         items, after = _map_items(payload, OpsInboundRequestRecord)
+        # Map도 가리지만 그것에만 기대지 않는다.
+        viewer = _access(principal, user).audit_actor
+        items = [reads.own_accounts(item, viewer) for item in items]
         return OpsEnvelope(
             data=InboundListData(items=items),
             meta=_meta(request, started, page=OpsPageMeta(page_size=page_size, next_cursor=after)),

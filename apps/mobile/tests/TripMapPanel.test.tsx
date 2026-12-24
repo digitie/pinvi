@@ -5,6 +5,10 @@ import { TripMapPanel } from '../components/TripMap';
 
 const places = vi.hoisted(() => ({
   items: [] as { feature_id: string; same_feature_ids?: string[] }[],
+  picked: undefined as { feature_id: string; same_feature_ids?: string[] } | undefined,
+  close: vi.fn(() => {
+    places.picked = undefined;
+  }),
 }));
 vi.mock('../components/ExplorePlaces', () => ({
   ExploreSelection: () => null,
@@ -12,6 +16,8 @@ vi.mock('../components/ExplorePlaces', () => ({
     markers: places.items.map((item) => ({ id: 'feature:' + item.feature_id })),
     items: places.items,
     clusters: [],
+    feature: places.picked,
+    closeFeature: places.close,
   }),
 }));
 vi.mock('../components/VWorldMap', () => ({
@@ -59,6 +65,8 @@ it('담은 곳은 그 번호나 그 번호를 대신하는 표시로 다시 그�
     { feature_id: 'other', same_feature_ids: ['tour'] },
     { feature_id: 'old-api' },
   ];
+  // 고른 표시가 지도에서 빠지면 카드도 닫는다.
+  places.picked = places.items[1];
   render(
     <TripMapPanel
       points={[]}
@@ -79,4 +87,5 @@ it('담은 곳은 그 번호나 그 번호를 대신하는 표시로 다시 그�
     />,
   );
   expect(screen.getByTestId('canvas').textContent).toBe('feature:other feature:old-api');
+  expect(places.close).toHaveBeenCalledOnce();
 });

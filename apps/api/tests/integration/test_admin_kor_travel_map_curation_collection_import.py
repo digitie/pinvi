@@ -519,6 +519,8 @@ async def test_forest_items_survive_their_removal_from_map(
     from app.main import app
     from app.models.curated_plan import CuratedPlanPoi, CuratedTripPlan, KtmCurationImportReceipt
     from app.models.poi import TripDayPoi
+    from app.models.trip import Trip
+    from app.models.trip_day import TripDay
     from app.services.curation_forest_items import get_optional_forest_client
 
     admin_id = await _admin(session_factory)
@@ -565,8 +567,10 @@ async def test_forest_items_survive_their_removal_from_map(
 
     async def saved() -> list[Any]:
         async with session_factory() as db:
-            columns = TripDayPoi.__table__.c
-            rows = await db.execute(select(TripDayPoi.__table__).order_by(columns.sort_order))
+            rows = []
+            for model in (Trip, TripDay, TripDayPoi):
+                table = model.__table__
+                rows += await db.execute(select(table).order_by(*table.primary_key))
             return [tuple(row) for row in rows]
 
     try:
@@ -609,7 +613,7 @@ async def test_forest_items_survive_their_removal_from_map(
         )
         assert copied.status_code == 201, copied.text
         mine = await saved()
-        assert len(mine) == 3
+        assert len(mine) == 5  # 여행 하나, 날짜 하나, 장소 셋
         shown = "30000000-0000-0000-0000-000000000099"
         wood = _wood(2, name="대표 휴양림")
         wood["place"]["place_id"] = shown

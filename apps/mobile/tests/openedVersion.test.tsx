@@ -149,6 +149,16 @@ describe('장소 편집', () => {
     ]);
   });
 
+  it('순서만 옮겨 version이 오른 때에는 새 version으로 저장한다', async () => {
+    const refresh = open(PoiEditScreen);
+    await screen.findByDisplayValue('메모');
+    type('메모', '아침에 가기');
+    await refresh(() => Object.assign(server.poi, { version: 6 }));
+    save();
+    await waitFor(() => expect(back).toHaveBeenCalled());
+    expect(server.updatePoi.mock.calls[0]?.[2]).toBe(6);
+  });
+
   it('고치기 전에 들어온 수정은 새 값으로 보이고 새 version으로 저장한다', async () => {
     const refresh = open(PoiEditScreen);
     await screen.findByDisplayValue('메모');

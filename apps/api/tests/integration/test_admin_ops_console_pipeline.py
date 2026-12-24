@@ -28,6 +28,7 @@ from sqlalchemy.pool import NullPool
 from app.core.config import settings
 from app.core.logging import get_logger
 from app.core.ops_console import SCHEMA, ops_telemetry_lifespan, request_sink
+from app.core.redaction import REDACTED
 from app.models.audit import AdminAuditLog
 from app.models.user import User
 from app.services import ops_console_bridge, ops_dagster
@@ -1263,7 +1264,9 @@ async def test_accounts_in_logs_follow_the_action_record_rule(
             assert failed.status_code == 422, failed.text
             token = actor_var.set(account)
             try:
-                get_logger("app.fixture").warning("fixture.account", note=request_id)
+                get_logger("app.fixture").warning(
+                    "fixture.account", note=request_id, user_id=account
+                )
             finally:
                 actor_var.reset(token)
         await request_sink.flush()
@@ -1297,6 +1300,19 @@ async def test_accounts_in_logs_follow_the_action_record_rule(
         )
 
     both = {"kortravel/actor", "kortravel/action_id"}
+    async def members(account: str) -> list[str]:
+        response = await client.get(
+            "/admin/ops/logs",
+            params={"source": "system", "q": "fixture.account"},
+            cookies=auth_cookies(account),
+        )
+        details = [item["detail"] for item in response.json()["data"]["items"]]
+        assert all(detail["note"] == request_id for detail in details)
+        return sorted(detail["user_id"] for detail in details)
+
+    assert await members(admin) == sorted((admin, operator))
+    assert await members(operator) == sorted((REDACTED, operator))
+
     *lists, tags = await seen(admin)
     assert all(sorted(actors) == sorted((admin, operator)) for actors in lists), lists
     assert tags == {admin: both, operator: both}

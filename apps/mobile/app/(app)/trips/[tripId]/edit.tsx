@@ -101,10 +101,11 @@ function useTripInfoEdit(tripId: string, serverTrip: TripView['trip'] | undefine
       void queryClient.invalidateQueries({ queryKey: queryKeys.trips.all() });
       router.back();
     },
-    onError: (err) => {
+    onError: async (err) => {
       setFormError(friendlyErrorText(err));
       if (!isVersionConflictError(err)) return;
-      void queryClient.invalidateQueries({ queryKey: queryKeys.trips.detail(tripId) });
+      // 새 값을 다 받은 뒤에 묻는다. 그동안 저장 단추는 기다리는 모양이라 다시 누르지 못한다.
+      await queryClient.invalidateQueries({ queryKey: queryKeys.trips.detail(tripId) });
       confirmReload(() => {
         setEdit(null);
         setFormError(null);

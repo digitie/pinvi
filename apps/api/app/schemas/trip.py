@@ -232,7 +232,7 @@ class TripCopyResponse(BaseModel):
 class TripViewPoi(BaseModel):
     poi_id: uuid.UUID
     feature_id: str | None
-    # 같은 곳을 가리키는 다른 번호. 지도와 검색이 이 번호로 보여 주는 곳도 이미 담은 곳이다. 저장된 `feature_id`는 바꾸지 않는다.
+    # 같은 곳을 가리키는 다른 번호. 지도가 이 번호로 보여 주는 곳도 이미 담은 곳이다. 저장된 `feature_id`는 바꾸지 않는다.
     same_feature_ids: list[str] = Field(default_factory=list)
     sort_order: str
     title: str | None

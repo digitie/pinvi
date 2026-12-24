@@ -486,9 +486,7 @@ describe('위키백과 보조 소개(ADR-082)', () => {
   });
 
   it('출처 링크(판)는 oldid 하나를 가진 영구 링크만 받는다', () => {
-    expect(isWikipediaRevisionUrl('https://ko.wikipedia.org/w/index.php?oldid=38000000')).toBe(
-      true,
-    );
+    expect(isWikipediaRevisionUrl('https://ko.wikipedia.org/w/index.php?oldid=38000000')).toBe(true);
     expect(
       isWikipediaRevisionUrl('https://ko.wikipedia.org/w/index.php?title=%EC%88%AD&oldid=5'),
     ).toBe(true);
