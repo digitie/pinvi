@@ -51,8 +51,13 @@
           "unusual": [],
           "together": null
         },
-        "crowded_runs": 0,
-        "crowd": null,
+        "crowded_runs": 1,
+        "crowd": {
+          "at": ["03:30"],
+          "together": 4,
+          "others": ["관광정보", "국가유산"]
+        },
+        "often": { "text": "사흘에 한 번쯤", "runs": 20, "needed": 10 },
         "recent_together": 1,
         "edit": {
           "editable": [],

@@ -38,6 +38,9 @@ for (const width of [1440, 390]) {
     await expect(main.getByRole('link', { name: '공휴일과 절기' }).first()).toBeVisible();
     await expect(main.getByText('수집 6개')).toBeVisible();
     await expect(main.getByText('운영 작업').filter({ visible: true }).first()).toBeVisible();
+    // 많이 겹치는 회차가 얼마나 자주 생기는지 보인다.
+    await expect(main.getByText('사흘에 한 번쯤').filter({ visible: true })).toBeVisible();
+    await expect(main.getByText('많이 겹치는 수집 1개')).toBeVisible();
     await expect(page.getByRole('button', { name: /바꾸기/ })).toHaveCount(0);
     // 화면이 가로로 넘치지 않는다.
     expect(
