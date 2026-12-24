@@ -17399,6 +17399,13 @@
                 "type": "null"
               }
             ]
+          },
+          "same_feature_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Same Feature Ids",
+            "type": "array"
           }
         },
         "required": [
