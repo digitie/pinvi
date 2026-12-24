@@ -106,7 +106,7 @@ test('Admin emails page가 deliverability와 suppression 상태를 렌더링한�
 
   await page.goto('/admin/emails');
 
-  await expect(page.getByRole('heading', { name: '이메일 큐' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '이메일 발송' })).toBeVisible();
   await expect(page.getByTestId('admin-email-deliverability-status')).toContainText('degraded');
   await expect(page.getByTestId('admin-email-domain-status')).toContainText('-');
   await expect(page.getByTestId('admin-email-suppression-count')).toContainText('3');

@@ -186,7 +186,7 @@ function AdminEmailsPageView0({ viewModel }: { viewModel: AdminEmailsPageView0Mo
     viewModel;
   return (
     <AdminPage
-      title="이메일 큐"
+      title="이메일 발송"
       description="email_queue 행 + deliverability 상태"
       actions={
         <button

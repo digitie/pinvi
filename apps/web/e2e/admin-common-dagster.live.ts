@@ -62,8 +62,8 @@ test('old active run, scope, tick and semantic outage recovery through real UI',
 }, info) => {
   await login(page);
   await expect(page).toHaveURL(/\/admin$/);
-  await page.getByTestId('admin-nav--admin-etl').click();
-  await expect(page).toHaveURL(/\/admin\/etl$/);
+  await page.getByTestId('admin-nav--admin-ops-dagster').click();
+  await expect(page).toHaveURL(/\/admin\/ops\/dagster$/);
   const panel = page.locator('[data-slot=dagster-catalog]');
   await expect(panel).toBeVisible();
   await expect(panel).toContainText('pinvi.etl.definitions');
@@ -84,12 +84,10 @@ test('old active run, scope, tick and semantic outage recovery through real UI',
     fullPage: true,
   });
   await control(`${info.project.name}-down`);
-  await page.getByTestId('admin-etl-refresh').click();
   await page.getByRole('button', { name: 'Dagster 갱신' }).click();
   await expect(panel.getByText('pinvi_outbox_watch_job', { exact: true })).toBeVisible();
   await expect(page.locator('[data-slot=dagster-last-good]')).toBeVisible();
   await control(`${info.project.name}-up`);
-  await page.getByTestId('admin-etl-refresh').click();
   await page.getByRole('button', { name: 'Dagster 갱신' }).click();
   await expect(page.locator('[data-slot=dagster-last-good]')).toHaveCount(0);
   await expect(panel.getByText('pinvi_outbox_watch_job', { exact: true })).toBeVisible();

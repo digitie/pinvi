@@ -27,25 +27,25 @@ import { useQueryClient } from '@tanstack/react-query';
 import {
   Archive,
   Ban,
-  BarChart3,
   ClipboardCheck,
   Gavel,
-  GitCompare,
-  HardDrive,
+  Database,
+  FileCheck,
+  Files,
+  GitCompareArrows,
+  History,
+  House,
   KeyRound,
-  LayoutDashboard,
   Lightbulb,
+  ListChecks,
   Mail,
   MapPin,
   Newspaper,
-  Paperclip,
-  RefreshCw,
+  Bot,
   RotateCcw,
   Route,
   ScrollText,
-  Search,
   ServerCog,
-  Settings,
   Shield,
   ShieldAlert,
   ShieldCheck,
@@ -74,7 +74,7 @@ interface NavItem {
  * 홈(이름 없음) → 앱 도메인 그룹 → 수집 파이프라인 → 모니터링 → 앱 전용 링크 그룹 → 시스템 순이며
  * `buildAdminMenu`가 순서를 맞춘다. 라벨은 한국어(고유명사 POI·Feature·MCP·Grafana만 영어)이고 href는 그대로다.
  */
-const HOME_ITEMS: NavItem[] = [{ href: '/admin', label: '대시보드', icon: LayoutDashboard }];
+const HOME_ITEMS: NavItem[] = [{ href: '/admin', label: '홈', icon: House }];
 const DOMAIN_GROUPS: { id: string; title: string; items: NavItem[] }[] = [
   {
     id: 'users',
@@ -82,6 +82,7 @@ const DOMAIN_GROUPS: { id: string; title: string; items: NavItem[] }[] = [
     items: [
       { href: '/admin/users', label: '사용자', icon: Users },
       { href: '/admin/rbac', label: '역할', icon: Shield },
+      { href: '/admin/emails', label: '이메일 발송', icon: Mail },
     ],
   },
   {
@@ -105,29 +106,31 @@ const DOMAIN_GROUPS: { id: string; title: string; items: NavItem[] }[] = [
     ],
   },
   {
+    // Map 관리 화면의 `Feature 관리`·`지도 데이터`와 다르다. 여기는 PinVi가 Map에서 받아 쓰는 것만 본다.
     id: 'map-data',
-    title: '지도 데이터',
+    title: '지도 연동',
     items: [
-      { href: '/admin/features', label: 'Feature 목록', icon: Search },
-      { href: '/admin/dedup-review', label: '중복 검토', icon: GitCompare },
-      { href: '/admin/provider-sync', label: '공급원 동기화', icon: RefreshCw },
+      { href: '/admin/features', label: 'Feature 목록', icon: Database },
+      { href: '/admin/dedup-review', label: '중복 검토', icon: GitCompareArrows },
       { href: '/admin/integrity', label: '정합성 점검', icon: ShieldCheck },
       { href: '/admin/category-mapping', label: '카테고리 매핑', icon: Tags },
       {
         href: '/admin/feature-reference-reconciliations',
-        label: '참조 조정 증거',
-        icon: GitCompare,
+        label: 'Feature 변경 반영',
+        icon: FileCheck,
       },
+      { href: '/admin/provider-sync', label: '지도 수집 상태', icon: ListChecks },
     ],
   },
 ];
-/** 표준 밖 시스템 항목. 개발 전용 도구(시드·리셋)는 맨 끝에 둔다. */
-const SYSTEM_EXTRA: NavItem[] = [
-  { href: '/admin/emails', label: '이메일 큐', icon: Mail },
-  { href: '/admin/grafana', label: 'Grafana', icon: BarChart3 },
-  { href: '/admin/seed', label: '시드 (개발용)', icon: Sprout },
-  { href: '/admin/reset', label: '리셋 (개발용)', icon: RotateCcw },
-];
+/** 개발 전용 도구(AC-3: 맨 끝). 운영 서버에는 이 API가 없으므로 개발 환경으로 만든 화면에서만 보인다. */
+const SYSTEM_EXTRA: NavItem[] =
+  process.env.NEXT_PUBLIC_PINVI_ENV === 'development'
+    ? [
+        { href: '/admin/seed', label: '시드 (개발용)', icon: Sprout },
+        { href: '/admin/reset', label: '리셋 (개발용)', icon: RotateCcw },
+      ]
+    : [];
 
 /** 라벨 없는 메뉴 링크. 시스템 표준 항목은 라벨을 공통 `ADMIN_SYSTEM_MENU_LABELS`가 채운다. */
 function systemItem(href: string, Icon: LucideIcon): AdminSystemMenuItem {
@@ -149,14 +152,14 @@ function adminMenu(withOps: boolean): AppMenuGroup[] {
     ops: withOps ? OPS_GROUPS : [],
     security: {
       audit: systemItem('/admin/audit', ScrollText),
-      mcp: systemItem('/admin/mcp-tokens', KeyRound),
+      credentials: systemItem('/admin/settings', KeyRound),
+      mcp: systemItem('/admin/mcp-tokens', Bot),
     },
     system: {
       status: systemItem('/admin/system', ServerCog),
-      retention: systemItem('/admin/retention', Archive),
-      files: systemItem('/admin/files', Paperclip),
-      backup: systemItem('/admin/backup', HardDrive),
-      settings: systemItem('/admin/settings', Settings),
+      retention: systemItem('/admin/retention', History),
+      files: systemItem('/admin/files', Files),
+      backup: systemItem('/admin/backup', Archive),
       extra: SYSTEM_EXTRA.map(menuItem),
     },
   });
@@ -182,6 +185,13 @@ const ADMIN_SHELL_LABELS = {
   collapseRail: 'Admin 메뉴 접기',
   expandRail: 'Admin 메뉴 펼치기',
 };
+
+/** 메뉴에 없는 화면과 그 화면을 여는 메뉴. 제목의 영역과 선택 표시는 여는 메뉴를 따른다. */
+const OPENED_FROM: Record<string, string> = { '/admin/grafana': '/admin/system' };
+
+function menuPath(pathname: string) {
+  return OPENED_FROM[pathname] ?? pathname;
+}
 
 function adminSection(pathname: string) {
   return pathname.split('/').slice(0, 3).join('/');
@@ -433,7 +443,7 @@ function AdminGuardView4({ viewModel }: { viewModel: AdminGuardView4Model }) {
   } = viewModel;
   const permitted = !rolesMalformed && canReadOps(roles);
   const selected = opsItem(pathname);
-  const navTitle = permitted && selected ? selected : adminNavTitle(pathname);
+  const navTitle = permitted && selected ? selected : adminNavTitle(menuPath(pathname));
   // 공통 AdminShell(@kor-travel/ui 0.2.3): lg 이상은 좌측 rail(접힘 4rem), 미만은 상단 바 메뉴
   // 버튼으로 여는 좌측 drawer다. 맨 위 한 줄은 "영역 - 페이지" 제목과 작은 설명만 둔다 — 페이지는
   // `AdminPage`가 `AdminPageTitle`로 제목·설명을 덮어쓴다. 셸 안 AppMenu에는 orientation을 주지 않는다
@@ -467,7 +477,7 @@ function AdminGuardView4({ viewModel }: { viewModel: AdminGuardView4Model }) {
           groups={shellMenuGroups(rolesMalformed, permitted)}
           activeItemId={permitted ? selected?.id : undefined}
           selection="solid"
-          pathname={pathname}
+          pathname={menuPath(pathname)}
           linkComponent={CommonDocumentLink}
           label="관리자 주요 메뉴"
           testId="admin-common-menu"

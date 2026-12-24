@@ -352,7 +352,7 @@ test('Admin Features가 Pinvi proxy로 목록 필터와 상세를 조회한다',
   expect(requests.some((url) => url.includes('12701'))).toBe(false);
 });
 
-test('Admin 대시보드가 앱 소유 통계를 표시한다', async ({ page }) => {
+test('Admin 홈이 앱 소유 통계를 표시한다', async ({ page }) => {
   await page.route(
     (url) => adminPath(url) === '/admin/stats/overview',
     async (route) => {
@@ -408,7 +408,7 @@ test('Admin 대시보드가 앱 소유 통계를 표시한다', async ({ page })
 
   await page.goto('/admin');
 
-  await expect(page.getByRole('heading', { name: '대시보드' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '홈' })).toBeVisible();
   const health = page.getByTestId('admin-system-dependencies');
   await expect(health.locator('[data-slot=ops-dependency][data-name=pinvi_api]')).toHaveAttribute(
     'data-status',
@@ -425,7 +425,32 @@ test('Admin 대시보드가 앱 소유 통계를 표시한다', async ({ page })
   await expect(page.getByTestId('admin-dashboard-load')).toContainText('0.70');
   await expect(page.getByTestId('admin-dashboard-capacity-disk')).toContainText('30.0%');
   await expect(page.getByTestId('admin-dashboard-capacity')).toContainText('8 files');
-  await expect(page.getByText('T-209 Feature 검색')).toBeVisible();
+  // 막대가 실제로 칠해지고 값에 맞는 높이와 폭을 갖는다.
+  const bars = (testId: string) =>
+    page
+      .getByTestId(testId)
+      .locator('[title]')
+      .evaluateAll((elements) =>
+        elements.map((element) => ({
+          height: element.getBoundingClientRect().height,
+          color: getComputedStyle(element).backgroundColor,
+        })),
+      );
+  for (const testId of ['admin-dashboard-series-api', 'admin-dashboard-series-growth']) {
+    const drawn = await bars(testId);
+    expect(drawn).toHaveLength(48);
+    expect(drawn.every((bar) => bar.height > 0 && bar.color !== 'rgba(0, 0, 0, 0)')).toBe(true);
+  }
+  const calls = (await bars('admin-dashboard-series-api')).filter((_, index) => index % 2 === 0);
+  expect(calls.at(-1)!.height).toBeCloseTo(144, 0);
+  expect(calls[11]!.height).toBeCloseTo(72, 0);
+  const disk = page.getByTestId('admin-dashboard-capacity-disk').getByTestId('admin-disk-bar');
+  const [fill, track] = await disk.evaluate((element) => [
+    element.getBoundingClientRect(),
+    element.parentElement!.getBoundingClientRect(),
+  ]);
+  expect(fill!.width / track!.width).toBeCloseTo(0.3, 2);
+  await expect(disk).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
 });
 
 test('Admin 시스템 화면이 의존 API와 Docker 상태를 표시한다', async ({ page }) => {

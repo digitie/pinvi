@@ -106,7 +106,10 @@ function Run({ runId }: { runId: string }) {
   }, [client, runId, scopeKey, isFetching, denied]);
 
   return (
-    <AdminPage title="Dagster 실행" actions={<Link href="/admin/etl">ETL로 돌아가기</Link>}>
+    <AdminPage
+      title="Dagster 실행"
+      actions={<Link href="/admin/ops/dagster">Dagster 카탈로그로 돌아가기</Link>}
+    >
       {run && response && (
         <PipelineLive
           topics={['dagster.run']}

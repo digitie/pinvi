@@ -155,7 +155,7 @@ test.describe('admin backup staging live mutating e2e', () => {
 
     await throttle();
     await page.goto('/admin/audit');
-    await expect(page.getByRole('heading', { name: '감사 로그' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: '로그인·관리자 감사' })).toBeVisible();
     await expect(page.getByText('불러오는 중…')).toHaveCount(0, { timeout: 15_000 });
     await expect(page.getByText('backup.snapshot').first()).toBeVisible();
     await expect(page.getByText(reason).first()).toBeVisible();

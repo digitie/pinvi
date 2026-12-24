@@ -85,7 +85,7 @@ export default function AdminAuditPage() {
   return (
     <AdminSettingsPage
       section="audit"
-      title="감사 로그"
+      title="로그인·관리자 감사"
       description="admin_audit_log read-only — SHA-256 chain. CPO 권한이 있어야 검증 가능."
       actions={
         <>

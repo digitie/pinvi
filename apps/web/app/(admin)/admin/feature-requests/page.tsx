@@ -1412,7 +1412,7 @@ export default function AdminFeatureRequestsPage() {
 
   return (
     <AdminPage
-      title="Feature 제안 검토"
+      title="Feature 제안"
       description="사용자 feature 제안을 검토해 Map 요청 큐 또는 변경 API에 전달하거나 거절"
     >
       {/*

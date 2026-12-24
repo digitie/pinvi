@@ -55,9 +55,8 @@ describe('PinVi 공통 관리자 셸', () => {
   it('기존 메뉴와 공통 운영 메뉴와 document 링크를 보존하고 최장 경로 하나만 활성화한다', async () => {
     const nav = await open();
     const links = within(nav).getAllByRole('link');
-    expect(links).toHaveLength(37);
+    expect(links).toHaveLength(33);
     expect(links[0]).toHaveAttribute('href', '/admin');
-    expect(links.at(-3)).toHaveAttribute('href', '/admin/reset');
     expect(links.at(-1)).toHaveAttribute('href', '/admin/mcp-tokens');
     expect(nav.querySelectorAll('[aria-current="page"]')).toHaveLength(1);
     expect(within(nav).getByRole('link', { name: '사용자' })).toHaveAttribute(
@@ -221,28 +220,23 @@ describe('PinVi 공통 관리자 셸', () => {
       '사용자·권한',
       '여행·콘텐츠',
       '신뢰·안전',
-      '지도 데이터',
+      '지도 연동',
       '수집 파이프라인',
       '모니터링',
-      '수집 도구',
       '시스템',
       '보안·감사',
     ]);
     const labels = within(nav)
       .getAllByRole('link')
       .map((link) => link.getAttribute('aria-label') ?? link.textContent);
-    expect(labels.slice(0, 3)).toEqual(['대시보드', '사용자', '역할']);
-    expect(labels.slice(-11)).toEqual([
+    expect(labels.slice(0, 3)).toEqual(['홈', '사용자', '역할']);
+    expect(labels.slice(-7)).toEqual([
       '시스템 상태',
       '파일 관리',
       '백업',
       '보존 정책',
-      '설정',
-      '이메일 큐',
-      'Grafana',
-      '시드 (개발용)',
-      '리셋 (개발용)',
       '로그인·관리자 감사',
+      '비밀번호·키',
       'MCP 토큰',
     ]);
     for (const old of [
@@ -254,6 +248,10 @@ describe('PinVi 공통 관리자 셸', () => {
       'Dedup review',
       'Backup',
       'Retention',
+      '대시보드',
+      'ETL',
+      '설정',
+      '시드 (개발용)',
     ])
       expect(within(nav).queryByRole('link', { name: old })).not.toBeInTheDocument();
   });
@@ -358,7 +356,6 @@ it.each([
   ['/admin/ops/resources', '자원·실시간 지표'],
   ['/admin/api-calls', 'API 호출'],
   ['/admin/debug/request/abc', '로그·요청 타임라인'],
-  ['/admin/etl', 'ETL'],
 ])('운영자가 %s 주소로 들어오면 %s만 활성화한다', async (path, label) => {
   mocks.me.mockResolvedValue({ roles: ['operator'] });
   mocks.pathname = path;
@@ -367,18 +364,20 @@ it.each([
   expect(within(nav).getByRole('link', { name: label })).toHaveAttribute('aria-current', 'page');
 });
 
-it.each(['/admin/ops', '/admin/ops/resources', '/admin/ops/failures/v1%3Aabc', '/admin/etl'])(
-  'CPO 단독 역할에는 운영 메뉴와 %s 본문을 노출하지 않는다',
-  async (path) => {
-    mocks.me.mockResolvedValue({ roles: ['cpo'] });
-    mocks.pathname = path;
-    const nav = await open();
-    expect(within(nav).queryByRole('link', { name: '자원·실시간 지표' })).not.toBeInTheDocument();
-    expect(within(nav).queryByRole('link', { name: '운영 개요' })).not.toBeInTheDocument();
-    expect(screen.queryByText('사용자 관리')).not.toBeInTheDocument();
-    expect(screen.getByRole('alert')).toHaveTextContent('조회 권한이 없습니다');
-  },
-);
+it.each([
+  '/admin/ops',
+  '/admin/ops/resources',
+  '/admin/ops/failures/v1%3Aabc',
+  '/admin/etl/runs/abc',
+])('CPO 단독 역할에는 운영 메뉴와 %s 본문을 노출하지 않는다', async (path) => {
+  mocks.me.mockResolvedValue({ roles: ['cpo'] });
+  mocks.pathname = path;
+  const nav = await open();
+  expect(within(nav).queryByRole('link', { name: '자원·실시간 지표' })).not.toBeInTheDocument();
+  expect(within(nav).queryByRole('link', { name: '운영 개요' })).not.toBeInTheDocument();
+  expect(screen.queryByText('사용자 관리')).not.toBeInTheDocument();
+  expect(screen.getByRole('alert')).toHaveTextContent('조회 권한이 없습니다');
+});
 
 it.each([
   '/admin/debug/logs',
@@ -390,7 +389,7 @@ it.each([
   '/admin/ops/failures/v1%3Aabc',
   '/admin/ops/schedules',
   '/admin/ops/collections',
-  '/admin/etl',
+  '/admin/etl/runs/abc',
 ])('다른 탭에서 로그아웃하면 %s의 상세도 비운다', async (pathname) => {
   mocks.pathname = pathname;
   await open();
@@ -418,4 +417,100 @@ it('일반 관리자 화면도 다른 탭에서 로그아웃하면 캐시 만료
   expect(await screen.findByRole('alert')).toHaveTextContent('관리 화면을 볼 권한이 없습니다');
   expect(mocks.logout).not.toHaveBeenCalled();
   expect(localStorage.getItem('pinvi.admin.logout')).toBeNull();
+});
+
+const OPS_MENU = [
+  '/admin/ops',
+  '/admin/ops/dagster',
+  '/admin/ops/failures',
+  '/admin/ops/schedules',
+  '/admin/ops/collections',
+  '/admin/ops/resources',
+  '/admin/api-calls',
+  '/admin/debug/logs',
+];
+const COMMON_MENU = [
+  '/admin',
+  '/admin/users',
+  '/admin/rbac',
+  '/admin/emails',
+  '/admin/trips',
+  '/admin/pois',
+  '/admin/notice-plans',
+  '/admin/feature-requests',
+  '/admin/incidents',
+  '/admin/abuse',
+  '/admin/moderation',
+  '/admin/dsr',
+  '/admin/features',
+  '/admin/dedup-review',
+  '/admin/integrity',
+  '/admin/category-mapping',
+  '/admin/feature-reference-reconciliations',
+  '/admin/provider-sync',
+  '/admin/system',
+  '/admin/files',
+  '/admin/backup',
+  '/admin/retention',
+  '/admin/audit',
+  '/admin/settings',
+  '/admin/mcp-tokens',
+];
+
+it.each([
+  [['admin'], true],
+  [['operator'], true],
+  [['cpo', 'operator'], true],
+  [['cpo'], false],
+])('%j 역할이 볼 수 있는 메뉴 주소는 정해 둔 목록과 같다', async (roles, ops) => {
+  mocks.me.mockResolvedValue({ roles });
+  const nav = await open();
+  const hrefs = within(nav)
+    .getAllByRole('link')
+    .map((link) => link.getAttribute('href'));
+  expect([...hrefs].sort()).toEqual([...COMMON_MENU, ...(ops ? OPS_MENU : [])].sort());
+});
+
+it('Grafana 화면은 시스템 상태 메뉴를 선택하고 그 영역 이름을 쓴다', async () => {
+  mocks.pathname = '/admin/grafana';
+  render(
+    <AdminLayout>
+      <AdminPage title="Grafana">본문</AdminPage>
+    </AdminLayout>,
+  );
+  expect(await screen.findByRole('heading', { level: 1 })).toHaveTextContent('시스템 - Grafana');
+  const nav = screen.getByRole('navigation', { name: '관리자 주요 메뉴' });
+  expect(within(nav).getByRole('link', { name: '시스템 상태' })).toHaveAttribute(
+    'aria-current',
+    'page',
+  );
+  expect(nav.querySelectorAll('[aria-current="page"]')).toHaveLength(1);
+});
+
+it.each([
+  ['development', true],
+  ['production', false],
+  ['', false],
+])('환경이 "%s"이면 개발용 메뉴 표시가 %s다', async (environment, visible) => {
+  vi.stubEnv('NEXT_PUBLIC_PINVI_ENV', environment);
+  vi.resetModules();
+  try {
+    const { default: Layout } = await import('@/app/(admin)/admin/layout');
+    render(<Layout>본문</Layout>);
+    const nav = await screen.findByRole('navigation', { name: '관리자 주요 메뉴' });
+    for (const name of ['시드 (개발용)', '리셋 (개발용)'])
+      expect(within(nav).queryAllByRole('link', { name })).toHaveLength(visible ? 1 : 0);
+  } finally {
+    vi.unstubAllEnvs();
+    vi.resetModules();
+  }
+});
+
+it('옛 ETL 주소는 운영 개요로 보내고 실행 상세 주소는 건드리지 않는다', async () => {
+  const { default: config } = await vi.importActual<{
+    default: { redirects: () => Promise<unknown> };
+  }>('../next.config.mjs');
+  expect(await config.redirects()).toEqual([
+    { source: '/admin/etl', destination: '/admin/ops', permanent: false },
+  ]);
 });

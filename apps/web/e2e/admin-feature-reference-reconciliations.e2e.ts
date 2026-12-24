@@ -224,7 +224,7 @@ test('Admin이 M05 receipt와 blocked evidence를 Dialog에서 읽기 전용으�
   });
   await page.goto('/admin/feature-reference-reconciliations');
 
-  await expect(page.getByRole('heading', { name: 'Feature 참조 조정 증거' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Feature 변경 반영' })).toBeVisible();
   await expect(
     page.getByTestId(`admin-frr-row-${blockedEventId}`).getByText('차단됨'),
   ).toBeVisible();

@@ -253,11 +253,11 @@
     - data: 테스트 계정에 Telegram 대상 0개(실 대상 있으면 스킵)
   data_sources: [pinvi:telegram-outbox, pinvi:admin-ops-panels, pinvi:admin-api-calls]
   steps:
-    - "여행 '[e2e] NTF-014 …' 저장 → 12s 대기 → admin api-calls provider=telegram / admin ETL 요약"
+    - "여행 '[e2e] NTF-014 …' 저장 → 12s 대기 → admin api-calls provider=telegram / admin 운영 개요"
   expected:
     - 토스트 '초안 여행을 저장했습니다.', role=alert 없음
     - 생성 시각 이후 sendMessage 행 없음
-    - /admin/etl Telegram outbox 패널(`{ops}/panels` details)에 category trip_created(skipped ≥ 1) 표시
+    - /admin/ops Telegram outbox 패널(`{ops}/panels` details)에 category trip_created(skipped ≥ 1) 표시
   cleanup:
     - "여행 삭제"
   automation: scripted
@@ -397,7 +397,7 @@
   notes: 실 수신자 주소로 보내면 안 됨. inbox가 생기면 scripted.
 
 - id: NTF-022
-  title: admin /admin/emails 이메일 큐 smoke — 제목·deliverability·상태 필터·새로고침
+  title: admin /admin/emails 이메일 발송 smoke — 제목·deliverability·상태 필터·새로고침
   priority: P2
   tags: [desktop, admin]
   preconditions:
@@ -406,21 +406,21 @@
   steps:
     - "/admin/emails"
   expected:
-    - h1 '이메일 큐', admin-email-deliverability 카드·status 값, 상태 필터, alert 없음
+    - h1 '이메일 발송', admin-email-deliverability 카드·status 값, 상태 필터, alert 없음
   cleanup:
     - "없음"
   automation: scripted
   spec: specs/notify/notify-admin.live.spec.ts#NTF-022
 
 - id: NTF-023
-  title: admin /admin/etl Telegram outbox 패널 — due/backoff/stuck/retry exhausted·sent/skipped/failed·임계값
+  title: admin /admin/ops Telegram outbox 패널 — due/backoff/stuck/retry exhausted·sent/skipped/failed·임계값
   priority: P2
   tags: [desktop, admin]
   preconditions:
     - "account: admin"
   data_sources: [pinvi:admin-ops-panels]
   steps:
-    - "/admin/etl → GET /admin/ops/panels 캡처"
+    - "/admin/ops → GET /admin/ops/panels 캡처"
   expected:
     - telegram_outbox 패널 존재(state≠unknown), 메모에 '최대 5회', 지표 라벨 7종, stuck 지표 값 일치
     - stuck_pending 값을 annotation으로 기록(0 기대, 게이트 아님)

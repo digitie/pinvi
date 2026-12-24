@@ -116,24 +116,23 @@ const rawSecretPatterns = [
 ];
 
 const uiRoutes: AdminRoute[] = [
-  { path: '/admin', heading: '대시보드' },
+  { path: '/admin', heading: '홈' },
   { path: '/admin/users', heading: '사용자', table: true },
   { path: '/admin/rbac', heading: '역할', table: true },
   { path: '/admin/trips', heading: '여행', table: true },
   { path: '/admin/pois', heading: 'POI', table: true },
-  { path: '/admin/feature-requests', heading: 'Feature 제안 검토', table: true },
-  { path: '/admin/audit', heading: '감사 로그', table: true },
+  { path: '/admin/feature-requests', heading: 'Feature 제안', table: true },
+  { path: '/admin/audit', heading: '로그인·관리자 감사', table: true },
   { path: '/admin/features', heading: 'Feature 목록', table: true },
   { path: '/admin/dedup-review', heading: '중복 검토', table: true },
-  { path: '/admin/provider-sync', heading: '공급원 동기화', table: true },
+  { path: '/admin/provider-sync', heading: '지도 수집 상태', table: true },
   { path: '/admin/integrity', heading: '정합성', table: true },
   { path: '/admin/category-mapping', heading: '카테고리 매핑', table: true },
   { path: '/admin/debug/logs', heading: '로그·요청 타임라인', table: true },
   { path: '/admin/system', heading: '시스템 상태', readyTestId: 'admin-system-dependencies' },
-  { path: '/admin/etl', heading: 'ETL', table: true },
   { path: '/admin/grafana', heading: 'Grafana', readyTestId: 'admin-grafana-health-status' },
   { path: '/admin/api-calls', heading: 'API 호출', table: true },
-  { path: '/admin/emails', heading: '이메일 큐', table: true },
+  { path: '/admin/emails', heading: '이메일 발송', table: true },
   { path: '/admin/backup', heading: '백업', table: true },
   { path: '/admin/mcp-tokens', heading: 'MCP 토큰', table: true },
   {
@@ -165,10 +164,14 @@ const sortSpecs = [
   },
   {
     route: '/admin/emails',
-    heading: '이메일 큐',
+    heading: '이메일 발송',
     columns: ['to_email', 'template', 'status', 'attempts', 'scheduled'],
   },
-  { route: '/admin/audit', heading: '감사 로그', columns: ['log_id', 'action', 'occurred_at'] },
+  {
+    route: '/admin/audit',
+    heading: '로그인·관리자 감사',
+    columns: ['log_id', 'action', 'occurred_at'],
+  },
   // /admin/backup 공용 BackupHistoryTable의 열 정렬(admin-table-sort-*)은 mocked e2e(admin-backup.e2e.ts)가 본다.
   {
     route: '/admin/mcp-tokens',
@@ -177,7 +180,7 @@ const sortSpecs = [
   },
   {
     route: '/admin/feature-requests',
-    heading: 'Feature 제안 검토',
+    heading: 'Feature 제안',
     columns: ['type', 'name', 'status', 'created_at'],
   },
   {
@@ -187,13 +190,8 @@ const sortSpecs = [
   },
   {
     route: '/admin/provider-sync',
-    heading: '공급원 동기화',
+    heading: '지도 수집 상태',
     columns: ['provider', 'scope', 'status', 'last_success', 'failures', 'next_run'],
-  },
-  {
-    route: '/admin/etl',
-    heading: 'ETL',
-    columns: ['job', 'status', 'progress', 'stage', 'created_at', 'finished_at'],
   },
   {
     route: '/admin/dedup-review',
@@ -677,7 +675,7 @@ function pushEmailsFilterCases(cases: AdminUiCase[]) {
           `emails filter status=${status || 'all'} repeat=${repeat}`,
           viewport,
           async (page) => {
-            await openTableRoute(page, '/admin/emails', '이메일 큐');
+            await openTableRoute(page, '/admin/emails', '이메일 발송');
             await throttle();
             await page.getByTestId('admin-emails-status-filter').selectOption(status);
             await waitForAdminTable(page);
@@ -769,7 +767,7 @@ function pushFeatureRequestFilterCases(cases: AdminUiCase[]) {
           `feature-requests filter status=${status || 'all'} repeat=${repeat}`,
           viewport,
           async (page) => {
-            await openTableRoute(page, '/admin/feature-requests', 'Feature 제안 검토');
+            await openTableRoute(page, '/admin/feature-requests', 'Feature 제안');
             await throttle();
             await page.getByTestId('admin-fr-status-filter').selectOption(status);
             await waitForAdminTable(page);
@@ -943,7 +941,7 @@ function pushProviderSyncFilterCases(cases: AdminUiCase[]) {
           `provider-sync filter provider=${provider || 'all'} status=${status}`,
           viewport,
           async (page) => {
-            await openTableRoute(page, '/admin/provider-sync', '공급원 동기화');
+            await openTableRoute(page, '/admin/provider-sync', '지도 수집 상태');
             await page.getByTestId('admin-provider-sync-key').fill(provider);
             await throttle();
             await page.getByTestId('admin-provider-sync-submit').click();
@@ -959,34 +957,17 @@ function pushProviderSyncFilterCases(cases: AdminUiCase[]) {
   }
 }
 
-function pushEtlFilterCases(cases: AdminUiCase[]) {
-  const statuses = ['running', 'all', 'queued', 'done', 'failed', 'cancelled'];
-  for (let repeat = 1; repeat <= 5; repeat += 1) {
-    for (const viewport of compactViewports) {
-      for (const status of statuses) {
-        pushCase(cases, `etl import status=${status} repeat=${repeat}`, viewport, async (page) => {
-          await openTableRoute(page, '/admin/etl', 'ETL');
-          await throttle();
-          await page.getByTestId('admin-etl-import-status-filter').selectOption(status);
-          await waitForAdminTable(page);
-          await expect(page.getByTestId('admin-etl-import-status-filter')).toHaveValue(status);
-        });
-      }
-    }
-  }
-}
-
 function pushEtlAppOwnedCases(cases: AdminUiCase[]) {
   const appOwnedJobs = ['pinvi_outbox_watch_job', 'pinvi_location_log_archive_job'];
   for (const viewport of compactViewports) {
     pushCase(cases, 'etl app-owned job rows expose live metadata', viewport, async (page) => {
-      await openTableRoute(page, '/admin/etl', 'ETL');
-      // 공용 카탈로그(등록부 대조)와 `{ops}/panels` 운영 요약 카드.
+      await page.goto('/admin/ops/dagster');
       const catalog = page.locator('[data-slot=dagster-catalog]');
       await expect(catalog.locator('[data-slot=dagster-catalog-version]')).toBeVisible();
       for (const jobName of appOwnedJobs) {
         await expect(catalog.getByText(jobName, { exact: true })).toBeVisible();
       }
+      await page.goto('/admin/ops');
       const panels = page.getByTestId('admin-etl-status-panels');
       for (const key of ['email_outbox', 'telegram_outbox', 'location_log_archive']) {
         await expect(panels.locator(`[data-slot=ops-status-panel][data-key=${key}]`)).toBeVisible();
@@ -1208,7 +1189,6 @@ const uiCaseFamilies: ReadonlyArray<UiCaseFamily> = [
   ['feature detail subpage', pushFeatureDetailSubpageCases],
   ['debug request timeline', pushDebugRequestTimelineCases],
   ['provider-sync filter', pushProviderSyncFilterCases],
-  ['etl filter', pushEtlFilterCases],
   ['etl app-owned', pushEtlAppOwnedCases],
   ['dedup/integrity/debug', pushDedupIntegrityDebugCases],
   ['ops cursor', pushOpsPagingCases],
@@ -1284,7 +1264,7 @@ base.describe('admin live UI login', () => {
       'PINVI_ADMIN_LIVE_USERNAME/PINVI_ADMIN_LIVE_PASSWORD가 필요합니다.',
     );
     await loginViaUi(page);
-    await expect(page.getByRole('heading', { name: '대시보드' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: '홈' })).toBeVisible();
   });
 });
 

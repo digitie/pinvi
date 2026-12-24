@@ -1631,7 +1631,7 @@ GET /admin/audit/location?user_id=<uid>&from=2026-05-01&to=2026-05-31&limit=100
 
 - `/admin/features`: feature read/edit는 `kor-travel-map` admin API 기준으로 결선한다.
   Pinvi가 feature 정규화·저장 책임을 가져오지 않는다.
-- `/admin/etl`: Pinvi app-owned Dagster registry와 `kor-travel-map` ops 요약은
+- `/admin/ops/dagster`와 `/admin/provider-sync`: Pinvi app-owned Dagster registry와 `kor-travel-map` ops 요약은
   `/admin/etl/summary`로 결선됐다. run-now/cancel mutation은 후속 provider sync Task에서
   reason/audit/idempotency/kill-switch 기준을 확정한 뒤 추가한다.
 - `/admin/seed`, `/admin/reset`: dev/staging 전용 안전장치(운영 라우트 미등록, 확인 키워드,

@@ -206,7 +206,7 @@ Dagster `run_failure_sensor`(`pinvi/etl/sensors.py`의 `pinvi_run_failure_sensor
 
 ## 5.1 Admin live snapshot
 
-2026-12-18부터 `/admin/etl`의 PinVi Dagster 상태는 공용 운영 콘솔 카탈로그(`GET /admin/ops/dagster/catalog`)가 낸다 —
+PinVi Dagster 상태는 `/admin/ops/dagster`에서 보며 공용 운영 콘솔 카탈로그(`GET /admin/ops/dagster/catalog`)가 낸다 —
 옛 `admin_etl` live probe(`/server_info` + `_PINVI_DAGSTER_LIVE_QUERY`)를 그 reader로 합쳤다(common ops-console-parity
 §4 PinVi 5). 조회 `KtOpsLocation`(`app/services/ops_dagster.py`)은 `version`·위치 load 상태·repository job/schedule/sensor/asset을
 읽고, 카탈로그가 정적 등록부(`app/services/ops_registry.py`)와 비교해 `OpsCatalogJob.registered`·`OpsCodeLocation.missing`을
