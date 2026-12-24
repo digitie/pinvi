@@ -44,8 +44,8 @@ class DirectPlaces:
             self._forest.lookup(ids, saved) if self._forest else nothing(),
             self._ports.lookup(ids, saved) if self._ports else nothing(),
         )
-        places = {**woods.places, **ports.places}
-        return Lookup(places, (woods.unsure | ports.unsure) - places.keys())
+        unsure = (woods.unsure - ports.places.keys()) | (ports.unsure - woods.places.keys())
+        return Lookup({**woods.places, **ports.places}, unsure)
 
     async def search(self, query: str, *, limit: int) -> tuple[list[dict[str, Any]], bool]:
         """(이름으로 찾은 장소, 모든 원천이 답했는지)."""
