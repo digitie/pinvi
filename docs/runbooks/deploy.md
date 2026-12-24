@@ -185,6 +185,7 @@ sudo -n backend/.venv/bin/ktdctl pinvi-pair rollback-pinvi --confirm
 1. `python -m app.commands.poi_region_backfill --retry-not-found --dry-run`을 실행하고 `candidates` 수를 배포를 총괄하는 사람에게 알린다. geo를 부르지 않고 아무것도 쓰지 않는다.
 2. **그 사람이 결과를 확인한 뒤에만** `--dry-run`을 빼고 한 번 실행한다. geo를 초당 5번까지 부르고, 찾은 지역을 여행 장소에 적는다.
 
+휴지통에 있는 여행의 장소는 묻지 않고 `candidates`에도 세지 않는다. 휴지통에서 되살린 여행의 장소는 명령을 다시 실행하면 채워진다.
 바다처럼 행정구역이 없는 곳은 다시 물어도 그대로 남는다. 실행한 뒤 이 항목을 지운다.
 
 ## 5. 관련 문서
