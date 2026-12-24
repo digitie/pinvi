@@ -893,6 +893,127 @@ async def test_trip_day_distance_matrix_and_optimize(
     pois = detail.json()["data"]["days"][0]["pois"]
     assert [poi["poi_id"] for poi in pois] == [first_id, third_id, second_id]
 
+    # 더 줄일 것이 없으면 저장을 눌러도 순서와 버전이 그대로다.
+    again = await client.post(
+        f"/trips/{trip_id}/days/1/optimize",
+        json={"start_poi_id": first_id, "persist": True},
+        cookies=cookies,
+    )
+    assert again.json()["data"]["moves"] == []
+    detail = await client.get(f"/trips/{trip_id}", cookies=cookies)
+    after = detail.json()["data"]["days"][0]["pois"]
+    assert [(poi["poi_id"], poi["version"]) for poi in after] == [
+        (poi["poi_id"], poi["version"]) for poi in pois
+    ]
+
+
+async def test_trip_day_optimize_rejects_a_stale_preview(
+    client,
+    verified_user,
+    auth_cookies,
+) -> None:
+    user_id, _ = verified_user
+    cookies = auth_cookies(user_id)
+    created = await client.post("/trips", json={"title": "미리 본 순서"}, cookies=cookies)
+    trip_id = created.json()["data"]["trip_id"]
+    url = f"/trips/{trip_id}/days/1/optimize"
+
+    async def add(rank: str, lon: float) -> str:
+        response = await client.post(
+            f"/trips/{trip_id}/pois", json=_poi_payload(1, rank, lon, 37.0), cookies=cookies
+        )
+        assert response.status_code == 201, response.text
+        return response.json()["data"]["attachment_id"]
+
+    async def order() -> list[str]:
+        detail = await client.get(f"/trips/{trip_id}", cookies=cookies)
+        return [poi["poi_id"] for poi in detail.json()["data"]["days"][0]["pois"]]
+
+    base = [await add("a", 126.0), await add("b", 128.0), await add("c", 126.1)]
+    preview = await client.post(
+        url, json={"start_poi_id": base[0], "persist": False}, cookies=cookies
+    )
+    shown = preview.json()["data"]["ordered_poi_ids"]
+    assert shown == [base[0], base[2], base[1]]
+    assert await order() == base
+
+    apply = {
+        "start_poi_id": base[0],
+        "persist": True,
+        "base_poi_ids": base,
+        "expected_poi_ids": shown,
+    }
+    # 미리 본 새 순서가 다시 계산한 것과 다르면 저장하지 않는다.
+    wrong = await client.post(url, json={**apply, "expected_poi_ids": base}, cookies=cookies)
+    assert wrong.status_code == 409, wrong.text
+    assert wrong.json()["error"]["code"] == "TRIP_OPTIMIZE_CONFLICT"
+
+    # 그사이 동행이 장소를 넣었다.
+    added = await add("d", 127.0)
+    stale = await client.post(url, json=apply, cookies=cookies)
+    assert stale.status_code == 409, stale.text
+    assert stale.json()["error"]["code"] == "TRIP_OPTIMIZE_CONFLICT"
+    assert await order() == [*base, added]
+
+    base = [*base, added]
+    preview = await client.post(
+        url, json={"start_poi_id": base[0], "persist": False}, cookies=cookies
+    )
+    shown = preview.json()["data"]["ordered_poi_ids"]
+    saved = await client.post(
+        url,
+        json={**apply, "base_poi_ids": base, "expected_poi_ids": shown},
+        cookies=cookies,
+    )
+    assert saved.status_code == 200, saved.text
+    assert await order() == shown
+
+
+async def test_trip_view_counts_poi_attachments_for_members_only(
+    client,
+    verified_user,
+    auth_cookies,
+) -> None:
+    user_id, _ = verified_user
+    cookies = auth_cookies(user_id)
+    created = await client.post("/trips", json={"title": "첨부 수"}, cookies=cookies)
+    trip_id = created.json()["data"]["trip_id"]
+    poi_ids = []
+    for rank in ("a", "b"):
+        poi = await client.post(
+            f"/trips/{trip_id}/pois", json=_poi_payload(1, rank, 126.0, 37.0), cookies=cookies
+        )
+        poi_ids.append(poi.json()["data"]["attachment_id"])
+    attachments = []
+    for name in ("a1.jpg", "a2.jpg"):
+        response = await client.post(
+            f"/trips/{trip_id}/pois/{poi_ids[0]}/attachments",
+            json=_attachment_payload(user_id, name, purpose="poi_attachment"),
+            cookies=cookies,
+        )
+        assert response.status_code == 201, response.text
+        attachments.append(response.json()["data"]["attachment_id"])
+
+    async def counts() -> list[int | None]:
+        detail = await client.get(f"/trips/{trip_id}", cookies=cookies)
+        return [poi["attachment_count"] for poi in detail.json()["data"]["days"][0]["pois"]]
+
+    assert await counts() == [2, 0]
+    await client.delete(
+        f"/trips/{trip_id}/pois/{poi_ids[0]}/attachments/{attachments[0]}", cookies=cookies
+    )
+    assert await counts() == [1, 0]
+
+    share = await client.post(
+        f"/trips/{trip_id}/share-tokens", json={"visibility": "view_only"}, cookies=cookies
+    )
+    assert share.status_code == 201, share.text
+    token = share.json()["data"]["token"]
+    client.cookies.clear()
+    shared = await client.get(f"/trips/{trip_id}/shared/{token}")
+    assert shared.status_code == 200, shared.text
+    assert [p["attachment_count"] for p in shared.json()["data"]["days"][0]["pois"]] == [None, None]
+
 
 async def test_other_user_cannot_access(
     client, verified_user, auth_cookies, session_factory

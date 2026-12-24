@@ -249,6 +249,8 @@ class TripViewPoi(BaseModel):
     ]
     # 90일 넘게 유가 자료에 나오지 않은 주유소. 확인하지 못한 장소도 false다(다음 조회에 바뀔 수 있다).
     operation_unconfirmed: bool = False
+    # 첨부 파일 수. 첨부를 볼 수 없는 화면(공유 링크)에는 null이다.
+    attachment_count: int | None = None
     user_note: str | None
     planned_arrival_at: datetime | None
     planned_departure_at: datetime | None
@@ -371,8 +373,12 @@ class TripDayOptimizeRequest(BaseModel):
     # two_opt = nearest-neighbor seed + 2-opt local search (스마트 정렬, 기본).
     # nearest_neighbor = seed만(legacy).
     strategy: Literal["nearest_neighbor", "two_opt"] = "two_opt"
+    # 맨 앞에 고정할 장소. 없으면 첫 장소도 바뀔 수 있다.
     start_poi_id: uuid.UUID | None = None
     persist: bool = False
+    # 저장할 때만 쓴다. 미리 본 때의 순서와 그때 본 새 순서다. 지금과 다르면 409.
+    base_poi_ids: list[uuid.UUID] | None = Field(default=None, max_length=1000)
+    expected_poi_ids: list[uuid.UUID] | None = Field(default=None, max_length=1000)
 
 
 class TripDayOptimizeMove(BaseModel):

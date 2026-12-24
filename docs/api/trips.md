@@ -507,9 +507,18 @@ shared-token 사용자의 댓글 작성은 후속 shared comment 라우트에서
 
 T-132 MVP는 kor-travel-map live lookup 없이 저장된 `feature_snapshot.coord` 또는
 `feature_snapshot.location`의 `(longitude, latitude)`를 사용한다. 거리 행렬은 haversine
-meter 정수 또는 좌표 누락 시 `null`을 반환한다. optimize는 `nearest_neighbor`만 지원하며,
-좌표 없는 POI는 경고와 함께 기존 순서로 뒤에 둔다. `persist=true`면 POI `sort_order`를
-새 LexoRank로 저장하고 `poi.reordered` realtime event를 발행한다.
+meter 정수 또는 좌표 누락 시 `null`을 반환한다.
+
+optimize 요청은 `strategy`(`two_opt` 기본, `nearest_neighbor`), `start_poi_id`, `persist`를 받는다.
+
+- `start_poi_id`는 맨 앞에 고정할 장소다. 웹은 늘 지금 첫 장소를 보낸다. 좌표가 없는 장소도 맨 앞을 지킨다.
+- 직선거리가 줄지 않으면 지금 순서를 그대로 돌려주고 `moves`는 빈다. 줄어들면 좌표 없는 장소는 경고와 함께
+  기존 순서로 뒤에 둔다. 시작 장소를 지금 첫 장소가 아닌 곳으로 바꾸면 거리가 늘 수 있다.
+- `persist=true`면 새 순서를 저장하고 `poi.reordered` realtime event를 발행한다.
+- 저장할 때 `base_poi_ids`(미리 본 때의 순서)와 `expected_poi_ids`(그때 본 새 순서)를 함께 보내면 지금 값과
+  비교해 다를 때 아무것도 바꾸지 않고 409 `TRIP_OPTIMIZE_CONFLICT`를 준다. 둘 다 생략할 수 있다.
+
+여행 응답의 장소에는 `attachment_count`(첨부 파일 수)가 있다. 첨부를 볼 수 없는 공유 링크 응답에서는 null이다.
 
 ### 10.x 일자 날씨 새로고침 (2026-11-16)
 

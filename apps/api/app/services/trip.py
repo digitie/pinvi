@@ -120,6 +120,10 @@ class TripOptimizeError(TripError):
     code = "TRIP_OPTIMIZE_ERROR"
 
 
+class TripOptimizeConflictError(TripError):
+    code = "TRIP_OPTIMIZE_CONFLICT"
+
+
 _SHARE_LAST_USED_THROTTLE = timedelta(minutes=1)
 
 TripBucket = Literal["future", "past", "all"]
@@ -1116,14 +1120,36 @@ async def optimize_trip_day(
     start_poi_id: uuid.UUID | None,
     persist: bool,
     strategy: str = "two_opt",
+    base_poi_ids: list[uuid.UUID] | None = None,
+    expected_poi_ids: list[uuid.UUID] | None = None,
 ) -> tuple[list[TripDayPoi], list[tuple[TripDayPoi, str, str]], int | None, int | None, list[str]]:
+    """일자의 순서를 다시 계산한다. `persist`면 저장한다.
+
+    `base_poi_ids`는 미리 볼 때의 순서, `expected_poi_ids`는 그때 본 새 순서다. 저장할 때 지금 값과 다르면
+    아무것도 바꾸지 않고 `TripOptimizeConflictError`를 낸다. 옛 클라이언트는 둘 다 보내지 않는다.
+    """
+    if persist:
+        # 장소 추가·이동·정렬과 같은 여행 행 잠금 — 확인과 저장 사이에 순서가 바뀌지 않게 한다.
+        trip = await db.scalar(
+            select(Trip).where(Trip.trip_id == trip_id, Trip.deleted_at.is_(None)).with_for_update()
+        )
+        if trip is None:
+            raise TripNotFoundError("여행을 찾을 수 없습니다.")
     pois = await _list_day_pois(db, trip_id=trip_id, day_index=day_index)
+    current_ids = [poi.attachment_id for poi in pois]
+    if persist and base_poi_ids is not None and base_poi_ids != current_ids:
+        raise TripOptimizeConflictError("그사이 일정이 바뀌었어요. 다시 계산해 주세요.")
     if not pois:
         raise TripDayNotFoundError("최적화할 POI가 없습니다.")
     ordered, total_distance, previous_distance, warnings = _optimize_day_order(
         pois, start_poi_id=start_poi_id, strategy=strategy
     )
+    ordered_ids = [poi.attachment_id for poi in ordered]
+    if persist and expected_poi_ids is not None and expected_poi_ids != ordered_ids:
+        raise TripOptimizeConflictError("그사이 장소가 바뀌었어요. 다시 계산해 주세요.")
     moves: list[tuple[TripDayPoi, str, str]] = []
+    if ordered_ids == current_ids:
+        return ordered, moves, total_distance, previous_distance, warnings
     next_sort: str | None = None
     for poi in ordered:
         old_sort = poi.sort_order
@@ -1131,10 +1157,15 @@ async def optimize_trip_day(
         next_sort = new_sort
         if old_sort != new_sort:
             moves.append((poi, old_sort, new_sort))
-        if persist:
+    if persist and moves:
+        # 같은 일자의 정렬 키는 유일하다. 임시 키로 먼저 비켜 두어야 자리를 바꾸는 중에 부딪히지 않는다.
+        nonce = uuid.uuid4().hex
+        for index, (poi, _, _) in enumerate(moves):
+            poi.sort_order = f"optimize_{nonce}_{index}"
+        await db.flush()
+        for poi, _, new_sort in moves:
             poi.sort_order = new_sort
             poi.version += 1
-    if persist and moves:
         await db.commit()
         for poi, _, _ in moves:
             await db.refresh(poi)
@@ -1543,7 +1574,7 @@ def _nearest_neighbor_seed(
     if start_poi_id is not None:
         start = next((poi for poi in remaining if poi.attachment_id == start_poi_id), None)
         if start is None:
-            raise TripOptimizeError("start_poi_id가 해당 day에 없거나 좌표가 없습니다.")
+            raise TripOptimizeError("start_poi_id가 해당 day에 없습니다.")
     else:
         start = remaining[0]
 
@@ -1603,16 +1634,29 @@ def _optimize_day_order(
     start_poi_id: uuid.UUID | None,
     strategy: str,
 ) -> tuple[list[TripDayPoi], int | None, int | None, list[str]]:
-    """좌표 보유 POI를 nearest-neighbor seed 후 (two_opt면) 2-opt로 정렬한다.
+    """좌표 보유 POI를 더 짧은 동선으로 정렬한다. 더 짧지 않으면 지금 순서를 그대로 돌려준다.
 
-    좌표가 없는 POI는 기존 순서로 뒤에 둔다. 반환: (정렬 순서, 최적 거리,
-    기존 순서 거리, warnings). 거리는 haversine 직선거리(m).
+    근접 순서와 지금 순서(시작 POI를 맨 앞으로) 양쪽에서 2-opt를 시작해 짧은 쪽을 고른다. 근접 순서에서만
+    시작하면 2-opt가 지역 최적에 멈춰 지금보다 긴 순서가 나올 수 있다.
+
+    좌표가 없는 POI는 기존 순서로 뒤에 둔다. 단, 시작 POI는 좌표가 없어도 맨 앞을 지킨다. 반환: (정렬 순서,
+    새 거리, 기존 순서 거리, warnings). 거리는 haversine 직선거리(m).
     """
+    pinned: list[TripDayPoi] = []
+    if start_poi_id is not None:
+        start = next((poi for poi in pois if poi.attachment_id == start_poi_id), None)
+        if start is None:
+            raise TripOptimizeError("start_poi_id가 해당 day에 없습니다.")
+        if _extract_coord(start.feature_snapshot) is None:
+            pinned = [start]
+            start_poi_id = None
     coord_by_id: dict[uuid.UUID, Coord | None] = {
         poi.attachment_id: _extract_coord(poi.feature_snapshot) for poi in pois
     }
     with_coords = [poi for poi in pois if coord_by_id[poi.attachment_id] is not None]
-    without_coords = [poi for poi in pois if coord_by_id[poi.attachment_id] is None]
+    without_coords = [
+        poi for poi in pois if coord_by_id[poi.attachment_id] is None and poi not in pinned
+    ]
     warnings: list[str] = []
     if without_coords:
         warnings.append(f"{len(without_coords)}개 POI는 좌표가 없어 기존 순서로 뒤에 둡니다.")
@@ -1621,14 +1665,24 @@ def _optimize_day_order(
 
     previous_distance = _path_distance_m(with_coords, coord_by_id)
     seed = _nearest_neighbor_seed(with_coords, coord_by_id, start_poi_id=start_poi_id)
+    # 지금 순서를 먼저 둔다 — 거리가 같으면 `min`이 앞의 것을 골라 순서를 바꾸지 않는다.
+    candidates = [
+        [poi for poi in with_coords if poi.attachment_id == start_poi_id]
+        + [poi for poi in with_coords if poi.attachment_id != start_poi_id],
+        seed,
+    ]
     if strategy == "two_opt" and len(seed) <= _TWO_OPT_MAX_POIS:
-        optimized = _two_opt_improve(seed, coord_by_id, fix_start=start_poi_id is not None)
-    else:
-        if strategy == "two_opt" and len(seed) > _TWO_OPT_MAX_POIS:
-            warnings.append("POI가 많아 2-opt 미세조정은 생략하고 근접 휴리스틱만 적용합니다.")
-        optimized = seed
+        fix_start = start_poi_id is not None
+        candidates = [
+            _two_opt_improve(order, coord_by_id, fix_start=fix_start) for order in candidates
+        ]
+    elif strategy == "two_opt":
+        warnings.append("POI가 많아 2-opt 미세조정은 생략하고 근접 휴리스틱만 적용합니다.")
+    optimized = min(candidates, key=lambda order: _path_distance_m(order, coord_by_id))
     total = _path_distance_m(optimized, coord_by_id)
-    return optimized + without_coords, total, previous_distance, warnings
+    if optimized == with_coords and (not pinned or pois[0] is pinned[0]):
+        return pois, total, previous_distance, warnings
+    return pinned + optimized + without_coords, total, previous_distance, warnings
 
 
 async def _is_companion(db: AsyncSession, trip_id: uuid.UUID, user_id: uuid.UUID) -> bool:
