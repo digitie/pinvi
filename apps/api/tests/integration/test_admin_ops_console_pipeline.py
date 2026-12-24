@@ -1300,6 +1300,7 @@ async def test_accounts_in_logs_follow_the_action_record_rule(
         )
 
     both = {"kortravel/actor", "kortravel/action_id"}
+
     async def members(account: str) -> list[str]:
         response = await client.get(
             "/admin/ops/logs",

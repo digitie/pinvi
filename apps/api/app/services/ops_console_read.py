@@ -138,7 +138,7 @@ async def list_logs(
 ) -> Page[OpsLogRecord]:
     """`GET {ops}/logs` — system(`ops_log`)·request(`ops_request_log`)·audit(`ops_action`).
 
-    `audit_actor`를 주면 audit는 그 계정의 작업 기록만 준다(`ActionAccess.audit_actor`).
+    `audit_actor`를 주면 audit는 그 계정의 작업 기록만, 나머지는 그 계정의 표시만 준다(`ActionAccess.audit_actor`).
     """
     if source not in ("system", "request", "audit"):
         raise BadQuery("UNSUPPORTED_SOURCE")  # run 로그는 Dagster 브리지 채택 PR에서 연다
@@ -166,7 +166,7 @@ async def list_logs(
         items = items[:page_size]
         last = items[-1]
         next_cursor = _encode(last.at, last.log_id, kind=kind, fingerprint=fp)
-    return Page(items, next_cursor, live, ledger_id)
+    return Page([own_accounts(x, audit_actor) for x in items], next_cursor, live, ledger_id)
 
 
 async def _system_logs(
@@ -481,7 +481,7 @@ async def list_inbound(
         next_cursor = _encode(
             items[-1].at, items[-1].request_log_id, kind="calls.inbound", fingerprint=fp
         )
-    return Page(items, next_cursor)
+    return Page([own_accounts(x, audit_actor) for x in items], next_cursor)
 
 
 # 타임라인 -----------------------------------------------------------------------
