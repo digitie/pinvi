@@ -52,7 +52,12 @@ async def test_keyset_preserves_column_type_and_order(
     monkeypatch.setattr(reads, "_decode", lambda *args, **kwargs: (AT, "10"))
     if source == "inbound":
         await reads.list_inbound(
-            min_status=400, route=None, request_id="req", page_size=5, cursor="test"
+            audit_actor=None,
+            min_status=400,
+            route=None,
+            request_id="req",
+            page_size=5,
+            cursor="test",
         )
     elif source == "outbound":
         await reads.list_outbound_calls(
@@ -82,7 +87,7 @@ async def test_keyset_preserves_column_type_and_order(
 
 async def test_audit_rejects_non_numeric_key(connection: MagicMock) -> None:
     with pytest.raises(reads.BadQuery, match="CURSOR_TAMPERED"):
-        await reads._audit_logs(connection, 0, None, None, 10, (AT, "log-a"))
+        await reads._audit_logs(connection, 0, None, None, 10, (AT, "log-a"), audit_actor=None)
     connection.execute.assert_not_awaited()
 
 
