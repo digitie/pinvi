@@ -568,7 +568,11 @@ def test_search_keeps_map_order_and_places_new_names_by_match() -> None:
 @pytest.mark.parametrize("listed", [[{"name": "축령산 수목원"}], None, "틀린 모양", [{}, 3]])
 def test_search_ranks_by_names_in_other_sources(listed: Any) -> None:
     """수목원 자료의 이름으로 찾아도 대표가 앞에 온다. 그 이름은 응답에 나가지 않는다."""
-    ours = to_summary(ForestPlace.model_validate(_raw(name="축령산자연휴양림", attributes={"also_listed": listed})))
+    ours = to_summary(
+        ForestPlace.model_validate(
+            _raw(name="축령산자연휴양림", attributes={"also_listed": listed})
+        )
+    )
     theirs = [{"feature_id": str(n), "name": f"경기 축령산 수목원 {n}"} for n in range(10)]
     found = merge_search("축령산수목원", theirs, [ours])
     known = isinstance(listed, list) and listed[0]

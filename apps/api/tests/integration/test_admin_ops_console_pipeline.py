@@ -1302,5 +1302,7 @@ async def test_accounts_in_logs_follow_the_action_record_rule(
     assert tags == {admin: both, operator: both}
 
     *lists, tags = await seen(operator)
-    assert all(sorted(actors, key=str) == sorted((None, operator), key=str) for actors in lists)
+    assert all(sorted(actors, key=str) == sorted((None, operator), key=str) for actors in lists), (
+        lists
+    )
     assert tags == {admin: set(), operator: both}

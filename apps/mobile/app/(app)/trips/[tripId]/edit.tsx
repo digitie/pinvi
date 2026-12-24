@@ -4,7 +4,13 @@ import { Alert, Platform, Pressable, View, type HostInstance, type ViewStyle } f
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { isVersionConflictError, queryKeys } from '@pinvi/api-client';
-import type { TripStatus, TripVisibility, TripViewPoi, TripViewDay } from '@pinvi/schemas';
+import type {
+  TripStatus,
+  TripVisibility,
+  TripView,
+  TripViewPoi,
+  TripViewDay,
+} from '@pinvi/schemas';
 import {
   STATUS_LABEL,
   VISIBILITY_LABEL,
@@ -52,17 +58,10 @@ const STATUS_OPTIONS = (Object.keys(STATUS_LABEL) as TripStatus[]).map((s) => ({
 // 브라우저에서만 드래그 손잡이가 스크롤 제스처를 선점한다.
 const webDragStyle: ViewStyle & { touchAction: 'none' } = { touchAction: 'none' };
 
-export default function TripEditScreen() {
-  const { tripId } = useLocalSearchParams<{ tripId: string }>();
+/** 기본 정보 폼의 값, 검증, 저장. */
+function useTripInfoEdit(tripId: string, serverTrip: TripView['trip'] | undefined) {
   const router = useRouter();
   const queryClient = useQueryClient();
-
-  const tripQuery = useQuery({
-    queryKey: queryKeys.trips.detail(tripId),
-    queryFn: () => api.trips.get(tripId),
-    enabled: Boolean(tripId),
-  });
-
   // 폼 = 사용자 편집본(있으면) ?? 서버 값에서 파생(렌더 중 파생 — effect로 seed하지 않는다).
   // 처음 고칠 때의 값(`base`)과 version을 함께 붙잡는다. 새 version으로 옛 값을 보내면 동행의 수정을 조용히 덮는다.
   const [edit, setEdit] = useState<{
@@ -70,7 +69,6 @@ export default function TripEditScreen() {
     base: TripEditForm;
     version: number;
   } | null>(null);
-  const serverTrip = tripQuery.data?.trip;
   const serverForm = useMemo<TripEditForm | null>(
     () =>
       serverTrip
@@ -94,18 +92,6 @@ export default function TripEditScreen() {
   };
   const [formError, setFormError] = useState<string | null>(null);
   const [dateError, setDateError] = useState<TripDateRangeError | null>(null);
-  // 일자별 POI 순서 **낙관 override**(issue #215/#204). 표시 순서 = override ?? 서버 순서.
-  // mutation 성공 시 서버 재조회가 끝난 뒤 override를 걷어 서버 정본으로 돌아가고,
-  // 실패 시 즉시 걷어 rollback한다(웹은 서버 재조회 기반이라 낙관 상태가 없음).
-  const [order, setOrder] = useState<Record<number, string[]>>({});
-  const clearOrder = (dayIndex: number) =>
-    setOrder((prev) => {
-      if (!(dayIndex in prev)) return prev;
-      const next = { ...prev };
-      delete next[dayIndex];
-      return next;
-    });
-  const clearOrders = (dayIndexes: number[]) => dayIndexes.forEach(clearOrder);
 
   const saveMutation = useMutation({
     mutationFn: ({ version, form }: { version: number; form: TripEditForm }) =>
@@ -126,6 +112,59 @@ export default function TripEditScreen() {
       });
     },
   });
+
+  const onSave = () => {
+    if (!serverTrip || !form || !base) return;
+    if (!form.title.trim()) {
+      setFormError('제목을 입력해 주세요.');
+      return;
+    }
+    // 날짜 검증(웹 TripDashboard.validateDateRange 대응, issue #215/#205) — 날짜를 실제로 고친
+    // 경우에만. 서버는 한쪽 날짜만 있는 trip을 허용하고 PATCH null로는 날짜를 지우지 못하므로
+    // (services/trip.py update_trip), 제목/상태만 바꾸는 저장까지 막으면 벗어날 길이 없다.
+    const datesChanged =
+      form.startDate.trim() !== base.startDate || form.endDate.trim() !== base.endDate;
+    const nextDateError = datesChanged ? validateTripDateRange(form.startDate, form.endDate) : null;
+    setDateError(nextDateError);
+    if (nextDateError) {
+      setFormError(null);
+      return;
+    }
+    setFormError(null);
+    // 이 화면에서 일자나 장소를 바꿔도 여행의 version이 오른다. 기본 정보가 고치기 시작할 때와 같으면 덮을 것이 없어
+    // 새 version을 쓰고, 다르면 그때의 version을 보내 서버가 막게 한다.
+    const latest = serverTrip.version;
+    const untouched = JSON.stringify(serverForm) === JSON.stringify(base);
+    saveMutation.mutate({ version: untouched ? latest : (edit?.version ?? latest), form });
+  };
+
+  return { form, setForm, formError, dateError, setDateError, saveMutation, onSave };
+}
+
+export default function TripEditScreen() {
+  const { tripId } = useLocalSearchParams<{ tripId: string }>();
+  const router = useRouter();
+  const queryClient = useQueryClient();
+
+  const tripQuery = useQuery({
+    queryKey: queryKeys.trips.detail(tripId),
+    queryFn: () => api.trips.get(tripId),
+    enabled: Boolean(tripId),
+  });
+
+  const info = useTripInfoEdit(tripId, tripQuery.data?.trip);
+  // 일자별 POI 순서 **낙관 override**(issue #215/#204). 표시 순서 = override ?? 서버 순서.
+  // mutation 성공 시 서버 재조회가 끝난 뒤 override를 걷어 서버 정본으로 돌아가고,
+  // 실패 시 즉시 걷어 rollback한다(웹은 서버 재조회 기반이라 낙관 상태가 없음).
+  const [order, setOrder] = useState<Record<number, string[]>>({});
+  const clearOrder = (dayIndex: number) =>
+    setOrder((prev) => {
+      if (!(dayIndex in prev)) return prev;
+      const next = { ...prev };
+      delete next[dayIndex];
+      return next;
+    });
+  const clearOrders = (dayIndexes: number[]) => dayIndexes.forEach(clearOrder);
 
   const moveMutation = useMutation({
     mutationFn: ({
@@ -200,7 +239,7 @@ export default function TripEditScreen() {
       </Screen>
     );
   }
-  if (!tripQuery.data || !form || !base) {
+  if (!tripQuery.data || !info.form) {
     return (
       <Screen scroll={false}>
         <Loading />
@@ -288,43 +327,19 @@ export default function TripEditScreen() {
     });
   };
 
-  const onSave = () => {
-    if (!form.title.trim()) {
-      setFormError('제목을 입력해 주세요.');
-      return;
-    }
-    // 날짜 검증(웹 TripDashboard.validateDateRange 대응, issue #215/#205) — 날짜를 실제로 고친
-    // 경우에만. 서버는 한쪽 날짜만 있는 trip을 허용하고 PATCH null로는 날짜를 지우지 못하므로
-    // (services/trip.py update_trip), 제목/상태만 바꾸는 저장까지 막으면 벗어날 길이 없다.
-    const datesChanged =
-      form.startDate.trim() !== base.startDate || form.endDate.trim() !== base.endDate;
-    const nextDateError = datesChanged ? validateTripDateRange(form.startDate, form.endDate) : null;
-    setDateError(nextDateError);
-    if (nextDateError) {
-      setFormError(null);
-      return;
-    }
-    setFormError(null);
-    // 이 화면에서 일자나 장소를 바꿔도 여행의 version이 오른다. 기본 정보가 고치기 시작할 때와 같으면 덮을 것이 없어
-    // 새 version을 쓰고, 다르면 그때의 version을 보내 서버가 막게 한다.
-    const latest = tripQuery.data.trip.version;
-    const untouched = JSON.stringify(serverForm) === JSON.stringify(base);
-    saveMutation.mutate({ version: untouched ? latest : (edit?.version ?? latest), form });
-  };
-
   return (
     <Screen>
       <View className="gap-5 py-2">
         <Heading>여행 편집</Heading>
 
         <TripBasicsCard
-          form={form}
-          formError={formError}
-          dateError={dateError}
-          setForm={setForm}
-          setDateError={setDateError}
-          saveMutation={saveMutation}
-          onSave={onSave}
+          form={info.form}
+          formError={info.formError}
+          dateError={info.dateError}
+          setForm={info.setForm}
+          setDateError={info.setDateError}
+          saveMutation={info.saveMutation}
+          onSave={info.onSave}
         />
 
         <View className="gap-1">
