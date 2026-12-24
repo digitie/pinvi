@@ -1479,7 +1479,7 @@ function TripMapViewView0Part0({ viewModel }: { viewModel: TripMapViewView0Model
   const showChips = showFeatures || transport.visible;
   const filtered = showFeatures && !filters.all && !isExploreFilterEmpty(filters);
   const lineClass =
-    'pointer-events-auto mt-2 shrink-0 self-start rounded-sm px-2 py-1 text-xs shadow-card';
+    'pointer-events-auto mt-2 shrink-0 self-start rounded-full border border-hairline px-3 py-1 text-xs shadow-card';
   return (
     // 스택은 지도 높이 안에 묶인다(호출부 max-h + flex-col). 검색 결과 목록과 상태 카드가 줄어들어(min-h-0) 지도 아래로
     // 잘리지 않는다. 스택 자체에는 overflow를 두지 않는다 — 모바일 칩 줄이 스택 여백 밖 화면 끝까지 나가야 한다.

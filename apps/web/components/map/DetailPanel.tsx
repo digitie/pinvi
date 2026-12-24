@@ -10,9 +10,10 @@ import {
   DetailSheetTitle,
 } from '@kor-travel/ui/detail-sheet';
 import { X } from 'lucide-react';
-import type { CSSProperties, ReactNode } from 'react';
+import { useState, type CSSProperties, type ReactNode } from 'react';
 import { FeatureDetailBody } from '@/components/map/FeatureDetailModal';
 import { DESKTOP_LAYOUT_QUERY, useMobileWebLayout } from '@/lib/useMobileWebLayout';
+import { useSheetSwipe } from '@/lib/useSheetSwipe';
 import type { DetailSteps } from '@/lib/useDetailSteps';
 import type { StationTrail } from '@/lib/useStationTrail';
 
@@ -45,9 +46,21 @@ export function DetailPanel({
 }) {
   const mobile = useMobileWebLayout();
   // 요약 높이일 때만 지도가 피한다. 전체 높이에서는 지도가 거의 보이지 않는다.
+  const [sheet, setSheet] = useState<HTMLElement | null>(null);
+  useSheetSwipe({
+    sheet,
+    scrollSelector: '[data-slot="detail-sheet-body"]',
+    enabled: mobile,
+    expanded: steps.expanded,
+    fullHeight: () => window.innerHeight - 64,
+    onExpand: () => steps.onExpandedChange(true),
+    // 머리글을 끌 때(공용)와 같은 한 단계 — 전체 높이면 요약으로, 요약이면 닫는다.
+    onDown: () => (steps.expanded ? steps.onExpandedChange(false) : onClose()),
+  });
   const avoid = mobile && !steps.expanded ? '' : undefined;
   return (
     <DetailSheet
+      ref={setSheet}
       open
       contentKey={steps.contentKey}
       onClose={onClose}

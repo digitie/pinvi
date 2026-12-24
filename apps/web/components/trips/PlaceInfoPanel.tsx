@@ -526,15 +526,19 @@ export interface PlaceInfoPanelProps {
   /** 옆 역으로 옮겨 간 길(`useStationTrail(poi_id)`). */
   trail: StationTrail;
   onClose: () => void;
+  onShowInPlan?: () => void;
+  /** 목록에서 연 상세 — 닫기 버튼은 날씨 위치에서도 바로 목록으로 간다. */
+  closeDirect?: boolean;
 }
 
 /**
  * 여행에 담은 장소의 상세. 머리글(이름·날씨 버튼·닫기)과 동작 줄(저장·길찾기·전화) 아래로 추천 근거, 메모, 주소·영업,
  * 소개, 날씨를 접지 않고 이어서 보인다. 역은 방향별 열차 카드가 동작 줄보다 먼저다.
  */
-export function PlaceInfoPanel({ onClose, trail, ...props }: PlaceInfoPanelProps) {
+export function PlaceInfoPanel({ onClose, trail, closeDirect, ...props }: PlaceInfoPanelProps) {
   const station = trail.current;
-  const steps = useDetailSteps(station?.featureId ?? props.poi.poi_id);
+  const detailSteps = useDetailSteps(station?.featureId ?? props.poi.poi_id);
+  const steps = closeDirect ? { ...detailSteps, onCloseClick: () => undefined } : detailSteps;
   return (
     <DetailPanel
       steps={steps}
@@ -565,7 +569,8 @@ function PlaceInfoContent({
   visit,
   steps,
   trail,
-}: Omit<PlaceInfoPanelProps, 'onClose'> & {
+  onShowInPlan,
+}: Omit<PlaceInfoPanelProps, 'onClose' | 'closeDirect'> & {
   steps: DetailSteps;
 }) {
   const name = poi.title ?? '장소';
@@ -587,6 +592,7 @@ function PlaceInfoContent({
   const actions = (timetable: ReactNode) => (
     <PlaceActions
       saved
+      onShowInPlan={onShowInPlan}
       name={name}
       address={card?.address_line}
       coord={coord}

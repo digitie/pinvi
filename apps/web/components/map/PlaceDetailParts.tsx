@@ -31,7 +31,24 @@ export function SavedMark({ compact = false }: { compact?: boolean }) {
   );
 }
 
+/** 담긴 장소의 저장 표시 — 누르면 일정 목록에서 그 줄을 보여 준다. */
+function ShowInPlanButton({ onClick }: { onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={DETAIL_ACTION_CLASS}
+      data-testid="place-show-in-plan"
+    >
+      <Bookmark className="size-4" fill="currentColor" aria-hidden="true" />
+      <span className="sr-only">일정에 저장됨. </span>일정에서 보기
+    </button>
+  );
+}
+
 export interface PlaceActionsProps {
+  /** 담긴 장소에서 일정 목록의 그 줄로 간다. */
+  onShowInPlan?: () => void;
   name: string;
   address?: string | null;
   coord: { lon: number; lat: number } | null;
@@ -42,7 +59,7 @@ export interface PlaceActionsProps {
 }
 
 /** 상세 종류와 관계없이 같은 자리·같은 순서의 동작 줄. 길찾기는 바로 아래에 지도 앱 목록을 펼친다. */
-export function PlaceActions({ name, address, coord, phone, saved, extra }: PlaceActionsProps) {
+export function PlaceActions({ name, address, coord, phone, saved, extra, onShowInPlan }: PlaceActionsProps) {
   const [directions, setDirections] = useState(false);
   const regionId = useId();
   const tel = phone ? telHref(phone) : null;
@@ -50,7 +67,7 @@ export function PlaceActions({ name, address, coord, phone, saved, extra }: Plac
   return (
     <div className="space-y-3" data-testid="place-actions">
       <div className="flex flex-wrap gap-2">
-        {saved && <SavedMark />}
+        {saved && (onShowInPlan ? <ShowInPlanButton onClick={onShowInPlan} /> : <SavedMark />)}
         {extra}
         {coord && (
           <button

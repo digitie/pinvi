@@ -347,7 +347,7 @@ export function MapChipStatusLine({
           key={status.seq}
           className={
             status.visible
-              ? `pointer-events-auto mt-2 self-start rounded-sm bg-surface-soft px-2 py-1 text-xs text-body shadow-card ${className}`
+              ? `pointer-events-auto mt-2 self-start rounded-full border border-hairline bg-canvas px-3 py-1 text-xs text-body shadow-card ${className}`
               : 'sr-only'
           }
           data-map-overlay={status.visible ? '' : undefined}
@@ -370,7 +370,7 @@ export function MapLimitNotice({ sources = 0, count = 0 }: { sources?: number; c
       data-map-overlay
       role="status"
       data-testid="map-result-summary"
-      className="mt-2 self-start rounded-sm bg-surface-soft px-2 py-1 text-xs text-body shadow-card max-sm:mr-12"
+      className="mt-2 self-start rounded-full border border-hairline bg-canvas px-3 py-1 text-xs text-body shadow-card max-sm:mr-12"
     >
       추천 {sources}종 · {count.toLocaleString('ko-KR')}건 표시
     </p>
@@ -487,7 +487,7 @@ function RecommendationPicker({
             </button>
             <button
               type="button"
-              className="focus-ring min-h-11 flex-1 rounded-lg bg-primary font-semibold text-on-primary"
+              className="focus-ring min-h-11 flex-1 rounded-sm bg-primary font-semibold text-on-primary"
               onClick={() => {
                 if (shelters?.active) shelters.toggle();
                 onRecommendations(recommendationIds(draft));
