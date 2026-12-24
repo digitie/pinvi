@@ -65,7 +65,7 @@ ETL 화면의 내용은 다음으로 옮긴다.
 
 ## 할 일
 
-- [x] common UI 1.12.0을 채택하고 로그인과 첫 비밀번호 화면에 `railService`를 넘긴다.
+- [x] common UI 1.12.1을 채택하고 로그인과 첫 비밀번호 화면에 `railService`를 넘긴다.
 - [x] 메뉴, 합친 화면, 화면 제목, `/admin/etl` 이동, 막대 결함을 구현한다.
 - [x] 메뉴 시험을 고친다: `adminCommonShell`, `AdminCommonDagster`, `admin-common-shell`, `admin-etl-provider-sync`, `admin-grafana`, `admin-priority3`, `admin-seed-reset`, `admin-live-matrix`.
 - [x] 개발용 항목은 `NEXT_PUBLIC_PINVI_ENV=development`일 때만 보인다. 값이 없으면 숨긴다.

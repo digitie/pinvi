@@ -16,7 +16,7 @@ export const StatStrip = createStatStrip({
     neutral: 'bg-muted',
   },
   classes: {
-    grid: 'grid grid-cols-[repeat(auto-fit,minmax(9rem,1fr))] gap-y-4 [&>*:not(:first-child)]:border-l [&>*:not(:first-child)]:border-admin-line',
+    divider: '[&>*]:border-admin-line',
     frame: 'rounded-panel border border-admin-line bg-canvas px-2 py-4',
     link: 'rounded-control underline-offset-4 hover:text-ink hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus',
     title: 'flex items-center gap-1.5 text-xs font-medium text-body',

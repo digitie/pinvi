@@ -4,7 +4,7 @@ import { AdminLoginPage as CommonAdminLoginPage } from '@kor-travel/ui/login-for
 import { useQueryClient } from '@tanstack/react-query';
 import { useSearchParams } from 'next/navigation';
 import { Suspense } from 'react';
-import { ADMIN_BRAND, ADMIN_RAIL_SERVICE } from '@/lib/admin-brand';
+import { ADMIN_BRAND, ADMIN_LOGIN_SURFACE, ADMIN_RAIL_SERVICE } from '@/lib/admin-brand';
 
 export default function AdminLoginPage() {
   return (
@@ -23,7 +23,7 @@ function AdminLoginForm() {
       <CommonAdminLoginPage
         brand={ADMIN_BRAND}
         railService={ADMIN_RAIL_SERVICE}
-        surfaceClassName="bg-surface-soft"
+        surfaceClassName={ADMIN_LOGIN_SURFACE}
         description="관리자 전용 계정으로 로그인하세요."
         nextPath={search.get('next') ?? undefined}
         onAuthenticated={(next) => {
