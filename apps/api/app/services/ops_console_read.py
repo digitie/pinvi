@@ -170,7 +170,7 @@ async def _system_logs(
     n: int,
     after: tuple[datetime, str] | None,
     *,
-    audit_actor: str | None = None,
+    audit_actor: str | None,
 ) -> list[OpsLogRecord]:
     c = ops_log.c
     stmt = select(ops_log)
@@ -217,7 +217,7 @@ async def _request_logs(
     n: int,
     after: tuple[datetime, str] | None,
     *,
-    audit_actor: str | None = None,
+    audit_actor: str | None,
 ) -> list[OpsLogRecord]:
     if rank > LOG_LEVELS.index("ERROR"):
         return []  # HTTP 상태가 합성하는 최대 수준은 ERROR다.
@@ -268,7 +268,7 @@ async def _audit_logs(
     n: int,
     after: tuple[datetime, str] | None,
     *,
-    audit_actor: str | None = None,
+    audit_actor: str | None,
 ) -> list[OpsLogRecord]:
     if rank > LOG_LEVELS.index("WARNING"):
         return []  # 동작 감사의 최대 수준은 WARNING이다.
