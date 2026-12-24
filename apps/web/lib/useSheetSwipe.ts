@@ -5,6 +5,14 @@ import { type RefObject, useEffect, useRef } from 'react';
 const DECIDE = 6;
 const FLING = 0.5;
 const SETTLE_MS = 180;
+/** 미는 동안과 놓은 뒤에 시트에 직접 적는 값. 끝나면 모두 지운다. */
+const MOVED = [
+  'transform',
+  'height',
+  'transition-property',
+  'transition-timing-function',
+  'transition-duration',
+];
 
 /**
  * 아래에서 올라온 시트를 손가락으로 민다. 위로 밀면 펼치고 아래로 밀면 닫는다.
@@ -50,12 +58,12 @@ export function useSheetSwipe({
     } | null = null;
     let timer = 0;
     const clear = () => {
-      for (const name of ['transition', 'transform', 'height']) sheet.style.removeProperty(name);
+      for (const name of MOVED) sheet.style.removeProperty(name);
     };
     const settle = (style: Record<string, string>, done?: () => void) => {
-      sheet.style.transition = quick
-        ? `transform ${quick}ms ease-out, height ${quick}ms ease-out`
-        : 'none';
+      sheet.style.transitionProperty = 'transform, height';
+      sheet.style.transitionTimingFunction = 'ease-out';
+      sheet.style.transitionDuration = `${quick}ms`;
       for (const [name, value] of Object.entries(style)) sheet.style.setProperty(name, value);
       timer = window.setTimeout(() => {
         done?.();
@@ -114,7 +122,7 @@ export function useSheetSwipe({
         }
         state.mode = 'swipe';
         swiping.current = true;
-        sheet.style.transition = 'none';
+        sheet.style.transitionDuration = '0s';
       }
       event.preventDefault();
       state.dy = dy;
