@@ -59,7 +59,15 @@ export interface PlaceActionsProps {
 }
 
 /** 상세 종류와 관계없이 같은 자리·같은 순서의 동작 줄. 길찾기는 바로 아래에 지도 앱 목록을 펼친다. */
-export function PlaceActions({ name, address, coord, phone, saved, extra, onShowInPlan }: PlaceActionsProps) {
+export function PlaceActions({
+  name,
+  address,
+  coord,
+  phone,
+  saved,
+  extra,
+  onShowInPlan,
+}: PlaceActionsProps) {
   const [directions, setDirections] = useState(false);
   const regionId = useId();
   const tel = phone ? telHref(phone) : null;

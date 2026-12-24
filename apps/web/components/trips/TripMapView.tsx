@@ -184,11 +184,11 @@ export interface TripMapViewProps {
    */
   showSelectedPoiPopup?: boolean;
   /**
-   * 마커 이름 옆 현재 날씨 아이콘의 출처 — POI별 일자 날씨 카드(`placeWeatherCards`)와, 장소 목록 배지가 받은
-   * 장소 현재 카드 공유 캐시의 키(`tripId`). 새 요청은 만들지 않는다.
+   * 마커 이름 옆 날씨 아이콘의 출처 — POI별 일자 날씨 카드(`placeWeatherCards`)와 일자별 날짜(`tripDayDates`).
+   * 장소 목록과 같은 규칙(`weatherOnDay`)이고 새 요청은 만들지 않는다.
    */
   weatherCardsByPoiId?: Readonly<Record<string, TripWeatherCard>>;
-  tripId?: string;
+  dayDates?: Readonly<Record<number, string | null>>;
   /**
    * "내 위치" 버튼(따라가기 모드). 위치 동의 API가 로그인을 요구하므로 비로그인 공유 화면에서는 켜지 않는다.
    */
@@ -352,7 +352,7 @@ function useTripMapViewModel({
   onViewportBboxChange,
   showSelectedPoiPopup = true,
   weatherCardsByPoiId,
-  tripId,
+  dayDates,
   showMyLocation = false,
   focusRequest = 0,
   visitedStation,
@@ -1079,7 +1079,7 @@ function useTripMapViewModel({
     retryFeatures,
     userMovedRef,
     weatherCardsByPoiId,
-    tripId,
+    dayDates,
     getMap,
     myLocation,
     showMyLocation,
@@ -1105,7 +1105,7 @@ function TripPoiMarker({
     onPreviewPoi,
     onSelectPoi,
     setSelectedFeature,
-    tripId,
+    dayDates,
     weatherCardsByPoiId,
   } = viewModel;
   const resolutionNotice = featureResolutionNotice(marker.point.featureResolutionState);
@@ -1129,9 +1129,8 @@ function TripPoiMarker({
       size={TRIP_MAP_MARKER_SIZE}
       label={marker.point.title}
       weather={{
-        tripId,
-        poiId: marker.point.poiId,
-        dayCard: weatherCardsByPoiId?.[marker.point.poiId] ?? null,
+        card: weatherCardsByPoiId?.[marker.point.poiId],
+        date: dayDates?.[marker.point.dayIndex],
       }}
       className="trip-map-marker"
       // 이름은 라벨로 늘 보인다 — hover 상자는 확인 필요 안내가 있을 때만 띄운다.
@@ -1656,7 +1655,7 @@ function TripMapFeaturePopup({
 }
 
 function TripMapViewView0Part3({ viewModel }: { viewModel: TripMapViewView0Model }) {
-  const { points, selectedPoiId, station, weatherCardsByPoiId, tripId } = viewModel;
+  const { points, selectedPoiId, station, weatherCardsByPoiId, dayDates } = viewModel;
   return (
     <div className="sr-only" aria-hidden="true" data-testid="trip-map-marker-legend">
       {points.map((point) => (
@@ -1664,8 +1663,8 @@ function TripMapViewView0Part3({ viewModel }: { viewModel: TripMapViewView0Model
           key={point.poiId}
           point={point}
           selected={!station && point.poiId === selectedPoiId}
-          tripId={tripId}
-          dayCard={weatherCardsByPoiId?.[point.poiId] ?? null}
+          card={weatherCardsByPoiId?.[point.poiId]}
+          date={dayDates?.[point.dayIndex]}
         />
       ))}
     </div>
@@ -1675,15 +1674,15 @@ function TripMapViewView0Part3({ viewModel }: { viewModel: TripMapViewView0Model
 function TripMapMarkerLegendRow({
   point,
   selected,
-  tripId,
-  dayCard,
+  card,
+  date,
 }: {
   point: ItineraryPoint;
   selected: boolean;
-  tripId: string | undefined;
-  dayCard: TripWeatherCard | null;
+  card: TripWeatherCard | undefined;
+  date: string | null | undefined;
 }) {
-  const weather = usePlaceWeather({ tripId, poiId: point.poiId, dayCard });
+  const weather = usePlaceWeather({ card, date });
   return (
     <span
       data-testid="trip-map-marker-style"

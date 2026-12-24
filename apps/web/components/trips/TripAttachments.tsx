@@ -38,6 +38,12 @@ export interface TripAttachmentsProps {
   poiId?: string;
   title?: string;
   compact?: boolean;
+  /** 여행 응답에 온 파일 수. 있으면 목록은 펼칠 때만 받는다. */
+  knownCount?: number | null;
+  /** 파일 수를 모를 때 펼치기 전에 목록을 받을지. 기본 true. */
+  eager?: boolean;
+  /** 파일을 올리거나 지운 뒤. */
+  onChanged?: () => void;
 }
 
 export function TripAttachments(...args: Parameters<typeof useTripAttachmentsModel>) {
@@ -74,7 +80,7 @@ export function TripAttachmentsDisclosure({ children, ...props }: TripAttachment
       {children({
         trigger: <TripAttachmentsTrigger viewModel={viewModel} />,
         panel: viewModel.listOpen ? <TripAttachmentsPanel viewModel={viewModel} /> : null,
-        count: viewModel.items.length,
+        count: viewModel.count,
         toggle: () => viewModel.setListOpen((open) => !open),
       })}
     </>
@@ -87,6 +93,9 @@ function useTripAttachmentsModel({
   poiId,
   title = '첨부',
   compact = false,
+  knownCount = null,
+  eager = true,
+  onChanged,
 }: TripAttachmentsProps) {
   const inputRef = useRef<HTMLInputElement | null>(null);
   const listId = useId();
@@ -118,11 +127,15 @@ function useTripAttachmentsModel({
     }
   }, [dayIndex, poiId, tripId]);
 
+  const lazy = knownCount != null || !eager;
+  const wanted = !lazy || listOpen;
   useEffect(() => {
+    if (!wanted) return;
     void (async () => {
       await reload();
     })();
-  }, [reload]);
+    // 펼친 동안 여행 응답의 파일 수가 바뀌면(다른 동행이 올림) 목록도 다시 받는다.
+  }, [reload, wanted, knownCount]);
 
   const onPick = async (file: File) => {
     if (file.size === 0) {
@@ -165,6 +178,7 @@ function useTripAttachmentsModel({
       }
       await reload();
       setListOpen(true);
+      onChanged?.();
     } catch (err) {
       setError(
         err instanceof ApiError
@@ -208,6 +222,7 @@ function useTripAttachmentsModel({
         await tripApi(apiClient).deleteAttachment(tripId, attachmentId);
       }
       await reload();
+      onChanged?.();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : '삭제에 실패했습니다.');
     } finally {
@@ -219,6 +234,8 @@ function useTripAttachmentsModel({
     renderBranch: 'render0' as const,
     busyId,
     compact,
+    // 펼치기 전에는 여행 응답의 수를 쓴다.
+    count: lazy && (!listOpen || loading) ? (knownCount ?? 0) : items.length,
     download,
     error,
     inputRef,

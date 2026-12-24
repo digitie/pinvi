@@ -7,10 +7,8 @@ import { PoiRiseSetLine } from '@/components/trips/TripDayHeader';
 import { TripVisitInfo } from '@/components/trips/TripVisitInfo';
 import { TripWeatherSummary } from '@/components/trips/TripWeatherSummary';
 import { DayWeatherMark } from '@/components/weather/DayWeatherMark';
-import { PoiWeatherBadge } from '@/components/weather/WeatherBadge';
 import { DROP_AFTER_CLASS, DROP_BEFORE_CLASS, PoiGrip } from '@/components/trips/PoiGrip';
 import { PoiRowMenu } from '@/components/trips/PoiRowMenu';
-import { mockVariant } from '@/lib/mockVariant';
 import { type PoiDrag, rowInsertIndex } from '@/lib/usePoiDrag';
 import {
   dayWeatherForPoi,
@@ -29,7 +27,7 @@ import type {
   TripWeatherRefreshResponse,
   TripWeatherResolution,
 } from '@pinvi/schemas';
-import { AlertTriangle, CloudOff, EyeOff, Pencil, Trash2 } from 'lucide-react';
+import { AlertTriangle, CloudOff, EyeOff } from 'lucide-react';
 import { type DragEvent, type KeyboardEvent, type ReactNode, useId, useState } from 'react';
 
 function formatTime(value: string | null): string | null {
@@ -46,7 +44,12 @@ export interface TripPoiListProps {
   dayDate?: string | null;
   weatherCards?: Record<string, TripWeatherCard>;
   weatherByFeatureId?: Record<string, TripWeatherResolution>;
+  /** 장소 파일을 `⋯`에서 열 수 있게 한다. 파일 수는 여행 응답의 `attachment_count`를 쓴다. */
   showInlineAttachments?: boolean;
+  /** 응답에 파일 수가 없을 때(옛 서버) 장소마다 목록을 받아 셀지. 기본 true. */
+  loadMissingAttachments?: boolean;
+  /** 장소 파일을 올리거나 지운 뒤. */
+  onAttachmentsChanged?: () => void;
   showVisitInfo?: boolean;
   isHoliday?: boolean;
   showWeather?: boolean;
@@ -56,12 +59,7 @@ export interface TripPoiListProps {
   showBeyondForecastNotice?: boolean;
   /** 장소 날씨 요약의 '장소 날씨' 제목을 보일지. 공유 일정에서 사용한다. 기본 true. */
   showWeatherLabel?: boolean;
-  /**
-   * 장소 이름 옆 현재 날씨 배지(아이콘·기온·오늘 최고/최저, 누르면 예보 팝업). 로그인 사용자의
-   * 여행 화면에서만 켠다 — 장소 날씨 API는 여행 멤버 전용이다. `tripId`가 필요하다.
-   */
-  showCurrentWeather?: boolean;
-  /** 줄 오른쪽에 그 날짜의 날씨를 보인다 — 여행과 함께 받은 장소별 카드. */
+  /** 줄 오른쪽에 그 날짜의 날씨를 보인다 — 여행과 함께 받은 장소별 카드. `tripId`가 필요하다. */
   dayWeatherCards?: Readonly<Record<string, TripWeatherCard>>;
   compact?: boolean;
   /** 편집 가능(쓰기 권한)일 때만 D&D·편집·삭제 노출. */
@@ -90,25 +88,35 @@ export interface TripPoiListProps {
 }
 
 type AttachmentParts = {
-  trigger: ReactNode;
   panel: ReactNode;
   count: number;
   toggle: () => void;
 };
 
-/** 장소 파일 — 버튼은 편집 버튼 옆, 펼친 목록은 행 바로 아래(2026-11-16 소유자 요청 12). */
+/** 장소 파일 — `⋯`에서 열고, 펼친 목록은 행 바로 아래에 둔다. */
 function PoiAttachments({
   tripId,
-  poiId,
+  poi,
+  eager,
+  onChanged,
   children,
 }: {
   tripId: string | undefined;
-  poiId: string;
+  poi: TripViewPoi;
+  eager: boolean;
+  onChanged?: () => void;
   children: (parts: AttachmentParts) => ReactNode;
 }) {
-  if (!tripId) return <>{children({ trigger: null, panel: null, count: 0, toggle: () => undefined })}</>;
+  if (!tripId) return <>{children({ panel: null, count: 0, toggle: () => undefined })}</>;
   return (
-    <TripAttachmentsDisclosure tripId={tripId} poiId={poiId} title="장소 파일">
+    <TripAttachmentsDisclosure
+      tripId={tripId}
+      poiId={poi.poi_id}
+      title="장소 파일"
+      knownCount={poi.attachment_count}
+      eager={eager}
+      onChanged={onChanged}
+    >
       {children}
     </TripAttachmentsDisclosure>
   );
@@ -173,12 +181,8 @@ function poiListDnd(drag: PoiDrag, dayIndex: number, pois: TripViewPoi[]) {
       // 선은 레이아웃이 밀리지 않게 절대 위치 의사 요소로 그린다.
       const className = [
         drag.source?.poiId === poiId ? 'opacity-35' : '',
-        mark === 'before'
-          ? DROP_BEFORE_CLASS
-          : '',
-        mark === 'after'
-          ? DROP_AFTER_CLASS
-          : '',
+        mark === 'before' ? DROP_BEFORE_CLASS : '',
+        mark === 'after' ? DROP_AFTER_CLASS : '',
       ]
         .filter(Boolean)
         .join(' ');
@@ -203,13 +207,14 @@ export function TripPoiList({
   weatherCards = EMPTY_WEATHER_CARDS,
   weatherByFeatureId = EMPTY_WEATHER_BY_FEATURE,
   showInlineAttachments = false,
+  loadMissingAttachments = true,
+  onAttachmentsChanged,
   showVisitInfo = false,
   isHoliday = false,
   showWeather = false,
   showRiseSet = true,
   showBeyondForecastNotice = true,
   showWeatherLabel = true,
-  showCurrentWeather = false,
   dayWeatherCards,
   compact = false,
   editable = false,
@@ -235,7 +240,6 @@ export function TripPoiList({
   };
 
   if (pois.length === 0) return null;
-  const twoLines = mockVariant('row') === 'a';
 
   const dnd =
     editable && drag != null && dayIndex != null ? poiListDnd(drag, dayIndex, pois) : null;
@@ -275,12 +279,14 @@ export function TripPoiList({
           <PoiRowMenu
             name={name}
             files={files}
-            onEdit={() => setEditingPoiId(poi.poi_id)}
+            onEdit={editable ? () => setEditingPoiId(poi.poi_id) : undefined}
             onFiles={tripId && showInlineAttachments ? toggleFiles : undefined}
-            onStep={onStepMove ? (direction) => onStepMove(poi.poi_id, direction) : undefined}
-            onDelete={onDelete ? () => onDelete(poi.poi_id) : undefined}
+            onStep={
+              editable && onStepMove ? (direction) => onStepMove(poi.poi_id, direction) : undefined
+            }
+            onDelete={editable && onDelete ? () => onDelete(poi.poi_id) : undefined}
             days={(dayOptions ?? []).filter((day) => day.day_index !== dayIndex)}
-            onMoveDay={onMoveDay ? (day) => onMoveDay(poi.poi_id, day) : undefined}
+            onMoveDay={editable && onMoveDay ? (day) => onMoveDay(poi.poi_id, day) : undefined}
           />
         );
         const editing = poi.poi_id === editingPoiId;
@@ -294,8 +300,13 @@ export function TripPoiList({
             data-poi-row={poi.poi_id}
             {...dnd?.rowProps(poi.poi_id, index)}
           >
-            <PoiAttachments tripId={showInlineAttachments ? tripId : undefined} poiId={poi.poi_id}>
-              {({ trigger: attachmentTrigger, panel: attachmentPanel, count: fileCount, toggle }) => (
+            <PoiAttachments
+              tripId={showInlineAttachments ? tripId : undefined}
+              poi={poi}
+              eager={loadMissingAttachments}
+              onChanged={onAttachmentsChanged}
+            >
+              {({ panel: attachmentPanel, count: fileCount, toggle }) => (
                 <div
                   // 카드 안 카드 금지 — row는 표면 없이 padding + 선택 시 ink rule만 쓴다(T-316).
                   className={
@@ -393,7 +404,7 @@ export function TripPoiList({
                         {!showVisitInfo && cost}
                       </span>
                     </button>
-                    {!twoLines && dayWeatherCards && tripId && (
+                    {dayWeatherCards && tripId && (
                       <DayWeatherMark
                         card={dayWeatherCards[poi.poi_id] ?? null}
                         date={dayDate}
@@ -402,43 +413,8 @@ export function TripPoiList({
                         placeName={name}
                       />
                     )}
-                    {!twoLines && editable && rowMenu(fileCount, toggle)}
+                    {(editable || showInlineAttachments) && rowMenu(fileCount, toggle)}
                   </div>
-                  {twoLines && (
-                    <div className="mt-1 flex items-center gap-1 pl-15" data-testid="trip-poi-second-line">
-                      {showCurrentWeather && tripId && (
-                        <PoiWeatherBadge
-                          tripId={tripId}
-                          poiId={poi.poi_id}
-                          placeName={poi.title ?? '장소'}
-                          className="text-sm"
-                        />
-                      )}
-                      <span className="flex-1" />
-                      {attachmentTrigger}
-                      {editable && (
-                        <button
-                          type="button"
-                          onClick={() => setEditingPoiId(editing ? null : poi.poi_id)}
-                          aria-label="마커 편집"
-                          aria-expanded={editing}
-                          className="inline-flex size-9 items-center justify-center rounded-sm text-muted hover:bg-surface-soft"
-                        >
-                          <Pencil className="h-4 w-4" />
-                        </button>
-                      )}
-                      {editable && onDelete && (
-                        <button
-                          type="button"
-                          onClick={() => onDelete(poi.poi_id)}
-                          aria-label="장소 삭제"
-                          className="inline-flex size-9 items-center justify-center rounded-sm text-muted hover:bg-error-bg"
-                        >
-                          <Trash2 className="h-4 w-4" />
-                        </button>
-                      )}
-                    </div>
-                  )}
                   {showVisitInfo && (
                     <TripVisitInfo poi={poi} date={dayDate} isHoliday={isHoliday} />
                   )}

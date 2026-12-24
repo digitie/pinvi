@@ -153,9 +153,9 @@ describe('장소 끌어 놓기 — 일자 사이 이동', () => {
     drag(first!, 'dragover', 35);
     expect(first).not.toHaveAttribute('data-drop-indicator');
     expect(second).not.toHaveAttribute('data-drop-indicator');
-    expect(first!.className).toContain('opacity-50');
+    expect(first!.className).toContain('opacity-35');
     drag(first!, 'dragend');
-    expect(first!.className ?? '').not.toContain('opacity-50');
+    expect(first!.className ?? '').not.toContain('opacity-35');
   });
 
   it('행 사이 여백에 놓아도 가까운 틈으로 간다(일자 맨 끝으로 튀지 않는다)', () => {
@@ -195,8 +195,8 @@ describe('장소 끌어 놓기 — 일자 사이 이동', () => {
     const onStepMove = vi.fn();
     render(<Harness onMove={vi.fn()} onStepMove={onStepMove} />);
     const day1 = within(screen.getByTestId('day-1'));
-    const first = day1.getByRole('button', { name: /불국사/ });
-    const second = day1.getByRole('button', { name: /석굴암/ });
+    const first = day1.getByRole('button', { name: '불국사' });
+    const second = day1.getByRole('button', { name: '석굴암' });
     expect(second).toHaveAccessibleDescription(/1일차 2번째\..*손잡이 설명/);
     expect(first).toHaveAttribute('aria-keyshortcuts', 'Alt+ArrowUp Alt+ArrowDown');
     // 손잡이는 마우스 전용 표시로 남는다(Firefox는 버튼 위에서 끌기를 시작하지 못한다).

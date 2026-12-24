@@ -47,25 +47,31 @@ export function DetailPanel({
   const mobile = useMobileWebLayout();
   // 요약 높이일 때만 지도가 피한다. 전체 높이에서는 지도가 거의 보이지 않는다.
   const [sheet, setSheet] = useState<HTMLElement | null>(null);
-  useSheetSwipe({
+  const swiping = useSheetSwipe({
     sheet,
     scrollSelector: '[data-slot="detail-sheet-body"]',
     enabled: mobile,
     expanded: steps.expanded,
     fullHeight: () => window.innerHeight - 64,
     onExpand: () => steps.onExpandedChange(true),
-    // 머리글을 끌 때(공용)와 같은 한 단계 — 전체 높이면 요약으로, 요약이면 닫는다.
-    onDown: () => (steps.expanded ? steps.onExpandedChange(false) : onClose()),
+    // 목록과 같이 한 번에 닫는다. 반으로 줄이는 것은 손잡이 단추가 한다.
+    onDown: onClose,
   });
+  // 공용 시트도 머리글 끌기를 듣는다. 손가락으로 미는 동안에는 위의 규칙만 쓴다.
+  const unlessSwiping =
+    <Args extends unknown[]>(run: (...args: Args) => void) =>
+    (...args: Args) => {
+      if (!swiping.current) run(...args);
+    };
   const avoid = mobile && !steps.expanded ? '' : undefined;
   return (
     <DetailSheet
       ref={setSheet}
       open
       contentKey={steps.contentKey}
-      onClose={onClose}
+      onClose={unlessSwiping(onClose)}
       expanded={steps.expanded}
-      onExpandedChange={steps.onExpandedChange}
+      onExpandedChange={unlessSwiping(steps.onExpandedChange)}
       dockedQuery={DESKTOP_LAYOUT_QUERY}
       aria-label={label}
       aria-describedby={steps.subtitleId}

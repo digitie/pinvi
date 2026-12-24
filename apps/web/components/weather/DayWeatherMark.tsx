@@ -4,12 +4,10 @@ import { WeatherForecastPopup } from '@/components/weather/WeatherForecastPopup'
 import { WeatherIcon } from '@/components/weather/WeatherIcon';
 import { useMinuteNow, usePoiWeather } from '@/lib/usePoiWeather';
 import { useOpenedPoiWeather } from '@/lib/usePoiWeatherDetail';
-import { dayForecastFor } from '@/lib/weatherDay';
-import { conditionLabel, currentWeather, formatTemp } from '@pinvi/domain';
+import { dayWeatherTemp, weatherOnDay } from '@/lib/weatherDay';
+import { conditionLabel } from '@pinvi/domain';
 import type { TripWeatherCard } from '@pinvi/schemas';
 import { useState } from 'react';
-
-const kstDate = (now: number) => new Date(now + 9 * 3_600_000).toISOString().slice(0, 10);
 
 /**
  * 장소 줄 오른쪽의 그 날짜 날씨. 오늘은 지금 기온, 앞날은 그날 예보의 최고/최저다. 예보가 없으면 자리만 비운다.
@@ -30,12 +28,9 @@ export function DayWeatherMark({
 }) {
   const now = useMinuteNow();
   const [open, setOpen] = useState(false);
-  const today = kstDate(now);
-  const current = date === today ? currentWeather(card, now) : null;
-  const forecast = date != null && date > today ? dayForecastFor(card, date) : null;
-  const condition = current?.condition ?? forecast?.condition;
+  const weather = weatherOnDay(card, date, now);
   const box = 'flex min-h-11 w-12 shrink-0 flex-col items-center justify-center text-xs';
-  if (!condition) return <span className={box} data-testid="day-weather-empty" />;
+  if (!weather) return <span className={box} data-testid="day-weather-empty" />;
   return (
     <>
       <button
@@ -45,15 +40,15 @@ export function DayWeatherMark({
         className={`${box} focus-ring rounded-sm hover:bg-surface-soft`}
         data-testid="day-weather"
       >
-        <WeatherIcon condition={condition} night={current?.night} className="size-5" />
+        <WeatherIcon
+          condition={weather.condition}
+          night={weather.kind === 'now' && weather.night}
+          className="size-5"
+        />
         <span className="sr-only">
-          {current ? '지금' : '그날 예보'} {conditionLabel(condition)}
+          {weather.kind === 'now' ? '지금' : '그날 예보'} {conditionLabel(weather.condition)}
         </span>
-        <span className="font-semibold tabular-nums text-ink">
-          {current
-            ? formatTemp(current.temp)
-            : `${formatTemp(forecast!.max)}/${formatTemp(forecast!.min)}`}
-        </span>
+        <span className="font-semibold tabular-nums text-ink">{dayWeatherTemp(weather)}</span>
       </button>
       {open && (
         <OpenedForecast

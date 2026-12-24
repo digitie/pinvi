@@ -1,13 +1,13 @@
 'use client';
 
-import { useEffect, useRef } from 'react';
+import { type RefObject, useEffect, useRef } from 'react';
 
 const DECIDE = 6;
 const FLING = 0.5;
 const SETTLE_MS = 180;
 
 /**
- * 아래에서 올라온 시트를 손가락으로 민다. 위로 밀면 펼치고 아래로 밀면 닫는다(또는 한 단계 줄인다).
+ * 아래에서 올라온 시트를 손가락으로 민다. 위로 밀면 펼치고 아래로 밀면 닫는다.
  * 머리(`[data-sheet-grab]`)는 언제나, 내용은 맨 위에 있을 때 시작한 밀기만 아래로 받는다. 앱의 다른 코드에 기대지 않는다.
  */
 export function useSheetSwipe({
@@ -27,7 +27,9 @@ export function useSheetSwipe({
   fullHeight: () => number;
   onExpand: () => void;
   onDown: () => void;
-}) {
+}): RefObject<boolean> {
+  // 밀고 있는 동안 true — 공용 시트의 머리글 끌기가 같은 손짓을 한 번 더 처리하지 않게 한다.
+  const swiping = useRef(false);
   const latest = useRef({ expanded, fullHeight, onExpand, onDown });
   useEffect(() => {
     latest.current = { expanded, fullHeight, onExpand, onDown };
@@ -64,6 +66,7 @@ export function useSheetSwipe({
       if (event.touches.length !== 1) {
         if (touch?.mode === 'swipe') settle({ transform: 'none', height: `${touch.height}px` });
         touch = null;
+        swiping.current = false;
         return;
       }
       window.clearTimeout(timer);
@@ -83,7 +86,12 @@ export function useSheetSwipe({
         height: sheet.offsetHeight,
         scroller,
         // 입력 중(자판이 열린 때), `⋯` 같은 작은 창이 열린 때, 장소 끌기 손잡이에서는 밀지 않는다.
-        mode: typing || sheet.querySelector('[aria-haspopup][data-state="open"]') || target.closest('[data-poi-drag-handle]') ? 'off' : 'wait',
+        mode:
+          typing ||
+          sheet.querySelector('[aria-haspopup][data-state="open"]') ||
+          target.closest('[data-poi-drag-handle]')
+            ? 'off'
+            : 'wait',
         dy: 0,
         trail: [],
       };
@@ -105,11 +113,15 @@ export function useSheetSwipe({
           return;
         }
         state.mode = 'swipe';
+        swiping.current = true;
         sheet.style.transition = 'none';
       }
       event.preventDefault();
       state.dy = dy;
-      state.trail = [...state.trail.filter((p) => event.timeStamp - p.at < 80), { y: at.clientY, at: event.timeStamp }];
+      state.trail = [
+        ...state.trail.filter((p) => event.timeStamp - p.at < 80),
+        { y: at.clientY, at: event.timeStamp },
+      ];
       if (dy >= 0) {
         sheet.style.height = `${state.height}px`;
         sheet.style.transform = `translateY(${dy}px)`;
@@ -119,12 +131,14 @@ export function useSheetSwipe({
         sheet.style.transform = 'none';
         sheet.style.height = `${height}px`;
         // 다 펼친 뒤 남은 만큼은 그대로 내용 스크롤로 이어진다.
-        if (!state.grab && state.scroller) state.scroller.scrollTop = Math.max(0, state.height - dy - full);
+        if (!state.grab && state.scroller)
+          state.scroller.scrollTop = Math.max(0, state.height - dy - full);
       }
     };
     const end = (event: TouchEvent) => {
       const state = touch;
       touch = null;
+      swiping.current = false;
       if (state?.mode !== 'swipe') return;
       const first = state.trail[0];
       const last = state.trail[state.trail.length - 1];
@@ -133,8 +147,13 @@ export function useSheetSwipe({
           ? (last.y - first.y) / (last.at - first.at)
           : 0;
       const { onDown: down, onExpand: expand, fullHeight: full } = latest.current;
-      if (event.type === 'touchcancel') return settle({ transform: 'none', height: `${state.height}px` });
-      if (state.dy > 0 && speed > -FLING && (state.dy > Math.min(120, state.height / 4) || (speed > FLING && state.dy > 24)))
+      if (event.type === 'touchcancel')
+        return settle({ transform: 'none', height: `${state.height}px` });
+      if (
+        state.dy > 0 &&
+        speed > -FLING &&
+        (state.dy > Math.min(120, state.height / 4) || (speed > FLING && state.dy > 24))
+      )
         return settle({ transform: 'translateY(100%)' }, down);
       if (state.dy < 0 && speed < FLING && (state.dy < -48 || speed < -FLING))
         return settle({ height: `${full()}px` }, expand);
@@ -153,4 +172,5 @@ export function useSheetSwipe({
       sheet.removeEventListener('touchcancel', end);
     };
   }, [sheet, enabled, scrollSelector]);
+  return swiping;
 }

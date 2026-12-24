@@ -19,7 +19,8 @@ export function PoiRowMenu({
   name: string;
   files: number;
   days: { day_index: number; title: string | null }[];
-  onEdit: () => void;
+  /** 없으면 볼 수만 있는 동행이다. 그때는 파일만 남는다. */
+  onEdit?: () => void;
   onFiles?: () => void;
   onStep?: (direction: 'up' | 'down') => void;
   onMoveDay?: (dayIndex: number) => void;
@@ -58,10 +59,12 @@ export function PoiRowMenu({
             ))
           ) : (
             <>
-              <button type="button" className={item} onClick={() => closeThen(onEdit)}>
-                <Pencil className="size-4" aria-hidden="true" />
-                장소 편집
-              </button>
+              {onEdit && (
+                <button type="button" className={item} onClick={() => closeThen(onEdit)}>
+                  <Pencil className="size-4" aria-hidden="true" />
+                  장소 편집
+                </button>
+              )}
               {onStep && (
                 <>
                   <button
@@ -91,7 +94,7 @@ export function PoiRowMenu({
               {onFiles && (
                 <button type="button" className={item} onClick={() => closeThen(onFiles)}>
                   <Paperclip className="size-4" aria-hidden="true" />
-                  파일{files > 0 ? ` ${files}개` : ' 추가'}
+                  파일{files > 0 ? ` ${files}개` : onEdit ? ' 추가' : ''}
                 </button>
               )}
               {onDelete && (
