@@ -62,12 +62,12 @@ from __future__ import annotations
 import math
 import re
 import unicodedata
-from datetime import date, datetime
+from datetime import date
 from typing import Any, Final, NamedTuple, cast, get_args
 from urllib.parse import parse_qs, urlsplit, urlunsplit
 
 from app.core.config import settings
-from app.core.time import KST
+from app.core.time import KST, parse_iso_datetime
 from app.schemas.feature import (
     AccessibilityGroup,
     AccessibilityItem,
@@ -797,7 +797,7 @@ def map_recorded_on(dto: dict[str, Any]) -> date | None:
     if not isinstance(raw, str):
         return None
     try:
-        moment = datetime.fromisoformat(raw)
+        moment = parse_iso_datetime(raw)
     except ValueError:
         return None
     if moment.tzinfo is None:

@@ -821,7 +821,7 @@ def _body_bytes(messages: list[Message]) -> bytes:
 def _email_from_body(body: bytes) -> str | None:
     try:
         payload = json.loads(body)
-    except (ValueError, RecursionError):
+    except ValueError, RecursionError:
         return None
     if not isinstance(payload, dict):
         return None

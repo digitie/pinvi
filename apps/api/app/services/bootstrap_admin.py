@@ -124,7 +124,7 @@ def _parse_credential_json[PayloadT: BaseModel](data: bytes, model: type[Payload
         raw = data.decode("utf-8")
         payload = json.loads(raw, object_pairs_hook=_reject_duplicate_keys)
         return model.model_validate(payload)
-    except (UnicodeDecodeError, json.JSONDecodeError, ValueError, ValidationError):
+    except UnicodeDecodeError, json.JSONDecodeError, ValueError, ValidationError:
         raise BootstrapAdminError("credential_file_json_invalid", "credential_file") from None
 
 

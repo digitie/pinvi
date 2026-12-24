@@ -121,7 +121,7 @@ async def prepare_weather(
                     results[code] = (data, None)
                 except KorTravelWeatherContractError:
                     results[code] = (None, "WEATHER_ALERT_CONTRACT")
-                except (KorTravelWeatherError, TimeoutError, ValueError):
+                except KorTravelWeatherError, TimeoutError, ValueError:
                     results[code] = (None, "WEATHER_ALERT_UNAVAILABLE")
             data, error = results[code]
         prepared.append(PreparedWeather(trip_id, version, code, generation, data, error))

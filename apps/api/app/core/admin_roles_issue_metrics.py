@@ -49,7 +49,7 @@ def parse_admin_roles_issue_report(raw: bytes) -> tuple[str, ...] | None:
         return None
     try:
         payload = json.loads(raw)
-    except (ValueError, UnicodeDecodeError):
+    except ValueError, UnicodeDecodeError:
         return None
     if not isinstance(payload, dict):
         return None

@@ -545,7 +545,7 @@ async def test_real_server_closing_a_kept_alive_connection_is_survived() -> None
             while True:
                 try:
                     await reader.readuntil(b"\r\n\r\n")
-                except (asyncio.IncompleteReadError, ConnectionError):
+                except asyncio.IncompleteReadError, ConnectionError:
                     return
                 requests += 1
                 if served_on_this_connection >= 1:

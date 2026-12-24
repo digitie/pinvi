@@ -89,7 +89,7 @@ def weather_in_bounds(lat: float, lon: float) -> bool:
     """Weather의 서비스 범위는 Pinvi 저장 좌표보다 북쪽으로 넓다."""
     try:
         point = GeoPoint(lat=lat, lon=lon)
-    except (TypeError, ValueError, OverflowError):
+    except TypeError, ValueError, OverflowError:
         return False
     return point.in_bounds(
         west=LON_RANGE[0], south=LAT_RANGE[0], east=LON_RANGE[1], north=LAT_RANGE[1]

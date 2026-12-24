@@ -2,7 +2,7 @@
 name = "pinvi-api"
 version = "0.1.0"
 description = "Pinvi FastAPI backend"
-requires-python = ">=3.12"
+requires-python = ">=3.14"
 license = "GPL-3.0-or-later"
 
 dependencies = [
@@ -83,7 +83,7 @@ required-version = "==0.14.0"
 
 [tool.ruff]
 line-length = 100
-target-version = "py312"
+target-version = "py314"
 # 적용 이력이 있는 Alembic revision은 byte 불변이다. 포맷터가 revision 본문을 바꾸지 않는다.
 extend-exclude = ["alembic/versions"]
 
@@ -106,7 +106,7 @@ ignore = [
 "tests/**/*.py" = ["S105", "S106", "S107"]
 
 [tool.mypy]
-python_version = "3.12"
+python_version = "3.14"
 strict = true
 plugins = ["pydantic.mypy"]
 exclude = ["alembic/versions/.*"]

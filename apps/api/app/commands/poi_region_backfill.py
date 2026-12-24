@@ -2,6 +2,7 @@
 
 새로 담는 장소는 API가 응답 뒤에 한 번 조회한다(`services/poi_region`). 이 runner는 그 전에 담긴 장소와
 geo 장애로 비어 남은 장소를 채운다. 여러 번 돌려도 같다(이미 `geo_region`이 있으면 건너뛴다).
+휴지통에 있는 여행의 장소는 묻지 않는다. 홈의 "다녀온 지역"이 세지 않기 때문이다. 되살린 여행의 장소는 다시 실행하면 채운다.
 찾지 못했다고 적힌 장소는 `--retry-not-found`일 때만 다시 묻는다. 새 시도 코드를 몰라 잘못 적힌 것을 고칠 때 한 번 쓴다.
 
     python -m app.commands.poi_region_backfill --dry-run          # 대상 수만 센다(geo 호출·쓰기 없음)
@@ -27,6 +28,7 @@ from app.core.config import settings
 from app.db import session as db_session
 from app.middleware.api_call_logging import close_api_call_logs
 from app.models.poi import TripDayPoi
+from app.models.trip import Trip
 from app.services.poi_region import (
     GEO_REGION_KEY,
     ReverseGeocoder,
@@ -66,7 +68,9 @@ async def backfill_poi_regions(
         async with session_factory() as db:
             stmt = (
                 select(TripDayPoi.attachment_id, TripDayPoi.feature_snapshot)
+                .join(Trip, Trip.trip_id == TripDayPoi.trip_id)
                 .where(
+                    Trip.deleted_at.is_(None),
                     TripDayPoi.deleted_at.is_(None),
                     TripDayPoi.feature_snapshot.has_key("coord"),
                     wanted,

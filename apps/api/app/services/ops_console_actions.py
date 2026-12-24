@@ -458,7 +458,7 @@ async def probe(record: ActionRecord) -> dict[str, Any] | None:
             items = pipe.schedule_items_from_location(await pipe.dagster("KtOpsLocation", {}))
             item = next((i for i in items if i.kind == kind and i.name == record.target_id), None)
             return None if item is None else {"name": item.name, "status": item.status}
-    except (pipe._Down, pipe.SourceDown, pipe.NotFound):
+    except pipe._Down, pipe.SourceDown, pipe.NotFound:
         return None
     return None
 

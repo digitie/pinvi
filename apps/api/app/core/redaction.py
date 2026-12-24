@@ -180,7 +180,7 @@ def _redact_json_line(text: str) -> str | None:
         return None
     try:
         payload = json.loads(stripped, object_pairs_hook=_reject_duplicate_keys)
-    except (ValueError, RecursionError):
+    except ValueError, RecursionError:
         return None
     try:
         redacted = _redact_json_value(payload)
@@ -298,7 +298,7 @@ class SecretRedactingFilter(logging.Filter):
                 message = str(record.msg) % tuple(masked_args)
             else:
                 message = record.getMessage()
-        except (TypeError, ValueError, KeyError):
+        except TypeError, ValueError, KeyError:
             # 깨진 format — logging은 handleError에서 raw msg를 stderr로 찍으므로 그것도 가린다.
             raw = str(record.msg)
             redacted_raw = redact_secrets(raw)

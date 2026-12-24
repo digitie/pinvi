@@ -18,6 +18,7 @@ from starlette.datastructures import Headers
 from app.core.config import settings
 from app.core.deps import DbSession
 from app.core.logging import get_logger
+from app.core.time import parse_iso_datetime
 from app.services.email_deliverability import (
     apply_resend_event_to_queue,
     record_resend_webhook_event,
@@ -138,7 +139,7 @@ def _parse_event_time(value: Any) -> datetime | None:
         return None
     normalized = value.replace("Z", "+00:00")
     try:
-        parsed = datetime.fromisoformat(normalized)
+        parsed = parse_iso_datetime(normalized)
     except ValueError:
         return None
     return parsed if parsed.tzinfo is not None else parsed.replace(tzinfo=UTC)

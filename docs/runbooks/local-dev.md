@@ -22,7 +22,7 @@ Linux 전용 개발 모델(ADR-051) + 포트 + 명령 카탈로그. AI agent + �
 ### 1.2 도구
 
 - Node.js 20 LTS + npm
-- Python 3.12 (`uv` 권장)
+- Python 3.14 (`uv` 권장)
 - `rg` (ripgrep), `jq`, `httpie` 등 (선택)
 - IDE: VS Code / Cursor. git 조작은 Linux worktree에서 Linux `git`으로 수행.
 
@@ -149,7 +149,7 @@ docker buildx ls
 ```bash
 cd /mnt/f/dev/pinvi-codex
 # uv.lock에서만 설치한다(uv 0.14.0, CI와 같은 명령) — docs/dev-environment.md "Python 의존성 — uv.lock"
-(cd apps/api && UV_PYTHON=3.12 uv sync --locked --extra dev)
+(cd apps/api && UV_PYTHON=3.14 uv sync --locked --extra dev)
 source apps/api/.venv/bin/activate
 
 # kor-travel-map은 별도 sibling 저장소에서 실행 (API/Admin API 12701)
@@ -273,7 +273,7 @@ psql -h localhost -p 5432 -U pinvi -d pinvi
 
 ```bash
 cd /mnt/f/dev/pinvi-codex/apps/etl
-UV_PYTHON=3.12 uv sync --locked --extra dev   # uv.lock에서만(uv 0.14.0)
+UV_PYTHON=3.14 uv sync --locked --extra dev   # uv.lock에서만(uv 0.14.0)
 
 # Dagster dev (UI + daemon)
 uv run dagster dev --host 0.0.0.0 --port 12802   # http://localhost:12802

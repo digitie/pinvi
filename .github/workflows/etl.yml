@@ -74,7 +74,7 @@ jobs:
 
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: "3.12"
+          python-version: "3.14"
           cache: pip
           cache-dependency-path: apps/etl/uv.lock
 
@@ -82,7 +82,7 @@ jobs:
         run: >-
           python -B "$GITHUB_WORKSPACE/common-python-policy/tools/check_versions.py"
           "$GITHUB_WORKSPACE/apps/etl" --repo pinvi --strict-python-application
-          --constraints build-constraints.txt --python-build-tools --python-version 3.12
+          --constraints build-constraints.txt --python-build-tools --python-version 3.14
 
       # 이미지(`apps/etl/Dockerfile`)와 같은 경로로 설치한다 — `uv.lock`에서만.
       # `pip install -e ".[dev]"`는 pyproject 하한만 보고 CI 시점 최신을 받아,

@@ -2,7 +2,7 @@
 name = "pinvi-etl"
 version = "0.1.0"
 description = "Pinvi Dagster code location — Sprint 5에서 본격 활성화 (ADR-006)."
-requires-python = ">=3.12"
+requires-python = ">=3.14"
 license = "GPL-3.0-or-later"
 
 # 여기 값은 하한이다. 이미지가 실제로 설치하는 정확한 버전은 `uv.lock`이
@@ -52,7 +52,7 @@ required-version = "==0.14.0"
 
 [tool.ruff]
 line-length = 100
-target-version = "py312"
+target-version = "py314"
 
 [tool.dagster]
 module_name = "pinvi.etl.definitions"

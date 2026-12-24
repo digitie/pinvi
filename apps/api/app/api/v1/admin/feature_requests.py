@@ -719,7 +719,7 @@ def _known_resolution(
             old_key = str(uuid.UUID(saved["command_key"]))
             if next_key != old_key and isinstance(saved.get("actor"), str):
                 return "abandoned"
-        except (ValueError, TypeError, KeyError, AttributeError):
+        except ValueError, TypeError, KeyError, AttributeError:
             pass
     return None
 

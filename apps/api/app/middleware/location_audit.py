@@ -116,7 +116,7 @@ class LocationAuditMiddleware(BaseHTTPMiddleware):
         request_id_raw = getattr(request.state, "request_id", None)
         try:
             request_id = uuid.UUID(str(request_id_raw))
-        except (ValueError, TypeError, AttributeError):
+        except ValueError, TypeError, AttributeError:
             request_id = uuid.uuid4()
             log.warning(
                 "location_audit.invalid_request_id",

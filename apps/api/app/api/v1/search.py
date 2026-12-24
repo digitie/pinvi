@@ -254,7 +254,7 @@ async def unified_search(
                     max_attempts=1,
                     attempt_timeout_seconds=_ADDRESS_SEARCH_TIMEOUT_SECONDS,
                 )
-        except (KorTravelGeoError, TimeoutError):
+        except KorTravelGeoError, TimeoutError:
             return None
         return [
             r

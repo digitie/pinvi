@@ -89,7 +89,7 @@ def _decode_canonical_reviewer_public_key(value: object) -> bytes | None:
         return None
     try:
         decoded = base64.urlsafe_b64decode(value + "=")
-    except (binascii.Error, ValueError):
+    except binascii.Error, ValueError:
         return None
     if (
         len(decoded) != 32
@@ -109,7 +109,7 @@ def _runtime_container_id() -> str | None:
     for path in (Path("/proc/self/cgroup"), Path("/proc/1/cpuset")):
         try:
             matches = _CONTAINER_ID_RE.findall(path.read_text(encoding="utf-8"))
-        except (OSError, UnicodeDecodeError):
+        except OSError, UnicodeDecodeError:
             continue
         if matches:
             return cast(str, matches[-1])
@@ -1874,7 +1874,7 @@ class Settings(BaseSettings):
                 ):
                     raise OSError("activation receipt path permissions are invalid")
                 receipt_secret = SecretStr(receipt_path.read_text(encoding="utf-8"))
-            except (OSError, UnicodeDecodeError):
+            except OSError, UnicodeDecodeError:
                 _raise_redacted_settings_error(
                     "M05 activation receipt mounted path is not a secure regular file"
                 )
@@ -2018,7 +2018,7 @@ class Settings(BaseSettings):
                     sort_keys=True,
                 ).encode("utf-8"),
             )
-        except (InvalidSignature, ValueError, TypeError):
+        except InvalidSignature, ValueError, TypeError:
             _raise_redacted_settings_error("M05 activation receipt signature is invalid")
 
         if type(payload["version"]) is not int or payload["version"] != 2:
@@ -2445,7 +2445,7 @@ class Settings(BaseSettings):
                 raise OSError("runtime attestation permissions are invalid")
             raw = path.read_bytes()
             envelope = json.loads(raw, object_pairs_hook=_reject_duplicate_json_keys)
-        except (OSError, UnicodeDecodeError, json.JSONDecodeError, _DuplicateJsonKeyError):
+        except OSError, UnicodeDecodeError, json.JSONDecodeError, _DuplicateJsonKeyError:
             _raise_redacted_settings_error(
                 "PINVI_M05_RUNTIME_ATTESTATION_PATH is not a secure valid JSON file"
             )
@@ -2463,7 +2463,7 @@ class Settings(BaseSettings):
                 runtime_signature,
                 _canonical_json(runtime_payload),
             )
-        except (InvalidSignature, ValueError, TypeError):
+        except InvalidSignature, ValueError, TypeError:
             _raise_redacted_settings_error("M05 runtime attestation signature is invalid")
         expected_fields = {
             "activation_generation",
@@ -2643,7 +2643,7 @@ class Settings(BaseSettings):
                 max_lifetime_seconds=self.pinvi_m05_runtime_lease_max_lifetime_seconds,
             )
             verifier.validate()
-        except (M05RuntimeLeaseError, OSError, TypeError, ValueError):
+        except M05RuntimeLeaseError, OSError, TypeError, ValueError:
             _raise_redacted_settings_error(
                 "M05 runtime lease is absent, expired, or not bound to the active pair"
             )
@@ -2740,9 +2740,9 @@ class Settings(BaseSettings):
             durable_history_lines = durable_history_path.read_text(encoding="utf-8").splitlines()
             durable_anchor_stat = durable_anchor_path.stat()
             durable_anchor_lines = durable_anchor_path.read_text(encoding="utf-8").splitlines()
-        except (OSError, UnicodeDecodeError):
+        except OSError, UnicodeDecodeError:
             _raise_redacted_settings_error("M05 activation ledger files are unreadable")
-        except (json.JSONDecodeError, _DuplicateJsonKeyError):
+        except json.JSONDecodeError, _DuplicateJsonKeyError:
             _raise_redacted_settings_error("M05 activation high-watermark is invalid JSON")
         if (
             stat.S_IMODE(ledger_stat.st_mode) != 0o600
@@ -2816,7 +2816,7 @@ class Settings(BaseSettings):
         for line in durable_history_lines:
             try:
                 history_value = json.loads(line, object_pairs_hook=_reject_duplicate_json_keys)
-            except (json.JSONDecodeError, _DuplicateJsonKeyError):
+            except json.JSONDecodeError, _DuplicateJsonKeyError:
                 _raise_redacted_settings_error(
                     "M05 activation durable history contains invalid JSON"
                 )
@@ -2860,7 +2860,7 @@ class Settings(BaseSettings):
         for line in durable_anchor_lines:
             try:
                 anchor_value = json.loads(line, object_pairs_hook=_reject_duplicate_json_keys)
-            except (json.JSONDecodeError, _DuplicateJsonKeyError):
+            except json.JSONDecodeError, _DuplicateJsonKeyError:
                 _raise_redacted_settings_error(
                     "M05 activation durable anchor contains invalid JSON"
                 )
@@ -2905,7 +2905,7 @@ class Settings(BaseSettings):
         for line in ledger_lines:
             try:
                 record = json.loads(line, object_pairs_hook=_reject_duplicate_json_keys)
-            except (json.JSONDecodeError, _DuplicateJsonKeyError):
+            except json.JSONDecodeError, _DuplicateJsonKeyError:
                 _raise_redacted_settings_error(
                     "M05 activation receipt ledger contains invalid JSON"
                 )
@@ -3024,7 +3024,7 @@ def _decode_base64url(value: object, *, expected_length: int) -> bytes | None:
         return None
     try:
         decoded = base64.urlsafe_b64decode(value + "=" * (-len(value) % 4))
-    except (binascii.Error, ValueError):
+    except binascii.Error, ValueError:
         return None
     if len(decoded) != expected_length or _base64url(decoded) != value:
         return None

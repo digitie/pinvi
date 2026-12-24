@@ -390,6 +390,36 @@ def test_retention_logic_digest_covers_each_destructive_behavior() -> None:
         assert logic_digest(changed) != base, (module_name, old)
 
 
+def test_normalized_logic_does_not_depend_on_the_python_version() -> None:
+    """Python 3.12가 낸 글자 그대로다. 달라지면 Python만 바꾼 배포에서 살아 있는 승인이 풀린다."""
+    from app.services.retention_guard import normalized_logic
+
+    source = """
+import os as o
+
+
+def purge(limit=1):
+    rows = []
+    return run(rows, o.sep)
+
+
+def run(*args):
+    return {}
+"""
+    assert normalized_logic(source, ("purge",)) == (
+        "import os as o\n"
+        "FunctionDef(name='purge', args=arguments(posonlyargs=[], args=[arg(arg='limit')], "
+        "kwonlyargs=[], kw_defaults=[], defaults=[Constant(value=1)]), "
+        "body=[Assign(targets=[Name(id='rows', ctx=Store())], value=List(elts=[], ctx=Load())), "
+        "Return(value=Call(func=Name(id='run', ctx=Load()), args=[Name(id='rows', ctx=Load()), "
+        "Attribute(value=Name(id='o', ctx=Load()), attr='sep', ctx=Load())], keywords=[]))], "
+        "decorator_list=[], type_params=[])\n"
+        "FunctionDef(name='run', args=arguments(posonlyargs=[], args=[], vararg=arg(arg='args'), "
+        "kwonlyargs=[], kw_defaults=[], defaults=[]), body=[Return(value=Dict(keys=[], values=[]))], "
+        "decorator_list=[], type_params=[])"
+    )
+
+
 def test_retention_logic_digest_ignores_comments_docstrings_and_unrelated_code() -> None:
     from app.services.retention_guard import logic_digest, module_sources
 

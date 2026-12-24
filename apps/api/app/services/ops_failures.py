@@ -75,7 +75,7 @@ def ts(seconds: Any) -> datetime | None:
 def ms_ts(value: Any) -> datetime | None:
     try:
         return datetime.fromtimestamp(int(str(value)) / 1000, UTC)
-    except (TypeError, ValueError, OverflowError):
+    except TypeError, ValueError, OverflowError:
         return None
 
 

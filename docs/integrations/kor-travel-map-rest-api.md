@@ -20,6 +20,9 @@ python3 scripts/generate_m05_pair_contract.py --write
 바이트가 같으면 M05 생성물은 변하지 않는다. 커밋 후 실제 양쪽 커밋으로 짝 검사를 다시 실행한다.
 이 검사는 기존 T-VN 인수 기록이나 승인 상태를 바꾸지 않는다.
 
+> 2026-12-24에 Map #1731(`da765bdf1105cda67dad3a36365d13fcee445d03`)의 전체(admin/full) 명세와 M05 출처 지문을 동기화했다.
+> `GET /v1/ops/actions`의 설명 한 문장만 바뀌었다. 경로와 필드는 같고 서비스와 사용자 명세는 바이트가 같다. PinVi는 이 경로를 부르지 않는다.
+>
 > 2026-12-24에 Map #1728(`835f53c6b95441cf5bc2ac52229d6542e4a78cdd`)의 전체(admin/full) 명세와 M05 출처 지문을 동기화했다.
 > 관리 명세의 공개 API 키 응답이 `public_api_key_id`→`id`, `state`→`status`, `key`→`api_key`로 바뀌고 수집 화면 경로
 > (`/v1/ops/collections*`)가 늘었다. 수집 주기를 바꾸던 `PATCH /v1/ops/pipeline/schedules/{schedule_name}`은 없어졌다.

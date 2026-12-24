@@ -21,7 +21,7 @@ v1 `skills/coding-style.ko.md` 정리 + 본 저장소 컨텍스트.
 
 ### 2.1 도구
 
-- Python 3.12
+- Python 3.14
 - `uv` (의존성 관리 / venv)
 - `ruff check` + `ruff format` (lint + format)
 - `mypy --strict`
@@ -41,7 +41,7 @@ class TripCreate(BaseModel):
     start_date: datetime | None = None
     visibility: Literal["private", "unlisted", "public"] = "private"
 
-# Python 3.12 type alias
+# type alias
 type JsonValue = (
     str | int | float | bool | None
     | list["JsonValue"] | dict[str, "JsonValue"]
