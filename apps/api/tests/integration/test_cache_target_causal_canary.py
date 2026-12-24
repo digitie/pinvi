@@ -345,14 +345,30 @@ async def _seed_zero_source_initial_receipt(session_factory) -> None:  # type: i
         await db.commit()
 
 
+# 경계 서비스가 replay 대기자로 빼 주는 세션(같은 이름, audit 직렬화 lock을 기다리는 중)인지.
+_IS_WAITING_FINALIZER = (
+    "(activity.application_name = 'pinvi-cache-target-final-boundary' "
+    "AND activity.wait_event_type = 'Lock' "
+    "AND EXISTS (SELECT 1 FROM pg_locks AS waiting_lock "
+    "WHERE waiting_lock.pid = activity.pid AND waiting_lock.locktype = 'relation' "
+    "AND waiting_lock.relation = 'app.ktm_cache_target_boundary_audits'::regclass "
+    "AND NOT waiting_lock.granted))"
+)
 # 경계 서비스의 `database_not_quiescent` 판정(`_DATABASE_ACTIVITY_QUERY`)과 같은 조건이다.
 _OTHER_ACTIVE_BACKENDS = text(
     "SELECT pid, application_name, state, left(query, 120) FROM pg_stat_activity "
     "WHERE datname = current_database() AND pid <> pg_backend_pid() AND state <> 'idle'"
 )
+# 판정하는 finalize 자신과, 서비스가 빼 주는 대기자를 뺀 나머지다.
+_OTHERS_BESIDES_FINALIZERS = text(
+    "SELECT activity.pid, activity.application_name, activity.state, left(activity.query, 120) "  # noqa: S608 — 이 모듈의 상수 조각만 붙인다(입력 없음).
+    "FROM pg_stat_activity AS activity WHERE activity.datname = current_database() "
+    "AND activity.pid <> pg_backend_pid() AND activity.pid <> :finalizer "
+    f"AND activity.state <> 'idle' AND NOT {_IS_WAITING_FINALIZER}"
+)
 
 
-async def _wait_until_quiescent(session_factory) -> None:  # type: ignore[no-untyped-def]
+async def _wait_until_quiescent(session_factory, *, finalizer: int | None = None) -> None:  # type: ignore[no-untyped-def]
     """앞선 세션의 backend가 빠질 때까지 기다린다(최대 10초, 남으면 그 세션을 보이며 실패).
 
     NullPool 세션은 닫히면 바로 돌아오지만 서버 backend는 잠시(특히 transaction 중단 뒤) 남는다.
@@ -362,7 +378,12 @@ async def _wait_until_quiescent(session_factory) -> None:  # type: ignore[no-unt
     async with session_factory() as probe:
         rows: list[object] = []
         for _ in range(200):
-            rows = list((await probe.execute(_OTHER_ACTIVE_BACKENDS)).all())
+            others = (
+                probe.execute(_OTHER_ACTIVE_BACKENDS)
+                if finalizer is None
+                else probe.execute(_OTHERS_BESIDES_FINALIZERS, {"finalizer": finalizer})
+            )
+            rows = list((await others).all())
             # pg_stat_activity는 transaction 안에서 한 번 읽은 값을 유지하므로 매번 끝낸다.
             await probe.rollback()
             if not rows:
@@ -390,15 +411,6 @@ async def _held_boundary_transaction(session_factory) -> AsyncIterator[None]:  #
     await _wait_until_quiescent(session_factory)
 
 
-# 경계 서비스가 replay 대기자로 빼 주는 세션(같은 이름, audit 직렬화 lock을 기다리는 중)인지.
-_IS_WAITING_FINALIZER = (
-    "(activity.application_name = 'pinvi-cache-target-final-boundary' "
-    "AND activity.wait_event_type = 'Lock' "
-    "AND EXISTS (SELECT 1 FROM pg_locks AS waiting_lock "
-    "WHERE waiting_lock.pid = activity.pid AND waiting_lock.locktype = 'relation' "
-    "AND waiting_lock.relation = 'app.ktm_cache_target_boundary_audits'::regclass "
-    "AND NOT waiting_lock.granted))"
-)
 _FINALIZE_RELEASE_STATE = text(
     "SELECT "  # noqa: S608 — 이 모듈의 상수 조각만 붙인다(입력 없음).
     f"(SELECT count(*) FROM pg_stat_activity AS activity WHERE {_IS_WAITING_FINALIZER} "
@@ -420,7 +432,18 @@ async def _finalize_twice_serialized(session_factory, request):  # type: ignore[
     `database_not_quiescent`가 났다(#914 이후 통합 shard). 다른 이름의 세션이 같은 lock을 먼저 잡아
     두 대기자를 줄 세우고, 그 둘 말고 남은 non-idle 세션(앞 단계에서 막 닫힌 backend)이 빠진 뒤 놓는다.
     10초 안에 빠지지 않으면 그 세션 목록과 함께 실패한다(새는 세션은 숨기지 않는다).
+
+    PostgreSQL은 transaction을 끝낼 때 lock을 먼저 놓고 그다음에 자기 상태를 `idle`로 적는다. 그 사이에 lock을
+    받은 finalize가 앞 세션을 아직 도는 것으로 셀 수 있어, 서비스가 판정하기 직전에 한 번 더 기다린다. 판정
+    자체는 서비스의 것 그대로다.
     """
+    validate = boundary_service._validate_database_identity
+
+    async def validate_when_settled(db, request, **options):  # type: ignore[no-untyped-def]
+        finalizer = await db.scalar(text("SELECT pg_backend_pid()"))
+        await _wait_until_quiescent(session_factory, finalizer=finalizer)
+        return await validate(db, request, **options)
+
     async with session_factory() as blocker:
         blocker_pid = await blocker.scalar(text("SELECT pg_backend_pid()"))
         await blocker.execute(
@@ -453,9 +476,13 @@ async def _finalize_twice_serialized(session_factory, request):  # type: ignore[
                     await asyncio.sleep(0.05)
                 else:
                     raise AssertionError(f"finalizers not serialized within 10s: {state}")
-        finally:
+        except BaseException:
             await blocker.rollback()
-        return await asyncio.gather(*tasks)
+            raise
+        with pytest.MonkeyPatch.context() as patch:
+            patch.setattr(boundary_service, "_validate_database_identity", validate_when_settled)
+            await blocker.rollback()
+            return await asyncio.gather(*tasks)
 
 
 async def _boundary_request(
