@@ -889,6 +889,18 @@ async def test_detail_adds_what_the_same_place_has_elsewhere() -> None:
     assert card.degraded_providers == []
 
 
+async def test_the_opened_old_number_is_not_another_place() -> None:
+    """남은 기록이 옛 번호를 같은 곳으로 알려 줘도, Map에 남은 옛 값을 다른 자료처럼 덧붙이지 않는다."""
+    ended = _raw(
+        retired_at="2026-12-31T16:00:00Z", attributes={"duplicate_of": {"place_id": OTHER}}
+    )
+    left = _raw(OTHER, name="남은 기록", map_place_ids=[FOREST, CAMP])
+    client = _Map(features={FOREST: _tour(), CAMP: _camp()})
+    card = await _card(client, _Forest(ended, left))
+    assert card.name == "남은 기록"
+    assert [guide.provider for guide in card.more_visit_guides] == ["gocamping"]
+
+
 @pytest.mark.parametrize(
     ("answer", "delay", "degraded"),
     [

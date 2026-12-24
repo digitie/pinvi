@@ -12,7 +12,7 @@ import asyncio
 import logging
 import time
 from collections import OrderedDict
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any, Final, Protocol
 from uuid import UUID
@@ -464,9 +464,12 @@ async def _within[T](task: asyncio.Task[T], seconds: float) -> T | None:
         return await task
 
 
-async def _same_places(client: KorTravelMapClient, place: SourcePlace) -> SamePlaces:
-    """정한 시간 안에 온 것만 준다. forest가 준 순서를 지킨다."""
-    if not place.map_place_ids:
+async def _same_places(
+    client: KorTravelMapClient, place: SourcePlace, opened: Collection[str]
+) -> SamePlaces:
+    """정한 시간 안에 온 것만 준다. forest가 준 순서를 지킨다. `opened`는 지금 연 번호라 다른 자료가 아니다."""
+    numbers = [number for number in place.map_place_ids if str(number) not in opened]
+    if not numbers:
         return SamePlaces()
     slots = asyncio.Semaphore(SAME_PLACES_AT_ONCE)
 
@@ -474,7 +477,7 @@ async def _same_places(client: KorTravelMapClient, place: SourcePlace) -> SamePl
         async with slots:
             return await client.get_feature(str(number), circuit="same_places")
 
-    tasks = [asyncio.create_task(read(number)) for number in place.map_place_ids]
+    tasks = [asyncio.create_task(read(number)) for number in numbers]
     try:
         await asyncio.wait(tasks, timeout=MAP_EXTRA_SECONDS)
         found, missed = [], False
@@ -531,7 +534,8 @@ async def read_feature_with_same_places(
             if feature is None and feature_id in found.unsure:
                 raise KorTravelMapUnavailable("다른 원천의 장소인지 확인하지 못했습니다.")
             return feature, SamePlaces()
-        others = asyncio.create_task(_same_places(client, place)) if same else None
+        opened = {feature_id, str(number)}
+        others = asyncio.create_task(_same_places(client, place, opened)) if same else None
         try:
             try:
                 feature = await _within(reading, MAP_EXTRA_SECONDS)
