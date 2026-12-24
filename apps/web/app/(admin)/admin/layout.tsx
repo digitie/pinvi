@@ -49,7 +49,7 @@ import {
 import { redirect, usePathname, useRouter } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { adminOpsSession, finishAdminLogout, requestAdminLogout } from '@/lib/admin-ops-session';
-import { ADMIN_RAIL_SERVICE } from '@/lib/admin-brand';
+import { ADMIN_BRAND, ADMIN_RAIL_SERVICE } from '@/lib/admin-brand';
 import { reportAdminRolesIssue } from '@/lib/admin-roles-issue-report';
 import { OpsSessionBoundary } from '@kor-travel/ui/ops';
 // 좌측 메뉴 이동 중 RSC/client transition 실패가 Next 기본 오류 화면으로 새지 않도록
@@ -587,15 +587,10 @@ function AdminBrand({ collapsed }: AdminShellSlotState) {
     <AdminBrandLink
       collapsed={collapsed}
       href="/admin"
-      ariaLabel="Pinvi Admin"
+      ariaLabel={ADMIN_BRAND}
       className="text-kt-text-primary"
       compact="pv"
-      brand={
-        <span className="inline-flex items-baseline gap-2">
-          <span>Pinvi</span>
-          <span className="text-xs text-kt-text-secondary">admin</span>
-        </span>
-      }
+      brand={ADMIN_BRAND}
     />
   );
 }

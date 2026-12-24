@@ -78,8 +78,7 @@ describe('PinVi 공통 관리자 셸', () => {
     const brand = screen.getByRole('link', { name: 'Pinvi Admin' });
     expect(brand).toHaveAttribute('data-slot', 'admin-brand-link');
     expect(brand).toHaveAttribute('href', '/admin');
-    expect(within(brand).getByText('Pinvi')).toBeInTheDocument();
-    expect(within(brand).getByText('admin')).toBeInTheDocument();
+    expect(brand).toHaveTextContent(/^Pinvi Admin$/);
     const identity = screen.getByTestId('admin-me');
     expect(identity).toHaveAttribute('data-slot', 'admin-identity');
     expect(identity).toHaveTextContent('admin');
