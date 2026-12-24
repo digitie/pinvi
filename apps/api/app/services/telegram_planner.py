@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import asyncio
-import logging
 import traceback
 import uuid
 from collections.abc import AsyncIterator
@@ -20,6 +19,7 @@ from sqlalchemy.pool import NullPool
 from app.clients.kor_travel_weather import KorTravelWeatherClient
 from app.clients.kor_travel_weather_detail import KorTravelWeatherDetailClient
 from app.core.config import settings
+from app.core.logging import get_logger
 from app.db import session as db_session
 from app.db.session import SESSION_TIMEOUT_SERVER_SETTINGS
 from app.models.poi import TripDayPoi
@@ -43,7 +43,7 @@ from app.services.trip_weather_batch import (
     build_trip_weather_via_kor_travel_weather,
 )
 
-logger = logging.getLogger(__name__)
+logger = get_logger("telegram_planner")
 
 
 def weather_summary(cards: dict[str, dict[str, Any]]) -> str:
@@ -638,10 +638,10 @@ async def _plan_users(
             PLANNING_FAILURES.labels(code="PLANNING_UNEXPECTED").inc()
             frames = traceback.extract_tb(exc.__traceback__)[-5:]
             logger.warning(
-                "telegram planning failed for user %s: %s at %s",
-                user_id,
-                type(exc).__name__,
-                " <- ".join(
+                "telegram.planning_failed",
+                user_id=str(user_id),
+                error=type(exc).__name__,
+                at=" <- ".join(
                     f"{f.filename.rsplit('/', 1)[-1]}:{f.lineno}" for f in reversed(frames)
                 ),
             )

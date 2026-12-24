@@ -87,6 +87,7 @@ import {
   dedupeTransportNearPoints,
   exploreSelectionAtZoom,
   featureResolutionNotice,
+  isPlannedFeature,
   isStationCategory,
   pointsBounds,
   resolveMarkerStyle,
@@ -229,7 +230,7 @@ function useTripFeatureSelection({
   const [prevHiddenFeatureIds, setPrevHiddenFeatureIds] = useState(hiddenFeatureIds);
   if (hiddenFeatureIds !== prevHiddenFeatureIds) {
     setPrevHiddenFeatureIds(hiddenFeatureIds);
-    if (selectedFeature && hiddenFeatureIds?.has(selectedFeature.feature_id)) {
+    if (selectedFeature && isPlannedFeature(hiddenFeatureIds, selectedFeature)) {
       setSelectedFeature(null);
     }
   }
@@ -831,7 +832,7 @@ function useTripMapViewModel({
   const featurePoints = useMemo<FeaturePoint[]>(
     () =>
       features.flatMap((feature) =>
-        hiddenFeatureIds?.has(feature.feature_id) ? [] : (toFeaturePoint(feature) ?? []),
+        isPlannedFeature(hiddenFeatureIds, feature) ? [] : (toFeaturePoint(feature) ?? []),
       ),
     [features, hiddenFeatureIds],
   );

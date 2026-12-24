@@ -78,4 +78,27 @@ describe('POI 일자 이동', () => {
     // 409가 나야 충돌 창이 뜬다. 새 version이면 옛 메모가 동행의 메모를 조용히 덮는다.
     expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ user_note: '보존 메모' }), 1);
   });
+  it('동행이 순서만 옮겨 version이 오르면 새 version으로, 날짜를 옮겼으면 연 때의 version으로 저장한다', () => {
+    const onSave = vi.fn();
+    const editor = (item: typeof poi, day: number) => (
+      <PoiEditor
+        poi={item}
+        currentDayIndex={day}
+        dayOptions={[
+          { day_index: 1, title: null },
+          { day_index: 2, title: null },
+        ]}
+        onSave={onSave}
+        onCancel={vi.fn()}
+      />
+    );
+    const { rerender } = render(editor(poi, 1));
+    fireEvent.change(screen.getByLabelText('메모'), { target: { value: '새 메모' } });
+    rerender(editor({ ...poi, version: 2, sort_order: 'a5' }, 1));
+    fireEvent.click(screen.getByRole('button', { name: '저장' }));
+    expect(onSave).toHaveBeenLastCalledWith(expect.objectContaining({ user_note: '새 메모' }), 2);
+    rerender(editor({ ...poi, version: 3 }, 2));
+    fireEvent.click(screen.getByRole('button', { name: '저장' }));
+    expect(onSave.mock.lastCall?.[1]).toBe(1);
+  });
 });

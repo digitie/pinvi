@@ -974,6 +974,39 @@ async def test_admin_ops_map_relays_common_logs_and_inbound(
     assert fake.system_log_kwargs["q"] is None
 
 
+@pytest.mark.parametrize("role", ["admin", "operator"])
+async def test_admin_ops_map_relay_follows_the_action_record_rule(
+    client: Any, session_factory: Any, auth_cookies: Any, role: str
+) -> None:
+    """Map이 계정을 그대로 주더라도 운영자에게는 다른 계정이 보이지 않는다."""
+    viewer = await _create_user(
+        session_factory, email=f"map-relay-{role}@example.com", roles=["user", role]
+    )
+
+    class NamingClient(_FakeOpsClient):
+        async def relay_ops_logs(self, **kwargs: Any) -> dict[str, Any]:
+            payload = await super().relay_ops_logs(**kwargs)
+            payload["data"]["items"][0] |= {"actor": "map-account", "detail": {"user_id": "u-1"}}
+            return payload
+
+        async def relay_ops_inbound(self, **kwargs: Any) -> dict[str, Any]:
+            payload = await super().relay_ops_inbound(**kwargs)
+            payload["data"]["items"][0]["actor"] = "map-account"
+            return payload
+
+    _override(NamingClient())
+    try:
+        cookies = auth_cookies(str(viewer))
+        logs = await client.get("/admin/ops/map/logs", cookies=cookies)
+        inbound = await client.get("/admin/ops/map/calls/inbound", cookies=cookies)
+    finally:
+        _clear()
+    log, request = (r.json()["data"]["items"][0] for r in (logs, inbound))
+    shown = role == "admin"
+    assert (log["actor"], request["actor"]) == (("map-account",) * 2 if shown else (None, None))
+    assert (log["detail"]["user_id"] == "u-1") is shown
+
+
 async def test_admin_ops_map_relay_failures_are_problem_json(
     client: Any,
     session_factory: Any,

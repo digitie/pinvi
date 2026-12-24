@@ -40,6 +40,7 @@ from sqlalchemy.ext.asyncio import AsyncConnection
 
 from app.core.config import settings
 from app.core.ops_console import APP_NAME, SCHEMA
+from app.core.redaction import REDACTED
 from app.db import session as db_session
 from app.models.audit import AdminAuditLog, LocationAccessLog
 from app.models.email_queue import EmailQueue
@@ -110,6 +111,21 @@ def _level_for_status(status: int) -> LogLevel:
     return "INFO"
 
 
+def own_accounts[T: (OpsLogRecord, OpsInboundRequestRecord)](
+    record: T, audit_actor: str | None
+) -> T:
+    """계정 표시도 작업 기록과 같은 기준을 쓴다. `audit_actor`가 None이면 모두, 아니면 그 계정만 남긴다."""
+    if audit_actor is None:
+        return record
+    changed: dict[str, Any] = {}
+    if record.actor != audit_actor:
+        changed["actor"] = None
+    if isinstance(record, OpsLogRecord) and record.detail:
+        if record.detail.get("user_id", audit_actor) != audit_actor:
+            changed["detail"] = {**record.detail, "user_id": REDACTED}
+    return record.model_copy(update=changed)
+
+
 async def list_logs(
     *,
     source: str,
@@ -122,7 +138,7 @@ async def list_logs(
 ) -> Page[OpsLogRecord]:
     """`GET {ops}/logs` — system(`ops_log`)·request(`ops_request_log`)·audit(`ops_action`).
 
-    `audit_actor`를 주면 audit는 그 계정의 작업 기록만 준다(`ActionAccess.audit_actor`).
+    `audit_actor`를 주면 audit는 그 계정의 작업 기록만, 나머지는 그 계정의 표시만 준다(`ActionAccess.audit_actor`).
     """
     if source not in ("system", "request", "audit"):
         raise BadQuery("UNSUPPORTED_SOURCE")  # run 로그는 Dagster 브리지 채택 PR에서 연다
@@ -150,7 +166,7 @@ async def list_logs(
         items = items[:page_size]
         last = items[-1]
         next_cursor = _encode(last.at, last.log_id, kind=kind, fingerprint=fp)
-    return Page(items, next_cursor, live, ledger_id)
+    return Page([own_accounts(x, audit_actor) for x in items], next_cursor, live, ledger_id)
 
 
 async def _system_logs(
@@ -255,7 +271,7 @@ async def _audit_logs(
     n: int,
     after: tuple[datetime, str] | None,
     *,
-    audit_actor: str | None = None,
+    audit_actor: str | None,
 ) -> list[OpsLogRecord]:
     if rank > LOG_LEVELS.index("WARNING"):
         return []  # 동작 감사의 최대 수준은 WARNING이다.
@@ -420,6 +436,7 @@ async def get_call(call_id: str) -> OpsCallRecord | None:
 
 async def list_inbound(
     *,
+    audit_actor: str | None,
     min_status: int | None,
     route: str | None,
     request_id: str | None,
@@ -464,7 +481,7 @@ async def list_inbound(
         next_cursor = _encode(
             items[-1].at, items[-1].request_log_id, kind="calls.inbound", fingerprint=fp
         )
-    return Page(items, next_cursor)
+    return Page([own_accounts(x, audit_actor) for x in items], next_cursor)
 
 
 # 타임라인 -----------------------------------------------------------------------

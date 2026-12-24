@@ -76,6 +76,7 @@ import {
   isNoopPoiMove,
   paletteHex,
   paletteLabelColor,
+  plannedFeatureIds as plannedIds,
   poiPositionAfterMove,
   poiStepMoveTarget,
   tripPoiToMapPoint,
@@ -884,15 +885,7 @@ function useTripDetailModel({ tripId }: TripDetailProps) {
     if (visibleDayIndexes.size === 0) return allMapPoints;
     return allMapPoints.filter((point) => visibleDayIndexes.has(point.dayIndex));
   }, [allMapPoints, visibleDayIndexes]);
-  const plannedFeatureIds = useMemo(() => {
-    const ids = new Set<string>();
-    for (const day of view?.days ?? []) {
-      for (const poi of day.pois) {
-        if (poi.feature_id) ids.add(poi.feature_id);
-      }
-    }
-    return ids;
-  }, [view]);
+  const plannedFeatureIds = useMemo(() => plannedIds(view?.days ?? []), [view]);
   const poiDay = useMemo(() => {
     const map = new Map<string, number>();
     for (const point of allMapPoints) map.set(point.poiId, point.dayIndex);

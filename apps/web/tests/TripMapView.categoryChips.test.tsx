@@ -580,6 +580,13 @@ describe('TripMapView 칩 줄 — 지도 feature 조회', () => {
     expect(h.requests).toHaveLength(2);
   });
 
+  it('다른 번호로 담은 곳이면 그 번호를 대신하는 표시도 그리지 않는다', async () => {
+    h.items = [EVENT_FEATURE, { ...RESTAURANT_FEATURE, same_feature_ids: ['f-other', 'f-saved'] }];
+    await renderSettled({ hiddenFeatureIds: new Set(['f-saved']) });
+    await tap(kind('event'));
+    await waitFor(() => expect(legendIds()).toEqual(['f-event']));
+  });
+
   it('일정에 넣어 숨긴 장소만 와도 빈 결과 안내를 띄우지 않는다', async () => {
     h.items = [EVENT_FEATURE];
     await renderSettled({ hiddenFeatureIds: new Set(['f-event']) });

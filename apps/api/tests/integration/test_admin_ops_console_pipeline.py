@@ -18,13 +18,17 @@ from typing import Any
 
 import pytest
 import pytest_asyncio
+from fastapi import FastAPI
+from kortravelcommon.ops.context import actor_var
 from kortravelcommon.ops.dagster_bridge import DagsterUnavailable
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import create_async_engine
 from sqlalchemy.pool import NullPool
 
 from app.core.config import settings
-from app.core.ops_console import SCHEMA
+from app.core.logging import get_logger
+from app.core.ops_console import SCHEMA, ops_telemetry_lifespan, request_sink
+from app.core.redaction import REDACTED
 from app.models.audit import AdminAuditLog
 from app.models.user import User
 from app.services import ops_console_bridge, ops_dagster
@@ -1239,3 +1243,83 @@ async def test_operator_sees_only_own_actions_everywhere(
     assert logs == flow == set(keys.values())
     assert {admin, operator} <= recent
     assert f"update_{operator[:8]}" in summary and f"update_{admin[:8]}" in summary
+
+
+async def test_accounts_in_logs_follow_the_action_record_rule(
+    client: Any, session_factory: Any, auth_cookies: Any, fake: FakeDagster
+) -> None:
+    """요청 기록, 앱 로그, 들어온 요청, 실행 상세의 계정 표시. 줄은 모두에게 같고, 운영자에게는 자기 계정만 적힌다."""
+    admin = await _user(session_factory, ["user", "admin"])
+    operator = await _user(session_factory, ["user", "operator"])
+    request_id = str(uuid.uuid4())
+    # 두 계정이 실제로 요청하고 로그를 남긴다. 표에 직접 넣지 않는다.
+    async with ops_telemetry_lifespan(FastAPI()):
+        for account in (admin, operator):
+            failed = await client.post(
+                "/trips",
+                json={"title": ""},
+                headers={"X-Request-Id": request_id},
+                cookies=auth_cookies(account),
+            )
+            assert failed.status_code == 422, failed.text
+            token = actor_var.set(account)
+            try:
+                get_logger("app.fixture").warning(
+                    "fixture.account", note=request_id, user_id=account
+                )
+            finally:
+                actor_var.reset(token)
+        await request_sink.flush()
+    runs = {
+        account: fake.add_run(
+            "target_job",
+            "SUCCESS",
+            tags={"kortravel/actor": account, "kortravel/action_id": _key()},
+        )
+        for account in (admin, operator)
+    }
+
+    async def seen(account: str) -> tuple[list[Any], list[Any], list[Any], dict[str, set[str]]]:
+        cookies = auth_cookies(account)
+
+        async def actors(path: str, **params: str) -> list[Any]:
+            response = await client.get(path, params=params, cookies=cookies)
+            assert response.status_code == 200, response.text
+            return [item["actor"] for item in response.json()["data"]["items"]]
+
+        tags = {}
+        for owner, run_id in runs.items():
+            detail = await client.get(f"/admin/ops/dagster/runs/{run_id}", cookies=cookies)
+            assert detail.status_code == 200, detail.text
+            tags[owner] = {k for k in detail.json()["data"]["run"]["tags"] if "kortravel/a" in k}
+        return (
+            await actors("/admin/ops/logs", source="request", request_id=request_id),
+            await actors("/admin/ops/logs", source="system", q="fixture.account"),
+            await actors("/admin/ops/calls/inbound", request_id=request_id),
+            tags,
+        )
+
+    both = {"kortravel/actor", "kortravel/action_id"}
+
+    async def members(account: str) -> list[str]:
+        response = await client.get(
+            "/admin/ops/logs",
+            params={"source": "system", "q": "fixture.account"},
+            cookies=auth_cookies(account),
+        )
+        details = [item["detail"] for item in response.json()["data"]["items"]]
+        assert all(detail["note"] == request_id for detail in details)
+        return sorted(detail["user_id"] for detail in details)
+
+    assert await members(admin) == sorted((admin, operator))
+    assert await members(operator) == sorted((REDACTED, operator))
+
+    *lists, tags = await seen(admin)
+    assert all(sorted(actors) == sorted((admin, operator)) for actors in lists), lists
+    assert tags == {admin: both, operator: both}
+
+    *lists, tags = await seen(operator)
+    assert all(sorted(actors, key=str) == sorted((None, operator), key=str) for actors in lists), (
+        lists
+    )
+    assert tags == {admin: set(), operator: both}

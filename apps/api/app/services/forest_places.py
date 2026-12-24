@@ -340,8 +340,29 @@ def to_feature(place: SourcePlace, feature_id: str | None = None) -> dict[str, A
     }
 
 
-#: 짧은 모양에 싣는 같은 곳의 Map 번호. 합칠 때만 쓰고 응답에는 나가지 않는다.
+#: 짧은 모양에 싣는 같은 곳의 다른 번호(Map의 다른 자료, 대표가 대신하는 수목원 자료). 합칠 때만 쓰고 응답에는 나가지 않는다.
 TWINS: Final = "same_place_ids"
+#: 다른 자료에 적힌 이름. 검색 순위에만 쓰고 응답에는 나가지 않는다.
+OTHER_NAMES: Final = "other_names"
+_INNER: Final = frozenset({TWINS, OTHER_NAMES})
+
+
+def same_numbers(place: SourcePlace, feature_id: str) -> list[str]:
+    """저장된 번호 `feature_id`와 같은 곳을 가리키는 다른 번호.
+
+    두 자료에 함께 있는 휴양림은 지도와 검색에 대표 하나만 나온다. 수목원 자료의 번호로 저장했으면 `duplicate_of`가 그 대표다.
+    """
+    shown = place.attributes.get("duplicate_of")
+    shown = shown.get("place_id") if isinstance(shown, Mapping) else None
+    shown = place_number(shown) if isinstance(shown, str) else None
+    numbers = [place.place_id, *([shown] if shown else []), *place.map_place_ids]
+    return [key for key in dict.fromkeys(map(str, numbers)) if key != feature_id]
+
+
+def _other_names(place: SourcePlace) -> list[str]:
+    listed = place.attributes.get("also_listed")
+    rows = listed if isinstance(listed, list) else []
+    return [name for row in rows if isinstance(row, Mapping) and (name := _text(row.get("name")))]
 
 
 def to_summary(place: SourcePlace) -> dict[str, Any]:
@@ -354,6 +375,7 @@ def to_summary(place: SourcePlace) -> dict[str, Any]:
         "route": feature["route"],
         "curations": feature["curations"],
         TWINS: [str(number) for number in place.map_place_ids],
+        OTHER_NAMES: _other_names(place),
     }
 
 
@@ -539,7 +561,7 @@ def merge_items(
             placed.add(number)
             kept.append({**theirs.get(number, {}), **_filled(ours[number])})
     added = [
-        {key: value for key, value in item.items() if key != TWINS}
+        {key: value for key, value in item.items() if key not in _INNER}
         for number, item in ours.items()
         if number not in placed
     ]
@@ -548,7 +570,9 @@ def merge_items(
 
 def _filled(item: Mapping[str, Any]) -> dict[str, Any]:
     return {
-        key: value for key, value in item.items() if key != TWINS and value not in (None, {}, [])
+        key: value
+        for key, value in item.items()
+        if key not in _INNER and value not in (None, {}, [])
     }
 
 
@@ -568,14 +592,20 @@ def merge_search(
 ) -> list[dict[str, Any]]:
     """검색 결과를 합친다. Map의 순서는 바꾸지 않고, forest에만 있는 것을 이름이 맞는 정도에 따라 끼워 넣는다.
 
-    이름이 같은 것, 검색어로 시작하는 것, 검색어가 든 것, 나머지 순서다. 같은 정도면 Map 결과가 앞이다.
+    이름이 같은 것, 검색어로 시작하는 것, 검색어가 든 것, 나머지 순서다. 같은 정도면 Map 결과가 앞이다. 다른 자료에 적힌 이름이
+    맞아도 이름이 맞은 것으로 친다.
     """
     kept, added = merge_items(map_items, forest_items)
     word = name_key(query)
+    others = {item["feature_id"]: item.get(OTHER_NAMES, ()) for item in forest_items}
+
+    def match(name: str) -> int:
+        name = name_key(name)
+        return 0 if name == word else 1 if name.startswith(word) else 2 if word in name else 3
 
     def rank(item: Mapping[str, Any]) -> int:
-        name = name_key(str(item.get("name") or ""))
-        return 0 if name == word else 1 if name.startswith(word) else 2 if word in name else 3
+        names = [str(item.get("name") or ""), *others.get(item.get("feature_id", ""), ())]
+        return min(map(match, names))
 
     for item in added:
         mine = rank(item)

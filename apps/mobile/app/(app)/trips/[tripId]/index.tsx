@@ -8,6 +8,7 @@ import { queryKeys } from '@pinvi/api-client';
 import {
   canEditTrip,
   friendlyErrorText,
+  plannedFeatureIds,
   placeWeatherCards,
   tripDaysToMapPoints,
 } from '@pinvi/domain';
@@ -84,12 +85,7 @@ export default function TripDetailScreen() {
     [chosen, days],
   );
   const savedFeatures = useMemo(
-    () =>
-      new Set(
-        (chosen ? [chosen] : (days ?? [])).flatMap((day) =>
-          day.pois.flatMap((p) => (p.feature_id ? [p.feature_id] : [])),
-        ),
-      ),
+    () => plannedFeatureIds(chosen ? [chosen] : (days ?? [])),
     [chosen, days],
   );
   const ordinals = useMemo(

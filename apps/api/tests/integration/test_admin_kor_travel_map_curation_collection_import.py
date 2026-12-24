@@ -10,7 +10,7 @@ from typing import Any
 
 import httpx
 import pytest
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 
 from tests.unit.test_forest_places import _client as _forest_client
 
@@ -518,6 +518,9 @@ async def test_forest_items_survive_their_removal_from_map(
     )
     from app.main import app
     from app.models.curated_plan import CuratedPlanPoi, CuratedTripPlan, KtmCurationImportReceipt
+    from app.models.poi import TripDayPoi
+    from app.models.trip import Trip
+    from app.models.trip_day import TripDay
     from app.services.curation_forest_items import get_optional_forest_client
 
     admin_id = await _admin(session_factory)
@@ -537,6 +540,7 @@ async def test_forest_items_survive_their_removal_from_map(
             full(ETAG_1, (1, 2, 3), "c"),
             full(ETAG_2, (1, 3), "d"),
             same,
+            full(ETAG_2, (1, 3), "d"),
             full(ETAG_2, (1, 3), "d"),
         ]
     )
@@ -560,6 +564,14 @@ async def test_forest_items_survive_their_removal_from_map(
                 .order_by(CuratedPlanPoi.sort_order)
             )
             return list(rows)
+
+    async def saved() -> list[Any]:
+        async with session_factory() as db:
+            rows = []
+            for model in (Trip, TripDay, TripDayPoi):
+                table = model.__table__
+                rows += await db.execute(select(table).order_by(*table.primary_key))
+            return [tuple(row) for row in rows]
 
     try:
         # 지우기 전: 세 곳 모두 Map에 있어 forest에서 더하는 것이 없다.
@@ -591,6 +603,26 @@ async def test_forest_items_survive_their_removal_from_map(
         assert fake.calls[-1] == (COLLECTION_ID, None)
         assert (await pois())[1].feature_snapshot["name"] == "국립휴양림"
 
+        # 항목이 다른 번호의 대표로 바뀌어도, 사용자가 이미 복사한 여행은 그대로다.
+        plan_id = after[0].curated_plan_id
+        async with session_factory() as db:
+            await db.execute(update(CuratedTripPlan).values(is_published=True))
+            await db.commit()
+        copied = await client.post(
+            f"/notice-plans/{plan_id}/copy", json={}, cookies=auth_cookies(admin_id)
+        )
+        assert copied.status_code == 201, copied.text
+        mine = await saved()
+        assert len(mine) == 5  # 여행 하나, 날짜 하나, 장소 셋
+        shown = "30000000-0000-0000-0000-000000000099"
+        wood = _wood(2, name="대표 휴양림")
+        wood["place"]["place_id"] = shown
+        forest.items = [wood]
+        moved = await run()
+        assert moved.status_code == 200, moved.text
+        assert [poi.feature_id for poi in await pois()][1] == shown
+        assert await saved() == mine
+
         # forest가 답하지 않거나 설정이 빠지면 숲·산을 뺀 채 고치지 않는다. Map도 부르지 않는다.
         calls = len(fake.calls)
         forest.items = None
@@ -615,7 +647,7 @@ async def test_forest_items_survive_their_removal_from_map(
         async with session_factory() as db:
             plan = await db.scalar(select(CuratedTripPlan))
             assert plan is not None and plan.source_forest_item_count == 1
-            assert await db.scalar(select(func.count(KtmCurationImportReceipt.receipt_id))) == 4
+            assert await db.scalar(select(func.count(KtmCurationImportReceipt.receipt_id))) == 5
     finally:
         app.dependency_overrides.pop(get_curation_snapshot_service_client, None)
         app.dependency_overrides.pop(get_optional_forest_client, None)

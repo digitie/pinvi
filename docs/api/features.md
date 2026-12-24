@@ -478,6 +478,7 @@ Cookie: pinvi_access=...
   Pinvi는 UUID나 특정 prefix 구조로 파싱하지 않고 그대로 저장·전달한다(ADR-028).
 - `marker_color` / `marker_icon`은 라이브러리가 카테고리 마스터로 부여한 값.
   사용자가 POI에서 override한 값은 별도 (`docs/api/pois.md`)
+- `same_feature_ids`는 이 표시가 대신하는 같은 곳의 다른 번호다. 지도 범위 조회에만 채운다. 그 번호로 담은 곳도 이미 담은 곳이다.
 
 ## 4. 캐싱
 

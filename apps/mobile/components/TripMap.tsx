@@ -6,6 +6,7 @@ import type { TransportItem, TripWeatherCard } from '@pinvi/schemas';
 import { useMinuteNow } from '@pinvi/hooks';
 import {
   TRANSPORT_LAYER_META,
+  isPlannedFeature,
   placeCurrentWeather,
   pointsBounds,
   transportLayerStatusText,
@@ -196,9 +197,20 @@ function TripMapCanvas({
     selectedTransportId != null && transport ? transport.itemForMarker(selectedTransportId) : null;
 
   const weatherByPoi = usePinWeather(points, tripId, dayWeatherCards);
+  // 고른 표시가 담은 곳이 되어 지도에서 빠지면 카드도 닫는다.
+  if (places.feature && isPlannedFeature(savedFeatures, places.feature)) places.closeFeature();
+  const savedMarkers = useMemo(
+    () =>
+      new Set(
+        places.items
+          .filter((item) => isPlannedFeature(savedFeatures, item))
+          .map((item) => 'feature:' + item.feature_id),
+      ),
+    [places.items, savedFeatures],
+  );
   const markers = useMemo<PlatformMarkerItem[]>(
     () => [
-      ...places.markers.filter((marker) => !savedFeatures?.has(marker.id.slice(8))),
+      ...places.markers.filter((marker) => !savedMarkers.has(marker.id)),
       ...(transport?.markers ?? []).map((m) => ({
         ...m,
         // 교통 항목은 여행 장소보다 작은 원(이름 없음) — 누르면 카드.
@@ -228,7 +240,7 @@ function TripMapCanvas({
     ],
     [
       places.markers,
-      savedFeatures,
+      savedMarkers,
       transport?.markers,
       points,
       selectedPoiId,

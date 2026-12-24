@@ -227,6 +227,8 @@ export type TripCopyResponse = z.infer<typeof TripCopyResponseSchema>;
 export const TripViewPoiSchema = z.object({
   poi_id: z.string().uuid(),
   feature_id: z.string().nullable(),
+  // 같은 곳을 가리키는 다른 번호. 옛 API에는 없다. 저장된 `feature_id`는 바뀌지 않는다.
+  same_feature_ids: z.array(z.string()).optional(),
   sort_order: z.string(),
   title: z.string().nullable(),
   feature: z.record(z.string(), z.unknown()),

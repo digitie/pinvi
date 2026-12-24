@@ -3,6 +3,11 @@
 - [/] T-FOREST-DIRECT — 숲·산 장소를 kor-travel-forest에서 직접 읽는다(ADR-088). 남은 것: forest #50과 이 변경 배포 → 서비스 토큰 설정 → 휴양림·탐방로
   상세, 저장된 여행, 검색, 지도 확인. Map에서 숲·산을 지우는 일은 그 뒤이고 앞 조건은 [연동 문서](integrations/kor-travel-forest.md) 5절에 있다.
 
+- [/] T-FOREST-SAVED-SITES — 휴양림의 저장된 번호와 지도의 대표를 같은 곳으로 알아본다(forest #58과 짝, 배포 순서는 무관). 다른 자료의 이름으로 찾아도 대표가 앞에
+  온다. 모바일 앱의 여행 정보와 장소 편집은 고치기 시작한 때의 version으로 저장한다. 운영자 화면의 계정 표시를 작업 기록과 같은 기준으로 맞춘다. 남은 것: 병합 → 배포.
+
+- [ ] T-ADMIN-LOGIN-COLOR — common UI 1.12.0이 정식으로 나오면 관리자 로그인에 메뉴 색을 쓴다([설계](execplan/pinvi-admin-menu.md#로그인-색)).
+
 - [ ] T-FOREST-SAME-PLACE-FEE — 관광공사나 고캠핑 번호로 연 상세에도 같은 곳인 휴양림의 이용료를 보인다. 지금은 숲·산 번호로 열 때만 양쪽 정보가 함께 보인다.
 
 - [x] T-FOREST-MAP-NOTICE — forest가 답하지 않은 지도 응답(`degraded_sources`)에 "일부 장소를 불러오지 못했습니다."와 "다시 시도"를 기존 오류 자리에 보인다. 전부
@@ -36,7 +41,7 @@
 - [/] #636/#638 — PR688 일정 수동 전송·사용자 opt-in 일간/주간 예약의 최종 WSL UI·두 전문 적대리뷰·정확HEAD CI 후 일반 merge. 운영·실수신자 전송 없음.
 - [/] T-WEATHER-DAILY-DIRECT — Map `daily_summaries` 퇴역 1단계(weather `docs/design/weather-detail-state-cache.md` §9): trip view·해석기의 세 구간 요약을 weather service 표면 직결로(PR #862). 남은 것: 머지 → PinVi 배포(pinvi-api `PINVI_KOR_TRAVEL_WEATHER_SERVICE_TOKEN` 전제) → Map 접근 로그 `sections=daily_summaries` 0건·`sections` 없는 `/nearest` 0건 확인(`docs/integrations/kor-travel-weather.md` §10.6) → Map에 2단계(`T-STATE-WEATHER-DAILY-RETIRE`) 착수 가능 통보.
 - [/] T-PLANNER-CONNECT-RETRY — 예약 알림 planner가 API에 연결하지 못했을 때(`httpx.ConnectError`)만 op 안에서 다섯 번까지 다시 시도한다(기다리는 시간은 모두 225초, 다음 tick은 5분 뒤). 끝까지 연결되지 않으면 지금처럼 실패로 남는다. 남은 것: #971 병합 → 배포 → 다음 API 교체 때 경보가 나지 않는지 확인.
-- [/] T-ROLLBACK-LABEL — API 이미지의 `io.kor-travel-pinvi.rollback-revision`을 `9fc122b889ba4c5f07bad5f0cf2f4590ff0ff58d`로 바꿨다. **병합 직전에 운영 중인 커밋과 같은지 다시 본다.** 잊은 것은 CI로 잡지 못한다. 저장소만 봐서는 무엇이 운영 중인지 알 수 없다. 남은 것: Manager가 이미지를 바꾸기 전에 새 라벨과 돌고 있는 이미지의 커밋을 견줘 다르면 멈추고 묻게 하기(Manager 쪽 작업).
+- [/] T-ROLLBACK-LABEL — API 이미지의 `io.kor-travel-pinvi.rollback-revision`을 `ca42e0bca8fc9779d457a314a1a22b112510e69f`로 바꿨다. **병합 직전에 운영 중인 커밋과 같은지 다시 본다.** 잊은 것은 CI로 잡지 못한다. 저장소만 봐서는 무엇이 운영 중인지 알 수 없다. 남은 것: Manager가 이미지를 바꾸기 전에 새 라벨과 돌고 있는 이미지의 커밋을 견줘 다르면 멈추고 묻게 하기(Manager 쪽 작업).
 - [/] T-PYTHON-314 — API와 ETL을 Python 3.14로 옮긴다(kor-travel-common T-519). 공용 Dagster host는 3.12 그대로다. 남은 것: #971 병합 → 배포.
 - [/] T-COMMON-113 — kor-travel-common 후보 `153f356090ccaa007522b6a9bad5e9a7db41123d`(Python 1.13.1, UI·tokens·toast 1.11.1)를 채택한다. 운영자는 자기 작업 기록만 보고 관리자는 모두 본다. 남은 것: 병합 → 배포.
 - [ ] T-ADMIN-LOGIN — 관리자 로그인 분리(ADR-089, [설계](architecture/admin-login.md)). ① 공용 여러 계정 로그인 적용과 전환 ② 관리 화면을 별도 주소로. Claude, `claude/admin-login`.
