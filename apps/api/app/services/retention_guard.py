@@ -226,7 +226,9 @@ def normalized_logic(source: str, names: tuple[str, ...] | None) -> str:
                         used.add(child.id)
         selected = [by_name[name] for name in sorted(seen)]
     imports = sorted(line for bound in used for line in import_lines[bound])
-    return "\n".join([*imports, *(ast.dump(node, include_attributes=False) for node in selected)])
+    # `show_empty`: 3.13부터 빈 목록을 빼는 것이 기본이다. 3.12가 만든 승인이 Python만 바뀌어 풀리지 않게 한다.
+    dumps = (ast.dump(node, include_attributes=False, show_empty=True) for node in selected)
+    return "\n".join([*imports, *dumps])
 
 
 def logic_digest(sources: Mapping[str, str]) -> str:

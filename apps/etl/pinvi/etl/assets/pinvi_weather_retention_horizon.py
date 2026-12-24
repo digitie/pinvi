@@ -83,6 +83,9 @@ class RetentionHorizonResult:
 def _parse_datetime(raw: object) -> datetime | None:
     if not isinstance(raw, str) or not raw:
         return None
+    if raw[11:13] == "24":
+        # Python 3.14는 24시를 다음 날 0시로 읽는다. 원문과 다른 날짜로 바꾸지 않고 거부한다.
+        raise ValueError(f"시는 0에서 23까지다: {raw!r}")
     value = datetime.fromisoformat(raw)
     return value if value.tzinfo is not None else value.replace(tzinfo=UTC)
 

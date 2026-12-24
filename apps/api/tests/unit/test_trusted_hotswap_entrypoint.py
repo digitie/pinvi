@@ -353,6 +353,34 @@ def test_drain_receipt_consumption_archives_then_unlinks_the_pending_receipt(
     assert not receipt_path.exists()
 
 
+def test_used_drain_receipt_check_does_not_treat_errors_as_unused(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """쓴 영수증이 있으면 거절하고, 확인하지 못해도 처음 쓰는 것으로 보지 않는다."""
+    hotswap = _script_module("trusted-hotswap-entrypoint.py", "trusted_hotswap_entrypoint")
+    receipt = {"operation_id": "123e4567-e89b-42d3-a456-426614174000"}
+    receipt_path = tmp_path / "drain-receipt.json"
+    monkeypatch.setattr(hotswap, "_DRAIN_RECEIPT_PATH", receipt_path)
+    monkeypatch.setattr(hotswap, "_safe_root_only_directory", lambda path, *, mode: Path(path))
+    used = tmp_path / "consumed-drain-receipts" / f"{receipt['operation_id']}.json"
+    used.parent.mkdir()
+    used.write_bytes(b"{}")
+    with pytest.raises(hotswap.TrustedHotswapError, match="already consumed"):
+        hotswap._write_trusted_drain_receipt(receipt)
+
+    lstat = Path.lstat
+
+    def denied(path: Path) -> object:
+        if path == used:
+            raise PermissionError(path)
+        return lstat(path)
+
+    monkeypatch.setattr(Path, "lstat", denied)
+    with pytest.raises(hotswap.TrustedHotswapError, match="archive is unavailable"):
+        hotswap._write_trusted_drain_receipt(receipt)
+    assert not receipt_path.exists()
+
+
 def test_drain_receipt_consumption_latches_archive_if_unlink_fails(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:

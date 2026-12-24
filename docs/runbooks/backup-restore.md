@@ -321,7 +321,8 @@ root-owned entrypoint만 실행한다.
 ```
 
 설치 전에는 attested release checkout에서 다음 필요 파일을 root:root, parent non-writable로
-설치한다. 설치 대상은 symlink가 아니어야 한다.
+설치한다. 설치 대상은 symlink가 아니어야 한다. 이미지를 배포해도 이 파일들은 바뀌지 않으므로, 설치해 둔 서버에서는 아래 파일이
+바뀐 릴리스마다 다시 설치한다.
 
 ```bash
 sudo install -d -o root -g root -m 0755 /usr/local/libexec/pinvi

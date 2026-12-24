@@ -6,6 +6,7 @@
   거부한다.
 - 3.14의 `Path.exists()`, `is_file()`, `is_dir()`, `is_symlink()`는 볼 권한이 없을 때도 False다. 백업 목록, 통계의 디스크 값, 활성화 기록을 읽는
   곳은 `FileNotFoundError`일 때만 없는 것으로 본다. 앱 코드에서 "없으면 지나간다"를 새로 쓸 때도 같다.
+- 3.13부터 `ast.dump`는 빈 목록을 뺀다. 자동 파기 승인의 코드 해시가 Python만 바뀌어도 달라지므로 `show_empty=True`로 3.12와 같은 값을 낸다.
 - OpenAPI의 422 기본 문구가 "Unprocessable Content"로 바뀌어 스냅샷을 다시 만들었다.
 - 예약 알림 planner는 API에 연결하지 못했을 때만 op 안에서 다시 시도한다. 공용 `retry_in_op`은 coroutine을 기다리지 않으므로 asset을 동기 함수로 두고
   안에서 `asyncio.run`을 부른다.

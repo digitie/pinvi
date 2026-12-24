@@ -1001,7 +1001,13 @@ def _write_trusted_drain_receipt(receipt: dict[str, object]) -> None:
     except OSError:
         _raise("trusted hotswap drain receipt archive is unavailable")
     _safe_root_only_directory(consumed_directory, mode=0o700)
-    if (consumed_directory / f"{operation_id}.json").exists():
+    try:
+        (consumed_directory / f"{operation_id}.json").lstat()
+    except FileNotFoundError:
+        pass
+    except OSError:
+        _raise("trusted hotswap drain receipt archive is unavailable")
+    else:
         _raise("trusted hotswap drain receipt was already consumed")
     payload = _canonical_json(receipt) + b"\n"
     flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0)

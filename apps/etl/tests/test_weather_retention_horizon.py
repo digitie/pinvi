@@ -34,6 +34,12 @@ def test_compute_oldest_known_at_prefers_known_at_over_collected_at() -> None:
     assert oldest == datetime(2026, 9, 1, tzinfo=UTC)
 
 
+@pytest.mark.parametrize("key", ["known_at", "collected_at"])
+def test_hour_24_is_rejected(key: str) -> None:
+    with pytest.raises(ValueError, match="24:00"):
+        compute_oldest_known_at([{key: "2026-01-01T24:00:00+00:00"}])
+
+
 def test_compute_oldest_known_at_falls_back_to_collected_at() -> None:
     values = [{"known_at": None, "collected_at": "2026-09-02T00:00:00Z"}]
 
