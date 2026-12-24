@@ -1,7 +1,7 @@
 # 관리자 메뉴와 로그인 색 맞추기
 
 - **요청**: [화면 수정 요청](pinvi-screen-requests.md) 5번, 6번
-- **상태**: 메뉴는 구현, 로그인 색은 common UI 1.12.0을 기다린다. 소유자가 2026-12-24에 새 메뉴, 로그인 색 안 2, 첫 메뉴 이름 "홈"을 정했다.
+- **상태**: 메뉴와 로그인 색을 구현했다. 소유자가 2026-12-24에 새 메뉴, 로그인 색 안 2, 첫 메뉴 이름 "홈"을 정했다.
 - **비교 기준**: 2026-12-24 각 저장소의 `main`
 
 ## 여덟 앱의 메뉴
@@ -57,7 +57,7 @@ ETL 화면의 내용은 다음으로 옮긴다.
 
 앱의 메뉴 색을 로그인에도 쓴다. common의 `AdminLoginPage`에 메뉴와 같은 `railService`를 넘긴다. PinVi 일반 사용자의 로그인은 바꾸지 않는다.
 
-소유자가 안 2를 골랐다. PC는 왼쪽 메뉴 자리, 휴대폰은 위쪽 띠와 단추가 메뉴 색이다. 로그인하면 같은 자리에 메뉴가 나타난다. common UI 1.12.0이 필요하다. 메뉴는 그 버전 없이 먼저 배포할 수 있다.
+소유자가 안 2를 골랐다. PC는 왼쪽 메뉴 자리, 휴대폰은 위쪽 띠와 단추가 메뉴 색이다. 로그인하면 같은 자리에 메뉴가 나타난다. 임시 비밀번호를 바꾸는 화면도 같다.
 
 ## 함께 고칠 결함
 
@@ -65,7 +65,7 @@ ETL 화면의 내용은 다음으로 옮긴다.
 
 ## 할 일
 
-- [ ] common UI 1.12.0을 채택하고 로그인에 `railService`를 넘긴다.
+- [x] common UI 1.12.0을 채택하고 로그인과 첫 비밀번호 화면에 `railService`를 넘긴다.
 - [x] 메뉴, 합친 화면, 화면 제목, `/admin/etl` 이동, 막대 결함을 구현한다.
 - [x] 메뉴 시험을 고친다: `adminCommonShell`, `AdminCommonDagster`, `admin-common-shell`, `admin-etl-provider-sync`, `admin-grafana`, `admin-priority3`, `admin-seed-reset`, `admin-live-matrix`.
 - [x] 개발용 항목은 `NEXT_PUBLIC_PINVI_ENV=development`일 때만 보인다. 값이 없으면 숨긴다.

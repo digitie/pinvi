@@ -1,13 +1,4 @@
 import { activeOpsMenuId, opsMenuGroups } from '@kor-travel/ui/ops';
-import {
-  Bell,
-  CalendarClock,
-  ChartNoAxesCombined,
-  LayoutDashboard,
-  ListTree,
-  Network,
-  Workflow,
-} from 'lucide-react';
 
 export const OPS_ROUTES = {
   overview: '/admin/ops',
@@ -25,15 +16,6 @@ export const OPS_GROUPS = opsMenuGroups({
   capabilities: ['overview', 'dagster', 'failures', 'resources', 'logs', 'calls'],
   routes: OPS_ROUTES,
   collections: COLLECTIONS_ROUTE,
-  icons: {
-    overview: <LayoutDashboard className="size-4" aria-hidden="true" />,
-    dagster: <Workflow className="size-4" aria-hidden="true" />,
-    schedules: <CalendarClock className="size-4" aria-hidden="true" />,
-    failures: <Bell className="size-4" aria-hidden="true" />,
-    resources: <ChartNoAxesCombined className="size-4" aria-hidden="true" />,
-    calls: <Network className="size-4" aria-hidden="true" />,
-    logs: <ListTree className="size-4" aria-hidden="true" />,
-  },
 });
 
 export function opsItem(pathname: string) {

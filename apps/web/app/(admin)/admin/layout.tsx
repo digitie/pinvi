@@ -20,32 +20,24 @@ import {
 } from '@kor-travel/ui';
 import { AdminIdentity, adminIdentityRoles } from '@kor-travel/ui/admin-identity';
 import { AdminRolesNotice } from '@kor-travel/ui/admin-roles-notice';
-import { buildAdminMenu, type AdminSystemMenuItem } from '@kor-travel/ui/admin-menu';
+import { adminHomeItem, buildAdminMenu } from '@kor-travel/ui/admin-menu';
 import { AdminBrandLink, AdminLogoutButton } from '@kor-travel/ui/admin-shell';
 import { ApiError } from '@pinvi/api-client';
 import { useQueryClient } from '@tanstack/react-query';
 import {
-  Archive,
   Ban,
   ClipboardCheck,
   Gavel,
   Database,
   FileCheck,
-  Files,
   GitCompareArrows,
-  History,
-  House,
-  KeyRound,
   Lightbulb,
   ListChecks,
   Mail,
   MapPin,
   Newspaper,
-  Bot,
   RotateCcw,
   Route,
-  ScrollText,
-  ServerCog,
   Shield,
   ShieldAlert,
   ShieldCheck,
@@ -57,6 +49,7 @@ import {
 import { redirect, usePathname, useRouter } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { adminOpsSession, finishAdminLogout, requestAdminLogout } from '@/lib/admin-ops-session';
+import { ADMIN_RAIL_SERVICE } from '@/lib/admin-brand';
 import { reportAdminRolesIssue } from '@/lib/admin-roles-issue-report';
 import { OpsSessionBoundary } from '@kor-travel/ui/ops';
 // 좌측 메뉴 이동 중 RSC/client transition 실패가 Next 기본 오류 화면으로 새지 않도록
@@ -75,7 +68,6 @@ interface NavItem {
  * 홈(이름 없음) → 앱 도메인 그룹 → 수집 파이프라인 → 모니터링 → 앱 전용 링크 그룹 → 시스템 순이며
  * `buildAdminMenu`가 순서를 맞춘다. 라벨은 한국어(고유명사 POI·Feature·MCP·Grafana만 영어)이고 href는 그대로다.
  */
-const HOME_ITEMS: NavItem[] = [{ href: '/admin', label: '홈', icon: House }];
 const DOMAIN_GROUPS: { id: string; title: string; items: NavItem[] }[] = [
   {
     id: 'users',
@@ -133,18 +125,18 @@ const SYSTEM_EXTRA: NavItem[] =
       ]
     : [];
 
-/** 라벨 없는 메뉴 링크. 시스템 표준 항목은 라벨을 공통 `ADMIN_SYSTEM_MENU_LABELS`가 채운다. */
-function systemItem(href: string, Icon: LucideIcon): AdminSystemMenuItem {
-  return { id: href, href, icon: <Icon className="size-4" aria-hidden="true" /> };
+/** 표준 항목. 이름과 아이콘은 공통 메뉴가 채워 앱끼리 같게 보인다. */
+function standardItem(href: string) {
+  return { id: href, href };
 }
 
-function menuItem(item: NavItem): AppMenuLinkItem {
-  return { ...systemItem(item.href, item.icon), label: item.label, exact: item.href === '/admin' };
+function menuItem({ href, label, icon: Icon }: NavItem): AppMenuLinkItem {
+  return { id: href, href, label, icon: <Icon className="size-4" aria-hidden="true" /> };
 }
 
 function adminMenu(withOps: boolean): AppMenuGroup[] {
   return buildAdminMenu({
-    home: HOME_ITEMS.map(menuItem),
+    home: [adminHomeItem(standardItem('/admin'))],
     domains: DOMAIN_GROUPS.map((group) => ({
       id: group.id,
       label: group.title,
@@ -152,15 +144,15 @@ function adminMenu(withOps: boolean): AppMenuGroup[] {
     })),
     ops: withOps ? OPS_GROUPS : [],
     security: {
-      audit: systemItem('/admin/audit', ScrollText),
-      credentials: systemItem('/admin/settings', KeyRound),
-      mcp: systemItem('/admin/mcp-tokens', Bot),
+      audit: standardItem('/admin/audit'),
+      credentials: standardItem('/admin/settings'),
+      mcp: standardItem('/admin/mcp-tokens'),
     },
     system: {
-      status: systemItem('/admin/system', ServerCog),
-      retention: systemItem('/admin/retention', History),
-      files: systemItem('/admin/files', Files),
-      backup: systemItem('/admin/backup', Archive),
+      status: standardItem('/admin/system'),
+      retention: standardItem('/admin/retention'),
+      files: standardItem('/admin/files'),
+      backup: standardItem('/admin/backup'),
       extra: SYSTEM_EXTRA.map(menuItem),
     },
   });
@@ -473,7 +465,7 @@ function AdminGuardView4({ viewModel }: { viewModel: AdminGuardView4Model }) {
       mainClassName="overflow-x-clip px-4 py-6 sm:px-6 lg:px-8"
       labels={ADMIN_SHELL_LABELS}
       railTone="brand"
-      railService="pinvi-admin"
+      railService={ADMIN_RAIL_SERVICE}
       brand={AdminBrand}
       railFooter={(state) => (
         <AdminRailFooter
