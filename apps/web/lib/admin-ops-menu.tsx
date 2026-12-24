@@ -1,11 +1,10 @@
 import { activeOpsMenuId, opsMenuGroups } from '@kor-travel/ui/ops';
 import {
-  Activity,
   Bell,
   CalendarClock,
   ChartNoAxesCombined,
   LayoutDashboard,
-  ScrollText,
+  ListTree,
   Network,
   Workflow,
 } from 'lucide-react';
@@ -28,23 +27,13 @@ export const OPS_GROUPS = opsMenuGroups({
   collections: COLLECTIONS_ROUTE,
   icons: {
     overview: <LayoutDashboard className="size-4" aria-hidden="true" />,
-    dagster: <Network className="size-4" aria-hidden="true" />,
+    dagster: <Workflow className="size-4" aria-hidden="true" />,
     schedules: <CalendarClock className="size-4" aria-hidden="true" />,
     failures: <Bell className="size-4" aria-hidden="true" />,
     resources: <ChartNoAxesCombined className="size-4" aria-hidden="true" />,
-    calls: <Activity className="size-4" aria-hidden="true" />,
-    logs: <ScrollText className="size-4" aria-hidden="true" />,
+    calls: <Network className="size-4" aria-hidden="true" />,
+    logs: <ListTree className="size-4" aria-hidden="true" />,
   },
-  // 앱 전용 링크 그룹(id `ops-extensions`) 이름(AC-2, ui 1.6.1). 도메인 그룹 `지도 데이터`와 겹치지 않게 한다.
-  extensionsLabel: '수집 도구',
-  extensions: [
-    {
-      id: 'etl',
-      href: '/admin/etl',
-      label: 'ETL',
-      icon: <Workflow className="size-4" aria-hidden="true" />,
-    },
-  ],
 });
 
 export function opsItem(pathname: string) {

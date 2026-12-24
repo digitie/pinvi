@@ -43,6 +43,10 @@ const nextConfig = {
     config.resolve.alias['maplibre-gl$'] = 'maplibre-gl/dist/maplibre-gl.mjs';
     return config;
   },
+  async redirects() {
+    // 없앤 ETL 화면의 옛 주소. 실행 상세(`/admin/etl/runs/<id>`)는 그대로 열린다.
+    return [{ source: '/admin/etl', destination: '/admin/ops', permanent: false }];
+  },
   async headers() {
     return [
       {

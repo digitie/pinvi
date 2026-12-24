@@ -1,7 +1,7 @@
 # 관리자 메뉴와 로그인 색 맞추기
 
 - **요청**: [화면 수정 요청](pinvi-screen-requests.md) 5번, 6번
-- **상태**: 승인(2026-12-24). 소유자가 새 메뉴, 로그인 색 안 2, 첫 메뉴 이름 "홈"을 정했다. 앱 코드는 여행 화면 시안까지 승인된 뒤 이 PR에 넣는다.
+- **상태**: 메뉴는 구현, 로그인 색은 common UI 1.12.0을 기다린다. 소유자가 2026-12-24에 새 메뉴, 로그인 색 안 2, 첫 메뉴 이름 "홈"을 정했다.
 - **비교 기준**: 2026-12-24 각 저장소의 `main`
 
 ## 여덟 앱의 메뉴
@@ -66,9 +66,9 @@ ETL 화면의 내용은 다음으로 옮긴다.
 ## 할 일
 
 - [ ] common UI 1.12.0을 채택하고 로그인에 `railService`를 넘긴다.
-- [ ] 메뉴, 합친 화면, 화면 제목, `/admin/etl` 이동, 막대 결함을 구현한다.
-- [ ] 메뉴 시험을 고친다: `adminCommonShell`, `AdminCommonDagster`, `admin-common-shell`, `admin-etl-provider-sync`, `admin-grafana`, `admin-priority3`, `admin-seed-reset`, `admin-live-matrix`.
-- [ ] 개발용 항목의 표시 여부를 빌드 값으로 넘긴다. 값이 없으면 숨긴다.
-- [ ] `docs/runbooks/admin.md`와 `docs/runbooks/grafana-admin-embed.md`를 고친다.
-- [ ] 역할별로 볼 수 있는 화면이 바꾸기 전과 같은지 시험한다. 보존 정책 화면은 이름과 자리만 다루고 삭제, 기간, 승인 기능은 고치지 않는다.
-- [ ] 390px와 1440px에서 메뉴와 합친 화면을 확인한다.
+- [x] 메뉴, 합친 화면, 화면 제목, `/admin/etl` 이동, 막대 결함을 구현한다.
+- [x] 메뉴 시험을 고친다: `adminCommonShell`, `AdminCommonDagster`, `admin-common-shell`, `admin-etl-provider-sync`, `admin-grafana`, `admin-priority3`, `admin-seed-reset`, `admin-live-matrix`.
+- [x] 개발용 항목은 `NEXT_PUBLIC_PINVI_ENV=development`일 때만 보인다. 값이 없으면 숨긴다.
+- [x] `docs/runbooks/admin.md`와 `docs/runbooks/grafana-admin-embed.md`를 고친다.
+- [x] 역할별로 볼 수 있는 화면이 바꾸기 전과 같은지 시험한다. 보존 정책 화면은 이름과 자리만 다루고 삭제, 기간, 승인 기능은 고치지 않는다.
+- [x] 390px와 1440px에서 메뉴와 합친 화면을 확인한다.

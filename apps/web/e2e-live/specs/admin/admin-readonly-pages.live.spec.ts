@@ -71,7 +71,7 @@ test.describe('ADM read-only pages', () => {
     const stats = waitForGet(page, /\/admin\/stats/);
     await page.goto('/admin');
     await stats;
-    await expect(page.getByRole('heading', { name: '대시보드' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: '홈' })).toBeVisible();
     const cards = page.locator('[data-testid^="admin-stat-"]');
     await expect(cards.first()).toBeVisible();
     expect(await cards.count()).toBeGreaterThanOrEqual(9);

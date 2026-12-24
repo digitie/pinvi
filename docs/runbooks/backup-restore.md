@@ -14,7 +14,7 @@
 journalctl -u pinvi-backup --since "24 hours ago" | tail -20
 
 # 또는 Dagster UI
-open https://pinvi-api.example.com/admin/etl
+open https://pinvi-api.example.com/admin/ops/dagster
 # asset `daily_postgres_backup` 최근 실행 확인
 ```
 

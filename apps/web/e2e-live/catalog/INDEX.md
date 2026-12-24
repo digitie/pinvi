@@ -330,8 +330,8 @@ Spec files: 72.
 | NTF-019 | notify | 일간·주간 브리프 설정 — 일간·시각·요일 저장 보존, 주간은 대상 필수(브라우저 required·API 422) | P2 | desktop, mobile, telegram, mutating | scripted | `specs/notify/notify-schedule.live.spec.ts#NTF-019` |
 | NTF-020 | notify | 일정 정보 알람으로 보내기 — 여행 전체·2일차 전송 완료, 같은 요청 ID 멱등·다른 범위 재사용 422 | P2 | desktop, mobile, telegram, mutating | scripted | `specs/notify/notify-schedule.live.spec.ts#NTF-020` |
 | NTF-021 | notify | 이메일 알림 수신 — 동반자 초대 메일(Resend email_queue) 실제 수신·본문 | P3 | share, mutating | blocked |  |
-| NTF-022 | notify | admin /admin/emails 이메일 큐 smoke — 제목·deliverability·상태 필터·새로고침 | P2 | desktop, admin | scripted | `specs/notify/notify-admin.live.spec.ts#NTF-022` |
-| NTF-023 | notify | admin /admin/etl Telegram outbox 패널 — due/backoff/stuck/retry exhausted·sent/skipped/failed·임계값 | P2 | desktop, admin | scripted | `specs/notify/notify-admin.live.spec.ts#NTF-023` |
+| NTF-022 | notify | admin /admin/emails 이메일 발송 smoke — 제목·deliverability·상태 필터·새로고침 | P2 | desktop, admin | scripted | `specs/notify/notify-admin.live.spec.ts#NTF-022` |
+| NTF-023 | notify | admin /admin/ops Telegram outbox 패널 — due/backoff/stuck/retry exhausted·sent/skipped/failed·임계값 | P2 | desktop, admin | scripted | `specs/notify/notify-admin.live.spec.ts#NTF-023` |
 | NTF-024 | notify | admin /admin/api-calls provider=telegram — 모든 행의 endpoint가 /bot<id>:***/(getChat\|sendMessage)로 마스킹 | P1 | desktop, admin, telegram | scripted | `specs/notify/notify-admin.live.spec.ts#NTF-024` |
 | NTF-025 | notify | 보안 incident Admin 채널 알림(category security_incident → PINVI_TELEGRAM_ADMIN_CHAT_ID) | P3 | admin, telegram | blocked |  |
 | NTF-026 | notify | Telegram 설정 모바일 390 — 설정 탭 nav 노출, 폼 세로 스택, 연결 버튼 ≥44px, 가로 스크롤 없음 | P2 | mobile, telegram, a11y | scripted | `specs/notify/notify-settings.live.spec.ts#NTF-026` |
@@ -341,13 +341,13 @@ Spec files: 72.
 | NTF-030 | notify | 공식 기상특보 실제 발송 — 여행 기간·대표 지역의 발표·해제·취소, 중복 없음 | P3 | telegram, weather, mutating | manual |  |
 | NTF-031 | notify | 다른 사용자 대기열이 많아도 내 특보·브리프가 첫 바퀴에 발송, 전송 중에도 여행 편집 가능 | P3 | telegram, mutating | manual |  |
 | NTF-032 | notify | 30일 지난 발송 내역 — 상태·진행률은 남고 본문은 정리됨 | P3 | telegram | manual |  |
-| ADM-001 | admin | 관리자 계정으로 /admin/login 로그인 후 대시보드 진입과 사이드바 사용자 표시 | P1 | desktop, admin, auth | scripted | `specs/admin/admin-auth.live.spec.ts#ADM-001` |
+| ADM-001 | admin | 관리자 계정으로 /admin/login 로그인 후 홈 진입과 사이드바 사용자 표시 | P1 | desktop, admin, auth | scripted | `specs/admin/admin-auth.live.spec.ts#ADM-001` |
 | ADM-002 | admin | 일반 사용자 계정으로 /admin/login 시도 시 거절되고 세션이 생기지 않음 | P1 | desktop, admin, auth | scripted | `specs/admin/admin-auth.live.spec.ts#ADM-002` |
 | ADM-003 | admin | 사용자 세션으로 /admin 직접 진입 시 관리자 로그인으로 이동 | P1 | desktop, mobile, admin, auth | scripted | `specs/admin/admin-auth.live.spec.ts#ADM-003` |
 | ADM-004 | admin | 사용자 세션으로 admin API 호출 시 웹 서버는 401, API 는 404 RESOURCE_NOT_FOUND | P1 | desktop, admin, auth | scripted | `specs/admin/admin-auth.live.spec.ts#ADM-004` |
 | ADM-005 | admin | 비로그인 상태로 /admin 진입 시 /admin/login 으로 이동 | P2 | desktop, mobile, admin, auth | scripted | `specs/admin/admin-auth.live.spec.ts#ADM-005` |
 | ADM-006 | admin | 관리자 세션은 일반 API 를 열지 못하고 새로 고침 뒤에도 유지 | P2 | desktop, admin, auth | scripted | `specs/admin/admin-auth.live.spec.ts#ADM-006` |
-| ADM-007 | admin | 관리자 대시보드 통계 strip 9칸과 시스템 상태 보드 렌더 | P1 | desktop, mobile, admin | scripted | `specs/admin/admin-readonly-pages.live.spec.ts#ADM-007` |
+| ADM-007 | admin | 관리자 홈 통계 strip 9칸과 시스템 상태 보드 렌더 | P1 | desktop, mobile, admin | scripted | `specs/admin/admin-readonly-pages.live.spec.ts#ADM-007` |
 | ADM-008 | admin | 관리자 네비게이션 경로 일괄 렌더(19개 경로, 데스크톱+모바일) 오류 화면 없음 | P2 | desktop, mobile, admin, perf | scripted | `specs/admin/admin-readonly-pages.live.spec.ts#ADM-008` |
 | ADM-009 | admin | 사용자 목록에서 test@test.com 검색 → 마스킹 이메일·역할·상태 확인(읽기 전용) | P1 | desktop, admin | scripted | `specs/admin/admin-users-audit.live.spec.ts#ADM-009` |
 | ADM-010 | admin | 고정 사용자 상세 페이지 읽기 전용 확인(생명주기·세션 액션 미사용) | P1 | desktop, admin | scripted | `specs/admin/admin-users-audit.live.spec.ts#ADM-010` |

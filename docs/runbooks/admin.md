@@ -181,7 +181,7 @@ POST /admin/users/<user_id>/lifecycle/anonymize
 
 ### 3.4 Dagster ETL 수동 trigger
 
-`/admin/etl` → asset 카드 [지금 실행]을 사용한다. staging/production에서 raw Compose의
+`/admin/ops/dagster`에서 job의 최근 실행을 열고 실행 상세에서 재실행한다. staging/production에서 raw Compose의
 `dagster` service를 직접 실행하는 예전 CLI 절차는 폐기했으며, Dagster 기동 자체는
 manager 승인 target 또는 `scripts/deploy-node.sh dagster`의 격리 fresh-stack 절차로만
 수행한다.
@@ -296,6 +296,8 @@ curl -fsS -X POST "http://localhost:12801/admin/seed/scenarios/new_user_first_tr
 
 dry-run은 `admin_audit_log`에 `dev_seed.dry_run`을 남긴다.
 
+메뉴의 시드와 리셋은 웹을 `NEXT_PUBLIC_PINVI_ENV=development`로 띄울 때만 보인다. 값이 없으면 숨긴다.
+
 8 시나리오: `new_user_first_trip`, `companion_concurrent_editing`,
 `share_link_expiring_soon`, `unverified_users_aged`, `dedup_candidates`,
 `etl_failure_simulation`, `large_trip_with_200_pois`, `audit_log_sample_30d`.
@@ -325,7 +327,7 @@ curl -fsS -X POST "http://localhost:12801/admin/reset" \
 
 매일 KST 09:00에:
 
-1. `/admin` 대시보드 카드 확인:
+1. `/admin` 홈 카드 확인:
    - users_24h, pending_verification
    - trips_total, etl_last_24h
    - email_queue_pending

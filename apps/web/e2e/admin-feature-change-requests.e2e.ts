@@ -25,8 +25,6 @@ test('퇴역한 변경 요청 화면은 사용자 제안 큐로 이동한다', a
   );
   await page.goto('/admin/features/change-requests');
   await expect(page).toHaveURL(/\/admin\/feature-requests$/);
-  await expect(
-    page.getByRole('heading', { name: 'Feature 제안 검토', exact: false }),
-  ).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Feature 제안', exact: false })).toBeVisible();
   expect(obsolete).toEqual([]);
 });

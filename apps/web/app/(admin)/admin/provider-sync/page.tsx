@@ -1,5 +1,6 @@
 'use client';
 
+import { MapEtlSummary } from '@/components/admin/MapEtlSummary';
 import { AdminPage, Section } from '@/components/admin/AdminPage';
 import { AdminTable, type AdminTableColumn } from '@/components/admin/AdminTable';
 import { FilterActions, FilterBar, FilterField } from '@/components/admin/filter-bar';
@@ -7,7 +8,7 @@ import { Button } from '@/components/admin/ui/button';
 import { Input } from '@/components/admin/ui/input';
 import { NativeSelect } from '@/components/admin/ui/native-select';
 import { NativeSelectOption } from '@/components/admin/ui/native-select-option';
-import { isAdmin, useAdminIdentity } from '@/lib/admin-identity';
+import { canReadOps, isAdmin, useAdminIdentity } from '@/lib/admin-identity';
 import {
   ApiError,
   adminApi,
@@ -180,6 +181,10 @@ function useAdminProviderSyncPageModel() {
 
   const { roles } = useAdminIdentity();
   const canCancel = isAdmin(roles);
+  // 합친 ETL 화면과 같은 권한에서만 요약을 읽는다.
+  const showSummary = canReadOps(roles);
+  const refreshSummary = () =>
+    queryClient.invalidateQueries({ queryKey: queryKeys.admin.etlSummary() });
 
   const providerParams = useMemo<AdminProviderSyncListParams>(
     () => ({
@@ -443,6 +448,13 @@ function useAdminProviderSyncPageModel() {
       cell: (item) => formatDateTime(item.created_at),
     },
     {
+      key: 'finished_at',
+      header: '완료',
+      sortable: true,
+      sortValue: (item) => (item.finished_at ? new Date(item.finished_at).getTime() : 0),
+      cell: (item) => formatDateTime(item.finished_at),
+    },
+    {
       key: 'actions',
       header: '작업',
       cell: (item) => {
@@ -528,6 +540,7 @@ function useAdminProviderSyncPageModel() {
     reconciliationByJobId,
     reconciliationJobIds,
     reconciliationMessages,
+    refreshSummary,
     setCancelJobId,
     setCancelMapReason,
     setCancelReason,
@@ -535,6 +548,7 @@ function useAdminProviderSyncPageModel() {
     setJobCursorHistory,
     setJobStatus,
     setKeyInput,
+    showSummary,
     submitCancel,
   };
 }
@@ -556,6 +570,8 @@ function AdminProviderSyncPageView0({ viewModel }: { viewModel: AdminProviderSyn
     providerError,
     providers,
     providersQuery,
+    refreshSummary,
+    showSummary,
     reconciliationByJobId,
     reconciliationJobIds,
     reconciliationMessages,
@@ -567,14 +583,15 @@ function AdminProviderSyncPageView0({ viewModel }: { viewModel: AdminProviderSyn
   } = viewModel;
   return (
     <AdminPage
-      title="공급원 동기화"
-      description="kor-travel-map provider/dataset 수집 상태와 import job 실행 이력"
+      title="지도 수집 상태"
+      description="지도 서비스의 데이터셋별 수집 상태와 실행 이력"
       actions={
         <button
           type="button"
           onClick={() => {
             void providersQuery.refetch();
             void jobsQuery.refetch();
+            void refreshSummary();
           }}
           className="inline-flex items-center gap-1 rounded-sm border border-hairline px-3 py-1 text-sm"
           data-testid="admin-provider-sync-refresh"
@@ -584,6 +601,8 @@ function AdminProviderSyncPageView0({ viewModel }: { viewModel: AdminProviderSyn
         </button>
       }
     >
+      {showSummary && <MapEtlSummary />}
+
       <FilterBar>
         {/* provider/dataset 키만 제출로 적용된다 — job 상태 select는 전환 전과 같이 즉시
             반영이라 form 밖에 둔다. */}
@@ -646,7 +665,7 @@ function AdminProviderSyncPageView0({ viewModel }: { viewModel: AdminProviderSyn
         </p>
       )}
 
-      <Section title="Provider datasets">
+      <Section title="데이터셋별 상태">
         <AdminTable
           columns={providerColumns}
           rows={providers}
@@ -725,7 +744,7 @@ function AdminProviderSyncPageSection0_0({
     setJobCursorHistory,
   } = viewModel;
   return (
-    <Section title="Import jobs">
+    <Section title="실행 이력">
       <AdminTable
         columns={jobColumns}
         rows={importJobs}

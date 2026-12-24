@@ -1,6 +1,6 @@
 # Grafana Admin Embed 운영 (Sprint 5)
 
-> `/admin/grafana`에서 Grafana 대시보드를 iframe으로 표시. anonymous viewer +
+> `/admin/grafana`(시스템 상태의 'Grafana 열기')에서 Grafana 대시보드를 iframe으로 표시. anonymous viewer +
 > frame-ancestors CSP.
 
 ## 1. Grafana 설정

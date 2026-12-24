@@ -80,7 +80,7 @@ test.describe('ADM users / audit (read-only)', () => {
     const list = waitForGet(page, /\/admin\/audit\?limit=100/);
     await page.goto('/admin/audit');
     await list;
-    await expect(page.getByRole('heading', { name: '감사 로그' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: '로그인·관리자 감사' })).toBeVisible();
     const rows = page.locator('[data-testid^="admin-audit-row-"]');
     await expect(rows.first()).toBeVisible({ timeout: 30_000 });
     await expect(rows.first()).toContainText(/\w+\.\w+/); // action like feature_request.reject

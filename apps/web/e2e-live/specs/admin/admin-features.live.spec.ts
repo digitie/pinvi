@@ -195,7 +195,7 @@ test.describe.serial('ADM features', () => {
     });
     await page.goto('/admin/features/change-requests');
     await expect(page).toHaveURL(/\/admin\/feature-requests(?:[?#].*)?$/, { timeout: 30_000 });
-    await expect(page.getByRole('heading', { name: 'Feature 제안 검토' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Feature 제안' })).toBeVisible();
     await expect(page.getByText(/Application error|Unhandled Runtime Error/)).toHaveCount(0);
     expect(legacyCalls, 'removed Map change-request route must not be called').toBe(0);
     test

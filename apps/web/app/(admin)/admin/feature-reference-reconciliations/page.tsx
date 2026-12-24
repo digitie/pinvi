@@ -725,8 +725,8 @@ function AdminFeatureReferenceReconciliationsPageView0({
   } = viewModel;
   return (
     <AdminPage
-      title="Feature 참조 조정 증거"
-      description="Map M05 event의 append-only receipt, blocked 관측 및 영향 행을 읽기 전용으로 확인합니다."
+      title="Feature 변경 반영"
+      description="지도에서 바뀐 Feature를 PinVi 여행에 반영한 기록"
     >
       {/*
         T-356 필터 툴바 전환 — `FormSelect`(라벨 + helper 슬롯 예약)를

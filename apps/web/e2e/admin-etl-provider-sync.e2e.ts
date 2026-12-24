@@ -128,12 +128,7 @@ const etlSummary = {
 
 test.beforeEach(async ({ page }) => {
   await mockAdminSession(page, adminUser);
-});
-
-test('ETL 페이지가 Pinvi 공용 카탈로그·운영 요약 패널과 upstream import job을 표시한다', async ({
-  page,
-}) => {
-  const seenJobUrls: string[] = [];
+  // 지도 수집 상태 화면은 언제나 요약을 함께 읽는다.
   await page.route(
     (url) => adminPath(url) === '/admin/ops/pinvi/etl-summary',
     async (route) => {
@@ -143,10 +138,12 @@ test('ETL 페이지가 Pinvi 공용 카탈로그·운영 요약 패널과 upstre
       });
     },
   );
+});
+
+test('옛 ETL 주소는 운영 개요로 가고 합친 내용이 새 화면에 보인다', async ({ page }) => {
   await page.route(
     (url) => adminPath(url) === '/admin/provider-sync/import-jobs',
     async (route) => {
-      seenJobUrls.push(route.request().url());
       await route.fulfill({
         contentType: 'application/json',
         body: JSON.stringify({
@@ -332,8 +329,22 @@ test('ETL 페이지가 Pinvi 공용 카탈로그·운영 요약 패널과 upstre
       }),
   );
 
-  await page.goto('/admin/etl');
-  await expect(page.getByRole('heading', { name: 'ETL' })).toBeVisible();
+  await page.route(
+    (url) => adminPath(url) === '/admin/provider-sync',
+    (route) =>
+      route.fulfill({
+        json: {
+          data: {
+            items: [provider],
+            total: 1,
+            schedule_source_status: 'ok',
+            schedule_source_errors: [],
+          },
+        },
+      }),
+  );
+
+  await page.goto('/admin/ops/dagster');
   const catalog = page.locator('[data-slot=dagster-catalog]');
   await expect(catalog).toContainText('pinvi.etl.definitions');
   await expect(catalog).toContainText('pinvi_outbox_watch_job');
@@ -343,9 +354,16 @@ test('ETL 페이지가 Pinvi 공용 카탈로그·운영 요약 패널과 upstre
     'pinvi_pii_retention_job',
   );
   await expect(catalog.locator('[data-slot=dagster-catalog-unregistered]')).toHaveCount(1);
+  await page.goto('/admin/ops/schedules');
   await expect(page.locator('[data-slot=schedule-board]')).toContainText(
     'pinvi_outbox_watch_schedule',
   );
+  // 공용 네트워크 mock은 서버 이동을 막으므로 이동 응답을 따로 확인한다.
+  const moved = await page.request.get('/admin/etl', { maxRedirects: 0 });
+  expect(moved.status()).toBe(307);
+  expect(moved.headers()['location']).toBe('/admin/ops');
+  await page.goto('/admin/ops');
+  await expect(page.getByRole('heading', { level: 1, name: '운영 개요' })).toBeVisible();
   const panels = page.getByTestId('admin-etl-status-panels');
   const email = panels.locator('[data-slot=ops-status-panel][data-key=email_outbox]');
   await expect(email).toHaveAttribute('data-state', 'warning');
@@ -361,19 +379,16 @@ test('ETL 페이지가 Pinvi 공용 카탈로그·운영 요약 패널과 upstre
   await expect(
     panels.locator('[data-slot=ops-status-panel][data-key=location_log_archive]'),
   ).toContainText('chain bridge 일치');
+
+  await page.goto('/admin/provider-sync');
   await expect(page.getByTestId('admin-etl-kmap-dagster-status')).toContainText('정상');
   await expect(page.getByTestId('admin-etl-kmap-features')).toContainText('—');
   await expect(page.getByTestId('admin-etl-kmap-source-records')).toContainText('—');
   await expect(page.getByTestId('admin-etl-kmap-repositories')).toContainText('—');
   await expect(page.getByTestId('admin-etl-kmap-jobs')).toContainText('—');
   await expect(page.getByTestId('admin-etl-kmap-assets')).toContainText('—');
-  await expect(page.getByTestId(`admin-etl-import-row-${jobId}`)).toBeVisible();
-  await expect(page.getByTestId(`admin-etl-import-row-${jobId}`)).toContainText('1%');
-
-  await page.getByTestId('admin-etl-import-status-filter').selectOption('failed');
-  await expect(page.getByTestId(`admin-etl-import-row-${jobId}`)).toBeVisible();
-  const lastUrl = new URL(seenJobUrls[seenJobUrls.length - 1]!);
-  expect(lastUrl.searchParams.get('status')).toBe('failed');
+  await expect(page.getByTestId(`admin-provider-job-row-${jobId}`)).toContainText('1%');
+  await expect(page.getByRole('columnheader', { name: '완료' })).toBeVisible();
 });
 
 test('Provider sync 페이지가 provider key와 job status 필터를 proxy query로 보낸다', async ({
@@ -473,7 +488,7 @@ test('Provider sync 페이지가 provider key와 job status 필터를 proxy quer
   );
 
   await page.goto('/admin/provider-sync');
-  await expect(page.getByRole('heading', { name: '공급원 동기화' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '지도 수집 상태' })).toBeVisible();
   await expect(page.getByRole('columnheader', { name: '재호출 가능' })).toBeVisible();
   await expect(page.getByRole('columnheader', { name: '다음 예약' })).toBeVisible();
   await expect(
