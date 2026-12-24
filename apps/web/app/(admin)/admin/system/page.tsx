@@ -56,21 +56,12 @@ export default function AdminSystemPage() {
           ) : null,
         }}
       >
-        {/* 볼 수 없는 계정이 조회하면 404가 로그인 재확인을 부르고 화면을 되풀이해 다시 그린다. */}
-        {canReadOps(roles) ? (
-          <>
-            <SettingsSection title="의존 API">
-              <DependencyHealth />
-            </SettingsSection>
-            <SettingsSection title="컨테이너·자원">
-              <SystemResources />
-            </SettingsSection>
-          </>
-        ) : (
-          <p role="status" className="text-sm text-muted">
-            의존 API와 컨테이너 상태를 볼 권한이 없습니다.
-          </p>
-        )}
+        <SettingsSection title="의존 API">
+          <DependencyHealth />
+        </SettingsSection>
+        <SettingsSection title="컨테이너·자원">
+          <SystemResources />
+        </SettingsSection>
       </SettingsWorkspace>
     </AdminPage>
   );
