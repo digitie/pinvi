@@ -273,7 +273,8 @@ def test_capabilities_follow_current_subject_and_registration(console: SimpleNam
             "dependencies",
             "collections",
         ]
-        assert data["topics"] == sorted(spec.name for spec in DEFAULT_TOPICS)
+        # `action`은 `ops:audit`가 있어야 온다. PinVi 화면은 쓰지 않아 아무에게도 주지 않는다.
+        assert data["topics"] == sorted({spec.name for spec in DEFAULT_TOPICS} - {"action"})
         assert data["actions"] == sorted(actions.ACTIONS)
         console.user.admin_id = "other"
         assert client.get(url).json()["data"]["actions"] == []
