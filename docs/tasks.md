@@ -44,7 +44,8 @@
 - [/] T-ROLLBACK-LABEL — API 이미지의 `io.kor-travel-pinvi.rollback-revision`을 `efc0db1837f16fee70336d430ae3fabe274cf87a`로 바꿨다. **병합 직전에 운영 중인 커밋과 같은지 다시 본다.** 잊은 것은 CI로 잡지 못한다. 저장소만 봐서는 무엇이 운영 중인지 알 수 없다. 남은 것: Manager가 이미지를 바꾸기 전에 새 라벨과 돌고 있는 이미지의 커밋을 견줘 다르면 멈추고 묻게 하기(Manager 쪽 작업).
 - [/] T-PYTHON-314 — API와 ETL을 Python 3.14로 옮긴다(kor-travel-common T-519). 공용 Dagster host는 3.12 그대로다. 남은 것: #971 병합 → 배포.
 - [/] T-COMMON-113 — kor-travel-common 후보 `153f356090ccaa007522b6a9bad5e9a7db41123d`(Python 1.13.1, UI·tokens·toast 1.11.1)를 채택한다. 운영자는 자기 작업 기록만 보고 관리자는 모두 본다. 남은 것: 병합 → 배포.
-- [/] T-COMMON-114 — kor-travel-common 후보 `2580ed42f08d5945f4e1ebc45ff9ff69bedc0b29`(Python 1.14.1, UI·tokens·toast 1.12.1)를 채택한다. 남은 것: 병합 → 배포.
+- [/] T-COMMON-114 — kor-travel-common 후보 `2580ed42f08d5945f4e1ebc45ff9ff69bedc0b29`(Python 1.14.1, UI·tokens·toast 1.12.1)를 채택한다. 남은 것: 배포.
+- [/] T-COMMON-115 — kor-travel-common Python 1.15.0과 UI·tokens·toast 1.13.0을 채택한다. 시트 밀기, 길찾기·공유 등은 공용 함수로 바꾸고 지도 안내 세 곳을 PinVi 색으로 맞춘다. 남은 것: 구현 → 확정 커밋 핀 → 전체 시험과 리뷰 → 병합 → 배포 → 아이폰에서 시트 확인.
 - [ ] T-ADMIN-LOGIN — 관리자 로그인 분리(ADR-089, [설계](architecture/admin-login.md)). ① 공용 여러 계정 로그인 적용과 전환 ② 관리 화면을 별도 주소로. Claude, `claude/admin-login`.
 - [ ] **T-EXPO-RN-0882**: Expo SDK 58 patch가 `react-native` 0.88.2를 기대한다. Common `frontend-dependencies.json`이 0.88.2를 승격하면 `apps/mobile/package.json`의 `expo.install.exclude`에서 `react-native`를 빼고 root·mobile 핀·`scripts/check-mobile-styling.mjs`를 올린다(2026-12-12 Expo 정렬 PR).
 - [ ] #720 — Resend 발송 복구(소유자): Manager root `.env`에 `PINVI_RESEND_FROM_EMAIL`(Resend verified 도메인)·`PINVI_WEB_BASE_URL`(공개 origin)·(webhook을 쓰면) `PINVI_RESEND_WEBHOOK_SECRET` → Manager #648 설치 + PinVi #801 이미지를 한 번의 compose 재생성으로 적용 → 기동 로그 `pinvi.email.config_warning` 없음 → 새 메일 1통 수신 확인 뒤 #720 닫기. 실패한 초대 7통은 소유자 결정으로 재발송하지 않는다(2026-11-30, 30일 보존 뒤 정상 파기).
