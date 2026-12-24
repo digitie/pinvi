@@ -837,7 +837,7 @@ def _load_trusted_configuration() -> TrustedHotswapConfiguration:
 def _parse_receipt_timestamp(name: str, value: object) -> datetime:
     if (
         not isinstance(value, str)
-        or re.fullmatch(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?Z", value)
+        or re.fullmatch(r"\d{4}-\d{2}-\d{2}T(?!24)\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?Z", value)
         is None
     ):
         _raise(f"trusted hotswap drain receipt {name} is invalid")

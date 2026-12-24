@@ -202,8 +202,36 @@ def test_strict_backup_listing_reads_only_root_metadata_catalog(
     assert len(snapshots) == 1
     assert snapshots[0].path == "backup://pinvi-app-20260824.dump"
     assert snapshots[0].checksum_sha256 == "a" * 64
+    # Python 3.14는 24시를 다음 날 0시로 읽는다. 적힌 것과 다른 날짜로 보이지 않는다.
+    catalog["snapshots"][0]["created_at"] = "2026-08-24T24:00:00Z"  # type: ignore[index]
+    current.write_text(json.dumps(catalog), encoding="utf-8")
+    assert list_backup_snapshots() == []
+    catalog["snapshots"][0]["created_at"] = "2026-08-24T00:00:00Z"  # type: ignore[index]
+    current.write_text(json.dumps(catalog), encoding="utf-8")
+    assert len(list_backup_snapshots()) == 1
     current.chmod(0o644)
     assert list_backup_snapshots() == []
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason="root는 권한 오류를 만나지 않는다")
+@pytest.mark.parametrize("mode", [0o000, 0o600])
+def test_unreadable_backup_directory_is_not_an_empty_list(mode: int) -> None:
+    """폴더를 볼 권한이 없으면 "백업 없음"이 아니라 오류다. 0o600은 이름만 읽히고 안의 파일은 볼 수 없다."""
+    assert list_backup_snapshots() == []
+    directory = Path(settings.pinvi_backup_dir)
+    directory.mkdir(parents=True)
+    (directory / "pinvi-app-20260601.dump").write_text("dump", encoding="utf-8")
+    directory.chmod(mode)
+    try:
+        with pytest.raises(PermissionError):
+            list_backup_snapshots()
+        with pytest.raises(PermissionError):
+            backup_service.get_backup_snapshot(snapshot_id="pinvi-app-20260601")
+    finally:
+        directory.chmod(0o700)
+    assert len(list_backup_snapshots()) == 1
+    with pytest.raises(BackupSnapshotNotFoundError):
+        backup_service.get_backup_snapshot(snapshot_id="pinvi-app-20260602")
 
 
 @pytest.mark.asyncio

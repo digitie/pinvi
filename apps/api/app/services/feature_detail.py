@@ -183,7 +183,7 @@ def _coord(dto: dict[str, Any]) -> Coord | None:
         return None
     try:
         return Coord(lon=float(lon), lat=float(lat))
-    except (TypeError, ValueError):
+    except TypeError, ValueError:
         return None
 
 

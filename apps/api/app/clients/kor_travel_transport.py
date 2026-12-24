@@ -139,7 +139,7 @@ class KorTravelTransportUnavailable(KorTravelTransportError):
 def _problem_code(resp: httpx.Response) -> str | None:
     try:
         payload = resp.json()
-    except (ValueError, RecursionError):
+    except ValueError, RecursionError:
         return None
     if isinstance(payload, Mapping):
         value = payload.get("code")

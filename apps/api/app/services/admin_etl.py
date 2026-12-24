@@ -20,6 +20,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.clients.kor_travel_map import KorTravelMapError
 from app.clients.kor_travel_map_admin import KorTravelMapAdminClient
+from app.core.time import parse_iso_datetime
 from app.schemas.admin import (
     AdminAuditRetentionSummary,
     AdminDagsterRunSummary,
@@ -481,7 +482,7 @@ def _as_datetime(value: Any) -> datetime | None:
     if not isinstance(value, str) or not value:
         return None
     try:
-        return datetime.fromisoformat(value.replace("Z", "+00:00"))
+        return parse_iso_datetime(value.replace("Z", "+00:00"))
     except ValueError:
         return None
 

@@ -43,6 +43,7 @@ from pydantic import ValidationError
 from app.clients._resilience import BULKHEAD_REJECTIONS
 from app.clients.weather_alert_events import RegionalAlertEvents
 from app.core.config import Settings, settings
+from app.core.time import parse_iso_datetime
 from app.middleware.api_call_logging import ApiCallLoggingClient, api_call_event_hooks
 
 logger = logging.getLogger(__name__)
@@ -459,7 +460,7 @@ def _decode_datetime(raw: object, *, field_name: str, what: str) -> datetime:
             f"kor-travel-weather {what}.{field_name}가 문자열이 아닙니다."
         )
     try:
-        return datetime.fromisoformat(raw.replace("Z", "+00:00"))
+        return parse_iso_datetime(raw.replace("Z", "+00:00"))
     except ValueError as exc:
         raise KorTravelWeatherContractError(
             f"kor-travel-weather {what}.{field_name}가 ISO 8601 datetime이 아닙니다."

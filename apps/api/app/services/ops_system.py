@@ -194,7 +194,7 @@ async def collect_docker() -> DockerSnapshot:
             response = await client.get(
                 "/containers/json", params={"all": "1", "limit": str(_docker_container_limit())}
             )
-    except (OSError, httpx.HTTPError):
+    except OSError, httpx.HTTPError:
         return _docker_fail("Docker 상태 수집 실패", "CONNECT_FAILED", start)
     if response.status_code >= 400:
         return _docker_fail(

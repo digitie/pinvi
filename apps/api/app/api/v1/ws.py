@@ -81,7 +81,7 @@ async def trip_channel(websocket: WebSocket, trip_id: uuid.UUID) -> None:
     async with db_session.async_session_factory() as db:
         try:
             await get_trip_for_user(db, trip_id=trip_id, user_id=user_id)
-        except (TripNotFoundError, TripPermissionError):
+        except TripNotFoundError, TripPermissionError:
             await _reject(
                 websocket,
                 code=_CLOSE_PERMISSION_DENIED,
@@ -179,7 +179,7 @@ async def _authenticate(websocket: WebSocket, *, trip_id: uuid.UUID) -> uuid.UUI
         if not isinstance(subject, str):
             raise InvalidTokenError("토큰 sub 클레임이 잘못되었습니다.")
         return uuid.UUID(subject)
-    except (InvalidTokenError, ValueError):
+    except InvalidTokenError, ValueError:
         await _reject(
             websocket,
             code=_CLOSE_UNAUTHORIZED,
@@ -346,7 +346,7 @@ async def _send_reject_payload(websocket: WebSocket, payload: dict[str, Any]) ->
         return
     try:
         await websocket.send_json(payload)
-    except (WebSocketDisconnect, WebSocketDisconnected):
+    except WebSocketDisconnect, WebSocketDisconnected:
         # 전송 실패는 starlette가 application_state=DISCONNECTED로 바꾸므로 뒤의 close는 생략된다.
         return
 
@@ -370,7 +370,7 @@ async def _close_websocket(
         return
     try:
         await websocket.close(code=code, reason=reason)
-    except (WebSocketDisconnect, WebSocketDisconnected):
+    except WebSocketDisconnect, WebSocketDisconnected:
         # close 송신 중 전송이 끊겼다(uvicorn ClientDisconnected → 1006). 이미 닫힌 것이다.
         return
 

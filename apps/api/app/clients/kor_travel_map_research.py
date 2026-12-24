@@ -52,7 +52,7 @@ async def _valid_ticket(response: httpx.Response, ref: str) -> bool:
             and data["revision"] > 0
             and isinstance(envelope["meta"], dict)
         )
-    except (KeyError, TypeError, ValueError, RecursionError):
+    except KeyError, TypeError, ValueError, RecursionError:
         return False
 
 
@@ -91,7 +91,7 @@ class MapResearchClient:
                         return "accepted" if await _valid_ticket(response, feature_id) else "retry"
                 finally:
                     await response.aclose()
-        except (httpx.HTTPError, TimeoutError):
+        except httpx.HTTPError, TimeoutError:
             return "retry"
         if 200 <= status < 300 or status in (408, 425, 429) or status >= 500:
             return "retry"

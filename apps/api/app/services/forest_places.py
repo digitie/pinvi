@@ -500,7 +500,7 @@ async def read_feature_with_same_places(
         try:
             try:
                 feature = await _within(reading, MAP_EXTRA_SECONDS)
-            except (KorTravelMapError, TimeoutError):
+            except KorTravelMapError, TimeoutError:
                 feature = None
             merged = (
                 overlay(feature, place, feature_id) if feature else to_feature(place, feature_id)

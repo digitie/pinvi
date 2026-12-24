@@ -863,7 +863,7 @@ class KorTravelMapAdminClient:
             if exc.code == "PIPELINE_EXECUTION_NOT_FOUND":
                 raise
             raise pipeline_cancellation_outcome_uncertain(job_id) from exc
-        except (KorTravelMapBadRequest, KorTravelMapRateLimited):
+        except KorTravelMapBadRequest, KorTravelMapRateLimited:
             raise
         except (KorTravelMapError, TypeError, ValueError) as exc:
             # 2xx라도 JSON/envelope를 해석할 수 없으면 upstream 적용 여부는 불확실하다.

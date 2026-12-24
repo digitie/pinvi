@@ -308,7 +308,14 @@ def _disk_usage_snapshot() -> tuple[int | None, int | None, int | None]:
 def _nearest_existing_path(path: Path) -> Path | None:
     current: Path | None = path
     while current is not None:
-        if current.exists():
+        # 들어갈 권한이 없는 폴더를 없는 것으로 보고 상위 폴더(다른 디스크일 수 있다)의 값을 보이지 않는다.
+        try:
+            current.stat()
+        except FileNotFoundError, NotADirectoryError:
+            pass
+        except OSError:
+            return None
+        else:
             return current
         parent = current.parent
         if parent == current:

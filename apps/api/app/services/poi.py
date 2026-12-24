@@ -410,7 +410,7 @@ def rank_between(prev: str | None, next_: str | None) -> str | None:
         return even_ranks(1)[0]
     try:
         key = _midpoint(prev or "", next_)
-    except (ValueError, IndexError):
+    except ValueError, IndexError:
         return None
     if not key or len(key) > _RANK_MAX_LENGTH:
         return None

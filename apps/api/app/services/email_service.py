@@ -586,7 +586,7 @@ def _current_trip_invite_url(payload: dict[str, Any], *, stored: str) -> str:
     try:
         trip_id = uuid.UUID(str(payload["trip_id"]))
         companion_id = uuid.UUID(str(payload["companion_id"]))
-    except (KeyError, ValueError):
+    except KeyError, ValueError:
         return stored
     return _build_trip_invite_url(trip_id=trip_id, companion_id=companion_id)
 

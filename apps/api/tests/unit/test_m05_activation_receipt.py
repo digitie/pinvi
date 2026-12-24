@@ -1053,3 +1053,27 @@ def test_map_pair_keeps_binding_revisions_and_digests_without_the_contract_copy(
         except module.ReceiptError:
             continue
         pytest.fail(f"{label} 변조가 통과했다 — evidence 내부 결박이 사라졌다")
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason="root는 권한 오류를 만나지 않는다")
+def test_unreadable_activation_state_is_not_a_first_activation(tmp_path: Path) -> None:
+    """기록을 볼 권한이 없으면 "아직 없음"이 아니라 오류다. 없음으로 보면 되돌리기 방지가 풀린다."""
+    module = _receipt_module()
+    readers = (
+        (module._read_high_watermark, None),
+        (module._read_durable_floor, None),
+        (module._durable_history_records, []),
+    )
+    directory = tmp_path / "state"
+    directory.mkdir()
+    path = directory / "record.json"
+    for read, absent in readers:
+        assert read(path, require_root_owned=False) == absent
+    path.write_text("{}", encoding="utf-8")
+    directory.chmod(0o000)
+    try:
+        for read, _absent in readers:
+            with pytest.raises(module.ReceiptError):
+                read(path, require_root_owned=False)
+    finally:
+        directory.chmod(0o700)

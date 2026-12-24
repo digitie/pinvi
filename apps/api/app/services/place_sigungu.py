@@ -119,7 +119,7 @@ class PlaceSigungu:
                 return None
             here = await self._at(place.point)
             return _Known(here, here) if here else None
-        except (KorTravelGeoError, KorTravelForestUnavailable):
+        except KorTravelGeoError, KorTravelForestUnavailable:
             return None
 
     async def _along(self, route: ForestPlace, wanted: frozenset[Sigungu]) -> _Known | None:
@@ -213,7 +213,7 @@ def lines_of(geometry: dict[str, Any] | None) -> list[Line]:
         return []
     try:
         return [[(float(at[0]), float(at[1])) for at in part] for part in parts if part]
-    except (TypeError, ValueError, IndexError):
+    except TypeError, ValueError, IndexError:
         return []
 
 

@@ -334,7 +334,7 @@ def _count(snapshot: Mapping[str, Any], section: str, key: str) -> int | None:
         return None
     try:
         return int(part[key] or 0)
-    except (TypeError, ValueError):
+    except TypeError, ValueError:
         return None
 
 

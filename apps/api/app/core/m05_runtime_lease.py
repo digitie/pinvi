@@ -58,7 +58,7 @@ def _decode_public_key(value: object) -> bytes | None:
         return None
     try:
         decoded = base64.urlsafe_b64decode(value + "=")
-    except (binascii.Error, ValueError):
+    except binascii.Error, ValueError:
         return None
     if (
         len(decoded) != 32
@@ -77,7 +77,7 @@ def _decode_signature(value: object) -> bytes | None:
         return None
     try:
         decoded = base64.urlsafe_b64decode(value + "==")
-    except (binascii.Error, ValueError):
+    except binascii.Error, ValueError:
         return None
     if (
         len(decoded) != 64

@@ -154,7 +154,7 @@ cd /mnt/f/dev/pinvi-codex
 
 # Python — uv.lock에서만 설치한다(아래 "Python 의존성 — uv.lock")
 cd apps/api
-UV_PYTHON=3.12 uv sync --locked --extra dev
+UV_PYTHON=3.14 uv sync --locked --extra dev
 . .venv/bin/activate
 
 # Node/npm — root workspace anchor를 선택한다 (아래 참고)

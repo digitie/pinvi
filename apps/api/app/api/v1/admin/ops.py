@@ -241,7 +241,7 @@ def _problem(
         403: "Forbidden",
         404: "Not Found",
         409: "Conflict",
-        422: "Unprocessable Entity",
+        422: "Unprocessable Content",
         503: "Service Unavailable",
     }
     body = OpsProblem(
@@ -497,7 +497,7 @@ async def _map_guard(request: Request, fn: Callable[[], Any]) -> Any:
         return await _guard(request, fn)
     except KorTravelMapBadRequest as exc:
         return _problem(request, 422, exc.code or "BAD_QUERY")
-    except (KorTravelMapError, _MapRelayDown):
+    except KorTravelMapError, _MapRelayDown:
         return _problem(request, 503, "SOURCE_UNAVAILABLE")
 
 
@@ -1186,7 +1186,7 @@ async def list_action_history(request: Request, principal: OpsPrincipal, user: O
                 raise CursorTampered("cursor 값이 올바르지 않습니다.")
             datetime.fromisoformat(raw[0])
             before = (raw[0], raw[1])
-        except (CursorTampered, ValueError):
+        except CursorTampered, ValueError:
             return _problem(request, 422, CursorTampered.code)
     records, nxt = await actions.history(
         caller, target_kind, target_id, limit=page_size, before=before
