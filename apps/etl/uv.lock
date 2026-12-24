@@ -754,8 +754,8 @@ wheels = [
 
 [[package]]
 name = "kor-travel-common"
-version = "1.12.0"
-source = { git = "https://github.com/digitie/kor-travel-common.git?subdirectory=packages%2Fpy%2Fkor-travel-common&rev=921bb02bf8ca8affde867f4aa4f0e4ead1f6c512#921bb02bf8ca8affde867f4aa4f0e4ead1f6c512" }
+version = "1.13.0"
+source = { git = "https://github.com/digitie/kor-travel-common.git?subdirectory=packages%2Fpy%2Fkor-travel-common&rev=b2622fb854e8d83f53b0412ce0914349169054fe#b2622fb854e8d83f53b0412ce0914349169054fe" }
 
 [package.optional-dependencies]
 dagster = [
@@ -1170,7 +1170,7 @@ requires-dist = [
     { name = "dagster-postgres", specifier = ">=0.25" },
     { name = "dagster-webserver", specifier = ">=1.9" },
     { name = "httpx", specifier = "==0.29.0" },
-    { name = "kor-travel-common", extras = ["dagster", "ops"], git = "https://github.com/digitie/kor-travel-common.git?subdirectory=packages%2Fpy%2Fkor-travel-common&rev=921bb02bf8ca8affde867f4aa4f0e4ead1f6c512" },
+    { name = "kor-travel-common", extras = ["dagster", "ops"], git = "https://github.com/digitie/kor-travel-common.git?subdirectory=packages%2Fpy%2Fkor-travel-common&rev=b2622fb854e8d83f53b0412ce0914349169054fe" },
     { name = "mypy", marker = "extra == 'dev'", specifier = ">=1.13" },
     { name = "pytest", marker = "extra == 'dev'", specifier = ">=8.3" },
     { name = "pytest-asyncio", marker = "extra == 'dev'", specifier = ">=0.24" },

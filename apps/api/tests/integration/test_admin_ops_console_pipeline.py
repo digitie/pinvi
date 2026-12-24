@@ -25,6 +25,7 @@ from sqlalchemy.pool import NullPool
 
 from app.core.config import settings
 from app.core.ops_console import SCHEMA
+from app.models.audit import AdminAuditLog
 from app.models.user import User
 from app.services import ops_console_bridge, ops_dagster
 
@@ -1041,7 +1042,12 @@ async def test_cancelled_action_preserves_lease_for_reconciliation(
 
 
 async def _insert_unknown_action(
-    session_factory: Any, *, actor: str, run_id: str, created_offset_s: int = 0
+    session_factory: Any,
+    *,
+    actor: str,
+    run_id: str,
+    created_offset_s: int = 0,
+    request_id: str | None = None,
 ) -> str:
     """대상 상태로 확정할 수 없는 결과 미상 `run.cancel` 감사 행(운영자 확정 대상)."""
     from kortravelcommon.ops.actions import DEFAULT_ACTION_TIERS
@@ -1051,9 +1057,10 @@ async def _insert_unknown_action(
         await db.execute(
             text(
                 f"INSERT INTO {SCHEMA}.ops_action (actor, action_id, action, target_kind, target_id, "
-                "tier, request_fingerprint, state, result, http_status, reason, created_at, updated_at) "
+                "tier, request_fingerprint, state, result, http_status, reason, request_id, "
+                "created_at, updated_at) "
                 "VALUES (:actor, CAST(:key AS uuid), 'run.cancel', 'run', :run, :tier, 'fp', 'done', "
-                "'unknown', 202, '응답 유실', now() - make_interval(secs => :off), "
+                "'unknown', 202, '응답 유실', :rid, now() - make_interval(secs => :off), "
                 "now() - make_interval(secs => :off))"
             ),
             {
@@ -1062,6 +1069,7 @@ async def _insert_unknown_action(
                 "run": run_id,
                 "tier": DEFAULT_ACTION_TIERS["run.cancel"],
                 "off": created_offset_s,
+                "rid": request_id,
             },
         )
         await db.commit()
@@ -1073,6 +1081,7 @@ async def test_action_history_and_operator_resolve(
 ) -> None:
     """대상별 감사 이력(`GET {ops}/actions`)과 결과 미상의 운영자 확정(`POST .../resolve`, common ActionHistory)."""
     admin = await _user(session_factory, ["user", "admin"])
+    reviewer = await _user(session_factory, ["user", "admin"])
     operator = await _user(session_factory, ["user", "operator"])
     plain = await _user(session_factory, ["user"])
     run_id = str(uuid.uuid4())
@@ -1082,8 +1091,15 @@ async def test_action_history_and_operator_resolve(
     newer = await _insert_unknown_action(session_factory, actor=admin, run_id=run_id)
     query = {"target_kind": "run", "target_id": run_id}
 
+    # 운영자에게는 자기 기록만 보인다.
+    own = await _insert_unknown_action(
+        session_factory, actor=operator, run_id=run_id, created_offset_s=120
+    )
+    mine = await client.get("/admin/ops/actions", params=query, cookies=auth_cookies(operator))
+    assert [item["action_id"] for item in mine.json()["data"]["items"]] == [own]
+
     first = await client.get(
-        "/admin/ops/actions", params={**query, "page_size": 1}, cookies=auth_cookies(operator)
+        "/admin/ops/actions", params={**query, "page_size": 1}, cookies=auth_cookies(admin)
     )
     assert first.status_code == 200, first.text
     body = first.json()
@@ -1093,10 +1109,10 @@ async def test_action_history_and_operator_resolve(
     assert cursor
     second = await client.get(
         "/admin/ops/actions",
-        params={**query, "page_size": 1, "cursor": cursor},
-        cookies=auth_cookies(operator),
+        params={**query, "page_size": 2, "cursor": cursor},
+        cookies=auth_cookies(admin),
     )
-    assert [item["action_id"] for item in second.json()["data"]["items"]] == [older]
+    assert [item["action_id"] for item in second.json()["data"]["items"]] == [older, own]
     assert second.json()["meta"]["page"].get("next_cursor") is None
     # cursor는 질의 지문에 묶인다(다른 대상에 붙이면 거절).
     moved = await client.get(
@@ -1125,12 +1141,12 @@ async def test_action_history_and_operator_resolve(
         cookies=auth_cookies(plain),
     )
     assert denied.status_code == 404
-    # 다른 운영자가 원래 요청자(actor)의 행을 확정한다 — 다시 실행하지 않는다.
-    resolved = await client.post(
-        url,
-        json={"resolution": "applied", "reason": "Dagster에서 CANCELED 확인", "actor": admin},
-        cookies=auth_cookies(operator),
-    )
+    confirm = {"resolution": "applied", "reason": "Dagster에서 CANCELED 확인", "actor": admin}
+    # 운영자는 자기에게 보이지 않는 다른 계정의 행을 확정하지 못한다.
+    unseen = await client.post(url, json=confirm, cookies=auth_cookies(operator))
+    assert unseen.status_code == 404 and unseen.json()["code"] == "ACTION_NOT_FOUND"
+    # 다른 관리자가 원래 요청자(actor)의 행을 확정한다 — 다시 실행하지 않는다.
+    resolved = await client.post(url, json=confirm, cookies=auth_cookies(reviewer))
     assert resolved.status_code == 200, resolved.text
     assert resolved.json()["data"]["result"] == "accepted"
     assert not [c for c in fake.calls if c[0] == "KtOpsTerminateRun"]
@@ -1144,13 +1160,13 @@ async def test_action_history_and_operator_resolve(
     )[0]
     assert dict(row) == {
         "resolved_by": "operator",
-        "resolution_actor": operator,
+        "resolution_actor": reviewer,
         "resolution_reason": "Dagster에서 CANCELED 확인",
     }
     again = await client.post(
         url,
         json={"resolution": "not_applied", "reason": "다시 확정 시도", "actor": admin},
-        cookies=auth_cookies(operator),
+        cookies=auth_cookies(reviewer),
     )
     assert again.status_code == 409 and again.json()["code"] == "ACTION_NOT_UNKNOWN"
     not_applied = await client.post(
@@ -1164,5 +1180,62 @@ async def test_action_history_and_operator_resolve(
     listed = await client.get("/admin/ops/actions", params=query, cookies=auth_cookies(admin))
     items = {item["action_id"]: item for item in listed.json()["data"]["items"]}
     assert items[newer]["resolved_by"] == "operator"
-    assert items[newer]["resolution_actor"] == operator
+    assert items[newer]["resolution_actor"] == reviewer
     assert items[older]["result"] == "blocked"
+
+
+async def test_operator_sees_only_own_actions_everywhere(
+    client: Any, session_factory: Any, auth_cookies: Any, fake: FakeDagster
+) -> None:
+    """로그의 audit, 요청 흐름, 개요의 최근 작업: 운영자는 자기 기록만, 관리자는 모두 본다."""
+    admin = await _user(session_factory, ["user", "admin"])
+    operator = await _user(session_factory, ["user", "operator"])
+    request_id = str(uuid.uuid4())
+    run_id = str(uuid.uuid4())
+    keys = {
+        actor: await _insert_unknown_action(
+            session_factory, actor=actor, run_id=run_id, request_id=request_id
+        )
+        for actor in (admin, operator)
+    }
+    async with session_factory() as db:
+        for actor in (admin, operator):
+            db.add(
+                AdminAuditLog(
+                    request_id=uuid.UUID(request_id),
+                    actor_user_id=uuid.UUID(actor),
+                    action=f"update_{actor[:8]}",
+                    resource_type="trip",
+                    ip_hash="0" * 64,
+                    prev_hash=uuid.uuid4().hex * 2,
+                    content_hash=uuid.uuid4().hex * 2,
+                )
+            )
+        await db.commit()
+
+    async def seen(account: str) -> tuple[set[str], set[str], set[str], str]:
+        cookies = auth_cookies(account)
+        logs = await client.get(
+            "/admin/ops/logs", params={"source": "audit", "request_id": request_id}, cookies=cookies
+        )
+        flow = await client.get(f"/admin/ops/timeline/{request_id}", cookies=cookies)
+        overview = await client.get("/admin/ops/overview", cookies=cookies)
+        for response in (logs, flow, overview):
+            assert response.status_code == 200, response.text
+        flow_items = flow.json()["data"]["items"]
+        return (
+            {item["detail"]["action_id"] for item in logs.json()["data"]["items"]},
+            {item["ref"] for item in flow_items if not item["ref"].startswith("admin_audit:")},
+            {item["actor"] for item in overview.json()["data"]["recent_actions"]},
+            " ".join(item["summary"] for item in flow_items),
+        )
+
+    logs, flow, recent, summary = await seen(operator)
+    assert logs == flow == {keys[operator]}
+    assert recent == {operator}
+    assert f"update_{operator[:8]}" in summary and f"update_{admin[:8]}" not in summary
+
+    logs, flow, recent, summary = await seen(admin)
+    assert logs == flow == set(keys.values())
+    assert {admin, operator} <= recent
+    assert f"update_{operator[:8]}" in summary and f"update_{admin[:8]}" in summary
