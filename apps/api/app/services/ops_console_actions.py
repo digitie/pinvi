@@ -84,6 +84,8 @@ def access(actor: str, scopes: frozenset[str], roles: frozenset[str]) -> ActionA
         actor=actor,
         scopes=scopes,
         actions=frozenset(name for name, spec in ACTIONS.items() if roles & spec.roles),
+        # 운영자는 자기 작업 기록만, 관리자는 모든 계정의 기록을 본다.
+        all_actors="admin" in roles,
     )
 
 
@@ -524,10 +526,12 @@ async def resolve_by_operator(
     감사 행은 (원래 요청자, 동작 ID)로 찾고 해소자는 호출자다. 그 동작을 지금 실행할 수 있는 주체만 확정한다
     (`resolve_targets`). 사유는 PinVi 가림기로 먼저 가린다(common도 기본 가림을 다시 건다)."""
     targets = resolve_targets(caller)
-    if not targets:
+    owner = original_actor or caller.actor
+    # 운영자에게는 다른 계정의 기록이 없으므로 관리자만 확정한다.
+    if not targets or not caller.can_audit(owner):
         return "not_found", None
     return await store().resolve_by_operator(
-        original_actor or caller.actor,
+        owner,
         key,
         resolver=caller.actor,
         resolution=resolution,
@@ -552,7 +556,12 @@ async def history(
     if not allowed:
         return [], None
     return await store().list_for_target(
-        target_kind, target_id, allowed_actions=allowed, limit=limit, before=before
+        target_kind,
+        target_id,
+        allowed_actions=allowed,
+        limit=limit,
+        before=before,
+        actor=caller.audit_actor,
     )
 
 

@@ -147,7 +147,7 @@ sudo -n backend/.venv/bin/ktdctl pinvi-pair rollback-pinvi --confirm
   API와 ETL이 그대로 도는 것을 시험한 이전 커밋이다. Manager는 배포할 때 돌던 세 이미지가 그 커밋이면 이미지를 기록해 두고, 기록한
   이미지로만 되돌린다. 라벨이 없거나 커밋이 다르면 배포는 되지만 되돌리지 못한다.
   DB를 바꾸지 않는 릴리스도 라벨을 바꾼다. 병합 직전에 운영 중인 커밋과 같은지 다시 본다(CI는 무엇이 운영 중인지 모른다).
-- 이번 릴리스는 `5ace05dd`와 DB 구조가 같아 되돌린 동안 달라지는 화면이나 쓰지 못하는 명령이 없다. 이전 이미지는 Python 3.12로 돈다.
+- 이번 릴리스는 `bb9bbbf1`과 DB 구조가 같아 되돌린 동안 쓰지 못하는 명령이 없다. 되돌리면 운영자에게 다른 계정의 작업 기록도 다시 보인다.
 - 되돌리지 못하면 고친 커밋을 새로 배포한다. 데이터를 되돌려야 하면 [backup-restore.md](backup-restore.md)를 따른다.
 
 ### 3.1 DB를 바꾸는 PR이 지킬 것
@@ -176,17 +176,6 @@ sudo -n backend/.venv/bin/ktdctl pinvi-pair rollback-pinvi --confirm
   `org.opencontainers.image.revision` label까지 exact `HEAD`와 대조한다.
 - Cloudflare/reverse proxy가 origin 직접 접근을 막을 때만
   `PINVI_RATE_LIMIT_CLIENT_IP_HEADER=CF-Connecting-IP` 사용.
-
-### 4.1 배포 뒤 한 번만 할 일
-
-**방문 지역 다시 찾기(2026-12, #968).** 전남광주통합특별시의 새 시도 코드(12)를 몰라 지역을 "찾지 못함"으로 저장한 장소가 있다. 다시 묻지 않으므로 배포만으로는
-홈의 "다녀온 지역"에 돌아오지 않는다. API 컨테이너에서 실행한다.
-
-1. `python -m app.commands.poi_region_backfill --retry-not-found --dry-run`을 실행하고 `candidates` 수를 배포를 총괄하는 사람에게 알린다. geo를 부르지 않고 아무것도 쓰지 않는다.
-2. **그 사람이 결과를 확인한 뒤에만** `--dry-run`을 빼고 한 번 실행한다. geo를 초당 5번까지 부르고, 찾은 지역을 여행 장소에 적는다.
-
-휴지통에 있는 여행의 장소는 묻지 않고 `candidates`에도 세지 않는다. 휴지통에서 되살린 여행의 장소는 명령을 다시 실행하면 채워진다.
-바다처럼 행정구역이 없는 곳은 다시 물어도 그대로 남는다. 실행한 뒤 이 항목을 지운다.
 
 ## 5. 관련 문서
 

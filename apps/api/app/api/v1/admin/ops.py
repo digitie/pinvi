@@ -301,6 +301,7 @@ async def get_capabilities(
 async def get_logs(
     request: Request,
     principal: OpsPrincipal,
+    user: OpsUser,
     source: Annotated[LogSource, Query()] = "system",
     min_level: Annotated[LogLevel | None, Query()] = None,
     q: Annotated[str | None, Query(max_length=200)] = None,
@@ -319,6 +320,7 @@ async def get_logs(
             request_id=request_id,
             page_size=page_size,
             cursor=cursor,
+            audit_actor=_access(principal, user).audit_actor,
         )
         return OpsEnvelope(
             data=OpsLogListData(items=page.items),
@@ -340,6 +342,7 @@ async def get_logs(
 async def get_timeline(
     request: Request,
     principal: OpsPrincipal,
+    user: OpsUser,
     request_id: Annotated[str, Path(max_length=64)],
     local_only: bool = False,
     include_map: bool = False,
@@ -352,7 +355,11 @@ async def get_timeline(
         if client is not None:
             client = client.with_request_id(_rid(request))
         timeline = await reads.build_timeline(
-            request_id, local_only=local_only, map_client=client, include_map=include_map
+            request_id,
+            local_only=local_only,
+            map_client=client,
+            include_map=include_map,
+            audit_actor=_access(principal, user).audit_actor,
         )
         return OpsEnvelope(
             data=OpsTimelineData(request_id=request_id, items=timeline.items),
@@ -622,13 +629,18 @@ def _envelope(
 
 
 @router.get("/overview", response_model=OpsEnvelope[OpsOverviewData], responses=_ERRORS)
-async def get_overview(request: Request, principal: OpsPrincipal) -> Any:
+async def get_overview(request: Request, principal: OpsPrincipal, user: OpsUser) -> Any:
     started = time.monotonic()
 
     async def run() -> OpsEnvelope[Any]:
         _require(principal, "ops:read")
         return _envelope(
-            request, started, await pipe.overview(audit=can_read_audit(principal.scopes))
+            request,
+            started,
+            await pipe.overview(
+                audit=can_read_audit(principal.scopes),
+                audit_actor=_access(principal, user).audit_actor,
+            ),
         )
 
     return await _guard(request, run)
