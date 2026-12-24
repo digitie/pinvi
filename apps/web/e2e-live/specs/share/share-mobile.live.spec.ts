@@ -103,7 +103,7 @@ test.describe('SHR 모바일 (390x844)', () => {
     await shot(page, 'SHR-014', '01-mobile-drawer-share');
 
     // 시트 닫기(헤더 토글이 유일한 닫기) → 지도가 다시 전면.
-    await page.getByRole('button', { name: '패널 닫기' }).click();
+    await page.getByRole('button', { name: '지도 보기' }).click();
     await expect(page.getByTestId('trip-detail-panel')).toBeHidden();
   });
 });

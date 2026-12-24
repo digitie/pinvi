@@ -98,25 +98,7 @@ test.describe('CORE i18n/format', () => {
       annotate(testInfo, 'soft', 'rise/set still pending at test time (ETL 20분 주기)');
     }
 
-    // km distance: TripDayOptimize preview shows `formatDistanceMeters` → "NN.Nkm" / "NNNm"
-    const optimize = page.getByRole('button', { name: /동선|최적/ }).first();
-    if (await optimize.count()) {
-      await optimize.click();
-      const km = page.getByText(/\d+(\.\d)?km|\d+m\b/).first();
-      await expect(km).toBeVisible({ timeout: 20_000 });
-      const kmText = (await km.textContent()) ?? '';
-      expect(kmText).toMatch(/\d+(\.\d)?km|\d+m\b/);
-      expect(kmText).not.toMatch(/mi\b|마일/);
-      annotate(testInfo, 'metric', `distance: ${kmText.trim()}`);
-      // only a preview — do not apply the reorder
-      await page.keyboard.press('Escape');
-    } else {
-      annotate(
-        testInfo,
-        'soft',
-        'TripDayOptimize trigger not found — km format unverified (selector unverified against origin/main)',
-      );
-    }
+    // 거리(km) 표시는 장소가 3곳부터 열리는 동선 비교 창에 있다 — TRIP-037이 본다.
     // any planned arrival time rendered by TripPoiList must be 24h (none is set here; assert no AM/PM leak)
     await expect(page.getByTestId('trip-poi-list')).not.toContainText(/오전|오후/);
     await expect(page.getByTestId('trip-poi-list')).toContainText(PLACES.sosu.slice(0, 2));

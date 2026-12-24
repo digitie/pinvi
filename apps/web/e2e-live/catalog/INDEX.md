@@ -62,9 +62,9 @@ Spec files: 72.
 | TRIP-034 | trip | 여행 복사(복사) — '<제목> copy' 새 초안, 일자·장소·메모가 그대로 | P1 | desktop, mutating, search, poi | scripted | `specs/trip/trip-places.live.spec.ts#TRIP-034` |
 | TRIP-035 | trip | 여행 이름 변경 — 헤더와 목록 카드에 반영, 지역도 함께 | P1 | desktop, mobile, mutating | scripted | `specs/trip/trip-places.live.spec.ts#TRIP-035` |
 | TRIP-036 | trip | 제목만 비우면 저장 버튼이 비활성 — 빈 제목으로 PATCH 불가 | P3 | desktop, mobile | scripted | `specs/trip/trip-places.live.spec.ts#TRIP-036` |
-| TRIP-037 | trip | 동선 최적화 미리보기 — 거리·순서 변경 수를 보여주고 닫으면 순서가 바뀌지 않는다 | P1 | desktop, mutating, search, poi | scripted | `specs/trip/trip-optimize.live.spec.ts#TRIP-037` |
-| TRIP-038 | trip | 동선 최적화 적용 — persist=true 저장, 순서 변경, 두 번째 미리보기는 0곳(적용 비활성) | P1 | desktop, mutating, search, poi | scripted | `specs/trip/trip-optimize.live.spec.ts#TRIP-038` |
-| TRIP-039 | trip | 동선 최적화는 일자 단위 — 장소 2개 미만 일자엔 버튼 없음, 선택한 일자에만 적용 | P2 | desktop, mutating, search, poi | scripted | `specs/trip/trip-optimize.live.spec.ts#TRIP-039` |
+| TRIP-037 | trip | 동선 최적화 미리보기 — 거리와 새 순서를 보여주고 닫으면 순서가 바뀌지 않는다 | P1 | desktop, mutating, search, poi | scripted | `specs/trip/trip-optimize.live.spec.ts#TRIP-037` |
+| TRIP-038 | trip | 동선 최적화 적용 — persist=true 저장, 순서 변경, 다시 열면 더 짧은 순서가 없다 | P1 | desktop, mutating, search, poi | scripted | `specs/trip/trip-optimize.live.spec.ts#TRIP-038` |
+| TRIP-039 | trip | 동선 최적화는 일자 단위 — 장소가 3곳보다 적은 일자에서는 쓸 수 없고, 연 일자에만 적용 | P2 | desktop, mutating, search, poi | scripted | `specs/trip/trip-optimize.live.spec.ts#TRIP-039` |
 | TRIP-040 | trip | 동선 최적화 미리보기 문구 관찰 — 거리 표기와 경고 라인 형태 기록 | P3 | desktop, mutating, search | scripted | `specs/trip/trip-optimize.live.spec.ts#TRIP-040` |
 | TRIP-041 | trip | 목록 정렬 — 시작일 오름차순, 같은 날짜는 제목(한글 collator) 순, 날짜 없는 여행은 맨 뒤 | P2 | desktop, mobile, mutating | scripted | `specs/trip/trip-list.live.spec.ts#TRIP-041` |
 | TRIP-042 | trip | 초안 배지 — 생성 직후 '초안', 상태를 예정으로 바꾸면 배지와 헤더 카운트가 바뀐다 | P2 | desktop, mobile, mutating | scripted | `specs/trip/trip-list.live.spec.ts#TRIP-042` |
@@ -76,11 +76,11 @@ Spec files: 72.
 | TRIP-048 | trip | 모바일 상세 — 패널이 열린 채 시작, 목록 끝 줄에서 일자 추가, 장소 추가/삭제, 헤더 '… · M곳' | P1 | mobile, mutating, search, poi | scripted | `specs/trip/trip-mobile.live.spec.ts#TRIP-048` |
 | TRIP-049 | trip | 모바일 장소 있는 일자 삭제 — 확인 다이얼로그, 삭제 후 '1일차 추가'가 구멍을 가리킨다 | P2 | mobile, mutating, search | scripted | `specs/trip/trip-mobile.live.spec.ts#TRIP-049` |
 | TRIP-050 | trip | 모바일 복사·삭제 — 시트 ⋯ 메뉴로 복사본 생성 후 삭제 | P2 | mobile, mutating, search | scripted | `specs/trip/trip-mobile.live.spec.ts#TRIP-050` |
-| TRIP-051 | trip | 모바일 순서 변경 — 드래그 핸들은 노출되지만 터치 DnD는 수동 확인 | P3 | mobile, mutating, poi | scripted | `specs/trip/trip-mobile.live.spec.ts#TRIP-051` |
+| TRIP-051 | trip | 모바일 순서 변경 — 손잡이 노출, 실제 휴대폰의 끌기는 수동 확인 | P3 | mobile, mutating, poi | scripted | `specs/trip/trip-mobile.live.spec.ts#TRIP-051` |
 | TRIP-052 | trip | 축제(festival) 장소 추가 — 개최 기간 중인 축제를 검색해 일자에 담기 | P3 | desktop, mutating, search, poi | manual |  |
 | TRIP-053 | trip | 장소를 다른 일자로 이동 | P2 | desktop, mobile, mutating, poi | blocked |  |
 | TRIP-054 | trip | 일자별 메모(note) 입력 | P3 | desktop, mobile, mutating | blocked |  |
-| TRIP-055 | trip | 동선 최적화 시작/끝 고정 여부 — 첫 장소(숙소)가 출발점으로 유지되는가 | P3 | desktop, mutating, poi | manual |  |
+| TRIP-055 | trip | 동선 최적화 — 첫 장소(숙소)가 출발점으로 유지된다 | P3 | desktop, mutating, poi | manual |  |
 | TRIP-056 | trip | 빈 상태 — 여행이 없는 계정(user2)에서 '아직 여행이 없습니다.' + '새 여행 만들기' CTA가 폼에 포커스 | P3 | desktop, mobile, a11y, auth | scripted | `specs/trip/trip-user2.live.spec.ts#TRIP-056` |
 | TRIP-057 | trip | 두 번째 사용자 격리 — user1의 비공개 여행은 user2 목록에 없고 URL 직접 접근도 거부 | P2 | desktop, mutating, auth | scripted | `specs/trip/trip-user2.live.spec.ts#TRIP-057` |
 | TRIP-058 | trip | 휴지통 30일 보존 — 만료 시각 = 삭제 시각 + 30일, 복원 가능, 복원 응답은 기한 해제 | P1 | desktop, mobile, mutating | scripted | `specs/trip/trip-list.live.spec.ts#TRIP-058` |
@@ -231,7 +231,7 @@ Spec files: 72.
 | WX-028 | weather | 7일(상한) 여행 D+7~D+13 — 1일차(D+7) found, 5·7일차(D+11·D+13) no_data, unavailable 없음 | P3 | desktop, mutating, weather | scripted | `specs/weather/weather-trip-days.live.spec.ts#WX-028` |
 | WX-029 | weather | 접근성 — 날씨 섹션 aria-label, 아이콘 aria-hidden, 일출·일몰 아이콘 aria-hidden | P3 | desktop, a11y, mutating, weather | scripted | `specs/weather/weather-trip-days.live.spec.ts#WX-029` |
 | WX-040 | weather | 일출·일몰 즉시 계산(astral) — 장소 추가 뒤 새로고침 한 번에 일자 일출·일몰 표시 | P1 | desktop, mutating, weather | scripted | `specs/weather/weather-sun-astral.live.spec.ts#WX-040` |
-| WX-041 | weather | 장소 목록 이름 옆 현재 날씨 배지(아이콘·현재 기온·오늘 최고/최저) → 예보 팝업(시간별·일별·출처) | P1 | desktop, mutating, weather | scripted | `specs/weather/weather-poi-badge.live.spec.ts#WX-041` |
+| WX-041 | weather | 장소 목록 이름 옆 그날 날씨(아이콘·오늘은 지금 기온) → 예보 팝업(시간별·일별·출처) | P1 | desktop, mutating, weather | scripted | `specs/weather/weather-poi-badge.live.spec.ts#WX-041` |
 | WX-042 | weather | 모바일 — 장소 날씨 배지 탭 → 하단 시트 예보, 행 선택 없음 | P2 | mobile, mutating, weather | scripted | `specs/weather/weather-poi-badge.live.spec.ts#WX-042` |
 | WX-045 | weather | 예보 범위 밖 날짜는 새로고침 없이 '예보는 N일 앞까지만' 안내, refresh API는 200·같은 장소 60초 쿨다운 | P2 | desktop, mutating, weather | scripted | `specs/weather/weather-refresh.live.spec.ts#WX-045` |
 | SHR-001 | share | 공유 링크 생성 — 1회성 URL 배너와 목록 상태(활성·무기한) | P1 | desktop, mutating, share | scripted | `specs/share/share-links.live.spec.ts#SHR-001` |
@@ -302,7 +302,7 @@ Spec files: 72.
 | POI-031 | poi | POI 생성 다이얼로그 접근성 — 초기 포커스·Esc 닫기 | P3 | desktop, poi, a11y | scripted | `specs/poi/poi-create.live.spec.ts#POI-031` |
 | POI-032 | poi | 기존 POI 마커 우클릭은 생성이 아니라 편집기를 연다 | P3 | desktop, mutating, poi | scripted | `specs/poi/poi-create.live.spec.ts#POI-032` |
 | POI-040 | poi | 장소 편집기 — 마커 색·아이콘·도착·출발·예산 항목 기본 접힘, 예산은 링크 아래 | P2 | desktop, mutating, poi | scripted | `specs/trip/trip-list-panel.live.spec.ts#POI-040` |
-| POI-041 | poi | 장소 파일 버튼은 '마커 편집' 옆, 업로드하면 개수 표시 | P2 | desktop, mutating, poi | scripted | `specs/trip/trip-list-panel.live.spec.ts#POI-041` |
+| POI-041 | poi | 장소 파일은 ⋯에서 열고, 업로드하면 ⋯에 개수 표시 | P2 | desktop, mutating, poi | scripted | `specs/trip/trip-list-panel.live.spec.ts#POI-041` |
 | POI-045 | poi | 장소 정보 패널 — 머리글(제목·날씨 버튼)·동작 줄(저장·길찾기), 영업 정보·지도 앱 펼침 | P1 | desktop, mutating, poi, search | scripted | `specs/poi/poi-place-info.live.spec.ts#POI-045` |
 | POI-046 | poi | 장소 정보 '다시 읽어오기' — 성공 시 덮어쓰기 안내, 60초 안 재요청은 429 안내 | P1 | desktop, mutating, poi, search | scripted | `specs/poi/poi-place-info.live.spec.ts#POI-046` |
 | POI-047 | poi | 장소 삭제 후 다시 추가하면 영업 정보를 새로 받는다(장소별 저장, 삭제 시 함께 삭제) | P2 | desktop, mutating, poi, search | scripted | `specs/poi/poi-place-info.live.spec.ts#POI-047` |

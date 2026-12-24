@@ -22,6 +22,7 @@ import {
   poiRows,
   revealCreateForm,
   tripIdFromUrl,
+  choosePoiMenu,
 } from './live';
 
 export {
@@ -213,7 +214,7 @@ export async function dragPoiToDay(page: Page, from: number, dayIndex: number): 
 /** Opens the inline PoiEditor for row `index` and sets the 메모 field. */
 export async function setPoiNote(page: Page, index: number, note: string): Promise<void> {
   const row = poiRows(page).nth(index);
-  await row.getByRole('button', { name: '마커 편집' }).click();
+  await choosePoiMenu(page, row, '장소 편집');
   const editor = page.getByTestId('poi-editor');
   await expect(editor).toBeVisible();
   await editor.locator('#poi-edit-note').fill(note);
@@ -223,7 +224,7 @@ export async function setPoiNote(page: Page, index: number, note: string): Promi
 
 export async function deletePoi(page: Page, index: number): Promise<void> {
   const before = await poiRows(page).count();
-  await poiRows(page).nth(index).getByRole('button', { name: '장소 삭제' }).click();
+  await choosePoiMenu(page, poiRows(page).nth(index), '장소 삭제');
   await expect(poiRows(page)).toHaveCount(before - 1);
 }
 

@@ -571,7 +571,7 @@ test.describe('여행 목록 — 시트 높이와 밀기', () => {
     await enter(page);
     const touch = await finger(page);
     await scroller(page).evaluate((el) => (el.scrollTop = 150));
-    await touch.swipe(150, 400, 480);
+    await touch.swipe(150, 400, 480, 200); // 멈췄다 떼어 미끄러지지 않게 한다
     await expect(list(page)).toBeVisible();
     await scroller(page).evaluate((el) => (el.scrollTop = 0));
     await touch.swipe(150, 350, 650);
@@ -677,14 +677,13 @@ test.describe('여행 목록 — 뒤로 가기', () => {
     await enter(page);
     await openPlace(page, 4);
     const badge = detail(page).getByTestId('weather-badge').first();
-    const weather = detail(page).getByRole('region', { name: '날씨·예보' });
+    const weather = detail(page).getByRole('button', { name: '날씨 닫기' });
     await badge.tap();
     await expect(weather).toBeVisible();
-    await back(page, 2);
-    await expect(weather).toHaveCount(0);
-    await expect(detail(page)).toBeVisible();
+    await back(page, 3); // 상세, 펼친 높이, 날씨. 뒤로 한 번에 날씨와 높이가 함께 돌아온다.
+    await expect(detail(page)).toHaveAttribute('data-expanded', 'false');
     await badge.tap();
-    await expect(weather).toBeVisible();
+    await expect(detail(page)).toHaveAttribute('data-expanded', 'true');
     await page.getByTestId('place-info-close').tap();
     await expectList(page);
     await back(page, 0);
@@ -817,7 +816,7 @@ test.describe('여행 목록 — 장소 줄', () => {
     await enter(page);
     await expect(page.locator('[data-poi-drag-handle]')).toHaveCount(0);
     await poiRow(page, 3).getByTestId('trip-poi-menu').tap();
-    await expect(page.getByRole('button', { name: '파일 2개' })).toBeVisible();
+    await expect(page.getByRole('button', { name: '파일 2개', exact: true })).toBeVisible();
     for (const name of ['장소 편집', '위로', '아래로', '다른 날짜로', '장소 삭제'])
       await expect(page.getByRole('button', { name, exact: true })).toHaveCount(0);
     await back(page, 1);

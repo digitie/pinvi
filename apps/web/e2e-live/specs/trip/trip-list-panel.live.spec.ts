@@ -4,7 +4,7 @@
  * Every test creates its own `[e2e]` trip and removes POIs + files + trip in afterEach.
  */
 import { expect, test, type Page } from '@playwright/test';
-import { createTrip, deleteTrip, loginAsUser } from '../../helpers/live';
+import { choosePoiMenu, createTrip, deleteTrip, loginAsUser } from '../../helpers/live';
 import {
   attachmentSection,
   createManualPoi,
@@ -102,7 +102,7 @@ test.describe('trip list panel (desktop)', () => {
   test('POI-040 장소 편집기 — 마커 색·아이콘·도착·출발·예산은 기본 접힘, 예산은 링크 아래', async ({ page }) => {
     const id = await freshTrip(page, '편집 접힘');
     const { title } = await createManualPoi(page, id, e2eName('접힘'));
-    await poiRow(page, title).getByRole('button', { name: '마커 편집' }).click();
+    await choosePoiMenu(page, poiRow(page, title), '장소 편집');
     const editor = page.getByTestId('poi-editor');
     await expect(editor).toBeVisible();
     for (const name of ['마커 색', '아이콘', '도착·출발', '예산·실제 비용']) {
@@ -124,26 +124,20 @@ test.describe('trip list panel (desktop)', () => {
     await expect(editor).toBeHidden();
   });
 
-  test('POI-041 장소 파일 버튼은 마커 편집 옆, 올리면 개수가 보인다', async ({ page }) => {
+  test('POI-041 장소 파일은 ⋯에서 열고, 올리면 ⋯에 개수가 보인다', async ({ page }) => {
     const id = await freshTrip(page, '장소 파일');
     const { title } = await createManualPoi(page, id, e2eName('파일버튼'));
     const row = poiRow(page, title);
-    const toggle = row.getByRole('button', { name: '장소 파일 목록 열기' });
-    const edit = row.getByRole('button', { name: '마커 편집' });
-    await expect(toggle).toBeVisible();
-    const toggleBox = (await toggle.boundingBox())!;
-    const editBox = (await edit.boundingBox())!;
-    expect(toggleBox.x).toBeLessThan(editBox.x);
-    expect(Math.abs(toggleBox.y + toggleBox.height / 2 - (editBox.y + editBox.height / 2))).toBeLessThan(8);
-    await expect(toggle).toHaveAttribute('data-attachment-count', '0');
+    const menu = row.getByTestId('trip-poi-menu');
+    await expect(menu).toHaveAccessibleName(/메뉴$/);
     await expect(row.locator('section[aria-label="첨부"]')).toHaveCount(0);
 
-    await toggle.click();
+    await choosePoiMenu(page, row, '파일 추가');
     const section = row.locator('section[aria-label="첨부"]');
     const fileRow = await uploadTo(section, { name: e2eFileName('poi-count', 'jpg'), mimeType: 'image/jpeg', buffer: JPEG_BYTES });
-    await expect(row.getByTestId('trip-attachment-toggle')).toHaveAttribute('data-attachment-count', '1');
+    await expect(menu).toHaveAccessibleName(/파일 1개$/);
     await snap(page, 'POI-041', 'poi-file-count');
     await deleteAttachmentRow(fileRow);
-    await expect(row.getByTestId('trip-attachment-toggle')).toHaveAttribute('data-attachment-count', '0');
+    await expect(menu).toHaveAccessibleName(/메뉴$/);
   });
 });

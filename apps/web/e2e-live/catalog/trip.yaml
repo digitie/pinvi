@@ -564,7 +564,7 @@
     - data: Map has 영월 고씨굴 feature
   data_sources: [map:heritage, geo]
   steps:
-    - 당일 영월 → 고씨굴 추가 → '마커 편집' → 메모 입력 → 저장 → 새로고침
+    - 당일 영월 → 고씨굴 추가 → ⋯ → '장소 편집' → 메모 입력 → 저장 → 새로고침
   expected:
     - 행에 메모 텍스트, 새로고침 후 유지
   cleanup:
@@ -644,7 +644,7 @@
 
 # ───────────────────────────── route optimize ─────────────────────────────
 - id: TRIP-037
-  title: 동선 최적화 미리보기 — 거리·순서 변경 수를 보여주고 닫으면 순서가 바뀌지 않는다
+  title: 동선 최적화 미리보기 — 거리와 새 순서를 보여주고 닫으면 순서가 바뀌지 않는다
   priority: P1
   tags: [desktop, mutating, search, poi]
   preconditions:
@@ -652,10 +652,10 @@
     - data: Map has 불국사·경주역·석굴암·첨성대·국립경주박물관
   data_sources: [map:heritage, map:transport, map:museum, geo, transport:route]
   steps:
-    - 당일 경주, 1일차에 지그재그 순서로 5곳 → '동선 최적화' → '닫기' → 새로고침
+    - 당일 경주, 1일차에 지그재그 순서로 5곳 → 날짜 ⋯ → '동선 최적화' → '취소' → 새로고침
   expected:
     - POST /days/1/optimize persist=false
-    - 미리보기에 거리('123m'|'1.2km'), '순서 변경 N곳', '기존 … → 최적 …' 또는 '최단 경로 추정 거리'
+    - 비교 창에 거리('123m'|'1.2km')와 새 순서, 줄마다 '전 N번째'|'그대로'
     - 닫은 뒤·새로고침 뒤 순서 불변
   cleanup:
     - afterEach deleteTrip(id)
@@ -663,34 +663,34 @@
   spec: specs/trip/trip-optimize.live.spec.ts#TRIP-037
 
 - id: TRIP-038
-  title: 동선 최적화 적용 — persist=true 저장, 순서 변경, 두 번째 미리보기는 0곳(적용 비활성)
+  title: 동선 최적화 적용 — persist=true 저장, 순서 변경, 다시 열면 더 짧은 순서가 없다
   priority: P1
   tags: [desktop, mutating, search, poi]
   preconditions:
     - account: test@test.com (user)
   data_sources: [map:heritage, map:transport, map:museum, geo, transport:route]
   steps:
-    - TRIP-037과 같은 seed → '동선 최적화' → '적용' → 새로고침 → 다시 '동선 최적화'
+    - TRIP-037과 같은 seed → 날짜 ⋯ → '동선 최적화' → '이 순서로 바꾸기' → 새로고침 → 다시 연다
   expected:
-    - persist=true 요청 200, 미리보기 닫힘, 순서가 바뀌되 집합 동일, 새로고침 후 유지
-    - 재미리보기 '순서 변경 0곳', '적용' 비활성
+    - persist=true 요청 200, 창 닫힘, 순서가 바뀌되 집합과 첫 장소 동일, 새로고침 후 유지
+    - 다시 열면 trip-optimize-best, '이 순서로 바꾸기' 없음
   cleanup:
     - afterEach deleteTrip(id)
   automation: scripted
   spec: specs/trip/trip-optimize.live.spec.ts#TRIP-038
-  notes: 라이브 라우팅이 seed 순서를 이미 최적으로 판단하면 skip(0곳).
+  notes: 라이브 라우팅이 seed 순서를 이미 최적으로 판단하면 skip.
 
 - id: TRIP-039
-  title: 동선 최적화는 일자 단위 — 장소 2개 미만 일자엔 버튼 없음, 선택한 일자에만 적용
+  title: 동선 최적화는 일자 단위 — 장소가 3곳보다 적은 일자에서는 쓸 수 없고, 연 일자에만 적용
   priority: P2
   tags: [desktop, mutating, search, poi]
   preconditions:
     - account: test@test.com (user)
   data_sources: [map:heritage, geo, transport:route]
   steps:
-    - 1박2일: 1일차 2곳, 2일차 1곳 → 2일차 선택 → 1일차 선택 → 최적화
+    - 1박2일: 1일차 3곳, 2일차 1곳 → 2일차 ⋯ → 1일차 ⋯ → 최적화
   expected:
-    - 2일차: trip-day-optimize 없음; 1일차: 1개, 요청 경로 /days/1/optimize
+    - 2일차: trip-day-optimize-open 비활성; 1일차: 요청 경로 /days/1/optimize
     - 2일차 순서 불변
   cleanup:
     - afterEach deleteTrip(id)
@@ -849,7 +849,7 @@
     - data: Map has 성산일출봉
   data_sources: [map:heritage, geo]
   steps:
-    - 날짜 없는 여행 → 상세(시트가 열리고 펼친 채 시작) → 목록 끝 '1일차 추가'(trip-add-day) → 성산일출봉 추가 → 헤더 '패널 닫기' → 지도 확인 → 다시 열기 → 삭제
+    - 날짜 없는 여행 → 상세(시트가 열리고 펼친 채 시작) → 목록 끝 '1일차 추가'(trip-add-day) → 성산일출봉 추가 → 헤더 '지도' → 지도 확인 → 다시 열기 → 삭제
   expected:
     - 시트 보임 + 'trip-panel-expand' 이름 '패널 줄이기', trip-add-day 1개(레이아웃 공통)
     - 헤더 둘째 줄 '날짜 미정 · 1곳' → '날짜 미정 · 0곳'(일수 없음), 마커 1개
@@ -892,7 +892,7 @@
   spec: specs/trip/trip-mobile.live.spec.ts#TRIP-050
 
 - id: TRIP-051
-  title: 모바일 순서 변경 — 드래그 핸들은 노출되지만 터치 DnD는 수동 확인
+  title: 모바일 순서 변경 — 손잡이 노출, 실제 휴대폰의 끌기는 수동 확인
   priority: P3
   tags: [mobile, mutating, poi]
   preconditions:
@@ -901,12 +901,12 @@
   steps:
     - 당일 + 2곳 → 행의 '끌어서 순서 변경' 핸들 확인 (수동: 길게 눌러 끌기)
   expected:
-    - 스크립트: 핸들·draggable=true 존재. 수동: 터치 드래그로 순서가 바뀌는지 (HTML5 DnD는 모바일 Safari/Chrome에서 기본 미지원 가능)
+    - 스크립트: 손잡이 존재, HTML5 끌기는 꺼짐(draggable=false). 수동: 손잡이나 길게 누르기로 끌어 순서와 날짜가 바뀌는지
   cleanup:
     - afterEach deleteTrip(id)
   automation: scripted
   spec: specs/trip/trip-mobile.live.spec.ts#TRIP-051
-  notes: 터치 DnD 결과는 manual 확인 항목(스크립트는 노출만 단언).
+  notes: 끌기 동작은 로컬 e2e(trip-list-sheet)가 터치 입력으로 확인한다. 실제 휴대폰은 manual.
 
 # ───────────────────────────── manual / blocked ─────────────────────────────
 - id: TRIP-052
@@ -959,7 +959,7 @@
   notes: TripDay.note는 API/DB에 있으나(copy_trip이 복제) 웹 일자 설정 다이얼로그는 이름·날짜·색만 노출(TripDayControls.tsx). 장소별 메모는 TRIP-032로 커버.
 
 - id: TRIP-055
-  title: 동선 최적화 시작/끝 고정 여부 — 첫 장소(숙소)가 출발점으로 유지되는가
+  title: 동선 최적화 — 첫 장소(숙소)가 출발점으로 유지된다
   priority: P3
   tags: [desktop, mutating, poi]
   preconditions:
@@ -968,11 +968,11 @@
   steps:
     - 1일차 첫 행에 숙소, 이후 4곳 → 미리보기 → 적용
   expected:
-    - 관찰·기록: 첫/마지막 행이 고정되는지(two_opt 전략의 open/closed tour), 거리 감소율
+    - 첫 장소는 고정된다(start_poi_id). 마지막 장소는 바뀔 수 있다. 거리 감소율을 기록
   cleanup:
     - 여행 삭제
   automation: manual
-  notes: UI에 시작/종료 고정 옵션이 없다(TripDayOptimize.tsx는 strategy two_opt만 전송). 서버 동작 관찰 후 기대값을 확정하면 scripted로 승격.
+  notes: 2026-12-24 소유자 결정으로 첫 장소를 고정한다. TRIP-038이 첫 장소를 단언한다.
 
 - id: TRIP-056
   title: 빈 상태 — 여행이 없는 계정(user2)에서 '아직 여행이 없습니다.' + '새 여행 만들기' CTA가 폼에 포커스

@@ -5,7 +5,7 @@
  * API: GET /trips/{id}/pois/{poi}/place-details, POST …/place-details/refresh (배포 뒤에만 존재).
  */
 import { expect, test, type Page, type Response } from '@playwright/test';
-import { closePanel, createTrip, deleteTrip, loginAsUser, searchAndAddPlace } from '../../helpers/live';
+import { choosePoiMenu, closePanel, createTrip, deleteTrip, loginAsUser, searchAndAddPlace } from '../../helpers/live';
 import { e2eName, gotoTrip, poiRow, selectDay, snap } from '../../helpers/poi';
 
 const START = '2026-11-20';
@@ -64,7 +64,7 @@ test.describe('POI place info (desktop)', () => {
     const p = panel(page);
     await expect(p.getByTestId('place-info-title')).toHaveText(title);
     await expect.soft(p.getByTestId('weather-badge'), '머리글 날씨 버튼').toBeVisible({ timeout: 45_000 });
-    await expect(p.getByTestId('saved-mark')).toContainText('일정에 저장됨');
+    await expect(p.getByTestId('place-show-in-plan')).toContainText('일정에서 보기');
     // 날씨는 접지 않는다 — 제목 없이 이름만 있는 영역.
     await expect(p.getByRole('region', { name: '날씨·예보' })).toBeAttached();
     for (const key of ['hours', 'maps']) {
@@ -116,7 +116,7 @@ test.describe('POI place info (desktop)', () => {
     if (await panel(page).isVisible()) await panel(page).getByTestId('place-info-close').click();
     const firstBody = (await (await openPanelFromRow(page, title)).json()) as { data: { poi_id: string; fetched_at: string | null; status: string } };
     await panel(page).getByTestId('place-info-close').click();
-    await poiRow(page, title).getByRole('button', { name: '장소 삭제' }).click();
+    await choosePoiMenu(page, poiRow(page, title), '장소 삭제');
     await expect(poiRow(page, title)).toHaveCount(0);
     await gotoTrip(page, id);
     await selectDay(page, 1);

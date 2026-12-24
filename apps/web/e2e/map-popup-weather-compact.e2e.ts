@@ -406,9 +406,8 @@ test.describe('컴팩트 팝업·날씨 — 일정', () => {
     const panel = page.getByTestId('place-info-panel');
     await expect(panel).toBeVisible();
     await expect(panel.getByTestId('place-info-memo')).toContainText('입구에서 만나기');
-    // 저장은 상태 표시라 누르는 버튼이 아니다.
-    await expect(panel.getByTestId('saved-mark')).toContainText('일정에 저장됨');
-    await expect(panel.getByRole('button', { name: /저장/ })).toHaveCount(0);
+    // 담긴 장소의 단추는 일정 목록에서 그 줄을 보여 준다(2026-12-24).
+    await expect(panel.getByTestId('place-show-in-plan')).toHaveText(/일정에서 보기$/);
     const maps = panel.getByTestId('place-info-maps-toggle');
     for (const target of [maps, panel.getByTestId('weather-badge')]) {
       const size = (await target.boundingBox())!;
@@ -1504,10 +1503,8 @@ test.describe('컴팩트 팝업·날씨 — 뒤로 가기', () => {
     await openMobileTripPanel(page);
     await expect(detail).toHaveCount(0);
     await expect(page.getByTestId('trip-panel-sheet-header')).toBeInViewport({ ratio: 1 });
-    await backAfterClose(page, 1);
-    await expect(page.getByTestId('trip-detail-panel')).toBeHidden();
-    await expect(page).toHaveURL(new RegExp(`/trips/${tripId}$`));
-    await page.goBack();
+    // 목록에서 연 상세라 보던 목록으로 돌아온 것이다(2026-12-24). 뒤로 한 번에 나간다.
+    await backAfterClose(page, 0);
     await expect(page).toHaveURL(/\/trips$/);
   });
 
@@ -1610,10 +1607,9 @@ test.describe('컴팩트 팝업·날씨 — 뒤로 가기', () => {
     await page.getByRole('link', { name: '여행 목록' }).first().click();
     await page.getByTestId('discard-confirm').getByRole('button', { name: '버리기' }).click();
     await expect(page).toHaveURL(/\/trips$/);
-    // 방문 기록에 남은 자리가 없다.
+    // 뒤로 가도 나온 여행이 다시 열리지 않는다(2026-12-24). 목록이 첫 화면이라 빈 화면으로 나간다.
     await page.goBack();
-    await expect(page).toHaveURL(new RegExp(`/trips/${tripId}$`));
-    await expect(page.getByTestId('poi-editor')).toHaveCount(0);
+    await expect(page).toHaveURL('about:blank');
   });
 
   for (const viewport of [

@@ -57,9 +57,15 @@ export async function openDayInfo(page: Page, dayLabel = '1일차'): Promise<Loc
   return content;
 }
 
+/** 고른 날짜의 장소 목록. 다른 날짜의 장소도 같은 모양의 줄로 함께 보인다(2026-12-24). */
+export const selectedDayPlaces = (page: Page): Locator =>
+  page.locator(
+    '[data-testid="trip-day-row"]:has([role="tab"][aria-selected="true"]) [data-testid="trip-poi-list"]',
+  );
+
 /** 장소 줄 ⋯ → 항목 하나. 편집, 삭제, 순서와 날짜 바꾸기, 파일은 모두 이 메뉴에 있다. */
 export async function choosePoiMenu(page: Page, item: string | RegExp, row?: Locator) {
-  await (row ?? page.getByTestId('trip-poi-list').getByRole('listitem').first())
+  await (row ?? selectedDayPlaces(page).getByRole('listitem').first())
     .getByTestId('trip-poi-menu')
     .click();
   await page.getByRole('button', { name: item, exact: typeof item === 'string' }).click();
