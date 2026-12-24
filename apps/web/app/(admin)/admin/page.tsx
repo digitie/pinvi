@@ -84,7 +84,7 @@ function BarSeries({
   testId: string;
 }) {
   const max = Math.max(1, ...values.map((value) => Math.max(value.primary, value.secondary ?? 0)));
-  const primaryClass = tone === 'blue' ? 'bg-info-text' : 'bg-emerald-600';
+  const primaryClass = tone === 'blue' ? 'bg-admin-info' : 'bg-emerald-600';
   const secondaryClass = tone === 'blue' ? 'bg-error-text' : 'bg-amber-500';
   return (
     <div className="rounded-sm border border-hairline bg-canvas p-4" data-testid={testId}>
@@ -94,7 +94,7 @@ function BarSeries({
       </div>
       <div className="mt-4 flex h-36 items-end gap-1" aria-hidden="true">
         {values.map((value) => (
-          <div key={value.label} className="flex min-w-0 flex-1 items-end gap-px">
+          <div key={value.label} className="flex h-full min-w-0 flex-1 items-end gap-px">
             <div
               className={`w-full rounded-t-sm ${primaryClass}`}
               style={{ height: `${Math.max(4, (value.primary / max) * 100)}%` }}
@@ -144,21 +144,21 @@ export default function AdminDashboardPage() {
   }, []);
 
   const cards: { label: string; value: string; hint: string }[] = [
-    { label: '사용자 총 수', value: formatNumber(stats?.users_total), hint: 'deleted 제외' },
+    { label: '사용자 총 수', value: formatNumber(stats?.users_total), hint: '삭제 제외' },
     { label: '24h 가입', value: formatNumber(stats?.users_24h), hint: '최근 24시간' },
     {
       label: '인증 대기',
       value: formatNumber(stats?.users_pending_verification),
-      hint: 'pending_verification',
+      hint: '이메일 확인 전',
     },
-    { label: '여행 총 수', value: formatNumber(stats?.trips_total), hint: 'deleted 제외' },
-    { label: '활성 여행', value: formatNumber(stats?.trips_active), hint: 'planned / in_progress' },
-    { label: 'POI 총 수', value: formatNumber(stats?.pois_total), hint: 'deleted 제외' },
-    { label: '이메일 큐 대기', value: formatNumber(stats?.email_queue_pending), hint: 'pending' },
+    { label: '여행 총 수', value: formatNumber(stats?.trips_total), hint: '삭제 제외' },
+    { label: '활성 여행', value: formatNumber(stats?.trips_active), hint: '계획 중·여행 중' },
+    { label: 'POI 총 수', value: formatNumber(stats?.pois_total), hint: '삭제 제외' },
+    { label: '이메일 큐 대기', value: formatNumber(stats?.email_queue_pending), hint: '발송 전' },
     {
       label: 'API 실패 24h',
       value: formatNumber(stats?.api_calls_failed_24h),
-      hint: `${formatNumber(stats?.api_calls_24h)} calls / ${formatPercent(
+      hint: `${formatNumber(stats?.api_calls_24h)}건 중 ${formatPercent(
         stats?.api_failure_rate_pct,
       )}`,
     },
@@ -189,7 +189,7 @@ export default function AdminDashboardPage() {
   );
 
   return (
-    <AdminPage title="대시보드" description="Pinvi app DB 기준 운영 지표">
+    <AdminPage title="홈" description="서비스 상태와 이용 현황">
       {error && <p className="rounded-sm bg-error-bg p-3 text-sm text-error-text">{error}</p>}
 
       <Section title="시스템 상태">
@@ -259,7 +259,11 @@ export default function AdminDashboardPage() {
               <p className="text-xs text-muted">{formatPercent(diskUsagePct)}</p>
             </div>
             <div className="mt-4 h-2 overflow-hidden rounded-sm bg-surface-soft">
-              <div className="h-full bg-info-text" style={{ width: `${diskUsagePct}%` }} />
+              <div
+                className="h-full bg-admin-info"
+                data-testid="admin-disk-bar"
+                style={{ width: `${diskUsagePct}%` }}
+              />
             </div>
             <p className="mt-3 text-xs text-muted">
               {formatBytes(stats?.capacity.disk_used_bytes)} /{' '}
@@ -308,18 +312,6 @@ export default function AdminDashboardPage() {
           </div>
         </div>
         <p className="mt-2 text-xs text-muted">갱신 시각 {formatDateTime(stats?.generated_at)}</p>
-      </Section>
-
-      <Section title="Admin 보강 Task">
-        <ul className="list-inside list-disc space-y-1 text-sm text-ink">
-          <li>T-208 Admin IA, placeholder, 시스템 상태 보드.</li>
-          <li>T-209 Feature 검색·상세·source/override read-only.</li>
-          <li>T-210 Feature 변경 요청 승인·반려, audit/idempotency/kill-switch.</li>
-          <li>T-211 ETL/provider sync 운영 화면과 Dagster 연결.</li>
-          <li>T-212 Dedup review, integrity, debug logs.</li>
-          <li>T-213 카테고리 매핑, T-214 dev-only seed/reset, T-215 N150 배치 검증.</li>
-          <li>T-265 추천 여행 작성기: 목록/생성/편집/POI/첨부 관리.</li>
-        </ul>
       </Section>
     </AdminPage>
   );

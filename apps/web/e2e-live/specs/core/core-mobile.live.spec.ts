@@ -1,7 +1,7 @@
 /**
  * CORE — mobile UX (runs under the 390x844 project; desktop project skips where noted).
  * Selectors: components/map/DetailPanel.tsx(공용 DetailSheet, 지도를 막지 않는다), components/trips/TripDetail.tsx
- * (mobile header '패널 열기/닫기', aside#trip-detail-panel, day tabs), components/app/AppShell.tsx.
+ * (mobile header '목록/지도', aside#trip-detail-panel, day tabs), components/app/AppShell.tsx.
  * 2026-12-12: the mobile trip sheet starts open + expanded (list first) — map checks close it first
  * (`revealTripMap`).
  */
@@ -99,19 +99,19 @@ test.describe('CORE mobile', () => {
       tripId = null;
     });
 
-    test('CORE-020 일자 패널 — 열린 채 시작/닫기/다시 열기/일자 전환 (스와이프 미구현 → 버튼 경로)', async ({ page }, testInfo) => {
+    test('CORE-020 일자 패널 — 열린 채 시작/닫기/다시 열기/일자 전환 (단추 경로)', async ({ page }, testInfo) => {
       await page.goto(`/trips/${tripId}`);
       await waitForMapCanvas(page);
-      // 2026-12-12: the sheet starts open and expanded (list first); the header toggle is the only close control
+      // 2026-12-12: the sheet starts open and expanded (list first)
       const panel = page.getByTestId('trip-detail-panel');
       await expect(panel).toBeVisible();
-      const closeToggle = page.getByRole('button', { name: '패널 닫기' });
-      await expect(closeToggle).toHaveCount(1); // the sheet's own X was removed
+      const closeToggle = page.getByRole('button', { name: '지도 보기' });
+      await expect(closeToggle).toHaveCount(1);
       await expect(closeToggle).toHaveAttribute('aria-expanded', 'true');
       await expect(page.getByTestId('trip-panel-expand')).toHaveAccessibleName('패널 줄이기');
       await closeToggle.tap();
       await expect(panel).toBeHidden();
-      const toggle = page.getByRole('button', { name: '패널 열기' });
+      const toggle = page.getByRole('button', { name: '일정 목록 보기' });
       await expect(toggle).toHaveAttribute('aria-expanded', 'false');
       await toggle.tap();
       await expect(panel).toBeVisible();
@@ -122,13 +122,12 @@ test.describe('CORE mobile', () => {
       await day2.tap();
       await expect(day2).toHaveAttribute('aria-selected', 'true');
       await expect(page.getByRole('tab', { name: /(?:^|\s)1일차$/ })).toHaveAttribute('aria-selected', 'false');
-      // swipe gesture on the drawer should NOT break anything (no handler exists — documented gap)
       // 패널은 아래 시트다(처음엔 헤더 아래까지 펼친 상태) — 시트 안쪽을 누른다.
       await page.touchscreen.tap(10, 700);
       await shot(page, 'CORE-020', 'day2');
       await page.locator('button[aria-controls="trip-detail-panel"][aria-expanded="true"]:visible').first().tap();
       await expect(panel).toBeHidden();
-      annotate(testInfo, 'gap', 'TripDetail.tsx에 스와이프 제스처 핸들러 없음 — 버튼 경로만 검증');
+      annotate(testInfo, 'scope', '밀어서 여닫기는 로컬 e2e(trip-list-sheet)가 확인한다 — 여기서는 단추 경로만');
     });
 
     test('CORE-021 통계 칩이 남쪽 핀을 가리지 않는다(#623)', async ({ page }) => {

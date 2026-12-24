@@ -35,6 +35,7 @@ import {
   waitForMapIdle,
   waitForRequest,
   withRateLimitRetry,
+  openOptimize,
 } from '../../helpers/live';
 import {
   copyTripViaUi,
@@ -206,36 +207,38 @@ async function dayPoiTitlesById(page: Page, tripId: string, day: number): Promis
 }
 
 /**
- * Optimize preview, then apply. The preview's `ordered_poi_ids` is the expected order: the UI's
- * '순서 변경 N곳' counts sort-key rewrites (services/trip.py re-ranks every POI), so N > 0 does not
- * mean the order changes. After apply the persisted order (reload) must equal the preview's.
+ * 비교 창을 열어 새 순서를 보고 저장한다. 더 짧은 순서가 없으면 바꾸기가 보이지 않는다.
+ * 저장한 뒤의 순서는 미리 본 `ordered_poi_ids`와 같아야 하고, 첫 장소는 그대로여야 한다.
  */
 async function checkOptimize(page: Page, s: TripScenario, day: number, tripId: string): Promise<void> {
   await selectDay(page, `${day}일차`);
   const before = await poiTitles(page);
-  const optimize = page.getByTestId('trip-day-optimize');
-  await expect(optimize).toBeVisible();
+  if (before.length < 3) {
+    note('skip-check', `optimize day ${day}: 장소가 3곳보다 적다`);
+    return;
+  }
   const preview = waitForRequest(page, new RegExp(`/days/${day}/optimize$`));
-  await optimize.getByRole('button', { name: '동선 최적화' }).click();
+  const optimize = await openOptimize(page, day);
   const res = await preview;
   expect(res.ok(), `${s.id} optimize preview day ${day}`).toBeTruthy();
   expect((res.request().postDataJSON() as { persist: boolean }).persist).toBe(false);
   await expect(optimize).toContainText(DISTANCE);
-  await expect(optimize).toContainText(/순서 변경 \d+곳/);
-  const moves = Number(/순서 변경 (\d+)곳/.exec(await optimize.innerText())?.[1] ?? '0');
   const ordered = ((await res.json()) as { data?: { ordered_poi_ids?: string[] } }).data?.ordered_poi_ids ?? [];
   const titles = await dayPoiTitlesById(page, tripId, day);
   const expected = ordered.map((id) => titles.get(id) ?? `?${id}`);
   expect(expected.length, `${s.id} optimize day ${day}: preview covers every POI`).toBe(before.length);
-  const reorders = expected.some((t, i) => t !== before[i]);
-  note('optimize', `day ${day}: '순서 변경 ${moves}곳', order ${reorders ? 'changes' : 'unchanged'}`);
-  if (moves === 0) {
-    await optimize.getByRole('button', { name: '닫기', exact: true }).click();
+  const best = optimize.getByTestId('trip-optimize-best');
+  await expect(best.or(optimize.getByTestId('trip-optimize-order'))).toBeVisible();
+  const already = await best.isVisible();
+  note('optimize', `day ${day}: ${already ? 'already shortest' : 'shorter order found'}`);
+  if (already) {
+    await optimize.getByRole('button', { name: /^(취소|닫기)$/ }).last().click();
     expect(await poiTitles(page)).toEqual(before);
     return;
   }
+  expect(expected[0], `${s.id} optimize day ${day}: first place stays`).toBe(before[0]);
   const apply = waitForRequest(page, new RegExp(`/days/${day}/optimize$`));
-  await optimize.getByRole('button', { name: '적용', exact: true }).click();
+  await optimize.getByRole('button', { name: '이 순서로 바꾸기' }).click();
   const applied = await apply;
   expect(applied.ok(), `${s.id} optimize apply day ${day}`).toBeTruthy();
   expect((applied.request().postDataJSON() as { persist: boolean }).persist).toBe(true);

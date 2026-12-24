@@ -1,8 +1,8 @@
 /**
  * NTF — admin read-only surfaces for notifications.
- * Cases: NTF-022 (이메일 큐), NTF-023 (ETL 요약 Telegram outbox 카드), NTF-024 (API 호출 로그 토큰 마스킹).
+ * Cases: NTF-022 (이메일 발송), NTF-023 (운영 개요 Telegram outbox 카드), NTF-024 (API 호출 로그 토큰 마스킹).
  *
- * UI: apps/web/app/(admin)/admin/emails/page.tsx, admin/etl/page.tsx, admin/api-calls/page.tsx
+ * UI: apps/web/app/(admin)/admin/emails/page.tsx, admin/ops/page.tsx, admin/api-calls/page.tsx
  */
 import { expect, test } from '@playwright/test';
 import { appAlerts, loginAsAdmin, shot } from '../../helpers/live';
@@ -14,7 +14,7 @@ test.describe('NTF admin — 알림 운영 화면 (read-only)', () => {
     await loginAsAdmin(page);
   });
 
-  test('NTF-022 /admin/emails 이메일 큐 smoke: 제목·deliverability 카드·상태 필터', async ({
+  test('NTF-022 /admin/emails 이메일 발송 smoke: 제목·deliverability 카드·상태 필터', async ({
     page,
   }) => {
     const [res] = await Promise.all([
@@ -22,7 +22,7 @@ test.describe('NTF admin — 알림 운영 화면 (read-only)', () => {
       page.goto('/admin/emails'),
     ]);
     expect(res.ok()).toBeTruthy();
-    await expect(page.getByRole('heading', { name: '이메일 큐' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: '이메일 발송' })).toBeVisible();
     await expect(page.getByTestId('admin-email-deliverability')).toBeVisible();
     await expect(page.getByTestId('admin-email-deliverability-status')).not.toHaveText('');
     await expect(page.getByTestId('admin-emails-status-filter')).toBeVisible();
@@ -32,13 +32,13 @@ test.describe('NTF admin — 알림 운영 화면 (read-only)', () => {
     await shot(page, 'NTF-022', 'emails', { mask: [page.locator('main .font-mono')] });
   });
 
-  test('NTF-023 /admin/etl Telegram outbox 패널: due/backoff/stuck/retry exhausted 숫자 + 임계값', async ({
+  test('NTF-023 /admin/ops Telegram outbox 패널: due/backoff/stuck/retry exhausted 숫자 + 임계값', async ({
     page,
   }) => {
     // 운영 요약 카드는 공용 `{ops}/panels` + `OpsStatusPanels`(ops-console-parity §2.5)다.
     const [res] = await Promise.all([
       page.waitForResponse((r) => new URL(r.url()).pathname === '/admin/ops/panels'),
-      page.goto('/admin/etl'),
+      page.goto('/admin/ops'),
     ]);
     expect(res.ok()).toBeTruthy();
     const body = (await res.json()) as {

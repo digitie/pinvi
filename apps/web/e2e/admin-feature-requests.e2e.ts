@@ -128,7 +128,7 @@ test('Admin이 신규 장소를 승인하면 저장된 payload를 Map 요청 큐
   );
 
   await page.goto('/admin/feature-requests');
-  await expect(page.getByRole('heading', { name: 'Feature 제안 검토' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Feature 제안' })).toBeVisible();
   await expect(
     page
       .getByTestId(`admin-fr-row-${requestId}`)

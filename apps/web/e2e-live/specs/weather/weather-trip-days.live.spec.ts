@@ -6,7 +6,7 @@
  * detail place rows no longer render a `장소 날씨` line, so per-place resolutions are checked via the API.
  */
 import { expect, test } from '@playwright/test';
-import { createTrip, loginAsUser, searchAndAddPlace, shot } from '../../helpers/live';
+import { choosePoiMenu, createTrip, loginAsUser, searchAndAddPlace, shot } from '../../helpers/live';
 import {
   D,
   HUMIDITY_KEY_RE,
@@ -343,7 +343,7 @@ test.describe('weather · trip days', () => {
 
     page.once('dialog', (d) => d.accept());
     const row = poiRow(await openDay(page, 1), name);
-    await row.getByRole('button', { name: '장소 삭제' }).click();
+    await choosePoiMenu(page, row, '장소 삭제');
     await expect(row).toHaveCount(0);
     const view = await reloadTripView(page, id);
     const day1 = dayOf(view, 1);

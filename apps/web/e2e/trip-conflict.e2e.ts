@@ -1,5 +1,5 @@
 import { expect, test, type Page } from './fixtures';
-import { mockVisitCards, openTripMenu } from './tripUi';
+import { mockVisitCards, openTripMenu, choosePoiMenu } from './tripUi';
 
 const tripId = '11111111-1111-4111-8111-111111111111';
 const userId = '22222222-2222-4222-8222-222222222222';
@@ -309,7 +309,7 @@ test('POI 409 충돌에서 내 메모를 최신 version으로 다시 저장한�
   });
 
   await page.goto(`/trips/${tripId}`);
-  await page.getByRole('button', { name: '마커 편집' }).click();
+  await choosePoiMenu(page, '장소 편집');
   const editor = page.getByTestId('poi-editor');
   await editor.getByLabel('메모').fill('내 메모');
   await editor.getByRole('button', { name: '저장' }).click();

@@ -1,9 +1,9 @@
 /**
  * WX — 장소 목록 이름 옆 현재 날씨 배지 + 날씨 예보 팝업 (live, prod, no mocks).
  * Cases: WX-041, WX-042.
- * Selectors/text: components/weather/WeatherBadge.tsx (weather-badge*), WeatherForecastPopup.tsx
+ * Selectors/text: components/weather/DayWeatherMark.tsx (day-weather), WeatherForecastPopup.tsx
  * (weather-forecast-popup, weather-current, weather-hourly/weather-hour, weather-daily/weather-day),
- * TripPoiList.tsx. API: GET /trips/{id}/pois/{poi}/weather (배포 뒤에만 존재).
+ * TripPoiList.tsx. API: 줄은 GET /trips/{id}의 날짜별 날씨, 창은 GET /trips/{id}/pois/{poi}/weather.
  */
 import { expect, test, type Page } from '@playwright/test';
 import { createTrip, loginAsUser, poiRows, searchAndAddPlace, shot } from '../../helpers/live';
@@ -11,7 +11,7 @@ import { D, annotate, onDesktop, onMobile, openDay, useTripCleanup, wxTitle } fr
 
 async function expectBadgeAndPopup(page: Page, caseId: string) {
   const row = poiRows(page).first();
-  const badge = row.getByTestId('weather-badge');
+  const badge = row.getByTestId('day-weather');
   // 장소 날씨는 첫 조회(위치 해석 캐시 미스)에 빈 카드일 수 있다 — 배지가 없으면 한 번 새로고침한다.
   // `isVisible({ timeout })`은 기다리지 않는다(Playwright는 그 timeout을 무시한다) — 실제로 기다린다.
   const appeared = await badge.waitFor({ state: 'visible', timeout: 30_000 }).then(
@@ -24,10 +24,8 @@ async function expectBadgeAndPopup(page: Page, caseId: string) {
     await openDay(page, 1);
   }
   await expect(badge).toBeVisible({ timeout: 45_000 });
-  await expect(badge.getByTestId('weather-badge-temp')).toHaveText(/^-?\d+°$/);
-  await expect(badge).toHaveAccessibleName(/현재 .+날씨 예보 열기/);
+  await expect(badge).toHaveAccessibleName(/지금 .+-?\d+°$/);
   await expect(badge.locator('svg[data-weather-condition]')).toHaveCount(1);
-  await expect.soft(badge.getByTestId('weather-badge-range'), '오늘 최고/최저').toHaveText(/^-?\d+°\/-?\d+°$/);
   const rowSelectedBefore = await row.locator('[aria-current="true"]').count();
 
   await badge.click();

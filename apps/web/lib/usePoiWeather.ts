@@ -23,7 +23,6 @@ const defaultLoader: PoiWeatherLoader<FeatureWeatherCard> = (tripId, poiId) =>
 const store = createPoiWeatherStore(defaultLoader);
 
 export const usePoiWeather = store.usePoiWeather;
-export const usePoiWeatherPeek = store.usePoiWeatherPeek;
 export const refreshPoiWeather = store.refreshPoiWeather;
 export { useMinuteNow };
 

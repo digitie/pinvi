@@ -138,7 +138,7 @@ test.describe('Trip upload and mobile map layout live mutating smoke', () => {
         timeout: 20_000,
       });
 
-      await page.getByRole('button', { name: '패널 열기' }).click();
+      await page.getByRole('button', { name: '일정 목록 보기' }).click();
       await expect(page.getByTestId('trip-detail-panel')).toBeVisible();
       await page.getByRole('tab', { name: '파일' }).click();
       await expect(page.getByRole('heading', { name: '첨부', exact: true })).toBeVisible();

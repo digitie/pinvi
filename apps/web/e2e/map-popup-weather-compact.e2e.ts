@@ -1,6 +1,12 @@
 import { renderedMap, waitForCamera } from '../e2e-live/helpers/mapCamera';
 import { expect, test, type Page } from './fixtures';
-import { closeMobileTripPanel, openDayMenu, openMobileTripPanel, openTripMenu } from './tripUi';
+import {
+  closeMobileTripPanel,
+  openDayMenu,
+  openMobileTripPanel,
+  openTripMenu,
+  choosePoiMenu,
+} from './tripUi';
 
 /*
  * 2026-11-29 소유자 요청 — 화면 개선 4건의 브라우저 회귀(PR "날씨·팝업 컴팩트").
@@ -400,9 +406,8 @@ test.describe('컴팩트 팝업·날씨 — 일정', () => {
     const panel = page.getByTestId('place-info-panel');
     await expect(panel).toBeVisible();
     await expect(panel.getByTestId('place-info-memo')).toContainText('입구에서 만나기');
-    // 저장은 상태 표시라 누르는 버튼이 아니다.
-    await expect(panel.getByTestId('saved-mark')).toContainText('일정에 저장됨');
-    await expect(panel.getByRole('button', { name: /저장/ })).toHaveCount(0);
+    // 담긴 장소의 단추는 일정 목록에서 그 줄을 보여 준다(2026-12-24).
+    await expect(panel.getByTestId('place-show-in-plan')).toHaveText(/일정에서 보기$/);
     const maps = panel.getByTestId('place-info-maps-toggle');
     for (const target of [maps, panel.getByTestId('weather-badge')]) {
       const size = (await target.boundingBox())!;
@@ -674,16 +679,15 @@ test.describe('컴팩트 팝업·날씨 — 일정', () => {
       await page.setViewportSize(viewport);
       await mockRoutes(page);
       await json(page, /.*\/pois\/[0-9a-f-]{36}\/weather$/, () => featureWeather('feat-bella'));
+      await page.clock.setSystemTime(new Date(`${DATE}T00:00:00+09:00`).getTime() - 6 * 3600e3);
       await page.goto(`/trips/${tripId}`);
       const row = page.getByTestId('trip-poi-list').first().getByRole('listitem').first();
       const name = row.locator('button[aria-current]');
       const parts = [
         name.locator('[aria-hidden="true"]').first(),
         name.getByText('벨라스테이춘천'),
-        row.getByTestId('weather-badge'),
-        row.getByTestId('trip-attachment-toggle'),
-        row.getByRole('button', { name: '마커 편집' }),
-        row.getByRole('button', { name: '장소 삭제' }),
+        row.getByTestId('day-weather'),
+        row.getByTestId('trip-poi-menu'),
       ];
       for (const part of parts) await expect(part).toBeVisible();
       const layout = async () => {
@@ -1499,10 +1503,8 @@ test.describe('컴팩트 팝업·날씨 — 뒤로 가기', () => {
     await openMobileTripPanel(page);
     await expect(detail).toHaveCount(0);
     await expect(page.getByTestId('trip-panel-sheet-header')).toBeInViewport({ ratio: 1 });
-    await backAfterClose(page, 1);
-    await expect(page.getByTestId('trip-detail-panel')).toBeHidden();
-    await expect(page).toHaveURL(new RegExp(`/trips/${tripId}$`));
-    await page.goBack();
+    // 목록에서 연 상세라 보던 목록으로 돌아온 것이다(2026-12-24). 뒤로 한 번에 나간다.
+    await backAfterClose(page, 0);
     await expect(page).toHaveURL(/\/trips$/);
   });
 
@@ -1542,8 +1544,8 @@ test.describe('컴팩트 팝업·날씨 — 뒤로 가기', () => {
     {
       name: '휴대전화',
       viewport: { width: 390, height: 844 },
-      hide: '패널 닫기',
-      show: '패널 열기',
+      hide: '지도 보기',
+      show: '일정 목록 보기',
     },
     {
       name: 'PC',
@@ -1560,7 +1562,7 @@ test.describe('컴팩트 팝업·날씨 — 뒤로 가기', () => {
       const editor = page.getByTestId('poi-editor');
       const ask = page.getByTestId('discard-confirm');
       const edit = async () => {
-        await page.getByRole('button', { name: '마커 편집' }).first().click();
+        await choosePoiMenu(page, '장소 편집');
         await expect(editor).toBeVisible();
       };
       const button = (label: string) => page.getByRole('button', { name: label, exact: true });
@@ -1600,15 +1602,14 @@ test.describe('컴팩트 팝업·날씨 — 뒤로 가기', () => {
   test('편집 중에 여행 목록으로 가면 버린다고 한 뒤에만 옮긴다', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await enterTrip(page);
-    await page.getByRole('button', { name: '마커 편집' }).first().click();
+    await choosePoiMenu(page, '장소 편집');
     await page.getByTestId('poi-editor').getByLabel('메모').fill('쓰던 메모');
     await page.getByRole('link', { name: '여행 목록' }).first().click();
     await page.getByTestId('discard-confirm').getByRole('button', { name: '버리기' }).click();
     await expect(page).toHaveURL(/\/trips$/);
-    // 방문 기록에 남은 자리가 없다.
+    // 뒤로 가도 나온 여행이 다시 열리지 않는다(2026-12-24). 목록이 첫 화면이라 빈 화면으로 나간다.
     await page.goBack();
-    await expect(page).toHaveURL(new RegExp(`/trips/${tripId}$`));
-    await expect(page.getByTestId('poi-editor')).toHaveCount(0);
+    await expect(page).toHaveURL('about:blank');
   });
 
   for (const viewport of [
@@ -1851,7 +1852,7 @@ test.describe('컴팩트 팝업·날씨 — 작은 여행 지도', () => {
     await page.screenshot({ path: testInfo.outputPath('trip-pan-320x568.png') });
     await dot.tap();
     await previewActions(page, 'trip-map');
-    await page.getByRole('button', { name: '패널 열기', exact: true }).tap();
+    await page.getByRole('button', { name: '일정 목록 보기', exact: true }).tap();
     await expect(card).toHaveCount(0);
     await closeMobileTripPanel(page);
     await expect(card).toHaveCount(0);
@@ -1882,7 +1883,7 @@ test.describe('컴팩트 팝업·날씨 — 작은 여행 지도', () => {
     await dot.tap();
     await expect(panel).toBeHidden();
     await previewActions(page, 'trip-map');
-    await page.getByRole('button', { name: '패널 열기', exact: true }).tap();
+    await page.getByRole('button', { name: '일정 목록 보기', exact: true }).tap();
     await expect(panel).toBeVisible();
     await expect(page.getByTestId('trip-map-popup-card')).toHaveCount(0);
     await closeMobileTripPanel(page);

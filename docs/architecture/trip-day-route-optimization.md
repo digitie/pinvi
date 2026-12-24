@@ -26,6 +26,10 @@ Sprint 6 일정 최적화(T-261~263, SPEC H-8/I-8)는 trip day의 POI 순서를 
 - API `strategy`는 `two_opt`(기본)·`nearest_neighbor`(seed만)를 받고, 응답은
   `previous_distance_meters`를 함께 반환해 UI가 단축률을 표시한다.
 
+- 2026-12-24: 2-opt를 근접 순서와 지금 순서 양쪽에서 시작해 짧은 쪽을 고른다. 근접 순서에서만 시작하면
+  지역 최적에 멈춰 지금보다 긴 순서가 나왔다. 거리가 줄지 않으면 순서를 바꾸지 않는다. 좌표가 없는
+  `start_poi_id`도 맨 앞을 지킨다. 저장할 때 미리 본 순서와 다르면 409로 막는다(`docs/api/trips.md` §10).
+
 ### 근거
 
 - trip day 규모에서 NN + 2-opt는 사실상 최적에 근접하며 native 의존성 0으로 N150에서

@@ -88,6 +88,7 @@ describe('장소 편집기 접힘 항목 (요청 11)', () => {
     fireEvent.click(screen.getByRole('button', { name: '저장' }));
     expect(onSave).toHaveBeenCalledWith(
       expect.objectContaining({ budget_amount: 15000, actual_amount: 9000 }),
+      expect.any(Number),
     );
   });
 
@@ -130,30 +131,76 @@ describe('장소 행 (요청 11·12)', () => {
     },
   );
 
-  it('장소 파일 버튼은 마커 편집 버튼 바로 앞에 있고, 누르면 행 아래에 목록이 펼쳐진다', async () => {
-    mocks.listPoiAttachments.mockResolvedValue([ATTACHMENT]);
-    render(<TripPoiList pois={[poi]} tripId="trip-1" showInlineAttachments editable />);
-    const toggle = screen.getByRole('button', { name: '장소 파일 목록 열기' });
-    const edit = screen.getByRole('button', { name: '마커 편집' });
-    expect(toggle.parentElement).toBe(edit.parentElement);
-    expect(toggle.nextElementSibling).toBe(edit);
-    await waitFor(() => expect(toggle).toHaveAttribute('data-attachment-count', '1'));
-    expect(screen.queryByText('ticket.jpg')).toBeNull();
+  const openMenu = () => fireEvent.click(screen.getByTestId('trip-poi-menu'));
 
-    fireEvent.click(toggle);
-    expect(screen.getByRole('button', { name: '장소 파일 목록 닫기' })).toHaveAttribute(
-      'aria-expanded',
-      'true',
+  it('파일 수는 여행 응답의 값을 ⋯에 붙이고, 목록은 펼칠 때만 받는다', async () => {
+    mocks.listPoiAttachments.mockClear();
+    mocks.listPoiAttachments.mockResolvedValue([ATTACHMENT]);
+    render(
+      <TripPoiList
+        pois={[{ ...poi, attachment_count: 2 }]}
+        tripId="trip-1"
+        showInlineAttachments
+        editable
+      />,
     );
-    const panel = screen.getByTestId('trip-attachment-panel');
-    expect(within(panel).getByRole('heading', { name: '장소 파일' })).toBeInTheDocument();
-    expect(within(panel).getByText('ticket.jpg')).toBeInTheDocument();
+    expect(screen.getByTestId('trip-poi-menu')).toHaveAccessibleName(/메뉴, 파일 2개$/);
+    expect(mocks.listPoiAttachments).not.toHaveBeenCalled();
+    openMenu();
+    fireEvent.click(await screen.findByRole('button', { name: '파일 2개' }));
+    const panel = await screen.findByTestId('trip-attachment-panel');
+    expect(await within(panel).findByText('ticket.jpg')).toBeInTheDocument();
     expect(within(panel).getByTestId('attachment-input')).toBeInTheDocument();
+    expect(mocks.listPoiAttachments).toHaveBeenCalledTimes(1);
+  });
+
+  it('파일 수가 없는 옛 응답이면 고른 날짜만 목록을 받아 센다', async () => {
+    mocks.listPoiAttachments.mockClear();
+    mocks.listPoiAttachments.mockResolvedValue([ATTACHMENT]);
+    const list = (loadMissing: boolean) => (
+      <TripPoiList
+        pois={[poi]}
+        tripId="trip-1"
+        showInlineAttachments
+        loadMissingAttachments={loadMissing}
+        editable
+      />
+    );
+    const { rerender } = render(list(false));
+    expect(mocks.listPoiAttachments).not.toHaveBeenCalled();
+    rerender(list(true));
+    await waitFor(() =>
+      expect(screen.getByTestId('trip-poi-menu')).toHaveAccessibleName(/파일 1개$/),
+    );
+  });
+
+  it('고칠 수 없는 동행의 ⋯에는 파일만 있다', async () => {
+    render(
+      <TripPoiList
+        pois={[{ ...poi, attachment_count: 1 }]}
+        dayIndex={1}
+        dayOptions={[
+          { day_index: 1, title: null },
+          { day_index: 2, title: null },
+        ]}
+        tripId="trip-1"
+        showInlineAttachments
+        onDelete={vi.fn()}
+        onStepMove={vi.fn()}
+        onMoveDay={vi.fn()}
+      />,
+    );
+    openMenu();
+    expect(await screen.findByRole('button', { name: '파일 1개' })).toBeInTheDocument();
+    for (const name of ['장소 편집', '위로', '아래로', '다른 날짜로', '장소 삭제'])
+      expect(screen.queryByRole('button', { name })).toBeNull();
   });
 
   it('인라인 파일을 끄면 파일 버튼도 없다', () => {
+    mocks.listPoiAttachments.mockClear();
     render(<TripPoiList pois={[poi]} tripId="trip-1" editable />);
-    expect(screen.queryByTestId('trip-attachment-toggle')).toBeNull();
+    openMenu();
+    expect(screen.queryByRole('button', { name: /^파일/ })).toBeNull();
     expect(mocks.listPoiAttachments).not.toHaveBeenCalled();
   });
 });

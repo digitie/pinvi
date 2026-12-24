@@ -111,7 +111,7 @@ async function routeBlockedDetail(
 
 async function closeDetailDialog(page: Page) {
   await page.getByTestId('admin-frr-detail-dialog-close').click();
-  await expect(page.getByRole('dialog', { name: 'Feature 참조 조정 증거 상세' })).toBeHidden();
+  await expect(page.getByRole('dialog', { name: 'Feature 변경 반영 상세' })).toBeHidden();
 }
 
 test.beforeEach(async ({ page }) => {
@@ -224,13 +224,13 @@ test('Admin이 M05 receipt와 blocked evidence를 Dialog에서 읽기 전용으�
   });
   await page.goto('/admin/feature-reference-reconciliations');
 
-  await expect(page.getByRole('heading', { name: 'Feature 참조 조정 증거' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Feature 변경 반영' })).toBeVisible();
   await expect(
     page.getByTestId(`admin-frr-row-${blockedEventId}`).getByText('차단됨'),
   ).toBeVisible();
   await page.getByTestId(`admin-frr-detail-${blockedEventId}`).click();
 
-  const dialog = page.getByRole('dialog', { name: 'Feature 참조 조정 증거 상세' });
+  const dialog = page.getByRole('dialog', { name: 'Feature 변경 반영 상세' });
   await expect(dialog).toBeVisible();
   const blockedDetail = page.getByTestId('admin-frr-detail');
   await expect(page.getByTestId('admin-frr-readonly-boundary')).toContainText('읽기 전용');
@@ -286,7 +286,7 @@ test('상세 Dialog는 키보드로 열리고 닫힌 뒤 trigger에 focus를 복
   await trigger.focus();
   await page.keyboard.press('Enter');
 
-  const dialog = page.getByRole('dialog', { name: 'Feature 참조 조정 증거 상세' });
+  const dialog = page.getByRole('dialog', { name: 'Feature 변경 반영 상세' });
   await expect(dialog).toBeVisible();
   await expect(page.getByTestId('admin-frr-readonly-boundary')).toBeFocused();
 
@@ -365,7 +365,7 @@ for (const width of [320, 375, 414, 768]) {
       await page.getByTestId(`admin-frr-detail-${blockedEventId}`).click();
     }
 
-    const dialog = page.getByRole('dialog', { name: 'Feature 참조 조정 증거 상세' });
+    const dialog = page.getByRole('dialog', { name: 'Feature 변경 반영 상세' });
     await expect(dialog).toBeVisible();
     await expect(page.getByTestId('admin-frr-readonly-boundary')).toContainText('읽기 전용');
     await expect(dialog.getByRole('button', { name: '승인' })).toHaveCount(0);

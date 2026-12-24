@@ -9,11 +9,12 @@ import {
   type OpsStatusPanelList,
 } from '@kor-travel/ui/ops';
 import { useQuery } from '@tanstack/react-query';
-import { useId } from 'react';
+import { useId, type ReactNode } from 'react';
 import { z } from 'zod';
 import { ApiError } from '@pinvi/api-client';
 import { Button } from '@/components/admin/ui/button';
 import { opsList } from '@/lib/admin-ops-pipeline';
+import { canReadOps, useAdminIdentity } from '@/lib/admin-identity';
 import { readOps } from '@/lib/admin-ops';
 
 // 공용 `{ops}` 읽기(common ops-console-parity §2.5): 의존 서비스(`/dependencies`), 앱 상태 패널(`/panels`),
@@ -49,7 +50,35 @@ function useOpsRead<T>(path: string, schema: z.ZodType<T>) {
   });
 }
 
+/** 볼 권한이 없는 계정은 거부될 조회를 부르지 않고 안내만 본다. */
+function OpsReadOnly({ children }: { children: ReactNode }) {
+  const { roles } = useAdminIdentity({ enabled: false });
+  return canReadOps(roles) ? (
+    children
+  ) : (
+    <p role="status" className="text-sm text-muted">
+      이 상태를 볼 권한이 없습니다.
+    </p>
+  );
+}
+
 export function DependencyHealth() {
+  return (
+    <OpsReadOnly>
+      <DependencyHealthContent />
+    </OpsReadOnly>
+  );
+}
+
+export function SystemResources() {
+  return (
+    <OpsReadOnly>
+      <SystemResourcesContent />
+    </OpsReadOnly>
+  );
+}
+
+function DependencyHealthContent() {
   const query = useOpsRead('/dependencies', dependencySchema);
   if (query.isError)
     return (
@@ -83,7 +112,7 @@ export function PinviStatusPanels() {
   );
 }
 
-export function SystemResources() {
+function SystemResourcesContent() {
   const query = useOpsRead('/resources', opsResourcesSchema);
   return (
     <div data-testid="admin-system-resources">

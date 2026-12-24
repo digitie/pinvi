@@ -14,10 +14,11 @@ SPRINT-4 산출물 `apps/api/app/services/trip_view_builder.py`.
 from __future__ import annotations
 
 import logging
+import uuid
 from datetime import UTC, date, datetime, timedelta
 from typing import Any, assert_never
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.clients.kor_travel_map import (
@@ -33,6 +34,7 @@ from app.clients.kor_travel_weather_detail import KorTravelWeatherDetailClient
 from app.core.config import settings
 from app.core.markers import resolve_display_marker_color
 from app.db.session import release_read_connection
+from app.models.attachment import CuratedPlanAttachment
 from app.models.companion import TripCompanion
 from app.models.kasi import KasiSpecialDay
 from app.models.poi import TripDayPoi
@@ -62,6 +64,7 @@ async def build_trip_view(
     kor_travel_map_client: KorTravelMapClient | None,
     weather_detail_client: KorTravelWeatherDetailClient | None = None,
     include_management: bool = True,
+    include_attachment_counts: bool = False,
     unobserved_fuel: UnobservedFuelStations | None = None,
     forest: DirectPlaces | None = None,
 ) -> dict[str, Any]:
@@ -91,6 +94,9 @@ async def build_trip_view(
     `unobserved_fuel`이 있으면 90일 넘게 유가 자료에 없는 주유소의 장소에 `operation_unconfirmed`를
     켠다. 날씨를 읽는 동안 배경에서 확인하고 따로 기다리지 않는다. 그때까지 확인하지 못한 장소는
     표시 없이 나가고 다음 조회에 나온다.
+
+    `include_attachment_counts`는 첨부를 볼 수 있는 구성원에게만 켠다. 꺼져 있으면 `attachment_count`는
+    None이다(공유 링크, MCP).
 
     Args:
         db: AsyncSession.
@@ -179,6 +185,18 @@ async def build_trip_view(
     )
     poi_result = await db.execute(poi_query)
     pois = list(poi_result.scalars())
+    attachment_counts: dict[uuid.UUID, int] = {}
+    if include_attachment_counts and pois:
+        # 장소마다 따로 세지 않고 한 번에 묶어 센다(부분 색인 `idx_*_trip_poi`가 있으면 그것을 쓴다).
+        count_rows = await db.execute(
+            select(CuratedPlanAttachment.trip_poi_id, func.count())
+            .where(
+                CuratedPlanAttachment.trip_poi_id.in_([poi.attachment_id for poi in pois]),
+                CuratedPlanAttachment.deleted_at.is_(None),
+            )
+            .group_by(CuratedPlanAttachment.trip_poi_id)
+        )
+        attachment_counts = {poi_id: count for poi_id, count in count_rows if poi_id}
 
     # feature_id batch 수집 (unique). feature 없는 자유 POI는 snapshot만 사용한다.
     feature_ids: list[str] = []
@@ -359,6 +377,11 @@ async def build_trip_view(
                 ),
                 "feature_resolution_state": resolution_state,
                 "operation_unconfirmed": feature_id in unconfirmed_fuel,
+                "attachment_count": (
+                    attachment_counts.get(poi.attachment_id, 0)
+                    if include_attachment_counts
+                    else None
+                ),
                 "user_note": poi.user_note,
                 "planned_arrival_at": poi.planned_arrival_at,
                 "planned_departure_at": poi.planned_departure_at,

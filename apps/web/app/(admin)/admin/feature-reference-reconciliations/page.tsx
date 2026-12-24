@@ -725,8 +725,8 @@ function AdminFeatureReferenceReconciliationsPageView0({
   } = viewModel;
   return (
     <AdminPage
-      title="Feature 참조 조정 증거"
-      description="Map M05 event의 append-only receipt, blocked 관측 및 영향 행을 읽기 전용으로 확인합니다."
+      title="Feature 변경 반영"
+      description="지도에서 바뀐 Feature를 PinVi 여행에 반영한 기록"
     >
       {/*
         T-356 필터 툴바 전환 — `FormSelect`(라벨 + helper 슬롯 예약)를
@@ -783,7 +783,7 @@ function AdminFeatureReferenceReconciliationsPageView0({
           rows={rows}
           rowKey={(row) => row.event_id}
           loading={listQuery.isLoading}
-          empty="아직 Map Feature 참조 조정 증거가 없습니다. 상태 필터를 전체로 바꿔 보세요."
+          empty="아직 Feature 변경 반영 기록이 없습니다. 상태 필터를 전체로 바꿔 보세요."
           rowTestId={(row) => `admin-frr-row-${row.event_id}`}
           mobileCard={(row) => (
             <MobileEvidenceCard
@@ -851,7 +851,7 @@ function AdminFeatureReferenceReconciliationsPageSection0_0({
       >
         <DialogHeader>
           <div className="min-w-0">
-            <DialogTitle>Feature 참조 조정 증거 상세</DialogTitle>
+            <DialogTitle>Feature 변경 반영 상세</DialogTitle>
             <DialogDescription className="mt-1">
               Receipt, 관측, 영향 행을 확인하는 읽기 전용 M05 상세입니다.
             </DialogDescription>

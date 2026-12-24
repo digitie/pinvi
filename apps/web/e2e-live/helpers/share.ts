@@ -73,8 +73,7 @@ export async function expectSharedReadOnly(page: Page, title: string): Promise<v
   await expect(page.getByRole('heading', { level: 1, name: title })).toBeVisible();
   await expect(page.getByRole('region', { name: '여행 지도' })).toBeVisible();
   await expect(page.getByRole('complementary', { name: '장소 목록' })).toBeVisible();
-  await expect(page.getByRole('button', { name: '마커 편집' })).toHaveCount(0);
-  await expect(page.getByRole('button', { name: '장소 삭제' })).toHaveCount(0);
+  await expect(page.getByTestId('trip-poi-menu')).toHaveCount(0);
   await expect(page.getByRole('button', { name: '링크 만들기' })).toHaveCount(0);
   await expect(page.getByRole('tab', { name: '공유' })).toHaveCount(0);
   await expect(page.getByRole('region', { name: '댓글' })).toHaveCount(0);

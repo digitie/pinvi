@@ -78,6 +78,7 @@ from app.services.trip import (
     TripListCursor,
     TripListSort,
     TripNotFoundError,
+    TripOptimizeConflictError,
     TripOptimizeError,
     TripPermissionError,
     TripStatus,
@@ -452,6 +453,7 @@ async def get_trip_endpoint(
             forest=forest,
             weather_detail_client=weather_detail_client,
             include_management=can_manage_trip(role),
+            include_attachment_counts=True,
             unobserved_fuel=unobserved_fuel,
         )
     )
@@ -1457,12 +1459,19 @@ async def optimize_trip_day_endpoint(
             start_poi_id=body.start_poi_id,
             persist=body.persist,
             strategy=body.strategy,
+            base_poi_ids=body.base_poi_ids,
+            expected_poi_ids=body.expected_poi_ids,
         )
     except (TripNotFoundError, TripPermissionError) as exc:
         _raise_trip_http(exc)
     except TripDayNotFoundError as exc:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
+            detail={"code": exc.code, "message": str(exc)},
+        ) from exc
+    except TripOptimizeConflictError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
             detail={"code": exc.code, "message": str(exc)},
         ) from exc
     except TripOptimizeError as exc:

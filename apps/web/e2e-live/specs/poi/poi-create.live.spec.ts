@@ -4,7 +4,7 @@
  * Every test creates its own `[e2e]` trip and removes POIs + trip in afterEach.
  */
 import { expect, test, type Page } from '@playwright/test';
-import { createTrip, deleteTrip, loginAsUser } from '../../helpers/live';
+import { choosePoiMenu, createTrip, deleteTrip, loginAsUser } from '../../helpers/live';
 import {
   createManualPoi,
   dayBadge,
@@ -121,7 +121,7 @@ test.describe('POI create (desktop)', () => {
     const id = await freshTrip(page, 'POI 편집');
     const { title, poiId } = await createManualPoi(page, id, e2eName('편집'));
     const row = poiRow(page, title);
-    await row.getByRole('button', { name: '마커 편집' }).click();
+    await choosePoiMenu(page, row, '장소 편집');
     const editor = page.getByTestId('poi-editor');
     await expect(editor).toBeVisible();
     await editor.getByLabel('메모').fill('[e2e] memo');
@@ -150,7 +150,7 @@ test.describe('POI create (desktop)', () => {
     const del = page.waitForResponse(
       (r) => r.request().method() === 'DELETE' && new URL(r.url()).pathname === `/trips/${id}/pois/${poiId}`,
     );
-    await poiRow(page, title).getByRole('button', { name: '장소 삭제' }).click();
+    await choosePoiMenu(page, poiRow(page, title), '장소 삭제');
     expect((await del).status()).toBe(204);
     await expect(poiRow(page, title)).toHaveCount(0);
     await expect(markerLegend(page)).toHaveCount(0);
@@ -162,7 +162,7 @@ test.describe('POI create (desktop)', () => {
   test('POI-013 마커 색 변경이 범례에 반영', async ({ page }) => {
     const id = await freshTrip(page, 'POI 색');
     const { title } = await createManualPoi(page, id, e2eName('색'));
-    await poiRow(page, title).getByRole('button', { name: '마커 편집' }).click();
+    await choosePoiMenu(page, poiRow(page, title), '장소 편집');
     const editor = page.getByTestId('poi-editor');
     await editor.getByRole('button', { name: '마커 색', exact: true }).click(); // 기본 접힘
     await editor.getByRole('button', { name: '노랑' }).click(); // P-03 (packages/design-tokens/src/colors.ts)

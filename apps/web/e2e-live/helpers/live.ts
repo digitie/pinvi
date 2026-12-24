@@ -10,7 +10,7 @@
  *  - app/(auth)/login/page.tsx            login-email / login-password / login-submit (disabled until hydrated)
  *  - app/(admin)/admin/login/page.tsx     data-testid=admin-login + [data-slot=login-username|login-password|login-submit]
  *  - components/trips/TripDashboard.tsx   trip-create-* / '관리 열기' / '초안 여행을 저장했습니다.' / trip-list
- *  - components/trips/TripDetail.tsx      trip-detail-panel / '패널 열기' / #trip-panel-plan / day tabs (role=tab, `${n}일차`)
+ *  - components/trips/TripDetail.tsx      trip-detail-panel / '일정 목록 보기' / #trip-panel-plan / day tabs (role=tab, `${n}일차`)
  *  - components/map/MapSearchBox.tsx      map-search / '장소·주소 검색' / map-search-result-{source} + badge labels
  *  - components/trips/TripPoiList.tsx     trip-poi-list (ol > li)
  *  - components/trips/TripMapView.tsx     trip-map-detail-open ('상세보기')
@@ -680,7 +680,7 @@ export function detailPanel(page: Page): Locator {
  *  - desktop (≥1024): `aside#trip-detail-panel` floats over the map and is open by default; the edge
  *    handle `trip-panel-handle` is named '패널 접기' / '패널 열기' and the state is kept in localStorage;
  *  - mobile: the panel starts open and expanded (list first, 2026-12-12); after a close the header
- *    toggle has aria-label '패널 열기'.
+ *    toggle is '일정 목록 보기' (열려 있으면 '지도 보기', 2026-12-24).
  * Both toggles carry `aria-controls="trip-detail-panel"` + `aria-expanded`, which is what we key on.
  * Idempotent — returns at once when the panel is already visible.
  */
@@ -703,8 +703,7 @@ export async function openPanel(page: Page): Promise<void> {
 
 /**
  * Closes the trip-detail panel on the mobile layout through the header toggle
- * (`aria-controls="trip-detail-panel"`, aria-expanded=true) — the only close control since the sheet's
- * own X was removed (2026-12-12).
+ * (`aria-controls="trip-detail-panel"`, aria-expanded=true). The sheet header also has an X and can be swiped down (2026-12-24).
  */
 export async function closePanel(page: Page): Promise<void> {
   const panel = detailPanel(page);
@@ -841,9 +840,26 @@ export async function selectDay(page: Page, dayIndex: number): Promise<void> {
   await expect(tab).toHaveAttribute('aria-selected', 'true');
 }
 
-/** Rows of the selected day's POI list (`<ol data-testid="trip-poi-list">`). */
+/** Rows of the selected day's POI list. Other days show the same rows since 2026-12-24, so scope to the selected day. */
 export function poiRows(page: Page): Locator {
-  return page.getByTestId('trip-poi-list').locator('> li');
+  return page
+    .locator('[data-testid="trip-day-row"]:has([role="tab"][aria-selected="true"]) [data-testid="trip-poi-list"]')
+    .locator('> li');
+}
+
+/** 장소 줄 ⋯ → 항목 하나(편집, 삭제, 파일, 위로, 아래로, 다른 날짜로). */
+export async function choosePoiMenu(page: Page, row: Locator, item: string | RegExp): Promise<void> {
+  await row.getByTestId('trip-poi-menu').click();
+  await page.getByRole('button', { name: item, exact: typeof item === 'string' }).click();
+}
+
+/** 날짜 ⋯ → 동선 최적화. 비교 창을 돌려준다. */
+export async function openOptimize(page: Page, dayIndex: number): Promise<Locator> {
+  await page.getByRole('button', { name: `${dayIndex}일차 메뉴`, exact: true }).click();
+  await page.getByTestId('trip-day-optimize-open').click();
+  const dialog = page.getByRole('dialog', { name: /동선 최적화/ });
+  await expect(dialog).toBeVisible();
+  return dialog;
 }
 
 const EXTERNAL_BADGES = ['카카오', '네이버 검색'];

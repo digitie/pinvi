@@ -175,7 +175,7 @@ bounced, complained, retry exhausted, template별 실패율을 PII 없이 bounde
 구현 상태(2026-06-29): `pinvi_pii_retention` asset과 `pinvi_pii_retention_job` schedule이
 등록되어 있다. 매일 KST 05:30(ADR-083 — 예약 파기 04:45 뒤) `app` schema의 삭제 계정 PII, OAuth identity, 만료 verification/reset
 token, 오래된 session, 만료 OAuth transient row를 집계한다. 6개월 초과 `location_access_log`는
-`pinvi_location_log_archive`가 단독으로 집계하고, `admin_audit_log` PII 후보는 `/admin/etl`과
+`pinvi_location_log_archive`가 단독으로 집계하고, `admin_audit_log` PII 후보는 `/admin/ops`와
 `/admin/retention`의 별도 `audit_retention` summary로만 집계한다. metadata와 API 응답에는 카운트와
 cutoff만 남기고 user id, email, token hash, 원본 위치 좌표는 남기지 않는다.
 
@@ -480,7 +480,7 @@ soak config: `config/etl-datasets.soak.json` (12시간 이내 schedule로 압축
 - GraphQL `repositoryOrError`(`pinvi.etl.definitions` location으로 좁힌 조회)에서 app-owned jobs,
   assets, schedules가 보인다.
 - 모든 schedule의 `execution_timezone`은 `Asia/Seoul`이다.
-- `runsOrError(limit=5, filter=.dagster/repository=__repository__@pinvi.etl.definitions)`의 최신 run status를 `/admin/etl` Pinvi job row에 표시한다.
+- `runsOrError(limit=5, filter=.dagster/repository=__repository__@pinvi.etl.definitions)`의 최신 run status를 `/admin/ops/dagster`에 표시한다.
 - run tag 값은 Admin 응답에 싣지 않는다. 최신 run은 `run_id`, `status`, `job_name`,
   timestamp만 노출한다.
 
@@ -550,7 +550,7 @@ API lifespan worker가 common `process_outbox`로 `ops_console.ops_outbox`(chann
 
 - `docs/kor-travel-map-integration.md` — kor-travel-map OpenAPI HTTP 호출 패턴
 - `docs/integrations/kasi.md` — KASI 특일/출몰시각 계약
-- `docs/api/admin.md` §9 — Admin ETL 화면
+- `docs/api/admin.md` §9 — Admin ETL 요약
 - `docs/integrations/sentry.md` — Dagster sensor 통합
 - `docs/integrations/telegram.md` — Admin 알림
 - ADR-006 — Dagster code location 분리

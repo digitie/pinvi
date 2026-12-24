@@ -3,7 +3,8 @@
 import { OpsDashboard, opsNavLabel, opsStatus } from '@kor-travel/ui/ops';
 import { PipelineAccess, usePipelineSnapshot } from '@/components/admin/OpsPipeline';
 import { useState } from 'react';
-import { AdminPage } from '@/components/admin/AdminPage';
+import { AdminPage, Section } from '@/components/admin/AdminPage';
+import { PinviStatusPanels } from '@/components/admin/OpsSystemPanels';
 import { overviewSchema, runHref, failureHref } from '@/lib/admin-ops-pipeline';
 import { OPS_ROUTES } from '@/lib/admin-ops-menu';
 import { Button } from '@/components/admin/ui/button';
@@ -108,6 +109,9 @@ export default function OverviewPage() {
     <AdminPage title={opsNavLabel('overview')}>
       <PipelineAccess capability="overview">
         <Overview />
+        <Section title="발송·보존 처리 상태">
+          <PinviStatusPanels />
+        </Section>
       </PipelineAccess>
     </AdminPage>
   );

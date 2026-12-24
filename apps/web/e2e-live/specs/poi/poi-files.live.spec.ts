@@ -5,7 +5,7 @@
  * its own rows first; POI-scope rows are also swept because they survive trip deletion.
  */
 import { expect, test, type Page } from '@playwright/test';
-import { createTrip, deleteTrip, loginAsUser } from '../../helpers/live';
+import { choosePoiMenu, createTrip, deleteTrip, loginAsUser } from '../../helpers/live';
 import {
   attachmentSection,
   closePanelIfMobile,
@@ -116,7 +116,7 @@ test.describe('attachments (desktop)', () => {
     await selectDay(page, 1);
     const poiName = e2eName('파일장소');
     await createManualPoi(page, id, poiName);
-    await poiRow(page, poiName).getByRole('button', { name: '장소 파일 목록 열기' }).click();
+    await choosePoiMenu(page, poiRow(page, poiName), /^파일/);
     const section = poiRow(page, poiName).locator('section[aria-label="첨부"]').filter({
       has: page.getByRole('heading', { name: '장소 파일' }),
     });

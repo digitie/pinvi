@@ -22,7 +22,7 @@ export default function AdminSettingsAccountsPage() {
     subscribe: adminOpsSession.subscribe,
   });
   return (
-    <AdminPage title="설정" description="관리자 계정과 비밀번호">
+    <AdminPage title="비밀번호·키" description="관리자 계정과 비밀번호">
       <SettingsWorkspace
         sections={
           session.account?.isAdmin

@@ -19,7 +19,13 @@ test('Admin Grafana embed shell이 admin guard 뒤에서 iframe을 렌더링한�
     });
   });
 
-  await page.goto('/admin/grafana');
+  // 시스템 상태의 표는 이 시험의 대상이 아니다.
+  await page.route(/\/admin\/ops\/(dependencies|resources)(\?|$)/, (route) =>
+    route.fulfill({ status: 503, json: { error: { code: 'UNAVAILABLE', message: '점검 중' } } }),
+  );
+  await page.goto('/admin/system');
+  await page.getByRole('link', { name: 'Grafana 열기' }).click();
+  await expect(page).toHaveURL(/\/admin\/grafana$/);
 
   await expect(page.getByRole('heading', { name: 'Grafana' })).toBeVisible();
   await expect(page.getByTestId('admin-grafana-health-status')).toContainText('정상');
@@ -28,7 +34,7 @@ test('Admin Grafana embed shell이 admin guard 뒤에서 iframe을 렌더링한�
     'http://pinvi-grafana.e2e.invalid:12205',
   );
   await expect(page.getByTestId('admin-grafana-dashboard-list')).toContainText('DB pool');
-  await expect(page.getByTestId('admin-nav--admin-grafana')).toBeVisible();
+  await expect(page.getByTestId('admin-nav--admin-system')).toHaveAttribute('aria-current', 'page');
 
   const frameSrc = await page.getByTestId('admin-grafana-frame').getAttribute('src');
   expect(frameSrc).toContain('/d/pinvi/overview');
@@ -80,8 +86,12 @@ test('상태를 볼 권한이 없는 cpo 계정에는 강등 대신 권한 안�
     });
   });
 
-  await page.goto('/admin/grafana');
+  // 시스템 상태는 권한 없는 조회를 부르지 않아 화면이 되풀이되지 않고, Grafana를 열 수 있다.
+  await page.goto('/admin/system');
+  await expect(page.getByText('이 상태를 볼 권한이 없습니다.')).toHaveCount(2);
+  await page.getByRole('link', { name: 'Grafana 열기' }).click();
+  await expect(page).toHaveURL(/\/admin\/grafana$/);
 
   await expect(page.getByTestId('admin-grafana-health-status')).toHaveText('볼 권한이 없습니다');
-  await expect(page.getByTestId('admin-nav--admin-grafana')).toBeVisible();
+  await expect(page.getByTestId('admin-nav--admin-system')).toHaveAttribute('aria-current', 'page');
 });

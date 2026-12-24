@@ -57,9 +57,23 @@ export async function openDayInfo(page: Page, dayLabel = '1일차'): Promise<Loc
   return content;
 }
 
+/** 고른 날짜의 장소 목록. 다른 날짜의 장소도 같은 모양의 줄로 함께 보인다(2026-12-24). */
+export const selectedDayPlaces = (page: Page): Locator =>
+  page.locator(
+    '[data-testid="trip-day-row"]:has([role="tab"][aria-selected="true"]) [data-testid="trip-poi-list"]',
+  );
+
+/** 장소 줄 ⋯ → 항목 하나. 편집, 삭제, 순서와 날짜 바꾸기, 파일은 모두 이 메뉴에 있다. */
+export async function choosePoiMenu(page: Page, item: string | RegExp, row?: Locator) {
+  await (row ?? selectedDayPlaces(page).getByRole('listitem').first())
+    .getByTestId('trip-poi-menu')
+    .click();
+  await page.getByRole('button', { name: item, exact: typeof item === 'string' }).click();
+}
+
 /** Mobile layout: the sheet starts open + expanded (2026-12-12) — close it through the header toggle. */
 export async function closeMobileTripPanel(page: Page): Promise<void> {
-  const toggle = page.getByRole('button', { name: '패널 닫기' });
+  const toggle = page.getByRole('button', { name: '지도 보기' });
   await expect(toggle).toBeVisible();
   await toggle.click();
   await expect(page.getByTestId('trip-detail-panel')).toBeHidden();
@@ -67,8 +81,8 @@ export async function closeMobileTripPanel(page: Page): Promise<void> {
 
 /** Mobile layout: open the sheet only when it is closed (it starts open since 2026-12-12). */
 export async function openMobileTripPanel(page: Page): Promise<void> {
-  const open = page.getByRole('button', { name: '패널 열기' });
-  const close = page.getByRole('button', { name: '패널 닫기' });
+  const open = page.getByRole('button', { name: '일정 목록 보기' });
+  const close = page.getByRole('button', { name: '지도 보기' });
   await expect(open.or(close)).toBeVisible();
   if (await open.isVisible()) await open.click();
   await expect(page.getByTestId('trip-detail-panel')).toBeVisible();

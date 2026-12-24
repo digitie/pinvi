@@ -6,10 +6,18 @@ import { TripEditDialog } from '@/components/trips/TripEditDialog';
 const trip = TripResponseSchema.parse({
   trip_id: '00000000-0000-4000-8000-000000000001',
   owner_user_id: '00000000-0000-4000-8000-000000000002',
-  title: '날짜 여행', description: null, region_hint: null,
-  primary_region_code: null, primary_region_source: null,
-  start_date: '2026-12-10', end_date: '2026-12-12', visibility: 'private', status: 'draft', version: 2,
-  created_at: '2026-11-03T09:00:00+09:00', updated_at: '2026-11-03T09:00:00+09:00',
+  title: '날짜 여행',
+  description: null,
+  region_hint: null,
+  primary_region_code: null,
+  primary_region_source: null,
+  start_date: '2026-12-10',
+  end_date: '2026-12-12',
+  visibility: 'private',
+  status: 'draft',
+  version: 2,
+  created_at: '2026-11-03T09:00:00+09:00',
+  updated_at: '2026-11-03T09:00:00+09:00',
 });
 
 function renderDialog() {
@@ -32,7 +40,10 @@ describe('여행 편집 다이얼로그 날짜 검증 (#624)', () => {
     fireEvent.change(end, { target: { value: '2026-12-16' } });
     expect(end).not.toHaveAttribute('aria-invalid', 'true');
     fireEvent.click(screen.getByTestId('trip-edit-save'));
-    expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ start_date: '2026-12-15', end_date: '2026-12-16' }));
+    expect(onSave).toHaveBeenCalledWith(
+      expect.objectContaining({ start_date: '2026-12-15', end_date: '2026-12-16' }),
+      expect.any(Number),
+    );
   });
 
   it('한쪽 날짜만 비우면 저장하지 않는다', () => {
@@ -40,7 +51,9 @@ describe('여행 편집 다이얼로그 날짜 검증 (#624)', () => {
     fireEvent.change(screen.getByLabelText('종료일'), { target: { value: '' } });
     fireEvent.click(screen.getByTestId('trip-edit-save'));
     expect(onSave).not.toHaveBeenCalled();
-    expect(screen.getByText('시작일과 종료일을 함께 입력하거나 둘 다 비워두세요.')).toBeInTheDocument();
+    expect(
+      screen.getByText('시작일과 종료일을 함께 입력하거나 둘 다 비워두세요.'),
+    ).toBeInTheDocument();
   });
 
   it('이미 정한 기간을 모두 비우면 아무것도 바뀌지 않는 저장 대신 안내한다', () => {

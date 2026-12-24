@@ -3,6 +3,7 @@
 import { ApiCheckSection, SettingsSection, SettingsWorkspace } from '@kor-travel/ui/settings';
 import { useEffect, useState } from 'react';
 import { adminOpsSession } from '@/lib/admin-ops-session';
+import { BarChart3 } from 'lucide-react';
 import { z } from 'zod';
 import { canReadOps, useAdminIdentity } from '@/lib/admin-identity';
 import { apiClient } from '@/lib/admin-api';
@@ -21,7 +22,21 @@ export default function AdminSystemPage() {
       ? JSON.stringify([identity.user_id, roles.roles, epoch])
       : null;
   return (
-    <AdminPage title="시스템 상태" description="의존 API·Docker 수집 상태와 컨테이너 자원">
+    <AdminPage
+      title="시스템 상태"
+      description="의존 API·Docker 수집 상태와 컨테이너 자원"
+      actions={
+        // Grafana를 끼워 넣는 주소에만 CSP `frame-src`가 붙으므로 문서를 새로 연다.
+        // react-doctor-disable-next-line react-doctor/nextjs-no-a-element
+        <a
+          href="/admin/grafana"
+          className="inline-flex h-11 items-center gap-2 rounded-sm border border-hairline bg-canvas px-3 text-sm font-semibold text-ink hover:bg-surface-soft"
+        >
+          <BarChart3 className="h-4 w-4" aria-hidden="true" />
+          Grafana 열기
+        </a>
+      }
+    >
       <SettingsWorkspace
         sections={{
           checks: sessionKey ? (

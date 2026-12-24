@@ -5,6 +5,8 @@ import {
   openDayInfo,
   openMobileTripPanel,
   realtimeStatus,
+  choosePoiMenu,
+  selectedDayPlaces,
 } from './tripUi';
 
 const tripId = '11111111-1111-4111-8111-111111111111';
@@ -583,9 +585,9 @@ test.describe('Samsung Internet 모바일 상세 레이아웃', () => {
     await expect(page.getByRole('button', { name: '패널 접기' })).toBeHidden();
     await closeMobileTripPanel(page);
     await expectMobileMapFirstLayout(page);
-    await expect(page.getByRole('button', { name: '패널 열기' })).toBeVisible();
+    await expect(page.getByRole('button', { name: '일정 목록 보기' })).toBeVisible();
     await expect(page.getByTestId('trip-detail-map')).toBeVisible();
-    await page.getByRole('button', { name: '패널 열기' }).click();
+    await page.getByRole('button', { name: '일정 목록 보기' }).click();
     await expectMobileSheetLayout(page);
     await expect(page.getByTestId('trip-detail-panel')).toContainText('1일차');
     await expect(page.getByTestId('trip-detail-panel')).not.toContainText('Day plan');
@@ -596,15 +598,13 @@ test.describe('Samsung Internet 모바일 상세 레이아웃', () => {
     await expect(page.getByTestId('trip-add-day-drawer')).toHaveCount(0);
     await expect(page.getByTestId('trip-add-layer')).toHaveCount(0);
     await expect(page.getByTestId('trip-layer-list')).not.toContainText('이름 변경');
-    // the sheet header is one row: tabs + ⓘ + ⋯ + expand (no date line, no X)
+    // the sheet header is one row: tabs + ⓘ + ⋯ + expand + close
     const sheetHeader = page.getByTestId('trip-panel-sheet-header');
     await expect(sheetHeader.getByRole('tablist', { name: '여행 작업 탭' })).toBeVisible();
     await expect(sheetHeader.getByTestId('trip-info')).toBeVisible();
     await expect(sheetHeader.getByTestId('trip-actions-menu')).toBeVisible();
     await expect(sheetHeader.getByTestId('trip-panel-expand')).toBeVisible();
-    await expect(
-      page.getByTestId('trip-detail-panel').getByRole('button', { name: '패널 닫기' }),
-    ).toHaveCount(0);
+    await expect(sheetHeader.getByRole('button', { name: '목록 닫기' })).toBeVisible();
     const addDayBox = await page.getByTestId('trip-add-day').boundingBox();
     const tabsBox = await page.getByRole('tablist', { name: '여행 작업 탭' }).boundingBox();
     expect(addDayBox).not.toBeNull();
@@ -694,14 +694,16 @@ test('여행 지도 marker는 5상태와 transport unverified를 구분한다', 
 
   await page
     .getByTestId('trip-poi-list')
-    .getByRole('button', { name: /공지 broken/ })
+    .locator('button[aria-current]')
+    .filter({ hasText: '공지 broken' })
     .click();
   await expect(broken).toHaveAttribute('data-marker-selected', 'true');
   await expect(page.getByText(/라이브러리에서 삭제된 장소/)).toHaveCount(0);
 
   await page
     .getByTestId('trip-poi-list')
-    .getByRole('button', { name: /저장된 미확인 장소/ })
+    .locator('button[aria-current]')
+    .filter({ hasText: '저장된 미확인 장소' })
     .click();
   await expect(unverified).toHaveAttribute('data-marker-selected', 'true');
 
@@ -1558,7 +1560,7 @@ test('Day Plan 안에서 날짜·장소 파일을, 일자 ⓘ에서 날짜에 �
   await expect(plan.getByTestId('trip-attachment-list')).toHaveCount(0);
   await page.getByRole('button', { name: '1일차 파일 목록 열기' }).click();
   await expect(plan).toContainText('day-plan.pdf');
-  await page.getByRole('button', { name: '장소 파일 목록 열기' }).click();
+  await choosePoiMenu(page, '파일 1개');
   await expect(plan).toContainText('ticket.jpg');
   // 2026-12-12: the date weather moved from the day body into the day ⓘ popover
   const dayInfo = await openDayInfo(page, '1일차');
@@ -2176,13 +2178,16 @@ test.describe('모바일 여행 지도 교통 결과(#712)', () => {
 
 // 2026-11-16 소유자 요청 — 구글 지도식 원형 마커·이름 라벨·날씨 아이콘, 아이콘 고르기, 내 위치 따라가기,
 // 모바일 목록 탭 → 지도 가운데, 모바일 아래 시트.
-// 시각은 테스트 실행 시점 기준 — 마커 날씨는 장소 목록 배지와 같은 '현재' 규칙(실황 ±몇 시간)이다.
+// 시각은 테스트 실행 시점 기준 — 마커 날씨는 장소 줄과 같이 오늘 일자면 지금 날씨다(2026-12-24).
 const OBSERVED_NOW = new Date(Date.now() - 10 * 60_000).toISOString();
+const TODAY_KST = new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10);
 const RAINY_WEATHER_VIEW = {
   ...TRIP_VIEW,
   days: [
     {
       ...TRIP_VIEW.days[0],
+      date: TODAY_KST,
+      effective_date: TODAY_KST,
       weather_cards: {
         'card-1': {
           asof: OBSERVED_NOW,
@@ -2280,7 +2285,7 @@ test('마커 아이콘은 텍스트 대신 아이콘 칩으로 고르고 custom_
   });
   await mockTripDetailRoutes(page);
   await page.goto(`/trips/${tripId}`);
-  await page.getByRole('button', { name: '마커 편집' }).first().click();
+  await choosePoiMenu(page, '장소 편집');
   const editor = page.getByTestId('poi-editor');
   // 아이콘은 접힌 편집 항목 안에 있다 — 요약은 지금 아이콘 이름.
   await expect(editor.getByTestId('poi-edit-section-icon-summary')).toHaveText('물놀이');
@@ -2353,7 +2358,7 @@ test.describe('모바일 지도 비율·목록 탭 가운데·내 위치(2026-11
     await page.mouse.move(260, 200, { steps: 10 });
     await page.mouse.up();
     await expect.poll(async () => (await offCentre()).dx).toBeGreaterThan(40);
-    await page.getByRole('button', { name: '패널 열기' }).click();
+    await page.getByRole('button', { name: '일정 목록 보기' }).click();
     await page
       .getByRole('button', { name: new RegExp(`${target.title}$`) })
       .first()
@@ -2375,7 +2380,7 @@ test.describe('모바일 지도 비율·목록 탭 가운데·내 위치(2026-11
       'false',
     );
 
-    await page.getByRole('button', { name: '패널 열기' }).click();
+    await page.getByRole('button', { name: '일정 목록 보기' }).click();
     await page
       .getByRole('button', { name: /해운대 해수욕장/ })
       .first()
@@ -2679,7 +2684,7 @@ test.describe('장소를 다른 일자로 옮기기', () => {
     });
     await mockTripDetailRoutes(page, () => view);
     await page.goto(`/trips/${tripId}`);
-    const rows = page.getByTestId('trip-poi-list').locator('> li');
+    const rows = selectedDayPlaces(page).locator('> li');
     await expect(rows).toHaveCount(2);
 
     const source = rows.first();
@@ -2689,7 +2694,10 @@ test.describe('장소를 다른 일자로 옮기기', () => {
     await source.dispatchEvent('dragstart', { dataTransfer });
     await target.dispatchEvent('dragover', { dataTransfer });
     await expect(dayRow).toHaveAttribute('data-drop-target', 'true');
-    await expect(dayRow.getByTestId('trip-day-drop-hint')).toHaveText('2일차 맨 끝에 놓기');
+    await expect(dayRow.locator('[data-poi-row]').last()).toHaveAttribute(
+      'data-drop-indicator',
+      'after',
+    );
     await target.dispatchEvent('drop', { dataTransfer });
     await source.dispatchEvent('dragend', { dataTransfer });
 
@@ -2727,7 +2735,7 @@ test.describe('장소를 다른 일자로 옮기기', () => {
     });
     await mockTripDetailRoutes(page, () => view);
     await page.goto(`/trips/${tripId}`);
-    const rows = page.getByTestId('trip-poi-list').locator('> li');
+    const rows = selectedDayPlaces(page).locator('> li');
     await expect(rows).toHaveCount(2);
 
     // 빈 3일차 줄
@@ -2744,7 +2752,7 @@ test.describe('장소를 다른 일자로 옮기기', () => {
     await expect(rows).toHaveCount(2);
     dataTransfer = await page.evaluateHandle(() => new DataTransfer());
     await rows.nth(1).dispatchEvent('dragstart', { dataTransfer });
-    const preview = page.getByTestId('trip-day-preview-poi').filter({ hasText: '감천문화마을' });
+    const preview = page.locator(`[data-poi-row="${snapshotPoiId}"]`);
     const box = (await preview.boundingBox())!;
     const point = { clientX: box.x + box.width / 2, clientY: box.y + 2 };
     await preview.dispatchEvent('dragover', { dataTransfer, ...point });
@@ -2774,7 +2782,7 @@ test.describe('장소를 다른 일자로 옮기기', () => {
     });
     await mockTripDetailRoutes(page, () => view);
     await page.goto(`/trips/${tripId}`);
-    const rows = page.getByTestId('trip-poi-list').locator('> li');
+    const rows = selectedDayPlaces(page).locator('> li');
     await expect(rows).toHaveCount(2);
 
     const rowButton = rows.nth(1).locator('button[aria-current]');
@@ -2811,7 +2819,7 @@ test.describe('장소를 다른 일자로 옮기기', () => {
     });
     await mockTripDetailRoutes(page, () => view);
     await page.goto(`/trips/${tripId}`);
-    const rows = page.getByTestId('trip-poi-list').locator('> li');
+    const rows = selectedDayPlaces(page).locator('> li');
     await expect(rows).toHaveCount(3);
 
     const grip = rows.first().locator('[title="끌어서 순서 변경"]');
@@ -2854,7 +2862,7 @@ test.describe('장소를 다른 일자로 옮기기', () => {
     );
     await mockTripDetailRoutes(page, () => view);
     await page.goto(`/trips/${tripId}`);
-    const rows = page.getByTestId('trip-poi-list').locator('> li');
+    const rows = selectedDayPlaces(page).locator('> li');
     await expect(rows).toHaveCount(2);
 
     await rows.first().locator('button[aria-current]').focus();
@@ -2877,6 +2885,8 @@ test('모바일 날짜 선택은 펼친 일정 위에 번호가 있는 핀을 �
   await page.setViewportSize({ width: 390, height: 844 });
   await mockTripDetailRoutes(page, LAYER_VIEW);
   await page.goto('/trips/' + tripId);
+  // 날짜를 골라도 시트 높이는 그대로라(2026-12-24) 지도가 보이게 먼저 줄인다.
+  await page.getByRole('button', { name: '패널 줄이기' }).click();
   await page.getByRole('tab', { name: /2일차/ }).click();
   const marker = page
     .locator('.maplibregl-marker.trip-map-marker')

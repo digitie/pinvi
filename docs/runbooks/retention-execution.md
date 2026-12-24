@@ -12,7 +12,7 @@
   읽고, 실제 도메인·호스트·접속 정보는 tracked 문서에 남기지 않는다.
 - 최신 Alembic head가 적용되어 `app.retention_runs`와
   `app.location_access_log_archive`가 있어야 한다.
-- `/admin/etl` 또는 `/admin/retention`에서 `location_audit_outbox` cutoff 이전 pending row와
+- `/admin/ops` 또는 `/admin/retention`에서 `location_audit_outbox` cutoff 이전 pending row와
   hash-chain bridge mismatch가 없는지 확인한다.
 - 실행자는 `admin` 또는 `cpo` role이어야 하며, 실행 사유를 남긴다.
 

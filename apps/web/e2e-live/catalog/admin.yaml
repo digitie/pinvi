@@ -13,7 +13,7 @@
 #     Full promotion is therefore irreversible from PinVi => ADM-031 blocked; reversible exercises = ADM-032/033/034.
 
 - id: ADM-001
-  title: 관리자 계정으로 /admin/login 로그인 후 대시보드 진입과 사이드바 사용자 표시
+  title: 관리자 계정으로 /admin/login 로그인 후 홈 진입과 사이드바 사용자 표시
   priority: P1
   tags: [desktop, admin, auth]
   preconditions:
@@ -128,7 +128,7 @@
   notes: 관리자 세션은 8시간이고 refresh 가 없다.
 
 - id: ADM-007
-  title: 관리자 대시보드 통계 strip 9칸과 시스템 상태 보드 렌더
+  title: 관리자 홈 통계 strip 9칸과 시스템 상태 보드 렌더
   priority: P1
   tags: [desktop, mobile, admin]
   preconditions:
@@ -705,7 +705,7 @@
   steps:
     - /admin/features/change-requests 진입
   expected:
-    - /admin/feature-requests 로 redirect, 제목 'Feature 제안 검토' 렌더(#659/#631)
+    - /admin/feature-requests 로 redirect, 제목 'Feature 제안' 렌더(#659/#631)
     - Next 오류 화면 없음, 제거된 GET /admin/features/change-requests fetch 0회
   cleanup:
     - 없음

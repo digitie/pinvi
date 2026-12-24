@@ -336,14 +336,14 @@
     - account: test@test.com
   data_sources: [map:heritage, map:tourist]
   steps:
-    - "[e2e] 여행(2일) → 상세(시트가 열리고 펼친 채 시작) → 헤더 '패널 닫기' → '패널 열기' → 목록 끝 '3일차 추가' 줄 확인 → 2일차 탭 → '패널 닫기'"
+    - "[e2e] 여행(2일) → 상세(시트가 열리고 펼친 채 시작) → 헤더 '지도' → '목록' → 목록 끝 '3일차 추가' 줄 확인 → 2일차 탭 → '지도'"
   expected:
-    - 처음부터 시트 보임, '패널 닫기'는 헤더 토글 1개뿐(시트 X 없음), trip-panel-expand '패널 줄이기'
+    - 처음부터 시트 보임, 헤더 토글 이름 '지도 보기'(시트에도 X가 있다), trip-panel-expand '패널 줄이기'
     - aria-expanded 전환, 2일차 aria-selected=true, 패널 hidden
   cleanup: [여행 삭제]
   automation: scripted
   spec: specs/core/core-mobile.live.spec.ts#CORE-020
-  notes: TripDetail.tsx에 패널 스와이프 핸들러 없음(open question — 요구사항인지).
+  notes: 밀어서 여닫기는 로컬 e2e(trip-list-sheet)가 확인한다.
 
 - id: CORE-021
   title: 모바일 통계 칩 vs 남쪽 핀 겹침(#623 회귀 감시 — PR693 수정)
@@ -515,13 +515,13 @@
     - data: "'소수서원', '도산서원'(국가유산) 검색 가능"
   data_sources: [map:heritage, geo]
   steps:
-    - '[e2e] 여행(11/05–11/08) → 목록 카드·상단 패널·일자 탭 날짜 → 일출/일몰 → 동선 최적화 미리보기 km'
+    - '[e2e] 여행(11/05–11/08) → 목록 카드·상단 패널·일자 탭 날짜 → 일출/일몰'
   expected:
-    - "데스크톱 상단 패널 '2026년 11월 5일 - 2026년 11월 8일'(모바일은 헤더·여행 ⓘ 팝업의 짧은 'MM.DD (요일) – MM.DD (요일)'), 일자 머리글 'M월 D일'(연도 없음), 일자 ⓘ 팝업의 일출/일몰 HH:MM(24h) 또는 pending 문구, 'NN.Nkm'"
+    - "데스크톱 상단 패널 '2026년 11월 5일 - 2026년 11월 8일'(모바일은 헤더·여행 ⓘ 팝업의 짧은 'MM.DD (요일) – MM.DD (요일)'), 일자 머리글 'M월 D일'(연도 없음), 일자 ⓘ 팝업의 일출/일몰 HH:MM(24h) 또는 pending 문구"
   cleanup: [여행 삭제]
   automation: scripted
   spec: specs/core/core-i18n.live.spec.ts#CORE-031
-  notes: TripDayOptimize 트리거 selector unverified against origin/main(soft). TripPoiList.formatTime은 hour12 미지정 → ko-KR 기본(오전/오후 가능) — open question.
+  notes: 거리(km) 표기는 TRIP-037이 본다. TripPoiList.formatTime은 hour12 미지정 → ko-KR 기본(오전/오후 가능) — open question.
 
 - id: CORE-040
   title: 장소 마커는 원 + 상자 없는 이름 라벨(+ 현재 날씨 아이콘) — 구글 지도식
@@ -548,7 +548,7 @@
     - account: test@test.com
   data_sources: [map:heritage]
   steps:
-    - 장소 행 '마커 편집' → '마커 아이콘' 칩 묶음에서 '카페' → 저장
+    - 장소 행 ⋯ → '장소 편집' → '마커 아이콘' 칩 묶음에서 '카페' → 저장
   expected:
     - 'maki 아이콘' 입력칸 없음, 칩 aria-pressed
     - PATCH /pois 2xx, 범례 data-marker-icon=cafe
@@ -564,7 +564,7 @@
     - account: test@test.com
   data_sources: [map:heritage]
   steps:
-    - '패널 열기'(시트는 펼친 상태로 열림 — 2026-12-12) → '패널 줄이기' → 시트 상자 측정 → '패널 펼치기' → '패널 줄이기'
+    - '목록'(시트는 펼친 상태로 열림 — 2026-12-12) → '패널 줄이기' → 시트 상자 측정 → '패널 펼치기' → '패널 줄이기'
   expected:
     - 시트 = 지도 전폭·지도 바닥에 붙음
     - 작업 헤더 아래~시트 위 지도 높이 > 시트 높이
@@ -581,7 +581,7 @@
     - account: test@test.com
   data_sources: [map:heritage]
   steps:
-    - 패널 열기 → 장소 행 탭 → 지도 끌기 → 같은 행 다시 탭
+    - '목록' → 장소 행 탭 → 지도 끌기 → 같은 행 다시 탭
   expected:
     - 시트 닫힘, 원 중심이 지도 가로 가운데 ±6px, 세로 1/4 안
     - 다시 눌러도 가운데로 복귀
@@ -646,7 +646,7 @@
     - account: test@test.com
   data_sources: [map:heritage]
   steps:
-    - '[e2e]' 여행 + 장소 2곳 → 패널 열기 → 장소 행 탭 → 장소 정보 패널
+    - '[e2e]' 여행 + 장소 2곳 → '목록' → 장소 행 탭 → 장소 정보 패널
   expected:
     - map-my-location-control data-lifted=true, 버튼 아래 끝 ≤ 패널 위 끝, 버튼이 실제로 눌린다
   cleanup: [여행 삭제]
