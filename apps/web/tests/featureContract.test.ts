@@ -43,6 +43,7 @@ describe('feature 공개 계약 — status 제거', () => {
         'distance_m',
         'geometry',
         'route',
+        'same_feature_ids',
       ].sort(),
     );
   });

@@ -65,9 +65,9 @@ describe('friendlyErrorText', () => {
 
 describe('isLocationConsentRequired', () => {
   it('위치 동의 403만 참이다', () => {
-    expect(
-      isLocationConsentRequired(new ApiError('LOCATION_CONSENT_REQUIRED', 'x', 403)),
-    ).toBe(true);
+    expect(isLocationConsentRequired(new ApiError('LOCATION_CONSENT_REQUIRED', 'x', 403))).toBe(
+      true,
+    );
   });
 
   it.each([
@@ -80,7 +80,6 @@ describe('isLocationConsentRequired', () => {
   ])('%s는 거짓이다', (_name, err) => {
     expect(isLocationConsentRequired(err)).toBe(false);
   });
-
 });
 
 describe('errorDigest', () => {

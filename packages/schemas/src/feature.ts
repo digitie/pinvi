@@ -108,6 +108,8 @@ export const FeatureSummarySchema = z.object({
   geometry: FeatureGeometrySchema.nullable().optional().catch(null),
   // 요약이 계약을 어기면 요약만 비운다 — 목록 항목 자체는 살린다.
   route: RouteSummarySchema.nullable().optional().catch(null),
+  // 이 표시가 대신하는 같은 곳의 다른 번호. 지도 범위 조회에만 있고 옛 API에는 없다.
+  same_feature_ids: z.array(z.string()).optional(),
 });
 export type FeatureSummary = z.infer<typeof FeatureSummarySchema>;
 

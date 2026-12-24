@@ -47,7 +47,9 @@ describe('markerPalette', () => {
     for (const code of Object.keys(MARKER_PALETTE)) {
       const bg = luminance(paletteHex(code));
       const fg = luminance(paletteLabelColor(code));
-      expect((Math.max(bg, fg) + 0.05) / (Math.min(bg, fg) + 0.05), code).toBeGreaterThanOrEqual(4.5);
+      expect((Math.max(bg, fg) + 0.05) / (Math.min(bg, fg) + 0.05), code).toBeGreaterThanOrEqual(
+        4.5,
+      );
     }
     expect(paletteLabelColor('constructor')).toBe(paletteLabelColor('P-13'));
     expect(paletteLabelColor('bogus')).toBe('#FFFFFF');

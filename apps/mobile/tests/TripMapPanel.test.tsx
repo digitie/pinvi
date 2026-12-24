@@ -3,11 +3,22 @@ import { expect, it, vi } from 'vitest';
 import type { VWorldTokenQuery } from '../lib/vworldToken';
 import { TripMapPanel } from '../components/TripMap';
 
+const places = vi.hoisted(() => ({
+  items: [] as { feature_id: string; same_feature_ids?: string[] }[],
+}));
 vi.mock('../components/ExplorePlaces', () => ({
   ExploreSelection: () => null,
-  useExplorePlaces: () => ({ markers: [], items: [], clusters: [] }),
+  useExplorePlaces: () => ({
+    markers: places.items.map((item) => ({ id: 'feature:' + item.feature_id })),
+    items: places.items,
+    clusters: [],
+  }),
 }));
-vi.mock('../components/VWorldMap', () => ({ VWorldMapView: () => <div data-testid="canvas" /> }));
+vi.mock('../components/VWorldMap', () => ({
+  VWorldMapView: ({ markers }: { markers: { id: string }[] }) => (
+    <div data-testid="canvas">{markers.map((marker) => marker.id).join(' ')}</div>
+  ),
+}));
 vi.mock('../components/TransportLayers', () => ({ TransportItemCard: () => null }));
 vi.mock('../lib/poiWeather', () => ({ usePoiWeatherPeekAll: () => () => null }));
 
@@ -39,4 +50,33 @@ it('여행 장소가 없어도 안내를 덮지 않고 지도 로딩과 실패 �
   rerender(panel({ isError: true }));
   fireEvent.click(screen.getByText('다시 시도'));
   expect(refetch).toHaveBeenCalledOnce();
+});
+
+it('담은 곳은 그 번호나 그 번호를 대신하는 표시로 다시 그리지 않는다', () => {
+  places.items = [
+    { feature_id: 'saved' },
+    { feature_id: 'shown', same_feature_ids: ['tour', 'saved'] },
+    { feature_id: 'other', same_feature_ids: ['tour'] },
+    { feature_id: 'old-api' },
+  ];
+  render(
+    <TripMapPanel
+      points={[]}
+      savedFeatures={new Set(['saved'])}
+      selectedPoiId={null}
+      focus={null}
+      onSelectPoi={vi.fn()}
+      vworldToken={
+        {
+          isSuccess: true,
+          data: { api_key: 'test', key_source: 'server-issued', ttl_seconds: 60 },
+        } as VWorldTokenQuery
+      }
+      collapsed={false}
+      onToggleCollapsed={vi.fn()}
+      width={390}
+      height={260}
+    />,
+  );
+  expect(screen.getByTestId('canvas').textContent).toBe('feature:other feature:old-api');
 });

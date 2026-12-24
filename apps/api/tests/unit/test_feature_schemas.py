@@ -274,6 +274,7 @@ class TestPublicStatusFieldRemoved:
             "distance_m",
             "geometry",
             "route",
+            "same_feature_ids",
         }
 
     def test_detail_field_set_is_exact(self) -> None:

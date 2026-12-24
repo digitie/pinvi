@@ -773,7 +773,8 @@ async def features_in_bounds(
                 for item in data.get("items", [])
                 if isinstance(item, dict) and not forest.hides(item.get("feature_id"))
             ]
-    same_places = {key for item in ours for key in item[TWINS]}
+    twins = {item["feature_id"]: item[TWINS] for item in ours}
+    same_places = {key for numbers in twins.values() for key in numbers}
     labels = await get_category_labels(client)
     items = [
         _summary_from_kor_travel_map(x, labels)
@@ -801,6 +802,8 @@ async def features_in_bounds(
             max_items=max_items,
         )
     items = items[:max_items]
+    for item in items:
+        item.same_feature_ids = twins.get(item.feature_id, [])
     return Envelope.of(
         FeaturesInBoundsResponse(
             items=items,

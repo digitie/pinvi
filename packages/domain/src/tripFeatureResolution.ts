@@ -1,4 +1,4 @@
-import type { TripViewPoi } from '@pinvi/schemas';
+import type { FeatureSummary, TripViewPoi } from '@pinvi/schemas';
 
 /** 종료된 장소 안내. `closedOn`은 원천에서 사라진 것을 확인한 날(YYYY-MM-DD)이다. */
 export function closedPlaceNotice(closedOn: string | undefined): string | null {
@@ -42,4 +42,13 @@ export function plannedFeatureIds(
       ),
     ),
   );
+}
+
+/** 지도 표시가 이미 담은 곳인가. 표시가 대신하는 다른 번호로 담았어도 같은 곳이다. */
+export function isPlannedFeature(
+  planned: ReadonlySet<string> | undefined,
+  feature: Pick<FeatureSummary, 'feature_id' | 'same_feature_ids'>,
+): boolean {
+  if (!planned) return false;
+  return [feature.feature_id, ...(feature.same_feature_ids ?? [])].some((id) => planned.has(id));
 }

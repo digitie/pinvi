@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   closedPlaceNotice,
   featureResolutionNotice,
+  isPlannedFeature,
   plannedFeatureIds,
 } from './tripFeatureResolution';
 
@@ -34,5 +35,18 @@ describe('plannedFeatureIds', () => {
       { pois: [{ feature_id: 'old-api' }, { feature_id: null, same_feature_ids: ['stray'] }] },
     ]);
     expect([...ids]).toEqual(['saved', 'shown', 'other', 'old-api']);
+  });
+});
+
+describe('isPlannedFeature', () => {
+  const planned = new Set(['saved']);
+  it.each([
+    [{ feature_id: 'saved' }, true],
+    [{ feature_id: 'shown', same_feature_ids: ['other', 'saved'] }, true],
+    [{ feature_id: 'shown', same_feature_ids: ['other'] }, false],
+    [{ feature_id: 'shown' }, false],
+  ])('%j → %s', (feature, expected) => {
+    expect(isPlannedFeature(planned, feature)).toBe(expected);
+    expect(isPlannedFeature(undefined, feature)).toBe(false);
   });
 });

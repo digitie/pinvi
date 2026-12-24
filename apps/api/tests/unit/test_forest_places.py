@@ -960,6 +960,18 @@ async def test_map_view_shows_one_marker_for_the_same_place() -> None:
     assert [item.name for item in data.items] == ["산음 휴양림"]
 
 
+async def test_map_marker_carries_the_numbers_it_stands_for() -> None:
+    """관광공사 번호로 담은 곳 옆에 숲·산 표시가 또 나오지 않게, 표시가 대신하는 번호를 함께 준다."""
+    restaurant = _map_feature(feature_id=OTHER, name="식당")
+    for map_items in ([_tour(), restaurant], [restaurant]):
+        data = await _bounds(map_items, _Forest(_raw(map_place_ids=[CAMP, TOUR])))
+        same = {item.feature_id: item.same_feature_ids for item in data.items}
+        assert same == {FOREST: [CAMP, TOUR], OTHER: []}
+    # forest가 답하지 않으면 Map 장소가 제 번호로 나온다.
+    alone = await _bounds([_tour()], _Forest(_raw(), status=502))
+    assert [(item.feature_id, item.same_feature_ids) for item in alone.items] == [(TOUR, [])]
+
+
 async def test_search_keeps_the_seat_of_the_same_place(monkeypatch: pytest.MonkeyPatch) -> None:
     items = [_tour(), _map_feature(feature_id=OTHER, name="산음 식당"), _camp()]
     found = await _search({"items": items}, _Forest(_raw(map_place_ids=[TOUR, CAMP])), monkeypatch)

@@ -163,6 +163,8 @@ class FeatureSummary(BaseModel):
     distance_m: float | None = None  # nearby 응답에만
     geometry: dict[str, Any] | None = None  # include_geometry로 받은 route/area GeoJSON
     route: RouteSummary | None = None  # kind=route 요약(Map ADR-128)
+    # 이 표시가 대신하는 같은 곳의 다른 번호. in-bounds 응답에만 채운다. 그 번호로 담은 곳도 이미 담은 곳이다.
+    same_feature_ids: list[str] = Field(default_factory=list)
 
 
 class FeatureCluster(BaseModel):
