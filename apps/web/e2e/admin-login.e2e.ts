@@ -1,5 +1,9 @@
 import { MOCKED_ADMIN } from './admin-session';
 import { expect, test } from './fixtures';
+import type { Locator } from '@playwright/test';
+
+const background = (target: Locator) =>
+  target.evaluate((element) => getComputedStyle(element).backgroundColor);
 
 test('로그인하지 않으면 하던 화면을 담아 관리자 로그인으로 보낸다', async ({ request }) => {
   const response = await request.get('/admin/users?q=a');
@@ -22,6 +26,8 @@ test('관리자로 로그인해 계정을 보고 로그아웃한다', async ({ p
   );
   await page.goto('/admin/login?next=/admin/settings');
   await expect(page.getByText('Pinvi Admin', { exact: true })).toBeVisible();
+  // 로그인하면 같은 자리에 같은 색의 메뉴가 나온다.
+  const loginColor = await background(page.locator('[data-slot=admin-login-rail]'));
 
   await page.locator('[data-slot=login-username]').fill(MOCKED_ADMIN.username);
   await page.locator('[data-slot=login-password]').fill('wrong-password');
@@ -33,6 +39,7 @@ test('관리자로 로그인해 계정을 보고 로그아웃한다', async ({ p
   await page.waitForURL('**/admin/settings');
   await expect(page.getByRole('heading', { name: '관리자 계정' })).toBeVisible();
   await expect(page.getByTestId('admin-me')).toContainText('개인정보 보호책임자');
+  expect(await background(page.locator('[data-slot=admin-shell-rail]'))).toBe(loginColor);
 
   await page.getByRole('button', { name: '로그아웃' }).click();
   await page.waitForURL('**/admin/login');

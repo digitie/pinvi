@@ -30,7 +30,7 @@ async function open(page: Page, path = '') {
   return methods;
 }
 
-for (const width of [1440, 390]) {
+for (const width of [1440, 1100, 390]) {
   test(`수집 일정은 이유와 함께 보기만 한다(${width}px)`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
     const methods = await open(page);
@@ -42,6 +42,10 @@ for (const width of [1440, 390]) {
     await expect(main.getByText('사흘에 한 번쯤').filter({ visible: true })).toBeVisible();
     await expect(main.getByText('많이 겹치는 수집 1개')).toBeVisible();
     await expect(page.getByRole('button', { name: /바꾸기/ })).toHaveCount(0);
+    // 1280px보다 좁으면 표 대신 카드로 보인다.
+    await expect(
+      main.getByRole('table').filter({ hasText: '공휴일과 절기' }).filter({ visible: true }),
+    ).toHaveCount(width >= 1280 ? 1 : 0);
     // 화면이 가로로 넘치지 않는다.
     expect(
       await page.evaluate(
