@@ -17,7 +17,7 @@ RUN /bin/sh /tmp/validate-image-provenance.sh "$PINVI_BUILD_ENVIRONMENT" "$PINVI
 # 이 커밋의 API와 ETL은 이 이미지의 migration을 모두 적용한 DB에서 그대로 돈다. Manager는 이 커밋의 이미지로만 되돌린다.
 # 재구축이 이 파일로 이미지를 만들므로 값을 글자 그대로 적는다(빌드 인자를 쓰지 않는다).
 # 바꿀 때는 `scripts/check-previous-image-schema.sh`를 다시 통과한다. 되돌릴 수 없는 릴리스에서는 라벨을 뺀다.
-LABEL io.kor-travel-pinvi.rollback-revision="ff7e17b287a4cb5313e939e1a7b8439885b07035"
+LABEL io.kor-travel-pinvi.rollback-revision="5ace05dd7bb0cd5496d55fb77b127330424535a6"
 
 LABEL org.opencontainers.image.revision="${PINVI_SOURCE_REVISION}" \
       io.pinvi.build.environment="${PINVI_BUILD_ENVIRONMENT}"
