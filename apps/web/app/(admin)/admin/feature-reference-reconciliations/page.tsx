@@ -783,7 +783,7 @@ function AdminFeatureReferenceReconciliationsPageView0({
           rows={rows}
           rowKey={(row) => row.event_id}
           loading={listQuery.isLoading}
-          empty="아직 Map Feature 참조 조정 증거가 없습니다. 상태 필터를 전체로 바꿔 보세요."
+          empty="아직 Feature 변경 반영 기록이 없습니다. 상태 필터를 전체로 바꿔 보세요."
           rowTestId={(row) => `admin-frr-row-${row.event_id}`}
           mobileCard={(row) => (
             <MobileEvidenceCard
@@ -851,7 +851,7 @@ function AdminFeatureReferenceReconciliationsPageSection0_0({
       >
         <DialogHeader>
           <div className="min-w-0">
-            <DialogTitle>Feature 참조 조정 증거 상세</DialogTitle>
+            <DialogTitle>Feature 변경 반영 상세</DialogTitle>
             <DialogDescription className="mt-1">
               Receipt, 관측, 영향 행을 확인하는 읽기 전용 M05 상세입니다.
             </DialogDescription>

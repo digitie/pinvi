@@ -136,3 +136,21 @@ def test_optimize_keeps_coordless_start_first() -> None:
 def test_optimize_rejects_start_from_another_day() -> None:
     with pytest.raises(TripOptimizeError):
         _optimize_day_order([_poi(126, 37)], start_poi_id=uuid.uuid4(), strategy="two_opt")
+
+
+def test_two_opt_stops_at_the_limit_with_a_valid_order() -> None:
+    rng = random.Random(7)  # noqa: S311 - 재현 가능한 시험 자료
+    pois = [_poi(rng.uniform(126, 129), rng.uniform(35, 38)) for _ in range(60)]
+    coord_by_id = {
+        p.attachment_id: (p.feature_snapshot["coord"]["lon"], p.feature_snapshot["coord"]["lat"])
+        for p in pois
+    }
+    lengths = [_path_distance_m(pois, coord_by_id)]
+    for limit in (0, 200, 2_000, 100_000):
+        order = _two_opt_improve(pois, coord_by_id, fix_start=True, max_checks=limit)
+        assert order[0] is pois[0]
+        assert {p.attachment_id for p in order} == set(coord_by_id)
+        lengths.append(_path_distance_m(order, coord_by_id))
+    assert lengths[1] == lengths[0]
+    assert lengths == sorted(lengths, reverse=True)
+    assert lengths[-1] < lengths[0]

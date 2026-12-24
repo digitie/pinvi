@@ -148,6 +148,10 @@ export function usePoiTouchDrag({
     const holdScroll = (event: TouchEvent) => {
       if (active && event.cancelable) event.preventDefault();
     };
+    // 시트가 이 손짓을 밀기로 가져갔으면 길게 누르기를 그만둔다(시트가 먼저 움직임을 막는다).
+    const yieldToSheet = (event: TouchEvent) => {
+      if (pointer != null && !active && event.defaultPrevented) reset();
+    };
     const holdMenu = (event: Event) => {
       if (pointer != null) event.preventDefault();
     };
@@ -164,6 +168,7 @@ export function usePoiTouchDrag({
     window.addEventListener('pointerup', onUp);
     window.addEventListener('pointercancel', onCancel);
     root.addEventListener('touchmove', holdScroll, { passive: false });
+    window.addEventListener('touchmove', yieldToSheet, { passive: true });
     root.addEventListener('contextmenu', holdMenu);
     root.addEventListener('click', holdClick, true);
     window.addEventListener('keydown', onKey);
@@ -175,6 +180,7 @@ export function usePoiTouchDrag({
       window.removeEventListener('pointerup', onUp);
       window.removeEventListener('pointercancel', onCancel);
       root.removeEventListener('touchmove', holdScroll);
+      window.removeEventListener('touchmove', yieldToSheet);
       root.removeEventListener('contextmenu', holdMenu);
       root.removeEventListener('click', holdClick, true);
       window.removeEventListener('keydown', onKey);

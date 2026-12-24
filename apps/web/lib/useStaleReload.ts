@@ -18,7 +18,7 @@ function working(): boolean {
  */
 export function useStaleReload(
   received: unknown,
-  reload: () => unknown,
+  reload: () => Promise<unknown>,
   isBusy: () => boolean,
 ): void {
   const receivedAt = useRef(0);
@@ -30,11 +30,19 @@ export function useStaleReload(
     latest.current = { reload, isBusy };
   });
   useEffect(() => {
+    let pending = false;
     const check = () => {
-      if (document.visibilityState !== 'visible' || receivedAt.current === 0) return;
+      // 돌아올 때 두 신호가 함께 오기도 한다. 받는 중이면 더 부르지 않는다.
+      if (pending || document.visibilityState !== 'visible' || receivedAt.current === 0) return;
       if (Date.now() - receivedAt.current < STALE_AFTER_MS) return;
       if (latest.current.isBusy() || working()) return;
-      latest.current.reload();
+      pending = true;
+      void latest.current
+        .reload()
+        .catch(() => undefined)
+        .finally(() => {
+          pending = false;
+        });
     };
     document.addEventListener('visibilitychange', check);
     window.addEventListener('pageshow', check);

@@ -11,7 +11,7 @@ afterEach(() => {
 });
 
 function setup(isBusy = () => false) {
-  const reload = vi.fn();
+  const reload = vi.fn(async () => undefined as unknown);
   const hook = renderHook(({ received }) => useStaleReload(received, reload, isBusy), {
     initialProps: { received: null as unknown },
   });
@@ -52,5 +52,23 @@ describe('useStaleReload', () => {
     document.body.innerHTML = '';
     comeBack();
     expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  it('받는 중에 신호가 또 와도 한 번만 받고, 실패한 뒤에는 다시 받는다', async () => {
+    const { reload, receive } = setup();
+    let fail!: () => void;
+    reload.mockImplementationOnce(
+      () => new Promise((_, reject) => (fail = () => reject(new Error('끊김')))),
+    );
+    receive({});
+    vi.advanceTimersByTime(STALE_AFTER_MS);
+    comeBack();
+    window.dispatchEvent(new Event('pageshow'));
+    expect(reload).toHaveBeenCalledTimes(1);
+    fail();
+    await vi.waitFor(() => {
+      comeBack();
+      expect(reload).toHaveBeenCalledTimes(2);
+    });
   });
 });

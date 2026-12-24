@@ -133,6 +133,9 @@ RustFS API(`s3-api`) `:12101`, RustFS 콘솔(`s3`) `:12105`.
 > 이 경로는 rehearsal/rebuildable 정책의 destructive rebuild이므로, 일반 운영 변경은 manager의
 > 별도 승인된 release 절차를 사용한다.
 
+API와 웹을 차례로 바꿀 때는 API를 먼저 올린다. 새 웹이 옛 API를 만나면 새 필드가 무시되어 동선 저장의 409 보호 같은 확인이 빠진다.
+되돌릴 때는 웹을 먼저, API를 나중에 바꾼다.
+
 ## 3. Rollback
 
 바로 앞 배포의 이미지로만 되돌린다. API, 웹, ETL을 함께 바꾼다. 하나만 되돌리면 화면과 API가 어긋난다.

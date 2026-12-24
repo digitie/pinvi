@@ -52,6 +52,8 @@ export function useSheetSwipe({
       atTop: boolean;
       height: number;
       scroller: HTMLElement | null;
+      /** 밀기 전 내용의 자리. */
+      scrolled: number;
       mode: 'wait' | 'swipe' | 'off';
       dy: number;
       trail: { y: number; at: number }[];
@@ -93,6 +95,7 @@ export function useSheetSwipe({
         atTop,
         height: sheet.offsetHeight,
         scroller,
+        scrolled: scroller?.scrollTop ?? 0,
         // 입력 중(자판이 열린 때), `⋯` 같은 작은 창이 열린 때, 장소 끌기 손잡이에서는 밀지 않는다.
         mode:
           typing ||
@@ -140,7 +143,7 @@ export function useSheetSwipe({
         sheet.style.height = `${height}px`;
         // 다 펼친 뒤 남은 만큼은 그대로 내용 스크롤로 이어진다.
         if (!state.grab && state.scroller)
-          state.scroller.scrollTop = Math.max(0, state.height - dy - full);
+          state.scroller.scrollTop = state.scrolled + Math.max(0, state.height - dy - full);
       }
     };
     const end = (event: TouchEvent) => {

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import uuid
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
@@ -1141,8 +1142,9 @@ async def optimize_trip_day(
         raise TripOptimizeConflictError("그사이 일정이 바뀌었어요. 다시 계산해 주세요.")
     if not pois:
         raise TripDayNotFoundError("최적화할 POI가 없습니다.")
-    ordered, total_distance, previous_distance, warnings = _optimize_day_order(
-        pois, start_poi_id=start_poi_id, strategy=strategy
+    # 계산하는 동안 다른 요청이 멈추지 않게 스레드에서 돌린다. 불러온 값만 읽고 DB는 쓰지 않는다.
+    ordered, total_distance, previous_distance, warnings = await asyncio.to_thread(
+        _optimize_day_order, pois, start_poi_id=start_poi_id, strategy=strategy
     )
     ordered_ids = [poi.attachment_id for poi in ordered]
     if persist and expected_poi_ids is not None and expected_poi_ids != ordered_ids:
@@ -1548,6 +1550,8 @@ def _distance_meters(left: Coord, right: Coord) -> int:
 
 
 _TWO_OPT_MAX_POIS = 60
+# 한 번에 비교할 뒤집기 수의 상한. 시계 대신 횟수로 막아야 미리 본 순서를 저장할 때 같은 답이 나온다.
+_TWO_OPT_MAX_CHECKS = 100_000
 
 
 def _path_distance_m(
@@ -1600,32 +1604,39 @@ def _two_opt_improve(
     coord_by_id: dict[uuid.UUID, Coord | None],
     *,
     fix_start: bool,
+    max_checks: int = _TWO_OPT_MAX_CHECKS,
 ) -> list[TripDayPoi]:
     """Open-path 2-opt local search — 교차 구간을 뒤집어 총 이동거리를 줄인다.
 
-    `fix_start`이면 index 0(시작 POI)을 고정한다. trip day의 POI 수가 적어
-    후보마다 전체 거리를 재계산해도 충분히 빠르다(`_TWO_OPT_MAX_POIS`로 상한).
+    `fix_start`이면 index 0(시작 POI)을 고정한다. 뒤집으면 양 끝의 두 구간만 달라지므로 거리 표로 그 차이만
+    본다. 짧아질 때만 뒤집으니 `max_checks`에 닿아 멈춰도 그때까지의 가장 짧은 순서다.
     """
     n = len(order)
     if n < 4:
         return order
-    best = list(order)
-    best_dist = _path_distance_m(best, coord_by_id)
-    start_i = 1 if fix_start else 0
+    coords = [coord_by_id[poi.attachment_id] for poi in order]
+    table = [
+        [0 if a is None or b is None else _distance_meters(a, b) for b in coords] for a in coords
+    ]
+    path = list(range(n))
+    checks = 0
     improved = True
-    passes = 0
-    while improved and passes < n:
+    while improved:
         improved = False
-        passes += 1
-        for i in range(start_i, n - 1):
+        for i in range(1 if fix_start else 0, n - 1):
             for j in range(i + 1, n):
-                candidate = best[:i] + best[i : j + 1][::-1] + best[j + 1 :]
-                dist = _path_distance_m(candidate, coord_by_id)
-                if dist < best_dist:
-                    best = candidate
-                    best_dist = dist
+                if checks >= max_checks:
+                    return [order[index] for index in path]
+                checks += 1
+                delta = 0
+                if i > 0:
+                    delta += table[path[i - 1]][path[j]] - table[path[i - 1]][path[i]]
+                if j + 1 < n:
+                    delta += table[path[i]][path[j + 1]] - table[path[j]][path[j + 1]]
+                if delta < 0:
+                    path[i : j + 1] = path[i : j + 1][::-1]
                     improved = True
-    return best
+    return [order[index] for index in path]
 
 
 def _optimize_day_order(

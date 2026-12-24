@@ -24,7 +24,8 @@ export interface TripEditDialogProps {
   trip: TripResponse;
   saving?: boolean;
   error?: string | null;
-  onSave: (patch: TripUpdate) => void;
+  /** `openedVersion`은 창을 연 때의 version이다. 그 뒤 들어온 동행의 수정은 409로 드러난다. */
+  onSave: (patch: TripUpdate, openedVersion: number) => void;
   onClose: () => void;
   /** 저장 중 명시적 닫기 — 진행 중 요청을 취소하고 닫는다(T-316 요청 수명 계약 ⑤). */
   onCancelBusy?: () => void;
@@ -47,6 +48,7 @@ export function TripEditDialog({
     visibility: trip.visibility,
     status: trip.status,
   });
+  const [openedVersion] = useState(trip.version);
   const [form, setForm] = useState(initial);
   const unsaved = (Object.keys(initial) as (keyof TripEditForm)[]).some(
     (key) => form[key] !== initial[key],
@@ -72,7 +74,7 @@ export function TripEditDialog({
       setDateError(rangeError);
       return;
     }
-    onSave(buildTripUpdate(form));
+    onSave(buildTripUpdate(form), openedVersion);
   };
 
   return (

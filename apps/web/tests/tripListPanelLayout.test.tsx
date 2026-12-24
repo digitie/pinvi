@@ -88,6 +88,7 @@ describe('장소 편집기 접힘 항목 (요청 11)', () => {
     fireEvent.click(screen.getByRole('button', { name: '저장' }));
     expect(onSave).toHaveBeenCalledWith(
       expect.objectContaining({ budget_amount: 15000, actual_amount: 9000 }),
+      expect.any(Number),
     );
   });
 

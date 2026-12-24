@@ -36,22 +36,29 @@ export function createLatestReload<T>(fetchOnce: () => Promise<T>): () => Promis
  * `createLatestReload`에 조회 출발 순번을 붙인다(#733). 순번은 1부터 출발 순서대로 늘고, `startedFetches()`는
  * 지금까지 출발한 조회 수다 — 어떤 변경이 어느 조회보다 늦게 끝났는지(그 조회 결과가 변경을 모르는지) 가린다.
  *
- * `reloadQuietly()`는 사용자가 시키지 않은 재조회다. 그동안 실패하면 `isQuiet()`가 true이므로 보던 화면을 둘 수 있다.
+ * `reloadQuietly()`는 사용자가 시키지 않은 재조회다. 조회마다 `quiet`를 받고, true면 실패해도 보던 화면을 둘 수 있다.
+ * 한 조회를 조용한 호출과 일반 호출이 함께 기다리면 일반 조회다.
  */
-export function createSequencedReload<T>(
-  fetchOnce: (seq: number, isQuiet: () => boolean) => Promise<T>,
-): { reload: () => Promise<T>; reloadQuietly: () => Promise<T>; startedFetches: () => number } {
+export function createSequencedReload<T>(fetchOnce: (seq: number, quiet: boolean) => Promise<T>): {
+  reload: () => Promise<T>;
+  reloadQuietly: () => Promise<T>;
+  startedFetches: () => number;
+} {
   let started = 0;
-  let quiet = false;
-  const reload = createLatestReload(() => {
+  /** 다음에 출발할 조회를 기다리는 일반 호출이 있는가. */
+  let asked = false;
+  const latest = createLatestReload(() => {
+    const quiet = !asked;
+    asked = false;
     started += 1;
-    return fetchOnce(started, () => quiet);
+    return fetchOnce(started, quiet);
   });
-  const reloadQuietly = () => {
-    quiet = true;
-    return reload().finally(() => {
-      quiet = false;
-    });
+  return {
+    reload: () => {
+      asked = true;
+      return latest();
+    },
+    reloadQuietly: latest,
+    startedFetches: () => started,
   };
-  return { reload, reloadQuietly, startedFetches: () => started };
 }

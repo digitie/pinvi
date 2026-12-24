@@ -425,8 +425,8 @@ export function TripPoiList({
                       dayOptions={dayOptions}
                       currentDayIndex={dayIndex}
                       saving={savingPoiId === poi.poi_id}
-                      onSave={(patch) => {
-                        const result = onEditPoi(poi, patch);
+                      onSave={(patch, version) => {
+                        const result = onEditPoi({ ...poi, version }, patch);
                         if (
                           result &&
                           typeof (result as Promise<void | boolean>).then === 'function'

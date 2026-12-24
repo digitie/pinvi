@@ -640,6 +640,8 @@ function useTripDetailModel({ tripId }: TripDetailProps) {
   const [dayDeleteConfirm, setDayDeleteConfirm] = useState<{
     dayIndex: number;
     poiCount: number;
+    /** 확인 창을 연 때의 version. 그 뒤 들어온 동행의 수정은 409로 드러난다. */
+    version: number;
   } | null>(null);
   const [activePanel, setActivePanel] = useState<TripDetailPanelTab>('plan');
   const { panelScrollFocusable, setPanelScrollElement, setPanelScrollFocused } =
@@ -672,13 +674,22 @@ function useTripDetailModel({ tripId }: TripDetailProps) {
     });
     return () => cancelAnimationFrame(frame);
   }, [reveal]);
+  /** 보이는 목록을 가리기 전에 부른다. 이미 가려진 목록은 그대로 둔다. */
+  const keepListScroll = () => {
+    if (!mobilePanelOpen) return;
+    const scroller = document.querySelector('[data-testid="trip-detail-panel-scroll"]');
+    setListScroll(scroller?.scrollTop ?? 0);
+  };
   useBackDismiss({
     // 목록에서 연 상세가 위에 있는 동안에도 목록의 단계는 아래에 남겨 둔다.
     open:
       mobileWebLayout &&
       mobilePanelByUser &&
       (mobilePanelOpen || (listOrigin != null && findPoi(view, selectedPoiId) != null)),
-    onDismiss: () => setMobilePanelOpen(false),
+    onDismiss: () => {
+      keepListScroll();
+      setMobilePanelOpen(false);
+    },
   });
   const [mobilePanelExpanded, setMobilePanelExpanded] = useState(true);
   const [desktopPanelCollapsed, setDesktopPanelCollapsed] = useTripPanelCollapsed();
@@ -727,7 +738,7 @@ function useTripDetailModel({ tripId }: TripDetailProps) {
   // 조회마다 출발 순번을 매긴다(#733) — 새 POI가 어느 조회보다 늦게 만들어졌는지 가린다.
   const reloader = useMemo(
     () =>
-      createSequencedReload(async (seq, isQuiet): Promise<TripView | null> => {
+      createSequencedReload(async (seq, quiet): Promise<TripView | null> => {
         try {
           const res = await tripApi(apiClient).get(tripId);
           setLoaded({ view: res, seq });
@@ -736,7 +747,7 @@ function useTripDetailModel({ tripId }: TripDetailProps) {
         } catch (err) {
           // 뒤에서 다시 받다 끊긴 것이면 보던 화면을 둔다. 볼 권한이 사라졌으면 알린다.
           const denied = err instanceof ApiError && err.status >= 401 && err.status <= 404;
-          if (isQuiet() && !denied) return null;
+          if (quiet && !denied) return null;
           setError(err instanceof ApiError ? err.message : '여행을 불러오지 못했습니다.');
           return null;
         }
@@ -747,10 +758,10 @@ function useTripDetailModel({ tripId }: TripDetailProps) {
   const planBusyRef = useRef(false);
   useStaleReload(
     loaded,
-    () => void reloader.reloadQuietly(),
+    reloader.reloadQuietly,
     () => busy || editingPoiId != null || planBusyRef.current,
   );
-  const reload = reloader.reload;
+  const { reload, reloadQuietly } = reloader;
 
   useEffect(() => {
     let cancelled = false;
@@ -975,6 +986,7 @@ function useTripDetailModel({ tripId }: TripDetailProps) {
     }
     if (mobileWebLayout) {
       // 장소를 고르면 지도를 보인다. 다시 열 때는 지도가 위에 보이는 반 높이 시트로(적대 리뷰 2026-12-12).
+      keepListScroll();
       setMobilePanelOpen(false);
     }
   };
@@ -1043,8 +1055,7 @@ function useTripDetailModel({ tripId }: TripDetailProps) {
   /** 목록을 닫고 지도를 보인다. X, '지도' 단추, 아래로 밀기가 모두 이것을 부른다. */
   const closeMobilePanel = () =>
     leaveEditor(() => {
-      const scroller = document.querySelector('[data-testid="trip-detail-panel-scroll"]');
-      setListScroll(scroller?.scrollTop ?? 0);
+      keepListScroll();
       setMobilePanelOpen(false);
     });
 
@@ -1093,9 +1104,12 @@ function useTripDetailModel({ tripId }: TripDetailProps) {
   // 지도 마커 우클릭 → 해당 POI 선택 + 편집기 열기.
   const handleMarkerContextMenu = (poiId: string) => {
     leaveDay(editingPoiId === poiId, () => {
-      selectPoi(poiId);
-      if (mobileWebLayout) openMobilePanel();
-      else setDesktopPanelCollapsed(false);
+      const dayIndex = poiDay.get(poiId);
+      if (mobileWebLayout && dayIndex != null) showInPlan(poiId, dayIndex);
+      else {
+        selectPoi(poiId);
+        setDesktopPanelCollapsed(false);
+      }
       setEditingPoiId(poiId);
     });
   };
@@ -1478,10 +1492,10 @@ function useTripDetailModel({ tripId }: TripDetailProps) {
   const dayVersion = (dayIndex: number) =>
     view?.days.find((d) => d.day_index === dayIndex)?.version ?? 0;
 
-  const deleteDayRequest = (dayIndex: number, force: boolean) =>
+  const deleteDayRequest = (dayIndex: number, version: number, force: boolean) =>
     runMutation(
       async () => {
-        await tripApi(apiClient).deleteDay(tripId, dayIndex, dayVersion(dayIndex), { force });
+        await tripApi(apiClient).deleteDay(tripId, dayIndex, version, { force });
         setSelectedDayIndex(null);
       },
       { onConflict: dayConflictNotice },
@@ -1496,14 +1510,15 @@ function useTripDetailModel({ tripId }: TripDetailProps) {
     void (async () => {
       setMutationError(null);
       setBusy(true);
+      const version = dayVersion(dayIndex);
       try {
-        await tripApi(apiClient).deleteDay(tripId, dayIndex, dayVersion(dayIndex));
+        await tripApi(apiClient).deleteDay(tripId, dayIndex, version);
         setSelectedDayIndex(null);
         await reload();
       } catch (err) {
         if (err instanceof ApiError && err.status === 409 && err.code === 'DAY_HAS_POIS') {
           const poiCount = typeof err.details?.poi_count === 'number' ? err.details.poi_count : 0;
-          setDayDeleteConfirm({ dayIndex, poiCount });
+          setDayDeleteConfirm({ dayIndex, poiCount, version });
           return;
         }
         if (isVersionConflictError(err)) {
@@ -1524,7 +1539,7 @@ function useTripDetailModel({ tripId }: TripDetailProps) {
     if (!target) return;
     // 요청이 끝난 **뒤에** 닫는다 — 먼저 닫으면 `busy` prop이 관측되지 않아 진행 표시가 죽고,
     // 언마운트 시점에 트리거가 아직 disabled라 포커스 복원 폴백도 건너뛰어진다(T-315 4차 리뷰).
-    void deleteDayRequest(target.dayIndex, true).then((ok) => {
+    void deleteDayRequest(target.dayIndex, target.version, true).then((ok) => {
       // 성공하면 트리거 버튼이 일자와 함께 사라진다 — 남는 일자 목록으로 포커스를 넘긴다.
       // `isConnected` 검사는 쓰지 않는다: 이 콜백은 reload의 setState가 커밋되기 전에 돌아
       // 항상 true라 폴백이 no-op이 된다(T-315 6차 리뷰 P2). 실패 시에는 트리거가 남아 있으므로
@@ -1534,8 +1549,7 @@ function useTripDetailModel({ tripId }: TripDetailProps) {
     });
   };
 
-  const handleEditTrip = (patch: TripUpdate) => {
-    const version = view?.trip.version ?? 1;
+  const handleEditTrip = (patch: TripUpdate, version: number) => {
     const controller = new AbortController();
     tripEditAbortRef.current = controller;
     setTripEditError(null);
@@ -1739,6 +1753,7 @@ function useTripDetailModel({ tripId }: TripDetailProps) {
     canAddDay,
     canEdit,
     planBusyRef,
+    reloadQuietly,
     dayDates,
     cancelDayUpdate,
     cancelTripEditAndClose,
@@ -2939,7 +2954,7 @@ function TripPlanPanel({ viewModel }: { viewModel: TripDetailView2Model }) {
   } = useTripPlanPoiMoves(viewModel);
   const [optimizeDayIndex, setOptimizeDayIndex] = useState<number | null>(null);
   const optimizeDay = view.days.find((day) => day.day_index === optimizeDayIndex);
-  const { planBusyRef } = viewModel;
+  const { planBusyRef, reloadQuietly } = viewModel;
   const planBusy = drag.source != null || optimizeDay != null;
   useEffect(() => {
     planBusyRef.current = planBusy;
@@ -3091,7 +3106,7 @@ function TripPlanPanel({ viewModel }: { viewModel: TripDetailView2Model }) {
             .join(' · ')}
           pois={optimizeDay.pois}
           onClose={() => setOptimizeDayIndex(null)}
-          onApplied={reload}
+          onRefresh={reloadQuietly}
         />
       )}
     </div>

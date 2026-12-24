@@ -22,7 +22,8 @@ export interface PoiEditorProps {
   currentDayIndex?: number;
   dayOptions?: { day_index: number; title: string | null }[];
   saving?: boolean;
-  onSave: (patch: PoiUpdate) => void;
+  /** `openedVersion`은 편집기를 연 때의 version이다. 그 뒤 들어온 동행의 수정은 409로 드러난다. */
+  onSave: (patch: PoiUpdate, openedVersion: number) => void;
   onCancel: () => void;
 }
 
@@ -118,6 +119,8 @@ export function PoiEditor({
     note: poi.user_note ?? '',
     url: poi.user_url ?? '',
   });
+  // 값과 version을 함께 붙잡는다. 새 version으로 옛 값을 저장하면 동행의 수정을 조용히 덮는다.
+  const [openedVersion] = useState(poi.version);
   const [form, setForm] = useState(initial);
   const changed =
     dayIndex !== currentDayIndex ||
@@ -309,10 +312,15 @@ export function PoiEditor({
         <button
           type="button"
           onClick={() =>
-            onSave({
-              ...buildPoiDetailPatch(form),
-              ...(dayIndex != null && dayIndex !== currentDayIndex ? { day_index: dayIndex } : {}),
-            })
+            onSave(
+              {
+                ...buildPoiDetailPatch(form),
+                ...(dayIndex != null && dayIndex !== currentDayIndex
+                  ? { day_index: dayIndex }
+                  : {}),
+              },
+              openedVersion,
+            )
           }
           disabled={saving}
           className="inline-flex min-h-11 items-center gap-1 rounded-sm bg-cta px-3 text-sm font-semibold text-on-primary hover:bg-cta-hover disabled:opacity-50"

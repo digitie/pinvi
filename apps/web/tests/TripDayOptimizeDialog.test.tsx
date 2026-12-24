@@ -26,7 +26,7 @@ const answer = (order: string[], before = 9000, after = 6000, warnings: string[]
 
 function open(list = pois) {
   const onClose = vi.fn();
-  const onApplied = vi.fn(async () => undefined);
+  const onRefresh = vi.fn(async (): Promise<unknown> => ({}));
   const dialog = (items: TripViewPoi[]) => (
     <TripDayOptimizeDialog
       tripId="t"
@@ -34,11 +34,11 @@ function open(list = pois) {
       dayLabel="1일차"
       pois={items}
       onClose={onClose}
-      onApplied={onApplied}
+      onRefresh={onRefresh}
     />
   );
   const { rerender } = render(dialog(list));
-  return { onClose, onApplied, update: (items: TripViewPoi[]) => rerender(dialog(items)) };
+  return { onClose, onRefresh, update: (items: TripViewPoi[]) => rerender(dialog(items)) };
 }
 const applyButton = () => screen.queryByRole('button', { name: '이 순서로 바꾸기' });
 
@@ -47,7 +47,7 @@ beforeEach(() => mocks.optimizeDay.mockReset());
 describe('동선 최적화 비교 창', () => {
   it('첫 장소를 고정해 계산하고, 미리 본 순서를 함께 보내 저장한다', async () => {
     mocks.optimizeDay.mockResolvedValue(answer(['a', 'c', 'b']));
-    const { onClose, onApplied } = open();
+    const { onClose, onRefresh } = open();
     expect(await screen.findByTestId('trip-optimize-distance')).toHaveTextContent('3.0km 짧아져요');
     const rows = screen.getAllByRole('listitem').map((row) => row.textContent);
     expect(rows).toEqual(['1장소 a그대로', '2장소 c전 3번째', '3장소 b전 2번째']);
@@ -65,7 +65,7 @@ describe('동선 최적화 비교 창', () => {
       base_poi_ids: ['a', 'b', 'c'],
       expected_poi_ids: ['a', 'c', 'b'],
     });
-    expect(onApplied).toHaveBeenCalledTimes(1);
+    expect(onRefresh).toHaveBeenCalledTimes(1);
   });
 
   it.each([
@@ -81,11 +81,11 @@ describe('동선 최적화 비교 창', () => {
   it('저장이 409면 바꾸지 않았다고 알리고 다시 계산하게 한다', async () => {
     mocks.optimizeDay.mockResolvedValueOnce(answer(['a', 'c', 'b']));
     mocks.optimizeDay.mockRejectedValueOnce(new ApiError('TRIP_OPTIMIZE_CONFLICT', 'x', 409));
-    const { onClose, onApplied } = open();
+    const { onClose, onRefresh } = open();
     await screen.findByTestId('trip-optimize-distance');
     fireEvent.click(applyButton()!);
     expect(await screen.findByRole('alert')).toHaveTextContent('순서는 바꾸지 않았어요');
-    expect(onApplied).toHaveBeenCalled();
+    expect(onRefresh).toHaveBeenCalled();
     expect(onClose).not.toHaveBeenCalled();
     expect(applyButton()).toBeNull();
     mocks.optimizeDay.mockResolvedValueOnce(answer(['a', 'c', 'b']));
@@ -93,13 +93,37 @@ describe('동선 최적화 비교 창', () => {
     await waitFor(() => expect(applyButton()).toBeInTheDocument());
   });
 
-  it('응답을 받지 못하면 바뀌지 않았다고 단정하지 않는다', async () => {
+  it('응답을 받지 못하면 창 안에서 알리고, 같은 순서로 다시 시도한다', async () => {
     mocks.optimizeDay.mockResolvedValueOnce(answer(['a', 'c', 'b']));
     mocks.optimizeDay.mockRejectedValueOnce(new TypeError('Failed to fetch'));
-    open();
+    const { onClose, onRefresh } = open();
+    onRefresh.mockResolvedValueOnce(null);
     await screen.findByTestId('trip-optimize-distance');
     fireEvent.click(applyButton()!);
     expect(await screen.findByRole('alert')).toHaveTextContent('확인하지 못했어요');
+    expect(screen.getByTestId('trip-optimize-order')).toBeInTheDocument();
+    expect(onClose).not.toHaveBeenCalled();
+    mocks.optimizeDay.mockResolvedValueOnce(answer(['a', 'c', 'b']));
+    fireEvent.click(screen.getByRole('button', { name: '다시 시도' }));
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(mocks.optimizeDay).toHaveBeenLastCalledWith(
+      't',
+      1,
+      expect.objectContaining({ persist: true, expected_poi_ids: ['a', 'c', 'b'] }),
+    );
+  });
+
+  it('응답은 못 받았지만 이미 바뀌었으면 바꿨다고 알린다', async () => {
+    mocks.optimizeDay.mockResolvedValueOnce(answer(['a', 'c', 'b']));
+    mocks.optimizeDay.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+    const { update } = open();
+    await screen.findByTestId('trip-optimize-distance');
+    fireEvent.click(applyButton()!);
+    await screen.findByRole('alert');
+    update([pois[0]!, pois[2]!, pois[1]!]);
+    expect(screen.getByRole('status')).toHaveTextContent('순서를 바꿨어요');
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(applyButton()).toBeNull();
   });
 
   it('열어 둔 사이 일정이 바뀌면 저장을 막는다', async () => {

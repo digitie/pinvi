@@ -1,7 +1,7 @@
 // 휴대폰 여행 화면(2026-12-24 소유자 요청) — 끌기, 밀기, 시트 높이, 뒤로 가기, 날씨, 동선 비교.
 // 여행, 장소, 날짜는 모두 지어낸 것이다. 뒤로 가기 표는 docs/execplan/pinvi-screen-requests.md에 있다.
 import { expect, test, type Page } from './fixtures';
-import { choosePoiMenu, openDayMenu } from './tripUi';
+import { choosePoiMenu, openDayMenu, openTripMenu } from './tripUi';
 
 const NOW = Date.parse('2027-03-06T10:20:00+09:00'); // 둘째 날
 const T = '2027-01-10T09:00:00+09:00';
@@ -578,6 +578,28 @@ test.describe('여행 목록 — 시트 높이와 밀기', () => {
     await expectMapOnly(page);
   });
 
+  test('스크롤한 내용 위에서 위로 밀어도 보던 자리를 잃지 않는다', async ({ page }) => {
+    await mockApi(page);
+    await enter(page);
+    const touch = await finger(page);
+    const full = await height(page);
+    await page.getByTestId('trip-panel-expand').tap();
+    const half = await height(page);
+    const top = () => scroller(page).evaluate((el) => Math.round(el.scrollTop));
+    await scroller(page).evaluate((el) => (el.scrollTop = 150));
+    const y = (await scroller(page).boundingBox())!.y + 200;
+    await touch.swipe(150, y, y - 30, 200); // 조금 밀면 제자리
+    expect(await height(page)).toBe(half);
+    expect(await top()).toBe(150);
+    await touch.swipe(150, y, y - 120, 200); // 더 밀면 펼친다
+    await expect(page.getByTestId('trip-panel-expand')).toHaveAccessibleName('패널 줄이기');
+    expect(await height(page)).toBe(full);
+    // 펼치면 보이는 만큼 끝까지의 거리가 줄 수 있다.
+    const most = await scroller(page).evaluate((el) => el.scrollHeight - el.clientHeight);
+    expect(await top()).toBe(Math.min(150, most));
+    expect(most).toBeGreaterThan(50);
+  });
+
   test('메뉴나 창을 연 채 밀면 시트는 그대로다', async ({ page }) => {
     await mockApi(page);
     await enter(page);
@@ -611,6 +633,20 @@ test.describe('여행 목록 — 뒤로 가기', () => {
     await expectMapOnly(page);
     await back(page, 0);
     await expectLeft(page);
+  });
+
+  test('뒤로 가기로 닫은 목록도 다시 열면 보던 자리다', async ({ page }) => {
+    await mockApi(page);
+    await enter(page);
+    await page.getByTestId('trip-panel-close').tap();
+    await page.getByTestId('trip-view-switch').tap();
+    await expectList(page);
+    await scroller(page).evaluate((el) => (el.scrollTop = 130));
+    await back(page, 1);
+    await expectMapOnly(page);
+    await page.getByTestId('trip-view-switch').tap();
+    await expectList(page);
+    await expect.poll(() => scroller(page).evaluate((el) => Math.round(el.scrollTop))).toBe(130);
   });
 
   test('목록에서 연 장소는 뒤로 가기, X, 밀어 닫기 모두 보던 자리의 목록으로 돌아온다', async ({
@@ -840,7 +876,11 @@ test.describe('여행 목록 — 장소 줄', () => {
     await page.getByTestId('poi-editor').getByRole('button', { name: '취소' }).tap();
     await expect(page.getByTestId('poi-editor')).toHaveCount(0);
     state.failTrip = true;
-    await comeBack();
+    // 돌아올 때 두 신호가 함께 온다. 한 번만 받고, 실패해도 보던 화면이다.
+    await page.evaluate(() => {
+      document.dispatchEvent(new Event('visibilitychange'));
+      window.dispatchEvent(new Event('pageshow'));
+    });
     await expect.poll(loads).toBe(before + 1);
     await expect(page.getByTestId('trip-detail-error')).toHaveCount(0);
     await expect(poiRow(page, 2)).toBeVisible();
@@ -850,7 +890,90 @@ test.describe('여행 목록 — 장소 줄', () => {
   });
 });
 
+test.describe('여행 목록 — 편집 중에 들어온 동행의 수정', () => {
+  /** 10분 뒤 돌아와 여행을 다시 받는데 응답이 늦다. 그 사이 동행의 수정이 담긴 응답을 `release`로 보낸다. */
+  async function comeBackSlowly(page: Page, state: Awaited<ReturnType<typeof mockApi>>) {
+    const view = structuredClone(state.view) as Trip;
+    view.trip = { ...view.trip, version: 2, title: '동행이 고친 제목' };
+    const target = view.days[1]!.pois[0]! as { version: number; user_note: string | null };
+    Object.assign(target, { version: 2, user_note: '동행이 고친 메모' });
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    const patches: { ifMatch: string | undefined; body: unknown }[] = [];
+    let asked = 0;
+    await page.route(/\/trips\/[0-9a-f-]{36}(\/pois\/[0-9a-f-]{36})?$/, async (route, request) => {
+      if (request.method() === 'PATCH') {
+        patches.push({ ifMatch: request.headers()['if-match'], body: request.postDataJSON() });
+        return route.fulfill({
+          status: 409,
+          json: { error: { code: 'VERSION_CONFLICT', message: '충돌' } },
+        });
+      }
+      if (new URL(request.url()).hostname !== 'pinvi-api.e2e.invalid') return route.fallback();
+      asked += 1;
+      if (asked === 1) await gate;
+      return route.fulfill({ json: { data: view } });
+    });
+    await page.clock.setSystemTime(NOW + 11 * 60_000);
+    await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+    await expect.poll(() => asked).toBe(1);
+    return { release, patches };
+  }
+
+  test('장소: 연 때의 version으로 저장해 충돌 창이 뜬다', async ({ page }) => {
+    const state = await mockApi(page);
+    await enter(page);
+    const { release, patches } = await comeBackSlowly(page, state);
+    await choosePoiMenu(page, '장소 편집', poiRow(page, 2));
+    const editor = page.getByTestId('poi-editor');
+    await editor.getByLabel('링크').fill('https://example.com/');
+    release();
+    await expect(page.getByRole('heading', { name: '동행이 고친 제목' })).toBeVisible();
+    await editor.getByRole('button', { name: '저장' }).tap();
+    await expect(page.getByTestId('conflict-dialog')).toContainText('동행이 고친 메모');
+    expect(patches.map((item) => item.ifMatch)).toEqual(['1']);
+  });
+
+  test('여행 정보: 연 때의 version으로 저장해 충돌 창이 뜬다', async ({ page }) => {
+    const state = await mockApi(page);
+    await enter(page);
+    const { release, patches } = await comeBackSlowly(page, state);
+    await (await openTripMenu(page)).getByTestId('trip-edit').tap();
+    const dialog = page.getByTestId('trip-edit-dialog');
+    await dialog.getByLabel('지역').fill('다른 가상 지역');
+    release();
+    await expect(page.getByText('동행이 고친 제목').first()).toBeAttached();
+    await page.getByTestId('trip-edit-save').tap();
+    await expect(page.getByTestId('conflict-dialog')).toContainText('동행이 고친 제목');
+    expect(patches.map((item) => item.ifMatch)).toEqual(['1']);
+  });
+});
+
 test.describe('여행 목록 — 동선 최적화', () => {
+  test('저장하다 끊기면 창 안에서 알리고 순서는 그대로 두며, 다시 시도할 수 있다', async ({
+    page,
+  }) => {
+    const state = await mockApi(page);
+    await enter(page);
+    const order = await names(page, 2);
+    await openDayMenu(page, 2);
+    await page.getByTestId('trip-day-optimize-open').tap();
+    await expect(page.getByTestId('trip-optimize-distance')).toBeVisible();
+    state.failTrip = true;
+    const cut = /\/optimize$/;
+    await page.route(cut, (route) => route.abort('connectionfailed'));
+    await page.getByRole('button', { name: '이 순서로 바꾸기' }).tap();
+    const dialog = page.getByTestId('trip-optimize-dialog');
+    await expect(dialog.getByRole('alert')).toContainText('확인하지 못했어요');
+    await expect(page.getByTestId('trip-detail-error')).toHaveCount(0);
+    expect(await names(page, 2)).toEqual(order);
+    state.failTrip = false;
+    await page.unroute(cut);
+    await dialog.getByRole('button', { name: '다시 시도' }).tap();
+    await expect(dialog).toHaveCount(0);
+    await expect.poll(() => names(page, 2)).toEqual([order[0], order[2], order[1], order[3]]);
+  });
+
   test('⋯에서 열어 새 순서와 전 자리를 보고 바꾼다. 첫 장소는 그대로다', async ({ page }) => {
     const state = await mockApi(page);
     await enter(page);
@@ -915,6 +1038,47 @@ test.describe('여행 목록 시트와 지도', () => {
     await expectMapOnly(page);
     await back(page, 0);
     await expectLeft(page);
+  });
+
+  test('핀을 골라 닫힌 목록도 다시 열면 보던 자리다', async ({ page }) => {
+    await mockApi(page);
+    await enter(page);
+    await page.getByTestId('trip-panel-expand').tap(); // 반 높이라 지도가 보인다
+    await height(page);
+    await scroller(page).evaluate((el) => (el.scrollTop = 140));
+    await page
+      .getByTestId('trip-detail-map')
+      .getByRole('button', { name: /소담책방/ })
+      .first()
+      .dispatchEvent('click');
+    await expect(list(page)).toBeHidden();
+    const more = page.getByTestId('trip-map-detail-open');
+    await expect(more.or(detail(page))).toBeVisible();
+    await page.getByTestId('trip-view-switch').tap();
+    await expectList(page);
+    await expect.poll(() => scroller(page).evaluate((el) => Math.round(el.scrollTop))).toBe(140);
+  });
+
+  test('목록에서 연 상세 위로 다른 핀을 길게 누르면 그 장소의 편집기가 보인다', async ({
+    page,
+  }) => {
+    await mockApi(page);
+    await enter(page);
+    await openPlace(page, 10);
+    await expect(detail(page)).toBeVisible();
+    await page
+      .getByTestId('trip-detail-map')
+      .getByRole('button', { name: /소담책방/ })
+      .first()
+      .dispatchEvent('contextmenu');
+    await expectList(page);
+    await expect(poiRow(page, 4).getByTestId('poi-editor')).toBeVisible();
+    await isSelected(page, 4);
+    await expect(poiRow(page, 4)).toBeInViewport();
+    await expect(page.getByRole('tab', { name: /2일차$/ })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
   });
 
   test('지도 → 장소 → 일정에서 보기 → 뒤로는 지도다', async ({ page }) => {
