@@ -88,7 +88,7 @@ test('상태를 볼 권한이 없는 cpo 계정에는 강등 대신 권한 안�
 
   // 시스템 상태는 권한 없는 조회를 부르지 않아 화면이 되풀이되지 않고, Grafana를 열 수 있다.
   await page.goto('/admin/system');
-  await expect(page.getByText('의존 API와 컨테이너 상태를 볼 권한이 없습니다.')).toBeVisible();
+  await expect(page.getByText('이 상태를 볼 권한이 없습니다.')).toHaveCount(2);
   await page.getByRole('link', { name: 'Grafana 열기' }).click();
   await expect(page).toHaveURL(/\/admin\/grafana$/);
 

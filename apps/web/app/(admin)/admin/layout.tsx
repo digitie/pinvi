@@ -61,6 +61,7 @@ import { reportAdminRolesIssue } from '@/lib/admin-roles-issue-report';
 import { OpsSessionBoundary } from '@kor-travel/ui/ops';
 // 좌측 메뉴 이동 중 RSC/client transition 실패가 Next 기본 오류 화면으로 새지 않도록
 // document navigation으로 이동한다 (kor-travel-geo T-278 이식).
+import { Button } from '@/components/admin/ui/button';
 import { DocumentNavLink } from '@/components/navigation/DocumentNavLink';
 
 interface NavItem {
@@ -304,15 +305,21 @@ function useAdminGuardModel({
   });
   const changed = useAdminScopeChange(meQuery.isSuccess ? me : null, renew);
 
+  const [deniedPath, setDeniedPath] = useState<string | null>(null);
   const logoutPhase = useRef<'idle' | 'request' | 'confirmed'>('idle');
   useEffect(() => {
     if (isLoginPage) return;
     return adminOpsSession.subscribe(() => {
       // 요청 중에는 다른 탭의 알림을 처리한다. 직접 성공을 알릴 때만 중복 재조회를 생략한다.
       if (logoutPhase.current === 'confirmed') return;
-      // 운영 화면의 거부 상태는 유지하고, 일반 관리자 화면도 만료된 권한을 다시 확인한다.
       const identity = { queryKey: adminIdentityQuery().queryKey, exact: true };
-      if (opsItem(pathname) && queryClient.getQueryData(identity.queryKey) !== undefined) {
+      const known = queryClient.getQueryData(identity.queryKey) !== undefined;
+      const denied = adminOpsSession.isDenial();
+      if (known && (denied || opsItem(pathname))) {
+        // 거부된 본문을 바로 다시 만들면 같은 요청이 또 거부되어 끝없이 되풀이된다. 안내에서 멈추고
+        // 로그인만 한 번 다시 확인한다. 계정이나 권한이 바뀌었으면 useAdminScopeChange가 새로 연다.
+        // 운영 메뉴 화면의 안내는 OpsSessionBoundary가, 나머지는 AdminShellBody가 맡는다.
+        if (denied) setDeniedPath(pathname);
         const current = queryClient.getQueryCache().find(identity);
         queryClient.removeQueries({ predicate: (query) => query !== current });
         queryClient.getMutationCache().clear();
@@ -373,6 +380,11 @@ function useAdminGuardModel({
     me,
     roles,
     rolesMalformed,
+    denied: deniedPath === pathname,
+    reopen: () => {
+      queryClient.clear();
+      renew();
+    },
     refetchMe: () => void meQuery.refetch(),
     refetchingMe: meQuery.isFetching,
     pathname,
@@ -437,6 +449,8 @@ function AdminGuardView4({ viewModel }: { viewModel: AdminGuardView4Model }) {
     me,
     roles,
     rolesMalformed,
+    denied,
+    reopen,
     refetchMe,
     refetchingMe,
     pathname,
@@ -498,6 +512,8 @@ function AdminGuardView4({ viewModel }: { viewModel: AdminGuardView4Model }) {
         hidden={rolesMalformed && pathname !== '/admin'}
         ops={selected !== undefined}
         permitted={permitted}
+        denied={denied}
+        reopen={reopen}
         scopeKey={JSON.stringify([me.user_id, roles.roles])}
       >
         {children}
@@ -535,6 +551,8 @@ function AdminShellBody({
   hidden,
   ops,
   permitted,
+  denied,
+  reopen,
   scopeKey,
   children,
 }: {
@@ -542,11 +560,22 @@ function AdminShellBody({
   hidden: boolean;
   ops: boolean;
   permitted: boolean;
+  denied: boolean;
+  reopen: () => void;
   scopeKey: string;
   children: ReactNode;
 }) {
   const verify = useOpsVerify();
   if (hidden) return null;
+  if (!ops && denied)
+    return (
+      <div className="flex flex-wrap items-center gap-2">
+        <p role="alert">세션 또는 권한을 확인할 수 없습니다.</p>
+        <Button variant="outline" onClick={reopen}>
+          세션 다시 확인
+        </Button>
+      </div>
+    );
   if (!ops) return children;
   if (!permitted) return <p role="alert">운영 콘솔 조회 권한이 없습니다.</p>;
   return (

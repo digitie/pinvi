@@ -2,7 +2,9 @@ import AdminLayout from '@/app/(admin)/admin/layout';
 import { AdminPage } from '@/components/admin/AdminPage';
 import { useQueryClient } from '@tanstack/react-query';
 import { act, render, screen, waitFor, within } from '@testing-library/react';
+import { useEffect } from 'react';
 import userEvent from '@testing-library/user-event';
+import { adminOpsSession } from '@/lib/admin-ops-session';
 import { stubAdminSession } from './fixtures/adminSession';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -399,6 +401,44 @@ it.each([
   });
   await waitFor(() => expect(screen.queryByRole('heading', { name: '사용자 관리' })).toBeNull());
   expect(await screen.findByText(/세션 또는 권한을 확인할 수 없습니다/)).toBeVisible();
+});
+
+it('일반 관리자 화면에서 API가 거부하면 본문을 다시 만들지 않고 안내에서 멈춘다', async () => {
+  let mounts = 0;
+  function Denied() {
+    useEffect(() => {
+      mounts += 1;
+      // 첫 화면과 '다시 확인' 뒤 모두 거부되는 조회.
+      adminOpsSession.invalidate();
+    }, []);
+    return <p>본문</p>;
+  }
+  render(
+    <AdminLayout>
+      <Denied />
+    </AdminLayout>,
+  );
+  const retry = await screen.findByRole('button', { name: '세션 다시 확인' });
+  await waitFor(() => expect(mocks.me).toHaveBeenCalledTimes(2));
+  await act(() => new Promise((resolve) => setTimeout(resolve, 100)));
+  expect(mounts).toBe(1);
+  expect(mocks.me).toHaveBeenCalledTimes(2);
+  expect(screen.queryByText('본문')).toBeNull();
+  expect(screen.getByRole('navigation', { name: '관리자 주요 메뉴' })).toBeInTheDocument();
+  await userEvent.click(retry);
+  await waitFor(() => expect(mounts).toBe(2));
+  expect(await screen.findByText('세션 또는 권한을 확인할 수 없습니다.')).toBeInTheDocument();
+});
+
+it('거부 뒤 다시 확인한 권한이 바뀌었으면 새 권한으로 연다', async () => {
+  await open();
+  mocks.me.mockResolvedValue({ username: 'admin', roles: ['cpo'] });
+  act(() => adminOpsSession.invalidate());
+  expect(await screen.findByRole('heading', { name: '사용자 관리' })).toBeInTheDocument();
+  await waitFor(() =>
+    expect(screen.getByTestId('admin-me')).toHaveTextContent('개인정보 보호책임자'),
+  );
+  expect(screen.queryByRole('button', { name: '세션 다시 확인' })).toBeNull();
 });
 
 it('일반 관리자 화면도 다른 탭에서 로그아웃하면 캐시 만료 전에 권한을 재확인한다', async () => {
