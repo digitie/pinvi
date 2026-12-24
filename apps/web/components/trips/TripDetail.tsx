@@ -558,7 +558,8 @@ function usePanelScrollAccess(mobileWebLayout: boolean) {
 function mobileSheetClassName(open: boolean, expanded: boolean): string {
   const visibility = open ? 'flex' : 'hidden';
   const height = expanded ? 'top-16' : 'h-[44svh]';
-  return `${visibility} absolute inset-x-0 bottom-0 z-30 ${height} min-h-0 flex-col overflow-clip rounded-t-md border border-b-0 border-hairline bg-canvas shadow-overlay`;
+  // overflow로 자르면 Chromium이 반 높이 시트 위의 지도에 흰 띠를 남긴다. contain은 둥근 모서리까지 함께 자른다.
+  return `${visibility} absolute inset-x-0 bottom-0 z-30 ${height} min-h-0 flex-col contain-paint rounded-t-md border border-b-0 border-hairline bg-canvas shadow-overlay`;
 }
 
 /**

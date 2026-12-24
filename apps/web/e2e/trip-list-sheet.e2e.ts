@@ -1040,6 +1040,38 @@ test.describe('여행 목록 시트와 지도', () => {
     await expectLeft(page);
   });
 
+  test('반 높이 목록 위의 지도에 시트 바탕색 띠가 남지 않는다', async ({ page }) => {
+    await mockApi(page);
+    await enter(page);
+    await page.getByTestId('trip-panel-expand').tap();
+    await height(page);
+    const top = (await list(page).boundingBox())!.y;
+    // 분류 칩 아래부터 시트 바로 위까지 왼쪽 한 줄의 색을 본다. 시험 지도는 한 가지 색이다.
+    const shot = (
+      await page.screenshot({ clip: { x: 0, y: 0, width: 390, height: 843 } })
+    ).toString('base64');
+    const white = await page.evaluate(
+      async ([data, end]) => {
+        const image = new Image();
+        image.src = `data:image/png;base64,${data}`;
+        await image.decode();
+        const canvas = document.createElement('canvas');
+        canvas.width = image.width;
+        canvas.height = image.height;
+        const context = canvas.getContext('2d')!;
+        context.drawImage(image, 0, 0);
+        let count = 0;
+        for (let y = 180; y < Number(end) - 12; y += 1) {
+          const [r, g, b] = context.getImageData(30, y, 1, 1).data;
+          if (r! > 250 && g! > 250 && b! > 250) count += 1;
+        }
+        return count;
+      },
+      [shot, String(top)],
+    );
+    expect(white).toBe(0);
+  });
+
   test('핀을 골라 닫힌 목록도 다시 열면 보던 자리다', async ({ page }) => {
     await mockApi(page);
     await enter(page);
