@@ -9,25 +9,32 @@ import type { TripDayOptimizeResponse, TripViewPoi } from '@pinvi/schemas';
 import { ArrowDown, ArrowUp, Loader2 } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 
-/**
- * 새 순서와 지금 자리를 함께 보이고, "이 순서로 바꾸기"를 눌러야 저장한다. 첫 장소(출발지)는 그대로 둔다.
- * 저장할 때 미리 본 순서를 함께 보내 그사이 일정이 바뀌었으면 서버가 409로 막는다.
- */
-export function TripDayOptimizeDialog({
-  tripId,
-  dayIndex,
-  dayLabel,
-  pois,
-  onClose,
-  onApplied,
-}: {
+interface OptimizeProps {
   tripId: string;
   dayIndex: number;
   dayLabel: string;
   pois: TripViewPoi[];
   onClose: () => void;
   onApplied: () => void | Promise<unknown>;
-}) {
+}
+
+function applyErrorMessage(err: unknown): string {
+  // 응답을 못 받았으면 서버가 이미 바꿨을 수도 있다.
+  if (!(err instanceof ApiError) || err.status < 400 || err.status >= 500)
+    return '바뀌었는지 확인하지 못했어요. 지금 순서를 다시 불러왔어요.';
+  if (err.code === 'TRIP_OPTIMIZE_CONFLICT')
+    return '그사이 일정이 바뀌었어요. 순서는 바꾸지 않았어요.';
+  return `${err.message} 순서는 바꾸지 않았어요.`;
+}
+
+/** 계산과 저장. 첫 장소(출발지)는 그대로 둔다. */
+function useDayOptimize({
+  tripId,
+  dayIndex,
+  pois,
+  onClose,
+  onApplied,
+}: Omit<OptimizeProps, 'dayLabel'>) {
   const orderKey = pois.map((poi) => poi.poi_id).join('|');
   const startPoiId = pois[0]?.poi_id;
   const [result, setResult] = useState<{ key: string; data: TripDayOptimizeResponse } | null>(null);
@@ -83,15 +90,7 @@ export function TripDayOptimizeDialog({
       await onApplied();
       onClose();
     } catch (err) {
-      const refused = err instanceof ApiError && err.status >= 400 && err.status < 500;
-      setError(
-        refused && err.code === 'TRIP_OPTIMIZE_CONFLICT'
-          ? '그사이 일정이 바뀌었어요. 순서는 바꾸지 않았어요.'
-          : refused
-            ? `${err.message} 순서는 바꾸지 않았어요.`
-            : // 응답을 못 받았으면 서버가 이미 바꿨을 수도 있다.
-              '바뀌었는지 확인하지 못했어요. 지금 순서를 다시 불러왔어요.',
-      );
+      setError(applyErrorMessage(err));
       await onApplied();
       setApplying(false);
     }
@@ -99,15 +98,35 @@ export function TripDayOptimizeDialog({
 
   const data = result?.data ?? null;
   const stale = result != null && result.key !== orderKey && !applying && !error;
-  const before = data?.previous_distance_meters ?? null;
-  const after = data?.distance_meters ?? null;
-  const next = data?.ordered_poi_ids.flatMap((id) => pois.find((poi) => poi.poi_id === id) ?? []);
-  const sameOrder = data != null && data.ordered_poi_ids.join('|') === result?.key;
-  // 계산이 지금보다 길거나 같은 순서를 줄 수 있다 — 짧아질 때만 바꾸기를 권한다.
-  const best = data != null && (sameOrder || (before != null && after != null && after >= before));
-  const timed = pois.filter((poi) => poi.planned_arrival_at || poi.planned_departure_at).length;
-  const canApply = data != null && !best && !stale && !error;
+  return {
+    data,
+    error,
+    applying,
+    stale,
+    best: data != null && isBest(data, result!.key),
+    recalculate,
+    apply,
+  };
+}
 
+/** 계산이 지금보다 길거나 같은 순서를 줄 수 있다 — 짧아질 때만 바꾸기를 권한다. */
+function isBest(data: TripDayOptimizeResponse, orderKey: string): boolean {
+  const { previous_distance_meters: before, distance_meters: after } = data;
+  return (
+    data.ordered_poi_ids.join('|') === orderKey ||
+    (before != null && after != null && after >= before)
+  );
+}
+
+/**
+ * 새 순서와 지금 자리를 함께 보이고, "이 순서로 바꾸기"를 눌러야 저장한다.
+ * 저장할 때 미리 본 순서를 함께 보내 그사이 일정이 바뀌었으면 서버가 409로 막는다.
+ */
+export function TripDayOptimizeDialog({ dayLabel, ...props }: OptimizeProps) {
+  const { pois, onClose } = props;
+  const { data, error, applying, stale, best, recalculate, apply } = useDayOptimize(props);
+  const settled = data != null && !stale && !error;
+  const canApply = settled && !best;
   return (
     <Dialog
       open
@@ -131,62 +150,90 @@ export function TripDayOptimizeDialog({
       }
     >
       <div className="space-y-3">
-        {error && (
-          <p role="alert" className="rounded-sm bg-error-bg px-3 py-2 text-sm text-error-text">
-            {error}
-          </p>
-        )}
-        {!data && !error && (
-          <p role="status" className="flex items-center gap-2 py-8 text-base text-ink">
-            <Loader2 className="size-5 motion-safe:animate-spin" aria-hidden="true" />
-            짧은 순서를 찾는 중…
-          </p>
-        )}
-        {stale && (
-          <p role="status" className="rounded-sm bg-surface-soft px-3 py-2 text-sm text-ink">
-            그사이 일정이 바뀌었어요. 다시 계산해 주세요.
-          </p>
-        )}
-        {best && !stale && !error && (
-          <div data-testid="trip-optimize-best">
-            <p className="text-lg font-bold text-ink">더 짧은 순서를 찾지 못했어요</p>
-            <p className="mt-1 text-sm text-muted">
-              지금 순서를 그대로 두면 돼요.
-              {before != null && ` 직선거리로 ${formatDistanceMeters(before)}`}
-            </p>
-            <ol className="mt-3 space-y-2">
-              {pois.map((poi, index) => (
-                <li key={poi.poi_id} className="flex items-start gap-2.5">
-                  <Stop poi={poi} number={index + 1} />
-                  <Name poi={poi} />
-                </li>
-              ))}
-            </ol>
-          </div>
-        )}
-        {canApply && next && (
-          <>
-            {before != null && after != null && (
-              <p className="text-lg font-bold text-ink" data-testid="trip-optimize-distance">
-                {formatDistanceMeters(before)} → {formatDistanceMeters(after)}
-                <span className="ml-2 text-sm font-normal text-muted">
-                  직선거리 · {formatDistanceMeters(before - after)} 짧아져요
-                </span>
-              </p>
-            )}
-            <NewOrder before={pois} after={next} />
-            {(data?.warnings.length ?? 0) > 0 && (
-              <p className="text-sm text-ink">위치를 모르는 장소는 거리 계산에서 뺐어요.</p>
-            )}
-            {timed > 0 && (
-              <p className="text-sm text-ink">
-                시각을 정한 장소가 {timed}곳 있어요. 순서만 바뀌고 시각은 그대로예요.
-              </p>
-            )}
-          </>
-        )}
+        <CalculationStatus error={error} loading={!data && !error} stale={stale} />
+        {settled && best && <AlreadyBest data={data} pois={pois} />}
+        {canApply && <Comparison data={data} pois={pois} />}
       </div>
     </Dialog>
+  );
+}
+
+function CalculationStatus({
+  error,
+  loading,
+  stale,
+}: {
+  error: string | null;
+  loading: boolean;
+  stale: boolean;
+}) {
+  return (
+    <>
+      {error && (
+        <p role="alert" className="rounded-sm bg-error-bg px-3 py-2 text-sm text-error-text">
+          {error}
+        </p>
+      )}
+      {loading && (
+        <p role="status" className="flex items-center gap-2 py-8 text-base text-ink">
+          <Loader2 className="size-5 motion-safe:animate-spin" aria-hidden="true" />
+          짧은 순서를 찾는 중…
+        </p>
+      )}
+      {stale && (
+        <p role="status" className="rounded-sm bg-surface-soft px-3 py-2 text-sm text-ink">
+          그사이 일정이 바뀌었어요. 다시 계산해 주세요.
+        </p>
+      )}
+    </>
+  );
+}
+
+function AlreadyBest({ data, pois }: { data: TripDayOptimizeResponse; pois: TripViewPoi[] }) {
+  const before = data.previous_distance_meters;
+  return (
+    <div data-testid="trip-optimize-best">
+      <p className="text-lg font-bold text-ink">더 짧은 순서를 찾지 못했어요</p>
+      <p className="mt-1 text-sm text-muted">
+        지금 순서를 그대로 두면 돼요.
+        {before != null && ` 직선거리로 ${formatDistanceMeters(before)}`}
+      </p>
+      <ol className="mt-3 space-y-2">
+        {pois.map((poi, index) => (
+          <li key={poi.poi_id} className="flex items-start gap-2.5">
+            <Stop poi={poi} number={index + 1} />
+            <Name poi={poi} />
+          </li>
+        ))}
+      </ol>
+    </div>
+  );
+}
+
+function Comparison({ data, pois }: { data: TripDayOptimizeResponse; pois: TripViewPoi[] }) {
+  const { previous_distance_meters: before, distance_meters: after } = data;
+  const next = data.ordered_poi_ids.flatMap((id) => pois.find((poi) => poi.poi_id === id) ?? []);
+  const timed = pois.filter((poi) => poi.planned_arrival_at || poi.planned_departure_at).length;
+  return (
+    <>
+      {before != null && after != null && (
+        <p className="text-lg font-bold text-ink" data-testid="trip-optimize-distance">
+          {formatDistanceMeters(before)} → {formatDistanceMeters(after)}
+          <span className="ml-2 text-sm font-normal text-muted">
+            직선거리 · {formatDistanceMeters(before - after)} 짧아져요
+          </span>
+        </p>
+      )}
+      <NewOrder before={pois} after={next} />
+      {data.warnings.length > 0 && (
+        <p className="text-sm text-ink">위치를 모르는 장소는 거리 계산에서 뺐어요.</p>
+      )}
+      {timed > 0 && (
+        <p className="text-sm text-ink">
+          시각을 정한 장소가 {timed}곳 있어요. 순서만 바뀌고 시각은 그대로예요.
+        </p>
+      )}
+    </>
   );
 }
 

@@ -26,6 +26,8 @@ export default function AdminSystemPage() {
       title="시스템 상태"
       description="의존 API·Docker 수집 상태와 컨테이너 자원"
       actions={
+        // Grafana를 끼워 넣는 주소에만 CSP `frame-src`가 붙으므로 문서를 새로 연다.
+        // react-doctor-disable-next-line react-doctor/nextjs-no-a-element
         <a
           href="/admin/grafana"
           className="inline-flex h-11 items-center gap-2 rounded-sm border border-hairline bg-canvas px-3 text-sm font-semibold text-ink hover:bg-surface-soft"

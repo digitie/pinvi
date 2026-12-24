@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { stepsBackToTrips } from '@/components/trips/TripListLink';
+import { stepsBackToTrips } from '@/lib/stepsBackToTrips';
 
 const entries = (...paths: string[]) =>
   paths.map((path, index) => ({ index, url: `https://pinvi.test${path}` }));

@@ -22,6 +22,7 @@ export function PoiDragLayer({
   message: string;
   otherDay: boolean;
 }) {
+  if (typeof document === 'undefined') return null;
   return createPortal(
     <div className="pointer-events-none fixed inset-0 z-modal" data-testid="poi-drag-layer">
       <p
