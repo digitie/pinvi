@@ -576,26 +576,6 @@ def test_search_ranks_by_names_in_other_sources(listed: Any) -> None:
     assert OTHER_NAMES not in found[0] and TWINS not in found[0]
 
 
-@pytest.mark.parametrize(
-    ("saved", "place", "same"),
-    [
-        # forest가 두 자료를 묶기 전에는 다른 번호가 없다.
-        (FOREST, {}, []),
-        (FOREST, {"map_place_ids": [TOUR, OTHER]}, [TOUR, OTHER]),
-        # 수목원 자료의 번호로 저장한 곳: 지도에는 대표만 나온다.
-        (OTHER, {"place_id": OTHER, "attributes": {"duplicate_of": {"place_id": FOREST}}}, [FOREST]),
-        # 관광공사 번호로 저장한 곳
-        (TOUR, {"map_place_ids": [TOUR, OTHER]}, [FOREST, OTHER]),
-        # 길은 짝의 번호 없이 이름만 온다.
-        (FOREST, {"attributes": {"duplicate_of": {"name": "다른 길"}}}, []),
-        (FOREST, {"attributes": {"duplicate_of": {"place_id": "틀린 번호"}}}, []),
-        (FOREST, {"attributes": {"duplicate_of": "틀린 모양"}}, []),
-    ],
-)
-def test_same_numbers(saved: str, place: dict[str, Any], same: list[str]) -> None:
-    assert same_numbers(ForestPlace.model_validate(_raw(**place)), saved) == same
-
-
 def test_same_area_is_shown_once() -> None:
     ours = [{"feature_id": "1", "name": "북한산국립공원"}]
     theirs = [{"feature_id": "2", "name": "북한산국립공원"}, {"feature_id": "3", "name": "낙석"}]
@@ -1289,3 +1269,27 @@ async def test_requests_stay_within_the_contract() -> None:
     assert _parameters(f"{_PATHS}/search")["limit"]["maximum"] == MAX_SEARCH
     assert _parameters(f"{_PATHS}/search")["q"]["maxLength"] == MAX_QUERY_LENGTH
     assert _parameters(f"{_PATHS}/search")["q"]["minLength"] == 2
+
+
+@pytest.mark.parametrize(
+    ("saved", "place", "same"),
+    [
+        # forest가 두 자료를 묶기 전에는 다른 번호가 없다.
+        (FOREST, {}, []),
+        (FOREST, {"map_place_ids": [TOUR, OTHER]}, [TOUR, OTHER]),
+        # 수목원 자료의 번호로 저장한 곳: 지도에는 대표만 나온다.
+        (
+            OTHER,
+            {"place_id": OTHER, "attributes": {"duplicate_of": {"place_id": FOREST}}},
+            [FOREST],
+        ),
+        # 관광공사 번호로 저장한 곳
+        (TOUR, {"map_place_ids": [TOUR, OTHER]}, [FOREST, OTHER]),
+        # 길은 짝의 번호 없이 이름만 온다.
+        (FOREST, {"attributes": {"duplicate_of": {"name": "다른 길"}}}, []),
+        (FOREST, {"attributes": {"duplicate_of": {"place_id": "틀린 번호"}}}, []),
+        (FOREST, {"attributes": {"duplicate_of": "틀린 모양"}}, []),
+    ],
+)
+def test_same_numbers(saved: str, place: dict[str, Any], same: list[str]) -> None:
+    assert same_numbers(ForestPlace.model_validate(_raw(**place)), saved) == same

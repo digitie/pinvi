@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { closedPlaceNotice, featureResolutionNotice, plannedFeatureIds } from './tripFeatureResolution';
+import {
+  closedPlaceNotice,
+  featureResolutionNotice,
+  plannedFeatureIds,
+} from './tripFeatureResolution';
 
 describe('featureResolutionNotice', () => {
   it.each([

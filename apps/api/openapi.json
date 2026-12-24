@@ -37565,6 +37565,13 @@
               }
             ]
           },
+          "same_feature_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Same Feature Ids",
+            "type": "array"
+          },
           "sort_order": {
             "title": "Sort Order",
             "type": "string"

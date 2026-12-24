@@ -49,6 +49,8 @@ function open(Screen: () => React.ReactNode) {
     act(async () => {
       change();
       await client.invalidateQueries({ queryKey: queryKeys.trips.detail('trip-1') });
+      // 새 값이 화면에 닿는 것은 다음 차례다.
+      await new Promise((done) => setTimeout(done, 0));
     });
 }
 
@@ -57,7 +59,12 @@ const type = (from: string, to: string) =>
 const save = () => fireEvent.click(screen.getByRole('button', { name: '저장' }));
 /** 뜬 대화 상자에서 최신 내용을 불러온다. */
 const reload = () =>
-  act(async () => alert.mock.calls.at(-1)?.[2]?.find((b) => b.style !== 'cancel')?.onPress?.());
+  act(async () =>
+    alert.mock.calls
+      .at(-1)?.[2]
+      ?.find((b) => b.style !== 'cancel')
+      ?.onPress?.(),
+  );
 
 beforeEach(() => {
   back.mockReset();
@@ -100,11 +107,7 @@ describe('여행 정보', () => {
     type('속초', '속초 봄 여행');
     save();
     await waitFor(() => expect(back).toHaveBeenCalled());
-    expect(server.updateTrip.mock.calls[1]).toMatchObject([
-      'trip-1',
-      4,
-      { title: '속초 봄 여행' },
-    ]);
+    expect(server.updateTrip.mock.calls[1]).toMatchObject(['trip-1', 4, { title: '속초 봄 여행' }]);
   });
 
   it('일자를 더해 version만 오른 때에는 새 version으로 저장한다', async () => {
@@ -142,7 +145,7 @@ describe('장소 편집', () => {
       'trip-1',
       'poi-1',
       6,
-      { user_note: '저녁에 가기', budget_amount: '30000' },
+      { user_note: '저녁에 가기', budget_amount: 30000 },
     ]);
   });
 

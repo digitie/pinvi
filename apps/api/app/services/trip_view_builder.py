@@ -363,8 +363,8 @@ async def build_trip_view(
                 "poi_id": str(poi.attachment_id),  # legacy 컬럼명
                 "feature_id": poi.feature_id,
                 "same_feature_ids": (
-                    same_numbers(place, feature_id)
-                    if feature_id and (place := in_forest.places.get(feature_id))
+                    same_numbers(ours, feature_id)
+                    if feature_id and (ours := in_forest.places.get(feature_id))
                     else []
                 ),
                 "sort_order": poi.sort_order,
