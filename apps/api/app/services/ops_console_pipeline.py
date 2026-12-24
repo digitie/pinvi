@@ -23,6 +23,7 @@ from kortravelcommon.dagster_diagnostics import TERMINAL_RUN_STATUSES, step_stat
 from kortravelcommon.dagster_ops import supports_full_reexecution
 from kortravelcommon.dagster_run_scope import matches_run_events
 from kortravelcommon.ops.action_handler import ActionAccess
+from kortravelcommon.ops.action_store import ACTION_VISIBLE_SQL
 from kortravelcommon.ops.cursor import CursorTampered, query_fingerprint
 from kortravelcommon.ops.dagster_actions import DagsterActions, switch_allowed_actions
 from kortravelcommon.ops.dagster_bridge import DagsterUnavailable, DeferBridgeRun
@@ -1291,7 +1292,10 @@ async def failure_detail(
 
 
 # 개요 -------------------------------------------------------------------------------
-async def overview(*, audit: bool = False) -> Result[OpsOverviewData]:
+async def overview(
+    *, audit: bool = False, audit_actor: str | None = None
+) -> Result[OpsOverviewData]:
+    """`audit_actor`를 주면 최근 작업은 그 계정의 것만 준다(`ActionAccess.audit_actor`)."""
     live, ledger_id = await _live()
     now = _now()
     running: OpsOverviewRuns | None = None
@@ -1360,8 +1364,9 @@ async def overview(*, audit: bool = False) -> Result[OpsOverviewData]:
                         text(
                             "SELECT action_id::text AS action_id, action, target_kind, target_id, result, "  # noqa: S608
                             f"actor, created_at FROM {_q('ops_action')} WHERE state = 'done' "
-                            "ORDER BY created_at DESC LIMIT 10"
-                        )
+                            f"AND {ACTION_VISIBLE_SQL} ORDER BY created_at DESC LIMIT 10"
+                        ),
+                        {"audit_actor": audit_actor},
                     )
                 )
                 .mappings()

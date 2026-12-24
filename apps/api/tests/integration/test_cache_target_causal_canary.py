@@ -372,8 +372,25 @@ async def _wait_until_quiescent(session_factory) -> None:  # type: ignore[no-unt
 
 
 @pytest.fixture(autouse=True)
-async def _quiescent_database(session_factory) -> None:  # type: ignore[no-untyped-def]
-    await _wait_until_quiescent(session_factory)
+async def _quiescent_database(session_factory) -> AsyncIterator[None]:  # type: ignore[no-untyped-def]
+    """시험마다 autovacuum을 끄고, 이미 돌던 것까지 빠진 뒤 시작한다.
+
+    서비스는 autovacuum worker도 도는 세션으로 센다(알 수 없는 활동은 모두 거절한다). 시험 DB는 시험마다 표를
+    비워 worker가 자주 뜨고, 기다린 뒤 판정하기 전에 뜨면 `database_not_quiescent`로 실패했다.
+    """
+
+    async def set_autovacuum(command: str) -> None:
+        async with session_factory.kw["bind"].connect() as raw:
+            conn = await raw.execution_options(isolation_level="AUTOCOMMIT")
+            await conn.execute(text(command))
+            await conn.execute(text("SELECT pg_reload_conf()"))
+
+    await set_autovacuum("ALTER SYSTEM SET autovacuum = off")
+    try:
+        await _wait_until_quiescent(session_factory)
+        yield
+    finally:
+        await set_autovacuum("ALTER SYSTEM RESET autovacuum")
 
 
 @asynccontextmanager
