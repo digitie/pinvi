@@ -1,16 +1,19 @@
 import { describe, expect, it } from 'vitest';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { ADMIN_RAIL_SERVICE } from '@/lib/admin-brand';
 
 const CSS = readFileSync(join(process.cwd(), 'app/globals.css'), 'utf8');
-const LAYOUT = readFileSync(join(process.cwd(), 'app/(admin)/admin/layout.tsx'), 'utf8');
+const SCREENS = ['layout', 'login/page', 'password/page'].map((name) =>
+  readFileSync(join(process.cwd(), `app/(admin)/admin/${name}.tsx`), 'utf8'),
+);
 const tokens = ['node_modules', '../../node_modules']
   .map((dir) => join(process.cwd(), dir, '@kor-travel/tokens/tokens.css'))
   .find((path) => existsSync(path));
 if (!tokens) throw new Error('공용 색상 토큰을 설치해 주세요.');
 const source = readFileSync(tokens, 'utf8');
 const palette = new Map<string, string>();
-for (const selector of ['[data-kt-service]', '[data-kt-service="pinvi-admin"]']) {
+for (const selector of ['[data-kt-service]', `[data-kt-service="${ADMIN_RAIL_SERVICE}"]`]) {
   const block = source.split('[data-kt-surface="rail"]' + selector + ' {')[1]?.split('}')[0];
   if (!block) throw new Error('공용 메뉴 색상 누락 ' + selector);
   for (const [, key, value] of block.matchAll(/--kt-rail-([a-z-]+):\s*(#[a-f0-9]{6});/gi)) {
@@ -39,8 +42,8 @@ function contrast(a: string, b: string): number {
 }
 
 describe('PinVi 관리자 메뉴', () => {
-  it('공용 프로필을 사용하고 로컬에 색상 계약을 복제하지 않는다', () => {
-    expect(LAYOUT).toContain('railService="pinvi-admin"');
+  it('메뉴, 로그인, 첫 비밀번호 화면이 공용 프로필을 사용하고 로컬에 색상 계약을 복제하지 않는다', () => {
+    for (const screen of SCREENS) expect(screen).toContain('railService={ADMIN_RAIL_SERVICE}');
     expect(CSS).not.toMatch(/--kt-rail-[a-z-]+\s*:/);
     expect(CSS).toContain('--primary: var(--color-primary)');
     expect(rail('bg')).toBe('#59132f');

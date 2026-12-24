@@ -12,7 +12,7 @@ import asyncio
 import logging
 import time
 from collections import OrderedDict
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any, Final, Protocol
 from uuid import UUID
@@ -125,36 +125,44 @@ class ForestPlaces:
 
         `saved`는 옛 글자 번호(`f_…`)와 함께 저장해 둔 UUID다. forest는 UUID만 안다.
         보관한 지 오래된 값은 다시 묻고, 묻지 못하면 그 값을 그대로 쓴다. 답은 묶음마다 바로 기억해, 번호가 많은 여행도 다시 열 때는
-        남은 것만 묻는다.
+        남은 것만 묻는다. 원천에서 빠진 옛 기록은 같은 곳의 남은 기록으로 바꿔 준다. 그 기록을 읽지 못하면 옛 기록을 그대로 준다.
         """
         saved = saved or {}
         numbers = {
             key: number for key in feature_ids if (number := place_number(key) or saved.get(key))
         }
-        now = self._clock()
-        wanted = [
-            number for number in set(numbers.values()) if self._cache.get(number, (0.0,))[0] <= now
-        ]
+        asked = set(numbers.values())
         failed = False
-        if wanted:
-            try:
-                async with asyncio.timeout(LOOKUP_SECONDS):
-                    for at in range(0, len(wanted), MAX_BATCH_IDS):
-                        part = await self._client.places_by_id(wanted[at : at + MAX_BATCH_IDS])
-                        for number, place in part.items():
-                            self._remember(number, place, now)
-            except (KorTravelForestUnavailable, TimeoutError) as exc:
-                failed = True
-                code = getattr(exc, "code", "UPSTREAM_TIMEOUT")
-                logger.warning("forest_places.lookup_failed", extra={"code": code})
+        try:
+            async with asyncio.timeout(LOOKUP_SECONDS):
+                await self._ask(asked)
+                await self._ask({left for number in asked if (left := self._left_as(number))})
+        except (KorTravelForestUnavailable, TimeoutError) as exc:
+            failed = True
+            code = getattr(exc, "code", "UPSTREAM_TIMEOUT")
+            logger.warning("forest_places.lookup_failed", extra={"code": code})
         places, unsure = {}, set()
         for key, number in numbers.items():
             entry = self._cache.get(number)
             if entry is None:
                 unsure.add(key)
             elif entry[1] is not None:
-                places[key] = entry[1]
+                shown = self._cache.get(self._left_as(number) or number, entry)[1]
+                places[key] = shown if shown and shown.retired_at is None else entry[1]
         return Lookup(places, frozenset(unsure) if failed else frozenset())
+
+    async def _ask(self, numbers: Iterable[UUID]) -> None:
+        now = self._clock()
+        wanted = [number for number in numbers if self._cache.get(number, (0.0,))[0] <= now]
+        for at in range(0, len(wanted), MAX_BATCH_IDS):
+            part = await self._client.places_by_id(wanted[at : at + MAX_BATCH_IDS])
+            for number, place in part.items():
+                self._remember(number, place, now)
+
+    def _left_as(self, number: UUID) -> UUID | None:
+        """원천에서 빠진 옛 기록이면, 같은 곳의 남은 기록의 번호."""
+        place = self._cache.get(number, (0.0, None))[1]
+        return _shown_number(place) if place and place.retired_at else None
 
     def _remember(self, number: UUID, place: ForestPlace | None, now: float) -> None:
         ttl = ABSENT_TTL_SECONDS if place is None else FOUND_TTL_SECONDS
@@ -347,14 +355,19 @@ OTHER_NAMES: Final = "other_names"
 _INNER: Final = frozenset({TWINS, OTHER_NAMES})
 
 
+def _shown_number(place: SourcePlace) -> UUID | None:
+    """이 기록 대신 지도와 검색에 나오는 대표의 번호."""
+    shown = place.attributes.get("duplicate_of")
+    shown = shown.get("place_id") if isinstance(shown, Mapping) else None
+    return place_number(shown) if isinstance(shown, str) else None
+
+
 def same_numbers(place: SourcePlace, feature_id: str) -> list[str]:
     """저장된 번호 `feature_id`와 같은 곳을 가리키는 다른 번호.
 
-    두 자료에 함께 있는 휴양림은 지도와 검색에 대표 하나만 나온다. 수목원 자료의 번호로 저장했으면 `duplicate_of`가 그 대표다.
+    두 자료에 함께 있거나 옛 기록이 남은 휴양림은 지도와 검색에 대표 하나만 나온다.
     """
-    shown = place.attributes.get("duplicate_of")
-    shown = shown.get("place_id") if isinstance(shown, Mapping) else None
-    shown = place_number(shown) if isinstance(shown, str) else None
+    shown = _shown_number(place)
     numbers = [place.place_id, *([shown] if shown else []), *place.map_place_ids]
     return [key for key in dict.fromkeys(map(str, numbers)) if key != feature_id]
 
@@ -451,9 +464,12 @@ async def _within[T](task: asyncio.Task[T], seconds: float) -> T | None:
         return await task
 
 
-async def _same_places(client: KorTravelMapClient, place: SourcePlace) -> SamePlaces:
-    """정한 시간 안에 온 것만 준다. forest가 준 순서를 지킨다."""
-    if not place.map_place_ids:
+async def _same_places(
+    client: KorTravelMapClient, place: SourcePlace, opened: Collection[str]
+) -> SamePlaces:
+    """정한 시간 안에 온 것만 준다. forest가 준 순서를 지킨다. `opened`는 지금 연 번호라 다른 자료가 아니다."""
+    numbers = [number for number in place.map_place_ids if str(number) not in opened]
+    if not numbers:
         return SamePlaces()
     slots = asyncio.Semaphore(SAME_PLACES_AT_ONCE)
 
@@ -461,7 +477,7 @@ async def _same_places(client: KorTravelMapClient, place: SourcePlace) -> SamePl
         async with slots:
             return await client.get_feature(str(number), circuit="same_places")
 
-    tasks = [asyncio.create_task(read(number)) for number in place.map_place_ids]
+    tasks = [asyncio.create_task(read(number)) for number in numbers]
     try:
         await asyncio.wait(tasks, timeout=MAP_EXTRA_SECONDS)
         found, missed = [], False
@@ -518,7 +534,8 @@ async def read_feature_with_same_places(
             if feature is None and feature_id in found.unsure:
                 raise KorTravelMapUnavailable("다른 원천의 장소인지 확인하지 못했습니다.")
             return feature, SamePlaces()
-        others = asyncio.create_task(_same_places(client, place)) if same else None
+        opened = {feature_id, str(number)}
+        others = asyncio.create_task(_same_places(client, place, opened)) if same else None
         try:
             try:
                 feature = await _within(reading, MAP_EXTRA_SECONDS)

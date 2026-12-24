@@ -133,7 +133,8 @@ async def auto_fire_external_feature_request(
             # best-effort이므로 초과 시 예외 없이 조용히 건너뛴다(POI는 그대로 유지).
             if await _over_daily_suggestion_limit(db, requester_user_id):
                 logger.info(
-                    "feature_request.auto_fire_rate_limited", extra={"user": str(requester_user_id)}
+                    "feature_request.auto_fire_rate_limited",
+                    extra={"user_id": str(requester_user_id)},
                 )
                 return
 
