@@ -14,7 +14,6 @@ import time
 from collections import OrderedDict
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
-from datetime import datetime
 from typing import Any, Final, Protocol
 from uuid import UUID
 
@@ -126,36 +125,44 @@ class ForestPlaces:
 
         `saved`는 옛 글자 번호(`f_…`)와 함께 저장해 둔 UUID다. forest는 UUID만 안다.
         보관한 지 오래된 값은 다시 묻고, 묻지 못하면 그 값을 그대로 쓴다. 답은 묶음마다 바로 기억해, 번호가 많은 여행도 다시 열 때는
-        남은 것만 묻는다.
+        남은 것만 묻는다. 원천에서 빠진 옛 기록은 같은 곳의 남은 기록으로 바꿔 준다. 그 기록을 읽지 못하면 옛 기록을 그대로 준다.
         """
         saved = saved or {}
         numbers = {
             key: number for key in feature_ids if (number := place_number(key) or saved.get(key))
         }
-        now = self._clock()
-        wanted = [
-            number for number in set(numbers.values()) if self._cache.get(number, (0.0,))[0] <= now
-        ]
+        asked = set(numbers.values())
         failed = False
-        if wanted:
-            try:
-                async with asyncio.timeout(LOOKUP_SECONDS):
-                    for at in range(0, len(wanted), MAX_BATCH_IDS):
-                        part = await self._client.places_by_id(wanted[at : at + MAX_BATCH_IDS])
-                        for number, place in part.items():
-                            self._remember(number, place, now)
-            except (KorTravelForestUnavailable, TimeoutError) as exc:
-                failed = True
-                code = getattr(exc, "code", "UPSTREAM_TIMEOUT")
-                logger.warning("forest_places.lookup_failed", extra={"code": code})
+        try:
+            async with asyncio.timeout(LOOKUP_SECONDS):
+                await self._ask(asked)
+                await self._ask({left for number in asked if (left := self._left_as(number))})
+        except (KorTravelForestUnavailable, TimeoutError) as exc:
+            failed = True
+            code = getattr(exc, "code", "UPSTREAM_TIMEOUT")
+            logger.warning("forest_places.lookup_failed", extra={"code": code})
         places, unsure = {}, set()
         for key, number in numbers.items():
             entry = self._cache.get(number)
             if entry is None:
                 unsure.add(key)
             elif entry[1] is not None:
-                places[key] = entry[1]
+                shown = self._cache.get(self._left_as(number) or number, entry)[1]
+                places[key] = shown if shown and shown.retired_at is None else entry[1]
         return Lookup(places, frozenset(unsure) if failed else frozenset())
+
+    async def _ask(self, numbers: Iterable[UUID]) -> None:
+        now = self._clock()
+        wanted = [number for number in numbers if self._cache.get(number, (0.0,))[0] <= now]
+        for at in range(0, len(wanted), MAX_BATCH_IDS):
+            part = await self._client.places_by_id(wanted[at : at + MAX_BATCH_IDS])
+            for number, place in part.items():
+                self._remember(number, place, now)
+
+    def _left_as(self, number: UUID) -> UUID | None:
+        """원천에서 빠진 옛 기록이면, 같은 곳의 남은 기록의 번호."""
+        place = self._cache.get(number, (0.0, None))[1]
+        return _shown_number(place) if place and place.retired_at else None
 
     def _remember(self, number: UUID, place: ForestPlace | None, now: float) -> None:
         ttl = ABSENT_TTL_SECONDS if place is None else FOUND_TTL_SECONDS
@@ -315,7 +322,6 @@ def _route(place: SourcePlace) -> dict[str, Any] | None:
 def to_feature(place: SourcePlace, feature_id: str | None = None) -> dict[str, Any]:
     """forest 장소 → Map 장소 응답 모양. `feature_id`를 주면 물어본 번호를 그대로 둔다."""
     phone, status = _text(place.phone_number), _text(place.operating_status)
-    ended = ended_at(place)
     return {
         "feature_id": feature_id or str(place.place_id),
         "kind": place.kind,
@@ -336,7 +342,9 @@ def to_feature(place: SourcePlace, feature_id: str | None = None) -> dict[str, A
         "curations": _curations(place),
         "transport_ref": place.transport_ref,
         "updated_at": place.changed_at.isoformat() if place.changed_at else None,
-        "closed_on": ended.astimezone(KST).date().isoformat() if ended else None,
+        "closed_on": (
+            place.retired_at.astimezone(KST).date().isoformat() if place.retired_at else None
+        ),
     }
 
 
@@ -348,15 +356,10 @@ _INNER: Final = frozenset({TWINS, OTHER_NAMES})
 
 
 def _shown_number(place: SourcePlace) -> UUID | None:
-    """이 기록 대신 지도와 검색에 나오는 대표의 번호. 대표는 은퇴하지 않은 장소다."""
+    """이 기록 대신 지도와 검색에 나오는 대표의 번호."""
     shown = place.attributes.get("duplicate_of")
     shown = shown.get("place_id") if isinstance(shown, Mapping) else None
     return place_number(shown) if isinstance(shown, str) else None
-
-
-def ended_at(place: SourcePlace) -> datetime | None:
-    """원천에서 사라진 시각. 옛 기록만 빠지고 같은 곳의 대표가 남아 있으면 사라진 것이 아니다."""
-    return None if _shown_number(place) else place.retired_at
 
 
 def same_numbers(place: SourcePlace, feature_id: str) -> list[str]:

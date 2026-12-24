@@ -43,7 +43,7 @@ from app.models.trip import Trip
 from app.models.trip_day import TripDay
 from app.services.direct_places import DirectPlaces
 from app.services.feature_cache import CachedFeature, cache_generation_observer, feature_cache
-from app.services.forest_places import NOTHING, ended_at, same_numbers, trip_card
+from app.services.forest_places import NOTHING, same_numbers, trip_card
 from app.services.fuel_unobserved import PlaceCandidate, UnobservedFuelStations
 from app.services.kasi import extract_feature_coordinates
 from app.services.sun_times import DayReference, resolve_day_reference, sun_rise_set_dict
@@ -228,7 +228,7 @@ async def build_trip_view(
         for feature_id, place in in_forest.places.items():
             # 원천에서 사라진 곳도 forest가 마지막 이름과 위치를 준다.
             resolved_features[feature_id] = trip_card(place, feature_id)
-            resolution_states[feature_id] = "retired" if ended_at(place) else "found"
+            resolution_states[feature_id] = "retired" if place.retired_at else "found"
         feature_ids = [key for key in feature_ids if key not in in_forest.places]
     if kor_travel_map_client is not None and feature_ids:
         use_cache = settings.pinvi_feature_cache_enabled

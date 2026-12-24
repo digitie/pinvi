@@ -450,14 +450,50 @@ def test_ended_place_keeps_its_last_content_and_the_day() -> None:
 
 
 @pytest.mark.parametrize(
-    ("duplicate_of", "closed"),
-    [({"place_id": OTHER}, False), ({"name": "번호 없음"}, True), (None, True)],
+    ("duplicate_of", "left", "name", "requests"),
+    [
+        ({"place_id": OTHER}, {"name": "남은 기록"}, "남은 기록", 2),
+        ({"place_id": OTHER}, {"retired_at": "2026-12-30T00:00:00Z"}, "옛 기록", 2),
+        # 남은 기록을 forest가 모른다.
+        ({"place_id": OTHER}, None, "옛 기록", 2),
+        # 남은 기록을 알려 주지 않는 forest
+        ({"name": "번호 없음"}, {}, "옛 기록", 1),
+        (None, {}, "옛 기록", 1),
+    ],
 )
-def test_an_old_record_with_a_living_place_is_not_closed(duplicate_of: Any, closed: bool) -> None:
-    place = _place(
-        _raw(retired_at="2026-12-31T16:00:00Z", attributes={"duplicate_of": duplicate_of})
+async def test_an_ended_record_opens_as_the_one_that_is_left(
+    duplicate_of: Any, left: dict[str, Any] | None, name: str, requests: int
+) -> None:
+    ended = _raw(
+        name="옛 기록",
+        retired_at="2026-12-31T16:00:00Z",
+        attributes={"duplicate_of": duplicate_of},
     )
-    assert (to_feature(place)["closed_on"] is not None) is closed
+    forest = _Forest(ended, *([] if left is None else [_raw(OTHER, **left)]))
+    places = ForestPlaces(_client(forest))
+    for _ in range(2):  # 두 번째는 기억한 값으로 답한다.
+        feature = await read_feature(_Map(None), places, FOREST)  # type: ignore[arg-type]
+        assert feature is not None
+        assert (feature["feature_id"], feature["name"]) == (FOREST, name)
+        assert (feature["closed_on"] is None) is (name == "남은 기록")
+    assert len(forest.requests) == requests
+
+
+async def test_an_ended_record_stays_when_the_one_left_cannot_be_read() -> None:
+    old = _raw(retired_at="2026-12-31T16:00:00Z", attributes={"duplicate_of": {"place_id": OTHER}})
+    forest = _Forest(old, _raw(OTHER))
+    down = True
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        if down and OTHER in request.url.params.get_list("id"):
+            return httpx.Response(502)
+        return forest(request)
+
+    places = ForestPlaces(_client(answer))
+    found = await places.lookup([FOREST])
+    assert (found.places[FOREST].retired_at is not None, found.unsure) == (True, frozenset())
+    down = False
+    assert (await places.lookup([FOREST])).places[FOREST].retired_at is None
 
 
 def test_trail_card_carries_length_and_time() -> None:

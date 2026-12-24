@@ -1042,10 +1042,15 @@ async def test_saved_forest_places_open_by_their_old_number(
             merged: {
                 **place,
                 "place_id": merged,
-                "name": "새 기록으로 이어진 휴양림",
+                "name": "빠진 기록",
                 "retired_at": "2026-12-01T00:00:00Z",
-                # 원천에서 빠졌지만 지도와 검색에는 같은 곳의 대표가 나온다.
-                "attributes": {"duplicate_of": {"place_id": shown, "name": "대표 휴양림"}},
+                # 원천에서 빠졌지만 같은 곳의 다른 기록이 남아 있다.
+                "attributes": {"duplicate_of": {"place_id": shown, "name": "남은 기록"}},
+            },
+            shown: {
+                **place,
+                "place_id": shown,
+                "name": "남은 기록",
                 "map_place_ids": [other_source],
             },
         }
@@ -1135,7 +1140,7 @@ async def test_saved_forest_places_open_by_their_old_number(
         assert (states[old], pois[old]["title"]) == ("found", "산음자연휴양림")
         assert (states[camp], states[ended], states[unknown]) == ("found", "retired", "missing")
         assert pois[camp]["title"] == "산음자연휴양림"
-        assert states[merged] == "found"
+        assert (states[merged], pois[merged]["title"]) == ("found", "남은 기록")
         assert pois[ended]["title"] == "옛 휴양림"
         assert requested == {restaurant, unknown}
     else:
