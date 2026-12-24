@@ -1,4 +1,4 @@
-## 2026-12-24 (claude) — kor-travel-common 1.13.0·UI 1.11.0 채택 (T-COMMON-113)
+## 2026-12-24 (claude) — kor-travel-common 1.13.1·UI 1.11.1 채택 (T-COMMON-113)
 
 - `test_cache_target_causal_canary.py`의 `database_not_quiescent`: PostgreSQL의 autovacuum worker가 도는 세션으로 세어진 것이었다. worker가 뜨는
   간격을 1초로 줄이면 60번 중 2번 났고, 끄면 60번 모두 통과했다. 이 파일의 시험이 도는 동안만 autovacuum을 끈다. 서비스의 판정은 그대로다.

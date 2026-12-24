@@ -528,7 +528,7 @@ async def resolve_by_operator(
     targets = resolve_targets(caller)
     owner = original_actor or caller.actor
     # 운영자에게는 다른 계정의 기록이 없으므로 관리자만 확정한다.
-    if not targets or caller.audit_actor not in (None, owner):
+    if not targets or not caller.can_audit(owner):
         return "not_found", None
     return await store().resolve_by_operator(
         owner,
