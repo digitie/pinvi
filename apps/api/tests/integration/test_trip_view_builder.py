@@ -1002,8 +1002,8 @@ async def test_saved_forest_places_open_by_their_old_number(
     from app.services.forest_places import ForestPlaces
     from app.services.trip_view_builder import build_trip_view
 
-    camp, ended, restaurant, unknown = (
-        f"01a161cc-0000-7000-8000-00000000000{n}" for n in (1, 2, 9, 8)
+    camp, ended, merged, restaurant, unknown = (
+        f"01a161cc-0000-7000-8000-00000000000{n}" for n in (1, 2, 3, 9, 8)
     )
     shown, other_source = (f"01a161cc-0000-7000-8000-00000000000{n}" for n in (5, 6))
     # 옛 글자 번호로 저장된 장소. Map은 이 번호를 모르고, 함께 저장된 UUID로 forest에서 찾는다.
@@ -1038,7 +1038,13 @@ async def test_saved_forest_places_open_by_their_old_number(
                 "place_id": ended,
                 "name": "옛 휴양림",
                 "retired_at": "2026-12-01T00:00:00Z",
-                # 지도와 검색에는 이 번호의 대표가 나온다.
+            },
+            merged: {
+                **place,
+                "place_id": merged,
+                "name": "새 기록으로 이어진 휴양림",
+                "retired_at": "2026-12-01T00:00:00Z",
+                # 원천에서 빠졌지만 지도와 검색에는 같은 곳의 대표가 나온다.
                 "attributes": {"duplicate_of": {"place_id": shown, "name": "대표 휴양림"}},
                 "map_place_ids": [other_source],
             },
@@ -1077,7 +1083,7 @@ async def test_saved_forest_places_open_by_their_old_number(
                 added_by_user_id=user_id,
                 currency="KRW",
             )
-            for index, key in enumerate((camp, ended, restaurant, unknown, old))
+            for index, key in enumerate((camp, ended, merged, restaurant, unknown, old))
         )
         await db.commit()
         await db.refresh(trip)
@@ -1110,12 +1116,15 @@ async def test_saved_forest_places_open_by_their_old_number(
         "found",
         "missing",
     )
-    assert recovered[old] == "found"
+    assert recovered[old] == recovered[merged] == "found"
+    # 사라진 곳과 모르는 번호만 센다.
+    assert second["broken_feature_count"] == 2
     # 저장된 번호는 그대로이고, 같은 곳의 다른 번호를 함께 준다. 읽지 못했으면 비어 있다.
     same = {poi["feature_id"]: poi["same_feature_ids"] for poi in second["days"][0]["pois"]}
     assert same == {
         camp: [],
-        ended: [shown, other_source],
+        ended: [],
+        merged: [shown, other_source],
         restaurant: [],
         unknown: [],
         old: [camp],
@@ -1126,10 +1135,11 @@ async def test_saved_forest_places_open_by_their_old_number(
         assert (states[old], pois[old]["title"]) == ("found", "산음자연휴양림")
         assert (states[camp], states[ended], states[unknown]) == ("found", "retired", "missing")
         assert pois[camp]["title"] == "산음자연휴양림"
+        assert states[merged] == "found"
         assert pois[ended]["title"] == "옛 휴양림"
         assert requested == {restaurant, unknown}
     else:
         # Map이 없다고 해도 forest에 물어보지 못했으면 없는 장소라고 하지 않는다.
-        assert {states[key] for key in (camp, ended, unknown, old)} == {"unverified"}
+        assert {states[key] for key in (camp, ended, merged, unknown, old)} == {"unverified"}
         assert pois[camp]["title"] == "저장본"
-        assert requested == {camp, ended, restaurant, unknown, old}
+        assert requested == {camp, ended, merged, restaurant, unknown, old}

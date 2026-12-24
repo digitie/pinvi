@@ -449,6 +449,17 @@ def test_ended_place_keeps_its_last_content_and_the_day() -> None:
     assert card.name == "산음자연휴양림"
 
 
+@pytest.mark.parametrize(
+    ("duplicate_of", "closed"),
+    [({"place_id": OTHER}, False), ({"name": "번호 없음"}, True), (None, True)],
+)
+def test_an_old_record_with_a_living_place_is_not_closed(duplicate_of: Any, closed: bool) -> None:
+    place = _place(
+        _raw(retired_at="2026-12-31T16:00:00Z", attributes={"duplicate_of": duplicate_of})
+    )
+    assert (to_feature(place)["closed_on"] is not None) is closed
+
+
 def test_trail_card_carries_length_and_time() -> None:
     card = trip_card(_place(_trail()), TRAIL)
     assert card["route"]["length_m"] == 3400

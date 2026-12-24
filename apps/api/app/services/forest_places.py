@@ -14,6 +14,7 @@ import time
 from collections import OrderedDict
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
+from datetime import datetime
 from typing import Any, Final, Protocol
 from uuid import UUID
 
@@ -314,6 +315,7 @@ def _route(place: SourcePlace) -> dict[str, Any] | None:
 def to_feature(place: SourcePlace, feature_id: str | None = None) -> dict[str, Any]:
     """forest 장소 → Map 장소 응답 모양. `feature_id`를 주면 물어본 번호를 그대로 둔다."""
     phone, status = _text(place.phone_number), _text(place.operating_status)
+    ended = ended_at(place)
     return {
         "feature_id": feature_id or str(place.place_id),
         "kind": place.kind,
@@ -334,9 +336,7 @@ def to_feature(place: SourcePlace, feature_id: str | None = None) -> dict[str, A
         "curations": _curations(place),
         "transport_ref": place.transport_ref,
         "updated_at": place.changed_at.isoformat() if place.changed_at else None,
-        "closed_on": (
-            place.retired_at.astimezone(KST).date().isoformat() if place.retired_at else None
-        ),
+        "closed_on": ended.astimezone(KST).date().isoformat() if ended else None,
     }
 
 
@@ -347,14 +347,24 @@ OTHER_NAMES: Final = "other_names"
 _INNER: Final = frozenset({TWINS, OTHER_NAMES})
 
 
+def _shown_number(place: SourcePlace) -> UUID | None:
+    """이 기록 대신 지도와 검색에 나오는 대표의 번호. 대표는 은퇴하지 않은 장소다."""
+    shown = place.attributes.get("duplicate_of")
+    shown = shown.get("place_id") if isinstance(shown, Mapping) else None
+    return place_number(shown) if isinstance(shown, str) else None
+
+
+def ended_at(place: SourcePlace) -> datetime | None:
+    """원천에서 사라진 시각. 옛 기록만 빠지고 같은 곳의 대표가 남아 있으면 사라진 것이 아니다."""
+    return None if _shown_number(place) else place.retired_at
+
+
 def same_numbers(place: SourcePlace, feature_id: str) -> list[str]:
     """저장된 번호 `feature_id`와 같은 곳을 가리키는 다른 번호.
 
-    두 자료에 함께 있는 휴양림은 지도와 검색에 대표 하나만 나온다. 수목원 자료의 번호로 저장했으면 `duplicate_of`가 그 대표다.
+    두 자료에 함께 있거나 옛 기록이 남은 휴양림은 지도와 검색에 대표 하나만 나온다.
     """
-    shown = place.attributes.get("duplicate_of")
-    shown = shown.get("place_id") if isinstance(shown, Mapping) else None
-    shown = place_number(shown) if isinstance(shown, str) else None
+    shown = _shown_number(place)
     numbers = [place.place_id, *([shown] if shown else []), *place.map_place_ids]
     return [key for key in dict.fromkeys(map(str, numbers)) if key != feature_id]
 
