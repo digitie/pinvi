@@ -68,8 +68,7 @@ function describeResult({
   // 응답은 못 받았지만 다시 받아 보니 이미 새 순서다.
   if (error && data.ordered_poi_ids.join('|') === orderKey)
     return { data, error: null, saved: true, stale: false, view: null, canRecalculate: false };
-  if (refused)
-    return { data, error, saved: false, stale: false, view: null, canRecalculate: true };
+  if (refused) return { data, error, saved: false, stale: false, view: null, canRecalculate: true };
   return { data, error: null, saved: false, stale: true, view: null, canRecalculate: true };
 }
 
