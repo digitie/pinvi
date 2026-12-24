@@ -9,6 +9,7 @@ DB 변경을 더할 때는 새 코드가 만들 줄을 SQL로 넣고 이전 코�
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from typing import Any
 
 import pytest
@@ -30,9 +31,10 @@ async def test_previous_image_runs_on_this_schema(client: Any, session_factory: 
             nickname="이전 이미지",
             status="active",
             roles=["user"],
+            email_verified_at=datetime.now(UTC),
         )
         db.add(member)
-        admin_id = await add_admin_account(db)
+        admin_id = await add_admin_account(db, roles=("admin", "cpo"))
         await db.commit()
 
     assert (await client.get("/health")).status_code == 200
@@ -53,5 +55,6 @@ async def test_previous_image_runs_on_this_schema(client: Any, session_factory: 
     for path in ("/admin/users", "/admin/files", "/admin/notice-plans", "/admin/retention/runs"):
         response = await client.get(path, headers=admin)
         assert response.status_code == 200, (path, response.text)
-    chain = (await client.get("/admin/audit/verify-chain", headers=admin)).json()["data"]
-    assert chain["valid"] is True, chain
+    response = await client.get("/admin/audit/verify-chain", headers=admin)
+    assert response.status_code == 200, response.text
+    assert response.json()["data"]["valid"] is True, response.text
