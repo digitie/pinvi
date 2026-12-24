@@ -1,9 +1,7 @@
 'use client';
 
-import { WeatherForecastPopup } from '@/components/weather/WeatherForecastPopup';
 import { WeatherIcon } from '@/components/weather/WeatherIcon';
-import { useMinuteNow, usePoiWeather } from '@/lib/usePoiWeather';
-import { useOpenedPoiWeather } from '@/lib/usePoiWeatherDetail';
+import { useMinuteNow } from '@/lib/usePoiWeather';
 import {
   activeAlerts,
   conditionLabel,
@@ -13,7 +11,7 @@ import {
 } from '@pinvi/domain';
 import type { FeatureWeatherCard } from '@pinvi/schemas';
 import { AlertTriangle, ChevronRight } from 'lucide-react';
-import { useMemo, useState, type Ref } from 'react';
+import { useMemo, type Ref } from 'react';
 
 export interface WeatherBadgeProps {
   card: FeatureWeatherCard | null;
@@ -73,9 +71,7 @@ export function WeatherBadge({
       {range && (
         <>
           <span className="sr-only">
-            {pill
-              ? `최고 ${formatTemp(range.max)} 최저 ${formatTemp(range.min)}`
-              : '최고/최저'}
+            {pill ? `최고 ${formatTemp(range.max)} 최저 ${formatTemp(range.min)}` : '최고/최저'}
           </span>
           {!pill && (
             <span className="text-muted" data-testid="weather-badge-range">
@@ -95,7 +91,7 @@ export function WeatherBadge({
   );
   const base = `relative inline-flex shrink-0 items-center tabular-nums ${
     pill
-      ? 'min-h-11 gap-1.5 rounded-full border border-border-strong bg-canvas px-3 text-sm'
+      ? 'min-h-11 gap-1.5 rounded-sm border border-hairline bg-canvas px-3 text-sm'
       : 'gap-1 rounded-sm px-1 py-0.5 text-xs'
   } ${className}`;
   if (!onOpen) {
@@ -120,42 +116,5 @@ export function WeatherBadge({
       {body}
       <span className="sr-only">{`— 날씨 예보 ${pill ? '보기' : '열기'}`}</span>
     </button>
-  );
-}
-
-export interface PoiWeatherBadgeProps {
-  tripId: string;
-  poiId: string;
-  placeName: string;
-  className?: string;
-}
-
-/**
- * 여행 장소 하나의 날씨 배지 + 눌렀을 때 여는 예보 팝업. 배지는 늘 보이는 기본 카드(Map 경로)를 읽고, 팝업은 연 뒤에
- * weather 직접 상세(ADR-086)가 오면 그것으로 바꿔 그린다 — 오기 전·꺼짐·실패면 기본 카드 그대로다.
- */
-export function PoiWeatherBadge({ tripId, poiId, placeName, className }: PoiWeatherBadgeProps) {
-  const weather = usePoiWeather(tripId, poiId);
-  const [open, setOpen] = useState(false);
-  const card = 'card' in weather ? weather.card : null;
-  const opened = useOpenedPoiWeather(weather, { tripId, poiId }, open);
-  return (
-    <>
-      <WeatherBadge
-        card={card}
-        loading={weather.status === 'loading' || weather.status === 'idle'}
-        onOpen={() => setOpen(true)}
-        className={className}
-      />
-      <WeatherForecastPopup
-        open={open}
-        onClose={() => setOpen(false)}
-        placeName={placeName}
-        card={opened.card}
-        loading={opened.loading}
-        failed={opened.failed}
-        onRefresh={opened.refresh}
-      />
-    </>
   );
 }

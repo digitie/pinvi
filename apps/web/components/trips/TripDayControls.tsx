@@ -8,7 +8,7 @@ import { Dialog } from '@/components/ui/Dialog';
 import { MARKER_PALETTE, type MarkerColorKey, paletteHex } from '@pinvi/domain';
 import { OverflowMenu } from '@/components/trips/OverflowMenu';
 import { overflowMenuItemClass } from '@/components/trips/overflowMenuItemClass';
-import { Check, Pencil, Plus, Trash2 } from 'lucide-react';
+import { Check, Pencil, Plus, Route, Trash2 } from 'lucide-react';
 import { type ReactNode, useRef, useState } from 'react';
 
 const PALETTE_KEYS = Object.keys(MARKER_PALETTE) as MarkerColorKey[];
@@ -52,6 +52,8 @@ export interface TripDayControlsProps {
   leading?: ReactNode;
   /** true면 편집·삭제를 "⋯" 메뉴 하나로 묶는다(일자 머리글 공간 절약, 2026-12-12 소유자 요청). */
   menu?: boolean;
+  /** 날짜 메뉴의 '동선 최적화'. `reason`이 있으면 흐리게 두고 까닭을 적는다. */
+  optimize?: { onOpen: () => void; reason: string | null };
 }
 
 function dayDraft(day: TripDayControlsProps['selectedDay']) {
@@ -84,6 +86,7 @@ function useTripDayControlsModel({
   onCancelBusy,
   leading = null,
   menu = false,
+  optimize,
 }: TripDayControlsProps) {
   const serverDraft = dayDraft(selectedDay);
   const [title, setTitle] = useState(serverDraft.title);
@@ -161,6 +164,7 @@ function useTripDayControlsModel({
     onCancelBusy,
     onDelete,
     openSettings,
+    optimize,
     saveError,
     saveSettings,
     selectedDay,
@@ -194,6 +198,7 @@ function TripDayControlsView0({ viewModel }: { viewModel: TripDayControlsView0Mo
     onCancelBusy,
     onDelete,
     openSettings,
+    optimize,
     saveError,
     saveSettings,
     selectedDay,
@@ -243,6 +248,23 @@ function TripDayControlsView0({ viewModel }: { viewModel: TripDayControlsView0Mo
                     <Pencil className="h-4 w-4" aria-hidden="true" />
                     일자 편집
                   </button>
+                  {optimize && (
+                    <button
+                      type="button"
+                      onClick={() => closeThen(optimize.onOpen)}
+                      disabled={busy || optimize.reason != null}
+                      className={overflowMenuItemClass()}
+                      data-testid="trip-day-optimize-open"
+                    >
+                      <Route className="h-4 w-4" aria-hidden="true" />
+                      <span>
+                        동선 최적화
+                        {optimize.reason && (
+                          <span className="block text-xs font-normal">{optimize.reason}</span>
+                        )}
+                      </span>
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={() => closeThen(() => onDelete(selectedDay.day_index))}

@@ -132,7 +132,7 @@ export function Dialog({
         }}
         className={`fixed left-1/2 z-modal flex max-h-[88dvh] min-w-0 -translate-x-1/2 flex-col overflow-hidden border border-hairline bg-canvas shadow-overlay outline-hidden ${
           sheet
-            ? 'bottom-0 top-auto w-full max-w-full translate-y-0 rounded-t-xl sm:bottom-auto sm:top-1/2 sm:-translate-y-1/2 sm:rounded-md'
+            ? 'bottom-0 top-auto w-full max-w-full translate-y-0 rounded-t-md sm:bottom-auto sm:top-1/2 sm:-translate-y-1/2 sm:rounded-md'
             : 'top-1/2 w-[calc(100%-2rem)] max-w-full -translate-y-1/2 rounded-md'
         } ${SIZE[size]}`}
       >

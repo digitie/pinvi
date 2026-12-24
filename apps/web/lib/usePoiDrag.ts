@@ -32,6 +32,9 @@ export interface PoiDrag {
   leave: (dayIndex: number, event: DragEvent) => void;
   drop: (target: PoiMoveTarget, event: DragEvent) => void;
   end: () => void;
+  /** 손가락 끌기(`usePoiTouchDrag`)가 같은 표시를 쓰게 하는 직접 조작. */
+  begin: (source: PoiDragSource) => void;
+  aim: (target: PoiMoveTarget | null) => void;
 }
 
 /**
@@ -75,7 +78,7 @@ export function usePoiDrag(
   // window까지 오지 않는다 — 끌기가 끝난 뒤 첫 포인터 누름으로 남은 상태를 지운다(끌기 중에는 오지 않는다).
   useEffect(() => {
     if (source == null) return;
-    const events = ['dragend', 'drop', 'pointerdown'] as const;
+    const events = ['dragend', 'drop'] as const;
     for (const type of events) window.addEventListener(type, end);
     return () => {
       for (const type of events) window.removeEventListener(type, end);
@@ -96,6 +99,17 @@ export function usePoiDrag(
       }
     }
   }, []);
+
+  const begin = useCallback((next: PoiDragSource) => {
+    sourceRef.current = next;
+    setSource(next);
+    setTarget(null);
+  }, []);
+  const aim = useCallback(
+    (next: PoiMoveTarget | null) =>
+      setTarget((current) => (sameTarget(current, next) ? current : next)),
+    [],
+  );
 
   const over = useCallback((next: PoiMoveTarget, event: DragEvent) => {
     if (sourceRef.current == null || !carriesPoi(event)) return;
@@ -126,7 +140,7 @@ export function usePoiDrag(
   );
 
   return useMemo(
-    () => ({ source, target, start, over, leave, drop, end }),
-    [source, target, start, over, leave, drop, end],
+    () => ({ source, target, start, over, leave, drop, end, begin, aim }),
+    [source, target, start, over, leave, drop, end, begin, aim],
   );
 }
