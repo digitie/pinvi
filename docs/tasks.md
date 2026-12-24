@@ -41,7 +41,7 @@
 - [/] #636/#638 — PR688 일정 수동 전송·사용자 opt-in 일간/주간 예약의 최종 WSL UI·두 전문 적대리뷰·정확HEAD CI 후 일반 merge. 운영·실수신자 전송 없음.
 - [/] T-WEATHER-DAILY-DIRECT — Map `daily_summaries` 퇴역 1단계(weather `docs/design/weather-detail-state-cache.md` §9): trip view·해석기의 세 구간 요약을 weather service 표면 직결로(PR #862). 남은 것: 머지 → PinVi 배포(pinvi-api `PINVI_KOR_TRAVEL_WEATHER_SERVICE_TOKEN` 전제) → Map 접근 로그 `sections=daily_summaries` 0건·`sections` 없는 `/nearest` 0건 확인(`docs/integrations/kor-travel-weather.md` §10.6) → Map에 2단계(`T-STATE-WEATHER-DAILY-RETIRE`) 착수 가능 통보.
 - [/] T-PLANNER-CONNECT-RETRY — 예약 알림 planner가 API에 연결하지 못했을 때(`httpx.ConnectError`)만 op 안에서 다섯 번까지 다시 시도한다(기다리는 시간은 모두 225초, 다음 tick은 5분 뒤). 끝까지 연결되지 않으면 지금처럼 실패로 남는다. 남은 것: #971 병합 → 배포 → 다음 API 교체 때 경보가 나지 않는지 확인.
-- [/] T-ROLLBACK-LABEL — API 이미지의 `io.kor-travel-pinvi.rollback-revision`을 `ca42e0bca8fc9779d457a314a1a22b112510e69f`로 바꿨다. **병합 직전에 운영 중인 커밋과 같은지 다시 본다.** 잊은 것은 CI로 잡지 못한다. 저장소만 봐서는 무엇이 운영 중인지 알 수 없다. 남은 것: Manager가 이미지를 바꾸기 전에 새 라벨과 돌고 있는 이미지의 커밋을 견줘 다르면 멈추고 묻게 하기(Manager 쪽 작업).
+- [/] T-ROLLBACK-LABEL — API 이미지의 `io.kor-travel-pinvi.rollback-revision`을 `efc0db1837f16fee70336d430ae3fabe274cf87a`로 바꿨다. **병합 직전에 운영 중인 커밋과 같은지 다시 본다.** 잊은 것은 CI로 잡지 못한다. 저장소만 봐서는 무엇이 운영 중인지 알 수 없다. 남은 것: Manager가 이미지를 바꾸기 전에 새 라벨과 돌고 있는 이미지의 커밋을 견줘 다르면 멈추고 묻게 하기(Manager 쪽 작업).
 - [/] T-PYTHON-314 — API와 ETL을 Python 3.14로 옮긴다(kor-travel-common T-519). 공용 Dagster host는 3.12 그대로다. 남은 것: #971 병합 → 배포.
 - [/] T-COMMON-113 — kor-travel-common 후보 `153f356090ccaa007522b6a9bad5e9a7db41123d`(Python 1.13.1, UI·tokens·toast 1.11.1)를 채택한다. 운영자는 자기 작업 기록만 보고 관리자는 모두 본다. 남은 것: 병합 → 배포.
 - [/] T-COMMON-114 — kor-travel-common 후보 `8fb7e957931e29d9c5170296eb411e240a078da8`(Python 1.14.0, UI·tokens·toast 1.12.0)를 채택한다. 남은 것: 병합 → 배포.
