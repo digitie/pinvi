@@ -5,6 +5,7 @@ import {
   openDayInfo,
   openMobileTripPanel,
   realtimeStatus,
+  choosePoiMenu,
 } from './tripUi';
 
 const tripId = '11111111-1111-4111-8111-111111111111';
@@ -583,9 +584,9 @@ test.describe('Samsung Internet 모바일 상세 레이아웃', () => {
     await expect(page.getByRole('button', { name: '패널 접기' })).toBeHidden();
     await closeMobileTripPanel(page);
     await expectMobileMapFirstLayout(page);
-    await expect(page.getByRole('button', { name: '패널 열기' })).toBeVisible();
+    await expect(page.getByRole('button', { name: '일정 목록 보기' })).toBeVisible();
     await expect(page.getByTestId('trip-detail-map')).toBeVisible();
-    await page.getByRole('button', { name: '패널 열기' }).click();
+    await page.getByRole('button', { name: '일정 목록 보기' }).click();
     await expectMobileSheetLayout(page);
     await expect(page.getByTestId('trip-detail-panel')).toContainText('1일차');
     await expect(page.getByTestId('trip-detail-panel')).not.toContainText('Day plan');
@@ -596,15 +597,13 @@ test.describe('Samsung Internet 모바일 상세 레이아웃', () => {
     await expect(page.getByTestId('trip-add-day-drawer')).toHaveCount(0);
     await expect(page.getByTestId('trip-add-layer')).toHaveCount(0);
     await expect(page.getByTestId('trip-layer-list')).not.toContainText('이름 변경');
-    // the sheet header is one row: tabs + ⓘ + ⋯ + expand (no date line, no X)
+    // the sheet header is one row: tabs + ⓘ + ⋯ + expand + close
     const sheetHeader = page.getByTestId('trip-panel-sheet-header');
     await expect(sheetHeader.getByRole('tablist', { name: '여행 작업 탭' })).toBeVisible();
     await expect(sheetHeader.getByTestId('trip-info')).toBeVisible();
     await expect(sheetHeader.getByTestId('trip-actions-menu')).toBeVisible();
     await expect(sheetHeader.getByTestId('trip-panel-expand')).toBeVisible();
-    await expect(
-      page.getByTestId('trip-detail-panel').getByRole('button', { name: '패널 닫기' }),
-    ).toHaveCount(0);
+    await expect(sheetHeader.getByRole('button', { name: '목록 닫기' })).toBeVisible();
     const addDayBox = await page.getByTestId('trip-add-day').boundingBox();
     const tabsBox = await page.getByRole('tablist', { name: '여행 작업 탭' }).boundingBox();
     expect(addDayBox).not.toBeNull();
@@ -1558,7 +1557,7 @@ test('Day Plan 안에서 날짜·장소 파일을, 일자 ⓘ에서 날짜에 �
   await expect(plan.getByTestId('trip-attachment-list')).toHaveCount(0);
   await page.getByRole('button', { name: '1일차 파일 목록 열기' }).click();
   await expect(plan).toContainText('day-plan.pdf');
-  await page.getByRole('button', { name: '장소 파일 목록 열기' }).click();
+  await choosePoiMenu(page, '파일 1개');
   await expect(plan).toContainText('ticket.jpg');
   // 2026-12-12: the date weather moved from the day body into the day ⓘ popover
   const dayInfo = await openDayInfo(page, '1일차');
@@ -2280,7 +2279,7 @@ test('마커 아이콘은 텍스트 대신 아이콘 칩으로 고르고 custom_
   });
   await mockTripDetailRoutes(page);
   await page.goto(`/trips/${tripId}`);
-  await page.getByRole('button', { name: '마커 편집' }).first().click();
+  await choosePoiMenu(page, '장소 편집');
   const editor = page.getByTestId('poi-editor');
   // 아이콘은 접힌 편집 항목 안에 있다 — 요약은 지금 아이콘 이름.
   await expect(editor.getByTestId('poi-edit-section-icon-summary')).toHaveText('물놀이');
@@ -2353,7 +2352,7 @@ test.describe('모바일 지도 비율·목록 탭 가운데·내 위치(2026-11
     await page.mouse.move(260, 200, { steps: 10 });
     await page.mouse.up();
     await expect.poll(async () => (await offCentre()).dx).toBeGreaterThan(40);
-    await page.getByRole('button', { name: '패널 열기' }).click();
+    await page.getByRole('button', { name: '일정 목록 보기' }).click();
     await page
       .getByRole('button', { name: new RegExp(`${target.title}$`) })
       .first()
@@ -2375,7 +2374,7 @@ test.describe('모바일 지도 비율·목록 탭 가운데·내 위치(2026-11
       'false',
     );
 
-    await page.getByRole('button', { name: '패널 열기' }).click();
+    await page.getByRole('button', { name: '일정 목록 보기' }).click();
     await page
       .getByRole('button', { name: /해운대 해수욕장/ })
       .first()

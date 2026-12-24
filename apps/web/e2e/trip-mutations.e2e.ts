@@ -1,5 +1,5 @@
 import { expect, test } from './fixtures';
-import { mockVisitCards, clickDayDelete, clickDayRename } from './tripUi';
+import { mockVisitCards, clickDayDelete, clickDayRename, choosePoiMenu } from './tripUi';
 
 const tripId = '11111111-1111-4111-8111-111111111111';
 const userId = '22222222-2222-4222-8222-222222222222';
@@ -195,7 +195,7 @@ test('POI를 삭제하면 장소 목록에서 제거된다', async ({ page }) =>
   await page.goto(`/trips/${tripId}`);
   await expect(page.getByTestId('trip-poi-list')).toContainText('경복궁');
 
-  await page.getByRole('button', { name: '장소 삭제' }).click();
+  await choosePoiMenu(page, '장소 삭제');
 
   await expect(page.getByTestId('trip-poi-list')).toHaveCount(0);
   await expect(page.getByText('등록된 장소가 없습니다')).toHaveCount(0);
@@ -233,7 +233,7 @@ test('POI 마커 편집기를 열고 저장하면 닫힌다', async ({ page }) =
   });
 
   await page.goto(`/trips/${tripId}`);
-  await page.getByRole('button', { name: '마커 편집' }).click();
+  await choosePoiMenu(page, '장소 편집');
 
   const editor = page.getByTestId('poi-editor');
   await expect(editor).toBeVisible();
