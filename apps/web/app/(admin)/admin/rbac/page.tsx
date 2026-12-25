@@ -1,13 +1,12 @@
 'use client';
 
-import { ErrorText } from '@kor-travel/ui/request-id-note';
-import { adminErrorText } from '@/lib/errorText';
 import { useQuery } from '@tanstack/react-query';
 import { adminApi, queryKeys } from '@pinvi/api-client';
 import { apiClient } from '@/lib/admin-api';
 import type { AdminPermissionMatrixEntry } from '@pinvi/schemas';
 import { AdminPage, Section } from '@/components/admin/AdminPage';
 import { AdminTable, type AdminTableColumn } from '@/components/admin/AdminTable';
+import { tableLoad } from '@/lib/admin/table-load';
 
 const columns: AdminTableColumn<AdminPermissionMatrixEntry>[] = [
   {
@@ -57,17 +56,10 @@ export default function AdminRbacPage() {
     queryFn: () => adminApi(apiClient).getRbacPermissionMatrix(),
   });
 
-  const error = matrixQuery.isError ? adminErrorText(matrixQuery.error, '조회 실패') : null;
   const matrix = matrixQuery.data ?? null;
 
   return (
     <AdminPage title="역할" description="역할별 관리자 권한">
-      {error && (
-        <p role="alert" className="rounded-sm bg-error-bg px-3 py-2 text-sm text-error-text">
-          <ErrorText>{error}</ErrorText>
-        </p>
-      )}
-
       <Section title="역할">
         <div className="grid gap-2 md:grid-cols-4" data-testid="admin-rbac-roles">
           {Object.entries(matrix?.roles ?? {}).map(([role, description]) => (
@@ -84,7 +76,7 @@ export default function AdminRbacPage() {
           columns={columns}
           allRows
           rows={matrix?.entries ?? []}
-          loading={matrixQuery.isLoading}
+          {...tableLoad(matrixQuery, '권한 매트릭스를 불러오지 못했습니다')}
           rowKey={(row) => `${row.resource}:${row.action}`}
           rowTestId={(row) => `admin-rbac-row-${row.resource}-${row.action}`}
           empty="권한 매트릭스가 없습니다."

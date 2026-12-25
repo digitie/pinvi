@@ -4,6 +4,7 @@ import { ErrorText } from '@kor-travel/ui/request-id-note';
 import { adminErrorText } from '@/lib/errorText';
 import { AdminPage, Section } from '@/components/admin/AdminPage';
 import { AdminTable, type AdminTableColumn } from '@/components/admin/AdminTable';
+import { tableLoad } from '@/lib/admin/table-load';
 import { useServerSort } from '@/lib/admin/use-server-sort';
 import { FilterBar, FilterField } from '@/components/admin/filter-bar';
 import { NativeSelect } from '@/components/admin/ui/native-select';
@@ -151,8 +152,6 @@ function useAdminAbusePageModel() {
   const summary = summaryQuery.data ?? null;
   const policies = summary?.policies ?? [];
   const error =
-    (summaryQuery.isError &&
-      adminErrorText(summaryQuery.error, '요청 제한 상태를 불러오지 못했습니다.')) ||
     (createMutation.isError &&
       adminErrorText(createMutation.error, '예외를 등록하지 못했습니다.')) ||
     (rollbackMutation.isError &&
@@ -435,7 +434,7 @@ function AdminAbusePageView0({ viewModel }: { viewModel: AdminAbusePageView0Mode
           columns={suspiciousColumns}
           serverSort={suspiciousSort.serverSort}
           rows={summary?.suspicious ?? []}
-          loading={summaryQuery.isLoading}
+          {...tableLoad(summaryQuery, '의심 신호를 불러오지 못했습니다')}
           rowKey={(row) => `${row.signal}:${row.bucket.bucket_hash_prefix}`}
           rowTestId={(row) => `admin-abuse-suspicious-${row.signal}`}
           empty="의심 신호가 없습니다."
@@ -447,7 +446,7 @@ function AdminAbusePageView0({ viewModel }: { viewModel: AdminAbusePageView0Mode
           columns={overrideColumns}
           serverSort={overrideSort.serverSort}
           rows={summary?.overrides ?? []}
-          loading={summaryQuery.isLoading}
+          {...tableLoad(summaryQuery, '예외 목록을 불러오지 못했습니다')}
           rowKey={(row) => row.override_id}
           rowTestId={(row) => `admin-abuse-override-${row.override_id}`}
           empty="예외가 없습니다."
@@ -633,7 +632,7 @@ function AdminAbusePageSection0_1({ viewModel }: { viewModel: AdminAbusePageView
         columns={bucketColumns}
         serverSort={bucketSort.serverSort}
         rows={summary?.buckets ?? []}
-        loading={summaryQuery.isLoading}
+        {...tableLoad(summaryQuery, '제한 단위를 불러오지 못했습니다')}
         rowKey={(row) => `${row.limit_name}:${row.bucket_hash_prefix}`}
         rowTestId={(row) => `admin-abuse-bucket-${row.limit_name}-${row.bucket_hash_prefix}`}
         empty="제한 단위가 없습니다."

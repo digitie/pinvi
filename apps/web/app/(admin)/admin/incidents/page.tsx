@@ -4,6 +4,7 @@ import { ErrorText } from '@kor-travel/ui/request-id-note';
 import { adminErrorText } from '@/lib/errorText';
 import { AdminPage, Section } from '@/components/admin/AdminPage';
 import { AdminTable, type AdminTableColumn } from '@/components/admin/AdminTable';
+import { tableLoad } from '@/lib/admin/table-load';
 import { useServerSort } from '@/lib/admin/use-server-sort';
 import { FilterBar, FilterField } from '@/components/admin/filter-bar';
 import { NativeSelect } from '@/components/admin/ui/native-select';
@@ -222,8 +223,6 @@ function useAdminIncidentsPageModel() {
   });
 
   const error =
-    (incidentsQuery.isError &&
-      adminErrorText(incidentsQuery.error, '사고 목록을 불러오지 못했습니다.')) ||
     (createMutation.isError &&
       adminErrorText(createMutation.error, '사고를 등록하지 못했습니다.')) ||
     (actionMutation.isError &&
@@ -487,7 +486,7 @@ function AdminIncidentsPageView0({ viewModel }: { viewModel: AdminIncidentsPageV
             columns={columns}
             serverSort={sort.serverSort}
             rows={incidentsQuery.data?.items ?? []}
-            loading={incidentsQuery.isLoading}
+            {...tableLoad(incidentsQuery, '사고 목록을 불러오지 못했습니다')}
             rowKey={(row) => row.incident_id}
             rowTestId={(row) => `admin-incidents-row-${row.incident_id}`}
           />

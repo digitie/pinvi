@@ -1,9 +1,9 @@
 'use client';
 
 import { ErrorText } from '@kor-travel/ui/request-id-note';
-import { adminErrorText } from '@/lib/errorText';
 import { AdminPage, Section } from '@/components/admin/AdminPage';
 import { AdminTable, type AdminTableColumn } from '@/components/admin/AdminTable';
+import { tableLoad } from '@/lib/admin/table-load';
 import { adminApi, queryKeys } from '@pinvi/api-client';
 import { apiClient } from '@/lib/admin-api';
 import { statusLabel } from '@/lib/admin/status-label';
@@ -311,15 +311,13 @@ function SourcesTab({ featureId }: { featureId: string }) {
     queryKey: queryKeys.admin.featureSources(featureId),
     queryFn: () => adminApi(apiClient).getFeatureSources(featureId),
   });
-  const error = query.isError ? adminErrorText(query.error, '원본을 불러오지 못했습니다.') : null;
   return (
     <Section title="원본 연결">
-      {error && <ErrorBox message={error} />}
       <AdminTable
         allRows
         columns={sourceColumns}
         rows={query.data?.items ?? []}
-        loading={query.isLoading}
+        {...tableLoad(query, '원본 연결을 불러오지 못했습니다')}
         rowKey={(row) => row.source_record_key}
         rowTestId={(row) => `admin-feature-source-row-${row.source_record_key}`}
         empty="원본 연결이 없습니다."
@@ -333,17 +331,13 @@ function OverridesTab({ featureId }: { featureId: string }) {
     queryKey: queryKeys.admin.featureOverrides(featureId),
     queryFn: () => adminApi(apiClient).getFeatureOverrides(featureId),
   });
-  const error = query.isError
-    ? adminErrorText(query.error, '수정 기록을 불러오지 못했습니다.')
-    : null;
   return (
     <Section title="수정 기록">
-      {error && <ErrorBox message={error} />}
       <p className="mb-2 text-xs text-muted">적용 중인 것부터 최신순으로 100건까지 보여 줍니다.</p>
       <AdminTable
         columns={overrideColumns}
         rows={query.data?.items ?? []}
-        loading={query.isLoading}
+        {...tableLoad(query, '수정 기록을 불러오지 못했습니다')}
         rowKey={(row) => row.override_id}
         rowTestId={(row) => `admin-feature-override-row-${row.override_id}`}
         empty="수정 기록이 없습니다."
@@ -358,9 +352,6 @@ function WeatherValuesTab({ featureId }: { featureId: string }) {
     queryKey: [...queryKeys.admin.featureWeatherValues(featureId), coord],
     queryFn: () => adminApi(apiClient).getFeatureWeatherValues(featureId, coord),
   });
-  const error = query.isError
-    ? adminErrorText(query.error, '날씨 값을 불러오지 못했습니다.')
-    : null;
   const data = query.data ?? null;
   return (
     <Section title="날씨 값">
@@ -387,12 +378,11 @@ function WeatherValuesTab({ featureId }: { featureId: string }) {
           갱신
         </button>
       </div>
-      {error && <ErrorBox message={error} />}
       <AdminTable
         allRows
         columns={weatherColumns}
         rows={data?.items ?? []}
-        loading={query.isLoading}
+        {...tableLoad(query, '날씨 값을 불러오지 못했습니다')}
         rowKey={weatherMetricIdentity}
         rowTestId={(row) =>
           'admin-feature-weather-row-' +

@@ -316,6 +316,7 @@ export function NoticePoiEditor({
       </form>
 
       <AdminTable
+        received
         allRows
         rows={plan.pois}
         columns={columns}

@@ -4,6 +4,7 @@ import { ErrorText } from '@kor-travel/ui/request-id-note';
 import { adminErrorText } from '@/lib/errorText';
 import { AdminPage } from '@/components/admin/AdminPage';
 import { AdminTable, type AdminTableColumn } from '@/components/admin/AdminTable';
+import { tableLoad } from '@/lib/admin/table-load';
 import { useServerSort } from '@/lib/admin/use-server-sort';
 import { FilterActions, FilterBar, FilterField } from '@/components/admin/filter-bar';
 import { Button } from '@/components/admin/ui/button';
@@ -469,7 +470,6 @@ export default function AdminPoisPage() {
   });
 
   const data = poisQuery.data ?? null;
-  const error = poisQuery.isError ? adminErrorText(poisQuery.error, '조회 실패') : null;
 
   const total = data?.total ?? 0;
   const totalPages = Math.max(1, Math.ceil(total / 50));
@@ -541,21 +541,11 @@ export default function AdminPoisPage() {
         <span className="ml-auto text-xs text-muted">총 {data?.total ?? '—'}건</span>
       </FilterBar>
 
-      {error && (
-        <p
-          role="alert"
-          className="rounded-sm bg-error-bg p-3 text-sm text-error-text"
-          data-testid="admin-pois-error"
-        >
-          <ErrorText>{error}</ErrorText>
-        </p>
-      )}
-
       <AdminTable
         columns={columns}
         serverSort={sort.serverSort}
         rows={data?.items ?? []}
-        loading={poisQuery.isLoading}
+        {...tableLoad(poisQuery, '장소 목록을 불러오지 못했습니다')}
         rowKey={(poi) => poi.attachment_id}
         rowTestId={(poi) => `admin-pois-row-${poi.attachment_id}`}
       />

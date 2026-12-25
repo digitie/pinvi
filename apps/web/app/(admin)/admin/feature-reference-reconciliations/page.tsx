@@ -21,9 +21,10 @@
 // (결론 헤더 · attempt 목록 · 모바일 카드 · 테이블 status 컬럼)과 그 순서·정렬 키.
 
 import { ErrorText } from '@kor-travel/ui/request-id-note';
-import { adminErrorText, adminFixedErrorText } from '@/lib/errorText';
+import { adminFixedErrorText } from '@/lib/errorText';
 import { AdminPage } from '@/components/admin/AdminPage';
 import { AdminTable, type AdminTableColumn } from '@/components/admin/AdminTable';
+import { tableLoad } from '@/lib/admin/table-load';
 import { useServerSort } from '@/lib/admin/use-server-sort';
 import { FilterBar, FilterField } from '@/components/admin/filter-bar';
 import { adminApi, queryKeys } from '@pinvi/api-client';
@@ -597,9 +598,6 @@ function useAdminFeatureReferenceReconciliationsPageModel() {
 
   const data = listQuery.data;
   const rows = data?.items ?? [];
-  const error = listQuery.isError
-    ? adminErrorText(listQuery.error, '증거 목록을 불러오지 못했습니다.')
-    : null;
   const openDetail = (
     event: MouseEvent<HTMLButtonElement>,
     row: AdminFeatureReferenceReconciliationSummary,
@@ -695,7 +693,6 @@ function useAdminFeatureReferenceReconciliationsPageModel() {
     sort,
     detailInitialFocusRef,
     detailQuery,
-    error,
     listQuery,
     openDetail,
     page,
@@ -722,7 +719,6 @@ function AdminFeatureReferenceReconciliationsPageView0({
   const {
     columns,
     sort,
-    error,
     listQuery,
     openDetail,
     page,
@@ -770,26 +766,7 @@ function AdminFeatureReferenceReconciliationsPageView0({
         </FilterField>
       </FilterBar>
 
-      {error && (
-        <div
-          role="alert"
-          className="flex flex-wrap items-center justify-between gap-3 rounded-sm bg-error-bg p-3 text-sm text-error-text"
-        >
-          <span>
-            <ErrorText>{error}</ErrorText>
-          </span>
-          <Button
-            type="button"
-            variant="secondary"
-            size="md"
-            onClick={() => void listQuery.refetch()}
-          >
-            다시 시도
-          </Button>
-        </div>
-      )}
-
-      {!listQuery.isLoading && rows.length === 0 ? (
+      {listQuery.isSuccess && rows.length === 0 ? (
         <EmptyState />
       ) : (
         <AdminTable
@@ -797,7 +774,7 @@ function AdminFeatureReferenceReconciliationsPageView0({
           serverSort={sort.serverSort}
           rows={rows}
           rowKey={(row) => row.event_id}
-          loading={listQuery.isLoading}
+          {...tableLoad(listQuery, '증거 목록을 불러오지 못했습니다')}
           empty="아직 Feature 변경 반영 기록이 없습니다. 상태 필터를 전체로 바꿔 보세요."
           rowTestId={(row) => `admin-frr-row-${row.event_id}`}
           mobileCard={(row) => (

@@ -30,6 +30,7 @@ function makeRows(count: number): Row[] {
 function renderTable(rowCount: number) {
   return render(
     <AdminTable
+      received
       columns={COLUMNS}
       rows={makeRows(rowCount)}
       rowKey={(r) => r.id}
@@ -67,7 +68,7 @@ describe('AdminTable — virtualized prop vs 실제 윈도잉', () => {
   });
 
   it('virtualized가 아니면 높이를 제한하지 않는다', () => {
-    render(<AdminTable columns={COLUMNS} rows={makeRows(3)} rowKey={(r) => r.id} />);
+    render(<AdminTable received columns={COLUMNS} rows={makeRows(3)} rowKey={(r) => r.id} />);
     const scroll = screen.getByTestId('admin-table-scroll');
     expect(scroll.style.maxHeight).toBe('');
   });
@@ -85,7 +86,7 @@ describe('AdminTable — virtualized prop vs 실제 윈도잉', () => {
 describe('AdminTable — 클릭 가능한 행에만 hover 배경', () => {
   it('onRowClick이 없으면 행에 hover 배경을 주지 않는다', () => {
     const { container } = render(
-      <AdminTable columns={COLUMNS} rows={makeRows(2)} rowKey={(r) => r.id} />,
+      <AdminTable received columns={COLUMNS} rows={makeRows(2)} rowKey={(r) => r.id} />,
     );
     const row = container.querySelector('tbody tr');
     expect(row).not.toBeNull();
@@ -95,6 +96,7 @@ describe('AdminTable — 클릭 가능한 행에만 hover 배경', () => {
   it('onRowClick이 있으면 클릭 가능 표식을 붙인다', () => {
     const { container } = render(
       <AdminTable
+        received
         columns={COLUMNS}
         rows={makeRows(2)}
         rowKey={(r) => r.id}
@@ -111,7 +113,7 @@ describe('AdminTable — 클릭 가능한 행에만 hover 배경', () => {
 describe('AdminTable — 헤더 접근성', () => {
   it('모든 th가 scope="col"을 갖는다', () => {
     const { container } = render(
-      <AdminTable columns={COLUMNS} rows={makeRows(2)} rowKey={(r) => r.id} />,
+      <AdminTable received columns={COLUMNS} rows={makeRows(2)} rowKey={(r) => r.id} />,
     );
     const heads = Array.from(container.querySelectorAll('th'));
     expect(heads.length).toBeGreaterThan(0);
@@ -121,6 +123,7 @@ describe('AdminTable — 헤더 접근성', () => {
   it('ariaLabel을 주면 표에 접근성 이름이 붙는다', () => {
     render(
       <AdminTable
+        received
         columns={COLUMNS}
         rows={makeRows(2)}
         rowKey={(r) => r.id}

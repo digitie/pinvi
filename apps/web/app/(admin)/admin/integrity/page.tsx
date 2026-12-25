@@ -4,6 +4,7 @@ import { ErrorText } from '@kor-travel/ui/request-id-note';
 import { adminErrorText } from '@/lib/errorText';
 import { AdminPage, Section } from '@/components/admin/AdminPage';
 import { AdminTable, type AdminTableColumn } from '@/components/admin/AdminTable';
+import { tableLoad } from '@/lib/admin/table-load';
 import { useServerSort } from '@/lib/admin/use-server-sort';
 import { FilterBar, FilterField } from '@/components/admin/filter-bar';
 import { Button } from '@/components/admin/ui/button';
@@ -70,14 +71,6 @@ const ACTION_LABEL: Record<IssueAction, string> = {
 
 function formatDateTime(value: string | null | undefined) {
   return value ? new Date(value).toLocaleString('ko-KR') : '—';
-}
-
-function ErrorBox({ message }: { message: string }) {
-  return (
-    <p role="alert" className="rounded-sm bg-error-bg p-3 text-sm text-error-text">
-      <ErrorText>{message}</ErrorText>
-    </p>
-  );
 }
 
 function issueActions(item: AdminIntegrityIssueRecord): IssueAction[] {
@@ -245,13 +238,6 @@ function useAdminIntegrityPageModel() {
     },
   });
 
-  const issuesError = issuesQuery.isError
-    ? adminErrorText(issuesQuery.error, '정합성 문제를 불러오지 못했습니다.')
-    : null;
-  const reportsError = reportsQuery.isError
-    ? adminErrorText(reportsQuery.error, '정합성 보고서를 불러오지 못했습니다.')
-    : null;
-
   const issueColumns: AdminTableColumn<AdminIntegrityIssueRecord>[] = [
     {
       key: 'issue',
@@ -404,7 +390,6 @@ function useAdminIntegrityPageModel() {
     issueCursor,
     issueSource,
     issueStatus,
-    issuesError,
     issuesQuery,
     mapReason,
     mutationError,
@@ -413,7 +398,6 @@ function useAdminIntegrityPageModel() {
     reportColumns,
     reportSort,
     reportSeverity,
-    reportsError,
     reportsQuery,
     resetIssueCursor,
     selectedAction,
@@ -439,7 +423,6 @@ function AdminIntegrityPageView0({ viewModel }: { viewModel: AdminIntegrityPageV
   const {
     issueSource,
     issueStatus,
-    issuesError,
     issuesQuery,
     mutationError,
     mutationNotice,
@@ -447,7 +430,6 @@ function AdminIntegrityPageView0({ viewModel }: { viewModel: AdminIntegrityPageV
     reportColumns,
     reportSort,
     reportSeverity,
-    reportsError,
     reportsQuery,
     resetIssueCursor,
     selectedIssue,
@@ -560,7 +542,6 @@ function AdminIntegrityPageView0({ viewModel }: { viewModel: AdminIntegrityPageV
         </span>
       </FilterBar>
 
-      {issuesError && <ErrorBox message={issuesError} />}
       {mutationError && (
         <p
           role="alert"
@@ -581,14 +562,12 @@ function AdminIntegrityPageView0({ viewModel }: { viewModel: AdminIntegrityPageV
 
       <AdminIntegrityPageSection0_0 viewModel={viewModel} />
 
-      {reportsError && <ErrorBox message={reportsError} />}
-
       <Section title="보고서">
         <AdminTable
           columns={reportColumns}
           serverSort={reportSort.serverSort}
           rows={reportsQuery.data?.items ?? []}
-          loading={reportsQuery.isLoading}
+          {...tableLoad(reportsQuery, '정합성 보고서를 불러오지 못했습니다')}
           rowKey={(item) => item.report_id}
           rowTestId={(item) => `admin-integrity-report-row-${item.report_id}`}
           empty="정합성 보고서가 없습니다."
@@ -638,7 +617,7 @@ function AdminIntegrityPageSection0_0({ viewModel }: { viewModel: AdminIntegrity
         columns={issueColumns}
         serverSort={issueSort.serverSort}
         rows={issuesQuery.data?.items ?? []}
-        loading={issuesQuery.isLoading}
+        {...tableLoad(issuesQuery, '정합성 문제를 불러오지 못했습니다')}
         rowKey={(item) => item.issue_id}
         rowTestId={(item) => `admin-integrity-issue-row-${item.issue_id}`}
         empty="정합성 문제가 없습니다."

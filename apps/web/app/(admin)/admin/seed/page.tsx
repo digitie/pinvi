@@ -4,6 +4,7 @@ import { ErrorText } from '@kor-travel/ui/request-id-note';
 import { adminErrorText } from '@/lib/errorText';
 import { AdminPage } from '@/components/admin/AdminPage';
 import { AdminTable, type AdminTableColumn } from '@/components/admin/AdminTable';
+import { tableLoad } from '@/lib/admin/table-load';
 import { ApiError, adminApi, queryKeys } from '@pinvi/api-client';
 import { apiClient } from '@/lib/admin-api';
 import { pendingProps } from '@kor-travel/ui/pending';
@@ -41,10 +42,6 @@ function useAdminSeedPageModel() {
     scenariosQuery.isError &&
     scenariosQuery.error instanceof ApiError &&
     scenariosQuery.error.status === 404;
-  const error =
-    scenariosQuery.isError && !unavailable
-      ? adminErrorText(scenariosQuery.error, '시드 시나리오를 불러오지 못했습니다.')
-      : null;
 
   // selected scenario가 바뀌면(사용자 선택 또는 목록 재조회로 default가 바뀜) 폼을
   // 리셋한다 — effect 대신 렌더 중 이전 값과 비교해 그 자리에서 반영한다(React
@@ -123,7 +120,6 @@ function useAdminSeedPageModel() {
     accessReason,
     columns,
     confirm,
-    error,
     mutationError,
     mutationNotice,
     runMutation,
@@ -143,7 +139,7 @@ type AdminSeedPageView0Model = Extract<
   { renderBranch: 'render0' }
 >;
 function AdminSeedPageView0({ viewModel }: { viewModel: AdminSeedPageView0Model }) {
-  const { error, scenariosQuery, unavailable } = viewModel;
+  const { scenariosQuery, unavailable } = viewModel;
   return (
     <AdminPage
       title="시드 시나리오"
@@ -166,11 +162,6 @@ function AdminSeedPageView0({ viewModel }: { viewModel: AdminSeedPageView0Model 
         </p>
       ) : (
         <>
-          {error && (
-            <p role="alert" className="rounded-sm bg-error-bg p-3 text-sm text-error-text">
-              <ErrorText>{error}</ErrorText>
-            </p>
-          )}
           <AdminSeedPageSection0_0 viewModel={viewModel} />
         </>
       )}
@@ -200,7 +191,7 @@ function AdminSeedPageSection0_0({ viewModel }: { viewModel: AdminSeedPageView0M
         columns={columns}
         allRows
         rows={scenarios}
-        loading={scenariosQuery.isLoading}
+        {...tableLoad(scenariosQuery, '시드 시나리오를 불러오지 못했습니다')}
         rowKey={(row) => row.key}
         rowTestId={(row) => `admin-seed-row-${row.key}`}
         onRowClick={(row) => setSelectedKey(row.key)}

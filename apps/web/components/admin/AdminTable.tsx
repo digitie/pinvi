@@ -1,8 +1,11 @@
 'use client';
 
 import type { ColumnDef, OnChangeFn, RowData, SortingState } from '@kor-travel/ui/virtual-table';
-import { type ReactNode, useCallback, useMemo } from 'react';
+import { type ReactNode, useCallback, useMemo, useState } from 'react';
+import { ErrorText } from '@kor-travel/ui/request-id-note';
 
+import { Alert, AlertDescription, AlertTitle } from '@/components/admin/ui/alert';
+import { Button } from '@/components/admin/ui/button';
 import { DataTable, type DataTableColumnMeta } from '@/components/admin/ui/data-table';
 
 /**
@@ -42,12 +45,37 @@ export interface AdminTableColumn<R extends RowData> {
   align?: 'left' | 'right';
 }
 
-export interface AdminTableProps<R extends RowData> {
+export interface AdminTableError {
+  /** 무엇을 받지 못했는지. */
+  title: string;
+  /** 까닭과 요청 번호. */
+  message: string;
+}
+
+/**
+ * 줄을 어디서 받았는가. 실패를 "없음"으로 보이지 않도록 둘 중 하나를 꼭 밝힌다.
+ *
+ * 스스로 조회하는 목록은 세 값을 모두 준다(`lib/admin/table-load.ts`의 `tableLoad`). 화면이 이미 받은
+ * 자료의 일부이거나 바깥 부품이 실패를 보이면 `received`를 준다.
+ */
+export type AdminTableSource =
+  | {
+      isError: boolean;
+      error: AdminTableError | null;
+      /** `다시 시도`에 연결할 재조회. Promise를 돌려주면 끝날 때까지 단추가 잠긴다. */
+      onRetry: () => void | Promise<unknown>;
+      received?: never;
+    }
+  | { received: true; isError?: never; error?: never; onRetry?: never };
+
+interface AdminTableBaseProps<R extends RowData> {
   columns: AdminTableColumn<R>[];
   rows: R[];
   rowKey: (row: R) => string;
   empty?: string;
   loading?: boolean;
+  /** 앞 목록을 보이면서 새 정렬·쪽을 받는 중인가. */
+  updating?: boolean;
   onRowClick?: (row: R) => void;
   /** 안정적 행 testid(e2e). */
   rowTestId?: (row: R) => string;
@@ -83,11 +111,48 @@ export interface AdminTableProps<R extends RowData> {
   };
   /** 표의 접근성 이름. 주지 않으면 한 화면에 표가 둘 이상일 때 스크린리더가 구분하지 못한다. */
   ariaLabel?: string;
-  /** 조회 실패 표면 — 주면 표 대신 what/why/다시 시도 Alert를 렌더한다. */
-  isError?: boolean;
-  error?: { message?: string } | null;
-  /** `다시 시도` 버튼에 연결할 refetch. Promise를 돌려주면 resolve까지 버튼이 잠긴다. */
-  onRetry?: () => void | Promise<unknown>;
+}
+
+export type AdminTableProps<R extends RowData> = AdminTableBaseProps<R> & AdminTableSource;
+
+/** 목록을 받지 못했을 때. 요청 번호를 베낄 수 있게 `ErrorText`로 그린다. */
+function AdminTableFailure({
+  error,
+  onRetry,
+}: {
+  error: AdminTableError | null | undefined;
+  onRetry: (() => void | Promise<unknown>) | undefined;
+}) {
+  const [retrying, setRetrying] = useState(false);
+  const retry = async () => {
+    setRetrying(true);
+    try {
+      await onRetry?.();
+    } catch {
+      // 다시 실패하면 조회 상태가 새 오류를 보인다.
+    } finally {
+      setRetrying(false);
+    }
+  };
+  return (
+    <Alert variant="destructive" data-testid="admin-table-error">
+      <AlertTitle>{error?.title ?? '목록을 불러오지 못했습니다'}</AlertTitle>
+      <AlertDescription>
+        <ErrorText>{error?.message ?? ''}</ErrorText>
+      </AlertDescription>
+      <div className="mt-3 flex justify-end">
+        <Button
+          type="button"
+          variant="secondary"
+          loading={retrying}
+          onClick={() => void retry()}
+          data-testid="admin-table-retry"
+        >
+          다시 시도
+        </Button>
+      </div>
+    </Alert>
+  );
 }
 
 /**
@@ -101,28 +166,64 @@ function pxWidthToSize(width: string | undefined): number | undefined {
   return match ? Number(match[1]) : undefined;
 }
 
-export function AdminTable<R extends RowData>({
-  columns,
-  rows,
-  rowKey,
-  empty = '항목이 없습니다.',
-  loading = false,
-  onRowClick,
-  rowTestId,
-  virtualized = false,
-  maxHeight = '70dvh',
-  virtualizeThreshold = 30,
-  mobileCard,
-  enableSorting = true,
-  allRows = false,
-  initialSort,
-  ariaLabel,
-  isError,
-  error,
-  onRetry,
-  serverSort,
-}: AdminTableProps<R>) {
-  const tableColumns = useMemo<ColumnDef<R, unknown>[]>(
+/** 서버 정렬 값과 머리글의 정렬 상태를 잇는다. */
+function useServerSorting<R extends RowData>(
+  columns: AdminTableColumn<R>[],
+  serverSort: AdminTableBaseProps<R>['serverSort'],
+) {
+  // ── 서버 정렬 연동 ──
+  // 서버 파라미터(`key`/`order`)를 TanStack `SortingState`로 비추고, 헤더 클릭을 다시 서버
+  // 파라미터로 되돌린다. 컬럼 id는 `col.key`이고 서버 키는 `col.sortKey ?? col.key`라 양방향
+  // 매핑이 필요하다(예: 컬럼 `feature` ↔ 서버 `name`).
+  const serverSortState = useMemo<SortingState | undefined>(() => {
+    if (!serverSort) return undefined;
+    const column = columns.find((col) => (col.sortKey ?? col.key) === serverSort.key);
+    // 서버 정렬 축이 어느 컬럼에도 없을 수 있다(툴바 select 전용 축). 그때는 활성 헤더가 없다.
+    if (!column) return [];
+    return [{ id: column.key, desc: serverSort.order === 'desc' }];
+  }, [serverSort, columns]);
+
+  const handleServerSortingChange = useCallback<OnChangeFn<SortingState>>(
+    (updater) => {
+      if (!serverSort) return;
+      const next = typeof updater === 'function' ? updater(serverSortState ?? []) : updater;
+      const first = next[0];
+      // `enableSortingRemoval={false}`(아래 DataTable에 전달)라 정상 경로에서는 빈 배열이 오지
+      // 않는다. 그래도 방어적으로 처리하되 **early-return 하지 않는다** — 예전에 그렇게 했더니
+      // TanStack이 `desc`에서 항상 해제를 돌려주는 탓에(`sortDescFirst: false` + 기본
+      // `enableSortingRemoval: true`) 클릭이 매번 삼켜져 헤더가 `desc`에 영구히 갇혔다.
+      if (!first) {
+        serverSort.onChange(serverSort.key, serverSort.order === 'asc' ? 'desc' : 'asc');
+        return;
+      }
+      const column = columns.find((col) => col.key === first.id);
+      if (!column) return;
+      serverSort.onChange(column.sortKey ?? column.key, first.desc ? 'desc' : 'asc');
+    },
+    [serverSort, serverSortState, columns],
+  );
+
+  if (!serverSort) return { manualSorting: false };
+  return {
+    // TanStack에게 비교를 맡기지 않고(제어) 머리글 클릭을 쿼리로 돌린다.
+    manualSorting: true,
+    sorting: serverSortState,
+    onSortingChange: handleServerSortingChange,
+    // 서버 목록은 정렬 없이 조회할 수 없다(cursor 안정성). 해제를 허용하면 TanStack이
+    // `desc`에서 해제만 돌려주고 asc로 돌아갈 길이 없어진다 — asc ↔ desc 2상태로 만든다.
+    enableSortingRemoval: false,
+  };
+}
+
+function useTableColumns<R extends RowData>(
+  columns: AdminTableColumn<R>[],
+  {
+    enableSorting,
+    allRows,
+    serverSort,
+  }: Pick<AdminTableBaseProps<R>, 'enableSorting' | 'allRows' | 'serverSort'>,
+) {
+  return useMemo<ColumnDef<R, unknown>[]>(
     () =>
       columns.map((col) => {
         // 서버 정렬 모드에서는 `sortValue`가 필요 없다 — 비교를 서버가 한다.
@@ -158,38 +259,80 @@ export function AdminTable<R extends RowData>({
       }),
     [columns, enableSorting, allRows, serverSort],
   );
+}
 
-  // ── 서버 정렬 연동 ──
-  // 서버 파라미터(`key`/`order`)를 TanStack `SortingState`로 비추고, 헤더 클릭을 다시 서버
-  // 파라미터로 되돌린다. 컬럼 id는 `col.key`이고 서버 키는 `col.sortKey ?? col.key`라 양방향
-  // 매핑이 필요하다(예: 컬럼 `feature` ↔ 서버 `name`).
-  const serverSortState = useMemo<SortingState | undefined>(() => {
-    if (!serverSort) return undefined;
-    const column = columns.find((col) => (col.sortKey ?? col.key) === serverSort.key);
-    // 서버 정렬 축이 어느 컬럼에도 없을 수 있다(툴바 select 전용 축). 그때는 활성 헤더가 없다.
-    if (!column) return [];
-    return [{ id: column.key, desc: serverSort.order === 'desc' }];
-  }, [serverSort, columns]);
+function useMobileRows<R extends RowData>(
+  rows: R[],
+  columns: AdminTableColumn<R>[],
+  initialSort: AdminTableBaseProps<R>['initialSort'],
+) {
+  return useMemo(() => {
+    if (!initialSort) return rows;
+    const column = columns.find((col) => col.key === initialSort.columnKey);
+    if (!column?.sortValue) return rows;
+    const sortValue = column.sortValue;
+    const direction = initialSort.desc ? -1 : 1;
+    return [...rows].sort((a, b) => {
+      const left = sortValue(a);
+      const right = sortValue(b);
+      if (left === right) return 0;
+      return (left < right ? -1 : 1) * direction;
+    });
+  }, [initialSort, rows, columns]);
+}
 
-  const handleServerSortingChange = useCallback<OnChangeFn<SortingState>>(
-    (updater) => {
-      if (!serverSort) return;
-      const next = typeof updater === 'function' ? updater(serverSortState ?? []) : updater;
-      const first = next[0];
-      // `enableSortingRemoval={false}`(아래 DataTable에 전달)라 정상 경로에서는 빈 배열이 오지
-      // 않는다. 그래도 방어적으로 처리하되 **early-return 하지 않는다** — 예전에 그렇게 했더니
-      // TanStack이 `desc`에서 항상 해제를 돌려주는 탓에(`sortDescFirst: false` + 기본
-      // `enableSortingRemoval: true`) 클릭이 매번 삼켜져 헤더가 `desc`에 영구히 갇혔다.
-      if (!first) {
-        serverSort.onChange(serverSort.key, serverSort.order === 'asc' ? 'desc' : 'asc');
-        return;
-      }
-      const column = columns.find((col) => col.key === first.id);
-      if (!column) return;
-      serverSort.onChange(column.sortKey ?? column.key, first.desc ? 'desc' : 'asc');
-    },
-    [serverSort, serverSortState, columns],
+export function AdminTable<R extends RowData>({
+  isError,
+  error,
+  onRetry,
+  ...table
+}: AdminTableProps<R>) {
+  if (!isError) return <AdminTableBody {...table} />;
+  // 받아 둔 줄이 있으면 다시 읽기에 실패해도 지우지 않고 위에 알린다.
+  return (
+    <>
+      <AdminTableFailure error={error} onRetry={onRetry} />
+      {table.rows.length > 0 && <AdminTableBody {...table} />}
+    </>
   );
+}
+
+function AdminTableProgress({ loading, updating }: { loading: boolean; updating: boolean }) {
+  if (loading) return <span className="sr-only">불러오는 중…</span>;
+  if (!updating) return null;
+  // 표가 밀리지 않게 머리글 위에 띄운다.
+  return (
+    <p
+      role="status"
+      className="pointer-events-none absolute right-2 top-1 z-20 rounded-sm border border-hairline bg-canvas px-2 py-1 text-xs text-body"
+      data-testid="admin-table-updating"
+    >
+      새 목록을 받는 중…
+    </p>
+  );
+}
+
+function AdminTableBody<R extends RowData>({
+  columns,
+  rows,
+  rowKey,
+  empty = '항목이 없습니다.',
+  loading = false,
+  updating = false,
+  onRowClick,
+  rowTestId,
+  virtualized = false,
+  maxHeight = '70dvh',
+  virtualizeThreshold = 30,
+  mobileCard,
+  enableSorting = true,
+  allRows = false,
+  initialSort,
+  ariaLabel,
+  serverSort,
+}: AdminTableBaseProps<R>) {
+  const tableColumns = useTableColumns(columns, { enableSorting, allRows, serverSort });
+  const serverSorting = useServerSorting(columns, serverSort);
 
   // `virtualized` prop과 **실제 윈도잉**을 분리한다.
   //
@@ -204,19 +347,11 @@ export function AdminTable<R extends RowData>({
   // 모바일 카드는 표와 같은 순서로 보여야 한다. 표는 DataTable 내부에서 정렬되므로 여기서는
   // `initialSort`만 재현한다(모바일에서는 헤더가 `hidden`이라 정렬을 바꿀 수단이 없어 초기
   // 정렬이 곧 최종 순서다). 정렬 지정이 없으면 원본 순서를 그대로 쓴다.
-  const mobileRows = useMemo(() => {
-    if (!showMobileCards || !allRows || !initialSort) return rows;
-    const column = columns.find((col) => col.key === initialSort.columnKey);
-    if (!column?.sortValue) return rows;
-    const sortValue = column.sortValue;
-    const direction = initialSort.desc ? -1 : 1;
-    return [...rows].sort((a, b) => {
-      const left = sortValue(a);
-      const right = sortValue(b);
-      if (left === right) return 0;
-      return (left < right ? -1 : 1) * direction;
-    });
-  }, [showMobileCards, allRows, initialSort, rows, columns]);
+  const mobileRows = useMobileRows(
+    rows,
+    columns,
+    showMobileCards && allRows ? initialSort : undefined,
+  );
 
   return (
     <>
@@ -227,25 +362,19 @@ export function AdminTable<R extends RowData>({
           ))}
         </div>
       )}
-      <div className={showMobileCards ? 'hidden md:block' : undefined}>
-        {loading && <span className="sr-only">불러오는 중…</span>}
+      <div
+        className={showMobileCards ? 'relative hidden md:block' : 'relative'}
+        aria-busy={updating || undefined}
+      >
+        <AdminTableProgress loading={loading} updating={updating} />
         <DataTable<R>
           columns={tableColumns}
           data={rows}
           getRowId={(row) => rowKey(row)}
           isLoading={loading}
-          isError={isError}
-          error={error}
-          onRetry={onRetry}
           ariaLabel={ariaLabel}
           emptyMessage={empty}
-          // 서버 정렬 모드면 TanStack에게 비교를 맡기지 않고(제어) 헤더 클릭을 쿼리로 돌린다.
-          manualSorting={Boolean(serverSort)}
-          sorting={serverSortState}
-          onSortingChange={serverSort ? handleServerSortingChange : undefined}
-          // 서버 목록은 정렬 없이 조회할 수 없다(cursor 안정성). 해제를 허용하면 TanStack이
-          // `desc`에서 해제만 돌려주고 asc로 돌아갈 길이 없어진다 — asc ↔ desc 2상태로 만든다.
-          enableSortingRemoval={serverSort ? false : undefined}
+          {...serverSorting}
           onRowClick={onRowClick}
           rowTestId={rowTestId}
           virtualized={useVirtual}

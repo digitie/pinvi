@@ -2,10 +2,11 @@
 
 import { withRequestId } from '@kor-travel/ui/request-id';
 import { ErrorText } from '@kor-travel/ui/request-id-note';
-import { adminErrorText, adminFixedErrorText } from '@/lib/errorText';
+import { adminFixedErrorText } from '@/lib/errorText';
 import { MapEtlSummary } from '@/components/admin/MapEtlSummary';
 import { AdminPage, Section } from '@/components/admin/AdminPage';
 import { AdminTable, type AdminTableColumn } from '@/components/admin/AdminTable';
+import { tableLoad } from '@/lib/admin/table-load';
 import { useServerSort } from '@/lib/admin/use-server-sort';
 import { FilterActions, FilterBar, FilterField } from '@/components/admin/filter-bar';
 import { Button } from '@/components/admin/ui/button';
@@ -275,13 +276,6 @@ function useAdminProviderSyncPageModel() {
   );
   const cancelJob = importJobs.find((item) => item.job_id === cancelJobId) ?? null;
 
-  const providerError = providersQuery.isError
-    ? adminErrorText(providersQuery.error, '제공자 동기화 상태를 불러오지 못했습니다.')
-    : null;
-  const jobsError = jobsQuery.isError
-    ? adminErrorText(jobsQuery.error, '가져오기 작업을 불러오지 못했습니다.')
-    : null;
-
   const cancelMutation = useMutation({
     mutationFn: ({ item }: { item: AdminProviderImportJobRecord }) =>
       adminApi(apiClient).cancelProviderImportJob(item.job_id, {
@@ -534,13 +528,11 @@ function useAdminProviderSyncPageModel() {
     jobCursorHistory,
     jobPaginationLocked,
     jobStatus,
-    jobsError,
     jobsQuery,
     keyInput,
     mutationError,
     onSearch,
     providerColumns,
-    providerError,
     providers,
     providersQuery,
     reconciliationByJobId,
@@ -567,13 +559,11 @@ function AdminProviderSyncPageView0({ viewModel }: { viewModel: AdminProviderSyn
   const {
     cancelJob,
     jobStatus,
-    jobsError,
     jobsQuery,
     keyInput,
     mutationError,
     onSearch,
     providerColumns,
-    providerError,
     providers,
     providersQuery,
     refreshSummary,
@@ -661,7 +651,6 @@ function AdminProviderSyncPageView0({ viewModel }: { viewModel: AdminProviderSyn
         <span className="ml-auto text-xs text-muted">{providers.length} datasets</span>
       </FilterBar>
 
-      {providerError && <ErrorBox message={providerError} />}
       {providersQuery.data && providersQuery.data.schedule_source_status !== 'ok' && (
         <p
           role="status"
@@ -680,7 +669,7 @@ function AdminProviderSyncPageView0({ viewModel }: { viewModel: AdminProviderSyn
           columns={providerColumns}
           allRows
           rows={providers}
-          loading={providersQuery.isLoading}
+          {...tableLoad(providersQuery, '제공자 동기화 상태를 불러오지 못했습니다')}
           rowKey={(item) =>
             JSON.stringify([item.provider_dataset_id, item.sync_scope, item.operation_key])
           }
@@ -695,7 +684,6 @@ function AdminProviderSyncPageView0({ viewModel }: { viewModel: AdminProviderSyn
         />
       </Section>
 
-      {jobsError && <ErrorBox message={jobsError} />}
       {mutationError && <ErrorBox message={mutationError} />}
       {Object.entries(reconciliationMessages).map(([messageJobId, message]) => {
         const reconciliation = reconciliationByJobId.get(messageJobId);
@@ -766,7 +754,7 @@ function AdminProviderSyncPageSection0_0({
         columns={jobColumns}
         serverSort={jobSort.serverSort}
         rows={importJobs}
-        loading={jobsQuery.isLoading}
+        {...tableLoad(jobsQuery, '가져오기 작업을 불러오지 못했습니다')}
         rowKey={(item) => item.job_id}
         rowTestId={(item) => `admin-provider-job-row-${item.job_id}`}
         empty="조회된 가져오기 작업이 없습니다."

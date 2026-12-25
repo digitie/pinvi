@@ -4,6 +4,7 @@ import { ErrorText } from '@kor-travel/ui/request-id-note';
 import { adminErrorText } from '@/lib/errorText';
 import { AdminPage } from '@/components/admin/AdminPage';
 import { AdminTable, type AdminTableColumn } from '@/components/admin/AdminTable';
+import { tableLoad } from '@/lib/admin/table-load';
 import { FilterActions, FilterBar, FilterField } from '@/components/admin/filter-bar';
 import { Button } from '@/components/admin/ui/button';
 import { Input } from '@/components/admin/ui/input';
@@ -145,9 +146,6 @@ function useAdminCategoryMappingPageModel() {
   const driftCount = enrichedRows.filter((row) => row.marker.iconDrift).length;
   const overrideCount = enrichedRows.filter((row) => row.item.has_override).length;
   const selectedRow = enrichedRows.find((row) => row.item.code === selectedCode) ?? null;
-  const error = mappingsQuery.isError
-    ? adminErrorText(mappingsQuery.error, '카테고리 매핑 조회에 실패했습니다.')
-    : null;
   const mutationError =
     updateMutation.error || rollbackMutation.error
       ? adminErrorText(
@@ -355,7 +353,6 @@ function useAdminCategoryMappingPageModel() {
     draftIcon,
     driftCount,
     enrichedRows,
-    error,
     exportJson,
     includeCounts,
     isDirty,
@@ -398,7 +395,6 @@ function AdminCategoryMappingPageView0({
     data,
     driftCount,
     enrichedRows,
-    error,
     exportJson,
     includeCounts,
     mappingsQuery,
@@ -491,12 +487,6 @@ function AdminCategoryMappingPageView0({
         <span className="ml-auto text-xs text-muted">{rows.length}행</span>
       </FilterBar>
 
-      {error && (
-        <p role="alert" className="rounded-sm bg-error-bg p-3 text-sm text-error-text">
-          <ErrorText>{error}</ErrorText>
-        </p>
-      )}
-
       <section className="grid gap-3 md:grid-cols-6" data-testid="admin-category-summary">
         {[
           ['정본', data?.source_of_truth ?? '—'],
@@ -519,7 +509,7 @@ function AdminCategoryMappingPageView0({
         columns={columns}
         allRows
         rows={enrichedRows}
-        loading={mappingsQuery.isLoading}
+        {...tableLoad(mappingsQuery, '카테고리 매핑을 불러오지 못했습니다')}
         rowKey={(row) => row.item.code}
         rowTestId={(row) => `admin-category-row-${row.item.code}`}
         empty="카테고리가 없습니다."

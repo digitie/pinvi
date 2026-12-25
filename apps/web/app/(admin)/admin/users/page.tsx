@@ -1,7 +1,5 @@
 'use client';
 
-import { ErrorText } from '@kor-travel/ui/request-id-note';
-import { adminErrorText } from '@/lib/errorText';
 import Link from 'next/link';
 import { useState, type FormEvent } from 'react';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
@@ -10,6 +8,7 @@ import { apiClient } from '@/lib/admin-api';
 import type { AdminUserSummary } from '@pinvi/schemas';
 import { AdminPage } from '@/components/admin/AdminPage';
 import { AdminTable, type AdminTableColumn } from '@/components/admin/AdminTable';
+import { tableLoad } from '@/lib/admin/table-load';
 import { useServerSort } from '@/lib/admin/use-server-sort';
 import { FilterActions, FilterBar, FilterField } from '@/components/admin/filter-bar';
 import { Button } from '@/components/admin/ui/button';
@@ -90,7 +89,6 @@ export default function AdminUsersPage() {
   });
 
   const data = usersQuery.data ?? null;
-  const error = usersQuery.isError ? adminErrorText(usersQuery.error, '조회 실패') : null;
 
   const total = data?.total ?? 0;
   const totalPages = Math.max(1, Math.ceil(total / 50));
@@ -144,21 +142,11 @@ export default function AdminUsersPage() {
         <span className="ml-auto text-xs text-muted">총 {data?.total ?? '—'}명</span>
       </FilterBar>
 
-      {error && (
-        <p
-          role="alert"
-          className="rounded-sm bg-error-bg p-3 text-sm text-error-text"
-          data-testid="admin-users-error"
-        >
-          <ErrorText>{error}</ErrorText>
-        </p>
-      )}
-
       <AdminTable
         columns={columns}
         serverSort={sort.serverSort}
         rows={data?.items ?? []}
-        loading={usersQuery.isLoading}
+        {...tableLoad(usersQuery, '사용자 목록을 불러오지 못했습니다')}
         rowKey={(u) => u.user_id}
         rowTestId={(u) => `admin-users-row-${u.user_id}`}
       />

@@ -4,6 +4,7 @@ import { ErrorText } from '@kor-travel/ui/request-id-note';
 import { adminErrorText } from '@/lib/errorText';
 import { AdminPage, Section } from '@/components/admin/AdminPage';
 import { AdminTable, type AdminTableColumn } from '@/components/admin/AdminTable';
+import { tableLoad } from '@/lib/admin/table-load';
 import { useServerSort } from '@/lib/admin/use-server-sort';
 import { FilterBar, FilterField } from '@/components/admin/filter-bar';
 import { NativeSelect } from '@/components/admin/ui/native-select';
@@ -103,7 +104,6 @@ function useAdminEmailsPageModel() {
   });
 
   const error =
-    queueError(emailsQuery, '조회 실패') ??
     queueError(deliverabilityQuery, '발송 상태를 불러오지 못했습니다.') ??
     queueError(resendMutation, '재발송 실패');
 
@@ -248,7 +248,7 @@ function AdminEmailsPageView0({ viewModel }: { viewModel: AdminEmailsPageView0Mo
         columns={columns}
         serverSort={sort.serverSort}
         rows={emailsQuery.data ?? []}
-        loading={emailsQuery.isLoading}
+        {...tableLoad(emailsQuery, '메일 목록을 불러오지 못했습니다')}
         rowKey={(r) => r.email_id}
         rowTestId={(r) => `admin-emails-row-${r.email_id}`}
       />

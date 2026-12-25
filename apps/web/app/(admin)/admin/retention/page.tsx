@@ -5,6 +5,7 @@ import { adminErrorText } from '@/lib/errorText';
 import { SettingsSection } from '@kor-travel/ui/settings';
 import { AdminSettingsPage } from '@/components/admin/AdminSettingsPage';
 import { AdminTable, type AdminTableColumn } from '@/components/admin/AdminTable';
+import { tableLoad } from '@/lib/admin/table-load';
 import { useServerSort } from '@/lib/admin/use-server-sort';
 import { StorageRetentionPanel } from '@/components/admin/StorageRetentionPanel';
 import { apiClient } from '@/lib/admin-api';
@@ -231,7 +232,6 @@ function useAdminRetentionPageModel() {
 
   const error =
     retentionQueryError(summaryQuery, '보존 요약을 불러오지 못했습니다.') ??
-    retentionQueryError(runsQuery, '보존 실행 기록을 불러오지 못했습니다.') ??
     retentionQueryError(dryRunMutation, '보존 모의 실행을 기록하지 못했습니다.') ??
     retentionQueryError(executeMutation, '보존 정리를 실행하지 못했습니다.');
 
@@ -572,6 +572,7 @@ function AdminRetentionPageView0({ viewModel }: { viewModel: AdminRetentionPageV
           serverSort={sort.serverSort}
           rows={runs}
           rowKey={(run) => run.run_id}
+          {...tableLoad(runsQuery, '보존 실행 기록을 불러오지 못했습니다')}
           loading={summaryQuery.isPending || runsQuery.isPending}
           empty="실행 기록이 없습니다."
           rowTestId={(run) => `admin-retention-row-${run.run_id}`}

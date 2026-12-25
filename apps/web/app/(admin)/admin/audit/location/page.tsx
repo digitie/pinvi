@@ -1,7 +1,5 @@
 'use client';
 
-import { ErrorText } from '@kor-travel/ui/request-id-note';
-import { adminErrorText } from '@/lib/errorText';
 import Link from 'next/link';
 import { useState, type FormEvent } from 'react';
 import { useQuery } from '@tanstack/react-query';
@@ -10,6 +8,7 @@ import type { AdminLocationAuditEntry } from '@pinvi/schemas';
 import { SettingsSection } from '@kor-travel/ui/settings';
 import { AdminSettingsPage } from '@/components/admin/AdminSettingsPage';
 import { AdminTable, type AdminTableColumn } from '@/components/admin/AdminTable';
+import { tableLoad } from '@/lib/admin/table-load';
 import { useServerSort } from '@/lib/admin/use-server-sort';
 import { FilterActions, FilterBar, FilterField } from '@/components/admin/filter-bar';
 import { Button } from '@/components/admin/ui/button';
@@ -108,9 +107,6 @@ export default function AdminLocationAuditPage() {
   });
 
   const rows = locationAuditQuery.data ?? [];
-  const error = locationAuditQuery.isError
-    ? adminErrorText(locationAuditQuery.error, '위치 감사 로그를 불러오지 못했습니다.')
-    : null;
 
   const onSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -178,17 +174,11 @@ export default function AdminLocationAuditPage() {
           </FilterBar>
         </form>
 
-        {error && (
-          <p role="alert" className="rounded-sm bg-error-bg p-3 text-sm text-error-text">
-            <ErrorText>{error}</ErrorText>
-          </p>
-        )}
-
         <AdminTable
           columns={columns}
           serverSort={sort.serverSort}
           rows={rows}
-          loading={locationAuditQuery.isLoading}
+          {...tableLoad(locationAuditQuery, '위치 접근 기록을 불러오지 못했습니다')}
           rowKey={(row) => String(row.log_id)}
           rowTestId={(row) => `admin-location-row-${row.log_id}`}
           virtualized

@@ -4,6 +4,7 @@ import { ErrorText } from '@kor-travel/ui/request-id-note';
 import { adminErrorText } from '@/lib/errorText';
 import { AdminSettingsPage } from '@/components/admin/AdminSettingsPage';
 import { AdminTable, type AdminTableColumn } from '@/components/admin/AdminTable';
+import { tableLoad } from '@/lib/admin/table-load';
 import { useServerSort } from '@/lib/admin/use-server-sort';
 import { FilterActions, FilterBar, FilterField } from '@/components/admin/filter-bar';
 import {
@@ -115,9 +116,6 @@ function useAdminMcpTokensPageModel() {
     },
     onSettled: () => setPendingRevoke(null),
   });
-
-  const listError = tokensQuery.isError ? adminErrorText(tokensQuery.error, '조회 실패') : null;
-  const error = actionError ?? listError;
 
   const onSearch = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -233,7 +231,7 @@ function useAdminMcpTokensPageModel() {
     renderBranch: 'render0' as const,
     columns,
     sort,
-    error,
+    actionError,
     expiry,
     issueErrors,
     issueMutation,
@@ -273,7 +271,7 @@ function AdminMcpTokensPageView0({ viewModel }: { viewModel: AdminMcpTokensPageV
   const {
     columns,
     sort,
-    error,
+    actionError,
     issued,
     dismissIssued,
     onSearch,
@@ -329,9 +327,9 @@ function AdminMcpTokensPageView0({ viewModel }: { viewModel: AdminMcpTokensPageV
         </FilterField>
       </FilterBar>
 
-      {error && (
+      {actionError && (
         <p role="alert" className="rounded-sm bg-error-bg p-3 text-sm text-error-text">
-          <ErrorText>{error}</ErrorText>
+          <ErrorText>{actionError}</ErrorText>
         </p>
       )}
 
@@ -361,7 +359,7 @@ function AdminMcpTokensPageView0({ viewModel }: { viewModel: AdminMcpTokensPageV
           columns={columns}
           serverSort={sort.serverSort}
           rows={tokensQuery.data ?? []}
-          loading={tokensQuery.isLoading}
+          {...tableLoad(tokensQuery, '토큰 목록을 불러오지 못했습니다')}
           rowKey={(t) => t.token_id}
           rowTestId={(t) => `admin-mcp-row-${t.token_id ?? t.user_id}`}
         />

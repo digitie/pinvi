@@ -128,7 +128,7 @@ it.each([
     expect(screen.queryAllByText('late')).toHaveLength(0);
     if (role === 'cpo') {
       await act(async () => fresh.reject(new ApiError('FORBIDDEN', '조회 거부', 403)));
-      await screen.findByTestId('admin-users-error', {}, { timeout: 3000 });
+      await screen.findByTestId('admin-table-error', {}, { timeout: 3000 });
     } else {
       await act(async () => fresh.resolve(page('current')));
       await screen.findAllByText('current');

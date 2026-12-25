@@ -4,6 +4,7 @@ import { ErrorText } from '@kor-travel/ui/request-id-note';
 import { adminErrorText } from '@/lib/errorText';
 import { AdminPage } from '@/components/admin/AdminPage';
 import { AdminTable, type AdminTableColumn } from '@/components/admin/AdminTable';
+import { tableLoad } from '@/lib/admin/table-load';
 import { useServerSort } from '@/lib/admin/use-server-sort';
 import { FilterActions, FilterBar, FilterField } from '@/components/admin/filter-bar';
 import { Button } from '@/components/admin/ui/button';
@@ -108,9 +109,6 @@ function useAdminDedupReviewPageModel() {
   const selected = data?.items.find((item) => item.review_id === selectedId) ?? null;
   const selectedReviewId = selected?.review_id ?? null;
   const selectedDefaultMasterFeatureId = selected?.feature_a.feature_id ?? '';
-  const error = reviewsQuery.isError
-    ? adminErrorText(reviewsQuery.error, '중복 후보를 불러오지 못했습니다.')
-    : null;
 
   if (selectedReviewId && selectedReviewId !== prevSelectedReviewId) {
     setPrevSelectedReviewId(selectedReviewId);
@@ -232,7 +230,6 @@ function useAdminDedupReviewPageModel() {
     data,
     decision,
     decisionMutation,
-    error,
     mapReason,
     masterFeatureId,
     minScore,
@@ -359,17 +356,15 @@ function AdminDedupReviewPageSection0_0({
 }: {
   viewModel: AdminDedupReviewPageView0Model;
 }) {
-  const { columns, data, error, reviewsQuery, setSelectedId, sort } = viewModel;
+  const { columns, data, reviewsQuery, setSelectedId, sort } = viewModel;
   return (
     <section className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1fr)_28rem]">
       <AdminTable
         columns={columns}
         serverSort={sort.serverSort}
         rows={data?.items ?? []}
+        {...tableLoad(reviewsQuery, '중복 후보 목록을 불러오지 못했습니다')}
         loading={reviewsQuery.isLoading || reviewsQuery.isPlaceholderData}
-        isError={reviewsQuery.isError}
-        error={error ? { message: error } : null}
-        onRetry={() => reviewsQuery.refetch()}
         rowKey={(item) => item.review_id}
         rowTestId={(item) => `admin-dedup-row-${item.review_id}`}
         onRowClick={(item) => setSelectedId(item.review_id)}

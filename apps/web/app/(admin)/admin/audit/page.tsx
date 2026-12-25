@@ -12,6 +12,7 @@ import { SettingsSection } from '@kor-travel/ui/settings';
 import { AdminSettingsPage } from '@/components/admin/AdminSettingsPage';
 import { AdminAuthEvents } from '@/components/admin/AdminAuthEvents';
 import { AdminTable, type AdminTableColumn } from '@/components/admin/AdminTable';
+import { tableLoad } from '@/lib/admin/table-load';
 import { useServerSort } from '@/lib/admin/use-server-sort';
 import { pendingProps } from '@kor-travel/ui/pending';
 
@@ -64,8 +65,6 @@ export default function AdminAuditPage() {
   });
 
   const rows = auditQuery.data ?? [];
-  const listError = auditQuery.isError ? adminErrorText(auditQuery.error, '조회 실패') : null;
-  const error = verifyError ?? listError;
 
   const onVerify = async () => {
     setVerifying(true);
@@ -120,9 +119,9 @@ export default function AdminAuditPage() {
         </SettingsSection>
       )}
 
-      {error && (
-        <p className="rounded-sm bg-error-bg p-3 text-sm text-error-text">
-          <ErrorText>{error}</ErrorText>
+      {verifyError && (
+        <p role="alert" className="rounded-sm bg-error-bg p-3 text-sm text-error-text">
+          <ErrorText>{verifyError}</ErrorText>
         </p>
       )}
 
@@ -131,7 +130,7 @@ export default function AdminAuditPage() {
           columns={columns}
           serverSort={sort.serverSort}
           rows={rows}
-          loading={auditQuery.isLoading}
+          {...tableLoad(auditQuery, '관리자 활동을 불러오지 못했습니다')}
           rowKey={(r) => String(r.log_id)}
           rowTestId={(r) => `admin-audit-row-${r.log_id}`}
           virtualized

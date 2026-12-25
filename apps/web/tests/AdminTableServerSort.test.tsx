@@ -40,6 +40,7 @@ describe('AdminTable — 서버 정렬 연동', () => {
     const onChange = vi.fn();
     render(
       <AdminTable
+        received
         columns={COLUMNS}
         rows={ROWS}
         rowKey={(r) => r.id}
@@ -56,6 +57,7 @@ describe('AdminTable — 서버 정렬 연동', () => {
     const onChange = vi.fn();
     render(
       <AdminTable
+        received
         columns={COLUMNS}
         rows={ROWS}
         rowKey={(r) => r.id}
@@ -70,6 +72,7 @@ describe('AdminTable — 서버 정렬 연동', () => {
   it('서버가 준 정렬 축이 헤더에 aria-sort로 반영된다', () => {
     render(
       <AdminTable
+        received
         columns={COLUMNS}
         rows={ROWS}
         rowKey={(r) => r.id}
@@ -89,6 +92,7 @@ describe('AdminTable — 서버 정렬 연동', () => {
     // 서버 정렬 축과 화면이 어긋난다.
     render(
       <AdminTable
+        received
         columns={COLUMNS}
         rows={ROWS}
         rowKey={(r) => r.id}
@@ -103,6 +107,7 @@ describe('AdminTable — 서버 정렬 연동', () => {
     // features의 `created_at`처럼 툴바 select로만 고를 수 있는 축이 있다.
     render(
       <AdminTable
+        received
         columns={COLUMNS}
         rows={ROWS}
         rowKey={(r) => r.id}
@@ -129,6 +134,7 @@ describe('AdminTable — 서버 정렬 연동', () => {
       });
       return (
         <AdminTable
+          received
           columns={COLUMNS}
           rows={ROWS}
           rowKey={(r) => r.id}
@@ -164,6 +170,7 @@ describe('AdminTable — 서버 정렬 연동', () => {
   it('serverSort 없이 목록 전부를 받으면 클라이언트 정렬이 그대로 동작한다', () => {
     render(
       <AdminTable
+        received
         columns={[{ ...COLUMNS[0]!, sortValue: (r) => r.name }, COLUMNS[1]!]}
         rows={ROWS}
         allRows

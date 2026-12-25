@@ -670,6 +670,7 @@ function AdminUserDetailPageView2({ viewModel }: { viewModel: AdminUserDetailPag
       <Section title="최근 감사 기록">
         <div data-testid="admin-user-audit-list">
           <AdminTable
+            received
             columns={auditColumns}
             rows={user.recent_audit}
             rowKey={(row) => String(row.log_id)}

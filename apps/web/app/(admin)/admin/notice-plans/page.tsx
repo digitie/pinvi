@@ -1,7 +1,5 @@
 'use client';
 
-import { ErrorText } from '@kor-travel/ui/request-id-note';
-import { adminErrorText } from '@/lib/errorText';
 import Link from 'next/link';
 import { useMemo, useState, type FormEvent } from 'react';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
@@ -11,6 +9,7 @@ import type { NoticePlan } from '@pinvi/schemas';
 import { Edit3, Plus, RefreshCw, Search } from 'lucide-react';
 import { AdminPage } from '@/components/admin/AdminPage';
 import { AdminTable, type AdminTableColumn } from '@/components/admin/AdminTable';
+import { tableLoad } from '@/lib/admin/table-load';
 import { useServerSort } from '@/lib/admin/use-server-sort';
 import { KorTravelMapCurationCollectionImportPanel } from '@/components/admin/KorTravelMapCurationCollectionImportPanel';
 import { KorTravelMapCurationCutoverBackfillPanel } from '@/components/admin/KorTravelMapCurationCutoverBackfillPanel';
@@ -170,20 +169,12 @@ export default function AdminNoticePlansPage() {
       <KorTravelMapCurationCollectionImportPanel />
       <KorTravelMapCurationCutoverBackfillPanel />
 
-      {plansQuery.isError && (
-        <p role="alert" className="rounded-sm bg-error-bg px-3 py-2 text-sm text-error-text">
-          <ErrorText>
-            {adminErrorText(plansQuery.error, '추천 여행 목록을 불러오지 못했습니다.')}
-          </ErrorText>
-        </p>
-      )}
-
       <AdminTable
         rows={rows}
         columns={columns}
         serverSort={sort.serverSort}
         rowKey={(row) => row.notice_plan_id}
-        loading={plansQuery.isLoading}
+        {...tableLoad(plansQuery, '추천 여행 목록을 불러오지 못했습니다')}
         empty="추천 여행이 없습니다."
         rowTestId={(row) => `admin-notice-row-${row.notice_plan_id}`}
       />

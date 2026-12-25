@@ -44,7 +44,7 @@ describe('AdminPage.Section 계약', () => {
   it('일반 표는 카드 안에서 flush 된다 (containment 1층)', () => {
     render(
       <Section title="목록">
-        <AdminTable columns={COLUMNS} rows={ROWS} rowKey={(r) => r.id} />
+        <AdminTable received columns={COLUMNS} rows={ROWS} rowKey={(r) => r.id} />
       </Section>,
     );
     // 카드가 프레임을 제공하므로 표는 자기 테두리를 버린다.
@@ -55,6 +55,7 @@ describe('AdminPage.Section 계약', () => {
     render(
       <Section title="로그">
         <AdminTable
+          received
           columns={COLUMNS}
           rows={ROWS}
           rowKey={(r) => r.id}
@@ -88,7 +89,11 @@ describe('AdminPage.FilterBar 계약', () => {
 describe('AdminPage 셸 계약', () => {
   it('제목을 h1으로, 설명과 액션을 함께 렌더한다', () => {
     render(
-      <AdminPage title="사용자" description="계정 관리" actions={<button type="button">생성</button>}>
+      <AdminPage
+        title="사용자"
+        description="계정 관리"
+        actions={<button type="button">생성</button>}
+      >
         본문
       </AdminPage>,
     );

@@ -4,6 +4,7 @@ import { ErrorText } from '@kor-travel/ui/request-id-note';
 import { adminErrorText } from '@/lib/errorText';
 import { AdminPage } from '@/components/admin/AdminPage';
 import { AdminTable, type AdminTableColumn } from '@/components/admin/AdminTable';
+import { tableLoad } from '@/lib/admin/table-load';
 import { useServerSort } from '@/lib/admin/use-server-sort';
 import { FilterActions, FilterBar, FilterField } from '@/components/admin/filter-bar';
 import { Button } from '@/components/admin/ui/button';
@@ -473,7 +474,6 @@ export default function AdminTripsPage() {
   });
 
   const data = tripsQuery.data ?? null;
-  const error = tripsQuery.isError ? adminErrorText(tripsQuery.error, '조회 실패') : null;
 
   const total = data?.total ?? 0;
   const totalPages = Math.max(1, Math.ceil(total / 50));
@@ -562,21 +562,11 @@ export default function AdminTripsPage() {
         <span className="ml-auto text-xs text-muted">총 {data?.total ?? '—'}건</span>
       </FilterBar>
 
-      {error && (
-        <p
-          role="alert"
-          className="rounded-sm bg-error-bg p-3 text-sm text-error-text"
-          data-testid="admin-trips-error"
-        >
-          <ErrorText>{error}</ErrorText>
-        </p>
-      )}
-
       <AdminTable
         columns={columns}
         serverSort={sort.serverSort}
         rows={data?.items ?? []}
-        loading={tripsQuery.isLoading}
+        {...tableLoad(tripsQuery, '여행 목록을 불러오지 못했습니다')}
         rowKey={(trip) => trip.trip_id}
         rowTestId={(trip) => `admin-trips-row-${trip.trip_id}`}
       />

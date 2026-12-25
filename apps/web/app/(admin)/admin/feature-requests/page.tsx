@@ -27,6 +27,7 @@ import { createStore, useStore } from 'zustand';
 
 import { AdminPage } from '@/components/admin/AdminPage';
 import { AdminTable, type AdminTableColumn } from '@/components/admin/AdminTable';
+import { tableLoad } from '@/lib/admin/table-load';
 import { useServerSort } from '@/lib/admin/use-server-sort';
 import { FilterBar, FilterField } from '@/components/admin/filter-bar';
 import { NativeSelect } from '@/components/admin/ui/native-select';
@@ -1342,9 +1343,6 @@ export default function AdminFeatureRequestsPage() {
   });
 
   const data = featureRequestsQuery.data ?? null;
-  const error = featureRequestsQuery.isError
-    ? adminErrorText(featureRequestsQuery.error, '조회에 실패했습니다.')
-    : null;
 
   const total = data?.total ?? 0;
   const totalPages = Math.max(1, Math.ceil(total / 50));
@@ -1456,32 +1454,11 @@ export default function AdminFeatureRequestsPage() {
           {notice}
         </p>
       )}
-      {error && (
-        <div
-          role="alert"
-          className="flex flex-wrap items-center justify-between gap-3 rounded-sm bg-error-bg p-3 text-sm text-error-text"
-          data-testid="admin-fr-error"
-        >
-          <span>
-            <ErrorText>{error}</ErrorText>
-          </span>
-          <Button
-            type="button"
-            variant="secondary"
-            size="md"
-            onClick={() => void featureRequestsQuery.refetch()}
-            data-testid="admin-fr-retry"
-          >
-            다시 시도
-          </Button>
-        </div>
-      )}
-
       <AdminTable
         columns={columns}
         serverSort={sort.serverSort}
         rows={data?.items ?? []}
-        loading={featureRequestsQuery.isLoading}
+        {...tableLoad(featureRequestsQuery, 'Feature 제안을 불러오지 못했습니다')}
         empty="선택한 상태의 Feature 제안이 없습니다. 상태를 전체로 바꿔 처리 이력을 확인하세요."
         rowKey={(r) => r.request_id}
         rowTestId={(r) => `admin-fr-row-${r.request_id}`}

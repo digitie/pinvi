@@ -47,6 +47,7 @@ import { ErrorText } from '@kor-travel/ui/request-id-note';
 import { adminErrorText } from '@/lib/errorText';
 import { AdminPage } from '@/components/admin/AdminPage';
 import { AdminTable, type AdminTableColumn } from '@/components/admin/AdminTable';
+import { tableLoad } from '@/lib/admin/table-load';
 import { FilterActions, FilterBar, FilterField } from '@/components/admin/filter-bar';
 import { JsonViewer } from '@/components/admin/json-viewer';
 import { CursorPager } from '@/components/admin/pagination-bar';
@@ -445,7 +446,6 @@ function useAdminFeaturesClientModel({
 
   const data = featuresQuery.data ?? null;
   const nextCursor = data?.next_cursor ?? null;
-  const error = featuresQuery.isError ? adminErrorText(featuresQuery.error, '조회 실패') : null;
 
   const onSearch = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -551,7 +551,6 @@ function useAdminFeaturesClientModel({
     columns,
     cursorStack,
     data,
-    error,
     featuresQuery,
     issue,
     kind,
@@ -591,7 +590,6 @@ type AdminFeaturesClientView0Model = Extract<
 function AdminFeaturesClientView0({ viewModel }: { viewModel: AdminFeaturesClientView0Model }) {
   const {
     data,
-    error,
     featuresQuery,
     issue,
     kind,
@@ -780,16 +778,6 @@ function AdminFeaturesClientView0({ viewModel }: { viewModel: AdminFeaturesClien
         </FilterBar>
       </div>
 
-      {error && (
-        <p
-          role="alert"
-          className="rounded-sm bg-error-bg p-3 text-sm text-error-text"
-          data-testid="admin-features-error"
-        >
-          <ErrorText>{error}</ErrorText>
-        </p>
-      )}
-
       <AdminFeaturesClientSection0_1 viewModel={viewModel} />
     </AdminPage>
   );
@@ -886,7 +874,7 @@ function AdminFeaturesClientSection0_1({
         <AdminTable
           columns={columns}
           rows={data?.items ?? []}
-          loading={featuresQuery.isLoading}
+          {...tableLoad(featuresQuery, 'Feature 목록을 불러오지 못했습니다')}
           rowKey={(feature) => feature.feature_id}
           rowTestId={(feature) => `admin-features-row-${feature.feature_id}`}
           onRowClick={(feature) => setSelectedFeatureId(feature.feature_id)}

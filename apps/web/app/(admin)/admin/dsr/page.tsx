@@ -4,6 +4,7 @@ import { ErrorText } from '@kor-travel/ui/request-id-note';
 import { adminErrorText } from '@/lib/errorText';
 import { AdminPage, Section } from '@/components/admin/AdminPage';
 import { AdminTable, type AdminTableColumn } from '@/components/admin/AdminTable';
+import { tableLoad } from '@/lib/admin/table-load';
 import { useServerSort } from '@/lib/admin/use-server-sort';
 import { FilterBar, FilterField } from '@/components/admin/filter-bar';
 import { NativeSelect } from '@/components/admin/ui/native-select';
@@ -187,7 +188,6 @@ function useAdminDsrPageModel() {
   });
 
   const error =
-    (dsrQuery.isError && adminErrorText(dsrQuery.error, 'DSR 목록 조회에 실패했습니다.')) ||
     (actionMutation.isError &&
       adminErrorText(
         actionMutation.error,
@@ -435,7 +435,7 @@ function AdminDsrPageView0({ viewModel }: { viewModel: AdminDsrPageView0Model })
           columns={columns}
           serverSort={sort.serverSort}
           rows={dsrQuery.data?.items ?? []}
-          loading={dsrQuery.isLoading}
+          {...tableLoad(dsrQuery, 'DSR 목록을 불러오지 못했습니다')}
           rowKey={(row) => row.request_id}
           rowTestId={(row) => `admin-dsr-row-${row.request_id}`}
         />

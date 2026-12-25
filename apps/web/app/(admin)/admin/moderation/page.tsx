@@ -9,6 +9,7 @@ import { adminApi, queryKeys, type AdminContentReportListParams } from '@pinvi/a
 import type { AdminContentReportRecord, ContentModerationActionType } from '@pinvi/schemas';
 import { AdminPage, Section } from '@/components/admin/AdminPage';
 import { AdminTable, type AdminTableColumn } from '@/components/admin/AdminTable';
+import { tableLoad } from '@/lib/admin/table-load';
 import { useServerSort } from '@/lib/admin/use-server-sort';
 import { FilterBar, FilterField } from '@/components/admin/filter-bar';
 import { NativeSelect } from '@/components/admin/ui/native-select';
@@ -131,8 +132,6 @@ export default function AdminModerationPage() {
   });
 
   const error =
-    (reportsQuery.isError &&
-      adminErrorText(reportsQuery.error, '신고 목록 조회에 실패했습니다.')) ||
     (actionMutation.isError &&
       adminErrorText(
         actionMutation.error,
@@ -289,7 +288,7 @@ export default function AdminModerationPage() {
           columns={columns}
           serverSort={sort.serverSort}
           rows={reportsQuery.data?.items ?? []}
-          loading={reportsQuery.isLoading}
+          {...tableLoad(reportsQuery, '신고 목록을 불러오지 못했습니다')}
           rowKey={(row) => row.report_id}
           rowTestId={(row) => `admin-moderation-row-${row.report_id}`}
         />

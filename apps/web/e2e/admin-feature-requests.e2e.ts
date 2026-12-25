@@ -323,10 +323,10 @@ test('목록 오류는 복구 버튼으로 다시 조회할 수 있다', async (
 
   await page.goto('/admin/feature-requests');
 
-  await expect(page.getByTestId('admin-fr-error')).toBeVisible();
-  await expectTouchTarget(page.getByTestId('admin-fr-retry'), 'retry');
+  await expect(page.getByTestId('admin-table-error')).toBeVisible();
+  await expectTouchTarget(page.getByTestId('admin-table-retry'), 'retry');
   failList = false;
-  await page.getByTestId('admin-fr-retry').click();
+  await page.getByTestId('admin-table-retry').click();
 
   await expect(
     page
