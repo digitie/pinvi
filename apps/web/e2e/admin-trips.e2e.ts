@@ -741,6 +741,18 @@ for (const viewport of NOTICE_VIEWPORTS) {
       expect(apart(box, picker), `${name} 이름 창과 선택 단추: ${seen}`).toBe(true);
       expect(apart(box, pin), `${name} 이름 창과 핀: ${seen}`).toBe(true);
       expect(apart(pin, picker), `${name} 핀과 선택 단추: ${seen}`).toBe(true);
+      // 창의 안쪽 여백은 좌우가 같다. 긴 JSON이 칸을 밀어 넓히지 않는다.
+      const dialog = page.getByTestId('admin-trip-poi-dialog');
+      expect(
+        await dialog.evaluate((el) => {
+          const outer = el.getBoundingClientRect();
+          return ['admin-trip-poi-map', 'admin-trip-poi-snapshot'].filter((id) => {
+            const inner = el.querySelector(`[data-testid="${id}"]`)!.getBoundingClientRect();
+            return outer.right - inner.right < inner.left - outer.left - 1;
+          });
+        }),
+        '오른쪽 여백이 좁은 상자',
+      ).toEqual([]);
       expect(box!.y).toBeGreaterThanOrEqual(frame!.y);
       expect(box!.y + box!.height).toBeLessThanOrEqual(frame!.y + frame!.height);
     }

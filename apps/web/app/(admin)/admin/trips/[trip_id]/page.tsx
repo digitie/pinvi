@@ -472,7 +472,7 @@ function AdminTripPoiDialog({ poi, onClose }: { poi: AdminTripPoiSummary; onClos
           </div>
         </DialogHeader>
 
-        <div className="grid gap-5 p-4 lg:grid-cols-[minmax(0,1fr)_20rem]">
+        <div className="grid grid-cols-1 gap-5 p-4 lg:grid-cols-[minmax(0,1fr)_20rem]">
           <div className="space-y-4">
             <AdminPoiMapPreview poi={poi} />
             <pre
