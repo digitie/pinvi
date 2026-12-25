@@ -34,10 +34,9 @@ type PolicyName = keyof typeof POLICY_IDENTITY;
 type IdentityKind = (typeof POLICY_IDENTITY)[PolicyName];
 type OverrideAction = 'blocked' | 'allowed';
 
-const inputClass =
-  'h-10 rounded-sm border border-hairline px-3 text-sm outline-hidden focus:border-primary';
+const inputClass = 'h-10 rounded-sm border border-admin-control-line px-3 text-sm focus-ring';
 const textareaClass =
-  'min-h-20 rounded-sm border border-hairline px-3 py-2 text-sm outline-hidden focus:border-primary';
+  'min-h-20 rounded-sm border border-admin-control-line px-3 py-2 text-sm focus-ring';
 
 function formatDateTime(value: string | null | undefined) {
   return value ? new Date(value).toLocaleString('ko-KR') : '-';

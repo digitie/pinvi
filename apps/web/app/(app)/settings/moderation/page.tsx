@@ -453,6 +453,13 @@ function ModerationSettingsPageSection0_1({
       />
       <div className="flex gap-2">
         <button
+          type="button"
+          onClick={() => setAppealReportId(null)}
+          className={buttonClassName({ variant: 'secondary' })}
+        >
+          취소
+        </button>
+        <button
           type="submit"
           {...pendingProps(appealing)}
           className={buttonClassName()}
@@ -464,13 +471,6 @@ function ModerationSettingsPageSection0_1({
             <RotateCcw className="h-4 w-4" aria-hidden="true" />
           )}
           제출
-        </button>
-        <button
-          type="button"
-          onClick={() => setAppealReportId(null)}
-          className={buttonClassName({ variant: 'secondary' })}
-        >
-          취소
         </button>
       </div>
     </form>

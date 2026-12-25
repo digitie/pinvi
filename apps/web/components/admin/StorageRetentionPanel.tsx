@@ -231,7 +231,7 @@ function StorageRetentionPanelView0Part0Part0({
       <label className="block text-sm">
         첨부 정리 사유
         <textarea
-          className="mt-1 block min-h-20 w-full rounded-sm border border-hairline p-3"
+          className="mt-1 block min-h-20 w-full rounded-sm border border-admin-control-line p-3"
           value={reason}
           onChange={(e) => setReason(e.target.value)}
           maxLength={1000}
@@ -241,7 +241,7 @@ function StorageRetentionPanelView0Part0Part0({
       <label className="block text-sm">
         첨부 정리 확인 문구: DELETE EXPIRED FILES
         <input
-          className="mt-1 block min-h-11 w-full rounded-sm border border-hairline px-3"
+          className="mt-1 block min-h-11 w-full rounded-sm border border-admin-control-line px-3"
           value={phrase}
           onChange={(e) => setPhrase(e.target.value)}
           disabled={run.isPending}

@@ -131,7 +131,7 @@ export default function AdminUsersPage() {
             ))}
           </NativeSelect>
         </FilterField>
-        <span className="ml-auto text-xs text-muted">총 {total}명</span>
+        <span className="ml-auto text-xs text-muted">총 {data?.total ?? '—'}명</span>
       </FilterBar>
 
       {error && (

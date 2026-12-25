@@ -233,7 +233,7 @@ export function TripTelegramTargets({ tripId, dayIndexes = [] }: TripTelegramTar
                 value={scopeDay}
                 onChange={(event) => setScopeDay(event.target.value)}
                 disabled={sending}
-                className="ml-2 min-h-11 rounded-sm border border-hairline bg-canvas px-3"
+                className="ml-2 min-h-11 rounded-sm border border-muted bg-canvas px-3"
               >
                 <option value="">여행 전체</option>
                 {dayIndexes.map((index) => (

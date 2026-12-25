@@ -144,7 +144,7 @@ export function MobilitySearch({ onClose }: { onClose: () => void }) {
             }}
           >
             <input
-              className="min-h-11 min-w-0 flex-1 rounded-lg border border-hairline bg-canvas px-3"
+              className="min-h-11 min-w-0 flex-1 rounded-lg border border-muted bg-canvas px-3"
               aria-label="이름 또는 주소"
               placeholder="이름 또는 주소"
               maxLength={100}

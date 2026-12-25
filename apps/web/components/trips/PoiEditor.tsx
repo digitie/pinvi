@@ -156,7 +156,7 @@ export function PoiEditor({
           <select
             value={dayIndex}
             onChange={(event) => setDayIndex(Number(event.target.value))}
-            className="mt-1 min-h-11 w-full rounded-sm border border-hairline px-2"
+            className="mt-1 min-h-11 w-full rounded-sm border border-muted px-2"
           >
             {dayOptions.map((day) => (
               <option key={day.day_index} value={day.day_index}>

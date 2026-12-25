@@ -176,7 +176,7 @@ function DetailGrid({ items }: { items: Array<{ label: string; value: ReactNode 
     <dl className="grid grid-cols-1 gap-x-4 gap-y-3 rounded-sm border border-hairline bg-surface-soft p-3 text-sm sm:grid-cols-2">
       {items.map((item) => (
         <div key={item.label} className="min-w-0">
-          <dt className="text-xs font-semibold uppercase tracking-wide text-muted">{item.label}</dt>
+          <dt className="text-xs font-semibold text-muted">{item.label}</dt>
           <dd className="mt-1 min-w-0 text-ink [overflow-wrap:anywhere]">{item.value}</dd>
         </div>
       ))}
@@ -224,9 +224,7 @@ function MapReferencePanel({ request }: { request: AdminFeatureRequestSummary })
         <dl className="mt-3 grid grid-cols-1 gap-x-4 gap-y-3 border-t border-hairline pt-3 sm:grid-cols-2">
           {entries.map(([key, value]) => (
             <div key={key} className="min-w-0">
-              <dt className="text-xs font-semibold uppercase tracking-wide text-muted">
-                {MAP_REF_LABEL[key] ?? key}
-              </dt>
+              <dt className="text-xs font-semibold text-muted">{MAP_REF_LABEL[key] ?? key}</dt>
               <dd className="mt-1 break-all text-sm text-ink">{textFromUnknown(value)}</dd>
             </div>
           ))}
@@ -270,7 +268,7 @@ function FeatureRequestMobileCard({
     >
       <header className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <p className="text-xs font-semibold uppercase tracking-wide text-muted">
+          <p className="text-xs font-semibold text-muted">
             {TYPE_LABEL[request.type] ?? request.type}
           </p>
           <h2 className="mt-1 text-base font-semibold text-ink [overflow-wrap:anywhere]">
@@ -1440,7 +1438,7 @@ export default function AdminFeatureRequestsPage() {
             ))}
           </NativeSelect>
         </FilterField>
-        <span className="ml-auto text-xs text-muted">총 {total}건</span>
+        <span className="ml-auto text-xs text-muted">총 {data?.total ?? '—'}건</span>
       </FilterBar>
 
       {notice && (

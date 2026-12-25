@@ -14,7 +14,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState, type FormEvent } from 'react';
 
-const inputClass = 'mt-0.5 w-full rounded-sm border border-hairline px-2 py-1 text-sm';
+const inputClass = 'mt-0.5 w-full rounded-sm border border-admin-control-line px-2 py-1 text-sm';
 
 type PlanDraft = {
   slug: string;
@@ -424,7 +424,7 @@ function NoticePlanEditorSection2_0({ viewModel }: { viewModel: NoticePlanEditor
             삭제
           </button>
         )}
-        {plan && <span className="self-center text-xs text-muted">version {plan.version}</span>}
+        {plan && <span className="self-center text-xs text-muted">버전 {plan.version}</span>}
       </div>
     </form>
   );

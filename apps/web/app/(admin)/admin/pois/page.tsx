@@ -329,8 +329,8 @@ function AdminPoiCreateDialogView0({ viewModel }: { viewModel: AdminPoiCreateDia
                 type="search"
                 value={tripQueryInput}
                 onChange={(event) => setTripQueryInput(event.target.value)}
-                className="w-full min-w-0 rounded-sm border border-hairline px-3 py-2"
-                placeholder="제목, 지역, trip_id, owner"
+                className="w-full min-w-0 rounded-sm border border-admin-control-line px-3 py-2"
+                placeholder="제목, 지역, trip_id, 소유자"
                 data-testid="admin-poi-trip-search"
               />
             </label>
@@ -388,7 +388,7 @@ function AdminPoiCreateDialogView0({ viewModel }: { viewModel: AdminPoiCreateDia
               <textarea
                 value={note}
                 onChange={(event) => setNote(event.target.value)}
-                className="min-h-16 w-full min-w-0 rounded-sm border border-hairline px-3 py-2"
+                className="min-h-16 w-full min-w-0 rounded-sm border border-admin-control-line px-3 py-2"
                 data-testid="admin-poi-create-note"
               />
             </label>
@@ -398,7 +398,7 @@ function AdminPoiCreateDialogView0({ viewModel }: { viewModel: AdminPoiCreateDia
               <textarea
                 value={accessReason}
                 onChange={(event) => setAccessReason(event.target.value)}
-                className="min-h-16 w-full min-w-0 rounded-sm border border-hairline px-3 py-2"
+                className="min-h-16 w-full min-w-0 rounded-sm border border-admin-control-line px-3 py-2"
                 maxLength={500}
                 data-testid="admin-poi-create-reason"
               />
@@ -522,7 +522,7 @@ export default function AdminPoisPage() {
             ))}
           </NativeSelect>
         </FilterField>
-        <span className="ml-auto text-xs text-muted">총 {total}건</span>
+        <span className="ml-auto text-xs text-muted">총 {data?.total ?? '—'}건</span>
       </FilterBar>
 
       {error && (
@@ -614,7 +614,7 @@ function AdminPoiCreateDialogView0Part0({
           min={1}
           value={dayIndex}
           onChange={(event) => setDayIndex(event.target.value)}
-          className="w-full min-w-0 rounded-sm border border-hairline px-3 py-2"
+          className="w-full min-w-0 rounded-sm border border-admin-control-line px-3 py-2"
           data-testid="admin-poi-create-day"
         />
       </label>
@@ -623,7 +623,7 @@ function AdminPoiCreateDialogView0Part0({
         <input
           value={sortOrder}
           onChange={(event) => setSortOrder(event.target.value)}
-          className="w-full min-w-0 rounded-sm border border-hairline px-3 py-2"
+          className="w-full min-w-0 rounded-sm border border-admin-control-line px-3 py-2"
           maxLength={80}
           data-testid="admin-poi-create-sort"
         />
@@ -633,7 +633,7 @@ function AdminPoiCreateDialogView0Part0({
         <input
           value={featureId}
           onChange={(event) => setFeatureId(event.target.value)}
-          className="w-full min-w-0 rounded-sm border border-hairline px-3 py-2"
+          className="w-full min-w-0 rounded-sm border border-admin-control-line px-3 py-2"
           maxLength={200}
           data-testid="admin-poi-create-feature-id"
         />
@@ -643,27 +643,27 @@ function AdminPoiCreateDialogView0Part0({
         <input
           value={poiName}
           onChange={(event) => setPoiName(event.target.value)}
-          className="w-full min-w-0 rounded-sm border border-hairline px-3 py-2"
+          className="w-full min-w-0 rounded-sm border border-admin-control-line px-3 py-2"
           data-testid="admin-poi-create-name"
         />
       </label>
       <label className="flex flex-col gap-1 text-sm">
-        <span className="text-xs text-muted">lon</span>
+        <span className="text-xs text-muted">경도</span>
         <input
           inputMode="decimal"
           value={lon}
           onChange={(event) => setLon(event.target.value)}
-          className="w-full min-w-0 rounded-sm border border-hairline px-3 py-2"
+          className="w-full min-w-0 rounded-sm border border-admin-control-line px-3 py-2"
           data-testid="admin-poi-create-lon"
         />
       </label>
       <label className="flex flex-col gap-1 text-sm">
-        <span className="text-xs text-muted">lat</span>
+        <span className="text-xs text-muted">위도</span>
         <input
           inputMode="decimal"
           value={lat}
           onChange={(event) => setLat(event.target.value)}
-          className="w-full min-w-0 rounded-sm border border-hairline px-3 py-2"
+          className="w-full min-w-0 rounded-sm border border-admin-control-line px-3 py-2"
           data-testid="admin-poi-create-lat"
         />
       </label>
@@ -672,7 +672,7 @@ function AdminPoiCreateDialogView0Part0({
         <input
           value={addressLabel}
           onChange={(event) => setAddressLabel(event.target.value)}
-          className="w-full min-w-0 rounded-sm border border-hairline px-3 py-2"
+          className="w-full min-w-0 rounded-sm border border-admin-control-line px-3 py-2"
           data-testid="admin-poi-create-address"
         />
       </label>
@@ -681,7 +681,7 @@ function AdminPoiCreateDialogView0Part0({
         <input
           value={markerColor}
           onChange={(event) => setMarkerColor(event.target.value)}
-          className="w-full min-w-0 rounded-sm border border-hairline px-3 py-2"
+          className="w-full min-w-0 rounded-sm border border-admin-control-line px-3 py-2"
           placeholder="P-08"
           data-testid="admin-poi-create-marker-color"
         />
@@ -691,7 +691,7 @@ function AdminPoiCreateDialogView0Part0({
         <input
           value={markerIcon}
           onChange={(event) => setMarkerIcon(event.target.value)}
-          className="w-full min-w-0 rounded-sm border border-hairline px-3 py-2"
+          className="w-full min-w-0 rounded-sm border border-admin-control-line px-3 py-2"
           maxLength={64}
           data-testid="admin-poi-create-marker-icon"
         />
@@ -702,7 +702,7 @@ function AdminPoiCreateDialogView0Part0({
           type="datetime-local"
           value={arrivalAt}
           onChange={(event) => setArrivalAt(event.target.value)}
-          className="w-full min-w-0 rounded-sm border border-hairline px-3 py-2"
+          className="w-full min-w-0 rounded-sm border border-admin-control-line px-3 py-2"
           data-testid="admin-poi-create-arrival"
         />
       </label>
@@ -712,7 +712,7 @@ function AdminPoiCreateDialogView0Part0({
           type="datetime-local"
           value={departureAt}
           onChange={(event) => setDepartureAt(event.target.value)}
-          className="w-full min-w-0 rounded-sm border border-hairline px-3 py-2"
+          className="w-full min-w-0 rounded-sm border border-admin-control-line px-3 py-2"
           data-testid="admin-poi-create-departure"
         />
       </label>
@@ -722,7 +722,7 @@ function AdminPoiCreateDialogView0Part0({
           inputMode="decimal"
           value={budgetAmount}
           onChange={(event) => setBudgetAmount(event.target.value)}
-          className="w-full min-w-0 rounded-sm border border-hairline px-3 py-2"
+          className="w-full min-w-0 rounded-sm border border-admin-control-line px-3 py-2"
           data-testid="admin-poi-create-budget"
         />
       </label>
@@ -732,7 +732,7 @@ function AdminPoiCreateDialogView0Part0({
           inputMode="decimal"
           value={actualAmount}
           onChange={(event) => setActualAmount(event.target.value)}
-          className="w-full min-w-0 rounded-sm border border-hairline px-3 py-2"
+          className="w-full min-w-0 rounded-sm border border-admin-control-line px-3 py-2"
           data-testid="admin-poi-create-actual"
         />
       </label>
@@ -741,7 +741,7 @@ function AdminPoiCreateDialogView0Part0({
         <input
           value={currency}
           onChange={(event) => setCurrency(event.target.value)}
-          className="w-full min-w-0 rounded-sm border border-hairline px-3 py-2 uppercase"
+          className="w-full min-w-0 rounded-sm border border-admin-control-line px-3 py-2 uppercase"
           maxLength={3}
           data-testid="admin-poi-create-currency"
         />
@@ -751,7 +751,7 @@ function AdminPoiCreateDialogView0Part0({
         <input
           value={userUrl}
           onChange={(event) => setUserUrl(event.target.value)}
-          className="w-full min-w-0 rounded-sm border border-hairline px-3 py-2"
+          className="w-full min-w-0 rounded-sm border border-admin-control-line px-3 py-2"
           data-testid="admin-poi-create-url"
         />
       </label>

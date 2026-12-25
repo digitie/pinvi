@@ -5,7 +5,7 @@
 //
 // 원문(= 전환 전 pinvi 코드)에서 바꾼 부분과 이유:
 //  1) "일정 / 비용"의 `<dl className="grid grid-cols-1 gap-3 text-sm md:grid-cols-2">` +
-//     `<dt className="text-xs uppercase tracking-wide text-muted">` 6쌍 → `DetailList columns={2}`.
+//     `<dt className="text-xs text-muted">` 6쌍 → `DetailList columns={2}`.
 //     라벨 문구(도착/출발/예산/실사용/마커/URL)와 값 계산식은 한 글자도 바꾸지 않았다.
 //     `uppercase tracking-wide`는 DetailList가 쓰지 않는다 — KTM 규율상 한글 라벨에 uppercase/
 //     letter-spacing을 주지 않는다(대문자 변환이 한글에 무의미하고 자간만 벌어진다).
@@ -104,7 +104,7 @@ function OperationImpactPanel({ impact }: { impact: AdminOperationImpact | null 
   return (
     <div className="space-y-3 rounded-sm border border-hairline bg-surface-soft p-3 text-sm">
       <div>
-        <p className="text-xs uppercase tracking-wide text-muted">영향도</p>
+        <p className="text-xs text-muted">영향도</p>
         <p className="mt-1 text-ink">
           {Object.entries(impact.counts)
             .map(([key, value]) => `${key} ${value}`)
@@ -514,7 +514,7 @@ function AdminPoiDetailPageView2({ viewModel }: { viewModel: AdminPoiDetailPageV
             <div className="p-4">
               <div className="grid gap-4 md:grid-cols-2">
                 <label className="space-y-1 text-sm">
-                  <span className="block text-xs uppercase tracking-wide text-muted">작업</span>
+                  <span className="block text-xs text-muted">작업</span>
                   <select
                     value={operationMode}
                     onChange={(e) => {
@@ -522,7 +522,7 @@ function AdminPoiDetailPageView2({ viewModel }: { viewModel: AdminPoiDetailPageV
                       setOperationResult(null);
                       setOperationError(null);
                     }}
-                    className="w-full rounded-sm border border-hairline px-3 py-2"
+                    className="w-full rounded-sm border border-admin-control-line px-3 py-2"
                     data-testid="admin-poi-operation-mode"
                   >
                     {POI_OPERATION_MODES.map((mode) => (
@@ -535,9 +535,7 @@ function AdminPoiDetailPageView2({ viewModel }: { viewModel: AdminPoiDetailPageV
 
                 {operationNeedsTarget && (
                   <label className="space-y-1 text-sm">
-                    <span className="block text-xs uppercase tracking-wide text-muted">
-                      대상 일차
-                    </span>
+                    <span className="block text-xs text-muted">대상 일차</span>
                     <input
                       type="number"
                       min={1}
@@ -546,7 +544,7 @@ function AdminPoiDetailPageView2({ viewModel }: { viewModel: AdminPoiDetailPageV
                         const day = e.currentTarget.valueAsNumber;
                         if (Number.isSafeInteger(day) && day >= 1) setTargetDayIndex(day);
                       }}
-                      className="w-full rounded-sm border border-hairline px-3 py-2"
+                      className="w-full rounded-sm border border-admin-control-line px-3 py-2"
                       data-testid="admin-poi-operation-target-day"
                     />
                   </label>
@@ -555,9 +553,7 @@ function AdminPoiDetailPageView2({ viewModel }: { viewModel: AdminPoiDetailPageV
                 {operationNeedsTarget && (
                   <div className="space-y-2 md:col-span-2">
                     <label className="space-y-1 text-sm">
-                      <span className="block text-xs uppercase tracking-wide text-muted">
-                        대상 여행 검색
-                      </span>
+                      <span className="block text-xs text-muted">대상 여행 검색</span>
                       <span className="flex items-center gap-2 rounded-sm border border-hairline px-3 py-2">
                         <Search className="h-4 w-4 text-muted" aria-hidden="true" />
                         <input
@@ -570,13 +566,11 @@ function AdminPoiDetailPageView2({ viewModel }: { viewModel: AdminPoiDetailPageV
                       </span>
                     </label>
                     <label className="space-y-1 text-sm">
-                      <span className="block text-xs uppercase tracking-wide text-muted">
-                        대상 여행
-                      </span>
+                      <span className="block text-xs text-muted">대상 여행</span>
                       <select
                         value={targetTripId}
                         onChange={(e) => setTargetTripId(e.target.value)}
-                        className="w-full rounded-sm border border-hairline px-3 py-2"
+                        className="w-full rounded-sm border border-admin-control-line px-3 py-2"
                         data-testid="admin-poi-operation-target-trip"
                       >
                         {targetTrips.map((item) => (
@@ -603,13 +597,11 @@ function AdminPoiDetailPageView2({ viewModel }: { viewModel: AdminPoiDetailPageV
 
                 {operationMode === 'poi_move' && (
                   <label className="space-y-1 text-sm">
-                    <span className="block text-xs uppercase tracking-wide text-muted">
-                      파일/댓글
-                    </span>
+                    <span className="block text-xs text-muted">파일/댓글</span>
                     <select
                       value={childPolicy}
                       onChange={(e) => setChildPolicy(e.target.value as 'move' | 'delete')}
-                      className="w-full rounded-sm border border-hairline px-3 py-2"
+                      className="w-full rounded-sm border border-admin-control-line px-3 py-2"
                       data-testid="admin-poi-operation-policy"
                     >
                       <option value="move">대상으로 이동</option>
@@ -683,7 +675,7 @@ function AdminPoiDetailPageSection2_0({ viewModel }: { viewModel: AdminPoiDetail
     <Section title="기본 정보">
       <dl className="grid grid-cols-1 gap-3 text-sm md:grid-cols-2" data-testid="admin-poi-info">
         <div>
-          <dt className="text-xs uppercase tracking-wide text-muted">여행</dt>
+          <dt className="text-xs text-muted">여행</dt>
           <dd>
             <Link href={`/admin/trips/${poi.trip_id}`} className="text-primary underline">
               {poi.trip_title}
@@ -691,32 +683,32 @@ function AdminPoiDetailPageSection2_0({ viewModel }: { viewModel: AdminPoiDetail
           </dd>
         </div>
         <div>
-          <dt className="text-xs uppercase tracking-wide text-muted">소유자</dt>
+          <dt className="text-xs text-muted">소유자</dt>
           <dd className="font-mono">{poi.owner_email_masked}</dd>
         </div>
         <div>
-          <dt className="text-xs uppercase tracking-wide text-muted">추가자</dt>
+          <dt className="text-xs text-muted">추가자</dt>
           <dd className="font-mono">{poi.added_by_email_masked ?? poi.added_by_user_id}</dd>
         </div>
         <div>
-          <dt className="text-xs uppercase tracking-wide text-muted">일차 / 순서</dt>
+          <dt className="text-xs text-muted">일차 / 순서</dt>
           <dd>
             {poi.day_index}일차 / {poi.sort_order}
           </dd>
         </div>
         <div>
-          <dt className="text-xs uppercase tracking-wide text-muted">feature_id</dt>
+          <dt className="text-xs text-muted">장소 ID</dt>
           <dd className="font-mono text-xs">{poi.feature_id ?? '—'}</dd>
         </div>
         <div>
-          <dt className="text-xs uppercase tracking-wide text-muted">연결 상태</dt>
+          <dt className="text-xs text-muted">연결 상태</dt>
           <dd className="mt-1 flex flex-wrap items-center gap-2">
             {hasFeatureLink ? (
               <>
                 <select
                   value={brokenDraft ? 'broken' : 'normal'}
                   onChange={(e) => setBrokenDraft(e.target.value === 'broken')}
-                  className="rounded-sm border border-hairline px-2 py-1 text-sm"
+                  className="rounded-sm border border-admin-control-line px-2 py-1 text-sm"
                   aria-label="연결 상태"
                   data-testid="admin-poi-link-status"
                 >
@@ -739,11 +731,11 @@ function AdminPoiDetailPageSection2_0({ viewModel }: { viewModel: AdminPoiDetail
           </dd>
         </div>
         <div>
-          <dt className="text-xs uppercase tracking-wide text-muted">끊김 시각</dt>
+          <dt className="text-xs text-muted">끊김 시각</dt>
           <dd>{formatDateTime(poi.feature_link_broken_at)}</dd>
         </div>
         <div>
-          <dt className="text-xs uppercase tracking-wide text-muted">version</dt>
+          <dt className="text-xs text-muted">버전</dt>
           <dd>{poi.version}</dd>
         </div>
       </dl>

@@ -48,7 +48,7 @@ const VARIANT_LOOK: Record<
   { form: string; icon: string; input: string; error: string; list: string }
 > = {
   card: {
-    form: 'flex items-center gap-1.5 rounded-sm border border-hairline bg-canvas px-2 shadow-card',
+    form: 'flex items-center gap-1.5 rounded-sm border border-hairline bg-canvas px-2 shadow-card has-[input:focus-visible]:outline-2 has-[input:focus-visible]:outline-offset-2 has-[input:focus-visible]:outline-focus',
     icon: 'h-4 w-4 shrink-0 text-muted',
     input: 'min-h-11 w-full min-w-0 bg-transparent text-base text-ink outline-hidden',
     error: 'mt-1 rounded-sm bg-error-bg px-2 py-1 text-xs text-error-text',

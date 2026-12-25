@@ -139,7 +139,7 @@ export function MapEtlSummary() {
         </ul>
       ) : null}
       <div className="mt-4">
-        <h3 className="mb-2 flex items-center gap-1 text-xs font-semibold uppercase text-muted">
+        <h3 className="mb-2 flex items-center gap-1 text-xs font-semibold text-muted">
           <GitBranch className="h-3.5 w-3.5" aria-hidden="true" />
           최근 실행
         </h3>

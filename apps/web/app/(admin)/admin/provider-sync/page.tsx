@@ -596,7 +596,11 @@ function AdminProviderSyncPageView0({ viewModel }: { viewModel: AdminProviderSyn
         {/* provider/dataset 키만 제출로 적용된다 — job 상태 select는 전환 전과 같이 즉시
             반영이라 form 밖에 둔다. */}
         <form onSubmit={onSearch} className="flex min-w-0 flex-wrap items-end gap-x-3 gap-y-2">
-          <FilterField className="w-56" htmlFor="admin-provider-sync-key" label="provider/dataset">
+          <FilterField
+            className="w-56"
+            htmlFor="admin-provider-sync-key"
+            label="제공처/데이터 묶음"
+          >
             <div className="relative">
               <Search
                 className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted"
@@ -804,7 +808,7 @@ function AdminProviderSyncPageSection0_1({
     >
       <div className="flex items-start justify-between gap-3">
         <div>
-          <h2 className="text-sm font-semibold text-ink">Import job 취소</h2>
+          <h2 className="text-sm font-semibold text-ink">가져오기 작업 취소</h2>
           <p className="break-all font-mono text-xs text-muted">{cancelJob.job_id}</p>
         </div>
         <button
@@ -823,7 +827,7 @@ function AdminProviderSyncPageSection0_1({
           <textarea
             value={cancelReason}
             onChange={(event) => setCancelReason(event.target.value)}
-            className="mt-1 w-full rounded-sm border border-hairline px-2 py-1 text-sm"
+            className="mt-1 w-full rounded-sm border border-admin-control-line px-2 py-1 text-sm"
             rows={2}
             maxLength={CANCEL_REASON_MAX_LENGTH}
             data-testid="admin-provider-job-cancel-reason"
@@ -840,7 +844,7 @@ function AdminProviderSyncPageSection0_1({
           <textarea
             value={cancelMapReason}
             onChange={(event) => setCancelMapReason(event.target.value)}
-            className="mt-1 w-full rounded-sm border border-hairline px-2 py-1 text-sm"
+            className="mt-1 w-full rounded-sm border border-admin-control-line px-2 py-1 text-sm"
             rows={2}
             maxLength={CANCEL_REASON_MAX_LENGTH}
             data-testid="admin-provider-job-cancel-map-reason"

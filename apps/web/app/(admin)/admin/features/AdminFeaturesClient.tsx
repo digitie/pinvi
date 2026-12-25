@@ -278,32 +278,32 @@ function DetailInspectorSection1_0({ viewModel }: { viewModel: DetailInspectorVi
       {detail && (
         <>
           <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-2 text-sm">
-            <dt className="text-muted">kind</dt>
-            <dd>{detail.feature.kind}</dd>
-            <dt className="text-muted">state</dt>
+            <dt className="text-muted">종류</dt>
+            <dd>{KIND_LABEL[detail.feature.kind] ?? detail.feature.kind}</dd>
+            <dt className="text-muted">상태</dt>
             <dd className="text-xs">
               <StateAxes feature={detail.feature} />
             </dd>
-            <dt className="text-muted">category</dt>
+            <dt className="text-muted">분류</dt>
             <dd>{detail.feature.category}</dd>
-            <dt className="text-muted">coord</dt>
+            <dt className="text-muted">좌표</dt>
             <dd className="font-mono">{coordLabel(detail.feature)}</dd>
-            <dt className="text-muted">region</dt>
+            <dt className="text-muted">지역</dt>
             <dd>
               {detail.feature.sido_code ?? '—'} / {detail.feature.sigungu_code ?? '—'} /{' '}
               {detail.feature.legal_dong_code ?? '—'}
             </dd>
-            <dt className="text-muted">marker</dt>
+            <dt className="text-muted">마커</dt>
             <dd>
               {detail.feature.marker_color ?? '—'} / {detail.feature.marker_icon ?? '—'}
             </dd>
-            <dt className="text-muted">updated</dt>
+            <dt className="text-muted">수정</dt>
             <dd>{formatDateTime(detail.feature.updated_at)}</dd>
           </dl>
 
           <CountLine detail={detail} />
 
-          <nav className="flex flex-wrap gap-2 text-xs" aria-label="feature detail tabs">
+          <nav className="flex flex-wrap gap-2 text-xs" aria-label="장소 상세 탭">
             <Link
               href={featureTabHref(detail.feature, 'sources')}
               className="rounded-sm border border-hairline px-2 py-1"
@@ -329,7 +329,7 @@ function DetailInspectorSection1_0({ viewModel }: { viewModel: DetailInspectorVi
 
           <div className="space-y-2 text-sm">
             <details open>
-              <summary className="cursor-pointer font-medium">sources</summary>
+              <summary className="cursor-pointer font-medium">원본</summary>
               <ul className="mt-2 space-y-1 text-xs">
                 {detail.sources.slice(0, 6).map((source) => (
                   <li
@@ -344,7 +344,7 @@ function DetailInspectorSection1_0({ viewModel }: { viewModel: DetailInspectorVi
               </ul>
             </details>
             <details>
-              <summary className="cursor-pointer font-medium">issues</summary>
+              <summary className="cursor-pointer font-medium">문제</summary>
               <ul className="mt-2 space-y-1 text-xs">
                 {detail.issues.slice(0, 6).map((issue) => (
                   <li key={issue.issue_id} className="rounded-sm bg-surface-soft p-2">
@@ -356,15 +356,15 @@ function DetailInspectorSection1_0({ viewModel }: { viewModel: DetailInspectorVi
               </ul>
             </details>
             <details>
-              <summary className="cursor-pointer font-medium">address</summary>
+              <summary className="cursor-pointer font-medium">주소</summary>
               <JsonBlock value={detail.feature.address} />
             </details>
             <details>
-              <summary className="cursor-pointer font-medium">detail</summary>
+              <summary className="cursor-pointer font-medium">상세</summary>
               <JsonBlock value={detail.feature.detail} />
             </details>
             <details>
-              <summary className="cursor-pointer font-medium">urls / raw_refs</summary>
+              <summary className="cursor-pointer font-medium">링크와 원본 참조</summary>
               <JsonBlock value={{ urls: detail.feature.urls, raw_refs: detail.feature.raw_refs }} />
             </details>
           </div>
@@ -835,7 +835,7 @@ function AdminFeaturesClientSection0_0({
             />
           </div>
         </FilterField>
-        <FilterField className="w-36" hint="정수 1 이상" label="provider dataset ID">
+        <FilterField className="w-36" hint="정수 1 이상" label="제공처 데이터 묶음 ID">
           <Input
             type="number"
             min={1}
@@ -846,7 +846,7 @@ function AdminFeaturesClientSection0_0({
             data-testid="admin-features-provider-dataset-filter"
           />
         </FilterField>
-        <FilterField className="w-36" hint="쉼표로 여러 개" label="category">
+        <FilterField className="w-36" hint="쉼표로 여러 개" label="분류">
           <Input
             type="text"
             value={categoryInput}
@@ -887,7 +887,7 @@ function AdminFeaturesClientSection0_1({
     sort,
   } = viewModel;
   return (
-    <section className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_28rem]">
+    <section className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1fr)_28rem]">
       <div className="min-w-0 space-y-3">
         <AdminTable
           columns={columns}

@@ -642,7 +642,7 @@ function AdminUserDetailPageSection2_0({
     <Section title="기본 정보">
       <dl className="grid grid-cols-1 gap-3 text-sm md:grid-cols-2" data-testid="admin-user-info">
         <div>
-          <dt className="text-xs uppercase tracking-wide text-muted">이메일</dt>
+          <dt className="text-xs text-muted">이메일</dt>
           <dd className="flex flex-wrap items-center gap-2">
             <span className="font-mono text-ink" data-testid="admin-user-email">
               {user.email}
@@ -674,11 +674,11 @@ function AdminUserDetailPageSection2_0({
           <dd>{user.roles.map(codeLabel).join(', ')}</dd>
         </div>
         <div>
-          <dt className="text-xs uppercase tracking-wide text-muted">활성 여부</dt>
+          <dt className="text-xs text-muted">활성 여부</dt>
           <dd>{user.is_active ? 'Y' : 'N'}</dd>
         </div>
         <div>
-          <dt className="text-xs uppercase tracking-wide text-muted">이메일 인증</dt>
+          <dt className="text-xs text-muted">이메일 인증</dt>
           <dd>{user.email_verified_at ?? '미인증'}</dd>
         </div>
       </dl>
@@ -807,14 +807,14 @@ function AdminUserDetailPageSection2_3({
 
         <div className="grid grid-cols-1 gap-3 border-t border-hairline pt-4 md:grid-cols-[minmax(0,220px)_minmax(0,1fr)_auto] md:items-end">
           <label className="space-y-1 text-sm">
-            <span className="text-xs uppercase tracking-wide text-muted">최대 크기(bytes)</span>
+            <span className="text-xs text-muted">최대 크기(bytes)</span>
             <input
               type="number"
               min={1}
               max={104857600}
               value={avatarMaxBytes}
               onChange={(e) => setAvatarMaxBytes(e.target.value)}
-              className="w-full rounded-sm border border-hairline px-3 py-2"
+              className="w-full rounded-sm border border-admin-control-line px-3 py-2"
               data-testid="admin-avatar-settings-max-bytes"
             />
           </label>
@@ -882,7 +882,7 @@ function AdminUserDetailPageSection2_4({
               onChange={(e) => setQuotaDraft((prev) => ({ ...prev, [key]: e.target.value }))}
               inputMode="numeric"
               placeholder="전역값 사용"
-              className="h-10 w-full rounded-sm border border-hairline px-3"
+              className="h-10 w-full rounded-sm border border-admin-control-line px-3"
               data-testid={`admin-user-file-quota-${key}`}
             />
             <span className="mt-1 block text-xs text-muted">
@@ -1079,7 +1079,7 @@ function AdminUserDetailPageSection2_2Part0({
 }) {
   const { lifecycleReason, setLifecycleReason, lifecycleBusy, requestLifecycleAction } = viewModel;
   return (
-    <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-end">
+    <div className="grid grid-cols-1 gap-3 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-end">
       <FormTextArea
         id="admin-user-lifecycle-reason"
         label="계정 조치 사유"
@@ -1204,7 +1204,13 @@ function AdminUserDetailPageSection2_2Part1({
 }) {
   const { sessions, sessionBusy, lifecycleReason, onRevokeSession } = viewModel;
   return (
-    <div className="overflow-x-auto" data-testid="admin-user-sessions">
+    <div
+      className="focus-ring overflow-x-auto"
+      tabIndex={0}
+      role="region"
+      aria-label="로그인 세션"
+      data-testid="admin-user-sessions"
+    >
       {sessions.length === 0 ? (
         <p className="text-sm text-muted">세션 기록이 없습니다.</p>
       ) : (

@@ -21,7 +21,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tansta
 import { Download, Edit3, RefreshCw, RotateCcw, Save, Search, X } from 'lucide-react';
 import { useMemo, useState, type FormEvent } from 'react';
 
-const inputClass = 'rounded-sm border border-hairline px-2 py-1 text-sm';
+const inputClass = 'rounded-sm border border-admin-control-line px-2 py-1 text-sm';
 const MARKER_COLORS = Array.from(
   { length: 16 },
   (_, index) => `P-${String(index + 1).padStart(2, '0')}`,
@@ -580,7 +580,10 @@ function AdminCategoryMappingPageSection0_0({
           <X className="h-3.5 w-3.5" aria-hidden="true" />
         </button>
       </div>
-      <form onSubmit={saveOverride} className="grid gap-3 lg:grid-cols-[1fr_1fr_1.4fr_auto]">
+      <form
+        onSubmit={saveOverride}
+        className="grid grid-cols-1 gap-3 lg:grid-cols-[1fr_1fr_1.4fr_auto]"
+      >
         <label className="grid gap-1 text-xs text-muted">
           표시명
           <input

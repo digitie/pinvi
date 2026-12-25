@@ -88,7 +88,7 @@ export function SharedTripEditor({
           maxLength={200}
           value={title}
           onChange={(e) => setTitle(e.target.value)}
-          className="mt-1 block min-h-11 w-full rounded-sm border border-hairline px-3"
+          className="mt-1 block min-h-11 w-full rounded-sm border border-muted px-3"
         />
       </label>
       <label className="block text-sm">
@@ -96,7 +96,7 @@ export function SharedTripEditor({
         <textarea
           value={description}
           onChange={(e) => setDescription(e.target.value)}
-          className="mt-1 block w-full rounded-sm border border-hairline p-3"
+          className="mt-1 block w-full rounded-sm border border-muted p-3"
         />
       </label>
       <label className="block text-sm">
@@ -105,7 +105,7 @@ export function SharedTripEditor({
           maxLength={120}
           value={region}
           onChange={(e) => setRegion(e.target.value)}
-          className="mt-1 block min-h-11 w-full rounded-sm border border-hairline px-3"
+          className="mt-1 block min-h-11 w-full rounded-sm border border-muted px-3"
         />
       </label>
       <button

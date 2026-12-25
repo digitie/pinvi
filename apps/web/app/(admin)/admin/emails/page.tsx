@@ -286,7 +286,7 @@ function AdminEmailsPageSection0_0({ viewModel }: { viewModel: AdminEmailsPageVi
         </div>
 
         <div className="rounded-sm border border-hairline p-3">
-          <div className="mb-2 text-sm font-semibold text-ink">Queue</div>
+          <div className="mb-2 text-sm font-semibold text-ink">대기열</div>
           <div className="grid grid-cols-2 gap-1 text-xs text-muted">
             <div>대기 {formatMetric(deliverability?.queue.pending)}</div>
             <div>실패 {formatMetric(deliverability?.queue.failed)}</div>
@@ -296,7 +296,7 @@ function AdminEmailsPageSection0_0({ viewModel }: { viewModel: AdminEmailsPageVi
         </div>
 
         <div className="rounded-sm border border-hairline p-3">
-          <div className="mb-2 text-sm font-semibold text-ink">Checks</div>
+          <div className="mb-2 text-sm font-semibold text-ink">점검</div>
           <div className="flex flex-wrap gap-1" data-testid="admin-email-checks">
             {(deliverability?.checks ?? []).map((check) => (
               <span

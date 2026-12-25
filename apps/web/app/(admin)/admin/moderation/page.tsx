@@ -51,7 +51,7 @@ type StatusFilter = Exclude<(typeof STATUS_OPTIONS)[number]['value'], ''>;
 type TargetFilter = Exclude<(typeof TARGET_OPTIONS)[number]['value'], ''>;
 
 const textareaClass =
-  'min-h-24 rounded-sm border border-hairline px-3 py-2 text-sm outline-hidden focus:border-primary';
+  'min-h-24 rounded-sm border border-admin-control-line px-3 py-2 text-sm focus-ring';
 
 function formatDateTime(value: string | null | undefined) {
   return value ? new Date(value).toLocaleString('ko-KR') : '-';
@@ -277,7 +277,7 @@ export default function AdminModerationPage() {
         </FilterField>
       </FilterBar>
 
-      <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_380px]">
+      <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1fr)_380px]">
         <AdminTable
           columns={columns}
           rows={reportsQuery.data?.items ?? []}
@@ -295,7 +295,7 @@ export default function AdminModerationPage() {
                 <select
                   value={selectedAction}
                   onChange={(event) => setSelectedAction(event.target.value as ModerationAction)}
-                  className="h-10 rounded-sm border border-hairline px-3 text-sm"
+                  className="h-10 rounded-sm border border-admin-control-line px-3 text-sm"
                 >
                   {availableActions(selectedReport).map((action) => (
                     <option key={action} value={action}>
@@ -326,6 +326,13 @@ export default function AdminModerationPage() {
               </label>
               <div className="flex gap-2">
                 <button
+                  type="button"
+                  onClick={() => setSelectedReport(null)}
+                  className="h-10 rounded-sm border border-hairline px-3 text-sm font-semibold text-ink hover:bg-surface-soft"
+                >
+                  취소
+                </button>
+                <button
                   type="submit"
                   {...pendingProps(actionMutation.isPending)}
                   className="inline-flex h-10 flex-1 items-center justify-center gap-2 rounded-sm bg-cta hover:bg-cta-hover px-4 text-sm font-semibold text-on-primary disabled:opacity-50 aria-disabled:opacity-50"
@@ -337,13 +344,6 @@ export default function AdminModerationPage() {
                     <Send className="h-4 w-4" aria-hidden="true" />
                   )}
                   적용
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setSelectedReport(null)}
-                  className="h-10 rounded-sm border border-hairline px-3 text-sm font-semibold text-ink hover:bg-surface-soft"
-                >
-                  취소
                 </button>
               </div>
             </form>

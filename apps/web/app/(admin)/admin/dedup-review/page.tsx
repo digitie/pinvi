@@ -39,7 +39,7 @@ const DECISION_OPTIONS = [
   { value: 'ignored', label: '무시' },
 ] as const;
 
-const inputClass = 'rounded-sm border border-hairline px-2 py-1 text-sm';
+const inputClass = 'rounded-sm border border-admin-control-line px-2 py-1 text-sm';
 
 function formatDateTime(value: string | null | undefined) {
   return value ? new Date(value).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' }) : '—';
@@ -318,7 +318,7 @@ function AdminDedupReviewPageView0({ viewModel }: { viewModel: AdminDedupReviewP
             ))}
           </NativeSelect>
         </FilterField>
-        <FilterField className="w-20" htmlFor="admin-dedup-min-score" label="min score">
+        <FilterField className="w-20" htmlFor="admin-dedup-min-score" label="최소 점수">
           <Input
             id="admin-dedup-min-score"
             value={minScore}
@@ -347,7 +347,7 @@ function AdminDedupReviewPageSection0_0({
 }) {
   const { columns, data, error, reviewsQuery, setSelectedId } = viewModel;
   return (
-    <section className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_28rem]">
+    <section className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1fr)_28rem]">
       <AdminTable
         columns={columns}
         rows={data?.items ?? []}
@@ -395,7 +395,7 @@ function AdminDedupReviewPageSection0_0Part0({
           )}
         </>
       ) : (
-        <p className="text-muted">후보를 선택하면 양쪽 feature 요약이 표시됩니다.</p>
+        <p className="text-muted">후보를 선택하면 양쪽 Feature 요약이 표시됩니다.</p>
       )}
     </section>
   );
@@ -414,14 +414,14 @@ function AdminDedupReviewPageSection0_0Part0Part0({
       <dd>{featureLabel(selected.feature_a)}</dd>
       <dt className="text-muted">B</dt>
       <dd>{featureLabel(selected.feature_b)}</dd>
-      <dt className="text-muted">provider</dt>
+      <dt className="text-muted">제공처</dt>
       <dd>
         {selected.feature_a.provider ?? '—'}/{selected.feature_a.dataset_key ?? '—'} ·{' '}
         {selected.feature_b.provider ?? '—'}/{selected.feature_b.dataset_key ?? '—'}
       </dd>
-      <dt className="text-muted">reviewed</dt>
+      <dt className="text-muted">검토 시각</dt>
       <dd>{formatDateTime(selected.reviewed_at)}</dd>
-      <dt className="text-muted">reason</dt>
+      <dt className="text-muted">사유</dt>
       <dd>{selected.decision_reason ?? '—'}</dd>
     </dl>
   );
@@ -500,7 +500,7 @@ function AdminDedupReviewPageSection0_0Part0Part1({
         <textarea
           value={accessReason}
           onChange={(event) => setAccessReason(event.target.value)}
-          className="mt-1 w-full rounded-sm border border-hairline px-2 py-1 text-sm"
+          className="mt-1 w-full rounded-sm border border-admin-control-line px-2 py-1 text-sm"
           rows={2}
           data-testid="admin-dedup-access-reason"
         />
@@ -510,7 +510,7 @@ function AdminDedupReviewPageSection0_0Part0Part1({
         <textarea
           value={mapReason}
           onChange={(event) => setMapReason(event.target.value)}
-          className="mt-1 w-full rounded-sm border border-hairline px-2 py-1 text-sm"
+          className="mt-1 w-full rounded-sm border border-admin-control-line px-2 py-1 text-sm"
           rows={2}
           data-testid="admin-dedup-map-reason"
         />

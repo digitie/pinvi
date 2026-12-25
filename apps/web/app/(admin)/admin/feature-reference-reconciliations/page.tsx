@@ -533,7 +533,7 @@ function MobileEvidenceCard({
         <dd>#{row.latest_attempt.attempt_sequence}</dd>
         <dt className="text-muted">시각</dt>
         <dd>{formatDateTime(row.observed_at)}</dd>
-        <dt className="text-muted">Receipt</dt>
+        <dt className="text-muted">접수 번호</dt>
         <dd>{row.receipt ? '있음' : '없음'}</dd>
       </dl>
     </article>

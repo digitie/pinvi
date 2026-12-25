@@ -474,7 +474,7 @@ function AdminIntegrityPageView0({ viewModel }: { viewModel: AdminIntegrityPageV
             ))}
           </NativeSelect>
         </FilterField>
-        <FilterField className="w-40" htmlFor="admin-integrity-provider-filter" label="provider">
+        <FilterField className="w-40" htmlFor="admin-integrity-provider-filter" label="제공처">
           <Input
             id="admin-integrity-provider-filter"
             value={provider}
@@ -641,11 +641,11 @@ function AdminIntegrityPageSection0_1({ viewModel }: { viewModel: AdminIntegrity
               <dd>{codeLabel(selectedIssue.status)}</dd>
               <dt className="text-muted">유형</dt>
               <dd>{selectedIssue.violation_type}</dd>
-              <dt className="text-muted">target</dt>
+              <dt className="text-muted">대상</dt>
               <dd className="break-all font-mono text-xs">
                 {selectedIssue.feature_id ?? selectedIssue.source_record_key ?? '—'}
               </dd>
-              <dt className="text-muted">message</dt>
+              <dt className="text-muted">내용</dt>
               <dd>{selectedIssue.message}</dd>
             </dl>
             <label className="block text-xs text-muted">
@@ -654,7 +654,7 @@ function AdminIntegrityPageSection0_1({ viewModel }: { viewModel: AdminIntegrity
                 ref={accessReasonRef}
                 value={accessReason}
                 onChange={(event) => setAccessReason(event.target.value)}
-                className="mt-1 w-full rounded-sm border border-hairline px-2 py-1 text-sm"
+                className="mt-1 w-full rounded-sm border border-admin-control-line px-2 py-1 text-sm"
                 rows={2}
                 data-testid="admin-integrity-action-access-reason"
               />
@@ -664,7 +664,7 @@ function AdminIntegrityPageSection0_1({ viewModel }: { viewModel: AdminIntegrity
               <textarea
                 value={mapReason}
                 onChange={(event) => setMapReason(event.target.value)}
-                className="mt-1 w-full rounded-sm border border-hairline px-2 py-1 text-sm"
+                className="mt-1 w-full rounded-sm border border-admin-control-line px-2 py-1 text-sm"
                 rows={2}
                 data-testid="admin-integrity-action-map-reason"
               />

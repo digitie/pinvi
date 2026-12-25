@@ -100,7 +100,7 @@ export function TelegramNotificationPreferences({ targets }: { targets: Telegram
                     setValue({ ...value, send_time: event.target.value });
                     setSaved(false);
                   }}
-                  className="ml-3 min-h-11 rounded-sm border border-hairline bg-canvas px-3"
+                  className="ml-3 min-h-11 rounded-sm border border-muted bg-canvas px-3"
                 />
               </label>
               <label className="block text-sm text-ink">
@@ -111,7 +111,7 @@ export function TelegramNotificationPreferences({ targets }: { targets: Telegram
                     setValue({ ...value, weekly_day: Number(event.target.value) });
                     setSaved(false);
                   }}
-                  className="ml-3 min-h-11 rounded-sm border border-hairline bg-canvas px-3"
+                  className="ml-3 min-h-11 rounded-sm border border-muted bg-canvas px-3"
                 >
                   {['월', '화', '수', '목', '금', '토', '일'].map((day, index) => (
                     <option key={day} value={index}>
@@ -129,7 +129,7 @@ export function TelegramNotificationPreferences({ targets }: { targets: Telegram
                     setValue({ ...value, weekly_target_id: event.target.value || null });
                     setSaved(false);
                   }}
-                  className="ml-3 min-h-11 max-w-full rounded-sm border border-hairline bg-canvas px-3"
+                  className="ml-3 min-h-11 max-w-full rounded-sm border border-muted bg-canvas px-3"
                 >
                   <option value="">선택하세요</option>
                   {targets

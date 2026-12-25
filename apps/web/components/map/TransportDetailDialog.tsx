@@ -548,7 +548,7 @@ function FuelStationInsightsBody({
               value={shownProduct}
               onChange={(event) => setProduct(event.target.value as FuelProductCode)}
               data-testid="fuel-comparison-product"
-              className="focus-ring min-h-11 rounded-sm border border-hairline bg-canvas px-2 text-base text-ink"
+              className="focus-ring min-h-11 rounded-sm border border-muted bg-canvas px-2 text-base text-ink"
             >
               {choices.map((code) => (
                 <option key={code} value={code}>

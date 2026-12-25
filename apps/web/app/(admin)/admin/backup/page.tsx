@@ -233,7 +233,7 @@ export default function AdminBackupPage() {
             <input
               value={reason}
               onChange={(event) => setReason(event.target.value)}
-              className="h-10 w-full rounded-sm border border-hairline px-3 text-sm font-normal text-ink"
+              className="h-10 w-full rounded-sm border border-admin-control-line px-3 text-sm font-normal text-ink"
               maxLength={500}
               data-testid="admin-backup-reason"
             />
@@ -262,7 +262,7 @@ export default function AdminBackupPage() {
             <input
               value={recordQuery}
               onChange={(event) => setRecordQuery(event.target.value)}
-              className="h-10 w-full rounded-sm border border-hairline px-3 text-sm font-normal text-ink"
+              className="h-10 w-full rounded-sm border border-admin-control-line px-3 text-sm font-normal text-ink"
               data-testid="admin-backup-search"
               maxLength={120}
             />

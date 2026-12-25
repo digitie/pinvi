@@ -8,7 +8,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Play, RefreshCw } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 
-const inputClass = 'rounded-sm border border-hairline px-2 py-1 text-sm';
+const inputClass = 'rounded-sm border border-admin-control-line px-2 py-1 text-sm';
 
 export default function AdminResetPage() {
   const queryClient = useQueryClient();
@@ -87,7 +87,7 @@ export default function AdminResetPage() {
           초기화 경로가 꺼져 있습니다.
         </p>
       ) : (
-        <section className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_28rem]">
+        <section className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_28rem]">
           <div className="space-y-3 rounded-sm border border-hairline bg-canvas p-4 text-sm">
             {error && (
               <p role="alert" className="rounded-sm bg-error-bg p-3 text-sm text-error-text">
@@ -95,13 +95,13 @@ export default function AdminResetPage() {
               </p>
             )}
             <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-2">
-              <dt className="text-muted">environment</dt>
+              <dt className="text-muted">환경</dt>
               <dd data-testid="admin-reset-environment">{status?.environment ?? '—'}</dd>
-              <dt className="text-muted">mode</dt>
+              <dt className="text-muted">방식</dt>
               <dd>{status?.mode ?? '—'}</dd>
-              <dt className="text-muted">target</dt>
+              <dt className="text-muted">대상</dt>
               <dd>{status?.target_schemas.join(', ') ?? '—'}</dd>
-              <dt className="text-muted">confirm</dt>
+              <dt className="text-muted">확인 문구</dt>
               <dd className="font-mono">{status?.confirm_phrase ?? 'RESET'}</dd>
             </dl>
           </div>
@@ -124,7 +124,7 @@ export default function AdminResetPage() {
               <textarea
                 value={accessReason}
                 onChange={(event) => setAccessReason(event.target.value)}
-                className="mt-1 w-full rounded-sm border border-hairline px-2 py-1 text-sm"
+                className="mt-1 w-full rounded-sm border border-admin-control-line px-2 py-1 text-sm"
                 rows={3}
                 data-testid="admin-reset-reason"
               />

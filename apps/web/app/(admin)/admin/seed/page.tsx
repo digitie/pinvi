@@ -10,7 +10,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Play, RefreshCw } from 'lucide-react';
 import { useMemo, useState, type FormEvent } from 'react';
 
-const inputClass = 'rounded-sm border border-hairline px-2 py-1 text-sm';
+const inputClass = 'rounded-sm border border-admin-control-line px-2 py-1 text-sm';
 
 export default function AdminSeedPage(...args: Parameters<typeof useAdminSeedPageModel>) {
   const viewModel = useAdminSeedPageModel(...args);
@@ -196,7 +196,7 @@ function AdminSeedPageSection0_0({ viewModel }: { viewModel: AdminSeedPageView0M
     submit,
   } = viewModel;
   return (
-    <section className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_28rem]">
+    <section className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1fr)_28rem]">
       <AdminTable
         columns={columns}
         allRows
@@ -237,7 +237,7 @@ function AdminSeedPageSection0_0({ viewModel }: { viewModel: AdminSeedPageView0M
                 <textarea
                   value={accessReason}
                   onChange={(event) => setAccessReason(event.target.value)}
-                  className="mt-1 w-full rounded-sm border border-hairline px-2 py-1 text-sm"
+                  className="mt-1 w-full rounded-sm border border-admin-control-line px-2 py-1 text-sm"
                   rows={3}
                   data-testid="admin-seed-reason"
                 />
@@ -271,7 +271,7 @@ function AdminSeedPageSection0_0({ viewModel }: { viewModel: AdminSeedPageView0M
             </form>
           </>
         ) : (
-          <p className="text-muted">scenario를 선택하세요.</p>
+          <p className="text-muted">시나리오를 선택하세요.</p>
         )}
       </section>
     </section>

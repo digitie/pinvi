@@ -410,7 +410,7 @@ function AdminFilesPageSection0_0({ viewModel }: { viewModel: AdminFilesPageView
               value={settingsDraft[key]}
               onChange={(e) => setSettingsDraft((prev) => ({ ...prev, [key]: e.target.value }))}
               inputMode="numeric"
-              className="h-10 w-full rounded-sm border border-hairline px-3"
+              className="h-10 w-full rounded-sm border border-admin-control-line px-3"
               data-testid={`admin-file-setting-${key}`}
             />
             {settings && (

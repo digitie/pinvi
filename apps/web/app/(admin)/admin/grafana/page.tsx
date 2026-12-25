@@ -185,15 +185,13 @@ export default function AdminGrafanaPage() {
       <Section title="화면 넣기">
         <dl className="grid gap-3 text-sm md:grid-cols-2">
           <div>
-            <dt className="text-xs font-semibold uppercase tracking-normal text-muted">origin</dt>
+            <dt className="text-xs font-semibold text-muted">주소</dt>
             <dd className="mt-1 break-all text-ink" data-testid="admin-grafana-origin">
               {grafanaOrigin}
             </dd>
           </div>
           <div>
-            <dt className="text-xs font-semibold uppercase tracking-normal text-muted">
-              dashboard
-            </dt>
+            <dt className="text-xs font-semibold text-muted">dashboard</dt>
             <dd className="mt-1 break-all text-ink" data-testid="admin-grafana-dashboard-path">
               {grafanaUrl}
             </dd>

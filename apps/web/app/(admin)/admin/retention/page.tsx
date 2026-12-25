@@ -31,10 +31,9 @@ const SCOPE_OPTIONS = [
 
 type RetentionScope = (typeof SCOPE_OPTIONS)[number]['value'];
 
-const inputClass =
-  'h-10 rounded-sm border border-hairline px-3 text-sm outline-hidden focus:border-primary';
+const inputClass = 'h-10 rounded-sm border border-admin-control-line px-3 text-sm focus-ring';
 const textareaClass =
-  'min-h-20 rounded-sm border border-hairline px-3 py-2 text-sm outline-hidden focus:border-primary';
+  'min-h-20 rounded-sm border border-admin-control-line px-3 py-2 text-sm focus-ring';
 
 function formatMetric(value: number | null | undefined) {
   return displayFormatter1.format(value ?? 0);
@@ -129,7 +128,7 @@ function MetricBox({
   return (
     <div className="rounded-sm border border-hairline bg-canvas p-3" data-testid={testId}>
       <div className="text-xs text-muted">{label}</div>
-      <div className="mt-1 truncate text-lg font-semibold text-ink">
+      <div className="mt-1 text-lg [overflow-wrap:anywhere] font-semibold text-ink">
         {typeof value === 'number' ? formatMetric(value) : (value ?? '-')}
       </div>
     </div>

@@ -131,7 +131,11 @@ export default function AdminLocationAuditPage() {
       <SettingsSection title="위치 접근 기록">
         <form onSubmit={onSubmit}>
           <FilterBar>
-            <FilterField className="w-64 max-w-full" htmlFor="admin-location-user" label="User ID">
+            <FilterField
+              className="w-64 max-w-full"
+              htmlFor="admin-location-user"
+              label="사용자 ID"
+            >
               <Input
                 id="admin-location-user"
                 value={userIdInput}
