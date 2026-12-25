@@ -36,7 +36,7 @@
 | 로컬 dev (Docker smoke) | `http://127.0.0.1:12805`    |
 | 운영                    | `https://pinvi.example.com` |
 
-OpenAPI 자동 생성: `<base>/docs` (FastAPI), `<base>/redoc`.
+OpenAPI 자동 생성: `<base>/docs` (FastAPI), `<base>/redoc`. 운영(`PINVI_ENVIRONMENT=production`)에서는 두 화면이 404이고 `/openapi.json`만 있다.
 
 ## 2. 응답 형식
 
@@ -134,7 +134,8 @@ CLI / 외부 도구가 access를 직접 사용하려면 `Authorization: Bearer <
 - DB: `timestamptz` (UTC 저장)
 - 응용 변환: KST (`Asia/Seoul`) — Python `zoneinfo`
 - 응답 JSON: ISO 8601 + offset, 예: `"2026-05-25T14:30:00+09:00"`
-- 요청 입력: ISO 8601 (offset 포함 권장). offset 없으면 KST로 해석.
+- 요청 입력: ISO 8601 + offset. offset이 없으면 422다(운영 화면의 실행 기록은 400 `INSTANT_OFFSET_REQUIRED`). 날씨의 `asof`만
+  offset 없이 받아 KST로 읽는다.
 
 ### 4.2 좌표
 
@@ -143,7 +144,7 @@ CLI / 외부 도구가 access를 직접 사용하려면 `Authorization: Bearer <
   GeoJSON `{"type": "Point", "coordinates": [127.0, 37.5]}`.
 - 응답 좌표 정밀도: 소수점 4자리 (~10m) — 사용자 위치(SPEC V8 O-3)는 4자리 제한,
   POI feature 좌표는 6자리 가능.
-- bbox: query `bbox=min_lon,min_lat,max_lon,max_lat` (한 문자열, 경도가 먼저).
+- 지도 범위: query `min_lon`, `min_lat`, `max_lon`, `max_lat`. 옛 `bbox=min_lon,min_lat,max_lon,max_lat`(한 문자열, 경도가 먼저)도 받는다.
 
 ### 4.3 위치 감사
 

@@ -103,11 +103,12 @@ viewport 안 feature 조회 + zoom별 클러스터링. 필터는 **OR**다 — `
 (Map 선택자 계약은 Map ADR-134·`docs/architecture/feature-match-selectors.md`).
 
 ```http
-GET /features/in-bounds?bbox=129.0,35.0,129.2,35.2&zoom=12&kinds=event&category_groups=02010000&category_groups=02020000
+GET /features/in-bounds?min_lon=129.0&min_lat=35.0&max_lon=129.2&max_lat=35.2&zoom=12&kinds=event&category_groups=02010000&category_groups=02020000
 Cookie: pinvi_access=...
 ```
 
-- `bbox`: `min_lon,min_lat,max_lon,max_lat` (EPSG:4326)
+- `min_lon`, `min_lat`, `max_lon`, `max_lat`: 지도 범위(EPSG:4326). 네 값을 모두 보낸다. 옛 `bbox=min_lon,min_lat,max_lon,max_lat`도 받는다.
+  둘을 섞거나 하나가 빠지면 400이다. 응답의 `bbox`에도 같은 이름이 있고, 옛 `lng_min`…`lat_max`는 같은 값으로 남는다.
 - `zoom`: 5~19 (`apps/api/app/api/v1/features.py`와
   `packages/schemas/src/feature.ts` 기준. Satellite/Hybrid는 z18까지)
 - `kinds`: `place,event,notice,price,weather,route,area` 중 반복 파라미터 (`kinds=a&kinds=b`)

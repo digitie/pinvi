@@ -33,7 +33,15 @@ describe('featureApi.inBounds 쿼리', () => {
     const params = new URL(urls[0]!).searchParams;
     expect(params.getAll('kinds')).toEqual(['event']);
     expect(params.getAll('category_groups')).toEqual(['02010000', '02020000']);
-    expect([...params.keys()].filter((k) => k !== 'bbox' && k !== 'zoom')).toEqual([
+    // 지도 범위는 네 값으로 보내고 옛 `bbox`와 섞지 않는다(섞으면 서버가 400으로 막는다).
+    expect([...params.entries()].slice(0, 5)).toEqual([
+      ['min_lon', '126.9'],
+      ['min_lat', '37.4'],
+      ['max_lon', '127.1'],
+      ['max_lat', '37.6'],
+      ['zoom', '14'],
+    ]);
+    expect([...params.keys()].slice(5)).toEqual([
       'kinds',
       'category_groups',
       'category_groups',

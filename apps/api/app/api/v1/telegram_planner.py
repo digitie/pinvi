@@ -2,15 +2,25 @@
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, HTTPException, Request, Security
+from fastapi.security import APIKeyHeader
 from kortravelcommon.service_tokens import ServiceKey, ServiceTokenRejected
-from kortravelcommon.web.service_tokens import service_token_dependency
+from kortravelcommon.web.service_tokens import check_service_token
 
 from app.clients.kor_travel_weather import OptionalKorTravelWeatherClientDep
 from app.clients.kor_travel_weather_detail import OptionalKorTravelWeatherDetailClientDep
 from app.core.config import settings
 from app.schemas.envelope import Envelope
 from app.services.telegram_planner import pending_work, plan_due
+
+TOKEN_HEADER = "X-Pinvi-Service-Token"  # noqa: S105 — 헤더 이름
+LEGACY_TOKEN_HEADER = "X-Pinvi-Notification-Planner-Key"  # noqa: S105 — 헤더 이름
+_TOKEN_SCHEME = APIKeyHeader(name=TOKEN_HEADER, scheme_name="ServiceToken", auto_error=False)
+_LEGACY_SCHEME = APIKeyHeader(
+    name=LEGACY_TOKEN_HEADER, scheme_name="TelegramPlannerKey", auto_error=False
+)
 
 
 def planner_keys(_request: Request | None = None) -> list[ServiceKey]:
@@ -24,24 +34,34 @@ def planner_keys(_request: Request | None = None) -> list[ServiceKey]:
     ]
 
 
-def _not_found(_rejected: ServiceTokenRejected) -> HTTPException:
+def _not_found() -> HTTPException:
     return HTTPException(
         404, detail={"code": "RESOURCE_NOT_FOUND", "message": "경로를 찾을 수 없습니다."}
     )
 
 
+async def require_planner(
+    request: Request,
+    _token: Annotated[str | None, Security(_TOKEN_SCHEME)],
+    _legacy: Annotated[str | None, Security(_LEGACY_SCHEME)],
+) -> None:
+    """새 이름과 옛 이름 가운데 하나만 와도 받는다. 두 값이 다르면 키가 틀린 것과 같다."""
+    sent = {
+        name: request.headers.getlist(name)
+        for name in (TOKEN_HEADER, LEGACY_TOKEN_HEADER)
+        if name in request.headers
+    }
+    if len(sent) == 2 and sent[TOKEN_HEADER] != sent[LEGACY_TOKEN_HEADER]:
+        raise _not_found()
+    try:
+        check_service_token(request, planner_keys(), header=next(iter(sent), TOKEN_HEADER))
+    except ServiceTokenRejected:
+        raise _not_found() from None
+
+
 router = APIRouter(
     tags=["telegram"],
-    dependencies=[
-        Depends(
-            service_token_dependency(
-                planner_keys,
-                header="X-Pinvi-Notification-Planner-Key",
-                on_reject=_not_found,
-                scheme_name="TelegramPlannerKey",
-            )
-        )
-    ],
+    dependencies=[Depends(require_planner)],
 )
 
 

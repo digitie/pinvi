@@ -1,6 +1,7 @@
 import { GeoCandidateListSchema, PlaceSearchResponseSchema } from '@pinvi/schemas';
 import type { CoordSource } from '@pinvi/schemas';
 import type { ApiClient } from '../client';
+import { setViewport } from '../viewport';
 
 /** `docs/integrations/kor-travel-geo.md` — kor-travel-geo v2 proxy API. */
 export const geoApi = (client: ApiClient) => ({
@@ -50,7 +51,7 @@ export const geoApi = (client: ApiClient) => ({
     if (params.limit != null) qs.set('limit', String(params.limit));
     if (params.lat != null) qs.set('lat', String(params.lat));
     if (params.lon != null) qs.set('lon', String(params.lon));
-    if (params.bbox) qs.set('bbox', params.bbox);
+    if (params.bbox) setViewport(qs, params.bbox);
     return client.request(`/search?${qs.toString()}`, {
       method: 'GET',
       schema: PlaceSearchResponseSchema,

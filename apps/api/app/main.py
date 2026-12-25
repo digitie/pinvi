@@ -153,8 +153,9 @@ app = FastAPI(
     version=__version__,
     description="Pinvi v2 backend — `app` schema 소유. `feature` schema는 kor-travel-map.",
     lifespan=lifespan,
-    docs_url="/docs",
-    redoc_url="/redoc",
+    # 운영에서는 문서 화면을 두지 않는다. `/openapi.json`은 남긴다.
+    docs_url=None if settings.pinvi_environment == "production" else "/docs",
+    redoc_url=None if settings.pinvi_environment == "production" else "/redoc",
 )
 
 app.add_middleware(LocationAuditMiddleware)

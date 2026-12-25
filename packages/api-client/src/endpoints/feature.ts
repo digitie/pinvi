@@ -12,6 +12,7 @@ import {
 import { z } from 'zod';
 import type { ApiClient } from '../client';
 import type { FeatureKind, FeatureRequestCreate } from '@pinvi/schemas';
+import { setViewport } from '../viewport';
 
 /** `docs/api/features.md` — Sprint 4 (v0.1.0 게이트). */
 export const featureApi = (client: ApiClient) => ({
@@ -43,7 +44,7 @@ export const featureApi = (client: ApiClient) => ({
     opts?: { signal?: AbortSignal },
   ) => {
     const qs = new URLSearchParams();
-    qs.set('bbox', params.bbox);
+    setViewport(qs, params.bbox);
     qs.set('zoom', String(params.zoom));
     if (params.includeGeometry) qs.set('include_geometry', 'true');
     if (params.kinds) for (const k of params.kinds) qs.append('kinds', k);

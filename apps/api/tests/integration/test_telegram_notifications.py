@@ -441,12 +441,15 @@ async def test_planner_principal_is_separate_from_user_login(
             "/internal/telegram/plan", headers={"X-Pinvi-Notification-Planner-Key": "wrong"}
         )
     ).status_code == 404
-    good = await client.post(
-        "/internal/telegram/plan",
-        headers={"X-Pinvi-Notification-Planner-Key": "owned-planner-key-0123456789abcdef"},
-    )
-    assert good.status_code == 200
-    assert good.json()["data"]["enqueued"] == 0
+    key = "owned-planner-key-0123456789abcdef"
+    new, old = "X-Pinvi-Service-Token", "X-Pinvi-Notification-Planner-Key"
+    for headers in ({new: key, old: "wrong"}, {new: "wrong", old: key}, {new: ""}):
+        refused = await client.post("/internal/telegram/plan", headers=headers)
+        assert refused.status_code == 404
+    for headers in ({old: key}, {new: key}, {new: key, old: key}):
+        good = await client.post("/internal/telegram/plan", headers=headers)
+        assert good.status_code == 200
+        assert good.json()["data"]["enqueued"] == 0
 
 
 async def test_restore_boundary_counts_new_pending_delivery(

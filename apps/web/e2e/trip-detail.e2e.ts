@@ -1713,7 +1713,7 @@ test('여행 지도 교통 레이어는 여행 장소 반경으로 조회하고 
   expect(last.get('layers')).toBe('fuel_station,highway_incident');
   // 여행 장소 좌표(lon,lat;…)를 보낸다 — 화면 bbox가 아니다.
   expect(last.get('points')).toMatch(/^\d+\.\d{5},\d+\.\d{5}(;\d+\.\d{5},\d+\.\d{5})*$/);
-  expect(last.get('bbox')).toBeNull();
+  expect(last.get('min_lon')).toBeNull();
   expect(boundsRequests).toBe(0);
 });
 

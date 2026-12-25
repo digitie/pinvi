@@ -1,5 +1,6 @@
 import { WeatherMarkersInBoundsResponseSchema } from '@pinvi/schemas';
 import type { ApiClient } from '../client';
+import { setViewport } from '../viewport';
 
 /**
  * 지도 weather marker — `kor-travel-weather` 직접 조회(ADR-068, T-368).
@@ -17,7 +18,7 @@ export const weatherApi = (client: ApiClient) => ({
     opts?: { signal?: AbortSignal },
   ) => {
     const qs = new URLSearchParams();
-    qs.set('bbox', params.bbox);
+    setViewport(qs, params.bbox);
     qs.set('zoom', String(params.zoom));
     if (params.limit) qs.set('limit', String(params.limit));
     return client.request(`/weather/markers-in-bounds?${qs.toString()}`, {

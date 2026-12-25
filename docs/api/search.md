@@ -19,7 +19,7 @@ GET /search?q=<검색어>&limit=<n>&lat=<위도>&lon=<경도>
 | `q`           | string(2–120) | 필수   | 검색어(최소 2자). 클라이언트는 디바운스·in-flight 취소 유지                     |
 | `limit`       | int(1–50)     | 아니오 | 소스별 상한(기본 10). Naver는 자체 상한 5로 clamp                               |
 | `lat` / `lon` | float         | 아니오 | **"내 주변 검색"일 때만**. 함께 와야 하며 좌표를 **Kakao에만** 전달(§위치 감사) |
-| `bbox`        | string        | 아니오 | 지역 **편향** `min_lon,min_lat,max_lon,max_lat` — 여행 장소 범위(웹은 여백 0.25°) 또는 지금 지도 화면(웹은 소수 2자리). Map `/v1/features/search`에 `min_lon/min_lat/max_lon/max_lat`로 넘겨 Map이 일치 단계 안에서만 범위 안을 앞에 둔다(필터 아님). 한국 범위로 좁히고 겹치지 않으면 무시, 형식 오류는 400. Kakao/Naver에는 보내지 않는다. 탐색 지도 화면은 동의 후 기기 위치로 자동 센터링될 수 있으나 `/features/in-bounds`와 같은 수준의 화면 범위다 |
+| 지도 범위     | float 네 개   | 아니오 | 지역 **편향** `min_lon`, `min_lat`, `max_lon`, `max_lat` (또는 옛 `bbox` 한 문자열) — 여행 장소 범위(웹은 여백 0.25°) 또는 지금 지도 화면(웹은 소수 2자리). Map `/v1/features/search`에 `min_lon/min_lat/max_lon/max_lat`로 넘겨 Map이 일치 단계 안에서만 범위 안을 앞에 둔다(필터 아님). 한국 범위로 좁히고 겹치지 않으면 무시, 형식 오류는 400. Kakao/Naver에는 보내지 않는다. 탐색 지도 화면은 동의 후 기기 위치로 자동 센터링될 수 있으나 `/features/in-bounds`와 같은 수준의 화면 범위다 |
 
 인증 필요(로그인 쿠키). 좌표가 오면 위치정보 제3자 제공으로 감사된다(아래).
 

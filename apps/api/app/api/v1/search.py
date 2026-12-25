@@ -27,7 +27,7 @@ from app.clients.kor_travel_map import (
     KorTravelMapHttpClientDep,
 )
 from app.clients.naver_local import NaverLocalClientDep, NaverLocalError
-from app.core.bbox import parse_bbox_numbers
+from app.core.bbox import OptionalViewportQuery, parse_bbox_numbers
 from app.core.config import settings
 from app.core.consent_deps import assert_location_consent
 from app.core.deps import CurrentUserId, DbSession
@@ -159,23 +159,17 @@ async def unified_search(
     kakao_local: KakaoLocalClientDep,
     naver_local: NaverLocalClientDep,
     unobserved: UnobservedFuelStationsDep,
+    bbox: OptionalViewportQuery,
     q: Annotated[str, Query(min_length=2, max_length=120)],
     limit: Annotated[int, Query(ge=1, le=50)] = 10,
     lat: Annotated[float | None, Query(ge=-90, le=90)] = None,
     lon: Annotated[float | None, Query(ge=-180, le=180)] = None,
-    bbox: Annotated[
-        str | None,
-        Query(
-            max_length=100,
-            description=(
-                "지역 편향 `min_lon,min_lat,max_lon,max_lat` — 여행 장소 범위 또는 지금 지도 화면(웹은 "
-                "소수 2자리로 거칠게 보낸다). Map `/v1/features/search`에 bbox로 넘겨 Map이 일치 단계 안에서만 "
-                "범위 안을 앞에 둔다(필터 아님 — 범위 밖 이름 일치는 범위 안 유사도만 결과보다 앞). 외부 provider(Kakao/Naver)에는 보내지 않는다. 탐색 지도 화면은 동의 후 "
-                "기기 위치로 자동 센터링될 수 있으나 `/features/in-bounds`와 같은 수준의 화면 범위다."
-            ),
-        ),
-    ] = None,
 ) -> Envelope[PlaceSearchResponse]:
+    """장소 검색. 지도 범위(`min_lon`…`max_lat` 또는 `bbox`)는 거르지 않고 순서만 앞으로 당긴다.
+
+    여행 장소 범위나 지금 지도 화면이다(웹은 소수 2자리로 거칠게 보낸다). Map이 일치 단계 안에서만 범위 안을
+    앞에 두므로, 범위 밖 이름 일치가 범위 안 유사도 결과보다 앞이다. 외부 provider(Kakao, Naver)에는 보내지 않는다.
+    """
     user_id = uuid.UUID(current_user_id)
     bias = _parse_bias_bbox(bbox)
     degraded: list[str] = []

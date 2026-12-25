@@ -129,7 +129,7 @@ describe('탐색 지도 교통 칩', () => {
         'layers=fuel_station',
       ),
     );
-    expect(requests.paths.find((p) => p.includes('markers-in-bounds'))).toContain('bbox=');
+    expect(requests.paths.find((p) => p.includes('markers-in-bounds'))).toContain('min_lon=');
     expect(requests.paths.filter((p) => p.includes('features/in-bounds'))).toHaveLength(before);
     fireEvent.click(screen.getByRole('button', { name: '역' }));
     await waitFor(() =>

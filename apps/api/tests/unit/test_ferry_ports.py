@@ -378,6 +378,7 @@ async def test_search_finds_a_port_that_map_does_not_have(monkeypatch: pytest.Mo
         None,
         None,
         UnobservedFuelStations(),
+        None,
         q="목포",
     )
     assert [item.feature_id for item in response.data.results] == [NEW]

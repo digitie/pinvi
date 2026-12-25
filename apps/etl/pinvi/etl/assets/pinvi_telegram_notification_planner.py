@@ -50,9 +50,7 @@ async def _plan(
     async with call_log_scope(context), notification_planner.create_client() as client:
         response = await client.post(
             "/internal/telegram/plan",
-            headers={
-                "X-Pinvi-Notification-Planner-Key": notification_planner.planner_key,
-            },
+            headers=notification_planner.headers,
         )
         if response.status_code != 200:
             # 본문/credential/사용자 payload를 Dagster 오류에 복사하지 않는다.

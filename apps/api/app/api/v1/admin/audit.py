@@ -3,12 +3,12 @@
 from __future__ import annotations
 
 import uuid
-from datetime import datetime
 from decimal import Decimal
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Query, Response
 from kortravelcommon import hash_chain
+from pydantic import AwareDatetime
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -83,8 +83,8 @@ async def list_location_audit_log(
     db: DbSession,
     response: Response,
     user_id: uuid.UUID | None = None,
-    from_: Annotated[datetime | None, Query(alias="from")] = None,
-    to: datetime | None = None,
+    from_: Annotated[AwareDatetime | None, Query(alias="from")] = None,
+    to: AwareDatetime | None = None,
     limit: Annotated[int, Query(ge=1, le=500)] = 100,
 ) -> Envelope[list[AdminLocationAuditEntry]]:
     filters: list[Any] = []
@@ -132,6 +132,7 @@ def _to_location_entry(r: LocationAccessLog) -> AdminLocationAuditEntry:
         purpose=r.purpose,
         lat_masked=_mask_coord(r.lat),
         lng_masked=_mask_coord(r.lng),
+        lon_masked=_mask_coord(r.lng),
         request_id=r.request_id,
         ip_hash=r.ip_hash,
         prev_hash=r.prev_hash,

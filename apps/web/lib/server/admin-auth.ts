@@ -179,6 +179,8 @@ export const handleAdminProxy = createBffHandler({
       headers: {
         ...proxySecret(),
         ...publicApi(),
+        'x-pinvi-actor': account.id,
+        // 새 이름을 모르는 API로 되돌려도 움직이게 같은 값을 함께 보낸다.
         'x-pinvi-admin-id': account.id,
         'x-pinvi-admin-client-ip': trustedClientIp(request, {
           trustedProxyHops: parseTrustedProxyHops(trustedProxyHops()),

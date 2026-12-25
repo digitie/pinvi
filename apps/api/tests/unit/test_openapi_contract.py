@@ -66,7 +66,7 @@ def test_every_operation_declares_its_credentials() -> None:
     operations = _operations()
     assert {name for name, item in operations.items() if "security" not in item} == PUBLIC
     schemes = app.openapi()["components"]["securitySchemes"]
-    assert set(SECURITY_SCHEMES) | {"TelegramPlannerKey"} == set(schemes)
+    assert set(SECURITY_SCHEMES) | {"ServiceToken", "TelegramPlannerKey"} == set(schemes)
     used = {key for item in operations.values() for way in item.get("security", []) for key in way}
     assert used == set(schemes)
 

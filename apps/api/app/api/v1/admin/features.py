@@ -8,7 +8,7 @@ from datetime import datetime
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from pydantic import ValidationError
+from pydantic import AwareDatetime, ValidationError
 
 from app.api.v1.features import normalize_asof_query
 from app.clients.kor_travel_map import (
@@ -168,8 +168,8 @@ async def list_features_endpoint(
     has_coord: Annotated[bool | None, Query()] = None,
     has_issue: Annotated[bool | None, Query()] = None,
     issue_type: Annotated[list[str] | None, Query()] = None,
-    updated_from: Annotated[datetime | None, Query()] = None,
-    updated_to: Annotated[datetime | None, Query()] = None,
+    updated_from: Annotated[AwareDatetime | None, Query()] = None,
+    updated_to: Annotated[AwareDatetime | None, Query()] = None,
     include_ended: Annotated[
         bool,
         Query(description="종료된 notice 포함 여부. 기본 false."),
@@ -291,7 +291,10 @@ async def get_feature_weather_values_endpoint(
     detail_client: OptionalKorTravelWeatherDetailClientDep,
     lat: Annotated[float | None, Query(ge=-90, le=90)] = None,
     lon: Annotated[float | None, Query(ge=-180, le=180)] = None,
-    asof: Annotated[datetime | None, Query()] = None,
+    asof: Annotated[
+        datetime | None,
+        Query(description="기준 시각. offset이 없으면 한국 시각(Asia/Seoul)으로 읽는다."),
+    ] = None,
 ) -> Envelope[AdminFeatureWeatherValuesResponse]:
     """이미 표시 중인 장소 좌표를 사용한다. ID는 응답 상관키로만 사용한다."""
     if detail_client is None:

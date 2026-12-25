@@ -14,6 +14,14 @@ import {
 } from '@playwright/test';
 import { isMobile, shot } from './live';
 
+/** 요청의 지도 범위. 네 값을 `min_lon,min_lat,max_lon,max_lat`로 모은다. */
+function viewportOf(url: URL): string | null {
+  const edges = ['min_lon', 'min_lat', 'max_lon', 'max_lat'].map((name) =>
+    url.searchParams.get(name),
+  );
+  return edges.includes(null) ? null : edges.join(',');
+}
+
 // ──────────────────────────────── project / viewport ────────────────────────────────
 
 /** True under the 390x844 project (viewport-based, shared `isMobile`). */
@@ -214,7 +222,7 @@ export async function runSearch(
     rows,
     degraded,
     elapsedMs,
-    bbox: parseBbox(url.searchParams.get('bbox')),
+    bbox: parseBbox(viewportOf(url)),
     requestUrl: res.url(),
   };
 }
@@ -371,7 +379,7 @@ export async function readInBounds(res: Response): Promise<{
   }
   const clusters = json.data?.clusters ?? [];
   return {
-    bbox: url.searchParams.get('bbox'),
+    bbox: viewportOf(url),
     items: json.data?.items ?? [],
     clusters: clusters.length,
     clusterPoints: clusters.map((c) => ({

@@ -42,7 +42,7 @@ from app.clients.kor_travel_transport import (
 )
 from app.clients.kor_travel_transport_ferry import read_ferry_timetable
 from app.clients.kor_travel_transport_state import TransportStateClient
-from app.core.bbox import MAX_ZOOM, MIN_ZOOM
+from app.core.bbox import MAX_ZOOM, MIN_ZOOM, ViewportQuery
 from app.core.config import settings
 from app.core.deps import CurrentUserId
 from app.core.time import kst_now
@@ -210,7 +210,7 @@ async def transport_markers_in_bounds(
     _current_user: CurrentUserId,
     client: OptionalKorTravelTransportClientDep,
     unobserved: UnobservedFuelStationsDep,
-    bbox: Annotated[str, Query(description="min_lon,min_lat,max_lon,max_lat")],
+    bbox: ViewportQuery,
     zoom: Annotated[int, Query(ge=MIN_ZOOM, le=MAX_ZOOM)],
     layers: Annotated[list[str] | None, Query(max_length=8)] = None,
     limit: Annotated[int, Query(ge=1, le=_MAX_LIMIT)] = _DEFAULT_LIMIT,

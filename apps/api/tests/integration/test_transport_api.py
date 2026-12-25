@@ -233,6 +233,10 @@ async def test_out_of_range_bbox_is_clamped_not_500(
         "lat_min": 33.0,
         "lng_max": 132.0,
         "lat_max": 43.0,
+        "min_lon": 124.0,
+        "min_lat": 33.0,
+        "max_lon": 132.0,
+        "max_lat": 43.0,
     }
     # Transport에는 국내 범위(위도 39 상한)와 교차한 상자가 간다.
     assert fake.requests[-1].url.params["max_lat"] == "39.0"
