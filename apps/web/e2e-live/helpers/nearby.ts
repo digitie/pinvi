@@ -125,9 +125,7 @@ export interface MarkersQuery {
 
 export function markersQuery(res: Response): MarkersQuery {
   const u = new URL(res.url());
-  const bbox = ['min_lon', 'min_lat', 'max_lon', 'max_lat'].map((name) =>
-    Number(u.searchParams.get(name) ?? NaN),
-  );
+  const bbox = (u.searchParams.get('bbox') ?? '').split(',').map(Number);
   return {
     zoom: Number(u.searchParams.get('zoom')),
     layers: (u.searchParams.get('layers') ?? '').split(',').filter(Boolean) as Layer[],

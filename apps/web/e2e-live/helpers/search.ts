@@ -14,14 +14,6 @@ import {
 } from '@playwright/test';
 import { isMobile, shot } from './live';
 
-/** 요청의 지도 범위. 네 값을 `min_lon,min_lat,max_lon,max_lat`로 모은다. */
-function viewportOf(url: URL): string | null {
-  const edges = ['min_lon', 'min_lat', 'max_lon', 'max_lat'].map((name) =>
-    url.searchParams.get(name),
-  );
-  return edges.includes(null) ? null : edges.join(',');
-}
-
 // ──────────────────────────────── project / viewport ────────────────────────────────
 
 /** True under the 390x844 project (viewport-based, shared `isMobile`). */
@@ -103,31 +95,147 @@ export const CATEGORY_CODE_RE = /^\d{8}$/;
  * (tier1..tier4 names). Kept as a loose set; unknown-but-non-numeric labels only soft-fail.
  */
 export const KNOWN_CATEGORY_LABELS: ReadonlySet<string> = new Set([
-  '미분류', '관광', '식음', '숙박', '온천·스파', '편의', '교통', '의료',
+  '미분류',
+  '관광',
+  '식음',
+  '숙박',
+  '온천·스파',
+  '편의',
+  '교통',
+  '의료',
   // 관광
-  '테마파크', '놀이공원', '대형 테마파크', '중소형 놀이공원', '워터파크', '동물원·수족관', '동물원', '수족관', '체험형 테마파크',
-  '자연경관', '산·계곡', '국립공원', '도립·군립공원', '산림욕장', '강·호수', '해안·섬', '폭포·동굴',
-  '수목원·식물원', '수목원', '국립수목원', '공립수목원', '사립수목원', '식물원', '정원',
-  '자연명소', '해수욕장', '공원·광장', '전망대', '등대',
-  '관광안내', '관광안내소', '공공 관광안내소', '민간 관광안내소',
-  '문화시설', '박물관', '국공립 박물관', '사립 박물관', '테마 박물관', '미술관·갤러리', '미술관', '갤러리',
-  '공연장', '일반 공연장', '관광공연장', '영화관', '도서관', '지방문화원',
-  '국가유산', '전통사찰', '궁궐·왕릉', '사적·기념물', '한옥·민속마을',
-  '액티비티', '골프장', '관광궤도', '관광유람선', '레저스포츠', '트레킹·둘레길',
+  '테마파크',
+  '놀이공원',
+  '대형 테마파크',
+  '중소형 놀이공원',
+  '워터파크',
+  '동물원·수족관',
+  '동물원',
+  '수족관',
+  '체험형 테마파크',
+  '자연경관',
+  '산·계곡',
+  '국립공원',
+  '도립·군립공원',
+  '산림욕장',
+  '강·호수',
+  '해안·섬',
+  '폭포·동굴',
+  '수목원·식물원',
+  '수목원',
+  '국립수목원',
+  '공립수목원',
+  '사립수목원',
+  '식물원',
+  '정원',
+  '자연명소',
+  '해수욕장',
+  '공원·광장',
+  '전망대',
+  '등대',
+  '관광안내',
+  '관광안내소',
+  '공공 관광안내소',
+  '민간 관광안내소',
+  '문화시설',
+  '박물관',
+  '국공립 박물관',
+  '사립 박물관',
+  '테마 박물관',
+  '미술관·갤러리',
+  '미술관',
+  '갤러리',
+  '공연장',
+  '일반 공연장',
+  '관광공연장',
+  '영화관',
+  '도서관',
+  '지방문화원',
+  '국가유산',
+  '전통사찰',
+  '궁궐·왕릉',
+  '사적·기념물',
+  '한옥·민속마을',
+  '액티비티',
+  '골프장',
+  '관광궤도',
+  '관광유람선',
+  '레저스포츠',
+  '트레킹·둘레길',
   // 식음
-  '음식점', '한식', '양식', '일식', '중식', '아시안', '패스트푸드', '뷔페', '주점', '분식', '베이커리',
-  '카페', '커피전문점', '프랜차이즈 카페', '개인 카페', '디저트 카페', '베이커리 카페',
+  '음식점',
+  '한식',
+  '양식',
+  '일식',
+  '중식',
+  '아시안',
+  '패스트푸드',
+  '뷔페',
+  '주점',
+  '분식',
+  '베이커리',
+  '카페',
+  '커피전문점',
+  '프랜차이즈 카페',
+  '개인 카페',
+  '디저트 카페',
+  '베이커리 카페',
   // 숙박
-  '호텔', '관광호텔', '비즈니스호텔', '한옥호텔', '리조트', '휴양콘도미니엄', '종합휴양업',
-  '휴양림', '국립휴양림', '산림청 운영', '공립휴양림', '지자체 운영', '사립휴양림', '민간 운영',
-  '모텔', '일반 모텔', '펜션', '관광펜션', '농어촌민박', '민박',
-  '캠핑장', '오토캠핑장', '일반 사이트', '카라반·캠핑카 사이트', '글램핑·카라반', '글램핑', '카라반 대여',
-  '게스트하우스', '한옥체험업', '대피소·산장',
+  '호텔',
+  '관광호텔',
+  '비즈니스호텔',
+  '한옥호텔',
+  '리조트',
+  '휴양콘도미니엄',
+  '종합휴양업',
+  '휴양림',
+  '국립휴양림',
+  '산림청 운영',
+  '공립휴양림',
+  '지자체 운영',
+  '사립휴양림',
+  '민간 운영',
+  '모텔',
+  '일반 모텔',
+  '펜션',
+  '관광펜션',
+  '농어촌민박',
+  '민박',
+  '캠핑장',
+  '오토캠핑장',
+  '일반 사이트',
+  '카라반·캠핑카 사이트',
+  '글램핑·카라반',
+  '글램핑',
+  '카라반 대여',
+  '게스트하우스',
+  '한옥체험업',
+  '대피소·산장',
   // 온천·스파 / 편의 / 교통 / 의료
-  '온천', '찜질방·사우나', '스파·테라피',
-  '편의점', '은행', '마트', '슈퍼마켓', '백화점', '공중화장실',
-  '주차장', '주유소', '정류장', '버스정류장', '지하철역', '기차역', '택시승강장', '휴게소', '고속도로 휴게소', '공항',
-  '병원', '종합병원', '의원', '치과', '약국',
+  '온천',
+  '찜질방·사우나',
+  '스파·테라피',
+  '편의점',
+  '은행',
+  '마트',
+  '슈퍼마켓',
+  '백화점',
+  '공중화장실',
+  '주차장',
+  '주유소',
+  '정류장',
+  '버스정류장',
+  '지하철역',
+  '기차역',
+  '택시승강장',
+  '휴게소',
+  '고속도로 휴게소',
+  '공항',
+  '병원',
+  '종합병원',
+  '의원',
+  '치과',
+  '약국',
 ]);
 
 /** Tier-1 weight used by the Map #1436 "tourism > lodging > food > other, hospitals last" rule. */
@@ -207,7 +315,9 @@ export async function runSearch(
   let rows: SearchRow[] = [];
   let degraded: string[] = [];
   try {
-    const json = (await res.json()) as { data?: { results?: SearchRow[]; degraded_sources?: string[] } };
+    const json = (await res.json()) as {
+      data?: { results?: SearchRow[]; degraded_sources?: string[] };
+    };
     rows = json.data?.results ?? [];
     degraded = json.data?.degraded_sources ?? [];
   } catch {
@@ -222,7 +332,7 @@ export async function runSearch(
     rows,
     degraded,
     elapsedMs,
-    bbox: parseBbox(viewportOf(url)),
+    bbox: parseBbox(url.searchParams.get('bbox')),
     requestUrl: res.url(),
   };
 }
@@ -241,13 +351,21 @@ export function featureRows(rows: SearchRow[]): SearchRow[] {
 export function insideBbox(row: SearchRow, bbox: [number, number, number, number]): boolean {
   if (!row.coord) return false;
   const [lngMin, latMin, lngMax, latMax] = bbox;
-  return row.coord.lon >= lngMin && row.coord.lon <= lngMax && row.coord.lat >= latMin && row.coord.lat <= latMax;
+  return (
+    row.coord.lon >= lngMin &&
+    row.coord.lon <= lngMax &&
+    row.coord.lat >= latMin &&
+    row.coord.lat <= latMax
+  );
 }
 
 export function recordPerf(testInfo: TestInfo, label: string, ms: number, budgetMs: number): void {
   // Budgets are targets, not gates: over budget is recorded; > 2× budget fails softly. The detail-card
   // latency issue #663 was fixed by #662 (single 2.5 s handler budget), so it is no longer expected-fail.
-  testInfo.annotations.push({ type: ms > budgetMs ? 'perf-over-budget' : 'perf', description: `${label}: ${ms}ms (budget ${budgetMs}ms)` });
+  testInfo.annotations.push({
+    type: ms > budgetMs ? 'perf-over-budget' : 'perf',
+    description: `${label}: ${ms}ms (budget ${budgetMs}ms)`,
+  });
   const knownIssue = label.startsWith('detail-card') ? ' (#663 regression)' : '';
   expect.soft(ms, `${label} > 2× budget ${budgetMs}ms${knownIssue}`).toBeLessThan(budgetMs * 2);
 }
@@ -279,8 +397,21 @@ export const modal = {
   subtitle: (page: Page) => page.getByTestId('feature-detail-modal-subtitle'),
   close: (page: Page) => page.getByTestId('feature-detail-modal-close'),
   body: (page: Page) => page.getByTestId('feature-detail-card-body'),
-  field: (page: Page, name: 'category' | 'address' | 'phone' | 'hours' | 'homepage' | 'period' | 'venue' | 'notice-body' | 'price' | 'load-enrichment' | 'enrichment-degraded') =>
-    page.getByTestId(`feature-detail-card-body-${name}`),
+  field: (
+    page: Page,
+    name:
+      | 'category'
+      | 'address'
+      | 'phone'
+      | 'hours'
+      | 'homepage'
+      | 'period'
+      | 'venue'
+      | 'notice-body'
+      | 'price'
+      | 'load-enrichment'
+      | 'enrichment-degraded',
+  ) => page.getByTestId(`feature-detail-card-body-${name}`),
 };
 
 function isDetailCardResponse(res: Response, withProviders: boolean): boolean {
@@ -296,9 +427,13 @@ export async function openDetailFromPopup(
   page: Page,
   opts: { scope?: 'explore' | 'trip' } = {},
 ): Promise<{ card: DetailCard; elapsedMs: number }> {
-  const button = page.getByTestId(opts.scope === 'trip' ? 'trip-map-detail-open' : 'feature-map-detail-open');
+  const button = page.getByTestId(
+    opts.scope === 'trip' ? 'trip-map-detail-open' : 'feature-map-detail-open',
+  );
   await expect(button).toBeVisible({ timeout: 15_000 });
-  const responsePromise = page.waitForResponse((res) => isDetailCardResponse(res, false), { timeout: 30_000 });
+  const responsePromise = page.waitForResponse((res) => isDetailCardResponse(res, false), {
+    timeout: 30_000,
+  });
   const t0 = Date.now();
   await button.click();
   const res = await responsePromise;
@@ -351,7 +486,9 @@ export interface InBoundsClusterPoint {
 }
 
 export function isInBoundsResponse(res: Response): boolean {
-  return res.request().method() === 'GET' && new URL(res.url()).pathname.endsWith('/features/in-bounds');
+  return (
+    res.request().method() === 'GET' && new URL(res.url()).pathname.endsWith('/features/in-bounds')
+  );
 }
 
 export async function readInBounds(res: Response): Promise<{
@@ -379,7 +516,7 @@ export async function readInBounds(res: Response): Promise<{
   }
   const clusters = json.data?.clusters ?? [];
   return {
-    bbox: viewportOf(url),
+    bbox: url.searchParams.get('bbox'),
     items: json.data?.items ?? [],
     clusters: clusters.length,
     clusterPoints: clusters.map((c) => ({
@@ -422,7 +559,8 @@ export async function wheelZoom(page: Page, steps: number): Promise<Response | n
   let lastActivity = Date.now();
   const gesture: { latest?: Request } = {};
   const onRequest = (req: Request) => {
-    if (req.method() !== 'GET' || !new URL(req.url()).pathname.endsWith('/features/in-bounds')) return;
+    if (req.method() !== 'GET' || !new URL(req.url()).pathname.endsWith('/features/in-bounds'))
+      return;
     pending.add(req);
     gesture.latest = req;
     lastActivity = Date.now();
@@ -442,7 +580,8 @@ export async function wheelZoom(page: Page, steps: number): Promise<Response | n
     lastActivity = Date.now();
     const deadline = Date.now() + 30_000;
     while (pending.size > 0 || Date.now() - lastActivity < SETTLE_QUIET_MS) {
-      if (Date.now() >= deadline) throw new Error(`wheel zoom did not settle: ${pending.size} pending`);
+      if (Date.now() >= deadline)
+        throw new Error(`wheel zoom did not settle: ${pending.size} pending`);
       await page.waitForTimeout(100);
     }
   } finally {

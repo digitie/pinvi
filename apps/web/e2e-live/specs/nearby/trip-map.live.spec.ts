@@ -228,7 +228,7 @@ test.describe('NEAR trip map — four-place trip', () => {
         `trip place ${coord.lon},${coord.lat} is a query point`,
       ).toBe(true);
     }
-    expect(new URL(res.url()).searchParams.get('min_lon')).toBeNull();
+    expect(new URL(res.url()).searchParams.get('bbox')).toBeNull();
     const body = await nearBody(res);
     expect(body.radius_m.highway_incident).toBe(NEAR_RADIUS_M.highway_incident);
     const line = stateLine(page, 'highway_incident');
