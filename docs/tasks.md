@@ -44,6 +44,7 @@
 - [/] T-ROLLBACK-LABEL — API 이미지의 `io.kor-travel-pinvi.rollback-revision`을 `759d7a490cde10db1bae1cd5dc81825f014a7ace`로 바꿨다. **병합 직전에 운영 중인 커밋과 같은지 다시 본다.** 잊은 것은 CI로 잡지 못한다. 저장소만 봐서는 무엇이 운영 중인지 알 수 없다. 남은 것: Manager가 이미지를 바꾸기 전에 새 라벨과 돌고 있는 이미지의 커밋을 견줘 다르면 멈추고 묻게 하기(Manager 쪽 작업).
 - [/] T-PYTHON-314 — API와 ETL을 Python 3.14로 옮긴다(kor-travel-common T-519). 공용 Dagster host는 3.12 그대로다. 남은 것: #971 병합 → 배포.
 - [/] T-COMMON-115 — kor-travel-common Python 1.15.0(제작 커밋 `7f6f163744504348d6eaf96652534814764de77f`)과 UI·tokens 1.13.1(제작 커밋 `3ebe99638ecfca3b2d9dda613569290ab9c6c1dd`)을 채택한다. PR #976 병합(`34a05598`). 남은 것: 배포 → 아이폰 Safari에서 시트를 미는 동작 확인.
+- [/] T-COMMON-116 — kor-travel-common 다음 버전(Python 1.16.0, UI·tokens 1.14.0)을 채택한다. 화면 규칙 위반과 OpenAPI 규약 차이를 함께 정리한다. Claude, `claude/common-ui-1-14`. 남은 것: 묶음과 Map·forest·weather 명세 사본 반영 → 전체 시험 → 리뷰 → 병합 → 배포.
 - [ ] T-ADMIN-POI-MAP-POPUP — 관리자 장소 지도의 휴대폰 폭에서 장소 이름 창이 "일반 지도" 선택 단추를 일부 가린다. 겹치지 않게 한다.
 - [ ] T-SHEET-SWIPE-TEST — `trip-list-sheet.e2e.ts`의 "상세를 미는 도중 화면이 넓어져도 X로 닫힌다"가 UI 1.13.0에서 실패하는지 확인한다. 화면을 넓히기 전에 상세의 `style.transform`이 `translateY(...)`인지도 본다.
 - [ ] T-NOTICE-TEST-SCROLL — `expectNoticeClear`가 안내까지 화면을 내린 뒤 재는 것을 관리자 장소 창에서만 하게 한다. 다른 지도에서는 안내가 첫 화면에 있는지도 함께 확인한다.
