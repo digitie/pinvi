@@ -11,7 +11,6 @@ from contextlib import asynccontextmanager
 
 from fastapi import Depends, FastAPI, HTTPException
 from fastapi.exceptions import RequestValidationError
-from fastapi.middleware.cors import CORSMiddleware
 from kortravelcommon.ops.request_log import RequestLogMiddleware
 from kortravelcommon.service_tokens import service_key_problems
 
@@ -39,6 +38,7 @@ from app.core.logging import configure_logging, get_logger
 from app.core.openapi import install_openapi
 from app.core.ops_console import ops_telemetry_lifespan, request_client_key, request_sink
 from app.middleware.admin_proxy import AdminProxyMiddleware
+from app.middleware.cors import PinviCORSMiddleware
 from app.middleware.geofence import GeofenceMiddleware, validate_geofence_configuration
 from app.middleware.location_audit import LocationAuditMiddleware
 from app.middleware.prometheus import (
@@ -172,14 +172,7 @@ app.add_middleware(
 )
 app.add_middleware(RequestIdMiddleware)
 app.add_middleware(PrometheusMetricsMiddleware)
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=settings.pinvi_cors_allowed_origins,
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
-    expose_headers=["ETag", "Retry-After", "X-Request-ID"],
-)
+app.add_middleware(PinviCORSMiddleware)
 app.add_middleware(SecurityHeadersMiddleware)
 # 접속 주소와 관리자 표시를 정하므로 가장 바깥에 둔다.
 app.add_middleware(AdminProxyMiddleware)
