@@ -3779,6 +3779,27 @@
           "feature_id": {
             "type": "string"
           },
+          "forecast_collected_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "forecast_source_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "operation_status_basis": {
             "const": "timetable_only",
             "type": "string"
@@ -3832,6 +3853,8 @@
           "stale",
           "source_name",
           "operation_status_basis",
+          "forecast_collected_at",
+          "forecast_source_name",
           "departures"
         ],
         "type": "object"
@@ -3939,6 +3962,24 @@
             },
             "type": "array"
           },
+          "forecast_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "forecast_status": {
+            "enum": [
+              "not_operating",
+              "operating",
+              "unknown"
+            ],
+            "type": "string"
+          },
           "vessel_name": {
             "anyOf": [
               {
@@ -3953,7 +3994,9 @@
         "required": [
           "departure_time",
           "vessel_name",
-          "destinations"
+          "destinations",
+          "forecast_status",
+          "forecast_reason"
         ],
         "type": "object"
       },

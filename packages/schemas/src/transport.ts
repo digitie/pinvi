@@ -613,10 +613,14 @@ export const FerryDepartureSchema = z.object({
       fare_krw: z.number().int().nullable(),
     }),
   ),
+  /** 그날 운항예보가 말한 운항 여부. `unknown`은 모른다는 뜻이고 정상 운항이 아니다. 값이 없어도 `unknown`이다. */
+  forecast_status: z.enum(['not_operating', 'operating', 'unknown']).catch('unknown'),
+  /** 결항 사유 원문. 원천이 주지 않으면 null. */
+  forecast_reason: z.string().nullable().catch(null),
 });
 export type FerryDeparture = z.infer<typeof FerryDepartureSchema>;
 
-/** `GET /transport/ferry-ports/timetable?port_key=&date=` — 하루의 계획 출발편. 실제 운항이나 결항은 알 수 없다. */
+/** `GET /transport/ferry-ports/timetable?port_key=&date=` — 하루의 계획 출발편. 결항은 그날 아침 운항예보로만 안다. */
 export const FerryTimetableResponseSchema = z.object({
   port_key: z.string(),
   service_date: z.string(),
@@ -625,6 +629,8 @@ export const FerryTimetableResponseSchema = z.object({
   collected_at: Iso8601Schema.nullable(),
   stale: z.boolean(),
   source_name: z.string(),
+  /** 그날 운항예보를 받은 시각. 예보가 없으면 null. */
+  forecast_collected_at: Iso8601Schema.nullable().catch(null),
   departures: z.array(FerryDepartureSchema),
 });
 export type FerryTimetableResponse = z.infer<typeof FerryTimetableResponseSchema>;

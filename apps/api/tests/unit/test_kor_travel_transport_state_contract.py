@@ -301,6 +301,12 @@ def test_ferry_timetable_states_are_all_known(spec: dict[str, Any]) -> None:
     assert set(ours) == set(theirs)
 
 
+def test_ferry_forecast_states_are_all_known(spec: dict[str, Any]) -> None:
+    theirs = spec["components"]["schemas"]["FerryDeparture"]["properties"]["forecast_status"]
+    ours = FerryDeparture.model_json_schema()["properties"]["forecast_status"]
+    assert set(ours["enum"]) == set(theirs["enum"])
+
+
 def properties_schema(schema: dict[str, Any], name: str) -> dict[str, Any]:
     prop: dict[str, Any] = schema["properties"][name]
     return prop

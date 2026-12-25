@@ -996,7 +996,7 @@ async def ferry_timetable(
         date | None, Query(alias="date", description="운항일(한국 날짜). 비우면 오늘이다.")
     ] = None,
 ) -> Envelope[FerryTimetableResponse]:
-    """여객선 항구 하나의 하루 계획 출발편. 실제 운항이나 결항이 아니다.
+    """여객선 항구 하나의 하루 계획 출발편. 결항은 그날 아침 운항예보로만 알고, 실제 운항 결과가 아니다.
 
     오늘부터 7일까지다(그 밖은 422). 404 ``TRANSPORT_EXPORT_DISABLED`` · 404 ``FERRY_TIMETABLE_UNAVAILABLE``(항구가 없거나
     transport가 아직 시간표를 주지 않음) · 503 ``TRANSPORT_EXPORT_UNAVAILABLE``.

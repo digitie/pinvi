@@ -304,18 +304,23 @@ true일 때만(서버 계산: `PINVI_KOR_TRAVEL_MAP_TRANSPORT_ENABLED` + 인증�
 
 ### `GET /transport/ferry-ports/timetable?port_key=&date=`
 
-여객선 항구 하나의 하루 **계획** 출발편. 실제 운항이나 결항은 알 수 없다. `port_key`는 카드의 `transport_ref.port_key`이고, `date`는 오늘(한국)부터
+여객선 항구 하나의 하루 **계획** 출발편. 결항은 그날 아침에 받은 운항예보로만 알고, 실시간이나 실제 운항 결과가 아니다. `port_key`는 카드의 `transport_ref.port_key`이고, `date`는 오늘(한국)부터
 7일 안의 날짜다(비우면 오늘, 범위 밖은 422).
 
 ```jsonc
 { "data": { "port_key": "data_go_kr_maritime:SEA…", "service_date": "2026-12-23", "status": "available",
   "collected_at": "2026-12-22T21:10:00Z", "stale": false, "source_name": "…",
+  "forecast_collected_at": "2026-12-22T22:07:00Z",
   "departures": [ { "departure_time": "2026-12-23T08:30:00+09:00", "vessel_name": "…",
+                    "forecast_status": "not_operating", "forecast_reason": "풍랑주의보",
                     "destinations": [ { "port_name": "대청도", "fare_krw": 64500 } ] } ] } }
 ```
 
 - `status`: `no_departures`는 그날 등록된 출발편이 없음, `not_collected`는 아직 받지 못함이다. 화면은 둘을 다르게 적는다.
 - `destinations`는 이름순이고 들르는 순서가 아니다. `fare_krw: null`은 요금을 모른다는 뜻이다.
+- `forecast_status`: `not_operating`은 예보가 결항이라고 한 편, `operating`은 운항이라고 한 편, `unknown`은 모르는 편이다. **`unknown`과 `operating`은 화면에서
+  다르게 표시하지 않는다.** `forecast_reason`은 결항 사유 원문이고 없을 수 있다. transport가 이 값을 주지 않거나 모르는 값을 주면 `unknown`과 null이며, 시간표는 그대로 준다.
+- `forecast_collected_at`은 그날의 운항예보를 받은 시각이다. 예보는 아침에 그날 것만 받으므로 다른 날은 null이다.
 - 오류: 404 `FERRY_TIMETABLE_UNAVAILABLE`(항구가 없거나 transport가 아직 시간표를 주지 않음), 503 `TRANSPORT_EXPORT_UNAVAILABLE`.
 
 ### `GET /transport/rail-stations/timetable?identity_key=`

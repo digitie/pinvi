@@ -133,3 +133,66 @@ async def test_a_disabled_transport_is_not_asked(monkeypatch: pytest.MonkeyPatch
         await asked.get()
     assert raised.value.detail["code"] == "TRANSPORT_EXPORT_DISABLED"  # type: ignore[index]
     assert asked.requests == []
+
+
+def _with(day: str, departure: dict[str, Any], **over: Any) -> dict[str, Any]:
+    body = _body(day, **over)
+    body["data"]["departures"][0].update(departure)
+    return body
+
+
+async def test_an_older_transport_says_nothing_about_cancellations() -> None:
+    data = await _Asked().get()
+    boat = data.departures[0]
+    assert (boat.forecast_status, boat.forecast_reason, data.forecast_collected_at) == (
+        "unknown",
+        None,
+        None,
+    )
+
+
+@pytest.mark.parametrize(
+    ("departure", "expected"),
+    [
+        (
+            {"forecast_status": "not_operating", "forecast_reason": " 풍랑  주의보 "},
+            ("not_operating", "풍랑 주의보"),
+        ),
+        ({"forecast_status": "not_operating", "forecast_reason": None}, ("not_operating", None)),
+        ({"forecast_status": "not_operating", "forecast_reason": 7}, ("not_operating", None)),
+        (
+            {"forecast_status": "not_operating", "forecast_reason": "가" * 101},
+            ("not_operating", "가" * 100),
+        ),
+        ({"forecast_status": "operating", "forecast_reason": "안개"}, ("operating", None)),
+        ({"forecast_status": "unknown", "forecast_reason": "안개"}, ("unknown", None)),
+        ({"forecast_status": "delayed", "forecast_reason": "안개"}, ("unknown", None)),
+        ({"forecast_status": None}, ("unknown", None)),
+        ({"forecast_status": ["not_operating"]}, ("unknown", None)),
+    ],
+)
+async def test_only_a_known_cancellation_is_passed_on(
+    departure: dict[str, Any], expected: tuple[str, str | None]
+) -> None:
+    asked = _Asked(
+        lambda request: httpx.Response(200, json=_with(request.url.params["date"], departure))
+    )
+    boat = (await asked.get()).departures[0]
+    assert (boat.forecast_status, boat.forecast_reason) == expected
+
+
+@pytest.mark.parametrize(
+    ("value", "known"),
+    [("2026-12-23T07:07:00+09:00", True), (None, False), ("어제", False), ("2026-12-23T07:07:00", False)],
+)
+async def test_a_broken_forecast_time_does_not_hide_the_timetable(
+    value: str | None, known: bool
+) -> None:
+    asked = _Asked(
+        lambda request: httpx.Response(
+            200, json=_with(request.url.params["date"], {}, forecast_collected_at=value)
+        )
+    )
+    data = await asked.get()
+    assert (data.forecast_collected_at is not None) is known
+    assert data.departures
