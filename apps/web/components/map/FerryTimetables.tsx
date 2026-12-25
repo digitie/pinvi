@@ -4,10 +4,13 @@ import { InsightRetry } from '@/components/map/FuelStationGrades';
 import { DETAIL_ACTION_CLASS } from '@/components/map/PlaceDetailParts';
 import { kstClock, kstDate } from '@/lib/airportInsights';
 import {
+  cancelledLabel,
   fareLabel,
   ferryCollectedLabel,
   ferryDays,
   ferryIslands,
+  forecastLabel,
+  isCancelled,
   laterLabel,
   type FerryIsland,
 } from '@/lib/ferryTimetable';
@@ -32,6 +35,15 @@ const minuteOf = (ms: number) => Math.floor(ms / 60_000);
 
 type Timetable = InsightState<FerryTimetableResponse> | undefined;
 
+/** 결항한 배. 색만으로 구별하지 않게 "결항"을 글자로 적는다. */
+function CancelledBoats({ cancelled }: { cancelled: FerryIsland['cancelled'] }) {
+  return (
+    <p className="text-sm text-muted tabular-nums">
+      <span className="font-semibold text-error-text">결항</span> {cancelledLabel(cancelled)}
+    </p>
+  );
+}
+
 function IslandCard({ island, nowMs }: { island: FerryIsland; nowMs: number }) {
   const [next, ...later] = island.left;
   return (
@@ -45,7 +57,10 @@ function IslandCard({ island, nowMs }: { island: FerryIsland; nowMs: number }) {
           </p>
           <p className="text-sm text-muted tabular-nums">{laterLabel(later)}</p>
           <p className="text-xs text-muted tabular-nums">{fareLabel(island.fare)}</p>
+          {island.cancelled.length > 0 && <CancelledBoats cancelled={island.cancelled} />}
         </>
+      ) : island.cancelled.length > 0 ? (
+        <CancelledBoats cancelled={island.cancelled} />
       ) : (
         <p className="text-sm text-muted">오늘 남은 배가 없어요.</p>
       )}
@@ -89,24 +104,40 @@ function TodayBoats({ data, nowMs }: { data: FerryTimetableResponse; nowMs: numb
       </p>
     );
   const islands = ferryIslands(data.departures, nowMs);
-  const empty =
-    islands.length === 0
-      ? '오늘은 등록된 배편이 없어요.'
-      : islands[0]!.left.length === 0
-        ? '오늘 배가 모두 떠났어요.'
-        : null;
+  const anyCancelled = data.departures.some(isCancelled);
+  const allCancelled = anyCancelled && data.departures.every(isCancelled);
+  const first = islands[0];
+  const empty = !first
+    ? '오늘은 등록된 배편이 없어요.'
+    : first.left.length > 0
+      ? null
+      : allCancelled
+        ? '오늘 배가 모두 결항이에요.'
+        : first.cancelled.length > 0
+          ? '오늘 남은 배가 모두 결항이에요.'
+          : anyCancelled
+            ? '오늘 남은 배가 없어요.'
+            : '오늘 배가 모두 떠났어요.';
   return (
     <>
-      {empty ? (
+      {empty && (
         <p className="text-sm text-muted">{empty} 다른 날은 전체 시간표에서 볼 수 있어요.</p>
-      ) : (
+      )}
+      {first && (!empty || first.cancelled.length > 0) && (
         <IslandCards islands={islands} nowMs={nowMs} />
       )}
-      <p className="text-sm text-ink">결항은 출발 전에 선사에 확인해 주세요.</p>
+      <p className="text-sm text-ink">
+        {allCancelled
+          ? '다시 운항하는지는 선사에 확인해 주세요.'
+          : anyCancelled
+            ? '결항 표시가 없는 배도 출발 전에 선사에 확인해 주세요.'
+            : '결항은 출발 전에 선사에 확인해 주세요.'}
+      </p>
       <p className="text-xs text-muted">
         {[
           islands.length > 0 && '예정 시각 · 실시간 아님',
           ferryCollectedLabel(data, nowMs),
+          forecastLabel(data, nowMs),
           '출처: 공공데이터포털',
         ]
           .filter(Boolean)
@@ -119,19 +150,31 @@ function TodayBoats({ data, nowMs }: { data: FerryTimetableResponse; nowMs: numb
 function DepartureRow({ departure, nowMs }: { departure: FerryDeparture; nowMs: number }) {
   const [all, setAll] = useState(false);
   const gone = Date.parse(departure.departure_time) <= nowMs;
+  const cancelled = isCancelled(departure);
+  const dim = gone || cancelled;
   const { destinations } = departure;
   const rest = destinations.length - FIRST_DESTINATIONS;
   return (
     <li className="grid grid-cols-[4.5rem_minmax(0,1fr)] gap-2 px-3 py-2.5">
       <div className="tabular-nums">
-        <p className={`text-sm ${gone ? 'text-muted' : 'font-semibold text-ink'}`}>
-          {kstClock(departure.departure_time)}
+        <p className={`text-sm ${dim ? 'text-muted' : 'font-semibold text-ink'}`}>
+          {cancelled ? (
+            <s>{kstClock(departure.departure_time)}</s>
+          ) : (
+            kstClock(departure.departure_time)
+          )}
           {gone && <span className="sr-only"> 지난 배</span>}
         </p>
         {departure.vessel_name && <p className="text-xs text-muted">{departure.vessel_name}</p>}
       </div>
       <div>
-        <ul className={`text-sm ${gone ? 'text-muted' : 'text-ink'}`} aria-label="목적지와 요금">
+        {cancelled && (
+          <p className="text-sm text-muted">
+            <span className="font-semibold text-error-text">결항</span>
+            {departure.forecast_reason && ` · ${departure.forecast_reason}`}
+          </p>
+        )}
+        <ul className={`text-sm ${dim ? 'text-muted' : 'text-ink'}`} aria-label="목적지와 요금">
           {withOccurrenceKeys(
             all ? destinations : destinations.slice(0, FIRST_DESTINATIONS),
             ({ port_name: name }) => name,
@@ -287,8 +330,8 @@ function FullTimetable({
 }
 
 /**
- * 여객선 항구 상세(ADR-086) — 목적지별 다음 배와 오늘 남은 배, 펼치면 하루 전체 시간표. 계획 시간표일 뿐이라 운항이나
- * 결항을 말하지 않는다. 시간표를 받지 못하면 받지 못했다고 적는다.
+ * 여객선 항구 상세(ADR-086) — 목적지별 다음 배와 오늘 남은 배, 펼치면 하루 전체 시간표. 결항은 그날 아침 운항예보가 결항이라고 한
+ * 배에만 적고, 모르는 배는 아무 말도 하지 않는다. 시간표를 받지 못하면 받지 못했다고 적는다.
  */
 export function FerryTimetables({
   portKey,

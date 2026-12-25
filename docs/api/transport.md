@@ -321,6 +321,7 @@ true일 때만(서버 계산: `PINVI_KOR_TRAVEL_MAP_TRANSPORT_ENABLED` + 인증�
 - `forecast_status`: `not_operating`은 예보가 결항이라고 한 편, `operating`은 운항이라고 한 편, `unknown`은 모르는 편이다. **`unknown`과 `operating`은 화면에서
   다르게 표시하지 않는다.** `forecast_reason`은 결항 사유 원문이고 없을 수 있다. transport가 이 값을 주지 않거나 모르는 값을 주면 `unknown`과 null이며, 시간표는 그대로 준다.
 - `forecast_collected_at`은 그날의 운항예보를 받은 시각이다. 예보는 아침에 그날 것만 받으므로 다른 날은 null이다.
+- 화면은 결항한 배에 "결항"을 글자로 적고 사유를 붙인다. 결항한 배는 다음 배로 세지 않는다. 결항이 있는 날에만 "결항은 오늘 07:07에 받은 예보"처럼 받은 시각을 적는다.
 - 오류: 404 `FERRY_TIMETABLE_UNAVAILABLE`(항구가 없거나 transport가 아직 시간표를 주지 않음), 503 `TRANSPORT_EXPORT_UNAVAILABLE`.
 
 ### `GET /transport/rail-stations/timetable?identity_key=`

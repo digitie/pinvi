@@ -9,7 +9,8 @@ import { expect, test, type Locator, type Page } from './fixtures';
  * - 공항: 오늘 출발·도착 전환(요청 1건), 앞으로의 편 10개 + "더 보기", 주차장별 여유/전체 면, "지금 평소보다 붐빔",
  *   요일·시간대 패턴(숫자 표는 공통 VirtualTable). 390px에서 가로로 넘치지 않는다.
  * - 역: 일반철도·KTX 노선(`timetable_supported=false`)은 부르지 않고, 도시철도 노선마다 다음 열차·첫차·막차.
- * - 여객선 항구: 목적지별 다음 배와 전체 시간표(오늘부터 7일). 계획 시간표라 운항이나 결항을 말하지 않는다.
+ * - 여객선 항구: 목적지별 다음 배와 전체 시간표(오늘부터 7일). 결항은 예보가 결항이라고 한 배에만 적고, 값이
+ *   없으면(옛 transport) 말하지 않는다.
  * - 시트는 실지도 canvas가 있어야 마커를 누를 수 있어 `test:e2e:map-canvas`(이름 접두어 "교통 장소 상세 시트")에서만 돈다.
  *
  * PinVi API는 `page.route`로 대신한다(서버 투영·오류 의미는 api `test_transport_airport_rail_api.py`가 고정한다).
@@ -73,6 +74,8 @@ const PORT = {
   name: '인천 여객선터미널',
   category: '06060000',
   category_label: '여객선터미널',
+  marker_color: 'P-10',
+  marker_icon: 'ferry',
 };
 const PORT_KEY = 'data_go_kr_maritime:SEA1';
 const PORT_ON = {
@@ -883,6 +886,37 @@ for (const [size, viewport] of [
       await expect(full).toContainText('이날은 등록된 배편이 없어요.');
       expect(calls.ferryDays).toHaveLength(2);
       expect(calls.ferryDays[1]! > calls.ferryDays[0]!).toBe(true);
+      expect(await horizontalOverflow(page)).toBeLessThanOrEqual(0);
+    });
+
+    test('교통 장소 상세 시트 — 여객선 항구: 결항한 배는 시각과 사유를 적고 다음 배로 세지 않는다', async ({
+      page,
+    }) => {
+      const body = ferryBody(PORT_KEY, '');
+      const reason = '풍랑주의보';
+      const departures = body.departures.map((boat, i) => ({
+        ...boat,
+        forecast_status: i === 1 ? 'not_operating' : 'unknown',
+        forecast_reason: i === 1 ? reason : null,
+      }));
+      await mockRoutes(page, {
+        features: [PORT],
+        cards: { [PORT.feature_id]: PORT_ON },
+        overrides: { ferry: { body: { ...body, forecast_collected_at: iso(-30), departures } } },
+      });
+      const sheet = await openExploreDetailSheet(page, PORT);
+      const cards = sheet.getByRole('list', { name: '목적지별 다음 배' }).getByRole('listitem');
+      await expect(cards.first()).toContainText(
+        /^덕적도\d\d:\d\d 1시간 (40|39)분 뒤오늘 마지막 배요금 정보 없음결항 \d\d:\d\d \(풍랑주의보\)$/,
+      );
+      await expect(cards.nth(1)).toContainText(/^[가-힣]+결항 \d\d:\d\d \(풍랑주의보\)$/);
+      await expect(sheet).toContainText('결항 표시가 없는 배도 출발 전에 선사에 확인해 주세요.');
+      await expect(sheet).toContainText(/결항은 .*\d\d:\d\d에 받은 예보/);
+
+      await sheet.getByRole('button', { name: '전체 시간표' }).click();
+      const full = sheet.getByRole('region', { name: '전체 시간표' });
+      await expect(full.getByText('결항', { exact: true })).toHaveCount(1);
+      await expect(full).toContainText(`결항 · ${reason}`);
       expect(await horizontalOverflow(page)).toBeLessThanOrEqual(0);
     });
 

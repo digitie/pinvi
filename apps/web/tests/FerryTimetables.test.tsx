@@ -26,8 +26,6 @@ const boat = (time: string, vessel: string | null, stops: Stop[], day = '2026-12
   departure_time: `${day}T${time}:00+09:00`,
   vessel_name: vessel,
   destinations: stops.map(([port_name, fare_krw]) => ({ port_name, fare_krw })),
-  forecast_status: 'unknown' as const,
-  forecast_reason: null,
 });
 const BOATS = [
   boat('08:00', '가나호', [['연평도', 60100]]),
@@ -38,7 +36,10 @@ const BOATS = [
   boat('14:30', null, [['덕적도', 24000]]),
 ];
 
-function timetable(extra: Partial<FerryTimetableResponse> = {}): FerryTimetableResponse {
+/** 배편은 서버가 준 모양 그대로 넣는다. 옛 서버의 답에는 결항 값이 없다. */
+type Extra = Omit<Partial<FerryTimetableResponse>, 'departures'> & { departures?: unknown[] };
+
+function timetable(extra: Extra = {}): FerryTimetableResponse {
   return FerryTimetableResponseSchema.parse({
     port_key: KEY,
     service_date: '2026-12-23',
@@ -168,6 +169,85 @@ describe('여객선 항구 — 오늘 탈 수 있는 배', () => {
     open();
     await settled();
     expect(text()).toContain('3일 전에 받은 시간표(12월 20일)');
+  });
+});
+
+describe('여객선 항구 — 결항', () => {
+  const off = (source: ReturnType<typeof boat>, reason: string | null = '풍랑주의보') => ({
+    ...source,
+    forecast_status: 'not_operating',
+    forecast_reason: reason,
+  });
+  const FORECAST = { forecast_collected_at: '2026-12-23T07:07:00+09:00' };
+  const cards = () =>
+    within(screen.getByRole('list', { name: '목적지별 다음 배' }))
+      .getAllByRole('listitem')
+      .map((card) => card.textContent);
+  const show = async (departures: unknown[], extra: Record<string, unknown> = FORECAST) => {
+    ferryTimetable.mockResolvedValue(timetable({ ...extra, departures } as never));
+    open();
+    await settled();
+  };
+
+  it('결항한 배는 다음 배로 세지 않고 시각과 사유를 글자로 적는다', async () => {
+    await show([BOATS[0]!, off(BOATS[1]!), BOATS[2]!]);
+    expect(cards()).toEqual([
+      '덕적도14:30 3시간 10분 뒤오늘 마지막 배24,000원결항 12:00 (풍랑주의보)',
+      '자월도결항 12:00 (풍랑주의보)',
+      '연평도오늘 남은 배가 없어요.',
+    ]);
+    expect(text()).toContain('결항 표시가 없는 배도 출발 전에 선사에 확인해 주세요.');
+    expect(text()).toContain('오늘 06:10 수집 · 결항은 오늘 07:07에 받은 예보 · 출처');
+    const rows = within(within(openFull()).getByRole('list', { name: '배 시간표' }));
+    expect(rows.getAllByText('결항')).toHaveLength(1);
+    expect(rows.getByText('결항').parentElement).toHaveTextContent('결항 · 풍랑주의보');
+  });
+
+  it.each([
+    ['전편 결항', BOATS.map((b) => off(b)), '오늘 배가 모두 결항이에요.', 3],
+    ['남은 배만 결항', [BOATS[0]!, off(BOATS[1]!)], '오늘 남은 배가 모두 결항이에요.', 3],
+    [
+      '지난 배만 있고 하나가 결항',
+      [off(BOATS[0]!), boat('09:00', null, [['연평도', 1]])],
+      '오늘 남은 배가 없어요.',
+      0,
+    ],
+    ['지난 배가 모두 결항', [off(BOATS[0]!)], '오늘 배가 모두 결항이에요.', 0],
+  ])('%s — 떠났다고 적지 않는다', async (_name, departures, message, count) => {
+    await show(departures);
+    expect(text()).toContain(`${message} 다른 날은 전체 시간표에서 볼 수 있어요.`);
+    expect(text()).not.toContain('모두 떠났어요');
+    expect(text()?.includes('다시 운항하는지는 선사에 확인해 주세요.')).toBe(
+      message === '오늘 배가 모두 결항이에요.',
+    );
+    if (count) expect(cards()).toHaveLength(count);
+    else expect(screen.queryByRole('list', { name: '목적지별 다음 배' })).toBeNull();
+  });
+
+  it('사유나 예보 시각이 없어도 결항은 적는다', async () => {
+    await show([off(BOATS[1]!, null)], {});
+    expect(cards()[0]).toBe('덕적도결항 12:00');
+    expect(text()).toContain('결항은 운항예보 기준');
+  });
+
+  it('모르는 배와 운항 예보인 배, 옛 서버의 답은 화면이 같다', async () => {
+    const seen = [];
+    for (const status of [undefined, 'unknown', 'operating', 'delayed']) {
+      ferryTimetable.mockResolvedValue(
+        timetable({
+          ...(status && FORECAST),
+          departures: BOATS.map((b) => (status ? { ...b, forecast_status: status } : b)),
+        } as never),
+      );
+      const { container, unmount } = open();
+      await settled();
+      openFull();
+      seen.push(container.innerHTML.replaceAll(/_r_\w+_|«\w+»/g, 'id'));
+      unmount();
+    }
+    expect(new Set(seen).size).toBe(1);
+    expect(seen[0]).toContain('결항은 출발 전에 선사에 확인해 주세요.');
+    expect(seen[0]!.match(/결항/g)).toHaveLength(1);
   });
 });
 
