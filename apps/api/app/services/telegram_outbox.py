@@ -22,7 +22,7 @@ import asyncio
 import logging
 import time
 import uuid
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager, suppress
 from typing import TYPE_CHECKING
 
@@ -236,7 +236,9 @@ class _SystemOutboxDelivery:
             )
 
 
-async def process_system_outbox(batch_size: int | None = None) -> OutboxBatchResult:
+async def process_system_outbox(
+    batch_size: int | None = None, *, stopping: Callable[[], bool] | None = None
+) -> OutboxBatchResult:
     """한 바퀴 — common `process_outbox`(예약 commit → 건마다 lease 갱신 → 전송 → 결과 commit)."""
     from app.db import session as db_session
 
@@ -256,6 +258,7 @@ async def process_system_outbox(batch_size: int | None = None) -> OutboxBatchRes
                 api_base=settings.pinvi_telegram_api_base,
             ),
             on_result=delivery.on_result,
+            stopping=stopping,
         )
 
 
@@ -364,11 +367,22 @@ async def run_body_retention() -> int:
     return purged
 
 
-async def _drain_loop(interval: float, batch_size: int) -> None:
+# 멈출 때 보내던 한 건을 기다리는 시간의 여유(전송 시한에 더한다). 결과를 DB에 적을 시간이다.
+_STOP_MARGIN_SECONDS = 2.0
+
+
+async def _pause(stop: asyncio.Event, seconds: float) -> None:
+    """`seconds`만큼 쉰다. 멈춤 신호가 오면 바로 돌아온다."""
+    with suppress(TimeoutError):
+        await asyncio.wait_for(stop.wait(), timeout=seconds)
+
+
+async def _drain_loop(interval: float, batch_size: int, stop: asyncio.Event) -> None:
+    """멈춤 신호를 받으면 새 건을 집지 않고, 보내던 한 건의 결과까지 적은 뒤 끝낸다."""
     from app.services.telegram_notifications import drain_fair
 
     last_retention: float | None = None
-    while True:
+    while not stop.is_set():
         if last_retention is None or time.monotonic() - last_retention >= (
             BODY_RETENTION_INTERVAL_SECONDS
         ):
@@ -382,18 +396,18 @@ async def _drain_loop(interval: float, batch_size: int) -> None:
             # 옛 표 이관이 실패해도(옛 표 삭제·권한·형식 위반 행) 새 outbox와 일정 알림 발송은 멈추지 않는다.
             logger.warning("telegram legacy outbox sweep 실패", exc_info=True)
         try:
-            result = await process_system_outbox(batch_size)
+            result = await process_system_outbox(batch_size, stopping=stop.is_set)
             # 사용자별 순번으로 한 바퀴 처리한다. 한 사용자의 backlog가 다른 사용자를 밀지 않는다.
-            notified = await drain_fair(limit=batch_size)
+            notified = await drain_fair(limit=batch_size, stopping=stop.is_set)
             # 어느 쪽이든 배치가 가득이면 즉시 한 번 더, 아니면 interval 대기. 시스템 outbox는 전송 한도에 걸려
             # 배치보다 적게 예약할 수 있다 — 그때는 interval 뒤 다시 본다.
             if result.claimed < send_limits(batch_size).batch and notified < batch_size:
-                await asyncio.sleep(interval)
+                await _pause(stop, interval)
         except asyncio.CancelledError:
             raise
         except Exception:
             logger.warning("telegram outbox drain 실패", exc_info=True)
-            await asyncio.sleep(interval)
+            await _pause(stop, interval)
 
 
 @asynccontextmanager
@@ -402,10 +416,12 @@ async def telegram_outbox_worker_lifespan(app: FastAPI) -> AsyncIterator[None]:
     if not settings.pinvi_telegram_outbox_worker_enabled:
         yield
         return
+    stop = asyncio.Event()
     task = asyncio.create_task(
         _drain_loop(
             settings.pinvi_telegram_outbox_drain_interval_seconds,
             settings.pinvi_telegram_outbox_batch_size,
+            stop,
         ),
         name="telegram-outbox-drain",
     )
@@ -413,7 +429,14 @@ async def telegram_outbox_worker_lifespan(app: FastAPI) -> AsyncIterator[None]:
     try:
         yield
     finally:
-        task.cancel()
+        # 바로 취소하면 Telegram이 이미 받은 메시지의 결과를 적지 못해 같은 메시지가 다시 간다.
+        stop.set()
+        done, _ = await asyncio.wait(
+            {task}, timeout=settings.pinvi_telegram_timeout_seconds + _STOP_MARGIN_SECONDS
+        )
+        if not done:
+            logger.warning("telegram outbox worker가 제때 끝나지 않아 취소합니다")
+            task.cancel()
         with suppress(asyncio.CancelledError):
             await task
         app.state.telegram_outbox_worker = None

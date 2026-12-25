@@ -8,6 +8,7 @@ from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
 import pytest
+from fastapi import FastAPI
 from sqlalchemy import select
 
 from app.clients.telegram import TelegramError
@@ -262,6 +263,44 @@ async def test_cancelled_worker_releases_claim(
     provider.block = None
     assert await worker()
     assert len(provider.sent) == 1
+
+
+async def test_stopping_worker_records_the_message_being_sent(
+    client: Any,
+    verified_user: Any,
+    auth_cookies: Any,
+    session_factory: Any,
+    provider: Provider,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """API가 멈출 때 보내던 메시지는 결과까지 적고, 다음 메시지는 집지 않는다. 다시 켜도 두 번 가지 않는다."""
+    from app.core.config import settings
+    from app.services.telegram_outbox import telegram_outbox_worker_lifespan
+
+    monkeypatch.setattr(settings, "pinvi_telegram_outbox_worker_enabled", True)
+    monkeypatch.setattr(settings, "pinvi_telegram_outbox_drain_interval_seconds", 0.05)
+    trip_id, _, cookies = await setup_trip(client, verified_user, auth_cookies, session_factory)
+    for _ in range(2):
+        assert (await send(client, trip_id, cookies)).status_code < 300
+
+    async def statuses() -> list[str]:
+        async with session_factory() as db:
+            return sorted((await db.scalars(select(TelegramDelivery.status))).all())
+
+    provider.block = asyncio.Event()
+    async with telegram_outbox_worker_lifespan(FastAPI()):
+        await asyncio.wait_for(provider.started.wait(), timeout=10)
+        asyncio.get_running_loop().call_later(0.3, provider.block.set)
+    assert len(provider.sent) == 1
+    assert await statuses() == ["pending", "sent"]
+
+    async with telegram_outbox_worker_lifespan(FastAPI()):
+        for _ in range(200):
+            if await statuses() == ["sent", "sent"]:
+                break
+            await asyncio.sleep(0.05)
+    assert await statuses() == ["sent", "sent"]
+    assert len(provider.sent) == 2
 
 
 async def test_owner_only_and_preferences_validation(

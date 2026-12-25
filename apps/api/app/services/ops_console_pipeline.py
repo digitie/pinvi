@@ -79,7 +79,7 @@ from sqlalchemy.ext.asyncio import AsyncConnection
 from app.core.ops_console import OPS_REDACTOR, SCHEMA
 from app.db import session as db_session
 from app.services import ops_dagster, ops_failures, ops_registry
-from app.services.ops_console_read import BadQuery, _ledger, cursor_codec
+from app.services.ops_console_read import ACTION_LOST_SQL, BadQuery, _ledger, cursor_codec
 from app.services.ops_dagster import PINVI_DAGSTER_REPOSITORY_NAME
 
 TERMINAL = TERMINAL_RUN_STATUSES
@@ -1364,8 +1364,10 @@ async def overview(
                 (
                     await conn.execute(
                         text(
-                            "SELECT action_id::text AS action_id, action, target_kind, target_id, result, "  # noqa: S608
-                            f"actor, created_at FROM {_q('ops_action')} WHERE state = 'done' "
+                            "SELECT action_id::text AS action_id, action, target_kind, target_id, "  # noqa: S608
+                            f"CASE WHEN {ACTION_LOST_SQL} THEN 'unknown' ELSE result END AS result, "
+                            f"actor, created_at FROM {_q('ops_action')} "
+                            f"WHERE (state = 'done' OR {ACTION_LOST_SQL}) "
                             f"AND {ACTION_VISIBLE_SQL} ORDER BY created_at DESC LIMIT 10"
                         ),
                         {"audit_actor": audit_actor},
