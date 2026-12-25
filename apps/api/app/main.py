@@ -9,7 +9,7 @@ import asyncio
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, HTTPException
+from fastapi import Depends, FastAPI, HTTPException
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from kortravelcommon.ops.request_log import RequestLogMiddleware
@@ -41,7 +41,11 @@ from app.core.ops_console import ops_telemetry_lifespan, request_client_key, req
 from app.middleware.admin_proxy import AdminProxyMiddleware
 from app.middleware.geofence import GeofenceMiddleware, validate_geofence_configuration
 from app.middleware.location_audit import LocationAuditMiddleware
-from app.middleware.prometheus import PrometheusMetricsMiddleware, prometheus_metrics
+from app.middleware.prometheus import (
+    PrometheusMetricsMiddleware,
+    metrics_access,
+    prometheus_metrics,
+)
 from app.middleware.rate_limit import RateLimitMiddleware, rate_limit_config_warnings
 from app.middleware.request_id import RequestIdMiddleware, StructlogRequestContextMiddleware
 from app.middleware.security_headers import (
@@ -173,7 +177,7 @@ app.add_middleware(
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
-    expose_headers=["Retry-After"],
+    expose_headers=["ETag", "Retry-After", "X-Request-ID"],
 )
 app.add_middleware(SecurityHeadersMiddleware)
 # 접속 주소와 관리자 표시를 정하므로 가장 바깥에 둔다.
@@ -191,6 +195,7 @@ if settings.pinvi_prometheus_metrics_enabled:
         settings.pinvi_prometheus_metrics_path,
         prometheus_metrics,
         methods=["GET"],
+        dependencies=[Depends(metrics_access)],
         include_in_schema=False,
     )
 

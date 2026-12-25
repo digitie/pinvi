@@ -41,6 +41,10 @@ class HealthDbResponse(BaseModel):
 
 
 class CacheTargetSyncHealthResponse(BaseModel):
+    ready: bool
+
+
+class CacheTargetSyncStatus(BaseModel):
     enabled: bool
     ready: bool
     disabled_reason: str | None

@@ -163,6 +163,8 @@ services:
       PINVI_MCP_JWT_SECRET: ${PINVI_MCP_JWT_SECRET:-pinvi-smoke-jwt-secret-32-bytes-minimum}
       # app-web과 나누는 내부 비밀. 비우면 관리 API만 닫힌다(docs/architecture/admin-login.md).
       PINVI_ADMIN_PROXY_SECRET: ${PINVI_ADMIN_PROXY_SECRET:-}
+      # `/metrics`를 읽는 쪽과 나누는 지표 전용 토큰.
+      PINVI_METRICS_TOKEN: ${PINVI_METRICS_TOKEN:-}
       PINVI_TELEGRAM_PLANNER_KEY: ${PINVI_TELEGRAM_PLANNER_KEY:-}
       PINVI_TELEGRAM_PLANNER_KEY_NEXT: ${PINVI_TELEGRAM_PLANNER_KEY_NEXT:-}
       # 보존기한 파기(ADR-083). 되돌릴 수 없는 삭제라 기본 off — 운영자가 dry-run 영수증을 승인한 뒤 켠다.
@@ -603,6 +605,14 @@ services:
     container_name: ${PINVI_DOCKER_PROJECT:-pinvi-app}-prometheus
     restart: unless-stopped
     user: "${PINVI_PROMETHEUS_RUN_AS_USER:-0}"
+    # 지표를 읽을 때 보내는 토큰. 설정 파일은 환경 변수를 읽지 못해 시작할 때 파일로 적는다.
+    environment:
+      PINVI_METRICS_TOKEN: ${PINVI_METRICS_TOKEN:-}
+    entrypoint:
+      - /bin/sh
+      - -c
+      - 'umask 077 && printf %s "$$PINVI_METRICS_TOKEN" > /tmp/pinvi-metrics-token && exec /bin/prometheus "$$@"'
+      - prometheus
     command:
       - --config.file=/etc/prometheus/prometheus.yml
       - --storage.tsdb.path=/prometheus

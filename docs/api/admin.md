@@ -62,6 +62,7 @@ RBAC 상세는 [`docs/architecture/admin-rbac.md`](../architecture/admin-rbac.md
 | `POST /admin/feature-requests/{id}/approve\|reject`               | 검토 → 신규 장소 service 요청 큐 / 변경·폐쇄 admin 릴레이 | 8      |
 | `GET/PATCH/DELETE /admin/category-mappings[/{category_key}]`      | category catalog + Pinvi marker override             | 6      |
 | `GET /admin/ops/pinvi/etl-summary`                                          | kor-travel-map ops 요약(PinVi 쪽은 `{ops}` 카탈로그·패널) | 5      |
+| `GET /admin/ops/pinvi/cache-target-sync`                                    | Map cache target 동기화의 저장된 상태([health.md](health.md) §1.4) | 5      |
 | `GET /admin/dedup-review`                                         | Record Linkage 후보 조회                             | 5      |
 | `POST /admin/dedup-review/{review_id}/verdict`                    | Record Linkage 후보 판정 + audit                     | 5      |
 | `GET /admin/features/{id}/sources`                                | source_links                                         | 5      |

@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
+
 from app.api.v1.healthz import cache_target_sync_health
 from app.models.cache_target_sync import KtmCacheTargetConsumer
+from app.services.cache_target_status import cache_target_sync_status
 from app.services.feature_cache import CachedFeature, FeatureCache, FeatureCacheGenerationObserver
 
 
@@ -57,10 +60,36 @@ async def test_cache_target_health_is_default_off_and_contains_no_credentials(
     session_factory,
 ) -> None:  # type: ignore[no-untyped-def]
     async with session_factory() as db:
-        response = await cache_target_sync_health(db)
+        assert (await cache_target_sync_health(db)).model_dump() == {"ready": False}
+        response = await cache_target_sync_status(db)
 
     assert response.enabled is False
     assert response.ready is False
     assert response.disabled_reason == "network_disabled_by_default"
     assert "token" not in response.model_dump_json().lower()
     assert "host" not in response.model_dump_json().lower()
+
+
+async def test_cache_target_status_is_served_to_operators(client, session_factory, auth_cookies):  # type: ignore[no-untyped-def]
+    from app.models.user import User
+
+    async with session_factory() as db:
+        users = {
+            role: User(
+                email=f"cache-target-{role}@pinvi.test",
+                status="active",
+                roles=["user"] if role == "user" else ["user", role],
+                email_verified_at=datetime.now(UTC),
+            )
+            for role in ("user", "operator")
+        }
+        db.add_all(users.values())
+        await db.commit()
+        ids = {role: str(user.user_id) for role, user in users.items()}
+    path = "/admin/ops/pinvi/cache-target-sync"
+    assert (await client.get(path)).status_code == 404
+    assert (await client.get(path, cookies=auth_cookies(ids["user"]))).status_code == 404
+    shown = await client.get(path, cookies=auth_cookies(ids["operator"]))
+    assert shown.status_code == 200, shown.text
+    assert shown.json()["data"]["disabled_reason"] == "network_disabled_by_default"
+    assert (await client.get("/health/cache-target-sync")).json() == {"ready": False}

@@ -15,6 +15,7 @@ from fastapi import HTTPException, Request
 from kortravelcommon.pool_status import read_pool_status
 from kortravelcommon.prometheus_http import HttpObservation, instrument_http, metric_route
 from kortravelcommon.prometheus_multiprocess import SingleFlightRegistry, SingleFlightTimeout
+from kortravelcommon.web.metrics_auth import bearer_metrics_dependency
 from kortravelcommon.web.metrics_response import metrics_response
 from prometheus_client import (
     CollectorRegistry,
@@ -79,6 +80,10 @@ class PrometheusMetricsMiddleware(BaseHTTPMiddleware):
         return await instrument_http(
             request.method, lambda: call_next(request), observe, in_progress=in_progress
         )
+
+
+#: `/metrics`에 거는 지표 전용 Bearer 토큰 확인. 설정한 토큰을 쓸 수 없으면 404, 요청의 토큰이 다르면 401이다.
+metrics_access = bearer_metrics_dependency(lambda: settings.pinvi_metrics_token.get_secret_value())
 
 
 async def prometheus_metrics() -> Response:

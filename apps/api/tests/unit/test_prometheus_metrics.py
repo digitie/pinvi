@@ -4,12 +4,14 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from kortravelcommon.testing.prometheus import (
     assert_counter_preinitialized,
     assert_rules_metrics_exposed,
 )
+from pydantic import SecretStr
 
 from app.core import admin_roles_issue_metrics
 from app.core.config import settings
@@ -188,3 +190,46 @@ def test_admin_issue_series_exist_in_fresh_scrape() -> None:
         "pinvi_web_admin_roles_issues_total",
         {"issue": admin_roles_issue_metrics.ADMIN_ROLES_ISSUE_KINDS},
     )
+
+
+TOKEN = "t" * 32
+
+
+@pytest.mark.parametrize(
+    ("configured", "header", "expected"),
+    [
+        (TOKEN, f"Bearer {TOKEN}", 200),
+        (TOKEN, None, 401),
+        (TOKEN, f"Bearer {TOKEN}x", 401),
+        (TOKEN, f"Basic {TOKEN}", 401),
+        ("", None, 404),
+        ("", "Bearer ", 404),
+        ("t" * 31, "Bearer " + "t" * 31, 404),
+        ("t" * 20 + " " + "t" * 20, "Bearer " + "t" * 20 + " " + "t" * 20, 404),
+    ],
+)
+def test_app_metrics_need_the_metrics_token(
+    monkeypatch: pytest.MonkeyPatch, configured: str, header: str | None, expected: int
+) -> None:
+    from app.main import app
+
+    monkeypatch.setattr(settings, "pinvi_metrics_token", SecretStr(configured))
+    client = TestClient(app)
+    response = client.get("/metrics", headers={"Authorization": header} if header else {})
+    assert response.status_code == expected
+    if expected == 200:
+        assert "pinvi_api_http_requests_total" in response.text
+    else:
+        assert "pinvi_api" not in response.text
+    if expected == 401:
+        assert response.headers["www-authenticate"] == "Bearer"
+
+
+def test_cors_exposes_response_headers() -> None:
+    from app.main import app
+
+    origin = settings.pinvi_cors_allowed_origins[0]
+    response = TestClient(app).get("/health", headers={"Origin": origin})
+    exposed = response.headers["access-control-expose-headers"].lower()
+    assert {"etag", "retry-after", "x-request-id"} <= set(exposed.split(", "))
+    assert response.headers["x-request-id"]
