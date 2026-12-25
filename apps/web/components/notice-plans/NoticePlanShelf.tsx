@@ -8,6 +8,7 @@ import { NoticePlanCopyDialog } from '@/components/notice-plans/NoticePlanCopyDi
 import { NoticePlanHighlights } from '@/components/notice-plans/NoticePlanHighlights';
 import { buttonClassName } from '@/components/ui/button-styles';
 import { apiClient } from '@/lib/api';
+import { pendingProps } from '@/lib/pending';
 import { ApiError, noticePlanApi } from '@pinvi/api-client';
 import type { NoticePlan } from '@pinvi/schemas';
 import { ChevronDown, CopyPlus, Loader2, MapPin, RefreshCw } from 'lucide-react';
@@ -165,7 +166,7 @@ function NoticePlanShelfView0({ viewModel }: { viewModel: NoticePlanShelfView0Mo
             void loadPlans();
           }}
           className="inline-flex min-h-11 w-fit items-center gap-2 rounded-sm border border-hairline bg-canvas px-3 text-sm font-semibold text-ink hover:bg-surface-soft"
-          disabled={loading}
+          {...pendingProps(loading)}
         >
           {loading ? (
             <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />

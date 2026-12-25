@@ -14,6 +14,7 @@ import {
   type AdminCategoryMappingListParams,
 } from '@pinvi/api-client';
 import { apiClient } from '@/lib/admin-api';
+import { pendingProps } from '@/lib/pending';
 import { CATEGORY_MARKER, markerStyleFor, paletteHex, paletteLabelColor } from '@pinvi/domain';
 import type { AdminCategoryMappingItem, AdminCategoryMappingUpdateRequest } from '@pinvi/schemas';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -367,6 +368,8 @@ function useAdminCategoryMappingPageModel() {
     mutationError,
     mutationMessage,
     mutationPending,
+    rollbackPending: rollbackMutation.isPending,
+    updatePending: updateMutation.isPending,
     onSearch,
     overrideCount,
     queryInput,
@@ -546,12 +549,14 @@ function AdminCategoryMappingPageSection0_0({
     mutationMessage,
     mutationPending,
     rollbackOverride,
+    rollbackPending,
     saveOverride,
     selectedRow,
     setAccessReason,
     setDraftColor,
     setDraftDisplayName,
     setDraftIcon,
+    updatePending,
   } = viewModel;
   if (selectedRow == null) return null;
   return (
@@ -630,8 +635,9 @@ function AdminCategoryMappingPageSection0_0({
         <div className="flex items-end gap-2">
           <button
             type="submit"
-            disabled={!accessReason.trim() || !isDirty || mutationPending}
-            className="inline-flex h-9 items-center gap-1 rounded-sm border border-hairline px-3 text-sm disabled:opacity-50"
+            disabled={!updatePending && (!accessReason.trim() || !isDirty || mutationPending)}
+            {...pendingProps(updatePending)}
+            className="inline-flex h-9 items-center gap-1 rounded-sm border border-hairline px-3 text-sm disabled:opacity-50 aria-disabled:opacity-50"
             data-testid="admin-category-save"
           >
             <Save className="h-3.5 w-3.5" aria-hidden="true" />
@@ -640,8 +646,9 @@ function AdminCategoryMappingPageSection0_0({
           <button
             type="button"
             onClick={rollbackOverride}
-            disabled={!accessReason.trim() || mutationPending}
-            className="inline-flex h-9 items-center gap-1 rounded-sm border border-hairline px-3 text-sm disabled:opacity-50"
+            disabled={!rollbackPending && (!accessReason.trim() || mutationPending)}
+            {...pendingProps(rollbackPending)}
+            className="inline-flex h-9 items-center gap-1 rounded-sm border border-hairline px-3 text-sm disabled:opacity-50 aria-disabled:opacity-50"
             data-testid="admin-category-rollback"
           >
             <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />

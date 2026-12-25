@@ -8,6 +8,7 @@ import type { ConsentType, UserConsent } from '@pinvi/schemas';
 import { apiClient } from '@/lib/api';
 import { invalidateLocationConsent } from '@/lib/locationConsent';
 import { CONSENT_LEGAL_SLUG } from '@/lib/legalDocs';
+import { pendingProps } from '@/lib/pending';
 
 interface ConsentMeta {
   type: ConsentType;
@@ -151,8 +152,8 @@ export default function ConsentsSettingsPage() {
                   <button
                     type="button"
                     onClick={() => void withdraw(meta.type)}
-                    disabled={pending === meta.type}
-                    className="inline-flex min-h-11 items-center gap-1 rounded-sm border border-hairline px-3 text-sm font-semibold text-muted hover:bg-error-bg hover:text-error-text disabled:opacity-50"
+                    {...pendingProps(pending === meta.type)}
+                    className="inline-flex min-h-11 items-center gap-1 rounded-sm border border-hairline px-3 text-sm font-semibold text-muted hover:bg-error-bg hover:text-error-text disabled:opacity-50 aria-disabled:opacity-50"
                   >
                     {pending === meta.type && (
                       <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />

@@ -17,6 +17,7 @@ import {
   type AdminProviderSyncListParams,
 } from '@pinvi/api-client';
 import { apiClient } from '@/lib/admin-api';
+import { pendingProps } from '@/lib/pending';
 import type { AdminProviderDatasetSummary, AdminProviderImportJobRecord } from '@pinvi/schemas';
 import {
   keepPreviousData,
@@ -861,8 +862,9 @@ function AdminProviderSyncPageSection0_1({
           </button>
           <button
             type="submit"
-            disabled={cancelMutation.isPending || jobPaginationLocked}
-            className="inline-flex items-center gap-1 rounded-sm border border-ink bg-ink px-3 py-1 text-sm text-canvas disabled:opacity-50"
+            disabled={!cancelMutation.isPending && jobPaginationLocked}
+            {...pendingProps(cancelMutation.isPending)}
+            className="inline-flex items-center gap-1 rounded-sm border border-ink bg-ink px-3 py-1 text-sm text-canvas disabled:opacity-50 aria-disabled:opacity-50"
             data-testid="admin-provider-job-cancel-submit"
           >
             <Ban className="h-3.5 w-3.5" aria-hidden="true" />

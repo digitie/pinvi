@@ -4,6 +4,7 @@ import { ButtonLink } from '@/components/ui/Button';
 import { buttonClassName } from '@/components/ui/button-styles';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { apiClient } from '@/lib/api';
+import { pendingProps } from '@/lib/pending';
 import { ApiError, authApi } from '@pinvi/api-client';
 import type { AttachmentLibraryItem } from '@pinvi/schemas';
 import { Download, Trash2 } from 'lucide-react';
@@ -191,9 +192,9 @@ export default function MyFilesPage() {
                   <button
                     type="button"
                     onClick={() => void download(item.attachment_id)}
-                    disabled={busyId === item.attachment_id}
+                    {...pendingProps(busyId === item.attachment_id)}
                     aria-label="다운로드"
-                    className="focus-ring inline-flex size-11 items-center justify-center rounded-sm text-muted hover:bg-surface-soft hover:text-ink disabled:opacity-50"
+                    className="focus-ring inline-flex size-11 items-center justify-center rounded-sm text-muted hover:bg-surface-soft hover:text-ink disabled:opacity-50 aria-disabled:opacity-50"
                   >
                     <Download className="h-4 w-4" aria-hidden="true" />
                   </button>

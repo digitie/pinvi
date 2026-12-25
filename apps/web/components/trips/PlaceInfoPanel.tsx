@@ -32,6 +32,7 @@ import {
 } from '@/lib/usePlaceDetails';
 import { useMinuteNow, usePoiWeather } from '@/lib/usePoiWeather';
 import { useOpenedPoiWeather } from '@/lib/usePoiWeatherDetail';
+import { pendingProps } from '@/lib/pending';
 import {
   activeAlerts,
   cardIntroduction,
@@ -239,8 +240,9 @@ function HoursContent({
         <button
           type="button"
           onClick={onRefresh}
-          disabled={refreshing || state.status === 'loading'}
-          className="inline-flex min-h-11 items-center gap-1 rounded-sm border border-hairline px-3 text-xs font-semibold text-ink hover:bg-surface-soft disabled:opacity-60"
+          disabled={!refreshing && state.status === 'loading'}
+          {...pendingProps(refreshing)}
+          className="inline-flex min-h-11 items-center gap-1 rounded-sm border border-hairline px-3 text-xs font-semibold text-ink hover:bg-surface-soft disabled:opacity-60 aria-disabled:opacity-60"
           data-testid="place-info-refetch"
         >
           {refreshing ? (

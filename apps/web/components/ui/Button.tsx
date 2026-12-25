@@ -8,6 +8,7 @@ import {
   type ButtonVariant,
   buttonClassName,
 } from '@/components/ui/button-styles';
+import { pendingProps } from '@/lib/pending';
 import { Loader2 } from 'lucide-react';
 import Link, { type LinkProps } from 'next/link';
 import type { AnchorHTMLAttributes, ButtonHTMLAttributes, ReactNode } from 'react';
@@ -17,7 +18,7 @@ interface CommonProps {
   variant?: ButtonVariant;
   size?: ButtonSize;
   fullWidth?: boolean;
-  /** 진행 중 — aria-busy + 스피너, 라벨은 유지(레이아웃 시프트 없음), 클릭 차단. */
+  /** 진행 중 — aria-busy + 스피너, 라벨은 유지(레이아웃 시프트 없음), 클릭 차단. 초점은 단추에 남는다. */
   loading?: boolean;
   /** 조용한 문맥 상태 — 실패/성공 직후 outline 톤. 색만으로 전달하지 않도록 옆에 텍스트를 둔다. */
   state?: ButtonState;
@@ -48,11 +49,10 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
       ref={ref}
       type={type}
       className={buttonClassName({ variant, size, fullWidth, className })}
-      disabled={disabled || loading}
-      aria-busy={loading || undefined}
-      aria-disabled={disabled || loading || undefined}
+      disabled={disabled && !loading}
       data-state={state === 'idle' ? undefined : state}
       {...rest}
+      {...pendingProps(loading)}
     >
       {loading ? (
         <Loader2 className="size-4 shrink-0 animate-spin" aria-hidden="true" />

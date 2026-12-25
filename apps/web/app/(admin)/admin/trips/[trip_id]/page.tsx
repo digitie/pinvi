@@ -1044,6 +1044,7 @@ function AdminTripDetailPageView2({ viewModel }: { viewModel: AdminTripDetailPag
               <Button
                 type="button"
                 disabled={operationConfirmDisabled}
+                loading={acting}
                 onClick={onOperationSave}
                 data-testid="admin-trip-operation-confirm"
               >
@@ -1252,7 +1253,8 @@ function AdminTripDetailPageSection2_2({
           </Button>
           <Button
             type="button"
-            disabled={acting || reason.trim().length < 1}
+            disabled={reason.trim().length < 1}
+            loading={acting}
             onClick={onStatusSave}
             data-testid="admin-trip-action-confirm"
           >

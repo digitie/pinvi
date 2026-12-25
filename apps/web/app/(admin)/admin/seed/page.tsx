@@ -4,6 +4,7 @@ import { AdminPage } from '@/components/admin/AdminPage';
 import { AdminTable, type AdminTableColumn } from '@/components/admin/AdminTable';
 import { ApiError, adminApi, queryKeys } from '@pinvi/api-client';
 import { apiClient } from '@/lib/admin-api';
+import { pendingProps } from '@/lib/pending';
 import type { AdminSeedScenario } from '@pinvi/schemas';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Play, RefreshCw } from 'lucide-react';
@@ -257,8 +258,8 @@ function AdminSeedPageSection0_0({ viewModel }: { viewModel: AdminSeedPageView0M
               )}
               <button
                 type="submit"
-                disabled={runMutation.isPending}
-                className="inline-flex items-center gap-1 rounded-sm border border-hairline bg-ink px-3 py-1 text-sm text-canvas disabled:opacity-50"
+                {...pendingProps(runMutation.isPending)}
+                className="inline-flex items-center gap-1 rounded-sm border border-hairline bg-ink px-3 py-1 text-sm text-canvas disabled:opacity-50 aria-disabled:opacity-50"
                 data-testid="admin-seed-run"
               >
                 <Play className="h-3.5 w-3.5" aria-hidden="true" />

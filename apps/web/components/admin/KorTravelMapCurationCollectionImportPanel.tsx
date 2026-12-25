@@ -6,6 +6,7 @@ import { z } from 'zod';
 
 import { ApiError, adminApi, isRequestTimeoutError, queryKeys } from '@pinvi/api-client';
 import { apiClient } from '@/lib/admin-api';
+import { pendingProps } from '@/lib/pending';
 import type { KorTravelMapCurationCollectionImportResponse } from '@pinvi/schemas';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Download, RefreshCw } from 'lucide-react';
@@ -187,8 +188,8 @@ export function KorTravelMapCurationCollectionImportPanel() {
         <div className="flex items-end gap-2 md:col-span-4">
           <button
             type="submit"
-            disabled={importMutation.isPending}
-            className="inline-flex h-9 items-center gap-1 rounded-sm bg-cta px-3 text-sm font-semibold text-on-primary hover:bg-cta-hover disabled:opacity-60"
+            {...pendingProps(importMutation.isPending)}
+            className="inline-flex h-9 items-center gap-1 rounded-sm bg-cta px-3 text-sm font-semibold text-on-primary hover:bg-cta-hover disabled:opacity-60 aria-disabled:opacity-60"
             data-testid="admin-notice-canonical-import-submit"
           >
             <Download className="h-4 w-4" aria-hidden="true" />

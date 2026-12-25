@@ -9,6 +9,7 @@ import { NativeSelect } from '@/components/admin/ui/native-select';
 import { NativeSelectOption } from '@/components/admin/ui/native-select-option';
 import { ApiError, adminApi, queryKeys, type AdminDedupReviewListParams } from '@pinvi/api-client';
 import { apiClient } from '@/lib/admin-api';
+import { pendingProps } from '@/lib/pending';
 import type { AdminDedupDecision, AdminDedupReviewRecord } from '@pinvi/schemas';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check, GitMerge, RefreshCw, Search, X } from 'lucide-react';
@@ -535,8 +536,8 @@ function AdminDedupReviewPageSection0_0Part0Part1({
       )}
       <button
         type="submit"
-        disabled={decisionMutation.isPending}
-        className="inline-flex items-center gap-1 rounded-sm border border-hairline bg-ink px-3 py-1 text-sm text-canvas disabled:opacity-50"
+        {...pendingProps(decisionMutation.isPending)}
+        className="inline-flex items-center gap-1 rounded-sm border border-hairline bg-ink px-3 py-1 text-sm text-canvas disabled:opacity-50 aria-disabled:opacity-50"
         data-testid="admin-dedup-submit-verdict"
       >
         {decision === 'merged' ? (

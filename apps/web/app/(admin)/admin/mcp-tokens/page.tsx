@@ -11,6 +11,7 @@ import { FormField } from '@/components/forms/FormField';
 import { FormSelect } from '@/components/forms/FormSelect';
 import { ApiError, adminApi, queryKeys } from '@pinvi/api-client';
 import { apiClient } from '@/lib/admin-api';
+import { pendingProps } from '@/lib/pending';
 import type { McpToken } from '@pinvi/schemas';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -405,8 +406,8 @@ function AdminMcpTokensPageSection0_0({ viewModel }: { viewModel: AdminMcpTokens
         />
         <button
           type="submit"
-          disabled={issueMutation.isPending}
-          className="mt-7 inline-flex h-9 items-center justify-center gap-2 rounded-sm bg-cta hover:bg-cta-hover px-4 text-sm font-semibold text-on-primary disabled:opacity-50"
+          {...pendingProps(issueMutation.isPending)}
+          className="mt-7 inline-flex h-9 items-center justify-center gap-2 rounded-sm bg-cta hover:bg-cta-hover px-4 text-sm font-semibold text-on-primary disabled:opacity-50 aria-disabled:opacity-50"
         >
           <KeyRound className="h-4 w-4" aria-hidden="true" />
           {issueMutation.isPending ? '발급 중…' : '발급'}

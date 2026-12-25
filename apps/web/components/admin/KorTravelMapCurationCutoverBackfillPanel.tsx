@@ -2,6 +2,7 @@
 
 import { ApiError, adminApi, isRequestTimeoutError, queryKeys } from '@pinvi/api-client';
 import { apiClient } from '@/lib/admin-api';
+import { pendingProps } from '@/lib/pending';
 import type { KorTravelMapCurationCutoverBackfillResponse } from '@pinvi/schemas';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { RefreshCw, ShieldCheck } from 'lucide-react';
@@ -184,7 +185,7 @@ function KorTravelMapCurationCutoverBackfillPanelSection0_0({
           type="button"
           className="inline-flex h-9 items-center gap-1 rounded-sm border border-hairline px-3 text-sm font-semibold"
           onClick={() => void preflightQuery.refetch()}
-          disabled={preflightQuery.isFetching}
+          {...pendingProps(preflightQuery.isFetching)}
           data-testid="admin-notice-cutover-preflight-refresh"
         >
           <RefreshCw className="h-4 w-4" aria-hidden="true" />
@@ -301,8 +302,9 @@ function KorTravelMapCurationCutoverBackfillPanelSection0_0Part1({
       <div className="flex items-end gap-2">
         <button
           type="submit"
-          disabled={backfillMutation.isPending || !ready}
-          className="inline-flex h-9 items-center gap-1 rounded-sm bg-cta px-3 text-sm font-semibold text-on-primary hover:bg-cta-hover disabled:opacity-60"
+          disabled={!backfillMutation.isPending && !ready}
+          {...pendingProps(backfillMutation.isPending)}
+          className="inline-flex h-9 items-center gap-1 rounded-sm bg-cta px-3 text-sm font-semibold text-on-primary hover:bg-cta-hover disabled:opacity-60 aria-disabled:opacity-60"
           data-testid="admin-notice-cutover-backfill-submit"
         >
           <ShieldCheck className="h-4 w-4" aria-hidden="true" />

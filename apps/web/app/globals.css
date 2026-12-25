@@ -342,6 +342,11 @@ body {
     scroll-behavior: auto !important;
     transition-duration: 0.01ms !important;
   }
+  /* 진행 표시는 멈추면 끝난 것처럼 보인다. 느리게 계속 돈다. */
+  .animate-spin {
+    animation-duration: 1.6s !important;
+    animation-iteration-count: infinite !important;
+  }
 }
 
 /* 공통 화면의 색상 역할을 PinVi 팔레트에 매핑한다. 관리 화면과 사용자 화면(지도 안내 등)이 같은 값을 쓴다.

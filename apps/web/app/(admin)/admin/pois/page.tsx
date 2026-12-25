@@ -412,7 +412,7 @@ function AdminPoiCreateDialogView0({ viewModel }: { viewModel: AdminPoiCreateDia
               </Button>
               <Button
                 type="submit"
-                disabled={createMutation.isPending}
+                loading={createMutation.isPending}
                 data-testid="admin-poi-create-submit"
               >
                 <Plus data-icon="inline-start" aria-hidden="true" />

@@ -96,7 +96,8 @@ export function TripExportButton({
             <Button
               variant="secondary"
               size="sm"
-              disabled={!calendar?.events || busy}
+              disabled={!calendar?.events}
+              loading={busy}
               onClick={download}
               data-testid="trip-export-ics"
             >

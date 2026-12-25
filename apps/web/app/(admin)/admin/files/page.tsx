@@ -34,6 +34,7 @@ import { NativeSelect } from '@/components/admin/ui/native-select';
 import { NativeSelectOption } from '@/components/admin/ui/native-select-option';
 import { FormTextArea } from '@/components/forms/FormTextArea';
 import { apiClient } from '@/lib/admin-api';
+import { pendingProps } from '@/lib/pending';
 
 function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
@@ -241,9 +242,9 @@ function useAdminFilesPageModel() {
           <button
             type="button"
             onClick={() => void download(row.attachment_id)}
-            disabled={busyId === row.attachment_id}
+            {...pendingProps(busyId === row.attachment_id)}
             aria-label="다운로드"
-            className="rounded-sm p-2 text-muted hover:bg-surface-soft hover:text-ink disabled:opacity-50"
+            className="rounded-sm p-2 text-muted hover:bg-surface-soft hover:text-ink disabled:opacity-50 aria-disabled:opacity-50"
           >
             <Download className="h-4 w-4" aria-hidden="true" />
           </button>
@@ -428,8 +429,9 @@ function AdminFilesPageSection0_0({ viewModel }: { viewModel: AdminFilesPageView
           <button
             type="button"
             onClick={saveSettings}
-            disabled={settingsBusy || settingsReason.trim().length < 1}
-            className="inline-flex h-10 items-center gap-2 rounded-sm bg-cta hover:bg-cta-hover px-3 text-sm font-semibold text-on-primary disabled:opacity-50"
+            disabled={!settingsBusy && settingsReason.trim().length < 1}
+            {...pendingProps(settingsBusy)}
+            className="inline-flex h-10 items-center gap-2 rounded-sm bg-cta hover:bg-cta-hover px-3 text-sm font-semibold text-on-primary disabled:opacity-50 aria-disabled:opacity-50"
             data-testid="admin-file-settings-save"
           >
             {settingsBusy ? (

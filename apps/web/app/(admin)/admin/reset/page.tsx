@@ -3,6 +3,7 @@
 import { AdminPage } from '@/components/admin/AdminPage';
 import { ApiError, adminApi, queryKeys } from '@pinvi/api-client';
 import { apiClient } from '@/lib/admin-api';
+import { pendingProps } from '@/lib/pending';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Play, RefreshCw } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
@@ -154,8 +155,8 @@ export default function AdminResetPage() {
             )}
             <button
               type="submit"
-              disabled={resetMutation.isPending}
-              className="inline-flex items-center gap-1 rounded-sm border border-hairline bg-ink px-3 py-1 text-sm text-canvas disabled:opacity-50"
+              {...pendingProps(resetMutation.isPending)}
+              className="inline-flex items-center gap-1 rounded-sm border border-hairline bg-ink px-3 py-1 text-sm text-canvas disabled:opacity-50 aria-disabled:opacity-50"
               data-testid="admin-reset-run"
             >
               <Play className="h-3.5 w-3.5" aria-hidden="true" />

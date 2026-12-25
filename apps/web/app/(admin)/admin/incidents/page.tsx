@@ -6,6 +6,7 @@ import { FilterBar, FilterField } from '@/components/admin/filter-bar';
 import { NativeSelect } from '@/components/admin/ui/native-select';
 import { NativeSelectOption } from '@/components/admin/ui/native-select-option';
 import { apiClient } from '@/lib/admin-api';
+import { pendingProps } from '@/lib/pending';
 import {
   ApiError,
   adminApi,
@@ -407,8 +408,8 @@ function AdminIncidentsPageView0({ viewModel }: { viewModel: AdminIncidentsPageV
         <button
           type="button"
           onClick={() => void incidentsQuery.refetch()}
-          disabled={incidentsQuery.isFetching}
-          className="inline-flex h-10 items-center gap-2 rounded-sm border border-hairline bg-canvas px-3 text-sm font-semibold text-ink hover:bg-surface-soft disabled:opacity-50"
+          {...pendingProps(incidentsQuery.isFetching)}
+          className="inline-flex h-10 items-center gap-2 rounded-sm border border-hairline bg-canvas px-3 text-sm font-semibold text-ink hover:bg-surface-soft disabled:opacity-50 aria-disabled:opacity-50"
         >
           {incidentsQuery.isFetching ? (
             <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
@@ -581,8 +582,8 @@ function AdminIncidentsPageSection0_0({ viewModel }: { viewModel: AdminIncidents
         </label>
         <button
           type="submit"
-          disabled={createMutation.isPending}
-          className="inline-flex h-10 items-center justify-center gap-2 rounded-sm bg-cta hover:bg-cta-hover px-4 text-sm font-semibold text-on-primary disabled:opacity-50"
+          {...pendingProps(createMutation.isPending)}
+          className="inline-flex h-10 items-center justify-center gap-2 rounded-sm bg-cta hover:bg-cta-hover px-4 text-sm font-semibold text-on-primary disabled:opacity-50 aria-disabled:opacity-50"
           data-testid="admin-incidents-create"
         >
           {createMutation.isPending ? (
@@ -721,8 +722,8 @@ function AdminIncidentsPageSection0_1({ viewModel }: { viewModel: AdminIncidents
         <div className="flex gap-2">
           <button
             type="submit"
-            disabled={actionMutation.isPending}
-            className="inline-flex h-10 flex-1 items-center justify-center gap-2 rounded-sm bg-cta hover:bg-cta-hover px-4 text-sm font-semibold text-on-primary disabled:opacity-50"
+            {...pendingProps(actionMutation.isPending)}
+            className="inline-flex h-10 flex-1 items-center justify-center gap-2 rounded-sm bg-cta hover:bg-cta-hover px-4 text-sm font-semibold text-on-primary disabled:opacity-50 aria-disabled:opacity-50"
             data-testid="admin-incidents-action-submit"
           >
             {actionMutation.isPending ? (

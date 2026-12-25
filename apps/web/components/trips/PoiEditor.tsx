@@ -10,6 +10,7 @@ import { FormTextArea } from '@/components/forms/FormTextArea';
 import { useDiscardGuard } from '@/components/ui/useDiscardGuard';
 import { useBackDismiss } from '@kor-travel/ui/back-dismiss';
 import { MakiIcon } from '@/components/map/MakiIcon';
+import { pendingProps } from '@/lib/pending';
 import { MARKER_ICON_OPTIONS, type MarkerIconOption } from '@pinvi/domain';
 
 const COLOR_KEYS = Object.keys(MARKER_PALETTE) as MarkerColorKey[];
@@ -332,8 +333,8 @@ export function PoiEditor({
               untouched ? poi.version : openedVersion,
             )
           }
-          disabled={saving}
-          className="inline-flex min-h-11 items-center gap-1 rounded-sm bg-cta px-3 text-sm font-semibold text-on-primary hover:bg-cta-hover disabled:opacity-50"
+          {...pendingProps(saving)}
+          className="inline-flex min-h-11 items-center gap-1 rounded-sm bg-cta px-3 text-sm font-semibold text-on-primary hover:bg-cta-hover disabled:opacity-50 aria-disabled:opacity-50"
         >
           {saving && <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />}
           저장

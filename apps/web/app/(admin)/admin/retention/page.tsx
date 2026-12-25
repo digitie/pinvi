@@ -5,6 +5,7 @@ import { AdminSettingsPage } from '@/components/admin/AdminSettingsPage';
 import { AdminTable, type AdminTableColumn } from '@/components/admin/AdminTable';
 import { StorageRetentionPanel } from '@/components/admin/StorageRetentionPanel';
 import { apiClient } from '@/lib/admin-api';
+import { pendingProps } from '@/lib/pending';
 import { ApiError, adminApi, queryKeys } from '@pinvi/api-client';
 import type { AdminRetentionRun, AdminRetentionSummary } from '@pinvi/schemas';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -416,9 +417,10 @@ function RetentionReasonAction({
       {mutation.error && <ErrorBox message={errorMessage(mutation.error, failure)} />}
       <button
         type="button"
-        disabled={mutation.isPending || !reason.trim()}
+        disabled={!mutation.isPending && !reason.trim()}
+        {...pendingProps(mutation.isPending)}
         onClick={() => mutation.mutate(run.run_id)}
-        className={`inline-flex h-10 items-center gap-2 rounded-sm px-4 text-sm font-semibold disabled:opacity-50 ${buttonClass}`}
+        className={`inline-flex h-10 items-center gap-2 rounded-sm px-4 text-sm font-semibold disabled:opacity-50 aria-disabled:opacity-50 ${buttonClass}`}
         data-testid={testId}
       >
         <ShieldCheck className="h-4 w-4" aria-hidden="true" />
@@ -694,8 +696,9 @@ function AdminRetentionPageSection0_1({ viewModel }: { viewModel: AdminRetention
           />
           <button
             type="submit"
-            disabled={dryRunMutation.isPending || !dryReason.trim()}
-            className="inline-flex h-10 items-center gap-2 rounded-sm bg-cta hover:bg-cta-hover px-4 text-sm font-semibold text-on-primary disabled:opacity-50"
+            disabled={!dryRunMutation.isPending && !dryReason.trim()}
+            {...pendingProps(dryRunMutation.isPending)}
+            className="inline-flex h-10 items-center gap-2 rounded-sm bg-cta hover:bg-cta-hover px-4 text-sm font-semibold text-on-primary disabled:opacity-50 aria-disabled:opacity-50"
             data-testid="admin-retention-dry-run"
           >
             {dryRunMutation.isPending ? (
@@ -743,8 +746,9 @@ function AdminRetentionPageSection0_1({ viewModel }: { viewModel: AdminRetention
           />
           <button
             type="submit"
-            disabled={executeDisabled}
-            className="inline-flex h-10 items-center gap-2 rounded-sm bg-error-text px-4 text-sm font-semibold text-on-primary disabled:opacity-50"
+            disabled={!executeMutation.isPending && executeDisabled}
+            {...pendingProps(executeMutation.isPending)}
+            className="inline-flex h-10 items-center gap-2 rounded-sm bg-error-text px-4 text-sm font-semibold text-on-primary disabled:opacity-50 aria-disabled:opacity-50"
             data-testid="admin-retention-execute"
           >
             {executeMutation.isPending ? (

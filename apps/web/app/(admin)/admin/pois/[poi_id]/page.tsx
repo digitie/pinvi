@@ -660,6 +660,7 @@ function AdminPoiDetailPageView2({ viewModel }: { viewModel: AdminPoiDetailPageV
               <Button
                 type="button"
                 disabled={operationConfirmDisabled}
+                loading={acting}
                 onClick={onOperationSave}
                 data-testid="admin-poi-operation-confirm"
               >
@@ -839,7 +840,8 @@ function AdminPoiDetailPageSection2_2({ viewModel }: { viewModel: AdminPoiDetail
           </Button>
           <Button
             type="button"
-            disabled={acting || reason.trim().length < 1}
+            disabled={reason.trim().length < 1}
+            loading={acting}
             onClick={onLinkStatusSave}
             data-testid="admin-poi-action-confirm"
           >

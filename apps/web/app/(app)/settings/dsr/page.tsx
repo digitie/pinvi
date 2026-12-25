@@ -6,6 +6,7 @@ import { FormSelect } from '@/components/forms/FormSelect';
 import { FormTextArea } from '@/components/forms/FormTextArea';
 import { buttonClassName } from '@/components/ui/button-styles';
 import { apiClient } from '@/lib/api';
+import { pendingProps } from '@/lib/pending';
 import { ApiError, userApi } from '@pinvi/api-client';
 import type { DsrRequestRecord, DsrRequestType } from '@pinvi/schemas';
 import { ClipboardCheck, Loader2, RefreshCw, Send, XCircle } from 'lucide-react';
@@ -217,7 +218,7 @@ export default function DsrSettingsPage() {
           </div>
           <button
             type="submit"
-            disabled={saving}
+            {...pendingProps(saving)}
             className={buttonClassName({ className: 'lg:col-start-2 lg:justify-self-start' })}
             data-testid="settings-dsr-submit"
           >
@@ -239,8 +240,8 @@ export default function DsrSettingsPage() {
               setLoading(true);
               void load();
             }}
-            disabled={loading}
-            className="inline-flex min-h-11 items-center gap-2 rounded-sm border border-hairline px-3 text-sm font-semibold text-ink hover:bg-surface-soft disabled:opacity-50"
+            {...pendingProps(loading)}
+            className="inline-flex min-h-11 items-center gap-2 rounded-sm border border-hairline px-3 text-sm font-semibold text-ink hover:bg-surface-soft disabled:opacity-50 aria-disabled:opacity-50"
           >
             {loading ? (
               <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
@@ -280,9 +281,9 @@ export default function DsrSettingsPage() {
                 type="button"
                 title="철회"
                 aria-label={`${row.request_id} 요청 철회`}
-                disabled={pendingWithdraw === row.request_id}
+                {...pendingProps(pendingWithdraw === row.request_id)}
                 onClick={() => void onWithdraw(row.request_id)}
-                className="focus-ring inline-flex size-11 items-center justify-center rounded-sm text-muted hover:bg-error-bg hover:text-error-text disabled:opacity-50"
+                className="focus-ring inline-flex size-11 items-center justify-center rounded-sm text-muted hover:bg-error-bg hover:text-error-text disabled:opacity-50 aria-disabled:opacity-50"
               >
                 {pendingWithdraw === row.request_id ? (
                   <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />

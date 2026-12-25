@@ -4,6 +4,7 @@ import { FormField } from '@/components/forms/FormField';
 import { buttonClassName } from '@/components/ui/button-styles';
 import { CONSENT_LEGAL_SLUG } from '@/lib/legalDocs';
 import { DEFAULT_LOGIN_LANDING } from '@/lib/loginReturnTo';
+import { pendingProps } from '@/lib/pending';
 import { ApiClient, ApiError } from '@pinvi/api-client';
 import { validateForm, type FieldErrors } from '@pinvi/domain';
 import type { ConsentType } from '@pinvi/schemas';
@@ -170,7 +171,8 @@ export default function ProfileCompletePage() {
 
         <button
           type="submit"
-          disabled={loading || !allRequired}
+          disabled={!loading && !allRequired}
+          {...pendingProps(loading)}
           className={buttonClassName({ fullWidth: true })}
           data-testid="profile-submit"
         >

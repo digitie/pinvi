@@ -6,6 +6,7 @@ import { FormSelect } from '@/components/forms/FormSelect';
 import { FormTextArea } from '@/components/forms/FormTextArea';
 import { buttonClassName } from '@/components/ui/button-styles';
 import { apiClient } from '@/lib/api';
+import { pendingProps } from '@/lib/pending';
 import { ApiError, userApi } from '@pinvi/api-client';
 import type {
   ContentReportReasonCode,
@@ -258,8 +259,8 @@ function ModerationSettingsPageView0({
               setLoading(true);
               void load();
             }}
-            disabled={loading}
-            className="inline-flex min-h-11 items-center gap-2 rounded-sm border border-hairline px-3 text-sm font-semibold text-ink hover:bg-surface-soft disabled:opacity-50"
+            {...pendingProps(loading)}
+            className="inline-flex min-h-11 items-center gap-2 rounded-sm border border-hairline px-3 text-sm font-semibold text-ink hover:bg-surface-soft disabled:opacity-50 aria-disabled:opacity-50"
           >
             {loading ? (
               <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
@@ -416,7 +417,7 @@ function ModerationSettingsPageSection0_0({
       </div>
       <button
         type="submit"
-        disabled={saving}
+        {...pendingProps(saving)}
         className={buttonClassName({ className: 'lg:col-start-2 lg:justify-self-start' })}
         data-testid="settings-moderation-submit"
       >
@@ -453,7 +454,7 @@ function ModerationSettingsPageSection0_1({
       <div className="flex gap-2">
         <button
           type="submit"
-          disabled={appealing}
+          {...pendingProps(appealing)}
           className={buttonClassName()}
           data-testid="settings-moderation-appeal-submit"
         >

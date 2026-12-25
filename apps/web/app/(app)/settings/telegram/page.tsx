@@ -5,6 +5,7 @@ import { FormField } from '@/components/forms/FormField';
 import { TelegramNotificationPreferences } from '@/components/trips/TelegramNotificationPreferences';
 import { buttonClassName } from '@/components/ui/button-styles';
 import { apiClient } from '@/lib/api';
+import { pendingProps } from '@/lib/pending';
 import { ApiError, telegramApi } from '@pinvi/api-client';
 import type { TelegramTarget } from '@pinvi/schemas';
 import { BadgeCheck, Loader2, Send, Star, Trash2 } from 'lucide-react';
@@ -171,7 +172,7 @@ export default function TelegramTargetsSettingsPage() {
           </label>
           <button
             type="submit"
-            disabled={saving}
+            {...pendingProps(saving)}
             className={buttonClassName({ className: 'mt-7' })}
             data-testid="telegram-create"
           >
@@ -215,9 +216,10 @@ export default function TelegramTargetsSettingsPage() {
                 type="button"
                 title="재검증"
                 aria-label={`${t.telegram_label ?? t.telegram_chat_id} 재검증`}
-                disabled={busyTargetId !== null}
+                disabled={!(busyTargetId === t.id) && busyTargetId !== null}
+                {...pendingProps(busyTargetId === t.id)}
                 onClick={() => void onVerify(t.id)}
-                className="focus-ring inline-flex size-11 items-center justify-center rounded-sm text-ink hover:bg-surface-soft disabled:opacity-40"
+                className="focus-ring inline-flex size-11 items-center justify-center rounded-sm text-ink hover:bg-surface-soft disabled:opacity-40 aria-disabled:opacity-40"
                 data-testid={`telegram-verify-${t.telegram_chat_id}`}
               >
                 <BadgeCheck className="h-4 w-4" aria-hidden="true" />
@@ -226,9 +228,10 @@ export default function TelegramTargetsSettingsPage() {
                 type="button"
                 title="삭제"
                 aria-label={`${t.telegram_label ?? t.telegram_chat_id} 삭제`}
-                disabled={busyTargetId !== null}
+                disabled={!(busyTargetId === t.id) && busyTargetId !== null}
+                {...pendingProps(busyTargetId === t.id)}
                 onClick={() => void onDelete(t.id)}
-                className="focus-ring inline-flex size-11 items-center justify-center rounded-sm text-error-text hover:bg-error-bg disabled:opacity-40"
+                className="focus-ring inline-flex size-11 items-center justify-center rounded-sm text-error-text hover:bg-error-bg disabled:opacity-40 aria-disabled:opacity-40"
                 data-testid={`telegram-delete-${t.telegram_chat_id}`}
               >
                 <Trash2 className="h-4 w-4" aria-hidden="true" />

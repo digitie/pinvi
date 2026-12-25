@@ -11,6 +11,7 @@ import {
 } from '@/components/admin/ui/alert-dialog';
 import { buttonClassName } from '@/components/ui/button-styles';
 import { apiClient } from '@/lib/admin-api';
+import { pendingProps } from '@/lib/pending';
 import { adminApi, ApiError } from '@pinvi/api-client';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRef, useState } from 'react';
@@ -170,7 +171,8 @@ function StorageRetentionPanelView0Part0({
       <button
         type="button"
         className={buttonClassName({ variant: 'ghost' })}
-        disabled={summary.isFetching || run.isPending}
+        disabled={!summary.isFetching && run.isPending}
+        {...pendingProps(summary.isFetching)}
         onClick={() => void summary.refetch()}
       >
         상태 새로고침
@@ -205,7 +207,7 @@ function StorageRetentionPanelView0Part0({
             <button
               type="button"
               className={buttonClassName({ variant: 'danger' })}
-              disabled={run.isPending}
+              {...pendingProps(run.isPending)}
               onClick={() => run.mutate()}
               data-testid="storage-retention-confirm-confirm"
             >

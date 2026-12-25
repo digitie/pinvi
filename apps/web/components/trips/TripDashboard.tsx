@@ -6,6 +6,7 @@ import { buttonClassName } from '@/components/ui/button-styles';
 import { apiClient } from '@/lib/api';
 import { formatTripDateRange } from '@/lib/tripDateLabels';
 import { useMobileWebLayout } from '@/lib/useMobileWebLayout';
+import { pendingProps } from '@/lib/pending';
 import { ApiError, tripApi, type TripBucket } from '@pinvi/api-client';
 import {
   MAX_TRIP_DAYS,
@@ -404,7 +405,7 @@ function TripDashboardView0({ viewModel }: { viewModel: TripDashboardView0Model 
               void loadTrips();
             }}
             className="inline-flex min-h-11 w-fit items-center gap-2 rounded-sm border border-hairline bg-canvas px-3 text-sm font-semibold text-ink hover:bg-surface-soft"
-            disabled={loading}
+            {...pendingProps(loading)}
           >
             {loading ? (
               <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
@@ -597,8 +598,8 @@ function TripDashboardSection0_1({ viewModel }: { viewModel: TripDashboardView0M
         </div>
         <button
           type="submit"
-          className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-sm bg-cta px-4 text-sm font-semibold text-on-primary hover:bg-cta-hover disabled:opacity-50"
-          disabled={creating}
+          className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-sm bg-cta px-4 text-sm font-semibold text-on-primary hover:bg-cta-hover disabled:opacity-50 aria-disabled:opacity-50"
+          {...pendingProps(creating)}
           data-testid="trip-create-submit"
         >
           {creating ? (

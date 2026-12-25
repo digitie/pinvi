@@ -7,6 +7,7 @@ import { ApiError, telegramApi } from '@pinvi/api-client';
 import type { TelegramTarget } from '@pinvi/schemas';
 import { TelegramNotificationHistory } from './TelegramNotificationHistory';
 import { apiClient } from '@/lib/api';
+import { pendingProps } from '@/lib/pending';
 
 function targetName(target: TelegramTarget): string {
   return target.telegram_label || target.title_snapshot || target.telegram_chat_id;
@@ -160,7 +161,7 @@ export function TripTelegramTargets({ tripId, dayIndexes = [] }: TripTelegramTar
                   value={selected}
                   onChange={(event) => setSelected(event.target.value)}
                   disabled={atLimit || linkable.length === 0}
-                  className="mt-1 block min-h-11 min-w-48 rounded-sm border border-hairline px-2 text-base font-normal text-ink outline-hidden focus:border-primary disabled:opacity-50"
+                  className="mt-1 block min-h-11 min-w-48 rounded-sm border border-muted px-2 text-base font-normal text-ink focus-ring disabled:opacity-50"
                   data-testid="trip-telegram-select"
                 >
                   <option value="">
@@ -176,8 +177,9 @@ export function TripTelegramTargets({ tripId, dayIndexes = [] }: TripTelegramTar
               <button
                 type="button"
                 onClick={() => void link()}
-                disabled={busy || !selected || atLimit}
-                className="inline-flex min-h-11 items-center gap-1 rounded-sm bg-cta px-3 text-sm font-semibold text-on-primary hover:bg-cta-hover disabled:opacity-50"
+                disabled={!busy && (!selected || atLimit)}
+                {...pendingProps(busy)}
+                className="inline-flex min-h-11 items-center gap-1 rounded-sm bg-cta px-3 text-sm font-semibold text-on-primary hover:bg-cta-hover disabled:opacity-50 aria-disabled:opacity-50"
                 data-testid="trip-telegram-link"
               >
                 {busy && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
@@ -204,9 +206,9 @@ export function TripTelegramTargets({ tripId, dayIndexes = [] }: TripTelegramTar
                   <button
                     type="button"
                     onClick={() => void unlink(t.id)}
-                    disabled={busyId === t.id}
+                    {...pendingProps(busyId === t.id)}
                     aria-label={`${targetName(t)} 연결 해제`}
-                    className="inline-flex h-7 items-center gap-1 rounded-sm border border-hairline px-2 text-xs font-semibold text-muted hover:bg-error-bg hover:text-error-text disabled:opacity-50"
+                    className="inline-flex h-7 items-center gap-1 rounded-sm border border-hairline px-2 text-xs font-semibold text-muted hover:bg-error-bg hover:text-error-text disabled:opacity-50 aria-disabled:opacity-50"
                     data-testid={`trip-telegram-unlink-${t.telegram_chat_id}`}
                   >
                     {busyId === t.id ? (
@@ -247,7 +249,8 @@ export function TripTelegramTargets({ tripId, dayIndexes = [] }: TripTelegramTar
               disabled={
                 sending || !linked.some((target) => target.is_enabled && target.last_verified_at)
               }
-              className="focus-ring min-h-11 rounded-sm bg-cta px-3 text-sm font-semibold text-on-primary hover:bg-cta-hover disabled:opacity-50"
+              {...pendingProps(sending)}
+              className="focus-ring min-h-11 rounded-sm bg-cta px-3 text-sm font-semibold text-on-primary hover:bg-cta-hover disabled:opacity-50 aria-disabled:opacity-50"
               data-testid="telegram-send-itinerary"
             >
               {sending ? '요청 중…' : '알람으로 보내기'}

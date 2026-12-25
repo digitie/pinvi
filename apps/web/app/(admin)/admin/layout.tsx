@@ -56,6 +56,7 @@ import { OpsSessionBoundary } from '@kor-travel/ui/ops';
 // document navigation으로 이동한다 (kor-travel-geo T-278 이식).
 import { Button } from '@/components/admin/ui/button';
 import { DocumentNavLink } from '@/components/navigation/DocumentNavLink';
+import { pendingProps } from '@/lib/pending';
 
 interface NavItem {
   href: string;
@@ -417,7 +418,7 @@ function AdminGuardView3({ viewModel }: { viewModel: AdminGuardView3Model }) {
       <p>이 계정에는 관리 화면을 볼 권한이 없습니다.</p>
       <button
         type="button"
-        disabled={viewModel.loggingOut}
+        {...pendingProps(viewModel.loggingOut)}
         onClick={() => void viewModel.logout()}
         className="mt-3 underline"
       >

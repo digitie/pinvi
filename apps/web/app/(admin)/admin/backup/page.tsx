@@ -9,6 +9,7 @@ import {
   toCommonRestorePlan,
 } from '@/lib/admin/backupRestoreBridge';
 import { PINVI_BACKUP_STATE_LABELS, backupStateFilterOptions } from '@/lib/admin/backupStateLabels';
+import { pendingProps } from '@/lib/pending';
 import {
   BackupHistoryTable,
   RestoreSwapDialog,
@@ -202,7 +203,7 @@ export default function AdminBackupPage() {
           type="button"
           onClick={() => void recordsQuery.refetch()}
           className="inline-flex h-10 items-center gap-2 rounded-sm border border-hairline bg-canvas px-3 text-sm font-semibold text-ink hover:bg-surface-soft"
-          disabled={recordsQuery.isFetching}
+          {...pendingProps(recordsQuery.isFetching)}
         >
           {recordsQuery.isFetching ? (
             <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
@@ -240,8 +241,8 @@ export default function AdminBackupPage() {
           <button
             type="button"
             onClick={createSnapshot}
-            disabled={createMutation.isPending}
-            className="mt-6 inline-flex h-10 items-center justify-center gap-2 rounded-sm bg-cta hover:bg-cta-hover px-4 text-sm font-semibold text-on-primary disabled:opacity-50 md:mt-auto"
+            {...pendingProps(createMutation.isPending)}
+            className="mt-6 inline-flex h-10 items-center justify-center gap-2 rounded-sm bg-cta hover:bg-cta-hover px-4 text-sm font-semibold text-on-primary disabled:opacity-50 aria-disabled:opacity-50 md:mt-auto"
             data-testid="admin-backup-create"
           >
             {createMutation.isPending ? (

@@ -6,6 +6,7 @@ import { FilterBar, FilterField } from '@/components/admin/filter-bar';
 import { NativeSelect } from '@/components/admin/ui/native-select';
 import { NativeSelectOption } from '@/components/admin/ui/native-select-option';
 import { apiClient } from '@/lib/admin-api';
+import { pendingProps } from '@/lib/pending';
 import { ApiError, adminApi, queryKeys, type AdminDsrRequestListParams } from '@pinvi/api-client';
 import type { AdminDsrRequestRecord } from '@pinvi/schemas';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -352,8 +353,8 @@ function AdminDsrPageView0({ viewModel }: { viewModel: AdminDsrPageView0Model })
         <button
           type="button"
           onClick={() => void dsrQuery.refetch()}
-          disabled={dsrQuery.isFetching}
-          className="inline-flex h-10 items-center gap-2 rounded-sm border border-hairline bg-canvas px-3 text-sm font-semibold text-ink hover:bg-surface-soft disabled:opacity-50"
+          {...pendingProps(dsrQuery.isFetching)}
+          className="inline-flex h-10 items-center gap-2 rounded-sm border border-hairline bg-canvas px-3 text-sm font-semibold text-ink hover:bg-surface-soft disabled:opacity-50 aria-disabled:opacity-50"
         >
           {dsrQuery.isFetching ? (
             <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
@@ -563,8 +564,8 @@ function AdminDsrPageSection0_0({ viewModel }: { viewModel: AdminDsrPageView0Mod
         <div className="flex gap-2">
           <button
             type="submit"
-            disabled={actionMutation.isPending}
-            className="inline-flex h-10 flex-1 items-center justify-center gap-2 rounded-sm bg-cta hover:bg-cta-hover px-4 text-sm font-semibold text-on-primary disabled:opacity-50"
+            {...pendingProps(actionMutation.isPending)}
+            className="inline-flex h-10 flex-1 items-center justify-center gap-2 rounded-sm bg-cta hover:bg-cta-hover px-4 text-sm font-semibold text-on-primary disabled:opacity-50 aria-disabled:opacity-50"
             data-testid="admin-dsr-action-submit"
           >
             {actionMutation.isPending ? (

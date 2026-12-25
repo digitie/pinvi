@@ -2,6 +2,7 @@
 
 import { sharedApiClient } from '@/lib/api';
 import { sharedLoginHref } from '@/lib/loginReturnTo';
+import { pendingProps } from '@/lib/pending';
 import { ApiError, tripApi } from '@pinvi/api-client';
 import type { TripResponse } from '@pinvi/schemas';
 import { useRef, useState } from 'react';
@@ -109,8 +110,9 @@ export function SharedTripEditor({
       </label>
       <button
         type="submit"
-        disabled={saving || !title.trim()}
-        className="focus-ring min-h-11 rounded-sm bg-cta px-4 text-on-primary disabled:opacity-50"
+        disabled={!saving && !title.trim()}
+        {...pendingProps(saving)}
+        className="focus-ring min-h-11 rounded-sm bg-cta px-4 text-on-primary disabled:opacity-50 aria-disabled:opacity-50"
       >
         {saving ? '저장 중…' : '여행 정보 저장'}
       </button>
@@ -122,7 +124,7 @@ export function SharedTripEditor({
           </p>
           <button
             type="button"
-            disabled={saving}
+            {...pendingProps(saving)}
             className="focus-ring min-h-11 border px-3"
             onClick={async () => {
               if (saving) return;

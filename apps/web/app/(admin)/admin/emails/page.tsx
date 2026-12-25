@@ -6,6 +6,7 @@ import { FilterBar, FilterField } from '@/components/admin/filter-bar';
 import { NativeSelect } from '@/components/admin/ui/native-select';
 import { NativeSelectOption } from '@/components/admin/ui/native-select-option';
 import { apiClient } from '@/lib/admin-api';
+import { pendingProps } from '@/lib/pending';
 import { ApiError, adminApi, queryKeys } from '@pinvi/api-client';
 import type { AdminEmailDeliverability, AdminEmailEntry } from '@pinvi/schemas';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -141,12 +142,12 @@ function useAdminEmailsPageModel() {
       cell: (r) => (
         <button
           type="button"
-          disabled={resendingId === r.email_id}
+          {...pendingProps(resendingId === r.email_id)}
           onClick={(e) => {
             e.stopPropagation();
             resendMutation.mutate(r.email_id);
           }}
-          className="rounded-sm border border-primary px-2 py-1 text-xs text-primary disabled:opacity-50"
+          className="rounded-sm border border-primary px-2 py-1 text-xs text-primary disabled:opacity-50 aria-disabled:opacity-50"
           data-testid={`admin-email-resend-${r.email_id}`}
         >
           {resendingId === r.email_id ? '…' : '재발송'}

@@ -6,6 +6,7 @@ import { FilterBar, FilterField } from '@/components/admin/filter-bar';
 import { NativeSelect } from '@/components/admin/ui/native-select';
 import { NativeSelectOption } from '@/components/admin/ui/native-select-option';
 import { apiClient } from '@/lib/admin-api';
+import { pendingProps } from '@/lib/pending';
 import { ApiError, adminApi, queryKeys, type AdminRateLimitAbuseParams } from '@pinvi/api-client';
 import type {
   AdminRateLimitBucketRecord,
@@ -251,8 +252,14 @@ function useAdminAbusePageModel() {
               event.stopPropagation();
               rollbackMutation.mutate(row.override_id);
             }}
-            disabled={rollbackMutation.isPending}
-            className="inline-flex h-8 items-center gap-1 rounded-sm border border-hairline px-2 text-xs font-semibold text-ink hover:bg-surface-soft disabled:opacity-50"
+            disabled={
+              !(rollbackMutation.isPending && rollbackMutation.variables === row.override_id) &&
+              rollbackMutation.isPending
+            }
+            {...pendingProps(
+              rollbackMutation.isPending && rollbackMutation.variables === row.override_id,
+            )}
+            className="inline-flex h-8 items-center gap-1 rounded-sm border border-hairline px-2 text-xs font-semibold text-ink hover:bg-surface-soft disabled:opacity-50 aria-disabled:opacity-50"
             data-testid={`admin-abuse-rollback-${row.override_id}`}
           >
             {rollbackMutation.isPending && rollbackMutation.variables === row.override_id ? (
@@ -520,8 +527,8 @@ function AdminAbusePageSection0_0({ viewModel }: { viewModel: AdminAbusePageView
         />
         <button
           type="submit"
-          disabled={createMutation.isPending}
-          className="inline-flex h-10 items-center justify-center gap-2 rounded-sm bg-cta hover:bg-cta-hover px-3 text-sm font-semibold text-on-primary disabled:opacity-50"
+          {...pendingProps(createMutation.isPending)}
+          className="inline-flex h-10 items-center justify-center gap-2 rounded-sm bg-cta hover:bg-cta-hover px-3 text-sm font-semibold text-on-primary disabled:opacity-50 aria-disabled:opacity-50"
           data-testid="admin-abuse-create"
         >
           {createMutation.isPending ? (

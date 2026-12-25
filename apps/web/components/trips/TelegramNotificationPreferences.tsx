@@ -3,6 +3,7 @@
 import { SettingsSection } from '@/components/app/SettingsSurface';
 import { buttonClassName } from '@/components/ui/button-styles';
 import { apiClient } from '@/lib/api';
+import { pendingProps } from '@/lib/pending';
 import { ApiError, telegramApi } from '@pinvi/api-client';
 import type { TelegramPreferences, TelegramTarget } from '@pinvi/schemas';
 import { useEffect, useState, type FormEvent } from 'react';
@@ -139,15 +140,19 @@ export function TelegramNotificationPreferences({ targets }: { targets: Telegram
                     ))}
                 </select>
               </label>
-              <button type="submit" disabled={busy} className={buttonClassName({ size: 'sm' })}>
-                {busy ? '저장 중…' : '예약 설정 저장'}
-              </button>
-              {saved && (
-                <p role="status" className="text-sm text-ink">
-                  예약 설정을 저장했습니다.
-                </p>
-              )}
             </fieldset>
+            <button
+              type="submit"
+              {...pendingProps(busy)}
+              className={buttonClassName({ size: 'sm' })}
+            >
+              {busy ? '저장 중…' : '예약 설정 저장'}
+            </button>
+            {saved && (
+              <p role="status" className="text-sm text-ink">
+                예약 설정을 저장했습니다.
+              </p>
+            )}
           </form>
         ) : (
           !error && <p className="text-sm text-muted">불러오는 중…</p>

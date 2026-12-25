@@ -5,6 +5,7 @@
 import { LogoutButton } from '@/components/app/LogoutButton';
 import { buttonClassName } from '@/components/ui/button-styles';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
+import { pendingProps } from '@/lib/pending';
 import { ApiClient, ApiError, authApi } from '@pinvi/api-client';
 import {
   IMAGE_UPLOAD_CONTENT_TYPES,
@@ -537,9 +538,10 @@ function ProfilePageSection1_0({ viewModel }: { viewModel: ProfilePageView1Model
           </label>
           <button
             type="button"
-            disabled={!me?.has_avatar || avatarAction !== null}
+            disabled={!(avatarAction === 'delete') && (!me?.has_avatar || avatarAction !== null)}
+            {...pendingProps(avatarAction === 'delete')}
             onClick={(event) => requestDeleteAvatar(event.currentTarget)}
-            className="inline-flex items-center gap-2 rounded-sm border border-error-text px-3 py-2 text-sm font-semibold text-error-text disabled:opacity-50"
+            className="inline-flex items-center gap-2 rounded-sm border border-error-text px-3 py-2 text-sm font-semibold text-error-text disabled:opacity-50 aria-disabled:opacity-50"
             data-testid="profile-avatar-delete"
           >
             {avatarAction === 'delete' ? (

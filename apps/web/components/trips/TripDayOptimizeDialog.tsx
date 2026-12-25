@@ -221,7 +221,7 @@ function DialogButtons({
       </Button>
       {onRecalculate && <Button onClick={onRecalculate}>다시 계산</Button>}
       {applyLabel && (
-        <Button onClick={onApply} disabled={applying}>
+        <Button onClick={onApply} loading={applying}>
           {applying ? '바꾸는 중…' : applyLabel}
         </Button>
       )}

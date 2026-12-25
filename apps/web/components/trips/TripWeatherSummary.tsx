@@ -8,6 +8,7 @@ import { weatherRefreshMessage } from '@/lib/weatherRefreshMessage';
 import { providerLabel } from '@/lib/weatherProviderLabels';
 import { useMinuteNow } from '@/lib/usePoiWeather';
 import { usePoiWeatherDetail, type PoiWeatherDetailTarget } from '@/lib/usePoiWeatherDetail';
+import { pendingProps } from '@/lib/pending';
 import {
   conditionFromText,
   conditionLabel,
@@ -489,11 +490,11 @@ function WeatherRefreshButton({
       <button
         type="button"
         onClick={() => void run()}
-        disabled={busy}
+        {...pendingProps(busy)}
         aria-label="날씨 새로고침"
         title="날씨 새로고침"
         aria-busy={busy}
-        className="inline-flex size-7 shrink-0 items-center justify-center rounded-sm text-muted hover:bg-surface-soft hover:text-ink disabled:opacity-50"
+        className="inline-flex size-7 shrink-0 items-center justify-center rounded-sm text-muted hover:bg-surface-soft hover:text-ink disabled:opacity-50 aria-disabled:opacity-50"
         data-testid="trip-weather-refresh"
       >
         {busy ? (

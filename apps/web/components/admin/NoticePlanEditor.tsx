@@ -5,6 +5,7 @@ import { NoticeAttachmentPanel } from '@/components/admin/NoticeAttachmentPanel'
 import { NoticePoiEditor } from '@/components/admin/NoticePoiEditor';
 import { ApiError, adminApi, queryKeys } from '@pinvi/api-client';
 import { apiClient } from '@/lib/admin-api';
+import { pendingProps } from '@/lib/pending';
 import type { NoticePlan, NoticePlanCreate, NoticePlanUpdate } from '@pinvi/schemas';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, Loader2, Save, Trash2 } from 'lucide-react';
@@ -384,8 +385,9 @@ function NoticePlanEditorSection2_0({ viewModel }: { viewModel: NoticePlanEditor
       <div className="flex flex-wrap gap-2">
         <button
           type="submit"
-          disabled={busy}
-          className="inline-flex h-9 items-center gap-1 rounded-sm bg-ink px-3 text-sm font-semibold text-canvas disabled:opacity-50"
+          disabled={!saveMutation.isPending && busy}
+          {...pendingProps(saveMutation.isPending)}
+          className="inline-flex h-9 items-center gap-1 rounded-sm bg-ink px-3 text-sm font-semibold text-canvas disabled:opacity-50 aria-disabled:opacity-50"
           data-testid="admin-notice-save"
         >
           {saveMutation.isPending ? (

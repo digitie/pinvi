@@ -10,6 +10,7 @@ import { SettingsSection } from '@kor-travel/ui/settings';
 import { AdminSettingsPage } from '@/components/admin/AdminSettingsPage';
 import { AdminAuthEvents } from '@/components/admin/AdminAuthEvents';
 import { AdminTable, type AdminTableColumn } from '@/components/admin/AdminTable';
+import { pendingProps } from '@/lib/pending';
 
 const columns: AdminTableColumn<AdminAuditEntry>[] = [
   {
@@ -92,8 +93,8 @@ export default function AdminAuditPage() {
           <button
             type="button"
             onClick={onVerify}
-            disabled={verifying}
-            className="rounded-sm border border-primary px-3 py-2 text-sm text-primary disabled:opacity-50"
+            {...pendingProps(verifying)}
+            className="rounded-sm border border-primary px-3 py-2 text-sm text-primary disabled:opacity-50 aria-disabled:opacity-50"
             data-testid="admin-audit-verify"
           >
             {verifying ? '검증 중…' : 'chain 검증'}

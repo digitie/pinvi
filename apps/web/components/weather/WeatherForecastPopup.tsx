@@ -4,6 +4,7 @@ import { Dialog } from '@/components/ui/Dialog';
 import { WeatherIcon } from '@/components/weather/WeatherIcon';
 import { useMinuteNow } from '@/lib/usePoiWeather';
 import { providerLabel } from '@/lib/weatherProviderLabels';
+import { pendingProps } from '@/lib/pending';
 import {
   activeAlerts,
   conditionLabel,
@@ -241,8 +242,8 @@ function SourceFooter({
         <button
           type="button"
           onClick={onRefresh}
-          disabled={loading}
-          className="inline-flex min-h-11 items-center gap-1 rounded-sm px-2 text-xs font-semibold text-ink hover:bg-surface-soft disabled:opacity-60"
+          {...pendingProps(loading)}
+          className="inline-flex min-h-11 items-center gap-1 rounded-sm px-2 text-xs font-semibold text-ink hover:bg-surface-soft disabled:opacity-60 aria-disabled:opacity-60"
           data-testid="weather-refresh"
         >
           {loading ? (

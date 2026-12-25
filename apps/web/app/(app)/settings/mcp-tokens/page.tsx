@@ -5,6 +5,7 @@ import { FormField } from '@/components/forms/FormField';
 import { FormSelect } from '@/components/forms/FormSelect';
 import { buttonClassName } from '@/components/ui/button-styles';
 import { apiClient } from '@/lib/api';
+import { pendingProps } from '@/lib/pending';
 import { ApiError, userApi } from '@pinvi/api-client';
 import type { McpToken } from '@pinvi/schemas';
 import {
@@ -119,7 +120,7 @@ export default function McpTokensSettingsPage() {
           </FormSelect>
           <button
             type="submit"
-            disabled={saving}
+            {...pendingProps(saving)}
             className={buttonClassName({ className: 'mt-7' })}
           >
             <KeyRound className="h-4 w-4" aria-hidden="true" />

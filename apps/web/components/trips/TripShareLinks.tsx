@@ -2,6 +2,7 @@
 
 import { copyText } from '@kor-travel/ui/share-text';
 import { apiClient } from '@/lib/api';
+import { pendingProps } from '@/lib/pending';
 import { ApiError, tripApi } from '@pinvi/api-client';
 import {
   buildShareUrl,
@@ -125,8 +126,8 @@ export function TripShareLinks({ tripId, shareLinks, onChanged }: TripShareLinks
         <button
           type="button"
           onClick={() => void create()}
-          disabled={creating}
-          className="inline-flex min-h-11 items-center gap-1 rounded-sm bg-cta px-3 text-sm font-semibold text-on-primary hover:bg-cta-hover disabled:opacity-50"
+          {...pendingProps(creating)}
+          className="inline-flex min-h-11 items-center gap-1 rounded-sm bg-cta px-3 text-sm font-semibold text-on-primary hover:bg-cta-hover disabled:opacity-50 aria-disabled:opacity-50"
         >
           {creating && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
           링크 만들기

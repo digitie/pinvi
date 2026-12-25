@@ -1167,6 +1167,7 @@ function ReviewDialogSection0_1({ viewModel }: { viewModel: ReviewDialogView0Mod
           <AdminButton
             type="button"
             disabled={busy}
+            loading={reconcileMutation.isPending}
             data-testid="admin-fr-reconcile-confirm-confirm"
             onClick={() => {
               if (reconcileIntent) reconcileMutation.mutate(reconcileIntent);
@@ -1275,7 +1276,7 @@ function ReviewDialogSection0_3({ viewModel }: { viewModel: ReviewDialogView0Mod
           <AdminButton
             type="button"
             variant="destructive-solid"
-            disabled={rejectMutation.isPending}
+            loading={rejectMutation.isPending}
             onClick={confirmReject}
             data-testid="admin-fr-reject-confirm-confirm"
           >

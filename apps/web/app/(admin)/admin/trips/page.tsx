@@ -397,7 +397,7 @@ function AdminTripCreateDialog({ onClose }: { onClose: () => void }) {
               </Button>
               <Button
                 type="submit"
-                disabled={createMutation.isPending}
+                loading={createMutation.isPending}
                 data-testid="admin-trip-create-submit"
               >
                 <Plus data-icon="inline-start" aria-hidden="true" />

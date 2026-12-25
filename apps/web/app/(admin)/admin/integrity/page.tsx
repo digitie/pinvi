@@ -681,7 +681,7 @@ function AdminIntegrityPageSection0_1({ viewModel }: { viewModel: AdminIntegrity
             </Button>
             <Button
               type="submit"
-              disabled={actionMutation.isPending}
+              loading={actionMutation.isPending}
               data-testid="admin-integrity-action-submit"
             >
               <IssueActionIcon action={selectedAction} />
