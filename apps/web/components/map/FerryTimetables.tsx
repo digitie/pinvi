@@ -95,6 +95,26 @@ function IslandCards({ islands, nowMs }: { islands: readonly FerryIsland[]; nowM
   );
 }
 
+/** 오늘 탈 배가 없을 때의 말. 남은 배가 있으면 null. */
+function emptyLabel(
+  first: FerryIsland | undefined,
+  anyCancelled: boolean,
+  allCancelled: boolean,
+): string | null {
+  if (!first) return '오늘은 등록된 배편이 없어요.';
+  if (first.left.length > 0) return null;
+  if (allCancelled) return '오늘 배가 모두 결항이에요.';
+  if (first.cancelled.length > 0) return '오늘 남은 배가 모두 결항이에요.';
+  return anyCancelled ? '오늘 남은 배가 없어요.' : '오늘 배가 모두 떠났어요.';
+}
+
+function cancelNotice(anyCancelled: boolean, allCancelled: boolean): string {
+  if (allCancelled) return '다시 운항하는지는 선사에 확인해 주세요.';
+  return anyCancelled
+    ? '결항 표시가 없는 배도 출발 전에 선사에 확인해 주세요.'
+    : '결항은 출발 전에 선사에 확인해 주세요.';
+}
+
 /** 오늘 탈 수 있는 배. 배가 없는 것과 시간표를 받지 못한 것을 다르게 적는다. */
 function TodayBoats({ data, nowMs }: { data: FerryTimetableResponse; nowMs: number }) {
   if (data.status === 'not_collected')
@@ -107,17 +127,7 @@ function TodayBoats({ data, nowMs }: { data: FerryTimetableResponse; nowMs: numb
   const anyCancelled = data.departures.some(isCancelled);
   const allCancelled = anyCancelled && data.departures.every(isCancelled);
   const first = islands[0];
-  const empty = !first
-    ? '오늘은 등록된 배편이 없어요.'
-    : first.left.length > 0
-      ? null
-      : allCancelled
-        ? '오늘 배가 모두 결항이에요.'
-        : first.cancelled.length > 0
-          ? '오늘 남은 배가 모두 결항이에요.'
-          : anyCancelled
-            ? '오늘 남은 배가 없어요.'
-            : '오늘 배가 모두 떠났어요.';
+  const empty = emptyLabel(first, anyCancelled, allCancelled);
   return (
     <>
       {empty && (
@@ -126,13 +136,7 @@ function TodayBoats({ data, nowMs }: { data: FerryTimetableResponse; nowMs: numb
       {first && (!empty || first.cancelled.length > 0) && (
         <IslandCards islands={islands} nowMs={nowMs} />
       )}
-      <p className="text-sm text-ink">
-        {allCancelled
-          ? '다시 운항하는지는 선사에 확인해 주세요.'
-          : anyCancelled
-            ? '결항 표시가 없는 배도 출발 전에 선사에 확인해 주세요.'
-            : '결항은 출발 전에 선사에 확인해 주세요.'}
-      </p>
+      <p className="text-sm text-ink">{cancelNotice(anyCancelled, allCancelled)}</p>
       <p className="text-xs text-muted">
         {[
           islands.length > 0 && '예정 시각 · 실시간 아님',
