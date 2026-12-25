@@ -13,6 +13,7 @@ import { Button } from '@/components/admin/ui/button';
 import { Input } from '@/components/admin/ui/input';
 import { NativeSelect } from '@/components/admin/ui/native-select';
 import { NativeSelectOption } from '@/components/admin/ui/native-select-option';
+import { codeLabel } from '@/lib/admin/code-label';
 
 const STATUSES = [
   { value: '', label: '전체' },
@@ -28,8 +29,6 @@ const columns: AdminTableColumn<AdminUserSummary>[] = [
   {
     key: 'email',
     header: '이메일 (마스킹)',
-    sortable: true,
-    sortValue: (u) => u.email_masked,
     cell: (u) => (
       <Link href={`/admin/users/${u.user_id}`} className="text-primary underline">
         {u.email_masked}
@@ -39,16 +38,12 @@ const columns: AdminTableColumn<AdminUserSummary>[] = [
   {
     key: 'nickname',
     header: '닉네임',
-    sortable: true,
-    sortValue: (u) => u.nickname ?? '',
     cell: (u) => u.nickname ?? '—',
   },
   {
     key: 'status',
     header: '상태',
-    sortable: true,
-    sortValue: (u) => u.status,
-    cell: (u) => u.status,
+    cell: (u) => codeLabel(u.status),
   },
   {
     key: 'roles',
@@ -58,8 +53,6 @@ const columns: AdminTableColumn<AdminUserSummary>[] = [
   {
     key: 'created_at',
     header: '가입',
-    sortable: true,
-    sortValue: (u) => new Date(u.created_at).getTime(),
     cell: (u) => new Date(u.created_at).toLocaleDateString('ko-KR'),
   },
 ];

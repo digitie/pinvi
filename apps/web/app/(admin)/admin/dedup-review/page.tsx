@@ -146,9 +146,7 @@ function useAdminDedupReviewPageModel() {
   const columns: AdminTableColumn<AdminDedupReviewRecord>[] = [
     {
       key: 'review',
-      header: 'review',
-      sortable: true,
-      sortValue: (item) => item.review_id,
+      header: '검토',
       cell: (item) => (
         <div>
           <div className="font-mono text-xs">{item.review_id}</div>
@@ -158,24 +156,18 @@ function useAdminDedupReviewPageModel() {
     },
     {
       key: 'score',
-      header: 'score',
-      sortable: true,
-      sortValue: (item) => item.total_score,
+      header: '점수',
       cell: (item) => score(item.total_score),
       align: 'right',
     },
     {
       key: 'status',
       header: '상태',
-      sortable: true,
-      sortValue: (item) => item.status,
       cell: (item) => STATUS_LABEL[item.status] ?? item.status,
     },
     {
       key: 'feature_a',
-      header: 'feature A',
-      sortable: true,
-      sortValue: (item) => item.feature_a.name,
+      header: '장소 A',
       cell: (item) => (
         <div>
           <div>{item.feature_a.name}</div>
@@ -185,9 +177,7 @@ function useAdminDedupReviewPageModel() {
     },
     {
       key: 'feature_b',
-      header: 'feature B',
-      sortable: true,
-      sortValue: (item) => item.feature_b.name,
+      header: '장소 B',
       cell: (item) => (
         <div>
           <div>{item.feature_b.name}</div>
@@ -198,8 +188,6 @@ function useAdminDedupReviewPageModel() {
     {
       key: 'distance',
       header: '거리',
-      sortable: true,
-      sortValue: (item) => item.distance_m ?? 0,
       cell: (item) => (item.distance_m === null ? '—' : `${Math.round(item.distance_m)}m`),
       align: 'right',
     },

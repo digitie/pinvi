@@ -109,45 +109,21 @@ test.beforeEach(async ({ page }) => {
   await mockAdminSession(page, adminUser);
 });
 
-test('table/columnheader role과 정렬 가능 헤더(버튼)를 렌더한다', async ({ page }) => {
+test('사용자 표는 받은 순서대로 보이고 화면에서만 정렬하는 단추가 없다', async ({ page }) => {
   await mockUsers(page, THREE_USERS);
   await page.goto('/admin/users');
 
   await expect(page.getByRole('table')).toBeVisible();
   await expect(page.getByRole('columnheader', { name: /이메일/ })).toBeVisible();
   await expect(page.getByRole('columnheader', { name: /닉네임/ })).toBeVisible();
-  // 정렬 가능 컬럼은 헤더 버튼이 있고, roles 컬럼은 정렬 불가 → 버튼 없음
-  await expect(page.getByTestId('admin-table-sort-nickname')).toBeVisible();
-  await expect(page.getByTestId('admin-table-sort-roles')).toHaveCount(0);
-});
-
-test('헤더 클릭으로 asc→desc 정렬하고 aria-sort를 갱신한다', async ({ page }) => {
-  await mockUsers(page, THREE_USERS);
-  await page.goto('/admin/users');
   await expect(page.getByTestId(usersRowId(UID.alice))).toBeVisible();
-
+  // 한 쪽만 받으므로 받은 줄만 정렬하면 전체 순서로 잘못 읽힌다.
+  await expect(page.locator('[data-testid^="admin-table-sort-"]')).toHaveCount(0);
   expect(await rowOrder(page)).toEqual([
     usersRowId(UID.charlie),
     usersRowId(UID.alice),
     usersRowId(UID.bob),
   ]);
-
-  const nicknameHeader = page.getByRole('columnheader', { name: /닉네임/ });
-  await page.getByTestId('admin-table-sort-nickname').click();
-  expect(await rowOrder(page)).toEqual([
-    usersRowId(UID.alice),
-    usersRowId(UID.bob),
-    usersRowId(UID.charlie),
-  ]);
-  await expect(nicknameHeader).toHaveAttribute('aria-sort', 'ascending');
-
-  await page.getByTestId('admin-table-sort-nickname').click();
-  expect(await rowOrder(page)).toEqual([
-    usersRowId(UID.charlie),
-    usersRowId(UID.bob),
-    usersRowId(UID.alice),
-  ]);
-  await expect(nicknameHeader).toHaveAttribute('aria-sort', 'descending');
 });
 
 test('빈 목록은 안내 문구를 표시한다', async ({ page }) => {

@@ -16,15 +16,11 @@ const columns: AdminTableColumn<AdminAuditEntry>[] = [
     key: 'log_id',
     header: '#',
     width: '80px',
-    sortable: true,
-    sortValue: (r) => r.log_id,
     cell: (r) => r.log_id,
   },
   {
     key: 'action',
-    header: 'Action',
-    sortable: true,
-    sortValue: (r) => r.action,
+    header: '동작',
     cell: (r) => r.action,
   },
   {
@@ -45,8 +41,6 @@ const columns: AdminTableColumn<AdminAuditEntry>[] = [
   {
     key: 'occurred_at',
     header: '발생',
-    sortable: true,
-    sortValue: (r) => new Date(r.occurred_at).getTime(),
     cell: (r) => new Date(r.occurred_at).toLocaleString('ko-KR'),
   },
 ];

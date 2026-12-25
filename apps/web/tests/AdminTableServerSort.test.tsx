@@ -161,11 +161,12 @@ describe('AdminTable — 서버 정렬 연동', () => {
     expect(header()).toHaveAttribute('aria-sort', 'ascending');
   });
 
-  it('serverSort가 없으면 기존 클라이언트 정렬이 그대로 동작한다', () => {
+  it('serverSort 없이 목록 전부를 받으면 클라이언트 정렬이 그대로 동작한다', () => {
     render(
       <AdminTable
         columns={[{ ...COLUMNS[0]!, sortValue: (r) => r.name }, COLUMNS[1]!]}
         rows={ROWS}
+        allRows
         rowKey={(r) => r.id}
       />,
     );

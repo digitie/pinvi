@@ -25,6 +25,7 @@ import {
   ShieldAlert,
 } from 'lucide-react';
 import { useMemo, useState, type FormEvent } from 'react';
+import { codeLabel, nextActionLabel } from '@/lib/admin/code-label';
 
 const STATUS_OPTIONS = [
   { value: '', label: '상태 전체' },
@@ -250,9 +251,7 @@ function useAdminIncidentsPageModel() {
   const columns: AdminTableColumn<AdminSecurityIncidentRecord>[] = [
     {
       key: 'incident',
-      header: 'incident',
-      sortable: true,
-      sortValue: (item) => item.incident_id,
+      header: '사고',
       cell: (item) => (
         <div>
           <div className="font-mono text-xs">{item.incident_id}</div>
@@ -262,31 +261,23 @@ function useAdminIncidentsPageModel() {
     },
     {
       key: 'severity',
-      header: 'severity',
-      sortable: true,
-      sortValue: (item) => item.severity,
-      cell: (item) => item.severity,
+      header: '심각도',
+      cell: (item) => codeLabel(item.severity),
     },
     {
       key: 'status',
       header: '상태',
-      sortable: true,
-      sortValue: (item) => item.status,
-      cell: (item) => item.status,
+      cell: (item) => codeLabel(item.status),
     },
     {
       key: 'affected',
       header: '영향',
-      sortable: true,
-      sortValue: (item) => item.affected_user_count,
       cell: (item) => item.affected_user_count.toLocaleString('ko-KR'),
       align: 'right',
     },
     {
       key: 'due',
-      header: 'due',
-      sortable: true,
-      sortValue: (item) => new Date(item.external_report_due_at).getTime(),
+      header: '기한',
       cell: (item) => (
         <div>
           <div className={item.cpo_review_overdue ? 'text-error-text' : undefined}>
@@ -300,10 +291,8 @@ function useAdminIncidentsPageModel() {
     },
     {
       key: 'next',
-      header: 'next',
-      sortable: true,
-      sortValue: (item) => item.next_action,
-      cell: (item) => item.next_action,
+      header: '다음 단계',
+      cell: (item) => nextActionLabel(item.next_action),
     },
     {
       key: 'actions',

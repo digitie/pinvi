@@ -1364,8 +1364,6 @@ export default function AdminFeatureRequestsPage() {
     {
       key: 'type',
       header: '유형',
-      sortable: true,
-      sortValue: (r) => TYPE_LABEL[r.type] ?? r.type,
       cell: (r) => TYPE_LABEL[r.type] ?? r.type,
     },
     { key: 'name', header: '이름', sortable: true, sortValue: (r) => r.name, cell: (r) => r.name },
@@ -1379,15 +1377,11 @@ export default function AdminFeatureRequestsPage() {
     {
       key: 'status',
       header: '상태',
-      sortable: true,
-      sortValue: (r) => statusText(r.status),
       cell: (r) => <StatusBadge status={r.status} />,
     },
     {
       key: 'created_at',
       header: '등록',
-      sortable: true,
-      sortValue: (r) => new Date(r.created_at).getTime(),
       cell: (r) => formatDateTime(r.created_at),
     },
     {

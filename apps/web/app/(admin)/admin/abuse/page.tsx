@@ -15,6 +15,7 @@ import type {
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Ban, Loader2, RefreshCw, RotateCcw, ShieldCheck } from 'lucide-react';
 import { useMemo, useState, type FormEvent } from 'react';
+import { codeLabel } from '@/lib/admin/code-label';
 
 const POLICY_IDENTITY = {
   public: 'ip',
@@ -152,37 +153,27 @@ function useAdminAbusePageModel() {
   const bucketColumns: AdminTableColumn<AdminRateLimitBucketRecord>[] = [
     {
       key: 'bucket',
-      header: 'Bucket',
-      sortable: true,
-      sortValue: (row) => row.bucket_hash_prefix,
+      header: '제한 단위',
       cell: (row) => <span className="font-mono text-xs">{row.bucket_hash_prefix}</span>,
     },
     {
       key: 'policy',
-      header: 'Policy',
-      sortable: true,
-      sortValue: (row) => row.limit_name,
+      header: '정책',
       cell: (row) => row.limit_name,
     },
     {
       key: 'count',
-      header: 'Count',
-      sortable: true,
-      sortValue: (row) => row.count,
+      header: '횟수',
       cell: (row) => `${row.count}/${row.limit}`,
     },
     {
       key: 'remaining',
-      header: 'Remaining',
-      sortable: true,
-      sortValue: (row) => row.remaining,
+      header: '남은 횟수',
       cell: (row) => row.remaining,
     },
     {
       key: 'status',
-      header: 'Status',
-      sortable: true,
-      sortValue: (row) => row.status,
+      header: '상태',
       cell: (row) => (
         <div className="space-y-1">
           <StatusPill status={row.status} />
@@ -194,9 +185,7 @@ function useAdminAbusePageModel() {
     },
     {
       key: 'expires',
-      header: 'Expires',
-      sortable: true,
-      sortValue: (row) => new Date(row.expires_at).getTime(),
+      header: '만료',
       cell: (row) => formatDateTime(row.expires_at),
     },
   ];
@@ -204,16 +193,12 @@ function useAdminAbusePageModel() {
   const suspiciousColumns: AdminTableColumn<AdminRateLimitSuspiciousActivityRecord>[] = [
     {
       key: 'signal',
-      header: 'Signal',
-      sortable: true,
-      sortValue: (row) => row.signal,
+      header: '신호',
       cell: (row) => row.signal,
     },
     {
       key: 'policy',
-      header: 'Policy',
-      sortable: true,
-      sortValue: (row) => row.bucket.limit_name,
+      header: '정책',
       cell: (row) => row.bucket.limit_name,
     },
     {
@@ -223,9 +208,7 @@ function useAdminAbusePageModel() {
     },
     {
       key: 'count',
-      header: 'Count',
-      sortable: true,
-      sortValue: (row) => row.bucket.count,
+      header: '횟수',
       cell: (row) => `${row.bucket.count}/${row.bucket.limit}`,
     },
     { key: 'status', header: 'Status', cell: (row) => <StatusPill status={row.bucket.status} /> },
@@ -234,37 +217,27 @@ function useAdminAbusePageModel() {
   const overrideColumns: AdminTableColumn<AdminRateLimitOverrideRecord>[] = [
     {
       key: 'identity',
-      header: 'Identity',
-      sortable: true,
-      sortValue: (row) => row.identity_label,
+      header: '대상',
       cell: (row) => <span className="font-mono text-xs">{row.identity_label}</span>,
     },
     {
       key: 'policy',
-      header: 'Policy',
-      sortable: true,
-      sortValue: (row) => row.limit_name,
+      header: '정책',
       cell: (row) => row.limit_name,
     },
     {
       key: 'action',
-      header: 'Action',
-      sortable: true,
-      sortValue: (row) => row.action,
+      header: '동작',
       cell: (row) => <StatusPill status={row.action} />,
     },
     {
       key: 'status',
-      header: 'Status',
-      sortable: true,
-      sortValue: (row) => row.status,
-      cell: (row) => row.status,
+      header: '상태',
+      cell: (row) => codeLabel(row.status),
     },
     {
       key: 'expires',
-      header: 'Expires',
-      sortable: true,
-      sortValue: (row) => new Date(row.expires_at).getTime(),
+      header: '만료',
       cell: (row) => formatDateTime(row.expires_at),
     },
     {

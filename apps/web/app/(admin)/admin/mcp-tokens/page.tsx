@@ -154,8 +154,6 @@ function useAdminMcpTokensPageModel() {
       {
         key: 'name',
         header: '이름',
-        sortable: true,
-        sortValue: (t) => t.name,
         cell: (t) => t.name,
       },
       {
@@ -166,8 +164,6 @@ function useAdminMcpTokensPageModel() {
       {
         key: 'status',
         header: '상태',
-        sortable: true,
-        sortValue: (t) => tokenStatus(t),
         cell: (t) => tokenStatus(t),
       },
       {
@@ -178,15 +174,11 @@ function useAdminMcpTokensPageModel() {
       {
         key: 'expires',
         header: '만료',
-        sortable: true,
-        sortValue: (t) => (t.expires_at ? new Date(t.expires_at).getTime() : Infinity),
         cell: (t) => (t.expires_at ? new Date(t.expires_at).toLocaleString('ko-KR') : '무기한'),
       },
       {
         key: 'last_used',
         header: '마지막 사용',
-        sortable: true,
-        sortValue: (t) => (t.last_used_at ? new Date(t.last_used_at).getTime() : 0),
         cell: (t) => (t.last_used_at ? new Date(t.last_used_at).toLocaleString('ko-KR') : '—'),
       },
       {

@@ -19,6 +19,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import { useMemo, useState, type FormEvent } from 'react';
+import { codeLabel, nextActionLabel } from '@/lib/admin/code-label';
 
 const STATUS_OPTIONS = [
   { value: '', label: '상태 전체' },
@@ -209,9 +210,7 @@ function useAdminDsrPageModel() {
   const columns: AdminTableColumn<AdminDsrRequestRecord>[] = [
     {
       key: 'request',
-      header: 'request',
-      sortable: true,
-      sortValue: (item) => item.request_id,
+      header: '요청',
       cell: (item) => (
         <div>
           <div className="font-mono text-xs">{item.request_id}</div>
@@ -222,29 +221,21 @@ function useAdminDsrPageModel() {
     {
       key: 'requester',
       header: '요청자',
-      sortable: true,
-      sortValue: (item) => item.requester_email_masked,
       cell: (item) => <span className="font-mono text-xs">{item.requester_email_masked}</span>,
     },
     {
       key: 'type',
       header: '유형',
-      sortable: true,
-      sortValue: (item) => item.request_type,
-      cell: (item) => item.request_type,
+      cell: (item) => codeLabel(item.request_type),
     },
     {
       key: 'status',
       header: '상태',
-      sortable: true,
-      sortValue: (item) => item.status,
-      cell: (item) => item.status,
+      cell: (item) => codeLabel(item.status),
     },
     {
       key: 'due',
       header: '마감',
-      sortable: true,
-      sortValue: (item) => new Date(item.due_at).getTime(),
       cell: (item) => (
         <div>
           <div className={item.response_overdue ? 'text-error-text' : undefined}>
@@ -258,17 +249,13 @@ function useAdminDsrPageModel() {
     },
     {
       key: 'owner',
-      header: 'owner',
-      sortable: true,
-      sortValue: (item) => item.assigned_cpo_user_id ?? '',
+      header: '담당자',
       cell: (item) => <span className="font-mono text-xs">{item.assigned_cpo_user_id ?? '-'}</span>,
     },
     {
       key: 'next',
-      header: 'next',
-      sortable: true,
-      sortValue: (item) => item.next_action,
-      cell: (item) => item.next_action,
+      header: '다음 단계',
+      cell: (item) => nextActionLabel(item.next_action),
     },
     {
       key: 'actions',

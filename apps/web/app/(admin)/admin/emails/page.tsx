@@ -11,6 +11,7 @@ import type { AdminEmailDeliverability, AdminEmailEntry } from '@pinvi/schemas';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { AlertTriangle, CheckCircle2, RefreshCw } from 'lucide-react';
 import { useState } from 'react';
+import { codeLabel } from '@/lib/admin/code-label';
 
 const displayFormatter1 = new Intl.NumberFormat('ko-KR');
 
@@ -107,29 +108,21 @@ function useAdminEmailsPageModel() {
     {
       key: 'to_email',
       header: '수신자',
-      sortable: true,
-      sortValue: (r) => r.to_email,
       cell: (r) => <span className="font-mono text-xs">{r.to_email}</span>,
     },
     {
       key: 'template',
       header: '템플릿',
-      sortable: true,
-      sortValue: (r) => r.template,
       cell: (r) => r.template,
     },
     {
       key: 'status',
       header: '상태',
-      sortable: true,
-      sortValue: (r) => r.status,
-      cell: (r) => r.status,
+      cell: (r) => STATUSES.find(({ value }) => value === r.status)?.label ?? codeLabel(r.status),
     },
     {
       key: 'attempts',
       header: '시도',
-      sortable: true,
-      sortValue: (r) => r.attempts,
       cell: (r) => r.attempts,
     },
     {
@@ -140,8 +133,6 @@ function useAdminEmailsPageModel() {
     {
       key: 'scheduled',
       header: '예약',
-      sortable: true,
-      sortValue: (r) => new Date(r.scheduled_at).getTime(),
       cell: (r) => new Date(r.scheduled_at).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' }),
     },
     {

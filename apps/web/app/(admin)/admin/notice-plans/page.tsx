@@ -48,8 +48,6 @@ export default function AdminNoticePlansPage() {
     {
       key: 'title',
       header: '제목',
-      sortable: true,
-      sortValue: (row) => row.title,
       cell: (row) => (
         <div>
           <div className="font-medium">{row.title}</div>
@@ -59,9 +57,7 @@ export default function AdminNoticePlansPage() {
     },
     {
       key: 'category',
-      header: 'category',
-      sortable: true,
-      sortValue: (row) => row.category,
+      header: '분류',
       cell: (row) => row.category,
     },
     {
@@ -72,9 +68,7 @@ export default function AdminNoticePlansPage() {
     {
       key: 'published',
       header: '공개',
-      sortable: true,
-      sortValue: (row) => (row.is_published ? 1 : 0),
-      cell: (row) => (row.is_published ? 'published' : 'draft'),
+      cell: (row) => (row.is_published ? '공개' : '초안'),
     },
     {
       key: 'period',

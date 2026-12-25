@@ -286,7 +286,7 @@ function useAdminCategoryMappingPageModel() {
     },
     {
       key: 'sort',
-      header: 'sort',
+      header: '순서',
       sortable: true,
       sortValue: (row) => row.item.sort_order,
       cell: (row) => row.item.sort_order.toLocaleString('ko-KR'),

@@ -392,9 +392,7 @@ function useAdminProviderSyncPageModel() {
   const jobColumns: AdminTableColumn<AdminProviderImportJobRecord>[] = [
     {
       key: 'job',
-      header: 'job',
-      sortable: true,
-      sortValue: (item) => item.job_id,
+      header: '작업',
       cell: (item) => (
         <div>
           <div className="break-all font-mono text-xs">{item.job_id}</div>
@@ -407,8 +405,6 @@ function useAdminProviderSyncPageModel() {
     {
       key: 'status',
       header: '상태',
-      sortable: true,
-      sortValue: (item) => item.status,
       cell: (item) => (
         <div>
           <div>{statusLabel(item.status)}</div>
@@ -421,8 +417,6 @@ function useAdminProviderSyncPageModel() {
     {
       key: 'progress',
       header: '진행',
-      sortable: true,
-      sortValue: (item) => item.progress ?? 0,
       cell: (item) => (
         <div>
           <div>{progressLabel(item.progress)}</div>
@@ -435,23 +429,17 @@ function useAdminProviderSyncPageModel() {
     },
     {
       key: 'stage',
-      header: 'stage',
-      sortable: true,
-      sortValue: (item) => item.current_stage ?? '',
+      header: '단계',
       cell: (item) => item.current_stage ?? '—',
     },
     {
       key: 'created_at',
       header: '생성',
-      sortable: true,
-      sortValue: (item) => new Date(item.created_at).getTime(),
       cell: (item) => formatDateTime(item.created_at),
     },
     {
       key: 'finished_at',
       header: '완료',
-      sortable: true,
-      sortValue: (item) => (item.finished_at ? new Date(item.finished_at).getTime() : 0),
       cell: (item) => formatDateTime(item.finished_at),
     },
     {

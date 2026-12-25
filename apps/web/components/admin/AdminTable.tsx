@@ -22,9 +22,8 @@ import { DataTable, type DataTableColumnMeta } from '@/components/admin/ui/data-
  *     것으로 로딩 완료를 판정한다. 문구를 없애면 그 대기가 조용히 무의미해지므로(항상 0건)
  *     skeleton은 KTM대로 그리되 같은 문구를 sr-only로 함께 둔다 — 스크린리더에도 이득이다.
  *
- * 기본값 차이 하나: KTM `DataTable`은 서버 정렬이 일반적이라 `manualSorting` 기본이 true다.
- * pinvi `AdminTable`은 지금까지 클라이언트 정렬만 했으므로 어댑터는 `manualSorting={false}`로
- * 고정해 기존 동작을 유지한다(서버 정렬이 필요한 페이지는 `DataTable`을 직접 쓰면 된다).
+ * 정렬: 나눠 받는 목록은 받은 줄만 정렬하면 전체가 정렬된 것처럼 보인다. 그래서 정렬 단추는 서버가
+ * 정렬하거나(`serverSort`) 목록을 전부 받았을 때(`allRows`)만 나온다. 둘 다 없으면 받은 순서 그대로다.
  */
 export interface AdminTableColumn<R extends RowData> {
   key: string;
@@ -62,13 +61,17 @@ export interface AdminTableProps<R extends RowData> {
   mobileCard?: (row: R) => ReactNode;
   /** 전체 정렬 토글(개별은 컬럼 `sortable`). */
   enableSorting?: boolean;
+  /**
+   * `rows`가 목록 전부인가. 전부일 때만 화면에서 정렬한다 — 쪽이나 건수 제한으로 나눠 받는 목록에는
+   * 주지 않는다.
+   */
+  allRows?: boolean;
+  /** 처음 정렬. `allRows`일 때만 쓴다. */
   initialSort?: { columnKey: string; desc: boolean };
   /**
    * 서버 정렬 연동(T-357). 주면 헤더 클릭이 **클라이언트 정렬 대신 서버 쿼리**를 바꾼다.
    *
-   * 없으면 헤더 정렬은 `getSortedRowModel`로 도는 클라이언트 정렬이고, 그건 **현재 페이지
-   * 안에서만** 유효하다. cursor/offset 페이징 목록에서 그대로 두면 사용자에게 "전체가 정렬된 것
-   * 처럼" 보이지만 실제로는 20행짜리 창만 뒤집힌다 — 화면이 거짓말을 한다.
+   * 나눠 받는 목록에서 정렬을 바꾸는 유일한 방법이다.
    *
    * `key`는 서버 파라미터 값이고 컬럼의 `sortKey ?? key`와 대응한다. 목록에 없는 키가 오면
    * 아무 헤더도 활성으로 표시되지 않는다(툴바 select로만 고를 수 있는 정렬 축이 있을 수 있다).
@@ -111,6 +114,7 @@ export function AdminTable<R extends RowData>({
   virtualizeThreshold = 30,
   mobileCard,
   enableSorting = true,
+  allRows = false,
   initialSort,
   ariaLabel,
   isError,
@@ -123,7 +127,7 @@ export function AdminTable<R extends RowData>({
       columns.map((col) => {
         // 서버 정렬 모드에서는 `sortValue`가 필요 없다 — 비교를 서버가 한다.
         const canSort = Boolean(
-          enableSorting && col.sortable && (serverSort ? true : col.sortValue),
+          enableSorting && col.sortable && (serverSort || (allRows && col.sortValue)),
         );
         const meta: DataTableColumnMeta = {
           align: col.align,
@@ -152,7 +156,7 @@ export function AdminTable<R extends RowData>({
         const accessorFn = col.sortValue ?? (() => '');
         return { ...base, accessorFn: (row: R) => accessorFn(row) };
       }),
-    [columns, enableSorting, serverSort],
+    [columns, enableSorting, allRows, serverSort],
   );
 
   // ── 서버 정렬 연동 ──
@@ -201,7 +205,7 @@ export function AdminTable<R extends RowData>({
   // `initialSort`만 재현한다(모바일에서는 헤더가 `hidden`이라 정렬을 바꿀 수단이 없어 초기
   // 정렬이 곧 최종 순서다). 정렬 지정이 없으면 원본 순서를 그대로 쓴다.
   const mobileRows = useMemo(() => {
-    if (!showMobileCards || !initialSort) return rows;
+    if (!showMobileCards || !allRows || !initialSort) return rows;
     const column = columns.find((col) => col.key === initialSort.columnKey);
     if (!column?.sortValue) return rows;
     const sortValue = column.sortValue;
@@ -212,7 +216,7 @@ export function AdminTable<R extends RowData>({
       if (left === right) return 0;
       return (left < right ? -1 : 1) * direction;
     });
-  }, [showMobileCards, initialSort, rows, columns]);
+  }, [showMobileCards, allRows, initialSort, rows, columns]);
 
   return (
     <>
@@ -263,7 +267,9 @@ export function AdminTable<R extends RowData>({
           // 아니라 DataTable 내부의 진짜 스크롤 컨테이너가 이 testid를 가져야 한다.
           containerTestId="admin-table-scroll"
           initialSorting={
-            initialSort ? [{ id: initialSort.columnKey, desc: initialSort.desc }] : undefined
+            allRows && initialSort
+              ? [{ id: initialSort.columnKey, desc: initialSort.desc }]
+              : undefined
           }
         />
       </div>

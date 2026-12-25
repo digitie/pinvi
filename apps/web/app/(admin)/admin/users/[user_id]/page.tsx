@@ -57,6 +57,7 @@ import {
   DialogTitle,
 } from '@/components/admin/ui/dialog';
 import { FormTextArea } from '@/components/forms/FormTextArea';
+import { codeLabel } from '@/lib/admin/code-label';
 
 type ActionKind = 'force-verify' | 'disable' | 'reveal-email';
 type LifecycleActionKind =
@@ -91,8 +92,6 @@ const auditColumns: AdminTableColumn<AdminAuditEntry>[] = [
   {
     key: 'occurred_at',
     header: '시각',
-    sortable: true,
-    sortValue: (row) => new Date(row.occurred_at).getTime(),
     cell: (row) => (
       <span className="text-muted">{new Date(row.occurred_at).toLocaleString('ko-KR')}</span>
     ),

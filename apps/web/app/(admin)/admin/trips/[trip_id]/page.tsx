@@ -40,6 +40,7 @@ import {
   Popup,
   VWorldMap,
 } from '@/components/map/vworldPrimitives';
+import { codeLabel } from '@/lib/admin/code-label';
 
 const STATUSES: { value: TripStatus; label: string }[] = [
   { value: 'draft', label: '초안' },
@@ -326,8 +327,6 @@ const auditColumns: AdminTableColumn<AdminAuditEntry>[] = [
   {
     key: 'occurred_at',
     header: '시각',
-    sortable: true,
-    sortValue: (row) => new Date(row.occurred_at).getTime(),
     cell: (row) => formatDateTime(row.occurred_at),
   },
 ];

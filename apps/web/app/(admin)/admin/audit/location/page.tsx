@@ -20,8 +20,6 @@ const columns: AdminTableColumn<AdminLocationAuditEntry>[] = [
     key: 'log_id',
     header: '#',
     width: '80px',
-    sortable: true,
-    sortValue: (row) => row.log_id,
     cell: (row) => row.log_id,
   },
   {
@@ -35,16 +33,12 @@ const columns: AdminTableColumn<AdminLocationAuditEntry>[] = [
   },
   {
     key: 'purpose',
-    header: 'Purpose',
-    sortable: true,
-    sortValue: (row) => row.purpose,
+    header: '목적',
     cell: (row) => row.purpose,
   },
   {
     key: 'endpoint',
-    header: 'Endpoint',
-    sortable: true,
-    sortValue: (row) => row.endpoint,
+    header: 'API 경로',
     cell: (row) => <span className="font-mono text-xs">{row.endpoint}</span>,
   },
   {
@@ -74,8 +68,6 @@ const columns: AdminTableColumn<AdminLocationAuditEntry>[] = [
   {
     key: 'occurred',
     header: '발생',
-    sortable: true,
-    sortValue: (row) => new Date(row.occurred_at).getTime(),
     cell: (row) => formatDateTime(row.occurred_at),
   },
 ];

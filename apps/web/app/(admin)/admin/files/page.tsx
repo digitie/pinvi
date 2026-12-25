@@ -231,8 +231,6 @@ function useAdminFilesPageModel() {
     {
       key: 'created_at',
       header: '등록',
-      sortable: true,
-      sortValue: (row) => new Date(row.created_at).getTime(),
       cell: (row) => new Date(row.created_at).toLocaleString('ko-KR'),
     },
     {

@@ -30,6 +30,7 @@ import {
 import { Input } from '@/components/admin/ui/input';
 import { NativeSelect } from '@/components/admin/ui/native-select';
 import { NativeSelectOption } from '@/components/admin/ui/native-select-option';
+import { codeLabel } from '@/lib/admin/code-label';
 
 const STATUSES = [
   { value: '', label: '전체' },
@@ -74,8 +75,6 @@ const columns: AdminTableColumn<AdminTripSummary>[] = [
   {
     key: 'title',
     header: '여행',
-    sortable: true,
-    sortValue: (trip) => trip.title,
     cell: (trip) => (
       <Link href={`/admin/trips/${trip.trip_id}`} className="text-primary underline">
         {trip.title}
@@ -86,16 +85,12 @@ const columns: AdminTableColumn<AdminTripSummary>[] = [
   {
     key: 'status',
     header: '상태',
-    sortable: true,
-    sortValue: (trip) => trip.status,
-    cell: (trip) => trip.status,
+    cell: (trip) => STATUSES.find(({ value }) => value === trip.status)?.label ?? trip.status,
   },
   {
     key: 'visibility',
     header: '공개',
-    sortable: true,
-    sortValue: (trip) => trip.visibility,
-    cell: (trip) => trip.visibility,
+    cell: (trip) => codeLabel(trip.visibility),
   },
   {
     key: 'region',
@@ -112,8 +107,6 @@ const columns: AdminTableColumn<AdminTripSummary>[] = [
   {
     key: 'updated_at',
     header: '수정',
-    sortable: true,
-    sortValue: (trip) => new Date(trip.updated_at).getTime(),
     cell: (trip) => new Date(trip.updated_at).toLocaleString('ko-KR'),
   },
 ];

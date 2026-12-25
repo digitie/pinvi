@@ -61,6 +61,7 @@ describe('AdminTable', () => {
         rows={ROWS}
         rowKey={(r) => r.id}
         rowTestId={(r) => `row-${r.id}`}
+        allRows
       />,
     );
     // 초기: 원본 순서
@@ -77,10 +78,16 @@ describe('AdminTable', () => {
   });
 
   it('숫자 컬럼은 수치 정렬한다(문자열 정렬 아님)', () => {
-    render(<AdminTable columns={COLUMNS} rows={ROWS} rowKey={(r) => r.id} />);
+    render(<AdminTable columns={COLUMNS} rows={ROWS} rowKey={(r) => r.id} allRows />);
     fireEvent.click(screen.getByTestId('admin-table-sort-age'));
     // 20,25,30 → Alice, Bob, Charlie
     expect(dataRowFirstCells()).toEqual(['Alice', 'Bob', 'Charlie']);
+  });
+
+  it('받은 줄이 목록 전부가 아니면 정렬 단추를 두지 않는다', () => {
+    render(<AdminTable columns={COLUMNS} rows={ROWS} rowKey={(r) => r.id} />);
+    expect(screen.queryByTestId('admin-table-sort-name')).not.toBeInTheDocument();
+    expect(dataRowFirstCells()).toEqual(['Charlie', 'Alice', 'Bob']);
   });
 
   it('정렬 불가 컬럼은 헤더 버튼이 없고 aria-sort도 없다', () => {

@@ -244,9 +244,7 @@ function useAdminRetentionPageModel() {
     () => [
       {
         key: 'run',
-        header: 'run',
-        sortable: true,
-        sortValue: (run) => run.created_at,
+        header: '실행',
         cell: (run) => (
           <div>
             <div className="font-mono text-xs">{run.run_id}</div>
@@ -256,16 +254,13 @@ function useAdminRetentionPageModel() {
       },
       {
         key: 'mode',
-        header: 'mode',
-        sortable: true,
-        sortValue: (run) => run.mode,
-        cell: (run) => `${run.mode} / ${run.scope}`,
+        header: '방식',
+        cell: (run) =>
+          `${run.mode === 'dry_run' ? '모의 실행' : '실제 삭제'} / ${SCOPE_OPTIONS.find(({ value }) => value === run.scope)?.label ?? run.scope}`,
       },
       {
         key: 'status',
-        header: 'status',
-        sortable: true,
-        sortValue: (run) => run.status,
+        header: '상태',
         cell: (run) => {
           const elapsed = run.status === 'executing' ? formatElapsed(run.started_at) : null;
           return (
@@ -551,7 +546,6 @@ function AdminRetentionPageView0({ viewModel }: { viewModel: AdminRetentionPageV
           loading={summaryQuery.isPending || runsQuery.isPending}
           empty="retention run이 없습니다."
           rowTestId={(run) => `admin-retention-row-${run.run_id}`}
-          initialSort={{ columnKey: 'run', desc: true }}
         />
       </SettingsSection>
     </AdminSettingsPage>

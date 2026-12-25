@@ -29,6 +29,7 @@ import {
 import { Input } from '@/components/admin/ui/input';
 import { NativeSelect } from '@/components/admin/ui/native-select';
 import { NativeSelectOption } from '@/components/admin/ui/native-select-option';
+import { codeLabel } from '@/lib/admin/code-label';
 
 const ISSUE_STATUS_OPTIONS = [
   { value: 'open', label: '열림' },
@@ -216,9 +217,7 @@ function useAdminIntegrityPageModel() {
   const issueColumns: AdminTableColumn<AdminIntegrityIssueRecord>[] = [
     {
       key: 'issue',
-      header: 'issue',
-      sortable: true,
-      sortValue: (item) => item.issue_id,
+      header: '문제',
       cell: (item) => (
         <div>
           <div className="font-mono text-xs">{item.issue_id}</div>
@@ -231,30 +230,22 @@ function useAdminIntegrityPageModel() {
     },
     {
       key: 'source',
-      header: 'source',
-      sortable: true,
-      sortValue: (item) => item.source,
+      header: '출처',
       cell: (item) => item.source,
     },
     {
       key: 'severity',
-      header: 'severity',
-      sortable: true,
-      sortValue: (item) => item.severity,
-      cell: (item) => item.severity,
+      header: '심각도',
+      cell: (item) => codeLabel(item.severity),
     },
     {
       key: 'status',
       header: '상태',
-      sortable: true,
-      sortValue: (item) => item.status,
-      cell: (item) => item.status,
+      cell: (item) => codeLabel(item.status),
     },
     {
       key: 'target',
-      header: 'target',
-      sortable: true,
-      sortValue: (item) => item.feature_id ?? item.source_record_key ?? '',
+      header: '대상',
       cell: (item) => (
         <div>
           <div className="font-mono text-xs">{item.feature_id ?? '—'}</div>
@@ -264,16 +255,12 @@ function useAdminIntegrityPageModel() {
     },
     {
       key: 'message',
-      header: 'message',
-      sortable: true,
-      sortValue: (item) => item.message,
+      header: '내용',
       cell: (item) => item.message,
     },
     {
       key: 'detected',
       header: '감지',
-      sortable: true,
-      sortValue: (item) => new Date(item.detected_at).getTime(),
       cell: (item) => formatDateTime(item.detected_at),
     },
     {
@@ -310,9 +297,7 @@ function useAdminIntegrityPageModel() {
   const reportColumns: AdminTableColumn<AdminConsistencyReportRecord>[] = [
     {
       key: 'report',
-      header: 'report',
-      sortable: true,
-      sortValue: (item) => item.report_id,
+      header: '보고서',
       cell: (item) => (
         <div>
           <div className="font-mono text-xs">{item.report_id}</div>
@@ -322,31 +307,23 @@ function useAdminIntegrityPageModel() {
     },
     {
       key: 'severity',
-      header: 'severity',
-      sortable: true,
-      sortValue: (item) => item.severity_max,
+      header: '심각도',
       cell: (item) => item.severity_max,
     },
     {
       key: 'cases',
-      header: 'cases',
-      sortable: true,
-      sortValue: (item) => item.cases.length,
+      header: '건수',
       cell: (item) => item.cases.length.toLocaleString('ko-KR'),
       align: 'right',
     },
     {
       key: 'started',
       header: '시작',
-      sortable: true,
-      sortValue: (item) => new Date(item.started_at).getTime(),
       cell: (item) => formatDateTime(item.started_at),
     },
     {
       key: 'finished',
       header: '완료',
-      sortable: true,
-      sortValue: (item) => (item.finished_at ? new Date(item.finished_at).getTime() : 0),
       cell: (item) => formatDateTime(item.finished_at),
     },
   ];

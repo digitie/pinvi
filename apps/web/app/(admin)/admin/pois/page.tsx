@@ -43,8 +43,6 @@ const columns: AdminTableColumn<AdminPoiSummary>[] = [
   {
     key: 'feature',
     header: 'POI',
-    sortable: true,
-    sortValue: (poi) => poi.feature_label ?? poi.feature_id ?? '',
     cell: (poi) => (
       <Link href={`/admin/pois/${poi.attachment_id}`} className="text-primary underline">
         {poi.feature_label ?? poi.feature_id}
@@ -54,8 +52,6 @@ const columns: AdminTableColumn<AdminPoiSummary>[] = [
   {
     key: 'trip',
     header: '여행',
-    sortable: true,
-    sortValue: (poi) => poi.trip_title,
     cell: (poi) => (
       <Link href={`/admin/trips/${poi.trip_id}`} className="text-primary underline">
         {poi.trip_title}
@@ -66,15 +62,11 @@ const columns: AdminTableColumn<AdminPoiSummary>[] = [
   {
     key: 'day',
     header: '일차',
-    sortable: true,
-    sortValue: (poi) => poi.day_index,
     cell: (poi) => `${poi.day_index}일차`,
   },
   {
     key: 'sort_order',
     header: '순서',
-    sortable: true,
-    sortValue: (poi) => poi.sort_order,
     cell: (poi) => poi.sort_order,
   },
   { key: 'feature_id', header: 'feature_id', cell: (poi) => poi.feature_id },
@@ -82,8 +74,6 @@ const columns: AdminTableColumn<AdminPoiSummary>[] = [
   {
     key: 'updated_at',
     header: '수정',
-    sortable: true,
-    sortValue: (poi) => new Date(poi.updated_at).getTime(),
     cell: (poi) => formatDateTime(poi.updated_at),
   },
 ];

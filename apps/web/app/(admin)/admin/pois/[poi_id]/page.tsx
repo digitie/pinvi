@@ -92,8 +92,6 @@ const auditColumns: AdminTableColumn<AdminAuditEntry>[] = [
   {
     key: 'occurred_at',
     header: '시각',
-    sortable: true,
-    sortValue: (row) => new Date(row.occurred_at).getTime(),
     cell: (row) => formatDateTime(row.occurred_at),
   },
 ];

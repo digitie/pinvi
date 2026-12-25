@@ -623,15 +623,11 @@ function useAdminFeatureReferenceReconciliationsPageModel() {
     {
       key: 'event_sequence',
       header: '순번',
-      sortable: true,
-      sortValue: (row) => row.event_sequence,
       cell: (row) => row.event_sequence,
     },
     {
       key: 'status',
       header: '상태',
-      sortable: true,
-      sortValue: (row) => row.status,
       cell: (row) => <StatusBadge status={row.status} />,
     },
     {
@@ -651,8 +647,6 @@ function useAdminFeatureReferenceReconciliationsPageModel() {
     {
       key: 'observed_at',
       header: '시각',
-      sortable: true,
-      sortValue: (row) => new Date(row.observed_at).getTime(),
       cell: (row) => formatDateTime(row.observed_at),
     },
     {

@@ -16,6 +16,7 @@ import { FilterBar, FilterField } from '@/components/admin/filter-bar';
 import { NativeSelect } from '@/components/admin/ui/native-select';
 import { NativeSelectOption } from '@/components/admin/ui/native-select-option';
 import { apiClient } from '@/lib/admin-api';
+import { codeLabel } from '@/lib/admin/code-label';
 
 const STATUS_OPTIONS = [
   { value: '', label: '상태 전체' },
@@ -151,9 +152,7 @@ export default function AdminModerationPage() {
   const columns: AdminTableColumn<AdminContentReportRecord>[] = [
     {
       key: 'target',
-      header: 'target',
-      sortable: true,
-      sortValue: (item) => `${item.target_type}:${item.target_id}`,
+      header: '대상',
       cell: (item) => (
         <div>
           <div className="font-mono text-xs">{item.target_id}</div>
@@ -164,8 +163,6 @@ export default function AdminModerationPage() {
     {
       key: 'reason',
       header: '사유',
-      sortable: true,
-      sortValue: (item) => item.reason_code,
       cell: (item) => (
         <div>
           <div>{item.reason_code}</div>
@@ -176,22 +173,16 @@ export default function AdminModerationPage() {
     {
       key: 'status',
       header: '상태',
-      sortable: true,
-      sortValue: (item) => item.status,
-      cell: (item) => item.status,
+      cell: (item) => codeLabel(item.status),
     },
     {
       key: 'reporter',
-      header: 'reporter',
-      sortable: true,
-      sortValue: (item) => item.reporter_user_id ?? '',
+      header: '신고자',
       cell: (item) => <span className="font-mono text-xs">{item.reporter_user_id ?? '-'}</span>,
     },
     {
       key: 'created',
       header: '접수',
-      sortable: true,
-      sortValue: (item) => new Date(item.created_at).getTime(),
       cell: (item) => formatDateTime(item.created_at),
     },
     {
