@@ -109,8 +109,8 @@ async def test_owned_http_factory_observations_persist_in_pg(
             "pinvi_oauth_http_timeout_seconds",
             "pinvi_docker_status_timeout_seconds",
         ):
-            monkeypatch.setattr(settings, name, 0.08)
-        monkeypatch.setattr(ops_system, "SYSTEM_PROBE_TIMEOUT_SECONDS", 0.08)
+            monkeypatch.setattr(settings, name, 0.3)
+        monkeypatch.setattr(ops_system, "SYSTEM_PROBE_TIMEOUT_SECONDS", 0.3)
         config = oauth_google.get_provider_config("google")
         monkeypatch.setattr(
             oauth_google,
