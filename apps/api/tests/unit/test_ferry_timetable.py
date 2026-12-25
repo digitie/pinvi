@@ -183,7 +183,12 @@ async def test_only_a_known_cancellation_is_passed_on(
 
 @pytest.mark.parametrize(
     ("value", "known"),
-    [("2026-12-23T07:07:00+09:00", True), (None, False), ("어제", False), ("2026-12-23T07:07:00", False)],
+    [
+        ("2026-12-23T07:07:00+09:00", True),
+        (None, False),
+        ("어제", False),
+        ("2026-12-23T07:07:00", False),
+    ],
 )
 async def test_a_broken_forecast_time_does_not_hide_the_timetable(
     value: str | None, known: bool
