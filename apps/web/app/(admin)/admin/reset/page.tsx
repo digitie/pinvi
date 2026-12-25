@@ -31,7 +31,7 @@ export default function AdminResetPage() {
     statusQuery.isError && !unavailable
       ? statusQuery.error instanceof ApiError
         ? statusQuery.error.message
-        : 'reset 상태 조회에 실패했습니다.'
+        : '초기화 상태를 불러오지 못했습니다.'
       : null;
 
   const resetMutation = useMutation({
@@ -47,11 +47,13 @@ export default function AdminResetPage() {
       setMutationNotice(null);
     },
     onError: (error) => {
-      setMutationError(error instanceof ApiError ? error.message : 'reset dry-run에 실패했습니다.');
+      setMutationError(
+        error instanceof ApiError ? error.message : '초기화 모의 실행에 실패했습니다.',
+      );
     },
     onSuccess: (result) => {
       void queryClient.invalidateQueries({ queryKey: queryKeys.admin.auditAll() });
-      setMutationNotice(`reset dry-run 감사 로그 #${result.audit_log_id} 기록 완료`);
+      setMutationNotice(`초기화 모의 실행 감사 기록 #${result.audit_log_id} 기록 완료`);
     },
   });
 
@@ -67,7 +69,7 @@ export default function AdminResetPage() {
   return (
     <AdminPage
       title="DB 리셋"
-      description="개발/스테이징 전용 dry-run"
+      description="개발·스테이징 전용 모의 실행"
       actions={
         <button
           type="button"
@@ -82,7 +84,7 @@ export default function AdminResetPage() {
     >
       {unavailable ? (
         <p className="rounded-sm border border-hairline bg-surface-soft p-4 text-sm text-muted">
-          reset route가 비활성화되어 있습니다.
+          초기화 경로가 꺼져 있습니다.
         </p>
       ) : (
         <section className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_28rem]">
@@ -160,7 +162,7 @@ export default function AdminResetPage() {
               data-testid="admin-reset-run"
             >
               <Play className="h-3.5 w-3.5" aria-hidden="true" />
-              dry-run
+              모의 실행
             </button>
           </form>
         </section>

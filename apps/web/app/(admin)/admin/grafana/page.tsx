@@ -96,7 +96,7 @@ export default function AdminGrafanaPage() {
   return (
     <AdminPage
       title="Grafana"
-      description="운영 대시보드 iframe embed와 Grafana health probe."
+      description="운영 대시보드와 Grafana 상태."
       actions={
         <>
           <button
@@ -133,7 +133,7 @@ export default function AdminGrafanaPage() {
         </div>
       </Section>
 
-      <Section title="Dashboard">
+      <Section title="대시보드">
         <div className="flex flex-wrap gap-2" data-testid="admin-grafana-dashboard-list">
           {GRAFANA_DASHBOARDS.map((dashboard) => {
             const selected = dashboard.path === dashboardPath;
@@ -173,7 +173,7 @@ export default function AdminGrafanaPage() {
           <iframe
             key={frameKey}
             src={grafanaUrl}
-            title="Pinvi Grafana"
+            title="PinVi Grafana"
             className="h-full w-full border-0"
             sandbox={grafanaEmbedSandbox(embeddingOrigin, grafanaOrigin)}
             referrerPolicy="no-referrer"
@@ -182,7 +182,7 @@ export default function AdminGrafanaPage() {
         )}
       </section>
 
-      <Section title="Embed">
+      <Section title="화면 넣기">
         <dl className="grid gap-3 text-sm md:grid-cols-2">
           <div>
             <dt className="text-xs font-semibold uppercase tracking-normal text-muted">origin</dt>

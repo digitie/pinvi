@@ -466,13 +466,13 @@ function AdminPoiDetailPageView2({ viewModel }: { viewModel: AdminPoiDetailPageV
         {poi.user_note && <p className="mt-4 text-sm text-ink">{poi.user_note}</p>}
       </Section>
 
-      <Section title="Snapshot">
+      <Section title="저장된 장소 정보">
         <div data-testid="admin-poi-snapshot">
           <JsonViewer maxHeight="lg" value={poi.feature_snapshot} />
         </div>
       </Section>
 
-      <Section title="최근 Audit">
+      <Section title="최근 감사 기록">
         <div data-testid="admin-poi-audit-list">
           <AdminTable
             columns={auditColumns}
@@ -564,7 +564,7 @@ function AdminPoiDetailPageView2({ viewModel }: { viewModel: AdminPoiDetailPageV
                           value={targetTripQuery}
                           onChange={(e) => setTargetTripQuery(e.target.value)}
                           className="min-w-0 flex-1 bg-transparent text-sm"
-                          placeholder="여행 제목 또는 owner 검색"
+                          placeholder="여행 제목 또는 소유자 검색"
                           data-testid="admin-poi-operation-target-search"
                         />
                       </span>
@@ -811,7 +811,7 @@ function AdminPoiDetailPageSection2_2({ viewModel }: { viewModel: AdminPoiDetail
     >
       <DialogContent className="max-w-md">
         <DialogHeader>
-          <DialogTitle>POI 연결 상태 변경</DialogTitle>
+          <DialogTitle>이 POI를 {brokenDraft ? '끊김' : '정상'} 상태로 바꿀까요?</DialogTitle>
         </DialogHeader>
         <div className="flex flex-col gap-4 p-4">
           <p className="text-xs text-muted">
@@ -845,7 +845,7 @@ function AdminPoiDetailPageSection2_2({ viewModel }: { viewModel: AdminPoiDetail
             onClick={onLinkStatusSave}
             data-testid="admin-poi-action-confirm"
           >
-            {acting ? '처리 중…' : '확인'}
+            {acting ? '바꾸는 중…' : '상태 바꾸기'}
           </Button>
         </DialogFooter>
       </DialogContent>

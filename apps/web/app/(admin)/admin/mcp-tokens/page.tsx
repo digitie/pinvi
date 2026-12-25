@@ -111,7 +111,7 @@ function useAdminMcpTokensPageModel() {
   const onIssue = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const nextErrors: IssueFieldErrors = {};
-    if (!userId.trim()) nextErrors.userId = '대상 user_id를 입력하세요.';
+    if (!userId.trim()) nextErrors.userId = '대상 사용자 ID를 입력하세요.';
     if (!reason.trim()) nextErrors.reason = '발급 사유를 입력하세요.';
     setIssueErrors(nextErrors);
     if (nextErrors.userId) {
@@ -149,7 +149,7 @@ function useAdminMcpTokensPageModel() {
     () => [
       {
         key: 'user_id',
-        header: 'User',
+        header: '사용자',
         cell: (t) => <span className="font-mono text-xs">{t.user_id ?? '—'}</span>,
       },
       {
@@ -255,7 +255,7 @@ function AdminMcpTokensPageView0({ viewModel }: { viewModel: AdminMcpTokensPageV
     tokensQuery,
   } = viewModel;
   return (
-    <AdminSettingsPage section="mcp" title="MCP 토큰" description="외부 agent read-only 토큰 관리">
+    <AdminSettingsPage section="mcp" title="MCP 토큰" description="외부 도구가 쓰는 읽기 전용 토큰">
       {/*
         T-356 필터 툴바 전환 — `FormField`/`FormSelect`/수제 제출 버튼을
         `FilterField` + `Input`/`NativeSelect` + `FilterActions`로 바꿨다. 라벨 문구(`검색`/`상태`),
@@ -290,9 +290,9 @@ function AdminMcpTokensPageView0({ viewModel }: { viewModel: AdminMcpTokensPageV
             data-testid="admin-mcp-status"
           >
             <NativeSelectOption value="">전체</NativeSelectOption>
-            <NativeSelectOption value="active">active</NativeSelectOption>
-            <NativeSelectOption value="expired">expired</NativeSelectOption>
-            <NativeSelectOption value="revoked">revoked</NativeSelectOption>
+            <NativeSelectOption value="active">활성</NativeSelectOption>
+            <NativeSelectOption value="expired">만료됨</NativeSelectOption>
+            <NativeSelectOption value="revoked">폐기됨</NativeSelectOption>
           </NativeSelect>
         </FilterField>
       </FilterBar>
@@ -361,7 +361,7 @@ function AdminMcpTokensPageSection0_0({ viewModel }: { viewModel: AdminMcpTokens
         <FormField
           ref={userIdRef}
           id="admin-mcp-user"
-          label="대상 user_id"
+          label="대상 사용자 ID"
           type="text"
           value={userId}
           onChange={(event) => setUserId(event.target.value)}

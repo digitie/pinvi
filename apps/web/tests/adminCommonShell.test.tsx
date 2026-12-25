@@ -85,7 +85,7 @@ describe('PinVi 공통 관리자 셸', () => {
     expect(identity).toHaveTextContent('관리자');
     expect(rail).toHaveAttribute('data-tone', 'brand');
     expect(rail).not.toHaveAttribute('data-collapsed');
-    await userEvent.click(screen.getByRole('button', { name: 'Admin 메뉴 접기' }));
+    await userEvent.click(screen.getByRole('button', { name: '관리 메뉴 접기' }));
     expect(rail).toHaveAttribute('data-collapsed', 'true');
     const compact = screen.getByRole('link', { name: 'pv — Pinvi Admin' });
     expect(compact).toHaveTextContent('pv');
@@ -97,7 +97,7 @@ describe('PinVi 공통 관리자 셸', () => {
     );
     expect(localStorage.getItem('pinvi.admin.sidebar.collapsed')).toBe('1');
     expect(screen.getByRole('link', { name: '사용자' })).toHaveAttribute('aria-label', '사용자');
-    await userEvent.click(screen.getByRole('button', { name: 'Admin 메뉴 펼치기' }));
+    await userEvent.click(screen.getByRole('button', { name: '관리 메뉴 펼치기' }));
     expect(localStorage.getItem('pinvi.admin.sidebar.collapsed')).toBe('0');
   });
   it('저장된 "1"이면 접힌 rail로 시작한다', async () => {
@@ -107,7 +107,7 @@ describe('PinVi 공통 관리자 셸', () => {
       'data-collapsed',
       'true',
     );
-    expect(screen.getByRole('button', { name: 'Admin 메뉴 펼치기' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '관리 메뉴 펼치기' })).toBeInTheDocument();
   });
   it('상단 바 한 줄에 "영역 - 페이지" 제목만 두고 페이지 설명은 작게 둔다', async () => {
     mocks.pathname = '/admin/users';
@@ -127,7 +127,7 @@ describe('PinVi 공통 관리자 셸', () => {
       '운영 계정 조회와 상태 관리',
     );
     expect(screen.getByRole('main')).not.toHaveTextContent('운영 계정 조회와 상태 관리');
-    expect(screen.getByRole('button', { name: 'Admin 메뉴 열기' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '관리 메뉴 열기' })).toBeInTheDocument();
   });
   it('같은 로그 주소에서도 사용자나 권한이 바뀌면 기존 조회 상태를 폐기한다', async () => {
     mocks.pathname = '/admin/debug/logs';

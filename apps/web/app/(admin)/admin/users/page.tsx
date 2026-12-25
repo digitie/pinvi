@@ -48,7 +48,7 @@ const columns: AdminTableColumn<AdminUserSummary>[] = [
   {
     key: 'roles',
     header: '역할',
-    cell: (u) => u.roles.join(', '),
+    cell: (u) => u.roles.map(codeLabel).join(', '),
   },
   {
     key: 'created_at',

@@ -55,6 +55,7 @@ import { NativeSelect } from '@/components/admin/ui/native-select';
 import { NativeSelectOption } from '@/components/admin/ui/native-select-option';
 import { ApiError, adminApi, queryKeys, type AdminFeatureListParams } from '@pinvi/api-client';
 import { apiClient } from '@/lib/admin-api';
+import { statusLabel } from '@/lib/admin/status-label';
 import type {
   AdminFeatureDetail,
   AdminFeatureLifecycleState,
@@ -70,6 +71,15 @@ import Link from 'next/link';
 import { useMemo, useState, type FormEvent } from 'react';
 
 const FEATURE_KINDS = ['place', 'event', 'notice', 'price', 'weather', 'route', 'area'] as const;
+const KIND_LABEL: Record<string, string> = {
+  place: '장소',
+  event: '행사',
+  notice: '공지',
+  price: '가격',
+  weather: '날씨',
+  route: '길',
+  area: '구역',
+};
 /**
  * kor-travel-map 3축 feature state (Map `1f2bdc3a` cutover). 합성 `status` 하나로
  * 뭉개면 "published 인데 quarantined" 같은 조합이 화면에서 사라지므로 축을 셋 다 노출한다.
@@ -216,7 +226,7 @@ function DetailInspectorView0() {
       className="rounded-sm border border-hairline bg-canvas p-4 text-sm text-muted"
       data-testid="admin-features-detail-empty"
     >
-      목록에서 feature를 선택하면 상세 정보가 표시됩니다.
+      목록에서 Feature를 선택하면 상세 정보가 표시됩니다.
     </section>
   );
 }
@@ -299,21 +309,21 @@ function DetailInspectorSection1_0({ viewModel }: { viewModel: DetailInspectorVi
               className="rounded-sm border border-hairline px-2 py-1"
               data-testid="admin-features-link-sources"
             >
-              sources
+              원본
             </Link>
             <Link
               href={featureTabHref(detail.feature, 'overrides')}
               className="rounded-sm border border-hairline px-2 py-1"
               data-testid="admin-features-link-overrides"
             >
-              overrides
+              수정 기록
             </Link>
             <Link
               href={featureTabHref(detail.feature, 'weather-values')}
               className="rounded-sm border border-hairline px-2 py-1"
               data-testid="admin-features-link-weather-values"
             >
-              weather values
+              날씨 값
             </Link>
           </nav>
 
@@ -338,7 +348,8 @@ function DetailInspectorSection1_0({ viewModel }: { viewModel: DetailInspectorVi
               <ul className="mt-2 space-y-1 text-xs">
                 {detail.issues.slice(0, 6).map((issue) => (
                   <li key={issue.issue_id} className="rounded-sm bg-surface-soft p-2">
-                    {issue.severity} / {issue.violation_type} / {issue.status}: {issue.message}
+                    {statusLabel(issue.severity)} / {issue.violation_type} /{' '}
+                    {statusLabel(issue.status)}: {issue.message}
                   </li>
                 ))}
                 {detail.issues.length === 0 && <li className="text-muted">—</li>}
@@ -458,7 +469,7 @@ function useAdminFeaturesClientModel({
   const columns: AdminTableColumn<AdminFeatureSummary>[] = [
     {
       key: 'feature',
-      header: 'feature',
+      header: '장소',
       sortable: true,
       // 컬럼 id는 'feature'지만 서버 정렬 파라미터는 'name'이다.
       sortKey: 'name',
@@ -472,20 +483,20 @@ function useAdminFeaturesClientModel({
     },
     {
       key: 'kind',
-      header: 'kind/state',
+      header: '종류와 상태',
       sortable: true,
       sortValue: (feature) =>
         `${feature.kind}:${feature.lifecycle_state}:${feature.publication_state}:${feature.quality_state}`,
       cell: (feature) => (
         <div className="text-xs">
-          <div>{feature.kind}</div>
+          <div>{KIND_LABEL[feature.kind] ?? feature.kind}</div>
           <StateAxes feature={feature} />
         </div>
       ),
     },
     {
       key: 'provider',
-      header: 'provider',
+      header: '제공처',
       sortable: true,
       sortValue: (feature) => feature.primary_provider ?? '',
       cell: (feature) => (
@@ -497,7 +508,7 @@ function useAdminFeaturesClientModel({
     },
     {
       key: 'issue_count',
-      header: 'issues',
+      header: '문제',
       sortable: true,
       sortValue: (feature) => feature.issue_count,
       align: 'right',
@@ -505,7 +516,7 @@ function useAdminFeaturesClientModel({
     },
     {
       key: 'coord',
-      header: 'coord/address',
+      header: '좌표와 주소',
       cell: (feature) => (
         <div className="text-xs">
           <div className="font-mono">{coordLabel(feature)}</div>
@@ -515,7 +526,7 @@ function useAdminFeaturesClientModel({
     },
     {
       key: 'updated_at',
-      header: 'updated',
+      header: '수정',
       sortable: true,
       sortValue: (feature) => new Date(feature.updated_at).getTime(),
       cell: (feature) => formatDateTime(feature.updated_at),
@@ -608,10 +619,7 @@ function AdminFeaturesClientView0({ viewModel }: { viewModel: AdminFeaturesClien
     sort,
   } = viewModel;
   return (
-    <AdminPage
-      title="Feature 목록"
-      description="kor-travel-map admin API 기반 feature 목록과 원천 상세 조회"
-    >
+    <AdminPage title="Feature 목록" description="kor-travel-map의 Feature 목록과 원천 상세">
       {/* 툴바는 한 묶음(space-y-3)으로 붙여 둔다 — AdminPage의 space-y-6은 섹션 간격이다. */}
       <div className="space-y-3">
         {/* 텍스트 3종만 제출로 적용된다(전환 전과 동일) — select는 form 밖에 두어 Firefox에서
@@ -619,7 +627,7 @@ function AdminFeaturesClientView0({ viewModel }: { viewModel: AdminFeaturesClien
         <AdminFeaturesClientSection0_0 viewModel={viewModel} />
 
         <FilterBar>
-          <FilterField label="kind">
+          <FilterField label="종류">
             <NativeSelect
               value={kind}
               onChange={(event) => {
@@ -628,7 +636,7 @@ function AdminFeaturesClientView0({ viewModel }: { viewModel: AdminFeaturesClien
               }}
               data-testid="admin-features-kind-filter"
             >
-              <NativeSelectOption value="all">kind 전체</NativeSelectOption>
+              <NativeSelectOption value="all">종류 전체</NativeSelectOption>
               {FEATURE_KINDS.map((item) => (
                 <NativeSelectOption key={item} value={item}>
                   {item}
@@ -636,7 +644,7 @@ function AdminFeaturesClientView0({ viewModel }: { viewModel: AdminFeaturesClien
               ))}
             </NativeSelect>
           </FilterField>
-          <FilterField label="lifecycle">
+          <FilterField label="수명 상태">
             <NativeSelect
               value={lifecycle}
               onChange={(event) => {
@@ -645,7 +653,7 @@ function AdminFeaturesClientView0({ viewModel }: { viewModel: AdminFeaturesClien
               }}
               data-testid="admin-features-lifecycle-filter"
             >
-              <NativeSelectOption value="all">lifecycle 전체</NativeSelectOption>
+              <NativeSelectOption value="all">생애 상태 전체</NativeSelectOption>
               {LIFECYCLE_STATES.map((item) => (
                 <NativeSelectOption key={item} value={item}>
                   {item}
@@ -653,7 +661,7 @@ function AdminFeaturesClientView0({ viewModel }: { viewModel: AdminFeaturesClien
               ))}
             </NativeSelect>
           </FilterField>
-          <FilterField label="publication">
+          <FilterField label="공개 상태">
             <NativeSelect
               value={publication}
               onChange={(event) => {
@@ -662,7 +670,7 @@ function AdminFeaturesClientView0({ viewModel }: { viewModel: AdminFeaturesClien
               }}
               data-testid="admin-features-publication-filter"
             >
-              <NativeSelectOption value="all">publication 전체</NativeSelectOption>
+              <NativeSelectOption value="all">공개 상태 전체</NativeSelectOption>
               {PUBLICATION_STATES.map((item) => (
                 <NativeSelectOption key={item} value={item}>
                   {item}
@@ -670,7 +678,7 @@ function AdminFeaturesClientView0({ viewModel }: { viewModel: AdminFeaturesClien
               ))}
             </NativeSelect>
           </FilterField>
-          <FilterField label="quality">
+          <FilterField label="품질 상태">
             <NativeSelect
               value={quality}
               onChange={(event) => {
@@ -679,7 +687,7 @@ function AdminFeaturesClientView0({ viewModel }: { viewModel: AdminFeaturesClien
               }}
               data-testid="admin-features-quality-filter"
             >
-              <NativeSelectOption value="all">quality 전체</NativeSelectOption>
+              <NativeSelectOption value="all">품질 상태 전체</NativeSelectOption>
               {QUALITY_STATES.map((item) => (
                 <NativeSelectOption key={item} value={item}>
                   {item}
@@ -738,8 +746,8 @@ function AdminFeaturesClientView0({ viewModel }: { viewModel: AdminFeaturesClien
               }}
               data-testid="admin-features-order-filter"
             >
-              <NativeSelectOption value="asc">asc</NativeSelectOption>
-              <NativeSelectOption value="desc">desc</NativeSelectOption>
+              <NativeSelectOption value="asc">오름차순</NativeSelectOption>
+              <NativeSelectOption value="desc">내림차순</NativeSelectOption>
             </NativeSelect>
           </FilterField>
           <FilterField label="페이지 크기">
@@ -770,7 +778,7 @@ function AdminFeaturesClientView0({ viewModel }: { viewModel: AdminFeaturesClien
             </Button>
           </FilterActions>
           <span className="ml-auto text-xs text-muted">
-            {data?.items.length ?? 0}행 / page {pageIndex}
+            {data?.items.length ?? '—'}행 / page {pageIndex}
             {data?.duration_ms !== null && data?.duration_ms !== undefined
               ? ` / ${data.duration_ms}ms`
               : ''}
@@ -822,7 +830,7 @@ function AdminFeaturesClientSection0_0({
               value={queryInput}
               onChange={(event) => setQueryInput(event.target.value)}
               className="pl-9"
-              placeholder="name, address, feature_id"
+              placeholder="이름, 주소, feature_id"
               data-testid="admin-features-search"
             />
           </div>
@@ -843,7 +851,7 @@ function AdminFeaturesClientSection0_0({
             type="text"
             value={categoryInput}
             onChange={(event) => setCategoryInput(event.target.value)}
-            placeholder="category"
+            placeholder="분류 코드"
             data-testid="admin-features-category-filter"
           />
         </FilterField>
@@ -888,7 +896,7 @@ function AdminFeaturesClientSection0_1({
           rowKey={(feature) => feature.feature_id}
           rowTestId={(feature) => `admin-features-row-${feature.feature_id}`}
           onRowClick={(feature) => setSelectedFeatureId(feature.feature_id)}
-          empty="feature가 없습니다."
+          empty="Feature가 없습니다."
           ariaLabel="Feature 목록"
           // 헤더 클릭이 툴바 select와 **같은 서버 상태**를 움직인다. 예전에는 헤더가 현재
           // 페이지 안에서만 도는 클라이언트 정렬이라, 사용자에게는 전체가 정렬된 것처럼

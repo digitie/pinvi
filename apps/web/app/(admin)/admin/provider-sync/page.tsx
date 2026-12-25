@@ -31,7 +31,7 @@ import { Ban, RefreshCw, Search, X } from 'lucide-react';
 import { useMemo, useState, type FormEvent } from 'react';
 
 const IMPORT_JOB_STATUS_OPTIONS = [
-  { value: 'all', label: 'job 전체' },
+  { value: 'all', label: '작업 전체' },
   { value: 'queued', label: '대기' },
   { value: 'running', label: '실행 중' },
   { value: 'done', label: '완료' },
@@ -264,12 +264,12 @@ function useAdminProviderSyncPageModel() {
   const providerError = providersQuery.isError
     ? providersQuery.error instanceof ApiError
       ? providersQuery.error.message
-      : 'provider sync 조회에 실패했습니다.'
+      : '제공자 동기화 상태를 불러오지 못했습니다.'
     : null;
   const jobsError = jobsQuery.isError
     ? jobsQuery.error instanceof ApiError
       ? jobsQuery.error.message
-      : 'import job 조회에 실패했습니다.'
+      : '가져오기 작업을 불러오지 못했습니다.'
     : null;
 
   const cancelMutation = useMutation({
@@ -326,7 +326,7 @@ function useAdminProviderSyncPageModel() {
   const providerColumns: AdminTableColumn<AdminProviderDatasetSummary>[] = [
     {
       key: 'provider',
-      header: 'provider',
+      header: '제공처',
       sortable: true,
       sortValue: (item) => `${item.provider}:${item.dataset_key}`,
       cell: (item) => (
@@ -339,7 +339,7 @@ function useAdminProviderSyncPageModel() {
     },
     {
       key: 'scope',
-      header: 'scope',
+      header: '범위',
       sortable: true,
       sortValue: (item) => `${item.sync_scope}:${item.operation_key ?? ''}`,
       cell: (item) => (
@@ -618,7 +618,7 @@ function AdminProviderSyncPageView0({ viewModel }: { viewModel: AdminProviderSyn
             </Button>
           </FilterActions>
         </form>
-        <FilterField htmlFor="admin-provider-sync-job-status" label="job">
+        <FilterField htmlFor="admin-provider-sync-job-status" label="작업">
           <NativeSelect
             id="admin-provider-sync-job-status"
             value={jobStatus}
@@ -657,6 +657,7 @@ function AdminProviderSyncPageView0({ viewModel }: { viewModel: AdminProviderSyn
       <Section title="데이터셋별 상태">
         <AdminTable
           columns={providerColumns}
+          allRows
           rows={providers}
           loading={providersQuery.isLoading}
           rowKey={(item) =>
@@ -669,7 +670,7 @@ function AdminProviderSyncPageView0({ viewModel }: { viewModel: AdminProviderSyn
                 : `value-${encodeURIComponent(item.operation_key)}`
             }`
           }
-          empty="provider sync 상태가 없습니다."
+          empty="제공자 동기화 상태가 없습니다."
         />
       </Section>
 
@@ -740,7 +741,7 @@ function AdminProviderSyncPageSection0_0({
         loading={jobsQuery.isLoading}
         rowKey={(item) => item.job_id}
         rowTestId={(item) => `admin-provider-job-row-${item.job_id}`}
-        empty="조회된 import job이 없습니다."
+        empty="조회된 가져오기 작업이 없습니다."
       />
       <div className="flex items-center justify-end gap-2 text-xs text-muted">
         <button

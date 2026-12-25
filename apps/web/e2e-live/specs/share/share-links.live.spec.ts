@@ -32,7 +32,10 @@ import {
 test.use({ trace: 'off' });
 
 test.describe('SHR 공유 링크 (desktop)', () => {
-  test.skip(({ isMobile }) => isMobile, '데스크톱 전용 — mobile 케이스는 share-mobile.live.spec.ts');
+  test.skip(
+    ({ isMobile }) => isMobile,
+    '데스크톱 전용 — mobile 케이스는 share-mobile.live.spec.ts',
+  );
 
   const created: string[] = [];
 
@@ -62,7 +65,9 @@ test.describe('SHR 공유 링크 (desktop)', () => {
     await expect(banner.getByRole('button', { name: '링크 복사' })).toBeVisible();
     // Token-bearing values are compared as booleans: a failing matcher would print the token.
     const openHref = await banner.getByRole('link', { name: '열기' }).getAttribute('href');
-    expect(openHref === sharedPath(id, link.token), 'banner 열기 href is the share path').toBe(true);
+    expect(openHref === sharedPath(id, link.token), 'banner 열기 href is the share path').toBe(
+      true,
+    );
 
     const list = page.getByTestId('share-link-list');
     await expect(list.getByRole('listitem')).toHaveCount(1);
@@ -101,7 +106,10 @@ test.describe('SHR 공유 링크 (desktop)', () => {
         .poll(() => fresh.page.getByRole('region', { name: '여행 지도' }).locator('canvas').count())
         .toBeGreaterThan(0);
       // 로그인 없이 열렸음을 확인: 인증 보호 라우트로 리다이렉트되지 않았다.
-      expect(new URL(fresh.page.url()).pathname === sharedPath(id, link.token), 'stayed on the share path').toBe(true);
+      expect(
+        new URL(fresh.page.url()).pathname === sharedPath(id, link.token),
+        'stayed on the share path',
+      ).toBe(true);
       await shot(fresh.page, 'SHR-002', '01-shared-readonly');
     } finally {
       await fresh.context.close();
@@ -134,14 +142,20 @@ test.describe('SHR 공유 링크 (desktop)', () => {
     }
   });
 
-  test('SHR-004 철회 후 재생성 — 새 링크는 열리고 옛 링크는 계속 404', async ({ page, browser }) => {
+  test('SHR-004 철회 후 재생성 — 새 링크는 열리고 옛 링크는 계속 404', async ({
+    page,
+    browser,
+  }) => {
     const title = uniqueTitle('004');
     const { id } = await createTrip(page, { title, start: '2026-11-20', end: '2026-11-20' });
     created.push(id);
     await gotoTrip(page, id, title);
     await openTripTab(page, '공유');
     const first = await createShareLink(page);
-    await page.getByTestId('share-link-list').getByRole('button', { name: '공유 링크 철회' }).click();
+    await page
+      .getByTestId('share-link-list')
+      .getByRole('button', { name: '공유 링크 철회' })
+      .click();
     await expect(page.getByTestId('share-link-list').getByRole('listitem').first()).toContainText(
       '철회',
     );
@@ -179,7 +193,8 @@ test.describe('SHR 공유 링크 (desktop)', () => {
     await section.getByLabel('만료일(선택)').fill('2026-01-01');
     let posted = 0;
     const countPost = (r: Request) => {
-      if (r.method() === 'POST' && /\/share-tokens(\?|$)/.test(new URL(r.url()).pathname)) posted += 1;
+      if (r.method() === 'POST' && /\/share-tokens(\?|$)/.test(new URL(r.url()).pathname))
+        posted += 1;
     };
     page.on('request', countPost);
     await section.getByRole('button', { name: '링크 만들기' }).click();
@@ -196,7 +211,10 @@ test.describe('SHR 공유 링크 (desktop)', () => {
     expect(res.status(), 'POST share-tokens with a past expires_at').toBe(422);
   });
 
-  test('SHR-006 "댓글 가능"·"편집 가능" 링크 — 권한대로 댓글·여행 정보 편집이 열린다', async ({ page, browser }) => {
+  test('SHR-006 "댓글 가능"·"편집 가능" 링크 — 권한대로 댓글·여행 정보 편집이 열린다', async ({
+    page,
+    browser,
+  }) => {
     // #625 (fixed by #655): comment links show comments; edit links also show the trip-info editor.
     const title = uniqueTitle('006');
     const { id } = await createTrip(page, { title, start: '2026-11-20', end: '2026-11-20' });
@@ -210,14 +228,21 @@ test.describe('SHR 공유 링크 (desktop)', () => {
     await expect(list).toContainText('댓글 가능');
 
     // logged out: permission label + comment section; writing needs login (guidance, no mutation)
-    for (const [link, label] of [[commentLink, '댓글 가능'], [editLink, '편집 가능']] as const) {
+    for (const [link, label] of [
+      [commentLink, '댓글 가능'],
+      [editLink, '편집 가능'],
+    ] as const) {
       const fresh = await openSharedInFreshContext(browser, id, link.token);
       try {
         expect(fresh.apiStatus).toBe(200);
         await expect(fresh.page.getByText(`공유된 여행 · ${label}`)).toBeVisible();
         await expect(fresh.page.getByRole('region', { name: '댓글' })).toBeVisible();
-        await expect(fresh.page.getByText('댓글 작성·삭제와 여행 정보 편집에는 로그인이 필요합니다.')).toBeVisible();
-        await expect(fresh.page.getByRole('form', { name: '공유 여행 정보 편집' })).toHaveCount(label === '편집 가능' ? 1 : 0);
+        await expect(
+          fresh.page.getByText('댓글 작성·삭제와 여행 정보 편집에는 로그인이 필요합니다.'),
+        ).toBeVisible();
+        await expect(fresh.page.getByRole('form', { name: '공유 여행 정보 편집' })).toHaveCount(
+          label === '편집 가능' ? 1 : 0,
+        );
       } finally {
         await fresh.context.close();
       }
@@ -236,8 +261,13 @@ test.describe('SHR 공유 링크 (desktop)', () => {
     const body = `[e2e] SHR-006 공유 댓글 ${Date.now()}`;
     await postComment(page, body);
     await shot(page, 'SHR-006', '01-comment-link-posted');
-    await page.getByTestId('trip-comment-list').getByRole('listitem').filter({ hasText: body })
-      .getByRole('button', { name: '댓글 삭제' }).click();
+    await page
+      .getByTestId('trip-comment-list')
+      .getByRole('listitem')
+      .filter({ hasText: body })
+      .getByRole('button', { name: '댓글 삭제' })
+      .click();
+    await page.getByTestId('trip-comment-delete-confirm').click();
     await expect(page.getByTestId('trip-comment-list').getByText(body)).toHaveCount(0);
   });
 
@@ -254,7 +284,10 @@ test.describe('SHR 공유 링크 (desktop)', () => {
       page.getByTestId('new-share-url').getByRole('link', { name: '열기' }).click(),
     ]);
     await popup.waitForLoadState();
-    expect(new URL(popup.url()).pathname === sharedPath(id, link.token), 'popup opened the share path').toBe(true);
+    expect(
+      new URL(popup.url()).pathname === sharedPath(id, link.token),
+      'popup opened the share path',
+    ).toBe(true);
     await expectSharedReadOnly(popup, title);
     await popup.close();
   });
@@ -362,7 +395,9 @@ test.describe('SHR 공유 링크 (desktop)', () => {
       await expect(fresh.page.getByTestId('trip-poi-list')).toContainText(day2Place);
       await tabs.getByRole('tab', { name: /1일차/ }).click();
       // 1일차 has no places — the shared view then renders no list at all.
-      await expect(fresh.page.getByTestId('trip-poi-list').filter({ hasText: day2Place })).toHaveCount(0);
+      await expect(
+        fresh.page.getByTestId('trip-poi-list').filter({ hasText: day2Place }),
+      ).toHaveCount(0);
     } finally {
       await fresh.context.close();
     }
@@ -404,10 +439,10 @@ test.describe('SHR 공유 링크 (desktop)', () => {
     await openTripTab(page, '공유');
     const link = await createShareLink(page);
 
-    // UI 삭제(soft delete): ⋯ 메뉴 → 여행 삭제 → 삭제 확인 → 목록으로.
+    // UI 삭제(soft delete): ⋯ 메뉴 → 여행 삭제 → 확인 창 → 목록으로.
     const menu = await openTripMenu(page);
     await menu.getByRole('button', { name: '여행 삭제' }).click();
-    await menu.getByTestId('trip-delete-confirm').click();
+    await page.getByTestId('trip-delete-confirm').click();
     await expect(page).toHaveURL(/\/trips(?:[?#].*)?$/);
 
     const fresh = await openSharedInFreshContext(browser, id, link.token);

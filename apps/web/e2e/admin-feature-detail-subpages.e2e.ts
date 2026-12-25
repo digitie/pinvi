@@ -186,7 +186,7 @@ test('Admin feature detail subpage가 deep link와 tab 상태를 처리한다', 
   );
 
   await page.goto('/admin/features/f_place_1/sources');
-  await expect(page.getByRole('heading', { name: 'Sources' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /원본$/, level: 1 })).toBeVisible();
   await expect(page.getByTestId('admin-feature-source-row-visitkorea:places:1')).toContainText(
     '해운대 카페',
   );
@@ -219,7 +219,7 @@ test('Admin feature detail subpage가 deep link와 tab 상태를 처리한다', 
   expect(new Set(weatherRowTestIds).size).toBe(weatherRowTestIds.length);
 
   await page.goto('/admin/features/empty_feature/sources');
-  await expect(page.getByText('source link가 없습니다.')).toBeVisible();
+  await expect(page.getByText('원본 연결이 없습니다.')).toBeVisible();
 
   await page.goto('/admin/features/bad_feature/overrides');
   await expect(page.getByTestId('admin-feature-tab-error')).toContainText('일시적으로 사용 불가');

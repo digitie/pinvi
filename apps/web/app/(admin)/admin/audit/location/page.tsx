@@ -24,7 +24,7 @@ const columns: AdminTableColumn<AdminLocationAuditEntry>[] = [
   },
   {
     key: 'user',
-    header: 'User',
+    header: '사용자',
     cell: (row) => (
       <span className="font-mono text-xs" title={row.user_id}>
         {row.user_id.slice(0, 8)}
@@ -45,11 +45,13 @@ const columns: AdminTableColumn<AdminLocationAuditEntry>[] = [
     key: 'coord',
     header: '좌표',
     cell: (row) =>
-      row.lat_masked && row.lng_masked ? `${row.lng_masked}, ${row.lat_masked}` : '—',
+      row.lat_masked && row.lng_masked
+        ? `${row.lon_masked ?? row.lng_masked}, ${row.lat_masked}`
+        : '—',
   },
   {
     key: 'request',
-    header: 'Request',
+    header: '요청',
     cell: (row) => (
       <span className="font-mono text-xs" title={row.request_id}>
         {row.request_id.slice(0, 8)}
@@ -58,7 +60,7 @@ const columns: AdminTableColumn<AdminLocationAuditEntry>[] = [
   },
   {
     key: 'hash',
-    header: 'hash[:8]',
+    header: '해시 앞 8자',
     cell: (row) => (
       <span className="font-mono text-xs" title={row.content_hash}>
         {row.content_hash.slice(0, 8)}
@@ -114,7 +116,7 @@ export default function AdminLocationAuditPage() {
     <AdminSettingsPage
       section="audit"
       title="위치 감사 로그"
-      description="location_access_log CPO 전용 조회. 좌표는 4자리로 마스킹됩니다."
+      description="개인정보 보호책임자만 보는 위치 기록. 좌표는 4자리로 마스킹됩니다."
       actions={
         <Link
           href="/admin/audit"
@@ -137,7 +139,7 @@ export default function AdminLocationAuditPage() {
                 data-testid="admin-location-user"
               />
             </FilterField>
-            <FilterField htmlFor="admin-location-from" label="From">
+            <FilterField htmlFor="admin-location-from" label="시작">
               <Input
                 id="admin-location-from"
                 type="datetime-local"
@@ -146,7 +148,7 @@ export default function AdminLocationAuditPage() {
                 data-testid="admin-location-from"
               />
             </FilterField>
-            <FilterField htmlFor="admin-location-to" label="To">
+            <FilterField htmlFor="admin-location-to" label="끝">
               <Input
                 id="admin-location-to"
                 type="datetime-local"

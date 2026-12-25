@@ -225,6 +225,7 @@ export async function setPoiNote(page: Page, index: number, note: string): Promi
 export async function deletePoi(page: Page, index: number): Promise<void> {
   const before = await poiRows(page).count();
   await choosePoiMenu(page, poiRows(page).nth(index), '장소 삭제');
+  await page.getByTestId('poi-delete-confirm-confirm').click();
   await expect(poiRows(page)).toHaveCount(before - 1);
 }
 
@@ -258,11 +259,11 @@ export async function copyTripViaUi(page: Page, sourceId: string): Promise<strin
   return tripIdFromUrl(page);
 }
 
-/** ⋯ → '여행 삭제' → '삭제 확인' → back on /trips. */
+/** ⋯ → '여행 삭제' → 확인 창 → back on /trips. */
 export async function deleteTripViaUi(page: Page): Promise<void> {
   const menu = await openTripMenu(page);
   await menu.getByRole('button', { name: '여행 삭제', exact: true }).click();
-  await menu.getByTestId('trip-delete-confirm').click();
+  await page.getByTestId('trip-delete-confirm').click();
   await expect(page).toHaveURL(/\/trips(?:[?#].*)?$/);
 }
 

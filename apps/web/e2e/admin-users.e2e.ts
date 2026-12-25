@@ -312,7 +312,7 @@ test('Admin 사용자 상세에서 lifecycle 액션과 세션 강제 로그아�
 
   await page.getByTestId('admin-user-lifecycle-reason').fill('분실 기기 세션 종료');
   await page.getByTestId(`admin-user-session-revoke-${sessionId}`).click();
-  await expect(page.getByTestId('admin-user-sessions')).toContainText('revoked');
+  await expect(page.getByTestId('admin-user-sessions')).toContainText('폐기됨');
   await expect(page.getByTestId('admin-user-audit-list')).toContainText('user.session_revoke');
   expect(revokedReason).toBe('분실 기기 세션 종료');
 
@@ -328,7 +328,7 @@ test('Admin 사용자 상세에서 lifecycle 액션과 세션 강제 로그아�
   // 파괴적 lifecycle 액션은 확인 다이얼로그를 거친다(T-316). 사유는 재입력하지 않고 그대로 보여 준다.
   await expect(page.getByTestId('admin-user-destructive-confirm')).toContainText('탈퇴 요청 접수');
   await page.getByTestId('admin-user-destructive-confirm-confirm').click();
-  await expect(page.getByTestId('admin-user-info')).toContainText('pending_delete');
+  await expect(page.getByTestId('admin-user-info')).toContainText('삭제 대기');
   expect(deleteReason).toBe('탈퇴 요청 접수:DELETE');
 });
 

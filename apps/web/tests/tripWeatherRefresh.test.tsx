@@ -47,11 +47,11 @@ describe('날씨 새로고침 버튼', () => {
     );
     const button = screen.getByRole('button', { name: '날씨 새로고침' });
     fireEvent.click(button);
-    expect(button).toBeDisabled();
+    expect(button).toHaveAttribute('aria-disabled', 'true');
     fireEvent.click(button);
     expect(onRefresh).toHaveBeenCalledTimes(1);
     await act(async () => resolve({ ...BASE, cooldown: 1, retry_after_seconds: 42 }));
-    expect(button).not.toBeDisabled();
+    expect(button).not.toHaveAttribute('aria-disabled');
     expect(screen.getByTestId('trip-weather-refresh-message')).toHaveTextContent('42초 뒤');
   });
 

@@ -91,7 +91,7 @@ it('정규화 키·시각·null dataset이 같아도 다른 provider의 행·값
     expect(screen.getByText('openweathermap')).toBeVisible();
   };
   check();
-  fireEvent.click(screen.getByRole('button', { name: /metric/ }));
+  fireEvent.click(screen.getByRole('button', { name: /항목/ }));
   check();
   state.query.data = { ...data, items: [...data.items].reverse() };
   view.rerender(<FeatureDetailSubpage tab="weather-values" />);

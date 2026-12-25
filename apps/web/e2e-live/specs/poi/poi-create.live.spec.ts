@@ -69,7 +69,11 @@ test.describe('POI create (desktop)', () => {
     const name = e2eName('수동 장소');
     const { title, body } = await submitManualDialog(page, id, name);
     expect(title).toBe(name);
-    expect(body).toMatchObject({ feature_id: null, custom_marker_color: 'P-08', custom_marker_icon: 'marker' });
+    expect(body).toMatchObject({
+      feature_id: null,
+      custom_marker_color: 'P-08',
+      custom_marker_icon: 'marker',
+    });
     const snapshot = body.feature_snapshot as Record<string, unknown>;
     expect(snapshot.source).toBe('manual');
     expect(snapshot.name).toBe(name);
@@ -93,7 +97,10 @@ test.describe('POI create (desktop)', () => {
     await expect(manualDialog(page)).toBeVisible();
     const address = await waitForDialogAddress(page);
     expect(address, GEO_FAILED).not.toBe('주소를 확인하지 못했습니다');
-    test.skip(address === '주소 결과 없음', '이 지점에는 geo 후보가 없어 이름이 필수 — POI-004 수동 케이스 영역');
+    test.skip(
+      address === '주소 결과 없음',
+      '이 지점에는 geo 후보가 없어 이름이 필수 — POI-004 수동 케이스 영역',
+    );
     const { title } = await submitManualDialog(page, id, null);
     expect(title).toBe(address);
     await expect(markerLegend(page).filter({ hasText: address })).toHaveCount(1);
@@ -129,7 +136,9 @@ test.describe('POI create (desktop)', () => {
     await editor.getByLabel('예산').fill('12000');
     await editor.getByLabel('링크').fill('https://example.com/e2e');
     const patch = page.waitForResponse(
-      (r) => r.request().method() === 'PATCH' && new URL(r.url()).pathname === `/trips/${id}/pois/${poiId}`,
+      (r) =>
+        r.request().method() === 'PATCH' &&
+        new URL(r.url()).pathname === `/trips/${id}/pois/${poiId}`,
     );
     await editor.getByRole('button', { name: '저장' }).click();
     const res = await patch;
@@ -148,9 +157,12 @@ test.describe('POI create (desktop)', () => {
     const id = await freshTrip(page, 'POI 삭제');
     const { title, poiId } = await createManualPoi(page, id, e2eName('삭제'));
     const del = page.waitForResponse(
-      (r) => r.request().method() === 'DELETE' && new URL(r.url()).pathname === `/trips/${id}/pois/${poiId}`,
+      (r) =>
+        r.request().method() === 'DELETE' &&
+        new URL(r.url()).pathname === `/trips/${id}/pois/${poiId}`,
     );
     await choosePoiMenu(page, poiRow(page, title), '장소 삭제');
+    await page.getByTestId('poi-delete-confirm-confirm').click();
     expect((await del).status()).toBe(204);
     await expect(poiRow(page, title)).toHaveCount(0);
     await expect(markerLegend(page)).toHaveCount(0);

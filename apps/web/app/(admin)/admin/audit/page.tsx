@@ -26,13 +26,13 @@ const columns: AdminTableColumn<AdminAuditEntry>[] = [
   },
   {
     key: 'resource',
-    header: 'Resource',
+    header: '대상',
     cell: (r) => `${r.resource_type}/${r.resource_id ?? '—'}`,
   },
   { key: 'reason', header: '사유', cell: (r) => r.access_reason ?? '—' },
   {
     key: 'hash',
-    header: 'hash[:8]',
+    header: '해시 앞 8자',
     cell: (r) => (
       <span className="font-mono text-xs" title={r.content_hash}>
         {r.content_hash.slice(0, 8)}
@@ -81,7 +81,7 @@ export default function AdminAuditPage() {
     <AdminSettingsPage
       section="audit"
       title="로그인·관리자 감사"
-      description="admin_audit_log read-only — SHA-256 chain. CPO 권한이 있어야 검증 가능."
+      description="읽기 전용 감사 기록(SHA-256으로 이어 적음). 검증은 개인정보 보호책임자만 할 수 있습니다."
       actions={
         <>
           <Link
@@ -97,13 +97,13 @@ export default function AdminAuditPage() {
             className="rounded-sm border border-primary px-3 py-2 text-sm text-primary disabled:opacity-50 aria-disabled:opacity-50"
             data-testid="admin-audit-verify"
           >
-            {verifying ? '검증 중…' : 'chain 검증'}
+            {verifying ? '검증 중…' : '이어짐 검증'}
           </button>
         </>
       }
     >
       {verify && (
-        <SettingsSection title="chain 검증 결과">
+        <SettingsSection title="이어짐 검증 결과">
           <p
             className={
               verify.valid ? 'text-sm text-success-text' : 'text-sm font-bold text-error-text'
@@ -112,7 +112,7 @@ export default function AdminAuditPage() {
           >
             {verify.valid
               ? `OK — ${verify.rows_checked}건 검증 완료`
-              : `BROKEN — log_id ${verify.broken_at} 에서 chain 깨짐 (${verify.rows_checked}건 검사)`}
+              : `BROKEN — log_id ${verify.broken_at} 에서 이어짐이 끊김 (${verify.rows_checked}건 검사)`}
           </p>
         </SettingsSection>
       )}

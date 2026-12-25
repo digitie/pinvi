@@ -488,7 +488,7 @@ test('Dedup 조회 오류를 빈 큐와 구분하고 재시도로 복구한다',
   await expect(
     page.getByRole('alert').filter({ hasText: '목록을 불러오지 못했습니다' }),
   ).toBeVisible();
-  await expect(page.getByText('dedup 후보가 없습니다.', { exact: true })).toHaveCount(0);
+  await expect(page.getByText('중복 후보가 없습니다.', { exact: true })).toHaveCount(0);
   await expect(page.getByTestId('admin-dedup-detail')).not.toContainText('review-1');
   await expect(page.getByText('0행', { exact: true })).toHaveCount(0);
   unavailable = false;
@@ -574,7 +574,7 @@ test('Dedup 필터 요청 중 이전 후보를 판정할 수 없다', async ({ p
   } finally {
     release();
   }
-  await expect(page.getByText('dedup 후보가 없습니다.', { exact: true })).toBeVisible();
+  await expect(page.getByText('중복 후보가 없습니다.', { exact: true })).toBeVisible();
   await expect(page.getByTestId('admin-dedup-submit-verdict')).toHaveCount(0);
 });
 

@@ -10,31 +10,31 @@ import { AdminTable, type AdminTableColumn } from '@/components/admin/AdminTable
 const columns: AdminTableColumn<AdminPermissionMatrixEntry>[] = [
   {
     key: 'resource',
-    header: 'Resource',
+    header: '대상',
     sortable: true,
     sortValue: (row) => row.resource,
     cell: (row) => <span className="font-mono text-xs">{row.resource}</span>,
   },
   {
     key: 'action',
-    header: 'Action',
+    header: '동작',
     sortable: true,
     sortValue: (row) => row.action,
     cell: (row) => <span className="font-mono text-xs">{row.action}</span>,
   },
   {
     key: 'route',
-    header: 'Route',
+    header: '경로',
     cell: (row) => <span className="font-mono text-xs">{row.route}</span>,
   },
   {
     key: 'roles',
-    header: 'Roles',
+    header: '역할',
     cell: (row) => row.roles.join(', '),
   },
   {
     key: 'audit',
-    header: 'Audit',
+    header: '감사 기록',
     cell: (row) => (row.audit_required ? '필수' : '없음'),
   },
   {
@@ -63,7 +63,7 @@ export default function AdminRbacPage() {
   const matrix = matrixQuery.data ?? null;
 
   return (
-    <AdminPage title="역할" description="역할별 Admin 권한 매트릭스">
+    <AdminPage title="역할" description="역할별 관리자 권한">
       {error && (
         <p role="alert" className="rounded-sm bg-error-bg px-3 py-2 text-sm text-error-text">
           {error}
@@ -84,6 +84,7 @@ export default function AdminRbacPage() {
       <Section title="권한 매트릭스">
         <AdminTable
           columns={columns}
+          allRows
           rows={matrix?.entries ?? []}
           loading={matrixQuery.isLoading}
           rowKey={(row) => `${row.resource}:${row.action}`}

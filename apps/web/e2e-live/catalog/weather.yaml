@@ -346,7 +346,7 @@
     - /admin/features → 검색 '안동하회마을' → 첫 행 → 'weather-values' 링크
     - GET /admin/features/{id}/weather-values 응답 대기
   expected:
-    - 제목 'Weather Values', admin-feature-subpage 표시, admin-feature-tab-error 없음
+    - 제목 '날씨 값', admin-feature-subpage 표시, admin-feature-tab-error 없음
     - 행(admin-feature-weather-row-*) ≥ 1 또는 'weather 값이 없습니다.'
     - 쓰기 요청(POST/PUT/PATCH/DELETE) 0건
   cleanup:

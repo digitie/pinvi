@@ -235,13 +235,13 @@ const poiColumns: AdminTableColumn<AdminTripPoiSummary>[] = [
 const shareLinkColumns: AdminTableColumn<AdminTripShareLinkSummary>[] = [
   {
     key: 'share_id',
-    header: 'share_id',
+    header: '공유 ID',
     cell: (row) => <span className="font-mono text-xs">{row.share_id}</span>,
   },
   {
     key: 'visibility',
     header: '권한',
-    cell: (row) => row.visibility,
+    cell: (row) => codeLabel(row.visibility),
   },
   {
     key: 'expires_at',
@@ -942,6 +942,7 @@ function AdminTripDetailPageView2({ viewModel }: { viewModel: AdminTripDetailPag
         <div data-testid="admin-trip-companions">
           <AdminTable
             columns={companionColumns}
+            allRows
             rows={trip.companions}
             rowKey={(row) => row.companion_id}
             empty="항목이 없습니다."
@@ -954,6 +955,7 @@ function AdminTripDetailPageView2({ viewModel }: { viewModel: AdminTripDetailPag
           <div data-testid="admin-trip-days">
             <AdminTable
               columns={dayColumns}
+              allRows
               rows={trip.days}
               rowKey={(row) => String(row.day_index)}
               empty="날짜가 없습니다."
@@ -963,6 +965,7 @@ function AdminTripDetailPageView2({ viewModel }: { viewModel: AdminTripDetailPag
           <div data-testid="admin-trip-pois">
             <AdminTable
               columns={poiColumns}
+              allRows
               rows={trip.pois}
               rowKey={(row) => row.attachment_id}
               empty="등록된 POI가 없습니다."
@@ -978,6 +981,7 @@ function AdminTripDetailPageView2({ viewModel }: { viewModel: AdminTripDetailPag
         <div data-testid="admin-trip-share-links">
           <AdminTable
             columns={shareLinkColumns}
+            allRows
             rows={trip.share_links}
             rowKey={(row) => row.share_id}
             empty="항목이 없습니다."
@@ -989,6 +993,7 @@ function AdminTripDetailPageView2({ viewModel }: { viewModel: AdminTripDetailPag
         <div data-testid="admin-trip-files">
           <AdminTable
             columns={attachmentColumns}
+            allRows
             rows={trip.attachments}
             rowKey={(row) => row.attachment_id}
             empty="파일이 없습니다."
@@ -996,7 +1001,7 @@ function AdminTripDetailPageView2({ viewModel }: { viewModel: AdminTripDetailPag
         </div>
       </Section>
 
-      <Section title="최근 Audit">
+      <Section title="최근 감사 기록">
         <div data-testid="admin-trip-audit-list">
           <AdminTable
             columns={auditColumns}
@@ -1224,7 +1229,7 @@ function AdminTripDetailPageSection2_2({
     >
       <DialogContent className="max-w-md">
         <DialogHeader>
-          <DialogTitle>여행 상태 변경</DialogTitle>
+          <DialogTitle>이 여행의 상태를 바꿀까요?</DialogTitle>
         </DialogHeader>
         <div className="flex flex-col gap-4 p-4">
           <p className="text-xs text-muted">
@@ -1258,7 +1263,7 @@ function AdminTripDetailPageSection2_2({
             onClick={onStatusSave}
             data-testid="admin-trip-action-confirm"
           >
-            {acting ? '처리 중…' : '확인'}
+            {acting ? '바꾸는 중…' : '상태 바꾸기'}
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -1288,7 +1293,7 @@ function TripOperationTarget({ viewModel }: { viewModel: AdminTripDetailPageView
             value={targetTripQuery}
             onChange={(e) => setTargetTripQuery(e.target.value)}
             className="min-w-0 flex-1 bg-transparent text-sm"
-            placeholder="여행 제목 또는 owner 검색"
+            placeholder="여행 제목 또는 소유자 검색"
             data-testid="admin-operation-target-search"
           />
         </span>

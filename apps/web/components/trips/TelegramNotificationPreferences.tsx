@@ -69,6 +69,7 @@ export function TelegramNotificationPreferences({ targets }: { targets: Telegram
             className="space-y-3"
             data-testid="telegram-notification-preferences"
           >
+            {/* 저장 중에는 응답이 새 편집을 덮지 않게 입력만 막는다. 저장 단추는 밖에 두어 초점이 남는다. */}
             <fieldset disabled={busy} className="space-y-3">
               {(
                 [

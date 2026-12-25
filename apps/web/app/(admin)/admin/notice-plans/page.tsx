@@ -99,7 +99,7 @@ export default function AdminNoticePlansPage() {
   return (
     <AdminPage
       title="추천 여행"
-      description="Admin이 작성하거나 kor-travel-map에서 가져온 추천 여행을 관리합니다."
+      description="관리자가 쓰거나 kor-travel-map에서 가져온 추천 여행을 관리합니다."
       actions={
         <Link
           href="/admin/notice-plans/new"
@@ -128,7 +128,7 @@ export default function AdminNoticePlansPage() {
               id="admin-notice-category"
               value={category}
               onChange={(event) => setCategory(event.target.value)}
-              placeholder="category"
+              placeholder="분류"
               data-testid="admin-notice-category-filter"
             />
           </FilterField>

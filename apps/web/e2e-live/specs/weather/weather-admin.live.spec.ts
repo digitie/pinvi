@@ -1,9 +1,9 @@
 /**
- * WX — admin Weather Values page, read-only (WX-018, WX-019).
+ * WX — admin 날씨 값 page, read-only (WX-018, WX-019).
  * Facts (PinVi main 620b6046 / local a07257e7 identical for these files):
  *  - app/(admin)/admin/features/page.tsx: admin-features-search, admin-features-search-submit,
  *    admin-features-detail-{feature_id}, admin-features-link-weather-values.
- *  - app/(admin)/admin/features/[feature_id]/FeatureDetailSubpage.tsx: tab 'Weather Values', admin-feature-subpage,
+ *  - app/(admin)/admin/features/[feature_id]/FeatureDetailSubpage.tsx: tab '날씨 값', admin-feature-subpage,
  *    admin-feature-weather-refresh, rows admin-feature-weather-row-{metric_key}-…, empty 'weather 값이 없습니다.',
  *    error admin-feature-tab-error.
  *  - API: GET /admin/features/{id}/weather-values — kor-travel-weather direct regardless of the Map flag (§9 table).
@@ -42,7 +42,7 @@ async function openWeatherValues(page: Page): Promise<string> {
 
 async function expectTableOrEmpty(page: Page): Promise<number> {
   await expect(page.getByTestId('admin-feature-subpage')).toBeVisible();
-  await expect(page.getByText('Weather Values').first()).toBeVisible();
+  await expect(page.getByText('날씨 값').first()).toBeVisible();
   await expect(page.getByTestId('admin-feature-tab-error')).toHaveCount(0);
   const rows = page.locator('[data-testid^="admin-feature-weather-row-"]');
   const empty = page.getByText('weather 값이 없습니다.');
@@ -61,8 +61,15 @@ test.describe('weather · admin weather-values', () => {
     await loginAsAdmin(page);
     const featureId = await openWeatherValues(page);
     const n = await expectTableOrEmpty(page);
-    const providers = n > 0 ? await page.locator('[data-testid^="admin-feature-weather-row-"]').allInnerTexts() : [];
-    const providerSet = new Set(providers.flatMap((t) => t.match(/python-[a-z]+-api|openweathermap|weatherapi|open_meteo|wttr_in/g) ?? []));
+    const providers =
+      n > 0
+        ? await page.locator('[data-testid^="admin-feature-weather-row-"]').allInnerTexts()
+        : [];
+    const providerSet = new Set(
+      providers.flatMap(
+        (t) => t.match(/python-[a-z]+-api|openweathermap|weatherapi|open_meteo|wttr_in/g) ?? [],
+      ),
+    );
     annotate(`feature=${featureId} rows=${n} providers=${[...providerSet].join(',')}`);
     expect(writes(), '읽기 전용 페이지에서 쓰기 요청 금지').toEqual([]);
     await shot(page, 'WX-018', 'weather-values');
@@ -79,7 +86,10 @@ test.describe('weather · admin weather-values', () => {
     expect(res.status()).toBe(200);
     const after = await expectTableOrEmpty(page);
     annotate(`rows before=${before} after=${after}`);
-    expect(after === 0 ? before === 0 : before > 0, '재조회 전후 표 상태(빈/채움) 유지').toBeTruthy();
+    expect(
+      after === 0 ? before === 0 : before > 0,
+      '재조회 전후 표 상태(빈/채움) 유지',
+    ).toBeTruthy();
     expect(writes()).toEqual([]);
     await shot(page, 'WX-019', 'after-refresh');
   });

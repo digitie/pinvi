@@ -150,7 +150,7 @@ test('Admin abuse page가 bucket 조회, override 생성, rollback을 처리한�
 
   await expect(page.getByRole('heading', { level: 1, name: '신뢰·안전 - 어뷰징' })).toBeVisible();
   await expect(page.getByTestId('admin-nav--admin-abuse')).toBeVisible();
-  await expect(page.getByTestId('admin-abuse-store-status')).toContainText('ok');
+  await expect(page.getByTestId('admin-abuse-store-status')).toContainText('정상');
   await expect(page.getByTestId('admin-abuse-bucket-auth_low-abcdef1234567890')).toContainText(
     'auth_low',
   );
@@ -181,7 +181,7 @@ test('Admin abuse page가 bucket 조회, override 생성, rollback을 처리한�
 
   await page.getByTestId('admin-abuse-rollback-reason').fill('false positive');
   await page.getByTestId(`admin-abuse-rollback-${createdOverrideId}`).click();
-  await expect(page.getByTestId('admin-abuse-notice')).toContainText('rollback했습니다');
+  await expect(page.getByTestId('admin-abuse-notice')).toContainText('예외를 되돌렸습니다');
   expect(rollbackBody).toMatchObject({
     access_reason: 'false positive',
     rollback_reason: 'false positive',

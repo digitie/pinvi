@@ -183,6 +183,7 @@ test.describe('Trip upload and mobile map layout live mutating smoke', () => {
       expect(openedUrl).not.toContain('localhost');
 
       await uploadedItem.getByRole('button', { name: '삭제' }).click();
+      await page.getByTestId('trip-attachment-delete-confirm').click();
       await expect(uploadedItem).toHaveCount(0);
     } finally {
       if (tripId) {

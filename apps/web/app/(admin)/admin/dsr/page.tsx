@@ -24,26 +24,26 @@ import { codeLabel, nextActionLabel } from '@/lib/admin/code-label';
 
 const STATUS_OPTIONS = [
   { value: '', label: '상태 전체' },
-  { value: 'received', label: 'received' },
-  { value: 'identity_check', label: 'identity_check' },
-  { value: 'processing', label: 'processing' },
-  { value: 'completed', label: 'completed' },
-  { value: 'rejected', label: 'rejected' },
-  { value: 'withdrawn', label: 'withdrawn' },
+  { value: 'received', label: codeLabel('received') },
+  { value: 'identity_check', label: codeLabel('identity_check') },
+  { value: 'processing', label: codeLabel('processing') },
+  { value: 'completed', label: codeLabel('completed') },
+  { value: 'rejected', label: codeLabel('rejected') },
+  { value: 'withdrawn', label: codeLabel('withdrawn') },
 ] as const;
 
 const TYPE_OPTIONS = [
   { value: '', label: '유형 전체' },
-  { value: 'access', label: 'access' },
-  { value: 'correction', label: 'correction' },
-  { value: 'delete', label: 'delete' },
-  { value: 'suspend', label: 'suspend' },
+  { value: 'access', label: codeLabel('access') },
+  { value: 'correction', label: codeLabel('correction') },
+  { value: 'delete', label: codeLabel('delete') },
+  { value: 'suspend', label: codeLabel('suspend') },
 ] as const;
 
 const OVERDUE_OPTIONS = [
   { value: '', label: '마감 전체' },
-  { value: 'true', label: 'overdue' },
-  { value: 'false', label: 'not overdue' },
+  { value: 'true', label: '마감 지남' },
+  { value: 'false', label: '마감 전' },
 ] as const;
 
 const ACTION_LABEL = {
@@ -92,7 +92,7 @@ function ErrorBox({ message }: { message: string }) {
 function parseJsonObject(value: string): Record<string, unknown> {
   const parsed = JSON.parse(value) as unknown;
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-    throw new Error('export_manifest는 JSON object여야 합니다.');
+    throw new Error('내보내기 목록은 JSON 객체여야 합니다.');
   }
   return parsed as Record<string, unknown>;
 }
@@ -463,7 +463,7 @@ function AdminDsrPageSection0_0({ viewModel }: { viewModel: AdminDsrPageView0Mod
       <form className="grid gap-3" onSubmit={submitAction}>
         <div className="font-mono text-xs text-muted">{selectedRequest.request_id}</div>
         <label className="grid gap-1 text-sm font-semibold text-ink">
-          Action
+          조치
           <select
             value={selectedAction}
             onChange={(event) => setSelectedAction(event.target.value as DsrAction)}
@@ -521,7 +521,7 @@ function AdminDsrPageSection0_0({ viewModel }: { viewModel: AdminDsrPageView0Mod
               />
             </label>
             <label className="grid gap-1 text-sm font-semibold text-ink">
-              Export manifest
+              내보내기 목록
               <textarea
                 value={exportManifest}
                 onChange={(event) => setExportManifest(event.target.value)}

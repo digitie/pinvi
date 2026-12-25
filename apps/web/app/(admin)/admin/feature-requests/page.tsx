@@ -1208,6 +1208,7 @@ function ReviewDialogSection0_2({ viewModel }: { viewModel: ReviewDialogView0Mod
           </Button>
           <Button
             type="button"
+            variant="danger"
             disabled={busy}
             loading={deleteMutation.isPending}
             data-testid="admin-fr-delete-confirm"

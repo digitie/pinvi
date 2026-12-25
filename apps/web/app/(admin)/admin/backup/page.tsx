@@ -108,7 +108,7 @@ export default function AdminBackupPage() {
     mutationFn: (access_reason: string) =>
       adminApi(apiClient).createBackupSnapshot({ access_reason }),
     onSuccess: () => {
-      setMessage('수동 백업 snapshot을 생성했습니다.');
+      setMessage('수동 백업을 만들었습니다.');
       setCreateError(null);
       // 이력은 서버가 공용 BackupRecord 형식으로 만든다 — 낙관적 삽입 대신 다시 읽는다.
       void queryClient.invalidateQueries({ queryKey: recordsQueryKey });
@@ -121,7 +121,7 @@ export default function AdminBackupPage() {
   const listError = recordsQuery.isError
     ? recordsQuery.error instanceof ApiError
       ? recordsQuery.error.message
-      : '백업 snapshot을 불러오지 못했습니다.'
+      : '백업을 불러오지 못했습니다.'
     : null;
   const error = createError ?? listError;
   const records = useMemo<BackupRecord[]>(() => recordsQuery.data ?? [], [recordsQuery.data]);
@@ -157,7 +157,7 @@ export default function AdminBackupPage() {
         }),
       onFinished: (run: RestoreRun) => {
         if (run.state === 'done') {
-          setMessage(`핫스왑 restore 요청이 완료됐습니다. restore id: ${run.run_id}`);
+          setMessage(`복원 요청을 마쳤습니다. 복원 번호: ${run.run_id}`);
         }
         void queryClient.invalidateQueries({ queryKey: recordsQueryKey });
       },
@@ -188,7 +188,7 @@ export default function AdminBackupPage() {
         data-testid="admin-backup-restore"
       >
         <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-        Restore
+        복원
       </button>
     </span>
   );
@@ -197,7 +197,7 @@ export default function AdminBackupPage() {
     <AdminSettingsPage
       section="backup"
       title="백업"
-      description="ADR-022 수동 snapshot trigger와 복구 준비 상태."
+      description="수동 백업과 복구 준비 상태"
       actions={
         <button
           type="button"
@@ -226,7 +226,7 @@ export default function AdminBackupPage() {
         </p>
       )}
 
-      <SettingsSection title="수동 snapshot">
+      <SettingsSection title="수동 백업">
         <div className="grid gap-3 md:grid-cols-[1fr_auto]">
           <label className="space-y-1 text-sm font-semibold text-ink">
             사유
@@ -255,7 +255,7 @@ export default function AdminBackupPage() {
         </div>
       </SettingsSection>
 
-      <SettingsSection title="Snapshot 목록">
+      <SettingsSection title="백업 목록">
         <div className="grid gap-3 md:grid-cols-[1fr_180px_auto]">
           <label className="space-y-1 text-sm font-semibold text-ink">
             검색
@@ -302,7 +302,7 @@ export default function AdminBackupPage() {
           getRowTestId={backupRowTestId}
           containerTestId="admin-table-scroll"
           sortButtonTestId={backupSortTestId}
-          caption="백업 snapshot 목록"
+          caption="백업 목록"
           placeholder="없음"
           sortable
           renderActions={renderActions}
@@ -310,13 +310,11 @@ export default function AdminBackupPage() {
           formatSize={formatSize}
           isLoading={recordsQuery.isLoading}
           error={listError ? '백업 이력을 불러오지 못했습니다.' : undefined}
-          emptyText={
-            records.length > 0 ? '조건에 맞는 snapshot이 없습니다.' : '생성된 snapshot이 없습니다.'
-          }
+          emptyText={records.length > 0 ? '조건에 맞는 백업이 없습니다.' : '만든 백업이 없습니다.'}
         />
       </SettingsSection>
 
-      <SettingsSection title="Restore">
+      <SettingsSection title="복원">
         <p className="text-sm text-muted">
           핫스왑 restore는 동일 DB schema-swap 스크립트로 실행되며 결과 단계와 schema 이름이 audit
           log에 남는다. staging/production은 root restore runner만 실행하고 이 화면은 읽기 전용
@@ -329,7 +327,7 @@ export default function AdminBackupPage() {
         onOpenChange={(open) => {
           if (!open) setRestoreRecord(null);
         }}
-        title="Restore schema-swap"
+        title="스키마 교체 복원"
         loadPlan={restoreBridge?.loadPlan ?? noRestorePlan}
         execute={restoreBridge?.execute ?? noRestoreExecute}
         loadRun={restoreBridge?.loadRun ?? noRestoreRun}

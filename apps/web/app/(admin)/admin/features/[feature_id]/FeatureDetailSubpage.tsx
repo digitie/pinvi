@@ -4,6 +4,7 @@ import { AdminPage, Section } from '@/components/admin/AdminPage';
 import { AdminTable, type AdminTableColumn } from '@/components/admin/AdminTable';
 import { ApiError, adminApi, queryKeys } from '@pinvi/api-client';
 import { apiClient } from '@/lib/admin-api';
+import { statusLabel } from '@/lib/admin/status-label';
 import type {
   AdminFeatureDetailOverride,
   AdminFeatureDetailSource,
@@ -18,16 +19,16 @@ type FeatureDetailTab = 'sources' | 'overrides' | 'weather-values';
 
 const TAB_META: Record<FeatureDetailTab, { label: string; description: string }> = {
   sources: {
-    label: 'Sources',
-    description: 'kor-travel-map source link 원천과 match 정보를 조회',
+    label: '원본',
+    description: 'Map에 연결된 원본과 일치 정보',
   },
   overrides: {
-    label: 'Overrides',
-    description: '수동 override history를 read-only로 확인',
+    label: '수정 기록',
+    description: '관리자가 고친 값의 기록(읽기 전용)',
   },
   'weather-values': {
-    label: 'Weather Values',
-    description: 'weather card metric 값을 dataset·known 시각·스타일 단위로 확인',
+    label: '날씨 값',
+    description: '날씨 항목별 값과 시각',
   },
 };
 
@@ -114,7 +115,7 @@ function TabNav({ featureId, activeTab }: { featureId: string; activeTab: Featur
 const sourceColumns: AdminTableColumn<AdminFeatureDetailSource>[] = [
   {
     key: 'source',
-    header: 'source',
+    header: '출처',
     sortable: true,
     sortValue: (row) => row.source_record_key,
     cell: (row) => (
@@ -128,7 +129,7 @@ const sourceColumns: AdminTableColumn<AdminFeatureDetailSource>[] = [
   },
   {
     key: 'entity',
-    header: 'entity',
+    header: '원본 항목',
     sortable: true,
     sortValue: (row) => row.source_entity_id,
     cell: (row) => (
@@ -140,7 +141,7 @@ const sourceColumns: AdminTableColumn<AdminFeatureDetailSource>[] = [
   },
   {
     key: 'match',
-    header: 'match',
+    header: '일치',
     sortable: true,
     sortValue: (row) => row.confidence,
     cell: (row) => (
@@ -154,7 +155,7 @@ const sourceColumns: AdminTableColumn<AdminFeatureDetailSource>[] = [
   },
   {
     key: 'raw',
-    header: 'raw',
+    header: '원본',
     cell: (row) => (
       <div className="text-xs">
         <div>{row.raw_name ?? '—'}</div>
@@ -164,7 +165,7 @@ const sourceColumns: AdminTableColumn<AdminFeatureDetailSource>[] = [
   },
   {
     key: 'linked_at',
-    header: 'linked',
+    header: '연결',
     sortable: true,
     sortValue: (row) => new Date(row.linked_at).getTime(),
     cell: (row) => formatDateTime(row.linked_at),
@@ -174,28 +175,30 @@ const sourceColumns: AdminTableColumn<AdminFeatureDetailSource>[] = [
 const overrideColumns: AdminTableColumn<AdminFeatureDetailOverride>[] = [
   {
     key: 'field',
-    header: 'field',
+    header: '항목',
     sortable: true,
     sortValue: (row) => row.field_path,
     cell: (row) => <span className="break-all font-mono text-xs">{row.field_path}</span>,
   },
   {
     key: 'status',
-    header: 'status',
+    header: '상태',
     sortable: true,
     sortValue: (row) => row.status,
     cell: (row) => (
       <div className="text-xs">
-        <div>{row.status}</div>
+        <div>{statusLabel(row.status)}</div>
         <div className="text-muted">
-          {row.prevent_provider_reactivation ? 'provider reactivation blocked' : 'reactivation ok'}
+          {row.prevent_provider_reactivation
+            ? '제공자가 다시 켤 수 없음'
+            : '제공자가 다시 켤 수 있음'}
         </div>
       </div>
     ),
   },
   {
     key: 'values',
-    header: 'values',
+    header: '값',
     cell: (row) => (
       <div className="space-y-1 text-xs">
         <div>
@@ -211,12 +214,12 @@ const overrideColumns: AdminTableColumn<AdminFeatureDetailOverride>[] = [
   },
   {
     key: 'reason',
-    header: 'reason',
+    header: '사유',
     cell: (row) => row.reason ?? '—',
   },
   {
     key: 'created_at',
-    header: 'created',
+    header: '생성',
     sortable: true,
     sortValue: (row) => new Date(row.created_at).getTime(),
     cell: (row) => formatDateTime(row.created_at),
@@ -240,7 +243,7 @@ function weatherMetricIdentity(row: AdminFeatureWeatherMetric): string {
 const weatherColumns: AdminTableColumn<AdminFeatureWeatherMetric>[] = [
   {
     key: 'metric',
-    header: 'metric',
+    header: '항목',
     sortable: true,
     sortValue: (row) => row.metric_key,
     cell: (row) => (
@@ -253,7 +256,7 @@ const weatherColumns: AdminTableColumn<AdminFeatureWeatherMetric>[] = [
   },
   {
     key: 'dataset',
-    header: 'dataset',
+    header: '데이터 묶음',
     sortable: true,
     sortValue: (row) =>
       `${row.dataset_display_name ?? ''}:${row.provider_dataset_id ?? ''}:${row.dataset_key}`,
@@ -269,7 +272,7 @@ const weatherColumns: AdminTableColumn<AdminFeatureWeatherMetric>[] = [
   },
   {
     key: 'style',
-    header: 'style',
+    header: '표시 방식',
     sortable: true,
     sortValue: (row) => row.forecast_style,
     cell: (row) => (
@@ -281,7 +284,7 @@ const weatherColumns: AdminTableColumn<AdminFeatureWeatherMetric>[] = [
   },
   {
     key: 'value',
-    header: 'value',
+    header: '값',
     cell: (row) => (
       <div className="text-xs">
         <div>
@@ -293,7 +296,7 @@ const weatherColumns: AdminTableColumn<AdminFeatureWeatherMetric>[] = [
   },
   {
     key: 'time',
-    header: 'time',
+    header: '시각',
     sortable: true,
     sortValue: (row) =>
       new Date(row.valid_at ?? row.observed_at ?? row.issued_at ?? '1970-01-01').getTime(),
@@ -315,18 +318,19 @@ function SourcesTab({ featureId }: { featureId: string }) {
   const error = query.isError
     ? query.error instanceof ApiError
       ? query.error.message
-      : 'source 조회 실패'
+      : '원본을 불러오지 못했습니다.'
     : null;
   return (
-    <Section title="source links">
+    <Section title="원본 연결">
       {error && <ErrorBox message={error} />}
       <AdminTable
+        allRows
         columns={sourceColumns}
         rows={query.data?.items ?? []}
         loading={query.isLoading}
         rowKey={(row) => row.source_record_key}
         rowTestId={(row) => `admin-feature-source-row-${row.source_record_key}`}
-        empty="source link가 없습니다."
+        empty="원본 연결이 없습니다."
       />
     </Section>
   );
@@ -340,18 +344,19 @@ function OverridesTab({ featureId }: { featureId: string }) {
   const error = query.isError
     ? query.error instanceof ApiError
       ? query.error.message
-      : 'override 조회 실패'
+      : '수정 기록을 불러오지 못했습니다.'
     : null;
   return (
-    <Section title="override history">
+    <Section title="수정 기록">
       {error && <ErrorBox message={error} />}
       <AdminTable
+        allRows
         columns={overrideColumns}
         rows={query.data?.items ?? []}
         loading={query.isLoading}
         rowKey={(row) => row.override_id}
         rowTestId={(row) => `admin-feature-override-row-${row.override_id}`}
-        empty="override가 없습니다."
+        empty="수정 기록이 없습니다."
       />
     </Section>
   );
@@ -366,11 +371,11 @@ function WeatherValuesTab({ featureId }: { featureId: string }) {
   const error = query.isError
     ? query.error instanceof ApiError
       ? query.error.message
-      : 'weather 값 조회 실패'
+      : '날씨 값을 불러오지 못했습니다.'
     : null;
   const data = query.data ?? null;
   return (
-    <Section title="weather values">
+    <Section title="날씨 값">
       <div className="flex flex-wrap items-center gap-2 text-xs text-muted">
         <span>asof {formatDateTime(data?.asof)}</span>
         <span>latest {formatDateTime(data?.latest_at)}</span>
@@ -396,6 +401,7 @@ function WeatherValuesTab({ featureId }: { featureId: string }) {
       </div>
       {error && <ErrorBox message={error} />}
       <AdminTable
+        allRows
         columns={weatherColumns}
         rows={data?.items ?? []}
         loading={query.isLoading}
@@ -406,7 +412,7 @@ function WeatherValuesTab({ featureId }: { featureId: string }) {
           '-' +
           encodeURIComponent(weatherMetricIdentity(row))
         }
-        empty="weather 값이 없습니다."
+        empty="날씨 값이 없습니다."
       />
     </Section>
   );
@@ -419,7 +425,7 @@ export function FeatureDetailSubpage({ tab }: { tab: FeatureDetailTab }) {
 
   if (!featureId) {
     return (
-      <AdminPage title={title} description="feature_id가 필요합니다.">
+      <AdminPage title={title} description="장소 ID가 필요합니다.">
         <ErrorBox message="feature_id가 비어 있습니다." />
       </AdminPage>
     );

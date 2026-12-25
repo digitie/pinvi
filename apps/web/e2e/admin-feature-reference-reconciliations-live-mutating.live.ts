@@ -17,9 +17,10 @@ const verificationId = process.env.PINVI_M05_UI_VERIFICATION_ID;
 const playwrightRunnerImageId = process.env.PINVI_M05_PLAYWRIGHT_RUNNER_IMAGE_ID;
 const playwrightRunnerImageRef = process.env.PINVI_M05_PLAYWRIGHT_RUNNER_IMAGE_REF;
 const webBaseUrl = process.env.PINVI_LIVE_WEB_URL?.replace(/\/$/, '');
-const apiBaseUrl = (
-  process.env.PINVI_M05_UI_API_URL ?? process.env.PINVI_LIVE_API_URL
-)?.replace(/\/$/, '');
+const apiBaseUrl = (process.env.PINVI_M05_UI_API_URL ?? process.env.PINVI_LIVE_API_URL)?.replace(
+  /\/$/,
+  '',
+);
 
 function canonicalJson(value: unknown): string {
   if (Array.isArray(value)) return `[${value.map(canonicalJson).join(',')}]`;
@@ -79,7 +80,9 @@ test.describe('M05 isolated Feature reference reconciliation live e2e', () => {
   if (adminStorageState) test.use({ storageState: adminStorageState });
   test.describe.configure({ mode: 'serial' });
 
-  test('관리자 UI가 실제 M05 applied receipt와 영향 행을 읽기 전용으로 보인다', async ({ page }) => {
+  test('관리자 UI가 실제 M05 applied receipt와 영향 행을 읽기 전용으로 보인다', async ({
+    page,
+  }) => {
     if (!eventId || !oldFeatureId || !replacementFeatureId || !impactCount) {
       throw new Error('M05 live fixture 환경변수가 준비되지 않았습니다.');
     }
@@ -144,11 +147,7 @@ test.describe('M05 isolated Feature reference reconciliation live e2e', () => {
     }
     const responseData = detailResponseBody.data as Record<string, unknown>;
     const responseReceipt = responseData.receipt;
-    if (
-      !responseReceipt ||
-      typeof responseReceipt !== 'object' ||
-      Array.isArray(responseReceipt)
-    ) {
+    if (!responseReceipt || typeof responseReceipt !== 'object' || Array.isArray(responseReceipt)) {
       throw new Error('M05 detail response receipt가 object가 아닙니다.');
     }
     const responseReceiptRecord = responseReceipt as Record<string, unknown>;
@@ -180,10 +179,7 @@ test.describe('M05 isolated Feature reference reconciliation live e2e', () => {
     const detail = page.getByTestId('admin-frr-detail');
     const receipt = detail.getByRole('region', { name: '로컬 final receipt' });
     const receiptValue = (label: string) =>
-      receipt
-        .locator('dt')
-        .filter({ hasText: label })
-        .locator('xpath=following-sibling::dd[1]');
+      receipt.locator('dt').filter({ hasText: label }).locator('xpath=following-sibling::dd[1]');
     await expect(
       detail
         .getByRole('region', { name: '결론' })
@@ -193,7 +189,7 @@ test.describe('M05 isolated Feature reference reconciliation live e2e', () => {
     await expect(receiptValue('이전 Feature ID')).toHaveText(oldFeatureId);
     await expect(receiptValue('대체 Feature ID')).toHaveText(replacementFeatureId);
     await expect(receiptValue('영향 행 수')).toHaveText(`${responseReceiptRecord.impact_count}건`);
-    const impactRegion = detail.getByRole('region', { name: 'Row-level impact' });
+    const impactRegion = detail.getByRole('region', { name: '바뀐 여행 장소' });
     await expect(impactRegion).toBeVisible();
     await expect(impactRegion.locator('[data-testid^="admin-frr-impact-"]')).toHaveCount(
       responseImpacts.length,
@@ -244,11 +240,11 @@ test.describe('M05 isolated Feature reference reconciliation live e2e', () => {
         source_revision: sourceRevision,
         status: 'passed',
       };
-      writeFileSync(
-        path.join(evidenceDir, 'ui-run.json'),
-        `${JSON.stringify(marker)}\n`,
-        { encoding: 'utf8', mode: 0o600, flag: 'wx' },
-      );
+      writeFileSync(path.join(evidenceDir, 'ui-run.json'), `${JSON.stringify(marker)}\n`, {
+        encoding: 'utf8',
+        mode: 0o600,
+        flag: 'wx',
+      });
     }
   });
 });

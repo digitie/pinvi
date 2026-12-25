@@ -64,8 +64,8 @@ test.describe('ADM dedup / integrity / debug (read-only)', () => {
     await issues;
     await reports;
     await expect(page.getByRole('heading', { name: '정합성' })).toBeVisible();
-    await expect(page.getByRole('heading', { name: 'Issues', exact: true })).toBeVisible();
-    await expect(page.getByRole('heading', { name: 'Reports', exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { name: '문제 목록', exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { name: '보고서', exact: true })).toBeVisible();
 
     const appIssues = waitForGet(page, /\/admin\/integrity\/issues\?.*source=pinvi_app/);
     await adminSelect(page, 'admin-integrity-source').selectOption('pinvi_app');

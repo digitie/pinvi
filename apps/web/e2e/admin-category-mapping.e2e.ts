@@ -122,13 +122,13 @@ test('Category mapping 페이지가 upstream catalog와 Pinvi marker preview를 
   await expect(page.getByRole('heading', { name: '카테고리 매핑' })).toBeVisible();
   await expect(page.getByTestId('admin-category-row-01070100')).toBeVisible();
   await expect(page.getByTestId('admin-category-row-01070100')).toContainText('부산 해수욕장');
-  await expect(page.getByTestId('admin-category-row-01070100')).toContainText('override');
-  await expect(page.getByTestId('admin-category-row-99990000')).toContainText('fallback');
+  await expect(page.getByTestId('admin-category-row-01070100')).toContainText('직접 고침');
+  await expect(page.getByTestId('admin-category-row-99990000')).toContainText('기본값 사용');
   await expect(page.getByTestId('admin-category-summary')).toContainText(
     'kor-travel-map:/v1/categories',
   );
-  await expect(page.getByTestId('admin-category-summary')).toContainText('override');
-  await expect(page.getByTestId('admin-category-summary')).toContainText('fallback');
+  await expect(page.getByTestId('admin-category-summary')).toContainText('직접 고침');
+  await expect(page.getByTestId('admin-category-summary')).toContainText('기본값 사용');
 
   await page.getByTestId('admin-category-search').fill('해수');
   await page.getByTestId('admin-category-counts').uncheck();
@@ -206,7 +206,7 @@ test('Category mapping override 저장과 rollback 요청을 보낸다', async (
   await page.getByTestId('admin-category-access-reason').fill('운영 팔레트 정정');
   await page.getByTestId('admin-category-save').click();
   await expect(page.getByTestId('admin-category-mutation-status')).toContainText(
-    'override 저장 완료',
+    '마커를 저장했습니다.',
   );
   expect(patchBody).toEqual({
     display_name_ko: '테스트 해변',
@@ -218,7 +218,7 @@ test('Category mapping override 저장과 rollback 요청을 보낸다', async (
   await page.getByTestId('admin-category-access-reason').fill('override 원복');
   await page.getByTestId('admin-category-rollback').click();
   await expect(page.getByTestId('admin-category-mutation-status')).toContainText(
-    'override rollback 완료',
+    '마커를 되돌렸습니다.',
   );
   expect(deleteBody).toEqual({ access_reason: 'override 원복' });
 });

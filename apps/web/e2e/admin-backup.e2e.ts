@@ -152,7 +152,7 @@ test('Admin backup page가 공용 이력 표, 필터, 수동 trigger, restore �
 
   await page.goto('/admin/backup');
 
-  await expect(page.getByRole('heading', { name: '백업' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '백업', level: 1 })).toBeVisible();
   await expect(page.locator('[data-slot="backup-history"]')).toBeVisible();
   await expect(page.getByTestId('admin-backup-filename')).toHaveCount(2);
   await expect(page.getByTestId('admin-backup-visible-count')).toContainText('2 / 2');
@@ -200,7 +200,7 @@ test('Admin backup page가 공용 이력 표, 필터, 수동 trigger, restore �
   await page.getByTestId('admin-backup-status-filter').selectOption('all');
 
   await page.getByTestId('admin-backup-create').click();
-  await expect(page.getByText('수동 백업 snapshot을 생성했습니다.')).toBeVisible();
+  await expect(page.getByText('수동 백업을 만들었습니다.')).toBeVisible();
   await expect(page.getByTestId('admin-backup-filename').first()).toContainText(
     'pinvi-app-20260606-004500.dump',
   );
@@ -256,7 +256,7 @@ test('Admin backup 공용 복원 대화가 서버 계획·정확 문구·진행 
   });
 
   await page.goto('/admin/backup');
-  await expect(page.getByRole('heading', { name: '백업' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '백업', level: 1 })).toBeVisible();
   await page.getByTestId('admin-backup-restore').first().click();
 
   await expect(dialog(page)).toBeVisible();
@@ -300,9 +300,7 @@ test('Admin backup 공용 복원 대화가 서버 계획·정확 문구·진행 
   await expect(dialog(page)).toHaveAttribute('data-step', 'running');
   await expect(page.locator('[data-slot="restore-phases"]')).toHaveAttribute('data-state', 'done');
   await expect(page.locator('[data-slot="restore-result"]')).toHaveAttribute('data-state', 'done');
-  await expect(
-    page.getByText(`핫스왑 restore 요청이 완료됐습니다. restore id: ${runId}`),
-  ).toBeVisible();
+  await expect(page.getByText(`복원 요청을 마쳤습니다. 복원 번호: ${runId}`)).toBeVisible();
   // 끝난 실행은 다시 제출할 수 없다(실행 버튼이 없다).
   await expect(executeButton(page)).toHaveCount(0);
   expect(restoreBody).toEqual({
@@ -340,7 +338,7 @@ test('Admin backup 복원 대화가 restore POST 5xx를 실패로 표시하고 �
   });
 
   await page.goto('/admin/backup');
-  await expect(page.getByRole('heading', { name: '백업' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '백업', level: 1 })).toBeVisible();
   await page.getByTestId('admin-backup-restore').first().click();
   await expect(dialog(page)).toHaveAttribute('data-step', 'confirm');
   await dialog(page).getByLabel(/사유/).fill('스테이징 schema-swap 훈련');
@@ -440,7 +438,7 @@ test('Admin backup page가 empty와 error 상태를 렌더링한다', async ({ p
   });
 
   await page.goto('/admin/backup');
-  await expect(page.getByText('생성된 snapshot이 없습니다.')).toBeVisible();
+  await expect(page.getByText('만든 백업이 없습니다.')).toBeVisible();
 
   shouldError = true;
   await page.reload();

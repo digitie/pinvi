@@ -30,6 +30,7 @@ import {
 import { Input } from '@/components/admin/ui/input';
 import { NativeSelect } from '@/components/admin/ui/native-select';
 import { NativeSelectOption } from '@/components/admin/ui/native-select-option';
+import { statusLabel } from '@/lib/admin/status-label';
 import { codeLabel } from '@/lib/admin/code-label';
 
 const STATUSES = [
@@ -43,9 +44,9 @@ const STATUSES = [
 
 const VISIBILITIES = [
   { value: '', label: '전체' },
-  { value: 'private', label: 'private' },
-  { value: 'unlisted', label: 'unlisted' },
-  { value: 'public', label: 'public' },
+  { value: 'private', label: codeLabel('private') },
+  { value: 'unlisted', label: codeLabel('unlisted') },
+  { value: 'public', label: codeLabel('public') },
 ];
 
 const CREATE_STATUSES: { value: TripStatus; label: string }[] = [
@@ -57,9 +58,9 @@ const CREATE_STATUSES: { value: TripStatus; label: string }[] = [
 ];
 
 const CREATE_VISIBILITIES: { value: TripVisibility; label: string }[] = [
-  { value: 'private', label: 'private' },
-  { value: 'unlisted', label: 'unlisted' },
-  { value: 'public', label: 'public' },
+  { value: 'private', label: codeLabel('private') },
+  { value: 'unlisted', label: codeLabel('unlisted') },
+  { value: 'public', label: codeLabel('public') },
 ];
 
 const formatDate = (value: string | null) =>
@@ -268,7 +269,7 @@ function AdminTripCreateDialog({ onClose }: { onClose: () => void }) {
                       </span>
                       <span className="min-w-0 text-muted">{user.email_masked}</span>
                     </span>
-                    <span className="shrink-0 text-xs text-muted">{user.status}</span>
+                    <span className="shrink-0 text-xs text-muted">{statusLabel(user.status)}</span>
                   </button>
                 ))}
               </div>
@@ -484,7 +485,7 @@ export default function AdminTripsPage() {
               type="search"
               value={queryInput}
               onChange={(e) => setQueryInput(e.target.value)}
-              placeholder="제목, 지역, owner email, trip_id"
+              placeholder="제목, 지역, 소유자 이메일, trip_id"
               data-testid="admin-trips-search"
             />
           </FilterField>

@@ -72,7 +72,7 @@ export function useDiscardGuard(unsaved: boolean, close: () => void) {
     confirm: (
       <ConfirmDialog
         open={proceed != null}
-        title="저장하지 않은 내용이 있어요"
+        title="저장하지 않은 내용을 버릴까요?"
         description="닫으면 입력한 내용이 사라집니다."
         cancelLabel="계속 쓰기"
         confirmLabel="버리기"

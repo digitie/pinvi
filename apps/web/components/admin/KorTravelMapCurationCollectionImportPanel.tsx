@@ -19,7 +19,7 @@ const importFormSchema = z.object({
   collectionId: z
     .string()
     .trim()
-    .regex(uuidPattern, 'Map canonical collection UUID를 정확히 입력하세요.'),
+    .regex(uuidPattern, 'Map canonical 묶음 UUID를 정확히 입력하세요.'),
 });
 
 type PublishSelection = 'unchanged' | 'published' | 'draft';
@@ -145,7 +145,7 @@ export function KorTravelMapCurationCollectionImportPanel() {
 
       <form className="grid gap-3 md:grid-cols-4" onSubmit={submit}>
         <label className="grid gap-1 text-sm md:col-span-2">
-          <span>collection UUID</span>
+          <span>묶음 UUID</span>
           <input
             className={inputClass}
             {...form.register('collectionId', { onChange: () => resetForChangedInput() })}

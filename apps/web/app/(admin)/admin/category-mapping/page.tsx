@@ -113,7 +113,7 @@ function useAdminCategoryMappingPageModel() {
       return adminApi(apiClient).updateCategoryMapping(selectedCode, payload);
     },
     onSuccess: async () => {
-      setMutationMessage('override 저장 완료');
+      setMutationMessage('마커를 저장했습니다.');
       setAccessReason('');
       await refreshCategoryMappings();
     },
@@ -121,13 +121,13 @@ function useAdminCategoryMappingPageModel() {
 
   const rollbackMutation = useMutation({
     mutationFn: async () => {
-      if (!selectedCode) throw new Error('rollback할 카테고리를 선택하세요.');
+      if (!selectedCode) throw new Error('되돌릴 카테고리를 선택하세요.');
       return adminApi(apiClient).rollbackCategoryMapping(selectedCode, {
         access_reason: accessReason.trim(),
       });
     },
     onSuccess: async () => {
-      setMutationMessage('override rollback 완료');
+      setMutationMessage('마커를 되돌렸습니다.');
       setAccessReason('');
       await refreshCategoryMappings();
     },
@@ -158,7 +158,7 @@ function useAdminCategoryMappingPageModel() {
         ? updateMutation.error.message
         : rollbackMutation.error instanceof ApiError
           ? rollbackMutation.error.message
-          : '카테고리 override 저장에 실패했습니다.'
+          : '카테고리 마커를 저장하지 못했습니다.'
       : null;
   const mutationPending = updateMutation.isPending || rollbackMutation.isPending;
   const isDirty =
@@ -213,7 +213,7 @@ function useAdminCategoryMappingPageModel() {
   const columns: AdminTableColumn<(typeof enrichedRows)[number]>[] = [
     {
       key: 'category',
-      header: 'category',
+      header: '분류',
       sortable: true,
       sortValue: (row) => row.item.label,
       cell: (row) => (
@@ -229,21 +229,21 @@ function useAdminCategoryMappingPageModel() {
     },
     {
       key: 'active',
-      header: 'active',
+      header: '사용',
       sortable: true,
       sortValue: (row) => (row.item.is_active ? 1 : 0),
-      cell: (row) => (row.item.is_active ? 'active' : 'inactive'),
+      cell: (row) => (row.item.is_active ? '사용' : '중지'),
     },
     {
       key: 'upstream_icon',
-      header: 'upstream icon',
+      header: '원본 아이콘',
       sortable: true,
       sortValue: (row) => row.item.maki_icon,
       cell: (row) => <span className="font-mono text-xs">{row.item.maki_icon}</span>,
     },
     {
       key: 'pinvi_marker',
-      header: 'Pinvi marker',
+      header: 'PinVi 마커',
       sortable: true,
       sortValue: (row) => row.marker.color,
       cell: (row) => (
@@ -264,22 +264,22 @@ function useAdminCategoryMappingPageModel() {
     },
     {
       key: 'mapping',
-      header: 'mapping',
+      header: '연결',
       sortable: true,
       sortValue: (row) =>
         row.item.has_override ? 3 : row.marker.mapped ? (row.marker.iconDrift ? 1 : 2) : 0,
       cell: (row) =>
         row.item.has_override
-          ? 'override'
+          ? '직접 고침'
           : row.marker.mapped
             ? row.marker.iconDrift
-              ? 'icon drift'
-              : 'mapped'
-            : 'fallback',
+              ? '아이콘 달라짐'
+              : '연결됨'
+            : '기본값 사용',
     },
     {
       key: 'features',
-      header: 'features',
+      header: '장소 수',
       sortable: true,
       sortValue: (row) => row.item.db_feature_count ?? -1,
       cell: (row) => formatNumber(row.item.db_feature_count),
@@ -301,7 +301,7 @@ function useAdminCategoryMappingPageModel() {
           type="button"
           onClick={() => openEditor(row)}
           className="inline-flex h-8 w-8 items-center justify-center rounded-sm border border-hairline"
-          aria-label={`${row.item.label} override 편집`}
+          aria-label={`${row.item.label} 마커 편집`}
           data-testid={`admin-category-edit-${row.item.code}`}
         >
           <Edit3 className="h-3.5 w-3.5" aria-hidden="true" />
@@ -460,7 +460,7 @@ function AdminCategoryMappingPageView0({
                 value={queryInput}
                 onChange={(event) => setQueryInput(event.target.value)}
                 className="pl-9"
-                placeholder="code, label, icon…"
+                placeholder="코드, 이름, 아이콘…"
                 data-testid="admin-category-search"
               />
             </div>
@@ -479,7 +479,7 @@ function AdminCategoryMappingPageView0({
             data-testid="admin-category-active"
           >
             <NativeSelectOption value="all">전체</NativeSelectOption>
-            <NativeSelectOption value="active">active</NativeSelectOption>
+            <NativeSelectOption value="active">사용 중</NativeSelectOption>
           </NativeSelect>
         </FilterField>
         {/* checkbox는 라벨이 컨트롤 옆에 붙는 것이 정본이라 FilterField(라벨 위·컨트롤 아래)로
@@ -491,7 +491,7 @@ function AdminCategoryMappingPageView0({
             onChange={(event) => setIncludeCounts(event.target.checked)}
             data-testid="admin-category-counts"
           />
-          counts
+          건수 함께 보기
         </label>
         <span className="ml-auto text-xs text-muted">{rows.length}행</span>
       </FilterBar>
@@ -506,10 +506,10 @@ function AdminCategoryMappingPageView0({
         {[
           ['정본', data?.source_of_truth ?? '—'],
           ['카테고리', formatNumber(data?.filtered_count)],
-          ['active', formatNumber(data?.active_count)],
-          ['override', formatNumber(overrideCount)],
-          ['fallback', formatNumber(unmappedCount)],
-          ['icon drift', formatNumber(driftCount)],
+          ['사용 중', formatNumber(data?.active_count)],
+          ['직접 고침', formatNumber(overrideCount)],
+          ['기본값 사용', formatNumber(unmappedCount)],
+          ['아이콘 달라짐', formatNumber(driftCount)],
         ].map(([label, value]) => (
           <div key={label} className="rounded-sm border border-hairline bg-canvas p-3">
             <div className="text-xs text-muted">{label}</div>
@@ -522,6 +522,7 @@ function AdminCategoryMappingPageView0({
 
       <AdminTable
         columns={columns}
+        allRows
         rows={enrichedRows}
         loading={mappingsQuery.isLoading}
         rowKey={(row) => row.item.code}
@@ -573,7 +574,7 @@ function AdminCategoryMappingPageSection0_0({
           type="button"
           onClick={closeEditor}
           className="inline-flex h-8 w-8 items-center justify-center rounded-sm border border-hairline"
-          aria-label="override 편집 닫기"
+          aria-label="마커 편집 닫기"
           data-testid="admin-category-editor-close"
         >
           <X className="h-3.5 w-3.5" aria-hidden="true" />
@@ -652,7 +653,7 @@ function AdminCategoryMappingPageSection0_0({
             data-testid="admin-category-rollback"
           >
             <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-            rollback
+            되돌리기
           </button>
         </div>
       </form>

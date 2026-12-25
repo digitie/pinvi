@@ -172,15 +172,15 @@ test('Admin retention page가 summary, dry-run, kill-switch guard를 렌더링�
   await expect(page.getByTestId('admin-retention-pii-total')).toContainText('8');
   await expect(page.getByTestId('admin-retention-audit-total')).toContainText('1');
   await expect(page.getByTestId('admin-retention-location-total')).toContainText('1');
-  await expect(page.getByTestId('admin-retention-execute-enabled')).toContainText('disabled');
+  await expect(page.getByTestId('admin-retention-execute-enabled')).toContainText('끔');
 
-  await page.getByLabel('Dry-run 사유').fill('보존기간 후보 점검');
+  await page.getByLabel('모의 실행 사유').fill('보존기간 후보 점검');
   await page.getByTestId('admin-retention-dry-run').click();
 
-  await expect(page.getByText(`${dryRunId} dry-run을 기록했습니다.`)).toBeVisible();
+  await expect(page.getByText(`${dryRunId} 모의 실행을 기록했습니다.`)).toBeVisible();
   expect(dryRunBody).toMatchObject({ scope: 'all', access_reason: '보존기간 후보 점검' });
 
-  await page.getByLabel('Execute 사유').fill('보존기간 정리');
-  await page.getByLabel('Confirm phrase').fill('EXECUTE RETENTION');
+  await page.getByLabel('실제 삭제 사유').fill('보존기간 정리');
+  await page.getByLabel('확인 문구').fill('EXECUTE RETENTION');
   await expect(page.getByTestId('admin-retention-execute')).toBeDisabled();
 });

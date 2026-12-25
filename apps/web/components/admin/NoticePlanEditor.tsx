@@ -246,7 +246,7 @@ function NoticePlanEditorView2({ viewModel }: { viewModel: NoticePlanEditorView2
   return (
     <AdminPage
       title={isNew ? '추천 여행 생성' : '추천 여행 편집'}
-      description="Pinvi-native 큐레이션과 kor-travel-map import 결과를 운영자가 편집합니다."
+      description="직접 쓴 추천 여행과 kor-travel-map에서 가져온 추천 여행을 편집합니다."
       actions={
         <Link
           href="/admin/notice-plans"
@@ -304,12 +304,12 @@ function NoticePlanEditorSection2_0({ viewModel }: { viewModel: NoticePlanEditor
     <form onSubmit={submit} className="space-y-4 rounded-sm border border-hairline bg-canvas p-4">
       {isCanonicalPlan && (
         <p className="rounded-sm bg-surface-soft px-3 py-2 text-sm text-muted">
-          Map에서 가져온 필드는 refresh로만 갱신됩니다. 여기에서는 공개 상태만 바꿀 수 있습니다.
+          Map에서 가져온 필드는 새로 가져올 때만 바뀝니다. 여기에서는 공개 상태만 바꿀 수 있습니다.
         </p>
       )}
       <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
         <label className="block text-xs text-muted">
-          slug
+          주소 이름(slug)
           <input
             value={draft.slug}
             onChange={(event) => update({ slug: event.target.value })}
@@ -319,7 +319,7 @@ function NoticePlanEditorSection2_0({ viewModel }: { viewModel: NoticePlanEditor
           />
         </label>
         <label className="block text-xs text-muted">
-          category
+          분류
           <input
             value={draft.category}
             onChange={(event) => update({ category: event.target.value })}

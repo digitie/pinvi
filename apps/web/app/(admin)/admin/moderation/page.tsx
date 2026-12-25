@@ -21,21 +21,21 @@ import { codeLabel } from '@/lib/admin/code-label';
 
 const STATUS_OPTIONS = [
   { value: '', label: '상태 전체' },
-  { value: 'received', label: 'received' },
-  { value: 'reviewing', label: 'reviewing' },
-  { value: 'hidden', label: 'hidden' },
-  { value: 'taken_down', label: 'taken_down' },
-  { value: 'rejected', label: 'rejected' },
-  { value: 'appealed', label: 'appealed' },
-  { value: 'restored', label: 'restored' },
+  { value: 'received', label: codeLabel('received') },
+  { value: 'reviewing', label: codeLabel('reviewing') },
+  { value: 'hidden', label: codeLabel('hidden') },
+  { value: 'taken_down', label: codeLabel('taken_down') },
+  { value: 'rejected', label: codeLabel('rejected') },
+  { value: 'appealed', label: codeLabel('appealed') },
+  { value: 'restored', label: codeLabel('restored') },
 ] as const;
 
 const TARGET_OPTIONS = [
   { value: '', label: '대상 전체' },
-  { value: 'trip', label: 'trip' },
-  { value: 'comment', label: 'comment' },
-  { value: 'attachment', label: 'attachment' },
-  { value: 'share_link', label: 'share_link' },
+  { value: 'trip', label: codeLabel('trip') },
+  { value: 'comment', label: codeLabel('comment') },
+  { value: 'attachment', label: codeLabel('attachment') },
+  { value: 'share_link', label: codeLabel('share_link') },
 ] as const;
 
 const ACTION_LABEL: Record<Exclude<ContentModerationActionType, 'appeal'>, string> = {
@@ -157,7 +157,7 @@ export default function AdminModerationPage() {
       cell: (item) => (
         <div>
           <div className="font-mono text-xs">{item.target_id}</div>
-          <div className="text-xs text-muted">{item.target_type}</div>
+          <div className="text-xs text-muted">{codeLabel(item.target_type)}</div>
         </div>
       ),
     },
@@ -166,7 +166,7 @@ export default function AdminModerationPage() {
       header: '사유',
       cell: (item) => (
         <div>
-          <div>{item.reason_code}</div>
+          <div>{codeLabel(item.reason_code)}</div>
           <div className="max-w-sm truncate text-xs text-muted">{item.reason_text}</div>
         </div>
       ),
@@ -287,11 +287,11 @@ export default function AdminModerationPage() {
         />
 
         {selectedReport && (
-          <Section title="Moderation 조치">
+          <Section title="신고 조치">
             <form className="grid gap-3" onSubmit={submitAction}>
               <div className="font-mono text-xs text-muted">{selectedReport.report_id}</div>
               <label className="grid gap-1 text-sm font-semibold text-ink">
-                Action
+                조치
                 <select
                   value={selectedAction}
                   onChange={(event) => setSelectedAction(event.target.value as ModerationAction)}

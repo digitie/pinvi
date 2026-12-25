@@ -247,7 +247,7 @@ export function TripTelegramTargets({ tripId, dayIndexes = [] }: TripTelegramTar
               type="button"
               onClick={() => void send()}
               disabled={
-                sending || !linked.some((target) => target.is_enabled && target.last_verified_at)
+                !sending && !linked.some((target) => target.is_enabled && target.last_verified_at)
               }
               {...pendingProps(sending)}
               className="focus-ring min-h-11 rounded-sm bg-cta px-3 text-sm font-semibold text-on-primary hover:bg-cta-hover disabled:opacity-50 aria-disabled:opacity-50"

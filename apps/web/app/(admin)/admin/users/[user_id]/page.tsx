@@ -87,7 +87,7 @@ const auditColumns: AdminTableColumn<AdminAuditEntry>[] = [
   },
   {
     key: 'target_pii_fields',
-    header: 'PII',
+    header: '개인정보',
     cell: (row) => row.target_pii_fields?.join(', ') ?? '—',
   },
   {
@@ -349,7 +349,7 @@ function useAdminUserDetailPageModel() {
     if (!trimmed) return null;
     const parsed = Number(trimmed);
     if (!Number.isInteger(parsed) || parsed < 1) {
-      throw new Error('용량 override는 비워두거나 1 이상의 정수여야 합니다.');
+      throw new Error('용량 예외는 비워두거나 1 이상의 정수여야 합니다.');
     }
     return parsed;
   };
@@ -357,7 +357,7 @@ function useAdminUserDetailPageModel() {
   const onSaveQuota = async () => {
     const accessReason = quotaReason.trim();
     if (accessReason.length < 1) {
-      setError('파일 용량 override 변경 사유가 필요합니다.');
+      setError('파일 용량 예외를 바꾸는 사유가 필요합니다.');
       return;
     }
     setQuotaBusy(true);
@@ -378,7 +378,7 @@ function useAdminUserDetailPageModel() {
       });
       setUser(updated);
       setQuotaReason('');
-      setMessage('파일 용량 override를 저장했습니다.');
+      setMessage('파일 용량 예외를 저장했습니다.');
     } catch (err) {
       setError(
         err instanceof ApiError || err instanceof Error ? err.message : '저장하지 못했습니다.',
@@ -397,7 +397,7 @@ function useAdminUserDetailPageModel() {
   const requestLifecycleAction = (kind: LifecycleActionKind, trigger: HTMLElement | null) => {
     const accessReason = lifecycleReason.trim();
     if (accessReason.length < 1) {
-      setError('lifecycle 액션 사유가 필요합니다.');
+      setError('계정 조치 사유가 필요합니다.');
       return;
     }
     if (kind !== 'delete' && kind !== 'anonymize') {
@@ -412,7 +412,7 @@ function useAdminUserDetailPageModel() {
   const onLifecycleAction = async (kind: LifecycleActionKind) => {
     const accessReason = lifecycleReason.trim();
     if (accessReason.length < 1) {
-      setError('lifecycle 액션 사유가 필요합니다.');
+      setError('계정 조치 사유가 필요합니다.');
       return;
     }
     setLifecycleBusy(kind);
@@ -441,9 +441,9 @@ function useAdminUserDetailPageModel() {
       setUser(updated);
       setLifecycleReason('');
       await refreshSessions();
-      setMessage('lifecycle 액션을 처리했습니다.');
+      setMessage('계정 조치를 처리했습니다.');
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'lifecycle 액션을 처리하지 못했습니다.');
+      setError(err instanceof ApiError ? err.message : '계정 조치를 처리하지 못했습니다.');
     } finally {
       setLifecycleBusy(null);
       // 요청이 끝난 뒤 닫는다(busy 표시·포커스 복원 유지).
@@ -590,7 +590,7 @@ function AdminUserDetailPageView2({ viewModel }: { viewModel: AdminUserDetailPag
 
       <AdminUserDetailPageSection2_4 viewModel={viewModel} />
 
-      <Section title="액션 (admin role만)">
+      <Section title="조치(관리자 역할만)">
         <div className="flex gap-2">
           <button
             type="button"
@@ -599,7 +599,7 @@ function AdminUserDetailPageView2({ viewModel }: { viewModel: AdminUserDetailPag
             className="rounded-sm border border-primary px-3 py-2 text-sm text-primary disabled:opacity-50"
             data-testid="admin-user-force-verify"
           >
-            force-verify
+            인증 처리
           </button>
           <button
             type="button"
@@ -608,12 +608,12 @@ function AdminUserDetailPageView2({ viewModel }: { viewModel: AdminUserDetailPag
             className="rounded-sm border border-error-text px-3 py-2 text-sm text-error-text disabled:opacity-50"
             data-testid="admin-user-disable"
           >
-            disable
+            사용 중지
           </button>
         </div>
       </Section>
 
-      <Section title="최근 Audit">
+      <Section title="최근 감사 기록">
         <div data-testid="admin-user-audit-list">
           <AdminTable
             columns={auditColumns}
@@ -662,16 +662,16 @@ function AdminUserDetailPageSection2_0({
           </dd>
         </div>
         <div>
-          <dt className="text-xs uppercase tracking-wide text-muted">이메일 상태</dt>
-          <dd>{user.email_status}</dd>
+          <dt className="text-xs text-muted">이메일 상태</dt>
+          <dd>{codeLabel(user.email_status)}</dd>
         </div>
         <div>
-          <dt className="text-xs uppercase tracking-wide text-muted">상태</dt>
-          <dd>{user.status}</dd>
+          <dt className="text-xs text-muted">상태</dt>
+          <dd>{codeLabel(user.status)}</dd>
         </div>
         <div>
-          <dt className="text-xs uppercase tracking-wide text-muted">역할</dt>
-          <dd>{user.roles.join(', ')}</dd>
+          <dt className="text-xs text-muted">역할</dt>
+          <dd>{user.roles.map(codeLabel).join(', ')}</dd>
         </div>
         <div>
           <dt className="text-xs uppercase tracking-wide text-muted">활성 여부</dt>
@@ -692,7 +692,7 @@ function AdminUserDetailPageSection2_2({
   viewModel: AdminUserDetailPageView2Model;
 }) {
   return (
-    <Section title="Lifecycle">
+    <Section title="계정 관리">
       <div className="space-y-4" data-testid="admin-user-lifecycle-section">
         <AdminUserDetailPageSection2_2Part0 viewModel={viewModel} />
 
@@ -854,7 +854,7 @@ function AdminUserDetailPageSection2_4({
   const { onSaveQuota, quotaBusy, quotaDraft, quotaReason, setQuotaDraft, setQuotaReason, user } =
     viewModel;
   return (
-    <Section title="파일 용량 override">
+    <Section title="파일 용량 예외">
       <div className="grid gap-3 lg:grid-cols-4" data-testid="admin-user-file-quota">
         {(
           [
@@ -939,10 +939,10 @@ function AdminUserDetailPageSection2_5({
         <DialogHeader>
           <DialogTitle>
             {actionDialog === 'reveal-email'
-              ? '이메일 원본 보기'
+              ? '이메일 원본을 볼까요?'
               : actionDialog === 'force-verify'
-                ? '강제 이메일 인증'
-                : '사용자 비활성화'}
+                ? '이 이메일을 인증된 것으로 바꿀까요?'
+                : '이 사용자를 비활성화할까요?'}
           </DialogTitle>
         </DialogHeader>
         <div className="p-4">
@@ -975,7 +975,13 @@ function AdminUserDetailPageSection2_5({
             onClick={onAction}
             data-testid="admin-user-action-confirm"
           >
-            {acting ? '처리 중…' : '확인'}
+            {acting
+              ? '처리 중…'
+              : actionDialog === 'reveal-email'
+                ? '원본 보기'
+                : actionDialog === 'force-verify'
+                  ? '인증 처리'
+                  : '비활성화'}
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -1076,7 +1082,7 @@ function AdminUserDetailPageSection2_2Part0({
     <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-end">
       <FormTextArea
         id="admin-user-lifecycle-reason"
-        label="lifecycle 액션 사유"
+        label="계정 조치 사유"
         value={lifecycleReason}
         onChange={(e) => setLifecycleReason(e.target.value)}
         rows={2}
@@ -1213,7 +1219,7 @@ function AdminUserDetailPageSection2_2Part1({
               meta: { cellClassName: 'py-2 pr-3', headerClassName: 'py-2 pr-3 font-semibold' },
               cell: ({ row: { original: session } }) => (
                 <>
-                  {session.is_active ? 'active' : 'revoked'}
+                  {session.is_active ? '활성' : '폐기됨'}
                   {session.remember_me ? ' · 로그인 유지' : ''}
                 </>
               ),
@@ -1274,9 +1280,10 @@ function AdminUserDetailPageSection2_2Part1({
                   <button
                     type="button"
                     disabled={
-                      !session.is_active ||
-                      sessionBusy !== null ||
-                      lifecycleReason.trim().length < 1
+                      !(sessionBusy === session.session_id) &&
+                      (!session.is_active ||
+                        sessionBusy !== null ||
+                        lifecycleReason.trim().length < 1)
                     }
                     {...pendingProps(sessionBusy === session.session_id)}
                     onClick={() => void onRevokeSession(session.session_id)}

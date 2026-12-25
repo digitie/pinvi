@@ -42,7 +42,7 @@ function useAdminSeedPageModel() {
     scenariosQuery.isError && !unavailable
       ? scenariosQuery.error instanceof ApiError
         ? scenariosQuery.error.message
-        : 'seed scenario 조회에 실패했습니다.'
+        : '시드 시나리오를 불러오지 못했습니다.'
       : null;
 
   // selected scenario가 바뀌면(사용자 선택 또는 목록 재조회로 default가 바뀜) 폼을
@@ -69,7 +69,9 @@ function useAdminSeedPageModel() {
       setMutationNotice(null);
     },
     onError: (error) => {
-      setMutationError(error instanceof ApiError ? error.message : 'seed dry-run에 실패했습니다.');
+      setMutationError(
+        error instanceof ApiError ? error.message : '시드 모의 실행에 실패했습니다.',
+      );
     },
     onSuccess: (result) => {
       void queryClient.invalidateQueries({ queryKey: queryKeys.admin.auditAll() });
@@ -80,7 +82,7 @@ function useAdminSeedPageModel() {
   const columns: AdminTableColumn<AdminSeedScenario>[] = [
     {
       key: 'scenario',
-      header: 'scenario',
+      header: '시나리오',
       sortable: true,
       sortValue: (row) => row.key,
       cell: (row) => (
@@ -92,14 +94,14 @@ function useAdminSeedPageModel() {
     },
     {
       key: 'confirm',
-      header: 'confirm',
+      header: '확인 문구',
       sortable: true,
       sortValue: (row) => row.confirm_phrase,
       cell: (row) => <span className="font-mono text-xs">{row.confirm_phrase}</span>,
     },
     {
       key: 'steps',
-      header: 'steps',
+      header: '단계',
       sortValue: (row) => row.steps.length,
       sortable: true,
       cell: (row) => row.steps.length.toLocaleString('ko-KR'),
@@ -146,7 +148,7 @@ function AdminSeedPageView0({ viewModel }: { viewModel: AdminSeedPageView0Model 
   return (
     <AdminPage
       title="시드 시나리오"
-      description="개발/스테이징 전용 dry-run"
+      description="개발·스테이징 전용 모의 실행"
       actions={
         <button
           type="button"
@@ -161,7 +163,7 @@ function AdminSeedPageView0({ viewModel }: { viewModel: AdminSeedPageView0Model 
     >
       {unavailable ? (
         <p className="rounded-sm border border-hairline bg-surface-soft p-4 text-sm text-muted">
-          seed route가 비활성화되어 있습니다.
+          시드 경로가 꺼져 있습니다.
         </p>
       ) : (
         <>
@@ -197,12 +199,13 @@ function AdminSeedPageSection0_0({ viewModel }: { viewModel: AdminSeedPageView0M
     <section className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_28rem]">
       <AdminTable
         columns={columns}
+        allRows
         rows={scenarios}
         loading={scenariosQuery.isLoading}
         rowKey={(row) => row.key}
         rowTestId={(row) => `admin-seed-row-${row.key}`}
         onRowClick={(row) => setSelectedKey(row.key)}
-        empty="seed scenario가 없습니다."
+        empty="시드 시나리오가 없습니다."
       />
       <section
         className="space-y-4 rounded-sm border border-hairline bg-canvas p-4 text-sm"
@@ -263,7 +266,7 @@ function AdminSeedPageSection0_0({ viewModel }: { viewModel: AdminSeedPageView0M
                 data-testid="admin-seed-run"
               >
                 <Play className="h-3.5 w-3.5" aria-hidden="true" />
-                dry-run
+                모의 실행
               </button>
             </form>
           </>

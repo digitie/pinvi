@@ -398,7 +398,7 @@ function EvidenceDetail({
         className="min-w-0 space-y-3 border-t border-hairline pt-4"
       >
         <h3 id="admin-frr-impacts-title" className="text-sm font-semibold text-ink">
-          Row-level impact
+          바뀐 여행 장소
         </h3>
         {detail.impacts.length > 0 ? (
           <ul className="space-y-3">
@@ -669,8 +669,8 @@ function useAdminFeatureReferenceReconciliationsPageModel() {
       ),
     },
   ];
-  const total = data?.total ?? 0;
-  const totalPages = Math.max(1, Math.ceil(total / 50));
+  const total = data?.total;
+  const totalPages = Math.max(1, Math.ceil((total ?? 0) / 50));
 
   return {
     renderBranch: 'render0' as const,
@@ -801,7 +801,7 @@ function AdminFeatureReferenceReconciliationsPageView0({
           이전
         </Button>
         <span className="text-muted" aria-live="polite">
-          {page} / {totalPages} · {total}건
+          {page} / {totalPages} · {total ?? '—'}건
         </span>
         <Button
           type="button"

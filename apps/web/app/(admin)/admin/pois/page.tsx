@@ -24,6 +24,7 @@ import {
 import { Input } from '@/components/admin/ui/input';
 import { NativeSelect } from '@/components/admin/ui/native-select';
 import { NativeSelectOption } from '@/components/admin/ui/native-select-option';
+import { statusLabel } from '@/lib/admin/status-label';
 
 const LINK_FILTERS = [
   { value: '', label: '전체' },
@@ -69,7 +70,7 @@ const columns: AdminTableColumn<AdminPoiSummary>[] = [
     header: '순서',
     cell: (poi) => poi.sort_order,
   },
-  { key: 'feature_id', header: 'feature_id', cell: (poi) => poi.feature_id },
+  { key: 'feature_id', header: '장소 ID', cell: (poi) => poi.feature_id },
   { key: 'link', header: '연결', cell: formatLinkStatus },
   {
     key: 'updated_at',
@@ -361,7 +362,7 @@ function AdminPoiCreateDialogView0({ viewModel }: { viewModel: AdminPoiCreateDia
                       <span className="min-w-0 font-medium text-ink">{trip.title}</span>
                       <span className="min-w-0 text-muted">{trip.owner_email_masked}</span>
                     </span>
-                    <span className="shrink-0 text-xs text-muted">{trip.status}</span>
+                    <span className="shrink-0 text-xs text-muted">{statusLabel(trip.status)}</span>
                   </button>
                 ))}
               </div>
@@ -494,7 +495,7 @@ export default function AdminPoisPage() {
               type="search"
               value={queryInput}
               onChange={(e) => setQueryInput(e.target.value)}
-              placeholder="feature_id, label, trip, owner email, poi_id"
+              placeholder="feature_id, 이름, 여행, 소유자 이메일, poi_id"
               data-testid="admin-pois-search"
             />
           </FilterField>

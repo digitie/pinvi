@@ -105,7 +105,7 @@ function useAdminDedupReviewPageModel() {
   const error = reviewsQuery.isError
     ? reviewsQuery.error instanceof ApiError
       ? reviewsQuery.error.message
-      : 'dedup review 조회에 실패했습니다.'
+      : '중복 후보를 불러오지 못했습니다.'
     : null;
 
   if (selectedReviewId && selectedReviewId !== prevSelectedReviewId) {
@@ -132,13 +132,11 @@ function useAdminDedupReviewPageModel() {
     },
     onError: (error) => {
       setMutationError(
-        error instanceof ApiError ? error.message : 'dedup verdict 처리에 실패했습니다.',
+        error instanceof ApiError ? error.message : '중복 판정을 처리하지 못했습니다.',
       );
     },
     onSuccess: (result) => {
-      setMutationNotice(
-        `${STATUS_LABEL[result.decision] ?? result.decision} verdict를 반영했습니다.`,
-      );
+      setMutationNotice(`${STATUS_LABEL[result.decision] ?? result.decision} 판정을 반영했습니다.`);
       void queryClient.invalidateQueries({ queryKey: queryKeys.admin.dedupReviewsAll() });
       void reviewsQuery.refetch();
     },
@@ -207,7 +205,7 @@ function useAdminDedupReviewPageModel() {
       return;
     }
     if (decision === 'merged' && !masterFeatureId) {
-      setMutationError('병합 master feature를 선택하세요.');
+      setMutationError('남길 Feature를 선택하세요.');
       return;
     }
     decisionMutation.mutate({ item: selected });
@@ -264,7 +262,7 @@ function AdminDedupReviewPageView0({ viewModel }: { viewModel: AdminDedupReviewP
   return (
     <AdminPage
       title="중복 검토"
-      description="kor-travel-map record linkage 후보 조회"
+      description="kor-travel-map의 중복 후보 조회"
       actions={
         <button
           type="button"
@@ -292,7 +290,7 @@ function AdminDedupReviewPageView0({ viewModel }: { viewModel: AdminDedupReviewP
                 value={queryInput}
                 onChange={(event) => setQueryInput(event.target.value)}
                 className="pl-9"
-                placeholder="feature, provider…"
+                placeholder="Feature, 제공자…"
                 data-testid="admin-dedup-search"
               />
             </div>
@@ -360,7 +358,7 @@ function AdminDedupReviewPageSection0_0({
         rowKey={(item) => item.review_id}
         rowTestId={(item) => `admin-dedup-row-${item.review_id}`}
         onRowClick={(item) => setSelectedId(item.review_id)}
-        empty="dedup 후보가 없습니다."
+        empty="중복 후보가 없습니다."
       />
       <AdminDedupReviewPageSection0_0Part0 viewModel={viewModel} />
     </section>

@@ -184,7 +184,7 @@ test('Admin DSR page가 목록, 필터, CPO 처리 흐름을 렌더링한다', a
   await page.getByTestId(`admin-dsr-action-complete-${requestId}`).click();
   await page.getByLabel('결과 요약').fill('프로필과 위치 접근 로그 export를 제공했습니다.');
   await page
-    .getByLabel('Export manifest')
+    .getByLabel('내보내기 목록')
     .fill('{"files":["profile.json"],"masked_fields":["email"]}');
   await page.getByLabel('부분 제공').check();
   await page.getByRole('textbox', { name: '사유' }).fill('결과 통지 완료');

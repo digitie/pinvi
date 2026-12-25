@@ -6,7 +6,13 @@
  * detail place rows no longer render a `장소 날씨` line, so per-place resolutions are checked via the API.
  */
 import { expect, test } from '@playwright/test';
-import { choosePoiMenu, createTrip, loginAsUser, searchAndAddPlace, shot } from '../../helpers/live';
+import {
+  choosePoiMenu,
+  createTrip,
+  loginAsUser,
+  searchAndAddPlace,
+  shot,
+} from '../../helpers/live';
 import {
   D,
   HUMIDITY_KEY_RE,
@@ -179,16 +185,12 @@ test.describe('weather · trip days', () => {
         annotate(
           `upstream gap: ${date} 상류 daily_summaries 표본 없음 (state=${res?.state ?? 'none'})`,
         );
-        test.skip(
-          true,
-          `upstream gap: ${date}에 Weather 표본이 없다 — 상류 공백(제품 결함 아님)`,
-        );
+        test.skip(true, `upstream gap: ${date}에 Weather 표본이 없다 — 상류 공백(제품 결함 아님)`);
       }
       expect(kind, 'Weather는 지난 일자에 daily_summaries 를 준다(§9.2)').toBe('summary');
       await expect(section).toContainText(TEXT.group.daily);
       await expect(section).toContainText(/아침|점심|저녁/);
       await expect(section).toContainText(/°C/);
-
     }
     await shot(page, 'WX-004', 'past-day');
   });
@@ -344,6 +346,7 @@ test.describe('weather · trip days', () => {
     page.once('dialog', (d) => d.accept());
     const row = poiRow(await openDay(page, 1), name);
     await choosePoiMenu(page, row, '장소 삭제');
+    await page.getByTestId('poi-delete-confirm-confirm').click();
     await expect(row).toHaveCount(0);
     const view = await reloadTripView(page, id);
     const day1 = dayOf(view, 1);
