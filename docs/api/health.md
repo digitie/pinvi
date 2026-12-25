@@ -91,6 +91,8 @@ GET /health/external
 - 정상 → `200` + `{"status": "ok", "ready": true, "components": [{"name": "db", "status": "ok", "latency_ms": 4.1}]}`
 - 아니면 → `503` + `status`는 `degraded`, `ready`는 `false`, 구성 요소의 `status`는 `failed`나 `timeout`
 
+요청 지표에는 세지 않는다(`PINVI_PROMETHEUS_EXCLUDE_PATHS`). 점검이 받은 503이 서버 오류율 경보를 울리지 않게 한다.
+
 ### 1.7 `GET /version`
 
 앱의 버전과 이미지를 만든 커밋. 이미지 밖에서 돌면 `commit`은 `null`이다.

@@ -5,7 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
-from fastapi import FastAPI
+from fastapi import FastAPI, Response
 from fastapi.testclient import TestClient
 from kortravelcommon.testing.prometheus import (
     assert_counter_preinitialized,
@@ -52,6 +52,32 @@ def test_prometheus_metrics_endpoint_emits_route_template_labels(
     assert "pinvi_api_http_request_duration_seconds_bucket" in metrics.text
     assert "pinvi_api_db_pool_connections" in metrics.text
     assert 'state="checked_out"' in metrics.text
+
+
+def test_probe_responses_are_not_counted_as_requests(monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    """점검이 503을 받아도 서버 오류 경보가 세는 지표에는 들어가지 않는다."""
+    monkeypatch.setattr(settings, "pinvi_prometheus_metrics_enabled", True)
+    default = type(settings).model_fields["pinvi_prometheus_exclude_paths"].get_default(
+        call_default_factory=True
+    )
+    monkeypatch.setattr(settings, "pinvi_prometheus_exclude_paths", default)
+    app = FastAPI()
+    app.add_middleware(PrometheusMetricsMiddleware)
+
+    async def unavailable() -> Response:
+        return Response(status_code=503)
+
+    for path in ("/health", "/health/db", "/readyz", "/probe-control"):
+        app.add_api_route(path, unavailable, methods=["GET"])
+    app.add_api_route("/metrics", prometheus_metrics, methods=["GET"])
+    with TestClient(app) as client:
+        for path in ("/health", "/health/db", "/readyz", "/probe-control"):
+            assert client.get(path).status_code == 503
+        text = client.get("/metrics").text
+
+    assert 'route="/probe-control"' in text
+    for path in ("/health", "/health/db", "/readyz"):
+        assert f'route="{path}"' not in text
 
 
 def test_prometheus_metrics_endpoint_can_be_disabled(monkeypatch) -> None:  # type: ignore[no-untyped-def]

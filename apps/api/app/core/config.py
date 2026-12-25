@@ -1188,7 +1188,7 @@ class Settings(BaseSettings):
     # 지표를 읽는 쪽이 보내는 Bearer 토큰(공백 없는 ASCII 32자 이상). 다른 비밀과 같은 값을 쓰지 않는다.
     pinvi_metrics_token: SecretStr = SecretStr("")
     pinvi_prometheus_exclude_paths: list[str] = Field(
-        default_factory=lambda: ["/health", "/health/db", "/metrics"]
+        default_factory=lambda: ["/health", "/health/db", "/readyz", "/metrics"]
     )
 
     # 공용 운영 콘솔 관측 기록(common ops console §9, T-OPS-CONSOLE) — `ops_console` 스키마.
