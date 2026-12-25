@@ -45,7 +45,7 @@
 - [/] T-PYTHON-314 — API와 ETL을 Python 3.14로 옮긴다(kor-travel-common T-519). 공용 Dagster host는 3.12 그대로다. 남은 것: #971 병합 → 배포.
 - [/] T-COMMON-115 — kor-travel-common Python 1.15.0(제작 커밋 `7f6f163744504348d6eaf96652534814764de77f`)과 UI·tokens 1.13.1(제작 커밋 `3ebe99638ecfca3b2d9dda613569290ab9c6c1dd`)을 채택한다. PR #976 병합(`34a05598`). 남은 것: 배포 → 아이폰 Safari에서 시트를 미는 동작 확인.
 - [/] T-COMMON-116 — kor-travel-common 다음 버전(Python 1.16.0, UI·tokens 1.14.0)을 채택한다. 화면 규칙 위반과 OpenAPI 규약 차이를 함께 정리한다. Claude, `claude/common-ui-1-14`. 남은 것: 묶음과 Map·forest·weather 명세 사본 반영 → 전체 시험 → 리뷰 → 병합 → 배포.
-- [ ] T-ADMIN-SERVER-SORT — 관리 목록을 서버에서 정렬한다. 한 쪽만 받은 표에서 받은 줄만 정렬하던 단추는 뺐다. 쪽 번호로 읽는 목록 여섯 개(사용자, 여행, POI, 장소 제안, 파일, 변경 반영)와 `offset`으로 읽는 추천 여행은 PinVi API에 `sort`와 `order`를 더하고, Map을 거치는 네 개(중복 검토, 정합성 문제와 보고서, 수집 작업)는 Map API부터 고친다. 규약의 정렬 이름(H5)을 따른다.
+- [/] T-ADMIN-SERVER-SORT — 관리 목록 20개를 서버가 전체 기준으로 정렬한다([칸과 기본 차례](api/admin.md)). 16개는 PinVi가, 4개(중복 검토, 정합성 문제와 보고서, 수집 작업)는 Map API가 정렬한다. **PR #978에서 고침**. 남은 것: Map의 정렬 API 병합 → 명세 사본 반영 → 병합하면 닫는다.
 - [/] T-ADMIN-POI-MAP-POPUP — 관리자 장소 지도의 휴대폰 폭에서 장소 이름 창이 "일반 지도" 선택 단추를 일부 가린다. 겹치지 않게 한다. **PR #978에서 고침**: 이름 창이 핀을 피해 지도 안에 선다. 병합하면 닫는다.
 - [/] T-SHEET-SWIPE-TEST — `trip-list-sheet.e2e.ts`의 "상세를 미는 도중 화면이 넓어져도 X로 닫힌다"가 UI 1.13.0에서 실패하는지 확인한다. 화면을 넓히기 전에 상세의 `style.transform`이 `translateY(...)`인지도 본다. **PR #978에서 고침**: UI 1.13.0에서 실패, 1.13.1에서 통과. 병합하면 닫는다.
 - [/] T-NOTICE-TEST-SCROLL — `expectNoticeClear`가 안내까지 화면을 내린 뒤 재는 것을 관리자 장소 창에서만 하게 한다. 다른 지도에서는 안내가 첫 화면에 있는지도 함께 확인한다. **PR #978에서 고침**: 관리자 장소 창에서만 화면을 내린다. 병합하면 닫는다.

@@ -61,6 +61,7 @@ from app.services.admin_curated_attachment import (
     ensure_poi,
     list_curated_attachments,
 )
+from app.services.admin_sorts import AdminNoticePlanSort, SortOrder
 from app.services.curation_collection_import import (
     CurationCollectionImportConflict,
     CurationCollectionImportNotFound,
@@ -804,9 +805,18 @@ async def list_notice_plans(
     is_published: bool | None = None,
     limit: int = Query(default=100, ge=1, le=200),
     offset: int = Query(default=0, ge=0),
+    sort: Annotated[AdminNoticePlanSort | None, Query()] = None,
+    order: Annotated[SortOrder, Query()] = "asc",
 ) -> Envelope[list[NoticePlanResponse]]:
     rows = await list_admin_plans(
-        db, q=q, category=category, is_published=is_published, limit=limit, offset=offset
+        db,
+        q=q,
+        category=category,
+        is_published=is_published,
+        limit=limit,
+        offset=offset,
+        sort=sort,
+        order=order,
     )
     return Envelope.of([_plan_to_response(plan, []) for plan in rows])
 

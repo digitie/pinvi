@@ -39,6 +39,7 @@ from app.services.admin_retention import (
     record_retention_run_failure,
     revoke_scheduled_approval,
 )
+from app.services.admin_sorts import AdminRetentionRunSort, SortOrder
 
 logger = logging.getLogger(__name__)
 
@@ -111,8 +112,10 @@ async def list_retention_runs_endpoint(
     _admin: Annotated[AdminActor, Depends(require_role("admin", "operator", "cpo"))],
     db: DbSession,
     page_size: Annotated[int, Query(ge=1, le=100)] = 20,
+    sort: Annotated[AdminRetentionRunSort | None, Query()] = None,
+    order: Annotated[SortOrder, Query()] = "asc",
 ) -> Envelope[AdminRetentionRunListResponse]:
-    items = await list_retention_runs(db, page_size=page_size)
+    items = await list_retention_runs(db, page_size=page_size, sort=sort, order=order)
     return Envelope.of(
         AdminRetentionRunListResponse(
             items=[_mask_error_message(run) for run in items],

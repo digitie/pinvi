@@ -12,6 +12,7 @@ from sqlalchemy.sql import ColumnElement
 
 from app.models.audit import AdminAuditLog
 from app.models.user import User
+from app.services.admin_sorts import AdminUserSort, SortOrder, admin_user_order
 from app.services.auth_session import revoke_active_user_sessions
 
 
@@ -88,6 +89,8 @@ async def list_users(
     limit: int = 50,
     status_filter: str | None = None,
     q: str | None = None,
+    sort: AdminUserSort | None = None,
+    order: SortOrder = "asc",
 ) -> tuple[list[User], int]:
     filters: list[ColumnElement[bool]] = []
     if status_filter:
@@ -111,7 +114,7 @@ async def list_users(
     count_base = select(func.count(User.user_id)).where(*filters)
     total = await db.scalar(count_base) or 0
     offset = max(0, (page - 1) * limit)
-    paged_q = base.order_by(User.created_at.desc()).offset(offset).limit(limit)
+    paged_q = base.order_by(*admin_user_order(sort, order)).offset(offset).limit(limit)
     result = await db.execute(paged_q)
     users = list(result.scalars())
     return users, total

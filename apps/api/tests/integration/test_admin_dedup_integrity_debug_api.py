@@ -365,7 +365,13 @@ async def test_admin_integrity_routes_proxy_issues_and_reports(
     assert fake.issue_kwargs["status_filter"] == "open"
     assert fake.issue_kwargs["severity"] == "error"
     assert fake.issue_kwargs["provider"] == "kma"
-    assert fake.report_kwargs == {"severity_max": "WARN", "page_size": 50, "cursor": None}
+    assert fake.report_kwargs == {
+        "severity_max": "WARN",
+        "page_size": 50,
+        "cursor": None,
+        "sort": None,
+        "order": "asc",
+    }
 
 
 async def test_admin_integrity_pinvi_app_source_lists_known_violations(
@@ -1119,3 +1125,41 @@ async def test_dedup_verdict_key_is_bound_to_actor_target_and_input(
     assert keys[0] == keys[1]
     assert len(set(keys)) == 4
     assert all(uuid.UUID(key).version == 5 for key in keys)
+
+
+async def test_map_lists_pass_the_chosen_sort_and_reject_unknown_names(
+    client: Any, session_factory: Any, auth_cookies: Any
+) -> None:
+    admin_id = await _create_user(
+        session_factory, email="map-sort@pinvi.test", roles=["user", "admin"]
+    )
+    cookies = auth_cookies(str(admin_id))
+    fake = _FakeOpsClient()
+    _override(fake)
+    try:
+        for path, sort, attribute in (
+            ("/admin/dedup-review", "distance_m", "dedup_kwargs"),
+            ("/admin/integrity/issues", "severity", "issue_kwargs"),
+            ("/admin/integrity/reports", "case_count", "report_kwargs"),
+        ):
+            for query, expected in (
+                ({"sort": sort, "order": "desc"}, (sort, "desc")),
+                ({"sort": sort}, (sort, "asc")),
+            ):
+                response = await client.get(path, params=query, cookies=cookies)
+                assert response.status_code == 200, response.text
+                sent = getattr(fake, attribute)
+                assert (sent["sort"], sent["order"]) == expected
+            for bad in ({"sort": "payload"}, {"sort": sort, "order": "up"}):
+                response = await client.get(path, params=bad, cookies=cookies)
+                assert response.status_code == 422, (path, bad)
+
+        response = await client.get(
+            "/admin/integrity/issues",
+            params={"sort": "severity", "cursor": "pinvi-integrity:e30"},
+            cookies=cookies,
+        )
+        assert response.status_code == 422
+        assert response.json()["error"]["code"] == "INVALID_CURSOR"
+    finally:
+        _clear()

@@ -80,6 +80,40 @@ RBAC 상세는 [`docs/architecture/admin-rbac.md`](../architecture/admin-rbac.md
 | `GET/POST /admin/seed/scenarios[/{scenario_key}]`                 | dev/staging seed scenario dry-run                    | 3      |
 | `GET /admin/reset/status` / `POST /admin/reset`                   | dev/staging reset dry-run                            | 3      |
 
+### 목록 정렬
+
+목록은 `sort=<칸>`과 `order=asc|desc`(기본 `asc`)를 받아 **전체 기준**으로 정렬한다. `sort`를 주지 않으면 기본
+차례다. 고를 수 있는 칸은 아래뿐이고 다른 이름은 422다. 값이 같은 줄은 ID로 갈라 쪽을 넘겨도 빠지거나 두 번
+나오지 않는다. 값이 없는 줄은 방향과 상관없이 맨 뒤다. 칸의 정본은 `app/services/admin_sorts.py`다.
+
+| 목록 | `sort` | 기본 차례 |
+| --- | --- | --- |
+| `/admin/users` | `email`, `nickname`, `status`, `created_at` | `created_at` 내림차순 |
+| `/admin/trips` | `title`, `status`, `visibility`, `updated_at` | `updated_at` 내림차순 |
+| `/admin/pois` | `feature_label`, `trip_title`, `day_index`, `sort_order`, `updated_at` | `updated_at` 내림차순 |
+| `/admin/files` | `original_filename`, `created_at` | `created_at` 내림차순 |
+| `/admin/feature-requests` | `type`, `name`, `status`, `created_at` | `created_at` 오름차순 |
+| `/admin/feature-reference-reconciliations` | `event_sequence`, `status`, `observed_at` | `observed_at` 내림차순 |
+| `/admin/notice-plans` | `title`, `category`, `is_published`, `updated_at` | `updated_at` 내림차순 |
+| `/admin/emails` | `to_email`, `template`, `status`, `attempts`, `scheduled_at` | `scheduled_at` 내림차순 |
+| `/admin/audit` | `log_id`, `action`, `occurred_at` | `log_id` 내림차순 |
+| `/admin/audit/location` | `log_id`, `purpose`, `endpoint`, `occurred_at` | `log_id` 내림차순 |
+| `/admin/mcp-tokens` | `name`, `status`, `expires_at`, `last_used_at`, `created_at` | `created_at` 내림차순 |
+| `/admin/dsr` | `created_at`, `requester`, `request_type`, `status`, `due_at` | `due_at` 오름차순 |
+| `/admin/incidents` | `detected_at`, `severity`(정도 순), `status`, `affected_user_count`, `external_report_due_at` | `detected_at` 내림차순 |
+| `/admin/moderation/reports` | `target_type`, `reason_code`, `status`, `created_at` | `created_at` 내림차순 |
+| `/admin/retention/runs` | `created_at`, `mode`, `status` | `created_at` 내림차순 |
+| `/admin/dedup-review` | `total_score`, `distance_m`, `status`, `feature_a_name`, `feature_b_name`, `created_at` | `total_score` 내림차순 |
+| `/admin/integrity/issues` | `detected_at`, `severity`(정도 순), `status`, `violation_type` | 출처별 `detected_at` 내림차순 |
+| `/admin/integrity/reports` | `started_at`, `finished_at`, `severity_max`(정도 순), `case_count` | `started_at` 내림차순 |
+| `/admin/provider-sync/import-jobs` | `created_at`, `finished_at`, `status`, `progress`, `current_stage` | `created_at` 내림차순 |
+
+- `/admin/abuse`는 한 응답에 목록이 셋이라 이름을 나눈다: `bucket_sort`(`bucket`, `limit_name`, `count`,
+  `remaining`, `expires_at`), `suspicious_sort`(`limit_name`, `count`), `override_sort`(`identity_label`, `limit_name`,
+  `action`, `status`, `expires_at`)와 각각의 `*_order`.
+- 마지막 네 줄은 Map이 정렬한다. PinVi는 `sort`와 `order`를 그대로 넘긴다. 정합성 문제에서 `source=all`이면 PinVi
+  것과 Map 것을 같은 차례로 합친다. 정렬을 바꾸면 앞의 커서는 쓸 수 없다(422).
+
 ## 2.0 Admin RBAC / Permission Matrix
 
 `app.users.roles` 배열이 Admin 권한의 정본이다. token claim은 표시용으로만 쓰고,

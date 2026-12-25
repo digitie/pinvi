@@ -16,6 +16,7 @@ from app.core.config import settings
 from app.core.security import hash_password, verify_password
 from app.models.mcp_token import McpToken
 from app.models.user import User
+from app.services.admin_sorts import AdminMcpTokenSort, SortOrder, admin_mcp_token_order
 
 _ALGORITHM = "HS256"
 _TOKEN_PREFIX = "mcp_"  # noqa: S105 - 토큰 접두어 문자열이며 secret이 아니다.
@@ -123,6 +124,8 @@ async def list_admin_mcp_tokens(
     status_filter: str | None = None,
     q: str | None = None,
     limit: int = 100,
+    sort: AdminMcpTokenSort | None = None,
+    order: SortOrder = "asc",
 ) -> list[McpToken]:
     now = datetime.now(UTC)
     query = select(McpToken)
@@ -149,7 +152,7 @@ async def list_admin_mcp_tokens(
     if filters:
         query = query.where(*filters)
     result = await db.execute(
-        query.order_by(McpToken.created_at.desc(), McpToken.token_id.desc()).limit(limit)
+        query.order_by(*admin_mcp_token_order(sort, order, now=now)).limit(limit)
     )
     return list(result.scalars())
 

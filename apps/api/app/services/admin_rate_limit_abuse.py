@@ -35,6 +35,16 @@ from app.schemas.admin import (
     AdminRateLimitPolicyRecord,
     AdminRateLimitSuspiciousActivityRecord,
 )
+from app.services.admin_sorts import (
+    AdminBucketSort,
+    AdminOverrideSort,
+    AdminSuspiciousSort,
+    OrderBy,
+    SortOrder,
+    admin_bucket_order,
+    admin_override_order,
+    admin_suspicious_order,
+)
 
 SUSPICIOUS_LIMIT_NAMES: tuple[str, ...] = (
     "auth_low",
@@ -64,6 +74,12 @@ async def build_rate_limit_abuse_summary(
     *,
     limit_name: str | None,
     page_size: int,
+    bucket_sort: AdminBucketSort | None = None,
+    bucket_order: SortOrder = "asc",
+    suspicious_sort: AdminSuspiciousSort | None = None,
+    suspicious_order: SortOrder = "asc",
+    override_sort: AdminOverrideSort | None = None,
+    override_order: SortOrder = "asc",
 ) -> AdminRateLimitAbuseSummary:
     now = datetime.now(UTC)
     policies = [_policy_record(policy) for policy in rate_limit_policies()]
@@ -75,11 +91,26 @@ async def build_rate_limit_abuse_summary(
             policies=policies,
         )
 
-    buckets = await _list_bucket_records(db, now=now, limit_name=limit_name, page_size=page_size)
-    overrides = await _list_override_records(
-        db, now=now, limit_name=limit_name, page_size=page_size
+    buckets = await _list_bucket_records(
+        db,
+        now=now,
+        limit_name=limit_name,
+        page_size=page_size,
+        ordering=admin_bucket_order(bucket_sort, bucket_order),
     )
-    suspicious = await _list_suspicious_records(db, now=now, page_size=page_size)
+    overrides = await _list_override_records(
+        db,
+        now=now,
+        limit_name=limit_name,
+        page_size=page_size,
+        ordering=admin_override_order(override_sort, override_order, now=now),
+    )
+    suspicious = await _list_suspicious_records(
+        db,
+        now=now,
+        page_size=page_size,
+        ordering=admin_suspicious_order(suspicious_sort, suspicious_order),
+    )
     rate_limited_bucket_count = await _rate_limited_bucket_count(db, now=now)
     active_override_count = int(
         await db.scalar(
@@ -218,6 +249,7 @@ async def _list_bucket_records(
     now: datetime,
     limit_name: str | None,
     page_size: int,
+    ordering: OrderBy,
 ) -> list[AdminRateLimitBucketRecord]:
     conditions: list[Any] = [
         RateLimitBucket.expires_at >= now,
@@ -230,10 +262,7 @@ async def _list_bucket_records(
     rows = list(
         (
             await db.scalars(
-                select(RateLimitBucket)
-                .where(*conditions)
-                .order_by(RateLimitBucket.count.desc(), RateLimitBucket.updated_at.desc())
-                .limit(page_size)
+                select(RateLimitBucket).where(*conditions).order_by(*ordering).limit(page_size)
             )
         ).all()
     )
@@ -247,6 +276,7 @@ async def _list_override_records(
     now: datetime,
     limit_name: str | None,
     page_size: int,
+    ordering: OrderBy,
 ) -> list[AdminRateLimitOverrideRecord]:
     conditions: list[Any] = []
     if limit_name:
@@ -255,10 +285,7 @@ async def _list_override_records(
     rows = list(
         (
             await db.scalars(
-                select(RateLimitOverride)
-                .where(*conditions)
-                .order_by(RateLimitOverride.created_at.desc())
-                .limit(page_size)
+                select(RateLimitOverride).where(*conditions).order_by(*ordering).limit(page_size)
             )
         ).all()
     )
@@ -270,6 +297,7 @@ async def _list_suspicious_records(
     *,
     now: datetime,
     page_size: int,
+    ordering: OrderBy,
 ) -> list[AdminRateLimitSuspiciousActivityRecord]:
     rows = list(
         (
@@ -279,7 +307,7 @@ async def _list_suspicious_records(
                     RateLimitBucket.expires_at >= now,
                     RateLimitBucket.limit_name.in_(SUSPICIOUS_LIMIT_NAMES),
                 )
-                .order_by(RateLimitBucket.count.desc(), RateLimitBucket.updated_at.desc())
+                .order_by(*ordering)
                 .limit(page_size)
             )
         ).all()

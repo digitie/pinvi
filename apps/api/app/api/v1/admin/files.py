@@ -6,7 +6,7 @@ import uuid
 from datetime import UTC, datetime
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Request, status
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, status
 from sqlalchemy import select
 
 from app.api.request_url import public_api_base_url
@@ -22,6 +22,7 @@ from app.schemas.storage import (
     DownloadUrlResponse,
 )
 from app.services.admin_audit import append_admin_audit
+from app.services.admin_sorts import AdminFileSort, SortOrder
 from app.services.admin_users import mask_email
 from app.services.rustfs_storage import make_download_url
 from app.services.storage_policy import (
@@ -103,6 +104,8 @@ async def list_files_endpoint(
     scope: AttachmentScope | None = None,
     user_id: uuid.UUID | None = None,
     trip_id: uuid.UUID | None = None,
+    sort: Annotated[AdminFileSort | None, Query()] = None,
+    order: Annotated[SortOrder, Query()] = "asc",
 ) -> Envelope[AttachmentLibraryPage]:
     page = max(1, page)
     limit = min(100, max(1, limit))
@@ -114,6 +117,8 @@ async def list_files_endpoint(
         trip_id=trip_id,
         limit=limit,
         offset=(page - 1) * limit,
+        sort=sort,
+        order=order,
     )
     return Envelope.of(
         AttachmentLibraryPage(

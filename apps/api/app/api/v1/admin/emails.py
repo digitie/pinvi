@@ -6,7 +6,7 @@ import uuid
 from datetime import UTC, datetime
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel
 from sqlalchemy import select
 
@@ -15,6 +15,7 @@ from app.core.rbac import AdminActor, require_role
 from app.models.email_queue import EmailQueue
 from app.schemas.admin import AdminEmailDeliverability
 from app.schemas.envelope import Envelope
+from app.services.admin_sorts import AdminEmailSort, SortOrder, admin_email_order
 from app.services.email_deliverability import build_email_deliverability_summary
 from app.services.email_service import token_link_removed
 
@@ -49,8 +50,10 @@ async def list_emails(
     db: DbSession,
     status_filter: str | None = None,
     limit: int = 50,
+    sort: Annotated[AdminEmailSort | None, Query()] = None,
+    order: Annotated[SortOrder, Query()] = "asc",
 ) -> Envelope[list[EmailQueueEntry]]:
-    q = select(EmailQueue).order_by(EmailQueue.scheduled_at.desc()).limit(limit)
+    q = select(EmailQueue).order_by(*admin_email_order(sort, order)).limit(limit)
     if status_filter:
         q = q.where(EmailQueue.status == status_filter)
     result = await db.execute(q)

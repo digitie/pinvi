@@ -19,6 +19,7 @@ from app.schemas.mcp import (
     McpTokenRevokeRequest,
 )
 from app.services.admin_audit import append_admin_audit
+from app.services.admin_sorts import AdminMcpTokenSort, SortOrder
 from app.services.mcp_tokens import (
     McpTokenNotFoundError,
     default_mcp_expires_at,
@@ -68,6 +69,8 @@ async def list_mcp_tokens_endpoint(
     ] = None,
     q: Annotated[str | None, Query(min_length=1, max_length=120)] = None,
     limit: Annotated[int, Query(ge=1, le=200)] = 100,
+    sort: Annotated[AdminMcpTokenSort | None, Query()] = None,
+    order: Annotated[SortOrder, Query()] = "asc",
 ) -> Envelope[list[McpTokenResponse]]:
     rows = await list_admin_mcp_tokens(
         db,
@@ -75,6 +78,8 @@ async def list_mcp_tokens_endpoint(
         status_filter=status_filter,
         q=q,
         limit=limit,
+        sort=sort,
+        order=order,
     )
     return Envelope.of([_to_response(row) for row in rows])
 

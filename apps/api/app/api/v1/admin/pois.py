@@ -6,7 +6,7 @@ import uuid
 from datetime import datetime
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Request, status
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.deps import DbSession
@@ -39,6 +39,7 @@ from app.services.admin_pois import (
     list_recent_poi_audit,
     update_admin_poi_link_status,
 )
+from app.services.admin_sorts import AdminPoiSort, SortOrder
 from app.services.admin_trip_operations import (
     AdminTripOperationConflictError,
     AdminTripOperationNotFoundError,
@@ -174,6 +175,8 @@ async def list_pois_endpoint(
     trip_id: uuid.UUID | None = None,
     has_broken_link: bool | None = None,
     q: str | None = None,
+    sort: Annotated[AdminPoiSort | None, Query()] = None,
+    order: Annotated[SortOrder, Query()] = "asc",
 ) -> Envelope[AdminPoiPagedResponse]:
     page = max(1, page)
     limit = min(100, max(1, limit))
@@ -184,6 +187,8 @@ async def list_pois_endpoint(
         trip_id=trip_id,
         has_broken_link=has_broken_link,
         q=q,
+        sort=sort,
+        order=order,
     )
     return Envelope.of(
         AdminPoiPagedResponse(

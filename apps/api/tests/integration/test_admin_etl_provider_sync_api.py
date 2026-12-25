@@ -1060,6 +1060,8 @@ async def test_admin_provider_import_jobs_proxies_filters_and_cursor(
         "parent_job_id": None,
         "page_size": 25,
         "cursor": "cursor-1",
+        "sort": None,
+        "order": "asc",
     }
     assert data["items"][0]["job_id"] == "11111111-1111-4111-8111-111111111111"
     assert data["items"][0]["kind"] == "import_job"

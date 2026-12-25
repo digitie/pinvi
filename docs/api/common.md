@@ -220,10 +220,10 @@ Content-Type: application/json
 `/admin/{resource}` 목록 endpoint는 SPEC V8 M-9 검색 문법 사용:
 
 ```http
-GET /admin/users?q=email:gmail.com+-status:disabled&sort=-created_at&page=1
+GET /admin/users?q=email:gmail.com+-status:disabled&sort=created_at&order=desc&page=1
 ```
 
-자세히는 [admin.md](./admin.md) §검색.
+자세히는 [admin.md](./admin.md) §검색. 목록마다 고를 수 있는 정렬은 같은 문서의 "목록 정렬"에 있다.
 
 ## 8. Rate Limit
 

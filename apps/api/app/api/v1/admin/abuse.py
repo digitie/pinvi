@@ -27,6 +27,12 @@ from app.services.admin_rate_limit_abuse import (
     rollback_rate_limit_override,
     to_rate_limit_override_record,
 )
+from app.services.admin_sorts import (
+    AdminBucketSort,
+    AdminOverrideSort,
+    AdminSuspiciousSort,
+    SortOrder,
+)
 
 router = APIRouter(prefix="/admin/abuse", tags=["admin"])
 
@@ -37,12 +43,24 @@ async def get_rate_limit_abuse_summary(
     db: DbSession,
     limit_name: Annotated[str | None, Query(min_length=1, max_length=80)] = None,
     page_size: Annotated[int, Query(ge=1, le=200)] = 100,
+    bucket_sort: Annotated[AdminBucketSort | None, Query()] = None,
+    bucket_order: Annotated[SortOrder, Query()] = "asc",
+    suspicious_sort: Annotated[AdminSuspiciousSort | None, Query()] = None,
+    suspicious_order: Annotated[SortOrder, Query()] = "asc",
+    override_sort: Annotated[AdminOverrideSort | None, Query()] = None,
+    override_order: Annotated[SortOrder, Query()] = "asc",
 ) -> Envelope[AdminRateLimitAbuseSummary]:
     try:
         summary = await build_rate_limit_abuse_summary(
             db,
             limit_name=limit_name,
             page_size=page_size,
+            bucket_sort=bucket_sort,
+            bucket_order=bucket_order,
+            suspicious_sort=suspicious_sort,
+            suspicious_order=suspicious_order,
+            override_sort=override_sort,
+            override_order=override_order,
         )
     except RateLimitOverrideValidationError as exc:
         raise _http_error(exc, status.HTTP_422_UNPROCESSABLE_ENTITY) from exc

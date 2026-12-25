@@ -25,6 +25,7 @@ from app.clients.kor_travel_map_admin import (
     _OPS_OBSERVABILITY_READ_PATHS,
     KorTravelMapAdminClient,
 )
+from app.services.kor_travel_map_ops_projection import pipeline_executions_canonical_url
 
 Handler = Callable[[httpx.Request], httpx.Response]
 
@@ -681,6 +682,42 @@ async def test_list_ops_pipeline_executions_pins_import_job_kind() -> None:
     assert payload["data"]["items"][0]["status"] == "running"
     assert payload["meta"]["page"]["next_cursor"] == "cursor-2"
     await client.aclose()
+
+
+async def test_map_lists_send_order_only_with_sort() -> None:
+    queries: list[dict[str, str]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        queries.append(dict(request.url.params))
+        return httpx.Response(
+            200, json={"data": {"items": []}, "meta": {**_ops_meta(), "page": {}}}
+        )
+
+    client = _client(handler)
+    for method in (
+        client.list_ops_pipeline_executions,
+        client.list_dedup_reviews,
+        client.list_integrity_issues,
+        client.list_consistency_reports,
+    ):
+        await method(sort="status", order="desc")
+        await method(sort="status")
+        await method(order="desc")
+        chosen, ascending, none = queries[-3:]
+        assert (chosen["sort"], chosen["order"]) == ("status", "desc")
+        assert (ascending["sort"], ascending["order"]) == ("status", "asc")
+        assert "sort" not in none and "order" not in none
+    await client.aclose()
+
+
+def test_pipeline_canonical_url_ends_with_the_chosen_sort() -> None:
+    base = {"status_filter": "failed", "load_batch_id": None, "parent_job_id": None}
+    plain = "/v1/ops/pipeline/executions?kind=import_job&status=failed"
+    assert pipeline_executions_canonical_url(**base, order="asc") == plain
+    assert (
+        pipeline_executions_canonical_url(**base, sort="finished_at", order="asc")
+        == f"{plain}&sort=finished_at&order=asc"
+    )
 
 
 async def test_cancel_ops_pipeline_execution_uses_cancel_principal() -> None:
